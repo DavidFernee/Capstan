@@ -1,0 +1,66 @@
+// Keel athletes: rig. Where every bone lies and which way it is turned, worked out from a pose.
+//
+// A pose is written the way one would describe it: how pelvis, chest and head are turned, in degrees, and which way each upper arm,
+// forearm, hand, thigh, shin and foot points. +Y is up, the person faces +Z, their left is +X. Lengths do not come into it, so one
+// pose fits every body. `stance_between` goes from one pose to another, which is how clothes are carried from the fitting room to the field.
+export const int LEFT_SIDE=0;export const int RIGHT_SIDE=1;
+// A bone's own frame, laid out as if standing with arms down: x to the person's left, y up, z to the front. 1/2^20.
+export struct At_ { P3 o;P3 x;P3 y;P3 z;
+    P3 put(int a,int b,int c){return p3(self.o.x+((self.x.x*a+self.y.x*b+self.z.x*c)>>20),self.o.y+((self.x.y*a+self.y.y*b+self.z.y*c)>>20),self.o.z+((self.x.z*a+self.y.z*b+self.z.z*c)>>20));}
+    P3 back(P3 p){int a=p.x-self.o.x;int b=p.y-self.o.y;int c=p.z-self.o.z;return p3((self.x.x*a+self.x.y*b+self.x.z*c)>>20,(self.y.x*a+self.y.y*b+self.y.z*c)>>20,(self.z.x*a+self.z.y*b+self.z.z*c)>>20);}
+    P3 way(int a,int b,int c){return one_long(p3((self.x.x*a+self.y.x*b+self.z.x*c)>>4,(self.x.y*a+self.y.y*b+self.z.y*c)>>4,(self.x.z*a+self.y.z*b+self.z.z*c)>>4));}
+}
+export struct Stance { List<int> n;                  // 0 to 2 place of the hips in mm; 3 to 11 turns of pelvis, chest, head in degrees; then ways, twelve a side
+    void turns(int o,int yaw,int pitch,int roll){self.n[3+o*3]=yaw;self.n[4+o*3]=pitch;self.n[5+o*3]=roll;}
+    void pelvis(int yaw,int lean,int roll){self.turns(0,yaw,lean,roll);}
+    void chest(int yaw,int lean,int roll){self.turns(1,yaw,lean,roll);}
+    void head(int yaw,int lean,int roll){self.turns(2,yaw,lean,roll);}
+    void way_(int side,int k,int x,int y,int z){int l=m_max(root_of((x*x+y*y+z*z)*10000),1);int o=12+side*27+k*3;self.n[o]=x*100000/l;self.n[o+1]=y*100000/l;self.n[o+2]=z*100000/l;}
+    void upper_arm(int s,int x,int y,int z){self.way_(s,0,x,y,z);}
+    void forearm(int s,int x,int y,int z){self.way_(s,1,x,y,z);}
+    void hand(int s,int x,int y,int z){self.way_(s,2,x,y,z);}
+    void palm(int s,int x,int y,int z){self.way_(s,3,x,y,z);}
+    void thigh(int s,int x,int y,int z){self.way_(s,4,x,y,z);}
+    void shin(int s,int x,int y,int z){self.way_(s,5,x,y,z);}
+    void foot(int s,int x,int y,int z){self.way_(s,6,x,y,z);}
+    void fingers(int s,int curl,int spread,int thumb){int o=12+s*27+21;self.n[o]=curl;self.n[o+1]=spread;self.n[o+2]=thumb;}       // thousandths: 0 straight, 1000 a fist
+    void knee(int s,int x,int y,int z){self.way_(s,8,x,y,z);}         // which way a straight knee faces
+    P3 w(int s,int k){int o=12+s*27+k*3;return p3(self.n[o],self.n[o+1],self.n[o+2]);}
+    int up;int on;                                  // up: how high the lower sole is off the ground, mm; on: the foot it is measured from, or -1 for whichever is lower
+}
+export Stance standing_pose(){Stance p=new Stance{n:new List<int>(66,0),up:0,on:-1};
+    for(int s=0;s<2;s+=1){int a=1-2*s;p.upper_arm(s,a*52,-84,4);p.forearm(s,a*40,-88,22);p.hand(s,a*30,-90,24);p.palm(s,-a*92,-20,10);p.thigh(s,a*9,-99,2);p.shin(s,a*3,-99,-3);p.foot(s,a*20,0,98);p.knee(s,a*14,0,99);p.fingers(s,260,120,300);}return p;}
+export Stance stance_between(Stance a,Stance b,int i,int n){Stance p=new Stance{n:new List<int>(),on:b.on,up:a.up+(b.up-a.up)*i/n};for(int k=0;k<a.n.len();k+=1){p.n.push(a.n[k]+(b.n[k]-a.n[k])*i/n);}return p;}
+export struct Rig { At_ pelvis;At_ waist;At_ chest;At_ neck;At_ head;List<At_> upper;List<At_> fore;List<At_> hand;List<At_> thigh;List<At_> shin;List<At_> foot;List<int> raise;List<int> elbow;List<int> knee;
+    int arm;int forearm;int leg;int shank;List<int> grip;                // grip: curl, spread and thumb, each side
+    void shift(int x,int y,int z){List<At_> l=self.all();for(int i=0;i<l.len();i+=1){l[i].o=p3(l[i].o.x+x,l[i].o.y+y,l[i].o.z+z);}}
+    List<At_> all(){List<At_> l=new List<At_>();l.push(self.pelvis);l.push(self.waist);l.push(self.chest);l.push(self.neck);l.push(self.head);for(int s=0;s<2;s+=1){l.push(self.upper[s]);l.push(self.fore[s]);l.push(self.hand[s]);l.push(self.thigh[s]);l.push(self.shin[s]);l.push(self.foot[s]);}return l;}
+}
+export P3 spun_(P3 a,P3 b,int si,int co){return p3((a.x*co+b.x*si)>>20,(a.y*co+b.y*si)>>20,(a.z*co+b.z*si)>>20);}
+export P3 less_(P3 a){return p3(-a.x,-a.y,-a.z);}
+export At_ turned_frame(P3 o,int yaw,int lean,int roll){int k=WHOLE_TURN;int s1=fine_sin(yaw*k/360);int c1=fine_cos(yaw*k/360);int s2=fine_sin(lean*k/360);int c2=fine_cos(lean*k/360);int s3=fine_sin(roll*k/360);int c3=fine_cos(roll*k/360);
+    P3 x=p3(c1,0,-s1);P3 z=p3(s1,0,c1);P3 y=p3(0,WHOLE,0);P3 y2=spun_(y,z,s2,c2);P3 z2=spun_(z,less_(y),s2,c2);return new At_{o:o,x:spun_(x,less_(y2),s3,c3),y:spun_(y2,x,s3,c3),z:z2};}
+// A frame whose y runs against `down` and whose x is as near `side` as that allows.
+export At_ hung_(P3 o,P3 down,P3 side){P3 y=less_(down);P3 z=one_long(across_both(side,y));return new At_{o:o,x:across_both(y,z),y:y,z:z};}
+export P3 partly_to(P3 a,P3 b,int w){return p3(a.x+(((b.x-a.x)*w)>>10),a.y+(((b.y-a.y)*w)>>10),a.z+(((b.z-a.z)*w)>>10));}
+export int dot_(P3 a,P3 b){return (a.x*b.x+a.y*b.y+a.z*b.z)>>20;}
+// The rig of a body in a pose. Frames are in 1/32 mm.
+export Rig rigged(Physique b,Stance p){
+    int h=b.tall*PER_MM;P3 o=p3(p.n[0]*PER_MM,p.n[1]*PER_MM,p.n[2]*PER_MM);At_ pel=turned_frame(o,p.n[3],p.n[4],p.n[5]);At_ mid=turned_frame(o,(p.n[3]+p.n[6])/2,(p.n[4]+p.n[7])/2,(p.n[5]+p.n[8])/2);At_ ch=turned_frame(o,p.n[6],p.n[7],p.n[8]);At_ hd=turned_frame(o,p.n[9],p.n[10],p.n[11]);At_ nk=turned_frame(o,(p.n[6]+p.n[9])/2,(p.n[7]+p.n[10])/2,(p.n[8]+p.n[11])/2);
+    int spine=h*(1000-b.legs)/1000;                 // what is above the hip joints
+    mid.o=pel.put(0,spine*114/1000,-spine*20/1000);ch.o=mid.put(0,spine*150/1000,spine*12/1000);nk.o=ch.put(0,spine*395/1000,-spine*64/1000);hd.o=nk.put(0,spine*182/1000,spine*10/1000);P3 q=hd.put(0,b.head*78*PER_MM/1000,b.head*22*PER_MM/1000);hd.o=q;
+    Rig r=new Rig{pelvis:pel,waist:mid,chest:ch,neck:nk,head:hd,upper:new List<At_>(),fore:new List<At_>(),hand:new List<At_>(),thigh:new List<At_>(),shin:new List<At_>(),foot:new List<At_>(),raise:new List<int>(),elbow:new List<int>(),knee:new List<int>(),arm:h*184/1000,forearm:h*148/1000,leg:h*b.legs*462/1000000,shank:h*b.legs*464/1000000,grip:new List<int>()};for(int s=0;s<2;s+=1){for(int k=0;k<3;k+=1){r.grip.push(p.n[12+s*27+21+k]);}}
+    int low=1<<40;
+    for(int s=0;s<2;s+=1){int a=1-2*s;
+        P3 ua=one_long(p.w(s,0));P3 fa=one_long(p.w(s,1));P3 hn=one_long(p.w(s,2));P3 pm=one_long(p.w(s,3));
+        // The shoulder rides up, in and forward or back as the arm rises.
+        int rise=m_clamp(dot_(ua,ch.y)+WHOLE*7/10,0,WHOLE*17/10);int ahead=dot_(ua,ch.z);int sx=b.shoulder*h/2000;int sy=spine*338/1000;
+        P3 so=ch.put(a*(sx-((sx*rise)>>20)*12/100),sy+((h*rise)>>20)*30/1000,-spine*30/1000+((h*ahead)>>20)*18/1000);
+        P3 bend=across_both(fa,ua);int fold=root_of(bend.x*bend.x+bend.y*bend.y+bend.z*bend.z);P3 side=partly_to(ch.x,one_long(bend),m_clamp(fold/600,0,1024));if(fold<4000){side=ch.x;}
+        At_ up=hung_(so,ua,one_long(side));r.upper.push(up);r.raise.push(rise);P3 eo=up.put(0,-r.arm,0);At_ fo=hung_(eo,fa,up.x);r.fore.push(fo);r.elbow.push(WHOLE-dot_(ua,fa));
+        P3 wo=fo.put(0,-r.forearm,0);P3 hx=less_(pm);if(s==1){hx=pm;}r.hand.push(hung_(wo,hn,one_long(hx)));
+        P3 th=one_long(p.w(s,4));P3 sh=one_long(p.w(s,5));P3 ft=one_long(p.w(s,6));P3 kn=one_long(p.w(s,8));P3 bk=across_both(th,sh);int kf=root_of(bk.x*bk.x+bk.y*bk.y+bk.z*bk.z);P3 stand=one_long(across_both(less_(th),kn));P3 kx=stand;if(kf>4000){kx=partly_to(stand,one_long(bk),m_clamp(kf/400,0,1024));}
+        At_ tf=hung_(pel.put(a*b.hip*h/2000,0,0),th,one_long(kx));r.thigh.push(tf);At_ sf=hung_(tf.put(0,-r.leg,0),sh,tf.x);r.shin.push(sf);r.knee.push(WHOLE-dot_(th,sh));
+        P3 ao=sf.put(0,-r.shank,0);P3 fx=one_long(across_both(less_(sh),ft));P3 fy=one_long(across_both(ft,fx));r.foot.push(new At_{o:ao,x:fx,y:fy,z:ft});
+        int sole=h*46/1000;int fl=h*152/1000;P3 heel=r.foot[s].put(0,-sole,-fl*26/100);P3 toe=r.foot[s].put(0,-sole,fl*70/100);if(p.on<0||p.on==s){low=m_min(low,m_min(heel.y,toe.y));}}
+    r.shift(0,p.up*PER_MM-low,0);return r;}

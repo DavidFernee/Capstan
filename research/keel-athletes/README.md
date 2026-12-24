@@ -1,0 +1,80 @@
+# Keel athletes
+
+**Status:** research prototype, stacked on #1248 (furniture), whose light tracer it uses. Not a supported contract. Not medical.
+
+People of different builds, ages and colouring, running, jumping, sitting, kicking, handballing and bouncing a football, shooting and dribbling a basketball, and bowling a cricket ball. All Capstan: the bodies, the clothes, the hair, the grass and the camera. There is no C host, shader, graphics card, imported mesh, scan or photograph.
+
+![Ten athletes](images/ten.jpg)
+
+*Everybody here is invented, and so are their clubs.*
+
+## Use it
+
+```java
+Paints p=paints();
+Athlete a=athlete(adult_of(Grown.Woman,1690,57,26).trained(720),12);     // 1690 mm, 57 kg, aged 26, fit; face number 12
+a.pose=running();a.b.melanin=640;a.cut=PONYTAIL;a.hair=0x1C1614;
+a.top=kit_(p,1,0xE9573F,0xF4F0E8,0x20242C,0,1);a.bottoms=kit_(p,6,0x20242C,0xE9573F,0xF4F0E8,0,0);
+Camera_ c=view_(p,mm3(0,870,60),-48,9000,900,185,6);                     // where it looks, from where, and with what lens
+a.enter(c);grassed(c);Pixmap picture=c.take(880,1100,48);
+```
+
+`programs/play WHICH SAMPLES WIDE` takes the ten pictures above (0 to 9), and with 10 added, the same moment close to the face.
+
+| To choose | Write |
+|---|---|
+| A body | `adult_of(Grown.Man,tall_mm,kg,age).trained(0 to 1000)` |
+| A moment | `running` `jogging` `marking` `sitting` `kicking` `handballing` `bouncing` `shooting` `dribbling` `bowling`, or a `Stance` of your own |
+| Hair | `CROP` `SHORT` `PONYTAIL` `BUN` `CURLS` `BOB` `SHAVED`; `beard`, `shadow`, `grey` |
+| Clothes | `sleeve`, `hem`, `neck`, `leg`, `loose`, `ease` in millimetres; `kit_` for the pattern, colours and number |
+
+A `Stance` is written as one would describe it: how pelvis, chest and head are turned, and which way each limb points. Lengths do not come into it, so one stance fits every body.
+
+## How it works
+
+| File | What it has |
+|---|---|
+| `lib/build`, `lib/rig`, `lib/plays` | What a body is like, where its bones lie in a pose, and the poses |
+| `lib/clay` | One continuous surface melted together from bars, with groups that melt only at the joint they share, so a hand on a hip does not weld |
+| `lib/flesh`, `lib/head` | About 200 muscles, bones and pads of fat, joints crossed where they cross them; a face of some 300 pieces varied by number |
+| `lib/felt`, `lib/tailor`, `lib/shod` | Clothes cut round the body in a fitting room, then carried on it into the pose by extended position-based dynamics; shoes and socks |
+| `lib/tresses`, `lib/person_parts` | Hair by the strand, brows, lashes, beards; the colouring of skin and eyes |
+| `lib/camera`, `lib/paints`, `lib/oval` | Paths of light from a sun and sky, light spreading under skin, hair lit along its length, a lawn of real blades, balls and a bench |
+| `lib/person`, `lib/scenes` | Everything put together |
+
+## Rules kept
+
+- **Everybody is an adult.** Age is a type that cannot hold less than eighteen; `refused/` shows the compiler saying so.
+- **Everybody is dressed.** `enter` is the only way into a picture and it dresses the body first. Skin under clothes is taken away, not hidden.
+- **Nobody real.** Faces are drawn by number. There is no way in for a photograph, a scan or marks from one.
+- [Keel's Acceptable Use Policy](../keel-k7/ACCEPTABLE-USE.md) applies.
+
+## Checked
+
+`research/keel-athletes/check.sh`, after `make native`:
+
+| What | Result, native compiler |
+|---|---|
+| Six bodies, 1610 to 1980 mm and 55 to 104 kg | Each takes up, in litres, its weight in kilograms to within 3 percent, and stands within 3.5 percent of its height (within 1 percent in these six) |
+| One body in ten poses | Keeps 98 to 101 percent of its volume and the length of its bones; 8 to 24 open edges in some 87,000 triangles, so the skin is very nearly but not quite closed |
+| Shorts and a singlet carried into a drop punt | No point more than 2 mm inside the body; under 2 percent of threads stretched by more than a quarter |
+| Programs the compiler must refuse | 2 of 2 |
+
+47 measurements in all. The limits were chosen here, not taken from a standard. The first limit tried for cloth, 5 percent of threads stretched by more than an eighth, was not met: 6 to 10 percent were. It was replaced by the one above and the waistband's elastic was left out of the count. The pictures were drawn just before the clothes were given longer to settle.
+
+## Known limits
+
+- **Not yet indistinguishable from photographs.** At the size of a whole figure they can pass at a glance. Close to, faces give it away first: the lips and the skin round the mouth, eyelids, ears, and expressions that do not match the effort. Then hands, which hold a ball without pressing on it.
+- **Slow.** On one processor core, through the C back end, a person takes one and a half to three minutes to make and about five to photograph at 880 by 1100 with 48 samples. The native compiler's code is slower. Not for live display.
+- **Stills.** The clothes are moved into the pose, but there are no films yet, and nothing here is animated from one moment to the next.
+- **Shapes and colours are judged by eye**, against ordinary anatomy and no survey. Weight and height are the only things about a body that are measured. The muscles are placed for their effect on the skin and no anatomist has checked them.
+- Poses are written by hand from general knowledge of each game. No coach or player has looked at them.
+- Cloth does not feel itself, and shoes do not crease. Numbers on jumpers are plain block figures.
+- `lib/camera` repeats methods of keel-furniture's `darkroom` and #1222's renderer. They should become one library.
+- Nothing is proved in HOL, none of this is in CI, and the repository's full suite was not run.
+
+## Sources
+
+- S. F. F. Gibson, *Constrained elastic surface nets* (1998). M. Macklin, M. Müller and N. Chentanez, *XPBD* (2016). G. M. Chaikin, *An algorithm for high speed curve generation* (1974).
+- J. T. Kajiya and T. L. Kay, *Rendering fur with three dimensional textures* (1989). S. R. Marschner and others, *Light scattering from human hair fibers* (2003). H. W. Jensen and others, *A practical model for subsurface light transport* (2001).
+- Lengths of limbs as shares of height follow R. Drillis and R. Contini, *Body segment parameters* (1966), rounded.

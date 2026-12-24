@@ -1,0 +1,21 @@
+// Keel athletes: build. What a body is like, before it is posed: how tall, how broad, how muscled and how fat. Everybody is an adult.
+//
+//   Physique b=adult_of(Grown.Woman,1720,68,31);          a woman of 1720 mm and 68 kg, aged 31
+//   b=b.trained(700);                               more of that weight is muscle
+//
+// Age is a type that cannot hold less than eighteen, as everywhere in Keel.
+export enum Grown { Woman, Man }
+export opaque struct Years { int n; int years(){return self.n;} }
+export Years years_old(int n){return new Years{n:m_clamp(n,18,100)};}
+export struct Physique { bool woman;int tall;int weight;Years age;
+    int muscle;int fat;                             // thousandths: 500 usual for somebody active
+    int shoulder;int hip;int legs;int head;         // thousandths of height: between shoulder joints, between hip joints, height of the hip joints; the head's own height in mm
+    int melanin;int stout;                          // skin, thousandths; every thickness, thousandths: set by `weighed`
+    Physique trained(int m){self.muscle=m_clamp(m,0,1000);int bmi=self.weight*10000000/(self.tall*self.tall);self.fat=fat_of_(bmi,self.muscle,self.woman);return self;}
+}
+// Weight for height leaves fat once muscle is allowed for.
+export int fat_of_(int bmi,int muscle,bool woman){int lean=165+muscle*75/1000;if(woman){lean=155+muscle*62/1000;}return m_clamp((bmi-lean)*11,60,2000);}
+export Physique adult_of(Grown k,int tall,int kg,int age){
+    bool woman=false;match(k){case Woman {woman=true;}case Man {}}tall=m_clamp(tall,1400,2150);kg=m_clamp(kg,38,200);
+    Physique b=new Physique{woman:woman,tall:tall,weight:kg,age:years_old(age),muscle:0,fat:0,shoulder:202,hip:100,legs:522,head:226+(tall-1750)*4/100,melanin:180,stout:1000};
+    if(woman){b.shoulder=190;b.hip=106;b.legs=520;b.head=214+(tall-1640)*4/100;}return b.trained(500);}
