@@ -35,7 +35,7 @@ const int S_FALL = 7; const int S_STRIKE = 8; const int S_BUGLE = 9; const int S
 export const int NO_HORSE = -1;
 
 export struct Ride {
-    int mode;                  // 0 nowhere, 1 a battle, 2 the depot, 3 a street in Cairo (wazza.cap)
+    int mode;                  // 0 nowhere, 1 a battle, 2 the depot, 3 a street in Cairo (wazza.cap), 4 Beersheba after dark (evening.cap)
     int x; int z; int high; int up;       // up: mm a second
     int angle; int look; int tip;         // look: head turned from the horse, or 0 on foot; tip: head raised
     int speed; int phase; int mounted; int horse;
@@ -164,7 +164,7 @@ int stride_on(int phase, int speed) {
 
 // ---- what there is to draw ----------------------------------------------------------------------------------------
 // A model is a number here; its name is what the baked file calls it. Those with a far form have it one place on.
-export const int MODELS = 215;
+export const int MODELS = 240;
 const int H_HALT = 0; const int H_WALK = 4; const int H_CANTER = 20; const int H_GALLOP = 40;         // others' horses, near and far
 const int O_HALT = 64; const int O_WALK = 66; const int O_CANTER = 74; const int O_GALLOP = 84;        // mine
 const int RIDER = 96; const int CHARGER = 102; const int AIM = 108; const int RUN = 112;
@@ -186,7 +186,8 @@ export string model_name(int i) {
     if (i >= 168 && i < 174) { if (i == 168) { return "cairo room"; } if (i == 169) { return "cairo heap"; } if (i == 170) { return "cairo litter"; } if (i == 171) { return "cairo piano"; } if (i == 172) { return "cairo wreck"; } return "cairo chair"; }
     if (i >= 174 && i < 190) { string far = ""; if (i % 2 == 1) { far = " far"; } if (i < 186) { return $"crowd {(i - 174) / 2}" + far; } if (i < 188) { return "picket" + far; } return "cairo officer" + far; }
     if (i >= 190 && i < 193) { return $"gang {i - 190}"; } if (i == 193) { return "hurt"; }
-    if (i >= 200 && i < 208) { return $"lead walk {i - 200}"; } if (i == 208) { return "lead halt"; } if (i >= 209 && i < 212) { return $"lead beckon {i - 209}"; } if (i == 212) { return "lead stoop"; } if (i == 213) { return "cairo stairs"; } if (i == 214) { return "cairo skyline"; }
+    if (i >= 200 && i < 208) { return $"lead walk {i - 200}"; } if (i == 208) { return "lead halt"; } if (i >= 209 && i < 212) { return $"lead beckon {i - 209}"; } if (i == 212) { return "lead stoop"; } if (i >= 215 && i < 219) { return $"school {i - 215}"; } if (i == 219) { return "well"; } if (i == 220) { return "trough"; } if (i == 221) { return "flag"; } if (i == 222) { return "things"; } if (i == 223) { return "iron bed"; } if (i == 224) { return "lantern"; } if (i >= 225 && i < 233) { return $"medic walk {i - 225}"; } if (i == 233) { return "medic halt"; } if (i >= 234 && i < 237) { return $"medic beckon {i - 234}"; } if (i >= 237 && i < 240) { return $"abed {i - 237}"; }
+    if (i == 213) { return "cairo stairs"; } if (i == 214) { return "cairo skyline"; }
     if (i >= 194 && i < 200) { string far = ""; if (i % 2 == 1) { far = " far"; } if (i < 196) { return "keeper" + far; } if (i < 198) { return "porter" + far; } return "woman" + far; }
     return "";
 }
@@ -362,11 +363,11 @@ void our_men(Ride r) {
 void puff_of_me(Ride r) { if (r.speed > 4500 && r.ms % 80 == 0) { r.smoke(r.x + r.roll_(900) - 450, 160, r.z + 1500 + r.roll_(700), 700 + r.roll_(600), 0); } }
 
 // The reins, or my own feet.
-void my_way(Ride r, int keys) {
+export void my_way(Ride r, int keys) {
     int was = r.z; int bx = r.x;
     if (r.mounted == 1) {
         int top = top_speed(r); int v = r.speed;
-        if ((keys & K_ON) != 0) { int most = top; if ((keys & K_STRETCH) != 0) { most = top + 2100; } if (r.wind < 40) { most = 7200; } if (r.mode == 2) { most = 7000; } if (v < most) { v += 62; } }
+        if ((keys & K_ON) != 0) { int most = top; if ((keys & K_STRETCH) != 0) { most = top + 2100; } if (r.wind < 40) { most = 7200; } if (r.mode == 2) { most = 7000; } if (r.mode == 4) { most = 4600; } if (v < most) { v += 62; } }
         if (v > top && (keys & K_STRETCH) == 0) { v -= 40; }
         if (r.wind < 40 && v > 7200) { v -= 50; }
         if ((keys & K_BACK) != 0) { v -= 130; }
@@ -389,6 +390,7 @@ void my_way(Ride r, int keys) {
         if ((keys & K_JUMP) != 0 && r.high == 0) { r.up = 2500; }
     }
     if (r.up != 0 || r.high > 0) { r.high += r.up * STEP_MS / 1000; r.up -= 9800 * STEP_MS / 1000; if (r.high <= 0) { r.high = 0; r.up = 0; } }
+    if (r.mode == 4) { return; }
     if (r.mode == 2) { kept_out(r, bx, was); return; }
     r.x = hold(r.x, -260000, 260000); if (r.z < 640000) { r.z = 640000; r.speed = 0; } if (r.z > START + 160000) { r.z = START + 160000; }
     puff_of_me(r);
@@ -673,7 +675,13 @@ export void scene_of(Ride r) {
         r.show(SENTRY, SERGEANT_X, 0, SERGEANT_Z, 47500, 0, 0, 0); r.show(MAJOR, -28950, 0, -3950, 32768, 0, 0, 0); r.show(FARRIER, -23500, 0, 21700, 16384, 0, 0, 0); r.show(SENTRY, -15700, 0, 1700, 0, 0, 0, 0); r.show(TROOPER, -22000, 0, -19400, 16384, 0, 0, 0); r.show(TROOPER, 29200, 0, -21900, 32768, 0, 0, 0); r.show(FARRIER, 4300, 0, -19600, 32768, 0, 0, 0); r.show(TROOPER, -15400, 0, 11600, 40000, 0, 0, 0);
     }
     if (r.mode == 1 && r.works > 0) { for (int l = 0; l < 2; l += 1) { int line = LINE_1; if (l == 1) { line = LINE_2; } if (size_(r.z - line) < 900000) { for (int i = 0; i < 20; i += 1) { int x = -95000 + i * 10000; r.show(CAMP + 8 + i % 2, x, rise(r, x, line), line, 0, 0, 0, 0); } } } }
-    // Myself, last: my horse's neck before me and my own hands.
+    myself_(r);
+}
+export void horse_at(Ride r, int x, int z, int angle, int coat, int graze) { int g = 0; if (graze == 1) { g = 2; } r.show(H_HALT + g, x, 0, z, angle, 0, 0, coat); }
+export void trooper_at(Ride r, int x, int z, int angle) { r.show(TROOPER, x, 0, z, angle, 0, 0, 0); }
+export void sentry_at(Ride r, int x, int z, int angle) { r.show(SENTRY, x, 0, z, angle, 0, 0, 0); }
+// Myself: my horse's neck before me and my own hands.
+export void myself_(Ride r) {
     int y = rise(r, r.x, r.z) + r.high;
     if (r.mounted == 1) {
         int p = pace_of(r.speed); int f = step_of(r.phase, frames_of(p)); int m = O_HALT; if (p == 1) { m = O_WALK + f; } if (p == 2) { m = O_CANTER + f; } if (p == 3) { m = O_GALLOP + f; }
