@@ -491,7 +491,7 @@ The sizes and his figures are in [Tall Chimney Construction](https://distantread
 | 350 mm | 893 | 1704 | 3399 |
 | 600 mm | 1152 | 2168 | 4179 |
 
-So a thicker wall is damp higher, and sealing the faces drives the damp up. It gets nine tenths of the way in weeks.
+So a thicker wall is damp higher, and sealing the faces drives the damp up. A 150 mm wall in the open is nine tenths of the way there in 17 days; the time goes up with the thickness and with slower drying, so a thick or sheltered one takes months.
 
 **Wet and frozen.** Soaked brickwork keeps about 0.81 of its strength by this, where [four walls](https://pmc.ncbi.nlm.nih.gov/articles/PMC12877167) kept 0.64 to 0.94. Frost hurts brick only when its pores are full enough: [0.25 and 0.30](https://web.ornl.gov/sci/buildings/conf-archive/2010%20B11%20papers/203_Mensinga.pdf) for two old Canadian bricks, 0.87 for a modern one. After [55 hard frosts](https://pmc.ncbi.nlm.nih.gov/articles/PMC8911964) a grey Chinese brick had lost 18 to 31% of its strength, by how wet it was; the rule here is fitted to that and is not tested on anything else. In [another test](https://www.mdpi.com/1996-1073/12/8/1464) 25 frosts in water took 14 to 27% from four bricks, and 6 to 11% from the bond with the mortar.
 
