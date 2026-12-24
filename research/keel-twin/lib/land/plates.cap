@@ -5,12 +5,6 @@
 //
 // Centimetres: x aft from the front, y above the ground, z out to a side. What is on both sides is said once. Every edge gets a thin
 // weld, which is what catches the light. body is measured; extras (mirrors, aerials, and gear that comes off) are not.
-// A part on a hinge: a door, a lid, a bonnet. Drawn shut. axis: 1 swings about an upright line, 2 about one across; angle in 1/4096 of a turn,
-// most the furthest it goes.
-export struct Flap { Soup s;P3 hinge;int axis;int most;List<P3> stays;           // stays: pairs of places, the first on the body, the second on the part, with a gas strut between
-    P3 swung(P3 p,int angle){int c=m_cos(angle&4095);int d=m_sin(angle&4095);int x=p.x-self.hinge.x;int y=p.y-self.hinge.y;int z=p.z-self.hinge.z;if(self.axis==1){return p3(self.hinge.x+(x*c+z*d)/16384,p.y,self.hinge.z+(z*c-x*d)/16384);}return p3(self.hinge.x+(x*c-y*d)/16384,self.hinge.y+(x*d+y*c)/16384,p.z);}
-    Soup at_angle(int angle){Soup o=soup();List<int> t=self.s.t;o.next=self.s.next;for(int k=0;k<t.len();k+=18){for(int c=0;c<3;c+=1){o.t.push(t[k+c]);}for(int j=0;j<3;j+=1){int q=k+3+j*5;P3 p=self.swung(p3(t[q],t[q+1],t[q+2]),angle);o.t.push(p.x);o.t.push(p.y);o.t.push(p.z);o.t.push(t[q+3]);o.t.push(t[q+4]);}}for(int k=0;k+1<self.stays.len();k+=2){P3 a=self.stays[k];P3 b=self.swung(self.stays[k+1],angle);P3 u=p_unit(p_sub(b,a));P3 m=p_add(a,u.x*330/16384,u.y*330/16384,u.z*330/16384);tube(o,CLOTH,0x151614,a,m,13,13,10,true);tube(o,METAL,0xC8CACC,m,b,6,6,8,true);}return o;}
-}
 int within_(int y,int about,int less){return about+(y-about)*less/1000;}
 export struct Hole { int bay;int from;int to;int side; }                  // a bay of the hull left open between two lines of its outline, on one side
 export struct Plates { Soup body;Soup extras;int rgb;List<List<P3>> ribs;int soft;int only;List<Hole> holes;List<Flap> flaps;Soup kept;                     // only: draw on this side alone (1 or -1), nought for both; soft: how many of the hull's first bays are pressed to a smooth shape, not cut from flat plate
@@ -23,13 +17,15 @@ export struct Plates { Soup body;Soup extras;int rgb;List<List<P3>> ribs;int sof
     bool open_(int bay,int j,int s){for(int i=0;i<self.holes.len();i+=1){Hole h=self.holes[i];if(h.bay==bay&&h.side==s&&j>=h.from&&j<h.to){return true;}}return false;}
     // Whatever is drawn between these two goes on the hinge instead of the body.
     void lift_off(){self.kept=self.body;self.body=soup();}
-    void hang(P3 hinge,int axis,int most){self.flaps.push(new Flap{s:self.body,hinge:hinge,axis:axis,most:most,stays:new List<P3>()});self.body=self.kept;}
+    void hang(P3 hinge,int axis,int most){self.flaps.push(swings(self.body,hinge,axis,most));self.body=self.kept;}
     // The inside of a lid: what has been drawn so far, once more, a little within itself and in plain paint.
     void lined(int rgb,int about,int less){List<int> t=self.body.t;int n=t.len();int g=group(self.body);for(int k=0;k<n;k+=18){int c=0;if(t[k]!=0){c=g;}tri(self.body,c,CLOTH,rgb,p3(t[k+3],within_(t[k+4],about,less),t[k+5]*less/1000),0,0,p3(t[k+8],within_(t[k+9],about,less),t[k+10]*less/1000),0,0,p3(t[k+13],within_(t[k+14],about,less),t[k+15]*less/1000),0,0);}}
     // The piece of hull that a hole leaves out, as a slab so thick, mm, with its edges closed.
     void slab(int bay,int from,int to,int s,int thick){List<P3> a=self.ribs[bay];List<P3> b=self.ribs[bay+1];for(int j=from;j<to;j+=1){P3 p=side_z_(p_add(a[j],6,0,0),s);P3 q=side_z_(p_add(b[j],-6,0,0),s);P3 u=side_z_(p_add(b[j+1],-6,0,0),s);P3 v=side_z_(p_add(a[j+1],6,0,0),s);self.plate(p,q,u,v);self.weld(p,q);int in_=-thick*s;P3 p1=p_add(p,30,0,in_);P3 q1=p_add(q,-30,0,in_);P3 u1=p_add(u,-30,0,in_);P3 v1=p_add(v,30,0,in_);quad(self.body,0,CLOTH,0x74765F,p1,q1,u1,v1,0,0,9,9);self.plate(p,v,v1,p1);self.plate(q,u,u1,q1);if(j==from){self.plate(p,q,q1,p1);}if(j==to-1){self.plate(v,u,u1,v1);self.weld(v,u);}self.weld(p,v);self.weld(q,u);}}
     // The first bays as one curved skin from side to side, with edges only at the sill and arch.
-    void pressed(){List<List<P3>> l=self.ribs;List<List<P3>> ribs=new List<List<P3>>();int n=l[0].len();for(int i=0;i<=self.soft;i+=1){List<P3> q=new List<P3>();for(int j=0;j<n;j+=1){q.push(side_z_(l[i][j],-1));}for(int j=n-2;j>=0;j-=1){q.push(l[i][j]);}ribs.push(q);}List<int> sharp=new List<int>();for(int j=1;j<4;j+=1){sharp.push(j);}for(int j=3;j>0;j-=1){sharp.push(2*n-2-j);}lofted(ribs,40,6,sharp).lay(self.body,ARMOUR,self.rgb,draft(16000,0));}
+    // The sheet begins at one line of the outline; what is below that line stays with the chassis, as plain plate.
+    void pressed(int first){List<List<P3>> l=self.ribs;List<List<P3>> ribs=new List<List<P3>>();int n=l[0].len();for(int i=0;i<=self.soft;i+=1){List<P3> q=new List<P3>();for(int j=first;j<n;j+=1){q.push(side_z_(l[i][j],-1));}for(int j=n-2;j>=first;j-=1){q.push(l[i][j]);}ribs.push(q);}int m=n-first;List<int> sharp=new List<int>();for(int j=first+1;j<4;j+=1){sharp.push(j-first);}for(int j=3;j>first;j-=1){sharp.push(2*m-2-(j-first));}lofted(ribs,40,6,sharp).lay(self.body,ARMOUR,self.rgb,draft(16000,0));}
+    void belly(int first){List<List<P3>> l=self.ribs;for(int i=0;i<self.soft;i+=1){for(int j=0;j<first;j+=1){for(int s=-1;s<=1;s+=2){quad(self.body,0,CLOTH,0x23241F,side_z_(l[i][j],s),side_z_(l[i+1][j],s),side_z_(l[i+1][j+1],s),side_z_(l[i][j+1],s),0,0,9,9);}}}}
     // The outline at x, mm.
     List<P3> cut_at(int x){List<List<P3>> l=self.ribs;int i=0;while(i+2<l.len()&&l[i+1][0].x<=x){i+=1;}List<P3> a=l[i];List<P3> b=l[i+1];List<P3> r=new List<P3>();int w=m_max(b[0].x-a[0].x,1);int t=m_clamp(x-a[0].x,0,w);for(int j=0;j<a.len();j+=1){r.push(p_mix(a[j],b[j],t,w));}return r;}
     // How far out the side is at x and y, and how high the top is at x and z.
