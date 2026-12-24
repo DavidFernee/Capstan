@@ -16,7 +16,7 @@ export View_ look(P3 eye,P3 target,int fov,int w,int h){
     P3 f=long_unit(p3((target.x-eye.x)*64,(target.y-eye.y)*64,(target.z-eye.z)*64));P3 over=p3(0,AXIS,0);if(m_abs(f.y)>AXIS*99/100){over=p3(AXIS,0,0);}P3 r=long_unit(long_cross(f,over));
     return new View_{eye:p3(eye.x*16,eye.y*16,eye.z*16),right:r,up:long_cross(r,f),ahead:f,w:w,h:h,focal:w*m_cos(fov/2)/(2*m_sin(fov/2)),flat:false,wide:0};
 }
-struct Surface { int layer;int kind;int rgb;Fabric? of;int us;int vs;bool round;List<Mark> marks;int from;int to;List<int> round_at; }       // kind: a material of #1219, or CLOTHES
+struct Surface { int layer;int kind;int rgb;Fabric? of;int us;int vs;bool round;List<Mark> marks;int from;int to;List<int> round_at;int lap; }       // kind: a material of #1219, or CLOTHES
 const int CLOTHES=100;
 export opaque struct Stage_ { List<int> pos;List<int> nor;List<int> uv;List<int> wet;List<int> tri;List<int> what;List<int> covers_;List<Surface> kinds; int triangles(){return self.tri.len()/3;} int layers(){int n=0;for(int i=0;i<self.kinds.len();i+=1){n=m_max(n,self.kinds[i].layer);}return n;} }   // sixteenths of a millimetre
 struct Seen { View_ v;List<int> deep;List<int> which;int saved;int saved_cloth; }
@@ -32,30 +32,36 @@ void raised(Stage_ s,int base,int nu,int nv,int kind,int mask,int us,int vs,Mark
         int t=ribbed(i,n1);int w=ribbed(j,m1);int up=m.thick;if(i==0||i==n1||j==0||j==m1){up=3;if(m.thick>=34){up=m.thick/2;}}int y=0;int x=0;                 // x and y in sixteenths of a millimetre
         if(m.kind==PANEL){y=m.c*16+(m.d-m.c)*16*t/1024;x=m.a*16+(m.b-m.a)*16*w/1024;}
         else{y=m.e*16+(m.f-m.e)*16*t/1024;x=m.a*16+(m.b-m.a)*16*t/1024+(w*2-1024)*m.c*16/1024;if(m.d>0&&up>0){int a=(y+m_abs(x)/2)%(m.d*16);up+=m_sin(a*2048/(m.d*16))*m.thick*2/16384;}}
-        if(!k.round&&m.side!=3&&m.side!=4&&m.side!=5){up+=m_max(640-m_abs(x),0)*50/640;}         // over the edge of the coat, where its front laps
-        int v=(k.from*16-y)*(k.vs/16)/m_max(k.from-k.to,1);int row=v*(rows-1)*16/m_max(k.vs,1);int r0=m_clamp(row/16,0,rows-1);int r1=m_min(r0+1,rows-1);int by=m_max(k.round_at[r0]+(k.round_at[r1]-k.round_at[r0])*m_clamp(row-r0*16,0,16)/16,1);int all=k.us*by/1024;
+        if(!k.round&&m.side!=3&&m.side!=4&&m.side!=5){up+=m_min(m_max(1100-m_abs(x),0)*340/1100,170);}         // over the edge of the coat, where its front laps
+        int v=(k.from*16-y)*(k.vs/16)/m_max(k.from-k.to,1);int row=v*(rows-1)*16/m_max(k.vs,1);int r0=m_clamp(row/16,0,rows-1);int r1=m_min(r0+1,rows-1);int by=m_max(k.round_at[r0]+(k.round_at[r1]-k.round_at[r0])*m_clamp(row-r0*16,0,16)/16,1);int all=(k.us-k.lap*2)*by/1024;
         if(m.kind==PANEL&&m.b>=400){x=(w-512)*all/1024*102/100;}else if(m.side==5){x=all/4+x;}if(m.side==3){x=x+all/2;}else if(m.side==4){x=all/2-x*sign;}else{x=x*sign;}
-        int u=x*1024/by;int jj=u*FINER*16/us;int ii=m_clamp(v*FINER*16/vs,0,(nv-1)*16-1);jj=(jj%(whole*16)+whole*16)%(whole*16);int j0=m_min(jj/16,nu-2);int i0=ii/16;int fj=jj-j0*16;int fi=ii-i0*16;int o=base+i0*nu+j0;
+        if(k.lap>0){if(x>all/2){x-=all;}else if(x<-all/2){x+=all;}}int u=x*1024/by;int seen=u;if(k.lap>0){seen=u+k.lap;u=on_the_front(k,u);}int jj=u*FINER*16/us;int ii=m_clamp(v*FINER*16/vs,0,(nv-1)*16-1);jj=(jj%(whole*16)+whole*16)%(whole*16);int j0=m_min(jj/16,nu-2);int i0=ii/16;int fj=jj-j0*16;int fi=ii-i0*16;int o=base+i0*nu+j0;
         P3 a=of_sixteen(corner_at(s,o),corner_at(s,o+1),fj);P3 b=of_sixteen(corner_at(s,o+nu),corner_at(s,o+nu+1),fj);P3 at_=of_sixteen(a,b,fi);P3 n=p3(s.nor[o*3],s.nor[o*3+1],s.nor[o*3+2]);
-        s.pos.push(at_.x+n.x*up/16384);s.pos.push(at_.y+n.y*up/16384);s.pos.push(at_.z+n.z*up/16384);s.uv.push(u);s.uv.push(v);s.wet.push(s.wet[o]);}}
+        s.pos.push(at_.x+n.x*up/16384);s.pos.push(at_.y+n.y*up/16384);s.pos.push(at_.z+n.z*up/16384);s.uv.push(seen);s.uv.push(v);s.wet.push(s.wet[o]);}}
     int c=m1+1;for(int i=0;i<=n1;i+=1){for(int j=0;j<=m1;j+=1){P3 a=p_sub(corner_at(s,first+i*c+m_min(j+1,m1)),corner_at(s,first+i*c+m_max(j-1,0)));P3 b=p_sub(corner_at(s,first+m_min(i+1,n1)*c+j),corner_at(s,first+m_max(i-1,0)*c+j));P3 n=p_unit(p_cross(a,b));if(sign<0&&m.side!=3){n=p3(-n.x,-n.y,-n.z);}s.nor.push(n.x);s.nor.push(n.y);s.nor.push(n.z);}}
     for(int i=0;i<n1;i+=1){for(int j=0;j<m1;j+=1){int a=first+i*c+j;if(sign<0&&m.side!=3){face3(s,a,a+c+1,a+1,kind);face3(s,a,a+c,a+c+1,kind);}else{face3(s,a,a+1,a+c+1,kind);face3(s,a,a+c+1,a+c,kind);}s.covers_.push(mask);s.covers_.push(mask);}}
 }
+// Where a place so far from the middle of the front is on a cloth that opens there: the left edge lies over the right, as far as it laps.
+int on_the_front(Surface k,int u){if(u<=k.lap){return m_min(k.us-k.lap+u,k.us-1);}return u+k.lap;}
+// What a place on cloth has in it, in one number: how wet (0 to 1024), and salt, dust and grease (0 to 1023 each).
+int state_between(Cloth c,int a,int b,int f){int w=c.wetness(a);w+=(c.wetness(b)-w)*f/1024;int s=c.salt_seen(a);s+=(c.salt_seen(b)-s)*f/1024;int d=c.soil_at(a);d+=(c.soil_at(b)-d)*f/1024;int g=c.grease_at(a);g+=(c.grease_at(b)-g)*f/1024;return w|(m_min(s/16,1023)<<11)|(m_min(d/16,1023)<<21)|(m_min(g/4,1023)<<31);}
+int state_mixed(int a,int b,int f){int o=(a&2047)+((b&2047)-(a&2047))*f/1024;for(int k=1;k<4;k+=1){int x=state_part(a,k);o=o|((x+(state_part(b,k)-x)*f/1024)<<(1+k*10));}return o;}
+int state_part(int w,int k){if(k==0){return w&2047;}return (w>>(1+k*10))&1023;}
 int ribbed(int i,int n){if(i==0){return 0;}if(i==n){return 1024;}return 24+(i-1)*976/(n-2);}
 P3 of_sixteen(P3 a,P3 b,int f){return p3(a.x+(b.x-a.x)*f/16,a.y+(b.y-a.y)*f/16,a.z+(b.z-a.z)*f/16);}
 void add_cloth(Stage_ s,Piece p){int layer=p.order;
     Cloth c=p.cloth;int cols=c.cols_();int rows=c.rows_();bool round=c.closed();int wide=cols-1;if(round){wide=cols;}int nu=wide*FINER+1;int nv=(rows-1)*FINER+1;int base=s.pos.len()/3;int us=c.spacing(false);int vs=c.spacing(true);
-    int kind=s.kinds.len();int mask=covering(p,round);s.kinds.push(new Surface{layer:layer,kind:CLOTHES,rgb:p.of.rgb,of:p.of,us:us*wide,vs:vs*(rows-1),round:round,marks:p.marks,from:p.from/10,to:p.to/10,round_at:girths(p,wide,us)});
+    int kind=s.kinds.len();int mask=covering(p,round);s.kinds.push(new Surface{layer:layer,kind:CLOTHES,rgb:p.of.rgb,of:p.of,us:us*wide,vs:vs*(rows-1),round:round,marks:p.marks,from:p.from/10,to:p.to/10,round_at:girths(p,wide,us),lap:us*wide*p.lap/(4096+2*p.lap)});
     // Down the threads first, then round.
     List<P3> mid=new List<P3>();for(int i=0;i<nv;i+=1){int k=i/FINER;int f=(i%FINER)*1024/FINER;for(int j=0;j<cols;j+=1){P3 a=c.sixteenth(m_max(k-1,0)*cols+j);P3 b=c.sixteenth(k*cols+j);if(f==0){mid.push(b);continue;}P3 d=c.sixteenth((k+1)*cols+j);P3 e=c.sixteenth(m_min(k+2,rows-1)*cols+j);mid.push(p3(through(a.x,b.x,d.x,e.x,f),through(a.y,b.y,d.y,e.y,f),through(a.z,b.z,d.z,e.z,f)));}}
     for(int i=0;i<nv;i+=1){int o=i*cols;for(int j=0;j<nu;j+=1){int k=j/FINER;int f=(j%FINER)*1024/FINER;int ka=k-1;int kd=k+1;int ke=k+2;if(round){ka=(k+cols-1)%cols;kd=(k+1)%cols;ke=(k+2)%cols;k=k%cols;}else{ka=m_max(ka,0);kd=m_min(kd,cols-1);ke=m_min(ke,cols-1);}
         P3 b=mid[o+k];P3 at_=b;if(f>0){P3 a=mid[o+ka];P3 d=mid[o+kd];P3 e=mid[o+ke];at_=p3(through(a.x,b.x,d.x,e.x,f),through(a.y,b.y,d.y,e.y,f),through(a.z,b.z,d.z,e.z,f));}
-        s.pos.push(at_.x);s.pos.push(at_.y);s.pos.push(at_.z);s.uv.push(j*us/FINER);s.uv.push(i*vs/FINER);int row=m_min(i/FINER,rows-1)*cols;int w0=c.wetness(row+k);s.wet.push(w0+(c.wetness(row+kd)-w0)*f/1024);}}
+        s.pos.push(at_.x);s.pos.push(at_.y);s.pos.push(at_.z);s.uv.push(j*us/FINER);s.uv.push(i*vs/FINER);int row=m_min(i/FINER,rows-1)*cols;int below=m_min(i/FINER+1,rows-1)*cols;int g=(i%FINER)*1024/FINER;int w0=state_between(c,row+k,row+kd,f);if(g>0){w0=state_mixed(w0,state_between(c,below+k,below+kd,f),g);}s.wet.push(w0);}}
     for(int i=0;i<nv;i+=1){for(int j=0;j<nu;j+=1){int l=m_max(j-1,0);int r=m_min(j+1,nu-1);if(round){if(j==0){l=nu-2;}if(j==nu-1){r=1;}}P3 a=p_sub(corner_at(s,base+i*nu+r),corner_at(s,base+i*nu+l));P3 b=p_sub(corner_at(s,base+m_max(i-1,0)*nu+j),corner_at(s,base+m_min(i+1,nv-1)*nu+j));P3 n=p_unit(p_cross(a,b));s.nor.push(n.x);s.nor.push(n.y);s.nor.push(n.z);}}
     for(int i=0;i+1<nv;i+=1){for(int j=0;j+1<nu;j+=1){int a=base+i*nu+j;face3(s,a,a+nu+1,a+1,kind);face3(s,a,a+nu,a+nu+1,kind);s.covers_.push(mask);s.covers_.push(mask);}}
     for(int q=0;q<p.marks.len();q+=1){Mark m=p.marks[q];if(p.from>p.to&&m.thick>0){if(m.side==0||m.side==4||m.side==5){raised(s,base,nu,nv,kind,mask,us,vs,m,1);raised(s,base,nu,nv,kind,mask,us,vs,m,-1);}else{raised(s,base,nu,nv,kind,mask,us,vs,m,1);}}}
     // Buttons stand on the cloth and go where it goes.
-    for(int q=0;q<p.marks.len();q+=1){Mark b=p.marks[q];if(b.kind!=BUTTON||p.from<=p.to){continue;}int j=((b.a*16*FINER*1024/m_max(us*s.kinds[kind].round_at[m_clamp((p.from/10-b.e)*(rows-1)*10/(p.from-p.to),0,rows-1)],1))%(wide*FINER)+wide*FINER)%(wide*FINER);int i=m_clamp((p.from/10-b.e)*(nv-1)*10/(p.from-p.to),1,nv-2);int at_=base+i*nu+j;P3 o=corner_at(s,at_);P3 n=p3(s.nor[at_*3],s.nor[at_*3+1],s.nor[at_*3+2]);P3 t=p_unit(p_cross(n,p3(0,16384,0)));P3 r=p_unit(p_cross(n,t));int k2=s.kinds.len();s.kinds.push(new Surface{layer:layer,kind:METAL,rgb:b.rgb,of:none,us:0,vs:0,round:false,marks:new List<Mark>(),from:0,to:0,round_at:new List<int>()});int b0=s.pos.len()/3;int wide_=b.c*16/20;
+    for(int q=0;q<p.marks.len();q+=1){Mark b=p.marks[q];if(b.kind!=BUTTON||p.from<=p.to){continue;}Surface sf=s.kinds[kind];int ux=b.a*16*1024/m_max(sf.round_at[m_clamp((p.from/10-b.e)*(rows-1)*10/(p.from-p.to),0,rows-1)],1);if(sf.lap>0){if(b.d==1){ux+=sf.lap;}else{ux=on_the_front(sf,ux);}}int j=((ux*FINER/us)%(wide*FINER)+wide*FINER)%(wide*FINER);int i=m_clamp((p.from/10-b.e)*(nv-1)*10/(p.from-p.to),1,nv-2);int at_=base+i*nu+j;P3 o=corner_at(s,at_);P3 n=p3(s.nor[at_*3],s.nor[at_*3+1],s.nor[at_*3+2]);P3 t=p_unit(p_cross(n,p3(0,16384,0)));P3 r=p_unit(p_cross(n,t));int k2=s.kinds.len();s.kinds.push(new Surface{layer:layer,kind:METAL,rgb:b.rgb,of:none,us:0,vs:0,round:false,marks:new List<Mark>(),from:0,to:0,round_at:new List<int>(),lap:0});int b0=s.pos.len()/3;int wide_=b.c*16/20;
         for(int e=0;e<17;e+=1){int a=(e%8)*512;int f=wide_;int up=6;if(e>=8){f=wide_*7/10;up=30;}if(e==16){f=0;up=40;}int cc=m_cos(a)*f/16384;int dd=m_sin(a)*f/16384;s.pos.push(o.x+(t.x*cc+r.x*dd+n.x*up)/16384);s.pos.push(o.y+(t.y*cc+r.y*dd+n.y*up)/16384);s.pos.push(o.z+(t.z*cc+r.z*dd+n.z*up)/16384);P3 w=p_unit(p3(n.x*2+(t.x*cc+r.x*dd)*2/m_max(f,1)*(16-e/8*6)/16,n.y*2+(t.y*cc+r.y*dd)*2/m_max(f,1)*(16-e/8*6)/16,n.z*2+(t.z*cc+r.z*dd)*2/m_max(f,1)*(16-e/8*6)/16));s.nor.push(w.x);s.nor.push(w.y);s.nor.push(w.z);s.uv.push(0);s.uv.push(0);s.wet.push(0);}
         for(int e=0;e<8;e+=1){int f=(e+1)%8;face3(s,b0+e,b0+f,b0+8+f,k2);face3(s,b0+e,b0+8+f,b0+8+e,k2);face3(s,b0+8+e,b0+8+f,b0+16,k2);for(int z=0;z<3;z+=1){s.covers_.push(mask);}}}
 }
@@ -63,7 +69,7 @@ void add_cloth(Stage_ s,Piece p){int layer=p.order;
 // Every piece of cloth says which parts of the body it goes over, and every piece of the body which part it is. Where a part and
 // what goes over it are seen along one line, the cloth is what is seen, whichever came out nearer: see over_all().
 const int THE_TRUNK=1;const int AN_ARM_L=2;const int AN_ARM_R=4;const int THE_LEGS=8;const int HAND_L=16;const int HAND_R=32;const int THE_HANDS=48;const int UPPER=64;const int OPEN=128;const int A_WRAP=1024;     // UPPER: the shoulders, and all above a dress's neckline. A scarf hides what is behind it and no more
-int covering(Piece p,bool _round){if(p.name=="sleeve"){if(p.at_[p.at_.len()/2].p.z>0){return AN_ARM_L+UPPER;}return AN_ARM_R+UPPER;}if(p.name=="cape"){return UPPER+THE_TRUNK+AN_ARM_L+AN_ARM_R+THE_LEGS+THE_HANDS;}if(p.name=="scarf"){return A_WRAP;}if(p.name=="bodice"){return THE_TRUNK;}if(p.name=="strap"||p.name=="lapel"||p.name=="fall"){return A_WRAP;}if(p.name=="leg"){return THE_LEGS+THE_TRUNK;}if(p.name=="skirt"){return THE_TRUNK+THE_LEGS+THE_HANDS;}if(p.name=="coat"){return UPPER+THE_TRUNK+THE_LEGS+THE_HANDS+OPEN;}return UPPER+THE_TRUNK+THE_LEGS;}
+int covering(Piece p,bool _round){if(p.name=="sleeve"){if(p.at_[p.at_.len()/2].p.z>0){return AN_ARM_L+UPPER;}return AN_ARM_R+UPPER;}if(p.name=="cape"){return UPPER+THE_TRUNK+AN_ARM_L+AN_ARM_R+THE_LEGS+THE_HANDS;}if(p.name=="scarf"||p.name=="headcloth"){return A_WRAP;}if(p.name=="bodice"){return THE_TRUNK;}if(p.name=="strap"||p.name=="lapel"||p.name=="fall"){return A_WRAP;}if(p.name=="leg"){return THE_LEGS+THE_TRUNK;}if(p.name=="skirt"){return THE_TRUNK+THE_LEGS+THE_HANDS;}if(p.name=="coat"){return UPPER+THE_TRUNK+THE_LEGS+THE_HANDS+OPEN;}return UPPER+THE_TRUNK+THE_LEGS;}
 int part_of(int bones,int y,int mat){int b=bones&15;if(mat==HAIR||mat==PAINT||(b==2&&y>60400)){return 0;}if(b==4||b==6){int h=HAND_L;if(b==6){h=HAND_R;}if(y<37000){return h;}if(b==4){return AN_ARM_L+h;}return AN_ARM_R+h;}if(b==3||b==4){return AN_ARM_L;}if(b==5||b==6){return AN_ARM_R;}if(b>=7){return THE_LEGS;}if((bones>>8)==3){return UPPER+AN_ARM_L;}if((bones>>8)==5){return UPPER+AN_ARM_R;}if(y>53000){return UPPER;}return THE_TRUNK;}
 int thickness(int part){if(part==HAND_L||part==HAND_R){return 60*16;}if((part&(THE_TRUNK+UPPER))!=0){return 200*16;}if(part==THE_LEGS){return 120*16;}return 90*16;}
 // Which parts something in the picture lies on: a part of the body is that part; a garment lies where it is worn.
@@ -100,7 +106,7 @@ void face3(Stage_ s,int a,int b,int c,int kind){s.tri.push(a);s.tri.push(b);s.tr
 void add_person(Stage_ s,Outfit o){
     Soup u=o.beneath();Wearer w=o.wearer_();int n=u.t.len()/18;List<int> t=new List<int>(3,0);int size=table_size(n*3);List<int> slot=new List<int>(size,-1);List<int> key=new List<int>();int base=s.pos.len()/3;List<int> kinds=new List<int>(4096,-1);
     for(int i=0;i<n;i+=1){int q=i*18;int g=u.t[q];if(g==0){g=-1-i;}int mat=u.t[q+1];int rgb=u.t[q+2]&0xFFFFFF;int h0=mix_hash(mat,rgb)&4095;while(kinds[h0]>=0&&(s.kinds[kinds[h0]].kind!=mat||s.kinds[kinds[h0]].rgb!=rgb)){h0=(h0+1)&4095;}
-        if(kinds[h0]<0){if(s.kinds.len()>3900){h0=kinds[0];}else{kinds[h0]=s.kinds.len();s.kinds.push(new Surface{layer:0,kind:mat,rgb:rgb,of:none,us:0,vs:0,round:false,marks:new List<Mark>(),from:0,to:0,round_at:new List<int>()});}}
+        if(kinds[h0]<0){if(s.kinds.len()>3900){h0=kinds[0];}else{kinds[h0]=s.kinds.len();s.kinds.push(new Surface{layer:0,kind:mat,rgb:rgb,of:none,us:0,vs:0,round:false,marks:new List<Mark>(),from:0,to:0,round_at:new List<int>(),lap:0});}}
         for(int c=0;c<3;c+=1){int e=q+3+c*5;int x=u.t[e];int y=u.t[e+1];int z=u.t[e+2];int bones=u.t[e+3];int own=bones;int gg=g;if(mat==SKIN&&y<58000&&(bones&15)>=3){own=0;gg=7;}int h=mix_hash(mix_hash(mix_hash(mix_hash(x,y),z),gg),own)&(size-1);
             while(slot[h]>=0&&(key[slot[h]*5]!=x||key[slot[h]*5+1]!=y||key[slot[h]*5+2]!=z||key[slot[h]*5+3]!=gg||key[slot[h]*5+4]!=own)){h=(h+1)&(size-1);}
             if(slot[h]<0){slot[h]=key.len()/5;key.push(x);key.push(y);key.push(z);key.push(gg);key.push(own);int b=bones&0xF0F;int by=u.t[e+4];if(mat==HAIR){b=514;by=0;}if(mat==SKIN&&(bones&0xF0F)==514&&y>60200){by=0;}w.carry_fine(p3(x,y,z),b,m_clamp(by,0,65535),t,0);
@@ -144,7 +150,7 @@ struct Shade { int r;int g;int b;int wide; }
 struct Thread { int mix;int dark;int tu;int tv; }                // which threads show, 0 warp to 1024 weft; shade between them; how the surface tilts
 const int WAYS=12;
 struct Light_ {
-    Painted face_;List<Tone> tones;List<int> tone_rgb;Shade lit;Shade own;bool soft;         // of the last place looked at, if it is skin: the light on it and its colour, kept apart so that the light can be spread
+    bool unlit;Painted face_;List<Tone> tones;List<int> tone_rgb;Shade lit;Shade own;bool soft;         // of the last place looked at, if it is skin: the light on it and its colour, kept apart so that the light can be spread
     Tone tone_for(int rgb){for(int i=0;i<self.tone_rgb.len();i+=1){if(self.tone_rgb[i]==rgb){return self.tones[i];}}Tone t=tone_of(rgb);self.tones.push(t);self.tone_rgb.push(rgb);return t;}
     Stage_ s;Weather w;Beam sun;List<Beam> sky;int bright;Shade high;Shade low;Shade direct;Thread th;Shade out_;Shade c1;int floor_wet;
     int over;                                        // which parts of the body the cloth being looked at goes over; 0 if it is not cloth
@@ -170,8 +176,8 @@ struct Light_ {
     }
     // What is on the face of a garment at a place on it: its colour, or below nothing if it is the cloth's own, and how dark an edge is there.
     void marked_with(Surface k,int u,int v){
-        Shade o=self.c1;o.r=-1;o.wide=1024;int n=k.round_at.len();int row=v*(n-1)*16/m_max(k.vs,1);int r0=m_clamp(row/16,0,n-1);int r1=m_min(r0+1,n-1);int by=k.round_at[r0]+(k.round_at[r1]-k.round_at[r0])*(row&15)/16;int all=k.us*by/1024;int x=u*by/1024;if(x>all/2){x-=all;}int back=x-all/2;if(x<0){back=x+all/2;}int y=k.from*16-v*(k.from-k.to)/m_max(k.vs/16,1);int ax=m_abs(x);
-        for(int i=0;i<k.marks.len();i+=1){Mark m=k.marks[i];if(m.kind==BUTTON||m.kind==LAPEL){continue;}if(m.kind==CREASE){if(k.from<k.to&&v>k.vs/12){int away=m_abs(ax-all/4);if(away<26){o.wide=720;}else if(away<90){o.wide=1130;}}continue;}if(m.kind==STRIPE){int away=m_abs(ax-all/4);if(k.from<k.to){away=ax;if(m.side==1){away=all/2-ax;}}if(away<m.b*8){o.r=lit_of(m.rgb>>16);o.g=lit_of(m.rgb>>8);o.b=lit_of(m.rgb);}continue;}int q=ax;if(m.side==2){q=x;}else if(m.side==5){q=ax-all/4;}else if(m.side==3){q=back;}else if(m.side==4){q=m_abs(back);}else if(m.side!=0){if((x>0)!=(m.side>0)){continue;}}int in_=0;
+        Shade o=self.c1;o.r=-1;o.wide=1024;int n=k.round_at.len();int row=v*(n-1)*16/m_max(k.vs,1);int r0=m_clamp(row/16,0,n-1);int r1=m_min(r0+1,n-1);int by=k.round_at[r0]+(k.round_at[r1]-k.round_at[r0])*(row&15)/16;int all=(k.us-k.lap*2)*by/1024;int x=u*by/1024;if(k.lap>0){x=u-k.lap;if(u>k.us/2){x=u-k.us+k.lap;}x=x*by/1024;}else if(x>all/2){x-=all;}int back=x-all/2;if(x<0){back=x+all/2;}int y=k.from*16-v*(k.from-k.to)/m_max(k.vs/16,1);int ax=m_abs(x);
+        for(int i=0;i<k.marks.len();i+=1){Mark m=k.marks[i];if(m.kind==BUTTON&&m.d==1&&u>k.us/2&&m_abs(y-m.e*16)<13&&m_abs(x)<m.c*13/10){o.wide=330;}if(m.kind==BUTTON||m.kind==LAPEL){continue;}if(m.kind==CREASE){if(k.from<k.to&&v>k.vs/12){int away=m_abs(ax-all/4);if(away<26){o.wide=720;}else if(away<90){o.wide=1130;}}continue;}if(m.kind==STRIPE){int away=m_abs(ax-all/4);if(k.from<k.to){away=ax;if(m.side==1){away=all/2-ax;}}if(away<m.b*8){o.r=lit_of(m.rgb>>16);o.g=lit_of(m.rgb>>8);o.b=lit_of(m.rgb);}continue;}int q=ax;if(m.side==2){q=x;}else if(m.side==5){q=ax-all/4;}else if(m.side==3){q=back;}else if(m.side==4){q=m_abs(back);}else if(m.side!=0){if((x>0)!=(m.side>0)){continue;}}int in_=0;
             if(m.kind==PANEL){in_=m_min(m_min(q-m.a*16,m.b*16-q),m_min(y-m.c*16,m.d*16-y));}
             else{int t=0;if(m.f!=m.e){t=(y-m.e*16)*64/(m.f-m.e);}if(t<0||t>1024){continue;}int lo=(m.a*16*(1024-t)+m.b*16*t)/1024;if(m.kind==GORE){int hi=(m.c*16*(1024-t)+m.d*16*t)/1024;in_=m_min(q-lo,hi-q);if(lo<=0){in_=hi-q;}}else{in_=m.c*16-m_abs(q-lo);}}
             if(in_<0){continue;}if(m.rgb>=0){int c=m.rgb;if(c<8&&c>0){c=camo_at(c,u,v);}o.r=lit_of(c>>16);o.g=lit_of(c>>8);o.b=lit_of(c);o.wide=1024;}if(m.kind==SASH&&m.d>0&&in_>=0){int up_=(y+m_abs(q)/2)%(m.d*16);if(up_<0){up_+=m.d*16;}if(up_<34){o.wide=420;}else if(up_<80){o.wide=1250;}else if(m_abs(in_-m.c*8)<20){o.wide=700;}}if(m.edged&&in_<34){o.wide=560;int c3=m.rgb;if(c3<0){c3=k.rgb;}if(c3>=8&&((c3>>16)&255)+((c3>>8)&255)+(c3&255)<190){o.wide=3400;}}}
@@ -186,7 +192,7 @@ struct Light_ {
         if(behind){n=p3(-n.x,-n.y,-n.z);}self.over=0;if(s.covers_[t]>0){self.over=s.covers_[t]&(THE_TRUNK+THE_LEGS+UPPER+AN_ARM_L+AN_ARM_R);}int nv=-dot3(n,d)/16384;if(nv<300){n=p_unit(p3(n.x-d.x*(300-nv)/16384,n.y-d.y*(300-nv)/16384,n.z-d.z*(300-nv)/16384));nv=300;}
         int r=0;int g=0;int bl=0;int gloss=60;int nap=0;int hole=1024;self.soft=false;int rough=9000;int wet=0;int thin=0;bool satin=false;P3 tu=p3(0,0,0);
         if(let f=k.of){
-            int u=(s.uv[a*2]*wa+s.uv[b*2]*wb+s.uv[c*2]*wc)/4096;int v=(s.uv[a*2+1]*wa+s.uv[b*2+1]*wb+s.uv[c*2+1]*wc)/4096;wet=(s.wet[a]*wa+s.wet[b]*wb+s.wet[c]*wc)/4096;
+            int u=(s.uv[a*2]*wa+s.uv[b*2]*wb+s.uv[c*2]*wc)/4096;int v=(s.uv[a*2+1]*wa+s.uv[b*2+1]*wb+s.uv[c*2+1]*wc)/4096;int sa=s.wet[a];int sb=s.wet[b];int sc=s.wet[c];wet=((sa&2047)*wa+(sb&2047)*wb+(sc&2047)*wc)/4096;
             // The way the cloth runs across and down, from how its marks lie on this triangle.
             int bu=s.uv[b*2]-s.uv[a*2];int bv=s.uv[b*2+1]-s.uv[a*2+1];int cu=s.uv[c*2]-s.uv[a*2];int cv=s.uv[c*2+1]-s.uv[a*2+1];int turn_=bu*cv-bv*cu;int sg=1;if(turn_<0){sg=-1;}
             tu=p_unit(p3((e1.x*cv-e2.x*bv)*sg,(e1.y*cv-e2.y*bv)*sg,(e1.z*cv-e2.z*bv)*sg));P3 tv=p_unit(p3((e2.x*bu-e1.x*cu)*sg,(e2.y*bu-e1.y*cu)*sg,(e2.z*bu-e1.z*cu)*sg));
@@ -204,7 +210,12 @@ struct Light_ {
             gloss=f.gloss;nap=f.nap*(1024-wet)/1024;satin=f.weave==SATEEN;thin=m_clamp(260-f.grams,0,200);rough=11500-gloss*9;
             // Water fills the gaps between threads, so less light comes back out, and it lies on them as a film. On a coated cloth it stands in drops.
             if(f.weave==COATED){if(wet>60||self.w.rain>0){int z=smooth_lump(u,v,42)-560;if(foot<16&&z>0){int zx=smooth_lump(u+9,v,42)-smooth_lump(u-9,v,42);int zy=smooth_lump(u,v+9,42)-smooth_lump(u,v-9,42);n=p_unit(p3(n.x-(tu.x*zx+tv.x*zy)/60,n.y-(tu.y*zx+tv.y*zy)/60,n.z-(tu.z*zx+tv.z*zy)/60));rough=2600;gloss=700;}else{rough=5200;gloss=560;}}}
-            else{int k2=1000-wet*56/100;r=r*k2/1000;g=g*k2/1000;bl=bl*k2/1000;gloss+=wet*24/100;rough-=wet*4;}
+            else{int k2=1000-m_isqrt(wet*1024)*56/100;r=r*k2/1000;g=g*k2/1000;bl=bl*k2/1000;gloss+=wet*12/100;rough-=wet*2;}
+            // Days of wear: grease darkens and yellows, dust lies on top in patches and is darker wet, and salt shows white where it has dried.
+            if((sa|sb|sc)>2047){int salt=(state_part(sa,1)*wa+state_part(sb,1)*wb+state_part(sc,1)*wc)/256;int dust=(state_part(sa,2)*wa+state_part(sb,2)*wb+state_part(sc,2)*wc)/256;int fat=(state_part(sa,3)*wa+state_part(sb,3)*wb+state_part(sc,3)*wc)/1024;
+                int patch=smooth_lump(u,v,900)*6/10+smooth_lump(u+5000,v,210)*4/10;int g1=m_min(fat*1000/3200,1000)*(700+patch*6/10)/1000;r=r*(1000-g1*36/100)/1000;g=g*(1000-g1*46/100)/1000;bl=bl*(1000-g1*63/100)/1000;
+                int m1=dust*1000/(dust+9000)*(450+patch*11/10)/1000;bool leather=k.marks.len()>0&&self.c1.r>=0&&m_abs(self.c1.r-lit_of(k.rgb>>16))+m_abs(self.c1.b-lit_of(k.rgb))>60;if(leather){m1=m1*4/10;}m1=m_clamp(m1,0,850);int k3=1000-m_isqrt(wet*1024)*50/100;r+=(lit_of(0x9A)*k3/1000-r)*m1/1000;g+=(lit_of(0x82)*k3/1000-g)*m1/1000;bl+=(lit_of(0x5F)*k3/1000-bl)*m1/1000;
+                if(leather){salt=salt*2/10;}int m2=m_clamp((salt-900)*1000/6500,0,1000)*(1024-m_min(wet*4,1024))/1024*(500+patch*8/10)/1000;m2=m_min(m2*6/10,430);r+=(lit_of(0xD6)-r)*m2/1000;g+=(lit_of(0xD2)-g)*m2/1000;bl+=(lit_of(0xC8)-bl)*m2/1000;gloss=gloss*(1000-m_max(m1,m2)*7/10)/1000;}
         }else{int cc=k.rgb;if(k.kind==CAMO_CLOTH){cc=camo_at(cc,s.uv[a*2]*2/5*(1),s.uv[a*2+1]*2/5+s.pos[a*3]);}r=lit_of(cc>>16);g=lit_of(cc>>8);bl=lit_of(cc);if(k.kind==PAINT){gloss=70;rough=6200;}if(k.kind==METAL){gloss=700;rough=4200;}if(k.kind==SKIN){int xa=s.wet[a];int xb=s.wet[b];int xc=s.wet[c];Painted o=self.face_;o.n=p3(0,0,0);
                 int rx=(s.uv[a*2]*wa+s.uv[b*2]*wb+s.uv[c*2]*wc)/4096;int ry=(s.uv[a*2+1]*wa+s.uv[b*2+1]*wb+s.uv[c*2+1]*wc)/4096;int rz=((xa>>32)*wa+(xb>>32)*wb+(xc>>32)*wc)/4096-1048576;
                 paint_skin(o,self.tone_for(k.rgb),k.rgb,rx,ry,rz,(xa>>16)&65535,((xa&65535)*wa+(xb&65535)*wb+(xc&65535)*wc)/4096,foot);r=o.r;g=o.g;bl=o.b;gloss=o.gloss;rough=o.rough;hole=o.open;self.soft=o.soft;if(o.n.x!=0||o.n.y!=0||o.n.z!=0){n=p_unit(p3(n.x+o.n.x,n.y+o.n.y,n.z+o.n.z));}}
@@ -212,6 +223,7 @@ struct Light_ {
                 // Each lock is a rounded ribbon, and what shines on it runs round the hairs and not over them.
                 int cb=(ub-ua)/64;int cc2=(uc-ua)/64;tu=p_unit(p3(e1.x*cb+e2.x*cc2,e1.y*cb+e2.y*cc2,e1.z*cb+e2.z*cc2));P3 grain=p_unit(p_cross(n,tu));int turn_=(across-2048)*30/10;n=p_unit(p3(n.x+tu.x*turn_/16384,n.y+tu.y*turn_/16384,n.z+tu.z*turn_/16384));tu=grain;
                 int m=hair_shade(k.rgb,across,along);r=r*m/1000;g=g*m/1000;bl=bl*m/1000;gloss=70;rough=6000;hole=600+m_min(along,2000)*424/2000;nap=0;}}
+        if(self.unlit){self.out_.r=r;self.out_.g=g;self.out_.b=bl;self.soft=false;return;}
         nv=m_max(-dot3(n,d)/16384,200);
         // The sun, softened at its edge in skin; through thin cloth from behind; and the sky from every side it can be seen.
         P3 l=self.sun.way;int nl=dot3(n,l)/16384;int sun=0;int seen=0;int sr=0;if(self.w.sun>0){if(nl>0){seen=self.reaches(self.sun,p,n,true);sun=nl*seen/256;}else if(thin>0){sun=-nl*thin/700*self.reaches(self.sun,p,p3(-n.x,-n.y,-n.z),true)/256;}sr=sun;if(self.soft){int past=m_max(nl+1700,0)*16384/18084*m_max(seen,24)/256;sr=(sun*3+past)/4;}}
@@ -252,7 +264,7 @@ Light_ light(Stage_ s,Weather w){
     int c=m_cos(w.height);P3 sun=p_unit(p3(c*m_cos(w.bearing)/16384,m_sin(w.height),c*m_sin(w.bearing)/16384));int k=w.sun*10/6;Shade d=new Shade{r:9200*k/1000,g:8500*k/1000,b:7300*k/1000,wide:1024};
     // A clear sky is blue above and pale below; a covered one is grey and brighter overhead.
     int clear_=m_clamp(w.sun*1000/500,0,1000);Shade high=new Shade{r:3000+(1150-3000)*clear_/1000,g:3180+(1900-3180)*clear_/1000,b:3450+(3300-3450)*clear_/1000,wide:1024};Shade low=new Shade{r:2300+(2500-2300)*clear_/1000,g:2440+(2850-2440)*clear_/1000,b:2650+(3250-2650)*clear_/1000,wide:1024};
-    return new Light_{over:0,face_:nothing_painted(),tones:new List<Tone>(),tone_rgb:new List<int>(),lit:new Shade{r:0,g:0,b:0,wide:0},own:new Shade{r:0,g:0,b:0,wide:0},soft:false,s:s,w:w,sun:beam(s,sun,mid,wide,1500),sky:l,bright:clear_,high:high,low:low,direct:d,th:new Thread{mix:0,dark:0,tu:0,tv:0},out_:new Shade{r:0,g:0,b:0,wide:1024},c1:new Shade{r:0,g:0,b:0,wide:1024},floor_wet:m_clamp(w.rain*60+w.spray*4,0,900)};
+    return new Light_{unlit:false,over:0,face_:nothing_painted(),tones:new List<Tone>(),tone_rgb:new List<int>(),lit:new Shade{r:0,g:0,b:0,wide:0},own:new Shade{r:0,g:0,b:0,wide:0},soft:false,s:s,w:w,sun:beam(s,sun,mid,wide,1500),sky:l,bright:clear_,high:high,low:low,direct:d,th:new Thread{mix:0,dark:0,tu:0,tv:0},out_:new Shade{r:0,g:0,b:0,wide:1024},c1:new Shade{r:0,g:0,b:0,wide:1024},floor_wet:m_clamp(w.rain*60+w.spray*4,0,900)};
 }
 int shown_as(int c){int x=m_max(c,0);x=x*(4096+x/8)/(4096+x*55/100);return m_min(m_isqrt(m_min(x,4096)*4096)*255/4096,255);}
 // Light that falls on skin does not come out where it went in: it wanders, red furthest, about a millimetre and a half, green and blue half that. So
@@ -292,4 +304,37 @@ void streaks(Pixmap pm,View_ v,Weather w,int time){
     int n=w.rain*v.w*v.h/22000;int cc=m_cos(w.towards)*w.wind/16384;int ss=m_sin(w.towards)*w.wind/16384;int across=(cc*(v.right.x/64)+ss*(v.right.z/64))/16384;
     for(int i=0;i<n;i+=1){int z=1200+jumble(i,3)*5;int fall=6500*v.focal/z;int len=m_max(fall/110,3);int go_=across*10*v.focal/z;int x0=jumble(i,1)*v.w*2/1000+jumble(i,11)*7;int y0=jumble(i,2)*v.h/1000+jumble(i,12)*3+fall*time/1000;int side=go_*time/1000;int h=v.h+len;int round_=y0/h;y0=y0%h-len;x0=(x0+side+round_*397)%v.w;if(x0<0){x0+=v.w;}int part=20+(5000-z)/90+18;
         for(int k=0;k<len;k+=1){int y=y0+k;int x=x0+go_*k/m_max(fall,1);if(x<0||y<0||x>=v.w||y>=v.h){continue;}int p=pm.px[y*v.w+x];int e=m_max(part,8)*m_min(k,len-k)*2/len;int r=(p>>16)&255;int g=(p>>8)&255;int b=p&255;r+=(235-r)*e/255;g+=(240-g)*e/255;b+=(246-b)*e/255;pm.px[y*v.w+x]=(255<<24)|(r<<16)|(g<<8)|b;}}
+}
+// ---- for another renderer ----
+// Everything of a scene that can be seen from a view, or by the sun or the sky, as plain triangles with a colour at each corner: what is hidden is left out,
+// and so is whatever came through a garment worn over it. Where pattern, seam or face changes within a triangle it is cut finer. Places in whole mm, for that is
+// what #1222's scenes are in; so each garment is stood off by a further three quarters of a mm to keep its place in the order. mat: 0 cloth, 1 skin, 2 metal, 3 hair.
+export struct Mesh_ { List<int> corner;List<int> tri; }                 // corner: x y z, a normal in 16384ths, 0xRRGGBB with mat over it
+int byte_of(int light_){return m_clamp(m_isqrt(m_max(light_,0)*16),0,255);}
+void corner_to(Mesh_ m,P3 p,P3 o,int off,int mat,Shade c){m.corner.push((p.x+o.x*off/16384+8)>>4);m.corner.push((p.y+o.y*off/16384+8)>>4);m.corner.push((p.z+o.z*off/16384+8)>>4);m.corner.push(o.x);m.corner.push(o.y);m.corner.push(o.z);m.corner.push((mat<<24)|(byte_of(c.r)<<16)|(byte_of(c.g)<<8)|byte_of(c.b));}
+export Mesh_ seen_mesh(Stage_ s,Weather w,View_ v){
+    Light_ q=light(s,w);q.unlit=true;int n=s.triangles();List<int> keep=new List<int>(n,0);for(int i=0;i<=WAYS;i+=1){Beam b=q.sun;if(i<WAYS){b=q.sky[i];}for(int k=0;k<b.map.which.len();k+=1){int t=b.map.which[k];if(t>=0){keep[t]=1;}}}
+    View_ l=new View_{eye:v.eye,right:v.right,up:v.up,ahead:v.ahead,w:v.w*2,h:v.h*2,focal:v.focal*2,flat:false,wide:0};Seen raw=see(s,l);Seen right_=dressed_view(s,l);
+    // What came through something is left out if more of it is hidden so than is rightly seen; and sooner still if it is only the layer under everything, or a boot.
+    List<int> shown=new List<int>(n,0);for(int k=0;k<raw.which.len();k+=1){int t=raw.which[k];int u=right_.which[k];if(u>=0){shown[u]=shown[u]+1;}if(t>=0&&u!=t&&s.covers_[t]!=s.covers_[u]){int by=1;if(s.covers_[t]<0&&s.kinds[s.what[t]].kind!=SKIN){by=8;}shown[t]=shown[t]-by;}}
+    for(int t=0;t<n;t+=1){if(shown[t]>0){keep[t]=2;}else if(shown[t]<0){keep[t]=-1;}}
+    // A triangle smaller than a pixel may have been missed: whatever touches one that is kept is kept, and all of a face and of hands.
+    List<int> near_=new List<int>(s.pos.len()/3,0);for(int t=0;t<n;t+=1){if(keep[t]>0){for(int e=0;e<3;e+=1){near_[s.tri[t*3+e]]=1;}}}
+    for(int t=0;t<n;t+=1){if(keep[t]!=0){continue;}int k=s.kinds[s.what[t]].kind;if(k==SKIN||k==HAIR||near_[s.tri[t*3]]+near_[s.tri[t*3+1]]+near_[s.tri[t*3+2]]>0){keep[t]=1;}}
+    Mesh_ m=new Mesh_{corner:new List<int>(),tri:new List<int>()};List<int> given=new List<int>(s.pos.len()/3*2,-1);
+    for(int t=0;t<n;t+=1){if(keep[t]<1){continue;}Surface k=s.kinds[s.what[t]];int mat=0;if(k.kind==SKIN){mat=1;}if(k.kind==METAL||k.kind==PAINT){mat=2;}if(k.kind==HAIR){mat=3;}
+        int a=s.tri[t*3];int b=s.tri[t*3+1];int c=s.tri[t*3+2];P3 pa=corner_at(s,a);P3 pb=corner_at(s,b);P3 pc=corner_at(s,c);P3 face=face_out(s,t);if(keep[t]==2&&dot3(face,p3((pa.x-v.eye.x)/4,(pa.y-v.eye.y)/4,(pa.z-v.eye.z)/4))>0){face=p3(-face.x,-face.y,-face.z);}P3 d=p3(-face.x,-face.y,-face.z);int side=m_max(m_len(p_sub(pb,pa)),m_max(m_len(p_sub(pc,pa)),m_len(p_sub(pc,pb))));
+        // Three corners and the middle: if the middle is not what the corners make it, cut to about two millimetres.
+        int cut=1;P3 mid=p3((pa.x+pb.x+pc.x)/3,(pa.y+pb.y+pc.y)/3,(pa.z+pb.z+pc.z)/3);int sum=0;int least=1<<30;int most=0;for(int e=0;e<3;e+=1){P3 o=pa;if(e==1){o=pb;}if(e==2){o=pc;}q.colour(t,p_mix(o,mid,1,16),d,40);int lum=byte_of(q.out_.r)+byte_of(q.out_.g)+byte_of(q.out_.b);least=m_min(least,lum);most=m_max(most,lum);sum+=lum;}
+        q.colour(t,mid,d,40);int here=byte_of(q.out_.r)+byte_of(q.out_.g)+byte_of(q.out_.b);if(m_abs(here*3-sum)>66||most-least>30){cut=m_clamp(side/44,1,6);}if(mat==3){cut=m_clamp(side/90,1,3);}
+        // Triangles that are not cut share their corners, one for each side they may be seen from.
+        if(cut==1){for(int e=0;e<3;e+=1){int c0=s.tri[t*3+e];P3 o=p3(s.nor[c0*3],s.nor[c0*3+1],s.nor[c0*3+2]);P3 sight=p3((pa.x-v.eye.x)/4,(pa.y-v.eye.y)/4,(pa.z-v.eye.z)/4);int back=0;if((mat!=1&&dot3(o,face)<0)||(mat==1&&dot3(o,sight)>0)){back=1;o=p3(-o.x,-o.y,-o.z);}if(given[c0*2+back]<0){given[c0*2+back]=m.corner.len()/7;P3 p=corner_at(s,c0);q.colour(t,p_mix(p,mid,1,24),d,30);corner_to(m,p,o,k.layer*12,mat,q.out_);}m.tri.push(given[c0*2+back]);}continue;}
+        // A cut triangle rounds differently from its neighbours along the edge they share, so it is backed by itself uncut, a little further in.
+        q.colour(t,mid,d,60);for(int e=0;e<3;e+=1){int c0=s.tri[t*3+e];P3 o=face;m.tri.push(m.corner.len()/7);corner_to(m,corner_at(s,c0),o,k.layer*12-14,mat,q.out_);}
+        int first=m.corner.len()/7;for(int i=0;i<=cut;i+=1){for(int j=0;j<=cut-i;j+=1){int wa=cut-i-j;P3 p=p3((pa.x*wa+pb.x*i+pc.x*j)/cut,(pa.y*wa+pb.y*i+pc.y*j)/cut,(pa.z*wa+pb.z*i+pc.z*j)/cut);q.colour(t,p_mix(p,mid,1,24),d,30);
+            P3 o=p_unit(p3((s.nor[a*3]*wa+s.nor[b*3]*i+s.nor[c*3]*j)/cut,(s.nor[a*3+1]*wa+s.nor[b*3+1]*i+s.nor[c*3+1]*j)/cut,(s.nor[a*3+2]*wa+s.nor[b*3+2]*i+s.nor[c*3+2]*j)/cut));if((mat!=1&&dot3(o,face)<0)||(mat==1&&dot3(o,p3((pa.x-v.eye.x)/4,(pa.y-v.eye.y)/4,(pa.z-v.eye.z)/4))>0)){o=p3(-o.x,-o.y,-o.z);}corner_to(m,p,o,k.layer*12,mat,q.out_);}}
+        int row=first;for(int i=0;i<cut;i+=1){int wide=cut-i+1;for(int j=0;j<cut-i;j+=1){
+            m.tri.push(row+j);m.tri.push(row+wide+j);m.tri.push(row+j+1);
+            if(j+1<cut-i){m.tri.push(row+wide+j);m.tri.push(row+wide+j+1);m.tri.push(row+j+1);}}row+=wide;}}
+    return m;
 }
