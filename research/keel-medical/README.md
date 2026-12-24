@@ -36,6 +36,8 @@ Keel's Acceptable Use Policy binds this library too (`research/keel-k7/ACCEPTABL
 | `lib/skeleton` | `bones`: 179 bones, with 48 cartilages, discs and menisci, each a solid with its own name and side, for any height. `joints`: how far eleven movements go, by sex and age |
 | `lib/heart` | `heart`: ventricles, receiving chambers, great vessels, coronary arteries in their fat; whole or opened, at the size the twin's blood makes it |
 | `lib/twin` | `body`: the systems joined, speaking to one another once a second. `breathing`: air, the gases it carries and the drive to breathe. `kidneys`: water and salt, urine, and fluid moving between blood and tissues. `sugar`: glucose and insulin (Bergman's minimal model). `warmth`: a core and a skin, with blood flow, sweat and shivering (after Gagge's two-node model). `circulation`: heart and blood vessels as a closed loop, with the quick reflex that holds the pressure up, and the oxygen the blood carries. `evidence`: what was measured and what was simulated, as different types |
+| `lib/organs` | `chest`: airways, lungs, diaphragm, gullet, and the heart set in its place. `belly`: liver, bile, stomach, pancreas, spleen, bowel, kidneys, bladder, glands. `nerves`: brain, cerebellum, brainstem, cord, the limbs' nerves |
+| `lib/person` | **the front door**: a whole person, their twins, their parts by name, and a picture of any of them |
 | `lib/skin` | `record`: numbered spots at known sites, with dated sizes, and whether each is as it was |
 
 No colour of skin is painted. The colour follows from the blood and pigment in it, so a twin whose blood loses oxygen turns blue without anybody choosing that.
@@ -56,22 +58,47 @@ The bones and the heart are sculpted by eye from general knowledge of anatomy, t
 
 `programs/fit.cap` runs it, and keeps back each photograph in turn to see how well the others foretell it. Tried on six photographs of one consenting adult, kept out of this repository, the marks in the photograph kept back were missed by 3.3 mm, middling, against 4.3 mm for the average head. That is one person, with marks placed by eye. It settles proportions, not looks: the features, the hair and the skin are still set by hand.
 
+## The front door
+
+`lib/person.cap` is the one file most work needs. Everything else can be ignored until it is wanted.
+
+```java
+Patient p = grown_man(1750);          // or grown_woman(1620), or patient(tall, looks)
+p.live(3600);                         // an hour of breathing, beating, filtering and warming
+List<Simulated> row = p.monitor();    // pulse, pressures, oxygen, breaths, warmth, sugar
+if (let e = p.part_named("liver")) { ... }      // any part, by name
+List<string> gut = p.names_of(System.Digestive);
+if (let s = p.show("left kidney", 8192, 6000)) { ... }   // a stage and a camera, ready to draw
+```
+
+`show()` takes the name of a part, the name of a system (`skeleton`, `breathing`, `digestion`, `nerves`, `water`, `glands`, `circulation`, `lymph`), or `everything`, and works out the grid and the camera itself. `show_asked()` is the same for a name that came from outside: it is matched against the body's own names, so text from outside never reaches anything else.
+
+## Organs
+
+![The airways and lungs, the gut, and the brain and nerves](organs.jpg)
+
+274 named parts in all: 179 bones with their cartilages; the airways branching five times into five lung lobes, with the diaphragm and gullet; the liver, gallbladder and bile duct, stomach, pancreas, spleen, small and large bowel and appendix; the kidneys, their tubes, the bladder and the adrenal glands; the thyroid; and the brain, cerebellum, brainstem, cord and the great nerves of the limbs. The heart is carried into the chest from `lib/heart`, so the same heart beats there as stands alone.
+
+**Sculpted by eye from general anatomical knowledge and checked by nobody.** The reproductive organs are not here: how they are to be shown is the maintainer's decision.
+
 ## Build and check
 
 After `make native`, from the repository root:
 
 ```sh
 python3 research/keel-medical/tests/check.py
-research/keel-medical/build/portrait head 480 528 72 0 1 > head.rgb   # raw bytes, red green blue
+research/keel-medical/build/portrait head 480 528 72 0 1 > head.rgb         # raw bytes, red green blue
+research/keel-medical/build/anatomy names                                   # every name this body answers to
+research/keel-medical/build/anatomy 'left kidney' 30 10 300 300 24 0 1 > kidney.rgb
 ```
 
-The first word is one of `head`, `front`, `side`, `thin-air`, `bled` or `jaundiced`. `programs/anatomy.cap` does the same for `skeleton`, `skeleton-back`, `chest`, `skull`, `hand`, `pelvis`, `heart`, `heart-emptied` and `heart-opened`.
+The first word is one of `head`, `front`, `side`, `thin-air`, `bled` or `jaundiced`. `programs/anatomy.cap` takes any name the body answers to, then degrees round and above it; `heart-opened` and `heart-emptied` show the heart alone.
 
 The last two numbers are a band and how many bands, so that a picture can be shared among processors.
 
 ## Checked
 
-- Thirty-six tests in Capstan (`tests/library.cap`): arithmetic, absorption and scattering against the published figures, shapes, hairs, the age rule, the shirt covering everything below its neck, the skin record, the circulation, finding a made-up head again from marks, the skeleton's bones and symmetry, the joints' ranges, and the heart's volumes and arteries, and the whole body at rest, holding its breath, in thin air, after a meal, after losing blood, after drinking, and in heat, cold and work.
+- Thirty-nine tests in Capstan (`tests/library.cap`): arithmetic, absorption and scattering against the published figures, shapes, hairs, the age rule, the shirt covering everything below its neck, the skin record, the circulation, finding a made-up head again from marks, the skeleton's bones and symmetry, the joints' ranges, and the heart's volumes and arteries, and the whole body at rest, holding its breath, in thin air, after a meal, after losing blood, after drinking, in heat, cold and work; and that every part has its own name and lies where it belongs.
 - At rest the body settles at 93 mmHg of oxygen and 39 of carbon dioxide, 13 breaths a minute of 480 ml, glucose at 5.0 mmol/l, a core of 36.8 °C and a skin of 31.9 °C; 75 g of sugar peaks at 9.3 mmol/l after half an hour and is back under 5 by two hours; at 500 W of work the core reaches 37.5 °C with the skin at 36.5 and 260 g of sweat an hour. The circulation settles at 111/74 mmHg, 68 beats and 5.3 litres a minute, inside the ordinary ranges the test sets. After losing 900 ml it settles at 86/71 and 109 beats. Its strengths were chosen to give a normal rest, so that is not evidence that it is right about anything else.
 - Blood is neither made nor lost, to the last bit.
 - The C-free native build and the C build draw the same picture to the byte.
@@ -94,7 +121,7 @@ The last two numbers are a band and how many bands, so that a picture can be sha
 
 1. The face: mouth, lids, ears, skin texture. Less noise.
 2. The heart's valves, and the receiving chambers beating. Bones checked against published measurements, and moved at their joints.
-3. The lungs, liver, kidneys and gut as anatomy, joined to the twins that already model them.
+3. Muscles, and the organs moving: lungs that fill, a gut that works, joints that bend.
 4. The other systems, one folder each. The reproductive system waits for David's decision on how it is to be shown.
 5. Skin: a body map on a plain mannequin, and a close view of one patch.
 

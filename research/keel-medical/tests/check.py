@@ -18,7 +18,7 @@ assert not game.exists() or "keel-medical" not in game.read_text(); print("PASS:
 code = {p for p in HERE.rglob("*") if p.is_file() and "build" not in p.relative_to(HERE).parts and "__pycache__" not in p.parts}
 assert not [p for p in code if p.suffix in (".c", ".h", ".glsl", ".frag", ".vert", ".js", ".cpp", ".rs")]; print("PASS: nothing but Capstan is shipped (Python only builds and checks)")
 pictures = {p.name for p in code if p.suffix.lower() in (".png", ".jpg", ".jpeg", ".webp", ".heic", ".mov", ".mp4", ".dcm", ".nii")}
-assert pictures <= {"head.jpg", "blood.jpg", "skeleton.jpg", "heart.jpg"}, pictures; print("PASS: no photograph or scan of anybody is here; the pictures are of the invented man, and of bones and a heart that are nobody's")
+assert pictures <= {"head.jpg", "blood.jpg", "skeleton.jpg", "heart.jpg", "organs.jpg"}, pictures; print("PASS: no photograph or scan of anybody is here; the pictures are of the invented man, and of bones and a heart that are nobody's")
 # An age under eighteen cannot be made by going round the constructor.
 bad = OUT / "young.cap"; bad.write_text("int main(){GrownUp g=new GrownUp{held:12};return g.years();}\n")
 r = native("young", at(["lib/core/fixed.cap", "lib/human/adult.cap"]) + [str(bad.relative_to(ROOT))], ok=False); assert r.returncode and b"opaque" in r.stdout + r.stderr, r; print("PASS: the compiler refuses an age made by hand")
@@ -29,5 +29,5 @@ t = subprocess.run([OUT / "tests"], capture_output=True, text=True); print(t.std
 native("portrait", at(PORTRAIT)); run("build/capstanc", "build", "--strict", "--release", "--root", ".", "-o", OUT / "portrait.c", *at(PORTRAIT)); run("cc", "-O2", "-w", "-std=gnu11", "-Iruntime", OUT / "portrait.c", "-o", OUT / "portrait-c")
 a, b = (run(OUT / n, "head", 60, 66, 4, 0, 1).stdout for n in ("portrait", "portrait-c")); assert len(a) == 60 * 66 * 3 and a == b; 
 native("anatomy", at(ANATOMY)); run("build/capstanc", "build", "--strict", "--release", "--root", ".", "-o", OUT / "anatomy.c", *at(ANATOMY)); run("cc", "-O2", "-w", "-std=gnu11", "-Iruntime", OUT / "anatomy.c", "-o", OUT / "anatomy-c")
-a, b = (run(OUT / n, "heart", 40, 40, 2, 0, 1).stdout for n in ("anatomy", "anatomy-c")); assert len(a) == 4800 and a == b; print("PASS: the native and C builds draw the same pictures to the byte")
+a, b = (run(OUT / n, "heart-opened", 0, 0, 40, 40, 2, 0, 1).stdout for n in ("anatomy", "anatomy-c")); assert len(a) == 4800 and a == b; print("PASS: the native and C builds draw the same pictures to the byte")
 print("ALL PASS")
