@@ -58,6 +58,8 @@ typedef struct { uint64_t bytes, peak; uint32_t epoch, live, frames, uploads, co
 typedef struct { uint32_t draws, tris, culled; double cpu_ms, ms[8]; } k7_timing; /* ms: sky ocean shadow reflect depth+ao main post total */
 
 /* tier 0: software preview; 1: hardware. present: draw frames to framebuffer 0. */
+int  k7_dev_ask(int tier, int i);   /* ask for program i ahead of opening; K7_E_ARG past the last */
+int  k7_dev_asked(int i);           /* 1 once it is made, or if the driver cannot tell without waiting */
 int  k7_dev_open(int tier, int present);
 void k7_dev_screen(int w, int h); /* a window's own size, when the picture is drawn at another */
 void k7_dev_close(void);
