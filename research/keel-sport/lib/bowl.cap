@@ -1,0 +1,88 @@
+// Keel sport: bowl. A stadium round an oval field, tier by tier, each seat in its own place and every row set by what it lets people see.
+//
+//   Bowl b=bowl(174000,149000);
+//   Tier t=tier(2500,1400,34,820,0,4096);        2.5 m behind the fence, 1.4 m up, 34 rows, 820 mm from row to row, all the way round
+//   b.add(t);   b.build(soup);   b.seat(estate,...);
+//
+// HOW HIGH A ROW IS. Somebody sitting sees the nearest edge of play over the head in front. If their eyes are r higher and T further back, the line from
+// that edge over the nearer eyes, and c more for the top of a head, says r=(e+c)(D+T)/D-e, where e is the height of the nearer eyes and D how far they are
+// from the edge. Stadium builders call c the C-value: 120 mm sees over a hat, 90 over a head, 60 is the least that is thought acceptable. Rows never go
+// steeper than STEEPEST. Where that rule wins, c falls, and sightline() says to what.
+export const int EYE_UP=1200;                     // of somebody sitting, above the step their feet are on; ASSUMED
+export const int STEEPEST=675;                    // thousandths, rise over run: 34 degrees
+const int WAY=720;                                // how many pieces the oval is cut into
+export struct Tier { int back;int up;int rows;int run;int from;int to;int focus;List<int> level;int front;int seat_every;int bay;int aisle; int least_c; }  // back: from the fence to the front row; up: the front row's step; from, to: 1/4096 of the way round; focus: from the fence to the nearest edge of play; bay: seats between aisles
+export Tier tier(int back,int up,int rows,int run,int from,int to,int focus,int c){
+    List<int> l=new List<int>();int h=up;l.push(h);int least=1000;for(int i=1;i<rows;i+=1){int d=back+focus+(i-1)*run;int e=h+EYE_UP;int rise=(e+c)*(d+run)/d-e;rise=m_clamp(rise,150,run*STEEPEST/1000);
+        int e2=e+rise;least=m_min(least,e2*d/(d+run)-e);h+=rise;l.push(h);}
+    return new Tier{back:back,up:up,rows:rows,run:run,from:from,to:to,focus:focus,level:l,front:1000,seat_every:500,bay:24,aisle:1200,least_c:least};}
+export struct Bowl { int rx;int rz;List<Tier> tiers;List<int> gone;int round_;
+    // The place at i of WAY round the fence, so far out from it along the oval's own outward direction, mm. Even steps along the fence.
+    P3 at_(int i,int out_,int y){int a=self.turn_(i);P3 n=self.out(a);return p3(self.rx*fine_cos(a)/1048576+n.x*out_/16384,y,self.rz*fine_sin(a)/1048576+n.z*out_/16384);}
+    P3 out(int a){return p_unit(p3(fine_cos(a)/64*(self.rz/100)/100,0,fine_sin(a)/64*(self.rx/100)/100));}
+    int turn_(int i){return self.gone[((i%WAY)+WAY)%WAY];}
+    void add(Tier t){self.tiers.push(t);}
+    bool has(Tier t,int i){int k=(((i%WAY)+WAY)%WAY)*4096/WAY;if(t.from<=t.to){return k>=t.from&&k<t.to;}return k>=t.from||k<t.to;}
+    void strip(Soup s,int mat,int rgb,int i,int o0,int y0,int o1,int y1){quad(s,0,mat,rgb,self.at_(i,o0,y0),self.at_(i+1,o0,y0),self.at_(i+1,o1,y1),self.at_(i,o1,y1),0,0,9,9);}
+    // Steps, the wall in front of each tier, its underside, and the wall behind.
+    void build(Soup s,int stone,int face_rgb){for(int q=0;q<self.tiers.len();q+=1){Tier t=self.tiers[q];int deep=t.back+t.rows*t.run;int top=t.level[t.rows-1];
+        for(int i=0;i<WAY;i+=1){if(!self.has(t,i)){continue;}
+            for(int r=0;r<t.rows;r+=1){int o=t.back+r*t.run;int y=t.level[r];self.strip(s,CONCRETE,stone,i,o,y,o+t.run,y);if(r+1<t.rows){self.strip(s,CONCRETE,stone,i,o+t.run,y,o+t.run,t.level[r+1]);}}
+            int f=t.back-350;self.strip(s,PAINT,face_rgb,i,f,t.up-900,f,t.up+t.front);self.strip(s,PAINT,face_rgb,i,f+140,t.up,f+140,t.up+t.front);self.strip(s,METAL,0xB9BEC2,i,f,t.up+t.front,f+140,t.up+t.front);self.strip(s,CONCRETE,stone,i,f,t.up,t.back,t.up);
+            if(q>0){self.strip(s,CONCRETE,stone,i,f,t.up-900,t.back+t.run*2,t.up-900);self.strip(s,CONCRETE,stone,i,t.back+t.run*2,t.up-900,deep,top-1100);}
+            self.strip(s,CONCRETE,shade_by(stone,84),i,deep,top,deep,top+3300);
+            if(!self.has(t,i-1)){self.end_(s,t,i,stone);}if(!self.has(t,i+1)){self.end_(s,t,i+1,stone);}}}}
+    void end_(Soup s,Tier t,int i,int stone){for(int r=0;r<t.rows;r+=1){int o=t.back+r*t.run;int y=t.level[r];quad(s,0,CONCRETE,stone,self.at_(i,o,y-1100),self.at_(i,o+t.run,y-1100),self.at_(i,o+t.run,y+1100),self.at_(i,o,y+1100),0,0,9,9);}}
+    // How far round the fence, mm, at an offset; and every seat, in bays with a stair between. Stood in the estate as kinds: the seat itself, or
+    // somebody in it. full: how many of each thousand are taken, tier by tier. Gives how many seats there are.
+    int seat(Estate e,int empty,List<int> taken,List<int> full){int n=0;for(int q=0;q<self.tiers.len();q+=1){Tier t=self.tiers[q];int tenants=0;if(q<full.len()){tenants=full[q];}for(int r=0;r<t.rows;r+=1){n+=self.row_(e,t,q,r,empty,taken,tenants);}}return n;}
+    int row_(Estate e,Tier t,int q,int r,int empty,List<int> taken,int tenants){
+        int o=t.back+r*t.run+t.run*62/100;int y=t.level[r];int n=0;int k=0;int gap=0;P3 last=self.at_(0,o,y);int need=0;int at_=0;
+        for(int i=0;i<WAY;i+=1){P3 a=last;P3 b=self.at_(i+1,o,y);last=b;if(!self.has(t,i)){need=0;k=0;continue;}int l=m_len(p_sub(b,a));at_=need;
+            while(at_<l){P3 p=p_mix(a,b,at_,l);P3 w=p_sub(b,a);int face_=turned_to(w.z,-w.x);int seed=q*7919+r*977*31+i*37+k;if(empty>=0||tenants>0){if(e.lots.len()<400000){if(taken.len()>0&&dice(seed,21)*1000/1024<tenants*(500+soft(p.x+50000,p.z+q*9000,9000))/1000){e.put_at(taken[dice(seed,22)*taken.len()/1024],p,face_+dice(seed,23)*300/1023-150,1,seed);}else if(empty>=0){e.put_at(empty,p,face_,1,seed);}}}
+                n+=1;k+=1;at_+=t.seat_every;if(k==t.bay){k=0;at_+=t.aisle;}}need=at_-l;}
+        return n+gap;}
+    // A steel roof over the last rows: a thin deck held on ribs that taper to its edge. in_, back: from the fence; heights at each.
+    void roof(Soup s,int from,int to,int in_,int back,int y_in,int y_back,int rgb,int under){Tier t=tier(in_,y_in,1,back-in_,from,to,0,0);for(int i=0;i<WAY;i+=1){if(!self.has(t,i)){continue;}
+            self.strip(s,PAINT,rgb,i,in_,y_in+500,back,y_back+500);self.strip(s,PAINT,under,i,in_,y_in,back,y_back);self.strip(s,PAINT,0xE8ECEE,i,in_,y_in-250,in_,y_in+750);self.strip(s,PAINT,under,i,back,y_back-3000,back,y_back+500);
+            if(i%12==0){int rib=0xD7DCDE;for(int k=0;k<8;k+=1){int o0=in_+(back-in_)*k/8;int o1=in_+(back-in_)*(k+1)/8;int h0=y_in+(y_back-y_in)*k/8;int h1=y_in+(y_back-y_in)*(k+1)/8;int d0=500+k*330;int d1=500+(k+1)*330;tube(s,PAINT,rib,self.at_(i,o0,h0-d0),self.at_(i,o1,h1-d1),110,110,8,false);tube(s,PAINT,rib,self.at_(i,o0,h0-60),self.at_(i,o1,h1-d1),70,70,6,false);tube(s,PAINT,rib,self.at_(i,o1,h1-d1),self.at_(i,o1,h1),70,70,6,false);}}}}
+    // The fence, padded, a little over a metre high.
+    void fence(Soup s,int rgb,int rail){for(int i=0;i<WAY;i+=1){self.strip(s,PAINT,rgb,i,0,0,0,1050);self.strip(s,PAINT,rgb,i,120,0,120,1050);self.strip(s,PAINT,rail,i,0,1050,120,1050);}}
+}
+int fine_sin(int a){int i=(a>>8)&4095;int f=a&255;return (m_sin(i)*(256-f)+m_sin((i+1)&4095)*f)/4;}                 // of 2^20 to the turn; 1/2^20
+int fine_cos(int a){return fine_sin(a+262144);}
+// Which way to turn something that faces -x so that it faces along dx, dz: 1/4096 of a turn, as estate's put_at() takes it.
+export int turned_to(int dx,int dz){int best=0;int most=-(1<<60);for(int step=256;step>0;step=step/4){int from=best;for(int k=-8;k<=8;k+=1){int a=(from+k*step)&4095;int d=-(dx*m_cos(a)+dz*m_sin(a));if(d>most){most=d;best=a;}}}return best;}
+// long_, wide: the oval of the fence, mm.
+export Bowl bowl(int long_,int wide){
+    Bowl b=new Bowl{rx:long_/2,rz:wide/2,tiers:new List<Tier>(),gone:new List<int>(),round_:0};List<int> far=new List<int>();int sum=0;far.push(0);int n=8192;P3 last=p3(b.rx,0,0);for(int i=1;i<=n;i+=1){int a=i*128;P3 p=p3(b.rx*fine_cos(a)/65536,0,b.rz*fine_sin(a)/65536);P3 o=p_sub(p,p3(last.x,0,last.z));if(i==1){o=p_sub(p,p3(b.rx*16,0,0));}sum+=m_isqrt(o.x*o.x+o.z*o.z);far.push(sum);last=p;}
+    b.round_=sum/16;int k=0;for(int i=0;i<WAY;i+=1){int want=sum*i/WAY;while(k<n&&far[k+1]<want){k+=1;}int part=(want-far[k])*128/m_max(far[k+1]-far[k],1);b.gone.push(k*128+part);}return b;}
+// ---- what stands in it ----
+// A tip-up seat of moulded plastic, facing -x, its middle over the origin.
+export Soup tip_up(){Soup s=soup();int c=0x2B4A78;quad(s,0,SEATING,c,p3(-190,430,-215),p3(-190,430,215),p3(200,405,215),p3(200,405,-215),0,0,9,9);quad(s,0,SEATING,c,p3(200,400,-215),p3(200,400,215),p3(290,800,205),p3(290,800,-205),0,0,9,9);quad(s,0,SEATING,c,p3(-190,430,-215),p3(-190,430,215),p3(-180,380,215),p3(-180,380,-215),0,0,9,9);quad(s,0,METAL,0x7D8488,p3(180,0,-30),p3(180,0,30),p3(180,405,30),p3(180,405,-30),0,0,9,9);return s;}
+// Somebody sitting in one, to be seen from fifty metres or more. kind: how they sit.
+export Soup spectator(int kind){
+    Soup s=tip_up();int lean=dice(kind,1)*120/1023;int w=175+dice(kind,2)*50/1023;int t=dice(kind,3)*70/1023;P3 hip=p3(90,520,0);P3 chest=p3(120-lean,900+t,0);
+    int g=group(s);List<P3> a=new List<P3>();List<P3> b=new List<P3>();for(int i=0;i<=6;i+=1){int u=(i%6)*4096/6;a.push(p_add(hip,130*m_cos(u)/16384,0,w*m_sin(u)/16384));b.push(p_add(chest,105*m_cos(u)/16384,60,(w+15)*m_sin(u)/16384));}
+    for(int i=0;i<6;i+=1){quad(s,g,CROWDED,0,a[i],a[i+1],b[i+1],b[i],0,0,9,9);tri(s,g,CROWDED,0,b[i],0,0,b[i+1],0,0,p_add(chest,0,120,0),0,0);}
+    ball(s,CROWDED,2<<16,p_add(chest,-25,240,0),95,120,78);ball(s,CROWDED,3<<16,p_add(chest,5,275,0),100,105,86);
+    for(int q=-1;q<=1;q+=2){P3 k=p3(-330,500,q*(90+dice(kind,4)*70/1023));tube(s,CROWDED,1<<16,p3(90,500,q*85),k,75,58,5,false);tube(s,CROWDED,1<<16,k,p3(-330+dice(kind,5+q)*60/1023,60,k.z),56,42,5,false);
+        P3 e=p3(-60-lean,640+t,q*(w+30));P3 h=p3(-240,600+t,q*70);if(kind%6==5){e=p3(-40,1130+t,q*(w+50));h=p3(-60,1400+t,q*120);}tube(s,CROWDED,0,p_add(chest,0,20,q*w),e,52,44,5,false);tube(s,CROWDED,2<<16,e,h,42,34,5,false);}
+    return s;}
+// A light tower: a tapering tube with a frame of lamps at its head, tipped down by so many 4096ths of a turn. d: the level way it looks.
+export void light_tower(Soup s,P3 foot,P3 d,int high,int head,int wide,int r0,int r1,int tip){
+    P3 top=p_add(foot,0,high,0);tube(s,METAL,0xC9CED1,foot,top,r0,r1,28,true);P3 t=p3(-d.z,0,d.x);int c=m_cos(tip);int n=m_sin(tip);P3 u=p3(d.x*n/16384,c,d.z*n/16384);P3 f=p3(d.x*c/16384,-n,d.z*c/16384);P3 o=p_add(top,d.x*r1*14/10/16384,0,d.z*r1*14/10/16384);int cols=12;int rows=9;
+    for(int i=0;i<=rows;i+=1){int y=head*i/rows-head/8;P3 a=p_add(o,(u.x*y-t.x*wide/2)/16384,u.y*y/16384,(u.z*y-t.z*wide/2)/16384);P3 b=p_add(o,(u.x*y+t.x*wide/2)/16384,u.y*y/16384,(u.z*y+t.z*wide/2)/16384);tube(s,METAL,0x9BA2A6,a,b,70,70,6,true);}
+    for(int i=0;i<=4;i+=1){int x=wide*i/4-wide/2;P3 a=p_add(o,(t.x*x-u.x*head/8)/16384,-u.y*(head/8)/16384,(t.z*x-u.z*head/8)/16384);P3 b=p_add(o,(t.x*x+u.x*(head*7/8))/16384,u.y*(head*7/8)/16384,(t.z*x+u.z*(head*7/8))/16384);tube(s,METAL,0x9BA2A6,a,b,90,90,6,true);}
+    for(int i=0;i<rows;i+=1){for(int k=0;k<cols;k+=1){int y=head*(i*2+1)/(rows*2)-head/8;int x=wide*(k*2+1)/(cols*2)-wide/2;P3 m=p_add(o,(t.x*x+u.x*y+f.x*160)/16384,(u.y*y+f.y*160)/16384,(t.z*x+u.z*y+f.z*160)/16384);int h=300;P3 a=p3(t.x*h/16384,0,t.z*h/16384);P3 b=p3(u.x*h/16384,u.y*h/16384,u.z*h/16384);
+        quad(s,0,PAINT,0xE9EDF0,p3(m.x-a.x-b.x,m.y-b.y,m.z-a.z-b.z),p3(m.x+a.x-b.x,m.y-b.y,m.z+a.z-b.z),p3(m.x+a.x+b.x,m.y+b.y,m.z+a.z+b.z),p3(m.x-a.x+b.x,m.y+b.y,m.z-a.z+b.z),0,0,9,9);}}}
+// Letters in lamps: text on an upright board. o: its middle; t: the way it reads; cell: from lamp to lamp, mm.
+export void lamps(Soup s,P3 o,P3 t,P3 n,string words,int cell,int rgb){
+    int long_=words.len();int half=(long_*6-1)*cell/2;for(int i=0;i<long_;i+=1){int c=words.at(i);int g=-1;if(c>=48&&c<=57){g=c-48;}if(c>=65&&c<=90){g=c-55;}int bits=glyph(g);
+        for(int x=0;x<5;x+=1){for(int y=0;y<7;y+=1){if(((bits>>((4-x)*8+y))&1)==0){continue;}int u=(i*6+x)*cell+cell/2-half;int v=(3-y)*cell;int h=cell*45/100;P3 m=p_add(o,(t.x*u+n.x*60)/16384,v,(t.z*u+n.z*60)/16384);P3 a=p3(t.x*h/16384,0,t.z*h/16384);
+            quad(s,0,GLOWING,rgb,p3(m.x-a.x,m.y-h,m.z-a.z),p3(m.x+a.x,m.y-h,m.z+a.z),p3(m.x+a.x,m.y+h,m.z+a.z),p3(m.x-a.x,m.y+h,m.z-a.z),0,0,9,9);}}}}
+// A board for a score: a dark face in a frame, lit words on it. n: the level way it looks.
+export void board(Soup s,P3 o,P3 n,int wide,int high,List<string> lines,List<int> rgb){
+    P3 t=p3(n.z,0,-n.x);int w=wide/2;int h=high/2;P3 a=p_add(o,-t.x*w/16384,-h,-t.z*w/16384);P3 b=p_add(o,t.x*w/16384,-h,t.z*w/16384);P3 up=p3(0,high,0);quad(s,0,GLOWING,0x05070B,a,b,p_add(b,0,up.y,0),p_add(a,0,up.y,0),0,0,9,9);
+    P3 k=p3(-n.x*900/16384,0,-n.z*900/16384);quad(s,0,PAINT,0x2A2E33,p_add(a,k.x,0,k.z),p_add(b,k.x,0,k.z),p_add(b,k.x,high,k.z),p_add(a,k.x,high,k.z),0,0,9,9);tube(s,PAINT,0x2A2E33,a,b,260,260,8,true);tube(s,PAINT,0x2A2E33,p_add(a,0,high,0),p_add(b,0,high,0),260,260,8,true);tube(s,PAINT,0x2A2E33,a,p_add(a,0,high,0),260,260,8,true);tube(s,PAINT,0x2A2E33,b,p_add(b,0,high,0),260,260,8,true);
+    int m=lines.len();for(int i=0;i<m;i+=1){int longest=m_max(lines[i].len(),8);int cell=m_min(wide*92/100/(longest*6),high*80/100/(m*9));lamps(s,p_add(o,0,high*(m-1-i*2)/(m*2)*88/100,0),t,n,lines[i],cell,rgb[i]);}}

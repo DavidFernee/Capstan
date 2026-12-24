@@ -10,7 +10,7 @@ export struct Tree {
     int hit;int at_;int wb;int wc;
     int inv(int d){if(d>=0&&d<16){d=16;}if(d<0&&d> -16){d=-16;}return 68719476736/d;}
     void nearest(int ox,int oy,int oz,int dx,int dy,int dz,int far){
-        self.hit=-1;self.at_=far;List<int> n=self.node;List<int> todo=self.todo;int ix=self.inv(dx);int iy=self.inv(dy);int iz=self.inv(dz);int top=0;int k=0;
+        self.hit=-1;self.at_=far;if(self.own.len()==0){return;}List<int> n=self.node;List<int> todo=self.todo;int ix=self.inv(dx);int iy=self.inv(dy);int iz=self.inv(dz);int top=0;int k=0;
         if(self.enter(0,ox,oy,oz,ix,iy,iz,far)<0){return;}
         while(true){
             int o=k*8;int c=n[o+7];
@@ -21,9 +21,16 @@ export struct Tree {
         }
     }
     bool blocked(int ox,int oy,int oz,int dx,int dy,int dz,int far){
-        self.hit=-1;self.at_=far;List<int> n=self.node;List<int> todo=self.todo;int ix=self.inv(dx);int iy=self.inv(dy);int iz=self.inv(dz);int top=1;todo[0]=0;
+        self.hit=-1;self.at_=far;if(self.own.len()==0){return false;}List<int> n=self.node;List<int> todo=self.todo;int ix=self.inv(dx);int iy=self.inv(dy);int iz=self.inv(dz);int top=1;todo[0]=0;
         while(top>0){top-=1;int k=todo[top];if(self.enter(k,ox,oy,oz,ix,iy,iz,far)<0){continue;}int o=k*8;int c=n[o+7];if(c>0){int a=n[o+6];for(int i=a;i<a+c;i+=1){if(self.clear[i]){continue;}self.meet(i,ox,oy,oz,dx,dy,dz);if(self.hit>=0){return true;}}}else{todo[top]=n[o+6];todo[top+1]=n[o+6]+1;top+=2;}}
         return false;
+    }
+    // The same triangles moved a little: every box is let out or drawn in to fit, and nothing is sorted again. Far cheaper than a new tree, and as true;
+    // only slower to search if things have moved far from where the tree was made.
+    void refit(Scene s){
+        List<int> q=s.pos;List<int> f=s.tri;List<int> t=self.tri;for(int i=0;i<self.own.len();i+=1){int o=self.own[i]*3;int a=f[o]*3;int b=f[o+1]*3;int c=f[o+2]*3;for(int k=0;k<3;k+=1){t[i*9+k]=q[a+k];t[i*9+3+k]=q[b+k]-q[a+k];t[i*9+6+k]=q[c+k]-q[a+k];}}
+        List<int> n=self.node;for(int k=n.len()/8-1;k>=0;k-=1){int o=k*8;int c=n[o+7];if(c>0){int a=n[o+6];for(int x=0;x<3;x+=1){int lo=1<<40;int hi=-lo;for(int i=a;i<a+c;i+=1){int p=t[i*9+x];int u=p+t[i*9+3+x];int v=p+t[i*9+6+x];lo=m_min(lo,m_min(p,m_min(u,v)));hi=m_max(hi,m_max(p,m_max(u,v)));}n[o+x]=lo-1;n[o+3+x]=hi+1;}}
+            else if(self.own.len()>0){int l=n[o+6]*8;for(int x=0;x<3;x+=1){n[o+x]=m_min(n[l+x],n[l+8+x]);n[o+3+x]=m_max(n[l+3+x],n[l+11+x]);}}}
     }
     int enter(int k,int ox,int oy,int oz,int ix,int iy,int iz,int far){
         List<int> n=self.node;int o=k*8;int a=(n[o]-ox)*ix;int b=(n[o+3]-ox)*ix;if(a>b){int t=a;a=b;b=t;}

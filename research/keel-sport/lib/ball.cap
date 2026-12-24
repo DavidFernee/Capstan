@@ -1,0 +1,39 @@
+// Keel sport: ball. A leather football: its shape from its two circumferences, and how it flies.
+//
+//   Scene s=football(690,530,RED_BALL);                      circumferences in mm: a size 4, as the women's league uses. Red by day, yellow by night
+//   Kick k=kick(size_four(),24000,45);  k.metres  k.hundredths  k.high
+//
+// The ends are drawn as the ends of an egg of revolution: long half c and round half a. Its long circumference then says what c must be.
+export const int RED_BALL=0xB01C16;export const int YELLOW_BALL=0xFFC400;
+export int half_round(int round_){return round_*10000/62832;}                                                     // mm
+// Ramanujan's rule for the way round an ellipse, mm: right to a few parts in a hundred thousand at this shape.
+export int way_round(int a16,int c16){int h=m_isqrt((3*a16+c16)*(a16+3*c16));return (3*(a16+c16)-h)*31416/160000;}
+export int half_long(int round_,int long_){int a=round_*160000/62832;int lo=a;int hi=a*2;for(int i=0;i<14;i+=1){int m=(lo+hi)/2;if(way_round(a,m)<long_){lo=m;}else{hi=m;}}return lo;}      // sixteenths
+// Upright, its long way along y, about its own middle; in sixteenths of a millimetre. Laces stand on the +x side.
+export Scene football(int long_,int round_,int rgb){
+    int a=round_*160000/62832;int c=half_long(round_,long_);Scene s=new Scene{pos:new List<int>(),nor:new List<int>(),col:new List<int>(),tex:new List<int>(),tri:new List<int>(),lo:p3(0,0,0),hi:p3(0,0,0)};int nu=48;int nv=28;int col=(HIDE<<24)|rgb_of(rgb);
+    for(int i=0;i<=nv;i+=1){int t=i*2048/nv-1024;for(int j=0;j<=nu;j+=1){int u=j*4096/nu;int w=m_cos(t);int y=m_sin(t);s.pos.push(a*w/16384*m_cos(u)/16384);s.pos.push(c*y/16384);s.pos.push(a*w/16384*m_sin(u)/16384);P3 n=p_unit(p3(w*m_cos(u)/16384*c/a,y,w*m_sin(u)/16384*c/a));s.nor.push(n.x);s.nor.push(n.y);s.nor.push(n.z);s.col.push(col);s.tex.push(m_min(j*65536/nu,65535)|((i*2000)<<16));}}
+    for(int i=0;i<nv;i+=1){for(int j=0;j<nu;j+=1){int p=i*(nu+1)+j;s.tri.push(p);s.tri.push(p+nu+2);s.tri.push(p+1);s.tri.push(p);s.tri.push(p+nu+1);s.tri.push(p+nu+2);}}
+    // The lacing: eight short bars across the seam.
+    for(int k=0;k<8;k+=1){int y=(k*2-7)*110;int r=a*m_isqrt(m_max(1048576-(y*1024/c)*(y*1024/c),0))/1024+14;int b=s.pos.len()/3;for(int e=0;e<4;e+=1){int z=170;if(e==0||e==3){z=-170;}int h=34;if(e<2){h=-34;}s.pos.push(r);s.pos.push(y+h);s.pos.push(z);s.nor.push(16384);s.nor.push(0);s.nor.push(0);s.col.push((PAINT<<24)|0xE4E8E8);s.tex.push(0);}s.tri.push(b);s.tri.push(b+1);s.tri.push(b+2);s.tri.push(b);s.tri.push(b+2);s.tri.push(b+3);}
+    box_of(s);return s;}
+// ---- flight ----
+// grams; the area it shows the air end over end, square cm; and its drag, thousandths. The drag is ASSUMED: a tumbling football lies between a ball and a stick.
+export struct Footy { int grams;int area;int drag; }
+export Footy size_four(){return new Footy{grams:430,area:281,drag:420};}
+export struct Kick { int metres;int hundredths;int high;List<P3> path; }             // metres: where it lands, thousandths; high: its greatest height, mm; path: every fifth of a second, mm
+// speed mm/s, angle in degrees above level, from a boot half a metre up. Stepped each thousandth of a second.
+export Kick kick(Footy f,int speed,int angle){
+    int vx=speed*m_cos(angle*4096/360)/16384*1000;int vy=speed*m_sin(angle*4096/360)/16384*1000;int x=0;int y=500000000;Kick k=new Kick{metres:0,hundredths:0,high:0,path:new List<P3>()};       // millionths of a metre a second; thousandths of those along
+    for(int t=0;t<12000&&y>0;t+=1){if(t%200==0){k.path.push(p3(x/1000000,y/1000000,0));}int v=m_isqrt(vx/1000*(vx/1000)+vy/1000*(vy/1000));
+        // Half of air's 1.2 kg a cubic metre, by area, drag and v squared, over the mass.
+        int d=6*f.area*f.drag*(v/10)/f.grams/10;             // how fast it slows for its speed, millionths a second
+        vx-=vx/1000*d/1000000;vy-=vy/1000*d/1000000+9810;x+=vx;y+=vy;k.high=m_max(k.high,y/1000000);k.hundredths=t/10;}
+    k.metres=x/1000000;return k;}
+// The speed that carries it so far, level, mm, at an angle, falling to the height up. Found by halves: a harder kick always goes further.
+export struct Pass { int speed;int angle;int time;List<P3> path; }                   // path: every hundredth of a second, x along and y up from the boot, mm
+export Pass pass(Footy f,int far,int from,int up,int angle){int lo=6000;int hi=40000;Pass best=fly(f,far,from,up,angle,hi);for(int i=0;i<14;i+=1){int m=(lo+hi)/2;Pass p=fly(f,far,from,up,angle,m);int n=p.path.len();if(p.path[n-1].x>=far){hi=m;best=p;}else{lo=m;}}return best;}
+Pass fly(Footy f,int far,int from,int up,int angle,int speed){
+    Pass p=new Pass{speed:speed,angle:angle,time:0,path:new List<P3>()};int vx=speed*m_cos(angle*4096/360)/16384*1000;int vy=speed*m_sin(angle*4096/360)/16384*1000;int x=0;int y=from*1000000;
+    for(int t=0;t<9000;t+=1){if(t%10==0){p.path.push(p3(x/1000000,y/1000000,0));p.time=t/10;}if(vy<0&&y<up*1000000){break;}int v=m_isqrt(vx/1000*(vx/1000)+vy/1000*(vy/1000));int d=6*f.area*f.drag*(v/10)/f.grams/10;vx-=vx/1000*d/1000000;vy-=vy/1000*d/1000000+9810;x+=vx;y+=vy;}
+    p.path.push(p3(x/1000000,y/1000000,0));return p;}

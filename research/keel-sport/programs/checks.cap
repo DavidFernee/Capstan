@@ -1,0 +1,38 @@
+// What Keel sport claims, tested. Exits 1 if anything fails.
+struct Marks_ { int good;int bad;
+    void check(string what,bool ok){if(ok){self.good+=1;println($"PASS: {what}");}else{self.bad+=1;println($"FAIL: {what}");}}
+    void near(string what,int got,int want,int within){self.check($"{what}: {got}, wanted {want} give or take {within}",m_abs(got-want)<=within);}}
+void the_ground(Marks_ m){
+    Ground g=ground(160000,141000);g.runoff(174000,149000);Turf t=laid_out(g);m.check("the ground is a size the Laws allow",g.lawful());m.check("one of 190 m is not",!ground(190000,141000).lawful());
+    // Chalk where the Laws put it, and none beside it.
+    m.check("chalk at the corner of the centre square",t.white(25000,25000,6)==1000);m.check("chalk 50 m from the goal line, straight in front",t.white(80000-50000,0,6)==1000);m.check("chalk on the front of the goal square, 9 m out",t.white(-71000,1500,6)==1000);m.check("chalk round both circles",t.white(1500,0,6)==1000&&t.white(0,5000,6)==1000);
+    m.check("chalk between the behind posts",t.white(80000,9000,6)==1000&&t.white(-80000,-9000,6)==1000);m.check("chalk at the wing, on the boundary",t.white(20,70500,6)==1000);m.check("none in the middle of a goal square, or half a metre off a line",t.white(75500,0,6)==0&&t.white(24500,10000,6)==0&&t.white(0,70000,6)==0);
+    m.near("the boundary meets the behind post, mm",inside_oval(g.bound_x,g.wide/2,80000,9600),0,40);
+    // From far off a line is its share of the spot, so its light is right however it is seen.
+    m.near("a 100 mm line seen in a spot of 1 m, thousandths",t.white(25000,3000,1000),100,5);
+    // Every 7 m round an oval, how far inside it says a place 1 m in is.
+    int worst=0;for(int i=0;i<64;i+=1){int a=i*64;int x=80755*m_cos(a)/16384;int z=70500*m_sin(a)/16384;P3 n=p_unit(p3(m_cos(a)*705/100,0,m_sin(a)*807/100));worst=m_max(worst,m_abs(inside_oval(80755,70500,x-n.x*1000/16384,z-n.z*1000/16384)-1000));}m.near("a metre inside the oval is called a metre, mm out at worst",worst,0,25);}
+void the_start(Marks_ m){
+    Ground g=ground(160000,141000);List<Spot> a=sixteen(g);string e=lawful_start(g,a,1);m.check("sixteen start lawfully, five, six and five",e=="");List<Spot> b=new List<Spot>();for(int i=0;i<16;i+=1){b.push(turned_about(a[i]));}m.check("and so do the other side, turned about",lawful_start(g,b,-1)=="");
+    a[0].x=-20000;m.check("a full back up the ground is refused",lawful_start(g,a,1)!="");List<Spot> c=sixteen(g);c.push(spot("One too many",MIDFIELD,0,30000));m.check("seventeen are refused",lawful_start(g,c,1)!="");}
+void the_ball(Marks_ m){
+    int a=530*160000/62832;int c=half_long(530,690);m.near("a size 4 the short way round, mm",a*62832/160000,530,1);m.near("and the long way, mm",way_round(a,c),690,1);Scene s=football(690,530,RED_BALL);m.near("as drawn, end to end, mm",(s.hi.y-s.lo.y)/16,c*2/16,1);
+    Footy airless=size_four();airless.drag=0;Kick v=kick(airless,20000,45);m.near("with no air, 20 m/s at 45 degrees from half a metre up, mm",v.metres,41263,120);m.near("its greatest height, mm",v.high,10694,40);Kick w=kick(size_four(),20000,45);m.check($"air holds it back: {w.metres} mm",w.metres<v.metres*85/100);
+    Pass p=pass(size_four(),30000,370,2330,44);m.near("a pass goes as far as it was asked to, mm",p.path[p.path.len()-1].x,30000,250);m.check($"in {p.time} hundredths of a second, at {p.speed} mm/s",p.time>150&&p.time<330);}
+void the_play(Marks_ m){
+    int far=0;for(int i=0;i<12;i+=1){Person p=athlete(i,i%3!=0);if(p.build.age.years()<18){far+=1;}}m.check("every player is grown",far==0);
+    // The boot is at the ball when it is kicked, and the hands are at it when it is caught.
+    Person who=athlete(5,true);List<int> j=new List<int>(54,0);Moment k=drop_punt(-1);k.how.fit(who.build,false).solve(j,0,who.build);P3 foot=p3((j[45]+j[48])/2,(j[46]+j[49])/2,(j[47]+j[50])/2);m.near("boot to the middle of the ball at the kick, mm",m_len(p_sub(foot,k.ball)),150,130);
+    Moment h=overhead_mark(1,2);h.how.fit(who.build,false).solve(j,0,who.build);P3 hands=p3((j[15]+j[24])/2,(j[16]+j[25])/2,(j[17]+j[26])/2);m.near("hands to the middle of the ball at the mark, mm",m_len(p_sub(hands,h.ball)),150,150);
+    Lane l=lane(0,0,30000);int ball=0;int body=0;P3 b=p3(0,0,0);List<P3> w=new List<P3>();w.push(b);w.push(b);for(int t=0;t<2400;t+=1){l.when(t);if(t>0){ball=m_max(ball,m_len(p_sub(l.ball,b)));for(int e=0;e<2;e+=1){body=m_max(body,m_len(p_sub(l.at_[e],w[e])));}}b=l.ball;w[0]=l.at_[0];w[1]=l.at_[1];}
+    m.check($"kicked to and fro for 24 s the ball never jumps: {ball} mm in a hundredth at most",ball<420);m.check($"nor does anybody: {body} mm",body<90);}
+void the_bowl(Marks_ m){
+    Bowl b=bowl(174000,149000);m.near("way round the fence, mm",b.round_,507900,700);Tier t=tier(2600,1150,33,800,0,4096,4000,75);m.check($"every head in the lower tier is seen over by {t.least_c} mm",t.least_c>=74);bool up=true;for(int i=2;i<33;i+=1){if(t.level[i]-t.level[i-1]<t.level[i-1]-t.level[i-2]-1){up=false;}}m.check("rows rise faster the further back they are",up);
+    b.add(t);int n=b.seat(estate(),-1,new List<int>(),new List<int>());int want=0;for(int r=0;r<33;r+=1){want+=(507900+6283*(2600+r*800+496)/1000)*24/13200;}m.near("seats counted against the length of the rows",n,want,want/100);}
+// Things turned by any angle, and kept fine, are met just where the same triangles written out are; and a tree let out to fit is as true as a new one.
+void the_renderer(Marks_ m){
+    Estate e=estate();Scene a=football(690,530,RED_BALL);int k=e.kind(a);int k2=e.kind_of(spectator(5));for(int i=0;i<40;i+=1){P3 p=p3(dice(i,1)*8,dice(i,2)*2,dice(i,3)*8);if(i%2==0){e.put_at(k,p,dice(i,4)*4+1,16,i);}else{e.put_at(k2,p,dice(i,4)*4+1,1,i);}}e.ready();Tree flat=tree(e.spread());int off=0;int hits=0;int split=0;
+    for(int i=0;i<20000;i+=1){P3 o=p3(dice(i,11)*20-6000,dice(i,12)*6,dice(i,13)*20-6000);P3 t=p3(dice(i,14)*8,dice(i,15)*2,dice(i,16)*8);P3 d=p_sub(t,o);int l=m_max(m_len(d),1);d=p3(d.x*EYE/l,d.y*EYE/l,d.z*EYE/l);e.nearest(o.x,o.y,o.z,d.x,d.y,d.z,1000000);flat.nearest(o.x,o.y,o.z,d.x,d.y,d.z,1000000);if((e.lot>=0)!=(flat.hit>=0)){split+=1;}else if(e.lot>=0){hits+=1;if(m_abs(e.at_-flat.at_)>12){off+=1;}}}
+    m.check($"{hits} rays land where the triangles written out are: {off} more than 12 mm apart, {split} met only one",hits>3000&&off*100<hits*3&&split*100<hits*3);
+    for(int i=0;i<a.pos.len();i+=1){a.pos[i]=a.pos[i]*13/10+(i%3)*40;}Tree was=e.trees[k];was.refit(a);Tree fresh=tree(a);int same=0;int other=0;for(int i=0;i<5000;i+=1){P3 o=p3(dice(i,21)*30-15000,dice(i,22)*30-15000,-12000);P3 d=p3(dice(i,23)*400-200000-o.x*20,dice(i,24)*400-200000-o.y*20,EYE*9/10);was.nearest(o.x,o.y,o.z,d.x,d.y,d.z,1000000);fresh.nearest(o.x,o.y,o.z,d.x,d.y,d.z,1000000);if((was.hit>=0)==(fresh.hit>=0)&&(was.hit<0||was.at_==fresh.at_)){same+=1;}else{other+=1;}}m.check($"a tree let out to fit answers as a new one does: {same} rays the same, {other} not",other==0);}
+int main(){Marks_ m=new Marks_{good:0,bad:0};the_ground(m);the_start(m);the_ball(m);the_play(m);the_bowl(m);the_renderer(m);println($"{m.good} passed, {m.bad} failed");if(m.bad>0){return 1;}return 0;}

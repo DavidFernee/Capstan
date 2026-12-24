@@ -1,0 +1,52 @@
+# Keel sport
+
+**Status:** research prototype for Keel, stacked on #1240 (buildings) and #1225 (cloth). Not a supported contract. All Capstan.
+
+Grounds, grandstands, balls and players for field sports, beginning with Australian football.
+
+![Grass at an ankle, standing, and from the stand](images/grass.png)
+
+![A drop punt and a mark, a moment at a time](images/motion.png)
+
+| Library | What it does |
+|---|---|
+| `lib/oval` | A ground's lines and posts from the Laws of Australian Football 2026, Law 3; where sixteen a side stand at a centre ball-up, and whether that is lawful |
+| `lib/bowl` | A stadium round an oval, tier by tier. The height of each row is worked out from whether people can see over the row in front. Seats, spectators, roofs, fence, light towers, a scoreboard |
+| `lib/ball` | A football from its two circumferences, and its flight with drag |
+| `lib/play`, `lib/player` | What a footballer's body does (ready, run, drop punt, mark), and somebody in close-fitting kit doing it |
+| `lib/drill` | Kick to kick, for as long as you like, at any moment asked for |
+| `lib/scenes` | A film of a still place with many things moving in it: only what moves is traced again. The idea is #1249's |
+
+**Added to the digital twins' libraries, for everybody:**
+
+| | |
+|---|---|
+| `land/turf` | A mown field whose lines are rules and not pictures |
+| `land/sward` | Grass that is really there: some 330 million blades on a full-sized ground, kept as seven pieces |
+| `render/kit` | Colours by rule: kits with numbers, seats, crowds, blades, leather |
+| `render/estate` | Things turned by any angle, kept as fine as a sixteenth of a millimetre, and moved from frame to frame |
+| `render/tree` | `refit`: something that moves or bends keeps its search tree |
+| `render/path` | A lens with a width and a focus; level ground found by one division; a window of a picture |
+| `science/roots` | Moved out of `render/light`, so that a program can have it without the quick renderer |
+
+The struct `Fabric` in `buildings/fabric` is now `Facing`: Keel cloth has a `Fabric` too, and the two could not be in one program.
+
+## People, clubs and places
+
+- **Everybody is invented and grown.** No real player's name, face or number is used, as [Keel's Acceptable Use Policy](../keel-k7/ACCEPTABLE-USE.md) requires.
+- **No club, league or maker's mark is here,** nor any club's guernsey. Real names, colours and grounds go in `match/`, which git ignores. Using them in anything published or sold needs the leave of whoever owns them.
+
+## Checked
+
+`research/keel-sport/check.sh`: 35 checks, all passing on native x86-64. The digital twins' own drawing, building, vehicle, aircraft and heritage checks (173) also still pass with the changes above. Among them: chalk where the Laws put it; unlawful starts refused; flight without air against the textbook answer; boot and hands at the ball when it is kicked and caught; every seat counted against the length of its row; rays on turned things against the same triangles written out.
+
+They found three faults, now mended: lines faded twice too fast from far off, a marked ball hung in the air for most of a second, and (from the same sums) upper tiers whose people could not see over one another.
+
+## Limits
+
+- **Assumed, not sourced:** the ball's drag (0.42), mass and spin, the width of a line, eye height, and every movement, which was made by eye and not from motion capture.
+- **Kit is laid on the body and does not hang or flap.** Small folds are painted.
+- **Not live.** A frame takes seconds to minutes. Through the C back end it is about three times as fast as native code.
+- Hands stay half closed. Hair is in solid locks. Spectators are plain, sit still, and are meant to be seen from 50 m or more.
+- Players do not tackle, contest or think: this is a drill, not a match.
+- Nothing is proved in HOL, none of this is in CI, and the repository's full suite was not run.
