@@ -32,6 +32,7 @@ These change the animal, not its scale: a foal is long in the leg and short in t
 | `animal/flesh`, `animal/body` | Muscles as shapes that melt together, the skin over them, head, hooves, coat, mane and tail |
 | `animal/relief` | Veins, tendons, ribs, creases and the furrows between muscles |
 | `animal/hair` | The lie of a coat, single hairs along it, and their shine |
+| `animal/tress` | Long hair that hangs, slides over the horse, and streams |
 | `animal/mob` | Horses in company, what they do to each other, and the dust from each foot |
 | `render/land` | Dry ground, stones, grass, hills, dust, and a lens with a depth of focus |
 
@@ -57,7 +58,7 @@ Numbers 0 to 24 below are the ones a tape can set. Lengths are hundredths of the
 |---|---|---|---|---|---|
 | 0 | height at the withers | 100.0 | 100.0 | 100.1 | 100.0 |
 | 1 | withers to point of shoulder | 37.4 ± 1.8 | 37.4 | 37.5 | 37.4 |
-| 2 | shoulder to elbow (humerus) | 17.8 ± 1.6 | 17.8 | 17.8 | 17.8 |
+| 2 | shoulder to elbow (humerus) | 17.8 ± 1.6 | 17.8 | 17.8 | 17.7 |
 | 3 | elbow to mid-knee (radius) | 27.8 ± 1.8 | 27.8 | 27.8 | 27.8 |
 | 4 | mid-knee to fetlock (fore cannon) | 18.1 ± 1.2 | 18.1 | 18.2 | 18.1 |
 | 5 | fore fetlock above the ground | 11.0 ± 0.7 | 11.0 | 11.0 | 10.9 |
@@ -65,33 +66,33 @@ Numbers 0 to 24 below are the ones a tape can set. Lengths are hundredths of the
 | 7 | stifle to mid-hock (tibia) | 33.0 ± 2.6 | 33.0 | 33.0 | 33.0 |
 | 8 | mid-hock to fetlock (hind cannon) | 22.2 ± 1.7 | 22.2 | 22.3 | 22.1 |
 | 9 | hind fetlock above the ground | 11.2 ± 0.8 | 11.2 | 11.1 | 11.3 |
-| 10 | withers to breastbone | 46.3 ± 1.8 | 46.3 | 46.4 | 46.3 |
+| 10 | withers to breastbone | 46.3 ± 1.8 | 46.3 | 46.4 | 46.4 |
 | 11 | croup above the ground | 99.8 ± 2.0 | 99.8 | 99.8 | 99.8 |
 | 12 | withers to croup | 49.6 ± 3.0 | 49.6 | 49.5 | 49.5 |
 | 13 | croup to flank | 35.0 ± 2.5 | 35.0 | 35.1 | 34.8 |
-| 14 | point of shoulder to buttock | 100.0 ± 3.0 | 100.0 | 100.1 | 100.1 |
-| 15 | round the girth | 115.5 (Arabian 120.8) ± 4.0 | 115.5 | 115.6 | 120.7 |
-| 16 | round the middle of the neck | 62.1 ± 4.0 | 62.1 | 62.2 | 62.2 |
+| 14 | point of shoulder to buttock | 100.0 ± 3.0 | 100.0 | 100.1 | 100.0 |
+| 15 | round the girth | 115.5 (Arabian 120.8) ± 4.0 | 115.5 | 115.6 | 120.8 |
+| 16 | round the middle of the neck | 62.1 ± 4.0 | 62.1 | 62.2 | 62.0 |
 | 17 | head, poll to lips | 39.2 ± 2.0 | 39.2 | 39.3 | 39.0 |
 | 18 | head, across the brows | 14.4 ± 1.2 | 14.4 | 14.5 | 14.5 |
-| 19 | across the points of shoulder | 27.2 ± 1.8 | 27.1 | 27.1 | 27.1 |
+| 19 | across the points of shoulder | 27.2 ± 1.8 | 27.2 | 27.1 | 27.2 |
 | 20 | across the hips | 33.3 ± 2.0 | 33.3 | 33.4 | 33.3 |
 | 21 | round the forearm | 26.2 ± 2.2 | 26.2 | 26.2 | 26.1 |
 | 22 | round the knee | 20.6 ± 1.2 | 20.6 | 20.7 | 20.6 |
 | 23 | round the cannon | 12.4 ± 0.8 | 12.4 | 12.4 | 12.4 |
-| 24 | round the fetlock | 17.3 ± 1.2 | 17.3 | 17.2 | 17.2 |
+| 24 | round the fetlock | 17.3 ± 1.2 | 17.3 | 17.3 | 17.2 |
 |  | elbow above the ground | 56.8 ± 2.0 | 56.9 | 56.9 | 56.8 |
-|  | breastbone above the ground | 53.1 ± 2.0 | 53.7 | 53.7 | 53.7 |
-|  | slope of the shoulder | 56° ± 4° | 56° | 56° | 56° |
-|  | shoulder joint | 102° ± 5° | 99° | 98° | 99° |
-|  | elbow joint | 141° ± 13° | 128° | 128° | 129° |
+|  | breastbone above the ground | 53.1 ± 2.0 | 53.7 | 53.7 | 53.6 |
+|  | slope of the shoulder | 56° ± 4° | 57° | 56° | 56° |
+|  | shoulder joint | 102° ± 5° | 98° | 98° | 99° |
+|  | elbow joint | 115° to 145° | 127° | 127° | 128° |
 |  | knee | 180° ± 3° | 180° | 180° | 180° |
 |  | hip joint | 94° ± 8° | 87° | 87° | 86° |
 |  | stifle joint | 125° ± 6° | 125° | 125° | 125° |
 |  | hock joint | 145° ± 4° | 146° | 146° | 146° |
 
 - **Exact means exact to the target.** The target here is the average of surveys. For a real horse it would be that horse's own tape. Nobody has measured one for this yet.
-- **No horse could have every average at once.** The averages come from different animals and do not quite close: with these bones and this shoulder, the elbow can only be about 129 degrees. Two surveys give 138 and 145, a third 115, and the allowance for it was widened to 13 degrees for that reason. So lengths, girths, the slope of the shoulder and the stifle are set, and the other angles follow.
+- **No horse could have every average at once.** The averages come from different animals and do not quite close. Lengths, girths, the slope of the shoulder and the stifle are set, and the other angles follow. With these bones and this shoulder the elbow comes to about 127 degrees. The three surveys that give it say 115, 138 and 145, so it is held to that range. It was first held to 141, the mean of two of them, which it cannot reach.
 - **No survey of Walers was found.** The Waler is built as an average riding horse. That is a supposition.
 - **Quarter Horses, draught horses and Shetlands** have no bone survey here, and are held to published weight. Draught horses are held to surveyed girth, length and neck too.
 - In a newborn, six leg bones are within 10% of measured foals for their height. The humerus was corrected to those foals.
@@ -100,10 +101,10 @@ Numbers 0 to 24 below are the ones a tape can set. Lengths are hundredths of the
 
 | | Age | Stands | Girth, cm | Length, cm | Weight, kg | Weigh-tape rule | Published, kg |
 |---|---|---|---|---|---|---|---|
-| Waler | 8 years | 15.2 hands | 181 | 157 | 438 | 437 | 438 |
-| Thoroughbred | 8 years | 16.0 hands | 187 | 162 | 483 | 482 | 500 |
+| Waler | 8 years | 15.2 hands | 181 | 157 | 439 | 437 | 438 |
+| Thoroughbred | 8 years | 16.0 hands | 187 | 162 | 484 | 483 | 500 |
 | Arabian | 8 years | 14.2 hands | 177 | 147 | 374 | 392 | 425 |
-| Australian Stock Horse | 8 years | 15.1 hands | 178 | 154 | 418 | 417 | 416 |
+| Australian Stock Horse | 8 years | 15.1 hands | 178 | 154 | 419 | 417 | 416 |
 | Quarter Horse | 8 years | 15.0 hands | 184 | 160 | 448 | 457 | 488 |
 | Clydesdale | 8 years | 17.2 hands | 225 | 187 | 836 | 804 | 851 |
 | Percheron | 8 years | 17.2 hands | 227 | 191 | 851 | 834 | 851 |
@@ -112,8 +113,8 @@ Numbers 0 to 24 below are the ones a tape can set. Lengths are hundredths of the
 | Waler | 3 months | 11.2 hands | 118 | 92 | 114 | 108 | 122 |
 | Waler | 6 months | 12.3 hands | 138 | 109 | 184 | 177 | 192 |
 | Waler | 12 months | 14.0 hands | 156 | 126 | 265 | 260 | 275 |
-| Waler | 2 years | 15.0 hands | 175 | 145 | 378 | 375 | 389 |
-| Waler | 20 years | 15.2 hands | 181 | 156 | 431 | 435 | 438 |
+| Waler | 2 years | 15.0 hands | 175 | 145 | 377 | 375 | 389 |
+| Waler | 20 years | 15.2 hands | 181 | 156 | 432 | 435 | 438 |
 | Waler | 30 years | 15.2 hands | 181 | 156 | 421 | 430 | 438 |
 
 *Published* is the breed's weight, scaled by the cube of height and by age. For the Waler and Stock Horse none was found, so theirs is the weigh-tape rule on the surveys' average girth and length; the drawn volume agrees with it, which is a check on the volume and not on real Walers. An earlier version guessed 500 kg for the Waler. The Arabian comes out 12% light and the Quarter Horse 8%.
@@ -142,6 +143,12 @@ A nature is six traits: nervy, forward-going, short-tempered, curious, easy-goin
 The names are made up. In company, a short-tempered horse lays back its ears at a close neighbour, a nervous one leans away, and a curious one looks across. Standing, each has its feet where it last put them, shifts its weight, and changes legs one at a time; the calmer ones put their heads down and graze. At the gallop each has its own lead, length of stride, place in the line and way of wandering.
 
 What a sign means follows the RSPCA's guide to horses' body language and published ethograms: ears forward when attending, flat in threat; head low, ears to the side, a slack lip and a rested hind leg when dozing. How often each happens, and how the traits weigh on it, is supposed. **It is a performance, not a mind.**
+
+## Hair
+
+![Manes and tails, still and streaming](images/waler-hair.jpg)
+
+A few hundred guide hairs are each bent, joint by joint, by weight and wind, and pushed out wherever they meet the horse. Thousands more are grown between them and drawn together into locks. Whether real hair bends this much was judged by eye.
 
 ## On film
 
@@ -175,7 +182,7 @@ They also found a fault in `render/light.cap` from #1222: `Roots.of` gave sixtee
 - Muscles, and all the veins and creases, are from general knowledge and by eye. Neither they nor the pictures have been set against photographs of a particular horse.
 - Horses do not change gait, turn a corner, take a step to a new place, stumble or tire, and at the gallop do not steer round one another. The ground is level.
 - Grazing is a bend of the neck to the ground. No grass is pulled, and the horse does not step on as it goes.
-- The mane streams by rule, not by the wind. At some distances pale manes look speckled. The dust is made to look right and is not calculated.
+- Manes and tails settle to a shape at each moment, under weight and the wind of going. They are not simulated through time, so they do not swing on after a stop. The dust is made to look right and is not calculated.
 - A portrait takes about 14 seconds on one core, and a frame of eight horses in line about 21. Far too slow for 800.
 - Native x86-64 only. The C back end and the repository's full suite were not run.
 

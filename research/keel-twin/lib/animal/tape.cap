@@ -51,7 +51,7 @@ export List<Mark> marks(Horse h,Roots root){
     P3 k=p_mix(a.b,a.c,18,100);l.add("round the forearm",round_(f,all,k,p3(16384,0,0),p3(0,0,16384),150*h.bone/1000),262,22,"two surveys",FIT_FOREARM);l.add("round the knee",round_(f,all,a.c,p3(16384,0,0),p3(0,0,16384),100*h.bone/1000),206,12,"two surveys",FIT_KNEE);P3 m=p_mix(a.c,a.d,45,100);l.add("round the cannon",round_(f,all,m,p3(16384,0,0),p3(0,0,16384),70*h.bone/1000),124,8,"four surveys",FIT_ROUND_CANNON);l.add("round the fetlock",round_(f,all,a.d,p3(16384,0,0),p3(0,0,16384),80*h.bone/1000),173,12,B_SET,FIT_FETLOCK);
     // These follow from the lengths. No horse could have all of them at the surveys' averages, which come from different animals and do not quite close.
     l.add("elbow above the ground",a.b.y,568,20,B_SET,-1);l.add("breastbone above the ground",chest,531,20,B_SET,-1);
-    l.turned("slope of the shoulder",m_abs(angle_of(w.y-a.a.y,w.x-a.a.x))*3600/65536,565,45,T_SET,FIT_SLOPE);l.turn("shoulder joint",turn_at_(w,a.a,a.b),1018,50,T_SET);l.turn("elbow joint",turn_at_(a.a,a.b,a.c),1410,130,"two surveys; a third says 115");l.turn("knee",turn_at_(a.b,a.c,a.d),1800,30,T_SET);
+    l.turned("slope of the shoulder",m_abs(angle_of(w.y-a.a.y,w.x-a.a.x))*3600/65536,565,45,T_SET,FIT_SLOPE);l.turn("shoulder joint",turn_at_(w,a.a,a.b),1018,50,T_SET);l.turn("elbow joint",turn_at_(a.a,a.b,a.c),1300,150,"three surveys, 115 to 145");l.turn("knee",turn_at_(a.b,a.c,a.d),1800,30,T_SET);
     P3 cox=b.rump(232,1490,0);l.turn("hip joint",turn_at_(cox,p.root,p.b),942,80,T_SET);l.turned("stifle joint",turn_at_(p.root,p.b,p.c),1252,63,T_SET,FIT_HIP);l.turn("hock joint",turn_at_(p.b,p.c,p.d),1452,35,T_SET);
     return l.l;}
 // ---- a horse made to measure ----
@@ -69,8 +69,8 @@ export int tailored(Horse h,List<int> tape,Roots root){
             int way=1;if(d<0){way=-1;}int step=d*1000/m_max(m.mm,1);int f=m.fit;
             if(f==FIT_WITHERS||f==FIT_CROUP||f==FIT_CROUP_X||f==FIT_BUTTOCK){step=d;}else if(f==FIT_CHEST){step=-d;way=-way;}else if(f==FIT_FLANK){step=-d;way=-way;}else if(f==FIT_SHOULDERS){step=d/2;}else if(f==FIT_GIRTH){step=step*3/2;}else if(f==FIT_HIPS){step=step*2;}
             if(step==0){step=way;}int most=250;if(f==FIT_FLANK||f==FIT_CROUP||f==FIT_CHEST){most=150;}h.altered(f,m_clamp(step,-25,25),most);}
-        // Two angles as well, a third of a degree being near enough; the other five and two heights follow.
-        for(int i=TAPED;i<l.len();i+=1){Mark m=l[i];if(m.fit<0){continue;}int d=m.want-m.got;if(m_abs(d)<=3){continue;}off+=1;int step=m_clamp(d*2/3,-20,20);if(m.fit==FIT_HIP){step=m_clamp(d/3,-12,12);}if(step==0){step=m_clamp(d,-1,1);}h.altered(m.fit,step,120);}
+        // Two angles as well, a tenth of a degree being near enough; the other five and two heights follow.
+        for(int i=TAPED;i<l.len();i+=1){Mark m=l[i];if(m.fit<0){continue;}int d=m.want-m.got;if(m_abs(d)<=1){continue;}off+=1;int step=m_clamp(d*2/3,-20,20);if(m.fit==FIT_HIP){step=m_clamp(d/3,-12,12);}if(step==0){step=m_clamp(d,-1,1);}h.altered(m.fit,step,120);}
         if(off==0){return round;}}
     return -1;}
 export List<int> read_marks(Horse h,Roots root){List<int> o=new List<int>();List<Mark> l=marks(h,root);for(int i=0;i<TAPED;i+=1){o.push(l[i].mm);}return o;}

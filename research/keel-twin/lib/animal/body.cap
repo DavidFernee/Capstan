@@ -36,6 +36,7 @@ void trunk_of(Shaper s,Growth g){
     s.on(330,1318,0,560,1300,0,228,200,150,165,60,T_TRUNK);                                      // loins to the inside of the thigh
     // The backbone: withers, back, loin.
     s.on(-640,1390,0,-392,1508,0,46,40,84,62,110,T_TRUNK);s.on(-392,1508,0,-100,1462,0,40,60,62,46,120,T_TRUNK);
+    s.on(-590,1430,0,-470,1478,0,38,38,70,54,100,T_TRUNK);                                         // the crest runs into the withers without a step
     for(int z=-1;z<2;z+=2){s.on(-340,1395,84*z,300,1452,88*z,58,78,62,64,95,T_TRUNK);
         s.on(-604,1130,70*z,-586,990,62*z,84,66,84,64,104,T_TRUNK);s.on(-586,1220,64*z,-582,1100,92*z,82,88,80,76,110,T_TRUNK);                               // breast
         s.hind(236,1440,172*z,380,1370,174*z,46,62,42,90,120,T_TRUNK);                            // point of the hip
@@ -51,7 +52,7 @@ void neck_of(Shaper s){s.on(-566,1330,0,-600,1130,0,96,84,84,66,150,T_NECK);    
     List<int> at_=nums("0 230 480 740 1000");List<int> w=nums("142 102 78 66 50");List<int> d=nums("262 214 170 138 88");
     for(int i=0;i<4;i+=1){P3 p=neck_at(s.b,at_[i]*65536/1000);P3 q=neck_at(s.b,at_[i+1]*65536/1000);int t0=k+(n-k)*at_[i]/1000;int t1=k+(n-k)*at_[i+1]/1000;s.f.bar_fine(0,p,q,F*w[i]*t0/1000*cr/1000,F*w[i+1]*t1/1000*cr/1000,F*d[i]*t0/1000*(cr+1000)/2000,F*d[i+1]*t1/1000*(cr+1000)/2000,40*n/1000,T_NECK);}
     int ux=sin_fine(an);int uy=cos_fine(an);
-    P3 w0=s.b.body(-520,1415,0);P3 m1=neck_at(s.b,36000);P3 m2=neck_at(s.b,60000);int o1=176*n/1000*(cr+1000)/2000;int o2=104*n/1000;P3 c1=p3(m1.x+o1*ux/16384,m1.y+o1*uy/16384,0);P3 c2=p3(m2.x+o2*ux/16384,m2.y+o2*uy/16384,0);
+    P3 w0=s.b.body(-515,1444,0);P3 m1=neck_at(s.b,36000);P3 m2=neck_at(s.b,60000);int o1=176*n/1000*(cr+1000)/2000;int o2=104*n/1000;P3 c1=p3(m1.x+o1*ux/16384,m1.y+o1*uy/16384,0);P3 c2=p3(m2.x+o2*ux/16384,m2.y+o2*uy/16384,0);
     s.f.bar_fine(0,w0,c1,F*36*n/1000*cr/1000,F*28*n/1000*cr/1000,F*64*n/1000,F*34*n/1000,50*n/1000,T_NECK);s.f.bar_fine(0,c1,c2,F*28*n/1000*cr/1000,F*26*n/1000*cr/1000,F*34*n/1000,F*26*n/1000,40*n/1000,T_NECK);
     P3 g0=s.b.body(-670,1150,0);P3 g1=neck_at(s.b,40000);P3 g2=neck_at(s.b,62000);int o=-128*n/1000;P3 e1=p3(g1.x+o*ux/16384,g1.y+o*uy/16384,0);o=-82*n/1000;P3 e2=p3(g2.x+o*ux/16384,g2.y+o*uy/16384,0);
     s.f.bar_fine(0,g0,e1,F*104*n/1000,F*40*n/1000,F*74*n/1000,F*36*n/1000,95*n/1000,T_NECK);s.f.bar_fine(0,e1,e2,F*38*n/1000,F*40*n/1000,F*36*n/1000,F*40*n/1000,40*n/1000,T_NECK);
@@ -195,51 +196,64 @@ void eye_of(Scene s,Bones b,int side,int hs){P3 c=in_head(b,199,76,72*side);int 
     for(int j=0;j<12;j+=1){for(int i=0;i<28;i+=1){int a=f+j*28+i;int d=f+j*28+(i+1)%28;put3(s,a,d,d+28);put3(s,a,d+28,a+28);}}}
 // One strand: a narrow ribbon through a few places, turned to face outwards, thinning to its tip. Each corner knows which way the strand
 // runs, how far across it lies and which strand it is, so that single hairs can be drawn on it.
+int half_(int a){if(a<0){return -((-a+8192)/16384);}return (a+8192)/16384;}
 void lock_(Scene s,List<P3> way,int wide,P3 face_,int col,int who){int n=way.len();int last=-1;for(int i=0;i<n;i+=1){P3 t=p_unit(p_sub(way[m_min(i+1,n-1)],way[m_max(i-1,0)]));P3 q=p_cross(t,face_);P3 side=p_unit(p3(q.x/16384,q.y/16384,q.z/16384));int slim=i*1000/(n-1);int w=m_max(wide*(1000-slim*slim/1000*slim/1000)/1000,1);if(i==0){w=m_max(wide/2,1);}
         P3 up=p_unit(p3((side.y*t.z-side.z*t.y)/16384,(side.z*t.x-side.x*t.z)/16384,(side.x*t.y-side.y*t.x)/16384));if(up.x*face_.x+up.y*face_.y+up.z*face_.z<0){up=p3(-up.x,-up.y,-up.z);}
-        int a=vertex(s,p3(way[i].x+side.x*w/16384,way[i].y+side.y*w/16384,way[i].z+side.z*w/16384),p_unit(p3(up.x+side.x*6/10,up.y+side.y*6/10,up.z+side.z*6/10)),col);int b=vertex(s,p3(way[i].x-side.x*w/16384,way[i].y-side.y*w/16384,way[i].z-side.z*w/16384),p_unit(p3(up.x-side.x*6/10,up.y-side.y*6/10,up.z-side.z*6/10)),col);
+        P3 o=p3(half_(side.x*w),half_(side.y*w),half_(side.z*w));int a=vertex(s,p3(way[i].x+o.x,way[i].y+o.y,way[i].z+o.z),p_unit(p3(up.x+side.x*6/10,up.y+side.y*6/10,up.z+side.z*6/10)),col);int b=vertex(s,p3(way[i].x-o.x,way[i].y-o.y,way[i].z-o.z),p_unit(p3(up.x-side.x*6/10,up.y-side.y*6/10,up.z-side.z*6/10)),col);
         int lies=lie(DOWN_BONE,p3(i*900/(n-1),who%4000-2000,0),t);s.tex[a]=lies;s.tex[b]=lies|(2047<<20);if(last>=0){put3(s,last,last+1,b);put3(s,last,b,a);}last=a;}}
 export int some(int i,int k,int most){return (dice(i,k)*2-1023)*most/1023;}
-int shade_(Horse h,int i,int lock){int c=mixed(h.coat.hair,0x6A4A30,dice(lock,21)*9/100);return mixed(c,0x030201,dice(i,22)*13/100);}
+int shade_(Horse h,int i,int lock){int own=h.coat.hair;int pale=(own>>8)&255;int c=mixed(own,mixed(0x6A4A30,own,m_min(pale*8,900)),dice(lock,21)*9/100);return mixed(c,mixed(0x030201,own,m_min(pale*5,700)),dice(i,22)*13/100);}
 // The hair of a mane and tail is what a violin bow is strung with: long, straight, very fine, and lying side by side.
-// Hair grows in locks: strands start apart and are drawn together towards the tip, each lock with its own length, wave and lean.
-const int TO_A_LOCK=13;
+// Hairs between two guides: each takes its root from between them, and drifts towards one or the other as it goes, some strongly and some not at
+// all, which is what makes locks with stray hair between. a, b: guides; far: which of how many hairs of this pair; ends: how short the shortest is.
+void grown_(Scene s,Horse h,Tress a,Tress b,int count,int lock,int wide,int spread,int ends,P3 out_,bool same){
+    for(int k=0;k<count;k+=1){int id=lock*97+k;int t=dice(id,1);int draw=dice(id,2);draw=draw*draw/1023;int cling=820-draw*9/10;int to_=0;if(t>511){to_=1023;}if(dice(lock,71)<330){to_=1023-to_;}
+        int l=ends+(1000-ends)*(dice(id,3)*6+dice(id,4)*4)/10230;if(dice(id,14)<90){l=l*(600+dice(id,15)/3)/1000;}bool stray=dice(id,5)<26;if(stray){cling=-300;}int ox=some(id,6,spread*F);int oy=some(id,7,spread*F);int oz=some(id,8,spread*F);int curl=some(id,9,3*F);int turn_1=dice(id,10)*64;List<P3> way=new List<P3>();int n=11;
+        for(int j=0;j<n;j+=1){int q=j*1000/(n-1);int f=m_clamp(t+(to_-t)*(cling*q/1000)/1000,0,1023);P3 u=a.at_(q*l/1000);P3 v=u;if(same){v=b.at_(q*l/1000);}int loose=350+q*(1000-cling)/1000*13/10;int c=curl*sin_fine(q*50+turn_1)/16384*q/1000;
+            way.push(p3(near16_(u.x+(v.x-u.x)*f/1023+ox*loose/1000+c),near16_(u.y+(v.y-u.y)*f/1023+oy*loose/1000),near16_(u.z+(v.z-u.z)*f/1023+oz*loose/1000+c)));}
+        P3 face_=p_unit(p3(out_.x+some(id,11,7000),out_.y+some(id,12,7000),out_.z+some(id,13,7000)));lock_(s,way,wide,face_,tint(MANE,shade_(h,id,lock)),id);}}
+int near16_(int a){if(a<0){return -((-a+8)/16);}return (a+8)/16;}
 void maned(Scene s,Flesh fl,Horse h,Bones b,int locks){
     P3 half=neck_at(b,46000);List<int> all=fl.near_to(half,520*h.neck/1000);P3 in_=p3(-sin_fine(b.neck),-cos_fine(b.neck),0);
-    int n=h.neck;int hair=h.growth.hair;int long_=420*h.kind.mane/1000*hair/1000*n/1000;int an=b.neck;int ux=sin_fine(an);int uy=cos_fine(an);int t0=b.phase;int thick=m_clamp(420*3/m_max(locks,1),3,14);int fine=m_max(thick,4);
-    int tufts=locks*6/TO_A_LOCK;
-    for(int c=0;c<tufts;c+=1){int fc=c*1000/tufts;int lc=long_*(560+dice(c,1)*8/10)/1000;if(dice(c,2)<230){lc=lc*62/100;}if(fc<300){lc=lc*(150+fc*28/10)/1000;}if(fc>820){lc=lc*(1000-(fc-820)*(2+dice(c,6)*3/1023))/1000;}if(hair<500){lc=64*n/1000;}
-        int side=1;if(dice(c,3)<90){side=-1;}int wave=some(c,5,17)*n/1000;int turn_1=dice(c,7)*64;int lean=some(c,9,46)+22;if(fc>840){lean=some(c,9,70)-20;}int curl=26+dice(c,8)*30/1023;int lift=b.wind;int flap=9000*sin_fine(t0*2+c*700)/16384;
-        for(int k=0;k<TO_A_LOCK;k+=1){int i=c*TO_A_LOCK+k;int f=m_clamp(fc+some(i,11,1700/m_max(tufts,1)+6),0,1000);int at_=16500+f*53;P3 m=neck_at(b,at_);int o=300*n/1000;P3 r=p3(m.x+o*ux/16384,m.y+o*uy/16384,0);int t=fl.meet(all,r,in_,600)+3;int rz=(6-dice(i,13)*30/1023)*side*n/1000;r=p3(r.x+in_.x*t/16384,r.y+in_.y*t/16384,rz);
-            int l=lc*(840+dice(i,15)*16/100)/1000;int off=some(i,17,14);bool stray=dice(i,18)<14;if(stray){off=off*3;}int mine=some(i,20,1);List<P3> way=new List<P3>();int before=0;
-            for(int j=0;j<=9;j+=1){int q=j*(j+5)*1000/126;int down=l*q/1000;int fly=down*(lift+flap*lift/65536)/65536;int drop=down-fly*78/100;int rise=(9+dice(c,28)*13/1023)*n/1000*q*(1000-q)/250000;
-                int aside=off*(1000-q*96/100)/1000;int x=r.x+fly*88/100+aside+lean*q/1000*q/1000+wave*sin_fine(q*curl+turn_1)/16384*q/1000+mine*sin_fine(q*70+i*3000)/16384*q/1000;if(stray){x+=off*q/1000;}int y=r.y-drop+rise-aside*ux/m_max(uy,4000)+fly*q/1000*(some(c,19,260)+120+some(i,21,70))/1000+fly*110/1000*sin_fine(t0-q*46+c*1100)/16384*q/1000;int z=0;
-                if(hair<500){z=rz+some(i,23,12)*q/1000;y=r.y+down*85/100;x=r.x+down*30/100;}
-                else{int out_=0;if(j>0&&fly<90){out_=420-fl.meet(all,p3(x,y,420*side),p3(0,0,-16384*side),420);}out_=m_max(out_,before*8/10);before=out_;z=(out_+3+thick/2+(dice(i,25)*9+dice(c,26)*16)/1023*(600+q*4/10)/1000)*side*m_min(q*4,1000)/1000+rz*(1000-m_min(q*4,1000))/1000+fly*(some(c,27,230)+some(i,29,80)+120*sin_fine(t0-q*38+c*1700)/16384)/1000;
-                    // Hair rolls over the crest and never through it.
-                    for(int e=0;e<4;e+=1){int d=fl.far(all,new List<int>(),x*F,y*F,z*F)/F;if(d>=4){break;}y+=(4-d)*3/10;z+=((4-d)+1)*side;}}
-                way.push(p3(x,y,z));}
-            lock_(s,way,fine,p_unit(p3(some(i,61,5000),5000+some(i,63,4000),15000*side)),tint(MANE,shade_(h,i,c)),i);}}
+    int n=h.neck;int hair=h.growth.hair;int an=b.neck;int ux=sin_fine(an);int uy=cos_fine(an);int t0=b.phase;int fine=m_clamp(420*2/m_max(locks,1),2,9);int up=b.wind;
+    // The wind of going, and the lift and drop of the crest at each stride, which throws the hair up as the neck comes down.
+    int bounce=0;if(up>8000){bounce=up/110*sin_fine(t0+14000)/16384;}int blow=up*21/1000;
+    if(hair<500){ // a foal's brush
+        for(int i=0;i<locks*6;i+=1){int at_=16500+dice(i,1)*52;P3 m=neck_at(b,at_);int o=300*n/1000;P3 r=p3(m.x+o*ux/16384,m.y+o*uy/16384,0);int t=fl.meet(all,r,in_,600)+3;r=p3(r.x+in_.x*t/16384,r.y+in_.y*t/16384,some(i,3,9));List<P3> way=new List<P3>();int l=(38+dice(i,4)*30/1023)*n/1000;for(int j=0;j<=4;j+=1){way.push(p3(r.x+(ux*8/10+some(i,5,5000)+3000)*l/16384*j/4,r.y+(uy+some(i,6,2000))*l/16384*j/4,r.z+some(i,7,16)*j/4));}lock_(s,way,fine,p_unit(p3(some(i,8,8000),3000,15000)),tint(MANE,shade_(h,i,i/9)),i);}
+    }else{
+        int long_=455*h.kind.mane/1000*n/1000;int guides=m_clamp(locks/3,46,120);int seed=h.nature.seed;int least=long_*2/10;
+        // It falls to the near side, but for a thin fall on the off side. Some manes part low, some high.
+        for(int side=1;side>=-1;side-=2){int many=guides;if(side<0){many=guides*4/10;}List<Tress> g=new List<Tress>();
+            for(int c=0;c<=many;c+=1){int f=c*1000/many;int at_=15000+f*57+some(c+seed,1,260);P3 m=neck_at(b,at_);int o=300*n/1000;P3 r=p3(m.x+o*ux/16384,m.y+o*uy/16384,0);int t=fl.meet(all,r,in_,600)+4;r=p3(r.x+in_.x*t/16384,r.y+in_.y*t/16384,side*(2+dice(c,2)*7/1023));
+                // Short at the withers and behind the ears, longest in the middle, and never two locks alike.
+                int swell=m_min(f*32/10+260,1000);if(f>880){swell=1000-(f-880)*35/10;}int l=long_*swell/1000*(790+m_sin(((c*5+seed*37)*4096/61)&4095)*70/16384+m_sin(((c*11+seed*91)*4096/97)&4095)*60/16384+dice(c+seed,3)*250/1023)/1000;if(side<0){l=l*72/100;}
+                P3 st=p_unit(p3(ux*7/10+some(c+seed,4,2600)+blow*3,uy*7/10+bounce*3,side*(9500+dice(c+seed,5)*4)));
+                Pull w=new Pull{down:1000-bounce/2-up/105,back:blow+some(c+seed,6,60)+up/800*some(c+seed,16,3)+40,side:side*(90-up/900)+some(c+seed,7,50+up/260),flutter:up*15/1000+12,phase:t0*2+c*(900+seed%7*60)+some(c,8,9000),stiff:760+dice(c+seed,9)*110/1023-up/420};
+                g.push(tress(fl,all,r,st,m_max(l,least),w,7));}
+            int each=locks*19/m_max(guides,1);if(side<0){each=each*55/100;}for(int c=0;c<many;c+=1){grown_(s,h,g[c],g[c+1],each,c+(side+1)*400,fine,5,330,p3(0,5200,15000*side),true);}}
+        // The forelock: from between the ears, parted by the whorl, down the forehead; in the wind it lies back.
+        List<Tress> fr=new List<Tress>();int fores=16;for(int c=0;c<=fores;c+=1){int z=(c*2-fores)*21/fores;P3 r=in_head(b,2+some(c,31,9),-16,z);P3 a=in_head(b,60,-34,z*13/10);P3 st=p_unit(p3((a.x-r.x)*64,(a.y-r.y)*64,(a.z-r.z)*64));if(up>30000){st=p_unit(p3(6000,14000,z*300));}
+            int l=(230+dice(c+seed,33)*120/1023)*h.kind.mane/1000*h.head/1000;fr.push(tress(fl,all,r,st,l,new Pull{down:1000-up/110,back:-120+up*22/1000,side:z*4+some(c+seed,34,130),flutter:up*8/1000,phase:t0*2+c*3000,stiff:740},5));}
+        for(int c=0;c<fores;c+=1){grown_(s,h,fr[c],fr[c+1],locks*2/fores+4,c+1700,fine,4,300,p3(-9000,11000,0),true);}
+    }
     // Feather: the long hair of a heavy horse's heels.
     int fe=h.kind.feather*hair/1000;if(fe>250){for(int q=0;q<4;q+=1){Leg g=b.legs[q];for(int i=0;i<locks;i+=1){int f=480+dice(i,71+q)*54/100;P3 r=p_mix(g.c,g.d,m_min(f,1000),1000);int a=dice(i,75+q)*4;int back=m_cos(a);int rr=30*h.bone/1000;if(back< -9000){continue;}
         P3 w=p3(r.x+back*rr/16384,r.y,r.z+m_sin(a)*rr/16384);int l=(60+dice(i,79)*70/1023)*h.leg/1000*fe/1000+30;int fly=b.wind/900;List<P3> way=new List<P3>();for(int j=0;j<=5;j+=1){int t=j*200;int out_=t*(2000-t)/1000*34/1000*h.bone/1000;way.push(p3(w.x+back*out_/16384+fly*t/1000,m_max(w.y-l*t/1000,12),w.z+m_sin(a)*out_/16384+some(i,81,10)*t/1000));}
         int c=h.coat.points;if(h.coat.socks>0){c=0xBDB6A8;}lock_(s,way,fine,p_unit(p3(back,3000,m_sin(a))),tint(MANE,mixed(c,0x5A5044,dice(i,83)*30/100)),i);}}}
-    // Forelock: from between the ears, down over the whorl.
-    for(int i=0;i<locks;i+=1){int c=i/16;List<P3> way=new List<P3>();int l=(250+dice(c,31)*170/1023)*h.kind.mane/1000*hair/1000*(850+dice(i,32)*15/100)/1000;if(hair<500){break;}int fall=some(c,33,34);
-        for(int j=0;j<=8;j+=1){int q=j*(j+4)*1000/96;P3 w=in_head(b,-4+some(i,34,12)+l*q/1000*(65536-b.wind/2)/65536,-18+30*q/1000-b.wind/7000*q/1000,some(i,35,24)*(1000-q*3/10)/1000+fall*q*16/10000+some(i,36,9)*q/1000);for(int e=0;e<6;e+=1){int d=fl.far(all,new List<int>(),w.x*F,w.y*F,w.z*F)/F;int want=3+dice(i,38)*7/1023;if(d>=want){break;}w=p3(w.x-(want-d+1)*sin_fine(b.nose)/16384,w.y+(want-d+1)*cos_fine(b.nose)/16384,w.z);}way.push(w);}lock_(s,way,fine,p_unit(p3(-9000,12000,some(i,37,5000))),tint(MANE,shade_(h,i,c+500)),i);}
     // Lashes, and the feelers about the muzzle.
     if(locks>200){for(int z=-1;z<2;z+=2){for(int i=0;i<26;i+=1){int a=182+i*32/26;List<P3> way=new List<P3>();for(int j=0;j<=4;j+=1){way.push(in_head(b,a+j*(i-10)/14,60+i*5/26-j*(6-j)*4/10,(79+j*4)*z));}lock_(s,way,1,p_unit(p3(0,9000,12000*z)),tint(MANE,0x0C0907),i);}
-        for(int i=0;i<34;i+=1){int a=520+dice(i,91)*80/1023;int d=100+dice(i,93)*48/1023;List<P3> way=new List<P3>();int l=24+dice(i,95)*34/1023;for(int j=0;j<=3;j+=1){way.push(in_head(b,a+some(i,97,8)*j/3,d+l*j/3*7/10,(28+l*j/3*8/10)*z));}lock_(s,way,1,p_unit(p3(-9000,0,12000*z)),tint(MANE,0x2A221C),i);}}}
-    // Tail: it hangs from the dock, or streams behind.
-    P3 d0=b.rump(800,1424,0);int k=h.trunk;int up=b.wind;P3 d1=p3(d0.x+blend(60,120,up)*k/1000,d0.y-blend(95,10,up)*k/1000,0);int tl=900*hair/1000*h.kind.mane/1000*h.now/PATTERN;if(hair<500){tl=300*k/1000;}
-    // Hair grows all round the dock and down its length, so the tail is narrow above, fullest a little below the middle, and ends unevenly.
-    for(int i=0;i<locks*7;i+=1){int c=i/11;int f=(dice(c,41)*8/10+dice(i,42)*2/10)*1000/1023;P3 r=p_mix(d0,d1,f,1000);int l=tl*(520+dice(c,43)*46/100+dice(i,44)*6/100+f*8/100)/1000;int a=(dice(c,45)+some(i,46,70))*4;int ry=m_cos(a)*20/16384*k/1000;int rz=m_sin(a)*30/16384*k/1000;List<P3> way=new List<P3>();int wave=some(c,48,17);int turn_1=c*4000;
-        for(int j=0;j<=10;j+=1){int q=j*100;int go=l*q/1000;int hang=q*(2000-q)/1000;int belly_=q*(1000-q)*4/1000;
-            // Hanging, it leaves the dock backwards and falls in towards the hocks; streaming, it rises, arches and drops, with a wave running down it.
-            int x=blend(go*14/100*(1000-q)/1000*2+34*hang/1000-46*q/1000*q/1000,go*(940-q*16/100)/1000,up);int y=blend(go*97/100,go*(20+q*62/100)/1000-34*belly_/1000,up);int run_=up/656*sin_fine(t0+30000-q*48+c*160)/16384*q/1000*13/10+wave*sin_fine(q*66+turn_1)/16384*q/1000;int wide=blend(30+belly_*56/1000,40+q*112/1000,up);int own=16*(1200-q*8/10)/1000;
-            int side=up/900*sin_fine(t0*1+9000-q*40)/16384*q/1000+some(c,51,wide)+some(i,59,own);
-            way.push(p3(r.x+x+some(c,47,wide*6/10)+some(i,57,own),r.y+ry-y+run_+(some(c,49,wide)*up/65536+some(i,58,own))*q/1000,r.z+rz*(1000-q/2)/1000+side+wave*sin_fine(q*58+turn_1*2)/16384*q/1400+b.how.tail*q/1000*(400+q*6/10)/1000*36/100*k/1000));}
-        lock_(s,way,fine*12/10,p_unit(p3(9000,5000,m_sin(a)*12000/16384+some(i,55,4000))),tint(MANE,shade_(h,i,c+900)),i);}
+        for(int i=0;i<9;i+=1){int a=520+dice(i,91)*80/1023;int d=100+dice(i,93)*48/1023;List<P3> way=new List<P3>();int l=12+dice(i,95)*20/1023;for(int j=0;j<=3;j+=1){way.push(in_head(b,a+some(i,97,8)*j/3,d+l*j/3*7/10,(28+l*j/3*8/10)*z));}lock_(s,way,1,p_unit(p3(-9000,0,12000*z)),tint(MANE,mixed(h.coat.points,0x2A221C,400)),i);}}}
+    // The tail: hair grows all round the dock and down its length. The dock is alive: it lifts at speed and swings when the horse switches it.
+    P3 d0=b.rump(800,1424,0);int k=h.trunk;int seed_2=h.nature.seed;P3 d1=p3(d0.x+blend(60,120,up)*k/1000,d0.y-blend(95,10,up)*k/1000,0);int tl=960*hair/1000*h.kind.mane/1000*h.now/PATTERN;if(hair<500){tl=300*k/1000;}
+    List<int> rear=fl.near_to(d1,420*k/1000);List<Tress> tg=new List<Tress>();int ring=11;int rows=6;P3 dw=p_unit(p3((d1.x-d0.x)*64,(d1.y-d0.y)*64,0));int swing=b.how.tail;
+    for(int v=0;v<rows;v+=1){for(int c=0;c<ring;c+=1){int id=v*ring+c+seed_2;int a=(c*4096/ring+v*190)&4095;P3 m=p_mix(d0,d1,v*200+60,1000);int co=m_cos(a);int si=m_sin(a);
+            // round the dock: across, and square to the way it points
+            P3 r=p3(m.x-dw.y*co/16384*19/16384*k/1000,m.y+dw.x*co/16384*19/16384*k/1000,m.z+si*21/16384*k/1000);
+            P3 st=p_unit(p3(dw.x+(-dw.y*co/16384)*45/100,dw.y+(dw.x*co/16384)*45/100-up/30,si*50/100));int l=tl*(640+v*50+dice(id,1)*150/1023)/1000;
+            Pull w=new Pull{down:1000-up/130+bounce/3,back:20+up*140/10000+some(id,3,26),side:swing*62/100+some(id,4,18)+si*(16+up/900)/16384,flutter:up*15/1000+10,phase:t0+c*700+v*1300+some(id,5,5000),stiff:690+dice(id,6)*110/1023};
+            tg.push(tress(fl,rear,r,st,l,w,6));}}
+    int per=m_max(locks*22/(ring*rows),6);
+    for(int v=0;v<rows;v+=1){for(int c=0;c<ring;c+=1){int id=v*ring+c;int next=v*ring+(c+1)%ring;if(dice(id,7)<400&&v+1<rows){next=id+ring;}int a=(c*4096/ring+v*190)&4095;grown_(s,h,tg[id],tg[next],per,id+2600,fine,9+up/9000,380,p3(m_cos(a)*7/10+3000,3000,m_sin(a)),true);}}
 }
 // Last, the head is turned where the horse is looking, and the hip dropped on the side of a rested leg: skin, eye and hair together.
 void settle_(Scene s,Horse h,Bones b){

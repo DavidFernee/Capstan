@@ -1,0 +1,26 @@
+// Keel library: animal/tress. Long hair that hangs, slides over what is under it, and streams.
+//
+//   Tress t=tress(flesh,bars,root,start,long,pull,...);     P3 p=t.at_(q);      q: 0 at the root to 1000 at the tip; places in sixteenths of a mm
+//
+// A mane is worked out for a few hundred guide hairs, and thousands more are grown between them. A guide starts the way it grows from the skin
+// and is turned a little further at every joint by its weight and by the wind; where it meets the horse it is pushed out and lies along it. It is
+// the shape the hair settles to, not a simulation through time: each moment is found on its own. Flutter is a wave running from root to tip.
+export const int JOINTS=14;
+export struct Pull { int down;int back;int side;int flutter;int phase;int stiff; }     // weight; wind along the horse; sideways; how much it flutters (thousandths) and where in the wave; how slowly it bends, 1 to 1000
+export struct Tress { List<P3> p;
+    P3 at_(int q){int k=m_clamp(q,0,1000)*(JOINTS-1);int i=m_min(k/1000,JOINTS-2);int f=k-i*1000;P3 a=self.p[i];P3 b=self.p[i+1];
+        // Rounded through the joints (Catmull and Rom), so that no hair shows a corner.
+        P3 z=self.p[m_max(i-1,0)];P3 c=self.p[m_min(i+2,JOINTS-1)];return p3(round4_(z.x,a.x,b.x,c.x,f),round4_(z.y,a.y,b.y,c.y,f),round4_(z.z,a.z,b.z,c.z,f));}
+}
+int round4_(int z,int a,int b,int c,int f){int g=f*f/1000;int h=g*f/1000;return a+((b-z)*f+(2*z-5*a+4*b-c)*g+(3*a-z-3*b+c)*h)/2000;}
+export Tress tress(Flesh fl,List<int> bars,P3 root,P3 start,int long_,Pull w,int clear){
+    List<P3> l=new List<P3>();List<int> none_=new List<int>();P3 p=p3(root.x*F,root.y*F,root.z*F);P3 d=start;l.push(p);int seg=long_*F/(JOINTS-1);
+    for(int j=1;j<JOINTS;j+=1){int q=j*1000/(JOINTS-1);int wave_1=w.phase-q*62;int wave_2=w.phase*2+q*41+9000;
+        // Weight against wind; flutter grows towards the tip.
+        int fx=w.back;int fy=-w.down+w.flutter*sin_fine(wave_1)/16384*q/1000;int fz=w.side+w.flutter*sin_fine(wave_2)/16384*q/1400;P3 g=p_unit(p3(fx*8,fy*8,fz*8));
+        int turn=m_clamp(1000-w.stiff+q*2/10,60,900);d=p_unit(p3((d.x*(1000-turn)+g.x*turn)/1000,(d.y*(1000-turn)+g.y*turn)/1000,(d.z*(1000-turn)+g.z*turn)/1000));
+        P3 was=p;p=p3(p.x+d.x*seg/16384,p.y+d.y*seg/16384,p.z+d.z*seg/16384);
+        for(int e=0;e<3;e+=1){int far=fl.far(bars,none_,p.x,p.y,p.z);if(far>=clear*F){break;}int s=4*F;int nx=fl.far(bars,none_,p.x+s,p.y,p.z)-far;int ny=fl.far(bars,none_,p.x,p.y+s,p.z)-far;int nz=fl.far(bars,none_,p.x,p.y,p.z+s)-far;P3 n=p_unit(p3(nx*16,ny*16,nz*16));int by=clear*F-far+4;p=p3(p.x+n.x*by/16384,p.y+n.y*by/16384,p.z+n.z*by/16384);}
+        // It keeps its length, near enough, and goes on the way it was made to go.
+        P3 v=p_unit(p3((p.x-was.x)*8,(p.y-was.y)*8,(p.z-was.z)*8));if(v.x!=0||v.y!=0||v.z!=0){d=v;}l.push(p);}
+    return new Tress{p:l};}
