@@ -158,8 +158,30 @@ what the test asserts.
 clamped to what that joint usually does at that age and sex, from `skeleton/joints.cap`, before anything moves: a knee
 asked for two hundred degrees bends as far as a knee bends and no further, and a movement nobody of that age has is
 refused altogether. Joints are taken from the far end inwards, so a thigh carries a bent knee with it. `anatomy skeleton
-30 6 W H SAMPLES BAND BANDS seated` draws it. The joint heights are fractions of stature after Drillis and Contini
-(1966); they are where a joint is, near enough to bend a drawing, not where a surgeon would cut.
+30 6 W H SAMPLES BAND BANDS seated` draws it.
+
+The joint a limb turns about is now found from the bones, not from a table. A hinge — the knee, the elbow, the ankle —
+turns about the centre of the condyles at the lower end of the bone above it, which `end_box()` in `form/solid.cap`
+measures: the lowest point of that end, raised by half the end's depth front to back. That is not the line where the
+two bones meet; it stands above it by the radius of the condyles, and turning the limb about the joint line itself
+would swing it about a point too low. A ball — the hip, the shoulder — turns about the centre of the head of the bone
+below it. Only the left bone is read: the right is its mirror in z, and a turn in the walking plane does not use z.
+
+The heights of Drillis and Contini (1966) are kept as the fallback for a frame built without those bones in it, and
+they were what the library used before. The difference is measured by holding on to the one lump of the lower bone that
+touched the upper bone at rest and asking how far from it the bend takes it — minimising over every pair afresh would
+quietly pick a new pair as the limb swings and hide the drift:
+
+| at a knee bent 90° | 1450 mm | 1725 mm | 2000 mm |
+|---|---|---|---|
+| a fraction of stature | 74 mm | 15 mm | −19 mm |
+| from the bone | **6 mm** | **5 mm** | **2 mm** |
+
+At 1750 mm the table was nearly right, which is why this did not show until the limbs stopped scaling with the body.
+Once each segment follows its own bone, the knee is no longer at a fixed fraction of stature, and a joint centre that
+assumes it is goes wrong fastest in the shortest and tallest bodies — the same place the stature equations are hardest
+to satisfy. The two changes needed each other. The elbow was already within 5 mm at every height and is unchanged
+within the measurement.
 
 ## Bodies, and why there is no sex in this library
 
@@ -335,6 +357,7 @@ follows it down into the recess there. That is why the test asks what is inside 
 
 - **Not yet photorealistic.** The mouth and eyelids need the most work, and there are no pores or wrinkles.
 - **Slow and grainy.** There is no use of a graphics card yet and nothing removes noise. Building the grid for a whole skeleton takes about twenty seconds on two cores, down from a hundred: a part is asked for its exact distance only where its own box is near the nearest surface, a block that holds no surface is filled with one safe number, and each block is worked through in eight corners that each ask only the lumps that can reach them. The pictures are the same to the byte as before those three changes.
+- **A bent elbow drives the ulna into the humerus** by up to 15 mm at 60 degrees. That is not the joint centre, which is within 5 mm of the bone's own: it is that the ulna's upper end is built as a solid piece rather than a notch that wraps the trochlea, so there is nowhere for it to go. The knee holds to 6 mm at every height.
 - **Judged by eye:** the blood content, gloss and some pigments of each tissue; how hair lies; and how far two measurements of one spot may differ before it counts as change.
 - **The nine head measurements** are round figures near the means of ANSUR II and NIOSH. They have not been checked against the tables, and nor has how much people differ, in `likeness`.
 - **The twins are fitted to nobody and validated against nothing.** Their strengths are round textbook figures, tuned so that a rest comes out as textbooks describe one. They must never be used to choose a dose or a treatment.
@@ -347,7 +370,7 @@ follows it down into the recess there. That is why the test asks what is inside 
 ## Next
 
 1. The face: lids that fold rather than a shell over the eye, teeth and a tongue in the opened mouth, a softer hairline. The expressions move the places the lumps are laid; they do not pull on the muscle solids in the atlas, which is what would let a face be driven from the muscles themselves.
-2. The heart's valves, and the receiving chambers beating. Limb proportions that change with the plan, which the stature equations say they should. The joint centres are rules of thumb, not the bones' own: a forearm drawn bent parts a little from its elbow.
+2. The heart's valves, and the receiving chambers beating. The joints turn in the walking plane only: no twist at the hip or shoulder, and no forearm rotation.
 3. The organs moving: lungs that fill, a gut that works, joints that bend.
 4. The other systems, one folder each. The reproductive system waits for David's decision on how it is to be shown.
 5. The skin: the body map's figure is a mannequin of plain limbs, not a fitted body; the patch has no pores, no follicles and no fingerprint lines, and nothing yet draws a ruler beside it.

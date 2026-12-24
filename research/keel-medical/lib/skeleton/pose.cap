@@ -22,10 +22,32 @@ int allowed(Movement m,bool woman,GrownUp age,int asked){
 int held(Limbs l,int i){if(i==0){return l.hip;}if(i==1){return l.knee;}if(i==2){return l.ankle;}if(i==3){return l.arm;}return l.elbow;}
 Movement which_(int i){if(i==0){return Movement.HipForward;}if(i==1){return Movement.KneeBend;}if(i==2){return Movement.FootUp;}if(i==3){return Movement.ArmForward;}return Movement.ElbowBend;}
 int high_(int i,int tall){if(i==0){return hip_high(tall);}if(i==1){return knee_high(tall);}if(i==2){return ankle_high(tall);}if(i==3){return shoulder_high(tall);}return elbow_high(tall);}
+int bone_i(Atlas a,string name){for(int i=0;i<a.many();i+=1){if(a.parts[i].name==name){return i;}}return -1;}
+// Where a joint is, from the bones themselves rather than from a fraction of stature. A hinge — the knee, the elbow,
+// the ankle — turns about the centre of the condyles at the lower end of the bone above it, which stands above the
+// line where the two bones meet by about the radius of those condyles: turning the limb about the joint line itself
+// would swing it about a point too low, and the bone below would part from the bone above. A ball — the hip, the
+// shoulder — turns about the centre of the head of the bone below it. Only the left bone is read: the right is its
+// mirror in z, and a turn in the plane a person walks in does not use z at all.
+// The fractions of stature are kept as the fallback, for a frame built without these bones in it.
+export Spot joint_at(Atlas a,int i,int tall){
+    int k=-1;bool high=false;bool hinge=true;
+    if(i==0){k=bone_i(a,"left femur");high=true;hinge=false;}
+    if(i==1){k=bone_i(a,"left femur");high=false;hinge=true;}
+    if(i==2){k=bone_i(a,"left tibia");high=false;hinge=true;}
+    if(i==3){k=bone_i(a,"left humerus");high=true;hinge=false;}
+    if(i==4){k=bone_i(a,"left humerus");high=false;hinge=true;}
+    if(k<0){return spot(0,high_(i,tall)*10,0);}
+    List<int> b=end_box(a.parts[k].shape,high,25);
+    if(b[3]<b[0]){return spot(0,high_(i,tall)*10,0);}
+    int x=(b[0]+b[3])/2;int y=(b[1]+b[4])/2;
+    if(hinge){y=b[1]+(b[3]-b[0])/2;}                                          // the lowest point, raised by the condyle's radius
+    return spot(x*10,y*10,0);
+}
 // Which parts a joint carries: everything below it, on that side of the body, and for an arm, out beyond the trunk.
-bool moved_by(List<int> b,int i,int tall,int side){
+bool moved_by(List<int> b,int i,int tall,int side,int cut){
     int my=(b[1]+b[4])/2;int mz=(b[2]+b[5])/2;
-    if(my>high_(i,tall)){return false;}
+    if(my>cut){return false;}
     if(i>=3){return mz*side>arm_out(tall)*2/3;}
     return mz*side>0&&fx_abs(mz)>leg_out(tall)/3;
 }
@@ -40,12 +62,14 @@ export List<Solid> stood(Atlas a,Pose p,bool woman,GrownUp age){
         for(int j=2;j>=0;j-=1){                                               // the ankle, then the knee, then the hip
             int turn=allowed(which_(j),woman,age,held(l,j))*side_turn(j);
             if(turn==0){continue;}
-            for(int k=0;k<out_.len();k+=1){if(moved_by(where_[k],j,tall,side)){out_[k]=turned_about(out_[k],spot(0,high_(j,tall)*10,0),0,turn,0);}}
+            Spot at_=joint_at(a,j,tall);
+            for(int k=0;k<out_.len();k+=1){if(moved_by(where_[k],j,tall,side,at_.y/10)){out_[k]=turned_about(out_[k],at_,0,turn,0);}}
         }
         for(int j=4;j>=3;j-=1){                                               // the elbow, then the shoulder
             int turn=allowed(which_(j),woman,age,held(l,j))*side_turn(j);
             if(turn==0){continue;}
-            for(int k=0;k<out_.len();k+=1){if(moved_by(where_[k],j,tall,side)){out_[k]=turned_about(out_[k],spot(0,high_(j,tall)*10,0),0,turn,0);}}
+            Spot at_=joint_at(a,j,tall);
+            for(int k=0;k<out_.len();k+=1){if(moved_by(where_[k],j,tall,side,at_.y/10)){out_[k]=turned_about(out_[k],at_,0,turn,0);}}
         }
     }
     return out_;

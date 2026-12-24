@@ -289,6 +289,31 @@ export List<int> span_(Solid s){
     for(int k=0;k<6;k+=1){b[k]=b[k]/10;}
     return b;
 }
+// The box round just the material near one end of a solid, high or low, within `depth` millimetres of that end. A
+// whole bone's box says little about where its far end sits when the bone is oblique, and a joint is at an end.
+export List<int> end_box(Solid s,bool high,int depth){
+    List<int> w=span_(s);int cut=(w[1]+depth)*10;if(high){cut=(w[4]-depth)*10;}
+    List<int> b=new List<int>();int far=1<<30;for(int k=0;k<3;k+=1){b.push(far);}for(int k=0;k<3;k+=1){b.push(-far);}
+    List<int> l=s.lumps;
+    for(int o=0;o<l.len();o+=STEP){
+        if(l[o]!=0){continue;}
+        for(int end=0;end<2;end+=1){
+            if(end==1&&l[o+1]!=1){continue;}
+            int y=l[o+4];int ry=l[o+7];
+            if(l[o+1]==1){if(end==1){y+=l[o+7];}ry=fx_max(l[o+9],l[o+9]+l[o+10]);}
+            y=y*10/MM;ry=fx_max(ry,0)*10/MM;
+            if(high){if(y+ry<cut){continue;}} else {if(y-ry>cut){continue;}}
+            for(int k=0;k<3;k+=1){
+                int v=l[o+3+k];int r=l[o+6+k];
+                if(l[o+1]==1){if(end==1){v+=r;}r=fx_max(l[o+9],l[o+9]+l[o+10]);}
+                v=v*10/MM;r=fx_max(r,0)*10/MM;
+                b[k]=fx_min(b[k],v-r);b[k+3]=fx_max(b[k+3],v+r);
+            }
+        }
+    }
+    for(int k=0;k<6;k+=1){b[k]=b[k]/10;}
+    return b;
+}
 export List<int> pieces_(Solid s){
     List<int> b=new List<int>();int far=1<<30;for(int k=0;k<3;k+=1){b.push(far);}for(int k=0;k<3;k+=1){b.push(-far);}
     List<int> l=s.lumps;

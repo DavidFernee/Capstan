@@ -273,6 +273,42 @@ test "a joint takes only what it has: a knee asked for two hundred degrees bends
     int apart=0;for(int i=0;i<one.len();i+=1){List<int> p=span_(one[i]);List<int> q=span_(two[i]);for(int k=0;k<6;k+=1){apart=fx_max(apart,fx_abs(p[k]-q[k]));}}
     assert(apart<=1);
 }
+test "a bent limb stays on the bone above it, at every height" {
+    GrownUp g=grown_up(40);
+    for(int t=1450;t<=2000;t+=275){
+        Atlas a=skeleton_of(t);assert(a.many()>10);
+        int fem=-1;int tib=-1;
+        for(int i=0;i<a.many();i+=1){
+            if(a.parts[i].name=="left femur"){fem=i;}
+            if(a.parts[i].name=="left tibia"){tib=i;}
+        }
+        assert(fem>=0&&tib>=0);
+        Pose up=new Pose{left:still_(),right:still_()};
+        Pose bent=new Pose{left:new Limbs{hip:0,knee:900,ankle:0,arm:0,elbow:0},right:still_()};
+        List<Solid> r=stood(a,up,false,g);List<Solid> b=stood(a,bent,false,g);
+        int held=nearest_lump(r[fem],r[tib]);
+        int drift=lump_to(b[fem],b[tib],held)-lump_to(r[fem],r[tib],held);
+        // The joint turns about the centre of the femur's condyles, found from the bone. A fraction of stature put it
+        // 74 mm wrong at 1450 mm once the limbs stopped scaling with the body.
+        assert(fx_abs(drift)<=12);
+    }
+}
+// The lump of q nearest p, and how far one lump of q is from the nearest lump of p. Held to the one lump that touched
+// at rest: minimising over every pair afresh would pick a new pair as the limb swings and hide the drift.
+int nearest_lump(Solid p,Solid q){
+    List<int> b=q.lumps;int best=1<<30;int at_=0;
+    for(int j=0;j<b.len();j+=STEP){if(b[j]!=0){continue;}int d=lump_to(p,q,j);if(d<best){best=d;at_=j;}}
+    return at_;
+}
+int lump_to(Solid p,Solid q,int j){
+    List<int> a=p.lumps;List<int> b=q.lumps;int best=1<<30;
+    for(int i=0;i<a.len();i+=STEP){
+        if(a[i]!=0){continue;}
+        int dx=(a[i+3]-b[j+3])/MM;int dy=(a[i+4]-b[j+4])/MM;int dz=(a[i+5]-b[j+5])/MM;
+        best=fx_min(best,fx_sqrt(dx*dx+dy*dy+dz*dz));
+    }
+    return best;
+}
 test "a bent knee carries the shin and the foot and leaves the other leg alone" {
     Atlas a=skeleton_of(1750);GrownUp g=grown_up(40);
     Pose p=new Pose{left:new Limbs{hip:0,knee:900,ankle:0,arm:0,elbow:0},right:still_()};
