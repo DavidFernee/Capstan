@@ -6,13 +6,16 @@ bool refused_(Breed b,Age a,Length l){match(horse(b,a,l)){case Refused(why){retu
 // Drawn against published. Survey figures: University of Minnesota (Arabian, draught), in cm and kg.
 void size_(Vet t,int i,Roots r){Length at_=stamp_of(breed_number(i)).weighed_at;match(horse(breed_number(i),years(8),at_)){case Refused(why){t.that(false,why);}case Foaled(h){Measure m=measured(h,r);string n=h.kind.name;
     t.near(m.height.as_mm()/10,h.now/10,h.now/10*4/100,n+": withers, cm");int w=h.expected().as_kg();t.near(m.weight().worked_out().as_kg(),w,w*13/100,"  weight of the drawn body, kg");
-    if(i==2){t.near(m.girth.as_mm()/10,178,6,"  girth, 62 Arabians");t.near(m.long_.as_mm()/10,147,8,"  length, 62 Arabians");}if(i==5){t.near(m.girth.as_mm()/10,226,8,"  girth, 138 draught horses");t.near(m.long_.as_mm()/10,188,8,"  length, 138 draught horses");}}}}
+    if(i==2){t.near(m.girth.as_mm()/10,178,6,"  girth, 62 Arabians");t.near(m.long_.as_mm()/10,147,8,"  length, 62 Arabians");}if(i==5){List<Mark> l=marks(h,r);for(int k=0;k<l.len();k+=1){if(l[k].name=="round the middle of the neck"){t.near(l[k].got,714,35,"  neck, 138 draught horses, thousandths of the height");}}t.near(m.girth.as_mm()/10,226,8,"  girth, 138 draught horses");t.near(m.long_.as_mm()/10,188,8,"  length, 138 draught horses");}}}}
+List<int> bones_(Age a){match(horse(Breed.Waler,a,hands(15,2))){case Refused(why){println(why);return new List<int>(6,1);}case Foaled(h){return h.bones_of_height();}}}
+// Every landmark of a riding horse inside what the surveys found: about one standard deviation of the animals measured, or the spread between surveys.
+void marks_(Vet t,Breed b,Length size,Roots r){match(horse(b,years(8),size)){case Refused(why){t.that(false,why);}case Foaled(h){List<Mark> l=marks(h,r);int out_=0;string which="";for(int i=0;i<l.len();i+=1){Mark m=l[i];if(m_abs(m.got-m.want)>m.slack){out_+=1;which=which+$" [{m.name} {m.got} for {m.want}, {m.who}]";}}t.that(out_==0,h.kind.name+$": {l.len()-out_} of {l.len()} lengths, girths and joint angles as surveyed"+which);}}}
 int stands_(int months_){match(horse(Breed.Thoroughbred,months(months_),hands(16,0))){case Refused(why){println(why);return 0;}case Foaled(h){return h.stands().as_mm()*1000/1626;}}}
 int leggy_(int months_){match(horse(Breed.Waler,months(months_),hands(15,2))){case Refused(why){println(why);return 0;}case Foaled(h){return h.leggy();}}}
 // Follow each foot through a stride. While it is down it must go back exactly as fast as the horse goes forward, and stay on the ground.
 void feet_check_(Vet t,Breed b,Age a,Length l,int mms){match(horse(b,a,l)){case Refused(why){t.that(false,why);}case Foaled(h){
     Gait g=h.gaits(millimetres_a_second(mms));int worst=0;int deep=0;int float_=0;int reach=0;int stride=g.stride().as_mm();
-    for(int f=0;f<4;f+=1){int base=0;int seen=0;for(int k=0;k<256;k+=1){int ph=k*256;int part=g.part(f,ph);Leg e=h.posed(g,ph).limb(f);P3 toe=sole(e,h.leg);reach=m_max(reach,e.short_);deep=m_max(deep,-e.e.y+38*h.leg/1000);
+    for(int f=0;f<4;f+=1){int base=0;int seen=0;for(int k=0;k<256;k+=1){int ph=k*256;int part=g.part(f,ph);Leg e=h.posed(g,ph).limb(f);P3 toe=sole(e,h.leg);reach=m_max(reach,e.short_);deep=m_max(deep,-e.e.y+40*h.leg/1000);
         if(part<45000){int along=((ph-g.lands[f])&65535)*stride/65536;int x=toe.x-along;if(seen==0){base=x;}seen+=1;worst=m_max(worst,m_abs(x-base));float_=m_max(float_,m_abs(toe.y));}}}
     int tall=h.now;t.that(worst<=tall*25/1000,h.kind.name+$" {h.now} mm, "+g.name+$" at {mms/1000}.{mms%1000/100} m/s: a planted foot slides at most {worst} mm");t.that(float_<=tall*25/1000&&deep<=0,$"  and is never more than {float_} mm off the ground, nor below it (leg short by {reach} at worst)");}}}
 int main(){Vet t=new Vet{good:0,bad:0};Roots r=roots();
@@ -20,6 +23,11 @@ int main(){Vet t=new Vet{good:0,bad:0};Roots r=roots();
     t.that(refused_(Breed.Shetland,years(5),hands(16,0)),"a Shetland of 16 hands is refused");t.that(refused_(Breed.Clydesdale,years(5),hands(12,0)),"a Clydesdale of 12 hands is refused");t.that(refused_(Breed.Waler,years(60),hands(15,2)),"a horse of 60 is refused");t.that(refused_(Breed.Waler,months(-1),hands(15,2)),"a horse not yet born is refused");
     t.near(hands(15,2).as_mm(),1574,1,"15.2 hands in mm");
     for(int i=0;i<BREEDS;i+=1){size_(t,i,r);}
+    // Only breeds the surveys cover, and the two taken here to be built like them. No bone survey of Quarter Horses or heavy horses was found.
+    marks_(t,Breed.Waler,hands(15,2),r);marks_(t,Breed.Thoroughbred,hands(16,1),r);marks_(t,Breed.Arabian,hands(15,0),r);marks_(t,Breed.StockHorse,hands(15,1),r);
+    // A foal at birth against its dam. Warmblood foals of one week (Virginia Tech thesis) over grown horses (Japan, 13 tall ones), each to its own
+    // height: not used in making the foal. The humerus is known to come out too long, and is held only to that.
+    List<int> f=bones_(months(0));List<int> d=bones_(years(8));List<int> want=nums("630 1120 1128 765 965 1155");for(int i=1;i<6;i+=1){string bone="radius";if(i==2){bone="fore cannon";}if(i==3){bone="femur";}if(i==4){bone="tibia";}if(i==5){bone="hind cannon";}t.near(f[i]*1000/d[i],want[i],want[i]*10/100,"newborn "+bone+" for its height, thousandths of a grown horse's");}println($"      newborn humerus: {f[0]*1000/d[0]} against {want[0]}");
     // Growth. The curve was drawn between extension.org's and Kentucky Equine Research's means; this holds it to one survey of 1,992 Thoroughbred foals.
     t.near(stands_(6),840,20,"a foal at six months, thousandths of its grown height");t.near(stands_(12),940,35,"  at twelve");t.near(stands_(22),970,20,"  at twenty-two");
     t.that(leggy_(0)>leggy_(12)&&leggy_(12)>leggy_(60),$"the younger, the longer in the leg: {leggy_(0)}, {leggy_(12)}, {leggy_(60)} thousandths of its height at birth, a year, and five");

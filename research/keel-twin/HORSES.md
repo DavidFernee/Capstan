@@ -35,35 +35,81 @@ These change the animal, not its scale: a foal is long in the leg and short in t
 
 **For riders:** `Mob.seats` gives, for every horse and frame, where the saddle, both stirrup irons and the bit are, and how far the back is tipped.
 
-## Drawn against published
+## Proportions
 
-Measured from the drawn shape. The proportions behind it were set by eye and adjusted until girth, length and weight came near these figures, so this shows a good fit and not a prediction.
+![A Waler from the side](images/waler-side.jpg)
+
+The skeleton is built from surveys in which living horses were marked at bony landmarks, and the drawn horse is measured at the same landmarks (`programs/horse_marks.cap`). Lengths and girths are hundredths of the height at the withers.
+
+| Landmark | Surveys | Waler | Thoroughbred | Arabian |
+|---|---|---|---|---|
+| withers to point of shoulder | 37.4 ± 1.8 | 39.0 | 39.0 | 38.9 |
+| shoulder to elbow (humerus) | 17.8 ± 1.6 | 17.8 | 17.8 | 17.7 |
+| elbow to mid-knee (radius) | 27.8 ± 1.8 | 27.5 | 27.5 | 27.5 |
+| mid-knee to fetlock (fore cannon) | 18.1 ± 1.2 | 17.9 | 17.9 | 17.9 |
+| fore fetlock above the ground | 11.0 ± 0.7 | 10.9 | 10.9 | 10.9 |
+| hip to stifle (femur) | 29.7 ± 2.3 | 28.2 | 28.3 | 28.2 |
+| stifle to mid-hock (tibia) | 33.0 ± 2.6 | 31.1 | 31.2 | 31.1 |
+| mid-hock to fetlock (hind cannon) | 22.2 ± 1.7 | 21.8 | 21.9 | 22.0 |
+| hind fetlock above the ground | 11.2 ± 0.8 | 11.1 | 11.2 | 11.3 |
+| elbow above the ground | 56.8 ± 2.0 | 56.4 | 56.4 | 56.5 |
+| breastbone above the ground | 53.1 ± 2.0 | 53.0 | 53.1 | 53.1 |
+| withers to breastbone | 46.3 ± 1.8 | 46.9 | 46.8 | 46.8 |
+| croup above the ground | 99.8 ± 2.0 | 101.1 | 101.2 | 101.1 |
+| withers to croup | 49.6 ± 3.0 | 48.3 | 48.3 | 48.0 |
+| croup to flank | 35.0 ± 2.5 | 36.7 | 36.8 | 36.9 |
+| point of shoulder to buttock | 100.0 ± 3.0 | 101.9 | 101.9 | 101.5 |
+| round the girth | 115.5 ± 4.0 | 119.1 | 118.5 | 118.9 |
+| round the middle of the neck | 62.1 ± 4.0 | 62.4 | 62.2 | 62.9 |
+| head, poll to lips | 39.2 ± 2.0 | 39.2 | 38.9 | 37.9 |
+| head, across the brows | 14.4 ± 1.2 | 14.2 | 14.2 | 13.8 |
+| across the points of shoulder | 27.2 ± 1.8 | 27.4 | 27.2 | 27.3 |
+| across the hips | 33.3 ± 2.0 | 31.8 | 31.7 | 31.8 |
+| round the forearm | 26.2 ± 2.2 | 26.1 | 26.1 | 26.1 |
+| round the knee | 20.6 ± 1.2 | 20.6 | 20.3 | 20.5 |
+| round the cannon | 12.4 ± 0.8 | 12.2 | 12.0 | 12.0 |
+| round the fetlock | 17.3 ± 1.2 | 16.7 | 16.4 | 16.6 |
+| slope of the shoulder | 56° ± 4° | 52° | 52° | 52° |
+| shoulder joint | 102° ± 5° | 97° | 97° | 97° |
+| elbow joint | 141° ± 6° | 136° | 136° | 136° |
+| knee | 180° ± 3° | 180° | 180° | 180° |
+| hip joint | 94° ± 8° | 90° | 90° | 90° |
+| stifle joint | 125° ± 6° | 123° | 123° | 122° |
+| hock joint | 145° ± 4° | 144° | 144° | 144° |
+
+The range is about one standard deviation of the animals measured, or the spread between surveys where several are used. **This is agreement with the average horse, not with a particular one.** The model was adjusted until it agreed, so it is a fit and not a prediction.
+
+- **No survey of Walers was found.** The Waler is built as a riding horse of Thoroughbred and Arabian proportions, with slightly more bone. That is a supposition.
+- **Quarter Horses, draught horses and Shetlands** have no bone survey here. They are held to published weight, and draught horses to surveyed girth, length and neck.
+- The femur, tibia and hips sit towards the small side of their ranges, and the shoulder is a little more laid back than the average.
+- One survey gives the elbow as 115 degrees. Two others give 138 and 145, from different landmarks, and are used.
+- In a newborn, the radius, femur, tibia and both cannons are within 10% of measured foals for their height. The humerus is 21% too long.
+
+## Size and weight
 
 | | Age | Stands | Girth, cm | Length, cm | Weight, kg | Published, kg |
 |---|---|---|---|---|---|---|
-| Waler | 8 years | 15.2 hands | 190 | 164 | 481 | 500 |
-| Thoroughbred | 8 years | 16.0 hands | 182 | 162 | 445 | 500 |
-| Arabian | 8 years | 14.2 hands | 177 | 152 | 382 | 425 |
-| Australian Stock Horse | 8 years | 15.1 hands | 188 | 163 | 468 | 480 |
-| Quarter Horse | 8 years | 15.0 hands | 192 | 169 | 503 | 488 |
-| Clydesdale | 8 years | 17.2 hands | 226 | 190 | 829 | 851 |
-| Percheron | 8 years | 17.2 hands | 232 | 196 | 883 | 851 |
-| Shetland pony | 8 years | 10.1 hands | 144 | 125 | 205 | 190 |
-| Waler | 0 months | 9.2 hands | 84 | 71 | 47 | 50 |
-| Waler | 3 months | 11.1 hands | 116 | 93 | 109 | 140 |
-| Waler | 6 months | 12.3 hands | 142 | 115 | 194 | 220 |
-| Waler | 12 months | 14.0 hands | 161 | 132 | 282 | 315 |
-| Waler | 2 years | 15.0 hands | 181 | 152 | 402 | 445 |
-| Waler | 20 years | 15.2 hands | 190 | 163 | 473 | 500 |
-| Waler | 30 years | 15.2 hands | 189 | 162 | 463 | 500 |
+| Waler | 8 years | 15.2 hands | 188 | 161 | 463 | 500 |
+| Thoroughbred | 8 years | 16.0 hands | 193 | 166 | 507 | 500 |
+| Arabian | 8 years | 14.2 hands | 176 | 150 | 376 | 425 |
+| Australian Stock Horse | 8 years | 15.1 hands | 185 | 158 | 441 | 480 |
+| Quarter Horse | 8 years | 15.0 hands | 184 | 160 | 442 | 488 |
+| Clydesdale | 8 years | 17.2 hands | 226 | 187 | 827 | 851 |
+| Percheron | 8 years | 17.2 hands | 228 | 191 | 845 | 851 |
+| Shetland pony | 8 years | 10.1 hands | 143 | 124 | 200 | 190 |
+| Waler | 0 months | 9.3 hands | 92 | 76 | 57 | 50 |
+| Waler | 3 months | 11.2 hands | 119 | 94 | 115 | 140 |
+| Waler | 6 months | 12.3 hands | 140 | 112 | 186 | 220 |
+| Waler | 12 months | 14.0 hands | 160 | 129 | 272 | 315 |
+| Waler | 2 years | 15.0 hands | 179 | 149 | 388 | 445 |
+| Waler | 20 years | 15.2 hands | 188 | 160 | 457 | 500 |
+| Waler | 30 years | 15.2 hands | 187 | 159 | 447 | 500 |
 
-Surveys: Arabians, girth 178 and length 147; draught horses, 226 and 188. Young foals come out light: 22% at three months.
-
-*Published* is the breed's weight, scaled by the cube of height and by age. Those for the Waler and the Stock Horse are supposed. The lightest fit is the Thoroughbred, 11% under.
+*Published* is the breed's weight, scaled by the cube of height and by age. Those for the Waler and the Stock Horse are supposed. The Arabian comes out 12% light, the Quarter Horse 9%, and foals of three months 18%.
 
 ## Checks
 
-`programs/horse_checks.cap`: 48 pass. They cover size, growth, refusals and gait. For seven combinations of horse and speed, a planted foot stays within 2.5% of the horse's height of where it was put. That tolerance was fixed first; three checks failed and the way the body is carried was corrected.
+`programs/horse_checks.cap`: 58 pass. They cover the landmarks above, size, growth, refusals and gait. At the trot, canter and gallop a grown horse's planted foot moves 1 mm at most; at the walk, 9 mm. Before the skeleton was corrected it was 17 mm at the gallop.
 
 They also found a fault in `render/light.cap` from #1222: `Roots.of` gave sixteen times the square root of any number under 256. It is corrected here. The ship and aircraft pictures were not redrawn.
 
@@ -85,7 +131,7 @@ They also found a fault in `render/light.cap` from #1222: `Roots.of` gave sixtee
 
 ## Known faults
 
-- Anatomy is from general knowledge and by eye.
+- Muscles, and the shape of the skin between landmarks, are from general knowledge and by eye.
 - Horses do not see or avoid one another, change pace, lean, stumble or tire. The ground is level.
 - The mane streams by rule, not by the wind.
 - Ears, lips and the inside of the nostril are simple. There are no veins or wrinkles.
@@ -100,5 +146,9 @@ Read on 24 December 2026, some through search extracts and page summaries.
 - Strides a second: Minetti and others, *J. Exp. Biol.* 202 (1999) 2329. Feet at the gallop: Witte and others, *J. Exp. Biol.* 209 (2006) 4389.
 - Growth: ker.com (Kentucky Equine Research) and horses.extension.org. Height at birth is supposed.
 - Girth, length and weight of 62 Arabians and 138 draught horses: extension.umn.edu.
+- Bone lengths, joint angles, body: 50 Arabian and 50 Thoroughbred racehorses, dergipark.org.tr article 3277545.
+- Elbow and breastbone heights, widths, girths of the leg: 17 sport horses, *R. Bras. Zootec.*, scielo.br. Leg girths: 168 Arabians, revistas.usp.br/bjvras article 223460.
+- Bodies and heads: 48 horses, *Arch. Anim. Breed.* 68 (2025) 253. Bones: 35 horses, PMC4019204.
+- Foals: warmbloods at one week, Virginia Tech thesis, vtechworks.lib.vt.edu.
 - Breed heights and weights: beside each breed in `lib/animal/breed.cap`.
 - Hair: Cabral and Leedom (1993); Kajiya and Kay (1989).

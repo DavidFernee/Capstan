@@ -17,8 +17,32 @@ int round_(Flesh f,List<int> all,P3 at_,P3 u,P3 v,int reach){List<int> a=new Lis
     return sum/256;}
 export Measure measured(Horse h,Roots root){
     Bones b=h.posed(h.gaits(millimetres_a_second(0)),0);Flesh f=fleshed(h,b,root);List<int> all=f.every();P3 down=p3(0,-16384,0);
-    int high=0;for(int x=-520;x<= -380;x+=20){P3 p=b.body(x,2300,0);high=m_max(high,p.y-f.meet(all,p,down,p.y));}
+    int high=0;for(int x=-444;x<= -330;x+=12){P3 p=b.body(x,2300,0);high=m_max(high,p.y-f.meet(all,p,down,p.y));}
     int front=0;int back=0;for(int y=1010;y<1160;y+=25){P3 p=b.body(-1300,y,125);int x=p.x+f.meet(all,p,p3(16384,0,0),900);front=m_min(front,x);}for(int y=1160;y<1320;y+=25){P3 p=b.rump(1300,y,85);int x=p.x-f.meet(all,p,p3(-16384,0,0),900);back=m_max(back,x);}
     int girth=round_(f,all,b.body(-300,1190,0),p3(0,16384,0),p3(0,0,16384),900*h.trunk/1000);Leg l=b.legs[LF];P3 c=p_mix(l.c,l.d,1,2);int cannon=round_(f,all,p3(c.x,c.y,c.z),p3(16384,0,0),p3(0,0,16384),70*h.bone/1000);
     int s=30;int n=0;P3 lo=in_head(b,640,0,0);P3 hi=b.rump(960,0,0);for(int x=lo.x-60;x<hi.x+60;x+=s){for(int y=10;y<neck_at(b,65536).y+240;y+=s){for(int z=s/2;z<420*h.trunk/1000*h.kind.wide/1000;z+=s){if(f.far(all,new List<int>(),x*F,y*F,z*F)<0){n+=1;}}}}
     return new Measure{height:millimetres(high),girth:millimetres(girth),long_:millimetres(back-front),cannon:millimetres(cannon),litres_:n*2*27/1000};}
+// ---- the skeleton, at the landmarks a vet marks ----
+// Everything in thousandths of the height at the withers, or in tenths of a degree, as the surveys in HORSES.md give them.
+export struct Mark { string name;int got;int want;int slack;bool angle;string who; }
+int turn_at_(P3 a,P3 m,P3 b){int x=a.x-m.x;int y=a.y-m.y;int u=b.x-m.x;int v=b.y-m.y;int t=m_abs(angle_of(x*v-y*u,x*u+y*v));return t*3600/65536;}
+export List<Mark> marks(Horse h,Roots root){
+    Bones b=h.posed(h.gaits(millimetres_a_second(0)),0);Flesh f=fleshed(h,b,root);List<int> all=f.every();Leg a=b.legs[LF];Leg p=b.legs[LH];P3 down=p3(0,-16384,0);P3 up=p3(0,16384,0);int H=h.now;List<Mark> l=new List<Mark>();
+    P3 w=b.body(-440,1600,0);int high=0;for(int x=-444;x<= -330;x+=12){P3 q=b.body(x,2300,0);int y=q.y-f.meet(all,q,down,q.y);if(y>high){high=y;w=p3(q.x,y,0);}}H=high;
+    int croup=0;int cx=0;for(int x=240;x<=560;x+=16){P3 q=b.rump(x,2300,0);int y=q.y-f.meet(all,q,down,q.y);if(y>croup){croup=y;cx=q.x;}}int low=9999;for(int x=-260;x<=200;x+=20){P3 q=b.body(x,2300,0);low=m_min(low,q.y-f.meet(all,q,down,q.y));}
+    P3 s=b.body(-385,300,0);int chest=s.y+f.meet(all,s,up,1200);int flank=0;for(int x=150;x<=300;x+=15){P3 e=b.rump(x,300,130);flank=m_max(flank,e.y+f.meet(all,e,up,1300));}
+    P3 cz=b.rump(236,1440,700);int hipz=cz.z-f.meet(all,cz,p3(0,0,-16384),700);int sz=700-f.meet(all,p3(a.a.x,a.a.y,700),p3(0,0,-16384),700);
+    int hz=0;for(int k=175;k<=225;k+=10){P3 q=in_head(b,k,62,260);hz=m_max(hz,q.z-f.meet(all,q,p3(0,0,-16384),q.z));}P3 t1=in_head(b,900,108,0);int cn=cos_fine(b.nose);int sn=sin_fine(b.nose);int tip=f.meet(all,t1,p3(cn,sn,0),700);int hd=900*h.head/1000-tip;
+    int bar=0;for(int x=-100;x<200;x+=30){for(int y=1100;y<1300;y+=30){P3 q=b.body(x,y,800);bar=m_max(bar,q.z-f.meet(all,q,p3(0,0,-16384),q.z));}}
+    string T="Thoroughbreds and Arabians, 100";string B="sport horses, 17";
+    l.push(mark("withers to point of shoulder",gap_(w,a.a),H,374,18,T));l.push(mark("shoulder to elbow (humerus)",gap_(a.a,a.b),H,178,16,T));l.push(mark("elbow to mid-knee (radius)",gap_(a.b,a.c),H,278,18,T));l.push(mark("mid-knee to fetlock (fore cannon)",gap_(a.c,a.d),H,181,12,T));l.push(mark("fore fetlock above the ground",a.d.y,H,110,7,T));
+    l.push(mark("hip to stifle (femur)",gap_(p.root,p.b),H,297,23,T));l.push(mark("stifle to mid-hock (tibia)",gap_(p.b,p.c),H,330,26,T));l.push(mark("mid-hock to fetlock (hind cannon)",gap_(p.c,p.d),H,222,17,T));l.push(mark("hind fetlock above the ground",p.d.y,H,112,8,T));
+    l.push(mark("elbow above the ground",a.b.y,H,568,20,B));l.push(mark("breastbone above the ground",chest,H,531,20,B));l.push(mark("withers to breastbone",H-chest,H,463,18,"four surveys"));l.push(mark("croup above the ground",croup,H,998,20,"four surveys"));l.push(mark("withers to croup",cx-w.x,H,496,30,T));l.push(mark("croup to flank",croup-flank,H,350,25,T));
+    Measure whole=measured(h,root);l.push(mark("point of shoulder to buttock",whole.long_.as_mm(),H,1000,30,"six surveys"));l.push(mark("round the girth",whole.girth.as_mm(),H,1155,40,"six surveys"));
+    P3 nm=neck_at(b,32768);int ns=sin_fine(b.neck);int nc=cos_fine(b.neck);l.push(mark("round the middle of the neck",round_(f,all,p3(nm.x+20*ns/16384,nm.y+20*nc/16384,0),p3(ns,nc,0),p3(0,0,16384),460*h.neck/1000),H,621,40,"Arabians, 62"));
+    l.push(mark("head, poll to lips",hd,H,392,20,"three surveys"));l.push(mark("head, across the brows",hz*2,H,144,12,"two surveys"));l.push(mark("across the points of shoulder",sz*2,H,272,18,"two surveys"));l.push(mark("across the hips",hipz*2,H,333,20,B));
+    P3 k=p_mix(a.b,a.c,18,100);l.push(mark("round the forearm",round_(f,all,k,p3(16384,0,0),p3(0,0,16384),150*h.bone/1000),H,262,22,"two surveys"));l.push(mark("round the knee",round_(f,all,a.c,p3(16384,0,0),p3(0,0,16384),100*h.bone/1000),H,206,12,"two surveys"));P3 m=p_mix(a.c,a.d,45,100);l.push(mark("round the cannon",round_(f,all,m,p3(16384,0,0),p3(0,0,16384),70*h.bone/1000),H,124,8,"four surveys"));l.push(mark("round the fetlock",round_(f,all,a.d,p3(16384,0,0),p3(0,0,16384),80*h.bone/1000),H,173,12,B));
+    l.push(new Mark{name:"slope of the shoulder",got:m_abs(angle_of(w.y-a.a.y,w.x-a.a.x))*3600/65536,want:565,slack:45,angle:true,who:T});l.push(new Mark{name:"shoulder joint",got:turn_at_(w,a.a,a.b),want:1018,slack:50,angle:true,who:T});l.push(new Mark{name:"elbow joint",got:turn_at_(a.a,a.b,a.c),want:1410,slack:60,angle:true,who:"two surveys; a third, 115, differs"});l.push(new Mark{name:"knee",got:turn_at_(a.b,a.c,a.d),want:1800,slack:30,angle:true,who:T});
+    P3 cox=b.rump(232,1490,0);l.push(new Mark{name:"hip joint",got:turn_at_(cox,p.root,p.b),want:942,slack:80,angle:true,who:T});l.push(new Mark{name:"stifle joint",got:turn_at_(p.root,p.b,p.c),want:1252,slack:63,angle:true,who:T});l.push(new Mark{name:"hock joint",got:turn_at_(p.b,p.c,p.d),want:1452,slack:35,angle:true,who:T});
+    return l;}
+Mark mark(string name,int mm,int H,int want,int slack,string who){return new Mark{name:name,got:mm*1000/H,want:want,slack:slack,angle:false,who:who};}
