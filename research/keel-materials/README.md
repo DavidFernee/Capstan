@@ -277,9 +277,32 @@ An `Aloft` joins the three before it: one steady wind on a square sail loads its
 - **The mast goes first because hemp stretches:** it bends before its shrouds take up, so it carries the push itself. Setting them up harder helps a little, and squeezes it more.
 - **Rot hides.** A mast rotted to a shell 20 mm thick at the wall still stands, and still bears 34 knots. At 10 mm it is using 44% of its strength just to stand in its rigging in a flat calm. Investigators found masts [rotten inside](https://www.pressherald.com/2025/07/31/rockland-schooners-mast-had-rotted-before-fatal-snap-coast-guard-finds/) after two fatal breaks, the schooner *Grace Bailey* in 2023 and the [*Amicitia*](https://onderzoeksraad.nl/en/onderzoek/breakage-of-mast-harlingen/) in 2016. That is the same way round, and not a test: their sizes were not looked up.
 - **ASSUMED:** every size but her half beam, 2.7 m, and half her sail, 95 m2. The timber keeps 0.7 of its strength for knots and grain; half the push comes at the hounds; 400 kg swings there. **Change any of these and the order can change.** Ask her crew for the sizes.
-- **She would heel first.** The ship is taken to stand upright, and she would have shortened sail long before. Heeling spills wind and eases all of this.
+- **Upright.** The ship is taken not to lean, which is wrong in any wind that matters: the next stage lets her, and the answer changes. She would also have shortened sail long before.
 - **Left out:** flogging, waves, the topmast, stays fore and aft, the bowsprit and the fittings. The *Pride of Baltimore II* lost [both masts in 2005](https://www.yachtingmonthly.com/news/gone-by-the-board-25451) because her bowsprit broke, which this could not show.
 - **Not for deciding whether a real mast is safe.**
+
+## Stage 4h: leaning (`lib/heel.cap`)
+
+An `Afloat` is a ship by her weight, stiffness, sail and the angle at which the sea gets in at her hatches. `heels_to(wind)` is how far she leans, `floods_in()` the wind that puts her hatches under, and `heeled_use` what the parts of an `Aloft` bear when she leans that far: the wind presses less, but the weight aloft hangs to one side.
+
+**One like the *Enterprize*,** all 185 m2 of sail set and the wind from the side:
+
+| Wind, knots | Lean, degrees | Mast, share of its strength if she stayed upright | Leaning | Mast rotted to a shell of 10 mm, leaning |
+|---|---|---|---|---|
+| 10 | 3 | 16% | 17% | 55% |
+| 20 | 13 | 34% | 38% | 90% |
+| 25 | 20 | 48% | 52% | 115%: breaks |
+| 30 | 28 | 65% | 67% | breaks |
+| 35 | 38 | 86% | 78% | breaks |
+| 38 and up | hatches under | 100% at about 38 | | |
+
+- **A sound mast outlasts the ship.** It never passes about 80% of its strength before her hatches go under, however much or little sail she carries, because what loads the mast is what it takes to lean her. Reefed to half her sail she stands 53 knots, and to a quarter 77.
+- **A rotten one does not.** It breaks in some 22 knots, an ordinary sailing breeze.
+- **Held against a real ship.** The [*Pride of Baltimore II*](https://www.academia.edu/9113461/), a topsail schooner of 186 tons, was measured at sea: her wind in knots, squared, over her lean in degrees came to 23 with nearly all sail set and 28 to 29 with less. This gives 32 for the *Enterprize*. Two different ships, so it shows only that the sort of answer is right. 28 knots was enough to bring the *Pride* to her greatest righting force; here it takes 38.
+- **ASSUMED:** her metacentric height, 0.9 m, the figure that `research/keel-physics` assumes too; the middle of her sail 7.5 m above the middle of her side; hatches under at 45 degrees; a plain half wave for what rights her; 400 kg aloft; and all the sizes of the stage before. At 0.7 m of metacentric height the 38 knots become 33, and at 1.2 m, 44. Her stability book would settle most of this.
+- **Published:** how the push falls as she leans (Wolfson Unit, wind tunnel), and 1.54 for the side push of the wind, used for the *Pride*.
+- **Left out:** gusts, which British and Canadian rules take to tip a ship twice as hard as the steady wind; waves; rolling; water on deck; ballast that shifts.
+- **Not for deciding whether a real ship is safe.**
 
 ## Stage 5: marks to be drawn (`lib/marks.cap`), and a demonstration
 

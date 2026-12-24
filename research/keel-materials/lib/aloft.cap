@@ -19,9 +19,11 @@ export struct Aloft {
     int tug(int wind){return up(lg(self.cloth(wind))+lg(self.wide)-LN_2+MILLION/2);}
     int push(int wind){return up(lg(self.press(wind))+lg(self.area)+lg(self.share)+lg(self.lift));}
     // The share of its strength that a part is using in this wind: over 1, it breaks. FULL if past all reckoning.
-    int used(int part,int wind){if(part==PART_CLOTH){return part_used(self.cloth(wind),self.bears);}if(part==PART_CORNER){return part_used(corner_pulls(self.tug(wind)/1000,self.ring),up(lg(self.bears)+lg(self.layers)));}
+    int used(int part,int wind){return self.used_with(part,wind,self.push(wind));}
+    // The same, for a push at the hounds worked out elsewhere, as heel.cap does.
+    int used_with(int part,int wind,int push){if(part==PART_CLOTH){return part_used(self.cloth(wind),self.bears);}if(part==PART_CORNER){return part_used(corner_pulls(self.tug(wind)/1000,self.ring),up(lg(self.bears)+lg(self.layers)));}
         if(part==PART_SHEET){return part_used(self.tug(wind),self.sheet);}if(part==PART_YARD){return part_used(bend_stress(self.tug(wind),self.yard,self.wide/4,CANTILEVER),self.yard_bears);}
-        int lean=self.held.leans(self.push(wind));if(lean==FULL){return FULL;}int w=self.held.weather_pull(lean);if(part==PART_SHROUD){return part_used(w,self.held.strength);}if(w==FULL){return FULL;}
+        int lean=self.held.leans(push);if(lean==FULL){return FULL;}int w=self.held.weather_pull(lean);if(part==PART_SHROUD){return part_used(w,self.held.strength);}if(w==FULL){return FULL;}
         // The mast is bent by its own share of the push and squeezed by all its shrouds, slack side and tight, and the two are added.
         int bent=part_used(bend_stress(up(lg(self.held.mast)+lg(lean)),self.mast,self.held.high,CANTILEVER),self.mast_bears);
         int down=up(lg(w/2+self.held.lee_pull(lean)/2)+LN_2+lg(self.held.each_side)+lg(self.held.high)-lg(self.held.long_()));

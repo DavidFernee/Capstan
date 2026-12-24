@@ -35,6 +35,10 @@ make_ aloft_checks $MORE $PROOF "$N/programs/aloft_checks.cap"
 "$N/build/aloft_checks" || bad=1
 short=$(bytes aloft_checks short); long=$(bytes aloft_checks long)
 if [ -n "$short" ] && [ "$short" = "$long" ]; then echo "PASS: every formula of aloft.cap called 100 times and 10,000: the same $short bytes allocated"; else echo "FAIL: 100 rounds allocate '$short' bytes and 10,000 '$long'"; bad=1; fi
+make_ heel_checks $MORE $PROOF "$N/programs/heel_checks.cap"
+"$N/build/heel_checks" || bad=1
+short=$(bytes heel_checks short); long=$(bytes heel_checks long)
+if [ -n "$short" ] && [ "$short" = "$long" ]; then echo "PASS: every formula of heel.cap called 100 times and 1,000: the same $short bytes allocated"; else echo "FAIL: 100 rounds allocate '$short' bytes and 1,000 '$long'"; bad=1; fi
 make_ marks_checks $MARKS $PROOF "$N/programs/marks_checks.cap"
 "$N/build/marks_checks" || bad=1
 short=$(bytes marks_checks short); long=$(bytes marks_checks long)
