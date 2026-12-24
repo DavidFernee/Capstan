@@ -1,0 +1,27 @@
+// Every order of dress in lib/uniform, on a sheet. uniforms FIRST COUNT ACROSS HEIGHT TURN: writes sheet.png where it is started, and says who is who.
+// Names go under each if the fonts of Shroud can be read from where it is started.
+// TURN: 0 from ahead, 2048 from behind, 4096ths of a turn. With no arguments, lists them all.
+int main(){
+    List<Tainted> a=args(5,8,60);List<int> n=new List<int>();n.push(0);n.push(8);n.push(8);n.push(480);n.push(300);for(int i=0;i<a.len();i+=1){if(let v=validate_int(a[i])){n[i]=v;}}
+    List<Order> all=uniforms();List<Order> then_=campaign_1917();for(int i=0;i<then_.len();i+=1){all.push(then_[i]);}if(a.len()==0){for(int i=0;i<all.len();i+=1){Order o=all[i];string how="";if(o.read==BY_NAME){how=" [from its name]";}println($"{i} {o.service} {o.code}: {o.name}; {o.wearer}{how}");}return 0;}
+    int first=m_clamp(n[0],0,all.len()-1);int count=m_clamp(n[1],1,all.len()-first);int across=m_clamp(n[2],1,40);int high=m_clamp(n[3],100,1400);int turn_=n[4]%4096;int wide=high*52/100;int rows=(count+across-1)/across;int foot=high/12;Pixmap sheet_=new_pixmap(across*wide,rows*(high+foot));
+    for(int i=0;i<sheet_.px.len();i+=1){sheet_.px[i]=0xFFC9CCCE;}
+    Font? face_=none;
+    if(n[3]==0){return search(all,first,count);}
+    if(let dir=host_start_directory("read,write,create")){
+        if(let f=dir_read(dir,"DejaVuSans-Latin.ttf",16777216)){face_=font_load(f);}
+        for(int i=0;i<count;i+=1){Order o=all[first+i];if(i%5==4){o=with_skirt(o);}Person p=person_from((first+i)*7%64);if(o.service=="1914-18"){p=stand_in(o,first+i*3);}Outfit x=in_uniform(p,o);List<int> j=new List<int>(54,0);posture(p3(4,930,0),p3(-10,1384,0),0,p3(-30,870,262),p3(-30,870,-262),p3(-10,90,105),p3(-10,90,-105)).fit(p.build,false).solve(j,0,p.build);x.stand(j);
+            List<Outfit> one=new List<Outfit>();one.push(x);View_ v=look(p3(-4200*m_cos(turn_)/16384,1250,4200*m_sin(turn_)/16384),p3(0,935,0),176,wide,high);Pixmap t=picture(stage_of(one),fine(),v,0);int ox=i%across*wide;int oy=i/across*(high+foot);for(int y=0;y<high;y+=1){for(int xx=0;xx<wide;xx+=1){sheet_.px[(oy+y)*across*wide+ox+xx]=t.px[y*wide+xx];}}if(let f=face_){int px=foot*42/100*256;string star="";if(o.read==BY_NAME){star=" *";}write_under(sheet_,f,px,$"{o.service} {o.code}{star}",ox+wide/2,oy+high+foot*65/100);}println($"{first+i} {o.service} {o.code}");}
+        if(png_write(dir,"sheet.png",sheet_)){return 0;}}
+    return 1;
+}
+// HEIGHT 0: every order looked at from four sides, for anything beneath a garment seen in front of it.
+int search(List<Order> all,int first,int count){
+    int bad=0;int seen=0;for(int i=first;i<first+count;i+=1){Outfit x=in_uniform(person_from(i*7%64),all[i]);x.stand(rest_joints());List<Outfit> one=new List<Outfit>();one.push(x);Stage_ st=stage_of(one);int left=0;for(int q=0;q<4;q+=1){Showing e=shows_through(st,look(p3(2600*m_cos(q*1024+300)/16384,1100,2600*m_sin(q*1024+300)/16384),p3(0,1000,0),500,240,320));left+=e.left;seen+=e.cloth;}if(left>0){bad+=1;println($"{all[i].service} {all[i].code}: {left} places show through");}}
+    println($"{count} orders of dress, {seen} places looked at: {bad} with something showing through");if(bad>0){return 1;}return 0;
+}
+// Words with their middle at x, on a baseline: dark, on whatever is there.
+void write_under(Pixmap m,Font f,int size,string words,int x,int baseline){
+    int w=0;for(int i=0;i<words.len();i+=1){w+=glyph_advance(f,glyph_index(f,words.at(i)),size);}int pen=x*256-w/2;
+    for(int i=0;i<words.len();i+=1){int g=glyph_index(f,words.at(i));GlyphMask k=glyph_mask(f,g,size,(pen&255)>>6);for(int yy=0;yy<k.h;yy+=1){for(int xx=0;xx<k.w;xx+=1){int px=(pen>>8)+k.left+xx;int py=baseline+k.top+yy;if(px<0||py<0||px>=m.w||py>=m.h){continue;}int a=k.alpha[yy*k.w+xx];int o=m.px[py*m.w+px];int r=((o>>16)&255)*(255-a)/255;int gg=((o>>8)&255)*(255-a)/255;int b=(o&255)*(255-a)/255;m.px[py*m.w+px]=0xFF000000|(r<<16)|(gg<<8)|b;}}pen+=glyph_advance(f,g,size);}
+}
