@@ -31,6 +31,8 @@ export opaque struct Patient {
     // outside ever chooses anything but one of these.
     Shot? show_asked(Tainted what,int turn,int lean){
         if(what=="everything"){return self.show("everything",turn,lean);}
+        if(what=="head"){return self.show("head",turn,lean);}
+        if(what=="head and neck"){return self.show("head and neck",turn,lean);}
         for(int i=0;i<12;i+=1){System s=nth_system(i);if(what==named(s)){return self.show(named(s),turn,lean);}}
         for(int i=0;i<self.parts.many();i+=1){Entry e=self.parts.parts[i];if(what==e.name){return self.show(e.name,turn,lean);}}
         return none;
@@ -42,7 +44,18 @@ export opaque struct Patient {
         List<Solid> l=body_map(self.parts,spots,least_wide);
         return new Shot{stage:staged(self,l),camera:facing(bounds_(l),turn,lean)};
     }
+    // Everything that lies above a height, in millimetres: a way to ask for a region of the body rather than a system,
+    // since the face's muscles, its nerves, its bones and its glands belong to four different systems but to one face.
+    Shot? above(int low,int turn,int lean){
+        List<Solid> keep=new List<Solid>();
+        // By where a part's middle lies, so that a long neck muscle does not drag the head's picture down with it.
+        for(int i=0;i<self.parts.many();i+=1){Entry e=self.parts.parts[i];List<int> b=span_(e.shape);if((b[1]+b[4])/2>=low*self.tall/1750){keep.push(e.shape);}}
+        if(keep.len()==0){return none;}
+        return new Shot{stage:staged(self,keep),camera:facing(bounds_(keep),turn,lean)};
+    }
     Shot? show(string what,int turn,int lean){
+        if(what=="head"){return self.above(1570,turn,lean);}
+        if(what=="head and neck"){return self.above(1480,turn,lean);}
         List<Solid> keep=new List<Solid>();
         for(int i=0;i<self.parts.many();i+=1){Entry e=self.parts.parts[i];if(what=="everything"||e.name==what||named(e.system)==what){keep.push(e.shape);}}
         if(keep.len()==0){return none;}

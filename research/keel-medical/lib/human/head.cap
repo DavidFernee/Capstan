@@ -11,13 +11,16 @@ export Measured usual_head(){return new Measured{length:1990,breadth:1540,cheeks
 export struct Features { int brow_up;int brow_thick;int open;int hood;int bridge;int tip;int cheeks;int lips; }   // open: the eyes; hood: how far the fold of the upper lid hangs, 0 for none
 export Features usual_features(){return new Features{brow_up:0,brow_thick:100,open:100,hood:25,bridge:100,tip:100,cheeks:100,lips:100};}
 export const int HEAD=1;export const int EYE_LEFT=2;export const int EYE_RIGHT=3;export const int SHIRT=4;
-const int EYE_IN=-715;                                                        // the middle of the eyeball, from the ear holes
+// The middle of the eyeball, from the ear holes. In a modern skull the eye sits well forward, its front nearly level with
+// the brow: set it deep, under a heavy bar of bone, and the face reads as an older kind of human than it is meant to be.
+const int EYE_IN=-778;
 export Solid head_skin(Measured m,Features f){
     Solid s=solid(HEAD,SKIN_);int half=m.breadth/2;int long_=m.length/2;int ck=m.cheeks/2;int jw=m.jaw/2;int drop=m.face-60;int ez=m.pupils/2;int nz=m.nose_wide/2;int lz=m.lips/2;
     int my=-690*(m.face-60)/1160;                                             // a longer face carries its nose and mouth lower
     // The braincase, the forehead and the back of the head.
     s.egg(spot(-long_+960,400,0),spot(long_-15,780,half),10);
-    s.egg(spot(-450,330,0),spot(545,600,590),300);
+    s.egg(spot(-480,355,0),spot(555,615,592),300);
+    s.egg(spot(-800,350,0),spot(205,330,440),280);                           // the forehead stands up rather than sloping back from the brows
     s.egg(spot(330,180,0),spot(610,600,640),300);
     // The middle of the face, the cheekbones, and the jaw from its corner to the chin.
     s.egg(spot(-310,-420,0),spot(575,720,ck-140),260);
@@ -37,7 +40,9 @@ export Solid head_skin(Measured m,Features f){
     s.egg(spot(-330,-1370,0),spot(110,170,130),180);
     // The brows, then the sockets under them.
     for(int i=1;i>=-1;i-=2){
-        s.limb(spot(-905,170+f.brow_up/2,110*i),70,spot(-850,195+f.brow_up/2,360*i),62,130);s.limb(spot(-850,195+f.brow_up/2,360*i),62,spot(-690,120+f.brow_up/2,560*i),70,130);
+        // Two arched ridges with a hollow between them, not one bar across the brows.
+        s.limb(spot(-878,168+f.brow_up/2,135*i),48*f.brow_thick/100,spot(-848,198+f.brow_up/2,360*i),44*f.brow_thick/100,120);
+        s.limb(spot(-848,198+f.brow_up/2,360*i),44*f.brow_thick/100,spot(-700,120+f.brow_up/2,555*i),50*f.brow_thick/100,120);
     }
     s.hollow();for(int i=1;i>=-1;i-=2){s.egg(spot(-960,-15,(ez+10)*i),spot(175,125,190),150);s.egg(spot(-900,-10,170*i),spot(110,130,75),120);}
     // The nose.
@@ -83,6 +88,7 @@ export Solid head_skin(Measured m,Features f){
     }
     s.egg(spot(-985,my-165,0),spot(56,44,180),110);                              // under the lower lip
     s.egg(spot(-985,down-190,0),spot(44,70,28),40);
+    s.rough(COBBLED,10,4);                                                   // the fine squares and furrows of skin, as in a close view of a patch
     return s;
 }
 export Solid eyeball_of(Measured m,int side){

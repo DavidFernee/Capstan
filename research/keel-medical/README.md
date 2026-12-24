@@ -36,7 +36,7 @@ Keel's Acceptable Use Policy binds this library too (`research/keel-k7/ACCEPTABL
 | `lib/skeleton` | `bones`: 179 bones, with 48 cartilages, discs and menisci, each a solid with its own name and side, for any height. `joints`: how far eleven movements go, by sex and age |
 | `lib/heart` | `heart`: ventricles, receiving chambers, great vessels, coronary arteries in their fat; whole or opened, at the size the twin's blood makes it |
 | `lib/twin` | `body`: the systems joined, speaking to one another once a second. `breathing`: air, the gases it carries and the drive to breathe. `kidneys`: water and salt, urine, and fluid moving between blood and tissues. `sugar`: glucose and insulin (Bergman's minimal model). `warmth`: a core and a skin, with blood flow, sweat and shivering (after Gagge's two-node model). `circulation`: heart and blood vessels as a closed loop, with the quick reflex that holds the pressure up, and the oxygen the blood carries. `evidence`: what was measured and what was simulated, as different types |
-| `lib/organs` | `muscles`: 60 named muscles from the jaw to the foot. `senses`: eye and its nerve, ear from the lobe to the spiral within, nose, tongue, salivary glands. `lymph`: thymus, tonsils, the great duct and the groups of nodes a clinician feels for. `chest`: airways, lungs, diaphragm, gullet, and the heart set in its place. `belly`: liver, bile, stomach, pancreas, spleen, bowel, kidneys, bladder, glands. `nerves`: brain, cerebellum, brainstem, cord, the limbs' nerves |
+| `lib/organs` | `muscles`: 60 named muscles from the jaw to the foot, and the thin sheets of the face, which pull on skin rather than bone. `senses`: eye and its nerve, ear from the lobe to the spiral within, nose, tongue, salivary glands. `lymph`: thymus, tonsils, the great duct and the groups of nodes a clinician feels for. `chest`: airways, lungs, diaphragm, gullet, and the heart set in its place. `belly`: liver, bile, stomach, pancreas, spleen, bowel, kidneys, bladder, glands. `nerves`: brain, cerebellum, brainstem, cord, the limbs' nerves |
 | `lib/person` | **the front door**: a whole person, their twins, their parts by name, and a picture of any of them |
 | `lib/skin` | `record`: numbered spots at known sites, with dated sizes, and whether each is as it was. `body_map`: a plain figure, with no face and no likeness, carrying those spots where they lie. `patch`: a close view of one patch of skin with a spot on it |
 
@@ -106,6 +106,30 @@ The last two numbers are a band and how many bands, so that a picture can be sha
 - The C-free native build and the C build draw the same picture to the byte.
 - The compiler refuses an age made without the constructor.
 
+## The face
+
+The first face had a heavy bar of bone across the brows, a forehead that sloped back from it, and the eyes set deep
+behind — the proportions of an older kind of human than the one meant. The eye now sits six millimetres further forward,
+its front nearly level with the brow; the brow is two arched ridges with a hollow between them rather than one bar; and
+the forehead stands up instead of sloping. The face carries the fine relief worked out for the close view of a patch of
+skin, which is what the medical work gives back to the portrait.
+
+![the muscles of the face on the skull](face.jpg)
+
+The muscles of the face are in the atlas with the rest of the muscular system: frontalis, the two rings of the eyes and
+the mouth, corrugator, procerus, nasalis, the levator of the upper lip, both zygomatics, risorius, buccinator, the
+depressors of the mouth corner and lower lip, mentalis, platysma and occipitalis, beside the temporalis and masseter
+that were already there. They are sculpted by eye and no deeper layer of the face is modelled. `anatomy head` and
+`anatomy "head and neck"` draw them: those two ask for a region rather than a system, by where each part's middle lies,
+since the face's muscles, bones, nerves and glands belong to four systems but to one face.
+
+## Noise
+
+The grain in a picture is Monte-Carlo noise from the walk light takes inside the skin, and nothing else: with the
+surface relief turned off it is unchanged, and with every lamp sampled at every bounce rather than one at random it is
+unchanged. It falls as the square root of the samples — 7.2 at 48 samples a point, 3.7 at 200 — so a picture meant to be
+looked at closely wants a few hundred. A denoiser would be the way to make a quick picture clean, and there is none.
+
 ## Known limits
 
 - **Not yet photorealistic.** The mouth and eyelids need the most work, and there are no pores or wrinkles.
@@ -121,7 +145,7 @@ The last two numbers are a band and how many bands, so that a picture can be sha
 
 ## Next
 
-1. The face: mouth, lids, ears, skin texture. Less noise.
+1. The face: lids that sit on the eye, ears worth the name, a mouth that opens. The facial muscles shape nothing yet — they are drawn in the atlas but the portrait's face is still sculpted by hand, not laid over them.
 2. The heart's valves, and the receiving chambers beating. Bones checked against published measurements, and moved at their joints.
 3. The organs moving: lungs that fill, a gut that works, joints that bend.
 4. The other systems, one folder each. The reproductive system waits for David's decision on how it is to be shown.

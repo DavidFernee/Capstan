@@ -67,7 +67,9 @@ export struct Path {
     }
     // Light straight from the lamps onto a surface that scatters it evenly: from each of them where it will be seen, and
     // from one chosen at random where it is on its way to somewhere else.
-    void lit(bool all){int n=self.on.studio.lamps.len();if(n==0){return;}if(all){for(int i=0;i<n;i+=1){self.lit_by(i,1);}}else{self.lit_by((self.luck.ratio()*n)>>16,n);}}
+    // Every lamp at every bounce. Picking one at random and weighting it by their number costs a third as many shadow
+    // rays but spends them unevenly between a bright lamp and a dim one, which showed as speckle for no saving worth having.
+    void lit(bool all){int n=self.on.studio.lamps.len();for(int i=0;i<n;i+=1){self.lit_by(i,1);}}
     void lit_by(int which,int n){
         Lamp l=self.on.studio.lamps[which];int h=ONE-(((ONE-l.wide)*self.luck.ratio())>>16);int r=fx_root(fx_max(ONE-((h*h)>>16),0));int a=self.luck.ratio();
         int kx=self.nx;int ky=self.ny;int kz=self.nz;self.nx=l.x;self.ny=l.y;self.nz=l.z;self.about((fx_cos(a)*r)>>16,(fx_sin(a)*r)>>16,h,1);self.nx=kx;self.ny=ky;self.nz=kz;
