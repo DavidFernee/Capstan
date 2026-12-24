@@ -56,9 +56,13 @@ const LATER=/^(ladycutler|guest|skirt|stones|spray)/;
 const CAM=['round the ship','on the quay','at the helm','foredeck','aloft','from a boat','along the fenders','the waist','high above'],ENG=['Stopped','Dead slow ahead','Slow ahead','Half ahead','Slow astern'];
 let M,H=[],raw={},play=false,ready=false,acc=0,last=0,rate=1,cam=-1,orbit={a:235,e:5.5,r:42000},eased={...orbit},shot=-1,held=-99,W=0,Hh=0,tier=1,clock=0,said='',coast=[],film=false,T={},legs=[],beacons=[],track=[];
 const R=i=>M._v_read(i),say=(b,t)=>{const s=b+'|'+t;if(s!==said){said=s;const e=$('say');e.textContent='';if(b){const q=document.createElement('b');q.textContent=b;e.append(q)}e.append(t)}};
-async function load(n){if(!n)return;const r=await fetch(n+'.k7.txt');if(!r.ok)throw Error(n+' is missing');const bin=Uint8Array.from(atob((await r.text()).trim()),c=>c.charCodeAt(0));
+async function load(n){if(!n)return;const r=await fetch(n+'.k7.txt',{cache:'no-cache'});if(!r.ok)throw Error(n+' is missing');const bin=Uint8Array.from(atob((await r.text()).trim()),c=>c.charCodeAt(0));
   raw[n]=new Uint8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer())}
 function upload(n,i){if(!n||!raw[n])return;const b=raw[n],p=M._malloc(b.length);M.HEAPU8.set(b,p);H[i]=M._w_pack(p,b.length);M._free(p);if(!H[i])throw Error(n+' was refused');if(PHONE)delete raw[n]}
+// What exactly this browser will not do, in words that can be passed on.
+function lacking(){const c=document.createElement('canvas'),g=c.getContext('webgl2'),e=g?g.getSupportedExtensions()||[]:[],kept=!!M.GL.currentContext;
+  if(!g)return c.getContext('webgl')?'this browser offers WebGL 1 here, and Keel needs WebGL 2.':'this browser offers no WebGL here.';
+  return `WebGL 2 is here, half-float drawing ${e.includes('EXT_color_buffer_half_float')?'yes':'no'}, float drawing ${e.includes('EXT_color_buffer_float')?'yes':'no'}, main picture ${kept?'opened':'refused'}, ${e.length} extensions.`}
 // So many at once, and no more.
 async function few(list,most,f){const q=[...list];await Promise.all(Array.from({length:most},async()=>{while(q.length)await f(q.shift())}))}
 // The picture on the screen keeps its size; what it is drawn at behind the scenes follows how fast this computer is, a twentieth at a
@@ -140,8 +144,8 @@ function open(){const gl=M.GL.currentContext.GLctx;if(!gl.getExtension('EXT_colo
 cv.addEventListener('webglcontextlost',e=>{e.preventDefault();ready=false;M._w_lost();say('','The graphics device was lost. Restoring…')});
 cv.addEventListener('webglcontextrestored',async()=>{try{open();for(const n of PACK)if(n){if(!raw[n])await load(n);upload(n,PACK.indexOf(n))}ready=true;said=''}catch(e){say('','Could not restore: '+e.message)}});
 window.voyage={film(on){film=on},read:R,jump,start,cam(c,o){cam=c;if(o)Object.assign(orbit,o);label()},rate(r){rate=r;label()},ready:()=>ready,times:()=>T,step(dt){advance(dt);const e=draw();hud();return e}};
-(async()=>{try{M=await K7();if(M._w_context())throw Error('this browser has no WebGL 2 with floating-point targets');const gl=M.GL.currentContext.GLctx,d=gl.getExtension('WEBGL_debug_renderer_info'),n=d?gl.getParameter(d.UNMASKED_RENDERER_WEBGL):'';tier=/swiftshader|llvmpipe|softpipe|basic render/i.test(n)?0:1;
-  const first=PACK.filter(n=>n&&!LATER.test(n));let k=0;open();await few(first,PHONE?2:8,async n=>{await load(n);upload(n,PACK.indexOf(n));arrived(n);say('',`Loading the harbour… ${++k} of ${first.length}`)});coast=await(await fetch('coast.json')).json();M._v_start();
+(async()=>{try{M=await K7();if(M._w_context())throw Error(lacking());const gl=M.GL.currentContext.GLctx,d=gl.getExtension('WEBGL_debug_renderer_info'),n=d?gl.getParameter(d.UNMASKED_RENDERER_WEBGL):'';tier=/swiftshader|llvmpipe|softpipe|basic render/i.test(n)?0:1;
+  const first=PACK.filter(n=>n&&!LATER.test(n));let k=0;open();await few(first,PHONE?2:8,async n=>{await load(n);upload(n,PACK.indexOf(n));arrived(n);say('',`Loading the harbour… ${++k} of ${first.length}`)});coast=await(await fetch('coast.json',{cache:'no-cache'})).json();M._v_start();
   T={set:R(11),hand:R(12),rig:R(13),berth:R(14),end:R(15),more:R(21)};for(let i=0,m=M._v_leg(-1,0);i<m;i++)legs.push([0,1,2,3].map(w=>M._v_leg(i,w)));for(let i=0,m=M._v_beacon(-1,0);i<m;i++)beacons.push([0,1,2,3].map(w=>M._v_beacon(i,w)));
   while(R(1)>3.8e6&&R(4)<T.end)M._v_tick(20);T.gate=R(4);M._v_start();
   legsOf=JUMP();for(const[,t]of legsOf){const s=document.createElement('s');s.style.left=100*t/T.end+'%';bar.append(s)}
