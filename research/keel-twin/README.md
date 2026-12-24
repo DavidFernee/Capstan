@@ -178,13 +178,26 @@ Bushmaster, Hawkei, Boxer and Abrams, fully laden, each standing on its own spri
 
 ![The floor of its stones](images/mill-stones.jpg)
 
-**The Victorian Heritage Register** has 2,431 entries, and ten are drawn: the Royal Exhibition Building, the shot tower at Clifton Hill, the lighthouse at Cape Otway, La Trobe's Cottage, the Scots' Church, the banking chamber of the Commercial Bank of Australia, Maryborough railway station, the Stick Shed at Murtoa, Anderson's Mill at Smeaton and Royal Terrace. The last is an outline: no size of it was found published. Somebody can climb the 340 steps of the one tower and walk round the gallery of the other. [victoria/REGISTER.md](victoria/REGISTER.md) says what is done, how, and what it would take to do the rest.
+![The court house at Beechworth](images/beechworth-court.jpg)
+
+![Its courtroom](images/beechworth-courtroom.jpg)
+
+![Port Melbourne town hall](images/port-town-hall.jpg)
+
+![Its great hall](images/port-great-hall.jpg)
+
+![Its library](images/port-library.jpg)
+
+**The Victorian Heritage Register** has 2,431 entries. Ten are drawn, and one building of an eleventh: the Royal Exhibition Building, the shot tower at Clifton Hill, the lighthouse at Cape Otway, La Trobe's Cottage, the Scots' Church, the banking chamber of the Commercial Bank of Australia, Maryborough railway station, the Stick Shed at Murtoa, Anderson's Mill at Smeaton, Royal Terrace, and the court house from the Beechworth Justice Precinct. Royal Terrace is an outline: no size of it was found published. Nor was any of the court house, whose shape follows a photograph. Somebody can climb the 340 steps of the one tower and walk round the gallery of the other. [victoria/REGISTER.md](victoria/REGISTER.md) says what is done, how, and what it would take to do the rest.
+
+**The town hall of Port Melbourne** is listed by the National Trust and was not found on the Register, so it is not counted there. It is drawn because its published sizes are good enough to test the civic builder: two offices 18 feet wide, a library 62 feet long and four walls of 18 inches make up its 104 feet of front exactly. That the walls are 18 inches is supposed; the sum is why.
 
 | Library | What it does |
 |---|---|
 | `buildings/fabric` | What walls and roofs look like: cut stone, rubble, limewash, plaster, clay tile, slate, brick, corrugated iron, concrete, boards, joinery, cement tile, rugs, glass. Every joint is worked out where a ray lands, so a wall of ten thousand stones is two triangles. Looks only: how materials behave belongs to `lane/keel/materials` |
 | `buildings/builder` | Walls with real openings: lintel, round, pointed, horseshoe, shallow and circular heads; sashes, grilles, doors, shutters, dressed surrounds. Roofs, parapets, courses, quoins, towers, domes |
 | `buildings/rooms` | The inside, laid out to suit the outside: hall, passage, one room, two, or a row of shops; stairs that stand under each other; furniture turned to suit the door |
+| `buildings/civic` | Public buildings put together from plain bodies: storeys, wings, porches and towers joined by doorways, with pediments, trusses, balustrades, steps, and the furniture of a court, a hall and a library. Openings are given by where they are in the world, not along a wall |
 | `buildings/round` | Round towers: walls that taper and still have real openings, stairs that wind up them, floors with a way through |
 | `buildings/walk` | Whether a person can get there |
 | `buildings/statics` | Will it stand, and by how much |
@@ -307,7 +320,7 @@ One processor core, 1360 x 768, four samples where an edge passes. An Anzac, 46,
 | Vehicles: springs, tracks, size, standing on rough ground (`programs/land_checks.cap`) | 19 pass |
 | Aircraft and helicopters: standard atmosphere, curves, measuring, the shapes as drawn, rotors (`programs/air_checks.cap`) | 52 pass, including the length, span and height of all fifteen types, three helicopters, and NASA's hovering rotor (Caradonna and Tung, 1981). A spheroid's surface is measured to 1.5% and its volume to 0.7%. This check found the surface 19% too large before it was corrected |
 | Buildings: openings, sun, town, shared models, walking, rain (`programs/build_checks.cap`) | 47 pass. The sun is within 0.02 degrees of PyEphem at two places and dates |
-| The ten Victorian buildings against their published sizes, walked and rained on (`programs/vic_checks.cap`) | 44 pass: every published size within 180 mm, no leaks, every room reached |
+| The twelve Victorian buildings against their published sizes, where there are any, walked and rained on (`programs/vic_checks.cap`) | 55 pass: every published size within 180 mm, no leaks, every room reached |
 | Structure against known answers (`programs/experiments.cap`) | 12 pass, against answers worked by hand or published |
 | Programs the compiler must refuse (`refused/`) | 8 of 8, each for the reason given |
 
