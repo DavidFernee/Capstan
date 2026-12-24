@@ -7,10 +7,11 @@
 const int JOINTS=64;const int NO_FOLD=FULL;const int LN_ARCH_G=612854447;
 export struct Arch { int span;int rise;int thick;                               // of its inside; a part of a circle, half of one at most: a rise over half the span counts as half, and one under a 50th as that
     int density;int crush;                                                      // of its masonry
-    int fill;int fill_density;                                                  // earth over it: its depth above the crown, level on top, and what it weighs. With no depth but some weight it fills the shoulders level with the crown. It only weighs: see README
+    int fill;int fill_density;                                                  // earth over it: its depth above the crown, level on top, and what it weighs. With no depth but some weight it fills the shoulders level with the crown. It weighs, and pushes back if you let it
+    int pushes;                                                                 // how hard the earth can push back where the arch swings into it, as a share of the weight of earth above: earth_pushes, or 0 for not at all
     int over;                                                                   // a load spread evenly over all of it, N/m2
     int at;int broad;int spread;                                                // the load that brings it down: how far from the left foot, how broad, and how far it spreads to each side for each metre of earth it goes through; 0.5 is usual
-    List<int> sn;List<int> cs;List<int> w;List<int> m;List<int> lw;List<int> lm;       // each joint's sine and cosine; the weight to its left and its moment, over the whole; and the same for a load of one
+    List<int> sn;List<int> cs;List<int> w;List<int> m;List<int> lw;List<int> lm;List<int> hf;List<int> hm;List<int> on;       // each joint's sine and cosine; the weight to its left and its moment, over the whole; and the same for a load of one; the most the earth can push up to each joint, and its moment; and where it does
     int radius;int unit;int inner;int outer;int least;int h0;int h1;int h2;int h3;int face;bool falls;
     bool lay(){int s=self.span;if(s<Q_ONE/10000||self.rise<=0||self.thick<=0||self.density<=0){return false;}int k=q_clamp(q_div(q_min(self.rise,s),s),Q_ONE/50,Q_ONE/2);int r=q_mul(s,q_div(Q_ONE,8*k)+k/2);self.radius=r;int t=q_min(q_div(q_min(self.thick,r),r),Q_ONE);if(t<Q_ONE/10000){return false;}
         // The angle of one joint to the next, by halving that from the crown to the foot five times.
@@ -18,9 +19,9 @@ export struct Arch { int span;int rise;int thick;                               
         int x= -foot;int y=cf;for(int i=0;i<=JOINTS;i+=1){self.sn[i]=x;self.cs[i]=y;int nx=q_mul(x,c)+q_mul(y,a);y=q_mul(y,c)-q_mul(x,a);x=nx;}
         int o=Q_ONE+t;self.inner=Q_ONE;self.outer=o;int o2=q_mul(o,o);int ring=q_mul((o2-Q_ONE)/2,a+q_mul(q_mul(a,a),a)/6);int far=q_div(2*(q_mul(o2,o)-Q_ONE)/3,o2-Q_ONE);
         int deep=q_div(q_min(self.fill,r*4),r);deep=q_clamp(deep,0,4*Q_ONE);int heavy=q_min(up(lg(self.fill_density)-lg(self.density)),q_int(100));int on=q_min(up(lg(self.over)-lg(self.density)-LN_ARCH_G-lg(r)),q_int(1000));
-        int all=0;int turn=0;for(int i=0;i<JOINTS;i+=1){int xo=q_mul((self.sn[i]+self.sn[i+1])/2,o);int wide=q_mul(self.sn[i+1]-self.sn[i],o);int above=o+deep-q_mul((self.cs[i]+self.cs[i+1])/2,o);int e=q_mul(q_mul(heavy,above)+on,wide);
+        int all=0;int turn=0;int hf=0;int hm=0;int kp=q_clamp(self.pushes,0,q_int(20));for(int i=0;i<JOINTS;i+=1){int xo=q_mul((self.sn[i]+self.sn[i+1])/2,o);int wide=q_mul(self.sn[i+1]-self.sn[i],o);int above=o+deep-q_mul((self.cs[i]+self.cs[i+1])/2,o);int bears_=q_mul(heavy,above)+on;int e=q_mul(bears_,wide);int side=q_mul(q_mul(kp,bears_),q_mul(q_abs(self.cs[i+1]-self.cs[i]),o));self.hf[i]=hf;self.hm[i]=hm;hf+=side;hm+=q_mul(side,q_mul((self.cs[i]+self.cs[i+1])/2,o));
             self.w[i]=all;self.m[i]=turn;all+=ring+e;turn+=q_mul(ring,q_mul((self.sn[i]+self.sn[i+1])/2,far))+q_mul(e,xo);}
-        self.w[JOINTS]=all;self.m[JOINTS]=turn;for(int i=0;i<=JOINTS;i+=1){self.w[i]=q_div(self.w[i],all);self.m[i]=q_div(self.m[i],all);}self.unit=lg(all)+lg(self.density)+LN_ARCH_G+2*lg(r);
+        self.w[JOINTS]=all;self.m[JOINTS]=turn;self.hf[JOINTS]=hf;self.hm[JOINTS]=hm;for(int i=0;i<=JOINTS;i+=1){self.w[i]=q_div(self.w[i],all);self.m[i]=q_div(self.m[i],all);self.hf[i]=q_div(self.hf[i],all);self.hm[i]=q_div(self.hm[i],all);}self.unit=lg(all)+lg(self.density)+LN_ARCH_G+2*lg(r);
         // The load.
         int xl=q_clamp(q_div(q_clamp(self.at,0,s),r)-foot,-foot,foot);int half=q_div(q_min(self.broad,s),r)/2;if(deep>0){int down=o-q_sqrt(q_max(o2-q_mul(xl,xl),0));half+=q_mul(q_clamp(self.spread,0,q_int(4)),deep+down);}
         int sum=0;int arm=0;for(int i=0;i<JOINTS;i+=1){self.lw[i]=sum;self.lm[i]=arm;int lo=q_mul(self.sn[i],o);int hi=q_mul(self.sn[i+1],o);if(half<256){if(lo<=xl&&xl<hi){sum=Q_ONE;arm=xl;}}else{int u=q_max(lo,xl-half);int v=q_min(hi,xl+half);if(v>u){int f=q_div(v-u,2*half);sum+=f;arm+=q_mul(f,(u+v)/2);}}}
@@ -32,7 +33,13 @@ export struct Arch { int span;int rise;int thick;                               
         int way=1;if(ta<=0&&tb<=0&&tc<=0&&td<=0){way= -1;}else if(ta<0||tb<0||tc<0||td<0){return NO_FOLD;}if(f==1){way= -way;}
         int dead=way*(q_mul(ta,q_mul(ax,self.w[a])-self.m[a])-q_mul(tb,q_mul(bx,self.w[b])-self.m[b])+q_mul(tc,q_mul(cx,self.w[c])-self.m[c])-q_mul(td,q_mul(dx,self.w[d])-self.m[d]));
         int live=way*(q_mul(ta,q_mul(ax,self.lw[a])-self.lm[a])-q_mul(tb,q_mul(bx,self.lw[b])-self.lm[b])+q_mul(tc,q_mul(cx,self.lw[c])-self.lm[c])-q_mul(td,q_mul(dx,self.lw[d])-self.lm[d]));
+        if(self.pushes>0){int pb= -way*tb;int pc=way*tc;int pd= -way*td;int turn=pd;int high=q_mul(pd,dy);dead-=self.swings(4,c,d,high,turn);turn+=pc;high+=q_mul(pc,cy);dead-=self.swings(2,b,c,high,turn);turn+=pb;high+=q_mul(pb,by_);dead-=self.swings(0,a,b,high,turn);}
         if(dead>64){self.falls=true;}if(live<=512){return NO_FOLD;}return q_min(q_div(-dead,live),q_int(1000000));}
+    // The most work the earth does against one piece as it swings, left of the crown and right of it; none where it swings away. Remembers which.
+    int swings(int n,int from,int to,int high,int turn){int mid=JOINTS/2;int all=0;int l=q_min(to,mid);self.on[n]=0;self.on[n+1]=0;if(from<l){int g=q_mul(turn,self.hm[l]-self.hm[from])-q_mul(high,self.hf[l]-self.hf[from]);if(g>0){all+=g;self.on[n]=1;}}
+        int f=q_max(from,mid);if(f<to){int g=q_mul(high,self.hf[to]-self.hf[f])-q_mul(turn,self.hm[to]-self.hm[f]);if(g>0){all+=g;self.on[n+1]=1;}}return all;}
+    // What that push adds to the turning about a point so high at joint j, by the pieces to its left.
+    int shoved(int j,int y,bool force){int mid=JOINTS/2;int all=0;for(int n=0;n<6;n+=1){if(self.on[n]==1){int lo=self.h0;int hi=self.h1;if(n>=2){lo=self.h1;hi=self.h2;}if(n>=4){lo=self.h2;hi=self.h3;}int way=1;if(n%2==0){hi=q_min(hi,mid);}else{lo=q_max(lo,mid);way= -1;}hi=q_min(hi,j);if(lo<hi){int f=self.hf[hi]-self.hf[lo];if(force){all+=way*f;}else{all+=way*(q_mul(y,f)-(self.hm[hi]-self.hm[lo]));}}}}return all;}
     void keep(int v,int a,int b,int c,int d,int f){if(v<self.least){self.least=v;self.h0=a;self.h1=b;self.h2=c;self.h3=d;self.face=f;}}
     // From the best so far, moves one hinge at a time while that finds less.
     void settle(){for(int go=0;go<60;go+=1){int was=self.least;for(int j=0;j<4;j+=1){int a=self.h0;int b=self.h1;int c=self.h2;int d=self.h3;for(int e= -3;e<=3;e+=1){int p=a;int q=b;int u=c;int v=d;if(j==0){p+=e;}if(j==1){q+=e;}if(j==2){u+=e;}if(j==3){v+=e;}if(p>=0&&p<q&&q<u&&u<v&&v<=JOINTS){self.keep(self.folds(p,q,u,v,self.face),p,q,u,v,self.face);}}}if(self.least>=was){return;}}}
@@ -45,7 +52,7 @@ export struct Arch { int span;int rise;int thick;                               
     int load_joint(){int x=self.lm[JOINTS];int k=0;for(int i=1;i<=JOINTS;i+=1){if(q_abs(q_mul(self.sn[i],self.outer)-x)<q_abs(q_mul(self.sn[k],self.outer)-x)){k=i;}}return k;}
     // The thrust through the arch as it folds, over its weight: the sideways part, which is the same all along, and half of all that it carries.
     int thrust(){int r=self.inner;int o=self.outer;if(self.face==1){r=self.outer;o=self.inner;}int a=self.h0;int b=self.h1;int c=self.h2;int p=self.least;int ax=q_mul(self.sn[a],r);int bx=q_mul(self.sn[b],o);int cx=q_mul(self.sn[c],r);int ay=q_mul(self.cs[a],r);
-        int ma=self.turns(a,ax,p);int mb=self.turns(b,bx,p)-ma;int mc=self.turns(c,cx,p)-ma;int yb=q_mul(self.cs[b],o)-ay;int yc=q_mul(self.cs[c],r)-ay;int under=q_mul(yb,cx-ax)-q_mul(yc,bx-ax);int side=0;if(q_abs(under)>16){side=q_min(q_abs(q_div(q_mul(mc,bx-ax)-q_mul(mb,cx-ax),under)),q_int(1000000));}
+        int yb=q_mul(self.cs[b],o)-ay;int yc=q_mul(self.cs[c],r)-ay;int ma=self.turns(a,ax,p);int mb=self.turns(b,bx,p)-ma;int mc=self.turns(c,cx,p)-ma;int far=0;if(self.pushes>0){self.folds(a,b,c,self.h3,self.face);mb+=self.shoved(b,yb+ay,false);mc+=self.shoved(c,yc+ay,false);far=self.shoved(JOINTS,0,true);}int under=q_mul(yb,cx-ax)-q_mul(yc,bx-ax);int side=0;if(q_abs(under)>16){int h=q_div(q_mul(mc,bx-ax)-q_mul(mb,cx-ax),under);side=q_min(q_max(q_abs(h),q_abs(h-far)),q_int(1000000));}
         int l=q_max(lg(side),lg(Q_ONE+q_max(p,0))-LN_2);return up(l+lg(Q_ONE+up(2*(q_min(lg(side),lg(Q_ONE+q_max(p,0))-LN_2)-l)))/2);}
     int turns(int i,int x,int p){return q_mul(x,self.w[i])-self.m[i]+q_mul(p,q_mul(x,self.lw[i])-self.lm[i]);}
     // THE LOAD THAT BRINGS IT DOWN, N a metre of its breadth: 0 if it will not stand by itself. The weaker the stone, the further in the hinges lie, and that is worked out in turn.
@@ -64,6 +71,9 @@ export struct Arch { int span;int rise;int thick;                               
 }
 List<int> blanks_(){List<int> l=new List<int>();for(int i=0;i<=JOINTS;i+=1){l.push(0);}return l;}
 // An arch with nothing on it, to be loaded at its crown. Set the rest by name.
-export Arch new_arch(int span,int rise,int thick,int density,int crush){return new Arch{span:span,rise:rise,thick:thick,density:density,crush:crush,fill:0,fill_density:0,over:0,at:span/2,broad:0,spread:Q_ONE/2,sn:blanks_(),cs:blanks_(),w:blanks_(),m:blanks_(),lw:blanks_(),lm:blanks_(),radius:0,unit:0,inner:0,outer:0,least:0,h0:0,h1:0,h2:0,h3:0,face:0,falls:false};}
+export Arch new_arch(int span,int rise,int thick,int density,int crush){return new Arch{span:span,rise:rise,thick:thick,density:density,crush:crush,fill:0,fill_density:0,pushes:0,over:0,at:span/2,broad:0,spread:Q_ONE/2,sn:blanks_(),cs:blanks_(),w:blanks_(),m:blanks_(),lw:blanks_(),lm:blanks_(),hf:blanks_(),hm:blanks_(),on:blanks_(),radius:0,unit:0,inner:0,outer:0,least:0,h0:0,h1:0,h2:0,h3:0,face:0,falls:false};}
 // The thinnest it can be and stand with nothing but what is always on it, m. By halving, 14 times: slow. 0 if none will do up to a fifth of its span.
 export int thinnest(Arch a){int was=a.thick;int at=a.at;a.at=a.span/2;int lo=0;int hi=a.span/5;a.thick=hi;if(a.bears()<=0){a.thick=was;a.at=at;return 0;}for(int i=0;i<14;i+=1){int x=(lo+hi)/2;a.thick=x;if(a.bears()>0){hi=x;}else{lo=x;}}a.thick=was;a.at=at;return hi;}
+// How hard earth pushes back at an arch that swings into it, over the weight of what lies above, from its angle of friction in degrees, 0 to 60 (sand 30 to 45, packed broken stone up to 60): A THIRD of the full push that Rankine's rule gives. In a test at Bolton
+// with fill of 60 degrees the full push would be 13.9 and 4.5 was what fitted (http://www.ring.shef.ac.uk/technical.html, its table seen in a search extract). ASSUMED to be a third for other earth: in a model with sand of 43.8 degrees it was nearer two thirds.
+export int earth_pushes(int friction){int s=quick_sine(radians_(q_clamp(friction,0,q_int(60))));return q_div(Q_ONE+s,Q_ONE-s)/3;}

@@ -417,7 +417,18 @@ An `Arch` is a ring of brick or stone, part of a circle, with whatever earth or 
 | [Prestwood Bridge](https://comptes-rendus.academie-sciences.fr/mecanique/item/10.1016/j.crme.2007.10.014.pdf), Staffordshire, 6.55 m, under earth | 111 kN | 228 kN |
 | [Bolton 3-1](https://arxiv.org/pdf/2202.06288), 3 m, under stone fill, with side walls | 226 kN | 540 kN |
 
-**Every one bore more than this says,** the bridges twice as much and more. Here earth only weighs on the arch and spreads the load. Real earth also pushes back as the far side of the arch swings out into it, and side walls stiffen it: that is the missing half. The check allows for it: up to twice for the first two and three times for the others, limits set once the answers were known.
+**Every one bore more than this says,** the bridges twice as much and more, because there the earth only weighs on the arch and spreads the load. The check allows up to twice for the first two and three times for the others, limits set once the answers were known.
+
+**Earth that pushes back.** As an arch folds, its far side swings out into the earth, and the earth resists. Set `pushes` from the earth's angle of friction with `earth_pushes`, and it does so wherever a piece of the arch swings into it, and nowhere else:
+
+| Arch, and its earth | Ours, earth only weighing | Ours, pushing back | Measured |
+|---|---|---|---|
+| The model, sand of 43.8 degrees, loaded on the arch | 80 N | 109 N | 141 N |
+| The same, loaded through the sand | 110 N | 152 N | 181 N |
+| Prestwood Bridge, earth taken as 37 degrees | 111 kN | 154 kN | 228 kN |
+| Bolton 3-1, broken stone of 60 degrees | 226 kN | 490 kN | 540 kN |
+
+It is still on the safe side, by 9 to 32%. `earth_pushes` gives **a third** of what the textbook rule (Rankine's) allows. That is what fitted Bolton's own analysis of this same bridge, so Bolton is no test of it; the other three are. The model bore nearer two thirds, and with the whole of the rule would come out 18 to 29% too strong. Prestwood's earth was probably a little sticky, which is left out. Against the general solver, 47 random buried arches agree within 0.3%, and four with stone that crushes within 0.4%.
 
 **Lime brickwork,** a quarter as high as it is wide, loaded a quarter of the way along, kN on each metre of its breadth:
 
@@ -432,7 +443,7 @@ An `Arch` is a ring of brick or stone, part of a circle, with whatever earth or 
 Weight on an arch makes it stronger. A thin arch that stands easily by itself comes down under two people on each metre of it, off to one side.
 
 - **ASSUMED:** for the Liverpool arch, its 42 kN of weights spread evenly, 2,000 kg/m3 and 10 MPa; for Bolton, both densities, 20 MPa and the breadth of the load. The model has sand all over here, and had it on the far side only. The Liverpool figures were seen only in a search extract. The thrust at a hinge is taken as its sideways part and half the whole weight.
-- **Left out:** feet that spread, which is what brings many old arches down; earth that pushes back; stones that slide; rings that part from each other; the pull of the mortar; pointed and flat arches.
+- **Left out:** feet that spread, which is what brings many old arches down; sticky earth, and the stiffness of side walls; stones that slide; rings that part from each other; the pull of the mortar; pointed and flat arches.
 - **Not for deciding whether a real arch is safe.**
 
 ## Stage 4m: chimneys (`lib/chimney.cap`)
