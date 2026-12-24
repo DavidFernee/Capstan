@@ -611,8 +611,9 @@ the result's type mentions `CSource`, and the program's own file may not.
   (`tools/native_driver.cap`, `tools/native_aggregate_driver.cap`, and the verification modules
   `bin/capstan native` builds into them: `verification/ccam_native_x64.cap`, and the fifteen CCAM
   aggregate programs that `ccam_aggregate_native_checked_entry.cap` imports and that write their
-  output with `file_bytes()`) and
-  Shroud's PNG encoder (`lib/shroud/png.cap`), with `file_bytes()` only;
+  output with `file_bytes()`),
+  Shroud's PNG encoder (`lib/shroud/png.cap`) and Halyard's WAV encoder
+  (`lib/halyard/wave_write.cap`), with `file_bytes()` only;
 - `PRIV_JSON_TEXT`: Shroud's accessibility encoder (`lib/shroud/a11y.cap`), with `json_text()` only.
 
 The decision above names the compiler's own module set. The other modules are the remaining

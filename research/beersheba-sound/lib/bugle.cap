@@ -1,0 +1,77 @@
+// Beersheba sound: bugle. The regulation calls, on a B flat duty bugle.
+//
+// The notes are those of "Trumpet and Bugle Sounds for the Army" (War Office, 18 May 1914), Part 2, Field Calls, I: Mounted
+// Corps, numbers 1 and 3 to 6, pages 55 and 56. A bugle has no valves, so a note is the number of a harmonic of the tube:
+// 3 is written G, 4 is C, 5 is E, 6 is the G above. They are left as the tube gives them, not tempered.
+export const int CHARGE = 1; export const int FORWARD = 3; export const int WALK = 4; export const int TROT = 5; export const int GALLOP = 6;
+export struct Call { string name; List<int> notes; int beat; int pace; }       // notes: harmonic, length, ...; a crotchet is 48; pace beats a minute, each of beat
+void notes_(List<int> l, int harmonic, int length, int times) { for (int i = 0; i < times; i += 1) { l.push(harmonic); l.push(length); } }
+export Call call(int number) {
+    List<int> l = new List<int>();
+    if (number == CHARGE) { notes_(l, 3, 24, 3); notes_(l, 4, 24, 3); notes_(l, 5, 24, 3); notes_(l, 6, 96, 1); return new Call{name: "No. 1, Charge", notes: l, beat: 72, pace: 160}; }
+    if (number == FORWARD) { notes_(l, 5, 12, 2); notes_(l, 4, 24, 1); notes_(l, 5, 12, 2); notes_(l, 4, 120, 1); return new Call{name: "No. 3, Forward, or Advance", notes: l, beat: 48, pace: 108}; }
+    if (number == WALK) { notes_(l, 4, 12, 1); notes_(l, 4, 36, 1); notes_(l, 4, 12, 1); notes_(l, 4, 24, 1); notes_(l, 4, 12, 2); notes_(l, 5, 72, 1); return new Call{name: "No. 4, Walk", notes: l, beat: 48, pace: 108}; }
+    if (number == TROT) { notes_(l, 4, 12, 3); notes_(l, 5, 12, 1); notes_(l, 4, 12, 3); notes_(l, 3, 12, 1); notes_(l, 4, 12, 3); notes_(l, 5, 12, 1); notes_(l, 4, 72, 1); return new Call{name: "No. 5, Trot", notes: l, beat: 48, pace: 108}; }
+    for (int i = 0; i < 2; i += 1) { notes_(l, 4, 24, 1); notes_(l, 3, 24, 1); notes_(l, 5, 24, 1); }
+    notes_(l, 4, 36, 1); notes_(l, 4, 12, 1); notes_(l, 4, 24, 4); notes_(l, 4, 96, 1); return new Call{name: "No. 6, Gallop", notes: l, beat: 72, pace: 108};
+}
+export int length_of(Call c) { int t = 0; for (int i = 1; i < c.notes.len(); i += 2) { t += c.notes[i]; } return t * 60 * RATE / (c.beat * c.pace); }
+// The sound of it, from the player's lips. Nothing here says what the note is made of: the breath forces the lips apart, the
+// pressure in the tube pushes back, and the two settle on whichever of the tube's own notes the lips are set nearest.
+//   lips: a mass on a spring, opened by the difference between mouth and tube (Fletcher's outward-striking reed)
+//   breath: flow through the gap goes as the root of the pressure across it
+//   tube: one trip down and back, losing its top at the bell and its very bottom altogether
+//   steepening: in a loud tube the crests of the wave overtake the troughs, and that is what makes brass sound brassy
+const int TRIM3 = -946;
+const int TRIM4 = 0;
+const int TRIM5 = -4494;
+const int TRIM6 = -8279;
+const int FADE = 90;                                                // what is left of the breath after a quarter of a second, hundredths
+const int LIP_PUSH = 18790481;                                       // 1.12
+const int LIP_REST = 6777995;                                        // 0.404: the gap at rest
+int lip_set(int h) { if (h == 3) { return 740; } if (h == 5) { return 790; } return 770; }     // the lips are set a little under the note they hold
+// No tube has all its notes true. The E and top G of this one are flat, and a good player humours them up:
+// how much longer the tube must seem, in 1024ths of a sample.
+int humour(int h) { if (h == 3) { return TRIM3; } if (h == 4) { return TRIM4; } if (h == 5) { return TRIM5; } return TRIM6; }
+//   tube1000: the bugle's fundamental in thousandths of a hertz.
+export List<int> sound(Wheel w, Call c, int tube1000, int seed) {
+    int early = ms(110); int n = length_of(c) + ms(420) + early;         // early: the lips are buzzing before the first note is let out
+    Chance r = chance(seed); List<int> tube = silence(8192); List<int> blown = new List<int>(); int trip = RATE * 1000 * 1024 / tube1000 + 26931;
+    int loss = 0; int keep = 0; int was = 0; int x = LIP_REST * 64; int v = 0; int note = 0; int start = 0; int until = 0; int force = 0; int hz = 0; int spring = 0; int trim = 0; int trim_to = 0; int ticks = 0; int even_ = 0;
+    int dull = UNIT * 1519 / 10000; int hold = UNIT - UNIT * 444 / 100000; int blow = 0; int unsure = 0; Filter drift = filter(w, 7, 7); Filter hiss = filter(w, 3200, 7);
+    for (int i = 0; i < n; i += 1) {
+        // Each note starts within 2 ms of its time, as a man is near the beat, but the beat itself never drifts.
+        if (i >= until && note < c.notes.len()) {
+            start = i; trim_to = humour(c.notes[note]) * 256; if (note == 0) { trim = trim_to; } bool on_beat = ticks % c.beat == 0; ticks += c.notes[note + 1]; even_ = early + ticks * 60 * RATE / (c.beat * c.pace); until = even_ + r.from(-ms(2), ms(2)); hz = tube1000 * c.notes[note] * lip_set(c.notes[note]) / 1000; unsure = r.from(-2, 2); force = UNIT / 1000 * r.from(925, 955); if (on_beat) { force = UNIT / 1000 * r.from(985, 1010); } if (c.notes[note + 1] >= 48) { force = UNIT; } note += 2;
+        }
+        int t = i - start; int left = until - i; bool last = note >= c.notes.len(); drift.run(r.white()); hiss.run(r.white());
+        // The tongue: shut for the last few thousandths of a note, then let go with a small push of pent-up air.
+        // Then the note falls away from its first push, as measured from a real player; a long one is held up at the end.
+        int air = 0; if (t < ms(5)) { air = slide(0, force * 131 / 100, t, ms(5)); } else { air = slide(force * 131 / 100, force, t - ms(5), ms(40)); } if (t > ms(45)) { air = slide(force, force * FADE / 100, t - ms(45), ms(230)); } if (t > ms(420)) { air = slide(force * FADE / 100, force * (FADE + 9) / 100, t - ms(420), ms(500)); }
+        int gap = ms(24); if (last) { gap = 0; } if (!last && left < gap) { air = slide(0, air, left, gap); } if (left <= 0) { air = slide(air, 0, -left, ms(60)); }
+        air = air + mul(air, drift.lo) / 6; blow = air;
+        if ((i & 15) == 0) {
+            // A skilled player: the lips are on the note almost at once, and the tone is held straight, with no shake.
+            int cents = unsure - slide(14, 0, t, ms(18)) + drift.lo / 900000;
+            int now = hz + hz * cents / 1731; spring = now * 137258 / 1000000;
+        }
+        // The wave that comes back from the bell.
+        trim += (trim_to - trim) / 64; int far_ = i * 1024 - trip - trim / 256; int back = 0; if (far_ >= 0) { int k = far_ / 1024; int f = far_ & 1023; back = (tube[k & 8191] * (1024 - f) + tube[(k + 1) & 8191] * f) / 1024; }
+        loss += mul(back - loss, dull); int through = mul(loss, UNIT * 917 / 1000); keep = mul(keep + through - was, hold); was = through;
+        // The breath through the gap: with a = gap squared, flow u satisfies u*u + a*u = a * (pressure across the lips).
+        int open = most(0, x / 64); int a = mul(open, open); int across_ = blow - 2 * keep; int u = 0; int h = a / 2;
+        if (across_ > 0) { u = root(h * h + a * across_) - h; } else { u = h - root(h * h - a * across_); }
+        u += mul(u, hiss.band) / 900;
+        // The lips themselves. x carries six more places than a sample does. spring is the turn of the lips a sample, in radians times 2^20.
+        int push = mul(LIP_PUSH, blow - 2 * keep - u); int pull = (LIP_REST + push) * 64 - x; int w2 = spring * spring / 1024; v += (((pull / 1024) * w2) >> 20) - (((v / 1024) * (spring * 100 / 941)) >> 10); x += v; if (x < -161061273) { x = -161061273; v = -v / 5; }
+        int out = keep + u; tube[i & 8191] = out; blown.push(out);
+    }
+    // Along the tube the crests gain on the troughs; then the bell, which throws high notes out and keeps low ones in.
+    List<int> o = new List<int>(); Filter bell = filter(w, 1050, 7); Filter horn = filter(w, 1500, 14); Filter top = filter(w, 6500, 7); Filter dc = filter(w, 60, 7);
+    for (int i = 0; i < n; i += 1) { dc.run(blown[i]); blown[i] = dc.hi; }
+    for (int i = 0; i < n; i += 1) {
+        int at = i * 1024 - 400 * 1024 + blown[i] / 1024 * 38 * 1024 / 16384; int y = 0; if (at >= 0) { int k = at / 1024; int f = at & 1023; if (k + 1 < n) { y = (blown[k] * (1024 - f) + blown[k + 1] * f) / 1024; } }
+        bell.run(y); horn.run(y); top.run(bell.hi + horn.band / 2 + y * 17 / 100); if (i >= early) { o.push(mul(top.lo, slide(0, UNIT, i - early, ms(7)))); }
+    }
+    return o;
+}

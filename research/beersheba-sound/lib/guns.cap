@@ -1,0 +1,135 @@
+// Beersheba sound: guns. Reports, shells and bullets of 1917.
+//
+// The Turkish field guns taken by the brigade were 75 mm Krupps; the answer came from horse artillery 13-pounders. Rifles and
+// Maxims both fired bullets faster than sound, so each round is heard twice: the crack of the bullet going by, and then, later the
+// farther off it was fired, the thump of the weapon.
+export const int SOUND_SPEED = 345;                                // metres a second, a warm dry evening
+//   wave_us: how long the first push of the blast lasts, microseconds, which is what makes a rifle a crack and a mine a thud;
+//   gas: the roar of the gas after it; earth: soil and stones thrown up; roll_ms: how long the plain goes on answering; drive: how hard it hits the ear
+export struct Charge_ { int wave_us; int gas; int gas_ms; int earth; int roll_ms; int drive; }
+export Charge_ field_gun() { return new Charge_{wave_us: 3600, gas: 130, gas_ms: 70, earth: 0, roll_ms: 900, drive: 190}; }
+export Charge_ high_explosive() { return new Charge_{wave_us: 6200, gas: 190, gas_ms: 120, earth: 420, roll_ms: 1100, drive: 260}; }
+export Charge_ air_burst() { return new Charge_{wave_us: 1700, gas: 260, gas_ms: 45, earth: 0, roll_ms: 700, drive: 210}; }
+export Charge_ demolition() { return new Charge_{wave_us: 19000, gas: 260, gas_ms: 420, earth: 380, roll_ms: 2400, drive: 260}; }
+export Charge_ rifle() { return new Charge_{wave_us: 620, gas: 160, gas_ms: 9, earth: 0, roll_ms: 170, drive: 150}; }
+export Charge_ heavy_rifle() { return new Charge_{wave_us: 820, gas: 200, gas_ms: 13, earth: 0, roll_ms: 60, drive: 160}; }
+export Charge_ hand_bomb() { return new Charge_{wave_us: 2100, gas: 240, gas_ms: 40, earth: 200, roll_ms: 600, drive: 230}; }
+// A blast is one push of air, p = (1 - t/T) exp(-t/T) after Friedlander: up at once, down past nothing, and slowly back. It is far the
+// loudest thing in the sound. The ground gives it back once, a few thousandths of a second later; behind it comes the roar of the gas,
+// and then the country round, many small dull returns that run together into a roll and are never a second shot.
+const int RETURNS = 45;                                             // the first of those returns against the blast itself, thousandths
+export List<int> blast(Wheel w, Charge_ c, int seed) {
+    Chance r = chance(seed); int n = ms(c.roll_ms * 5 + 400); List<int> o = new List<int>(); int t1000 = c.wave_us * 48; int d = UNIT - 1000000 * (UNIT / 1000) / most(t1000, 2000); int one = 0; int two = 0; int oned = 0; int twod = 0;
+    int bounce = r.from(ms(2), ms(8)); int next = ms(18); int e = UNIT / 1000 * RETURNS; int de = fall(c.roll_ms); int swell = UNIT; int swell_to = UNIT; Filter soft_ = filter(w, 1800, 6); Filter far_ = filter(w, 1500, 6); Filter gas = filter(w, 2600, 6); Filter roll = filter(w, 130, 7); Filter soil = filter(w, 620, 6); Filter dc = filter(w, 16, 7); int eg = UNIT; int dg = fall(c.gas_ms); int bright = UNIT; int db = fall(c.roll_ms * 45 / 100); int er = 0;
+    for (int i = 0; i < n; i += 1) {
+        int kick = 0; if (i == 0) { kick = UNIT; } int back = 0; if (i == bounce) { back = UNIT * 65 / 100; } soft_.run(back);
+        int again = 0; if (i >= next) { again = mul(e, swell) / 100 * r.from(20, 100) * (1 - 2 * r.below(2)); next = i + ms(1) / 6 + r.below(slide(ms(6), ms(1), i, ms(400))); if (r.below(60) == 0) { swell_to = UNIT / 100 * r.from(35, 150); } }
+        swell += (swell_to - swell) / 2400; if ((i & 63) == 0) { far_.set(w, 200 + mul(1300, bright), 6); gas.set(w, 90 + mul(3600000 / (c.wave_us + 300), eg), 6); }
+        far_.run(again); two = mul(two + one, d); one = mul(one, d) + kick + soft_.lo; twod = mul(twod + oned, d); oned = mul(oned, d) + far_.lo; int x = one - two * 1000 / t1000 + oned - twod * 1000 / t1000;
+        gas.run(r.white()); x += mul(gas.lo, eg) / 1000 * c.gas * 7; eg = mul(eg, dg);
+        if (er < UNIT && i < ms(45)) { er += UNIT / ms(45); } else { er = mul(er, de); } roll.run(r.white()); x += mul(mul(roll.lo * 3, er), swell) / 1000 * RETURNS * 2;
+        if (c.earth > 0) { soil.run(r.white()); int up = least(slide(0, 1000, i, ms(60)), slide(1000, 0, i - ms(60), ms(700))); x += soil.lo / 1000 * up / 1000 * c.earth * up / 1000; }
+        e = mul(e, de); bright = mul(bright, db); x = press(x / 100 * c.drive); dc.run(x); o.push(dc.hi);
+    }
+    return even(o, 900);
+}
+void add(List<int> o, List<int> s, int at, int loud) { for (int i = 0; i < s.len(); i += 1) { int j = at + i; if (j >= 0 && j < o.len()) { o[j] += s[i] / 1000 * loud; } } }
+// Stones, clods and shrapnel balls coming down.
+export List<int> patter(Wheel w, int count, int over_ms, int seed) {
+    Chance r = chance(seed); List<int> o = silence(ms(over_ms + 120));
+    for (int k = 0; k < count; k += 1) {
+        int at = ms(least(r.below(over_ms), r.below(over_ms))); Filter f = filter(w, r.from(500, 3400), 25); int e = UNIT / 100 * r.from(12, 70); int d = fall(r.from(3, 14));
+        for (int i = 0; i < ms(70); i += 1) { f.run(mul(r.white(), e)); e = mul(e, d); int j = at + i; if (j < o.len()) { o[j] += f.band * 2; } }
+    }
+    return o;
+}
+// A shell coming: a falling howl with the rip of air round it, loudest at the end. n is its length in ms.
+export List<int> shell(Wheel w, int hz0, int hz1, int n, bool nearing, int seed) {
+    Chance r = chance(seed); int len = ms(n); List<int> o = new List<int>(); Filter a = filter(w, hz0, 110); Filter b = filter(w, hz0 * 2, 30); Filter wob = filter(w, 24, 8); int phase = 0;
+    for (int i = 0; i < len; i += 1) {
+        int f = slide(hz0, hz1, i, len); if ((i & 31) == 0) { a.set(w, f, 110); b.set(w, f * 21 / 10, 30); }
+        wob.run(r.white()); int x = r.white(); a.run(x); b.run(x); phase = (phase + turn(f * 1000 + wob.lo / 200 * f / 1000)) & 4294967295;
+        int env = 0; int p = i * 1000 / len; if (nearing) { env = p * p / 1000 * p / 1000 * 1000 + 25000; } else { env = (1000 - p) * (1000 - p) + 9000; }
+        if (i < ms(40)) { env = env * i / ms(40); } if (len - i < ms(12)) { env = env * (len - i) / ms(12); }
+        int s = a.band * 2 + b.band / 3 + w.sin(phase) / 7; o.push(s / 1000 * (env / 1000) * (700 + size(wob.lo) / 6000) / 1000);
+    }
+    return o;
+}
+// A shell in flight, heard by someone aside metres from its line, who hears it until it bursts short_ metres before it would pass him.
+// Its pitch and loudness are not drawn: they follow from its speed and place. Coming nearly as fast as its own sound, it is heard
+// high and bunched up; the more it goes by to one side, the more the howl drops away.
+export List<int> flight(Wheel w, int speed, int aside, int short_, int n, int seed) {
+    Chance r = chance(seed); int len = ms(n); List<int> back = new List<int>(); Filter a = filter(w, 400, 60); Filter b = filter(w, 1500, 9); Filter wob = filter(w, 17, 9); Filter top = filter(w, 9000, 7); int own = r.from(330, 460); int x = short_ * 1000;           // mm along the line still to go
+    // Worked out backwards from the burst, a sample at a time as heard.
+    List<int> hz = new List<int>(); List<int> loud = new List<int>();
+    for (int i = 0; i < len; i += 1) {
+        if ((i & 15) == 0) { int far_ = root(x / 100 * (x / 100) + aside * 10 * aside * 10); int toward = speed * (x / 100) / most(far_, 1); int squeeze = 1000 * SOUND_SPEED / most(SOUND_SPEED - toward, SOUND_SPEED / 8); x += speed * 1000 * 16 / RATE * squeeze / 1000; hz.push(own * squeeze / 1000); loud.push(least(1000, 12000 * 10 / most(far_, 60) * least(squeeze, 3500) / 1000)); }
+    }
+    for (int i = len - 1; i >= 0; i -= 1) {
+        int k = i / 16; int f = least(hz[k], 9000); if ((i & 15) == 0) { a.set(w, f, 60); b.set(w, least(f * 34 / 10, 14000), 9); } int q = r.white(); wob.run(r.white()); a.run(q); b.run(q); int y = a.band * 2 + b.band * 6 / 10; top.run(y / 1000 * loud[k] / 1000 * (650 + size(wob.lo) / 9000)); int e = 1000; if (len - i < ms(60)) { e = (len - i) * 1000 / ms(60); } if (i < len * 6 / 10) { int in_ = i * 1000 / (len * 6 / 10); e = least(e, in_ * in_ / 1000); } back.push(top.lo / 1000 * e);
+    }
+    return back;
+}
+// A bullet going by, faster than its own sound: a wave shaped like an N, a fifth of a thousandth of a second long, once from the
+// bullet and again off the ground, then its shredded echo from whatever stands about.
+export List<int> crack(Wheel w, int seed) {
+    Chance r = chance(seed); int n = ms(300); List<int> o = silence(n); int long = r.from(9, 14); int count = r.from(18, 40);
+    for (int k = 0; k < count + 2; k += 1) {
+        int at = 0; int g = 1000; if (k == 1) { at = r.from(ms(1), ms(9)); g = 640; } if (k > 1) { at = ms(8) + least(r.below(ms(270)), r.below(ms(270))); g = slide(230, 20, at, ms(270)) * r.from(30, 100) / 100; }
+        int wide = long + k / 5; for (int i = 0; i < wide; i += 1) { int j = at + i; if (j < n) { o[j] += (UNIT - 2 * UNIT * i / (wide - 1)) / 1000 * g; } }
+    }
+    Filter air = filter(w, r.from(5500, 9500), 7); Filter hiss = filter(w, 4200, 9); int h = UNIT / 30; int dh = fall(50); for (int i = 0; i < n; i += 1) { air.run(o[i]); hiss.run(r.white()); o[i] = air.lo + mul(hiss.band, h); h = mul(h, dh); }
+    return o;
+}
+// A spent or glancing bullet: the whine of it turning over as it goes away.
+export List<int> ricochet(Wheel w, int seed) {
+    Chance r = chance(seed); int n = r.from(450, 800); int len = ms(n); int f0 = r.from(2300, 3600); int f1 = f0 * r.from(35, 55) / 100; List<int> o = new List<int>(); int phase = 0; int spin = 0; int rate = r.from(38, 70); Filter f = filter(w, f0, 40);
+    for (int i = 0; i < len; i += 1) {
+        int hz = slide(f0, f1, i, len); if ((i & 63) == 0) { f.set(w, hz, 40); } phase = (phase + turn(hz * 1000)) & 4294967295; spin = (spin + turn(rate * 1000)) & 4294967295;
+        f.run(r.white()); int env = (len - i) * 1000 / len; env = env * env / 1000; if (i < 200) { env = env * i / 200; }
+        int x = w.sin(phase) / 3 + f.band; o.push(x / 1000 * env / 1000 * (600 + w.sin(spin) / 42000));
+    }
+    return o;
+}
+// The guns laid on the stage, near and far.
+export struct Battery {
+    Wheel w; Stage s; List<List<int>> crack_; List<List<int>> shot; List<List<int>> maxim;
+    // How loud a thing is at a distance, thousandths: 1000 at 60 m.
+    int at(int metres) { return least(2600, 115000 / most(metres, 20)); }
+    // Weapon seen or not seen to fire at time t: its report reaches the rider later.
+    void report(Charge_ c, int t, int metres, int pan, int loud, int seed) { self.s.put(even(scattered(across(self.w, blast(self.w, c, seed), metres), metres, seed), 900), t + metres * RATE / SOUND_SPEED, self.at(metres) * loud / 100, pan, 420); }
+    // One shell of a Turkish 75: the gun's report, the howl in, and shrapnel in the air or high explosive on the ground at time t.
+    void incoming(int t, int gun_m, int gun_pan, int metres, int pan, bool shrapnel, int seed) {
+        Chance r = chance(seed); int flight = gun_m * RATE / 390; self.report(field_gun(), t - flight, gun_m, gun_pan, 420, seed + 1);
+        int here = t + metres * RATE / SOUND_SPEED; int howl = r.from(900, 1500);
+        self.s.pass(even(across(self.w, flight(self.w, r.from(255, 300), metres * 7 / 10, metres * r.from(-1, 7) / 10, howl, seed + 2), metres / 2), 900), here - ms(howl) - ms(15), self.at(metres) * 4 / 10, self.at(metres) * 4 / 10, gun_pan, pan, 220);
+        if (shrapnel) {
+            self.s.put(across(self.w, blast(self.w, air_burst(), seed + 3), metres), here, self.at(metres) * 17 / 10, pan, 420);
+            for (int k = 0; k < 9; k += 1) { int n = r.from(140, 300); self.s.pass(across(self.w, shell(self.w, r.from(3800, 6400), r.from(1500, 2600), n, false, seed * 31 + k), metres), here + ms(r.from(8, 130)), self.at(metres) / 5, self.at(metres) / 9, pan, pan + r.from(-500, 500), 60); }
+            self.s.put(across(self.w, patter(self.w, 90, 380, seed + 4), metres), here + ms(150), self.at(metres) * 7 / 10, pan, 60);
+        } else {
+            self.s.put(across(self.w, blast(self.w, high_explosive(), seed + 3), metres), here, self.at(metres) * 24 / 10, pan, 420);
+            self.s.put(across(self.w, patter(self.w, 130, 1500, seed + 4), metres), here + ms(420), self.at(metres) * 8 / 10, pan, 60);
+        }
+    }
+    // One of ours: the 13-pounder behind, its shell going over, and its burst on the target.
+    void outgoing(int t, int gun_m, int gun_pan, int target_m, int target_pan, int seed) {
+        self.report(field_gun(), t, gun_m, gun_pan, 420, seed + 1); int over = t + gun_m * RATE / 420;
+        self.s.pass(even(across(self.w, flight(self.w, 290, 70, -420, 2300, seed + 2), 260), 900), over - ms(300), 130, 70, gun_pan / 2, target_pan, 200);
+        self.report(high_explosive(), t + (gun_m + target_m) * RATE / 400, target_m, target_pan, 520, seed + 3);
+    }
+    // A round fired towards the rider. near_: how close it passes, thousandths of loudness.
+    void round(int t, int metres, int pan, int near_, bool heavy, Chance r) {
+        int bullet = metres * RATE / most(420, 800 - metres / 3); int pass_ = r.from(-950, 950);
+        if (near_ > 0) { self.s.put(self.crack_[r.below(self.crack_.len())], t + bullet, near_ * r.from(40, 100) / 100, pass_, 130); }
+        int far_ = metres * RATE / SOUND_SPEED; int loud = self.at(metres) * 13 / 10;
+        if (heavy) { self.s.put(self.maxim[r.below(self.maxim.len())], t + far_, loud * 13 / 10, pan, 260); } else { self.s.put(self.shot[r.below(self.shot.len())], t + far_, loud, pan, 260); }
+    }
+    // A Maxim (MG 08), some 450 to 500 rounds a minute, for so many rounds.
+    void maxim_burst(int t, int rounds, int metres, int pan, int near_, int seed) { Chance r = chance(seed); int gap = r.from(ms(122), ms(133)); for (int i = 0; i < rounds; i += 1) { self.round(t + i * gap + r.from(-90, 90), metres, pan, near_, true, r); } }
+}
+export Battery battery(Stage s) {
+    Wheel w = s.w; List<List<int>> c = new List<List<int>>(); List<List<int>> shot = new List<List<int>>(); List<List<int>> heavy = new List<List<int>>();
+    for (int i = 0; i < 14; i += 1) { c.push(even(crack(w, 300 + i), 900)); shot.push(even(across(w, blast(w, rifle(), 400 + i), 300), 700)); heavy.push(even(across(w, blast(w, heavy_rifle(), 500 + i), 330), 700)); }
+    return new Battery{w: w, s: s, crack_: c, shot: shot, maxim: heavy};
+}

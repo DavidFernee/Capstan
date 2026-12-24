@@ -1,0 +1,30 @@
+# What is documented, and what is not
+
+## The calls
+
+Pitches, rhythms and speeds are read from *Trumpet and Bugle Sounds for the Army* (War Office, 18 May 1914), Part 2,
+Field Calls, I: Mounted Corps, nos. 1 and 3 to 6, pages 55 and 56, in the scan at tradeshouselibrary.org (filed there as 1918).
+The B flat bugle is tuned to A = 452.5, the army's pitch until 1928, so its fundamental is 119.85 Hz.
+
+**It is not established that these calls were sounded at Beersheba.** The accounts consulted say that Bourchier
+"signalled" the charge, and none says how. These are the regulation calls for each order.
+
+## The charge
+
+Trot, then gallop; shrapnel, then shells falling behind as the gunners lost the range; machine-guns on the flank silenced
+by British artillery; rifles and machine-guns in front; trenches jumped, dismounted fighting, and on into the town. From the
+Australian War Memorial, RUSI NSW (*United Service* 68(3), 2017), HistoryNet, and D. W. Cameron, *The Charge*, which has
+the cooees. The Turkish 75 mm Krupps are identified by the captured gun at Deniliquin.
+
+**Judgement, not record:** the compressed time; every distance, shell and burst; the hand bombs; the 13-pounders as
+the guns that answered; the Maxims' rate of fire; the demolitions; and every shouted word, none of which is quoted from an account.
+
+## How it was checked
+
+- **Bugle.** In 100 seeded takes of the calls, all 980 notes were held to within 45 cents. Its harmonics, noise and note
+  shapes were compared with one real recording, the solo trumpet example (Sorohanro) distributed with the librosa project;
+  the recording is not here and no sound is taken from it. A trumpet is not a bugle: this checks for believable brass,
+  not for an instrument of 1917.
+- **Words.** An off-the-shelf speech recogniser, given fifteen phrases to choose from, last scored these out of eight:
+  "forward" 7, "charge" 6, "come on, boys" 6, "come on" 5, "get up" 5, "into 'em" 5, "hurrah" 3.
+- **Guns, horses, men.** Measured for faults, but **not compared with any recording**. They follow from physics and judgement.

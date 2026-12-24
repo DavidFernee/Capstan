@@ -1,0 +1,72 @@
+// Beersheba sound: scene. The charge of the 4th and 12th Light Horse Regiments, dusk, 31 October 1917, heard from the saddle.
+//
+// The ride took some minutes and is told here in under two; the order of things is that of the accounts (see SOURCES.md).
+export const int SCENE_S = 118;
+int at_(int tenths) { return tenths * RATE / 10; }
+// What happens when, for whoever puts pictures to it. Tenths of a second.
+export void cues() {
+    println("  0.0  behind the ridge: wind, horses, the bombardment far off"); println("  7.0  bugle: Forward"); println("  9.5  the line walks"); println(" 17.0  bugle: Trot"); println(" 19.5  the line trots, over the ridge");
+    println(" 30.0  bugle: Gallop"); println(" 33.0  the line gallops"); println(" 37.0  Turkish 75s open: shrapnel, then high explosive, falling farther and farther behind"); println(" 52.0  bugle: Charge"); println(" 55.0  the men begin to yell and cooee");
+    println(" 59.0  Maxims from the hill on the left flank"); println(" 64.0  13-pounders answer; the Maxims stop at 70"); println(" 74.0  rifles and Maxims in front, nearer and nearer"); println(" 90.0  the trenches: the first line jumps, bombs and close rifles"); println("101.0  on into the town"); println("108.0  a demolition in the town"); println("118.0  end");
+}
+export List<int> bugler(Wheel w, int number, int seed) { return even(sound(w, call(number), HIGH_PITCH, seed), 900); }
+export const int HIGH_PITCH = 119853;                              // B flat with A at 452.5, the army's pitch until 1928
+void trumpeter(Stage s, int number, int at, int times, int loud) {
+    // Each time through is played afresh, as a man would.
+    int gap = length_of(call(number)) + ms(310); for (int k = 0; k < times; k += 1) { s.put(bugler(s.w, number, 41 + number + k * 10), at + k * gap, loud, -240, 230); s.put(even(across(s.w, sound(s.w, call(number), HIGH_PITCH * 1003 / 1000, 77 + number + k * 10), 260), 900), at + ms(690) + k * gap, loud * 24 / 100, 820, 320); }
+}
+void wind(Stage s, int loud) {
+    if (s.hush) { return; }
+    for (int side = 0; side < 2; side += 1) {
+        Chance r = chance(61 + side); Filter a = filter(s.w, 320, 9); Filter b = filter(s.w, 1100, 7); Filter slow = filter(s.w, 10, 7); int gust = 0;
+        for (int i = 0; i < s.frames(); i += 1) { int x = r.white(); a.run(x); b.run(x); if ((i & 15) == 0) { slow.run(r.white() / 4); gust = UNIT / 3 + size(slow.lo) * 40; gust = least(gust, UNIT); } int y = mul(a.lo + b.band / 4, gust) / 1000 * loud; if (side == 0) { s.l[i] += y; } else { s.r[i] += y; } }
+    }
+}
+// only: 0 for everything, or one layer: 1 the plain and the far bombardment, 2 horses, 3 bugles, 4 guns, 5 men. The layers add up to the whole,
+// but for the bending of its loudest moments.
+// The rush of air past a rider's ears: nothing at a walk, a roar at the gallop, buffeting, and never the same in both ears.
+void rush(Stage s, List<int> up) {
+    if (s.hush) { return; }
+    for (int side = 0; side < 2; side += 1) {
+        Chance r = chance(171 + side); Filter a = filter(s.w, 210, 8); Filter b = filter(s.w, 640, 7); Filter gust = filter(s.w, 5, 7); Filter flap = filter(s.w, 22, 8); int k = 0; int g = 0;
+        for (int i = up[0]; i < s.frames(); i += 1) {
+            if ((i & 63) == 0) { for (int q = 0; q < 3; q += 1) { if (2 * k + 3 < up.len()) { if (i >= up[2 * k + 2]) { k += 1; } } } g = up[2 * k + 1]; if (2 * k + 3 < up.len()) { g = slide(g, up[2 * k + 3], i - up[2 * k], up[2 * k + 2] - up[2 * k]); } }
+            int x = r.white(); a.run(x); b.run(x); gust.run(r.white()); flap.run(r.white()); int swell = UNIT / 3 + size(gust.lo) * 24 + size(flap.lo) * 9; int y = mul(a.lo * 2 + b.band / 3, least(swell, UNIT * 2)) / 1000 * g; if (side == 0) { s.l[i] += y; } else { s.r[i] += y; }
+        }
+    }
+}
+export Stage charge(Wheel w, int only) {
+    Stage s = stage(w, at_(SCENE_S * 10)); Chance r = chance(1917); s.hush = only > 1; wind(s, 170); Battery g = battery(s);
+    // Allenby's guns on the far side of the town, all afternoon.
+    int t = at_(2); for (int i = 0; i < 90 && t < at_(560); i += 1) { Charge_ c = field_gun(); if (r.below(3) == 0) { c = high_explosive(); } s.put(across(w, blast(w, c, 700 + i), r.from(4200, 6500)), t, r.from(120, 340), r.from(-800, 500), 500); t += ms(r.from(180, 1250)); }
+    // Horses waiting, thirsty.
+    s.hush = only != 0 && only != 2;
+    s.put(even(breath(w, 720, 700, 21), 600), at_(13), 420, 380, 60); s.put(even(neigh(w, 22), 700), at_(36), 210, -560, 300); s.put(even(breath(w, 640, 720, 23), 600), at_(56), 300, -420, 60); s.put(across(w, even(neigh(w, 24), 700), 200), at_(139), 170, 700, 300); s.put(even(breath(w, 560, 700, 25), 600), at_(148), 330, 250, 60);
+    s.hush = only != 0 && only != 3; trumpeter(s, FORWARD, at_(70), 1, 400); trumpeter(s, TROT, at_(170), 1, 420); trumpeter(s, GALLOP, at_(300), 1, 470); trumpeter(s, CHARGE, at_(520), 2, 620);
+    s.hush = only != 0 && only != 2;
+    Gaits q = new Gaits{at: new List<int>(), gait: new List<int>(), stride: new List<int>()};
+    q.at.push(at_(95)); q.gait.push(AT_WALK); q.stride.push(1120); q.at.push(at_(195)); q.gait.push(AT_TROT); q.stride.push(760); q.at.push(at_(325)); q.gait.push(AT_TROT); q.stride.push(660); q.at.push(at_(330)); q.gait.push(AT_GALLOP); q.stride.push(530); q.at.push(at_(560)); q.gait.push(AT_GALLOP); q.stride.push(440); q.at.push(at_(880)); q.gait.push(AT_GALLOP); q.stride.push(425); q.at.push(at_(1180)); q.gait.push(AT_GALLOP); q.stride.push(480);
+    List<int> air = new List<int>(); air.push(at_(195)); air.push(0); air.push(at_(260)); air.push(35); air.push(at_(330)); air.push(60); air.push(at_(420)); air.push(210); air.push(at_(880)); air.push(260); air.push(at_(1080)); air.push(120); air.push(at_(1170)); air.push(0); rush(s, air);
+    // Beside the rider now and then, a horse calls out.
+    s.put(even(neigh(w, 31), 700), at_(395), 190, 620, 160); s.put(even(neigh(w, 32), 700), at_(619), 230, -700, 160); s.put(even(neigh(w, 33), 700), at_(923), 330, 480, 200);
+    Troop h = troop(s); h.horse(q, at_(95), at_(1105), 1, 0, at_(905), 3000);
+    for (int i = 0; i < 46; i += 1) { int m = 3 + i * i / 26 + r.below(3); int pan = r.from(-930, 930); int leap = 0; if (m < 30) { leap = at_(900) + ms(r.from(-500, 1300)); } h.horse(q, at_(95) + ms(r.below(900)), at_(1060) + ms(r.from(-3000, 4000)), m, pan, leap, 3001 + i); }
+    List<int> up = new List<int>(); up.push(at_(100)); up.push(0); up.push(at_(195)); up.push(26); up.push(at_(215)); up.push(80); up.push(at_(325)); up.push(110); up.push(at_(360)); up.push(170); up.push(at_(560)); up.push(230); up.push(at_(880)); up.push(250); up.push(at_(1010)); up.push(240); up.push(at_(1110)); up.push(70); up.push(at_(1170)); up.push(0); h.thunder(up, 65); h.squadrons(q, at_(97), at_(1085), 130, 34, 66);
+    // The field guns. First over and ahead, then the range too long, and the line under it.
+    s.hush = only != 0 && only != 4;
+    g.incoming(at_(384), 2900, -150, 330, -380, true, 5000); g.incoming(at_(405), 2850, 100, 210, 420, true, 5010); g.incoming(at_(431), 2750, -100, 120, -120, true, 5020); g.incoming(at_(447), 2650, 150, 170, 640, false, 5030); g.incoming(at_(468), 2550, -100, 90, -520, true, 5040); g.incoming(at_(484), 2500, 50, 140, 180, false, 5050);
+    g.incoming(at_(507), 2400, 0, 190, -700, true, 5060); g.incoming(at_(548), 2250, 0, 170, 620, false, 5070); g.incoming(at_(567), 2150, 0, 260, -820, true, 5080); g.incoming(at_(601), 2050, 0, 330, 850, false, 5090); g.incoming(at_(633), 1900, 0, 420, -600, true, 5100); g.incoming(at_(683), 1700, 0, 520, 520, false, 5110); g.incoming(at_(727), 1500, 0, 640, -400, false, 5120); g.incoming(at_(779), 1300, 0, 800, 300, false, 5130);
+    // Maxims from the flank, and the answer.
+    g.maxim_burst(at_(585), 22, 1100, -860, 300, 6000); g.maxim_burst(at_(597), 30, 1150, -780, 300, 6001); g.maxim_burst(at_(622), 26, 1050, -870, 360, 6002); g.maxim_burst(at_(640), 34, 1100, -800, 330, 6003); g.maxim_burst(at_(662), 18, 1050, -860, 300, 6004);
+    g.outgoing(at_(636), 900, 650, 1050, -830, 6100); g.outgoing(at_(642), 910, 700, 1100, -760, 6110); g.outgoing(at_(656), 900, 620, 1000, -870, 6120); g.outgoing(at_(661), 905, 690, 1050, -800, 6130); g.outgoing(at_(672), 900, 650, 1040, -850, 6140); g.outgoing(at_(678), 910, 710, 1080, -820, 6150);
+    // The trenches in front: 800 yards, closing at a gallop.
+    for (int i = 0; i < 270; i += 1) { int k = at_(735) + r.below(at_(185)); int metres = most(25, slide(780, 25, k - at_(735), at_(165))); g.round(k, metres, r.from(-700, 700), slide(190, 520, k - at_(735), at_(150)), false, r); }
+    for (int i = 0; i < 9; i += 1) { int k = at_(740) + i * at_(18); int metres = most(60, slide(780, 60, k - at_(735), at_(165))); int side = -420; if ((i & 1) == 1) { side = 480; } g.maxim_burst(k, r.from(8, 20), metres, side, 380, 6200 + i); }
+    for (int i = 0; i < 9; i += 1) { s.pass(even(ricochet(w, 6300 + i), 700), at_(752) + r.below(at_(150)), r.from(120, 260), 40, r.from(-900, 900), r.from(-900, 900), 160); }
+    // Hand to hand.
+    g.report(hand_bomb(), at_(909), 45, -520, 95, 6400); g.report(hand_bomb(), at_(926), 70, 600, 100, 6401); g.report(hand_bomb(), at_(941), 60, -160, 90, 6402); g.report(hand_bomb(), at_(967), 110, 760, 110, 6403);
+    for (int i = 0; i < 60; i += 1) { int k = at_(910) + r.below(r.from(at_(40), at_(150))); g.round(k, r.from(30, 260) + (k - at_(910)) / RATE * 22, r.from(-950, 950), r.below(260), false, r); }
+    s.hush = only != 0 && only != 5; Riders men = riders(s); s.put(even(speak(w, man(7), phrase(6, 330), 92, 122, 84, 7100), 700), at_(58), 260, 130, 160); s.put(even(speak(w, man(7), phrase(2, 420), 96, 142, 92, 7101), 700), at_(508), 420, 130, 160); men.shout(at_(545), at_(600), 5, 200, 7000); men.shout(at_(600), at_(880), 9, 215, 7001); men.shout(at_(880), at_(985), 14, 270, 7002); men.shout(at_(975), at_(1015), 10, 200, 7004); men.shout(at_(985), at_(1090), 5, 150, 7003);
+    s.hush = only != 0 && only != 4; g.report(demolition(), at_(1055), 1000, 120, 900, 6500); g.report(demolition(), at_(1083), 1350, 320, 600, 6501);
+    s.open_air(); s.finish(112, false); s.fade(ms(900), ms(5200)); return s;
+}
