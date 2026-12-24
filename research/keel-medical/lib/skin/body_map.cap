@@ -2,7 +2,11 @@
 // on paper. The figure has no face and no features: it is a place to put marks, not a likeness of anybody.
 // Sites are the fifteen of skin/record. Within a site, across and down run from 0 to 1000: across from the body's right to
 // its left, down from the top of the site to the bottom.
-export Solid mannequin(Atlas a){
+export Solid mannequin(Atlas a){return mannequin_of(a,male_plan());}
+// The figure built to a plan: the trunk follows the build, and the chest wall carries what the plan says is on it. It is
+// still a plain figure with no face and no features. A skin map has to match the body it maps, or a spot is marked in
+// the wrong place.
+export Solid mannequin_of(Atlas a,Plan p){
     Solid s=solid(900,SKIN_);
     s.egg(a.at_(-10,1660,0),a.at_(76,98,72),10);s.limb(a.at_(-20,1560,0),a.size(46),a.at_(-20,1480,0),a.size(54),60);          // head and neck
     s.limb(a.at_(-30,1440,0),a.size(96),a.at_(-40,1180,0),a.size(104),120);s.limb(a.at_(-40,1180,0),a.size(104),a.at_(-20,990,0),a.size(96),120);  // trunk
@@ -15,6 +19,14 @@ export Solid mannequin(Atlas a){
         s.limb(a.at_(-6,930,56*q),a.size(74),a.at_(-20,540,90*q),a.size(50),100);                                               // thigh
         s.limb(a.at_(-20,540,90*q),a.size(50),a.at_(6,120,92*q),a.size(34),80);                                                 // lower leg
         s.limb(a.at_(6,120,92*q),a.size(34),a.at_(-70,40,92*q),a.size(30),60);                                                  // foot
+    }
+    int narrow=1000-fx_clamp(p.frame,0,1000);
+    if(narrow>40){                                                            // hips out, shoulders in, waist drawn in a little
+        s.limb(a.at_(-30,1010,0),a.size(98+narrow*12/1000),a.at_(-10,940,0),a.size(94+narrow*16/1000),110);
+    }
+    if(p.chest>200){
+        int how=fx_clamp(p.chest,0,1000);
+        for(int q=1;q>=-1;q-=2){s.egg(a.at_(-74-how*18/1000,1332,62*q),a.at_(34+how*26/1000,42+how*18/1000,40+how*22/1000),90);}
     }
     s.rough(GRAINED,10,6);return s;
 }
@@ -67,8 +79,9 @@ Spot? aimed(Scan s,Atlas a,BodySite site,BodySide side,int across,int down,int p
 // The figure with every watched spot raised on it. A spot is drawn as wide as it was last measured, but never narrower
 // than least_wide (tenths of a millimetre), because a map is to be read: a four-millimetre spot on a figure a hand high
 // would be a speck. The measured size is in the record, and that is what is compared from visit to visit.
-export List<Solid> body_map(Atlas a,List<Spotted> spots,int least_wide){
-    List<Solid> l=new List<Solid>();Solid m=mannequin(a);l.push(m);
+export List<Solid> body_map(Atlas a,List<Spotted> spots,int least_wide){return body_map_of(a,male_plan(),spots,least_wide);}
+export List<Solid> body_map_of(Atlas a,Plan plan,List<Spotted> spots,int least_wide){
+    List<Solid> l=new List<Solid>();Solid m=mannequin_of(a,plan);l.push(m);
     List<Solid> one=new List<Solid>();one.push(m);Scan s=scan_of(one,new List<Knife>(),spot(-260,-20,-300),spot(220,1850,300),11);
     Solid marks=solid(901,STRAND_);int many=0;
     for(int i=0;i<spots.len();i+=1){

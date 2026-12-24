@@ -82,8 +82,13 @@ export struct Circulation {
 }
 // How much of the haemoglobin holds oxygen, in thousandths, at a pressure in mmHg.
 export int carried(int p){int x=p*p*p+150*p;return x*1000/(x+23400);}
-export Circulation at_rest(){
-    Circulation c=new Circulation{v:new List<int>(6,0),slack:3950*ONE,reflex:1,step:0,beat:877,at_beat:0,rate:70*ONE,tight:ONE,strong:ONE,sense:93*ONE,oxygen_now:0,thin:1<<24,haemoglobin:150,inspired:209,air:760,
+export Circulation at_rest(){return at_rest_holding(5000,150);}
+// A circulation holding so many millilitres of blood, with so many grams of haemoglobin in each litre. The parts keep
+// the shares they have at rest, and what is left over sits slack in the veins, which is where a body keeps it.
+export Circulation at_rest_holding(int millilitres,int haemoglobin){
+    int ml=fx_clamp(millilitres,1500,12000);int share=ml*ONE/5000;
+    Circulation c=new Circulation{v:new List<int>(6,0),slack:0,reflex:1,step:0,beat:877,at_beat:0,rate:70*ONE,tight:ONE,strong:ONE,sense:93*ONE,oxygen_now:0,thin:1<<24,haemoglobin:fx_clamp(haemoglobin,20,220),inspired:209,air:760,
         top:0,low:1<<40,sum:0,full:0,out_:0,n:0,systolic:0,diastolic:0,mean:0,stroke:0,filled:0,lung_top:0,lung_now:0};
-    c.v[LV]=120*ONE;c.v[ARTERIES]=130*ONE;c.v[VEINS]=480*ONE;c.v[RV]=130*ONE;c.v[LUNG_ARTERIES]=70*ONE;c.v[LUNG_VEINS]=120*ONE;return c;
+    c.slack=3950*share;                                                       // share carries the 65536ths, so these are millilitres of it
+    c.v[LV]=120*share;c.v[ARTERIES]=130*share;c.v[VEINS]=480*share;c.v[RV]=130*share;c.v[LUNG_ARTERIES]=70*share;c.v[LUNG_VEINS]=120*share;return c;
 }

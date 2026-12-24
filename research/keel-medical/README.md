@@ -100,7 +100,7 @@ The last two numbers are a band and how many bands, so that a picture can be sha
 
 ## Checked
 
-- Fifty-eight tests in Capstan (`tests/library.cap`): arithmetic, absorption and scattering against the published figures, shapes, hairs, the age rule, the shirt covering everything below its neck, the skin record, the circulation, finding a made-up head again from marks, the skeleton's bones and symmetry, the joints' ranges, the body map's placing of every site on both sides, the mark that never shrinks out of sight, the width and pigment of a patch, and the heart's volumes and arteries, and the whole body at rest, holding its breath, in thin air, after a meal, after losing blood, after drinking, in heat, cold and work; and that every part has its own name and lies where it belongs.
+- Sixty-five tests in Capstan (`tests/library.cap`): arithmetic, absorption and scattering against the published figures, shapes, hairs, the age rule, the shirt covering everything below its neck, the skin record, the circulation, finding a made-up head again from marks, the skeleton's bones and symmetry, the joints' ranges, the body map's placing of every site on both sides, the mark that never shrinks out of sight, the width and pigment of a patch, and the heart's volumes and arteries, and the whole body at rest, holding its breath, in thin air, after a meal, after losing blood, after drinking, in heat, cold and work; and that every part has its own name and lies where it belongs.
 - At rest the body settles at 93 mmHg of oxygen and 39 of carbon dioxide, 13 breaths a minute of 480 ml, glucose at 5.0 mmol/l, a core of 36.8 °C and a skin of 31.9 °C; 75 g of sugar peaks at 9.3 mmol/l after half an hour and is back under 5 by two hours; at 500 W of work the core reaches 37.5 °C with the skin at 36.5 and 260 g of sweat an hour. The circulation settles at 111/74 mmHg, 68 beats and 5.3 litres a minute, inside the ordinary ranges the test sets. After losing 900 ml it settles at 86/71 and 109 beats. Its strengths were chosen to give a normal rest, so that is not evidence that it is right about anything else.
 - Blood is neither made nor lost, to the last bit.
 - The C-free native build and the C build draw the same picture to the byte.
@@ -160,6 +160,37 @@ asked for two hundred degrees bends as far as a knee bends and no further, and a
 refused altogether. Joints are taken from the far end inwards, so a thigh carries a bent knee with it. `anatomy skeleton
 30 6 W H SAMPLES BAND BANDS seated` draws it. The joint heights are fractions of stature after Drillis and Contini
 (1966); they are where a joint is, near enough to bend a drawing, not where a surgeon would cut.
+
+## Bodies, and why there is no sex in this library
+
+A sex would be one number standing for several facts that vary on their own: which gonads a body has, which inner ducts,
+how it is built, and which published reference ranges its blood, lungs and kidneys should be read against. Those come
+apart in intersex bodies, and in anyone after a hysterectomy or an orchiectomy, and in anyone on hormones for long
+enough. So `lib/human/plan.cap` holds a **plan** — what is there, and which ranges to read it against — and the two
+usual bodies are two settings of it among others.
+
+![three bodies built to three plans](bodies.jpg)
+
+`person_of(height, weight, plan, looks)` is the front door. What the plan decides:
+
+| | the plan says | what follows |
+|---|---|---|
+| Organs | gonads, uterus, tubes, prostate, seminal vesicles | `holds()` decides which parts the atlas builds at all |
+| Build | `frame`, 0 to 1000 | the pelvis widens and the shoulder girdle narrows, each limb carried out with the joint it hangs from |
+| Chest | `chest`, 0 to 1000 | breast tissue in the atlas, and the shape of the figure a skin map is drawn on |
+| Ranges | female or male | blood 65 or 75 ml a kilogram, haemoglobin 135 or 150 g/l, the air left in the lungs after a quiet breath out, what the kidneys filter, the water between the cells, the heat made at rest, and which joint ranges `skeleton/pose` clamps to |
+
+`anatomy man|woman|third ...` draws them. The third is one intersex body given as an example, so that the model can be
+seen to need no special case for it: complete androgen insensitivity, which is 46,XY with testes that have not
+descended, no uterus, tubes or prostate, a female-typical build, and female reference ranges for most of what these
+twins work out. It is one condition among many and stands for none of the others. It was written from the general
+clinical picture and checked by nobody.
+
+The outside of the body is not modelled, for any plan. That was left for David to decide rather than settled here.
+
+What is weak: the difference between one pelvis and another is greater than a widening and shaped differently — the
+opening, the angle below it, the set of the hips — and none of that is here. It is enough to tell two builds apart in a
+picture and not enough for anything that turns on a measurement. The skull is the same whatever the plan.
 
 ## Known limits
 

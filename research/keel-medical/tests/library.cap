@@ -294,3 +294,75 @@ test "a standing body is the body as it was built" {
     List<int> b=span_(s[0]);List<int> c=span_(a.parts[0].shape);
     for(int k=0;k<6;k+=1){assert(b[k]==c[k]);}
 }
+test "a solid grown about a place is the same solid, larger, and the place it grew about has not moved" {
+    Solid a=odd_shape();Solid b=grown_(a,spot(0,0,0),2048);
+    List<int> p=span_(a);List<int> q=span_(b);
+    for(int k=0;k<3;k+=1){assert(fx_abs((q[k+3]-q[k])-2*(p[k+3]-p[k]))<=2);}                 // twice as wide in every direction
+    Solid c=grown_(a,spot(0,0,0),1024);int same=0;
+    for(int i=0;i<a.lumps.len();i+=1){if(a.lumps[i]==c.lumps[i]){same+=1;}}
+    assert(same==a.lumps.len());                                                             // growing by nothing changes nothing
+    Solid ball=solid(3,MUSCLE);ball.egg(spot(200,0,0),spot(40,40,40),0);
+    Solid big=grown_(ball,spot(200,0,0),1536);
+    assert(big.lumps[3]==ball.lumps[3]&&big.lumps[4]==ball.lumps[4]&&big.lumps[5]==ball.lumps[5]);
+    assert(fx_abs(big.lumps[6]-ball.lumps[6]*3/2)<=2);
+}
+test "a solid carried bodily keeps its shape and arrives where it was sent" {
+    Solid a=odd_shape();Solid b=moved_(a,spot(130,-40,25));
+    List<int> p=span_(a);List<int> q=span_(b);
+    assert(fx_abs((q[0]-p[0])-13)<=1&&fx_abs((q[1]-p[1])+4)<=1&&fx_abs((q[2]-p[2])-2)<=1);   // thirteen millimetres, four down, two and a half across
+    for(int k=0;k<3;k+=1){assert(fx_abs((q[k+3]-q[k])-(p[k+3]-p[k]))<=1);}                    // and it is the size it was
+}
+test "the lungs fill and the diaphragm goes down with the breath" {
+    Patient p=grown_man(1750);
+    List<Solid> out_=p.breathing_at(0);List<Solid> in_=p.breathing_at(400);
+    int lungs=0;int fell=0;
+    for(int i=0;i<p.many();i+=1){
+        Entry e=p.atlas_().parts[i];List<int> a=span_(out_[i]);List<int> b=span_(in_[i]);
+        if(e.shape.tissue==LUNG){lungs+=1;assert(b[4]-b[1]>a[4]-a[1]);assert(b[1]<a[1]);}      // taller, and grown downwards
+        if(e.name=="diaphragm"){fell+=1;assert(b[1]<a[1]&&b[4]<a[4]);}
+    }
+    assert(lungs==5&&fell==1);
+}
+test "a solid pulled out one way only is wider that way and the same the others" {
+    Solid a=odd_shape();Solid b=stretched(a,spot(0,0,0),1024,1024,1536);
+    List<int> p=span_(a);List<int> q=span_(b);
+    assert(fx_abs((q[5]-q[2])*2-(p[5]-p[2])*3)<=4);                            // half as wide again across
+    assert(fx_abs((q[3]-q[0])-(p[3]-p[0]))<=3);                                // and the same from front to back
+}
+// A body plan: what a body holds, and which ranges to read it against. See human/plan.
+test "which organs a body has follows the plan, not a sex" {
+    Patient m=person_of(1750,70,male_plan(),plain_looks(grown_up(40),35));
+    Patient f=person_of(1750,70,female_plan(),plain_looks(grown_up(40),35));
+    Patient x=person_of(1750,70,unresponsive_plan(),plain_looks(grown_up(40),35));
+    assert(seen_names(m.names_of(System.Reproductive))>0);
+    assert(has_part(m,"prostate")&&has_part(m,"left testis")&&!has_part(m,"uterus")&&!has_part(m,"left ovary"));
+    assert(has_part(f,"uterus")&&has_part(f,"cervix")&&has_part(f,"left ovary")&&has_part(f,"right fallopian tube"));
+    assert(!has_part(f,"prostate")&&!has_part(f,"left testis"));
+    // The third body is neither of those two lists: testes, no ducts of either kind. No special case made it so.
+    assert(has_part(x,"left testis")&&!has_part(x,"uterus")&&!has_part(x,"prostate")&&!has_part(x,"left seminal vesicle"));
+    assert(has_part(f,"left breast")&&has_part(x,"left breast")&&!has_part(m,"left breast"));
+}
+bool has_part(Patient p,string name){if(let e=p.part_named(name)){return named(e.system)!="";}return false;}
+test "the twins are read against the ranges the plan names, and scale with the body" {
+    Patient m=person_of(1750,70,male_plan(),plain_looks(grown_up(40),35));
+    Patient f=person_of(1750,70,female_plan(),plain_looks(grown_up(40),35));
+    Patient x=person_of(1750,70,unresponsive_plan(),plain_looks(grown_up(40),35));
+    int bm=m.twin().blood.total()/ONE;int bf=f.twin().blood.total()/ONE;int bx=x.twin().blood.total()/ONE;
+    assert(bm>bf);assert(fx_abs(bx-bf)<=20);                                   // the third reads against the same ranges as the second
+    assert(fx_abs(bm-75*70)<=250&&fx_abs(bf-65*70)<=250);                      // and the figures are the usual millilitres a kilogram
+    assert(m.twin().lungs.holds(0)>f.twin().lungs.holds(0));
+    Patient big=person_of(1750,100,male_plan(),plain_looks(grown_up(40),35));
+    assert(big.twin().blood.total()/ONE>bm);                                   // a heavier body holds more blood
+}
+test "the build widens the pelvis and narrows the shoulders, and the legs go with the hips" {
+    Patient m=person_of(1750,70,male_plan(),plain_looks(grown_up(40),35));
+    Patient f=person_of(1750,70,female_plan(),plain_looks(grown_up(40),35));
+    List<int> hm=span_(named_shape(m,"left hip bone"));List<int> hf=span_(named_shape(f,"left hip bone"));
+    assert(hf[5]>hm[5]);
+    List<int> cm=span_(named_shape(m,"left collarbone"));List<int> cf=span_(named_shape(f,"left collarbone"));
+    assert(cf[5]<cm[5]);
+    List<int> fm=span_(named_shape(m,"left femur"));List<int> ff=span_(named_shape(f,"left femur"));
+    assert((ff[2]+ff[5])/2>(fm[2]+fm[5])/2);                                   // the thigh bone is carried out with its joint
+    assert(fx_abs((ff[4]-ff[1])-(fm[4]-fm[1]))<=4);                            // and is the length it was
+}
+Solid named_shape(Patient p,string name){if(let e=p.part_named(name)){if(named(e.system)!=""){return e.shape;}}return solid(0,BONE);}

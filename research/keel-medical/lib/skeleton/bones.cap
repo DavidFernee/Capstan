@@ -152,7 +152,35 @@ void skull_(Atlas a){
         for(int i=0;i<16;i+=1){int k=i-8;int m=k;if(k>=0){m=k+1;}int e=fx_abs(m);int z=(e*8-4)*fx_sign(m);if(e>4){z=(28+(e-4)*4)*fx_sign(m);}int x=-88+e*e*8/10;if(e>4){x=-75+(e-4)*9;}int wide=38;if(e>5){wide=50;}int ty=y-63+up*7;t.slab(spot(a.at_(x,0,0).x,a.at_(0,ty,0).y,a.at_(0,0,z).z),spot(a.fine(32+e*2),a.fine(48-e*2),a.fine(wide)),0,0,0,a.fine(14),3);}}
 }
 int fx_sign(int v){if(v<0){return -1;}return 1;}
-export Atlas skeleton_of(int tall){
+export Atlas skeleton_of(int tall){return built_to(tall,male_plan());}
+// The skeleton built to a plan. The bones are laid the same way whatever the plan, and the build then widens the pelvis
+// and narrows the shoulder girdle, or the other way about, carrying each limb with the joint it hangs from. The
+// difference between one pelvis and another is greater than this, and shaped differently — the opening, the angle below
+// it, the set of the hips — and none of that is here. It is enough to tell two builds apart in a picture, and not enough
+// for anything that turns on a measurement.
+export Atlas built_to(int tall,Plan p){
     Atlas a=atlas(tall);skull_(a);for(int i=0;i<SPINE;i+=1){vertebra(a,i);if(i>0){disc(a,i);}}sacrum(a);sternum(a);
-    for(int q=1;q>=-1;q-=2){for(int i=0;i<12;i+=1){rib(a,i,q);}arm(a,q);leg(a,q);}return a;
+    for(int q=1;q>=-1;q-=2){for(int i=0;i<12;i+=1){rib(a,i,q);}arm(a,q);leg(a,q);}
+    int narrow=1000-fx_clamp(p.frame,0,1000);                                 // how far from the broader-shouldered build
+    if(narrow<=40){return a;}
+    int hips=1024+narrow*92/1000;int shoulders=1024-narrow*54/1000;int chest=1024-narrow*40/1000;
+    int hip_y=a.at_(0,968,0).y/10;                                            // about the height of the hip joints, millimetres
+    for(int i=0;i<a.many();i+=1){
+        Entry e=a.parts[i];List<int> b=span_(e.shape);int mid=(b[1]+b[4])/2;
+        if(e.name=="sacrum"||ends_with_(e.name,"hip bone")){a.parts[i].shape=stretched(e.shape,spot(0,hip_y*10,0),1024,1024,hips);}
+        else if(ends_with_(e.name,"collarbone")||ends_with_(e.name,"shoulder blade")){a.parts[i].shape=stretched(e.shape,spot(0,0,0),1024,1024,shoulders);}
+        else if(ends_with_(e.name,"rib")||e.name=="breastbone"||ends_with_(e.name,"costal cartilage")){a.parts[i].shape=stretched(e.shape,spot(0,0,0),1024,1024,chest);}
+        else if(mid<hip_y&&fx_abs((b[2]+b[5])/2)>a.at_(0,0,20).z/10){          // a leg: carried out with the hip it hangs from
+            int by=(b[2]+b[5])/2*(hips-1024)/1024;a.parts[i].shape=moved_(e.shape,spot(0,0,by*10));
+        }
+        else if(mid>hip_y&&fx_abs((b[2]+b[5])/2)>a.at_(0,0,150).z/10){         // an arm, likewise with the shoulder
+            int by=(b[2]+b[5])/2*(shoulders-1024)/1024;a.parts[i].shape=moved_(e.shape,spot(0,0,by*10));
+        }
+    }
+    return a;
+}
+// Whether a name ends in another, so that "left hip bone" and "right hip bone" are both hip bones.
+export bool ends_with_(string name,string tail){
+    if(tail.len()>name.len()){return false;}
+    return name.slice(name.len()-tail.len(),name.len())==tail;
 }
