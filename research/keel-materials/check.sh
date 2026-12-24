@@ -43,6 +43,10 @@ make_ squall_checks $MORE $PROOF "$N/programs/squall_checks.cap"
 "$N/build/squall_checks" || bad=1
 short=$(bytes squall_checks short); long=$(bytes squall_checks long)
 if [ -n "$short" ] && [ "$short" = "$long" ]; then echo "PASS: a ship rolled for 1,000 steps and 100,000: the same $short bytes allocated"; else echo "FAIL: 1,000 steps allocate '$short' bytes and 100,000 '$long'"; bad=1; fi
+make_ crew_checks $MORE $PROOF "$N/programs/crew_checks.cap"
+"$N/build/crew_checks" || bad=1
+short=$(bytes crew_checks short); long=$(bytes crew_checks long)
+if [ -n "$short" ] && [ "$short" = "$long" ]; then echo "PASS: a crewed ship for 1,000 steps and 100,000: the same $short bytes allocated"; else echo "FAIL: 1,000 steps allocate '$short' bytes and 100,000 '$long'"; bad=1; fi
 make_ marks_checks $MARKS $PROOF "$N/programs/marks_checks.cap"
 "$N/build/marks_checks" || bad=1
 short=$(bytes marks_checks short); long=$(bytes marks_checks long)

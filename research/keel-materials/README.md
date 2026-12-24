@@ -298,7 +298,7 @@ An `Afloat` is a ship by her weight, stiffness, sail and the angle at which the 
 
 - **A sound mast outlasts the ship.** It never passes about 80% of its strength before her hatches go under, however much or little sail she carries, because what loads the mast is what it takes to lean her. Reefed to half her sail she stands 53 knots, and to a quarter 77.
 - **A rotten one does not.** It breaks in some 22 knots, an ordinary sailing breeze.
-- **Held against a real ship.** The [*Pride of Baltimore II*](https://www.academia.edu/9113461/), a topsail schooner of 186 tons, was measured at sea: her wind in knots, squared, over her lean in degrees came to 23 with nearly all sail set and 28 to 29 with less. This gives 32 for the *Enterprize*. Two different ships, so it shows only that the sort of answer is right. 28 knots was enough to bring the *Pride* to her greatest righting force; here it takes 38.
+- **Held against a real ship.** The [*Pride of Baltimore II*](https://www.academia.edu/9113461/), a topsail schooner of 186 tons, was measured at sea: her wind in knots, squared, over her lean in degrees came to 23 with nearly all sail set and 28 to 29 with less. This gives 32 for the *Enterprize*. Two different ships, so it shows only that the sort of answer is right; the *Concordia*, below, is a proper test. 28 knots was enough to bring the *Pride* to her greatest righting force; here it takes 38.
 - **ASSUMED:** her metacentric height, 0.9 m, the figure that `research/keel-physics` assumes too; the middle of her sail 7.5 m above the middle of her side; hatches under at 45 degrees; a plain half wave for what rights her; 400 kg aloft; and all the sizes of the stage before. At 0.7 m of metacentric height the 38 knots become 33, and at 1.2 m, 44. Her stability book would settle most of this.
 - **Published:** how the push falls as she leans (Wolfson Unit, wind tunnel), and 1.54 for the side push of the wind, used for the *Pride*.
 - **Left out:** gusts, which the [Canadian rules for sail training ships](https://tc.gc.ca/eng/marinesafety/tp-tp13313-section-3-1955.htm) (seen in a search extract) say can tip a ship twice as hard as the steady wind; waves; rolling; water on deck; ballast that shifts.
@@ -334,6 +334,37 @@ A `Swaying` is the ship of the stage before, moving: `step(wind, slope, seconds)
 - **ASSUMED:** all that the stage before assumes. The rule for her time to roll is fitted to big ships.
 - **Left out:** the crew letting the sheets fly, the ship turning to or from the wind, water on deck or below, her sails or mast carrying away, and waves that break.
 - **Not for deciding whether a real ship is safe, or how long anyone has.**
+
+## Stage 4j: the crew, and a real loss (`lib/crew.cap`)
+
+**Held against the *Concordia*.** The Canadian sail training ship was knocked down by a squall on 17 February 2010. [The official report](https://barbadosmaritime.org/wp-content/uploads/2020/01/Concordia.pdf) gives her weight, metacentric height, list, sail set and the angle of her greatest righting force. Those went into `heel.cap` as they stood; nothing was changed to suit.
+
+| | `heel.cap` | The report |
+|---|---|---|
+| Wind that holds her at 10 degrees | 14.7 knots | seen in up to 18 to 20; reckoned 12 to 16 |
+| At 23 degrees | 25 | filmed in 22 to 23 |
+| The wind she could not stand | 34.6 | reckoned 27 to 37 |
+
+- **The shape alone** needs no guess. By the report's own table, the wind that holds her at 8, 38 and 43 degrees over the wind at 28: out by 2.6% at the worst. At 63 degrees, where she was already lost, by 8%.
+- **One figure is ASSUMED:** 14 m from the middle of her side to the middle of her sail. At 12 m the 25 knots become 27, and at 16 m, 23.4. The report itself allows a spread of a third in the push of the wind.
+- This tests the leaning, not the timing: she stood at 23 degrees for two or three minutes before the last gust.
+
+**The crew.** A `Crewed` ship lets her sheets fly, turns into the wind, or both, so long after the squall strikes. `can_wait` is the longest they may leave it. For one like the *Enterprize*, all sail set in 15 knots:
+
+| Squall, knots | Rises in 5 seconds: let fly | Turn to the wind | Rises in 20 seconds: let fly | Turn to the wind |
+|---|---|---|---|---|
+| 40 | 3.6 s | too late | 14.9 s | 13.3 s |
+| 50 | 1.8 s | too late | 10.6 s | 7.9 s |
+| 60 | 0.9 s | too late | 8.1 s | 4.9 s |
+| 80 | too late | too late | 5.5 s | 1.5 s |
+
+- **With a sudden squall nobody is quick enough.** With one that takes 20 seconds to build there is time, if someone is standing by the sheets. How fast the sheets run matters as much as when: at 60 knots, 2 seconds instead of 4 doubles the time to act, and 8 leaves none.
+- Doing both is no better than letting fly, because loose sails have already lost nearly all their push.
+- **Checked** against the same case worked out separately in finer steps: the longest wait within 2%, the lean within 1%.
+- **Measured:** the drag of flogging sails, 0.2, in a wind tunnel, head to wind.
+- **ASSUMED:** 4 seconds for the sheets to run; 3 degrees of turn a second, which is brisk, from 60 degrees off the bow; no turning until the crew act; booms in the water at 35 degrees, after which nothing more runs; and all that the stages before assume of her.
+- **Left out:** flogging sails striking people or carrying away, square sails, which cannot be let fly like this, and what the ship does once she is head to wind.
+- **Not for deciding what a real crew should do, or how long they have.**
 
 ## Stage 5: marks to be drawn (`lib/marks.cap`), and a demonstration
 

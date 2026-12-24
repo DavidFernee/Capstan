@@ -1,0 +1,1 @@
+- Research prototype: Keel's leaning ship is tested against the loss of the Concordia in 2010, and a crew can let the sheets fly or turn into the wind, with the longest they can wait.

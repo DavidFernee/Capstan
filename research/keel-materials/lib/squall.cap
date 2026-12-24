@@ -19,7 +19,7 @@ export struct Swaying {
     int blows_(int wind){int felt=q_clamp(wind,0,q_int(1000))-q_mul(q_mul(self.turning,4685083),q_clamp(self.ship.arm,0,q_int(1000)));int m=q_min(self.ship.tips(q_abs(felt),q_abs(self.lean)),q_int(1000000000));if(felt<0){return -m;}return m;}
     // One step in this wind, on a sea that slopes so many degrees up to windward: 0 for flat.
     void step(int wind,int slope,int seconds){int dt=q_clamp(seconds,0,Q_ONE/10);int top=q_int(1000000000);int back=q_clamp(self.rights_(self.lean-q_clamp(slope,-q_int(60),q_int(60))),-top,top);
-        int drag=up(lg(self.stills)+lg(q_mul(q_abs(self.turning),4685083)));if(self.turning<0){drag=-drag;}int all_=self.blows_(wind)-back-q_clamp(drag,-top,top);
+        int drag=up(lg(self.stills)+lg(q_mul(q_abs(self.turning),4685083)));if(self.turning<0){drag=-drag;}int all_=self.blows_(wind)+q_min(self.ship.burdens(q_abs(self.lean)),top)-back-q_clamp(drag,-top,top);
         // Moment over inertia, turned into degrees; as a logarithm, so that no ship is too great or small.
         int a=q_min(up(lg(q_abs(all_))-lg(self.inertia)+1086687651),q_int(10000));if(all_<0){a=-a;}
         self.turning=q_clamp(self.turning+q_mul(a,dt),-q_int(720),q_int(720));self.lean=q_clamp(self.lean+q_mul(self.turning,dt),-q_int(180),q_int(180));if(q_abs(self.lean)>=self.ship.floods_at){self.lost=true;}} }
