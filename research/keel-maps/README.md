@@ -27,3 +27,5 @@ Two games on one page. **Ride with the Light Horse** is one trooper's war in the
 **Found on the way:** the HTML checker cannot follow `<select>`, so the page script makes that one control.
 
 Positions are reconstructed from published histories. Strengths in the game are rough steps. No badge, insignia or existing artwork is copied. Map lettering is DejaVu Serif, cut down to Latin (`fonts/`, with its licence).
+
+**Good Friday, 1915.** `wazza.cap` is a street in Cairo on 2 April 1915, played on foot with nothing to press: people speak as he comes up to them, and stopping beside a thing is how he does it. Its head says what is from the record and what is made up. `floor_at` tells which of several floors is underfoot, so the three flights of stairs are climbed. `field/bake_cairo.cap` builds the street, the stairs and the room, with the furniture of `research/keel-furniture` (#1248); `field/bake_piano.cap` makes the hymn, the fall, the fire and the crowd. `wazza_checks.cap` follows the corporal up and down again.

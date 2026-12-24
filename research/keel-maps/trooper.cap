@@ -35,7 +35,7 @@ const int S_FALL = 7; const int S_STRIKE = 8; const int S_BUGLE = 9; const int S
 export const int NO_HORSE = -1;
 
 export struct Ride {
-    int mode;                  // 0 nowhere, 1 a battle, 2 the depot
+    int mode;                  // 0 nowhere, 1 a battle, 2 the depot, 3 a street in Cairo (wazza.cap)
     int x; int z; int high; int up;       // up: mm a second
     int angle; int look; int tip;         // look: head turned from the horse, or 0 on foot; tip: head raised
     int speed; int phase; int mounted; int horse;
@@ -43,7 +43,8 @@ export struct Ride {
     int trust; int shod;                  // earned at the depot
     int ms; int state; int since;         // state: 0 going on, 1 falling from a horse, 2 over
     int swing; int downed; int crossed; int end_; int word; int until; int shaken;
-    int seed; int works; int town; int broken; int over_line; int met; int asked; int watered; int offered; int began; int unhorsed; int true_; int fed; int called; int cheek;
+    int seed; int works; int town; int broken; int over_line; int met; int asked; int watered; int offered; int began; int unhorsed; int true_; int fed; int called; int cheek; int act; int act_at; int upstairs; int played;       // the last four, and city, are wazza.cap's
+    List<int> city;
     List<int> mate; List<int> foe; List<int> shell; List<int> puff; List<int> heard; List<int> view;      // heard and view begin with how many
     int puffed;
     int roll_(int n) { self.seed = (self.seed * 1103515245 + 12345) & 0x7FFFFFFF; return (self.seed >> 8) % n; }
@@ -68,7 +69,7 @@ export struct Ride {
 List<int> noughts(int n) { List<int> l = new List<int>(); for (int i = 0; i < n; i += 1) { l.push(0); } return l; }
 export Ride ride_() {
     return new Ride{ mode: 0, x: 0, z: 0, high: 0, up: 0, angle: 0, look: 0, tip: 0, speed: 0, phase: 0, mounted: 0, horse: NO_HORSE, wind: 1000, sound_: 3, hurt: 3, trust: 0, shod: 0,
-        ms: 0, state: 0, since: 0, swing: 0, downed: 0, crossed: 0, end_: 0, word: 0, until: 0, shaken: 0, seed: 1, works: 0, town: 0, broken: 0, over_line: 0, met: 0, asked: 0, watered: 0, offered: 0, began: 0, unhorsed: 0, true_: 0, fed: 0, called: 0, cheek: 0,
+        ms: 0, state: 0, since: 0, swing: 0, downed: 0, crossed: 0, end_: 0, word: 0, until: 0, shaken: 0, seed: 1, works: 0, town: 0, broken: 0, over_line: 0, met: 0, asked: 0, watered: 0, offered: 0, began: 0, unhorsed: 0, true_: 0, fed: 0, called: 0, cheek: 0, act: 0, act_at: 0, upstairs: 0, played: 0, city: noughts(16),
         mate: noughts(MATES * M), foe: noughts(FOES * F_), shell: noughts(SHELLS * 5), puff: noughts(PUFFS * PF), heard: noughts(1 + 24 * 3), view: noughts(1 + VIEWS * V_), puffed: 0 };
 }
 
@@ -163,7 +164,7 @@ int stride_on(int phase, int speed) {
 
 // ---- what there is to draw ----------------------------------------------------------------------------------------
 // A model is a number here; its name is what the baked file calls it. Those with a far form have it one place on.
-export const int MODELS = 200;
+export const int MODELS = 215;
 const int H_HALT = 0; const int H_WALK = 4; const int H_CANTER = 20; const int H_GALLOP = 40;         // others' horses, near and far
 const int O_HALT = 64; const int O_WALK = 66; const int O_CANTER = 74; const int O_GALLOP = 84;        // mine
 const int RIDER = 96; const int CHARGER = 102; const int AIM = 108; const int RUN = 112;
@@ -181,6 +182,12 @@ export string model_name(int i) {
     if (i == 122) { return "trooper"; } if (i == 123) { return "trooper far"; } if (i == 124) { return "farrier"; } if (i == 125) { return "farrier far"; } if (i == 126) { return "sentry"; } if (i == 127) { return "sentry far"; } if (i == 128) { return "major seated"; } if (i == 129) { return "major seated far"; }
     if (i == 130) { return "camp tents"; } if (i == 131) { return "camp yards"; } if (i == 132) { return "camp water"; } if (i == 133) { return "camp stores"; } if (i == 134) { return "camp smithy"; } if (i == 135) { return "camp railway"; } if (i == 136) { return "camp canal"; } if (i == 137) { return "camp lines"; } if (i == 138) { return "trench 0"; } if (i == 139) { return "trench 1"; }
     if (i >= 140 && i < 164) { return $"of the twelve {(i - 140) / 2} {(i - 140) % 2}"; }
+    if (i >= 164 && i < 168) { return $"cairo street {i - 164}"; }
+    if (i >= 168 && i < 174) { if (i == 168) { return "cairo room"; } if (i == 169) { return "cairo heap"; } if (i == 170) { return "cairo litter"; } if (i == 171) { return "cairo piano"; } if (i == 172) { return "cairo wreck"; } return "cairo chair"; }
+    if (i >= 174 && i < 190) { string far = ""; if (i % 2 == 1) { far = " far"; } if (i < 186) { return $"crowd {(i - 174) / 2}" + far; } if (i < 188) { return "picket" + far; } return "cairo officer" + far; }
+    if (i >= 190 && i < 193) { return $"gang {i - 190}"; } if (i == 193) { return "hurt"; }
+    if (i >= 200 && i < 208) { return $"lead walk {i - 200}"; } if (i == 208) { return "lead halt"; } if (i >= 209 && i < 212) { return $"lead beckon {i - 209}"; } if (i == 212) { return "lead stoop"; } if (i == 213) { return "cairo stairs"; } if (i == 214) { return "cairo skyline"; }
+    if (i >= 194 && i < 200) { string far = ""; if (i % 2 == 1) { far = " far"; } if (i < 196) { return "keeper" + far; } if (i < 198) { return "porter" + far; } return "woman" + far; }
     return "";
 }
 int horse_model(int pace, int f, bool far) {
@@ -620,6 +627,7 @@ void mounted_man(Ride r, int x, int y, int z, int angle, int speed, int phase, i
     int sx = seat_x(p, f); int m = RIDER + who * 2 + k; if (charge == 1) { m = CHARGER + who * 2 + k; }
     r.show(m, x + sx * cosine(angle) / 16384, y + seat_y(p, f), z - sx * sine(angle) / 16384, angle, seat_tip(p, f) * 2 / 3, 0, 0);
 }
+export void rider_on(Ride r, int x, int z, int angle, int speed, int phase, int i) { mounted_man(r, x, 0, z, angle, speed, phase, i % 3, numbers("0 1 5 0 2 1")[i % 6], 0, size_(x - r.x) > 16000); }
 export void scene_of(Ride r) {
     r.view[0] = 0;
     if (r.mode == 1) {

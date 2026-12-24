@@ -100,6 +100,7 @@ const text = () => new TextDecoder().decode(new Uint8Array(E.memory.buffer, E.f_
 const talk = (w, a) => { E.f_say(w, a); return text(); };
 function ride(u) { const p = u < 0 ? -1 : at(5, u); FIELD.go(E, talk, () => E.f_out(u, seed()), ['riders.json', 'depot.json', 'town.json'], guard(how => { if (how === 'done') E.f_done(p); else E.f_quit(); show(); })); }
 function depot() { FIELD.go(E, talk, () => E.f_camp(seed()), ['riders.json', 'depot.json', 'twelve.json'], guard(() => { E.f_left(); show(); })); }
+function cairo() { FIELD.go(E, talk, () => E.f_cairo(seed()), ['cairo.json'], guard(() => { E.f_quit(); show(); }), 'riders.json'); }
 const readNews = () => Array.from({ length: at(8, 3) }, (_, i) => say(3, i)).filter(Boolean);
 
 guard(async () => {
@@ -116,7 +117,7 @@ guard(async () => {
   $('go').onclick = guard(() => { E.w_go(); told = readNews(); word = ''; mask = over() ? 0 : free(chosen); show(); $('date').scrollIntoView({ block: 'nearest' }); });
   let sure = 0; const again = () => { E.w_new(seed()); told = []; word = ''; chosen = 6; mask = free(6); show(); };
   $('again').onclick = guard(() => { if (Date.now() - sure < 4000) { sure = 0; $('again').textContent = 'Start a new war'; again(); } else { sure = Date.now(); $('again').textContent = 'Press again to abandon this one'; setTimeout(() => { $('again').textContent = 'Start a new war'; }, 4000); } });
-  $('endb').onclick = guard(again); $('depot').onclick = guard(depot);
+  $('endb').onclick = guard(again); $('depot').onclick = guard(depot); $('cairo').disabled = false; $('cairo').onclick = guard(cairo);
   mask = over() ? 0 : free(chosen); $('wait').hidden = true; $('table').hidden = false; show();
 })().catch(x => { $('wait').textContent = 'The game could not start in this browser. The campaign and battle maps still work.'; console.error(x); });
 }

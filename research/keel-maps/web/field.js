@@ -6,11 +6,11 @@ let E, say, gl, prog, shade, sky, dust, models = {}, names = [], lots = null, pa
 
 // ---- shaders ----
 const GRADE = `
-vec3 grade(vec3 c,vec2 at){ c*=1.12+dusk*.42; c=c*(1.+c*.12)/(1.+c); c=pow(c,vec3(.4545)); c=clamp((c-.5)*1.32+.485,0.,1.); float l=dot(c,vec3(.35,.5,.15)); vec3 s=mix(vec3(.10,.065,.04),vec3(.97,.90,.74),smoothstep(0.,1.,l)); c=mix(c,s,.6);
+vec3 grade(vec3 c,vec2 at){ c*=1.12+dusk*.42; c=c*(1.+c*.12)/(1.+c); c=pow(c,vec3(.4545)); c=clamp((c-.5)*1.32+.485,0.,1.); float l=dot(c,vec3(.35,.5,.15)); vec3 s=mix(vec3(.10,.065,.04),vec3(.97,.90,.74),smoothstep(0.,1.,l)); c=mix(c,s,.6-eve*.3);
  float g=fract(sin(dot(floor(at)+fract(clock*7.),vec2(12.9898,78.233)))*43758.5453); return c+(g-.5)*.045; }
-vec3 air(vec3 d){ float h=max(d.y,0.); vec3 c=mix(vec3(.80,.66,.47),vec3(.33,.36,.38),pow(h,.42)); float s=max(dot(d,sun),0.); return c+vec3(1.,.72,.42)*(pow(s,7.)*.32+pow(s,260.)*2.6); }`;
+vec3 air(vec3 d){ float h=max(d.y,0.); vec3 c=mix(vec3(.80,.66,.47),vec3(.33,.36,.38),pow(h,.42)); float s=max(dot(d,sun),0.); if(eve>.5) return mix(vec3(.17,.105,.062),vec3(.022,.030,.050),pow(h,.36)); return c+vec3(1.,.72,.42)*(pow(s,7.)*.32+pow(s,260.)*2.6); }`;
 const HEAD = `#version 300 es
-precision highp float; uniform vec3 sun; uniform float clock; uniform float dusk;`;
+precision highp float; uniform vec3 sun; uniform float clock; uniform float dusk; uniform float eve; uniform vec4 fires[2];`;
 const VS = HEAD + `
 layout(location=0) in vec3 pos; layout(location=1) in vec2 way; layout(location=2) in vec3 rgb; layout(location=3) in float mat; layout(location=4) in vec4 at; layout(location=5) in vec4 how;
 uniform mat4 view, light; uniform float unit; out vec3 p,n,c; flat out float m,coat; out vec4 lp; out vec3 q;
@@ -19,9 +19,11 @@ void main(){ vec3 v=pos*unit; vec3 w=vec3(way.x,1.-abs(way.x)-abs(way.y),way.y);
  s=sin(at.w);k=cos(at.w); v.xz=vec2(v.x*k+v.z*s,v.z*k-v.x*s); w.xz=vec2(w.x*k+w.z*s,w.z*k-w.x*s); p=v+at.xyz; n=w; c=rgb; m=mat; coat=how.z; lp=light*vec4(p,1.); gl_Position=view*vec4(p,1.); }`;
 const LIT = `
 uniform highp sampler2DShadow dark; uniform float shadowed;
+// After sundown: a fire in the street and a lamp in the room. They throw no shadows.
+vec3 warm(vec3 a,vec3 n,vec3 p){ vec3 o=vec3(0.); for(int i=0;i<2;i++){ vec3 d=fires[i].xyz-p; float r=length(d); o+=a*(i==0?vec3(1.,.47,.16):vec3(1.,.70,.38))*fires[i].w*(.25+.75*max(dot(n,d/r),0.))/(1.+r*r*(i==0?.045:.16)); } return o; }
 float lit(vec4 l,float slope){ vec3 s=l.xyz*.5+.5; if(shadowed<.5||s.x<.01||s.y<.01||s.x>.99||s.y>.99||s.z>1.) return 1.; float o=0.,b=.0009+.0022*(1.-slope); for(int i=0;i<4;i++) o+=texture(dark,vec3(s.xy+vec2(float(i&1)-.5,float(i>>1)-.5)/1500.,s.z-b)); return o*.25; }
-vec3 shine(vec3 a,vec3 n,float l){ float d=max(dot(n,sun),0.)*l; vec3 sky=mix(vec3(.30,.24,.17),vec3(.42,.44,.46),n.y*.5+.5); return a*(vec3(2.5,2.0,1.42)*d+sky*.85); }
-vec3 far(vec3 c,vec3 p){ float d=length(p); return mix(air(normalize(vec3(p.x,max(p.y,0.),p.z)+vec3(0.,.001,0.))),c,exp(-d*(.00033+dusk*.0002))); }`;
+vec3 shine(vec3 a,vec3 n,float l){ float d=max(dot(n,sun),0.)*l; vec3 sky=mix(vec3(.30,.24,.17),vec3(.42,.44,.46),n.y*.5+.5); if(eve>.5) return a*(vec3(.16,.19,.27)*d+mix(vec3(.10,.085,.07),vec3(.12,.14,.19),n.y*.5+.5)); return a*(vec3(2.5,2.0,1.42)*d+sky*.85); }
+vec3 far(vec3 c,vec3 p){ float d=length(p); return mix(air(normalize(vec3(p.x,max(p.y,0.),p.z)+vec3(0.,.001,0.))),c,exp(-d*(.00033+dusk*.0002+eve*.006))); }`;
 const FS = HEAD + GRADE + LIT + `
 in vec3 p,n,c,q; flat in float m,coat; in vec4 lp; out vec4 o; uniform float linear_;
 const vec3 body[8]=vec3[8](vec3(63,41,29),vec3(50,32,21),vec3(94,58,37),vec3(124,122,119),vec3(110,85,57),vec3(72,41,24),vec3(23,19,15),vec3(90,53,32));
@@ -31,7 +33,7 @@ void main(){ vec3 a=c; bool horse=m>44.5&&m<48.5; float ct=coat; bool self=ct>31
  if(horse&&self) a=c*1.25; else if(horse){ int k=int(ct+.5); float l=dot(c*255.,vec3(.3333)); if(m<45.5) a=(l<44.3?mix(pts[k],body[k],smoothstep(13.,44.,l)):body[k]*mix(1.,min(l/44.3,2.2),.8))/255.; else if(m>47.5) a=mane[k]*clamp(l/12.6,.6,1.7)/255.; a*=1.25; }
  else if(linear_<.5) a=c*c; else a=c*.82;
  vec3 w=normalize(n); if(!gl_FrontFacing&&!horse) w=-w; float g=fract(sin(dot(floor(q*90.),vec3(12.9,78.2,37.7)))*43758.5); a*=.97+.06*g;
- float l=lit(lp,max(dot(w,sun),0.)); vec3 e=shine(a,w,l); if(horse){ vec3 h=normalize(sun-normalize(p)); e+=vec3(1.,.8,.55)*pow(max(dot(w,h),0.),26.)*.16*l; }
+ float l=lit(lp,max(dot(w,sun),0.)); vec3 e=shine(a,w,l); if(eve>.5){ e+=warm(a,w,p); if(m>59.5) e=c*c*vec3(3.4,3.,2.4); } if(horse){ vec3 h=normalize(sun-normalize(p)); e+=vec3(1.,.8,.55)*pow(max(dot(w,h),0.),26.)*.16*l; }
  float foot=clamp(.55+p.y*0.+q.y*.5,.6,1.); if(horse) e*=mix(foot,1.,.35); o=vec4(grade(far(e,p),gl_FragCoord.xy),1.); }`;
 const GVS = HEAD + `
 layout(location=0) in vec3 pos; layout(location=1) in vec3 nor; uniform mat4 view,light; uniform vec3 eye; out vec3 p,n; out vec2 w; out vec4 lp; void main(){ p=pos-eye; w=pos.xz; n=nor; lp=light*vec4(p,1.); gl_Position=view*vec4(p,1.); }`;
@@ -42,20 +44,20 @@ float f(vec2 a){ vec2 i=floor(a),u=fract(a); u=u*u*(3.-2.*u); return mix(mix(r(i
 void main(){ if(cut.w>.5&&abs(w.x)<100.&&(abs(w.y-cut.x)<.66||abs(w.y-cut.y)<.66)) discard;
  float d=length(p); float big=f(w*.013)*.6+f(w*.05)*.4; float mid=f(w*.6); float k=clamp(1.-d/45.,0.,1.); float fine=mix(.5,f(w*7.)*.6+f(w*23.)*.4,k); vec3 a=mix(vec3(.235,.165,.096),vec3(.37,.272,.168),big*.75+mid*.25); a*=.72+.42*fine+.12*(mid-.5);
  float scrub=smoothstep(.6,.86,f(w*.32)*.65+f(w*1.9)*.35)*(1.-camp); a=mix(a,vec3(.155,.125,.07),scrub*.5); float peb=step(.93,f(w*11.))*k; a*=1.-peb*.3; if(camp>.5) a*=.88+.24*f(w*2.3);
- vec3 m=normalize(n+vec3(f(w*3.)-.5,0.,f(w*3.+40.)-.5)*.32*k+vec3(f(w*14.)-.5,0.,f(w*14.+9.)-.5)*.42*k); vec3 e=shine(a,m,lit(lp,max(dot(m,sun),0.))); o=vec4(grade(far(e,p),gl_FragCoord.xy),1.); }`;
+ vec3 m=normalize(n+vec3(f(w*3.)-.5,0.,f(w*3.+40.)-.5)*.32*k+vec3(f(w*14.)-.5,0.,f(w*14.+9.)-.5)*.42*k); vec3 e=shine(a,m,lit(lp,max(dot(m,sun),0.))); if(eve>.5) e+=warm(a,m,p); o=vec4(grade(far(e,p),gl_FragCoord.xy),1.); }`;
 const SVS = HEAD + `
 uniform mat4 back; out vec3 d; void main(){ vec2 a=vec2((gl_VertexID<<1)&2,gl_VertexID&2)*2.-1.; vec4 v=back*vec4(a,1.,1.); d=v.xyz/v.w; gl_Position=vec4(a,.99999,1.); }`;
 const SFS = HEAD + GRADE + `
 in vec3 d; out vec4 o; uniform float hills; float r(vec2 a){ a=fract(a*vec2(.1031,.1030)); a+=dot(a,a.yx+33.33); return fract((a.x+a.y)*a.x); }
 float f(vec2 a){ vec2 i=floor(a),u=fract(a); u=u*u*(3.-2.*u); return mix(mix(r(i),r(i+vec2(1,0)),u.x),mix(r(i+vec2(0,1)),r(i+vec2(1,1)),u.x),u.y); }
-void main(){ vec3 v=normalize(d); vec3 c=air(v); float a=atan(v.x,v.z)*6.; if(v.y>.01){ vec2 u=v.xz/(v.y+.12)*1.3+clock*.002; float k=f(u)*.5+f(u*2.1)*.3+f(u*4.7)*.2; c=mix(c,vec3(.93,.80,.62),smoothstep(.52,.86,k)*.55*smoothstep(.0,.22,v.y)); }
+void main(){ vec3 v=normalize(d); vec3 c=air(v); float a=atan(v.x,v.z)*6.; if(v.y>.01&&eve<.5){ vec2 u=v.xz/(v.y+.12)*1.3+clock*.002; float k=f(u)*.5+f(u*2.1)*.3+f(u*4.7)*.2; c=mix(c,vec3(.93,.80,.62),smoothstep(.52,.86,k)*.55*smoothstep(.0,.22,v.y)); }
  float h=(.016+.052*f(vec2(a*1.3+3.,1.))+.010*f(vec2(a*6.,7.)))*hills; if(v.y<h) c=mix(vec3(.50,.42,.34),air(vec3(v.x,0.,v.z)),.62); o=vec4(grade(c,gl_FragCoord.xy),1.); }`;
 const DVS = HEAD + `
-layout(location=0) in vec2 k; layout(location=1) in vec4 at; layout(location=2) in vec3 how; uniform mat4 view; uniform vec3 across; out vec2 u; out float a,z,t; out vec3 p; void main(){ float age=how.x,kind=how.z,life=kind<.5?2.9:kind<1.5?.7:6.5; t=age/life; u=k; z=kind; if(t<0.||t>1.){ gl_Position=vec4(2.); return; }
- float s=how.y*(kind<1.5?.7+t*2.1:.6+t*1.7); vec3 c=at.xyz+vec3(at.w*age*.5,kind>1.5?age*1.6-age*age*.05:t*.8*how.y,0.); p=c+across*k.x*s+vec3(0.,1.,0.)*k.y*s*.8; a=(1.-t)*min(t*9.,1.)*(kind<.5?.34:kind<1.5?.75:.62); gl_Position=view*vec4(p,1.); }`;
+layout(location=0) in vec2 k; layout(location=1) in vec4 at; layout(location=2) in vec3 how; uniform mat4 view; uniform vec3 across; out vec2 u; out float a,z,t; out vec3 p; void main(){ float age=how.x,kind=how.z,life=kind<.5?2.9:kind<1.5?.7:kind<2.5?6.5:.85; t=age/life; u=k; z=kind; if(t<0.||t>1.){ gl_Position=vec4(2.); return; }
+ float s=how.y*(kind<1.5?.7+t*2.1:.6+t*1.7); vec3 c=at.xyz+vec3(at.w*age*.5,kind>2.5?age*2.6:kind>1.5?age*1.6-age*age*.05:t*.8*how.y,0.); if(kind>2.5) s=how.y*(1.1-t*.75); p=c+across*k.x*s+vec3(0.,1.,0.)*k.y*s*.8; a=(1.-t)*min(t*9.,1.)*(kind<.5?.34:kind<1.5?.75:kind<2.5?.62-eve*.3:.9); gl_Position=view*vec4(p,1.); }`;
 const DFS = HEAD + GRADE + `
 in vec2 u; in float a,z,t; in vec3 p; out vec4 o; float r(vec2 a){ return fract(sin(dot(a,vec2(12.9,78.2)))*43758.5); } float f(vec2 a){ vec2 i=floor(a),u=fract(a); u=u*u*(3.-2.*u); return mix(mix(r(i),r(i+vec2(1,0)),u.x),mix(r(i+vec2(0,1)),r(i+vec2(1,1)),u.x),u.y); }
-void main(){ float d=1.-length(u); if(d<=0.) discard; float k=smoothstep(0.,.75,d+(f(u*3.+t*2.)-.5)*.6)*a; vec3 c=z<.5?vec3(.62,.49,.33):z<1.5?vec3(.86,.80,.68):mix(vec3(.26,.20,.14),vec3(.50,.41,.30),t); o=vec4(grade(c,gl_FragCoord.xy),k*smoothstep(.6,3.,length(p))); }`;
+void main(){ float d=1.-length(u); if(d<=0.) discard; float k=smoothstep(0.,.75,d+(f(u*3.+t*2.)-.5)*.6)*a; vec3 c=z<.5?vec3(.62,.49,.33):z<1.5?vec3(.86,.80,.68):z<2.5?mix(vec3(.26,.20,.14),vec3(.50,.41,.30),t)*(1.-eve*.72):mix(vec3(2.3,.92,.13),vec3(.95,.13,.015),t); if(eve>.5&&z<.5) c*=.4; o=vec4(grade(c,gl_FragCoord.xy),k*smoothstep(.6,3.,length(p))); }`;
 const build = (v, f) => { const p = gl.createProgram(); for (const [t, s] of [[gl.VERTEX_SHADER, v], [gl.FRAGMENT_SHADER, f]]) { const h = gl.createShader(t); gl.shaderSource(h, s); gl.compileShader(h); if (!gl.getShaderParameter(h, gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(h)); gl.attachShader(p, h); } gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(p)); const u = {}; for (let i = 0; i < gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i++) { const n = gl.getActiveUniform(p, i).name; u[n] = gl.getUniformLocation(p, n); } return { p, u }; };
 
 // ---- models ----
@@ -76,7 +78,7 @@ async function take(pack) {
     [[0, 3, gl.SHORT, false, 0], [1, 2, gl.BYTE, true, 6], [2, 3, gl.UNSIGNED_BYTE, true, 8], [3, 1, gl.UNSIGNED_BYTE, false, 11]].forEach(([i, n, t, u, o]) => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, n, t, u, 12, o); });
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, b.subarray(nv * 12, nv * 12 + nt * 6), gl.STATIC_DRAW);
     gl.bindBuffer(gl.ARRAY_BUFFER, at); for (const i of [4, 5]) { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, 4, gl.FLOAT, false, 32, (i - 4) * 16); gl.vertexAttribDivisor(i, 1); }
-    models[name] = { vao, at, n: nt * 3, unit: unit * MM, linear: /^(house|town|run|aim|rider|charge|my |trooper|farrier|sentry|major)/.test(name) ? 0 : 1, all: [] };
+    models[name] = { vao, at, n: nt * 3, unit: unit * MM, linear: /^(house|town|run|aim|rider|charge|my |trooper|farrier|sentry|major|cairo|crowd|picket|gang|hurt|keeper|porter|woman|lead)/.test(name) ? 0 : 1, all: [] };
   }
   gl.bindVertexArray(null);
 }
@@ -94,7 +96,7 @@ const lens = (f, w, n, far) => new Float32Array([f / w, 0, 0, 0, 0, f, 0, 0, 0, 
 
 function lay() {
   // The plain, on a grid that Capstan gives the height of. Finer where the ride is, and out to the sky beyond.
-  const camp = E.f_get(0) === 2, xs = [], zs = [], push = (l, a, b, s) => { for (let v = a; v < b; v += s) l.push(v); };
+  const camp = E.f_get(0) >= 2, xs = [], zs = [], push = (l, a, b, s) => { for (let v = a; v < b; v += s) l.push(v); };
   if (camp) { push(xs, -4000, 4001, 500); push(zs, -4000, 4001, 500); } else { push(xs, -7000, -1000, 1000); push(xs, -1000, -400, 100); push(xs, -400, 400, 20); push(xs, 400, 1000, 100); push(xs, 1000, 7001, 1000); push(zs, -6000, 0, 1000); push(zs, 0, 700, 100); push(zs, 700, 2900, 20); push(zs, 2900, 4000, 100); push(zs, 4000, 9001, 1000); }
   const v = new Float32Array(xs.length * zs.length * 6), ix = []; const h = zs.map(z => xs.map(x => E.f_rise(x * 1000, z * 1000) * MM));
   zs.forEach((z, j) => xs.forEach((x, i) => { const o = (j * xs.length + i) * 6, i0 = Math.max(i - 1, 0), i1 = Math.min(i + 1, xs.length - 1), j0 = Math.max(j - 1, 0), j1 = Math.min(j + 1, zs.length - 1), n = unit3([-(h[j][i1] - h[j][i0]) / (xs[i1] - xs[i0]), 1, -(h[j1][i] - h[j0][i]) / (zs[j1] - zs[j0])]); v.set([x, h[j][i], z, ...n], o); if (i && j) { const a = j * xs.length + i, b = a - 1, c = a - xs.length, d = c - 1; ix.push(d, b, a, d, a, c); } }));
@@ -114,7 +116,7 @@ function gather(eye, ahead) {
   }
   // Scrub and stones, always the same ones in the same places.
   const camp = E.f_get(0) === 2, cx = Math.floor(eye[0] / 2.6), cz = Math.floor(eye[2] / 2.6);
-  if (models['scrub 0']) for (let i = -22; i <= 22; i++) for (let j = -22; j <= 22; j++) {
+  if (models['scrub 0'] && E.f_get(0) !== 3) for (let i = -22; i <= 22; i++) for (let j = -22; j <= 22; j++) {
     const a = cx + i, b = cz + j, r = chance(a, b); if (camp && (r < .72 || (a * 2.6 > -34 && a * 2.6 < 50 && b * 2.6 > -34 && b * 2.6 < 34))) continue; if (r < .3) continue; const x = (a + chance(b, a)) * 2.6, z = (b + chance(a + 9, b)) * 2.6, dx = x - eye[0], dz = z - eye[2]; if (dx * ahead[0] + dz * ahead[2] < -2 || (!camp && Math.abs(z - 905) < 3 | Math.abs(z - 845) < 3)) continue;
     models[r > .965 ? 'stones' : 'scrub ' + (a * 7 + b & 0x7fffffff) % 3].all.push(dx, E.f_rise(x * 1000 | 0, z * 1000 | 0) * MM - eye[1], dz, r * 60, 0, 0, 0, 0);
   }
@@ -125,20 +127,20 @@ function draw(p, shadow) {
 let shadowMap, shadowBox;
 function picture() {
   const c = $('eyes'), w = Math.max(2, Math.round(c.clientWidth * size)), h = Math.max(2, Math.round(c.clientHeight * size)); if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
-  const camp = E.f_get(0) === 2, eye = [0, 1, 2].map(i => E.f_eye(i) * MM), yaw = E.f_eye(3) * TURN, up = E.f_eye(4) * TURN, lean = E.f_eye(5) * TURN, clock = E.f_get(10) / 1000;
+  const city = E.f_get(0) === 3, camp = E.f_get(0) >= 2, eye = [0, 1, 2].map(i => E.f_eye(i) * MM), yaw = E.f_eye(3) * TURN, up = E.f_eye(4) * TURN, lean = E.f_eye(5) * TURN, clock = E.f_get(10) / 1000;
   const f = [-Math.cos(yaw) * Math.cos(up), Math.sin(up), Math.sin(yaw) * Math.cos(up)], r0 = unit3(cross(f, [0, 1, 0])), u0 = cross(r0, f), cl = Math.cos(lean), sl = Math.sin(lean), r = r0.map((v, i) => v * cl + u0[i] * sl), u = u0.map((v, i) => v * cl - r0[i] * sl);
-  const sun = unit3(camp ? [.55, .62, -.45] : [-.80, .27, .36]), wide = w / h, zoom = wide > 1.2 ? 1.32 : wide > .8 ? 1.2 : .92, look = axes(r, u, f.map(v => -v)), view = mul(lens(zoom, wide, .09, 9000), look);
+  const sun = unit3(city ? [.25, .9, .35] : camp ? [.55, .62, -.45] : [-.80, .27, .36]), wide = w / h, zoom = wide > 1.2 ? 1.32 : wide > .8 ? 1.2 : .92, look = axes(r, u, f.map(v => -v)), view = mul(lens(zoom, wide, .09, 9000), look);
   gather(eye, f);
   // The sun's own view of what is about me.
   const s0 = unit3(cross(sun, [0, 1, 0])), s1 = cross(s0, sun), R = camp ? 48 : 40, cx = f[0] * R * .62, cz = f[2] * R * .62, L = axes(s0, s1, sun); const mid = [cx, -1.5, cz], light = new Float32Array(16); for (let i = 0; i < 4; i++) { light[i * 4] = L[i * 4] / R; light[i * 4 + 1] = L[i * 4 + 1] / R; light[i * 4 + 2] = -L[i * 4 + 2] / 110; } light[12] = -(s0[0] * mid[0] + s0[1] * mid[1] + s0[2] * mid[2]) / R; light[13] = -(s1[0] * mid[0] + s1[1] * mid[1] + s1[2] * mid[2]) / R; light[14] = (sun[0] * mid[0] + sun[1] * mid[1] + sun[2] * mid[2]) / 110; light[15] = 1;
-  const set = p => { gl.useProgram(p.p); gl.uniform3fv(p.u.sun, sun); gl.uniform1f(p.u.clock, clock); if (p.u.dusk) gl.uniform1f(p.u.dusk, camp ? 0 : 1); if (p.u.view) gl.uniformMatrix4fv(p.u.view, false, view); if (p.u.light) gl.uniformMatrix4fv(p.u.light, false, light); if (p.u.dark) gl.uniform1i(p.u.dark, 0); if (p.u.shadowed) gl.uniform1f(p.u.shadowed, 1); };
+  const set = p => { gl.useProgram(p.p); gl.uniform3fv(p.u.sun, sun); gl.uniform1f(p.u.clock, clock); if (p.u.dusk) gl.uniform1f(p.u.dusk, camp ? 0 : 1); if (p.u.eve) gl.uniform1f(p.u.eve, city ? 1 : 0); if (p.u['fires[0]']) { const k = city ? 5.2 + Math.sin(clock * 9) * .35 + Math.sin(clock * 23.7) * .3 : 0; const in_ = eye[2] < -3.6, room = eye[1] > 11 && eye[2] > -8.6, lamp = room || !in_ ? [-2, 13.7, -6.3] : [-4.9, [2.25, 6.45, 10.05, 13.65].reduce((a, b) => Math.abs(b - eye[1] - .3) < Math.abs(a - eye[1] - .3) ? b : a), eye[2] > -8.4 && eye[1] < 3 ? Math.max(-10.3, eye[2] - 1.2) : -10]; gl.uniform4fv(p.u['fires[0]'], [-8.2 - eye[0], 1.9 - eye[1], .9 - eye[2], in_ && !room ? k * Math.max(.04, 1 + (eye[2] + 3.6) / 4) : k, lamp[0] - eye[0], lamp[1] - eye[1], lamp[2] - eye[2], !city ? 0 : in_ ? 1.5 : 1.2]); } if (p.u.view) gl.uniformMatrix4fv(p.u.view, false, view); if (p.u.light) gl.uniformMatrix4fv(p.u.light, false, light); if (p.u.dark) gl.uniform1i(p.u.dark, 0); if (p.u.shadowed) gl.uniform1f(p.u.shadowed, 1); };
   gl.bindTexture(gl.TEXTURE_2D, null); gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.disable(gl.BLEND);
   for (const k in models) { const m = models[k]; if (m.all.length) { gl.bindVertexArray(m.vao); gl.bindBuffer(gl.ARRAY_BUFFER, m.at); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(m.all), gl.DYNAMIC_DRAW); } }
   gl.bindFramebuffer(gl.FRAMEBUFFER, shadowBox); gl.viewport(0, 0, 2048, 2048); gl.clear(gl.DEPTH_BUFFER_BIT); gl.useProgram(shade.p); gl.uniformMatrix4fv(shade.u.view, false, light); gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(1.5, 3); draw(shade, true); gl.disable(gl.POLYGON_OFFSET_FILL);
   gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, w, h); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.bindTexture(gl.TEXTURE_2D, shadowMap);
   set(prog); draw(prog, false);
   set(ground.prog); gl.uniform3fv(ground.prog.u.eye, eye); gl.uniform4f(ground.prog.u.cut, 905, 845, 0, !camp && E.f_get(14) > 0 ? 1 : 0); gl.uniform1f(ground.prog.u.camp, camp ? 1 : 0); gl.bindVertexArray(ground.vao); gl.drawElements(gl.TRIANGLES, ground.n, gl.UNSIGNED_INT, 0);
-  set(sky); const t = Math.tan, a = wide / zoom, b = 1 / zoom; gl.uniformMatrix4fv(sky.u.back, false, new Float32Array([r[0] * a, r[1] * a, r[2] * a, 0, u[0] * b, u[1] * b, u[2] * b, 0, 0, 0, 0, 0, f[0], f[1], f[2], 1])); gl.uniform1f(sky.u.hills, camp ? .25 : 1); gl.bindVertexArray(sky.vao); gl.depthFunc(gl.LEQUAL); gl.drawArrays(gl.TRIANGLES, 0, 3);
+  set(sky); const t = Math.tan, a = wide / zoom, b = 1 / zoom; gl.uniformMatrix4fv(sky.u.back, false, new Float32Array([r[0] * a, r[1] * a, r[2] * a, 0, u[0] * b, u[1] * b, u[2] * b, 0, 0, 0, 0, 0, f[0], f[1], f[2], 1])); gl.uniform1f(sky.u.hills, city ? 0 : camp ? .25 : 1); gl.bindVertexArray(sky.vao); gl.depthFunc(gl.LEQUAL); gl.drawArrays(gl.TRIANGLES, 0, 3);
   // Dust and smoke.
   const at = E.f_puffs(), mem = new Int32Array(E.memory.buffer, at, 420 * 7), ms = E.f_get(10), d = []; for (let i = 0; i < 420; i++) { const o = i * 7, age = (ms - mem[o + 3]) / 1000; if (age >= 0 && age < 6.5 && mem[o + 4]) d.push([mem[o] * MM - eye[0], mem[o + 1] * MM + E.f_rise(mem[o], mem[o + 2]) * MM - eye[1], mem[o + 2] * MM - eye[2], mem[o + 6] * MM, age, mem[o + 4] * MM, mem[o + 5]]); }
   if (d.length) { d.sort((p, q) => Math.hypot(q[0], q[2]) - Math.hypot(p[0], p[2])); set(dust); gl.uniform3fv(dust.u.across, r); gl.bindVertexArray(dust.vao); gl.bindBuffer(gl.ARRAY_BUFFER, dust.at); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(d.flat()), gl.DYNAMIC_DRAW); gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, d.length); gl.depthMask(true); gl.disable(gl.BLEND); }
@@ -166,7 +168,7 @@ function ears() {
 }
 // kind: one of them by name, or any of its kind. pan -1 left to 1 right; late in seconds.
 function play(kind, vol, pan = 0, late = 0, which, rate = 1) {
-  if (!clips || vol < .004 || quiet) return; const l = clips[kind], ks = Object.keys(l), [at, len] = l[which ?? ks[Math.random() * ks.length | 0]], { c, b, out } = sound, s = c.createBufferSource(), g = c.createGain(), p = c.createStereoPanner?.(); s.buffer = b; s.playbackRate.value = rate; g.gain.value = Math.min(vol, 1.6); s.connect(g); if (p) { p.pan.value = pan * .85; g.connect(p).connect(out); } else g.connect(out); s.start(c.currentTime + late, at, len);
+  if (!clips || vol < .004 || quiet) return; const l = clips[kind]; if (!l) return; const ks = Object.keys(l), [at, len] = l[which ?? ks[Math.random() * ks.length | 0]], { c, b, out } = sound, s = c.createBufferSource(), g = c.createGain(), p = c.createStereoPanner?.(); s.buffer = b; s.playbackRate.value = rate; g.gain.value = Math.min(vol, 1.6); s.connect(g); if (p) { p.pan.value = pan * .85; g.connect(p).connect(out); } else g.connect(out); s.start(c.currentTime + late, at, len);
 }
 let quiet = false;
 const level = (k, v) => loops[k]?.setTargetAtTime(quiet ? 0 : v, sound.c.currentTime, .25);
@@ -179,34 +181,40 @@ function hear() {
       case 5: play('hoof', .8, 0, 0, 0, .8); play('leather', .5); break; case 6: play('blown', .5); play('leather', .4); sound.land = true; break; case 7: play('neigh', .2 + .8 * v, side); play('hoof', v, side, .15, 1, .7); break; case 8: play('irons', .3); play('leather', .45); break;
       case 9: play('call', .5, -.2, .6, 'forward'); break; case 12: play('call', .5, -.25, 0, 'trot'); break; case 13: play('call', .55, -.25, 0, 'gallop'); break; case 14: play('call', .7, -.25, 0, 'charge'); play('call', .7, -.25, 2.4, 'charge'); break;
       case 10: play('snort', .12 + .6 * Math.min(1, 6 / Math.max(d, 4)), side); break; case 11: play(Math.random() < .25 ? 'rico' : 'crack', .3 + Math.random() * .4, Math.random() * 1.8 - .9); break;
-      case 15: play(['coo', 'yell', 'yell', 'word', 'word'][Math.random() * 5 | 0], .16 + 1.05 * Math.min(1, 9 / Math.max(d, 5)), side); break; case 19: play('trooper', 1.1); break; case 20: play('major', 1.2 * Math.min(1, 5 / Math.max(d, 4)), side); break; case 21: play('orders', 1.2 * Math.min(1, 5 / Math.max(d, 4)), side); break; case 18: play('sergeant', 1.6, side); break; case 16: play('neigh', .06 + .5 * Math.min(1, 8 / Math.max(d, 6)), side); break; case 17: play('far', .12 + Math.random() * .22, side); break;
+      case 15: play(['coo', 'yell', 'yell', 'word', 'word'][Math.random() * 5 | 0], .16 + 1.05 * Math.min(1, 9 / Math.max(d, 5)), side); break; case 22: play('thud', 1.2 * Math.min(1, 9 / Math.max(d, 6)), side); break; case 23: play('piano', 1.6 * Math.min(1, 14 / Math.max(d, 9)), side, d / 345); break; case 24: play('roar', 1.1 * Math.min(1, 14 / Math.max(d, 10)), side); break; case 25: play('hymn', 1.2); break; case 26: play('neigh', .4, side); break; case 19: play('trooper', 1.1); break; case 20: play('major', 1.2 * Math.min(1, 5 / Math.max(d, 4)), side); break; case 21: play('orders', 1.2 * Math.min(1, 5 / Math.max(d, 4)), side); break; case 18: play('sergeant', 1.6, side); break; case 16: play('neigh', .06 + .5 * Math.min(1, 8 / Math.max(d, 6)), side); break; case 17: play('far', .12 + Math.random() * .22, side); break;
     }
   }
 }
 // My own horse, foot by foot; those about me as a crowd; and the air past my ears.
 function hoofs() {
-  if (!clips) return; const v = E.f_get(7), m = E.f_get(2), p = E.f_get(16) / 65536, n = E.f_get(21) / 1000, u = E.f_get(20), camp = E.f_get(0) === 2, down = E.f_get(1), gone = camp ? 0 : Math.max(0, 1 - E.f_get(8) / 1450);
+  if (!clips) return; if (E.f_get(0) === 3) return street(); const v = E.f_get(7), m = E.f_get(2), p = E.f_get(16) / 65536, n = E.f_get(21) / 1000, u = E.f_get(20), camp = E.f_get(0) === 2, down = E.f_get(1), gone = camp ? 0 : Math.max(0, 1 - E.f_get(8) / 1450);
   level('walk', u > 300 && u < 3600 ? n * .5 : camp ? .05 : 0); level('trot', u >= 3600 && u < 9000 ? n * .85 : 0); level('gallop', u >= 9000 ? n * (1.1 + .9 * gone) : 0); level('thunder', u > 4000 ? n * Math.min(u / 12000, 1) * (.6 + .9 * gone) : 0); level('rush', m && !down ? Math.min(v / 13000, 1) ** 2 * .3 : 0); level('wind', camp ? .16 : .11);
   if (v < 300 || down || E.f_get(1) === 2) return; const lands = !m ? [0, .5] : v < 3600 ? [0, .25, .5, .75] : v < 9000 ? [0, .36, .4, .7] : [0, .135, .33, .48], was = sound.beat; sound.beat = p; const w = !m ? .1 : v < 3600 ? .34 : v < 9000 ? .5 : .66;
   lands.forEach((b, i) => { if ((was < b && p >= b) || (p < was && (b > was || b <= p))) { play('hoof', w * (.8 + Math.random() * .3) * (m && v > 9000 ? [.7, .85, 1, 1.3][i] : 1), (i % 2 - .5) * .3, 0, undefined, m ? .95 + Math.random() * .1 : 1.4); if (m && i === 0) { if (Math.random() < .6) play('irons', .1 + Math.random() * .1, .1); if (Math.random() < .4) play('leather', .1 + Math.random() * .1); if (v > 9000) play('blown', .16 + Math.random() * .12); } } });
 }
 
+// The street: the fire, the crowd's own noise, which stops dead when the piano lands, and my boots.
+function street() {
+  const x = E.f_eye(0) / 1000, z = E.f_eye(2) / 1000, up = E.f_get(24), act = E.f_get(23), t = E.f_get(26), d = Math.hypot(x + 8.2, z - .9), hush = act === 6 && t < 2100, p = E.f_get(16) / 65536;
+  for (const k of ['walk', 'trot', 'gallop', 'thunder', 'rush', 'wind']) level(k, k === 'walk' && act === 6 && t > 16000 && t < 38000 ? .5 : 0); const in_ = z < -3.8; level('fire', up ? .1 : in_ ? .05 : Math.min(.75, 5 / Math.max(d, 5))); level('crowd', hush ? .02 : E.f_get(25) ? .1 : up ? .24 : in_ ? .13 : .5);
+  const was = sound.beat; sound.beat = p; if (E.f_get(7) > 300 && !E.f_get(1)) [0, .5].forEach((b, i) => { if ((was < b && p >= b) || (p < was && (b > was || b <= p))) play('hoof', in_ ? .17 : .09, (i - .5) * .3, 0, undefined, 1.4); });
+}
 // ---- the page round it ----
 const el = (t, props = {}, ...kids) => { const e = Object.assign(document.createElement(t), props); e.append(...kids.filter(k => k != null)); return e; };
 let was_ = '';
 function board() {
-  const camp = E.f_get(0) === 2, h = E.f_get(3), m = E.f_get(2); $('words').textContent = say(0); $('words').classList.toggle('up', camp && !E.f_get(1) && !!E.f_near());
-  const y = E.f_get(8), me = 3 - E.f_get(6), key = [h, m, me, E.f_get(5), camp, y ? Math.max(1, Math.round(y / 50)) : 0, camp ? E.f_near() : 0, E.f_get(18), E.f_get(22), camp && E.f_near() ? say(13, E.f_near()) : ''].join();
+  const city = E.f_get(0) === 3, camp = E.f_get(0) >= 2, h = E.f_get(3), m = E.f_get(2); $('words').textContent = say(0); $('words').classList.toggle('up', camp && !E.f_get(1) && !!E.f_near());
+  const y = E.f_get(8), me = 3 - E.f_get(6), key = [h, m, me, E.f_get(5), camp, y ? Math.max(1, Math.round(y / 50)) : 0, camp ? E.f_near() : 0, E.f_get(18), E.f_get(22), city ? [E.f_get(23), E.f_get(25), E.f_get(24)].join() : '', camp && E.f_near() ? say(2, E.f_near()) + say(13, E.f_near()) : ''].join();
   $('breath').value = m ? E.f_get(4) : 0; if (key === was_) return; was_ = key;
-  $('mount').textContent = m ? say(6, h) : camp ? (h >= 0 ? say(6, h) + ' is on the lines at the front' : 'You have no horse') : h >= 0 ? 'On foot' : 'Your horse is down'; $('breath').hidden = !m; $('breath').setAttribute('aria-label', 'Breath');
+  $('mount').textContent = city ? '9th Light Horse, town picket' : m ? say(6, h) : camp ? (h >= 0 ? say(6, h) + ' is on the lines at the front' : 'You have no horse') : h >= 0 ? 'On foot' : 'Your horse is down'; $('breath').hidden = !m; $('breath').setAttribute('aria-label', 'Breath');
   $('hurts').textContent = camp ? '' : [me ? `You are hit ${me === 1 ? 'once' : 'twice'}` : '', m && E.f_get(5) < 2 ? 'He is hit' : ''].filter(Boolean).join('. ');
   $('yards').textContent = camp ? '' : y > 0 ? `${Math.max(50, Math.round(y / 50) * 50).toLocaleString()} yards` : '';
   near = camp && !E.f_get(1) ? E.f_near() : 0; const card = $('meet'); card.hidden = !near; $('thumbs').hidden = !!near; $('strike').hidden = !touch || camp; if (!near) return; const k = near - 10, offer = say(3, near), cheek = say(13, near);
-  const bars = near >= 10 ? el('dl', {}, ...['Speed', 'Breath', 'Steadiness'].flatMap((t, i) => [el('dt', { textContent: t }), el('dd', {}, el('i', { style: `width:${E.f_can(k, i)}%` }))])) : null;
+  const bars = near >= 10 && !city ? el('dl', {}, ...['Speed', 'Breath', 'Steadiness'].flatMap((t, i) => [el('dt', { textContent: t }), el('dd', {}, el('i', { style: `width:${E.f_can(k, i)}%` }))])) : null;
   card.replaceChildren(el('h3', { textContent: say(1, near) }), el('p', { textContent: say(2, near) }), bars ?? '', offer ? el('button', { type: 'button', className: 'main', textContent: offer + (touch ? '' : ' (E)'), onclick: act }) : '', cheek ? el('button', { type: 'button', className: 'cheek', textContent: cheek + (touch ? '' : ' (Q)'), onclick: sauce }) : '');
 }
 function sauce() { if (near && on) { E.f_cheek(near); was_ = ''; board(); } }
-function act() { if (near && on) { E.f_choose(near); was_ = ''; board(); if (E.f_get(1) === 2) leave(); } }
+function act() { if (near && on) { E.f_choose(near); was_ = ''; board(); if (E.f_get(0) === 2 && E.f_get(1) === 2) leave(); } }
 const touch = matchMedia('(pointer:coarse)').matches;
 const KEY = { KeyW: 1, ArrowUp: 1, KeyS: 2, ArrowDown: 2, KeyA: 4, ArrowLeft: 4, KeyD: 8, ArrowRight: 8, Space: 16, KeyF: 32, ShiftLeft: 64, ShiftRight: 64 };
 function hands() {
@@ -218,12 +226,12 @@ function hands() {
   const up = e => { const d = drag.get(e.pointerId); if (d && !d.look) keys &= ~15; drag.delete(e.pointerId); }; c.addEventListener('pointerup', up); c.addEventListener('pointercancel', up);
   for (const [id, k] of [['jump', 16], ['strike', 32], ['stretch', 64]]) { $(id).onpointerdown = e => { e.preventDefault(); ears(); keys |= k; }; $(id).onpointerup = $(id).onpointercancel = $(id).onpointerleave = () => { keys &= ~k; }; }
   $('mute').onclick = () => { quiet = !quiet; $('mute').textContent = quiet ? 'Sound on' : 'Sound off'; if (sound) sound.g.gain.value = quiet ? 0 : .74; };
-  $('away').onclick = () => { if (E.f_get(0) === 2 || Date.now() - bitten < 4000) { bitten = 0; $('away').textContent = 'Leave'; leave(); } else { bitten = Date.now(); $('away').textContent = 'Leave the battle?'; setTimeout(() => { $('away').textContent = 'Leave'; }, 4000); } };
+  $('away').onclick = () => { if (E.f_get(0) >= 2 || Date.now() - bitten < 4000) { bitten = 0; $('away').textContent = 'Leave'; leave(); } else { bitten = Date.now(); $('away').textContent = 'Leave the battle?'; setTimeout(() => { $('away').textContent = 'Leave'; }, 4000); } };
 }
 function leave() { stop(); const f = over; over = null; f?.(ending ? 'done' : 'left'); }
 function stop(word) { on = false; keys = 0; document.exitPointerLock?.(); if (sound) for (const k in loops) level(k, 0); if (word) { $('loading').hidden = false; $('loading').textContent = word; } else { $('field').hidden = true; document.body.classList.remove('out'); } }
 function finish() {
-  ending = true; document.exitPointerLock?.(); const w = E.f_get(99), t = E.f_get(17) ? '31 light horsemen were killed at Beersheba and 36 wounded. About 70 horses were killed. The wells were taken.' : w > 0 ? `The brigade’s attack is stronger for it: ${w} parts in 100.` : w < 0 ? `The brigade’s attack is weaker for it: ${-w} parts in 100.` : '';
+  ending = true; document.exitPointerLock?.(); const w = E.f_get(99), t = E.f_get(0) === 3 ? say(14) : E.f_get(17) ? '31 light horsemen were killed at Beersheba and 36 wounded. About 70 horses were killed. The wells were taken.' : w > 0 ? `The brigade’s attack is stronger for it: ${w} parts in 100.` : w < 0 ? `The brigade’s attack is weaker for it: ${-w} parts in 100.` : '';
   $('closing').replaceChildren(el('h2', { textContent: say(4) }), el('p', { textContent: say(5) }), t ? el('p', { textContent: t }) : '', el('button', { type: 'button', className: 'main', textContent: 'Go on', onclick: leave })); $('closing').hidden = false; $('closing').querySelector('button').focus();
 }
 function loop(now) {
@@ -231,18 +239,18 @@ function loop(now) {
   hear(); hoofs(); picture(); if (!on) return; board();
   // On a slow machine, fewer pixels.
   slow = slow * .95 + dt * .05; if (++frames > 50 && slow > 30 && size > .5) { size *= .85; frames = 0; slow = 20; }
-  if (E.f_get(0) === 1 && E.f_get(1) === 2 && E.f_get(11) > 2600 && $('closing').hidden) finish();
+  if (E.f_get(0) !== 2 && E.f_get(1) === 2 && E.f_get(11) > (E.f_get(0) === 3 ? 300 : 2600) && $('closing').hidden) finish();
   requestAnimationFrame(loop);
 }
 let handed = false;
 // set: starts the ride or the visit, in Capstan. files: the models it needs.
-async function go(e, talk, set, files, done) {
+async function go(e, talk, set, files, done, later) {
   E = e; say = (w, a = 0) => talk(w, a); over = done; ending = false; was_ = ''; $('field').hidden = false; document.body.classList.add('out'); $('closing').hidden = true; $('meet').hidden = true; $('loading').hidden = false; $('loading').textContent = 'Saddling up…'; ears();
   try { if (!ready_()) { stop('This browser cannot draw the field. The maps and the war game still work.'); return; } let got = 0; for (const f of files) { const b = got; await fetched(f, n => { got = b + n; $('loading').textContent = `Saddling up… ${(got / 1e6).toFixed(1)} MB`; }); } }
   catch (x) { console.error(x); stop('The field could not be loaded. Try again in a moment.'); $('away').onclick = () => stop(); return; }
   if ($('field').hidden) return; if (!handed) { hands(); handed = true; }
-  size = Math.min(devicePixelRatio || 1, touch ? 1.25 : 1.5); set(); lay(); $('loading').hidden = true; $('help').hidden = false; setTimeout(() => { $('help').hidden = true; }, 12000); $('help').textContent = touch ? 'Left thumb rides or walks. Right thumb looks about.' : E.f_get(0) === 2 ? 'W, A, S and D to walk, mouse to look, Shift to hurry. Walk up to anybody, or any horse. E to answer.' : 'W and S for pace, A and D to turn, mouse to look, Space to jump, click or F to strike, Shift to stretch out. E to speak or take.';
-  $('jump').hidden = $('strike').hidden = $('stretch').hidden = !touch; $('eyes').focus(); on = true; last = performance.now(); left = 0; frames = 0; slow = 16; requestAnimationFrame(loop);
+  size = Math.min(devicePixelRatio || 1, touch ? 1.25 : 1.5); set(); lay(); $('loading').hidden = true; $('help').hidden = false; setTimeout(() => { $('help').hidden = true; }, 12000); $('help').textContent = touch ? 'Left thumb rides or walks. Right thumb looks about.' : E.f_get(0) === 3 ? 'W, A, S and D to walk, mouse to look, Shift to hurry. There is nothing to press: follow the corporal, or go where you like.' : E.f_get(0) >= 2 ? 'W, A, S and D to walk, mouse to look, Shift to hurry. Walk up to anybody' + (E.f_get(0) === 2 ? ', or any horse' : '') + '. E to answer.' : 'W and S for pace, A and D to turn, mouse to look, Space to jump, click or F to strike, Shift to stretch out. E to speak or take.';
+  $('jump').hidden = $('strike').hidden = $('stretch').hidden = !touch; if (later) fetched(later, () => {}).catch(() => {}); $('eyes').focus(); on = true; last = performance.now(); left = 0; frames = 0; slow = 16; requestAnimationFrame(loop);
 }
 return { go, picture: () => picture(), step: (k, n) => { for (let i = 0; i < n; i++) { E.f_tick(k); hear(); hoofs(); } }, ears: () => sound && clips ? sound : null, pause: () => { on = false; }, resume: () => { on = true; last = performance.now(); requestAnimationFrame(loop); }, look: () => { board(); picture(); }, rules: () => E };
 })();
