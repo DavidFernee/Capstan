@@ -51,7 +51,9 @@ export struct Maker { Carved f;Wood wood;int fine;int next;List<Bearer_> beams;i
     void spun(int part,P3 a,P3 b,List<int> shape,int steps){if(self.fine<0){steps=1;}P3 d=one_long(less(b,a));P3 up=p3(0,0,WHOLE);if(m_abs(d.z)>WHOLE*9/10){up=p3(WHOLE,0,0);}P3 r=one_long(across_both(d,up));P3 u=across_both(r,d);int l=far_apart(a,b);
         List<int> at_=new List<int>();List<int> of_=new List<int>();for(int i=0;i+1<shape.len();i+=2){at_.push(shape[i]*8);of_.push(shape[i+1]*8);}List<int> t=eased_through(at_,steps);List<int> w=eased_through(of_,steps);
         List<Cut> k=new List<Cut>();int last=-1;for(int i=0;i<t.len();i+=1){int v=m_clamp(t[i],0,8000);if(v<=last){continue;}last=v;int q=m_max(w[i],8)*TENTH/8;k.push(rib_at(along_by(a,d,l/1000*v/8),r,u,q,q,q,l/1000*v/8));}
-        self.f.loft(part,closed(k,TENTH*8,self.ends()),self.around());}
+        // Broad things, a tray or a jar, keep twelve sides in the lightest cut, as hoops do: with four they are plainly square.
+        int sides=self.around();int broad=0;for(int i=0;i<w.len();i+=1){broad=m_max(broad,w[i]/8);}if(self.fine<0&&broad>1200){sides=3;}
+        self.f.loft(part,closed(k,TENTH*8,self.ends()),sides);}
     // Bent to a line through points; half breadths at each point, eased between them. up: which way the height lies.
     void bent(List<P3> line,List<int> wide,List<int> high,int round_,P3 up){self.bent_of(self.timber(),line,wide,high,round_,up,round_/2);}
     void bent_of(int part,List<P3> line,List<int> wide,List<int> high,int round_,P3 up,int ease){int steps=m_max(2+self.fine*3,1);List<P3> l=eased_line(line,steps);List<int> w=eased_through(wide,steps);List<int> h=eased_through(high,steps);int n=l.len();List<Cut> k=new List<Cut>();int far=0;P3 un=one_long(up);
