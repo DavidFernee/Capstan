@@ -257,6 +257,30 @@ Hemp is strong enough but soft: it is the stretch that riggers fight, not the br
 - **The sea:** Atkins and Purser's trial of 1936 under Plymouth Pier. White hemp was gone in a year; steeped in Stockholm tar it kept 57%. That is for rope left in dirty water, not for rope aloft.
 - **Not tested** against any real mast or rope but the figures above.
 
+## Stage 4g: which gives first (`lib/aloft.cap`)
+
+An `Aloft` joins the three before it: one steady wind on a square sail loads its cloth, its corners, the sheets that hold them, the yard, the shrouds and the mast. `used(part, wind)` is the share of its strength each is using, `breaks_in(part)` the wind that breaks it, `goes_first()` the weakest. `gust_lifts` says how much more a sudden gust does than a steady wind.
+
+**One like the *Enterprize*'s,** redwood mast, Oregon yard, hemp and flax. The steady wind that breaks each part, in knots, with every sail left up:
+
+| | Cloth | Corner | Sheet | Yard | Shroud | Mast | First |
+|---|---|---|---|---|---|---|---|
+| As new | 257 | 82 | 115 | 69 | 90 | 43 | mast |
+| No patches at the corners | 257 | 41 | 115 | 69 | 90 | 43 | corner |
+| Sail a year in the weather | 158 | 51 | 115 | 69 | 90 | 43 | mast |
+| Shrouds set up to 5%, not 10% | 257 | 82 | 115 | 69 | 93 | 40 | mast |
+| Shrouds set up to 20% | 257 | 82 | 115 | 69 | 87 | 46 | mast |
+| Mast rotted hollow to 260 of its 300 mm | 257 | 82 | 115 | 69 | 80 | 34 | mast |
+| Rotted to 280 mm | 257 | 82 | 115 | 69 | 76 | 27 | mast |
+| A gust that comes on in one second | 257 | 82 | 115 | 69 | 78 | 37 | mast |
+
+- **The mast goes first because hemp stretches:** it bends before its shrouds take up, so it carries the push itself. Setting them up harder helps a little, and squeezes it more.
+- **Rot hides.** A mast rotted to a shell 20 mm thick at the wall still stands, and still bears 34 knots. At 10 mm it is using 44% of its strength just to stand in its rigging in a flat calm. Investigators found masts [rotten inside](https://www.pressherald.com/2025/07/31/rockland-schooners-mast-had-rotted-before-fatal-snap-coast-guard-finds/) after two fatal breaks, the schooner *Grace Bailey* in 2023 and the [*Amicitia*](https://onderzoeksraad.nl/en/onderzoek/breakage-of-mast-harlingen/) in 2016. That is the same way round, and not a test: their sizes were not looked up.
+- **ASSUMED:** every size but her half beam, 2.7 m, and half her sail, 95 m2. The timber keeps 0.7 of its strength for knots and grain; half the push comes at the hounds; 400 kg swings there. **Change any of these and the order can change.** Ask her crew for the sizes.
+- **She would heel first.** The ship is taken to stand upright, and she would have shortened sail long before. Heeling spills wind and eases all of this.
+- **Left out:** flogging, waves, the topmast, stays fore and aft, the bowsprit and the fittings. The *Pride of Baltimore II* lost [both masts in 2005](https://www.yachtingmonthly.com/news/gone-by-the-board-25451) because her bowsprit broke, which this could not show.
+- **Not for deciding whether a real mast is safe.**
+
 ## Stage 5: marks to be drawn (`lib/marks.cap`), and a demonstration
 
 A `Blemish` is what a renderer needs: what kind it is, how deep, wide and long, how high and broad the metal or fibre stands along its edges, the angle to the grain, whether the paint is cut through and how broad the bare strip is. Numbers only. Kinds: groove, flakes, dent, rubbed, crack, broken through, tear. Filling one in allocates nothing.
