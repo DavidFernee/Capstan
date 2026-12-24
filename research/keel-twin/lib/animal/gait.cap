@@ -11,6 +11,7 @@ export const int TURN=65536;                      // one whole stride
 export enum Pace { Halt, Walk, Trot, Canter, Gallop }
 export struct Gait { Pace pace;string name;int mms;int milli;int fore;int hind;List<int> lands;bool known;       // milli: strides in a thousand seconds; fore, hind: share of the stride on the ground, 65536ths
     Length stride(){if(self.milli==0){return millimetres(0);}return millimetres(self.mms*1000/self.milli);}
+    void other_way(){int a=self.lands[LF];self.lands[LF]=self.lands[RF];self.lands[RF]=a;a=self.lands[LH];self.lands[LH]=self.lands[RH];self.lands[RH]=a;}      // the other lead
     int duty(int foot){if(foot<LH){return self.fore;}return self.hind;}
     // Where a foot is in its round: 0 to 65535 while it is down, 65536 to 131071 while it swings.
     int part(int foot,int phase){int d=self.duty(foot);int p=(phase-self.lands[foot])&65535;if(p<d){return p*65536/d;}return 65536+(p-d)*65536/(65536-d);}

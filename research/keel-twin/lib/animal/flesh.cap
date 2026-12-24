@@ -15,11 +15,13 @@ const int LEG_MELT=30*F;
 export const int GROUPS=5;
 export struct Touch { int tag;int along; }        // the bar nearest a place, and how far along it, 0 to 4096
 export struct Flesh { List<int> l;List<int> cut;Roots root;int near;int near_t;
+    // Half widths and depths in counts, sixteen to the millimetre, so that a girth can be made right to the millimetre.
     void put_(List<int> o,int g,P3 a,P3 b,int wa,int wb,int ha,int hb,int melt,int tag){
         int dx=(b.x-a.x)*F;int dy=(b.y-a.y)*F;int dz=(b.z-a.z)*F;o.push(g);o.push(a.x*F);o.push(a.y*F);o.push(a.z*F);o.push(dx);o.push(dy);o.push(dz);
-        o.push(m_max(dx*dx+dy*dy+dz*dz,1));o.push(m_max(wa,2)*F);o.push((m_max(wb,2)-m_max(wa,2))*F);o.push(m_max(ha,2)*F);o.push((m_max(hb,2)-m_max(ha,2))*F);o.push(m_max(melt*F,1));o.push(tag);o.push(0);}
-    void bar(int g,P3 a,P3 b,int wa,int wb,int ha,int hb,int melt,int tag){self.put_(self.l,g,a,b,wa,wb,ha,hb,melt,tag);}
-    void hollow(P3 a,P3 b,int wa,int wb,int ha,int hb,int melt){self.put_(self.cut,0,a,b,wa,wb,ha,hb,melt,0);}
+        o.push(m_max(dx*dx+dy*dy+dz*dz,1));o.push(m_max(wa,2*F));o.push(m_max(wb,2*F)-m_max(wa,2*F));o.push(m_max(ha,2*F));o.push(m_max(hb,2*F)-m_max(ha,2*F));o.push(m_max(melt*F,1));o.push(tag);o.push(0);}
+    void bar(int g,P3 a,P3 b,int wa,int wb,int ha,int hb,int melt,int tag){self.put_(self.l,g,a,b,wa*F,wb*F,ha*F,hb*F,melt,tag);}
+    void bar_fine(int g,P3 a,P3 b,int wa,int wb,int ha,int hb,int melt,int tag){self.put_(self.l,g,a,b,wa,wb,ha,hb,melt,tag);}
+    void hollow(P3 a,P3 b,int wa,int wb,int ha,int hb,int melt){self.put_(self.cut,0,a,b,wa*F,wb*F,ha*F,hb*F,melt,0);}
     int from_(List<int> l,int o,int x,int y,int z){
         int px=x-l[o+1];int py=y-l[o+2];int pz=z-l[o+3];int ex=l[o+4];int ey=l[o+5];int ez=l[o+6];
         int t=m_clamp((px*ex+py*ey+pz*ez)*4096/l[o+7],0,4096);self.near_t=t;px-=ex*t/4096;py-=ey*t/4096;pz-=ez*t/4096;
@@ -40,8 +42,12 @@ export struct Flesh { List<int> l;List<int> cut;Roots root;int near;int near_t;
     // Which bar a place belongs to, for colouring it.
     Touch touch(List<int> some,int x,int y,int z){int best=1<<40;Touch t=new Touch{tag:0,along:0};for(int i=0;i<some.len();i+=1){int o=some[i];int d=self.from_(self.l,o,x,y,z);if(d<best){best=d;t.tag=self.l[o+13];t.along=self.near_t;}}return t;}
     // From a place outside, straight along way (1/16384) until the skin is met: how far, mm.
-    int meet(List<int> all,P3 at_,P3 way,int most){int t=0;List<int> none_=new List<int>();for(int i=0;i<24;i+=1){int d=self.far(all,none_,at_.x*F+way.x*t/16384,at_.y*F+way.y*t/16384,at_.z*F+way.z*t/16384);if(d<8){break;}t+=m_min(d,120*F);if(t/F>most){break;}}return m_min(t/F,most);}
-    List<int> every(){List<int> a=new List<int>();for(int g=0;g<GROUPS;g+=1){for(int o=0;o<self.l.len();o+=LUMP){if(self.l[o]==g){a.push(o);}}}return a;}
+    int meet(List<int> all,P3 at_,P3 way,int most){return m_min((self.meet_fine(all,at_,way,most)+F/2)/F,most);}
+    int meet_fine(List<int> all,P3 at_,P3 way,int most){int t=0;List<int> none_=new List<int>();for(int i=0;i<48;i+=1){int d=self.far(all,none_,at_.x*F+way.x*t/16384,at_.y*F+way.y*t/16384,at_.z*F+way.z*t/16384);if(d<2){break;}t+=m_min(d,120*F);if(t/F>most){break;}}return m_min(t,most*F);}
+    // The body's bars that come within so many mm of a place.
+    List<int> near_to(P3 p,int most){List<int> a=new List<int>();List<int> all=self.every_of(1);for(int i=0;i<all.len();i+=1){if(self.from_(self.l,all[i],p.x*F,p.y*F,p.z*F)<most*F){a.push(all[i]);}}return a;}
+    List<int> every(){return self.every_of(GROUPS);}
+    List<int> every_of(int groups){List<int> a=new List<int>();for(int g=0;g<groups;g+=1){for(int o=0;o<self.l.len();o+=LUMP){if(self.l[o]==g){a.push(o);}}}return a;}
     List<int> every_cut(){List<int> a=new List<int>();for(int o=0;o<self.cut.len();o+=LUMP){a.push(o);}return a;}
 }
 int melted_(int a,int b,int k){int d=m_abs(a-b);int m=m_min(a,b);if(d>=k){return m;}int h=k-d;return m-h*h/(4*k);}

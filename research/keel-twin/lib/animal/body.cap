@@ -6,20 +6,26 @@
 // of equine anatomy and by eye, and have not been checked by a vet or against a dissection.
 export const int HIDE=45;export const int HORN=46;export const int EYEBALL=47;export const int MANE=48;
 const int T_TRUNK=1;const int T_UNDER=2;const int T_UPPER=3;const int T_FOREARM=4;const int T_CANNON=5;const int T_FOOT=6;const int T_HEAD=7;const int T_EAR=8;const int T_NECK=9;const int T_GASKIN=10;const int T_LID=11;
-struct Shaper { Flesh f;Bones b;Horse h;int w;int d;int mu;int hq;int bo;int lt;
+struct Shaper { Flesh f;Bones b;Horse h;int hd;int w;int d;int mu;int hq;int bo;int lt;
     // A muscle between two places on the trunk; r_ says whether each end belongs to the hindquarters, which move on their own.
-    void on(int x0,int y0,int z0,int x1,int y1,int z1,int wa,int wb,int ha,int hb,int melt,int tag){P3 p=self.b.body(x0,y0,z0);P3 q=self.b.body(x1,y1,z1);self.trunk_(p,q,wa,wb,ha,hb,melt,tag);}
-    void hind(int x0,int y0,int z0,int x1,int y1,int z1,int wa,int wb,int ha,int hb,int melt,int tag){P3 p=self.b.rump(x0,y0,z0);P3 q=self.b.rump(x1,y1,z1);self.trunk_(p,q,wa,wb,ha,hb,melt,tag);}
-    void trunk_(P3 p,P3 q,int wa,int wb,int ha,int hb,int melt,int tag){self.f.bar(0,p,q,wa*self.w/1000,wb*self.w/1000,ha*self.d/1000,hb*self.d/1000,melt*self.h.trunk/1000,tag);}
-    void limb(int g,P3 p,P3 q,int wa,int wb,int ha,int hb,int k,int melt,int tag){self.f.bar(g,p,q,wa*k/1000,wb*k/1000,ha*k/1000,hb*k/1000,m_max(melt*k/1000,3),tag+g*100);}
-    void skull(int a0,int d0,int z0,int a1,int d1,int z1,int wa,int wb,int ha,int hb,int melt,int tag){int k=self.h.head;self.f.bar(0,in_head(self.b,a0,d0,z0),in_head(self.b,a1,d1,z1),wa*k/1000*broad(a0)/1000,wb*k/1000*broad(a1)/1000,ha*k/1000,hb*k/1000,m_max(melt*k/1000,2),tag);}
+    void on(int x0,int y0,int z0,int x1,int y1,int z1,int wa,int wb,int ha,int hb,int melt,int tag){int g=1000+self.h.fit[FIT_GIRTH]+self.b.how.breath/40;P3 p=self.b.body(x0,self.y_(x0,y0),z0*g/1000);P3 q=self.b.body(x1,self.y_(x1,y1),z1*g/1000);self.trunk_g(p,q,wa,wb,ha-self.up_(x0,y0)/2,hb-self.up_(x1,y1)/2,melt,tag,g);}
+    // The tape's changes: the breastbone up or down, the withers, and the last of the belly.
+    int y_(int x,int y){if(y<1050&&x<120){return y+self.h.fit[FIT_CHEST];}if(y<1250&&x<120){return y+self.h.fit[FIT_CHEST]/2;}if(y>1380&&x< -300){return y+self.h.fit[FIT_WITHERS]*m_min(-300-x,90)/90;}if(y>1380&&x>60){return y+self.h.fit[FIT_CROUP]*m_min(x-60,180)/180;}return y+self.up_(x,y)/2;}
+    // The belly is drawn up from beneath: the top of the loin stays where it is.
+    int up_(int x,int y){if(x>-200&&y>1100&&y<1345){return self.h.fit[FIT_FLANK]*m_min(x+200,320)/320;}return 0;}
+    void hind(int x0,int y0,int z0,int x1,int y1,int z1,int wa,int wb,int ha,int hb,int melt,int tag){int g=1000+self.h.fit[FIT_HIPS];P3 p=self.b.rump(self.x_(x0),self.r_(x0,y0),z0*g/1000);P3 q=self.b.rump(self.x_(x1),self.r_(x1,y1),z1*g/1000);self.trunk_g(p,q,wa,wb,ha,hb,melt,tag,g);}
+    int x_(int x){return x+self.h.fit[FIT_BUTTOCK]*m_clamp(x-520,0,200)/200+self.h.fit[FIT_CROUP_X]*m_clamp(200-m_abs(x-445),0,200)/200;}
+    int r_(int x,int y){if(y>1340&&x>240){return y+self.h.fit[FIT_CROUP];}return y;}
+    void trunk_g(P3 p,P3 q,int wa,int wb,int ha,int hb,int melt,int tag,int g){self.f.bar_fine(0,p,q,wa*self.w*F/1000*g/1000,wb*self.w*F/1000*g/1000,ha*self.d*F/1000,hb*self.d*F/1000,melt*self.h.trunk/1000,tag);}
+    void limb(int g,P3 p,P3 q,int wa,int wb,int ha,int hb,int k,int melt,int tag){self.f.bar_fine(g,p,q,wa*k*F/1000,wb*k*F/1000,ha*k*F/1000,hb*k*F/1000,m_max(melt*k/1000,3),tag+g*100);}
+    void skull(int a0,int d0,int z0,int a1,int d1,int z1,int wa,int wb,int ha,int hb,int melt,int tag){int k=self.hd;self.f.bar_fine(0,in_head(self.b,a0,d0,z0),in_head(self.b,a1,d1,z1),self.h.by(wa*k*F/1000*broad(a0)/1000,FIT_BROW),self.h.by(wb*k*F/1000*broad(a1)/1000,FIT_BROW),ha*k*F/1000,hb*k*F/1000,m_max(melt*k/1000,2),tag);}
     void both(int a0,int d0,int z0,int a1,int d1,int z1,int wa,int wb,int ha,int hb,int melt,int tag){for(int s=-1;s<2;s+=2){self.skull(a0,d0,z0*s,a1,d1,z1*s,wa,wb,ha,hb,melt,tag);}}
-    void socket(int a0,int d0,int z0,int a1,int d1,int z1,int wa,int wb,int ha,int hb,int melt){int k=self.h.head;for(int s=-1;s<2;s+=2){self.f.hollow(in_head(self.b,a0,d0,z0*s),in_head(self.b,a1,d1,z1*s),wa*k/1000,wb*k/1000,ha*k/1000,hb*k/1000,m_max(melt*k/1000,2));}}
+    void socket(int a0,int d0,int z0,int a1,int d1,int z1,int wa,int wb,int ha,int hb,int melt){int k=self.hd;for(int s=-1;s<2;s+=2){self.f.hollow(in_head(self.b,a0,d0,z0*s),in_head(self.b,a1,d1,z1*s),wa*k/1000,wb*k/1000,ha*k/1000,hb*k/1000,m_max(melt*k/1000,2));}}
 }
 // A place part way from one joint to the next, pushed forward (+) or back (-) of the bone by off, thousandths of a mm scale k.
 P3 beside(P3 a,P3 b,int f,int off,int out_){int dx=b.x-a.x;int dy=b.y-a.y;int l=m_max(m_isqrt(dx*dx+dy*dy),1);return p3(a.x+dx*f/1000+dy*off/l,a.y+dy*f/1000-dx*off/l,a.z+(b.z-a.z)*f/1000+out_);}
 export Flesh fleshed(Horse h,Bones b,Roots root){
-    Growth g=h.growth;Stamp k=h.kind;Shaper s=new Shaper{f:flesh(root),b:b,h:h,w:h.trunk*k.wide/1000*g.round_/1000*1065/1000,d:h.trunk*k.deep/1000*1060/1000,mu:g.muscle,hq:h.trunk*k.rump/1000*g.muscle/1000,bo:h.bone,lt:h.arm*g.muscle/1000};
+    Growth g=h.growth;Stamp k=h.kind;Shaper s=new Shaper{f:flesh(root),b:b,h:h,hd:h.by(h.head,FIT_HEAD),w:h.trunk*k.wide/1000*g.round_/1000*1065/1000,d:h.trunk*k.deep/1000*1060/1000,mu:g.muscle,hq:h.trunk*k.rump/1000*g.muscle/1000,bo:h.bone,lt:h.arm*g.muscle/1000};
     trunk_of(s,g);neck_of(s);head_of(s,g,k);for(int i=0;i<4;i+=1){if(i<LH){fore_of(s,b.legs[i],i);}else{hind_of(s,b.legs[i],i);}}return s.f;
 }
 void trunk_of(Shaper s,Growth g){
@@ -40,20 +46,25 @@ void trunk_of(Shaper s,Growth g){
     P3 t=s.b.rump(795,1420,0);int up=s.b.wind;int l=s.h.trunk;s.f.bar(0,t,p3(t.x+blend(60,120,up)*l/1000,t.y-blend(95,10,up)*l/1000,0),30*l/1000,22*l/1000,30*l/1000,22*l/1000,30,T_TRUNK);
 }
 void neck_of(Shaper s){
-    int n=s.h.neck;int cr=s.h.kind.crest*(900+s.mu/10)/1000;int an=s.b.neck;int k=(n+s.h.trunk)/2;
+    int fn=1000+s.h.fit[FIT_NECK];int n=s.h.neck*fn/1000;int cr=s.h.kind.crest*(900+s.mu/10)/1000;int an=s.b.neck;int k=(n+s.h.trunk)/2;
     // Three runs along the middle line; the crest along the top; the windpipe beneath; and the great muscle that ties neck to shoulder.
-    List<int> at_=nums("0 230 480 740 1000");List<int> w=nums("142 102 78 66 58");List<int> d=nums("262 214 170 138 112");
-    for(int i=0;i<4;i+=1){P3 p=neck_at(s.b,at_[i]*65536/1000);P3 q=neck_at(s.b,at_[i+1]*65536/1000);int t0=k+(n-k)*at_[i]/1000;int t1=k+(n-k)*at_[i+1]/1000;s.f.bar(0,p,q,w[i]*t0/1000*cr/1000,w[i+1]*t1/1000*cr/1000,d[i]*t0/1000*(cr+1000)/2000,d[i+1]*t1/1000*(cr+1000)/2000,40*n/1000,T_NECK);}
+    List<int> at_=nums("0 230 480 740 1000");List<int> w=nums("142 102 78 66 50");List<int> d=nums("262 214 170 138 88");
+    for(int i=0;i<4;i+=1){P3 p=neck_at(s.b,at_[i]*65536/1000);P3 q=neck_at(s.b,at_[i+1]*65536/1000);int t0=k+(n-k)*at_[i]/1000;int t1=k+(n-k)*at_[i+1]/1000;s.f.bar_fine(0,p,q,F*w[i]*t0/1000*cr/1000,F*w[i+1]*t1/1000*cr/1000,F*d[i]*t0/1000*(cr+1000)/2000,F*d[i+1]*t1/1000*(cr+1000)/2000,40*n/1000,T_NECK);}
     int ux=sin_fine(an);int uy=cos_fine(an);
     P3 w0=s.b.body(-520,1415,0);P3 m1=neck_at(s.b,36000);P3 m2=neck_at(s.b,60000);int o1=176*n/1000*(cr+1000)/2000;int o2=104*n/1000;P3 c1=p3(m1.x+o1*ux/16384,m1.y+o1*uy/16384,0);P3 c2=p3(m2.x+o2*ux/16384,m2.y+o2*uy/16384,0);
-    s.f.bar(0,w0,c1,36*n/1000*cr/1000,28*n/1000*cr/1000,64*n/1000,34*n/1000,50*n/1000,T_NECK);s.f.bar(0,c1,c2,28*n/1000*cr/1000,26*n/1000*cr/1000,34*n/1000,26*n/1000,40*n/1000,T_NECK);
+    s.f.bar_fine(0,w0,c1,F*36*n/1000*cr/1000,F*28*n/1000*cr/1000,F*64*n/1000,F*34*n/1000,50*n/1000,T_NECK);s.f.bar_fine(0,c1,c2,F*28*n/1000*cr/1000,F*26*n/1000*cr/1000,F*34*n/1000,F*26*n/1000,40*n/1000,T_NECK);
     P3 g0=s.b.body(-670,1150,0);P3 g1=neck_at(s.b,40000);P3 g2=neck_at(s.b,62000);int o=-128*n/1000;P3 e1=p3(g1.x+o*ux/16384,g1.y+o*uy/16384,0);o=-82*n/1000;P3 e2=p3(g2.x+o*ux/16384,g2.y+o*uy/16384,0);
-    s.f.bar(0,g0,e1,104*n/1000,40*n/1000,74*n/1000,36*n/1000,95*n/1000,T_NECK);s.f.bar(0,e1,e2,38*n/1000,40*n/1000,36*n/1000,40*n/1000,40*n/1000,T_NECK);
-    for(int z=-1;z<2;z+=2){P3 a=s.b.body(-655,1165,118*z);P3 q=neck_at(s.b,46000);q.z=52*z*n/1000;s.f.bar(0,a,q,44*n/1000,24*n/1000,100*n/1000,54*n/1000,95*n/1000,T_NECK);}
+    s.f.bar_fine(0,g0,e1,F*104*n/1000,F*40*n/1000,F*74*n/1000,F*36*n/1000,95*n/1000,T_NECK);s.f.bar_fine(0,e1,e2,F*38*n/1000,F*40*n/1000,F*36*n/1000,F*40*n/1000,40*n/1000,T_NECK);
+    for(int z=-1;z<2;z+=2){P3 a=s.b.body(-655,1165,118*z);P3 q=neck_at(s.b,46000);q.z=52*z*n/1000;s.f.bar_fine(0,a,q,F*44*n/1000,F*24*n/1000,F*100*n/1000,F*54*n/1000,95*n/1000,T_NECK);}
 }
+// An ear: which way it points and which way it opens, in the head's own directions (along, down, out).
+struct Ear { P3 up;P3 open; }
+Ear ear_at_(int e){int lay=deg(-2)+deg(26)*m_min(e,330)/330+deg(104)*m_max(e-330,0)/670;int out_=deg(14)+deg(26)*m_min(e,400)/400-deg(26)*m_max(e-600,0)/400;int turn_1=deg(38)+deg(125)*e/1000;
+    return new Ear{up:p3(-sin_fine(lay)*cos_fine(out_)/16384,-cos_fine(lay)*cos_fine(out_)/16384,sin_fine(out_)),open:p3(cos_fine(turn_1)*cos_fine(lay)/16384,-cos_fine(turn_1)*sin_fine(lay)/16384,sin_fine(turn_1))};}
+int ear_set_(Bones b,int z){int e=b.how.near_ear;if(z<0){e=b.how.off_ear;}return m_clamp(e+b.wind/900,0,1000);}
 void head_of(Shaper s,Growth g,Stamp k){
     int di=k.dish;                                                                                // a dished face is hollowed below the eyes, a Roman nose is filled
-    s.skull(12,38,0,150,46,0,52,72,46,56,20,T_HEAD);                                              // the brain case
+    s.skull(34,50,0,150,46,0,48,72,40,56,20,T_HEAD);                                              // the brain case
     s.skull(150,48,0,255,60,0,76,66,52,50,26,T_HEAD);                                             // forehead
     s.skull(255,52+di/90,0,400,60+di/60,0,52,40,40,33,26,T_HEAD);s.skull(400,60+di/60,0,540,72,0,40,33,33,29,24,T_HEAD);   // bridge of the nose
     s.both(178,150,38,262,142,36,28,27,106,80,26,T_HEAD);                                          // the round cheek
@@ -63,49 +74,55 @@ void head_of(Shaper s,Growth g,Stamp k){
     s.both(236,94,60,372,98,38,11,9,13,11,46,T_HEAD);                                                // the ridge of the cheek bone
     s.both(160,46,58,208,46,68,24,19,20,17,26,T_HEAD);                                            // the brow
     s.skull(548,84,0,592,96,0,46,40,43,34,22,T_HEAD);s.skull(590,112,0,606,121,0,36,34,23,19,16,T_HEAD);                   // muzzle and upper lip
-    s.skull(546,143,0,577,146,0,29,27,19,17,12,T_HEAD);s.skull(536,152,0,552,155,0,22,20,15,14,14,T_HEAD);                                          // lower lip and chin
+    int lip=s.b.how.lip;s.skull(546,143,0,577+lip*6/1000,146+lip*13/1000,0,29,27,19,17,12,T_HEAD);s.skull(536,152,0,552,155,0,22,20,15,14,14,T_HEAD);                                          // lower lip and chin
     s.both(530,64,26,574,84,29,18,18,25,24,14,T_HEAD);s.both(536,52,36,580,62,33,9,8,9,8,8,T_HEAD);                                            // the wing of the nostril and its rim
-    s.socket(532,58,52,560,70,46,16,20,5,12,5);s.socket(560,70,46,574,86,42,20,20,12,13,5);                                                  // and its opening
+    int fl=s.b.how.flare;s.socket(532,58,52,560,70,46,16,20,5+3*fl/1000,10+7*fl/1000,5);s.socket(560,70,46,574,86,42,20,20,10+7*fl/1000,11+7*fl/1000,5);                                                  // and its opening
     s.socket(512,126,40,602,133,34,34,34,2,3,6);                                                  // the line of the mouth
     s.socket(188,82,104,211,70,104,30,30,11,10,4);                                                  // the socket of the eye
-    s.both(194,75,69,202,77,69,29,28,30,29,16,T_LID);s.both(172,64,80,210,48,82,8,7,6,6,12,T_LID);     // its lids
+    int lid=s.b.how.lid;s.both(194,75,69,202,77,69,29,28,30,29,16,T_LID);s.both(170,66,81,190,55+lid*27/1000,86+lid*7/1000,7,7,6,6+lid*10/1000,12,T_LID);s.both(190,55+lid*27/1000,86+lid*7/1000,214,54+lid*30/1000,84+lid*7/1000,7,6,6+lid*10/1000,5+lid*4/1000,10,T_LID);s.both(180,94-lid*3/1000,82,216,93-lid*3/1000,80,5,5,5,5,12,T_LID);     // its lids
     int old=g.old;if(old>0){s.socket(142,38,78,158,40,76,13*old/1000+2,10*old/1000+2,17*old/1000+2,14*old/1000+2,18);}   // hollows above the eyes of an old horse
-    s.socket(296,60,72,420,76,58,16,10,20,10,44);                               // hollows between the nose and the cheekbone, and beneath it
-    // Ears: pricked, or laid back when going fast.
-    int back=-s.b.wind/1700;int long_=182+k.leg/200-(k.crest-1000)/20;for(int z=-1;z<2;z+=2){P3 a=in_head(s.b,20,2,40*z);P3 m=in_head(s.b,2+back,-long_/2,58*z);P3 t=in_head(s.b,4+back*3,-long_,50*z);int c=s.h.head;s.f.bar(0,a,m,22*c/1000,24*c/1000,25*c/1000,27*c/1000,14,T_EAR);s.f.bar(0,m,t,24*c/1000,4*c/1000,27*c/1000,5*c/1000,14,T_EAR);
-        P3 i=in_head(s.b,34+back,-long_*36/100,78*z);P3 j=in_head(s.b,32+back*2,-long_*74/100,70*z);s.f.hollow(i,j,17*c/1000,9*c/1000,22*c/1000,9*c/1000,8);}
+    s.socket(296,60,72,420,76,58,10,6,14,7,50);                               // hollows between the nose and the cheekbone, and beneath it
+    // Ears: each turns on its root from pricked, through out to the side, to flat along the neck; the opening turns with it.
+    int long_=172+k.leg/200-(k.crest-1000)/20;for(int z=-1;z<2;z+=2){int e=ear_set_(s.b,z);int c=s.hd;
+        Ear r=ear_at_(e);int ua=r.up.x;int ud=r.up.y;int uz=r.up.z;int oa=r.open.x;int od=r.open.y;int oz=r.open.z;
+        P3 q=p3(22,10,40);List<int> up=nums("0 430 1000 ");List<int> wide=nums("15 25 4 ");
+        for(int i=0;i<2;i+=1){int l0=long_*up[i]/1000;int l1=long_*up[i+1]/1000;P3 a=in_head(s.b,q.x+ua*l0/16384,q.y+ud*l0/16384,(q.z+uz*l0/16384)*z);P3 d=in_head(s.b,q.x+ua*l1/16384,q.y+ud*l1/16384,(q.z+uz*l1/16384)*z);s.f.bar(0,a,d,wide[i]*c/1000,wide[i+1]*c/1000,wide[i]*c/1000,wide[i+1]*c/1000,6,T_EAR);}
+        up=nums("0 270 560 810 1000 ");for(int i=1;i<3;i+=1){int l0=long_*(up[i]*8/10+60)/1000;int l1=long_*(up[i+1]*9/10+40)/1000;int o0=nums("0 17 17 ")[i];int o1=nums("0 17 9 ")[i];P3 a=in_head(s.b,q.x+(ua*l0+oa*o0)/16384,q.y+(ud*l0+od*o0)/16384,(q.z+(uz*l0+oz*o0)/16384)*z);P3 d=in_head(s.b,q.x+(ua*l1+oa*o1)/16384,q.y+(ud*l1+od*o1)/16384,(q.z+(uz*l1+oz*o1)/16384)*z);
+            s.f.hollow(a,d,nums("0 17 17 ")[i]*c/1000,nums("0 17 7 ")[i]*c/1000,nums("0 17 17 ")[i]*c/1000,nums("0 17 7 ")[i]*c/1000,5);}
+    }
 }
 int out_side(int foot){if(foot==RF||foot==RH){return -1;}return 1;}
 void fore_of(Shaper s,Leg l,int foot){
-    int g=foot+1;int z=out_side(foot);int m=s.lt;int b=s.bo;int sw=s.h.trunk*s.mu/1000;int ow=s.h.kind.wide;
+    int g=foot+1;int z=out_side(foot);int m=s.lt;int b=s.bo;int fm=s.h.by(m,FIT_FOREARM);int sw=s.h.trunk*s.mu/1000;int ow=s.h.kind.wide;
     // Shoulder: blade, the muscles fore and aft of its spine, point of the shoulder, and the triceps filling the angle behind it.
-    P3 r=beside(p3(l.root.x,l.root.y,66*z*s.w/1000),l.a,170,0,0);s.limb(0,r,beside(l.root,l.a,925,-32*sw/1000,-10*z),44*ow/1000,62*ow/1000,96,70,sw,110,T_UPPER);
+    P3 r=beside(p3(l.root.x,l.root.y,66*z*s.w/1000),l.a,170,0,0);s.limb(0,r,beside(l.root,l.a,925,-32*sw/1000,(s.h.fit[FIT_SHOULDERS]-10)*z),44*ow/1000,62*ow/1000,96,70,sw,110,T_UPPER);
     P3 tb=beside(l.root,l.a,300,-120*sw/1000,40*z*s.w/1000);tb.z=108*z*s.w/1000;s.limb(0,tb,beside(l.a,l.b,900,-10,0),56*ow/1000,48*ow/1000,128,72,sw,46,T_UPPER);
-    s.limb(0,beside(l.a,l.b,110,0,-10*z),beside(l.a,l.b,700,8,0),54*ow/1000,50*ow/1000,48,68,sw,84,T_UPPER);
+    s.limb(0,beside(l.a,l.b,110,0,(s.h.fit[FIT_SHOULDERS]-10)*z),beside(l.a,l.b,700,8,0),54*ow/1000,50*ow/1000,48,68,sw,84,T_UPPER);
     s.limb(0,beside(l.a,l.b,1020,-26,0),beside(l.a,l.b,1080,-34,0),26,20,30,24,m,22,T_UPPER);     // point of the elbow
     // Forearm: the muscle is all in the upper half.
-    s.limb(g,beside(l.a,l.b,860,0,0),beside(l.b,l.c,440,0,0),58,49,88,64,m,36,T_FOREARM);s.limb(g,beside(l.b,l.c,60,26*m/1000,6*z),beside(l.b,l.c,560,14*m/1000,3*z),34,24,36,24,m,18,T_FOREARM);
+    s.limb(g,beside(l.a,l.b,860,0,0),beside(l.b,l.c,440,0,0),58,49,88,64,fm,36,T_FOREARM);s.limb(g,beside(l.b,l.c,60,26*m/1000,6*z),beside(l.b,l.c,560,14*m/1000,3*z),34,24,36,24,fm,18,T_FOREARM);
     s.limb(g,beside(l.b,l.c,300,0,0),beside(l.b,l.c,960,0,0),43,40,50,43,(m+b)/2,24,T_FOREARM);
     knee_(s,l,g,b,51,53,40,T_CANNON);P3 k=beside(l.c,l.d,40,-34*b/1000,0);s.limb(g,k,beside(l.c,l.d,130,-24*b/1000,0),15,11,17,13,b,14,T_CANNON);
     shank_(s,l,g,b,24,25);
 }
-void knee_(Shaper s,Leg l,int g,int b,int w,int deep,int half,int tag){s.limb(g,beside(l.b,l.c,1000-half*1000*b/1000/m_max(gap_(l.b,l.c),1),0,0),beside(l.c,l.d,half*1000*b/1000/m_max(gap_(l.c,l.d),1),0,0),w,w-3,deep,deep-4,b,14,tag);}
-void shank_(Shaper s,Leg l,int g,int b,int w,int deep){
-    s.limb(g,beside(l.c,l.d,60,5*b/1000,0),beside(l.c,l.d,960,3*b/1000,0),w,w,deep,deep,b,12,T_CANNON);                        // the bone
-    s.limb(g,beside(l.c,l.d,90,-23*b/1000,0),beside(l.c,l.d,960,-25*b/1000,0),15,16,15,17,b,9,T_CANNON);                     // the tendons behind it
-    s.limb(g,beside(l.c,l.d,965,2*b/1000,0),beside(l.d,l.e,60,0,0),37,36,37,36,b,14,T_FOOT);s.limb(g,beside(l.c,l.d,985,-24*b/1000,0),beside(l.d,l.e,40,-20*b/1000,0),29,24,20,18,b,12,T_FOOT);   // fetlock
+void knee_(Shaper s,Leg l,int g,int bone,int w,int deep,int half,int tag){int b=bone;if(g<3){b=s.h.by(bone,FIT_KNEE);}int lo=m_max(gap_(l.b,l.c),1);int hi=m_max(gap_(l.c,l.d),1);
+    s.limb(g,beside(l.b,l.c,1000-half*1300*bone/1000/lo,0,0),l.c,w-8,w,deep-6,deep,b,22,tag);s.limb(g,l.c,beside(l.c,l.d,half*1150*bone/1000/hi,0,0),w,w-13,deep,deep-13,b,20,tag);}
+void shank_(Shaper s,Leg l,int g,int bone,int w,int deep){int b=s.h.by(bone,FIT_ROUND_CANNON);int fb=s.h.by(bone,FIT_FETLOCK);
+    s.limb(g,beside(l.c,l.d,60,5*bone/1000,0),beside(l.c,l.d,960,3*bone/1000,0),w,w,deep,deep,b,12,T_CANNON);                        // the bone
+    s.limb(g,beside(l.c,l.d,90,-23*bone/1000,0),beside(l.c,l.d,960,-25*bone/1000,0),15,16,15,17,b,9,T_CANNON);                     // the tendons behind it
+    s.limb(g,beside(l.c,l.d,965,2*bone/1000,0),beside(l.d,l.e,60,0,0),37,36,37,36,fb,14,T_FOOT);s.limb(g,beside(l.c,l.d,985,-24*bone/1000,0),beside(l.d,l.e,40,-20*bone/1000,0),29,24,20,18,fb,12,T_FOOT);   // fetlock
     s.limb(g,l.d,beside(l.d,l.e,900,0,0),31,38,31,36,b,14,T_FOOT);s.limb(g,beside(l.d,l.e,860,0,0),beside(l.d,l.e,1010,0,0),44,47,40,46,b,12,T_FOOT);
-    int f=s.h.kind.feather*s.h.growth.hair/1000;if(f>150){s.limb(g,beside(l.c,l.d,520,-16*b/1000,0),beside(l.d,l.e,500,-26*b/1000,0),24+10*f/1000,34+16*f/1000,22+10*f/1000,30+18*f/1000,b,20,T_FOOT);}
+    int f=s.h.kind.feather*s.h.growth.hair/1000;if(f>150){s.limb(g,beside(l.c,l.d,520,-16*bone/1000,0),beside(l.d,l.e,500,-26*bone/1000,0),24+10*f/1000,34+16*f/1000,22+10*f/1000,30+18*f/1000,b,20,T_FOOT);}
 }
 void hind_of(Shaper s,Leg l,int foot){
-    int g=foot+1;int z=out_side(foot);int m=s.lt*(1000+s.h.kind.rump)/2000;int b=s.bo;int q=s.hq;int ow=s.h.kind.wide;
-    s.limb(0,beside(l.root,l.b,60,-30*q/1000,10*z),beside(l.root,l.b,900,0,-14*z),84*ow/1000,64*ow/1000,176,100,q,60,T_UPPER);   // thigh
-    P3 tu=s.b.rump(758,1240,88*z);s.limb(0,tu,beside(l.b,l.c,360,-46*m/1000,-6*z),68*ow/1000,42,98,62,q,56,T_UPPER);              // hamstrings, from the buttock to the back of the gaskin
-    s.limb(0,beside(l.root,l.b,420,-110*q/1000,0),beside(l.b,l.c,240,-60*m/1000,0),72*ow/1000,48,118,70,q,60,T_UPPER);
-    s.limb(0,s.b.rump(262,1420,160*z),beside(l.root,l.b,820,30*q/1000,-8*z),30,36,42,44,q,70,T_UPPER);                            // the front of the thigh, from the point of the hip
-    s.limb(0,beside(l.root,l.b,960,14*m/1000,-6*z),beside(l.b,l.c,50,14*m/1000,-6*z),42,42,58,56,m,46,T_UPPER);                   // stifle
+    int g=foot+1;int z=out_side(foot);int m=s.lt*(1000+s.h.kind.rump)/2000;int b=s.bo;int q=s.hq;int ow=s.h.kind.wide;P3 rt=p3(l.root.x,l.root.y-s.h.fit[FIT_HIP]*s.h.trunk/1000,l.root.z);   // the muscles hang from the pelvis, wherever the tape has put the joint
+    s.limb(0,beside(rt,l.b,60,-30*q/1000,10*z),beside(rt,l.b,900,0,-14*z),84*ow/1000,64*ow/1000,176,100,q,60,T_UPPER);   // thigh
+    P3 tu=s.b.rump(758+s.h.fit[FIT_BUTTOCK],1240,88*z);s.limb(0,tu,beside(l.b,l.c,360,-46*m/1000,-6*z),68*ow/1000,42,98,62,q,56,T_UPPER);              // hamstrings, from the buttock to the back of the gaskin
+    s.limb(0,beside(rt,l.b,420,-110*q/1000,0),beside(l.b,l.c,240,-60*m/1000,0),72*ow/1000,48,118,70,q,60,T_UPPER);
+    s.limb(0,s.b.rump(262,1420,160*z*(1000+s.h.fit[FIT_HIPS])/1000),beside(rt,l.b,820,30*q/1000,-8*z),30,36,42,44,q,70,T_UPPER);                            // the front of the thigh, from the point of the hip
+    s.limb(0,beside(rt,l.b,960,14*m/1000,-6*z),beside(l.b,l.c,50,14*m/1000,-6*z),42,42,58,56,m,46,T_UPPER);                   // stifle
     s.limb(g,l.b,beside(l.b,l.c,520,-6*m/1000,-2*z),60,47,94,64,m,40,T_GASKIN);s.limb(g,beside(l.b,l.c,360,-14*m/1000,0),beside(l.b,l.c,960,0,0),47,40,68,46,(m+b)/2,28,T_GASKIN);
-    s.limb(0,s.b.rump(234,1234,140*z),beside(l.root,l.b,840,36*q/1000,-14*z),36,30,16,30,q,84,T_UPPER);                              // the fold of the flank
+    s.limb(0,s.b.rump(234,1234+s.h.fit[FIT_FLANK],140*z),beside(rt,l.b,840,36*q/1000,-14*z),36,30,16,30,q,84,T_UPPER);                              // the fold of the flank
     // The hock, its point, and the string running up from it.
     P3 p=hock_point(l,b);s.limb(g,beside(l.b,l.c,640,-46*m/1000,0),p,13,13,18,14,b,18,T_GASKIN);
     s.limb(g,beside(l.b,l.c,700,-26*m/1000,0),p_mix(l.c,p,45,100),9,11,34,34,b,16,T_GASKIN);                                             // skin between the string and the bone
@@ -116,38 +133,45 @@ void hind_of(Shaper s,Leg l,int foot){
 P3 hock_point(Leg l,int b){int up=86*b/1000;int back=60*b/1000;int c=cos_fine(l.cannon);int s=sin_fine(l.cannon);return p3(l.c.x+(up*s+back*c)/16384,l.c.y+(up*c-back*s)/16384,l.c.z);}
 // ---- colour ----
 int mixed(int a,int b,int f){f=m_clamp(f,0,1000);int o=0;for(int k=0;k<24;k+=8){int x=(a>>k)&255;int y=(b>>k)&255;o=o|((x+(y-x)*f/1000)<<k);}return o;}
+// How far a place is from the middle of the nearest of many scattered rounds, thousandths of their usual spacing.
+int spot_(int x,int y,int size,int seed){x+=20000;y+=20000;int i=x/size;int j=y/size;int best=9999999;for(int b=j-1;b<=j+1;b+=1){for(int a=i-1;a<=i+1;a+=1){int dx=a*size+dice(a+seed,b)*size/1023-x;int dy=b*size+dice(a,b+seed+91)*size/1023-y;best=m_min(best,dx*dx+dy*dy);}}return m_isqrt(best*1000000)/size;}
 void coloured(Scene s,Skin k,Horse h,Bones b,int from,int combed){List<int> ways=new List<int>();
     Coat c=h.coat;P3 poll=neck_at(b,65536);int co=cos_fine(b.nose);int sn=sin_fine(b.nose);int hs=h.head;int foal=1000-h.growth.hair;int silver=h.growth.old;
-    int belly=b.body(0,900,0).y;
+    int belly=b.body(0,900,0).y;P3 throat=b.body(-540,1300,0);P3 near_way=ear_at_(ear_set_(b,1)).open;P3 off_way=ear_at_(ear_set_(b,-1)).open;
     for(int i=0;i<k.tags.len();i+=1){int v=k.first+i;int t=k.tags[i]%100;int leg=k.tags[i]/100-1;int f=k.along[i];int x=s.pos[v*3];int y=s.pos[v*3+1];int z=s.pos[v*3+2];int rgb=c.body;int ny=s.nor[v*3+1];
         if(leg>=0){Leg q=b.legs[leg];P3 p=q.b;P3 e=q.c;if(t==T_CANNON||t==T_FOOT){p=q.c;e=q.d;}int ex=e.x-p.x;int ey=e.y-p.y;f=m_clamp(((x-p.x)*ex+(y-p.y)*ey)*4096/m_max(ex*ex+ey*ey,1),0,4096);}
         // Paler beneath, in the flank and inside the legs; darker along the back.
         int under=0;if(t<=T_FOREARM||t==T_GASKIN){under=m_clamp((belly+260*h.trunk/1000-y)*1000/m_max(300*h.trunk/1000,1),0,1000);under=under*(1000-m_clamp(ny+3000,0,9000)*8/90)/1000;rgb=mixed(rgb,c.under,under*5/10);if(ny>11000){rgb=mixed(rgb,0x140E0A,(ny-11000)/22);}}
         if(t==T_NECK){rgb=mixed(rgb,c.under,m_max(-ny,0)/40);}
-        if(t==T_FOREARM){rgb=mixed(rgb,c.points,(f-2300)*1000/1500+dice(x/7,z/7)/9-60);}
-        if(t==T_GASKIN){rgb=mixed(rgb,c.points,(f-2900)*1000/1000+dice(x/7,z/7)/9-60);}
+        if(t==T_FOREARM){rgb=mixed(rgb,c.points,(f-1500)*1000/2300+dice(x/9,y/21)/6-85);}
+        if(t==T_GASKIN){rgb=mixed(rgb,c.points,(f-2100)*1000/1900+dice(x/9,y/21)/6-85);}
         if(t==T_CANNON||t==T_FOOT){rgb=c.points;int high=f*900/4096;if(t==T_FOOT){high=1000;}if(c.socks>0&&1000-high<c.socks*9/10+dice(x/9,z/9)/20){rgb=0xCFC9BC;}}
         if(t==T_HEAD||t==T_LID||t==T_EAR){
             int dx=x-poll.x;int dy=y-poll.y;int a=(-dx*co-dy*sn)/16384*1000/hs+18;int d=(dx*sn-dy*co)/16384*1000/hs+62;int o=m_abs(z)*1000/hs;       // back to the head's own measure
-            rgb=mixed(rgb,c.points,(a-430)*1000/150);if(t==T_EAR){rgb=mixed(rgb,c.points,(-d-60)*6);int into=s.nor[v*3]*co/16384+s.nor[v*3+1]*sn/16384;if(into< -5200&&d< -8&&o>40){rgb=mixed(rgb,0x241A15,(-into-5200)/7);}}
-            int ex=a-197;int ey=d-78;int e1=(ex*887-ey*462)/1000;int e2=(ex*462+ey*887)/1000;int rim=m_isqrt(e1*e1*10/27+e2*e2);if(o>52&&rim<24){rgb=mixed(rgb,0x120E0C,(24-rim)*130);}
+            rgb=mixed(rgb,c.points,(a-430)*1000/150);if(t==T_EAR){rgb=mixed(rgb,c.points,(-d-60)*6);P3 op=near_way;if(z<0){op=off_way;}int nx=s.nor[v*3];int na=(-nx*co-ny*sn)/16384;int nd=(nx*sn-ny*co)/16384;int into=(na*op.x+nd*op.y+s.nor[v*3+2]*op.z)/16384;if(z<0){into=(na*op.x+nd*op.y-s.nor[v*3+2]*op.z)/16384;}int long_=m_clamp((-d-24)*12,0,1000);if(into>2500){rgb=mixed(rgb,0x15100D,(into-2500)/7*long_/1000);}}
+            int ex=a-197;int ey=d-78;int e1=(ex*887-ey*462)/1000;int e2=(ex*462+ey*887)/1000;int rim=m_isqrt(e1*e1*10/27+e2*e2);if(o>52&&rim<18){rgb=mixed(rgb,0x1B1410,(18-rim)*130);}
             if(silver>0){int far=m_isqrt((a-205)*(a-205)/2+(d-70)*(d-70));rgb=mixed(rgb,0x9A938A,m_max(silver-far*7,0)*48/100*(dice(x/3,y/3+z)/2+400)/1000);}
             if(c.blaze>0&&d<74){int wide=0;if(c.blaze==1){int q=(a-172)*(a-172)/9+o*o/3;if(q<140){wide=99;}}if(c.blaze==2&&a>120&&a<520){wide=13+(300-m_abs(a-250))/30;}if(c.blaze==3&&a>90&&a<590){wide=26+(a-90)/50;}if(o<wide){rgb=0xD6D1C6;}}
-            int nx=m_clamp(((a-534)*40+(d-59)*26)*1000/2276,0,1000);int na=a-534-40*nx/1000;int nd=d-59-26*nx/1000;int nose_=m_isqrt(na*na+nd*nd);int wide_=5+nx*9/1000;if(o>22&&nose_<wide_+3){rgb=mixed(rgb,0x070404,(wide_+3-nose_)*190);}else if(o>22&&nose_<wide_+9&&a>540){rgb=mixed(rgb,0x5A4640,240);}
+            int nx=m_clamp(((a-534)*40+(d-59)*26)*1000/2276,0,1000);int na=a-534-40*nx/1000;int nd=d-59-26*nx/1000;int nose_=m_isqrt(na*na+nd*nd);int wide_=5+nx*9/1000;if(o>22&&nose_<wide_+4){rgb=mixed(rgb,0x020101,(wide_+4-nose_)*230);}
             if(a>566&&d>58&&c.blaze!=3){rgb=mixed(rgb,0x2A2322,400);}}
         if(c.dapple>0&&(t==T_TRUNK||t==T_UPPER||t==T_NECK)){int n=drift(x+z*2,y+z,95);if(n>560){rgb=mixed(rgb,0xDAD8D3,(n-560)*2);}else{rgb=mixed(rgb,0x6E6C6A,(560-n)*7/10);}}
         if(foal>300&&t!=T_HEAD&&t!=T_CANNON&&t!=T_FOOT){rgb=mixed(rgb,c.under,foal*4/10);}
         if(foal>300&&(t==T_CANNON||t==T_FOOT)){rgb=mixed(rgb,c.under,foal*6/10);}
+        if(c.dapple==0&&(t==T_TRUNK||t==T_UPPER||t==T_NECK)){P3 q=h.on_pattern(b.untipped(p3(x,y,z)));int up=m_clamp((q.y-1330)*4,0,1000);rgb=mixed(rgb,mixed(c.points,rgb,350),up*(300+drift(q.x,q.z+q.y,70)*5/10)/1000*55/100);
+            // Dapples: paler rounds with a darker net between, on the quarters and barrel of a horse in condition.
+            int show=m_clamp(700-m_abs(q.y-1240)*2,0,1000);int d=spot_(q.x,q.y+q.z/3,34,h.nature.seed);rgb=mixed(rgb,c.under,m_clamp(620-d,0,620)*show/1000*8/10);rgb=mixed(rgb,mixed(c.points,rgb,300),m_clamp(d-780,0,400)*show/1000*7/10);}
+        // The dust of the country, thickest low down.
+        int soil=m_clamp((560-y)*6/10,0,330)+m_clamp((belly+180-y)*4/10,0,110);if(t!=T_HEAD&&t!=T_LID&&t!=T_EAR){rgb=mixed(rgb,0x8A7050,soil*(200+drift(x*3+z,y+z*2,44))/1000);}
         int n=drift(x*2+z,y*2+z*2,60)-500;rgb=mixed(rgb,0,40-n/14);s.col[v]=tint(HIDE,rgb);
         // Which way the coat lies here, and where this is on the horse at rest.
-        P3 w=b.untipped(p3(x,y,z));P3 rest=w;int kind=WITH_SKIN;P3 flow=p3(13000,-8500,0);int an=b.neck;
+        P3 w=h.on_pattern(b.untipped(p3(x,y,z)));P3 rest=w;int kind=WITH_SKIN;P3 flow=p3(13000,-8500,0);int an=b.neck;
         if(t==T_TRUNK||t==T_UNDER){int up=m_clamp((y-belly)*1000/m_max(620*h.trunk/1000,1),0,1000);flow=p3(13500,-9500+up*75/10,0);if(x>b.rump(420,1300,0).x){flow=p3(9000,-13500+up*4,0);}}
-        else if(t==T_UPPER){flow=p3(6000,-15000,0);}else if(t==T_NECK){flow=p3(cos_fine(an),-sin_fine(an)-5200,0);}
-        else if(t==T_HEAD||t==T_LID){int a=(-(x-poll.x)*co-(y-poll.y)*sn)/16384;int d=((x-poll.x)*sn-(y-poll.y)*co)/16384;rest=p3(a,d,z);kind=DOWN_BONE;flow=p3(-co,-sn,0);
+        else if(t==T_UPPER){flow=p3(6000,-15000,0);}else if(t==T_NECK){flow=p3(cos_fine(an),-sin_fine(an)-5200,0);int tx=x-throat.x;int ty=y-throat.y;rest=p3((ty*sin_fine(an)-tx*cos_fine(an))/16384*1000/h.neck,(tx*sin_fine(an)+ty*cos_fine(an))/16384*1000/h.neck,z);kind=R_NECK;}
+        else if(t==T_HEAD||t==T_LID){int a=(-(x-poll.x)*co-(y-poll.y)*sn)/16384;int d=((x-poll.x)*sn-(y-poll.y)*co)/16384;rest=p3(a*1000/hs+18,d*1000/hs+62,z);kind=R_HEAD;flow=p3(-co,-sn,0);
             // Down from the whorl on the forehead, and out and back over the cheek.
             int hd=d*1000/hs+62;int ha=a*1000/hs+18;if(ha<165){flow=p3(co/2+sn,sn/2-co,0);}if(hd>120&&ha<330){flow=p3(-co/2+sn,-sn/2-co,0);}if(ha<240&&ha>=165&&hd<=120){int fan=(240-ha)*16384/75;flow=p3(blend(-co,co/2+sn,fan*4),blend(-sn,sn/2-co,fan*4),0);}}
         else if(t==T_EAR){flow=p3(co/3,16384,0);}
-        else if(leg>=0){Leg q=b.legs[leg];P3 p=q.b;P3 e=q.c;if(t==T_CANNON||t==T_FOOT){p=q.c;e=q.d;}P3 u=p_unit(p3(e.x-p.x,e.y-p.y,0));flow=p3(u.x,u.y,0);rest=p3(((x-p.x)*u.x+(y-p.y)*u.y)/16384+400*leg,((x-p.x)*u.y-(y-p.y)*u.x)/16384,z);kind=DOWN_BONE;}
+        else if(leg>=0){Leg q=b.legs[leg];P3 p=q.b;P3 e=q.c;if(t==T_CANNON||t==T_FOOT){p=q.c;e=q.d;}P3 u=p_unit(p3(e.x-p.x,e.y-p.y,0));flow=p3(u.x,u.y,0);rest=p3(((x-p.x)*u.x+(y-p.y)*u.y)/16384+600*leg,((x-p.x)*u.y-(y-p.y)*u.x)/16384,z);kind=R_FOREARM;if(leg>=LH){kind=R_GASKIN;}if(t==T_CANNON||t==T_FOOT){kind=R_CANNON;if(leg>=LH){kind=R_SHANK;}}}
         ways.push(flow.x);ways.push(flow.y);ways.push(flow.z);s.tex[v]=lie(kind,rest,flow);}
     // Comb it: each place takes something of its neighbours' lie, so that one stretch of coat turns gradually into the next.
     for(int pass=0;pass<combed;pass+=1){List<int> sum=new List<int>(ways.len(),0);for(int i=from;i<s.tri.len();i+=3){int a=(s.tri[i]-k.first)*3;int c1=(s.tri[i+1]-k.first)*3;int c2=(s.tri[i+2]-k.first)*3;for(int e=0;e<3;e+=1){int q=(ways[a+e]+ways[c1+e]+ways[c2+e])/3;sum[a+e]=sum[a+e]+q;sum[c1+e]=sum[c1+e]+q;sum[c2+e]=sum[c2+e]+q;}}
@@ -181,12 +205,12 @@ int shade_(Horse h,int i,int lock){int c=mixed(h.coat.hair,0x6A4A30,dice(lock,21
 // Hair grows in locks: strands start apart and are drawn together towards the tip, each lock with its own length, wave and lean.
 const int TO_A_LOCK=13;
 void maned(Scene s,Flesh fl,Horse h,Bones b,int locks){
-    List<int> all=fl.every();P3 in_=p3(-sin_fine(b.neck),-cos_fine(b.neck),0);
+    P3 half=neck_at(b,46000);List<int> all=fl.near_to(half,520*h.neck/1000);P3 in_=p3(-sin_fine(b.neck),-cos_fine(b.neck),0);
     int n=h.neck;int hair=h.growth.hair;int long_=420*h.kind.mane/1000*hair/1000*n/1000;int an=b.neck;int ux=sin_fine(an);int uy=cos_fine(an);int t0=b.phase;int thick=m_clamp(420*3/m_max(locks,1),3,14);int fine=m_max(thick,4);
     int tufts=locks*6/TO_A_LOCK;
     for(int c=0;c<tufts;c+=1){int fc=c*1000/tufts;int lc=long_*(620+dice(c,1)*7/10)/1000;if(dice(c,2)<230){lc=lc*62/100;}if(fc<230){lc=lc*(300+fc*3)/1000;}if(fc>820){lc=lc*(1000-(fc-820)*(2+dice(c,6)*3/1023))/1000;}if(hair<500){lc=64*n/1000;}
         int side=1;if(dice(c,3)<90){side=-1;}int wave=some(c,5,8)*n/1000;int turn_1=dice(c,7)*64;int lean=some(c,9,46)+22;if(fc>840){lean=some(c,9,70)-20;}int curl=26+dice(c,8)*30/1023;int lift=b.wind;int flap=9000*sin_fine(t0*2+c*700)/16384;
-        for(int k=0;k<TO_A_LOCK;k+=1){int i=c*TO_A_LOCK+k;int f=m_clamp(fc+some(i,11,1700/m_max(tufts,1)+6),0,1000);int at_=16500+f*48;P3 m=neck_at(b,at_);int o=300*n/1000;P3 r=p3(m.x+o*ux/16384,m.y+o*uy/16384,0);int t=fl.meet(all,r,in_,600)+3;int rz=(6-dice(i,13)*30/1023)*side*n/1000;r=p3(r.x+in_.x*t/16384,r.y+in_.y*t/16384,rz);
+        for(int k=0;k<TO_A_LOCK;k+=1){int i=c*TO_A_LOCK+k;int f=m_clamp(fc+some(i,11,1700/m_max(tufts,1)+6),0,1000);int at_=16500+f*53;P3 m=neck_at(b,at_);int o=300*n/1000;P3 r=p3(m.x+o*ux/16384,m.y+o*uy/16384,0);int t=fl.meet(all,r,in_,600)+3;int rz=(6-dice(i,13)*30/1023)*side*n/1000;r=p3(r.x+in_.x*t/16384,r.y+in_.y*t/16384,rz);
             int l=lc*(840+dice(i,15)*16/100)/1000;int off=some(i,17,14);bool stray=dice(i,18)<14;if(stray){off=off*3;}int mine=some(i,20,1);List<P3> way=new List<P3>();int before=0;
             for(int j=0;j<=9;j+=1){int q=j*(j+5)*1000/126;int down=l*q/1000;int fly=down*(lift+flap*lift/65536)/65536;int drop=down-fly*78/100;int rise=(9+dice(c,28)*13/1023)*n/1000*q*(1000-q)/250000;
                 int aside=off*(1000-q*96/100)/1000;int x=r.x+fly*88/100+aside+lean*q/1000*q/1000+wave*sin_fine(q*curl+turn_1)/16384*q/1000+mine*sin_fine(q*70+i*3000)/16384*q/1000;if(stray){x+=off*q/1000;}int y=r.y-drop+rise-aside*ux/m_max(uy,4000)+fly*q/1000*(some(c,19,170)+90+some(i,21,50))/1000;int z=0;
@@ -201,8 +225,8 @@ void maned(Scene s,Flesh fl,Horse h,Bones b,int locks){
         P3 w=p3(r.x+back*rr/16384,r.y,r.z+m_sin(a)*rr/16384);int l=(60+dice(i,79)*70/1023)*h.leg/1000*fe/1000+30;int fly=b.wind/900;List<P3> way=new List<P3>();for(int j=0;j<=5;j+=1){int t=j*200;int out_=t*(2000-t)/1000*34/1000*h.bone/1000;way.push(p3(w.x+back*out_/16384+fly*t/1000,m_max(w.y-l*t/1000,12),w.z+m_sin(a)*out_/16384+some(i,81,10)*t/1000));}
         int c=h.coat.points;if(h.coat.socks>0){c=0xBDB6A8;}lock_(s,way,fine,p_unit(p3(back,3000,m_sin(a))),tint(MANE,mixed(c,0x5A5044,dice(i,83)*30/100)),i);}}}
     // Forelock: from between the ears, down over the whorl.
-    for(int i=0;i<locks;i+=1){int c=i/16;List<P3> way=new List<P3>();int l=(230+dice(c,31)*100/1023)*h.kind.mane/1000*hair/1000*(850+dice(i,32)*15/100)/1000;if(hair<500){break;}int fall=some(c,33,34);
-        for(int j=0;j<=8;j+=1){int q=j*(j+4)*1000/96;P3 w=in_head(b,-4+some(i,34,12)+l*q/1000*(65536-b.wind/2)/65536,-18+30*q/1000-b.wind/7000*q/1000,some(i,35,17)*(1000-q*5/10)/1000+fall*q/1000);for(int e=0;e<6;e+=1){int d=fl.far(all,new List<int>(),w.x*F,w.y*F,w.z*F)/F;int want=3+dice(i,38)*7/1023;if(d>=want){break;}w=p3(w.x-(want-d+1)*sin_fine(b.nose)/16384,w.y+(want-d+1)*cos_fine(b.nose)/16384,w.z);}way.push(w);}lock_(s,way,fine,p_unit(p3(-9000,12000,some(i,37,5000))),tint(MANE,shade_(h,i,c+500)),i);}
+    for(int i=0;i<locks;i+=1){int c=i/16;List<P3> way=new List<P3>();int l=(250+dice(c,31)*170/1023)*h.kind.mane/1000*hair/1000*(850+dice(i,32)*15/100)/1000;if(hair<500){break;}int fall=some(c,33,34);
+        for(int j=0;j<=8;j+=1){int q=j*(j+4)*1000/96;P3 w=in_head(b,-4+some(i,34,12)+l*q/1000*(65536-b.wind/2)/65536,-18+30*q/1000-b.wind/7000*q/1000,some(i,35,24)*(1000-q*3/10)/1000+fall*q*16/10000+some(i,36,9)*q/1000);for(int e=0;e<6;e+=1){int d=fl.far(all,new List<int>(),w.x*F,w.y*F,w.z*F)/F;int want=3+dice(i,38)*7/1023;if(d>=want){break;}w=p3(w.x-(want-d+1)*sin_fine(b.nose)/16384,w.y+(want-d+1)*cos_fine(b.nose)/16384,w.z);}way.push(w);}lock_(s,way,fine,p_unit(p3(-9000,12000,some(i,37,5000))),tint(MANE,shade_(h,i,c+500)),i);}
     // Lashes, and the feelers about the muzzle.
     if(locks>200){for(int z=-1;z<2;z+=2){for(int i=0;i<26;i+=1){int a=182+i*32/26;List<P3> way=new List<P3>();for(int j=0;j<=4;j+=1){way.push(in_head(b,a+j*(i-10)/14,60+i*5/26-j*(6-j)*4/10,(79+j*4)*z));}lock_(s,way,1,p_unit(p3(0,9000,12000*z)),tint(MANE,0x0C0907),i);}
         for(int i=0;i<34;i+=1){int a=520+dice(i,91)*80/1023;int d=100+dice(i,93)*48/1023;List<P3> way=new List<P3>();int l=24+dice(i,95)*34/1023;for(int j=0;j<=3;j+=1){way.push(in_head(b,a+some(i,97,8)*j/3,d+l*j/3*7/10,(28+l*j/3*8/10)*z));}lock_(s,way,1,p_unit(p3(-9000,0,12000*z)),tint(MANE,0x2A221C),i);}}}
@@ -210,10 +234,20 @@ void maned(Scene s,Flesh fl,Horse h,Bones b,int locks){
     P3 d0=b.rump(800,1424,0);int k=h.trunk;int up=b.wind;P3 d1=p3(d0.x+blend(60,120,up)*k/1000,d0.y-blend(95,10,up)*k/1000,0);int tl=900*hair/1000*h.kind.mane/1000*h.now/PATTERN;if(hair<500){tl=300*k/1000;}
     for(int i=0;i<locks*6;i+=1){int c=i/12;int f=(dice(c,41)*8/10+dice(i,42)*2/10)*1000/1023;P3 r=p_mix(d0,d1,f,1000);int l=tl*(760+dice(c,43)*2/10+dice(i,44)*5/100)/1000;int a=(dice(c,45)+some(i,46,70))*4;int ry=m_cos(a)*20/16384*k/1000;int rz=m_sin(a)*32/16384*k/1000;List<P3> way=new List<P3>();int wave=some(c,48,7);
         for(int j=0;j<=9;j+=1){int q=j*1000/9;int go=l*q/1000;int hang=q*(2000-q)/1000;int x=blend(go*20/100*(1000-q/2)/1000+26*hang/1000,go*93/100,up);int y=blend(go*96/100,go*(100+q*45/100)/1000,up);int wave_1=up/1000*sin_fine(t0+30000-q*42)/16384*q/1000*11/10+wave*sin_fine(q*60+c*4000)/16384*q/1000;int wide=blend(66,86,up)*hang/1000*(1000-m_max(q-600,0)*7/10)/1000;int own=15*(1100-q*8/10)/1000;
-            way.push(p3(r.x+x+some(c,47,wide/2)+some(i,57,own),r.y+ry-y+wave_1+(some(c,49,wide)+some(i,58,own))*q/1000,r.z+rz+some(c,51,wide)+some(i,59,own)+wave*q/2000));}
+            way.push(p3(r.x+x+some(c,47,wide/2)+some(i,57,own),r.y+ry-y+wave_1+(some(c,49,wide)+some(i,58,own))*q/1000,r.z+rz+some(c,51,wide)+some(i,59,own)+wave*q/2000+b.how.tail*q/1000*(400+q*6/10)/1000*36/100*k/1000));}
         lock_(s,way,fine*12/10,p_unit(p3(9000,5000,m_sin(a)*12000/16384+some(i,55,4000))),tint(MANE,shade_(h,i,c+900)),i);}
 }
-export struct Portrait { Scene s;int skin;int volume_l;int girth;int long_;int cannon;int tall; }
+// Last, the head is turned where the horse is looking, and the hip dropped on the side of a rested leg: skin, eye and hair together.
+void settle_(Scene s,Horse h,Bones b){
+    int drop=0;if(b.how.rested==1){drop=1;}if(b.how.rested==2){drop=-1;}int hip=b.rump(445,1500,0).x;int loin=b.body(0,1400,0).x;int t=h.trunk;
+    if(drop!=0){for(int i=0;i<s.pos.len();i+=3){int x=s.pos[i];int y=s.pos[i+1];if(x<loin||y<760*h.leg/1000){continue;}int f=m_min((x-loin)*1000/m_max(hip-loin,1),1000)*m_clamp((y-760*h.leg/1000)*1000/m_max(420*t/1000,1),0,1000)/1000;s.pos[i+1]=y-s.pos[i+2]*drop*f/1000*13/100;}}
+    if(b.how.turn==0&&b.how.tilt==0){return;}Bend q=bend(b);int low=q.a.y-160*t/1000;
+    for(int i=0;i<s.pos.len();i+=3){P3 p=p3(s.pos[i],s.pos[i+1],s.pos[i+2]);if(p.y<low||q.share(p)<=0){continue;}P3 n=q.way(p,p3(s.nor[i],s.nor[i+1],s.nor[i+2]));P3 o=q.place(p);s.pos[i]=o.x;s.pos[i+1]=o.y;s.pos[i+2]=o.z;s.nor[i]=n.x;s.nor[i+1]=n.y;s.nor[i+2]=n.z;
+        int mat=(s.col[i/3]>>24)&255;if(mat==HIDE||mat==MANE){s.tex[i/3]=lie_turned(s.tex[i/3],q,p);}}
+}
+int lie_turned(int w,Bend q,P3 p){P3 f=q.way(p,way_(w));return ((w>>20)<<20)|(lie(0,p3(0,0,0),f)&1048575);}
+List<int> framed_(Bones b){List<int> l=new List<int>();l.push(cos_fine(b.nose));l.push(sin_fine(b.nose));l.push(cos_fine(b.neck));l.push(sin_fine(b.neck));l.push(cos_fine(b.how.turn));l.push(sin_fine(b.how.turn));return l;}
+export struct Portrait { Scene s;int skin;int volume_l;int girth;int long_;int cannon;int tall;List<int> frame; }     // frame: which ways head and neck point, for animal/relief
 // The whole animal. The head is laid finer than the body.
 export Portrait bodied(Horse h,Bones b,int cell,int locks,Roots root){
     Scene s=empty_scene();Flesh f=fleshed(h,b,root);P3 p=neck_at(b,65536);int hs=h.head;int t=h.trunk;P3 mz=in_head(b,620,110,0);
@@ -225,5 +259,17 @@ export Portrait bodied(Horse h,Bones b,int cell,int locks,Roots root){
     int skin=s.tri.len();
     for(int i=0;i<4;i+=1){hoof_of(s,b.legs[i],h.leg,h.bone,h.coat.hoof);}
     for(int z=-1;z<2;z+=2){eye_of(s,b,z,hs);}
-    if(locks>0){maned(s,f,h,b,locks);}bound(s);return new Portrait{s:s,skin:skin,volume_l:0,girth:0,long_:0,cannon:0,tall:0};
+    if(locks>0){maned(s,f,h,b,locks);}settle_(s,h,b);bound(s);return new Portrait{s:s,skin:skin,volume_l:0,girth:0,long_:0,cannon:0,tall:0,frame:framed_(b)};
 }
+// ---- what lies about on dry ground ----
+// Stones and dead grass over a square of ground about cx,cz, half reach across; gone: how far the ground has gone by. The same stone is always in the same place.
+export void sown(Scene s,int cx,int cz,int reach,int gone,int seed){int cell=420;int i0=(cx-gone-reach)/cell-1;int i1=(cx-gone+reach)/cell+1;int j0=(cz-reach)/cell-1;int j1=(cz+reach)/cell+1;
+    for(int j=j0;j<=j1;j+=1){for(int i=i0;i<=i1;i+=1){int q=dice(i+seed+5000,j+5000);int x=i*cell+dice(i,j+9)*cell/1023+gone;int z=j*cell+dice(i+9,j)*cell/1023;int far=m_max(m_abs(x-cx),m_abs(z-cz));if(far>reach){continue;}
+        int k=dice(j+77,i+13);if(q<250){stone_(s,x,z,7+k*k/1023*46/1023,i*31+j);}if(q>520&&q<700){stone_(s,x+90,z-60,5+k*11/1023,i*17+j*3);}
+        int patch=drift(i*cell+90000,j*cell,2600);if(q>1023-m_clamp((patch-380)*4,30,640)){tuft_(s,x,z,55+k*190/1023,i*13+j*7);if(k>400){tuft_(s,x+some(i,j,120),z+some(j,i,120),40+q*120/1023,i*23+j*5);}}}}}
+void stone_(Scene s,int x,int z,int r,int seed){int f=s.pos.len()/3;int tone_=dice(seed,3);int rgb=mixed(0x8C7552,0x5E5348,tone_);if(dice(seed,4)>800){rgb=mixed(rgb,0xA89C88,600);}int wide=1000+dice(seed,5)/2;int turn_1=dice(seed,6)*4;
+    for(int j=0;j<=5;j+=1){int up=(j*180-90)*4096/1440;for(int i=0;i<9;i+=1){int a=i*4096/9;int c=m_cos(up);int nx=c*m_cos(a)/16384;int nz=c*m_sin(a)/16384;int ny=m_sin(up);int rr=r*(760+dice(seed+i*5%9,j+8)*46/100)/1000;int px=nx*rr/16384*wide/1000;int pz=nz*rr/16384;int co=m_cos(turn_1);int sn=m_sin(turn_1);
+        int v=vertex(s,p3(x+(px*co-pz*sn)/16384,ny*rr*7/10/16384+r*3/10,z+(px*sn+pz*co)/16384),p_unit(p3((nx*co-nz*sn)/16384,ny+dice(seed+i,j)*4-2000,(nx*sn+nz*co)/16384)),tint(ROAD,rgb));if(j>0){int e=f+(j-1)*9+i;int g=f+(j-1)*9+(i+1)%9;put3(s,e,v,g);put3(s,g,v,f+j*9+(i+1)%9);}}}}
+void tuft_(Scene s,int x,int z,int tall,int seed){int n=26+tall/4;for(int i=0;i<n;i+=1){int a=dice(seed+i,3)*4;int out_=dice(seed+i,4)*tall*7/10/1023+8;int l=tall*(500+dice(seed+i,5)/2)/1000;List<P3> way=new List<P3>();int r=dice(seed+i,7)*22/1023;int bend=dice(seed+i,8);
+        for(int j=0;j<=4;j+=1){int q=j*250;int o=r+out_*q/1000*(400+q*6/10)/1000;way.push(p3(x+m_cos(a)*o/16384,l*q/1000*(1200-q*bend/1023*5/10)/1200,z+m_sin(a)*o/16384));}
+        lock_(s,way,3,p_unit(p3(m_cos(a),9000,m_sin(a))),tint(MANE,mixed(0xA88F5C,0x6E5A38,dice(seed+i,9))),i);}}

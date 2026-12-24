@@ -1,0 +1,44 @@
+// Keel library: animal/nature. What sort of horse it is, and what that has it doing at any moment.
+//
+//   Nature n=nature("Major",620,300,500,100,400,300,seed);      Manner m=n.now(speed,ms);      horse.carried(gait,phase,m)
+//
+// Ears, eyes, neck, tail, breath and the way it stands all come from six traits, the pace, and the time, so that any moment can be
+// drawn on its own and is always the same. What each sign means is as horsemen and ethograms have it (HORSES.md): ears up at what
+// interests it, one ear back to its rider, both flat in temper; a high head and tail when it is roused; a hind leg rested and a slack
+// lip when it is at ease. How often each happens, and how the traits weigh on it, is supposed. It is a performance and not a mind.
+export struct Nature { string name;int nerve;int fire;int temper;int wonder;int ease;int heart;int seed;           // thousandths: nervy, forward-going, short-tempered, curious, easy-going, bold
+    // Moments: time is cut into spells; in each the horse may or may not do a thing, and the thing comes on and goes off smoothly. 0 to 1000.
+    int spell(int which,int ms,int every,int lasts,int often){int t=ms+self.seed*977+which*3701;int k=t/every;if(dice(self.seed*31+which,k)>=often*1023/1000){return 0;}int from=dice(self.seed+which*7,k+501)*m_max(every-lasts,1)/1023;int x=t%every-from;if(x<0||x>=lasts){return 0;}int up=m_min(m_min(x,lasts-x)*1000/m_max(lasts/4,1),1000);return up*up/1000*(3000-2*up)/1000;}
+    // Which way it goes this time, -1000 to 1000, the same for a whole spell.
+    int side(int which,int ms,int every){int k=(ms+self.seed*977+which*3701)/every;int d=dice(self.seed*13+which,k+77)*2-1023;if(d<0){return d*6/10-400;}return d*6/10+400;}
+    int sway(int which,int ms,int round){return m_sin(((ms+self.seed*613+which*1000)%round)*4096/round)*1000/16384;}
+    Manner now(int mms,int ms){
+        Manner m=calm();bool still=mms<300;bool fast=mms>5000;int up=(self.nerve+self.fire)/2;
+        // Ears. Each finds its own business; both together when something matters.
+        int look=self.spell(1,ms,5200,2600,300+self.wonder*6/10);int cross=self.spell(2,ms,9000,2400,m_max(self.temper-250,0)*13/10);
+        int near=self.spell(3,ms,2300,900,250+self.nerve*5/10);int off_=self.spell(4,ms,2700,1000,250+self.nerve*5/10);int listen=self.spell(5,ms,3900,1700,500);
+        int rest=330+self.ease*22/100-up*20/100;if(fast){rest=300+self.heart*10/100+(self.temper-300)*35/100;}
+        m.near_ear=rest+near*42/100+listen*28/100;m.off_ear=rest+off_*42/100;
+        m.near_ear=m.near_ear*(1000-look)/1000+30*look/1000;m.off_ear=m.off_ear*(1000-look)/1000+30*look/1000;
+        if(fast){look=look/3;}int flat_=cross*(400+self.temper*6/10)/1000;m.near_ear+=(1000-m.near_ear)*flat_/1000;m.off_ear+=(1000-m.off_ear)*flat_/1000;m.cross=flat_;
+        // Head and neck: where it looks, and how high it carries itself.
+        int far=11;if(still){far=30;}if(fast){far=8;}
+        m.turn=(self.side(1,ms,5200)*look/1000*far/1000+self.sway(8,ms,7100)*(2+self.wonder*4/1000)/1000)*182;m.tilt=self.side(6,ms,4100)*self.spell(6,ms,4100,1800,self.wonder/2)/1000*7*182/1000;
+        int toss=0;if(self.fire+self.nerve>900){toss=self.spell(7,ms,6100,900,(self.fire+self.nerve)/3);}int nod=toss*m_sin((ms%450)*4096/450)/16384;
+        int lift=(up-450)*11/1000+look*(self.nerve+400)/1000*6/1000;if(still){lift+=-(self.ease-300)*46/1000;}if(fast){lift=(self.nerve-400)*14/1000-(self.fire-400)*6/1000;}
+        m.neck=lift*182+nod*5*182/1000+self.sway(9,ms,4300)*150/1000;m.nose=-(self.fire-450)*9*182/1000+nod*9*182/1000+flat_*8*182/1000+m.neck/2;if(fast){m.nose+=(self.temper-300)*9*182/1000;}
+        // Eyes blink; a dozing horse's lids hang.
+        m.lid=m_max(self.spell(10,ms,3100+self.ease*2,340,900),0);if(still){m.lid=m_max(m.lid,(self.ease-600)*24/10*(1000-look)/1000);}m.white=m_clamp((self.nerve-600)*2+flat_*6/10,0,1000);
+        // Nostrils and ribs: 12 breaths a minute at rest; at the gallop, one to a stride, which the skeleton sees to.
+        int round=5200-self.nerve*17/10;int in_=m_sin((ms%round)*4096/round)*1000/16384;m.breath=in_*(4+self.nerve*4/1000)/10;m.flare=120+self.nerve*22/100+m_max(in_,0)*8/100;if(!still){m.flare+=m_min(mms/14,700);}
+        // Tail: carried by its spirits, switched by its temper.
+        m.carry=m_clamp((self.fire*6+self.nerve*4)/10-430,0,1000)*7/10;int cut=self.spell(11,ms,4700,1500,300+self.temper*7/10);m.tail=self.sway(12,ms,2900)*60/1000+cut*m_sin((ms%760)*4096/760)/16384*(500+self.temper/2)/1000;
+        // At ease it hangs a lip and rests a hind leg, now one and now the other.
+        if(still){m.lip=m_max(self.ease-400,0)*16/10*(1000-look)/1000;int k=(ms+self.seed*977)/41000;if(self.ease>350&&dice(self.seed,k+3)<self.ease*13/10){m.rested=1+dice(self.seed+1,k)%2;}m.paw=0;}
+        return m;}
+}
+// How a horse is holding itself. Ears: 0 pricked, 330 loose to the side, 660 back to its rider, 1000 flat. Angles in 65536ths of a turn.
+export struct Manner { int near_ear;int off_ear;int turn;int tilt;int neck;int nose;int lid;int white;int flare;int breath;int carry;int tail;int lip;int rested;int cross;int paw; }
+export Manner calm(){return new Manner{near_ear:60,off_ear:120,turn:0,tilt:0,neck:0,nose:0,lid:0,white:0,flare:120,breath:0,carry:0,tail:0,lip:0,rested:0,cross:0,paw:0};}
+export Nature nature(string name,int nerve,int fire,int temper,int wonder,int ease,int heart,int seed){return new Nature{name:name,nerve:nerve,fire:fire,temper:temper,wonder:wonder,ease:ease,heart:heart,seed:seed};}
+export Nature plain_nature(int seed){return nature("",400,400,250,400,400,500,seed);}

@@ -2,7 +2,7 @@
 
 **Status:** experimental prototype, on #1224. Riderless. Not veterinary, and no vet has seen it.
 
-![A Waler's head, neck and mane](images/waler-head.jpg)
+![Smoky, a grey Waler](images/waler-head.jpg)
 
 A horse is made by saying what breed it is, how old, and how big:
 
@@ -25,91 +25,127 @@ These change the animal, not its scale: a foal is long in the leg and short in t
 |---|---|
 | `animal/breed` | Breeds with published heights and weights, growth by age, coats |
 | `animal/horse` | The constructor; a skeleton of four jointed legs, back, neck and head, posed for any stride |
+| `animal/tape` | Measures a horse as drawn, and alters one until it measures what was asked |
+| `animal/nature` | A horse's temper, and what that has its ears, eyes, neck, tail and legs doing |
+| `animal/troop` | Twelve Walers, each with its own build, coat, age, lead, stride and nature |
 | `animal/gait` | Walk, trot, canter and gallop: which foot is down, and when, at any speed |
-| `animal/flesh` | Muscles as shapes that melt together, and the skin laid over them |
-| `animal/body` | The muscles, head, eyes, hooves, coat colours, mane and tail of a horse |
+| `animal/flesh`, `animal/body` | Muscles as shapes that melt together, the skin over them, head, hooves, coat, mane and tail |
+| `animal/relief` | Veins, tendons, ribs, creases and the furrows between muscles |
 | `animal/hair` | The lie of a coat, single hairs along it, and their shine |
-| `animal/tape` | Measures a horse with stick and tape, from what is drawn |
-| `animal/mob` | Many horses together, and the dust from each foot as it strikes |
-| `render/land` | The quick renderer on dry ground |
+| `animal/mob` | Horses in company, what they do to each other, and the dust from each foot |
+| `render/land` | Dry ground, stones, grass, hills, dust, and a lens with a depth of focus |
 
 **For riders:** `Mob.seats` gives, for every horse and frame, where the saddle, both stirrup irons and the bit are, and how far the back is tipped.
 
-## Proportions
+## Made to measure
 
-![A Waler, and a foal of two months](images/waler-side.jpg)
+![Major, a Waler of 15.2 hands](images/waler-side.jpg)
 
-The skeleton is built from surveys in which living horses were marked at bony landmarks, and the drawn horse is measured at the same landmarks (`programs/horse_marks.cap`). Lengths and girths are hundredths of the height at the withers.
+Any horse can be altered until it has the measurements asked for:
 
-| Landmark | Surveys | Waler | Thoroughbred | Arabian |
-|---|---|---|---|---|
-| withers to point of shoulder | 37.4 ± 1.8 | 39.0 | 39.0 | 38.9 |
-| shoulder to elbow (humerus) | 17.8 ± 1.6 | 17.8 | 17.8 | 17.7 |
-| elbow to mid-knee (radius) | 27.8 ± 1.8 | 27.5 | 27.5 | 27.5 |
-| mid-knee to fetlock (fore cannon) | 18.1 ± 1.2 | 17.9 | 17.9 | 17.9 |
-| fore fetlock above the ground | 11.0 ± 0.7 | 10.9 | 10.9 | 10.9 |
-| hip to stifle (femur) | 29.7 ± 2.3 | 28.2 | 28.3 | 28.2 |
-| stifle to mid-hock (tibia) | 33.0 ± 2.6 | 31.1 | 31.2 | 31.1 |
-| mid-hock to fetlock (hind cannon) | 22.2 ± 1.7 | 21.8 | 21.9 | 22.0 |
-| hind fetlock above the ground | 11.2 ± 0.8 | 11.1 | 11.2 | 11.3 |
-| elbow above the ground | 56.8 ± 2.0 | 56.4 | 56.4 | 56.5 |
-| breastbone above the ground | 53.1 ± 2.0 | 53.0 | 53.1 | 53.1 |
-| withers to breastbone | 46.3 ± 1.8 | 46.9 | 46.8 | 46.8 |
-| croup above the ground | 99.8 ± 2.0 | 101.1 | 101.2 | 101.1 |
-| withers to croup | 49.6 ± 3.0 | 48.3 | 48.3 | 48.0 |
-| croup to flank | 35.0 ± 2.5 | 36.8 | 36.8 | 37.0 |
-| point of shoulder to buttock | 100.0 ± 3.0 | 101.7 | 101.7 | 101.2 |
-| round the girth | 115.5 ± 4.0 | 118.7 | 118.3 | 118.6 |
-| round the middle of the neck | 62.1 ± 4.0 | 64.2 | 64.0 | 64.7 |
-| head, poll to lips | 39.2 ± 2.0 | 39.2 | 38.9 | 37.9 |
-| head, across the brows | 14.4 ± 1.2 | 14.2 | 14.2 | 13.8 |
-| across the points of shoulder | 27.2 ± 1.8 | 27.4 | 27.3 | 27.4 |
-| across the hips | 33.3 ± 2.0 | 32.2 | 32.1 | 32.1 |
-| round the forearm | 26.2 ± 2.2 | 26.1 | 26.1 | 26.1 |
-| round the knee | 20.6 ± 1.2 | 20.6 | 20.3 | 20.5 |
-| round the cannon | 12.4 ± 0.8 | 12.2 | 12.0 | 12.0 |
-| round the fetlock | 17.3 ± 1.2 | 16.7 | 16.4 | 16.6 |
-| slope of the shoulder | 56° ± 4° | 52° | 52° | 52° |
-| shoulder joint | 102° ± 5° | 97° | 97° | 97° |
-| elbow joint | 141° ± 6° | 136° | 136° | 136° |
-| knee | 180° ± 3° | 180° | 180° | 180° |
-| hip joint | 94° ± 8° | 90° | 90° | 90° |
-| stifle joint | 125° ± 6° | 123° | 123° | 122° |
-| hock joint | 145° ± 4° | 144° | 144° | 144° |
+```
+List<int> tape = new List<int>(TAPED, 0);    // 25 places; 0 where nothing was taken
+tape[0] = 1549;  tape[15] = 1830;  tape[17] = 600;  tape[23] = 201;      // height, girth, head, cannon, in mm
+int rounds = tailored(h, tape, roots());
+```
 
-The range is about one standard deviation of the animals measured, or the spread between surveys where several are used. **This is agreement with the average horse, not with a particular one.** The model was adjusted until it agreed, so it is a fit and not a prediction.
+or `horse_fit 0 108 61 0  0 1549 15 1830 17 600 23 201`. Those four come out exact. Asked for all 25, the four surveyed breeds are within 2 mm on every one, and the twelve horses of the troop within 3 mm.
 
-- **No survey of Walers was found.** The Waler is built as a riding horse of Thoroughbred and Arabian proportions, with slightly more bone. That is a supposition.
-- **Quarter Horses, draught horses and Shetlands** have no bone survey here. They are held to published weight, and draught horses to surveyed girth, length and neck.
-- The femur, tibia and hips sit towards the small side of their ranges, and the shoulder is a little more laid back than the average.
-- One survey gives the elbow as 115 degrees. Two others give 138 and 145, from different landmarks, and are used.
-- In a newborn, the humerus, radius, femur, tibia and both cannons are within 10% of measured foals for their height. The humerus was corrected to those foals; the others were not.
+Numbers 0 to 24 below are the ones a tape can set. Lengths are hundredths of the height at the withers, taken from the drawn flesh at the places where surveys marked living horses.
+
+| No. | Landmark | Surveys | Waler | Thoroughbred | Arabian |
+|---|---|---|---|---|---|
+| 0 | height at the withers | 100.0 | 100.0 | 100.1 | 100.0 |
+| 1 | withers to point of shoulder | 37.4 ± 1.8 | 37.4 | 37.5 | 37.4 |
+| 2 | shoulder to elbow (humerus) | 17.8 ± 1.6 | 17.8 | 17.8 | 17.8 |
+| 3 | elbow to mid-knee (radius) | 27.8 ± 1.8 | 27.8 | 27.8 | 27.8 |
+| 4 | mid-knee to fetlock (fore cannon) | 18.1 ± 1.2 | 18.1 | 18.2 | 18.1 |
+| 5 | fore fetlock above the ground | 11.0 ± 0.7 | 11.0 | 11.0 | 10.9 |
+| 6 | hip to stifle (femur) | 29.7 ± 2.3 | 29.7 | 29.7 | 29.8 |
+| 7 | stifle to mid-hock (tibia) | 33.0 ± 2.6 | 33.0 | 33.0 | 33.0 |
+| 8 | mid-hock to fetlock (hind cannon) | 22.2 ± 1.7 | 22.2 | 22.3 | 22.1 |
+| 9 | hind fetlock above the ground | 11.2 ± 0.8 | 11.2 | 11.1 | 11.3 |
+| 10 | withers to breastbone | 46.3 ± 1.8 | 46.3 | 46.4 | 46.3 |
+| 11 | croup above the ground | 99.8 ± 2.0 | 99.8 | 99.8 | 99.8 |
+| 12 | withers to croup | 49.6 ± 3.0 | 49.6 | 49.5 | 49.5 |
+| 13 | croup to flank | 35.0 ± 2.5 | 35.0 | 35.1 | 34.8 |
+| 14 | point of shoulder to buttock | 100.0 ± 3.0 | 100.0 | 100.1 | 100.1 |
+| 15 | round the girth | 115.5 (Arabian 120.8) ± 4.0 | 115.5 | 115.6 | 120.7 |
+| 16 | round the middle of the neck | 62.1 ± 4.0 | 62.1 | 62.2 | 62.2 |
+| 17 | head, poll to lips | 39.2 ± 2.0 | 39.2 | 39.3 | 39.0 |
+| 18 | head, across the brows | 14.4 ± 1.2 | 14.4 | 14.5 | 14.5 |
+| 19 | across the points of shoulder | 27.2 ± 1.8 | 27.1 | 27.1 | 27.1 |
+| 20 | across the hips | 33.3 ± 2.0 | 33.3 | 33.4 | 33.3 |
+| 21 | round the forearm | 26.2 ± 2.2 | 26.2 | 26.2 | 26.1 |
+| 22 | round the knee | 20.6 ± 1.2 | 20.6 | 20.7 | 20.6 |
+| 23 | round the cannon | 12.4 ± 0.8 | 12.4 | 12.4 | 12.4 |
+| 24 | round the fetlock | 17.3 ± 1.2 | 17.3 | 17.2 | 17.2 |
+|  | elbow above the ground | 56.8 ± 2.0 | 56.9 | 56.9 | 56.8 |
+|  | breastbone above the ground | 53.1 ± 2.0 | 53.7 | 53.7 | 53.7 |
+|  | slope of the shoulder | 56° ± 4° | 56° | 56° | 56° |
+|  | shoulder joint | 102° ± 5° | 99° | 98° | 99° |
+|  | elbow joint | 141° ± 13° | 128° | 128° | 129° |
+|  | knee | 180° ± 3° | 180° | 180° | 180° |
+|  | hip joint | 94° ± 8° | 87° | 87° | 86° |
+|  | stifle joint | 125° ± 6° | 125° | 125° | 125° |
+|  | hock joint | 145° ± 4° | 146° | 146° | 146° |
+
+- **Exact means exact to the target.** The target here is the average of surveys. For a real horse it would be that horse's own tape. Nobody has measured one for this yet.
+- **No horse could have every average at once.** The averages come from different animals and do not quite close: with these bones and this shoulder, the elbow can only be about 129 degrees. Two surveys give 138 and 145, a third 115, and the allowance for it was widened to 13 degrees for that reason. So lengths, girths, the slope of the shoulder and the stifle are set, and the other angles follow.
+- **No survey of Walers was found.** The Waler is built as an average riding horse. That is a supposition.
+- **Quarter Horses, draught horses and Shetlands** have no bone survey here, and are held to published weight. Draught horses are held to surveyed girth, length and neck too.
+- In a newborn, six leg bones are within 10% of measured foals for their height. The humerus was corrected to those foals.
 
 ## Size and weight
 
-| | Age | Stands | Girth, cm | Length, cm | Weight, kg | Published, kg |
-|---|---|---|---|---|---|---|
-| Waler | 8 years | 15.2 hands | 187 | 160 | 462 | 500 |
-| Thoroughbred | 8 years | 16.0 hands | 193 | 166 | 507 | 500 |
-| Arabian | 8 years | 14.2 hands | 175 | 149 | 379 | 425 |
-| Australian Stock Horse | 8 years | 15.1 hands | 184 | 158 | 440 | 480 |
-| Quarter Horse | 8 years | 15.0 hands | 184 | 159 | 443 | 488 |
-| Clydesdale | 8 years | 17.2 hands | 225 | 187 | 828 | 851 |
-| Percheron | 8 years | 17.2 hands | 227 | 190 | 845 | 851 |
-| Shetland pony | 8 years | 10.1 hands | 142 | 124 | 199 | 190 |
-| Waler | 0 months | 9.3 hands | 91 | 77 | 57 | 50 |
-| Waler | 3 months | 11.2 hands | 123 | 94 | 121 | 140 |
-| Waler | 6 months | 12.3 hands | 144 | 111 | 193 | 220 |
-| Waler | 12 months | 14.0 hands | 162 | 129 | 281 | 315 |
-| Waler | 2 years | 15.0 hands | 181 | 148 | 398 | 445 |
-| Waler | 20 years | 15.2 hands | 187 | 160 | 457 | 500 |
-| Waler | 30 years | 15.2 hands | 187 | 159 | 448 | 500 |
+| | Age | Stands | Girth, cm | Length, cm | Weight, kg | Weigh-tape rule | Published, kg |
+|---|---|---|---|---|---|---|---|
+| Waler | 8 years | 15.2 hands | 181 | 157 | 435 | 437 | 438 |
+| Thoroughbred | 8 years | 16.0 hands | 187 | 162 | 481 | 483 | 500 |
+| Arabian | 8 years | 14.2 hands | 177 | 147 | 372 | 392 | 425 |
+| Australian Stock Horse | 8 years | 15.1 hands | 178 | 154 | 414 | 417 | 416 |
+| Quarter Horse | 8 years | 15.0 hands | 184 | 159 | 444 | 455 | 488 |
+| Clydesdale | 8 years | 17.2 hands | 225 | 187 | 830 | 802 | 851 |
+| Percheron | 8 years | 17.2 hands | 227 | 190 | 845 | 831 | 851 |
+| Shetland pony | 8 years | 10.1 hands | 142 | 124 | 201 | 211 | 190 |
+| Waler | 0 months | 9.3 hands | 88 | 75 | 53 | 49 | 43 |
+| Waler | 3 months | 11.2 hands | 118 | 92 | 113 | 108 | 122 |
+| Waler | 6 months | 12.3 hands | 138 | 109 | 182 | 177 | 192 |
+| Waler | 12 months | 14.0 hands | 156 | 126 | 264 | 260 | 275 |
+| Waler | 2 years | 15.0 hands | 175 | 145 | 375 | 375 | 389 |
+| Waler | 20 years | 15.2 hands | 181 | 156 | 429 | 435 | 438 |
+| Waler | 30 years | 15.2 hands | 181 | 156 | 418 | 430 | 438 |
 
-*Published* is the breed's weight, scaled by the cube of height and by age. Those for the Waler and the Stock Horse are supposed. The Arabian comes out 11% light, the Quarter Horse 9%, and foals of three months 14%. By the weigh-tape rule, the surveyed Arabians' own girth and length also give 392 kg, against 425 weighed.
+*Published* is the breed's weight, scaled by the cube of height and by age. For the Waler and Stock Horse none was found, so theirs is the weigh-tape rule on the surveys' average girth and length; the drawn volume agrees with it, which is a check on the volume and not on real Walers. An earlier version guessed 500 kg for the Waler. The Arabian comes out 12% light and the Quarter Horse 9%.
+
+## Natures
+
+![Six of the troop in the morning](images/waler-muster.jpg)
+
+A nature is six traits: nervy, forward-going, short-tempered, curious, easy-going, bold. With the pace and the time, they decide what a horse is doing at any moment. Nothing is recorded and played back.
+
+| | |
+|---|---|
+| Major | Steady and bold |
+| Tinder | All fire, never still |
+| Parson | Asleep if he can be |
+| Vinegar | Ears back; dislikes company |
+| Magpie | Must see everything |
+| Bullet | Must be in front |
+| Old Tom | Long-striding, unhurried |
+| Flinch | Frightened of his own shadow |
+| Smoky | Young, and everything is new |
+| Duchess | Old, cross, and knows her own mind |
+| Banjo | An ordinary good horse |
+| Copper | Easily bored |
+
+The names are made up. In company, a short-tempered horse lays back its ears at a close neighbour, a nervous one leans away, and a curious one looks across. At the gallop each has its own lead, length of stride, place in the line and way of wandering.
+
+What a sign means follows the RSPCA's guide to horses' body language and published ethograms: ears forward when attending, flat in threat; head low, ears to the side, a slack lip and a rested hind leg when dozing. How often each happens, and how the traits weigh on it, is supposed. **It is a performance, not a mind.**
 
 ## Checks
 
-`programs/horse_checks.cap`: 59 pass. They cover the landmarks above, size, growth, refusals and gait. At the trot, canter and gallop a grown horse's planted foot moves 1 mm at most; at the walk, 9 mm. Before the skeleton was corrected it was 17 mm at the gallop.
+`programs/horse_checks.cap`: 81 pass. They cover the measurements above, size, growth, refusals, gait and natures. At the trot, canter and gallop a planted foot moves 1 mm at most; at the walk, 8 mm.
 
 They also found a fault in `render/light.cap` from #1222: `Roots.of` gave sixteen times the square root of any number under 256. It is corrected here. The ship and aircraft pictures were not redrawn.
 
@@ -117,7 +153,7 @@ They also found a fault in `render/light.cap` from #1222: `Roots.of` gave sixtee
 
 ![Riderless Walers in line at the gallop](images/waler-line.jpg)
 
-`programs/horse_line.cap` draws riderless Walers in line.
+`programs/horse_line.cap` draws eight of the troop in line.
 
 | | |
 |---|---|
@@ -131,12 +167,11 @@ They also found a fault in `render/light.cap` from #1222: `Roots.of` gave sixtee
 
 ## Known faults
 
-- Muscles, and the shape of the skin between landmarks, are from general knowledge and by eye.
-- Horses do not see or avoid one another, change pace, lean, stumble or tire. The ground is level.
-- The mane streams by rule, not by the wind.
-- Ears, lips and the inside of the nostril are simple. There are no veins or wrinkles.
-- The dust is made to look right and is not calculated.
-- A portrait takes about 14 seconds on one core; a frame of six horses about 20. Far too slow for 800.
+- It is not a photograph. Close to, the coat is smoother than hair, the ears and eyelids are simple, and there is no sweat, foam or tack.
+- Muscles, and all the veins and creases, are from general knowledge and by eye. Neither they nor the pictures have been set against photographs of a particular horse.
+- Horses do not change gait, turn, stumble or tire, and at the gallop do not steer round one another. The ground is level.
+- The mane streams by rule, not by the wind. The dust is made to look right and is not calculated.
+- A portrait takes about 14 seconds on one core, and a frame of eight horses in line about 21. Far too slow for 800.
 - Native x86-64 only. The C back end and the repository's full suite were not run.
 
 ## Sources
@@ -152,3 +187,4 @@ Read on 24 December 2026, some through search extracts and page summaries.
 - Foals: warmbloods at one week, Virginia Tech thesis, vtechworks.lib.vt.edu.
 - Breed heights and weights: beside each breed in `lib/animal/breed.cap`.
 - Hair: Cabral and Leedom (1993); Kajiya and Kay (1989).
+- Behaviour: rspca.org.uk, *Understanding your horse's body language*; ethograms in *BMC Zool.* 7 (2022), s40850-022-00130-z, and *Animals* 11 (2021) 3214.
