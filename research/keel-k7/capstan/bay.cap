@@ -178,7 +178,7 @@ export void edge(Soup s,Shore sh,Line l,bool rock){
 }
 // The stones of the armoured banks themselves, in a pack of their own.
 export void armour(Soup s,Shore sh,int which){
-    Line l=fine_line(sh,coast_part(1)+16,coast_part(1)+30,30);if(which>0){l=fine_line(sh,coast_part(1)+30,coast_part(2)+26,34);}
+    Line l=fine_line(sh,ROCK_FROM,ROCK_TO,30);if(which>0){l=fine_line(sh,ROCK_TO,coast_part(2)+26,34);}
     Bank b_=bank_points(sh,l,true);List<P3> p=b_.p;int w=b_.w;int n=l.e.len();int from=0;int to=n-1;if(which==1){to=n/2;}if(which==2){from=n/2;}
     for(int i=from;i<to;i+=1){if(m_abs(l.e[i+1]-l.e[i])+m_abs(l.n[i+1]-l.n[i])>200){continue;}
         for(int k=0;k<10;k+=1){int seed=i*17+k;int along=(k%4)*256+dice(seed,71)/4;if(k>=4){along=(k-4)%3*341+dice(seed,71)/3;}int c=1;int f=dice(seed,72);if(k>=4){c=2;}if(k>=7){c=3;}if(k>=9){c=4;}
@@ -294,12 +294,14 @@ export void house_at(Town t,int e,int n,int k){
     quad(t.low,0,MASONRY,roof,g,f,i,j,0,0,9,9);quad(t.low,0,MASONRY,roof,v,u,j,i,0,0,9,9);
     tri(t.low,0,MASONRY,roof,u,0,0,g,0,0,j,0,0);tri(t.low,0,MASONRY,roof,f,0,0,v,0,0,i,0,0);
 }
+bool on_a_lot_(List<int> l,int e,int n){for(int i=0;i<l.len();i+=5){if(m_abs(l[i]-e)<34&&m_abs(l[i+1]-n)<34){return true;}}return false;}
 export void suburbs(Town t){
     // Houses and trees thin out with distance from the water, where they are hidden anyway.
-    for(int j=0;j<310;j+=1){for(int i=0;i<310;i+=1){
+    List<int> taken=lots();for(int j=0;j<310;j+=1){for(int i=0;i<310;i+=1){
         int e=-7600+i*46+dice(i,j)/36;int n=-7600+j*46+dice(j+900,i)/36;
         // Only cells near the shoreline are visited in full.
-        if((e>1250&&e<2750&&n>3980&&n<5650)||(e> -1290&&e< -560&&n> -175&&n<60)){continue;}  // built by hand
+        if((e>1250&&e<2750&&n>3980&&n<5650)||(e> -1130&&e< -400&&n> -200&&n<60)){continue;}  // built by hand
+        if(e> -1520&&e< -400&&n> -440&&n<800&&(on_a_lot_(taken,e,n)||(e> -960&&n<60))){continue;}   // the real lots, and the dockyard
         int d=inland_fast(t.sh,e,n);if(d<60||d>1500){continue;}
         int keep=1024;if(d>260){keep=820;}if(d>700){keep=520;}
         int k=dice(i*7+3,j*5+1);if(k>keep){continue;}
@@ -374,15 +376,10 @@ export Town melbourne(){
     district(t,-37833000,144920000,1400,500,70,8,17,1,400);        // Fishermans Bend sheds
     harbour(t);suburbs(t);
     // Rock from Point Gellibrand round Williamstown and up the west bank; wharves are in docks.cap.
-    Line rock=fine_line(t.sh,coast_part(1)+16,coast_part(1)+30,30);edge(t.edge,t.sh,rock,true);verge(t,rock,11);
-    Line bank=fine_line(t.sh,coast_part(1)+30,coast_part(2)+26,34);edge(t.edge,t.sh,bank,true);verge(t,bank,9);
+    Line rock=fine_line(t.sh,ROCK_FROM,ROCK_TO,30);edge(t.edge,t.sh,rock,true);verge(t,rock,11);
+    Line bank=fine_line(t.sh,ROCK_TO,coast_part(2)+26,34);edge(t.edge,t.sh,bank,true);verge(t,bank,9);
     Line arm=fine_line(t.sh,coast_part(5)-4,coast_part(6)-1,45);edge(t.edge,t.sh,arm,true);
     Line sand=fine_line(t.sh,coast_part(6)-1,m_min(coast_part(7)+18,t.sh.n-2),90);edge(t.edge,t.sh,sand,false);verge(t,sand,7);
     moorings(t,t.boats,-1330,340,-1130,1000,70,700);moorings(t,t.boats,4300,-1500,4560,-900,40,720);
-    // Dockyard and slip sheds behind the Williamstown front.
-    for(int i=0;i<9;i+=1){
-        int e=-1480-(i%3)*70;int n=180+i*105;P3 c=at(e,n,0);c.y=2300;int wall=0xB9BBB6;if(i%3==1){wall=0x5F7F98;}if(i%4==2){wall=0x9A4A34;}
-        if(inland(t.sh,e,n)>70){block(t.port,wall,0x8D918F,MASONRY,c,19000+dice(i,2)*9,8500+dice(i,3)*4,15000,m_cos(120),m_sin(120));}
-    }
     return t;
 }
