@@ -4,7 +4,7 @@
 set -eu
 cd "$(dirname "$0")/../.."; N=research/keel-materials; mkdir -p "$N/build"
 . "$N/sources.sh"
-make_() { out=$1; shift; build/capstanc-native native --strict --release --root . --rt lib/native/rt.cap -o "$N/build/$out" "$@"; chmod 700 "$N/build/$out"; }
+make_() { out=$1; shift; rm -f "$N/build/$out"; build/capstanc-native native --strict --release --root . --rt lib/native/rt.cap -o "$N/build/$out" "$@" && chmod 700 "$N/build/$out"; }
 bad=0
 make_ record_checks $RECORD $PROOF "$N/programs/record_checks.cap"
 "$N/build/record_checks" || bad=1
@@ -12,11 +12,15 @@ make_ stuffs_checks $STUFFS $PROOF $TIMBER "$N/programs/stuffs_checks.cap"
 "$N/build/stuffs_checks" || bad=1
 make_ pairs_checks $PAIRS $PROOF "$N/programs/pairs_checks.cap"
 "$N/build/pairs_checks" || bad=1
-make_ load_checks $STUFFS "$N/lib/load.cap" $PROOF $TIMBER "$N/programs/load_checks.cap"
+make_ load_checks $STUFFS $PROOF $TIMBER "$N/programs/load_checks.cap"
 "$N/build/load_checks" || bad=1
 bytes() { CAPSTAN_GC_STATS=1 "$N/build/$1" "$2" 2>&1 | sed -n 's/.*total_allocated=\([0-9]*\).*/\1/p'; }
 short=$(bytes load_checks short); long=$(bytes load_checks long)
 if [ -n "$short" ] && [ "$short" = "$long" ]; then echo "PASS: every load formula called 1,000 times and 100,000: the same $short bytes allocated"; else echo "FAIL: 1,000 rounds allocate '$short' bytes and 100,000 '$long'"; bad=1; fi
+make_ more_checks $MORE $PROOF "$N/programs/more_checks.cap"
+"$N/build/more_checks" || bad=1
+short=$(bytes more_checks short); long=$(bytes more_checks long)
+if [ -n "$short" ] && [ "$short" = "$long" ]; then echo "PASS: every formula of change.cap and force.cap called 1,000 times and 100,000: the same $short bytes allocated"; else echo "FAIL: 1,000 rounds allocate '$short' bytes and 100,000 '$long'"; bad=1; fi
 make_ marks_checks $MARKS $PROOF "$N/programs/marks_checks.cap"
 "$N/build/marks_checks" || bad=1
 short=$(bytes marks_checks short); long=$(bytes marks_checks long)
