@@ -1,5 +1,10 @@
 # Road to Beersheba
 
+![Going in on foot](images/on-foot.jpg)
+![The evening of 31 October 1917](images/evening.jpg)
+![Good Friday 1915](images/cairo.jpg)
+![The remount depot](images/depot.jpg)
+
 **Status:** research prototype, stacked on `lane/keel/saddle`. Playable.
 
 Two games on one page. **Ride with the Light Horse** is one trooper's war in the first person, action by action as it happened; Beersheba and the remount depot at Moascar can be played, the rest is listed as still to be built. **Take command** is Allenby's map, July to November 1917, where the war can go another way, and where the player may ride in one mounted attack a turn himself.
@@ -18,7 +23,7 @@ Two games on one page. **Ride with the Light Horse** is one trooper's war in the
 | `relics.cap`, `capitals.cap`, `menu.cap` | The menu picture and its lettering |
 | `web/` | What a browser needs that is not Capstan: a runtime stand-in and bridge (C) and page scripts (JavaScript) with the shaders and sound. No rule of the game is there |
 
-**Baking** needs five other lanes checked out, because each part lives in its own: `lane/keel/saddle` (`bake_horses.cap`), `lane/keel/cloth` (`bake_men.cap`, with `men.py`, which adds a way to read that library's triangles), `lane/keel/remount-depot` (`bake_camp.cap`) and `lane/keel/buildings` (`bake_town.cap`). Compile each with its lane's sources and `bake.cap`, then run `field/packs.sh`. The sounds are `research/beersheba-sound`'s (#1247): `field/bake_sound.cap` lays them end to end, needs that library's `rush` and `wind` exported, and ffmpeg makes the MP3. Four lines, the trooper's, the sergeant's and the Major's two, are recordings that David made for the game; `field/voice.sh` adds them, and they are not in the repository. After new horses are baked, `field/seats.py` fits the riders to them. `web/field.js` sets the sounds off by what happens in the ride. The baked files are not in the repository.
+**Baking** needs the other lanes checked out, because each part lives in its own: `lane/keel/saddle` (`bake_horses.cap`), `lane/keel/cloth` (`bake_men.cap`, with `men.py`, which adds a way to read that library's triangles), `lane/keel/remount-depot` (`bake_camp.cap`), `lane/keel/buildings` (`bake_town.cap`, `bake_school.cap`), `lane/keel/furniture` (`bake_wells.cap`, `bake_cairo.cap`) and `lane/keel/arms` (`bake_arms.cap`). Compile each with its lane's sources and `bake.cap`, then run `field/packs.sh`. The sounds are `research/beersheba-sound`'s (#1247): `field/bake_sound.cap` lays them end to end, needs that library's `rush` and `wind` exported, and ffmpeg makes the MP3. Four lines, the trooper's, the sergeant's and the Major's two, are recordings that David made for the game; `field/voice.sh` adds them, and they are not in the repository. After new horses are baked, `field/seats.py` fits the riders to them. `web/field.js` sets the sounds off by what happens in the ride. The baked files are not in the repository.
 
 `build.sh` draws the maps and the page, `build-game.sh` makes the browser game (it needs `pip install ziglang`), `build-menu.sh` renders the menu picture. All write to `build/campaign`.
 
