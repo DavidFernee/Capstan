@@ -29,6 +29,7 @@ Two things are being built here: **libraries** that make each new twin quicker t
 | `yard/loft` | Smooth bodies through a few ribs, for anything faired: curves that never overshoot, blended skins, wings and fins from their taper, swellings |
 | `render/coats` | Paint laid out on plan, side and underside drawings, that stays on the skin as she turns; clear shells that light goes through; hot metal |
 | `air/airframe` | An aircraft from lofted shells, set at any attitude; and its surface, volume and girth measured from what was drawn |
+| `air/hangar` | An aircraft described in a few lines: body, wings from their published area, fan engines, propellers, fins, winglets, cabin windows, windscreens, canopies with their crew |
 | `air/flight` | The standard atmosphere; drag, thrust, top speed and range in level flight |
 | `render/heaven` | #1219's atmosphere and lit clouds, carried from its shaders into Capstan |
 | `render/scene`, `render/light` | The quick renderer: two to three seconds a picture, for sheets and previews |
@@ -52,7 +53,17 @@ Speeds are foretold from published dimensions and power, with one efficiency (0.
 
 The models also found published figures that do not agree. Hobart's draught is printed as 7.2 m and as 5.17 m; a hull of her weight, length and breadth cannot float at either, so 7.2 m must reach below the hull and 5.17 m belong to a lighter condition. The Cape class's 3.1 m has the same trouble.
 
-## Aircraft, beginning with the F-35A
+## Aircraft
+
+![Every type](images/air-fleet.jpg)
+
+**Fifteen types, 258 aircraft:** F-35A, F/A-18F, EA-18G, Hawk 127, PC-21, C-130J-30, C-27J, C-17A, KC-30A, E-7A, P-8A, 737 BBJ, MC-55A, Falcon 7X and MQ-4C. Each is a table of 700 to 1,600 characters in `airforce/types.cap`; the three built on the 737 share one of 2,100. The F-35A came first, was modelled by hand and takes about 14,000. Length, span and height are drawn to the published figures and checked. The shape between is by eye, and paint colours are supposed.
+
+![C-17A Globemaster III](images/globemaster.jpg)
+
+![E-7A Wedgetail](images/wedgetail.jpg)
+
+### The F-35A
 
 ![F-35A turning over the sea](images/lightning-turning.jpg)
 
@@ -69,7 +80,7 @@ Outward shape and ordinary level flight only, from published figures; [SCOPE.md]
 | Thrust with afterburner | 40,000 lb (RAAF, Lockheed Martin); 43,000 lb (U.S. Air Force) | both kept | Unexplained by either source |
 | Internal fuel | 8,278 kg (RAAF); 18,498 lb, 8,391 kg (U.S. Air Force) | both kept | |
 
-**The top speed is wrong, and has not been tuned to look right.** Skin friction comes from flight tests of three earlier fighters, and the wave drag allowance was fixed before the answer was seen. For Mach 1.6 to come out, waves would have to cost 1.5 times the ideal body's, where 1.8 to 2.6 was allowed. Either the body is drawn too stout (its girth is by eye), or the engine's rule for losing thrust is too harsh. Until a published supersonic example is reproduced, nothing this model says above Mach 1 should be relied on.
+**The top speed is wrong, and has not been tuned to look right.** Skin friction comes from flight tests of three earlier fighters, and the wave drag allowance was fixed before the answer was seen. For Mach 1.6 to come out, waves would have to cost 1.5 times the ideal body's, where 1.8 to 2.6 was allowed. The same method was then tried on the F/A-18F, also published at Mach 1.6, and gave 1.85: too fast, not too slow. So the method is not simply harsh. The likelier fault is that the F-35A is drawn too stout: her girth, by eye, is 6.5 m2 against the Hornet's 4.9. Until a published supersonic example is reproduced, nothing this model says above Mach 1 should be relied on.
 
 ## The twin on trial
 
@@ -115,7 +126,7 @@ One processor core, 1360 x 768, four samples where an edge passes. An Anzac, 46,
 | Holtrop and Mennen's published example (1982) | Total resistance 1,793.4 kN against 1,793.3; every part within the paper's rounding or 0.1% |
 | Numbers, units, fleet, reports, trials (`programs/checks.cap`) | 43 pass |
 | Visibility, sea, yard, rays and air (`programs/draw_checks.cap`) | 29 pass. The ray tree and the rasteriser, which share no code, differ on 129 of about 53,000 samples. The bow wave has no step above 60 mm in 50; before it was corrected this check found 620. Mean square slope of the sea is 5 to 22% above Cox and Munk's measurements at 5, 7.5 and 10 m/s |
-| Aircraft: standard atmosphere, curves, measuring, the F-35A as drawn (`programs/air_checks.cap`) | 27 pass. A spheroid's surface is measured to 1.5% and its volume to 0.7%. This check found the surface 19% too large before it was corrected |
+| Aircraft: standard atmosphere, curves, measuring, the F-35A as drawn (`programs/air_checks.cap`) | 43 pass, including the length, span and height of all fifteen types. A spheroid's surface is measured to 1.5% and its volume to 0.7%. This check found the surface 19% too large before it was corrected |
 | Programs the compiler must refuse (`refused/`) | 8 of 8, each for the reason given |
 
 Only the native x86-64 route was used. The C back end was not run against it, nothing is proved in HOL, and the repository's full suite was not run. None of this is connected to CI.
@@ -126,6 +137,8 @@ Only the native x86-64 route was used. The C back end was not run against it, no
 - Hull lines between the published figures belong to a family of curves, not to the ships.
 - In the quick renderer the sea is flat and bow waves are plain strips. In the reference renderer the ship's pitch and heel are set by hand, not by the waves.
 - The tracer has no test that it conserves light.
+- Aircraft: engines, propellers, cockpits and windows are of the right kind and roughly the right size, not copies. Control surfaces are drawn as lines and do not move. The wing area used is the published one; the extra chord near the body of the larger jets is drawn outside it.
+- Only the F-35A and F/A-18F have been through the flight model.
 - The F-35A is drawn by eye between published dimensions. She has no undercarriage, lights or control movement, her panel lines are few and only indicative, and her pilot is a helmet and shoulders.
 - `MAX_FRAME_LINES` is repeated in `programs/sheets.cap` because Shroud's text cannot be used without its layout.
 

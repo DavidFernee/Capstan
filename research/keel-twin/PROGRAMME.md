@@ -18,7 +18,7 @@ There is a long way to go. This says how far, in the order the work depends on. 
 
 ## In the air
 
-The same libraries, begun with the F-35A at David's choice. In order: a published supersonic example, to find what is wrong with her top speed; the PC-21, whose propeller and plain figures suit a first model that can be checked; then the C-130J and C-17A. A runway and an undercarriage come before any picture on the ground.
+The same libraries, begun with the F-35A at David's choice; all fifteen types in service are now drawn. In order: a published supersonic example, and a better girth for the F-35A; a propeller and turboprop model for the PC-21, C-130J and C-27J; the rise of drag near the speed of sound for the airliners. A runway and an undercarriage come before any picture on the ground.
 
 ## Libraries first
 

@@ -10,5 +10,5 @@ SHIPS="$SCIENCE $MESH $PEOPLE $N/lib/yard/yard.cap $N/lib/yard/fittings.cap $N/l
 DRAWING="$SHIPS $PIXELS $N/lib/water/sea.cap $N/lib/render/scene.cap $N/lib/render/light.cap $N/lib/render/tree.cap $N/lib/render/heaven.cap $N/lib/render/path.cap"
 TEXT="lib/shroud/text.cap lib/shroud/ttf.cap"
 SHEETS="$DRAWING $TEXT $N/lib/twin/telemetry.cap $N/lib/twin/condition.cap $N/lib/twin/synthetic.cap $N/lib/twin/trial.cap"
-AIRCRAFT="$DRAWING $N/lib/air/airframe.cap $N/airforce/lightning.cap"
+AIRCRAFT="$DRAWING $N/lib/air/airframe.cap $N/lib/air/hangar.cap $N/airforce/lightning.cap $N/airforce/types.cap"
 FLIGHT="$AIRCRAFT $N/lib/air/flight.cap $N/airforce/fleet.cap"

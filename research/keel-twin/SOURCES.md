@@ -18,6 +18,9 @@ Read on 24 December 2026, through search extracts and page summaries, not each p
 | Which ships are in commission | en.wikipedia.org/wiki/List_of_active_Royal_Australian_Navy_ships (as of February 2026, with later edits) |
 | Resistance method and example | Holtrop and Mennen, Int. Shipbuilding Progress 29 (1982) 166; Holtrop, 31 (1984) 272 |
 | F-35A | airforce.gov.au/aircraft/f-35a-lightning-ii. Height, tail span: Lockheed Martin's F-35 Fast Facts (2020). Second thrust and fuel figures: af.mil fact sheet |
+| Other aircraft: length, span, height | airforce.gov.au, a page for each type; Hawk's length and span: defence.gov.au. MQ-4C: navy.mil |
+| Wing areas | C-17A: boeing.com. F/A-18F: usna.edu. Hawk: en.wikipedia.org/wiki/BAE_Systems_Hawk. C-130, C-27J, A330, G550, Falcon 7X: globalmilitary.net. 737, PC-21, MQ-4C: supposed from general knowledge, no source read |
+| Numbers in service | aerocorner.com and migflug.com (2026), en.wikipedia.org list of current RAAF aircraft |
 | Skin friction of fighters | Saltzman and Hicks, NASA TP-3414 (1994), table 5, read through a page summary |
 | Atmosphere | ISO 2533 and U.S. Standard Atmosphere 1976 |
 | Wave drag, engine thrust with height, fuel burn | Methods in Raymer, *Aircraft Design*, and Mattingly, *Elements of Propulsion*, written from general knowledge and not checked against the books |
@@ -28,3 +31,6 @@ Read on 24 December 2026, through search extracts and page summaries, not each p
 - *Arunta* was announced to leave service in 2026. No notice was found that she has, so she is still listed.
 - Sources disagree about when the Evolved Cape boats were commissioned and how many are, so no dates are given for them. The list has eight.
 - Leeuwin's range is printed as 18,000 nautical miles and, in a 2001 paper by a naval officer, as 8,000. Neither is used.
+- The RAAF prints the C-130J's height as 10.1 m. Lockheed Martin gives 11.84 m, and Canada's air force 11.81 m for the same aircraft, so 11.84 m is used.
+- The RAAF gives the E-7A's span as 34.3 m and army-recognition sites 35.8 m, which is a 737's with winglets. She has none, so 34.3 m is used.
+- The Growler's thrust is printed by the RAAF as 44,000 lb each; that is both engines together.

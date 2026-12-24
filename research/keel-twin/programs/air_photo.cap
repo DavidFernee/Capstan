@@ -1,17 +1,17 @@
 // A reference picture of an aircraft, by following light. Strips, so that several can be made at once.
-//   air_photo SAMPLES STRIP STRIPS VIEW        writes air0.png ...
+//   air_photo TYPE SAMPLES STRIP STRIPS VIEW ACROSS        writes air0.png ...   TYPE 0..14; ACROSS 1360, 680 or 340
 int number_(Tainted a,int most){for(int i=0;i<=most;i+=1){if(a==$"{i}"){return i;}}return -1;}
 int main(){
-    List<Tainted> a=args(4,6,40);if(a.len()!=4){return 2;}int n=number_(a[0],1024);int strip=number_(a[1],7);int of_=number_(a[2],8);int view=number_(a[3],4);if(n<1||strip<0||of_<1||view<0){return 2;}
+    List<Tainted> a=args(6,8,40);if(a.len()!=6){return 2;}int which=number_(a[0],TYPES-1);int n=number_(a[1],1024);int strip=number_(a[2],7);int of_=number_(a[3],8);int view=number_(a[4],4);int wide=number_(a[5],1360);if(which<0||n<1||strip<0||of_<1||view<0||wide<340){return 2;}
     if(let c=host_clock()){if(let dir=host_start_directory("write,create")){
-        int t0=clock_now_ms(c);Airframe f=lightning(15700,10700,4380,427000,6860);int high=420000;P3 at_=p3(0,high,0);
-        // turning towards us, seen from ahead and a little above; level from the side; from below; from behind; close to the cockpit
-        int pitch=60;int roll=330;P3 e=p3(-19000,high+3500,-13500);P3 to=p3(400,high-100,0);int fov=430;
-        if(view==1){pitch=30;roll=0;e=p3(-2500,high+900,-23000);to=p3(0,high+300,0);fov=440;}if(view==2){pitch=40;roll=-420;e=p3(-15000,high-3000,-15500);to=p3(200,high,0);fov=430;}if(view==3){pitch=50;roll=260;e=p3(17000,high+5200,-13000);to=p3(-300,high,0);fov=430;}if(view==4){pitch=40;roll=120;e=p3(-12500,high+2300,-5200);to=p3(-4300,high+500,0);fov=330;}
-        List<Soup> parts=f.attitude(pitch,roll,0,at_);if(let s=scene(parts)){Eye y=aloft(s,f.coat,heaven(p_unit(p3(-9500,5400,-9000)),330,330),sea(700,900));int t1=clock_now_ms(c);
-            Lens q=lens(e,to,fov,1360,768);int from=768*strip/of_;int until=768*(strip+1)/of_;int ex=y.meter(q)*84/100;             // a grey aircraft over a dark sea: hold the light back, as a photographer would
+        int t0=clock_now_ms(c);Craft k=craft(which);Airframe f=built(which);int high=420000;P3 at_=p3(0,high,0);
+        // turning towards us, from ahead and a little above; level from the side; from below; from behind; close to the cockpit. Distances grow with her size.
+        int u=m_max(f.length,f.span*118/100);int pitch=60;int roll=330;P3 e=p3(-u*121/100,high+u*22/100,-u*86/100);P3 to=p3(u*2/100,high,0);int fov=430;if(f.span>f.length*78/100){fov=490;}int mid=(f.d.ground+f.height*42/100);if(which==0){mid=0;}
+        if(view==1){pitch=30;roll=0;e=p3(-u*16/100,high+u*6/100,-u*146/100);to=p3(0,high+u*2/100,0);fov=440;}if(view==2){pitch=40;roll=-420;e=p3(-u*96/100,high-u*19/100,-u*99/100);to=p3(u/100,high,0);}if(view==3){pitch=50;roll=260;e=p3(u*108/100,high+u*33/100,-u*83/100);to=p3(-u*2/100,high,0);}if(view==4){pitch=40;roll=120;e=p3(-u*80/100,high+u*15/100,-u*33/100);to=p3(-u*27/100,high+u*3/100,0);fov=330;}
+        List<Soup> parts=f.attitude(pitch,roll,0,p_add(at_,0,-mid,0));if(let s=scene(parts)){Eye y=aloft(s,f.coat,heaven(p_unit(p3(-9500,5400,-9000)),330,330),sea(700,900));int t1=clock_now_ms(c);
+            int tall=wide*768/1360/8*8;Lens q=lens(e,to,fov,wide,tall);int from=tall*strip/of_;int until=tall*(strip+1)/of_;int ex=y.meter(q)*84/100;             // a grey aircraft over a dark sea: hold the light back, as a photographer would
             List<int> light=y.gather(q,n,from,until);Pixmap p=y.develop(q,light,ex,from);int t2=clock_now_ms(c);
-            println($"F-35A: {s.tri.len()/3} triangles, made ready in {t1-t0} ms, exposure {ex}, rows {from} to {until} at {n} samples in {t2-t1} ms");
+            println(k.short_+$": {s.tri.len()/3} triangles, made ready in {t1-t0} ms, exposure {ex}, rows {from} to {until} at {n} samples in {t2-t1} ms");
             bool ok=false;if(strip==0){ok=png_write(dir,"air0.png",p);}if(strip==1){ok=png_write(dir,"air1.png",p);}if(strip==2){ok=png_write(dir,"air2.png",p);}if(strip==3){ok=png_write(dir,"air3.png",p);}if(strip==4){ok=png_write(dir,"air4.png",p);}if(strip==5){ok=png_write(dir,"air5.png",p);}if(strip==6){ok=png_write(dir,"air6.png",p);}if(strip==7){ok=png_write(dir,"air7.png",p);}if(!ok){return 4;}}else{println("no scene");return 3;}}}
     return 0;
 }
