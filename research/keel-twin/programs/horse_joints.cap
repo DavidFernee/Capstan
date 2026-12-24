@@ -1,0 +1,17 @@
+// Where a trooper's elbow and stifle go within the trunk through a stride, against where they rest, in mm of the pattern horse; and how much of the
+// forearm and gaskin has gone into the barrel.
+//   horse_joints WHO MMS
+int number_(Tainted a,int most){for(int i=0;i<=most;i+=1){if(a==$"{i}"){return i;}}return -1;}
+P3 at_home(Bones b,P3 p){return b.h.on_pattern(b.untipped(p));}
+// Thousandths of the way from a to b, from a, that lies inside the barrel: the trunk's own flesh, without the legs'.
+int hidden_(Flesh f,List<int> barrel,P3 a,P3 b){List<int> none_=new List<int>();int n=0;for(int i=0;i<=40;i+=1){P3 p=p_mix(a,b,i,40);if(f.far(barrel,none_,p.x*F,p.y*F,p.z*F)<0){n+=1;}}return n*1000/41;}
+List<int> barrel_of(Flesh f){List<int> all=f.every_of(1);List<int> l=new List<int>();for(int i=0;i<all.len();i+=1){int t=f.l[all[i]+13];if(t==1||t==2){l.push(all[i]);}}return l;}
+void told(Horse h,Gait g,int mms,Roots r){int n=16;if(mms<300){n=1;}println(h.nature.name+", "+g.name);for(int k=0;k<n;k+=1){Bones b=h.posed(g,k*65536/n);Flesh f=fleshed(h,b,r);List<int> l=barrel_of(f);Leg q=b.legs[LF];Leg w=b.legs[LH];P3 e=at_home(b,q.b);P3 kn=at_home(b,q.c);P3 s=at_home(b,w.b);P3 ho=at_home(b,w.c);
+    println($"{k}: elbow {e.x} {e.y} {q.b.z} knee {kn.x} {kn.y} forearm hidden {hidden_(f,l,q.b,q.c)}, down {g.part(LF,b.phase)<65536} | stifle {s.x} {s.y} {w.b.z} hock {ho.x} {ho.y} gaskin hidden {hidden_(f,l,w.b,w.c)} short {q.short_} {w.short_}");}}
+void deep(Horse h,Gait g,Roots r){println(h.nature.name+", "+g.name+": where a leg is within the barrel, thousandths of the way down it");for(int k=0;k<16;k+=1){Bones b=h.posed(g,k*4096);Flesh f=fleshed(h,b,r);List<int> l=barrel_of(f);List<int> none_=new List<int>();for(int q=0;q<4;q+=1){Leg w=b.legs[q];int a=-1;int z=-1;int d=0;for(int i=0;i<=40;i+=1){P3 p=p_mix(w.b,w.c,i,40);int v=f.far(l,none_,p.x*F,p.y*F,p.z*F);if(v<0){if(a<0){a=i*25;}z=i*25;d=m_min(d,v/F);}}if(a>=0){P3 at=at_home(b,p_mix(w.b,w.c,(a+z)/2,1000));println($"{k}: foot {q} from {a} to {z}, {-d} mm deep, at {at.x} {at.y} z {p_mix(w.b,w.c,(a+z)/2,1000).z}; upper joint z {w.b.z} lower z {w.c.z}");}}}}
+// The least distance between the lower parts of any two legs through a stride, mm, bone to bone, and which two.
+int apart3_(Leg a,Leg b){int n=1000000;for(int i=0;i<=20;i+=1){for(int j=0;j<=20;j+=1){P3 p=p_mix(a.d,a.e,i,20);P3 q=p_mix(b.d,b.e,j,20);P3 u=p_mix(a.c,a.d,i,20);P3 v=p_mix(b.c,b.d,j,20);n=m_min(n,m_min(far3_(p,q),m_min(far3_(p,v),far3_(u,q))));}}return n;}
+int far3_(P3 p,P3 q){int f=gap_(p,q);int z=p.z-q.z;return gap_(p3(0,0,0),p3(f,z,0));}
+int pair_(Bones b,int a,int c){return apart3_(b.limb(a),b.limb(c));}
+void between_legs(Horse h,Gait g){for(int a=0;a<4;a+=1){for(int c=a+1;c<4;c+=1){int n=1000000;int at=0;for(int k=0;k<32;k+=1){int d=pair_(h.posed(g,k*2048),a,c);if(d<n){n=d;at=k;}}println(g.name+$": feet {a} and {c} come within {n} mm at {at}/32");}}}
+int main(){List<Tainted> a=args(2,8,16);if(a.len()!=2){return 2;}int who=number_(a[0],TROOP-1);int mms=number_(a[1],16000);if(who<0||mms<0){return 2;}Roots r=roots();Horse h=trooper(who,r);between_legs(h,h.gaits(millimetres_a_second(mms)));deep(h,h.gaits(millimetres_a_second(mms)),r);told(h,h.gaits(millimetres_a_second(mms)),mms,r);return 0;}

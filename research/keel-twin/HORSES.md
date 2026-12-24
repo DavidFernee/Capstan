@@ -183,9 +183,11 @@ A few hundred guide hairs are each bent, joint by joint, by weight and wind, and
 
 `Mob.shutter` says how long the film is open. Every corner of a horse is then carried to where its own bone will have taken it, and the picture is smeared by that much, as the ground is by the speed. The method is from memory of McGuire and others (2012), and nothing checks the blur against a camera.
 
+**Legs that went into the body.** Until 25 December the folded foreleg rose through the chest at every gait: at the trot a quarter of Magpie's forearm was inside her, and at the gallop over a third of Bullet's, with his gaskin a quarter in the belly. The elbow may now rise no more than 62 mm as the leg swings, and the knee folds further instead; the stifle and hock pass round the belly. Those limits are supposed, not measured. No forearm or gaskin of the twelve now enters the barrel in sixteen moments of the walk, trot, canter or gallop, going by the middle of the limb. `programs/horse_joints.cap` lists where the joints go.
+
 ## Checks
 
-`programs/horse_checks.cap`: 108 pass. They cover the measurements above, size, growth, refusals, gait, natures, hooves that stay put on a standing horse, and the gut, ribs and muscles against the table above. Most of those last were made from the same figures, so they show that the figures are drawn, not that they are right; the fall of the gut is the exception. At the trot, canter and gallop a planted foot moves 1 mm at most; at the walk, 8 mm.
+`programs/horse_checks.cap`: 120 pass. They cover the measurements above, size, growth, refusals, gait, natures, hooves that stay put on a standing horse, legs that keep out of the body, and the gut, ribs and muscles against the table above. Most of those last were made from the same figures, so they show that the figures are drawn, not that they are right; the fall of the gut is the exception. At the trot, canter and gallop a planted foot moves 1 mm at most; at the walk, 8 mm.
 
 They also found a fault in `render/light.cap` from #1222: `Roots.of` gave sixteen times the square root of any number under 256. It is corrected here. The ship and aircraft pictures were not redrawn.
 

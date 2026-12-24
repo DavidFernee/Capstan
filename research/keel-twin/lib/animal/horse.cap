@@ -118,6 +118,12 @@ export Bend bend(Bones b){P3 a=b.body(-540,1300,0);return new Bend{a:a,u:p3(-cos
 export P3 turned(Bones b,P3 p){if(b.how.turn==0&&b.how.tilt==0){return p;}return bend(b).place(p);}
 // A horse is broad between the eyes and narrow at the nose.
 export int broad(int along){return m_clamp(1210-(along-235)*150/260,1060,1210);}
+const int ELBOW_DROP=573;                         // how far the elbow stands below the top of the shoulder blade, pattern mm
+const int ELBOW_RISE=62;                          // and how much of that it may come up as the leg swings: supposed
+struct Arm { P3 elbow;int turn;int short_; }
+// A foreleg from the point of the shoulder to the fetlock with the knee folded so far: where that puts the elbow.
+Arm arm_(P3 from,P3 fet,int hum,int rad,int cannon,int flex){int want=gap_(from,fet);int lo=deg(4);int hi=deg(140);P3 o=p3(0,0,0);for(int i=0;i<13;i+=1){int m=(lo+hi)/2;P3 e=swung_(swung_(swung_(o,-m,hum),0,rad),-flex,cannon);if(gap_(o,e)>want){lo=m;}else{hi=m;}}
+    int m=(lo+hi)/2;P3 e=swung_(swung_(swung_(o,-m,hum),0,rad),-flex,cannon);int turn=between_(from,fet)-between_(o,e);return new Arm{elbow:swung_(from,-m+turn,hum),turn:turn,short_:want-gap_(o,e)};}
 Leg leg_(Bones b,int foot,int stride,int high,int fold,int bend){
     Horse h=b.h;bool hind=foot>=LH;int side=1;if(foot==RF||foot==RH){side=-1;}int L=h.leg;Gait g=b.g;int part=g.part(foot,b.phase);bool down=part<65536;
     int pastern=h.by(121*L/1000,FIT_PASTERN);int coffin=76*L/1000;int cannon=h.by(290*L/1000,FIT_CANNON);int slope=deg(34);P3 root=b.body(-492,1500,82*side);int rest=-570;if(hind){root=b.rump(527,1364+h.fit[FIT_HIP],118*side);rest=708;cannon=h.by(354*L/1000,FIT_SHANK);pastern=h.by(121*L/1000,FIT_HIND_PASTERN);slope=deg(28);if(stride>0){rest=622;}}
@@ -140,16 +146,18 @@ Leg leg_(Bones b,int foot,int stride,int high,int fold,int bend){
     if(!hind){
         int swing=(fet.x-cx)*1000/m_max(L,1);int an=deg(37)-h.fit[FIT_SLOPE]*65536/3600-swing*deg(13)/600;l.a=swung_(root,m_clamp(an,deg(21),deg(52)),h.by((488-m_abs(swing)*22/600)*h.trunk/1000,FIT_BLADE));l.a.z=158*side*h.trunk/1000*h.kind.wide/1000;
         int hum=h.by(288*h.trunk/1000*h.growth.arm/1000,FIT_HUMERUS);int rad=h.by(445*L/1000,FIT_RADIUS);
-        // Close the elbow until the leg is just as long as it has to be.
-        int want=gap_(l.a,fet);int lo=deg(4);int hi=deg(140);P3 o=p3(0,0,0);for(int i=0;i<13;i+=1){int m=(lo+hi)/2;P3 e=swung_(swung_(swung_(o,-m,hum),0,rad),-flex,cannon);if(gap_(o,e)>want){lo=m;}else{hi=m;}}
-        int m=(lo+hi)/2;P3 e=swung_(swung_(swung_(o,-m,hum),0,rad),-flex,cannon);l.short_=want-gap_(o,e);int turn_2=between_(l.a,fet)-between_(o,e);
-        l.b=swung_(l.a,-m+turn_2,hum);l.c=swung_(l.b,turn_2,rad);P3 d=swung_(l.c,turn_2-flex,cannon);l.cannon=turn_2-flex;l.b.z=148*side*h.trunk/1000*h.kind.wide/1000;l.c.z=(zf*2+l.b.z)/3;l.d=p3(d.x,d.y,zf);
+        // Close the elbow until the leg is just as long as it has to be. The elbow lies beside the chest and cannot ride up into it: if the leg must
+        // be shorter than that allows, it is the knee that folds further.
+        int roof=root.y-(ELBOW_DROP-ELBOW_RISE)*h.trunk/1000;Arm w=arm_(l.a,fet,hum,rad,cannon,flex);
+        if(!down&&w.elbow.y>roof){int least=flex;int most=m_max(flex,deg(128));for(int i=0;i<9;i+=1){int mid=(least+most)/2;w=arm_(l.a,fet,hum,rad,cannon,mid);if(w.elbow.y>roof){least=mid;}else{most=mid;}}flex=most;w=arm_(l.a,fet,hum,rad,cannon,flex);}
+        l.short_=w.short_;l.b=w.elbow;l.c=swung_(l.b,w.turn,rad);P3 d=swung_(l.c,w.turn-flex,cannon);l.cannon=w.turn-flex;int up_=m_clamp((l.b.y-root.y)*1000/h.trunk+ELBOW_DROP,0,120);l.b.z=(148+up_*30/100)*side*h.trunk/1000*h.kind.wide/1000;l.c.z=(zf*2+l.b.z)/3;l.d=p3(d.x,d.y,zf);
     }else{
         int fem=h.by(455*h.trunk/1000,FIT_FEMUR);int tib=h.by(502*(h.trunk+L)/2000,FIT_TIBIA);
         // Stifle and hock are tied together by tendon and must open and close as one.
         int want=gap_(root,fet);int lo=deg(12);int hi=deg(128);P3 o=p3(0,0,0);for(int i=0;i<13;i+=1){int m=(lo+hi)/2;if(gap_(o,hind_(o,m,fem,tib,cannon))>want){lo=m;}else{hi=m;}}
         int m=(lo+hi)/2;P3 e=hind_(o,m,fem,tib,cannon);l.short_=want-gap_(o,e);int t=between_(root,fet)-between_(o,e);l.b=swung_(root,t,fem);l.c=swung_(l.b,t-m,tib);l.cannon=t-m+hock_(m);P3 d=swung_(l.c,l.cannon,cannon);
-        l.b.z=172*side*h.trunk/1000*h.kind.wide/1000;l.c.z=(zf*4+l.b.z)/5;l.d=p3(d.x,d.y,zf);}
+        // Coming forward, the stifle passes round the belly, not through it.
+        int fore=m_clamp((root.x-l.b.x)*1000/h.trunk-185,0,300);l.b.z=(172+m_min(fore*54/100,140))*side*h.trunk/1000*h.kind.wide/1000;int wide_=m_min(fore,220);l.c.z=(zf*(1100-wide_*2)+l.b.z*(275+wide_*2))/1375;l.d=p3(d.x,d.y,zf);}
     // If the leg could not reach, the foot goes with the leg.
     if(l.short_>2){l.e=p3(l.d.x+cof.x-fet.x,l.d.y+cof.y-fet.y,zf);}
     return l;
