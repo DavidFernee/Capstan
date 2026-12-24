@@ -38,7 +38,7 @@ Keel's Acceptable Use Policy binds this library too (`research/keel-k7/ACCEPTABL
 | `lib/twin` | `body`: the systems joined, speaking to one another once a second. `breathing`: air, the gases it carries and the drive to breathe. `kidneys`: water and salt, urine, and fluid moving between blood and tissues. `sugar`: glucose and insulin (Bergman's minimal model). `warmth`: a core and a skin, with blood flow, sweat and shivering (after Gagge's two-node model). `circulation`: heart and blood vessels as a closed loop, with the quick reflex that holds the pressure up, and the oxygen the blood carries. `evidence`: what was measured and what was simulated, as different types |
 | `lib/organs` | `muscles`: 60 named muscles from the jaw to the foot. `senses`: eye and its nerve, ear from the lobe to the spiral within, nose, tongue, salivary glands. `lymph`: thymus, tonsils, the great duct and the groups of nodes a clinician feels for. `chest`: airways, lungs, diaphragm, gullet, and the heart set in its place. `belly`: liver, bile, stomach, pancreas, spleen, bowel, kidneys, bladder, glands. `nerves`: brain, cerebellum, brainstem, cord, the limbs' nerves |
 | `lib/person` | **the front door**: a whole person, their twins, their parts by name, and a picture of any of them |
-| `lib/skin` | `record`: numbered spots at known sites, with dated sizes, and whether each is as it was |
+| `lib/skin` | `record`: numbered spots at known sites, with dated sizes, and whether each is as it was. `body_map`: a plain figure, with no face and no likeness, carrying those spots where they lie. `patch`: a close view of one patch of skin with a spot on it |
 
 No colour of skin is painted. The colour follows from the blood and pigment in it, so a twin whose blood loses oxygen turns blue without anybody choosing that.
 
@@ -100,7 +100,7 @@ The last two numbers are a band and how many bands, so that a picture can be sha
 
 ## Checked
 
-- Thirty-nine tests in Capstan (`tests/library.cap`): arithmetic, absorption and scattering against the published figures, shapes, hairs, the age rule, the shirt covering everything below its neck, the skin record, the circulation, finding a made-up head again from marks, the skeleton's bones and symmetry, the joints' ranges, and the heart's volumes and arteries, and the whole body at rest, holding its breath, in thin air, after a meal, after losing blood, after drinking, in heat, cold and work; and that every part has its own name and lies where it belongs.
+- Forty-six tests in Capstan (`tests/library.cap`): arithmetic, absorption and scattering against the published figures, shapes, hairs, the age rule, the shirt covering everything below its neck, the skin record, the circulation, finding a made-up head again from marks, the skeleton's bones and symmetry, the joints' ranges, the body map's placing of every site on both sides, the mark that never shrinks out of sight, the width and pigment of a patch, and the heart's volumes and arteries, and the whole body at rest, holding its breath, in thin air, after a meal, after losing blood, after drinking, in heat, cold and work; and that every part has its own name and lies where it belongs.
 - At rest the body settles at 93 mmHg of oxygen and 39 of carbon dioxide, 13 breaths a minute of 480 ml, glucose at 5.0 mmol/l, a core of 36.8 °C and a skin of 31.9 °C; 75 g of sugar peaks at 9.3 mmol/l after half an hour and is back under 5 by two hours; at 500 W of work the core reaches 37.5 °C with the skin at 36.5 and 260 g of sweat an hour. The circulation settles at 111/74 mmHg, 68 beats and 5.3 litres a minute, inside the ordinary ranges the test sets. After losing 900 ml it settles at 86/71 and 109 beats. Its strengths were chosen to give a normal rest, so that is not evidence that it is right about anything else.
 - Blood is neither made nor lost, to the last bit.
 - The C-free native build and the C build draw the same picture to the byte.
@@ -125,7 +125,30 @@ The last two numbers are a band and how many bands, so that a picture can be sha
 2. The heart's valves, and the receiving chambers beating. Bones checked against published measurements, and moved at their joints.
 3. The organs moving: lungs that fill, a gut that works, joints that bend.
 4. The other systems, one folder each. The reproductive system waits for David's decision on how it is to be shown.
-5. Skin: a body map on a plain mannequin, and a close view of one patch.
+5. The skin: the body map's figure is a mannequin of plain limbs, not a fitted body; the patch has no pores, no follicles and no fingerprint lines, and nothing yet draws a ruler beside it.
+
+## The skin, and what a clinic does with it
+
+A clinic watching moles keeps two things: a map of where they are, and a photograph of each one, taken again at every
+visit and compared. `lib/skin` makes both.
+
+![the body map and a patch of skin](skin.jpg)
+
+The map is a plain figure: no face, no hair, no measurements, nobody. A test fails if its file so much as names the head
+or the likeness code, because a map of somebody's moles must not become a picture of them. Each spot is placed from its
+record alone — a site, a side, and how far across and down that site it lies — by aiming a ray from outside the body and
+letting it come to rest on the skin. A spot is drawn as wide as it was last measured but never smaller than about
+26 mm on the figure, since a four-millimetre mole on a figure a hand high would be a speck; the measured size stays in
+the record, and that is what `standing()` compares from visit to visit.
+
+A spot on an arm, a leg or an ear must say which one: the record refuses Middle there. On the head, the neck and the
+trunk there is one piece of skin, and the side chooses its left half, its right half, or the whole width.
+
+The close view is of invented skin. The colour is not painted: the spot is melanin and blood lying unevenly in the skin,
+and the renderer works out what light comes back from it, so a darker spot is darker because there is more pigment in it.
+The down that grows on nearly all skin is drawn as well, because it is in the clinic's photographs too.
+
+Nothing here says what a spot is. It says where it is, how big it was, and whether it has changed. That is for a doctor.
 
 ## Sources
 

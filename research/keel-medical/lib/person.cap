@@ -35,12 +35,25 @@ export opaque struct Patient {
         for(int i=0;i<self.parts.many();i+=1){Entry e=self.parts.parts[i];if(what==e.name){return self.show(e.name,turn,lean);}}
         return none;
     }
+    // A body map: the plain figure, with no face and no likeness, carrying every spot a clinic watches, each as wide as
+    // it was last measured, but never too small to see. This is the figure a skin clinic keeps on paper, not a picture
+    // of the patient.
+    Shot map_(List<Spotted> spots,int turn,int lean,int least_wide){
+        List<Solid> l=body_map(self.parts,spots,least_wide);
+        return new Shot{stage:staged(self,l),camera:facing(bounds_(l),turn,lean)};
+    }
     Shot? show(string what,int turn,int lean){
         List<Solid> keep=new List<Solid>();
         for(int i=0;i<self.parts.many();i+=1){Entry e=self.parts.parts[i];if(what=="everything"||e.name==what||named(e.system)==what){keep.push(e.shape);}}
         if(keep.len()==0){return none;}
         return new Shot{stage:staged(self,keep),camera:facing(bounds_(keep),turn,lean)};
     }
+}
+// A close view of one patch of skin with a spot on it, as a clinic photographs it at each visit. across is how wide the
+// piece of skin is, in tenths of a millimetre; the skin's own colouring and blood are the patient's.
+export Shot patch_shot(Patient p,Lesion l,int across,int turn,int lean){
+    Patch q=patch_of(l,across,p.face().melanin);
+    return new Shot{stage:patch_stage(q,across,p.blood(),p.face().melanin),camera:patch_camera(across,turn,lean)};
 }
 export string named(System s){
     match(s){case Integumentary{return "skin";}case Skeletal{return "skeleton";}case Muscular{return "muscles";}case Nervous{return "nerves";}case Senses{return "senses";}case Endocrine{return "glands";}

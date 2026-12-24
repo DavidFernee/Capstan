@@ -119,3 +119,63 @@ test "a picture can be asked for by name, and only by a name the body answers to
     if(let s=p.show("breathing",0,0)){assert(s.stage.scan.ny>s.stage.scan.nx/2);}else{assert(false);}}
 bool can_show(Patient p,string w){if(let s=p.show(w,0,0)){return s.camera.tall>0;}return false;}
 int main(){return 0;}
+// The skin: a body map a clinic can read, and a close view of one patch.
+Scan plain_body(Atlas a){List<Solid> one=new List<Solid>();one.push(mannequin(a));return scan_of(one,new List<Knife>(),spot(-260,-20,-300),spot(220,1850,300),11);}
+test "every site on the body map, on either side, finds a place on the skin" {
+    Atlas a=skeleton_of(1750);Scan s=plain_body(a);assert(site_named(nth_site(0))=="scalp"&&site_named(nth_site(14))=="foot");int found=0;
+    for(int i=0;i<SITES;i+=1){
+        for(int k=0;k<3;k+=1){
+            BodySide side=BodySide.Left;if(k==1){side=BodySide.Right;}if(k==2){side=BodySide.Middle;}
+            if(k==2&&paired_site(nth_site(i))){found+=3;continue;}            // an arm or a leg has no middle
+            for(int across=200;across<=800;across+=300){
+                if(let p=spot_place(s,a,nth_site(i),side,across,400)){
+                    assert(p.y>=0&&p.y<=1800*MM);assert(p.x> -300*MM&&p.x<300*MM);assert(p.z> -300*MM&&p.z<300*MM);found+=1;
+                }else{assert(false);}
+            }
+        }
+    }
+    assert(found==SITES*9);
+}
+test "a spot said to be on the left is marked on the left" {
+    Atlas a=skeleton_of(1750);Scan s=plain_body(a);    for(int i=0;i<SITES;i+=1){
+        if(let l=spot_place(s,a,nth_site(i),BodySide.Left,500,500)){
+            if(let r=spot_place(s,a,nth_site(i),BodySide.Right,500,500)){assert(l.z>r.z);}else{assert(false);}
+        }else{assert(false);}
+    }
+}
+test "a body map carries one mark for each spot that has been measured, and none for the rest" {
+    Atlas a=skeleton_of(1750);List<Spotted> l=new List<Spotted>();
+    if(let s=spotted(1,BodySite.UpperBack,BodySide.Left,400,300)){if(s.saw(0,62,58)){l.push(s);}}
+    if(let s=spotted(2,BodySite.Thigh,BodySide.Right,500,500)){if(s.saw(0,30,28)){l.push(s);}}
+    if(let s=spotted(3,BodySite.Chest,BodySide.Left,500,500)){assert(s.visits()==0);l.push(s);}          // recorded but never measured
+    List<Solid> m=body_map(a,l,260);assert(m.len()==2);
+    assert(m[1].how_many()==2);                                                     // one mark for each spot measured, none for the third
+}
+test "a mark on the map is never smaller than the eye can find, and grows with the spot" {
+    Atlas a=skeleton_of(1750);List<Spotted> small=new List<Spotted>();List<Spotted> big=new List<Spotted>();
+    if(let s=spotted(1,BodySite.UpperBack,BodySide.Left,500,500)){if(s.saw(0,12,10)){small.push(s);}}
+    if(let s=spotted(1,BodySite.UpperBack,BodySide.Left,500,500)){if(s.saw(0,900,860)){big.push(s);}}
+    List<Solid> a_=body_map(a,small,260);List<Solid> b_=body_map(a,big,260);
+    List<int> p=span_(a_[1]);List<int> q=span_(b_[1]);
+    assert(p[3]-p[0]>=24&&p[3]-p[0]<=32);                                           // the floor: about 26 millimetres across
+    assert(q[3]-q[0]>(p[3]-p[0])*4);                                                // a spot nine centimetres across is drawn far larger
+}
+test "a patch of skin is as wide as it was asked for, and the spot on it is darker than the skin" {
+    Lesion l=plain_spot(60,340,5);Patch p=patch_of(l,300,35);
+    assert(p.parts.len()==2);List<int> b=span_(p.parts[0]);
+    assert(b[3]-b[0]>=28&&b[3]-b[0]<=34);                                           // thirty millimetres of skin, give or take the melting
+    assert(p.tints.len()>=2);assert(p.tints[0].melanin>ONE);                        // more melanin in the spot than in the skin round it
+    List<int> m=span_(p.parts[1]);assert(m[3]-m[0]>=4&&m[3]-m[0]<=10);            // the spot itself: six millimetres, give or take
+}
+test "a patch is lit and framed so that the skin fills the picture" {
+    Lesion l=plain_spot(40,300,2);Patch p=patch_of(l,240,35);Stage s=patch_stage(p,240,healthy_blood(),35);
+    assert(s.studio.lamps.len()==3);assert(s.scan.nx>40&&s.scan.nx<400);
+    Camera c=patch_camera(240,12000,14000);int away=fx_sqrt(c.x*c.x+c.y*c.y+c.z*c.z);
+    assert(away>=60&&away<=90);assert(c.tall*2>=24&&c.tall*2<=30);                  // the picture is a little wider than the skin in it
+}
+test "a spot on an arm or a leg must say which one" {
+    if(let s=spotted(1,BodySite.Thigh,BodySide.Middle,500,500)){assert(s.which()<0);}else{assert(true);}
+    if(let s=spotted(1,BodySite.Ear,BodySide.Middle,500,500)){assert(s.which()<0);}else{assert(true);}
+    if(let s=spotted(1,BodySite.Thigh,BodySide.Left,500,500)){assert(side_named(s.side_of())=="left");}else{assert(false);}
+    if(let s=spotted(1,BodySite.Chest,BodySide.Middle,500,500)){assert(site_named(s.where_())=="chest");}else{assert(false);}
+}
