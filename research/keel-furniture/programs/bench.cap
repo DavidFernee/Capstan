@@ -1,0 +1,11 @@
+// How long things take, on whatever this is run on. Compares lib/glade with render/tree on the same chair.
+export const int MAX_FRAME_LINES=131072;          // Shroud's text wants this from its layout; a program that draws text without the layout gives it
+int main(){if(let c=host_clock()){
+    for(int fine=FOR_GAMES;fine<=FOR_PHOTOS;fine+=1){int t0=clock_now_ms(c);int n=0;for(int i=0;i<20;i+=1){Wanted a=chair_of(dimensions(450+i,1000,500),Style.Windsor,ash_wood()).covered(wool_cover()).cut(fine);n=a.piece().triangles();}println($"a Windsor chair, fineness {fine}: {n} triangles, {(clock_now_ms(c)-t0)*50} microseconds to make");}
+    Furnishing p=chair_of(dimensions(480,1000,500),Style.Windsor,ash_wood()).covered(wool_cover()).cut(FOR_PHOTOS).piece();int t1=clock_now_ms(c);Glade g=glade(p.f);int t2=clock_now_ms(c);List<Soup> l=new List<Soup>();l.push(p.soup());
+    if(let s=scene(l)){int t3=clock_now_ms(c);Tree t=tree(s);int t4=clock_now_ms(c);println($"tree over {p.triangles()} triangles: glade {t2-t1} ms, render/tree {t4-t3} ms");
+        int n=400000;List<int> o=new List<int>();for(int i=0;i<n;i+=1){int x=(dice(i,1)-512)*2;int y=dice(i,2)*3/2;int z=(dice(i,3)-512)*2;P3 d=one_long(p3((dice(i,4)-512)/2-x,dice(i,5)-y,(dice(i,6)-512)/2-z));o.push(x);o.push(y);o.push(z);o.push(d.x);o.push(d.y);o.push(d.z);}
+        int a=0;int b=0;int s0=clock_now_ms(c);for(int i=0;i<n;i+=1){int k=i*6;g.nearest(o[k]*PER_MM,o[k+1]*PER_MM,o[k+2]*PER_MM,o[k+3],o[k+4],o[k+5],1<<28);if(g.hit>=0){a+=1;}}int s1=clock_now_ms(c);for(int i=0;i<n;i+=1){int k=i*6;t.nearest(o[k],o[k+1],o[k+2],o[k+3],o[k+4],o[k+5],1<<23);if(t.hit>=0){b+=1;}}int s2=clock_now_ms(c);
+        println($"{n} rays at it: glade {s1-s0} ms, {a} hit; render/tree {s2-s1} ms, {b} hit");}
+    Room r=room();Wanted w=chair_of(dimensions(480,1000,500),Style.Windsor,cherry_wood());int t5=clock_now_ms(c);int k=furnish(r,w,0,0,0);for(int i=1;i<40;i+=1){r.again(k,(i%8)*600-2100,(i/8)*700-1400,i*9);}println($"forty chairs: {r.triangles_kept()} triangles kept for {r.triangles_seen()} seen, placed in {clock_now_ms(c)-t5} ms");
+    }return 0;}

@@ -1,0 +1,61 @@
+// Keel furniture: room. Somewhere to stand things, light to see them by, and a camera.
+//
+//   Room r=room();                                    five metres by four, one big window, oak floor
+//   int a=furnish(r,chair(),0,0,30);                    mm from the middle of the floor, and degrees turned
+//   r.again(a,700,0,-20);                                 the same chair stood elsewhere: nothing is copied
+//   Pixmap p=r.photograph(camera(p3(1800,1400,-2600),p3(0,450,0),50),1200,800,64);
+// Room for many: each piece is kept once however often it stands about, and a ray is carried into its frame.
+export struct Standing_ { int kind;int x;int y;int z;int co;int si;P3 lo;P3 hi; }        // 1/32 mm; co, si 1/2^20
+// A flat light: a window, a softbox. u, v: its edges, 1/32 mm. sky: light comes in as from a sky, more from above.
+export struct Panel { P3 at_;P3 u;P3 v;P3 n;int r;int g;int b;int area;int uu;int vv;bool sky; }
+export struct Sunbeam { P3 to;int r;int g;int b;bool up; }
+export struct Kind_ { Carved f;Glade t; }
+export struct Viewfinder { P3 from;P3 to;int lens;int stop;
+}
+export struct Room { List<Kind_> kinds;List<Standing_> stood;List<Panel> panels;Sunbeam sun;int env_r;int env_g;int env_b;int high;int bright;      // bright: the print, lighter or darker than the camera would choose: 1000 as it chooses
+    int keep(Carved f){self.kinds.push(new Kind_{f:f,t:glade(f)});return self.kinds.len()-1;}
+    // mm, and degrees turned about its middle, seen from above, clockwise.
+    int stand(int kind,int x,int y,int z,int degrees){Carved f=self.kinds[kind].f;int a=degrees*WHOLE_TURN/360;int co=fine_cos(a);int si=fine_sin(a);P3 lo=p3(1<<40,f.lo.y+y*PER_MM,1<<40);P3 hi=p3(-(1<<40),f.hi.y+y*PER_MM,-(1<<40));
+        for(int i=0;i<4;i+=1){int px=f.lo.x;int pz=f.lo.z;if((i&1)==1){px=f.hi.x;}if(i>1){pz=f.hi.z;}int wx=((px*co-pz*si)>>20)+x*PER_MM;int wz=((pz*co+px*si)>>20)+z*PER_MM;lo.x=m_min(lo.x,wx-2);lo.z=m_min(lo.z,wz-2);hi.x=m_max(hi.x,wx+2);hi.z=m_max(hi.z,wz+2);}lo.y-=2;hi.y+=2;
+        self.stood.push(new Standing_{kind:kind,x:x*PER_MM,y:y*PER_MM,z:z*PER_MM,co:co,si:si,lo:lo,hi:hi});return self.stood.len()-1;}
+    int again(int which,int x,int z,int degrees){return self.stand(self.stood[which].kind,x,self.stood[which].y/PER_MM,z,degrees);}
+    int triangles_kept(){int n=0;for(int i=0;i<self.kinds.len();i+=1){n+=self.kinds[i].f.triangles();}return n;}
+    int triangles_seen(){int n=0;for(int i=0;i<self.stood.len();i+=1){n+=self.kinds[self.stood[i].kind].f.triangles();}return n;}
+    void light(P3 at_,P3 u,P3 v,int r,int g,int b,bool sky){at_=p3(at_.x*PER_MM,at_.y*PER_MM,at_.z*PER_MM);u=p3(u.x*PER_MM,u.y*PER_MM,u.z*PER_MM);v=p3(v.x*PER_MM,v.y*PER_MM,v.z*PER_MM);P3 n=one_long(p3((u.y*v.z-u.z*v.y)>>8,(u.z*v.x-u.x*v.z)>>8,(u.x*v.y-u.y*v.x)>>8));int uu=u.x*u.x+u.y*u.y+u.z*u.z;int vv=v.x*v.x+v.y*v.y+v.z*v.z;self.panels.push(new Panel{at_:at_,u:u,v:v,n:p3(n.x>>6,n.y>>6,n.z>>6),r:r,g:g,b:b,area:root_of(uu)*root_of(vv),uu:uu,vv:vv,sky:sky});}
+    // A flat rug on the floor.
+    void rug(int x,int z,int wide,int deep,int degrees,int rgb){Carved f=carved();int part=f.part(MATTER_RUG,rgb,dice(rgb&65535,3)*1000+m_min(deep/20,999));f.parts[part].extra=wide*PER_MM/2;Maker m=maker(ash_wood(),FOR_ROOMS);m.f=f;m.block(part,0,30,0,wide*5,28,deep*5,ALONG_X,20);
+        for(int i=0;i+2<f.grain.len();i+=3){f.grain[i]=f.pos[i];f.grain[i+1]=f.pos[i+2];f.grain[i+2]=f.pos[i+1];}self.stand(self.keep(f),x,0,z,degrees);}
+    Pixmap photograph(Viewfinder c,int wide,int tall,int samples){Darkroom d=darkroom(self);return d.shoot(c,wide,tall,samples);}
+}
+export int furnish<T: Furniture<T>>(Room r,T thing,int x,int z,int degrees){return r.stand(r.keep(thing.piece().f),x,0,z,degrees);}
+export int furnish_on<T: Furniture<T>>(Room r,T thing,int x,int y,int z,int degrees){return r.stand(r.keep(thing.piece().f),x,y,z,degrees);}
+
+export Viewfinder camera(P3 from,P3 to,int lens){return camera_open(from,to,lens,0);}               // lens: millimetres, as on a 35 mm camera
+// stop: tenths, so 28 is f/2.8: what is nearer or farther than `to` goes soft. Nought is a pinhole.
+export Viewfinder camera_open(P3 from,P3 to,int lens,int stop){return new Viewfinder{from:from,to:to,lens:m_clamp(lens,14,400),stop:stop};}
+export Room room(){return room_of(dimensions(5200,2650,4400),white_oak_wood());}
+export Room room_of(Dimensions size,Wood floor){return day_room(size,floor);}
+export Room bare_room(){return new Room{kinds:new List<Kind_>(),stood:new List<Standing_>(),panels:new List<Panel>(),sun:new Sunbeam{to:p3(0,0,0),r:0,g:0,b:0,up:false},env_r:0,env_g:0,env_b:0,high:2650,bright:1000};}
+export void wall_slab_(Maker m,int part,int x0,int y0,int z0,int x1,int y1,int z1){m.block(part,(x0+x1)*5,(y0+y1)*5,(z0+z1)*5,m_abs(x1-x0)*5,m_abs(y1-y0)*5,m_abs(z1-z0)*5,ALONG_X,2);}
+// Walls of plaster, a board floor laid board by board, a skirting, and a window in the left wall with the morning coming through it.
+Room day_room(Dimensions d,Wood floor){
+    Room r=bare_room();r.high=d.high;int x=d.wide/2;int z=d.deep/2;int h=d.high;Maker m=maker(floor.finished(OILED),FOR_GAMES);
+    int wide=138;int row=0;for(int zz=-z;zz<z;zz+=wide){int xx=-x-dice(row,5)*1500/1023;int k=0;while(xx<x){int long_=1300+dice(row*31+k,9)*1100/1023;int a=m_max(xx,-x);int b=m_min(xx+long_,x);if(b-a>20){m.block(m.timber(),(a+b)*5,-90,zz*10+wide*5,(b-a)*5-4,90,wide*5-4,ALONG_X,8);}xx+=long_;k+=1;}row+=1;}
+    int wall=m.f.part(MATTER_PLASTER,0xEDE8DF,11);int white=m.f.part(MATTER_PAINT,0xF1EFEA,12);int ceiling=m.f.part(MATTER_PLASTER,0xF4F2EE,13);int t=160;
+    wall_slab_(m,wall,-x-t,0,z,x+t,h,z+t);wall_slab_(m,wall,-x-t,0,-z-t,x+t,h,-z);wall_slab_(m,wall,x,0,-z,x+t,h,z);wall_slab_(m,ceiling,-x-t,h,-z-t,x+t,h+t,z+t);
+    // The window: sill 500 above the floor, 2,300 broad.
+    int w0=-z*30/100;int w1=w0+2300;if(w1>z-250){w1=z-250;}int y0=500;int y1=m_min(h-250,2350);wall_slab_(m,wall,-x-t,0,-z,-x,h,w0);wall_slab_(m,wall,-x-t,0,w1,-x,h,z);wall_slab_(m,wall,-x-t,0,w0,-x,y0,w1);wall_slab_(m,wall,-x-t,y1,w0,-x,h,w1);
+    int fx_=-x-110;for(int i=0;i<=3;i+=1){int q=w0+(w1-w0)*i/3;int k=22;if(i==0||i==3){k=45;}wall_slab_(m,white,fx_-25,y0,m_max(q-k,w0),fx_+25,y1,m_min(q+k,w1));}wall_slab_(m,white,fx_-25,y0,w0,fx_+25,y0+50,w1);wall_slab_(m,white,fx_-25,y1-50,w0,fx_+25,y1,w1);wall_slab_(m,white,fx_-15,(y0*2+y1*3)/5-14,w0,fx_+15,(y0*2+y1*3)/5+14,w1);
+    wall_slab_(m,white,-x-90,y0-28,w0-60,-x+45,y0,w1+60);
+    wall_slab_(m,white,-x,0,z-16,x,130,z);wall_slab_(m,white,x-16,0,-z,x,130,z);wall_slab_(m,white,-x,0,-z,-x+16,130,z);
+    r.stand(r.keep(m.f),0,0,0,0);
+    r.light(p3(-x-150,y0,w0),p3(0,y1-y0,0),p3(0,0,w1-w0),13000,14400,16200,true);
+    r.sun=new Sunbeam{to:one_long(p3(-1000,900,-240)),r:62000,g:56000,b:46000,up:true};return r;
+}
+// A photographer's room: a pale sweep of paper, a large soft light over and to the left, a tall one to the right.
+export Room photo_studio(){
+    Room r=bare_room();r.high=3600;Maker m=maker(ash_wood(),FOR_ROOMS);int part=m.f.part(MATTER_PLASTER,0xD9D6D0,21);List<Cut> l=new List<Cut>();P3 rr=p3(WHOLE,0,0);
+    List<P3> c=new List<P3>();c.push(tenths_(0,-20,-60000));c.push(tenths_(0,-20,12000));for(int i=1;i<=16;i+=1){int a=i*1024;c.push(tenths_(0,-20+12000-12000*fine_cos(a)/WHOLE,12000+12000*fine_sin(a)/WHOLE));}c.push(tenths_(0,44000,24000));int far=0;for(int i=0;i<c.len();i+=1){P3 d=one_long(less(c[m_min(i+1,c.len()-1)],c[m_max(i-1,0)]));P3 u=across_both(rr,d);if(i>0){far+=far_apart(c[i],c[i-1]);}l.push(rib_at(c[i],rr,u,45000*TENTH,10*TENTH,0,far));}
+    m.f.loft(part,l,1);r.stand(r.keep(m.f),0,0,0,0);
+    r.light(p3(-2600,3300,-2300),p3(2400,350,0),p3(0,0,2600),9500,9300,8900,false);r.light(p3(3100,300,-1900),p3(0,2300,0),p3(-500,0,1700),4200,4300,4600,false);r.env_r=560;r.env_g=570;r.env_b=590;return r;
+}

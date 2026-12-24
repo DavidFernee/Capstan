@@ -1,0 +1,115 @@
+// Keel furniture: grain. What a surface looks like close to: wood in the solid, woven cloth, hide, tape, brass, plaster.
+//
+//   Grain g=grain();   g.see(part,a,u,v,s0,s1,foot,ends)      leaves g.r g.g g.b (1/4096), g.rough, g.shine, and g.ta g.tb, how the surface tilts
+//
+// a, u, v: where in the timber, 1/32 mm: along it, across it, through it. foot: how broad a spot one sample stands for, 1/32 mm;
+// ends: how squarely the surface cuts across the fibres, thousandths. What is finer than foot fades to its average. Nothing is a picture: a ring is the same ring on the face, the edge and the end.
+// By eye: every colour and every breadth of ring, pore and fleck. No board was measured.
+const int CUBE=64;
+export struct Grain { List<int> cloud;List<int> lin;List<WoodLook> looks;List<int> pale;List<int> mean;int r;int g;int b;int rough;int shine;int ta;int tb;bool metal;
+    // Smooth noise, 0 to 1023, places in 1/256 of a cell.
+    int lump(int x,int y,int z){int i=(x>>8)&63;int j=((y>>8)&63)*64;int k=((z>>8)&63)*4096;int p=x&255;int q=y&255;int s=z&255;p=(p*p*(768-2*p))>>16;q=(q*q*(768-2*q))>>16;s=(s*s*(768-2*s))>>16;int i2=(i+1)&63;int j2=(j+64)&4095;int k2=(k+4096)&262143;List<int> c=self.cloud;
+        int a=(c[k+j+i]*(256-p)+c[k+j+i2]*p)*(256-q)+(c[k+j2+i]*(256-p)+c[k+j2+i2]*p)*q;int b=(c[k2+j+i]*(256-p)+c[k2+j+i2]*p)*(256-q)+(c[k2+j2+i]*(256-p)+c[k2+j2+i2]*p)*q;return ((a>>8)*(256-s)+(b>>8)*s)>>16;}
+    int hash(int a,int b){return self.cloud[((a*7919+b*104729)^(a>>7)^(b<<5))&262143];}
+    void paint(int rgb){self.r=self.lin[(rgb>>16)&255];self.g=self.lin[(rgb>>8)&255];self.b=self.lin[rgb&255];}
+    void tone(int k){self.r=self.r*k/1000;self.g=self.g*k/1000;self.b=self.b*k/1000;}
+    // The average only: for light on its way, which cannot tell the grain.
+    void glance(Stock_ q){self.ta=0;self.tb=0;self.metal=false;self.rough=800;self.shine=600;int m=q.matter;
+        if(m==MATTER_WOOD){int s=q.which/4*3;self.r=self.mean[s];self.g=self.mean[s+1];self.b=self.mean[s+2];self.gloss_(q.which&3);return;}self.paint(q.which);if(m==MATTER_METAL){self.metal=true;self.rough=260;}else if(m==MATTER_GLAZE){self.rough=120;self.shine=800;}else if(m==MATTER_LEATHER){self.rough=430;}else if(m==MATTER_CLOTH||m==MATTER_LINEN||m==MATTER_RUG){self.tone(880);self.shine=200;self.rough=950;}else if(m==MATTER_TAPE){self.tone(1100);self.shine=250;self.rough=900;}else if(m==MATTER_PEARL){this_tint(self,0xD8D0C2,380);self.rough=300;self.shine=700;}else if(m==MATTER_MARBLE){self.rough=170;}else if(m==MATTER_CANE){self.tone(760);self.rough=450;}else if(m==MATTER_TILES){this_tint(self,0x8A6A5C,300);self.rough=480;}}
+    void gloss_(int f){self.shine=655;self.rough=350;if(f==UNFINISHED){self.rough=720;self.shine=400;}if(f==OILED){self.rough=440;}if(f==POLISHED){self.rough=170;self.shine=700;}}
+    void see(Stock_ q,int a,int u,int v,int s0,int s1,int foot,int ends){
+        self.ta=0;self.tb=0;self.metal=false;self.rough=850;self.shine=560;int m=q.matter;
+        if(m==MATTER_WOOD){self.timber(q,a,u,v,foot,ends);return;}self.paint(q.which);
+        if(m==MATTER_CLOTH){self.woven(q,s0,s1,foot,64,240,true);}else if(m==MATTER_LINEN){self.woven(q,s0,s1,foot,26,110,false);}
+        else if(m==MATTER_TAPE){self.tape(q,s0,s1,foot);}else if(m==MATTER_LEATHER){self.leather(q,s0,s1,foot);}
+        else if(m==MATTER_METAL){self.metal=true;self.rough=230+self.lump(a*4+q.seed,u*4,v*4)*110/1023;self.tone(900+self.lump(a*2,u*2+q.seed,v*2)*100/1023);}
+        else if(m==MATTER_GLAZE){self.rough=110+self.lump(a/2+q.seed,u/2,v/2)*60/1023;self.shine=800;self.tone(930+self.lump(a/3+q.seed,u/3,v/3)*110/1023);}
+        else if(m==MATTER_PAPER){if(foot<20){self.tone(860+self.hash(u>>3,q.seed)*140/1023);}self.rough=780;self.shine=450;}
+        else if(m==MATTER_PLASTER){int x=self.lump(s0/10,s1/10,q.seed);self.tone(975+self.lump(s0/60,s1/60,q.seed+900)*40/1023);if(foot<200){self.ta=(self.lump(s0/10+20,s1/10,q.seed)-x)*5;self.tb=(self.lump(s0/10,s1/10+20,q.seed)-x)*5;}self.rough=900;self.shine=450;}
+        else if(m==MATTER_RUG){self.rug(q,s0,s1,foot);}
+        else if(m==MATTER_STRAW){self.straw(q,s0,s1,foot);}
+        else if(m==MATTER_PALM){int h=self.lump(a/70,u*5+q.seed,v*5);int f=self.lump(a/30,u*14+q.seed,v*14);self.tone(760+h*300/1023+f*130/1023);if(ends>600){self.tone(720);}self.rough=640;self.shine=480;}
+        else if(m==MATTER_MARBLE){int w=self.lump(s0/22+q.seed,s1/22,q.seed);int x=self.lump(s0/9+w*2,s1/9+w,q.seed+7);int y=m_abs(x-512);int deep=0;if(y<46){deep=(46-y)*9;}this_tint(self,0x8E9196,deep*(300+w)/1023);self.tone(960+self.lump(s0/60,s1/60,q.seed)*60/1023);self.rough=170;self.shine=720;}
+        else if(m==MATTER_CLAY){int w=self.lump(a/8+q.seed,u/8,v/8);int x=self.lump(a/2,u/2+q.seed,v/2);self.tone(860+w*170/1023+x*70/1023);if(foot<30){self.tone(940+self.hash((a>>2)*31+(u>>2),(v>>2)+q.seed)*90/1023);}self.rough=930;self.shine=380;}
+        else if(m==MATTER_PEARL){self.inlay(q,s0,s1,foot);}
+        else if(m==MATTER_TILES){self.tiles(q,s0,s1,foot);}
+        else if(m==MATTER_CANE){self.cane(s0,s1,foot);}
+        else if(m==MATTER_FLAGS){self.flags(q,s0,s1,foot);}
+        else{self.rough=380;self.tone(960+self.lump(s0/40,s1/40,q.seed)*70/1023);if(foot<60){int x=self.lump(s0/6,s1,q.seed);self.ta=(self.lump(s0/6,s1+90,q.seed)-x)*2;}}
+    }
+    void timber(Stock_ q,int a,int u,int v,int foot,int ends){
+        bool end=ends>600;int kind=q.which/4;WoodLook k=self.looks[kind];int seed=q.seed;int joint=1000;
+        if(q.extra>0){int w=u+q.extra*4096;int n=w/q.extra;int at_=w%q.extra;seed+=n*3571;u=at_-q.extra/2;int edge=m_min(at_,q.extra-at_);int seen=m_max(9,foot);if(edge<seen){joint=1000-430*9/seen*(seen-edge)/seen;}a+=self.hash(n,seed)*600;}
+        int h1=self.hash(seed,1);int h2=self.hash(seed,2);int h3=self.hash(seed,3);int o1=h1*977+seed%1013*64;int o2=h2*641;
+        // Where the heart of the tree lay: under a flat-sawn board, far to one side of a quartered one.
+        int px=(h1-512)*4;int pz=-(1500+h2*4);int quarter=300;if(k.sort==1){quarter=430;}if(h3<quarter){px=5200+h1*3;if((seed&1)==0){px=-px;}pz=(h2-512)*2;}
+        int along=a+o1*37;int w1=self.lump(along/88,o2,7);int w2=self.lump(along/88,o2+9000,7);int uu=(u-px)*16+(w1-512)*17;int vv=(v-pz)*16+(w2-512)*17;int ring=k.ring*512/100;
+        int far=root_of(uu*uu+vv*vv);far+=(self.lump(along/30,u/5+o2,v/5+o1)-512)*ring/620;
+        int t=far*1024/ring;t+=(self.lump(t/3,o1,o2)-512)*2;int year=t>>10;int f=t&1023;int d=0;int spring=0;
+        if(k.sort==2){if(f<660){d=f*200/660;}else if(f<960){int e=(f-660)*1024/300;d=200+e*e/1024*760/1024;}else{d=960-(f-960)*15;}}
+        else if(k.sort==1){if(f<330){spring=1000;if(f>250){spring=(330-f)*12;}d=560-f/3;}else{d=330+(f-330)*330/700;}if(f<40){d=600-(40-f)*3;}}
+        else{d=330+f*230/1023;if(f>900){d+=(f-900)*2;}if(f<60){d+=(60-f)*3;}}
+        // Rings finer than the spot are not seen one by one.
+        int lost=m_clamp((foot*32-ring)*1000/(ring+1),0,1000);d+=(420-d)*lost/1000;d=m_min(d,1000)*(760+self.hash(year,seed)*360/1023)/1000;
+        d+=(self.lump(along/52,u/6+o2,v/6+o1)-512)*k.patch/330;
+        int thin=self.lump(along/11,u*9+o1,v*9+o2);int thinner=self.lump(along/4,u*22+o2,v*22+o1);int fade=m_clamp((90-foot)*1000/80,0,1000);
+        d+=((thin-512)*k.streak/620*m_clamp((160-foot)*1000/130,150,1000)+(thinner-512)*k.streak/900*fade)/1000;
+        d=m_clamp(d,-120,1120);int o=kind*6;List<int> c=self.pale;self.r=m_max(c[o]+(c[o+3]-c[o])*d/1000,20);self.g=m_max(c[o+1]+(c[o+4]-c[o+1])*d/1000,15);self.b=m_max(c[o+2]+(c[o+5]-c[o+2])*d/1000,10);self.gloss_(q.which&3);
+        // Every board a little lighter or darker, warmer or cooler; and the light it throws back in bands where the fibres wave.
+        int own=930+h3*140/1023;if(k.figure>0&&!end){own+=(self.lump(along/2+u/4,u/14+o2,v/14)-512)*k.figure/700;}self.tone(own);self.r=self.r*(985+h1*30/1023)/1000;self.b=self.b*(960+h2*80/1023)/1000;
+        if(foot<26&&k.pores>0){
+            // Vessels cut open: thin dark strokes along the face, dots on the end.
+            int j=(u+400000)/10;int l=(v+400000)/10;int slip=self.hash(j*131+l,seed+5);int i=(along+slip)/170;int p=self.hash(i*37+j,l*59+seed);int need=k.pores*36/100;if(k.sort==1){need=60+spring*k.pores/1000;}
+            if(p<need){int eu=((u+400000)%10-5)*13/10;int ev=((v+400000)%10-5)*13/10;int ea=m_abs((along+slip)%170-85);int near=1000;if(end){near=1000-(eu*eu+ev*ev)*26;}else{near=1000-m_max(0,m_min(eu*eu,ev*ev)*14+m_max(eu*eu,ev*ev)*7)-m_max(0,ea-45)*22;}near=m_clamp(near,0,1000)*m_clamp((26-foot)*70,0,1000)/1000;self.tone(1000-near*44/100);self.rough=m_min(self.rough+near*3/10,900);if(!end){self.tb+=eu*near/3;}}
+        }else if(k.sort==1&&!end){self.tone(1000-spring*(1000-lost)/1000*90/1000);}
+        if(k.rays>0&&!end&&foot<120){
+            // Rays run out from the heart like spokes: thin sheets, seen as flecks where a quartered face cuts along them.
+            int spoke=0;if(m_abs(uu)>m_abs(vv)){spoke=vv*16384/uu;}else if(vv!=0){spoke=40000+uu*16384/vv;}int wide=m_max(16384*150/m_max(far,1),1);spoke+=(self.lump(along/7,far/900,o1)-512)*wide/900;int j=(spoke+900000)/wide;int f2=(spoke+900000)%wide*1000/wide;int tall=460;if(kind==WOOD_BEECH){tall=90;}int i=(along+self.hash(j,seed)*tall/600)/tall;int l=far/(5200*k.rays/700+400);int p=self.hash(i*53+j,l*31+seed);
+            if(p<150&&f2>120&&f2<880){int e=(along+self.hash(j,seed)*tall/600)%tall;int near=m_clamp(m_min(e,tall-e)*7,0,1000)*m_clamp((60-foot)*20,0,1000)/1000*m_clamp(m_min(f2-120,880-f2)*4,0,1000)/1000*k.rays/1000;if(kind==WOOD_BEECH){self.tone(1000-near*22/100);}else{self.r+=self.r*near*16/100000;self.g+=self.g*near*17/100000;self.b+=self.b*near*15/100000;self.tone(1000+near*10/100);self.rough=m_max(self.rough-near*7/100,90);}}}
+        if(ends>0){self.tone(1000-ends*36/100);self.rough=m_min(self.rough+ends*16/100,900);}
+        if(joint<1000){self.tone(joint);}
+        if(q.extra<0){this_tint(self,-q.extra,760);}      // stained: below nought, the stain's colour
+        if(foot<60&&!end){self.tb+=(thinner-512)*(60-foot)/330;}
+    }
+    // Plain weave. pitch: from thread to thread. Fleck: wool, whose threads are spun of several colours.
+    void woven(Stock_ q,int x,int y,int foot,int pitch,int stray,bool fleck){
+        x+=4000000+(self.lump(y/9,q.seed,3)-512)/24;y+=4000000+(self.lump(x/9,q.seed,9)-512)/24;int i=x/pitch;int j=y/pitch;int p=(x%pitch)*2048/pitch-1024;int s=(y%pitch)*2048/pitch-1024;bool over=((i+j)&1)==0;int fine=m_clamp((pitch*3/2-foot)*1000/pitch,0,1000);
+        int t=j*7+3;if(over){t=i*13+5;}int one=self.hash(t,q.seed);int long_=self.lump(x*3/2,j*256,q.seed);if(over){long_=self.lump(y*3/2,i*256,q.seed+77);}int k=1000+((one-512)*stray/512+(long_-512)*stray/700)*m_max(fine,350)/1000;if(fleck&&foot<pitch){int h=self.hash((x+y)/11+i*17,(y-x)/19+j*29);if(h>930){k+=260*fine/1000;}else if(h<90){k-=190*fine/1000;}}
+        int e=p;if(!over){e=s;}int g=s;if(!over){g=p;}int deep=(e*e/1024*60/100+g*g/1024*55/100)*fine/1000;k=k*(1090-deep*62/100)/1000;self.tone(k);int tilt=9;if(over){self.ta=e*tilt*fine/2600;self.tb=g*tilt*fine/4200;}else{self.tb=e*tilt*fine/2600;self.ta=g*tilt*fine/4200;}self.rough=960;self.shine=180;
+        self.tone(970+self.lump(x/60,y/60,q.seed)*60/1023);}
+    void tape(Stock_ q,int x,int y,int foot){int w=800;x+=w*200+w/2;y+=w*200;int i=x/w;int j=y/w;int p=x%w;int s=y%w;bool over=((i+j)&1)==0;int e=p;int g=s;if(!over){self.paint(0xD9CDB0);e=s;g=p;}int rim=m_min(e,w-e);int dip=m_min(g,w-g);int k=1000;if(rim<40){k=560+rim*11;}if(dip<90){k=k*(700+dip*330/100)/1000;}
+        int tilt=(e-w/2)*3000/w;int roll_=0;if(dip<170){roll_=(170-dip)*24;if(g<w/2){roll_=-roll_;}}if(over){self.ta=tilt;self.tb=roll_;}else{self.tb=tilt;self.ta=roll_;}
+        if(foot<30){int a=e/16;int b=g/9;int h=self.hash(a*31+b,i*7+j);k=k*(900+h*150/1023)/1000;if(((a+b)&1)==0){k=k*92/100;}}self.tone(k);self.rough=900;self.shine=250;}
+    void leather(Stock_ q,int x,int y,int foot){
+        int fine=m_clamp((70-foot)*1000/60,0,1000);int a=self.lump(x*3,y*3,q.seed);int b=self.lump(x*7+900,y*7,q.seed+40);int crease=m_abs(a-512)+m_abs(b-512)/2;int k=1000;if(crease<150){k=1000-(150-crease)*18/10*fine/1000;}
+        int big=self.lump(x/22,y/22,q.seed+5);int worn=self.lump(x/50,y/50,q.seed+11);self.tone((900+big*180/1023)*k/1000);if(worn>560){int t=(worn-560);self.r+=self.r*t/1100;self.g+=self.g*t/1000;self.b+=self.b*t/1000;}
+        self.ta=((self.lump(x*3+70,y*3,q.seed)-a)*4+(self.lump(x*7+970,y*7,q.seed+40)-b)*2)*fine/1000;self.tb=((self.lump(x*3,y*3+70,q.seed)-a)*4+(self.lump(x*7+900,y*7+70,q.seed+40)-b)*2)*fine/1000;self.ta+=(self.lump(x/7+40,y/20,q.seed+8)-self.lump(x/7,y/20,q.seed+8))*7;self.rough=400+(1000-k)/3+worn/14;self.shine=640;}
+    // Straw and rush: strands about 5 mm thick, twisted; in a mat, laid over two and under two.
+    void straw(Stock_ q,int x,int y,int foot){int p=x;int l=y;if(q.extra==1){if(m_abs(x)<m_abs(y)){p=y;l=x;}}else if(q.extra==2){int i=(x+4000000)/190;p=y;l=x;if((i&1)==0){p=y+95;}}else{int i=(x+4000000)/260;int j=(y+4000000)/260;if((((i+j)>>1)&1)==0){p=y;l=x;}}
+        int wide=160;if(q.extra==2){wide=190;}int n=(p+4000000)/wide;int at_=((p+4000000)%wide)*2048/wide-1024;int fine=m_clamp((wide-foot)*1000/wide,0,1000);int h=self.hash(n,q.seed);int twist=self.lump(l*2+n*300,at_/3,n*77);
+        self.tone(800+h*260/1023);self.tone(1000-(at_*at_/1024*46/100+(1023-twist)*16/100)*fine/1000);if(h>820){this_tint(self,0x9A7B45,220);}int t=at_*9*fine/1000;if(q.extra==1&&m_abs(x)<m_abs(y)){self.tb=t;}else if(q.extra==1){self.ta=t;}else{self.tb=t;}
+        if(q.extra==1&&m_abs(m_abs(x)-m_abs(y))<50){self.tone(720);}if(q.extra==2){int e=(x+4000000)%190;int z=m_abs(e-95);self.tone(760+z*26/10);}self.rough=780;self.shine=430;}
+    // Stars of eight points in mother-of-pearl, let into dark wood, with bone and dark stringing between. Each scrap of shell has its own tint.
+    void inlay(Stock_ q,int x,int y,int foot){int c=m_max(q.extra,400);int i=(x+c*4000)/c;int j=(y+c*4000)/c;int px=(x+c*4000)%c*2-c;int py=(y+c*4000)%c*2-c;int a=m_abs(px)*1000/c;int b=m_abs(py)*1000/c;int turn=0;if(px<0){turn+=1;}if(py<0){turn+=2;}if(b>a){int t=a;a=b;b=t;turn+=4;}
+        int star=m_min(a,(a+b)*707/1000);int kite=0;if(b*2414>a*1000){kite=1;}int line=m_max(22,foot*1100/c);int ray=m_min(b,m_min((a-b)*707/1000,m_abs(a*383-b*924)/1000));
+        if(star<120){self.shell(self.hash(i*61+j*7,q.seed),q);}else if(star<235){self.paint(0x24170F);self.rough=320;}else if(star<650-line){if(ray<line*6/10&&star>330){self.paint(0x2A1C13);self.rough=320;}else if(star>330&&star<330+line){self.paint(0x2A1C13);self.rough=320;}else{self.shell(self.hash(i*61+j*7+turn*17+kite,q.seed+star/330),q);}}
+        else if(star<650+line){self.paint(0x24170F);self.rough=320;}else if(a>966){self.paint(0xD9CBAA);self.rough=330;if(((x+y+c*8000)*8/c)%2==0){self.paint(0x2A1C13);}}else if(a+b>1700&&a<966-line){self.shell(self.hash(i*17+j*131,q.seed+9),q);}else{self.tone(880+self.lump(x/40,y*2,q.seed)*200/1023);self.rough=330;self.shine=640;}}
+    void shell(int h,Stock_ q){this_tint(self,0xE9E4D8,1000);if(h<340){this_tint(self,0xBFD6CC,520);}else if(h<640){this_tint(self,0xE6C9CC,460);}self.tone(820+h*200/1023);self.rough=190;self.shine=1100;}
+    // Cement tiles, a hand's breadth square, two patterns by turns. extra: the side, 1/32 mm.
+    void tiles(Stock_ q,int x,int y,int foot){int c=m_max(q.extra,1000);int i=(x+c*4000)/c;int j=(y+c*4000)/c;int px=(x+c*4000)%c;int py=(y+c*4000)%c;int a=m_abs(px*2-c)*1000/c;int b=m_abs(py*2-c)*1000/c;int d=root_of(a*a+b*b);int e=root_of((1000-a)*(1000-a)+(1000-b)*(1000-b));
+        if(e<300){this_tint(self,0x7A3E30,1000);}else if(e<370){this_tint(self,0xD8CDB6,1000);}else if(d<260){this_tint(self,0x3F4E55,1000);}else if(m_abs(a-b)<110&&d<620){this_tint(self,0x3F4E55,1000);}
+        self.tone(880+self.hash(i*31+j,q.seed)*170/1023);self.tone(900+self.lump(x/50,y/50,q.seed)*140/1023);int rim=m_min(m_min(px,c-px),m_min(py,c-py));if(rim<m_max(24,foot/2)){self.tone(640);}self.rough=430+self.lump(x/30,y/30,q.seed+4)*200/1023;self.shine=600;}
+    // Limestone flags, worn in the middle; extra 1: beaten earth instead.
+    void flags(Stock_ q,int x,int y,int foot){if(q.extra==1){int w=self.lump(x/70,y/70,q.seed);int z=self.lump(x/9,y/9,q.seed+3);self.tone(820+w*230/1023+z*90/1023);if(foot<200){self.ta=(self.lump(x/9+30,y/9,q.seed+3)-z)*7;self.tb=(self.lump(x/9,y/9+30,q.seed+3)-z)*7;}self.rough=960;self.shine=260;return;}
+        int c=14400;int row=(y+c*900)/c;int shift=self.hash(row,q.seed)*c/1024;int i=(x+c*900+shift)/(c*4/3);int px=(x+c*900+shift)%(c*4/3);int py=(y+c*900)%c;int rim=m_min(m_min(px,c*4/3-px),m_min(py,c-py));self.tone(820+self.hash(i*57+row,q.seed)*260/1023);self.tone(900+self.lump(x/26,y/26,q.seed)*170/1023);if(rim<m_max(110,foot/2)){self.tone(600);}else if(rim<420){self.tone(880+(rim-110)*120/310);}int z=self.lump(x/14,y/14,q.seed+3);if(foot<200){self.ta=(self.lump(x/14+24,y/14,q.seed+3)-z)*5;self.tb=(self.lump(x/14,y/14+24,q.seed+3)-z)*5;}self.rough=560+z*200/1023;self.shine=520;}
+    // Cane woven six ways, with its eight-sided holes: seen through them, dark.
+    void cane(int x,int y,int foot){int c=384;int a=m_abs((x+c*4000)%c*2-c)*1000/c;int b=m_abs((y+c*4000)%c*2-c)*1000/c;int fine=m_clamp((c*2/3-foot)*1000/c,0,1000);int hole=m_max(a,m_max(b,(a+b)*707/1000));if(hole<560){this_tint(self,0x1C130C,880*m_max(fine,430)/1000);}else{int z=m_abs((x+y+c*9000)%(c/2)-c/4);self.tone(900+z*2);}self.tone(960+self.lump(x/40,y/40,5)*80/1023);self.rough=420;self.shine=560;}
+    // Flat-woven wool: a plain field, a dark line and a pale one round it, and narrow stripes at each end. extra: half breadth; the seed's low part, half length, cm.
+    void rug(Stock_ q,int x,int y,int foot){int hx=q.extra;int hy=(q.seed%1000)*320;int e=m_min(hx-m_abs(x),hy-m_abs(y));int ends=hy-m_abs(y);int ink=q.which;if(e<1700){ink=0xCFC3AA;}if(e>1700&&e<2300){ink=0x4A3B34;}if(ends>3600&&ends<9000){int s=(ends-3600)/300;if(s%6==1||s%6==4){ink=0x9A5A3C;}if(s%6==2||s%6==3){ink=0xCFC3AA;}}self.paint(ink);self.woven(q,x*2,y/2,foot,90,260,true);self.tone(900+self.lump(x/90,y/12,q.seed)*150/1023);}
+}
+export Grain grain(){
+        List<int> l=new List<int>();for(int i=0;i<256;i+=1){int c=qn(i,255);int v=0;if(i<11){v=q_div(c,qn(1292,100));}else{v=q_pow(q_div(c+qn(55,1000),qn(1055,1000)),qn(24,10));}l.push(q_to(v,4096));}
+        List<int> n=new List<int>();for(int i=0;i<CUBE*CUBE*CUBE;i+=1){n.push(dice(i,4241));}
+        List<WoodLook> k=new List<WoodLook>();List<int> two=new List<int>();List<int> mid=new List<int>();for(int s=0;s<WOODS;s+=1){WoodLook w=look_of(s);k.push(w);two.push(l[(w.pale>>16)&255]);two.push(l[(w.pale>>8)&255]);two.push(l[w.pale&255]);two.push(l[(w.dark>>16)&255]);two.push(l[(w.dark>>8)&255]);two.push(l[w.dark&255]);for(int c=0;c<3;c+=1){mid.push((two[s*6+c]*60+two[s*6+3+c]*40)/100);}}
+        return new Grain{cloud:n,lin:l,looks:k,pale:two,mean:mid,r:0,g:0,b:0,rough:0,shine:0,ta:0,tb:0,metal:false};}
+void this_tint(Grain g,int rgb,int k){k=m_clamp(k,0,1000);g.r+=(g.lin[(rgb>>16)&255]-g.r)*k/1000;g.g+=(g.lin[(rgb>>8)&255]-g.g)*k/1000;g.b+=(g.lin[rgb&255]-g.b)*k/1000;}
