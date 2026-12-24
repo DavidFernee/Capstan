@@ -28,17 +28,30 @@ export struct Chart { int x0;int y0;int w;int h;int step;List<int> v;           
 }
 Chart chart_(int x0,int y0,int x1,int y1,int step){int w=(x1-x0)*16/step+1;int h=(y1-y0)*16/step+1;return new Chart{x0:x0,y0:y0,w:w,h:h,step:step,v:new List<int>(w*h,0)};}
 export struct Relief { List<Chart> maps;
-    Dent at_(int region,int x,int y){Chart c=self.maps[0];if(region>0&&region<8){c=self.maps[region];}int u=(x-c.x0*16)*256/c.step;int v=(y-c.y0*16)*256/c.step;int i=u>>8;int j=v>>8;if(i<1||j<1||i+3>c.w||j+3>c.h){return new Dent{dx:0,dy:0,high:0};}int f=u&255;int g=v&255;
+    Dent at_(int region,int x,int y){Chart c=self.maps[0];if(region>0&&region<9){c=self.maps[region];}int u=(x-c.x0*16)*256/c.step;int v=(y-c.y0*16)*256/c.step;int i=u>>8;int j=v>>8;if(i<1||j<1||i+3>c.w||j+3>c.h){return new Dent{dx:0,dy:0,high:0};}int f=u&255;int g=v&255;
         int a=c.look(i,j);int b=c.look(i+1,j);int d=c.look(i,j+1);int e=c.look(i+1,j+1);
         // Slopes at the four corners, carried smoothly between them.
         int xa=b-c.look(i-1,j);int xb=c.look(i+2,j)-a;int xd=e-c.look(i-1,j+1);int xe=c.look(i+2,j+1)-d;int ya=d-c.look(i,j-1);int yb=e-c.look(i+1,j-1);int yd=c.look(i,j+2)-a;int ye=c.look(i+1,j+2)-b;
         int dx=((xa*(256-f)+xb*f)*(256-g)+(xd*(256-f)+xe*f)*g)/65536;int dy=((ya*(256-f)+yb*f)*(256-g)+(yd*(256-f)+ye*f)*g)/65536;
         return new Dent{dx:dx*512/c.step,dy:dy*512/c.step,high:((a*(256-f)+b*f)*(256-g)+(d*(256-f)+e*f)*g)/65536/16};}
-    // The same with the horse at work: what a muscle shows at rest stands out more as it pulls, and its strands show, which at rest they do not.
-    // f from o: near and off shoulder, near and off thigh, ribs, flank, thousandths (animal/soft).
-    Dent worked(int region,int x,int y,bool off_,List<int> f,int o){Dent d=self.at_(region,x,y);int k=0;if(off_){k=1;}int px=x/16;if(region>=5&&region<7){int pull=f[o+k];if(region==6){pull=f[o+2+k];}int g=1000+pull*3/10;return new Dent{dx:d.dx*g/1000,dy:d.dy*g/1000,high:d.high};}
-        if(region!=0){return d;}int fore=f[o+k]*m_clamp((-250-px)*8,0,1000)/1000;int hind=f[o+2+k]*m_clamp((px-250)*8,0,1000)/1000;int rib=0;if(px>-330&&px<270){rib=f[o+4];}int pull=m_max(fore,hind);int g=1000+pull*30/100+rib*40/100;if(px>90&&px<330){g+=f[o+5]*35/100;}
-        Dent e=self.at_(7,x,y);int w=pull;if(px>-330&&px<330){w=m_max(w,m_max(m_max(f[o+k],f[o+2+k])*6/10,0));}return new Dent{dx:(d.dx*g+e.dx*w)/1000,dy:(d.dy*g+e.dy*w)/1000,high:(d.high*g+e.high*w)/1000};}
+    // The same with the horse at work. Each muscle has its own place, and pulls in its own time (f from o: animal/soft, W_). One that pulls draws in along
+    // its length, so that its flesh bunches towards its middle, stands out, and shows its strands; one that does not lies slack and shows less than at rest.
+    Dent worked(int region,int x,int y,bool off_,List<int> f,int o){int k=0;if(off_){k=1;}
+        if(region==0){Work w=new Work{x:x/16,y:y/16,all:0,pull:0,dx:0,dy:0};
+            w.of(-330,1400,-450,1060,130,f[o+W_TRICEPS+k]);w.of(-403,1488,-570,1180,110,f[o+W_SHOULDER+k]);w.of(-660,1196,-540,990,90,f[o+W_THROAT+k]);w.of(-500,1500,-250,1452,60,f[o+W_CREST+k]);
+            w.of(250,1490,570,1384,120,f[o+W_GLUTE+k]);w.of(310,1420,430,1060,100,f[o+W_QUAD+k]);w.of(574,1450,450,1040,110,f[o+W_BICEPS+k]);w.of(710,1400,540,940,90,f[o+W_HAM+k]);
+            int all=m_max(w.all,1000);int pull=w.pull/all;int g=1000+(pull*85/100-90)*m_min(w.all,1000)/1000;int px=x/16;if(px>-330&&px<270){g+=f[o+W_RIBS]*40/100;}if(px>90&&px<330){g+=f[o+W_FLANK]*35/100;}
+            return self.both_(0,7,x+w.dx*16/all,y+w.dy*16/all,g,pull*15/10);}
+        if(region==R_NECK){int px=x/16;int py=y/16;int top=m_clamp((py+25)*20,0,1000);int pull=(f[o+W_CREST+k]*top+f[o+W_THROAT+k]*(1000-top))/1000;int in_=m_clamp((px-20)*4,0,1000);return self.both_(2,8,x+(px-330)*pull/1000*16*9/100,y,(930+pull*80/100)*in_/1000,pull*13/10*in_/1000);}      // it fades where the neck runs into the shoulder
+        if(region>=5&&region<7){int pull=f[o+W_ARM+k];if(region==6){pull=f[o+W_GASKIN+k];}Dent d=self.at_(region,x,y);int g=930+pull*5/10;return new Dent{dx:d.dx*g/1000,dy:d.dy*g/1000,high:d.high};}
+        return self.at_(region,x,y);}
+    // One chart, and another over it that shows only as far as the muscle pulls.
+    Dent both_(int under,int over,int x,int y,int g,int w){Dent d=self.at_(under,x,y);if(w<=0){return new Dent{dx:d.dx*g/1000,dy:d.dy*g/1000,high:d.high*g/1000};}Dent e=self.at_(over,x,y);return new Dent{dx:(d.dx*g+e.dx*w)/1000,dy:(d.dy*g+e.dy*w)/1000,high:(d.high*g+e.high*w)/1000};}
+}
+// Gathers, for one place on the trunk, what every muscle near it is doing: each lies along a line, and reaches so far to either side.
+struct Work { int x;int y;int all;int pull;int dx;int dy;
+    void of(int ax,int ay,int bx,int by,int wide,int p){int ex=bx-ax;int ey=by-ay;int t=m_clamp(((self.x-ax)*ex+(self.y-ay)*ey)*1000/(ex*ex+ey*ey),0,1000);int gx=self.x-ax-ex*t/1000;int gy=self.y-ay-ey*t/1000;int q=(gx*gx+gy*gy)*1000/(wide*wide*3);if(q>=1000){return;}
+        int w=(1000-q)*(1000-q)/1000;self.all+=w;self.pull+=w*p;int s=w*p/1000*(t-500)/1000*13/100;self.dx+=s*ex;self.dy+=s*ey;}
 }
 export Relief relief(){List<Chart> l=new List<Chart>();
     // ---- the trunk, shoulder and thigh: along the horse from its middle, and up from the ground ----
@@ -99,4 +112,7 @@ export Relief relief(){List<Chart> l=new List<Chart>();
     for(int i=0;i<5;i+=1){w.line($"{390+i*22} {1300-i*4} {404+i*20} {1200} {392+i*16} {1100+i*4} ",7,-75);}
     w.muscle("-318 1410 -336 1290 -386 1160 -446 1056 ",112,3,450,350);w.muscle("574 1480 584 1360 556 1240 506 1130 440 1036 ",104,3,700,700);w.muscle("660 1450 660 1320 626 1200 574 1090 516 970 ",104,2,700,700);w.muscle("730 1410 730 1280 694 1160 634 1050 566 930 ",66,3,600,450);w.muscle("440 1300 452 1230 440 1140 414 1060 ",110,3,700,500);w.skinned(6);
     l.push(w);                       // the front of the thigh
+    // and the same for the neck: the strands of the great muscles over it, fanning from the withers to the poll, and of the one beneath, to the arm
+    Chart u=chart_(-160,-330,860,330,48);for(int i=0;i<6;i+=1){u.line($"-60 {30+i*24} 160 {34+i*18} 420 {30+i*14} 700 {16+i*11} ",9,-55);}for(int i=0;i<4;i+=1){u.line($"-110 {-62+i*17} 120 {-78+i*15} 380 {-78+i*14} 660 {-64+i*11} ",9,-34);}
+    u.muscle("-60 80 180 66 420 50 640 40 740 36 ",74,4,500,400);u.muscle("-120 -30 100 -50 320 -52 520 -46 700 -36 ",58,4,700,400);u.skinned(6);l.push(u);
     return new Relief{maps:l};}

@@ -10,7 +10,7 @@ export Day studio_day(){return new Day{sun:p_unit(p3(-7500,11000,11000)),sr:5200
 // The sun as it stood over Beersheba at half past four on 31 October 1917: 4 degrees up, in the west-south-west. Riding north-west, -x here,
 // they had it on the left hand and a little ahead. Worked out from the date and place, taking the clock to be two hours ahead of Greenwich.
 export Day dusk(){return new Day{sun:p_unit(p3(-7150,1115,14700)),sr:13800,sg:9000,sb:4900,zr:1000,zg:1400,zb:2150,hr:4100,hg:2900,hb:2150,earth:0xA5825A,plain:0,haze:260000};}
-const int FRAME=15;const int GLOW=26;const int GLOW_MAP=420;const int DAY_MAP=2200;
+const int FRAME=9+WORKED;const int GLOW=26;const int GLOW_MAP=420;const int DAY_MAP=2200;
 export struct Dust { List<int> l; void puff(P3 p,int radius,int dense,int seed){self.l.push(p.x);self.l.push(p.y);self.l.push(p.z);self.l.push(radius);self.l.push(dense);self.l.push(seed);} }   // dense: thousandths
 // The lens and the film. focus: how far off things are sharp, mm; open: how wide the iris is, mm (0: everything sharp); grain: 0 to 10.
 export struct Shot { int focus;int open;int grain; }
@@ -43,7 +43,7 @@ export struct Field { Scene s;Day d;Lamp sun;List<Lamp> sky;Roots root;List<int>
         r=r*2/GLOW;g=g*2/GLOW;b=b*2/GLOW;int e=d.earth;int up=(16384-n.y)/2;int near=m_clamp(400+p.y*8/10,300,1000);int lit=m_max(d.sun.y,0);
         int er=self.lin[(e>>16)&255];int eg=self.lin[(e>>8)&255];int eb=self.lin[e&255];r+=er*(d.sr*lit/16384+d.zr)/4096*up/16384*near/1000;g+=eg*(d.sg*lit/16384+d.zg)/4096*up/16384*near/1000;b+=eb*(d.sb*lit/16384+d.zb)/4096*up/16384*near/1000;self.r=r;self.g=g;self.b=b;}
     // Which horse a triangle belongs to, and so which way its head and neck point.
-    void frame(int first,List<int> f){self.frames.push(first);for(int i=0;i<6;i+=1){self.frames.push(f[i]);}self.frames.push(16384);self.frames.push(0);for(int i=6;i<12;i+=1){self.frames.push(f[i]);}}
+    void frame(int first,List<int> f){self.frames.push(first);for(int i=0;i<6;i+=1){self.frames.push(f[i]);}self.frames.push(16384);self.frames.push(0);for(int i=6;i<6+WORKED;i+=1){self.frames.push(f[i]);}}
     // Tip a surface by what shows through the skin there. The charts are seen from the side, so they fade where the skin turns away from it.
     P3 veined(int t,Lie l,P3 n){if(self.frames.len()==0){return n;}int region=l.region;int x=l.x-65536;int y=l.y-65536;if(region>=3){x=(x+100*16)%(600*16)-100*16;}int o=0;while(o+FRAME<self.frames.len()&&self.frames[o+FRAME]<=t){o+=FRAME;}int hc=self.frames[o+7];int hs=self.frames[o+8];int side=(n.z*hc+n.x*hs)/16384;
         Dent k=self.under.worked(region,x,y,side<0,self.frames,o+9);self.dent=k.high;
