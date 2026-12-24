@@ -195,6 +195,8 @@ One of #1219's people opens the door and gets in, in `programs/boarding_film.cap
 | PC-21 | Canopy, hinged along the far side | Fold-out step, wing, lift the canopy, over the sill, stand on the seat, and down |
 | CH-47F | Tail ramp | Walk over the grass, up the ramp and along the cabin |
 
+Their windows are real openings with clear glass in them, so light comes in and you can see through: the Hawkei's, Black Hawk's, Chinook's and PC-21's. The other vehicles and aircraft still have dark painted panes.
+
 The Hawkei's bonnet also opens (`land_photo ... bonnet`): it lifts from the front on two struts, wings and lamps with it, over the engine.
 
 ![The Hawkei with her bonnet up](images/hawkei-bonnet.jpg)
@@ -226,7 +228,7 @@ One processor core, 1360 x 768, four samples where an edge passes. An Anzac, 46,
 | Visibility, sea, yard, rays and air (`programs/draw_checks.cap`) | 29 pass. The ray tree and the rasteriser, which share no code, differ on 129 of about 53,000 samples. The bow wave has no step above 60 mm in 50; before it was corrected this check found 620. Mean square slope of the sea is 5 to 22% above Cox and Munk's measurements at 5, 7.5 and 10 m/s |
 | Vehicles: springs, tracks, size, standing on rough ground (`programs/land_checks.cap`) | 19 pass |
 | Aircraft and helicopters: standard atmosphere, curves, measuring, the shapes as drawn, rotors (`programs/air_checks.cap`) | 52 pass, including the length, span and height of all fifteen types, three helicopters, and NASA's hovering rotor (Caradonna and Tung, 1981). A spheroid's surface is measured to 1.5% and its volume to 0.7%. This check found the surface 19% too large before it was corrected |
-| Getting in: eight people into a vehicle, two helicopters and a trainer; doors cut and hung (`programs/boarding_checks.cap`) | 245 pass |
+| Getting in: eight people into a vehicle, two helicopters and a trainer; doors cut and hung (`programs/boarding_checks.cap`) | 246 pass |
 | Programs the compiler must refuse (`refused/`) | 8 of 8, each for the reason given |
 
 Only the native x86-64 route was used. The C back end was not run against it, nothing is proved in HOL, and the repository's full suite was not run. None of this is connected to CI.

@@ -20,12 +20,12 @@ export int hover_ceiling(Helicopter h,int kg){int share=q_div(qn(97,100),Q_ONE);
 int overlap_(Helicopter h){if(h.rotors==2){return qn(110,100);}return Q_ONE;}
 export Trimmed trim_for(int i,int ms){
     Helicopter h=helicopter(i);Air a=air_at(metres(0,0));int v=q_int(m_max(ms,1));int w=newtons_of(kilograms(h.weight))/h.rotors;int d=q_mul(q_mul(a.density/2,q_mul(v,v)),qn(h.drag_dm2,100))/h.rotors;Flight f=h.r.fly(a,v,w,d);int down=turns_of(f.tilt)/16;
-    P3 up=p3(-m_sin(down/3+8),16384,0);Airframe b=black_hawk(h,f,up);if(i==1){b=chinook(h,f,up);}if(i==2){b=apache(h,f,up);}return new Trimmed{a:b,f:f,nose_down:down*2/3-8,watts:q_to((f.induced+f.profile+f.parasite)*h.rotors/1000,1)};
+    P3 up=p3(-m_sin(down/3+8),16384,0);Airframe b=black_hawk(h,f,up,false);if(i==1){b=chinook(h,f,up,false);}if(i==2){b=apache(h,f,up);}return new Trimmed{a:b,f:f,nose_down:down*2/3-8,watts:q_to((f.induced+f.profile+f.parasite)*h.rotors/1000,1)};
 }
 Whirl tail_rotor(int radius,int x,int y,int z,int cant,int rpm10,int chord){P3 axis=p3(0,m_sin(cant),-m_cos(cant));return airscrew(4,radius,chord,radius/14,75,0,p3(x*10,y*10,z*10),axis,rpm10,0,0x24272A,0x8C8544);}
-export Airframe black_hawk(Helicopter c,Flight f,P3 up){
+export Airframe black_hawk(Helicopter c,Flight f,P3 up,bool open){
     Hangar h=hangar(c.body,600,c.height,GREEN);h.coat.matt=950;h.coat.wear=620;h.coat.frame=470;h.coat.string_=300;
-    h.body("0 14 30 46 80 82 150 106 230 118 640 118 730 104 830 72 960 50 1150 36 1350 25 1500 14","0 116 30 136 80 164 130 194 175 234 215 262 300 270 640 272 800 262 960 242 1150 226 1350 216 1500 212","0 92 30 68 80 52 150 42 300 38 620 40 720 62 830 104 960 142 1150 166 1350 184 1500 196",2500);
+    h.a.open=open;h.body("0 14 30 46 80 82 150 106 230 118 640 118 730 104 830 72 960 50 1150 36 1350 25 1500 14","0 116 30 136 80 164 130 194 175 234 215 262 300 270 640 272 800 262 960 242 1150 226 1350 216 1500 212","0 92 30 68 80 52 150 42 300 38 620 40 720 62 830 104 960 142 1150 166 1350 184 1500 196",2500);
     // the roof: rotor pylon amidships, engines either side, exhausts turned up behind
     h.bulge(0,"225 30 300 56 420 66 560 62 700 44 850 14","225 262 300 306 400 334 520 340 640 318 850 262","225 255 850 240",2500);
     h.bulge(88,"390 24 420 34 520 38 620 36 700 28 760 14","390 306 420 322 520 328 620 326 700 316 760 300","390 262 420 250 520 244 620 246 700 254 760 268",2400);
@@ -40,9 +40,9 @@ export Airframe black_hawk(Helicopter c,Flight f,P3 up){
     Rotor r=c.r;h.a.whirls.push(rotor_head(r,f.collective,f.coning,p3(4760,3760,0),up,1,330));h.a.whirls.push(tail_rotor(1676,1462,398,-34,228,11900,247));tube(h.a.fine,METAL,0x3F4346,p3(14620,3980,0),p3(14620,4100,-340),110,80,16,true);
     h.joints(180,1300,95,new Plane{x:-90000,y:0,tan:0,root:1,tip:1,half:100,rise:0});return h.a;
 }
-export Airframe chinook(Helicopter c,Flight f,P3 up){
+export Airframe chinook(Helicopter c,Flight f,P3 up,bool open){
     Hangar h=hangar(c.body,900,c.height,GREEN);h.coat.matt=950;h.coat.wear=650;h.coat.frame=508;h.coat.string_=310;
-    h.body("0 24 30 58 80 92 150 114 240 126 1230 126 1380 118 1500 98 1585 70","0 156 30 192 80 228 130 262 190 286 300 294 1250 294 1450 292 1585 288","0 112 30 82 80 64 150 54 260 50 1130 50 1260 84 1400 160 1585 262",3000);
+    h.a.open=open;h.body("0 24 30 58 80 92 150 114 240 126 1230 126 1380 118 1500 98 1585 70","0 156 30 192 80 228 130 262 190 286 300 294 1250 294 1450 292 1585 288","0 112 30 82 80 64 150 54 260 50 1130 50 1260 84 1400 160 1585 262",3000);
     h.bulge(0,"95 14 150 44 230 58 330 52 430 30 500 8","95 250 150 338 215 398 320 402 400 350 500 296","95 236 500 270",2300);
     h.bulge(0,"440 26 700 34 1000 40","440 306 700 314 1000 330","440 270 1000 270",2600);
     h.bulge(0,"930 10 1040 44 1200 58 1390 54 1500 36 1586 6","930 300 1040 352 1180 442 1320 512 1480 522 1586 502","930 270 1300 270 1430 292 1520 372 1586 440",2300);

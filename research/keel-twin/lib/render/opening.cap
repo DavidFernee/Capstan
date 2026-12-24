@@ -37,7 +37,8 @@ export Soup freed(Soup s,Cut k,int thick,int lining){Soup out_=soup();List<int> 
         int g=old[i];int mat=old[i+1];int rgb=old[i+2];bool off=!side_;for(int e=0;e<4&&!off;e+=1){if(how_far_(l[0],k,e)<=0&&how_far_(l[1],k,e)<=0&&how_far_(l[2],k,e)<=0){off=true;}}
         if(off){for(int j=0;j<18;j+=1){s.t.push(old[i+j]);}continue;}
         for(int e=0;e<4;e+=1){List<Corner> away=half_(l,k,e,false);if(away.len()>2){fan_out_(s,g,mat,rgb,away);}l=half_(l,k,e,true);if(l.len()<3){break;}}
-        if(l.len()<3){continue;}fan_out_(out_,g,mat,rgb,l);List<Corner> b=new List<Corner>();for(int j=l.len()-1;j>=0;j-=1){Corner c=l[j];b.push(new Corner{p:p3(c.p.x,c.p.y,c.p.z+in_),u:0,v:0});}fan_out_(out_,g2,CLOTH,lining,b);
+        if(l.len()<3){continue;}fan_out_(out_,g,mat,rgb,l);List<Corner> b=new List<Corner>();for(int j=l.len()-1;j>=0;j-=1){Corner c=l[j];b.push(new Corner{p:p3(c.p.x,c.p.y,c.p.z+in_),u:0,v:0});}if(lining>=0){fan_out_(out_,g2,CLOTH,lining,b);}
+        if(lining<0){continue;}                    // glass: the pane alone, with neither back nor frame
         for(int j=0;j<l.len();j+=1){P3 a=l[j].p;P3 c=l[(j+1)%l.len()].p;if((a.x==c.x&&(a.x==k.x0||a.x==k.x1))||(a.y==c.y&&(a.y==k.y0||a.y==k.y1))){quad(out_,0,CLOTH,lining,a,c,p_add(c,0,0,in_),p_add(a,0,0,in_),0,0,9,9);int m=7;P3 a1=a;P3 c1=c;if(a.x==c.x){if(a.x==k.x0){m=-7;}a1=p_add(a,m,0,0);c1=p_add(c,m,0,0);}else{if(a.y==k.y0){m=-7;}a1=p_add(a,0,m,0);c1=p_add(c,0,m,0);}
             quad(s,0,CLOTH,lining,a1,c1,p_add(c1,0,0,in_*2),p_add(a1,0,0,in_*2),0,0,9,9);quad(s,0,CLOTH,0x101110,a,c,c1,a1,0,0,9,9);}}}
     return out_;}
@@ -46,3 +47,15 @@ export Soup freed_above(Soup s,Cut k,int thick,int lining){on_its_side_(s);Soup 
 void on_its_side_(Soup s){List<int> t=s.t;for(int k=0;k<t.len();k+=18){for(int j=0;j<3;j+=1){int o=k+3+j*5;int y=t[o+1];t[o+1]=t[o+2];t[o+2]=y;}}}
 // How high a skin stands at x and z, looking no higher than below: where a foot would come down.
 export int stood_on(Soup s,int x,int z,int below){int best=-1000000;List<int> t=s.t;for(int k=0;k<t.len();k+=18){P3 a=p3(t[k+3]-x,t[k+4],t[k+5]-z);P3 b=p3(t[k+8]-x,t[k+9],t[k+10]-z);P3 c=p3(t[k+13]-x,t[k+14],t[k+15]-z);int u=b.x*c.z-c.x*b.z;int v=c.x*a.z-a.x*c.z;int w=a.x*b.z-b.x*a.z;int all_=u+v+w;if(all_==0||!((u>=0&&v>=0&&w>=0)||(u<=0&&v<=0&&w<=0))){continue;}int y=(a.y*u+b.y*v+c.y*w)/all_;if(y>best&&y<=below){best=y;}}return best;}
+// A window: a hole of any number of straight sides (none of them hollow), given by its corners in the side view, x and y. What stood there is gone. The
+// edge is turned in by thick, in plain paint; nought leaves it raw. pierced_above is the same for a windscreen or a roof, by x and z.
+export void pierced(Soup s,List<P3> hole,int hand,int from,int thick,int lining){int n=hole.len();int turn=0;for(int e=0;e<n;e+=1){P3 a=hole[e];P3 b=hole[(e+1)%n];turn+=a.x*b.y-b.x*a.y;}List<int> old=s.t;s.t=new List<int>();int in_=-thick*hand;
+    for(int i=0;i<old.len();i+=18){List<Corner> l=new List<Corner>();bool off=false;for(int j=0;j<3;j+=1){int o=i+3+j*5;l.push(new Corner{p:p3(old[o],old[o+1],old[o+2]),u:old[o+3],v:old[o+4]});if(old[o+2]*hand<from){off=true;}}
+        for(int e=0;e<n&&!off;e+=1){if(past_(l[0].p,hole,e,turn)<=0&&past_(l[1].p,hole,e,turn)<=0&&past_(l[2].p,hole,e,turn)<=0){off=true;}}
+        if(off){for(int j=0;j<18;j+=1){s.t.push(old[i+j]);}continue;}
+        for(int e=0;e<n;e+=1){List<Corner> away=one_side_(l,hole,e,turn,false);if(away.len()>2){fan_out_(s,old[i],old[i+1],old[i+2],away);}l=one_side_(l,hole,e,turn,true);if(l.len()<3){break;}}
+        if(l.len()<3||thick==0){continue;}for(int j=0;j<l.len();j+=1){P3 a=l[j].p;P3 c=l[(j+1)%l.len()].p;for(int e=0;e<n;e+=1){if(m_abs(past_(a,hole,e,turn))<=2&&m_abs(past_(c,hole,e,turn))<=2){quad(s,0,CLOTH,lining,a,c,p_add(c,0,0,in_),p_add(a,0,0,in_),0,0,9,9);break;}}}}}
+export void pierced_above(Soup s,List<P3> hole,int from,int thick,int lining){on_its_side_(s);pierced(s,hole,1,from,thick,lining);on_its_side_(s);}
+// How far inside one side of the hole a place is, mm.
+int past_(P3 p,List<P3> hole,int e,int turn){P3 a=hole[e];P3 b=hole[(e+1)%hole.len()];int dx=b.x-a.x;int dy=b.y-a.y;int d=(dx*(p.y-a.y)-dy*(p.x-a.x))/m_max(m_isqrt(dx*dx+dy*dy),1);if(turn<0){d=-d;}return d;}
+List<Corner> one_side_(List<Corner> l,List<P3> hole,int e,int turn,bool near){List<Corner> r=new List<Corner>();for(int i=0;i<l.len();i+=1){Corner a=l[i];Corner b=l[(i+1)%l.len()];int da=past_(a.p,hole,e,turn);int db=past_(b.p,hole,e,turn);if(!near){da=-da;db=-db;}if(da>=0){r.push(a);}if((da>0&&db<0)||(da<0&&db>0)){r.push(between_(a,b,m_abs(da),m_abs(da)+m_abs(db)));}}return r;}
