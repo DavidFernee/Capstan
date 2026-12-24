@@ -513,6 +513,41 @@ Damp and frost spoil the glue, not the weight: they make a wall crack sooner, bu
 - **Left out:** salts, which do as much harm as frost; rain blown on the face; how fast joints wash out, for which no measured rate was found; the face of a brick flaking off.
 - **Not for deciding what is wrong with a real wall.**
 
+## Stage 4o: rot in timber (`lib/rot.cap`)
+
+`rot_in_ground` and `rot_in_air` say how fast rot goes in, mm a year, by the timber's class, the place and how the piece sits; `rot_deep` how deep it is after so many years and `rot_reaches` how long it takes. `rot_class` knows the class of this library's timbers. For a world with weather, `rot_day` is what one day adds, by the wood's own moisture and warmth. `rot_softens` is what wood still bears when rot has taken some of its weight.
+
+**From Australian tests.** CSIRO left stakes of heartwood in the ground at five places for [35 years](https://fwpa.com.au/wp-content/uploads/2013/04/ManualNo3-IG-Decay.pdf), one of them Mulgrave in Melbourne. Their rule is used here; 19 of the 20 measured rates are within twice of it, and it is 7% high on average. It was fitted to those stakes.
+
+**Against fences.** In [eleven Melbourne fences](https://fwpa.com.au/wp-content/uploads/2013/04/ManualNo4-AG-decay.pdf) 13 to 37 years old, seven rails and four posts out of their longer tables, nine had rotted to within twice of what the rule says; the other two were a quarter as deep. The printed equations came through garbled, and the two rates used for these fences were worked back from the manual's own answers, so this shows that the shape was read rightly, to 0.3 mm, and how far real fences stray.
+
+**A square post of heartwood,** 100 mm across, in the ground in Melbourne:
+
+| Class, and timbers of it in this library | Deep on each face after 10 years | 20 | 40 | Years until it has lost half its strength in bending |
+|---|---|---|---|---|
+| 1: grey ironbark | 0.7 mm | 2.8 | 10 | 41 |
+| 2: jarrah, red gum, spotted gum, redwood | 2.9 | 10 | 26 | 20 |
+| 3: Huon pine | 7.1 | 20 | 45 | 13 |
+| 4: Oregon, hoop pine, white oak | 17 | 39 | gone | 7 |
+
+**Out of the ground,** where rain lies between two pieces laid flat together, years until rot is 10 mm deep:
+
+| Class above ground | Bare | Painted, or with a nail through it |
+|---|---|---|
+| 1 | 45 | 23 |
+| 2 | 36 | 19 |
+| 3 | 21 | 11 |
+| 4 | 11 | 6 |
+
+Paint makes it rot twice as fast there, by their figures: it holds the water in.
+
+**Soft before it looks bad.** Wood with brown rot has lost half its strength when only 7% of its weight has gone.
+
+- **ASSUMED:** what has rotted bears nothing and what has not is sound; rot comes from every face alike. In thick posts it often starts in the middle, which is left out.
+- **Second hand:** the strength of rotten wood was seen only in a search extract. The day by day rule is European, for spruce, and is held here only against a separate working, not against any timber.
+- **Left out:** termites; salt water and the worms in it, so none of this is for a ship's bottom; treated pine; decks and hulls, where fresh water is trapped; Baltic pine and regrowth timbers, which the standard does not list.
+- **Not for deciding whether a real post or pole is safe.**
+
 ## Stage 5: marks to be drawn (`lib/marks.cap`), and a demonstration
 
 A `Blemish` is what a renderer needs: what kind it is, how deep, wide and long, how high and broad the metal or fibre stands along its edges, the angle to the grain, whether the paint is cut through and how broad the bare strip is. Numbers only. Kinds: groove, flakes, dent, rubbed, crack, broken through, tear. Filling one in allocates nothing.

@@ -63,6 +63,10 @@ make_ damp_checks $MORE $PROOF "$N/programs/damp_checks.cap"
 "$N/build/damp_checks" || bad=1
 short=$(bytes damp_checks short); long=$(bytes damp_checks long)
 if [ -n "$short" ] && [ "$short" = "$long" ]; then echo "PASS: damp and frost for 1,000 steps and 100,000: the same $short bytes allocated"; else echo "FAIL: 1,000 steps allocate '$short' bytes and 100,000 '$long'"; bad=1; fi
+make_ rot_checks $MORE $PROOF "$N/programs/rot_checks.cap"
+"$N/build/rot_checks" || bad=1
+short=$(bytes rot_checks short); long=$(bytes rot_checks long)
+if [ -n "$short" ] && [ "$short" = "$long" ]; then echo "PASS: rot for 1,000 rounds and 100,000: the same $short bytes allocated"; else echo "FAIL: 1,000 rounds allocate '$short' bytes and 100,000 '$long'"; bad=1; fi
 make_ marks_checks $MARKS $PROOF "$N/programs/marks_checks.cap"
 "$N/build/marks_checks" || bad=1
 short=$(bytes marks_checks short); long=$(bytes marks_checks long)
