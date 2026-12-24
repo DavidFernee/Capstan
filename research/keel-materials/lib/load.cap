@@ -67,8 +67,21 @@ export int line_pressure(int newtons,int r,int long_,int joint){return up((lg(ne
 // DENT. What stays after the load has gone. Metals: nothing until the pressure in the middle passes 1.6 times the yield stress, then as deep as makes the mean pressure the hardness. Between
 // the two it is really less than this, which goes straight from one to the other. Never deeper than r.
 export int dent_ductile(int newtons,int r,int joint,int yield_,int hard){if(touch_pressure(newtons,r,joint)<yield_*8/5){return 0;}return pressed_in(newtons,r,hard);}
-// Timber across the grain, or anything that crushes: timber.cap's rule.
+// Anything that crushes at one pressure, however deep: timber.cap's rule. For timber use dent_timber, which this is not good enough for: see README.
 export int pressed_in(int newtons,int r,int bears){return q_min(up(lg(newtons)-LN_2-LN_PI-lg(r)-lg(bears)-MILLION),q_max(r,0));}
+
+// Timber, by its hardness. Wood pressed by a ball bears more the deeper the ball goes: force goes as breadth to the power n, Meyer's law, and n for a ball is 5/2 (Koczan and others 2021,
+// https://doi.org/10.1186/s10086-020-01938-4; 2.14 to 2.73 across five species, radial face, in Koczan 2023, https://bibliotekanauki.pl/articles/24072400.pdf). Janka's test fixes the rest: at a dent
+// as deep as the ball's radius the pressure is his hardness. Something very broad is let sink no easier than the crushing strength allows. r is the radius of what presses; the answer is how deep, m, never over r.
+export const int MEYER=671088640;                                          // 5/2
+export int dent_timber(int newtons,int r,int hard,int crush){if(newtons<=0||r<=0){return 0;}int whole=LN_PI+2*lg(r)+MILLION;int f=lg(newtons);
+    int a=q_min(up(q_div(f-whole-lg(hard),MEYER)),up((f-whole-lg(crush))/2));if(a>=Q_ONE){return r;}       // breadth of the dent over the ball's, by each rule; the smaller holds
+    int b=q_mul(a,a);return q_mul(r,q_div(b,Q_ONE+q_sqrt(Q_ONE-b)));}
+// BOUNCE. A solid ball dropped square on something heavy: its speed after over its speed before. density is the ball's; yield_ the softer one's; joint from both_stiff. Below the speed at which it first
+// dents, found here from Hertz and 1.6 times the yield stress, all comes back; well above it 1.18 (speed over that speed)^(-1/4) (Johnson, as King and others 2002 give it, https://arxiv.org/abs/cond-mat/0209490).
+// How big the ball is does not matter. Speeds in m/s. Metals are stronger struck than pressed, so with a yield stress from a slow test this is on the dead side. Good to a few metres a second at most.
+export int first_dents(int density,int yield_,int joint){int l=lg(yield_)+MILLION;int e=lg(joint)+MILLION;return up((ln_n(255,10)+l-lg(density)+4*(l-e))/2);}
+export int bounces_back(int speed,int density,int yield_,int joint){if(speed<=0){return Q_ONE;}int l=lg(yield_)+MILLION;int e=lg(joint)+MILLION;return q_min(up(ln_n(118,100)-(lg(speed)-(ln_n(255,10)+l-lg(density)+4*(l-e))/2)/4),Q_ONE);}
 
 // SCORE. A hard point, taken as a cone, pressed in and dragged; tan is of the angle its side makes with the surface, 0.3 blunt to 1 sharp. Only its leading
 // half bears (Rabinowicz). IT CANNOT SINK DEEPER THAN IT STANDS OUT: then the smooth face round it bears, and left_over is what that carries. How far it
@@ -97,7 +110,7 @@ export void drag_brittle(Bite b,int newtons,int tan,int stands,int hard,int stif
     b.chip_reach=up((ln_n(16,1000)+eh/2+f-k)*2/3);b.chip_depth=q_min(up(ln_n(43,100)+eh*2/5+(f-h)/2),b.chip_reach);}
 export int crack_starts(int hard,int tough){return up(ln_n(22000,1)+4*(lg(tough)+MILLION)-3*(lg(hard)+MILLION));}
 
-// WEAR. Archard: volume, millilitres, for K from pairs.cap and the softer one's hardness. And how deep, if it comes off evenly over an area in m2.
+// WEAR. Archard: volume, millilitres, for K from pairs.cap (many books put a 3 under the line, and their K is three times this one) and the softer one's hardness. And how deep, if it comes off evenly over an area in m2.
 export int worn_ml(int k,int newtons,int metres_,int hard){return up(lg(k)+lg(newtons)+lg(metres_)-lg(hard));}
 export int worn_deep(int k,int newtons,int metres_,int hard,int area){return up(lg(k)+lg(newtons)+lg(metres_)-lg(hard)-MILLION-lg(area));}
 

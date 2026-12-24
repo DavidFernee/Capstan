@@ -3,7 +3,7 @@
 int mm(int n){return qn(n,1000);}
 int millionth(int n){return qn(n,1000000);}
 int every_one(Shape s,Bite b,int i){int f=q_int(100+i%900);int e=q_int(210000);int sum=bend_stiffness(e,s,Q_ONE,ON_TWO)/1024+bend_give(f,e,s,Q_ONE,ON_TWO)+bend_stress(f,s,Q_ONE,ON_TWO)+bend_breaks(e,s,Q_ONE,ON_TWO)/1024+pull_stress(f,s)+pull_give(f,e,s,Q_ONE)+pull_breaks(e,s)/1024+coil_stiffness(e,mm(4),mm(30),q_int(10))+euler_load(e,s,Q_ONE,PINNED)/1024+column_breaks(e,f,s,Q_ONE,PINNED)/1024;
-    int j=both_stiff(e,qn(3,10),e,qn(3,10));sum+=touch_radius(f,mm(10),j)+touch_sinks(f,mm(10),j)+touch_pressure(f,mm(10),j)+line_pressure(f,mm(10),mm(50),j)+dent_ductile(f,mm(10),j,q_int(200),q_int(1000))+pressed_in(f,mm(10),q_int(5));
+    int j=both_stiff(e,qn(3,10),e,qn(3,10));sum+=touch_radius(f,mm(10),j)+touch_sinks(f,mm(10),j)+touch_pressure(f,mm(10),j)+line_pressure(f,mm(10),mm(50),j)+dent_ductile(f,mm(10),j,q_int(200),q_int(1000))+pressed_in(f,mm(10),q_int(5))+dent_timber(f,mm(10),q_int(60),q_int(7))+bounces_back(f,q_int(7850),q_int(235),j)+first_dents(q_int(7850),q_int(235),j);
     drag_ductile(b,f,Q_ONE/2,mm(3),q_int(490));sum+=b.depth+b.ridge;drag_fibrous(b,f,Q_ONE/2,mm(3),q_int(57),q_int(30));sum+=b.rough;drag_brittle(b,f,Q_ONE/2,mm(3),q_int(5500),q_int(70000),qn(75,100));sum+=b.chip_depth;
     return sum+worn_ml(mm(1),f,f,e)+worn_deep(mm(1),f,f,e,Q_ONE)+crack_runs(Q_ONE,mm(1))+crack_safe(Q_ONE,f)+crack_starts(q_int(5500),Q_ONE)+pane_stress(f,mm(6),mm(1),Q_ONE,qn(2,10))+sheet_tears(Q_ONE,f,mm(1),mm(100),mm(1))+ground_holds(f,q_int(30),f)+slope_safety(f,q_int(30),q_int(1600),Q_ONE,q_int(30))+cut_stands(f,q_int(20),q_int(1800))+ground_bears(f,q_int(30),q_int(1600),Q_ONE,Q_ONE)+ground_sinks(f*100,Q_ONE,q_int(30),q_int(1600),Q_ONE);}
 int main(){
@@ -47,7 +47,24 @@ int main(){
     drag_ductile(b,-q_int(5),Q_ONE/2,mm(1),q_int(490));t.that(b.depth==0&&b.carried==0&&b.left_over==0,"a negative push does nothing");drag_brittle(b,q_int(30000000000),qn(3,10),q_int(10000),q_int(1000000),q_int(1000000),q_int(1000000));drag_fibrous(b,0,0,0,0,0);t.that(b.depth==0,"the largest and smallest arguments stop nothing");
     // The other end: 0.2 mm wire, where I is 8e-17 m4.
     t.close_to(bend_give(mm(1),steel,rod_shape(millionth(200)),mm(50),CANTILEVER)*1000,qn(252626894,100000000),6000,"0.2 mm wire 50 mm out, a thousandth of a newton, mm");
-    println("Against published measurements:");
-    // Janka's test is a dent: the force that sinks a ball of 5.64 mm radius to its middle. White oak has both figures published.
-    Stuff oak=white_oak_stuff();for(int state=DRY;state<=WET;state+=1){if(let a=oak.known(state,CRUSH_ACROSS)){if(let k=oak.known(state,JANKA)){int r=millionth(5640);int f=q_int(1);while(pressed_in(f,r,a)<r&&f<q_int(100000)){f+=q_int(1);}println("NOTE: Janka's ball in white oak, "+state_name(state)+": the dent rule says "+plainly(f)+" N, measured "+plainly(k)+$" N: out by {off_by(f,k)/10000}%");}}}
+    // Dents in timber. Janka's own test must come out as his hardness; and between, against sums done apart: hardness 60 MPa, a ball of 5 mm radius, 980.665 N.
+    int jr=qn(56419,10000000);t.close_to(dent_timber(q_int(5999),jr,q_int(60),q_int(7))*1000,jr*1000,20000,"timber: just under Janka's force sinks his ball to its middle, mm");t.that(dent_timber(q_int(7000),jr,q_int(60),q_int(7))==jr,"and more sinks it no deeper than its radius");
+    t.close_to(dent_timber(qn(980665,1000),mm(5),q_int(60),q_int(7))*1000,qn(771687,1000000),200,"timber: a 10 mm ball under 100 kgf, depth, mm");t.that(dent_timber(q_int(20000),qn(3,1),q_int(60),q_int(50))<=pressed_in(q_int(20000),qn(3,1),q_int(50))+millionth(1),"something broad sinks no further than crushing allows");
+    int last=0;bool up_=true;for(int i=1;i<300;i+=1){int d=dent_timber(q_int(i*20),mm(5),q_int(60),q_int(7));if(d<last||d>mm(5)){up_=false;}last=d;}t.that(up_,"harder is never shallower");
+    // Bounce.
+    int jj=both_stiff(steel,qn(3,10),steel,qn(3,10));t.close_to(first_dents(q_int(7850),q_int(2000),jj),qn(765798,1000000),200,"a hard steel ball first dents at, m/s");t.close_to(bounces_back(q_int(5),q_int(7850),q_int(2000),jj),qn(738190,1000000),100,"and at 5 m/s gives back");t.that(bounces_back(mm(1),q_int(7850),q_int(2000),jj)==Q_ONE&&bounces_back(0,q_int(7850),q_int(2000),jj)==Q_ONE,"slower than that it gives all of it back");
+    t.close_to(bounces_back(q_int(160),q_int(7850),q_int(2000),jj)*2,bounces_back(q_int(10),q_int(7850),q_int(2000),jj),100,"sixteen times the speed, half the bounce");
+    println("Against published measurements. None of these figures was used to make the rules:");
+    // Brinell's test on timber, a 10 mm ball under 100 kgf, from Janka's hardness alone. Published: Janka's number is 1.37 +- 0.13 or 1.48 +- 0.27 times Brinell's (two sources given by Koczan and others 2021).
+    List<Stuff> woods=new List<Stuff>();woods.push(white_oak_stuff());woods.push(oregon_stuff());woods.push(baltic_pine_stuff());woods.push(jarrah_stuff());woods.push(spotted_gum_stuff());bool inside=true;            // the number is F / (pi D depth), so 980.665 / 31,415.9 over the depth in m, MPa
+    int newtons_=qn(980665,1000);
+    for(int i=0;i<woods.len();i+=1){if(let k=woods[i].resists(DRY)){if(let c=woods[i].known(DRY,CRUSH_ACROSS)){int d=dent_timber(newtons_,mm(5),k,c);int number=q_div(qn(312155,10000000),d);int old=pressed_in(newtons_,mm(5),c);int was_=q_div(qn(312155,10000000),old);int ratio=q_div(k,number);if(ratio<qn(121,100)||ratio>qn(175,100)){inside=false;}
+        println("NOTE: "+woods[i].name()+": Brinell "+plainly(number)+" MPa from Janka's "+plainly(k)+", a ratio of "+plainly(ratio)+"; by the old rule "+plainly(was_)+", a ratio of "+plainly(q_div(k,was_)));}}}
+    t.that(inside,"five timbers: Janka's number over Brinell's is within the published 1.21 to 1.75");
+    println("NOTE: Baltic pine's Brinell number is published as 19 MPa, 13 to 24, across the grain (NIBIO)");
+    println("NOTE: a rock of 0.45 m radius on green jarrah with 20 kN: "+plainly(dent_timber(q_int(20000),qn(45,100),q_int(57),qn(72,10))*1000)+" mm deep, where timber.cap's rule says "+plainly(pressed_in(q_int(20000),qn(45,100),qn(72,10))*1000));
+    // Steel balls at speed: 0.7 at 5 m/s falls to 0.1 at 200 m/s (Kangur and Kleis 1988, as Guttler and others give it, https://arxiv.org/abs/1204.0001).
+    int fell=q_mul(qn(7,10),q_div(bounces_back(q_int(200),q_int(7850),q_int(2000),jj),bounces_back(q_int(5),q_int(7850),q_int(2000),jj)));println("NOTE: steel balls give back 0.7 at 5 m/s; at 200 m/s the rule makes that "+plainly(fell)+$", measured 0.1: out by {off_by(fell,qn(1,10))/10000}%");
+    // Janka's test by the old rule, which knows only strength across the grain.
+    Stuff oak=white_oak_stuff();for(int state=DRY;state<=WET;state+=1){if(let a=oak.known(state,CRUSH_ACROSS)){if(let k=oak.known(state,JANKA)){int r=millionth(5640);int f=q_int(1);while(pressed_in(f,r,a)<r&&f<q_int(100000)){f+=q_int(1);}println("NOTE: Janka's ball in white oak, "+state_name(state)+": the old rule says "+plainly(f)+" N, measured "+plainly(k)+$" N: out by {off_by(f,k)/10000}%");}}}
     return t.close();}

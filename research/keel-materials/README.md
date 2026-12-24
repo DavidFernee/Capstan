@@ -23,14 +23,15 @@ jarrah.sheet()                                                      // every fig
 
 ## Stage 2: the materials (`lib/stuffs.cap`, `lib/origins.cap`)
 
-Thirty-four: eight timbers, seven metals, sandstone, granite, limestone, basalt, brick, concrete, glass, rubber, leather, two ropes, canvas, wool, and six kinds of ground. [`FIGURES.md`](FIGURES.md) lists every figure, its source and what is missing: **215 published, 120 ASSUMED, 190 missing**.
+Forty: nine timbers, seven metals, sandstone, granite, limestone, basalt, slate, brick, two mortars, brickwork in each, concrete, glass, rubber, leather, two ropes, canvas, wool, and six kinds of ground. [`FIGURES.md`](FIGURES.md) lists every figure, its source and what is missing: **271 published, 107 ASSUMED, 251 missing**.
 
 **What counts as published.** Only a figure whose page was opened for this work, or whose table was seen in a search engine's extract, which its source then says. Many of the metals' are of the second sort, from makers' and property sites. Figures believed to be in a standard or handbook that nobody opened are ASSUMED, name the book, and say "to be checked".
 
-- **Well sourced:** the timbers' density, bending, stiffness, crushing and hardness, green and dry (but Huon pine); the four rocks, measured by the US Bureau of Mines, with one standard deviation either side; glass; most of mild steel, bronze, copper and aluminium; friction angle and density of most ground; manila rope.
-- **Mostly assumed:** wrought and cast iron beyond strength and stiffness, lead, brick but for its density and class, concrete, rubber, leather, hemp, canvas and wool.
+- **Well sourced:** the timbers' density, bending, stiffness, crushing and hardness, green and dry (but Huon pine); the four rocks, measured by the US Bureau of Mines, with one standard deviation either side; glass; lead, and most of mild steel, bronze, copper and aluminium; concrete; friction angle and density of most ground; manila and hemp rope.
+- **Mostly assumed:** wrought and cast iron beyond strength and stiffness, brick but for its density and class, rubber's stiffness, leather, canvas and wool.
+- **Mortar and brickwork** have strength only, at six months, from one study. Their density, stiffness and toughness are missing.
 - **One quarry is not another.** The basalt is Dresser basalt at 440 MPa, about as strong as rock gets. Melbourne's bluestone will be weaker, and nothing was found for it. The limestone is Salem, an Indiana building stone.
-- **Not here:** mortar of any kind, Baltic pine, slate, clay tile, corrugated iron and early concrete, which the buildings session has asked for.
+- **Not here:** Hawthorn brick, bluestone, clay tile, corrugated iron and early concrete, which the buildings session has asked for.
 - **Huon pine** has no published strength here, only its group, S6 green. Hoop pine is S6 too and breaks at 48 MPa, so 48 is used, ASSUMED. `timber.cap` assumes 62.
 - **Strength across the grain** is published for white oak only. `timber.cap` assumed a fifth of the strength along it for jarrah; oak's ratio is 0.19 green, which supports that, and 0.14 dry.
 
@@ -44,10 +45,11 @@ p.figure(DRY, GRIP_STILL)                                  // published, or miss
 p.or_estimate(WET, GRIP_STILL)                             // published if there is one, or else a guess marked ASSUMED
 ```
 
-Grip still and moving, bounce, rolling resistance and wear, each dry, wet and greased.
+Grip still and moving, bounce, rolling resistance, and wear, each dry, wet and greased, and on loose and packed ground.
 
-- **Only grip has published figures,** 285 of the 8,925 a full table would hold, nearly all timber on metal, on glass or on timber. They come from compilations, not from the experiments behind them.
-- **Bounce, rolling resistance and wear are all guesses by kind of material.** Bounce does not yet fall with speed, though real bounce does.
+- **342 of the 16,110 figures a full table would hold are published,** nearly all of them grips. They come mostly from compilations, not from the experiments behind them. Rolling resistance is published for railway wheels and for car tyres on concrete, sand, gravel and soil; wear for mild steel on itself.
+- **Bounce is still a guess here, one number for each pair.** For metals `load.cap`'s `bounces_back` works it out from the speed.
+- **Wear's K** is a third of what many books print, because they put a 3 under the line of Archard's formula and this library does not.
 - **Where it is bad:** the Wood Handbook gives 0.3 to 0.5 for smooth dry timber moving on something smooth and hard. An experiment on timber on steel ([Villar-García 2022](https://doi.org/10.3390/f13071078), chestnut; not read in full) measured 0.17. The library keeps the Handbook's; 0.4 is 135% over that experiment.
 
 ## Stage 4: under load (`lib/load.cap`)
@@ -57,7 +59,8 @@ Plain functions of force, shape and strength that know nothing of ships. Each st
 | | |
 |---|---|
 | Bend, stretch, buckle | `bend_stress`, `bend_give`, `bend_breaks`; `pull_stress`, `pull_give`, `pull_breaks`; `coil_stiffness`; `euler_load`, `column_breaks` |
-| Touch, dent | `touch_radius`, `touch_sinks`, `touch_pressure` (Hertz); `dent_ductile`, `pressed_in` |
+| Touch, dent | `touch_radius`, `touch_sinks`, `touch_pressure` (Hertz); `dent_ductile`, `dent_timber`, `pressed_in` |
+| Bounce | `first_dents`, `bounces_back` |
 | Score, wear | `drag_ductile`, `drag_fibrous`, `drag_brittle`; `worn_ml`, `worn_deep` (Archard) |
 | Crack, shatter, tear | `crack_runs`, `crack_safe`, `crack_starts`; `pane_stress`; `sheet_tears` |
 | Crumble | `ground_holds`, `slope_safety`, `cut_stands`, `ground_bears`, `ground_sinks` |
@@ -68,7 +71,21 @@ Plain functions of force, shape and strength that know nothing of ships. Each st
 
 **Against textbooks:** beams, a rod, a pipe, a coil spring, Euler, Rankine, Archard, a pane, a crack, a footing and a cut in clay agree with separate floating-point arithmetic within 60 parts in a million, and Hertz's approach within 1,002, which is rounding at 3.5 thousandths of a millimetre. `timber.cap`'s own functions agree within 40. A heap of sand poured on a table settles at its angle of friction within 130 parts in a million; that shows the rule is applied rightly, not that real sand does so.
 
-**Against measurement, where it is bad.** Janka's test is a dent: a ball 11.28 mm across pressed in to its middle. For white oak, whose strength across the grain and Janka hardness are both published, `timber.cap`'s dent rule says 1,480 N dry against 6,000 measured (75% low), and 920 N green against 4,700 (80% low). The rule leaves out the help of the fibres round the dent and the wood's stiffening as it is crushed. **So dents from small hard things come out several times too deep.** It should be better for something broad, such as a pile or a rock, but nothing here tests that.
+**Dents in timber, against measurement.** `timber.cap`'s rule, kept here as `pressed_in`, lets wood crush at one pressure however deep the dent. Against Janka's test in white oak it is 75 to 80% low in force, so dents from small hard things come out several times too deep. `dent_timber` replaces it: wood bears more the deeper a ball goes, by Meyer's law with the index 5/2 of [Koczan 2021](https://doi.org/10.1186/s10086-020-01938-4), fixed by the timber's Janka hardness.
+
+It was then tried on a test it was not made from, Brinell's: a 10 mm ball under 100 kgf. Janka's number is published as 1.37 ± 0.13 or 1.48 ± 0.27 times Brinell's.
+
+| Janka's number over Brinell's | `dent_timber` | The old rule |
+|---|---|---|
+| White oak | 1.48 | 8.1 |
+| Oregon | 1.40 | 3.9 |
+| Baltic pine | 1.39 | 4.4 |
+| Jarrah | 1.56 | 9.7 |
+| Spotted gum | 1.62 | 10.2 |
+
+For Baltic pine it gives a Brinell number of 21 MPa; 19 is published, with a range of 13 to 24. A rock of 0.45 m radius on green jarrah with 20 kN dents it 0.56 mm by this rule and 0.98 by the old. Nothing that broad has been compared with a measurement, and the spring-back after the load has gone is left out.
+
+**Bounce, against measurement, where it is bad.** `bounces_back` makes the bounce of a metal ball fall as the fourth root of speed. Steel balls measured at 0.7 at 5 m/s gave 0.1 at 200 m/s; the rule makes that 0.28. It is for a few metres a second at most. With a yield stress from a slow test it is also on the dead side.
 
 **Still crude:** the shares of a groove that heap up or tear are ASSUMED. For cracks in brittle things, the form of the formulas was checked in [Lawn 1984](https://pmc.ncbi.nlm.nih.gov/articles/PMC6692287), but their three constants are from memory: the papers that give them could not be opened. Damp, which that paper says can lower the load that starts a crack a hundredfold, is left out. They are for a point pressed, not dragged. No creep, fatigue, rate of loading, temperature, rot or rust. Beams carry one load, at the worst place.
 

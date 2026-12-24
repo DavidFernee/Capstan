@@ -2,7 +2,7 @@
 
 Printed by `programs/figures.cap`; `check.sh` fails if this file and the library differ. Do not edit it by hand.
 
-34 materials: 215 figures published, 120 ASSUMED, 190 MISSING.
+40 materials: 271 figures published, 107 ASSUMED, 251 MISSING.
 
 ## jarrah, timber
 
@@ -186,6 +186,32 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - wet, Janka hardness: 2100 N; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf, Douglas fir
 - wet, MISSING: stiffness across the grain, Poisson's ratio, strength in tension across the grain, strength in shear, fracture toughness, stretch at breaking, thermal expansion, thermal expansion across the grain, thermal conductivity
 
+## Baltic pine, timber
+
+- dry, density: 510 kg/m3; McLean, Wood properties and uses of Scots pine in Britain, Forest Research, 2019, tables 2.4 and 2.6, after Lavers 2002, https://cdn.forestresearch.gov.uk/2019/03/fcrp029_yfdfino.pdf
+- dry, stiffness: 10000 MPa; McLean, Wood properties and uses of Scots pine in Britain, Forest Research, 2019, tables 2.4 and 2.6, after Lavers 2002, https://cdn.forestresearch.gov.uk/2019/03/fcrp029_yfdfino.pdf
+- dry, strength in tension: 104 MPa (35 to 196); NIBIO, timber species in Norway, pine, after Wagenfuhr 1996, https://nibio.no/en/subjects/forest/use-of-wood/timber-species-in-norway/pine (seen in a search extract)
+- dry, strength in tension across the grain: 3 MPa (1 to 4.4); NIBIO, timber species in Norway, pine, after Wagenfuhr 1996, https://nibio.no/en/subjects/forest/use-of-wood/timber-species-in-norway/pine (seen in a search extract)
+- dry, strength in compression: 47.4 MPa; McLean, Wood properties and uses of Scots pine in Britain, Forest Research, 2019, tables 2.4 and 2.6, after Lavers 2002, https://cdn.forestresearch.gov.uk/2019/03/fcrp029_yfdfino.pdf
+- dry, strength in compression across the grain: 6.8374 MPa; ASSUMED: white oak's published ratio, 0.144 of the strength along the grain, dry
+- dry, strength in shear: 12.7 MPa; McLean, Wood properties and uses of Scots pine in Britain, Forest Research, 2019, tables 2.4 and 2.6, after Lavers 2002, https://cdn.forestresearch.gov.uk/2019/03/fcrp029_yfdfino.pdf
+- dry, strength in bending: 88.9 MPa; McLean, Wood properties and uses of Scots pine in Britain, Forest Research, 2019, tables 2.4 and 2.6, after Lavers 2002, https://cdn.forestresearch.gov.uk/2019/03/fcrp029_yfdfino.pdf
+- dry, Janka hardness: 2980 N; McLean, Wood properties and uses of Scots pine in Britain, Forest Research, 2019, tables 2.4 and 2.6, after Lavers 2002, https://cdn.forestresearch.gov.uk/2019/03/fcrp029_yfdfino.pdf, side hardness
+- dry, fracture toughness: 0.385 MPa root m (0.22 to 0.55); USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), the range of all species tested, for a crack along the grain
+- dry, thermal expansion: 3.8 millionths per K (3.1 to 4.5); USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy)
+- dry, thermal expansion across the grain: 28.9036 millionths per K (24.6536 to 33.1536); USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy), its formulas for radial and tangential
+- dry, thermal conductivity: 0.14 W/m K; McLean, Wood properties and uses of Scots pine in Britain, Forest Research, 2019, tables 2.4 and 2.6, after Lavers 2002, https://cdn.forestresearch.gov.uk/2019/03/fcrp029_yfdfino.pdf
+- dry, MISSING: stiffness across the grain, Poisson's ratio, stretch at breaking
+- wet, density: 625 kg/m3; McLean, Wood properties and uses of Scots pine in Britain, Forest Research, 2019, tables 2.4 and 2.6, after Lavers 2002, https://cdn.forestresearch.gov.uk/2019/03/fcrp029_yfdfino.pdf, at 50% moisture
+- wet, stiffness: 7310 MPa; McLean, Wood properties and uses of Scots pine in Britain, Forest Research, 2019, tables 2.4 and 2.6, after Lavers 2002, https://cdn.forestresearch.gov.uk/2019/03/fcrp029_yfdfino.pdf
+- wet, strength in tension: 46.2 MPa; ASSUMED: its strength in bending, which is on the safe side for clear timber along the grain
+- wet, strength in compression: 21.9 MPa; McLean, Wood properties and uses of Scots pine in Britain, Forest Research, 2019, tables 2.4 and 2.6, after Lavers 2002, https://cdn.forestresearch.gov.uk/2019/03/fcrp029_yfdfino.pdf
+- wet, strength in compression across the grain: 4.1118 MPa; ASSUMED: white oak's published ratio, 0.188 of the strength along the grain, green
+- wet, strength in shear: 5.93 MPa; McLean, Wood properties and uses of Scots pine in Britain, Forest Research, 2019, tables 2.4 and 2.6, after Lavers 2002, https://cdn.forestresearch.gov.uk/2019/03/fcrp029_yfdfino.pdf
+- wet, strength in bending: 46.2 MPa; McLean, Wood properties and uses of Scots pine in Britain, Forest Research, 2019, tables 2.4 and 2.6, after Lavers 2002, https://cdn.forestresearch.gov.uk/2019/03/fcrp029_yfdfino.pdf
+- wet, Janka hardness: 2220 N; McLean, Wood properties and uses of Scots pine in Britain, Forest Research, 2019, tables 2.4 and 2.6, after Lavers 2002, https://cdn.forestresearch.gov.uk/2019/03/fcrp029_yfdfino.pdf, side hardness
+- wet, MISSING: stiffness across the grain, Poisson's ratio, strength in tension across the grain, fracture toughness, stretch at breaking, thermal expansion, thermal expansion across the grain, thermal conductivity
+
 ## mild steel, ductile
 
 - dry, density: 7850 kg/m3; Civils.ai, steel to EN 1993-1-1, https://civils.ai/blog/steel-design-property-tables/ (seen in a search extract)
@@ -275,17 +301,19 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 
 ## lead, ductile
 
-- dry, density: 11340 kg/m3; ASSUMED: believed to be the figure in the ASM Metals Handbook, which was not opened: to be checked
-- dry, stiffness: 16000 MPa; ASSUMED: believed to be the figure in the ASM Metals Handbook, which was not opened: to be checked
-- dry, Poisson's ratio: 0.44 (ratio); ASSUMED: believed to be the figure in the ASM Metals Handbook, which was not opened: to be checked
-- dry, strength in tension: 14.5 MPa (12 to 17); ASSUMED: believed to be the figure in the ASM Metals Handbook, which was not opened: to be checked
-- dry, yield stress: 6 MPa; ASSUMED: believed to be the figure in the ASM Metals Handbook, which was not opened: to be checked
-- dry, strength in shear: 8.3665 MPa; ASSUMED: 0.577 of the strength in tension, by von Mises's rule for ductile metals
-- dry, indentation hardness: 45 MPa; ASSUMED: the usual Brinell number, times 9.81
-- dry, stretch at breaking: 0.4 (ratio); ASSUMED: believed to be the figure in the ASM Metals Handbook, which was not opened: to be checked
+- dry, density: 11350 kg/m3 (11310 to 11390); AZoM, Lead, over 99.9% pure, https://www.azom.com/properties.aspx?ArticleID=613 (seen in a search extract)
+- dry, stiffness: 14000 MPa (13000 to 15000); AZoM, Lead, over 99.9% pure, https://www.azom.com/properties.aspx?ArticleID=613 (seen in a search extract)
+- dry, Poisson's ratio: 0.44 (ratio) (0.435 to 0.445); AZoM, Lead, over 99.9% pure, https://www.azom.com/properties.aspx?ArticleID=613 (seen in a search extract)
+- dry, strength in tension: 16 MPa (12 to 20); AZoM, Lead, over 99.9% pure, https://www.azom.com/properties.aspx?ArticleID=613 (seen in a search extract)
+- dry, yield stress: 8 MPa (4 to 12); AZoM, Lead, over 99.9% pure, https://www.azom.com/properties.aspx?ArticleID=613 (seen in a search extract)
+- dry, strength in compression: 8 MPa (4 to 12); AZoM, Lead, over 99.9% pure, https://www.azom.com/properties.aspx?ArticleID=613 (seen in a search extract)
+- dry, strength in shear: 9.232 MPa; ASSUMED: 0.577 of the strength in tension, by von Mises's rule for ductile metals
+- dry, indentation hardness: 47.5 MPa (30 to 65); AZoM, Lead, over 99.9% pure, https://www.azom.com/properties.aspx?ArticleID=613 (seen in a search extract)
+- dry, fracture toughness: 10 MPa root m (5 to 15); AZoM, Lead, over 99.9% pure, https://www.azom.com/properties.aspx?ArticleID=613 (seen in a search extract)
+- dry, stretch at breaking: 0.45 (ratio) (0.3 to 0.6); AZoM, Lead, over 99.9% pure, https://www.azom.com/properties.aspx?ArticleID=613 (seen in a search extract)
 - dry, thermal expansion: 29 millionths per K; ASSUMED: believed to be the figure in the ASM Metals Handbook, which was not opened: to be checked
-- dry, thermal conductivity: 35 W/m K; ASSUMED: believed to be the figure in the ASM Metals Handbook, which was not opened: to be checked
-- dry, MISSING: strength in compression, strength in bending, fracture toughness
+- dry, thermal conductivity: 35.3 W/m K; Goodfellow, lead, https://www.goodfellow.com/usa/material/metals/lead (seen in a search extract)
+- dry, MISSING: strength in bending
 
 ## sandstone, brittle
 
@@ -337,6 +365,21 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - dry, thermal conductivity: 1.85 W/m K (1.7 to 2); TU Bergakademie Freiberg, Useful Numbers for Geotechnical Engineers, 2022, https://tu-freiberg.de/sites/default/files/2023-11/56%20Useful%20Numbers%20for%20Geotechnical%20Engineers%206.pdf, basalt
 - dry, MISSING: strength in shear, strength in bending, indentation hardness, stretch at breaking
 
+## slate, brittle
+
+- dry, density: 2771 kg/m3; Kessler and Sligh, Physical properties and weathering characteristics of slate, US Bureau of Standards RP477, 1932, https://nvlpubs.nist.gov/nistpubs/jres/9/jresv9n3p377_A2b.pdf (its abstract: the average of 343 samples)
+- dry, stiffness: 93079 MPa; Kessler and Sligh, Physical properties and weathering characteristics of slate, US Bureau of Standards RP477, 1932, https://nvlpubs.nist.gov/nistpubs/jres/9/jresv9n3p377_A2b.pdf (its abstract: the average of 343 samples), 13,500,000 pounds a square inch, bent
+- dry, strength in bending: 80.6687 MPa; Kessler and Sligh, Physical properties and weathering characteristics of slate, US Bureau of Standards RP477, 1932, https://nvlpubs.nist.gov/nistpubs/jres/9/jresv9n3p377_A2b.pdf (its abstract: the average of 343 samples)
+- dry, thermal expansion: 9 millionths per K (8 to 10); TU Bergakademie Freiberg, Useful Numbers for Geotechnical Engineers, 2022, https://tu-freiberg.de/sites/default/files/2023-11/56%20Useful%20Numbers%20for%20Geotechnical%20Engineers%206.pdf
+- dry, thermal conductivity: 1.5 W/m K (1 to 2); TU Bergakademie Freiberg, Useful Numbers for Geotechnical Engineers, 2022, https://tu-freiberg.de/sites/default/files/2023-11/56%20Useful%20Numbers%20for%20Geotechnical%20Engineers%206.pdf
+- dry, MISSING: Poisson's ratio, strength in tension, strength in compression, strength in shear, indentation hardness, fracture toughness, stretch at breaking
+- wet, density: 2771 kg/m3; Kessler and Sligh, Physical properties and weathering characteristics of slate, US Bureau of Standards RP477, 1932, https://nvlpubs.nist.gov/nistpubs/jres/9/jresv9n3p377_A2b.pdf (its abstract: the average of 343 samples)
+- wet, stiffness: 93079 MPa; Kessler and Sligh, Physical properties and weathering characteristics of slate, US Bureau of Standards RP477, 1932, https://nvlpubs.nist.gov/nistpubs/jres/9/jresv9n3p377_A2b.pdf (its abstract: the average of 343 samples), 13,500,000 pounds a square inch, bent
+- wet, strength in bending: 55.6614 MPa; Kessler and Sligh, Physical properties and weathering characteristics of slate, US Bureau of Standards RP477, 1932, https://nvlpubs.nist.gov/nistpubs/jres/9/jresv9n3p377_A2b.pdf (its abstract: the average of 343 samples), 0.69 of its strength dry
+- wet, thermal expansion: 9 millionths per K (8 to 10); TU Bergakademie Freiberg, Useful Numbers for Geotechnical Engineers, 2022, https://tu-freiberg.de/sites/default/files/2023-11/56%20Useful%20Numbers%20for%20Geotechnical%20Engineers%206.pdf
+- wet, thermal conductivity: 1.5 W/m K (1 to 2); TU Bergakademie Freiberg, Useful Numbers for Geotechnical Engineers, 2022, https://tu-freiberg.de/sites/default/files/2023-11/56%20Useful%20Numbers%20for%20Geotechnical%20Engineers%206.pdf
+- wet, MISSING: Poisson's ratio, strength in tension, strength in compression, strength in shear, indentation hardness, fracture toughness, stretch at breaking
+
 ## brick, brittle
 
 - dry, density: 1744 kg/m3; Bompa and Elghazouli 2020, https://doi.org/10.1617/s11527-020-01493-w, a solid fired-clay facing brick (its first part was read, not its results), 17.1 kN/m3
@@ -351,17 +394,43 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - dry, thermal conductivity: 0.7 W/m K; ASSUMED: believed to be the figure in Cambridge University Engineering Department, Materials Data Book, which was not opened: to be checked
 - dry, MISSING: strength in shear, stretch at breaking
 
+## lime mortar, brittle
+
+- dry, strength in compression: 1.66 MPa (1.39 to 1.93); Costigan and Pavia, Mechanical properties of clay brick masonry bound with hydraulic limes and hydrated calcium lime, 8th International Masonry Conference, 2010, https://www.tara.tcd.ie/bitstreams/06e1b177-5d6d-4735-afa1-6d5eae301f90/download, table 2, CL90; its table and its text give these two
+- dry, strength in bending: 2.2 MPa; Costigan and Pavia, Mechanical properties of clay brick masonry bound with hydraulic limes and hydrated calcium lime, 8th International Masonry Conference, 2010, https://www.tara.tcd.ie/bitstreams/06e1b177-5d6d-4735-afa1-6d5eae301f90/download, table 2, CL90, more than its strength pressed, which is odd
+- dry, MISSING: density, stiffness, Poisson's ratio, strength in tension, strength in shear, indentation hardness, fracture toughness, stretch at breaking, thermal expansion, thermal conductivity
+
+## hydraulic lime mortar, brittle
+
+- dry, strength in compression: 9.86 MPa; Costigan and Pavia, Mechanical properties of clay brick masonry bound with hydraulic limes and hydrated calcium lime, 8th International Masonry Conference, 2010, https://www.tara.tcd.ie/bitstreams/06e1b177-5d6d-4735-afa1-6d5eae301f90/download, table 2, NHL 3.5
+- dry, strength in bending: 3.74 MPa; Costigan and Pavia, Mechanical properties of clay brick masonry bound with hydraulic limes and hydrated calcium lime, 8th International Masonry Conference, 2010, https://www.tara.tcd.ie/bitstreams/06e1b177-5d6d-4735-afa1-6d5eae301f90/download, table 2, NHL 3.5
+- dry, MISSING: density, stiffness, Poisson's ratio, strength in tension, strength in shear, indentation hardness, fracture toughness, stretch at breaking, thermal expansion, thermal conductivity
+
+## brickwork in lime mortar, brittle
+
+- dry, strength in tension: 0.15 MPa; Costigan and Pavia, Mechanical properties of clay brick masonry bound with hydraulic limes and hydrated calcium lime, 8th International Masonry Conference, 2010, https://www.tara.tcd.ie/bitstreams/06e1b177-5d6d-4735-afa1-6d5eae301f90/download, table 3, CL90, the bond
+- dry, strength in compression: 3.94 MPa; Costigan and Pavia, Mechanical properties of clay brick masonry bound with hydraulic limes and hydrated calcium lime, 8th International Masonry Conference, 2010, https://www.tara.tcd.ie/bitstreams/06e1b177-5d6d-4735-afa1-6d5eae301f90/download, CL90
+- dry, strength in bending: 0.19 MPa; Costigan and Pavia, Mechanical properties of clay brick masonry bound with hydraulic limes and hydrated calcium lime, 8th International Masonry Conference, 2010, https://www.tara.tcd.ie/bitstreams/06e1b177-5d6d-4735-afa1-6d5eae301f90/download, table 3, CL90, along the beds
+- dry, MISSING: density, stiffness, Poisson's ratio, strength in shear, indentation hardness, fracture toughness, stretch at breaking, thermal expansion, thermal conductivity
+
+## brickwork in hydraulic lime, brittle
+
+- dry, strength in tension: 0.37 MPa; Costigan and Pavia, Mechanical properties of clay brick masonry bound with hydraulic limes and hydrated calcium lime, 8th International Masonry Conference, 2010, https://www.tara.tcd.ie/bitstreams/06e1b177-5d6d-4735-afa1-6d5eae301f90/download, table 3, NHL 5, the bond
+- dry, strength in compression: 8.01 MPa; Costigan and Pavia, Mechanical properties of clay brick masonry bound with hydraulic limes and hydrated calcium lime, 8th International Masonry Conference, 2010, https://www.tara.tcd.ie/bitstreams/06e1b177-5d6d-4735-afa1-6d5eae301f90/download, NHL 5
+- dry, strength in bending: 0.44 MPa; Costigan and Pavia, Mechanical properties of clay brick masonry bound with hydraulic limes and hydrated calcium lime, 8th International Masonry Conference, 2010, https://www.tara.tcd.ie/bitstreams/06e1b177-5d6d-4735-afa1-6d5eae301f90/download, table 3, NHL 5, along the beds
+- dry, MISSING: density, stiffness, Poisson's ratio, strength in shear, indentation hardness, fracture toughness, stretch at breaking, thermal expansion, thermal conductivity
+
 ## concrete, brittle
 
-- dry, density: 2340 kg/m3 (1680 to 3000); Zhu, Penn State, Some Useful Numbers, 2016, https://sites.psu.edu/tzhu/files/2016/10/Some-Useful-Numbers-1g1rkuu.pdf (seen in a search extract)
-- dry, stiffness: 33000 MPa; ASSUMED: believed to be the figure in EN 1992-1-1, concrete C30/37, which was not opened: to be checked
-- dry, Poisson's ratio: 0.2 (ratio); ASSUMED: believed to be the figure in EN 1992-1-1, concrete C30/37, which was not opened: to be checked
-- dry, strength in tension: 2.9 MPa; ASSUMED: believed to be the figure in EN 1992-1-1, concrete C30/37, which was not opened: to be checked
-- dry, strength in compression: 30 MPa; ASSUMED: believed to be the figure in EN 1992-1-1, concrete C30/37, which was not opened: to be checked
+- dry, density: 2400 kg/m3; Materials 14(3), 477, 2021, table 5, concrete C30/37, https://pmc.ncbi.nlm.nih.gov/articles/PMC7863961/table/materials-14-00477-t005 (seen in a search extract)
+- dry, stiffness: 33000 MPa; Materials 14(3), 477, 2021, table 5, concrete C30/37, https://pmc.ncbi.nlm.nih.gov/articles/PMC7863961/table/materials-14-00477-t005 (seen in a search extract)
+- dry, Poisson's ratio: 0.2 (ratio); Eurocode Applied, concrete to EN 1992-1-1, https://cdn.eurocodeapplied.com/design/en1992/concrete-design-properties (seen in a search extract)
+- dry, strength in tension: 2.9 MPa; Materials 14(3), 477, 2021, table 5, concrete C30/37, https://pmc.ncbi.nlm.nih.gov/articles/PMC7863961/table/materials-14-00477-t005 (seen in a search extract)
+- dry, strength in compression: 30 MPa; Eurocode Applied, concrete to EN 1992-1-1, https://cdn.eurocodeapplied.com/design/en1992/concrete-design-properties (seen in a search extract), C30/37, what 95 in 100 will pass
 - dry, strength in bending: 4.5 MPa; ASSUMED: believed to be the figure in EN 1992-1-1, concrete C30/37, which was not opened: to be checked
 - dry, indentation hardness: 90 MPa; ASSUMED: three times the crushing strength: Tabor's rule for metals, doubtful for a porous brittle material
 - dry, fracture toughness: 0.4 MPa root m; ASSUMED: believed to be the figure in EN 1992-1-1, concrete C30/37, which was not opened: to be checked
-- dry, thermal expansion: 10 millionths per K (8 to 12); TU Bergakademie Freiberg, Useful Numbers for Geotechnical Engineers, 2022, https://tu-freiberg.de/sites/default/files/2023-11/56%20Useful%20Numbers%20for%20Geotechnical%20Engineers%206.pdf
+- dry, thermal expansion: 10 millionths per K; Eurocode Applied, concrete to EN 1992-1-1, https://cdn.eurocodeapplied.com/design/en1992/concrete-design-properties (seen in a search extract)
 - dry, thermal conductivity: 1.7 W/m K; ASSUMED: believed to be the figure in EN 1992-1-1, concrete C30/37, which was not opened: to be checked
 - dry, MISSING: strength in shear, stretch at breaking
 
@@ -384,9 +453,9 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - dry, density: 930 kg/m3; ASSUMED: believed to be the figure in Cambridge University Engineering Department, Materials Data Book, natural rubber, which was not opened: to be checked
 - dry, stiffness: 2 MPa (1.5 to 2.5); ASSUMED: believed to be the figure in Cambridge University Engineering Department, Materials Data Book, natural rubber, which was not opened: to be checked
 - dry, Poisson's ratio: 0.499 (ratio); ASSUMED: believed to be the figure in Cambridge University Engineering Department, Materials Data Book, natural rubber, which was not opened: to be checked
-- dry, strength in tension: 27 MPa (22 to 32); ASSUMED: believed to be the figure in Cambridge University Engineering Department, Materials Data Book, natural rubber, which was not opened: to be checked
+- dry, strength in tension: 21.6 MPa; Scientific Reports 6, 22810, 2016, table 2, natural rubber, https://pmc.ncbi.nlm.nih.gov/articles/PMC4780003/table/t2 (seen in a search extract)
 - dry, fracture toughness: 0.2 MPa root m (0.15 to 0.25); ASSUMED: believed to be the figure in Cambridge University Engineering Department, Materials Data Book, natural rubber, which was not opened: to be checked
-- dry, stretch at breaking: 5 (ratio); ASSUMED: believed to be the figure in Cambridge University Engineering Department, Materials Data Book, natural rubber, which was not opened: to be checked
+- dry, stretch at breaking: 7.11 (ratio); Scientific Reports 6, 22810, 2016, table 2, natural rubber, https://pmc.ncbi.nlm.nih.gov/articles/PMC4780003/table/t2 (seen in a search extract)
 - dry, thermal conductivity: 0.12 W/m K; ASSUMED: believed to be the figure in Cambridge University Engineering Department, Materials Data Book, natural rubber, which was not opened: to be checked
 - dry, MISSING: strength in compression, strength in shear, strength in bending, indentation hardness, thermal expansion
 
@@ -401,9 +470,9 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 
 ## hemp rope, fibre
 
-- dry, density: 880 kg/m3; ASSUMED: believed to be the figure in ISO 1261, hemp rope, which was not opened: to be checked, on the circle round it
+- dry, density: 936.5 kg/m3 (904 to 969); BuyRope, natural hemp rope, https://www.buyrope.co.uk/natural-hemp-coils (seen in a search extract), 6 to 24 mm, on the circle round it
 - dry, stiffness: 692.3077 MPa; ASSUMED: its strength over its stretch, as if it pulled evenly, which rope does not
-- dry, strength in tension: 90 MPa; ASSUMED: believed to be the figure in ISO 1261, hemp rope, which was not opened: to be checked, on the circle round it
+- dry, strength in tension: 84.55 MPa (81.3 to 87.8); BuyRope, natural hemp rope, https://www.buyrope.co.uk/natural-hemp-coils (seen in a search extract), 6 to 24 mm, on the circle round it
 - dry, stretch at breaking: 0.13 (ratio); ASSUMED: believed to be the figure in ISO 1261, hemp rope, which was not opened: to be checked
 - dry, MISSING: Poisson's ratio, strength in shear, indentation hardness, fracture toughness, thermal expansion, thermal conductivity
 
