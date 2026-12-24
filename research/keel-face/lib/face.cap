@@ -15,13 +15,15 @@ Spot uneven_(int seed,int f,int y,int z){int s=seed*17;return spot(-f-fx_noise(f
 export const int EYE_F=715;export const int EYE_Z=318;export const int BALL=120;
 // The mouth, from what the muscles do.
 export Mouth mouth_of(Face_ h){
-    Pulls p=h.p;Shape q=h.who.shape;int wide=260+q.mouth_wide/2;int old=slack(h.who)+h.who.life.smoke/4;int jaw=p.mean(AU_JAW);int smile=p.mean(AU_SMILE);int tight=p.mean(AU_TIGHT);int part=p.mean(AU_PART);
+    Pulls p=h.p;Shape q=h.who.shape;int wide=272+q.mouth_wide/2;int old=slack(h.who)+h.who.life.smoke/4;int jaw=p.mean(AU_JAW);int smile=p.mean(AU_SMILE);int tight=p.mean(AU_TIGHT);int part=p.mean(AU_PART);
+    // At rest the line of the lips is all but level: a little up at the ends in those who have smiled much, down in those who have frowned, and lower as the cheeks sink.
+    int ends=-677+(h.who.life.smiles-h.who.life.frowns)/14-old/10;
     Spot u=h.at(972,-700,0,0);Spot l=h.at(966,-700,0,84);
     int up=p.mean(AU_LIFT)*42/100+p.mean(AU_NOSE)*14/100+smile*20/100+part*20/100+jaw*4/100;int down=p.mean(AU_LOWER)*46/100+part*22/100+smile*4/100;
     u=spot(u.x+smile*26/100+tight*14/100,u.y+up,0);l=spot(l.x+smile*18/100+tight*16/100-jaw*16/100,l.y-down+p.mean(AU_CHIN)*14/100,0);
     if(l.y>u.y-3){int m=(l.y+u.y)/2;l=spot(l.x,m-1,0);u=spot(u.x,m+1,0);}
     int thin=100-tight*46/100-smile*22/100-p.mean(AU_STRETCH)*18/100+p.mean(AU_PURSE)*22/100-jaw*10/100-p.mean(AU_NOSE)*10/100;
-    return new Mouth{left:h.at(894-q.mouth_wide/6,-697-old/10,wide,48),right:h.at(894-q.mouth_wide/6,-697-old/10,-wide,48),upper:u,lower:l,top:66*thin/100*(100+q.lip_up)/100*(100-old*34/100)/100,under:86*thin/100*(100+q.lip_low)/100*(100-old*26/100)/100,bow:100+q.bow,round:fx_min(50+jaw*9/10+part/4,110),part:u.y-l.y};
+    return new Mouth{left:h.at(894-q.mouth_wide/6,ends,wide,48),right:h.at(894-q.mouth_wide/6,ends,-wide,48),upper:u,lower:l,top:66*thin/100*(100+q.lip_up)/100*(100-old*34/100)/100,under:86*thin/100*(100+q.lip_low)/100*(100-old*26/100)/100,bow:100+q.bow,round:fx_min(50+jaw*9/10+part/4,110),part:u.y-l.y};
 }
 // ---- the eyes ----
 export struct Lids { int mid;int half;int in_;int m;int out_;int up;int down;int skew; }

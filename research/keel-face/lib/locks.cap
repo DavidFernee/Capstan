@@ -110,12 +110,14 @@ List<Spot> grown_way(Bricks b,Spot root,Way w,int tuck){
     }
     return o;
 }
-// A wave runs down a lock, small at the root and full a few centimetres on.
+// A wave runs down a lock, small at the root and full a few centimetres on. Waves keep step by how far down the head they are, not by the length of the hair, so locks beside each other swing together.
+const int WAVE=115;                                                           // from one crest to the next, in millimetres, give or take
 void waved(List<Spot> w,int how,int phase,int step){
     if(how<=0){return;}int n=w.len();
     for(int i=1;i<n;i+=1){
-        Spot a=w[i-1];Spot b=w[i];Spot d=unit_(spot(b.x-a.x,b.y-a.y,b.z-a.z));Spot across=unit_(spot(-d.z,0,d.x+1));int s=i*step;int grow_=fx_step(s,20*MM,110*MM);int turn=phase+s*65536/(86*MM);
-        int side=(((fx_sin(turn)*grow_)>>16)*how*82)>>16;int out_=(((fx_cos(turn)*grow_)>>16)*how*50)>>16;w[i]=spot(b.x+((across.x*side)>>16)-((d.y*out_)>>16),b.y+((d.x*out_)>>16),b.z+((across.z*side)>>16));
+        Spot a=w[i-1];Spot b=w[i];Spot d=unit_(spot(b.x-a.x,b.y-a.y,b.z-a.z));Spot across=unit_(spot(-d.z,0,d.x+1));int s=i*step;int grow_=fx_step(s,20*MM,110*MM);int turn=phase+s*64/WAVE+fx_noise(b.x,b.y,b.z,16,77)/3;   // uneven, but alike in locks that hang together
+       
+        int side=(((fx_sin(turn)*grow_)>>16)*how*96)>>16;int out_=(((fx_cos(turn)*grow_)>>16)*how*58)>>16;w[i]=spot(b.x+((across.x*side)>>16)-((d.y*out_)>>16),b.y+((d.x*out_)>>16),b.z+((across.z*side)>>16));
     }
 }
 // Every hair but the guides: it follows the nearest, off to one side, and draws in towards the tip. together: how close it
@@ -180,9 +182,9 @@ export void head_of_hair(Tress s,Face_ h,Bricks b,Chance c){
         int face=fx_step(r.f,300,760);int beside=ONE-fx_step(fx_abs(p.z-tenths(mn.part)),2*MM,12*MM);if(r.y<430){beside=0;}Spot first=sum_(n,((14000+layer/7)*(ONE-beside*7/10))>>16,spot(20000+((((face*(ONE-crown))>>16)*20000)>>16)-((crown*13000)>>16)+about_(d,5000),-24000,side*(((crown*34000)>>16)+14000+beside/2)+about_(d,5000)),ONE);
         Way w=new Way{first:first,pull:unit_(spot(((face*(ONE-crown/2))>>16)*12/100+part/14,-ONE,part2/16)),stiff:36000,lift:(((700+layer/26)*(ONE-beside/4))>>16)+((((crown*layer)>>16)/36*fx_step(fx_abs(p.z-tenths(mn.part)),6*MM,44*MM))>>16)+fx_abs(part)/30,long_:mn.long_*MM*(94+((layer*8)>>16))/100,step:8*MM,aside:side};
         if(front){w.aside=0;w.first=sum_(n,30000,spot(-50000,-4000,about_(d,4000)),ONE);w.pull=unit_(spot(-9000,-ONE,p.z/9+part/20));w.stiff=30000;w.lift=1500+layer/26;w.step=5*MM;w.long_=fx_max(p.y-brow*MM/100+16*MM+about_(d,1800),20*MM);}
-        List<Spot> way=grown_way(b,p,w,15000);if(front){way=down_to(way,brow*MM/100+about_(d,900));}else{waved(way,mn.wave,part*2+part2/2+about_(d,5000)+fx_noise(e/2*4000,0,0,13,29)/2,8*MM);}if(front||!over_face(way)){keep_(g,way,tone);}
+        List<Spot> way=grown_way(b,p,w,15000);if(front){way=down_to(way,brow*MM/100+about_(d,900));}else{waved(way,mn.wave,fx_noise(p.x,p.y,fx_abs(p.z-tenths(mn.part)),16,23)/4+(120*MM-p.y)*64/WAVE+about_(d,2000),8*MM);}if(front||!over_face(way)){keep_(g,way,tone);}
     }}
-    int parting=NO_PART;if(style==FALLING){parting=tenths(mn.part);}int many=150000;int close_=62;int frizz=500;int cut=16;int thick=34;int body=1500;if(style==TIED_BACK){many=200000;close_=0;frizz=90;cut=0;body=260;}if(style==FALLING){many=84000;close_=58;frizz=700+mn.wave*9;cut=7;thick=54;knot=spot(0,0,0);}
+    int parting=NO_PART;if(style==FALLING){parting=tenths(mn.part);}int many=150000;int close_=62;int frizz=500;int cut=16;int thick=34;int body=1500;if(style==TIED_BACK){many=200000;close_=0;frizz=90;cut=0;body=260;}if(style==FALLING){many=84000;close_=58;frizz=700+mn.wave*2;cut=7;thick=54;knot=spot(0,0,0);if(mn.fringe>0){many=120000;close_=38;}}
     for(int e=0;e<many;e+=1){if(let r=some_root(q,c)){
         int keep=r.keep;if(style==TIED_BACK&&r.f<500){keep=keep/2;}if(style==FALLING&&r.f<250&&r.z>120){keep=keep*45/100;}if(c.ratio()>keep){continue;}
         // Grey comes in streaks, first at the temples.

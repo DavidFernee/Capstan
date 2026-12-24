@@ -4,4 +4,4 @@
   modelled; skin has pores, fine lines, blotches and stubble; light is followed through it by the medical library's
   tissue figures, and the grain is cleared in Capstan too. Noses, jaws, brows, ears, age, a
   life of sun or smoke, five ways of wearing the hair, and how much somebody shows are all numbers; twelve people are made
-  from them. Head size, forehead and temples are held by a test to published measures of real heads. Everybody in it is invented, grown and clothed.
+  from them. Head size, forehead and temples are held by a test to published measures of real heads, and old skin folds deeper. Everybody in it is invented, grown and clothed.

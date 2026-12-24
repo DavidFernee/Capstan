@@ -24,8 +24,8 @@ A grown human face that feels, drawn wholly in Capstan: no shader, graphics card
 
 `lib/looks` holds it all as numbers, nothing by default:
 
-- **Shape:** 43 of them. The nose's width, length, reach, hump or scoop, tip, root and lean; the jaw's width, depth and squareness; the chin and its cleft; the ridge, height, arch, tilt, thickness and gap of the brows; the size, turn and lobes of the ears; eyes, cheekbones, flesh, neck, forehead and lips.
-- **Life:** age, sun, smoke, tiredness, and whether the face has mostly smiled or frowned. Skin folds sooner with sun and smoke and later with more pigment; flesh loosens after it folds; ears and noses go on growing. A face keeps the creases it has made most often.
+- **Shape:** 44 of them. The nose's width, length, reach, hump or scoop, tip, root and lean; the jaw's width, depth and squareness; the chin and its cleft; the ridge, height, arch, tilt, thickness and gap of the brows; the size, turn and lobes of the ears; eyes, cheekbones, flesh, neck, forehead and lips.
+- **Life:** age, sun, smoke, tiredness, and whether the face has mostly smiled or frowned. Skin folds sooner with sun and smoke and later with more pigment; flesh loosens after it folds; ears and noses go on growing. A face keeps the creases it has made most often: past 55 they deepen quickly, and the ends of the mouth at rest sit a little higher in those who have smiled than in those who have frowned.
 - **Skin:** pigment, oil or dryness, freckles, ruddiness, fineness.
 - **Hair:** shaven, cropped, tied back, coiled or falling; length, wave, fringe, parting, greying, how far it has receded, beard.
 - **Manner:** how much of a feeling shows, whether more in the brow or the mouth, how lopsided, and how hard it is held in.
