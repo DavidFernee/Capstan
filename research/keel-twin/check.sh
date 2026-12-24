@@ -11,7 +11,7 @@ make_ checks $TRIAL "$N/programs/checks.cap"; make_ draw_checks $DRAWING "$N/pro
 make_ voyage $TRIAL "$N/programs/voyage_report.cap"; make_ pictures $DRAWING "$N/programs/pictures.cap"; make_ photo $DRAWING "$N/programs/photo.cap"; make_ sheets $SHEETS "$N/programs/sheets.cap"
 make_ air_checks $FLIGHT "$N/programs/air_checks.cap"; make_ air_report $FLIGHT "$N/programs/air_report.cap"; make_ air_photo $AIRCRAFT "$N/programs/air_photo.cap"
 make_ land_checks $VEHICLES "$N/programs/land_checks.cap"; make_ land_photo $VEHICLES "$N/programs/land_photo.cap"
-make_ boarding_checks $CREWS "$N/programs/boarding_checks.cap"; make_ boarding_film $CREWS "$N/programs/boarding_film.cap"; make_ open_photo $CREWS "$N/programs/open_photo.cap"; make_ landing_photo $CREWS "$N/programs/landing_photo.cap"
+make_ boarding_checks $CREWS "$N/programs/boarding_checks.cap"; make_ boarding_film $CREWS "$N/programs/boarding_film.cap"; make_ open_photo $CREWS "$N/programs/open_photo.cap"; make_ touching_report $CREWS "$N/programs/touching_report.cap"; make_ landing_photo $CREWS "$N/programs/landing_photo.cap"
 "$N/build/checks"; "$N/build/draw_checks"; "$N/build/air_checks"; "$N/build/land_checks"; "$N/build/boarding_checks"
 bad=0
 for f in "$N"/refused/*.cap; do

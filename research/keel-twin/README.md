@@ -43,6 +43,7 @@ Two things are being built here: **libraries** that make each new twin quicker t
 | `render/patina` | Chips, scratches, scuffs, polish, soot and oil, at the places that earn them; and dust in the air |
 | `land/dust` | Dust as something raises it: a rotor's wind, a ramp falling flat, a boot |
 | `land/boarding` | Somebody getting in. A palm is sent to the handle wherever the door has taken it, a foot to a step, and #1219's people do the rest |
+| `land/touching` | Whether a body goes through anything solid |
 | `air/standing` | An aircraft on the ground, opened up |
 | `render/clean` | Takes the grain out of a picture traced with few samples, keeping edges, paint and waves |
 | `render/heaven` | #1219's atmosphere and lit clouds, carried from its shaders into Capstan |
@@ -192,7 +193,7 @@ One of #1219's people opens the door and gets in, in `programs/boarding_film.cap
 |---|---|---|
 | Hawkei | Driver's door, on a hinge | Up on the step, under the roof, onto the seat, and pull the door shut |
 | UH-60M | Cabin door, sliding | Walk the door back, one long step up, duck, and sit |
-| PC-21 | Canopy, hinged along the far side | Fold-out step, wing, lift the canopy, over the sill, stand on the seat, and down |
+| PC-21 | Canopy, hinged along the far side | Fold-out step, wing, lift the canopy, toe step, sill, stand on the seat, and down |
 | CH-47F | Tail ramp | Walk over the grass, up the ramp and along the cabin |
 
 Their windows are real openings with clear glass in them, so light comes in and you can see through: the Hawkei's, Black Hawk's, Chinook's and PC-21's. The other vehicles and aircraft still have dark painted panes.
@@ -203,7 +204,7 @@ The Hawkei's bonnet also opens (`land_photo ... bonnet`): it lifts from the fron
 
 ![The PC-21 opened up](images/pc-21-open.jpg)
 
-Eight people of different builds, 158 to 186 cm booted, do each of the four. The checks hold them to: a palm that stays within 25 mm of what it holds; no leg stretched; a standing foot that does not slide; always a foot down; a head that clears the door frame; a door that does not pass through the body; and no hand moving faster than 2.5 m/s past the head. Fingers do not close, and nothing checks that arms or knees keep clear of seats and panels.
+Eight people of different builds, 158 to 186 cm booted, do each of the four. The checks hold them to: a palm that stays within 25 mm of what it holds; no leg stretched; a standing foot that does not slide; always a foot down; a head that clears the door frame; and no hand moving faster than 2.5 m/s past the head. Nobody may walk through anything (`land/touching`): seven lines along every limb, the trunk and the head are tested against every surface of the machine and its moving door, twenty times a second. The same test must notice them when the door is kept shut. Left out of it are hands beyond the wrist, feet below the ankle, soft seats under whoever sits on them, and dangling hair. Fingers do not close.
 
 ## Wear and dust
 
@@ -228,7 +229,7 @@ One processor core, 1360 x 768, four samples where an edge passes. An Anzac, 46,
 | Visibility, sea, yard, rays and air (`programs/draw_checks.cap`) | 29 pass. The ray tree and the rasteriser, which share no code, differ on 129 of about 53,000 samples. The bow wave has no step above 60 mm in 50; before it was corrected this check found 620. Mean square slope of the sea is 5 to 22% above Cox and Munk's measurements at 5, 7.5 and 10 m/s |
 | Vehicles: springs, tracks, size, standing on rough ground (`programs/land_checks.cap`) | 19 pass |
 | Aircraft and helicopters: standard atmosphere, curves, measuring, the shapes as drawn, rotors (`programs/air_checks.cap`) | 52 pass, including the length, span and height of all fifteen types, three helicopters, and NASA's hovering rotor (Caradonna and Tung, 1981). A spheroid's surface is measured to 1.5% and its volume to 0.7%. This check found the surface 19% too large before it was corrected |
-| Getting in: eight people into a vehicle, two helicopters and a trainer; doors cut and hung (`programs/boarding_checks.cap`) | 246 pass |
+| Getting in: eight people into a vehicle, two helicopters and a trainer; doors cut and hung (`programs/boarding_checks.cap`) | 294 pass |
 | Programs the compiler must refuse (`refused/`) | 8 of 8, each for the reason given |
 
 Only the native x86-64 route was used. The C back end was not run against it, nothing is proved in HOL, and the repository's full suite was not run. None of this is connected to CI.
