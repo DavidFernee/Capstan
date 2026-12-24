@@ -412,9 +412,17 @@ export Soup dressed(Guest g,bool ruled){
         if(e.style==DRESS){bare_leg(s,b,k,side,shade_by(e.rgb,60));lady_shoe(s,k,e,side);}
         else{trouser(s,b,cloth_,side,k.build,e.heel);if(k.build.bust>0){lady_shoe(s,k,e,side);}else{gent_shoe(s,e.shoes,side,e.shoe);}}}
     if(e.extras/GLASS_IN_HAND%2==1){flute(s,-1);}
-    if(ruled){return under_cloth(s);}return s;
+    if(ruled){return under_cloth(s,true);}return s;
 }
-export Soup evening_body(Guest g){Soup s=dressed(g,true);finer(s,0);int crown=s.t.len();head(s,g.who);return thinned(s,crown,132);}
+// A skirt is a thing by itself, and a knee that comes up would come out through the front of it. So under a skirt there is no leg at all but
+// for the last thirteen centimetres above the hem, where one is seen as it swings. What is not there cannot show, from any side.
+Soup below_skirt(Soup s,Evening e){
+    if(e.style!=DRESS){return s;}Soup o=soup();o.next=s.next;o.bad=s.bad;int from=e.hem*10+1300;
+    for(int i=0;i<s.t.len();i+=18){bool under_=limb_of(s.t[i+6])==3;for(int k=0;k<3&&under_;k+=1){int y=cloth_nook(s,i,k).y;if(y<from){under_=false;}}
+        if(!under_){for(int k=0;k<18;k+=1){o.t.push(s.t[i+k]);}}}
+    return o;
+}
+export Soup evening_body(Guest g){Soup s=below_skirt(dressed(g,true),g.wears);finer(s,0);int crown=s.t.len();head(s,g.who);return thinned(s,crown,132);}
 // A champagne flute held in the fingers: it stands across the hand, so it is upright when the forearm is level.
 void flute(Soup s,int side){int bone=6;if(side>0){bone=4;}int first=s.t.len();P3 e=p3(0,11700,side*2900);P3 w=p3(0,9200,side*3700);P3 d=p_unit(p_sub(w,e));P3 h=p_add(w,d.x*900/16384-330,d.y*900/16384,d.z*900/16384);P3 up=p3(-16384,0,0);
     int g=0;for(int i=0;i<9;i+=1){int y0=pick8(i,-900,-880,-860,-200,60,260,560,900);int y1=pick8(m_min(i+1,7),-900,-880,-860,-200,60,260,560,900);if(i>=7){continue;}int r0=pick8(i,330,330,40,38,60,210,260,235);int r1=pick8(i+1,330,330,40,38,60,210,260,235);g+=1;
