@@ -62,6 +62,8 @@ export int both_stiff(int e1,int poisson1,int e2,int poisson2){int a=q_div(e1,Q_
 export int touch_radius(int newtons,int r,int joint){return up((LN_3+lg(newtons)+lg(r)-LN_4-lg(joint)-MILLION)/3);}
 export int touch_sinks(int newtons,int r,int joint){return up(2*((LN_3+lg(newtons)+lg(r)-LN_4-lg(joint)-MILLION)/3)-lg(r));}
 export int touch_pressure(int newtons,int r,int joint){return up(LN_3+lg(newtons)-LN_2-LN_PI-2*((LN_3+lg(newtons)+lg(r)-LN_4-lg(joint)-MILLION)/3)-MILLION);}      // greatest, in the middle
+// A round post or roller of radius r lying along a flat, touching for so long a length: the greatest pressure, MPa.
+export int line_pressure(int newtons,int r,int long_,int joint){return up((lg(newtons)+lg(joint)+MILLION-LN_PI-lg(r)-lg(long_))/2-MILLION);}
 // DENT. What stays after the load has gone. Metals: nothing until the pressure in the middle passes 1.6 times the yield stress, then as deep as makes the mean pressure the hardness. Between
 // the two it is really less than this, which goes straight from one to the other. Never deeper than r.
 export int dent_ductile(int newtons,int r,int joint,int yield_,int hard){if(touch_pressure(newtons,r,joint)<yield_*8/5){return 0;}return pressed_in(newtons,r,hard);}
@@ -71,6 +73,8 @@ export int pressed_in(int newtons,int r,int bears){return q_min(up(lg(newtons)-L
 // SCORE. A hard point, taken as a cone, pressed in and dragged; tan is of the angle its side makes with the surface, 0.3 blunt to 1 sharp. Only its leading
 // half bears (Rabinowicz). IT CANNOT SINK DEEPER THAN IT STANDS OUT: then the smooth face round it bears, and left_over is what that carries. How far it
 // stands out belongs to the object: millimetres for a claw, tenths for the grit and splinters on a timber post.
+// A point scores only what is softer than itself, by a fifth at the least (Tabor): a softer one is blunted instead.
+export bool can_score(int point_hard,int hard){return point_hard/6>=hard/5;}
 export struct Bite { int depth;int half_width;int carried;int left_over;           // the groove; newtons the point takes, and leaves to the face round it
     int ridge;int rough;                                                          // metres the metal is heaped, or fibre stands up, along each edge
     int chip_depth;int chip_reach; }                                              // brittle: how deep and how far from the middle flakes come away; nought if none do

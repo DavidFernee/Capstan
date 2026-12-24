@@ -70,4 +70,27 @@ Plain functions of force, shape and strength that know nothing of ships. Each st
 
 **Still crude:** the shares of a groove that heap up or tear are ASSUMED. The formulas and constants for cracks and flakes in brittle things were written from memory and need checking against the papers named in the file. They are for a point pressed, not dragged. No creep, fatigue, rate of loading, temperature, rot or rust. Beams carry one load, at the worst place.
 
+## Stage 5: marks to be drawn (`lib/marks.cap`), and a demonstration
+
+A `Mark` is what a renderer needs: what kind it is, how deep, wide and long, how high and broad the metal or fibre stands along its edges, the angle to the grain, whether the paint is cut through and how broad the bare strip is. Numbers only. Kinds: groove, flakes, dent, rubbed, crack, broken through, tear. Filling one in allocates nothing.
+
+`pictures.sh` draws the demonstration with the path tracer of #1222, from the marks alone: the same steel point, then the same timber post, dragged with 200 N (the weight of 20 kg) over jarrah, copper, brick and glass, left to right.
+
+![Close: 36 mm of each slab](images/drag_close.jpg)
+![The whole slabs, 200 mm long](images/drag_wide.jpg)
+
+| 200 N | Steel point | The post's grit, at the deepest |
+|---|---|---|
+| Jarrah, dry | groove 0.98 mm deep, 2.4 wide | 0.050 mm: as far as it stands out |
+| Copper, soft | groove 0.41 mm deep, 1.0 wide, edges raised 0.11 | 0.038 mm |
+| Brick | groove 1.04 mm deep, 2.6 wide | 0.050 mm: as far as it stands out |
+| Glass | flakes 0.23 mm deep, 1.2 wide | flakes 0.034 mm deep |
+
+Grooves are drawn no deeper than they are. The post's smooth face wears off less than a thousandth of a millimetre, which cannot be seen.
+
+- **ASSUMED:** the point is hardened steel, 7,500 MPa, standing 3 mm out. Mild steel is softer than glass and the library says it would not scratch it. The post is jarrah with 40 grains of quartz grit standing 0.05 mm out, carrying 0.6 of the load.
+- **From assumed figures:** the hardness of copper, brick and glass, and brittle toughness. Brick's hardness is the shakiest, taken as three times an assumed crushing strength.
+- **Drawn by choice, not worked out:** colours, grain and mottling, unevenness of the flakes, and that a fresh scratch is paler. Glass is drawn dark and opaque. It is not mistakable for a photograph.
+- None of the four has been compared with a real scratch.
+
 [Keel's Acceptable Use Policy](../keel-k7/ACCEPTABLE-USE.md) applies. No armour, projectiles, fragments, explosives or blast, and no human or animal tissue, belong here.

@@ -5,4 +5,5 @@ RECORD="$REAL $N/lib/record.cap"
 STUFFS="$RECORD $N/lib/origins.cap $N/lib/stuffs.cap"
 PAIRS="$STUFFS $N/lib/pairs.cap"
 LOAD="$REAL $N/lib/load.cap"
+MARKS="$PAIRS $N/lib/load.cap $N/lib/marks.cap $N/programs/dragged.cap"
 TIMBER=research/keel-physics/lib/timber.cap
