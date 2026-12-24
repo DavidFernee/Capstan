@@ -7,7 +7,7 @@
 // ellipsoid (I. Quilez); curves by Catmull and Rom (1974).
 // Places are given in tenths of a millimetre and kept in 1024ths. -X is in front, +Y up, +Z the face's own left.
 export const int REC=24;                                                      // whole numbers to a lump
-const int EGG_=0;const int LIMB_=1;const int SLIT_=2;const int BLOCK_=3;
+const int EGG_=0;export const int LIMB_=1;const int SLIT_=2;const int BLOCK_=3;
 const int ADDS=0;const int CUTS=1;const int LIFTS=2;
 // 0 what it does, 1 its shape, 2 melt or height, 3 whether the next lump is part of the same one, 4.. its shape's numbers
 export struct Clay {
@@ -43,6 +43,8 @@ export struct Clay {
             a.push(tenths(r[i]));a.push(tenths(r[i+1])-tenths(r[i]));a.push(fx_max(dx*dx+dy*dy+dz*dz,1));if(op==LIFTS){a.push(fade_(i,n-1));a.push(fade_(i+1,n-1));}self.push_(a);
         }
     }
+    // Give the last opening the bend of a mouth, so much in its upper margin and so much in its lower.
+    void bowed(int up_,int down){int o=self.l.len()-REC;self.l[o+14]=tenths(up_);self.l[o+15]=tenths(down);}
     // An opening between two lids or two lips, cut straight in from the front as far as x=back. It runs from z=mid-half to
     // mid+half. Its middle line passes heights a, m and b; it opens up from that line by up_ and down by down, and skew,
     // in hundredths, moves the widest place towards the far end. full: 0 for a pointed almond, 100 for a rounder one.
@@ -53,9 +55,15 @@ export struct Clay {
 }
 // A stroke comes up out of nothing over its first quarter, and goes back over its last.
 int fade_(int i,int n){if(n<3){return 0;}int e=fx_min(i,n-i)*4*4096/n;return fx_max(4096-e,0)*9/10;}
+// The shallow M of the line between two lips, from the middle, 0, to a corner, 4096: down, up, and level again.
+export int bend_(int a){
+    if(a>=4096){return 0;}if(a<1434){int f=(a<<12)/1434;return -4096+((((((f*f)>>12)*(12288-2*f))>>12)*7373)>>12);}
+    int f=((a-1434)<<12)/2662;return 3277-((((((f*f)>>12)*(12288-2*f))>>12)*3277)>>12);
+}
 export Clay clay(int tissue){return new Clay{tissue:tissue,l:new List<int>(),mode:ADDS};}
-// The whole part of a square root of a number under two to the forty-second: fixed's own, with one step fewer.
-int root_(int n){if(n<=0){return 0;}int h=(fx_top(n)+2)/2;int r=1<<h;if(((n>>>(h*2-2))&3)<2){r=r-(r>>2);}r=(r+n/r)>>1;r=(r+n/r)>>1;r=(r+n/r)>>1;return r;}
+// The square root of a number under two to the forty-second, right to a part in a million: a straight line that is never
+// more than a twentieth out, then two of Newton's steps. fixed's own is exact, and takes twice as long.
+int root_(int n){if(n<=0){return 0;}int h=fx_top(n)/2;int r=((46<<h)>>6)+(((n*21)>>6)>>h)+1;r=(r+n/r)>>1;return (r+n/r)>>1;}
 // How far a place is from one lump.
 int off_(List<int> l,int o,int x,int y,int z){
     int kind=l[o+1];
@@ -80,7 +88,7 @@ int off_(List<int> l,int o,int x,int y,int z){
     int half=l[o+6];int t=((z-l[o+5])<<12)/half;int tt=fx_min((t*t)>>12,16384);t=fx_clamp(t,-8192,8192);
     int m=l[o+8]+((((l[o+9]-l[o+7])/2)*t)>>12)+((((l[o+7]+l[o+9])/2-l[o+8])*tt)>>12);
     int e=4096-tt;if(e>0){e+=(((e*tt)>>12)*l[o+13])>>12;e=(e*(4096+((l[o+12]*t)>>12)))>>12;}
-    int up=y-m-((l[o+10]*e)>>12);int down=m-y-((l[o+11]*e)>>12);
+    int up=y-m-((l[o+10]*e)>>12);int down=m-y-((l[o+11]*e)>>12);if(l[o+14]!=0){int g=bend_(fx_abs(t));up-=(l[o+14]*g)>>12;down+=(l[o+15]*g)>>12;}
     // The margins slope towards the corners, so a height is more than a distance there.
     int s=((fx_max(l[o+10],l[o+11])*2)<<12)/half*fx_abs(t)/4096;int k=root_(16777216+s*s);
     return fx_max(fx_max((fx_max(up,down)<<12)/k,x-l[o+4]),fx_abs(z-l[o+5])-half);

@@ -2,10 +2,10 @@
 // Light walks from cell to cell in the order it meets them and stops at the first hair (J. Amanatides and A. Woo, 1987).
 const int FINE=11;
 export struct Tress {
-    List<int> bar;                                                            // root, how far to the tip, half thickness at the root and at the tip
-    int ox;int oy;int oz;int nx;int ny;int nz;List<int> from;List<int> which;
+    List<int> bar;List<int> pale;int grey;int pale_now;                                                            // root, how far to the tip, half thickness at the root and at the tip; its shade, in hundredths, or 1000 if it is grey; the shade of the next
+    int ox;int oy;int oz;int nx;int ny;int nz;List<int> from;List<int> which;List<int> clear;   // clear: how many cells off the nearest hair is
     int t;int hit;int hx;int hy;int hz;                                       // the last answer: how far, which bar, and which way it faces there
-    void add(int x,int y,int z,int dx,int dy,int dz,int r0,int r1){List<int> b=self.bar;b.push(x);b.push(y);b.push(z);b.push(dx);b.push(dy);b.push(dz);b.push(r0);b.push(r1);}
+    void add(int x,int y,int z,int dx,int dy,int dz,int r0,int r1){List<int> b=self.bar;b.push(x);b.push(y);b.push(z);b.push(dx);b.push(dy);b.push(dz);b.push(r0);b.push(r1);self.pale.push(self.grey);}
     // Sort the bars into cells. Call once, when all are in.
     void settle(){
         List<int> l=self.bar;int n=l.len()/8;if(n==0){return;}int far=1<<40;List<int> lo=new List<int>(3,far);List<int> hi=new List<int>(3,-far);
@@ -20,6 +20,16 @@ export struct Tress {
             }
             if(pass==0){int sum=0;for(int q=0;q<all;q+=1){self.from.push(sum);sum+=count[q];count[q]=0;}self.from.push(sum);self.which=new List<int>(fx_max(sum,1),0);}
         }
+        self.sound();
+    }
+    // How far every cell is from one that holds a hair, counting a slanting step as one: once forwards through them all and once back.
+    void sound(){
+        int nx=self.nx;int ny=self.ny;int nz=self.nz;int all=nx*ny*nz;List<int> d=new List<int>(all,30);for(int q=0;q<all;q+=1){if(self.from[q+1]>self.from[q]){d[q]=0;}}
+        for(int k=0;k<nz;k+=1){for(int j=0;j<ny;j+=1){for(int i=0;i<nx;i+=1){int q=(k*ny+j)*nx+i;int m=d[q];if(m==0){continue;}
+            for(int b=-1;b<=1;b+=1){if(j+b<0||j+b>=ny){continue;}for(int a=-1;a<=1;a+=1){if(i+a<0||i+a>=nx){continue;}if(k>0){m=fx_min(m,d[q+(b-ny)*nx+a]+1);}if(b<0||(b==0&&a<0)){m=fx_min(m,d[q+b*nx+a]+1);}}}d[q]=m;}}}
+        for(int k=nz-1;k>=0;k-=1){for(int j=ny-1;j>=0;j-=1){for(int i=nx-1;i>=0;i-=1){int q=(k*ny+j)*nx+i;int m=d[q];if(m==0){continue;}
+            for(int b=-1;b<=1;b+=1){if(j+b<0||j+b>=ny){continue;}for(int a=-1;a<=1;a+=1){if(i+a<0||i+a>=nx){continue;}if(k<nz-1){m=fx_min(m,d[q+(ny+b)*nx+a]+1);}if(b>0||(b==0&&a>0)){m=fx_min(m,d[q+b*nx+a]+1);}}}d[q]=m;}}}
+        self.clear=d;
     }
     // The first bar met within far of a place, going one way. wide: never thinner than this, so that distant hair does not sparkle.
     bool meets(int x0,int y0,int z0,int dx,int dy,int dz,int far,int wide){
@@ -30,14 +40,20 @@ export struct Tress {
         }
         if(t0>=t1){return false;}
         int x=x0+((dx*t0)>>16);int y=y0+((dy*t0)>>16);int z=z0+((dz*t0)>>16);self.t=far-t0;t1-=t0;int px=x-self.ox;int py=y-self.oy;int pz=z-self.oz;
-        int i=fx_clamp(px>>FINE,0,self.nx-1);int j=fx_clamp(py>>FINE,0,self.ny-1);int k=fx_clamp(pz>>FINE,0,self.nz-1);int big=1<<50;
-        int sx=1;int tx=big;int ex=big;if(fx_abs(dx)>=8){ex=(1<<27)/fx_abs(dx);if(dx>0){tx=((((i+1)<<FINE)-px)<<16)/dx;}else{sx=-1;tx=((px-(i<<FINE))<<16)/(-dx);}}
-        int sy=1;int ty=big;int ey=big;if(fx_abs(dy)>=8){ey=(1<<27)/fx_abs(dy);if(dy>0){ty=((((j+1)<<FINE)-py)<<16)/dy;}else{sy=-1;ty=((py-(j<<FINE))<<16)/(-dy);}}
-        int sz=1;int tz=big;int ez=big;if(fx_abs(dz)>=8){ez=(1<<27)/fx_abs(dz);if(dz>0){tz=((((k+1)<<FINE)-pz)<<16)/dz;}else{sz=-1;tz=((pz-(k<<FINE))<<16)/(-dz);}}
-        List<int> from=self.from;List<int> which=self.which;int nx=self.nx;int ny=self.ny;int t=0;
-        for(int go=0;go<800&&t<=t1&&t<=self.t+120;go+=1){
-            int q=(k*ny+j)*nx+i;int end=from[q+1];for(int e=from[q];e<end;e+=1){self.ask_(which[e],x,y,z,dx,dy,dz,wide);}
-            if(tx<=ty&&tx<=tz){i+=sx;t=tx;tx+=ex;if(i<0||i>=nx){break;}}else if(ty<=tz){j+=sy;t=ty;ty+=ey;if(j<0||j>=ny){break;}}else{k+=sz;t=tz;tz+=ez;if(k<0||k>=self.nz){break;}}
+        List<int> from=self.from;List<int> which=self.which;List<int> clear=self.clear;int nx=self.nx;int ny=self.ny;int nz=self.nz;int big=1<<50;int t=0;
+        int gx=0;int gy=0;int gz=0;int ex=big;int ey=big;int ez=big;int sx=1;int sy=1;int sz=1;if(dx<0){sx=-1;}if(dy<0){sy=-1;}if(dz<0){sz=-1;}
+        if(fx_abs(dx)>=8){gx=(1<<32)/dx;ex=(1<<27)/fx_abs(dx);}if(fx_abs(dy)>=8){gy=(1<<32)/dy;ey=(1<<27)/fx_abs(dy);}if(fx_abs(dz)>=8){gz=(1<<32)/dz;ez=(1<<27)/fx_abs(dz);}
+        for(int leap=0;leap<200;leap+=1){
+            int i=fx_clamp((px+((dx*t)>>16))>>FINE,0,nx-1);int j=fx_clamp((py+((dy*t)>>16))>>FINE,0,ny-1);int k=fx_clamp((pz+((dz*t)>>16))>>FINE,0,nz-1);
+            int c=clear[(k*ny+j)*nx+i];if(c>1){t+=((c-1)<<FINE)+8;if(t>t1||t>self.t+120){break;}continue;}
+            int tx=big;int ty=big;int tz=big;if(gx!=0){tx=((((i+(sx+1)/2)<<FINE)-px)*gx)>>16;}if(gy!=0){ty=((((j+(sy+1)/2)<<FINE)-py)*gy)>>16;}if(gz!=0){tz=((((k+(sz+1)/2)<<FINE)-pz)*gz)>>16;}
+            bool done=false;
+            for(int go=0;go<800;go+=1){
+                int q=(k*ny+j)*nx+i;if(clear[q]>2){t+=8;break;}int end=from[q+1];for(int e=from[q];e<end;e+=1){self.ask_(which[e],x,y,z,dx,dy,dz,wide);}
+                if(tx<=ty&&tx<=tz){i+=sx;t=tx;tx+=ex;if(i<0||i>=nx){done=true;}}else if(ty<=tz){j+=sy;t=ty;ty+=ey;if(j<0||j>=ny){done=true;}}else{k+=sz;t=tz;tz+=ez;if(k<0||k>=nz){done=true;}}
+                if(done||t>t1||t>self.t+120){done=true;break;}
+            }
+            if(done){break;}
         }
         self.t+=t0;return self.hit>=0;
     }
@@ -60,4 +76,4 @@ export struct Tress {
         }
     }
 }
-export Tress tress(){return new Tress{bar:new List<int>(),ox:0,oy:0,oz:0,nx:0,ny:0,nz:0,from:new List<int>(),which:new List<int>(),t:0,hit:-1,hx:0,hy:0,hz:0};}
+export Tress tress(){return new Tress{bar:new List<int>(),pale:new List<int>(),grey:100,pale_now:0,ox:0,oy:0,oz:0,nx:0,ny:0,nz:0,from:new List<int>(),which:new List<int>(),clear:new List<int>(),t:0,hit:-1,hx:0,hy:0,hz:0};}

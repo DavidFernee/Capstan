@@ -1,17 +1,15 @@
-"""Draw every picture in the README and the film, which takes an hour or so on two processors. pictures.py [portraits] [sheet] [film]"""
+"""Draw every picture in the README, which takes an hour or so on two processors. pictures.py [people] [manner] [feelings] [portraits]"""
 import subprocess,sys
 from pathlib import Path
 from PIL import Image
-H=Path(__file__).parent;B=H/"build";(B/"film").mkdir(exist_ok=True);want=sys.argv[1:] or ["portraits","sheet","film"]
-def draw(out,who,a,b,way,view,w,h,s): subprocess.run([sys.executable,H/"draw.py",str(out),*map(str,(who,a,b,way,view,w,h,s,100))],check=True)
-if "portraits" in want:
-    draw(H/"happiness.jpg",0,0,1,100,0,960,1060,48);draw(H/"another.jpg",1,0,1,60,5,960,1060,48)
-if "sheet" in want:
-    S=Image.new("RGB",(2160,1240))
-    for k in range(8): draw(B/f"s{k}.png",0,0,k,100,5,540,620,30);S.paste(Image.open(B/f"s{k}.png"),(k%4*540,k//4*620));S.save(H/"feelings.jpg",quality=91)
-if "film" in want:
-    way=[0,1,5,4,2,3,6,7,0];n=0;rows=[]
-    for a,b in zip(way,way[1:]):
-        for f in (12,38,68,90,100): draw(B/f"film/{a}-{b}-{f}.png",0,a,b,f,5,480,552,10);rows+=[f"file '{a}-{b}-{f}.png'\nduration {0.9 if f==100 else 0.07}"]
-    (B/"film/list.txt").write_text("\n".join(rows)+"\n"+rows[-1].split("\n")[0]+"\n")
-    subprocess.run(["ffmpeg","-y","-loglevel","error","-f","concat","-i",B/"film/list.txt","-vf","minterpolate=fps=30:mi_mode=blend,format=yuv420p","-c:v","libx264","-crf","17","-movflags","+faststart",B/"feelings.mp4"],check=True)
+H=Path(__file__).parent;B=H/"build";want=sys.argv[1:] or ["people","manner","feelings","portraits"]
+def draw(out,who,feels,view,w,h,s): subprocess.run([sys.executable,H/"draw.py",str(out),*map(str,(who,0,feels,100,view,w,h,s,100))],check=True)
+def sheet(name,across,w,h,s,cells):
+    S=Image.new("RGB",(across*w,h*((len(cells)+across-1)//across)))
+    for k,(who,feels) in enumerate(cells): draw(B/"cell.png",who,feels,5,w,h,s);S.paste(Image.open(B/"cell.png"),(k%across*w,k//across*h));S.save(B/name)
+    S.save(H/name,quality=91)
+# Feelings: 0 at rest, 1 happiness, 2 sadness, 3 anger, 4 fear, 5 surprise, 6 disgust, 7 contempt, 8 laughter.
+if "people" in want: sheet("people.jpg",4,440,484,14,[(9,0),(3,1),(10,8),(0,0),(6,1),(7,3),(8,1),(5,0),(4,1),(1,7),(11,7),(2,5)])
+if "manner" in want: sheet("manner.jpg",4,440,484,12,[(5,1),(7,1),(3,1),(8,1),(5,5),(7,5),(3,5),(8,5)])
+if "feelings" in want: sheet("feelings.jpg",4,440,484,12,[(9,k) for k in (0,1,2,3,4,5,6,8)])
+if "portraits" in want: draw(H/"woman.jpg",9,1,5,900,990,20);draw(H/"fisherman.jpg",3,1,0,900,990,20)

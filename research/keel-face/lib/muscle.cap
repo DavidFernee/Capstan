@@ -52,6 +52,12 @@ export Pulls feeling(int which,int how){
 }
 // Part of the way from one pattern to another, in hundredths: how a face changes.
 export Pulls between(Pulls a,Pulls b,int way){Pulls p=at_rest_();for(int i=0;i<UNITS;i+=1){p.left[i]=a.left[i]+(b.left[i]-a.left[i])*way/100;p.right[i]=a.right[i]+(b.right[i]-a.right[i])*way/100;}return p;}
+// What somebody lets show of a feeling, or cannot help showing. A guarded face presses its lips and holds its smile in.
+export Pulls in_manner(Pulls a,Manner m){
+    Pulls p=at_rest_();for(int i=0;i<UNITS;i+=1){int k=m.shows*m.mouth/100;if(i<=AU_LIDS){k=m.shows*m.brow/100;}if(i==AU_DOWN||i==AU_ASIDE){k=100;}p.left[i]=fx_min(a.left[i]*k/100,125);p.right[i]=fx_min(a.right[i]*k*(100-m.lopsided)/10000,125);}
+    if(m.guarded>0){int any=0;for(int i=0;i<UNITS;i+=1){any=fx_max(any,a.mean(i));}int g=m.guarded*any/100;for(int i=1;i>=-1;i-=2){p.one_side(i,AU_TIGHT,fx_max(p.on(i,AU_TIGHT),g*55/100));p.one_side(i,AU_PART,p.on(i,AU_PART)*(100-g)/100);p.one_side(i,AU_JAW,p.on(i,AU_JAW)*(100-g)/100);p.one_side(i,AU_DIMPLE,p.on(i,AU_DIMPLE)+g*22/100);}}
+    return p;
+}
 // Where a point of flesh goes. Tenths of a millimetre. jaw: how much of the jaw's own movement it shares, in hundredths.
 export Spot carried(Pulls p,Spot a,int jaw){
     int side=1;if(a.z<0){side=-1;}int f=-a.x;int y=a.y;int z=fx_abs(a.z);int df=0;int dy=0;int dz=0;int zz=z;
