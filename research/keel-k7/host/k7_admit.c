@@ -32,7 +32,7 @@ int k7_admit(const uint8_t *p,size_t n,k7_pack *o){
     if(n<64||n>K7_MAX_PACK||(n&3)||u32(p)!=0x4B50374Bu||u32(p+4)!=1)return K7_E_FORMAT;
     o->scene=u32(p+8);o->nmesh=u32(p+12);o->nview=u32(p+16);o->nv=u32(p+20);o->ni=u32(p+24);o->bytes=u32(p+28);o->soup=u32(p+32);
     if(o->scene>3||o->nmesh<1||o->nmesh>K7_MAX_MESH||o->nview<1||o->nview>K7_MAX_VIEW||o->bytes!=n)return K7_E_FORMAT;
-    if(o->nv>K7_MAX_MESH*65535u||o->ni>3*1200000u)return K7_E_FORMAT;
+    if(o->nv>K7_MAX_MESH*65535u||o->ni>3*2000000u)return K7_E_FORMAT;
     for(int i=40;i<64;i++)if(p[i])return K7_E_FORMAT;
     size_t at=64+o->nview*96u+o->nmesh*48u;
     if(at>n)return K7_E_FORMAT;
@@ -42,12 +42,13 @@ int k7_admit(const uint8_t *p,size_t n,k7_pack *o){
     for(uint32_t i=0;i<o->nmesh;i++,q+=48){
         k7_mesh*m=&o->mesh[i];m->nv=u32(q);m->ni=u32(q+4);m->voff=u32(q+8);m->ioff=u32(q+12);
         for(int k=0;k<3;k++){m->lo[k]=s32(q+16+4*k);m->hi[k]=s32(q+28+4*k);}
-        if(u32(q+40)||u32(q+44)||m->nv<3||m->nv>65535||m->ni<3||m->ni>1200000||m->ni%3)return K7_E_FORMAT;
+        m->stray=u32(q+40);
+        if(m->stray>100000||(m->stray&&(!i||m->stray<=o->mesh[i-1].stray))||u32(q+44)||m->nv<3||m->nv>65535||m->ni<3||m->ni>1200000||m->ni%3)return K7_E_FORMAT;
         /* Offsets are not trusted, they must equal the only possible layout. */
         if(m->voff!=at)return K7_E_FORMAT;
         at+=(size_t)m->nv*24;if(at>n||m->ioff!=at)return K7_E_FORMAT;
         at+=((size_t)m->ni+(m->ni&1))*2;if(at>n)return K7_E_FORMAT;
-        nv+=m->nv;ni+=m->ni;
+        nv+=m->nv;ni+=m->ni;if(!m->stray)o->tris+=m->ni/3;
     }
     if(at!=n||nv!=o->nv||ni!=o->ni)return K7_E_FORMAT;
     for(uint32_t i=0;i<o->nmesh;i++){

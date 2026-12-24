@@ -11,8 +11,8 @@ enum { K7_OK=0, K7_E_FORMAT=-1, K7_E_BUDGET=-2, K7_E_HANDLE=-3, K7_E_RIGHTS=-4,
 /* Rights are fixed when a channel is created and can only be reduced. */
 enum { K7_R_UPLOAD=1, K7_R_TARGET=2, K7_R_SUBMIT=4, K7_R_READBACK=8, K7_R_FAULT=16, K7_R_ALL=31 };
 
-#define K7_MAX_PACK   (24u<<20)
-#define K7_MAX_MESH   48
+#define K7_MAX_PACK   (40u<<20)
+#define K7_MAX_MESH   256
 #define K7_MAX_VIEW   4
 #define K7_MAX_DRAW   72
 #define K7_MAX_SLOT   128
@@ -23,8 +23,10 @@ enum { K7_R_UPLOAD=1, K7_R_TARGET=2, K7_R_SUBMIT=4, K7_R_READBACK=8, K7_R_FAULT=
 #define K7_AGGREGATE  (1400ull<<20)
 #define K7_FRAME_TRIS 5500000u
 
-typedef struct { uint32_t nv,ni,voff,ioff; int32_t lo[3],hi[3]; } k7_mesh;
-typedef struct { uint32_t scene,nmesh,nview,nv,ni,bytes,soup; k7_mesh mesh[K7_MAX_MESH]; int32_t view[K7_MAX_VIEW][24]; } k7_pack;
+/* stray: 0 for a mesh as it was made. A mesh with a stray is the one before it again in fewer triangles, and says how far it strays from the first,
+ * in the units of the pack; one after another they stray further. */
+typedef struct { uint32_t nv,ni,voff,ioff; int32_t lo[3],hi[3]; uint32_t stray; } k7_mesh;
+typedef struct { uint32_t scene,nmesh,nview,nv,ni,bytes,soup,tris; k7_mesh mesh[K7_MAX_MESH]; int32_t view[K7_MAX_VIEW][24]; } k7_pack;
 /* Pure validation, no allocation, no GL. The pack must be complete and canonical. */
 int k7_admit(const uint8_t *p, size_t n, k7_pack *out);
 int k7_view_ok(const int32_t v[24]);

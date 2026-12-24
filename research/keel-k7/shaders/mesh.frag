@@ -10,25 +10,26 @@ vec3 env(vec3 d,float lod){
   return mix(sea,up,smoothstep(-.12-lod*.03,.02+lod*.02,d.y));
 }
 vec3 irr(vec3 n){return env(normalize(n*vec3(1,.75,1)+vec3(0,.12,0)),7.)*.62+env(vec3(0,1,0),8.)*.38*(n.y*.5+.5);}
+// Most places are wholly in the light or wholly out of it, and a few samples round the rim say which: only the edge of a shadow takes them all.
 // Every shadow is sampled in a pattern that belongs to the shadow, never to the screen: noise that belongs to the screen crawls over the deck as she moves.
 float wide(vec3 p,vec3 n,int N,float skip){ // buildings and bridges; skip: ignore casters nearer than this
   vec4 q=uSVP2*vec4(p+n*uSun.w*1.6,1.);vec3 s=q.xyz*.5+.5;if(s.x<0.||s.y<0.||s.x>1.||s.y>1.||s.z>1.)return 1.;
   float px=1./float(textureSize(uShadow2,0).x),r=0.,a=.7;
-  for(int i=0;i<N;i++){float f=sqrt((float(i)+.5)/float(N))*1.7*px,g=a+float(i)*2.4;r+=texture(uShadow2,vec3(s.xy+vec2(cos(g),sin(g))*f,s.z-.0004-skip*.125/(uSun.w*.5*float(textureSize(uShadow2,0).x))));}
-  float e=max(abs(s.x-.5),abs(s.y-.5))*2.;return mix(r/float(N),1.,smoothstep(.9,1.,e));}
+  int k=0;for(int i=N-1;i>=0;i--){float f=sqrt((float(i)+.5)/float(N))*1.7*px,g=a+float(i)*2.4;k++;r+=texture(uShadow2,vec3(s.xy+vec2(cos(g),sin(g))*f,s.z-.0004-skip*.125/(uSun.w*.5*float(textureSize(uShadow2,0).x))));if(k==3&&(r<.01||r>2.99))break;}
+  float e=max(abs(s.x-.5),abs(s.y-.5))*2.;return mix(r/float(k),1.,smoothstep(.9,1.,e));}
 float shade(vec3 p,vec3 n){
   int nw=uPass==1?3:8;
   vec4 q=uSVP*vec4(p+n*uUp.w*2.2,1.);vec3 s=q.xyz*.5+.5;
   if(s.x<0.||s.y<0.||s.x>1.||s.y>1.||s.z>1.)return wide(p,n,nw,0.);
-  float w=wide(p,n,nw,28.);float px=1./float(textureSize(uShadow,0).x);float r=0.,a=.4;
+  float px=1./float(textureSize(uShadow,0).x);float r=0.,a=.4;
   int N=uPass==1?4:22;
   // The sun is half a degree across, so a shadow is sharp at the foot of what throws it and soft far
   // from it. How far off the caster is, in metres, is found by asking again from nearer the sun.
   float deep=uUp.w/px*3.,gap=0.;if(uPass==0){float last=0.;for(int k=0;k<5;k++){float m=.4*pow(2.4,float(k));vec2 j=vec2(cos(a+float(k)*2.4),sin(a+float(k)*2.4))*px*2.5;if(texture(uShadow,vec3(s.xy+j,s.z-m/deep))<.5)gap=m;}}
   float soft_=clamp(gap*.0060/uUp.w,1.5,11.);
-  for(int i=0;i<N;i++){float f=sqrt((float(i)+.5)/float(N))*soft_*px;float g=a+float(i)*2.39996;
-    r+=texture(uShadow,vec3(s.xy+vec2(cos(g),sin(g))*f,s.z-.0006-soft_*.00006));}
-  float e=max(abs(s.x-.5),abs(s.y-.5))*2.;return min(mix(r/float(N),1.,smoothstep(.92,1.,e)),w);
+  int k=0;for(int i=N-1;i>=0;i--){float f=sqrt((float(i)+.5)/float(N))*soft_*px;float g=a+float(i)*2.39996;k++;
+    r+=texture(uShadow,vec3(s.xy+vec2(cos(g),sin(g))*f,s.z-.0006-soft_*.00006));if(k==5&&(r<.01||(r>4.99&&gap==0.)))break;}
+  float e=max(abs(s.x-.5),abs(s.y-.5))*2.;r=mix(r/float(k),1.,smoothstep(.92,1.,e));return r<.01?0.:min(r,wide(p,n,nw,28.));
 }
 // What stands close by and is too small for the shadow maps: a short march towards the sun through the
 // depth already drawn. It is what sets feet on a deck and rope on a rail.
@@ -37,8 +38,8 @@ float contact(vec3 p,vec3 n,vec3 L,float dist){
   return 1.; // the software tier does without contact shadows
 #endif
   if(uPass!=0||dist>90.)return 1.;
-  float len=clamp(dist*.028,.05,1.1),occ=0.,slope=fwidth(dot(p-uEye.xyz,uFwd.xyz))*1.5;vec3 q0=p+n*(.004+dist*.0011);
-  for(int i=0;i<12;i++){vec3 q=q0+L*len*pow((float(i)+.7)/12.,1.6);vec4 c=uVP*vec4(q,1.);vec2 u=c.xy/c.w*.5+.5;if(u.x<0.||u.y<0.||u.x>1.||u.y>1.)break;u=(floor(u*uRes.xy)+.5)*uRes.zw;
+  float len=clamp(dist*.028,.05,1.1),occ=0.,slope=fwidth(dot(p-uEye.xyz,uFwd.xyz))*1.5;vec3 q0=p+n*(.004+dist*.0011);vec4 c0=uVP*vec4(q0,1.),c1=uVP*vec4(L*len,0.);
+  for(int i=0;i<12;i++){vec4 c=c0+c1*pow((float(i)+.7)/12.,1.6);vec2 u=c.xy/c.w*.5+.5;if(u.x<0.||u.y<0.||u.x>1.||u.y>1.)break;u=(floor(u*uRes.xy)+.5)*uRes.zw;
     float z=textureLod(uDepth,u,0.).r*2.-1.;z=2.*uClip.x*uClip.y/(uClip.y+uClip.x-z*(uClip.y-uClip.x));float d=c.w-z;if(d>.0015*c.w+slope&&d<len*.45+.02*c.w+slope){
       // Whatever was hit must stand clear of this surface: a floor does not shade itself.
       vec2 k=(u*2.-1.)*uFwd.w;vec3 Q=uEye.xyz+(uFwd.xyz+uRight.xyz*k.x*uRight.w+uUp.xyz*k.y)*z;if(dot(Q-p,n)<.010+.0022*dist)continue;occ=1.-float(i)/17.;break;}}
@@ -528,7 +529,7 @@ rough=rough+.20*brown+.06*rubbed+.03*fine;N=bump(N,blot*.0010+rubbed*.0005,near*
 #ifndef FOLK
   }else if(vM==19){ // sprays of leaves cut from a card: 0 1 hanging gum leaves, 2 pine
     float kd=floor(vT.x/16384.);vec2 q=vec2(fract(vT.x/16384.)*16384./16000.,vT.y/65535.);float d;if(sprayGap(q,kd,vP,length(uEye.xyz-vP),d))discard;
-    float t2=h12(floor(vP.xz*2.3)+floor(vP.y*1.7));alb*=(.55+.75*d)*(.78+.44*t2);alb=mix(alb,alb*vec3(1.5,1.18,.72),step(.86,h12(floor(q*7.)+floor(vP.xz))));rough=.52;trans=.55;cavity=.75+.25*d;
+    float t2=h12(floor(vP.xz*2.3)+floor(vP.y*1.7));alb*=(.55+.75*d)*(.78+.44*t2);alb=mix(alb,alb*vec3(1.5,1.18,.72),step(.86,h12(floor(q*7.)+floor(vP.xz))));rough=.66;trans=.55;cavity=.75+.25*d;
     N=normalize(mix(N,vec3(0,1,0),.35));
 #endif
 #ifndef THINGS
@@ -572,7 +573,8 @@ rough=rough+.20*brown+.06*rubbed+.03*fine;N=bump(N,blot*.0010+rubbed*.0005,near*
   float ground_=max(aboard,vM==17||vM==20||vM==21?.9:0.);vec3 floor_=mix(vec3(.30,.215,.125),vec3(.24,.22,.19),step(aboard,.01))*(uSunCol.rgb*max(L.y,0.)/PI*.62+textureLod(uSky,vec2(.5,.7),8.).rgb*.8);
   float down=clamp(.5-.5*N.y,0.,1.);
   // A face turned from the sun needs no shadow: whatever it was would be multiplied by nothing.
-  float sh=0.;if(dot(N,L)>0.||trans>0.||vM==20||vM==21)sh=(vM==19||vM==13||vM==21||vM==5?1.:contact(vP,normalize(vN)*sign(dot(vN,N)),L,dist))*shade(vM==20?vP+normalize(vN)*sign(dot(vN,N))*.007:vM==21?vP+N*.007:vM==1?vP+N*sign(dot(N,L)+1e-4)*.09:vP,N*(trans>0.?sign(dot(N,L)+1e-4):1.));
+  float sh=0.;if(dot(N,L)>0.||trans>0.||vM==20||vM==21){sh=shade(vM==20?vP+normalize(vN)*sign(dot(vN,N))*.007:vM==21?vP+N*.007:vM==1?vP+N*sign(dot(N,L)+1e-4)*.09:vP,N*(trans>0.?sign(dot(N,L)+1e-4):1.));
+    if(sh>.01&&vM!=19&&vM!=13&&vM!=21&&vM!=5)sh*=contact(vP,normalize(vN)*sign(dot(vN,N)),L,dist);}
   vec3 H=normalize(V+L);float nl=dot(N,L),nv=max(dot(N,V),.02),nh=max(dot(N,H),0.),vh=max(dot(V,H),0.);
   // Geometric specular antialiasing keeps rope and rail glints steady.
   vec3 dn=fwidth(N);float a=min(rough*rough+min(dot(dn,dn)*.35,.35),1.);if(vM==12)a=max(a,.02+.10*smoothstep(150.,900.,dist));float a2=a*a;
@@ -580,7 +582,7 @@ rough=rough+.20*brown+.06*rubbed+.03*fine;N=bump(N,blot*.0010+rubbed*.0005,near*
   float G=1./((nv*(1.-k)+k)*(max(nl,0.)*(1.-k)+k)*4.);
   vec3 F0=mix(vec3(vM==12&&rough<.5?.11:vM==8?.07:.04),alb,metal);vec3 F=F0+(1.-F0)*pow(1.-vh,5.);
   vec3 dif=alb*(1.-metal);
-  vec3 c=(dif*(1.-F)/PI+D*G*F*(vM==17?spec:1.))*max(nl,0.)*uSunCol.rgb*sh;
+  vec3 c=(dif*(1.-F)/PI+D*G*F*(vM==17||vM==19||vM==13?spec:1.))*max(nl,0.)*uSunCol.rgb*sh;
   if(vM==20){ // Skin. Light goes in, is scattered, and comes out a little way off: red travels furthest, so the pores and the edge of a
     // shadow are soft and warm in red and still crisp in blue. The oil on top shines twice, once broad and once tight.
     vec3 Ns=normalize(vN)*sign(dot(vN,N)),nc=vec3(dot(normalize(mix(N,Ns,.85)),L),dot(normalize(mix(N,Ns,.55)),L),dot(normalize(mix(N,Ns,.30)),L)),wr=vec3(.30,.10,.05),dl=clamp((nc+wr)/(1.+wr),0.,1.);dl=pow(dl,1.+wr*2.2);
@@ -590,7 +592,7 @@ rough=rough+.20*brown+.06*rubbed+.03*fine;N=bump(N,blot*.0010+rubbed*.0005,near*
   if(trans>0.){c+=dif*vec3(1.,.86,.62)*trans*max(-nl,0.)*uSunCol.rgb*sh/PI*1.25;c+=dif*trans*.35*irr(-N)*ao;}
   c+=dif*mix(irr(N),mix(irr(normalize(vec3(N.x,abs(N.y)+.2,N.z))),floor_,down),ground_)*aoc*(trans>0.?.8:1.);
   vec3 R=reflect(-V,N);vec3 Fr=F0+(max(vec3(1.-rough),F0)-F0)*pow(1.-nv,5.);
-  float gloss=1.;
+  float gloss=vM==19||vM==13?.35:1.; // leaves shade one another from most of the sky they would mirror
   if(vM==17||vM==20){ // Wool, linen and skin are rough all through: at a glance along them they darken their own reflection (after Karis, 2014), and the threads hide each other from the sky.
     vec4 kr=rough*vec4(-1.,-.0275,-.572,.022)+vec4(1.,.0425,1.04,-.04);float ka=min(kr.x*kr.x,exp2(-9.28*nv))*kr.x+kr.y;Fr=F0*(-1.04*ka+kr.z)+(1.04*ka+kr.w);gloss=vM==20?.55:metal>.2||rough<.3?1.:.40*spec;}
   c+=env(R,rough*7.5)*Fr*mix(ao,1.,.2)*(rough<.7?1.:.45)*gloss;

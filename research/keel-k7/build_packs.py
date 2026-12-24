@@ -18,7 +18,7 @@ for scene, light in [(n, w) for n in ALL for w in ((False, True) if n in LIGHT e
     if sys.argv[1:] and scene not in sys.argv[1:]: continue   # name some to build only those
     got = []
     for kind in ("native", "c"):
-        t = time.monotonic(); got.append(subprocess.run([OUT / f"pack-{kind}", scene, *(["light"] if light else [])], check=True, capture_output=True, timeout=120).stdout)
+        t = time.monotonic(); got.append(subprocess.run([OUT / f"pack-{kind}", scene, *(["light"] if light else [])], check=True, capture_output=True, timeout=400).stdout)
         print(f"{scene} {kind}: {len(got[-1])} bytes in {time.monotonic()-t:.2f}s")
     if got[0] != got[1]: sys.exit(f"FAIL: {scene} native and C packs differ")
     file = ("light/" if light else "") + scene; (OUT / f"{file}.k7").write_bytes(got[0])

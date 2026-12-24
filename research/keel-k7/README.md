@@ -109,6 +109,7 @@ research/keel-k7/build_host.sh                # needs libegl-dev and libgles-dev
 python3 research/keel-k7/tests/test_k7.py     # boundary, lifetime and rendering tests on the real host process
 research/keel-k7/build_web.sh                 # Emscripten; tested with 3.1.6
 research/keel-k7/build_game.sh                # game traces, then the browser game
+python3 research/keel-k7/tests/test_shrink.py # packs set out for sending come back whole, and damaged ones do no harm (needs NumPy, as building the pages does)
 python3 research/keel-k7/tests/test_physics.py # the physics library against theory
 python3 research/keel-k7/tests/test_people.py  # bones, strides, and that no two people are alike
 python3 research/keel-k7/tests/test_anatomy.py # three hundred bodies measured, beside the survey's figures
@@ -149,6 +150,22 @@ To play, run `cd research/keel-k7/build/web && python3 -m http.server`, then ope
 
 On a MacBook Pro (Apple M2) in a browser at 1920 × 1080 with 4× multisampling, the build of 23 December drew *Enterprize*, *Alma Doepel* and the West Gate Bridge in about 16.6 ms a frame (60 a second) and Hobsons Bay in 18.8 ms (53 a second, 95th percentile 33 ms). People, clothes and *Lady Cutler* have been added since and have not been measured.
 
+**On 24 December the voyage was made lighter.** At 1280 × 720, by what is asked of the graphics:
+
+| View | Triangles a frame before | After |
+|---|---|---|
+| Alongside Yanonung Quay | 12.6 million | 2.8 million |
+| From the deck, under way | 12.8 million | 5.0 million |
+| Alongside Gem Pier | 13.3 million | 3.4 million |
+
+- **Tiles:** a part is cut into compact pieces of 9,000 triangles at most, so that what is out of sight is left out (`tiles`, `lib/core/mesh`).
+- **Plainer versions:** each tile carries up to three of itself in fewer triangles (`lib/core/lighten`), each saying how far it strays from the first. The host draws the plainest that strays by less than 0.7 of a pixel from where the eye is, by less than one texel for a shadow, or by two pixels in the sea's mirror.
+- **Shadows and sea:** most places are wholly lit or wholly dark, and now cost 5 shadow samples and not 22. Foam is worked out only where there may be some, the sky is drawn only where it shows, exposure is worked out once, and a page redraws the wide shadow map when the view has moved or on every fourth frame.
+- **Download:** the voyage is about 74 MB, from 123 MB, and about 31 MB on a telephone. `tools/shrink.py` sets the numbers out for gzip; `web/unshrink.h` puts them back, and the pack is then admitted like any other.
+- **Picture:** six views before and after differ by 0.3 to 2.2 levels in 255 on average. Most of that is which windows are lit.
+
+These are counts, not times. The page's menu has *Timings*, which shows the frames a second on whatever computer it is on. No physical GPU has been timed with this version.
+
 The rest was measured at 1200 × 800 with Mesa's software renderer on two CPU cores.
 
 | | K6 | K7 |
@@ -165,7 +182,7 @@ K7 takes longer per frame here because it does much more shading. The saving is 
 
 ## Design
 
-- **`capstan/`** builds every mesh and camera with checked integers and writes one little-endian pack format, `K7PK` version 1. `windward.cap` holds the game: wind, sail trim, steering, tacking, leeway, the course and the wildlife.
+- **`capstan/`** builds every mesh and camera with checked integers and writes one little-endian pack format, `K7PK` version 1. A mesh whose eleventh word is not nought is the one before it again, plainer, and the word says how far it strays. `windward.cap` holds the game: wind, sail trim, steering, tacking, leeway, the course and the wildlife.
 - **`host/k7_admit.c`** checks the whole pack before any graphics call: exact offsets, recomputed bounds, every index, a closed list of materials and zero padding.
 - **`host/k7_core.c`** is the renderer, shared by Linux and the browser. Handles are never reused. Budgets are charged before anything is created. Two frames can be in flight; a third gets `BUSY`.
 - **`host/k7_service.c`** is the Linux host process. Uploads must be sealed memory files, so the bytes checked are the bytes uploaded.
