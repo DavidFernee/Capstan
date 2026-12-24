@@ -1,0 +1,9 @@
+// Keel 1917: rules. What the game says happens when a shot meets somebody. These are GAME RULES with odds made up for play: they are not taken from any
+// record of wounds, and are not a model of what a bullet does. Nobody is described; a figure is still in the game or out of it.
+export enum Falls { Unhurt, Shaken, OutOfAction, HorseDown }
+export struct Rules { int man_out;int horse_down;int thrown; }          // odds in a hundred: ASSUMED
+export Rules usual(){return new Rules{man_out:75,horse_down:60,thrown:50};}
+export Falls falls(Rules r,Met m,List<Figure> all,Chance c){
+    match(m){case Nothing{return Falls.Unhurt;}case Earth{return Falls.Unhurt;}
+        case Man(i){if(c.next()%100<r.man_out){all[i].there=false;return Falls.OutOfAction;}return Falls.Shaken;}
+        case Horse(i){if(c.next()%100>=r.horse_down){return Falls.Shaken;}if(c.next()%100<r.thrown){all[i].there=false;}else{all[i].mounted=false;}return Falls.HorseDown;}}}
