@@ -19,7 +19,7 @@
 const int A_ONE=1073741824;                       // attitudes: 1/2^30
 const int A_HALF=536870912;
 export const int K_BITS=40;                       // squared radii of gyration: 1/2^40 m2
-export enum Form_ { Ground, Ball(int radius), Block(int hx,int hy,int hz), Drum(int radius,int half) }        // metres
+export enum Form_ { Ground, Ball(int radius), Block(int hx,int hy,int hz), Drum(int radius,int half), Pill(int radius,int half), Hull }        // metres; a drum and a pill lie along their own z
 
 export struct Rigid {
     Form_ form;int mass;                          // kg
@@ -34,6 +34,13 @@ export struct Rigid {
     int m11;int m12;int m13;int m21;int m22;int m23;int m31;int m32;int m33;      // its axes in the world: columns of the turning matrix
     int ax;int ay;int az;int bx;int by;int bz;    // pushes for this step: m/s2, and rad/s2 as a change of spin
     int tw;int tx;int ty;int tz;int ex;int ey;int ez;                             // where it will be at the end of the step
+    int kind;int radius;int half;int reach;Solid solid;                          // for touching: 1 ball, 2 pill, 3 flat faces; rounding; half its straight part; the ball it fits in
+    List<int> wv;List<int> wn;List<int> wd;int fresh;                            // corners, face normals and edge directions along the world's axes, and the step they were worked out for
+    int grip;int bounce;int roll;                 // friction and bounce, 0 to 1; rolling resistance, metres
+    bool asleep;int quiet;int root;int stirred;bool pinned;                      // at rest and left alone; steps it has been quiet; its heap; when it was last struck; has a pin
+    int cx;int cy;int cz;int near;                // cell of the grid; how far it may go in this step, m
+    int bvx;int bvy;int bvz;int bwx;int bwy;int bwz;                             // a push out of what it has sunk into: moves it, and is then forgotten
+    int dx;int dy;int dz;                         // how far a bounce has set it back in this step, m
     int h1;int h2;int h3;                         // answers from the methods below, which allocate nothing
 
     bool fixed(){return self.held;}
@@ -46,6 +53,10 @@ export struct Rigid {
         int a=f_div(x,l);int b=f_div(y,l);int d=f_div(z,l);self.tw=self.qw;self.tx=self.qx;self.ty=self.qy;self.tz=self.qz;
         self.world_turn(c,q_mul(s,f_to_q(a))*4,q_mul(s,f_to_q(b))*4,q_mul(s,f_to_q(d))*4);self.steady();self.steady();self.adopt();
     }
+    // Attitude from a turning matrix, row by row, science/real's numbers: by its largest part, so that nothing small is divided by.
+    void attitude(List<int> e){int w=Q_ONE+e[0]+e[4]+e[8];int x=Q_ONE+e[0]-e[4]-e[8];int y=Q_ONE-e[0]+e[4]-e[8];int z=Q_ONE-e[0]-e[4]+e[8];int a=e[7]-e[5];int b=e[2]-e[6];int c=e[3]-e[1];int d=e[3]+e[1];int f=e[2]+e[6];int g=e[7]+e[5];
+        int m=q_max(w,q_max(x,q_max(y,z)));if(m==w){x=a;y=b;z=c;}else if(m==x){w=a;y=d;z=f;}else if(m==y){w=b;x=d;z=g;}else{w=c;x=f;y=g;}
+        int l=q_sqrt(q_mul(w,w)+q_mul(x,x)+q_mul(y,y)+q_mul(z,z));self.tw=q_div(w,l)*4;self.tx=q_div(x,l)*4;self.ty=q_div(y,l)*4;self.tz=q_div(z,l)*4;self.steady();self.steady();self.adopt();}
     // Its rate of turn, rad/s. Attitude first: spin depends on it.
     void spinning(int x,int y,int z){
         int a=f_mul(self.m11,x)+f_mul(self.m21,y)+f_mul(self.m31,z);int b=f_mul(self.m12,x)+f_mul(self.m22,y)+f_mul(self.m32,z);int c=f_mul(self.m13,x)+f_mul(self.m23,y)+f_mul(self.m33,z);
@@ -60,7 +71,9 @@ export struct Rigid {
     int moment(){return f_most(q_mul(f_to_q(self.mass),self.k>>12),1);}           // the largest moment of inertia, kg m2, in science/real's numbers
 
     // h1 h2 h3: a place in the body, given along its own axes, as an arm from its centre along the world's.
-    void arm(int a,int b,int c){self.h1=f_mul(self.m11,a)+f_mul(self.m12,b)+f_mul(self.m13,c);self.h2=f_mul(self.m21,a)+f_mul(self.m22,b)+f_mul(self.m23,c);self.h3=f_mul(self.m31,a)+f_mul(self.m32,b)+f_mul(self.m33,c);}
+    void arm(int a,int b,int c){self.h1=f_dot(self.m11,self.m12,self.m13,a,b,c);self.h2=f_dot(self.m21,self.m22,self.m23,a,b,c);self.h3=f_dot(self.m31,self.m32,self.m33,a,b,c);}
+    // The other way: an arm along the world's axes as the body has it.
+    void inward(int x,int y,int z){self.h1=f_dot(self.m11,self.m21,self.m31,x,y,z);self.h2=f_dot(self.m12,self.m22,self.m32,x,y,z);self.h3=f_dot(self.m13,self.m23,self.m33,x,y,z);}
     // The same with the attitude it will have at the end of the step.
     void arm_then(int a,int b,int c){
         int w=self.tw;int x=self.tx;int y=self.ty;int z=self.tz;
@@ -71,8 +84,7 @@ export struct Rigid {
     // h1 h2 h3: change in the rate of turn for a change of spin. Along its own axes first, where a thin rod's large ratios meet only
     // the small part they belong to.
     void turn_for(int x,int y,int z){
-        int a=f_mul(f_mul(self.m11,x)+f_mul(self.m21,y)+f_mul(self.m31,z),self.r1);int b=f_mul(f_mul(self.m12,x)+f_mul(self.m22,y)+f_mul(self.m32,z),self.r2);int c=f_mul(f_mul(self.m13,x)+f_mul(self.m23,y)+f_mul(self.m33,z),self.r3);
-        self.h1=f_mul(self.m11,a)+f_mul(self.m12,b)+f_mul(self.m13,c);self.h2=f_mul(self.m21,a)+f_mul(self.m22,b)+f_mul(self.m23,c);self.h3=f_mul(self.m31,a)+f_mul(self.m32,b)+f_mul(self.m33,c);
+        int a=f_mul(f_dot(self.m11,self.m21,self.m31,x,y,z),self.r1);int b=f_mul(f_dot(self.m12,self.m22,self.m32,x,y,z),self.r2);int c=f_mul(f_dot(self.m13,self.m23,self.m33,x,y,z),self.r3);self.arm(a,b,c);
     }
     void whirl(){self.turn_for(self.sx,self.sy,self.sz);self.wx=self.h1;self.wy=self.h2;self.wz=self.h3;}
     // h1 h2 h3: velocity, m/s, of the part of the body at an arm from its centre.
@@ -114,6 +126,22 @@ export struct Rigid {
     }
     // Rounding stretches the quaternion a little: bring it back to one.
     void steady(){int l=(self.tw*self.tw+self.tx*self.tx+self.ty*self.ty+self.tz*self.tz)>>30;int d=(A_ONE-l)/2;self.tw+=(self.tw*d+A_HALF)>>30;self.tx+=(self.tx*d+A_HALF)>>30;self.ty+=(self.ty*d+A_HALF)>>30;self.tz+=(self.tz*d+A_HALF)>>30;}
+    // Corners, normals and directions for this step, worked out once however many bodies are near.
+    void face_world(int tick){
+        if(self.fresh==tick){return;}self.fresh=tick;Solid s=self.solid;
+        for(int i=0;i<s.nv;i+=1){int o=i*3;self.arm(s.v[o],s.v[o+1],s.v[o+2]);self.wv[o]=self.h1;self.wv[o+1]=self.h2;self.wv[o+2]=self.h3;}
+        for(int i=0;i<s.nf;i+=1){int o=i*3;self.arm(s.fn[o],s.fn[o+1],s.fn[o+2]);self.wn[o]=self.h1;self.wn[o+1]=self.h2;self.wn[o+2]=self.h3;}
+        for(int i=0;i<s.nd;i+=1){int o=i*3;self.arm(s.dir[o],s.dir[o+1],s.dir[o+2]);self.wd[o]=self.h1;self.wd[o+1]=self.h2;self.wd[o+2]=self.h3;}
+    }
+    // The least of n . corner over all its corners; by symmetry the greatest of a brick's is the same with the sign changed.
+    int low(int x,int y,int z){
+        if(self.solid.brick){return -(f_mul(f_abs(f_dot(self.m11,self.m21,self.m31,x,y,z)),self.solid.hx)+f_mul(f_abs(f_dot(self.m12,self.m22,self.m32,x,y,z)),self.solid.hy)+f_mul(f_abs(f_dot(self.m13,self.m23,self.m33,x,y,z)),self.solid.hz));}
+        List<int> v=self.wv;int m=1<<50;for(int o=0;o<v.len();o+=3){int d=(v[o]*x+v[o+1]*y+v[o+2]*z)>>F_BITS;if(d<m){m=d;}}return m;}
+    // A push out: moves and turns the place it will arrive at, and leaves its speed alone.
+    void shoved(int hz){if(self.bvx==0&&self.bvy==0&&self.bvz==0&&self.bwx==0&&self.bwy==0&&self.bwz==0){return;}
+        self.ex+=f_over(self.bvx*FINE_PER_F,hz);self.ey+=f_over(self.bvy*FINE_PER_F,hz);self.ez+=f_over(self.bvz*FINE_PER_F,hz);self.world_turn(A_ONE,f_over(self.bwx*8,hz),f_over(self.bwy*8,hz),f_over(self.bwz*8,hz));self.steady();
+        self.bvx=0;self.bvy=0;self.bvz=0;self.bwx=0;self.bwy=0;self.bwz=0;}
+    void halt(){self.vx=0;self.vy=0;self.vz=0;self.sx=0;self.sy=0;self.sz=0;self.wx=0;self.wy=0;self.wz=0;}
     void arrive(){self.px=self.ex;self.py=self.ey;self.pz=self.ez;self.adopt();}
     void adopt(){self.qw=self.tw;self.qx=self.tx;self.qy=self.ty;self.qz=self.tz;self.face_();self.whirl();}
     void face_(){
@@ -148,13 +176,42 @@ Rigid body_(Form_ f,int kg,int k1,int k2,int k3){
     int ik=q_to_f(q_div(1<<K_BITS,k));int is=F_BITS;while(ik>=(1<<28)){ik=(ik+1)/2;is-=1;}
     if(ik<(1<<20)){ik=q_div(1<<K_BITS,k/1024);is+=12;}               // large bodies: more figures
     Rigid b=new Rigid{form:f,mass:kg,k1:k1,k2:k2,k3:k3,k:k,r1:r1,r2:r2,r3:r3,rm:rm,lo:lo,hi:hi,held:false,ik:ik,is:is,px:0,py:0,pz:0,vx:0,vy:0,vz:0,qw:A_ONE,qx:0,qy:0,qz:0,sx:0,sy:0,sz:0,wx:0,wy:0,wz:0,
-        m11:F_ONE,m12:0,m13:0,m21:0,m22:F_ONE,m23:0,m31:0,m32:0,m33:F_ONE,ax:0,ay:0,az:0,bx:0,by:0,bz:0,tw:A_ONE,tx:0,ty:0,tz:0,ex:0,ey:0,ez:0,h1:0,h2:0,h3:0};
+        m11:F_ONE,m12:0,m13:0,m21:0,m22:F_ONE,m23:0,m31:0,m32:0,m33:F_ONE,ax:0,ay:0,az:0,bx:0,by:0,bz:0,tw:A_ONE,tx:0,ty:0,tz:0,ex:0,ey:0,ez:0,kind:0,radius:0,half:0,reach:0,solid:round_solid(),wv:new List<int>(),wn:new List<int>(),wd:new List<int>(),fresh:-1,grip:si(6,10),bounce:0,roll:0,asleep:false,quiet:0,root:0,stirred:0,pinned:false,cx:0,cy:0,cz:0,near:0,bvx:0,bvy:0,bvz:0,bwx:0,bwy:0,bwz:0,dx:0,dy:0,dz:0,h1:0,h2:0,h3:0};
     return b;
 }
 int ratio(int a,int b){return q_to_f(q_div(a,b));}
 // Uniform solids. Masses in kg, sizes in metres.
-export Rigid solid_ball(int kg,int radius){int k=gyration(radius,5)*2;return body_(Form_.Ball(radius),kg,k,k,k);}
-export Rigid solid_block(int kg,int hx,int hy,int hz){int a=gyration(hx,3);int b=gyration(hy,3);int c=gyration(hz,3);return body_(Form_.Block(hx,hy,hz),kg,b+c,a+c,a+b);}
-export Rigid solid_drum(int kg,int radius,int half){int r=gyration(radius,2);int across=gyration(radius,4)+gyration(half,3);return body_(Form_.Drum(radius,half),kg,across,across,r);}
+export Rigid solid_ball(int kg,int radius){int k=gyration(radius,5)*2;return round_form(body_(Form_.Ball(radius),kg,k,k,k),1,radius,0);}
+export Rigid solid_block(int kg,int hx,int hy,int hz){int a=gyration(hx,3);int b=gyration(hy,3);int c=gyration(hz,3);return faced(body_(Form_.Block(hx,hy,hz),kg,b+c,a+c,a+b),brick_(hx,hy,hz));}
+// Against a slope a drum is truly round; against other bodies it has sixteen sides.
+export Rigid solid_drum(int kg,int radius,int half){int r=gyration(radius,2);int across=gyration(radius,4)+gyration(half,3);return faced(body_(Form_.Drum(radius,half),kg,across,across,r),prism_(radius,half,16));}
+// A cylinder with a half ball on each end; half: of the straight part.
+export Rigid solid_pill(int kg,int radius,int half){
+    // Shares of the volume: 2 h to 4 r / 3. Ends: 2/5 r2 about their axis; across, moved out by h and 3 h r / 4.
+    int tube_=q_div(f_to_q(half)*2,f_to_q(half)*2+f_to_q(radius)*4/3);int ends=Q_ONE-tube_;int r=gyration(radius,1);int h=gyration(half,1);int hr=gyration(half+radius,1)-r-h;
+    int about=q_mul(tube_,r/2)+q_mul(ends,r*2/5);int across=q_mul(tube_,r/4+h/3)+q_mul(ends,r*2/5+h+hr*3/8);return round_form(body_(Form_.Pill(radius,half),kg,across,across,about),2,radius,half);}
+Rigid round_form(Rigid b,int kind,int radius,int half){b.kind=kind;b.radius=radius;b.half=half;b.reach=radius+half;return b;}
+Rigid faced(Rigid b,Solid s){b.kind=3;b.solid=s;int m=0;for(int i=0;i<s.nv;i+=1){m=f_most(m,f_length(s.v[i*3],s.v[i*3+1],s.v[i*3+2]));}b.reach=m;b.wv=new List<int>(s.nv*3,0);b.wn=new List<int>(s.nf*3,0);b.wd=new List<int>(s.nd*3,0);return b;}
+// Any solid without hollows, from points on it (x y z, metres; 64 at most). It is given back lying just as the points lay: its centre of
+// mass and the axes it turns about most simply are worked out from its shape.
+// None if they enclose nothing: all in one plane, or fewer than four.
+export Rigid? solid_hull(int kg,List<int> points){
+    Solid s=wrap_(points);if(s.nf<4){return none;}int n=s.nv;int mx=0;int my=0;int mz=0;for(int i=0;i<n;i+=1){mx+=s.v[i*3];my+=s.v[i*3+1];mz+=s.v[i*3+2];}mx=mx/n;my=my/n;mz=mz/n;int size=1;for(int i=0;i<n*3;i+=1){size=f_most(size,f_abs(s.v[i]));}
+    // Cut into tetrahedra from the middle; sizes in units of the largest, so that small things keep their figures. science/real's numbers.
+    List<int> c=new List<int>(3,0);List<int> m=new List<int>(9,0);int all=0;List<int> t=new List<int>(9,0);
+    for(int f=0;f<s.nf;f+=1){for(int i=1;i+1<s.fc[f];i+=1){for(int k=0;k<3;k+=1){int q=s.fi[s.fs[f]];if(k==1){q=s.fi[s.fs[f]+i];}if(k==2){q=s.fi[s.fs[f]+i+1];}t[k*3]=q_div(s.v[q*3]-mx,size);t[k*3+1]=q_div(s.v[q*3+1]-my,size);t[k*3+2]=q_div(s.v[q*3+2]-mz,size);}
+        int v=q_mul(t[0],q_mul(t[4],t[8])-q_mul(t[5],t[7]))-q_mul(t[1],q_mul(t[3],t[8])-q_mul(t[5],t[6]))+q_mul(t[2],q_mul(t[3],t[7])-q_mul(t[4],t[6]));all+=v;
+        for(int a=0;a<3;a+=1){int sa=t[a]+t[3+a]+t[6+a];c[a]=c[a]+q_mul(v,sa)/4;for(int b=0;b<3;b+=1){int sb=t[b]+t[3+b]+t[6+b];m[a*3+b]=m[a*3+b]+q_mul(v,q_mul(sa,sb)+q_mul(t[a],t[b])+q_mul(t[3+a],t[3+b])+q_mul(t[6+a],t[6+b]))/20;}}}}
+    if(all<qn(1,100000)){return none;}for(int a=0;a<3;a+=1){c[a]=q_div(c[a],all);}for(int a=0;a<3;a+=1){for(int b=0;b<3;b+=1){m[a*3+b]=q_div(m[a*3+b],all)-q_mul(c[a],c[b]);}}
+    // Jacobi's turns: until the spread of mass has no cross terms.
+    List<int> e=new List<int>(9,0);e[0]=Q_ONE;e[4]=Q_ONE;e[8]=Q_ONE;
+    for(int g=0;g<24;g+=1){int p=g%3;int q=(p+1)%3;if(p>q){int w=p;p=q;q=w;}int o=m[p*3+q];if(q_abs(o)<4){continue;}int th=q_div(m[q*3+q]-m[p*3+p],2*o);int l=q_abs(th)+q_sqrt(q_mul(q_min(q_abs(th),q_int(100000)),q_min(q_abs(th),q_int(100000)))+Q_ONE);int tn=q_div(Q_ONE,l);if(th<0){tn=-tn;}int cs=q_div(Q_ONE,q_sqrt(q_mul(tn,tn)+Q_ONE));int sn=q_mul(tn,cs);
+        for(int k=0;k<3;k+=1){int x=m[k*3+p];int y=m[k*3+q];m[k*3+p]=q_mul(cs,x)-q_mul(sn,y);m[k*3+q]=q_mul(sn,x)+q_mul(cs,y);}for(int k=0;k<3;k+=1){int x=m[p*3+k];int y=m[q*3+k];m[p*3+k]=q_mul(cs,x)-q_mul(sn,y);m[q*3+k]=q_mul(sn,x)+q_mul(cs,y);}
+        for(int k=0;k<3;k+=1){int x=e[k*3+p];int y=e[k*3+q];e[k*3+p]=q_mul(cs,x)-q_mul(sn,y);e[k*3+q]=q_mul(sn,x)+q_mul(cs,y);}}
+    int det=q_mul(e[0],q_mul(e[4],e[8])-q_mul(e[5],e[7]))-q_mul(e[1],q_mul(e[3],e[8])-q_mul(e[5],e[6]))+q_mul(e[2],q_mul(e[3],e[7])-q_mul(e[4],e[6]));if(det<0){for(int k=0;k<3;k+=1){e[k*3+2]=-e[k*3+2];}}
+    int gx=mx+f_mul(q_to_f(c[0]),size);int gy=my+f_mul(q_to_f(c[1]),size);int gz=mz+f_mul(q_to_f(c[2]),size);List<int> own=new List<int>();
+    for(int i=0;i<n;i+=1){int x=s.v[i*3]-gx;int y=s.v[i*3+1]-gy;int z=s.v[i*3+2]-gz;for(int k=0;k<3;k+=1){own.push(f_dot(q_to_f(e[k]),q_to_f(e[3+k]),q_to_f(e[6+k]),x,y,z));}}
+    int sq=gyration(size,1);Rigid b=faced(body_(Form_.Hull,kg,q_mul(m[4]+m[8],sq),q_mul(m[0]+m[8],sq),q_mul(m[0]+m[4],sq)),wrap_(own));b.put(gx,gy,gz);b.attitude(e);return b;
+}
 // The ground: nothing moves it.
 export Rigid ground_(){Rigid b=body_(Form_.Ground,F_ONE,1<<K_BITS,1<<K_BITS,1<<K_BITS);b.held=true;return b;}
