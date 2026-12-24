@@ -678,3 +678,39 @@ test "the lungs and the diaphragm are cut to the same dome, so they cannot drift
     assert(fx_abs(di[1]-(at_.y-wide.y)/10)<=2);
     assert(under_dome_wide(a).y<wide.y&&under_dome_at(a).y<at_.y);             // the underside is inside the top
 }
+// Sidedness, tied to three things at once: what a part is called, the side it records, and where it actually sits.
+// The organ tests above pin the liver and the spleen to ranges of their own, which would have been written the other
+// way round had the convention been the other way round; this asks the body instead. Left is +z, which the test takes
+// from the parts that say they are left rather than from a number written here.
+bool begins(string name,string head){if(name.len()<head.len()){return false;}return name.slice(0,head.len())==head;}
+test "a part that says which side it is on is on that side" {
+    Patient p=grown_man(1750);int pairs=0;int lefts=0;
+    for(int k=0;k<12;k+=1){
+        List<Entry> all=p.system_(nth_system(k));
+        for(int i=0;i<all.len();i+=1){
+            Entry e=all[i];assert(named(e.system)!="");List<int> b=span_(e.shape);
+            if(b[5]<b[2]){continue;}                                           // nothing built
+            int mz=(b[2]+b[5])/2;
+            if(begins(e.name,"left ")){assert(e.side==1);assert(mz>0);lefts+=1;}
+            if(begins(e.name,"right ")){assert(e.side==-1);assert(mz<0);pairs+=1;}
+            if(e.side==1){assert(mz>0);}
+            if(e.side==-1){assert(mz<0);}
+        }
+    }
+    assert(lefts>30&&pairs>30);                                                // and it really did look at the paired parts
+    // The unpaired organs, which carry no side of their own, against the convention the paired ones just fixed.
+    List<int> li=span_(shape_named(p,"liver"));List<int> sp=span_(shape_named(p,"spleen"));
+    List<int> ap=span_(shape_named(p,"appendix"));List<int> he=span_(shape_named(p,"heart muscle"));
+    assert((li[2]+li[5])/2<0);                                                 // the liver lies to the right
+    assert((sp[2]+sp[5])/2>0);                                                 // the spleen to the left
+    assert((ap[2]+ap[5])/2<0);                                                 // the appendix low on the right
+    assert(he[5]>-he[2]);                                                      // and the heart reaches further left than right
+    List<int> lu=span_(shape_named(p,"left lung, lower lobe"));List<int> ru=span_(shape_named(p,"right lung, lower lobe"));
+    assert((lu[2]+lu[5])/2>0&&(ru[2]+ru[5])/2<0);                              // the lungs on the sides they are named for
+}
+// A part by name, which must be there: a missing one would come back as an empty solid and fail some later assertion
+// about where it lies, which reads as the body being wrong rather than the name.
+Solid shape_named(Patient p,string name){
+    if(let e=p.part_named(name)){if(named(e.system)!=""){return e.shape;}}
+    assert(false);return solid(0,BONE);
+}
