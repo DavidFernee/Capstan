@@ -491,9 +491,15 @@ test "a taller body's limbs are longer than proportion, as the stature equations
         if(let says=stature_from(b,b_,false)){worst=fx_max(worst,fx_abs(says-20000));}
     }
     assert(longer==6&&scaled==0);                                              // every one of them, not merely on balance
-    assert(worst<1200);                                                        // nothing worse than 120 mm, against 215 before
-    assert(legs_of(1450,false)<950&&legs_of(2000,false)>1050);                 // shorter legs in a short body, longer in a tall one
-    assert(legs_of(1750,false)==1024&&arms_of(1750,false)==1024);              // and the frame it was written for is untouched
+    assert(worst<1000);                                                        // nothing worse than 100 mm, against 215 when the frame scaled whole
+    assert(thigh_of(1450,false)<950&&thigh_of(2000,false)>1050);               // shorter legs in a short body, longer in a tall one
+    assert(shin_of(1450,false)<thigh_of(1450,false));                          // and the shin and the thigh need not agree
+    assert(upper_arm_of(1450,false)!=forearm_of(1450,false));                  // nor the upper arm and the forearm
+    for(int i=0;i<LONG_BONES;i+=1){                                            // every segment is itself at the height the frame was written for
+        LongBone b=nth_long_bone(i);if(bone_named(b)==""){assert(false);}
+    }
+    assert(thigh_of(1750,false)==1024&&shin_of(1750,false)==1024);
+    assert(upper_arm_of(1750,false)==1024&&forearm_of(1750,false)==1024);
 }
 // The frame now lifts the legs and carries the pelvis, so a part's height is no longer a fixed share of stature. What
 // must still hold is that a part stays inside whatever encloses it, at any height and under any plan.

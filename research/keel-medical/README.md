@@ -238,29 +238,33 @@ a bone's length was proportional to stature and its line passed through the orig
 read the other way, have intercepts of 116 to 312 millimetres: a taller person's limb bones are longer than proportion,
 not merely scaled. The agreement fell away on both sides, to 156 mm at 2000 mm.
 
-![read-back error against stature, before and after](scaling.png)
+![read-back error against stature, scaled whole, one scale a limb, and one a segment](scaling.png)
 
-So limb length is now affine in stature instead. The factor comes from the equations themselves — for each bone, the
-length the equation asks for at that stature over the length a plain scaling from 1750 mm would give, averaged over the
-bones of that limb — so it is 1 at 1750 mm by construction and nothing at that height moved. The tibia is left out of
-the average, as it is left out everywhere here. `at_()` in `form/atlas.cap` carries it: below the pelvis a height is
-multiplied by the factor, the pelvis is carried whole (its own shape is not a limb's length, and stretching it took the
-arch out of its band), and the trunk makes up the rest so that the top of the head stays where it was. The arms, which
-hang free, are stretched about the shoulder afterwards.
+So limb length is now affine in stature instead, and each segment follows its own bone. The factor comes from the
+equations themselves — for a bone, the length its equation asks for at that stature over the length a plain scaling from
+1750 mm would give — so it is 1 at 1750 mm by construction and nothing at that height moved. The tibia is left out,
+as it is left out everywhere here: the shin follows the fibula, and falls back to the femur for a woman, for whom there
+is no fibula equation here. `lifted()` in `form/atlas.cap` carries the legs in four zones: the shin to the knee by the
+shin's own factor, the thigh from knee to hip by the thigh's, the pelvis whole (its own shape is not a limb's length,
+and stretching it took the arch out of its band), and the trunk making up the rest so that the top of the head stays
+where it was. The arms, which hang free, are stretched about the shoulder and then about the elbow afterwards, each by
+its own factor divided by the trunk's, since `lifted()` has already carried them with the trunk.
 
 | excluding the tibia | inside one standard error | worst |
 |---|---|---|
 | scaled whole | 34 % | 156 mm |
-| limbs affine in stature | **59 %** | **118 mm** |
+| one scale a limb | 59 % | 118 mm |
+| one a segment | **66 %** | **93 mm** |
 
-Per bone, the worst across the range falls from 137 to 80 mm at the femur, 125 to 12 at the fibula, 118 to 66 at the
-ulna, 156 to 98 at the radius and 215 to 111 at the tibia. The humerus barely moves, 130 to 118, and that is the limit
-of the method: one factor serves a whole limb, and the bones of a limb have their own slopes — 3.08 for the humerus,
-3.78 for the radius, 3.70 for the ulna — so no single scale can satisfy all three. Scaling each bone on its own would
-need its joints to move with it and is not done. The disagreement is reduced, not gone, and a body far from 1750 mm is
-still not a thing to measure.
+Per bone, the worst across the range falls from 137 to 80 mm at the femur, 125 to 3 at the fibula, 215 to 95 at the
+tibia and 156 to 93 at the radius. The humerus is the one the second step was for: one factor could not serve a whole
+arm, because its bones have their own slopes — 3.08 for the humerus, 3.78 for the radius, 3.70 for the ulna — and it
+stayed at 118 mm; with the upper arm scaled on its own it falls to 23 mm. The ulna goes the other way, 66 to 75 mm, and
+that is where the method now stops: the radius and the ulna lie side by side in one forearm, so they must share a
+factor whatever their equations say, and the two cannot both be satisfied. What is left is a disagreement between the
+equations rather than between the model and any one of them.
 
-The arch below the pubic bones holds at every height: 694 to 750 thousandths for one build and 1125 to 1173 for the
+The arch below the pubic bones holds at every height: 694 to 772 thousandths for one build and 1121 to 1173 for the
 other, inside their published bands at all twelve statures, with a test over the range.
 
 Three warnings belong with the numbers rather than in a footnote. The equations are of one time and place — the men's

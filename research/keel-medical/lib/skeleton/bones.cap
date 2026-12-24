@@ -168,16 +168,24 @@ export Atlas skeleton_of(int tall){return built_to(tall,male_plan());}
 // it, the set of the hips — and none of that is here. It is enough to tell two builds apart in a picture, and not enough
 // for anything that turns on a measurement.
 export Atlas built_to(int tall,Plan p){
-    Atlas a=atlas_built(tall,legs_of(tall,reads_female(p)));skull_(a);for(int i=0;i<SPINE;i+=1){vertebra(a,i);if(i>0){disc(a,i);}}sacrum_of(a,p);sternum(a);
+    Atlas a=atlas_built(tall,thigh_of(tall,reads_female(p)),shin_of(tall,reads_female(p)));skull_(a);for(int i=0;i<SPINE;i+=1){vertebra(a,i);if(i>0){disc(a,i);}}sacrum_of(a,p);sternum(a);
     for(int q=1;q>=-1;q-=2){for(int i=0;i<12;i+=1){rib(a,i,q);}arm(a,q);leg(a,q,p);}
-    // The arms hang free, so their length is set after the fact: stretched about the shoulder, which the frame's own
-    // lifting has already moved. Nothing else of the body changes with them.
-    int arms=arms_of(tall,reads_female(p));
-    if(arms!=1024){
-        int sh=a.at_(0,ARM_HIGH,0).y;int wide=a.at_(0,0,172).z/10;
+    // The arms hang free, so their lengths are set after the fact. The upper arm is stretched about the shoulder, which
+    // the frame's own lifting has already moved; the forearm and the hand are then carried to where the elbow has gone
+    // and stretched about it. Each follows its own bones, as the thigh and the shin do.
+    // The lifting of the legs stretches or squeezes the trunk to keep the stature, and an arm, being above the pelvis,
+    // has already gone with it. So each arm's own factor is set against that, not against the body as a whole.
+    int trunk=(a.lifted(1600)-a.lifted(1200))*1024/400;
+    int upper=upper_arm_of(tall,reads_female(p))*1024/fx_max(trunk,1);
+    int fore=forearm_of(tall,reads_female(p))*1024/fx_max(trunk,1);
+    if(upper!=1024||fore!=1024){
+        int sh=a.at_(0,ARM_HIGH,0).y;int el=a.at_(0,ELBOW_HIGH,0).y;int wide=a.at_(0,0,172).z/10;
+        int moved=sh+(((el-sh)*upper)>>10)-el;                                  // how far the elbow goes with the upper arm
         for(int i=0;i<a.many();i+=1){
             Entry e=a.parts[i];List<int> b=span_(e.shape);int my=(b[1]+b[4])/2;int mz=(b[2]+b[5])/2;
-            if(my<sh/10&&fx_abs(mz)>wide){a.parts[i].shape=stretched(e.shape,spot(0,sh,0),1024,arms,1024);}
+            if(fx_abs(mz)<=wide||my>=sh/10){continue;}                        // not of an arm
+            if(my*10>=el){a.parts[i].shape=stretched(e.shape,spot(0,sh,0),1024,upper,1024);}
+            else{a.parts[i].shape=stretched(moved_(e.shape,spot(0,moved,0)),spot(0,el+moved,0),1024,fore,1024);}
         }
     }
     int narrow=1000-fx_clamp(p.frame,0,1000);                                 // how far from the broader-shouldered build
