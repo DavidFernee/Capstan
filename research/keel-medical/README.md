@@ -228,8 +228,10 @@ fixing:
   this radius, which is about what a forearm does, so the two equations disagree with each other at this stature, not
   only with the bone.
 
-Read against the women's equations the same skeleton comes back 51 mm short at the femur, which says what it should: the
-limbs here do not change their proportions with the plan, and by these equations they ought to. That is not done.
+That table is the body built to the men's ranges. Built to the women's, the same stature, the femur reads back 32 mm
+short, and the whole of that 32 is this bone's own error carried through: the bone is 13 mm shorter than the women's
+equation asks for, and that equation turns a millimetre of femur into 2.47 of stature. Nothing is left over for the
+plan. The next section is how that came about.
 
 ### Built at another height
 
@@ -238,7 +240,7 @@ a bone's length was proportional to stature and its line passed through the orig
 read the other way, have intercepts of 116 to 312 millimetres: a taller person's limb bones are longer than proportion,
 not merely scaled. The agreement fell away on both sides, to 156 mm at 2000 mm.
 
-![read-back error against stature, scaled whole, one scale a limb, and one a segment](scaling.png)
+![read-back error against stature: three ways of scaling the frame across, the two plans down](scaling.png)
 
 So limb length is now affine in stature instead, and each segment follows its own bone. The factor comes from the
 equations themselves — for a bone, the length its equation asks for at that stature over the length a plain scaling from
@@ -254,17 +256,51 @@ its own factor divided by the trunk's, since `lifted()` has already carried them
 |---|---|---|
 | scaled whole | 34 % | 156 mm |
 | one scale a limb | 59 % | 118 mm |
-| one a segment | **66 %** | **93 mm** |
+| one a segment | 66 % | 93 mm |
+| and anchored to the man at 1750 mm | **69 %** | **78 mm** |
 
 Per bone, the worst across the range falls from 137 to 80 mm at the femur, 125 to 3 at the fibula, 215 to 95 at the
 tibia and 156 to 93 at the radius. The humerus is the one the second step was for: one factor could not serve a whole
 arm, because its bones have their own slopes — 3.08 for the humerus, 3.78 for the radius, 3.70 for the ulna — and it
 stayed at 118 mm; with the upper arm scaled on its own it falls to 23 mm. The ulna goes the other way, 66 to 75 mm, and
-that is where the method now stops: the radius and the ulna lie side by side in one forearm, so they must share a
-factor whatever their equations say, and the two cannot both be satisfied. What is left is a disagreement between the
-equations rather than between the model and any one of them.
+that is where this part of the method stops: the radius and the ulna lie side by side in one forearm, so they must share
+a factor whatever their equations say, and the two cannot both be satisfied. What is left there is a disagreement
+between the equations rather than between the model and either of them.
 
-The arch below the pubic bones holds at every height: 694 to 772 thousandths for one build and 1121 to 1173 for the
+### The last step, and the one the arithmetic hid
+
+The three steps above each divide a bone's wanted length by what that same plan's equation asks for at 1750 mm. That
+makes every factor exactly 1 at 1750 mm — for both plans — and so a woman and a man built to the same stature came out
+with limbs of exactly the same length, differing only in the pelvis and the girdles. The agreement at 1750 mm was not
+evidence of anything; it was the normalisation.
+
+The base skeleton is one body: a man's, at 1750 mm. So the denominator should be his, whoever is being built. With that
+one change — `bone_for(b, 17500, false)` in `ratio_for` — a man at 1750 mm still does not move, and a woman's limbs are
+scaled from his by however much the two sets of equations differ. At 1750 mm they differ by 12 mm of femur, hers the
+longer. Her read-back, excluding the tibia, goes from 62 % to 69 % inside one standard error and her worst from 93 to
+78 mm; his is untouched, as it must be. Her femur at 1750 mm goes from 51 mm short to 32, and what remains is the base
+skeleton's own error, as the section above sets out.
+
+Reading these equations that way needs care, and the direction is worth checking against something that is not a
+regression at all, because they were fitted the other way round — stature on bone, not bone on stature — and inverting a
+least-squares line is not what it is for. Two stature-matched sources agree with it:
+
+- **ANSUR II**, 4082 men and 1986 women of the US Army measured in 2012, gives median trochanterion heights of 89.9 cm
+  for men and 84.4 cm for women against median statures of 175.5 and 162.6 cm, so trunk-plus-head is 48.8 % of stature
+  in the men and 48.1 % in the women — the women's legs relatively the longer by 0.7 % of stature, which is 12 mm at
+  1750 mm. That is the same direction as the two equations and nearly the same size, from direct measurement of 6068
+  people.
+- **A stature-matched comparison** of men and women over 170 to 179 cm (Japanese sample, 1989) reports the lower limb
+  longer in the women and no sex difference in the upper limb.
+
+The contrary finding — that women have relatively shorter legs — is real but is a comparison at each sex's own mean
+stature, where the women are 13 cm shorter overall; within a sex, taller people have relatively longer legs, and that
+allometry is doing the work. What this library needs is the stature-matched comparison, which is the one that agrees.
+The upper limb is the weaker case: ANSUR II is silent on it here and the Japanese sample found no difference, while the
+equations give the women the longer radius and ulna. That shows in the figure, where her forearm bones end further from
+the line than her femur does.
+
+The arch below the pubic bones holds at every height: 694 to 772 thousandths for one build and 1117 to 1166 for the
 other, inside their published bands at all twelve statures, with a test over the range.
 
 Three warnings belong with the numbers rather than in a footnote. The equations are of one time and place — the men's
@@ -352,4 +388,13 @@ Nothing here says what a spot is. It says where it is, how big it was, and wheth
 - Haemoglobin: S. Prahl, <https://omlc.org/spectra/hemoglobin/summary.html>. Bilirubin: <https://omlc.org/classroom/ece532/class3/bilirubin.html>.
 - Scattering: S. L. Jacques, *Phys. Med. Biol.* 58 (2013) R37, Table 2.
 - Melanin and bloodless tissue: *J. Biomed. Opt.* 25 (2020) 085003, Table 1.
+- Long bones and stature: M. Trotter and G. C. Gleser, *Estimation of stature from long bones of American Whites and
+  Negroes*, *Am. J. Phys. Anthropol.* 10 (1952) 463, table 13. The tibia protocol: R. L. Jantz, D. R. Hunt and L. Meadows,
+  *Am. J. Phys. Anthropol.* 97 (1995) 1.
+- The direction of the sex difference in limb proportion, checked at matched stature against something that is not a
+  regression: ANSUR II, C. C. Gordon and others, *2012 Anthropometric Survey of U.S. Army Personnel*, NATICK/TR-15/007,
+  4082 men and 1986 women (the medians used here are the published summary statistics for stature and trochanterion
+  height); and K. Kato, T. Yajima, M. Kouchi and H. Hoshi, *Sex Difference in Somatometry Viewed from a Comparison of
+  Similarly Tall Men and Women*, *J. Anthropol. Soc. Nippon* 97 (1989) 81, which matched men and women over 170 to
+  179 cm.
 - Methods are credited at the head of each file that uses them.

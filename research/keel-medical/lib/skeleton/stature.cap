@@ -91,15 +91,18 @@ int fat_(List<int> l,int o,int end){
 }
 
 // How much longer than a plain scaling one bone should be at this stature, in 1024ths. It comes from the equations
-// above and nowhere else: the length the equation asks for at this stature, over the length a plain scaling from
-// 1750 mm would give. 1024 at 1750 mm by construction, so a body built there does not move.
+// above and nowhere else: the length this plan's equation asks for at this stature, over the length a plain scaling
+// of the base skeleton would give. The base skeleton is a man's at 1750 mm, so the denominator is always the men's
+// equation there: a man built at 1750 mm does not move, and a woman's limbs differ from his at every stature,
+// including that one, by as much as the two equations differ. Read at one stature these equations say a woman's
+// femur is the longer, which is the way round that stature-matched measurement finds too (see the README).
 // tall is in millimetres here, as the atlas counts, not in the tenths the equations take.
 // A segment of a limb follows its own bone: a thigh the femur, a shin the fibula, an upper arm the humerus, a forearm
 // its two bones together. One scale for a whole limb cannot suit bones whose lines have their own slopes.
 int? ratio_for(LongBone b,int tall,bool woman){
     int t=fx_clamp(tall*10,13000,22000);
     if(let want=bone_for(b,t,woman)){
-        if(let at_usual=bone_for(b,17500,woman)){
+        if(let at_usual=bone_for(b,17500,false)){
             int plain=at_usual*t/17500;
             if(plain>0){return fx_clamp(want*1024/plain,700,1500);}
         }

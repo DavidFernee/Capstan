@@ -363,7 +363,21 @@ test "the build widens the pelvis and narrows the shoulders, and the legs go wit
     assert(cf[5]<cm[5]);
     List<int> fm=span_(named_shape(m,"left femur"));List<int> ff=span_(named_shape(f,"left femur"));
     assert((ff[2]+ff[5])/2>(fm[2]+fm[5])/2);                                   // the thigh bone is carried out with its joint
-    assert(fx_abs((ff[4]-ff[1])-(fm[4]-fm[1]))<=4);                            // and is the length it was
+    // The base skeleton is a man's at 1750 mm, so a woman's limbs are scaled from his by the two sets of equations.
+    // Read at one stature those equations make her femur the longer, by 12 mm at 1750 mm; the bone built here grows by
+    // less than that because its head sits in the pelvis, which is carried whole. It must grow, and not by more.
+    int grew=(ff[4]-ff[1])-(fm[4]-fm[1]);                                      // millimetres, as span_ counts
+    assert(grew>3&&grew<=13);
+}
+test "a woman's thigh is scaled from the man's by the difference between the two sets of equations" {
+    assert(thigh_of(1750,false)==1024);                                        // the base skeleton is his, and does not move
+    assert(thigh_of(1750,true)>1024);                                          // hers is read from her own equation against his
+    if(let his=bone_for(nth_long_bone(0),17500,false)){
+        if(let hers=bone_for(nth_long_bone(0),17500,true)){
+            assert(hers>his);                                                  // 489 against 477 tenths of a millimetre
+            assert(fx_abs(thigh_of(1750,true)-hers*1024/his)<=1);              // and that ratio is what the thigh carries
+        } else {assert(false);}
+    } else {assert(false);}
 }
 Solid named_shape(Patient p,string name){if(let e=p.part_named(name)){if(named(e.system)!=""){return e.shape;}}return solid(0,BONE);}
 // The arch below the pubic bones, measured from the bone the library actually builds rather than from the number asked
