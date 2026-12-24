@@ -2,7 +2,9 @@
 bool sound_(int v){return v>=0&&v<=FULL;}
 int end_of(int i){if(i==0){return 0;}if(i==1){return 1;}if(i==2){return Q_ONE/1000;}if(i==3){return Q_ONE;}if(i==4){return q_int(80);}return q_int(1000000);}
 int all_canvas(int a,int b,int c){int bad=0;if(!sound_(cloth_bears(a,b,c))){bad+=1;}if(!sound_(wind_presses(a,b,c))){bad+=1;}if(!sound_(belly_curve(a,b))){bad+=1;}if(!sound_(canvas_pulls(a,belly_curve(b,c)))){bad+=1;}if(!sound_(corner_pulls(a,b))){bad+=1;}
-    int s=slit_leaves(a,b);if(s<0||s>Q_ONE){bad+=1;}int m=weather_leaves(a);if(m<0||m>Q_ONE){bad+=1;}if(!sound_(seam_bears(a,b,c))){bad+=1;}if(!sound_(splits_in(a,b,c,belly_curve(b,a)))){bad+=1;}return bad;}
+    int s=slit_leaves(a,b);if(s<0||s>Q_ONE){bad+=1;}int m=weather_leaves(a);if(m<0||m>Q_ONE){bad+=1;}if(!sound_(seam_bears(a,b,c))){bad+=1;}if(!sound_(splits_in(a,b,c,belly_curve(b,a)))){bad+=1;}if(!sound_(flap_speed(a,b))){bad+=1;}if(!sound_(flap_beats(a,b))){bad+=1;}if(!sound_(cloth_stiff(a,b,c))){bad+=1;}if(!sound_(snap_pull(a,b,c))){bad+=1;}if(!sound_(flogs_in(a,b,c,a))){bad+=1;}return bad;}
+int threads_of(int i){if(i==0){return 1570515;}if(i==1){return 1299385;}return 1068100;}      // g/m2 along the pull, and kN/m, in ten thousandths: T3 warp, T3 weft, T4 warp, T4 weft
+int bore_(int i){if(i==0){return 262453;}if(i==1){return 249434;}if(i==2){return 212075;}return 240943;}
 int knots_of(int metres_a_second){return q_mul(metres_a_second,qn(3600,1852));}
 int main(){List<Tainted> words_=args(1,8,16);if(words_.len()==1){int n=1000;if(words_[0]=="long"){n=100000;}int x=0;for(int i=0;i<n;i+=1){x+=all_canvas(q_int(1+i%500),qn(1+i%90,10),qn(1+i%7,100));}if(x!=0){return 1;}return 0;}
     Proof t=proof();int half_=Q_ONE/2;int air=qn(1225,1000);int linen=cloth_bears(q_int(590),half_,LINEN_THREAD);
@@ -14,6 +16,12 @@ int main(){List<Tainted> words_=args(1,8,16);if(words_.len()==1){int n=1000;if(w
     t.close_to(weather_leaves(q_int(4)),qn(107,133),100,"left after 4 months' weather, as measured");t.close_to(weather_leaves(q_int(12)),qn(50,133),100,"and after 12");
     bool falls=true;int was=Q_ONE+1;for(int i=0;i<40;i+=1){int v=weather_leaves(qn(i,3));if(v>was){falls=false;}was=v;}t.that(falls,"more weather never makes it stronger");
     t.close_to(seam_bears(q_int(100),q_int(300),q_int(2)),q_int(60),100,"twine of 100 N, 300 stitches a metre in two rows, kN/m");
+    // Four pulls to breaking that were found after cloth_bears was written, which was not changed for them. Threads shared out by count; strips 53 mm wide.
+    int worst=0;int all_out=0;for(int i=0;i<4;i+=1){int threads=threads_of(i);int says=cloth_bears(qn(threads,10000),Q_ONE,LINEN_THREAD);int is_=qn(bore_(i),10000);int out_=q_div(says-is_,is_);worst=q_max(worst,q_abs(out_));all_out+=q_abs(out_);println($"NOTE: linen of {threads/10000} g/m2 along the pull bore {q_to(is_,10)} tenths of a kN/m; the rule says {q_to(says,10)}");}
+    println($"NOTE: out by {q_to(all_out/4,100)}% on average, {q_to(worst,100)}% at the worst");t.that(worst<Q_ONE/4,"four linen canvases pulled apart: the rule is within a quarter of every one");
+    int stiff=cloth_stiff(q_int(590),half_,LINEN_STIFFENS);t.close_to(stiff,qn(1193076142,1000000),200,"stiffness of 590 g/m2 linen, threads straight, kN/m");int edge_=flap_speed(qn(9260000,1000000),SWING_USUAL);t.close_to(edge_,qn(5818230,1000000),200,"loose edge in 18 knots, m/s");
+    int snap=snap_pull(edge_,stiff,q_int(590));t.close_to(snap,qn(4881474,1000000),300,"the most that one snap pulls, kN/m");t.close_to(flogs_in(snap,stiff,q_int(590),SWING_USUAL),qn(9260000,1000000),300,"and backwards, to the wind, m/s");
+    t.close_to(flap_beats(q_int(15),q_int(4)),qn(1987500,1000000),200,"beats a second, 4 m deep in 15 m/s");t.that(snap>10*pull,"a snap pulls more than ten times what the same wind does steadily");
     int bad=0;for(int i=0;i<6;i+=1){for(int j=0;j<6;j+=1){for(int k=0;k<6;k+=1){bad+=all_canvas(end_of(i),end_of(j),end_of(k));}}}t.that(bad==0,"every formula at 216 sets of extreme arguments stays between nought and its limit");
     t.that(belly_curve(q_int(4),0)==FULL&&splits_in(linen,air,SQUARE_SAIL,FULL)<Q_ONE,"a sail drawn quite flat would split in any breath of wind: no cloth can stay flat");
     // HMS Victory's fore topsail, 1805: 8.5 N for each warp thread and 21.6 threads a centimetre (https://www.researchgate.net/publication/242414208), its linen now some 30% as strong as
@@ -26,4 +34,7 @@ int main(){List<Tainted> words_=args(1,8,16);if(words_.len()==1){int n=1000;if(w
         int whole_=splits_in(left_,air,SQUARE_SAIL,curve);int one_=splits_in(q_div(left_,more_),air,SQUARE_SAIL,curve);int four_=splits_in(q_div(4*left_,more_),air,SQUARE_SAIL,curve);
         int a=splits_in(q_mul(left_,slit_leaves(qn(1,10),SLIT_OWN)),air,SQUARE_SAIL,curve);int b=splits_in(q_mul(left_,slit_leaves(qn(3,10),SLIT_OWN)),air,SQUARE_SAIL,curve);
         println($"NOTE: after {months} months of weather | {q_to(knots_of(whole_),1)} | {q_to(knots_of(one_),1)} | {q_to(knots_of(four_),1)} | {q_to(knots_of(a),1)} | {q_to(knots_of(b),1)}");}
+    println("NOTE: least wind, knots, in which one snap could split it | usual swing | most | usual, slit 100 mm | slit 300 mm");
+    for(int k=0;k<4;k+=1){int months=4*k;if(k==2){months=9;}int left_=q_mul(linen,weather_leaves(q_int(months)));
+        println($"NOTE: after {months} months of weather | {q_to(knots_of(flogs_in(left_,stiff,q_int(590),SWING_USUAL)),1)} | {q_to(knots_of(flogs_in(left_,stiff,q_int(590),SWING_MOST)),1)} | {q_to(knots_of(flogs_in(q_mul(left_,slit_leaves(qn(1,10),SLIT_OWN)),stiff,q_int(590),SWING_USUAL)),1)} | {q_to(knots_of(flogs_in(q_mul(left_,slit_leaves(qn(3,10),SLIT_OWN)),stiff,q_int(590),SWING_USUAL)),1)}");}
     return t.close();}

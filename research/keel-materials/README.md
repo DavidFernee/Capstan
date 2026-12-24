@@ -23,14 +23,14 @@ jarrah.sheet()                                                      // every fig
 
 ## Stage 2: the materials (`lib/stuffs.cap`, `lib/timbers.cap`, `lib/makings.cap`, `lib/origins.cap`)
 
-A hundred and eighteen: forty-two timbers; twenty metals; stone, brick, mortar, concrete, glass and ice; plastics, fibreglass, cork and rubbers; leather, wool, cotton and flax canvas, seven ropes and six plant fibres; and six kinds of ground. [`FIGURES.md`](FIGURES.md) lists every figure, its source and what is missing: **1194 published, 318 ASSUMED, 1031 missing**.
+A hundred and eighteen: forty-two timbers; twenty metals; stone, brick, mortar, concrete, glass and ice; plastics, fibreglass, cork and rubbers; leather, wool, cotton and flax canvas, seven ropes and six plant fibres; and six kinds of ground. [`FIGURES.md`](FIGURES.md) lists every figure, its source and what is missing: **1195 published, 318 ASSUMED, 1030 missing**.
 
 **What counts as published.** Only a figure whose page was opened for this work, or whose table was seen in a search engine's extract, which its source then says. Many of the metals' are of the second sort, from makers' and property sites. Figures believed to be in a standard or handbook that nobody opened are ASSUMED, name the book, and say "to be checked".
 
 - **Well sourced:** the timbers' density, bending, stiffness, crushing and hardness, green and dry (but Huon pine green); the four rocks, measured by the US Bureau of Mines, with one standard deviation either side; glass; lead, and most of mild steel, bronze, copper and aluminium; concrete; friction angle and density of most ground; manila and hemp rope.
 - **Guesses put to the test.** Shear and strength across the grain were guessed from density for most timbers. 54 of those guesses have now been replaced by the Wood Handbook's measured figures, and were out by 13% on average in shear, 18% in crushing and 13% in pulling across the grain, 41% at the worst, and not much more often high than low. That is what to expect of the ones that are left.
 - **Pulled along the grain,** clear timber was guessed to bear what it bears bent. The Wood Handbook has 24 species pulled apart green, and the guess was 43% too low for them on average. The library now takes 1.80 times the bending strength, and a range from the least to the most. Leaving each species out in turn, the rule misses it by 18% on average and 47% at the worst; Baltic pine, measured by others, by 9%. This is for clear straight pieces: for a real board use `real_pulled`, below.
-- **Mostly assumed:** brick but for its density and class, and canvas, which rests on one line of a Bureau of Standards table of 1924. Flax canvas is worked out from its thread. For any cloth whose weight is known, use `lib/canvas.cap`.
+- **Mostly assumed:** brick but for its density and class, and canvas, which rests on one line of a Bureau of Standards table of 1924. Flax canvas is measured by width, on a thickness that is assumed. For any cloth whose weight is known, use `lib/canvas.cap`.
 - **Brick** is now guessed as the soft brick it is. Its bending strength and toughness had been those of brick three times as strong, and came down from 3.2 to 1.1 MPa and from 1.0 to 0.6 MPa root m. Bending is 1.29 times its strength in tension, a measured average; toughness comes from the energy that cracks brick (`crack_tough` in `lib/force.cap`), but that was measured on stronger brick and is taken down in proportion. Its stiffness is still that of a stronger brick, so all this is ASSUMED, and wants a test of old, soft brick.
 - **Leather** had been taken three times too stiff: 300 MPa, against 94 to 100 measured on vegetable-tanned cow hide. Other hides, tanned otherwise, will differ.
 - **Slate** pulled apart and crushed are from a property site's table of typical stone, not from the slates whose bending and stiffness are here; that table's own slate is about a quarter as stiff. Taken the same wet as dry, like the other stones, though slate bent wet loses a third.
@@ -212,13 +212,26 @@ Cloth is reckoned by weight and width, as sailmakers and mills do, not by thickn
 | 9 months | 165 | 26 | 53 | 66 |
 | 12 months | 158 | 25 | 51 | 63 |
 
-So by this reckoning steady wind does not split a sound sail in its middle: it fails first at its corners, which is why they are patched. Sails that blow out are flogging, chafed, badly aged or already torn, and **flogging is not here**.
+So by this reckoning steady wind does not split a sound sail in its middle: it fails first at its corners, which is why they are patched. Sails that blow out are flogging, chafed, badly aged or already torn.
 
-- **Tested once.** From figures seen in extracts, HMS *Victory*'s fore topsail bears [18.4 kN/m](https://www.researchgate.net/publication/242414208) now, at [some 30%](https://www.spectroscopyeurope.com/article/raman-spectroscopy-forensic-conservation-unique-marine-artefact-hms-victory-trafalgar-sail) of new strength, so about 61 when new. `cloth_bears` gives 55 for modern linen, 11% less. The two cloths' weights may differ, so that is agreement and no more.
+**Flogging.** A slack sail flaps like a flag, and each time it comes taut its edge has to stop its own weight at once. `flap_speed` gives the speed of the edge, `snap_pull` the most that one snap can pull, and `flogs_in` the least wind in which one snap could split it. For the same sail, in knots:
+
+| Weather it has had | Flapping as flags mostly do | As widely as any flag measured | With a 100 mm slit | With a 300 mm slit |
+|---|---|---|---|---|
+| None | 201 | 103 | 54 | 32 |
+| 4 months | 162 | 83 | 44 | 26 |
+| 9 months | 83 | 43 | 22 | 13 |
+| 12 months | 76 | 39 | 20 | 12 |
+
+In 18 knots one snap pulls up to 4.9 kN/m, against 0.27 for the same wind filling the sail: eighteen times as much. The slit columns are for the usual flapping. These are **the worst that one snap could do**, not what a sail usually suffers: all the edge's speed is taken to come along the cloth and to stop at once, and none of the give in the weave is allowed for. No measurement of a flogging sail was found to test it. The speed comes from [48 paper flags in a wind tunnel](https://arxiv.org/pdf/2602.06237), all heavier for their size than a sail. What thousands of snaps do is not here.
+
+- **Tested on four pulls.** [Two linen canvases](https://pmc.ncbi.nlm.nih.gov/articles/PMC12429563/), pulled to breaking along warp and weft, were found after `cloth_bears` was written, and it was not changed for them: it is out by 10% on average and 18% at the worst. They are artists' canvas, less than half as heavy as sailcloth. Their threads were shared out by count.
+- **And on a sail.** From figures seen in extracts, HMS *Victory*'s fore topsail bears [18.4 kN/m](https://www.researchgate.net/publication/242414208) now, at [some 30%](https://www.spectroscopyeurope.com/article/raman-spectroscopy-forensic-conservation-unique-marine-artefact-hms-victory-trafalgar-sail) of new strength, so about 61 when new. `cloth_bears` gives 55 for modern linen, 11% less. The two cloths' weights may differ, so that is agreement and no more.
 - **Measured:** the loss in weather, on untreated cotton duck in New Orleans; flax is taken to be the same. Months count only while the sail is out in it, day and night.
 - **ASSUMED:** the sail's size, 5 m by 4, its belly of 0.5 m, its cloth, the 50 mm at the corner ring, the four layers, and 1.2 for the wind's push. Ask her sailmaker.
 - **Slits** are set by one test of an airship's cloth, which is glued to a film. Loose canvas should do better.
-- **Left out:** flogging, chafe, wet, rot, ropes sewn to the edges, reef points, and any slant between the pull and the threads. The corner formula is for a stiff sheet, not cloth.
+- **Stiffness** is the average of those same four pulls, which run from 2.4 to 5.7 for each unit of weight. Warp is the slacker.
+- **Left out:** wear from flogging, chafe, wet, rot, ropes sewn to the edges, reef points, and any slant between the pull and the threads. The corner formula is for a stiff sheet, not cloth.
 
 ## Stage 5: marks to be drawn (`lib/marks.cap`), and a demonstration
 

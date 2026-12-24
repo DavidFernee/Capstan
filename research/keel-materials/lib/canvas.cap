@@ -1,6 +1,6 @@
 // Canvas and other cloth, spread and pulled: what a cloth bears by its weight, what the wind does to a sail or an awning, and what corners, slits, seams and
 // weather take away. Pulls are kN for each metre of cloth's width, the same as N for each millimetre; lengths metres; wind metres a second.
-// Any argument from 0 to 1,000,000 is safe. Steady wind only: a sail that flogs is struck far harder, and nothing here says how much.
+// Any argument from 0 to 1,000,000 is safe.
 // Needs real.cap, load.cap and change.cap.
 const int THOUSAND_=1854286438;                                           // ln 1,000
 
@@ -41,3 +41,22 @@ export int seam_bears(int thread,int stitches,int rows){return up(lg(thread)+lg(
 
 // The steady wind that brings a pull of so many kN/m to this curve: what splits the sail, or what it is safe in, by the pull given.
 export int splits_in(int bears,int density,int share,int curve){return up((LN_2+THOUSAND_+lg(bears)-lg(density)-lg(share)-lg(curve))/2);}
+
+// FLOGGING. A slack sail flaps like a flag, and each time it comes taut it has to stop its own weight at once.
+// How stiff a cloth is once its threads are straight, kN/m for each unit of stretch: by weight, as cloth_bears, from the last straight part of four pulls to breaking on two
+// linen canvases of 287 and 214 g/m2 (table 5 of https://pmc.ncbi.nlm.nih.gov/articles/PMC12429563/): 2.35, 5.31, 2.87 and 5.65, the greater along the weft. This is their average.
+// Before that point the threads are only straightening, and it gives far more easily.
+export const int LINEN_STIFFENS=1085640469;                               // 4.0443 kN/m for each g/m2 of thread along the pull
+export int cloth_stiff(int grams,int share,int thread){return cloth_bears(grams,share,thread);}
+// How fast the loose edge of flapping cloth goes, m/s, and how many times it goes to and fro in a second. MEASURED on 48 paper flags in a wind tunnel,
+// https://arxiv.org/pdf/2602.06237: twice the swing times the beats over the wind is 0.10 to 0.39, most over 0.20, and beats times length over wind 0.40 to 0.55, 0.53 for the one
+// it describes. ASSUMED for a sail, which is lighter for its size than any of them and is held by its corners.
+export const int SWING_USUAL=53687091;export const int SWING_MOST=104689828;   // 0.20 and 0.39
+export int flap_speed(int wind,int swing){return up(LN_PI+lg(wind)+lg(swing));}
+export int flap_beats(int wind,int long_){return up(lg(wind)+lg(qn(53,100))-lg(long_));}
+// The pull when cloth moving along itself at this speed is stopped by its edge, kN/m: speed times the square root of stiffness times weight, as for a bar struck on its end.
+// grams is all that has to be stopped, so a wet sail's is the greater. This is the MOST that one snap can do: it takes all of the edge's speed to be along the cloth,
+// all of it to come taut at once, and none of the give of the first straightening. Nobody's measurement of a flogging sail was found to set it against.
+export int snap_pull(int speed,int stiff,int grams){return up(lg(speed)+(lg(stiff)+lg(grams))/2-THOUSAND_);}
+// The least wind in which one such snap could split it.
+export int flogs_in(int bears,int stiff,int grams,int swing){return up(lg(bears)+THOUSAND_-(lg(stiff)+lg(grams))/2-LN_PI-lg(swing));}

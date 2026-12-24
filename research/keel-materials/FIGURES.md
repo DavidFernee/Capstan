@@ -2,7 +2,7 @@
 
 Printed by `programs/figures.cap`; `check.sh` fails if this file and the library differ. Do not edit it by hand.
 
-118 materials: 1194 figures published, 318 ASSUMED, 1031 MISSING.
+118 materials: 1195 figures published, 318 ASSUMED, 1030 MISSING.
 
 ## jarrah, timber
 
@@ -1939,9 +1939,10 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 ## flax canvas, fibre
 
 - dry, density: 668 kg/m3; ASSUMED: flax at 1,470 kg/m3, as much of it thread as in canvas
-- dry, strength in tension: 61.8 MPa; ASSUMED: cloth of 590 g/m2, half of it each way, of thread that bears 0.185 N/tex, on the thickness it would have at its density: canvas.cap
-- dry, stretch at breaking: 0.028 (ratio); ASSUMED: the least that good linen thread stretches; cloth stretches more, as its threads straighten, https://linen.sentiention.com/weave/standard-linen-yarn-tensile-specifications-for-weaving-preparation/ (seen in a search extract)
-- dry, MISSING: stiffness, Poisson's ratio, strength in shear, indentation hardness, fracture toughness, thermal expansion, thermal conductivity, specific heat
+- dry, stiffness: 1372.5 MPa (858 to 1887); ASSUMED: Canvas-Ground Interaction, 2025, table 5, two linen canvases of 287 and 214 g/m2, each pulled both ways, https://pmc.ncbi.nlm.nih.gov/articles/PMC12429563/, its last straight part, on that same thickness: it gives far more easily until its threads are straight
+- dry, strength in tension: 66.5 MPa (58 to 75); ASSUMED: Canvas-Ground Interaction, 2025, table 5, two linen canvases of 287 and 214 g/m2, each pulled both ways, https://pmc.ncbi.nlm.nih.gov/articles/PMC12429563/, on the thickness they would have at 668 kg/m3
+- dry, stretch at breaking: 0.1554 (ratio) (0.0408 to 0.27); Canvas-Ground Interaction, 2025, table 5, two linen canvases of 287 and 214 g/m2, each pulled both ways, https://pmc.ncbi.nlm.nih.gov/articles/PMC12429563/, at the greatest pull: 4 to 6% along the weft, 16 to 27% along the warp
+- dry, MISSING: Poisson's ratio, strength in shear, indentation hardness, fracture toughness, thermal expansion, thermal conductivity, specific heat
 
 ## hemp fibre, fibre
 
