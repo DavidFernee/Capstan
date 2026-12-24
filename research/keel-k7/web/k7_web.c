@@ -9,6 +9,8 @@ API int w_context(void){EmscriptenWebGLContextAttributes a;emscripten_webgl_init
     cx=emscripten_webgl_create_context("#gl",&a);if(cx<=0)return K7_E_DEVICE;emscripten_webgl_make_context_current(cx);/* Every target is half-float. iPhones offer those and no wider, under a name of their own. */
     int wide=emscripten_webgl_enable_extension(cx,"EXT_color_buffer_float"),half=emscripten_webgl_enable_extension(cx,"EXT_color_buffer_half_float");return wide||half?K7_OK:K7_E_DEVICE;}
 API int w_ask(int tier,int i){if(!i)emscripten_webgl_enable_extension(cx,"KHR_parallel_shader_compile");return k7_dev_ask(tier,i);}
+API void w_upto(int k){k7_dev_upto(k);}
+API int w_sky(void){return k7_dev_sky();}
 API int w_asked(int i){return k7_dev_asked(i);}
 API int w_open(int tier){int r=k7_dev_open(tier,1);if(!r&&S<0)S=k7_session_open(K7_R_UPLOAD|K7_R_TARGET|K7_R_SUBMIT,1100ull<<20);return r;}
 API void w_lost(void){k7_dev_forget();target=0;}
