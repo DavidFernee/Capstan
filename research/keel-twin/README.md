@@ -84,7 +84,7 @@ Outward shape and ordinary level flight only, from published figures; [SCOPE.md]
 
 ## Horses
 
-Grown from breed, age and size: see [HORSES.md](HORSES.md).
+Grown from breed, age and size: see [HORSES.md](HORSES.md). The remount depot they stand in: [DEPOT.md](DEPOT.md).
 
 ## The twin on trial
 
