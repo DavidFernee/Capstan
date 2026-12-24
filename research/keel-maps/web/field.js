@@ -179,7 +179,7 @@ function hear() {
       case 5: play('hoof', .8, 0, 0, 0, .8); play('leather', .5); break; case 6: play('blown', .5); play('leather', .4); sound.land = true; break; case 7: play('neigh', .2 + .8 * v, side); play('hoof', v, side, .15, 1, .7); break; case 8: play('irons', .3); play('leather', .45); break;
       case 9: play('call', .5, -.2, .6, 'forward'); break; case 12: play('call', .5, -.25, 0, 'trot'); break; case 13: play('call', .55, -.25, 0, 'gallop'); break; case 14: play('call', .7, -.25, 0, 'charge'); play('call', .7, -.25, 2.4, 'charge'); break;
       case 10: play('snort', .12 + .6 * Math.min(1, 6 / Math.max(d, 4)), side); break; case 11: play(Math.random() < .25 ? 'rico' : 'crack', .3 + Math.random() * .4, Math.random() * 1.8 - .9); break;
-      case 15: play(['coo', 'yell', 'yell', 'word', 'word'][Math.random() * 5 | 0], .16 + 1.05 * Math.min(1, 9 / Math.max(d, 5)), side); break; case 19: play('trooper', 1.1); break; case 18: play('sergeant', 1.6, side); break; case 16: play('neigh', .06 + .5 * Math.min(1, 8 / Math.max(d, 6)), side); break; case 17: play('far', .12 + Math.random() * .22, side); break;
+      case 15: play(['coo', 'yell', 'yell', 'word', 'word'][Math.random() * 5 | 0], .16 + 1.05 * Math.min(1, 9 / Math.max(d, 5)), side); break; case 19: play('trooper', 1.1); break; case 20: play('major', 1.2 * Math.min(1, 5 / Math.max(d, 4)), side); break; case 21: play('orders', 1.2 * Math.min(1, 5 / Math.max(d, 4)), side); break; case 18: play('sergeant', 1.6, side); break; case 16: play('neigh', .06 + .5 * Math.min(1, 8 / Math.max(d, 6)), side); break; case 17: play('far', .12 + Math.random() * .22, side); break;
     }
   }
 }
