@@ -33,6 +33,10 @@ Two things are being built here: **libraries** that make each new twin quicker t
 | `air/rotor` | What a rotor does, by blade elements: thrust, power, coning, and the pitch and tilt it needs to carry a weight at a speed |
 | `air/whirl` | Rotors and propellers shaped by that physics |
 | `air/flight` | The standard atmosphere; drag, thrust, top speed and range in level flight |
+| `land/ground` | Open country: rolling, rutted and stony, with grass, gums and far hills. One rule gives the height to the picture, the wheels and the grass |
+| `land/ride` | How a vehicle settles on its springs on uneven ground, and how fast her engine can push her |
+| `land/running` | Tyres with their lugs, wheels, and tracks laid link by link round their rollers |
+| `land/plates` | Bodies of flat welded plate, with windows, doors, bolts, lamps, stowage and tools |
 | `render/spin` | Things that turn while the shutter is open, each set to where it was at the instant of each sample. The blur and its shadow are recorded, not painted |
 | `render/clean` | Takes the grain out of a picture traced with few samples, keeping edges, paint and waves |
 | `render/heaven` | #1219's atmosphere and lit clouds, carried from its shaders into Capstan |
@@ -106,6 +110,25 @@ Black Hawk, Chinook and Apache, at 55 m/s. Body length, rotor diameter and lengt
 
 The first version was 30% high on NASA's rotor. It lacked the usual allowance of 15% for downwash that is not even; with that textbook figure the error halved. It has not been adjusted further. NASA's two figures were read through a page summary of a poor scan and should be checked against the report itself. **Supposed, not published:** rotor speeds, blade chords, twist and inertia, and the drag of the bodies. **Left out:** the change of blade pitch round the disc is worked out but not drawn, the blades do not bend, and the tail rotor is a shape without physics.
 
+## Vehicles of the Army
+
+![Bushmaster](images/bushmaster.jpg)
+
+![Hawkei](images/hawkei.jpg)
+
+![Boxer](images/boxer.jpg)
+
+![Abrams](images/abrams.jpg)
+
+Bushmaster, Hawkei, Boxer and Abrams, fully laden, each standing on its own springs on rutted ground. Every wheel finds the ground beneath it, the body settles where the springs carry its weight, and the tank's track is laid link by link round wheels that have moved.
+
+- **Size:** drawn length, width and height are within 1% and a centimetre of the published figures. Mirrors, aerials and gear that comes off are not counted.
+- **Weight:** on rough ground the wheels carry her weight to within a part in ten thousand, and it balances under her centre of gravity.
+- **Speed:** the engines have power for 114 to 128 km/h on a level road, more than the published 67 to 110 km/h. That proves little: governors, gears and transmissions, which are not modelled, hold real vehicles lower, and the Abrams' most of all.
+- **Supposed, not published:** axle places except the Bushmaster's, wheel sizes, springs, drag, rolling resistance and the height and place of the centre of gravity.
+- **Outside only:** guns and turrets are plain shapes, with nothing inside and no performance. The camouflage is an invented pattern.
+- **Standing still:** driving belongs to the physics engine, which is to be built separately.
+
 ## The twin on trial
 
 ![Estimate against truth](images/twin.jpg)
@@ -150,6 +173,8 @@ One small picture of the F-35A was traced with 500 samples and taken as the trut
 
 Cleaning takes about 3 to 5 s for a full-size picture, against one to four minutes of tracing. It is a good trade for smooth surfaces and not a free one: 72 plain samples are still truer, mostly in the small waves. Making the sky and tables ready fell from about 4.7 s to 3.1 s. Times on this shared machine vary by 40% from run to run, so no smaller gain is claimed.
 
+Light that reaches a surface by way of a chance flash off glass or steel is now held to a limit. It takes out white specks at the cost of losing some of the brightest reflected light. The errors in the table were measured before that change.
+
 ## The quick renderer
 
 One processor core, 1360 x 768, four samples where an edge passes. An Anzac, 46,034 triangles with her fittings: 0.12 s to build and weld, 0.53 s for the tables of light, sky and sea, 2.3 s for the picture. The tables are made once for a ship and a wind, then serve every picture.
@@ -163,6 +188,7 @@ One processor core, 1360 x 768, four samples where an edge passes. An Anzac, 46,
 | Holtrop and Mennen's published example (1982) | Total resistance 1,793.4 kN against 1,793.3; every part within the paper's rounding or 0.1% |
 | Numbers, units, fleet, reports, trials (`programs/checks.cap`) | 43 pass |
 | Visibility, sea, yard, rays and air (`programs/draw_checks.cap`) | 29 pass. The ray tree and the rasteriser, which share no code, differ on 129 of about 53,000 samples. The bow wave has no step above 60 mm in 50; before it was corrected this check found 620. Mean square slope of the sea is 5 to 22% above Cox and Munk's measurements at 5, 7.5 and 10 m/s |
+| Vehicles: springs, tracks, size, standing on rough ground (`programs/land_checks.cap`) | 17 pass |
 | Aircraft and helicopters: standard atmosphere, curves, measuring, the shapes as drawn, rotors (`programs/air_checks.cap`) | 52 pass, including the length, span and height of all fifteen types, three helicopters, and NASA's hovering rotor (Caradonna and Tung, 1981). A spheroid's surface is measured to 1.5% and its volume to 0.7%. This check found the surface 19% too large before it was corrected |
 | Programs the compiler must refuse (`refused/`) | 8 of 8, each for the reason given |
 
@@ -175,6 +201,7 @@ Only the native x86-64 route was used. The C back end was not run against it, no
 - In the quick renderer the sea is flat and bow waves are plain strips. In the reference renderer the ship's pitch and heel are set by hand, not by the waves.
 - The tracer has no test that it conserves light.
 - Aircraft: engines, propellers, cockpits and windows are of the right kind and roughly the right size, not copies. Control surfaces are drawn as lines and do not move. The wing area used is the published one; the extra chord near the body of the larger jets is drawn outside it.
+- Vehicles: their shapes between published dimensions are by eye and simpler than the real ones, and edges are sharp but for a weld. Crew are left out, because the people do not yet stand being seen so close.
 - Helicopters: windscreens are the right place and not the right shape; engine intakes are plain discs; the crew of the Black Hawk and Chinook are hidden by dark glass.
 - Only the F-35A and F/A-18F have been through the flight model.
 - The F-35A is drawn by eye between published dimensions. She has no undercarriage, lights or control movement, her panel lines are few and only indicative, and her pilot is a helmet and shoulders.
