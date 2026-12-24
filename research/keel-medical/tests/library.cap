@@ -452,3 +452,41 @@ test "four of the six bones agree with the equations to within one error, and wh
     }
     assert(close==4);                                                          // femur, fibula, humerus, ulna
 }
+// Built at one height and at another. A sweep over every 50 mm from 1450 to 2000 found that the arch holds its shape
+// while the long bones do not hold their proportions: the skeleton is scaled whole, and limb bones are not proportional
+// to stature. These two tests pin both, the good and the bad, so that a change to either is noticed.
+Plan plan_of_k(int k){if(k==1){return female_plan();}return male_plan();}
+test "the arch below the pubic bones keeps its angle at any height" {
+    for(int k=0;k<2;k+=1){
+        int lo=466;int hi=866;if(k==1){lo=839;hi=1192;}
+        for(int tall=1500;tall<=2000;tall+=250){
+            Atlas a=built_to(tall,plan_of_k(k));Solid h=solid(0,BONE);
+            for(int i=0;i<a.many();i+=1){if(a.parts[i].name=="left hip bone"){h=a.parts[i].shape;}}
+            int apex=0;int from=tall*800/1750;int to_=tall*900/1750;
+            for(int y=from;y<=to_;y+=2){int z=bone_edge(h,y);if(z>=0&&z<=8*tall/1750&&apex==0){apex=y;}}
+            assert(apex>0);
+            int span=30*tall/1750;int below=bone_edge(h,apex-span);int at_=bone_edge(h,apex);
+            assert(below>at_);int t=(below-at_)*1000/span;
+            assert(t>=lo&&t<=hi);
+        }
+    }
+}
+test "the limbs are scaled with the body, which the stature equations say they should not be" {
+    // Not a thing to be glad of: it is why a body built far from 1750 mm reads back badly. Written down as it stands so
+    // that mending it is seen to mend it.
+    int small_=0;int big=0;
+    for(int i=0;i<LONG_BONES;i+=1){
+        LongBone b=nth_long_bone(i);if(bone_named(b)==""){assert(false);}
+        if(!have_line(b,false)){continue;}
+        Atlas lo=built_to(1450,male_plan());Atlas hi=built_to(2000,male_plan());
+        int a_=0;int b_=0;
+        for(int j=0;j<lo.many();j+=1){if(lo.parts[j].name==$"left {bone_named(b)}"){a_=greatest_length(lo.parts[j].shape);}}
+        for(int j=0;j<hi.many();j+=1){if(hi.parts[j].name==$"left {bone_named(b)}"){b_=greatest_length(hi.parts[j].shape);}}
+        assert(a_>0&&b_>0);
+        assert(fx_abs(b_*1450/2000-a_)<=4);                                    // scaled whole, to within a third of a millimetre
+        if(let says=stature_from(b,a_,false)){small_=fx_max(small_,says-14500);}
+        if(let says=stature_from(b,b_,false)){big=fx_min(big,says-20000);}
+    }
+    assert(small_>800);                                                        // too tall by more than 80 mm at 1450
+    assert(big< -800);                                                         // too short by more than 80 mm at 2000
+}

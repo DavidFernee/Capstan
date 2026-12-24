@@ -100,7 +100,7 @@ The last two numbers are a band and how many bands, so that a picture can be sha
 
 ## Checked
 
-- Seventy tests in Capstan (`tests/library.cap`): arithmetic, absorption and scattering against the published figures, shapes, hairs, the age rule, the shirt covering everything below its neck, the skin record, the circulation, finding a made-up head again from marks, the skeleton's bones and symmetry, the joints' ranges, the body map's placing of every site on both sides, the mark that never shrinks out of sight, the width and pigment of a patch, and the heart's volumes and arteries, and the whole body at rest, holding its breath, in thin air, after a meal, after losing blood, after drinking, in heat, cold and work; and that every part has its own name and lies where it belongs.
+- Seventy-two tests in Capstan (`tests/library.cap`): arithmetic, absorption and scattering against the published figures, shapes, hairs, the age rule, the shirt covering everything below its neck, the skin record, the circulation, finding a made-up head again from marks, the skeleton's bones and symmetry, the joints' ranges, the body map's placing of every site on both sides, the mark that never shrinks out of sight, the width and pigment of a patch, and the heart's volumes and arteries, and the whole body at rest, holding its breath, in thin air, after a meal, after losing blood, after drinking, in heat, cold and work; and that every part has its own name and lies where it belongs.
 - At rest the body settles at 93 mmHg of oxygen and 39 of carbon dioxide, 13 breaths a minute of 480 ml, glucose at 5.0 mmol/l, a core of 36.8 °C and a skin of 31.9 °C; 75 g of sugar peaks at 9.3 mmol/l after half an hour and is back under 5 by two hours; at 500 W of work the core reaches 37.5 °C with the skin at 36.5 and 260 g of sweat an hour. The circulation settles at 111/74 mmHg, 68 beats and 5.3 litres a minute, inside the ordinary ranges the test sets. After losing 900 ml it settles at 86/71 and 109 beats. Its strengths were chosen to give a normal rest, so that is not evidence that it is right about anything else.
 - Blood is neither made nor lost, to the last bit.
 - The C-free native build and the C build draw the same picture to the byte.
@@ -230,6 +230,25 @@ fixing:
 
 Read against the women's equations the same skeleton comes back 51 mm short at the femur, which says what it should: the
 limbs here do not change their proportions with the plan, and by these equations they ought to. That is not done.
+
+### Built at another height
+
+The table above is at 1750 mm. Built at every 50 mm from 1450 to 2000 and measured the same way, the agreement falls
+away on both sides:
+
+![read-back error against stature, per long bone](scaling.png)
+
+At 1750 mm, eight of the nine readings with an equation behind them are inside one standard error. Over the whole range
+it is a third of them, and the worst reaches 156 mm, nearly five standard errors, at 2000 mm. The cause is plain in the
+numbers: this library scales a skeleton whole, so bone length is proportional to stature and its line passes through the
+origin, while Trotter and Gleser's lines, read the other way, have intercepts of 116 to 312 millimetres. A taller person's
+limb bones are longer than proportion, not merely scaled. **So the proportions here are right near 1750 mm and wrong at
+the ends of the range, and a body built at 1450 or 2000 mm should not be measured.** Mending it means limb length affine
+in stature rather than proportional, which moves the joints, and the muscles and nerves that hang off them, so it is not
+a change to make in passing. A test pins the present behaviour so that mending it is seen to mend it.
+
+What does hold at every height is the arch below the pubic bones: 700 to 760 thousandths for one build and 1125 to 1172
+for the other, inside their published bands at all twelve statures, with a test over the range.
 
 Three warnings belong with the numbers rather than in a footnote. The equations are of one time and place — the men's
 statures were measured at military induction in the 1940s, the women's are cadaver lengths from the Terry Collection
