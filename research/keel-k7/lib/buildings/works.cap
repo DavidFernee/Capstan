@@ -1,0 +1,83 @@
+// Keel library: buildings/works. What stands about a working port: containers, trucks, fences, site huts, awnings, silos.
+// A shipping container standing on c, its middle. half is half its length: 6058 a forty-foot box, 3029 a twenty. Sides, doors and roof are
+// pressed steel (materials: CONTAINER); the corner posts and castings are solid, since they are what is seen close to.
+export void container(Soup s,P3 c,int cs,int sn,int half,int rgb,bool close){
+    int hz=1219;int h=2591;P3 a=turn(c,-half,0,-hz,cs,sn);P3 b=turn(c,half,0,-hz,cs,sn);P3 d=turn(c,half,0,hz,cs,sn);P3 e=turn(c,-half,0,hz,cs,sn);int u=half/5;
+    P3 f=p_add(a,0,h,0);P3 g=p_add(b,0,h,0);P3 i=p_add(d,0,h,0);P3 j=p_add(e,0,h,0);
+    quad(s,0,CONTAINER,rgb,b,a,f,g,0,0,u,259);quad(s,0,CONTAINER,rgb,e,d,i,j,0,0,u,259);quad(s,0,CONTAINER,rgb,a,e,j,f,20000,0,20244,259);quad(s,0,CONTAINER,rgb,d,b,g,i,20000,0,20244,259);quad(s,0,CONTAINER,rgb,f,j,i,g,0,30000,u,30244);
+    if(!close){return;}int frame=shade_by(rgb,84);
+    for(int x=-1;x<=1;x+=2){for(int z=-1;z<=1;z+=2){block(s,frame,frame,SHIP_STEEL,turn(c,x*(half-60),0,z*(hz-60),cs,sn),75,h,75,cs,sn);for(int k=0;k<2;k+=1){block(s,shade_by(rgb,64),shade_by(rgb,64),SHIP_STEEL,turn(c,x*(half-80),k*(h-110),z*(hz-75),cs,sn),95,118,92,cs,sn);}}
+        block(s,frame,frame,SHIP_STEEL,turn(c,0,x*(h/2-70)+h/2-65,hz-30,cs,sn),half,130,40,cs,sn);block(s,frame,frame,SHIP_STEEL,turn(c,0,x*(h/2-70)+h/2-65,30-hz,cs,sn),half,130,40,cs,sn);}
+    // The doors' lock rods, their keepers and handles, at one end.
+    for(int k=0;k<4;k+=1){int z=-hz+420+k*530;P3 q=turn(c,half+40,130,z,cs,sn);tube(s,METAL,0x8E9294,q,p_add(q,0,h-260,0),17,17,6,false);block(s,0x8E9294,0x8E9294,METAL,turn(c,half+55,1080+k%2*90,z+130,cs,sn),14,34,150,cs,sn);}
+}
+// An arched awning of white cloth on hoops, from one box's roof across to another's: a workshop between two containers.
+export void dome_awning(Soup s,P3 c,int cs,int sn,int half,int span,int rise,int rgb){
+    int n=10;int m=5;for(int k=0;k<n;k+=1){int g=group(s);int a0=k*2048/n;int a1=(k+1)*2048/n;P3 p=p3(0,0,0);P3 q=p3(0,0,0);
+        for(int i=0;i<m;i+=1){int x0=-half+2*half*i/m;int x1=-half+2*half*(i+1)/m;P3 a=turn(c,x0,rise*m_sin(a0)/16384,-span*m_cos(a0)/16384,cs,sn);P3 b=turn(c,x1,rise*m_sin(a0)/16384,-span*m_cos(a0)/16384,cs,sn);P3 d=turn(c,x1,rise*m_sin(a1)/16384,-span*m_cos(a1)/16384,cs,sn);P3 e=turn(c,x0,rise*m_sin(a1)/16384,-span*m_cos(a1)/16384,cs,sn);
+            quad(s,g,CLOTH,rgb,a,b,d,e,0,0,9,9);quad(s,g,CLOTH,shade_by(rgb,84),b,a,p_add(e,0,-25,0),p_add(d,0,-25,0),0,0,9,9);p=a;q=e;if(i==0){tube(s,METAL,0xA9ADAA,p_add(p,0,-50,0),p_add(q,0,-50,0),38,38,5,false);}}
+        P3 r=turn(c,half,rise*m_sin(a0)/16384-50,-span*m_cos(a0)/16384,cs,sn);P3 t=turn(c,half,rise*m_sin(a1)/16384-50,-span*m_cos(a1)/16384,cs,sn);tube(s,METAL,0xA9ADAA,r,t,38,38,5,false);}
+}
+// Chain mesh on galvanised posts: posts, rails, and enough of its wires to be seen against the light.
+export void mesh_fence(Soup s,P3 a,P3 b,int high){
+    int n=m_max(m_len(p_sub(b,a))/3000,1);for(int i=0;i<=n;i+=1){P3 q=p_mix(a,b,i,n);tube(s,METAL,0x9EA3A5,q,p_add(q,0,high+60,0),30,30,6,true);}
+    for(int k=0;k<5;k+=1){int r=5;if(k==4){r=21;}int y=120+k*(high-120)/4;tube(s,METAL,0x9EA3A5,p_add(a,0,y,0),p_add(b,0,y,0),r,r,4,false);}
+}
+void wheels(Soup s,P3 c,int cs,int sn,int x,int half,int r){for(int k=-1;k<=1;k+=2){P3 q=turn(c,x,r,k*half,cs,sn);P3 w=turn(c,x,r,k*(half-300),cs,sn);tube(s,CLOTH,0x141516,q,w,r,r,12,true);P3 v=turn(c,x,r,k*(half+12),cs,sn);tube(s,METAL,0xA5A8A8,v,q,r*45/100,r*50/100,8,true);}}
+// A prime mover and its trailer, with a box on it or without. Of no make. It points along -x.
+export void lorry(Soup s,P3 c,int cs,int sn,int rgb,int load){
+    int dark=0x202326;block(s,dark,dark,SHIP_STEEL,turn(c,1800,1000,0,cs,sn),6300,260,1150,cs,sn);block(s,dark,dark,SHIP_STEEL,turn(c,-6200,760,0,cs,sn),2700,260,480,cs,sn);
+    block(s,rgb,rgb,PAINT,turn(c,-7300,900,0,cs,sn),1150,1950,1200,cs,sn);block(s,rgb,rgb,PAINT,turn(c,-6750,2850,0,cs,sn),600,700,1150,cs,sn);block(s,0x10181C,0x10181C,GLASS,turn(c,-7400,1850,0,cs,sn),1080,820,1215,cs,sn);block(s,0x10181C,0x10181C,GLASS,turn(c,-8465,1900,0,cs,sn),25,780,1050,cs,sn);block(s,0xC9CCCB,0xC9CCCB,METAL,turn(c,-8480,620,0,cs,sn),90,380,1180,cs,sn);
+    for(int k=-1;k<=1;k+=2){block(s,0xF3EFDC,0xF3EFDC,PAINT,turn(c,-8580,700,k*900,cs,sn),20,170,190,cs,sn);P3 q=turn(c,-5950,1100,k*1050,cs,sn);tube(s,METAL,0xC9CCCB,q,p_add(q,0,2500,0),85,75,8,true);}
+    wheels(s,c,cs,sn,-7500,1180,510);wheels(s,c,cs,sn,-4900,1180,510);wheels(s,c,cs,sn,-3650,1180,510);for(int i=0;i<3;i+=1){wheels(s,c,cs,sn,4300+i*1300,1180,510);}
+    if(load!=0){container(s,turn(c,1850,1270,0,cs,sn),cs,sn,6058,load,false);}
+}
+// A site hut on feet: a door, two windows and steps.
+export void site_hut(Soup s,P3 c,int cs,int sn,int half,int rgb){
+    block(s,rgb,0xC9CCC8,ROAD,p_add(c,0,320,0),half,2450,1500,cs,sn);block(s,0xD9DAD6,0xD9DAD6,PAINT,p_add(c,0,2740,0),half+90,110,1590,cs,sn);
+    for(int k=-1;k<=1;k+=2){block(s,0x10181C,0x10181C,GLASS,turn(c,k*half*55/100,1300,1510,cs,sn),620,900,25,cs,sn);block(s,0xD9DAD6,0xD9DAD6,PAINT,turn(c,k*half*55/100,1200,1505,cs,sn),700,1100,18,cs,sn);block(s,0x3A3D3F,0x3A3D3F,MASONRY,turn(c,k*(half-400),0,0,cs,sn),200,320,1300,cs,sn);}
+    block(s,0x5E7078,0x5E7078,PAINT,turn(c,0,380,1510,cs,sn),430,2050,30,cs,sn);block(s,0x8E9294,0x8E9294,METAL,turn(c,0,150,1950,cs,sn),600,60,420,cs,sn);
+}
+// Bulk silos in a row with a gallery along their tops, and the leg that lifts the stuff to it.
+export void silos(Port p,P3 a,P3 b,int n,int r,int high,int rgb){
+    P3 u=p_unit(p_sub(b,a));int t=turn_of(u.x,u.z);int cs=m_cos(t);int sn=m_sin(t);
+    for(int i=0;i<n;i+=1){P3 c=p_mix(a,b,i,m_max(n-1,1));tube(p.build,MASONRY,shade_by(rgb,120+(i*37)%15),c,p_add(c,0,high,0),r,r,28,true);tube(p.build,MASONRY,shade_by(rgb,108),p_add(c,0,high,0),p_add(c,0,high+r/6,0),r,r/5,28,true);
+        for(int y=1;y<5;y+=1){tube(p.build,MASONRY,shade_by(rgb,112),p_add(c,0,high*y/5,0),p_add(c,0,high*y/5+260,0),r+70,r+70,28,true);}
+        // A caged ladder up each.
+        for(int q=-1;q<=1;q+=2){P3 l=turn(c,q*240,0,r+160,cs,sn);tube(p.steel,METAL,0xA9ADAA,p_add(l,0,400,0),p_add(l,0,high+900,0),35,35,5,false);}for(int y=0;y<high/3000;y+=1){P3 l=turn(c,0,2600+y*3000,r+620,cs,sn);block(p.steel,0xA9ADAA,0xA9ADAA,METAL,l,420,60,460,cs,sn);}}
+    P3 m=p_mix(a,b,1,2);int half=m_len(p_sub(b,a))/2+r;block(p.build,0x9AA3A6,0x7E878A,ROAD,p_add(m,0,high+r/6+300,0),half,3600,1900,cs,sn);block(p.glass,0x2A343A,0x2A343A,GLASS,p_add(m,0,high+r/6+1900,0),half-600,900,1930,cs,sn);
+    P3 e=turn(b,r+3400,0,0,cs,sn);block(p.build,0x8E979A,0x7E878A,ROAD,e,2300,high+r/6+6500,2300,cs,sn);P3 f=turn(e,0,high/3,2300,cs,sn);P3 h=turn(e,-r*3,2500,r*3,cs,sn);tube(p.build,ROAD,0x9AA3A6,h,f,1300,1300,6,true);
+}
+// A vessel's berth alongside a wharf face: bollards along the cope and black rubber fenders hung between ship and wharf.
+export void berth_gear(Port p,P3 a,P3 b,int top,P3 out_){
+    int n=m_len(p_sub(b,a))/9000;for(int i=0;i<=n;i+=1){P3 q=p_mix(a,b,i,n);bollard(p.steel,p3(q.x-out_.x*900/16384,top,q.z-out_.z*900/16384));}
+}
+// A lattice tower for a power line: four legs drawn in towards the top, braced crosswise, and three pairs of arms.
+P3 leg_at(P3 c,int y,int high,int a,int b,int cs,int sn){int r=5200-4300*m_min(y,high*62/100)/(high*62/100);return turn(c,a*r,y,b*r,cs,sn);}
+export void pylon(Soup s,P3 c,int turn_,int high){
+    int cs=m_cos(turn_);int sn=m_sin(turn_);int rgb=0x8A6A55;int n=13;
+    for(int i=0;i<n;i+=1){int y0=high*(i*(48-i)/2)/(n*(48-n)/2);int y1=high*((i+1)*(47-i)/2)/(n*(48-n)/2);
+        for(int f=0;f<4;f+=1){int a=1;int b=1;if(f==1||f==2){a=-1;}if(f>=2){b=-1;}int a2=-b;int b2=a;P3 p0=leg_at(c,y0,high,a,b,cs,sn);P3 p1=leg_at(c,y1,high,a,b,cs,sn);P3 q0=leg_at(c,y0,high,a2,b2,cs,sn);P3 q1=leg_at(c,y1,high,a2,b2,cs,sn);
+            tube(s,METAL,rgb,p0,p1,120,110,4,false);tube(s,METAL,rgb,p0,q1,55,55,4,false);tube(s,METAL,rgb,q0,p1,55,55,4,false);tube(s,METAL,rgb,p1,q1,55,55,4,false);}}
+    for(int k=0;k<3;k+=1){int y=high*(66+k*15)/100;for(int q=-1;q<=1;q+=2){P3 e=turn(c,0,y,q*7200,cs,sn);for(int a=-1;a<=1;a+=2){tube(s,METAL,rgb,turn(c,a*900,y,q*900,cs,sn),e,65,50,4,false);tube(s,METAL,rgb,turn(c,a*900,y+2300,q*900,cs,sn),e,55,45,4,false);}tube(s,PAINT,0x5E6A64,e,p_add(e,0,-2300,0),90,90,6,true);}}
+}
+export void wires(Soup s,P3 a,P3 b,int turn_,int high){int cs=m_cos(turn_);int sn=m_sin(turn_);for(int k=0;k<3;k+=1){int y=high*(66+k*15)/100-2300;for(int q=-1;q<=1;q+=2){rope(s,turn(a,0,y,q*7200,cs,sn),turn(b,0,y,q*7200,cs,sn),24,9000,0x3A3E40);}}}
+// A tower crane: a lattice mast, the slewing ring and cab, a jib with its trolley and hook, a tail with its weights, and the ties.
+export void tower_crane(Soup s,P3 c,int high,int jib,int turn_){
+    int cs=m_cos(turn_);int sn=m_sin(turn_);int rgb=0xD8B43A;int n=high/3000;
+    for(int i=0;i<n;i+=1){for(int f=0;f<4;f+=1){int a=1;int b=1;if(f==1||f==2){a=-1;}if(f>=2){b=-1;}P3 u=turn(c,a*900,i*3000,b*900,cs,sn);P3 v=turn(c,-b*900,i*3000+3000,a*900,cs,sn);tube(s,PAINT,rgb,u,p_add(u,0,3000,0),85,85,4,false);tube(s,PAINT,rgb,u,v,45,45,4,false);}}
+    P3 t=p_add(c,0,n*3000,0);block(s,0x3A3E40,0x3A3E40,METAL,t,1300,900,1300,cs,sn);block(s,0xE4E2DA,0xE4E2DA,PAINT,turn(t,1500,900,1500,cs,sn),950,2100,750,cs,sn);block(s,0x10181C,0x10181C,GLASS,turn(t,1900,1500,1500,cs,sn),600,1200,770,cs,sn);P3 top=turn(t,0,8500,0,cs,sn);
+    for(int q=-1;q<=1;q+=2){tube(s,PAINT,rgb,turn(t,0,900,q*700,cs,sn),top,90,70,4,false);tube(s,PAINT,rgb,turn(t,0,1200,q*650,cs,sn),turn(t,jib,1200,q*650,cs,sn),80,70,4,false);tube(s,PAINT,rgb,turn(t,0,1200,q*650,cs,sn),turn(t,-13000,1200,q*650,cs,sn),90,90,4,false);}
+    tube(s,PAINT,rgb,turn(t,0,2600,0,cs,sn),turn(t,jib,2300,0,cs,sn),75,65,4,false);int m=jib/1800;for(int i=0;i<m;i+=1){int x=i*1800;for(int q=-1;q<=1;q+=2){tube(s,PAINT,rgb,turn(t,x,1200,q*650,cs,sn),turn(t,x+900,2500,0,cs,sn),38,38,4,false);tube(s,PAINT,rgb,turn(t,x+900,2500,0,cs,sn),turn(t,x+1800,1200,q*650,cs,sn),38,38,4,false);}}
+    tube(s,METAL,0x3A3E40,top,turn(t,jib*7/10,2500,0,cs,sn),28,28,4,false);tube(s,METAL,0x3A3E40,top,turn(t,-12000,1300,0,cs,sn),32,32,4,false);block(s,0x8E8B82,0x8E8B82,MASONRY,turn(t,-11600,-900,0,cs,sn),1300,2500,750,cs,sn);
+    P3 h=turn(t,jib*55/100,1000,0,cs,sn);tube(s,METAL,0x26292B,h,p_add(h,0,-high*4/10,0),22,22,4,false);block(s,0xB8902C,0xB8902C,PAINT,p_add(h,0,-high*4/10-900,0),260,900,260,cs,sn);
+}
+// A building part way up: floors on columns, a core ahead of them, green mesh on the lower ones and screens round the top two.
+export void frame_going_up(Port p,P3 c,int turn_,int hx,int hz,int floors){
+    int cs=m_cos(turn_);int sn=m_sin(turn_);for(int i=1;i<=floors;i+=1){int y=i*3100;block(p.build,0xB5B2A8,0xA9A69C,MASONRY,p_add(c,0,y,0),hx,230,hz,cs,sn);
+        for(int a=-2;a<=2;a+=1){for(int b=-1;b<=1;b+=1){block(p.build,0xA9A69C,0xA9A69C,MASONRY,turn(c,a*(hx-900)/2,y-3100+230,b*(hz-900),cs,sn),260,2880,260,cs,sn);}}
+        if(i<floors-2){if(i%3!=0){block(p.glass,0x7E8C86,0x7E8C86,FACADE,p_add(c,0,y-2870,0),hx-250,2870,hz-250,cs,sn);}else{for(int k=-1;k<=1;k+=2){block(p.steel,0xD8A23A,0xD8A23A,PAINT,turn(c,0,y+230+900,k*hz,cs,sn),hx,45,30,cs,sn);block(p.steel,0xD8A23A,0xD8A23A,PAINT,turn(c,k*hx,y+230+900,0,cs,sn),30,45,hz,cs,sn);}}}
+        else{for(int k=-1;k<=1;k+=2){block(p.build,0x9AA6A8,0x9AA6A8,ROAD,turn(c,0,y-2000,k*(hz+450),cs,sn),hx+500,3300,60,cs,sn);block(p.build,0x9AA6A8,0x9AA6A8,ROAD,turn(c,k*(hx+450),y-2000,0,cs,sn),60,3300,hz+500,cs,sn);}}}
+    block(p.build,0x9E9B91,0x8E8B82,MASONRY,c,hx*35/100,floors*3100+7500,hz*40/100,cs,sn);
+    for(int k=-1;k<=1;k+=2){block(p.build,0x3E6E8E,0x3E6E8E,ROAD,turn(c,0,0,k*(hz+7000),cs,sn),hx+9000,2300,60,cs,sn);block(p.build,0x3E6E8E,0x3E6E8E,ROAD,turn(c,k*(hx+9000),0,0,cs,sn),60,2300,hz+7000,cs,sn);}
+}

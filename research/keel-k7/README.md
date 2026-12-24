@@ -36,6 +36,9 @@ By size, the source is 810 KB of Capstan (which includes the shoreline table), 8
 - **Depths:** declared depths from Ports Victoria Notice to Mariners 329(T) of 2026. No figure is shown where the notice gives none.
 - **Beacons:** those flagged 1 in `capstan/channel.cap` stand at published positions. The rest have published numbers and sides; they are set 12 m outside the channel, by Ports Victoria's rule that beacons here stand 10 to 15 m outside it, but how far along it is by eye. They are drawn hollow on the chart. Beacon 23 is from a 2015 Admiralty light-list amendment, beacon 24 from Victorian Notice to Mariners 181 of 2024, and the Point Gellibrand South Cardinal from notice 623(T) of 2025. Not for navigation.
 - **Shoreline:** corrected from Victorian locality boundaries (Geoscape Australia, CC BY 4.0, simplified copy). Victoria Harbour and the river beside it follow the State's 2020 coastline and Vicmap (CC BY 4.0), without Central Pier, which is gone; the other river banks are drawn by hand to agree with published positions. Harbour Esplanade has its tramway on the surveyed line; its trees, traffic and trams, among them an old green one of the City Circle, are by eye. Gem Pier, HMAS Castlemaine, Docklands Stadium and Bolte Bridge use published main dimensions; the other buildings are generic.
+- **South Wharf:** *Alma Doepel* lies just below Bolte Bridge, with her gear in eight containers under it. That there are eight, and where, is as reported (Daily Cargo News, 12 March 2026; Tall Ships Victoria gives the berth as 24 South Wharf, the News as 34; the first is used). Their colours, sizes and order are made up, and so are the workshop, hut and fence. `tests/moored.c` checks that nothing under way comes near her.
+- **Along the way:** Bolte Bridge has its red girders and traffic; the Shipping Control Tower of 1966 (40 m, from its Victorian Heritage Register entry), Goods Shed 21, a building site on Collins Wharf, the power line and long shed on the north bank, and Spotswood's old pumping station stand about where they do. Nelson Place is a street of terraces in the style of the 1880s and an old Customs House. All of these follow the look of the places in public photographs, which were looked at and not copied; proportions are by eye, and no sign or name is shown.
+- **Docklands Stadium and Southern Cross:** the stadium lies along Harbour Esplanade on a concourse a storey up, with steps down to the street, as David describes; its roof is about 41 m above the street (published: 38 m above the playing surface). A footbridge runs from its southern square to Southern Cross Station, whose roof covers a block and is 23 m at its highest, as published. How high the concourse is, and the number of mounds in the roof, are by eye.
 - **Not included:** the *Cow Up a Tree* sculpture, because it is an artist's work. An invented sculpture stands on the esplanade.
 - **Container ship:** an invented ship of 262 m leaves Swanson Dock with a tug, passes *Enterprize* below the West Gate Bridge and goes out by the channel (`capstan/traffic.cap`, `capstan/boxship.cap`). `tests/clearance.c` checks that she stays inside the modelled channel and clear of banks, beacons and *Enterprize*. No real ship, line or livery is shown.
 - **Berth at Gem Pier:** in close by the yacht club's marina, one U-turn to starboard with the tiller hard to port, then bow out, port side to, as David describes.
@@ -53,7 +56,7 @@ By size, the source is 810 KB of Capstan (which includes the shoreline table), 8
 | `land` | `stones`: armour stone, each its own shape |
 | `ships` | `hull` (the form), `planking` (separate strakes with staggered butts, transom and deck planks), `rigging`, `fittings`, `bell` |
 | `sails` | Gaff, square and head sails, stowed canvas, reef points, and a reef gathered in the sail's own foot and tied round the canvas, clear of the boom |
-| `buildings`, `plants`, `wildlife` | Towers, sheds, wharves with piles, waling, tyres and ladders, and piers; gums and Norfolk pines; dolphins and an albatross |
+| `buildings`, `plants`, `wildlife` | Towers, apartment towers of five kinds, corrugated sheds, wharves with piles, waling, tyres and ladders, and piers; `works`: containers, lorries, fences, silos, tower cranes, pylons, a building going up; `heritage`: terrace shops, hotels with iron verandahs, a public building in render, the pumping station and the control tower; gums and Norfolk pines; dolphins and an albatross |
 | `physics` | `Rope`, `Hawser`, `Raft`, `Fender`, `Warp`, buoyancy from the hull form, and `Berthing` |
 | `water` | `spray`: water thrown up from the waterline of whatever hull it is given. The sea surface itself is still in the shaders and the C host; it now finds the depth below it, shows the bottom in the shallows, and laps at rocks, piles and hulls |
 | `sound` | `synth`: noise, filters, decaying tones and creaking timber, in whole numbers |
@@ -119,7 +122,7 @@ python3 research/keel-k7/tests/test_reach.py   # no arm does what an arm cannot
 python3 research/keel-k7/tests/test_someone.py # people from words and measurements
 python3 research/keel-k7/tests/test_grown.py   # everybody is a grown adult, and clothed
 python3 research/keel-k7/tests/test_feelings.py # spirits, faces, and the voyage with its memory cleared as a page clears it
-cc -O2 -Iresearch/keel-k7/web/shim -Iresearch/keel-k7/build -o clearance research/keel-k7/tests/clearance.c -lm && ./clearance  # after build_game.sh
+cc -O2 -Iresearch/keel-k7/web/shim -Iresearch/keel-k7/build -o clearance research/keel-k7/tests/clearance.c -lm && ./clearance  # after build_game.sh; tests/moored.c and tests/ladycutler.c the same way
 python3 research/keel-k7/tests/test_people.py  # bones, builds and random_person()
 python3 research/keel-k7/tests/test_gpu.py    # drawing from Capstan alone; the picture needs virgl_test_server
 python3 research/keel-k7/tests/web_smoke.py   # needs Playwright and Chromium
@@ -142,6 +145,8 @@ To play, run `cd research/keel-k7/build/web && python3 -m http.server`, then ope
 | People by measurement (`tests/test_someone.py`) | Within 2 cm and 1.5 kg of what was asked for, or refused |
 | Capstan-only drawing (`tests/test_gpu.py`) | Shader text identical in the native and C builds; floats right to 1 part in 2 million; bones at rest leave a person unmoved; one frame drawn twice the same to the byte (skipped without `virgl_test_server`) |
 | Container ship's clearances (`tests/clearance.c`) | 42 m from *Enterprize*, 34 m from a beacon, 4 m from a bank (her own berth), inside the channel by 6 m at the tightest bend |
+| *Alma Doepel* at South Wharf (`tests/moored.c`) | Nothing under way comes within 140 m of her; she floats clear of the wall |
+| Work in a frame (`tests/budget.c`) | The heaviest moments of the voyage are drawn, none refused, none plainer than it should look |
 | Host tests: rights, budgets, handles, sandbox, injected device loss, repeatable pixels | All pass |
 | Pack validator fuzzing with address and undefined-behaviour sanitizers | 3,001,148 inputs, no failure |
 | Browser: ten views, benchmark, real context loss and restore | Pass, on a software renderer |
@@ -160,8 +165,9 @@ On a MacBook Pro (Apple M2) in a browser at 1920 × 1080 with 4× multisampling,
 
 - **Tiles:** a part is cut into compact pieces of 9,000 triangles at most, so that what is out of sight is left out (`tiles`, `lib/core/mesh`).
 - **Plainer versions:** each tile carries up to three of itself in fewer triangles (`lib/core/lighten`), each saying how far it strays from the first. The host draws the plainest that strays by less than 0.7 of a pixel from where the eye is, by less than one texel for a shadow, or by two pixels in the sea's mirror.
+- **The limit on a frame's work** now counts what will be drawn, and not every version of everything. A frame over it is drawn plainer, and refused only if its plainest is still too much. Before this, frames beside *Lady Cutler* were being refused.
 - **Shadows and sea:** most places are wholly lit or wholly dark, and now cost 5 shadow samples and not 22. Foam is worked out only where there may be some, the sky is drawn only where it shows, exposure is worked out once, and a page redraws the wide shadow map when the view has moved or on every fourth frame.
-- **Download:** the voyage is about 74 MB, from 123 MB, and about 31 MB on a telephone. `tools/shrink.py` sets the numbers out for gzip; `web/unshrink.h` puts them back, and the pack is then admitted like any other.
+- **Download:** the voyage is about 79 MB, from 123 MB, and about 31 MB on a telephone. `tools/shrink.py` sets the numbers out for gzip; `web/unshrink.h` puts them back, and the pack is then admitted like any other.
 - **Picture:** six views before and after differ by 0.3 to 2.2 levels in 255 on average. Most of that is which windows are lit.
 
 These are counts, not times. The page's menu has *Timings*, which shows the frames a second on whatever computer it is on. No physical GPU has been timed with this version.

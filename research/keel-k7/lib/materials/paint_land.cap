@@ -17,7 +17,7 @@ export void paint_ground(Shade s,Surface k){
     int p=s.pair(s.x(k.place),s.z(k.place));tinted(s,k,s.plus(s.add(s.by(fbm(s,s.by(p,12)),500),s.by(fbm(s,s.by(p,90)),450)),550));s.set(k.rough,s.m(950));
     int built=s.mul(s.below(s.x(k.col),s.m(500)),s.below(s.y(k.place),s.m(130000)));int q=s.pair(s.dot2(p,s.num4(985000,-174000,0,0)),s.dot2(p,s.num4(174000,985000,0,0)));
     int cell=s.mul(q,s.num4(58824,38462,0,0));int id=s.floor(cell);int f=s.plus(s.fract(cell),-500);int w=s.width(cell);int far=s.less(s.step(400000,1600000,s.high(s.x(w),s.y(w))));
-    int r=hash2(s,id);int e=hash2(s,s.plus(id,31000));int roof=s.mix(s.mix(s.num4(250000,85000,50000,0),s.num4(160000,170000,180000,0),s.least(e,s.m(420))),s.num4(340000,340000,330000,0),s.least(e,s.m(700)));
+    int r=hash2(s,id);int e=hash2(s,s.plus(id,31000));int roof=s.mix(s.mix(s.num4(185000,98000,74000,0),s.num4(160000,170000,180000,0),s.least(e,s.m(420))),s.num4(340000,340000,330000,0),s.least(e,s.m(700)));
     int in_=s.mul(s.mul(s.below(s.abs(s.x(f)),s.plus(s.by(r,100),330)),s.below(s.abs(s.y(f)),s.plus(s.by(e,120),300))),s.least(r,s.m(100)));
     int yard=s.mul(s.mix(s.num4(65000,85000,35000,0),s.num4(160000,145000,100000,0),noise2(s,s.by(q,210))),s.plus(s.by(noise2(s,s.by(q,550)),750),550));
     int can=s.by(s.step(500000,660000,s.add(s.by(noise2(s,s.by(q,105)),650),s.by(noise2(s,s.by(q,310)),350))),850);int leaf=s.mul(s.num4(40000,60000,24000,0),s.plus(s.by(noise2(s,s.by(q,1300)),900),550));
@@ -25,6 +25,8 @@ export void paint_ground(Shade s,Surface k){
     int st=s.mul(s.abs(s.plus(s.fract(s.mul(q,s.num4(9804,4808,0,0))),-500)),s.num4(102000000,208000000,0,0));int road=s.high(s.below(s.sub(s.m(51000),s.x(st)),s.m(4000)),s.below(s.sub(s.m(104000),s.y(st)),s.m(4000)));town=s.mix(town,s.num4(85000,85000,88000,0),s.mul(s.by(road,850),far));
     int works=s.mul(s.below(s.z(k.place),s.m(-1000000)),s.below(s.x(k.place),s.m(1300000)));int w1=fbm(s,s.by(q,10));int w2=fbm(s,s.by(q,130));
     int land=s.mix(s.mul(s.num4(62000,62000,63000,0),s.plus(s.by(w2,800),650)),s.mul(s.num4(155000,140000,112000,0),s.plus(s.by(w2,800),600)),s.step(420000,550000,w1));land=s.mix(land,s.mul(s.num4(110000,110000,50000,0),s.plus(s.by(noise2(s,s.by(q,900)),900),500)),s.step(550000,660000,w1));
+    int city=s.mul(s.mul(s.least(s.x(k.place),s.m(1250000)),s.below(s.x(k.place),s.m(4700000))),s.mul(s.below(s.z(k.place),s.m(-3950000)),s.least(s.z(k.place),s.m(-5750000))));int w3=fbm(s,s.plus(s.by(q,13),7000));   // bitumen, paving and small lawns
+    int street=s.mix(s.mix(s.num4(72000,71000,70000,0),s.num4(235000,225000,205000,0),s.step(440000,470000,w3)),s.num4(62000,88000,32000,0),s.step(600000,630000,w3));land=s.mix(land,street,city);works=s.high(works,city);
     s.set(k.alb,s.mix(k.alb,s.mix(town,land,works),built));
 }
 export void paint_facade(Shade s,Surface k){
@@ -76,7 +78,9 @@ export void paint_leaves(Shade s,Surface k,int dist){
 export void paint_plain(Shade s,Surface k,int mat){ // paint, metal, glass, decking and everything not yet given its own hand
     int p=k.place;if(mat==PAINT||mat==SHIP_STEEL||mat==CONTAINER||mat==PLANKED){tinted(s,k,s.plus(s.by(fbm(s,s.add(s.by(s.pair(s.x(p),s.z(p)),800),s.by(s.y(p),700))),120),930));}
     if(mat==GLASS){s.set(k.alb,s.num4(12000,16000,18000,0));s.set(k.rough,s.m(60));}
-    if(mat==ROAD){s.set(k.rough,s.m(700));tinted(s,k,s.plus(s.by(fbm(s,s.by(s.pair(s.add(s.x(p),s.z(p)),s.by(s.y(p),250)),300)),250),860));}
+    if(mat==ROAD){ // iron and steel sheet: corrugations, a joint at every sheet, rain marks
+        int n=k.normal;int flat_=s.least(s.abs(s.y(n)),s.m(985));int t=s.mix(s.unit(s.vec(s.neg(s.z(n)),s.num(0),s.x(n),s.num(0))),s.num4(1000000,0,0,0),flat_);int u=s.dot3(p,t);int near=s.less(s.step(100000,500000,s.by(s.width(u),5000)));int r=hash1(s,s.floor(s.by(u,333)));int a=s.by(u,31416);
+        tinted(s,k,s.mul(s.plus(s.by(fbm(s,s.pair(s.by(u,1100),s.by(s.y(p),90))),400),740),s.plus(s.by(r,180),900)));tinted(s,k,s.mix(s.m(1000),s.plus(s.by(s.sin(a),130),930),near));tinted(s,k,s.less(s.by(ruled(s,s.by(u,333),6),400)));s.set(k.rough,s.m(480));}
     if(mat==DECKING){int q=s.pair(s.dot2(s.pair(s.x(p),s.z(p)),s.num4(342000,-940000,0,0)),s.dot2(s.pair(s.x(p),s.z(p)),s.num4(4324000,1573000,0,0)));int id=s.floor(s.y(q));int r=hash1(s,id);int g=n21(s,s.by(s.x(q),500),s.by(s.y(q),26000));
         s.set(k.alb,s.mul(s.mix(s.num4(205000,190000,165000,0),s.num4(300000,255000,190000,0),s.mul(r,r)),s.plus(s.by(g,720),620)));tinted(s,k,s.less(s.by(ruled(s,s.y(q),30),820)));s.set(k.rough,s.m(820));}
 }

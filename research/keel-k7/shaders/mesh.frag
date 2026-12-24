@@ -243,7 +243,13 @@ void main(){
       float mk=0.;for(int i=1;i<5;i++)mk=max(mk,(1.-smoothstep(.07,.07+far,abs(a-float(i)*3.4-.2)))*dash);
       mk=max(mk,1.-smoothstep(.07,.07+far,abs(a-.75)));mk=max(mk,1.-smoothstep(.07,.07+far,abs(a-17.4)));
       alb=mix(alb,vec3(.62),mk*.8);rough=.78;
-    }else{alb*=.86+.25*fbm(vec2(vP.x+vP.z,vP.y*.25)*.3);rough=.48;}
+    }else{ // iron and steel sheet: corrugations down the wall or the roof, a joint at every sheet, rain marks, rust at the laps and the foot, and here and there a sheet that lets light in
+      vec2 t=abs(vN.y)>.985?vec2(1.,0.):normalize(vec2(-vN.z,vN.x));float u=dot(vP.xz,t),k=1.-smoothstep(.10,.50,fwidth(u)*5.),sheet=floor(u/3.),r=h11(sheet+floor(vC.r*60.)*7.),up=step(.2,vN.y);
+      float rib=.5+.5*sin(u*31.4159),dirt=fbm(vec2(u*1.1,(vP.y+vP.z*up)*.09)+r*5.);
+      alb*=(.74+.40*dirt)*(.90+.18*r)*mix(1.,.80+.26*rib,k);alb*=1.-.40*line(u/3.,.006,fwidth(u/3.))*(1.-smoothstep(.2,1.,fwidth(u)));
+      float ru=smoothstep(.63,.84,fbm(vec2(u*1.7+r*31.,vP.y*(.35+1.4*up)+vP.z*up*.3)));alb=mix(alb,vec3(.125,.052,.022),ru*(.22+.25*step(.8,r)));alb=mix(alb,alb*.55,(1.-up)*smoothstep(3.6,2.4,vP.y)*.6*dirt*1.6);
+      alb=mix(alb,vec3(.40,.43,.42),up*step(.90,h11(sheet*3.7+2.))*.6);
+      N=normalize(N+vec3(t.x,0.,t.y)*cos(u*31.4159)*-.22*k);rough=.46+.25*ru;}
 #endif
   }else if(vM==6){metal=vC.r>.4&&vC.b<.4?1.:.0;rough=metal>.5?.28:.5;}
   else if(vM==8){alb=vec3(.012,.016,.018);}
@@ -262,7 +268,7 @@ void main(){
     if(vC.r<.5&&vP.y<130.){ // built-up land: street grid, roofs, gardens, now and then a park
       vec2 q=mat2(.985,-.174,.174,.985)*vP.xz;vec2 cell=q/vec2(17.,26.);vec2 id2=floor(cell),f=fract(cell)-.5;float fw=max(fwidth(cell.x),fwidth(cell.y));float k=1.-smoothstep(.4,1.6,fw);
       float park=smoothstep(.70,.76,n12(q*.0031+4.));float r=h12(id2),e=h12(id2+31.);
-      vec3 roof=e<.42?vec3(.25,.085,.05):e<.70?vec3(.16,.17,.18):e<.88?vec3(.34,.34,.33):vec3(.09,.10,.12);
+      vec3 roof=e<.42?vec3(.185,.098,.074):e<.70?vec3(.16,.17,.18):e<.88?vec3(.34,.34,.33):vec3(.09,.10,.12);
       float in_=step(abs(f.x),.33+.1*r)*step(abs(f.y),.30+.12*e)*step(.10,r);
       vec3 yard=mix(vec3(.065,.085,.035),vec3(.16,.145,.10),n12(q*.21));yard*=.55+.75*n12(q*.55);
       float can=smoothstep(.50,.66,n12(q*.105)*.65+n12(q*.31)*.35);vec3 leaf=vec3(.040,.060,.024)*(.55+.9*n12(q*1.3));
@@ -270,6 +276,8 @@ void main(){
       vec2 st=abs(fract(q/vec2(102.,208.))-.5)*vec2(102.,208.);float sw=length(fwidth(q));float road=max(1.-smoothstep(4.,5.+sw,51.-st.x),1.-smoothstep(4.,5.+sw,104.-st.y));town=mix(town,vec3(.085,.085,.088),road*.85*(1.-smoothstep(8.,40.,sw)));
       alb=mix(town,vec3(.06,.085,.03)*(.6+.8*n12(q*.08)),park);
       float north=-vP.z;bool works=(vP.x<-500.&&vP.x>-2120.&&north>900.)||(vP.x>-2100.&&vP.x<1300.&&north>1250.); // port and refinery land: yards, gravel, rank grass
+      if(vP.x>1250.&&vP.x<4700.&&north>3950.&&north<5750.){float w1=fbm(q*.013+7.);vec3 tar=vec3(.072,.071,.070)*(.75+.5*fbm(q*.4)),pave=vec3(.235,.225,.205)*(.8+.35*n12(q*.9)),lawn=vec3(.062,.088,.032)*(.6+.8*n12(q*1.1)); // the city: bitumen, paving and small lawns, not back gardens
+        alb=mix(mix(tar,pave,smoothstep(.44,.47,w1)),lawn,smoothstep(.60,.63,w1));alb=mix(alb,vec3(.070),road*.9*(1.-smoothstep(8.,40.,sw)));}
       if(works){float w1=fbm(q*.010+3.),w2=fbm(q*.13);vec3 tar=vec3(.062,.062,.063)*(.65+.8*w2),grit=vec3(.155,.140,.112)*(.6+.8*w2),weed=mix(vec3(.060,.080,.028),vec3(.17,.145,.075),n12(q*.06))*(.5+.9*n12(q*.9));
         alb=mix(mix(tar,grit,smoothstep(.42,.55,w1)),weed,smoothstep(.55,.66,w1));alb=mix(alb,vec3(.075),road*.8*(1.-smoothstep(8.,40.,sw)));}}
     float wet=smoothstep(.7,.1,vP.y);alb*=1.-.5*wet;

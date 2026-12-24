@@ -21,6 +21,7 @@ for scene, light in [(n, w) for n in ALL for w in ((False, True) if n in LIGHT e
         t = time.monotonic(); got.append(subprocess.run([OUT / f"pack-{kind}", scene, *(["light"] if light else [])], check=True, capture_output=True, timeout=400).stdout)
         print(f"{scene} {kind}: {len(got[-1])} bytes in {time.monotonic()-t:.2f}s")
     if got[0] != got[1]: sys.exit(f"FAIL: {scene} native and C packs differ")
+    if len(got[0]) > 40 << 20: sys.exit(f"FAIL: {scene} is {len(got[0])/2**20:.1f} MiB; the host takes 40 at most (K7_MAX_PACK)")
     file = ("light/" if light else "") + scene; (OUT / f"{file}.k7").write_bytes(got[0])
     h = [int.from_bytes(got[0][i*4:i*4+4], "little") for i in range(10)]
     print(f"PASS: {file} byte-identical; {h[3]} meshes, {h[6]//3} triangles, {h[8]} soup vertices -> {h[5]} indexed ({h[8]/h[5]:.2f}x fewer), {h[9]} degenerate dropped, sha256 {hashlib.sha256(got[0]).hexdigest()[:16]}")

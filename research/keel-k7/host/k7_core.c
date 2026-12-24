@@ -257,6 +257,7 @@ static int only=0; /* 0 all, 1 what has no bones, 2 what has */
 /* What a pass can show: from an eye, so many pixels to the radian; from the sun, so many to the metre wherever a thing is. A mesh is drawn as
  * plainly as strays from the truth by less than fine of a pixel (or, for a shadow, by less than shows from where the eye is: eyepx), and one smaller across than tiny of a pixel is not drawn. */
 typedef struct{int fromeye;v3 eye;float px,fine,tiny,eyepx;}sight;
+static float thrift=1; /* how many times plainer than that this frame has to be drawn, to keep within the work allowed; 1 nearly always */
 static int pick(const k7_pack*k,uint32_t*at,const inst*in,const sight*w){
     uint32_t j=*at,last=j;while(last+1<k->nmesh&&k->mesh[last+1].stray)last++;*at=last;int plain=in->sway==5||in->sway>=K7_SPAN||in->drop[0]>0; /* a line is stretched, and a sail half up is folded */
     if(plain&&!in->bone)return (int)j;
@@ -266,8 +267,10 @@ static int pick(const k7_pack*k,uint32_t*at,const inst*in,const sight*w){
     if(!in->bone)r=sqrtf(r);
     float px=w->px,also=0;v3 p=V(m[0]*c[0]+m[4]*c[1]+m[8]*c[2]+m[12]-w->eye.x,m[1]*c[0]+m[5]*c[1]+m[9]*c[2]+m[13]-w->eye.y,m[2]*c[0]+m[6]*c[1]+m[10]*c[2]+m[14]-w->eye.z);float d=sqrtf(dot(p,p));if(w->fromeye){if(2*r*px<w->tiny*d)return -1;px/=fmaxf(d-r,.05f);}
     else{if(2*r*px<w->tiny)return -1;also=w->eyepx/fmaxf(d-r,.05f);}
-    int best=(int)j;for(uint32_t q=j+1;q<=last;q++)if(k->mesh[q].stray*u*px<w->fine||(also>0&&k->mesh[q].stray*u*also<.7f))best=(int)q;return best;
+    int best=(int)j;for(uint32_t q=j+1;q<=last;q++)if(k->mesh[q].stray*u*px<w->fine*thrift||(also>0&&k->mesh[q].stray*u*also<.7f*thrift))best=(int)q;return best;
 }
+/* What a frame costs: the triangles of the plainest version of each piece that will do from the eye, seen or not. No pass draws a richer one. */
+static uint64_t charge(const inst*in,uint32_t n,const sight*w){uint64_t sum=0;for(uint32_t i=0;i<n;i++){const k7_pack*k=&in[i].p->pk;for(uint32_t j=0;j<k->nmesh;j++){int g=pick(k,&j,&in[i],w);sum+=k->mesh[g].ni/3;}}return sum;}
 /* Somebody out of the picture is out of it whatever they are doing. */
 static int about(const float*vp,const float*m){k7_mesh b={0};for(int a=0;a<3;a++){b.lo[a]=a==1?-600:-1500;b.hi[a]=a==1?2600:1500;}return visible(vp,m,&b);}
 enum{L_PASS,L_MODEL,L_LUFF,L_SPAN,L_SKIN,L_BONE,L_PULL,L_FACE,L_DROP,L_GAFF,L_APP,L_N};
@@ -289,9 +292,9 @@ int k7_submit(int s,const k7_frame*f,uint64_t*fence,k7_timing*tm){
     int r=gate(s,K7_R_SUBMIT);if(r)return r;if(!k7_frame_ok(f))return K7_E_ARG;
     slot_t*t=find(s,f->target,K_TARGET);if(!t)return K7_E_HANDLE;
     /* Every handle and the whole work charge are settled before the first GL call. */
-    inst in[K7_MAX_DRAW];uint64_t tris=0;const int32_t*v=f->view;float time=f->time_ms*.001f;
+    inst in[K7_MAX_DRAW];const int32_t*v=f->view;float time=f->time_ms*.001f;
     float calm=fminf(1.f,v[11]/560.f);static float bones[K7_MAX_POSE][K7_BONES*16],pulls[K7_MAX_POSE][K7_MUSCLES+K7_FACE];for(uint32_t i=0;i<f->npose;i++)bend(&f->pose[i],bones[i],pulls[i]);
-    for(uint32_t i=f->ndraw;i-->0;){const k7_draw*d=&f->draw[i];if(!(in[i].p=find(s,d->pack,K_PACK)))return K7_E_HANDLE;tris+=in[i].p->pk.tris;uint32_t kind=d->sway&0xFFFFu,po=d->sway>>16;in[i].sway=kind;in[i].bone=NULL;memset(in[i].drop,0,sizeof in[i].drop);memset(in[i].gaff,0,sizeof in[i].gaff);if(po){in[i].bone=bones[po-1];in[i].pull=pulls[po-1];}
+    for(uint32_t i=f->ndraw;i-->0;){const k7_draw*d=&f->draw[i];if(!(in[i].p=find(s,d->pack,K_PACK)))return K7_E_HANDLE;uint32_t kind=d->sway&0xFFFFu,po=d->sway>>16;in[i].sway=kind;in[i].bone=NULL;memset(in[i].drop,0,sizeof in[i].drop);memset(in[i].gaff,0,sizeof in[i].gaff);if(po){in[i].bone=bones[po-1];in[i].pull=pulls[po-1];}
         if(kind==5){if(i==f->ndraw-1)return K7_E_ARG;{float g=d->y*.001f*PI/180,u=d->x*.001f,cg=cosf(g),sg=sinf(g);float t[16]={cg,0,sg,0, 0,1,0,0, -sg,0,cg,0, u-u*cg,0,-u*sg,1};mul(in[i].m,in[f->ndraw-1].m,t);}in[i].drop[0]=d->pitch*.001f;if(d->z){in[i].gaff[0]=(d->z&1023)*.001f;in[i].gaff[1]=(d->z>>10)*.001f;in[i].gaff[2]=d->x*.001f;}in[i].drop[1]=(d->roll/200)*.1f;in[i].drop[2]=(d->roll%200)*.1f;in[i].drop[3]=d->heading*.001f;in[i].sway=1;continue;}
         if(kind==6){if(i==f->ndraw-1)return K7_E_ARG;in[i].sway=K7_SPAN;}
         if(kind==6||kind>=K7_SPAN){ /* basis: x along the line at its full length, y and z square to it */
@@ -307,7 +310,8 @@ int k7_submit(int s,const k7_frame*f,uint64_t*fence,k7_timing*tm){
         if(kind==3){if(i==f->ndraw-1)return K7_E_ARG;mul(in[i].m,in[f->ndraw-1].m,in[i].m);}}
     /* The wind the crew feels: the true wind, less the way of the ship they stand on. */
     {float wz=v[12]*.001f*PI/180,wu=v[11]*.01f,way=v[17]*.01f;const float*S0=f->ndraw?in[f->ndraw-1].m:NULL;D.app[0]=wu*cosf(wz)+(S0?S0[0]*way:0);D.app[1]=0;D.app[2]=wu*sinf(wz)+(S0?S0[2]*way:0);}
-    if(tris>K7_FRAME_TRIS)return K7_E_BUDGET;
+    /* Too much to draw is drawn plainer, and refused only if its plainest is still too much. */
+    {sight w={1,V(v[0]*.001f,v[1]*.001f,v[2]*.001f),t->h/(2*tanf(v[6]*.0005f)),.7f,0,0};thrift=1;while(charge(in,f->ndraw,&w)>K7_FRAME_TRIS){thrift*=1.5f;if(thrift>4000)return K7_E_BUDGET;}}
     sess_t*q=&Q[s];int fl=-1;for(int k=0;k<K7_IN_FLIGHT;k++){if(q->fl[k].id){GLenum e=glClientWaitSync(q->fl[k].sync,0,0);if(e==GL_ALREADY_SIGNALED||e==GL_CONDITION_SATISFIED){if(q->fl[k].id>q->done)q->done=q->fl[k].id;glDeleteSync(q->fl[k].sync);q->fl[k].id=0;}}if(!q->fl[k].id)fl=k;}
     if(fl<0)return K7_E_BUSY;
     /* ---- frame constants ---- */
