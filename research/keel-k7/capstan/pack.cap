@@ -59,8 +59,17 @@ int canvas_part(Tainted name){for(int i=0;i<=HOISTS*2;i+=1){if(name==$"part{i}")
 int guest_of(Tainted name){for(int i=0;i<GUESTS;i+=1){if(name==$"guest{i}"){return i;}if(name==$"skirt{i}"){return GUESTS+i;}}return -1;}
 // The same people, and the crew, in next to nothing: people/bare.
 int bared(Tainted name){for(int i=0;i<64;i+=1){if(name==$"bare{i}"){return i;}if(i<crew_size()&&name==$"barecrew{i}"){return 64+i;}}return -1;}
+// How far each thing is cut down for a telephone: millimetres, or for people the fortieths of one that they are made in.
+Coarse how_coarse(Tainted name){
+    if(name=="bay"){return new Coarse{cell:1500,slender:110,hair:1,leaves:5};}if(name=="docks"){return new Coarse{cell:300,slender:80,hair:1,leaves:5};}if(name=="westgate"){return new Coarse{cell:420,slender:330,hair:1,leaves:2};}
+    if(name=="port"){return new Coarse{cell:700,slender:260,hair:1,leaves:4};}if(name=="gem"){return new Coarse{cell:240,slender:60,hair:1,leaves:4};}if(name=="almarest"){return new Coarse{cell:120,slender:26,hair:1,leaves:1};}
+    if(name=="stones0"||name=="stones1"||name=="stones2"){return new Coarse{cell:900,slender:900,hair:1,leaves:1};}if(name=="hullrig"||name=="fast"){return new Coarse{cell:26,slender:15,hair:1,leaves:1};}
+    if(name=="ladycutler"){return new Coarse{cell:70,slender:30,hair:1,leaves:1};}if(name=="boxship"||name=="tug"){return new Coarse{cell:260,slender:90,hair:1,leaves:1};}
+    for(int i=0;i<crew_size();i+=1){if(name==$"crew{i}"){return new Coarse{cell:520,slender:400,hair:12,leaves:1};}}
+    return new Coarse{cell:24,slender:14,hair:1,leaves:1};
+}
 int main(){
-    List<Tainted> a=args(1,32,32);if(a.len()!=1){return 1;}
+    List<Tainted> a=args(2,32,64);if(a.len()<1||a.len()>2){return 1;}bool light=false;if(a.len()==2){if(a[1]!="light"){return 1;}light=true;}
     List<Soup> parts=new List<Soup>();List<View> views=new List<View>();int scene=0;
     if(a[0]=="enterprize"){
         ship_parts(parts,enterprize(-1,0));
@@ -151,6 +160,7 @@ int main(){
     if(let out=host_stdout()){
         Out o=new Out{to:out,part:"",code:new List<string>(),sent:0,status:0};
         for(int i=0;i<256;i+=1){o.code.push(char_str(i));}
+        if(light){Coarse c=how_coarse(a[0]);for(int i=0;i<parts.len();i+=1){parts[i]=lighten(parts[i],c);}}
         return emit(o,scene,parts,views);
     }
     return 6;

@@ -104,7 +104,7 @@ From the repository root, after `make native`:
 
 ```sh
 research/keel-k7/tools/materials.sh --check   # the shaders' material table is current
-python3 research/keel-k7/build_packs.py       # both compiler back ends; packs must be byte-identical
+python3 research/keel-k7/build_packs.py       # both compiler back ends; packs must be byte-identical; also the light ones a telephone gets (lib/core/lighten)
 research/keel-k7/build_host.sh                # needs libegl-dev and libgles-dev
 python3 research/keel-k7/tests/test_k7.py     # boundary, lifetime and rendering tests on the real host process
 research/keel-k7/build_web.sh                 # Emscripten; tested with 3.1.6
