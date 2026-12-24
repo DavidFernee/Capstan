@@ -1,0 +1,34 @@
+// Keel library: animal/gait. Which foot is down, and when, for a horse at any speed.
+//
+//   Gait g=gait_for(speed,height);    g.name  g.stride()  g.part(LF,phase)
+//
+// Strides a second: Minetti, Ardigo, Reinach and Saibene (J. Exp. Biol. 202, 1999), four horses of 515 kg. Share of the stride each
+// foot is down at the gallop: Witte, Hirst and Wilson (J. Exp. Biol. 209, 2006), nine Thoroughbreds, 9 to 17 m/s. Horses of other
+// sizes are taken to move alike at the same Froude number, which is the usual rule and is not checked here. The order of the feet
+// is the ordinary one; the shares at walk and trot and the gaps between feet are supposed, from general knowledge.
+export const int LF=0;export const int RF=1;export const int LH=2;export const int RH=3;
+export const int TURN=65536;                      // one whole stride
+export enum Pace { Halt, Walk, Trot, Canter, Gallop }
+export struct Gait { Pace pace;string name;int mms;int milli;int fore;int hind;List<int> lands;bool known;       // milli: strides in a thousand seconds; fore, hind: share of the stride on the ground, 65536ths
+    Length stride(){if(self.milli==0){return millimetres(0);}return millimetres(self.mms*1000/self.milli);}
+    void other_way(){int a=self.lands[LF];self.lands[LF]=self.lands[RF];self.lands[RF]=a;a=self.lands[LH];self.lands[LH]=self.lands[RH];self.lands[RH]=a;}      // the other lead
+    int duty(int foot){if(foot<LH){return self.fore;}return self.hind;}
+    // Where a foot is in its round: 0 to 65535 while it is down, 65536 to 131071 while it swings.
+    int part(int foot,int phase){int d=self.duty(foot);int p=(phase-self.lands[foot])&65535;if(p<d){return p*65536/d;}return 65536+(p-d)*65536/(65536-d);}
+    int down(int phase){int n=0;for(int f=0;f<4;f+=1){if(self.part(f,phase)<65536){n+=1;}}return n;}
+    // Share of the stride with no foot on the ground.
+    int flight(){int n=0;for(int i=0;i<512;i+=1){if(self.down(i*128)==0){n+=1;}}return n*128;}
+}
+export const int PATTERN=1600;                    // height the published strides are taken to belong to, mm
+List<int> feet_(int lf,int rf,int lh,int rh){List<int> l=new List<int>();l.push(lf*TURN/1000);l.push(rf*TURN/1000);l.push(lh*TURN/1000);l.push(rh*TURN/1000);return l;}
+export Gait gait_for(Speed v,Length height){
+    int k=m_isqrt(PATTERN*100000000/height.as_mm());int u=v.as_mms()*k/10000;       // the speed at which the pattern horse moves alike
+    int uu=u*u/1000;Gait g=new Gait{pace:Pace.Halt,name:"standing",mms:v.as_mms(),milli:0,fore:TURN,hind:TURN,lands:feet_(0,0,0,0),known:true};
+    if(u<300){return g;}
+    if(u<2100){g.pace=Pace.Walk;g.name="walk";g.milli=-32*uu/1000+407*u/1000+318;g.fore=(700-45*u/1000)*TURN/1000;g.hind=(690-45*u/1000)*TURN/1000;g.lands=feet_(250,750,0,500);}
+    else if(u<4700){g.pace=Pace.Trot;g.name="trot";g.milli=15*uu/1000-15*u/1000+1249;g.fore=(520-38*u/1000)*TURN/1000;g.hind=(500-38*u/1000)*TURN/1000;g.lands=feet_(0,500,500,0);}
+    else{g.milli=9*uu/1000-109*u/1000+2114;g.fore=(4334-274*u/1000+8*uu/1000)*TURN/10000;g.hind=(5071-339*u/1000+10*uu/1000)*TURN/10000;
+        // Right lead: near hind, off hind, near fore, off fore, then all four in the air. The last foot lifts as the flight begins.
+        if(u<8000){g.pace=Pace.Canter;g.name="canter";g.lands=feet_(270,480,0,230);}else{g.pace=Pace.Gallop;g.name="gallop";int last=720-g.fore*1000/TURN;g.lands=feet_(last-190,last,0,130);g.known=u>=9000&&u<=17000;}}
+    g.milli=g.milli*k/10000;return g;
+}

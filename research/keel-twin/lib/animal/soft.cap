@@ -1,0 +1,75 @@
+// Keel library: animal/soft. What hangs and what pulls: the gut in its sling, the ribs, and the muscles as they work.
+//
+//   Soft o=soft_of(bones);    o.drop(x)  o.wide(x,side)  o.pull(M_TRICEPS,foot)  o.tremble(foot)
+//
+// Everything is worked out from the gait and the place in the stride, so any moment can be drawn without the ones before it. Published:
+//  - the gut moves on its own inside the body wall, by about 100 mm from end to end at 9 m/s, as a weight on a damped spring (damping 0.5), and goes
+//    back and down while the horse breathes out, which it does hardest as the forefeet land: Young, Alexander, Woakes, Butler and Anderson,
+//    J. Exp. Biol. 166 (1992). They calculated the 100 mm; nobody measured it;
+//  - how far each side of the ribs moves out and in, at ribs 10 and 16, at walk, trot, canter and gallop: "Thoracic geometry changes during equine
+//    locomotion", Equine and Comparative Exercise Physiology. At the canter and gallop the side that does not lead moves further; how much is not said in what we read;
+//  - in which part of the stride the muscles work: middle gluteal and biceps femoris at the canter, ten horses (St. George and others, Animals 13,
+//    1755, 2023); triceps, infraspinatus, brachiocephalicus, semitendinosus and the flexors, seven horses, in words only (PLOS ONE, PMC10218737, 2023).
+// Supposed: the spring's own rate, how much of the gut's movement shows outside, how far a muscle swells, how long it takes to, and how the flesh shakes.
+export const int M_TRICEPS=0;export const int M_SHOULDER=1;export const int M_NECK=2;export const int M_GLUTE=3;export const int M_BICEPS=4;export const int M_HAM=5;export const int M_QUAD=6;export const int M_FLEXOR=7;export const int M_CREST=8;export const int M_THROAT=9;
+const int OWN_RATE=2100;                          // the gut's own rate on its sling, thousandths of a swing a second: supposed
+const int SHOWN=800;                              // how much of its movement the belly's outline shows, thousandths: supposed
+export struct Soft { Gait g;int phase;int back;int up;int hang;int effort;List<int> ribs;Curve low;Curve aft;Curve cage; int still;Manner how;       // back, up: where the gut is, mm from where it rests; ribs: rib 10 near and off, rib 16 near and off, mm out
+    // How much lower than at rest the underline is at x along the trunk, pattern mm.
+    int drop(int x){return ((self.hang*1000/SHOWN-self.up)*self.low.at(x)+self.back*self.aft.at(x))/1000*SHOWN/1000;}
+    int side(int x,int z){int k=0;if(z<0){k=1;}int f=m_clamp((x+150)*1000/230,0,1000);return (self.ribs[k]+(self.ribs[k+2]-self.ribs[k])*f/1000)*self.cage.at(x)/1000;}
+    // The barrel at x: wider by this, and moved to the horse's left by that.
+    int wide(int x){return (self.side(x,1)+self.side(x,-1))/2;}
+    int over(int x){return (self.side(x,1)-self.side(x,-1))/2;}
+    // Where a foot is in its own round, thousandths from when it landed.
+    int since(int foot){return ((self.phase-self.g.lands[foot])&65535)*1000/65536;}
+    // How hard a muscle is pulling, 0 to 1000. The times are shares of its own leg's stride; the shape follows the current by about a twentieth of a stride.
+    int pull(int which,int foot){if(self.effort==0){return self.held(which,foot);}int d=self.g.duty(foot)*1000/65536;int u=(self.since(foot)+950)%1000;int on=0;int top=0;int off=0;
+        if(which==M_TRICEPS){on=880;top=1010;off=1000+d*60/100;}else if(which==M_SHOULDER){on=930;top=1000+d/2;off=1000+d*95/100;}else if(which==M_NECK){on=d/2;top=d;off=(1000+d)/2;}
+        else if(which==M_GLUTE){on=939;top=1000+d*49/100;off=1000+d*107/100;}else if(which==M_BICEPS){on=862;top=1000+d*54/100;off=1000+d*110/100;}else if(which==M_HAM){on=850;top=970;off=1000+d*40/100;}else if(which==M_QUAD){on=920;top=1000+d*45/100;off=1000+d*95/100;}else if(which==M_CREST){on=930;top=1000+d*40/100;off=1000+d;}else if(which==M_THROAT){on=d/2;top=d;off=(1000+d)/2;}else{on=940;top=1000+d*55/100;off=1000+d*95/100;}
+        if(u+1000<=off){u+=1000;}if(u<=on||u>=off){return 0;}int t=0;if(u<top){t=(u-on)*1000/m_max(top-on,1);}else{t=(off-u)*1000/m_max(off-top,1);}return t*t/1000*(3000-2*t)/1000*self.effort/1000;}
+    // Standing, a muscle pulls for what the horse does with its head and its feet, and for nothing else.
+    int held(int which,int foot){Manner m=self.how;int side=m.draw;if(foot==RF||foot==RH){side=-side;}side=m_max(side,0);
+        if(which==M_CREST){return m_min(m.crest+side*6/10,1000);}if(which==M_THROAT||which==M_NECK){return m_min(m.throat+side*7/10,1000);}int w=m.work[foot];
+        if(which==M_SHOULDER){return m_min(w*7/10+m.crest*25/100,1000);}if(which==M_TRICEPS||which==M_GLUTE){return w*8/10;}if(which==M_BICEPS||which==M_QUAD){return w*7/10;}return w*9/10;}
+    // The flesh of a limb shakes after its hoof has struck, and stops within a fifth of a second. Pattern mm, down.
+    int tremble(int foot){if(self.effort<400){return 0;}int ms=self.since(foot)*1000/m_max(self.g.milli,1);if(ms>260){return 0;}int die=1000-ms*1000/260;return m_sin((ms*4096/84)&4095)*die/16384*die/1000*self.effort/1000*7/1000;}
+}
+// The answer of a damped weight to being shaken: how far, thousandths of the shake, and how late, 65536ths of a turn.
+export struct Lagged { int much;int late; }
+export Lagged lagged(int rate){int r=rate*1000/OWN_RATE;int a=1000-r*r/1000;return new Lagged{much:r*r/m_max(m_isqrt(a*a+r*r),1),late:angle_of(r*4,a*4)};}      // damping 0.5, so that twice it is one
+int half_mm(int a){if(a<0){return -((-a+16384)/32768);}return (a+16384)/32768;}
+export Soft soft_of(Bones b){Gait g=b.g;int p=b.phase;Horse h=b.h;
+    Soft o=new Soft{g:g,phase:p,back:0,up:0,hang:h.gut,effort:0,ribs:new List<int>(4,0),low:curve(nums("-420 0 -300 140 -120 780 10 1000 120 800 220 520 330 260 520 0 ")),aft:curve(nums("-420 0 -200 -160 0 -40 120 460 230 900 330 760 520 0 ")),cage:curve(nums("-560 0 -400 420 -150 1000 80 1000 330 560 560 0 ")),still:0,how:b.how};
+    int swing=0;int swing2=0;                       // out and in together, mm
+    int c=(g.lands[LF]+g.lands[RF])/2;int near_=((p-g.lands[LH])&65535)+(65536-g.hind)/2;      // near_: nought when the near hind is half way through its swing
+    match(g.pace){
+        case Halt{o.still=1;}
+        case Walk{o.effort=260;Lagged l=lagged(g.milli*2);o.up=-9*l.much/1000*cos_fine(p*2+deg(60)-l.late)/16384;swing=40;swing2=47;}
+        case Trot{o.effort=620;Lagged l=lagged(g.milli*2);o.up=-26*l.much/1000*cos_fine(p*2-deg(70)-l.late)/16384;swing=33;swing2=34;}
+        case Canter{o.effort=820;Lagged l=lagged(g.milli);o.up=34*l.much/1000*cos_fine(p-deg(300)-l.late)/16384;o.back=m_min(40*g.mms/9000,50)*sin_fine(p-c)/16384;}
+        case Gallop{o.effort=1000;Lagged l=lagged(g.milli);o.up=30*l.much/1000*cos_fine(p-deg(305)-l.late)/16384;o.back=m_min(40*g.mms/9000,50)*sin_fine(p-c)/16384;}
+    }
+    // At a walk and a trot the barrel swings away from the hind leg that comes forward; at the canter and gallop it fills and empties once a stride.
+    if(swing>0){int z=half_mm(-cos_fine(near_)*swing);int y=half_mm(-cos_fine(near_)*swing2);o.ribs[0]=z;o.ribs[1]=-z;o.ribs[2]=y;o.ribs[3]=-y;}
+    else if(g.milli>0){int v=-sin_fine(p-c);int a=curve(nums("6000 125 8000 150 10000 175 ")).at(m_clamp(g.mms,6000,10000));int e=curve(nums("6000 115 8000 185 10000 230 ")).at(m_clamp(g.mms,6000,10000));int near_lead=(g.lands[LF]-g.lands[RF])&65535;int kn=1300;int kf=1000;if(near_lead<32768){kn=1000;kf=1300;}
+        o.ribs[0]=v*a/10*kn/1000/16384;o.ribs[1]=v*a/10*kf/1000/16384;o.ribs[2]=v*e/10*kn/1000/16384;o.ribs[3]=v*e/10*kf/1000/16384;}
+    return o;}
+
+// Where the markings of the muscles have got to. The furrows are drawn once, on the horse at rest; this says, for a place on the horse as it moves, which
+// place at rest it was, by how far the shoulder, elbow, stifle and the back of the thigh have gone. The skin over the ribs stays where it is.
+export struct Drawn { List<int> at_;List<int> gone;
+    P3 rest(P3 q){int o=0;if(q.z<0){o=self.at_.len()/2;}int wx=0;int wy=0;int all=260;for(int i=0;i<self.at_.len()/2;i+=2){int dx=q.x-self.at_[o+i];int dy=q.y-self.at_[o+i+1];int far=(dx*dx+dy*dy)/190;int w=1000000/(1000+far*far/100);all+=w;wx+=w*self.gone[o+i];wy+=w*self.gone[o+i+1];}return p3(q.x-wx/all,q.y-wy/all,q.z);}
+}
+void pins_(Bones b,List<int> l){for(int side=0;side<2;side+=1){Leg f=b.legs[LF+side];Leg q=b.legs[LH+side];List<P3> p=new List<P3>();p.push(f.root);p.push(f.a);p.push(p_mix(f.a,f.b,1,2));p.push(f.b);p.push(q.root);p.push(p_mix(q.root,q.b,1,2));p.push(q.b);p.push(p_mix(q.b,q.c,1,4));
+        for(int i=0;i<p.len();i+=1){P3 w=b.h.on_pattern(b.untipped(p[i]));l.push(w.x);l.push(w.y);}
+        // three places that hold still
+        List<int> n=nums("-190 1240 60 1240 210 1330 ");for(int i=0;i<n.len();i+=1){l.push(n[i]);}}}
+export Drawn drawn(Bones b){List<int> now=new List<int>();List<int> was=new List<int>();pins_(b,now);pins_(b.h.posed(b.h.gaits(millimetres_a_second(0)),0),was);for(int i=0;i<now.len();i+=1){was[i]=now[i]-was[i];}return new Drawn{at_:now,gone:was};}
+// For the renderer: how hard each muscle that shows is pulling, near side and off (W_ says which), then how far the ribs are out, and how full the flank is;
+// all thousandths.
+export const int W_TRICEPS=0;export const int W_SHOULDER=2;export const int W_GLUTE=4;export const int W_BICEPS=6;export const int W_HAM=8;export const int W_QUAD=10;export const int W_CREST=12;export const int W_THROAT=14;export const int W_ARM=16;export const int W_GASKIN=18;export const int W_RIBS=20;export const int W_FLANK=21;export const int WORKED=22;
+export List<int> worked(Bones b){return worked_(soft_of(b),b);}
+void pair_of(List<int> l,Soft o,int which,int foot){l.push(o.pull(which,foot));l.push(o.pull(which,foot+1));}
+List<int> worked_(Soft o,Bones b){List<int> l=new List<int>();pair_of(l,o,M_TRICEPS,LF);pair_of(l,o,M_SHOULDER,LF);pair_of(l,o,M_GLUTE,LH);pair_of(l,o,M_BICEPS,LH);pair_of(l,o,M_HAM,LH);pair_of(l,o,M_QUAD,LH);pair_of(l,o,M_CREST,LF);pair_of(l,o,M_THROAT,LF);pair_of(l,o,M_FLEXOR,LF);pair_of(l,o,M_FLEXOR,LH);
+    int out_=(o.ribs[0]+o.ribs[1]+o.ribs[2]+o.ribs[3])*12;if(o.still==1){out_=b.how.breath/3;}l.push(m_clamp(out_,-1000,1000));l.push(m_clamp(-o.back*18,-1000,1000));return l;}

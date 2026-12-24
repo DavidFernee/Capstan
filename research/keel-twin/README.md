@@ -132,6 +132,10 @@ Bushmaster, Hawkei, Boxer and Abrams, fully laden, each standing on its own spri
 - **Rolling:** all four can be pictured moving at a steady 12 m/s. Each wheel turns by exactly the ground that passes under it, and a check requires that it does not slip. The Abrams' tracks run: each link goes straight along the runs and round the idler and sprocket, and stays within 25 mm of the true line of the track (31 mm is the most its length allows). The camera travels with her, so ground and grass blur. The springs do not move meanwhile.
 - **Not yet:** steering, braking, acceleration and bouncing over bumps belong to the physics engine, which is to be built separately.
 
+## Horses
+
+Grown from breed, age and size: see [HORSES.md](HORSES.md).
+
 ## The twin on trial
 
 ![Estimate against truth](images/twin.jpg)

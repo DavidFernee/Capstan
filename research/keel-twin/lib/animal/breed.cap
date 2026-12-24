@@ -1,0 +1,56 @@
+// Keel library: animal/breed. What kinds of horse there are, how old one is, how big it will be, and how a foal grows into it.
+//
+//   Age a=years(7);   Age a=months(3);        Length h=hands(15,2);        fifteen hands two inches
+//
+// Published heights and weights carry their sources (HORSES.md). The pattern horse is
+// built to surveys of riding horses (tape.cap); how other breeds depart from it is by eye wherever no survey is named.
+export const int BREEDS=8;
+export enum Breed { Waler, Thoroughbred, Arabian, StockHorse, QuarterHorse, Clydesdale, Percheron, Shetland }
+export Breed breed_number(int i){if(i==1){return Breed.Thoroughbred;}if(i==2){return Breed.Arabian;}if(i==3){return Breed.StockHorse;}if(i==4){return Breed.QuarterHorse;}if(i==5){return Breed.Clydesdale;}if(i==6){return Breed.Percheron;}if(i==7){return Breed.Shetland;}return Breed.Waler;}
+export opaque struct Age { int m; int as_months(){return self.m;} int as_years(){return self.m/12;}
+    string said(){if(self.m<24){return $"{self.m} months";}return $"{self.m/12} years";} }
+export Age years(int n){return new Age{m:n*12};}
+export Age months(int n){return new Age{m:n};}
+// A hand is four inches; the second number is inches, as horsemen write it: hands(15,2) is 15.2.
+export Length hands(int whole,int inches){return millimetres((whole*4+inches)*254/10);}
+export string in_hands(Length l){int i=(l.as_mm()*10+127)/254;return $"{i/4}.{i%4} hands";}
+// Proportions in thousandths of the pattern horse, a plain riding horse of 1,600 mm.
+export struct Stamp { string name;Published<Length> least;Published<Length> most;Published<Mass> weight;Length weighed_at;
+    int leg;int bone;int long_;int wide;int deep;int neck;int crest;int head;int dish;int rump;int feather;int mane;int coat; }
+Stamp kind_(string name,Length lo,Length hi,string who,int kg,Length at_,string says,string shape){
+    List<int> n=nums(shape);return new Stamp{name:name,least:published(lo,who,Doubt.Unknown),most:published(hi,who,Doubt.Unknown),weight:published(kilograms(kg),says,Doubt.Unknown),weighed_at:at_,
+        leg:n[0],bone:n[1],long_:n[2],wide:n[3],deep:n[4],neck:n[5],crest:n[6],head:n[7],dish:n[8],rump:n[9],feather:n[10],mane:n[11],coat:n[12]};}
+//                                                                                    leg bone long wide deep neck crest head dish rump feather mane coat
+export Stamp stamp_of(Breed b){match(b){
+    case Waler{return kind_("Waler",hands(14,0),hands(16,2),"The Gazette (R. Perry): usually 14 to 16 hands",438,hands(15,2),"supposed: the weigh-tape rule on surveyed riding horses' girth and length at this height","1000 1030 990 1010 1000 1000 1000 1010 0 1010 60 1000 0");}
+    case Thoroughbred{return kind_("Thoroughbred",hands(15,0),hands(17,2),"horseillustrated.com: 15.2 to 17 hands",500,hands(16,0),"Kentucky Equine Research: 1,100 lb at 16 hands","1000 1015 990 1000 1000 1015 960 1000 0 1010 0 850 1");}
+    case Arabian{return kind_("Arabian",hands(14,0),hands(15,3),"horseandcountry.tv: 14.1 to 15.1 hands",425,hands(14,2),"University of Minnesota: 62 horses, mean 937 lb at 58 inches","1000 1025 985 1010 1000 1010 1000 975 1000 1010 0 1150 3");}
+    case StockHorse{return kind_("Australian Stock Horse",hands(14,0),hands(16,2),"supposed: about 14 to 16.2 hands",416,hands(15,1),"supposed: the weigh-tape rule on surveyed riding horses' girth and length at this height","1000 1015 990 1010 1000 1000 990 995 100 1030 0 950 4");}
+    case QuarterHorse{return kind_("Quarter Horse",hands(14,0),hands(16,2),"horseillustrated.com: 14.3 to 16.2 hands",488,hands(15,0),"petco.com: 950 to 1,200 lb, the middle","990 1015 1005 1020 1000 980 1010 980 50 1080 0 900 2");}
+    case Clydesdale{return kind_("Clydesdale",hands(16,0),hands(18,2),"horseillustrated.com: 16 to 18 hands",851,hands(17,2),"University of Minnesota: 138 draught horses, mean 1,877 lb at 70 inches","985 1200 1000 1130 1025 1020 1340 1060 -250 1130 1000 1150 5");}
+    case Percheron{return kind_("Percheron",hands(15,0),hands(19,0),"horseracingsense.com: 15 to 19 hands",851,hands(17,2),"University of Minnesota: 138 draught horses, mean 1,877 lb at 70 inches","970 1180 995 1110 1010 980 1400 1000 60 1180 160 1100 6");}
+    case Shetland{return kind_("Shetland pony",hands(7,0),hands(11,2),"horseillustrated.com: 7 to 11.2 hands",190,hands(10,1),"countryfile.com: 180 to 200 kg","900 1200 1030 1060 1000 930 1330 1090 0 1080 300 1650 7");}
+}}
+// ---- growing ----
+// How much of its grown self a horse is at each age. Heights and weights: Kentucky Equine Research and extension.org (HORSES.md), which
+// agree to a few per cent. Height at birth, and all that is said of legs, heads and trunks, is supposed; that a yearling's legs are
+// as long as they will be is from extension.org.
+export struct Growth { int height;int weight;int leg;int head;int neck;int bone;int muscle;int hair;int old;int round_;int arm; }     // round_: how round the barrel is for its depth; young horses are the shallower and rounder
+export Growth grown(Age a){int m=a.as_months();
+    Curve h=curve(nums("0 630 3 740 6 830 12 910 18 950 24 970 48 1000 "));Curve w=curve(nums("0 100 3 280 6 440 12 630 18 760 24 890 48 1000 "));
+    Curve l=curve(nums("0 740 3 850 6 925 12 985 24 1000 "));Curve hd=curve(nums("0 610 3 700 6 780 12 880 24 960 48 1000 "));Curve n=curve(nums("0 500 3 650 6 770 12 880 24 960 48 1000 "));
+    Curve b=curve(nums("0 720 3 800 6 860 12 930 24 985 48 1000 "));Curve u=curve(nums("0 800 6 850 24 930 48 1000 180 1000 240 960 300 910 480 850 "));Curve r=curve(nums("0 120 3 220 6 380 12 650 24 1000 "));Curve o=curve(nums("0 0 180 0 240 350 300 800 420 1000 "));
+    return new Growth{height:h.at(m),weight:w.at(m),leg:l.at(m),head:hd.at(m),neck:n.at(m),bone:b.at(m),muscle:u.at(m),hair:r.at(m),old:o.at(m),round_:curve(nums("0 1000 3 1320 6 1290 12 1200 24 1130 48 1000 ")).at(m),arm:curve(nums("0 850 6 930 12 980 24 1000 ")).at(m)};}
+// ---- coats ----
+export const int COATS=8;
+export struct Coat { string name;int body;int under;int points;int hair;int hoof;int socks;int blaze;int dapple; }   // points: colour of legs, muzzle and ear rims; socks: how high the white goes, thousandths of the cannon
+export Coat coat_of(int i){
+    if(i==1){return new Coat{name:"dark bay",body:0x322015,under:0x503624,points:0x0E0B0A,hair:0x0D0B0A,hoof:0x2B2622,socks:0,blaze:1,dapple:0};}
+    if(i==2){return new Coat{name:"chestnut",body:0x5E3A25,under:0x7A5438,points:0x4F3020,hair:0x6E4A33,hoof:0x6B5744,socks:0,blaze:2,dapple:0};}
+    if(i==3){return new Coat{name:"grey",body:0x7C7A77,under:0x92908B,points:0x3F3D3C,hair:0x9C9993,hoof:0x33302D,socks:0,blaze:0,dapple:1};}
+    if(i==4){return new Coat{name:"buckskin",body:0x6E5539,under:0x87704F,points:0x17120E,hair:0x120F0D,hoof:0x2C2723,socks:0,blaze:0,dapple:0};}
+    if(i==5){return new Coat{name:"bay with four white legs",body:0x482918,under:0x5E3D26,points:0x0F0C0B,hair:0x0F0C0B,hoof:0x8E7B62,socks:1000,blaze:3,dapple:0};}
+    if(i==6){return new Coat{name:"black",body:0x17130F,under:0x241C15,points:0x0B0A09,hair:0x0C0A09,hoof:0x26221F,socks:0,blaze:1,dapple:0};}
+    if(i==7){return new Coat{name:"flaxen chestnut",body:0x5A3520,under:0x744D31,points:0x4E2E1D,hair:0xA58C68,hoof:0x3B332B,socks:0,blaze:0,dapple:0};}
+    return new Coat{name:"bay",body:0x3F291D,under:0x644B37,points:0x110D0B,hair:0x0F0C0B,hoof:0x2A2521,socks:0,blaze:1,dapple:0};
+}
