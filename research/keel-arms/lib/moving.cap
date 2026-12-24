@@ -1,10 +1,10 @@
 // Keel library: arms/moving. Loading and firing, as seen from outside: any moment, worked out from the time alone.
 //
-//   Moment m=gun_drill_at(SMLE,ms);      m.s, the mesh as it stands then, with whatever is in the air;  m.shots, when each shot went off;  m.kick, how it has moved
+//   DrillMoment m=gun_drill_at(SMLE,ms);      m.s, the mesh as it stands then, with whatever is in the air;  m.shots, when each shot went off;  m.kick, how it has moved
 //
 // The hands are not here: whoever draws the people puts them to p.hold and p.fore. Times are by eye except where SOURCES.md has a rate of fire or a length of recoil.
 // Nothing inside moves, because nothing is inside. Tenths of a millimetre and milliseconds: 10 of the one in one of the other is a metre a second.
-export const int SMLE=0;export const int MAUSER=1;export const int REVOLVER=2;export const int HOTCHKISS=3;export const int VICKERS=4;export const int MAXIM=5;export const int THIRTEEN=6;export const int KRUPP=7;export const int DRILLS=8;
+export const int SMLE=0;export const int MAUSER=1;export const int REVOLVER=2;export const int HOTCHKISS=3;export const int VICKERS=4;export const int MAXIM=5;export const int THIRTEEN=6;export const int KRUPP=7;export const int EIGHTEEN=8;export const int DRILLS=9;
 // One movement of one part: turned about a line through `at_` along `axis` (4096ths of a turn), then slid; or taken away.
 export struct Move { int kind;P3 at_;P3 axis;int turn;P3 slide;bool gone; }
 Move slid_(int kind,P3 by){return new Move{kind:kind,at_:p3(0,0,0),axis:p3(16384,0,0),turn:0,slide:by,gone:false};}
@@ -15,25 +15,25 @@ export P3 swing(P3 p,P3 at_,P3 a,int turn){int c=m_cos(turn);int n=m_sin(turn);i
 export Soup set_in_motion(Weapon p,List<Move> l){Soup o=soup();o.next=p.s.next;for(int i=0;i<p.s.t.len();i+=1){o.t.push(p.s.t[i]);}List<bool> off=new List<bool>(p.s.t.len()/18,false);
     for(int g=0;g<p.gears.len();g+=1){Gear q=p.gears[g];for(int k=0;k<l.len();k+=1){Move m=l[k];if(m.kind!=q.kind){continue;}for(int i=q.from;i<q.to_;i+=18){if(m.gone){off[i/18]=true;continue;}for(int e=0;e<3;e+=1){int j=i+3+e*5;P3 r=p3(o.t[j],o.t[j+1],o.t[j+2]);if(m.turn!=0){r=swing(r,m.at_,m.axis,m.turn);}o.t[j]=r.x+m.slide.x;o.t[j+1]=r.y+m.slide.y;o.t[j+2]=r.z+m.slide.z;}}}}
     Soup out_=soup();out_.next=o.next;for(int i=0;i<off.len();i+=1){if(!off[i]){for(int k=0;k<18;k+=1){out_.t.push(o.t[i*18+k]);}}}return out_;}
-export struct Moment { Soup s;List<int> shots;Setting kick;P3 muzzle;int back;int swept;int length; }       // back: how far the barrel has run back; swept: how far bolt or breech is open, thousandths; length: how long the whole drill takes, ms
+export struct DrillMoment { Soup s;List<int> shots;Setting kick;P3 muzzle;int back;int swept;int length; }       // back: how far the barrel has run back; swept: how far bolt or breech is open, thousandths; length: how long the whole drill takes, ms
 // From nought at a to a thousand at b, starting and stopping gently.
 export int gently(int a,int b,int t){if(t<=a){return 0;}if(t>=b){return 1000;}int k=(t-a)*1000/(b-a);return k*k/1000*(3000-2*k)/1000;}
 int there_and_back(int a,int b,int c,int d,int t){return gently(a,b,t)-gently(c,d,t);}
 // Thrown: where it is after ms, falling at 9.8 m/s2. v in tenths of a millimetre to the millisecond, times ten.
-P3 thrown_(P3 o,P3 v,int ms){return p3(o.x+v.x*ms/10,o.y+v.y*ms/10-ms*ms*49/1000,o.z+v.z*ms/10);}
+P3 flung_(P3 o,P3 v,int ms){return p3(o.x+v.x*ms/10,o.y+v.y*ms/10-ms*ms*49/1000,o.z+v.z*ms/10);}
 // A kick: up at once, and settling over about a third of a second. Thousandths.
 int jolt(int since){if(since<0||since>700){return 0;}if(since<24){return since*1000/24;}int k=(700-since)*1000/676;return k*k/1000*k/1000;}
 void empty_case(Soup s,int head,int neck,int long_){Frame f=true_axis();lathed(s,f,BRASSED,BRASS_C,$"0 {head*113/100} {long_*2/100} {head*113/100} {long_*3/100} {head} {long_*80/100} {head*96/100} {long_*88/100} {neck} {long_} {neck}",20);lid(s,f,EBONITE,SOOT_,long_+1,neck*88/100,16);lid(s,f,BURNISHED,0xB88A50,-1,head*36/100,12);}
-void drop(Soup s,P3 from,P3 v,int since,int seed,int head,int neck,int long_,int ground){if(since<0){return;}Soup c=soup();empty_case(c,head,neck,long_);P3 q=thrown_(from,v,since);int t=since;if(q.y<ground+head){ // it lies where it fell
-        int lo=0;int hi=since;for(int i=0;i<12;i+=1){int m=(lo+hi)/2;if(thrown_(from,v,m).y<ground+head){hi=m;}else{lo=m;}}t=lo;q=thrown_(from,v,t);q.y=ground+head;laid_down(s,c,new Setting{at_:q,yaw:dice(seed,3)*4,pitch:0,roll:0,over:1});return;}
+void drop(Soup s,P3 from,P3 v,int since,int seed,int head,int neck,int long_,int ground){if(since<0){return;}Soup c=soup();empty_case(c,head,neck,long_);P3 q=flung_(from,v,since);int t=since;if(q.y<ground+head){ // it lies where it fell
+        int lo=0;int hi=since;for(int i=0;i<12;i+=1){int m=(lo+hi)/2;if(flung_(from,v,m).y<ground+head){hi=m;}else{lo=m;}}t=lo;q=flung_(from,v,t);q.y=ground+head;laid_down(s,c,new Setting{at_:q,yaw:dice(seed,3)*4,pitch:0,roll:0,over:1});return;}
     laid_down(s,c,new Setting{at_:q,yaw:2048+t*(3+dice(seed,1)*5/1023),pitch:t*(2+dice(seed,2)*4/1023),roll:0,over:1});}
 void whole_round(Soup s,P3 base,int turn){Soup c=soup();cartridge(c,p3(0,0,0),p3(-4000,0,0),770);laid_down(s,c,new Setting{at_:base,yaw:0,pitch:turn,roll:0,over:1});}
 // A fixed round for a field gun: brass case, painted shell, brass fuze on its nose. Nose towards -x, its base at the origin.
 export void field_round(Soup s,P3 base,int case_,int whole,int r,int paint){Frame f=new Frame{o:base,a:p3(-16384,0,0),u:skyward(),w:p3(0,0,-16384)};lathed(s,f,BRASSED,BRASS_C,$"0 {r*112/100} 50 {r*112/100} 60 {r*104/100} {case_*78/100} {r*102/100} {case_*84/100} {r} {case_} {r}",28);lathed(s,f,ENAMELLED,paint,$"{case_-10} {r*96/100} {case_+260} {r*98/100} {case_+270} {r*96/100}",28);faired(s,f,ENAMELLED,paint,$"{case_+260} {r*96/100} {case_+(whole-case_)*45/100} {r*94/100} {case_+(whole-case_)*68/100} {r*76/100} {whole-420} {r*52/100}",28,3);lathed(s,f,BRASSED,BRASS_C,$"{whole-430} {r*56/100} {whole-300} {r*54/100} {whole-290} {r*42/100} {whole-60} {r*20/100} {whole} {r*9/100}",24);}
-Moment unmoved(Weapon p,int length){return new Moment{s:p.s,shots:new List<int>(),kick:standing_at(p3(0,0,0),0),muzzle:p.muzzle,back:0,swept:0,length:length};}
+DrillMoment unmoved(Weapon p,int length){return new DrillMoment{s:p.s,shots:new List<int>(),kick:standing_at(p3(0,0,0),0),muzzle:p.muzzle,back:0,swept:0,length:length};}
 // ---- each drill ----
 // Five rounds pressed down out of their charger, the bolt closed; a shot; the bolt worked and the case thrown out.
-Moment rifle_drill(bool mauser,int ms){Weapon p=short_lee_enfield(true);int axis=42;int draw=860;int lift=720;int gate=7560;int down=-60;int trig=8330;if(mauser){p=mauser_1903(true);axis=30;draw=930;lift=1024;gate=8630;down=-40;trig=9340;}Moment m=unmoved(p,5200);int shot=3100;m.shots.push(shot);
+DrillMoment rifle_drill(bool mauser,int ms){Weapon p=short_lee_enfield(true);int axis=42;int draw=860;int lift=720;int gate=7560;int down=-60;int trig=8330;if(mauser){p=mauser_1903(true);axis=30;draw=930;lift=1024;gate=8630;down=-40;trig=9340;}DrillMoment m=unmoved(p,5200);int shot=3100;m.shots.push(shot);
     int up=there_and_back(200,330,2380,2500,ms)+there_and_back(shot+560,shot+680,shot+1190,shot+1310,ms);int open=there_and_back(330,500,2200,2380,ms)+there_and_back(shot+680,shot+830,shot+1010,shot+1190,ms);m.swept=open;P3 line=p3(16384,0,0);List<Move> l=new List<Move>();
     l.push(new Move{kind:BOLT_TURNS,at_:p3(0,axis,0),axis:line,turn:lift*up/1000,slide:p3(draw*open/1000,0,0),gone:false});l.push(slid_(BOLT_SLIDES,p3(draw*open/1000,0,0)));int pull=there_and_back(shot-130,shot,shot+140,shot+300,ms);l.push(swung(TRIGGER,p3(trig,-390,0),p3(0,0,16384),70*pull/1000));Soup s=set_in_motion(p,l);
     // The charger and its five, one above another.
@@ -41,7 +41,7 @@ Moment rifle_drill(bool mauser,int ms){Weapon p=short_lee_enfield(true);int axis
     drop(s,p3(gate-650,150,-60),p3(60,190,-210),ms-shot-800,7,57,43,560,-1<<20);
     int k=jolt(ms-shot);m.kick=new Setting{at_:p3(95*k/1000,24*k/1000,0),yaw:0,pitch:30*k/1000,roll:0,over:1};m.s=s;return m;}
 // Broken open and its six cases thrown; six more put in; shut; and two shots, the hammer raised by the trigger each time.
-Moment revolver_drill(int ms){Weapon p=webley();Moment m=unmoved(p,6400);List<int> shot=nums("4300 5200 ");m.shots=shot;int open=there_and_back(250,560,3180,3420,ms);m.swept=open;P3 hinge=p3(1390,-330,0);P3 across=p3(0,0,16384);int tip=830*open/1000;List<Move> l=new List<Move>();int step=0;int cock=0;int pull=0;int k=0;
+DrillMoment revolver_drill(int ms){Weapon p=webley();DrillMoment m=unmoved(p,6400);List<int> shot=nums("4300 5200 ");m.shots=shot;int open=there_and_back(250,560,3180,3420,ms);m.swept=open;P3 hinge=p3(1390,-330,0);P3 across=p3(0,0,16384);int tip=830*open/1000;List<Move> l=new List<Move>();int step=0;int cock=0;int pull=0;int k=0;
     for(int i=0;i<2;i+=1){int t=shot[i];step+=gently(t-330,t-60,ms);cock+=gently(t-330,t-30,ms)-gently(t-16,t,ms);pull+=there_and_back(t-340,t-20,t+90,t+260,ms);k+=jolt(ms-t);}
     l.push(swung(DRUM,p3(0,-150,0),p3(16384,0,0),4096*step/6000));l.push(swung(BARREL,hinge,across,tip));l.push(swung(HAMMER,p3(2130,-20,0),across,-430*cock/1000));l.push(swung(TRIGGER,p3(1870,-430,0),across,-150*pull/1000));Soup s=set_in_motion(p,l);
     // The rounds: pushed up by the star as it opens, thrown clear, and new ones slid in.
@@ -52,18 +52,18 @@ Moment revolver_drill(int ms){Weapon p=webley();Moment m=unmoved(p,6400);List<in
     m.kick=new Setting{at_:p3(110*k/1000,130*k/1000,0),yaw:0,pitch:135*k/1000,roll:0,over:1};m.s=s;return m;}
 export int strewn_by(int i,int j,int most){return (dice(i,j)-511)*most/511;}
 // A burst from a machine gun: every shot moves the feed on by one, rocks the crank, shakes the gun and drops a case.
-Moment gun_drill(int which,int ms){Weapon p=hotchkiss();int rate=120;int first=1500;int many=12;if(which==VICKERS){p=vickers();rate=126;}if(which==MAXIM){p=maxim_08();rate=126;}Moment m=unmoved(p,4600);for(int i=0;i<many;i+=1){m.shots.push(first+i*rate);}
+DrillMoment gun_drill(int which,int ms){Weapon p=hotchkiss();int rate=120;int first=1500;int many=12;if(which==VICKERS){p=vickers();rate=126;}if(which==MAXIM){p=maxim_08();rate=126;}DrillMoment m=unmoved(p,4600);for(int i=0;i<many;i+=1){m.shots.push(first+i*rate);}
     int done=0;int last=100000;for(int i=0;i<many;i+=1){int t=ms-m.shots[i];if(t>=0){done+=1;last=t;}}int into=0;if(done>0){into=gently(20,90,last);}int fed=0;if(done>0){fed=(done-1)*1000+into;}List<Move> l=new List<Move>();l.push(taken_off(FEED));
     P3 port=p3(6300,-420,-230);P3 v=p3(30,-20,-150);if(which!=HOTCHKISS){int rock=0;if(done>0){rock=there_and_back(4,40,48,104,last);}P3 hub=p3(9500,-20,0);port=p3(6900,-760,0);v=p3(-60,-90,-14);if(which==MAXIM){hub=p3(9960,-40,0);port=p3(7000,-820,0);}l.push(swung(CRANK,hub,p3(0,0,16384),-560*rock/1000));}
     Soup s=set_in_motion(p,l);if(which==HOTCHKISS){int come=1000-gently(300,900,ms);strip_of(s,30,fed*STRIP_STEP/1000-come*4);}else if(which==VICKERS){belt_of(s,VICKERS_BELT,330,430,fed*BELT_STEP/1000);}else{belt_of(s,MAXIM_BELT,350,440,fed*BELT_STEP/1000);}
     for(int i=0;i<many;i+=1){drop(s,port,p3(v.x+strewn_by(i,21,24),v.y+strewn_by(i,22,24),v.z+strewn_by(i,23,30)),ms-m.shots[i]-46,i+40,57,43,560,p.rest.y);}
     int k=0;if(done>0&&last<rate+60){k=there_and_back(0,16,24,110,last);}m.swept=fed;m.kick=new Setting{at_:p3(14*k/1000,0,0),yaw:strewn_by(done,31,2)*k/1000,pitch:3*k/1000,roll:0,over:1};if(which==HOTCHKISS){m.kick.pitch=6*k/1000;}m.s=s;return m;}
 // A round run in, the breech shut, the shot; the barrel runs back on its carriage and is brought up again; the breech is opened and the case flies out.
-// Recoil: 41 in for the 13-pounder and 1270 mm for the Krupp, both published.
-Moment field_drill(int which,int ms){Weapon p=thirteen_pounder();int reach=10414;int m0=-10600;int high=10300;int tail=17700;int case_=3130;int whole=5400;int r=375;int paint=0x2A2A28;if(which==KRUPP){p=krupp_77();reach=12700;m0=-13500;high=9700;tail=20800;case_=2270;whole=4900;r=385;paint=0x4A5548;}Moment m=unmoved(p,6200);int shot=2700;m.shots.push(shot);int t=ms-shot;
+// Recoil: 41 in for the 13-pounder and the 18-pounder, and 1270 mm for the Krupp, both published.
+DrillMoment field_drill(int which,int ms){Weapon p=thirteen_pounder();int reach=10414;int m0=-10600;int high=10300;int tail=17700;int case_=3130;int whole=5400;int r=375;int paint=0x2A2A28;if(which==KRUPP){p=krupp_77();reach=12700;m0=-13500;high=9700;tail=20800;case_=2270;whole=4900;r=385;paint=0x4A5548;}if(which==EIGHTEEN){p=eighteen_pounder();case_=2950;whole=5525;r=419;}DrillMoment m=unmoved(p,6200);int shot=2700;m.shots.push(shot);int t=ms-shot;
     int run=0;if(t>=0&&t<130){int k=1000-t*1000/130;run=1000-k*k/1000;}else if(t>=130){run=1000-gently(130,820,t);}m.back=reach*run/1000;int open=1000-gently(1700,2060,ms)+gently(shot+1250,shot+1560,ms);m.swept=open;P3 slide=p3(m.back,0,0);List<Move> l=new List<Move>();
-    if(which==THIRTEEN){l.push(swung(BREECH,p3(m0+tail,high,-950),skyward(),1240*open/1000));}else{l.push(slid_(BREECH,p3(0,0,-1650*open/1000)));}l.push(slid_(RECOILS,slide));Soup s=set_in_motion(p,l);int seat_=m0+tail-40;
+    if(which!=KRUPP){l.push(swung(BREECH,p3(m0+tail,high,-950),skyward(),1240*open/1000));}else{l.push(slid_(BREECH,p3(0,0,-1650*open/1000)));}l.push(slid_(RECOILS,slide));Soup s=set_in_motion(p,l);int seat_=m0+tail-40;
     if(ms<1700){int in_=1000-gently(500,1350,ms);int side=1000-gently(0,620,ms);field_round(s,p3(seat_+in_*8,high-side*22/10+0,side*32/10),case_,whole,r,paint);}
-    int since=t-1500;if(since>=0){Soup e=soup();empty_case(e,r*104/100,r,case_);P3 v=p3(270,10,24);P3 q=p3(0,0,0);int tt=since;int land=0;q=thrown_(p3(seat_-1800,high,0),v,since);if(q.y<r){int hi=since;for(int i=0;i<12;i+=1){int c=(land+hi)/2;if(thrown_(p3(seat_-1800,high,0),v,c).y<r){hi=c;}else{land=c;}}tt=land;q=thrown_(p3(seat_-1800,high,0),v,tt);q.y=r;q.x+=m_min(since-land,420)*8;laid_down(s,e,new Setting{at_:q,yaw:2048+tt/3,pitch:0,roll:(since-land)/3,over:1});}else{laid_down(s,e,new Setting{at_:q,yaw:2048+tt/3,pitch:tt/3,roll:0,over:1});}}
+    int since=t-1500;if(since>=0){Soup e=soup();empty_case(e,r*104/100,r,case_);P3 v=p3(270,10,24);P3 q=p3(0,0,0);int tt=since;int land=0;q=flung_(p3(seat_-1800,high,0),v,since);if(q.y<r){int hi=since;for(int i=0;i<12;i+=1){int c=(land+hi)/2;if(flung_(p3(seat_-1800,high,0),v,c).y<r){hi=c;}else{land=c;}}tt=land;q=flung_(p3(seat_-1800,high,0),v,tt);q.y=r;q.x+=m_min(since-land,420)*8;laid_down(s,e,new Setting{at_:q,yaw:2048+tt/3,pitch:0,roll:(since-land)/3,over:1});}else{laid_down(s,e,new Setting{at_:q,yaw:2048+tt/3,pitch:tt/3,roll:0,over:1});}}
     int k=jolt(t);m.kick=new Setting{at_:p3(120*k/1000,0,0),yaw:0,pitch:3*k/1000,roll:0,over:1};m.s=s;return m;}
-export Moment gun_drill_at(int which,int ms){if(which==SMLE){return rifle_drill(false,ms);}if(which==MAUSER){return rifle_drill(true,ms);}if(which==REVOLVER){return revolver_drill(ms);}if(which<=MAXIM){return gun_drill(which,ms);}return field_drill(which,ms);}
+export DrillMoment gun_drill_at(int which,int ms){if(which==SMLE){return rifle_drill(false,ms);}if(which==MAUSER){return rifle_drill(true,ms);}if(which==REVOLVER){return revolver_drill(ms);}if(which<=MAXIM){return gun_drill(which,ms);}return field_drill(which,ms);}

@@ -1,16 +1,16 @@
 // A plate of one piece or several.
-//   plate VIEW SAMPLES WIDE        writes plate.png.  0 the light horseman's arms; 1 the Ottoman infantryman's; 2 revolver; 3 Hotchkiss; 4 Vickers; 5 Maxim; 6 13-pounder; 7 Krupp; 8 gun and limber; 9 the hilt close to; 10 the action close to; 11 the Mauser's
+//   plate VIEW SAMPLES WIDE        writes plate.png.  0 the light horseman's arms; 1 the Ottoman infantryman's; 2 revolver; 3 Hotchkiss; 4 Vickers; 5 Maxim; 6 13-pounder; 7 Krupp; 8 gun and limber; 9 the hilt close to; 10 the action close to; 11 the Mauser's; 12 18-pounder
 int number_(Tainted a,int most){for(int i=0;i<=most;i+=1){if(a==$"{i}"){return i;}}return -1;}
 // Laid on its left side with its right upwards and its muzzle to the right of the picture, its middle at x and z, on the cloth.
 void laid_(Soup to,Weapon p,int x,int z,int yaw){Soup t=soup();laid_down(t,p.s,new Setting{at_:p3(0,0,0),yaw:2048+yaw,pitch:0,roll:1024,over:1});Extent e=extent(t);laid_down(to,t,standing_at(p3(x-(e.lo.x+e.hi.x)/2,-e.lo.y,z-(e.lo.z+e.hi.z)/2),0));}
 int main(){
-    List<Tainted> a=args(3,6,24);if(a.len()!=3){return 2;}int v=number_(a[0],11);int n=number_(a[1],1024);int wide=number_(a[2],1920);if(v<0||n<1||wide<64){return 2;}Soup s=soup();P3 eye=p3(0,0,0);P3 at_=eye;int fov=400;Bright l=on_the_cloth();int tall=wide*9/16;
+    List<Tainted> a=args(3,6,24);if(a.len()!=3){return 2;}int v=number_(a[0],12);int n=number_(a[1],1024);int wide=number_(a[2],1920);if(v<0||n<1||wide<64){return 2;}Soup s=soup();P3 eye=p3(0,0,0);P3 at_=eye;int fov=400;Bright l=on_the_cloth();int tall=wide*9/16;
     if(v==0||v==9||v==10){laid_(s,short_lee_enfield(true),0,-900,0);laid_(s,bayonet_1907(),2900,2000,4076);laid_(s,scabbard_1907(),-3000,2000,30);eye=p3(0,17500,6500);at_=p3(0,0,250);fov=460;tall=wide*46/100;if(v==9){eye=p3(2700,5600,4900);at_=p3(2700,0,1960);fov=560;tall=wide*9/16;}if(v==10){eye=p3(-1900,6800,3000);at_=p3(-1900,0,-1000);fov=520;tall=wide*9/16;}}
     if(v==1||v==11){laid_(s,mauser_1903(true),0,-900,0);laid_(s,bayonet_1903(),600,2200,4076);eye=p3(0,18500,6900);at_=p3(0,0,250);fov=460;tall=wide*46/100;if(v==11){eye=p3(-2200,7300,3200);at_=p3(-2300,0,-900);fov=520;tall=wide*9/16;}}
     if(v==2){laid_(s,webley(),0,0,0);eye=p3(0,5600,2300);at_=p3(0,0,40);fov=430;}
-    if(v>=3&&v<=8){l=by_day();Weapon p=hotchkiss();if(v==4){p=vickers();}if(v==5){p=maxim_08();}if(v==6){p=thirteen_pounder();}if(v==7){p=krupp_77();}if(v==8){p=thirteen_pounder();}
+    if((v>=3&&v<=8)||v==12){l=by_day();Weapon p=hotchkiss();if(v==4){p=vickers();}if(v==5){p=maxim_08();}if(v==6){p=thirteen_pounder();}if(v==7){p=krupp_77();}if(v==12){p=eighteen_pounder();}
         if(v<=5){laid_down(s,p.s,standing_at(p3(-6200,-p.rest.y,0),0));eye=p3(-9000,7600,-13500);at_=p3(-300,2500,-300);fov=470;if(v>3){eye=p3(-13000,10500,-17800);at_=p3(100,3100,0);fov=490;}}
-        else if(v<8){laid_down(s,p.s,standing_at(p3(0,0,0),0));eye=p3(-33000,16500,-43500);at_=p3(3200,6700,0);fov=450;if(v==7){eye=p3(-36500,16000,-40000);at_=p3(2600,6400,0);}}
+        else if(v!=8){laid_down(s,p.s,standing_at(p3(0,0,0),0));eye=p3(-33000,16500,-43500);at_=p3(3200,6700,0);fov=450;if(v==7){eye=p3(-36500,16000,-40000);at_=p3(2600,6400,0);}}
         else{l=at_dusk();Weapon q=in_draught();laid_down(s,q.s,standing_at(p3(0,0,0),0));eye=p3(-22000,17500,66000);at_=p3(24500,5600,0);tall=wide*46/100;fov=560;}}
     if(let c=host_clock()){if(let dir=host_start_directory("write,create")){int t0=clock_now_ms(c);List<Soup> parts=new List<Soup>();parts.push(s);if(let q=scene(parts)){Bench b=light_bench(q,l);int t1=clock_now_ms(c);Pixmap p=b.take(lens(eye,at_,fov,wide,tall),n);println($"{q.tri.len()/3} triangles, ready in {t1-t0} ms, {n} samples in {clock_now_ms(c)-t1} ms");if(!png_write(dir,"plate.png",p)){return 4;}return 0;}println("the scene would not build");return 5;}}return 3;
 }

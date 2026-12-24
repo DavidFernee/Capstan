@@ -1,6 +1,6 @@
 // Keel library: arms/field. The guns: horse artillery behind the charge, and what stood against it.
 //
-//   Weapon p=thirteen_pounder();   Weapon p=krupp_77();   Weapon p=limber();
+//   Weapon p=thirteen_pounder();   Weapon p=krupp_77();   Weapon p=limber();   Weapon p=eighteen_pounder();
 //
 // Places here are from the ground under the axle: x 0 the axle, muzzle towards -x, trail towards +x, y 0 the ground. Tenths of a millimetre.
 // Barrel, wheels and track are published where SOURCES.md says so. Shields, trails and heights are by eye. Outward shape only.
@@ -14,18 +14,22 @@ void shield(Soup s,int x,int low,int high,int half,int lean,int slot,int slot_to
 void hub_bolt(Soup s,int x,int y,int half,int rgb){bar_stock(s,ENAMELLED,rgb,p3(x,y,-half),p3(x,y,half),430,430);}
 void seat(Soup s,P3 c,P3 from,int rgb){lath(s,from_(c),ENAMELLED,rgb,"-1500 160 60 900 200 -1400 230 -20 1500 260 0 60 -60 1750 260 1200 200 -20 1500 260 1500 420 160 1100 200",3);drawn_rod(s,ENAMELLED,rgb,way($"{from.x} {from.y} {from.z} {(from.x+c.x)/2} {from.y-200} {(from.z+c.z)/2} {c.x} {c.y-60} {c.z}",4),150,150);}
 export void handwheel(Soup s,P3 c,int r,int side){hoop(s,from_(c),BLUED,STEEL_,r-110,r,-50,50,40);for(int i=0;i<4;i+=1){int a=i*1024+300;bar_stock(s,BLUED,STEEL_,c,p3(c.x+(r-60)*m_cos(a)/16384,c.y+(r-60)*m_sin(a)/16384,c.z),44,40);}bar_stock(s,BLUED,STEEL_,p3(c.x,c.y,c.z-side*700),p3(c.x,c.y,c.z+side*60),90,90);bar_stock(s,WALNUT,WOOD_,p3(c.x+(r-60),c.y,c.z),p3(c.x+(r-60),c.y,c.z+side*560),80,90);}
-// The gun of the Royal Horse Artillery. The Anzac Mounted Division's batteries had four each in time for the end of October 1917.
-export Weapon thirteen_pounder(){Weapon p=piece("Ordnance, Q.F. 13-pounder");Soup s=p.s;int c=BATTERY;int axle=7110;int high=10300;int m=-10600;Frame f=from_(p3(m,high,0));
-    lathed(s,f,ENAMELLED,c,"0 560 30 590 700 590 760 540 900 540 7000 640 7050 700 7600 700 7650 720 14600 800",40);bore(s,f,-3,381);
+// The gun of the Royal Horse Artillery: four to a battery with both mounted divisions in time for the end of October 1917.
+export Weapon thirteen_pounder(){return quick_firer("Ordnance, Q.F. 13-pounder",0,0,381,1000);}
+// Its larger sister, the infantry divisions' gun, which began the bombardment that morning. The barrel is longer, and stands well out beyond the case of springs above it.
+export Weapon eighteen_pounder(){return quick_firer("Ordnance, Q.F. 18-pounder",6340,4900,419,1070);}
+// more: how much longer the barrel is than six feet; bare: how much more of it is ahead of the springs; fat: its thickness in thousandths.
+Weapon quick_firer(string name,int more,int bare,int calibre,int fat){Weapon p=piece(name);Soup s=p.s;int c=BATTERY;int axle=7110;int high=10300;int m=-10600-more;int k_=-10600;Frame f=from_(p3(m,high,0));
+    lathed(s,f,ENAMELLED,c,$"0 {560*fat/1000} 30 {590*fat/1000} 700 {590*fat/1000} 760 {540*fat/1000} 900 {540*fat/1000} {7000+bare} {640*fat/1000} {7050+bare} {700*fat/1000} {7600+bare} {700*fat/1000} {7650+bare} {720*fat/1000} {14600+more} {800*fat/1000}",40);bore(s,f,-3,calibre);Frame z=from_(p3(k_,high,0));
     // The breech, with its screw and lever on the right.
-    lath(s,f,ENAMELLED,c,"14500 900 -900 900 500 14600 980 -980 980 520 17600 980 -980 980 520 17700 900 -900 900 520",0);lid(s,f,EBONITE,SOOT_,17704,400,28);int g0=s.t.len();lathed(s,f,BURNISHED,STEEL_WHITE,"17706 700 17900 700 17960 640 18150 520 18280 260",36);drawn_rod(s,BURNISHED,STEEL_WHITE,way($"{m+17850} {high} -500 {m+17950} {high-60} -1100 {m+17700} {high-160} -1500 {m+17000} {high-220} -1620",4),130,100);knob(s,BURNISHED,STEEL_WHITE,p3(m+16950,high-225,-1625),190);p.gear(BREECH,g0);p.gear(RECOILS,0);
-    p.part("barrel and breech",0,1829,6,"6 ft, Wikipedia after the handbook",0,s.t.len());
+    lath(s,z,ENAMELLED,c,"14500 900 -900 900 500 14600 980 -980 980 520 17600 980 -980 980 520 17700 900 -900 900 520",0);lid(s,z,EBONITE,SOOT_,17704,400,28);int g0=s.t.len();lathed(s,z,BURNISHED,STEEL_WHITE,"17706 700 17900 700 17960 640 18150 520 18280 260",36);drawn_rod(s,BURNISHED,STEEL_WHITE,way($"{k_+17850} {high} -500 {k_+17950} {high-60} -1100 {k_+17700} {high-160} -1500 {k_+17000} {high-220} -1620",4),130,100);knob(s,BURNISHED,STEEL_WHITE,p3(k_+16950,high-225,-1625),190);p.gear(BREECH,g0);p.gear(RECOILS,0);
+    if(more==0){p.part("barrel and breech",0,1829,6,"6 ft, Wikipedia after the handbook",0,s.t.len());}else{p.part("barrel and breech",0,2463,6,"96.96 in, the RA 1939-45 Society's table",0,s.t.len());}
     // Springs and buffer in a case on top of the barrel, wound with cord: how a British gun of 1904 is known at a glance.
-    int up=high+1520;Frame b=from_(p3(m,up,0));lathed(s,b,ENAMELLED,c,"1900 420 1960 640 2300 700 2320 740 2900 740 2920 700",36);lathed(s,b,ROPED,0x8E7F5A,"2920 725 13000 725",40);lathed(s,b,ENAMELLED,c,"13000 700 13020 760 14400 760 14450 640 15600 560 15660 380",36);
-    List<int> collar=nums("2600 7300 12900 ");for(int i=0;i<3;i+=1){int x=m+collar[i];sawn_out(s,new Frame{o:p3(x,high,0),a:p3(0,0,16384),u:skyward(),w:p3(-16384,0,0)},ENAMELLED,c,"-820 -620 820 -620 960 0 900 1500 640 2150 0 2380 -640 2150 -900 1500 -960 0",-170,170,40);}
+    int up=high+1520;Frame b=from_(p3(k_,up,0));int e=bare-more;lathed(s,b,ENAMELLED,c,$"{1900+e} 420 {1960+e} 640 {2300+e} 700 {2320+e} 740 {2900+e} 740 {2920+e} 700",36);lathed(s,b,ROPED,0x8E7F5A,$"{2920+e} 725 13000 725",40);lathed(s,b,ENAMELLED,c,"13000 700 13020 760 14400 760 14450 640 15600 560 15660 380",36);
+    List<int> collar=nums($"{2600+e} {7300+e/2} 12900 ");for(int i=0;i<3;i+=1){int x=k_+collar[i];sawn_out(s,new Frame{o:p3(x,high,0),a:p3(0,0,16384),u:skyward(),w:p3(-16384,0,0)},ENAMELLED,c,"-820 -620 820 -620 960 0 900 1500 640 2150 0 2380 -640 2150 -900 1500 -960 0",-170,170,40);}
     // Cradle and saddle on the axle; the trail, a single steel pole.
-    lath(s,f,ENAMELLED,c,"5800 -760 -1500 620 600 6200 -700 -1700 760 600 13600 -700 -1700 760 600 14100 -760 -1500 640 600",0);sawn_out(s,from_(p3(0,0,0)),ENAMELLED,c,"-1700 6400 1500 6400 2300 7400 1700 8700 -1400 8700 -2000 7600",-1000,1000,60);
-    hub_bolt(s,0,axle,7900,c);int w0=s.t.len();gun_wheel(s,p3(0,axle,-7900),axle,700,14,-1,c,c);p.part("wheel",1,1422,2,"4 ft 8 in, the 18-pounder's; supposed the same for its smaller sister",w0,s.t.len());gun_wheel(s,p3(0,axle,7900),axle,700,14,1,c,c);
+    lath(s,z,ENAMELLED,c,"5800 -760 -1500 620 600 6200 -700 -1700 760 600 13600 -700 -1700 760 600 14100 -760 -1500 640 600",0);sawn_out(s,from_(p3(0,0,0)),ENAMELLED,c,"-1700 6400 1500 6400 2300 7400 1700 8700 -1400 8700 -2000 7600",-1000,1000,60);
+    hub_bolt(s,0,axle,7900,c);int w0=s.t.len();gun_wheel(s,p3(0,axle,-7900),axle,700,14,-1,c,c);p.part("wheel",1,1422,2,"4 ft 8 in, Wikipedia for the 18-pounder; supposed for the 13",w0,s.t.len());gun_wheel(s,p3(0,axle,7900),axle,700,14,1,c,c);
     drawn_rod(s,ENAMELLED,c,way("600 7000 0 5000 6200 0 12000 4000 0 19000 1900 0 23200 1050 0",8),760,560);lathed(s,aligned(p3(5200,6160,0),p3(12000,4000,0),skyward()),ENAMELLED,c,"0 760 20 860 420 860 440 760",36);
     sawn_out(s,aligned(p3(22300,1250,0),p3(24600,-350,0),p3(0,0,16384)),ENAMELLED,c,"0 -1100 1500 -2100 1900 -2000 1900 2000 1500 2100 0 1100",-60,60,16);hoop(s,new Frame{o:p3(24100,1250,0),a:p3(16384,0,0),u:p3(0,0,16384),w:skyward()},BLUED,STEEL_,280,520,-130,130,36);for(int k=-1;k<2;k+=2){drawn_rod(s,ENAMELLED,c,way($"20300 1900 {k*560} 20300 2300 {k*1100} 21200 2150 {k*1150} 21700 1750 {k*600}",5),120,120);}
     bar_stock(s,WALNUT,0x8A6A40,p3(23000,1400,0),p3(28200,3500,0),330,230);
@@ -33,7 +37,7 @@ export Weapon thirteen_pounder(){Weapon p=piece("Ordnance, Q.F. 13-pounder");Sou
     shield(s,-2500,4600,15200,6900,900,1250,12700,c);sawn_out(s,new Frame{o:p3(-2650,2100,0),a:p3(0,0,16384),u:p3(980,16355,0),w:p3(-16355,980,0)},ENAMELLED,c,"-6500 0 6500 0 6700 2450 -6700 2450",-22,22,6);for(int k=-1;k<2;k+=1){lathed(s,new Frame{o:p3(-2500,4560,k*4200-700),a:p3(0,0,16384),u:skyward(),w:p3(16384,0,0)},ENAMELLED,c,"0 110 1400 110",14);}
     // Sights and brakes.
     bar_stock(s,BRASSED,BRASS_C,p3(-600,high+900,1500),p3(2900,high+960,1500),160,130);billet(s,from_(p3(0,0,0)),BLUED,STEEL_,400,high-600,1300,900,high+800,1700);for(int k=-1;k<2;k+=2){bar_stock(s,ENAMELLED,c,p3(600,axle-600,k*5600),p3(7000,axle-1500,k*6600),150,130);billet(s,from_(p3(0,0,0)),WHEELWOOD,0x5E4C34,6950,axle-2300,k*7900-420,7500,axle-600,k*7900+420);bar_stock(s,ENAMELLED,c,p3(6900,axle-1500,k*6600),p3(7000,axle-1500,k*7900),130,130);}
-    p.muzzle=p3(m,high,0);p.hold=p3(m+17850,high-60,-1100);p.fore=p3(5600,7700,3900);p.rest=p3(23200,0,0);return p;}
+    p.muzzle=p3(m,high,0);p.hold=p3(k_+17850,high-60,-1100);p.fore=p3(5600,7700,3900);p.rest=p3(23200,0,0);return p;}
 // The Krupp of 77 mm: several were photographed at Beersheba after its capture (AWM J00960).
 export Weapon krupp_77(){Weapon p=piece("Krupp field gun, 77 mm (F.K. 96 n.A.)");Soup s=p.s;int c=TAWNY;int axle=6800;int high=9700;int m=-13500;Frame f=from_(p3(m,high,0));
     lathed(s,f,ENAMELLED,c,"0 600 40 660 500 640 900 560 7200 660 7250 740 14200 860",40);bore(s,f,-3,385);lath(s,f,ENAMELLED,c,"14100 920 -920 900 700 14250 1000 -1000 960 760 20700 1000 -1000 960 760 20800 940 -940 900 760",0);

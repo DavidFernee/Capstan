@@ -20,6 +20,7 @@ Films: [13-pounder](films/13-pounder.mp4), [shells bursting](films/bursts.mp4), 
 | | |
 |---|---|
 | Light Horse and horse artillery | Lee-Enfield Mark III*, 1907 bayonet (in the hand, fixed, and its scabbard), Webley Mark VI, Hotchkiss Mark I, Vickers on its tripod, 13-pounder, its limber, and the two hooked up |
+| The British infantry divisions' artillery | 18-pounder |
 | Ottoman garrison | Mauser 1903 and its bayonet, Maxim MG 08 on its sledge, Krupp 77 mm |
 
 ## Use it
@@ -27,7 +28,7 @@ Films: [13-pounder](films/13-pounder.mp4), [shells bursting](films/bursts.mp4), 
 ```
 Weapon p=bayonet_1907();                                    // p.s is a core/mesh Soup; p.hold, p.fore, p.rest: hands, shoulder or ground
 Soup s=in_millimetres(p,p3(x,y,z),yaw,pitch,roll);          // for the scenes of #1230, #1233 and #1240
-Moment m=gun_drill_at(THIRTEEN,ms);                         // the gun at that moment: m.s, m.shots, m.kick, m.back
+DrillMoment m=gun_drill_at(THIRTEEN,ms);                    // the gun at that moment: m.s, m.shots, m.kick, m.back
 Smoke k=smoke(wind);  k.from_field_gun(muzzle,way,ms-m.shots[0],seed);  k.shrapnel(at,way,since,seed);  k.high_explosive(at,since,seed);
 ```
 
@@ -37,7 +38,11 @@ Smoke k=smoke(wind);  k.from_field_gun(muzzle,way,ms-m.shots[0],seed);  k.shrapn
 
 ## How the smoke works
 
-Smoke is a cloud of puffs with noise in them, and light is followed through it, so it is shaded, casts shadows and is lit by the flash. A puff keeps its smoke, thinning as it widens. Thrown, its distance goes as the fourth root of time; warm, its height goes as the square root. The checks hold it to all three.
+Smoke is a cloud of puffs with noise in them, and light is followed through it, so it is shaded, casts shadows and is lit by the flash. A puff keeps its smoke, thinning as it widens. Thrown, its distance goes as the fourth root of time; warm, its height goes as the square root. The checks hold it to all three. Its billows are three sizes of noise belonging to the whole cloud, which the wind carries and which turn over as it climbs.
+
+## How a picture is made
+
+`lib/bench.cap` follows light from the eye. The lens has a width, so what is nearer or farther than the piece is out of focus, and the shutter stays open for three moments two milliseconds apart, so what moves is smeared. A wavelet filter then takes the grain out, stopping at edges of shape, facing and brightness, with smoke treated separately. At six looks to a point it comes 38% nearer to a long exposure than the bare film, and keeps the light within 0.4%.
 
 ## For other sessions
 
@@ -47,14 +52,15 @@ Smoke is a cloud of puffs with noise in them, and light is followed through it, 
 
 ## Checked
 
-`research/keel-arms/check.sh`: 103 checks, and one that it builds and lies right with #1230's horses. Overall lengths against published ones, recoil and rates of fire against published ones, breeches shut while a barrel moves, every part back where it began, and the smoke's laws.
+`research/keel-arms/check.sh`: 116 checks, and one that it builds and lies right with #1230's horses. Overall lengths against published ones, recoil and rates of fire against published ones, breeches shut while a barrel moves, every part back where it began, the smoke's laws, and the filter against a long exposure.
 
 ## Known limits
 
 - **No armourer, gunner or historian has looked at it**, and nothing was compared with photographs of a particular piece. Most shapes are by eye: [SOURCES.md](SOURCES.md).
 - No hands or crew. Guns load themselves.
-- Smoke does not swirl: its shape is noise that grows with it. There is no blast wave, crater or heat shimmer.
-- Whether the Australian Mounted Division's batteries had 13-pounders by then is supposed, and so is the MG 08 as the garrison's gun.
+- Smoke billows but is not a simulation of moving air. There is no blast wave, crater or heat shimmer.
+- That the garrison's machine guns were MG 08s is supposed.
+- The 18-pounder is the 13-pounder with a longer, thicker barrel and springs. Its carriage differed in ways not drawn.
 - Older Ottoman rifles, British howitzers, grenades and aircraft are not here.
-- **Pictures** have grain, most of all in the films. Every frame is drawn by Capstan; ffmpeg joined the films and smoothed their grain, and the picture sheets were put together outside Capstan.
-- Not live: ten seconds to a minute for a small film frame. Not in CI, nothing proved in HOL, and the full suite and the C back end were not run.
+- **Pictures** are drawn and cleaned by Capstan. ffmpeg joined the films and steadied what flicker was left between frames, and the picture sheets were put together outside Capstan. The filter can blur fine wear and leave edges rough where it has few looks.
+- Not live: half a minute to over a minute for a small film frame. Not in CI, nothing proved in HOL, and the full suite and the C back end were not run.

@@ -2,6 +2,8 @@
 struct Proof { int good;int bad; void that(bool ok,string what){if(ok){self.good+=1;println("PASS: "+what);}else{self.bad+=1;println("FAIL: "+what);}} }
 int nearest_(Soup s,P3 p){int best=1<<40;for(int i=0;i<s.t.len();i+=18){for(int k=0;k<3;k+=1){int o=i+3+k*5;best=m_min(best,m_len(p3(s.t[o]-p.x,s.t[o+1]-p.y,s.t[o+2]-p.z)));}}return best;}
 string mm_(int tenths){return $"{tenths/10}.{m_abs(tenths)%10}";}
+// The film as it is, with nothing done to it: green, as a screen shows it.
+List<int> bare_(Bench b,Negative f){List<int> o=new List<int>();for(int i=0;i<f.w*f.h;i+=1){int q=i*FILM;o.push(b.shown(f.z[q+1]/f.n*(f.z[q+5]/f.n+90)/4096));}return o;}
 int main(){Proof t=new Proof{good:0,bad:0};
     for(int i=0;i<PIECES;i+=1){Weapon p=piece_no(i);Extent e=extent(p.s);println($"{p.name}: {p.s.t.len()/18} triangles, {mm_(e.along(0))} by {mm_(e.along(1))} by {mm_(e.along(2))} mm");
         for(int k=0;k<p.told.len();k+=1){Told q=p.told[k];int got=p.measured(q);t.that(m_abs(got-q.size)<=q.slack,$"{p.name}, {q.what}: drawn {mm_(got)} mm, told {q.size/10} within {q.slack/10} ({q.by})");}
@@ -15,17 +17,25 @@ int main(){Proof t=new Proof{good:0,bad:0};
     // The bayonet's ring goes round the boss, and its pommel comes up under the nose-cap.
     Weapon b=bayonet_1907();P3 ring=new Setting{at_:p3(-4380,-492,0),yaw:0,pitch:0,roll:0,over:1}.of(p3(4342,270,0));t.that(m_abs(ring.y+222)<=8&&ring.x<130&&m_abs(ring.z)<=2,$"the bayonet's ring is centred on the rifle's boss within {mm_(m_abs(ring.y+222))} mm");Extent h=extent(b.s);t.that(h.along(2)<=300,$"and it is {mm_(h.along(2))} mm thick at the guard");
     // ---- loading and firing ----
-    for(int v=0;v<DRILLS;v+=1){Weapon p=short_lee_enfield(true);if(v==MAUSER){p=mauser_1903(true);}if(v==REVOLVER){p=webley();}if(v==HOTCHKISS){p=hotchkiss();}if(v==VICKERS){p=vickers();}if(v==MAXIM){p=maxim_08();}if(v==THIRTEEN){p=thirteen_pounder();}if(v==KRUPP){p=krupp_77();}
-        Moment a=gun_drill_at(v,0);Moment z=gun_drill_at(v,a.length);string who=p.name;
+    for(int v=0;v<DRILLS;v+=1){Weapon p=short_lee_enfield(true);if(v==MAUSER){p=mauser_1903(true);}if(v==REVOLVER){p=webley();}if(v==HOTCHKISS){p=hotchkiss();}if(v==VICKERS){p=vickers();}if(v==MAXIM){p=maxim_08();}if(v==THIRTEEN){p=thirteen_pounder();}if(v==KRUPP){p=krupp_77();}if(v==EIGHTEEN){p=eighteen_pounder();}
+        DrillMoment a=gun_drill_at(v,0);DrillMoment z=gun_drill_at(v,a.length);string who=p.name;
         // At the end every part is back where it was made. The feed of a machine gun has moved on, and the fired cases lie about, so those are left out of the count.
         if(v<HOTCHKISS){int moved=0;for(int i=0;i<p.s.t.len();i+=18){for(int k=0;k<3;k+=1){int o=i+3+k*5;int d=m_len(p3(p.s.t[o]-z.s.t[o],p.s.t[o+1]-z.s.t[o+1],p.s.t[o+2]-z.s.t[o+2]));bool drum=false;for(int g=0;g<p.gears.len();g+=1){if(p.gears[g].kind==DRUM&&i>=p.gears[g].from&&i<p.gears[g].to_){drum=true;}}if(!drum){moved=m_max(moved,d);}}}t.that(moved<=1,$"{who}: when it is over every part is back within {mm_(moved)} mm");}
-        if(v>=THIRTEEN){int far=0;int open=0;for(int ms=0;ms<=a.length;ms+=30){Moment m=gun_drill_at(v,ms);far=m_max(far,m.back);if(m.back>200&&m.swept>0){open+=1;}}int told=1041;if(v==KRUPP){told=1270;}t.that(m_abs(far-told*10)<=20,$"{who}: the barrel runs back {mm_(far)} mm; told {told}");t.that(open==0&&z.back==0,"its breech is never open while the barrel is running, and it is run up at the end");}
+        if(v>=THIRTEEN){int far=0;int open=0;for(int ms=0;ms<=a.length;ms+=30){DrillMoment m=gun_drill_at(v,ms);far=m_max(far,m.back);if(m.back>200&&m.swept>0){open+=1;}}int told=1041;if(v==KRUPP){told=1270;}t.that(m_abs(far-told*10)<=20,$"{who}: the barrel runs back {mm_(far)} mm; told {told}");t.that(open==0&&z.back==0,"its breech is never open while the barrel is running, and it is run up at the end");}
         if(v>=HOTCHKISS&&v<=MAXIM){int rate=60000/(a.shots[1]-a.shots[0]);bool ok=rate>=450&&rate<=500;t.that(ok,$"{who}: {rate} rounds a minute; told 450 to 500");}
-        int worst=0;for(int ms=0;ms<=a.length;ms+=650){Moment m=gun_drill_at(v,ms);List<Soup> l=new List<Soup>();l.push(m.s);if(let q=scene(l)){worst+=q.tri.len()*0;}else{worst+=1;}}t.that(worst==0,$"{who}: every moment tried makes a mesh");}
+        int worst=0;for(int ms=0;ms<=a.length;ms+=650){DrillMoment m=gun_drill_at(v,ms);List<Soup> l=new List<Soup>();l.push(m.s);if(let q=scene(l)){worst+=q.tri.len()*0;}else{worst+=1;}}t.that(worst==0,$"{who}: every moment tried makes a mesh");}
+    // Between the sisters: the larger is drawn larger, and only its barrel stands well out beyond the springs above it.
+    Weapon small_=thirteen_pounder();Weapon large_=eighteen_pounder();t.that(small_.muzzle.x-large_.muzzle.x==6340&&large_.hold.x==small_.hold.x,$"the 18-pounder's muzzle is {mm_(small_.muzzle.x-large_.muzzle.x)} mm ahead of the 13-pounder's, and its breech is in the same place");
     // ---- smoke ----
     int r0=5000;int bad=0;for(int r=r0;r<60000;r+=1500){int kept=spread_thin(4000,r0,r)*(r/100)*(r/100);int whole=4000*(r0/100)*(r0/100);if(m_abs(kept-whole)*100>whole*6){bad+=1;}}t.that(bad==0,"a puff keeps its smoke as it swells, within 6%");
     int d1=gone_far(200,2000,20000);int d2=gone_far(3200,2000,20000);t.that(d2*100/d1>=185&&d2*100/d1<=215,$"thrown smoke: sixteen times as long takes it {d2*100/d1} hundredths as far; the law says 200");
     int h1=climbed(5000,400,70000);int h2=climbed(20000,400,70000);t.that(h2*100/h1>=190&&h2*100/h1<=210,$"warm smoke: four times as long lifts it {h2*100/h1} hundredths as high; the law says 200");
     Smoke k=smoke(p3(0,0,0));k.from_rifle(p3(0,16000,0),p3(-16384,0,0),1000,3);int thick=0;for(int i=0;i<k.l.len();i+=PUFF){thick+=k.l[i+4];}t.that(thick<=120&&k.strength==0,$"a second after a rifle's shot its haze stops at most {thick/10}.{thick%10}% of the light: cordite is nearly smokeless");
     Smoke w=smoke(p3(0,0,0));w.shrapnel(p3(0,90000,0),p3(16384,0,0),30,3);Smoke e=smoke(p3(0,0,0));e.high_explosive(p3(0,0,0),30,3);t.that(w.strength>0&&e.strength>w.strength/2,"both kinds of burst begin with a flash");Smoke late=smoke(p3(0,0,0));late.shrapnel(p3(0,90000,0),p3(16384,0,0),200,3);t.that(late.strength==0,"and it is over in a fifth of a second");
+    // ---- the picture ----
+    // The filter that takes the grain out must not make light or lose it, and must come nearer to a long exposure than the bare film does.
+    Weapon g_=webley();Soup lit=soup();laid_down(lit,g_.s,standing_at(p3(0,3000,0),0));List<Soup> l_=new List<Soup>();l_.push(lit);if(let sc=scene(l_)){Bench n=light_bench(sc,by_day());Lens q=lens(p3(3300,4300,-4300),p3(1000,2900,0),560,96,54);P3 at_=p3(1700,3000,-250);
+        Negative few=negative(96,54);n.expose(few,q,at_,6,0);Negative many=negative(96,54);n.expose(many,q,at_,160,1000);List<int> truth=bare_(n,many);List<int> grainy=bare_(n,few);Pixmap m=n.develop(few);int before=0;int after=0;int all=0;int kept=0;
+        for(int i=0;i<truth.len();i+=1){int d=(m.px[i]>>8)&255;before+=m_abs(grainy[i]-truth[i]);after+=m_abs(d-truth[i]);all+=truth[i];kept+=d;}
+        t.that(after*100<before*70,$"six looks to a point, cleaned: {after*100/truth.len()} hundredths of a step from a long exposure; bare film is {before*100/truth.len()}");t.that(m_abs(kept-all)*100<=all*2,$"and as bright as it: {kept*1000/all} thousandths");}else{t.that(false,"the picture's scene builds");}
     println($"{t.good} passed, {t.bad} failed");if(t.bad>0){return 1;}return 0;}
