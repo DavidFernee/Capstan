@@ -1,0 +1,31 @@
+// Horses held to answers known beforehand. Status 1 if any fails.
+struct Vet { int good;int bad;
+    void that(bool ok,string what){if(ok){self.good+=1;println("PASS: "+what);}else{self.bad+=1;println("FAIL: "+what);}}
+    void near(int got,int want,int slack,string what){self.that(m_abs(got-want)<=slack,what+$": {got} against {want}, within {slack}");} }
+bool refused_(Breed b,Age a,Length l){match(horse(b,a,l)){case Refused(why){return why.len()>0;}case Foaled(h){return h.stands().as_mm()<0;}}}
+// Drawn against published. Survey figures: University of Minnesota (Arabian, draught), in cm and kg.
+void size_(Vet t,int i,Roots r){Length at_=stamp_of(breed_number(i)).weighed_at;match(horse(breed_number(i),years(8),at_)){case Refused(why){t.that(false,why);}case Foaled(h){Measure m=measured(h,r);string n=h.kind.name;
+    t.near(m.height.as_mm()/10,h.now/10,h.now/10*4/100,n+": withers, cm");int w=h.expected().as_kg();t.near(m.weight().worked_out().as_kg(),w,w*13/100,"  weight of the drawn body, kg");
+    if(i==2){t.near(m.girth.as_mm()/10,178,6,"  girth, 62 Arabians");t.near(m.long_.as_mm()/10,147,8,"  length, 62 Arabians");}if(i==5){t.near(m.girth.as_mm()/10,226,8,"  girth, 138 draught horses");t.near(m.long_.as_mm()/10,188,8,"  length, 138 draught horses");}}}}
+int stands_(int months_){match(horse(Breed.Thoroughbred,months(months_),hands(16,0))){case Refused(why){println(why);return 0;}case Foaled(h){return h.stands().as_mm()*1000/1626;}}}
+int leggy_(int months_){match(horse(Breed.Waler,months(months_),hands(15,2))){case Refused(why){println(why);return 0;}case Foaled(h){return h.leggy();}}}
+// Follow each foot through a stride. While it is down it must go back exactly as fast as the horse goes forward, and stay on the ground.
+void feet_check_(Vet t,Breed b,Age a,Length l,int mms){match(horse(b,a,l)){case Refused(why){t.that(false,why);}case Foaled(h){
+    Gait g=h.gaits(millimetres_a_second(mms));int worst=0;int deep=0;int float_=0;int reach=0;int stride=g.stride().as_mm();
+    for(int f=0;f<4;f+=1){int base=0;int seen=0;for(int k=0;k<256;k+=1){int ph=k*256;int part=g.part(f,ph);Leg e=h.posed(g,ph).limb(f);P3 toe=sole(e,h.leg);reach=m_max(reach,e.short_);deep=m_max(deep,-e.e.y+38*h.leg/1000);
+        if(part<45000){int along=((ph-g.lands[f])&65535)*stride/65536;int x=toe.x-along;if(seen==0){base=x;}seen+=1;worst=m_max(worst,m_abs(x-base));float_=m_max(float_,m_abs(toe.y));}}}
+    int tall=h.now;t.that(worst<=tall*25/1000,h.kind.name+$" {h.now} mm, "+g.name+$" at {mms/1000}.{mms%1000/100} m/s: a planted foot slides at most {worst} mm");t.that(float_<=tall*25/1000&&deep<=0,$"  and is never more than {float_} mm off the ground, nor below it (leg short by {reach} at worst)");}}}
+int main(){Vet t=new Vet{good:0,bad:0};Roots r=roots();
+    int out_=0;for(int n=1;n<3000000;n+=1+n/300){int e=m_isqrt(n);if(m_abs(r.of(n)-e)>e/2000+1){out_+=1;}}t.that(out_==0,$"the quick square root agrees with the slow one from 1 to three million ({out_} differ)");
+    t.that(refused_(Breed.Shetland,years(5),hands(16,0)),"a Shetland of 16 hands is refused");t.that(refused_(Breed.Clydesdale,years(5),hands(12,0)),"a Clydesdale of 12 hands is refused");t.that(refused_(Breed.Waler,years(60),hands(15,2)),"a horse of 60 is refused");t.that(refused_(Breed.Waler,months(-1),hands(15,2)),"a horse not yet born is refused");
+    t.near(hands(15,2).as_mm(),1574,1,"15.2 hands in mm");
+    for(int i=0;i<BREEDS;i+=1){size_(t,i,r);}
+    // Growth. The curve was drawn between extension.org's and Kentucky Equine Research's means; this holds it to one survey of 1,992 Thoroughbred foals.
+    t.near(stands_(6),840,20,"a foal at six months, thousandths of its grown height");t.near(stands_(12),940,35,"  at twelve");t.near(stands_(22),970,20,"  at twenty-two");
+    t.that(leggy_(0)>leggy_(12)&&leggy_(12)>leggy_(60),$"the younger, the longer in the leg: {leggy_(0)}, {leggy_(12)}, {leggy_(60)} thousandths of its height at birth, a year, and five");
+    // Gaits. The share of the stride with any foot down at the gallop was itself set from Witte's paper, so the first is a check on the working
+    // and not on the idea; the second sets one paper's horses beside another's.
+    Gait g=gait_for(millimetres_a_second(10000),millimetres(PATTERN));int ms=g.flight()*1000/65536*1000/g.milli;t.near(ms,145,20,"gallop at 10 m/s: ms with every foot off the ground");t.near(g.milli,2054,160,"  strides in a thousand seconds, Minetti's horses against Witte's");
+    Gait q=gait_for(millimetres_a_second(1600),millimetres(PATTERN));Gait o=gait_for(millimetres_a_second(3500),millimetres(PATTERN));int least=4;for(int i=0;i<256;i+=1){least=m_min(least,q.down(i*256));}t.that(least>=2&&q.flight()==0,$"walking, never fewer than {least} feet are down");t.that(o.flight()>0,"trotting, there is a moment with none");
+    feet_check_(t,Breed.Waler,years(7),hands(15,2),1500);feet_check_(t,Breed.Waler,years(7),hands(15,2),3500);feet_check_(t,Breed.Waler,years(7),hands(15,2),6500);feet_check_(t,Breed.Waler,years(7),hands(15,2),11000);feet_check_(t,Breed.Shetland,years(7),hands(10,0),8000);feet_check_(t,Breed.Clydesdale,years(7),hands(17,0),3000);feet_check_(t,Breed.Waler,months(2),hands(15,2),7500);
+    println($"{t.good} passed, {t.bad} failed");if(t.bad>0){return 1;}return 0;}
