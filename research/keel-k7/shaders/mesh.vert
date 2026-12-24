@@ -12,7 +12,8 @@ float near(vec3 p,vec2 c,float r){vec2 d=(vec2(abs(p.z),p.y)-c)/r;return exp(-do
 vec3 expression(vec3 p,bool hair){
   if(p.y<1.50||p.x>.03)return p;vec3 was=p;p.y=at_rest(p.y);float side=p.z<0.?-1.:1.,front=smoothstep(.03,-.03,p.x);vec3 d=vec3(0);
   float s=mix(uFace[1],uFace[0],smoothstep(-.007,.007,p.z)),c=near(p,vec2(.027,1.5885),.0140);
-  d+=c*(s>0.?s*vec3(.0050,.0064,side*.0054):s*vec3(-.0010,.0046,side*.0004));d+=max(s,0.)*near(p,vec2(.045,1.612),.016)*vec3(-.0032,.0026,side*.0010);
+  d+=c*(s>0.?s*vec3(.0058,.0060,side*.0074):s*vec3(-.0010,.0046,side*.0004));d+=max(s,0.)*near(p,vec2(.045,1.612),.016)*vec3(-.0036,.0034,side*.0012);
+  d+=max(s,0.)*(near(p,vec2(.040,1.6215),.0125)*vec3(-.0030,.0030,0.)+near(p,vec2(.052,1.590),.018)*vec3(-.0010,.0016,side*.0026)); // the cheek is pushed up into an apple, and widens above the jaw
   d+=uFace[3]*near(p,vec2(.031,1.672),.017)*vec3(0,.0060,0);d+=uFace[4]*near(p,vec2(.016,1.668),.013)*vec3(-.0014,-.0046,-side*.0042);
   d+=uFace[5]*(near(p,vec2(.036,1.632),.012)*vec3(-.0016,.0030,0)+near(p,vec2(.034,1.666),.012)*vec3(0,-.0018,0));
   d+=uFace[6]*(near(p,vec2(.022,1.587),.012)*vec3(-.0010,0,-side*.0058)+near(p,vec2(0.,1.587),.016)*vec3(-.0046,0,0));
@@ -26,16 +27,16 @@ vec3 expression(vec3 p,bool hair){
   float az=abs(p.z),lp=p.y-(1.5869+p.z*p.z*2.6)+(hair?.0085:0.),part=sqrt(max(1.-pow(az/.0255,2.),0.)),low=lp<-.00004?max(part,smoothstep(0.,-mix(.004,.034,smoothstep(.011,.027,az)),lp)):0.;
   low*=smoothstep(1.508,1.538,p.y)*smoothstep(.020,-.022,p.x);float a=max(uFace[2],0.)*.17;vec2 q=vec2(p.x-.012,p.y-1.622);
   // A smile draws the lips thin across the teeth: the upper one lifts off most of the front teeth, the lower one flattens.
-  float bow=max(1.-az*az/.00069,0.),wd=max(s-.40,0.)*1.7;if(lp>0.)d+=wd*sqrt(bow)*exp(-pow(lp/.012,2.))*vec3(.0022,.0054,0.);else d+=wd*bow*exp(-pow(lp/.012,2.))*vec3(.0016,-.0030,0.);
+  float bow=max(1.-az*az/.00069,0.),wd=max(s-.40,0.)*1.7;if(lp>0.)d+=wd*sqrt(bow)*exp(-pow(lp/.012,2.))*vec3(.0022,.0060,0.);else d+=wd*bow*exp(-pow(lp/.012,2.))*vec3(.0016,-.0018,0.);
   d+=low*vec3(q.x*cos(a)-q.y*sin(a)-q.x,q.x*sin(a)+q.y*cos(a)-q.y,0.);
   return was+d*mix(front,1.,low);}
 // The lids slide over the eye as it blinks, narrows or widens, and the lashes go with them. step: how far apart these eyes are.
 vec3 lids(vec3 p,float step_,float id,bool lash){
   float up_=p.y-at_rest(p.y);p.y-=up_;  float sd=p.z<0.?-1.:1.,z=abs(p.z)-.0290-step_*.0004;vec3 q=vec3(p.x+.0714,p.y-1.6510-z*.06,z);float r=length(q),x=z/.0150,arch=max(1.-x*x,0.);
   float reach=lash?1.:smoothstep(.0205,.0150,r)*step(p.x,-.070);if(reach<=0.||abs(x)>1.25){p.y+=up_;return p;}
-  float bk=fract(uEye.w*(.21+.09*id)+id*7.),shut=smoothstep(.0,.012,bk)*(1.-smoothstep(.020,.045,bk)),sq=max(uFace[5],0.),h=length(q.xy),f=atan(q.y,-q.x);bool up=q.y>0.;
+  float bk=fract(uEye.w*(.21+.09*id)+id*7.),shut=smoothstep(.0,.012,bk)*(1.-smoothstep(.020,.045,bk)),sq=max(uFace[5],0.),gr=smoothstep(.25,1.,p.z>0.?uFace[0]:uFace[1]),h=length(q.xy),f=atan(q.y,-q.x);bool up=q.y>0.;
   float gap=.62*arch,m=up?.32*arch:-.32*arch,w=lash?1.:(up?1.-smoothstep(m,.95,f):1.-smoothstep(m,-.95,f));
-  float go=up?-gap*(shut*.90+(1.-shut)*(sq*.22-.24*max(uFace[10],0.))):gap*(shut*.08+(1.-shut)*sq*.24);f+=go*w*reach;
+  float go=up?-gap*(shut*.90+(1.-shut)*(sq*.22+gr*.05-.24*max(uFace[10],0.))):gap*(shut*.08+(1.-shut)*(sq*.24+gr*.12));f+=go*w*reach;
   return vec3(p.x-q.x-h*cos(f),p.y-q.y+h*sin(f)+up_,p.z);}
 void main(){
   vec2 e=aOct;vec3 n=vec3(e.x,1.-abs(e.x)-abs(e.y),e.y);

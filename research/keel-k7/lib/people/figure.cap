@@ -39,6 +39,11 @@ export void loft(Soup s,int mat,int rgb,List<int> r,int m,bool flat,int fine,int
     for(int k=0;k<m;k+=1){int j=(k+1)%m;bound(s,g,mat,rgb,p[j],q[5],q[6]*65535/1000,p[k],q[5],q[6]*65535/1000,lo,q[5],q[6]*65535/1000);
         bound(s,g,mat,rgb,p[(n-1)*m+k],q[z+5],q[z+6]*65535/1000,p[(n-1)*m+j],q[z+5],q[z+6]*65535/1000,hi,q[z+5],q[z+6]*65535/1000);}
 }
+// Hats are drawn for a middling head and cut to the one that wears them.
+void to_fit(List<int> t,Person k){
+    int w=skull(k.face.bone,16800,1);int back=skull(k.face.bone,16800,3);int deep=skull(k.face.bone,16800,2)+back;
+    for(int i=0;i<t.len();i+=7){t[i]=t[i]+(back-1020)/20;t[i+3]=t[i+3]*w/734;t[i+4]=t[i+4]*deep/1872;}
+}
 export void ring(List<int> r,int x,int y,int z,int a,int b,int bone,int w){r.push(x);r.push(y);r.push(z);r.push(a);r.push(b);r.push(bone);r.push(w);}
 export void blob(Soup s,int mat,int rgb,int x,int y,int z,int rx,int ry,int rz,int bone){
     List<int> r=new List<int>();for(int i=0;i<=6;i+=1){int a=i*2048/6-1024;int c=m_max(m_cos(a),900);ring(r,x,y+ry*m_sin(a)/16384,z,rz*c/16384,rx*c/16384,bone,0);}
@@ -105,14 +110,14 @@ export void torso(Soup s,Person k){
     neck(s,k);
     hair(s,k);
     if(k.wears.hat==1){ // cap with a peak
-        t=new List<int>();ring(t,1,1696,0,79,104,514,0);ring(t,2,1730,0,78,103,514,0);ring(t,2,1763,0,63,86,514,0);ring(t,1,1782,0,30,38,514,0);ring(t,1,1786,0,4,5,514,0);loft(s,CLOTH,k.wears.hat_rgb,t,28,true,3,8,9);
-        t=new List<int>();ring(t,-69,1692,0,63,103,514,0);ring(t,-67,1698,0,61,100,514,0);loft(s,CLOTH,shade(k.wears.hat_rgb,1),t,28,true,1,0,0);
+        t=new List<int>();ring(t,1,1696,0,79,104,514,0);ring(t,2,1730,0,78,103,514,0);ring(t,2,1763,0,63,86,514,0);ring(t,1,1782,0,30,38,514,0);ring(t,1,1786,0,4,5,514,0);to_fit(t,k);loft(s,CLOTH,k.wears.hat_rgb,t,28,true,3,8,9);
+        t=new List<int>();ring(t,-69,1692,0,63,103,514,0);ring(t,-67,1698,0,61,100,514,0);to_fit(t,k);loft(s,CLOTH,shade(k.wears.hat_rgb,1),t,28,true,1,0,0);
     }else if(k.wears.hat==2){ // broad sun hat
-        t=new List<int>();ring(t,-5,1700,0,143,165,514,0);ring(t,-5,1705,0,145,167,514,0);ring(t,-5,1712,0,139,161,514,0);loft(s,CLOTH,k.wears.hat_rgb,t,36,true,1,0,0);
-        t=new List<int>();ring(t,-5,1704,0,80,102,514,0);ring(t,-4,1745,0,75,96,514,0);ring(t,-3,1780,0,65,85,514,0);ring(t,-3,1794,0,45,61,514,0);ring(t,-3,1788,0,4,5,514,0);loft(s,CLOTH,k.wears.hat_rgb,t,28,true,3,6,4);
-        t=new List<int>();ring(t,-5,1712,0,81,103,514,0);ring(t,-5,1730,0,79,101,514,0);loft(s,CLOTH,0x2A221A,t,28,true,1,0,0);
+        t=new List<int>();ring(t,-5,1700,0,143,165,514,0);ring(t,-5,1705,0,145,167,514,0);ring(t,-5,1712,0,139,161,514,0);to_fit(t,k);loft(s,CLOTH,k.wears.hat_rgb,t,36,true,1,0,0);
+        t=new List<int>();ring(t,-5,1704,0,80,102,514,0);ring(t,-4,1745,0,75,96,514,0);ring(t,-3,1780,0,65,85,514,0);ring(t,-3,1794,0,45,61,514,0);ring(t,-3,1788,0,4,5,514,0);to_fit(t,k);loft(s,CLOTH,k.wears.hat_rgb,t,28,true,3,6,4);
+        t=new List<int>();ring(t,-5,1712,0,81,103,514,0);ring(t,-5,1730,0,79,101,514,0);to_fit(t,k);loft(s,CLOTH,0x2A221A,t,28,true,1,0,0);
     }else if(k.wears.hat==3){ // knitted cap, its edge turned up
-        t=new List<int>();ring(t,-5,1690,0,75,97,514,0);ring(t,-5,1700,0,80,102,514,0);ring(t,-4,1726,0,80,101,514,0);ring(t,-3,1735,0,74,95,514,0);ring(t,0,1764,0,61,80,514,0);ring(t,2,1786,0,30,40,514,0);ring(t,2,1792,0,4,5,514,0);loft(s,CLOTH,k.wears.hat_rgb,t,32,true,3,10,6);
+        t=new List<int>();ring(t,-5,1690,0,75,97,514,0);ring(t,-5,1700,0,80,102,514,0);ring(t,-4,1726,0,80,101,514,0);ring(t,-3,1735,0,74,95,514,0);ring(t,0,1764,0,61,80,514,0);ring(t,2,1786,0,30,40,514,0);ring(t,2,1792,0,4,5,514,0);to_fit(t,k);loft(s,CLOTH,k.wears.hat_rgb,t,32,true,3,10,6);
     }
     for(int side=-1;side<=1;side+=2){
         int up=3;int fo=4;int th=7;int sh=8;int ft=9;if(side<0){up=5;fo=6;th=10;sh=11;ft=12;}

@@ -138,7 +138,7 @@ To play, run `cd research/keel-k7/build/web && python3 -m http.server`, then ope
 | Game and voyage traces in the native, C and WebAssembly builds | 643 checkpoints identical |
 | Physics against closed-form answers (`tests/test_physics.py`) | Rope sag within 4%, line sag within 1%, drift within 5%, turning within 10%; native and C builds identical |
 | People (`tests/test_people.py`) | 64 made from numbers, all different, 1.51 to 1.94 m; arm bones keep their length within 4 mm in twelve tasks; planted feet slip 3 mm at most; two calls of `random_person()` make two people |
-| Bodies (`tests/test_anatomy.py`) | Three hundred measured as a survey measures: every mean from 4.5% under to 5.5% over ANSUR II's (and NIOSH's for the neck) |
+| Bodies (`tests/test_anatomy.py`) | Three hundred measured as a survey measures, heads included: every mean from 4.5% under to 5.5% over ANSUR II's (and NIOSH's for the neck) |
 | Joints (`tests/test_reach.py`) | However far they are asked to reach, shoulders and elbows stay inside what a healthy adult's can do |
 | Clothes (`tests/test_covered.py`) | No skin in front of the cloth over it, for every guest, on the dance floor |
 | Who may be made (`tests/test_grown.py`) | Nobody under eighteen from 941 ages asked for; the compiler refuses three ways round it; the figure for looking at anatomy is covered |

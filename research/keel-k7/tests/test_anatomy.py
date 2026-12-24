@@ -10,7 +10,8 @@ SURVEY = """stature 1756.2 68.6 1628.5 64.2; hip joint height 900.9 49.2 845.4 4
 upper arm length 335.2 17.5 311.2 17.2; forearm length 267.9 15.4 241.3 15.2; hand length 193.3 9.9 181.1 10.1; hand breadth 88.3 4.4 78.2 3.8; foot length 271.2 13.1 246.3 12.4
 breadth across the shoulders 510.4 32.5 450.3 28.7; hip breadth 345.7 24.2 353.8 26.7; waist 940.6 111.7 860.9 99.9; waist breadth 326.4 34.7 299.9 33.0; chest breadth 289.4 18.3 269.3 18.6
 chest depth 253.8 26.2 247.4 27.3; seat 1019.5 76.7 1021.2 75.9; thigh 625.1 58.5 616.1 55.8; calf 392.3 29.7 373.3 28.5; lower thigh 409.3 31.9 400.7 35.2
-biceps, flexed 358.1 34.6 305.6 30.8; forearm, flexed 310.1 22.0 264.1 18.5; wrist 175.9 9.0 154.8 7.8; neck 402.2 29.2 334.7 25.0"""
+biceps, flexed 358.1 34.6 305.6 30.8; forearm, flexed 310.1 22.0 264.1 18.5; wrist 175.9 9.0 154.8 7.8
+head breadth 154.3 5.5 147.8 5.2; head length 199.5 7.0 189.8 7.4; head girth 574.4 16.0 561.1 19.4; neck 402.2 29.2 334.7 25.0"""
 WANT = [(" ".join(w[:-4]), *map(float, w[-4:])) for w in (e.split() for l in SURVEY.splitlines() for e in l.split(";"))]
 run = lambda *c: subprocess.run(c, cwd=ROOT, check=True, capture_output=True, text=True).stdout; SRC = [K + n for n in ANATOMY]; B = K + "build/"
 run("build/capstanc-native", "native", "--strict", "--release", "--root", ".", "--rt", "lib/native/rt.cap", "-o", B + "anatomy-native", *SRC); (ROOT / B / "anatomy-native").chmod(0o700)

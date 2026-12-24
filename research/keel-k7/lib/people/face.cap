@@ -7,11 +7,16 @@
 export struct Face { int skin;int jaw;int nose;int brow;int wide;int cheek;int lips;int chin;int full;List<int> bone;List<int> ridge;List<int> wings;List<int> lean;List<int> ear;int own;Adult age; }
 // One small thing about a face, between lo and hi, always the same for the same person.
 export int trait(Face f,int which,int lo,int hi){return lo+(dice(f.own,which*7+1)+dice(f.own,which*7+2))*(hi-lo)/2046;}
-export Face face_(int skin,int jaw,int nose,int brow,int wide,int cheek,int lips,int chin,int full,int own,int age){return new Face{own:own,age:adult(age),skin:skin,jaw:jaw,nose:nose,brow:brow,wide:wide,cheek:cheek,lips:lips,chin:chin,full:full,bone:skull_of(wide),ridge:ridge_table(),wings:wing_table(),lean:lean_table(),ear:ear_table()};}
+export Face face_(int skin,int jaw,int nose,int brow,int wide,int cheek,int lips,int chin,int full,int own,int age){return new Face{own:own,age:adult(age),skin:skin,jaw:jaw,nose:nose,brow:brow,wide:wide,cheek:cheek,lips:lips,chin:chin,full:full,bone:skull_of(wide,own),ridge:ridge_table(),wings:wing_table(),lean:lean_table(),ear:ear_table()};}
 // Tables, built once for each figure.
 export void eight_(List<int> t,int a,int b,int c,int d,int e,int f,int g,int h){t.push(a);t.push(b);t.push(c);t.push(d);t.push(e);t.push(f);t.push(g);t.push(h);}
-// The skull of one person: the table's widths brought to their own.
-List<int> skull_of(int wide){List<int> t=skull_table();for(int i=1;i<t.len();i+=4){t[i]=t[i]*wide/100;}return t;}
+// The skull of one person: the table's widths brought to their own, and its reach backwards. The table was drawn from faces, and a
+// face says nothing of the head behind it: callipers do (ANSUR II, 2012). Above the eyes a head is broader than its face, and
+// long and short heads go with broad and narrow ones only loosely.
+List<int> skull_of(int wide,int own){
+    List<int> t=skull_table();int long_=100+(wide-101)*9/10+(dice(own,421)+dice(own,428))*16/2046-8;
+    for(int i=0;i<t.len();i+=4){int up=m_clamp((t[i]-16200)*1024/700,0,1024);t[i+1]=t[i+1]*wide/100*(1000+up*62/1024)/1000;t[i+3]=t[i+3]+(t[i+3]*106/100+(long_-100)*19-t[i+3])*m_min(up+300,1024)/1024*m_min(17800-t[i],500)/500;}return t;
+}
 export List<int> skull_table(){List<int> t=new List<int>();t.push(15150);t.push(262);t.push(300);t.push(120);t.push(15280);t.push(392);t.push(520);t.push(230);t.push(15420);t.push(506);t.push(660);t.push(400);t.push(15600);t.push(572);t.push(740);t.push(600);t.push(15800);t.push(640);t.push(780);t.push(740);t.push(16000);t.push(682);t.push(806);t.push(850);t.push(16250);t.push(710);t.push(826);t.push(935);t.push(16500);t.push(718);t.push(842);t.push(995);t.push(16800);t.push(724);t.push(852);t.push(1020);t.push(17100);t.push(716);t.push(826);t.push(1005);t.push(17350);t.push(668);t.push(752);t.push(930);t.push(17550);t.push(566);t.push(620);t.push(780);t.push(17680);t.push(424);t.push(456);t.push(570);t.push(17750);t.push(250);t.push(270);t.push(330);t.push(17775);t.push(60);t.push(70);t.push(80);return t;}
 // Up the middle of the nose: a rounded underside and tip, then the bridge.
 export List<int> ridge_table(){List<int> t=new List<int>();eight_(t,16000,0,16036,44,16064,142,16086,196);eight_(t,16118,220,16160,228,16225,208,16310,168);eight_(t,16420,112,16540,66,16640,36,16780,0);return t;}
@@ -61,7 +66,7 @@ int over_the_eye(Person k,int y,int z,int front){
 int along_the_jaw(int y,int turn_){int a=m_abs(turn_);if(y>=16100||a<430){return y;}int f=m_min(a-430,620)*1024/620;int rise=345*(f*f/1024*(3072-2*f)/1024)/1024;return m_max(16100-(16100-y)*950/(950-rise),15150);}
 export P3 head_fine(Person k,int level,int turn_){
     int y=along_the_jaw(level,turn_);int c=m_cos(turn_);int d=m_sin(turn_);int w=skull4(k.face.bone,y,1);if(y<16500){w+=w*(k.face.full-104)/160*(16500-y)/1100;}if(y<16100){w+=w*(k.face.jaw-104)/100*m_min(16100-y,620)*m_min(16100-y,620)/(m_min(16100-y,620)+160)/350;}int z=w*d/16384;int deep=skull4(k.face.bone,y,2);if(c<0){deep=skull4(k.face.bone,y,3);}
-    int x=deep*c/16384;x+=x*(16384-m_abs(c))/16384*13/100;int lean=ramp4(k.face.lean,y);
+    int x=deep*c/16384;int corner=13;if(c<0){corner=13+m_clamp((y-16200)/40,0,16);}x+=x*(16384-m_abs(c))/16384*corner/100;int lean=ramp4(k.face.lean,y);
     int o=0;if(c>2500){o=feature(k,y,z/4)*m_min((c-2500)*1024/4500,1024)/1024;}int fall=y-level;if(y<15868){fall+=(15868-y)*(k.face.chin*80/100-100)/100;}int front=lean-x-o;if(c>2500){front=over_the_eye(k,y,z,front);}return p3(front,(y-fall)*4,z);
 }
 export P3 head_at(Person k,int y,int turn_){P3 p=head_fine(k,y,turn_);return p3(p.x/4,p.y/4,p.z/4);}
@@ -231,7 +236,7 @@ export void ears(Soup s,Person k){
             int f=j*1024/nr;int x=w*c/16384*f/1024;int y=h*d/16384*f/1024;int high=ear_relief(a&4095,f,x,y,fold);if(f>960){high-=(f-960)*30/64;}
             // It leans back, and its hinder edge stands away from the head; the front is joined to the cheek.
             int stand=(x+110)*out_/100;if(x<-60){stand-=(m_abs(x)-60)*70/100;}
-            dark.push(m_clamp((20-high)*620+(1024-m_min(f*3,1024))*14,0,60000));p.push(p3((150+x-y*2/(lean_+5))*4,(16430+set_+y)*4,side*(664*k.face.wide/100+stand+high)*4));}}
+            dark.push(m_clamp((20-high)*620+(1024-m_min(f*3,1024))*14,0,60000));p.push(p3((150+x-y*2/(lean_+5))*4,(16430+set_+y)*4,side*(684*k.face.wide/100+stand+high)*4));}}
         for(int j=0;j<nr;j+=1){for(int i=0;i<na;i+=1){int q=j*(na+1)+i;P3 a=p[q];P3 b=p[q+1];P3 c=p[q+na+2];P3 d=p[q+na+1];P3 o=p3(0,0,side*16384);if(j>nr-3){o=p3(m_cos(i*4096/na),m_sin(i*4096/na),side*16384);}
             facing(s,g,k.face.skin,a,514,dark[q],c,514,dark[q+na+2],b,514,dark[q+1],o);facing(s,g,k.face.skin,a,514,dark[q],d,514,dark[q+na+1],c,514,dark[q+na+2],o);}}
         // The back of it: from the rim in to where it joins the skull.
