@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Put the surveyed Williamstown shore into capstan/coast.cap and web/coast.json, and write capstan/williamstown_data.cap.
+"""Put the surveyed shores of Williamstown and Victoria Harbour into capstan/coast.cap and web/coast.json, and write capstan/williamstown_data.cap.
 Run after make_coast.py, or by itself on a coast.cap that is there. The data and its licence: tools/data/williamstown.json."""
 import json, math, re
 from pathlib import Path
@@ -7,7 +7,8 @@ R = Path(__file__).resolve().parents[1]; D = json.load(open(R / "tools/data/will
 s = (R / "capstan/coast.cap").read_text(); pts = [(int(a), int(b)) for a, b in re.findall(r"c\.push\((-?\d+)\);c\.push\((-?\d+)\);", s)]
 names = re.findall(r"    // (.+): from point (\d+)", s); at = [int(b) for _, b in names] + [len(pts)]
 part = [pts[at[i]:at[i + 1]] for i in range(len(names))]; W = part[1] = [tuple(p) for p in D["coast"]]
-out = [l for l in s.split("\n")[:4]]; out[2:4] = ["// Outer bay, and Point Gellibrand to Port Melbourne: Victorian locality boundaries, Geoscape Australia (CC BY 4.0), simplified. Williamstown:", "// Victoria's 2020 coastline (CC BY 4.0), to about 5 m: tools/make_williamstown.py. River banks and Victoria Harbour: drawn by hand."]
+V = json.load(open(R / "tools/data/docklands.json")); part[3] = [tuple(p) for p in V["harbour"]]; part[4] = [tuple(p) for p in V["south"]] + part[4][next(i for i, p in enumerate(part[4]) if p[1] < 3700):]
+out = [l for l in s.split("\n")[:4]]; out[2:4] = ["// Outer bay, and Point Gellibrand to Port Melbourne: Victorian locality boundaries, Geoscape Australia (CC BY 4.0), simplified. Williamstown:", "// Victoria's 2020 coastline (CC BY 4.0), to about 5 m: tools/make_williamstown.py. Victoria Harbour and the river from it to Fishermans Bend: the same. The other river banks: drawn by hand."]
 out += ["export List<int> coast_points(){", "    List<int> c=new List<int>();"]; n = 0; first = []
 for (name, _), q in zip(names, part): out.append(f"    // {name}: from point {n}"); first.append(n); out += [f"    c.push({x});c.push({y});" for x, y in q]; n += len(q)
 out += ["    return c;", "}", "// First point of part k (0 to 7), or the number of points for k = 8.", "export int coast_part(int k){"] + [f"    if(k=={i}){{return {v};}}" for i, v in enumerate(first)] + [f"    return {n};", "}"]

@@ -20,14 +20,25 @@ View view(int ex,int ey,int ez,int tx,int ty,int tz,int fov,int sun_az,int sun_e
     w.v.push(speed);w.v.push(heel);w.v.push(length);w.v.push(beam);w.v.push(shadow);w.v.push(sky);w.v.push(storm);
     return w;
 }
-int emit(Out o,int scene,List<Soup> whole,List<View> views){
-    List<Soup> parts=divide(whole);if(parts.len()>32){return 5;}
-    List<Mesh> ms=new List<Mesh>();int nv=0;int ni=0;int raw=0;int dropped=0;
-    for(int i=0;i<parts.len();i+=1){
-        if(let m=compile_mesh(parts[i])){
-            ms.push(m);nv+=m.pos.len()/3;ni+=m.index.len();raw+=m.soup_vertices;dropped+=m.dropped;
+// One tile, and behind it the same tile in fewer triangles, once or twice over, each with how far it strays from the first: what draws
+// it takes the plainest that strays by less than anyone could see from where they stand. A plainer one that saves little is left out.
+int emit(Out o,int scene,List<Soup> whole,List<View> views,List<Coarse> steps,bool bends){
+    List<Mesh> ms=new List<Mesh>();List<int> stray=new List<int>();int nv=0;int ni=0;int raw=0;int dropped=0;
+    for(int i=0;i<whole.len();i+=1){
+        Soup s=whole[i];if(let d=shade_soup(s)){
+            List<List<int>> cut=tiles(s,bends);List<int> home=new List<int>(s.t.len()/18,0);for(int k=0;k<cut.len();k+=1){for(int j=0;j<cut[k].len();j+=1){home[cut[k][j]]=k;}}
+            List<Soup> plain=new List<Soup>();List<Shaded> plain_d=new List<Shaded>();List<List<List<int>>> plain_cut=new List<List<List<int>>>();List<int> by=new List<int>();
+            for(int q=0;q<steps.len();q+=1){Lightened l=lighten(s,steps[q]);if(l.was.len()==0){continue;}if(let e=shade_soup(l.soup)){
+                List<List<int>> c=new List<List<int>>();for(int k=0;k<cut.len();k+=1){c.push(new List<int>());}for(int j=0;j<l.was.len();j+=1){c[home[l.was[j]]].push(j);}
+                plain.push(l.soup);plain_d.push(e);plain_cut.push(c);by.push(steps[q].cell/2);}}
+            for(int k=0;k<cut.len();k+=1){
+                if(let m=weld(s,d,cut[k])){dropped+=m.dropped;if(m.index.len()<3){continue;}ms.push(m);stray.push(0);raw+=m.soup_vertices;nv+=m.pos.len()/3;ni+=m.index.len();int last=m.index.len();
+                    for(int q=0;q<plain.len();q+=1){if(let c=weld(plain[q],plain_d[q],plain_cut[q][k])){if(c.index.len()<3||c.index.len()*10>last*7){continue;}
+                        ms.push(c);stray.push(by[q]);nv+=c.pos.len()/3;ni+=c.index.len();last=c.index.len();}else{return 40+i;}}
+                }else{return 10+i;}}
         }else{return 10+i;}
     }
+    if(ms.len()>MOST_MESHES){return 5;}
     int bytes=64+views.len()*96+ms.len()*48;
     int body=nv*24;
     for(int i=0;i<ms.len();i+=1){int k=ms[i].index.len();body+=(k+k%2)*2;}
@@ -38,7 +49,7 @@ int emit(Out o,int scene,List<Soup> whole,List<View> views){
     for(int i=0;i<ms.len();i+=1){
         Mesh m=ms[i];int k=m.index.len();
         w32(o,m.pos.len()/3);w32(o,k);w32(o,at);at+=m.pos.len()*8;w32(o,at);at+=(k+k%2)*2;
-        w32(o,m.lo.x);w32(o,m.lo.y);w32(o,m.lo.z);w32(o,m.hi.x);w32(o,m.hi.y);w32(o,m.hi.z);w32(o,0);w32(o,0);
+        w32(o,m.lo.x);w32(o,m.lo.y);w32(o,m.lo.z);w32(o,m.hi.x);w32(o,m.hi.y);w32(o,m.hi.z);w32(o,stray[i]);w32(o,0);
     }
     for(int i=0;i<ms.len();i+=1){
         Mesh m=ms[i];int n=m.pos.len()/3;
@@ -54,11 +65,36 @@ int emit(Out o,int scene,List<Soup> whole,List<View> views){
 void game_view(List<View> views){views.push(view(-27500,3000,25500,6000,9200,-9000,700,159600,14000,340,230,560,295000,1000,17,80,76,240,-3500,15300,5000,17000,0,0));}
 
 int soul(Tainted name){for(int i=0;i<64;i+=1){if(name==$"person{i}"){return i;}}return -1;}
+// part0 to part10: pieces of Enterprize's canvas, scenes.cap.
+int canvas_part(Tainted name){for(int i=0;i<=HOISTS*2;i+=1){if(name==$"part{i}"){return i;}}return -1;}
 int guest_of(Tainted name){for(int i=0;i<GUESTS;i+=1){if(name==$"guest{i}"){return i;}if(name==$"skirt{i}"){return GUESTS+i;}}return -1;}
 // The same people, and the crew, in next to nothing: people/bare.
 int bared(Tainted name){for(int i=0;i<64;i+=1){if(name==$"bare{i}"){return i;}if(i<crew_size()&&name==$"barecrew{i}"){return 64+i;}}return -1;}
+const int MOST_MESHES=256;
+// Places are kept to so many millimetres (for people, fortieths of one): a town across the bay needs no single ones, and pays for them in the sending.
+int grain_of(Tainted n){if(n=="bay"){return 16;}if(n=="westgate"||n=="port"||n=="boxship"||n=="stones0"||n=="stones1"||n=="stones2"){return 8;}if(n=="docks"||n=="gem"||n=="almarest"||bends_(n)){return 4;}return 1;}
+void rounded_to(Soup s,int g){if(g<2){return;}for(int i=0;i<s.t.len()/18;i+=1){for(int k=0;k<3;k+=1){for(int c=0;c<3;c+=1){int q=i*18+3+k*5+c;s.t[q]=down_to(s.t[q]+g/2,g)*g;}}}}
+// The same, quarter by quarter; leaves are let go later, since a tree is known by them.
+Coarse by_parts(Coarse c,int q){return new Coarse{cell:m_max(c.cell*q/4,2),slender:m_max(c.slender*q/4,2),hair:m_max(c.hair*q/4,1),leaves:m_max(c.leaves*q/10,1)};}
+// Whether it has bones, and so may not be cut up by where its parts lie at rest.
+bool bends_(Tainted n){for(int i=0;i<crew_size();i+=1){if(n==$"crew{i}"){return true;}}return n=="dolphin"||n=="albatross"||guest_of(n)>=0||soul(n)>=0||bared(n)>=0||n==$"someone0"||n==$"someoneskirt0";}
+// How far each thing is cut down for a telephone: millimetres, or for people the fortieths of one that they are made in.
+Coarse how_coarse(Tainted name){
+    if(name=="bay"){return new Coarse{cell:1500,slender:110,hair:1,leaves:5};}if(name=="docks"){return new Coarse{cell:300,slender:80,hair:1,leaves:5};}if(name=="westgate"){return new Coarse{cell:420,slender:330,hair:1,leaves:2};}
+    if(name=="port"){return new Coarse{cell:700,slender:260,hair:1,leaves:4};}if(name=="gem"){return new Coarse{cell:240,slender:60,hair:1,leaves:4};}if(name=="almarest"){return new Coarse{cell:120,slender:26,hair:1,leaves:1};}
+    if(name=="stones0"||name=="stones1"||name=="stones2"){return new Coarse{cell:900,slender:900,hair:1,leaves:1};}if(name=="hullrig"||name=="fast"){return new Coarse{cell:26,slender:15,hair:1,leaves:1};}
+    if(name=="ladycutler"){return new Coarse{cell:70,slender:30,hair:1,leaves:1};}if(name=="boxship"||name=="tug"){return new Coarse{cell:260,slender:90,hair:1,leaves:1};}
+    for(int i=0;i<crew_size();i+=1){if(name==$"crew{i}"){return new Coarse{cell:520,slender:400,hair:12,leaves:1};}}
+    if(bends_(name)){return new Coarse{cell:520,slender:400,hair:12,leaves:1};}
+    return new Coarse{cell:24,slender:14,hair:1,leaves:1};
+}
+// The four great pieces of shore go to a telephone plainer again than their middle version on a computer.
+Coarse for_a_telephone(Tainted name){
+    if(name=="docks"){return new Coarse{cell:520,slender:230,hair:1,leaves:6};}if(name=="port"){return new Coarse{cell:1100,slender:520,hair:1,leaves:9};}if(name=="gem"){return new Coarse{cell:400,slender:170,hair:1,leaves:6};}if(name=="bay"){return new Coarse{cell:1700,slender:130,hair:1,leaves:6};}
+    return how_coarse(name);
+}
 int main(){
-    List<Tainted> a=args(1,32,32);if(a.len()!=1){return 1;}
+    List<Tainted> a=args(2,32,64);if(a.len()<1||a.len()>2){return 1;}bool light=false;if(a.len()==2){if(a[1]!="light"){return 1;}light=true;}
     List<Soup> parts=new List<Soup>();List<View> views=new List<View>();int scene=0;
     if(a[0]=="enterprize"){
         ship_parts(parts,enterprize(-1,0));
@@ -71,6 +107,7 @@ int main(){
         Ship v=enterprize_set(1,1,-1);parts.push(v.hull);parts.push(v.gear);parts.push(v.rig);parts.push(v.flags);game_view(views);
     }else if(a[0]=="set0"||a[0]=="set1"||a[0]=="set2"||a[0]=="set3"||a[0]=="set4"||a[0]=="set5"||a[0]=="set6"||a[0]=="set7"||a[0]=="set8"||a[0]=="set9"){
         for(int i=0;i<10;i+=1){if(a[0]==$"set{i}"){parts.push(enterprize_set(1,1,i).canvas);}}game_view(views);
+    }else if(canvas_part(a[0])>=0){parts.push(enterprize_parts(1,1,6,canvas_part(a[0])).canvas);game_view(views);
     }else if(a[0]=="run6"){parts.push(enterprize_set(1,2,6).canvas);game_view(views);
     }else if(a[0]=="almarest"){ship_parts(parts,alma_set(false));game_view(views);
     }else if(a[0]=="tiller"){parts.push(tiller_alone());game_view(views);
@@ -148,7 +185,11 @@ int main(){
     if(let out=host_stdout()){
         Out o=new Out{to:out,part:"",code:new List<string>(),sent:0,status:0};
         for(int i=0;i<256;i+=1){o.code.push(char_str(i));}
-        return emit(o,scene,parts,views);
+        for(int i=0;i<parts.len();i+=1){rounded_to(parts[i],grain_of(a[0]));}
+        Coarse c=how_coarse(a[0]);List<Coarse> steps=new List<Coarse>();
+        if(light){c=for_a_telephone(a[0]);for(int i=0;i<parts.len();i+=1){parts[i]=lighten(parts[i],c).soup;}}else{if(bends_(a[0])){steps.push(by_parts(c,1));}steps.push(by_parts(c,2));}
+        steps.push(by_parts(c,8));
+        return emit(o,scene,parts,views,steps,scene==0&&bends_(a[0]));
     }
     return 6;
 }
