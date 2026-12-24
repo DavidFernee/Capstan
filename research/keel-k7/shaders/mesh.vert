@@ -26,15 +26,15 @@ vec3 expression(vec3 p,bool hair){
   float az=abs(p.z),lp=p.y-(1.5869+p.z*p.z*2.6)+(hair?.0085:0.),part=sqrt(max(1.-pow(az/.0255,2.),0.)),low=lp<-.00004?max(part,smoothstep(0.,-mix(.004,.034,smoothstep(.011,.027,az)),lp)):0.;
   low*=smoothstep(1.508,1.538,p.y)*smoothstep(.020,-.022,p.x);float a=max(uFace[2],0.)*.17;vec2 q=vec2(p.x-.012,p.y-1.622);
   // A smile draws the lips thin across the teeth: the upper one lifts off most of the front teeth, the lower one flattens.
-  float wd=smoothstep(.0262,.0175,az)*max(s,0.);if(lp>0.)d+=wd*exp(-pow(lp/.012,2.))*vec3(.0022,.0058,0.);else d+=wd*exp(-pow(lp/.010,2.))*vec3(.0016,-.0016,0.);
+  float wd=smoothstep(.0262,.0175,az)*max(s-.40,0.)*1.7;if(lp>0.)d+=wd*exp(-pow(lp/.012,2.))*vec3(.0022,.0058,0.);else d+=wd*exp(-pow(lp/.010,2.))*vec3(.0016,-.0016,0.);
   d+=low*vec3(q.x*cos(a)-q.y*sin(a)-q.x,q.x*sin(a)+q.y*cos(a)-q.y,0.);
   return p+d*mix(front,1.,low);}
 // The lids slide over the eye as it blinks, narrows or widens, and the lashes go with them. step: how far apart these eyes are.
 vec3 lids(vec3 p,float step_,float id,bool lash){
-  float sd=p.z<0.?-1.:1.,z=abs(p.z)-.0290-step_*.0004;vec3 q=vec3(p.x+.0742,p.y-1.6510-z*.06,z);float r=length(q),x=z/.0150,arch=max(1.-x*x,0.);
+  float sd=p.z<0.?-1.:1.,z=abs(p.z)-.0290-step_*.0004;vec3 q=vec3(p.x+.0714,p.y-1.6510-z*.06,z);float r=length(q),x=z/.0150,arch=max(1.-x*x,0.);
   float reach=lash?1.:smoothstep(.0205,.0150,r)*step(p.x,-.070);if(reach<=0.||abs(x)>1.25)return p;
   float bk=fract(uEye.w*(.21+.09*id)+id*7.),shut=smoothstep(.0,.012,bk)*(1.-smoothstep(.020,.045,bk)),sq=max(uFace[5],0.),h=length(q.xy),f=atan(q.y,-q.x);bool up=q.y>0.;
-  float gap=.72*arch,m=up?.37*arch:-.36*arch,w=lash?1.:(up?1.-smoothstep(m,.95,f):1.-smoothstep(m,-.95,f));
+  float gap=.62*arch,m=up?.32*arch:-.32*arch,w=lash?1.:(up?1.-smoothstep(m,.95,f):1.-smoothstep(m,-.95,f));
   float go=up?-gap*(shut*.90+(1.-shut)*(sq*.22-.24*max(uFace[10],0.))):gap*(shut*.08+(1.-shut)*sq*.24);f+=go*w*reach;
   return vec3(p.x-q.x-h*cos(f),p.y-q.y+h*sin(f),p.z);}
 void main(){
@@ -47,7 +47,7 @@ void main(){
       if(what==0||what==2||what==9){float id=fract(aCol.r*37.+aCol.g*11.);p=lids(p,what==0?floor((aUV.y*65535.+.5)/4096.):float(k>>12),id,what==2);}
       if(what==5||what==8){float a=max(uFace[2],0.)*.17;vec2 q=vec2(p.x-.012,p.y-1.622);p.xy=vec2(.012,1.622)+vec2(q.x*cos(a)-q.y*sin(a),q.x*sin(a)+q.y*cos(a));}
       else p=expression(p,false);
-      if(what==0&&p.x<-.05){vec3 q=vec3(p.x+.0742,p.y-1.6510,(abs(p.z)-.0290-floor((aUV.y*65535.+.5)/4096.)*.0004)/1.22);float l=length(q);if(l<.0134&&abs(q.y)<.0125){q*=.0134/max(l,.004);p=vec3(q.x-.0742,q.y+1.6510,p.z);}}   // no lid passes into the eye
+      if(what==0&&p.x<-.05){vec3 q=vec3(p.x+.0714,p.y-1.6510,(abs(p.z)-.0290-floor((aUV.y*65535.+.5)/4096.)*.0004)/1.22);float l=length(q);if(l<.0134&&abs(q.y)<.0125){q*=.0134/max(l,.004);p=vec3(q.x-.0714,q.y+1.6510,p.z);}}   // no lid passes into the eye
       w=0.;}
     else if(!bit&&(m==20||m==21))p=expression(p,m==21);if(bit)w=0.;mat4 B=uBone[min(k&15,12)]*(1.-w)+uBone[min((k>>8)&15,12)]*w;if(m==21)B=uBone[2];p=(B*vec4(p,1.)).xyz;n=normalize(mat3(B)*n);}
   if(m==1&&abs(n.y)<.98){ // hatch tarpaulins lie flat and do not fly
