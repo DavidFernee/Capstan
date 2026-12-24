@@ -320,9 +320,21 @@ will never fail, and keeps all the others (`--keep-checks` keeps them all).
 the C compiler restructures naive Fibonacci entirely and it runs about 20× faster than
 the hand-written C, which says more about optimisers than about call overhead.
 
+## Keel: the 3D engine
+
+Keel is Capstan's 3D engine, for ships, water, cities and people. It is at an early stage and is not on the main branch yet.
+
+> [!IMPORTANT]
+> **Keel has an Acceptable Use Policy, and by downloading or using Keel you agree to it.** Although Keel is at present published under
+> the Apache License 2.0 like the rest of Capstan, it must never be used to make child abuse material, bestiality,
+> likenesses of real people without their consent, or anything else that is unlawful, and the safeguards built into it must
+> not be removed. Please read the [Keel Acceptable Use Policy](KEEL-ACCEPTABLE-USE.md) first. If you do not agree to it, do not
+> download or use Keel.
+
 ## Licence
 
-Apache License 2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
+Apache License 2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE). Use of Keel, the 3D engine, is also subject to the
+[Keel Acceptable Use Policy](KEEL-ACCEPTABLE-USE.md).
 
 
 ## Halyard: Capstan's media architecture
