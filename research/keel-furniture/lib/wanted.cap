@@ -1,0 +1,56 @@
+// Keel furniture: wanted. What a program asks for, and the piece made to it.
+//
+//   chair()                                                                   as it usually comes
+//   chair().of_wood(walnut_wood())                                            say as much or as little as you like, in any order
+//   chair_of(dimensions(480,1000,500),Style.Windsor,ash_wood())               size, style, wood
+//   sofa().of_wood(ash_wood()).covered(hide_cover()).measuring(1800,800,850)
+// Each choice gives a new Wanted and leaves the old one as it was, so one can be the pattern for several. Nothing is made until it is
+// furnished or its piece() is asked for.
+export enum Sort_ { Chair_, Stool_, Bench_, Armchair_, Sofa_, Table_, CoffeeTable_, Desk_, Bookcase_, Drawers_, Sideboard_, Wardrobe_, Bed_ }
+export struct Wanted { Sort_ sort;Style style;Wood wood;Dimensions? size;Covering? cover;int fine;bool full;
+    Wanted copy_(){return new Wanted{sort:self.sort,style:self.style,wood:self.wood,size:self.size,cover:self.cover,fine:self.fine,full:self.full};}
+    Wanted of_wood(Wood wood){Wanted w=self.copy_();w.wood=wood;return w;}
+    Wanted in_style(Style style){return new Wanted{sort:self.sort,style:style,wood:self.wood,size:self.size,cover:self.cover,fine:self.fine,full:self.full};}
+    Wanted measuring(int wide,int high,int deep){Wanted w=self.copy_();w.size=dimensions(wide,high,deep);return w;}       // mm, over all
+    Wanted covered(Covering cover){Wanted w=self.copy_();w.cover=cover;return w;}                                        // seats and beds; others take no notice
+    Wanted cut(int fine){Wanted w=self.copy_();w.fine=fine;return w;}                                                    // FOR_GAMES, FOR_ROOMS or FOR_PHOTOS
+    Wanted filled(){Wanted w=self.copy_();w.full=true;return w;}                                                         // a bookcase, with books in it
+    Furnishing piece(){return make(self);}
+}
+impl Furniture<Wanted> for Wanted { Furnishing piece(Wanted self){return make(self);} }
+Wanted wanted(Sort_ sort,Style style,Wood wood){return new Wanted{sort:sort,style:style,wood:wood,size:none,cover:none,fine:FOR_ROOMS,full:false};}
+Wanted all_three(Sort_ sort,Dimensions size,Style style,Wood wood){Wanted w=wanted(sort,style,wood);w.size=size;return w;}
+export Wanted chair(){return wanted(Sort_.Chair_,Style.Shaker,white_oak_wood());}  export Wanted chair_of(Dimensions size,Style style,Wood wood){return all_three(Sort_.Chair_,size,style,wood);}
+export Wanted stool(){return wanted(Sort_.Stool_,Style.Windsor,white_oak_wood());}  export Wanted stool_of(Dimensions size,Style style,Wood wood){return all_three(Sort_.Stool_,size,style,wood);}
+export Wanted bench(){return wanted(Sort_.Bench_,Style.Farmhouse,white_oak_wood());}  export Wanted bench_of(Dimensions size,Style style,Wood wood){return all_three(Sort_.Bench_,size,style,wood);}
+export Wanted armchair(){return wanted(Sort_.Armchair_,Style.Modern,walnut_wood());}  export Wanted armchair_of(Dimensions size,Style style,Wood wood){return all_three(Sort_.Armchair_,size,style,wood);}
+export Wanted sofa(){return wanted(Sort_.Sofa_,Style.Modern,walnut_wood());}  export Wanted sofa_of(Dimensions size,Style style,Wood wood){return all_three(Sort_.Sofa_,size,style,wood);}
+export Wanted table(){return wanted(Sort_.Table_,Style.Farmhouse,white_oak_wood());}  export Wanted table_of(Dimensions size,Style style,Wood wood){return all_three(Sort_.Table_,size,style,wood);}
+export Wanted coffee_table(){return wanted(Sort_.CoffeeTable_,Style.Modern,walnut_wood());}  export Wanted coffee_table_of(Dimensions size,Style style,Wood wood){return all_three(Sort_.CoffeeTable_,size,style,wood);}
+export Wanted desk(){return wanted(Sort_.Desk_,Style.Modern,walnut_wood());}  export Wanted desk_of(Dimensions size,Style style,Wood wood){return all_three(Sort_.Desk_,size,style,wood);}
+export Wanted bookcase(){return wanted(Sort_.Bookcase_,Style.Shaker,white_oak_wood());}  export Wanted bookcase_of(Dimensions size,Style style,Wood wood){return all_three(Sort_.Bookcase_,size,style,wood);}
+export Wanted chest_of_drawers(){return wanted(Sort_.Drawers_,Style.Shaker,white_oak_wood());}  export Wanted chest_of_drawers_of(Dimensions size,Style style,Wood wood){return all_three(Sort_.Drawers_,size,style,wood);}
+export Wanted sideboard(){return wanted(Sort_.Sideboard_,Style.Modern,walnut_wood());}  export Wanted sideboard_of(Dimensions size,Style style,Wood wood){return all_three(Sort_.Sideboard_,size,style,wood);}
+export Wanted wardrobe(){return wanted(Sort_.Wardrobe_,Style.Shaker,white_oak_wood());}  export Wanted wardrobe_of(Dimensions size,Style style,Wood wood){return all_three(Sort_.Wardrobe_,size,style,wood);}
+export Wanted bed(){return wanted(Sort_.Bed_,Style.Shaker,white_oak_wood());}  export Wanted bed_of(Dimensions size,Style style,Wood wood){return all_three(Sort_.Bed_,size,style,wood);}
+// The usual size of each kind, and the least and greatest that can be made.
+export Dimensions usual_size(Sort_ k,Style s){match(k){case Chair_{return usual_chair(s);}case Stool_{return dimensions(360,460,360);}case Bench_{return dimensions(1500,450,350);}case Armchair_{return dimensions(820,840,860);}case Sofa_{return dimensions(2100,820,900);}case Table_{return usual_table(s);}case CoffeeTable_{return dimensions(1200,400,600);}
+    case Desk_{return dimensions(1400,750,680);}case Bookcase_{return dimensions(900,1900,320);}case Drawers_{return dimensions(950,900,480);}case Sideboard_{return dimensions(1800,800,460);}case Wardrobe_{return dimensions(1150,2000,600);}case Bed_{return dimensions(1600,1150,2120);}}}      // the bed: for a queen's mattress
+Furnishing make(Wanted w){
+    Dimensions size=usual_size(w.sort,w.style);if(let s=w.size){size=s;}Covering cover=wool_cover();if(w.sort==Sort_.Chair_){cover=seat_cover(w.style);}else if(w.sort==Sort_.Armchair_){cover=hide_cover();}else if(w.sort==Sort_.Bed_){cover=linen_cover();}if(let c=w.cover){cover=c;}Style s=w.style;Wood t=w.wood;int f=w.fine;
+    match(w.sort){
+        case Chair_{return make_chair(size.within(dimensions(360,700,360),dimensions(700,1300,650)),s,t,cover,f);}
+        case Stool_{return make_stool(size.within(dimensions(240,200,240),dimensions(600,850,600)),s,t,f);}
+        case Bench_{return make_bench(size.within(dimensions(600,300,240),dimensions(3000,600,600)),s,t,f);}
+        case Armchair_{return make_sofa(size.within(dimensions(620,650,650),dimensions(1150,1200,1100)),s,t,cover,f,"armchair");}
+        case Sofa_{return make_sofa(size.within(dimensions(1200,650,700),dimensions(3200,1100,1200)),s,t,cover,f,"sofa");}
+        case Table_{return make_table(size.within(dimensions(500,500,500),dimensions(3600,1100,1600)),s,t,f,"table");}
+        case CoffeeTable_{return make_table(size.within(dimensions(400,280,350),dimensions(1800,560,1200)),s,t,f,"coffee table");}
+        case Desk_{return make_desk(size.within(dimensions(800,650,450),dimensions(2200,850,1000)),s,t,f);}
+        case Bookcase_{return make_shelves(size.within(dimensions(400,500,200),dimensions(1500,2600,500)),s,t,f,w.full);}
+        case Drawers_{return make_case(size.within(dimensions(400,450,350),dimensions(1600,1500,650)),s,t,f,0,"chest of drawers");}
+        case Sideboard_{return make_case(size.within(dimensions(1000,600,350),dimensions(2600,1100,650)),s,t,f,1,"sideboard");}
+        case Wardrobe_{return make_case(size.within(dimensions(700,1500,450),dimensions(2000,2500,750)),s,t,f,2,"wardrobe");}
+        case Bed_{return make_bed(size.within(dimensions(850,760,1900),dimensions(2100,1700,2400)),s,t,cover,f);}
+    }
+}
