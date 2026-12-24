@@ -34,6 +34,8 @@ const int S_FALL = 7; const int S_STRIKE = 8; const int S_BUGLE = 9; const int S
 
 export const int NO_HORSE = -1;
 
+const int S_OURS = 28; const int GUNS_Z = 800000;
+int their_gun(int i) { return i % 3 * 47000 - 52000; } int our_gun(int i) { return 62000 + i * 17000; }
 export struct Ride {
     int mode;                  // 0 nowhere, 1 a battle, 2 the depot, 3 a street in Cairo (wazza.cap), 4 Beersheba after dark (evening.cap)
     int x; int z; int high; int up;       // up: mm a second
@@ -139,22 +141,22 @@ int steady(Ride r) { return hold(horse_can(r.horse, 2) + r.trust * 8, 5, 98); }
 export int pace_of(int speed) { if (speed < 250) { return 0; } if (speed < 3600) { return 1; } if (speed < 9000) { return 2; } return 3; }
 export int frames_of(int pace) { if (pace == 0) { return 1; } if (pace == 1) { return 8; } if (pace == 2) { return 10; } return 12; }
 int seat_y(int pace, int f) {
-    if (pace == 1) { return numbers("1601 1612 1609 1598 1601 1612 1609 1598")[f]; }
-    if (pace == 2) { return numbers("1607 1588 1567 1551 1547 1558 1577 1599 1616 1619")[f]; }
-    if (pace == 3) { return numbers("1583 1570 1555 1540 1532 1531 1539 1553 1567 1582 1590 1592")[f]; }
-    return 1627;
+    if (pace == 1) { return numbers("1578 1589 1586 1575 1578 1589 1586 1575")[f]; }
+    if (pace == 2) { return numbers("1583 1564 1543 1527 1523 1534 1552 1575 1592 1595")[f]; }
+    if (pace == 3) { return numbers("1560 1547 1531 1517 1509 1507 1514 1528 1543 1558 1567 1568")[f]; }
+    return 1605;
 }
 int seat_x(int pace, int f) {
-    if (pace == 1) { return numbers("-131 -131 -131 -131 -131 -131 -131 -131")[f]; }
-    if (pace == 2) { return numbers("-101 -100 -111 -129 -148 -160 -161 -150 -132 -113")[f]; }
-    if (pace == 3) { return numbers("-109 -107 -111 -121 -132 -144 -152 -154 -150 -141 -129 -117")[f]; }
-    return -133;
+    if (pace == 1) { return numbers("-135 -135 -135 -135 -135 -135 -135 -135")[f]; }
+    if (pace == 2) { return numbers("-106 -106 -116 -133 -151 -162 -162 -152 -136 -117")[f]; }
+    if (pace == 3) { return numbers("-114 -112 -116 -125 -136 -147 -154 -156 -152 -144 -132 -122")[f]; }
+    return -149;
 }
 int seat_tip(int pace, int f) {
-    if (pace == 1) { return numbers("552 532 532 566 552 532 547 566")[f]; }
-    if (pace == 2) { return numbers("1626 1640 1245 592 -50 -517 -530 -220 512 1271")[f]; }
-    if (pace == 3) { return numbers("1314 1476 1299 970 572 65 -325 -330 -193 169 532 1080")[f]; }
-    return 544;
+    if (pace == 1) { return numbers("-435 -435 -435 -435 -435 -435 -435 -435")[f]; }
+    if (pace == 2) { return numbers("645 674 237 -420 -1108 -1511 -1501 -1101 -505 161")[f]; }
+    if (pace == 3) { return numbers("325 421 237 -51 -497 -944 -1204 -1279 -1101 -834 -388 65")[f]; }
+    return -435;
 }
 int stride_on(int phase, int speed) {
     int p = pace_of(speed); int milli = 0;
@@ -187,7 +189,7 @@ export string model_name(int i) {
     if (i >= 168 && i < 174) { if (i == 168) { return "cairo room"; } if (i == 169) { return "cairo heap"; } if (i == 170) { return "cairo litter"; } if (i == 171) { return "cairo piano"; } if (i == 172) { return "cairo wreck"; } return "cairo chair"; }
     if (i >= 174 && i < 190) { string far = ""; if (i % 2 == 1) { far = " far"; } if (i < 186) { return $"crowd {(i - 174) / 2}" + far; } if (i < 188) { return "picket" + far; } return "cairo officer" + far; }
     if (i >= 190 && i < 193) { return $"gang {i - 190}"; } if (i == 193) { return "hurt"; }
-    if (i >= 200 && i < 208) { return $"lead walk {i - 200}"; } if (i == 208) { return "lead halt"; } if (i >= 209 && i < 212) { return $"lead beckon {i - 209}"; } if (i == 212) { return "lead stoop"; } if (i >= 215 && i < 219) { return $"school {i - 215}"; } if (i == 219) { return "well"; } if (i == 220) { return "trough"; } if (i == 221) { return "flag"; } if (i == 222) { return "things"; } if (i == 223) { return "iron bed"; } if (i == 224) { return "lantern"; } if (i >= 225 && i < 233) { return $"medic walk {i - 225}"; } if (i == 233) { return "medic halt"; } if (i >= 234 && i < 237) { return $"medic beckon {i - 234}"; } if (i >= 237 && i < 240) { return $"abed {i - 237}"; } if (i >= 240 && i < 242) { return $"residence {i - 240}"; } if (i == 242 || i == 243) { return $"household {i - 242}"; } if (i >= 244 && i < 252) { return $"mate walk {i - 244}"; } if (i == 252) { return "mate halt"; } if (i >= 253 && i < 256) { return $"mate beckon {i - 253}"; } if (i >= 256 && i < 264) { string far = ""; if (i % 2 == 1) { far = " far"; } return numbers_word(i / 2 - 128) + far; }
+    if (i >= 200 && i < 208) { return $"lead walk {i - 200}"; } if (i == 208) { return "lead halt"; } if (i >= 209 && i < 212) { return $"lead beckon {i - 209}"; } if (i == 212) { return "lead stoop"; } if (i >= 215 && i < 219) { return $"school {i - 215}"; } if (i == 219) { return "well"; } if (i == 220) { return "trough"; } if (i == 221) { return "flag"; } if (i == 222) { return "things"; } if (i == 223) { return "iron bed"; } if (i == 224) { return "lantern"; } if (i >= 225 && i < 233) { return $"medic walk {i - 225}"; } if (i == 233) { return "medic halt"; } if (i >= 234 && i < 237) { return $"medic beckon {i - 234}"; } if (i >= 237 && i < 240) { return $"abed {i - 237}"; } if (i >= 240 && i < 242) { return $"residence {i - 240}"; } if (i == 242 || i == 243) { return $"household {i - 242}"; } if (i >= 244 && i < 252) { return $"mate walk {i - 244}"; } if (i == 252) { return "mate halt"; } if (i >= 253 && i < 256) { return $"mate beckon {i - 253}"; } if (i >= 256 && i < 264) { string far = ""; if (i % 2 == 1) { far = " far"; } return numbers_word(i / 2 - 128) + far; } if (i >= 264 && i < 266) { if (i == 264) { return "thirteen back"; } return "thirteen half"; } if (i >= 266 && i < 286) { string far = ""; if (i % 2 == 1) { far = " far"; } int k = i / 2 - 133; if (k < 8) { return $"advance {k}" + far; } if (k == 8) { return "advance halt" + far; } return "down" + far; }
     if (i == 213) { return "cairo stairs"; } if (i == 214) { return "cairo skyline"; }
     if (i >= 194 && i < 200) { string far = ""; if (i % 2 == 1) { far = " far"; } if (i < 196) { return "keeper" + far; } if (i < 198) { return "porter" + far; } return "woman" + far; }
     return "";
@@ -286,12 +288,17 @@ void their_fire(Ride r) {
     int range = (gone - LINE_1) / 1000;
     for (int i = 0; i < FOES; i += 1) {
         int o = i * F_; r.foe[o + 3] = r.foe[o + 3] + STEP_MS;
-        if (r.foe[o + 2] == 0 && range < 850 && r.foe[o + 3] > 3300) { r.foe[o + 3] = r.roll_(1500); shot(r, r.foe[o], r.foe[o + 1], 100); if (r.roll_(2) == 0) { r.smoke(r.foe[o], 400, r.foe[o + 1] + 1100, 420, 1); } }
+        if (r.foe[o + 2] == 0 && range < 850 && r.foe[o + 3] > 3300) { r.foe[o + 3] = r.roll_(1500); shot(r, r.foe[o], r.foe[o + 1], 100); r.smoke(r.foe[o] - 80, 480, r.foe[o + 1] + 1080, 330, 4); if (r.roll_(2) == 0) { r.smoke(r.foe[o], 400, r.foe[o + 1] + 1100, 420, 1); } }
     }
     // Two machine guns on the flank, in bursts, until we are too close for them to bear.
     if (range < 1500 && range > 250 && r.broken == 0) {
-        for (int g = 0; g < 2; g += 1) { int t = (r.ms + g * 2700) % 5400; if (t < 1100 && t % 100 == 0) { int x = (g * 2 - 1) * 95000; if (t == 0) { r.hear(S_GUN, x, LINE_1); } shot(r, x, LINE_1, 85); } }
+        for (int g = 0; g < 2; g += 1) { int t = (r.ms + g * 2700) % 5400; if (t < 1100 && t % 100 == 0) { int x = (g * 2 - 1) * 95000; if (t == 0) { r.hear(S_GUN, x, LINE_1); } r.smoke(x, 560, LINE_1 + 1150, 520, 4); if (t % 300 == 0) { r.smoke(x, 560, LINE_1 + 1700, 420, 1); } shot(r, x, LINE_1, 85); } }
     }
+    // Our battery, over our heads, until we are too near what it is firing at. It is there to be seen and heard: what it hits changes nothing.
+    if (r.town == 1 && range > 900) { for (int i = 0; i < 4; i += 1) { int t = (r.ms + i * 2340) % 9360; int x = our_gun(i); int z = START + 26000;
+        if (t == 0) { r.hear(S_OURS, x, z); r.smoke(x, 1030, z - 2300, 1500, 4); r.smoke(x, 1030, z - 1500, 900, 4); for (int k = 0; k < 5; k += 1) { r.smoke(x + k * 260 - 520, 900 + k * 150, z - 2300 - k * 900, 1100, 1); r.smoke(x + r.roll_(3800) - 1900, 260, z - 1200 - r.roll_(2600), 900 + r.roll_(500), 0); } }
+        if (t == 5200) { int at_ = r.roll_(150000) - 75000; int deep = LINE_1 - 4000 - r.roll_(16000); r.hear(S_FAR, at_, deep); for (int k = 0; k < 9; k += 1) { r.smoke(at_ + r.roll_(5200) - 2600, 300 + r.roll_(4200), deep + r.roll_(4000) - 2000, 1900 + r.roll_(2000), 2); } }
+    } }
     // Shells, while there is ground for them to fall on. They are laid on where we were.
     for (int i = 0; i < SHELLS; i += 1) {
         int o = i * 5;
@@ -300,6 +307,7 @@ void their_fire(Ride r) {
                 int k = r.roll_(MATES + 5); int x = r.x; int z = r.z; int v = r.speed;
                 if (k < MATES) { if (r.mate[k * M + 5] != 0) { continue; } x = r.mate[k * M]; z = r.mate[k * M + 1]; v = r.mate[k * M + 3]; }
                 r.shell[o] = 1; r.shell[o + 1] = x + r.roll_(26000) - 13000; r.shell[o + 2] = z - v * 11 / 10 + r.roll_(22000) - 8000; r.shell[o + 3] = r.ms + 1500; r.hear(S_SHELL, r.shell[o + 1], r.shell[o + 2]);
+                if (r.town == 1) { int g = their_gun(i); r.smoke(g, 970, GUNS_Z + 2300, 2600, 4); for (int q = 0; q < 3; q += 1) { r.smoke(g + r.roll_(3000) - 1500, 400, GUNS_Z + 1500 + r.roll_(2600), 1300, 0); r.smoke(g, 1000 + q * 200, GUNS_Z + 2600 + q * 800, 1200, 1); } }
             }
         } else if (r.ms >= r.shell[o + 3]) {
             int x = r.shell[o + 1]; int z = r.shell[o + 2]; r.shell[o] = 0; r.hear(S_BURST, x, z);
@@ -336,7 +344,7 @@ void our_men(Ride r) {
             if (r.ms > 4000 && ((r.ms / 4200 + i) % 3 != 0 || to_go < 45)) { want = 3500; } if (z < LINE_2 - 25000) { want = 0; }
         }
         int v = r.mate[o + 3]; int most = 90; if (r.mounted == 0 && r.unhorsed == 0) { most = 200; } v += hold(want - v, -most * 2, most); r.mate[o + 3] = v;
-        r.mate[o + 4] = stride_on(r.mate[o + 4], v);
+        if (r.mounted == 0 && r.unhorsed == 0) { r.mate[o + 4] = (r.mate[o + 4] + v * STEP_MS / 1000 * 65536 / 1950) & 65535; } else { r.mate[o + 4] = stride_on(r.mate[o + 4], v); }
         int go = v * STEP_MS / 1000; int next = z - go;
         // Not into each other, and not into me.
         int side = 0; if (size_(x - r.x) < 2300 && size_(z - r.z) < 4200) { side = 26; if (x < r.x) { side = -26; } }
@@ -657,13 +665,15 @@ void mounted_man(Ride r, int x, int y, int z, int angle, int speed, int phase, i
 }
 export void rider_on(Ride r, int x, int z, int angle, int speed, int phase, int i) { mounted_man(r, x, 0, z, angle, speed, phase, i % 3, numbers("0 1 5 0 2 1")[i % 6], 0, size_(x - r.x) > 16000); }
 // The guns. Theirs: a Maxim on either flank of the first trench, where the bursts come from, and field guns before the town. Ours: a battery behind the start.
+const int BACK_ = 264; const int ADVANCE = 266;
 export const int MAXIM_ = 256; export const int KRUPP_ = 258; export const int THIRTEEN_ = 260; export const int LIMBER_ = 262;
 export void gun_at(Ride r, int model, int x, int y, int z, int angle) { int far = size_(x - r.x) + size_(z - r.z); if (far > 600000) { return; } int k = 0; if (far > 34000) { k = 1; } r.show(model + k, x, y, z, angle, 0, 0, 0); }
 void guns_of_both(Ride r) {
     for (int g = 0; g < 2; g += 1) { int x = (g * 2 - 1) * 95000; gun_at(r, MAXIM_, x, rise(r, x, LINE_1) + 520, LINE_1 + 900, 16384); if (r.z > LINE_1 && size_(x - r.x) + size_(LINE_1 - r.z) < 600000) { int k = 0; if (size_(x - r.x) + size_(LINE_1 - r.z) > 38000) { k = 1; } r.show(AIM + k, x + 750, rise(r, x, LINE_1) - 950, LINE_1 - 200, 16384, 0, 0, 0); r.show(AIM + 2 + k, x - 800, rise(r, x, LINE_1) - 1000, LINE_1 - 350, 17000, 0, 0, 0); } }
     if (r.town == 0) { return; }
-    for (int i = 0; i < 3; i += 1) { int x = i * 47000 - 52000; gun_at(r, KRUPP_, x, rise(r, x, 800000), 800000, 16384 + i * 500 - 400); }
-    for (int i = 0; i < 4; i += 1) { int x = 62000 + i * 17000; int z = START + 26000; gun_at(r, THIRTEEN_, x, rise(r, x, z), z, 49152); gun_at(r, LIMBER_, x + 4200, rise(r, x + 4200, z + 11000), z + 11000, 49152); }
+    for (int i = 0; i < 3; i += 1) { int x = their_gun(i); gun_at(r, KRUPP_, x, rise(r, x, GUNS_Z), GUNS_Z, 16384 + i * 500 - 400); }
+    for (int i = 0; i < 4; i += 1) { int x = our_gun(i); int z = START + 26000; int t = (r.ms + i * 2340) % 9360; bool near = size_(x - r.x) + size_(z - r.z) < 34000 && t < 700 && r.ms > 2400;
+        if (near) { int k = 0; if (t > 320) { k = 1; } r.show(BACK_ + k, x, rise(r, x, z), z + 60 - t / 12, 49152, 0, 0, 0); } else { gun_at(r, THIRTEEN_, x, rise(r, x, z), z, 49152); } gun_at(r, LIMBER_, x + 4200, rise(r, x + 4200, z + 11000), z + 11000, 49152); }
 }
 export void scene_of(Ride r) {
     r.view[0] = 0;
@@ -674,10 +684,10 @@ export void scene_of(Ride r) {
             if (far > 700000) { continue; }
             int y = rise(r, x, z); bool f = far > 38000;
             if (r.mounted == 0 && r.unhorsed == 0) {
-                int m = RUN + step_of(r.mate[o + 4] + i * 7000, 6);
-                if (s == 1) { r.show(TROOPER + 1, x, y + 160, z, r.mate[o + 2] + i * 2000, 15600, 0, 0); }
-                else if (r.mate[o + 3] < 400) { r.show(TROOPER + 1, x, y - 520, z, r.mate[o + 2], 0, 0, 0); }
-                else { r.show(TROOPER + 1, x, y + (m & 1) * 40, z, r.mate[o + 2], 1500, 0, 0); }
+                int k = 1; if (far < 30000) { k = 0; }
+                if (s == 1) { r.show(ADVANCE + 18 + k, x, y + 160, z, r.mate[o + 2] + i * 2000, 15600, 0, 0); }
+                else if (r.mate[o + 3] < 400) { r.show(ADVANCE + 16 + k, x, y, z, r.mate[o + 2], 0, 0, 0); }
+                else { r.show(ADVANCE + step_of(r.mate[o + 4] + i * 7000, 8) * 2 + k, x, y, z, r.mate[o + 2], 0, 0, 0); }
                 continue;
             }
             if (s == 1) { int t = int_min(r.mate[o + 9], 700); r.show(H_HALT + 1, x, y + 330 * t / 700, z, r.mate[o + 2] + i * 700, 0, 16000 * t / 700, r.mate[o + 7]); r.show(RIDER + r.mate[o + 6] * 2 + 1, x + 1900, y + 260, z - 1700 * t / 700, r.mate[o + 2] + i * 3000, 15000 * t / 700, 0, 0); continue; }
