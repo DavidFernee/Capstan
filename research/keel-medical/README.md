@@ -100,7 +100,7 @@ The last two numbers are a band and how many bands, so that a picture can be sha
 
 ## Checked
 
-- Seventy-four tests in Capstan (`tests/library.cap`): arithmetic, absorption and scattering against the published figures, shapes, hairs, the age rule, the shirt covering everything below its neck, the skin record, the circulation, finding a made-up head again from marks, the skeleton's bones and symmetry, the joints' ranges, the body map's placing of every site on both sides, the mark that never shrinks out of sight, the width and pigment of a patch, and the heart's volumes and arteries, and the whole body at rest, holding its breath, in thin air, after a meal, after losing blood, after drinking, in heat, cold and work; and that every part has its own name and lies where it belongs.
+- Seventy-eight tests in Capstan (`tests/library.cap`): arithmetic, absorption and scattering against the published figures, shapes, hairs, the age rule, the shirt covering everything below its neck, the skin record, the circulation, finding a made-up head again from marks, the skeleton's bones and symmetry, the joints' ranges, the body map's placing of every site on both sides, the mark that never shrinks out of sight, the width and pigment of a patch, and the heart's volumes and arteries, and the whole body at rest, holding its breath, in thin air, after a meal, after losing blood, after drinking, in heat, cold and work; and that every part has its own name and lies where it belongs.
 - At rest the body settles at 93 mmHg of oxygen and 39 of carbon dioxide, 13 breaths a minute of 480 ml, glucose at 5.0 mmol/l, a core of 36.8 °C and a skin of 31.9 °C; 75 g of sugar peaks at 9.3 mmol/l after half an hour and is back under 5 by two hours; at 500 W of work the core reaches 37.5 °C with the skin at 36.5 and 260 g of sweat an hour. The circulation settles at 111/74 mmHg, 68 beats and 5.3 litres a minute, inside the ordinary ranges the test sets. After losing 900 ml it settles at 86/71 and 109 beats. Its strengths were chosen to give a normal rest, so that is not evidence that it is right about anything else.
 - Blood is neither made nor lost, to the last bit.
 - The C-free native build and the C build draw the same picture to the byte.
@@ -269,26 +269,27 @@ less 25 mm, from 63 bodies. A regression answers for a population and not for a 
 for a woman's fibula: it is in the published table, but I could not get the two constants from a source I could check,
 and a made-up constant beside five real ones is worse than a gap, so that one returns nothing at all.
 
-## Where the organs overlap
+## The dome of the diaphragm, and a measurement that was wrong
 
-Checking the warp above turned up something older than it. The organs are sculpted one by one, each as its own solid, and
-nothing stops one from lying inside another. Measured at 1750 mm, from the top of each part to the bottom:
+The last version of this file said the liver's dome stood 114 mm above the diaphragm's and the lungs reached 146 mm
+below it. **Both figures were wrong.** `span_()` walked every lump of a solid, and a solid's lumps include the ones that
+*cut* it: the liver's top is cut back by an egg whose own top is at 1300 mm, and the function was reporting that egg as
+if it were liver. `span_()`, `pieces_()` and `greatest_length()` now count only the lumps that add, and the bones they
+measure moved by at most 4 mm, so what is said above about the stature equations stands.
 
-| part | reaches |
-|---|---|
-| diaphragm | 1024 to 1186 mm |
-| liver | 1020 to 1300 mm |
-| lungs, lower lobes | 1040 to 1540 mm |
+Measured properly, there was still something wrong, smaller and of a different kind. The liver's flesh topped out at
+1204 mm and the diaphragm's at 1186, so the liver stood 18 mm into it. And the lungs were cut back at their base to a
+dome of one shape while the diaphragm muscle was made from another — a dome topping at 1216 against a muscle topping at
+1186 — so the lungs were shaped to a floor that was not there.
 
-The liver's dome stands 114 mm above the diaphragm's, and the lungs reach 146 mm below it. In a body the diaphragm is
-the floor of the chest: the liver sits under its right dome and the lungs rest on it. So these three are wrong against
-each other, which no picture of one of them alone shows, and which the test that places the organs did not catch because
-it measures where each lump is laid rather than how far it reaches. Mending it means sculpting the diaphragm as a dome
-and trimming the lungs and the liver to it, which is a piece of work on three organs and not a number to change.
+There is now one dome, in `organs/chest.cap`, and all three are made from it: the muscle is that shape hollowed, the
+lungs are cut back to it so they rest on it, and the liver lies under its far side. At 1750 mm the diaphragm reaches
+1018 to 1258 mm, the liver 1080 to 1204, the lungs 1156 to 1386. A test samples inside the dome and fails if any lung
+flesh is there, and a second fails if the muscle and the dome drift apart. The dome's top sits just under where the
+heart lies, which is what carries a diaphragm's central tendon.
 
-What is now tested at every height and under both plans: the brain and the cerebellum inside the skull, the bladder and
-whichever of the prostate, uterus and cervix a body has between the hips, and the body standing on the floor with its
-crown the same share of its height, which is what the lifting of the legs could most easily have broken.
+A lung reaching below the dome's highest place is right rather than wrong: the dome falls away at its edges and the lung
+follows it down into the recess there. That is why the test asks what is inside the dome rather than comparing the tops.
 
 ## Known limits
 
