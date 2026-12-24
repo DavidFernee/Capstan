@@ -20,9 +20,12 @@ void score_victory(WavOut o){
     Glide water=glide(9000);Glide wind=glide(14000);Glide wash=glide(12000);int now=0;List<Creak> creaks=new List<Creak>();
     for(int i=0;i<take_count();i+=1){
         Take h=take(i);int begin=now;int n=h.frames*(RATE/REEL_RATE);List<Report> guns=new List<Report>();int first=0;int body=0;int rumble=0;
-        if(h.kind==1){List<Piece> l=port_battery();for(int k=0;k<l.len();k+=1){
+        if(h.kind==2&&h.fast==1){ // iron into oak: a short blow, under the guns
+            int r=(h.tick+300)/REPLY;List<Strike> z=volleys(ROUNDS);for(int k=0;k<z.len();k+=1){if(z[k].round==r&&z[k].hit&&r*REPLY+z[k].when>h.tick){int lag=(h.far+APART/3000)*RATE/345;guns.push(new Report{at_:begin+(r*REPLY+z[k].when-h.tick)*(RATE/100)+lag,push:RATE*(12+z[k].bore/20)/10000,gain:9,pan:m_clamp(z[k].x/70,-340,340)});}}}
+        int fired=0;if(h.kind==2){fired=(h.tick+300)/REPLY*REPLY;}
+        if(h.kind==1||(h.kind==2&&h.fast==1&&h.tick<COLOURS)){List<Piece> l=port_battery();for(int k=0;k<l.len();k+=1){if(fired+l[k].delay<h.tick){continue;}
             int far=h.far+m_abs(l[k].x)/1500;int lag=far*RATE/345;int gain=34*l[k].powder/4840+16;gain=gain*(190-m_min(far,150)*6/10)/100;
-            guns.push(new Report{at_:begin+(l[k].delay-h.tick)*(RATE/100)+lag,push:RATE*(38+l[k].bore/7)/10000,gain:gain,pan:m_clamp(l[k].x/70,-340,340)});}}
+            guns.push(new Report{at_:begin+(fired+l[k].delay-h.tick)*(RATE/100)+lag,push:RATE*(38+l[k].bore/7)/10000,gain:gain,pan:m_clamp(l[k].x/70,-340,340)});}}
         // Great timbers working: she is two hundred and fifty feet of oak and never quiet.
         for(int k=0;k<2;k+=1){int from=begin+n*(12+k*45+dice(i,k)*20/1023)/100;creaks.push(creak(from,RATE*(900+dice(i,k+9))/1500,15+dice(i,k+19)/60,120+dice(i,k+29)/7,60,dice(i,k+39)-512));}
         for(int q=0;q<n;q+=1){

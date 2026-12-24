@@ -119,11 +119,42 @@ Fifty-two guns go off by thirds from forward aft in a little under two seconds. 
 - **Smoke and spouts:** soft balls marched through in the shader (`shaders/smoke.*`), whose whole life follows from their age. It is thinner than black powder really made, so that the ship can be seen. It throws no shadow and does not show in the water.
 - **Sound:** `capstan/victory_sound.cap`, synthesised. The shape of the blast is the one #1247 uses for its guns.
 
+### Redoutable, and sinking her
+
+![Redoutable going down by the bow, abandoned](images/redoutable-foundering.jpg)
+
+The French *Redoutable*, 74 guns, fought *Victory* at Trafalgar and foundered the next day. Here *Victory* fires six broadsides into her at ninety metres in Bass Strait (Port Phillip is too shallow to cover her). Her colours come down, everybody leaves her in longboats or swimming, and hours later she sinks. Nobody is shown hurt.
+
+**How she sinks is worked out, not scripted:**
+
+- **Shot against oak** (`lib/physics/oak.cap`): the resistance law of Robins, Euler and Poncelet, fitted to two published trials of a 32-pounder.
+- **Hits** (`capstan/engagement.cap`): each of 312 shots is followed from its gun, with scatter, to her side. Those that touch the sea first skip and strike low.
+- **Flooding** (`lib/physics/founder.cap`): her hull is cut into some two thousand blocks from the lines she is drawn with. Water passes each hole and port by the depth of it, finds its own level inside her, and changes how she floats, leans and trims.
+
+251 shots strike and 227 come through, but only 12 at the waterline. She takes 5 h 10 min to go, the last two minutes of it very fast, by the bow.
+
+**That time is not a finding.** Change one assumption at a time and it moves a great deal:
+
+| Changed | She lasts |
+|---|---|
+| Holes close to 30% or 60% of the ball's size, not 45% | 8 h 22 min, 3 h 46 min |
+| Guns laid half a metre lower, or higher | 2 h 37 min, 7 h 26 min |
+| The same shots scattered by other dice | 4 h 52 min |
+| Half the swell and half the roll | she is still afloat after twelve hours |
+
+- **Published:** her length, breadth, draught, displacement and guns. Sources differ on breadth and draught by up to half a metre. Her underwater lines were filled out by eye until they displaced what is published, within 3%.
+- **By eye or assumed:** her other lines, colours and carving; masts, sails and deck fittings, which are *Victory*'s made to her size; the thickness of her side; scatter; stability; how much of her can fill.
+- **Left out:** damage to masts and rigging, pumps, plugs, bulkheads, trapped air, fire, and her own reply. *Victory* is drawn with rather too much ship under water: her lines would displace about 4,380 t, not some 3,560. That does not touch this sum, which uses the published figure for her roll.
+![Ten oars and twenty-five people, with swimmers beyond](images/redoutable-boats.jpg)
+
+- **The boats:** each boatload of 25 is one model for every twenty-fourth of a stroke. Five boats and thirty swimmers stand for a crew of over six hundred.
+
 ### Building it
 
 ```sh
 python3 research/keel-k7/build_packs.py                # add names to build only some
 python3 research/keel-k7/tests/test_victory.py         # her size, passage and broadside, in both back ends
+python3 research/keel-k7/tests/test_founder.py         # shot against oak, flooding, and the engagement, in both back ends
 cc -O2 -std=gnu11 -w -Iresearch/keel-k7/web/shim -Iresearch/keel-k7/build -o victory research/keel-k7/tests/victory.c research/keel-k7/host/k7_core.c research/keel-k7/host/k7_admit.c -lEGL -lGLESv2 -lm
 cd research/keel-k7 && ../../victory OUTDIR 1280 720   # after test_victory.py; on a machine with no display, EGL_PLATFORM=surfaceless
 ```

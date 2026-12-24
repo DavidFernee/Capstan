@@ -1,0 +1,82 @@
+// Victory fires on Redoutable. Both lie to in Bass Strait, in seventy metres of water, ninety metres between them, broadside to
+// broadside; the wind is on Victory's far side. Each shot is followed: out of its gun, over the water, against so much oak, and through or not.
+export const int DEEP=70000;                     // of the sea there, mm: Port Phillip would not have covered her
+export const int GONE= -56000;                   // when her mainmast head goes under
+export const int APART=90000;                      // between their sides, mm
+export const int REPLY=9000;                     // hundredths of a second from one broadside to the next: a minute and a half, which a good crew could keep to
+export const int ROUNDS=6;                       // broadsides fired, at most
+export struct Strike { int round;int when;int x;int h;int bore;int speed;int left;bool hit;bool skipped; }  // when: hundredths after the first gun of its broadside; h: height on her side; left: speed left inside her, m/s; hit: whether it strikes her
+// How thick her side is, planks, frames and lining together, mm: assumed, and usual for a seventy-four.
+export int side_of_oak(int h){if(h<1300){return 620;}if(h<3300){return 540;}if(h<5200){return 400;}return 260;}
+// Four dice for a bell: nought in the middle, 1000 for one standard deviation.
+int strays(int a,int b){return (dice(a,b)+dice(a+7919,b)+dice(a,b+104729)+dice(a+15485,b+32452)-2046)*1000/591;}
+export const int SPREAD_UP=950;export const int SPREAD_ALONG=900;   // how far from where it was meant a shot strikes at this range, mm, one standard deviation: sights there were none, and the ship moves
+export const int AIMED_AT=1500;                  // height on her side: her lower ports, as the custom was, to hull her
+export Strike strike_of(Piece p,int k,int round_){
+    Muzzle m=fr_muzzle(first_rate_victory(),vic_tier(p.tier),p.x,1);int seed=k*61+round_*977;
+    // Over ninety metres: how long, how fast at the end of it, and how far it has dropped below the line it was laid on.
+    int v=p.speed*1000;int x=0;int t=0;int area=p.bore*p.bore*785/1000;while(x<APART){int c=470;if(v>270000){c=470+(m_min(v,410000)-270000)*400/140000;}int slow=c*area/1000*(v/1000)*(v/1000)/2*1225/1000/1000/p.shot;v-=slow*10;x+=v/100;t+=1;}
+    int rolls_=1500*m_sin((p.delay+round_*REPLY)*4096/950+round_*900)/16384;int lift=7300*rolls_/57296;                       // she is rolling: her near side is up or down as it strikes
+    int y=AIMED_AT+strays(seed,11)*SPREAD_UP/1000;int along=p.x+strays(seed,23)*SPREAD_ALONG/1000+fall_aside(m);bool skipped=false;int speed=v/1000;
+    if(y<0){ // it meets the sea short of her, glances, and comes on slower: iron does not go far under water at so flat an angle
+        skipped=true;y=-y*55/100+40;speed=speed*72/100;}
+    int h=y-lift;bool hit=h<7000&&along> -27500&&along<29500;if(skipped&&dice(seed,37)<220){hit=false;}
+    int left=0;if(hit){left=speed_after(p.shot,p.bore,speed,side_of_oak(h));}
+    return new Strike{round:round_,when:p.delay+t,x:along,h:h,bore:p.bore,speed:speed,left:left,hit:hit,skipped:skipped};
+}
+int fall_aside(Muzzle m){return APART/1000*(m.way.x*1000/16384);}
+export List<Strike> volleys(int rounds){List<Strike> l=new List<Strike>();List<Piece> g=port_battery();for(int r=0;r<rounds;r+=1){for(int i=0;i<g.len();i+=1){l.push(strike_of(g[i],i,r));}}return l;}
+// The Frenchman, her ports open and their lids gone, as Captain Lucas wrote of her after Trafalgar.
+export Hulk hulk_redoutable(){
+    FirstRate f=hull_redoutable();Hulk h=hulk(f,5000,5700,1500);h.swell=300;h.sea=2600;h.floor=DEEP;
+    for(int t=0;t<2;t+=1){Tier q=red_tier(t);for(int k=0;k<q.count;k+=1){for(int side=-1;side<=1;side+=2){P3 p=fr_side(f,q.from+k*q.gap,q.h,side,0);for(int i=-1;i<=1;i+=1){h.opens(p.x,p.y+i*q.high*2/3,p.z,4*q.wide*q.high/3*75/100);}}}}   // three quarters of each port: a gun stands in it
+    for(int i=0;i<4;i+=1){h.opens(-14000+i*9000,3400+i*60,0,3000000);}                                                    // her hatchways, once the sea is over the upper deck
+    return h;
+}
+export const int PORTS_END=178;                  // openings before the first shot hole
+// ---- how it went ----
+// The whole of it, worked out once: every second, how low she is, how she leans and trims, and the water in her, tonnes.
+export struct Log_ { List<int> sunk;List<int> lean;List<int> trim;List<int> water;List<int> level;List<Strike> shot;int gone;int weight; }
+export const int EVERY=1;                        // seconds
+export Log_ founder(int rounds,int hours){
+    Hulk h=hulk_redoutable();Log_ g=new Log_{sunk:new List<int>(),lean:new List<int>(),trim:new List<int>(),water:new List<int>(),level:new List<int>(),shot:volleys(rounds),gone:0,weight:h.weight};FirstRate f=hull_redoutable();int next=0;
+    for(int t=0;t<hours*3600*TICKS&&g.gone==0;t+=1){
+        if(t%(EVERY*TICKS)==0){g.sunk.push(h.sunk());g.lean.push(h.lean());g.trim.push(h.trim());g.water.push(h.water/1000);g.level.push(h.level/1000);}
+        while(next<g.shot.len()&&g.shot[next].round*REPLY/100*TICKS<=t){Strike s=g.shot[next];if(s.hit&&s.left>0){P3 p=fr_side(f,s.x,s.h,-1,0);h.opens(p.x,p.y,p.z,hole_of(s.bore));}next+=1;}
+        h.step();if(h.sunk()<GONE){g.gone=t/TICKS;}
+    }
+    return g;
+}
+export int log_at(List<int> l,int centi){int n=l.len();int k=m_clamp(centi/(EVERY*100),0,n-1);int f=centi-k*EVERY*100;if(k>=n-1){return l[n-1];}return l[k]+(l[k+1]-l[k])*f/(EVERY*100);}
+// Which third of a broadside a shot belongs to, by when it strikes.
+export int third_of(Strike s){return m_clamp((s.when-16)/70,0,2);}
+export int third_strikes(int t){return 22+t*70;}
+// ---- everybody off ----
+// Her colours come down after the sixth broadside, Victory fires no more, and there are five hours to leave her in. The boats go to and fro.
+export const int COLOURS=600*100;                 // when they are struck, hundredths of a second
+export const int ROW_PHASES=24;export const int STROKE=260;export const int SWIM_PHASES=12;export const int SWIM_STROKE=170;export const int SWIM_PARTY=10;   // models to a stroke, and how long one takes
+// ---- what is seen of it ----
+// In at a port, it leaves no mark.
+bool through_a_port(Strike k){for(int t=0;t<RED_TIERS;t+=1){Tier q=red_tier(t);for(int i=0;i<q.count;i+=1){if(m_abs(k.x-q.from-i*q.gap)<q.wide+90&&m_abs(k.h-q.h)<q.high+90){return true;}}}return false;}
+// Holes in her starboard side: the dark of the hole, less than round because the planks tear along the grain, and pale new oak round it.
+void a_hole(Soup s,FirstRate f,Strike k,int seed){
+    if(through_a_port(k)){return;}P3 c=fr_side(f,k.x,k.h,-1,0);int n=11;int reach=k.bore*14/10;List<P3> rim=new List<P3>();List<P3> hole=new List<P3>();
+    for(int i=0;i<n;i+=1){int a=i*4096/n+dice(seed,i)/8;int r=reach*(420+dice(seed+5,i)*700/1023)/1000;int q=k.bore*(560+dice(seed+9,i)*360/1023)/1000;int along=m_cos(a);int up=m_sin(a);
+        rim.push(fr_side(f,k.x+along*r/16384*19/10,k.h+up*r/16384*7/10,-1,58));hole.push(fr_side(f,k.x+along*q/16384*12/10,k.h+up*q/16384*9/10,-1,66));}
+    P3 m=p_add(c,0,0,-60);P3 d=p_add(c,0,0,-69);
+    for(int i=0;i<n;i+=1){int j=(i+1)%n;int pale=0x86653F;if(i%3==1){pale=0x5E4529;}if(i%4==2){pale=0x9C7A4E;}tri_(s,PAINT,pale,m,rim[i],rim[j]);tri_(s,PAINT,0x0A0806,d,hole[i],hole[j]);}
+    // A splinter or two left standing out of the edge.
+    for(int i=0;i<3;i+=1){P3 a=hole[(i*4+seed)%n];int l=150+dice(seed,i+40)*260/1023;tube(s,TIMBER,0x86683F,a,p_add(a,(dice(seed,i+50)-512)*l/900,(dice(seed,i+60)-512)*l/1400,-l*6/10),24,4,4,true);}
+}
+export void tri_(Soup s,int material,int rgb,P3 a,P3 b,P3 c){quad(s,0,material,rgb,a,c,b,a,0,0,1000,1000);quad(s,0,material,rgb,a,b,c,a,0,0,1000,1000);}
+// Those of one broadside; of one third of it, or all with third -1.
+export Soup shot_holes(int round_,int third){Soup s=soup();FirstRate f=hull_redoutable();List<Strike> l=volleys(ROUNDS);for(int i=0;i<l.len();i+=1){Strike k=l[i];if(k.round==round_&&k.hit&&k.h<6900&&(third<0||third_of(k)==third)){a_hole(s,f,k,i);}}return s;}
+// What each shot throws up as it strikes: dust and splinters from her side, and water where it met the sea first or went by.
+export Soup shot_spray(int round_){
+    Soup s=soup();FirstRate f=hull_redoutable();List<Strike> l=volleys(ROUNDS);
+    for(int i=0;i<l.len();i+=1){Strike k=l[i];if(k.round!=round_){continue;}
+        if(k.hit){P3 p=fr_side(f,k.x,k.h,-1,60);for(int j=0;j<4;j+=1){puff(s,p,-1,(i*9+j)&255,64+j,k.when);}}
+        if(k.skipped){P3 w=p3(k.x,0,-RED_BEAM/2-2500-dice(i,71)*3);for(int j=0;j<6;j+=1){puff(s,w,-1,(i*7+j)&255,128+j,k.when-1);}}
+        if(!k.hit){P3 w=p3(k.x*13/10,0,RED_BEAM/2+30000+dice(i,73)*90);for(int j=0;j<7;j+=1){puff(s,w,1,(i*7+j)&255,128+j,k.when+12);}}}
+    return s;
+}

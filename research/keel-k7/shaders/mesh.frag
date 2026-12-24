@@ -106,6 +106,7 @@ vec3 flagArt(float id,vec2 u){
     c=mix(c,ink,m*step(max(abs(r.x),abs(r.y)),1.15));
     return c;}
   if(id>2.5&&id<3.5){float e=fwidth(u.y)*.75+.001;vec3 c=mix(vec3(.004),vec3(.60,.008,.010),smoothstep(.5-e,.5+e,u.y));return mix(c,vec3(.88,.60,.012),1.-smoothstep(.3-e,.3+e,length((u-.5)*vec2(1.5,1.))));} // the Aboriginal flag, designed by Harold Thomas
+  if(id>5.5){float e=fwidth(u.x)*.75;return mix(blue,mix(white,red,smoothstep(.6667-e,.6667+e,u.x)),smoothstep(.3333-e,.3333+e,u.x));} // the Tricolour, as it has been since 1794
   if(id>4.5){ // the White Ensign: St George's cross, and the Union in the canton
     if(u.x<.5&&u.y<.5&&max(abs(u.x-.5)*2.,abs(u.y-.5))>.085){vec2 p=u/vec2(.46,.44)-.5;p.x*=2.;vec3 c=blue;float d1=abs(p.x*.4472-p.y*.8944),d2=abs(p.x*.4472+p.y*.8944);
       if(min(d1,d2)<.10)c=white;if(min(d1,d2)<.035)c=red;if(abs(p.x)<.17||abs(p.y)<.17)c=white;if(abs(p.x)<.10||abs(p.y)<.10)c=red;return c;}

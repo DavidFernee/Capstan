@@ -1,0 +1,26 @@
+// Redoutable drawn. Her numbers, and what is known of her, are in capstan/redoutable_form.cap.
+Stern stern_redoutable(){return new Stern{f:hull_redoutable(),low:2700,brow:8900,crown:10100,bulge:1000,rows:2,name:"REDOUTABLE"};}
+// Victory's gear brought to this ship: a little shorter, narrower, and set down on decks that stand a gun deck lower.
+void to_her_size(Soup s){for(int i=0;i<s.t.len()/18;i+=1){for(int k=0;k<3;k+=1){int q=i*18+3+k*5;s.t[q]=s.t[q]*985/1000;s.t[q+1]=s.t[q+1]*9/10-1425;s.t[q+2]=s.t[q+2]*943/1000;}}}
+export void redoutable_ship(List<Soup> p){
+    FirstRate f=hull_redoutable();FirstRate w=first_rate_victory();Soup hull=soup();fr_shell(hull,f);
+    box(hull,METAL,f.copper,p3(3000,fr_y(3000,-7050)-105,0),23500,105,230);P3 a=p3(28500,2800,0);P3 b=p3(26900,-7180,0);tube(hull,PLANKED,f.black,a,b,280,280,8,true);for(int i=0;i<10;i+=1){int y=-7100+i*1000;int x=27200+(y+7100)*1600/9900;int deep=1600-i*95;int rgb=f.copper;if(y>-600){rgb=f.black;}box(hull,PLANKED,rgb,p3(x+deep/2,y+500,0),deep/2,505,180);}
+    Soup ends=soup();fr_stern(ends,stern_redoutable());fr_head(ends,f,-34300,false);
+    Soup guns=soup();for(int i=0;i<RED_TIERS;i+=1){Tier q=red_tier(i);fr_tier(guns,f,q);for(int k=0;k<q.count;k+=1){for(int side=-1;side<=1;side+=2){fr_barrel(guns,f,q,q.from+k*q.gap,side);}}}
+    Soup gear=soup();Soup lines=soup();vic_deck_gear(gear,lines,w,false);
+    for(int i=0;i<3;i+=1){Tall m=vic_mast(i);tall_mast(gear,m);tall_rigging(lines,gear,w,m,VIC_CHANNEL);tall_upper(gear,lines,m,false);}
+    vic_bowsprit(gear,lines,w);vic_stays(lines);vic_upper_stays(lines,w);to_her_size(gear);to_her_size(lines);
+    P3 t=stern_at(stern_redoutable(),10400,0,-500);tube(gear,TIMBER,0x9A7040,p_add(t,-300,-700,0),p_add(t,3000,10000,0),105,52,10,true);
+    p.push(hull);p.push(ends);p.push(guns);p.push(gear);p.push(lines);
+}
+export void redoutable_colours(List<Soup> p){P3 t=stern_at(stern_redoutable(),10400,0,-500);Soup flags=soup();flag(flags,p_add(t,2950,9800,0),6900,4400,11600,11600,6);p.push(flags);}
+// Lying to under her topsails, everything else furled.
+export void redoutable_sails(List<Soup> p){
+    Soup lines=soup();Soup cloth=soup();
+    for(int i=0;i<YARDS;i+=1){int k=i%4;Victory v=victory_yard(i,k==1);int x=vic_axis(i/4,k);int brace=0-480000;int c=near_cos_(brace);int n=near_sin_(brace);int drop=0;if(k!=1){drop=vic_lowered(i/4,k);}turned_yard(v.lines,c,n,x,drop);turned_yard(v.canvas,c,n,x,drop);poured(lines,v.lines);poured(cloth,v.canvas);}
+    Victory d=victory_driver(1,false);poured(lines,d.gear);poured(lines,d.lines);poured(cloth,d.canvas);to_her_size(lines);to_her_size(cloth);p.push(lines);p.push(cloth);
+}
+int near_cos_(int a){return m_cos(a*4096/3600000);}
+int near_sin_(int a){return m_sin(a*4096/3600000);}
+void turned_yard(Soup s,int c,int n,int x,int drop){for(int i=0;i<s.t.len()/18;i+=1){for(int k=0;k<3;k+=1){int q=i*18+3+k*5;int a=s.t[q];int b=s.t[q+2];s.t[q]=x+(a*c-b*n)/16384;s.t[q+1]=s.t[q+1]-drop;s.t[q+2]=(a*n+b*c)/16384;}}}
+void poured(Soup to,Soup from){int most=0;for(int i=0;i<from.t.len()/18;i+=1){int g=from.t[i*18];for(int k=0;k<18;k+=1){int v=from.t[i*18+k];if(k==0&&g>0){v=g+to.next;most=m_max(most,g);}to.t.push(v);}}to.next=to.next+most+1;}

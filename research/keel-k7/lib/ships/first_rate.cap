@@ -10,6 +10,7 @@ export struct FirstRate {
     int split;                                  // above this row the bow is cut off square, by the beakhead bulkhead
     List<int> step_x;List<int> step_h;          // where the top of the side steps, and how high it is from there aft
     int black;int ochre;int copper;int inner;int deck;
+    List<int> bands;List<int> mouldings;        // the painted bands, from the top down: height of the middle, and half their depth; and the heights of the rails along her side
 }
 export void fr_row(FirstRate f,int h,int stem,int post,int a,int b,int c,int d,int e,int g,int i,int j,int k,int l,int m,int n,int o){
     f.level.push(h);f.stem.push(stem);f.post.push(post);
@@ -53,12 +54,12 @@ export int fr_top(FirstRate f,int x){int h=f.step_h[0];for(int i=0;i<f.step_x.le
 // Yellow along each tier of guns, black between: the bands follow the decks, and so the sheer.
 export const int LOWER_PORT=2050;export const int MIDDLE_PORT=4250;export const int UPPER_PORT=6500;export const int QUARTER_PORT=8650;
 int fr_paint(FirstRate f,int h){
-    if(h< -100){return f.copper;}if(m_abs(h-LOWER_PORT)<640||m_abs(h-MIDDLE_PORT)<610||m_abs(h-UPPER_PORT)<560){return f.ochre;}return f.black;
+    if(h< -100){return f.copper;}for(int i=0;i<f.bands.len();i+=2){if(m_abs(h-f.bands[i])<f.bands[i+1]){return f.ochre;}}return f.black;
 }
 // The heights at which one plank stops and the next begins. Every edge of a band is one of them.
 List<int> fr_edges(FirstRate f){
-    List<int> stops=new List<int>();stops.push(f.level[0]);stops.push(f.level[f.split]);stops.push(f.level[f.split+1]);stops.push(UPPER_PORT+560);stops.push(UPPER_PORT-560);stops.push(MIDDLE_PORT+610);stops.push(MIDDLE_PORT-610);stops.push(LOWER_PORT+640);stops.push(LOWER_PORT-640);stops.push(-100);stops.push(-3000);stops.push(f.level[f.level.len()-1]);
-    List<int> e=new List<int>();for(int i=0;i<stops.len()-1;i+=1){int d=stops[i]-stops[i+1];int each=300;if(i>8){each=700;}int n=m_max(d/each,1);for(int k=0;k<n;k+=1){e.push(stops[i]-d*k/n);}}e.push(stops[stops.len()-1]);return e;
+    List<int> stops=new List<int>();stops.push(f.level[0]);stops.push(f.level[f.split]);stops.push(f.level[f.split+1]);for(int i=0;i<f.bands.len();i+=2){stops.push(f.bands[i]+f.bands[i+1]);stops.push(f.bands[i]-f.bands[i+1]);}stops.push(-100);stops.push(-3000);stops.push(f.level[f.level.len()-1]);
+    List<int> e=new List<int>();for(int i=0;i<stops.len()-1;i+=1){int d=stops[i]-stops[i+1];int each=300;if(stops[i]<=-100){each=700;}int n=m_max(d/each,1);for(int k=0;k<n;k+=1){e.push(stops[i]-d*k/n);}}e.push(stops[stops.len()-1]);return e;
 }
 // The thick stuff: the main wale stands well proud, the two above it less.
 int fr_proud(int h){if(h<=1250&&h>=150){return 130;}if(h<=3560&&h>=2800){return 70;}if(h<=5860&&h>=4940){return 50;}return 0;}
@@ -81,7 +82,7 @@ export void fr_shell(Soup s,FirstRate f){
             quad(s,0,PAINT,f.black,p_add(q0,0,45,side*110),p_add(q1,0,45,side*110),p_add(q1,0,-110,side*110),p_add(q0,0,-110,side*110),0,0,30,30);
         }
         // Mouldings, which run the whole length and draw the eye along her.
-        int n=60;for(int k=0;k<4;k+=1){int h=1390;int w=60;if(k==1){h=5890;w=55;}if(k==2){h=7120;w=60;}if(k==3){h=3630;}List<P3> path=new List<P3>();for(int i=0;i<=n;i+=1){path.push(fr_at(f,60+(FR_END-60)*i/n,h,side,fr_proud(h)+20));}sweep(s,PAINT,f.black,path,w,60);}
+        int n=60;for(int k=0;k<f.mouldings.len();k+=1){int h=f.mouldings[k];int w=60;List<P3> path=new List<P3>();for(int i=0;i<=n;i+=1){path.push(fr_at(f,60+(FR_END-60)*i/n,h,side,fr_proud(h)+20));}sweep(s,PAINT,f.black,path,w,60);}
     }
 }
 // ---- gunports ----
