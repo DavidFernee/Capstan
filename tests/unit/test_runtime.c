@@ -3280,5 +3280,7 @@ __attribute__((noinline)) static void clear_stack_below_main(void) {
 
 int main(void) {
     clear_stack_below_main();
-    return run_unit_tests();
+    /* Not a tail call: main stays on the stack, under dyld's start, for the collector to find. */
+    volatile int status = run_unit_tests();
+    return status;
 }
