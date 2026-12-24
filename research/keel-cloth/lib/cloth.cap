@@ -27,6 +27,7 @@ export opaque struct Cloth {
     List<int> tied;                              // buttons and stitches: two points and the length between them
     List<int> near;                              // for each point the three rods it is nearest to
     int ice;int time;int off;int lid;int mesh;int thick_air;bool on_the_arm;   // ice of 1024; milliseconds lived; off: how far it lies off the body; lid: nothing rises above this; mesh: mean L^2, mm^2
+    List<int> beside;List<int> bucket;List<int> chain;List<int> laid;int fold_gap;bool loose_folds;   // folds lying on folds, eight numbers each; a grid of cells to find them by; and whether they may pass through one another
     int caught;int dripped;int dried;int shed;   // micrograms, all told
     int points(){return self.cols*self.rows;}
     int at_col(int i,int j){return i*self.cols+j;}
@@ -64,8 +65,8 @@ export opaque struct Cloth {
         s.bare=self.on_the_arm;
         // Collars, bands and lapels are held at every point: they only go where they are carried.
         int loose=0;for(int i=0;i<self.points();i+=1){loose+=self.free_[i];}if(loose==0){s.go(STEPS);for(int k=0;k<self.x.len();k+=1){int a=self.from_[k];int b=self.to_[k];self.was[k]=a+(b-a)*(STEPS-1)/STEPS;self.x[k]=b;self.from_[k]=b;}self.time+=STEPS;return;}
-        self.find_near(s);int first=0;
-        for(int half=0;half<2;half+=1){self.air(w,s);for(int q=0;q<STEPS/2;q+=1){first+=1;s.go(first);self.fall(first);self.threads(half*5+q);self.touch(s);}}
+        self.find_near(s);self.find_folds();int first=0;
+        for(int half=0;half<2;half+=1){self.air(w,s);for(int q=0;q<STEPS/2;q+=1){first+=1;s.go(first);self.fall(first);self.threads(half*5+q);self.keep_folds();self.keep_folds();self.touch(s);}}
         for(int i=0;i<self.points();i+=1){if(self.free_[i]==0){int o=i*3;for(int k=0;k<3;k+=1){self.from_[o+k]=self.to_[o+k];}}}self.time+=STEPS;
     }
     // Weight, the push of the air, and going on as it was; a little is lost in the threads, more when they are wet.
@@ -131,6 +132,52 @@ export opaque struct Cloth {
             if(n>0){int x=self.x[o]/256;int y=self.x[o+1]/256;int z=self.x[o+2]/256;for(int k=0;k<n;k+=1){if(self.past_arms&&s.arm[k]==1){continue;}int d=s.gap(k,x,y,z,d2);if(d<d0){d2=d1;b2=b1;d1=d0;b1=b0;d0=d;b0=k;}else if(d<d1){d2=d1;b2=b1;d1=d;b1=k;}else if(d<d2){d2=d;b2=k;}}}
             near[o]=b0;near[o+1]=b1;near[o+2]=b2;}
     }
+    // ---- lying on itself ----
+    // Each point finds the nearest piece of this same cloth that is not its own neighbourhood, and which side of it it is on. For the
+    // next hundredth of a second it stays on that side. Two folds that have already passed through one another are left to part.
+    void folds_lie_close(){self.fold_gap=90;}      // thin cloth that hangs in deep folds
+    void folds_may_pass(){self.loose_folds=true;}
+    void find_folds(){
+        self.beside=new List<int>();if(self.loose_folds||self.cols<6||self.rows<6){return;}List<int> x=self.x;List<int> head=self.bucket;List<int> next=self.chain;int n=self.points();int mask=head.len()-1;int c=self.cols;
+        int reach=m_clamp(m_isqrt(self.mesh),4,60)*384;for(int i=0;i<head.len();i+=1){head[i]=-1;}
+        for(int i=0;i<n;i+=1){int o=i*3;int h=folds_cell(x[o]/256,x[o+1]/256,x[o+2]/256,reach)&mask;next[i]=head[h];head[h]=i;}
+        for(int i=0;i<n;i+=1){int o=i*3;int X=x[o]/256;int Y=x[o+1]/256;int Z=x[o+2]/256;int row=i/c;int col=i%c;int best=reach*reach;int at_=-1;
+            for(int a=-1;a<2;a+=1){for(int b=-1;b<2;b+=1){for(int d=-1;d<2;d+=1){int p=head[folds_cell(X+a*reach,Y+b*reach,Z+d*reach,reach)&mask];
+                while(p>=0){int q=p*3;int u=x[q]/256-X;int v=x[q+1]/256-Y;int w=x[q+2]/256-Z;int l=u*u+v*v+w*w;if(l<best){int over=m_abs(col-p%c);if(self.round){over=m_min(over,c-over);}if(self.far_round(i,p,over,m_abs(row-p/c),reach)){best=l;at_=p;}}p=next[p];}}}}
+            if(at_<0){continue;}int q=at_*3;int U=x[q]/256-X;int V=x[q+1]/256-Y;int W=x[q+2]/256-Z;self.lies_beside(i,at_,reach);
+            // And the nearest the other way, for a fold with a fold on each side of it.
+            best=reach*reach;at_=-1;
+            for(int a=-1;a<2;a+=1){for(int b=-1;b<2;b+=1){for(int d=-1;d<2;d+=1){int p=head[folds_cell(X+a*reach,Y+b*reach,Z+d*reach,reach)&mask];
+                while(p>=0){int g=p*3;int u=x[g]/256-X;int v=x[g+1]/256-Y;int w=x[g+2]/256-Z;int l=u*u+v*v+w*w;if(l<best&&u*U+v*V+w*W<0){int over=m_abs(col-p%c);if(self.round){over=m_min(over,c-over);}if(self.far_round(i,p,over,m_abs(row-p/c),reach)){best=l;at_=p;}}p=next[p];}}}}
+            if(at_>=0){self.lies_beside(i,at_,reach);}}
+    }
+    // Whether two places are far apart by way of the cloth, though near in the air. Cloth that is only drawn in, at a belt or a throat, is not lying on itself; nor are two edges that were cut to cross.
+    bool far_round(int i,int p,int over,int down,int reach){if(over<4&&down<4){return false;}int c=self.cols;List<int> l=self.laid;int o=i*3;int e=p*3;int x=l[o]-l[e];int y=l[o+1]-l[e+1];int z=l[o+2]-l[e+2];if(x*x+y*y+z*z<reach*reach){return false;}if(self.tied.len()>0){int j=i%c;int k=p%c;int by=c/7;if((j<by||j>=c-by)&&(k<by||k>=c-by)){return false;}}int u=self.across[i/c*c+m_min(i%c,c-2)]/256*over;int v=self.along[m_min(i,(self.rows-1)*c-1)]/256*down;return u*u+v*v>reach*reach*4;}
+    void lies_beside(int i,int p,int reach){
+        if(self.free_[i]==0&&self.free_[p]==0){return;}List<int> x=self.x;int o=i*3;int q=p*3;P3 f=self.out_of(p/self.cols,p%self.cols);int d=((x[o]-x[q])/64*f.x+(x[o+1]-x[q+1])/64*f.y+(x[o+2]-x[q+2])/64*f.z)/256;if(d<0){f=p3(-f.x,-f.y,-f.z);d=-d;}
+        List<int> l=self.beside;l.push(i);l.push(p);l.push(f.x);l.push(f.y);l.push(f.z);l.push(m_min(reach*self.fold_gap,d+UNIT/2));
+    }
+    void keep_folds(){
+        List<int> l=self.beside;List<int> x=self.x;List<int> was=self.was;
+        for(int k=0;k<l.len();k+=6){int a=l[k]*3;int b=l[k+1]*3;int nx=l[k+2];int ny=l[k+3];int nz=l[k+4];int d=((x[a]-x[b])/64*nx+(x[a+1]-x[b+1])/64*ny+(x[a+2]-x[b+2])/64*nz)/256;int in_=l[k+5]-d;if(in_<=0){continue;}
+            int fa=self.free_[l[k]];int fb=self.free_[l[k+1]];int w=fa+fb;if(w==0){continue;}
+            // Out to its own side, and held back by friction as it slides.
+            int rx=x[a]-was[a]-x[b]+was[b];int ry=x[a+1]-was[a+1]-x[b+1]+was[b+1];int rz=x[a+2]-was[a+2]-x[b+2]+was[b+2];int m=(rx*nx+ry*ny+rz*nz)/16384;rx-=m*nx/16384;ry-=m*ny/16384;rz-=m*nz/16384;int fast=m_abs(rx)+m_abs(ry)+m_abs(rz);int most=in_*self.of.grip/1000;int part=1024;if(fast>most){part=most*1024/fast;}
+            in_=m_min(in_,m_max(-m,0)+UNIT/8);part=m_min(part+200,1024);int gain=m_clamp(m+in_,0,in_);int gx=(nx*in_/16384-rx*part/1024)/w;int gy=(ny*in_/16384-ry*part/1024)/w;int gz=(nz*in_/16384-rz*part/1024)/w;
+            if(fa>0){x[a]+=gx;x[a+1]=x[a+1]+gy;x[a+2]=x[a+2]+gz;}if(fb>0){x[b]-=gx;x[b+1]=x[b+1]-gy;x[b+2]=x[b+2]-gz;}
+            // Set apart, not thrown apart: what was closing stops, and no speed is gained.
+            if(gain>0){int ux=nx*gain/16384/w;int uy=ny*gain/16384/w;int uz=nz*gain/16384/w;if(fa>0){was[a]+=ux;was[a+1]=was[a+1]+uy;was[a+2]=was[a+2]+uz;}if(fb>0){was[b]-=ux;was[b+1]=was[b+1]-uy;was[b+2]=was[b+2]-uz;}}}
+    }
+    // How many threads of the cloth go through another part of it. Slow: for checking.
+    int passes_through(){
+        int c=self.cols;int r=self.rows;int n=0;int last=c-1;if(self.round){last=c;}
+        for(int i=0;i+1<r;i+=1){for(int j=0;j<last;j+=1){int k=(j+1)%c;int A=i*c+j;int B=i*c+k;int C=i*c+c+j;int D=i*c+c+k;P3 pa=self.sixteenth(A);P3 pb=self.sixteenth(B);P3 pc=self.sixteenth(C);P3 pd=self.sixteenth(D);
+            int x0=m_min(m_min(pa.x,pb.x),m_min(pc.x,pd.x));int x1=m_max(m_max(pa.x,pb.x),m_max(pc.x,pd.x));int y0=m_min(m_min(pa.y,pb.y),m_min(pc.y,pd.y));int y1=m_max(m_max(pa.y,pb.y),m_max(pc.y,pd.y));
+            for(int u=0;u+1<r;u+=1){for(int v=0;v<c;v+=1){int e=u*c+v;P3 pe=self.sixteenth(e);P3 pf=self.sixteenth(e+c);if((pe.x<x0&&pf.x<x0)||(pe.x>x1&&pf.x>x1)||(pe.y<y0&&pf.y<y0)||(pe.y>y1&&pf.y>y1)){continue;}
+                int over=m_abs(v-j);if(self.round){over=m_min(over,c-over);}if(over<2&&m_abs(u-i)<2){continue;}
+                if(goes_through(pe,pf,pa,pb,pc)||goes_through(pe,pf,pd,pc,pb)){n+=1;}}}}}
+        return n;
+    }
     void touch(Shape s){
         int n=self.points();List<int> x=self.x;Hit h=s.hit;int floor_=s.floor_*UNIT+self.off/4;
         for(int i=0;i<n;i+=1){if(self.free_[i]==0){continue;}int o=i*3;int cling=0;int full=self.wet[i];if(full>200&&self.ice==0){cling=full*30/1024;}
@@ -182,6 +229,7 @@ export opaque struct Cloth {
     void gather(int row,int by){for(int i=m_max(row,0)*self.cols;i<self.across.len();i+=1){self.across[i]=self.across[i]*(100+by)/100;self.skew1[i]=self.skew1[i]*(100+by*6/10)/100;self.skew2[i]=self.skew2[i]*(100+by*6/10)/100;}}
     // Take the lengths it has now for its lengths at rest: how a garment is cut. Then work out how each point bends.
     void cut(){
+        for(int k=0;k<self.x.len();k+=1){self.laid[k]=self.x[k]/256;}
         int c=self.cols;int r=self.rows;for(int i=0;i<r;i+=1){for(int j=0;j<c;j+=1){int m=i*c+j;int k=j+1;if(k==c){k=0;}bool side=j+1<c||self.round;
             if(i+1<r){self.along[m]=self.apart(m,m+c);}if(side){self.across[m]=self.apart(m,i*c+k);}if(side&&i+1<r){self.skew1[m]=self.apart(m,i*c+c+k);self.skew2[m]=self.apart(i*c+k,m+c);}}}
         // Nothing is cut shorter than a third of its neighbours: a thread of a millimetre among threads of fifteen would pull like a wire.
@@ -191,6 +239,11 @@ export opaque struct Cloth {
             self.bend_down[m]=bends(l,self.of.stiff);self.bend_round[m]=bends(t,self.of.stiff_across);int up=self.along[m_max(i-1,0)*c+j]*10/UNIT;if(i==0){up=0;}if(i==r-1){l=0;}self.area[m]=m_max((l+up)/2*t/100,1);}}
     }
 }
+int folds_grid(int n){int k=16;while(k<n*2){k=k*2;}return k;}
+int folds_cell(int x,int y,int z,int reach){int a=(x+(1<<30))/reach;int b=(y+(1<<30))/reach;int c=(z+(1<<30))/reach;return (a*73856093)^(b*19349663)^(c*83492791);}
+int which_side(P3 a,P3 b,P3 c,P3 d){P3 n=p_cross(p_sub(b,a),p_sub(c,a));P3 e=p_sub(d,a);int s=n.x*e.x+n.y*e.y+n.z*e.z;if(s>0){return 1;}if(s<0){return -1;}return 0;}
+// Whether the thread from p to q goes through the triangle a b c.
+bool goes_through(P3 p,P3 q,P3 a,P3 b,P3 c){if(which_side(a,b,c,p)*which_side(a,b,c,q)>=0){return false;}int i=which_side(p,q,a,b);int j=which_side(p,q,b,c);int k=which_side(p,q,c,a);return i!=0&&i==j&&j==k;}
 int ends(int i,int n){if(i==0||i==n-1){return 2;}return 1;}
 const int QUICKEST=20*UNIT;                      // a point of cloth goes no faster than about 20 metres a second, so a bad fit pulls itself straight and cannot fly apart
 const int AIR_FACE=1200;const int AIR_SKIN=30;   // how hard air pushes on a sheet square to it, and drags along it, thousandths of half rho v squared
@@ -202,4 +255,4 @@ export Cloth sheet(Fabric f,int cols,int rows,int step_){
 }
 export Cloth blank(Fabric f,int c,int r,bool round){int n=c*r;
     return new Cloth{of:f,cols:c,rows:r,round:round,x:new List<int>(n*3,0),was:new List<int>(n*3,0),push:new List<int>(n*3,0),free_:new List<int>(n,1),from_:new List<int>(n*3,0),to_:new List<int>(n*3,0),along:new List<int>(n,0),across:new List<int>(n,0),skew1:new List<int>(n,0),skew2:new List<int>(n,0),
-        bend_down:new List<int>(n,0),bend_round:new List<int>(n,0),area:new List<int>(n,1),water:new List<int>(n,0),wet:new List<int>(n,0),past_arms:false,tied:new List<int>(),near:new List<int>(n*3,-1),ice:0,time:0,off:3*UNIT,lid:0,mesh:400,thick_air:0,on_the_arm:false,caught:0,dripped:0,dried:0,shed:0};}
+        bend_down:new List<int>(n,0),bend_round:new List<int>(n,0),area:new List<int>(n,1),water:new List<int>(n,0),wet:new List<int>(n,0),past_arms:false,tied:new List<int>(),near:new List<int>(n*3,-1),ice:0,time:0,off:3*UNIT,lid:0,mesh:400,thick_air:0,on_the_arm:false,beside:new List<int>(),bucket:new List<int>(folds_grid(n),-1),chain:new List<int>(n,-1),laid:new List<int>(n*3,0),fold_gap:128,loose_folds:false,caught:0,dripped:0,dried:0,shed:0};}

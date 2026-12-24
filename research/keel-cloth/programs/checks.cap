@@ -112,8 +112,20 @@ void complexions(Tester t){
     // An eye: dark in the middle, white at the side.
     Tone e=tone_of(0xCF9F83);Painted o=nothing_painted();int y=66300;paint_skin(o,e,0xCF9F83,-3344,y,1160,514+16,0,8);int middle=o.g;paint_skin(o,e,0xCF9F83,-3050,y,1500,514+16,0,8);t.that(middle*8<o.g,$"an eye has a pupil and a white: {middle} and {o.g} of 4096");
 }
+// ---- folds, and what is worn on the head ----
+int folds_through(int which,bool loose){Order o=campaign_1917()[which];Outfit x=in_uniform(stand_in(o,42),o);int n=0;for(int i=0;i<x.worn().len();i+=1){if(loose){x.worn()[i].cloth.folds_may_pass();}}walk_for(x,gale(),130);for(int i=0;i<x.worn().len();i+=1){string m=x.worn()[i].name;if(m=="body"){n+=x.worn()[i].cloth.passes_through();}}return n;}
+void heads_and_folds(Tester t){
+    // A strip let fall on its end lies in a heap, one fold on another, and not all in one plane.
+    for(int k=0;k<2;k+=1){Cloth c=blank(cotton_poplin(),16,50,false);for(int i=0;i<50;i+=1){for(int j=0;j<16;j+=1){c.put(i*16+j,j*15*UNIT,(780-i*15)*UNIT,(i%2)*UNIT);}}c.cut();if(k==0){c.folds_may_pass();}Shape s=nobody();s.floor_=0;c.live(still_air(),s,200);int y=0;for(int i=0;i<800;i+=1){y+=c.place(i).y;}
+        if(k==0){t.that(y/800<3,$"folds that may pass through one another lie flat, {y/800} mm");}else{t.that(y/800>=8,$"folds that may not lie in a heap, {y/800} mm high in the mean, {c.passes_through()} threads through others");}}
+    int robe=-1;int cloak=-1;List<Order> l=campaign_1917();for(int i=0;i<l.len();i+=1){if(l[i].code=="CTC"){robe=i;}if(l[i].code=="Arab irregular"){cloak=i;}}
+    int a=folds_through(robe,false)+folds_through(cloak,false);int b=folds_through(robe,true)+folds_through(cloak,true);t.that(a*3<b,$"two robes in a gale: {a} threads through other folds, against {b} when they may pass");
+    // A headcloth lies on the head it is cut for.
+    int near=1000;int far=0;for(int n=0;n<4;n+=1){Order o=l[cloak];Outfit x=in_uniform(stand_in(o,n*13+1),o);List<int> h=head_of(x.beneath());for(int i=0;i<x.worn().len();i+=1){Piece p=x.worn()[i];if(p.name!="headcloth"){continue;}for(int k=0;k<p.at_.len();k+=1){P3 q=p.at_[k].p;if(!p.cloth.held(k)||q.y>17500){continue;}int off=m_isqrt(q.x*q.x+q.z*q.z)-head_out(h,q.y,bearing_to(q.x,q.z));near=m_min(near,off);far=m_max(far,off);}}}
+    t.that(near>=20&&far<=150,$"a headcloth is held {near} to {far} tenths of a millimetre off four heads");
+}
 int main(){
     Tester t=new Tester{passed:0,failed:0};
     for(int k=2;k<5;k+=1){peirce(t,oilskin(),k);peirce(t,wool_serge(),k);peirce(t,silk_satin(),k);}tension(t,jersey());tension(t,knitted_wool());falling(t);in_a_stream(t,denim(),300);in_a_stream(t,denim(),420);in_a_stream(t,canvas_duck(),450);water(t);by_weather(t);on_a_rod(t);photographs(t);covered(t);clothes(t);
-    in_order(t);complexions(t);println($"{t.passed} passed, {t.failed} failed");if(t.failed>0){return 1;}return 0;
+    in_order(t);complexions(t);heads_and_folds(t);println($"{t.passed} passed, {t.failed} failed");if(t.failed>0){return 1;}return 0;
 }
