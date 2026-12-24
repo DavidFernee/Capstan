@@ -180,6 +180,8 @@ Bushmaster, Hawkei, Boxer and Abrams, fully laden, each standing on its own spri
 
 ![Anderson's Mill at Smeaton](images/andersons-mill.jpg)
 
+![The floor of its stones](images/mill-stones.jpg)
+
 **The Victorian Heritage Register** has 2,431 entries, and ten are drawn: the Royal Exhibition Building, the shot tower at Clifton Hill, the lighthouse at Cape Otway, La Trobe's Cottage, the Scots' Church, the banking chamber of the Commercial Bank of Australia, Maryborough railway station, the Stick Shed at Murtoa, Anderson's Mill at Smeaton and Royal Terrace. The last is an outline: no size of it was found published. Somebody can climb the 340 steps of the one tower and walk round the gallery of the other. [victoria/REGISTER.md](victoria/REGISTER.md) says what is done, how, and what it would take to do the rest.
 
 | Library | What it does |
@@ -203,6 +205,10 @@ Bushmaster, Hawkei, Boxer and Abrams, fully laden, each standing on its own spri
 | 600,000 rays, one core | 1.19 s | 1.06 s |
 
 Ten times quicker to make ready and a tenth of the memory, for rays 12% slower. The two agree exactly on 60,000 rays. With rooms the town draws 8.4 million triangles, 3.9 million of them the furniture; 621,132 are kept.
+
+Rooms are traced sooner too. At each surface half the rays that leave it at random are now aimed at a window, chosen by how much light it can send there, and weighed so that the average does not change. For the same grain that took a half to two thirds of the time in three of four rooms tried, and 96% of it in the great hall of the Exhibition Building, which has too many windows to choose among cheaply. `programs/light_checks.cap long` measures it.
+
+The light in a room is then cleaned apart from the colours of things, so boards, carpets and patches of sun stay sharp. The nave and the dining room now take 24 rays a point instead of 40, and about half the time. The old way of cleaning rounded down at every pass, which does not matter in daylight but made faint rooms darker and yellower than they are; that is mended for rooms. The short form of `light_checks` tests that a plain room is as bright either way, and that cleaning loses none of its three colours by more than 8%. Pictures out of doors are the same to the last bit.
 
 ### Experiments
 
@@ -239,7 +245,7 @@ These are answers about the shapes drawn here, whose thicknesses are mostly supp
 
 - Beersheba's sizes are supposed except those in SOURCES.md; its room plans, how its rooms are furnished and the bearing of its streets are supposed altogether. Houses are of eight invented kinds, and which stood where is not known.
 - Buildings turn only by quarter turns.
-- Interiors need many samples: grain is left on timber, and a dotted line where walls meet, which the cleaning pass does not reach.
+- Interiors need many samples: with 24 rays a point plain walls are faintly mottled, and thin dark lines at edges are dotted.
 - Trees are gums with leaves too large close to. Nobody is about, and no glass is broken.
 - The ground beyond the town is invented; the wadi and Tel el Saba are not there. A pale strip shows on the horizon at the left of the view from the plain.
 
