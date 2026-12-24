@@ -90,9 +90,9 @@ The models also found published figures that do not agree. Hobart's draught is p
 
 ![Afterburner at last light](images/lightning-burner.jpg)
 
-![Marked, and in daylight](images/lightning-marked.jpg)
+![Pulling up on a dull day](images/lightning-marked.jpg)
 
-**Afterburner** (`render/flame`): fire that light passes through, with beads where the stream squeezes, violet at the pipe and orange as it tears. It lights the tail and the pipe, and the hot air behind bends the view. Its colours, length and bead spacing are by eye; nothing about an engine is calculated. `Airframe.burners` says where an aircraft has one, so another type needs one line. `programs/burner_photo` takes stills; `programs/burner_film` lights it.
+**Afterburner** (`render/flame`): checked by eye against US Air Force photographs of F-35As. By day the flame itself hardly shows: what one sees is patchy orange fire deep in a nearly black nozzle. At dusk it is a thin, threaded streak. It lights the tail and the pipe, the hot air behind bends the view a little, and the brightest parts spread as they do in a lens. Its colours, length and bead spacing are by eye; nothing about an engine is calculated. `Airframe.burners` says where an aircraft has one, so another type needs one line. `programs/burner_photo` takes stills; `programs/burner_film` lights it.
 
 **Markings** (`render/decals`): roundels, serial and stencils, in one quiet grey, reading the right way on both sides. The kangaroo is drawn freehand. A35-000 is a serial no real aircraft has. Sizes and places are by eye.
 

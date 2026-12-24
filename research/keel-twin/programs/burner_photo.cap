@@ -1,21 +1,22 @@
 // The F-35A with her afterburner lit, by following light.
 //   burner_photo VIEW SAMPLES STRIP STRIPS ACROSS POWER [NOW]       writes burn0.png ...   POWER 0..10; NOW hundredths of a second, for the flame's flicker
-//   VIEW 0 behind her at last light, 1 from the side at last light, 2 close to the pipe, 3 from above her left wing in daylight, 4 her left cheek and cockpit, 5 climbing overhead
+//   VIEW 0 behind and below her at dusk, 1 from the side at dusk, 2 close to the pipe on a dull day, 3 pulling up on a dull day, 4 her left cheek and cockpit, 5 the same turn in sunshine
 int number_(Tainted a,int most){for(int i=0;i<=most;i+=1){if(a==$"{i}"){return i;}}return -1;}
 int main(){
     List<Tainted> a=args(7,8,40);if(a.len()<6){return 2;}int view=number_(a[0],5);int n=number_(a[1],1024);int strip=number_(a[2],3);int of_=number_(a[3],4);int wide=number_(a[4],1360);int power=number_(a[5],10)*100;int now=0;if(a.len()>6){now=number_(a[6],2000);}
     if(view<0||n<1||strip<0||of_<1||wide<340||power<0||now<0){return 2;}
     if(let c=host_clock()){if(let dir=host_start_directory("write,create")){
         int t0=clock_now_ms(c);Airframe f=built(0);if(power>0){f.kindle(power);}int high=420000;P3 at_=p3(0,high,0);int u=f.length;
-        P3 e=p3(u*150/100,high+u*30/100,u*70/100);P3 to=p3(u*22/100,high+u*2/100,0);int fov=520;int pitch=70;int roll=-190;P3 sun=p_unit(p3(9000,900,13000));int hold=60;int air_=120;
-        if(view==1){e=p3(u*30/100,high+u*4/100,u*190/100);to=p3(u*20/100,high+u*3/100,0);pitch=40;roll=-60;fov=560;sun=p_unit(p3(-11000,1300,9000));}
-        if(view==2){e=p3(u*96/100,high+u*15/100,u*24/100);to=p3(u*47/100,high-u*1/100,0);fov=430;pitch=40;roll=-60;}
-        if(view==3){e=p3(u*30/100,high+u*66/100,u*160/100);to=p3(u*15/100,high,0);fov=540;pitch=60;roll=-260;sun=p_unit(p3(-6500,6200,9500));hold=62;air_=330;}
-        if(view==4){e=p3(-u*60/100,high+u*6/100,u*58/100);to=p3(-u*21/100,high,0);fov=400;pitch=30;roll=-40;sun=p_unit(p3(-6500,6200,9500));hold=84;air_=330;}
-        if(view==5){e=p3(-u*22/100,high-u*150/100,u*78/100);to=p3(u*16/100,high,0);fov=480;pitch=420;roll=300;sun=p_unit(p3(-9000,3000,9500));hold=84;air_=330;}
-        Sea w=sea(700,900);List<Soup> parts=f.attitude(pitch,roll,0,at_);if(let s=scene(parts)){Eye y=aloft(s,f.coat,heaven(sun,air_,330),w);y.flames=f.flames(pitch,roll,0,at_,power,now,w);int t1=clock_now_ms(c);
+        // Taken as such pictures are: from a long way off, through a long lens, looking up.
+        P3 e=p3(u*560/100,high-u*150/100,u*390/100);P3 to=p3(u*8/100,high,0);int fov=150;int pitch=230;int roll=330;P3 sun=p_unit(p3(-9000,250,-9000));int hold=70;int air_=250;int cloud=250;int veiled=100;
+        if(view==1){e=p3(u*150/100,high-u*110/100,u*760/100);to=p3(u*38/100,high-u*5/100,0);pitch=160;roll=-120;fov=178;}
+        if(view==2){e=p3(u*520/100,high-u*70/100,u*200/100);to=p3(u*30/100,high-u*2/100,0);fov=70;pitch=120;roll=160;sun=p_unit(p3(6000,9000,9500));hold=80;air_=700;cloud=700;veiled=35;}
+        if(view==3){e=p3(u*560/100,high-u*170/100,u*420/100);to=p3(u*2/100,high,0);fov=125;pitch=260;roll=420;sun=p_unit(p3(6000,9000,9500));hold=80;air_=800;cloud=800;veiled=35;}
+        if(view==4){e=p3(-u*300/100,high-u*20/100,u*440/100);to=p3(-u*21/100,high,0);fov=84;pitch=30;roll=-40;sun=p_unit(p3(-6500,6200,9500));hold=84;air_=330;cloud=330;}
+        if(view==5){e=p3(u*470/100,high-u*230/100,u*480/100);to=p3(u*2/100,high,0);fov=135;pitch=420;roll=560;sun=p_unit(p3(7000,8000,9500));hold=74;air_=150;cloud=120;}
+        Sea w=sea(700,900);List<Soup> parts=f.attitude(pitch,roll,0,at_);if(let s=scene(parts)){Heaven sky=heaven(sun,air_,cloud);sky.sun_r=sky.sun_r*veiled/100;sky.sun_g=sky.sun_g*veiled/100;sky.sun_b=sky.sun_b*veiled/100;Eye y=aloft(s,f.coat,sky,w);y.grain=36;y.flames=f.flames(pitch,roll,0,at_,power,now,w);int t1=clock_now_ms(c);
             int tall=wide*768/1360/8*8;Lens q=lens(e,to,fov,wide,tall);int from=tall*strip/of_;int until=tall*(strip+1)/of_;List<Flame> kept_=y.flames;y.flames=new List<Flame>();int ex=y.meter(q)*hold/100;y.flames=kept_;       // set by the sky, not by the fire
-            int a0=m_max(from-REACH,0);int a1=m_min(until+REACH,tall);List<int> light=clean(calmed(y.gather(q,n,a0,a1),wide),y.guide,wide);List<int> kept=new List<int>();for(int i=(from-a0)*wide*3;i<(until-a0)*wide*3;i+=1){kept.push(light[i]);}Pixmap p=y.develop(q,kept,ex,from);int t2=clock_now_ms(c);
+            int a0=m_max(from-REACH,0);int a1=m_min(until+REACH,tall);List<int> light=clean(calmed(y.gather(q,n,a0,a1),wide),y.guide,wide);light=halo(light,wide,m_max(1700000/ex,1));List<int> kept=new List<int>();for(int i=(from-a0)*wide*3;i<(until-a0)*wide*3;i+=1){kept.push(light[i]);}Pixmap p=y.develop(q,kept,ex,from);int t2=clock_now_ms(c);
             println($"F-35A: {s.tri.len()/3} triangles, made ready in {t1-t0} ms, exposure {ex}, rows {from} to {until} at {n} samples in {t2-t1} ms");
             bool ok=false;if(strip==0){ok=png_write(dir,"burn0.png",p);}if(strip==1){ok=png_write(dir,"burn1.png",p);}if(strip==2){ok=png_write(dir,"burn2.png",p);}if(strip==3){ok=png_write(dir,"burn3.png",p);}if(!ok){return 4;}}else{println("no scene");return 3;}}}
     return 0;

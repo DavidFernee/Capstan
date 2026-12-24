@@ -27,15 +27,16 @@ export struct Flame { P3 at_;P3 ax;P3 ay;P3 az;int bore;int long_;int power;int 
         self.r=0;self.g=0;self.b=0;if(!self.crosses(ox,oy,oz,dx,dy,dz,self.cols*DR-DR,-WITHIN,self.long_,far)){return false;}
         int t0=self.from_;int long_=self.until_-t0;int n=m_clamp(long_/45,10,56);int r=0;int g=0;int b=0;
         for(int i=0;i<n;i+=1){int t=t0+(long_*i+long_*(chance&65535)/65536)/n;int s=self.x+((self.dx*t)>>20);int v=self.y+((self.dy*t)>>20);int w=self.z+((self.dz*t)>>20);int q=self.root.of(v*v+w*w);
-            // Tearing: hardly any at the lip, more and larger as it goes, and carried aft with the stream.
-            int torn=noise.lumps(s-self.now*23+w,v*2+w+9000,340)*6/10+noise.lumps(s-self.now*23+v*2,w*2+30000,130)*4/10-490;int amp=m_clamp(120+(s+WITHIN)*150/1000,120,1300);q=m_max(q+torn*amp/4600*q/300,0);
-            int i0=(s+WITHIN)/DS;int j=q/DR;if(i0<0||i0>=self.rows||j>=self.cols-1){continue;}int o=i0*self.cols+j;int f=q%DR;int e=m_max(1000+torn*amp/700,150);
+            // Tearing. The stream is drawn out in threads along its way, faint at the lip, and coming apart in rags towards the end.
+            int along=s-self.now*23;int thread=noise.lumps(along/6+w,v*2+w+9000,95);int rag=noise.lumps(along+w*2,v*3+w+30000,420);int amp=m_clamp(250+(s+WITHIN)*200/1000,250,1500);q=m_max(q+(rag-480)*amp/5200*self.bore/480,0);
+            int torn=(thread-480)*22/10+(rag-480)*13/10;
+            int i0=(s+WITHIN)/DS;int j=q/DR;if(i0<0||i0>=self.rows||j>=self.cols-1){continue;}int o=i0*self.cols+j;int f=q%DR;int e=m_clamp(1000+torn*amp/800,60,3200);
             r+=(self.tr[o]*(DR-f)+self.tr[o+1]*f)/DR*e/1000;g+=(self.tg[o]*(DR-f)+self.tg[o+1]*f)/DR*e/1000;b+=(self.tb[o]*(DR-f)+self.tb[o+1]*f)/DR*e/1000;}
         self.r=r*long_/n/1000;self.g=g*long_/n/1000;self.b=b*long_/n/1000;return true;}
     // Hot air bends what is seen through it. If the ray crosses the wake before it gets anywhere, begin again from where it enters, in x, y, z, along dx, dy, dz.
     bool bends(int ox,int oy,int oz,int dx,int dy,int dz,int far,Sea noise){if(!self.crosses(ox,oy,oz,dx,dy,dz,self.bore*17/10,0,self.long_*2,far)){return false;}int t=(self.from_+self.until_)/2;int s=self.x+((self.dx*t)>>20);int v=self.y+((self.dy*t)>>20);int w=self.z+((self.dz*t)>>20);
         int part=m_min((self.until_-self.from_)*1000/(self.bore*2),1000)*m_min(s*2,1000)/1000*(1000-ramp_(self.long_*11/10,self.long_*2,s))/1000*self.power/1000;int a=noise.lumps(s-self.now*23+w,v*2+w+500,170)-490;int b=noise.lumps(s-self.now*23+v+7000,w*2+v+4000,170)-490;t=self.until_;
-        self.x=ox+((dx*t)>>20);self.y=oy+((dy*t)>>20);self.z=oz+((dz*t)>>20);self.dx=dx+a*part/90;self.dy=dy+b*part/90;self.dz=dz+(a-b)*part/130;return true;}
+        self.x=ox+((dx*t)>>20);self.y=oy+((dy*t)>>20);self.z=oz+((dz*t)>>20);self.dx=dx+a*part/300;self.dy=dy+b*part/300;self.dz=dz+(a-b)*part/420;return true;}
     // One place in it, chosen by how bright it is there: x, y, z in the world, and r, g, b: how much light it stands for, times square millimetres.
     void lamp(int chance,int c2){int k=self.odds.len();int a=0;int z=k-1;while(a<z){int m=(a+z)/2;if(self.odds[m]<=chance){a=m+1;}else{z=m;}}int s=(a*8+4)*DS-WITHIN+(c2-32768)*DS*4/32768;P3 q=self.ax;self.x=self.at_.x+((q.x*s)>>20);self.y=self.at_.y+((q.y*s)>>20);self.z=self.at_.z+((q.z*s)>>20);self.r=self.lr[a];self.g=self.lg[a];self.b=self.lb[a];}
 }
@@ -44,29 +45,28 @@ export Flame flame(P3 at_,P3 axis,int bore,int long_,int power,int now,Sea w){
     P3 x=eye_unit(axis);P3 up=p3(0,EYE,0);if(m_abs(x.y)>EYE*9/10){up=p3(EYE,0,0);}P3 z=eye_unit(eye_cross(x,up));P3 y=eye_cross(z,x);
     int most=long_*(300+power*7/10)/1000;int rows=(most+WITHIN)/DS+1;int cols=(bore*17/10)/DR+2;
     Flame f=new Flame{at_:at_,ax:x,ay:y,az:z,bore:bore,long_:most,power:power,now:now,rows:rows,cols:cols,tr:new List<int>(),tg:new List<int>(),tb:new List<int>(),odds:new List<int>(),lr:new List<int>(),lg:new List<int>(),lb:new List<int>(),root:roots(),r:0,g:0,b:0,x:0,y:0,z:0,dx:0,dy:0,dz:0,from_:0,until_:0};
-    // The beads: each a little nearer the last, a little dimmer, a little softer.
-    List<int> bead=new List<int>();int at=bore*130/100;int step=bore*216/100;while(at<most*85/100){bead.push(at);at+=step;step=step*96/100;}
-    for(int i=0;i<rows;i+=1){int s=i*DS-WITHIN;int fade=1000-m_clamp((s-most*25/100)*1000/(most*75/100),0,1000);fade=fade*fade/1000*(1000+(1000-fade)*6/10)/1000;int wide=bore*98/100+m_max(s,0)*20/1000;
-        // which bead is nearest, and how far through its cell this is
-        int k=0;while(k+1<bead.len()&&m_abs(bead[k+1]-s)<m_abs(bead[k]-s)){k+=1;}int soft=1000+k*210;int dim=1000;for(int j=0;j<k;j+=1){dim=dim*81/100;}int d=0;if(bead.len()>0){d=s-bead[k];}
-        int gap=step+bore/2;if(bead.len()>1){gap=bead[1]-bead[0];}int fall_=m_clamp(m_abs(d)*2000/gap,0,1000);
-        for(int j=0;j<cols;j+=1){int q=j*DR;int r=0;int g=0;int b=0;int e=q*1000/wide;
-            if(s<0){ // inside: burning from wall to wall, whitest deep in
-                int deep=ramp_(0,WITHIN,-s);int in_=(1000-ramp_(820,1000,e))*(300+m_min(e,800)*7/8)/1000;r=(1500+deep*2)*in_/1000;g=(780+deep)*in_/1000;b=(1300-deep)*in_/1000;}
+    // The beads: each nearer the last, much dimmer and softer, and never quite evenly spaced.
+    List<int> bead=new List<int>();int at=bore*135/100;int step=bore*230/100;while(at<most*62/100){bead.push(at);at+=step*(930+dice(bead.len(),23)*140/1023)/1000;step=step*93/100;}
+    for(int i=0;i<rows;i+=1){int s=i*DS-WITHIN;int go=m_clamp(m_max(s,0)*1000/most,0,1000);int fade=(1000-go)*(1000-go)/1000*(500+go/2)*2/1000;
+        for(int j=0;j<cols;j+=1){int q=j*DR;int r=0;int g=0;int b=0;
+            if(s<0){int e=q*1000/bore;int in_=1000-ramp_(780,1000,e);r=420*in_/1000;g=190*in_/1000;b=110*in_/1000;}
             else{
-                int in_=(1000-ramp_(560,1080,e))*fade/1000;int hue=m_clamp(s*1000/(most*45/100),0,1000);         // violet by the pipe, rose and then orange as it goes
-                r+=(480+(2900-480)*hue/1000)*in_/1000;g+=(420+(1050-420)*hue/1000)*in_/1000;b+=(2600+(420-2600)*hue/1000)*in_/1000;
-                // its skin, where it burns against the air
-                int m=(e-900)*1000/170;int rim=w.e_(m*m/1000)*fade/1000*(300+ramp_(0,bore*4,s)*7/10)/1000;r+=(700+hue*9/10)*rim/1000;g+=(300+hue*3/10)*rim/1000;b+=(1100-hue*8/10)*rim/1000;
-                if(bead.len()>0){
-                    int long2=bore*75/100;if(d>0){long2=bore*130/100;}int a=m_abs(d)*1000/(long2*soft/1000);int c=q*1000/(bore*52/100*soft/1000);int n=a+c;int body=w.e_(n*n/300)*dim/1000*fade/1000;
-                    r+=12500*body/1000;g+=(6300-k*250)*body/1000;b+=(4700-k*500)*body/1000;
-                    int disc=w.e_(a*a/60)*w.e_(c*c/110)/1000*dim/1000*fade/1000;r+=30000*disc/1000;g+=23500*disc/1000;b+=16500*disc/1000;
-                    // the slanting fronts between bead and skin
-                    int c2=(q-fall_*wide*86/100/1000)*1000/(34*soft/1000);int front=w.e_(c2*c2/700)*dim/1000*fade/1000*m_min(fall_*4,1000)/1000*(1000-ramp_(450,950,fall_))/1000;r+=(1800+hue*2)*front/1000;g+=1500*front/1000;b+=(4200-hue*3)*front/1000;}}
+                // No edge to it anywhere: brightest in the middle, thinning outwards, and drawn in to a tail.
+                int wide=bore*(840-go*300/1000)/1000;int soft_=w.e_(q*q*1000/(wide*wide));int body=soft_*fade/1000;int hue=ramp_(0,420,go);
+                r+=(260+(620-260)*hue/1000)*body/1000;g+=(150+(265-150)*hue/1000)*body/1000;b+=(320+(180-320)*hue/1000)*body/1000;
+                int dim=1000;for(int k=0;k<bead.len();k+=1){int d=s-bead[k];int long2=bore*(95+k*22)/100;if(d>0){long2=bore*(150+k*40)/100;}int a=m_abs(d)*1000/long2;if(a<2600){int c=q*1000/(bore*(46+k*7)/100);int n=a+c;int hot=w.e_(n*n/420)*dim/1000*fade/1000;r+=1900*hot/1000;g+=(1010-k*40)*hot/1000;b+=(880-k*110)*hot/1000;}dim=dim*66/100;}}
             r=r*power/1000;g=g*power/1000;b=b*power/1000;f.tr.push(r);f.tg.push(g);f.tb.push(b);}}
     // What it lights: every eight rows are one lamp.
     int all_=0;List<int> weight=new List<int>();for(int i=0;i<rows;i+=8){int r=0;int g=0;int b=0;for(int k=i;k<m_min(i+8,rows);k+=1){for(int j=0;j<cols;j+=1){int o=k*cols+j;int a=(j*DR+DR/2)*DR*DS*6283/1000000;r+=f.tr[o]*a;g+=f.tg[o]*a;b+=f.tb[o]*a;}}f.lr.push(r);f.lg.push(g);f.lb.push(b);int l=m_max((r+g*2+b)/4096,1);if(i*DS<WITHIN){l=l/4+1;}weight.push(l);all_+=l;}
     int sum=0;for(int i=0;i<weight.len();i+=1){int l=weight[i];sum+=l;f.odds.push(sum*65536/all_);f.lr[i]=f.lr[i]*all_/l;f.lg[i]=f.lg[i]*all_/l;f.lb[i]=f.lb[i]*all_/l;}if(f.odds.len()>0){f.odds[f.odds.len()-1]=65537;}
     return f;
 }
+// What a lens does with something far brighter than the rest of the picture: a little of its light spreads round it. light: three to a pixel; over: what counts as bright.
+export List<int> halo(List<int> light,int wide,int over){
+    int tall=light.len()/3/wide;int w=wide/4;int h=tall/4;List<int> out_=new List<int>();for(int i=0;i<light.len();i+=1){out_.push(light[i]);}if(w<2||h<2){return out_;}
+    for(int c=0;c<3;c+=1){List<int> a=new List<int>(w*h,0);for(int y=0;y<h;y+=1){for(int x=0;x<w;x+=1){int sum=0;for(int k=0;k<16;k+=1){int o=((y*4+k/4)*wide+x*4+k%4)*3;int l=m_max(light[o],m_max(light[o+1],light[o+2]));if(l>over){sum+=light[o+c]*(l-over)/l;}}a[y*w+x]=sum/16;}}
+        for(int pass=0;pass<3;pass+=1){int rad=wide/340*(pass+1);a=smear_(a,w,h,rad,true);a=smear_(a,w,h,rad,false);}
+        for(int y=0;y<h*4;y+=1){for(int x=0;x<w*4;x+=1){int px=m_clamp(x*2-3,0,(w-1)*8-1);int py=m_clamp(y*2-3,0,(h-1)*8-1);int i=py/8*w+px/8;int fx_=px%8;int fy_=py%8;out_[(y*wide+x)*3+c]=light[(y*wide+x)*3+c]+((a[i]*(8-fx_)+a[i+1]*fx_)*(8-fy_)+(a[i+w]*(8-fx_)+a[i+w+1]*fx_)*fy_)/64*30/100;}}}
+    return out_;
+}
+List<int> smear_(List<int> a,int w,int h,int rad,bool across){List<int> l=new List<int>(w*h,0);int n=h;int m=w;int step=1;int row=w;if(!across){n=w;m=h;step=w;row=1;}for(int j=0;j<n;j+=1){int sum=0;for(int i=-rad;i<m;i+=1){if(i+rad<m){sum+=a[j*row+(i+rad)*step];}if(i-rad-1>=0){sum-=a[j*row+(i-rad-1)*step];}if(i>=0){l[j*row+i*step]=sum/(rad*2+1);}}}return l;}
