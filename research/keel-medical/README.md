@@ -477,6 +477,35 @@ Measured off its own ruler, the mark comes to 3.4 mm at the first visit and 7.8 
 count; a single spot measured the same way came to 8.07 mm against 8.0. What the pair shows is that the record
 survives the round trip — written down, built, drawn, and measured back off the scale in the picture.
 
+## A walk
+
+![one step, in eight frames: the skeleton at eight moments of the gait cycle](walk.jpg)
+
+`motion/walk.cap` gives a pose for any thousandth of a step, and `anatomy skeleton ... walking PHASE` draws it. The
+right leg is the left leg half a cycle on, which is what walking is and not a thing to leave to chance; stance is the
+first three fifths of the cycle and swing the rest.
+
+The joints move both ways now. `skeleton/pose.cap` clamped every angle to `[0, most]`, so a hip could go forward and
+never back and an ankle could lift and never push off — which is not a walk. A signed angle is now held to the range
+of whichever movement it is: a hip goes forward about 130 degrees and back about 18, and those are different numbers
+in the same table. A test walks the whole cycle and asserts no angle exceeds either range, so the walk the library
+draws is the walk this file describes rather than one silently clamped mid-stride, and that both directions are really
+used — a hip that only went forward would pass every range check and still not be walking.
+
+**What it is.** A stylised walk, laid out on the angles each joint holds at the events the gait literature names, with
+an eased curve drawn between them. The knee's two landmarks are the ones the literature states in numbers: about 15 to
+20 degrees of flexion in early stance and near 60 at the peak of swing, and the test holds the curve to both.
+
+**What it is not.** A measured waveform. The public datasets give their curves as files of a hundred and one points
+per joint, and the papers that describe those datasets print them as figures without the numbers — the Fukuchi
+dataset's paper states plainly that its angles are in the data files and not in the text. So the rest of the landmarks
+are textbook values, and they are the part of this to check against a gait laboratory before anything is read off it.
+
+**Two things it does not do.** The figure walks on the spot: these are joint angles and nothing translates the body,
+so there is no step length, no rise and fall, and no speed. And the arms swing forward only — the range table this
+library holds to has no shoulder extension in it, so an arm carried behind the body has no published limit to be held
+to, and rather than invent one the backswing is left out. A walking person's arms go behind them; these do not.
+
 ## Sources
 
 - Breathing: the alveolar ventilation equation and round textbook stores and drives. Sugar: R. Bergman and others' minimal model (1979). Warmth: the two-node model of A. P. Gagge and others (1971), with 5.28 W/K through the flesh and 1.163 W/K for each litre an hour of skin blood.

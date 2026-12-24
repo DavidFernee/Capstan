@@ -15,9 +15,26 @@ export int ankle_high(int tall){return tall*39/1000;}
 int arm_out(int tall){return tall*129/1000;}
 int leg_out(int tall){return tall*50/1000;}
 // What the joint will take, of what was asked of it. A movement nobody of that age has is refused altogether.
+// An angle may be signed: forward, bent or lifted is positive and is held to that movement's range, and the other way
+// is negative and held to the opposite movement's, which is a different number. A hip goes forward about 130 degrees
+// and back about 18, and walking needs both.
 int allowed(Movement m,bool woman,GrownUp age,int asked){
     if(let most=usual_range(m,woman,age)){return fx_clamp(asked,0,most);}
     return 0;
+}
+int allowed_both(int i,bool woman,GrownUp age,int asked){
+    if(asked>=0){return allowed(which_(i),woman,age,asked);}
+    if(let back=the_other_way(i)){return -allowed(back,woman,age,-asked);}
+    return 0;                                                                  // no published range for going that way
+}
+// The movement that undoes each of the five, where the range table has one. There is no shoulder extension in it, so
+// an arm swung back past the body has nowhere to be clamped and does not move: see the walk's own notes.
+Movement? the_other_way(int i){
+    if(i==0){return Movement.HipBack;}
+    if(i==1){return Movement.KneePastStraight;}
+    if(i==2){return Movement.FootDown;}
+    if(i==4){return Movement.ElbowPastStraight;}
+    return none;
 }
 int held(Limbs l,int i){if(i==0){return l.hip;}if(i==1){return l.knee;}if(i==2){return l.ankle;}if(i==3){return l.arm;}return l.elbow;}
 Movement which_(int i){if(i==0){return Movement.HipForward;}if(i==1){return Movement.KneeBend;}if(i==2){return Movement.FootUp;}if(i==3){return Movement.ArmForward;}return Movement.ElbowBend;}
@@ -60,13 +77,13 @@ export List<Solid> stood(Atlas a,Pose p,bool woman,GrownUp age){
     for(int s=0;s<2;s+=1){
         int side=1;Limbs l=p.left;if(s==1){side=-1;l=p.right;}
         for(int j=2;j>=0;j-=1){                                               // the ankle, then the knee, then the hip
-            int turn=allowed(which_(j),woman,age,held(l,j))*side_turn(j);
+            int turn=allowed_both(j,woman,age,held(l,j))*side_turn(j);
             if(turn==0){continue;}
             Spot at_=joint_at(a,j,tall);
             for(int k=0;k<out_.len();k+=1){if(moved_by(where_[k],j,tall,side,at_.y/10)){out_[k]=turned_about(out_[k],at_,0,turn,0);}}
         }
         for(int j=4;j>=3;j-=1){                                               // the elbow, then the shoulder
-            int turn=allowed(which_(j),woman,age,held(l,j))*side_turn(j);
+            int turn=allowed_both(j,woman,age,held(l,j))*side_turn(j);
             if(turn==0){continue;}
             Spot at_=joint_at(a,j,tall);
             for(int k=0;k<out_.len();k+=1){if(moved_by(where_[k],j,tall,side,at_.y/10)){out_[k]=turned_about(out_[k],at_,0,turn,0);}}

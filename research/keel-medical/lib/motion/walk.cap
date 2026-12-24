@@ -1,0 +1,88 @@
+// Keel medical library: motion/walk. A plain walk on level ground, as a pose for any moment in the step.
+//
+// What this is, and is not. It is a stylised walk laid out on the landmark angles of normal gait — the angle each
+// joint holds at the events the gait literature names: initial contact, the loading response, terminal stance,
+// toe-off and mid-swing — with a smooth curve drawn between them. It is not a measured waveform. The public gait
+// datasets give their curves as files of a hundred and one points, which nothing here can read, and the papers that
+// describe them print the curves as figures without the numbers. So the landmarks below are the textbook values, and
+// they are the part of this file to check against a gait laboratory before anything is read off it.
+//
+// What is anchored: stance takes about 60 per cent of the cycle and swing the other 40, and the knee's early-stance
+// flexion peak is about 15 to 20 degrees with a swing peak near 60. Every angle is held to the joint's own published
+// range before the body moves, which is skeleton/joints' table from Soucie and others, so a walk here cannot ask a
+// knee for more than a knee does.
+//
+// Angles are tenths of a degree and signed, in the sense skeleton/pose uses: the hip forward, the knee bent, the
+// foot lifted are positive, and the other way is negative.
+
+export const int STEP_ONE=1000;                                               // a whole cycle, in thousandths
+
+// A curve through landmarks, each a phase in thousandths and an angle in tenths of a degree, in order and wrapping at
+// the end of the cycle. Between two landmarks the angle is eased rather than run straight, so that an animation does
+// not jerk at every one of them: a straight line between landmarks is continuous but its slope is not, and the eye
+// reads a change of slope as a jolt.
+int eased(List<int> keys,int phase){
+    int n=keys.len()/2;if(n<2){return 0;}
+    int at_=((phase%STEP_ONE)+STEP_ONE)%STEP_ONE;
+    for(int i=0;i<n;i+=1){
+        int p0=keys[i*2];int a0=keys[i*2+1];
+        int j=(i+1)%n;int p1=keys[j*2];int a1=keys[j*2+1];
+        int span=p1-p0;if(span<=0){span+=STEP_ONE;}
+        int into=at_-p0;if(into<0){into+=STEP_ONE;}
+        if(into<span){
+            int t=into*1024/span;                                              // 0 to 1024 across this stretch
+            int smooth=((t*t/1024)*(3072-2*t))/1024;                           // t*t*(3-2t), eased at both ends
+            return a0+(a1-a0)*smooth/1024;
+        }
+    }
+    return keys[1];
+}
+
+// The hip: furthest forward as the heel lands, swinging back through the stance until the leg is behind the body at
+// toe-off, then forward again through the swing.
+List<int> hip_curve(){
+    List<int> k=new List<int>();
+    k.push(0);k.push(300);k.push(300);k.push(60);k.push(500);k.push(-100);k.push(620);k.push(-60);k.push(850);k.push(320);
+    return k;
+}
+// The knee: nearly straight as the heel lands, a small flexion through the loading response that takes the weight,
+// straightening again in mid-stance, then the large flexion of the swing that carries the foot clear of the ground.
+List<int> knee_curve(){
+    List<int> k=new List<int>();
+    k.push(0);k.push(50);k.push(150);k.push(180);k.push(400);k.push(50);k.push(700);k.push(600);k.push(880);k.push(200);
+    return k;
+}
+// The ankle: flat at contact, a little plantarflexion as the foot comes down, dorsiflexion as the body passes over
+// the foot, the push of toe-off, and back to flat to clear the ground in the swing.
+List<int> ankle_curve(){
+    List<int> k=new List<int>();
+    k.push(0);k.push(0);k.push(100);k.push(-50);k.push(450);k.push(100);k.push(620);k.push(-200);k.push(780);k.push(0);
+    return k;
+}
+// The arms swing opposite the legs. Only forward: the range table this library holds to has no shoulder extension in
+// it, so an arm carried back past the body has no published limit to be held to, and is left at rest instead of being
+// given a number of my own. A walk drawn here therefore swings its arms forward and lets them hang, and does not
+// carry them behind the body as a walking person does.
+List<int> arm_curve(){
+    List<int> k=new List<int>();
+    k.push(0);k.push(0);k.push(250);k.push(0);k.push(500);k.push(260);k.push(750);k.push(0);
+    return k;
+}
+List<int> elbow_curve(){
+    List<int> k=new List<int>();
+    k.push(0);k.push(150);k.push(500);k.push(350);k.push(750);k.push(150);
+    return k;
+}
+
+// One leg and its arm, at a moment in the cycle.
+export Limbs walking_limbs(int phase){
+    return new Limbs{hip:eased(hip_curve(),phase),knee:eased(knee_curve(),phase),ankle:eased(ankle_curve(),phase),
+        arm:eased(arm_curve(),phase+STEP_ONE/2),elbow:eased(elbow_curve(),phase+STEP_ONE/2)};
+}
+// The whole body at a moment in the cycle. The right leg is half a cycle behind the left, which is what walking is.
+export Pose walking_at(int phase){
+    return new Pose{left:walking_limbs(phase),right:walking_limbs(phase+STEP_ONE/2)};
+}
+// Where in the cycle the foot is still on the ground. Stance is the first 60 per cent of it.
+export const int TOE_OFF=600;
+export bool on_the_ground(int phase){return ((phase%STEP_ONE)+STEP_ONE)%STEP_ONE<TOE_OFF;}

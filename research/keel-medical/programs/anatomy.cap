@@ -24,7 +24,10 @@ int main(){
         for(int i=0;i<12;i+=1){System s=nth_system(i);List<string> n=p.names_of(s);if(n.len()==0){continue;}println($"{named(s)}:");for(int k=0;k<n.len();k+=1){println($"  {n[k]}");}}
         println("  everything");println("  head");println("  head and neck");return 0;}
     bool sitting=false;if(a.len()==9&&a[8]=="seated"){sitting=true;}
-    if(a.len()!=8&&!sitting){println("anatomy WHAT TURN LEAN WIDTH HEIGHT SAMPLES BAND BANDS [seated], or: anatomy names");return 1;}
+    // walking PHASE poses the body at that thousandth of a step, so a run of frames makes a walk.
+    int walking=-1;
+    if(a.len()==10&&a[8]=="walking"){if(let ph=validate_int(a[9])){if(ph>=0&&ph<STEP_ONE){walking=ph;}else{return 1;}}else{return 1;}}
+    if(a.len()!=8&&!sitting&&walking<0){println("anatomy WHAT TURN LEAN WIDTH HEIGHT SAMPLES BAND BANDS [seated|walking PHASE], or: anatomy names");return 1;}
     List<int> n=new List<int>();for(int i=1;i<8;i+=1){if(let v=validate_int(a[i])){n.push(v);}else{return 1;}}
     int w=n[2];int h=n[3];if(w<8||h<8||w>4096||h>4096||n[4]<1||n[4]>65536||n[6]<1||n[6]>h||n[5]<0||n[5]>=n[6]){return 1;}
     if(n[0]< -720||n[0]>720||n[1]< -90||n[1]>90){return 1;}
@@ -32,6 +35,8 @@ int main(){
     Shot s=heart_shot(p,0);int which=0;
     if(a[0]=="heart-opened"){which=1;}else if(a[0]=="heart-emptied"){which=2;}
     if(which>0){s=heart_shot(p,which);}
+    else if(walking>=0){
+        if(let got=p.show_asked_posed(a[0],walking_at(walking),turn,lean)){s=got;}else{println("anatomy: nothing of that name; try: anatomy names");return 1;}}
     else if(sitting){
         Limbs sat=new Limbs{hip:900,knee:900,ankle:0,arm:0,elbow:600};
         if(let got=p.show_asked_posed(a[0],new Pose{left:sat,right:sat},turn,lean)){s=got;}else{println("anatomy: nothing of that name; try: anatomy names");return 1;}}

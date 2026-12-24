@@ -862,3 +862,50 @@ test "a spot lands on the part of the body it was recorded on, at every stature"
         if(let r=spot_place(sc,a,nth_site(10),BodySide.Right,500,500)){assert(r.z<0);}else{assert(false);}
     }
 }
+test "a walk runs round without a jump, and the two legs are half a step apart" {
+    // The cycle closes: the end of it is the beginning of it, or an animation would flick once a step.
+    Limbs a=walking_limbs(0);Limbs b=walking_limbs(STEP_ONE);
+    assert(a.hip==b.hip&&a.knee==b.knee&&a.ankle==b.ankle&&a.arm==b.arm);
+    // And it is smooth, not only continuous: no two neighbouring moments differ by much. Eased between landmarks
+    // rather than run straight, so the slope does not change in one step either.
+    int most=0;
+    for(int p=0;p<STEP_ONE;p+=5){
+        Limbs x=walking_limbs(p);Limbs y=walking_limbs(p+5);
+        most=fx_max(most,fx_max(fx_abs(y.hip-x.hip),fx_max(fx_abs(y.knee-x.knee),fx_abs(y.ankle-x.ankle))));
+    }
+    assert(most<60);                                                           // under six degrees in a two-hundredth of a step
+    // The right leg is the left leg half a cycle on. That is what walking is, and not a thing to leave to chance.
+    Pose w=walking_at(170);
+    Limbs l=walking_limbs(170);Limbs r=walking_limbs(170+STEP_ONE/2);
+    assert(w.left.knee==l.knee&&w.right.knee==r.knee);
+    assert(w.left.knee!=w.right.knee);
+    // Stance is the first three fifths of the cycle and swing the rest, as the gait literature divides it.
+    assert(on_the_ground(0)&&on_the_ground(599)&&!on_the_ground(601)&&!on_the_ground(999));
+}
+test "a walk asks of each joint only what that joint does, and uses both directions" {
+    GrownUp young=grown_up(30);
+    int hip_back=0;int ankle_down=0;int knee_most=0;int knee_early=0;
+    for(int p=0;p<STEP_ONE;p+=10){
+        Limbs x=walking_limbs(p);
+        // Nothing may exceed the published range, either way, or the body would be clamped mid-stride and the walk
+        // the library draws would not be the walk this file describes.
+        for(int j=0;j<3;j+=1){
+            int asked=x.hip;if(j==1){asked=x.knee;}if(j==2){asked=x.ankle;}
+            Movement fwd=Movement.HipForward;Movement back=Movement.HipBack;
+            if(j==1){fwd=Movement.KneeBend;back=Movement.KneePastStraight;}
+            if(j==2){fwd=Movement.FootUp;back=Movement.FootDown;}
+            if(asked>=0){if(let most=usual_range(fwd,false,young)){assert(asked<=most);}else{assert(false);}}
+            else {if(let most=usual_range(back,false,young)){assert(-asked<=most);}else{assert(false);}}
+        }
+        if(x.hip<hip_back){hip_back=x.hip;}
+        if(x.ankle<ankle_down){ankle_down=x.ankle;}
+        if(x.knee>knee_most){knee_most=x.knee;}
+        if(p<=250&&x.knee>knee_early){knee_early=x.knee;}
+    }
+    // Both directions are really used: a hip that only went forward, or an ankle that never pushed off, would pass
+    // every range check above and still not be a walk.
+    assert(hip_back<-50&&ankle_down<-100);
+    // The knee against the two figures the literature gives: about 15 to 20 degrees in early stance, near 60 in swing.
+    assert(knee_early>=150&&knee_early<=200);
+    assert(knee_most>=550&&knee_most<=650);
+}
