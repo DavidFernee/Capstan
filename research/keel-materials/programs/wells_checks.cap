@@ -1,0 +1,23 @@
+// Wells: lib/wells.cap against sums done by hand, its edges, and one old well of Beersheba.
+bool fit_for(int v){return v>=0&&v<=FULL;}
+int edge_of(int i){if(i==0){return 0;}if(i==1){return 1;}if(i==2){return Q_ONE/1000;}if(i==3){return Q_ONE;}if(i==4){return q_int(80);}return q_int(1000000);}
+int main(){Proof t=proof();int r=qn(1905,1000);int half_=qn(1,2);
+    t.close_to(bank_stands(q_int(50),q_int(34),q_int(1880)),qn(20402205,1000000),100,"height that packed loam stands, m");t.close_to(bank_stands(q_int(2),q_int(30),q_int(1200)),qn(1177467,1000000),100,"and dug loam");t.that(bank_stands(0,q_int(35),q_int(1500))==0,"gravel will not stand at all");
+    t.close_to(lining_squeezed(q_int(1880),q_int(34),q_int(10),r,half_),qn(198588,1000000),200,"squeeze in a half metre lining 10 m down, MPa");
+    int f=rubble_fills(r,half_,q_int(4),qn(3,2));t.close_to(f,qn(3562940,1000000),100,"depth of shaft that 4 m of fallen lining fills, m");
+    t.close_to(ground_slumps(qn(2405,1000),q_int(4),q_int(30),0),qn(410446928,1000000),200,"loose ground that slides in from 4 m, m3");t.that(ground_slumps(r,q_int(4),q_int(34),q_int(20))==0,"ground that stands does not slide");
+    int w=well_gives(q_int(90),q_int(5),q_int(2),q_int(50),r);t.close_to(w,qn(157001707,1000000),200,"open well, m3 a day");int p=plug_passes(qn(1,10),r,f);t.close_to(p,qn(27647,1000000),300,"through that much loess, m3 a day for each metre of head");t.close_to(well_choked(w,q_int(3),p),qn(82897,1000000),400,"and so from the well");
+    t.that(well_choked(w,q_int(3),FULL)==w,"with nothing in the way it gives what it gave");
+    t.close_to(clears_in(q_int(40),q_int(1800),q_int(12),q_int(4),q_int(6)),qn(3333333,1000000),200,"days to clear 40 m3 with four digging and six hauling");
+    int bad=0;for(int i=0;i<6;i+=1){for(int j=0;j<6;j+=1){for(int k=0;k<6;k+=1){int a=edge_of(i);int b=edge_of(j);int c=edge_of(k);
+        if(!fit_for(bank_stands(a,b,c))||!fit_for(lining_squeezed(a,b,c,a,b))||!fit_for(rubble_fills(a,b,c,a))||!fit_for(ground_slumps(a,b,c,0))||!fit_for(shaft_holds(a,b))||!fit_for(stuff_fills(a,b,c))||!fit_for(well_gives(a,b,c,b,c))||!fit_for(well_gives(a,c,0,b,1))||!fit_for(plug_passes(a,b,c))||!fit_for(well_choked(a,b,c))||!fit_for(clears_in(a,b,c,a,b))){bad+=1;}}}}t.that(bad==0,"every formula, with arguments from nought to a million, comes back between nought and FULL");
+    // One old well. Robinson measured it in 1838: 12 1/2 feet across, 44 1/2 feet to the water, the lowest 16 feet cut in rock (https://en.wikipedia.org/wiki/Abraham's_Well). ASSUMED: a lining half a metre thick, 5 m of water in the ground, kept at 2 m in the well by pumping.
+    int stands_=0;int loam_=0;int angle_=0;Stuff soil=loam_stuff();if(let c=soil.known(PACKED,COHESION)){if(let a=soil.known(PACKED,FRICTION_ANGLE)){if(let d=soil.known(PACKED,DENSITY)){stands_=bank_stands(c,a,d);loam_=d;angle_=a;}}}
+    println($"NOTE: packed loam stands {q_to(stands_,10)} tenths of a metre; the rock starts 8.7 m down");
+    // The new well the engineers found on the third day gave some 1,500 gallons an hour. What must the ground be to give that?
+    int new_=qn(16366,100);int loess=well_gives(qn(1,10),q_int(5),q_int(2),q_int(50),r);int speed=q_div(new_,q_div(loess,qn(1,10)));println($"NOTE: 1,500 gallons an hour, 164 m3 a day, wants ground that passes water at {q_to(speed,1)} millionths of a metre a second: loess would give {q_to(loess,100)} hundredths of a m3 a day");
+    println("NOTE: broken m | rubble m | through stones m3/day | through earth m3/day | days to clear, 4 digging and 6 hauling in three shifts");
+    int last=FULL;int order=0;for(int k=0;k<5;k+=1){int broken=q_int(2*k);int slid=ground_slumps(r+half_,broken,angle_,stands_);int deep=q_int(17);int fill=q_min(rubble_fills(r,half_,broken,qn(3,2))+stuff_fills(r,slid,qn(5,4)),deep);
+        int stones=well_choked(new_,q_int(3),plug_passes(q_int(30000),r,fill));int earth=well_choked(new_,q_int(3),plug_passes(qn(1,10),r,fill));int days=clears_in(shaft_holds(r,fill),q_int(1800),q_int(13),q_int(12),q_int(18));if(earth>last){order+=1;}last=earth;
+        println($"NOTE: {2*k} | {q_to(fill,10)} tenths | {q_to(stones,1)} | {q_to(earth,1000)} thousandths | {q_to(days,10)} tenths");}
+    t.that(order==0&&last<Q_ONE,"the more of the lining is gone the less water comes, and through earth hardly any");return t.close();}

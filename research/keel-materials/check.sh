@@ -21,6 +21,8 @@ make_ more_checks $MORE $PROOF "$N/programs/more_checks.cap"
 "$N/build/more_checks" || bad=1
 short=$(bytes more_checks short); long=$(bytes more_checks long)
 if [ -n "$short" ] && [ "$short" = "$long" ]; then echo "PASS: every formula of change.cap and force.cap called 1,000 times and 100,000: the same $short bytes allocated"; else echo "FAIL: 1,000 rounds allocate '$short' bytes and 100,000 '$long'"; bad=1; fi
+make_ wells_checks $MORE $PROOF "$N/programs/wells_checks.cap"
+"$N/build/wells_checks" || bad=1
 make_ marks_checks $MARKS $PROOF "$N/programs/marks_checks.cap"
 "$N/build/marks_checks" || bad=1
 short=$(bytes marks_checks short); long=$(bytes marks_checks long)

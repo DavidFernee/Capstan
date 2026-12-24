@@ -140,6 +140,22 @@ For Baltic pine it gives a Brinell number of 21 MPa; 19 is published, with a ran
 - **How long it takes** goes by Fick's law, with one measured speed for a eucalypt under water and one for oak in air. A 3 mm seam between 150 by 45 mm jarrah planks, sawn flat and wetted on one side, shuts in 1.2 days. The planks are nine tenths swollen in 20 days, and take 110 to dry as far in air. The speed really rises with moisture and warmth and differs from timber to timber, so count on a factor of two or three and no better.
 - **Left out:** cupping, caulking, how wet timber creeps and lets go, and rust in the hole.
 
+## Stage 4d: a ruined well (`lib/wells.cap`)
+
+Say how far down a dug well's lining is broken, and it works out the rest.
+
+| | |
+|---|---|
+| Does the ground stand? | `bank_stands`, `ground_slumps`, `lining_squeezed` |
+| What fills the shaft | `rubble_fills`, `stuff_fills`, `shaft_holds` |
+| How much water still comes | `well_gives`, `plug_passes`, `well_choked` |
+| How long it takes to clear | `clears_in` |
+
+- **What broke it is not worked out,** whether flood, age or war. Explosives, blast and traps are outside this library.
+- **Tried on an old well of Beersheba,** 3.8 m across and 13.5 m to the water, as Robinson measured it in 1838; its lining and the depth of water are ASSUMED. With 4 m of lining fallen in, the shaft holds 3.6 m of rubble. Through loose stones nearly all the water still comes; through the same depth of loess, a two-thousandth of it. Four men digging and six hauling, in three shifts, clear it in about a day.
+- **Against the record:** wells at Asluj, filled with earth and great masses of concrete, were clear some five days after work began in October 1917 (Gullett, chapter XXII). Their depth is not given, so this is no test of the rule; and lumps of concrete that must be broken up are left out.
+- **ASSUMED:** what a man digs and hauls in a day, how much more room stone takes when it has fallen, and that all the water comes up from below. Water draining out of the ground behind a broken lining, foul water and falls on the people clearing it are left out.
+
 ### Against real tests
 
 None of these was used to make a rule. `more_checks.cap` prints them.
