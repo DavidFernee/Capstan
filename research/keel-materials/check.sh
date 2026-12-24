@@ -12,6 +12,11 @@ make_ stuffs_checks $STUFFS $PROOF $TIMBER "$N/programs/stuffs_checks.cap"
 "$N/build/stuffs_checks" || bad=1
 make_ pairs_checks $PAIRS $PROOF "$N/programs/pairs_checks.cap"
 "$N/build/pairs_checks" || bad=1
+make_ load_checks $STUFFS "$N/lib/load.cap" $PROOF $TIMBER "$N/programs/load_checks.cap"
+"$N/build/load_checks" || bad=1
+bytes() { CAPSTAN_GC_STATS=1 "$N/build/$1" "$2" 2>&1 | sed -n 's/.*total_allocated=\([0-9]*\).*/\1/p'; }
+short=$(bytes load_checks short); long=$(bytes load_checks long)
+if [ -n "$short" ] && [ "$short" = "$long" ]; then echo "PASS: every load formula called 1,000 times and 100,000: the same $short bytes allocated"; else echo "FAIL: 1,000 rounds allocate '$short' bytes and 100,000 '$long'"; bad=1; fi
 make_ figures $STUFFS "$N/programs/figures.cap"; "$N/build/figures" > "$N/build/FIGURES.md"
 if cmp -s "$N/build/FIGURES.md" "$N/FIGURES.md"; then echo "PASS: FIGURES.md is what the library says"; else echo "FAIL: FIGURES.md differs from the library: copy build/FIGURES.md over it"; bad=1; fi
 # Top-level names are unique across a program, so it must build together with the physics engine, the planked ship and everything that draws.

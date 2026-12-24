@@ -4,4 +4,5 @@ PROOF=$N/programs/proof.cap
 RECORD="$REAL $N/lib/record.cap"
 STUFFS="$RECORD $N/lib/origins.cap $N/lib/stuffs.cap"
 PAIRS="$STUFFS $N/lib/pairs.cap"
+LOAD="$REAL $N/lib/load.cap"
 TIMBER=research/keel-physics/lib/timber.cap

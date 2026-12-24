@@ -48,4 +48,26 @@ Grip still and moving, bounce, rolling resistance and wear, each dry, wet and gr
 - **Bounce, rolling resistance and wear are all guesses by kind of material.** Bounce does not yet fall with speed, though real bounce does.
 - **Where it is bad:** the Wood Handbook gives 0.3 to 0.5 for smooth dry timber moving on something smooth and hard. An experiment on timber and steel ([Forests 13(7) 1078](https://www.mdpi.com/1999-4907/13/7/1078)) measured 0.17. The library keeps the Handbook's; 0.4 is 135% over that experiment.
 
+## Stage 4: under load (`lib/load.cap`)
+
+Plain functions of force, shape and strength that know nothing of ships. Each states its units; none allocates, but the four that make a shape or a `Bite`, for setting up. A call takes about half a microsecond on one core here.
+
+| | |
+|---|---|
+| Bend, stretch, buckle | `bend_stress`, `bend_give`, `bend_breaks`; `pull_stress`, `pull_give`, `pull_breaks`; `coil_stiffness`; `euler_load`, `column_breaks` |
+| Touch, dent | `touch_radius`, `touch_sinks`, `touch_pressure` (Hertz); `dent_ductile`, `pressed_in` |
+| Score, wear | `drag_ductile`, `drag_fibrous`, `drag_brittle`; `worn_ml`, `worn_deep` (Archard) |
+| Crack, shatter, tear | `crack_runs`, `crack_safe`, `crack_starts`; `pane_stress`; `sheet_tears` |
+| Crumble | `ground_holds`, `slope_safety`, `cut_stands`, `ground_bears`, `ground_sinks` |
+
+- **A hard point sinks no deeper than it stands out.** After that the smooth face round it bears the rest, and `Bite.left_over` says how much. How far it stands out belongs to the object.
+- **Each kind fails its own way:** metal heaps up along a groove, fibres tear, and brittle things flake once the point is pressed past the load that starts a crack.
+- **Range:** products are worked as logarithms, so a 0.2 mm wire and a ship's beam use the same function. An answer over 30,000 million comes back as `FULL`. Nothing here stops the program.
+
+**Against textbooks:** beams, a rod, a pipe, a coil spring, Euler, Rankine, Archard, a pane, a crack, a footing and a cut in clay agree with separate floating-point arithmetic within 60 parts in a million, and Hertz's approach within 1,002, which is rounding at 3.5 thousandths of a millimetre. `timber.cap`'s own functions agree within 40. A heap of sand poured on a table settles at its angle of friction within 130 parts in a million; that shows the rule is applied rightly, not that real sand does so.
+
+**Against measurement, where it is bad.** Janka's test is a dent: a ball 11.28 mm across pressed in to its middle. For white oak, whose strength across the grain and Janka hardness are both published, `timber.cap`'s dent rule says 1,480 N dry against 6,000 measured (75% low), and 920 N green against 4,700 (80% low). The rule leaves out the help of the fibres round the dent and the wood's stiffening as it is crushed. **So dents from small hard things come out several times too deep.** It should be better for something broad, such as a pile or a rock, but nothing here tests that.
+
+**Still crude:** the shares of a groove that heap up or tear are ASSUMED. The formulas and constants for cracks and flakes in brittle things were written from memory and need checking against the papers named in the file. They are for a point pressed, not dragged. No creep, fatigue, rate of loading, temperature, rot or rust. Beams carry one load, at the worst place.
+
 [Keel's Acceptable Use Policy](../keel-k7/ACCEPTABLE-USE.md) applies. No armour, projectiles, fragments, explosives or blast, and no human or animal tissue, belong here.
