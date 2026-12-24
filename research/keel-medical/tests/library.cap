@@ -273,6 +273,25 @@ test "a joint takes only what it has: a knee asked for two hundred degrees bends
     int apart=0;for(int i=0;i<one.len();i+=1){List<int> p=span_(one[i]);List<int> q=span_(two[i]);for(int k=0;k<6;k+=1){apart=fx_max(apart,fx_abs(p[k]-q[k]));}}
     assert(apart<=1);
 }
+test "a bent elbow brings the forearm forward and a bent knee carries the shin back" {
+    Atlas a=skeleton_of(1750);GrownUp g=grown_up(40);assert(a.many()>10);
+    int ul=-1;int ti=-1;int st=-1;
+    for(int i=0;i<a.many();i+=1){
+        if(a.parts[i].name=="left ulna"){ul=i;}
+        if(a.parts[i].name=="left tibia"){ti=i;}
+        if(a.parts[i].name=="breastbone"){st=i;}
+    }
+    assert(ul>=0&&ti>=0&&st>=0);
+    List<int> chest=span_(a.parts[st].shape);
+    assert((chest[0]+chest[3])/2<0);                                           // the front of the body is -x
+    List<Solid> up=stood(a,upright(),false,g);
+    List<Solid> arm=stood(a,new Pose{left:new Limbs{hip:0,knee:0,ankle:0,arm:0,elbow:900},right:still_()},false,g);
+    List<Solid> leg=stood(a,new Pose{left:new Limbs{hip:0,knee:900,ankle:0,arm:0,elbow:0},right:still_()},false,g);
+    // The elbow is not a knee turned over: the forearm comes up in front, which is what carries the olecranon out of
+    // its fossa instead of driving it into the back of the humerus.
+    assert(span_(arm[ul])[0]<span_(up[ul])[0]-100);                            // the forearm reaches well forward
+    assert(span_(leg[ti])[3]>span_(up[ti])[3]+100);                            // the shin reaches well back
+}
 test "a bent limb stays on the bone above it, at every height" {
     GrownUp g=grown_up(40);
     for(int t=1450;t<=2000;t+=275){

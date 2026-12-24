@@ -183,6 +183,26 @@ assumes it is goes wrong fastest in the shortest and tallest bodies — the same
 to satisfy. The two changes needed each other. The elbow was already within 5 mm at every height and is unchanged
 within the measurement.
 
+### The elbow was bending the wrong way
+
+Measuring the elbow the same way showed the ulna being driven up to 15 mm into the humerus at 60 degrees, and I wrote
+that down as the ulna's shape: that its upper end was a solid piece rather than a notch wrapping the trochlea, so there
+was nowhere for it to go. That was wrong twice over. There is a notch, cut in `skeleton/bones.cap` where the humerus's
+condyle bar sits. And the part being driven in was not the notch but the olecranon, closing on the back of the humeral
+shaft from 20 mm to 5 as the joint bent — the opposite of what an elbow does, since flexion lifts the olecranon out of
+its fossa rather than into it.
+
+The forearm was going backwards. At 90 degrees the wrist ended up 249 mm behind the body, on the far side from the
+breastbone. `side_turn()` had the elbow turning the same way as the knee, and the comment above it said so in as many
+words: *a knee and an elbow bend backwards*. A knee does. An elbow does not — the forearm comes forward and up towards
+the shoulder. One sign, and the comment that had licensed it.
+
+The right way round, the contact point holds 6 mm off where it rested at every angle from 20 to 140 degrees instead of
+−15, and that 6 mm is the contact sliding round the trochlea rather than anything parting. The bones were right all
+along; the direction was not, and a limit recorded against the wrong cause hid it for a while. There is now a test that
+a bent elbow reaches forward and a bent knee reaches back, measured against the breastbone so that no sign convention
+can satisfy it.
+
 ## Bodies, and why there is no sex in this library
 
 A sex would be one number standing for several facts that vary on their own: which gonads a body has, which inner ducts,
@@ -357,7 +377,6 @@ follows it down into the recess there. That is why the test asks what is inside 
 
 - **Not yet photorealistic.** The mouth and eyelids need the most work, and there are no pores or wrinkles.
 - **Slow and grainy.** There is no use of a graphics card yet and nothing removes noise. Building the grid for a whole skeleton takes about twenty seconds on two cores, down from a hundred: a part is asked for its exact distance only where its own box is near the nearest surface, a block that holds no surface is filled with one safe number, and each block is worked through in eight corners that each ask only the lumps that can reach them. The pictures are the same to the byte as before those three changes.
-- **A bent elbow drives the ulna into the humerus** by up to 15 mm at 60 degrees. That is not the joint centre, which is within 5 mm of the bone's own: it is that the ulna's upper end is built as a solid piece rather than a notch that wraps the trochlea, so there is nowhere for it to go. The knee holds to 6 mm at every height.
 - **Judged by eye:** the blood content, gloss and some pigments of each tissue; how hair lies; and how far two measurements of one spot may differ before it counts as change.
 - **The nine head measurements** are round figures near the means of ANSUR II and NIOSH. They have not been checked against the tables, and nor has how much people differ, in `likeness`.
 - **The twins are fitted to nobody and validated against nothing.** Their strengths are round textbook figures, tuned so that a rest comes out as textbooks describe one. They must never be used to choose a dose or a treatment.
