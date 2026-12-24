@@ -30,7 +30,27 @@ Spotted spot_seven(){if(let s=spotted(7,BodySite.UpperBack,BodySide.Left,400,300
 int grown(Standing s){match(s){case Grown(by){return by;}else {return 0;}}}
 test "a visit out of order or of no size is refused" {Spotted s=spot_seven();assert(s.saw(100,40,30));assert(!s.saw(100,40,30));assert(!s.saw(99,40,30));assert(!s.saw(200,30,40));assert(!s.saw(200,0,0));assert(!s.saw(200,4000,30));assert(s.visits()==1);}
 test "slow growth is not lost in small steps" {Spotted s=spot_seven();assert(s.saw(0,40,30)&&s.saw(365,44,30)&&s.saw(730,48,31));assert(grown(standing(s,730))==8);}
-test "a steady spot is alike, and a missed one is said to be missed" {Spotted s=spot_seven();assert(s.saw(0,40,30)&&s.saw(365,42,29));match(standing(s,365)){case Alike{assert(true);}else {assert(false);}}match(standing(s,730)){case NotLookedAt(since){assert(since==365);}else {assert(false);}}}
+test "a steady spot measured with a ruler alone is only alike in size" {
+    Spotted s=spot_seven();assert(s.saw(0,40,30)&&s.saw(365,42,29));
+    // Nobody wrote down its colours, so nothing here may say it looks as it did; only that it is no larger.
+    match(standing(s,365)){case AlikeInSize{assert(true);}else {assert(false);}}
+    match(standing(s,730)){case NotLookedAt(since){assert(since==365);}else {assert(false);}}
+    assert(!worth_another_look(standing(s,365)));
+}
+test "a spot whose colours were counted and did not change is alike, and one whose did is different" {
+    Spotted a=spot_seven();assert(a.looked(0,40,30,2,2)&&a.looked(365,42,29,2,2));
+    match(standing(a,365)){case Alike{assert(true);}else {assert(false);}}
+    assert(!worth_another_look(standing(a,365)));
+    // The same spot, the same size, one more colour and one more structure. Three quarters of the slow-growing
+    // melanomas in Terushkin's series never grew 2 mm, and this is the half of the record that moves instead.
+    Spotted b=spot_seven();assert(b.looked(0,40,30,2,2)&&b.looked(365,42,29,3,3));
+    match(standing(b,365)){case Different(by){assert(by==4);}else {assert(false);}}   // against the first visit and the last
+    assert(worth_another_look(standing(b,365)));
+    // A count that was never taken cannot be compared, and must not read as agreement.
+    Spotted c=spot_seven();assert(c.looked(0,40,30,2,2)&&c.saw(365,42,29));
+    match(standing(c,365)){case AlikeInSize{assert(true);}else {assert(false);}}
+    assert(!c.looked(730,44,30,9,2)&&!c.looked(730,44,30,2,-2));                      // and a count out of range is refused
+}
 // A made-up head seen by made-up cameras, so that the answer is known.
 Photo seen(Measured m,int yaw,int pitch,int away){
     Photo p=photo();for(int i=0;i<MARKS;i+=1){Spot q=mark_on(m,i);int x=(q.x*fx_cos(yaw)-q.z*fx_sin(yaw))>>16;int z=(q.x*fx_sin(yaw)+q.z*fx_cos(yaw))>>16;int y=(q.y*fx_cos(pitch)-x*fx_sin(pitch))>>16;x=(x*fx_cos(pitch)+q.y*fx_sin(pitch))>>16;
