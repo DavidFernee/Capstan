@@ -1,0 +1,32 @@
+// Keel library: render/clean. Takes the grain out of a traced picture without softening what is really there.
+//
+//   List<int> light=e.gather(lens,16,from,to);   light=clean(light,e.guide,lens.w);
+//
+// A picture traced with few samples is right on average but grainy. Each spot is averaged with its neighbours, near ones first and
+// then twice as far and twice again, but only with those that are the same surface, facing the same way, painted the same colour, and
+// no more different in brightness than their own grain explains. The guide says all that; it comes from the first surface each ray
+// met, so it has almost no grain itself. The method is Dammertz and others' edge-avoiding wavelet (2010), with the measured grain
+// steering it as in Schied and others (2017). Rows near the edge of a strip want neighbours too: gather REACH more and drop them.
+export const int REACH=31;
+const int PASSES=5;const int SHARP=0;const int SEA=3;const int TRUST=16;
+export const int GUIDE=9;                         // numbers a pixel: normal (3), colour (3), kind, distance, grain (variance of the mean brightness)
+export List<int> clean(List<int> light,List<int> guide,int w){
+    int n=light.len()/3;int h=n/w;List<int> fade=new List<int>();for(int i=0;i<512;i+=1){fade.push(q_to(q_exp(qn(-i,64)),4096));}Roots root=roots();
+    List<int> c=light;List<int> v=new List<int>();
+    // The grain of a few samples is itself grainy: smooth it over three by three first.
+    for(int y=0;y<h;y+=1){for(int x=0;x<w;x+=1){int s=0;int k=0;for(int j=m_max(y-1,0);j<=m_min(y+1,h-1);j+=1){for(int i=m_max(x-1,0);i<=m_min(x+1,w-1);i+=1){s+=guide[(j*w+i)*GUIDE+8];k+=1;}}v.push(s/k);}}
+    for(int pass=0;pass<PASSES;pass+=1){int step=1<<pass;List<int> out_=new List<int>();List<int> v2=new List<int>();
+        for(int y=0;y<h;y+=1){for(int x=0;x<w;x+=1){
+            int o=y*w+x;int g=o*GUIDE;int r0=c[o*3];int g0=c[o*3+1];int b0=c[o*3+2];int l0=(r0*213+g0*715+b0*72)>>10;int n0=guide[g];int n1=guide[g+1];int n2=guide[g+2];int a0=guide[g+3];int a1=guide[g+4];int a2=guide[g+5];int k0=guide[g+6];int d0=guide[g+7];
+            int per=65536*24/(root.of(v[o])*3+l0/400+6);int far=65536/m_max(d0,1);int pale=2400*256/(a0+a1+a2+120);int sw=16384;int r=r0*16384;int gg=g0*16384;int b=b0*16384;int sv=v[o]*16384;                    // the middle has weight 4 x 4096
+            for(int j=-1;j<=1;j+=1){int yy=y+j*step;if(yy<0||yy>=h){continue;}for(int i=-1;i<=1;i+=1){int xx=x+i*step;if((i==0&&j==0)||xx<0||xx>=w){continue;}
+                int q=yy*w+xx;int p=q*GUIDE;int k=guide[p+6];int e=m_abs(k-k0)>>1;if(e>=512){continue;}int r1=c[q*3];int g1=c[q*3+1];int b1=c[q*3+2];int l1=(r1*213+g1*715+b1*72)>>10;
+                int turn=m_abs(guide[p]-n0)+m_abs(guide[p+1]-n1)+m_abs(guide[p+2]-n2);int paint=m_abs(guide[p+3]-a0)+m_abs(guide[p+4]-a1)+m_abs(guide[p+5]-a2);
+                // Water is told apart by its slope, which the light follows closely; solid things by their paint, compared with how dark it is.
+                if(k0>1500){e+=(turn>>3)+((paint*pale)>>(8+SHARP));}else{e+=(turn>>SEA)+(paint>>3);}e+=((m_abs(l1-l0)*per)>>16)*TRUST/8;
+                if(k0>1500){e+=(m_abs(guide[p+7]-d0)*far)>>(8+pass);}if(e>=512){continue;}int t=fade[e];if(i==0||j==0){t=t*2;}
+                sw+=t;r+=r1*t;gg+=g1*t;b+=b1*t;sv+=v[q]*t/16384*t;}}
+            out_.push(r/sw);out_.push(gg/sw);out_.push(b/sw);v2.push(sv/sw*16384/sw);}}
+        c=out_;v=v2;}
+    return c;
+}

@@ -20,6 +20,10 @@ There is a long way to go. This says how far, in the order the work depends on. 
 
 The same libraries, begun with the F-35A at David's choice; all fifteen types in service are now drawn. In order: a published supersonic example, and a better girth for the F-35A; a propeller and turboprop model for the PC-21, C-130J and C-27J; the rise of drag near the speed of sound for the airliners. A runway and an undercarriage come before any picture on the ground.
 
+## The Army
+
+Three helicopters are drawn with working rotors. In order: blade pitch that changes round the disc, and blades that bend; the tail rotor by the same physics; landing, dust and spray under the downwash. Then the vehicles: Bushmaster, Hawkei, Boxer, Abrams, with suspension and tracks that answer to the ground they stand on.
+
 ## Libraries first
 
 Every stage should leave the next ship cheaper. Measures to keep: characters to describe a ship (now about 400 to 1,000), published figures needed, seconds to a picture, and how much of a new ship needed new library code. When a ship needs something the yard has no word for, the word goes into the yard.
