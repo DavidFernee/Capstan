@@ -14,7 +14,7 @@ jarrah.figure(WET, STIFFNESS).source()                              // who says 
 jarrah.sheet()                                                      // every figure, unit, range and source, then what is missing
 ```
 
-- **Twenty-one properties**, each with one fixed unit: density; stiffness; strength in tension, compression, shear and bending; hardness; toughness; stretch at breaking; thermal expansion, conductivity and specific heat; and, for ground, friction angle and cohesion.
+- **Twenty-three properties**, each with one fixed unit: density; stiffness; strength in tension, compression, shear and bending; hardness; toughness; stretch at breaking; thermal expansion, conductivity and specific heat; for timber, how much it shrinks; and, for ground, friction angle and cohesion.
 - **A missing figure is `none`, never nought.** A figure is sealed: a program cannot read it without meeting the case where it is missing.
 - **Along and across the grain, dry and wet, loose and packed** are kept apart. Timber never answers for one with the other. Metal, stone, glass and rubber are taken as the same wet as dry, which is not true of porous stone and brick.
 - **Every figure says where it came from.** One with no source, below nought, over 1,000,000 or outside its own range is refused: it reads as missing and says why.
@@ -23,12 +23,12 @@ jarrah.sheet()                                                      // every fig
 
 ## Stage 2: the materials (`lib/stuffs.cap`, `lib/timbers.cap`, `lib/makings.cap`, `lib/origins.cap`)
 
-A hundred and ten: forty-two timbers; nineteen metals; stone, brick, mortar, concrete, glass and ice; plastics, fibreglass, cork and rubbers; leather, cloth and seven ropes; and six kinds of ground. [`FIGURES.md`](FIGURES.md) lists every figure, its source and what is missing: **949 published, 440 ASSUMED, 895 missing**.
+A hundred and sixteen: forty-two timbers; nineteen metals; stone, brick, mortar, concrete, glass and ice; plastics, fibreglass, cork and rubbers; leather, cloth, seven ropes and six plant fibres; and six kinds of ground. [`FIGURES.md`](FIGURES.md) lists every figure, its source and what is missing: **1083 published, 396 ASSUMED, 1039 missing**.
 
 **What counts as published.** Only a figure whose page was opened for this work, or whose table was seen in a search engine's extract, which its source then says. Many of the metals' are of the second sort, from makers' and property sites. Figures believed to be in a standard or handbook that nobody opened are ASSUMED, name the book, and say "to be checked".
 
 - **Well sourced:** the timbers' density, bending, stiffness, crushing and hardness, green and dry (but Huon pine); the four rocks, measured by the US Bureau of Mines, with one standard deviation either side; glass; lead, and most of mild steel, bronze, copper and aluminium; concrete; friction angle and density of most ground; manila and hemp rope.
-- **Mostly assumed:** wrought and cast iron beyond strength and stiffness, brick but for its density and class, rubber's stiffness, leather, canvas and wool.
+- **Mostly assumed:** cast iron beyond strength and stiffness, brick but for its density and class, rubber's stiffness, leather, canvas and wool. Three papers were opened for leather and none gave a strength that could be read. Canvas now rests on one line of a Bureau of Standards table of 1924.
 - **Mortar and brickwork** have strength only, at six months, from one study. Their density, stiffness and toughness are missing.
 - **One quarry is not another.** The basalt is Dresser basalt at 440 MPa, about as strong as rock gets. Melbourne's bluestone is a separate material here, lighter and weaker. The limestone is Salem, an Indiana building stone.
 - **For the buildings session.** `roofing_steel_stuff()` with `load.cap`'s `corrugated_shape` is corrugated iron as sold now; for old sheets use wrought iron or mild steel in the same shape. `cement_lime_brickwork_stuff()` was tested whole at Delft. Its density, 1,586 to 1,618 kg/m3, now stands in for walls in lime and in hydraulic lime, ASSUMED. `old_brick_stuff()` is the range for hand-made brick anywhere. Bluestone has its density and bending strength from Lara; its strength in compression is ASSUMED.
@@ -36,7 +36,7 @@ A hundred and ten: forty-two timbers; nineteen metals; stone, brick, mortar, con
 - **Huon pine** has no published strength here, only its group, S6 green. Hoop pine is S6 too and breaks at 48 MPa, so 48 is used, ASSUMED. `timber.cap` assumes 62.
 - **The thirty-one timbers in `timbers.cap`** have published bending, stiffness, crushing and nearly all their hardnesses, green and dry, from one set of sheets. The sheet prints dark red meranti softer dry than green; its dry hardness is left out.
 - **Shear, and strength across the grain, come from density** for most timbers: the Wood Handbook's fits to the species it tested, ASSUMED. Against published figures for white oak, jarrah and Baltic pine they are out by between -33% and +29%.
-- **The new metals and plastics** come mostly from two teaching tables of averages. Specific heats come from tables seen in search extracts, for the kind of thing and not this alloy; timber's and four others are still unchecked. Plastics soften with warmth and time, which is left out.
+- **The new metals and plastics** come mostly from two teaching tables of averages. Specific heats come from tables seen in search extracts, for the kind of thing and not this alloy; four are still unchecked. Timber's is the Wood Handbook's own formula. Plastics soften with warmth and time, which is left out.
 - **Strength across the grain** is published for white oak only. `timber.cap` assumed a fifth of the strength along it for jarrah; oak's ratio is 0.19 green, which supports that, and 0.14 dry.
 
 **For the physics session.** `jarrah_stuff()` in the WET state and `huon_pine_as_in_timber_cap()` give the figures in `research/keel-physics/lib/timber.cap` to the last bit. There are eight, not seven. `check.sh` compares them with the file itself.
@@ -51,7 +51,7 @@ p.or_estimate(WET, GRIP_STILL)                             // published if there
 
 Grip still and moving, bounce, rolling resistance, and wear, each dry, wet and greased, and on loose and packed ground.
 
-- **4,179 of the 113,760 figures a full table would hold are published,** nearly all of them grips, and most from one rule in the Wood Handbook for any smooth timber on anything smooth and hard. They come mostly from compilations, not from the experiments behind them. Rolling resistance is published for railway wheels and for car tyres on concrete, sand, gravel and soil; wear for mild steel on itself.
+- **4,179 of the 126,234 figures a full table would hold are published,** nearly all of them grips, and most from one rule in the Wood Handbook for any smooth timber on anything smooth and hard. They come mostly from compilations, not from the experiments behind them. Rolling resistance is published for railway wheels and for car tyres on concrete, sand, gravel and soil; wear for mild steel on itself.
 - **Bounce is still a guess here for all but three pairs.** Glass balls on granite, brass and rubber are published; they showed the guesses for stone on stone and for rubber to be wrong, and both are changed. For metals `load.cap`'s `bounces_back` works it out from the speed.
 - **Wear's K** is a third of what many books print, because they put a 3 under the line of Archard's formula and this library does not.
 - **Where it is bad:** the Wood Handbook gives 0.3 to 0.5 for smooth dry timber moving on something smooth and hard. An experiment on timber on steel ([Villar-García 2022](https://doi.org/10.3390/f13071078), chestnut; not read in full) measured 0.17. The library keeps the Handbook's; 0.4 is 135% over that experiment.
@@ -120,6 +120,20 @@ For Baltic pine it gives a Brinell number of 21 MPa; 19 is published, with a ran
 - **`chill_cracks` is for a chill without limit.** Used alone it would crack a pane at 53 degrees that in truth bore 270 in a blast of air. Divide it by `chill_share`.
 - `check.sh` calls every one of these with every argument from nought to a million: none stops the program.
 
+## Stage 4c: seams and fastenings (`lib/seams.cap`, `lib/fasten.cap`)
+
+| | |
+|---|---|
+| Damp in the air, boards that move | `air_damp`, `board_moves`, `seam_open`, `seam_presses`; `damp_heat` |
+| Drawn out | `nail_draws`, `drift_draws`, `screw_draws`, `coach_screw_draws`; `WORKED_LOOSE`, `CLENCHED` |
+| Pushed sideways | `pin_bears`, `bolt_bears`, `nail_bears`; `bolt_along`, `bolt_across`, `nail_side` |
+
+- **A jarrah plank 150 mm wide,** long in air at 65% humidity and 15 degrees, holds 12% of water. Soaked, it wants to be 12 mm wider if sawn flat, 8 on the quarter. In a hot dry spell, 40% at 28 degrees, it shrinks 2 mm on the quarter. That is why a planked ship is kept wet.
+- **Shrinkage is published for 35 timbers,** round the rings and across them. Not for Huon pine, Baltic pine, hoop pine, red gum or ironbark.
+- **`air_damp` gives the Wood Handbook's own table** to a tenth of a per cent. Its nail, screw and bolt rules are fits to many tests, pulled soon after driving: a smooth nail in timber that has been wet and dried can keep only a quarter.
+- **`pin_bears` was written from memory,** because the copy of it was garbled. It agrees with the European code's form of the same rule in all six ways that a pin can fail.
+- **Left out:** how long a board takes to get wet, cupping, caulking, how wet timber creeps and lets go, and rust in the hole.
+
 ### Against real tests
 
 None of these was used to make a rule. `more_checks.cap` prints them.
@@ -131,6 +145,7 @@ None of these was used to make a rule. `more_checks.cap` prints them.
 | Twenty timbers in a furnace, [Njankouo 2005](https://orbi.uliege.be/handle/2268/29652): `burns_deep`, by density | 15% on average, 40% at worst |
 | The same, `chars_deep`, Eurocode 5's two rates | 13% on average |
 | Hot glass in a blast of air, stress when it cracked, [Malou 2013](https://www.irsm.cas.cz/materialy/cs_content/2013/Malou_CS_2013_0000.pdf) | -8%, against the authors' own reckoning |
+| Smooth nails drawn from a Brazilian hardwood, [forty of each](https://hrcak.srce.hr/file/499161): `nail_draws` | +43% and +72% by its density in air; +14% and +37% by the specific gravity in the paper's text, which does not agree with it |
 | 6061 aluminium at 10 million swings | +5% |
 | Twelve steel bars turned until they broke, [Moore and Kommers 1921](https://www.ideals.illinois.edu/items/5148), given only the swing each steel rests at | 7% on average, 25% at worst |
 | Weights dropped to break sisal and nylon rope, [Newman and Wheeler 1945](https://nvlpubs.nist.gov/nistpubs/jres/35/jresv35n5p417_A1b.pdf): `rope_catches` | -16% to -31%: real rope takes more when it is sudden |
