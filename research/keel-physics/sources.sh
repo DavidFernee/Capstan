@@ -11,3 +11,6 @@ K=research/keel-k7
 SHIP="$K/lib/materials/materials.cap $K/lib/core/noise.cap $K/lib/core/mesh.cap $K/lib/ships/hull.cap $K/capstan/ships.cap $N/lib/timber.cap $N/lib/siding.cap"
 ABOARD="$K/lib/ships/hull.cap $K/capstan/ships.cap $K/lib/ships/planking.cap $K/lib/core/letters.cap $N/lib/timber.cap $N/lib/siding.cap $N/lib/scarred.cap $N/programs/aground.cap"
 ROLLING="$N/programs/rigs.cap $N/lib/rolling.cap"
+# The Abrams of #1228 on this engine: the twin's vehicle files, unchanged, and ours.
+TWIN=research/keel-twin
+ARMY="$TWIN/lib/land/ride.cap $TWIN/lib/land/running.cap $TWIN/lib/land/plates.cap $TWIN/army/vehicles.cap $N/lib/tank.cap"

@@ -1,0 +1,18 @@
+// The Abrams on this engine: what it weighs on its wheels, how fast it will go, and whether any of it is drawn under the ground.
+int under(Vehicle v,P3 p){return f_to(v.floor_at(si(p.x,10000),si(p.z,10000)),10000)+LIFT-p.y;}
+void on_(Tank a,int speed){a.keep(speed);a.v.act();a.v.w.step();}
+int main(){Tester t=new Tester{passed:0,failed:0};Country g=land(sea(700,900),1460,480);
+    World w=world(480);w.slope(0,si(8,10));Tank a=abrams(w,g,0,STANDS,0);w.load();for(int i=0;i<480*6;i+=1){on_(a,0);}int all=0;int nose=0;for(int i=0;i<18;i+=1){all+=a.v.load(i);if(i%9<3){nose+=a.v.load(i);}}
+    t.near(all/1000000,q_mul(qn(67,1000),STANDARD_G),1000,"standing: all its road wheels bear, MN");int d=f_to(w.bodies[1].y()-STANDS,1000);t.that(d>=-10&&d<=10,$"it stands {d} mm from the height it is drawn at (allowed 10)");t.that(a.v.load(7)==0&&a.v.load(8)==0,"its end wheels are clear of level ground");
+    // Flat out on a road: held to the published speed, with power to spare; and 67 t on 7 wheels a side of track 0.635 m wide.
+    Tank b=abrams_off(g);for(int i=0;i<480*60;i+=1){on_(b,FASTEST_);}t.near(f_to_q(b.v.speed())/10,f_to_q(FASTEST_)/10,30000,"flat out on the level after a minute, tens of m/s, against the published 67 km/h");
+    World r=world(480);r.land(broad());Tank c=abrams(r,g,0,si(14,10),0);r.load();on_(c,0);int worst=-(1<<40);int looked=0;int least=F_ONE;int sum=0;int belly=0;int rose=0;int rise=0;int fast=0;int count=0;
+    for(int i=0;i<480*14;i+=1){if(i<480*9){on_(c,si(7,1));if(i==480*3){rose=climbing(r);}if(i>480*3){rise=climbing(r);count+=1;fast+=c.v.speed();sum+=q_to(c.on_tracks(),1);belly+=q_to(c.on_belly(),1);}}else{c.v.drive(0);c.v.brake(0);if(i<480*11){c.v.brake(F_ONE);}else{c.v.skid(F_ONE);}c.v.act();r.step();}least=f_least(least,r.bodies[1].m22);if(i%480!=479){continue;}
+        List<Soup> l=c.drawn();for(int m=0;m<l.len();m+=1){List<int> s=l[m].t;for(int k=0;k<s.len();k+=18){P3 x=p3(s[k+3],s[k+4],s[k+5]);P3 y=p3(s[k+8],s[k+9],s[k+10]);P3 z=p3(s[k+13],s[k+14],s[k+15]);worst=m_max(worst,m_max(under(c.v,x),m_max(under(c.v,y),under(c.v,z))));worst=m_max(worst,m_max(under(c.v,p_mix(x,y,1,2)),m_max(under(c.v,p_mix(y,z,1,2)),under(c.v,p_mix(z,x,1,2)))));worst=m_max(worst,under(c.v,p3((x.x+y.x+z.x)/3,(x.y+y.y+z.y)/3,(x.z+y.z+z.z)/3)));looked+=7;}}}
+    int e=m_max(worst,0);t.that(worst<=20,$"over rough country at 25 km/h, then turning on the spot: of {looked} places drawn, the deepest under the ground is {e/10}.{e%10} mm (allowed 2.0)");t.that(least>si(85,100),$"and it stays upright, never past {f_to(least,1000)} thousandths");
+    // What holds her up is her weight and what her own rise or fall takes: the ground's push, less the change in her upward momentum. One part in a thousand.
+    int all_=(sum+belly)/count-(rise-rose)*480/count;t.that(all_>656412&&all_<657726,$"over that country the ground holds up {all_} N, tracks, belly and all, on the average of six seconds (657,069 within 1 in 1,000); {belly/count*10/9807/10}.{belly/count*10/9807%10} tonnes of it on her belly, where crests touch it");println($"NOTE: she keeps {f_to(fast/count,36)/10} km/h of the 25 asked of her");
+    if(t.failed>0){return 1;}return 0;}
+// Upward momentum of everything, kg m/s.
+int climbing(World w){int n=0;for(int i=1;i<w.bodies.len();i+=1){n+=q_to(q_mul(f_to_q(w.bodies[i].mass),f_to_q(w.bodies[i].vy)),1);}return n;}
+Tank abrams_off(Country g){World w=world(480);w.slope(0,si(8,10));Tank a=abrams(w,g,0,STANDS,0);w.load();return a;}

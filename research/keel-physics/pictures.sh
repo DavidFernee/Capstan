@@ -16,3 +16,7 @@ S=$N/build/still
 "$N/build/aground_still" 0 1 8000 1280 64 & "$N/build/aground_still" 1 1 6500 1280 64; wait
 # A truck and a tracked vehicle over rough country.
 "$N/build/drive_film" 0 1280 720 12 216 & "$N/build/drive_film" 1 1280 720 24 230; wait; "$N/build/drive_film" 2 1280 720 60 170
+# The Abrams of #1228 on this engine's tracks: a film, and two photographs made by following light, each in two strips.
+make_ abrams_film $PICTURES $DEMOS $ROLLING $ARMY "$N/programs/abrams_film.cap"; make_ abrams_still $DRAWING_ONLY $DEMOS $ROLLING $ARMY "$N/programs/abrams_still.cap"
+"$N/build/abrams_film" 0 1280 720 0 300 & "$N/build/abrams_film" 1 1280 720 50 140; wait
+for v in 0 2; do "$N/build/abrams_still" $v 1280 40 0 2 & "$N/build/abrams_still" $v 1280 40 1 2; wait; for k in 0 1; do mv "$N/build/frames/abrams_strip_$k.png" "$N/build/frames/abrams_still_${v}_$k.png"; done; done

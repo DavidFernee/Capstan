@@ -1,0 +1,19 @@
+// abrams_film VIEW WIDTH HEIGHT FIRST LAST        numbered pictures at real speed, abrams_VIEW_frame.png, 24 a second, with the quick renderer; run in the repository root
+//   0 from beside her      1 low, close to the tracks
+export const int MAX_FRAME_LINES=131072;          // Shroud's text wants this from its layout, which wants all the rest of Shroud. The value is Shroud's own.
+void write_(Canvas cv,Font f,int size,int x,int y,int rgb,string s){List<int> c=text_codepoints(s);int _end=draw_glyphs(cv,f,size*256,c,0,c.len(),x*256,y*256,hex_rgb(rgb));}
+void step_(Tank a){a.v.act();a.v.w.step();}
+int main(){
+    List<Tainted> a=args(5,8,48);List<int> n=new List<int>();for(int i=0;i<a.len();i+=1){if(let v=validate_int(a[i])){n.push(v);}}if(n.len()!=5||n[0]<0||n[0]>1||n[1]<160||n[1]>1920||n[2]<90||n[2]>1200||n[3]<0||n[4]>1000){return 2;}
+    if(let here=host_start_directory("read,write,create")){if(let r=dir_read(here,"lib/shroud/fonts/DejaVuSans-Latin.ttf",16777216)){if(let q=dir_read(here,"lib/shroud/fonts/DejaVuSans-Bold-Latin.ttf",16777216)){if(let f=font_load(r)){if(let b=font_load(q)){
+        World w=world(480);Land l=broad();w.land(l);Tank t=abrams(w,land(sea(700,900),1460,480),0,si(14,10),0);w.load();step_(t);for(int i=0;i<480;i+=1){t.keep(si(2,1));step_(t);}Soup ground=land_drawn(l);Weather k=fair();k.sun=p_unit(p3(-6500,9000,11000));k.haze=1200000000;Length tiny=millimetres(10);Form none_=new Form{l:tiny,b:tiny,t:tiny,kind:escort(),pf:Q_ONE,pa:Q_ONE};
+        int sum=0;int count=0;for(int i=0;i<n[4];i+=1){Rigid h=w.bodies[1];if(i>=n[3]){List<Soup> all=t.drawn();all.push(ground);P3 at_=shown(h.x(),h.y()-si(3,10),h.z());P3 e=p_add(at_,-62000,24000,118000);P3 to=p_add(at_,-4000,-2000,0);if(n[0]==1){e=p_add(at_,-48000,-2000,52000);to=p_add(at_,-12000,-5000,14000);}
+                if(let sc=scene(all)){Pixmap p=studio(sc,k).take(lens(e,to,620,n[1],n[2]),new Wake{f:none_,speed:0});int u=p.h/36;int o=p.h-u*14;for(int j=o+u;j<o+u*13;j+=1){for(int m=u;m<u*27;m+=1){int c=p.px[j*p.w+m];p.px[j*p.w+m]=(255<<24)|((((c>>16)&255)/5+20)<<16)|((((c>>8)&255)/5+26)<<8)|((c&255)/5+30);}}
+                    Canvas cv=new_canvas(p);write_(cv,b,u,u*2,o+u*5/2,0xFFFFFF,"M1A2 Abrams, on Keel's tracks");write_(cv,f,u*7/10,u*2,o+u*4,0xB9C4CA,"real speed; published size, weight and power, the rest assumed");int now=0;now=t.on_tracks()+t.on_belly();int least=1<<50;int most=0;for(int m=0;m<18;m+=1){if(m%9<7){least=f_least(least,t.v.squeezed(m));most=f_most(most,t.v.squeezed(m));}}
+                    write_(cv,f,u*8/10,u*2,o+u*6,0xFFFFFF,"speed, km/h");write_(cv,b,u*8/10,u*18,o+u*6,0xFFFFFF,$"{f_to(f_abs(t.v.speed()),36)/10}.{f_to(f_abs(t.v.speed()),36)%10}");write_(cv,f,u*8/10,u*2,o+u*15/2,0xFFFFFF,"held up now by, tonnes");write_(cv,b,u*8/10,u*18,o+u*15/2,0xFFFFFF,$"{q_to(now,1)/9807}");
+                    write_(cv,f,u*8/10,u*2,o+u*9,0xFFFFFF,"mean so far; weighs 67");string mean="...";if(count>0){mean=$"{sum/count/9807}";}write_(cv,b,u*8/10,u*18,o+u*9,0xFFFFFF,mean);write_(cv,f,u*8/10,u*2,o+u*21/2,0xFFFFFF,"springs, mm from rest");write_(cv,b,u*8/10,u*18,o+u*21/2,0xFFFFFF,$"{f_to(least,1000)} to {f_to(most,1000)}");
+                    if(let name=validate_name($"abrams_{n[0]}_{10000+i}.png")){if(!png_write(here,path_join("research","keel-physics","build","frames",name),p)){return 4;}}else{return 4;}}else{return 3;}}
+            for(int m=0;m<20;m+=1){if(i<200){t.keep(si(7,1));}else{t.v.drive(0);t.v.brake(0);if(i<232){t.v.brake(F_ONE);}else{t.v.skid(F_ONE*7/10);}}step_(t);int now=0;now=q_to(t.on_tracks()+t.on_belly(),1);sum+=now;count+=1;}}
+        return 0;}}}}}
+    println("run from the repository root");return 1;
+}
