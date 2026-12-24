@@ -149,3 +149,17 @@ export int distance_to(Solid s,int x,int y,int z,Cells c){
     if(fx_abs(d)>s.height*2+2048){return d;}
     return d-relief(s,x,y,z,c);
 }
+// Where the pieces of a solid actually lie: the box that holds their own places and ends, in millimetres. Unlike lo and
+// hi, which are generous so that nothing is missed, this says where the thing itself is.
+export List<int> pieces_(Solid s){
+    List<int> b=new List<int>();int far=1<<30;for(int k=0;k<3;k+=1){b.push(far);}for(int k=0;k<3;k+=1){b.push(-far);}
+    List<int> l=s.lumps;
+    for(int o=0;o<l.len();o+=STEP){
+        for(int end=0;end<2;end+=1){
+            if(end==1&&l[o+1]!=1){continue;}
+            for(int k=0;k<3;k+=1){int v=l[o+3+k];if(end==1){v+=l[o+6+k];}v=v*10/MM;b[k]=fx_min(b[k],v);b[k+3]=fx_max(b[k+3],v);}
+        }
+    }
+    for(int k=0;k<6;k+=1){b[k]=b[k]/10;}
+    return b;
+}

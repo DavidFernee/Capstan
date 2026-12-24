@@ -91,19 +91,27 @@ int b_fill(){Body b=body();b.live(900);return b.in_the_skin().fill;}
 test "a cold body shivers and a warm one does not" {Body c=rested();c.heat.air=-5000;c.heat.makes=85000;c.live(3600);assert(c.heat.shiver>0);Body h=rested();assert(h.heat.shiver==0);}
 Patient quick(){Patient p=grown_man(1750);return p;}
 test "a person is made of named parts, each in its place and none sharing a name" {
-    Patient p=quick();assert(p.many()>270);assert(p.height()==1750);
+    Patient p=quick();assert(p.many()>350);assert(p.height()==1750);
     for(int i=0;i<12;i+=1){System s=nth_system(i);List<string> n=p.names_of(s);assert(seen_names(n)==n.len());if(let q=system_named(named(s))){assert(named(q)==named(s));}else{assert(false);}}
     if(let e=p.part_named("liver")){assert(named(e.system)=="digestion");assert(e.side==0);}else{assert(false);}
     if(let e=p.part_named("left kidney")){assert(named(e.system)=="water");assert(e.side==1);}else{assert(false);}
+    if(let e=p.part_named("left biceps brachii")){assert(named(e.system)=="muscles");}else{assert(false);}
+    if(let e=p.part_named("left cochlea")){assert(named(e.system)=="senses");}else{assert(false);}
+    if(let e=p.part_named("thymus")){assert(named(e.system)=="lymph");}else{assert(false);}
     assert(!has_(p,"gizzard"));assert(has_(p,"liver"));}
 bool has_(Patient p,string n){if(let e=p.part_named(n)){return named(e.system)!="";}return false;}
 int seen_names(List<string> n){int k=0;for(int i=0;i<n.len();i+=1){bool first=true;for(int j=0;j<i;j+=1){if(n[j]==n[i]){first=false;}}if(first){k+=1;}}return k;}
-test "the organs lie where they belong" { // each is asked for its own box, in millimetres above the floor and to the left
-    Patient p=quick();assert(inside_(p,"liver",960,1320,-240,160));assert(inside_(p,"stomach",1010,1200,-40,130));assert(inside_(p,"left kidney",1000,1220,-30,180));assert(inside_(p,"right kidney",990,1210,-180,30));
-    assert(inside_(p,"bladder",850,1000,-70,70));assert(inside_(p,"cerebrum",1500,1830,-160,160));assert(inside_(p,"left lung, upper lobe",1140,1580,-110,260));assert(inside_(p,"heart muscle",1230,1370,-40,80));
-    assert(inside_(p,"spleen",1030,1215,20,190));assert(inside_(p,"thyroid gland",1430,1530,-70,70));}
+test "the organs lie where they belong" { // where the pieces of each part actually sit: millimetres above the floor, and to the left
+    Patient p=quick();
+    assert(inside_(p,"liver",1060,1240,-120,40));assert(inside_(p,"stomach",1040,1160,-30,70));
+    assert(inside_(p,"left kidney",1090,1130,30,85));assert(inside_(p,"right kidney",1090,1130,-85,-30));
+    assert(inside_(p,"bladder",910,950,-10,10));assert(inside_(p,"cerebrum",1600,1680,-10,10));
+    assert(inside_(p,"left lung, upper lobe",1090,1490,-10,90));assert(inside_(p,"heart muscle",1240,1360,-10,55));
+    assert(inside_(p,"spleen",1110,1140,95,120));assert(inside_(p,"thyroid gland",1460,1495,-30,30));
+    assert(inside_(p,"left biceps brachii",1100,1400,170,225));assert(inside_(p,"left cochlea",1595,1630,25,45));
+    assert(inside_(p,"thymus",1370,1410,-20,20));assert(inside_(p,"left quadriceps femoris",500,900,60,115));}
 bool inside_(Patient p,string name,int low,int high,int right,int left){
-    if(let e=p.part_named(name)){if(named(e.system)==""){return false;}Solid s=e.shape;return s.lo[1]/MM>=low&&s.hi[1]/MM<=high&&s.lo[2]/MM>=right&&s.hi[2]/MM<=left;}
+    if(let e=p.part_named(name)){if(named(e.system)==""){return false;}List<int> b=pieces_(e.shape);return b[1]>=low&&b[4]<=high&&b[2]>=right&&b[5]<=left;}
     return false;}
 test "a picture can be asked for by name, and only by a name the body answers to" {
     Patient p=quick();if(let s=p.show("liver",0,0)){assert(s.camera.tall>60&&s.camera.tall<400);assert(s.stage.scan.nx>20&&s.stage.scan.nx<700);}else{assert(false);}

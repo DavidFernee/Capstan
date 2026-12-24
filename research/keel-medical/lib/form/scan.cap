@@ -45,23 +45,44 @@ export Scan scan_of(List<Solid> solids,List<Knife> knives,Spot from,Spot to_,int
     int half=side*7/2;int round=side*7;List<int> near=new List<int>(solids.len(),0);
     for(int k=0;k<nz/8;k+=1){for(int j=0;j<ny/8;j+=1){for(int i=0;i<nx/8;i+=1){
         int bx=s.ox+((i*8)<<sh);int by=s.oy+((j*8)<<sh);int bz=s.oz+((k*8)<<sh);int x=bx+half;int y=by+half;int z=bz+half;
-        s.from.push(s.who.len());int least=1<<40;
+        s.from.push(s.who.len());
+        // A part's box always lies outside the part itself, so the distance to the box is never more than the distance to
+        // the part: a part whose box is already far behind the nearest cannot matter here, and is never asked.
+        int least_box=1<<40;
         for(int w=0;w<solids.len();w+=1){
-            Solid q=solids[w];int out_=0;                                     // outside its reach there is no need to ask it
+            Solid q=solids[w];int out_=0;
             out_=fx_max(out_,fx_max(q.lo[0]-x,x-q.hi[0]));out_=fx_max(out_,fx_max(q.lo[1]-y,y-q.hi[1]));out_=fx_max(out_,fx_max(q.lo[2]-z,z-q.hi[2]));
-            int d=out_;if(out_<round*3){d=trimmed(knives,q.layer,plain_distance(q.lumps,x,y,z),x,y,z)-q.height;}
-            near[w]=d;least=fx_min(least,d);
+            near[w]=out_;least_box=fx_min(least_box,out_);
         }
-        if(least>round*2){int v=least-round;fill_(s,i,j,k,v);continue;}
+        int ask=least_box+round*4;int least=1<<40;
+        for(int w=0;w<solids.len();w+=1){
+            if(near[w]>ask){continue;}
+            Solid q=solids[w];near[w]=trimmed(knives,q.layer,plain_distance(q.lumps,x,y,z),x,y,z)-q.height;least=fx_min(least,near[w]);
+        }
+        // Nothing can lie between this block and a surface more than its own half-diagonal away, so a block that holds no
+        // surface is filled with one safe number instead of being worked out point by point.
+        if(least>round*3/2){fill_(s,i,j,k,least-round);continue;}
+        if(least< -round*3/2){fill_(s,i,j,k,least+round);continue;}
         // An egg's distance is only nearly right, so keep a wide margin.
-        for(int w=0;w<solids.len();w+=1){if(near[w]<fx_max(least,0)*3/2+round*2+solids[w].height*2){s.who.push(w);s.local.push(near_only(solids[w],x,y,z,round));}}
-        int first=s.from[s.from.len()-1];
-        for(int c=0;c<8;c+=1){for(int b=0;b<8;b+=1){for(int a=0;a<8;a+=1){
-            int px=bx+(a<<sh);int py=by+(b<<sh);int pz=bz+(c<<sh);int best=1<<40;
-            for(int e=first;e<s.who.len();e+=1){best=fx_min(best,s.one(e,px,py,pz));}
-            s.far[((k*8+c)*ny+j*8+b)*nx+i*8+a]=fx_clamp(best,-65536,65536);
+        for(int w=0;w<solids.len();w+=1){if(near[w]<=ask&&near[w]<fx_max(least,0)*3/2+round*2+solids[w].height*2){s.who.push(w);s.local.push(near_only(solids[w],x,y,z,round));}}
+        int first=s.from[s.from.len()-1];int quarter=4<<sh;                       // each corner of the block is four points across
+        // The block is worked through in eight corners of its own, each asking only the lumps that can reach it: near a
+        // crowded place that leaves a handful where the whole block had dozens.
+        for(int cc=0;cc<2;cc+=1){for(int cb=0;cb<2;cb+=1){for(int ca=0;ca<2;ca+=1){
+            int qx=bx+ca*quarter+quarter/2;int qy=by+cb*quarter+quarter/2;int qz=bz+cc*quarter+quarter/2;int rough_=1<<40;
+            List<Solid> fine=new List<Solid>();
+            for(int e=first;e<s.local.len();e+=1){Solid q=s.local[e];rough_=fx_min(rough_,trimmed(knives,q.layer,plain_distance(q.lumps,qx,qy,qz),qx,qy,qz)-q.height);
+                Solid f=near_only(q,qx,qy,qz,round/2);if(f.lumps.len()>0){fine.push(f);}}
+            if(rough_>round){fill_corner(s,i*8+ca*4,j*8+cb*4,k*8+cc*4,nx,ny,rough_-round/2);continue;}
+            if(rough_< -round){fill_corner(s,i*8+ca*4,j*8+cb*4,k*8+cc*4,nx,ny,rough_+round/2);continue;}
+            for(int c=0;c<4;c+=1){for(int b2=0;b2<4;b2+=1){for(int a2=0;a2<4;a2+=1){
+                int px=bx+((ca*4+a2)<<sh);int py=by+((cb*4+b2)<<sh);int pz=bz+((cc*4+c)<<sh);int best=1<<40;
+                for(int e=0;e<fine.len();e+=1){Solid q=fine[e];best=fx_min(best,trimmed(knives,q.layer,distance_to(q,px,py,pz,s.c),px,py,pz));}
+                s.far[((k*8+cc*4+c)*ny+j*8+cb*4+b2)*nx+i*8+ca*4+a2]=fx_clamp(best,-65536,65536);
+            }}}
         }}}
     }}}
     s.from.push(s.who.len());return s;
 }
+void fill_corner(Scan s,int ax,int ay,int az,int nx,int ny,int v){int f=fx_clamp(v,-65536,65536);for(int c=0;c<4;c+=1){for(int b=0;b<4;b+=1){int o=((az+c)*ny+ay+b)*nx+ax;for(int a=0;a<4;a+=1){s.far[o+a]=f;}}}}
 void fill_(Scan s,int i,int j,int k,int v){int f=fx_min(v,65536);for(int c=0;c<8;c+=1){for(int b=0;b<8;b+=1){int o=((k*8+c)*s.ny+j*8+b)*s.nx+i*8;for(int a=0;a<8;a+=1){s.far[o+a]=f;}}}}

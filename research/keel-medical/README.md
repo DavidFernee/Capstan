@@ -36,7 +36,7 @@ Keel's Acceptable Use Policy binds this library too (`research/keel-k7/ACCEPTABL
 | `lib/skeleton` | `bones`: 179 bones, with 48 cartilages, discs and menisci, each a solid with its own name and side, for any height. `joints`: how far eleven movements go, by sex and age |
 | `lib/heart` | `heart`: ventricles, receiving chambers, great vessels, coronary arteries in their fat; whole or opened, at the size the twin's blood makes it |
 | `lib/twin` | `body`: the systems joined, speaking to one another once a second. `breathing`: air, the gases it carries and the drive to breathe. `kidneys`: water and salt, urine, and fluid moving between blood and tissues. `sugar`: glucose and insulin (Bergman's minimal model). `warmth`: a core and a skin, with blood flow, sweat and shivering (after Gagge's two-node model). `circulation`: heart and blood vessels as a closed loop, with the quick reflex that holds the pressure up, and the oxygen the blood carries. `evidence`: what was measured and what was simulated, as different types |
-| `lib/organs` | `chest`: airways, lungs, diaphragm, gullet, and the heart set in its place. `belly`: liver, bile, stomach, pancreas, spleen, bowel, kidneys, bladder, glands. `nerves`: brain, cerebellum, brainstem, cord, the limbs' nerves |
+| `lib/organs` | `muscles`: 60 named muscles from the jaw to the foot. `senses`: eye and its nerve, ear from the lobe to the spiral within, nose, tongue, salivary glands. `lymph`: thymus, tonsils, the great duct and the groups of nodes a clinician feels for. `chest`: airways, lungs, diaphragm, gullet, and the heart set in its place. `belly`: liver, bile, stomach, pancreas, spleen, bowel, kidneys, bladder, glands. `nerves`: brain, cerebellum, brainstem, cord, the limbs' nerves |
 | `lib/person` | **the front door**: a whole person, their twins, their parts by name, and a picture of any of them |
 | `lib/skin` | `record`: numbered spots at known sites, with dated sizes, and whether each is as it was |
 
@@ -77,9 +77,11 @@ if (let s = p.show("left kidney", 8192, 6000)) { ... }   // a stage and a camera
 
 ![The airways and lungs, the gut, and the brain and nerves](organs.jpg)
 
-274 named parts in all: 179 bones with their cartilages; the airways branching five times into five lung lobes, with the diaphragm and gullet; the liver, gallbladder and bile duct, stomach, pancreas, spleen, small and large bowel and appendix; the kidneys, their tubes, the bladder and the adrenal glands; the thyroid; and the brain, cerebellum, brainstem, cord and the great nerves of the limbs. The heart is carried into the chest from `lib/heart`, so the same heart beats there as stands alone.
+![The muscles, the lymph, the ear's spiral, an eye, and the skeleton](systems.jpg)
 
-**Sculpted by eye from general anatomical knowledge and checked by nobody.** The reproductive organs are not here: how they are to be shown is the maintainer's decision.
+357 named parts in all: 179 bones with their cartilages; the airways branching five times into five lung lobes, with the diaphragm and gullet; the liver, gallbladder and bile duct, stomach, pancreas, spleen, small and large bowel and appendix; the kidneys, their tubes, the bladder and the adrenal glands; the thyroid; the brain, cerebellum, brainstem, cord and the great nerves of the limbs; 60 muscles; the eye, ear, nose and tongue; and the thymus, tonsils, lymph duct and node groups. The heart is carried into the chest from `lib/heart`, so the same heart beats there as stands alone.
+
+**Sculpted by eye from general anatomical knowledge and checked by nobody.** The deep muscles, the hand's and foot's own and the small ones of the back are not there, so 60 stands for over 600. The reproductive organs are not here: how they are to be shown is the maintainer's decision.
 
 ## Build and check
 
@@ -107,7 +109,7 @@ The last two numbers are a band and how many bands, so that a picture can be sha
 ## Known limits
 
 - **Not yet photorealistic.** The mouth and eyelids need the most work, and there are no pores or wrinkles.
-- **Slow and grainy.** There is no use of a graphics card yet and nothing removes noise.
+- **Slow and grainy.** There is no use of a graphics card yet and nothing removes noise. Building the grid for a whole skeleton takes about twenty seconds on two cores, down from a hundred: a part is asked for its exact distance only where its own box is near the nearest surface, a block that holds no surface is filled with one safe number, and each block is worked through in eight corners that each ask only the lumps that can reach them. The pictures are the same to the byte as before those three changes.
 - **Judged by eye:** the blood content, gloss and some pigments of each tissue; how hair lies; and how far two measurements of one spot may differ before it counts as change.
 - **The nine head measurements** are round figures near the means of ANSUR II and NIOSH. They have not been checked against the tables, and nor has how much people differ, in `likeness`.
 - **The twins are fitted to nobody and validated against nothing.** Their strengths are round textbook figures, tuned so that a rest comes out as textbooks describe one. They must never be used to choose a dose or a treatment.
@@ -121,7 +123,7 @@ The last two numbers are a band and how many bands, so that a picture can be sha
 
 1. The face: mouth, lids, ears, skin texture. Less noise.
 2. The heart's valves, and the receiving chambers beating. Bones checked against published measurements, and moved at their joints.
-3. Muscles, and the organs moving: lungs that fill, a gut that works, joints that bend.
+3. The organs moving: lungs that fill, a gut that works, joints that bend.
 4. The other systems, one folder each. The reproductive system waits for David's decision on how it is to be shown.
 5. Skin: a body map on a plain mannequin, and a close view of one patch.
 
