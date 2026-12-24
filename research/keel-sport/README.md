@@ -54,9 +54,9 @@ The struct `Fabric` in `buildings/fabric` is now `Facing`: Keel cloth has a `Fab
 
 ## Checked
 
-`research/keel-sport/check.sh`: 59 checks, all passing on native x86-64. The digital twins' own drawing, building, vehicle, aircraft and heritage checks (173) also still pass with the changes above. Among them: chalk where the Laws put it; unlawful starts refused; flight without air against the textbook answer; boot and hands at the ball when it is kicked and caught; every seat counted against the length of its row; rays on turned things against the same triangles written out.
+`research/keel-sport/check.sh`: 61 checks, all passing on native x86-64. The digital twins' own drawing, building, vehicle, aircraft and heritage checks (173) also still pass with the changes above. Among them: chalk where the Laws put it; unlawful starts refused; flight without air against the textbook answer; boot and hands at the ball when it is kicked and caught; every seat counted against the length of its row; rays on turned things against the same triangles written out.
 
-They found three faults, now mended: lines faded twice too fast from far off, a marked ball hung in the air for most of a second, upper tiers whose people could not see over one another, grass twice as thick along every seam, a camera whose zoom missed by one part in twenty, and a penalty spot with a hole in it.
+They found three faults, now mended: lines faded twice too fast from far off, a marked ball hung in the air for most of a second, upper tiers whose people could not see over one another, grass twice as thick along every seam, a camera whose zoom missed by one part in twenty, a penalty spot with a hole in it, and a bay of seats lost wherever two stands met.
 
 ## Limits
 

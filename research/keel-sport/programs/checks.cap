@@ -43,6 +43,7 @@ void the_cameras(Marks_ m){for(int size=0;size<2;size+=1){Ground g=ground(160000
         bool facing=true;int posts_=0;for(int i=0;i<l.len();i+=1){Station c=l[i];if(c.kind==IN_POST){posts_+=1;if(c.eye.y!=2850||m_abs(m_abs(c.eye.z)-3200)>330||c.eye.z*c.aim.z>=0){facing=false;}}}m.check("four in the goal posts, 2.85 m up, each looking across at the other",facing&&posts_==4);
         Station main_=l[0];Lens z=main_.on(p3(0,1000,0),9000,960,540);int seen=960*m_len(p_sub(p3(0,1000,0),main_.eye))/z.focal;m.near("zoomed until 9 m fills the picture, mm",seen,9000,250);}}
 // Pieces of grass lie over one another at their edges; there must be no more blades there than elsewhere.
+Stadium empty_ground_(){Ground g=ground(158000,134000);g.runoff(170000,143000);return stadium("Bare",g,laid_out(g),bowl(170000,143000));}
 void the_stadium(Marks_ m){
     Stadium a=show_ground();m.check("the invented ground has no faults",a.faults().len()==0);int n=a.count();
     // By hand: half the way round at each row, less twenty stairs of 1.2 m and half a seat a bay; the roof covers what is 20 m back or more on its own side.
@@ -50,6 +51,9 @@ void the_stadium(Marks_ m){
     m.near("its seats against the length of its rows",n,want,want*2/100);m.near("under its roof, in a thousand",a.covered(),dry*1000/all_,15);
     // Spoil it three ways, and be told.
     Stadium low=show_ground();low.roof(TRUSSED,360,720,3000,30000,9000,9000,2000);m.check("a roof through people's heads is reported",low.faults().len()>0);Stadium tight=show_ground();tight.tier_up(360,720,20000,6000,5,820,60,-1);m.check("a tier with no room under it is reported",tight.faults().len()>0);Stadium steep=show_ground();steep.tier_up(360,720,34000,38000,6,820,60,-1);m.check("a tier too high to see from is reported",steep.faults().len()>0);
+    // Where one stand ends and the next begins, no seat is lost: in two pieces or five, the same seats as in one.
+    Stadium whole=empty_ground_();whole.tier_up(0,720,2600,1150,20,820,75,-1);Stadium parted=empty_ground_();parted.tier_up(0,378,2600,1150,20,820,75,-1);parted.tier_up(378,720,2600,1150,20,820,75,-1);Stadium many=empty_ground_();many.tier_up(90,270,2600,1150,20,820,75,-1);many.tier_up(270,432,2600,1150,20,820,75,-1);many.tier_up(432,630,2600,1150,20,820,75,-1);many.tier_up(630,90,2600,1150,20,820,75,-1);
+    int seats_=whole.count();m.near("two stands seat what one would",parted.count(),seats_,0);m.near("and so do four",many.count(),seats_,0);
     // A fence with square sides: every piece on it, facing out, and the pieces even in the middle rows.
     Bowl b=bowl_box(134000,78000,14000);bool on=true;bool out_=true;int least=1<<30;int most=0;for(int i=0;i<WAY;i+=1){P3 p=b.at_(i,0,0);int dx=m_abs(p.x)-53000;int dz=m_abs(p.z)-25000;int far=0;if(dx>0&&dz>0){far=m_isqrt(dx*dx+dz*dz)-14000;}else{far=m_max(dx,dz)-14000;}if(m_abs(far)>12){on=false;}P3 q=b.at_(i,1000,0);if(m_abs(q.x)+m_abs(q.z)<=m_abs(p.x)+m_abs(p.z)){out_=false;}int l=m_len(p_sub(b.at_(i+1,22000,0),b.at_(i,22000,0)));least=m_min(least,l);most=m_max(most,l);}
     m.check("every piece of a square-sided fence is on it, facing out",on&&out_);m.check($"and they are even where people sit: {least} to {most} mm",most-least<=12);
