@@ -18,12 +18,17 @@ export struct Chart { int x0;int y0;int w;int h;int step;List<int> v;           
 }
 Chart chart_(int x0,int y0,int x1,int y1,int step){int w=(x1-x0)*16/step+1;int h=(y1-y0)*16/step+1;return new Chart{x0:x0,y0:y0,w:w,h:h,step:step,v:new List<int>(w*h,0)};}
 export struct Relief { List<Chart> maps;
-    Dent at_(int region,int x,int y){Chart c=self.maps[0];if(region>0&&region<7){c=self.maps[region];}int u=(x-c.x0*16)*256/c.step;int v=(y-c.y0*16)*256/c.step;int i=u>>8;int j=v>>8;if(i<1||j<1||i+3>c.w||j+3>c.h){return new Dent{dx:0,dy:0,high:0};}int f=u&255;int g=v&255;
+    Dent at_(int region,int x,int y){Chart c=self.maps[0];if(region>0&&region<8){c=self.maps[region];}int u=(x-c.x0*16)*256/c.step;int v=(y-c.y0*16)*256/c.step;int i=u>>8;int j=v>>8;if(i<1||j<1||i+3>c.w||j+3>c.h){return new Dent{dx:0,dy:0,high:0};}int f=u&255;int g=v&255;
         int a=c.look(i,j);int b=c.look(i+1,j);int d=c.look(i,j+1);int e=c.look(i+1,j+1);
         // Slopes at the four corners, carried smoothly between them.
         int xa=b-c.look(i-1,j);int xb=c.look(i+2,j)-a;int xd=e-c.look(i-1,j+1);int xe=c.look(i+2,j+1)-d;int ya=d-c.look(i,j-1);int yb=e-c.look(i+1,j-1);int yd=c.look(i,j+2)-a;int ye=c.look(i+1,j+2)-b;
         int dx=((xa*(256-f)+xb*f)*(256-g)+(xd*(256-f)+xe*f)*g)/65536;int dy=((ya*(256-f)+yb*f)*(256-g)+(yd*(256-f)+ye*f)*g)/65536;
         return new Dent{dx:dx*512/c.step,dy:dy*512/c.step,high:((a*(256-f)+b*f)*(256-g)+(d*(256-f)+e*f)*g)/65536/16};}
+    // The same with the horse at work: what a muscle shows at rest stands out more as it pulls, and its strands show, which at rest they do not.
+    // f from o: near and off shoulder, near and off thigh, ribs, flank, thousandths (animal/soft).
+    Dent worked(int region,int x,int y,bool off_,List<int> f,int o){Dent d=self.at_(region,x,y);int k=0;if(off_){k=1;}int px=x/16;if(region>=5&&region<7){int pull=f[o+k];if(region==6){pull=f[o+2+k];}int g=1000+pull*7/10;return new Dent{dx:d.dx*g/1000,dy:d.dy*g/1000,high:d.high};}
+        if(region!=0){return d;}int fore=f[o+k]*m_clamp((-250-px)*8,0,1000)/1000;int hind=f[o+2+k]*m_clamp((px-250)*8,0,1000)/1000;int rib=0;if(px>-330&&px<270){rib=f[o+4];}int pull=m_max(fore,hind);int g=1000+pull*8/10+rib*45/100;if(px>90&&px<330){g+=f[o+5]*35/100;}
+        Dent e=self.at_(7,x,y);int w=pull;if(px>-330&&px<330){w=m_max(w,m_max(m_max(f[o+k],f[o+2+k])*6/10,0));}return new Dent{dx:(d.dx*g+e.dx*w)/1000,dy:(d.dy*g+e.dy*w)/1000,high:(d.high*g+e.high*w)/1000};}
 }
 export Relief relief(){List<Chart> l=new List<Chart>();
     // ---- the trunk, shoulder and thigh: along the horse from its middle, and up from the ground ----
@@ -62,4 +67,15 @@ export Relief relief(){List<Chart> l=new List<Chart>();
             c.line("30 -44 130 -34 230 -26 330 -20 400 -16 ",7,-461);c.line("40 -8 140 -4 240 0 340 4 410 8 ",7,-403);c.line("60 26 160 22 260 20 350 18 ",7,-374);c.line("-10 20 60 8 140 -14 220 -30 300 -34 ",3,374);c.line("140 -14 210 8 300 14 390 20 ",2,274);c.line("300 -12 360 -8 420 -8 ",6,259);
             if(k==3){c.line("150 40 250 44 350 50 430 58 ",9,-648);}}
         l.push(c);}
+    // ---- what shows only while the muscles pull: their strands and the edges between them, on the same map as the trunk ----
+    Chart w=chart_(-820,780,900,1640,48);
+    for(int i=0;i<5;i+=1){w.line($"-448 {1030+i*6} {-430+i*16} {1110+i*10} {-408+i*20} {1210+i*22} {-392+i*14} {1310+i*26} ",9,-230-i*12);}     // the long head of the triceps, fanning from the elbow
+    w.line("-470 1040 -500 1110 -528 1180 ",12,-320);w.line("-440 1010 -400 1040 -340 1130 -322 1230 -346 1340 ",15,-420);                      // its front and back edges
+    w.line("-600 1180 -560 1280 -510 1380 -462 1460 ",12,300);w.line("-420 1340 -470 1260 -512 1190 ",10,-260);                                  // the muscles either side of the blade's spine
+    for(int i=0;i<4;i+=1){w.line($"{-330+i*52} {1050+i*8} {-300+i*52} {1096+i*8} {-262+i*52} {1124+i*8} ",9,-260);}                              // the saw's teeth of the muscle behind the shoulder
+    w.line("-250 1066 -120 1078 20 1104 140 1150 240 1230 ",11,-330);for(int i=0;i<6;i+=1){w.line($"{-160+i*62} {1240-i*2} {-120+i*62} {1170} {-90+i*62} {1106+i*10} ",10,-90);}   // the lower edge of the oblique, and its strands
+    for(int i=0;i<5;i+=1){w.line($"{290+i*34} {1470-i*4} {350+i*40} {1420-i*10} {430+i*40} {1360-i*22} ",11,-170);}                                // the croup, running to the hip
+    w.line("560 1400 548 1290 520 1180 486 1080 456 1000 ",13,-430);w.line("640 1410 640 1300 612 1190 572 1090 536 1000 ",12,-400);               // the three parts of the biceps of the thigh
+    for(int i=0;i<4;i+=1){w.line($"{700+i*15} {1360-i*10} {690+i*14} {1260-i*8} {656+i*14} {1150-i*8} ",7,-190);}                                  // the hamstring behind it
+    w.line("300 1400 360 1300 400 1200 420 1110 ",13,-300);w.line("340 1420 410 1320 446 1220 456 1130 ",9,-180);l.push(w);                       // the front of the thigh
     return new Relief{maps:l};}
