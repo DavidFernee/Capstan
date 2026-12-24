@@ -1,0 +1,14 @@
+#!/bin/sh
+# Builds Keel's materials library with the native Capstan compiler (no C compiler, no other language) and runs its checks.
+#   research/keel-materials/check.sh          after `make native`, from anywhere
+set -eu
+cd "$(dirname "$0")/../.."; N=research/keel-materials; mkdir -p "$N/build"
+. "$N/sources.sh"
+make_() { out=$1; shift; build/capstanc-native native --strict --release --root . --rt lib/native/rt.cap -o "$N/build/$out" "$@"; chmod 700 "$N/build/$out"; }
+bad=0
+make_ record_checks $RECORD $PROOF "$N/programs/record_checks.cap"
+"$N/build/record_checks" || bad=1
+# Top-level names are unique across a program, so it must build together with the physics engine, the planked ship and everything that draws.
+OURS=$(ls "$N"/lib/*.cap); HERE=$N; N=research/keel-physics; . "$N/sources.sh"; drawing; THEIRS="$PICTURES $DEMOS $ABOARD"; N=$HERE
+if make_ together $(printf '%s\n' $THEIRS $OURS "$PROOF" "$N/programs/together.cap" | awk '!seen[$0]++'); then echo "PASS: builds in one program with the physics, the ship and the renderers"; else echo "FAIL: does not build with the physics, the ship and the renderers"; bad=1; fi
+exit $bad

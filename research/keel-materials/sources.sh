@@ -1,0 +1,4 @@
+# Which files make up each program. Sourced by check.sh; $N is this folder.
+REAL=research/keel-twin/lib/science/real.cap
+PROOF=$N/programs/proof.cap
+RECORD="$REAL $N/lib/record.cap"
