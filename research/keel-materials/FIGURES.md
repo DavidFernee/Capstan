@@ -2,13 +2,13 @@
 
 Printed by `programs/figures.cap`; `check.sh` fails if this file and the library differ. Do not edit it by hand.
 
-117 materials: 1158 figures published, 333 ASSUMED, 1041 MISSING.
+117 materials: 1170 figures published, 335 ASSUMED, 1027 MISSING.
 
 ## jarrah, timber
 
 - dry, density: 820 kg/m3; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - dry, stiffness: 13000 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
-- dry, strength in tension: 112 MPa; ASSUMED: its strength in bending, which is on the safe side for clear timber along the grain
+- dry, strength in tension: 161.568 MPa (111.4819 to 239.1206); ASSUMED: 1.80 times its strength in bending when green: the average of 24 species pulled apart green in the Wood Handbook of 1999, table 4-7, against table 4-3a, https://www.cedengineering.com/userfiles/Mechanical%20Properties%20of%20Wood.pdf; the least is 1.25 and the most 2.67; and a third more dry
 - dry, strength in compression: 61 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - dry, strength in compression across the grain: 8.8 MPa; ASSUMED: 0.144 of its strength along the grain, white oak's published ratio dry
 - dry, strength in shear: 14.7 MPa; USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-5a
@@ -24,7 +24,7 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - dry, MISSING: stiffness across the grain, Poisson's ratio, strength in tension across the grain, stretch at breaking
 - wet, density: 1170 kg/m3; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - wet, stiffness: 10000 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
-- wet, strength in tension: 68 MPa; ASSUMED: its strength in bending, which is on the safe side for clear timber along the grain
+- wet, strength in tension: 122.4 MPa (84.456 to 181.152); ASSUMED: 1.80 times its strength in bending when green: the average of 24 species pulled apart green in the Wood Handbook of 1999, table 4-7, against table 4-3a, https://www.cedengineering.com/userfiles/Mechanical%20Properties%20of%20Wood.pdf; the least is 1.25 and the most 2.67
 - wet, strength in compression: 36 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - wet, strength in compression across the grain: 7.2 MPa; ASSUMED: a fifth of its strength along the grain, as timber.cap has it; white oak's published figures give 0.19 green
 - wet, strength in shear: 9.1 MPa; USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-5a
@@ -35,26 +35,38 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 ## Huon pine, timber
 
 - dry, density: 550 kg/m3; Tasmanian Timber, Huon Pine Properties, 2024, https://tasmaniantimber.com.au/wp-content/uploads/2024/12/HuonPine_Properties.pdf
+- dry, stiffness: 9230 MPa; The Wood Database, Huon Pine, https://www.wood-database.com/huon-pine/ (it names no source of its own)
+- dry, strength in tension: 91.5707 MPa (63.1838 to 135.5246); ASSUMED: 1.80 times its strength in bending when green: the average of 24 species pulled apart green in the Wood Handbook of 1999, table 4-7, against table 4-3a, https://www.cedengineering.com/userfiles/Mechanical%20Properties%20of%20Wood.pdf; the least is 1.25 and the most 2.67; and an eighth more dry
+- dry, strength in tension across the grain: 2.7247 MPa; ASSUMED: by its density: the fit to tested softwoods in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-11a
+- dry, strength in compression: 43.6 MPa; The Wood Database, Huon Pine, https://www.wood-database.com/huon-pine/ (it names no source of its own)
+- dry, strength in compression across the grain: 5.4023 MPa; ASSUMED: by its density: the fit to tested softwoods in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-11a
+- dry, strength in shear: 9.0695 MPa; ASSUMED: by its density: the fit to tested softwoods in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-11a
+- dry, strength in bending: 76.3 MPa; The Wood Database, Huon Pine, https://www.wood-database.com/huon-pine/ (it names no source of its own)
+- dry, Janka hardness: 4110 N; The Wood Database, Huon Pine, https://www.wood-database.com/huon-pine/ (it names no source of its own)
 - dry, fracture toughness: 0.385 MPa root m (0.22 to 0.55); USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), the range of all species tested, for a crack along the grain
 - dry, thermal expansion: 3.8 millionths per K (3.1 to 4.5); USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy)
 - dry, thermal expansion across the grain: 30.0607 millionths per K (25.8107 to 34.3107); USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy), its formulas for radial and tangential
 - dry, thermal conductivity: 0.1379 W/m K; USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy), its formula at 12% moisture, across the grain
 - dry, specific heat: 1237 J/kg K; USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy), its formula, oven dry at 20 degrees; seams.cap's damp_heat has it damp
-- dry, MISSING: stiffness, stiffness across the grain, Poisson's ratio, strength in tension, strength in tension across the grain, strength in compression, strength in compression across the grain, strength in shear, strength in bending, Janka hardness, stretch at breaking, shrinkage from green to 12% moisture, round the rings, shrinkage from green to 12% moisture, across the rings
+- dry, shrinkage from green to 12% moisture, round the rings: 3.5 per cent; Tasmanian Timber, Huon Pine Properties, 2024, https://tasmaniantimber.com.au/wp-content/uploads/2024/12/HuonPine_Properties.pdf, 2019 edition (seen in a search extract)
+- dry, shrinkage from green to 12% moisture, across the rings: 2.5 per cent; Tasmanian Timber, Huon Pine Properties, 2024, https://tasmaniantimber.com.au/wp-content/uploads/2024/12/HuonPine_Properties.pdf, 2019 edition (seen in a search extract)
+- dry, MISSING: stiffness across the grain, Poisson's ratio, stretch at breaking
 - wet, density: 950 kg/m3; Tasmanian Timber, Huon Pine Properties, 2024, https://tasmaniantimber.com.au/wp-content/uploads/2024/12/HuonPine_Properties.pdf
-- wet, stiffness: 10000 MPa; ASSUMED: hoop pine's published green figure: both are in strength group S6 green
-- wet, strength in tension: 48 MPa; ASSUMED: its strength in bending, which is on the safe side for clear timber along the grain
-- wet, strength in compression: 26 MPa; ASSUMED: hoop pine's published green figure: both are in strength group S6 green
-- wet, strength in compression across the grain: 4.8816 MPa; ASSUMED: hoop pine's published green figure: both are in strength group S6 green, by white oak's ratio
-- wet, strength in bending: 48 MPa; ASSUMED: hoop pine's published green figure: both are in strength group S6 green
-- wet, Janka hardness: 2700 N; ASSUMED: hoop pine's published green figure: both are in strength group S6 green
-- wet, MISSING: stiffness across the grain, Poisson's ratio, strength in tension across the grain, strength in shear, fracture toughness, stretch at breaking, thermal expansion, thermal expansion across the grain, thermal conductivity, specific heat, shrinkage from green to 12% moisture, round the rings, shrinkage from green to 12% moisture, across the rings
+- wet, stiffness: 7570 MPa; ASSUMED: its dry figure times what seven softwoods keep when green, on average, in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-113, 1999, chapter 4, as kept by https://www.cedengineering.com/userfiles/Mechanical%20Properties%20of%20Wood.pdf, table 4-3a
+- wet, strength in tension: 81.036 MPa (55.9148 to 119.9333); ASSUMED: 1.80 times its strength in bending when green: the average of 24 species pulled apart green in the Wood Handbook of 1999, table 4-7, against table 4-3a, https://www.cedengineering.com/userfiles/Mechanical%20Properties%20of%20Wood.pdf; the least is 1.25 and the most 2.67
+- wet, strength in tension across the grain: 2.0578 MPa; ASSUMED: by its density: the fit to tested softwoods in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-11a
+- wet, strength in compression: 21.8 MPa; ASSUMED: its dry figure times what seven softwoods keep when green, on average, in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-113, 1999, chapter 4, as kept by https://www.cedengineering.com/userfiles/Mechanical%20Properties%20of%20Wood.pdf, table 4-3a
+- wet, strength in compression across the grain: 2.6423 MPa; ASSUMED: by its density: the fit to tested softwoods in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-11a
+- wet, strength in shear: 6.1957 MPa; ASSUMED: by its density: the fit to tested softwoods in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-11a
+- wet, strength in bending: 45.02 MPa; ASSUMED: its dry figure times what seven softwoods keep when green, on average, in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-113, 1999, chapter 4, as kept by https://www.cedengineering.com/userfiles/Mechanical%20Properties%20of%20Wood.pdf, table 4-3a
+- wet, Janka hardness: 2880 N; ASSUMED: its dry figure times what seven softwoods keep when green, on average, in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-113, 1999, chapter 4, as kept by https://www.cedengineering.com/userfiles/Mechanical%20Properties%20of%20Wood.pdf, table 4-3a
+- wet, MISSING: stiffness across the grain, Poisson's ratio, fracture toughness, stretch at breaking, thermal expansion, thermal expansion across the grain, thermal conductivity, specific heat, shrinkage from green to 12% moisture, round the rings, shrinkage from green to 12% moisture, across the rings
 
 ## grey ironbark, timber
 
 - dry, density: 1106 kg/m3; WoodSolutions, Forest and Wood Products Australia, https://www.woodsolutions.com.au/wood-species/ironbark-grey (the page gives no units: MPa, GPa and kN taken)
 - dry, stiffness: 23000 MPa; WoodSolutions, Forest and Wood Products Australia, https://www.woodsolutions.com.au/wood-species/ironbark-grey (the page gives no units: MPa, GPa and kN taken)
-- dry, strength in tension: 185 MPa; ASSUMED: its strength in bending, which is on the safe side for clear timber along the grain
+- dry, strength in tension: 287.496 MPa (198.3722 to 425.4941); ASSUMED: 1.80 times its strength in bending when green: the average of 24 species pulled apart green in the Wood Handbook of 1999, table 4-7, against table 4-3a, https://www.cedengineering.com/userfiles/Mechanical%20Properties%20of%20Wood.pdf; the least is 1.25 and the most 2.67; and a third more dry
 - dry, strength in compression: 97 MPa; WoodSolutions, Forest and Wood Products Australia, https://www.woodsolutions.com.au/wood-species/ironbark-grey (the page gives no units: MPa, GPa and kN taken)
 - dry, strength in compression across the grain: 13.9922 MPa; ASSUMED: white oak's published ratio, 0.144 of the strength along the grain, dry
 - dry, strength in bending: 185 MPa; WoodSolutions, Forest and Wood Products Australia, https://www.woodsolutions.com.au/wood-species/ironbark-grey (the page gives no units: MPa, GPa and kN taken)
@@ -66,7 +78,7 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - dry, MISSING: stiffness across the grain, Poisson's ratio, strength in tension across the grain, strength in shear, stretch at breaking, thermal expansion across the grain, shrinkage from green to 12% moisture, round the rings, shrinkage from green to 12% moisture, across the rings
 - wet, density: 1170 kg/m3; WoodSolutions, Forest and Wood Products Australia, https://www.woodsolutions.com.au/wood-species/ironbark-grey (the page gives no units: MPa, GPa and kN taken)
 - wet, stiffness: 19000 MPa; WoodSolutions, Forest and Wood Products Australia, https://www.woodsolutions.com.au/wood-species/ironbark-grey (the page gives no units: MPa, GPa and kN taken)
-- wet, strength in tension: 121 MPa; ASSUMED: its strength in bending, which is on the safe side for clear timber along the grain
+- wet, strength in tension: 217.8 MPa (150.282 to 322.344); ASSUMED: 1.80 times its strength in bending when green: the average of 24 species pulled apart green in the Wood Handbook of 1999, table 4-7, against table 4-3a, https://www.cedengineering.com/userfiles/Mechanical%20Properties%20of%20Wood.pdf; the least is 1.25 and the most 2.67
 - wet, strength in compression: 63 MPa; WoodSolutions, Forest and Wood Products Australia, https://www.woodsolutions.com.au/wood-species/ironbark-grey (the page gives no units: MPa, GPa and kN taken)
 - wet, strength in compression across the grain: 11.8286 MPa; ASSUMED: white oak's published ratio, 0.188 of the strength along the grain, green
 - wet, strength in bending: 121 MPa; WoodSolutions, Forest and Wood Products Australia, https://www.woodsolutions.com.au/wood-species/ironbark-grey (the page gives no units: MPa, GPa and kN taken)
@@ -78,7 +90,7 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - dry, density: 760 kg/m3; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - dry, stiffness: 12300 MPa; USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-3a
 - dry, stiffness across the grain: 1444.5 MPa (885 to 2004); USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-1, tangential and radial, times its stiffness along the grain (seen in a search extract)
-- dry, strength in tension: 105 MPa; ASSUMED: its strength in bending, which is on the safe side for clear timber along the grain
+- dry, strength in tension: 135.432 MPa (93.4481 to 200.4394); ASSUMED: 1.80 times its strength in bending when green: the average of 24 species pulled apart green in the Wood Handbook of 1999, table 4-7, against table 4-3a, https://www.cedengineering.com/userfiles/Mechanical%20Properties%20of%20Wood.pdf; the least is 1.25 and the most 2.67; and a third more dry
 - dry, strength in tension across the grain: 5.5 MPa; USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-3a
 - dry, strength in compression: 51.3 MPa; USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-3a
 - dry, strength in compression across the grain: 7.4 MPa; USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-3a, at the end of elastic behaviour
@@ -94,7 +106,7 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - dry, shrinkage from green to 12% moisture, across the rings: 3 per cent; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - dry, MISSING: Poisson's ratio, stretch at breaking
 - wet, stiffness: 8600 MPa; USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-3a
-- wet, strength in tension: 57 MPa; ASSUMED: its strength in bending, which is on the safe side for clear timber along the grain
+- wet, strength in tension: 102.6 MPa (70.794 to 151.848); ASSUMED: 1.80 times its strength in bending when green: the average of 24 species pulled apart green in the Wood Handbook of 1999, table 4-7, against table 4-3a, https://www.cedengineering.com/userfiles/Mechanical%20Properties%20of%20Wood.pdf; the least is 1.25 and the most 2.67
 - wet, strength in tension across the grain: 5.3 MPa; USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-3a
 - wet, strength in compression: 24.5 MPa; USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-3a
 - wet, strength in compression across the grain: 4.6 MPa; USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-3a, at the end of elastic behaviour
@@ -107,7 +119,7 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 
 - dry, density: 530 kg/m3; WoodSolutions, Forest and Wood Products Australia, https://www.woodsolutions.com.au/wood-species/pine-hoop (the page gives no units: MPa, GPa and kN taken)
 - dry, stiffness: 13000 MPa; WoodSolutions, Forest and Wood Products Australia, https://www.woodsolutions.com.au/wood-species/pine-hoop (the page gives no units: MPa, GPa and kN taken)
-- dry, strength in tension: 90 MPa; ASSUMED: its strength in bending, which is on the safe side for clear timber along the grain
+- dry, strength in tension: 97.632 MPa (67.3661 to 144.4954); ASSUMED: 1.80 times its strength in bending when green: the average of 24 species pulled apart green in the Wood Handbook of 1999, table 4-7, against table 4-3a, https://www.cedengineering.com/userfiles/Mechanical%20Properties%20of%20Wood.pdf; the least is 1.25 and the most 2.67; and an eighth more dry
 - dry, strength in tension across the grain: 2.615 MPa; ASSUMED: by its density: the fit to tested softwoods in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-11a
 - dry, strength in compression: 49 MPa; WoodSolutions, Forest and Wood Products Australia, https://www.woodsolutions.com.au/wood-species/pine-hoop (the page gives no units: MPa, GPa and kN taken)
 - dry, strength in compression across the grain: 5.0971 MPa; ASSUMED: by its density: the fit to tested softwoods in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-11a
@@ -122,7 +134,7 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - dry, MISSING: stiffness across the grain, Poisson's ratio, stretch at breaking, shrinkage from green to 12% moisture, round the rings, shrinkage from green to 12% moisture, across the rings
 - wet, density: 800 kg/m3; WoodSolutions, Forest and Wood Products Australia, https://www.woodsolutions.com.au/wood-species/pine-hoop (the page gives no units: MPa, GPa and kN taken)
 - wet, stiffness: 10000 MPa; WoodSolutions, Forest and Wood Products Australia, https://www.woodsolutions.com.au/wood-species/pine-hoop (the page gives no units: MPa, GPa and kN taken)
-- wet, strength in tension: 48 MPa; ASSUMED: its strength in bending, which is on the safe side for clear timber along the grain
+- wet, strength in tension: 86.4 MPa (59.616 to 127.872); ASSUMED: 1.80 times its strength in bending when green: the average of 24 species pulled apart green in the Wood Handbook of 1999, table 4-7, against table 4-3a, https://www.cedengineering.com/userfiles/Mechanical%20Properties%20of%20Wood.pdf; the least is 1.25 and the most 2.67
 - wet, strength in tension across the grain: 2.0033 MPa; ASSUMED: by its density: the fit to tested softwoods in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-11a
 - wet, strength in compression: 26 MPa; WoodSolutions, Forest and Wood Products Australia, https://www.woodsolutions.com.au/wood-species/pine-hoop (the page gives no units: MPa, GPa and kN taken)
 - wet, strength in compression across the grain: 2.5068 MPa; ASSUMED: by its density: the fit to tested softwoods in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-11a
@@ -135,7 +147,7 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 
 - dry, density: 970 kg/m3; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf, whose scan reads 110 kN for the dry hardness, taken as 11.0
 - dry, stiffness: 23000 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf, whose scan reads 110 kN for the dry hardness, taken as 11.0
-- dry, strength in tension: 150 MPa; ASSUMED: its strength in bending, which is on the safe side for clear timber along the grain
+- dry, strength in tension: 235.224 MPa (162.3046 to 348.1315); ASSUMED: 1.80 times its strength in bending when green: the average of 24 species pulled apart green in the Wood Handbook of 1999, table 4-7, against table 4-3a, https://www.cedengineering.com/userfiles/Mechanical%20Properties%20of%20Wood.pdf; the least is 1.25 and the most 2.67; and a third more dry
 - dry, strength in tension across the grain: 8.378 MPa; ASSUMED: by its density: the fit to tested hardwoods in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-11a
 - dry, strength in compression: 75 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf, whose scan reads 110 kN for the dry hardness, taken as 11.0
 - dry, strength in compression across the grain: 15.9934 MPa; ASSUMED: by its density: the fit to tested hardwoods in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-11a
@@ -151,7 +163,7 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - dry, MISSING: stiffness across the grain, Poisson's ratio, stretch at breaking, thermal expansion across the grain
 - wet, density: 1150 kg/m3; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - wet, stiffness: 18000 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
-- wet, strength in tension: 99 MPa; ASSUMED: its strength in bending, which is on the safe side for clear timber along the grain
+- wet, strength in tension: 178.2 MPa (122.958 to 263.736); ASSUMED: 1.80 times its strength in bending when green: the average of 24 species pulled apart green in the Wood Handbook of 1999, table 4-7, against table 4-3a, https://www.cedengineering.com/userfiles/Mechanical%20Properties%20of%20Wood.pdf; the least is 1.25 and the most 2.67
 - wet, strength in tension across the grain: 7.2257 MPa; ASSUMED: by its density: the fit to tested hardwoods in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-11a
 - wet, strength in compression: 50 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - wet, strength in compression across the grain: 9.4048 MPa; ASSUMED: by its density: the fit to tested hardwoods in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-11a
@@ -164,7 +176,7 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 
 - dry, density: 910 kg/m3; WoodSolutions, Forest and Wood Products Australia, https://www.woodsolutions.com.au/wood-species/gum-river-red (the page gives no units: MPa, GPa and kN taken)
 - dry, stiffness: 11000 MPa; WoodSolutions, Forest and Wood Products Australia, https://www.woodsolutions.com.au/wood-species/gum-river-red (the page gives no units: MPa, GPa and kN taken)
-- dry, strength in tension: 101 MPa; ASSUMED: its strength in bending, which is on the safe side for clear timber along the grain
+- dry, strength in tension: 152.064 MPa (104.9242 to 225.0547); ASSUMED: 1.80 times its strength in bending when green: the average of 24 species pulled apart green in the Wood Handbook of 1999, table 4-7, against table 4-3a, https://www.cedengineering.com/userfiles/Mechanical%20Properties%20of%20Wood.pdf; the least is 1.25 and the most 2.67; and a third more dry
 - dry, strength in tension across the grain: 7.7107 MPa; ASSUMED: by its density: the fit to tested hardwoods in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-11a
 - dry, strength in compression: 55 MPa; WoodSolutions, Forest and Wood Products Australia, https://www.woodsolutions.com.au/wood-species/gum-river-red (the page gives no units: MPa, GPa and kN taken)
 - dry, strength in compression across the grain: 13.9954 MPa; ASSUMED: by its density: the fit to tested hardwoods in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-11a
@@ -178,7 +190,7 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - dry, MISSING: stiffness across the grain, Poisson's ratio, stretch at breaking, thermal expansion across the grain, shrinkage from green to 12% moisture, round the rings, shrinkage from green to 12% moisture, across the rings
 - wet, density: 1140 kg/m3; WoodSolutions, Forest and Wood Products Australia, https://www.woodsolutions.com.au/wood-species/gum-river-red (the page gives no units: MPa, GPa and kN taken)
 - wet, stiffness: 8000 MPa; WoodSolutions, Forest and Wood Products Australia, https://www.woodsolutions.com.au/wood-species/gum-river-red (the page gives no units: MPa, GPa and kN taken)
-- wet, strength in tension: 64 MPa; ASSUMED: its strength in bending, which is on the safe side for clear timber along the grain
+- wet, strength in tension: 115.2 MPa (79.488 to 170.496); ASSUMED: 1.80 times its strength in bending when green: the average of 24 species pulled apart green in the Wood Handbook of 1999, table 4-7, against table 4-3a, https://www.cedengineering.com/userfiles/Mechanical%20Properties%20of%20Wood.pdf; the least is 1.25 and the most 2.67
 - wet, strength in tension across the grain: 6.6889 MPa; ASSUMED: by its density: the fit to tested hardwoods in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-11a
 - wet, strength in compression: 33 MPa; WoodSolutions, Forest and Wood Products Australia, https://www.woodsolutions.com.au/wood-species/gum-river-red (the page gives no units: MPa, GPa and kN taken)
 - wet, strength in compression across the grain: 8.1785 MPa; ASSUMED: by its density: the fit to tested hardwoods in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-11a
@@ -192,7 +204,7 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - dry, density: 530 kg/m3; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf, Douglas fir
 - dry, stiffness: 13000 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf, Douglas fir
 - dry, stiffness across the grain: 767 MPa (650 to 884); USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-1, 0.050 and 0.068 of its stiffness along the grain (seen in a search extract)
-- dry, strength in tension: 90 MPa; ASSUMED: its strength in bending, which is on the safe side for clear timber along the grain
+- dry, strength in tension: 113.904 MPa (78.5938 to 168.5779); ASSUMED: 1.80 times its strength in bending when green: the average of 24 species pulled apart green in the Wood Handbook of 1999, table 4-7, against table 4-3a, https://www.cedengineering.com/userfiles/Mechanical%20Properties%20of%20Wood.pdf; the least is 1.25 and the most 2.67; and an eighth more dry
 - dry, strength in tension across the grain: 2.3 MPa; USDA Forest Products Laboratory, Wood Handbook FPL-GTR-113, 1999, chapter 4, as kept by https://www.cedengineering.com/userfiles/Mechanical%20Properties%20of%20Wood.pdf, table 4-3a
 - dry, strength in compression: 55 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf, Douglas fir
 - dry, strength in compression across the grain: 5.5 MPa; USDA Forest Products Laboratory, Wood Handbook FPL-GTR-113, 1999, chapter 4, as kept by https://www.cedengineering.com/userfiles/Mechanical%20Properties%20of%20Wood.pdf, table 4-3a
@@ -209,7 +221,7 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - dry, MISSING: Poisson's ratio, stretch at breaking
 - wet, density: 650 kg/m3; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf, Douglas fir
 - wet, stiffness: 12000 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf, Douglas fir
-- wet, strength in tension: 56 MPa; ASSUMED: its strength in bending, which is on the safe side for clear timber along the grain
+- wet, strength in tension: 100.8 MPa (69.552 to 149.184); ASSUMED: 1.80 times its strength in bending when green: the average of 24 species pulled apart green in the Wood Handbook of 1999, table 4-7, against table 4-3a, https://www.cedengineering.com/userfiles/Mechanical%20Properties%20of%20Wood.pdf; the least is 1.25 and the most 2.67
 - wet, strength in tension across the grain: 2.1 MPa; USDA Forest Products Laboratory, Wood Handbook FPL-GTR-113, 1999, chapter 4, as kept by https://www.cedengineering.com/userfiles/Mechanical%20Properties%20of%20Wood.pdf, table 4-3a
 - wet, strength in compression: 26 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf, Douglas fir
 - wet, strength in compression across the grain: 2.6 MPa; USDA Forest Products Laboratory, Wood Handbook FPL-GTR-113, 1999, chapter 4, as kept by https://www.cedengineering.com/userfiles/Mechanical%20Properties%20of%20Wood.pdf, table 4-3a
@@ -237,7 +249,7 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - dry, MISSING: stiffness across the grain, Poisson's ratio, stretch at breaking, shrinkage from green to 12% moisture, round the rings, shrinkage from green to 12% moisture, across the rings
 - wet, density: 625 kg/m3; McLean, Wood properties and uses of Scots pine in Britain, Forest Research, 2019, tables 2.4 and 2.6, after Lavers 2002, https://cdn.forestresearch.gov.uk/2019/03/fcrp029_yfdfino.pdf, at 50% moisture
 - wet, stiffness: 7310 MPa; McLean, Wood properties and uses of Scots pine in Britain, Forest Research, 2019, tables 2.4 and 2.6, after Lavers 2002, https://cdn.forestresearch.gov.uk/2019/03/fcrp029_yfdfino.pdf
-- wet, strength in tension: 46.2 MPa; ASSUMED: its strength in bending, which is on the safe side for clear timber along the grain
+- wet, strength in tension: 83.16 MPa (57.3804 to 123.0768); ASSUMED: 1.80 times its strength in bending when green: the average of 24 species pulled apart green in the Wood Handbook of 1999, table 4-7, against table 4-3a, https://www.cedengineering.com/userfiles/Mechanical%20Properties%20of%20Wood.pdf; the least is 1.25 and the most 2.67
 - wet, strength in tension across the grain: 1.9481 MPa; ASSUMED: by its density: the fit to tested softwoods in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-11a
 - wet, strength in compression: 21.9 MPa; McLean, Wood properties and uses of Scots pine in Britain, Forest Research, 2019, tables 2.4 and 2.6, after Lavers 2002, https://cdn.forestresearch.gov.uk/2019/03/fcrp029_yfdfino.pdf
 - wet, strength in compression across the grain: 2.3731 MPa; ASSUMED: by its density: the fit to tested softwoods in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-11a
@@ -432,12 +444,12 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - dry, density: 1744 kg/m3; Bompa and Elghazouli 2020, https://doi.org/10.1617/s11527-020-01493-w, a solid fired-clay facing brick (its first part was read, not its results), 17.1 kN/m3
 - dry, stiffness: 11850 MPa; ASSUMED: that of a stronger brick, 44.1 MPa: Strength Parameters of Clay Brick Walls, Materials 2021, https://www.ncbi.nlm.nih.gov/pmc/articles/PMC8585325/ (seen in a search extract)
 - dry, Poisson's ratio: 0.11 (ratio); ASSUMED: that of a stronger brick, 44.1 MPa: Strength Parameters of Clay Brick Walls, Materials 2021, https://www.ncbi.nlm.nih.gov/pmc/articles/PMC8585325/ (seen in a search extract)
-- dry, strength in tension: 2 MPa; ASSUMED: believed to be the figure in Cambridge University Engineering Department, Materials Data Book, which was not opened: to be checked
+- dry, strength in tension: 0.845 MPa (0.39 to 1.3); ASSUMED: 3 to 10% of its crushing strength, as Ancient Clay Bricks: Manufacture and Properties finds of old bricks, https://www.researchgate.net/publication/258419313 (seen in a search extract)
 - dry, strength in compression: 13 MPa; Bompa and Elghazouli 2020, https://doi.org/10.1617/s11527-020-01493-w, a solid fired-clay facing brick (its first part was read, not its results), its nominal class: a soft brick
 - dry, strength in bending: 3.2 MPa; ASSUMED: that of a stronger brick, 44.1 MPa: Strength Parameters of Clay Brick Walls, Materials 2021, https://www.ncbi.nlm.nih.gov/pmc/articles/PMC8585325/ (seen in a search extract)
 - dry, indentation hardness: 39 MPa; ASSUMED: three times the crushing strength: Tabor's rule for metals, doubtful for a porous brittle material
 - dry, fracture toughness: 1 MPa root m; ASSUMED: believed to be the figure in Cambridge University Engineering Department, Materials Data Book, which was not opened: to be checked
-- dry, thermal expansion: 6 millionths per K; ASSUMED: believed to be the figure in Cambridge University Engineering Department, Materials Data Book, which was not opened: to be checked
+- dry, thermal expansion: 7.2 millionths per K; Brick Industry Association, Technical Note 3A, brickwork, https://www.gobrick.com/media/file/TN_3A_Brick_Masonry_Material_Properties.pdf (seen in a search extract)
 - dry, thermal conductivity: 0.7 W/m K; ASSUMED: believed to be the figure in Cambridge University Engineering Department, Materials Data Book, which was not opened: to be checked
 - dry, specific heat: 840 J/kg K; The Engineering ToolBox, specific heats, https://www.engineeringtoolbox.com/specific-heat-capacity-d_391.html and https://www.engineeringtoolbox.com/specific-heat-solids-d_154.html (seen in a search extract)
 - dry, MISSING: strength in shear, stretch at breaking
@@ -481,7 +493,7 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - dry, indentation hardness: 90 MPa; ASSUMED: three times the crushing strength: Tabor's rule for metals, doubtful for a porous brittle material
 - dry, fracture toughness: 0.4 MPa root m; ASSUMED: believed to be the figure in EN 1992-1-1, concrete C30/37, which was not opened: to be checked
 - dry, thermal expansion: 10 millionths per K; Eurocode Applied, concrete to EN 1992-1-1, https://cdn.eurocodeapplied.com/design/en1992/concrete-design-properties (seen in a search extract)
-- dry, thermal conductivity: 1.7 W/m K; ASSUMED: believed to be the figure in EN 1992-1-1, concrete C30/37, which was not opened: to be checked
+- dry, thermal conductivity: 1.59 W/m K; Site Application of Thermally Conductive Concrete Pavement, 2025, ordinary concrete, https://www.ncbi.nlm.nih.gov/pmc/articles/PMC12346923/ (seen in a search extract)
 - dry, specific heat: 1850 J/kg K (1000 to 2700); TU Bergakademie Freiberg, Useful Numbers for Geotechnical Engineers, 2022, https://tu-freiberg.de/sites/default/files/2023-11/56%20Useful%20Numbers%20for%20Geotechnical%20Engineers%206.pdf, concrete
 - dry, MISSING: strength in shear, stretch at breaking
 
@@ -503,7 +515,7 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 ## rubber, rubber
 
 - dry, density: 930 kg/m3; ASSUMED: believed to be the figure in Cambridge University Engineering Department, Materials Data Book, natural rubber, which was not opened: to be checked
-- dry, stiffness: 2 MPa (1.5 to 2.5); ASSUMED: believed to be the figure in Cambridge University Engineering Department, Materials Data Book, natural rubber, which was not opened: to be checked
+- dry, stiffness: 1.9 MPa; Lindley, Engineering Design with Natural Rubber, 1978, soft gum rubber, https://www.scribd.com/document/521980285/ (seen in a search extract)
 - dry, Poisson's ratio: 0.499 (ratio); ASSUMED: believed to be the figure in Cambridge University Engineering Department, Materials Data Book, natural rubber, which was not opened: to be checked
 - dry, strength in tension: 21.6 MPa; Scientific Reports 6, 22810, 2016, table 2, natural rubber, https://pmc.ncbi.nlm.nih.gov/articles/PMC4780003/table/t2 (seen in a search extract)
 - dry, fracture toughness: 0.2 MPa root m (0.15 to 0.25); ASSUMED: believed to be the figure in Cambridge University Engineering Department, Materials Data Book, natural rubber, which was not opened: to be checked
@@ -606,7 +618,7 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 
 - dry, density: 900 kg/m3; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - dry, stiffness: 19000 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
-- dry, strength in tension: 132 MPa; ASSUMED: its strength in bending, which is on the safe side for clear timber along the grain
+- dry, strength in tension: 173.448 MPa (119.6791 to 256.703); ASSUMED: 1.80 times its strength in bending when green: the average of 24 species pulled apart green in the Wood Handbook of 1999, table 4-7, against table 4-3a, https://www.cedengineering.com/userfiles/Mechanical%20Properties%20of%20Wood.pdf; the least is 1.25 and the most 2.67; and a third more dry
 - dry, strength in tension across the grain: 7.6007 MPa; ASSUMED: by its density: the fit to tested hardwoods in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-11a
 - dry, strength in compression: 72 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - dry, strength in compression across the grain: 13.6759 MPa; ASSUMED: by its density: the fit to tested hardwoods in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-11a
@@ -622,7 +634,7 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - dry, MISSING: stiffness across the grain, Poisson's ratio, stretch at breaking, thermal expansion across the grain
 - wet, density: 1200 kg/m3; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - wet, stiffness: 14000 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
-- wet, strength in tension: 73 MPa; ASSUMED: its strength in bending, which is on the safe side for clear timber along the grain
+- wet, strength in tension: 131.4 MPa (90.666 to 194.472); ASSUMED: 1.80 times its strength in bending when green: the average of 24 species pulled apart green in the Wood Handbook of 1999, table 4-7, against table 4-3a, https://www.cedengineering.com/userfiles/Mechanical%20Properties%20of%20Wood.pdf; the least is 1.25 and the most 2.67
 - wet, strength in tension across the grain: 6.5998 MPa; ASSUMED: by its density: the fit to tested hardwoods in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-11a
 - wet, strength in compression: 36 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - wet, strength in compression across the grain: 7.9823 MPa; ASSUMED: by its density: the fit to tested hardwoods in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-11a
@@ -633,24 +645,26 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 
 ## regrowth jarrah, timber
 
+- dry, strength in tension: 192.9312 MPa (133.1225 to 285.5382); ASSUMED: 1.80 times its strength in bending when green: the average of 24 species pulled apart green in the Wood Handbook of 1999, table 4-7, against table 4-3a, https://www.cedengineering.com/userfiles/Mechanical%20Properties%20of%20Wood.pdf; the least is 1.25 and the most 2.67; and a third more dry
 - dry, fracture toughness: 0.385 MPa root m (0.22 to 0.55); USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), the range of all species tested, for a crack along the grain
 - dry, thermal expansion: 3.8 millionths per K (3.1 to 4.5); USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy)
 - dry, specific heat: 1237 J/kg K; USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy), its formula, oven dry at 20 degrees; seams.cap's damp_heat has it damp
-- dry, MISSING: density, stiffness, stiffness across the grain, Poisson's ratio, strength in tension, strength in tension across the grain, strength in compression, strength in compression across the grain, strength in shear, strength in bending, Janka hardness, stretch at breaking, thermal expansion across the grain, thermal conductivity, shrinkage from green to 12% moisture, round the rings, shrinkage from green to 12% moisture, across the rings
+- dry, MISSING: density, stiffness, stiffness across the grain, Poisson's ratio, strength in tension across the grain, strength in compression, strength in compression across the grain, strength in shear, strength in bending, Janka hardness, stretch at breaking, thermal expansion across the grain, thermal conductivity, shrinkage from green to 12% moisture, round the rings, shrinkage from green to 12% moisture, across the rings
 - wet, stiffness: 13500 MPa (11596.5 to 15403.5); Siemon, Strength properties of regrowth jarrah, karri and marri, W. Australia, 1992, table 1, https://library.dbca.wa.gov.au/static/Journals/080084/080084-34.pdf (seen in a search extract)
-- wet, strength in tension: 81.2 MPa; ASSUMED: its strength in bending, which is on the safe side for clear timber along the grain
+- wet, strength in tension: 146.16 MPa (100.8504 to 216.3168); ASSUMED: 1.80 times its strength in bending when green: the average of 24 species pulled apart green in the Wood Handbook of 1999, table 4-7, against table 4-3a, https://www.cedengineering.com/userfiles/Mechanical%20Properties%20of%20Wood.pdf; the least is 1.25 and the most 2.67
 - wet, strength in compression: 40.1 MPa (35.4885 to 44.7115); Siemon, Strength properties of regrowth jarrah, karri and marri, W. Australia, 1992, table 1, https://library.dbca.wa.gov.au/static/Journals/080084/080084-34.pdf (seen in a search extract)
 - wet, strength in bending: 81.2 MPa (73.8108 to 88.5892); Siemon, Strength properties of regrowth jarrah, karri and marri, W. Australia, 1992, table 1, https://library.dbca.wa.gov.au/static/Journals/080084/080084-34.pdf (seen in a search extract)
 - wet, MISSING: density, stiffness across the grain, Poisson's ratio, strength in tension across the grain, strength in compression across the grain, strength in shear, Janka hardness, fracture toughness, stretch at breaking, thermal expansion, thermal expansion across the grain, thermal conductivity, specific heat, shrinkage from green to 12% moisture, round the rings, shrinkage from green to 12% moisture, across the rings
 
 ## regrowth karri, timber
 
+- dry, strength in tension: 200.772 MPa (138.5327 to 297.1426); ASSUMED: 1.80 times its strength in bending when green: the average of 24 species pulled apart green in the Wood Handbook of 1999, table 4-7, against table 4-3a, https://www.cedengineering.com/userfiles/Mechanical%20Properties%20of%20Wood.pdf; the least is 1.25 and the most 2.67; and a third more dry
 - dry, fracture toughness: 0.385 MPa root m (0.22 to 0.55); USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), the range of all species tested, for a crack along the grain
 - dry, thermal expansion: 3.8 millionths per K (3.1 to 4.5); USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy)
 - dry, specific heat: 1237 J/kg K; USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy), its formula, oven dry at 20 degrees; seams.cap's damp_heat has it damp
-- dry, MISSING: density, stiffness, stiffness across the grain, Poisson's ratio, strength in tension, strength in tension across the grain, strength in compression, strength in compression across the grain, strength in shear, strength in bending, Janka hardness, stretch at breaking, thermal expansion across the grain, thermal conductivity, shrinkage from green to 12% moisture, round the rings, shrinkage from green to 12% moisture, across the rings
+- dry, MISSING: density, stiffness, stiffness across the grain, Poisson's ratio, strength in tension across the grain, strength in compression, strength in compression across the grain, strength in shear, strength in bending, Janka hardness, stretch at breaking, thermal expansion across the grain, thermal conductivity, shrinkage from green to 12% moisture, round the rings, shrinkage from green to 12% moisture, across the rings
 - wet, stiffness: 15400 MPa (13197.8 to 17602.2); Siemon, Strength properties of regrowth jarrah, karri and marri, W. Australia, 1992, table 1, https://library.dbca.wa.gov.au/static/Journals/080084/080084-34.pdf (seen in a search extract)
-- wet, strength in tension: 84.5 MPa; ASSUMED: its strength in bending, which is on the safe side for clear timber along the grain
+- wet, strength in tension: 152.1 MPa (104.949 to 225.108); ASSUMED: 1.80 times its strength in bending when green: the average of 24 species pulled apart green in the Wood Handbook of 1999, table 4-7, against table 4-3a, https://www.cedengineering.com/userfiles/Mechanical%20Properties%20of%20Wood.pdf; the least is 1.25 and the most 2.67
 - wet, strength in compression: 37.7 MPa (34.4955 to 40.9045); Siemon, Strength properties of regrowth jarrah, karri and marri, W. Australia, 1992, table 1, https://library.dbca.wa.gov.au/static/Journals/080084/080084-34.pdf (seen in a search extract)
 - wet, strength in bending: 84.5 MPa (76.8105 to 92.1895); Siemon, Strength properties of regrowth jarrah, karri and marri, W. Australia, 1992, table 1, https://library.dbca.wa.gov.au/static/Journals/080084/080084-34.pdf (seen in a search extract)
 - wet, MISSING: density, stiffness across the grain, Poisson's ratio, strength in tension across the grain, strength in compression across the grain, strength in shear, Janka hardness, fracture toughness, stretch at breaking, thermal expansion, thermal expansion across the grain, thermal conductivity, specific heat, shrinkage from green to 12% moisture, round the rings, shrinkage from green to 12% moisture, across the rings
@@ -659,7 +673,7 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 
 - dry, density: 850 kg/m3; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - dry, stiffness: 17000 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
-- dry, strength in tension: 125 MPa; ASSUMED: its strength in bending, which is on the safe side for clear timber along the grain
+- dry, strength in tension: 185.328 MPa (127.8763 to 274.2854); ASSUMED: 1.80 times its strength in bending when green: the average of 24 species pulled apart green in the Wood Handbook of 1999, table 4-7, against table 4-3a, https://www.cedengineering.com/userfiles/Mechanical%20Properties%20of%20Wood.pdf; the least is 1.25 and the most 2.67; and a third more dry
 - dry, strength in tension across the grain: 7.0564 MPa; ASSUMED: by its density: the fit to tested hardwoods in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-11a
 - dry, strength in compression: 66 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - dry, strength in compression across the grain: 12.1359 MPa; ASSUMED: by its density: the fit to tested hardwoods in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-11a
@@ -675,7 +689,7 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - dry, shrinkage from green to 12% moisture, across the rings: 3.5 per cent; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - dry, MISSING: stiffness across the grain, Poisson's ratio, stretch at breaking
 - wet, stiffness: 14000 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
-- wet, strength in tension: 78 MPa; ASSUMED: its strength in bending, which is on the safe side for clear timber along the grain
+- wet, strength in tension: 140.4 MPa (96.876 to 207.792); ASSUMED: 1.80 times its strength in bending when green: the average of 24 species pulled apart green in the Wood Handbook of 1999, table 4-7, against table 4-3a, https://www.cedengineering.com/userfiles/Mechanical%20Properties%20of%20Wood.pdf; the least is 1.25 and the most 2.67
 - wet, strength in tension across the grain: 6.1557 MPa; ASSUMED: by its density: the fit to tested hardwoods in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-11a
 - wet, strength in compression: 41 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - wet, strength in compression across the grain: 7.0366 MPa; ASSUMED: by its density: the fit to tested hardwoods in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-11a
@@ -688,7 +702,7 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 
 - dry, density: 850 kg/m3; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - dry, stiffness: 13000 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
-- dry, strength in tension: 99 MPa; ASSUMED: its strength in bending, which is on the safe side for clear timber along the grain
+- dry, strength in tension: 156.816 MPa (108.203 to 232.0877); ASSUMED: 1.80 times its strength in bending when green: the average of 24 species pulled apart green in the Wood Handbook of 1999, table 4-7, against table 4-3a, https://www.cedengineering.com/userfiles/Mechanical%20Properties%20of%20Wood.pdf; the least is 1.25 and the most 2.67; and a third more dry
 - dry, strength in tension across the grain: 7.0564 MPa; ASSUMED: by its density: the fit to tested hardwoods in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-11a
 - dry, strength in compression: 65 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - dry, strength in compression across the grain: 12.1359 MPa; ASSUMED: by its density: the fit to tested hardwoods in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-11a
@@ -705,7 +719,7 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - dry, MISSING: stiffness across the grain, Poisson's ratio, stretch at breaking
 - wet, density: 1120 kg/m3; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - wet, stiffness: 12000 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
-- wet, strength in tension: 66 MPa; ASSUMED: its strength in bending, which is on the safe side for clear timber along the grain
+- wet, strength in tension: 118.8 MPa (81.972 to 175.824); ASSUMED: 1.80 times its strength in bending when green: the average of 24 species pulled apart green in the Wood Handbook of 1999, table 4-7, against table 4-3a, https://www.cedengineering.com/userfiles/Mechanical%20Properties%20of%20Wood.pdf; the least is 1.25 and the most 2.67
 - wet, strength in tension across the grain: 6.1557 MPa; ASSUMED: by its density: the fit to tested hardwoods in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-11a
 - wet, strength in compression: 37 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - wet, strength in compression across the grain: 7.0366 MPa; ASSUMED: by its density: the fit to tested hardwoods in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-11a
@@ -718,7 +732,7 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 
 - dry, density: 1100 kg/m3; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - dry, stiffness: 17000 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
-- dry, strength in tension: 142 MPa; ASSUMED: its strength in bending, which is on the safe side for clear timber along the grain
+- dry, strength in tension: 239.976 MPa (165.5834 to 355.1645); ASSUMED: 1.80 times its strength in bending when green: the average of 24 species pulled apart green in the Wood Handbook of 1999, table 4-7, against table 4-3a, https://www.cedengineering.com/userfiles/Mechanical%20Properties%20of%20Wood.pdf; the least is 1.25 and the most 2.67; and a third more dry
 - dry, strength in compression: 82 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - dry, strength in compression across the grain: 11.8285 MPa; ASSUMED: white oak's published ratio, 0.144 of the strength along the grain, dry
 - dry, strength in bending: 142 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
@@ -732,7 +746,7 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - dry, MISSING: stiffness across the grain, Poisson's ratio, strength in tension across the grain, strength in shear, stretch at breaking, thermal expansion across the grain
 - wet, density: 1280 kg/m3; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - wet, stiffness: 14000 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
-- wet, strength in tension: 101 MPa; ASSUMED: its strength in bending, which is on the safe side for clear timber along the grain
+- wet, strength in tension: 181.8 MPa (125.442 to 269.064); ASSUMED: 1.80 times its strength in bending when green: the average of 24 species pulled apart green in the Wood Handbook of 1999, table 4-7, against table 4-3a, https://www.cedengineering.com/userfiles/Mechanical%20Properties%20of%20Wood.pdf; the least is 1.25 and the most 2.67
 - wet, strength in compression: 55 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - wet, strength in compression across the grain: 10.3265 MPa; ASSUMED: white oak's published ratio, 0.188 of the strength along the grain, green
 - wet, strength in bending: 101 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
@@ -743,7 +757,7 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 
 - dry, density: 980 kg/m3; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - dry, stiffness: 19000 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
-- dry, strength in tension: 179 MPa; ASSUMED: its strength in bending, which is on the safe side for clear timber along the grain
+- dry, strength in tension: 268.488 MPa (185.2567 to 397.3622); ASSUMED: 1.80 times its strength in bending when green: the average of 24 species pulled apart green in the Wood Handbook of 1999, table 4-7, against table 4-3a, https://www.cedengineering.com/userfiles/Mechanical%20Properties%20of%20Wood.pdf; the least is 1.25 and the most 2.67; and a third more dry
 - dry, strength in tension across the grain: 8.4905 MPa; ASSUMED: by its density: the fit to tested hardwoods in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-11a
 - dry, strength in compression: 94 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - dry, strength in compression across the grain: 16.3399 MPa; ASSUMED: by its density: the fit to tested hardwoods in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-11a
@@ -759,7 +773,7 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - dry, MISSING: stiffness across the grain, Poisson's ratio, stretch at breaking, thermal expansion across the grain
 - wet, density: 1120 kg/m3; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - wet, stiffness: 15000 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
-- wet, strength in tension: 113 MPa; ASSUMED: its strength in bending, which is on the safe side for clear timber along the grain
+- wet, strength in tension: 203.4 MPa (140.346 to 301.032); ASSUMED: 1.80 times its strength in bending when green: the average of 24 species pulled apart green in the Wood Handbook of 1999, table 4-7, against table 4-3a, https://www.cedengineering.com/userfiles/Mechanical%20Properties%20of%20Wood.pdf; the least is 1.25 and the most 2.67
 - wet, strength in tension across the grain: 7.3154 MPa; ASSUMED: by its density: the fit to tested hardwoods in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-11a
 - wet, strength in compression: 53 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - wet, strength in compression across the grain: 9.6173 MPa; ASSUMED: by its density: the fit to tested hardwoods in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-11a
@@ -772,7 +786,7 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 
 - dry, density: 1030 kg/m3; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - dry, stiffness: 16000 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
-- dry, strength in tension: 125 MPa; ASSUMED: its strength in bending, which is on the safe side for clear timber along the grain
+- dry, strength in tension: 192.456 MPa (132.7946 to 284.8349); ASSUMED: 1.80 times its strength in bending when green: the average of 24 species pulled apart green in the Wood Handbook of 1999, table 4-7, against table 4-3a, https://www.cedengineering.com/userfiles/Mechanical%20Properties%20of%20Wood.pdf; the least is 1.25 and the most 2.67; and a third more dry
 - dry, strength in compression: 72 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - dry, strength in compression across the grain: 10.386 MPa; ASSUMED: white oak's published ratio, 0.144 of the strength along the grain, dry
 - dry, strength in bending: 125 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
@@ -786,7 +800,7 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - dry, MISSING: stiffness across the grain, Poisson's ratio, strength in tension across the grain, strength in shear, stretch at breaking, thermal expansion across the grain
 - wet, density: 1250 kg/m3; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - wet, stiffness: 12000 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
-- wet, strength in tension: 81 MPa; ASSUMED: its strength in bending, which is on the safe side for clear timber along the grain
+- wet, strength in tension: 145.8 MPa (100.602 to 215.784); ASSUMED: 1.80 times its strength in bending when green: the average of 24 species pulled apart green in the Wood Handbook of 1999, table 4-7, against table 4-3a, https://www.cedengineering.com/userfiles/Mechanical%20Properties%20of%20Wood.pdf; the least is 1.25 and the most 2.67
 - wet, strength in compression: 46 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - wet, strength in compression across the grain: 8.6367 MPa; ASSUMED: white oak's published ratio, 0.188 of the strength along the grain, green
 - wet, strength in bending: 81 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
@@ -797,7 +811,7 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 
 - dry, density: 680 kg/m3; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - dry, stiffness: 16000 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
-- dry, strength in tension: 110 MPa; ASSUMED: its strength in bending, which is on the safe side for clear timber along the grain
+- dry, strength in tension: 149.688 MPa (103.2847 to 221.5382); ASSUMED: 1.80 times its strength in bending when green: the average of 24 species pulled apart green in the Wood Handbook of 1999, table 4-7, against table 4-3a, https://www.cedengineering.com/userfiles/Mechanical%20Properties%20of%20Wood.pdf; the least is 1.25 and the most 2.67; and a third more dry
 - dry, strength in tension across the grain: 5.2796 MPa; ASSUMED: by its density: the fit to tested hardwoods in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-11a
 - dry, strength in compression: 63 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - dry, strength in compression across the grain: 7.6126 MPa; ASSUMED: by its density: the fit to tested hardwoods in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-11a
@@ -814,7 +828,7 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - dry, MISSING: stiffness across the grain, Poisson's ratio, stretch at breaking
 - wet, density: 1030 kg/m3; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - wet, stiffness: 13000 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
-- wet, strength in tension: 63 MPa; ASSUMED: its strength in bending, which is on the safe side for clear timber along the grain
+- wet, strength in tension: 113.4 MPa (78.246 to 167.832); ASSUMED: 1.80 times its strength in bending when green: the average of 24 species pulled apart green in the Wood Handbook of 1999, table 4-7, against table 4-3a, https://www.cedengineering.com/userfiles/Mechanical%20Properties%20of%20Wood.pdf; the least is 1.25 and the most 2.67
 - wet, strength in tension across the grain: 4.6716 MPa; ASSUMED: by its density: the fit to tested hardwoods in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-11a
 - wet, strength in compression: 30 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - wet, strength in compression across the grain: 4.2705 MPa; ASSUMED: by its density: the fit to tested hardwoods in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-11a
@@ -827,7 +841,7 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 
 - dry, density: 900 kg/m3; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf, the dry stiffness from an unclear scan
 - dry, stiffness: 20000 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf, the dry stiffness from an unclear scan
-- dry, strength in tension: 146 MPa; ASSUMED: its strength in bending, which is on the safe side for clear timber along the grain
+- dry, strength in tension: 185.328 MPa (127.8763 to 274.2854); ASSUMED: 1.80 times its strength in bending when green: the average of 24 species pulled apart green in the Wood Handbook of 1999, table 4-7, against table 4-3a, https://www.cedengineering.com/userfiles/Mechanical%20Properties%20of%20Wood.pdf; the least is 1.25 and the most 2.67; and a third more dry
 - dry, strength in tension across the grain: 7.6007 MPa; ASSUMED: by its density: the fit to tested hardwoods in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-11a
 - dry, strength in compression: 93 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf, the dry stiffness from an unclear scan
 - dry, strength in compression across the grain: 13.6759 MPa; ASSUMED: by its density: the fit to tested hardwoods in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-11a
@@ -843,7 +857,7 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - dry, MISSING: stiffness across the grain, Poisson's ratio, stretch at breaking, thermal expansion across the grain
 - wet, density: 1150 kg/m3 (1100 to 1200); W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf, the dry stiffness from an unclear scan
 - wet, stiffness: 11000 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf, the dry stiffness from an unclear scan
-- wet, strength in tension: 78 MPa; ASSUMED: its strength in bending, which is on the safe side for clear timber along the grain
+- wet, strength in tension: 140.4 MPa (96.876 to 207.792); ASSUMED: 1.80 times its strength in bending when green: the average of 24 species pulled apart green in the Wood Handbook of 1999, table 4-7, against table 4-3a, https://www.cedengineering.com/userfiles/Mechanical%20Properties%20of%20Wood.pdf; the least is 1.25 and the most 2.67
 - wet, strength in tension across the grain: 6.5998 MPa; ASSUMED: by its density: the fit to tested hardwoods in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-11a
 - wet, strength in compression: 40 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf, the dry stiffness from an unclear scan
 - wet, strength in compression across the grain: 7.9823 MPa; ASSUMED: by its density: the fit to tested hardwoods in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-11a
@@ -856,7 +870,7 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 
 - dry, density: 870 kg/m3; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - dry, stiffness: 17000 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
-- dry, strength in tension: 132 MPa; ASSUMED: its strength in bending, which is on the safe side for clear timber along the grain
+- dry, strength in tension: 213.84 MPa (147.5496 to 316.4832); ASSUMED: 1.80 times its strength in bending when green: the average of 24 species pulled apart green in the Wood Handbook of 1999, table 4-7, against table 4-3a, https://www.cedengineering.com/userfiles/Mechanical%20Properties%20of%20Wood.pdf; the least is 1.25 and the most 2.67; and a third more dry
 - dry, strength in tension across the grain: 7.273 MPa; ASSUMED: by its density: the fit to tested hardwoods in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-11a
 - dry, strength in compression: 72 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - dry, strength in compression across the grain: 12.7404 MPa; ASSUMED: by its density: the fit to tested hardwoods in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-11a
@@ -873,7 +887,7 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - dry, MISSING: stiffness across the grain, Poisson's ratio, stretch at breaking
 - wet, density: 1100 kg/m3; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - wet, stiffness: 14000 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
-- wet, strength in tension: 90 MPa; ASSUMED: its strength in bending, which is on the safe side for clear timber along the grain
+- wet, strength in tension: 162 MPa (111.78 to 239.76); ASSUMED: 1.80 times its strength in bending when green: the average of 24 species pulled apart green in the Wood Handbook of 1999, table 4-7, against table 4-3a, https://www.cedengineering.com/userfiles/Mechanical%20Properties%20of%20Wood.pdf; the least is 1.25 and the most 2.67
 - wet, strength in tension across the grain: 6.333 MPa; ASSUMED: by its density: the fit to tested hardwoods in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-11a
 - wet, strength in compression: 44 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - wet, strength in compression across the grain: 7.4078 MPa; ASSUMED: by its density: the fit to tested hardwoods in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-11a
@@ -886,7 +900,7 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 
 - dry, density: 825 kg/m3; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - dry, stiffness: 18000 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
-- dry, strength in tension: 147 MPa; ASSUMED: its strength in bending, which is on the safe side for clear timber along the grain
+- dry, strength in tension: 244.728 MPa (168.8623 to 362.1974); ASSUMED: 1.80 times its strength in bending when green: the average of 24 species pulled apart green in the Wood Handbook of 1999, table 4-7, against table 4-3a, https://www.cedengineering.com/userfiles/Mechanical%20Properties%20of%20Wood.pdf; the least is 1.25 and the most 2.67; and a third more dry
 - dry, strength in tension across the grain: 6.7878 MPa; ASSUMED: by its density: the fit to tested hardwoods in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-11a
 - dry, strength in compression: 81 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - dry, strength in compression across the grain: 11.4019 MPa; ASSUMED: by its density: the fit to tested hardwoods in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-11a
@@ -903,7 +917,7 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - dry, MISSING: stiffness across the grain, Poisson's ratio, stretch at breaking
 - wet, density: 1200 kg/m3; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - wet, stiffness: 15000 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
-- wet, strength in tension: 103 MPa; ASSUMED: its strength in bending, which is on the safe side for clear timber along the grain
+- wet, strength in tension: 185.4 MPa (127.926 to 274.392); ASSUMED: 1.80 times its strength in bending when green: the average of 24 species pulled apart green in the Wood Handbook of 1999, table 4-7, against table 4-3a, https://www.cedengineering.com/userfiles/Mechanical%20Properties%20of%20Wood.pdf; the least is 1.25 and the most 2.67
 - wet, strength in tension across the grain: 5.9348 MPa; ASSUMED: by its density: the fit to tested hardwoods in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-11a
 - wet, strength in compression: 55 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - wet, strength in compression across the grain: 6.5861 MPa; ASSUMED: by its density: the fit to tested hardwoods in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-11a
@@ -916,7 +930,7 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 
 - dry, density: 850 kg/m3; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - dry, stiffness: 18500 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
-- dry, strength in tension: 130 MPa; ASSUMED: its strength in bending, which is on the safe side for clear timber along the grain
+- dry, strength in tension: 204.336 MPa (140.9918 to 302.4173); ASSUMED: 1.80 times its strength in bending when green: the average of 24 species pulled apart green in the Wood Handbook of 1999, table 4-7, against table 4-3a, https://www.cedengineering.com/userfiles/Mechanical%20Properties%20of%20Wood.pdf; the least is 1.25 and the most 2.67; and a third more dry
 - dry, strength in tension across the grain: 7.0564 MPa; ASSUMED: by its density: the fit to tested hardwoods in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-11a
 - dry, strength in compression: 70 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - dry, strength in compression across the grain: 12.1359 MPa; ASSUMED: by its density: the fit to tested hardwoods in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-11a
@@ -932,7 +946,7 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - dry, MISSING: stiffness across the grain, Poisson's ratio, Janka hardness, stretch at breaking
 - wet, density: 1000 kg/m3; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - wet, stiffness: 14200 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
-- wet, strength in tension: 86 MPa; ASSUMED: its strength in bending, which is on the safe side for clear timber along the grain
+- wet, strength in tension: 154.8 MPa (106.812 to 229.104); ASSUMED: 1.80 times its strength in bending when green: the average of 24 species pulled apart green in the Wood Handbook of 1999, table 4-7, against table 4-3a, https://www.cedengineering.com/userfiles/Mechanical%20Properties%20of%20Wood.pdf; the least is 1.25 and the most 2.67
 - wet, strength in tension across the grain: 6.1557 MPa; ASSUMED: by its density: the fit to tested hardwoods in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-11a
 - wet, strength in compression: 43 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - wet, strength in compression across the grain: 7.0366 MPa; ASSUMED: by its density: the fit to tested hardwoods in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-11a
@@ -944,7 +958,7 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 
 - dry, density: 750 kg/m3; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - dry, stiffness: 14000 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
-- dry, strength in tension: 137 MPa; ASSUMED: its strength in bending, which is on the safe side for clear timber along the grain
+- dry, strength in tension: 194.832 MPa (134.4341 to 288.3514); ASSUMED: 1.80 times its strength in bending when green: the average of 24 species pulled apart green in the Wood Handbook of 1999, table 4-7, against table 4-3a, https://www.cedengineering.com/userfiles/Mechanical%20Properties%20of%20Wood.pdf; the least is 1.25 and the most 2.67; and a third more dry
 - dry, strength in tension across the grain: 5.9968 MPa; ASSUMED: by its density: the fit to tested hardwoods in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-11a
 - dry, strength in compression: 72 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - dry, strength in compression across the grain: 9.3426 MPa; ASSUMED: by its density: the fit to tested hardwoods in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-11a
@@ -961,7 +975,7 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - dry, MISSING: stiffness across the grain, Poisson's ratio, stretch at breaking
 - wet, density: 950 kg/m3; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - wet, stiffness: 12000 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
-- wet, strength in tension: 82 MPa; ASSUMED: its strength in bending, which is on the safe side for clear timber along the grain
+- wet, strength in tension: 147.6 MPa (101.844 to 218.448); ASSUMED: 1.80 times its strength in bending when green: the average of 24 species pulled apart green in the Wood Handbook of 1999, table 4-7, against table 4-3a, https://www.cedengineering.com/userfiles/Mechanical%20Properties%20of%20Wood.pdf; the least is 1.25 and the most 2.67
 - wet, strength in tension across the grain: 5.2771 MPa; ASSUMED: by its density: the fit to tested hardwoods in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-11a
 - wet, strength in compression: 39 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - wet, strength in compression across the grain: 5.3246 MPa; ASSUMED: by its density: the fit to tested hardwoods in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-11a
@@ -974,7 +988,7 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 
 - dry, density: 750 kg/m3; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - dry, stiffness: 14000 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
-- dry, strength in tension: 119 MPa; ASSUMED: its strength in bending, which is on the safe side for clear timber along the grain
+- dry, strength in tension: 194.832 MPa (134.4341 to 288.3514); ASSUMED: 1.80 times its strength in bending when green: the average of 24 species pulled apart green in the Wood Handbook of 1999, table 4-7, against table 4-3a, https://www.cedengineering.com/userfiles/Mechanical%20Properties%20of%20Wood.pdf; the least is 1.25 and the most 2.67; and a third more dry
 - dry, strength in tension across the grain: 5.9968 MPa; ASSUMED: by its density: the fit to tested hardwoods in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-11a
 - dry, strength in compression: 66 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - dry, strength in compression across the grain: 9.3426 MPa; ASSUMED: by its density: the fit to tested hardwoods in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-11a
@@ -990,7 +1004,7 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - dry, shrinkage from green to 12% moisture, across the rings: 3 per cent; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - dry, MISSING: stiffness across the grain, Poisson's ratio, stretch at breaking
 - wet, stiffness: 11000 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
-- wet, strength in tension: 82 MPa; ASSUMED: its strength in bending, which is on the safe side for clear timber along the grain
+- wet, strength in tension: 147.6 MPa (101.844 to 218.448); ASSUMED: 1.80 times its strength in bending when green: the average of 24 species pulled apart green in the Wood Handbook of 1999, table 4-7, against table 4-3a, https://www.cedengineering.com/userfiles/Mechanical%20Properties%20of%20Wood.pdf; the least is 1.25 and the most 2.67
 - wet, strength in tension across the grain: 5.2771 MPa; ASSUMED: by its density: the fit to tested hardwoods in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-11a
 - wet, strength in compression: 41 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - wet, strength in compression across the grain: 5.3246 MPa; ASSUMED: by its density: the fit to tested hardwoods in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-11a
@@ -1003,7 +1017,7 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 
 - dry, density: 680 kg/m3 (640 to 720); W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - dry, stiffness: 11000 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
-- dry, strength in tension: 92 MPa; ASSUMED: its strength in bending, which is on the safe side for clear timber along the grain
+- dry, strength in tension: 161.568 MPa (111.4819 to 239.1206); ASSUMED: 1.80 times its strength in bending when green: the average of 24 species pulled apart green in the Wood Handbook of 1999, table 4-7, against table 4-3a, https://www.cedengineering.com/userfiles/Mechanical%20Properties%20of%20Wood.pdf; the least is 1.25 and the most 2.67; and a third more dry
 - dry, strength in tension across the grain: 5.2796 MPa; ASSUMED: by its density: the fit to tested hardwoods in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-11a
 - dry, strength in compression: 53 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - dry, strength in compression across the grain: 7.6126 MPa; ASSUMED: by its density: the fit to tested hardwoods in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-11a
@@ -1018,7 +1032,7 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - dry, shrinkage from green to 12% moisture, across the rings: 2 per cent; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - dry, MISSING: stiffness across the grain, Poisson's ratio, Janka hardness, stretch at breaking
 - wet, stiffness: 9700 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
-- wet, strength in tension: 68 MPa; ASSUMED: its strength in bending, which is on the safe side for clear timber along the grain
+- wet, strength in tension: 122.4 MPa (84.456 to 181.152); ASSUMED: 1.80 times its strength in bending when green: the average of 24 species pulled apart green in the Wood Handbook of 1999, table 4-7, against table 4-3a, https://www.cedengineering.com/userfiles/Mechanical%20Properties%20of%20Wood.pdf; the least is 1.25 and the most 2.67
 - wet, strength in tension across the grain: 4.6716 MPa; ASSUMED: by its density: the fit to tested hardwoods in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-11a
 - wet, strength in compression: 34 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - wet, strength in compression across the grain: 4.2705 MPa; ASSUMED: by its density: the fit to tested hardwoods in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-11a
@@ -1031,7 +1045,7 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 
 - dry, density: 520 kg/m3 (400 to 640); W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - dry, stiffness: 11000 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
-- dry, strength in tension: 88 MPa; ASSUMED: its strength in bending, which is on the safe side for clear timber along the grain
+- dry, strength in tension: 149.688 MPa (103.2847 to 221.5382); ASSUMED: 1.80 times its strength in bending when green: the average of 24 species pulled apart green in the Wood Handbook of 1999, table 4-7, against table 4-3a, https://www.cedengineering.com/userfiles/Mechanical%20Properties%20of%20Wood.pdf; the least is 1.25 and the most 2.67; and a third more dry
 - dry, strength in tension across the grain: 3.7251 MPa; ASSUMED: by its density: the fit to tested hardwoods in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-11a
 - dry, strength in compression: 50 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - dry, strength in compression across the grain: 4.3455 MPa; ASSUMED: by its density: the fit to tested hardwoods in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-11a
@@ -1047,7 +1061,7 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - dry, shrinkage from green to 12% moisture, across the rings: 2.5 per cent; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - dry, MISSING: stiffness across the grain, Poisson's ratio, stretch at breaking
 - wet, stiffness: 9700 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
-- wet, strength in tension: 63 MPa; ASSUMED: its strength in bending, which is on the safe side for clear timber along the grain
+- wet, strength in tension: 113.4 MPa (78.246 to 167.832); ASSUMED: 1.80 times its strength in bending when green: the average of 24 species pulled apart green in the Wood Handbook of 1999, table 4-7, against table 4-3a, https://www.cedengineering.com/userfiles/Mechanical%20Properties%20of%20Wood.pdf; the least is 1.25 and the most 2.67
 - wet, strength in tension across the grain: 3.329 MPa; ASSUMED: by its density: the fit to tested hardwoods in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-11a
 - wet, strength in compression: 32 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - wet, strength in compression across the grain: 2.3125 MPa; ASSUMED: by its density: the fit to tested hardwoods in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-11a
@@ -1060,7 +1074,7 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 
 - dry, density: 650 kg/m3 (600 to 700); W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - dry, stiffness: 14650 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
-- dry, strength in tension: 103 MPa; ASSUMED: its strength in bending, which is on the safe side for clear timber along the grain
+- dry, strength in tension: 156.816 MPa (108.203 to 232.0877); ASSUMED: 1.80 times its strength in bending when green: the average of 24 species pulled apart green in the Wood Handbook of 1999, table 4-7, against table 4-3a, https://www.cedengineering.com/userfiles/Mechanical%20Properties%20of%20Wood.pdf; the least is 1.25 and the most 2.67; and a third more dry
 - dry, strength in tension across the grain: 4.9788 MPa; ASSUMED: by its density: the fit to tested hardwoods in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-11a
 - dry, strength in compression: 59 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - dry, strength in compression across the grain: 6.9275 MPa; ASSUMED: by its density: the fit to tested hardwoods in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-11a
@@ -1075,7 +1089,7 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - dry, shrinkage from green to 12% moisture, across the rings: 2.5 per cent; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - dry, MISSING: stiffness across the grain, Poisson's ratio, Janka hardness, stretch at breaking
 - wet, stiffness: 11775 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
-- wet, strength in tension: 66 MPa; ASSUMED: its strength in bending, which is on the safe side for clear timber along the grain
+- wet, strength in tension: 118.8 MPa (81.972 to 175.824); ASSUMED: 1.80 times its strength in bending when green: the average of 24 species pulled apart green in the Wood Handbook of 1999, table 4-7, against table 4-3a, https://www.cedengineering.com/userfiles/Mechanical%20Properties%20of%20Wood.pdf; the least is 1.25 and the most 2.67
 - wet, strength in tension across the grain: 4.4151 MPa; ASSUMED: by its density: the fit to tested hardwoods in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-11a
 - wet, strength in compression: 33 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - wet, strength in compression across the grain: 3.8554 MPa; ASSUMED: by its density: the fit to tested hardwoods in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-11a
@@ -1087,7 +1101,7 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 
 - dry, density: 650 kg/m3; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - dry, stiffness: 14000 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
-- dry, strength in tension: 134 MPa; ASSUMED: its strength in bending, which is on the safe side for clear timber along the grain
+- dry, strength in tension: 168.696 MPa (116.4002 to 249.6701); ASSUMED: 1.80 times its strength in bending when green: the average of 24 species pulled apart green in the Wood Handbook of 1999, table 4-7, against table 4-3a, https://www.cedengineering.com/userfiles/Mechanical%20Properties%20of%20Wood.pdf; the least is 1.25 and the most 2.67; and a third more dry
 - dry, strength in tension across the grain: 4.9788 MPa; ASSUMED: by its density: the fit to tested hardwoods in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-11a
 - dry, strength in compression: 72 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - dry, strength in compression across the grain: 6.9275 MPa; ASSUMED: by its density: the fit to tested hardwoods in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-11a
@@ -1103,7 +1117,7 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - dry, shrinkage from green to 12% moisture, across the rings: 2.4 per cent; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - dry, MISSING: stiffness across the grain, Poisson's ratio, stretch at breaking
 - wet, stiffness: 10000 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
-- wet, strength in tension: 71 MPa; ASSUMED: its strength in bending, which is on the safe side for clear timber along the grain
+- wet, strength in tension: 127.8 MPa (88.182 to 189.144); ASSUMED: 1.80 times its strength in bending when green: the average of 24 species pulled apart green in the Wood Handbook of 1999, table 4-7, against table 4-3a, https://www.cedengineering.com/userfiles/Mechanical%20Properties%20of%20Wood.pdf; the least is 1.25 and the most 2.67
 - wet, strength in tension across the grain: 4.4151 MPa; ASSUMED: by its density: the fit to tested hardwoods in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-11a
 - wet, strength in compression: 39 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - wet, strength in compression across the grain: 3.8554 MPa; ASSUMED: by its density: the fit to tested hardwoods in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-11a
@@ -1116,7 +1130,7 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 
 - dry, density: 465 kg/m3; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - dry, stiffness: 8100 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
-- dry, strength in tension: 50 MPa; ASSUMED: its strength in bending, which is on the safe side for clear timber along the grain
+- dry, strength in tension: 92.664 MPa (63.9382 to 137.1427); ASSUMED: 1.80 times its strength in bending when green: the average of 24 species pulled apart green in the Wood Handbook of 1999, table 4-7, against table 4-3a, https://www.cedengineering.com/userfiles/Mechanical%20Properties%20of%20Wood.pdf; the least is 1.25 and the most 2.67; and a third more dry
 - dry, strength in tension across the grain: 3.2213 MPa; ASSUMED: by its density: the fit to tested hardwoods in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-11a
 - dry, strength in compression: 27 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - dry, strength in compression across the grain: 3.44 MPa; ASSUMED: by its density: the fit to tested hardwoods in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-11a
@@ -1132,7 +1146,7 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - dry, shrinkage from green to 12% moisture, across the rings: 1.3 per cent; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - dry, MISSING: stiffness across the grain, Poisson's ratio, stretch at breaking
 - wet, stiffness: 8000 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
-- wet, strength in tension: 39 MPa; ASSUMED: its strength in bending, which is on the safe side for clear timber along the grain
+- wet, strength in tension: 70.2 MPa (48.438 to 103.896); ASSUMED: 1.80 times its strength in bending when green: the average of 24 species pulled apart green in the Wood Handbook of 1999, table 4-7, against table 4-3a, https://www.cedengineering.com/userfiles/Mechanical%20Properties%20of%20Wood.pdf; the least is 1.25 and the most 2.67
 - wet, strength in tension across the grain: 2.8849 MPa; ASSUMED: by its density: the fit to tested hardwoods in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-11a
 - wet, strength in compression: 21 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - wet, strength in compression across the grain: 1.7846 MPa; ASSUMED: by its density: the fit to tested hardwoods in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-11a
@@ -1145,7 +1159,7 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 
 - dry, density: 670 kg/m3; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - dry, stiffness: 10000 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
-- dry, strength in tension: 106 MPa; ASSUMED: its strength in bending, which is on the safe side for clear timber along the grain
+- dry, strength in tension: 199.584 MPa (137.713 to 295.3843); ASSUMED: 1.80 times its strength in bending when green: the average of 24 species pulled apart green in the Wood Handbook of 1999, table 4-7, against table 4-3a, https://www.cedengineering.com/userfiles/Mechanical%20Properties%20of%20Wood.pdf; the least is 1.25 and the most 2.67; and a third more dry
 - dry, strength in tension across the grain: 5.1789 MPa; ASSUMED: by its density: the fit to tested hardwoods in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-11a
 - dry, strength in compression: 60 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - dry, strength in compression across the grain: 7.3805 MPa; ASSUMED: by its density: the fit to tested hardwoods in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-11a
@@ -1161,7 +1175,7 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - dry, shrinkage from green to 12% moisture, across the rings: 1.5 per cent; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - dry, MISSING: stiffness across the grain, Poisson's ratio, stretch at breaking
 - wet, stiffness: 8800 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
-- wet, strength in tension: 84 MPa; ASSUMED: its strength in bending, which is on the safe side for clear timber along the grain
+- wet, strength in tension: 151.2 MPa (104.328 to 223.776); ASSUMED: 1.80 times its strength in bending when green: the average of 24 species pulled apart green in the Wood Handbook of 1999, table 4-7, against table 4-3a, https://www.cedengineering.com/userfiles/Mechanical%20Properties%20of%20Wood.pdf; the least is 1.25 and the most 2.67
 - wet, strength in tension across the grain: 4.5859 MPa; ASSUMED: by its density: the fit to tested hardwoods in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-11a
 - wet, strength in compression: 43 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - wet, strength in compression across the grain: 4.1297 MPa; ASSUMED: by its density: the fit to tested hardwoods in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-11a
@@ -1174,7 +1188,7 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 
 - dry, density: 660 kg/m3; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - dry, stiffness: 9400 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
-- dry, strength in tension: 90 MPa; ASSUMED: its strength in bending, which is on the safe side for clear timber along the grain
+- dry, strength in tension: 175.824 MPa (121.3186 to 260.2195); ASSUMED: 1.80 times its strength in bending when green: the average of 24 species pulled apart green in the Wood Handbook of 1999, table 4-7, against table 4-3a, https://www.cedengineering.com/userfiles/Mechanical%20Properties%20of%20Wood.pdf; the least is 1.25 and the most 2.67; and a third more dry
 - dry, strength in tension across the grain: 5.0786 MPa; ASSUMED: by its density: the fit to tested hardwoods in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-11a
 - dry, strength in compression: 55 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - dry, strength in compression across the grain: 7.1521 MPa; ASSUMED: by its density: the fit to tested hardwoods in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-11a
@@ -1190,7 +1204,7 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - dry, shrinkage from green to 12% moisture, across the rings: 1.5 per cent; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - dry, MISSING: stiffness across the grain, Poisson's ratio, stretch at breaking
 - wet, stiffness: 8300 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
-- wet, strength in tension: 74 MPa; ASSUMED: its strength in bending, which is on the safe side for clear timber along the grain
+- wet, strength in tension: 133.2 MPa (91.908 to 197.136); ASSUMED: 1.80 times its strength in bending when green: the average of 24 species pulled apart green in the Wood Handbook of 1999, table 4-7, against table 4-3a, https://www.cedengineering.com/userfiles/Mechanical%20Properties%20of%20Wood.pdf; the least is 1.25 and the most 2.67
 - wet, strength in tension across the grain: 4.5004 MPa; ASSUMED: by its density: the fit to tested hardwoods in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-11a
 - wet, strength in compression: 35 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - wet, strength in compression across the grain: 3.9913 MPa; ASSUMED: by its density: the fit to tested hardwoods in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-11a
@@ -1203,7 +1217,7 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 
 - dry, density: 570 kg/m3; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - dry, stiffness: 9200 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
-- dry, strength in tension: 76 MPa; ASSUMED: its strength in bending, which is on the safe side for clear timber along the grain
+- dry, strength in tension: 123.552 MPa (85.2509 to 182.857); ASSUMED: 1.80 times its strength in bending when green: the average of 24 species pulled apart green in the Wood Handbook of 1999, table 4-7, against table 4-3a, https://www.cedengineering.com/userfiles/Mechanical%20Properties%20of%20Wood.pdf; the least is 1.25 and the most 2.67; and a third more dry
 - dry, strength in tension across the grain: 4.1974 MPa; ASSUMED: by its density: the fit to tested hardwoods in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-11a
 - dry, strength in compression: 44 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - dry, strength in compression across the grain: 5.2646 MPa; ASSUMED: by its density: the fit to tested hardwoods in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-11a
@@ -1219,7 +1233,7 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - dry, shrinkage from green to 12% moisture, across the rings: 1.5 per cent; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - dry, MISSING: stiffness across the grain, Poisson's ratio, stretch at breaking
 - wet, stiffness: 7700 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
-- wet, strength in tension: 52 MPa; ASSUMED: its strength in bending, which is on the safe side for clear timber along the grain
+- wet, strength in tension: 93.6 MPa (64.584 to 138.528); ASSUMED: 1.80 times its strength in bending when green: the average of 24 species pulled apart green in the Wood Handbook of 1999, table 4-7, against table 4-3a, https://www.cedengineering.com/userfiles/Mechanical%20Properties%20of%20Wood.pdf; the least is 1.25 and the most 2.67
 - wet, strength in tension across the grain: 3.7412 MPa; ASSUMED: by its density: the fit to tested hardwoods in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-11a
 - wet, strength in compression: 25 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - wet, strength in compression across the grain: 2.8568 MPa; ASSUMED: by its density: the fit to tested hardwoods in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-11a
@@ -1232,7 +1246,7 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 
 - dry, density: 610 kg/m3; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - dry, stiffness: 10000 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
-- dry, strength in tension: 101 MPa; ASSUMED: its strength in bending, which is on the safe side for clear timber along the grain
+- dry, strength in tension: 178.2 MPa (122.958 to 263.736); ASSUMED: 1.80 times its strength in bending when green: the average of 24 species pulled apart green in the Wood Handbook of 1999, table 4-7, against table 4-3a, https://www.cedengineering.com/userfiles/Mechanical%20Properties%20of%20Wood.pdf; the least is 1.25 and the most 2.67; and a third more dry
 - dry, strength in tension across the grain: 4.5842 MPa; ASSUMED: by its density: the fit to tested hardwoods in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-11a
 - dry, strength in compression: 53 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - dry, strength in compression across the grain: 6.0663 MPa; ASSUMED: by its density: the fit to tested hardwoods in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-11a
@@ -1248,7 +1262,7 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - dry, shrinkage from green to 12% moisture, across the rings: 2.5 per cent; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - dry, MISSING: stiffness across the grain, Poisson's ratio, stretch at breaking
 - wet, stiffness: 8200 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
-- wet, strength in tension: 75 MPa; ASSUMED: its strength in bending, which is on the safe side for clear timber along the grain
+- wet, strength in tension: 135 MPa (93.15 to 199.8); ASSUMED: 1.80 times its strength in bending when green: the average of 24 species pulled apart green in the Wood Handbook of 1999, table 4-7, against table 4-3a, https://www.cedengineering.com/userfiles/Mechanical%20Properties%20of%20Wood.pdf; the least is 1.25 and the most 2.67
 - wet, strength in tension across the grain: 4.0761 MPa; ASSUMED: by its density: the fit to tested hardwoods in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-11a
 - wet, strength in compression: 37 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - wet, strength in compression across the grain: 3.3364 MPa; ASSUMED: by its density: the fit to tested hardwoods in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-11a
@@ -1261,7 +1275,7 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 
 - dry, density: 680 kg/m3; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - dry, stiffness: 13000 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
-- dry, strength in tension: 118 MPa; ASSUMED: its strength in bending, which is on the safe side for clear timber along the grain
+- dry, strength in tension: 154.44 MPa (106.5636 to 228.5712); ASSUMED: 1.80 times its strength in bending when green: the average of 24 species pulled apart green in the Wood Handbook of 1999, table 4-7, against table 4-3a, https://www.cedengineering.com/userfiles/Mechanical%20Properties%20of%20Wood.pdf; the least is 1.25 and the most 2.67; and a third more dry
 - dry, strength in tension across the grain: 5.2796 MPa; ASSUMED: by its density: the fit to tested hardwoods in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-11a
 - dry, strength in compression: 56 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - dry, strength in compression across the grain: 7.6126 MPa; ASSUMED: by its density: the fit to tested hardwoods in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-11a
@@ -1277,7 +1291,7 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - dry, shrinkage from green to 12% moisture, across the rings: 4 per cent; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf, which says more than this
 - dry, MISSING: stiffness across the grain, Poisson's ratio, stretch at breaking
 - wet, stiffness: 9800 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
-- wet, strength in tension: 65 MPa; ASSUMED: its strength in bending, which is on the safe side for clear timber along the grain
+- wet, strength in tension: 117 MPa (80.73 to 173.16); ASSUMED: 1.80 times its strength in bending when green: the average of 24 species pulled apart green in the Wood Handbook of 1999, table 4-7, against table 4-3a, https://www.cedengineering.com/userfiles/Mechanical%20Properties%20of%20Wood.pdf; the least is 1.25 and the most 2.67
 - wet, strength in tension across the grain: 4.6716 MPa; ASSUMED: by its density: the fit to tested hardwoods in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-11a
 - wet, strength in compression: 28 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - wet, strength in compression across the grain: 4.2705 MPa; ASSUMED: by its density: the fit to tested hardwoods in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-11a
@@ -1290,7 +1304,7 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 
 - dry, density: 730 kg/m3; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - dry, stiffness: 13000 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
-- dry, strength in tension: 109 MPa; ASSUMED: its strength in bending, which is on the safe side for clear timber along the grain
+- dry, strength in tension: 163.944 MPa (113.1214 to 242.6371); ASSUMED: 1.80 times its strength in bending when green: the average of 24 species pulled apart green in the Wood Handbook of 1999, table 4-7, against table 4-3a, https://www.cedengineering.com/userfiles/Mechanical%20Properties%20of%20Wood.pdf; the least is 1.25 and the most 2.67; and a third more dry
 - dry, strength in tension across the grain: 5.7897 MPa; ASSUMED: by its density: the fit to tested hardwoods in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-11a
 - dry, strength in compression: 54 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - dry, strength in compression across the grain: 10.1 MPa; USDA Forest Products Laboratory, Wood Handbook FPL-GTR-113, 1999, chapter 4, as kept by https://www.cedengineering.com/userfiles/Mechanical%20Properties%20of%20Wood.pdf, table 4-3a
@@ -1306,7 +1320,7 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - dry, shrinkage from green to 12% moisture, across the rings: 3 per cent; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - dry, MISSING: stiffness across the grain, Poisson's ratio, stretch at breaking
 - wet, stiffness: 11000 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
-- wet, strength in tension: 69 MPa; ASSUMED: its strength in bending, which is on the safe side for clear timber along the grain
+- wet, strength in tension: 108.2 MPa; USDA Forest Products Laboratory, Wood Handbook FPL-GTR-113, 1999, chapter 4, as kept by https://www.cedengineering.com/userfiles/Mechanical%20Properties%20of%20Wood.pdf, table 4-7
 - wet, strength in tension across the grain: 5.1032 MPa; ASSUMED: by its density: the fit to tested hardwoods in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-11a
 - wet, strength in compression: 28 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - wet, strength in compression across the grain: 4.4 MPa; USDA Forest Products Laboratory, Wood Handbook FPL-GTR-113, 1999, chapter 4, as kept by https://www.cedengineering.com/userfiles/Mechanical%20Properties%20of%20Wood.pdf, table 4-3a
@@ -1319,7 +1333,7 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 
 - dry, density: 600 kg/m3; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - dry, stiffness: 12000 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
-- dry, strength in tension: 103 MPa; ASSUMED: its strength in bending, which is on the safe side for clear timber along the grain
+- dry, strength in tension: 154.44 MPa (106.5636 to 228.5712); ASSUMED: 1.80 times its strength in bending when green: the average of 24 species pulled apart green in the Wood Handbook of 1999, table 4-7, against table 4-3a, https://www.cedengineering.com/userfiles/Mechanical%20Properties%20of%20Wood.pdf; the least is 1.25 and the most 2.67; and a third more dry
 - dry, strength in tension across the grain: 6.5 MPa; USDA Forest Products Laboratory, Wood Handbook FPL-GTR-113, 1999, chapter 4, as kept by https://www.cedengineering.com/userfiles/Mechanical%20Properties%20of%20Wood.pdf, table 4-3a
 - dry, strength in compression: 51 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - dry, strength in compression across the grain: 8 MPa; USDA Forest Products Laboratory, Wood Handbook FPL-GTR-113, 1999, chapter 4, as kept by https://www.cedengineering.com/userfiles/Mechanical%20Properties%20of%20Wood.pdf, table 4-3a
@@ -1333,7 +1347,7 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - dry, specific heat: 1237 J/kg K; USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy), its formula, oven dry at 20 degrees; seams.cap's damp_heat has it damp
 - dry, MISSING: stiffness across the grain, Poisson's ratio, stretch at breaking, shrinkage from green to 12% moisture, round the rings, shrinkage from green to 12% moisture, across the rings
 - wet, stiffness: 9930 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
-- wet, strength in tension: 65 MPa; ASSUMED: its strength in bending, which is on the safe side for clear timber along the grain
+- wet, strength in tension: 117 MPa (80.73 to 173.16); ASSUMED: 1.80 times its strength in bending when green: the average of 24 species pulled apart green in the Wood Handbook of 1999, table 4-7, against table 4-3a, https://www.cedengineering.com/userfiles/Mechanical%20Properties%20of%20Wood.pdf; the least is 1.25 and the most 2.67
 - wet, strength in tension across the grain: 4.1 MPa; USDA Forest Products Laboratory, Wood Handbook FPL-GTR-113, 1999, chapter 4, as kept by https://www.cedengineering.com/userfiles/Mechanical%20Properties%20of%20Wood.pdf, table 4-3a
 - wet, strength in compression: 28 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - wet, strength in compression across the grain: 4.6 MPa; USDA Forest Products Laboratory, Wood Handbook FPL-GTR-113, 1999, chapter 4, as kept by https://www.cedengineering.com/userfiles/Mechanical%20Properties%20of%20Wood.pdf, table 4-3a
@@ -1346,7 +1360,7 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 
 - dry, density: 625 kg/m3; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - dry, stiffness: 10300 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
-- dry, strength in tension: 85 MPa; ASSUMED: its strength in bending, which is on the safe side for clear timber along the grain
+- dry, strength in tension: 130.68 MPa (90.1692 to 193.4064); ASSUMED: 1.80 times its strength in bending when green: the average of 24 species pulled apart green in the Wood Handbook of 1999, table 4-7, against table 4-3a, https://www.cedengineering.com/userfiles/Mechanical%20Properties%20of%20Wood.pdf; the least is 1.25 and the most 2.67; and a third more dry
 - dry, strength in tension across the grain: 3.9 MPa; USDA Forest Products Laboratory, Wood Handbook FPL-GTR-113, 1999, chapter 4, as kept by https://www.cedengineering.com/userfiles/Mechanical%20Properties%20of%20Wood.pdf, table 4-3a
 - dry, strength in compression: 49 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - dry, strength in compression across the grain: 4.8 MPa; USDA Forest Products Laboratory, Wood Handbook FPL-GTR-113, 1999, chapter 4, as kept by https://www.cedengineering.com/userfiles/Mechanical%20Properties%20of%20Wood.pdf, table 4-3a
@@ -1360,7 +1374,7 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - dry, specific heat: 1237 J/kg K; USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy), its formula, oven dry at 20 degrees; seams.cap's damp_heat has it damp
 - dry, MISSING: stiffness across the grain, Poisson's ratio, stretch at breaking, shrinkage from green to 12% moisture, round the rings, shrinkage from green to 12% moisture, across the rings
 - wet, stiffness: 9050 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
-- wet, strength in tension: 55 MPa; ASSUMED: its strength in bending, which is on the safe side for clear timber along the grain
+- wet, strength in tension: 99 MPa (68.31 to 146.52); ASSUMED: 1.80 times its strength in bending when green: the average of 24 species pulled apart green in the Wood Handbook of 1999, table 4-7, against table 4-3a, https://www.cedengineering.com/userfiles/Mechanical%20Properties%20of%20Wood.pdf; the least is 1.25 and the most 2.67
 - wet, strength in tension across the grain: 3.9 MPa; USDA Forest Products Laboratory, Wood Handbook FPL-GTR-113, 1999, chapter 4, as kept by https://www.cedengineering.com/userfiles/Mechanical%20Properties%20of%20Wood.pdf, table 4-3a
 - wet, strength in compression: 25 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - wet, strength in compression across the grain: 2.5 MPa; USDA Forest Products Laboratory, Wood Handbook FPL-GTR-113, 1999, chapter 4, as kept by https://www.cedengineering.com/userfiles/Mechanical%20Properties%20of%20Wood.pdf, table 4-3a
@@ -1373,7 +1387,7 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 
 - dry, density: 590 kg/m3; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf, the older wood where it gives two
 - dry, stiffness: 10000 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf, the older wood where it gives two
-- dry, strength in tension: 81 MPa; ASSUMED: its strength in bending, which is on the safe side for clear timber along the grain
+- dry, strength in tension: 85.428 MPa (58.9453 to 126.4334); ASSUMED: 1.80 times its strength in bending when green: the average of 24 species pulled apart green in the Wood Handbook of 1999, table 4-7, against table 4-3a, https://www.cedengineering.com/userfiles/Mechanical%20Properties%20of%20Wood.pdf; the least is 1.25 and the most 2.67; and an eighth more dry
 - dry, strength in tension across the grain: 2.9455 MPa; ASSUMED: by its density: the fit to tested softwoods in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-11a
 - dry, strength in compression: 42 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf, the older wood where it gives two
 - dry, strength in compression across the grain: 6.0318 MPa; ASSUMED: by its density: the fit to tested softwoods in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-11a
@@ -1390,7 +1404,7 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - dry, MISSING: stiffness across the grain, Poisson's ratio, stretch at breaking
 - wet, density: 1000 kg/m3; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf, the older wood where it gives two
 - wet, stiffness: 8100 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf, the older wood where it gives two
-- wet, strength in tension: 42 MPa; ASSUMED: its strength in bending, which is on the safe side for clear timber along the grain
+- wet, strength in tension: 75.6 MPa (52.164 to 111.888); ASSUMED: 1.80 times its strength in bending when green: the average of 24 species pulled apart green in the Wood Handbook of 1999, table 4-7, against table 4-3a, https://www.cedengineering.com/userfiles/Mechanical%20Properties%20of%20Wood.pdf; the least is 1.25 and the most 2.67
 - wet, strength in tension across the grain: 2.1648 MPa; ASSUMED: by its density: the fit to tested softwoods in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-11a
 - wet, strength in compression: 19 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf, the older wood where it gives two
 - wet, strength in compression across the grain: 2.9183 MPa; ASSUMED: by its density: the fit to tested softwoods in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-11a
@@ -1403,7 +1417,7 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 
 - dry, density: 560 kg/m3; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - dry, stiffness: 11680 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
-- dry, strength in tension: 83 MPa; ASSUMED: its strength in bending, which is on the safe side for clear timber along the grain
+- dry, strength in tension: 73.224 MPa (50.5246 to 108.3715); ASSUMED: 1.80 times its strength in bending when green: the average of 24 species pulled apart green in the Wood Handbook of 1999, table 4-7, against table 4-3a, https://www.cedengineering.com/userfiles/Mechanical%20Properties%20of%20Wood.pdf; the least is 1.25 and the most 2.67; and an eighth more dry
 - dry, strength in tension across the grain: 2.7798 MPa; ASSUMED: by its density: the fit to tested softwoods in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-11a
 - dry, strength in compression: 45 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - dry, strength in compression across the grain: 5.5573 MPa; ASSUMED: by its density: the fit to tested softwoods in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-11a
@@ -1420,7 +1434,7 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - dry, MISSING: stiffness across the grain, Poisson's ratio, stretch at breaking
 - wet, density: 1000 kg/m3; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - wet, stiffness: 6600 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
-- wet, strength in tension: 36 MPa; ASSUMED: its strength in bending, which is on the safe side for clear timber along the grain
+- wet, strength in tension: 64.8 MPa (44.712 to 95.904); ASSUMED: 1.80 times its strength in bending when green: the average of 24 species pulled apart green in the Wood Handbook of 1999, table 4-7, against table 4-3a, https://www.cedengineering.com/userfiles/Mechanical%20Properties%20of%20Wood.pdf; the least is 1.25 and the most 2.67
 - wet, strength in tension across the grain: 2.0848 MPa; ASSUMED: by its density: the fit to tested softwoods in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-11a
 - wet, strength in compression: 17 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - wet, strength in compression across the grain: 2.7107 MPa; ASSUMED: by its density: the fit to tested softwoods in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-11a
@@ -1433,7 +1447,7 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 
 - dry, density: 380 kg/m3; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - dry, stiffness: 8300 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
-- dry, strength in tension: 54 MPa; ASSUMED: its strength in bending, which is on the safe side for clear timber along the grain
+- dry, strength in tension: 75.258 MPa (51.928 to 111.3818); ASSUMED: 1.80 times its strength in bending when green: the average of 24 species pulled apart green in the Wood Handbook of 1999, table 4-7, against table 4-3a, https://www.cedengineering.com/userfiles/Mechanical%20Properties%20of%20Wood.pdf; the least is 1.25 and the most 2.67; and an eighth more dry
 - dry, strength in tension across the grain: 1.5 MPa; USDA Forest Products Laboratory, Wood Handbook FPL-GTR-113, 1999, chapter 4, as kept by https://www.cedengineering.com/userfiles/Mechanical%20Properties%20of%20Wood.pdf, table 4-3a
 - dry, strength in compression: 34 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - dry, strength in compression across the grain: 3.2 MPa; USDA Forest Products Laboratory, Wood Handbook FPL-GTR-113, 1999, chapter 4, as kept by https://www.cedengineering.com/userfiles/Mechanical%20Properties%20of%20Wood.pdf, table 4-3a
@@ -1449,7 +1463,7 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - dry, shrinkage from green to 12% moisture, across the rings: 1.5 per cent; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - dry, MISSING: stiffness across the grain, Poisson's ratio, stretch at breaking
 - wet, stiffness: 7200 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
-- wet, strength in tension: 37 MPa; ASSUMED: its strength in bending, which is on the safe side for clear timber along the grain
+- wet, strength in tension: 45.5 MPa; USDA Forest Products Laboratory, Wood Handbook FPL-GTR-113, 1999, chapter 4, as kept by https://www.cedengineering.com/userfiles/Mechanical%20Properties%20of%20Wood.pdf, table 4-7
 - wet, strength in tension across the grain: 1.6 MPa; USDA Forest Products Laboratory, Wood Handbook FPL-GTR-113, 1999, chapter 4, as kept by https://www.cedengineering.com/userfiles/Mechanical%20Properties%20of%20Wood.pdf, table 4-3a
 - wet, strength in compression: 19 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - wet, strength in compression across the grain: 1.7 MPa; USDA Forest Products Laboratory, Wood Handbook FPL-GTR-113, 1999, chapter 4, as kept by https://www.cedengineering.com/userfiles/Mechanical%20Properties%20of%20Wood.pdf, table 4-3a
@@ -1462,7 +1476,7 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 
 - dry, density: 430 kg/m3 (360 to 500); W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - dry, stiffness: 8500 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
-- dry, strength in tension: 52 MPa; ASSUMED: its strength in bending, which is on the safe side for clear timber along the grain
+- dry, strength in tension: 69.156 MPa (47.7176 to 102.3509); ASSUMED: 1.80 times its strength in bending when green: the average of 24 species pulled apart green in the Wood Handbook of 1999, table 4-7, against table 4-3a, https://www.cedengineering.com/userfiles/Mechanical%20Properties%20of%20Wood.pdf; the least is 1.25 and the most 2.67; and an eighth more dry
 - dry, strength in tension across the grain: 2.0733 MPa; ASSUMED: by its density: the fit to tested softwoods in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-11a
 - dry, strength in compression: 31 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - dry, strength in compression across the grain: 3.6708 MPa; ASSUMED: by its density: the fit to tested softwoods in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-11a
@@ -1478,7 +1492,7 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - dry, shrinkage from green to 12% moisture, across the rings: 2.5 per cent (2 to 3); W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - dry, MISSING: stiffness across the grain, Poisson's ratio, stretch at breaking
 - wet, stiffness: 6600 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
-- wet, strength in tension: 34 MPa; ASSUMED: its strength in bending, which is on the safe side for clear timber along the grain
+- wet, strength in tension: 72.05 MPa (59.3 to 84.8); USDA Forest Products Laboratory, Wood Handbook FPL-GTR-113, 1999, chapter 4, as kept by https://www.cedengineering.com/userfiles/Mechanical%20Properties%20of%20Wood.pdf, table 4-7, Sitka and Engelmann spruce
 - wet, strength in tension across the grain: 1.7196 MPa; ASSUMED: by its density: the fit to tested softwoods in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-11a
 - wet, strength in compression: 16 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - wet, strength in compression across the grain: 1.8579 MPa; ASSUMED: by its density: the fit to tested softwoods in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-11a
@@ -1491,7 +1505,7 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 
 - dry, density: 680 kg/m3; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - dry, stiffness: 9000 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
-- dry, strength in tension: 79 MPa; ASSUMED: its strength in bending, which is on the safe side for clear timber along the grain
+- dry, strength in tension: 144.414 MPa (99.6457 to 213.7327); ASSUMED: 1.80 times its strength in bending when green: the average of 24 species pulled apart green in the Wood Handbook of 1999, table 4-7, against table 4-3a, https://www.cedengineering.com/userfiles/Mechanical%20Properties%20of%20Wood.pdf; the least is 1.25 and the most 2.67; and an eighth more dry
 - dry, strength in tension across the grain: 3.4483 MPa; ASSUMED: by its density: the fit to tested softwoods in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-11a
 - dry, strength in compression: 53 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - dry, strength in compression across the grain: 7.5379 MPa; ASSUMED: by its density: the fit to tested softwoods in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-11a
@@ -1508,7 +1522,7 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - dry, MISSING: stiffness across the grain, Poisson's ratio, stretch at breaking
 - wet, density: 770 kg/m3; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - wet, stiffness: 7700 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
-- wet, strength in tension: 71 MPa; ASSUMED: its strength in bending, which is on the safe side for clear timber along the grain
+- wet, strength in tension: 127.8 MPa (88.182 to 189.144); ASSUMED: 1.80 times its strength in bending when green: the average of 24 species pulled apart green in the Wood Handbook of 1999, table 4-7, against table 4-3a, https://www.cedengineering.com/userfiles/Mechanical%20Properties%20of%20Wood.pdf; the least is 1.25 and the most 2.67
 - wet, strength in tension across the grain: 2.3963 MPa; ASSUMED: by its density: the fit to tested softwoods in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-11a
 - wet, strength in compression: 40 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - wet, strength in compression across the grain: 3.5619 MPa; ASSUMED: by its density: the fit to tested softwoods in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-11a
