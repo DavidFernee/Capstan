@@ -50,11 +50,14 @@ Read on 24 December 2026, through search extracts and page summaries, not each p
 | Banking chamber | Victorian Heritage Database, places/731, read through a page summary; National Trust B3331 for the dome of crossing arches |
 | Maryborough station | railtram.com.au: platform 328 m, verandah 101 m, 25 rooms, bluestone base, tiled floors. Culture Victoria: Dutch gables, Tuscan portico, bluestone steps, eight-sided spire with a cupola, clock of 1914. Read through search extracts |
 | Thinnest half round dome | Heyman (1967), 0.042 of the radius, as usually quoted; the paper was not read |
+| Stick Shed | Victorian Collections, *Wimmera Stories*: 265 by 60.5 m, 19 to 20 m, 56 rows of 10 poles; Engineers Australia's heritage magazine, January 2017: floor 100 mm, steel rods, and a length of 280 m. Read through search extracts |
+| Anderson's Mill | Victorian Heritage Database, places/2366 and 68503. Read through search extracts |
 | Strengths and weights | `research/keel-materials`, which gives the source of each |
 | Thinnest half-circular arch | Milankovitch (1907), 0.1075 of the radius, as usually quoted; the paper was not read |
 
 **Doubts to settle**
 
+- The Stick Shed is given as 265, 270 and 280 m long. 265 is used.
 - The shot tower's height is given as 68.97 m by the Register, 78 m by Guinness and 76.5 + 3.6 m by others. The Register's is used. One National Trust entry says 160 m, surely feet or a slip.
 - Cape Otway's tower is given as 18, 20 and 21 m high. 20 is used.
 

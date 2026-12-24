@@ -170,7 +170,13 @@ Bushmaster, Hawkei, Boxer and Abrams, fully laden, each standing on its own spri
 
 ![Up into the dome of the banking chamber](images/bank-dome.jpg)
 
-**The Victorian Heritage Register** has 2,431 entries, and eight are drawn: the Royal Exhibition Building, the shot tower at Clifton Hill, the lighthouse at Cape Otway, La Trobe's Cottage, the Scots' Church, the banking chamber of the Commercial Bank of Australia, Maryborough railway station and Royal Terrace. The last is an outline: no size of it was found published. Somebody can climb the 340 steps of the one tower and walk round the gallery of the other. [victoria/REGISTER.md](victoria/REGISTER.md) says what is done, how, and what it would take to do the rest.
+![Down the middle of the Stick Shed at Murtoa](images/stick-shed-inside.jpg)
+
+![The Stick Shed](images/stick-shed.jpg)
+
+![Anderson's Mill at Smeaton](images/andersons-mill.jpg)
+
+**The Victorian Heritage Register** has 2,431 entries, and ten are drawn: the Royal Exhibition Building, the shot tower at Clifton Hill, the lighthouse at Cape Otway, La Trobe's Cottage, the Scots' Church, the banking chamber of the Commercial Bank of Australia, Maryborough railway station, the Stick Shed at Murtoa, Anderson's Mill at Smeaton and Royal Terrace. The last is an outline: no size of it was found published. Somebody can climb the 340 steps of the one tower and walk round the gallery of the other. [victoria/REGISTER.md](victoria/REGISTER.md) says what is done, how, and what it would take to do the rest.
 
 | Library | What it does |
 |---|---|
@@ -217,6 +223,8 @@ Ten times quicker to make ready and a tenth of the memory, for rays 12% slower. 
 | Governor's porch | Limestone (Salem) | Pushes outwards with 44 kN a foot; the last pier slides only if stone grips stone less than 0.13. It grips 0.67 | The grip is ASSUMED |
 | Gallery beams, 240 by 380 mm | Baltic pine, Oregon, red gum | Small clear pieces would break under 20 to 23 kPa. A real beam of Baltic pine, with a 40 mm knot and grain sloping 1 in 12, breaks under 11, and under 6 if the load stays ten years. A packed crowd is 5 kPa, and sags it 23 to 30 mm | Published, with the rules of ASTM D 245 and the Wood Handbook. The knot and the slope are supposed |
 | Maryborough's clock tower, 258 tonnes without its spire | Brickwork in cement and lime | Pressed to 2.3%. Edge lifts at 276 km/h | Published |
+| Anderson's Mill, chimney above its base, 60 tonnes | Brickwork in lime mortar | Pressed to 5.2%. Edge lifts at 140 km/h, cracks at 184, turns over at 240 | Its density is ASSUMED |
+| The Stick Shed, a pole 340 mm thick and 18 m long | Mountain ash, dry | Breaks under 303 kN if free to turn at both ends, 587 if its foot is held fast. One of 5 m bears 2,403 | Published; its thickness is supposed, and knots and bends are left out |
 | Maryborough's verandah, one hollow post | Cast iron | Breaks under 720 kN | Published; its size is supposed |
 
 Wind also takes the air's density and a round tower's share of its push from memory of handbooks. It is steady and as strong low down as high up; openings, stairs and swaying are left out.
@@ -293,7 +301,7 @@ One processor core, 1360 x 768, four samples where an edge passes. An Anzac, 46,
 | Vehicles: springs, tracks, size, standing on rough ground (`programs/land_checks.cap`) | 19 pass |
 | Aircraft and helicopters: standard atmosphere, curves, measuring, the shapes as drawn, rotors (`programs/air_checks.cap`) | 52 pass, including the length, span and height of all fifteen types, three helicopters, and NASA's hovering rotor (Caradonna and Tung, 1981). A spheroid's surface is measured to 1.5% and its volume to 0.7%. This check found the surface 19% too large before it was corrected |
 | Buildings: openings, sun, town, shared models, walking, rain (`programs/build_checks.cap`) | 47 pass. The sun is within 0.02 degrees of PyEphem at two places and dates |
-| The eight Victorian buildings against their published sizes, walked and rained on (`programs/vic_checks.cap`) | 35 pass: every published size within 180 mm, no leaks, every room reached |
+| The ten Victorian buildings against their published sizes, walked and rained on (`programs/vic_checks.cap`) | 44 pass: every published size within 180 mm, no leaks, every room reached |
 | Structure against known answers (`programs/experiments.cap`) | 12 pass, against answers worked by hand or published |
 | Programs the compiler must refuse (`refused/`) | 8 of 8, each for the reason given |
 

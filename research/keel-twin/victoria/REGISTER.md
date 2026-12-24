@@ -1,6 +1,6 @@
 # The Victorian Heritage Register
 
-**2,431 places and objects**, counted on 25 December 2026. Eight are drawn, one of them only as an outline. David asked on 24 December 2026 for all the buildings on it.
+**2,431 places and objects**, counted on 25 December 2026. Ten are drawn, one of them only as an outline. David asked on 24 December 2026 for all the buildings on it.
 
 | Done | Register | Checked against | Supposed |
 |---|---|---|---|
@@ -12,6 +12,8 @@
 | Royal Terrace, Fitzroy, H0172, **outline** | [places/481](https://vhd.heritagecouncil.vic.gov.au/places/481) | Ten houses, three storeys, materials, verandah, parapet, end houses forward | Every size and every room. The rooms are invented on purpose: these are people's homes |
 | Commercial Bank of Australia, banking chamber and entrance, H0035 | [places/731](https://vhd.heritagecouncil.vic.gov.au/places/731) | Eight sides, 20 m across, dome 30 m up and its lantern 15 m more, arches that cross, barrel vault with iron gates | The curve of the dome, which arches cross, every storey's height, columns, colours, mosaic. The offices round it are left out |
 | Maryborough railway station, H1577 | Wikipedia for its number | Platform 328 m, verandah 101 m, 25 rooms, materials, Dutch gables, portico, tower with spire and cupola | The size and plan of the building, every height, where each gable stands, the verandah's posts and roof |
+| The Stick Shed, Murtoa | [Victorian Collections](https://victoriancollections.net.au/stories/wimmera-stories-murtoa-stick-shed-enduring-ingenuity) | Length 265 m, width 60.5, height 19 to 20; 560 poles, counted by rays; hipped iron roof, concrete floor, rods | How thick the poles are and how they stand across, the walls' height, roof timbers, doors, and the sheets that let in light |
+| Anderson's Mill, Smeaton, H1521 | [places/2366](https://vhd.heritagecouncil.vic.gov.au/places/2366) | Ten bays, four storeys and attic; wheel 8.5 m across; chimney 23 m | Length, breadth and heights, windows, timbers, stairs, where the wheel hangs, the flume, the stones. The other buildings, gears, creek and race are missing |
 
 ## What "done" means
 
