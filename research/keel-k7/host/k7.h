@@ -21,7 +21,7 @@ enum { K7_R_UPLOAD=1, K7_R_TARGET=2, K7_R_SUBMIT=4, K7_R_READBACK=8, K7_R_FAULT=
 #define K7_MAX_DIM    4096
 #define K7_MAX_PIXELS (8u<<20)
 #define K7_AGGREGATE  (1400ull<<20)
-#define K7_FRAME_TRIS 3000000u
+#define K7_FRAME_TRIS 5500000u
 
 typedef struct { uint32_t nv,ni,voff,ioff; int32_t lo[3],hi[3]; } k7_mesh;
 typedef struct { uint32_t scene,nmesh,nview,nv,ni,bytes,soup; k7_mesh mesh[K7_MAX_MESH]; int32_t view[K7_MAX_VIEW][24]; } k7_pack;
@@ -37,13 +37,15 @@ int k7_view_ok(const int32_t v[24]);
  * ashore. x,y,z is the shore end; heading,pitch,roll carry the ship end in mm in the
  * ship's axes. Its pack is a unit strand along +X, 0 to 1000 mm. */
 #define K7_SPAN 256
-/* A figure: 18 joints in mm, in the axes of its draw. The draw names its pose in the
- * high half of sway: (index + 1) << 16. The engine turns joints into 13 bones and
- * bends the pack, whose vertices carry two bones and a weight in place of uv. */
-#define K7_MAX_POSE 16
-#define K7_JOINTS 18
+/* A living thing: 13 bones, each three rows of a 3x3 in 16384ths followed by a shift in mm, in the axes of its draw,
+ * then how hard each of 16 muscles pulls, in 1024ths. Capstan works them out (lib/motion/skeleton, lib/people/skin).
+ * Thirteen more are the muscles of the face (lib/people/expression). The draw names its pose in the high half of sway: (index + 1) << 16. The pack is in 1/40 mm, and its vertices carry
+ * two bones, a muscle with how far it can lift them (0-15 mm), and a weight in place of uv. */
+#define K7_MAX_POSE 32
+#define K7_MUSCLES 16
+#define K7_FACE 13
 #define K7_BONES 13
-typedef struct { int32_t j[K7_JOINTS][3]; } k7_pose;
+typedef struct { int32_t bone[K7_BONES][3][4], muscle[K7_MUSCLES], face[K7_FACE]; } k7_pose;
 typedef struct { uint32_t pack; int32_t x,y,z,heading; uint32_t sway; int32_t pitch,roll; } k7_draw;
 typedef struct { uint32_t target, time_ms; int32_t view[24]; uint32_t ndraw; k7_draw draw[K7_MAX_DRAW]; uint32_t npose; k7_pose pose[K7_MAX_POSE]; } k7_frame;
 int k7_frame_ok(const k7_frame *f);

@@ -1,0 +1,64 @@
+// Keel library: wildlife/moving. How a dolphin swims and leaps, and how an albatross flies.
+// A dolphin is driven by the muscles above and below her spine. The beat starts behind her ribs and grows as it runs
+// aft; the flukes trail it by a quarter of a beat, and her fore-end gives a little the other way.
+export const int ABOVE=1;export const int BELOW=2;export const int BREAST=3;
+export Skeleton dolphin_bones(){
+    Skeleton s=skeleton();int trunk=s.bone(-1,-250,0,0);int _head=s.bone(trunk,-900,-20,0);int up=trunk;
+    for(int i=0;i<7;i+=1){up=s.bone(up,spine_at(i),8,0);}int _fluke=s.bone(up,spine_at(7),8,0);int _l=s.bone(trunk,-700,-95,150);int _r=s.bone(trunk,-700,-95,-150);return s;
+}
+export int spine_at(int i){if(i<=0){return 60;}if(i==1){return 300;}if(i==2){return 520;}if(i==3){return 720;}if(i==4){return 900;}if(i==5){return 1050;}if(i==6){return 1170;}return 1260;}
+// t: hundredths of a second. fly: thousandths of the leap gone by, or -1 in the water.
+export List<int> dolphin_pose(int t,int who,int fly){
+    Pose p=pose_of(dolphin_bones());int a=t*65536/82+who*19000;int hard=1024;int arch=0;
+    if(fly>=0){hard=1024-ease(fly*1024/420)*760/1024;arch=ease(fly*1024/620)-ease((fly-760)*1024/420)*5/10;}
+    p.lift(-sin_fine(a+9000)*14/16384*hard/1024);p.turn(0,0,-sin_fine(a+4000)*degrees(13)/16384*hard/1024,0);p.turn(1,0,sin_fine(a+9000)*degrees(17)/16384*hard/1024+degrees(110)*arch/1024,0);
+    for(int i=0;i<7;i+=1){p.turn(2+i,0,sin_fine(a-i*4300)*degrees(14+i*8)/16384*hard/1024-degrees(52-i*2)*arch/1024,0);}
+    p.turn(9,0,-cos_fine(a-32000)*degrees(170)/16384*hard/1024-degrees(60)*arch/1024,0);
+    // Flippers held out to steer, and laid back along her in the air.
+    int fold=degrees(260)*arch/1024;int trim=wave(t,310,who*700)*degrees(35)/16384;p.turn(10,-fold,trim,degrees(160)+fold/2);p.turn(11,fold,-trim/2,-degrees(160)-fold/2);
+    p.pull(ABOVE,cos_fine(a-9000)*hard/16384);p.pull(BELOW,-cos_fine(a-9000)*hard/16384);return p.matrices();
+}
+export Skeleton albatross_bones(){
+    Skeleton s=skeleton();int body_=s.bone(-1,0,0,0);int _neck=s.bone(body_,-290,22,0);int _tail=s.bone(body_,262,18,0);
+    for(int k=1;k>=-1;k-=2){int up=body_;for(int i=0;i<4;i+=1){up=s.bone(up,-60-i*45,wing_high(wing_at(i)),k*wing_at(i));}}return s;
+}
+export int wing_at(int i){if(i<=0){return 70;}if(i==1){return 330;}if(i==2){return 580;}return 880;}   // shoulder, elbow, wrist, and half-way along the hand
+export int wing_high(int z){int f=(z-56)*1000/1165;if(f>450){return 120-(f-450)*96/550;}return 30+f/5;}
+// She locks her wings and lets the wind do the work: they bow up as a turn loads them and give at every gust. Now and then
+// come a few slow beats, that run out from shoulder to tip. Her head stays level however she leans.
+export List<int> albatross_pose(int t,int bank,int pitch){ // bank and pitch in thousandths of a degree
+    Pose p=pose_of(albatross_bones());int load=m_abs(bank)*1024/36000;int c=t%1700;int beat=0;int a=(c-200)*65536/44;if(c>=200&&c<376){beat=ease((c-200)*1024/30)-ease((c-340)*1024/36);}
+    int gust=(wave(t,173,300)*6+wave(t,71,900)*3)/1000;                        // tenths of a degree, about
+    for(int k=0;k<2;k+=1){int side=1-k*2;int own=wave(t,229,k*1700)*7/16384;int up=degrees(28+load*24/1024+(gust+own)/10)+sin_fine(a)*degrees(170)/16384*beat/1024;int o=3+k*4;
+        int fold=m_max(cos_fine(a),0)*beat/1024;                                  // on the way up the wing draws in, to slip through the air
+        p.turn(o,-side*fold*degrees(40)/16384,wave(t,140,k*900)*degrees(6)/16384+cos_fine(a-6000)*degrees(50)/16384*beat/1024,-side*up);
+        p.turn(o+1,side*fold*degrees(90)/16384,0,-side*(degrees(4+load*12/1024+gust/12)+sin_fine(a-7000)*degrees(80)/16384*beat/1024));
+        p.turn(o+2,-side*fold*degrees(170)/16384,0,-side*(degrees(8+load*22/1024+gust/7)+sin_fine(a-13000)*degrees(100)/16384*beat/1024));
+        p.turn(o+3,0,0,-side*(degrees(12+load*34/1024+gust/4)+sin_fine(a-20000)*degrees(120)/16384*beat/1024));}
+    p.lift(-sin_fine(a-3000)*22/16384*beat/1024);p.turn(1,wave(t,870,0)*degrees(110)/16384,-pitch*65536/360000*7/10,-bank*65536/360000*8/10);
+    p.turn(2,0,degrees(20)*load/1024+wave(t,260,0)*degrees(12)/16384,-bank*65536/360000/6);p.pull(BREAST,-cos_fine(a)*beat/16384+300);return p.matrices();
+}
+// Hang a skin that was laid from nose to tail (along X) or out along a wing on the bones it lies over. Corners are in mm
+// and are brought to the skin's finer unit, 1/40 mm.
+int blend_word(Soup s,int o,int a,int b,int k,int muscle){s.t[o+3]=bones_of(a,b)+muscle;s.t[o+4]=m_clamp(k,0,1024)*65535/1024;for(int c=0;c<3;c+=1){s.t[o+c]=s.t[o+c]*40;}return 0;}
+int along_spine(int x,int o,Soup s,int muscle){ // each stretch of skin passes from the bone before a joint to the bone behind it
+    int from=0;int joint_=spine_at(0);
+    for(int i=0;i<8;i+=1){int back=joint_-(joint_-ahead_of(i))/2;int next=joint_+130;if(i<7){next=(joint_+spine_at(i+1))/2;}if(x<=back){return blend_word(s,o,from,from,0,muscle);}
+        if(x<next){return blend_word(s,o,from,2+i,(x-back)*1024/(next-back),muscle);}from=2+i;if(i<7){joint_=spine_at(i+1);}}
+    return blend_word(s,o,9,9,0,muscle);
+}
+int ahead_of(int i){if(i<=0){return -180;}return spine_at(i-1);}
+export void hang_dolphin(Soup s,int fins){ // fins: how many numbers of the soup are body, before the fins
+    for(int i=0;i<s.t.len();i+=18){for(int c=0;c<3;c+=1){int o=i+3+c*5;int x=s.t[o];int y=s.t[o+1];int z=m_abs(s.t[o+2]);
+        if(i>=fins&&x< -380&&z>=140&&y< -80){int b=10;if(s.t[o+2]<0){b=11;}int _f=blend_word(s,o,0,b,(z-150)*1024/90,0);continue;}
+        if(x< -700){int _h=blend_word(s,o,0,1,(-x-760)*1024/260,0);continue;}
+        int muscle=0;if(i<fins){int k=m_max(1024-m_abs(x-640)*1024/520,0);int on=m_abs(y-8)*1024/m_max(230-x/7,60);if(y>8){muscle=over_muscle(ABOVE,k*on/1024*13/1024);}else{muscle=over_muscle(BELOW,k*on/1024*11/1024);}}
+        int _s=along_spine(x,o,s,muscle);}}
+}
+export void hang_albatross(Soup s,int wings){ // wings: where in the soup the wings begin
+    for(int i=0;i<s.t.len();i+=18){for(int c=0;c<3;c+=1){int o=i+3+c*5;int x=s.t[o];int y=s.t[o+1];int z=m_abs(s.t[o+2]);
+        if(i>=wings&&z>=50){int b=3;if(s.t[o+2]<0){b=7;}int k=-1;for(int j=0;j<3;j+=1){int m0=(wing_at(j)+wing_at(j+1))/2-60;if(z>=m0){k=j;}}
+            if(k<0){int _r=blend_word(s,o,0,b,(z-56)*1024/70,0);}else{int m0=(wing_at(k)+wing_at(k+1))/2-60;int _w=blend_word(s,o,b+k,b+k+1,(z-m0)*1024/200,0);}continue;}
+        if(x< -290){int _n=blend_word(s,o,0,1,(-x-290)*1024/90,0);continue;}if(x>262){int _t=blend_word(s,o,0,2,(x-262)*1024/60,0);continue;}
+        int muscle=0;if(y<0){int k=m_max(1024-m_abs(x+80)*1024/200,0);muscle=over_muscle(BREAST,k*m_min(-y,60)/60*7/1024);}int _b=blend_word(s,o,0,0,0,muscle);}}
+}

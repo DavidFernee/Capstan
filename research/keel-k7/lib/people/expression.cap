@@ -1,0 +1,53 @@
+// Keel library: people/expression. The muscles of the face, the pattern each feeling makes with them, and what work does to a
+// face. Who feels what, and when, is people/feeling.
+// Thirteen pulls of 1024ths, after the poses' bones and muscles. The first two go either way: up is a smile, down a frown.
+//   SMILE   zygomaticus and depressor: a corner of the mouth, left then right     JAW     opens the mouth
+//   BROWS   frontalis: lifts the brows                                            KNIT    corrugator: draws them together
+//   SQUINT  orbicularis oculi: narrows the eyes and lifts the cheeks              PURSE   orbicularis oris: gathers the lips
+//   CLENCH  masseter: stands out at the corner of the jaw                         SNEER   levator labii: lifts a wing of the nose and that side of the upper lip
+//   WIDEN   levator palpebrae: draws up the upper lids, so that white shows       TIGHT   orbicularis oris, its margin: rolls the lips in and presses them
+//   GRIEF   frontalis, its inner part: lifts the brows where they meet
+// The numbers beside each feeling below are its action units in the Facial Action Coding System (Ekman and Friesen).
+export const int SMILE=0;export const int JAW=2;export const int BROWS=3;export const int KNIT=4;export const int SQUINT=5;export const int PURSE=6;export const int CLENCH=7;export const int SNEER=8;export const int WIDEN=10;export const int TIGHT=11;export const int GRIEF=12;export const int FACE_MUSCLES=13;
+export void draw_up(List<int> f,int muscle,int how){f[muscle]=m_clamp(f[muscle]+how,-1024,1024);}
+// ---- moods ----
+// A mood is a pattern of pulls. A real smile reaches the eyes.
+export const int CALM=0;export const int PLEASED=1;export const int LAUGHING=2;export const int THINKING=3;export const int DOUBTING=4;export const int SURPRISED=5;export const int WORRIED=6;export const int WEARY=7;export const int WRY=8;
+// The feelings that people everywhere are said to know on a face, at full strength.
+export const int SURPRISE=5;export const int HAPPINESS=9;export const int ANGER=10;export const int DISGUST=11;export const int CONTEMPT=12;export const int FEAR=13;export const int SADNESS=14;
+export int pull_of(int mood,int muscle){
+    if(mood==PLEASED){if(muscle<=1){return 560;}if(muscle==SQUINT){return 330;}if(muscle==BROWS){return 60;}}
+    if(mood==LAUGHING){if(muscle<=1){return 940;}if(muscle==SQUINT){return 760;}if(muscle==JAW){return 420;}if(muscle==BROWS){return 140;}}
+    if(mood==THINKING){if(muscle==KNIT){return 520;}if(muscle==PURSE){return 430;}if(muscle==SQUINT){return 160;}if(muscle<=1){return -90;}}
+    if(mood==DOUBTING){if(muscle==0){return 260;}if(muscle==1){return -260;}if(muscle==BROWS){return 330;}if(muscle==KNIT){return 220;}if(muscle==PURSE){return 160;}}
+    if(mood==SURPRISED){if(muscle==BROWS){return 1000;}if(muscle==GRIEF){return 420;}if(muscle==WIDEN){return 820;}if(muscle==JAW){return 620;}if(muscle<=1){return -60;}}                                // 1 2 5 26
+    if(mood==HAPPINESS){if(muscle<=1){return 1000;}if(muscle==SQUINT){return 620;}if(muscle==JAW){return 190;}}                                                                                            // 6 12 25
+    if(mood==ANGER){if(muscle==KNIT){return 1024;}if(muscle==BROWS){return -760;}if(muscle==WIDEN){return 560;}if(muscle==SQUINT){return 300;}if(muscle==TIGHT){return 900;}if(muscle==CLENCH){return 820;}if(muscle<=1){return -220;}}    // 4 5 7 23
+    if(mood==DISGUST){if(muscle==SNEER||muscle==SNEER+1){return 1000;}if(muscle<=1){return -520;}if(muscle==KNIT){return 420;}if(muscle==BROWS){return -260;}if(muscle==SQUINT){return 520;}if(muscle==JAW){return 90;}}                 // 9 10 15 17
+    if(mood==CONTEMPT){if(muscle==0){return 940;}if(muscle==SNEER){return 260;}if(muscle==TIGHT){return 380;}if(muscle==1){return -40;}if(muscle==SQUINT){return 120;}}                                         // 12 14, on one side only
+    if(mood==FEAR){if(muscle==BROWS){return 760;}if(muscle==GRIEF){return 700;}if(muscle==KNIT){return 640;}if(muscle==WIDEN){return 1000;}if(muscle<=1){return -330;}if(muscle==JAW){return 330;}}                       // 1 2 4 5 20 26
+    if(mood==SADNESS){if(muscle==GRIEF){return 1000;}if(muscle==KNIT){return 480;}if(muscle<=1){return -820;}if(muscle==WIDEN){return -300;}if(muscle==PURSE){return 120;}}                                              // 1 4 15
+    if(mood==WORRIED){if(muscle==KNIT){return 700;}if(muscle==BROWS){return 420;}if(muscle<=1){return -380;}if(muscle==CLENCH){return 200;}}
+    if(mood==WEARY){if(muscle==BROWS){return -160;}if(muscle<=1){return -200;}if(muscle==SQUINT){return 240;}if(muscle==JAW){return 40;}}
+    if(mood==WRY){if(muscle==0){return 620;}if(muscle==1){return 70;}if(muscle==SQUINT){return 180;}if(muscle==BROWS){return 90;}}
+    return 0;
+}
+// Whether a mood is one that good spirits bring (1), one that low spirits bring (-1), or neither.
+export int side_of(int mood){if(mood==PLEASED||mood==LAUGHING||mood==HAPPINESS||mood==WRY){return 1;}if(mood==WORRIED||mood==WEARY||(mood>=ANGER&&mood<=SADNESS)){return -1;}return 0;}
+// How far a pattern has formed, 0 to 1024, u hundredths after it began: `rise` to form, `stay` at its height, `fall` to fade.
+// It takes longer to fade than to form, and the muscles do not all start together: `late` puts one of them off.
+export int formed(int u,int late,int rise,int stay,int fall){return ease((u-late)*1024/rise)-ease((u-late-rise-stay)*1024/fall);}
+// What the face does whatever is felt: it screws up against the sun, drifts, and works along with the hands and the voice.
+// kind: the task, as in people/motion. t: hundredths of a second. sun: how squarely the face meets the sun, 0 to 1024.
+export void face_at_work(List<int> f,int kind,int t,int who,int sun){
+    draw_up(f,SMILE,wave(t,530,who*911)/330);draw_up(f,SMILE+1,wave(t,610,who*577)/330);draw_up(f,PURSE,wave(t,470,who*271)/400);
+    draw_up(f,BROWS,wave(t,870,who*333)/160+(ease((t%911)*1024/20)-ease((t%911-40)*1024/40))*230/1024);draw_up(f,SQUINT,sun*560/1024);draw_up(f,KNIT,sun*330/1024+40);
+    if(kind==HAUL||kind==HEAVE){int c=(t*1024/150)%1024;if(kind==HEAVE){c=(t*1024/210)%1024;}int hard=ease(c*1024/300)-ease((c-640)*1024/200);
+        draw_up(f,CLENCH,200+hard*780/1024);draw_up(f,KNIT,200+hard*420/1024);draw_up(f,SQUINT,hard*380/1024);draw_up(f,SMILE,-120+hard*260/1024);draw_up(f,SMILE+1,-120+hard*300/1024);draw_up(f,JAW,(ease((c-660)*1024/140)-ease((c-860)*1024/160))*300/1024);}
+    if(kind==THROW){int go=ease((t-150)*1024/30)-ease((t-250)*1024/60);draw_up(f,JAW,go*420/1024);draw_up(f,BROWS,go/3);draw_up(f,KNIT,260);}
+    if(kind==SIGNAL){ // calling across the water: words, with gaps between them
+        int say=ease((t%900)*1024/60)-ease((t%900-420)*1024/70);int word=m_abs(wave(t,37,0))*(700+wave(t,113,500)/60)/16384;draw_up(f,JAW,say*word/1024);draw_up(f,BROWS,say*300/1024);draw_up(f,PURSE,say*m_max(wave(t,59,900),0)/16384/2);}
+    if(kind==FAST||kind==TEND||kind==REEF||kind==BOLLARD){draw_up(f,KNIT,160);draw_up(f,PURSE,80+wave(t,410,who*300)/200);}
+    if(kind==RING){draw_up(f,SMILE,360);draw_up(f,SMILE+1,330);draw_up(f,BROWS,220);}
+    if(kind==LOOKOUT||kind==HELM){draw_up(f,SQUINT,240);draw_up(f,KNIT,160);}
+}

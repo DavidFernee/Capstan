@@ -42,7 +42,30 @@ float contact(vec3 p,vec3 n,vec3 L,float dist){
       // Whatever was hit must stand clear of this surface: a floor does not shade itself.
       vec2 k=(u*2.-1.)*uFwd.w;vec3 Q=uEye.xyz+(uFwd.xyz+uRight.xyz*k.x*uRight.w+uUp.xyz*k.y)*z;if(dot(Q-p,n)<.010+.0022*dist)continue;occ=1.-float(i)/14.;break;}}
   return 1.-occ*smoothstep(90.,55.,dist);}
-uniform bool uSkin;float gCov=1.;
+uniform bool uSkin;uniform float uFace[13];float gCov=1.;
+// ---- evening cloth ----
+// Prints for summer dresses, drawn here and nowhere else: q is the cloth laid flat, in metres; px a pixel's width on it.
+float petals(vec2 p,float r){float a=atan(p.y,p.x);return length(p)-r*(.58+.42*abs(cos(a*2.5)));}
+float leaf(vec2 p,vec2 d,float l){float x=dot(p,d),y=p.x*d.y-p.y*d.x;return x<0.||x>l?l:abs(y)-l*.24*(1.-pow(abs(x/l*2.-1.),2.));}
+vec2 turned(vec2 p,float a){return vec2(p.x*cos(a)-p.y*sin(a),p.x*sin(a)+p.y*cos(a));}
+vec3 spray(vec3 ground,vec2 q,float px){ // loose sprigs of five-petalled flowers and leaves in two blues, no two alike
+  vec3 deep=vec3(.020,.060,.26),pale=vec3(.13,.29,.60),c=ground;const float w=.044;vec2 g=q/w,id0=floor(g);
+  for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){vec2 id=id0+vec2(i,j);float a=h12(id+3.1),b=h12(id+11.7),e=h12(id+23.3);if(e<.10)continue;
+    vec2 p=turned((g-id-.5-(vec2(a,b)-.5)*.62)*w,a*40.);float m=.72+.55*b;p/=m;float aa=px/m;
+    vec3 one=b<.55?deep:pale,two=b<.55?pale:deep;
+    float stem=max(abs(p.y-p.x*p.x*22.)-.00045,abs(p.x-.008)-.009);c=mix(c,deep,(1.-smoothstep(0.,aa+.0003,stem))*.8*(1.-smoothstep(.0006,.0018,px)));
+    c=mix(c,two*.9,1.-smoothstep(-aa*.5,aa*.5+.0002,leaf(p-vec2(.005,.0006),normalize(vec2(.6,.8)),.0085)));
+    c=mix(c,deep,1.-smoothstep(-aa*.5,aa*.5+.0002,leaf(p-vec2(.010,.0022),normalize(vec2(.75,-.66)),.0080)));
+    float f=petals(p+vec2(.002,0.),.0078);c=mix(c,one*(.8+.5*smoothstep(-.006,0.,f)),1.-smoothstep(-aa*.5,aa*.5+.0002,f));c=mix(c,vec3(.80,.62,.25),1.-smoothstep(.0013,.0017+aa,length(p+vec2(.002,0.))));
+    if(e>.45){vec2 k=p-vec2(.0175,.0062);float f2=petals(turned(k,2.),.0046);c=mix(c,two,1.-smoothstep(-aa*.5,aa*.5+.0002,f2));c=mix(c,ground,1.-smoothstep(.0008,.0011+aa,length(k)));}}
+  return mix(c,ground*vec3(.72,.76,.86),smoothstep(.004,.014,px));}
+vec3 sprig(vec3 ground,vec2 q,float px){ // small white sprigs, close together
+  vec3 c=ground,wh=vec3(.72,.72,.66);const float w=.0185;vec2 g=q/w;g.x+=.5*mod(floor(g.y),2.);vec2 id0=floor(g);
+  for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){vec2 id=id0+vec2(i,j);float a=h12(id+5.3),b=h12(id+17.9);if(h12(id+31.)<.12)continue;vec2 p=turned((g-id-.5-(vec2(a,b)-.5)*.5)*w,a*50.)/(.75+.5*b);
+    float d=max(abs(p.y-p.x*p.x*30.)-.0003,abs(p.x)-.006);d=min(d,petals(p-vec2(-.0055,.0008),.0030));d=min(d,leaf(p,normalize(vec2(.6,.8)),.0050));d=min(d,leaf(p-vec2(.002,0.),normalize(vec2(.7,-.7)),.0045));d=min(d,length(p-vec2(.0062,.0015))-.0010);
+    c=mix(c,wh,1.-smoothstep(-px*.5,px*.5+.0002,d));}
+  return mix(c,mix(ground,wh,.17),smoothstep(.0025,.008,px));}
+// ---- end of evening cloth ----
 float line(float x,float w,float fw){float d=abs(fract(x-.5)-.5);return 1.-smoothstep(w,w+fw,d);}
 float star(vec2 p,float n){float a=atan(p.x,p.y),k=PI/n;a=mod(a+k,2.*k)-k;vec2 q=length(p)*vec2(cos(a),abs(sin(a)));
   float ri=n>6.?.5:.4;vec2 A=vec2(1,0),B=ri*vec2(cos(k),sin(k));vec2 e=B-A;return (q.x-A.x)*e.y-(q.y-A.y)*e.x>0.?0.:1.;}
@@ -100,6 +123,19 @@ vec3 bump(vec3 n,float h,float k){
   vec3 a=dFdx(vP),b=dFdy(vP);vec3 r1=cross(b,n),r2=cross(n,a);float d=dot(a,r1);
   vec3 g=sign(d)*(dFdx(h)*r1+dFdy(h)*r2);float gl=length(g),gm=abs(d)*.85;if(gl>gm)g*=gm/gl; // no steeper than forty degrees: a jump from one plank or stone to the next is not a cliff
   return normalize(mix(n,normalize(abs(d)*n-g+1e-9*n),k));}
+// What sun and years have done to a face, never evenly and never the same twice. who is the person's own skin colour.
+void weathered(vec3 who,float near,inout vec3 alb){
+  float a=fract(who.r*37.+who.g*11.),b=fract(who.g*53.+who.b*29.),c=fract(who.b*41.+who.r*17.),fair=smoothstep(.12,.45,who.g);vec2 z=vec2(vL.z,vL.y);
+  // Most on the forehead, the nose, the cheekbones; a little more on whichever side this person turns to the sun; in patches.
+  float az=abs(z.x),met=.75*exp(-pow((z.y-1.698)/.018,2.))+exp(-pow(az/.012,2.)-pow((z.y-1.630)/.022,2.))+.85*exp(-pow((az-.046)/.015,2.)-pow((z.y-1.633)/.012,2.));
+  met*=1.+(b-.5)*1.1*sign(z.x)*smoothstep(0.,.02,az);float patchy=smoothstep(.34,.70,fbm(vec2(vL.z*34.+a*50.,vL.y*42.-b*30.))),burn=met*mix(.25,1.,patchy)*(.25+.95*a);
+  alb=mix(alb,alb*mix(vec3(.93,.88,.86),vec3(1.02,.80,.74),fair),clamp(burn,0.,1.)*.62);
+  float blot=smoothstep(.62,.74,n12(vec2(vL.z*150.+b*40.,vL.y*170.+c*25.)))*met*patchy;alb*=1.-vec3(.16,.24,.30)*blot*step(.55,b)*fair;            // older sun: soft brown patches, on some
+  // One, two or three marks, on most people; none on others.
+  int many=c<.22?0:c<.52?1:c<.80?2:3;for(int i=0;i<many;i++){float f=float(i)*7.3+c*91.;vec2 at=vec2((h11(f)-.5)*.105,1.568+h11(f+1.7)*.118);float r=mix(.0006,.0015,h11(f+3.1));alb*=1.-vec3(.52,.62,.68)*smoothstep(r,r*.55,length((z-at)*vec2(1.,.9+.3*h11(f+5.))))*(.45+.55*h11(f+4.4));}
+  // Freckles, on one fair person in six or so: loose over the nose and the tops of the cheeks, each its own size and strength.
+  if(fract(c*7.3+b)>.82){vec2 g=z/.0034,ic=floor(g);float d=exp(-pow(az/.050,2.)-pow((z.y-1.632)/.017,2.));for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){vec2 o=ic+vec2(x,y);float h=h12(o+a*31.);if(h>.62*d)continue;vec2 w=o+vec2(h12(o+3.1),h12(o+8.7));float r=.10+.24*h12(o+5.5);alb*=1.-vec3(.20,.32,.40)*smoothstep(r,r*.3,length(g-w))*(.35+.65*h12(o+1.9))*fair*mix(.4,1.,near);}}
+}
 void main(){
   if(uPass==0&&hidden(uDepth,gl_FragCoord)){ // whatever the depth pass has shown to be hidden is not worth shading
     if(vM==5||vM==13||vM==19||vM==21||vM==26||vM==27)discard;o=vec4(vC.rgb*.004,1.);return;} // but a hairline between two planks must show the dark inside, not the sky
@@ -257,6 +293,35 @@ void main(){
     alb=mix(vec3(.105,.098,.084),mix(vec3(.075,.074,.070),vec3(.235,.205,.155),r)*(.62+.75*g),k);alb*=mix(1.,.34+.66*face,k);cavity=mix(1.,.3+.7*face,k);
     vec3 tilt=vec3(h12(id+5.)-.5,.35,h12(id+9.)-.5);N=normalize(mix(N,normalize(N+tilt*(vT.x>.5?.12:1.15)),k));N=bump(N,g*.03+face*.06,k*.7);
     float wet=smoothstep(.75,.05,vP.y+.25*n12(q*.7));alb=mix(alb,vec3(.022,.026,.014)*(1.+g),wet*.8);rough=mix(.88,.22,wet);
+  }else if(vM==17&&uSkin&&(int(vC.b*255.+.5)&3)==3){ // evening cloth: which one is in the last bits of green and red (see lib/people/guests)
+    int kind=(int(vC.g*255.+.5)&3)+4*(int(vC.r*255.+.5)&3);bool hung=vL.y>1.9;float y=hung?vL.y-2.:vL.y;float th=atan(vL.z,-vL.x),gore=floor(th/(PI/4.)+.5);vec2 q=hung?vec2((th-gore*PI/4.)*length(vL.xz)*(1.+.55*clamp(.90-y,0.,.5))+gore*.371,y):y<1.42?vec2(th*.15,y):vec2(vL.z,y+vL.x*.4);   // a skirt is cut in eight gores, and its print runs straight down each
+    float px=length(fwidth(vP)),nr=1.-smoothstep(.0005,.0022,px),md=1.-smoothstep(.0020,.009,px);
+    float zip=y>1.30&&!hung?1.:smoothstep(.0008,.0030+px,(PI-abs(atan(vL.z,-vL.x)))*.15);nr*=zip;md*=zip;spec=1.;trans=0.;cavity=1.;
+    if(kind==0){ // velvet: the pile swallows light looked straight into, and catches it at the edge
+      float pile=fbm(q*vec2(16.,9.)+vL.x*3.);float edge=pow(1.-abs(dot(N,V)),2.6);alb*=.42+.26*pile+1.2*edge;N=bump(N,pile*.0018,md);rough=.95;spec=.4;
+    }else if(kind==1){ // satin: long floats of thread, a broad soft light, no hard one
+      float slub=n12(vec2(q.x*1400.,q.y*90.));alb*=.90+.14*fbm(q*vec2(26.,7.));alb*=mix(1.,.95+.10*slub,nr);N=bump(N,slub*.00003*nr+fbm(q*vec2(22.,5.)+vL.x*2.)*.0011,.9*zip);rough=.50;metal=.26;alb*=1.05;
+    }else if(kind==2){ // sequins: small overlapping discs, each lying a little its own way
+      vec2 g=q/vec2(.0050,.0040);g.x+=.5*mod(floor(g.y),2.);vec2 id=floor(g),f=fract(g)-.5;float a=h12(id+1.7),b=h12(id+8.9),r=length(f*vec2(1.,.9)+vec2(0.,.05));float sq=1.-smoothstep(.0012,.0045,px);
+      N=normalize(N+(vec3(a,b,h12(id+15.))-.5)*mix(.16,.50,sq));alb*=mix(1.,(.45+.75*smoothstep(.56,.44,r))*(1.-.4*smoothstep(.07,.04,length(f-vec2(0.,.30)))),sq);rough=mix(.42,.24,sq);metal=.75;alb=alb*1.5+.02;
+    }else if(kind>=11){ // what is worn with it: 11 polished gold or silver, 12 pearl, 13 a cut stone
+      if(kind==11){metal=1.;rough=.17;alb*=1.05;}
+      else if(kind==12){float rim=pow(1.-abs(dot(N,V)),2.);alb=mix(alb,vec3(.78,.66,.70),rim*.5);alb=mix(alb,vec3(.70,.78,.74),.15*N.y);rough=.20;}
+      else{vec3 k=floor(N*3.2+.5);N=normalize(k+N*.35+1e-4);alb*=.35+1.5*pow(abs(dot(N,V)),3.);rough=.05;spec=1.6;}
+    }else if(kind>=8){ // tailoring: 8 worsted, 9 linen, 10 the poplin of a shirt
+      float soft_=fbm(vL.zy*vec2(9.,7.)+vL.x*8.),fold=fbm(vL.zy*vec2(24.,15.)-vL.x*17.);
+      if(kind==8){float tw=.5+.5*sin((q.x+q.y*1.3)*3900.),hair_=n12(q*vec2(900.,700.));alb*=.95+.09*soft_;alb*=mix(1.,.90+.12*tw+.10*hair_,nr);N=bump(N,soft_*.0022+fold*.0006,.9*zip);rough=.80;spec=.55;}
+      else if(kind==9){float w1=n12(vec2(q.x*1100.,q.y*60.)),w2=n12(vec2(q.x*60.,q.y*1100.));alb*=.94+.10*soft_;alb*=mix(1.,.80+.22*w1+.20*w2,1.-smoothstep(.0006,.0026,px));N=bump(N,fold*.0024+soft_*.0024+(w1+w2)*.00005*nr,.9*zip);rough=.90;spec=.4;trans=.06;}
+      else{float w=n12(q*2100.);alb*=.97+.05*soft_;alb*=mix(1.,.95+.07*w,nr);N=bump(N,fold*.0011+soft_*.0026,.9*zip);rough=.78;spec=.5;trans=.10;}
+    }else{
+      float cr=0.;
+      if(kind==3||kind==7){ // crepe: matt and heavy, a pebbled face
+        if(kind==7){vec2 g=q/.026;g.x+=.5*mod(floor(g.y),2.);alb=mix(alb,vec3(.74,.73,.69),1.-smoothstep(-px*18.,px*18.+.01,length(fract(g)-.5)-.18));}cr=n12(q*1500.)*.6+n12(q*700.+9.)*.4;N=bump(N,cr*.00006*nr+fbm(q*vec2(14.,5.)+vL.x*3.)*.0012,.9*zip);alb*=mix(1.,.86+.26*cr,nr);rough=.86;
+      }else{ // light woven viscose and cotton: crinkled across, letting a little light through
+        float w1=n12(vec2(q.x*90.,q.y*620.)),w2=n12(vec2(q.x*210.+7.,q.y*1150.)),big=fbm(vec2(q.x*30.,q.y*85.)+vL.x*5.);cr=w1*.6+w2*.4;float deep=kind==4?1.:.30;
+        if(kind==5)alb=spray(alb,q,px);if(kind==6)alb=sprig(alb,q*.72,px*.72);
+        alb*=mix(1.,1.-.30*deep+.52*deep*cr,1.-smoothstep(.0008,.0034,px));alb*=1.-.10*deep+.20*deep*big;N=bump(N,cr*.00042*deep*(1.-smoothstep(.0008,.0030,px))+big*.0016*deep,.9*zip);rough=.88;trans=hung?.22+.18*smoothstep(.72,.60,y):.10;
+      }}
   }else if(vM==17){ // cloth, skin and hair on people: matt, with a soft fold and weave
     float a=n12(vL.xy*vec2(17.,9.)+vL.z*13.),b=n12(vL.zy*vec2(61.,37.)+vL.x*29.);alb*=.80+.28*a+.12*b;
     float cn=1.-smoothstep(2.5,11.,dist);vec2 cq=vec2(atan(vL.z,-vL.x)*.16+vL.x*.3,vL.y);float wv=sin(cq.x*3600.)*sin(cq.y*3600.)*(1.-smoothstep(.6,2.2,length(fwidth(cq))*3600.));
@@ -295,6 +360,11 @@ void main(){
         alb=mix(alb,thread,st*.75);
       }else if(vest){ // nylon over foam: a slight sheen, channels sewn across
         float ch=abs(fract(y/.074)-.5)*2.;alb*=.90+.16*ch;alb*=1.-.45*(smoothstep(.93,.985,ch))*md;N=bump(N,sqrt(max(1.-ch*ch,0.))*.0060,.9);alb*=mix(1.,.93+.10*sin(g.x*4200.)*sin(g.y*4200.),nr);rough=.52;trans=0.;
+      }else if((int(vC.b*255.+.5)&3)==1){ // a cotton T-shirt: fine rows, soft folds from the shoulder, a doubled hem
+        alb*=mix(1.,.93+.10*sin(g.x*3900.)*(.6+.4*sin(g.y*2600.)),nr);float pull=exp(-pow((y-1.33)/.05,2.))*smoothstep(.10,.17,abs(vL.z)),hang=fbm(vec2(vL.z*9.+vL.x*5.,y*3.1+vL.x*4.)),crease=fbm(vec2(vL.z*7.*sd+y*24.,vL.x*17.-y*9.+vL.z*sd*22.));N=bump(N,hang*.010+crease*.006*(pull+.6*exp(-pow((y-1.02)/.05,2.))),.9);alb*=.95+.08*hang;rough=.86;
+      }else if((int(vC.b*255.+.5)&3)==2){ // a polo: honeycomb pique, a placket to the third button
+        vec2 k=g/vec2(.0021,.0018);k.x+=.5*mod(floor(k.y),2.);vec2 f=fract(k)-.5;float cell=smoothstep(.16,.44,length(f));alb*=mix(1.,.80+.24*cell,nr);N=bump(N,cell*.00030*nr,1.);float hang=fbm(vec2(vL.z*9.+vL.x*5.,y*3.1+vL.x*4.)+4.);N=bump(N,hang*.010,.9);alb*=.95+.08*hang;
+        if(!arm&&vL.x<0.&&y>1.355){float pl=abs(abs(vL.z)-.0165);alb*=1.-.45*(1.-smoothstep(.0006,.0022+px,pl))*md;float bt=min(min(abs(y-1.448),abs(y-1.410)),abs(y-1.372));alb=mix(alb,vec3(.62,.60,.54),(1.-smoothstep(.0050,.0058+px,length(vec2(vL.z,bt))))*md);}rough=.82;
       }else if(lum>.52||(blue&&lum<.24)){ // a knitted jersey: columns of little Vs, ribbed at the hem and cuffs
         float kn=1.-smoothstep(.0013,.0050,px);bool rib=arm?y<.985:y<1.075;vec2 k=vec2(g.x/.0078,y/.0060);float f=fract(k.x)-.5,v=abs(f);float ph=fract(k.y+v*1.5);float h=sqrt(max(1.-pow(ph*2.-1.,2.),0.))*(1.-smoothstep(.30,.50,abs(v-.25)*2.));
         float cable=.5+.5*cos(g.x/.052*6.283);float ribs=rib?.5+.5*cos(k.x*3.1416):cable*.6+.4;alb*=mix(.92,(.50+.62*h)*(.72+.30*ribs),kn);N=bump(N,h*.0013*kn+ribs*(rib?.0030:.0042),.9);
@@ -369,42 +439,75 @@ rough=rough+.20*brown+.06*rubbed+.03*fine;N=bump(N,blot*.0010+rubbed*.0005,near*
     if(!deck){float wet=smoothstep(.62,.05,vP.y+.18*n12(vL.xz*2.3));alb*=mix(1.,.42,wet);rough=mix(rough,.14,wet);float weed=smoothstep(.30,.02,vP.y+.10*n12(vL.xz*7.));alb=mix(alb,vec3(.020,.028,.012),weed*.6);
       float salt=smoothstep(.55,.85,fbm(vL.xy*vec2(1.1,2.7)+4.))*smoothstep(2.4,.7,vP.y);alb=mix(alb,vec3(.30,.29,.27),salt*.10);}
     N=bump(N,-late*.00022*(gloss?.5:1.)-crack*.0014-bung*.0002+fibre*.00012,mid*.9);
+  }else if(vM==20&&uSkin&&vL.y>1.505&&(int(vT.x+.5)&3855)==514&&((int(vT.x+.5)>>4)&15)>0&&((int(vT.x+.5)>>4)&15)!=3){ // the parts of a head that are not its skin: lib/people/face names them
+    int hk=int(vT.x+.5),what=(hk>>4)&15;float st=float(hk>>12),v=vT.y/65535.,id=fract(vC.r*37.+vC.g*11.),sd=sign(vL.z);
+    if(what==1){ // an eye: white, iris and pupil, turned to where it looks. The iris lies behind a clear dome, so it shifts as you pass and is lit from the far side
+      vec3 q=vec3(vL.x+.0714,vL.y-1.6510,abs(vL.z)-.0290-st*.0004);float look=.10*sin(floor(uEye.w*.37+id*9.)*2.4),tip=.05*sin(floor(uEye.w*.29+id*5.)*3.1)-.03;vec3 d=normalize(q),f=normalize(vec3(-1.,tip,look*sd));
+      vec3 e1=normalize(cross(f,vec3(0.,1.,0.))),e2=cross(e1,f);vec2 ic=vec2(dot(d,e1),dot(d,e2));float ir=length(ic),px=max(fwidth(ir),1e-4);
+      float an=atan(ic.y,ic.x),vein=smoothstep(.60,.80,fbm(vec2(an*5.+id*20.,ir*4.)))*smoothstep(.45,.85,ir);
+      vec3 white=mix(vec3(.46,.42,.385),vec3(.46,.27,.225),.28*smoothstep(.55,.95,ir)+.28*vein);
+      vec3 irs=id<.62?mix(vec3(.075,.036,.016),vec3(.15,.085,.036),fract(id*9.)):id<.82?vec3(.115,.165,.205):vec3(.074,.068,.040);
+      if(vC.g<.42)irs=mix(vec3(.030,.014,.007),vec3(.070,.034,.016),fract(id*9.));
+      float fib=n12(vec2(an*17.,ir*9.+id*7.))*.6+n12(vec2(an*41.,ir*16.))*.4,R0=.478,pup=.165+.03*fract(id*5.);irs*=.45+1.05*fib;irs*=1.+.55*exp(-pow((ir-pup-.07)/.045,2.));
+      irs*=.70+.9*max(dot(normalize(vec3(0.,ic.y,ic.x*.0)+1e-4),vec3(0.,-uSun.y,0.)),0.)*smoothstep(.1,.45,ir);irs*=1.-.72*smoothstep(R0-.105,R0-.01,ir);
+      alb=mix(irs,white,smoothstep(R0-.028,R0+.022+px,ir));alb=mix(vec3(.004),alb,smoothstep(pup-.012-px,pup+.012+px,ir));
+      // Under the upper lid the ball lies in its shadow, and a little at either corner.
+      float x=q.z/.0150,arch=max(1.-x*x,0.),up=.0040*arch+q.z*.06,lo=-.0039*arch+q.z*.06;float shadow=smoothstep(.0002,.0032,up-q.y)*smoothstep(-.0004,.0014,q.y-lo);alb*=.30+.70*shadow;cavity=.45+.55*shadow;rough=.045;}
+    else if(what==2){alb=mix(vec3(.018,.012,.009),alb*.06,.35);rough=1.;N=normalize(mix(N,V,.85));cavity=.25;}
+    else if(what==9){alb=mix(alb*vec3(.98,.62,.56),vec3(.44,.20,.165),v);rough=mix(.38,.16,v);}
+    else if(what==6){alb*=mix(vec3(1.),vec3(.16,.060,.048),smoothstep(.30,.95,v));rough=.6;cavity=1.-.8*v;}
+    else if(what==10){rough=.95;alb*=.70;N=normalize(mix(N,V,.6));cavity=.5;}
+    else if(what==4||what==5){float edge=smoothstep(.80,1.,v),neck=smoothstep(.22,.0,v);alb=vec3(.60,.545,.44)*mix(1.,.86,h11(id*7.))*mix(vec3(1.),vec3(.86,.90,.98),edge*.6)*mix(vec3(1.),vec3(.90,.76,.55),neck*.7)*(.94+.10*n12(vL.zy*vec2(900.,260.)));
+      rough=.14;float deep=smoothstep(.000,.020,vL.x+.0905+.0*st);alb*=1.-.75*deep;cavity=1.-.55*deep;}
+    else if(what==7||what==8){alb=mix(vec3(.42,.145,.125),vec3(.30,.080,.070),v)*(.86+.24*n12(vL.zy*700.));rough=.22;cavity=.45;alb*=1.-.6*smoothstep(.0,.025,vL.x+.088);}
   }else if(vM==20){ // skin. vL is the rest pose, so the face can be painted where it belongs
-    float a=n12(vL.xy*430.+vL.z*310.),b=fbm(vL.zy*vec2(30.,24.)+vL.x*11.),near=1.-smoothstep(2.,9.,dist),id=fract(vC.r*37.+vC.g*11.);
-    alb*=.90+.14*b;alb=mix(alb,alb*vec3(1.15,.84,.78),smoothstep(.42,.72,b)*.45);rough=.46+.10*b;trans=.10;
-    N=bump(N,(a*.6+n12(vL.zy*900.)*.4)*.00009,near);alb*=1.-.05*near*a;
-    if(vL.y>1.505&&vL.x<-.02){vec2 q=vec2(abs(vL.z),vL.y);float asym=sign(vL.z)*.0004;
+    vec2 sk=vL.y>1.505?vec2(atan(vL.z,-vL.x-.0)*.085,vL.y):vec2(vL.z+vL.x*.7,vL.y);float a=n12(sk*620.),b=fbm(sk*vec2(30.,24.)),near=1.-smoothstep(2.,9.,dist),id=fract(vC.r*37.+vC.g*11.);
+    alb*=vec3(.90,1.,1.20);alb*=.90+.14*b;alb=mix(alb,alb*vec3(1.15,.84,.78),smoothstep(.42,.72,b)*.45);rough=(vL.y>1.505?.46:.58)+.10*b;trans=.10;
+    float pore=n12(sk*vec2(1650.,1500.)),fine=n12(sk*vec2(3300.,3100.)),px=length(fwidth(vL)),nr=1.-smoothstep(.00025,.0011,px);
+    N=bump(N,(a*.40+pore*.40)*.00009+fine*.00005*nr,near);alb*=1.-.05*near*a;alb*=1.-.16*nr*smoothstep(.66,.86,pore);rough+=.10*(pore-.5)*near;
+    // Blood and pigment lie in patches under the skin: a little red here, a little olive there.
+    float m1=fbm(vL.zy*vec2(62.,55.)+vL.x*30.+7.),m2=fbm(vL.zy*vec2(150.,170.)-vL.x*70.);alb*=mix(vec3(1.),mix(vec3(.95,1.03,.97),vec3(1.07,.94,.93),m1),.8)*(.94+.12*m2);
+    int hk=int(vT.x+.5);bool head=uSkin&&vL.y>1.505&&(hk&4095)==514&&hk>=4096,lipin=uSkin&&vL.y>1.505&&(hk&4095)==562;float old=head?smoothstep(26.,74.,float(hk>>12)*6.):.3;
+    if(head){ // under hair: roots by the thousand, thinning out at the hairline. The tone is in sixteenths of vT.y, the thickness in what is left
+      float w=vT.y/4096.,tone=floor(w)/15.,den=clamp((w-floor(w)-.0235)*1.08,0.,1.);float follicle=n12(sk*vec2(1500.,1150.))*.55+n12(sk.yx*vec2(1900.,2100.)+7.)*.45;
+      vec3 root=mix(vec3(.010,.007,.005),vec3(.235,.135,.050),tone*tone);float sc=clamp(smoothstep(.02,.62,den+(follicle-.5)*.34*(1.-abs(den*2.-1.)))*.94+den*.10,0.,.90);sc=mix(sc,den*.80,smoothstep(1.5,5.,dist));if(vL.x<-.018&&vL.y>1.6180&&vL.y<1.6790&&abs(vL.z)<.0530)sc=0.;alb=mix(alb,root+alb*.07,sc);rough=mix(rough,.85,sc);float under=sc*smoothstep(.45,.85,den);alb*=1.-.62*under;cavity=1.-.65*under;}   // the hair over it keeps the light off
+    if(uSkin&&vL.y>1.55&&hk==514&&vL.x>-.04&&abs(vL.z)>.056){float dk=vT.y/65535.;alb*=mix(vec3(1.10,.80,.76),vec3(.52,.24,.20),dk);cavity=1.-.6*dk;}   // the folds of the ear
+    if(lipin){alb=mix(alb*vec3(.80,.40,.38),vec3(.020,.006,.005),smoothstep(0.,.45,vT.y/65535.));rough=.3;cavity=.35;}
+    if(vL.y>1.505&&vL.x<-.02&&!lipin){vec2 q=vec2(abs(vL.z),vL.y);float asym=sign(vL.z)*.0004;
       // Warmer over the nose, cheeks and ears, where the blood is near the surface.
-      alb=mix(alb,alb*vec3(1.13,.80,.74),(.55*exp(-dot(q-vec2(.047,1.622),q-vec2(.047,1.622))*1500.)+.60*exp(-dot(q-vec2(0.,1.613),q-vec2(0.,1.613))*2600.)));
-      vec2 e=q-vec2(.0315,1.6510+asym);float bk=fract(uEye.w*(.21+.09*id)+id*7.);float shut=smoothstep(.0,.012,bk)*(1.-smoothstep(.020,.045,bk));
-      // The opening: a curve above, a flatter one below, the outer corner a little higher.
-      float x=e.x/.0142,up=(.0047+asym)*(1.-shut*1.6)*(1.-x*x*.92),lo=-.0048*(1.-x*x*.96),tilt=e.x*.10;float y=e.y-tilt;float in_=min(up-y,y-lo);float open=smoothstep(-.0002,.0005,in_)*step(abs(x),1.);
-      alb*=1.-.30*exp(-dot(e-vec2(0.,.002),e-vec2(0.,.002))*2300.)*(1.-open);
-      float crease=(y-(.0098-.0042*x*x));alb*=1.-.38*exp(-pow(crease/.0011,2.))*smoothstep(1.25,.7,abs(x))*(1.-shut);
-      vec2 ic=e-vec2(-.0006+.0016*sin(floor(uEye.w*.37+id*9.)*2.4)*sign(vL.z),.0004);float ir=length(ic);vec3 eye=vec3(.31,.285,.265)*(1.-.35*smoothstep(.55,1.,abs(x)));eye=mix(eye,vec3(.42,.20,.17),smoothstep(.72,1.,-x)*.7);
-      vec3 irs=mix(vec3(.085,.045,.020),mix(vec3(.12,.17,.19),vec3(.14,.13,.06),step(.8,id)),step(.62,id)*step(.3,vC.g));irs*=.40+.45*n12(vec2(atan(ic.y,ic.x)*9.,ir*300.));
-      eye=mix(eye,irs*(1.-.7*smoothstep(.0045,.0059,ir)),1.-smoothstep(.0056,.0062,ir));eye=mix(eye,vec3(.003),1.-smoothstep(.0021,.0026,ir));eye*=1.-.55*smoothstep(.0030,.0,up-y);
-      alb=mix(alb,eye,open);rough=mix(rough,.06,open);if(open>.5)N=normalize(mix(N,normalize(N+vec3(0.)),1.));
-      // Lashes and the wet edge of the lids.
-      float lash=exp(-pow((y-up)/.00085,2.))*step(abs(x),1.06);alb*=1.-.86*lash;alb*=1.-.40*exp(-pow((y-lo)/.0007,2.))*step(abs(x),1.);
+      alb=mix(alb,alb*vec3(1.13,.80,.74),(.36*exp(-dot(q-vec2(.047,1.622),q-vec2(.047,1.622))*1500.)+.60*exp(-dot(q-vec2(0.,1.616),q-vec2(0.,1.616))*1900.)));
+      vec2 e=q-vec2(.0318,1.6510);alb*=mix(vec3(1.),vec3(.80,.70,.68),.85*exp(-dot(e,e)*3000.));   // thin skin over the lids, with the blood close under it
       // Brows of single hairs, thick inside and thin outside.
       vec2 w=q-vec2(.0325,1.6705);float bx=w.x/.0215,arc=w.y+w.x*w.x*7.-w.x*.05;float strand=n12(vec2((w.x*.75+w.y*1.1)*2300.,(w.y-w.x*.35)*240.));
-      float brow=smoothstep(.0050-.0024*bx,.0010,abs(arc))*smoothstep(1.05,.75,abs(bx))*smoothstep(.22,.55,strand);alb=mix(alb,alb*.13,brow*.86);
+      float brow=smoothstep(.0050-.0024*bx,.0010,abs(arc))*smoothstep(1.05,.75,abs(bx))*smoothstep(.22,.55,strand);alb=mix(alb,alb*.20,brow*mix(.22,.75,smoothstep(.9,2.6,dist)));
       // Lips: colour with a soft border, fine creases, a dark line between.
-      vec2 l=q-vec2(0.,1.5869+q.x*q.x*2.6);float bow=.0066*(1.-pow(l.x/.0245,2.))-.0016*exp(-pow(l.x/.0040,2.));float lipu=smoothstep(.0014,-.0010,l.y-bow)*step(0.,l.y),lipl=smoothstep(.0016,-.0012,-l.y-.0083*(1.-pow(l.x/.0225,2.)))*step(l.y,0.);float lip=max(lipu,lipl)*step(l.x,.0245);
-      alb=mix(alb,alb*vec3(.88,.52,.50)*(.92+.16*n12(vec2(q.x*1600.,q.y*90.))),lip*.85);rough=mix(rough,.34,lip);
-      alb*=1.-.80*exp(-pow(l.y/.00085,2.))*smoothstep(.0262,.020,q.x);
-      vec2 no=(q-vec2(.0098,1.6052))/vec2(.0052,.0030);alb*=1.-.85*smoothstep(1.25,.45,length(no));
+      vec2 l=q-vec2(0.,1.5869+q.x*q.x*2.6);float bow=.0052*(1.-pow(l.x/.0245,2.))-.0016*exp(-pow(l.x/.0040,2.));float lipu=smoothstep(.0014,-.0010,l.y-bow)*step(0.,l.y),lipl=smoothstep(.0016,-.0012,-l.y-.0076*(1.-pow(l.x/.0225,2.)))*step(l.y,0.);float lip=max(lipu,lipl)*step(l.x,.0245);
+      float crs=n12(vec2(q.x*sign(vL.z)*1500.+sin(q.y*700.)*.4,q.y*120.)),pout=smoothstep(.0,.55,lip);alb=mix(alb,alb*vec3(.84,.43,.41)*(.84+.30*crs),lip*.88);rough=mix(rough,.27+.16*crs,pout);N=bump(N,-(1.-smoothstep(.10,.42,crs))*.00016*pout,near);
       alb*=1.-.22*exp(-pow((q.x-.0225-(1.612-q.y)*.33)/.0022,2.))*smoothstep(1.585,1.595,q.y)*smoothstep(1.616,1.606,q.y);
-      alb*=1.-.35*near*smoothstep(.80,.88,n12(vL.zy*vec2(520.,520.)))*step(.72,fract(vC.b*41.))*exp(-dot(q-vec2(.03,1.63),q-vec2(.03,1.63))*900.);}
-    else if(vL.y<1.0){ // hands: knuckles and nails
+      // Lines: the ones years leave, and the ones a muscle folds as it pulls. Each is wavy, and stops short on one side.
+      float wob=(n12(vec2(vL.z*70.,vL.y*30.))-.5)*.0042,az=abs(vL.z),h=0.;
+      float lift=max(uFace[3],0.),fore=smoothstep(1.677,1.686,vL.y)*smoothstep(1.728,1.712,vL.y)*smoothstep(.056,.034,az+(n12(vec2(vL.y*900.,1.))-.5)*.022);
+      float fl=abs(fract((vL.y+wob+az*az*1.3)/.0092+id)-.5)*2.;h+=(1.-smoothstep(.0,.34,1.-fl))*0.+smoothstep(.72,1.,fl)*fore*clamp(old*.75+lift*(.40+.5*old),0.,1.);
+      vec2 cf=vec2(az-.047,vL.y-1.6515);float ca=atan(cf.y,cf.x+.003),cr=length(cf);float fan=smoothstep(.55,1.,abs(sin(ca*4.6+wob*300.+id*3.)))*smoothstep(.0,.005,cf.x)*smoothstep(.024,.007,cr)*smoothstep(1.25,.75,abs(ca));
+      h+=fan*clamp(old*.8+max(uFace[5],0.)*.75+max(max(uFace[0],uFace[1]),0.)*.35,0.,1.);
+      float sm=max(vL.z>0.?uFace[0]:uFace[1],0.),nl=az-(.0225+(1.608-vL.y)*.62)-.0015*sin(vL.y*260.);h+=1.1*exp(-pow(nl/.0013,2.))*smoothstep(1.578,1.590,vL.y)*smoothstep(1.614,1.604,vL.y)*clamp(.16+old*.55+sm*.6,0.,1.);
+      vec2 ue=vec2(az-.032,vL.y-(1.6395+(az-.032)*(az-.032)*9.));h+=.55*(exp(-pow(ue.y/.0010,2.))+.7*exp(-pow((ue.y+.0042)/.0011,2.)))*smoothstep(.019,.010,abs(ue.x))*clamp(.02+old*.8+max(uFace[5],0.)*.4,0.,1.);
+      h+=.8*exp(-pow((az-.0062-(vL.y-1.668)*.10)/.0010,2.))*smoothstep(.010,.004,abs(vL.y-1.6695))*clamp(old*.5+uFace[4]*.8,0.,1.);
+      float sn=max(vL.z>0.?uFace[8]:uFace[9],0.);for(int i=0;i<3;i++){float ny=vL.y-(1.6385+float(i)*.0044)-az*.42;h+=.75*sn*exp(-pow(ny/.00085,2.))*smoothstep(.0135,.0060,az)*smoothstep(.0,.0018,az+.0006);}   // the bridge of the nose wrinkles
+      h+=.9*sn*exp(-pow((nl+.0010)/.0016,2.))*smoothstep(1.586,1.596,vL.y)*smoothstep(1.618,1.608,vL.y);
+      h+=.8*uFace[12]*smoothstep(.75,1.,fl)*fore*smoothstep(.026,.014,az);   // short lines in the middle of the forehead
+      h+=.7*max(-min(uFace[0],uFace[1]),0.)*exp(-pow((az-.0265-(1.584-vL.y)*.25)/.0014,2.))*smoothstep(1.566,1.573,vL.y)*smoothstep(1.588,1.582,vL.y);
+      h+=.7*exp(-pow((az-.0275-(1.580-vL.y)*.18)/.0012,2.))*smoothstep(1.553,1.562,vL.y)*smoothstep(1.584,1.577,vL.y)*old;
+      h=min(h,1.2)*(1.-smoothstep(.0012,.0040,px));alb*=1.-vec3(.20,.27,.28)*h;N=bump(N,-h*.00055,1.);cavity*=1.-.30*h;
+      weathered(vC,near,alb);}
+    else if(vL.y<1.0&&!lipin){ // hands: knuckles and nails
       alb*=mix(1.,.86+.2*n12(vL.xy*vec2(120.,330.)),near);}
   }else if(vM==21){ // hair
-    float r;gCov=hairCov(vT,vC,fwidth(vT.x)*16.,r);if(gCov<.06)discard;float seed=dot(vC,vec3(311.,173.,97.)),lk=h11(floor(seed*7.));
+    float r;gCov=hairCov(vT,vC,fwidth(vT.x)*hairs(vT.x),r);if(gCov<.06)discard;float seed=dot(vC,vec3(311.,173.,97.)),lk=h11(floor(seed*7.));
     // Strand by strand a little lighter or darker, a warmer lock here and there, bleached towards the ends by sun and salt.
-    float fs=1.-smoothstep(.25,.9,fwidth(vT.x*16.));alb*=mix(1.,.84+.32*r,fs)*(.88+.22*lk);alb*=mix(.80,1.,smoothstep(.0,.42,vT.y));alb=mix(alb,alb*vec3(1.30,1.17,1.02)+vec3(.004,.003,.001),smoothstep(.45,1.,vT.y)*.42);
+    float ux=vT.x>1.5?vT.x-2.:vT.x;float fs=1.-smoothstep(.25,.9,fwidth(vT.x)*hairs(vT.x)),k1=1.-smoothstep(.25,.9,fwidth(vT.x)*9.),k2=1.-smoothstep(.25,.9,fwidth(vT.x)*21.);alb*=mix(1.,.76+.48*r,fs)*(.90+.18*lk);alb*=mix(1.,.72+.56*n12(vec2(ux*9.,seed*.7+vT.y*1.5)),k1)*mix(1.,.78+.44*n12(vec2(ux*21.,seed*1.9+vT.y*2.)),k2);alb*=mix(.80,1.,smoothstep(.0,.42,vT.y));alb=mix(alb,alb*vec3(1.30,1.17,1.02)+vec3(.004,.003,.001),smoothstep(.45,1.,vT.y)*(vT.x>1.5?.08:.20));
     // Each strand is round, and the lock itself is a rounded ribbon: without this it reads as cut paper.
-    float across=(fract(vT.x*16.)-.5)*2.*fs+(vT.x-.5)*1.5;vec3 du=dFdx(vP)*dFdy(vT.y)-dFdy(vP)*dFdx(vT.y);float dl=length(du);if(dl>1e-9)N=normalize(N+du/dl*across*.34*sign(dFdx(vT.x)*dFdy(vT.y)-dFdy(vT.x)*dFdx(vT.y)));
+    float across=(fract(vT.x*hairs(vT.x))-.5)*2.*fs+(fract(vT.x*.5)*2.-.5)*1.5;vec3 du=dFdx(vP)*dFdy(vT.y)-dFdy(vP)*dFdx(vT.y);float dl=length(du);if(dl>1e-9)N=normalize(N+du/dl*across*.34*sign(dFdx(vT.x)*dFdy(vT.y)-dFdy(vT.x)*dFdx(vT.y)));
     cavity=mix(.58,1.,smoothstep(0.,.55,vT.y));
   }else if(vM==19){ // sprays of leaves cut from a card: 0 1 hanging gum leaves, 2 pine
     float kd=floor(vT.x/16384.);vec2 q=vec2(fract(vT.x/16384.)*16384./16000.,vT.y/65535.);float d;if(sprayGap(q,kd,vP,length(uEye.xyz-vP),d))discard;
@@ -416,7 +519,8 @@ rough=rough+.20*brown+.06*rubbed+.03*fine;N=bump(N,blot*.0010+rubbed*.0005,near*
     float ln=abs(vL.y+.066-.02*smoothstep(-1.2,-1.08,vL.x));alb*=1.-.8*smoothstep(.006,.002,ln)*step(vL.x,-1.075);
     alb*=.88+.2*fbm(vL.xz*vec2(3.,14.))+.10*n12(vL.xy*vec2(40.,6.));rough=.17;
   }else if(vM==16){ // plumage. Wings carry span and chord in permille: flight feathers aft, coverts forward
-    float s=vT.x*.001,c=vT.y*.001;bool wing=abs(vL.z)>.125;rough=.72;trans=.22;
+    // Span and chord, from where the feather lies at rest (lib/wildlife: albatross).
+    float s=clamp((abs(vL.z)-.056)/1.165,0.,1.),q_=max(s-.45,0.),lead=s<.45?-.150-s*.3333:-.300+q_*q_*1.851,chord=s<.45?.250-s*.0756:.216-q_*.2182;if(s>.85)chord*=(1.04-s)/.19;float c=clamp((vL.x-lead)/max(chord,.01),0.,1.);bool wing=abs(vL.z)>.125;rough=.72;trans=.22;
     alb*=.88+.2*n12(vL.xz*vec2(26.,90.));
     if(wing){float z=abs(vL.z);float fan=(z-.1)*(1.+.35*s*(c-.4));float f=fan*34.;float fw=fwidth(f);float k=1.-smoothstep(.2,.7,fw);
       float aft=smoothstep(.40,.48,c+.03*sin(f*6.283));float ed=smoothstep(.0,.16,abs(fract(f)-.5));
@@ -446,7 +550,7 @@ rough=rough+.20*brown+.06*rubbed+.03*fine;N=bump(N,blot*.0010+rubbed*.0005,near*
   float ground_=max(aboard,vM==17||vM==20||vM==21?.9:0.);vec3 floor_=mix(vec3(.30,.215,.125),vec3(.24,.22,.19),step(aboard,.01))*(uSunCol.rgb*max(L.y,0.)/PI*.62+textureLod(uSky,vec2(.5,.7),8.).rgb*.8);
   float down=clamp(.5-.5*N.y,0.,1.);
   // A face turned from the sun needs no shadow: whatever it was would be multiplied by nothing.
-  float sh=0.;if(dot(N,L)>0.||trans>0.||vM==20||vM==21)sh=(vM==19||vM==13||vM==21||vM==5?1.:contact(vP,normalize(vN)*sign(dot(vN,N)),L,dist))*shade(vM==20||vM==21?vP+N*.007:vM==1?vP+N*sign(dot(N,L)+1e-4)*.09:vP,N*(trans>0.?sign(dot(N,L)+1e-4):1.));
+  float sh=0.;if(dot(N,L)>0.||trans>0.||vM==20||vM==21)sh=(vM==19||vM==13||vM==21||vM==5?1.:contact(vP,normalize(vN)*sign(dot(vN,N)),L,dist))*shade(vM==20?vP+normalize(vN)*sign(dot(vN,N))*.007:vM==21?vP+N*.007:vM==1?vP+N*sign(dot(N,L)+1e-4)*.09:vP,N*(trans>0.?sign(dot(N,L)+1e-4):1.));
   vec3 H=normalize(V+L);float nl=dot(N,L),nv=max(dot(N,V),.02),nh=max(dot(N,H),0.),vh=max(dot(V,H),0.);
   // Geometric specular antialiasing keeps rope and rail glints steady.
   vec3 dn=fwidth(N);float a=min(rough*rough+min(dot(dn,dn)*.35,.35),1.);if(vM==12)a=max(a,.02+.10*smoothstep(150.,900.,dist));float a2=a*a;
@@ -454,14 +558,20 @@ rough=rough+.20*brown+.06*rubbed+.03*fine;N=bump(N,blot*.0010+rubbed*.0005,near*
   float G=1./((nv*(1.-k)+k)*(max(nl,0.)*(1.-k)+k)*4.);
   vec3 F0=mix(vec3(vM==12&&rough<.5?.11:vM==8?.07:.04),alb,metal);vec3 F=F0+(1.-F0)*pow(1.-vh,5.);
   vec3 dif=alb*(1.-metal);
-  vec3 c=(dif*(1.-F)/PI+D*G*F)*max(nl,0.)*uSunCol.rgb*sh;
+  vec3 c=(dif*(1.-F)/PI+D*G*F*(vM==17?spec:1.))*max(nl,0.)*uSunCol.rgb*sh;
+  if(vM==20){ // Skin. Light goes in, is scattered, and comes out a little way off: red travels furthest, so the pores and the edge of a
+    // shadow are soft and warm in red and still crisp in blue. The oil on top shines twice, once broad and once tight.
+    vec3 Ns=normalize(vN)*sign(dot(vN,N)),nc=vec3(dot(normalize(mix(N,Ns,.85)),L),dot(normalize(mix(N,Ns,.55)),L),dot(normalize(mix(N,Ns,.30)),L)),wr=vec3(.30,.10,.05),dl=clamp((nc+wr)/(1.+wr),0.,1.);dl=pow(dl,1.+wr*2.2);
+    vec3 ss=vec3(pow(sh,.55),pow(sh,.88),sh);float at=max(a*.42,.03),at2=at*at,Dt=at2/(PI*pow(nh*nh*(at2-1.)+1.,2.));
+    c=(dif*(1.-F)/PI*dl*ss+vec3(D*.75+Dt*.25)*G*F*.75*max(nl,0.)*sh)*uSunCol.rgb;}
   // Sunlight through canvas, warmed by the cloth.
   if(trans>0.){c+=dif*vec3(1.,.86,.62)*trans*max(-nl,0.)*uSunCol.rgb*sh/PI*1.25;c+=dif*trans*.35*irr(-N)*ao;}
   c+=dif*mix(irr(N),mix(irr(normalize(vec3(N.x,abs(N.y)+.2,N.z))),floor_,down),ground_)*aoc*(trans>0.?.8:1.);
   vec3 R=reflect(-V,N);vec3 Fr=F0+(max(vec3(1.-rough),F0)-F0)*pow(1.-nv,5.);
-  c+=env(R,rough*7.5)*Fr*mix(ao,1.,.2)*(rough<.7?1.:.45);
-  if(vM==20){ // light that enters skin and leaves it redder, past the edge of the shadow
-    float w=max((nl+.32)/1.32,0.);c+=alb*vec3(.62,.17,.085)*max(w*w-max(nl,0.),0.)*uSunCol.rgb*mix(sh,1.,.12)/PI*1.5;}
+  float gloss=1.;
+  if(vM==17||vM==20){ // Wool, linen and skin are rough all through: at a glance along them they darken their own reflection (after Karis, 2014), and the threads hide each other from the sky.
+    vec4 kr=rough*vec4(-1.,-.0275,-.572,.022)+vec4(1.,.0425,1.04,-.04);float ka=min(kr.x*kr.x,exp2(-9.28*nv))*kr.x+kr.y;Fr=F0*(-1.04*ka+kr.z)+(1.04*ka+kr.w);gloss=vM==20?.55:metal>.2||rough<.3?1.:.40*spec;}
+  c+=env(R,rough*7.5)*Fr*mix(ao,1.,.2)*(rough<.7?1.:.45)*gloss;
   if(vM==21){ // highlights run round a strand, not over it: one white, one tinted by the hair
     vec3 dx=dFdx(vP),dy=dFdy(vP);float vx=dFdx(vT.y),vy=dFdy(vT.y);vec3 T=dx*vy-dy*vx;T=normalize(T+vec3(0.,1e-7,0.));float sft=(h12(vec2(floor(vT.x*16.),vC.g*91.))-.5)*.22;
     float t1=dot(normalize(T+N*(.10+sft)),H),t2=dot(normalize(T-N*(.14-sft)),H);float s1=pow(max(1.-t1*t1,0.),70.),s2=pow(max(1.-t2*t2,0.),16.);

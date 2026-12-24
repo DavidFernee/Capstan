@@ -10,11 +10,11 @@ int main(int c,char**v){
     EGLint ca[]={EGL_CONTEXT_MAJOR_VERSION,3,EGL_NONE};EGLContext x=eglCreateContext(d,k?g:NULL,0,ca);if(!eglMakeCurrent(d,0,0,x))return 3;
     int r=k7_dev_open(1,0);if(r){printf("open %d %s\n",r,k7_dev_error());return 1;}
     int prof=getenv("K7_PROFILE")!=0;if(prof)k7_dev_profile(1);
-    int s=k7_session_open(K7_R_ALL,1000ull<<20);uint32_t t,pk[64];r=k7_target_create(s,w,h,getenv("AA")?atoi(getenv("AA")):4,&t);if(r)return 4;
+    int s=k7_session_open(K7_R_ALL,1000ull<<20);uint32_t t,pk[96];r=k7_target_create(s,w,h,getenv("AA")?atoi(getenv("AA")):4,&t);if(r)return 4;
     v_start();int n=(int)cv_fn_stage_count();
     for(int i=0;i<n;i++){char f[256];CapStr nm=cv_fn_stage_name(i);pk[i]=0;if(!*nm)continue;snprintf(f,sizeof f,"build/%s.k7",nm);FILE*q=fopen(f,"rb");if(!q){printf("no %s\n",f);return 5;}fseek(q,0,2);long m=ftell(q);rewind(q);uint8_t*b=malloc(m);if(fread(b,1,m,q)!=(size_t)m)return 6;fclose(q);r=k7_pack_create(s,b,m,&pk[i]);free(b);if(r){printf("%s refused %d\n",f,r);return 1;}}
     printf("set %d more %d hand %d rig %d berth %d end %d\n",v_read(11),v_read(21),v_read(12),v_read(13),v_read(14),v_read(15));
-    uint8_t*px=malloc((size_t)w*h*4),*rgb=malloc((size_t)w*h*3);static k7_frame F;static int32_t out[4096];int only=c>4?atoi(v[4]):-1,from=c>5?atoi(v[5]):0,step=c>6?atoi(v[6]):0,many=c>7?atoi(v[7]):1;
+    uint8_t*px=malloc((size_t)w*h*4),*rgb=malloc((size_t)w*h*3);static k7_frame F;static int32_t out[8192];int only=c>4?atoi(v[4]):-1,from=c>5?atoi(v[5]):0,step=c>6?atoi(v[6]):0,many=c>7?atoi(v[7]):1;
     for(int i=0;i<(int)cv_fn_film_count();i++){if(only>=0&&i!=only)continue;int tick,frames;{SCRATCH(tick=(int)cv_fn_film_read(i,0));frames=(int)cv_fn_film_read(i,1);}
         if(v_read(4)>tick)v_start();v_tick(tick-v_read(4));char a[600],b[600];FILE*p=0;snprintf(a,sizeof a,"%s/part%02d.mp4",v[1],i);snprintf(b,sizeof b,"%s/shot%02d.mp4",v[1],i);
         if(!step){char q[1400];snprintf(q,sizeof q,"ffmpeg -y -loglevel error -f rawvideo -pix_fmt rgb24 -s %dx%d -r 30 -i - -c:v libx264 -preset medium -crf 15 -pix_fmt yuv420p -colorspace bt709 -color_primaries bt709 -color_trc bt709 -vf scale=out_color_matrix=bt709 %s",w,h,a);p=popen(q,"w");}

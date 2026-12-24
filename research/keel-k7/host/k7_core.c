@@ -234,27 +234,13 @@ static int visible(const float*vp,const float*m,const k7_mesh*b){int o[5]={0,0,0
         for(int r=0;r<4;r++)q[r]=m[r]*p[0]+m[4+r]*p[1]+m[8+r]*p[2]+m[12+r];for(int r=0;r<4;r++)c[r]=vp[r]*q[0]+vp[4+r]*q[1]+vp[8+r]*q[2]+vp[12+r];
         float w=c[3]*1.02f+1;o[0]+=c[0]>w;o[1]+=c[0]<-w;o[2]+=c[1]>w;o[3]+=c[1]<-w;o[4]+=c[3]<-1;}
     for(int i=0;i<5;i++)if(o[i]==8)return 0;return 1;}
-typedef struct{slot_t*p;float m[16];uint32_t sway;const float*bone;}inst;
-/* ---- figures ---- */
-static const int32_t REST[K7_JOINTS][3]={{0,950,0},{0,1400,0},{-15,1650,0},{0,1430,185},{0,1170,290},{0,920,370},{0,1430,-185},{0,1170,-290},{0,920,-370},
-    {0,930,95},{0,510,105},{10,90,110},{-170,40,125},{0,930,-95},{0,510,-105},{10,90,-110},{-170,40,-125},{-160,1650,0}};
-static v3 jt(const int32_t j[][3],int i){return V(j[i][0]*.001f,j[i][1]*.001f,j[i][2]*.001f);}
-/* A bone's frame: Y along it, Z as near as possible to the reference direction. */
-static void bone_frame(v3 a,v3 b,v3 ref,float*m,float*len){v3 y=sub(b,a);*len=sqrtf(dot(y,y));if(*len<1e-4f){y=V(0,1,0);*len=1e-4f;}y=unit(y);
-    v3 z=sub(ref,V(y.x*dot(ref,y),y.y*dot(ref,y),y.z*dot(ref,y)));if(dot(z,z)<1e-6f)z=cross(y,V(y.y,y.z,y.x));z=unit(z);v3 x=cross(y,z);
-    float q[16]={x.x,x.y,x.z,0,y.x,y.y,y.z,0,z.x,z.y,z.z,0,a.x,a.y,a.z,1};memcpy(m,q,64);}
-static void frames(const int32_t j[][3],float o[K7_BONES][16],float*len){
-    static const int8_t B[K7_BONES][2]={{0,1},{0,1},{1,2},{3,4},{4,5},{6,7},{7,8},{9,10},{10,11},{11,12},{13,14},{14,15},{15,16}};
-    v3 hip=sub(jt(j,9),jt(j,13)),sho=sub(jt(j,3),jt(j,6)),face=sub(jt(j,17),jt(j,2));
-    for(int i=0;i<K7_BONES;i++){v3 ref=i==0?hip:i==1?sho:i==2?cross(face,V(0,1,0)):i<7?sho:hip;if(i==2){v3 t=ref;ref=V(-t.x,-t.y,-t.z);if(dot(ref,sho)<0)ref=t;}bone_frame(jt(j,B[i][0]),jt(j,B[i][1]),ref,o[i],&len[i]);}}
-static void bend(const k7_pose*p,float*out){static float R[K7_BONES][16],rl[K7_BONES];static int ready;if(!ready){frames(REST,R,rl);ready=1;}
-    float N[K7_BONES][16],nl[K7_BONES];frames(p->j,N,nl);
-    for(int i=0;i<K7_BONES;i++){float*r=R[i],inv[16]={r[0],r[4],r[8],0,r[1],r[5],r[9],0,r[2],r[6],r[10],0,0,0,0,1};for(int k=0;k<3;k++)inv[12+k]=-(r[k*4]*r[12]+r[k*4+1]*r[13]+r[k*4+2]*r[14]);
-        float s=nl[i]/rl[i];s=s<.6f?.6f:s>1.5f?1.5f:s;for(int c=0;c<4;c++)inv[c*4+1]*=s;mul(out+16*i,N[i],inv);}}
+typedef struct{slot_t*p;float m[16];uint32_t sway;const float*bone,*pull;}inst;
+/* ---- living things: numbers from Capstan, in the shape the shader wants ---- */
+static void bend(const k7_pose*p,float*out,float*pull){for(int i=0;i<K7_BONES;i++)for(int c=0;c<4;c++){for(int r=0;r<3;r++)out[i*16+c*4+r]=p->bone[i][r][c]*(c<3?1.f/16384.f:.001f);out[i*16+c*4+3]=c==3;}for(int i=0;i<K7_MUSCLES;i++)pull[i]=p->muscle[i]*(.001f/1024.f);for(int i=0;i<K7_FACE;i++)pull[K7_MUSCLES+i]=p->face[i]*(1.f/1024.f);}
 enum{ALL,SOLID,CUT};
 static void draw_all(GLuint pr,int part,inst*in,uint32_t n,int pass,const float*vp,k7_timing*t){
-    glUseProgram(pr);glUniform1i(U(pr,"uPass"),pass);GLint um=U(pr,"uModel"),ul=U(pr,"uLuff"),us=U(pr,"uSpan"),uk=U(pr,"uSkin"),ub=U(pr,"uBone");glUniform3fv(U(pr,"uApp"),1,D.app);
-    for(uint32_t i=0;i<n;i++){glUniformMatrix4fv(um,1,0,in[i].m);glUniform1i(uk,in[i].bone!=NULL);if(in[i].bone)glUniformMatrix4fv(ub,K7_BONES,0,in[i].bone);glUniform1f(ul,in[i].sway==2?1.f:0.f);int sp=in[i].sway>=K7_SPAN;glUniform1f(us,sp?(in[i].sway-K7_SPAN)*.001f:-1.f);k7_pack*k=&in[i].p->pk;
+    glUseProgram(pr);glUniform1i(U(pr,"uPass"),pass);GLint um=U(pr,"uModel"),ul=U(pr,"uLuff"),us=U(pr,"uSpan"),uk=U(pr,"uSkin"),ub=U(pr,"uBone"),uf=U(pr,"uPull"),ue=U(pr,"uFace");glUniform3fv(U(pr,"uApp"),1,D.app);
+    for(uint32_t i=0;i<n;i++){glUniformMatrix4fv(um,1,0,in[i].m);glUniform1i(uk,in[i].bone!=NULL);if(in[i].bone){glUniformMatrix4fv(ub,K7_BONES,0,in[i].bone);glUniform1fv(uf,K7_MUSCLES,in[i].pull);glUniform1fv(ue,K7_FACE,in[i].pull+K7_MUSCLES);}glUniform1f(ul,in[i].sway==2?1.f:0.f);int sp=in[i].sway>=K7_SPAN;glUniform1f(us,sp?(in[i].sway-K7_SPAN)*.001f:-1.f);k7_pack*k=&in[i].p->pk;
         for(uint32_t j=0;j<k->nmesh;j++){uint32_t so=in[i].p->solid[j],from=part==CUT?so:0,many=(part==SOLID?so:k->mesh[j].ni)-from;if(!many)continue;if(vp&&!sp&&!in[i].bone&&!visible(vp,in[i].m,&k->mesh[j])){t->culled++;continue;}
             glBindVertexArray(in[i].p->vao[j]);glDrawElements(GL_TRIANGLES,(GLsizei)many,GL_UNSIGNED_SHORT,(void*)((uintptr_t)k->mesh[j].ioff+from*2ul));t->draws++;t->tris+=many/3;}}
 }
@@ -265,8 +251,8 @@ int k7_submit(int s,const k7_frame*f,uint64_t*fence,k7_timing*tm){
     slot_t*t=find(s,f->target,K_TARGET);if(!t)return K7_E_HANDLE;
     /* Every handle and the whole work charge are settled before the first GL call. */
     inst in[K7_MAX_DRAW];uint64_t tris=0;const int32_t*v=f->view;float time=f->time_ms*.001f;
-    float calm=fminf(1.f,v[11]/560.f);static float bones[K7_MAX_POSE][K7_BONES*16];for(uint32_t i=0;i<f->npose;i++)bend(&f->pose[i],bones[i]);
-    for(uint32_t i=f->ndraw;i-->0;){const k7_draw*d=&f->draw[i];if(!(in[i].p=find(s,d->pack,K_PACK)))return K7_E_HANDLE;tris+=in[i].p->pk.ni/3;uint32_t kind=d->sway&0xFFFFu,po=d->sway>>16;in[i].sway=kind;in[i].bone=NULL;if(po){in[i].bone=bones[po-1];}
+    float calm=fminf(1.f,v[11]/560.f);static float bones[K7_MAX_POSE][K7_BONES*16],pulls[K7_MAX_POSE][K7_MUSCLES+K7_FACE];for(uint32_t i=0;i<f->npose;i++)bend(&f->pose[i],bones[i],pulls[i]);
+    for(uint32_t i=f->ndraw;i-->0;){const k7_draw*d=&f->draw[i];if(!(in[i].p=find(s,d->pack,K_PACK)))return K7_E_HANDLE;tris+=in[i].p->pk.ni/3;uint32_t kind=d->sway&0xFFFFu,po=d->sway>>16;in[i].sway=kind;in[i].bone=NULL;if(po){in[i].bone=bones[po-1];in[i].pull=pulls[po-1];}
         if(kind>=K7_SPAN){ /* basis: x along the line at its full length, y and z square to it */
             const float*S0=in[f->ndraw-1].m;float a[3]={d->heading*.001f,d->pitch*.001f,d->roll*.001f};v3 A=V(S0[0]*a[0]+S0[4]*a[1]+S0[8]*a[2]+S0[12],S0[1]*a[0]+S0[5]*a[1]+S0[9]*a[2]+S0[13],S0[2]*a[0]+S0[6]*a[1]+S0[10]*a[2]+S0[14]);
             if(i==f->ndraw-1)return K7_E_ARG;v3 X=sub(V(d->x*.001f,d->y*.001f,d->z*.001f),A);if(dot(X,X)<1e-4f)X=V(.01f,0,0);v3 Z=cross(X,V(0,1,0));if(dot(Z,Z)<1e-8f)Z=V(0,0,1);Z=unit(Z);v3 Y=unit(cross(Z,X));

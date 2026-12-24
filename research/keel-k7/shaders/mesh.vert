@@ -2,15 +2,64 @@ layout(location=0) in vec3 aPos;
 layout(location=1) in vec2 aOct;
 layout(location=2) in vec2 aUV;
 layout(location=3) in vec4 aCol;
-uniform mat4 uModel;uniform float uLuff,uSpan;uniform bool uSkin;uniform vec3 uApp;uniform mat4 uBone[13];uniform int uPass; // 0 colour, 1 mirrored colour, 2 shadow, 3 depth, 4 wide shadow
+uniform mat4 uModel;uniform float uLuff,uSpan;uniform bool uSkin;uniform vec3 uApp;uniform mat4 uBone[13];uniform float uPull[16];uniform int uPass; // 0 colour, 1 mirrored colour, 2 shadow, 3 depth, 4 wide shadow
 centroid out vec3 vP,vN;centroid out vec2 vT;flat out vec3 vC;flat out int vM;out float vCov;centroid out vec3 vL;
 invariant gl_Position; // the colour pass must land exactly on the depth laid down before it
+uniform float uFace[13]; // corners of the mouth, jaw, brows lifted, brows knit, eyes narrowed, lips gathered, jaw clenched, sneer on either side, lids wide, lips pressed, inner brows lifted
+float near(vec3 p,vec2 c,float r){vec2 d=(vec2(abs(p.z),p.y)-c)/r;return exp(-dot(d,d));}
+// The muscles of the face: each pulls the skin round one place, in its own direction. p is the rest pose, so the
+// features painted there go along, and so does a beard.
+vec3 expression(vec3 p,bool hair){
+  if(p.y<1.50||p.x>.03)return p;vec3 was=p;p.y=at_rest(p.y);float side=p.z<0.?-1.:1.,front=smoothstep(.03,-.03,p.x);vec3 d=vec3(0);
+  float s=mix(uFace[1],uFace[0],smoothstep(-.007,.007,p.z)),c=near(p,vec2(.027,1.5885),.0140);
+  d+=c*(s>0.?s*vec3(.0050,.0064,side*.0054):s*vec3(-.0010,.0046,side*.0004));d+=max(s,0.)*near(p,vec2(.045,1.612),.016)*vec3(-.0032,.0026,side*.0010);
+  d+=uFace[3]*near(p,vec2(.031,1.672),.017)*vec3(0,.0060,0);d+=uFace[4]*near(p,vec2(.016,1.668),.013)*vec3(-.0014,-.0046,-side*.0042);
+  d+=uFace[5]*(near(p,vec2(.036,1.632),.012)*vec3(-.0016,.0030,0)+near(p,vec2(.034,1.666),.012)*vec3(0,-.0018,0));
+  d+=uFace[6]*(near(p,vec2(.022,1.587),.012)*vec3(-.0010,0,-side*.0058)+near(p,vec2(0.,1.587),.016)*vec3(-.0046,0,0));
+  float sn=mix(uFace[9],uFace[8],smoothstep(-.007,.007,p.z));d+=max(sn,0.)*(near(p,vec2(.0165,1.6085),.0095)*vec3(-.0014,.0044,side*.0012)+near(p,vec2(.012,1.592),.0085)*vec3(-.0016,.0046,0)+near(p,vec2(.006,1.640),.010)*vec3(-.0012,.0024,0)+near(p,vec2(.032,1.622),.013)*vec3(-.0028,.0030,0));
+  d+=uFace[12]*near(p,vec2(.011,1.670),.010)*vec3(0,.0066,-side*.0012);
+  {float lp=p.y-(1.5869+p.z*p.z*2.6),a_=smoothstep(.026,.016,abs(p.z))*max(uFace[11],0.);d+=a_*(smoothstep(.0002,.003,lp)*exp(-pow((lp-.0045)/.0045,2.))*vec3(.0022,-.0030,0)+smoothstep(-.0002,-.003,lp)*exp(-pow((lp+.0050)/.0050,2.))*vec3(.0024,.0034,0));} // the red of the lips rolls in
+  d+=uFace[7]*near(p,vec2(.060,1.572),.020)*vec3(-.0006,0,side*.0036)*step(p.x,.02);
+  // The jaw turns about a place before the ear, and takes with it all that lies below the line between the lips.
+  // Between the lips it parts at once; towards the corners, where they are joined, the cheek stretches instead. A moustache stays above.
+  // Between the lips it parts at once, and opens round; towards the corners, where they are joined, the cheek stretches instead. A moustache stays above.
+  float az=abs(p.z),lp=p.y-(1.5869+p.z*p.z*2.6)+(hair?.0085:0.),part=sqrt(max(1.-pow(az/.0255,2.),0.)),low=lp<-.00004?max(part,smoothstep(0.,-mix(.004,.034,smoothstep(.011,.027,az)),lp)):0.;
+  low*=smoothstep(1.508,1.538,p.y)*smoothstep(.020,-.022,p.x);float a=max(uFace[2],0.)*.17;vec2 q=vec2(p.x-.012,p.y-1.622);
+  // A smile draws the lips thin across the teeth: the upper one lifts off most of the front teeth, the lower one flattens.
+  float bow=max(1.-az*az/.00069,0.),wd=max(s-.40,0.)*1.7;if(lp>0.)d+=wd*sqrt(bow)*exp(-pow(lp/.012,2.))*vec3(.0022,.0054,0.);else d+=wd*bow*exp(-pow(lp/.012,2.))*vec3(.0016,-.0030,0.);
+  d+=low*vec3(q.x*cos(a)-q.y*sin(a)-q.x,q.x*sin(a)+q.y*cos(a)-q.y,0.);
+  return was+d*mix(front,1.,low);}
+// The lids slide over the eye as it blinks, narrows or widens, and the lashes go with them. step: how far apart these eyes are.
+vec3 lids(vec3 p,float step_,float id,bool lash){
+  float up_=p.y-at_rest(p.y);p.y-=up_;  float sd=p.z<0.?-1.:1.,z=abs(p.z)-.0290-step_*.0004;vec3 q=vec3(p.x+.0714,p.y-1.6510-z*.06,z);float r=length(q),x=z/.0150,arch=max(1.-x*x,0.);
+  float reach=lash?1.:smoothstep(.0205,.0150,r)*step(p.x,-.070);if(reach<=0.||abs(x)>1.25){p.y+=up_;return p;}
+  float bk=fract(uEye.w*(.21+.09*id)+id*7.),shut=smoothstep(.0,.012,bk)*(1.-smoothstep(.020,.045,bk)),sq=max(uFace[5],0.),h=length(q.xy),f=atan(q.y,-q.x);bool up=q.y>0.;
+  float gap=.62*arch,m=up?.32*arch:-.32*arch,w=lash?1.:(up?1.-smoothstep(m,.95,f):1.-smoothstep(m,-.95,f));
+  float go=up?-gap*(shut*.90+(1.-shut)*(sq*.22-.24*max(uFace[10],0.))):gap*(shut*.08+(1.-shut)*sq*.24);f+=go*w*reach;
+  return vec3(p.x-q.x-h*cos(f),p.y-q.y+h*sin(f)+up_,p.z);}
 void main(){
   vec2 e=aOct;vec3 n=vec3(e.x,1.-abs(e.x)-abs(e.y),e.y);
   if(n.y<0.)n.xz=(1.-abs(n.zx))*vec2(n.x>=0.?1.:-1.,n.z>=0.?1.:-1.);
-  n=normalize(n);vec3 p=aPos*(uSkin?.000025:.001);int m=int(aCol.a*255.+.5);vCov=1.;vL=p;
+  n=normalize(n);vec3 p=aPos*(uSkin?.000025:.001);int m=int(aCol.a*255.+.5);vCov=1.;vL=p;if(uSkin&&(m==20||m==21)&&p.y>1.588)vL.y=at_rest(p.y);
   float t=uEye.w;
-  if(uSkin){int k=int(aUV.x*65535.+.5);float w=aUV.y;mat4 B=uBone[min(k&15,12)]*(1.-w)+uBone[min((k>>8)&15,12)]*w;if(m==21)B=uBone[2];p=(B*vec4(p,1.)).xyz;n=normalize(mat3(B)*n);}
+  if(uSkin){int k=int(aUV.x*65535.+.5);float w=aUV.y;bool bit=m==20&&p.y>1.505&&(k&3855)==514;int what=bit?(k>>4)&15:0;if(m!=21&&!bit)p+=n*float(k>>12)*uPull[(k>>4)&15]; // a muscle at work stands up under the skin and the sleeve
+    if(bit&&what!=1&&what!=4&&what!=7){ // what the piece is: lib/people/face
+      if(what==0||what==2||what==9){float id=fract(aCol.r*37.+aCol.g*11.);p=lids(p,what==0?floor((aUV.y*65535.+.5)/4096.):float(k>>12),id,what==2);}
+      if(what==5||what==8){float a=max(uFace[2],0.)*.17;vec2 q=vec2(p.x-.012,p.y-1.622);p.xy=vec2(.012,1.622)+vec2(q.x*cos(a)-q.y*sin(a),q.x*sin(a)+q.y*cos(a));}
+      else p=expression(p,false);
+      if(what==0&&p.x<-.05){vec3 q=vec3(p.x+.0714,p.y-1.6572,(abs(p.z)-.0290-floor((aUV.y*65535.+.5)/4096.)*.0004)/1.22);float l=length(q);if(l<.0134&&abs(q.y)<.0125){q*=.0134/max(l,.004);p=vec3(q.x-.0714,q.y+1.6572,p.z);}}   // no lid passes into the eye
+      w=0.;}
+    else if(!bit&&(m==20||m==21))p=expression(p,m==21);if(bit)w=0.;mat4 B=uBone[min(k&15,12)]*(1.-w)+uBone[min((k>>8)&15,12)]*w;if(m==21)B=uBone[2];
+    if(m==17&&p.y>1.9){ // a skirt: cloth held by one edge, as a sail is by its yard, and it moves as one
+      vec3 r=p;float y=p.y-2.,u=atan(p.z,-p.x),low=max(.90-y,0.),s=min(low/.55,1.25),U=length(uApp),wind=.30+.70*smoothstep(0.,8.,U),id=aCol.r*61.+aCol.b*37.;
+      // Past the knee nothing holds it out, and it drops straight.
+      float past=max(low-.30,0.)*.80;p.y+=past;p=(B*vec4(p,1.)).xyz;p.y-=past;
+      // Slow breathing round the whole of it; a ripple that runs down and round to the hem; and, where the wind spills out of it, a flogging. Never inwards, where the legs are.
+      float e1=u+t*.35,e2=5.*u+low*8.-t*5.2+id,e3=11.*u+low*17.-t*10.5+id*3.,a1=.030*s*s,a2=.016*s*s,a3=.0065*s*s*s,g=.75+.25*sin(t*1.3+id);
+      float w=wind*g*(a1*(1.+sin(2.*e1+sin(t*1.1+id)))+a2*(1.+sin(e2))+a3*sin(e3)),du=wind*g*(2.*a1*cos(2.*e1+sin(t*1.1+id))+5.*a2*cos(e2)+11.*a3*cos(e3)),dy=-wind*g*(8.*a2*cos(e2)+17.*a3*cos(e3));
+      vec3 o=normalize(vec3(r.x,0.,r.z)),O=normalize(mat3(B)*o),T=normalize(cross(O,vec3(0.,1.,0.)));p+=O*w;vec3 W=U>.01?transpose(mat3(uModel))*uApp/U:vec3(0.);W.y=0.;p+=W*max(dot(W,O),0.)*s*s*.085*min(U/7.,1.4);
+      n=normalize(mat3(B)*n);n=normalize(n-T*(du/max(length(r.xz),.12))-vec3(0.,1.,0.)*dy);
+    }else{p=(B*vec4(p,1.)).xyz;n=normalize(mat3(B)*n);}}
   if(m==1&&abs(n.y)<.98){ // hatch tarpaulins lie flat and do not fly
     // Sail: slow breathing over the whole cloth, quick flutter at the leech.
     float u=aUV.x,v=aUV.y;float size=aCol.r*25.5*.02;float ph=p.x*.7+p.y*.3;
@@ -19,10 +68,6 @@ void main(){
     a+=uLuff*size*(.16*sin(t*11.+v*5.-u*9.)*u*(1.-.4*v)+.07*sin(t*17.+u*23.));
     p+=n*a;
     vec3 T=normalize(cross(vec3(0,1,0),n));n=normalize(n+vec3(0,1,0)*.045*pow(u,4.)*cos(t*9.+v*21.)+T*.02*cos(t*1.71+ph)*(1.-2.*u));
-  }else if(m==18){ // a dolphin swims with the after half of its body
-    float w=smoothstep(-.25,1.25,p.x);p.y+=.17*w*w*sin(t*7.5-p.x*1.9);
-  }else if(m==16){ // plumage: long wings flex, with a few slow beats now and then
-    float w=max(abs(p.z)-.08,0.);p.y+=w*w*(.10+.16*sin(t*1.3)+.42*smoothstep(.55,.9,sin(t*.37))*sin(t*8.5));
   }else if(m==4){
     float u=aUV.x,v=aUV.y;float w=6.8*u-t*7.5+v*1.3;float g=u*(1.05-.25*u);
     p+=n*.17*g*sin(w)+vec3(0,1,0)*.05*g*sin(w*.5+1.);
@@ -41,14 +86,17 @@ void main(){
   vT=aUV*65535.;if(m==26&&uSpan>=0.)vT.x*=length(uModel[0].xyz); // the plait keeps its size however long the line
   if(m==21){ // hair. Each lock is a light cantilever in the apparent wind: drag grows with the square of
     // the speed, stiffness and weight hold it, and the head shelters whatever lies against it.
-    int k=int(vT.x+.5);float v=aUV.y,L=float(k>>12)*.02+.015,hold=1.6+float((k>>5)&7)*1.05;vT=vec2(float((k>>4)&1),v);
+    int k=int(vT.x+.5);float v=aUV.y,L=float(k>>12)*.02+.015,hold=1.6+float((k>>5)&7)*1.05;bool coarse=((k>>8)&15)==3;vT=vec2(float((k>>4)&1)+(coarse?2.:0.),v);if(coarse)hold*=2.2;
     float U=length(uApp);vec3 W=uApp/max(U,.01),C=(uModel*uBone[2]*vec4(-.008,1.655,0.,1.)).xyz,O=normalize(P-C);
     float ph=aCol.r*611.+aCol.g*377.+aCol.b*150.,gust=.78+.22*sin(t*1.3+C.x*.4)+.16*sin(t*3.1+ph*.05),Ug=U*gust,s=Ug*Ug/(Ug*Ug+hold*hold);
     vec3 X=normalize(cross(W,vec3(0.,1.,0.))+vec3(1e-4,0.,0.));float w=t*(5.+U*1.4)-v*4.5;
     vec3 q=W*s+s*(1.05-s)*(X*.42*sin(w+ph)+vec3(0.,1.,0.)*.30*sin(w*1.27+ph*1.7))+vec3(0.,.30*s*s,0.);
-    q-=O*min(dot(q,O),0.);P+=q*L*v*v*.95;N=normalize(N*(dot(N,O)<0.?-.35:.35)+O);
+    q-=O*min(dot(q,O),0.);P+=q*L*v*v*.95;N=normalize(mix(N*(dot(N,O)<0.?-.35:.35)+O,N,smoothstep(.150,.215,length(P-C)))); // on the head it is lit as the head is; a plait or a tail as itself
   }
   vP=P;vN=N;vC=aCol.rgb;vM=m;
   if(uPass==1)P.y=-P.y;
   gl_Position=(uPass==2?uSVP:uPass==4?uSVP2:uVP)*vec4(P,1.);if(uPass==4&&(m==5||m==26))gl_Position=vec4(0.,0.,-9.,1.);
+  // Cloth lies over skin, always. The rule is kept where clothes are cut (lib/people/covered); here it is kept again, whatever the
+  // pose: below the jaw skin takes its place in depth six millimetres further off than it is, so cloth that near is what is seen.
+  if(uSkin&&m==20&&(uPass==0||uPass==1||uPass==3)){float under=.006*(1.-smoothstep(1.50,1.56,aPos.y*.000025));vec4 far=uVP*vec4(vec3(P.x,uPass==1?-P.y:P.y,P.z)+normalize(vec3(P.x,uPass==1?-P.y:P.y,P.z)-uEye.xyz)*under,1.);gl_Position.z=far.z/far.w*gl_Position.w;}
 }

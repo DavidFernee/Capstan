@@ -1,0 +1,183 @@
+// Keel library: people/dance. How people dance, built on the postures of people/motion.
+// One clock counts beats for everybody, the band included: see beat_at(). Each dancer hears it a little early or late,
+// with more or less energy, and changes what they do every four bars. Feet are planted by the beat: a foot is either on
+// the deck, where it stays, or in the air on its way to the next place, so nothing slides. Weight goes over the foot that
+// stays, shoulders turn against hips, and hands arrive a little after the body that throws them.
+//
+//   Dancer d=dancer(who,build,heel,ways);       ways: which styles this one likes, a sum of the bits below
+//   d.joints(t,j,o,greet,toward);               t in hundredths of a second; greet 0..1024: waving to somebody, toward: 4096ths to the right
+//   List<int> m=skirt_pose(d,t,j,o,length);     how a skirt hangs from those hips: a pose of its own
+export const int TEMPO=118;                      // beats a minute
+export int beat_at(int t){return t*TEMPO*1024/6000;}                              // 1024ths of a beat since the music began
+export const int TWO_STEP=1;export const int SWAY=2;export const int HANDS_UP=4;export const int BOUNCE=8;export const int TWIST=16;export const int SPIN=32;export const int GROOVE=64;
+export const int LEAD=1024;export const int FOLLOW=2048;export const int AT_RAIL=4096;            // these three are kept to all night
+export const int PAIR_APART=690;                 // mm between two who dance together
+export struct Dancer {
+    int who;Build build;int heel;int ways;
+    int late(){return (dice(self.who,201)-512)*100/512;}                          // 1024ths of a beat behind the band: a twentieth of a second at most
+    int zest(){return 640+dice(self.who,202)*3/8;}                                // of 1024
+    // Beats as this one feels them. A slow drift keeps two people from ever moving as one.
+    int felt(int t){int off=self.late()+wave(t,1310+self.who*37,self.who*911)*40/16384;if(self.ways==LEAD||self.ways==FOLLOW){off=0;}return beat_at(m_max(t,0))+off+16384;}
+    int way(int turn_){if(self.ways>=LEAD){return self.ways;}int many=0;for(int i=0;i<7;i+=1){if(((self.ways>>i)&1)==1){many+=1;}}
+        int k=(dice(self.who+31,0)+turn_*(1+dice(self.who+31,1)%3)+dice(self.who+31,turn_)/600)%m_max(many,1);for(int i=0;i<7;i+=1){if(((self.ways>>i)&1)==1){if(k==0){return 1<<i;}k-=1;}}return GROOVE;}
+    Danced at(int t){return danced(self,t);}
+    void joints(int t,List<int> j,int o,int greet,int toward){danced(self,t).solve(self,j,o,greet,toward,t);}
+}
+export Dancer dancer(int who,Build b,int heel,int ways){return new Dancer{who:who,build:b,heel:heel,ways:ways};}
+// How far a foot is pitched down in a heel of this height: 4096ths of a turn. The foot keeps its length.
+export const int FOOT=187;                       // ankle to the root of the toes, mm, for the usual build
+export int heel_turn(int heel){int down=m_min(50+heel,170);int a=0;while(a<1000&&FOOT*m_sin(a)/16384<down){a+=4;}return a;}
+// Where a foot is meant to be on each of the sixteen beats of a phrase; every phrase starts and ends with the feet
+// under the hips, so that one way of dancing can follow another. side: 1 left, -1 right. what: 0 ahead (-X), 1 across.
+int placed(int way,int who,int side,int n,int what){
+    int z=side*112;int x=0;if(side<0){x=30;}if(n<=0||n>=15){if(what==0){return x;}return z;}
+    int big=130+dice(who,205)*60/1023;int q=n%4;
+    if(way==TWO_STEP){ // out with one, close with the other, and back again; which foot leads is a habit
+        int s=1;if(who%2==0){s=-1;}int off=0;if(side==s){if(q==1||q==2){off=big;}}else if(q==2||q==3){off=big-14;}z+=s*off;if((n/4)%2==1&&side==s&&(q==1||q==2)){x-=60;}}
+    else if(way==SWAY){z=side*158;x+=side*16;}
+    else if(way==HANDS_UP){z=side*138;}
+    else if(way==BOUNCE){if((side>0&&q==1)||(side<0&&q==3)){x-=150;z+=side*24;}else{z=side*120;}}
+    else if(way==TWIST){z=side*132;x+=side*42;}
+    else if(way==SPIN){if(n>=6&&n<=9){if(side<0){x=0;z=-14;}else{x=70;z=70;}}else if(q==1&&side>0){z+=big/2;}else if(q==3&&side<0){z-=big/2;}}
+    else if(way==LEAD||way==FOLLOW){ // mirrored, so that both go the same way over the deck
+        int s=1;if(way==FOLLOW){s=-1;}int off=0;if(side==s){if(q==1||q==2){off=150;}}else if(q==2||q==3){off=138;}z=side*104+s*off;if(way==FOLLOW&&n>=8&&n<=11){x=0;z=side*46;}}
+    else if(way==AT_RAIL){z=side*122;if(side>0){x=-46;}}
+    else{z=side*126;if(q==2&&side==1-2*((n/4)%2)){x-=70;}}
+    if(what==0){return x;}return z;
+}
+export struct Danced {
+    Posture p;int yaw;int way;int n;int f;int lift_l;int lift_r;int foot_l;int foot_r;int held;P3 hand_l;P3 hand_r;   // lift_: how far the heel is raised about the ball, mm; foot_: how far each foot is turned out; held: hands that are given a place, 1 left 2 right
+    void solve(Dancer d,List<int> j,int o,int greet,int toward,int t){
+        Build b=d.build;Posture p=self.p.fit(b,false);if(greet>0){p.look=blend_(p.look,m_clamp(-toward,-820,820)-p.twist,greet);p.nod=blend_(p.nod,4,greet);}
+        if(greet>0){ // one arm goes up and waves, from the elbow more than from the shoulder
+            int w=wave(t+d.who*23,58+dice(d.who,207)/60,0);int s=1;P3 h=p.left;if(d.who%2==1){s=-1;h=p.right;}int a=b.arms();
+            P3 up=p3(p.chest.x-90*a/1000,p.chest.y+500*a/1000-m_abs(w)*26/16384,p.chest.z+s*(215+w*92/16384)*a/1000);P3 to=p_mix(h,up,greet,1024);if(s>0){p.left=to;}else{p.right=to;}}
+        if(self.held%2==1){p.left=self.hand_l;}if(self.held>=2){p.right=self.hand_r;}
+        // In heels the whole body is that much higher, and the hips tip forward a little to stay over the toes.
+        int h=d.heel;p.hip=p_add(p.hip,-h/9,h*94/100,0);p.chest=p_add(p.chest,h/12,h*94/100,0);if(self.held%2==0){p.left=p_add(p.left,0,h*94/100,0);}if(self.held<2){p.right=p_add(p.right,0,h*94/100,0);}p.foot_l=p_add(p.foot_l,0,h,0);p.foot_r=p_add(p.foot_r,0,h,0);
+        // A hip can be no higher than its leg is long.
+        p.hip.y=m_min(p.hip.y,m_min(hip_limit(p,p.foot_l,1,b),hip_limit(p,p.foot_r,-1,b)));
+        p.solve(j,o,b);
+        // The foot: pitched by its heel, dropped at the toe while it is carried, and turned out from the hip.
+        for(int side=0;side<2;side+=1){P3 an=p.foot_l;int lift=self.lift_l;int out_=self.foot_l;int s=1;if(side==1){an=p.foot_r;lift=self.lift_r;out_=self.foot_r;s=-1;}
+            int a=heel_turn(h+lift);int len=FOOT*b.tall/1770;if(h>0){len=FOOT;}int fx=-len*m_cos(a)/16384;int fy=-len*m_sin(a)/16384;int c=m_cos(s*(80+out_));int n=m_sin(s*(80+out_));
+            put_joint(j,o,12+side*4,p3(an.x+fx*c/16384,an.y+fy,an.z-fx*n/16384));}
+    }
+}
+int hip_limit(Posture p,P3 an,int side,Build b){int most=835*b.legs()/1000;int dx=p.hip.x-an.x;int dz=p.hip.z+side*95*b.hips/100-an.z;return an.y+m_isqrt(m_max(most*most-dx*dx-dz*dz,10000))+20;}
+// A foot between two beats: it waits, goes, and is down before the next beat. what: 0 along, 1 across, 2 up.
+int footfall(int way,int who,int side,int n,int f,int what){
+    int x0=placed(way,who,side,n,0);int z0=placed(way,who,side,n,1);int x1=placed(way,who,side,n+1,0);int z1=placed(way,who,side,n+1,1);int far=m_abs(x1-x0)+m_abs(z1-z0);
+    int u=0;if(far>0){u=ease((f-300)*1024/640);}if(what==0){return x0+(x1-x0)*u/1024;}if(what==1){return z0+(z1-z0)*u/1024;}
+    if(far==0){return 0;}return m_min(m_sin(u*2),16384)*(26+m_min(far,150)*26/150)/16384;
+}
+// -1024 all on the right foot, 1024 all on the left: whichever is not about to move carries the weight.
+int leaning(int way,int who,int n){bool l=placed(way,who,1,n,0)!=placed(way,who,1,n+1,0)||placed(way,who,1,n,1)!=placed(way,who,1,n+1,1);bool r=placed(way,who,-1,n,0)!=placed(way,who,-1,n+1,0)||placed(way,who,-1,n,1)!=placed(way,who,-1,n+1,1);
+    if(l&&!r){return -860;}if(r&&!l){return 860;}if(way==AT_RAIL){if(((who+n/8)&1)==0){return 640;}return -640;}if(n%2==0){return 520;}return -520;}
+export Danced danced(Dancer d,int t){
+    int beat=d.felt(t)+dice(d.who,206)%4*4096;if(d.ways==LEAD||d.ways==FOLLOW){beat=d.felt(t);}
+    int turn_=beat/16384;int way=d.way(turn_);int in_=beat%16384;int n=in_/1024;int f=in_%1024;int z=d.zest();int who=d.who;
+    // The weight crosses in the first half of a beat, and the free foot is picked up as it leaves it.
+    int was=leaning(way,who,m_max(n-1,0));int now=leaning(way,who,n);if(n==0){was=leaning(d.way(m_max(turn_-1,0)),who,15);}int lean=was+(now-was)*ease(f*1024/480)/1024;
+    P3 fl=p3(footfall(way,who,1,n,f,0),90+footfall(way,who,1,n,f,2),footfall(way,who,1,n,f,1));P3 fr=p3(footfall(way,who,-1,n,f,0),90+footfall(way,who,-1,n,f,2),footfall(way,who,-1,n,f,1));
+    // Down on the beat, up between: the knees give, quickly down and slowly back.
+    int give=1024-ease((f-90)*1024/520);if(f<90){give=ease((f+190)*1024/280);}if(f>810){give=ease((f-834)*1024/280);}
+    int come=ease(in_*1024/2300)-ease((in_-13900)*1024/2300);                      // a figure is gone into, and come out of again, so that one can follow another
+    int dip=26;if(way==BOUNCE||way==HANDS_UP){dip=40;}if(way==AT_RAIL){dip=9;}if(way==TWIST){dip=34;}dip=(26+(dip-26)*come/1024)*z/1024;if(way==AT_RAIL){dip=9;}
+    int hz=(fl.z+fr.z)/2+(fl.z-fr.z)*lean*40/100/1024;int hx=(fl.x+fr.x)/2+(fl.x-fr.x)*lean*36/100/1024+14;
+    P3 hip=p3(hx,934-dip*give/1024-m_abs(fl.z-fr.z)/26,hz);
+    // Shoulders lag the hips and go the other way; the back curls a little on the beat.
+    int late_=was+(now-was)*ease((f-110)*1024/420)/1024;int tw=late_*150/1024*z/1024;int sway=-late_*24/1024;
+    P3 chest=p3(hx-34-give*10/1024,hip.y+454-give*6/1024,hz*78/100+sway);
+    // Arms follow the chest an eighth of a beat later.
+    int g=(beat-170+16384)%2048;int sw=m_sin(g*2);int pump=m_sin(g*4+700);int k=z;
+    P3 hl=p3(chest.x-232-sw*54/16384*k/1024,chest.y-292+pump*32/16384*k/1024,chest.z+212+sw*20/16384);P3 hr=p3(chest.x-232+sw*54/16384*k/1024,chest.y-292-pump*32/16384*k/1024,chest.z-212+sw*20/16384);
+    int look=(dice(who+77,turn_*2+n/8)-512)*420/512;look=blend_((dice(who+77,turn_*2+n/8-1)-512)*420/512,look,ease((in_%8192-200)*1024/900));int nod=-give*20/1024;int yaw=0;int out_l=30;int out_r=30;int held=0;P3 gl=p3(0,0,0);P3 gr=p3(0,0,0);
+    if(way==HANDS_UP){int w=m_sin((beat-200+16384)%4096);int e=come;hl=p_mix(hl,p3(chest.x-70,chest.y+505-give*26/1024,chest.z+185+w*82/16384),e,1024);hr=p_mix(hr,p3(chest.x-70,chest.y+495-give*26/1024,chest.z-185+w*82/16384),e,1024);nod+=22*e/1024;look=look/2;}
+    else if(way==SWAY){int w=m_sin((beat-200+16384)%4096);hl=p_mix(hl,p3(chest.x-250,chest.y-110+w*70/16384,chest.z+250+w*50/16384),come,1024);hr=p_mix(hr,p3(chest.x-250,chest.y-110-w*70/16384,chest.z-250+w*50/16384),come,1024);}
+    else if(way==TWIST){ // on the balls of the feet: heels one way, shoulders and arms the other
+        int w=m_sin((beat%2048)*2)*come/1024;int a=w*250/16384;tw=tw*(1024-come)/1024-a*8/10;out_l=30+a;out_r=30-a;int hl_=52*come/1024;
+        fl=twisted(p3(fl.x,90,fl.z),a,1,hl_);fr=twisted(p3(fr.x,90,fr.z),a,-1,hl_);
+        hl=p_mix(hl,p3(chest.x-250+w*96/16384,chest.y-300,chest.z+175+w*70/16384),come,1024);hr=p_mix(hr,p3(chest.x-250-w*96/16384,chest.y-300,chest.z-175+w*70/16384),come,1024);chest=p_add(chest,-24*come/1024,0,0);
+        return new Danced{p:posture(hip,chest,tw,hl,hr,fl,fr).gaze(look/3,nod),yaw:0,way:way,n:n,f:f,lift_l:hl_,lift_r:hl_,foot_l:out_l,foot_r:out_r,held:0,hand_l:gl,hand_r:gr};}
+    else if(way==BOUNCE){hl=p_mix(hl,p3(chest.x-268-give*20/1024,chest.y-160+pump*44/16384,chest.z+190),come,1024);hr=p_mix(hr,p3(chest.x-268-give*20/1024,chest.y-160-pump*44/16384,chest.z-190),come,1024);}
+    else if(way==SPIN){ // once round in two beats on the right foot, arms drawn in, eyes last to leave and first to come back
+        int u=ease((in_-7000)*1024/2300);yaw=u*4;int busy=ease((in_-6300)*1024/700)-ease((in_-9200)*1024/800);hl=p_mix(hl,p3(chest.x-215,chest.y-120,chest.z+80),busy,1024);hr=p_mix(hr,p3(chest.x-225,chest.y-70,chest.z-70),busy,1024);
+        int behind=ease((in_-7000)*1024/2300)-ease((in_-7700)*1024/1500);look=look*(1024-busy)/1024-behind*760/1024;tw-=behind*220/1024;}
+    else if(way==AT_RAIL){ // one hand on the rail, a glass in the other, and the head keeping time
+        look=look*3/2;nod=-give*26/1024;held=0;hl=p3(chest.x-330,chest.y-330,chest.z+185);int sip=ease((in_-9000)*1024/800)-ease((in_-11000)*1024/900);hr=p_mix(p3(chest.x-270,chest.y-180-give*7/1024,chest.z-150),p3(chest.x-205,chest.y+88,chest.z-66),sip,1024);nod+=sip*16/1024;tw=late_*30/1024;}
+    else if(way==LEAD||way==FOLLOW){ // hands joined between them; now and then she turns under his arm
+        int s=1;if(way==FOLLOW){s=-1;}int u=ease((in_-8300)*1024/2900);int up=ease((in_-7500)*1024/900)-ease((in_-11100)*1024/1000);
+        int swing=(sw*46/16384)*(1024-up)/1024;int across=s*(footfall(LEAD,who,1,n,f,1)+footfall(LEAD,who,-1,n,f,1))/2;gl=p3(-PAIR_APART/2+swing*s,1105-give*16/1024+up*20/1024,across+205);gr=p3(-PAIR_APART/2+swing*s,1105-give*16/1024,across-205);
+        // The leader's left holds the follower's right, and goes up with it.
+        P3 high=p3(-PAIR_APART*62/100,1850,40);if(way==LEAD){gl=p_mix(gl,high,up,1024);gr=p_mix(gr,p3(-150,1040,across-250),up,1024);held=3;}
+        else{yaw=u*4;held=3;P3 over=p3(-PAIR_APART*38/100,1850,-40);gr=p_mix(gr,over,up,1024);gl=p_mix(gl,p3(-190,1120,across+150),up,1024);
+            // Hands stay where they are while she goes round: seen from her, they go the other way.
+            gr=about(gr,yaw);}
+        look=look/6;nod-=6;}
+    else{hl.y+=give*10/1024;hr.y+=give*10/1024;}
+    return new Danced{p:posture(hip,chest,tw,hl,hr,fl,fr).gaze(look-tw/3,nod),yaw:yaw,way:way,n:n,f:f,lift_l:(fl.y-90)*6/10,lift_r:(fr.y-90)*6/10,foot_l:out_l,foot_r:out_r,held:held,hand_l:gl,hand_r:gr};
+}
+// A place as it is seen after turning by yaw, in 4096ths, to the right.
+export P3 about(P3 p,int yaw){int c=m_cos(yaw);int s=m_sin(yaw);return p3((p.x*c+p.z*s)/16384,p.y,(p.z*c-p.x*s)/16384);}
+// A foot turned about its ball, which stays on the deck; the heel comes up by hl.
+P3 twisted(P3 an,int a,int side,int hl){int k=side*110+a;int n=side*110;int r=FOOT-20;return p3(an.x-r*m_cos(n)/16384+r*m_cos(k)/16384,an.y+hl,an.z+r*m_sin(n)/16384-r*m_sin(k)/16384);}
+// ---- skirts ----
+// A skirt is hung from the hips by thirteen panels, each on a hinge at the waist seam. Where they would hang is where the
+// hips were a moment ago, thrown out as fast as the dancer turns; then every panel is pushed out as far as the legs
+// under it need, so a leg can never come through. Rest places are those of people/figure, raised by SKIRT_UP so that
+// the cloth is never taken for trousers.
+export const int SKIRT_UP=2000;
+export const int PANELS=13;
+const int DRAG=15;                               // hundredths of a second that a hem is behind the hips
+P3 unbent(List<int> m,P3 q){ // from where the hips are now back to the rest pose: bone 0, turned the other way
+    int x=q.x-m[3];int y=q.y-m[7];int z=q.z-m[11];int l=m_max((m[1]*m[1]+m[5]*m[5]+m[9]*m[9])/16384,1);
+    return p3((m[0]*x+m[4]*y+m[8]*z)/16384,(m[1]*x+m[5]*y+m[9]*z)/l,(m[2]*x+m[6]*y+m[10]*z)/16384);
+}
+// The angle whose rise is up and run is along, both above nothing: 4096ths, a quarter turn at most.
+export int turned_to(int up,int along){int lo=0;int hi=1000;for(int i=0;i<10;i+=1){int a=(lo+hi)/2;if(m_sin(a)*along<m_cos(a)*up){lo=a;}else{hi=a;}}return lo;}
+// How far the waist seam is from the middle of the body, on a bearing: 0 left, 1024 behind. people/evening cuts skirts no closer.
+// seam: how high up the body it is, mm: about the waist, below the hips' fullest, or under the bust.
+export int hip_out(Build b,int a,int seam){int c=m_cos(a);int s=m_sin(a);int low=m_clamp((1006-seam)*1024/96,-1024,1024);int up=m_max(-low,0);low=m_max(low,0);
+    int wide=((148+low*22/1024)*b.hips/100)*(100+b.trunk())/200-up*10/1024;int deep=(104+low*14/1024)*(100+b.trunk())/200;if(s>0){deep+=low*16/1024;}return wide*deep*16384/m_max(m_isqrt(c*deep*c*deep+s*wide*s*wide),1);}
+// What the hips add to a skirt cut over them, below its seam.
+int swell_of(Build b,int a,int seam){int k=m_clamp((seam-905)*1024/101,0,1500);return (30*m_abs(m_cos(a))+20*m_max(m_sin(a),0)+6*16384)/16384*b.hips/100*k/1024;}
+export List<int> skirt_pose(Dancer d,int t,List<int> j,int o,int length,int flare,int seam){
+    List<int> h=bone_matrices(j,o);List<int> out_=new List<int>();Danced now=d.at(t);Danced then=d.at(t-DRAG);
+    // Where the hips were, as the hips now see it, and how fast they are turning.
+    P3 back=p_sub(then.p.hip,now.p.hip);int spun=then.yaw-now.yaw;if(spun>2048||spun< -2048){spun=0;}int hips_=(now.p.twist-then.p.twist)/2;int turn_=spun+hips_;int rate=m_abs(spun)*62832/4096/DRAG*10/100; // hundredths of a radian a second
+    int fly=turned_to(rate*rate/100*30,981*10);
+    List<int> need=new List<int>();
+    for(int k=0;k<PANELS;k+=1){int a=k*4096/PANELS;int dx=m_sin(a);int dz=m_cos(a);int r=hip_out(d.build,a,seam);int steep=-4000;
+        for(int leg=0;leg<2;leg+=1){P3 hp=unbent(h,joint_of_(j,o,9+leg*4));P3 kn=unbent(h,joint_of_(j,o,10+leg*4));P3 an=unbent(h,joint_of_(j,o,11+leg*4));
+            for(int i=1;i<=14;i+=1){P3 q=hp;int rad=0;if(i<=7){q=p_mix(hp,kn,i,7);rad=88-i*21/7;}else{q=p_mix(kn,an,i-7,7);rad=64-(i-7)*2;}rad=rad*d.build.limb()/100*(200+d.build.thigh)/300;
+                int down=seam-q.y;if(down<70||down>length+60){continue;}int side_=m_max(m_abs(q.x*dz-q.z*dx)/16384-52,0);if(side_>=rad){continue;}
+                int e=(q.x*dx+q.z*dz)/16384+m_isqrt(rad*rad-side_*side_)+18-r-swell_of(d.build,a,seam)*m_min(down,110)/110-flare*down*7/10/length;steep=m_max(steep,e*16384/m_max(down,300));}}
+        int blown=(back.x*dx+back.z*dz)/16384;int drop=m_max(-back.y,0);int hang=fly+(blown*8/10+drop/2)*652/m_max(length,200);
+        int must=0;if(steep>0){must=turned_to(steep,16384);}need.push(m_max(must,m_clamp(hang,0,700)));}
+    // Cloth is one piece, drawn tight over what pushes it: it goes straight from one leg to the other and never in between them.
+    for(int pass=0;pass<5;pass+=1){List<int> w=new List<int>();for(int k=0;k<PANELS;k+=1){w.push(m_max(need[k],(need[(k+1)%PANELS]+need[(k+PANELS-1)%PANELS])*46/100));}need=w;}
+    for(int k=0;k<PANELS;k+=1){int a=k*4096/PANELS;int dx=m_sin(a);int dz=m_cos(a);int r=hip_out(d.build,a,seam);P3 pivot=p3(r*dx/16384,seam,r*dz/16384);
+        int aside=m_clamp((back.x*dz-back.z*dx)/16384*652/m_max(length,200)-turn_*r/m_max(length,200)*7/10,-300,300);int th=need[k];int c=m_cos(th);int s=m_sin(th);int c2=m_cos(aside);int s2=m_sin(aside);
+        // Columns of the turn, in the panel's own axes: out, up, along the hem.
+        P3 out3=p3(dx,0,dz);P3 up3=p3(0,16384,0);P3 on=p3(dz,0,-dx);
+        P3 o1=p3(out3.x*c/16384,s,out3.z*c/16384);P3 u1=p3(-out3.x*s/16384,c,-out3.z*s/16384);P3 u2=p3((u1.x*c2-on.x*s2)/16384,u1.y*c2/16384,(u1.z*c2-on.z*s2)/16384);P3 n1=p3((on.x*c2+u1.x*s2)/16384,u1.y*s2/16384,(on.z*c2+u1.z*s2)/16384);
+        List<int> m=new List<int>();
+        for(int row=0;row<3;row+=1){int ho=pick3(o1,row);int hu=pick3(u2,row);int hn=pick3(n1,row);
+            for(int col=0;col<3;col+=1){m.push((ho*pick3(out3,col)+hu*pick3(up3,col)+hn*pick3(on,col))/16384);}
+            int at_=pick3(pivot,row)-(m[row*4]*pivot.x+m[row*4+1]*(pivot.y+SKIRT_UP)+m[row*4+2]*pivot.z)/16384;m.push(at_);}
+        for(int row=0;row<3;row+=1){for(int col=0;col<4;col+=1){int v=(h[row*4]*m[col]+h[row*4+1]*m[4+col]+h[row*4+2]*m[8+col])/16384;if(col==3){v+=h[row*4+3];}out_.push(v);}}}
+    for(int i=out_.len();i<POSE_SIZE;i+=1){out_.push(0);}return out_;
+}
+P3 joint_of_(List<int> j,int o,int i){return p3(j[o+i*3],j[o+i*3+1],j[o+i*3+2]);}
+int pick3(P3 p,int i){if(i==0){return p.x;}if(i==1){return p.y;}return p.z;}
+// ---- faces ----
+// What people at a party feel is people/feeling's business. This adds what dancing does to a face: some know the words and sing
+// them, and everybody's breath comes a little harder.
+export List<int> party_face(Feeling mood,int who,int t,int sun){
+    List<int> f=mood.face(STAND,t,sun/2);int beat=beat_at(t);int turn_=t/700;if(dice(who,turn_+214)>560){int words=ease((t%700)*1024/80)-ease((t%700-600)*1024/80);f[JAW]=f[JAW]+(m_max(wave(beat,1024,0),0)*380/16384+m_max(wave(beat,1536,900),0)*160/16384)*words/1024;f[PURSE]=f[PURSE]+m_max(wave(beat,2048,300),0)*300/16384*words/1024;}
+    // It is a party: under whatever crosses a face there is a smile, wider on some than on others, and the eyes join in.
+    int glad=260+dice(who,77)*380/1024;f[SMILE]=f[SMILE]+glad;f[SMILE+1]=f[SMILE+1]+glad*9/10;f[SQUINT]=f[SQUINT]+glad/3;f[KNIT]=m_min(f[KNIT],0);f[GRIEF]=0;for(int i=0;i<FACE_MUSCLES;i+=1){f[i]=m_clamp(f[i],-1024,1024);}return f;
+}
+// What is about somebody on a dance floor by the water on a warm evening.
+export void festive(Surroundings s){s.sunshine=760;s.wind=360;s.roll=0;s.spray=0;s.rain=0;s.cold=0;s.work=180;s.noise=260;s.danger=0;s.company=1000;s.beauty=420;s.well=900;}

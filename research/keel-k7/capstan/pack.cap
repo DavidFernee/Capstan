@@ -54,6 +54,9 @@ int emit(Out o,int scene,List<Soup> whole,List<View> views){
 void game_view(List<View> views){views.push(view(-27500,3000,25500,6000,9200,-9000,700,159600,14000,340,230,560,295000,1000,17,80,76,240,-3500,15300,5000,17000,0,0));}
 
 int soul(Tainted name){for(int i=0;i<64;i+=1){if(name==$"person{i}"){return i;}}return -1;}
+int guest_of(Tainted name){for(int i=0;i<GUESTS;i+=1){if(name==$"guest{i}"){return i;}if(name==$"skirt{i}"){return GUESTS+i;}}return -1;}
+// The same people, and the crew, in next to nothing: people/bare.
+int bared(Tainted name){for(int i=0;i<64;i+=1){if(name==$"bare{i}"){return i;}if(i<crew_size()&&name==$"barecrew{i}"){return 64+i;}}return -1;}
 int main(){
     List<Tainted> a=args(1,32,32);if(a.len()!=1){return 1;}
     List<Soup> parts=new List<Soup>();List<View> views=new List<View>();int scene=0;
@@ -78,6 +81,8 @@ int main(){
         for(int i=0;i<12;i+=1){if(a[0]==$"spray{i}"){parts.push(bow_spray(i,hull_enterprize()));}}game_view(views);
     }else if(a[0]=="fast"){parts.push(made_fast());game_view(views);
     }else if(a[0]=="boxship"){box_ship_parts(parts);game_view(views);
+    }else if(a[0]=="ladycutler"){lady_cutler_parts(parts);game_view(views);views.push(view(-14000,5200,46000,1500,5200,0,640,180000,38000,340,230,200,295000,1000,30,66,52,0,0,38660,9300,24000,0,0));
+        views.push(view(-33000,4600,15000,-9000,4600,0,700,180000,38000,340,230,200,295000,1000,30,66,52,0,0,38660,9300,24000,0,0));views.push(view(-24500,6200,7500,-14000,4600,0,800,180000,38000,340,230,200,295000,1000,30,66,52,0,0,38660,9300,24000,0,0));
     }else if(a[0]=="tug"){tug_parts(parts);game_view(views);
     }else if(a[0]=="strand"){parts.push(strand());game_view(views);
     }else if(a[0]=="mark"){
@@ -96,8 +101,15 @@ int main(){
         for(int i=0;i<crew_size();i+=1){if(a[0]==$"crew{i}"){parts.push(body_of(crew_member(i)));}}
         views.push(view(-2600,1700,1500,0,950,0,700,159600,40000,340,230,200,295000,1000,17,80,76,0,0,0,0,4000,0,0));
         views.push(view(-900,1650,420,0,1560,0,600,159600,40000,340,230,200,295000,1000,17,80,76,0,0,0,0,4000,0,0));
+    }else if(a[0]==$"someone0"||a[0]==$"someoneskirt0"){ // the example in lib/people/someone, for tests/someone.py
+        Someone who=new Someone{name:name_from("Grace"),sex:Sex.Female,skin:Complexion.Fair,hair:HairColour.Brown,wears:Outfit.SummerDress,mood:Mood.Happy,who:7};match(to_measure(who,measures(168,62,97,90))){case Cast(g){if(a[0]==$"someone0"){parts.push(evening_body(g));}else{parts.push(evening_skirt(g));}}else {return 1;}}
+        views.push(view(-2600,1700,1500,0,950,0,700,159600,40000,340,230,200,295000,1000,17,80,76,0,0,0,0,4000,0,0));
+    }else if(guest_of(a[0])>=0){ // somebody at the party aboard Lady Cutler, or the skirt of her dress
+        int i=guest_of(a[0]);if(i<GUESTS){parts.push(evening_body(guest(i)));}else{parts.push(evening_skirt(guest(i-GUESTS)));}views.push(view(-2600,1700,1500,0,950,0,700,159600,40000,340,230,200,295000,1000,17,80,76,0,0,0,0,4000,0,0));
     }else if(soul(a[0])>=0){ // somebody made up from a number
         parts.push(body_of(person_from(soul(a[0]))));views.push(view(-2600,1700,1500,0,950,0,700,159600,40000,340,230,200,295000,1000,17,80,76,0,0,0,0,4000,0,0));
+    }else if(bared(a[0])>=0){
+        int who=bared(a[0]);Person k=person_from(m_min(who,63));if(who>=64){k=crew_member(who-64);}parts.push(bare_of(k));views.push(view(-2600,1700,1500,0,950,0,700,159600,40000,340,230,200,295000,1000,17,80,76,0,0,0,0,4000,0,0));
     }else if(a[0]=="alma"){
         scene=1;ship_parts(parts,alma());
         views.push(view(-42500,2400,-39500,-4200,12800,0,640,-35000,13000,860,420,560,60000,1100,12,34,38,180,2500,32500,7700,27000,1,1000));

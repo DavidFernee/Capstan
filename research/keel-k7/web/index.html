@@ -76,7 +76,8 @@ const D={el:[8,1000],az:[7,1000],cl:[9,10],st:[23,10],wi:[11,100]},unit={el:'°'
 function dials(){for(const k in D){let x=V[D[k][0]]/D[k][1];if(k=='az')x=((x+540)%360)-180;$(k).value=x;$(k).nextElementSibling.textContent=Math.round(x*10)/10+unit[k]}}
 for(const k in D)$(k).addEventListener('input',e=>{V[D[k][0]]=Math.round(e.target.value*D[k][1]);e.target.nextElementSibling.textContent=e.target.value+unit[k];pend=performance.now();once=true});
 let pend=0,skyV=null,ft=[],lastT=0,shown=0;
-function frame(t){requestAnimationFrame(frame);if(!ready||busy||!V||benching)return;const dt=Math.min(100,t-lastT);lastT=t;if(!paused)time+=dt;if(paused&&!once)return;
+function frame(t){requestAnimationFrame(frame);if(!ready||busy||!V||benching||gl.isContextLost())return;   // lost, and the page not yet told
+  const dt=Math.min(100,t-lastT);lastT=t;if(!paused)time+=dt;if(paused&&!once)return;
   size();const v=eye(V.slice());
   // The sky is rebuilt only when the light changes: hold it while a dial moves.
   if(skyV&&pend&&t-pend<140)for(const i of[7,8,9,23])v[i]=skyV[i];else{skyV=v.slice();pend=0;once=false}
