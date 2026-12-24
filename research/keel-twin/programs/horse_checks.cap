@@ -55,6 +55,11 @@ void still_(Vet t,Horse h){List<int> o=seen_(soft_of(h.posed(h.gaits(millimetres
 List<int> soles_(Bones b,int leg){List<int> l=new List<int>();for(int f=0;f<4;f+=1){P3 p=sole(b.legs[f],leg);l.push(p.x);l.push(p.y);l.push(p.z);}return l;}
 void stood_still_(Vet t,Horse h,Gait g,int secs){List<int> was=soles_(h.carried(g,0,h.nature.now(0,0)),h.leg);int slid=0;int steps=0;for(int k=1;k<secs*25;k+=1){List<int> l=soles_(h.carried(g,0,h.nature.now(0,k*40)),h.leg);for(int f=0;f<4;f+=1){if(l[f*3+1]<5&&was[f*3+1]<5){slid+=m_abs(l[f*3]-was[f*3])+m_abs(l[f*3+2]-was[f*3+2]);}if(l[f*3+1]>=12&&was[f*3+1]<12){steps+=1;}}for(int i=0;i<12;i+=1){was[i]=was[i]*0+l[i];}}
     t.that(slid<=4&&steps<=8,h.nature.name+$", standing {secs} seconds: moves a foot {steps} times, and its hooves slide {slid} mm in all");}
+// No leg goes into the body it hangs from: how much of the forearm and gaskin the barrel hides, without the legs' own flesh, thousandths.
+int buried_(Flesh f,List<int> barrel,P3 a,P3 b){List<int> none_=new List<int>();int n=0;for(int i=0;i<=40;i+=1){P3 p=p_mix(a,b,i,40);if(f.far(barrel,none_,p.x*F,p.y*F,p.z*F)<0){n+=1;}}return n*1000/41;}
+int bury_(Horse h,Bones b,Roots r){Flesh f=fleshed(h,b,r);List<int> all=f.every_of(1);List<int> l=new List<int>();for(int i=0;i<all.len();i+=1){int t=f.l[all[i]+13];if(t==1||t==2){l.push(all[i]);}}int most=0;for(int k=0;k<4;k+=1){Leg q=b.legs[k];most=m_max(most,buried_(f,l,q.b,q.c));}return most;}
+int deepest_(Horse h,Gait g,Roots r){int w=0;for(int k=0;k<16;k+=1){w=m_max(w,bury_(h,h.posed(g,k*4096),r));}return w;}
+void clear_(Vet t,Horse h,Roots r){int a=deepest_(h,h.gaits(millimetres_a_second(1500)),r);int b=deepest_(h,h.gaits(millimetres_a_second(3500)),r);int c=deepest_(h,h.gaits(millimetres_a_second(6000)),r);int d=deepest_(h,h.gaits(millimetres_a_second(11000)),r);t.that(m_max(m_max(a,b),m_max(c,d))<=50,h.nature.name+$": no leg goes into its body; hidden at walk {a}, trot {b}, canter {c}, gallop {d} thousandths of forearm or gaskin");}
 int main(){Vet t=new Vet{good:0,bad:0};Roots r=roots();
     int out_=0;for(int n=1;n<3000000;n+=1+n/300){int e=m_isqrt(n);if(m_abs(r.of(n)-e)>e/2000+1){out_+=1;}}t.that(out_==0,$"the quick square root agrees with the slow one from 1 to three million ({out_} differ)");
     t.that(refused_(Breed.Shetland,years(5),hands(16,0)),"a Shetland of 16 hands is refused");t.that(refused_(Breed.Clydesdale,years(5),hands(12,0)),"a Clydesdale of 12 hands is refused");t.that(refused_(Breed.Waler,years(60),hands(15,2)),"a horse of 60 is refused");t.that(refused_(Breed.Waler,months(-1),hands(15,2)),"a horse not yet born is refused");
@@ -76,4 +81,5 @@ int main(){Vet t=new Vet{good:0,bad:0};Roots r=roots();
     feet_check_(t,Breed.Waler,years(7),hands(15,2),1500);feet_check_(t,Breed.Waler,years(7),hands(15,2),3500);feet_check_(t,Breed.Waler,years(7),hands(15,2),6500);feet_check_(t,Breed.Waler,years(7),hands(15,2),11000);feet_check_(t,Breed.Shetland,years(7),hands(10,0),8000);feet_check_(t,Breed.Clydesdale,years(7),hands(17,0),3000);feet_check_(t,Breed.Waler,months(2),hands(15,2),7500);
     Horse soft=trooper(0,r);soft_at_(t,soft,soft.gaits(millimetres_a_second(9000)),r);soft_walk_(t,soft,soft.gaits(millimetres_a_second(1800)));pulls_(t,soft,soft.gaits(millimetres_a_second(6000)));still_(t,soft);
     for(int i=0;i<TROOP;i+=1){Horse st=trooper(i,r);stood_still_(t,st,st.gaits(millimetres_a_second(0)),90);}
+    for(int i=0;i<TROOP;i+=1){clear_(t,trooper(i,r),r);}
     println($"{t.good} passed, {t.bad} failed");if(t.bad>0){return 1;}return 0;}
