@@ -1,16 +1,17 @@
 #!/bin/sh
 # Builds Keel's physics engine with the native Capstan compiler (no C compiler, no other language) and runs its checks.
 # This script only starts Capstan programs: run() does not yet start anything, so Capstan cannot do that part itself.
-#   research/keel-physics/check.sh          after `make native`, from anywhere; about four minutes
+#   research/keel-physics/check.sh          after `make native`, from anywhere; about eight minutes
 set -eu
 cd "$(dirname "$0")/../.."; N=research/keel-physics; mkdir -p "$N/build"
 . "$N/sources.sh"
 make_() { out=$1; shift; build/capstanc-native native --strict --release --root . --rt lib/native/rt.cap -o "$N/build/$out" "$@"; chmod 700 "$N/build/$out"; }
-make_ checks $TESTS "$N/programs/checks.cap"; make_ memory $TESTS "$N/programs/memory.cap"; make_ past_the_edge $TESTS "$N/programs/past_the_edge.cap"; make_ contact_checks $TESTS "$N/programs/contact_checks.cap"; make_ pace $TESTS "$N/programs/pace.cap"; make_ timber_checks $TESTS $SHIP "$N/programs/timber_checks.cap"; make_ joint_checks $TESTS "$N/programs/joint_checks.cap"
+make_ checks $TESTS "$N/programs/checks.cap"; make_ memory $TESTS "$N/programs/memory.cap"; make_ past_the_edge $TESTS "$N/programs/past_the_edge.cap"; make_ contact_checks $TESTS "$N/programs/contact_checks.cap"; make_ pace $TESTS "$N/programs/pace.cap"; make_ timber_checks $TESTS $SHIP "$N/programs/timber_checks.cap"; make_ joint_checks $TESTS "$N/programs/joint_checks.cap"; make_ vehicle_checks $TESTS "$N/programs/rigs.cap" "$N/programs/vehicle_checks.cap"
 bad=0
 "$N/build/checks" || bad=1
 "$N/build/contact_checks" || bad=1
 "$N/build/joint_checks" || bad=1
+"$N/build/vehicle_checks" || bad=1
 "$N/build/timber_checks" || bad=1
 # Memory: a hundred times as many steps must allocate not one byte more.
 bytes() { CAPSTAN_GC_STATS=1 "$N/build/$1" "$2" 2>&1 | sed -n 's/.*total_allocated=\([0-9]*\).*/\1/p'; }
@@ -23,6 +24,9 @@ else echo "FAIL: a ship along a pile, 4,000 steps allocate '$short' bytes and 12
 short=$(bytes joint_checks short); long=$(bytes joint_checks long)
 if [ -n "$short" ] && [ "$short" = "$long" ]; then echo "PASS: a chain of every kind of joint, 200 steps and 5,000: the same $short bytes allocated"
 else echo "FAIL: a chain of every kind of joint, 200 steps allocate '$short' bytes and 5,000 '$long'"; bad=1; fi
+short=$(bytes vehicle_checks short); long=$(bytes vehicle_checks long)
+if [ -n "$short" ] && [ "$short" = "$long" ]; then echo "PASS: a truck over rough country, 500 steps and 5,000: the same $short bytes allocated"
+else echo "FAIL: a truck over rough country, 500 steps allocate '$short' bytes and 5,000 '$long'"; bad=1; fi
 if said=$("$N/build/past_the_edge" 2>&1); then echo "FAIL: 3,000 m/s was accepted"; bad=1
 elif printf '%s' "$said" | grep -q 'CWE-190 prevented'; then echo "PASS: past the range of its numbers the engine stops with an overflow report and does not wrap"
 else echo "FAIL: stopped for another reason: $said"; bad=1; fi

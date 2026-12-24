@@ -124,6 +124,45 @@ Also: 9.90 N m holds up a rod that needs 9.81 and 9.72 N m does not; a rod falli
 - A spring swinging faster than about a fifth of the steps is not refused.
 - Every size, mass, stiffness and damping in the rig is assumed.
 
+### Stage 4: ground vehicles
+
+    Vehicle v=vehicle(w,hull);  int i=v.wheel(x,y,z,tyre(radius,width,kg),stiffness,damping,up,down,STEERS|DRIVEN|BRAKED);
+    v.engine(watts,newtons);  v.brakes(newton_metres);  v.track(first,last,kg);  v.settle();  w.load();
+    v.drive(share);  v.steer(angle);  v.brake(share);  v.skid(share);  v.act();  w.step();
+
+Each wheel is two bodies on stage 3's joints: a hub on a spring and damper, and a wheel that turns on it. The tyre is the brush model (Fromm; Pacejka, *Tyre and Vehicle Dynamics*, chapter 3), one curve for pulling, braking and cornering together. `VEHICLES.md` has the interface for drawing.
+
+| `vehicle_checks.cap`, a made-up truck of 1,760 kg | Got | By hand | Out by |
+|---|---|---|---|
+| load on the front axle | 9.7535 kN | 9.7506 kN | 0.03% |
+| tyre dragged at a slip of 3 in 100 | 2.16014 kN | 2.16016 kN | 0.001% |
+| coasting from 20 m/s slows by | 0.114374 m/s2 | 0.114385 m/s2 | 0.01% |
+| pulled by 4,000 N gains | 2.0941 m/s2 | 2.0947 m/s2 | 0.03% |
+| and throws on to the back axle | 1.1619 kN | 1.1625 kN | 0.05% |
+| wheels locked from 20 m/s stops in | 25.38 m | 25.35 m | 0.13% |
+| top speed on 40 kW | 37.43 m/s | 37.48 m/s | 0.14% |
+| steered 0.2 at a crawl, turns about a point | 13.823 m away | 13.813 m | 0.07% |
+| steering needed for the turn it made at 20 m/s | 0.01987 | 0.02 given | 0.65% |
+| locked on a hill of 45 degrees slides at | 1.3893 m/s2 | 1.3869 m/s2 | 0.17% |
+| tracked vehicle, 9,900 kg, pulled by 20 kN gains | 1.59658 m/s2 | 1.59696 m/s2 | 0.02% |
+
+Also: braked on a hill of one in five for 20 s it creeps 13 micrometres; one track against the other turns it on the spot, slower than it would without slipping; the same drive over rough country repeats to the last bit; and stepping allocates nothing.
+
+![A truck and a tracked vehicle over rough country](images/vehicles.jpg)
+
+**What the first runs found.** In the engine: dampers acted before the next joint had handed on its load, so the truck stood 12 mm low; pull was reckoned at the tyre's unloaded radius, 2.8% too much; and with tracks running opposite ways their mean speed was nought, so power had no limit. In the checks: two sums were too simple, one leaving out the tyre's own curve and one the weight that the leaning hull carries back; and on rough ground the truck had been given too little throttle to climb out of a hollow. The sums were corrected by hand calculation, given in the program, and no tolerance was changed.
+
+**Still crude**
+
+- **Every tyre, spring and ground figure is assumed.** Nothing has been compared with a real vehicle.
+- Ground is hard: nothing sinks, so sand and mud are only low friction.
+- The tyre's self-centring and its wear are left out, and grip does not fall away once it slides, as real rubber's does.
+- Wheels touch only the ground: they pass through loose bodies. The hull does touch them.
+- The engine is a power and a greatest pull, with no gears; every driven wheel gets the same, as through open differentials.
+- A track is held by its wheels: it cannot be thrown, sag or climb by its nose, and it bridges no gap between them.
+- Run at 480 steps a second or more. The truck takes 0.9 ms a step on one core, so less than half of real time; a dozen at once would not keep up.
+- The two vehicles are invented, and drawn plainly. The drawn track flares under its front wheel and sinks into the ground between wheels.
+
 ### Damage to a planked ship
 
 `lib/timber.cap` holds how a plank bends, scores, dents and breaks. `lib/siding.cap` puts it on one side of #1219's Enterprize and works out the loads as she touches a pile or a rock. `lib/scarred.cap` draws the marks, and only that file knows about drawing.
@@ -213,4 +252,4 @@ Stage 2. Towers fell for four reasons, one behind another: blows were handed fro
 
 ## Pictures
 
-`research/keel-physics/pictures.sh` draws 1,278 numbered PNG frames and five stills, in about an hour and a quarter on two cores. ffmpeg, outside the product, can join them. [Keel's Acceptable Use Policy](../keel-k7/ACCEPTABLE-USE.md) applies. No weapons, ballistics against targets, blast or injury belong here. On 24 December David made one exception, for later: a historical scene of the Light Horse at Beersheba in 1917. It will be a stage of its own, from published histories, and may become a game. For that game he also allowed the flight of bullets and shells of 1917 to be worked out, in a library apart from this engine; what a hit does is decided by game rules. There is no model of wounding, of what a blast does to a body, or of aiming tables, no gore, and nothing of weapons now in service.
+`research/keel-physics/pictures.sh` draws 1,688 numbered PNG frames and five stills, in about two hours on two cores. ffmpeg, outside the product, can join them. [Keel's Acceptable Use Policy](../keel-k7/ACCEPTABLE-USE.md) applies. No weapons, ballistics against targets, blast or injury belong here. On 24 December David made one exception, for later: a historical scene of the Light Horse at Beersheba in 1917. It will be a stage of its own, from published histories, and may become a game. For that game he also allowed the flight of bullets and shells of 1917 to be worked out, in a library apart from this engine; what a hit does is decided by game rules. There is no model of wounding, of what a blast does to a body, or of aiming tables, no gore, and nothing of weapons now in service.
