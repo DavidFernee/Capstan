@@ -13,8 +13,12 @@ export const int LEVEL=0;export const int GOES_UP=1;export const int COMES_UP=2;
 export const int PLAIN=0;export const int DIVAN=1;export const int BED=2;export const int KITCHEN=3;export const int OFFICE=4;export const int CLASS=5;export const int SHOP=6;export const int DORMITORY=7;export const int WAITING=8;    // how a room is furnished
 // left, right: where the main partitions stand, kept from storey to storey so that they stand on each other. well: the stairs. tight: the least
 // distance any partition was left from an opening, mm.
-export struct Inside { int kind;List<P3> rooms;List<int> uses;int skin_;int rgb;int thick;bool set_;int left;int right;P3 well0;P3 well1;int tight;int plinth; }
-export Inside inside_plan(int kind,List<int> uses){return new Inside{kind:kind,rooms:new List<P3>(),uses:uses,skin_:PLASTER,rgb:0xF4F0E6,thick:520,set_:false,left:0,right:0,well0:p3(0,0,0),well1:p3(0,0,0),tight:1000000,plinth:0};}
+// A room left for others to furnish: its use, its inside faces, its floor, which wall the way in is on, and its place in the list of rooms.
+export struct Cell { int use;int x0;int z0;int x1;int z1;int y;int door;int room; }
+export const int FOR_OTHERS=99;                    // a lamp on its chain and no more
+// unfurnished: every room but the halls is written down in cells and left empty.
+export struct Inside { List<Cell> cells;bool unfurnished;int kind;List<P3> rooms;List<int> uses;int skin_;int rgb;int thick;bool set_;int left;int right;P3 well0;P3 well1;int tight;int plinth; }
+export Inside inside_plan(int kind,List<int> uses){return new Inside{cells:new List<Cell>(),unfurnished:false,kind:kind,rooms:new List<P3>(),uses:uses,skin_:PLASTER,rgb:0xF4F0E6,thick:520,set_:false,left:0,right:0,well0:p3(0,0,0),well1:p3(0,0,0),tight:1000000,plinth:0};}
 export List<int> uses(int a,int b,int c,int d,int e){List<int> l=new List<int>();l.push(a);l.push(b);l.push(c);l.push(d);l.push(e);return l;}
 int use_(Inside p,int i){return p.uses[i%p.uses.len()];}
 // How far a cut at place k stays from the nearest edge of any opening. flip: the wall is measured the other way along.
@@ -67,13 +71,14 @@ export void storey(Soup s,Inside p,int mat,int rgb,int x0,int z0,int x1,int z1,i
 }
 // Beams under a ceiling, and what a room of its kind would hold: kept to the walls and the middle, so that people can get by.
 // door: which wall the way in is on, as of_box numbers walls. Furniture is set out for a door in wall 3 or 0 and mirrored for the others.
-void room_(Soup s,Inside p,int no,int x0,int z0,int x1,int z1,int y,int tall,int use,bool bare,int door){Soup t=soup();furnish_(t,p,no,x0,z0,x1,z1,y,tall,use,bare);bool fx=door==1;bool fz=door==2;int last=p.rooms.len()-1;if(fx){p.rooms[last].x=x0+x1-p.rooms[last].x;}if(fz){p.rooms[last].z=z0+z1-p.rooms[last].z;}
+void room_(Soup s,Inside p,int no,int x0,int z0,int x1,int z1,int y,int tall,int use,bool bare,int door){Soup t=soup();if(p.unfurnished&&!bare&&use!=PLAIN){p.cells.push(new Cell{use:use,x0:x0,z0:z0,x1:x1,z1:z1,y:y,door:door,room:p.rooms.len()});use=FOR_OTHERS;}furnish_(t,p,no,x0,z0,x1,z1,y,tall,use,bare);bool fx=door==1;bool fz=door==2;int last=p.rooms.len()-1;if(fx){p.rooms[last].x=x0+x1-p.rooms[last].x;}if(fz){p.rooms[last].z=z0+z1-p.rooms[last].z;}
     int lift=s.next;for(int i=0;i<t.t.len()/18;i+=1){int o=i*18;int g=t.t[o];if(g>0){g+=lift;s.next=m_max(s.next,g);}s.t.push(g);for(int k=1;k<18;k+=1){int v=t.t[o+k];if(fx&&(k==3||k==8||k==13)){v=x0+x1-v;}if(fz&&(k==5||k==10||k==15)){v=z0+z1-v;}s.t.push(v);}}}
 void furnish_(Soup s,Inside p,int no,int x0,int z0,int x1,int z1,int y,int tall,int use,bool bare){
     int cx=(x0+x1)/2;int cz=(z0+z1)/2;int w=x1-x0;int d=z1-z0;int seed=no*31+w/100+d/10;int pz=cz;int px=cx;
     if(use==DIVAN||use==PLAIN){px=x0+700;pz=z0+700;if(use==PLAIN&&!bare){px=cx;}}if(bare){px=cx-400;pz=z0+900;}p.rooms.push(p3(px,y,pz));
     int n=m_max(d/900,1);bool turn=w>d;if(turn){n=m_max(w/900,1);}if(!bare){for(int i=0;i<n;i+=1){int k=(i*2+1);if(turn){int bx=x0+w*k/(n*2);block_of(s,JOINERY,0x86653F,bx-55,y+tall-170,z0,bx+55,y+tall-8,z1);}else{int bz=z0+d*k/(n*2);block_of(s,JOINERY,0x86653F,x0,y+tall-170,bz-55,x1,y+tall-8,bz+55);}}}
     if(bare){return;}int warm=0x8E3B2E;if(seed%3==1){warm=0x3E4A63;}if(seed%3==2){warm=0x7A5A2E;}
+    if(use==FOR_OTHERS){oil_lamp(s,p3(cx,y+tall,cz),y+2250);return;}
     if(use==PLAIN){rug(s,warm,cx-m_min(w/2-500,750),z0+900,cx+m_min(w/2-500,750),z1-900,y);return;}
     if(use==DIVAN){rug(s,warm,x0+500,z0+500,x1-500,z1-500,y);for(int e=0;e<2;e+=1){int a=x0+30;int b=a+720;if(e==1){continue;}block_of(s,PLASTER,0xEFE8D8,a,y,z0+1500,b,y+260,z1-60);block_of(s,RUG,shade_by(warm,120),a+10,y+260,z0+1510,b-10,y+400,z1-70);for(int k=0;k<(z1-z0-1700)/720;k+=1){cushion_(s,p3(a+170,y+560,z0+1860+k*720),110,190,300,shade_by(warm,90+k%3*40));}}
         block_of(s,PLASTER,0xEFE8D8,x0+760,y,z1-760,x1-300,y+260,z1-30);block_of(s,RUG,shade_by(warm,120),x0+760,y+260,z1-750,x1-310,y+400,z1-40);for(int k=0;k<(x1-x0-1200)/760;k+=1){cushion_(s,p3(x0+1200+k*760,y+560,z1-180),310,190,110,shade_by(warm,80+k%3*45));}

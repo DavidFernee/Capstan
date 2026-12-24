@@ -144,6 +144,10 @@ Bushmaster, Hawkei, Boxer and Abrams, fully laden, each standing on its own spri
 
 **Every building can be entered.** Each has thick walls, floors, partitions set clear of the windows, open doors, stairs and furniture. A check walks from the street to the middle of all 132 rooms, and up the minaret's winding stair to its gallery, as somebody 400 mm wide and 1.75 m tall. Its first run found 14 buildings of 17 with rooms nobody could reach: plinths that filled the house, beds across doorways, and a 15 mm gap at the head of a stair. They were rebuilt; the check was not relaxed.
 
+![A room upstairs in the governor's house](images/beersheba-governor-room.jpg)
+
+**Its rooms are furnished from [the furniture library](../keel-furniture)**: divans and tray tables in the sitting rooms, desks and pigeonholes in the offices, benches on matting in the school, a counter and shelves in the shops. The pieces are drawn from museum measurements, photographs and descriptions of the time where any were found; [PERIOD.md](../keel-furniture/PERIOD.md) says which are not. No photograph of a furnished room in Beersheba was found, so which piece stood in which room is supposed. `history/furnished.cap` puts them in; the Victorian buildings keep the plainer furniture of `buildings/rooms`.
+
 ![The Royal Exhibition Building](images/exhibition-building.jpg)
 
 ![Its great hall](images/exhibition-hall.jpg)
@@ -182,7 +186,7 @@ Bushmaster, Hawkei, Boxer and Abrams, fully laden, each standing on its own spri
 |---|---|
 | `buildings/fabric` | What walls and roofs look like: cut stone, rubble, limewash, plaster, clay tile, slate, brick, corrugated iron, concrete, boards, joinery, cement tile, rugs, glass. Every joint is worked out where a ray lands, so a wall of ten thousand stones is two triangles. Looks only: how materials behave belongs to `lane/keel/materials` |
 | `buildings/builder` | Walls with real openings: lintel, round, pointed, horseshoe, shallow and circular heads; sashes, grilles, doors, shutters, dressed surrounds. Roofs, parapets, courses, quoins, towers, domes |
-| `buildings/rooms` | The inside, laid out to suit the outside: hall, passage, one room, two, or a row of shops; stairs that stand under each other; furniture turned to suit the door |
+| `buildings/rooms` | The inside, laid out to suit the outside: hall, passage, one room, two, or a row of shops; stairs that stand under each other; furniture turned to suit the door, or rooms left empty and listed for another library to furnish |
 | `buildings/round` | Round towers: walls that taper and still have real openings, stairs that wind up them, floors with a way through |
 | `buildings/walk` | Whether a person can get there |
 | `buildings/statics` | Will it stand, and by how much |
@@ -198,7 +202,7 @@ Bushmaster, Hawkei, Boxer and Abrams, fully laden, each standing on its own spri
 | Made ready | 1.07 s | 10.7 s |
 | 600,000 rays, one core | 1.19 s | 1.06 s |
 
-Ten times quicker to make ready and a tenth of the memory, for rays 12% slower. The two agree exactly on 60,000 rays. With rooms the town draws 4.5 million triangles.
+Ten times quicker to make ready and a tenth of the memory, for rays 12% slower. The two agree exactly on 60,000 rays. With rooms the town draws 8.4 million triangles, 3.9 million of them the furniture; 621,132 are kept.
 
 ### Experiments
 
@@ -233,7 +237,7 @@ These are answers about the shapes drawn here, whose thicknesses are mostly supp
 
 ### Limits
 
-- Beersheba's sizes are supposed except those in SOURCES.md; its room plans, furniture and the bearing of its streets are supposed altogether. Houses are of eight invented kinds, and which stood where is not known.
+- Beersheba's sizes are supposed except those in SOURCES.md; its room plans, how its rooms are furnished and the bearing of its streets are supposed altogether. Houses are of eight invented kinds, and which stood where is not known.
 - Buildings turn only by quarter turns.
 - Interiors need many samples: grain is left on timber, and a dotted line where walls meet, which the cleaning pass does not reach.
 - Trees are gums with leaves too large close to. Nobody is about, and no glass is broken.
