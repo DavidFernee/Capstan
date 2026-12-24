@@ -16,9 +16,9 @@
 // How much blood each organ holds, and the pigments marked "by eye", are judged and not measured: see tissue/kinds.cap.
 export const int WAVES=3;
 // Blood as the twin has it: grams of haemoglobin a litre, the thousandths of it that carry oxygen, and micromoles of
-// bilirubin a litre.
-export struct Blood { int haemoglobin;int saturation;int bilirubin; }
-export Blood healthy_blood(){return new Blood{haemoglobin:150,saturation:980,bilirubin:10};}
+// bilirubin a litre. fill: how much blood the skin's small vessels hold, in thousandths of the usual.
+export struct Blood { int haemoglobin;int saturation;int bilirubin;int fill; }
+export Blood healthy_blood(){return new Blood{haemoglobin:150,saturation:980,bilirubin:10,fill:1000};}
 // 65536ths per centimetre.
 export int blood_absorbs(Blood b,int wave){
     int oxy=1506;int deoxy=9444;
@@ -31,8 +31,8 @@ export int blood_absorbs(Blood b,int wave){
 }
 // Bilirubin at 465 nm, so many micromoles a litre.
 int yellow(int micromoles){return 53846*2303/1000*micromoles/1000*ONE/1000;}
-// It leaves the vessels with albumin and stains what lies round them. Four tenths of its level in blood is by eye.
-const int STAIN=400;
+// It leaves the vessels with albumin and stains what lies round them. How much, as thousandths of its level in blood, is by eye.
+const int STAIN=110;
 export int melanin_absorbs(int wave){if(wave==0){return 350*ONE;}if(wave==1){return 494*ONE;}return 865*ONE;}
 export int plain_absorbs(int wave){if(wave==0){return 21691;}if(wave==1){return 30101;}return 66944;}
 // (wavelength/500)^-b, as a ratio. b in thousandths.
@@ -46,7 +46,7 @@ export int packed(int mua,int radius){
 // A tissue made ready for light: per millimetre, in 65536ths. What the blood absorbs is kept apart, so that
 // a flushed cheek can hold more of it than a forehead.
 export struct Medium { List<int> scatter;List<int> rest;List<int> blood;List<int> veil;int rough;int shine;int least; }
-// a: scattering at 500 nm, tenths per cm. b: thousandths. blood, melanin: thousandths of the volume. vessel: micrometres.
+// a: scattering at 500 nm, tenths per cm. b: thousandths. blood: ten-thousandths of the volume; melanin: thousandths. vessel: micrometres.
 // veil: how thick the pigmented layer over it is, in micrometres; the melanin is in that layer. extra: other pigment, per
 // cm in hundredths, at each wavelength.
 export struct Kind { int a;int b;int blood;int vessel;int melanin;int veil;int red;int green;int blue;int rough;int shine; }
@@ -57,7 +57,7 @@ export Medium medium(Kind k,Blood blood){
         int mua=blood_absorbs(blood,w);int extra=k.red;if(w==1){extra=k.green;}if(w==2){extra=k.blue;}
         int whole=((mua>>8)*packed(mua,k.vessel))>>8;
         int stain=0;if(w==2&&k.blood>0){stain=yellow(blood.bilirubin)*STAIN/1000;}
-m.blood[w]=whole*k.blood/10000;m.rest[w]=(plain_absorbs(w)+extra*ONE/100+stain)/10;
+m.blood[w]=whole*k.blood/100000;m.rest[w]=(plain_absorbs(w)+extra*ONE/100+stain)/10;
         m.veil[w]=(melanin_absorbs(w)/1000*k.melanin+plain_absorbs(w))/10000*k.veil;
         m.least=fx_min(m.least,m.scatter[w]);
     }

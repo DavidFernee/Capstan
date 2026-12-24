@@ -65,10 +65,11 @@ export struct Path {
         int cx=(ny*bz-nz*by)>>16;int cy=(nz*bx-nx*bz)>>16;int cz=(nx*by-ny*bx)>>16;
         self.u=(bx*p+cx*q+nx*h)>>16;self.v=(by*p+cy*q+ny*h)>>16;self.w=(bz*p+cz*q+nz*h)>>16;
     }
-    // Light straight from one lamp, chosen at random, onto a surface that scatters it evenly.
-    void lit(){
-        Studio s=self.on.studio;int n=s.lamps.len();if(n==0){return;}
-        Lamp l=s.lamps[(self.luck.ratio()*n)>>16];int h=ONE-(((ONE-l.wide)*self.luck.ratio())>>16);int r=fx_root(fx_max(ONE-((h*h)>>16),0));int a=self.luck.ratio();
+    // Light straight from the lamps onto a surface that scatters it evenly: from each of them where it will be seen, and
+    // from one chosen at random where it is on its way to somewhere else.
+    void lit(bool all){int n=self.on.studio.lamps.len();if(n==0){return;}if(all){for(int i=0;i<n;i+=1){self.lit_by(i,1);}}else{self.lit_by((self.luck.ratio()*n)>>16,n);}}
+    void lit_by(int which,int n){
+        Lamp l=self.on.studio.lamps[which];int h=ONE-(((ONE-l.wide)*self.luck.ratio())>>16);int r=fx_root(fx_max(ONE-((h*h)>>16),0));int a=self.luck.ratio();
         int kx=self.nx;int ky=self.ny;int kz=self.nz;self.nx=l.x;self.ny=l.y;self.nz=l.z;self.about((fx_cos(a)*r)>>16,(fx_sin(a)*r)>>16,h,1);self.nx=kx;self.ny=ky;self.nz=kz;
         int c=(self.u*kx+self.v*ky+self.w*kz)>>16;if(c<=0){return;}
         int x=self.x;int y=self.y;int z=self.z;int ox=self.dx;int oy=self.dy;int oz=self.dz;
@@ -160,8 +161,8 @@ export struct Path {
             int met=0;if(depth==0){met=self.meet(30);}else if(self.march()){met=1;}
             if(met==0){self.sky(lamps,depth==0);return;}
             if(met==2){ // a hair: a glint off its scales, and what its pigment lets through
-                int f=3000;if(self.luck.ratio()<16000){self.tr=self.tr*f/16000*3;self.tg=self.tg*f/16000*3;self.tb=self.tb*f/16000*3;if(!self.glance(26000)){return;}self.x+=(self.nx*300)>>16;self.y+=(self.ny*300)>>16;self.z+=(self.nz*300)>>16;lamps=true;continue;}
-                self.tr=(self.tr*self.on.hr)>>16;self.tg=(self.tg*self.on.hg)>>16;self.tb=(self.tb*self.on.hb)>>16;self.lit();self.scatter_out(1);self.dx=self.u;self.dy=self.v;self.dz=self.w;self.x+=(self.nx*300)>>16;self.y+=(self.ny*300)>>16;self.z+=(self.nz*300)>>16;lamps=false;continue;
+                int f=3000;if(self.luck.ratio()<16000){self.tr=self.tr*f/16000;self.tg=self.tg*f/16000;self.tb=self.tb*f/16000;if(!self.glance(26000)){return;}self.x+=(self.nx*300)>>16;self.y+=(self.ny*300)>>16;self.z+=(self.nz*300)>>16;lamps=true;continue;}
+                self.tr=(self.tr*self.on.hr)>>16;self.tg=(self.tg*self.on.hg)>>16;self.tb=(self.tb*self.on.hb)>>16;self.lit(depth==0);self.scatter_out(1);self.dx=self.u;self.dy=self.v;self.dz=self.w;self.x+=(self.nx*300)>>16;self.y+=(self.ny*300)>>16;self.z+=(self.nz*300)>>16;lamps=false;continue;
             }
             if(depth==0){self.slope_fine();}else{self.who=self.on.scan.whose(self.x,self.y,self.z);self.slope();}
             if(self.who<0){return;}
@@ -186,7 +187,7 @@ export struct Path {
                 }else if(s.tissue!=EYEBALL_&&s.tissue!=COTTON){blood=ONE+fx_noise(self.x,self.y,self.z,13,s.seed)/3+fx_noise(self.x,self.y,self.z,11,s.seed+1)/5;}
                 if(!self.wander(m,fx_max(blood,3000),fx_max(melanin,2000))){return;}
             }
-            self.lit();self.scatter_out(1);self.dx=self.u;self.dy=self.v;self.dz=self.w;
+            self.lit(depth==0);self.scatter_out(1);self.dx=self.u;self.dy=self.v;self.dz=self.w;
             self.x+=(self.nx*400)>>16;self.y+=(self.ny*400)>>16;self.z+=(self.nz*400)>>16;lamps=false;
             int most=fx_max(self.tr,fx_max(self.tg,self.tb));if(most<1200){return;}
         }

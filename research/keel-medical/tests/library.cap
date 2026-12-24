@@ -4,13 +4,13 @@ test "square roots are exact" {for(int i=0;i<3000;i+=1){int r=fx_sqrt(i*i*37+i);
 test "fading, logarithms and powers agree" {assert(close(fx_fade(ONE),24109,4));assert(close(fx_minus_ln(24109),ONE,12));assert(close(fx_pow(32768,32768),46341,12));for(int i=700;i<ONE;i+=977){assert(close(fx_fade(fx_minus_ln(i)),i,40));}}
 test "sine and cosine keep a circle" {for(int a=0;a<65536;a+=173){int s=fx_sin(a);int c=fx_cos(a);assert(close((s*s+c*c)>>16,ONE,14));}}
 test "blood absorbs as published" { // 2.303 x 1506 x 150 / 64500 = 8.066 per cm for oxygenated blood at 610 nm, and 50.58 without oxygen
-    Blood full=new Blood{haemoglobin:150,saturation:1000,bilirubin:0};Blood spent=new Blood{haemoglobin:150,saturation:0,bilirubin:0};
+    Blood full=new Blood{haemoglobin:150,saturation:1000,bilirubin:0,fill:1000};Blood spent=new Blood{haemoglobin:150,saturation:0,bilirubin:0,fill:1000};
     assert(close(blood_absorbs(full,0)*1000/ONE,8066,30));assert(close(blood_absorbs(spent,0)*1000/ONE,50579,150));}
 test "skin scatters as published" { // 46.0 x (610/500)^-1.421 = 34.68 per cm
     assert(close(460*scatter_law(0,1421)/ONE,346,2));assert(close(460*scatter_law(2,1421)/ONE,510,3));}
 test "blood without oxygen is darker in red, and jaundice in blue" {
-    Medium well=media(healthy_blood(),40)[LIP];Medium blue=media(new Blood{haemoglobin:150,saturation:600,bilirubin:10},40)[LIP];Medium yellow_=media(new Blood{haemoglobin:150,saturation:980,bilirubin:200},40)[LIP];
-    assert(blue.blood[0]>well.blood[0]*2);assert(yellow_.rest[2]>well.rest[2]*2);assert(yellow_.rest[0]==well.rest[0]);}
+    Medium well=media(healthy_blood(),40)[LIP];Medium blue=media(new Blood{haemoglobin:150,saturation:600,bilirubin:10,fill:1000},40)[LIP];Medium yellow_=media(new Blood{haemoglobin:150,saturation:980,bilirubin:200,fill:1000},40)[LIP];
+    assert(blue.blood[0]>well.blood[0]*2);assert(yellow_.rest[2]>well.rest[2]*5/4);assert(yellow_.rest[0]==well.rest[0]);}
 test "a ball is where it should be" {Solid s=solid(1,BONE);s.egg(spot(0,0,0),spot(100,100,100),1);assert(close(plain_distance(s.lumps,20*MM,0,0),10*MM,20));List<Solid> l=new List<Solid>();l.push(s);
     Scan q=scan_of(l,new List<Knife>(),spot(-20,-20,-20),spot(20,20,20),10);assert(close(q.at(0,15*MM,0),5*MM,40));assert(q.at(0,0,0)<-9*MM);assert(q.at(1<<40,0,0)==4096);}
 test "a scan keeps every lump that matters" { // the pruned solid in each block against the whole one
@@ -18,10 +18,24 @@ test "a scan keeps every lump that matters" { // the pruned solid in each block 
     for(int i=0;i<30000;i+=1){int x=-120*MM+c.ratio()*55*MM/ONE;int y=-55*MM+c.ratio()*80*MM/ONE;int z=-15*MM+c.ratio()*70*MM/ONE;int d=plain_distance(h.lumps,x,y,z);if(fx_abs(d)<2*MM){int w=q.whose(x,y,z);assert(w>=0);assert(close(q.one(w,x,y,z),d,60));asked+=1;}}
     assert(asked>300);}
 test "a hair is hit where it is" {Strands h=strands();h.add(0,0,0,0,10*MM,0,40,40);h.settle();assert(h.meets(-1000*MM,5*MM,0,ONE,0,0,1<<22,0));assert(close(h.t,1000*MM,4));assert(!h.meets(-1000*MM,5*MM,200,ONE,0,0,1<<22,0));}
+test "a nose has no hole through it" { // along a line from one side to the other, once inside there is no coming out until the far side
+    Solid h=head_skin(usual_head());for(int y=-34;y<=-4;y+=2){for(int x=-108;x<=-92;x+=2){int turns=0;bool in_=false;for(int z=-16;z<=16;z+=1){bool now=plain_distance(h.lumps,x*MM,y*MM,z*MM)<0;if(now!=in_){turns+=1;in_=now;}}assert(turns<=2);}}}
 test "nobody is under eighteen" {for(int i=-50;i<200;i+=1){assert(grown_up(i).years()>=18);}}
 Spotted spot_seven(){if(let s=spotted(7,BodySite.UpperBack,BodySide.Left,400,300)){return s;}exit(3);}
 int grown(Standing s){match(s){case Grown(by){return by;}else {return 0;}}}
 test "a visit out of order or of no size is refused" {Spotted s=spot_seven();assert(s.saw(100,40,30));assert(!s.saw(100,40,30));assert(!s.saw(99,40,30));assert(!s.saw(200,30,40));assert(!s.saw(200,0,0));assert(!s.saw(200,4000,30));assert(s.visits()==1);}
 test "slow growth is not lost in small steps" {Spotted s=spot_seven();assert(s.saw(0,40,30)&&s.saw(365,44,30)&&s.saw(730,48,31));assert(grown(standing(s,730))==8);}
 test "a steady spot is alike, and a missed one is said to be missed" {Spotted s=spot_seven();assert(s.saw(0,40,30)&&s.saw(365,42,29));match(standing(s,365)){case Alike{assert(true);}else {assert(false);}}match(standing(s,730)){case NotLookedAt(since){assert(since==365);}else {assert(false);}}}
+bool between(int a,int lo,int hi){return a>=lo&&a<=hi;}
+test "oxygen sits on haemoglobin as published" {assert(between(carried(27),495,515));assert(between(carried(40),740,760));assert(between(carried(100),970,980));}
+test "blood is neither made nor lost" {Circulation c=at_rest();int t=c.total();c.live(120);assert(c.total()==t);assert(c.bleed(700));assert(c.total()==t-700*ONE);c.live(60);assert(c.total()==t-700*ONE);assert(!c.bleed(9000));for(int i=0;i<6;i+=1){assert(c.v[i]>=0);}}
+test "a rest is a rest" { // the ordinary ranges for a healthy grown person lying quietly
+    Circulation c=at_rest();c.live(120);assert(between(c.upper().worked_out(),100,130));assert(between(c.lower().worked_out(),60,85));assert(between(c.mean_pressure().worked_out(),80,100));assert(between(c.heart_rate().worked_out(),58,82));
+    assert(between(c.output().worked_out(),4300,6200));assert(between(c.stroke*1000/c.filled,500,720));assert(between(c.lung_top>>16,14,32));assert(between(c.saturation().worked_out(),955,985));}
+test "the reflex holds the pressure up when blood is lost" {Circulation a=at_rest();Circulation b=at_rest();b.reflex=0;a.live(90);b.live(90);int was=a.mean;int rate=a.rate;assert(a.bleed(900)&&b.bleed(900));a.live(120);b.live(120);
+    assert(a.rate>rate+8*ONE);assert(a.mean<was);assert(a.in_the_skin().fill<900);}
+test "thin air leaves less oxygen in the blood" {Circulation c=at_rest();c.live(60);int well=c.in_the_skin().saturation;c.air=430;assert(c.saturation().worked_out()<850);assert(c.in_the_skin().saturation<well-80);}
+test "a measurement and a simulation are set side by side, not mixed" {
+    if(let o=observed(72,Unit.BeatsPerMinute,100,4)){match(beside(o,simulated(75,Unit.BeatsPerMinute,101),5)){case Within{assert(true);}else {assert(false);}}match(beside(o,simulated(75,Unit.MmHg,101),5)){case OtherUnit{assert(true);}else {assert(false);}}match(beside(o,simulated(75,Unit.BeatsPerMinute,900),5)){case TooOld(s){assert(s==800);}else {assert(false);}}}else{assert(false);}
+    if(let o=observed(72,Unit.BeatsPerMinute,100,0)){assert(o.measured()<0);}}
 int main(){return 0;}

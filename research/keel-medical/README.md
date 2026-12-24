@@ -8,6 +8,10 @@ Human models drawn by the physics of light in tissue, and in time digital twins 
 
 *Nobody in particular: the head is made from average measurements.*
 
+![The same man at rest, in thin air, after losing blood, and with jaundice](blood.jpg)
+
+*The same man four times: at rest, breathing air at 330 mmHg, after losing 1.1 litres of blood, and with 250 micromoles of bilirubin a litre. Only the blood differs. The first three come from the circulation twin; the bilirubin is set by hand. The colours have not been compared with patients.*
+
 ## Apart from the game
 
 The medical library uses nothing from `research/keel-k7`, and the game's build uses nothing from here. An advance made here may be offered to the game as a change of its own. `tests/check.py` fails if either build names the other's files.
@@ -29,9 +33,10 @@ Keel's Acceptable Use Policy binds this library too (`research/keel-k7/ACCEPTABL
 | `lib/form` | `solid`: anatomy sculpted from lumps that melt together or cut. `scan`: many solids sampled on a grid. `strand`: single hairs |
 | `lib/light` | `trace`: paths of light that glance off, or go in, scatter, are absorbed and come out elsewhere |
 | `lib/human` | `adult`, `head` (from nine measurements), `hair` (brows, lashes, cropped hair) |
+| `lib/twin` | `circulation`: heart and blood vessels as a closed loop, with the quick reflex that holds the pressure up, and the oxygen the blood carries. `evidence`: what was measured and what was simulated, as different types |
 | `lib/skin` | `record`: numbered spots at known sites, with dated sizes, and whether each is as it was |
 
-No colour of skin is painted. The colour follows from the blood and pigment in it, so a twin whose blood loses oxygen will turn blue without anybody choosing that.
+No colour of skin is painted. The colour follows from the blood and pigment in it, so a twin whose blood loses oxygen turns blue without anybody choosing that.
 
 ## Build and check
 
@@ -42,20 +47,25 @@ python3 research/keel-medical/tests/check.py
 research/keel-medical/build/portrait head 480 528 72 0 1 > head.rgb   # raw bytes, red green blue
 ```
 
+The first word is one of `head`, `front`, `side`, `thin-air`, `bled` or `jaundiced`.
+
 The last two numbers are a band and how many bands, so that a picture can be shared among processors.
 
 ## Checked
 
-- Thirteen tests in Capstan (`tests/library.cap`): arithmetic, absorption and scattering against the published figures, shapes, hairs, the age rule and the skin record.
+- Twenty tests in Capstan (`tests/library.cap`): arithmetic, absorption and scattering against the published figures, shapes, hairs, the age rule, the skin record and the circulation.
+- At rest the twin settles at 111/74 mmHg, 68 beats and 5.3 litres a minute, inside the ordinary ranges the test sets. After losing 900 ml it settles at 86/71 and 109 beats. Its strengths were chosen to give a normal rest, so that is not evidence that it is right about anything else.
+- Blood is neither made nor lost, to the last bit.
 - The C-free native build and the C build draw the same picture to the byte.
 - The compiler refuses an age made without the constructor.
 
 ## Known limits
 
-- **Not yet photorealistic.** The mouth, eyelids and ears need the most work, and there are no pores or wrinkles.
+- **Not yet photorealistic.** The mouth and eyelids need the most work, and there are no pores or wrinkles.
 - **Slow and grainy.** There is no use of a graphics card yet and nothing removes noise.
 - **Judged by eye:** the blood content, gloss and some pigments of each tissue; how hair lies; and how far two measurements of one spot may differ before it counts as change.
 - **The nine head measurements** are round figures near the means of ANSUR II and NIOSH. They have not been checked against the tables.
+- **The circulation** has no atria, breathing, exercise or slow control by the kidneys, and is fitted to nobody. How far bilirubin stains the skin is by eye.
 - Blood is modelled at three wavelengths only. Light is not bent between tissues inside the body.
 - The skin record has no storage, pictures or privacy controls. Only made-up data belongs in it.
 
@@ -63,12 +73,13 @@ The last two numbers are a band and how many bands, so that a picture can be sha
 
 1. The face: mouth, lids, ears, skin texture. Less noise.
 2. The skeleton and the joints' limits.
-3. Heart and circulation, as anatomy and as a twin, with its blood colouring the tissues.
+3. The heart as anatomy, beating by the twin.
 4. The other systems, one folder each. The reproductive system waits for David's decision on how it is to be shown.
 5. Skin: a body map on a plain mannequin, and a close view of one patch.
 
 ## Sources
 
+- Circulation: the ventricle's stiffening is from the model of Simaan and others as given in arXiv:2403.00177, equation 15; oxygen on haemoglobin from J. Severinghaus (1979).
 - Haemoglobin: S. Prahl, <https://omlc.org/spectra/hemoglobin/summary.html>. Bilirubin: <https://omlc.org/classroom/ece532/class3/bilirubin.html>.
 - Scattering: S. L. Jacques, *Phys. Med. Biol.* 58 (2013) R37, Table 2.
 - Melanin and bloodless tissue: *J. Biomed. Opt.* 25 (2020) 085003, Table 1.

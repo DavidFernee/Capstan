@@ -6,7 +6,7 @@ export Strands hair_of_head(Scan s,Measured m,int crop,int seed){
     for(int i=1;i>=-1;i-=2){
         // The brow: thick and upright at its inner end, then lying outwards, thinning to a point.
         for(int k=0;k<620;k+=1){
-            int a=c.ratio();int f=(a*1000)>>16;int z=120+f*430/1000;int arch=195+f*70/1000-fx_max(f-620,0)*190/380;int deep=62-f*34/1000;if(f<120){deep=30+f*32/120;}
+            int a=c.ratio();int f=(a*1000)>>16;int z=120+f*430/1000;int arch=195+f*70/1000-fx_max(f-620,0)*130/380;int deep=62-f*34/1000;if(f<120){deep=30+f*32/120;}
             int y=arch+(((c.ratio()+c.ratio()-ONE)*deep)>>16);
             if(let p=onto_skin(s,-126*MM,tenths(y),tenths(z*i),0,tenths(y)-0,tenths(z*i*7/10))){
                 Spot n=facing_(s,p);int up=52000-f*62;int side=(9000+f*62+c.ratio()/7)*i;Spot a1=lean_(n,2000,up+c.ratio()/8,side,20000);Spot a2=lean_(n,6000,up/3-f*22,side+30000*i,5000);
@@ -24,15 +24,16 @@ export Strands hair_of_head(Scan s,Measured m,int crop,int seed){
     }
     if(crop<=0){h.settle();return h;}
     // Cropped hair, even over the scalp, thinning at its edge.
-    for(int k=0;k<118000;k+=1){
-        int u=c.ratio()*2-ONE;int r=fx_root(ONE-((u*u)>>16));int a=c.ratio();int dx=(fx_cos(a)*r)>>16;int dz=(fx_sin(a)*r)>>16;int dy=u;if(dy<-30000){continue;}
+    for(int k=0;k<170000;k+=1){
+        int u=c.ratio()*2-ONE;int r=fx_root(ONE-((u*u)>>16));int a=c.ratio();int dx=(fx_cos(a)*r)>>16;int dz=(fx_sin(a)*r)>>16;int dy=u;if(dy<-52000){continue;}
         if(let p=onto_skin(s,((dx*118)>>6)-5*MM,((dy*92)>>6)+30*MM,((dz*98)>>6),-5*MM,30*MM,0)){
             int px=p.x*10/MM;int py=p.y*10/MM;int pz=fx_abs(p.z)*10/MM;
-            int line=720-fx_max(pz-330,0)*70/100;if(pz>560){line=430-(px+560);}if(px>-560){line=430-(px+560)*110/100;}if(px>-120){line=60;}if(px>190){line=-120-(px-190)*70/100;}line=fx_max(line,-560);
-            int in_=py-line+fx_noise(p.x,p.y,p.z,12,7)*40/ONE;int thin=fx_step(in_,-20,130);if(c.ratio()>thin){continue;}
+            int line=655-fx_max(pz-330,0)*70/100;if(pz>560){line=430-(px+560);}if(px>-560){line=430-(px+560)*110/100;}if(px>-120){line=60;}if(px>190){line=-120-(px-190)*70/100;}line=fx_max(line,-560);
+            int in_=py-line+fx_noise(p.x,p.y,p.z,12,7)*40/ONE;int thin=fx_step(in_,-15,75);if(c.ratio()>thin){continue;}
             Spot n=facing_(s,p);if(n.y<-52000){continue;}
             Spot a1=lean_(n,14000,-9000+c.ratio()/8,c.ratio()/6-5500,60000);Spot a2=lean_(n,34000+c.ratio()/8,-26000,c.ratio()/5-6500,38000);
-            hair_(h,p,a1,a2,crop*MM*(700+((c.ratio()*500)>>16))/1000,34+c.ratio()/6000,1);
+            int long_=crop*MM;if(py<350){long_=fx_min(long_,5*MM);}int bits=1;if(long_>6*MM){bits=2;}
+            hair_(h,p,a1,a2,long_*(700+((c.ratio()*500)>>16))/1000,34+c.ratio()/6000,bits);
         }
     }
     h.settle();return h;
