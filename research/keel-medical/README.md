@@ -121,7 +121,7 @@ skin, which is what the medical work gives back to the portrait.
 What those muscles do to the skin is in `lib/human/expression.cap`: seven numbers, each named for the muscle that makes
 it — the brow (frontalis up, corrugator and procerus down), the squint (orbicularis oculi), the smile (zygomaticus
 major), the frown (depressor anguli oris), the purse (orbicularis oris), the sneer (levator labii superioris) and the
-jaw. `head_moved(measurements, features, expression)` draws the face doing them, and `portrait smiling|speaking|wincing|
+jaw. `head_moved(measurements, features, expression)` draws the face doing them, what a face is doing is part of its `Looks`, and `portrait smiling|speaking|wincing|
 surprised` are four faces made of those same seven numbers. An open jaw cuts a hole between the lips rather than drawing
 a longer line. Nothing here is a feeling: a smile is the corner of the mouth drawn up and out, which is what that muscle
 does, and whether a face means it is not a thing this library knows.
