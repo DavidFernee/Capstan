@@ -50,11 +50,11 @@ By size, the source is 810 KB of Capstan (which includes the shoreline table), 8
 
 | Library | What it has |
 |---|---|
-| `materials` | 29 named materials (`TIMBER`, `BRAIDED`, `BRASS` and so on) with their finish: roughness, shine, light let through, and detail such as growth rings per metre. `tools/materials.sh` writes the table for the shaders and requires the same text from both compiler back ends. The pixel-by-pixel painting is still GLSL |
+| `materials` | 30 named materials (`TIMBER`, `BRAIDED`, `BRASS` and so on) with their finish: roughness, shine, light let through, and detail such as growth rings per metre. `tools/materials.sh` writes the table for the shaders and requires the same text from both compiler back ends. The pixel-by-pixel painting is still GLSL |
 | `core` | Meshes, bevelled boxes and beams, sawn end grain, lines laid along a path in one piece (`line_along`, three-strand or braided), repeatable noise, carved letters (`Sign`) |
 | `people` | `Person`: a build, a face, hair, clothes and feelings. `random_person()` takes no arguments and makes somebody new, seeded through Seachest because Capstan has no `rand()`; `person_from(n)` always makes the same one. `anatomy`: bones and muscles as one smooth body, which clothes are draped over. `bare`: where the skin is, for any build, for clothes to be laid on. `build`: height, leg and arm length, shoulders, hips, fat, muscle, chest, frame, neck and age, in ranges held to a public survey of 6,068 people. `feeling`: spirits and energy that follow the surroundings over a minute or so, moods that follow the spirits, and passing reactions; `expression`: the muscles of the face. `face`, `hair` (cut, combed, curled, greyed, thinned, and beards), `figure`, and `motion`, which stands, walks and works each person on their own skeleton |
 | `land` | `stones`: armour stone, each its own shape |
-| `ships` | `hull` (the form), `planking` (separate strakes with staggered butts, transom and deck planks), `rigging`, `fittings`, `bell` |
+| `ships` | `first_rate` and `first_rate_ends`: a three-decker from a table of breadths, with her bands of paint, ports and guns, decks, hammocks, stern, galleries, head and a full square rig. `hull` (the form), `planking` (separate strakes with staggered butts, transom and deck planks), `rigging`, `fittings`, `bell` |
 | `sails` | Gaff, square and head sails, stowed canvas, reef points, and a reef gathered in the sail's own foot and tied round the canvas, clear of the boom |
 | `buildings`, `plants`, `wildlife` | Towers, apartment towers of five kinds, corrugated sheds, wharves with piles, waling, tyres and ladders, and piers; `works`: containers, lorries, fences, silos, tower cranes, pylons, a building going up; `heritage`: terrace shops, hotels with iron verandahs, a public building in render, the pumping station and the control tower; gums and Norfolk pines; dolphins and an albatross |
 | `physics` | `Rope`, `Hawser`, `Raft`, `Fender`, `Warp`, buoyancy from the hull form, and `Berthing` |
@@ -81,6 +81,59 @@ Still behind the C renderer: clouds are a flat layer, not volumes; the sea is fl
 - **Berthing:** from the moment the forward spring is fast at Gem Pier, *Enterprize* is moved by engine, line, fender and water forces, not by a path. The engine order is timed; the hands on the lines follow a simple rule.
 - **Hair:** each lock bends in the apparent wind by its length and stiffness. This is a quasi-static formula in the vertex shader, not a strand simulation.
 - **Reefing:** the crew tie in one reef and shake it out again on the way down. The wind does not freshen to call for it; it is there to show the work.
+
+## HMS Victory
+
+![HMS Victory under the West Gate Bridge with her topgallant masts sent down](images/victory-west-gate.jpg)
+
+`capstan/victory*.cap`, `capstan/passage.cap` and `capstan/broadside.cap` add HMS *Victory*, 104 guns, about as she was in 1805. She sails *Enterprize*'s own track from Victoria Harbour to Williamstown, with *Enterprize* ahead of her, and then fires a broadside out in Port Phillip. *Enterprize*'s voyage is read and not changed.
+
+**A demonstration only.** It is not affiliated with the ship, her museum or the Royal Navy, and is not for navigation.
+
+- **Published:** length of the gun deck, breadth, draught, length over all, height of the main truck, and her guns by deck. `tests/test_victory.py` holds the model to them.
+- **By eye:** hull lines, spar lengths, deck fittings, colours, carved work and the figurehead, which suggests the real one and copies nothing. Her people are the K7 crew in their own clothes, not seamen of 1805, and sixteen stand for some 850.
+- **Patina:** a material of its own, `WEATHERED`. Paint chalks and wears at the plank edges; rust runs from her chain plates and port hinges, and grime from the sills; there is soot round the ports, salt above the water and weed at it; and the copper has gone green where the water does not scour it.
+
+### What does not fit
+
+She has no engine. Wind on the canvas she has set, less the drag of the water, is all that moves her.
+
+| Place | The trouble | What is done |
+|---|---|---|
+| Yanonung Quay | She cannot turn in the berth | She starts from a mooring off it, and casts |
+| Bolte Bridge | About 25 m clear; the head of her lower mainmast alone is 30 m up | **The bridge is left out of her voyage** (`docksopen`) |
+| West Gate Bridge | 50.1 m clear at high water, and she stands 62.5 m | She sends down her topgallant masts, goes under at 46.6 m, and sends them up again |
+| Gem Pier | *Enterprize*'s U-turn there is 34 m across | She anchors in the Williamstown Channel, some 800 m off |
+
+No depth is published for Victoria Harbour, so nothing is claimed about whether she would float there. Below it she has 1.3 m or more under her keel at Chart Datum. The wind is *Enterprize*'s light northerly freshened to 12 knots.
+
+### The broadside
+
+![Her port broadside, going off from forward aft](images/victory-broadside.jpg)
+
+Fifty-two guns go off by thirds from forward aft in a little under two seconds. The iron comes to 1,148 lb, as published. Speed of shot, weight of powder and her stability are assumed.
+
+- **Recoil:** each gun runs in by its own momentum until its trucks and tackles stop it.
+- **Roll:** all of it together rolls her 0.84 of a degree. Films show more.
+- **Shot:** laid just above the level, a 32-pounder's strikes the sea some 500 to 560 m off, skips and strikes again.
+- **Smoke and spouts:** soft balls marched through in the shader (`shaders/smoke.*`), whose whole life follows from their age. It is thinner than black powder really made, so that the ship can be seen. It throws no shadow and does not show in the water.
+- **Sound:** `capstan/victory_sound.cap`, synthesised. The shape of the blast is the one #1247 uses for its guns.
+
+### Building it
+
+```sh
+python3 research/keel-k7/build_packs.py                # add names to build only some
+python3 research/keel-k7/tests/test_victory.py         # her size, passage and broadside, in both back ends
+cc -O2 -std=gnu11 -w -Iresearch/keel-k7/web/shim -Iresearch/keel-k7/build -o victory research/keel-k7/tests/victory.c research/keel-k7/host/k7_core.c research/keel-k7/host/k7_admit.c -lEGL -lGLESv2 -lm
+cd research/keel-k7 && ../../victory OUTDIR 1280 720   # after test_victory.py; on a machine with no display, EGL_PLATFORM=surfaceless
+```
+
+### Limits
+
+- Not in the browser pages yet: `web/gempier.html` still shows *Enterprize* alone.
+- A sail is either set or furled; nothing between is drawn, and she sends masts up and down between frames. Yards turn, and their braces with them. The ensign does not swing with the wind.
+- The container ship and *Lady Cutler* are left out of her voyage.
+- The renderer in Capstan alone (`lib/gpu`) has neither `WEATHERED` nor smoke.
 
 ## Compared with Last Light
 

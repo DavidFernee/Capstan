@@ -39,6 +39,8 @@ int k7_view_ok(const int32_t v[24]);
  * foot * 200 + its head, decimetres; heading how far it goes aft for each metre up, mm. What is at the foot stays where it is.
  * A sail with a gaff has z too: the slope of its gaff when it is up * 1024 + how much less it slopes now, thousandths.
  * 6: a taut line aboard, from x,y,z to heading,pitch,roll, both in mm in the ship's axes. Its pack is the unit strand.
+ * 7: smoke or thrown water, drawn last and seen through (shaders/smoke.vert). x,y,z,heading is where the ship lay when it was made, and pitch how long
+ * ago that was, hundredths of a second. Its pack is small squares, one to a puff, whose colour says which puff and when it begins. It throws no shadow.
  * K7_SPAN + sag (mm, to 20,000): a line from a point on the ship to a fixed point
  * ashore. x,y,z is the shore end; heading,pitch,roll carry the ship end in mm in the
  * ship's axes. Its pack is a unit strand along +X, 0 to 1000 mm. */

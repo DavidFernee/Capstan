@@ -10,7 +10,7 @@ export string stage_name(int i){
     if(i<26){return $"crew{i-18}";}if(i==26){return "dolphin";}if(i==27){return "albatross";}if(i<31){return $"splash{i-28}";}if(i==31){return "port";}if(i==32){return "eye";}if(i<36){return $"set{i-26}";}if(i==36){return "fast";}if(i==37){return "boxship";}if(i==38){return "tug";}if(i<51){return $"spray{i-39}";}if(i<54){return $"stones{i-51}";}
     if(i>=FIRST_PART&&i<=FIRST_PART+HOISTS*2){return $"part{i-FIRST_PART}";}if(i==LADY){return "ladycutler";}if(i<FIRST_GUEST+GUESTS){return $"guest{i-FIRST_GUEST}";}if(i<FIRST_GUEST+GUESTS*2&&guest_wears(i-FIRST_GUEST-GUESTS).style==DRESS){return $"skirt{i-FIRST_GUEST-GUESTS}";}return "";
 }
-void carry(Stage s,List<int> m){if(s.poses>=MOST_POSES){return;}for(int i=0;i<POSE_SIZE;i+=1){s.f[602+s.poses*POSE_SIZE+i]=m[i];}s.poses+=1;}
+export void carry(Stage s,List<int> m){if(s.poses>=MOST_POSES){return;}for(int i=0;i<POSE_SIZE;i+=1){s.f[602+s.poses*POSE_SIZE+i]=m[i];}s.poses+=1;}
 // How squarely somebody faces the sun: 1024 straight at it, nothing when it is behind them.
 int in_the_sun(Stage s,Voyage v,int who,int centi){
     int a=voyage_hand(v,who,centi,4);if(voyage_hand(v,who,centi,5)==1){a+=s.yaw;}int k=a*4096/360000;int fx=-m_cos(k);int fz=-m_sin(k);int b=s.f[7]*4096/360000;return m_clamp((fx*m_cos(b)+fz*m_sin(b))/262144,0,1024);
@@ -18,7 +18,7 @@ int in_the_sun(Stage s,Voyage v,int who,int centi){
 export struct Stage { List<int> f;int draws;int poses;int x;int z;int h;int yaw;int ahead_e;int ahead_n; }   // ahead: which way she points, east and north, 16384 to one
 // f: 24 view numbers, draw count, 72 draws of 8, pose count, 32 poses of 185 (motion/skeleton).
 export Stage stage_new(){return new Stage{f:new List<int>(24+1+72*8+1+MOST_POSES*POSE_SIZE,0),draws:0,poses:0,x:0,z:0,h:0,yaw:0,ahead_e:0,ahead_n:16384};}
-void draw_(Stage s,int pack,int x,int y,int z,int h,int sway,int p,int r){
+export void draw_(Stage s,int pack,int x,int y,int z,int h,int sway,int p,int r){
     if(s.draws>=72){return;}int o=25+s.draws*8;s.f[o]=pack;s.f[o+1]=x;s.f[o+2]=y;s.f[o+3]=z;s.f[o+4]=h;s.f[o+5]=sway;s.f[o+6]=p;s.f[o+7]=r;s.draws+=1;
 }
 // Hundredths of a second since her bow last met a sea hard enough to throw water, or -1. Only when she has way on.
@@ -27,7 +27,7 @@ export int plunge_force(Voyage v){return 420+dice(v.time/38,18)*600/1023;}
 // Sines between the entries of the table, for a camera forty metres off shows a step of a tenth of a degree. Ten-thousandths of a degree.
 export int near_sin(int a){int v=a%3600000;if(v<0){v+=3600000;}int q=v*128/1125;int k=q/100;int r=q-k*100;return (m_sin(k)*(100-r)+m_sin(k+1)*r)/100;}
 export int near_cos(int a){return near_sin(a+900000);}
-void pointed(Stage s,int a){s.ahead_e=near_sin(a);s.ahead_n=near_cos(a);}
+export void pointed(Stage s,int a){s.ahead_e=near_sin(a);s.ahead_n=near_cos(a);}
 export void eye_(Stage s,int k,int f,int o,int u){ // f ahead, o to starboard, u up, in mm from the ship
     int c=s.ahead_n;int n=s.ahead_e;s.f[k]=s.x+(f*n+o*c)/16384;s.f[k+1]=u;s.f[k+2]=s.z+(-f*c+o*n)/16384;
 }

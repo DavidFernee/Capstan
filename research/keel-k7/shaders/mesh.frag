@@ -106,6 +106,10 @@ vec3 flagArt(float id,vec2 u){
     c=mix(c,ink,m*step(max(abs(r.x),abs(r.y)),1.15));
     return c;}
   if(id>2.5&&id<3.5){float e=fwidth(u.y)*.75+.001;vec3 c=mix(vec3(.004),vec3(.60,.008,.010),smoothstep(.5-e,.5+e,u.y));return mix(c,vec3(.88,.60,.012),1.-smoothstep(.3-e,.3+e,length((u-.5)*vec2(1.5,1.))));} // the Aboriginal flag, designed by Harold Thomas
+  if(id>4.5){ // the White Ensign: St George's cross, and the Union in the canton
+    if(u.x<.5&&u.y<.5&&max(abs(u.x-.5)*2.,abs(u.y-.5))>.085){vec2 p=u/vec2(.46,.44)-.5;p.x*=2.;vec3 c=blue;float d1=abs(p.x*.4472-p.y*.8944),d2=abs(p.x*.4472+p.y*.8944);
+      if(min(d1,d2)<.10)c=white;if(min(d1,d2)<.035)c=red;if(abs(p.x)<.17||abs(p.y)<.17)c=white;if(abs(p.x)<.10||abs(p.y)<.10)c=red;return c;}
+    return min(abs(u.x-.5)*2.,abs(u.y-.5))<.062?red:white;}
   // Australian Red Ensign, or the blue one, which is the Australian National Flag.
   vec3 c=id>1.5?blue:red;
   if(u.x<.5&&u.y<.5){vec2 q=u*vec2(2.,2.);c=blue;vec2 p=q-.5;p.x*=2.;
@@ -441,7 +445,7 @@ rough=rough+.20*brown+.06*rubbed+.03*fine;N=bump(N,blot*.0010+rubbed*.0005,near*
     if(vL.y<1.6){float wd=smoothstep(1.3,.1,vL.y+.35*n12(q*.9));alb=mix(alb,vec3(.045,.05,.032),wd*.7);}
     float scar=smoothstep(.70,.80,fbm(vec2(q.x*.12,q.y*2.1)))*step(2.,vL.y)*step(vL.y,8.);alb=mix(alb,alb*.55+vec3(.02),scar*.5);
     rough=.38+.25*run;N=bump(N,(n12(q*vec2(.42,.55))*.9+n12(q*vec2(1.35,.4))*.3)*.013,far*.7);
-  }else if(vM==22){ // one plank: flat-sawn grain along it, wear at its edges, caulking beside it, fastenings through it
+  }else if(vM==22||vM==29){ // one plank: flat-sawn grain along it, wear at its edges, caulking beside it, fastenings through it
     float a=vT.y/65535.,w=fwidth(a),far=1.-smoothstep(.10,.55,w),mid=1.-smoothstep(.02,.16,w),near=1.-smoothstep(.004,.030,w);float along=vT.x*.01,id=fract(vC.r*61.+vC.g*37.+vC.b*23.);
     // Rings cut on the flat: long arches down the middle, straight lines towards the edges.
     float c=(a-.5)*.15,heart=.045+.05*id,rise=(n12(vec2(along*.31,id*57.))-.5)*.10+(n12(vec2(along*1.1,id*31.+4.))-.5)*.020;float dep=heart+rise;float ring=sqrt(c*c+dep*dep)*det.x+n12(vec2(along*3.,a*6.+id*9.))*.5;
@@ -461,6 +465,30 @@ rough=rough+.20*brown+.06*rubbed+.03*fine;N=bump(N,blot*.0010+rubbed*.0005,near*
     if(!deck){float wet=smoothstep(.62,.05,vP.y+.18*n12(vL.xz*2.3));alb*=mix(1.,.42,wet);rough=mix(rough,.14,wet);float weed=smoothstep(.30,.02,vP.y+.10*n12(vL.xz*7.));alb=mix(alb,vec3(.020,.028,.012),weed*.6);
       float salt=smoothstep(.55,.85,fbm(vL.xy*vec2(1.1,2.7)+4.))*smoothstep(2.4,.7,vP.y);alb=mix(alb,vec3(.30,.29,.27),salt*.10);}
     N=bump(N,-late*.00022*(gloss?.5:1.)-crack*.0014-bung*.0002+fibre*.00012,mid*.9);
+    if(vM==29){ // Years at sea. Everything here is in the ship's own axes, and heights follow the sheer that lib/ships/first_rate gives her.
+      float x=vL.x,sx=(x-2.)/30.,h=vL.y-(x<2.?.70:1.55)*sx*sx*clamp((vL.y+3.5)/3.5,0.,1.),lum=dot(alb,vec3(.3,.6,.1)),n1=fbm(vL.xy*vec2(.8,1.9)+3.),n2=fbm(vL.xy*vec2(6.,9.)),fr2=1.-smoothstep(.02,.10,length(fwidth(vP)));
+      float thin=fbm(vec2(x*8.,h*.42)),fine=mix(.5,n12(vec2(x*31.,h*1.1)),fr2);
+      if(h>-.10){
+        bool pale_=vC.r>.4;
+        // Paint chalks in the sun, unevenly, and is worn to the wood along the plank edges.
+        alb=mix(alb,pale_?vec3(lum)*vec3(1.12,1.05,.90):vec3(.052,.050,.046),(.22+.50*smoothstep(.35,.75,n1))*(pale_?.52:.75));if(pale_)alb*=1.10;
+        alb=mix(alb,vec3(.105,.082,.058)*(.7+.6*fibre),smoothstep(.60,.80,n2*.55+n1*.45+.22*(1.-smoothstep(.05,.16,ed)))*.55);
+        // What runs down her: from the sills of three tiers of ports, the channels, and the scuppers.
+        float run2=0.,rust=0.,soot=0.;for(int i=0;i<3;i++){float c=i==0?2.05:i==1?4.25:6.5,o=i==0?23.3:i==1?21.6:23.5,px=(fract((x+o)/3.4+.5)-.5)*3.4,d=c-.45-h,long_=.55+1.5*n12(vec2(floor(x*9.),float(i)*7.));
+          float under=step(0.,d)*exp(-max(d,0.)/long_);run2+=under*smoothstep(.75,.25,abs(px))*smoothstep(.40,.66,thin*.6+fine*.4);
+          rust+=step(-.95,d)*exp(-max(d,0.)/(.35+.7*long_))*exp(-pow((abs(px)-.40)/.055,2.))*smoothstep(.30,.60,fine)*.9;
+          soot+=exp(-dot(vec2(px*.95,(h-c-.18)*1.05),vec2(px*.95,(h-c-.18)*1.05))*1.5);}
+        float ch=7.33-h,sh_=(smoothstep(-20.6,-19.8,x)*smoothstep(-12.6,-13.4,x)+smoothstep(3.,3.8,x)*smoothstep(12.2,11.4,x)+smoothstep(18.6,19.4,x)*smoothstep(26.,25.2,x));
+        rust+=sh_*step(0.,ch)*exp(-ch/1.6)*smoothstep(.52,.74,thin*.45+fine*.55);
+        alb*=1.-.55*clamp(run2,0.,1.);alb=mix(alb,alb*vec3(.34,.32,.32),clamp(soot*(.55+.5*n2),0.,1.)*.72);
+        alb=mix(alb,vec3(.155,.052,.016)*(.6+.9*fine),clamp(rust,0.,1.)*.72);
+        // Salt dries white above the water; weed grows at it.
+        float line2=h+.35*n12(vec2(x*.7,2.))-.17;float salt2=smoothstep(.15,.45,line2)*smoothstep(1.9,.5,line2)*smoothstep(.38,.70,fbm(vL.xy*vec2(1.7,3.9)+7.));alb=mix(alb,vec3(.33,.33,.31),salt2*.42);
+        float weed2=smoothstep(.34,.05,line2+.12*n2);alb=mix(alb,vec3(.028,.046,.017)*(.6+.8*n2),weed2*.85);rough=mix(mix(.62,.86,n1),.30,weed2);
+      }else{ // Copper sheets, 1.2 m by .35, lapped and nailed: brown where the water scours them, green where it does not.
+        vec2 q=vec2(x/1.22+.5*mod(floor(h/.36),2.),h/.36);vec2 g=fract(q);float lap=min(min(g.x,1.-g.x)*1.22,min(g.y,1.-g.y)*.36);float each=h12(floor(q));float green=smoothstep(.30,.72,n1*.6+n2*.3+each*.25);
+        alb=mix(vec3(.23,.105,.055)*(.55+.6*each),vec3(.085,.215,.165)*(.7+.5*n2),green);alb*=mix(1.,.5,(1.-smoothstep(.004,.018,lap))*fr2);metal=.30*(1.-green);rough=mix(.42,.80,green);float wet=smoothstep(.3,-.1,vP.y);rough=mix(rough,.20,wet*.7);}
+    }
 #endif
 #ifndef THINGS
   }else if(vM==20&&uSkin&&vL.y>1.505&&(int(vT.x+.5)&3855)==514&&((int(vT.x+.5)>>4)&15)>0&&((int(vT.x+.5)>>4)&15)!=3){ // the parts of a head that are not its skin: lib/people/face names them

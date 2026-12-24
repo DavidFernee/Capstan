@@ -1,0 +1,15 @@
+// The whole passage at intervals and every frame it composes, then the broadside, for comparing builds and for tests/test_victory.py.
+int main(){
+    Passage p=passage_new();Stage s=stage_new();println($"passage {p.way.total/1000} {p.bridge/1000} {beacon_count(p.guide.ch)}");
+    for(int t=1;t<200000&&!p.done;t+=1){passage_tick(p);if(t%50!=0){continue;}
+        victory_compose(p,s,t/50%10,24200,600,90000,800);int h=17;for(int i=0;i<s.f.len();i+=1){h=mix_hash(h,s.f[i]);}
+        int near=1000000;for(int i=0;i<beacon_count(p.guide.ch);i+=1){for(int k=-5;k<=5;k+=1){int x=(p.e+k*6000*near_sin(p.heading)/16384)/1000-beacon_read(p.guide.ch,i,1);int y=(p.n+k*6000*near_cos(p.heading)/16384)/1000-beacon_read(p.guide.ch,i,2);near=m_min(near,m_isqrt(x*x+y*y));}}
+        int bank=-1000000;for(int k=-2;k<=2;k+=1){for(int side=-1;side<=1;side+=2){int x=p.e+k*14500*near_sin(p.heading)/16384+side*7900*near_cos(p.heading)/16384;int y=p.n+k*14500*near_cos(p.heading)/16384-side*7900*near_sin(p.heading)/16384;bank=m_max(bank,inland(p.guide.sh,x/1000,y/1000));}}
+        P3 q=company(p,0);int cx=(q.x-p.e)/1000;int cz=(-q.z-p.n)/1000;
+        println($"{t} {p.e/1000} {p.n/1000} {p.heading/1000} {p.speed} {p.along/1000} {p.off} {p.heel} {p.brace/1000} {spread_now(p)} {sailing(p)/1000} {passage_read(p,11)} {passage_read(p,19)} {passage_read(p,20)} {bank} {near} {m_isqrt(cx*cx+cz*cz)} {s.draws} {s.poses} {p.let_go} {h&0xFFFFFF}");
+    }
+    List<Piece> l=port_battery();int iron=0;for(int i=0;i<l.len();i+=1){iron+=l[i].shot;}println($"broadside {l.len()} guns {iron} grams {kick_all()} newton seconds");
+    for(int i=0;i<l.len();i+=9){Fall q=falls(l[i]);println($"gun {l[i].tier} {l[i].shot} {l[i].delay} run {run_in(l[i],300)} range {q.range/1000} {q.time} {q.speed} then {q.again/1000} {q.again_time}");}
+    for(int c=-50;c<1400;c+=50){broadside_compose(p,s,c);int h=17;for(int i=0;i<s.f.len();i+=1){h=mix_hash(h,s.f[i]);}println($"after {c} heel {broadside_heel(c)} draws {s.draws} {h&0xFFFFFF}");}
+    return 0;
+}

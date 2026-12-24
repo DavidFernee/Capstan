@@ -1,0 +1,38 @@
+// The film of Victory: her passage down the Yarra, then her broadside. One list of takes, for the program that draws it and the one that makes
+// its sound. kind 0, the passage: tick is when in it the take begins. kind 1, the broadside: hundredths of a second after the first gun.
+export struct Take { int kind;int tick;int frames;int water;int wind;int far; }   // water, wind: how loud, percent; far: metres from the guns to the ear
+export const int REEL_RATE=24;
+export int take_count(){return 11;}
+export Take take(int i){
+    if(i==0){return new Take{kind:0,tick:1500,frames:84,water:45,wind:45,far:0};}        // cast off in Victoria Harbour
+    if(i==1){return new Take{kind:0,tick:10300,frames:84,water:75,wind:60,far:0};}       // all plain sail, Enterprize ahead
+    if(i==2){return new Take{kind:0,tick:17200,frames:96,water:80,wind:60,far:0};}       // the river, and the city behind
+    if(i==3){return new Take{kind:0,tick:29300,frames:84,water:40,wind:85,far:0};}       // from astern: topgallant masts down, the West Gate ahead
+    if(i==4){return new Take{kind:0,tick:30650,frames:120,water:90,wind:60,far:0};}       // under it
+    if(i==5){return new Take{kind:0,tick:34900,frames:84,water:105,wind:55,far:0};}      // her stern
+    if(i==6){return new Take{kind:0,tick:38200,frames:72,water:120,wind:60,far:0};}      // her head
+    if(i==7){return new Take{kind:0,tick:47900,frames:96,water:45,wind:45,far:0};}       // anchored off Williamstown
+    if(i==8){return new Take{kind:1,tick:-160,frames:216,water:70,wind:60,far:150};}      // the broadside
+    if(i==9){return new Take{kind:1,tick:-50,frames:84,water:70,wind:60,far:32};}        // the same, along her side
+    return new Take{kind:1,tick:40,frames:132,water:40,wind:80,far:210};                  // the same, from aloft: the fall of shot
+}
+int between(int a,int b,int u){int w=u*u/1024*(3072-2*u)/1024;return a+(b-a)*w/1024;}
+void look(Stage s,int f,int o,int u,int f1,int o1,int u1,int fov){eye_(s,0,f,o,u);eye_(s,3,f1,o1,u1);s.f[6]=fov;}
+export int take_time(int i,int frame){Take h=take(i);return h.tick+frame*100/REEL_RATE;}                              // for the broadside
+export void reel_compose(Passage p,Stage s,int centi,int i,int frame){
+    Take h=take(i);int u=frame*1024/h.frames;int now=take_time(i,frame);if(h.kind==0){victory_compose(p,s,centi,0,0,60000,800);}else{broadside_compose(p,s,now);}
+    int t=frame*14;int a=m_sin(t*3)*70/16384+m_sin(t*7)*24/16384;int b=m_cos(t*4)*60/16384+m_sin(t*9)*18/16384;       // a camera in a boat is never quite still
+    if(i==0){look(s,between(52000,44000,u),between(66000,72000,u)+a,4200+b,-2000,0,21500,900);}
+    if(i==1){look(s,between(-64000,-54000,u),between(-36000,-41000,u)+a,5200+b,9000,0,20500,900);}
+    if(i==2){look(s,between(88000,76000,u),between(-42000,-50000,u)+a,3000+b,-6000,0,22000,880);}
+    if(i==3){look(s,between(-92000,-80000,u),between(16000,21000,u),between(34000,37000,u)+b,40000,4000,19000,900);}
+    if(i==4){look(s,between(50000,16000,u),between(-42000,-47000,u)+a,2300+b,-1000,-2000,between(28000,30000,u),1240);}
+    if(i==5){look(s,between(-66000,-58000,u),between(20000,26000,u)+a,5200+b,-22000,0,8800,560);}
+    if(i==6){look(s,between(55000,50000,u),between(24000,28500,u)+a,3000+b,24500,0,10200,760);}
+    if(i==7){look(s,between(-84000,-76000,u),between(-34000,-46000,u),between(6000,11000,u),2000,0,20000,800);}
+    if(i==8){look(s,between(68000,60000,u),between(-112000,-118000,u)+a,5600+b,-4000,between(-10000,-16000,u),17000,660);}
+    if(i==9){look(s,between(-39000,-38000,u),between(-14200,-15600,u),7600+b/2,24000,-13500,6400,1000);}
+    if(i==10){look(s,between(-52000,-60000,u),between(96000,108000,u),between(74000,82000,u),between(6000,10000,u),-150000,4000,900);}
+}
+export int take_read(int i,int what){Take h=take(i);if(what==0){return h.kind;}if(what==1){return h.tick;}return h.frames;}
+export int reel_read(Stage s,int i){return s.f[i];}

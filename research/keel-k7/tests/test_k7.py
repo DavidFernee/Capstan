@@ -66,6 +66,7 @@ ok("bad magic, unknown op, short, oversized and extra-descriptor messages close 
 bad = list(views[0]); bad[6] = 99999; eq(a.submit(ta, 0, bad, [])[0], ARG); bad = list(views[0]); bad[3:6] = bad[0:3]; eq(a.submit(ta, 0, bad, [])[0], ARG)
 eq(a.submit(ta, 0, views[0], [(pa, 80000001, 0, 0, 0, 0)])[0], ARG); eq(a.submit(ta, 0, views[0], [(pa, 0, 0, 0, 0, 3)])[0], ARG)
 eq(a.submit(ta, 0, views[0], [(12345, 0, 0, 0, 0, 0)])[0], HANDLE)
+for d in ((pa, 0, 0, 0, 0, 7, 10, 0),), ((pa, 0, 0, 0, 0, 7, -1, 0), (pa, 0, 0, 0, 0, 1)), ((pa, 0, 0, 0, 0, 7, 10, 5), (pa, 0, 0, 0, 0, 1)), ((pa, 0, 0, 0, 0, 8), (pa, 0, 0, 0, 0, 1)): eq(a.submit(ta, 0, views[0], list(d))[0], ARG)   # smoke is never the ship, never younger than nothing, and never leans
 ok("camera, transform and handle values are checked before the first draw")
 
 # --- persistence, determinism, fences
