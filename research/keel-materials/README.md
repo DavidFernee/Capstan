@@ -581,32 +581,38 @@ A `Nook` is a place in a timber that holds water. Give it each day's rain, damp 
 
 The wood follows the damp of the air. Rain on it makes it [1.8 times as wet](https://mdpi.com/1999-4907/11/5/510) for a while. What the joint holds comes on top: [1 point a wet day](https://mdpi.com/1999-4907/12/6/721) where the water lies on the side of the grain, 3 where it lies on the end, and 0.07 of it gone each dry day.
 
-**Against real spruce it is only partly right, and it errs towards too little rot.** Two layers of boards were left [in the open in four towns](https://d-nb.info/121102945X/34); steps lost a year on the scale of 0, sound, to 4, fallen apart:
+**How fast a joint dries depends on the timber.** For two layers of boards lying flat, `SPRUCE_LAYERS` and `PINE_SAP_LAYERS` are set so that the wood is wet, 25% or more, on as many days as [was measured in Hannover](https://www.mdpi.com/1999-4907/14/7/1460): 67 in 100 for spruce, 95 for pine sapwood. They were set by those wet days alone, never by any rot.
 
-| Town | Measured | This says |
+**Then held against boards that rotted,** [in the open in four towns](https://d-nb.info/121102945X/34). None of these figures for rot was used to set anything. Steps lost a year on the scale of 0, sound, to 4, fallen apart:
+
+| Two layers of | Measured | This says |
 |---|---|---|
-| Bergen | 0.44 | 0.47 |
-| Oslo | 0.35 | 0.19 |
-| Borås | 0.80 | 0.29 |
-| Hannover | 1.44 | 0.05 |
+| Spruce, Bergen | 0.44 | 0.44 |
+| Spruce, Oslo | 0.35 | 0.33 |
+| Pine sapwood, Hannover | 0.33 | 0.44 |
+| Pine sapwood, Borås | 0.52 | 0.38 |
+| Spruce, Borås | 0.80 | 0.39 |
+| Spruce, Hannover | 1.44 | 0.15 |
 
-Hannover is out by nearly thirty times. There the boards sit just under the 25% where the rule lets rot start, so a small error in how wet they are makes a large one in the rot. Laying the water on end grain gives 0.37, still four times too slow. Nothing was changed to fit.
+**Hannover's spruce is a miss that wetness cannot mend.** Were it as wet as rot likes best every day of the year, the published curve that turns wet days into rot would still give 0.58 there. The rot itself was quicker than the curve knows of, and why is not known: the people who measured it give no reason. `FASTEST_SEEN` holds the 1.44, for anyone who wants the safe side: gone in three years.
 
-**Against another rule, in Melbourne:** [CSIRO's](https://fwpa.com.au/wp-content/uploads/2013/04/ManualNo12-EqsTimberLife.pdf), made from Australian joints, has rot showing after 5.4 years in the least lasting timbers, two pieces laid flat together. This says 11 with the water on the side of the grain and 3.2 on the end.
+**Against another rule, in Melbourne:** [CSIRO's](https://fwpa.com.au/wp-content/uploads/2013/04/ManualNo12-EqsTimberLife.pdf), made from Australian joints, has rot showing after 5.4 years in the least lasting timbers, two pieces laid flat together. This says 6.4 for spruce.
+
+**A single board in the open** is made too wet: 14 days in 100 at 25% in Hannover, by a separate working, where 5 were measured for spruce.
 
 **What it is for:** showing which of two places in a ship rots first, and what a leak or shutting a space up does. Spruce in Melbourne's weather:
 
 | How it lies | Wet on average | Days a year that rot can grow | Years to first rot |
 |---|---|---|---|
 | Bare board in the rain | 16% | 18 | over 50 |
-| Two boards laid flat, in the rain | 20% | 69 | 11 |
+| Two boards laid flat, in the rain | 23% | 108 | 6.9 |
 | End of a timber, in the rain | 28% | 209 | 3.2 |
 | End of a timber under a leaking seam, as the head of a frame | 25% | 172 | 4.4 |
 | The same, half as much water getting in | 19% | 30 | 33 |
 | The same leak, drying twice as fast | 19% | 43 | 21 |
 | The same leak, shut in and drying half as fast | 37% | 333 | 1.8 |
 
-Larch would take 3.1 times as long and oak 5.9. Eight different lots of made weather give 3.5 to 4.3 years for the leaking seam. The order fits where the US Forest Service says boats [rot most readily](https://research.fs.usda.gov/download/treesearch/7140.pdf): frame heads, stems and transoms, which rain reaches from above (seen in a search extract).
+Larch would take 3.1 times as long and oak 5.9. The drying for the ends of timbers is the joints paper's, and was not held against any wet days. Eight different lots of made weather give 3.5 to 4.3 years for the leaking seam. The order fits where the US Forest Service says boats [rot most readily](https://research.fs.usda.gov/download/treesearch/7140.pdf): frame heads, stems and transoms, which rain reaches from above (seen in a search extract).
 
 - **ASSUMED:** the air inside a ship is as warm and damp as outside; half the leak is half the wet; wood dries evenly after rain; the damp at 9 in the morning does for the day; the four towns' boards were five years out.
 - **Not measured in any ship.** How fast a closed space dries is a number to give it (`dries`); half and twice are what-ifs. No figures were found for moisture in a ship's frames month by month.

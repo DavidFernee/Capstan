@@ -10,6 +10,9 @@
 // Theirs is for joints in spruce, out in the rain. Theirs also stands on a finer model of the bare wood than the one here.
 export const int FLAT_JOINT=268435456;export const int END_JOINT=805306368;     // 1, a face laid on another; 3, the end of a timber
 export const int JOINT_DRIES=18790482;                                          // 0.07 a day, with the air round it
+// How fast two layers of boards dry where they touch is not the same for every timber. These two are SET so that, in Hannover's weather, the wood is 25% wet or more on as many days as was measured there over 1,156 days: 67 in 100 for spruce and 95 for the sapwood of Scots pine
+// (Forests 14, 1460, 2023, table 1, https://www.mdpi.com/1999-4907/14/7/1460). Set by the wet days alone, never by the rot. They go with FLAT_JOINT.
+export const int SPRUCE_LAYERS=11381663;export const int PINE_SAP_LAYERS=6549825;      // 0.0424 and 0.0244 a day
 const int WETS_=214748365;                                                      // 0.8
 // As wet as wood can be, by its specific gravity: every hollow in it full. Wood Handbook, chapter 4, equation 4-1.
 export int fills_up(int gravity){int g=q_clamp(gravity,qn(5,100),qn(154,100));return 100*q_div(qn(154,100)-g,q_mul(qn(154,100),g));}
@@ -27,6 +30,8 @@ export struct Nook { int adds;int dries;int most;                               
 export Nook new_nook(int adds,int dries,int gravity){return new Nook{adds:adds,dries:dries,most:fills_up(gravity),open:false,leaks:Q_ONE,holds:0,wetted:0,fades:0,wet_days:0,moist:0,dose:0,days:0,rotting:0};}
 
 // How far gone, 0 sound to 4 fallen apart, on the scale the test fields use, for so many days of rot: the curve of the first paper above, for spruce. At 325 it is a half: some pieces just touched and some not. For a timber that lasts longer divide the days by its factor in rot.cap.
+// IT HAS A CEILING, and real rot can beat it. In Hannover's warmth, wood as wet as rot likes best every day of the year would lose 0.58 of a step a year by this curve, and spruce there was seen to lose 1.44: gone in three years. Some places have a quicker rot than this knows of. FASTEST_SEEN is that figure, for the safe side.
+export const int FASTEST_SEEN=386547057;                                        // 1.44 steps a year, https://d-nb.info/121102945X/34 , table 7
 export int rot_rating(int days){return 4*up(-up(475560254-q_mul(q_clamp(days,0,q_int(20000)),858993)));}
 // Years to so many days of rot at the rate a nook has had it. FULL if it has had none.
 export int first_rot_in(Nook n,int days){if(n.dose<=0||n.days<=0){return FULL;}return up(lg(days)+lg(q_int(n.days))-lg(n.dose)-1583741636);}
