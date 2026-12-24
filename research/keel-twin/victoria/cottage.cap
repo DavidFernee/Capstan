@@ -1,0 +1,57 @@
+// La Trobe's Cottage, 1839, as it stands rebuilt in the Domain. Victorian Heritage Register H1076.
+//
+// A house made in panels by Manning of London and put up on posts. From Miles Lewis's conservation analysis (1994): twelve panels by six, about 11.4 by 5.7 m; grooved posts 89 mm
+// across at about 950 mm; panels standing more than 2.25 m; a passage two panels wide; the bedroom five by six; the living room five by four with two closets behind; weatherboards
+// outside; windows that fill a panel, pairs of casements with five bars across and one up, and pointed heads; the front door between two half panels; ceilings that rise 0.6 m with the roof;
+// the dining room, 4.2 by 5.4 m, weatherboarded, with two doors into the house. The analysis itself calls the length and the rooms a reconstruction.
+// SUPPOSED: where the dining room joins, the pitch of the roof, the height of the floor, which panels are windows, all furniture and colours. No verandah or chimney is drawn: neither was found described.
+export const int PANEL=950;export const int COTTAGE_LONG=11400;export const int COTTAGE_DEEP=5700;const int C_FLOOR=200;const int C_WALL=2350;const int C_POST=89;const int CREAMY=0xE9E1CB;const int GREENISH=0x5E7466;
+const int SOLID=0;const int CASEMENT=1;const int WAY=2;const int FRONT=3;const int FREE=4;
+// A run of panels from a, along t, one after another. outside: which side the weatherboards are on, or nought for a wall between rooms.
+void panels_(Soup s,P3 a,P3 b,List<int> what,bool outside){Side f=side(a,b,C_FLOOR);int n=what.len();int left=-f.long_/2;int h=C_POST/2;
+    f.slab(s,JOINERY,CREAMY,left-h,left+n*PANEL+h,C_WALL-90,C_WALL,-h,h);
+    for(int i=0;i<=n;i+=1){int x=left+i*PANEL;bool open=i>0&&i<n&&what[m_max(i-1,0)]==FREE&&what[m_min(i,n-1)]==FREE;if(!open){f.slab(s,PAINT,CREAMY,x-h,x+h,0,C_WALL-90,-h,h);}if(i==n){break;}int k=what[i];int x0=x+h;int x1=x+PANEL-h;if(k==FREE){continue;}
+        if(k==WAY){f.slab(s,PAINT,CREAMY,x0,x1,2050,2110,-h,h);f.slab(s,PAINT,CREAMY,x0,x1,2110,C_WALL-90,-16,16);f.slab(s,PAINT,GREENISH,x0,x0+36,15,2040,-h-800,-h);continue;}
+        if(k==FRONT){int w=PANEL-C_POST;f.slab(s,PAINT,CREAMY,x1-w/2+w-20,x1-w/2+w+20,0,C_WALL-90,-h,h);}
+        if(k==CASEMENT){casement_(s,f,x0,x1,700,C_WALL-90);boarding_(s,f,x0,x1,0,700,outside);continue;}
+        boarding_(s,f,x0,x1,0,C_WALL-90,outside);}}
+// The inside: a sunk panel between two styles, with a rail across. The outside: weatherboards, each lapping the one below.
+void boarding_(Soup s,Side f,int x0,int x1,int y0,int y1,bool outside){int m=(x0+x1)/2;f.slab(s,PAINT,shade_by(CREAMY,96),x0,x1,y0,y1,-9,9);for(int e=-1;e<=1;e+=2){int d0=9;int d1=19;if(e<0){d0=-19;d1=-9;}if(e>0&&outside){continue;}f.slab(s,PAINT,CREAMY,x0,x0+76,y0,y1,d0,d1);f.slab(s,PAINT,CREAMY,x1-76,x1,y0,y1,d0,d1);f.slab(s,PAINT,CREAMY,m-38,m+38,y0,y1,d0,d1);f.slab(s,PAINT,CREAMY,x0,x1,y0,y0+130,d0,d1);f.slab(s,PAINT,CREAMY,x0,x1,y1-90,y1,d0,d1);if(y1-y0>1500){f.slab(s,PAINT,CREAMY,x0,x1,y0+900,y0+1010,d0,d1);}}
+    if(outside){for(int y=y0;y<y1;y+=150){int t=m_min(y+162,y1);quad(s,0,PAINT,CREAMY,f.at_(x0,y,40),f.at_(x1,y,40),f.at_(x1,t,18),f.at_(x0,t,18),0,0,9,9);quad(s,0,PAINT,CREAMY,f.at_(x0,y,9),f.at_(x1,y,9),f.at_(x1,y,40),f.at_(x0,y,40),0,0,9,9);}}}
+void casement_(Soup s,Side f,int x0,int x1,int y0,int y1){int p=0xEFE9DA;int c=(x0+x1)/2;f.slab(s,PAINT,p,x0-20,x1+20,y0-40,y0,-45,70);f.sheet(s,CLEAR,0xFFFFFF,x0,x1,y0,y1,0);for(int e=0;e<2;e+=1){int a=x0;int b=c;if(e==1){a=c;b=x1;}int m=(a+b)/2;f.slab(s,PAINT,p,a,a+42,y0,y1,-20,20);f.slab(s,PAINT,p,b-42,b,y0,y1,-20,20);f.slab(s,PAINT,p,a,b,y0,y0+55,-20,20);f.slab(s,PAINT,p,a,b,y1-45,y1,-20,20);
+        int top=y1-300;f.slab(s,PAINT,p,m-7,m+7,y0,top,-10,10);for(int k=1;k<=5;k+=1){int y=y0+(top-y0)*k/5;f.slab(s,PAINT,p,a,b,y-7,y+7,-10,10);}
+        for(int k=0;k<2;k+=1){int u=a+42;int v=m;if(k==1){u=m;v=b-42;}int q=(u+v)/2;tube(s,PAINT,p,f.at_(u,top,0),f.at_(u+(q-u)*30/100,top+150,0),8,8,4,false);tube(s,PAINT,p,f.at_(u+(q-u)*30/100,top+150,0),f.at_(q,y1-50,0),8,8,4,false);tube(s,PAINT,p,f.at_(v,top,0),f.at_(v-(v-q)*30/100,top+150,0),8,8,4,false);tube(s,PAINT,p,f.at_(v-(v-q)*30/100,top+150,0),f.at_(q,y1-50,0),8,8,4,false);}}}
+// A ceiling that follows the roof up from the walls for 0.6 m, then runs level.
+void coved_(Soup s,int x0,int z0,int x1,int z1,int y){int in_=m_min(1000,m_min(x1-x0,z1-z0)/2-50);int up=in_*6/10;int c=0xEDE7D8;P3 a=p3(x0,y,z0);P3 b=p3(x1,y,z0);P3 d=p3(x1,y,z1);P3 e=p3(x0,y,z1);P3 a1=p3(x0+in_,y+up,z0+in_);P3 b1=p3(x1-in_,y+up,z0+in_);P3 d1=p3(x1-in_,y+up,z1-in_);P3 e1=p3(x0+in_,y+up,z1-in_);quad(s,0,PLASTER,c,a,b,b1,a1,0,0,9,9);quad(s,0,PLASTER,c,b,d,d1,b1,0,0,9,9);quad(s,0,PLASTER,c,d,e,e1,d1,0,0,9,9);quad(s,0,PLASTER,c,e,a,a1,e1,0,0,9,9);quad(s,0,PLASTER,c,a1,b1,d1,e1,0,0,9,9);}
+// Shingles on four slopes, 0.6 up for each along; gabled at the far end if so asked, with its near end run back into another roof.
+void shingled_(Soup s,int x0,int z0,int x1,int z1,int y,bool gabled){int o=330;int g=0x857C70;int u0=x0-o;int u1=x1+o;int w0=z0-o;int w1=z1+o;int eave=y-o*6/10+60;if(gabled){int h=(u1-u0)/2;int m=(u0+u1)/2;int t=eave+h*6/10;w0=z0-1900;for(int k=0;k<2;k+=1){int e=u0;if(k==1){e=u1;}quad(s,0,SLATE,g,p3(e,eave,w0),p3(e,eave,w1),p3(m,t,w1),p3(m,t,w0),0,0,9,9);}tri(s,0,PAINT,CREAMY,p3(x0,y-20,z1),0,0,p3(x1,y-20,z1),0,0,p3(m,t-40,z1),0,0);tube(s,PAINT,0x8A8478,p3(m,t,w0),p3(m,t,w1),45,45,6,false);return;}
+    int h=(w1-w0)/2;int t=eave+h*6/10;int zm=(w0+w1)/2;P3 e=p3(u0+h,t,zm);P3 f=p3(u1-h,t,zm);quad(s,0,SLATE,g,p3(u0,eave,w0),p3(u1,eave,w0),f,e,0,0,9,9);quad(s,0,SLATE,g,p3(u1,eave,w1),p3(u0,eave,w1),e,f,0,0,9,9);tri(s,0,SLATE,g,p3(u0,eave,w1),0,0,p3(u0,eave,w0),0,0,e,0,0);tri(s,0,SLATE,g,p3(u1,eave,w0),0,0,p3(u1,eave,w1),0,0,f,0,0);tube(s,PAINT,0x8A8478,e,f,45,45,6,false);}
+List<int> run_(int a,int b,int c,int d,int e,int f){List<int> l=new List<int>();l.push(a);l.push(b);l.push(c);l.push(d);l.push(e);if(f>=0){l.push(f);}return l;}
+export Made cottage(){
+    Made m=new_made();Soup s=m.s;int x0=-COTTAGE_LONG/2;int x1=COTTAGE_LONG/2;int z1=COTTAGE_DEEP;int y=C_FLOOR;
+    block_of(s,JOINERY,0xA98458,x0-20,0,-20,x1+20,y,z1+20);
+    // Front, towards -z, runs from +x to -x: living room, passage, bedroom.
+    List<int> front=run_(SOLID,CASEMENT,SOLID,CASEMENT,SOLID,-1);front.push(FREE);front.push(FREE);front.push(SOLID);front.push(CASEMENT);front.push(SOLID);front.push(CASEMENT);front.push(SOLID);panels_(s,p3(x1,0,0),p3(x0,0,0),front,true);
+    // The front door and its two half panels fill the passage's end.
+    Side d=side(p3(PANEL,0,0),p3(-PANEL,0,0),y);boarding_(s,d,-PANEL+45,-PANEL/2,0,C_WALL-90,true);boarding_(s,d,PANEL/2,PANEL-45,0,C_WALL-90,true);
+    d.slab(s,PAINT,CREAMY,-PANEL/2,PANEL/2,2050,2110,-44,44);d.slab(s,PAINT,CREAMY,-PANEL/2,PANEL/2,2110,C_WALL-90,-16,16);for(int e=-1;e<=1;e+=2){d.slab(s,PAINT,CREAMY,e*PANEL/2-30,e*PANEL/2+30,0,C_WALL-90,-44,44);}d.slab(s,PAINT,GREENISH,PANEL/2-70,PANEL/2-34,15,2040,-880,-44);
+    block_of(s,MASONRY,0x8E8A80,-800,-50,-700,800,100,-45);
+    List<int> back=run_(SOLID,CASEMENT,SOLID,SOLID,SOLID,FREE);back.push(FREE);back.push(SOLID);back.push(WAY);back.push(SOLID);back.push(CASEMENT);back.push(SOLID);
+    // Back runs from -x to +x. The two panels at the end of the passage: a door to the dining room, and a plain one.
+    back[5]=WAY;back[6]=SOLID;panels_(s,p3(x0,0,z1),p3(x1,0,z1),back,true);
+    panels_(s,p3(x0,0,0),p3(x0,0,z1),run_(SOLID,CASEMENT,SOLID,SOLID,CASEMENT,SOLID),true);panels_(s,p3(x1,0,z1),p3(x1,0,0),run_(SOLID,SOLID,SOLID,CASEMENT,CASEMENT,SOLID),true);
+    panels_(s,p3(-PANEL,0,0),p3(-PANEL,0,z1),run_(SOLID,SOLID,WAY,SOLID,SOLID,SOLID),false);panels_(s,p3(PANEL,0,0),p3(PANEL,0,z1),run_(SOLID,SOLID,WAY,SOLID,SOLID,SOLID),false);
+    int zc=PANEL*4;panels_(s,p3(PANEL,0,zc),p3(x1,0,zc),run_(SOLID,WAY,SOLID,WAY,SOLID,-1),false);panels_(s,p3(PANEL*3,0,zc),p3(PANEL*3,0,z1),pair_(SOLID,SOLID),false);
+    int h=y+C_WALL;coved_(s,x0,0,-PANEL,z1,h);coved_(s,-PANEL,0,PANEL,z1,h);coved_(s,PANEL,0,x1,zc,h);coved_(s,PANEL,zc,PANEL*3,z1,h);coved_(s,PANEL*3,zc,x1,z1,h);shingled_(s,x0,0,x1,z1,h,false);
+    // The dining room, on studs, weatherboarded outside and lined within.
+    int dx0=-PANEL;int dx1=dx0+4200;int dz=z1+60;int dz1=dz+5400;block_of(s,JOINERY,0xA98458,dx0+10,0,dz-60,dx1-10,y,dz1-10);for(int i=1;i<4;i+=1){Side f=of_box(i,dx0,dz,dx1,dz1,0);List<Gap> g=no_gaps();if(i!=2){Gap w=gap(0,861,900,2350,LINTEL,EMPTY);g.push(w);}else{for(int k=-1;k<=1;k+=2){g.push(gap(k*1000,861,900,2350,LINTEL,EMPTY));}}f.lined(s,PAINT,CREAMY,h,g,110,PLASTER,0xE6DCC2,110);
+        for(int q=0;q<g.len();q+=1){Side v=new Side{a:p_add(f.a,-f.n.x*55/16384,0,-f.n.z*55/16384),t:f.t,n:f.n,long_:f.long_,base:0};casement_(s,v,g[q].mid-430,g[q].mid+430,900,2350);}
+        for(int b=0;b<h;b+=150){int t=m_min(b+162,h);int from=-f.long_/2;for(int q=0;q<=g.len();q+=1){int to=f.long_/2;bool cut=b+150>860&&b<2350;if(!cut&&q>0){break;}if(cut&&q<g.len()){to=g[q].mid-440;}quad(s,0,PAINT,CREAMY,f.at_(from,b,30),f.at_(to,b,30),f.at_(to,t,8),f.at_(from,t,8),0,0,9,9);quad(s,0,PAINT,CREAMY,f.at_(from,b,0),f.at_(to,b,0),f.at_(to,b,30),f.at_(from,b,30),0,0,9,9);if(cut&&q<g.len()){from=g[q].mid+440;}}}}
+    coved_(s,dx0,z1,dx1,dz1-50,h);shingled_(s,dx0,dz,dx1,dz1,h,true);
+    // Furniture, invented.
+    int mx=(dx0+dx1)/2;int mz=(dz+dz1)/2+300;rug(s,0x7A4038,mx-1300,mz-1700,mx+1300,mz+1700,y);table_(s,mx-500,y,mz-900,mx+500,mz+900,740);for(int k=-1;k<=1;k+=1){chair_(s,mx+k*330,y,mz-1150,false);}chair_(s,mx,y,mz+1150,true);
+    rug(s,0x4A5C50,2300,900,4700,2900,y);table_(s,3100,y,1500,4100,2200,720);chair_(s,3600,y,1250,false);chair_(s,3600,y,2450,true);chest_(s,x1-700,y,300,x1-150,1300,820);
+    block_of(s,JOINERY,0x6E4C2E,x0+150,y,1900,x0+2150,y+360,3300);block_of(s,LIMEWASH,0xF0EADC,x0+190,y+360,1930,x0+2120,y+560,3270);block_of(s,RUG,0x8A5A4A,x0+800,y+555,1920,x0+2130,y+580,3280);for(int k=0;k<4;k+=1){int px=x0+150+(k%2)*2000;int pz=1900+(k/2)*1400;tube(s,JOINERY,0x5E3E24,p3(px,y,pz),p3(px,y+1950,pz),35,28,8,true);}chest_(s,-1700,y,4700,-1100,5500,850);rug(s,0x6A6A4A,x0+2300,1300,-1500,3600,y);rug(s,0x7A4A38,-450,900,450,4900,y);
+    m.rooms.push(p3(-1900,y,2400));m.rooms.push(p3(0,y,2400));m.rooms.push(p3(2100,y,3200));m.rooms.push(p3(1900,y,4700));m.rooms.push(p3(4300,y,4700));m.rooms.push(p3(dx1-600,y,dz+700));
+    return m;}
+List<int> pair_(int a,int b){List<int> l=new List<int>();l.push(a);l.push(b);return l;}

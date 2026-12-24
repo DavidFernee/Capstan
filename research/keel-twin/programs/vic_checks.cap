@@ -1,5 +1,16 @@
 // Buildings on the Victorian Heritage Register held to their published sizes, walked through, and rained on. Status 1 if any fails.
 struct Marks { int bad;int good; void that(bool ok,string what){if(ok){self.good+=1;println("PASS: "+what);}else{self.bad+=1;println("FAIL: "+what);}} }
+// Every room reached on foot from the ground outside, by somebody 400 mm wide and 1.75 m tall.
+void walked(Marks t,string name,Tree q,Scene s,Made m){Walker f=walker(q,s.lo,s.hi);f.go();int found=0;string missed="";for(int i=0;i<m.rooms.len();i+=1){P3 p=m.rooms[i];if(f.been(p)){found+=1;}else{missed=missed+$" ({p.x} {p.y} {p.z})";}}t.that(found==m.rooms.len(),name+$": walked to {found} of {m.rooms.len()} places, {f.cells()} stood on"+missed);}
+int across(Tree q,int y,bool x_){if(x_){q.nearest(90000,y,0,-1048576,0,0,900000);int a=90000-q.at_;q.nearest(-90000,y,0,1048576,0,0,900000);return a+90000-q.at_;}q.nearest(0,y,90000,0,0,-1048576,900000);int b=90000-q.at_;q.nearest(0,y,-90000,0,0,1048576,900000);return b+90000-q.at_;}
+// Rays outwards from round the middle of a tower, between two heights: its walls have no cracks.
+void uncracked(Marks t,string name,Tree q,int r,int y0,int y1){int out_=0;string where="";for(int i=0;i<40000;i+=1){int a=dice(i,1)*4+dice(i,4)%4;int y=y0+(y1-y0)/1024*dice(i,2)+dice(i,3)%61;q.nearest(r*m_cos(a)/16384,y,r*m_sin(a)/16384,m_cos(a)*64,0,m_sin(a)*64,900000);if(q.hit<0){out_+=1;if(where.len()<200){where=where+$" (angle {a}, {y} up)";}}}t.that(out_==0,name+$": 40000 rays outwards, {out_} found a crack"+where);}
+void new_ones(Marks t){
+    Made a=shot_tower();List<Soup> l=new List<Soup>();l.push(a.s);if(let s=scene(l)){Tree q=tree(s);t.that(s.hi.y==SHOT_HIGH,$"shot tower: {s.hi.y} mm high; the Register says {SHOT_HIGH}");int w=across(q,1500,false);t.that(m_abs(w-7000)<80,$"shot tower: {w} mm across near the foot; published as 7,000 at the foot");w=across(q,65540,false);t.that(m_abs(w-4000)<100,$"shot tower: {w} mm across near the top; published as 4,000");uncracked(t,"shot tower",q,0,2700,62000);walked(t,"shot tower",q,s,a);}else{t.that(false,"shot tower");}
+    Made b=lighthouse();List<Soup> k=new List<Soup>();k.push(b.s);if(let s=scene(k)){Tree q=tree(s);t.that(s.hi.y==OTWAY_HIGH,$"lighthouse: {s.hi.y} mm high; published as {OTWAY_HIGH}");uncracked(t,"lighthouse",q,460,2700,14500);walked(t,"lighthouse",q,s,b);}else{t.that(false,"lighthouse");}
+    Made c=cottage();List<Soup> j=new List<Soup>();j.push(c.s);if(let s=scene(j)){Tree q=tree(s);q.nearest(90000,1500,5300,-1048576,0,0,900000);int e=90000-q.at_;q.nearest(-90000,1500,5300,1048576,0,0,900000);int w=e+90000-q.at_;t.that(m_abs(w-COTTAGE_LONG)<120,$"cottage: {w} mm long over the boards; published as about {COTTAGE_LONG}");q.nearest(-4300,1500,-90000,0,0,1048576,900000);e=-90000+q.at_;q.nearest(-4300,1500,90000,0,0,-1048576,900000);w=90000-q.at_-e;t.that(m_abs(w-COTTAGE_DEEP)<120,$"cottage: {w} mm deep; {COTTAGE_DEEP}");
+        int leaks=0;for(int i=0;i<40000;i+=1){int x=dice(i,1)*11-5630;int z=dice(i,2)*11-5630+5700;if(z<100){continue;}if(z>5650&&(x< -850||x>3150)){continue;}q.nearest(x,1400,z,0,1048576,0,900000);if(q.hit<0){leaks+=1;}}t.that(leaks==0,$"cottage: rain on its roofs, {leaks} rays let through");walked(t,"cottage",q,s,c);}else{t.that(false,"cottage");}
+}
 int main(){
     Marks t=new Marks{bad:0,good:0};Made m=exhibition();List<Soup> l=new List<Soup>();l.push(m.s);
     if(let s=scene(l)){Tree q=tree(s);
@@ -8,8 +19,8 @@ int main(){
         q.nearest(35000,6300,200000,0,0,-1048576,900000);int a=200000-q.at_;q.nearest(35000,6300,-200000,0,0,1048576,900000);int b=-200000+q.at_;t.that(m_abs(a-b-HALL_WIDE)<800,$"width {a-b} mm; {HALL_WIDE}");
         q.nearest(33000,60000,0,0,-1048576,0,900000);t.that(m_abs(60000-q.at_-HALL_HIGH)<300,$"height of the hall {60000-q.at_} mm; {HALL_HIGH}");t.that(m_abs(s.hi.y-DOME_TOP)<150,$"top of the dome's staff {s.hi.y} mm; {DOME_TOP}");
         q.nearest(0,30000,0,1048576,0,0,900000);int r=q.at_;q.nearest(0,30000,0,-1048576,0,0,900000);t.that(m_abs(r+q.at_-DOME_WIDE)<200,$"across the dome within {r+q.at_} mm; {DOME_WIDE}");
-        Walker f=walker(q,s.lo,s.hi);f.go();int found=0;string missed="";for(int i=0;i<m.rooms.len();i+=1){P3 p=m.rooms[i];if(f.been(p)){found+=1;}else{missed=missed+$" ({p.x} {p.y} {p.z})";}}t.that(found==m.rooms.len(),$"walked to {found} of {m.rooms.len()} places, {f.cells()} stood on"+missed);
+        walked(t,"Exhibition Building",q,s,m);
         int leaks=0;int tried=0;string where="";for(int i=0;i<60000;i+=1){int x=dice(i,1)*140-71600;int z=dice(i,2)*44-22500;q.nearest(x,2200,z,0,1048576,0,900000);tried+=1;if(q.hit<0){leaks+=1;if(leaks%200==1&&where.len()<400){where=where+$" ({x} {z})";}}}t.that(leaks==0,$"{tried} rays straight up from the hall floor, {leaks} reached the sky"+where);
     }else{t.that(false,"it does not build");}
-    println($"{t.good} passed, {t.bad} failed");if(t.bad>0){return 1;}return 0;
+    new_ones(t);println($"{t.good} passed, {t.bad} failed");if(t.bad>0){return 1;}return 0;
 }

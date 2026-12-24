@@ -1,0 +1,33 @@
+// The lighthouse at Cape Otway, 1848. Victorian Heritage Register H1222.
+//
+// Published: a tapering round tower of Parker River sandstone, painted white, its blocks cut so true that no cement was needed; 20 m high (other sources say 18 and 21);
+// a stone stair winding round a hollow stone column; 78 steps to the top; a lantern by Chance Brothers of 1891 for a lens of the first order, a gallery round it.
+// SUPPOSED: every breadth and thickness, the sizes of the windows, gallery, lantern and lens, and that the steps are all of stone: the last of them are really a metal ladder.
+// The cliff, the sea and the keepers' houses are not here.
+export const int OTWAY_HIGH=20000;export const int OTWAY_STEPS=78;const int LAMP=14750;const int O_FOOT=3200;const int O_HEAD=2300;const int O_WALL=1100;const int O_WALL_HEAD=600;const int O_BASE=3600;
+int otway_out_(int y){return O_FOOT-(O_FOOT-O_HEAD)*y/LAMP;}
+int otway_wall_(int y){return O_WALL-(O_WALL-O_WALL_HEAD)*y/LAMP;}
+export Shaft otway_shaft(){Shaft t=shaft();t.stage(0,LAMP,O_FOOT,O_HEAD,O_WALL,O_WALL_HEAD);return t;}
+export Made lighthouse(){
+    Made m=new_made();Soup s=m.s;P3 c=p3(0,0,0);int white=0xEFECE4;int stone=0xC9B287;int iron=0xE6E4DC;
+    List<List<Gap>> g=new List<List<Gap>>();for(int i=0;i<12;i+=1){List<Gap> l=no_gaps();if(i==0){Gap d=gap(0,960,150,2350,LINTEL,DOOR);d.paint=0x2F4A44;d.trim=120;d.deep=350;l.push(d);}g.push(l);}shell(s,PLASTER,white,c,O_FOOT,otway_out_(O_BASE),O_BASE,O_WALL,otway_wall_(O_BASE),ASHLAR,stone,12,g);
+    List<List<Gap>> f=new List<List<Gap>>();for(int i=0;i<24;i+=1){List<Gap> l=no_gaps();if(i%6==0){int at_=600+((i/6*3)%4)*2500;Gap w=gap(0,380,at_,at_+950,LINTEL,SASH);w.deep=250;w.paint=0xF0EEE6;l.push(w);}f.push(l);}shell(s,PLASTER,white,p_add(c,0,O_BASE,0),otway_out_(O_BASE),O_HEAD,LAMP-O_BASE,otway_wall_(O_BASE),O_WALL_HEAD,ASHLAR,stone,24,f);
+    footing(s,PLASTER,white,c,O_FOOT-10,500,110,12,0);band(s,PLASTER,white,c,otway_out_(O_BASE),O_BASE-110,220,150,24);
+    // Floor, hollow column, stair.
+    List<int> pad=new List<int>();pad.push(O_FOOT-O_WALL+120);pad.push(150);pad.push(0);pad.push(151);turned(s,ASHLAR,0xB8AA8C,c,pad,12,false);List<int> post=new List<int>();post.push(430);post.push(150);post.push(430);post.push(LAMP-60);turned(s,ASHLAR,stone,c,post,24,true);
+    Winds w=winds(s,ASHLAR,0xC2AE86,c,150,LAMP,O_FOOT-O_WALL,O_HEAD-O_WALL_HEAD,0,430,OTWAY_STEPS,255,420,60,false);
+    // The lamp room floor, open over the last steps; the gallery on its corbels, and its rail.
+    int r=O_HEAD-O_WALL_HEAD+60;wedge(s,METAL,0x6A6E6C,c,0,r,w.top-6,w.hole+4096,LAMP-120,LAMP);
+    List<int> k=new List<int>();k.push(O_HEAD-10);k.push(LAMP-900);k.push(O_HEAD+60);k.push(LAMP-700);k.push(O_HEAD+650);k.push(LAMP-260);k.push(O_HEAD+700);k.push(LAMP-250);k.push(O_HEAD+700);k.push(LAMP);k.push(O_HEAD-O_WALL_HEAD-20);k.push(LAMP);turned(s,PLASTER,white,c,k,24,false);
+    for(int i=0;i<32;i+=1){int a=i*128;int e=O_HEAD+620;tube(s,PAINT,iron,polar(c,e,a,LAMP),polar(c,e,a,LAMP+1050),20,20,6,false);for(int j=1;j<4;j+=1){tube(s,PAINT,iron,polar(c,e,a,LAMP+j*345),polar(c,e,a+128,LAMP+j*345),16,16,5,false);}}
+    // The lantern: sixteen sides, iron to a metre and glass above, one of them a door; roof, ball and vane.
+    int lr=1950;int half=lr*3259/16384;int sill=1000;int glass=2700;int door=(((w.top+w.hole+4096)/2+128)/256)%16;
+    for(int i=0;i<16;i+=1){int a=i*256;P3 u=polar(c,lr*16705/16384,a-128,LAMP);P3 v=polar(c,lr*16705/16384,a+128,LAMP);Side q=side(v,u,0);if(i==door){q.slab(s,PAINT,iron,-half,half,1950,2030,-50,20);for(int e=-1;e<=1;e+=2){q.slab(s,PAINT,iron,m_min(e*half,e*(half-40)),m_max(e*half,e*(half-40)),0,sill+glass,-50,20);}q.sheet(s,CLEAR,0xFFFFFF,-half,half,2030,sill+glass,0);}
+        else{q.slab(s,PAINT,iron,-half,half,0,sill,-60,20);q.sheet(s,CLEAR,0xFFFFFF,-half,half,sill,sill+glass,0);for(int j=0;j<4;j+=1){int y=sill+glass*j/3;q.slab(s,PAINT,iron,-half,half,y-22,y+22,-50,20);}}tube(s,PAINT,iron,u,p_add(u,0,sill+glass,0),32,32,6,false);}
+    int e_=LAMP+sill+glass;List<int> roof=new List<int>();roof.push(lr+170);roof.push(e_-40);roof.push(lr+150);roof.push(e_+90);roof.push(1500);roof.push(e_+560);roof.push(800);roof.push(e_+900);roof.push(260);roof.push(e_+1020);roof.push(200);roof.push(e_+1040);turned(s,PAINT,iron,c,roof,24,true);List<int> under_=new List<int>();under_.push(lr+170);under_.push(e_-40);under_.push(900);under_.push(e_+620);under_.push(0);under_.push(e_+800);turned(s,PAINT,0xDAD8CE,c,under_,24,true);
+    ball(s,PAINT,iron,p3(0,e_+1180,0),250,220,250);tube(s,METAL,0x8A8478,p3(0,e_+1350,0),p3(0,OTWAY_HIGH,0),22,12,6,true);
+    // The lens, simplified: rings of glass about the lamp, bellied like a barrel, in a brass frame on an iron pedestal.
+    List<int> ped=new List<int>();ped.push(520);ped.push(LAMP);ped.push(330);ped.push(LAMP+140);ped.push(330);ped.push(LAMP+700);ped.push(620);ped.push(LAMP+800);ped.push(620);ped.push(LAMP+860);ped.push(0);ped.push(LAMP+861);turned(s,PAINT,0x3E5A4C,c,ped,24,false);
+    for(int i=0;i<13;i+=1){int y=LAMP+940+i*165;int d=m_abs(i-6);int rr=640-d*d*7;List<int> z=new List<int>();z.push(rr-70);z.push(y);z.push(rr);z.push(y+20);z.push(rr+34);z.push(y+72);z.push(rr);z.push(y+125);z.push(rr-70);z.push(y+145);turned(s,CLEAR,0xFFFFFF,c,z,24,true);}for(int i=0;i<8;i+=1){int a=i*512;for(int j=0;j<12;j+=1){int d0=m_abs(j-6);int d1=m_abs(j-5);tube(s,BRASS,0xC09A4A,polar(c,655-d0*d0*7,a,LAMP+860+j*180),polar(c,655-d1*d1*7,a,LAMP+1040+j*180),18,18,5,false);}}
+    m.rooms.push(p3(1500,150,0));int a0=w.top+500;m.rooms.push(polar(c,1250,a0,LAMP));m.rooms.push(polar(c,lr+500,door*256,LAMP));m.rooms.push(polar(c,lr+500,door*256+2048,LAMP));
+    return m;}

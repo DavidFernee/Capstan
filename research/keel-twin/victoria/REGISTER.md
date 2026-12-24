@@ -1,10 +1,13 @@
 # The Victorian Heritage Register
 
-About **2,400 places and objects**. David asked on 24 December 2026 for all the buildings on it.
+**2,431 places and objects**, counted on 25 December 2026. Four are done. David asked on 24 December 2026 for all the buildings on it.
 
 | Done | Register | Checked against | Supposed |
 |---|---|---|---|
 | Royal Exhibition Building, Carlton | [places/65372](https://vhd.heritagecouncil.vic.gov.au/places/65372) | Length, width and height of the hall; width and height of the dome | How far the transepts reach, the size of the porches, towers, bays and windows, every thickness, all colours but the gold; the 1901 painted decoration is missing |
+| Shot tower, Clifton Hill, H0709 | [places/295](https://vhd.heritagecouncil.vic.gov.au/places/295) | Height; breadth at foot and top | Thickness of the walls, stair, top room, number of stages and windows, colours |
+| Lighthouse, Cape Otway, H1222 | [places/1914](https://vhd.heritagecouncil.vic.gov.au/places/1914) | Height, 78 steps, stone stair round a hollow column | Every breadth and thickness, windows, gallery, lantern, lens. The cliff and the keepers' houses are missing |
+| La Trobe's Cottage, H1076 | [places/4729](https://vhd.heritagecouncil.vic.gov.au/places/4729) | Length and depth, the panels and their posts, sizes of the rooms | Where the dining room joins, pitch of the roof, which panels are windows, furniture. No verandah or chimney |
 
 ## What "done" means
 
@@ -15,11 +18,11 @@ About **2,400 places and objects**. David asked on 24 December 2026 for all the 
 
 A shape that only resembles the place is not done. Most entries give few sizes or none, so for many the honest result will be an *outline*, marked as such.
 
-## How to get through 2,400
+## How to get through 2,431
 
 One at a time will not do it. The Exhibition Building took about 20,000 characters of description.
 
-1. **The list.** The Heritage Council publishes an interface, `api.heritagecouncil.vic.gov.au/v1/places`, that gives names, places, descriptions, architects and dates. It has not been read yet: this session's network could not reach it. The data is offered under Creative Commons Attribution; check the licence of pictures separately.
+1. **The list.** The Heritage Council's interface, `api.heritagecouncil.vic.gov.au/v1/places`, answers. It holds 104,448 records from all authorities, of which 2,431 are the Register's (`heritage_authorities` 1086). They have not been downloaded: only pages of it were read. Check the licence of the text and of the pictures separately.
 2. **Sort** into buildings and everything else: ships, trees, gardens, bridges, objects, archaeological sites.
 3. **By kinds, as for houses at Beersheba:** terrace, villa, church, bank, town hall, court house, post office, railway station, school, woolstore, lighthouse, hotel. Each needs a builder that takes a dozen figures. The kinds cover most of the list.
 4. **Single buildings** by hand, only where nothing else is like them: Parliament House, Flinders Street Station, the State Library.

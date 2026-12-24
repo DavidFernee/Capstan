@@ -42,9 +42,16 @@ Read on 24 December 2026, through search extracts and page summaries, not each p
 | Time of the charge | 4.30 pm: Department of Veterans' Affairs (clik.dva.gov.au). That the army's clock was two hours ahead of Greenwich is supposed |
 | Sun, for the check | PyEphem 4 |
 | Royal Exhibition Building | Victorian Heritage Database, places/65372; description of bays, windows, drum and trusses: waymarking.com WMVEE4, read through a page summary |
+| Shot tower | Victorian Heritage Database, places/295: 68.97 m, brick, round. Collingwood Historical Society: a chimney of 2.5 m included. Guinness World Records: 7 m across, narrowing to 4. Coop's tower's walls, 3 ft: Wikipedia, quoting *The Age* of 1889. Read through search extracts |
+| Cape Otway lighthouse | places/1914 and 67739: Parker River sandstone, stone stair round a hollow stone column, lantern of 1891. lightstation.com: 78 steps, and no cement |
+| La Trobe's Cottage | Miles Lewis, *La Trobe's Cottage: a conservation analysis*, 1994, for the National Trust (latrobesociety.org.au), read through a page summary of its first quarter |
+| Strengths and weights | `research/keel-materials`, which gives the source of each |
 | Thinnest half-circular arch | Milankovitch (1907), 0.1075 of the radius, as usually quoted; the paper was not read |
 
 **Doubts to settle**
+
+- The shot tower's height is given as 68.97 m by the Register, 78 m by Guinness and 76.5 + 3.6 m by others. The Register's is used. One National Trust entry says 160 m, surely feet or a slip.
+- Cape Otway's tower is given as 18, 20 and 21 m high. 20 is used.
 
 - The Royal Exhibition Building's dome is given as 68 m high in one entry of the Victorian Heritage Database and 60 m in another (places/65372 and places/228). 68 m, or 223 ft, is used, taken as the top of the staff.
 

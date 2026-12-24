@@ -148,15 +148,27 @@ Bushmaster, Hawkei, Boxer and Abrams, fully laden, each standing on its own spri
 
 ![Its great hall](images/exhibition-hall.jpg)
 
-**The Royal Exhibition Building** is the first of about 2,400 entries on the Victorian Heritage Register. [victoria/REGISTER.md](victoria/REGISTER.md) says what is done, how, and what it would take to do the rest.
+![The shot tower at Clifton Hill](images/shot-tower.jpg)
+
+![The lighthouse at Cape Otway](images/cape-otway.jpg)
+
+![Its lamp room](images/cape-otway-lamp.jpg)
+
+![La Trobe's Cottage](images/latrobe-cottage.jpg)
+
+![Its dining room](images/latrobe-dining.jpg)
+
+**The Victorian Heritage Register** has 2,431 entries, and four are built: the Royal Exhibition Building, the shot tower at Clifton Hill, the lighthouse at Cape Otway and La Trobe's Cottage. Somebody can climb the 340 steps of the one tower and walk round the gallery of the other. [victoria/REGISTER.md](victoria/REGISTER.md) says what is done, how, and what it would take to do the rest.
 
 | Library | What it does |
 |---|---|
 | `buildings/fabric` | What walls and roofs look like: cut stone, rubble, limewash, plaster, clay tile, slate, brick, corrugated iron, concrete, boards, joinery, cement tile, rugs, glass. Every joint is worked out where a ray lands, so a wall of ten thousand stones is two triangles. Looks only: how materials behave belongs to `lane/keel/materials` |
 | `buildings/builder` | Walls with real openings: lintel, round, pointed, horseshoe, shallow and circular heads; sashes, grilles, doors, shutters, dressed surrounds. Roofs, parapets, courses, quoins, towers, domes |
 | `buildings/rooms` | The inside, laid out to suit the outside: hall, passage, one room, two, or a row of shops; stairs that stand under each other; furniture turned to suit the door |
+| `buildings/round` | Round towers: walls that taper and still have real openings, stairs that wind up them, floors with a way through |
 | `buildings/walk` | Whether a person can get there |
 | `buildings/statics` | Will it stand, and by how much |
+| `buildings/strength` | Whether it bears its loads: weights, wind on towers, the push of arches, beams under a crowd. Every strength and weight is asked of `research/keel-materials` |
 | `render/estate` | One model for many buildings |
 | `science/sun` | Where the sun stood, any place and minute |
 
@@ -181,7 +193,19 @@ Ten times quicker to make ready and a tenth of the memory, for rays 12% slower. 
 | Arches under the mosque's dome, 6.8 m | Would stand with a ring 196 mm deep; drawn with 620 |
 | The minaret | Starts to turn about its foot under a steady sideways push of 0.18 of its weight |
 
-These are answers about the shapes drawn here, whose thicknesses are mostly supposed. **They say nothing about the safety of the real buildings.** Domes are drawn but not calculated; crushing, sliding, timber, iron, wind and foundations wait for `lane/keel/materials`.
+**With the materials library.** `buildings/strength` holds no strengths. It asks [the materials library](../keel-materials) for each by name, so when a figure there is replaced by a better one these answers follow. Beside each answer the program prints what it rests on: published figures, ASSUMED ones, or another material's standing in. If a figure is missing it gives no answer.
+
+| | Material | Result | Rests on |
+|---|---|---|---|
+| Shot tower, 1,151 tonnes | Brickwork in lime mortar | Pressed at its foot to 17% of what crushes it. A steady wind lifts its edge at 204 km/h, cracks the bond at 227, turns it over at 328 | Published, but a brick's density stands in for brickwork's |
+| Lighthouse, 392 tonnes | Sandstone (Berea), no bond counted | Pressed to 0.5%. Edge lifts at 485 km/h | Published, for another quarry's stone |
+| Minaret, 272 tonnes | Limestone (Salem), no bond counted | Pressed to 0.9%. Edge lifts at 222 km/h, turns over at 369, 9 m up | Published, for another quarry's stone |
+| Governor's porch | Limestone (Salem) | Pushes outwards with 44 kN a foot; the last pier slides only if stone grips stone less than 0.13. It grips 0.67 | The grip is ASSUMED |
+| Gallery beams, 240 by 380 mm | Baltic pine, Oregon, red gum | Break under 20 to 23 kPa. A packed crowd, 5 kPa, sags them 23 to 30 mm | Published, for small clear pieces: a real beam bears perhaps a third |
+
+Wind also takes the air's density and a round tower's share of its push from memory of handbooks. It is steady and as strong low down as high up; openings, stairs and swaying are left out.
+
+These are answers about the shapes drawn here, whose thicknesses are mostly supposed. **They say nothing about the safety of the real buildings.** Domes are drawn but not calculated. Mortar's stiffness, bluestone, Hawthorn brick, clay tile and old concrete are not in the materials library yet.
 
 ### Limits
 
@@ -253,8 +277,8 @@ One processor core, 1360 x 768, four samples where an edge passes. An Anzac, 46,
 | Vehicles: springs, tracks, size, standing on rough ground (`programs/land_checks.cap`) | 19 pass |
 | Aircraft and helicopters: standard atmosphere, curves, measuring, the shapes as drawn, rotors (`programs/air_checks.cap`) | 52 pass, including the length, span and height of all fifteen types, three helicopters, and NASA's hovering rotor (Caradonna and Tung, 1981). A spheroid's surface is measured to 1.5% and its volume to 0.7%. This check found the surface 19% too large before it was corrected |
 | Buildings: openings, sun, town, shared models, walking, rain (`programs/build_checks.cap`) | 47 pass. The sun is within 0.02 degrees of PyEphem at two places and dates |
-| Royal Exhibition Building against the Register's sizes, walked and rained on (`programs/vic_checks.cap`) | 7 pass: length and width to the millimetre, height to 180 mm |
-| Structure against known answers (`programs/experiments.cap`) | 4 pass |
+| The four Victorian buildings against their published sizes, walked and rained on (`programs/vic_checks.cap`) | 19 pass: every published size within 180 mm, no cracks, no leaks, every room reached |
+| Structure against known answers (`programs/experiments.cap`) | 11 pass, against answers worked by hand |
 | Programs the compiler must refuse (`refused/`) | 8 of 8, each for the reason given |
 
 Only the native x86-64 route was used. The C back end was not run against it, nothing is proved in HOL, and the repository's full suite was not run. None of this is connected to CI.

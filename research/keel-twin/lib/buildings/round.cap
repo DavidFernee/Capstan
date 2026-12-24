@@ -1,0 +1,32 @@
+// Keel library: buildings/round. Round towers: walls that taper and still have real openings, stairs that wind up them, floors with a way through.
+// Angles are 4096 to the turn, from +x towards +z. Radii are to the middle of a face; every tower here has a face square to +x.
+//
+// A wall of so many faces, thicker at the foot than the top. g: the openings of each face in turn; an empty list is a plain face. Every opening keeps its breadth from outside to in.
+export void shell(Soup s,int mat,int rgb,P3 c,int r0,int r1,int high,int t0,int t1,int inmat,int inrgb,int sides,List<List<Gap>> g){
+    int grow=m_sin(2048/sides)*16384/m_cos(2048/sides);                      // half a face for each of its distance out
+    for(int i=0;i<sides;i+=1){int a=i*4096/sides;P3 n=p3(m_cos(a),0,m_sin(a));P3 t=p3(-n.z,0,n.x);int half=r0*grow/16384;List<Gap> l=g[i%g.len()];
+        Soup q=soup();Side f=side(p3(-half,0,0),p3(half,0,0),0);f.lined(q,mat,rgb,high,l,t0,inmat,inrgb,t0*grow/16384);
+        int keep=0;for(int k=0;k<l.len();k+=1){keep=m_max(keep,l[k].wide/2+l[k].trim+90);}int tight=m_min(r0-t0,r1-t1)*grow/16384-20;keep=m_min(keep,tight);
+        for(int k=0;k<q.t.len()/18;k+=1){int o=k*18;List<P3> v=new List<P3>();for(int j=0;j<3;j+=1){int x=q.t[o+3+j*5];int y=q.t[o+4+j*5];int d=q.t[o+5+j*5];
+                int thick=t0+(t1-t0)*y/high;int dd=d;if(d<0){dd=d*thick/t0;}int r=r0+(r1-r0)*y/high+dd;int flat=(r0+d)*grow/16384;int now=r*grow/16384+6;int e=m_abs(x);if(e>keep){e=keep+(e-keep)*(now-keep)/m_max(flat-keep,1);}if(x<0){e=-e;}
+                v.push(p3(c.x+(n.x*r+t.x*e)/16384,c.y+y,c.z+(n.z*r+t.z*e)/16384));}
+            tri(s,0,q.t[o+1],q.t[o+2],v[0],0,0,v[1],0,0,v[2],0,0);}}}
+// A band standing proud of a tapering tower.
+export void band(Soup s,int mat,int rgb,P3 c,int r,int y,int tall,int proud,int sides){List<int> l=new List<int>();l.push(r-40);l.push(y);l.push(r+proud);l.push(y);l.push(r+proud);l.push(y+tall);l.push(r-40);l.push(y+tall);turned(s,mat,rgb,c,l,sides,false);}
+// The same at the foot of a tower, left out where its door is: face door of those sides.
+export void footing(Soup s,int mat,int rgb,P3 c,int r,int tall,int proud,int sides,int door){int half=(r+proud)*m_sin(2048/sides)/m_cos(2048/sides);for(int i=0;i<sides;i+=1){if(i==door){continue;}int a=i*4096/sides;P3 n=p3(m_cos(a),0,m_sin(a));P3 m=p_add(c,n.x*r/16384,0,n.z*r/16384);Side f=side(p3(m.x-n.z*-half/16384,0,m.z+n.x*-half/16384),p3(m.x-n.z*half/16384,0,m.z+n.x*half/16384),0);if(f.n.x*n.x+f.n.z*n.z<0){f=side(f.at_(f.long_/2,0,0),f.at_(-f.long_/2,0,0),0);}f.slab(s,mat,rgb,-f.long_/2,f.long_/2,0,tall,-40,proud);}}
+export P3 polar(P3 c,int r,int a,int y){return p_add(c,r*m_cos(a)/16384,y,r*m_sin(a)/16384);}
+// One step, or a piece of floor: from r0 out to r1, from angle a to b, y0 up to y1.
+export void wedge(Soup s,int mat,int rgb,P3 c,int r0,int r1,int a,int b,int y0,int y1){
+    int n=m_max((b-a+127)/128,1);for(int i=0;i<n;i+=1){int u=a+(b-a)*i/n;int v=a+(b-a)*(i+1)/n;quad(s,0,mat,rgb,polar(c,r0,u,y1),polar(c,r1,u,y1),polar(c,r1,v,y1),polar(c,r0,v,y1),0,0,9,9);quad(s,0,mat,rgb,polar(c,r0,u,y0),polar(c,r1,u,y0),polar(c,r1,v,y0),polar(c,r0,v,y0),0,0,9,9);
+        quad(s,0,mat,rgb,polar(c,r0,u,y0),polar(c,r0,v,y0),polar(c,r0,v,y1),polar(c,r0,u,y1),0,0,9,9);quad(s,0,mat,rgb,polar(c,r1,u,y0),polar(c,r1,v,y0),polar(c,r1,v,y1),polar(c,r1,u,y1),0,0,9,9);}
+    for(int k=0;k<2;k+=1){int u=a;if(k==1){u=b;}quad(s,0,mat,rgb,polar(c,r0,u,y0),polar(c,r1,u,y0),polar(c,r1,u,y1),polar(c,r0,u,y1),0,0,9,9);}}
+// Steps winding up from y0 to y1 against a wall whose inside is w0 from the middle at y0 and w1 at y1. wide: of the stair; or nought for one that runs in to a post of radius post.
+// going: the tread, in the middle of its breadth. Leaves in top the angle it arrives at, and in hole that at which a floor above must be open.
+export struct Winds { int top;int hole; }
+export Winds winds(Soup s,int mat,int rgb,P3 c,int y0,int y1,int w0,int w1,int wide,int post,int n,int going,int from,int slab_,bool rail){
+    int a=from;int hole=from;for(int i=0;i<n;i+=1){int y=y0+(y1-y0)*(i+1)/n;int w=w0+(w1-w0)*(i+1)/n;int in_=post-20;if(wide>0){in_=w-wide;}int b=a+going*652/((w+m_max(in_,0))/2);if(i==m_max(n-12,0)){hole=a;}
+        int low=m_max(y-(y1-y0)/n-slab_,y0-20);wedge(s,mat,rgb,c,in_,w+m_min(w/12,110),a,b+3,low,y);
+        if(rail){tube(s,METAL,0x3A3834,polar(c,in_+25,a,y+900-(y1-y0)/n),polar(c,in_+25,b,y+900),18,18,5,false);if(i%2==0){tube(s,METAL,0x3A3834,polar(c,in_+25,(a+b)/2,y),polar(c,in_+25,(a+b)/2,y+890),11,11,4,false);}}
+        a=b;}
+    return new Winds{top:a,hole:hole};}
