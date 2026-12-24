@@ -23,15 +23,15 @@ jarrah.sheet()                                                      // every fig
 
 ## Stage 2: the materials (`lib/stuffs.cap`, `lib/timbers.cap`, `lib/makings.cap`, `lib/origins.cap`)
 
-A hundred and nineteen: forty-three timbers; twenty metals; stone, brick, mortar, concrete, glass and ice; plastics, fibreglass, cork and rubbers; leather, wool, cotton and flax canvas, seven ropes and six plant fibres; and six kinds of ground. [`FIGURES.md`](FIGURES.md) lists every figure, its source and what is missing: **1216 published, 319 ASSUMED, 1046 missing**.
+A hundred and nineteen: forty-three timbers; twenty metals; stone, brick, mortar, concrete, glass and ice; plastics, fibreglass, cork and rubbers; leather, wool, cotton and flax canvas, seven ropes and six plant fibres; and six kinds of ground. [`FIGURES.md`](FIGURES.md) lists every figure, its source and what is missing: **1222 published, 316 ASSUMED, 1043 missing**.
 
 **What counts as published.** Only a figure whose page was opened for this work, or whose table was seen in a search engine's extract, which its source then says. Many of the metals' are of the second sort, from makers' and property sites. Figures believed to be in a standard or handbook that nobody opened are ASSUMED, name the book, and say "to be checked".
 
 - **Well sourced:** the timbers' density, bending, stiffness, crushing and hardness, green and dry (but Huon pine green); the four rocks, measured by the US Bureau of Mines, with one standard deviation either side; glass; lead, and most of mild steel, bronze, copper and aluminium; concrete; friction angle and density of most ground; manila and hemp rope.
 - **Guesses put to the test.** Shear and strength across the grain were guessed from density for most timbers. 54 of those guesses have now been replaced by the Wood Handbook's measured figures, and were out by 13% on average in shear, 18% in crushing and 13% in pulling across the grain, 41% at the worst, and not much more often high than low. That is what to expect of the ones that are left.
 - **Pulled along the grain,** clear timber was guessed to bear what it bears bent. The Wood Handbook has 24 species pulled apart green, and the guess was 43% too low for them on average. The library now takes 1.80 times the bending strength, and a range from the least to the most. Leaving each species out in turn, the rule misses it by 18% on average and 47% at the worst; Baltic pine, measured by others, by 9%. This is for clear straight pieces: for a real board use `real_pulled`, below.
-- **Mostly assumed:** brick but for its density and class, and canvas, which rests on one line of a Bureau of Standards table of 1924. Flax canvas is measured by width, on a thickness that is assumed. For any cloth whose weight is known, use `lib/canvas.cap`.
-- **Brick** is now guessed as the soft brick it is. Its bending strength and toughness had been those of brick three times as strong, and came down from 3.2 to 1.1 MPa and from 1.0 to 0.6 MPa root m. Bending is 1.29 times its strength in tension, a measured average; toughness comes from the energy that cracks brick (`crack_tough` in `lib/force.cap`), but that was measured on stronger brick and is taken down in proportion. Its stiffness is still that of a stronger brick, so all this is ASSUMED, and wants a test of old, soft brick.
+- **Mostly assumed:** canvas, by its thickness; and brick bent, pulled and cracked. Flax canvas is measured by width, on a thickness that is assumed. For any cloth whose weight is known, use `lib/canvas.cap`.
+- **Brick** is a soft one of 13 MPa. Its stiffness is now measured on solid brick of its strength, 3 to 6 GPa: it had been that of a stronger brick, 11.9, more than twice too stiff. Its bending strength (1.1 MPa) and toughness (0.39 MPa root m) are ASSUMED still: 1.29 times its strength in tension, a measured average, and the energy that cracks brick (`crack_tough` in `lib/force.cap`), measured on stronger brick and taken down in proportion. `old_brick_stuff()` has measured stiffness, 0.9 to 4.1 GPa, and conductivity.
 - **Leather** had been taken three times too stiff: 300 MPa, against 94 to 100 measured on vegetable-tanned cow hide. Other hides, tanned otherwise, will differ.
 - **Slate** pulled apart and crushed are from a property site's table of typical stone, not from the slates whose bending and stiffness are here; that table's own slate is about a quarter as stiff. Taken the same wet as dry, like the other stones, though slate bent wet loses a third.
 - **Mortar and brickwork** have strength only, at six months, from one study. Their density, stiffness and toughness are missing.
@@ -241,17 +241,17 @@ In 18 knots one snap pulls up to 4.9 kN/m, against 0.27 for the same wind fillin
 
 | Shrouds set up to | Wind, knots | Lean at the hounds, m | Weather shroud, share of its strength | Lee shroud |
 |---|---|---|---|---|
-| 5% of their strength | 18 | 0.26 | 7% | 4% |
-| | 40 | 1.27 | 15% | 1% |
-| 10% | 18 | 0.21 | 12% | 8% |
-| | 40 | 1.05 | 21% | 3% |
-| 20% | 18 | 0.17 | 22% | 18% |
-| | 40 | 0.82 | 32% | 11% |
+| 5% of their strength | 18 | 0.10 | 8% | 2% |
+| | 40 | 0.67 | 23% | slack |
+| 10% | 18 | 0.10 | 13% | 7% |
+| | 40 | 0.54 | 24% | slack |
+| 20% | 18 | 0.10 | 23% | 17% |
+| | 40 | 0.48 | 33% | 7% |
 
-Hemp is strong enough but soft: it is the stretch that riggers fight, not the breaking. Setting it up harder helps less than one would think, and costs strength: from 5% to 20% the lean falls by only a third.
+So long as the lee shrouds stay taut, how hard they are set up makes no difference to how far she gives. What setting up does is keep them taut in more wind: once they go slack she leans half as easily again.
 
 - **ASSUMED:** everything about her but the redwood and the hemp. Hounds 12 m up, shrouds 2.7 m out, three a side, 4 1/2 inches round, new; the mast 300 mm through and held at the deck; half of her 190 m2 of sail on it, half its push at the hounds. No heel, no pull from ahead or astern, no topmast. She would not carry that sail in 40 knots.
-- **Stretch.** New manila was measured at 5.5% under 0.3 of its breaking pull and 9% at breaking. No such figures for hemp rope were found, so it is taken between manila and sisal, 9 to 18%, with manila's curve. The old guess for both was 13%. Rope that has been worked stretches less, and rope under a steady pull creeps: neither is here.
+- **Stretch.** Hemp is now measured: [six pulls](https://pure.manchester.ac.uk/ws/portalfiles/portal/199779180/Abdulla_et_al_Eng_Struct_Oct21.pdf) of 6 mm rope stretched 6.3 to 6.9% at breaking, and pulled evenly all the way. This stage first took 9 to 18%, from manila and sisal, and had the mast lean two to three times too far; every table from here on has been worked again. That rope was plaited and thin: thick laid rope, when new, should give more at first. New manila gave 5.5% under 0.3 of its breaking pull and 9% at breaking. Worked rope stretches less, and rope under a steady pull creeps: neither is here.
 - **Tar** takes a fifth of hemp's strength, by a US Army manual; a quarter, by two older books at second hand.
 - **Rain.** A tight untarred rope that would shrink 3% goes from a tenth of its strength to nearly a half, and one that would shrink 6% breaks itself. The manuals do say to slacken off ropes in the wet. How much hemp shrinks when it is held was not found, so give your own figure.
 - **The sea:** Atkins and Purser's trial of 1936 under Plymouth Pier. White hemp was gone in a year; steeped in Stockholm tar it kept 57%. That is for rope left in dirty water, not for rope aloft.
@@ -265,17 +265,17 @@ An `Aloft` joins the three before it: one steady wind on a square sail loads its
 
 | | Cloth | Corner | Sheet | Yard | Shroud | Mast | First |
 |---|---|---|---|---|---|---|---|
-| As new | 257 | 82 | 115 | 69 | 90 | 43 | mast |
-| No patches at the corners | 257 | 41 | 115 | 69 | 90 | 43 | corner |
-| Sail a year in the weather | 158 | 51 | 115 | 69 | 90 | 43 | mast |
-| Shrouds set up to 5%, not 10% | 257 | 82 | 115 | 69 | 93 | 40 | mast |
-| Shrouds set up to 20% | 257 | 82 | 115 | 69 | 87 | 46 | mast |
-| Mast rotted hollow to 260 of its 300 mm | 257 | 82 | 115 | 69 | 80 | 34 | mast |
-| Rotted to 280 mm | 257 | 82 | 115 | 69 | 76 | 27 | mast |
-| A gust that comes on in one second | 257 | 82 | 115 | 69 | 78 | 37 | mast |
+| As new | 257 | 82 | 115 | 69 | 86 | 53 | mast |
+| No patches at the corners | 257 | 41 | 115 | 69 | 86 | 53 | corner |
+| Sail a year in the weather | 158 | 51 | 115 | 69 | 86 | 53 | corner |
+| Shrouds set up to 5%, not 10% | 257 | 82 | 115 | 69 | 86 | 51 | mast |
+| Shrouds set up to 20% | 257 | 82 | 115 | 69 | 84 | 56 | mast |
+| Mast rotted hollow to 260 of its 300 mm | 257 | 82 | 115 | 69 | 78 | 43 | mast |
+| Rotted to 280 mm | 257 | 82 | 115 | 69 | 75 | 37 | mast |
+| A gust that comes on in one second | 257 | 82 | 115 | 69 | 77 | 47 | mast |
 
-- **The mast goes first because hemp stretches:** it bends before its shrouds take up, so it carries the push itself. Setting them up harder helps a little, and squeezes it more.
-- **Rot hides.** A mast rotted to a shell 20 mm thick at the wall still stands, and still bears 34 knots. At 10 mm it is using 44% of its strength just to stand in its rigging in a flat calm. Investigators found masts [rotten inside](https://www.pressherald.com/2025/07/31/rockland-schooners-mast-had-rotted-before-fatal-snap-coast-guard-finds/) after two fatal breaks, the schooner *Grace Bailey* in 2023 and the [*Amicitia*](https://onderzoeksraad.nl/en/onderzoek/breakage-of-mast-harlingen/) in 2016. That is the same way round, and not a test: their sizes were not looked up.
+- **The mast goes first because hemp stretches:** it bends as its shrouds take up, and once the lee ones are slack it carries more of the push itself. Setting them up harder helps a little, and squeezes it more. With a weathered sail the corner goes just before it.
+- **Rot hides.** A mast rotted to a shell 20 mm thick at the wall still stands, and still bears 43 knots. At 10 mm it is using 44% of its strength just to stand in its rigging in a flat calm. Investigators found masts [rotten inside](https://www.pressherald.com/2025/07/31/rockland-schooners-mast-had-rotted-before-fatal-snap-coast-guard-finds/) after two fatal breaks, the schooner *Grace Bailey* in 2023 and the [*Amicitia*](https://onderzoeksraad.nl/en/onderzoek/breakage-of-mast-harlingen/) in 2016. That is the same way round, and not a test: their sizes were not looked up.
 - **ASSUMED:** every size but her half beam, 2.7 m, and half her sail, 95 m2. The timber keeps 0.7 of its strength for knots and grain; half the push comes at the hounds; 400 kg swings there. **Change any of these and the order can change.** Ask her crew for the sizes.
 - **Upright.** The ship is taken not to lean, which is wrong in any wind that matters: the next stage lets her, and the answer changes. She would also have shortened sail long before.
 - **Left out:** flogging, waves, the topmast, stays fore and aft, the bowsprit and the fittings. The *Pride of Baltimore II* lost [both masts in 2005](https://www.yachtingmonthly.com/news/gone-by-the-board-25451) because her bowsprit broke, which this could not show.
@@ -289,15 +289,15 @@ An `Afloat` is a ship by her weight, stiffness, sail and the angle at which the 
 
 | Wind, knots | Lean, degrees | Mast, share of its strength if she stayed upright | Leaning | Mast rotted to a shell of 10 mm, leaning |
 |---|---|---|---|---|
-| 10 | 3 | 16% | 17% | 55% |
-| 20 | 13 | 34% | 38% | 90% |
-| 25 | 20 | 48% | 52% | 115%: breaks |
-| 30 | 28 | 65% | 67% | breaks |
-| 35 | 38 | 86% | 78% | breaks |
-| 38 and up | hatches under | 100% at about 38 | | |
+| 10 | 3 | 12% | 13% | 48% |
+| 20 | 13 | 20% | 22% | 59% |
+| 25 | 20 | 27% | 28% | 67% |
+| 30 | 28 | 34% | 35% | 81% |
+| 35 | 38 | 50% | 43% | 101%: breaks |
+| 38 and up | hatches under | 100% at about 46 | | |
 
-- **A sound mast outlasts the ship.** It never passes about 80% of its strength before her hatches go under, however much or little sail she carries, because what loads the mast is what it takes to lean her. Reefed to half her sail she stands 53 knots, and to a quarter 77.
-- **A rotten one does not.** It breaks in some 22 knots, an ordinary sailing breeze.
+- **A sound mast outlasts the ship.** It has used about 44% of its strength when her hatches go under, however much or little sail she carries, because what loads the mast is what it takes to lean her. Reefed to half her sail she stands 53 knots, and to a quarter 77.
+- **A rotten one barely does not.** With 10 mm of sound wood left it breaks in about 35 knots, just before she would be lost, and any less wood or a sudden gust brings that down. (Before hemp's stretch was measured this said 22.)
 - **Held against a real ship.** The [*Pride of Baltimore II*](https://www.academia.edu/9113461/), a topsail schooner of 186 tons, was measured at sea: her wind in knots, squared, over her lean in degrees came to 23 with nearly all sail set and 28 to 29 with less. This gives 32 for the *Enterprize*. Two different ships, so it shows only that the sort of answer is right; the *Concordia*, below, is a proper test. 28 knots was enough to bring the *Pride* to her greatest righting force; here it takes 38.
 - **ASSUMED:** her metacentric height, 0.9 m, the figure that `research/keel-physics` assumes too; the middle of her sail 7.5 m above the middle of her side; hatches under at 45 degrees; a plain half wave for what rights her; 400 kg aloft; and all the sizes of the stage before. At 0.7 m of metacentric height the 38 knots become 33, and at 1.2 m, 44. Her stability book would settle most of this.
 - **Published:** how the push falls as she leans (Wolfson Unit, wind tunnel), and 1.54 for the side push of the wind, used for the *Pride*.

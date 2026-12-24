@@ -2,7 +2,7 @@
 
 Printed by `programs/figures.cap`; `check.sh` fails if this file and the library differ. Do not edit it by hand.
 
-119 materials: 1216 figures published, 319 ASSUMED, 1046 MISSING.
+119 materials: 1222 figures published, 316 ASSUMED, 1043 MISSING.
 
 ## jarrah, timber
 
@@ -448,15 +448,15 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 ## brick, brittle
 
 - dry, density: 1744 kg/m3; Bompa and Elghazouli 2020, https://doi.org/10.1617/s11527-020-01493-w, a solid fired-clay facing brick (its first part was read, not its results), 17.1 kN/m3
-- dry, stiffness: 11850 MPa; ASSUMED: that of a stronger brick, 44.1 MPa: Strength Parameters of Clay Brick Walls, Materials 2021, https://www.ncbi.nlm.nih.gov/pmc/articles/PMC8585325/ (seen in a search extract)
+- dry, stiffness: 4500 MPa (3000 to 6000); solid bricks of 10 to 15 MPa, 3 to 6 GPa, METU thesis on solid bricks, https://etd.lib.metu.edu.tr/upload/12623079/index.pdf (seen in a search extract); 300 times its strength, which Kaushik, Rai and Jain found for bricks of 16 to 29 MPa, https://www.iitk.ac.in/nicee/RP/2007_Masonry_Properties_ASCE.pdf , gives 3.9
 - dry, Poisson's ratio: 0.11 (ratio); ASSUMED: that of a stronger brick, 44.1 MPa: Strength Parameters of Clay Brick Walls, Materials 2021, https://www.ncbi.nlm.nih.gov/pmc/articles/PMC8585325/ (seen in a search extract)
 - dry, strength in tension: 0.845 MPa (0.39 to 1.3); ASSUMED: 3 to 10% of its crushing strength, as Ancient Clay Bricks: Manufacture and Properties finds of old bricks, https://www.researchgate.net/publication/258419313 (seen in a search extract)
 - dry, strength in compression: 13 MPa; Bompa and Elghazouli 2020, https://doi.org/10.1617/s11527-020-01493-w, a solid fired-clay facing brick (its first part was read, not its results), its nominal class: a soft brick
 - dry, strength in bending: 1.1 MPa (0.5 to 1.7); ASSUMED: 1.29 times its strength in tension, the average found for fired clay brick by a statistical study, https://www.sciencedirect.com/science/article/pii/S0950061823012916 (seen in a search extract)
 - dry, indentation hardness: 39 MPa; ASSUMED: three times the crushing strength: Tabor's rule for metals, doubtful for a porous brittle material
-- dry, fracture toughness: 0.6 MPa root m (0.41 to 0.79); ASSUMED: its stiffness times the energy that cracks it, square root: 60 to 130 N/m for brick of 1.5 to 3.5 MPa in tension (van der Pluijm 1992, in Lourenco 1996, https://www.scribd.com/document/1014873379/1996-Lourenco , seen in a search extract), taken down to this one's 0.4 to 1.3 in proportion
+- dry, fracture toughness: 0.39 MPa root m (0.22 to 0.56); ASSUMED: its stiffness times the energy that cracks it, square root: 60 to 130 N/m for brick of 1.5 to 3.5 MPa in tension (van der Pluijm 1992, in Lourenco 1996, https://www.scribd.com/document/1014873379/1996-Lourenco , seen in a search extract), taken down to this one's 0.4 to 1.3 in proportion
 - dry, thermal expansion: 7.2 millionths per K; Brick Industry Association, Technical Note 3A, brickwork, https://www.gobrick.com/media/file/TN_3A_Brick_Masonry_Material_Properties.pdf (seen in a search extract)
-- dry, thermal conductivity: 0.7 W/m K; ASSUMED: believed to be the figure in Cambridge University Engineering Department, Materials Data Book, which was not opened: to be checked
+- dry, thermal conductivity: 0.565 W/m K (0.47 to 0.66); eleven kinds of historic brick, 1,615 to 1,819 kg/m3, https://journals.uclpress.co.uk/ucloe/article/3582/galley/19069/view/ (seen in a search extract)
 - dry, specific heat: 840 J/kg K; The Engineering ToolBox, specific heats, https://www.engineeringtoolbox.com/specific-heat-capacity-d_391.html and https://www.engineeringtoolbox.com/specific-heat-solids-d_154.html (seen in a search extract)
 - dry, MISSING: strength in shear, stretch at breaking
 
@@ -544,9 +544,9 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 ## hemp rope, fibre
 
 - dry, density: 936.5 kg/m3 (904 to 969); BuyRope, natural hemp rope, https://www.buyrope.co.uk/natural-hemp-coils (seen in a search extract), 6 to 24 mm, on the circle round it
-- dry, stiffness: 704.5833 MPa (469.7222 to 939.4444); ASSUMED: its strength over its stretch, as if it pulled evenly, which rope does not: see rigging.cap
+- dry, stiffness: 1334.5 MPa (1199 to 1470); Abdulla and others 2021, table 3, six pulls of 6 mm hemp rope of three strands plaited, https://pure.manchester.ac.uk/ws/portalfiles/portal/199779180/Abdulla_et_al_Eng_Struct_Oct21.pdf
 - dry, strength in tension: 84.55 MPa (81.3 to 87.8); BuyRope, natural hemp rope, https://www.buyrope.co.uk/natural-hemp-coils (seen in a search extract), 6 to 24 mm, on the circle round it
-- dry, stretch at breaking: 0.135 (ratio) (0.09 to 0.18); ASSUMED: between manila and sisal rope, laid the same way
+- dry, stretch at breaking: 0.066 (ratio) (0.063 to 0.069); Abdulla and others 2021, table 3, six pulls of 6 mm hemp rope of three strands plaited, https://pure.manchester.ac.uk/ws/portalfiles/portal/199779180/Abdulla_et_al_Eng_Struct_Oct21.pdf
 - dry, MISSING: Poisson's ratio, strength in shear, indentation hardness, fracture toughness, thermal expansion, thermal conductivity, specific heat
 
 ## manila rope, fibre
@@ -560,8 +560,9 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 ## canvas, fibre
 
 - dry, density: 700 kg/m3; ASSUMED: cotton at 1,540 kg/m3, a little under half of it thread and the rest air
+- dry, stiffness: 679 MPa (661 to 697); ASSUMED: US Army Technical Report 75-31, cotton duck of 9.85 oz, 1,900 lb an inch along the warp and 1,800 along the fill after a few loadings, https://apps.dtic.mil/sti/tr/pdf/ADA002072.pdf (seen in a search extract), on the thickness it would have at 700 kg/m3
 - dry, strength in tension: 42.5 MPa (34 to 51); ASSUMED: heavy cotton duck, number 2/0: its least strength gripped over an inch, 465 lb, on the thickness its 1,109 g/m2 would have; that way of testing reads high, so down to two thirds of it, Schoffstall and Fisher, Bureau of Standards T264, 1924, https://nvlpubs.nist.gov/nistpubs/nbstechnologic/nbstechnologicpaperT264.pdf, read from a scan
-- dry, MISSING: stiffness, Poisson's ratio, strength in shear, indentation hardness, fracture toughness, stretch at breaking, thermal expansion, thermal conductivity, specific heat
+- dry, MISSING: Poisson's ratio, strength in shear, indentation hardness, fracture toughness, stretch at breaking, thermal expansion, thermal conductivity, specific heat
 
 ## wool, fibre
 
@@ -1930,9 +1931,11 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 ## old brick, brittle
 
 - dry, density: 1650 kg/m3 (1500 to 1800); Ancient Clay Bricks: Manufacture and Properties, 2009, https://www.researchgate.net/publication/258419313 (seen in a search extract)
+- dry, stiffness: 2500 MPa (900 to 4100); historic bricks of Anatolia, 2.9 to 13.3 MPa, by the speed of sound in them, METU thesis, https://etd.lib.metu.edu.tr/upload/12623079/index.pdf
 - dry, strength in compression: 15.75 MPa (1.5 to 30); Ancient Clay Bricks: Manufacture and Properties, 2009, https://www.researchgate.net/publication/258419313 (seen in a search extract), mostly
+- dry, thermal conductivity: 0.565 W/m K (0.47 to 0.66); eleven kinds of historic brick, 1,615 to 1,819 kg/m3, https://journals.uclpress.co.uk/ucloe/article/3582/galley/19069/view/ (seen in a search extract)
 - dry, specific heat: 840 J/kg K; The Engineering ToolBox, specific heats, https://www.engineeringtoolbox.com/specific-heat-capacity-d_391.html and https://www.engineeringtoolbox.com/specific-heat-solids-d_154.html (seen in a search extract), brick
-- dry, MISSING: stiffness, Poisson's ratio, strength in tension, strength in shear, strength in bending, indentation hardness, fracture toughness, stretch at breaking, thermal expansion, thermal conductivity
+- dry, MISSING: Poisson's ratio, strength in tension, strength in shear, strength in bending, indentation hardness, fracture toughness, stretch at breaking, thermal expansion
 
 ## brickwork in cement and lime, brittle
 
