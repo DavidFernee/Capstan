@@ -6,19 +6,19 @@
 //   sofa().of_wood(ash_wood()).covered(hide_cover()).measuring(1800,800,850)
 // Each choice gives a new Wanted and leaves the old one as it was, so one can be the pattern for several. Nothing is made until it is
 // furnished or its piece() is asked for.
-export enum Sort_ { Chair_, Stool_, Bench_, Armchair_, Sofa_, Table_, CoffeeTable_, Desk_, Bookcase_, Drawers_, Sideboard_, Wardrobe_, Bed_ }
-export struct Wanted { Sort_ sort;Style style;Wood wood;Dimensions? size;Covering? cover;int fine;bool full;
-    Wanted copy_(){return new Wanted{sort:self.sort,style:self.style,wood:self.wood,size:self.size,cover:self.cover,fine:self.fine,full:self.full};}
+export enum Sort_ { Chair_, Stool_, Bench_, Armchair_, Sofa_, Table_, CoffeeTable_, Desk_, Bookcase_, Drawers_, Sideboard_, Wardrobe_, Bed_, Period_ }
+export struct Wanted { Sort_ sort;int relic;Style style;Wood wood;Dimensions? size;Covering? cover;int fine;bool full;
+    Wanted copy_(){return new Wanted{sort:self.sort,relic:self.relic,style:self.style,wood:self.wood,size:self.size,cover:self.cover,fine:self.fine,full:self.full};}
     Wanted of_wood(Wood wood){Wanted w=self.copy_();w.wood=wood;return w;}
-    Wanted in_style(Style style){return new Wanted{sort:self.sort,style:style,wood:self.wood,size:self.size,cover:self.cover,fine:self.fine,full:self.full};}
+    Wanted in_style(Style style){return new Wanted{sort:self.sort,relic:self.relic,style:style,wood:self.wood,size:self.size,cover:self.cover,fine:self.fine,full:self.full};}
     Wanted measuring(int wide,int high,int deep){Wanted w=self.copy_();w.size=dimensions(wide,high,deep);return w;}       // mm, over all
     Wanted covered(Covering cover){Wanted w=self.copy_();w.cover=cover;return w;}                                        // seats and beds; others take no notice
-    Wanted cut(int fine){Wanted w=self.copy_();w.fine=fine;return w;}                                                    // FOR_GAMES, FOR_ROOMS or FOR_PHOTOS
+    Wanted cut(int fine){Wanted w=self.copy_();w.fine=fine;return w;}                                                    // FOR_TOWNS, FOR_GAMES, FOR_ROOMS or FOR_PHOTOS
     Wanted filled(){Wanted w=self.copy_();w.full=true;return w;}                                                         // a bookcase, with books in it
     Furnishing piece(){return make(self);}
 }
 impl Furniture<Wanted> for Wanted { Furnishing piece(Wanted self){return make(self);} }
-Wanted wanted(Sort_ sort,Style style,Wood wood){return new Wanted{sort:sort,style:style,wood:wood,size:none,cover:none,fine:FOR_ROOMS,full:false};}
+Wanted wanted(Sort_ sort,Style style,Wood wood){return new Wanted{sort:sort,relic:0,style:style,wood:wood,size:none,cover:none,fine:FOR_ROOMS,full:false};}
 Wanted all_three(Sort_ sort,Dimensions size,Style style,Wood wood){Wanted w=wanted(sort,style,wood);w.size=size;return w;}
 export Wanted chair(){return wanted(Sort_.Chair_,Style.Shaker,white_oak_wood());}  export Wanted chair_of(Dimensions size,Style style,Wood wood){return all_three(Sort_.Chair_,size,style,wood);}
 export Wanted stool(){return wanted(Sort_.Stool_,Style.Windsor,white_oak_wood());}  export Wanted stool_of(Dimensions size,Style style,Wood wood){return all_three(Sort_.Stool_,size,style,wood);}
@@ -35,8 +35,9 @@ export Wanted wardrobe(){return wanted(Sort_.Wardrobe_,Style.Shaker,white_oak_wo
 export Wanted bed(){return wanted(Sort_.Bed_,Style.Shaker,white_oak_wood());}  export Wanted bed_of(Dimensions size,Style style,Wood wood){return all_three(Sort_.Bed_,size,style,wood);}
 // The usual size of each kind, and the least and greatest that can be made.
 export Dimensions usual_size(Sort_ k,Style s){match(k){case Chair_{return usual_chair(s);}case Stool_{return dimensions(360,460,360);}case Bench_{return dimensions(1500,450,350);}case Armchair_{return dimensions(820,840,860);}case Sofa_{return dimensions(2100,820,900);}case Table_{return usual_table(s);}case CoffeeTable_{return dimensions(1200,400,600);}
-    case Desk_{return dimensions(1400,750,680);}case Bookcase_{return dimensions(900,1900,320);}case Drawers_{return dimensions(950,900,480);}case Sideboard_{return dimensions(1800,800,460);}case Wardrobe_{return dimensions(1150,2000,600);}case Bed_{return dimensions(1600,1150,2120);}}}      // the bed: for a queen's mattress
+    case Desk_{return dimensions(1400,750,680);}case Bookcase_{return dimensions(900,1900,320);}case Drawers_{return dimensions(950,900,480);}case Sideboard_{return dimensions(1800,800,460);}case Wardrobe_{return dimensions(1150,2000,600);}case Bed_{return dimensions(1600,1150,2120);}case Period_{return dimensions(0,0,0);}}}      // the bed: for a queen's mattress
 Furnishing make(Wanted w){
+    if(w.sort==Sort_.Period_){return relic_(w);}
     Dimensions size=usual_size(w.sort,w.style);if(let s=w.size){size=s;}Covering cover=wool_cover();if(w.sort==Sort_.Chair_){cover=seat_cover(w.style);}else if(w.sort==Sort_.Armchair_){cover=hide_cover();}else if(w.sort==Sort_.Bed_){cover=linen_cover();}if(let c=w.cover){cover=c;}Style s=w.style;Wood t=w.wood;int f=w.fine;
     match(w.sort){
         case Chair_{return make_chair(size.within(dimensions(360,700,360),dimensions(700,1300,650)),s,t,cover,f);}
@@ -51,6 +52,58 @@ Furnishing make(Wanted w){
         case Drawers_{return make_case(size.within(dimensions(400,450,350),dimensions(1600,1500,650)),s,t,f,0,"chest of drawers");}
         case Sideboard_{return make_case(size.within(dimensions(1000,600,350),dimensions(2600,1100,650)),s,t,f,1,"sideboard");}
         case Wardrobe_{return make_case(size.within(dimensions(700,1500,450),dimensions(2000,2500,750)),s,t,f,2,"wardrobe");}
+        case Period_{return relic_(w);}
         case Bed_{return make_bed(size.within(dimensions(850,760,1900),dimensions(2100,1700,2400)),s,t,cover,f);}
     }
 }
+// EGYPT AND PALESTINE, ABOUT 1917: lib/levant. Style takes no part in these. A size other than the recorded one is held to within a quarter of it, but for a piano, which goes no smaller than hands can play, the bedstead, stretcher, lamp and water-pipe, which were made to one pattern, and
+// lengths: a divan or a bench is made as long as its wall.
+export Wanted bentwood_chair(){return relic_of(0,beech_wood());}
+export Wanted roorkhee_chair(){return relic_of(1,ash_wood());}
+export Wanted inlaid_table(){return relic_of(2,walnut_wood());}
+export Wanted dinner_stool(){return relic_of(3,walnut_wood());}
+export Wanted divan(){return relic_of(4,baltic_pine_wood());}
+export Wanted dowry_chest(){return relic_of(5,walnut_wood());}
+export Wanted quran_stand(){return relic_of(6,walnut_wood());}
+export Wanted straw_stool(){return relic_of(7,beech_wood());}
+export Wanted coffee_house_bench(){return relic_of(8,baltic_pine_wood());}
+export Wanted terrace_table(){return relic_of(9,beech_wood());}
+export Wanted wicker_armchair(){return relic_of(10,beech_wood());}
+export Wanted camp_table(){return relic_of(11,ash_wood());}
+export Wanted trestle_table(){return relic_of(12,baltic_pine_wood());}
+export Wanted camp_bed(){return relic_of(13,ash_wood());}
+export Wanted brazier(){return relic_of(14,beech_wood());}
+export Wanted basin_and_ewer(){return relic_of(15,beech_wood());}
+export Wanted water_jar(){return relic_of(16,beech_wood());}
+export Wanted palm_crate(){return relic_of(17,beech_wood());}
+export Wanted palm_bed(){return relic_of(18,beech_wood());}
+export Wanted lattice_screen(){return relic_of(19,walnut_wood());}
+export Wanted upright_piano(){return relic_of(20,walnut_wood().finished(POLISHED));}
+// The offices, wards, schools and shops: lib/stations.
+export Wanted ottoman_desk(){return relic_of(21,walnut_wood());}
+export Wanted pigeonholes(){return relic_of(22,teak_wood());}
+export Wanted bentwood_armchair(){return relic_of(23,beech_wood());}
+export Wanted iron_bedstead(){return relic_of(24,beech_wood());}
+export Wanted stretcher(){return relic_of(25,ash_wood());}
+export Wanted stretcher_trestle(){return relic_of(26,baltic_pine_wood());}
+export Wanted washstand(){return relic_of(27,beech_wood());}
+export Wanted ammunition_box(){return relic_of(28,baltic_pine_wood());}
+export Wanted hurricane_lamp(){return relic_of(29,beech_wood());}
+export Wanted school_desk(){return relic_of(30,baltic_pine_wood());}
+export Wanted blackboard(){return relic_of(31,baltic_pine_wood());}
+export Wanted shop_counter(){return relic_of(32,baltic_pine_wood());}
+export Wanted grain_sack(){return relic_of(33,beech_wood());}
+// Seen in photographs of the time.
+export Wanted bedside_box(){return relic_of(34,baltic_pine_wood());}
+export Wanted ward_screen(){return relic_of(35,baltic_pine_wood());}
+export Wanted school_form(){return relic_of(36,baltic_pine_wood());}
+export Wanted schoolmasters_table(){return relic_of(37,baltic_pine_wood());}
+export Wanted reed_mat(){return relic_of(38,beech_wood());}
+export Wanted water_pipe(){return relic_of(39,walnut_wood());}
+export Wanted coffee_house_shelves(){return relic_of(40,baltic_pine_wood());}
+export Wanted straw_chair(){return relic_of(41,beech_wood());}
+Wanted relic_of(int which,Wood wood){Wanted w=wanted(Sort_.Period_,Style.Farmhouse,wood);w.relic=which;return w;}
+export Wanted period_piece(int which){int i=m_clamp(which,0,PERIOD_PIECES-1);return relic_of(i,usual_wood_(i));}      // every one, by number
+Wood usual_wood_(int i){if(i==20){return walnut_wood().finished(POLISHED);}if(i==2||i==3||i==5||i==6||i==19||i==21||i==39){return walnut_wood();}if(i==1||i==11||i==13||i==25){return ash_wood();}if(i==22){return teak_wood();}if(i==4||i==8||i==12||i==26||i==28||(i>=30&&i<=32)||(i>=34&&i<=37)||i==40){return baltic_pine_wood();}return beech_wood();}
+Furnishing relic_(Wanted w){Dimensions u=witness(w.relic).size;Dimensions size=u;if(let s=w.size){int far=u.wide*5/4;if(w.relic==4||w.relic==8||w.relic==12||w.relic==19||w.relic==32||w.relic==36||w.relic==38){far=u.wide*2;}Dimensions least=dimensions(u.wide*3/4,u.high*3/4,u.deep*3/4);if(w.relic==20){least=dimensions(1250,1200,650);}Dimensions most=dimensions(far,u.high*5/4,u.deep*5/4);if(w.relic==24||w.relic==25||w.relic==29||w.relic==39){least=u;most=u;}size=s.within(least,most);}
+    Covering cover=canvas_cover();if(w.relic==4){cover=wool_cover().coloured(0x8A4436);}if(w.relic==24){cover=wool_cover().coloured(0x77787A);}if(let c=w.cover){cover=c;}return make_period(w.relic,size,w.wood,cover,w.fine);}
