@@ -29,7 +29,7 @@ A hundred and seventeen: forty-two timbers; twenty metals; stone, brick, mortar,
 
 - **Well sourced:** the timbers' density, bending, stiffness, crushing and hardness, green and dry (but Huon pine green); the four rocks, measured by the US Bureau of Mines, with one standard deviation either side; glass; lead, and most of mild steel, bronze, copper and aluminium; concrete; friction angle and density of most ground; manila and hemp rope.
 - **Guesses put to the test.** Shear and strength across the grain were guessed from density for most timbers. 54 of those guesses have now been replaced by the Wood Handbook's measured figures, and were out by 13% on average in shear, 18% in crushing and 13% in pulling across the grain, 41% at the worst, and not much more often high than low. That is what to expect of the ones that are left.
-- **Pulled along the grain,** clear timber was guessed to bear what it bears bent. The Wood Handbook has 24 species pulled apart green, and the guess was 43% too low for them on average. The library now takes 1.80 times the bending strength, and a range from the least to the most. Leaving each species out in turn, the rule misses it by 18% on average and 47% at the worst; Baltic pine, measured by others, by 9%. This is for clear straight pieces: a knot costs a pulled timber far more than a bent one, and `real_timber` does not allow for that.
+- **Pulled along the grain,** clear timber was guessed to bear what it bears bent. The Wood Handbook has 24 species pulled apart green, and the guess was 43% too low for them on average. The library now takes 1.80 times the bending strength, and a range from the least to the most. Leaving each species out in turn, the rule misses it by 18% on average and 47% at the worst; Baltic pine, measured by others, by 9%. This is for clear straight pieces: for a real board use `real_pulled`, below.
 - **Mostly assumed:** brick but for its density and class, rubber's stiffness, leather but for its strength and stretch, canvas and wool. Canvas now rests on one line of a Bureau of Standards table of 1924.
 - **Mortar and brickwork** have strength only, at six months, from one study. Their density, stiffness and toughness are missing.
 - **One quarry is not another.** The basalt is Dresser basalt at 440 MPa, about as strong as rock gets. Melbourne's bluestone is a separate material here, lighter and weaker. The limestone is Salem, an Indiana building stone.
@@ -139,6 +139,16 @@ For Baltic pine it gives a Brinell number of 21 MPa; 19 is published, with a ran
 - **`pin_bears` was written from memory,** because the copy of it was garbled. It agrees with the European code's form of the same rule in all six ways that a pin can fail.
 - **How long it takes** goes by Fick's law, with one measured speed for a eucalypt under water and one for oak in air. A 3 mm seam between 150 by 45 mm jarrah planks, sawn flat and wetted on one side, shuts in 1.2 days. The planks are nine tenths swollen in 20 days, and take 110 to dry as far in air. The speed really rises with moisture and warmth and differs from timber to timber, so count on a factor of two or three and no better.
 - **Left out:** cupping, caulking, how wet timber creeps and lets go, and rust in the hole.
+
+## Real timber, pulled (`real_pulled` in `lib/force.cap`)
+
+A tie, a rafter's foot or a chair's rail is pulled, and knots and sloping grain cost it more than they cost a beam.
+
+- **Knots** go by 450 spruce boards pulled apart at Zurich: those that take up a quarter of the section leave 57% of the strength, and half of it 33%. A knot at the edge is worse, by as much as the American grading rule has it for beams.
+- **Sloping grain** goes by the Wood Handbook's formula, at the safer end of its range: one in five leaves 39%.
+- **A whole board without a knot** bears 0.7 of what a small clear piece does: ASSUMED, from spruce alone.
+- **Tested against others:** 796 spruce timbers pulled and 696 bent, also in Switzerland. Over knots from a tenth to a half of the section, `real_pulled` is 6 to 20% under what those tests say, which is the safe side.
+- **Carried to other timbers** without a test: nothing was found for hardwoods with knots. It gives an average, not a figure to build by: half of all boards are weaker.
 
 ## Stage 4d: a ruined well (`lib/wells.cap`)
 

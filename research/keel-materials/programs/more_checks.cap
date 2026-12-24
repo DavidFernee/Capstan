@@ -182,6 +182,14 @@ int main(){
     t.close_to(coach_screw_draws(qn(625,1000),qn(12,1000),qn(80,1000)),qn(3195902,100),60,"a 12 mm coach screw, 80 mm, N");
     t.close_to(bolt_across(qn(625,1000),qn(16,1000)),qn(2681031,100000),60,"bearing under a 16 mm bolt across the grain, MPa");
     t.close_to(nail_side(qn(625,1000)),qn(4821972,100000),60,"and under a nail, MPa");
+    // Real boards, pulled.
+    t.close_to(knot_pulled(qn(1,4),Q_ONE,false),qn(574072,1000000),50,"share that knots over a quarter of a board leave it");t.close_to(slope_pulled(q_int(10)),qn(610000,1000000),200,"and grain sloping one in ten, the same as in a beam");t.close_to(slope_pulled(q_int(5)),qn(392141,1000000),200,"and one in five");
+    t.that(knot_pulled(0,Q_ONE,true)==Q_ONE&&knot_pulled(Q_ONE,Q_ONE,false)==0&&slope_pulled(q_int(10000))>qn(999,1000),"no knot and straight grain cost nothing, a knot as wide as the board leaves nothing");
+    int kinder=0;int up_again=0;int before=2*Q_ONE;for(int k=1;k<20;k+=1){int w=qn(k,20);if(knot_pulled(w,Q_ONE,true)>knot_pulled(w,Q_ONE,false)){kinder+=1;}if(knot_pulled(w,Q_ONE,true)>before){up_again+=1;}before=knot_pulled(w,Q_ONE,true);}for(int k=5;k<20;k+=1){if(slope_pulled(q_int(k))>slope_leaves(q_int(k))){kinder+=1;}if(slope_pulled(q_int(k))>slope_pulled(q_int(k+1))){up_again+=1;}}
+    t.that(kinder==0&&up_again==0,"a wider knot, one at the edge, or steeper grain never leaves more, nor grain more than in a beam");
+    // Against others' tests: 796 spruce timbers pulled and 696 bent at Zurich (Steiger and Arnold 2009): on average the one is 1.11 times the other less 13.3 MPa. White spruce, 39 MPa bent green and 68 dry, in boards 150 mm deep. A quarter was allowed before it was run.
+    int worst_off=0;for(int k=1;k<=5;k+=1){int w=qn(15*k,1000);int face=qn(150,1000);int bends=q_mul(q_int(68),real_timber(size_leaves(face),knot_in_timber(w,face,false),Q_ONE));int theirs=q_mul(bends,qn(111,100))-qn(133,10);int mine=real_pulled(q_mul(q_mul(q_int(39),qn(18,10)),qn(113,100)),w,face,false,q_int(1000));int e=off_by(mine,theirs);worst_off=q_max(worst_off,q_abs(e));
+        println($"NOTE: spruce with knots over {k} tenths of it: bends to {q_to(bends,1)} MPa, so by the Zurich tests pulls to {q_to(theirs,1)}; here {q_to(mine,1)}, out by {e/10000}%");}t.that(worst_off<250000,$"real boards pulled agree with 796 others within a quarter: {worst_off/10000}% at the worst");
     // Pulled along the grain: Baltic pine, dry, was measured by others and is not among the species the rule was made from.
     int guess=q_mul(q_mul(qn(462,10),qn(18,10)),qn(113,100));println($"NOTE: Baltic pine pulled dry bore 104 MPa on average (NIBIO); the rule for timbers never pulled gives {q_to(guess,1)}, out by {off_by(guess,q_int(104))/10000}%");
     // Huon pine above the water, against what the ship has for it: 62 MPa.
@@ -215,6 +223,7 @@ int main(){
         if(!sane(nail_parts(a,b))||!sane(head_pulls(a,b))){mad+=1;}
         if(!sane(settles(a,b,c))||!sane(settles_in(a,b,c))||!sane(seam_shuts_in(a,b,c,a,b,c,a))||settles(a,b,c)>Q_ONE){mad+=1;}
         if(!sane(timber_blows(a))||!sane(blows_leave(a))||!sane(quick_strength(a))){mad+=1;}
+        if(!sane(knot_pulled(a,b,true))||!sane(slope_pulled(a))||!sane(real_pulled(a,b,c,false,a))||knot_pulled(a,b,false)>Q_ONE||slope_pulled(a)>Q_ONE+1000){mad+=1;}
         if(!sane(struck_force(a,b,c))||!sane(struck_gives(a,b,c))||!sane(struck_lasts(a,b))||!sane(struck_from_above(a,b,c))||!sane(rope_holds(a,b,c))||!sane(tail_needed(a,b,c))||!sane(sound_runs(a,b))||!sane(rings_at(a,b,s,c,ON_TWO,2))||!sane(taut_rings(a,b,c))||!sane(floats_under(a,b))||!sane(rope_pulls(a,b,c,SISAL_BEND))||!sane(rope_work(a,b,c))||!sane(rope_catches(a,b,c,a,b,c))||!sane(rope_catches(a,b,c,Q_ONE/5,NYLON_BEND,c))||!sane(size_leaves(a))||!sane(slope_leaves(a))||!sane(knot_in_timber(a,b,true))||!sane(one_piece(a,b,k*777-i))||!sane(air_damp(a,b))||!sane(air_damp(a,-b))||(!sane(board_moves(a,b,q_int(12),c))&&!sane(-board_moves(a,b,q_int(12),c)))||!sane(seam_open(a,b,c,0,q_int(30)))||!sane(seam_presses(a,b,c,0,q_int(30),a,b))||!sane(damp_heat(a,b))||!sane(nail_draws(a,b,c))||!sane(drift_draws(a,b,c))||!sane(screw_draws(a,b,c))||!sane(coach_screw_draws(a,b,c))||!sane(nail_side(a))||!sane(bolt_across(a,b))||!sane(pin_bears(a,b,c,a,b,c))||!sane(pin_bears(a,b,a,c,Q_ONE/50,b))||!sane(bolt_bears(gravity_of(a),gravity_of(b),c,c,a,b,true))){mad+=1;}}}}
     t.that(mad==0,"every formula, with every argument from nought to a million, comes back between nought and FULL");
     return t.close();}

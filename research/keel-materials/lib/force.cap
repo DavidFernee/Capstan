@@ -85,3 +85,13 @@ export int timber_blows(int share){return up(q_div(Q_ONE-q_clamp(share,0,Q_ONE),
 export int blows_leave(int used){if(used<=0){return Q_ONE;}if(used>=Q_ONE){return 0;}return q_clamp(Q_ONE+q_mul(BLOW_FALLS,lg(Q_ONE-used)),0,Q_ONE);}
 // QUICK AND SLOW. Timber's strength is what breaks it in some five minutes. Broken in one second it bears a tenth more (the same chapter), and the gain goes with the logarithm of the time: from a hundredth of a second, 1.18, to five minutes, 1.
 export int quick_strength(int seconds){int t=q_clamp(seconds,Q_ONE/100,q_int(300));return Q_ONE+q_mul(4706271,1531097450-lg(t));}
+// REAL TIMBER, PULLED. A knot or sloping grain costs a tie far more than a beam. Every share here is of PULL in stuffs.cap, which is for small clear straight pieces.
+// Knots: 450 boards of Norway spruce, 90 to 230 mm by 45, with 2,577 clusters of knots, pulled apart at Zurich: ln of the strength, MPa, is 2.96 + 0.000085 E - 2.22 t, where t is the share of the section that knots take in any 150 mm
+// (https://www.research-collection.ethz.ch/server/api/core/bitstreams/37a839d0-5b79-4ffa-9ab3-4281a102e647/content ; the copy read had lost the minus sign). They could not say what a knot at the edge costs beyond that: it is taken as knot_in_timber has it for beams.
+export int knot_pulled(int knot,int face,bool at_edge){if(knot<=0){return Q_ONE;}if(knot>=face){return 0;}int s=up(-q_mul(595926712,q_div(knot,face)));if(at_edge){return q_mul(s,knot_in_timber(knot,face,false));}return s;}
+// Slope of one in so many, by the Wood Handbook's form of Hankinson's rule for timber pulled: strength across the grain 0.04 to 0.07 of that along it, here 0.055, and the power 1.5 to 2, here 1.5, the safer end; and never less a loss than slope_leaves has for a beam.
+export int slope_pulled(int one_in){if(one_in<=0){return 14763950;}int n=q_min(one_in,q_int(10000));int l=lg(Q_ONE+q_mul(n,n))/2;int s=up(-3*l/2);int c=up(3*(lg(n)-l)/2);return q_min(q_div(14763950,s+q_mul(14763950,c)),slope_leaves(one_in));}
+// A whole board without a knot bears less than a small clear piece: the rule above, at no knots, against 1.80 times spruce's strength in bending. 0.7: ASSUMED, from that one timber.
+const int WHOLE_BOARD=187904819;
+// What a real board bears when pulled, MPa. pull: PULL for it, as dry or green as it is. one_in: the slope of its grain, 1,000 if straight.
+export int real_pulled(int pull,int knot,int face,bool at_edge,int one_in){return q_mul(q_mul(pull,WHOLE_BOARD),q_min(knot_pulled(knot,face,at_edge),slope_pulled(one_in)));}
