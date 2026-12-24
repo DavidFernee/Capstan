@@ -3191,13 +3191,20 @@ static void test_program_paths_display(void) {
 }
 #endif
 
-int main(void) {
+/* Every test runs in this frame, which at -O2 holds the inlined locals of many tests (over 70 KB on
+   arm64 macOS). It is laid over stack that dyld used before main, so its slots start out holding
+   dyld's words, some pointing into memory that mmap later gives the collector again; main clears
+   that stack first (see main). */
+__attribute__((noinline)) static int run_unit_tests(void) {
     cap_gc_init();
     cap_files = unit_files;
-    /* First, before any other test has run: at -O2 the compiler inlines earlier tests into main,
-       and their dead locals stay in main's frame, which the collector scans as a live frame. A
-       secret given an address one of those stale words points into was kept (CI macOS, train 4).
-       Run first, main's frame holds no pointer into the heap yet. */
+#if defined(__APPLE__)
+    /* The collector scans the main thread's stack only up to the top of main's frame. */
+    volatile char inside = 0;
+    CHECK(cap_gc.main_top != NULL);
+    CHECK((uintptr_t)cap_gc.main_top > (uintptr_t)&inside);
+    CHECK((uintptr_t)cap_gc.main_top <= (uintptr_t)cap_gc.stack_top);
+#endif
     test_gc_large_secret_mapping();
     test_secret_scratch_lifecycle();
     test_siphash_wipe();
@@ -3262,4 +3269,16 @@ int main(void) {
 #endif
     printf("runtime unit tests: %d checks, %d failed\n", checks, failures);
     return failures ? 1 : 0;
+}
+
+/* Zero the stack below main before run_unit_tests' frame is laid over it, so that its slots hold
+   no word from before main that the collector would take for a reference. */
+__attribute__((noinline)) static void clear_stack_below_main(void) {
+    volatile unsigned char below[256 * 1024];
+    for (size_t i = 0; i < sizeof below; i++) below[i] = 0;
+}
+
+int main(void) {
+    clear_stack_below_main();
+    return run_unit_tests();
 }
