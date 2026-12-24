@@ -28,6 +28,9 @@ export void set_up(Soup s,Hull h,int x,int side,P3 from,int r,int tar){
     ball(s,TIMBER,0x1C1512,dead,62,62,38);ball(s,TIMBER,0x1C1512,upper,62,62,38);for(int k=-1;k<=1;k+=1){rope(s,p_add(dead,k*32,0,0),p_add(upper,k*32,0,0),6,0,0x8B7A5E);}
     rope(s,dead,p_add(e,0,-h.bulwark/2,-side*60),11,0,0x17181A);
 }
+// Where shroud i begins above its deadeyes, how many ratlines there is room for, and so where a foot goes.
+export P3 shroud_foot(Hull h,Mast m,int i,int spread,int side){P3 r=rail_at(h,m.x+150+i*spread,side,190);return p_mix(p_add(r,0,260,0),p_add(mast_at(m,m.hounds-60),0,0,side*m.r*8/10),1,18);}
+export int rungs_of(Mast m,int low){return (m.hounds-low)/390;}
 export void shrouds(Soup s,Hull h,Mast m,int count,int spread){
     int tar=0x1D1916;if(h.id==1){tar=TAR;}
     for(int side=-1;side<=1;side+=2){
@@ -49,7 +52,9 @@ export void shrouds(Soup s,Hull h,Mast m,int count,int spread){
         P3 one=p_add(shelf[0],-300,0,0);P3 two=p_add(shelf[count+1],220,0,0);
         List<P3> path=new List<P3>();path.push(one);for(int i=0;i<count+2;i+=1){path.push(shelf[i]);}path.push(two);
         sweep(s,TIMBER,h.paint_wale,path,150,40);
-        int steps=(m.hounds-foot[0].y)/390;
+        int steps=rungs_of(m,foot[0].y);
+        // A sheer pole across the upper deadeyes, and a step below it between the lanyards: the way up from the rail.
+        if(h.id==1){P3 a=p_mix(foot[0],top,1,200);P3 b=p_mix(foot[count-1],top,1,200);tube(s,TIMBER,0x3A2418,p_add(a,-90,0,side*24),p_add(b,90,0,side*24),20,20,8,true);for(int k=0;k<count-1;k+=1){rope(s,p_mix(foot[k],top,-1,steps),p_mix(foot[k+1],top,-1,steps),9,10,tar);}}
         for(int i=1;i<steps-1;i+=1){
             for(int k=0;k<count-1;k+=1){rope(s,p_mix(foot[k],p_add(top,0,0,0),i,steps),p_mix(foot[k+1],p_add(top,0,0,0),i,steps),7,25,tar);}
         }

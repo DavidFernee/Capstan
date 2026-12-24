@@ -6,7 +6,7 @@ export const int FIRST_PART=83;                 // FIRST_GUEST+GUESTS*2
 export int stage_count(){return FIRST_PART+HOISTS*2+1;}
 export string stage_name(int i){
     if(i==0){return "bay";}if(i==1){return "docks";}if(i==2){return "gem";}if(i==3){return "westgate";}if(i==4){return "almarest";}if(i==5){return "hullrig";}
-    if(i>6&&i<12){return "";}if(i<13){return $"set{i-6}";}if(i==13){return "run6";}if(i==14){return "tiller";}if(i==15){return "fender";}if(i==16){return "board";}if(i==17){return "strand";}
+    if(i>6&&i<10){return $"part{LOOSED+i-7}";}if(i>9&&i<12){return "";}if(i<13){return $"set{i-6}";}if(i==13){return "run6";}if(i==14){return "tiller";}if(i==15){return "fender";}if(i==16){return "board";}if(i==17){return "strand";}
     if(i<26){return $"crew{i-18}";}if(i==26){return "dolphin";}if(i==27){return "albatross";}if(i<31){return $"splash{i-28}";}if(i==31){return "port";}if(i==32){return "eye";}if(i<36){return $"set{i-26}";}if(i==36){return "fast";}if(i==37){return "boxship";}if(i==38){return "tug";}if(i<51){return $"spray{i-39}";}if(i<54){return $"stones{i-51}";}
     if(i>=FIRST_PART&&i<=FIRST_PART+HOISTS*2){return $"part{i-FIRST_PART}";}if(i==LADY){return "ladycutler";}if(i<FIRST_GUEST+GUESTS){return $"guest{i-FIRST_GUEST}";}if(i<FIRST_GUEST+GUESTS*2&&guest_wears(i-FIRST_GUEST-GUESTS).style==DRESS){return $"skirt{i-FIRST_GUEST-GUESTS}";}return "";
 }
@@ -32,10 +32,10 @@ export void eye_(Stage s,int k,int f,int o,int u){ // f ahead, o to starboard, u
     int c=s.ahead_n;int n=s.ahead_e;s.f[k]=s.x+(f*n+o*c)/16384;s.f[k+1]=u;s.f[k+2]=s.z+(-f*c+o*n)/16384;
 }
 export void shore_(Stage s,int k,int which,int along,int out_,int up){P3 p=berth_point(which,along,out_,up);s.f[k]=p.x;s.f[k+1]=p.y;s.f[k+2]=p.z;}
-// Cameras: 0 round the ship, 1 on the quay, 2 at the helm, 3 foredeck, 4 aloft, 5 a boat alongside, 6 along the fenders, 7 the waist, 8 high above, 9 across to Lady Cutler from the deck, 10 a boat beside her.
+// Cameras: 11 the fore shrouds, 12 the topsail yard, 0 round the ship, 1 on the quay, 2 at the helm, 3 foredeck, 4 aloft, 5 a boat alongside, 6 along the fenders, 7 the waist, 8 high above, 9 across to Lady Cutler from the deck, 10 a boat beside her.
 export int director(Voyage v){
     int t=v.time;int b=v.berth_at;
-    if(t<130){return 1;}if(t<330){return 6;}if(t<560){return 3;}if(t<960){return 1;}if(t<GO+300){return 5;}if(t<GO+700){return 2;}if(t<v.set_at){return 0;}if(t<v.set_at+550){return 3;}
+    if(t<130){return 1;}if(t<330){return 6;}if(t<560){return 3;}if(t<960){return 1;}if(t<GO+300){return 5;}if(t<GO+700){return 2;}int up=aloft_clock(v,t*10);if(up>=0){if(up<1900||up>ALOFT_LONG-1700){return 11;}return 12;}if(t<v.set_at){return 0;}if(t<v.set_at+550){return 3;}
     if(t<ABEAM-330){return 5;}if(t<ABEAM+230){return 9;}if(t<ABEAM+520){return 10;}if(t<v.more_at-900){return 5;}if(t<v.more_at){return 2;}if(t<v.more_at+500){return 3;}if(t<v.more_at+1400){return 7;}if(t<v.more_at+2200){return 0;}
     if(t<v.hand_at){int k=((t-v.more_at)/1300)%5;if(k==0){return 0;}if(k==1){return 4;}if(k==2){return 5;}if(k==3){return 2;}return 8;}
     if(t<v.hand_at+800){return 7;}if(t<v.hand_at+1500){return 0;}if(t<v.hand_at+2300){return 3;}if(t<v.rig_at){return 5;}if(t<v.rig_at+300){return 7;}if(t<b-1500){return 5;}if(t<b-860){return 2;}if(t<b-330){return 8;}if(t<b-60){return 1;}if(t<b+200){return 6;}if(t<b+400){return 1;}if(t<b+560){return 3;}if(t<b+760){return 6;}return 1;
@@ -56,10 +56,10 @@ void the_party(Voyage v,Stage s,int now){
 }
 // While sails go up or come down each is drawn by itself, and the lines that hold them.
 void line_aboard(Stage s,P3 a,P3 b){draw_(s,17,b.x,b.y,b.z,a.x,6,a.y,a.z);}
-bool under_way_(Voyage v,int c){int up=0;int down=0;for(int i=TOPSAIL;i<=FORESAIL;i+=1){int h=hoisted(v,i,c);if(h<1000){down+=1;}if(h>0){up+=1;}}return up>0&&down>0;}
+bool under_way_(Voyage v,int c){if(cast_off(v,c)>0){return true;}int up=0;int down=0;for(int i=TOPSAIL;i<=FORESAIL;i+=1){int h=hoisted(v,i,c);if(h<1000){down+=1;}if(h>0){up+=1;}}return up>0&&down>0;}
 void canvas(Stage s,Voyage v,int c){
     draw_(s,FIRST_PART+STILL,0,0,0,0,3,0,0);
-    for(int i=TOPSAIL;i<=FORESAIL;i+=1){int h=hoisted(v,i,c);if(h==0){draw_(s,FIRST_PART+i,0,0,0,0,3,0,0);continue;}Rise r=rise(v,i,c);draw_(s,FIRST_PART+HOISTS+i,r.pivot,r.swing,r.steep*1024+r.droop,r.slope,5,r.down,r.foot*200+r.head);}
+    for(int i=TOPSAIL;i<=FORESAIL;i+=1){int h=hoisted(v,i,c);if(h==0){int off=cast_off(v,c);int p=FIRST_PART+i;if(i==TOPSAIL&&off>0){p=6+off;}draw_(s,p,0,0,0,0,3,0,0);continue;}Rise r=rise(v,i,c);draw_(s,FIRST_PART+HOISTS+i,r.pivot,r.swing,r.steep*1024+r.droop,r.slope,5,r.down,r.foot*200+r.head);}
     List<P3> l=new List<P3>();int n=lines_of(v,l,c);for(int i=0;i<n;i+=1){line_aboard(s,l[i*2],l[i*2+1]);}
 }
 // The fender boards on their shrouds, or let down from them, and the loose fender by the stern.
@@ -96,6 +96,8 @@ export void compose(Voyage v,Stage s,int centi,int cam,int az,int el,int far,int
     else if(k==9||k==10){Party q=v.party;int w=t*10+c;P3 l=p3(lady_at(q,w,0),0,-lady_at(q,w,1));int y=lady_yaw(q,w);
         if(k==9){eye_(s,0,-1200,1350,4250);P3 a=aboard_lady(l,y,-6000,4600,0);s.f[3]=a.x;s.f[4]=a.y;s.f[5]=a.z;wide=700;}
         else{P3 a=aboard_lady(l,y,27000,5700,9500);P3 b=aboard_lady(l,y,14500,4300,700);s.f[0]=a.x;s.f[1]=a.y;s.f[2]=a.z;s.f[3]=b.x;s.f[4]=b.y;s.f[5]=b.z;wide=760;}}
+    else if(k==11){eye_(s,0,-1800,9000,6900);eye_(s,3,3950,700,7300);wide=860;}   // the fore shrouds, and whoever is on them
+    else if(k==12){eye_(s,0,900,2100,14100);eye_(s,3,4200,-100,11450);wide=1060;}   // from the main topmast, down at the topsail yard
     else{eye_(s,0,-52000,26000,46000);eye_(s,3,26000,-3000,2000);wide=850;}
     if(fov>0){wide=fov;}s.f[6]=wide;pointed(s,fine);
     // Late afternoon in late December: sun due west and 38 degrees up. Light northerly.
@@ -124,7 +126,7 @@ export void compose(Voyage v,Stage s,int centi,int cam,int az,int el,int far,int
     the_party(v,s,now);
     for(int i=0;i<voyage_crew(v)&&s.poses<MOST_POSES;i+=1){
         if(voyage_hand(v,i,c,0)==0){continue;}if(k==2&&i==0){continue;}
-        int kind=voyage_hand(v,i,c,7);int grip=110;if(kind==HAUL||kind==HEAVE||kind==RING){grip=1000;}else if(kind==HELM||kind==REEF||kind==FAST){grip=560;}else if(kind==TEND){grip=360;}
+        int kind=voyage_hand(v,i,c,7);int grip=110;if(kind==HAUL||kind==HEAVE||kind==RING){grip=1000;}else if(kind==HELM||kind==REEF||kind==FAST){grip=560;}else if(kind==TEND){grip=360;}else if(kind==CLIMB){grip=820;}
         List<P3> fall=new List<P3>();if(s.draws<62&&fall_of(v,i,kind,c,fall)){for(int q=0;q<fall.len();q+=2){line_aboard(s,fall[q],fall[q+1]);}}
         carry(s,carried_by(v.joint,i*54,grip,wave(now,390+i*7,i*700)/16,v.moods[i].face(kind,now,in_the_sun(s,v,i,c))));int way=0;if(voyage_hand(v,i,c,5)==1){way=3;}
         draw_(s,18+voyage_hand(v,i,c,6),voyage_hand(v,i,c,1),voyage_hand(v,i,c,2),voyage_hand(v,i,c,3),voyage_hand(v,i,c,4),way+(s.poses<<16),0,0);

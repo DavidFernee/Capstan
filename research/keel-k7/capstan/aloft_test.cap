@@ -1,0 +1,19 @@
+// Both climbs, a tenth of a second at a time: on the ratlines a foot and a hand never move at once with their fellows, no limb is asked to
+// reach further than it is long, and nobody is on the yard while it goes up or comes down.
+int stir(P3 a,P3 b){return m_len(p_sub(a,b));}
+int main(){
+    Voyage v=voyage_new();int end=stowing_at(v)+ALOFT_LONG/10+30;int feet=0;int hands=0;int seen=0;int late=0;int leg=0;int jump=0;P3 was=p3(0,0,0);int off=0;int most=0;
+    for(int t=0;t<end;t+=1){
+        voyage_tick(v);int T=v.time*10;int n=cast_off(v,0);most=m_max(most,n);if(m_abs(n-off)>1){println($"FAIL: {off} gaskets off, then {n}, at {v.time}");return 1;}off=n;
+        bool up=false;for(int who=2;who<4;who+=1){
+            if(!up_there(v,who,T)){continue;}up=true;int w=aloft_clock(v,T);
+            for(int q=0;q<10;q+=2){int g=m_clamp(w+q,0,ALOFT_LONG-4);Hold a=holding_on(v.ratlines,who-2,g,T,stowing(v,T),v.step_up);Hold b=holding_on(v.ratlines,who-2,g+4,T,stowing(v,T),v.step_up);
+                int k=m_min(g,ALOFT_LONG-g-4);if(who==3){k-=BEHIND;}if(k>430&&k<1750){seen+=1;feet=m_max(feet,m_min(stir(a.foot_l,b.foot_l),stir(a.foot_r,b.foot_r)));hands=m_max(hands,m_min(stir(a.left,b.left),stir(a.right,b.right)));}
+                leg=m_max(leg,m_max(stir(a.hip,a.foot_l),stir(a.hip,a.foot_r)));}
+        }
+        if(up&&(hoisted(v,TOPSAIL,0)>0)){late+=1;}
+        P3 now=p3(voyage_hand(v,2,0,1),voyage_hand(v,2,0,2),voyage_hand(v,2,0,3));if(t>0){jump=m_max(jump,m_len(p_sub(now,was)));}was=now;
+    }
+    println($"on the ratlines {seen}; slower foot {feet} mm, slower hand {hands} mm in a twenty-fifth of a second; longest leg {leg}; furthest in a tenth {jump}; gaskets {most}");
+    if(seen<1000||feet>4||hands>4||late>0||leg>900||jump>260||most!=3){println($"FAIL {late}");return 1;}println("PASS: aloft");return 0;
+}

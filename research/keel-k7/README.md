@@ -206,6 +206,7 @@ python3 research/keel-k7/tests/test_reach.py   # no arm does what an arm cannot
 python3 research/keel-k7/tests/test_someone.py # people from words and measurements
 python3 research/keel-k7/tests/test_grown.py   # everybody is a grown adult, and clothed
 python3 research/keel-k7/tests/test_feelings.py # spirits, faces, and the voyage with its memory cleared as a page clears it
+python3 research/keel-k7/tests/test_aloft.py   # one hand for the ship: two of the crew on the ratlines and the topsail yard
 cc -O2 -Iresearch/keel-k7/web/shim -Iresearch/keel-k7/build -o clearance research/keel-k7/tests/clearance.c -lm && ./clearance  # after build_game.sh; tests/moored.c and tests/ladycutler.c the same way
 python3 research/keel-k7/tests/test_people.py  # bones, builds and random_person()
 python3 research/keel-k7/tests/test_gpu.py    # drawing from Capstan alone; the picture needs virgl_test_server
@@ -225,6 +226,7 @@ To play, run `cd research/keel-k7/build/web && python3 -m http.server`, then ope
 | Bodies (`tests/test_anatomy.py`) | Three hundred measured as a survey measures, heads included: every mean from 4.5% under to 5.5% over ANSUR II's (and NIOSH's for the neck) |
 | Joints (`tests/test_reach.py`) | However far they are asked to reach, shoulders and elbows stay inside what a healthy adult's can do |
 | Clothes (`tests/test_covered.py`) | No skin in front of the cloth over it, for every guest, on the dance floor |
+| Aloft (`tests/test_aloft.py`) | On the ratlines a hand and a foot are fast at every moment; no leg is asked to be longer than it is; nobody is on the topsail yard while it is hoisted or lowered |
 | Who may be made (`tests/test_grown.py`) | Nobody under eighteen from 941 ages asked for; the compiler refuses three ways round it; the figure for looking at anatomy is covered |
 | People by measurement (`tests/test_someone.py`) | Within 2 cm and 1.5 kg of what was asked for, or refused |
 | Capstan-only drawing (`tests/test_gpu.py`) | Shader text identical in the native and C builds; floats right to 1 part in 2 million; bones at rest leave a person unmoved; one frame drawn twice the same to the byte (skipped without `virgl_test_server`) |
