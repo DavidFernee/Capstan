@@ -199,9 +199,11 @@ the shoulder. One sign, and the comment that had licensed it.
 
 The right way round, the contact point holds 6 mm off where it rested at every angle from 20 to 140 degrees instead of
 −15, and that 6 mm is the contact sliding round the trochlea rather than anything parting. The bones were right all
-along; the direction was not, and a limit recorded against the wrong cause hid it for a while. There is now a test that
-a bent elbow reaches forward and a bent knee reaches back, measured against the breastbone so that no sign convention
-can satisfy it.
+along; the direction was not, and a limit recorded against the wrong cause hid it for a while. Nothing had tested which way a joint goes, which is how the sign survived, so the
+test now covers all five rather than the two that happened to be in question: the hip and the shoulder carry their
+limbs forward, the knee carries the shin back, the elbow carries the forearm forward, the ankle lifts the toes, and
+every one of them raises what it carries. Front is read off the breastbone's own position in the built body, so no
+change of sign convention can satisfy the test instead of the anatomy.
 
 ## Bodies, and why there is no sex in this library
 
