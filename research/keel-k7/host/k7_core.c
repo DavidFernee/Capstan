@@ -27,7 +27,7 @@ enum{P_SKYBAKE,P_OCEAN,P_MESH,P_DEPTH,P_AO,P_SKY,P_WATER,P_DOWN,P_POST,P_LAY,P_N
 #define NW 64
 static const float CASC[4]={113.f,29.f,6.7f,1.63f};
 typedef struct{float vp[16],svp[16],svp2[16],eye[4],fwd[4],right[4],up[4],sun[4],suncol[4],water[4],ship[4],hull[4],cfg[4],res[4],casc[4],ship2[4],hull2[4],clip[4];}ubo_t;
-typedef struct{int used,lost,tier,present,profile,sw,sh;uint32_t epoch;
+typedef struct{int used,lost,tier,phone,present,profile,sw,sh;uint32_t epoch;
     GLuint prog[P_N],ubo,noise,sky,skyfb,shadow,shadowfb,shadow2,shadow2fb,od,os,ofb[4],gvao,gvbo,gibo,evao;int gcount;
     int skyw,skyh,shadown;int32_t skykey[12];int skyvalid;
     float app[3];int32_t wavekey[2];float wave[4][NW][4];float omega[4][NW];int wavevalid;
@@ -92,19 +92,19 @@ static GLuint make_noise(void){
 }
 int k7_dev_open(int tier,int present){
     if(D.used)return K7_E_BUSY;
-    uint32_t ep=D.epoch+1;memset(&D,0,sizeof D);D.epoch=ep;S.epoch=ep;D.used=1;D.tier=tier;D.present=present;err[0]=0;
+    uint32_t ep=D.epoch+1;memset(&D,0,sizeof D);D.epoch=ep;S.epoch=ep;D.used=1;D.tier=tier==1;D.phone=tier==2; /* 0 plain, 1 full, 2 plain and spare: a telephone */D.present=present;err[0]=0;
     while(glGetError()!=GL_NO_ERROR&&glGetError()!=0x0507){}
     static const char*const vf[P_N][2]={{SH_FULL_VERT,SH_SKYBAKE},{SH_FULL_VERT,SH_OCEAN},{SH_MESH_VERT,SH_MESH},{SH_MESH_VERT,SH_DEPTH},{SH_FULL_VERT,SH_AO},{SH_FULL_VERT,SH_SKY},{SH_WATER_VERT,SH_WATER},{SH_FULL_VERT,SH_DOWN},{SH_FULL_VERT,SH_POST},{SH_MESH_VERT,SH_DEPTH}};
     for(int i=0;i<P_N;i++)if(!(D.prog[i]=link(vf[i][0],vf[i][1],i==P_LAY?"#define SOLID\n":""))){char e[900];snprintf(e,sizeof e,"program %d: %.880s",i,err);memcpy(err,e,sizeof e);k7_dev_close();return K7_E_DEVICE;}
     glGenBuffers(1,&D.ubo);glBindBuffer(GL_UNIFORM_BUFFER,D.ubo);glBufferData(GL_UNIFORM_BUFFER,sizeof(ubo_t),NULL,GL_DYNAMIC_DRAW);glBindBufferBase(GL_UNIFORM_BUFFER,0,D.ubo);
     glGenVertexArrays(1,&D.evao);D.noise=make_noise();
-    D.skyw=tier?4096:3072;D.skyh=tier?1280:896;D.shadown=tier?4096:2048;
+    D.skyw=D.tier?4096:D.phone?2048:3072;D.skyh=D.tier?1280:D.phone?640:896;D.shadown=D.tier?4096:2048;
     int lv=1;while((D.skyw>>lv)>0)lv++;
     D.sky=tex2d(GL_RGBA16F,D.skyw,D.skyh,lv,GL_LINEAR_MIPMAP_LINEAR,GL_LINEAR,GL_REPEAT,GL_CLAMP_TO_EDGE);D.skyfb=fbtex(D.sky,GL_COLOR_ATTACHMENT0,-1);int ok=fbok("sky");
     D.shadow=tex2d(GL_DEPTH_COMPONENT24,D.shadown,D.shadown,1,GL_LINEAR,GL_LINEAR,GL_CLAMP_TO_EDGE,GL_CLAMP_TO_EDGE);
     glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_COMPARE_MODE,GL_COMPARE_REF_TO_TEXTURE);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_COMPARE_FUNC,GL_LEQUAL);
     D.shadowfb=fbtex(D.shadow,GL_DEPTH_ATTACHMENT,-1);GLenum none=GL_NONE;glDrawBuffers(1,&none);ok=ok&&fbok("shadow");
-    D.shadow2=tex2d(GL_DEPTH_COMPONENT24,D.shadown,D.shadown,1,GL_LINEAR,GL_LINEAR,GL_CLAMP_TO_EDGE,GL_CLAMP_TO_EDGE);
+    D.shadow2=tex2d(GL_DEPTH_COMPONENT24,D.phone?16:D.shadown,D.phone?16:D.shadown,1,GL_LINEAR,GL_LINEAR,GL_CLAMP_TO_EDGE,GL_CLAMP_TO_EDGE);
     glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_COMPARE_MODE,GL_COMPARE_REF_TO_TEXTURE);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_COMPARE_FUNC,GL_LEQUAL);
     D.shadow2fb=fbtex(D.shadow2,GL_DEPTH_ATTACHMENT,-1);glDrawBuffers(1,&none);ok=ok&&fbok("wide shadow");
     GLuint*oa[2]={&D.od,&D.os};
@@ -114,7 +114,7 @@ int k7_dev_open(int tier,int present){
     for(int i=0;i<4;i++){D.ofb[i]=fbtex(D.od,GL_COLOR_ATTACHMENT0,i);glFramebufferTextureLayer(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT1,D.os,0,i);
         GLenum b[2]={GL_COLOR_ATTACHMENT0,GL_COLOR_ATTACHMENT1};glDrawBuffers(2,b);ok=ok&&fbok("ocean");}
     /* Water grid, fixed for the life of the device. */
-    int gx=tier?320:240,gy=tier?300:200;float*g=malloc((size_t)(gx+1)*(gy+1)*8);uint32_t*x=malloc((size_t)gx*gy*24);
+    int gx=D.tier?320:D.phone?150:240,gy=D.tier?300:D.phone?130:200;float*g=malloc((size_t)(gx+1)*(gy+1)*8);uint32_t*x=malloc((size_t)gx*gy*24);
     if(!g||!x){free(g);free(x);k7_dev_close();return K7_E_DEVICE;}
     int n=0;for(int j=0;j<=gy;j++)for(int i=0;i<=gx;i++){g[n++]=2.f*i/gx-1;g[n++]=(float)j/gy;}
     n=0;for(int j=0;j<gy;j++)for(int i=0;i<gx;i++){uint32_t a=(uint32_t)(j*(gx+1)+i),b=a+1,c=a+gx+1,d=c+1;x[n++]=a;x[n++]=b;x[n++]=d;x[n++]=a;x[n++]=d;x[n++]=c;}
@@ -315,12 +315,14 @@ int k7_submit(int s,const k7_frame*f,uint64_t*fence,k7_timing*tm){
     mark(tm,1,&at);
     /* ---- shadow ---- */
     tex(1,GL_TEXTURE_2D,0);glBindFramebuffer(GL_FRAMEBUFFER,D.shadowfb);glViewport(0,0,D.shadown,D.shadown);glClearDepthf(1);glClear(GL_DEPTH_BUFFER_BIT);glEnable(GL_DEPTH_TEST);glDepthFunc(GL_LEQUAL);
-    glEnable(GL_POLYGON_OFFSET_FILL);glPolygonOffset(1.6f,2.f);draw_all(D.prog[P_LAY],SOLID,in,f->ndraw,2,u.svp,tm);draw_all(D.prog[P_DEPTH],CUT,in,f->ndraw,2,u.svp,tm);tex(12,GL_TEXTURE_2D,0);glBindFramebuffer(GL_FRAMEBUFFER,D.shadow2fb);glClear(GL_DEPTH_BUFFER_BIT);draw_all(D.prog[P_LAY],SOLID,in,f->ndraw,4,u.svp2,tm);draw_all(D.prog[P_DEPTH],CUT,in,f->ndraw,4,u.svp2,tm);
+    glEnable(GL_POLYGON_OFFSET_FILL);glPolygonOffset(1.6f,2.f);draw_all(D.prog[P_LAY],SOLID,in,f->ndraw,2,u.svp,tm);draw_all(D.prog[P_DEPTH],CUT,in,f->ndraw,2,u.svp,tm);tex(12,GL_TEXTURE_2D,0);glBindFramebuffer(GL_FRAMEBUFFER,D.shadow2fb);glClear(GL_DEPTH_BUFFER_BIT);
+    /* A telephone goes without the shadows of far buildings, and its water mirrors the sky alone. */
+    if(!D.phone){draw_all(D.prog[P_LAY],SOLID,in,f->ndraw,4,u.svp2,tm);draw_all(D.prog[P_DEPTH],CUT,in,f->ndraw,4,u.svp2,tm);}
     glDisable(GL_POLYGON_OFFSET_FILL);tex(1,GL_TEXTURE_2D,D.shadow);tex(12,GL_TEXTURE_2D,D.shadow2);
     mark(tm,2,&at);
     /* ---- mirrored view for the water ---- */
     tex(0,GL_TEXTURE_2D,D.sky);tex(4,GL_TEXTURE_2D,0);glBindFramebuffer(GL_FRAMEBUFFER,t->rfb);glViewport(0,0,t->rw,t->rh);glClearColor(0,0,0,0);glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
-    {float my[16]={1,0,0,0,0,-1,0,0,0,0,1,0,0,0,0,1},rv[16];mul(rv,u.vp,my);draw_all(D.prog[P_MESH],ALL,in,f->ndraw,1,rv,tm);};tex(4,GL_TEXTURE_2D,t->rcol);
+    if(!D.phone){float my[16]={1,0,0,0,0,-1,0,0,0,0,1,0,0,0,0,1},rv[16];mul(rv,u.vp,my);draw_all(D.prog[P_MESH],ALL,in,f->ndraw,1,rv,tm);};tex(4,GL_TEXTURE_2D,t->rcol);
     mark(tm,3,&at);
     /* ---- depth and ambient occlusion ---- */
     tex(7,GL_TEXTURE_2D,0);tex(5,GL_TEXTURE_2D,0);glBindFramebuffer(GL_FRAMEBUFFER,t->preb);glViewport(0,0,(GLsizei)t->w,(GLsizei)t->h);glClear(GL_DEPTH_BUFFER_BIT);draw_all(D.prog[P_LAY],SOLID,in,f->ndraw,3,u.vp,tm);draw_all(D.prog[P_DEPTH],CUT,in,f->ndraw,3,u.vp,tm);

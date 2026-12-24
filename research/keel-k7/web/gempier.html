@@ -50,13 +50,16 @@ button:active,button[aria-pressed=true]{background:var(--varnish);color:#fff}:fo
 <script>
 {
 const $=i=>document.getElementById(i),cv=$('gl');
-const PACK=['bay','docks','gem','westgate','almarest','hullrig','set0','','','','','','set6','run6','tiller','fender','board','strand','crew0','crew1','crew2','crew3','crew4','crew5','crew6','crew7','dolphin','albatross','splash0','splash1','splash2','port','eye','set7','set8','set9','fast','boxship','tug',...Array.from({length:12},(_,i)=>'spray'+i),'stones0','stones1','stones2','ladycutler',...Array.from({length:14},(_,i)=>'guest'+i),...Array.from({length:14},(_,i)=>[1,2,4,6,8,10,11,12,13].includes(i)?'skirt'+i:''),...Array.from({length:11},(_,i)=>'part'+i)];
+const PHONE=/iPhone|iPod|Android.*Mobile/.test(navigator.userAgent)||(navigator.maxTouchPoints>1&&Math.min(screen.width,screen.height)<500);
+// These come in fewer triangles for a telephone, and Lady Cutler sails without her guests there.
+const LIGHT=/^(bay|docks|gem|westgate|almarest|hullrig|port|fast|boxship|tug|ladycutler|set[06789]|run6|stones[012]|crew[0-7])$/;
+const PACK=['bay','docks','gem','westgate','almarest','hullrig','set0','','','','','','set6','run6','tiller','fender','board','strand','crew0','crew1','crew2','crew3','crew4','crew5','crew6','crew7','dolphin','albatross','splash0','splash1','splash2','port','eye','set7','set8','set9','fast','boxship','tug',...Array.from({length:12},(_,i)=>'spray'+i),'stones0','stones1','stones2','ladycutler',...Array.from({length:14},(_,i)=>'guest'+i),...Array.from({length:14},(_,i)=>[1,2,4,6,8,10,11,12,13].includes(i)?'skirt'+i:''),...Array.from({length:11},(_,i)=>'part'+i)].map(n=>PHONE&&/^(guest|skirt)/.test(n)?'':n);
 // What is not in sight as she lets go comes in while the page runs; until it has, it is left out of the picture.
 const LATER=/^(ladycutler|guest|skirt|stones|spray)/;
 const CAM=['round the ship','on the quay','at the helm','foredeck','aloft','from a boat','along the fenders','the waist','high above'],ENG=['Stopped','Dead slow ahead','Slow ahead','Half ahead','Slow astern'];
 let M,H=[],raw={},play=false,ready=false,acc=0,last=0,rate=1,cam=-1,orbit={a:235,e:5.5,r:42000},eased={...orbit},shot=-1,held=-99,W=0,Hh=0,tier=1,clock=0,said='',coast=[],film=false,T={},legs=[],beacons=[],track=[];
 const R=i=>M._v_read(i),say=(b,t)=>{const s=b+'|'+t;if(s!==said){said=s;const e=$('say');e.textContent='';if(b){const q=document.createElement('b');q.textContent=b;e.append(q)}e.append(t)}};
-async function load(n){if(!n)return;const r=await fetch(n+'.k7.txt',{cache:'no-cache'});if(!r.ok)throw Error(n+' is missing');const bin=Uint8Array.from(atob((await r.text()).trim()),c=>c.charCodeAt(0));
+async function load(n){if(!n)return;const r=await fetch((PHONE&&LIGHT.test(n)?'s_':'')+n+'.k7.txt',{cache:'no-cache'});if(!r.ok)throw Error(n+' is missing');const bin=Uint8Array.from(atob((await r.text()).trim()),c=>c.charCodeAt(0));
   raw[n]=new Uint8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer())}
 function upload(n,i){if(!n||!raw[n])return;const b=raw[n],p=M._malloc(b.length);M.HEAPU8.set(b,p);H[i]=M._w_pack(p,b.length);M._free(p);if(!H[i])throw Error(n+' was refused');if(PHONE)delete raw[n]}
 // A browser's graphics can have stopped, for this page or for all of them: a context is given, and is lost already. It may come back.
@@ -73,8 +76,7 @@ async function few(list,most,f){const q=[...list];await Promise.all(Array.from({
 // time and seldom, so that no step is seen. A step up that proves too much is taken back, and the next is waited for longer.
 let detail=.85,cutting=false,pace=.0167,owed=0,mean=.0167,changed=0,rose=-99,patience=10,SW=0,SH=0;
 // A telephone has a small screen, little memory and a battery: fewer pixels, smaller maps, plainer shading, and nothing kept twice.
-const PHONE=/iPhone|iPod|Android.*Mobile/.test(navigator.userAgent)||(navigator.maxTouchPoints>1&&Math.min(screen.width,screen.height)<500);
-function size(){const k=Math.min(devicePixelRatio||1,2),w0=innerWidth,h0=innerHeight,cap=film?1:Math.min(1,Math.sqrt((tier?PHONE?9e5:2.8e6:2.2e5)/(w0*h0*k*k))),q=film||!tier?1:detail,
+function size(){const k=Math.min(devicePixelRatio||1,2),w0=innerWidth,h0=innerHeight,cap=film?1:Math.min(1,Math.sqrt((tier?PHONE?6e5:2.8e6:2.2e5)/(w0*h0*k*k))),q=film||!tier?1:detail,
   sw=Math.max(16,Math.round(w0*k*cap)),sh=Math.max(16,Math.round(h0*k*cap)),w=Math.max(16,Math.round(sw*q)),h=Math.max(16,Math.round(sh*q));
   if(sw!=SW||sh!=SH){SW=sw;SH=sh;cv.width=sw;cv.height=sh;M._w_screen(sw,sh)}
   if(w!=W||h!=Hh){W=w;Hh=h;const e=M._w_target(w,h,4);if(e)throw Error('render target '+e);M._w_screen(SW,SH)}}
@@ -144,10 +146,10 @@ addEventListener('keydown',e=>{const b=e.target.tagName=='BUTTON';if(e.key==' '&
 const bar=$('bar');let sl=false;const at=e=>{if(!ready)return;$('card').hidden=true;jump(T.end*(e.clientX/innerWidth))};bar.onpointerdown=e=>{sl=true;bar.setPointerCapture(e.pointerId);at(e)};bar.onpointermove=e=>{if(sl)at(e)};bar.onpointerup=bar.onpointercancel=()=>{sl=false;play=true;$('p').textContent='Pause'};
 let drag=null;cv.addEventListener('pointerdown',e=>{drag=[e.clientX,e.clientY];cv.setPointerCapture(e.pointerId)});cv.addEventListener('pointermove',e=>{if(!drag)return;if(cam!=0){cam=0;label()}orbit.a-=(e.clientX-drag[0])*.18;orbit.e=Math.min(64,Math.max(-1,orbit.e+(e.clientY-drag[1])*.14));drag=[e.clientX,e.clientY]});cv.addEventListener('pointerup',()=>drag=null);cv.addEventListener('pointercancel',()=>drag=null);
 cv.addEventListener('wheel',e=>{e.preventDefault();orbit.r=Math.min(160000,Math.max(13000,orbit.r*Math.exp(Math.max(-120,Math.min(120,e.deltaY))*.0008)))},{passive:false});
-function open(){const gl=M.GL.currentContext.GLctx;if(!gl.getExtension('EXT_color_buffer_float')&&!gl.getExtension('EXT_color_buffer_half_float'))throw Error('no floating-point targets');const e=M._w_open(PHONE?0:tier);if(e)throw Error(M.UTF8ToString(M._w_error()));W=0}
+function open(){const gl=M.GL.currentContext.GLctx;if(!gl.getExtension('EXT_color_buffer_float')&&!gl.getExtension('EXT_color_buffer_half_float'))throw Error('no floating-point targets');const e=M._w_open(PHONE?2:tier);if(e)throw Error(M.UTF8ToString(M._w_error()));W=0}
 cv.addEventListener('webglcontextlost',e=>{e.preventDefault();ready=false;M._w_lost();say('','The graphics device was lost. Restoring…')});
 cv.addEventListener('webglcontextrestored',async()=>{try{open();for(const n of PACK)if(n){if(!raw[n])await load(n);upload(n,PACK.indexOf(n))}ready=true;said=''}catch(e){say('','Could not restore: '+e.message)}});
-window.voyage={film(on){film=on},read:R,jump,start,cam(c,o){cam=c;if(o)Object.assign(orbit,o);label()},rate(r){rate=r;label()},ready:()=>ready,times:()=>T,step(dt){advance(dt);const e=draw();hud();return e}};
+window.voyage={film(on){film=on},read:R,jump,start,cam(c,o){cam=c;if(o)Object.assign(orbit,o);label()},rate(r){rate=r;label()},ready:()=>ready,times:()=>T,count:()=>M._w_count(1),step(dt){advance(dt);const e=draw();hud();return e}};
 (async()=>{try{await awake();M=await K7();if(M._w_context())throw Error(lacking());const gl=M.GL.currentContext.GLctx,d=gl.getExtension('WEBGL_debug_renderer_info'),n=d?gl.getParameter(d.UNMASKED_RENDERER_WEBGL):'';tier=/swiftshader|llvmpipe|softpipe|basic render/i.test(n)?0:1;
   const first=PACK.filter(n=>n&&!LATER.test(n));let k=0;open();await few(first,PHONE?2:8,async n=>{await load(n);upload(n,PACK.indexOf(n));arrived(n);say('',`Loading the harbour… ${++k} of ${first.length}`)});coast=await(await fetch('coast.json',{cache:'no-cache'})).json();M._v_start();
   T={set:R(11),hand:R(12),rig:R(13),berth:R(14),end:R(15),more:R(21)};for(let i=0,m=M._v_leg(-1,0);i<m;i++)legs.push([0,1,2,3].map(w=>M._v_leg(i,w)));for(let i=0,m=M._v_beacon(-1,0);i<m;i++)beacons.push([0,1,2,3].map(w=>M._v_beacon(i,w)));
