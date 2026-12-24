@@ -81,24 +81,25 @@ export struct Eye {
             int q=self.fall(u,v,260);int q2=self.fall(u+16,v,260)-q;int q3=self.fall(u,v+16,260)-q;self.face(self.nx+q2*14-q3*5,self.ny+q3*14,self.nz+q2*6+q3*6);}
         else if(mat==TYRE){int dust=m_clamp(self.fall(x*2,y*2+z*2,300)*60/100+self.fall(x,y+z,60)*20/100-190,0,1000)*50/100;r+=(1080-r)*dust/1000;g+=(730-g)*dust/1000;bl+=(460-bl)*dust/1000;self.rough=880;self.f0=450;}
         else if(mat==METAL){self.rough=450;}else if(mat==PAINT){self.rough=360;int f=900+self.fall(x,y+z,1500)*20/100;r=r*f/1000;g=g*f/1000;bl=bl*f/1000;}else{self.rough=850;self.f0=500;}
-        self.ar=r;self.ag=g;self.ab=bl;if(self.age>0&&mat!=GLASS&&mat!=TINTED&&mat!=TYRE&&mat!=HAIR&&(self.now<0||self.spins[self.now].keeps)&&dist<60000){self.weathered(mat,x,y,z,m_clamp(1000-(dist-7000)/14,300,1000));}
+        self.ar=r;self.ag=g;self.ab=bl;if(self.age>0&&mat!=GLASS&&mat!=TINTED&&mat!=TYRE&&mat!=HAIR&&(self.now<0||self.spins[self.now].keeps)&&dist<60000){self.weathered(mat,x,y,z,m_clamp(1000-(dist-6000)/7,0,1000));}
     }
     void toward(int r,int g,int b,int k){self.ar+=(r-self.ar)*k/1000;self.ag+=(g-self.ag)*k/1000;self.ab+=(b-self.ab)*k/1000;}
     void bared(int k,int bright){self.toward(430*bright/1000,390*bright/1000,345*bright/1000,k);self.rough+=(470-self.rough)*k/1000;self.f0+=(2400-self.f0)*k/1000;}
     // What use does to paint: lib/render/patina says which places are used.
+    // near: thousandths, nought where the finest marks are smaller than a sample can hold.
     void weathered(int mat,int x,int y,int z,int near){int u=x+z/2;int v=y+z/3;bool paint=mat==ARMOUR||mat==EDGE||(mat>=FAIR_TOP&&mat<=FAIR_SIDE)||mat==PAINT;
         if(paint){
             // Chips: small, in companies, first down to primer and then to bright metal; an edge loses its paint long before a flat does.
             int fine=self.fall(u*3+z*2,v*3,72)*5/10+self.fall(u*2+500,v*2+z*2,29)*5/10;int few=self.fall(u+7000,v+3000,1400);int from=775-self.age/12-ramp_(520,760,few)*70/1000-ramp_(1300,300,y)*25/1000;if(mat==EDGE){from-=140;}else if(mat!=ARMOUR){from+=35;}
             int prime=ramp_(from,from+18,fine)*near/1000;if(prime>0){self.toward(520,300,190,prime*75/100);int bare=ramp_(from+34,from+52,fine)*near/1000;if(bare>0){self.bared(bare,900);}}
             // Scratches along the way she goes, from scrub; and rain that has run down and dried.
-            int line=self.fall(u/9,v*9,60);if(few>480){int k=ramp_(735,790,line)*(few-480)/700*self.age/1000;self.toward(self.ar*3/2+160,self.ag*3/2+150,self.ab*3/2+130,m_clamp(k,0,450));}
+            int line=self.fall(u/9,v*9,60);if(few>480){int k=ramp_(735,790,line)*(few-480)/700*self.age/1000*near/1000;self.toward(self.ar*3/2+160,self.ag*3/2+150,self.ab*3/2+130,m_clamp(k,0,450));}
             int run=ramp_(590,760,self.fall(u*6,v/5+z,420))*self.age/1000*26/100;if(m_abs(self.ny)<9000){self.toward(self.ar*62/100,self.ag*60/100,self.ab*56/100,run);}}
         for(int i=0;i<self.worn.len();i+=1){Worn w=self.worn[i];int a=(x-w.at_.x)*1000/w.reach.x;if(m_abs(a)>1000){continue;}int b=(y-w.at_.y)*1000/w.reach.y;if(m_abs(b)>1000){continue;}int c=(z-w.at_.z)*1000/w.reach.z;if(m_abs(c)>1000){continue;}int in_=1000-(a*a+b*b+c*c)/1000;if(w.kind==SOOT){int aft=(a+1000)/2;int wide=330+aft*67/100;b=b*1000/wide;c=c*1000/wide;in_=(1000-(b*b+c*c)/1000)*(1000-aft*aft/1000)/1000*m_min(aft*12,1000)/1000;}if(in_<=0){continue;}in_=in_*w.much/1000;
             if(w.kind==BOOTS){int n=self.fall(x*2+y,z*5+y,70)*5/10+self.fall(x*5,z*2+y*3,210)*5/10;self.toward(1000,690,430,in_*45/100);int k=ramp_(780,980,in_*62/100+n*62/100);self.bared(k*88/100,1050);}
             else if(w.kind==HANDS){int n=self.fall(x*3,y*3+z*3,120);int k=m_clamp(in_*(500+n)/1000,0,1000);self.toward(self.ar*55/100,self.ag*52/100,self.ab*48/100,k*8/10);self.rough+=(230-self.rough)*k/1000;self.bared(ramp_(900,1080,in_*7/10+n*7/10)*7/10,850);}
             else if(w.kind==SOOT){int n=self.fall(x/5,y*2+z*2,260)*6/10+self.fall(x/2,y*3+z*3,120)*4/10;int k=m_clamp(in_*(300+n*14/10)/1000,0,930);self.toward(62,56,50,k);self.rough+=(880-self.rough)*k/1000;}
-            else{int n=self.fall(u*5,v/6,170)*7/10+self.fall(u*2,v,90)*3/10;int k=ramp_(560,820,in_*55/100+n*60/100);self.toward(95,66,38,k*82/100);self.rough+=(150-self.rough)*k/1000;self.f0+=(800-self.f0)*k/1000;}}
+            else{int n=self.fall(u*5,v/6,170)*7/10+self.fall(u*2,v,90)*3/10;int k=ramp_(560,820,in_*55/100+n*60/100);self.toward(95,66,38,k*62/100);self.rough+=(520-self.rough)*k/1000;}}
     }
     // Dust between the eye and a place d away: what is left of the light from there (clear_, thousandths), and the light the dust itself sends.
     // The clouds the ray passes through are found first; then it is stepped through them, and at one step, chosen by how much is seen from it, the sun is asked for.
