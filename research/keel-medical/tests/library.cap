@@ -128,8 +128,11 @@ test "the organs lie where they belong" { // where the pieces of each part actua
     assert(inside_(p,"bladder",910,950,-10,10));assert(inside_(p,"cerebrum",1600,1680,-10,10));
     assert(inside_(p,"left lung, upper lobe",1090,1490,-10,90));assert(inside_(p,"heart muscle",1240,1360,-10,55));
     assert(inside_(p,"spleen",1110,1140,95,120));assert(inside_(p,"thyroid gland",1460,1495,-30,30));
-    assert(inside_(p,"left biceps brachii",1100,1400,170,225));assert(inside_(p,"left cochlea",1595,1630,25,45));
-    assert(inside_(p,"thymus",1370,1410,-20,20));assert(inside_(p,"left quadriceps femoris",500,900,60,115));}
+    // The biceps reaches from the shoulder blade down past the elbow onto the radius, and the quadriceps from the
+    // hip bone down past the knee onto the tibia. Both used to stop at the joint, which is why these two bands were
+    // narrower: a muscle that does not cross its joint cannot work it.
+    assert(inside_(p,"left biceps brachii",1030,1340,120,245));assert(inside_(p,"left cochlea",1595,1630,25,45));
+    assert(inside_(p,"thymus",1370,1410,-20,20));assert(inside_(p,"left quadriceps femoris",400,890,55,115));}
 bool inside_(Patient p,string name,int low,int high,int right,int left){
     if(let e=p.part_named(name)){if(named(e.system)==""){return false;}List<int> b=pieces_(e.shape);return b[1]>=low&&b[4]<=high&&b[2]>=right&&b[5]<=left;}
     return false;}
@@ -908,4 +911,59 @@ test "a walk asks of each joint only what that joint does, and uses both directi
     // The knee against the two figures the literature gives: about 15 to 20 degrees in early stance, near 60 in swing.
     assert(knee_early>=150&&knee_early<=200);
     assert(knee_most>=550&&knee_most<=650);
+}
+// The nearest two lump centres between two solids, in millimetres.
+int apart_(Solid p,Solid q){
+    List<int> a=p.lumps;List<int> b=q.lumps;int best=1<<30;
+    for(int i=0;i<a.len();i+=STEP){
+        if(a[i]!=0){continue;}
+        for(int j=0;j<b.len();j+=STEP){
+            if(b[j]!=0){continue;}
+            int dx=(a[i+3]-b[j+3])/MM;int dy=(a[i+4]-b[j+4])/MM;int dz=(a[i+5]-b[j+5])/MM;
+            best=fx_min(best,fx_sqrt(dx*dx+dy*dy+dz*dz));
+        }
+    }
+    return best;
+}
+int part_i(Atlas a,string name){for(int i=0;i<a.many();i+=1){if(a.parts[i].name==name){return i;}}return -1;}
+test "the lines the crossing muscles are kept as agree with the muscles the atlas draws" {
+    Patient p=grown_man(1750);Atlas a=p.atlas_();GrownUp g=grown_up(30);
+    List<Pulled> rest=pulled_muscles(a,upright(),false,g);
+    assert(rest.len()==12);                                                    // six a side
+    for(int i=0;i<rest.len();i+=1){
+        int k=part_i(a,rest[i].name);assert(k>=0);                             // the name is one the atlas knows
+        // Built from the table at rest, a belly must lie on the belly the atlas drew. The numbers live in two files
+        // and this is what stops them drifting apart: the table is not the drawing, but it must agree with it.
+        assert(apart_(a.parts[k].shape,rest[i].shape)<=12);
+        assert(rest[i].was==rest[i].now);                                      // nothing has moved, so nothing has shortened
+    }
+}
+test "a muscle that crosses a joint shortens when the joint closes, and stays on both its bones" {
+    Patient p=grown_man(1750);Atlas a=p.atlas_();GrownUp g=grown_up(30);
+    Pose bent=new Pose{left:new Limbs{hip:0,knee:900,ankle:0,arm:0,elbow:900},right:still_()};
+    List<Pulled> now=pulled_muscles(a,bent,false,g);
+    List<Solid> bones=stood(a,bent,false,g);
+    int hamstring=-1;int biceps=-1;int quad=-1;
+    for(int i=0;i<now.len();i+=1){
+        if(now[i].name=="left hamstrings"){hamstring=i;}
+        if(now[i].name=="left biceps brachii"){biceps=i;}
+        if(now[i].name=="left quadriceps femoris"){quad=i;}
+    }
+    assert(hamstring>=0&&biceps>=0&&quad>=0);
+    // A bent knee brings the hamstring's two ends together and draws the quadriceps out over the front of it. These
+    // are the signs that say the muscles are fixed to bone and not merely carried along: a muscle turned about the
+    // joint as one rigid piece keeps its length exactly, whichever way the joint went.
+    assert(now[hamstring].now<now[hamstring].was-200);
+    assert(now[quad].now>now[quad].was);
+    // A bent elbow shortens the biceps, which is the whole of what a biceps does.
+    assert(now[biceps].now<now[biceps].was-200);
+    // And each stays on the bone it comes from and the bone it pulls on, which is what being turned as one rigid
+    // piece would not do: measured before this, a bent knee left the quadriceps behind with the thigh.
+    int hip=part_i(a,"left hip bone");int tib=part_i(a,"left tibia");int scap=part_i(a,"left shoulder blade");
+    int rad=part_i(a,"left radius");
+    assert(hip>=0&&tib>=0&&scap>=0&&rad>=0);
+    assert(apart_(bones[hip],now[hamstring].shape)<50&&apart_(bones[tib],now[hamstring].shape)<40);
+    // The shoulder blade is a thin curved plate, so the nearest lump centre to a point lying on it can be a long way
+    // off; the radius is a shaft and gives a tight answer. Hence the two different margins.
+    assert(apart_(bones[scap],now[biceps].shape)<130&&apart_(bones[rad],now[biceps].shape)<40);
 }

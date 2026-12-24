@@ -506,6 +506,42 @@ so there is no step length, no rise and fall, and no speed. And the arms swing f
 library holds to has no shoulder extension in it, so an arm carried behind the body has no published limit to be held
 to, and rather than invent one the backswing is left out. A walking person's arms go behind them; these do not.
 
+## The muscles working the bones
+
+![the bones and the muscles that work them, at four moments of a step](working.jpg)
+
+`anatomy working TURN LEAN W H S B BANDS walking PHASE` draws the skeleton with the six muscles on each side that
+cross a joint, each built again along its own attachments at that pose.
+
+A bone is rigid and a muscle is not, and `skeleton/pose` had been treating them alike: it turns a part about a joint
+when the part lies beyond it, which for a muscle that spans the joint means swinging it as one rigid piece, keeping
+its length and parting company with one of its bones. Measured, a bent knee left the quadriceps behind in the thigh
+with its tendon nowhere near the tibia it pulls on.
+
+`motion/pull.cap` keeps each of those muscles as a line of attachment points rather than a finished shape, and every
+point names **the bone it is fixed to**. That, and not where the point happens to lie, is what carries it: deciding by
+height moved nothing at all, because a muscle and the joint it works are not at the same height. The biceps lies above
+the elbow and so did its insertion, so a height test left the muscle standing still while the forearm swung away.
+
+Correcting that exposed the real fault, which was anatomical. **The muscles did not cross their joints.** The biceps
+ended at 1120 and the elbow turns about 1107; the quadriceps stopped at 520 and the knee is at 492; the calf began
+below the knee instead of on the femoral condyles above it. Each stopped at its joint, and a muscle that stops at its
+joint cannot work it — a bend lengthened the biceps. The ends are now on the bones themselves, read off the bones'
+own extents: the radius reaches to 1088 so the biceps now ends at 1060, past the elbow and on the shaft.
+
+With that, the lengths move the way they should. A knee bent ninety degrees shortens the hamstrings from 390 to 335 mm
+and the calf from 460 to 430, and draws the quadriceps from 435 to 442; an elbow bent ninety shortens the biceps from
+283 to 235. A shortened muscle is also thicker, since what it is made of has not gone anywhere: the belly is fattened
+as one over the square root of its length, which is about eight per cent across a bent knee, and capped, because past
+some point a belly meets bone and this says nothing about where it really goes.
+
+The table is the same one `organs/muscles.cap` draws the resting muscles from, so the shape standing still and the
+shape after the joints move are one muscle and not two drawings that may drift apart. A test asserts they agree.
+
+**What this is not.** Six muscles a side, not the hundreds that work a leg. Nothing here is driven by a muscle: the
+joints are posed and the muscles follow, which is the opposite of how a body does it. And the thickening is a volume
+argument, not a measurement of any particular belly.
+
 ## Sources
 
 - Breathing: the alveolar ventilation equation and round textbook stores and drives. Sugar: R. Bergman and others' minimal model (1979). Warmth: the two-node model of A. P. Gagge and others (1971), with 5.28 W/K through the flesh and 1.163 W/K for each litre an hour of skin blood.

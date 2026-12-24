@@ -92,6 +92,23 @@ export opaque struct Patient {
         if(keep.len()==0){return none;}
         return new Shot{stage:staged(self,keep),camera:facing(bounds_(keep),turn,lean)};
     }
+    // The bones and the muscles that work them, bent at the joints: the skeleton as stood() leaves it, and the six
+    // muscles that cross a joint built again along their own attachments, in place of the ones carried along rigidly.
+    Shot? show_working(Pose p,int turn,int lean){
+        bool woman=reads_female(self.plan);
+        List<Solid> all_=stood(self.parts,p,woman,self.looks.age);
+        List<Pulled> now=pulled_muscles(self.parts,p,woman,self.looks.age);
+        List<Solid> keep=new List<Solid>();
+        for(int i=0;i<self.parts.many();i+=1){
+            Entry e=self.parts.parts[i];
+            if(e.system==System.Skeletal){keep.push(all_[i]);continue;}
+            int found=-1;
+            for(int k=0;k<now.len();k+=1){if(now[k].name==e.name){found=k;}}
+            if(found>=0){keep.push(now[found].shape);}
+        }
+        if(keep.len()==0){return none;}
+        return new Shot{stage:staged(self,keep),camera:facing(bounds_(keep),turn,lean)};
+    }
     Shot? show(string what,int turn,int lean){
         if(what=="head"){return self.above(1570,turn,lean);}
         if(what=="head and neck"){return self.above(1480,turn,lean);}

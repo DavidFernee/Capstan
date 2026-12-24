@@ -96,3 +96,26 @@ export List<Solid> stood(Atlas a,Pose p,bool woman,GrownUp age){
 // the elbow closes instead of being driven into the back of the humerus. A hip and a shoulder come forward, a foot
 // lifts. Front is -x, the side the breastbone is on.
 int side_turn(int i){if(i==1){return -1;}if(i==2){return 1;}return 1;}
+
+// A point carried exactly as one named bone is carried. A muscle's attachment is fixed to a bone, so what must decide
+// whether it moves is that bone and nothing else. Deciding by the point's own height, as a part is decided, gets it
+// wrong wherever the two differ: the biceps lies above the elbow and its insertion is just above it too, so a height
+// test moved neither, and the muscle stood still while the forearm swung away from it.
+export Spot moved_like(Atlas a,Pose p,bool woman,GrownUp age,Spot at_,List<int> bone){
+    int tall=a.tall;int x=at_.x;int y=at_.y;int z=at_.z;
+    for(int s=0;s<2;s+=1){
+        int side=1;Limbs l=p.left;if(s==1){side=-1;l=p.right;}
+        for(int n=0;n<5;n+=1){
+            int j=2-n;if(n>=3){j=7-n;}                                        // ankle, knee, hip, then elbow, shoulder
+            int turn=allowed_both(j,woman,age,held(l,j))*side_turn(j);
+            if(turn==0){continue;}
+            Spot where=joint_at(a,j,tall);
+            if(moved_by(bone,j,tall,side,where.y/10)){
+                Solid one=solid(1,MUSCLE);one.egg(spot(x,y,z),spot(1,1,1),0);one.build();
+                Solid got=turned_about(one,where,0,turn,0);
+                List<int> w=got.lumps;x=w[3]*10/MM;y=w[4]*10/MM;z=w[5]*10/MM;
+            }
+        }
+    }
+    return spot(x,y,z);
+}

@@ -1,0 +1,142 @@
+// Keel medical library: motion/pull. The muscles that cross a joint, held as the path each one runs along rather than
+// as a finished shape, so that the path can be moved with the bones and the muscle built again along it.
+//
+// Why this exists. skeleton/pose turns a part about a joint when the part lies beyond it. That is right for a bone,
+// which is rigid, and wrong for a muscle, which is not: a muscle that crosses a joint is fixed to a bone at each end,
+// and when the joint closes it does not swing, it shortens. Turned as one rigid piece it keeps its length and parts
+// company with one of its bones. Measured before this was written, a bent knee left the quadriceps behind in the
+// thigh with its tendon nowhere near the tibia it pulls on.
+//
+// So each of these is kept as a line of attachment points in the frame of the skeleton: the first on the bone it
+// comes from, the last on the bone it pulls on, and the rest the line the belly follows between them.
+
+// on[i] names the bone that point i of the line is fixed to. That, and not where the point happens to lie, is what
+// carries it when the body moves: a muscle is anchored to bone, and the two ends of one that crosses a joint are
+// anchored to different bones, which is the whole reason it shortens instead of swinging.
+export struct Pull { string name;int q;List<int> way;List<string> on;int r0;int r1;int melt; }
+List<string> onto(string a,string b,string c,string d){
+    List<string> l=new List<string>();l.push(a);l.push(b);l.push(c);if(d!=""){l.push(d);}return l;
+}
+List<int> line4(int x0,int y0,int z0,int x1,int y1,int z1,int x2,int y2,int z2,int x3,int y3,int z3){
+    List<int> w=new List<int>();
+    w.push(x0);w.push(y0);w.push(z0);w.push(x1);w.push(y1);w.push(z1);
+    w.push(x2);w.push(y2);w.push(z2);w.push(x3);w.push(y3);w.push(z3);
+    return w;
+}
+List<int> line3(int x0,int y0,int z0,int x1,int y1,int z1,int x2,int y2,int z2){
+    List<int> w=new List<int>();
+    w.push(x0);w.push(y0);w.push(z0);w.push(x1);w.push(y1);w.push(z1);w.push(x2);w.push(y2);w.push(z2);
+    return w;
+}
+// The six on each side that span a joint and show it. Their numbers are the ones organs/muscles laid them out with.
+export List<Pull> crossing_pulls(){
+    List<Pull> all=new List<Pull>();
+    for(int q=1;q>=-1;q-=2){
+        // Each line begins on the bone the muscle comes from and ends on the bone it pulls on, and those are on
+        // opposite sides of a joint. The ends were measured against the bones themselves: the radius reaches up to
+        // 1088 and the elbow turns about 1107, so a biceps that ended at 1120 ended above its own joint and was
+        // lengthened by a bend that should have shortened it.
+        all.push(new Pull{name:$"{side_name(q)}biceps brachii",q:q,
+            way:line4(-10,1310,130*q,-26,1250,190*q,-24,1160,205*q,-8,1060,235*q),
+            on:onto($"{side_name(q)}shoulder blade",$"{side_name(q)}humerus",$"{side_name(q)}humerus",$"{side_name(q)}radius"),
+            r0:22,r1:12,melt:50});
+        // The triceps ends on the olecranon, which stands above the joint behind it: that is the lever it pulls on,
+        // and it is why a bend lengthens the triceps although its insertion is higher than the elbow's centre.
+        all.push(new Pull{name:$"{side_name(q)}triceps brachii",q:q,
+            way:line4(40,1300,130*q,34,1250,200*q,32,1160,215*q,25,1120,215*q),
+            on:onto($"{side_name(q)}shoulder blade",$"{side_name(q)}humerus",$"{side_name(q)}humerus",$"{side_name(q)}ulna"),
+            r0:24,r1:16,melt:50});
+        all.push(new Pull{name:$"{side_name(q)}quadriceps femoris",q:q,
+            way:line4(-40,870,70*q,-42,760,100*q,-44,620,100*q,-26,440,95*q),
+            on:onto($"{side_name(q)}hip bone",$"{side_name(q)}femur",$"{side_name(q)}femur",$"{side_name(q)}tibia"),
+            r0:42,r1:26,melt:60});
+        all.push(new Pull{name:$"{side_name(q)}hamstrings",q:q,
+            way:line4(55,830,60*q,34,740,98*q,28,600,96*q,20,450,95*q),
+            on:onto($"{side_name(q)}hip bone",$"{side_name(q)}femur",$"{side_name(q)}femur",$"{side_name(q)}tibia"),
+            r0:34,r1:20,melt:60});
+        // The calf comes off the back of the thigh bone above the knee and ends on the heel, so it crosses two joints
+        // and a bent knee shortens it even with the ankle held still.
+        all.push(new Pull{name:$"{side_name(q)}calf muscles",q:q,
+            way:line4(30,500,95*q,34,390,95*q,30,280,95*q,40,40,95*q),
+            on:onto($"{side_name(q)}femur",$"{side_name(q)}tibia",$"{side_name(q)}tibia",$"{side_name(q)}heel bone"),
+            r0:38,r1:14,melt:60});
+        all.push(new Pull{name:$"{side_name(q)}tibialis anterior",q:q,
+            way:line3(-20,420,95*q,-22,280,95*q,-62,48,74*q),
+            on:onto($"{side_name(q)}tibia",$"{side_name(q)}tibia",$"{side_name(q)}inner cuneiform",""),
+            r0:21,r1:9,melt:40});
+    }
+    return all;
+}
+// The line in tenths of a millimetre, where the skeleton stands it.
+export List<int> pull_at(Atlas a,List<int> way){
+    List<int> out_=new List<int>();int n=way.len()/3;
+    for(int i=0;i<n;i+=1){Spot p=a.at_(way[i*3],way[i*3+1],way[i*3+2]);out_.push(p.x);out_.push(p.y);out_.push(p.z);}
+    return out_;
+}
+// And the same line after the joints have moved, each attachment carried by whatever carried its bone.
+export List<int> pull_moved(Atlas a,Pose po,bool woman,GrownUp age,List<int> way,List<string> on){
+    List<int> out_=new List<int>();int n=way.len()/3;
+    for(int i=0;i<n;i+=1){
+        Spot p=a.at_(way[i*3],way[i*3+1],way[i*3+2]);
+        List<int> bone=bone_span(a,on[i]);
+        Spot m=moved_like(a,po,woman,age,p,bone);
+        out_.push(m.x);out_.push(m.y);out_.push(m.z);
+    }
+    return out_;
+}
+// The box round a named bone, which is what says whether the joints carried it.
+List<int> bone_span(Atlas a,string name){
+    for(int i=0;i<a.many();i+=1){if(a.parts[i].name==name){return span_(a.parts[i].shape);}}
+    List<int> none_=new List<int>();for(int k=0;k<6;k+=1){none_.push(0);}
+    return none_;
+}
+// How long a line already in tenths is.
+export int laid_length(List<int> at_){
+    int n=at_.len()/3;int sum=0;
+    for(int i=1;i<n;i+=1){
+        int dx=at_[i*3]-at_[(i-1)*3];int dy=at_[i*3+1]-at_[(i-1)*3+1];int dz=at_[i*3+2]-at_[(i-1)*3+2];
+        sum+=fx_sqrt(dx*dx+dy*dy+dz*dz);
+    }
+    return sum;
+}
+// The belly, laid along a line already in tenths of a millimetre. A muscle that has shortened is thicker, because
+// what it is made of has not gone anywhere: the volume of a tube of length L and radius r goes as L times r squared,
+// so holding that still means r goes as one over the square root of L. The bulge is capped: past a point a belly
+// meets the bone and this says nothing about where it really goes.
+export void lay_belly(Atlas a,Solid s,List<int> at_,int r0,int r1,int melt,int was,int now){
+    int fat=1024;
+    if(now>0&&was>0){fat=fx_clamp(fx_sqrt(was*1048576/now),724,1448);}        // 1024 is unchanged; 1448 is twice the area
+    int n=at_.len()/3;
+    // The belly. A muscle is not a cord of even thickness: it is thickest between its ends, and that is where the
+    // thickening of a shortened muscle shows. Laid at the middle of the line, along it, and fattened by the same
+    // factor as the rest, so a muscle that has drawn its ends together stands out further.
+    int mid=n/2;
+    int rb=((r0+r1)/2)*fat/1024*11/10;
+    int along=laid_length(at_)/5;
+    s.turned_egg(spot(at_[mid*3],at_[mid*3+1],at_[mid*3+2]),spot(a.size(rb),fx_max(along,a.size(rb)),a.size(rb)),0,0,0,70);
+    if(n>=4){
+        s.run_(way4(spot(at_[0],at_[1],at_[2]),spot(at_[3],at_[4],at_[5]),spot(at_[6],at_[7],at_[8]),spot(at_[9],at_[10],at_[11])),
+            a.size(r0)*fat/1024,a.size(r1)*fat/1024,melt);
+    } else {
+        s.run_(way3(spot(at_[0],at_[1],at_[2]),spot(at_[3],at_[4],at_[5]),spot(at_[6],at_[7],at_[8])),
+            a.size(r0)*fat/1024,a.size(r1)*fat/1024,melt);
+    }
+}
+
+// The crossing muscles as the pose leaves them: each built again along its own line of attachments after those have
+// been carried by the bones they sit on. A muscle that has shortened comes out thicker. Returned beside the name it
+// belongs to, so a caller can put each one back in place of the one the atlas holds.
+export struct Pulled { string name;Solid shape;int was;int now; }
+export List<Pulled> pulled_muscles(Atlas a,Pose po,bool woman,GrownUp age){
+    List<Pulled> out_=new List<Pulled>();List<Pull> ps=crossing_pulls();
+    for(int i=0;i<ps.len();i+=1){
+        Pull w=ps[i];
+        List<int> rest=pull_at(a,w.way);List<int> now=pull_moved(a,po,woman,age,w.way,w.on);
+        int was=laid_length(rest);int is_=laid_length(now);
+        Solid m=solid(1200,MUSCLE);
+        lay_belly(a,m,now,w.r0,w.r1,w.melt,was,is_);
+        m.build();
+        out_.push(new Pulled{name:w.name,shape:m,was:was,now:is_});
+    }
+    return out_;
+}
