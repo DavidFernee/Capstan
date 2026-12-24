@@ -25,3 +25,5 @@ make_ drop_film $PICTURES $DEMOS "$N/lib/air.cap" "$N/lib/water.cap" "$N/program
 "$N/build/drop_film" 1280 720 0 110; "$N/build/sea_film" 0 1280 720 0 144 & "$N/build/sea_film" 1 1280 720 0 144; wait
 # Holed on a rock, and filling.
 make_ holed_film $RIGGED $AT_SEA $HOLED $PEN "$N/programs/holed_film.cap"; "$N/build/holed_film" 1280 720 0 400
+# At her berth in a swell.
+make_ moored_film $RIGGED $AT_SEA $MOORED $PEN "$N/programs/moored_film.cap"; "$N/build/moored_film" 0 1280 720 0 144 & "$N/build/moored_film" 1 1280 720 0 144; wait

@@ -24,3 +24,5 @@ WATER="$(kl materials/materials core/noise core/mesh ships/hull) $K/capstan/ship
 # Damage and leaks on that water.
 M_=research/keel-materials/lib
 HOLED="$N/lib/timber.cap $M_/load.cap $M_/force.cap $M_/fasten.cap $N/lib/sprung.cap $N/lib/siding.cap $N/lib/holed.cap $N/lib/stranding.cap"
+# Lying to her lines.
+MOORED="$N/lib/tether.cap $N/lib/alongside.cap"

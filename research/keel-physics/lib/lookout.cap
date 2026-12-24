@@ -26,3 +26,7 @@ export Pixmap lookout(Studio st,Running r,Lens want,Wake k){
         int n=4;if(one){n=1;if(t0<0){n=2;}}int a=0;int b=0;int g=0;for(int i=0;i<n;i+=1){int dx=i%2;int dy=i/2;if(n==2){dy=i;}look_(st,r,v,glass,x*2+dx,y*2+dy,k,c);a+=st.shown(c.r);g+=st.shown(c.g);b+=st.shown(c.b);}
         pm.px[y*w+x]=(255<<24)|((a/n)<<16)|((g/n)<<8)|(b/n);}}
     return pm;}
+// Two scenes as one, the second moved. Colours and corners are copied, so neither is changed.
+export Scene joined(Scene a,Scene b,int dx,int dz){Scene o=new Scene{pos:new List<int>(),nor:new List<int>(),col:new List<int>(),tex:new List<int>(),tri:new List<int>(),lo:p3(m_min(a.lo.x,b.lo.x+dx),m_min(a.lo.y,b.lo.y),m_min(a.lo.z,b.lo.z+dz)),hi:p3(m_max(a.hi.x,b.hi.x+dx),m_max(a.hi.y,b.hi.y),m_max(a.hi.z,b.hi.z+dz))};
+    onto(o,a,0,0);onto(o,b,dx,dz);return o;}
+void onto(Scene o,Scene s,int dx,int dz){int base=o.pos.len()/3;for(int i=0;i<s.pos.len();i+=3){o.pos.push(s.pos[i]+dx);o.pos.push(s.pos[i+1]);o.pos.push(s.pos[i+2]+dz);}for(int i=0;i<s.nor.len();i+=1){o.nor.push(s.nor[i]);}for(int i=0;i<s.col.len();i+=1){o.col.push(s.col[i]);}for(int i=0;i<s.tex.len();i+=1){o.tex.push(s.tex[i]);}for(int i=0;i<s.tri.len();i+=1){o.tri.push(s.tri[i]+base);}}

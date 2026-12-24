@@ -236,9 +236,30 @@ These compare the sums with formulas. **Nothing here has been compared with a ta
 - The water's movement is taken at her centre, not along her length. Deep water only: waves do not shoal or break.
 - Her colour is one red-brown to the water, after David, who crews in her, and a photograph. The colour of her bottom paint is not known here.
 - The sails, rig and yards are stiff, and the crew is missing. The repeating sea is 113 m across. Ripples under 8 m long are seen but not felt.
-- Pushes on her, such as sails and the rock, move her added mass too; blows from other bodies of the world do not. **The rope code of #1219 is not joined to this water yet.**
+- Pushes on her, such as sails, lines and the rock, move her added mass too; blows from other bodies of the world do not.
 - Balls do not swerve with spin, and the sudden fall in drag at high speed is left out. Feathers and leaves only: no wings.
 - In real time she takes about half of one core at 120 steps a second.
+
+### Lying to her lines
+
+![At a timber wharf in a swell](images/moored.jpg)
+
+`lib/tether.cap` is a line between a place on a body and a place ashore: it hangs in a true catenary, stretches, pulls and parts. `Buffer` is a fender against a wall. `lib/alongside.cap` puts the Enterprize at a berth with #1219's four lines and five fenders.
+
+| `tether_checks.cap` | Got | Known |
+|---|---|---|
+| level chain, a = 5 m: its pull, and its sag | 49.99999 N, 2.715403 m | 50 N, 2.715403 m |
+| hung from its lowest point | 49.99997 N | 50 N |
+| light line, 20 m, stretched 100 mm | 8.000004 kN | 8 kN, EA times the stretch |
+| a tonne between two taut lines, period | 1.936604 s | 1.936608 s |
+| a wind of 12 kN off the quay, held by lines and fenders | 12.009 kN | 12 kN |
+| the ship surging on her lines, period | 1.8536 s | 1.8554 s, mass and added mass on the lines' stiffness |
+
+Two of these failed at first because the checks were too simple. She was still swinging on her lines when the wind was read, so it is now a mean over two minutes. And surging also pitches her, which the formula leaves out, so she is held from pitching for that one check; free to pitch, she surges in 1.66 s. No tolerance was changed. The memory check found a fault of mine: a line let go fast could reach a pull of nought, and the next sum divided by it.
+
+In a swell of 0.6 m and 5.5 s with 5 kN of wind off the quay, no line passes 47 kN in two minutes; in 1.3 m, 84 kN. **Assumed:** the lines' stretch and strength (200 kN), how taut they are made, and the fenders.
+
+**Still crude:** the line is always at rest in its curve and does not swing, snatch or touch the ground or water. The quay sends no waves back and gives no shelter. Nobody tends the lines as she moves, and there is no tide.
 
 ### Damage to a planked ship
 
@@ -366,4 +387,4 @@ Stage 2. Towers fell for four reasons, one behind another: blows were handed fro
 
 ## Pictures
 
-`research/keel-physics/pictures.sh` draws about 2,830 numbered PNG frames and seven stills, in about five hours on two cores. ffmpeg, outside the product, can join them. [Keel's Acceptable Use Policy](../keel-k7/ACCEPTABLE-USE.md) applies. No weapons, ballistics against targets, blast or injury belong here. On 24 December David made one exception, for later: a historical scene of the Light Horse at Beersheba in 1917. It will be a stage of its own, from published histories, and may become a game. For that game he also allowed the flight of bullets and shells of 1917 to be worked out, in a library apart from this engine; what a hit does is decided by game rules. There is no model of wounding, of what a blast does to a body, or of aiming tables, no gore, and nothing of weapons now in service.
+`research/keel-physics/pictures.sh` draws about 3,120 numbered PNG frames and seven stills, in about five hours on two cores. ffmpeg, outside the product, can join them. [Keel's Acceptable Use Policy](../keel-k7/ACCEPTABLE-USE.md) applies. No weapons, ballistics against targets, blast or injury belong here. On 24 December David made one exception, for later: a historical scene of the Light Horse at Beersheba in 1917. It will be a stage of its own, from published histories, and may become a game. For that game he also allowed the flight of bullets and shells of 1917 to be worked out, in a library apart from this engine; what a hit does is decided by game rules. There is no model of wounding, of what a blast does to a body, or of aiming tables, no gore, and nothing of weapons now in service.

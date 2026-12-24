@@ -1,0 +1,30 @@
+// moored_film VIEW WIDTH HEIGHT FIRST LAST        the Enterprize lying to her lines in a swell: moored_VIEW_frame.png, 24 a second, real speed; run in the repository root
+//   0 from the wharf ahead of her      1 from the water off her bow
+export const int MAX_FRAME_LINES=131072;          // Shroud's text wants this from its layout, which wants all the rest of Shroud. The value is Shroud's own.
+void script(Canvas cv,Font f,int size,int x,int y,int rgb,string s){List<int> c=text_codepoints(s);int _end=draw_glyphs(cv,f,size*256,c,0,c.len(),x*256,y*256,hex_rgb(rgb));}
+string tenth_(int t){return $"{t/10}.{t%10}";}
+// A timber wharf on piles, so that the swell runs on beneath it. Scenery: only its face and its bollards are in the sums.
+Soup wharf(){Soup s=soup();for(int i=0;i<110;i+=1){int x=-33000+i*600;int tone=0x6E6354+(dice(i,4)*20/1023)*0x010101;box(s,TIMBER,tone,p3(x,1880,-10650),290,90,7500);}box(s,TIMBER,0x54493C,p3(0,1650,-3330),33000,180,150);box(s,TIMBER,0x5C5144,p3(0,2090,-3500),33000,120,130);
+    for(int i=0;i<12;i+=1){for(int k=0;k<4;k+=1){int x=-32500+i*5900;tube(s,TIMBER,0x4A4238,p3(x,-6000,-3650-k*4200),p3(x,1790,-3650-k*4200),190,180,14,false);}}
+    for(int i=0;i<4;i+=1){if(i==2){continue;}P3 q=p3(bollard_x(i),1970,-3900);tube(s,METAL,0x23262A,q,p_add(q,0,360,0),150,120,14,false);tube(s,METAL,0x23262A,p_add(q,0,360,0),p_add(q,0,450,0),120,205,14,false);tube(s,METAL,0x23262A,p_add(q,0,450,0),p_add(q,0,510,0),205,150,14,true);}return s;}
+// Her lines as they hang, and her fenders, for the ship's middle at nought.
+Soup gear_(Berthed e){Soup s=soup();Rigid b=e.ship;for(int i=0;i<4;i+=1){Tether t=e.lines[i];if(t.parted){continue;}b.arm(t.x,t.y,t.z);int ax=f_to(b.h1,1000);int ay=f_to(b.h2+b.y(),1000);int az=f_to(b.h3,1000);int wide=q_to(t.spread,1000);List<P3> l=new List<P3>();
+        for(int k=0;k<=24;k+=1){int go=wide*k/24;l.push(p3(ax+go*q_to(t.dx,16384)/16384,ay+q_to(t.hangs(qn(k,24)),1000),az+go*q_to(t.dz,16384)/16384));}line_along(s,BRAIDED,l,18,0x1B1C1F);}
+    for(int i=0;i<5;i+=1){Buffer f=e.fenders[i];b.arm(f.x,f.y,f.z);P3 q=p3(f_to(b.h1,1000),f_to(b.h2+b.y(),1000),f_to(b.h3,1000)-200);tube(s,PAINT,0x20242A,p_add(q,0,-450,0),p_add(q,0,450,0),200,200,18,true);tube(s,PAINT,0x20242A,p_add(q,0,450,0),p_add(q,0,1500,190),14,14,6,false);}return s;}
+int main(){
+    List<Tainted> a=args(5,8,48);List<int> n=new List<int>();for(int i=0;i<a.len();i+=1){if(let v=validate_int(a[i])){n.push(v);}}if(n.len()!=5||n[0]<0||n[0]>1||n[1]<160||n[1]>1920||n[2]<90||n[2]>1200||n[3]<0||n[4]>1000){return 2;}
+    if(let here=host_start_directory("read,write,create")){if(let r=dir_read(here,"lib/shroud/fonts/DejaVuSans-Latin.ttf",16777216)){if(let q=dir_read(here,"lib/shroud/fonts/DejaVuSans-Bold-Latin.ttf",16777216)){if(let f=font_load(r)){if(let b=font_load(q)){
+        Running sea_=running(si(60,100),si(55,10),turn_of(12,1),16,450);Berthed e=berthed();e.push_z=si(5000,1);lies_(e,sea_.waves,no_air(),BERTH_HZ*40);Hull hull=hull_enterprize();int on=-(f_to(e.s.p[0],1000)-hull_at(hull,1024,0,-1,0).x);int up=-(f_to(e.s.p[1],1000)-hull_at(hull,1024,0,-1,0).y);
+        Ship k=enterprize_set(1,1,0);List<Soup> all=new List<Soup>();all.push(natural(k.hull));all.push(natural(k.gear));all.push(natural(k.rig));all.push(natural(k.canvas));Weather sky=fair();sky.sun=p_unit(p3(-9000,9000,4000));sky.wind=450;List<Soup> pier_=new List<Soup>();pier_.push(wharf());
+        Wake wake=new Wake{f:new Form{l:millimetres(16100),b:millimetres(5400),t:millimetres(2100),kind:escort(),pf:Q_ONE,pa:Q_ONE},speed:0};
+        if(let ship=scene(all)){if(let land_=scene(pier_)){for(int i=0;i<n[4];i+=1){
+            if(i>=n[3]){int sx=f_to(e.ship.x(),1000);int sz=f_to(e.ship.z(),1000);List<Soup> own=new List<Soup>();own.push(gear_(e));if(let g=scene(own)){Scene now=joined(joined(posed(ship,e.ship,on,up),g,0,0),land_,-sx,-sz);sea_.lay(q_div(e.w.ticks*Q_ONE,BERTH_HZ*Q_ONE),e.ship.x(),e.ship.z());Studio st=studio(now,sky);
+                P3 eye_=p3(-20500-sx,5000,-9300-sz);P3 to=p3(-2500-sx,2500,-1200-sz);int fov=760;if(n[0]==1){eye_=p3(-27000-sx,3400,17500-sz);to=p3(-2600-sx,4600,-1000-sz);fov=720;}
+                Pixmap p=lookout(st,sea_,lens(eye_,to,fov,n[1],n[2]),wake);int u=p.h/36;for(int j=u;j<u*14;j+=1){for(int m=u;m<u*25;m+=1){int c=p.px[j*p.w+m];p.px[j*p.w+m]=(255<<24)|((((c>>16)&255)/5+20)<<16)|((((c>>8)&255)/5+26)<<8)|((c&255)/5+30);}}
+                Canvas cv=new_canvas(p);script(cv,b,u,u*2,u*5/2,0xFFFFFF,"Enterprize at her berth");script(cv,f,u*7/10,u*2,u*4,0xB9C4CA,"swell 0.6 m, 5.5 s; wind 5 kN off the wharf; real speed");
+                List<string> what=new List<string>();List<string> got=new List<string>();what.push("head line, kN");what.push("fore spring, kN");what.push("after spring, kN");what.push("stern line, kN");for(int m=0;m<4;m+=1){got.push(tenth_(q_to(e.lines[m].pull/1000,10)));}int push=0;for(int m=0;m<5;m+=1){push+=e.fenders[m].push;}what.push("on the fenders, kN");got.push(tenth_(q_to(push/1000,10)));
+                for(int m=0;m<5;m+=1){script(cv,f,u*8/10,u*2,u*6+u*3*m/2,0xFFFFFF,what[m]);script(cv,b,u*8/10,u*18,u*6+u*3*m/2,0xFFFFFF,got[m]);}
+                if(let name=validate_name($"moored_{n[0]}_{10000+i}.png")){if(!png_write(here,path_join("research","keel-physics","build","frames",name),p)){return 4;}}else{return 4;}}else{return 3;}}
+            lies_(e,sea_.waves,no_air(),BERTH_HZ/24);}return 0;}}return 3;}}}}}
+    println("run from the repository root");return 1;
+}

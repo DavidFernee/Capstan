@@ -1,0 +1,14 @@
+// The Enterprize alongside: four lines and five fenders, where #1219 puts them. Used by the film and the checks. Bow towards -x, the quay on her starboard side.
+// ASSUMED: the lines, 32 mm braided polyester (David's black synthetic lines), 0.75 kg/m as #1219 has them, doubling at 1.6 MN if they held, parting at 200 kN;
+// how tight they are made fast, 20 mm of slack for each 10 m; the fenders, #1219's 120 kN/m; bollards 1.97 m above the water; the quay's friction 0.25.
+export struct Berthed { World w;Rigid ship;Wetside s;List<Tether> lines;List<Buffer> fenders;int push_x;int push_z; }     // push: wind on her, N, whatever makes it
+export const int BERTH_HZ=120;
+export int chock_x(int i){return mooring_x(i);}
+export int bollard_x(int i){if(i==0){return -17000;}if(i==3){return 16000;}return 500;}
+export Berthed berthed(){Hull h=hull_enterprize();World w=world(BERTH_HZ);Rigid b=sea_ship();int _i=w.add(b);w.rest=false;Wetside s=sea_skin(h,36,14);int ox=s.p[0]-si(hull_at(h,1024,0,-1,0).x,1000);int oy=s.p[1]-si(hull_at(h,1024,0,-1,0).y,1000);b.put(-ox,-oy-si(29,1000),0);w.load();
+    int face=si(m_abs(rail_at(h,0,-1,0).z),1000);List<Tether> l=new List<Tether>();for(int i=0;i<4;i+=1){P3 q=rail_at(h,chock_x(i),-1,130);int dx=bollard_x(i)-q.x;int dy=1970+330-q.y;int dz=3900+q.z;int long_=m_isqrt(dx*dx+dy*dy+dz*dz);
+        l.push(tether(si(q.x,1000)+ox,si(q.y,1000)+oy,si(q.z,1000),si(bollard_x(i),1000),si(1970+330,1000),-si(3900,1000),si(long_*1002/1000,1000),qn(736,100),q_int(1600000),q_int(200000)));}
+    List<Buffer> f=new List<Buffer>();for(int i=0;i<5;i+=1){int x=-4300+i*2150;f.push(buffer(si(x,1000)+ox,si(900,1000)+oy,-si(m_abs(rail_at(h,x,-1,0).z),1000),-face-si(10,1000),q_int(120000),qn(4,10),qn(25,100)));}
+    return new Berthed{w:w,ship:b,s:s,lines:l,fenders:f,push_x:0,push_z:0};}
+export void lies_(Berthed e,Swell sea,Air a,int steps){Rigid b=e.ship;for(int i=0;i<steps;i+=1){for(int k=0;k<e.lines.len();k+=1){e.lines[k].haul(b,BERTH_HZ);}for(int k=0;k<e.fenders.len();k+=1){e.fenders[k].bear(b,BERTH_HZ);}
+    b.push(e.push_x,0,e.push_z);sea.at_step(e.w.ticks,BERTH_HZ);e.s.afloat(b,sea,a,BERTH_HZ);e.w.step();}}
