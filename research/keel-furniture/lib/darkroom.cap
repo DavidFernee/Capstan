@@ -83,7 +83,7 @@ export struct Darkroom { Room room;Grain grain;List<int> bell;List<int> flip_;Li
     }
     void pour(int into,int r,int g,int b,int tr,int tg,int tb,int depth){self.add(into,r,g,b,tr,tg,tb,depth);}
     // into: 0 seen straight, 1 fell on the first surface, 2 mirrored in it.
-    void add(int into,int r,int g,int b,int tr,int tg,int tb,int depth){r=(r*tr)>>16;g=(g*tg)>>16;b=(b*tb)>>16;if(depth>0){int m=m_max(r,m_max(g,b));if(m>14000){r=r*14000/m;g=g*14000/m;b=b*14000/m;}}if(into==1){self.dr+=r;self.dg+=g;self.db+=b;}else{self.sr+=r;self.sg+=g;self.sb+=b;}}
+    void add(int into,int r,int g,int b,int tr,int tg,int tb,int depth){r=(r*tr)>>16;g=(g*tg)>>16;b=(b*tb)>>16;if(depth>0){int m=m_max(r,m_max(g,b));int cap=14000;if(into==2&&self.gloss0>350){cap=5000;}if(m>cap){r=r*cap/m;g=g*cap/m;b=b*cap/m;}}if(into==1){self.dr+=r;self.dg+=g;self.db+=b;}else{self.sr+=r;self.sg+=g;self.sb+=b;}}
     void expose(Viewfinder c,int wide,int tall,int samples,int from,int to){
         P3 f=one_long(less(c.to,c.from));P3 over=p3(0,WHOLE,0);if(m_abs(f.y)>WHOLE*99/100){over=p3(0,0,WHOLE);}P3 rt=one_long(across_both(f,over));P3 up=across_both(rt,f);
         int half=18*WHOLE/c.lens;int spread=2*18*4096*256/(c.lens*wide);int sharp=m_max(m_len(less(c.to,c.from))*PER_MM,1);int hole=0;if(c.stop>0){hole=c.lens*10*PER_MM/(2*c.stop);}
@@ -101,7 +101,7 @@ export struct Darkroom { Room room;Grain grain;List<int> bell;List<int> flip_;Li
     Pixmap shoot(Viewfinder c,int wide,int tall,int samples){
         // A quick look first, to set the exposure and allow for the colour of the light, as an eye does.
         int w=m_max(wide/12,16);int h=m_max(tall/12,12);self.expose(c,w,h,8,0,h);int s=0;int mr=1;int mg=1;int mb=1;for(int i=0;i<w*h;i+=1){int r=self.diffuse[i*3]*(self.aside[i*ASIDE]+30)/4096+self.mirrored[i*3];int g=self.diffuse[i*3+1]*(self.aside[i*ASIDE+1]+30)/4096+self.mirrored[i*3+1];int b=self.diffuse[i*3+2]*(self.aside[i*ASIDE+2]+30)/4096+self.mirrored[i*3+2];s+=q_to(q_ln(qn((r+g*2+b)/4+4,1024)),1000);mr+=m_min(self.diffuse[i*3],8000);mg+=m_min(self.diffuse[i*3+1],8000);mb+=m_min(self.diffuse[i*3+2],8000);}
-        int key=q_to(q_div(qn(27,100),q_exp(qn(s/(w*h),1000))),4096);int wr=1000+(mg*1000/mr-1000)*88/100;int wb=1000+(mg*1000/mb-1000)*88/100;
+        int key=q_to(q_div(qn(27,100),q_exp(qn(s/(w*h),1000))),4096)*self.room.bright/1000;int wr=1000+(mg*1000/mr-1000)*88/100;int wb=1000+(mg*1000/mb-1000)*88/100;
         self.expose(c,wide,tall,samples,0,tall);List<int> light=polished(self.diffuse,self.aside,wide,8);List<int> gleam=polished(self.mirrored,self.aside,wide,9);
         List<int> film=new List<int>();for(int i=0;i<4096;i+=1){int x=qn(i*i,1048576);int y=q_div(q_mul(x,q_mul(x,qn(251,100))+qn(3,100)),q_mul(x,q_mul(x,qn(243,100))+qn(59,100))+qn(14,100));y=q_clamp(y,0,Q_ONE);if(y<qn(31308,10000000)){y=q_mul(y,qn(1292,100));}else{y=q_mul(qn(1055,1000),q_pow(y,qn(4167,10000)))-qn(55,1000);}film.push(q_to(y,4080));}
         Pixmap p=new_pixmap(wide,tall);for(int i=0;i<wide*tall;i+=1){int u=(i%wide*2-wide)*1000/wide;int v=(i/wide*2-tall)*1000/wide;int dim=1000-(u*u+v*v)/1000*90/1000;int e=key*dim/1000;

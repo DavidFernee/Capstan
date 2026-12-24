@@ -12,7 +12,7 @@ export struct Sunbeam { P3 to;int r;int g;int b;bool up; }
 export struct Kind_ { Carved f;Glade t; }
 export struct Viewfinder { P3 from;P3 to;int lens;int stop;
 }
-export struct Room { List<Kind_> kinds;List<Standing_> stood;List<Panel> panels;Sunbeam sun;int env_r;int env_g;int env_b;int high;
+export struct Room { List<Kind_> kinds;List<Standing_> stood;List<Panel> panels;Sunbeam sun;int env_r;int env_g;int env_b;int high;int bright;      // bright: the print, lighter or darker than the camera would choose: 1000 as it chooses
     int keep(Carved f){self.kinds.push(new Kind_{f:f,t:glade(f)});return self.kinds.len()-1;}
     // mm, and degrees turned about its middle, seen from above, clockwise.
     int stand(int kind,int x,int y,int z,int degrees){Carved f=self.kinds[kind].f;int a=degrees*WHOLE_TURN/360;int co=fine_cos(a);int si=fine_sin(a);P3 lo=p3(1<<40,f.lo.y+y*PER_MM,1<<40);P3 hi=p3(-(1<<40),f.hi.y+y*PER_MM,-(1<<40));
@@ -35,8 +35,8 @@ export Viewfinder camera(P3 from,P3 to,int lens){return camera_open(from,to,lens
 export Viewfinder camera_open(P3 from,P3 to,int lens,int stop){return new Viewfinder{from:from,to:to,lens:m_clamp(lens,14,400),stop:stop};}
 export Room room(){return room_of(dimensions(5200,2650,4400),white_oak_wood());}
 export Room room_of(Dimensions size,Wood floor){return day_room(size,floor);}
-Room bare_room(){return new Room{kinds:new List<Kind_>(),stood:new List<Standing_>(),panels:new List<Panel>(),sun:new Sunbeam{to:p3(0,0,0),r:0,g:0,b:0,up:false},env_r:0,env_g:0,env_b:0,high:2650};}
-void wall_slab_(Maker m,int part,int x0,int y0,int z0,int x1,int y1,int z1){m.block(part,(x0+x1)*5,(y0+y1)*5,(z0+z1)*5,m_abs(x1-x0)*5,m_abs(y1-y0)*5,m_abs(z1-z0)*5,ALONG_X,2);}
+export Room bare_room(){return new Room{kinds:new List<Kind_>(),stood:new List<Standing_>(),panels:new List<Panel>(),sun:new Sunbeam{to:p3(0,0,0),r:0,g:0,b:0,up:false},env_r:0,env_g:0,env_b:0,high:2650,bright:1000};}
+export void wall_slab_(Maker m,int part,int x0,int y0,int z0,int x1,int y1,int z1){m.block(part,(x0+x1)*5,(y0+y1)*5,(z0+z1)*5,m_abs(x1-x0)*5,m_abs(y1-y0)*5,m_abs(z1-z0)*5,ALONG_X,2);}
 // Walls of plaster, a board floor laid board by board, a skirting, and a window in the left wall with the morning coming through it.
 Room day_room(Dimensions d,Wood floor){
     Room r=bare_room();r.high=d.high;int x=d.wide/2;int z=d.deep/2;int h=d.high;Maker m=maker(floor.finished(OILED),FOR_GAMES);
