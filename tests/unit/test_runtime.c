@@ -3194,6 +3194,11 @@ static void test_program_paths_display(void) {
 int main(void) {
     cap_gc_init();
     cap_files = unit_files;
+    /* First, before any other test has run: at -O2 the compiler inlines earlier tests into main,
+       and their dead locals stay in main's frame, which the collector scans as a live frame. A
+       secret given an address one of those stale words points into was kept (CI macOS, train 4).
+       Run first, main's frame holds no pointer into the heap yet. */
+    test_gc_large_secret_mapping();
     test_secret_scratch_lifecycle();
     test_siphash_wipe();
     test_siphash_residue();
@@ -3243,7 +3248,6 @@ int main(void) {
     test_secret_env_equals_name();
     test_secret_wipe();
     test_gc_secret_free_slots();
-    test_gc_large_secret_mapping();
     test_gc_generational();
     test_gc_generational_policy();
     test_program_paths_collections();
