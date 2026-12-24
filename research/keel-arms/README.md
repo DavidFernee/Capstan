@@ -9,8 +9,11 @@ The rifles, bayonets, revolver, machine guns and field guns of both sides at Bee
 Films: [13-pounder](films/13-pounder.mp4), [shells bursting](films/bursts.mp4), [Lee-Enfield](films/lee-enfield.mp4), [Webley](films/webley.mp4), [Vickers](films/vickers.mp4).
 
 ![A light horseman's arms](images/light-horse.jpg)
+![The Ottoman infantryman's](images/ottoman.jpg)
+![The Webley](images/webley.jpg)
 ![Machine guns](images/machine-guns.jpg)
 ![Field guns](images/field-guns.jpg)
+![Hooked up, at half past four](images/hooked-up.jpg)
 
 ## What there is
 
@@ -53,4 +56,5 @@ Smoke is a cloud of puffs with noise in them, and light is followed through it, 
 - Smoke does not swirl: its shape is noise that grows with it. There is no blast wave, crater or heat shimmer.
 - Whether the Australian Mounted Division's batteries had 13-pounders by then is supposed, and so is the MG 08 as the garrison's gun.
 - Older Ottoman rifles, British howitzers, grenades and aircraft are not here.
+- **Pictures** have grain, most of all in the films. Every frame is drawn by Capstan; ffmpeg joined the films and smoothed their grain, and the picture sheets were put together outside Capstan.
 - Not live: ten seconds to a minute for a small film frame. Not in CI, nothing proved in HOL, and the full suite and the C back end were not run.
