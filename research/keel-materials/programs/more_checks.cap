@@ -182,6 +182,11 @@ int main(){
     t.close_to(coach_screw_draws(qn(625,1000),qn(12,1000),qn(80,1000)),qn(3195902,100),60,"a 12 mm coach screw, 80 mm, N");
     t.close_to(bolt_across(qn(625,1000),qn(16,1000)),qn(2681031,100000),60,"bearing under a 16 mm bolt across the grain, MPa");
     t.close_to(nail_side(qn(625,1000)),qn(4821972,100000),60,"and under a nail, MPa");
+    // Timber struck over and over, and quick and slow.
+    t.close_to(timber_blows(qn(6,10)),q_int(2000000),200,"bendings to 0.6 of its strength that clear timber bears");t.close_to(timber_blows(qn(9,10)),qn(376060,10000),200,"and to 0.9");
+    t.close_to(blows_leave(qn(1,2)),qn(980890,1000000),100,"strength left with half its life used");t.that(blows_leave(0)==Q_ONE&&blows_leave(Q_ONE)==0,"new it has all its strength, and with its life used up none");
+    t.close_to(quick_strength(Q_ONE),qn(11,10),50,"strength in one second over that in five minutes");t.close_to(quick_strength(qn(1,5)),qn(1128217,1000000),50,"and in a fifth of a second");
+    println($"NOTE: beech and pine bore a million bendings to 0.67 of their strength in one study (Holzforschung 2022, https://doi.org/10.1515/hf-2022-0111) and 0.4 to 0.5 in another; the rule says {q_to(Q_ONE-q_mul(7400697,lg(q_int(1000000))),100)} hundredths");
     // Clenched nails, by hand: pi/4 x 2.946 2 x 220 N; and Eurocode 5's worked nail head, 70e-6 x 350 2 x 7.5 2 N.
     t.close_to(nail_parts(qn(2946,1000000),q_int(220)),qn(14996035,10000),60,"an 11 gauge copper nail parts, N");
     t.close_to(head_pulls(q_int(350),qn(75,10000)),qn(48234375,100000),60,"a 7.5 mm head pulls through timber of 350 kg/m3, N");
@@ -205,6 +210,7 @@ int main(){
         if(!sane(slant_strength(a,b,c))||!sane(twist_stress(a,b))||!sane(twist_breaks(a,b))||!sane(twist_turns(a,b,c,a))||!sane(shear_stiffness(a,Q_ONE/4))||!sane(joint_stress(a,b))||!sane(notch_stress(a,b,c))||!sane(bent_load(a))||!sane(bent_stays(a))){mad+=1;}
         if(!sane(nail_parts(a,b))||!sane(head_pulls(a,b))){mad+=1;}
         if(!sane(settles(a,b,c))||!sane(settles_in(a,b,c))||!sane(seam_shuts_in(a,b,c,a,b,c,a))||settles(a,b,c)>Q_ONE){mad+=1;}
+        if(!sane(timber_blows(a))||!sane(blows_leave(a))||!sane(quick_strength(a))){mad+=1;}
         if(!sane(struck_force(a,b,c))||!sane(struck_gives(a,b,c))||!sane(struck_lasts(a,b))||!sane(struck_from_above(a,b,c))||!sane(rope_holds(a,b,c))||!sane(tail_needed(a,b,c))||!sane(sound_runs(a,b))||!sane(rings_at(a,b,s,c,ON_TWO,2))||!sane(taut_rings(a,b,c))||!sane(floats_under(a,b))||!sane(rope_pulls(a,b,c,SISAL_BEND))||!sane(rope_work(a,b,c))||!sane(rope_catches(a,b,c,a,b,c))||!sane(rope_catches(a,b,c,Q_ONE/5,NYLON_BEND,c))||!sane(size_leaves(a))||!sane(slope_leaves(a))||!sane(knot_in_timber(a,b,true))||!sane(one_piece(a,b,k*777-i))||!sane(air_damp(a,b))||!sane(air_damp(a,-b))||(!sane(board_moves(a,b,q_int(12),c))&&!sane(-board_moves(a,b,q_int(12),c)))||!sane(seam_open(a,b,c,0,q_int(30)))||!sane(seam_presses(a,b,c,0,q_int(30),a,b))||!sane(damp_heat(a,b))||!sane(nail_draws(a,b,c))||!sane(drift_draws(a,b,c))||!sane(screw_draws(a,b,c))||!sane(coach_screw_draws(a,b,c))||!sane(nail_side(a))||!sane(bolt_across(a,b))||!sane(pin_bears(a,b,c,a,b,c))||!sane(pin_bears(a,b,a,c,Q_ONE/50,b))||!sane(bolt_bears(gravity_of(a),gravity_of(b),c,c,a,b,true))){mad+=1;}}}}
     t.that(mad==0,"every formula, with every argument from nought to a million, comes back between nought and FULL");
     return t.close();}

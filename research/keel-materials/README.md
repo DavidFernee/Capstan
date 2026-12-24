@@ -23,12 +23,13 @@ jarrah.sheet()                                                      // every fig
 
 ## Stage 2: the materials (`lib/stuffs.cap`, `lib/timbers.cap`, `lib/makings.cap`, `lib/origins.cap`)
 
-A hundred and seventeen: forty-two timbers; twenty metals; stone, brick, mortar, concrete, glass and ice; plastics, fibreglass, cork and rubbers; leather, cloth, seven ropes and six plant fibres; and six kinds of ground. [`FIGURES.md`](FIGURES.md) lists every figure, its source and what is missing: **1095 published, 396 ASSUMED, 1041 missing**.
+A hundred and seventeen: forty-two timbers; twenty metals; stone, brick, mortar, concrete, glass and ice; plastics, fibreglass, cork and rubbers; leather, cloth, seven ropes and six plant fibres; and six kinds of ground. [`FIGURES.md`](FIGURES.md) lists every figure, its source and what is missing: **1158 published, 333 ASSUMED, 1041 missing**.
 
 **What counts as published.** Only a figure whose page was opened for this work, or whose table was seen in a search engine's extract, which its source then says. Many of the metals' are of the second sort, from makers' and property sites. Figures believed to be in a standard or handbook that nobody opened are ASSUMED, name the book, and say "to be checked".
 
 - **Well sourced:** the timbers' density, bending, stiffness, crushing and hardness, green and dry (but Huon pine); the four rocks, measured by the US Bureau of Mines, with one standard deviation either side; glass; lead, and most of mild steel, bronze, copper and aluminium; concrete; friction angle and density of most ground; manila and hemp rope.
-- **Mostly assumed:** cast iron beyond strength and stiffness, brick but for its density and class, rubber's stiffness, leather but for its strength and stretch, canvas and wool. Canvas now rests on one line of a Bureau of Standards table of 1924.
+- **Guesses put to the test.** Shear and strength across the grain were guessed from density for most timbers. 54 of those guesses have now been replaced by the Wood Handbook's measured figures, and were out by 13% on average in shear, 18% in crushing and 13% in pulling across the grain, 41% at the worst, and not much more often high than low. That is what to expect of the ones that are left.
+- **Mostly assumed:** brick but for its density and class, rubber's stiffness, leather but for its strength and stretch, canvas and wool. Canvas now rests on one line of a Bureau of Standards table of 1924.
 - **Mortar and brickwork** have strength only, at six months, from one study. Their density, stiffness and toughness are missing.
 - **One quarry is not another.** The basalt is Dresser basalt at 440 MPa, about as strong as rock gets. Melbourne's bluestone is a separate material here, lighter and weaker. The limestone is Salem, an Indiana building stone.
 - **For the buildings session.** `roofing_steel_stuff()` with `load.cap`'s `corrugated_shape` is corrugated iron as sold now; for old sheets use wrought iron or mild steel in the same shape. `cement_lime_brickwork_stuff()` was tested whole at Delft. Its density, 1,586 to 1,618 kg/m3, now stands in for walls in lime and in hydraulic lime, ASSUMED. `old_brick_stuff()` is the range for hand-made brick anywhere. Bluestone has its density and bending strength from Lara; its strength in compression is ASSUMED.
@@ -100,6 +101,7 @@ For Baltic pine it gives a Brinell number of 21 MPa; 19 is published, with a ran
 | Damp, warmth and time on timber | `damp_timber`, `warm_timber`, `held_share` |
 | Fire | `hot_steel_yield`, `hot_steel_stiffness`, `chars_deep`, `burns_deep` |
 | Weather | `first_rust`, `rusts_away` |
+| Timber struck over and over, and quickly | `timber_blows`, `blows_leave`, `quick_strength` |
 | Tiring under repeated load | `steel_tires`, `aluminium_tires`, `timber_tires`: `bears`, `lasts`; `swing_worth`, `life_used`, `shape_rests` |
 | Heat | `grows_by`, `held_stress`, `heat_through`, `warms_by`, `chill_cracks`, `chill_share` |
 | Slant, twist, notch, yielding | `slant_strength`; `twist_stress`, `twist_breaks`, `twist_turns`; `joint_stress`; `notch_stress`; `bent_load`, `bent_stays` |

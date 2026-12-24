@@ -77,3 +77,11 @@ export int real_stiffness(int share){if(share>=qn(55,100)){return Q_ONE;}if(shar
 // EACH ITS OWN. No two planks are alike. The strength of piece number `which`, for a kind whose average is `middle` and whose standard deviation is `strays` of it (timber_strays in stuffs.cap has clear timber's): the same number always
 // gives the same piece. Spread as a logarithm is, so never nought. Different properties of one piece want different numbers, and then do not go together as they really would.
 export int one_piece(int middle,int strays,int which){int x=1+(q_abs(which%2147483629)*16807+12345)%2147483629;int sum=0;for(int i=0;i<15;i+=1){x=(x*48271)%2147483647;if(i>=3){sum+=x>>3;}}int z=sum-6*Q_ONE;int s=q_clamp(strays,0,Q_ONE);return up(lg(middle)+q_mul(s,z)-q_mul(s,s)/2);}
+// TIMBER STRUCK OVER AND OVER, bent one way and let go. Clear straight timber breaks at 0.6 of its strength after 2 million bendings (Wood Handbook, 1999, table 4-17, a tenth of the load left on between), and the share it bears falls evenly with the
+// logarithm of their number, as the Handbook says it does. One bending takes its whole strength, so the line is 1 - 0.02757 ln n. It is on the hopeful side for very many: the same table has 0.4 at 30 million where the load comes right off, 0.52 here.
+const int BLOW_FALLS=7400697;
+// How many bendings to this share of its strength it bears; and what share of its strength is left once so much of its life, 0 to 1, is used up.
+export int timber_blows(int share){return up(q_div(Q_ONE-q_clamp(share,0,Q_ONE),BLOW_FALLS));}
+export int blows_leave(int used){if(used<=0){return Q_ONE;}if(used>=Q_ONE){return 0;}return q_clamp(Q_ONE+q_mul(BLOW_FALLS,lg(Q_ONE-used)),0,Q_ONE);}
+// QUICK AND SLOW. Timber's strength is what breaks it in some five minutes. Broken in one second it bears a tenth more (the same chapter), and the gain goes with the logarithm of the time: from a hundredth of a second, 1.18, to five minutes, 1.
+export int quick_strength(int seconds){int t=q_clamp(seconds,Q_ONE/100,q_int(300));return Q_ONE+q_mul(4706271,1531097450-lg(t));}

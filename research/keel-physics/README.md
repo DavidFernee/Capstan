@@ -106,8 +106,8 @@ Three of these checks were changed after their first run. The cradle's allowance
 | its stiffness between frames | 19.706 MN/m | 19.704 MN/m, by hand | 123 millionths |
 | groove from 100 N on a point, wet jarrah | 0.52841 mm | 0.52842 mm, by hand | 9 millionths |
 | greatest load, 72 t on to a pile at 0.2 m/s | 20.281 kN | 20.310 kN, v root (k m) | 0.15% |
-| energy the ship loses on a rock at 1 m/s | 7.669 kJ | 7.680 kJ, work done on her side | 0.14% |
-| the same with half the step | 7.663 kJ | 7.669 kJ | 0.09% |
+| energy the ship loses on a rock at 1 m/s | 7.749 kJ | 7.761 kJ, work done on her side | 0.16% |
+| the same with half the step | 7.744 kJ | 7.749 kJ | 0.07% |
 | give and bending of a plank whose nails stretch or are gone, or that ends near by (`sprung_checks.cap`) | 18 cases | finite elements | under a thousandth |
 | what one 11 gauge copper nail bears | 1.6919 kN | 1.6919 kN, by hand | 6 millionths |
 
@@ -115,7 +115,7 @@ Also: a tenth the speed gives a tenth the load, a pile she misses leaves no mark
 
 On the first run four checks failed. Three were real: numbers as small as a plank's second moment of area were losing three digits, and are now carried more finely. The fourth was a mistake in the check, which stopped before the slow ship had reached the pile. No tolerance was changed.
 
-**The two accidents.** Coming in to a pier pile at 0.6 m/s ahead and 0.15 m/s sideways, she rubs on her wale, the timber that stands out from the side to take it: 2.0 tonnes, a band of dulled paint 1.3 m long, and a few scores, the deepest 3.1 mm, from a bolt head. The rubbing strake is nicked, the planking is untouched and nothing breaks. My first version cut the pile off below the rubbing strake because these timbers were not modelled, and so put the scratch on the planking; David saw that it was in the wrong place. He also saw that a round timber pile does not cut clean gouges: hard points had been let sink as far as their load would take them, and now stop at the height they stand out. A steel fitting that stands 10 mm proud still gouges, because `stands` says so. Along a rock at 1 m/s she takes a blow of 46 tonnes, and two strakes under the bilge break between frames in five places, one in each strake at a knot. Nails are drawn at nine frames, the worst by 30 mm.
+**The two accidents.** Coming in to a pier pile at 0.6 m/s ahead and 0.15 m/s sideways, she rubs on her wale, the timber that stands out from the side to take it: 2.0 tonnes, a band of dulled paint 1.3 m long, and a few scores, the deepest 3.1 mm, from a bolt head. The rubbing strake is nicked, the planking is untouched and nothing breaks. My first version cut the pile off below the rubbing strake because these timbers were not modelled, and so put the scratch on the planking; David saw that it was in the wrong place. He also saw that a round timber pile does not cut clean gouges: hard points had been let sink as far as their load would take them, and now stop at the height they stand out. A steel fitting that stands 10 mm proud still gouges, because `stands` says so. Along a rock at 1 m/s she takes a blow of 52 tonnes, and two strakes under the bilge break between frames in five places, one in each strake at a knot. Nails are drawn at eight frames, the worst by 26 mm.
 
 **Dents, changed on 25 December.** `timber.cap`'s `dent_depth` made dents too deep, so a rock now dents her by `dent_timber` of [`research/keel-materials`](../keel-materials/README.md), which agrees with published hardness tests in five timbers. On the rock at 1 m/s, with no water, as the checks have it, the deepest dent goes from 19.0 mm to 6.0. Her motion is the same to the last bit, and so are the loads, the scores and the breaks. No test of anything as broad as this rock was found to compare it with.
 
@@ -133,15 +133,16 @@ On the first run four checks failed. Three were real: numbers as small as a plan
 | Speed on to the rock | Average endless planks, held fast: bays broken | Ships of 24 that break one | Bays broken | Greatest blow, kN | Frames where nails are drawn 1 mm, and parted, in all 24 |
 |---|---|---|---|---|---|
 | 0.15 m/s | 0 | 0 | 0 | 53 to 82 | 0 |
-| 0.20 m/s | 0 | 1 | 0 or 1 | 66 to 107 | 0 |
-| 0.25 m/s | 0 | 5 | 0 or 1 | 66 to 133 | 24 |
-| 0.30 m/s | 1 | 18 | 0 or 1 | 66 to 158 | 40 |
-| 0.50 m/s | 1 | 24 | 1 or 2 | 84 to 268 | 48 |
-| 1.00 m/s | 4 | 24 | 4 | 272 to 611 | 199, parted at 60 |
+| 0.20 m/s | 0 | 0 | 0 | 67 to 107 | 0 |
+| 0.25 m/s | 0 | 4 | 0 or 1 | 75 to 133 | 28 |
+| 0.30 m/s | 1 | 6 | 0 or 1 | 76 to 158 | 42 |
+| 0.50 m/s | 1 | 24 | 1 or 2 | 91 to 256 | 48 |
+| 1.00 m/s | 4 | 24 | 4 | 307 to 652 | 180, parted at 32 |
 
+- **A quick blow is not a slow test.** Timber broken in one second bears a tenth more than in the usual test of five minutes (Wood Handbook), and her blows are over in a fraction of one. Until this was counted, 1, 5 and 18 ships broke a plank at 0.20, 0.25 and 0.30 m/s; now 0, 4 and 6 do. The first column leaves it out, as it leaves out everything since her planks were all alike.
 - **Nails hardly change when a plank breaks.** With fastenings that never stretch the same number of ships break one at every speed. What nails change is how much of the plank is loose afterwards.
-- **The seams' drag matters, and it is a guess.** With none, 3, 6 and 20 ships break a plank at 0.20, 0.25 and 0.30 m/s; with twice as much, 0, 5 and 15. The first are nearly the 3, 6 and 21 of the version before this one.
-- **Nails do not go back in.** Once she is off the rock, nails drawn farther than the plank gives before it breaks hold it no more. `programs/many_blows.cap` strikes each of the 24 ships four times at the same place, at five speeds from 0.20 to 0.50 m/s. It breaks as many planks as if the nails were made good between blows, though loose nails spread, from none to 36 frames at 0.30 m/s. The study cannot show planks tiring, which is not modelled.
+- **The seams' drag is a guess, and matters less than it did.** With none, 0, 5 and 6 ships break a plank at 0.20, 0.25 and 0.30 m/s; with twice as much, 0, 2 and 6.
+- **Blows add up, a little.** `programs/many_blows.cap` strikes each of the 24 ships eight times at the same place. At 0.25 m/s 4 have broken a plank after the first blow and 5 by the eighth; at 0.30, 6 and then 8. Without tiring there would be no more after the first. Drawn nails do not go back in, and loose ones spread from none to 16 frames at 0.30 m/s, but they break no more planks.
 - **No water comes in** in any of these runs: her planks are stove in less than half their thickness.
 
 **Faster.** The side worked out her shape again at every step. Now that is done once, and a step costs 45 microseconds along a pile and 28 on the rock, where it was 377 and 336.
@@ -161,7 +162,7 @@ On the first run four checks failed. Three were real: numbers as small as a plan
 - The keel and frames take no damage, and she cannot yet settle on her keel on a shoal.
 - The water only holds her up, rights her and resists her. How fast it would come in through opened seams is worked out, but it does not yet fill her. Stage 5 does water properly.
 - The wale bends as if by itself between frames, with no help from the planking behind it. It has no fenders hung over it, as a ship alongside would.
-- Each bay of a plank breaks by itself: a crack does not run along the grain. A butt cannot spring outwards by itself, and nails drawn only a little hold the next time as if they were new, which leaves a plank up to an eighth too stiff. Blows do not tire a plank.
+- Each bay of a plank breaks by itself: a crack does not run along the grain. A butt cannot spring outwards by itself, and nails drawn only a little hold the next time as if they were new, which leaves a plank up to an eighth too stiff. Tiring goes by tests of small clear pieces under many quick bendings; nobody seems to have tested a few heavy ones.
 - Butts are taken to lie on frames, though #1219 draws them anywhere. The pictures show neither drawn nails nor open seams.
 - Where the crack runs and how the splinters lie is drawn by dice. Only the place, the load and the depth come from the physics.
 - Where a rock bounces along her side is sensitive: small changes move the breaks from bay to bay, though the energy hardly changes.

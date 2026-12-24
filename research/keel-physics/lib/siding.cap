@@ -12,6 +12,7 @@
 // THE PLANKS. No two are alike. Each has its own strength, stiffness and hardness, spread as clear timber of one species is, and its own slope of grain; here and there a bay has a knot. They come from dice, so the same ship has the
 // same planks every time; s.pick(7) builds her again from other trees. s.alike() makes them all the average again, clear and straight.
 // THE FASTENINGS. Planks end where they are drawn to end, and are held to every frame by copper nails, which stretch and then part: see sprung.cap. A plank stove in levers its neighbours' nails out.
+// TIRING. A blow over in a fifth of a second meets timber some 13% stronger than a slow test does; and every blow leaves the bays it bent a little weaker. Both from research/keel-materials/lib/force.cap.
 // THE SEAMS. A strake pressed in drags on the strakes beside it through the caulking, until it has gone half its thickness past them; then the seam is open, and lets_in() says how much water comes through.
 // Lengths metres, forces newtons, in science/real's numbers. Ship's axes: -x ahead, y up from the water, z to the side.
 export const int ROWS_=24;export const int ALL_=27;     // 24 strakes; then the rail cap, the wale and the rubbing strake, which stand out from them and take the first touch
@@ -36,8 +37,8 @@ const int CAULKED=40265318;                       // 0.15 MPa: a caulked seam pr
 const int SLIPS=268435;                           // 1 mm: how far strakes slide on each other before the seam drags its most. ASSUMED
 const int SEAM_=805306;                           // 3 mm: a seam with its caulking gone. ASSUMED
 const int LEFT_=26843546;                         // 0.1 of its stiffness is left in a broken plank: ASSUMED
-export struct Post { int x;int y;int z;int r;bool ball;int stiff;int top;List<int> up;List<int> along;List<int> share;List<int> tan;List<int> stands;List<int> was_x;List<int> was_v;int load;int pressed; }   // hard points: place from the middle of the touch, share of the load, sharpness; how far it stands out, m; where each last cut
-Post post_(int x,int y,int z,int r,bool round,int stiff,int top){return new Post{x:x,y:y,z:z,r:r,ball:round,stiff:stiff,top:top,up:new List<int>(),along:new List<int>(),share:new List<int>(),tan:new List<int>(),stands:new List<int>(),was_x:new List<int>(),was_v:new List<int>(),load:0,pressed:0};}
+export struct Post { int x;int y;int z;int r;bool ball;int stiff;int top;List<int> up;List<int> along;List<int> share;List<int> tan;List<int> stands;List<int> was_x;List<int> was_v;int load;int pressed;int since; }   // hard points: place from the middle of the touch, share of the load, sharpness; how far it stands out, m; where each last cut
+Post post_(int x,int y,int z,int r,bool round,int stiff,int top){return new Post{x:x,y:y,z:z,r:r,ball:round,stiff:stiff,top:top,up:new List<int>(),along:new List<int>(),share:new List<int>(),tan:new List<int>(),stands:new List<int>(),was_x:new List<int>(),was_v:new List<int>(),load:0,pressed:0,since:0};}
 int die(int a,int b){int h=wrapping_mul(a*7919+b*104729+77,0x2545F4914F6CDD1D);return (h>>>40)&1023;}
 // A timber pile standing free for 6 m from the mud: 3 E I / l3, E 14,000 MPa ASSUMED. Splinters and grit stand 0.1 to 0.7 mm out of it and
 // a bolt head in every 0.9 m or so 3 mm: ASSUMED.
@@ -53,7 +54,7 @@ export struct Siding {
     List<int> pen;List<int> at_x;List<int> nx;List<int> ny;List<int> nz;List<int> k;List<int> f;                // working room, a number a strake
     List<int> strong;List<int> stiff;List<int> hard_;List<int> knot;                                            // for each bay of each strake: shares of the timber's average strength, stiffness and hardness; and how wide its knot is, m, or nought
     // For each bay, from sprung.cap: shares of stiffness and of bending in its three lines, the loads that part them, and how fast the plank rises off its frames. For each frame of each strake: how far its nails are drawn, m, and whether they have parted.
-    List<int> gives;List<int> bends;List<int> yield_1;List<int> yield_2;List<int> rises;List<int> drawn;List<bool> parted;List<bool> loose;bool pulled;List<int> from_;List<int> to_;Bay room;int each;int parts_at;int caulked;bool whole;
+    List<int> gives;List<int> bends;List<int> yield_1;List<int> yield_2;List<int> rises;List<int> drawn;List<bool> parted;List<bool> loose;bool pulled;List<int> peak;List<int> used;List<int> tired;bool struck;int quick;List<int> from_;List<int> to_;Bay room;int each;int parts_at;int caulked;bool whole;
     // Another fastening: each bears so many newtons drawn out and stretches so far, m, before it parts. As she is built: copper nails.
     void fastened(int newtons,int metres_){self.each=newtons;self.parts_at=metres_;self.set_bays();}
     // What the nails of a strake hold at one frame: as many as its width asks, each at the most what it bears itself or what pulls its head through the plank.
@@ -116,7 +117,7 @@ export struct Siding {
     // Gets a strake's three lines ready for where it is pressed. Nearer a frame than the middle of the bay it bends less and gives less for the same load: bay_share.
     List<int> tall;List<int> at_share;List<int> soft;List<int> softer;List<int> load_1;List<int> load_2;List<int> give_1;List<int> give_2;List<int> most_;List<int> stays;
     void ready(int j){int x=self.at_x[j];Timber t=self.wood(j);int b=self.bay_of(x);int o=j*self.bays+b;int s=bay_share(x+qn(82,10)-b*BAY,BAY);int wide=self.tall_at(j,x);self.tall[j]=wide;self.at_share[j]=s;self.stays[j]=self.into[o]*8/10;
-        int y=q_mul(yields_by(t,wide,self.thick[j],BAY),self.stiff[o]);int near_=q_max(q_mul(s,s),qn(9,100));int most=q_mul(breaks_at(t,wide,self.thick[j],BAY),self.strong[o]);
+        int y=q_mul(yields_by(t,wide,self.thick[j],BAY),self.stiff[o]);int near_=q_max(q_mul(s,s),qn(9,100));int most=q_mul(breaks_at(t,wide,self.thick[j],BAY),self.stands(o));
         // A broken one pushes back with half of what broke it at the most: ASSUMED.
         if(self.broke[o]){self.k[j]=q_mul(q_div(y,near_),LEFT_);self.load_1[j]=NONE;self.give_1[j]=NONE;self.most_[j]=most/2;return;}
         int k=q_div(q_mul(y,self.gives[o*3]),near_);self.k[j]=k;int bears=q_div(q_mul(most,qn(1001,1000)),s);        // a sound one can bear just what breaks it, and then it is broken
@@ -137,14 +138,15 @@ export struct Siding {
     void bear(Rigid b,Post p,int hz){
         // The post as the ship has it, half a step on.
         int vx=f_over(b.vx,hz*2);int vy=f_over(b.vy,hz*2);int vz=f_over(b.vz,hz*2);b.inward(q_to_f(p.x)-b.x()-vx,q_to_f(p.y)-b.y()-vy,q_to_f(p.z)-b.z()-vz);int cx=f_to_q(b.h1);int cy=f_to_q(b.h2);int cz=f_to_q(b.h3)*self.side;
-        int most=0;for(int j=0;j<ALL_;j+=1){self.f[j]=0;self.find(j,cx,cy,cz,p.ball,p.r);if(!p.ball&&self.height_at(j,self.at_x[j])>p.top){self.pen[j]=0;}if(self.pen[j]>0){self.ready(j);most=q_max(most,self.pen[j]);}}
-        if(most<=0){for(int i=0;i<p.was_x.len();i+=1){p.was_x[i]=NEVER;}if(p.pressed>0){self.come_off();}p.load=0;p.pressed=0;return;}
+        self.quick=quick_strength(q_div(q_int(p.since+1),q_int(hz)));int most=0;for(int j=0;j<ALL_;j+=1){self.f[j]=0;self.find(j,cx,cy,cz,p.ball,p.r);if(!p.ball&&self.height_at(j,self.at_x[j])>p.top){self.pen[j]=0;}if(self.pen[j]>0){self.ready(j);most=q_max(most,self.pen[j]);}}
+        if(most<=0){for(int i=0;i<p.was_x.len();i+=1){p.was_x[i]=NEVER;}p.since=0;if(p.pressed>0){self.come_off();self.tire();}p.load=0;p.pressed=0;return;}
+        p.since+=1;
         // How far the post gives: the planks' push on it and its own push back must agree.
         int lo=0;int hi=most;for(int g=0;g<26;g+=1){int u=(lo+hi)/2;int all=0;for(int j=0;j<ALL_;j+=1){if(self.pen[j]<=u){continue;}int d=self.pen[j]-u-self.stays[j];if(d>0){all+=q_max(self.push_of(j,d)+self.seams(j,u),0);}}if(all>q_mul(p.stiff,u)){lo=u;}else{hi=u;}}
         int back=Q_ONE;if(most<p.pressed){back=GIVEN_BACK;}p.pressed=most;int total=0;
         for(int j=0;j<ALL_;j+=1){if(self.pen[j]<=0){continue;}int d=self.pen[j]-hi-self.stays[j];if(d<=0){continue;}int bent=self.push_of(j,d);int f=q_max(bent+self.seams(j,hi),0);self.f[j]=f;total+=f;
             int x=self.at_x[j];int bay=self.bay_of(x);int o=j*self.bays+bay;Timber t=self.wood(j);
-            if(!self.broke[o]){int s=q_div(q_mul(strain_on(self.as_endless(j,o,bent),self.tall[j],self.thick[j],BAY),self.at_share[j]),q_mul(t.rupture,self.strong[o]));if(bent>self.load_1[j]){self.stretched(j,o,bay,bent);}self.worst[o]=q_max(self.worst[o],s);if(s>=Q_ONE){self.broke[o]=true;}}
+            if(!self.broke[o]){int s=q_div(q_mul(strain_on(self.as_endless(j,o,bent),self.tall[j],self.thick[j],BAY),self.at_share[j]),q_mul(t.rupture,self.stands(o)));if(!self.whole){self.peak[o]=q_max(self.peak[o],q_mul(s,self.tired[o]));self.struck=true;}if(bent>self.load_1[j]){self.stretched(j,o,bay,bent);}self.worst[o]=q_max(self.worst[o],s);if(s>=Q_ONE){self.broke[o]=true;}}
             if(self.broke[o]){int in_=q_mul(d,qn(7,10));if(in_>self.into[o]){self.into[o]=in_;if(!self.whole){self.lever(j,bay,in_);}}}
             if(p.ball){int dent=q_min(dent_timber(f,p.r,q_mul(hardness(t),self.hard_[o]),q_mul(t.crush,self.hard_[o])),self.thick[j]/2);if(dent>qn(1,10000)){self.press_in(j,x,f_least(f_most(self.across_of(j,x,cy,cz),0),ACROSS-1),dent,q_sqrt(q_mul(2*p.r,dent)));}}
             // The push on the ship, and the rub.
@@ -160,6 +162,9 @@ export struct Siding {
     // Nails past what they bear: how far they are drawn on each side of the bay. A rise of 1 is the plank's load over its stiffness and GIVE_K.
     void stretched(int j,int o,int bay,int f){int s=self.at_share[j];int k=q_div(q_mul(self.k[j],q_max(q_mul(s,s),qn(9,100))),self.gives[o*3]);int a=q_div(q_div(q_mul(q_min(f,self.load_2[j])-self.load_1[j],s),k),GIVE_K);int b=0;if(f>self.load_2[j]){b=q_div(q_div(q_mul(f-self.load_2[j],s),k),GIVE_K);}
         int left=q_mul(a,self.rises[o*4])+q_mul(b,self.rises[o*4+2]);int right=q_mul(a,self.rises[o*4+1])+q_mul(b,self.rises[o*4+3]);if(left>0){self.draw_(j,self.next_held(j,bay,-1),left);}if(right>0){self.draw_(j,self.next_held(j,bay+1,1),right);}}
+    // What a bay's strength is worth just now: its own, less what earlier blows have tired out of it, more for a quick blow. Each time she comes off, every bay that was bent has used up some of its life: force.cap's rule for timber struck over and over.
+    int stands(int o){if(self.whole){return self.strong[o];}return q_mul(self.strong[o],q_mul(self.tired[o],self.quick));}
+    void tire(){if(!self.struck){return;}self.struck=false;for(int o=0;o<self.peak.len();o+=1){int s=self.peak[o];if(s<=0){continue;}self.peak[o]=0;if(self.broke[o]){continue;}self.used[o]+=q_div(Q_ONE,q_max(timber_blows(s),Q_ONE));self.tired[o]=blows_leave(self.used[o]);}}
     int next_held(int j,int frame,int way){int i=frame+way;while(i>=0&&i<=self.bays&&self.loose[j*(self.bays+1)+i]){i+=way;}return i;}
     // Water through the seams that broken planks have opened under water, litres a second, with her as deep as sits says: 0.6 of the hole's area at the speed water falls from the surface to it. Once a plank stands half its thickness in, the caulking is
     // gone; past its whole thickness there is a hole as well. What comes through the break itself, and round sound planks whose nails are drawn, is left out.
@@ -225,7 +230,7 @@ export Siding siding(Hull h,int side){
         // Where #1219's strakes() butts its planks, by the same dice, so that a mark lies on the plank that is drawn.
         List<int> e=new List<int>();int at_=0;int n=0;int sa=curve8(h.stem,l);int sb=curve8(h.post,l);e.push(qn(sa,1000));while(at_<10240){int to=at_+2600+dice(j*7+side*3+40,n)*900/1023;if(n==0){to=700+((j*3)%5)*560+dice(j,90)/6;}if(to>10240-900){to=10240;}e.push(qn(sa+(sb-sa)*to/10240,1000));at_=to;n+=1;}butts.push(e);}
     int bays=qn(164,10)/BAY+1;Siding s=new Siding{thick:thick,h:h,side:side,ey:ey,ez:ez,butts:butts,map:new List<int>(LONG*ALL_*ACROSS,0),dents:new List<int>(LONG*ALL_*ACROSS,0),rubbed:new List<int>(LONG*ALL_*ACROSS,0),rub_x:new List<int>(ALL_,NEVER),worst:new List<int>(ALL_*bays,0),broke:new List<bool>(ALL_*bays,false),into:new List<int>(ALL_*bays,0),bays:bays,pen:new List<int>(ALL_,0),at_x:new List<int>(ALL_,0),nx:new List<int>(ALL_,0),ny:new List<int>(ALL_,0),nz:new List<int>(ALL_,0),k:new List<int>(ALL_,0),f:new List<int>(ALL_,0),hardest:0,work:0,scored:0,cut_out:0,above:huon_pine(),below:jarrah(),sits:0,strong:new List<int>(ALL_*bays,Q_ONE),stiff:new List<int>(ALL_*bays,Q_ONE),hard_:new List<int>(ALL_*bays,Q_ONE),knot:new List<int>(ALL_*bays,0),
-        gives:new List<int>(ALL_*bays*3,Q_ONE),bends:new List<int>(ALL_*bays*3,Q_ONE),yield_1:new List<int>(ALL_*bays,NONE),yield_2:new List<int>(ALL_*bays,NONE),rises:new List<int>(ALL_*bays*4,0),drawn:new List<int>(ALL_*(bays+1),0),parted:new List<bool>(ALL_*(bays+1),false),loose:new List<bool>(ALL_*(bays+1),false),pulled:false,
+        gives:new List<int>(ALL_*bays*3,Q_ONE),bends:new List<int>(ALL_*bays*3,Q_ONE),yield_1:new List<int>(ALL_*bays,NONE),yield_2:new List<int>(ALL_*bays,NONE),rises:new List<int>(ALL_*bays*4,0),drawn:new List<int>(ALL_*(bays+1),0),parted:new List<bool>(ALL_*(bays+1),false),loose:new List<bool>(ALL_*(bays+1),false),pulled:false,peak:new List<int>(ALL_*bays,0),used:new List<int>(ALL_*bays,0),tired:new List<int>(ALL_*bays,Q_ONE),struck:false,quick:Q_ONE,
         from_:new List<int>(ALL_*bays,0),to_:new List<int>(ALL_*bays,0),whole:false,room:bay_(),each:nail_parts(NAIL,NAIL_BEARS),parts_at:STRETCHES,caulked:q_mul(CAULKED*1000,q_mul(THICK,BAY)*1000),
         my:new List<int>(),mz:new List<int>(),uy_:new List<int>(),uz_:new List<int>(),wide_:new List<int>(),ox:new List<int>(),oy:new List<int>(),oz:new List<int>(),
         tall:new List<int>(ALL_,0),at_share:new List<int>(ALL_,Q_ONE),soft:new List<int>(ALL_,0),softer:new List<int>(ALL_,0),load_1:new List<int>(ALL_,NONE),load_2:new List<int>(ALL_,NONE),give_1:new List<int>(ALL_,NONE),give_2:new List<int>(ALL_,NONE),most_:new List<int>(ALL_,0),stays:new List<int>(ALL_,0)};
