@@ -1,0 +1,21 @@
+// Keel library: land/dust. Dust as something raises it: a panel falling flat, a boot, the wind under a rotor. Clouds for render/patina.
+//
+//   settled(l,places,out_,ms,since)      from under a flat thing that has just come down
+//   scuffed(l,place,since)               a boot
+//   blown(l,g,x,z,radius,wind)           under a rotor hovering low: wind is how fast she pushes the air down, mm/s
+//
+// since: hundredths of a second. Everything follows from its arguments, so any moment can be drawn by itself.
+const int LIFTS=5000;                            // wind along dry loose soil that begins to raise dust, mm/s: usual figures run from 4 to 8 m/s
+// Air squeezed out sideways from under a panel: as fast as she comes down, times half her width over twice the gap that is left.
+export int squeezed(int falling,int half,int gap){return falling*half/(2*m_max(gap,1));}
+// Slowed by the air it flies through: how far something thrown at so many mm/s has gone after so long.
+int thrown_(int speed,int since,int stop){return speed*stop/100*(1000-q_to(q_exp(qn(-since,stop)),1000))/1000;}
+export void settled(List<Puff> l,List<P3> from,List<P3> out_,int wind,int since){if(since<0||wind<LIFTS){return;}int much=m_min((wind-LIFTS)/12,600);for(int i=0;i<from.len();i+=1){for(int k=0;k<3;k+=1){int q=wind*(35+dice(i*3+k,1)*65/1023)/100;int go=thrown_(q,since,22);int size=70+dice(i,k+7)*60/1023+thrown_(420,since,120)+go/6;int up=size*55/100+thrown_(200+dice(k,i+3)*350/1023,since,60);
+    int thin=m_isqrt(m_min(since,60)*400);int fade=q_to(q_exp(qn(-since,330)),1000);l.push(new Puff{at_:p3(from[i].x+out_[i].x*go/16384+(dice(i,k+20)-512)/6,from[i].y+up,from[i].z+out_[i].z*go/16384+(dice(i,k+30)-512)/6),size:size,deep:much*fade/1000*thin/155*150/(size/2+90)});}}}
+export void scuffed(List<Puff> l,P3 at_,int since){if(since<0||since>260){return;}for(int k=0;k<3;k+=1){int size=38+k*8+thrown_(170,since,70);int go=thrown_(260+k*130,since,25);l.push(new Puff{at_:p3(at_.x+go+k*40,at_.y+size*6/10+thrown_(90,since,60),at_.z+(k-1)*50),size:size,deep:300*q_to(q_exp(qn(-since,80)),1000)/1000*m_min(since*8,100)/100*40/m_max(size,40)});}}
+// The air that holds her up strikes the ground and runs outward: fastest near the edge of the disc and slower in proportion beyond. Where it is
+// still fast enough it strips the soil, and at its front it curls up and over, back towards the rotor. Drag of the ground is left out.
+export int pushed_down(int newtons,int radius){return m_isqrt(newtons*1000000000000/(radius*radius/1000*7698));}        // mm/s through the disc, hovering: thrust is twice density times area times its square
+export int outwash(int wind,int radius,int r){int most=wind*2*86/100;if(r<radius){return most*r/radius;}return most*radius/r;}
+export void blown(List<Puff> l,Country g,int x,int z,int radius,int wind,int many){for(int i=0;i<many;i+=1){int a=dice(i,1)*4096/1024+dice(i,9)*3;int r=radius*(75+dice(i,2)*235/1023)/100;int v=outwash(wind,radius,r);if(v<LIFTS){continue;}int share=m_min((v-LIFTS)/12,1000);
+    int far=m_clamp((r-radius)*1000/(radius*3/2),0,1000);int size=radius*(9+dice(i,3)*9/1023+far*13/1000)/100;int roll=dice(i,4);int up=size*4/10+radius*far/1000*(roll*62/1023)/100;int px=x+r*m_cos(a&4095)/16384;int pz=z+r*m_sin(a&4095)/16384;l.push(new Puff{at_:p3(px,g.height(px,pz)+up,pz),size:size,deep:share*(1050-roll*6/10)/1000*85/100});}}

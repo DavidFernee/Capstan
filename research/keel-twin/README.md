@@ -40,6 +40,8 @@ Two things are being built here: **libraries** that make each new twin quicker t
 | `render/spin` | Things that turn while the shutter is open, each set to where it was at the instant of each sample. The blur and its shadow are recorded, not painted |
 | `render/opening` | Doors, lids, canopies and ramps. Cuts a real panel out of any skin, flat or curved, and hangs it on a hinge or a rail. Its paint goes with it |
 | `render/film` | A moving picture from a camera that stands still. The scene is traced once and well; after that, only where something moves or its shadow can fall |
+| `render/patina` | Chips, scratches, scuffs, polish, soot and oil, at the places that earn them; and dust in the air |
+| `land/dust` | Dust as something raises it: a rotor's wind, a ramp falling flat, a boot |
 | `land/boarding` | Somebody getting in. A palm is sent to the handle wherever the door has taken it, a foot to a step, and #1219's people do the rest |
 | `air/standing` | An aircraft on the ground, opened up |
 | `render/clean` | Takes the grain out of a picture traced with few samples, keeping edges, paint and waves |
@@ -200,6 +202,14 @@ The Hawkei's bonnet also opens (`land_photo ... bonnet`): it lifts from the fron
 ![The PC-21 opened up](images/pc-21-open.jpg)
 
 Eight people of different builds, 158 to 186 cm booted, do each of the four. The checks hold them to: a palm that stays within 25 mm of what it holds; no leg stretched; a standing foot that does not slide; always a foot down; a head that clears the door frame; a door that does not pass through the body; and no hand moving faster than 2.5 m/s past the head. Fingers do not close, and nothing checks that arms or knees keep clear of seats and panels.
+
+## Wear and dust
+
+![A Black Hawk settling onto dry ground](images/black-hawk-landing.jpg)
+
+Paint wears where it is used (`render/patina`). Edges chip to primer and then to steel; boots scrape steps, sills and floors; hands darken handles; exhaust stains the skin behind it; oil creeps down from gearboxes; rain leaves streaks. A list for each machine says where, by hand. How much is chosen by eye.
+
+Dust follows from what raises it (`land/dust`). A rotor's wind comes from momentum theory: the Black Hawk at 9,979 kg pushes air down at 13.7 m/s, and it runs out along the ground at up to about 23 m/s, well over the 5 m/s supposed to lift dry soil. The Chinook's ramp squeezes out the air beneath it as it lands; boots scuff. The clouds dim what is behind them, catch the sun and throw shadows. Where the dust goes after that is a drawing and not a flow calculation, and the grass does not bend.
 
 ## The quick renderer
 

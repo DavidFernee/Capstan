@@ -37,6 +37,10 @@ int main(){
     int off=0;Footing fo=new Footing{half:3000,mid:3000,lift:25600,nose:0,lean:0};List<P3> at_=new List<P3>();at_.push(p3(2400,1700,-500));at_.push(p3(1500,900,820));at_.push(p3(3100,1300,40));Soup three=soup();tri(three,0,PAINT,0,at_[0],0,0,at_[1],0,0,at_[2],0,0);
     for(int axis=1;axis<=3;axis+=1){for(int by=-900;by<=900;by+=300){Flap f=swings(three,p3(2000,1200,-300),axis,900);List<Soup> o=f.own();if(let sc=scene(o)){Spin s=f.hung(sc,fo,by);s.set(0);List<int> t=o[0].t;for(int k=0;k<3;k+=1){P3 q=p_add(s.out_of(t[3+k*5],t[4+k*5],t[5+k*5]),s.hub.x,s.hub.y,s.hub.z);off=m_max(off,m_len(p_sub(q,fo.placed(f.swung(at_[k],by)))));P3 was=s.before(q.x,q.y,q.z);off=m_max(off,m_len(p_sub(was,fo.placed(at_[k]))));}}}}
     bad+=failed_($"parts on hinges fore and aft, across and upright: drawn within {off} mm of where they belong, their paint too",off<=4,$"{off} mm");n+=1;
+    // The wind under a hovering rotor, against momentum theory worked by hand: 97,862 N on a disc of 8.18 m radius in air of 1.225 kg/m3 is 13.78 m/s.
+    int wind=pushed_down(97862,8180);bad+=failed_($"a rotor's wind: {wind} mm/s against 13,784 by hand",m_abs(wind-13784)<=20,"not so");n+=1;
+    // Nothing is raised by a wind too weak to raise it, and a cloud thins as it ages.
+    List<Puff> calm=new List<Puff>();blown(calm,g,0,0,8180,2500,100);List<P3> one=new List<P3>();one.push(p3(0,0,0));List<P3> out_=new List<P3>();out_.push(p3(16384,0,0));List<Puff> young=new List<Puff>();settled(young,one,out_,9000,60);List<Puff> old=new List<Puff>();settled(old,one,out_,9000,600);bad+=failed_("a weak wind raises nothing, and dust thins with time",calm.len()==0&&young.len()>0&&old[0].deep<young[0].deep&&old[0].size>young[0].size,"not so");n+=1;
     println($"{n-bad} passed, {bad} failed");if(bad>0){return 1;}return 0;
 }
 int area_(Soup s,int mat){int a=0;List<int> t=s.t;for(int k=0;k<t.len();k+=18){if(t[k+1]==mat){P3 o=p3(t[k+3],t[k+4],t[k+5]);a+=m_len(p_cross(p_sub(p3(t[k+8],t[k+9],t[k+10]),o),p_sub(p3(t[k+13],t[k+14],t[k+15]),o)))/2;}}return a/100;}

@@ -35,5 +35,10 @@ export Boarding chinook_passenger(Grounded w,Footing v,Country g,int who){Person
     hip.to(260,s0+4,y0+945,z,FREE,0);chest.to(260,s0-10,y0+1395,z,FREE,0);l.to(260,-10,-470,240,HANGS,0);r.to(260,-10,-470,-240,HANGS,0);
     int end=walked(hip,chest,l,r,fl,fr,way,s0,9300,z,260,56,640);
     int x=13000-v.half;return new Boarding{into:"Chinook",door_a:p3(11500,900,0),door_b:p3(13300,1250,0),lintel:p3(0,90000,0),shuts:false,sits:false,v:v,f:f,g:g,who:k,flesh:body_of(k),at_:p3(x,g.height(x,z)-160,z),long_:end/5*5,hip:hip,chest:chest,left:l,right:r,foot_l:fl,foot_r:fr,
-        turned:dial_("0 4096"),door:dial_("0 0 20 0 240 -370"),look:dial_("0 120 200 60 260 0"),nod:dial_("0 -10 260 -20 500 -50 800 0")};
+        turned:dial_("0 4096"),door:new Dial{l:nums("0 0 20 0 240 -370"),lands:true},look:dial_("0 120 200 60 260 0"),nod:dial_("0 -10 260 -20 500 -50 800 0")};
 }
+// The dust her ramp throws up as it strikes the ground at t 240, and boots after it.
+export void ramp_dust(Boarding b,List<Puff> l,int t){Flap f=b.f;P3 now=f.swung(p3(RAMP_X+2050,DECK+455,0),b.door.at_(240));P3 was=f.swung(p3(RAMP_X+2050,DECK+455,0),b.door.at_(230));int falling=(was.y-now.y)*10;int wind=squeezed(falling,900,42);
+    List<P3> from=new List<P3>();List<P3> out_=new List<P3>();for(int i=0;i<=12;i+=1){P3 e=b.v.placed(f.swung(p3(RAMP_X+2230,DECK+500,-900+i*150),f.most));from.push(p3(e.x,b.g.height(e.x,e.z),e.z));out_.push(p_unit(p3(1000,0,(i-6)*60)));}
+    for(int s=-1;s<=1;s+=2){for(int i=0;i<6;i+=1){P3 e=b.v.placed(f.swung(p3(RAMP_X+1300+i*150,DECK+300,900*s),f.most));from.push(p3(e.x,b.g.height(e.x,e.z),e.z));out_.push(p_unit(p3(250,0,1000*s)));}}
+    settled(l,from,out_,wind,t-240);b.scuffs(l,t);}
