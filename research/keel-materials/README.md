@@ -435,6 +435,38 @@ Weight on an arch makes it stronger. A thin arch that stands easily by itself co
 - **Left out:** feet that spread, which is what brings many old arches down; earth that pushes back; stones that slide; rings that part from each other; the pull of the mortar; pointed and flat arches.
 - **Not for deciding whether a real arch is safe.**
 
+## Stage 4m: chimneys (`lib/chimney.cap`)
+
+A `Chimney`, square or round, is built in parts from the top down, each with its own taper and wall. For the foot of each part it says what wind cracks it, what it still stands cracked and what brings it down; `weakest()` is the joint that goes first. It can lean. `steady_at` is Rankine's rule of about 1860 for one that is safe.
+
+**Checked** against sums worked separately, slice by slice: within 0.01%.
+
+**Against Rankine.** He worked out the greatest wind held safe at the joints of Tennant's chimney at St Rollox in Glasgow, 133 m high, built in 1842:
+
+| Joint, from the top | Ours, pounds a square foot | Rankine |
+|---|---|---|
+| second | 53.7 | 55 |
+| third | 56.7 | 57 |
+| fourth | 61.7 | 63 |
+
+The sizes and his figures are in [Tall Chimney Construction](https://distantreader.org/stacks/trust/uc2/uc2_ark+=13960=t4sj1cb0z.txt), 1885, badly scanned, and again in [a later book](https://upload.wikimedia.org/wikipedia/commons/1/18/Chimney_design_and_theory_-_a_book_for_engineers_and_architects_(IA_gri_33125000622684).pdf) seen in a search extract. The first and last joints could not be read, so they are not claimed. This tests one sum against another, not against a fall.
+
+**Against what happened.** A gale in 1859 bent Townsend's chimney in Glasgow, 138 m high, 2.4 m out at the top, and it stood till it was sawn straight. Here, with an even taper assumed, it stands too, and would not fall by itself until 8.7 m out. In a gale of 1873 two mill chimneys in Sheffield, 116 and 120 feet high, broke about half way up; here too, one broad at the foot is weakest half way, where its wall thins. Neither is a close test. **No chimney of known size that was blown down in a wind of known speed was found.**
+
+**A house's chimney** in lime mortar, half a brick thick round one flue, 560 mm square. The wind, knots, that brings it down:
+
+| Above the roof | Sound | Cracked at the roof | And leaning 100 mm | The shake that rocks it, cracked, as a share of its weight |
+|---|---|---|---|---|
+| 1.0 m | 282 | 104 | 92 | 0.46 |
+| 1.5 m | 192 | 85 | 75 | 0.31 |
+| 2.0 m | 146 | 73 | 65 | 0.23 |
+| 2.5 m | 119 | 66 | 58 | 0.18 |
+
+- **The wind's push:** 0.67 on a round one, [measured on a power station's chimney](https://nvlpubs.nist.gov/nistpubs/jres/5/jresv5n3p653_a2b.pdf). 1.4 on a square one is ASSUMED.
+- **ASSUMED:** that a cracked chimney stands 0.83 of what two stiff blocks would, as walls do; and one wind from foot to top, though it blows harder higher up.
+- **Left out:** swaying in time with the wind, which brings down tall ones; heat, soot and frost, which rot the mortar from inside; the flue's lining; iron bands; feet that sink; and how an earthquake throws one about.
+- **Not for deciding whether a real chimney is safe.**
+
 ## Stage 5: marks to be drawn (`lib/marks.cap`), and a demonstration
 
 A `Blemish` is what a renderer needs: what kind it is, how deep, wide and long, how high and broad the metal or fibre stands along its edges, the angle to the grain, whether the paint is cut through and how broad the bare strip is. Numbers only. Kinds: groove, flakes, dent, rubbed, crack, broken through, tear. Filling one in allocates nothing.

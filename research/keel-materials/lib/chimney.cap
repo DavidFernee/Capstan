@@ -1,0 +1,44 @@
+// Chimneys of brick or stone, standing free, square or round, built in parts from the top down: what wind cracks one, what brings it down and where it breaks. Metres, MPa, kg/m3; pressures are pascals on its face as seen from the wind.
+// Any argument from 0 to 1,000,000 is safe. Nothing is allocated once it is made. Needs real.cap, load.cap, change.cap, force.cap and wall.cap.
+//
+// THE WIND'S PUSH on one, as a share of what the moving air has to give, for wind_that in wall.cap. Round: 0.67, a real power station chimney some 15 to 20 times as high as broad, Dryden and Hill, Bureau of Standards, 1930
+// (https://nvlpubs.nist.gov/nistpubs/jres/5/jresv5n3p653_a2b.pdf). Square: 1.4, ASSUMED: twice the round one, as Rankine's rule was, is 1.34, and guides give 1.4 to 2 for the tallest.
+export const int ROUND_STACK=179851756;export const int SQUARE_STACK=375809638;
+const int MOST_PARTS=16;
+export struct Chimney { bool round;int density;int bond;int crush;              // round or square; and its brickwork
+    int leans;                                                                  // how far its top is out of plumb, with the wind; taken as leaning straight from the foot
+    int parts;int high;int top;                                                 // how many so far; how high they come to; how broad it is at the top, outside
+    List<int> wide;List<int> wall;List<int> down;                               // at the foot of each part: how broad outside, its wall, and how far below the top
+    List<int> weigh;List<int> stands;List<int> face;List<int> turn;             // logarithms, of all above that joint: its weight, that times how high its middle is over the joint; the area the wind sees, and that times its height
+    // Another part under the last: how long, how broad outside at its foot, and how thick its wall. False if it has 16 already.
+    bool add(int long_,int broad,int walls){if(self.parts>=MOST_PARTS){return false;}int i=self.parts;int a=self.top;int w=NOWT;int s=NOWT;int f=NOWT;int t=NOWT;int d=0;if(i>0){a=self.wide[i-1];w=self.weigh[i-1];s=self.stands[i-1];f=self.face[i-1];t=self.turn[i-1];d=self.down[i-1];}
+        int h=lg(long_);int th=q_clamp(walls,0,q_min(a,broad)/2);int ring=LN_4;if(self.round){ring=LN_PI;}int mine=ring+lg(th)+h+lg((a+broad)/2-th)+lg(self.density)+LN_WALL_G;
+        int a2=a-th;int b2=broad-th;int mid=h-LN_3+lg(b2+2*a2)-lg(a2+b2);
+        self.stands[i]=ln_of_sum(ln_of_sum(s,w+h),mine+mid);self.weigh[i]=ln_of_sum(w,mine);self.turn[i]=ln_of_sum(ln_of_sum(t,f+h),2*h+lg(broad+2*a)-LN_SIX);self.face[i]=ln_of_sum(f,h+lg((a+broad)/2));
+        self.wide[i]=broad;self.wall[i]=th;self.down[i]=d+long_;self.high=d+long_;self.parts=i+1;return true;}
+    int weighs(){if(self.parts<=0){return 0;}return up(self.weigh[self.parts-1]);}      // newtons
+    int at_(int joint){return q_clamp(joint,0,self.parts-1);}
+    // How far the weight above a joint hangs to one side of it.
+    int hangs(int joint){int i=self.at_(joint);if(self.leans<=0||self.high<=0){return 0;}return up(lg(self.leans)-lg(self.high)+self.stands[i]-self.weigh[i]);}
+    // The pressure whose push, with the lean, uses up a moment there: that, less the lean's, over what a pascal does.
+    int blows(int i,int moment){return up(less_ln(moment,self.weigh[i]+lg(self.hangs(i)))-self.turn[i]);}
+    // THE JOINT AT THE FOOT OF EACH PART, counting from 0 at the top. What wind cracks it; what it still stands cracked, on its far edge, with so much of that crushed as must carry it, less WALL_KEEPS as walls do (ASSUMED for chimneys); and which is more.
+    int cracks_at(int joint){if(self.parts<=0){return 0;}int i=self.at_(joint);int d=self.wide[i];if(d<=0){return 0;}int r=q_clamp(q_div(d-2*self.wall[i],d),0,Q_ONE);int r2=q_mul(r,r);int area=2*lg(d)+lg(Q_ONE-r2);int bends=3*lg(d)+lg(Q_ONE-q_mul(r2,r2));if(self.round){area+=LN_PI-LN_4;bends+=LN_PI-930326397;}else{bends-=LN_SIX;}
+        return self.blows(i,ln_of_sum(lg(self.bond)+MILLION,self.weigh[i]-area)+bends);}
+    int rocks_at(int joint){if(self.parts<=0){return 0;}int i=self.at_(joint);return self.blows(i,self.weigh[i]+lg(self.rests(i))+lg(WALL_KEEPS));}
+    int falls_at(int joint){return q_max(self.cracks_at(joint),self.rocks_at(joint));}
+    // How far from the middle its weight can rest on that joint before the brick crushes: along the far wall, and then up the sides.
+    int rests(int joint){int i=self.at_(joint);int d=self.wide[i];int t=self.wall[i];if(d<=0||t<=0){return 0;}int needs=up(self.weigh[i]-lg(self.crush)-MILLION);
+        if(self.round){int m=(d-t)/2;int half=up(lg(needs)-lg(2*t)-lg(m));if(half>=843314856){return 0;}if(half<Q_ONE/1000){return m;}return q_mul(m,q_div(quick_sine(half),half));}
+        int front=up(lg(d)+lg(t));if(needs<=front){return d/2-up(lg(needs)-LN_2-lg(d));}int side=up(lg(needs-front)-LN_2-lg(t));if(side>=d-2*t){return 0;}
+        return q_max(up(ln_of_sum(lg(front)+lg((d-t)/2),LN_2+lg(t)+lg(side)+lg(q_max(d/2-t-side/2,0)))-lg(needs)),0);}
+    // Rankine's rule for one that is safe, about 1860: the weight kept within a quarter of its breadth of the middle, or a third if square, and no trust in the mortar.
+    int steady_at(int joint){if(self.parts<=0){return 0;}int i=self.at_(joint);int e=self.wide[i]/4;if(!self.round){e=self.wide[i]/3;}return self.blows(i,self.weigh[i]+lg(e));}
+    // The joint that goes first, and the wind pressure that brings it down.
+    int weakest(){int k=0;for(int i=1;i<self.parts;i+=1){if(self.falls_at(i)<self.falls_at(k)){k=i;}}return k;}
+    int falls_in(){return self.falls_at(self.weakest());}
+    // Shaken: the push, as a share of its own weight, that cracks a joint, and that it rocks at, if it moves with the ground. Not how it behaves in an earthquake, which can throw it about harder and for longer.
+    int shakes_at(int joint,bool cracked){if(self.parts<=0){return 0;}int i=self.at_(joint);int p=self.falls_at(i);if(cracked){p=self.rocks_at(i);}return up(lg(p)+self.turn[i]-self.stands[i]);}
+}
+List<int> sixteen_(){return new List<int>(MOST_PARTS,0);}
+export Chimney new_chimney(bool round,int top,int density,int bond,int crush){return new Chimney{round:round,density:density,bond:bond,crush:crush,leans:0,parts:0,high:0,top:top,wide:sixteen_(),wall:sixteen_(),down:sixteen_(),weigh:sixteen_(),stands:sixteen_(),face:sixteen_(),turn:sixteen_()};}
