@@ -2,6 +2,8 @@
 
 **Status:** experimental prototype, on #1224. Riderless. Not veterinary, and no vet has seen it.
 
+![A Waler's head, neck and mane](images/waler-head.jpg)
+
 A horse is made by saying what breed it is, how old, and how big:
 
 ```
@@ -66,6 +68,8 @@ Surveys: Arabians, girth 178 and length 147; draught horses, 226 and 188. Young 
 They also found a fault in `render/light.cap` from #1222: `Roots.of` gave sixteen times the square root of any number under 256. It is corrected here. The ship and aircraft pictures were not redrawn.
 
 ## The line at Beersheba
+
+![Riderless Walers in line at the gallop](images/waler-line.jpg)
 
 `programs/horse_line.cap` draws riderless Walers in line.
 
