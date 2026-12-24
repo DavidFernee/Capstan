@@ -98,39 +98,57 @@ export void artwork(Port p,P3 q){
 }
 // Bollards at the ship's berth on Yanonung Quay, from south to north.
 export P3 quay_bollard(int i){return berth_bollard(0,i,1970);}
+int stop_at(int i){if(i==0){return 120000;}return 440000;}
+// Harbour Esplanade: between the promenade and the stadium runs a road with trams down its middle and trees on either side. The line
+// of the tramway is the surveyed one; how wide each part is comes from looking at it from above.
+void esplanade(Port p,Town g){
+    int up=2130;List<P3> l=new List<P3>();l.push(spot(2352,5272,0));l.push(spot(2365,5234,0));l.push(spot(2378,5196,0));l.push(spot(2403,5123,0));l.push(spot(2445,5002,0));l.push(spot(2487,4881,0));l.push(spot(2502,4829,0));l.push(spot(2522,4773,0));l.push(spot(2563,4654,0));
+    int all=length_of(l);tramway(p,l,up+20);
+    for(int k=-1;k<=1;k+=2){int a=5800*k;int b=12800*k;strip(p.quay,ROAD,0x3C3D3E,l,m_min(3500*k,b),m_max(3500*k,b),up-60);
+        for(int i=0;i<all/9000;i+=1){P3 q=street_at(l,i*9000+3000,(a+b)/2);int t=bearing_at(l,i*9000+3000);block(p.quay,0xD9D7CC,0xD9D7CC,PAINT,p_add(q,0,up-64,0),1500,20,60,m_cos(t),m_sin(t));}
+        int d=25500*k;strip(p.quay,MASONRY,0xA8A296,l,m_min(b,d),m_max(b,d),up+80);
+        for(int row=0;row<2;row+=1){for(int i=0;i<all/12500;i+=1){int seed=i*4+row*2+(k+1)/2;P3 q=street_at(l,i*12500+4000+row*6000,k*(15200+row*7600));gum_tree(g,q.x/1000,-q.z/1000,dice(6,seed)*5/10+120,up+80,k<0);}}
+        for(int i=0;i<all/34000;i+=1){lamp(p.steel,p_add(street_at(l,i*34000+11000,k*13600),0,up+80,0));}
+        // Traffic, keeping left.
+        for(int i=0;i<15;i+=1){int at_=dice(55+k,i)*(all-24000)/1023+9000;int t=bearing_at(l,at_);if(k>0){t+=2048;}P3 q=street_at(l,at_,k*(7600+i%2*3500));car(p.craft,p_add(q,0,up-60,0),m_cos(t),m_sin(t),car_rgb(dice(77+k,i)));}
+    }
+    for(int i=0;i<2;i+=1){tram_stop(p,l,stop_at(i),up+20,1);tram_stop(p,l,stop_at(i)+36000,up+20,-1);}
+    for(int i=0;i<3;i+=1){int at_=stop_at(0);int k=1;if(i==1){at_=262000;k=-1;}if(i==2){at_=470000;}P3 q=street_at(l,at_,k*1750);P3 on_=p_add(q,0,up+20,0);if(i==1){old_tram(p,on_,bearing_at(l,at_));}else{tram(p,on_,bearing_at(l,at_));}}   // the old one goes round the City Circle, which comes this way
+}
 export Port docklands(){
     Port p=port_new();Shore sh=p.sh;int d0=coast_part(3);int d1=coast_part(4);
-    wharf(p,d0,d0+4,1950,true,true);wharf(p,d0+4,d0+7,1950,true,true);wharf(p,d0+7,d1-9,2100,true,true);wharf(p,d1-9,d1-4,2300,false,true);wharf(p,d1-3,d1,2300,false,true);
+    // The coast here is surveyed: tools/data/docklands.json.
+    wharf(p,d0+1,d0+6,1950,true,true);wharf(p,d0+6,d0+8,1950,true,true);wharf(p,d0+8,d0+14,2100,true,true);wharf(p,d0+14,d0+20,2300,false,true);wharf(p,d0+21,d1-1,2300,false,true);
     wharf(p,coast_part(2)+26,d0,2600,false,false);wharf(p,d1,coast_part(5)-4,2600,false,true);
-    furnish(p,2473,4860,2316,5290,1950,24);furnish(p,2290,5334,2109,5252,1950,24);furnish(p,2109,5252,1700,5122,1950,26);furnish(p,1560,4592,1960,4690,2100,26);furnish(p,1960,4690,2417,4838,2100,24);
+    furnish(p,2417,4885,2327,5149,1950,24);furnish(p,2327,5149,2272,5296,1950,24);furnish(p,2272,5296,2104,5183,1950,24);furnish(p,2041,5186,1773,5063,1950,26);furnish(p,1773,5063,1413,4889,1950,26);furnish(p,1449,4798,1941,4655,2100,26);furnish(p,1941,4655,2170,4766,2100,24);furnish(p,2246,4804,2417,4885,2100,24);
     bolte(p);stadium(p);observation_wheel(p,1652,5605);
     // NewQuay and the towers behind it, along the north shore.
     int t=-228;
-    flats(p,2235,5372,t,15500,11500,22,0x5D6F7C,0xC9C5BA);flats(p,2172,5336,t,11500,12500,26,0x4E5A62,0xB3B1A8);flats(p,2106,5322,t,13500,11000,19,0x6A7680,0xD2CEC4);flats(p,2046,5290,t,12000,12000,24,0x7B6A58,0xC2BBAC);
-    flats(p,1984,5268,t,14500,11000,15,0x53656F,0xCDC9BF);flats(p,1922,5252,t,12000,11500,29,0x5F6E72,0xBDB9AE);flats(p,1858,5228,t,14000,11000,17,0x46525C,0xD6D2C8);flats(p,1786,5202,t,11500,11500,31,0x66747C,0xC4C0B5);
-    flats(p,2150,5440,t,13000,13000,28,0x55646E,0xB9B5AA);flats(p,2030,5400,t,14000,12000,21,0x4A565E,0xC9C5BA);flats(p,1890,5350,t,12500,12500,27,0x6B7780,0xAFACA3);office(p,1760,5330,t,34000,24000,17000,0x8A938F);office(p,1640,5260,t,38000,22000,14000,0x9A9486);
+    flats(p,2235,5344,t,15500,11500,22,0x5D6F7C,0xC9C5BA);flats(p,2172,5308,t,11500,12500,26,0x4E5A62,0xB3B1A8);flats(p,2106,5294,t,13500,11000,19,0x6A7680,0xD2CEC4);flats(p,2046,5262,t,12000,12000,24,0x7B6A58,0xC2BBAC);
+    flats(p,1984,5240,t,14500,11000,15,0x53656F,0xCDC9BF);flats(p,1922,5224,t,12000,11500,29,0x5F6E72,0xBDB9AE);flats(p,1858,5200,t,14000,11000,17,0x46525C,0xD6D2C8);flats(p,1786,5174,t,11500,11500,31,0x66747C,0xC4C0B5);
+    flats(p,2150,5412,t,13000,13000,28,0x55646E,0xB9B5AA);flats(p,2030,5372,t,14000,12000,21,0x4A565E,0xC9C5BA);flats(p,1890,5322,t,12500,12500,27,0x6B7780,0xAFACA3);office(p,1760,5302,t,34000,24000,17000,0x8A938F);office(p,1640,5232,t,38000,22000,14000,0x9A9486);
     // Victoria Harbour precinct on the south side, and Collins Wharf towards the point.
     office(p,2400,4775,t,30000,19000,31000,0x6E4A3A);office(p,2318,4700,t,24000,24000,36000,0x5A6E7C);office(p,2235,4610,t,42000,26000,43000,0x7C8C92);office(p,2440,4640,t,24000,24000,58000,0x47586A);office(p,2350,4540,t,28000,22000,52000,0x75848C);
     office(p,1968,4652,t,27000,9500,14500,0x8C6E4A);flats(p,2090,4660,t,13000,11500,20,0x5F6E78,0xC9C5BA);flats(p,2068,4560,t,12000,12000,31,0x4C5A64,0xBDB9AE);
-    flats(p,1840,4580,t,12500,11500,28,0x6A6158,0xCFCBC1);flats(p,1745,4555,t,12500,11500,30,0x56646C,0xC4C0B5);flats(p,1650,4540,t,12500,11500,27,0x61707A,0xB9B5AA);
-    for(int i=0;i<2;i+=1){P3 c=spot(1890+i*130,4490+i*32,2300);block(p.build,0x7E7466,0x8D8F8C,MASONRY,c,52000,7200,11000,m_cos(t),m_sin(t));}  // North Wharf sheds
+    flats(p,1840,4632,t,12500,11500,28,0x6A6158,0xCFCBC1);flats(p,1745,4656,t,12500,11500,30,0x56646C,0xC4C0B5);flats(p,1650,4684,t,12500,11500,27,0x61707A,0xB9B5AA);
+    for(int i=0;i<2;i+=1){P3 c=spot(1470+i*75,4738-i*21,2300);block(p.build,0x7E7466,0x8D8F8C,MASONRY,c,32000,7200,11000,m_cos(turn_of(958,285)),m_sin(turn_of(958,285)));}  // North Wharf sheds
     // Yarra's Edge, south bank.
-    flats(p,2300,4090,-160,13000,13000,30,0x5C6C78,0xC9C5BA);flats(p,2215,4110,-160,12500,12500,34,0x4E5E6A,0xBFBBB0);flats(p,2130,4135,-160,12500,12500,41,0x66757E,0xD0CCC2);flats(p,2045,4160,-160,12500,12500,25,0x59666E,0xB9B5AA);flats(p,1960,4185,-160,13500,12000,22,0x6E7A80,0xC4C0B5);
+    flats(p,2320,4150,-160,13000,13000,30,0x5C6C78,0xC9C5BA);flats(p,2222,4176,-160,12500,12500,34,0x4E5E6A,0xBFBBB0);flats(p,2132,4282,-160,12500,12500,41,0x66757E,0xD0CCC2);flats(p,2045,4310,-160,12500,12500,25,0x59666E,0xB9B5AA);flats(p,1962,4336,-160,13500,12000,22,0x6E7A80,0xC4C0B5);
     // East of the esplanade, around the stadium.
     office(p,2700,5290,t,26000,20000,62000,0x5B7080);office(p,2560,5300,t,28000,20000,44000,0x6C7A80);office(p,2800,5150,t,24000,24000,78000,0x8A969C);office(p,2840,5000,t,24000,22000,70000,0x4C5F70);office(p,2660,4840,t,30000,20000,54000,0x7A8890);office(p,2790,4850,t,24000,24000,84000,0x5E707C);office(p,2590,4730,t,24000,24000,66000,0x8C8A80);
     for(int i=0;i<34;i+=1){int e=2480+dice(811,i)*420/1023;int n=5420+dice(812,i)*300/1023;office(p,e,n,t,11000+dice(813,i)*9,11000+dice(814,i)*8,24000+dice(815,i)*60,0x707C84+dice(816,i)/60*65793);}
     // Ferry terminal at Yanonung Quay: pontoon, gangway, pavilion, one ferry in.
-    P3 a=spot(2350,5170,250);P3 b=spot(2332,5219,250);pontoon(p,a,b,2600);tube(p.steel,METAL,0xB9BDBB,spot(2358,5178,2000),spot(2345,5183,700),900,900,4,false);
-    ferry(p.craft,spot(2338,5188,0),turn_of(-343,-939),0x1F5C7A);
+    P3 a=spot(2309,5170,250);P3 b=spot(2291,5219,250);pontoon(p,a,b,2600);tube(p.steel,METAL,0xB9BDBB,spot(2317,5178,2000),spot(2304,5183,700),900,900,4,false);
+    ferry(p.craft,spot(2297,5188,0),turn_of(-343,-939),0x1F5C7A);
     for(int i=0;i<6;i+=1){bollard(p.steel,quay_bollard(i));}
-    P3 c=spot(2392,5150,2000);int cs=m_cos(228);int sn=m_sin(228);block(p.build,0x8E8B82,0x8E8B82,MASONRY,c,5200,120,14000,cs,sn);block(p.build,0x6E5A44,0xC2BEB2,TIMBER,p_add(c,0,3500,0),6400,420,15400,cs,sn);block(p.build,0xB9B4A6,0xB9B4A6,MASONRY,turn(c,0,120,-11800,cs,sn),4000,3400,1700,cs,sn);
+    P3 c=spot(2351,5150,2000);int cs=m_cos(228);int sn=m_sin(228);block(p.build,0x8E8B82,0x8E8B82,MASONRY,c,5200,120,14000,cs,sn);block(p.build,0x6E5A44,0xC2BEB2,TIMBER,p_add(c,0,3500,0),6400,420,15400,cs,sn);block(p.build,0xB9B4A6,0xB9B4A6,MASONRY,turn(c,0,120,-11800,cs,sn),4000,3400,1700,cs,sn);
     for(int k=-6;k<=6;k+=1){for(int q=-1;q<=1;q+=2){P3 u=turn(c,q*4300,120,k*2100,cs,sn);box(p.steel,METAL,0x2E3336,p_add(u,0,1700,0),70,1700,70);if(k<6&&k!=0&&k> -5){block(p.glass,0x51646C,0x51646C,GLASS,turn(c,q*4300,520,k*2100+1050,cs,sn),18,2600,960,cs,sn);}}if(k%3==0&&k> -5){block(p.deck,0x8A6A42,0x8A6A42,TIMBER,turn(c,0,560,k*2100,cs,sn),1900,90,260,cs,sn);block(p.steel,0x2E3336,0x2E3336,METAL,turn(c,0,120,k*2100,cs,sn),1500,440,60,cs,sn);}}
-    artwork(p,spot(2437,5005,2000));
-    marina(p,spot(2268,5300,250),spot(2282,5262,250),741,12000);marina(p,spot(2130,5238,250),spot(2160,5150,250),751,14000);marina(p,spot(2010,5198,250),spot(2040,5110,250),761,13000);marina(p,spot(1880,5156,250),spot(1910,5070,250),771,15000);
+    artwork(p,spot(2394,5004,2000));
+    marina(p,spot(2257,5280,250),spot(2271,5242,250),741,12000);marina(p,spot(2126,5196,250),spot(2154,5110,250),751,14000);marina(p,spot(2010,5167,250),spot(2038,5080,250),761,13000);marina(p,spot(1880,5104,250),spot(1908,5030,250),771,15000);
     // Trees along the esplanade and the promenades.
     Town g=new Town{edge:soup(),boats:soup(),tall:soup(),low:soup(),green:p.green,port:soup(),sh:sh};
-    for(int i=0;i<26;i+=1){int n=4850+i*17;gum_tree(g,2455+(5000-n)*365/1000+dice(5,i)/300,n,dice(6,i)*6/10,1960,i>3&&i<20);}
-    for(int i=0;i<24;i+=1){gum(g,1720+i*24,5143+i*83/10,dice(8,i)*5/10,1960);gum(g,1580+i*34,4583+i*83/10,dice(9,i)*5/10,2100);}
+    esplanade(p,g);
+    for(int i=0;i<24;i+=1){gum(g,1450+i*24,4895+i*116/10,dice(8,i)*5/10,1960);gum(g,1478+i*19,4776-i*55/10,dice(9,i)*5/10,2100);}
     return p;
 }
 export Port river_port(){
