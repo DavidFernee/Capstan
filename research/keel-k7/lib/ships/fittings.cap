@@ -89,13 +89,17 @@ export void bucket(Soup s,P3 p){
     tube(s,TIMBER,0xC2A878,p,p_add(p,0,290,0),125,158,14,false);tube(s,TIMBER,0x4A3A28,p_add(p,0,40,0),p_add(p,0,41,0),124,124,14,true);tube(s,TIMBER,0x8D7550,p_add(p,0,45,0),p_add(p,0,75,0),134,138,14,false);tube(s,TIMBER,0x8D7550,p_add(p,0,215,0),p_add(p,0,245,0),154,157,14,false);
     P3 last=p_add(p,-155,275,0);for(int k=1;k<=8;k+=1){int a=2048-k*256;P3 q=p_add(p,155*m_cos(a)/16384,275+150*m_sin(a)/16384,60*m_sin(a)/16384);rope(s,last,q,9,0,0xA08D6A);last=q;}
 }
-// A cylindrical fender with its lanyard, hung from the origin, and a fender board on two.
-export Soup fender(){
-    Soup s=soup();int g=0;if(g==0){tube(s,PAINT,0x1A1C1F,p3(0,-1500,0),p3(0,-1420,0),120,188,20,true);tube(s,PAINT,0x20242A,p3(0,-1420,0),p3(0,-640,0),190,190,20,false);tube(s,PAINT,0x1A1C1F,p3(0,-640,0),p3(0,-560,0),188,110,20,true);}
-    rope(s,p3(0,-560,0),p3(0,0,0),12,0,0xC9B98F);rope(s,p3(-60,0,0),p3(60,0,0),13,0,0xC9B98F);return s;
+// A cylindrical fender with an eye at its head, below the origin.
+void fender_(Soup s,int x,int z){
+    tube(s,PAINT,0x1A1C1F,p3(x,-1500,z),p3(x,-1420,z),115,178,20,true);tube(s,PAINT,0x20242A,p3(x,-1420,z),p3(x,-640,z),180,180,20,false);tube(s,PAINT,0x1A1C1F,p3(x,-640,z),p3(x,-560,z),178,105,20,true);
+    rope(s,p3(x,-565,z),p3(x,-450,z),13,0,0xC9B98F);ball(s,LAID,0xC9B98F,p3(x,-450,z),24,30,24);
 }
+export Soup fender(){Soup s=soup();fender_(s,0,0);return s;}
+// A fender board with its three fenders behind it, as Enterprize carries them on her shrouds: David, who sails in her. The fenders go
+// between the shrouds, and the board lies outside them all. Outboard is -Z.
 export Soup board(){
-    Soup s=soup();box(s,TIMBER,0x8A6A42,p3(0,-1040,0),1300,150,32);for(int k=-1;k<=1;k+=2){box(s,TIMBER,0x5E452A,p3(k*1000,-1040,-6),50,160,42);rope(s,p3(k*1080,-890,0),p3(k*1080,0,0),13,0,0xC9B98F);}return s;
+    Soup s=soup();for(int k=-1;k<=1;k+=1){fender_(s,k*FENDER_GAP,0);}
+    box(s,TIMBER,0x8A6A42,p3(0,-1040,-214),1300,150,32);for(int k=-1;k<=1;k+=2){box(s,TIMBER,0x5E452A,p3(k*1000,-1040,-222),50,160,40);rope(s,p3(k*1080,-890,-214),p3(k*1080,-840,-214),13,0,0xC9B98F);ball(s,LAID,0xC9B98F,p3(k*1080,-840,-214),24,28,24);}return s;
 }
 // One metre of line for the engine to stretch: see K7_SPAN. 22 mm, in 40 pieces.
 export Soup strand(){Soup s=soup();List<P3> c=new List<P3>();for(int i=0;i<=40;i+=1){c.push(p3(i*25,0,0));}line_along(s,BRAIDED,c,16,WARP);return s;}
