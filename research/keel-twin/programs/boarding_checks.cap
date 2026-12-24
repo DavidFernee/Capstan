@@ -6,11 +6,15 @@ int level(Country g,int half){int h=0;for(int i=-2;i<=2;i+=1){h+=g.height(i*half
 int main(){
     int bad=0;int n=0;Country g=land(sea(700,900),900,330);Carrier v=carrier(1);g=land(g.w,v.half_track,330);Parked b=set_down(1,g,0);
     Grounded hawk=standing_hawk();Footing hf=hawk.footing(level(g,hawk.a.length/2));
-    Grounded pc=standing_trainer();Footing pf=pc.footing(level(g,pc.a.length/2));List<Soup> _set=pc.still(pf);
+    Grounded pc=standing_trainer();Footing pf=pc.footing(level(g,pc.a.length/2));List<Soup> pp=pc.still(pf);
     Grounded ch=standing_chinook();Footing cf=ch.footing(level(g,ch.a.length/2));
+    // What each of them must not walk through: everything that stands still, and the part that opens, wherever it then is.
+    List<int> shut=new List<int>(2,0);List<Spin> lids=b.opened(shut);List<Solid> all_=new List<Solid>();if(let s0=scene(b.parts)){all_.push(solid_of(s0));}if(let s1=scene(hawk.still(hf))){all_.push(solid_of(s1));}if(let s2=scene(pp)){all_.push(solid_of(s2));}if(let s3=scene(ch.still(cf))){all_.push(solid_of(s3));}if(all_.len()<4){println("FAIL: no scene");return 1;}
     for(int kind=0;kind<4;kind+=1){for(int who=0;who<crew_size();who+=1){Boarding w=hawkei_driver(b,g,who);if(kind==1){w=hawk_passenger(hawk,hf,g,who);}if(kind==3){w=chinook_passenger(ch,cf,g,who);}if(kind==2){w=trainer_pilot(pc,pf,g,who);}string name=$"{w.into}, {w.who.build.tall/10} cm person: ";
+    Solid solid_=all_[kind];Scene? door_=scene(w.f.own());List<Touch> through=new List<Touch>();List<Touch> caught=new List<Touch>();int shut_at=520;if(kind==1){shut_at=640;}
     int grip=0;int gt=0;int loose=0;int lt=0;int stretch=0;int st=0;int high=0;int ht=0;int skip=0;int fast=0;int ft=0;int door=9999;int dt=0;int legs=421*w.who.build.legs()/1000*2;bool sat=false;Posed was=w.at_time(0);
     for(int t=0;t<=w.long_;t+=5){Posed q=w.at_time(t);
+        if(let leaf=door_){solid_.doors=new List<Spin>();if(kind==0){solid_.doors.push(lids[1]);}solid_.doors.push(w.f.hung(leaf,w.v,q.door));solid_.limbs(through,q,t);if(t>0){solid_.swept(through,was,q,t);}if(t==shut_at){Posed no=w.at_time(t);solid_.doors.push(w.f.hung(leaf,w.v,0));solid_.limbs(caught,no,t);}}
         if(q.grips_l){int d=m_len(p_sub(q.palm_l,q.want_l));if(d>grip){grip=d;gt=t;}}if(q.grips_r){int d=m_len(p_sub(q.palm_r,q.want_r));if(d>grip){grip=d;gt=t;}}
         for(int k=9;k<=13;k+=4){int d=m_abs(leg_long(q.j,k)-legs);if(d>stretch){stretch=d;st=t;}}
         // the crown is 130 above the joint of the head
@@ -22,6 +26,8 @@ int main(){
         for(int k=0;k<=8;k+=1){P3 e=w.v.placed(w.f.swung(p_mix(w.door_a,w.door_b,k,8),q.door));for(int h=0;h<=6;h+=1){P3 body=p_mix(q.hip,q.head,h,6);int away=0;if(w.f.axis>=2){away=body.y-e.y;}int d=m_len(p3(body.x-e.x,away,body.z-e.z));if(d<door){door=d;dt=t;}}}
         if(t==w.long_){sat=(q.door==0)==w.shuts&&((q.grips_l&&q.grips_r)||!w.sits)&&q.turned==4096;}was=q;}
     bad+=failed_(name+$"each palm stays on what it holds, within {grip} mm",grip<=25,$"{grip} mm off at {gt}");n+=1;
+    string which="";if(through.len()>0){which=limb_name(through[0].limb)+$" at {through[0].t}";}bad+=failed_(name+"no limb, trunk or head goes through any part of it, or through the door",through.len()==0,$"{through.len()} times, first the {which}");n+=1;
+    if(kind<2){bad+=failed_(name+"  and the same test catches them when the door is kept shut",caught.len()>0,"nothing noticed");n+=1;}
     bad+=failed_(name+$"no leg is stretched, within {stretch} mm",stretch<=6,$"{stretch} mm at {st}");n+=1;
     bad+=failed_(name+$"a foot that bears stays where it was, within {skip} mm",skip<=1,$"{skip} mm");n+=1;
     bad+=failed_(name+"there is always a foot down",loose==0,$"{loose} moments with neither, the last at {lt}");n+=1;

@@ -13,4 +13,4 @@ SHEETS="$DRAWING $TEXT $N/lib/twin/telemetry.cap $N/lib/twin/condition.cap $N/li
 AIRCRAFT="$DRAWING $N/lib/air/flight.cap $N/lib/air/rotor.cap $N/lib/air/whirl.cap $N/lib/air/airframe.cap $N/lib/air/hangar.cap $N/airforce/lightning.cap $N/airforce/types.cap $N/airforce/fleet.cap $N/army/helicopters.cap $N/lib/air/standing.cap $N/airforce/standing.cap $N/army/standing.cap"
 FLIGHT="$AIRCRAFT"
 VEHICLES="$DRAWING $N/lib/land/ride.cap $N/lib/land/running.cap $N/lib/land/plates.cap $N/army/vehicles.cap"
-CREWS="$AIRCRAFT $N/lib/land/dust.cap $N/lib/land/ride.cap $N/lib/land/running.cap $N/lib/land/plates.cap $N/army/vehicles.cap $N/lib/land/boarding.cap $N/army/boarding.cap $N/airforce/boarding.cap"
+CREWS="$AIRCRAFT $N/lib/land/dust.cap $N/lib/land/ride.cap $N/lib/land/running.cap $N/lib/land/plates.cap $N/army/vehicles.cap $N/lib/land/boarding.cap $N/lib/land/touching.cap $N/army/boarding.cap $N/airforce/boarding.cap"
