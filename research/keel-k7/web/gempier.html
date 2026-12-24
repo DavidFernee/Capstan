@@ -49,7 +49,7 @@ button:active,button[aria-pressed=true]{background:var(--varnish);color:#fff}:fo
 <script src="k7web.js"></script>
 <script>
 {
-const $=i=>document.getElementById(i),cv=$('gl');
+const $=i=>document.getElementById(i);let cv=$('gl');
 const PHONE=/iPhone|iPod|Android.*Mobile/.test(navigator.userAgent)||(navigator.maxTouchPoints>1&&Math.min(screen.width,screen.height)<500);
 // These come in fewer triangles for a telephone, and Lady Cutler sails without her guests there.
 const LIGHT=/^(bay|docks|gem|westgate|almarest|hullrig|port|fast|boxship|tug|ladycutler|set[06789]|run6|stones[012]|crew[0-7])$/;
@@ -63,20 +63,26 @@ async function load(n){if(!n)return;const r=await fetch((PHONE&&LIGHT.test(n)?'s
   let s=(await r.text()).replace(/\s+/g,''),bin;if(Uint8Array.fromBase64)bin=Uint8Array.fromBase64(s);else{const d=atob(s);s='';bin=new Uint8Array(d.length);for(let i=0;i<d.length;i++)bin[i]=d.charCodeAt(i)}s='';
   raw[n]=new Uint8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer())}
 function upload(n,i){if(!n||!raw[n])return;const b=raw[n],p=M._malloc(b.length);M.HEAPU8.set(b,p);H[i]=M._w_pack(p,b.length);M._free(p);if(!H[i])throw Error(n+' was refused');if(PHONE)delete raw[n]}
-// A browser's graphics can have stopped, for this page or for all of them: a context is given, and is lost already. It may come back.
-async function awake(){for(let i=0;i<8;i++){const g=document.createElement('canvas').getContext('webgl2');if(!g)return;const dead=g.isContextLost();g.getExtension('WEBGL_lose_context')?.loseContext();if(!dead)return;
-    const m='Waiting for the graphics to wake.';say('',m);$('ws').textContent=m;await new Promise(f=>setTimeout(f,1500))}
-  throw Error('the graphics in this browser have stopped. Close the browser completely, open it again and come back; if that does not do it, restart the telephone or computer.')}
+// A browser's graphics can have stopped, or stop in the moment of being asked: the picture is then handed over lost already. So the one
+// that will be drawn in is itself looked at, and if it is dead a fresh canvas takes its place and is asked again a little later.
+async function acquire(){for(let i=0;;i++){
+    let given=false;try{given=!M._w_context()}catch(e){}
+    if(given&&!M.GL.currentContext.GLctx.isContextLost()){await new Promise(f=>setTimeout(f,PHONE?250:0));if(!M.GL.currentContext.GLctx.isContextLost())return}
+    const g=M.GL.currentContext&&M.GL.currentContext.GLctx,lost=!g||g.isContextLost();if(!lost)throw Error(lacking());
+    if(i==9)throw Error('the graphics in this browser keep stopping ('+lacking()+') Close the browser completely, open it again and come back; if that does not do it, restart the telephone or computer.');
+    const m='Waiting for the graphics to wake, try '+(i+2)+' of 10.';say('',m);$('ws').textContent=m;
+    const c=cv.cloneNode(false);cv.width=cv.height=1;cv.replaceWith(c);cv=c;wire();SW=SH=W=Hh=0;await new Promise(f=>setTimeout(f,700+i*400))}}
 // What exactly this browser will not do, in words that can be passed on.
 function lacking(){const c=document.createElement('canvas'),g=c.getContext('webgl2'),e=g?g.getSupportedExtensions()||[]:[],kept=!!M.GL.currentContext;
   if(!g)return c.getContext('webgl')?'this browser offers WebGL 1 here, and Keel needs WebGL 2.':'this browser offers no WebGL here.';
-  return `WebGL 2 is here, half-float drawing ${e.includes('EXT_color_buffer_half_float')?'yes':'no'}, float drawing ${e.includes('EXT_color_buffer_float')?'yes':'no'}, main picture ${kept?'opened':'refused'}, ${e.length} extensions.`}
+  return `WebGL 2 is here, half-float drawing ${e.includes('EXT_color_buffer_half_float')?'yes':'no'}, float drawing ${e.includes('EXT_color_buffer_float')?'yes':'no'}, main picture ${!kept?'refused':M.GL.currentContext.GLctx.isContextLost()?'stopped':'opened'}, ${e.length} extensions.`}
 // So many at once, and no more.
 // Where a telephone has got to, kept so that if its browser closes the page, the next visit can say where and ask for less.
 const KEEP='windward-start';let fell=null,spare=0;
 try{const k=JSON.parse(localStorage.getItem(KEEP)||'null');if(PHONE&&k){fell=k.at||null;spare=Math.min(3,(k.spare||0)+(fell?1:0))}}catch(e){}
 if(PHONE)addEventListener('pagehide',()=>step('')); // left on purpose
-async function step(at){if(!PHONE)return;try{localStorage.setItem(KEEP,JSON.stringify(at?{at,spare}:{at:'',spare}))}catch(e){}const m=(at?'Step: '+at+'.':'')+(fell?' Last time it stopped at: '+fell+'. This time with less ('+spare+').':'');$('wn').textContent=m;if(at&&!$('card').hidden)say('',m);if(at)await new Promise(f=>setTimeout(f,40))}
+let now='the beginning';
+async function step(at){if(at)now=at;if(!PHONE)return;try{localStorage.setItem(KEEP,JSON.stringify(at?{at,spare}:{at:'',spare}))}catch(e){}const m=(at?'Step: '+at+'.':'')+(fell?' Last time it stopped at: '+fell+'. This time with less ('+spare+').':'');$('wn').textContent=m;if(at&&!$('card').hidden)say('',m);if(at)await new Promise(f=>setTimeout(f,40))}
 async function few(list,most,f){const q=[...list];await Promise.all(Array.from({length:most},async()=>{while(q.length)await f(q.shift())}))}
 // The picture on the screen keeps its size; what it is drawn at behind the scenes follows how fast this computer is, a twentieth at a
 // time and seldom, so that no step is seen. A step up that proves too much is taken back, and the next is waited for longer.
@@ -150,17 +156,21 @@ const pause=()=>{if(!$('card').hidden)return start();if(R(4)>=T.end-2)return sta
 $('p').onclick=pause;$('go').onclick=start;
 addEventListener('keydown',e=>{const b=e.target.tagName=='BUTTON';if(e.key==' '&&!b){e.preventDefault();pause()}else if(!e.repeat)({c:look,x:spd})[e.key.toLowerCase()]?.();if(ready&&(e.key=='ArrowRight'||e.key=='ArrowLeft')){e.preventDefault();$('card').hidden=true;jump(R(4)+(e.key=='ArrowRight'?300:-300))}});
 const bar=$('bar');let sl=false;const at=e=>{if(!ready)return;$('card').hidden=true;jump(T.end*(e.clientX/innerWidth))};bar.onpointerdown=e=>{sl=true;bar.setPointerCapture(e.pointerId);at(e)};bar.onpointermove=e=>{if(sl)at(e)};bar.onpointerup=bar.onpointercancel=()=>{sl=false;play=true;$('p').textContent='Pause'};
-let drag=null;cv.addEventListener('pointerdown',e=>{drag=[e.clientX,e.clientY];cv.setPointerCapture(e.pointerId)});cv.addEventListener('pointermove',e=>{if(!drag)return;if(cam!=0){cam=0;label()}orbit.a-=(e.clientX-drag[0])*.18;orbit.e=Math.min(64,Math.max(-1,orbit.e+(e.clientY-drag[1])*.14));drag=[e.clientX,e.clientY]});cv.addEventListener('pointerup',()=>drag=null);cv.addEventListener('pointercancel',()=>drag=null);
-cv.addEventListener('wheel',e=>{e.preventDefault();orbit.r=Math.min(160000,Math.max(13000,orbit.r*Math.exp(Math.max(-120,Math.min(120,e.deltaY))*.0008)))},{passive:false});
+let drag=null;
 function open(){const gl=M.GL.currentContext.GLctx;if(!gl.getExtension('EXT_color_buffer_float')&&!gl.getExtension('EXT_color_buffer_half_float'))throw Error('no floating-point targets');const e=M._w_open(PHONE?2:tier);if(e)throw Error(M.UTF8ToString(M._w_error()));W=0}
-cv.addEventListener('webglcontextlost',e=>{e.preventDefault();ready=false;M._w_lost();say('','The graphics device was lost. Restoring…')});
-cv.addEventListener('webglcontextrestored',async()=>{try{open();for(const n of PACK)if(n){if(!raw[n])await load(n);upload(n,PACK.indexOf(n))}ready=true;said=''}catch(e){say('','Could not restore: '+e.message)}});
+function wire(){
+  cv.addEventListener('pointerdown',e=>{drag=[e.clientX,e.clientY];cv.setPointerCapture(e.pointerId)});cv.addEventListener('pointermove',e=>{if(!drag)return;if(cam!=0){cam=0;label()}orbit.a-=(e.clientX-drag[0])*.18;orbit.e=Math.min(64,Math.max(-1,orbit.e+(e.clientY-drag[1])*.14));drag=[e.clientX,e.clientY]});cv.addEventListener('pointerup',()=>drag=null);cv.addEventListener('pointercancel',()=>drag=null);
+  cv.addEventListener('wheel',e=>{e.preventDefault();orbit.r=Math.min(160000,Math.max(13000,orbit.r*Math.exp(Math.max(-120,Math.min(120,e.deltaY))*.0008)))},{passive:false});
+  cv.addEventListener('webglcontextlost',e=>{if(e.target!==cv)return;e.preventDefault();if(!ready)return;ready=false;M._w_lost();say('','The graphics device was lost. Restoring…')});
+  cv.addEventListener('webglcontextrestored',async e=>{if(e.target!==cv||!voyage.whole)return;try{open();for(const n of PACK)if(n){if(!raw[n])await load(n);upload(n,PACK.indexOf(n))}ready=true;said=''}catch(e){say('','Could not restore: '+e.message)}});
+}
+wire();
 window.voyage={film(on){film=on},read:R,jump,start,cam(c,o){cam=c;if(o)Object.assign(orbit,o);label()},rate(r){rate=r;label()},ready:()=>ready,times:()=>T,count:()=>M._w_count(1),step(dt){advance(dt);const e=draw();hud();return e}};
-(async()=>{try{await awake();M=await K7();if(M._w_context())throw Error(lacking());const gl=M.GL.currentContext.GLctx,d=gl.getExtension('WEBGL_debug_renderer_info'),n=d?gl.getParameter(d.UNMASKED_RENDERER_WEBGL):'';tier=/swiftshader|llvmpipe|softpipe|basic render/i.test(n)?0:1;
+(async()=>{try{M=await K7();await acquire();const gl=M.GL.currentContext.GLctx,d=gl.getExtension('WEBGL_debug_renderer_info'),n=d?gl.getParameter(d.UNMASKED_RENDERER_WEBGL):'';tier=/swiftshader|llvmpipe|softpipe|basic render/i.test(n)?0:1;
   // The drawing programs: on a telephone one after another; elsewhere all at once, while the page stays awake.
   const kind=PHONE?2:tier;await step('the drawing programs');for(let i=0;!M._w_ask(kind,i);i++)if(PHONE){await step('drawing program '+(i+1));while(!M._w_asked(i))await new Promise(f=>setTimeout(f,30))}for(let i=0;i<16;i++)while(!M._w_asked(i))await new Promise(f=>setTimeout(f,15));
   await step('the drawing surfaces');
-  const first=PACK.filter(n=>n&&!LATER.test(n));let k=0;open();await few(first,PHONE?1:8,async n=>{await step('model '+n);await load(n);upload(n,PACK.indexOf(n));arrived(n);if(!PHONE)say('',`Loading the harbour… ${++k} of ${first.length}`)});coast=await(await fetch('coast.json',{cache:'no-cache'})).json();await step('the voyage');M._v_start();
+  const first=PACK.filter(n=>n&&!LATER.test(n));let k=0;open();await few(first,PHONE?1:8,async n=>{await step('model '+n);await load(n);if(M.GL.currentContext.GLctx.isContextLost())throw Error('the graphics stopped.');upload(n,PACK.indexOf(n));arrived(n);if(!PHONE)say('',`Loading the harbour… ${++k} of ${first.length}`)});coast=await(await fetch('coast.json',{cache:'no-cache'})).json();await step('the voyage');M._v_start();
   T={set:R(11),hand:R(12),rig:R(13),berth:R(14),end:R(15),more:R(21)};for(let i=0,m=M._v_leg(-1,0);i<m;i++)legs.push([0,1,2,3].map(w=>M._v_leg(i,w)));for(let i=0,m=M._v_beacon(-1,0);i<m;i++)beacons.push([0,1,2,3].map(w=>M._v_beacon(i,w)));
   for(let i=1;R(1)>3.8e6&&R(4)<T.end;i++){M._v_tick(20);if(i%20==0)await new Promise(f=>setTimeout(f,0))}T.gate=R(4);M._v_start();
   legsOf=JUMP();for(const[,t]of legsOf){const s=document.createElement('s');s.style.left=100*t/T.end+'%';bar.append(s)}
@@ -168,6 +178,6 @@ window.voyage={film(on){film=on},read:R,jump,start,cam(c,o){cam=c;if(o)Object.as
   await few(PACK.filter(n=>LATER.test(n)&&!(spare>2&&n!='ladycutler')),PHONE?1:6,async n=>{try{await step('model '+n);await load(n);if(ready)upload(n,PACK.indexOf(n))}catch(e){console.warn(e.message)}arrived(n)});if(PHONE&&!wanted){await step('the first picture');say('',fell?'Last time it stopped at: '+fell+'. This time with less ('+spare+').':'Ready.')}voyage.whole=true;if(PHONE)setTimeout(()=>step(''),45000);
   // One picture is drawn behind the screen before it lifts, so that the first one seen is not the slow one.
   if(wanted){await new Promise(f=>setTimeout(f,60));await step('the first picture');if(ready&&!film)draw();await step('the first minute');last=performance.now();const w=$('wait');w.classList.add('gone');setTimeout(()=>w.hidden=true,800);start()}
-  }catch(e){const m='This page could not start: '+e.message;say('',m);$('wt').textContent='Not able to start';$('ws').textContent=m}})();requestAnimationFrame(frame);
+  }catch(e){const gone=M&&M.GL.currentContext&&M.GL.currentContext.GLctx.isContextLost(),m='This page could not start: '+e.message+(gone?' The graphics stopped at: '+now+'. Reload to try with less.':'');say('',m);$('wt').textContent='Not able to start';$('ws').textContent=m}})();requestAnimationFrame(frame);
 }
 </script></body></html>
