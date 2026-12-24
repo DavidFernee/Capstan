@@ -168,8 +168,18 @@ export Atlas skeleton_of(int tall){return built_to(tall,male_plan());}
 // it, the set of the hips — and none of that is here. It is enough to tell two builds apart in a picture, and not enough
 // for anything that turns on a measurement.
 export Atlas built_to(int tall,Plan p){
-    Atlas a=atlas(tall);skull_(a);for(int i=0;i<SPINE;i+=1){vertebra(a,i);if(i>0){disc(a,i);}}sacrum_of(a,p);sternum(a);
+    Atlas a=atlas_built(tall,legs_of(tall,reads_female(p)));skull_(a);for(int i=0;i<SPINE;i+=1){vertebra(a,i);if(i>0){disc(a,i);}}sacrum_of(a,p);sternum(a);
     for(int q=1;q>=-1;q-=2){for(int i=0;i<12;i+=1){rib(a,i,q);}arm(a,q);leg(a,q,p);}
+    // The arms hang free, so their length is set after the fact: stretched about the shoulder, which the frame's own
+    // lifting has already moved. Nothing else of the body changes with them.
+    int arms=arms_of(tall,reads_female(p));
+    if(arms!=1024){
+        int sh=a.at_(0,ARM_HIGH,0).y;int wide=a.at_(0,0,172).z/10;
+        for(int i=0;i<a.many();i+=1){
+            Entry e=a.parts[i];List<int> b=span_(e.shape);int my=(b[1]+b[4])/2;int mz=(b[2]+b[5])/2;
+            if(my<sh/10&&fx_abs(mz)>wide){a.parts[i].shape=stretched(e.shape,spot(0,sh,0),1024,arms,1024);}
+        }
+    }
     int narrow=1000-fx_clamp(p.frame,0,1000);                                 // how far from the broader-shouldered build
     if(narrow<=40){return a;}
     int hips=1024+narrow*92/1000;int shoulders=1024-narrow*54/1000;int chest=1024-narrow*40/1000;

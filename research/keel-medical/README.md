@@ -233,22 +233,35 @@ limbs here do not change their proportions with the plan, and by these equations
 
 ### Built at another height
 
-The table above is at 1750 mm. Built at every 50 mm from 1450 to 2000 and measured the same way, the agreement falls
-away on both sides:
+The table above is at 1750 mm. Measured the same way at every 50 mm from 1450 to 2000, the frame used to scale whole, so
+a bone's length was proportional to stature and its line passed through the origin, while Trotter and Gleser's lines,
+read the other way, have intercepts of 116 to 312 millimetres: a taller person's limb bones are longer than proportion,
+not merely scaled. The agreement fell away on both sides, to 156 mm at 2000 mm.
 
-![read-back error against stature, per long bone](scaling.png)
+![read-back error against stature, before and after](scaling.png)
 
-At 1750 mm, eight of the nine readings with an equation behind them are inside one standard error. Over the whole range
-it is a third of them, and the worst reaches 156 mm, nearly five standard errors, at 2000 mm. The cause is plain in the
-numbers: this library scales a skeleton whole, so bone length is proportional to stature and its line passes through the
-origin, while Trotter and Gleser's lines, read the other way, have intercepts of 116 to 312 millimetres. A taller person's
-limb bones are longer than proportion, not merely scaled. **So the proportions here are right near 1750 mm and wrong at
-the ends of the range, and a body built at 1450 or 2000 mm should not be measured.** Mending it means limb length affine
-in stature rather than proportional, which moves the joints, and the muscles and nerves that hang off them, so it is not
-a change to make in passing. A test pins the present behaviour so that mending it is seen to mend it.
+So limb length is now affine in stature instead. The factor comes from the equations themselves — for each bone, the
+length the equation asks for at that stature over the length a plain scaling from 1750 mm would give, averaged over the
+bones of that limb — so it is 1 at 1750 mm by construction and nothing at that height moved. The tibia is left out of
+the average, as it is left out everywhere here. `at_()` in `form/atlas.cap` carries it: below the pelvis a height is
+multiplied by the factor, the pelvis is carried whole (its own shape is not a limb's length, and stretching it took the
+arch out of its band), and the trunk makes up the rest so that the top of the head stays where it was. The arms, which
+hang free, are stretched about the shoulder afterwards.
 
-What does hold at every height is the arch below the pubic bones: 700 to 760 thousandths for one build and 1125 to 1172
-for the other, inside their published bands at all twelve statures, with a test over the range.
+| excluding the tibia | inside one standard error | worst |
+|---|---|---|
+| scaled whole | 34 % | 156 mm |
+| limbs affine in stature | **59 %** | **118 mm** |
+
+Per bone, the worst across the range falls from 137 to 80 mm at the femur, 125 to 12 at the fibula, 118 to 66 at the
+ulna, 156 to 98 at the radius and 215 to 111 at the tibia. The humerus barely moves, 130 to 118, and that is the limit
+of the method: one factor serves a whole limb, and the bones of a limb have their own slopes — 3.08 for the humerus,
+3.78 for the radius, 3.70 for the ulna — so no single scale can satisfy all three. Scaling each bone on its own would
+need its joints to move with it and is not done. The disagreement is reduced, not gone, and a body far from 1750 mm is
+still not a thing to measure.
+
+The arch below the pubic bones holds at every height: 694 to 750 thousandths for one build and 1125 to 1173 for the
+other, inside their published bands at all twelve statures, with a test over the range.
 
 Three warnings belong with the numbers rather than in a footnote. The equations are of one time and place — the men's
 statures were measured at military induction in the 1940s, the women's are cadaver lengths from the Terry Collection

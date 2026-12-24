@@ -87,3 +87,29 @@ int fat_(List<int> l,int o,int end){
     if(l[o+1]==1){int r=l[o+9];if(end==1){r=l[o+9]+l[o+10];}return fx_max(r,0)*10/MM;}
     return fx_max(l[o+6],fx_max(l[o+7],l[o+8]))*10/MM;
 }
+
+// How much longer or shorter a limb is than a body simply scaled would make it, in 1024ths, at that stature and against
+// those reference ranges. It comes from the equations above and nowhere else: for each bone, the length the equation
+// asks for at this stature, over the length a plain scaling from 1750 mm would give. 1024 at 1750 mm by construction.
+// The tibia is left out of the average, as everywhere here, because its protocol is the known-bad one.
+// tall is in millimetres here, as the atlas counts, not in the tenths the equations take.
+int limb_scale(int tall,bool woman,bool leg){
+    int sum=0;int n=0;int t=fx_clamp(tall*10,13000,22000);
+    for(int i=0;i<LONG_BONES;i+=1){
+        LongBone b=nth_long_bone(i);
+        bool of_leg=false;
+        match(b){case Femur{of_leg=true;}case Tibia{of_leg=true;}case Fibula{of_leg=true;}else {of_leg=false;}}
+        match(b){case Tibia{continue;}else {}}
+        if(of_leg!=leg){continue;}
+        if(let want=bone_for(b,t,woman)){
+            if(let at_usual=bone_for(b,17500,woman)){
+                int plain=at_usual*t/17500;
+                if(plain>0){sum+=want*1024/plain;n+=1;}
+            }
+        }
+    }
+    if(n==0){return 1024;}
+    return fx_clamp(sum/n,700,1500);
+}
+export int legs_of(int tall,bool woman){return limb_scale(tall,woman,true);}
+export int arms_of(int tall,bool woman){return limb_scale(tall,woman,false);}
