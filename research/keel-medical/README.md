@@ -140,6 +140,23 @@ that were already there. They are sculpted by eye and no deeper layer of the fac
 `anatomy "head and neck"` draw them: those two ask for a region rather than a system, by where each part's middle lies,
 since the face's muscles, bones, nerves and glands belong to four systems but to one face.
 
+### What the brows were not doing
+
+The thirteen pulls had tests, and they tested the bookkeeping: that `smiling()` sets the smile muscles above a
+threshold, that a pull is held between -1024 and 1024, that asking for a muscle that is not there gives nothing rather
+than a crash. Nothing asked whether the face actually changed, and one of them did not. Walking in from in front of the
+face at each height, raising the brows as far as they go moved nothing at all over the middle two thirds of the face:
+it showed only at the outer ends, towards the temples.
+
+Frontalis does not lift a bony ridge. It lifts the skin of the forehead, and that is what reads as surprise or worry
+from the front. The lift now carries the forehead with the ridges, fading off upwards so the hairline barely moves. The
+test that had said *and nothing else moves with it*, asserting exactly four lumps rise, was asserting the limitation
+rather than the anatomy — the same mistake as the elbow's known limit a few commits earlier. It now asserts five, and a
+second test walks in from in front at thirteen heights across five widths and requires the face to have moved at almost
+all of them, which is the thing that was actually wrong and which no count of lumps would have caught.
+
+The resting face is untouched: at rest the lift is zero, and the committed pictures still match to the byte.
+
 ## Noise
 
 The grain in a picture is Monte-Carlo noise from the walk light takes inside the skin, and nothing else: with the

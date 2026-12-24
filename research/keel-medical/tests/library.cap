@@ -210,12 +210,32 @@ test "a dropped jaw opens a hole between the lips" {
     assert(at_face(o,-914,my-60,0)>0);                                         // with the jaw down there is air where they met
     assert(at_face(o,-752,-m.face+60+165-230,0)<0);                            // and the chin has gone down with it
 }
-test "the brow rises with frontalis and falls with corrugator, and nothing else moves with it" {
+test "the brow rises with frontalis, carrying the forehead, and falls with corrugator" {
     Measured m=usual_head();Features f=usual_features();Solid r=head_moved(m,f,rest_());
     Expression lift=rest_();draw_up(lift,BROWS,1024);Expression press=rest_();draw_up(press,BROWS,-1024);
     Solid u=head_moved(m,f,lift);Solid d=head_moved(m,f,press);
-    assert(risen(r,u)==4&&fallen(r,u)==0);                                     // two ridges, two lumps each, and no more of the face
-    assert(fallen(r,d)==4&&risen(r,d)==0);
+    // Two ridges of two lumps each, and the forehead above them. This asserted four for a while, which was the ridges
+    // alone: frontalis lifts the skin of the forehead and not a bone, and with only the ridges moving the brows did
+    // nothing at all to the middle two thirds of the face, where surprise and worry are read. Still nothing falls.
+    assert(risen(r,u)==5&&fallen(r,u)==0);
+    assert(fallen(r,d)==5&&risen(r,d)==0);
+}
+test "raising the brows changes the face across its whole width, not only at the outer ends" {
+    Measured m=usual_head();Features f=usual_features();
+    Expression lift=rest_();draw_up(lift,BROWS,1024);
+    Solid r=head_moved(m,f,rest_());Solid u=head_moved(m,f,lift);
+    // Walked in from in front at each height, the face must stand somewhere else than it did at rest. The ridges run
+    // from a third of the way out to the temple, so the midline itself is left out: there is a hollow between them.
+    for(int z=200;z<=600;z+=100){
+        int moved=0;
+        for(int y=300;y>=60;y-=20){if(front_of(r,y,z)!=front_of(u,y,z)){moved+=1;}}
+        assert(moved>=6);
+    }
+}
+// How far forward the face stands at one height and width, in tenths of a millimetre: walk in from well in front.
+int front_of(Solid s,int y,int z){
+    for(int x=-1500;x<0;x+=4){if(plain_distance(s.lumps,tenths(x),tenths(y),tenths(z))<=0){return x;}}
+    return 0;
 }
 test "a face shut tight leaves less of the eye open than a face at rest" {
     Measured m=usual_head();Features f=usual_features();Expression shut=rest_();draw_up(shut,SQUINT,1024);
