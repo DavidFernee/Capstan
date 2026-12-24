@@ -1,0 +1,7 @@
+// Two pinned rods, a slope, hills, and bodies of every kind falling on each other. Steps the same scene 200 or 20,000 times. check.sh asks the runtime how much was allocated in each: the two must be equal.
+Rigid one_of(int i){if(i==0){return solid_drum(si(1,1),si(1,10),si(2,10));}if(i==1){return solid_ball(si(1,1),si(1,10));}return solid_block(si(1,1),si(1,10),si(6,100),si(2,10));}
+int main(){List<Tainted> a=args(1,8,16);int n=200;if(a.len()==1&&a[0]=="long"){n=20000;}
+    World w=two_rods(240,turn_of(100,1),turn_of(-60,1));w.slope_at(turn_of(12,1),si(4,10),0,si(-3,1),0);for(int i=0;i<6;i+=1){Rigid b=one_of(i%3);b.put(si(i,2),si(20+i,10),si(i,1));b.turned(F_ONE,F_ONE,0,turn_of(37*i,1));int _i=w.add(b);}
+    for(int i=0;i<12;i+=1){Rigid b=one_of(i%3);b.bounce=si(i%2,2);b.roll=si(1,1000);b.put(si(i%2,10),si(5+3*i,10),si(6,1));int _j=w.add(b);}
+    List<int> h=new List<int>();for(int i=0;i<64;i+=1){h.push(si(i*7%5,10)-si(4,1));}w.land(new Land{x0:si(-4,1),z0:si(2,1),cell:si(1,1),nx:8,nz:8,high:h,friction:si(5,10)});
+    w.load();w.run(n);if(w.ticks!=n){return 1;}return 0;}

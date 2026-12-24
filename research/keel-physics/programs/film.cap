@@ -1,0 +1,19 @@
+// film SCENE WIDTH HEIGHT FIRST LAST        numbered pictures, scene_frame.png, 24 a second, with the quick renderer; run in the repository root
+export const int MAX_FRAME_LINES=131072;          // Shroud's text wants this from its layout, which wants all the rest of Shroud. The value is Shroud's own.
+void words(Canvas cv,Font f,int size,int x,int y,int rgb,string s){List<int> c=text_codepoints(s);int _end=draw_glyphs(cv,f,size*256,c,0,c.len(),x*256,y*256,hex_rgb(rgb));}
+void veil(Pixmap p,int x,int y,int w,int h){for(int j=y;j<m_min(y+h,p.h);j+=1){for(int i=x;i<m_min(x+w,p.w);i+=1){int c=p.px[j*p.w+i];p.px[j*p.w+i]=(255<<24)|((((c>>16)&255)/5+20)<<16)|((((c>>8)&255)/5+26)<<8)|((c&255)/5+30);}}}
+export void caption(Pixmap p,Font f,Font b,Show s){
+    List<string> l=s.notes();int rows=(l.len()-2)/3;int u=p.h/36;Canvas cv=new_canvas(p);int x=u;if(s.which==0||s.which==5){x=p.w-u*27;}veil(p,x,u,u*26,u*(5+rows*2)-u/2);
+    words(cv,b,u,x+u,u*5/2,0xFFFFFF,l[0]);words(cv,f,u*8/10,x+u,u*9/2,0xB9C4CA,l[1]);words(cv,f,u*8/10,x+u*15,u*9/2,0xB9C4CA,"measured");words(cv,f,u*8/10,x+u*20,u*9/2,0xB9C4CA,"theory");
+    for(int i=0;i<rows;i+=1){int y=u*13/2+i*u*2;words(cv,f,u*8/10,x+u,y,0xFFFFFF,l[2+i*3]);words(cv,b,u*8/10,x+u*15,y,0xFFFFFF,l[3+i*3]);words(cv,f,u*8/10,x+u*20,y,0xFFFFFF,l[4+i*3]);}
+}
+int main(){
+    List<Tainted> a=args(5,8,40);List<int> n=new List<int>();for(int i=0;i<a.len();i+=1){if(let v=validate_int(a[i])){n.push(v);}}if(n.len()!=5||n[0]<0||n[0]>=SCENES||n[1]<160||n[1]>1920||n[2]<90||n[2]>1200||n[3]<0||n[4]>10000){return 2;}
+    if(let here=host_start_directory("read,write,create")){if(let r=dir_read(here,"lib/shroud/fonts/DejaVuSans-Latin.ttf",16777216)){if(let q=dir_read(here,"lib/shroud/fonts/DejaVuSans-Bold-Latin.ttf",16777216)){if(let f=font_load(r)){if(let b=font_load(q)){
+        int which=n[0];int each=10;if(which==0){each=5;}if(which==2||which==5){each=3;}if(which==3){each=20;}Show s=show(which);if(!has_bodies(s)){return 3;}Length tiny=millimetres(10);Form none_=new Form{l:tiny,b:tiny,t:tiny,kind:escort(),pf:Q_ONE,pa:Q_ONE};      // the renderer wants a ship for her wake; there is none here
+        Weather w=fair();w.sun=p_unit(p3(-6500,11000,9000));w.haze=400000000;
+        for(int i=0;i<n[4];i+=1){if(i>=n[3]){if(let sc=scene(s.parts())){Pixmap p=studio(sc,w).take(view_of(which,n[1],n[2]),new Wake{f:none_,speed:0});caption(p,f,b,s);
+            if(let name=validate_name($"{which}_{10000+i}.png")){if(!png_write(here,path_join("research","keel-physics","build","frames",name),p)){return 4;}}else{return 4;}}else{return 3;}}s.on(each);}
+        return 0;}}}}}
+    println("run from the repository root");return 1;
+}

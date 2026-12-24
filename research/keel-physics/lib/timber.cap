@@ -1,0 +1,38 @@
+// Keel physics: timber. How a plank bends, dents, scores and breaks. Formulas only; siding.cap applies them to a ship's side.
+//
+//   int k=yields_by(jarrah(),width,thick,span);      newtons for each metre a plank gives between two frames
+//   int s=strain_on(newtons,width,thick,span);       bending stress, MPa: breaks at jarrah().rupture
+//   int d=score_depth(newtons,tan,hardness);         metres deep a hard point ploughs
+//
+// Numbers are science/real's (1/2^28). Lengths metres, forces newtons, stresses MPa.
+//
+// A plank is a beam running on over many evenly spaced frames, and pressed half way between two of them. Then the moment under the
+// load is 0.17075 F L and the give 0.010927 F L3 / E I (three-moment equation for endless equal spans: each neighbour resists with
+// 2 root 3 E I / L). Nearer a frame it is stiffer: see bay_share.
+export struct Timber { string name;int rupture;int elastic;int janka;int crush; }        // MPa; MPa; newtons to sink an 11.28 mm ball half way; MPa across the grain
+// Jarrah, wet: W. Australian Department of Conservation and Land Management, species sheets, 1997: 68 MPa, 10,000 MPa, 5.7 kN. Strength
+// across the grain is not on the sheet: a fifth of the 36 MPa along it is ASSUMED.
+export Timber jarrah(){return new Timber{name:"jarrah",rupture:q_int(68),elastic:q_int(10000),janka:q_int(5700),crush:qn(72,10)};}
+// Huon pine: ASSUMED, a little under celery top pine's published 69 MPa, 9,400 MPa and 3.9 kN, for want of a figure found for it.
+export Timber huon_pine(){return new Timber{name:"Huon pine",rupture:q_int(62),elastic:q_int(8500),janka:q_int(3300),crush:q_int(5)};}
+export const int MOMENT_K=45836213;               // 0.170753
+export const int GIVE_K=2933325;                  // 0.0109275
+// Newtons a metre, at the middle of a bay.
+export int yields_by(Timber t,int width,int thick,int span){
+    // The second moment of area is some millionths of a m4, too small for these numbers: it is carried 32,768 times over, and 10^6 / 32,768 put back.
+    int h=thick*32;int i=q_mul(width,q_mul(h,q_mul(h,h)))/12;return q_div(q_mul(t.elastic,i)*15625/512,q_mul(GIVE_K,q_mul(span,q_mul(span,span))));}
+export int strain_on(int newtons,int width,int thick,int span){return q_div(q_mul(q_mul(MOMENT_K,newtons),span)/1000000,q_mul(width,q_mul(thick,thick))/6);}
+// Newtons half way between frames that break it.
+export int breaks_at(Timber t,int width,int thick,int span){return q_div(q_mul(q_mul(t.rupture*1000,q_mul(width,q_mul(thick,thick))/6),q_int(1000)),q_mul(MOMENT_K,span));}
+// How much of the bending, and the inverse of how much more stiffness, at a place between two frames: 1 in the middle. Close to a frame shear and crushing take over from bending, so it is not let fall under 0.3 (ASSUMED).
+export int bay_share(int along,int span){int u=q_div(along,span);return q_max(4*q_mul(u,Q_ONE-u),qn(3,10));}
+// Indentation hardness, MPa: Janka's force over the 100 mm2 his ball covers.
+export int hardness(Timber t){return t.janka/100;}
+// A hard point pressed in and dragged, taken as a cone (Rabinowicz): only its leading half bears, so half the circle carries the load.
+// tan: of the angle its side makes with the surface; 0.3 blunt, 1 sharp. Half the groove's width is depth over tan.
+export int score_depth(int newtons,int tan,int hard){if(newtons<=0){return 0;}return q_mul(tan,q_sqrt(q_div(2*newtons,q_mul(HALF_TURN_,hard))))/1000;}
+export const int HALF_TURN_=843314857;
+// Volume ploughed out, millilitres, in so many metres.
+export int ploughed(int depth,int tan,int metres_){int mm=depth*1000;return q_mul(q_div(q_mul(mm,mm),tan),metres_);}
+// Permanent dent under a round thing of radius r: where the pressure would pass what the wood bears across the grain, it crushes.
+export int dent_depth(int newtons,int r,int crush){return q_div(newtons/1000000,2*q_mul(HALF_TURN_,q_mul(r,crush)));}

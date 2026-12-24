@@ -1,0 +1,119 @@
+// Keel physics: solve. The blows at one meeting that stop bodies going into each other and hold what slides or rolls.
+//
+//   ready_(m,a,b);                    once a step: what a blow at each touch does to each body
+//   warm(m,a,b,second);               start from last step's blows
+//   bool moved=press(m,a,b,second,hz);   once round its touches; false when nothing changed by more than CALM_
+//   push_out(m,a,b,hz);               the same for what has sunk in, moving places and not speeds
+//   settle(m,a,b,second);             the spin those blows gave, all at once at the end of each half
+export const int CALM_=6;                          // about a ten-millionth of a metre a second
+const int HARDEST_=34359738368;                   // 512 m/s
+const int WEIGHT=2684355;                         // 0.04 m/s: what gravity gives in 1/240 s
+const int INNER=12;                               // times round the four places of one meeting
+const int GENTLY=2;const int DEEP_=134218;      // a second; 0.002 m
+const int LEFT=33554;                             // 0.0005 m, or a two-hundredth of the smaller body: sunk no further than this is let be. Lifting one body out of another often presses it into a third
+const int SUNK=6711;                              // 0.0001 m: left alone, so that a touch stays a touch
+int gives(int e,int share,int down){if(down==F_BITS){return f_mul(e,share);}return (e*share+(1<<(down-1)))>>down;}
+export void shares(Meeting m,Rigid a,Rigid b){
+    int light=f_least(a.mass,b.mass);if(b.held){light=a.mass;}m.down_a=F_BITS;m.down_b=F_BITS;m.share_a=0;m.share_b=0;m.part_a=0;m.part_b=0;
+    if(!a.held){int k=light;for(int i=0;i<34&&k<=a.mass/2;i+=1){k=k*2;m.down_a+=1;}if(k==a.mass){m.share_a=F_ONE;}else{m.share_a=q_to_f(q_div(k,a.mass));}m.part_a=m.share_a>>(m.down_a-F_BITS);}
+    if(!b.held){int k=light;for(int i=0;i<34&&k<=b.mass/2;i+=1){k=k*2;m.down_b+=1;}if(k==b.mass){m.share_b=F_ONE;}else{m.share_b=q_to_f(q_div(k,b.mass));}m.part_b=m.share_b>>(m.down_b-F_BITS);}
+}
+export void ready_(Meeting m,Rigid a,Rigid b){
+    for(int i=0;i<m.count;i+=1){Touch t=m.t[i];int nx=t.nx;int ny=t.ny;int nz=t.nz;
+        // Two directions along the surface.
+        int ux=ny;int uy=-nx;int uz=0;if(f_abs(nz)>F_ONE*9/10){ux=0;uy=nz;uz=-ny;}if(nz!=0||nx*nx+ny*ny<F_ONE*(F_ONE-8)||nx*nx+ny*ny>F_ONE*(F_ONE+8)){int l=f_length(ux,uy,uz);ux=f_div(ux,l);uy=f_div(uy,l);uz=f_div(uz,l);}
+        t.ux=ux;t.uy=uy;t.uz=uz;t.tx=f_mul(ny,uz)-f_mul(nz,uy);t.ty=f_mul(nz,ux)-f_mul(nx,uz);t.tz=f_mul(nx,uy)-f_mul(ny,ux);
+        int kn=0;int ku=0;int kt=0;
+        if(!a.held){int cx=a.over_k(t.rx);int cy=a.over_k(t.ry);int cz=a.over_k(t.rz);int rx=t.rx;int ry=t.ry;int rz=t.rz;
+            a.turn_for(f_mul(cy,nz)-f_mul(cz,ny),f_mul(cz,nx)-f_mul(cx,nz),f_mul(cx,ny)-f_mul(cy,nx));t.wan1=a.h1;t.wan2=a.h2;t.wan3=a.h3;t.an1=f_mul(ry,nz)-f_mul(rz,ny);t.an2=f_mul(rz,nx)-f_mul(rx,nz);t.an3=f_mul(rx,ny)-f_mul(ry,nx);kn+=f_mul(m.part_a,F_ONE+f_dot(t.an1,t.an2,t.an3,a.h1,a.h2,a.h3));
+            a.turn_for(f_mul(cy,uz)-f_mul(cz,uy),f_mul(cz,ux)-f_mul(cx,uz),f_mul(cx,uy)-f_mul(cy,ux));t.wau1=a.h1;t.wau2=a.h2;t.wau3=a.h3;t.au1=f_mul(ry,uz)-f_mul(rz,uy);t.au2=f_mul(rz,ux)-f_mul(rx,uz);t.au3=f_mul(rx,uy)-f_mul(ry,ux);ku+=f_mul(m.part_a,F_ONE+f_dot(t.au1,t.au2,t.au3,a.h1,a.h2,a.h3));
+            a.turn_for(f_mul(cy,t.tz)-f_mul(cz,t.ty),f_mul(cz,t.tx)-f_mul(cx,t.tz),f_mul(cx,t.ty)-f_mul(cy,t.tx));t.wat1=a.h1;t.wat2=a.h2;t.wat3=a.h3;t.at1=f_mul(ry,t.tz)-f_mul(rz,t.ty);t.at2=f_mul(rz,t.tx)-f_mul(rx,t.tz);t.at3=f_mul(rx,t.ty)-f_mul(ry,t.tx);kt+=f_mul(m.part_a,F_ONE+f_dot(t.at1,t.at2,t.at3,a.h1,a.h2,a.h3));}
+        if(!b.held){int cx=b.over_k(t.ox);int cy=b.over_k(t.oy);int cz=b.over_k(t.oz);int rx=t.ox;int ry=t.oy;int rz=t.oz;
+            b.turn_for(f_mul(cy,nz)-f_mul(cz,ny),f_mul(cz,nx)-f_mul(cx,nz),f_mul(cx,ny)-f_mul(cy,nx));t.wbn1=b.h1;t.wbn2=b.h2;t.wbn3=b.h3;t.bn1=f_mul(ry,nz)-f_mul(rz,ny);t.bn2=f_mul(rz,nx)-f_mul(rx,nz);t.bn3=f_mul(rx,ny)-f_mul(ry,nx);kn+=f_mul(m.part_b,F_ONE+f_dot(t.bn1,t.bn2,t.bn3,b.h1,b.h2,b.h3));
+            b.turn_for(f_mul(cy,uz)-f_mul(cz,uy),f_mul(cz,ux)-f_mul(cx,uz),f_mul(cx,uy)-f_mul(cy,ux));t.wbu1=b.h1;t.wbu2=b.h2;t.wbu3=b.h3;t.bu1=f_mul(ry,uz)-f_mul(rz,uy);t.bu2=f_mul(rz,ux)-f_mul(rx,uz);t.bu3=f_mul(rx,uy)-f_mul(ry,ux);ku+=f_mul(m.part_b,F_ONE+f_dot(t.bu1,t.bu2,t.bu3,b.h1,b.h2,b.h3));
+            b.turn_for(f_mul(cy,t.tz)-f_mul(cz,t.ty),f_mul(cz,t.tx)-f_mul(cx,t.tz),f_mul(cx,t.ty)-f_mul(cy,t.tx));t.wbt1=b.h1;t.wbt2=b.h2;t.wbt3=b.h3;t.bt1=f_mul(ry,t.tz)-f_mul(rz,t.ty);t.bt2=f_mul(rz,t.tx)-f_mul(rx,t.tz);t.bt3=f_mul(rx,t.ty)-f_mul(ry,t.tx);kt+=f_mul(m.part_b,F_ONE+f_dot(t.bt1,t.bt2,t.bt3,b.h1,b.h2,b.h3));}
+        t.mn=f_div(F_ONE,f_most(kn,1024));t.mu=f_div(F_ONE,f_most(ku,1024));t.mt=f_div(F_ONE,f_most(kt,1024));}
+    for(int i=0;i<m.count;i+=1){Touch t=m.t[i];t.g0=0;t.g1=0;t.g2=0;t.g3=0;t.g0=both_(m,t,m.t[0],a,b);if(m.count>1){t.g1=both_(m,t,m.t[1],a,b);}if(m.count>2){t.g2=both_(m,t,m.t[2],a,b);}if(m.count>3){t.g3=both_(m,t,m.t[3],a,b);}}
+    if(m.roll>0){int k=0;if(!a.held){k+=f_mul(m.part_a,f_mul(a.over_k(F_ONE),f_most(a.r1,f_most(a.r2,a.r3))));}if(!b.held){k+=f_mul(m.part_b,f_mul(b.over_k(F_ONE),f_most(b.r1,f_most(b.r2,b.r3))));}m.mr=f_div(F_ONE,f_most(k,1024));}
+}
+int both_(Meeting m,Touch t,Touch o,Rigid a,Rigid b){int c=f_dot(t.nx,t.ny,t.nz,o.nx,o.ny,o.nz);int k=0;if(!a.held){k+=f_mul(m.part_a,c+f_dot(t.an1,t.an2,t.an3,o.wan1,o.wan2,o.wan3));}if(!b.held){k+=f_mul(m.part_b,c+f_dot(t.bn1,t.bn2,t.bn3,o.wbn1,o.wbn2,o.wbn3));}return k;}
+void strike_n(Meeting m,Touch t,Rigid a,Rigid b,int e){
+    if(!a.held){int d=gives(e,m.share_a,m.down_a);a.vx+=f_mul(t.nx,d);a.vy+=f_mul(t.ny,d);a.vz+=f_mul(t.nz,d);a.wx+=f_mul(t.wan1,d);a.wy+=f_mul(t.wan2,d);a.wz+=f_mul(t.wan3,d);}
+    if(!b.held){int d=gives(e,m.share_b,m.down_b);b.vx-=f_mul(t.nx,d);b.vy-=f_mul(t.ny,d);b.vz-=f_mul(t.nz,d);b.wx-=f_mul(t.wbn1,d);b.wy-=f_mul(t.wbn2,d);b.wz-=f_mul(t.wbn3,d);}
+}
+void strike_ut(Meeting m,Touch t,Rigid a,Rigid b,int e,int f){
+    if(!a.held){int d=gives(e,m.share_a,m.down_a);int g=gives(f,m.share_a,m.down_a);a.vx+=(t.ux*d+t.tx*g+F_HALF)>>F_BITS;a.vy+=(t.uy*d+t.ty*g+F_HALF)>>F_BITS;a.vz+=(t.uz*d+t.tz*g+F_HALF)>>F_BITS;a.wx+=(t.wau1*d+t.wat1*g+F_HALF)>>F_BITS;a.wy+=(t.wau2*d+t.wat2*g+F_HALF)>>F_BITS;a.wz+=(t.wau3*d+t.wat3*g+F_HALF)>>F_BITS;}
+    if(!b.held){int d=gives(e,m.share_b,m.down_b);int g=gives(f,m.share_b,m.down_b);b.vx-=(t.ux*d+t.tx*g+F_HALF)>>F_BITS;b.vy-=(t.uy*d+t.ty*g+F_HALF)>>F_BITS;b.vz-=(t.uz*d+t.tz*g+F_HALF)>>F_BITS;b.wx-=(t.wbu1*d+t.wbt1*g+F_HALF)>>F_BITS;b.wy-=(t.wbu2*d+t.wbt2*g+F_HALF)>>F_BITS;b.wz-=(t.wbu3*d+t.wbt3*g+F_HALF)>>F_BITS;}
+}
+// Speed at which a touch opens (n) or slides (u, t), m/s.
+export int opens(Touch t,Rigid a,Rigid b){int s=f_dot(t.nx,t.ny,t.nz,a.vx-b.vx,a.vy-b.vy,a.vz-b.vz);if(!a.held){s+=f_dot(t.an1,t.an2,t.an3,a.wx,a.wy,a.wz);}if(!b.held){s-=f_dot(t.bn1,t.bn2,t.bn3,b.wx,b.wy,b.wz);}return s;}
+int slides_u(Touch t,Rigid a,Rigid b){int s=f_dot(t.ux,t.uy,t.uz,a.vx-b.vx,a.vy-b.vy,a.vz-b.vz);if(!a.held){s+=f_dot(t.au1,t.au2,t.au3,a.wx,a.wy,a.wz);}if(!b.held){s-=f_dot(t.bu1,t.bu2,t.bu3,b.wx,b.wy,b.wz);}return s;}
+int slides_t(Touch t,Rigid a,Rigid b){int s=f_dot(t.tx,t.ty,t.tz,a.vx-b.vx,a.vy-b.vy,a.vz-b.vz);if(!a.held){s+=f_dot(t.at1,t.at2,t.at3,a.wx,a.wy,a.wz);}if(!b.held){s-=f_dot(t.bt1,t.bt2,t.bt3,b.wx,b.wy,b.wz);}return s;}
+// Bodies at rest are held up by the same blow in each half, so each half starts from the one just solved, and a stack settles in half
+// the passes. After an impact the first half's blow is no guide to the second's: that starts from the last step's.
+export void warm(Meeting m,Rigid a,Rigid b,bool second){
+    for(int i=0;i<m.count;i+=1){Touch t=m.t[i];
+        if(!second){t.held=t.n2>0;}          // a place that bore weight a moment ago is not let fall through a hair's breadth: chasing such gaps shakes a stack
+        if(second){if(t.n1<=0&&t.gap>0){t.n2=0;t.u2=0;t.t2=0;continue;}if(t.n1<t.n2*2){t.n2=t.n1;t.u2=t.u1;t.t2=t.t1;}if(t.n2!=0){strike_n(m,t,a,b,t.n2);}if(t.u2!=0||t.t2!=0){strike_ut(m,t,a,b,t.u2,t.t2);}}
+        else{int before=t.n0+WEIGHT;t.n0=t.n2;t.n1=t.n2;t.u1=t.u2;t.t1=t.t2;if(before<t.n2){int c=f_div(before,t.n2);t.n1=before;t.u1=f_mul(t.u2,c);t.t1=f_mul(t.t2,c);}      // a knock is over in one step: carry on what was there before it, and a body's own weight
+            if(t.n1!=0){strike_n(m,t,a,b,t.n1);}if(t.u1!=0||t.t1!=0){strike_ut(m,t,a,b,t.u1,t.t1);}}}
+    if(m.roll>0){if(second){twist_by(m,a,b,m.q1,m.q2,m.q3);}else{twist_by(m,a,b,m.r1,m.r2,m.r3);}}
+}
+// A pure turning blow: speed given times metres.
+void twist_by(Meeting m,Rigid a,Rigid b,int x,int y,int z){
+    if(!a.held){a.turn_for(a.over_k(gives(x,m.share_a,m.down_a)),a.over_k(gives(y,m.share_a,m.down_a)),a.over_k(gives(z,m.share_a,m.down_a)));a.wx+=a.h1;a.wy+=a.h2;a.wz+=a.h3;}
+    if(!b.held){b.turn_for(b.over_k(gives(x,m.share_b,m.down_b)),b.over_k(gives(y,m.share_b,m.down_b)),b.over_k(gives(z,m.share_b,m.down_b)));b.wx-=b.h1;b.wy-=b.h2;b.wz-=b.h3;}
+}
+// Friction first, with the pressing blows as they stand; then the pressing blows of all four places together. A face that rests on four
+// places is held by three things only (up, and two ways of tipping), so the four pull against each other, and taken one at a time a
+// tall stack never settles. Here they are worked out among themselves before either body is touched.
+// Going back over the meetings, everything is done in the opposite order: only then is a pass there and back sure to calm a stack at
+// rest. (In the other case blows carried from step to step can feed a slow sway until the stack falls.)
+bool hold(Meeting m,Rigid a,Rigid b,bool second,bool back){
+    bool moved=false;int n_=m.count;List<Touch> l_=m.t;
+    for(int o=0;o<n_;o+=1){int i=o;if(back){i=n_-1-o;}Touch t=l_[i];int n=t.n1;int u=t.u1;int v=t.t1;if(second){if(n<=0&&t.gap>0){continue;}n=t.n2;u=t.u2;v=t.t2;}if(n==0&&u==0&&v==0){continue;}
+        int p=u-f_mul(slides_u(t,a,b),t.mu);int q=v-f_mul(slides_t(t,a,b),t.mt);int most=f_mul(m.friction,n);if(f_abs(p)+f_abs(q)>most){int l=f_length(p,q,0);if(l>most){int c=f_div(most,l);p=f_mul(p,c);q=f_mul(q,c);}}
+        int du=p-u;int dv=q-v;if(du!=0||dv!=0){strike_ut(m,t,a,b,du,dv);if(f_abs(du)+f_abs(dv)>CALM_){moved=true;}if(second){t.u2=p;t.t2=q;}else{t.u1=p;t.t1=q;}}}
+    return moved;
+}
+export bool press(Meeting m,Rigid a,Rigid b,bool second,int hz,bool back){
+    bool moved=false;int total=0;int n_=m.count;List<Touch> l_=m.t;
+    if(!back){if(hold(m,a,b,second,back)){moved=true;}}
+    int e0=0;int e1=0;int e2=0;int e3=0;
+    for(int i=0;i<n_;i+=1){Touch t=l_[i];int room=0;t.was=t.n1;if(second){t.was=t.n2;if(t.n1<=0&&t.gap>0){room=F_ONE*512;}}else if(t.gap>SUNK||(t.gap>0&&!t.held)){room=t.gap*hz;}t.now=opens(t,a,b)+room;}
+    for(int g=0;g<INNER;g+=1){int most=0;for(int i=0;i<n_;i+=1){Touch t=l_[i];int e=e0;if(i==1){e=e1;}if(i==2){e=e2;}if(i==3){e=e3;}
+            int s=t.now+((t.g0*e0+t.g1*e1+t.g2*e2+t.g3*e3+F_HALF)>>F_BITS);int d=-f_mul(s,t.mn);if(t.was+e+d<0){d=-t.was-e;}if(t.was+e+d>HARDEST_){d=HARDEST_-t.was-e;}
+            if(i==0){e0+=d;}else if(i==1){e1+=d;}else if(i==2){e2+=d;}else{e3+=d;}most=f_most(most,f_abs(d));}
+        if(most<=2){break;}}
+    for(int i=0;i<n_;i+=1){Touch t=l_[i];int e=e0;if(i==1){e=e1;}if(i==2){e=e2;}if(i==3){e=e3;}total+=t.was+e;if(e!=0){strike_n(m,t,a,b,e);if(e>CALM_||e< -CALM_){moved=true;}if(second){t.n2=t.was+e;}else{t.n1=t.was+e;}}}
+    if(back){if(hold(m,a,b,second,back)){moved=true;}}
+    if(m.roll>0){ // rolling resistance: turns against each other are held, by no more than so many metres times the pressing blow
+        int x=m.r1;int y=m.r2;int z=m.r3;if(second){x=m.q1;y=m.q2;z=m.q3;}int px=x-f_mul(a.wx-b.wx,m.mr);int py=y-f_mul(a.wy-b.wy,m.mr);int pz=z-f_mul(a.wz-b.wz,m.mr);int most=f_mul(m.roll,total);int l=f_length(px,py,pz);if(l>most){int c=f_div(most,l);px=f_mul(px,c);py=f_mul(py,c);pz=f_mul(pz,c);}
+        if(f_abs(px-x)+f_abs(py-y)+f_abs(pz-z)>CALM_){moved=true;}twist_by(m,a,b,px-x,py-y,pz-z);if(second){m.q1=px;m.q2=py;m.q3=pz;}else{m.r1=px;m.r2=py;m.r3=pz;}}
+    return moved;
+}
+// What will still be sunk in when the step ends is eased out: anything under two millimetres over half a second or so, for a heap
+// lifted in haste is shaken, and a tall stack shaken falls; what is deeper, a fifth of the way each step.
+export bool push_out(Meeting m,Rigid a,Rigid b,int hz){
+    int least=a.reach;if(!b.held){least=f_least(least,b.reach);}int left_=f_most(SUNK,f_least(LEFT,least/200));bool moved=false;for(int i=0;i<m.count;i+=1){Touch t=m.t[i];int sunk=t.gap+f_over(opens(t,a,b),hz)+left_;if(sunk>=0){continue;}
+        int s=f_dot(t.nx,t.ny,t.nz,a.bvx-b.bvx,a.bvy-b.bvy,a.bvz-b.bvz)+f_dot(t.an1,t.an2,t.an3,a.bwx,a.bwy,a.bwz)-f_dot(t.bn1,t.bn2,t.bn3,b.bwx,b.bwy,b.bwz);
+        int want=-sunk*GENTLY;if(-sunk>DEEP_){want+=(-sunk-DEEP_)*hz/5;}want=f_least(want,4*F_ONE);int now=f_most(t.push+f_mul(want-s,t.mn),0);int e=now-t.push;t.push=now;if(e==0){continue;}moved=true;
+        if(!a.held){int d=gives(e,m.share_a,m.down_a);a.bvx+=f_mul(t.nx,d);a.bvy+=f_mul(t.ny,d);a.bvz+=f_mul(t.nz,d);a.bwx+=f_mul(t.wan1,d);a.bwy+=f_mul(t.wan2,d);a.bwz+=f_mul(t.wan3,d);}
+        if(!b.held){int d=gives(e,m.share_b,m.down_b);b.bvx-=f_mul(t.nx,d);b.bvy-=f_mul(t.ny,d);b.bvz-=f_mul(t.nz,d);b.bwx-=f_mul(t.wbn1,d);b.bwy-=f_mul(t.wbn2,d);b.bwz-=f_mul(t.wbn3,d);}}
+    return moved;
+}
+// The spin given by a blow (n,u,v) at a touch.
+void spun(Meeting m,Touch t,Rigid a,Rigid b,int n,int u,int v){
+    int x=(t.nx*n+t.ux*u+t.tx*v+F_HALF)>>F_BITS;int y=(t.ny*n+t.uy*u+t.ty*v+F_HALF)>>F_BITS;int z=(t.nz*n+t.uz*u+t.tz*v+F_HALF)>>F_BITS;
+    if(!a.held){int c=a.over_k(t.rx);int d=a.over_k(t.ry);int e=a.over_k(t.rz);int p=gives(x,m.share_a,m.down_a);int q=gives(y,m.share_a,m.down_a);int r=gives(z,m.share_a,m.down_a);a.sx+=f_mul(d,r)-f_mul(e,q);a.sy+=f_mul(e,p)-f_mul(c,r);a.sz+=f_mul(c,q)-f_mul(d,p);}
+    if(!b.held){int c=b.over_k(t.ox);int d=b.over_k(t.oy);int e=b.over_k(t.oz);int p=gives(x,m.share_b,m.down_b);int q=gives(y,m.share_b,m.down_b);int r=gives(z,m.share_b,m.down_b);b.sx-=f_mul(d,r)-f_mul(e,q);b.sy-=f_mul(e,p)-f_mul(c,r);b.sz-=f_mul(c,q)-f_mul(d,p);}
+}
+export void settle(Meeting m,Rigid a,Rigid b,bool second){
+    for(int i=0;i<m.count;i+=1){Touch t=m.t[i];if(second){if(t.n2!=0||t.u2!=0||t.t2!=0){spun(m,t,a,b,t.n2,t.u2,t.t2);}}else if(t.n1!=0||t.u1!=0||t.t1!=0){spun(m,t,a,b,t.n1,t.u1,t.t1);}}
+    if(m.roll>0){int x=m.r1;int y=m.r2;int z=m.r3;if(second){x=m.q1;y=m.q2;z=m.q3;}
+        if(!a.held){a.sx+=a.over_k(gives(x,m.share_a,m.down_a));a.sy+=a.over_k(gives(y,m.share_a,m.down_a));a.sz+=a.over_k(gives(z,m.share_a,m.down_a));}if(!b.held){b.sx-=b.over_k(gives(x,m.share_b,m.down_b));b.sy-=b.over_k(gives(y,m.share_b,m.down_b));b.sz-=b.over_k(gives(z,m.share_b,m.down_b));}}
+}
+// A bounce at one touch: a blow e outwards, and friction with it, for a and b at once, spin included.
+export void rebound(Meeting m,Touch t,Rigid a,Rigid b,int e){
+    strike_n(m,t,a,b,e);int p=-f_mul(slides_u(t,a,b),t.mu);int q=-f_mul(slides_t(t,a,b),t.mt);int most=f_mul(m.friction,e);int l=f_length(p,q,0);if(l>most){int c=f_div(most,l);p=f_mul(p,c);q=f_mul(q,c);}strike_ut(m,t,a,b,p,q);spun(m,t,a,b,e,p,q);
+}
