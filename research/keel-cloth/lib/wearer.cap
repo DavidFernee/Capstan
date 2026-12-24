@@ -93,7 +93,9 @@ export Look plain_look(){return new Look{bare_arms:false,bare_legs:false,low_nec
 export Look summer_look(){Look l=plain_look();l.bare_arms=true;l.bare_legs=true;l.low_neck=true;l.shoe=FLATS;l.shoe_rgb=0xB59A78;return l;}
 export Soup under_layer(Wearer w,Look l){
     Person p=w.who;Clothes c0=p.wears;Person k=new Person{name:p.name,build:p.build,face:p.face,hair:p.hair,wears:new Clothes{top:c0.top,legs:c0.legs,shirt:c0.shirt,trousers:c0.trousers,boots:c0.boots,vest:0,hat:m_min(l.hat,1),hat_rgb:0},feels:p.feels};Skin b=w.skin;Soup s=soup();
-    int top=14950;if(l.low_neck){top=13350;}sheath(s,b,ON_TRUNK,8700,top,72,96,-UNDER,CLOTH,LINING);sheath(s,b,ON_TRUNK,top-100,16280,46,80,0,SKIN,k.face.skin);
+    int top=14950;if(l.low_neck){top=13350;}sheath(s,b,ON_TRUNK,8700,top,72,96,-UNDER,CLOTH,LINING);int throat=s.t.len();sheath(s,b,ON_TRUNK,top-100,16280,46,80,0,SKIN,k.face.skin);
+    // Under the jaw the neck goes up inside the head, and in front it is drawn in so as not to come out through the chin.
+    for(int i=throat;i<s.t.len();i+=18){for(int c=0;c<3;c+=1){int q=i+3+c*5;int up=s.t[q+1]-15330;if(up>0&&s.t[q]<350){int by=1000-m_min(up*4/10,220)*m_min(350-s.t[q],300)/300;s.t[q]=s.t[q]*by/1000;s.t[q+2]=s.t[q+2]*by/1000;}}}
     for(int side=0;side<2;side+=1){int o=side*4;int z=1-side*2;int fore=(4+side*2)*257;int ft=9+side*3;
         int kin=k.face.skin;
         if(l.bare_arms){sheath(s,b,ON_ARM_L+o,0,1000,44,40,0,SKIN,kin);sheath(s,b,ON_FOREARM_L+o,0,985,40,36,0,SKIN,kin);}

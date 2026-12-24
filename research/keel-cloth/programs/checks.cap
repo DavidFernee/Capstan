@@ -101,8 +101,19 @@ void in_order(Tester t){
     // A hat goes over the whole head, whoever's it is.
     int out_=0;for(int i=0;i<12;i+=1){Look k=plain_look();k.hat=GLENGARRY;k.hat_rgb=0x1A2036;Soup s=dressed(person_from(i),k).beneath();for(int e=0;e<s.t.len();e+=18){if(s.t[e+1]!=SKIN){continue;}for(int c=0;c<3;c+=1){if((s.t[e+6+c*5]&15)==2&&s.t[e+4+c*5]>1790*40){out_+=1;}}}}t.that(out_==0,"nobody's crown comes through their hat");
 }
+// ---- skin and eyes ----
+void complexions(Tester t){
+    int wrong=0;for(int w=0;w<3;w+=1){int last=1<<30;for(int m=5;m<=430;m+=25){int c=comes_back(m,60,w);if(c>=last){wrong+=1;}last=c;}last=1<<30;for(int b=0;b<480;b+=40){int c=comes_back(60,b,w);if(c>=last){wrong+=1;}last=c;}}
+    t.that(wrong==0,"more melanin or more blood gives back less light, at all three wavelengths");
+    int red_=comes_back(60,300,0)*1000/comes_back(60,30,0);int green=comes_back(60,300,1)*1000/comes_back(60,30,1);t.that(green+150<red_,$"a flush takes the green and leaves the red: {green} against {red_} thousandths are left");
+    // Every skin #1219 lists comes out near the colour it is listed as.
+    int far=0;for(int i=0;i<8;i+=1){int c=pick8(i,0xDDB094,0xD2A283,0xCF9F83,0xC08A69,0xB07A55,0x8F6042,0x744A32,0x553424);Painted o=nothing_painted();Tone q=tone_of(c);int r=0;int g=0;int b=0;for(int k=0;k<64;k+=1){paint_skin(o,q,c,800,40000+k*37,2000+k*91,514,0,60);r+=o.r;g+=o.g;b+=o.b;}for(int w=0;w<3;w+=1){int is=r;if(w==1){is=g;}if(w==2){is=b;}int n=(c>>(16-w*8))&255;int want=n*n/16*64;far=m_max(far,m_abs(is-want)*100/want);}}
+    t.that(far<26,$"eight skins, each within {far} percent of the light its listed colour gives back");
+    // An eye: dark in the middle, white at the side.
+    Tone e=tone_of(0xCF9F83);Painted o=nothing_painted();int y=66300;paint_skin(o,e,0xCF9F83,-3344,y,1160,514+16,0,8);int middle=o.g;paint_skin(o,e,0xCF9F83,-3050,y,1500,514+16,0,8);t.that(middle*8<o.g,$"an eye has a pupil and a white: {middle} and {o.g} of 4096");
+}
 int main(){
     Tester t=new Tester{passed:0,failed:0};
     for(int k=2;k<5;k+=1){peirce(t,oilskin(),k);peirce(t,wool_serge(),k);peirce(t,silk_satin(),k);}tension(t,jersey());tension(t,knitted_wool());falling(t);in_a_stream(t,denim(),300);in_a_stream(t,denim(),420);in_a_stream(t,canvas_duck(),450);water(t);by_weather(t);on_a_rod(t);photographs(t);covered(t);clothes(t);
-    in_order(t);println($"{t.passed} passed, {t.failed} failed");if(t.failed>0){return 1;}return 0;
+    in_order(t);complexions(t);println($"{t.passed} passed, {t.failed} failed");if(t.failed>0){return 1;}return 0;
 }

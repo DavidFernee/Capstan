@@ -8,6 +8,7 @@ cd "$(dirname "$0")/../.."; N=research/keel-cloth; mkdir -p "$N/build"
 make_() { out=$1; shift; build/capstanc-native native --strict --release --root . --rt lib/native/rt.cap -o "$N/build/$out" "$@"; chmod 700 "$N/build/$out"; }
 for p in checks hello_cloth pictures film; do make_ $p $DRAWING "$N/programs/$p.cap"; done
 make_ march $DRAWING "$N/programs/march.cap"
+make_ portrait $DRAWING "$N/programs/portrait.cap"
 make_ uniforms $DRAWING $WORDS "$N/programs/uniforms.cap"
 "$N/build/checks"
 bad=0

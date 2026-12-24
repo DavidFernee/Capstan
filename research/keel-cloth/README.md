@@ -80,6 +80,14 @@ Not covered: Navy S/W9, S/W16 and S/W18, whose tables were not found; an Army Dr
 | What is sewn on | `marked(g,patch_mark(...))`, `slash_mark`, `wedge_mark`, `stud_mark`, `shoulder_strap`, `lapel_mark`, `pouches`. In millimetres on the body. With `standing(m,n)` it is a raised piece that rides on the cloth |
 | Hat, shoes, socks | A `Look`: 21 kinds of headgear, from a peaked cap to a slouch hat, turban and headcloth; `dressed(person,look)` |
 
+## Faces
+
+![Six invented people, close to](images/faces.jpg)
+
+`programs/portrait.cap WHO ORDER` draws a face from close to. #1219 lays each head out in named parts and leaves the painting to its shader; `lib/complexion.cap` does that painting in Capstan: iris, white and pupil, lids, lips, teeth, brows, the lines that years leave, roots under the hair, and hair with gaps between its strands.
+
+**Skin takes its colour from melanin and blood**, by the published figures that #1223's medical library gathered. They are used here from the same sources, and none of that library's files are used, because its rules keep it apart from the game. Given only how dark a skin is, they come within about a tenth of the red that #1219 lists, and within a fifth of the blue, for its five lightest skins, and further out for darker ones; a correction does the rest. Light spreads under the skin before it comes out, red furthest. Where the blood lies thickest is judged by eye. Not medical.
+
 ## Nothing comes through what is worn over it
 
 1. **Moving:** every free point of cloth is put outside the body a thousand times a second. On the trunk each garment lies on the one beneath it, and sleeves and trouser legs already on make a limb stouter for the next.
@@ -101,6 +109,7 @@ The under layer is opaque and has no way to be taken off. It goes from neck to w
 | `lib/outfit` | Cutting and wearing garments. Cloth spans hollows: a front goes straight across the bust and falls from its fullest part |
 | `lib/uniform`, `lib/uniform_1917` | The orders of dress, and what is known of each |
 | `lib/photo` | PNG and JPEG readers; a seamless tile from a picture |
+| `lib/complexion` | Skin, eyes, lips, teeth and hair at each place on a face |
 | `lib/draw`, `lib/easy` | Pictures: threads, nap, satin, wet, raindrops, sun, sky and shadow |
 
 ## Checked
@@ -119,24 +128,25 @@ After `make native`: `research/keel-cloth/check.sh`.
 | Twenty-four people in the under layer alone, winter and summer | No skin where there should be none |
 | Twelve uniforms, seen from four sides | Nothing beneath a garment is seen in front of it, in 327,168 places. A separate sweep of all 148 found none in 4.2 million |
 | Four uniforms walking in a gale | Nothing shows through, and every sleeve is still on its arm |
+| Eight skins against the colours #1219 lists; more melanin or blood gives back less light; an eye has a pupil and a white | Within the limits set |
 | 753 damaged picture files | Each read or refused; the program never stops |
 | Programs the compiler must refuse (`refused/`) | 3 of 3 |
 | Native and C compiler back ends | The same result for every check, and two film frames the same to the byte |
 
-45 checks in all. Tolerances were chosen here, not taken from a standard.
+49 checks in all. Tolerances were chosen here, not taken from a standard.
 
 ## Known limits
 
 - **The fabric figures are typical values from general knowledge.** None was measured or taken from a cited source. The solver is held to theory; the fabrics are not held to real cloth.
-- **Slow.** On one processor core, through the C back end, a uniform is cut, hung and drawn in 4 to 5 seconds; it was about 14 before the wearer was measured once instead of at every stitch. The native compiler's code takes about twice as long. This is not for live display.
+- **Slow.** On one processor core, through the C back end, a uniform is cut, hung and drawn in 3 to 5 seconds; it was about 14 before the wearer was measured once instead of at every stitch. The native compiler's code takes about twice as long. This is not for live display.
 - **The show-through check looks for an inner garment in front of an outer one.** It cannot see a gap where the outer garment is missing altogether; the sheets were looked over by eye for those.
 - **Cloth does not feel itself.** Folds of one garment can pass through one another. Between garments the drawing puts right what the movement misses, so an outer garment may look flatter there than it should. Arms pass through skirts and coats rather than pushing them.
 - **Stiff cloth is a little too stretchy**: the solver looks at each thread once a millisecond. Denim stretches about four times what it should, which is still under a thousandth.
 - **Steady wind is right, flutter is not checked.** In these tests denim starts to flutter somewhere between 4 and 6 m/s, and hangs lower then than the steady formula says.
 - **Water runs down rows, not true downhill**, does not pass from one garment to another, and rain does not know what is sheltered by an arm or a hood.
 - **Freezing stiffens a cloth but does not keep its shape.**
-- **Not photorealistic.** Skin looks like plastic, hands are stiff, and seams, darts and zips are drawn on, not sewn. #1223's light in tissue is the way to better skin.
-- Everybody walks in place. Eyes are plain, because #1219 paints them in a shader.
+- **Not photorealistic.** Hands are stiff, hair looks cut in locks from close to, and seams, darts and zips are drawn on, not sewn.
+- Everybody walks in place. Everybody looks straight ahead, and faces do not yet show feeling.
 - Relief from a photograph is a guess that darker is deeper: right for threads, wrong for print.
 - Progressive JPEG and HEIC are refused, with a reason. A photograph's stored rotation is ignored.
 - **The photograph readers decode untrusted bytes with `Tainted.at()`**, as `lib/shroud/ttf.cap` does. When the implicit-flow work (#1109 to #1128) lands they will need auditing as decoders like that one.
@@ -149,5 +159,6 @@ After `make native`: `research/keel-cloth/check.sh`.
 - M. Bergou and others, *A Quadratic Bending Model for Inextensible Surfaces* (2006).
 - F. T. Peirce, *The "handle" of cloth as a measurable quantity* (1930): the strip test, and the 41.5 degree rule.
 - H. L. Penman, *Natural evaporation from open water, bare soil and grass* (1948).
+- Skin: S. L. Jacques, *Phys. Med. Biol.* 58 (2013) R37; S. Prahl, omlc.org (haemoglobin); *J. Biomed. Opt.* 25 (2020) 085003 (melanin); H. W. Jensen and others, *A Practical Model for Subsurface Light Transport* (2001).
 - PNG: RFC 2083; DEFLATE: RFC 1951; JPEG: ITU-T T.81.
 - The brick photograph is scikit-image's `brick` sample, which that project lists as CC0. It is not in this repository.
