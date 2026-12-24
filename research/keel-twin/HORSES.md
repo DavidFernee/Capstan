@@ -40,19 +40,19 @@ These change the animal, not its scale: a foal is long in the leg and short in t
 
 ## Made to measure
 
-![Smoky, a grey Waler of 15.2 hands](images/waler-side.jpg)
+![Major, a Waler of 15.2 hands](images/waler-side.jpg)
 
 Any horse can be altered until it has the measurements asked for:
 
 ```
-List<int> tape = new List<int>(TAPED, 0);    // 25 places; 0 where nothing was taken
+List<int> tape = new List<int>(TAPED, 0);    // 26 places; 0 where nothing was taken
 tape[0] = 1549;  tape[15] = 1830;  tape[17] = 600;  tape[23] = 201;      // height, girth, head, cannon, in mm
 int rounds = tailored(h, tape, roots());
 ```
 
-or `horse_fit 0 108 61 0  0 1549 15 1830 17 600 23 201`. Those four come out exact. Asked for all 25, the four surveyed breeds are within 2 mm on every one, and the twelve horses of the troop within 3 mm.
+or `horse_fit 0 108 61 0  0 1549 15 1830 17 600 23 201`. Those four come out exact. Asked for all 26, the four surveyed breeds are within 2 mm on every one, and the twelve horses of the troop within 3 mm.
 
-Numbers 0 to 24 below are the ones a tape can set. Lengths are hundredths of the height at the withers, taken from the drawn flesh at the places where surveys marked living horses.
+Numbers 0 to 25 below are the ones a tape can set. Lengths are hundredths of the height at the withers, taken from the drawn flesh at the places where surveys marked living horses.
 
 | No. | Landmark | Surveys | Waler | Thoroughbred | Arabian |
 |---|---|---|---|---|---|
@@ -81,6 +81,7 @@ Numbers 0 to 24 below are the ones a tape can set. Lengths are hundredths of the
 | 22 | round the knee | 20.6 ± 1.2 | 20.6 | 20.7 | 20.6 |
 | 23 | round the cannon | 12.4 ± 0.8 | 12.4 | 12.4 | 12.4 |
 | 24 | round the fetlock | 17.3 ± 1.2 | 17.3 | 17.3 | 17.2 |
+| 25 | notch of the eye to the jaw | 17.9 ± 1.2 | 18.0 | 17.9 | 18.0 |
 |  | elbow above the ground | 56.8 ± 2.0 | 56.9 | 56.9 | 56.8 |
 |  | breastbone above the ground | 53.1 ± 2.0 | 53.7 | 53.7 | 53.6 |
 |  | slope of the shoulder | 56° ± 4° | 57° | 56° | 56° |
@@ -93,6 +94,7 @@ Numbers 0 to 24 below are the ones a tape can set. Lengths are hundredths of the
 
 - **Exact means exact to the target.** The target here is the average of surveys. For a real horse it would be that horse's own tape. Nobody has measured one for this yet.
 - **No horse could have every average at once.** The averages come from different animals and do not quite close. Lengths, girths, the slope of the shoulder and the stifle are set, and the other angles follow. With these bones and this shoulder the elbow comes to about 127 degrees. The three surveys that give it say 115, 138 and 145, so it is held to that range. It was first held to 141, the mean of two of them, which it cannot reach.
+- **The depth of the head** was drawn by eye at first and was about 6 cm too shallow, which made the whole head look small. It is now held to twelve measured skulls, whose jaws are 50.8% as deep as the skull is long. They were of the Standardbred type, and that a skull is nine tenths of the head with its lips on is supposed.
 - **No survey of Walers was found.** The Waler is built as an average riding horse. That is a supposition.
 - **Quarter Horses, draught horses and Shetlands** have no bone survey here, and are held to published weight. Draught horses are held to surveyed girth, length and neck too.
 - In a newborn, six leg bones are within 10% of measured foals for their height. The humerus was corrected to those foals.
@@ -101,21 +103,21 @@ Numbers 0 to 24 below are the ones a tape can set. Lengths are hundredths of the
 
 | | Age | Stands | Girth, cm | Length, cm | Weight, kg | Weigh-tape rule | Published, kg |
 |---|---|---|---|---|---|---|---|
-| Waler | 8 years | 15.2 hands | 181 | 157 | 439 | 437 | 438 |
-| Thoroughbred | 8 years | 16.0 hands | 187 | 162 | 484 | 483 | 500 |
-| Arabian | 8 years | 14.2 hands | 177 | 147 | 374 | 392 | 425 |
-| Australian Stock Horse | 8 years | 15.1 hands | 178 | 154 | 419 | 417 | 416 |
-| Quarter Horse | 8 years | 15.0 hands | 184 | 160 | 448 | 457 | 488 |
-| Clydesdale | 8 years | 17.2 hands | 225 | 187 | 836 | 804 | 851 |
-| Percheron | 8 years | 17.2 hands | 227 | 191 | 851 | 834 | 851 |
-| Shetland pony | 8 years | 10.1 hands | 142 | 124 | 202 | 211 | 190 |
-| Waler | 0 months | 9.3 hands | 88 | 75 | 54 | 49 | 43 |
-| Waler | 3 months | 11.2 hands | 118 | 92 | 114 | 108 | 122 |
-| Waler | 6 months | 12.3 hands | 138 | 109 | 184 | 177 | 192 |
-| Waler | 12 months | 14.0 hands | 156 | 126 | 265 | 260 | 275 |
-| Waler | 2 years | 15.0 hands | 175 | 145 | 377 | 375 | 389 |
-| Waler | 20 years | 15.2 hands | 181 | 156 | 432 | 435 | 438 |
-| Waler | 30 years | 15.2 hands | 181 | 156 | 421 | 430 | 438 |
+| Waler | 8 years | 15.2 hands | 181 | 157 | 441 | 437 | 438 |
+| Thoroughbred | 8 years | 16.0 hands | 187 | 162 | 486 | 483 | 500 |
+| Arabian | 8 years | 14.2 hands | 177 | 147 | 376 | 392 | 425 |
+| Australian Stock Horse | 8 years | 15.1 hands | 178 | 154 | 420 | 417 | 416 |
+| Quarter Horse | 8 years | 15.0 hands | 184 | 160 | 449 | 457 | 488 |
+| Clydesdale | 8 years | 17.2 hands | 225 | 187 | 837 | 804 | 851 |
+| Percheron | 8 years | 17.2 hands | 227 | 191 | 852 | 834 | 851 |
+| Shetland pony | 8 years | 10.1 hands | 142 | 124 | 203 | 211 | 190 |
+| Waler | 0 months | 9.3 hands | 88 | 75 | 55 | 49 | 43 |
+| Waler | 3 months | 11.2 hands | 118 | 92 | 115 | 108 | 122 |
+| Waler | 6 months | 12.3 hands | 138 | 109 | 185 | 177 | 192 |
+| Waler | 12 months | 14.0 hands | 156 | 126 | 266 | 260 | 275 |
+| Waler | 2 years | 15.0 hands | 175 | 145 | 379 | 375 | 389 |
+| Waler | 20 years | 15.2 hands | 181 | 156 | 434 | 435 | 438 |
+| Waler | 30 years | 15.2 hands | 181 | 156 | 424 | 430 | 438 |
 
 *Published* is the breed's weight, scaled by the cube of height and by age. For the Waler and Stock Horse none was found, so theirs is the weigh-tape rule on the surveys' average girth and length; the drawn volume agrees with it, which is a check on the volume and not on real Walers. An earlier version guessed 500 kg for the Waler. The Arabian comes out 12% light and the Quarter Horse 8%.
 
@@ -125,22 +127,24 @@ Numbers 0 to 24 below are the ones a tape can set. Lengths are hundredths of the
 
 A nature is six traits: nervy, forward-going, short-tempered, curious, easy-going, bold. With the pace and the time, they decide what a horse is doing at any moment. Nothing is recorded and played back.
 
-| | |
-|---|---|
-| Major | Steady and bold |
-| Tinder | All fire, never still |
-| Parson | Asleep if he can be |
-| Vinegar | Ears back; dislikes company |
-| Magpie | Must see everything |
-| Bullet | Must be in front |
-| Old Tom | Long-striding, unhurried |
-| Flinch | Frightened of his own shadow |
-| Smoky | Young, and everything is new |
-| Duchess | Old, cross, and knows her own mind |
-| Banjo | An ordinary good horse |
-| Copper | Easily bored |
+| | Nature | Its own trick |
+|---|---|---|
+| Major | Steady and bold | Two slow, grave nods |
+| Tinder | All fire, never still | Throws his head up three times |
+| Parson | Asleep if he can be | Nods off, and wakes with a start |
+| Vinegar | Ears back; dislikes company | Snakes a low neck, ears flat |
+| Magpie | Must see everything | Tilts her head to look with one eye, then the other |
+| Bullet | Must be in front | Roots his nose out and pulls |
+| Old Tom | Long-striding, unhurried | Lifts his nose and yawns |
+| Flinch | Frightened of his own shadow | Starts, freezes and trembles |
+| Smoky | Young, and everything is new | Shakes his head hard, ears flapping |
+| Duchess | Old, cross, and knows her own mind | Swings round to glare at her own flank |
+| Banjo | An ordinary good horse | Rubs his nose on his knee |
+| Copper | Easily bored | Weaves from side to side |
 
-The names are made up. In company, a short-tempered horse lays back its ears at a close neighbour, a nervous one leans away, and a curious one looks across. Standing, each has its feet where it last put them, shifts its weight, and changes legs one at a time; the calmer ones put their heads down and graze. At the gallop each has its own lead, length of stride, place in the line and way of wandering.
+![The twelve, each in the middle of its trick](images/waler-tricks.jpg)
+
+The names are made up, and so are the tricks, though horses do all of these things. `horse_trick WHO FRAME WIDE LOCKS` draws one. In company, a short-tempered horse lays back its ears at a close neighbour, a nervous one leans away, and a curious one looks across. Standing, each has its feet where it last put them, shifts its weight, and changes legs one at a time; the calmer ones put their heads down and graze. At the gallop each has its own lead, length of stride, place in the line and way of wandering.
 
 What a sign means follows the RSPCA's guide to horses' body language and published ethograms: ears forward when attending, flat in threat; head low, ears to the side, a slack lip and a rested hind leg when dozing. How often each happens, and how the traits weigh on it, is supposed. **It is a performance, not a mind.**
 
@@ -200,3 +204,4 @@ Read on 24 December 2026, some through search extracts and page summaries.
 - Breed heights and weights: beside each breed in `lib/animal/breed.cap`.
 - Hair: Cabral and Leedom (1993); Kajiya and Kay (1989).
 - Behaviour: rspca.org.uk, *Understanding your horse's body language*; ethograms in *BMC Zool.* 7 (2022), s40850-022-00130-z, and *Animals* 11 (2021) 3214.
+- Depth of the head: 12 horses, *Animals* 10 (2020) 1002, PMC7341236.

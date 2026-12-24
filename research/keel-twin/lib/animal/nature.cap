@@ -6,7 +6,7 @@
 // drawn on its own and is always the same. What each sign means is as horsemen and ethograms have it (HORSES.md): ears up at what
 // interests it, one ear back to its rider, both flat in temper; a high head and tail when it is roused; a hind leg rested and a slack
 // lip when it is at ease. How often each happens, and how the traits weigh on it, is supposed. It is a performance and not a mind.
-export struct Nature { string name;int nerve;int fire;int temper;int wonder;int ease;int heart;int seed;           // thousandths: nervy, forward-going, short-tempered, curious, easy-going, bold
+export struct Nature { string name;int nerve;int fire;int temper;int wonder;int ease;int heart;int seed;int habit;           // thousandths: nervy, forward-going, short-tempered, curious, easy-going, bold
     // Moments: time is cut into spells; in each the horse may or may not do a thing, and the thing comes on and goes off smoothly. 0 to 1000.
     int spell(int which,int ms,int every,int lasts,int often){int t=ms+self.seed*977+which*3701;int k=t/every;if(dice(self.seed*31+which,k)>=often*1023/1000){return 0;}int from=dice(self.seed+which*7,k+501)*m_max(every-lasts,1)/1023;int x=t%every-from;if(x<0||x>=lasts){return 0;}int up=m_min(m_min(x,lasts-x)*1000/m_max(lasts/4,1),1000);return up*up/1000*(3000-2*up)/1000;}
     // Which way it goes this time, -1000 to 1000, the same for a whole spell.
@@ -44,10 +44,33 @@ export struct Nature { string name;int nerve;int fire;int temper;int wonder;int 
             m.sway_x=self.sway(31,ms,9700)*11/1000+self.sway(32,ms,6100)*6/1000;m.sway_z=self.sway(33,ms,11300)*15/1000+self.sway(34,ms,4900)*5/1000;
             m.graze=self.spell(35,ms,23000,17000,m_clamp(780-self.nerve,60,460));if(m.graze>0){ // head down, it crops: the muzzle works, the ears lie easy, and it looks nowhere in particular
                 m.graze=m_min(m.graze*13/10,1000);m.turn=m.turn*(1000-m.graze)/1000+self.sway(36,ms,5300)*7*182/1000*m.graze/1000;m.nose+=self.sway(37,ms,810)*2*182/1000*m.graze/1000;m.neck+=self.sway(38,ms,3100)*2*182/1000*m.graze/1000;m.rested=0;}}
+        // Every horse has a trick of its own, and does it when it feels like it.
+        if(still&&m.graze<200&&self.habit>0){int every=self.takes()*2+5200+self.ease*3;int t=ms+self.seed*1511;int into=t%every-800;if(into>=0&&into<self.takes()&&dice(self.seed+5,t/every)<760){self.perform(m,into);}}
         return m;}
+    // How long the trick lasts, ms.
+    int takes(){return nums("0 3600 2300 5200 3000 3900 2600 5600 3300 1900 4300 4600 5400 ")[self.habit%13];}
+    // up and down again between two moments, 0 to 1000
+    int hump(int t,int a,int b){if(t<=a||t>=b){return 0;}int x=m_min((t-a)*1000/m_max((b-a)*35/100,1),(b-t)*1000/m_max((b-a)*35/100,1));x=m_min(x,1000);return x*x/1000*(3000-2*x)/1000;}
+    int beat(int t,int round){return m_sin(((t%round)*4096/round)&4095)*1000/16384;}
+    void ears(Manner m,int near,int off_,int much){m.near_ear+=(near-m.near_ear)*much/1000;m.off_ear+=(off_-m.off_ear)*much/1000;}
+    // The trick itself, t ms into it. Angles are in tenths of a degree here.
+    void perform(Manner m,int t){int all=self.takes();int neck=0;int nose=0;int turn=0;int tilt=0;int h=self.habit;int whole=self.hump(t,0,all);
+        if(h==1){int n=self.hump(t,200,1500)+self.hump(t,1900,3300);neck=-n*90/1000;nose=n*150/1000;self.ears(m,250,250,whole);}                                     // Major: two slow, grave nods
+        else if(h==2){int n=self.hump(t,0,620)*1000/1000+self.hump(t,560,1130)*9/10+self.hump(t,1080,1900)*12/10;neck=n*170/1000;nose=-n*260/1000;m.shake=self.beat(t,560)*whole/1000;self.ears(m,520,520,whole);}   // Tinder: throws his head up three times, the last the highest
+        else if(h==3){int sink=m_min(t*1000/3900,1000);if(t>3900){sink=m_max(1000-(t-3900)*1000/260,0);}neck=-sink*sink/1000*210/1000;nose=sink*70/1000;m.lid=m_max(m.lid,sink);m.lip=m_max(m.lip,sink);if(t>3900){int up=self.hump(t,3900,5200);neck+=up*150/1000;m.lid=m.lid*(1000-up)/1000;self.ears(m,40,40,up);}else{self.ears(m,560,600,sink);}}   // Parson: nods off, and wakes with a start
+        else if(h==4){neck=-whole*200/1000;nose=-whole*200/1000;turn=self.beat(t,1500)*whole/1000*170/1000;self.ears(m,1000,1000,whole);m.cross=m_max(m.cross,whole);m.tail+=self.beat(t,480)*whole/1000*7/10;}   // Vinegar: ears flat, snakes a low neck from side to side
+        else if(h==5){int n=self.hump(t,0,2000);int o=self.hump(t,1900,3900);tilt=n*190/1000-o*170/1000;turn=n*160/1000-o*190/1000;neck=whole*40/1000;self.ears(m,20,20,whole);}                       // Magpie: tilts her head to look with one eye, and then the other
+        else if(h==6){int n=self.hump(t,0,1150)+self.hump(t,1150,2600)*13/10;neck=-n*110/1000;nose=-n*230/1000;self.ears(m,80,80,whole);m.flare=m_max(m.flare,whole);}                                  // Bullet: roots his nose out and pulls
+        else if(h==7){neck=whole*60/1000;nose=-whole*330/1000;tilt=self.beat(t,2700)*whole/1000*80/1000;m.lip=whole;m.lid=m_max(m.lid,whole*9/10);self.ears(m,480,430,whole);}                         // Old Tom: lifts his nose and yawns, eyes shut
+        else if(h==8){int up=self.hump(t,0,3300);int fast=m_min(t*1000/170,1000);neck=up*fast/1000*190/1000;nose=-up*80/1000;turn=up*220/1000;tilt=self.beat(t,95)*up/1000*9/1000;self.ears(m,0,0,up);m.white=m_max(m.white,up);m.flare=m_max(m.flare,up);m.lid=0;m.carry=m_max(m.carry,up*9/10);}   // Flinch: starts, freezes, and trembles
+        else if(h==9){int d=whole*(1000-t*350/all)/1000;tilt=self.beat(t,290)*d/1000*210/1000;turn=self.beat(t+70,290)*d/1000*60/1000;neck=-whole*50/1000;m.shake=self.beat(t+72,290)*d/1000;m.near_ear=m_clamp(430+self.beat(t+40,290)*d/1000*33/100,0,1000);m.off_ear=m_clamp(430-self.beat(t+40,290)*d/1000*33/100,0,1000);m.lid=m_max(m.lid,whole*7/10);}   // Smoky: shakes his head hard, ears flapping
+        else if(h==10){turn=whole*560/1000;neck=-whole*90/1000;nose=whole*110/1000;self.ears(m,820,820,whole);m.tail+=self.beat(t,620)*whole/1000;m.cross=m_max(m.cross,whole/2);}                    // Duchess: swings round to glare at her own flank, and switches her tail
+        else if(h==11){neck=-whole*760/1000;nose=whole*(210+self.beat(t,430)*38/1000)/1000;turn=whole*70/1000;m.lid=m_max(m.lid,whole*5/10);self.ears(m,420,380,whole);}                              // Banjo: rubs his nose on his knee
+        else if(h==12){turn=self.beat(t,1800)*whole/1000*200/1000;tilt=-self.beat(t,1800)*whole/1000*50/1000;m.sway_z+=self.beat(t,1800)*whole/1000*42/1000;self.ears(m,380,380,whole);m.lip=m_max(m.lip,whole*6/10);}   // Copper: weaves, side to side, out of boredom
+        m.neck+=neck*182/10;m.nose+=nose*182/10;m.turn+=turn*182/10;m.tilt+=tilt*182/10;}
 }
 // How a horse is holding itself. Ears: 0 pricked, 330 loose to the side, 660 back to its rider, 1000 flat. Angles in 65536ths of a turn.
-export struct Manner { int near_ear;int off_ear;int turn;int tilt;int neck;int nose;int lid;int white;int flare;int breath;int carry;int tail;int lip;int rested;int cross;int eased;int graze;int sway_x;int sway_z;List<int> step;List<int> apart;List<int> pick; }     // eased: how far the rested leg has come to rest; step, apart, pick: each foot forward, out and up, mm
-export Manner calm(){return new Manner{near_ear:60,off_ear:120,turn:0,tilt:0,neck:0,nose:0,lid:0,white:0,flare:120,breath:0,carry:0,tail:0,lip:0,rested:0,cross:0,eased:1000,graze:0,sway_x:0,sway_z:0,step:new List<int>(4,0),apart:new List<int>(4,0),pick:new List<int>(4,0)};}
-export Nature nature(string name,int nerve,int fire,int temper,int wonder,int ease,int heart,int seed){return new Nature{name:name,nerve:nerve,fire:fire,temper:temper,wonder:wonder,ease:ease,heart:heart,seed:seed};}
+export struct Manner { int near_ear;int off_ear;int turn;int tilt;int neck;int nose;int lid;int white;int flare;int breath;int carry;int tail;int lip;int rested;int cross;int shake;int eased;int graze;int sway_x;int sway_z;List<int> step;List<int> apart;List<int> pick; }     // eased: how far the rested leg has come to rest; step, apart, pick: each foot forward, out and up, mm
+export Manner calm(){return new Manner{near_ear:60,off_ear:120,turn:0,tilt:0,neck:0,nose:0,lid:0,white:0,flare:120,breath:0,carry:0,tail:0,lip:0,rested:0,cross:0,shake:0,eased:1000,graze:0,sway_x:0,sway_z:0,step:new List<int>(4,0),apart:new List<int>(4,0),pick:new List<int>(4,0)};}
+export Nature nature(string name,int nerve,int fire,int temper,int wonder,int ease,int heart,int seed){return new Nature{name:name,nerve:nerve,fire:fire,temper:temper,wonder:wonder,ease:ease,heart:heart,seed:seed,habit:0};}
 export Nature plain_nature(int seed){return nature("",400,400,250,400,400,500,seed);}
