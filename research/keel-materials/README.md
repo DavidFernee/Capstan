@@ -21,4 +21,17 @@ jarrah.sheet()                                                      // every fig
 
 `known()` allocates a little, so it is for setting up and not for a physics step.
 
+## Stage 2: the materials (`lib/stuffs.cap`, `lib/origins.cap`)
+
+Thirty: six timbers, seven metals, sandstone, granite, brick, concrete, glass, rubber, leather, two ropes, canvas, wool, and six kinds of ground. [`FIGURES.md`](FIGURES.md) lists every figure, its source and what is missing: **117 published, 168 ASSUMED, 152 missing**.
+
+**What counts as published.** Only a figure whose page was opened for this work, or whose table was seen in a search engine's extract, which its source then says. Figures believed to be in a standard or handbook that nobody opened are ASSUMED, name the book, and say "to be checked".
+
+- **Well sourced:** density, bending, stiffness, crushing and hardness of jarrah, spotted gum, ironbark, hoop pine and white oak, green and dry; stiffness and strength of the irons; friction angle and density of most ground.
+- **Mostly assumed:** every other property of the metals; all of stone, brick, concrete, glass, rubber, leather, rope, canvas and wool.
+- **Huon pine** has no published strength here, only its group, S6 green. Hoop pine is S6 too and breaks at 48 MPa, so 48 is used, ASSUMED. `timber.cap` assumes 62.
+- **Strength across the grain** is published for white oak only. `timber.cap` assumed a fifth of the strength along it for jarrah; oak's ratio is 0.19 green, which supports that, and 0.14 dry.
+
+**For the physics session.** `jarrah_stuff()` in the WET state and `huon_pine_as_in_timber_cap()` give the figures in `research/keel-physics/lib/timber.cap` to the last bit. There are eight, not seven. `check.sh` compares them with the file itself.
+
 [Keel's Acceptable Use Policy](../keel-k7/ACCEPTABLE-USE.md) applies. No armour, projectiles, fragments, explosives or blast, and no human or animal tissue, belong here.

@@ -1,0 +1,102 @@
+// Keel materials: stuffs. The materials.
+//
+//   Stuff j=jarrah_stuff();     List<Stuff> all_=every_stuff();     if(let s=stuff_named(all_,"spotted gum")){ ... }
+//
+// Read record.cap for units and states. A figure said to be ASSUMED has not been read in a source: FIGURES.md lists every one.
+const string EUROCODE_3="EN 1993-1-1, design of steel structures";
+const string EUROCODE_1="EN 1991-1-1, densities";
+const string EUROCODE_2="EN 1992-1-1, concrete C30/37";
+const string GLASS_NORM="EN 572-1, soda lime silicate glass";
+const string DATABOOK="Cambridge University Engineering Department, Materials Data Book";
+const string METALS_BOOK="the ASM Metals Handbook";
+const string BRINELL="the usual Brinell number, times 9.81";
+const string MISES="0.577 of the strength in tension, by von Mises's rule for ductile metals";
+const string TABOR="three times the crushing strength: Tabor's rule for metals, doubtful for a porous brittle material";
+int psi(int pounds){return qn(pounds*689476,100000000);}                  // pounds a square inch to MPa
+int pcf(int pounds){return qn(pounds*1601846,100000);}                    // pounds a cubic foot to kg/m3
+// What the Wood Handbook says of any timber, dry: expansion along the grain; across it by its own two formulas, radial and tangential, which it gives for
+// oven-dry specific gravities up to 0.8 only; conductivity across the grain at 12% moisture; toughness, the range of all the species it tested.
+void any_timber(Stuff m){
+    m.between(DRY,SWELLS,qn(31,10),qn(45,10),WOOD_4);m.between(DRY,TOUGHNESS,qn(22,100),qn(55,100),WOOD_5+", the range of all species tested, for a crack along the grain");
+    if(let d=m.known(DRY,DENSITY)){int g=q_div(d,q_int(1120));if(g<=qn(8,10)){int s=q_mul(qn(324,10),g);m.between(DRY,SWELLS_ACROSS,s+qn(99,10),s+qn(184,10),WOOD_4+", its formulas for radial and tangential");}
+        m.published(DRY,CONDUCTS,q_mul(g,qn(1941,10000)+12*qn(4064,1000000))+qn(1864,100000),WOOD_4+", its formula at 12% moisture, across the grain");}
+    for(int s=DRY;s<=WET;s+=1){if(let b=m.known(s,BENDING)){m.assumed_(s,PULL,b,"its strength in bending, which is on the safe side for clear timber along the grain");}}
+}
+// Bending, stiffness, crushing and Janka hardness, green and dry, as the Australian sheets give them: MPa, MPa, MPa, newtons.
+void sheet_timber(Stuff m,int state,int density,int bending,int stiffness,int crush,int janka,string from){
+    m.published(state,DENSITY,q_int(density),from);m.published(state,BENDING,q_int(bending),from);m.published(state,STIFFNESS,q_int(stiffness),from);m.published(state,CRUSH,q_int(crush),from);m.published(state,JANKA,q_int(janka),from);}
+export Stuff jarrah_stuff(){Stuff m=stuff("jarrah",WOODY,"TIMBER");sheet_timber(m,WET,1170,68,10000,36,5700,WA_SHEETS);sheet_timber(m,DRY,820,112,13000,61,8500,WA_SHEETS);
+    m.published(WET,SHEAR,qn(91,10),WOOD_5+", table 5-5a");m.published(DRY,SHEAR,qn(147,10),WOOD_5+", table 5-5a");
+    m.assumed_(WET,CRUSH_ACROSS,qn(72,10),"a fifth of its strength along the grain, as timber.cap has it; white oak's published figures give 0.19 green");
+    m.assumed_(DRY,CRUSH_ACROSS,qn(88,10),"0.144 of its strength along the grain, white oak's published ratio dry");any_timber(m);return m;}
+export Stuff spotted_gum_stuff(){Stuff m=stuff("spotted gum",WOODY,"TIMBER");sheet_timber(m,WET,1150,99,18000,50,8000,WA_SHEETS);sheet_timber(m,DRY,970,150,23000,75,11000,WA_SHEETS+", whose scan reads 110 kN for the dry hardness, taken as 11.0");across_like_oak(m);any_timber(m);return m;}
+export Stuff ironbark_stuff(){Stuff m=stuff("grey ironbark",WOODY,"TIMBER");sheet_timber(m,WET,1170,121,19000,63,11000,IRONBARK_PAGE);sheet_timber(m,DRY,1106,185,23000,97,16000,IRONBARK_PAGE);across_like_oak(m);any_timber(m);return m;}
+export Stuff hoop_pine_stuff(){Stuff m=stuff("hoop pine",WOODY,"TIMBER");sheet_timber(m,WET,800,48,10000,26,2700,HOOP_PAGE);sheet_timber(m,DRY,530,90,13000,49,3400,HOOP_PAGE);across_like_oak(m);any_timber(m);return m;}
+export Stuff white_oak_stuff(){Stuff m=stuff("white oak",WOODY,"TIMBER");string t=WOOD_5+", table 5-3a";
+    m.published(DRY,DENSITY,q_int(760),WA_SHEETS);m.published(WET,BENDING,q_int(57),t);m.published(DRY,BENDING,q_int(105),t);m.published(WET,STIFFNESS,q_int(8600),t);m.published(DRY,STIFFNESS,q_int(12300),t);m.published(WET,CRUSH,qn(245,10),t);m.published(DRY,CRUSH,qn(513,10),t);
+    m.published(WET,CRUSH_ACROSS,qn(46,10),t+", at the end of elastic behaviour");m.published(DRY,CRUSH_ACROSS,qn(74,10),t+", at the end of elastic behaviour");m.published(WET,SHEAR,qn(86,10),t);m.published(DRY,SHEAR,qn(138,10),t);
+    m.published(WET,PULL_ACROSS,qn(53,10),t);m.published(DRY,PULL_ACROSS,qn(55,10),t);m.published(WET,JANKA,q_int(4700),t);m.published(DRY,JANKA,q_int(6000),t);
+    m.between(DRY,STIFFNESS_ACROSS,q_int(12300*72/1000),q_int(12300*163/1000),WOOD_5+", table 5-1, tangential and radial, times its stiffness along the grain (seen in a search extract)");any_timber(m);return m;}
+void across_like_oak(Stuff m){if(let c=m.known(WET,CRUSH)){m.assumed_(WET,CRUSH_ACROSS,c*46/245,"white oak's published ratio, 0.188 of the strength along the grain, green");}if(let d=m.known(DRY,CRUSH)){m.assumed_(DRY,CRUSH_ACROSS,d*74/513,"white oak's published ratio, 0.144 of the strength along the grain, dry");}}
+// Huon pine. No table of its strength was found, only its strength group: S6 green, SD6 dry. Hoop pine is S6 green too, so its green figures stand in. Dry it is
+// a group lower than hoop pine (SD5), so nothing is offered for that.
+export Stuff huon_pine_stuff(){Stuff m=stuff("Huon pine",WOODY,"TIMBER");m.published(WET,DENSITY,q_int(950),HUON_SHEET);m.published(DRY,DENSITY,q_int(550),HUON_SHEET);string w="hoop pine's published green figure: both are in strength group S6 green";
+    m.assumed_(WET,BENDING,q_int(48),w);m.assumed_(WET,STIFFNESS,q_int(10000),w);m.assumed_(WET,CRUSH,q_int(26),w);m.assumed_(WET,JANKA,q_int(2700),w);m.assumed_(WET,CRUSH_ACROSS,q_int(26)*46/245,w+", by white oak's ratio");any_timber(m);return m;}
+// The same as research/keel-physics/lib/timber.cap assumes it, for the ship to keep her results. 62 MPa is some way over what its strength group suggests.
+export Stuff huon_pine_as_in_timber_cap(){Stuff m=stuff("Huon pine, as timber.cap has it",WOODY,"TIMBER");string w="timber.cap: a little under celery top pine's 69 MPa, 9,400 MPa and 3.9 kN";
+    m.assumed_(WET,BENDING,q_int(62),w);m.assumed_(WET,STIFFNESS,q_int(8500),w);m.assumed_(WET,JANKA,q_int(3300),w);m.assumed_(WET,CRUSH_ACROSS,q_int(5),"timber.cap, which gives no reason");return m;}
+
+// Density; stiffness and Poisson's ratio; yield; hardness; stretch; expansion and conduction: all ASSUMED unless a line after puts a published one in their place.
+void metal(Stuff m,int density,int stiffness,int poisson100,int yield_,int hard,int stretch100,int swells,int conducts,string from){string w=unread(from);
+    m.assumed_(DRY,DENSITY,q_int(density),w);m.assumed_(DRY,STIFFNESS,q_int(stiffness),w);m.assumed_(DRY,POISSON,qn(poisson100,100),w);m.assumed_(DRY,YIELD,q_int(yield_),w);m.assumed_(DRY,HARDNESS,q_int(hard),BRINELL);m.assumed_(DRY,STRETCH,qn(stretch100,100),w);m.assumed_(DRY,SWELLS,q_int(swells),w);m.assumed_(DRY,CONDUCTS,q_int(conducts),w);}
+void shears(Stuff m){if(let p=m.known(DRY,PULL)){m.assumed_(DRY,SHEAR,q_mul(p,qn(577,1000)),MISES);}}
+export Stuff mild_steel_stuff(){Stuff m=stuff("mild steel",DUCTILE,"METAL");metal(m,7850,210000,30,235,1180,26,12,54,EUROCODE_3);m.published(DRY,STIFFNESS,q_int(210000),IRONS);m.between(DRY,PULL,q_int(350),q_int(450),IRONS);m.between(DRY,CRUSH,q_int(350),q_int(450),IRONS);m.assumed_between(DRY,TOUGHNESS,q_int(41),q_int(82),unread(DATABOOK));shears(m);return m;}
+export Stuff wrought_iron_stuff(){Stuff m=stuff("wrought iron",DUCTILE,"METAL");metal(m,7700,190000,28,200,1000,15,12,60,METALS_BOOK);m.between(DRY,STIFFNESS,q_int(155000),q_int(220000),IRONS);m.between(DRY,PULL,q_int(280),q_int(370),IRONS);m.between(DRY,CRUSH,q_int(240),q_int(310),IRONS);shears(m);return m;}
+// Grey. It has no yield to speak of, and is much stronger pressed than pulled.
+export Stuff cast_iron_stuff(){Stuff m=stuff("cast iron",BRITTLE,"METAL");string w=unread(METALS_BOOK);m.assumed_(DRY,DENSITY,q_int(7150),w);m.between(DRY,STIFFNESS,q_int(85000),q_int(90000),IRONS);m.assumed_(DRY,POISSON,qn(26,100),w);m.published(DRY,PULL,q_int(120),IRONS);m.between(DRY,CRUSH,q_int(600),q_int(800),IRONS);
+    m.assumed_(DRY,HARDNESS,q_int(1960),BRINELL);m.assumed_between(DRY,TOUGHNESS,q_int(10),q_int(25),w);m.assumed_(DRY,STRETCH,qn(5,1000),w);m.assumed_(DRY,SWELLS,q_int(11),w);m.assumed_(DRY,CONDUCTS,q_int(50),w);return m;}
+// Gunmetal: 88 parts copper, 10 tin, 2 zinc, as cast.
+export Stuff bronze_stuff(){Stuff m=stuff("bronze",DUCTILE,"BRASS");metal(m,8800,105000,34,130,690,20,18,75,METALS_BOOK);m.assumed_(DRY,PULL,q_int(275),unread(METALS_BOOK));shears(m);return m;}
+export Stuff copper_stuff(){Stuff m=stuff("copper",DUCTILE,"METAL");metal(m,8890,120000,34,50,490,35,17,390,METALS_BOOK);m.published(DRY,DENSITY,q_int(8890),NBS_101+", table 6");m.published(DRY,PULL,psi(36000),NBS_101+", tables 4 to 6, soft annealed wire");m.published(DRY,STRETCH,qn(35,100),NBS_101+", tables 4 to 6, soft annealed wire, in 10 inches");shears(m);return m;}
+export Stuff aluminium_stuff(){Stuff m=stuff("aluminium",DUCTILE,"METAL");metal(m,2700,70000,33,30,225,30,23,230,"EN 1999-1-1, and "+METALS_BOOK+" for the pure soft metal");m.published(DRY,PULL,psi(12500),NBS_101+", table 2, sheet, 99% pure, soft annealed");m.published(DRY,STRETCH,qn(30,100),NBS_101+", table 2, in 2 inches");shears(m);return m;}
+export Stuff lead_stuff(){Stuff m=stuff("lead",DUCTILE,"METAL");metal(m,11340,16000,44,6,45,40,29,35,METALS_BOOK);m.assumed_between(DRY,PULL,q_int(12),q_int(17),unread(METALS_BOOK));shears(m);return m;}
+
+void masonry(Stuff m,int density,int stiffness,int poisson100,int crush,int pull10,int bend10,int tough100,int swells,int conducts10,string from){string w=unread(from);
+    m.assumed_(DRY,DENSITY,q_int(density),w);m.assumed_(DRY,STIFFNESS,q_int(stiffness),w);m.assumed_(DRY,POISSON,qn(poisson100,100),w);m.assumed_(DRY,CRUSH,q_int(crush),w);m.assumed_(DRY,PULL,qn(pull10,10),w);m.assumed_(DRY,BENDING,qn(bend10,10),w);
+    m.assumed_(DRY,TOUGHNESS,qn(tough100,100),w);m.assumed_(DRY,SWELLS,q_int(swells),w);m.assumed_(DRY,CONDUCTS,qn(conducts10,10),w);m.assumed_(DRY,HARDNESS,q_int(crush*3),TABOR);}
+export Stuff sandstone_stuff(){Stuff m=stuff("sandstone",BRITTLE,"MASONRY");masonry(m,2000,15000,25,50,40,60,50,10,23,DATABOOK);m.published(DRY,DENSITY,q_int(2000),USEFUL);return m;}
+export Stuff granite_stuff(){Stuff m=stuff("granite",BRITTLE,"MASONRY");masonry(m,2650,60000,25,170,100,150,100,8,28,DATABOOK);m.assumed_(DRY,HARDNESS,q_int(8000),"Vickers hardness between its feldspar and its quartz");return m;}
+export Stuff brick_stuff(){Stuff m=stuff("brick",BRITTLE,"MASONRY");masonry(m,1900,14000,20,25,20,40,100,6,7,DATABOOK);return m;}
+export Stuff concrete_stuff(){Stuff m=stuff("concrete",BRITTLE,"MASONRY");masonry(m,2400,33000,20,30,29,45,40,10,17,EUROCODE_2);m.between(DRY,DENSITY,q_int(1680),q_int(3000),USEFUL);return m;}
+// 45 MPa is what a pane is counted on to bear for design, scratched as ordinary glass is. A fresh one bears several times that.
+export Stuff glass_stuff(){Stuff m=stuff("glass",BRITTLE,"GLASS");masonry(m,2500,70000,22,1000,450,450,75,9,10,GLASS_NORM);m.assumed_(DRY,HARDNESS,q_int(5500),"Vickers hardness, believed to be the figure in "+DATABOOK+", which was not opened: to be checked");return m;}
+
+export Stuff rubber_stuff(){Stuff m=stuff("rubber",SPRINGY,"");string w=unread(DATABOOK+", natural rubber");m.assumed_(DRY,DENSITY,q_int(930),w);m.assumed_between(DRY,STIFFNESS,qn(15,10),qn(25,10),w);m.assumed_(DRY,POISSON,qn(499,1000),w);m.assumed_between(DRY,PULL,q_int(22),q_int(32),w);m.assumed_(DRY,STRETCH,q_int(5),w);m.assumed_between(DRY,TOUGHNESS,qn(15,100),qn(25,100),w);m.assumed_(DRY,CONDUCTS,qn(12,100),w);return m;}
+export Stuff leather_stuff(){Stuff m=stuff("leather",STRINGY,"");string w=unread(DATABOOK);m.assumed_between(DRY,DENSITY,q_int(810),q_int(1050),w);m.assumed_between(DRY,STIFFNESS,q_int(100),q_int(500),w);m.assumed_between(DRY,PULL,q_int(20),q_int(26),w);m.assumed_between(DRY,TOUGHNESS,q_int(3),q_int(5),w);m.assumed_(DRY,CONDUCTS,qn(15,100),w);return m;}
+// Rope: laid, three strands. Stresses are on the circle drawn round it, air and all, which is how load.cap's rod() counts it.
+void laid_rope(Stuff m,int pull,string from){string w=unread(from);m.assumed_(DRY,DENSITY,q_int(880),w+", on the circle round it");m.assumed_(DRY,PULL,q_int(pull),w+", on the circle round it");m.assumed_(DRY,STRETCH,qn(13,100),w);m.assumed_(DRY,STIFFNESS,q_div(q_int(pull),qn(13,100)),"its strength over its stretch, as if it pulled evenly, which rope does not");}
+export Stuff manila_rope_stuff(){Stuff m=stuff("manila rope",STRINGY,"LAID");laid_rope(m,95,"ISO 1181, manila rope");return m;}
+export Stuff hemp_rope_stuff(){Stuff m=stuff("hemp rope",STRINGY,"LAID");laid_rope(m,90,"ISO 1261, hemp rope");return m;}
+export Stuff canvas_stuff(){Stuff m=stuff("canvas",STRINGY,"CANVAS");m.assumed_(DRY,DENSITY,q_int(700),"cotton at 1,540 kg/m3, a little under half of it thread and the rest air");m.assumed_between(DRY,PULL,q_int(20),q_int(40),"a guess for heavy cotton, along the threads, on its whole thickness");return m;}
+export Stuff wool_stuff(){Stuff m=stuff("wool",STRINGY,"CLOTH");string w=unread("Morton and Hearle, Physical Properties of Textile Fibres")+"; the fibre, not cloth";m.assumed_(DRY,DENSITY,q_int(1310),w);m.assumed_between(DRY,PULL,q_int(120),q_int(200),w);m.assumed_between(DRY,STRETCH,qn(25,100),qn(35,100),w);return m;}
+
+// Ground. LOOSE and PACKED are dry; densities are of dry ground. Very soft mud is all WET.
+export Stuff sand_stuff(){Stuff m=stuff("sand",LOOSELY,"GROUND");m.published(LOOSE,DENSITY,pcf(90),IOWA+", uniform sand, loose, dry");m.published(PACKED,DENSITY,pcf(109),IOWA+", uniform sand, dense, dry");m.between(LOOSE,FRICTION_ANGLE,q_int(30),q_int(35),USEFUL);m.between(PACKED,FRICTION_ANGLE,q_int(35),q_int(45),USEFUL);
+    m.assumed_(LOOSE,COHESION,0,"dry grains do not stick; nought is also published for it compacted");m.published(PACKED,COHESION,0,COMPACTED+", SP");return m;}
+export Stuff clay_stuff(){Stuff m=stuff("clay",LOOSELY,"GROUND");m.published(LOOSE,DENSITY,pcf(76),IOWA+", soft glacial clay, dry weight");m.published(PACKED,DENSITY,pcf(106),IOWA+", stiff glacial clay, dry weight");m.published(LOOSE,FRICTION_ANGLE,q_int(20),USEFUL);m.between(LOOSE,COHESION,q_int(10),q_int(20),USEFUL);return m;}
+export Stuff loam_stuff(){Stuff m=stuff("loam",LOOSELY,"GROUND");string t=COMPACTED+", SM, silty sand, the nearest there to loam";m.between(PACKED,DENSITY,pcf(110),pcf(125),t);m.published(PACKED,FRICTION_ANGLE,q_int(34),t);m.published(PACKED,COHESION,qn(1050*4788,100000),t+", as compacted");m.assumed_(LOOSE,DENSITY,q_int(1200),"dug garden soil");m.assumed_(LOOSE,FRICTION_ANGLE,q_int(30),"that of silt");m.assumed_(LOOSE,COHESION,q_int(2),"it holds together in the hand");return m;}
+export Stuff gravel_stuff(){Stuff m=stuff("gravel",LOOSELY,"GROUND");m.published(LOOSE,FRICTION_ANGLE,q_int(35),USEFUL);m.assumed_(LOOSE,DENSITY,q_int(1500),"as tipped");m.assumed_(LOOSE,COHESION,0,"stones do not stick");string t=COMPACTED+", GP, poorly graded gravel";m.between(PACKED,DENSITY,pcf(115),pcf(125),t);m.published(PACKED,FRICTION_ANGLE,q_int(37),t+", which says more than 37");m.published(PACKED,COHESION,0,t);return m;}
+// The plain round Beersheba is wind-blown silt, loess, with a crust. That it behaves as silt is ASSUMED; the crust's strength is a guess.
+export Stuff desert_stuff(){Stuff m=stuff("dry desert ground",LOOSELY,"GROUND");m.published(LOOSE,DENSITY,pcf(85),IOWA+", wind-blown silt, loose, dry");m.between(LOOSE,FRICTION_ANGLE,q_int(26),q_int(35),USEFUL+", silt");m.assumed_(LOOSE,COHESION,q_int(1),"dust, its crust broken");m.assumed_(PACKED,DENSITY,q_int(1600),"trodden silt");m.assumed_(PACKED,FRICTION_ANGLE,q_int(34),"that published for compacted silty sand");m.assumed_between(PACKED,COHESION,q_int(10),q_int(50),"a dry crust: a guess, up to what is published for compacted silty sand");return m;}
+export Stuff mud_stuff(){Stuff m=stuff("mud",LOOSELY,"GROUND");m.published(WET,DENSITY,pcf(89),IOWA+", soft, very organic clay, wet weight");m.assumed_(WET,FRICTION_ANGLE,0,"loaded faster than water can leave it, mud has no friction inside");m.assumed_between(WET,COHESION,q_int(2),q_int(5),"a boot sinks in it");return m;}
+
+export List<Stuff> every_stuff(){List<Stuff> l=new List<Stuff>();
+    l.push(jarrah_stuff());l.push(huon_pine_stuff());l.push(ironbark_stuff());l.push(white_oak_stuff());l.push(hoop_pine_stuff());l.push(spotted_gum_stuff());
+    l.push(mild_steel_stuff());l.push(wrought_iron_stuff());l.push(cast_iron_stuff());l.push(bronze_stuff());l.push(copper_stuff());l.push(aluminium_stuff());l.push(lead_stuff());
+    l.push(sandstone_stuff());l.push(granite_stuff());l.push(brick_stuff());l.push(concrete_stuff());l.push(glass_stuff());
+    l.push(rubber_stuff());l.push(leather_stuff());l.push(hemp_rope_stuff());l.push(manila_rope_stuff());l.push(canvas_stuff());l.push(wool_stuff());
+    l.push(sand_stuff());l.push(clay_stuff());l.push(loam_stuff());l.push(gravel_stuff());l.push(desert_stuff());l.push(mud_stuff());return l;}
+export Stuff? stuff_named(List<Stuff> l,string name){for(int i=0;i<l.len();i+=1){if(l[i].name()==name){return l[i];}}return none;}
+// How far clear timber of one species strays from its average, as one standard deviation over the average: Wood Handbook table 5-6, green wood of some 50 species.
+export int? timber_strays(int property){int n=0;if(property==BENDING){n=16;}else if(property==STIFFNESS){n=22;}else if(property==CRUSH){n=18;}else if(property==CRUSH_ACROSS){n=28;}else if(property==SHEAR){n=14;}else if(property==PULL){n=25;}else if(property==JANKA){n=20;}else if(property==TOUGHNESS){n=34;}else if(property==DENSITY){n=10;}
+    if(n==0){return none;}return qn(n,100);}

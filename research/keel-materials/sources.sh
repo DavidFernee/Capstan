@@ -2,3 +2,5 @@
 REAL=research/keel-twin/lib/science/real.cap
 PROOF=$N/programs/proof.cap
 RECORD="$REAL $N/lib/record.cap"
+STUFFS="$RECORD $N/lib/origins.cap $N/lib/stuffs.cap"
+TIMBER=research/keel-physics/lib/timber.cap
