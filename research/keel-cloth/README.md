@@ -58,6 +58,10 @@ Outfit q=in_uniform(person_from(30),uniform("1914-18","ALH"));
 
 ![The Middle East, 1914 to 1918](images/campaign.jpg)
 
+![Six of them walking into a gale](images/march.jpg)
+
+*On the march in a gale (`programs/march.cap`): the same clothes, moved by walking and wind.*
+
 **This is an unofficial study of how clothes are cut and hang.** It is not made or approved by the Department of Defence. Badges, rank, medals, name tapes, cap tallies, swords and unit colours are left out, the tartan is invented, and the camouflage is our own pattern in the general colours, not the issued one.
 
 **How each is known is recorded with it**, and a star on a sheet marks the second kind:
@@ -72,7 +76,7 @@ Not covered: Navy S/W9, S/W16 and S/W18, whose tables were not found; an Army Dr
 | To make | Write |
 |---|---|
 | A tailored coat | `tunic(f,860,2)`: its hem at 860 mm, open at the neck; 1 for a standing collar. `opened_on(g,rgb)` shows a shirt collar |
-| Its fit | `tucked`, `cinched`, `breeched`, `pressed`, `sleeved_to`, `down_to`, `striped` |
+| Its fit | `tucked`, `cinched`, `sleeveless`, `breeched`, `pressed`, `sleeved_to`, `down_to`, `striped` |
 | What is sewn on | `marked(g,patch_mark(...))`, `slash_mark`, `wedge_mark`, `stud_mark`, `shoulder_strap`, `lapel_mark`, `pouches`. In millimetres on the body. With `standing(m,n)` it is a raised piece that rides on the cloth |
 | Hat, shoes, socks | A `Look`: 21 kinds of headgear, from a peaked cap to a slouch hat, turban and headcloth; `dressed(person,look)` |
 
@@ -114,16 +118,17 @@ After `make native`: `research/keel-cloth/check.sh`.
 | Four outfits of two and three garments, walking in a gale | Nothing shows in front of a garment worn over it, in 556,860 places. The drawing had to correct about 1% of them |
 | Twenty-four people in the under layer alone, winter and summer | No skin where there should be none |
 | Twelve uniforms, seen from four sides | Nothing beneath a garment is seen in front of it, in 327,168 places. A separate sweep of all 148 found none in 4.1 million |
+| Four uniforms walking in a gale | Nothing shows through, and every sleeve is still on its arm |
 | 753 damaged picture files | Each read or refused; the program never stops |
 | Programs the compiler must refuse (`refused/`) | 3 of 3 |
 | Native and C compiler back ends | The same result for every check, and two film frames the same to the byte |
 
-43 checks in all. Tolerances were chosen here, not taken from a standard.
+45 checks in all. Tolerances were chosen here, not taken from a standard.
 
 ## Known limits
 
 - **The fabric figures are typical values from general knowledge.** None was measured or taken from a cited source. The solver is held to theory; the fabrics are not held to real cloth.
-- **Slow.** On one processor core, through the C back end, a uniform is cut, hung and drawn in about 5 seconds; it was 14 before the wearer was measured once instead of at every stitch. The native compiler's code takes about twice as long. This is not for live display.
+- **Slow.** On one processor core, through the C back end, a uniform is cut, hung and drawn in 4 to 5 seconds; it was about 14 before the wearer was measured once instead of at every stitch. The native compiler's code takes about twice as long. This is not for live display.
 - **The show-through check looks for an inner garment in front of an outer one.** It cannot see a gap where the outer garment is missing altogether; the sheets were looked over by eye for those.
 - **Cloth does not feel itself.** Folds of one garment can pass through one another. Between garments the drawing puts right what the movement misses, so an outer garment may look flatter there than it should. Arms pass through skirts and coats rather than pushing them.
 - **Stiff cloth is a little too stretchy**: the solver looks at each thread once a millisecond. Denim stretches about four times what it should, which is still under a thousandth.

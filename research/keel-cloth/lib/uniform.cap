@@ -38,7 +38,9 @@ export void lapels(Garment g,int from,int wide,int inside,int own){g.marks.push(
 export Garment tee(int rgb){Garment g=sleeved_to(down_to(shirt(knit(rgb)),930),820);g.stand=3;return g;}
 Garment short_shirt(Fabric f,int button){Garment g=sleeved_to(tucked(shirt(f)),900);pockets(g,1330,-1);front_of(g,button);return g;}
 export Garment long_shirt(Fabric f,int button){Garment g=tucked(shirt(f));pockets(g,1330,-1);front_of(g,button);return g;}
-Garment evening_shirt(){Garment g=fuller(tucked(shirt(shirting(WHITE_))),45);g.marks.push(standing(patch_mark(0,74,1120,1440,WHITE_),0));buttons(g,1400,1220,3,0,80,0x202126);bow(g,BLACK_);return g;}
+// A shirt that is only seen at the front: cut close, and without the sleeves that nobody sees.
+Garment under_a_jacket(Garment g){return sleeveless(fuller(g,45));}
+Garment evening_shirt(){Garment g=under_a_jacket(tucked(shirt(shirting(WHITE_))));g.marks.push(standing(patch_mark(0,74,1120,1440,WHITE_),0));buttons(g,1400,1220,3,0,80,0x202126);bow(g,BLACK_);return g;}
 export void bare(Order o){o.look.bare_arms=true;}
 export void below(Order o,Fabric f){o.on_.push(pressed(fuller(trousers(f),62)));}
 export void short_ones(Order o,Fabric f,int to){o.on_.push(sleeved_to(fuller(trousers(f),130),to));o.look.bare_legs=true;}
@@ -69,7 +71,7 @@ void navy_orders(List<Order> l){
     a=navy("S8J","Day dress in shorts, summer","junior sailors");bare(a);hat(a,SAILOR_CAP,WHITE_,BLACK_);shod(a,ANKLE_BOOTS,BLACK_);a.look.sock_high=860;a.look.sock_rgb=0x27355C;a.on_.push(short_shirt(shirting(WHITE_),WHITE_));short_ones(a,drill(WHITE_),860);round_it(a,WHITE_,1085,1045);l.push(a);
     a=skirt_too(navy("S10","Concert platform","musicians"));shod(a,ANKLE_BOOTS,BLACK_);a.on_.push(evening_shirt());below(a,drill(BLACK_));a.on_.push(mess_jacket(WHITE_,BLACK_,GILT));l.push(a);
     a=skirt_too(navy("S11","Maternity, summer","all"));bare(a);hat(a,PEAKED_CAP,WHITE_,BLACK_);shod(a,FLATS,WHITE_);below(a,drill(WHITE_));a.on_.push(loose_top(WHITE_,true));l.push(a);
-    a=skirt_too(navy("W11","Maternity, winter","all"));hat(a,PEAKED_CAP,WHITE_,BLACK_);shod(a,FLATS,BLACK_);a.on_.push(fuller(long_shirt(shirting(WHITE_),WHITE_),45));below(a,drill(BLACK_));a.on_.push(cardigan(BLACK_,WHITE_));l.push(a);
+    a=skirt_too(navy("W11","Maternity, winter","all"));hat(a,PEAKED_CAP,WHITE_,BLACK_);shod(a,FLATS,BLACK_);a.on_.push(under_a_jacket(long_shirt(shirting(WHITE_),WHITE_)));below(a,drill(BLACK_));a.on_.push(cardigan(BLACK_,WHITE_));l.push(a);
     a=navy("S/W12","Maritime multi-cam pattern uniform","all");hat(a,BUSH_HAT,SEA_GREY,0);working(a,SEA_GREY,0x7C8084,0x15161A);l.push(a);
     a=navy("S/W12S","Maritime multi-cam pattern uniform, black shirt","submariners");hat(a,BALL_CAP,0x1A2238,0);working(a,SEA_GREY,0x141518,0x15161A);l.push(a);
     a=navy("S/W13","Chef","cooks");cook(a);l.push(a);
@@ -92,6 +94,8 @@ void overall(Order o,int rgb){Fabric f=cotton_poplin().dyed(rgb).weighing(230);b
 void cook(Order o){hat(o,COOK_CAP,WHITE_,0);shod(o,ANKLE_BOOTS,BLACK_);List<int> k=new List<int>();put_stripe(k,0x2D3440,6);put_stripe(k,0xE6E7E5,6);below(o,cotton_poplin().weighing(210).checked(k));Garment g=down_to(shirt(shirting(WHITE_).weighing(210)),880);buttons(g,1400,1060,5,-62,150,0xF4F4F2);buttons(g,1400,1060,5,62,150,0xF4F4F2);g.marks.push(slash_mark(-95,-95,3,882,1470,0xC4C6C6));g.marks.push(wedge_mark(0,0,16,44,1405,1495,0x27355C));o.on_.push(g);}
 void sporting(Order o,int top,int lower){bare(o);short_ones(o,viscose().dyed(lower),700);o.on_.push(tee(top));o.look.sock_high=200;o.look.sock_rgb=WHITE_;shod(o,TRAINERS,0x6A7078);}
 // ---- Army ----
+// A kilt is some seven metres of cloth, pleated: about three layers deep all round, and that is what keeps it down.
+Garment kilt_of(Fabric f){return fuller(down_to(skirt(f.weighing(1050)),500),75);}
 Order army(string code,string name,string wearer){return order("Army",code,name,wearer);}
 void slouch(Order o,bool up){int k=SLOUCH_DOWN;if(up){k=SLOUCH_UP;}hat(o,k,0x8D7B57,0xA8976F);}
 Garment service_jacket(){Garment g=opened_on(tunic(drill(SERVICE),860,2),KHAKI);lapels(g,1215,94,KHAKI,SERVICE);necktie(g,KHAKI_TIE,1220);buttons(g,1190,1000,4,0,190,GILT);pockets(g,1340,SERVICE);low_pockets(g,1015,SERVICE);return g;}
@@ -134,9 +138,9 @@ void army_orders(List<Order> l){
     // From here to the end of the Army, each is drawn from its name.
     o=by_name(army("BC1","Band ceremonial","Army bands"));in_blue(o,0x9E1F24);o.on_[1]=belted(o.on_[1],WHITE_,GILT);l.push(o);
     for(int n=0;n<9;n+=1){string c="SD1A";string nm="Scottish service dress, ceremonial parade";if(n==1){c="SD1B";nm="Scottish service dress, spectators";}if(n==2){c="SD1C";nm="Scottish service dress, general duty";}if(n==3){c="SD2A";nm="Scottish polyester dress, ceremonial parade";}if(n==4){c="SD2B";nm="Scottish polyester dress, cold weather";}if(n==5){c="SD2C";nm="Scottish polyester dress, spectators";}if(n==6){c="SD3";nm="Scottish dress 3";}if(n==7){c="SD5W";nm="Scottish mess dress, white jacket";}if(n==8){c="SD5G";nm="Scottish mess dress, green doublet";}
-        o=by_name(army(c,nm,"Scottish units"));hat(o,GLENGARRY,0x1A2036,0);shod(o,ANKLE_BOOTS,BLACK_);o.look.bare_legs=true;o.look.sock_high=880;o.look.sock_rgb=0xD9D0B8;Garment kilt=fuller(down_to(skirt(tartan_wool()),500),75);kilt.marks.push(patch_mark(0,62,730,930,0x2A211B));kilt.marks.push(patch_mark(0,62,880,930,0x3B2D22));
+        o=by_name(army(c,nm,"Scottish units"));hat(o,GLENGARRY,0x1A2036,0);shod(o,ANKLE_BOOTS,BLACK_);o.look.bare_legs=true;o.look.sock_high=880;o.look.sock_rgb=0xD9D0B8;Garment kilt=kilt_of(tartan_wool());kilt.marks.push(patch_mark(0,62,730,930,0x2A211B));kilt.marks.push(patch_mark(0,62,880,930,0x3B2D22));
         if(n<3){o.on_.push(kilt);Garment j=down_to(service_jacket(),930);if(n==0){j=belted(j,BLACK_,GILT);}o.on_.push(j);}else if(n<7){if(n==4){Garment g=long_shirt(shirting(KHAKI),KHAKI);necktie(g,KHAKI_TIE,1110);o.on_.push(g);}else{bare(o);o.on_.push(short_shirt(shirting(KHAKI),KHAKI));}o.on_.push(kilt);round_it(o,BLACK_,1100,1045);}else{o.on_.push(evening_shirt());o.on_.push(kilt);int c2=WHITE_;if(n==8){c2=0x24402F;}o.on_.push(mess_jacket(c2,BLACK_,SILVERY));}l.push(o);}
-    o=by_name(army("4A/PD","Pipes and drums","pipers and drummers"));hat(o,GLENGARRY,0x1A2036,0);shod(o,ANKLE_BOOTS,BLACK_);o.look.bare_legs=true;o.look.sock_high=880;o.look.sock_rgb=0x7E2A2A;o.on_.push(fuller(down_to(skirt(tartan_wool()),500),75));Garment d=down_to(patrol_jacket(0x24402F),940);o.on_.push(belted(sashed(d,0x2F4A38,60),BLACK_,SILVERY));l.push(o);
+    o=by_name(army("4A/PD","Pipes and drums","pipers and drummers"));hat(o,GLENGARRY,0x1A2036,0);shod(o,ANKLE_BOOTS,BLACK_);o.look.bare_legs=true;o.look.sock_high=880;o.look.sock_rgb=0x7E2A2A;o.on_.push(kilt_of(tartan_wool()));Garment d=down_to(patrol_jacket(0x24402F),940);o.on_.push(belted(sashed(d,0x2F4A38,60),BLACK_,SILVERY));l.push(o);
     for(int n=1;n<=3;n+=1){o=by_name(army($"ER{n}",$"Emergency response {n}","emergency responders"));if(n==1){hat(o,BALL_CAP,PATROL,0);bare(o);o.on_.push(short_shirt(shirting(0x27355C),0x27355C));below(o,drill(PATROL));round_it(o,BLACK_,1090,1045);}if(n==2){hat(o,BALL_CAP,PATROL,0);overall(o,0x27355C);}if(n==3){hat(o,HELMET,0xD9C33A,0);Fabric f=canvas_duck().dyed(0xB59A5A);below(o,f);Garment g=fuller(tunic(f,860,1),200);for(int q=0;q<2;q+=1){g.marks.push(new Mark{kind:PANEL,side:0,a:-5,b:900,c:905+q*330,d:955+q*330,e:0,f:0,rgb:0xD7DF55,edged:true,thick:0});}o.on_.push(g);}shod(o,HIGH_BOOTS,BLACK_);l.push(o);}
     for(int n=0;n<4;n+=1){string c="ME1A";string nm="Mounted, 1915 to 1918 light horse, parade";if(n==1){c="ME1B";nm="Mounted, 1915 to 1918 light horse, warm weather";}if(n==2){c="ME2";nm="Mounted, second order";}if(n==3){c="ME3";nm="Mounted, stable dress";}o=by_name(army(c,nm,"mounted and heritage troops"));slouch(o,true);shod(o,ANKLE_BOOTS,LEATHER);o.look.bare_legs=true;o.look.hose_rgb=LEATHER;Garment t=breeched(trousers(drill(SERVICE)));
         if(n==0||n==2){o.on_.push(t);Garment g=tunic(drill(SERVICE).weighing(300),860,1);buttons(g,1440,1130,5,0,150,LEATHER);pockets(g,1330,SERVICE);low_pockets(g,1010,SERVICE);g=belted(g,LEATHER,GILT);if(n==0){g=sashed(g,LEATHER,30);}o.on_.push(g);}else{o.on_.push(long_shirt(shirting(KHAKI).weighing(200),LEATHER));o.on_.push(t);round_it(o,LEATHER,1095,1045);}l.push(o);}
@@ -172,7 +176,7 @@ void air_orders(List<Order> l){
     o=air("PTU2","Physical training, battle","all");bare(o);o.on_.push(trousers(ripstop(BLUE_GREY)));o.on_.push(tee(0x22386B));shod(o,HIGH_BOOTS,BLACK_);l.push(o);
     o=air("CSD","Chef services dress","cooks");cook(o);l.push(o);
     o=skirt_too(air("MAT","Maternity dress","all"));hat(o,GARRISON_CAP,AIR_BLUE,0);bare(o);shod(o,FLATS,BLACK_);below(o,drill(AIR_BLUE));o.on_.push(loose_top(SKY,true));l.push(o);
-    o=air("SPU","Special purpose uniform","cabin crew of the special purpose fleet");shod(o,ANKLE_BOOTS,BLACK_);o.on_.push(fuller(long_shirt(shirting(WHITE_),WHITE_),45));below(o,drill(AIR_BLUE));Garment b=down_to(air_tunic(),900);b=opened_on(tunic(drill(AIR_BLUE),900,2),WHITE_);lapels(b,1190,94,WHITE_,AIR_BLUE);buttons(b,1160,1060,2,0,170,SILVERY);b.marks.push(wedge_mark(0,0,24,40,1380,1500,SCARLET));o.skirts=true;o.on_.push(b);l.push(o);
+    o=air("SPU","Special purpose uniform","cabin crew of the special purpose fleet");shod(o,ANKLE_BOOTS,BLACK_);o.on_.push(under_a_jacket(long_shirt(shirting(WHITE_),WHITE_)));below(o,drill(AIR_BLUE));Garment b=down_to(air_tunic(),900);b=opened_on(tunic(drill(AIR_BLUE),900,2),WHITE_);lapels(b,1190,94,WHITE_,AIR_BLUE);buttons(b,1160,1060,2,0,170,SILVERY);b.marks.push(wedge_mark(0,0,24,40,1380,1500,SCARLET));o.skirts=true;o.on_.push(b);l.push(o);
 }
 // ---- using them ----
 export List<Order> uniforms(){List<Order> l=new List<Order>();navy_orders(l);army_orders(l);air_orders(l);return l;}
