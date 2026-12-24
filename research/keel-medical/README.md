@@ -100,7 +100,7 @@ The last two numbers are a band and how many bands, so that a picture can be sha
 
 ## Checked
 
-- Sixty-nine tests in Capstan (`tests/library.cap`): arithmetic, absorption and scattering against the published figures, shapes, hairs, the age rule, the shirt covering everything below its neck, the skin record, the circulation, finding a made-up head again from marks, the skeleton's bones and symmetry, the joints' ranges, the body map's placing of every site on both sides, the mark that never shrinks out of sight, the width and pigment of a patch, and the heart's volumes and arteries, and the whole body at rest, holding its breath, in thin air, after a meal, after losing blood, after drinking, in heat, cold and work; and that every part has its own name and lies where it belongs.
+- Seventy-seven tests in Capstan (`tests/library.cap`): arithmetic, absorption and scattering against the published figures, shapes, hairs, the age rule, the shirt covering everything below its neck, the skin record, the circulation, finding a made-up head again from marks, the skeleton's bones and symmetry, the joints' ranges, the body map's placing of every site on both sides, the mark that never shrinks out of sight, the width and pigment of a patch, and the heart's volumes and arteries, and the whole body at rest, holding its breath, in thin air, after a meal, after losing blood, after drinking, in heat, cold and work; and that every part has its own name and lies where it belongs.
 - At rest the body settles at 93 mmHg of oxygen and 39 of carbon dioxide, 13 breaths a minute of 480 ml, glucose at 5.0 mmol/l, a core of 36.8 °C and a skin of 31.9 °C; 75 g of sugar peaks at 9.3 mmol/l after half an hour and is back under 5 by two hours; at 500 W of work the core reaches 37.5 °C with the skin at 36.5 and 260 g of sweat an hour. The circulation settles at 111/74 mmHg, 68 beats and 5.3 litres a minute, inside the ordinary ranges the test sets. After losing 900 ml it settles at 86/71 and 109 beats. Its strengths were chosen to give a normal rest, so that is not evidence that it is right about anything else.
 - Blood is neither made nor lost, to the last bit.
 - The C-free native build and the C build draw the same picture to the byte.
@@ -215,6 +215,97 @@ What is still weak: the pelvic inlet is only wider and a little flatter, not the
 of the hips, the sciatic notch and the sacral promontory are untouched; and the skull is the same whatever the plan,
 though a skull is one of the things an anatomist reads a body from.
 
+## The long bones, against published equations
+
+`lib/skeleton/stature.cap` holds the stature regression equations of M. Trotter and G. C. Gleser, *Estimation of stature
+from long bones of American Whites and Negroes*, American Journal of Physical Anthropology 10 (1952) 463-514, table 13,
+for the American White samples. `stature_from(bone, length, ranges)` is what a forensic anthropologist does with a bone,
+and it is also how this library's skeleton is checked: measure the bone it builds, read the stature back, and see how
+far that is from the stature the body was built at. Nothing in the skeleton is fitted to these numbers.
+
+At 1750 mm, by the greatest length of the left bone:
+
+| bone | built | reads back | out by | error of the equation |
+|---|---|---|---|---|
+| femur | 468 mm | 1729 mm | −20 | ±32 |
+| tibia | 421 mm | 1847 mm | **+97** | ±33 |
+| fibula | 386 mm | 1753 mm | +3 | ±32 |
+| humerus | 343 mm | 1762 mm | +12 | ±30 |
+| radius | 244 mm | 1712 mm | −37 | ±33 |
+| ulna | 270 mm | 1741 mm | −8 | ±33 |
+
+Four of the six are inside one standard error. Two are not, and both are worth saying out loud rather than quietly
+fixing:
+
+- **The tibia is out by three errors.** R. L. Jantz and others showed that Trotter and Gleser measured the tibia by a
+  protocol that did not do what it says, and later work leaves that equation out on its account. It is kept here because
+  it is what they published, and the test asserts the disagreement rather than the agreement.
+- **The radius is 37 mm short, and the ulna is right.** The two cannot both be mended: this ulna is 26 mm longer than
+  this radius, which is about what a forearm does, so the two equations disagree with each other at this stature, not
+  only with the bone.
+
+Read against the women's equations the same skeleton comes back 51 mm short at the femur, which says what it should: the
+limbs here do not change their proportions with the plan, and by these equations they ought to. That is not done.
+
+### Built at another height
+
+The table above is at 1750 mm. Measured the same way at every 50 mm from 1450 to 2000, the frame used to scale whole, so
+a bone's length was proportional to stature and its line passed through the origin, while Trotter and Gleser's lines,
+read the other way, have intercepts of 116 to 312 millimetres: a taller person's limb bones are longer than proportion,
+not merely scaled. The agreement fell away on both sides, to 156 mm at 2000 mm.
+
+![read-back error against stature, before and after](scaling.png)
+
+So limb length is now affine in stature instead. The factor comes from the equations themselves — for each bone, the
+length the equation asks for at that stature over the length a plain scaling from 1750 mm would give, averaged over the
+bones of that limb — so it is 1 at 1750 mm by construction and nothing at that height moved. The tibia is left out of
+the average, as it is left out everywhere here. `at_()` in `form/atlas.cap` carries it: below the pelvis a height is
+multiplied by the factor, the pelvis is carried whole (its own shape is not a limb's length, and stretching it took the
+arch out of its band), and the trunk makes up the rest so that the top of the head stays where it was. The arms, which
+hang free, are stretched about the shoulder afterwards.
+
+| excluding the tibia | inside one standard error | worst |
+|---|---|---|
+| scaled whole | 34 % | 156 mm |
+| limbs affine in stature | **59 %** | **118 mm** |
+
+Per bone, the worst across the range falls from 137 to 80 mm at the femur, 125 to 12 at the fibula, 118 to 66 at the
+ulna, 156 to 98 at the radius and 215 to 111 at the tibia. The humerus barely moves, 130 to 118, and that is the limit
+of the method: one factor serves a whole limb, and the bones of a limb have their own slopes — 3.08 for the humerus,
+3.78 for the radius, 3.70 for the ulna — so no single scale can satisfy all three. Scaling each bone on its own would
+need its joints to move with it and is not done. The disagreement is reduced, not gone, and a body far from 1750 mm is
+still not a thing to measure.
+
+The arch below the pubic bones holds at every height: 694 to 750 thousandths for one build and 1125 to 1173 for the
+other, inside their published bands at all twelve statures, with a test over the range.
+
+Three warnings belong with the numbers rather than in a footnote. The equations are of one time and place — the men's
+statures were measured at military induction in the 1940s, the women's are cadaver lengths from the Terry Collection
+less 25 mm, from 63 bodies. A regression answers for a population and not for a person. And there is no equation here
+for a woman's fibula: it is in the published table, but I could not get the two constants from a source I could check,
+and a made-up constant beside five real ones is worse than a gap, so that one returns nothing at all.
+
+## Where the organs overlap
+
+Checking the warp above turned up something older than it. The organs are sculpted one by one, each as its own solid, and
+nothing stops one from lying inside another. Measured at 1750 mm, from the top of each part to the bottom:
+
+| part | reaches |
+|---|---|
+| diaphragm | 1024 to 1186 mm |
+| liver | 1020 to 1300 mm |
+| lungs, lower lobes | 1040 to 1540 mm |
+
+The liver's dome stands 114 mm above the diaphragm's, and the lungs reach 146 mm below it. In a body the diaphragm is
+the floor of the chest: the liver sits under its right dome and the lungs rest on it. So these three are wrong against
+each other, which no picture of one of them alone shows, and which the test that places the organs did not catch because
+it measures where each lump is laid rather than how far it reaches. Mending it means sculpting the diaphragm as a dome
+and trimming the lungs and the liver to it, which is a piece of work on three organs and not a number to change.
+
+What is now tested at every height and under both plans: the brain and the cerebellum inside the skull, the bladder and
+whichever of the prostate, uterus and cervix a body has between the hips, and the body standing on the floor with its
+crown the same share of its height, which is what the lifting of the legs could most easily have broken.
+
 ## Known limits
 
 - **Not yet photorealistic.** The mouth and eyelids need the most work, and there are no pores or wrinkles.
@@ -231,7 +322,7 @@ though a skull is one of the things an anatomist reads a body from.
 ## Next
 
 1. The face: lids that fold rather than a shell over the eye, teeth and a tongue in the opened mouth, a softer hairline. The expressions move the places the lumps are laid; they do not pull on the muscle solids in the atlas, which is what would let a face be driven from the muscles themselves.
-2. The heart's valves, and the receiving chambers beating. Bones checked against published measurements. The joint centres are rules of thumb, not the bones' own: a forearm drawn bent parts a little from its elbow.
+2. The heart's valves, and the receiving chambers beating. Limb proportions that change with the plan, which the stature equations say they should. The joint centres are rules of thumb, not the bones' own: a forearm drawn bent parts a little from its elbow.
 3. The organs moving: lungs that fill, a gut that works, joints that bend.
 4. The other systems, one folder each. The reproductive system waits for David's decision on how it is to be shown.
 5. The skin: the body map's figure is a mannequin of plain limbs, not a fitted body; the patch has no pores, no follicles and no fingerprint lines, and nothing yet draws a ruler beside it.

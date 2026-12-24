@@ -394,6 +394,150 @@ test "the arch below the pubic bones falls inside the published band for each bu
     assert(third>=839&&third<=1192);                                           // the third body is built like the second here
     assert(woman>man+200);                                                     // and the two are plainly apart, not a hair's breadth
 }
+// The long bones, against the stature equations of Trotter and Gleser (1952). See skeleton/stature: these are of one
+// time and place, the women's sample was 63 bodies, and the tibia protocol is the known-bad one. Nothing in the
+// skeleton is fitted to them; this test says how far apart the two are, and fails if that changes.
+int bone_says(Atlas a,LongBone b,bool woman){
+    for(int i=0;i<a.many();i+=1){
+        if(a.parts[i].name==$"left {bone_named(b)}"){
+            if(let says=stature_from(b,greatest_length(a.parts[i].shape),woman)){return says;}
+            return 0;
+        }
+    }
+    return 0;
+}
+test "a line read forwards and backwards comes back to where it started" {
+    for(int i=0;i<LONG_BONES;i+=1){
+        LongBone b=nth_long_bone(i);if(bone_named(b)==""){assert(false);}
+        for(int k=0;k<2;k+=1){
+            bool woman=(k==1);
+            if(let want=bone_for(b,17500,woman)){
+                // Within a millimetre: the length comes back as a whole tenth of a millimetre, and the steepest line
+                // here turns one of those into nearly half a millimetre of stature.
+                if(let says=stature_from(b,want,woman)){assert(fx_abs(says-17500)<=10);}else{assert(false);}
+            }else{assert(!have_line(b,woman));}
+        }
+    }
+}
+test "there is no made-up equation where a real one could not be found" {
+    assert(bone_named(LongBone.Fibula)=="fibula");
+    assert(!have_line(LongBone.Fibula,true));
+    if(let s=stature_from(LongBone.Fibula,3860,true)){assert(s<0);}else{assert(true);}
+    assert(have_line(LongBone.Fibula,false)&&have_line(LongBone.Femur,true));
+}
+test "the long bones read back the stature the body was built at, within the error of the equations" {
+    Atlas m=built_to(1750,male_plan());Atlas f=built_to(1750,female_plan());
+    assert(m.many()>100&&f.many()>100);
+    for(int i=0;i<LONG_BONES;i+=1){
+        LongBone b=nth_long_bone(i);if(bone_named(b)==""){assert(false);}
+        for(int k=0;k<2;k+=1){
+            bool woman=(k==1);Atlas a=m;if(woman){a=f;}
+            if(!have_line(b,woman)){continue;}
+            int out_=bone_says(a,b,woman)-17500;
+            if(let err=stature_error(b,woman)){
+                match(b){
+                    case Tibia{assert(out_>500&&out_<1500);}                   // high by about a centimetre in ten: the protocol, not the bone
+                    else {assert(fx_abs(out_)<=err*2);}
+                }
+            }else{assert(false);}
+        }
+    }
+}
+test "four of the six bones agree with the equations to within one error, and which four is written down" {
+    Atlas m=built_to(1750,male_plan());assert(m.many()>100);
+    int close=0;
+    for(int i=0;i<LONG_BONES;i+=1){
+        LongBone b=nth_long_bone(i);if(bone_named(b)==""){assert(false);}
+        if(let err=stature_error(b,false)){if(fx_abs(bone_says(m,b,false)-17500)<=err){close+=1;}}
+    }
+    assert(close==4);                                                          // femur, fibula, humerus, ulna
+}
+// Built at one height and at another. A sweep over every 50 mm from 1450 to 2000 found that the arch holds its shape
+// while the long bones do not hold their proportions: the skeleton is scaled whole, and limb bones are not proportional
+// to stature. These two tests pin both, the good and the bad, so that a change to either is noticed.
+Plan plan_of_k(int k){if(k==1){return female_plan();}return male_plan();}
+test "the arch below the pubic bones keeps its angle at any height" {
+    for(int k=0;k<2;k+=1){
+        int lo=466;int hi=866;if(k==1){lo=839;hi=1192;}
+        for(int tall=1500;tall<=2000;tall+=250){
+            Atlas a=built_to(tall,plan_of_k(k));Solid h=solid(0,BONE);
+            for(int i=0;i<a.many();i+=1){if(a.parts[i].name=="left hip bone"){h=a.parts[i].shape;}}
+            // The frame lifts the legs and carries the pelvis with them, so ask the atlas where these heights have gone.
+            int from=a.at_(0,800,0).y/10;int to_=a.at_(0,900,0).y/10;int apex=0;
+            for(int y=from;y<=to_;y+=2){int z=bone_edge(h,y);if(z>=0&&z<=8*tall/1750&&apex==0){apex=y;}}
+            assert(apex>0);
+            int span=(a.at_(0,830,0).y-a.at_(0,800,0).y)/10;int below=bone_edge(h,apex-span);int at_=bone_edge(h,apex);
+            assert(below>at_);int t=(below-at_)*1000/span;
+            assert(t>=lo&&t<=hi);
+        }
+    }
+}
+test "a taller body's limbs are longer than proportion, as the stature equations say they should be" {
+    // The frame used to scale whole, and a bone then read back the right stature only near 1750 mm. Limb length is now
+    // affine in stature, worked out from the equations themselves, so it reads back nearer at every height. One scale
+    // serves a whole limb, and the bones of a limb have their own slopes, so the disagreement is reduced and not gone.
+    Atlas lo=built_to(1450,male_plan());Atlas hi=built_to(2000,male_plan());
+    assert(lo.many()>100&&hi.many()>100);
+    int scaled=0;int longer=0;int worst=0;
+    for(int i=0;i<LONG_BONES;i+=1){
+        LongBone b=nth_long_bone(i);if(bone_named(b)==""){assert(false);}
+        if(!have_line(b,false)){continue;}
+        int a_=0;int b_=0;
+        for(int j=0;j<lo.many();j+=1){if(lo.parts[j].name==$"left {bone_named(b)}"){a_=greatest_length(lo.parts[j].shape);}}
+        for(int j=0;j<hi.many();j+=1){if(hi.parts[j].name==$"left {bone_named(b)}"){b_=greatest_length(hi.parts[j].shape);}}
+        assert(a_>0&&b_>0);
+        if(b_*1450/2000>a_+4){longer+=1;}else{scaled+=1;}
+        if(let says=stature_from(b,a_,false)){worst=fx_max(worst,fx_abs(says-14500));}
+        if(let says=stature_from(b,b_,false)){worst=fx_max(worst,fx_abs(says-20000));}
+    }
+    assert(longer==6&&scaled==0);                                              // every one of them, not merely on balance
+    assert(worst<1200);                                                        // nothing worse than 120 mm, against 215 before
+    assert(legs_of(1450,false)<950&&legs_of(2000,false)>1050);                 // shorter legs in a short body, longer in a tall one
+    assert(legs_of(1750,false)==1024&&arms_of(1750,false)==1024);              // and the frame it was written for is untouched
+}
+// The frame now lifts the legs and carries the pelvis, so a part's height is no longer a fixed share of stature. What
+// must still hold is that a part stays inside whatever encloses it, at any height and under any plan.
+List<int> span_named(Atlas a,string n){for(int i=0;i<a.many();i+=1){if(a.parts[i].name==n){return span_(a.parts[i].shape);}}return new List<int>(6,0);}
+bool held_in(Atlas a,string part,string around,int room){
+    List<int> p=span_named(a,part);List<int> q=span_named(a,around);
+    if(p[4]<=p[1]||q[4]<=q[1]){return false;}
+    return p[1]>=q[1]-room&&p[4]<=q[4]+room&&p[2]>=q[2]-room&&p[5]<=q[5]+room;
+}
+bool between_the_hips(Atlas a,string part,int room){
+    List<int> p=span_named(a,part);List<int> h=span_named(a,"left hip bone");
+    if(p[4]<=p[1]||h[4]<=h[1]){return false;}
+    return p[1]>=h[1]-room&&p[4]<=h[4]+room&&fx_max(fx_abs(p[2]),fx_abs(p[5]))<=h[5]+room;
+}
+test "a part stays inside what encloses it, however tall the body and whatever the plan" {
+    for(int k=0;k<2;k+=1){
+        for(int tall=1450;tall<=2000;tall+=275){
+            Atlas a=built_to(tall,plan_of_k(k));chest_organs(a);belly_organs_of(a,plan_of_k(k));nervous_system(a);
+            assert(a.many()>200);
+            assert(held_in(a,"cerebrum","cranium",0));                         // the brain within the skull, with nothing to spare
+            assert(held_in(a,"cerebellum","cranium",0));
+            // The organs of the pelvis sit on the middle line, so they are held between the two hip bones rather than
+            // inside either: their heights within the pelvis, and no wider across than the pelvis is.
+            assert(between_the_hips(a,"bladder",0));
+            assert(between_the_hips(a,"prostate",8)||!holds(plan_of_k(k),"prostate"));
+            assert(between_the_hips(a,"uterus",8)||!holds(plan_of_k(k),"uterus"));
+            assert(between_the_hips(a,"cervix",8)||!holds(plan_of_k(k),"cervix"));
+        }
+    }
+}
+test "the legs lengthen and the trunk gives way, so the body is the height it was asked for" {
+    for(int k=0;k<2;k+=1){
+        int was=0;
+        for(int tall=1450;tall<=2000;tall+=275){
+            Atlas a=built_to(tall,plan_of_k(k));int top=-100000;int low=100000;
+            for(int i=0;i<a.many();i+=1){List<int> b=span_(a.parts[i].shape);if(b[4]>top){top=b[4];}if(b[1]<low){low=b[1];}}
+            assert(low>=-2&&low<=4);                                           // standing on the floor
+            int high=(top-low)*1000/tall;
+            assert(high>975&&high<1000);                                       // the crown a little under the stature, as a skeleton's is
+            if(was>0){assert(fx_abs(high-was)<=12);}                           // and the same share at every height
+            was=high;
+        }
+    }
+}
 test "a bent block has its marks where they were asked to be, and is untouched far away" {
     List<Mark> l=new List<Mark>();l.push(mark(spot(-950,0,0),spot(-990,30,0)));l.push(mark(spot(-800,-200,300),spot(-800,-200,340)));l.push(mark(spot(-800,-200,-300),spot(-800,-200,-340)));
     Bend b=bend_of(l);
