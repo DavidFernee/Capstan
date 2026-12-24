@@ -14,5 +14,11 @@ int main(){
     // Every class: builds, keeps inside its published length and breadth, and the drawn hull is the calculated one.
     int most=0;for(int i=0;i<CLASSES;i+=1){Class_ c=class_(i);match(model_of_class(c)){case Refused(why){t.that(false,why);}case Good(m){Yard y=draw_class(i,m,true);if(let sc=scene(y.parts())){int tris=sc.tri.len()/3;most=m_max(most,tris);int long_=sc.hi.x-sc.lo.x;int over=c.overall.said().as_mm();bool ok=m_abs(long_-over)<over*3/100+1500;
         P3 a=y.side_at(0,0,1,0);if(m_abs(a.z*2-m.form.b.as_mm())>60){ok=false;}if(m_abs(sc.lo.y+m.form.t.as_mm())>200){ok=false;}t.that(ok,c.short_+$": {tris} triangles, {long_/1000} m long, drawn on the calculated waterline and draught");}else{t.that(false,c.short_+" does not build");}}}}
+    // The ray tree against the rasteriser, which share no code: do they see the same ship, at the same distance?
+    match(model_of_class(class_(4))){case Refused(why){t.that(false,why);}case Good(m){Yard y=draw_class(4,m,true);if(let sc=scene(y.parts())){Tree tr=tree(sc);P3 at_=p3(-118000,24780,-129800);Lens q=lens(at_,p3(-2360,5900,0),400,680,384);Sight v=sight(sc,q);int both=0;int only=0;int off=0;
+        for(int j=0;j<384;j+=1){for(int i=0;i<680;i+=1){P3 e=ray(q,i,j);int n=m_len(e);tr.nearest(at_.x,at_.y,at_.z,e.x*1024/(n/1024),e.y*1024/(n/1024),e.z*1024/(n/1024),1000000000);int o=j*680+i;int w=v.which[o];if((w>=0)!=(tr.hit>=0)){only+=1;}else if(w>=0){both+=1;if(m_abs(distance_at(v,o)*(n/1024)/1024-tr.at_)>250){off+=1;}}}}
+        t.that(only*50<both,$"rays and rasteriser agree where she is on {both} samples, differ on {only}");t.that(off*50<both,$"  and on how far off, within 250 mm, on all but {off}");}else{t.that(false,"she does not build");}}}
+    // Air: the sun must redden and dim as it sinks; the zenith must be blue; the film must keep middle grey.
+    Heaven high=heaven(p_unit(p3(-5000,14000,-5000)),330,0);Heaven low=heaven(p_unit(p3(-16000,1200,-2000)),330,0);t.that(low.sun_g<high.sun_g&&low.sun_b*high.sun_r<high.sun_b*low.sun_r,$"the sun reddens as it sinks: blue over red {high.sun_b*100/high.sun_r}% high, {low.sun_b*100/low.sun_r}% low");t.that(high.zb>high.zr*2,$"a clear zenith is blue: {high.zr} {high.zg} {high.zb}");
     println($"{t.good} passed, {t.bad} failed");if(t.bad>0){return 1;}return 0;
 }
