@@ -1,13 +1,14 @@
 """Which Capstan files make up each program. One list, used by every build script."""
 import sys
 LIB = ["materials/materials", "core/mesh", "core/lighten", "core/noise", "core/letters", "ships/hull", "ships/planking", "ships/rigging", "ships/fittings", "ships/bell", "sails/sails", "buildings/blocks", "buildings/waterfront", "buildings/street", "buildings/towers", "buildings/works", "buildings/heritage", "land/stones", "plants/trees", "motion/skeleton", "wildlife/moving", "wildlife/wildlife", "water/spray", "people/build", "people/names", "people/person", "people/face", "people/hair", "people/anatomy", "people/figure", "people/bare", "people/covered", "people/skin", "people/motion", "people/expression", "people/feeling", "people/guests", "people/dance", "people/evening", "people/measured", "people/someone", "physics/rope", "physics/ship", "physics/berthing"]
-PACK = [f"lib/{n}.cap" for n in LIB if n != "physics/berthing"] + [f"capstan/{n}.cap" for n in ("ships", "scenes", "coast", "williamstown_data", "channel", "bay", "docks", "boxship", "ladycutler", "castlemaine", "williamstown", "gem", "models", "pack")]
+PACK = [f"lib/{n}.cap" for n in LIB if n != "physics/berthing"] + [f"capstan/{n}.cap" for n in ("ships", "foremast", "scenes", "coast", "williamstown_data", "channel", "bay", "docks", "boxship", "ladycutler", "castlemaine", "williamstown", "gem", "models", "pack")]
 # The game and the voyage need the form of a hull and of a person, not their drawing.
-GAME = [f"lib/{n}.cap" for n in LIB if n not in ("core/letters", "buildings/works", "buildings/heritage", "ships/bell", "ships/planking", "people/names", "people/person", "people/face", "people/hair", "people/anatomy", "people/figure", "people/bare", "people/covered", "people/evening", "people/measured", "people/someone")] + [f"capstan/{n}.cap" for n in ("coast", "williamstown_data", "channel", "bay", "ships", "windward", "traffic", "party", "voyage", "hoist", "stage", "trace")]
-PEOPLE = [f"lib/{n}.cap" for n in ("materials/materials", "core/mesh", "core/noise", "motion/skeleton", "people/build", "people/names", "people/person", "people/face", "people/hair", "people/anatomy", "people/figure", "people/bare", "people/covered", "people/skin", "people/motion", "people/expression", "people/feeling", "people/guests", "people/dance", "people/evening", "people/measured", "people/someone")]
+GAME = [f"lib/{n}.cap" for n in LIB if n not in ("core/letters", "buildings/works", "buildings/heritage", "ships/bell", "ships/planking", "people/names", "people/person", "people/face", "people/hair", "people/anatomy", "people/figure", "people/bare", "people/covered", "people/evening", "people/measured", "people/someone")] + [f"capstan/{n}.cap" for n in ("coast", "williamstown_data", "channel", "bay", "ships", "foremast", "windward", "traffic", "party", "aloft", "voyage", "hoist", "stage", "trace")]
+PEOPLE = [f"lib/{n}.cap" for n in ("materials/materials", "core/mesh", "core/noise", "core/letters", "motion/skeleton", "people/build", "people/names", "people/person", "people/face", "people/hair", "people/anatomy", "people/figure", "people/bare", "people/covered", "people/skin", "people/motion", "people/expression", "people/feeling", "people/guests", "people/dance", "people/evening", "people/measured", "people/someone")]
 STAND = PEOPLE + ["capstan/stand.cap"]
 PARTY = PEOPLE + ["capstan/party_test.cap"]
 FEELING = GAME[:-1] + ["capstan/feeling_test.cap"]
+ALOFT = GAME[:-1] + ["capstan/aloft_test.cap"]
 ANATOMY = PEOPLE + ["capstan/anatomy_test.cap"]
 FILM = GAME[:-1] + ["capstan/film.cap"]
 # One frame of the voyage drawn from Capstan alone, through the graphics driver. A trial: see GPU-CAPABILITY.md.
@@ -15,4 +16,4 @@ GPU = [f for f in PACK if f != "capstan/pack.cap"] + [f for f in GAME if f not i
 GPU_TEST = GPU[:-1] + ["capstan/gpu_test.cap"]
 MATERIALS = ["lib/materials/materials.cap", "capstan/materials_out.cap"]
 SOUND = GAME[:-1] + ["lib/sound/synth.cap", "capstan/film.cap", "capstan/soundtrack.cap"]
-if __name__ == "__main__": print(" ".join("research/keel-k7/" + f for f in {"pack": PACK, "game": GAME, "film": FILM + ["capstan/trace.cap"], "sound": SOUND, "materials": MATERIALS, "stand": STAND, "party": PARTY, "anatomy": ANATOMY, "feeling": FEELING}[sys.argv[1]]))
+if __name__ == "__main__": print(" ".join("research/keel-k7/" + f for f in {"pack": PACK, "game": GAME, "film": FILM + ["capstan/trace.cap"], "sound": SOUND, "materials": MATERIALS, "stand": STAND, "party": PARTY, "anatomy": ANATOMY, "feeling": FEELING, "aloft": ALOFT}[sys.argv[1]]))
