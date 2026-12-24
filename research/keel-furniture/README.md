@@ -64,7 +64,7 @@ These are the [materials library's](../keel-materials/README.md) figures. Walnut
 
 ## Egypt and Palestine, about 1917
 
-Twenty pieces for the houses, cafes and camps of the Middle Eastern campaign, asked for in the same way, and two kinds of room to put them in.
+Twenty-one pieces for the houses, cafes and camps of the Middle Eastern campaign, asked for in the same way, and two kinds of room to put them in.
 
 ```java
 Room r = stone_room(dimensions(5200, 3300, 4600), FLOOR_FLAGS, 0xE6DECD);      // limewash, barred windows; or FLOOR_EARTH
@@ -77,21 +77,23 @@ println(roorkhee_chair().piece().rests);                                        
 | | |
 |---|---|
 | Houses | `divan` `dinner_stool` (with its tray) `inlaid_table` `dowry_chest` `quran_stand` `straw_stool` `brazier` `basin_and_ewer` `water_jar` `lattice_screen` |
-| Cafes and hotels | `bentwood_chair` `cafe_table` `coffee_house_bench` `wicker_armchair` |
+| Cafes and hotels | `bentwood_chair` `cafe_table` `coffee_house_bench` `wicker_armchair` `upright_piano` |
 | Offices and camps | `roorkhee_chair` `camp_table` `trestle_table` `camp_bed` |
 | Of palm rib | `palm_crate` `palm_bed` |
 
-**Every piece says how far to trust it.** Five take their size from a recorded object, two more in part; nine follow a description of the kind; four are supposed outright. [PERIOD.md](PERIOD.md) lists each with its source. The rooms are supposed throughout.
+**Every piece says how far to trust it.** Six take their size from a recorded object, two more in part; nine follow a description of the kind; four are supposed outright. [PERIOD.md](PERIOD.md) lists each with its source. The rooms are supposed throughout.
 
-`.in_style()` does nothing to these, and `.of_wood()` changes only what is plain timber. Pieces of shell, metal, clay or palm give no weight and no strength.
+`.in_style()` does nothing to these, and `.of_wood()` changes only what is plain timber. Pieces of shell, metal, clay or palm give no weight and no strength, and nor does the piano: its iron frame and strings are not made.
 
 ![A sitting room, as it might be in Beersheba](images/beersheba-room.jpg)
 
 ![A Cairo cafe](images/cairo-cafe.jpg)
 
+![A piano by a window](images/cairo-piano.jpg)
+
 ![An officer's quarters](images/officers-quarters.jpg)
 
-![The twenty pieces](images/levant.jpg)
+![The other twenty pieces](images/levant.jpg)
 
 ## How it looks
 
@@ -126,6 +128,6 @@ The C back end draws the same pictures, bit for bit, about three times faster. T
 
 ## Checks
 
-`research/keel-furniture/check.sh`, after `make native`: 208 pieces stand on the floor and measure what was asked to within 25 mm; the timber of 52 is closed; the short ways of asking equal the long one; the ray tree agrees with trying every triangle on 3,000 rays; a shelf's strength and give agree with sums by hand; the twenty period pieces pass the same tests at four sizes and levels of detail, and each says what it rests on; six wrong programs are refused; and it builds in one program with the ships, people, physics and materials.
+`research/keel-furniture/check.sh`, after `make native`: 208 pieces stand on the floor and measure what was asked to within 25 mm; the timber of 52 is closed; the short ways of asking equal the long one; the ray tree agrees with trying every triangle on 3,000 rays; a shelf's strength and give agree with sums by hand; the twenty-one period pieces pass the same tests at four sizes and levels of detail, and each says what it rests on; six wrong programs are refused; and it builds in one program with the ships, people, physics and materials.
 
 [Keel's Acceptable Use Policy](../keel-k7/ACCEPTABLE-USE.md) applies.

@@ -1,6 +1,6 @@
 # Egypt and Palestine, about 1917: what each piece rests on
 
-`lib/levant.cap` makes twenty pieces for the houses, cafes, offices and camps of the campaign. Each carries its own account in `piece().rests`, which begins with one of three words:
+`lib/levant.cap` makes twenty-one pieces for the houses, cafes, offices and camps of the campaign. Each carries its own account in `piece().rests`, which begins with one of three words:
 
 - **MEASURED**: the size is that recorded for a real object, of the time or earlier.
 - **DESCRIBED**: a writer who saw such things, or a catalogue, tells of its size or its make.
@@ -31,6 +31,16 @@ A piece made to another size says `NOT AS RECORDED` first.
 | `water_jar()` | The porous grey earth is described; the large jar's size and shape are supposed | Lane |
 | `palm_crate()` `palm_bed()` | The craft is described, from today's makers; sizes supposed | [Daily News Egypt, 2018](https://www.dailynewsegypt.com/2018/03/19/palm-leaf-boxes-handicraft-fighting-extinction); [Bab Misr, 2026](https://babmsr.com/en/?p=6616) |
 | `lattice_screen()` | Supposed in size and pattern | |
+
+| `upright_piano()` | Measured, 134 x 129 x 70 cm: walnut veneer and mahogany, two turned legs on castors, a fretwork panel. The record gives no date. Its 85 keys, sconces, pedals and pattern of fret are supposed | [Museum Wales F74.293.1](https://museum.wales/collections/online/object/18b028c9-0def-3ee3-b457-53a1fa5e37df). Dealers' records of uprights of 1901 to 1910 run from 119 to 133 cm high and 144 to 154 broad |
+
+## The piano in the Wazza
+
+On Good Friday, 2 April 1915, Australian and New Zealand troops wrecked houses in the brothel quarter of Cairo, and a piano went into the street.
+
+- **The Light Horse:** [Eric Susman's diary](https://transcripts.sl.nsw.gov.au/page/item-01-eric-susman-war-diary-1-january-1915-4-april-1916-page-116) (State Library of NSW) says that a few New Zealanders and Australian Light Horsemen appear to have begun it, and that a piano was among what they and others emptied into the street. He gives this as what was said, and nobody as certain.
+- **The window:** two New Zealand papers printed soldiers' accounts in May 1915. One has the piano dropped [from a second storey](https://dynamic-rsnz.natlib.govt.nz/newspapers/STEP19150519.2.31), the other [from a third floor](https://dynamic-rsnz.natlib.govt.nz/newspapers/DOM19150518.2.68). Neither says that the Light Horse did it.
+- **The piano:** no account found says what kind it was. An upright is likelier than a grand on an upper floor, but that is a guess, and this is not that piano.
 
 **Lane wrote some eighty years before the campaign.** He is used where nothing nearer was found.
 
