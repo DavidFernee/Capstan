@@ -12,6 +12,7 @@ API void w_lost(void){k7_dev_forget();target=0;}
 API uint32_t w_pack(const uint8_t*p,int n){uint32_t h=0;int r=k7_pack_create(S,p,(size_t)n,&h);return r?0:h;}
 API int w_views(const uint8_t*p,int n,int32_t*o){static k7_pack k;if(k7_admit(p,(size_t)n,&k))return 0;memcpy(o,k.view,sizeof k.view);return (int)k.nview;}
 API int w_target(int w,int h,int samples){if(target)k7_release(S,target);target=0;return k7_target_create(S,(uint32_t)w,(uint32_t)h,(uint32_t)samples,&target);}
+API void w_screen(int w,int h){k7_dev_screen(w,h);}
 API int32_t*w_frame(void){return (int32_t*)&F;}
 API int w_submit(void){F.target=target;uint64_t e=0;
     /* At most two frames in flight: poll, never block the page. */

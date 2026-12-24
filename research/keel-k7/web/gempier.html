@@ -46,20 +46,28 @@ button:active,button[aria-pressed=true]{background:var(--varnish);color:#fff}:fo
 <script>
 {
 const $=i=>document.getElementById(i),cv=$('gl');
-const PACK=['bay','docks','gem','westgate','almarest','hullrig','set0','set1','set2','set3','set4','set5','set6','run6','tiller','fender','board','strand','crew0','crew1','crew2','crew3','crew4','crew5','crew6','crew7','dolphin','albatross','splash0','splash1','splash2','port','eye','set7','set8','set9','fast','boxship','tug',...Array.from({length:12},(_,i)=>'spray'+i),'stones0','stones1','stones2','ladycutler',...Array.from({length:14},(_,i)=>'guest'+i),...Array.from({length:14},(_,i)=>[1,2,4,6,8,10,11,12,13].includes(i)?'skirt'+i:'')];
+const PACK=['bay','docks','gem','westgate','almarest','hullrig','set0','','','','','','set6','run6','tiller','fender','board','strand','crew0','crew1','crew2','crew3','crew4','crew5','crew6','crew7','dolphin','albatross','splash0','splash1','splash2','port','eye','set7','set8','set9','fast','boxship','tug',...Array.from({length:12},(_,i)=>'spray'+i),'stones0','stones1','stones2','ladycutler',...Array.from({length:14},(_,i)=>'guest'+i),...Array.from({length:14},(_,i)=>[1,2,4,6,8,10,11,12,13].includes(i)?'skirt'+i:''),...Array.from({length:11},(_,i)=>'part'+i)];
 // What is not in sight as she lets go comes in while the page runs; until it has, it is left out of the picture.
 const LATER=/^(ladycutler|guest|skirt|stones|spray)/;
 const CAM=['round the ship','on the quay','at the helm','foredeck','aloft','from a boat','along the fenders','the waist','high above'],ENG=['Stopped','Dead slow ahead','Slow ahead','Half ahead','Slow astern'];
-let M,H=[],raw={},play=false,ready=false,acc=0,last=0,rate=1,cam=-1,orbit={a:235,e:5.5,r:42000},eased={...orbit},shot=-1,held=-99,W=0,Hh=0,tier=1,scale=1,clock=0,said='',coast=[],film=false,T={},legs=[],beacons=[],track=[];
+let M,H=[],raw={},play=false,ready=false,acc=0,last=0,rate=1,cam=-1,orbit={a:235,e:5.5,r:42000},eased={...orbit},shot=-1,held=-99,W=0,Hh=0,tier=1,clock=0,said='',coast=[],film=false,T={},legs=[],beacons=[],track=[];
 const R=i=>M._v_read(i),say=(b,t)=>{const s=b+'|'+t;if(s!==said){said=s;const e=$('say');e.textContent='';if(b){const q=document.createElement('b');q.textContent=b;e.append(q)}e.append(t)}};
 async function load(n){if(!n)return;const r=await fetch(n+'.k7.txt');if(!r.ok)throw Error(n+' is missing');const bin=Uint8Array.from(atob((await r.text()).trim()),c=>c.charCodeAt(0));
   raw[n]=new Uint8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer())}
 function upload(n,i){if(!n||!raw[n])return;const b=raw[n],p=M._malloc(b.length);M.HEAPU8.set(b,p);H[i]=M._w_pack(p,b.length);M._free(p);if(!H[i])throw Error(n+' was refused')}
-function size(){const k=Math.min(devicePixelRatio||1,2)*scale,w0=innerWidth,h0=innerHeight,cap=film?1:Math.min(1,Math.sqrt((tier?2.8e6:2.2e5)/(w0*h0*k*k))),w=Math.max(16,Math.round(w0*k*cap)),h=Math.max(16,Math.round(h0*k*cap));
-  if(w!=W||h!=Hh){W=w;Hh=h;cv.width=w;cv.height=h;const e=M._w_target(w,h,4);if(e)throw Error('render target '+e)}}
+// The picture on the screen keeps its size; what it is drawn at behind the scenes follows how fast this computer is, a twentieth at a
+// time and seldom, so that no step is seen. A step up that proves too much is taken back, and the next is waited for longer.
+let detail=.85,cutting=false,pace=.0167,owed=0,mean=.0167,changed=0,rose=-99,patience=10,SW=0,SH=0;
+function size(){const k=Math.min(devicePixelRatio||1,2),w0=innerWidth,h0=innerHeight,cap=film?1:Math.min(1,Math.sqrt((tier?2.8e6:2.2e5)/(w0*h0*k*k))),q=film||!tier?1:detail,
+  sw=Math.max(16,Math.round(w0*k*cap)),sh=Math.max(16,Math.round(h0*k*cap)),w=Math.max(16,Math.round(sw*q)),h=Math.max(16,Math.round(sh*q));
+  if(sw!=SW||sh!=SH){SW=sw;SH=sh;cv.width=sw;cv.height=sh;M._w_screen(sw,sh)}
+  if(w!=W||h!=Hh){W=w;Hh=h;const e=M._w_target(w,h,4);if(e)throw Error('render target '+e);M._w_screen(SW,SH)}}
+function steer(dt){mean+=(dt-mean)*.05;const since=clock-changed,card=!$('card').hidden;if(!tier)return;
+  if(mean>.0235&&detail>.5&&since>(card?.7:cutting?1:3)){if(clock-rose<25)patience=Math.min(240,patience*4);detail=Math.max(.5,detail*(mean>.036&&card?.85:.95));changed=clock}
+  else if(mean<.0182&&detail<1&&since>(card?.9:patience)&&(card||cutting||since>patience*2)){detail=Math.min(1,detail*1.05);changed=rose=clock}cutting=false}
 // The camera to draw from. The director's cuts follow the voyage; hurried along, they would follow too fast to watch, so each
 // shot is then held for some seconds, and at the highest speed there is one steady view from off the ship.
-function view(){if(cam>=0)return cam;if(rate>=16)return 0;const d=M._v_camera();if(shot<0||film||rate==1||clock-held>9){if(d!=shot)held=clock;shot=d}return shot}
+function view(){if(cam>=0)return cam;if(rate>=16)return 0;const d=M._v_camera();if(shot<0||film||rate==1||clock-held>9){if(d!=shot){held=clock;cutting=true}shot=d}return shot}
 // Capstan composes the frame. This copies it across and puts handles in place of object numbers.
 function draw(){size();const tall=innerWidth<innerHeight?1250:0,o=M._v_compose(Math.min(10,Math.max(0,Math.round(acc*10))),view(),Math.round(eased.a*100),Math.round(eased.e*100),Math.round(eased.r),tall)>>2,f=M._w_frame()>>2,F=M.HEAP32,n=F[o+24];
   F[f+1]=(clock*1000)|0;for(let i=0;i<24;i++)F[f+2+i]=F[o+i];let u=0;
@@ -89,10 +97,12 @@ function chart(){const g=$('chart').getContext('2d'),K=.0715,x=e=>158+e*K,y=n=>4
   g.save();g.translate(x(R(0)/1000),y(R(1)/1000));g.rotate(R(2)/1800*Math.PI);g.fillStyle='#fff';g.strokeStyle='#0b252b';g.lineWidth=2;g.beginPath();g.moveTo(0,-14);g.lineTo(8,10);g.lineTo(-8,10);g.closePath();g.fill();g.stroke();g.restore()}
 function jump(t){t=Math.max(0,Math.min(T.end-1,Math.round(t)));if(t<R(4))M._v_start();M._v_tick(t-R(4));acc=0;track=[];hud()}
 function start(){$('card').hidden=true;if(R(4)>=T.end-2)jump(0);play=true;$('p').textContent='Pause';cv.focus();hud()}
-let ft=[],busy=0;
+let busy=0;
 function advance(dt){clock+=dt;const q=1-Math.exp(-dt*3.2);for(const k in orbit)eased[k]+=(orbit[k]-eased[k])*q;if(play){acc+=dt*rate*10;const n=Math.floor(acc);if(n>0){M._v_tick(n);acc-=n;if(R(4)%60<n){track.push([R(0)/1000,R(1)/1000]);if(track.length>900)track.shift()}}if(R(4)>=T.end)play=false}}
-function frame(t){requestAnimationFrame(frame);if(!ready||film||M.GL.currentContext.GLctx.isContextLost())return;const dt=Math.min(.1,(t-last)/1000);last=t;advance(dt);const e=draw();if(e&&e!=-5)say('','Renderer stopped ('+e+')');if(busy++%6==0)hud();
-  ft.push(dt);if(ft.length>=60){const m=ft.reduce((a,b)=>a+b)/60;ft=[];if(m>.034&&scale>.5&&tier)scale*=.82}}
+function frame(t){requestAnimationFrame(frame);if(!ready||film||M.GL.currentContext.GLctx.isContextLost())return;const raw=Math.min(.1,(t-last)/1000);last=t;
+  // Time goes evenly from frame to frame, though the frames themselves come a little early or late.
+  pace+=(raw-pace)*.12;owed+=raw-pace;const give=owed*.08;owed-=give;const dt=Math.max(0,pace+give);
+  advance(dt);const e=draw();steer(raw);if(e&&e!=-5)say('','Renderer stopped ('+e+')');if(busy++%6==0)hud()}
 // The menu: three subjects, each with what it is set to, and behind each of them its choices.
 let page='';const up=t=>t[0].toUpperCase()+t.slice(1),chapter=()=>{let k=0;legsOf.forEach(([,t],i)=>{if(R(4)>=t-2)k=i});return k};let legsOf=[];
 const PAGES={Passage:()=>legsOf.map(([n,t],i)=>[n,i==chapter(),()=>{cam=-1;jump(t);start()}]),

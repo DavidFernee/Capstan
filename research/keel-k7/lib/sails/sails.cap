@@ -63,7 +63,8 @@ export void flag(Soup s,P3 hoist,int width,int height,int dx,int dz,int id){
     }}
 }
 // Fore-and-aft gaff sail with its spars. lee is +1 (towards +Z) or -1.
-export struct GaffRig { P3 vang; int throat;int gaff;int gaff_rise;int boom_y;int boom;int foot_y;int foot;int swing;int peak_swing;bool boomed;bool reefed;int sheet_x;int sheet_y; }
+// falls: whether the lines from the gaff to the masthead and the rail, and the topping lift, are drawn with it.
+export struct GaffRig { bool falls;P3 vang; int throat;int gaff;int gaff_rise;int boom_y;int boom;int foot_y;int foot;int swing;int peak_swing;bool boomed;bool reefed;int sheet_x;int sheet_y; }
 export const int JAWS=92;                       // half thickness of the spar the jaws are made for, gaff and boom alike, mm
 export SailCut gaff_sail(Soup s,Mast m,GaffRig g,int lee,int spar){
     int bc=m_cos(g.swing);int bs=m_sin(g.swing);int pc=m_cos(g.peak_swing);int ps=m_sin(g.peak_swing);
@@ -88,10 +89,10 @@ export SailCut gaff_sail(Soup s,Mast m,GaffRig g,int lee,int spar){
     for(int y=g.foot_y+500;y<g.throat-300;y+=720){tube(s,TIMBER,0x6B4A2C,mast_at(m,y),mast_at(m,y+45),m.r+55,m.r+55,14,false);}
     int turns=g.gaff/330;for(int i=1;i<=turns;i+=1){lacing(s,p_mix(jaw,peak,i,turns+1),p_sub(peak,jaw),85-30*i/turns,sail_at(q,i,0,turns+1));}
     P3 cap=mast_at(m,m.hounds+800);
-    rope(s,p_mix(jaw,peak,97,100),cap,12,0,0x4A4034);rope(s,p_mix(jaw,peak,60,100),cap,12,0,0x4A4034);
-    rope(s,p_mix(jaw,peak,97,100),g.vang,7,350,0x6B604E);  // the vang, down to the rail
+    if(g.falls){rope(s,p_mix(jaw,peak,97,100),cap,12,0,0x4A4034);rope(s,p_mix(jaw,peak,60,100),cap,12,0,0x4A4034);}
+    if(g.falls){rope(s,p_mix(jaw,peak,97,100),g.vang,7,350,0x6B604E);}  // the vang, down to the rail
     if(g.boomed){
-        rope(s,end,cap,9,500,0x4A4034);
+        if(g.falls){rope(s,end,cap,9,500,0x4A4034);}
         rope(s,clew,p_mix(heel,end,98,100),11,0,0x6B604E);
         P3 sheet=p_mix(heel,end,88,100);
         for(int i=-1;i<=1;i+=1){rope(s,p_add(sheet,i*60,-60,0),p3(g.sheet_x+i*50,g.sheet_y,sheet.z*6/10+i*110),10,0,0xA08D6A);}
@@ -170,5 +171,19 @@ export void reefed(Soup s,SailCut q,int tied,int rgb){
             P3 under=fold(q,i,n,around/2,around,tied);ball(s,LAID,rgb,p_add(under,0,-14,0),24,18,26);
             for(int e=-1;e<=1;e+=2){rope(s,p_add(under,0,-14,0),p_add(under,e*(30+dice(t,5)/40),-130-dice(t,e+7)/16,e*36),9,0,rgb);}}
         else{P3 p=sail_at(q,i,n,n);for(int e=-1;e<=1;e+=2){rope(s,p,p_add(p,q.cx*e*150/16384,-300-dice(t,e+3)/12,q.cz*e*150/16384),9,30,rgb);}}
+    }
+}
+// Lazy gaskets: cast off to let the sail go, and left hanging from the spar they are made fast to, each by two turns, with a bight and
+// an end of its own length. a to b: the spar; r: how thick it is.
+export void lazy_gaskets(Soup s,P3 a,P3 b,int r,int count,int rgb){
+    P3 u=p_unit(p_sub(b,a));P3 side=p_unit(p3(-u.z,0,u.x));
+    for(int i=0;i<count;i+=1){P3 c=p_mix(a,b,2*i+1,2*count);
+        for(int k=0;k<2;k+=1){int o=k*24-12;tube(s,LAID,rgb,p_add(c,u.x*(o-9)/16384,u.y*(o-9)/16384,u.z*(o-9)/16384),p_add(c,u.x*(o+9)/16384,u.y*(o+9)/16384,u.z*(o+9)/16384),r+11,r+11,12,false);}
+        // A bight on one side, with the end through it, and a longer tail on the other.
+        int long_=430+dice(i,801)*420/1024;int tail=560+dice(i,802)*620/1024;int lean=dice(i,803)*160/1024-80;
+        P3 h0=p_add(c,side.x*(r+8)/16384,0,side.z*(r+8)/16384);P3 h1=p_add(c,-side.x*(r+8)/16384,0,-side.z*(r+8)/16384);
+        P3 last=h0;for(int k=1;k<=7;k+=1){int t=k*1024/7;P3 q=p_mix(h0,h1,t,1024);int sag=long_*m_sin(t*2)/16384;q=p_add(q,u.x*lean*m_sin(t*2)/16384/16384,-sag,u.z*lean*m_sin(t*2)/16384/16384);rope(s,last,q,9,0,rgb);last=q;}
+        P3 e=p_add(h1,u.x*lean/16384,-tail,u.z*lean/16384);rope(s,h1,p_add(p_mix(h1,e,1,2),side.x*-30/16384,0,side.z*-30/16384),9,0,rgb);rope(s,p_add(p_mix(h1,e,1,2),side.x*-30/16384,0,side.z*-30/16384),e,9,0,rgb);
+        tube(s,LAID,0x3A2A1A,p_add(e,0,26,0),e,12,11,8,true);                       // whipped
     }
 }
