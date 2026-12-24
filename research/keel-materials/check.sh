@@ -75,6 +75,10 @@ make_ trapped_checks $MORE $PROOF "$N/programs/trapped_checks.cap"
 "$N/build/trapped_checks" || bad=1
 short=$(bytes trapped_checks short); long=$(bytes trapped_checks long)
 if [ -n "$short" ] && [ "$short" = "$long" ]; then echo "PASS: trapped water for 1,000 days and 100,000: the same $short bytes allocated"; else echo "FAIL: 1,000 days allocate '$short' bytes and 100,000 '$long'"; bad=1; fi
+make_ salt_checks $MORE $PROOF "$N/programs/salt_checks.cap"
+"$N/build/salt_checks" || bad=1
+short=$(bytes salt_checks short); long=$(bytes salt_checks long)
+if [ -n "$short" ] && [ "$short" = "$long" ]; then echo "PASS: salted timber for 1,000 days and 100,000: the same $short bytes allocated"; else echo "FAIL: 1,000 days allocate '$short' bytes and 100,000 '$long'"; bad=1; fi
 make_ marks_checks $MARKS $PROOF "$N/programs/marks_checks.cap"
 "$N/build/marks_checks" || bad=1
 short=$(bytes marks_checks short); long=$(bytes marks_checks long)

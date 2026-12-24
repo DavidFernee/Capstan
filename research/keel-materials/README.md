@@ -630,8 +630,44 @@ Larch would take 3.1 times as long and oak 5.9. The drying for the ends of timbe
 - **ASSUMED:** the air inside a ship is as warm and damp as outside; half the leak is half the wet; wood dries evenly after rain; the damp at 9 in the morning does for the day; the four towns' boards were five years out.
 - **Not measured in any ship.** How fast a closed space dries is a number to give it (`dries`); half and twice are what-ifs. No figures were found for moisture in a ship's frames month by month. The US Forest Service has measured some in *Wapama* and *USS Constitution*, but those reports could not be read here.
 - **Crude weather:** wet days come by chance and do not run together as real ones do, and wet and fine days are as damp and as warm as each other. The three Scandinavian towns' damp comes out of a model and looks high, which helps this rule there.
-- **Left out:** salt, which slows rot, and was once [packed between frames](https://archive.org/stream/CAT10507885/CAT10507885_djvu.txt) for it: no measured effect was found. Also sea water washing the deck, sweating on cold planks, paint, and rot spreading from piece to piece.
+- **Left out:** sea water washing the deck, sweating on cold planks, paint, and rot spreading from piece to piece. Salt is stage 4r.
 - **Not for deciding whether a real deck or frame is sound.**
+
+## Stage 4r: salt in timber (`lib/salt.cap`)
+
+Ships' frames were once [packed with rock salt](https://archive.org/stream/CAT10507885/CAT10507885_djvu.txt) against rot. `brine` is how strong the brine is in wood with so much salt and so much moisture, `brine_holds` how tightly it holds its water, and `salt_slows` the share of its usual rate that rot goes at. `salt_needed` is the least salt that stops it, `sea_salts` what a soaking in the sea leaves, and `salt_draws` how much moisture salt takes from damp air. A `Nook` of stage 4q has `salt`, and `washes` for the share of it that each wet day carries off.
+
+Rot fungi stop when water is held too tightly for them. For table salt that was [measured](https://www.academia.edu/32534605/Modelling_the_effect_of_temperature_water_activity_and_pH_on_the_growth_of_Serpula_lacrymans) on the dry rot fungus: none below 0.963, where fresh water is 1. That is 6.5 grams of salt to 100 of water.
+
+| Moisture | Salt that stops rot, of the dry wood | In a cubic metre of a timber of 600 kg |
+|---|---|---|
+| 30% | 2.0% | 12 kg |
+| 65% | 4.2% | 25 kg |
+| 100% | 6.5% | 39 kg |
+
+**Against salted timber.** [Eucalypt soaked in table salt](https://revistas.ufpr.br/floresta/article/download/63956/40654/288508), 2.4% of its weight, was left 16 weeks on a brown rot fungus. It lost 0.24 of what the same wood lost without salt. This says 0.15 at 50% moisture and 0.33 at 60%. Nothing was fitted, but how wet the wood was is not known, and from 40 to 80% this runs from 0.01 to 0.61, so it is a weak test. The other eucalypt in that trial hardly rots, and lost more with salt than without: 4.2% against 2.2.
+
+**What it means in a ship.** The end of a spruce timber under a leaking deck seam in Melbourne, years to first rot, on average over eight lots of made weather:
+
+| Salt in it to begin with | Washed out each wet day | Years |
+|---|---|---|
+| None | | 4.3 |
+| 1% | none | 6.5 |
+| 2% | none | 63 |
+| 3.6%, as soaked right through by the sea | none | over 100 |
+| 3.6% | 0.1% of it | 19 |
+| 3.6% | 0.3% | 9.1 |
+| 3.6% | 1% | 5.6 |
+| 8% | 1% | 6.4 |
+
+So what counts is keeping the salt there, not how much there was at first. Sea water by itself only slows rot, to 0.44 of the usual; the brine grows strong enough to stop it as the wood dries.
+
+**The price.** In air damper than 0.753, salt draws water: 5% of it adds 21 points of moisture at 0.85 and 57 at 0.95. That brine will not feed rot, but it lies against the iron.
+
+- **ASSUMED:** all the salt is dissolved in all the water, evenly through the wood; rot goes as the fungus grows; every rot fungus is like the one measured. Twelve others stopped at much the same point, 0.968 (seen in a search extract).
+- **Not known:** how fast rain washes salt out of a joint. The shares above are what-ifs. Rock salt packed between frames is made good as it dissolves, which is as if none were washed out.
+- **Left out:** the harm salt does to wood itself as it dries to crystals, how fast it rusts bolts, and other salts. Crude lake salt [did not protect bamboo](https://www.sciencedirect.com/science/article/pii/S2773139124000375).
+- **Not for deciding how to treat a real ship.**
 
 ## Stage 5: marks to be drawn (`lib/marks.cap`), and a demonstration
 
