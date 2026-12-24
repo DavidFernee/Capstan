@@ -366,3 +366,31 @@ test "the build widens the pelvis and narrows the shoulders, and the legs go wit
     assert(fx_abs((ff[4]-ff[1])-(fm[4]-fm[1]))<=4);                            // and is the length it was
 }
 Solid named_shape(Patient p,string name){if(let e=p.part_named(name)){if(named(e.system)!=""){return e.shape;}}return solid(0,BONE);}
+// The arch below the pubic bones, measured from the bone the library actually builds rather than from the number asked
+// for. At each height below where the two bones meet, the bone's inner edge is found by looking across the whole depth
+// of the arch; the slope of that edge is the tangent of half the angle. Published angles are near 50 to 82 degrees for
+// one build and 80 to 100 for the other (Washburn 1948, and the textbooks after him), which is a tangent of 466 to 866
+// thousandths and 839 to 1192. This is drawn by eye to fall in those bands, not measured from bone.
+int bone_edge(Solid h,int y){
+    for(int z=0;z<140;z+=1){for(int x=-50;x<=16;x+=2){if(plain_distance(h.lumps,x*MM,y*MM,z*MM)<0){return z;}}}
+    return -1;
+}
+// Anchored where the two bones meet — the highest place the edge is still at the middle — and read thirty millimetres
+// below it. Reading further down would take in the curve of the branch and flatter an angle that is defined at the apex.
+int arch_tangent(Plan p){
+    Atlas a=built_to(1750,p);Solid h=solid(0,BONE);
+    for(int i=0;i<a.many();i+=1){if(a.parts[i].name=="left hip bone"){h=a.parts[i].shape;}}
+    int apex=0;
+    for(int y=800;y<=900;y+=2){int z=bone_edge(h,y);if(z>=0&&z<=8&&apex==0){apex=y;}}
+    if(apex==0){return 0;}
+    int below=bone_edge(h,apex-30);int at_=bone_edge(h,apex);
+    if(below<0||at_<0||below<=at_){return 0;}
+    return (below-at_)*1000/30;
+}
+test "the arch below the pubic bones falls inside the published band for each build" {
+    int man=arch_tangent(male_plan());int woman=arch_tangent(female_plan());int third=arch_tangent(unresponsive_plan());
+    assert(man>=466&&man<=866);                                                // 50 to 82 degrees
+    assert(woman>=839&&woman<=1192);                                           // 80 to 100 degrees
+    assert(third>=839&&third<=1192);                                           // the third body is built like the second here
+    assert(woman>man+200);                                                     // and the two are plainly apart, not a hair's breadth
+}

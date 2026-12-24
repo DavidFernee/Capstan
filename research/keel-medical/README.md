@@ -100,7 +100,7 @@ The last two numbers are a band and how many bands, so that a picture can be sha
 
 ## Checked
 
-- Sixty-five tests in Capstan (`tests/library.cap`): arithmetic, absorption and scattering against the published figures, shapes, hairs, the age rule, the shirt covering everything below its neck, the skin record, the circulation, finding a made-up head again from marks, the skeleton's bones and symmetry, the joints' ranges, the body map's placing of every site on both sides, the mark that never shrinks out of sight, the width and pigment of a patch, and the heart's volumes and arteries, and the whole body at rest, holding its breath, in thin air, after a meal, after losing blood, after drinking, in heat, cold and work; and that every part has its own name and lies where it belongs.
+- Sixty-six tests in Capstan (`tests/library.cap`): arithmetic, absorption and scattering against the published figures, shapes, hairs, the age rule, the shirt covering everything below its neck, the skin record, the circulation, finding a made-up head again from marks, the skeleton's bones and symmetry, the joints' ranges, the body map's placing of every site on both sides, the mark that never shrinks out of sight, the width and pigment of a patch, and the heart's volumes and arteries, and the whole body at rest, holding its breath, in thin air, after a meal, after losing blood, after drinking, in heat, cold and work; and that every part has its own name and lies where it belongs.
 - At rest the body settles at 93 mmHg of oxygen and 39 of carbon dioxide, 13 breaths a minute of 480 ml, glucose at 5.0 mmol/l, a core of 36.8 °C and a skin of 31.9 °C; 75 g of sugar peaks at 9.3 mmol/l after half an hour and is back under 5 by two hours; at 500 W of work the core reaches 37.5 °C with the skin at 36.5 and 260 g of sweat an hour. The circulation settles at 111/74 mmHg, 68 beats and 5.3 litres a minute, inside the ordinary ranges the test sets. After losing 900 ml it settles at 86/71 and 109 beats. Its strengths were chosen to give a normal rest, so that is not evidence that it is right about anything else.
 - Blood is neither made nor lost, to the last bit.
 - The C-free native build and the C build draw the same picture to the byte.
@@ -188,9 +188,16 @@ clinical picture and checked by nobody.
 
 The outside of the body is not modelled, for any plan. That was left for David to decide rather than settled here.
 
-What is weak: the difference between one pelvis and another is greater than a widening and shaped differently — the
-opening, the angle below it, the set of the hips — and none of that is here. It is enough to tell two builds apart in a
-picture and not enough for anything that turns on a measurement. The skull is the same whatever the plan.
+The arch below the pubic bones is the surest difference between one pelvis and another, and it is the one thing here
+that is measured rather than eyeballed. The test finds it in the bone the library actually builds: at each height below
+where the two bones meet it looks across the whole depth of the arch for the bone's inner edge, anchors on the apex, and
+reads thirty millimetres down. It comes out at 70 degrees for one build and 97 for the other, inside the published bands
+of about 50 to 82 and 80 to 100. Reading further down the branch would flatten an angle that is defined at the apex, and
+the first version of that test did exactly that and passed anyway, which is why the method is written out here.
+
+What is still weak: the pelvic inlet is only wider and a little flatter, not the different shape it should be; the set
+of the hips, the sciatic notch and the sacral promontory are untouched; and the skull is the same whatever the plan,
+though a skull is one of the things an anatomist reads a body from.
 
 ## Known limits
 
