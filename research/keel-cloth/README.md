@@ -117,7 +117,7 @@ After `make native`: `research/keel-cloth/check.sh`.
 | Eleven garments, walking in a gale and then drenched, seen from eight sides | No covered part of the body shows, in 497,212 places |
 | Four outfits of two and three garments, walking in a gale | Nothing shows in front of a garment worn over it, in 556,860 places. The drawing had to correct about 1% of them |
 | Twenty-four people in the under layer alone, winter and summer | No skin where there should be none |
-| Twelve uniforms, seen from four sides | Nothing beneath a garment is seen in front of it, in 327,168 places. A separate sweep of all 148 found none in 4.1 million |
+| Twelve uniforms, seen from four sides | Nothing beneath a garment is seen in front of it, in 327,168 places. A separate sweep of all 148 found none in 4.2 million |
 | Four uniforms walking in a gale | Nothing shows through, and every sleeve is still on its arm |
 | 753 damaged picture files | Each read or refused; the program never stops |
 | Programs the compiler must refuse (`refused/`) | 3 of 3 |
