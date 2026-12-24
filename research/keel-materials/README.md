@@ -114,7 +114,7 @@ For Baltic pine it gives a Brinell number of 21 MPa; 19 is published, with a ran
 - **From memory, so ASSUMED:** how rust slows after a year, and the numbers in `chill_share`.
 - **Tiring is for smooth polished bars in dry air.** `shape_rests` says what a notch, a shoulder or rough turning costs, from tests of 1921. Rust, welds and salt water are left out.
 - **The strengths in `FIGURES.md` are for small clear pieces of timber.** A real plank has knots, sloping grain and size: `real_timber` takes what those cost. The knot rule was read from a garbled copy and wants checking.
-- **`one_piece` gives each plank its own strength,** the same every run, spread as clear timber of one species is. Nothing uses it yet; the ship's planks are all alike.
+- **`one_piece` gives each plank its own strength,** the same every run, spread as clear timber of one species is. The *Enterprize* in `research/keel-physics` is planked with it.
 - **A blow is the most it can be:** nothing is lost and the struck thing weighs nothing.
 - **Hot steel and char** describe the material in a fire, not whether a building is safe in one.
 - **`chill_cracks` is for a chill without limit.** Used alone it would crack a pane at 53 degrees that in truth bore 270 in a blast of air. Divide it by `chill_share`.
