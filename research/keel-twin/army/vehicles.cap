@@ -13,12 +13,12 @@ export Carrier carrier(int i){
 }
 const int DRAB=0x54573F;
 export struct Wheel { Soup s;P3 hub;int radius; }                                      // about its own hub, x forward of it, y along the axle as render/spin wants it
-export struct Parked { List<Soup> parts;List<Wheel> wheels;Ride r;List<Contact> feet;int length;int width;int height;int links; }        // length, width, height: cm, measured level from what is drawn, less mirrors and aerials
+export struct Parked { List<Soup> parts;List<Wheel> wheels;List<Haul> hauls;Ride r;List<Contact> feet;int length;int width;int height;int links; }        // length, width, height: cm, measured level from what is drawn, less mirrors and aerials
 struct Axle { int x;int y;int r;int w;int rim; }                                                   // cm: place, height with the springs as they are drawn, tyre
 // Built, then set down on the ground with her middle over nought, fully laden.
-export Parked park(int i,Land g){return set_down(i,g,false);}
-// loose: the wheels are given apart, to be turned.
-export Parked set_down(int i,Land g,bool loose){List<Wheel> off=new List<Wheel>();
+export Parked park(int i,Country g){return set_down(i,g,0);}
+// past: how far she is to roll, mm. If any, wheels and tracks are given apart, to be moved.
+export Parked set_down(int i,Country g,int past){bool loose=past>0;List<Wheel> off=new List<Wheel>();List<Haul> hauls=new List<Haul>();
     Carrier c=carrier(i);Plates p=plates(DRAB);List<Axle> ax=new List<Axle>();
     if(i==0){bushmaster_(p);ax.push(new Axle{x:134,y:59,r:59,w:39,rim:27});ax.push(new Axle{x:524,y:59,r:59,w:39,rim:27});}
     if(i==1){hawkei_(p);ax.push(new Axle{x:98,y:52,r:52,w:34,rim:26});ax.push(new Axle{x:437,y:52,r:52,w:34,rim:26});}
@@ -33,9 +33,10 @@ export Parked set_down(int i,Land g,bool loose){List<Wheel> off=new List<Wheel>(
     P3 lo=p3(MAX_POS,MAX_POS,MAX_POS);P3 hi=p3(-MAX_POS,-MAX_POS,-MAX_POS);for(int q=0;q<2;q+=1){List<int> t=p.body.t;if(q==1){t=run.t;}for(int k=0;k<t.len();k+=18){for(int j=0;j<3;j+=1){int o=k+3+j*5;lo=p3(m_min(lo.x,t[o]),m_min(lo.y,t[o+1]),m_min(lo.z,t[o+2]));hi=p3(m_max(hi.x,t[o]),m_max(hi.y,t[o+1]),m_max(hi.z,t[o+2]));}}}
     settle_(p.body,r,half,mid);settle_(p.extras,r,half,mid);
     // Each wheel stands on its own piece of ground, or hangs at the end of its spring.
-    run=soup();for(int s=-1;s<=1;s+=2){List<int> rise=new List<int>();for(int k=0;k<ax.len();k+=1){Contact f=feet[k*2+(s+1)/2];int at_=f.hang+(r.lift+(r.nose*f.x+r.lean*f.z)/4096)/256+r.squat[k*2+(s+1)/2];Axle a=ax[k];int up=at_-f.hang-give;rise.push(up);P3 at_hub=p3(a.x*10-half,a.y*10+up,f.z);if(loose&&!c.tracked){Soup one=soup();wheel_(one,a,p3(0,0,0),false,s,k*300+s*170);List<int> t=one.t;for(int o=3;o<t.len();o+=18){for(int j=0;j<3;j+=1){int q=o+j*5;int y=t[q+1];t[q+1]=t[q+2];t[q+2]=-y;}}off.push(new Wheel{s:one,hub:at_hub,radius:a.r*10});}else{wheel_(run,a,at_hub,c.tracked,s,k*300+s*170);}if(!c.tracked){strut_(run,p3(a.x*10-half,a.y*10+up,f.z),a,s);}}
-        if(c.tracked){int before=run.t.len();links=belt(rollers_(ax,rise),18).lay(run,c.half_track*s,635,194);for(int k=before;k<run.t.len();k+=18){for(int j=0;j<3;j+=1){int o=k+3+j*5;run.t[o]=run.t[o]-half;}}ends_(run,ax,rise,half,c.half_track*s,s);}}
-    List<Soup> l=new List<Soup>();l.push(p.body);l.push(p.extras);l.push(run);return new Parked{parts:l,wheels:off,r:r,feet:feet,length:(hi.x-lo.x+5)/10,width:(hi.z-lo.z+5)/10,height:(hi.y-lo.y+5)/10,links:links};
+    run=soup();for(int s=-1;s<=1;s+=2){List<int> rise=new List<int>();for(int k=0;k<ax.len();k+=1){Contact f=feet[k*2+(s+1)/2];int at_=f.hang+(r.lift+(r.nose*f.x+r.lean*f.z)/4096)/256+r.squat[k*2+(s+1)/2];Axle a=ax[k];int up=at_-f.hang-give;rise.push(up);P3 at_hub=p3(a.x*10-half,a.y*10+up,f.z);if(loose){Soup one=soup();wheel_(one,a,p3(0,0,0),c.tracked,s,k*300+s*170);axle_up(one);off.push(new Wheel{s:one,hub:at_hub,radius:a.r*10});}else{wheel_(run,a,at_hub,c.tracked,s,k*300+s*170);}if(!c.tracked){strut_(run,p3(a.x*10-half,a.y*10+up,f.z),a,s);}}
+        if(c.tracked&&loose){Belt b=belt(rollers_(ax,rise),18);List<Haul> h=b.loose(c.half_track*s,635,194,past,-half);for(int k=0;k<h.len();k+=1){hauls.push(h[k]);}for(int e=0;e<2;e+=1){Soup one=soup();P3 o=end_(one,b.rollers,e,s);axle_up(one);off.push(new Wheel{s:one,hub:p3(o.x-half,o.y,c.half_track*s),radius:o.z});}}
+        else if(c.tracked){int before=run.t.len();links=belt(rollers_(ax,rise),18).lay(run,c.half_track*s,635,194);for(int k=before;k<run.t.len();k+=18){for(int j=0;j<3;j+=1){int o=k+3+j*5;run.t[o]=run.t[o]-half;}}ends_(run,ax,rise,half,c.half_track*s,s);}}
+    List<Soup> l=new List<Soup>();l.push(p.body);l.push(p.extras);l.push(run);return new Parked{parts:l,wheels:off,hauls:hauls,r:r,feet:feet,length:(hi.x-lo.x+5)/10,width:(hi.z-lo.z+5)/10,height:(hi.y-lo.y+5)/10,links:links};
 }
 void settle_(Soup s,Ride r,int half,int mid){List<int> t=s.t;for(int k=0;k<t.len();k+=18){for(int c=0;c<3;c+=1){int o=k+3+c*5;int x=t[o]-mid;t[o+1]=t[o+1]+(r.lift+(r.nose*x+r.lean*t[o+2])/4096)/256;t[o]=t[o]-half;}}}
 void wheel_(Soup s,Axle a,P3 o,bool tank,int side,int phase){if(!tank){road_wheel(s,o,a.r*10,a.w*10,a.rim*10,side,phase&4095);return;}for(int k=-1;k<=1;k+=2){roller(s,p_add(o,0,0,k*175),a.r*10,115,side,phase&4095);}}
@@ -43,7 +44,10 @@ void wheel_(Soup s,Axle a,P3 o,bool tank,int side,int phase){if(!tank){road_whee
 void strut_(Soup s,P3 o,Axle a,int side){int in_=-a.w*5*side;tube(s,ARMOUR,0x34382D,p_add(o,0,0,in_/2),p_add(o,0,0,in_*3),95,70,14,true);tube(s,ARMOUR,0x34382D,p_add(o,-60,-60,in_*13/10),p_add(o,-60,40,in_*3),42,42,10,true);tube(s,METAL,0x2D3029,p_add(o,170,0,in_*14/10),p_add(o,190,620,in_*16/10),52,52,14,true);tube(s,ARMOUR,0x3D4234,p_add(o,170,-20,in_*14/10),p_add(o,178,260,in_*15/10),78,78,16,true);}
 // Idler in front, sprocket behind, the road wheels between, and two rollers under the top run. x, y, radius: mm.
 List<P3> rollers_(List<Axle> ax,List<int> rise){List<P3> l=new List<P3>();int skin=44;l.push(p3(2300,760,300+skin));for(int k=0;k<ax.len();k+=1){l.push(p3(ax[k].x*10,ax[k].y*10+rise[k],ax[k].r*10+skin));}l.push(p3(8420,800,315+skin));l.push(p3(6600,1000,80+skin));l.push(p3(4300,1000,80+skin));return l;}
-void ends_(Soup s,List<Axle> ax,List<int> rise,int half,int z,int side){List<P3> l=rollers_(ax,rise);int n=l.len();P3 a=l[0];for(int k=-1;k<=1;k+=2){roller(s,p3(a.x-half,a.y,z+k*175),a.z-44,115,side,100);P3 b=l[n-3];P3 c=p3(b.x-half,b.y,z+k*250);turned_z(s,METAL,0x3A3833,c,nums("800 -900 960 -900 960 900 800 900 300 1000 0 1000"),b.z-20,40,22);}}
+// The idler (0) or the sprocket (1) about its own hub; where that is, and the radius it rolls on.
+P3 end_(Soup s,List<P3> l,int which,int side){if(which==0){P3 a=l[0];for(int k=-1;k<=1;k+=2){roller(s,p3(0,0,k*175),a.z-44,115,side,100);}return p3(a.x,a.y,a.z-44);}
+    P3 b=l[l.len()-3];for(int k=-1;k<=1;k+=2){turned_z(s,METAL,0x3A3833,p3(0,0,k*250),nums("800 -900 960 -900 960 900 800 900 300 1000 0 1000"),b.z-34,40,33);for(int t=0;t<11;t+=1){int a=t*4096/11;int c=m_cos(a);int d=m_sin(a);int r=b.z-40;box(s,METAL,0x3A3833,p3(r*c/16384,r*d/16384,k*250),22,22,30);}for(int t=0;t<8;t+=1){int a=t*512;tube(s,METAL,0x5A564E,p3(170*m_cos(a)/16384,170*m_sin(a)/16384,k*250+side*30),p3(170*m_cos(a)/16384,170*m_sin(a)/16384,k*250+side*62),16,15,6,true);}}return p3(b.x,b.y,b.z);}
+void ends_(Soup s,List<Axle> ax,List<int> rise,int half,int z,int side){List<P3> l=rollers_(ax,rise);for(int e=0;e<2;e+=1){int from=s.t.len();P3 o=end_(s,l,e,side);for(int k=from+3;k<s.t.len();k+=18){for(int j=0;j<3;j+=1){int q=k+j*5;s.t[q]=s.t[q]+o.x-half;s.t[q+1]=s.t[q+1]+o.y;s.t[q+2]=s.t[q+2]+z;}}}}
 void bushmaster_(Plates p){
     // Full width at the nose, the engine standing up between the wings; then the cab, leaning in from the shoulder.
     p.hull("4 70 14 80 72 86 104 98 115 124 117 150 103 168 86 171 0;58 60 14 80 80 90 108 100 122 132 123 156 108 174 92 177 0;64 60 14 92 80 124 84 128 122 134 123 158 109 175 93 178 0;140 60 14 92 80 124 84 128 122 140 123 162 116 180 108 184 0;202 58 14 92 80 124 84 128 122 150 123 168 120 246 98 250 0;570 58 14 92 80 124 84 128 122 150 123 168 120 248 98 252 0;700 84 14 98 80 122 88 128 122 150 123 168 120 246 98 250 0;711 92 14 102 78 118 86 128 114 150 115 166 112 236 92 240 0");
@@ -63,7 +67,7 @@ void bushmaster_(Plates p){
 }
 void hawkei_(Plates p){
     // A broad rounded bonnet over open arches, a raked screen, doors, then the tray.
-    p.hull("14 80 14 86 52 90 66 98 86 110 92 122 88 131 66 134 0;30 66 14 84 62 94 78 106 102 120 108 134 98 141 74 144 0;44 62 14 82 68 116 80 121 114 128 115 142 102 148 78 151 0;100 60 14 80 72 120 82 124 118 134 118 149 106 155 82 158 0;146 60 14 78 74 114 84 122 118 138 118 154 108 161 84 164 0;156 58 14 76 74 96 86 108 118 140 119 160 112 167 90 170 0;218 56 14 76 74 96 86 108 118 140 119 162 114 212 84 217 0;394 56 14 76 74 96 86 108 118 140 119 162 114 214 85 219 0;416 58 14 76 74 96 86 108 118 140 119 160 110 204 84 210 0;422 62 14 80 74 100 86 116 118 128 119 132 116 134 112 134 0;556 76 14 88 74 104 86 116 118 128 119 132 116 134 112 134 0;565 82 14 92 72 106 84 116 110 126 110 129 108 130 104 130 0");
+    p.soft=4;p.hull("14 80 14 86 52 90 66 98 86 110 92 122 88 131 66 134 0;30 66 14 84 62 94 78 106 102 120 108 134 98 141 74 144 0;44 62 14 82 68 116 80 121 114 128 115 142 102 148 78 151 0;100 60 14 80 72 120 82 124 118 134 118 149 106 155 82 158 0;146 60 14 78 74 114 84 122 118 138 118 154 108 161 84 164 0;156 58 14 76 74 96 86 108 118 140 119 160 112 167 90 170 0;218 56 14 76 74 96 86 108 118 140 119 162 114 212 84 217 0;394 56 14 76 74 96 86 108 118 140 119 162 114 214 85 219 0;416 58 14 76 74 96 86 108 118 140 119 160 110 204 84 210 0;422 62 14 80 74 100 86 116 118 128 119 132 116 134 112 134 0;556 76 14 88 74 104 86 116 118 128 119 132 116 134 112 134 0;565 82 14 92 72 106 84 116 110 126 110 129 108 130 104 130 0");
     p.glass("160 4 212 4 212 76 162 92");p.window(222,164,274,204);p.window(316,164,370,204);p.door(210,84,294,208);p.door(302,84,392,208);p.wiper(158,18,164,72);p.grab(286,168,286,204);
     // front: mesh, black lamp housings, angled bumper with its reflectors, bull bar, winch
     p.mesh(12,102,128,48);for(int s=-1;s<=1;s+=2){P3 a=p3(150,1010,500*s);quad(p.body,0,CLOTH,0x080908,a,p3(330,1040,960*s),p3(330,1250,940*s),p_add(a,-20,250,0),0,0,9,9);for(int k=0;k<2;k+=1){P3 o=p3(165+k*62,1130+k*8,600*s+k*150*s);tube(p.body,METAL,0xE4E8EA,p_add(o,30,0,0),o,62-k*14,62-k*14,20,true);tube(p.body,TINTED,0xFFFFFF,p_add(o,-14,0,0),p_add(o,-18,0,0),64-k*14,64-k*14,20,true);tube(p.body,CLOTH,0x111210,p_add(o,30,0,0),p_add(o,-24,0,0),70-k*14,70-k*14,20,false);}}
@@ -117,5 +121,7 @@ void abrams_(Plates p){
 // Rolling at a speed, mm/s, while the shutter is open for so many microseconds. The camera goes with her, so the ground slides aft by what
 // she covers, and each wheel turns by that length of its own rim: no slip. Turns are in 1/65536.
 export int ground_past(int speed,int shutter){return speed*(shutter/100)/10000;}
-export int rolled(int radius,int past){return past*10430/m_max(radius,1);}
-export List<Spin> rolling(Parked p,int past){List<Spin> l=new List<Spin>();for(int i=0;i<p.wheels.len();i+=1){Wheel w=p.wheels[i];List<Soup> one=new List<Soup>();one.push(w.s);if(let s=scene(one)){l.push(spin(s,w.hub,p3(0,0,16384),p3(16384,0,0),rolled(w.radius,past),0));}}return l;}
+export List<Spin> rolling(Parked p,int past){List<Spin> l=new List<Spin>();for(int i=0;i<p.wheels.len();i+=1){Wheel w=p.wheels[i];List<Soup> one=new List<Soup>();one.push(w.s);if(let s=scene(one)){l.push(spin(s,w.hub,p3(0,0,16384),p3(16384,0,0),rolled(w.radius,past),0));}}
+    for(int i=0;i<p.hauls.len();i+=1){Haul h=p.hauls[i];List<Soup> one=new List<Soup>();one.push(h.s);if(let s=scene(one)){if(h.radius>0){l.push(spin(s,h.hub,p3(0,0,16384),p3(16384,0,0),rolled(h.radius,past),0));}else{Spin m=spin(s,p3(0,0,0),p3(0,16384,0),p3(16384,0,0),0,0);m.slide=h.dx*past/16384;m.rise=h.dy*past/16384;l.push(m);}}}return l;}
+// How far the links of her tracks stray from their proper run while they move so, mm.
+export int track_stray(int past){Carrier c=carrier(3);List<Axle> ax=new List<Axle>();for(int k=0;k<7;k+=1){ax.push(new Axle{x:300+k*76,y:37,r:32,w:58,rim:20});}int _t=c.half_track;return belt(rollers_(ax,new List<int>(7,0)),18).stray(194,past);}

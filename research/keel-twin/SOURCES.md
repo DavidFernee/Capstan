@@ -35,8 +35,18 @@ Read on 24 December 2026, through search extracts and page summaries, not each p
 | Atmosphere | ISO 2533 and U.S. Standard Atmosphere 1976 |
 | Wave drag, engine thrust with height, fuel burn | Methods in Raymer, *Aircraft Design*, and Mattingly, *Elements of Propulsion*, written from general knowledge and not checked against the books |
 | Slope of the sea | Cox and Munk (1954) |
+| Beersheba: blocks, streets, counts, how the mosque, government house, governor's house and school were arranged | *A Revitalized City in the Desert: Beersheba During the Ottoman Period*, ISVS e-journal 11(2), 2024 (streets 15 and 20 m, 200 dwellings, 50 shops, 1914); *Memorialising Beersheba* (blocks 60 m square, after Berman 1965). Both read through page summaries |
+| Beersheba: white houses, red tiles, gums in the streets, a stone station with a tiled roof and trees | Soldiers' letters of 1918, australianculture.org |
+| Beersheba: the shape of the mosque and the governor's house | Compared by eye with photographs on Wikimedia Commons: *P01668.004* (Australian War Memorial, November 1917, public domain), *Beersheba in 1917 02*, *Beersheba Mosque72a*, *Beersheba, Negev Art Museum 01*, *Beersheba, Turkish railway station 03*. None is in the repository. Government house, school, station and tower were not compared with a photograph of their fronts |
+| Beersheba: where the station, tower and mosque stood | Coordinates on Wikimedia Commons. Wikidata puts the water tower about 400 m from where Commons does; Commons is used |
+| Time of the charge | 4.30 pm: Department of Veterans' Affairs (clik.dva.gov.au). That the army's clock was two hours ahead of Greenwich is supposed |
+| Sun, for the check | PyEphem 4 |
+| Royal Exhibition Building | Victorian Heritage Database, places/65372; description of bays, windows, drum and trusses: waymarking.com WMVEE4, read through a page summary |
+| Thinnest half-circular arch | Milankovitch (1907), 0.1075 of the radius, as usually quoted; the paper was not read |
 
 **Doubts to settle**
+
+- The Royal Exhibition Building's dome is given as 68 m high in one entry of the Victorian Heritage Database and 60 m in another (places/65372 and places/228). 68 m, or 223 ft, is used, taken as the top of the staff.
 
 - *Arunta* was announced to leave service in 2026. No notice was found that she has, so she is still listed.
 - Sources disagree about when the Evolved Cape boats were commissioned and how many are, so no dates are given for them. The list has eight.

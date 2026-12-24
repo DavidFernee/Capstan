@@ -129,8 +129,67 @@ Bushmaster, Hawkei, Boxer and Abrams, fully laden, each standing on its own spri
 - **Speed:** the engines have power for 114 to 128 km/h on a level road, more than the published 67 to 110 km/h. That proves little: governors, gears and transmissions, which are not modelled, hold real vehicles lower, and the Abrams' most of all.
 - **Supposed, not published:** axle places except the Bushmaster's, wheel sizes, springs, drag, rolling resistance and the height and place of the centre of gravity.
 - **Outside only:** guns and turrets are plain shapes, with nothing inside and no performance. The camouflage has the colours and scale of the Army's, in shapes of its own.
-- **Rolling:** the Bushmaster, Hawkei and Boxer can be pictured moving at a steady 12 m/s. Each wheel turns by exactly the ground that passes under it, and a check requires that it does not slip. The camera travels with her, so ground and grass blur. The springs do not move meanwhile, and the Abrams stays parked, because her tracks do not run yet.
+- **Rolling:** all four can be pictured moving at a steady 12 m/s. Each wheel turns by exactly the ground that passes under it, and a check requires that it does not slip. The Abrams' tracks run: each link goes straight along the runs and round the idler and sprocket, and stays within 25 mm of the true line of the track (31 mm is the most its length allows). The camera travels with her, so ground and grass blur. The springs do not move meanwhile.
 - **Not yet:** steering, braking, acceleration and bouncing over bumps belong to the physics engine, which is to be built separately.
+
+## Buildings
+
+![The mosque at Beersheba](images/beersheba-mosque.jpg)
+
+![The town from the south](images/beersheba-town.jpg)
+
+![Inside the mosque](images/beersheba-mosque-inside.jpg)
+
+**Beersheba, half past four on 31 October 1917, before the Light Horse charged.** 200 dwellings and 50 shops, the numbers published for 1914, in blocks of 60 m with streets of 15 m; the mosque, governor's house, government house, school, station, water tower, sheds and garden. The sun stands where it stood. No soldier, horse, trench or weapon is here: this is the ground for that work to stand on. From the direction of the charge the walls facing the riders are in shade, because the sun was behind the town and to the left.
+
+**Every building can be entered.** Each has thick walls, floors, partitions set clear of the windows, open doors, stairs and furniture. A check walks from the street to the middle of all 132 rooms, and up the minaret's winding stair to its gallery, as somebody 400 mm wide and 1.75 m tall. Its first run found 14 buildings of 17 with rooms nobody could reach: plinths that filled the house, beds across doorways, and a 15 mm gap at the head of a stair. They were rebuilt; the check was not relaxed.
+
+![The Royal Exhibition Building](images/exhibition-building.jpg)
+
+![Its great hall](images/exhibition-hall.jpg)
+
+**The Royal Exhibition Building** is the first of about 2,400 entries on the Victorian Heritage Register. [victoria/REGISTER.md](victoria/REGISTER.md) says what is done, how, and what it would take to do the rest.
+
+| Library | What it does |
+|---|---|
+| `buildings/fabric` | What walls and roofs look like: cut stone, rubble, limewash, plaster, clay tile, slate, brick, corrugated iron, concrete, boards, joinery, cement tile, rugs, glass. Every joint is worked out where a ray lands, so a wall of ten thousand stones is two triangles. Looks only: how materials behave belongs to `lane/keel/materials` |
+| `buildings/builder` | Walls with real openings: lintel, round, pointed, horseshoe, shallow and circular heads; sashes, grilles, doors, shutters, dressed surrounds. Roofs, parapets, courses, quoins, towers, domes |
+| `buildings/rooms` | The inside, laid out to suit the outside: hall, passage, one room, two, or a row of shops; stairs that stand under each other; furniture turned to suit the door |
+| `buildings/walk` | Whether a person can get there |
+| `buildings/statics` | Will it stand, and by how much |
+| `render/estate` | One model for many buildings |
+| `science/sun` | Where the sun stood, any place and minute |
+
+### Faster
+
+| Beersheba before its rooms were added, 451 things of 23 kinds | One model each | Every triangle written out |
+|---|---|---|
+| Triangles kept | 128,010 | 1,364,647 |
+| Made ready | 1.07 s | 10.7 s |
+| 600,000 rays, one core | 1.19 s | 1.06 s |
+
+Ten times quicker to make ready and a tenth of the memory, for rays 12% slower. The two agree exactly on 60,000 rays. With rooms the town draws 4.5 million triangles.
+
+### Experiments
+
+`programs/experiments.cap`. Masonry is taken as blocks that neither crush nor slide, with joints that cannot pull (Heyman, *The Stone Skeleton*). The weight of the stone then cancels, so nothing had to be supposed about it.
+
+| | Result |
+|---|---|
+| Thinnest half circle that stands | 0.10749 of its radius. Milankovitch (1907): 0.1075 |
+| Porch of the governor's house, last pier, with nothing beyond it to push back | Falls at 500 mm wide, stands at 700. Built about 1,000 to 1,500, judged from photographs |
+| Arches under the mosque's dome, 6.8 m | Would stand with a ring 196 mm deep; drawn with 620 |
+| The minaret | Starts to turn about its foot under a steady sideways push of 0.18 of its weight |
+
+These are answers about the shapes drawn here, whose thicknesses are mostly supposed. **They say nothing about the safety of the real buildings.** Domes are drawn but not calculated; crushing, sliding, timber, iron, wind and foundations wait for `lane/keel/materials`.
+
+### Limits
+
+- Beersheba's sizes are supposed except those in SOURCES.md; its room plans, furniture and the bearing of its streets are supposed altogether. Houses are of eight invented kinds, and which stood where is not known.
+- Buildings turn only by quarter turns.
+- Interiors need many samples: grain is left on timber, and a dotted line where walls meet, which the cleaning pass does not reach.
+- Trees are gums with leaves too large close to. Nobody is about, and no glass is broken.
+- The ground beyond the town is invented; the wadi and Tel el Saba are not there. A pale strip shows on the horizon at the left of the view from the plain.
 
 ## The twin on trial
 
@@ -191,8 +250,11 @@ One processor core, 1360 x 768, four samples where an edge passes. An Anzac, 46,
 | Holtrop and Mennen's published example (1982) | Total resistance 1,793.4 kN against 1,793.3; every part within the paper's rounding or 0.1% |
 | Numbers, units, fleet, reports, trials (`programs/checks.cap`) | 43 pass |
 | Visibility, sea, yard, rays and air (`programs/draw_checks.cap`) | 29 pass. The ray tree and the rasteriser, which share no code, differ on 129 of about 53,000 samples. The bow wave has no step above 60 mm in 50; before it was corrected this check found 620. Mean square slope of the sea is 5 to 22% above Cox and Munk's measurements at 5, 7.5 and 10 m/s |
-| Vehicles: springs, tracks, size, standing on rough ground (`programs/land_checks.cap`) | 18 pass |
+| Vehicles: springs, tracks, size, standing on rough ground (`programs/land_checks.cap`) | 19 pass |
 | Aircraft and helicopters: standard atmosphere, curves, measuring, the shapes as drawn, rotors (`programs/air_checks.cap`) | 52 pass, including the length, span and height of all fifteen types, three helicopters, and NASA's hovering rotor (Caradonna and Tung, 1981). A spheroid's surface is measured to 1.5% and its volume to 0.7%. This check found the surface 19% too large before it was corrected |
+| Buildings: openings, sun, town, shared models, walking, rain (`programs/build_checks.cap`) | 47 pass. The sun is within 0.02 degrees of PyEphem at two places and dates |
+| Royal Exhibition Building against the Register's sizes, walked and rained on (`programs/vic_checks.cap`) | 7 pass: length and width to the millimetre, height to 180 mm |
+| Structure against known answers (`programs/experiments.cap`) | 4 pass |
 | Programs the compiler must refuse (`refused/`) | 8 of 8, each for the reason given |
 
 Only the native x86-64 route was used. The C back end was not run against it, nothing is proved in HOL, and the repository's full suite was not run. None of this is connected to CI.
