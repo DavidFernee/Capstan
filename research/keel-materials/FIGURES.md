@@ -2,7 +2,7 @@
 
 Printed by `programs/figures.cap`; `check.sh` fails if this file and the library differ. Do not edit it by hand.
 
-117 materials: 1170 figures published, 335 ASSUMED, 1027 MISSING.
+117 materials: 1194 figures published, 315 ASSUMED, 1023 MISSING.
 
 ## jarrah, timber
 
@@ -266,18 +266,18 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - dry, strength in tension: 400 MPa (350 to 450); Addis, table 1, properties of the principal alloys of iron, https://www.scribd.com/document/688997969/AddisD2 (seen in a search extract)
 - dry, yield stress: 235 MPa; CalcForge, steel grades to Eurocode 3, https://calcforge.com/blog/steel-design-property-tables (seen in a search extract), S235
 - dry, strength in compression: 400 MPa (350 to 450); Addis, table 1, properties of the principal alloys of iron, https://www.scribd.com/document/688997969/AddisD2 (seen in a search extract)
-- dry, strength in shear: 230.8 MPa; ASSUMED: 0.577 of the strength in tension, by von Mises's rule for ductile metals
+- dry, strength in shear: 280 MPa; MakeItFrom, hot rolled 1020 steel, 430 MPa in tension, https://www.makeitfrom.com/material-properties/Hot-Rolled-1020-Carbon-Steel (seen in a search extract)
 - dry, indentation hardness: 1176.798 MPa; ProleanTech, table of hardnesses, https://proleantech.com/?p=261044 (seen in a search extract), A36, Brinell 120
 - dry, fracture toughness: 61.5 MPa root m (41 to 82); ASSUMED: believed to be the figure in Cambridge University Engineering Department, Materials Data Book, which was not opened: to be checked
-- dry, stretch at breaking: 0.26 (ratio); ASSUMED: believed to be the figure in EN 1993-1-1, design of steel structures, which was not opened: to be checked
+- dry, stretch at breaking: 0.28 (ratio); MakeItFrom, hot rolled 1020 steel, 430 MPa in tension, https://www.makeitfrom.com/material-properties/Hot-Rolled-1020-Carbon-Steel (seen in a search extract)
 - dry, thermal expansion: 12 millionths per K; Eurocode Applied, steel to EN 1993-1-1 sections 3.2.1 and 3.2.6, https://cdn.eurocodeapplied.com/design/en1993/steel-design-properties (seen in a search extract)
-- dry, thermal conductivity: 54 W/m K; ASSUMED: believed to be the figure in EN 1993-1-1, design of steel structures, which was not opened: to be checked
+- dry, thermal conductivity: 52 W/m K; MakeItFrom, hot rolled 1020 steel, 430 MPa in tension, https://www.makeitfrom.com/material-properties/Hot-Rolled-1020-Carbon-Steel (seen in a search extract)
 - dry, specific heat: 500 J/kg K; TU Bergakademie Freiberg, Useful Numbers for Geotechnical Engineers, 2022, https://tu-freiberg.de/sites/default/files/2023-11/56%20Useful%20Numbers%20for%20Geotechnical%20Engineers%206.pdf, steel
 - dry, MISSING: strength in bending
 
 ## wrought iron, ductile
 
-- dry, density: 7700 kg/m3; ASSUMED: believed to be the figure in the ASM Metals Handbook, which was not opened: to be checked
+- dry, density: 7849 kg/m3; Tubing China, thermal properties of metals, https://tubingchina.com/Thermal-Properties-of-Metals-Conductivity-Thermal-Expansion-Specific-Heat.htm (seen in a search extract)
 - dry, stiffness: 187500 MPa (155000 to 220000); Addis, table 1, properties of the principal alloys of iron, https://www.scribd.com/document/688997969/AddisD2 (seen in a search extract)
 - dry, Poisson's ratio: 0.29 (ratio) (0.28 to 0.3); ModulusMetal, wrought iron, https://www.modulusmetal.com/wrought-iron-mechanical-properties/ (seen in a search extract)
 - dry, strength in tension: 358.5 MPa (308.6 to 408.4); Evaluation and repair of wrought iron and steel structures in Indiana, 786 old and new tests gathered, https://rosap.ntl.bts.gov/view/dot/90696/dot_90696_DS1.pdf (seen in a search extract), bars, one standard deviation either side
@@ -286,8 +286,8 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - dry, strength in shear: 206.8545 MPa; ASSUMED: 0.577 of the strength in tension, by von Mises's rule for ductile metals
 - dry, indentation hardness: 1113.0548 MPa (1049.3115 to 1176.798); ModulusMetal, wrought iron, https://www.modulusmetal.com/wrought-iron-mechanical-properties/ (seen in a search extract), Vickers 107 to 120
 - dry, stretch at breaking: 0.191 (ratio) (0.131 to 0.251); Evaluation and repair of wrought iron and steel structures in Indiana, 786 old and new tests gathered, https://rosap.ntl.bts.gov/view/dot/90696/dot_90696_DS1.pdf (seen in a search extract), bars, one standard deviation either side
-- dry, thermal expansion: 12 millionths per K; ASSUMED: believed to be the figure in the ASM Metals Handbook, which was not opened: to be checked
-- dry, thermal conductivity: 60 W/m K; ASSUMED: believed to be the figure in the ASM Metals Handbook, which was not opened: to be checked
+- dry, thermal expansion: 11.8 millionths per K; Misumi, thermal expansion of metals, https://us.misumi-ec.com/blog/thermal-expansion-coefficients/ (seen in a search extract)
+- dry, thermal conductivity: 59 W/m K; The Engineering ToolBox, thermal conductivity of metals, https://www.engineeringtoolbox.com/thermal-conductivity-metals-d_858.html (seen in a search extract)
 - dry, specific heat: 449 J/kg K; The Engineering ToolBox, specific heats, https://www.engineeringtoolbox.com/specific-heat-capacity-d_391.html and https://www.engineeringtoolbox.com/specific-heat-solids-d_154.html (seen in a search extract), iron
 - dry, MISSING: strength in bending, fracture toughness
 
@@ -317,7 +317,7 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - dry, indentation hardness: 735.4987 MPa; MetalTek, C90500 tin bronze, https://www.metaltek.com/alloy-browser/non-ferrous/gear-bronze/tin-bronze (seen in a search extract), Brinell 75
 - dry, stretch at breaking: 0.25 (ratio); MetalTek, C90500 tin bronze, https://www.metaltek.com/alloy-browser/non-ferrous/gear-bronze/tin-bronze (seen in a search extract), the least allowed
 - dry, thermal expansion: 18 millionths per K; MakeItFrom, C90900 tin bronze, close to gunmetal, https://makeitfrom.com/material-properties/UNS-C90900-Tin-Bronze (seen in a search extract)
-- dry, thermal conductivity: 75 W/m K; ASSUMED: believed to be the figure in the ASM Metals Handbook, which was not opened: to be checked
+- dry, thermal conductivity: 74.8 W/m K; Copper Development Association, C90500, https://alloys.copper.org/alloy/C90500 (seen in a search extract), 43.2 in the old units
 - dry, specific heat: 370 J/kg K; The Engineering ToolBox, specific heats, https://www.engineeringtoolbox.com/specific-heat-capacity-d_391.html and https://www.engineeringtoolbox.com/specific-heat-solids-d_154.html (seen in a search extract)
 - dry, MISSING: strength in compression, strength in bending, fracture toughness
 
@@ -363,7 +363,7 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - dry, indentation hardness: 47.5 MPa (30 to 65); AZoM, Lead, over 99.9% pure, https://www.azom.com/properties.aspx?ArticleID=613 (seen in a search extract)
 - dry, fracture toughness: 10 MPa root m (5 to 15); AZoM, Lead, over 99.9% pure, https://www.azom.com/properties.aspx?ArticleID=613 (seen in a search extract)
 - dry, stretch at breaking: 0.45 (ratio) (0.3 to 0.6); AZoM, Lead, over 99.9% pure, https://www.azom.com/properties.aspx?ArticleID=613 (seen in a search extract)
-- dry, thermal expansion: 29 millionths per K; ASSUMED: believed to be the figure in the ASM Metals Handbook, which was not opened: to be checked
+- dry, thermal expansion: 28.9 millionths per K; Misumi, thermal expansion of metals, https://us.misumi-ec.com/blog/thermal-expansion-coefficients/ (seen in a search extract)
 - dry, thermal conductivity: 35.3 W/m K; Goodfellow, lead, https://www.goodfellow.com/usa/material/metals/lead (seen in a search extract)
 - dry, specific heat: 129 J/kg K; The Engineering ToolBox, specific heats, https://www.engineeringtoolbox.com/specific-heat-capacity-d_391.html and https://www.engineeringtoolbox.com/specific-heat-solids-d_154.html (seen in a search extract)
 - dry, MISSING: strength in bending
@@ -426,18 +426,24 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 
 - dry, density: 2771 kg/m3; Kessler and Sligh, Physical properties and weathering characteristics of slate, US Bureau of Standards RP477, 1932, https://nvlpubs.nist.gov/nistpubs/jres/9/jresv9n3p377_A2b.pdf (its abstract: the average of 343 samples)
 - dry, stiffness: 93079 MPa; Kessler and Sligh, Physical properties and weathering characteristics of slate, US Bureau of Standards RP477, 1932, https://nvlpubs.nist.gov/nistpubs/jres/9/jresv9n3p377_A2b.pdf (its abstract: the average of 343 samples), 13,500,000 pounds a square inch, bent
+- dry, Poisson's ratio: 0.25 (ratio); Engineering Database, slate, https://engdatabase.com/materials/slate (seen in a search extract)
+- dry, strength in tension: 15 MPa; Engineering Database, slate, https://engdatabase.com/materials/slate (seen in a search extract)
+- dry, strength in compression: 150 MPa; Engineering Database, slate, https://engdatabase.com/materials/slate (seen in a search extract)
 - dry, strength in bending: 80.6687 MPa; Kessler and Sligh, Physical properties and weathering characteristics of slate, US Bureau of Standards RP477, 1932, https://nvlpubs.nist.gov/nistpubs/jres/9/jresv9n3p377_A2b.pdf (its abstract: the average of 343 samples)
 - dry, thermal expansion: 9 millionths per K (8 to 10); TU Bergakademie Freiberg, Useful Numbers for Geotechnical Engineers, 2022, https://tu-freiberg.de/sites/default/files/2023-11/56%20Useful%20Numbers%20for%20Geotechnical%20Engineers%206.pdf
 - dry, thermal conductivity: 1.5 W/m K (1 to 2); TU Bergakademie Freiberg, Useful Numbers for Geotechnical Engineers, 2022, https://tu-freiberg.de/sites/default/files/2023-11/56%20Useful%20Numbers%20for%20Geotechnical%20Engineers%206.pdf
-- dry, specific heat: 760 J/kg K; ASSUMED: a round figure in common use; no source was opened: to be checked
-- dry, MISSING: Poisson's ratio, strength in tension, strength in compression, strength in shear, indentation hardness, fracture toughness, stretch at breaking
+- dry, specific heat: 760 J/kg K; Engineering Database, slate, https://engdatabase.com/materials/slate (seen in a search extract)
+- dry, MISSING: strength in shear, indentation hardness, fracture toughness, stretch at breaking
 - wet, density: 2771 kg/m3; Kessler and Sligh, Physical properties and weathering characteristics of slate, US Bureau of Standards RP477, 1932, https://nvlpubs.nist.gov/nistpubs/jres/9/jresv9n3p377_A2b.pdf (its abstract: the average of 343 samples)
 - wet, stiffness: 93079 MPa; Kessler and Sligh, Physical properties and weathering characteristics of slate, US Bureau of Standards RP477, 1932, https://nvlpubs.nist.gov/nistpubs/jres/9/jresv9n3p377_A2b.pdf (its abstract: the average of 343 samples), 13,500,000 pounds a square inch, bent
+- wet, Poisson's ratio: 0.25 (ratio); Engineering Database, slate, https://engdatabase.com/materials/slate (seen in a search extract)
+- wet, strength in tension: 15 MPa; Engineering Database, slate, https://engdatabase.com/materials/slate (seen in a search extract)
+- wet, strength in compression: 150 MPa; Engineering Database, slate, https://engdatabase.com/materials/slate (seen in a search extract)
 - wet, strength in bending: 55.6614 MPa; Kessler and Sligh, Physical properties and weathering characteristics of slate, US Bureau of Standards RP477, 1932, https://nvlpubs.nist.gov/nistpubs/jres/9/jresv9n3p377_A2b.pdf (its abstract: the average of 343 samples), 0.69 of its strength dry
 - wet, thermal expansion: 9 millionths per K (8 to 10); TU Bergakademie Freiberg, Useful Numbers for Geotechnical Engineers, 2022, https://tu-freiberg.de/sites/default/files/2023-11/56%20Useful%20Numbers%20for%20Geotechnical%20Engineers%206.pdf
 - wet, thermal conductivity: 1.5 W/m K (1 to 2); TU Bergakademie Freiberg, Useful Numbers for Geotechnical Engineers, 2022, https://tu-freiberg.de/sites/default/files/2023-11/56%20Useful%20Numbers%20for%20Geotechnical%20Engineers%206.pdf
-- wet, specific heat: 760 J/kg K; ASSUMED: a round figure in common use; no source was opened: to be checked
-- wet, MISSING: Poisson's ratio, strength in tension, strength in compression, strength in shear, indentation hardness, fracture toughness, stretch at breaking
+- wet, specific heat: 760 J/kg K; Engineering Database, slate, https://engdatabase.com/materials/slate (seen in a search extract)
+- wet, MISSING: strength in shear, indentation hardness, fracture toughness, stretch at breaking
 
 ## brick, brittle
 
@@ -446,9 +452,9 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - dry, Poisson's ratio: 0.11 (ratio); ASSUMED: that of a stronger brick, 44.1 MPa: Strength Parameters of Clay Brick Walls, Materials 2021, https://www.ncbi.nlm.nih.gov/pmc/articles/PMC8585325/ (seen in a search extract)
 - dry, strength in tension: 0.845 MPa (0.39 to 1.3); ASSUMED: 3 to 10% of its crushing strength, as Ancient Clay Bricks: Manufacture and Properties finds of old bricks, https://www.researchgate.net/publication/258419313 (seen in a search extract)
 - dry, strength in compression: 13 MPa; Bompa and Elghazouli 2020, https://doi.org/10.1617/s11527-020-01493-w, a solid fired-clay facing brick (its first part was read, not its results), its nominal class: a soft brick
-- dry, strength in bending: 3.2 MPa; ASSUMED: that of a stronger brick, 44.1 MPa: Strength Parameters of Clay Brick Walls, Materials 2021, https://www.ncbi.nlm.nih.gov/pmc/articles/PMC8585325/ (seen in a search extract)
+- dry, strength in bending: 1.1 MPa (0.5 to 1.7); ASSUMED: 1.29 times its strength in tension, the average found for fired clay brick by a statistical study, https://www.sciencedirect.com/science/article/pii/S0950061823012916 (seen in a search extract)
 - dry, indentation hardness: 39 MPa; ASSUMED: three times the crushing strength: Tabor's rule for metals, doubtful for a porous brittle material
-- dry, fracture toughness: 1 MPa root m; ASSUMED: believed to be the figure in Cambridge University Engineering Department, Materials Data Book, which was not opened: to be checked
+- dry, fracture toughness: 0.6 MPa root m (0.41 to 0.79); ASSUMED: its stiffness times the energy that cracks it, square root: 60 to 130 N/m for brick of 1.5 to 3.5 MPa in tension (van der Pluijm 1992, in Lourenco 1996, https://www.scribd.com/document/1014873379/1996-Lourenco , seen in a search extract), taken down to this one's 0.4 to 1.3 in proportion
 - dry, thermal expansion: 7.2 millionths per K; Brick Industry Association, Technical Note 3A, brickwork, https://www.gobrick.com/media/file/TN_3A_Brick_Masonry_Material_Properties.pdf (seen in a search extract)
 - dry, thermal conductivity: 0.7 W/m K; ASSUMED: believed to be the figure in Cambridge University Engineering Department, Materials Data Book, which was not opened: to be checked
 - dry, specific heat: 840 J/kg K; The Engineering ToolBox, specific heats, https://www.engineeringtoolbox.com/specific-heat-capacity-d_391.html and https://www.engineeringtoolbox.com/specific-heat-solids-d_154.html (seen in a search extract)
@@ -502,32 +508,32 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - dry, density: 2500 kg/m3; Pilkington, Properties of soda-lime silica float glass, ATS-129, https://www.pilkington.com/-/media/pilkington/site-content/usa/window-manufacturers/technical-bulletins/ats-129---properties-of-soda-lime-silica-float-glass.pdf (seen in a search extract)
 - dry, stiffness: 72000 MPa; Pilkington, Properties of soda-lime silica float glass, ATS-129, https://www.pilkington.com/-/media/pilkington/site-content/usa/window-manufacturers/technical-bulletins/ats-129---properties-of-soda-lime-silica-float-glass.pdf (seen in a search extract)
 - dry, Poisson's ratio: 0.22 (ratio); Pilkington, Properties of soda-lime silica float glass, ATS-129, https://www.pilkington.com/-/media/pilkington/site-content/usa/window-manufacturers/technical-bulletins/ats-129---properties-of-soda-lime-silica-float-glass.pdf (seen in a search extract)
-- dry, strength in tension: 45 MPa; ASSUMED: believed to be the figure in EN 572-1, soda lime silicate glass, which was not opened: to be checked
+- dry, strength in tension: 41 MPa; MakeItFrom, annealed soda-lime glass, https://www.makeitfrom.com/material-properties/Annealed-Soda-Lime-Glass (seen in a search extract)
 - dry, strength in compression: 1000 MPa; TU Bergakademie Freiberg, Useful Numbers for Geotechnical Engineers, 2022, https://tu-freiberg.de/sites/default/files/2023-11/56%20Useful%20Numbers%20for%20Geotechnical%20Engineers%206.pdf, about
 - dry, strength in bending: 45 MPa; UQG Optics, data sheet on float glass to EN 572-1, https://uqgoptics.com/wp-content/uploads/2019/06/Whitefloat-Low-Iron.pdf (seen in a search extract), characteristic strength; Pilkington gives 41 as the average of weathered cut edges
 - dry, indentation hardness: 6000 MPa; UQG Optics, data sheet on float glass to EN 572-1, https://uqgoptics.com/wp-content/uploads/2019/06/Whitefloat-Low-Iron.pdf (seen in a search extract), Knoop
-- dry, fracture toughness: 0.75 MPa root m; ASSUMED: believed to be the figure in EN 572-1, soda lime silicate glass, which was not opened: to be checked
+- dry, fracture toughness: 0.75 MPa root m; MakeItFrom, annealed soda-lime glass, https://www.makeitfrom.com/material-properties/Annealed-Soda-Lime-Glass (seen in a search extract)
 - dry, thermal expansion: 8.3 millionths per K; National Glass Association, FM05-12, 2023, https://www.glass.org/sites/default/files/2023-07/FM05-12_2023_Physical_Mechanical_Properties_Typical_Soda_Lime_Float_Glass.pdf (seen in a search extract)
 - dry, thermal conductivity: 0.937 W/m K; Pilkington, Properties of soda-lime silica float glass, ATS-129, https://www.pilkington.com/-/media/pilkington/site-content/usa/window-manufacturers/technical-bulletins/ats-129---properties-of-soda-lime-silica-float-glass.pdf (seen in a search extract)
-- dry, specific heat: 840 J/kg K; ASSUMED: a round figure in common use; no source was opened: to be checked
+- dry, specific heat: 800 J/kg K; MakeItFrom, annealed soda-lime glass, https://www.makeitfrom.com/material-properties/Annealed-Soda-Lime-Glass (seen in a search extract)
 - dry, MISSING: strength in shear, stretch at breaking
 
 ## rubber, rubber
 
-- dry, density: 930 kg/m3; ASSUMED: believed to be the figure in Cambridge University Engineering Department, Materials Data Book, natural rubber, which was not opened: to be checked
+- dry, density: 970 kg/m3; ScienceDirect, Rubber Material, table for gum rubber, https://www.sciencedirect.com/topics/materials-science/rubber-material (seen in a search extract)
 - dry, stiffness: 1.9 MPa; Lindley, Engineering Design with Natural Rubber, 1978, soft gum rubber, https://www.scribd.com/document/521980285/ (seen in a search extract)
-- dry, Poisson's ratio: 0.499 (ratio); ASSUMED: believed to be the figure in Cambridge University Engineering Department, Materials Data Book, natural rubber, which was not opened: to be checked
+- dry, Poisson's ratio: 0.4997 (ratio); ScienceDirect, Rubber Material, table for gum rubber, https://www.sciencedirect.com/topics/materials-science/rubber-material (seen in a search extract)
 - dry, strength in tension: 21.6 MPa; Scientific Reports 6, 22810, 2016, table 2, natural rubber, https://pmc.ncbi.nlm.nih.gov/articles/PMC4780003/table/t2 (seen in a search extract)
 - dry, fracture toughness: 0.2 MPa root m (0.15 to 0.25); ASSUMED: believed to be the figure in Cambridge University Engineering Department, Materials Data Book, natural rubber, which was not opened: to be checked
 - dry, stretch at breaking: 7.11 (ratio); Scientific Reports 6, 22810, 2016, table 2, natural rubber, https://pmc.ncbi.nlm.nih.gov/articles/PMC4780003/table/t2 (seen in a search extract)
-- dry, thermal conductivity: 0.12 W/m K; ASSUMED: believed to be the figure in Cambridge University Engineering Department, Materials Data Book, natural rubber, which was not opened: to be checked
+- dry, thermal conductivity: 0.15 W/m K; ScienceDirect, Rubber Material, table for gum rubber, https://www.sciencedirect.com/topics/materials-science/rubber-material (seen in a search extract)
 - dry, specific heat: 1250 J/kg K; The Engineering ToolBox, specific heats, https://www.engineeringtoolbox.com/specific-heat-capacity-d_391.html and https://www.engineeringtoolbox.com/specific-heat-solids-d_154.html (seen in a search extract), India rubber; the second table gives 1,130 to 4,100
 - dry, MISSING: strength in compression, strength in shear, strength in bending, indentation hardness, thermal expansion
 
 ## leather, fibre
 
-- dry, density: 930 kg/m3 (810 to 1050); ASSUMED: believed to be the figure in Cambridge University Engineering Department, Materials Data Book, which was not opened: to be checked
-- dry, stiffness: 300 MPa (100 to 500); ASSUMED: believed to be the figure in Cambridge University Engineering Department, Materials Data Book, which was not opened: to be checked
+- dry, density: 1000 kg/m3 (940 to 1060); Mechanical behaviour of natural cow leather in tension, Acta Mechanica Solida Sinica 22(1), 2009, vegetable tanned, https://pubs-en.cstam.org.cn/data/article/amss/preview/pdf/gtlxxb-e200901004.pdf (seen in a search extract)
+- dry, stiffness: 97 MPa (94 to 100); Mechanical behaviour of natural cow leather in tension, Acta Mechanica Solida Sinica 22(1), 2009, vegetable tanned, https://pubs-en.cstam.org.cn/data/article/amss/preview/pdf/gtlxxb-e200901004.pdf (seen in a search extract), across and along
 - dry, strength in tension: 20.77 MPa (16.58 to 24.96); Balancing Color Stability and Mechanical Performance in Sole Leather, 2026, table 3, cattle hide 2.0 to 2.4 mm thick in ten vegetable tannages, https://pmc.ncbi.nlm.nih.gov/articles/PMC13628627/
 - dry, fracture toughness: 4 MPa root m (3 to 5); ASSUMED: believed to be the figure in Cambridge University Engineering Department, Materials Data Book, which was not opened: to be checked
 - dry, stretch at breaking: 0.2911 (ratio) (0.2398 to 0.3425); Balancing Color Stability and Mechanical Performance in Sole Leather, 2026, table 3, cattle hide 2.0 to 2.4 mm thick in ten vegetable tannages, https://pmc.ncbi.nlm.nih.gov/articles/PMC13628627/
@@ -559,10 +565,11 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 
 ## wool, fibre
 
-- dry, density: 1310 kg/m3; ASSUMED: believed to be the figure in Morton and Hearle, Physical Properties of Textile Fibres, which was not opened: to be checked; the fibre, not cloth
-- dry, strength in tension: 160 MPa (120 to 200); ASSUMED: believed to be the figure in Morton and Hearle, Physical Properties of Textile Fibres, which was not opened: to be checked; the fibre, not cloth
-- dry, stretch at breaking: 0.3 (ratio) (0.25 to 0.35); ASSUMED: believed to be the figure in Morton and Hearle, Physical Properties of Textile Fibres, which was not opened: to be checked; the fibre, not cloth
-- dry, MISSING: stiffness, Poisson's ratio, strength in shear, indentation hardness, fracture toughness, thermal expansion, thermal conductivity, specific heat
+- dry, density: 1310 kg/m3; Fabric Atlas, wool, https://www.fabricatlas.com/fibers/wool (seen in a search extract)
+- dry, stiffness: 2850 MPa (2300 to 3400); Green Composites Based on Animal Fiber, 2023, table 1, https://pmc.ncbi.nlm.nih.gov/articles/PMC9919996/ (seen in a search extract)
+- dry, strength in tension: 147 MPa (120 to 174); Green Composites Based on Animal Fiber, 2023, table 1, https://pmc.ncbi.nlm.nih.gov/articles/PMC9919996/ (seen in a search extract)
+- dry, stretch at breaking: 0.3 (ratio) (0.25 to 0.35); Green Composites Based on Animal Fiber, 2023, table 1, https://pmc.ncbi.nlm.nih.gov/articles/PMC9919996/ (seen in a search extract)
+- dry, MISSING: Poisson's ratio, strength in shear, indentation hardness, fracture toughness, thermal expansion, thermal conductivity, specific heat
 
 ## sand, ground
 
