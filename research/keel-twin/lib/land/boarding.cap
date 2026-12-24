@@ -1,6 +1,7 @@
 // Keel library: land/boarding. Somebody opens the door, climbs up, sits down and shuts it after them; or the other way about.
 //   Boarding b=hawkei_driver(parked,country,who);   Posed q=b.at_time(t);        t in hundredths of a second, 0 to b.long_
 //   q.door is how far the door stands open; q.lay(soup) draws the person.
+// door_a, door_b: the ends of the shut door, to measure how near it comes; lintel: the top edge that a head has to pass under; shuts: whether it is closed again.
 // Nothing is carried along by hand: a palm is sent to the handle wherever the door has taken it, a foot to a step, and #1219's solver finds the rest.
 export const int FREE=0;export const int DOOR=1;export const int HANGS=2;export const int EARTH=3;                // where a key's place is measured: on the vehicle, on the shut door, from the chest, along the ground
 export const int PALM=88;                                                          // from the wrist to the middle of the palm, mm
@@ -14,7 +15,7 @@ export struct Dial { List<int> l;                                               
 export struct Posed { Posture p;P3 at_;int turned;int door;List<int> j;P3 palm_l;P3 palm_r;P3 want_l;P3 want_r;bool grips_l;bool grips_r;P3 hip;P3 head;P3 foot_l;P3 foot_r;bool down_l;bool down_r;
     P3 out_(P3 q){int c=m_cos(self.turned&4095);int s=m_sin(self.turned&4095);return p_add(self.at_,(q.x*c-q.z*s)/16384,q.y,(q.x*s+q.z*c)/16384);}
 }
-export struct Boarding { Footing v;Flap f;Country g;Person who;Soup flesh;P3 at_;int long_;Track hip;Track chest;Track left;Track right;Track foot_l;Track foot_r;Dial turned;Dial door;Dial look;Dial nod;
+export struct Boarding { string into;Footing v;Flap f;P3 door_a;P3 door_b;P3 lintel;bool shuts;Country g;Person who;Soup flesh;P3 at_;int long_;Track hip;Track chest;Track left;Track right;Track foot_l;Track foot_r;Dial turned;Dial door;Dial look;Dial nod;
     P3 local_(P3 w,int turned){int c=m_cos(turned&4095);int s=m_sin(turned&4095);P3 d=p_sub(w,self.at_);return p3((d.x*c+d.z*s)/16384,d.y,(d.z*c-d.x*s)/16384);}
     P3 place(Mark m,int door,P3 chest,int turned){
         if(m.on==DOOR){return self.v.placed(self.f.swung(m.p,door));}if(m.on==EARTH){int x=m.p.x-self.v.half;return p3(x,self.g.height(x,m.p.z)+m.p.y,m.p.z);}
