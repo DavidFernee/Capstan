@@ -21,7 +21,15 @@ export struct Nature { string name;int nerve;int fire;int temper;int wonder;int 
     // The last time, up to now, that it moved this foot. Most of the time it moves one or none.
     int stepped(int k,int f){for(int i=0;i<60;i+=1){if(dice(self.seed+(k-i)*11,40+f)<290){return k-i;}}return 0;}
     int wide_(int k,int f){return (dice(self.seed+k*7,20+f)-400)*34/1023;}
-    Manner now(int mms,int ms){
+    // What it is doing at a moment, and what its muscles do to bring that about. A horse's own movements are laid down by the clock, so what its head will be
+    // doing a seventh of a second from now is known; the muscles that will do it are already pulling. A neck coming up is hauled up by the muscles along its
+    // top, hardest as it starts; hung down to graze it lies in its ligament and they are slack; and to look round, the side it bends to draws in. Supposed.
+    Manner now(int mms,int ms){Manner m=self.moved_(mms,ms);if(mms<300){self.hauled_(m,self.moved_(mms,m_max(ms-380,0)),self.moved_(mms,ms+20),self.moved_(mms,ms+420));}return m;}
+    void hauled_(Manner m,Manner was,Manner is_,Manner next){int a=was.carried();int b=is_.carried();int c=next.carried();int go=c-b;int push=c-b-b+a;               // 65536ths of a turn, in two fifths of a second
+        int hold=(1000-is_.graze)*170/1000;m.crest=m_clamp(hold+m_max(go,0)*27/100+m_max(push,0)*45/100+m_max(-go,0)*7/100,0,1000);m.throat=m_clamp(m_max(-go,0)*20/100+m_max(-push,0)*28/100,0,1000)*(1000-is_.graze*6/10)/1000;
+        m.draw=m_clamp((next.turn-is_.turn)*27/100+next.turn*8/100,-1000,1000);
+        for(int f=0;f<4;f+=1){int up=m_max(next.pick[f],is_.pick[f])*1000/45;int e=0;if(f>1&&m.rested==f-1){e=m_abs(next.eased-is_.eased)*22/10;}m.work[f]=m.work[f]*0+m_clamp(m_max(up,e)+m.crest*30/100,0,1000);}}
+    Manner moved_(int mms,int ms){
         Manner m=calm();bool still=mms<300;bool fast=mms>5000;int up=(self.nerve+self.fire)/2;
         // Ears. Each finds its own business; both together when something matters.
         int look=self.spell(1,ms,5200,3600,300+self.wonder*6/10);int cross=self.spell(2,ms,9000,2400,m_max(self.temper-250,0)*13/10);
@@ -32,10 +40,10 @@ export struct Nature { string name;int nerve;int fire;int temper;int wonder;int 
         if(fast){look=look/3;}int flat_=cross*(400+self.temper*6/10)/1000;m.near_ear+=(1000-m.near_ear)*flat_/1000;m.off_ear+=(1000-m.off_ear)*flat_/1000;m.cross=flat_;
         // Head and neck: where it looks, and how high it carries itself.
         int far=11;if(still){far=30;}if(fast){far=8;}
-        m.turn=(self.side(1,ms,5200)*look/1000*far/1000+self.sway(8,ms,7100)*(2+self.wonder*4/1000)/1000)*182;m.tilt=self.side(6,ms,4100)*self.spell(6,ms,4100,1800,self.wonder/2)/1000*7*182/1000;
+        m.turn=self.side(1,ms,5200)*look/1000*far*182/1000+self.sway(8,ms,7100)*(2000+self.wonder*4)/1000*182/1000;m.tilt=self.side(6,ms,4100)*self.spell(6,ms,4100,1800,self.wonder/2)/1000*7*182/1000;
         int toss=0;if(self.fire+self.nerve>900){toss=self.spell(7,ms,6100,900,(self.fire+self.nerve)/3);}int nod=toss*m_sin((ms%450)*4096/450)/16384;
-        int lift=(up-450)*11/1000+look*(self.nerve+400)/1000*6/1000;if(still){lift+=-(self.ease-300)*46/1000;}if(fast){lift=(self.nerve-400)*14/1000-(self.fire-400)*6/1000;}
-        m.neck=lift*182+nod*5*182/1000+self.sway(9,ms,4300)*150/1000;m.nose=-(self.fire-450)*9*182/1000+nod*9*182/1000+flat_*8*182/1000+m.neck/2;if(fast){m.nose+=(self.temper-300)*9*182/1000;}
+        int lift=(up-450)*11*182/1000+look*(self.nerve+400)/1000*6*182/1000;if(still){lift+=-(self.ease-300)*46*182/1000;}if(fast){lift=(self.nerve-400)*14*182/1000-(self.fire-400)*6*182/1000;}
+        m.neck=lift+nod*5*182/1000+self.sway(9,ms,4300)*150/1000;m.nose=-(self.fire-450)*9*182/1000+nod*9*182/1000+flat_*8*182/1000+m.neck/2;if(fast){m.nose+=(self.temper-300)*9*182/1000;}
         // Eyes blink; a dozing horse's lids hang.
         m.lid=m_max(self.spell(10,ms,3100+self.ease*2,340,900),0);if(still){m.lid=m_max(m.lid,(self.ease-600)*24/10*(1000-look)/1000);}m.white=m_clamp((self.nerve-600)*2+flat_*6/10,0,1000);
         // Nostrils and ribs: 12 breaths a minute at rest; at the gallop, one to a stride, which the skeleton sees to.
@@ -49,7 +57,8 @@ export struct Nature { string name;int nerve;int fire;int temper;int wonder;int 
                 // the hoof is picked up, carried across, and set down: it does not move along the ground
                 int go=m_clamp((into-(dice(self.seed+k,60+f)*3+f*900))*1000/900,0,1000);int over=m_clamp((go-300)*5/2,0,1000);over=over*over/1000*(3000-2*over)/1000;m.step[f]=m.step[f]+(self.stood_(was,f)-self.stood_(is_,f))*(1000-over)/1000;m.apart[f]=m.apart[f]+(self.wide_(was,f)-self.wide_(is_,f))*(1000-over)/1000;int hop=m_clamp(m_min(go,1000-go)*5,0,1000);m.pick[f]=m.pick[f]+hop*hop/1000*(3000-2*hop)/1000*45/1000;}
             m.sway_x=self.sway(31,ms,13700)*6/1000+self.sway(32,ms,8100)*3/1000;m.sway_z=self.sway(33,ms,15300)*7/1000+self.sway(34,ms,7900)*3/1000;
-            m.graze=self.grazing(ms);if(m.graze>0){ // head down, it crops: the muzzle works, the ears lie easy, and it looks nowhere in particular
+            m.graze=self.grazing(ms);m.sway_x-=m.graze*16/1000;                 // the weight goes forward with the head
+           if(m.graze>0){ // head down, it crops: the muzzle works, the ears lie easy, and it looks nowhere in particular
                 m.turn=m.turn*(1000-m.graze)/1000+self.sway(36,ms,5300)*7*182/1000*m.graze/1000;m.nose+=self.sway(37,ms,810)*2*182/1000*m.graze/1000;m.neck+=self.sway(38,ms,3100)*2*182/1000*m.graze/1000;m.eased=m.eased*m_clamp(1000-m.graze*4,0,1000)/1000;}}
         // Every horse has a trick of its own, and does it when it feels like it.
         if(still&&self.habit>0){int every=self.takes()*2+5200+self.ease*3;int t=ms+self.seed*1511;int into=t%every-800;if(into>=0&&into<self.takes()&&dice(self.seed+5,t/every)<760&&self.grazing(ms-into)==0&&self.grazing(ms-into+self.takes())==0){self.perform(m,into);}}
@@ -77,7 +86,11 @@ export struct Nature { string name;int nerve;int fire;int temper;int wonder;int 
         m.neck+=neck*182/10;m.nose+=nose*182/10;m.turn+=turn*182/10;m.tilt+=tilt*182/10;}
 }
 // How a horse is holding itself. Ears: 0 pricked, 330 loose to the side, 660 back to its rider, 1000 flat. Angles in 65536ths of a turn.
-export struct Manner { int near_ear;int off_ear;int turn;int tilt;int neck;int nose;int lid;int white;int flare;int breath;int carry;int tail;int lip;int rested;int cross;int shake;int eased;int graze;int sway_x;int sway_z;List<int> step;List<int> apart;List<int> pick; }     // eased: how far the rested leg has come to rest; step, apart, pick: each foot forward, out and up, mm
-export Manner calm(){return new Manner{near_ear:60,off_ear:120,turn:0,tilt:0,neck:0,nose:0,lid:0,white:0,flare:120,breath:0,carry:0,tail:0,lip:0,rested:0,cross:0,shake:0,eased:1000,graze:0,sway_x:0,sway_z:0,step:new List<int>(4,0),apart:new List<int>(4,0),pick:new List<int>(4,0)};}
+export struct Manner { int near_ear;int off_ear;int turn;int tilt;int neck;int nose;int lid;int white;int flare;int breath;int carry;int tail;int lip;int rested;int cross;int shake;int eased;int graze;int sway_x;int sway_z;List<int> step;List<int> apart;List<int> pick;int crest;int throat;int draw;List<int> work;
+    // How high the neck is carried, before the pace has its say.
+    int carried(){int n=deg(52)+self.neck;return n+(GRAZING-n)*self.graze/1000;}
+}     // crest, throat: how hard the muscles over and under the neck pull, 0 to 1000; draw: and to which side, near (+) or off (-); work: each leg's; eased: how far the rested leg has come to rest; step, apart, pick: each foot forward, out and up, mm
+export const int GRAZING=-10923;                  // where the neck points when the lips are at the grass: 60 degrees down
+export Manner calm(){return new Manner{near_ear:60,off_ear:120,turn:0,tilt:0,neck:0,nose:0,lid:0,white:0,flare:120,breath:0,carry:0,tail:0,lip:0,rested:0,cross:0,shake:0,eased:1000,graze:0,sway_x:0,sway_z:0,step:new List<int>(4,0),apart:new List<int>(4,0),pick:new List<int>(4,0),crest:0,throat:0,draw:0,work:new List<int>(4,0)};}
 export Nature nature(string name,int nerve,int fire,int temper,int wonder,int ease,int heart,int seed){return new Nature{name:name,nerve:nerve,fire:fire,temper:temper,wonder:wonder,ease:ease,heart:heart,seed:seed,habit:0};}
 export Nature plain_nature(int seed){return nature("",400,400,250,400,400,500,seed);}
