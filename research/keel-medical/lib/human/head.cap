@@ -11,24 +11,46 @@ export Measured usual_head(){return new Measured{length:1990,breadth:1540,cheeks
 export struct Features { int brow_up;int brow_thick;int open;int hood;int bridge;int tip;int cheeks;int lips; }   // open: the eyes; hood: how far the fold of the upper lid hangs, 0 for none
 export Features usual_features(){return new Features{brow_up:0,brow_thick:100,open:100,hood:25,bridge:100,tip:100,cheeks:100,lips:100};}
 export const int HEAD=1;export const int EYE_LEFT=2;export const int EYE_RIGHT=3;export const int SHIRT=4;
-const int EYE_IN=-715;                                                        // the middle of the eyeball, from the ear holes
-export Solid head_skin(Measured m,Features f){
+// The middle of the eyeball, from the ear holes. In a modern skull the eye sits well forward, its front nearly level with
+// the brow: set it deep, under a heavy bar of bone, and the face reads as an older kind of human than it is meant to be.
+const int EYE_IN=-778;
+export Solid head_skin(Measured m,Features f){return head_moved(m,f,rest_());}
+// The same head with its muscles doing something. See human/expression.
+export Solid head_moved(Measured m,Features f,Expression e){
     Solid s=solid(HEAD,SKIN_);int half=m.breadth/2;int long_=m.length/2;int ck=m.cheeks/2;int jw=m.jaw/2;int drop=m.face-60;int ez=m.pupils/2;int nz=m.nose_wide/2;int lz=m.lips/2;
     int my=-690*(m.face-60)/1160;                                             // a longer face carries its nose and mouth lower
+    // What the muscles move, in tenths of a millimetre. The pulls are 1024ths; see human/expression.
+    int bu=(pull_(e,BROWS)*78-pull_(e,KNIT)*34)/1024;                         // the brows, lifted by frontalis, drawn down by corrugator
+    int kn=pull_(e,KNIT)*52/1024;                                             // and drawn together at their inner ends
+    int gr=pull_(e,GRIEF)*46/1024;                                            // which frontalis lifts, where they meet
+    int sq=fx_clamp(1024-pull_(e,SQUINT)*88/100+pull_(e,WIDEN)*26/100,120,1500);  // how much of the eye is left open
+    int pz=fx_clamp(1024-pull_(e,PURSE)*34/100-pull_(e,TIGHT)*16/100,600,1024);int px=pull_(e,PURSE)*26/1024;
+    int tl=fx_clamp(100-pull_(e,TIGHT)*34/1024,55,100);                       // the lips, rolled in and pressed
+    int jd=pull_(e,JAW)*230/1024;                                             // how far the jaw drops
+    int cl=pull_(e,CLENCH)*46/1024;                                           // the masseter, standing out at the corner of the jaw
+    lz=lz*pz/1024;
     // The braincase, the forehead and the back of the head.
     s.egg(spot(-long_+960,400,0),spot(long_-15,780,half),10);
-    s.egg(spot(-450,330,0),spot(545,600,590),300);
-    s.egg(spot(330,180,0),spot(610,600,640),300);
+    s.egg(spot(-480,355,0),spot(555,615,592),300);
+    // Frontalis does not lift a bony ridge, it lifts the skin of the forehead, which is what makes the brows read from
+    // the front of the face rather than only at their outer ends. The lift fades off upwards, so the lower forehead
+    // moves with the brows and the hairline barely at all. The grief muscles carry it too: they are the medial part of
+    // the same sheet, and the forehead here is one piece, so the whole of it rises where only the middle should. The
+    // obliqueness of the brow itself is still right, since gr lifts the inner end of the ridge and a third of the
+    // middle and none of the outer; what this cannot yet do is drop the outer end as a real grieving brow does.
+    s.egg(spot(-800,350+(bu+gr)*6/10,0),spot(205,330,440),280);
+    s.egg(spot(300,205,0),spot(578,608,628),300);                           // a round back to the head, not a long low bun
     // The middle of the face, the cheekbones, and the jaw from its corner to the chin.
     s.egg(spot(-310,-420,0),spot(575,720,ck-140),260);
     for(int i=1;i>=-1;i-=2){
+        int sm=pull_(e,SMILE);if(i<0){sm=pull_(e,SMILE+1);}
         s.limb(spot(-640,-270,(ck-190)*i),130,spot(-180,-120,(ck-95)*i),85,220);
-        s.limb(spot(-60,-250,(jw+20)*i),150,spot(-130,-760,(jw-150)*i),145,220);
-        s.limb(spot(-130,-760,(jw-150)*i),145,spot(-480,-drop+185,(jw-265)*i),128,240);s.limb(spot(-480,-drop+185,(jw-265)*i),128,spot(-735,-drop+125,105*i),118,240);
-        s.egg(spot(-545,-560,330*i),spot(270,330,200*f.cheeks/100),260);
-        s.egg(spot(-330,-590,(ck+jw)/2*i-185*i),spot(290,300,110*f.cheeks/100),300);                    // the flesh of the cheek
+        s.limb(spot(-60,-250,(jw+20)*i),150+cl,spot(-130,-760,(jw-150)*i),145+cl*3/4,220);   // the masseter stands out here when the jaw is clenched
+        s.limb(spot(-130,-760-jd/3,(jw-150)*i),145,spot(-480,-drop+185-jd*4/5,(jw-265)*i),128,240);s.limb(spot(-480,-drop+185-jd*4/5,(jw-265)*i),128,spot(-735,-drop+125-jd,105*i),118,240);
+        s.egg(spot(-545,-560+fx_max(sm,0)*54/1024,330*i),spot(270,330+fx_max(sm,0)*30/1024,200*f.cheeks/100),260);
+        s.egg(spot(-330,-590+fx_max(sm,0)*62/1024,(ck+jw)/2*i-185*i),spot(290,300+fx_max(sm,0)*26/1024,110*f.cheeks/100),300);                    // the flesh of the cheek
     }
-    s.egg(spot(-752,-drop+165,0),spot(138,165,175),220);                     // the chin tapers: its own width is a third of the jaw's
+    s.egg(spot(-752,-drop+165-jd,0),spot(138,165,175),220);                     // the chin tapers: its own width is a third of the jaw's
     // The mouth stands on the arch of the teeth.
     s.egg(spot(-680,my+40,0),spot(262,290,330),200);
     // The neck, the two muscles that turn the head, and the voice box.
@@ -37,7 +59,9 @@ export Solid head_skin(Measured m,Features f){
     s.egg(spot(-330,-1370,0),spot(110,170,130),180);
     // The brows, then the sockets under them.
     for(int i=1;i>=-1;i-=2){
-        s.limb(spot(-905,170+f.brow_up/2,110*i),70,spot(-850,195+f.brow_up/2,360*i),62,130);s.limb(spot(-850,195+f.brow_up/2,360*i),62,spot(-690,120+f.brow_up/2,560*i),70,130);
+        // Two arched ridges with a hollow between them, not one bar across the brows.
+        s.limb(spot(-878,168+f.brow_up/2+bu+gr-kn/2,(135-kn/3)*i),48*f.brow_thick/100,spot(-848,198+f.brow_up/2+bu*11/10+gr/3,360*i),44*f.brow_thick/100,120);
+        s.limb(spot(-848,198+f.brow_up/2+bu*11/10+gr/3,360*i),44*f.brow_thick/100,spot(-700,120+f.brow_up/2+bu*9/10,555*i),50*f.brow_thick/100,120);
     }
     s.hollow();for(int i=1;i>=-1;i-=2){s.egg(spot(-960,-15,(ez+10)*i),spot(175,125,190),150);s.egg(spot(-900,-10,170*i),spot(110,130,75),120);}
     // The nose.
@@ -48,7 +72,8 @@ export Solid head_skin(Measured m,Features f){
     s.egg(spot(tip+88,down,0),spot(92,84*f.tip/100,98*f.tip/100),50);
     for(int i=1;i>=-1;i-=2){
         s.egg(spot(tip+118,down+2,48*i),spot(72,72,60),45);
-        s.turned_egg(spot(-968,down-62,(nz-62)*i),spot(112,80,56),180*i,150,0,42);
+        int sw=pull_(e,SNEER);if(i<0){sw=pull_(e,SNEER+1);}
+        s.turned_egg(spot(-968,down-62+sw*52/1024,(nz-62)*i),spot(112,80,56),180*i,150,0,42);
     }
     s.limb(spot(tip+110,down-62,0),36,spot(-945,down-118,0),46,60);
     // Lids drawn over the eyes.
@@ -57,14 +82,17 @@ export Solid head_skin(Measured m,Features f){
     // The lips: a bow above, a fuller curve below.
     int lx=-930;
     for(int i=1;i>=-1;i-=2){
-        s.limb(spot(lx+4,my+50,34*i),42*f.lips/100,spot(lx+36,my+38,150*i),34*f.lips/100,46);s.limb(spot(lx+36,my+38,150*i),34*f.lips/100,spot(lx+78,my+3,(lz+2)*i),24,46);
-        s.limb(spot(lx+12,my-46,0),50*f.lips/100,spot(lx+44,my-42,140*i),44*f.lips/100,50);s.limb(spot(lx+44,my-42,140*i),44*f.lips/100,spot(lx+80,my-6,(lz+2)*i),24,46);
+        int sm=pull_(e,SMILE);if(i<0){sm=pull_(e,SMILE+1);}
+        int sn=pull_(e,SNEER);if(i<0){sn=pull_(e,SNEER+1);}
+        sn=sn*70/1024;int cy=sm*118/1024;int cz=fx_max(sm,0)*76/1024;int lp=f.lips*tl/100;
+        s.limb(spot(lx+4-px,my+50+sn,34*i),42*lp/100,spot(lx+36-px*3/4,my+38+sn,150*i),34*lp/100,46);s.limb(spot(lx+36-px*3/4,my+38+sn,150*i),34*lp/100,spot(lx+78,my+3+cy,(lz+2)*i+cz*i),24,46);
+        s.limb(spot(lx+12-px,my-46-jd*3/4,0),50*lp/100,spot(lx+44-px*3/4,my-42-jd*2/3,140*i),44*lp/100,50);s.limb(spot(lx+44-px*3/4,my-42-jd*2/3,140*i),44*lp/100,spot(lx+80,my-6+cy,(lz+2)*i+cz*i),24,46);
         s.limb(spot(-935,down-170,36*i),18,spot(-945,my+85,42*i),20,45);       // the ridges of the groove above the lip
     }
     // Ears.
     for(int i=1;i>=-1;i-=2){
-        int e=(half+30)*i;
-        s.turned_egg(spot(60,-40,e),spot(150,285,30),-300*i,120,0,60);
+        int ex=(half+30)*i;
+        s.turned_egg(spot(60,-40,ex),spot(150,285,30),-300*i,120,0,60);
         s.run_(way6(spot(-70,-10,(half-30)*i),spot(-60,150,(half+20)*i),spot(50,265,(half+60)*i),spot(170,190,(half+120)*i),spot(170,0,(half+130)*i),spot(80,-200,(half+70)*i)),26,30,26);
         s.run_(way4(spot(30,190,(half+70)*i),spot(105,80,(half+100)*i),spot(95,-90,(half+85)*i),spot(10,-185,(half+45)*i)),20,24,30);
         s.egg(spot(-5,-280,(half+10)*i),spot(75,95,40),40);
@@ -73,16 +101,21 @@ export Solid head_skin(Measured m,Features f){
     // What is hollowed out: nostrils, the line of the mouth, the folds beside it, the bowl of the ear, the opening of the eyes.
     s.hollow();
     for(int i=1;i>=-1;i-=2){
+        int sm=pull_(e,SMILE);if(i<0){sm=pull_(e,SMILE+1);}
+        int cy=sm*118/1024;int cz=fx_max(sm,0)*76/1024;
         s.turned_egg(spot(tip+150,down-88,62*i),spot(62,52,32),250*i,-200,0,22);
-        s.limb(spot(lx-36,my,0),6,spot(lx+4,my-4,140*i),7,24);s.limb(spot(lx+4,my-4,140*i),7,spot(lx+80,my-1,(lz+4)*i),7,20);
+        s.limb(spot(lx-36,my-jd*2/5,0),6+jd/5,spot(lx+4,my-4-jd*2/5,140*i),7+jd/5,24);s.limb(spot(lx+4,my-4-jd*2/5,140*i),7+jd/5,spot(lx+80,my-1+cy,(lz+4)*i+cz*i),7,20);
+        // An open mouth is a hole, not a line: when the jaw drops, the space between the lips is cut away.
+        if(jd>40){s.turned_egg(spot(lx+16,my-jd*2/5,(lz/3)*i),spot(78,jd*9/20,lz*2/3),0,0,0,30);}
         s.egg(spot(20,-70,(half+95)*i),spot(62,92,62),36);s.run_(way3(spot(20,215,(half+85)*i),spot(125,170,(half+125)*i),spot(142,20,(half+135)*i)),14,12,22);
         s.egg(spot(-10,-100,(half+20)*i),spot(38,42,90),20);
         // An almond, a little higher at its outer end.
-        s.turned_egg(spot(-860,-7,(ez+2)*i),spot(170,43*f.open/100,150),0,0,-35*i,5);
+        s.turned_egg(spot(-860,-7+pull_(e,SQUINT)*9/1024,(ez+2)*i),spot(170,43*f.open*sq/102400,150),0,0,-35*i,5);
         s.limb(spot(-856,92,(ez-110)*i),7,spot(-862,104,ez*i),8,20);s.limb(spot(-862,104,ez*i),8,spot(-812,80,(ez+130)*i),7,20);  // the crease of the lid
     }
     s.egg(spot(-985,my-165,0),spot(56,44,180),110);                              // under the lower lip
     s.egg(spot(-985,down-190,0),spot(44,70,28),40);
+    s.rough(COBBLED,10,4);                                                   // the fine squares and furrows of skin, as in a close view of a patch
     return s;
 }
 export Solid eyeball_of(Measured m,int side){

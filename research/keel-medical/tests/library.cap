@@ -30,7 +30,27 @@ Spotted spot_seven(){if(let s=spotted(7,BodySite.UpperBack,BodySide.Left,400,300
 int grown(Standing s){match(s){case Grown(by){return by;}else {return 0;}}}
 test "a visit out of order or of no size is refused" {Spotted s=spot_seven();assert(s.saw(100,40,30));assert(!s.saw(100,40,30));assert(!s.saw(99,40,30));assert(!s.saw(200,30,40));assert(!s.saw(200,0,0));assert(!s.saw(200,4000,30));assert(s.visits()==1);}
 test "slow growth is not lost in small steps" {Spotted s=spot_seven();assert(s.saw(0,40,30)&&s.saw(365,44,30)&&s.saw(730,48,31));assert(grown(standing(s,730))==8);}
-test "a steady spot is alike, and a missed one is said to be missed" {Spotted s=spot_seven();assert(s.saw(0,40,30)&&s.saw(365,42,29));match(standing(s,365)){case Alike{assert(true);}else {assert(false);}}match(standing(s,730)){case NotLookedAt(since){assert(since==365);}else {assert(false);}}}
+test "a steady spot measured with a ruler alone is only alike in size" {
+    Spotted s=spot_seven();assert(s.saw(0,40,30)&&s.saw(365,42,29));
+    // Nobody wrote down its colours, so nothing here may say it looks as it did; only that it is no larger.
+    match(standing(s,365)){case AlikeInSize{assert(true);}else {assert(false);}}
+    match(standing(s,730)){case NotLookedAt(since){assert(since==365);}else {assert(false);}}
+    assert(!worth_another_look(standing(s,365)));
+}
+test "a spot whose colours were counted and did not change is alike, and one whose did is different" {
+    Spotted a=spot_seven();assert(a.looked(0,40,30,2,2)&&a.looked(365,42,29,2,2));
+    match(standing(a,365)){case Alike{assert(true);}else {assert(false);}}
+    assert(!worth_another_look(standing(a,365)));
+    // The same spot, the same size, one more colour and one more structure. Three quarters of the slow-growing
+    // melanomas in Terushkin's series never grew 2 mm, and this is the half of the record that moves instead.
+    Spotted b=spot_seven();assert(b.looked(0,40,30,2,2)&&b.looked(365,42,29,3,3));
+    match(standing(b,365)){case Different(by){assert(by==4);}else {assert(false);}}   // against the first visit and the last
+    assert(worth_another_look(standing(b,365)));
+    // A count that was never taken cannot be compared, and must not read as agreement.
+    Spotted c=spot_seven();assert(c.looked(0,40,30,2,2)&&c.saw(365,42,29));
+    match(standing(c,365)){case AlikeInSize{assert(true);}else {assert(false);}}
+    assert(!c.looked(730,44,30,9,2)&&!c.looked(730,44,30,2,-2));                      // and a count out of range is refused
+}
 // A made-up head seen by made-up cameras, so that the answer is known.
 Photo seen(Measured m,int yaw,int pitch,int away){
     Photo p=photo();for(int i=0;i<MARKS;i+=1){Spot q=mark_on(m,i);int x=(q.x*fx_cos(yaw)-q.z*fx_sin(yaw))>>16;int z=(q.x*fx_sin(yaw)+q.z*fx_cos(yaw))>>16;int y=(q.y*fx_cos(pitch)-x*fx_sin(pitch))>>16;x=(x*fx_cos(pitch)+q.y*fx_sin(pitch))>>16;
@@ -119,3 +139,681 @@ test "a picture can be asked for by name, and only by a name the body answers to
     if(let s=p.show("breathing",0,0)){assert(s.stage.scan.ny>s.stage.scan.nx/2);}else{assert(false);}}
 bool can_show(Patient p,string w){if(let s=p.show(w,0,0)){return s.camera.tall>0;}return false;}
 int main(){return 0;}
+// The skin: a body map a clinic can read, and a close view of one patch.
+Scan plain_body(Atlas a){List<Solid> one=new List<Solid>();one.push(mannequin(a));return scan_of(one,new List<Knife>(),spot(-260,-20,-300),spot(220,1850,300),11);}
+test "every site on the body map, on either side, finds a place on the skin" {
+    Atlas a=skeleton_of(1750);Scan s=plain_body(a);assert(site_named(nth_site(0))=="scalp"&&site_named(nth_site(14))=="foot");int found=0;
+    for(int i=0;i<SITES;i+=1){
+        for(int k=0;k<3;k+=1){
+            BodySide side=BodySide.Left;if(k==1){side=BodySide.Right;}if(k==2){side=BodySide.Middle;}
+            if(k==2&&paired_site(nth_site(i))){found+=3;continue;}            // an arm or a leg has no middle
+            for(int across=200;across<=800;across+=300){
+                if(let p=spot_place(s,a,nth_site(i),side,across,400)){
+                    assert(p.y>=0&&p.y<=1800*MM);assert(p.x> -300*MM&&p.x<300*MM);assert(p.z> -300*MM&&p.z<300*MM);found+=1;
+                }else{assert(false);}
+            }
+        }
+    }
+    assert(found==SITES*9);
+}
+test "a spot said to be on the left is marked on the left" {
+    Atlas a=skeleton_of(1750);Scan s=plain_body(a);    for(int i=0;i<SITES;i+=1){
+        if(let l=spot_place(s,a,nth_site(i),BodySide.Left,500,500)){
+            if(let r=spot_place(s,a,nth_site(i),BodySide.Right,500,500)){assert(l.z>r.z);}else{assert(false);}
+        }else{assert(false);}
+    }
+}
+test "a body map carries one mark for each spot that has been measured, and none for the rest" {
+    Atlas a=skeleton_of(1750);List<Spotted> l=new List<Spotted>();
+    if(let s=spotted(1,BodySite.UpperBack,BodySide.Left,400,300)){if(s.saw(0,62,58)){l.push(s);}}
+    if(let s=spotted(2,BodySite.Thigh,BodySide.Right,500,500)){if(s.saw(0,30,28)){l.push(s);}}
+    if(let s=spotted(3,BodySite.Chest,BodySide.Left,500,500)){assert(s.visits()==0);l.push(s);}          // recorded but never measured
+    List<Solid> m=body_map(a,l,260);assert(m.len()==2);
+    assert(m[1].how_many()==2);                                                     // one mark for each spot measured, none for the third
+}
+test "a mark on the map is never smaller than the eye can find, and grows with the spot" {
+    Atlas a=skeleton_of(1750);List<Spotted> small=new List<Spotted>();List<Spotted> big=new List<Spotted>();
+    if(let s=spotted(1,BodySite.UpperBack,BodySide.Left,500,500)){if(s.saw(0,12,10)){small.push(s);}}
+    if(let s=spotted(1,BodySite.UpperBack,BodySide.Left,500,500)){if(s.saw(0,900,860)){big.push(s);}}
+    List<Solid> a_=body_map(a,small,260);List<Solid> b_=body_map(a,big,260);
+    List<int> p=span_(a_[1]);List<int> q=span_(b_[1]);
+    assert(p[3]-p[0]>=24&&p[3]-p[0]<=32);                                           // the floor: about 26 millimetres across
+    assert(q[3]-q[0]>(p[3]-p[0])*4);                                                // a spot nine centimetres across is drawn far larger
+}
+test "a patch of skin is as wide as it was asked for, and the spot on it is darker than the skin" {
+    Lesion l=plain_spot(60,340,5);Patch p=patch_of(l,300,35);
+    assert(p.parts.len()==2);List<int> b=span_(p.parts[0]);
+    assert(b[3]-b[0]>=28&&b[3]-b[0]<=34);                                           // thirty millimetres of skin, give or take the melting
+    assert(p.tints.len()>=2);assert(p.tints[0].melanin>ONE);                        // more melanin in the spot than in the skin round it
+    List<int> m=span_(p.parts[1]);assert(m[3]-m[0]>=4&&m[3]-m[0]<=10);            // the spot itself: six millimetres, give or take
+}
+test "a patch is lit and framed so that the skin fills the picture" {
+    Lesion l=plain_spot(40,300,2);Patch p=patch_of(l,240,35);Stage s=patch_stage(p,240,healthy_blood(),35);
+    assert(s.studio.lamps.len()==3);assert(s.scan.nx>40&&s.scan.nx<400);
+    Camera c=patch_camera(240,12000,14000);int away=fx_sqrt(c.x*c.x+c.y*c.y+c.z*c.z);
+    assert(away>=60&&away<=90);assert(c.tall*2>=24&&c.tall*2<=30);                  // the picture is a little wider than the skin in it
+}
+test "a spot on an arm or a leg must say which one" {
+    if(let s=spotted(1,BodySite.Thigh,BodySide.Middle,500,500)){assert(s.which()<0);}else{assert(true);}
+    if(let s=spotted(1,BodySite.Ear,BodySide.Middle,500,500)){assert(s.which()<0);}else{assert(true);}
+    if(let s=spotted(1,BodySite.Thigh,BodySide.Left,500,500)){assert(side_named(s.side_of())=="left");}else{assert(false);}
+    if(let s=spotted(1,BodySite.Chest,BodySide.Middle,500,500)){assert(site_named(s.where_())=="chest");}else{assert(false);}
+}
+// What the muscles of the face do to its skin. Distances are to the surface: less means further inside the flesh.
+int at_face(Solid h,int x,int y,int z){return plain_distance(h.lumps,x*MM/10,y*MM/10,z*MM/10);}
+test "a face at rest is the face that is drawn when nothing is asked of it" {
+    Solid a=head_skin(usual_head(),usual_features());Solid b=head_moved(usual_head(),usual_features(),rest_());
+    assert(a.lumps.len()==b.lumps.len());int same=0;
+    for(int i=0;i<a.lumps.len();i+=1){if(a.lumps[i]==b.lumps[i]){same+=1;}}
+    assert(same==a.lumps.len());
+}
+// Lumps are laid in the same order whatever the face is doing, so the same lump can be followed from one face to another.
+// A lump's place is where it starts and, for a tube, where it ends: the corner of the mouth is the far end of a tube,
+// so a face that moves only the corners moves no lump's start at all.
+int ends_(Solid s,int o,int k){int v=s.lumps[o+3+k];if(s.lumps[o+1]==1){v+=s.lumps[o+6+k];}return v;}
+int risen(Solid a,Solid b){int n=0;for(int o=0;o<a.lumps.len();o+=STEP){if(b.lumps[o+4]>a.lumps[o+4]||ends_(b,o,1)>ends_(a,o,1)){n+=1;}}return n;}
+int fallen(Solid a,Solid b){int n=0;for(int o=0;o<a.lumps.len();o+=STEP){if(b.lumps[o+4]<a.lumps[o+4]||ends_(b,o,1)<ends_(a,o,1)){n+=1;}}return n;}
+int widened(Solid a,Solid b){int n=0;for(int o=0;o<a.lumps.len();o+=STEP){if(fx_abs(ends_(b,o,2))>fx_abs(ends_(a,o,2))){n+=1;}}return n;}
+test "a smile lifts the face and a frown pulls it down, and neither does the other" {
+    Measured m=usual_head();Features f=usual_features();Solid r=head_moved(m,f,rest_());
+    Expression up=rest_();both_(up,SMILE,1024);Expression dn=rest_();both_(dn,SMILE,-1024);
+    Solid s=head_moved(m,f,up);Solid d=head_moved(m,f,dn);
+    assert(risen(r,s)>=8&&fallen(r,s)==0);                                     // the corners of the mouth, above and below, and the flesh of both cheeks
+    assert(widened(r,s)>=2);                                                   // and the corners go out as well as up
+    assert(fallen(r,d)>=4&&risen(r,d)==0);
+}
+test "a dropped jaw opens a hole between the lips" {
+    Measured m=usual_head();Features f=usual_features();int my=-690*(m.face-60)/1160;
+    Expression wide=rest_();draw_up(wide,JAW,1024);
+    Solid r=head_moved(m,f,rest_());Solid o=head_moved(m,f,wide);
+    assert(at_face(r,-914,my,0)<0);                                            // at rest the lips are closed: flesh
+    assert(at_face(o,-914,my-60,0)>0);                                         // with the jaw down there is air where they met
+    assert(at_face(o,-752,-m.face+60+165-230,0)<0);                            // and the chin has gone down with it
+}
+test "the brow rises with frontalis, carrying the forehead, and falls with corrugator" {
+    Measured m=usual_head();Features f=usual_features();Solid r=head_moved(m,f,rest_());
+    Expression lift=rest_();draw_up(lift,BROWS,1024);Expression press=rest_();draw_up(press,BROWS,-1024);
+    Solid u=head_moved(m,f,lift);Solid d=head_moved(m,f,press);
+    // Two ridges of two lumps each, and the forehead above them. This asserted four for a while, which was the ridges
+    // alone: frontalis lifts the skin of the forehead and not a bone, and with only the ridges moving the brows did
+    // nothing at all to the middle two thirds of the face, where surprise and worry are read. Still nothing falls.
+    assert(risen(r,u)==5&&fallen(r,u)==0);
+    assert(fallen(r,d)==5&&risen(r,d)==0);
+}
+test "every one of the thirteen pulls moves the face, by enough to see" {
+    Measured m=usual_head();Features f=usual_features();Solid r=head_moved(m,f,rest_());
+    // The pulls had tests before this, and they tested the arithmetic: that a named face sets the muscles it should,
+    // that a pull is held between -1024 and 1024. None asked whether the face changed, and two did not, or barely:
+    // the brows did nothing across the middle of the face, and the grief muscles moved the skin by 0.4 mm, because
+    // both moved a brow ridge that lies buried under the flesh in front of it. Measured from in front and from the
+    // side, since a muscle may bulge either way: the masseter stands out sideways and shows almost nothing from the
+    // front, which is how it came to look dead when only the front was asked.
+    for(int k=0;k<FACE_MUSCLES;k+=1){
+        Expression e=rest_();draw_up(e,k,1024);Solid h=head_moved(m,f,e);
+        int most=0;
+        for(int z=-600;z<=600;z+=50){
+            for(int y=300;y>=-800;y-=50){
+                int d=fx_abs(front_of(r,y,z)-front_of(h,y,z));if(d>most){most=d;}
+            }
+        }
+        for(int x=-900;x<=-100;x+=80){
+            for(int y=200;y>=-800;y-=80){
+                int d=fx_abs(side_of(r,x,y)-side_of(h,x,y));if(d>most){most=d;}
+            }
+        }
+        assert(most>=8);                                                       // eight tenths of a millimetre, which the grief muscles did not reach
+    }
+}
+// How far out the side of the face stands at one depth and height, in tenths: walk in from well outside.
+int side_of(Solid s,int x,int y){
+    for(int z=900;z>0;z-=4){if(plain_distance(s.lumps,tenths(x),tenths(y),tenths(z))<=0){return z;}}
+    return 0;
+}
+test "raising the brows changes the face across its whole width, not only at the outer ends" {
+    Measured m=usual_head();Features f=usual_features();
+    Expression lift=rest_();draw_up(lift,BROWS,1024);
+    Solid r=head_moved(m,f,rest_());Solid u=head_moved(m,f,lift);
+    // Walked in from in front at each height, the face must stand somewhere else than it did at rest. The ridges run
+    // from a third of the way out to the temple, so the midline itself is left out: there is a hollow between them.
+    for(int z=200;z<=600;z+=100){
+        int moved=0;
+        for(int y=300;y>=60;y-=20){if(front_of(r,y,z)!=front_of(u,y,z)){moved+=1;}}
+        assert(moved>=6);
+    }
+}
+// How far forward the face stands at one height and width, in tenths of a millimetre: walk in from well in front.
+int front_of(Solid s,int y,int z){
+    for(int x=-1500;x<0;x+=4){if(plain_distance(s.lumps,tenths(x),tenths(y),tenths(z))<=0){return x;}}
+    return 0;
+}
+test "a face shut tight leaves less of the eye open than a face at rest" {
+    Measured m=usual_head();Features f=usual_features();Expression shut=rest_();draw_up(shut,SQUINT,1024);
+    Solid r=head_moved(m,f,rest_());Solid c=head_moved(m,f,shut);
+    int ez=m.pupils/2;assert(at_face(c,-860,-7,ez+2)<at_face(r,-860,-7,ez+2));  // the lids have come together over the eye
+}
+test "the named faces are made of the same thirteen pulls that Keel's own faces are" {
+    Expression s=smiling();Expression p=speaking();Expression w=wincing();Expression u=surprised();
+    assert(s.pull.len()==FACE_MUSCLES&&pull_(s,SMILE)>500&&pull_(s,SMILE+1)>500&&pull_(s,SQUINT)>0&&pull_(s,JAW)<300);
+    assert(pull_(p,JAW)>300&&pull_(p,PURSE)>0);
+    assert(pull_(w,KNIT)>500&&pull_(w,SQUINT)>500&&pull_(w,SMILE)< -100);      // a wince pulls the mouth down, which is the same muscle the other way
+    assert(pull_(u,BROWS)>500&&pull_(u,JAW)>300&&pull_(u,WIDEN)>500);
+    Expression x=rest_();draw_up(x,BROWS,5000);draw_up(x,SQUINT,-5000);
+    assert(pull_(x,BROWS)==1024&&pull_(x,SQUINT)==-1024);                      // a pull is held between -1024 and 1024
+    List<int> many=new List<int>();for(int i=0;i<40;i+=1){many.push(900);}
+    Expression y=pulled(many);assert(y.pull.len()==FACE_MUSCLES&&pull_(y,GRIEF)==900);
+    assert(pull_(y,FACE_MUSCLES)==0&&pull_(y,-1)==0);                          // and asking for a muscle there is not is nothing, not a crash
+}
+// Turning a solid about a place. The test is the surface itself: the distance to a turned solid, at a turned point,
+// must be the distance to the solid at the point it came from.
+Solid odd_shape(){
+    Solid s=solid(777,MUSCLE);s.turned_egg(spot(120,-60,30),spot(90,40,25),300,-200,150,8);
+    s.limb(spot(-40,20,-10),22,spot(140,90,60),14,10);s.egg(spot(0,0,0),spot(50,30,70),12);return s;
+}
+test "a ball turned about a place is the same ball, carried round" {
+    Solid b=solid(2,MUSCLE);b.egg(spot(1000,0,0),spot(40,40,40),0);           // a hundred millimetres out from the middle
+    Solid t=turned_about(b,spot(0,0,0),900,0,0);                              // a quarter turn
+    assert(fx_abs(t.lumps[3])<=MM/5&&fx_abs(t.lumps[4])<=MM/5);
+    assert(fx_abs(fx_abs(t.lumps[5])-100*MM)<=MM/2);                          // where its middle was, a hundred millimetres round
+    for(int k=0;k<3;k+=1){assert(t.lumps[6+k]==b.lumps[6+k]);}                // and it has not changed size
+    List<int> one=span_(b);List<int> two=span_(t);
+    assert(fx_abs((two[5]-two[2])-(one[3]-one[0]))<=1&&fx_abs((two[3]-two[0])-(one[5]-one[2]))<=1);   // the room it needs has swapped over
+}
+test "a solid turned and turned back is the solid it was, to within a fifth of a millimetre" {
+    Solid a=odd_shape();Solid b=turned_about(turned_about(a,spot(30,10,-5),0,900,0),spot(30,10,-5),0,-900,0);
+    int worst=0;Chance c=chance(11);
+    for(int i=0;i<200;i+=1){
+        int x=((c.ratio()>>2)-8192)*40;int y=((c.ratio()>>2)-8192)*40;int z=((c.ratio()>>2)-8192)*40;
+        worst=fx_max(worst,fx_abs(plain_distance(a.lumps,x,y,z)-plain_distance(b.lumps,x,y,z)));
+    }
+    assert(worst<=MM/5);                                                      // the sines and cosines are whole numbers of 65536ths, so a turn is not exact
+}
+test "turning a solid by nothing leaves it where it was" {
+    Solid a=odd_shape();Solid b=turned_about(a,spot(0,0,0),0,0,0);int same=0;
+    for(int i=0;i<a.lumps.len();i+=1){if(fx_abs(a.lumps[i]-b.lumps[i])<=4){same+=1;}}
+    assert(same==a.lumps.len());
+}
+// A body that bends at its joints, and only as far as the joint goes.
+test "a joint takes only what it has: a knee asked for two hundred degrees bends as far as a knee bends" {
+    Atlas a=skeleton_of(1750);GrownUp g=grown_up(40);
+    Pose far=new Pose{left:new Limbs{hip:0,knee:2000,ankle:0,arm:0,elbow:0},right:still_()};
+    Pose most=new Pose{left:new Limbs{hip:0,knee:0,ankle:0,arm:0,elbow:0},right:still_()};
+    if(let k=usual_range(Movement.KneeBend,false,g)){most.left.knee=k;}else{assert(false);}
+    List<Solid> one=stood(a,far,false,g);List<Solid> two=stood(a,most,false,g);
+    int apart=0;for(int i=0;i<one.len();i+=1){List<int> p=span_(one[i]);List<int> q=span_(two[i]);for(int k=0;k<6;k+=1){apart=fx_max(apart,fx_abs(p[k]-q[k]));}}
+    assert(apart<=1);
+}
+test "every joint carries its limb the way that joint goes" {
+    Atlas a=skeleton_of(1750);GrownUp g=grown_up(40);assert(a.many()>10);
+    int st=-1;for(int i=0;i<a.many();i+=1){if(a.parts[i].name=="breastbone"){st=i;}}
+    assert(st>=0);List<int> chest=span_(a.parts[st].shape);
+    assert((chest[0]+chest[3])/2<0);                                           // the front of the body is -x, and this asks the body, not a convention
+    List<Solid> r=stood(a,upright(),false,g);
+    // Each joint, the part that should move with it, and which way its middle must go: -1 forward, 1 back, 0 either.
+    for(int j=0;j<5;j+=1){
+        string watch="left femur";int want=-1;int lift=1;
+        Limbs l=new Limbs{hip:600,knee:0,ankle:0,arm:0,elbow:0};
+        if(j==1){watch="left tibia";want=1;l=new Limbs{hip:0,knee:600,ankle:0,arm:0,elbow:0};}
+        if(j==2){watch="left great toe, last bone";want=0;l=new Limbs{hip:0,knee:0,ankle:200,arm:0,elbow:0};}
+        if(j==3){watch="left humerus";want=-1;l=new Limbs{hip:0,knee:0,ankle:0,arm:600,elbow:0};}
+        if(j==4){watch="left ulna";want=-1;l=new Limbs{hip:0,knee:0,ankle:0,arm:0,elbow:600};}
+        int k=-1;for(int i=0;i<a.many();i+=1){if(a.parts[i].name==watch){k=i;}}
+        assert(k>=0);
+        List<Solid> b=stood(a,new Pose{left:l,right:still_()},false,g);
+        List<int> r0=span_(r[k]);List<int> b0=span_(b[k]);
+        int dx=(b0[0]+b0[3])/2-(r0[0]+r0[3])/2;int dy=(b0[1]+b0[4])/2-(r0[1]+r0[4])/2;
+        // The elbow is not a knee turned over: the forearm comes up in front, which carries the olecranon out of its
+        // fossa instead of driving it into the back of the humerus. Nothing tested this, and for a while it was wrong.
+        if(want<0){assert(dx<-40);}
+        if(want>0){assert(dx>40);}
+        if(lift>0){assert(dy>4);}                                              // and every one of them lifts what it carries
+    }
+}
+test "a bent limb stays on the bone above it, at every height" {
+    GrownUp g=grown_up(40);
+    for(int t=1450;t<=2000;t+=275){
+        Atlas a=skeleton_of(t);assert(a.many()>10);
+        int fem=-1;int tib=-1;
+        for(int i=0;i<a.many();i+=1){
+            if(a.parts[i].name=="left femur"){fem=i;}
+            if(a.parts[i].name=="left tibia"){tib=i;}
+        }
+        assert(fem>=0&&tib>=0);
+        Pose up=new Pose{left:still_(),right:still_()};
+        Pose bent=new Pose{left:new Limbs{hip:0,knee:900,ankle:0,arm:0,elbow:0},right:still_()};
+        List<Solid> r=stood(a,up,false,g);List<Solid> b=stood(a,bent,false,g);
+        int held=nearest_lump(r[fem],r[tib]);
+        int drift=lump_to(b[fem],b[tib],held)-lump_to(r[fem],r[tib],held);
+        // The joint turns about the centre of the femur's condyles, found from the bone. A fraction of stature put it
+        // 74 mm wrong at 1450 mm once the limbs stopped scaling with the body.
+        assert(fx_abs(drift)<=12);
+    }
+}
+// The lump of q nearest p, and how far one lump of q is from the nearest lump of p. Held to the one lump that touched
+// at rest: minimising over every pair afresh would pick a new pair as the limb swings and hide the drift.
+int nearest_lump(Solid p,Solid q){
+    List<int> b=q.lumps;int best=1<<30;int at_=0;
+    for(int j=0;j<b.len();j+=STEP){if(b[j]!=0){continue;}int d=lump_to(p,q,j);if(d<best){best=d;at_=j;}}
+    return at_;
+}
+int lump_to(Solid p,Solid q,int j){
+    List<int> a=p.lumps;List<int> b=q.lumps;int best=1<<30;
+    for(int i=0;i<a.len();i+=STEP){
+        if(a[i]!=0){continue;}
+        int dx=(a[i+3]-b[j+3])/MM;int dy=(a[i+4]-b[j+4])/MM;int dz=(a[i+5]-b[j+5])/MM;
+        best=fx_min(best,fx_sqrt(dx*dx+dy*dy+dz*dz));
+    }
+    return best;
+}
+test "a bent knee carries the shin and the foot and leaves the other leg alone" {
+    Atlas a=skeleton_of(1750);GrownUp g=grown_up(40);
+    Pose p=new Pose{left:new Limbs{hip:0,knee:900,ankle:0,arm:0,elbow:0},right:still_()};
+    List<Solid> rest=new List<Solid>();for(int i=0;i<a.many();i+=1){rest.push(a.parts[i].shape);}
+    List<Solid> bent=stood(a,p,false,g);int moved=0;int still=0;
+    for(int i=0;i<a.many();i+=1){
+        List<int> b=span_(rest[i]);List<int> c=span_(bent[i]);int far=0;
+        for(int k=0;k<6;k+=1){far=fx_max(far,fx_abs(b[k]-c[k]));}
+        int my=(b[1]+b[4])/2;int mz=(b[2]+b[5])/2;
+        if(far>5){moved+=1;assert(my<knee_high(1750));assert(mz>0);}else{still+=1;}
+        if(mz<0||my>hip_high(1750)){assert(far<=5);}                           // the right leg and everything above the hips stayed put
+    }
+    assert(moved>=6&&still>moved);
+}
+test "a standing body is the body as it was built" {
+    Atlas a=skeleton_of(1750);List<Solid> s=stood(a,upright(),false,grown_up(40));int same=0;
+    for(int i=0;i<a.many();i+=1){if(s[i].lumps.len()==a.parts[i].shape.lumps.len()){same+=1;}}
+    assert(same==a.many());
+    List<int> b=span_(s[0]);List<int> c=span_(a.parts[0].shape);
+    for(int k=0;k<6;k+=1){assert(b[k]==c[k]);}
+}
+test "a solid grown about a place is the same solid, larger, and the place it grew about has not moved" {
+    Solid a=odd_shape();Solid b=grown_(a,spot(0,0,0),2048);
+    List<int> p=span_(a);List<int> q=span_(b);
+    for(int k=0;k<3;k+=1){assert(fx_abs((q[k+3]-q[k])-2*(p[k+3]-p[k]))<=2);}                 // twice as wide in every direction
+    Solid c=grown_(a,spot(0,0,0),1024);int same=0;
+    for(int i=0;i<a.lumps.len();i+=1){if(a.lumps[i]==c.lumps[i]){same+=1;}}
+    assert(same==a.lumps.len());                                                             // growing by nothing changes nothing
+    Solid ball=solid(3,MUSCLE);ball.egg(spot(200,0,0),spot(40,40,40),0);
+    Solid big=grown_(ball,spot(200,0,0),1536);
+    assert(big.lumps[3]==ball.lumps[3]&&big.lumps[4]==ball.lumps[4]&&big.lumps[5]==ball.lumps[5]);
+    assert(fx_abs(big.lumps[6]-ball.lumps[6]*3/2)<=2);
+}
+test "a solid carried bodily keeps its shape and arrives where it was sent" {
+    Solid a=odd_shape();Solid b=moved_(a,spot(130,-40,25));
+    List<int> p=span_(a);List<int> q=span_(b);
+    assert(fx_abs((q[0]-p[0])-13)<=1&&fx_abs((q[1]-p[1])+4)<=1&&fx_abs((q[2]-p[2])-2)<=1);   // thirteen millimetres, four down, two and a half across
+    for(int k=0;k<3;k+=1){assert(fx_abs((q[k+3]-q[k])-(p[k+3]-p[k]))<=1);}                    // and it is the size it was
+}
+test "the lungs fill and the diaphragm goes down with the breath" {
+    Patient p=grown_man(1750);
+    List<Solid> out_=p.breathing_at(0);List<Solid> in_=p.breathing_at(400);
+    int lungs=0;int fell=0;
+    for(int i=0;i<p.many();i+=1){
+        Entry e=p.atlas_().parts[i];List<int> a=span_(out_[i]);List<int> b=span_(in_[i]);
+        if(e.shape.tissue==LUNG){lungs+=1;assert(b[4]-b[1]>a[4]-a[1]);assert(b[1]<a[1]);}      // taller, and grown downwards
+        if(e.name=="diaphragm"){fell+=1;assert(b[1]<a[1]&&b[4]<a[4]);}
+    }
+    assert(lungs==5&&fell==1);
+}
+test "a solid pulled out one way only is wider that way and the same the others" {
+    Solid a=odd_shape();Solid b=stretched(a,spot(0,0,0),1024,1024,1536);
+    List<int> p=span_(a);List<int> q=span_(b);
+    assert(fx_abs((q[5]-q[2])*2-(p[5]-p[2])*3)<=4);                            // half as wide again across
+    assert(fx_abs((q[3]-q[0])-(p[3]-p[0]))<=3);                                // and the same from front to back
+}
+// A body plan: what a body holds, and which ranges to read it against. See human/plan.
+test "which organs a body has follows the plan, not a sex" {
+    Patient m=person_of(1750,70,male_plan(),plain_looks(grown_up(40),35));
+    Patient f=person_of(1750,70,female_plan(),plain_looks(grown_up(40),35));
+    Patient x=person_of(1750,70,unresponsive_plan(),plain_looks(grown_up(40),35));
+    assert(seen_names(m.names_of(System.Reproductive))>0);
+    assert(has_part(m,"prostate")&&has_part(m,"left testis")&&!has_part(m,"uterus")&&!has_part(m,"left ovary"));
+    assert(has_part(f,"uterus")&&has_part(f,"cervix")&&has_part(f,"left ovary")&&has_part(f,"right fallopian tube"));
+    assert(!has_part(f,"prostate")&&!has_part(f,"left testis"));
+    // The third body is neither of those two lists: testes, no ducts of either kind. No special case made it so.
+    assert(has_part(x,"left testis")&&!has_part(x,"uterus")&&!has_part(x,"prostate")&&!has_part(x,"left seminal vesicle"));
+    assert(has_part(f,"left breast")&&has_part(x,"left breast")&&!has_part(m,"left breast"));
+}
+bool has_part(Patient p,string name){if(let e=p.part_named(name)){return named(e.system)!="";}return false;}
+test "the twins are read against the ranges the plan names, and scale with the body" {
+    Patient m=person_of(1750,70,male_plan(),plain_looks(grown_up(40),35));
+    Patient f=person_of(1750,70,female_plan(),plain_looks(grown_up(40),35));
+    Patient x=person_of(1750,70,unresponsive_plan(),plain_looks(grown_up(40),35));
+    int bm=m.twin().blood.total()/ONE;int bf=f.twin().blood.total()/ONE;int bx=x.twin().blood.total()/ONE;
+    assert(bm>bf);assert(fx_abs(bx-bf)<=20);                                   // the third reads against the same ranges as the second
+    assert(fx_abs(bm-75*70)<=250&&fx_abs(bf-65*70)<=250);                      // and the figures are the usual millilitres a kilogram
+    assert(m.twin().lungs.holds(0)>f.twin().lungs.holds(0));
+    Patient big=person_of(1750,100,male_plan(),plain_looks(grown_up(40),35));
+    assert(big.twin().blood.total()/ONE>bm);                                   // a heavier body holds more blood
+}
+test "the build widens the pelvis and narrows the shoulders, and the legs go with the hips" {
+    Patient m=person_of(1750,70,male_plan(),plain_looks(grown_up(40),35));
+    Patient f=person_of(1750,70,female_plan(),plain_looks(grown_up(40),35));
+    List<int> hm=span_(named_shape(m,"left hip bone"));List<int> hf=span_(named_shape(f,"left hip bone"));
+    assert(hf[5]>hm[5]);
+    List<int> cm=span_(named_shape(m,"left collarbone"));List<int> cf=span_(named_shape(f,"left collarbone"));
+    assert(cf[5]<cm[5]);
+    List<int> fm=span_(named_shape(m,"left femur"));List<int> ff=span_(named_shape(f,"left femur"));
+    assert((ff[2]+ff[5])/2>(fm[2]+fm[5])/2);                                   // the thigh bone is carried out with its joint
+    // The base skeleton is a man's at 1750 mm, so a woman's limbs are scaled from his by the two sets of equations.
+    // Read at one stature those equations make her femur the longer, by 12 mm at 1750 mm; the bone built here grows by
+    // less than that because its head sits in the pelvis, which is carried whole. It must grow, and not by more.
+    int grew=(ff[4]-ff[1])-(fm[4]-fm[1]);                                      // millimetres, as span_ counts
+    assert(grew>3&&grew<=13);
+}
+test "a woman's thigh is scaled from the man's by the difference between the two sets of equations" {
+    assert(thigh_of(1750,false)==1024);                                        // the base skeleton is his, and does not move
+    assert(thigh_of(1750,true)>1024);                                          // hers is read from her own equation against his
+    if(let his=bone_for(nth_long_bone(0),17500,false)){
+        if(let hers=bone_for(nth_long_bone(0),17500,true)){
+            assert(hers>his);                                                  // 489 against 477 tenths of a millimetre
+            assert(fx_abs(thigh_of(1750,true)-hers*1024/his)<=1);              // and that ratio is what the thigh carries
+        } else {assert(false);}
+    } else {assert(false);}
+}
+Solid named_shape(Patient p,string name){if(let e=p.part_named(name)){if(named(e.system)!=""){return e.shape;}}return solid(0,BONE);}
+// The arch below the pubic bones, measured from the bone the library actually builds rather than from the number asked
+// for. At each height below where the two bones meet, the bone's inner edge is found by looking across the whole depth
+// of the arch; the slope of that edge is the tangent of half the angle. Published angles are near 50 to 82 degrees for
+// one build and 80 to 100 for the other (Washburn 1948, and the textbooks after him), which is a tangent of 466 to 866
+// thousandths and 839 to 1192. This is drawn by eye to fall in those bands, not measured from bone.
+int bone_edge(Solid h,int y){
+    for(int z=0;z<140;z+=1){for(int x=-50;x<=16;x+=2){if(plain_distance(h.lumps,x*MM,y*MM,z*MM)<0){return z;}}}
+    return -1;
+}
+// Anchored where the two bones meet — the highest place the edge is still at the middle — and read thirty millimetres
+// below it. Reading further down would take in the curve of the branch and flatter an angle that is defined at the apex.
+int arch_tangent(Plan p){
+    Atlas a=built_to(1750,p);Solid h=solid(0,BONE);
+    for(int i=0;i<a.many();i+=1){if(a.parts[i].name=="left hip bone"){h=a.parts[i].shape;}}
+    int apex=0;
+    for(int y=800;y<=900;y+=2){int z=bone_edge(h,y);if(z>=0&&z<=8&&apex==0){apex=y;}}
+    if(apex==0){return 0;}
+    int below=bone_edge(h,apex-30);int at_=bone_edge(h,apex);
+    if(below<0||at_<0||below<=at_){return 0;}
+    return (below-at_)*1000/30;
+}
+test "the arch below the pubic bones falls inside the published band for each build" {
+    int man=arch_tangent(male_plan());int woman=arch_tangent(female_plan());int third=arch_tangent(unresponsive_plan());
+    assert(man>=466&&man<=866);                                                // 50 to 82 degrees
+    assert(woman>=839&&woman<=1192);                                           // 80 to 100 degrees
+    assert(third>=839&&third<=1192);                                           // the third body is built like the second here
+    assert(woman>man+200);                                                     // and the two are plainly apart, not a hair's breadth
+}
+// The long bones, against the stature equations of Trotter and Gleser (1952). See skeleton/stature: these are of one
+// time and place, the women's sample was 63 bodies, and the tibia protocol is the known-bad one. Nothing in the
+// skeleton is fitted to them; this test says how far apart the two are, and fails if that changes.
+int bone_says(Atlas a,LongBone b,bool woman){
+    for(int i=0;i<a.many();i+=1){
+        if(a.parts[i].name==$"left {bone_named(b)}"){
+            if(let says=stature_from(b,greatest_length(a.parts[i].shape),woman)){return says;}
+            return 0;
+        }
+    }
+    return 0;
+}
+test "a line read forwards and backwards comes back to where it started" {
+    for(int i=0;i<LONG_BONES;i+=1){
+        LongBone b=nth_long_bone(i);if(bone_named(b)==""){assert(false);}
+        for(int k=0;k<2;k+=1){
+            bool woman=(k==1);
+            if(let want=bone_for(b,17500,woman)){
+                // Within a millimetre: the length comes back as a whole tenth of a millimetre, and the steepest line
+                // here turns one of those into nearly half a millimetre of stature.
+                if(let says=stature_from(b,want,woman)){assert(fx_abs(says-17500)<=10);}else{assert(false);}
+            }else{assert(!have_line(b,woman));}
+        }
+    }
+}
+test "there is no made-up equation where a real one could not be found" {
+    assert(bone_named(LongBone.Fibula)=="fibula");
+    assert(!have_line(LongBone.Fibula,true));
+    if(let s=stature_from(LongBone.Fibula,3860,true)){assert(s<0);}else{assert(true);}
+    assert(have_line(LongBone.Fibula,false)&&have_line(LongBone.Femur,true));
+}
+test "the long bones read back the stature the body was built at, within the error of the equations" {
+    Atlas m=built_to(1750,male_plan());Atlas f=built_to(1750,female_plan());
+    assert(m.many()>100&&f.many()>100);
+    for(int i=0;i<LONG_BONES;i+=1){
+        LongBone b=nth_long_bone(i);if(bone_named(b)==""){assert(false);}
+        for(int k=0;k<2;k+=1){
+            bool woman=(k==1);Atlas a=m;if(woman){a=f;}
+            if(!have_line(b,woman)){continue;}
+            int out_=bone_says(a,b,woman)-17500;
+            if(let err=stature_error(b,woman)){
+                match(b){
+                    case Tibia{assert(out_>500&&out_<1500);}                   // high by about a centimetre in ten: the protocol, not the bone
+                    else {assert(fx_abs(out_)<=err*2);}
+                }
+            }else{assert(false);}
+        }
+    }
+}
+test "four of the six bones agree with the equations to within one error, and which four is written down" {
+    Atlas m=built_to(1750,male_plan());assert(m.many()>100);
+    int close=0;
+    for(int i=0;i<LONG_BONES;i+=1){
+        LongBone b=nth_long_bone(i);if(bone_named(b)==""){assert(false);}
+        if(let err=stature_error(b,false)){if(fx_abs(bone_says(m,b,false)-17500)<=err){close+=1;}}
+    }
+    assert(close==4);                                                          // femur, fibula, humerus, ulna
+}
+// Built at one height and at another. A sweep over every 50 mm from 1450 to 2000 found that the arch holds its shape
+// while the long bones do not hold their proportions: the skeleton is scaled whole, and limb bones are not proportional
+// to stature. These two tests pin both, the good and the bad, so that a change to either is noticed.
+Plan plan_of_k(int k){if(k==1){return female_plan();}return male_plan();}
+test "the arch below the pubic bones keeps its angle at any height" {
+    for(int k=0;k<2;k+=1){
+        int lo=466;int hi=866;if(k==1){lo=839;hi=1192;}
+        for(int tall=1500;tall<=2000;tall+=250){
+            Atlas a=built_to(tall,plan_of_k(k));Solid h=solid(0,BONE);
+            for(int i=0;i<a.many();i+=1){if(a.parts[i].name=="left hip bone"){h=a.parts[i].shape;}}
+            // The frame lifts the legs and carries the pelvis with them, so ask the atlas where these heights have gone.
+            int from=a.at_(0,800,0).y/10;int to_=a.at_(0,900,0).y/10;int apex=0;
+            for(int y=from;y<=to_;y+=2){int z=bone_edge(h,y);if(z>=0&&z<=8*tall/1750&&apex==0){apex=y;}}
+            assert(apex>0);
+            int span=(a.at_(0,830,0).y-a.at_(0,800,0).y)/10;int below=bone_edge(h,apex-span);int at_=bone_edge(h,apex);
+            assert(below>at_);int t=(below-at_)*1000/span;
+            assert(t>=lo&&t<=hi);
+        }
+    }
+}
+test "a taller body's limbs are longer than proportion, as the stature equations say they should be" {
+    // The frame used to scale whole, and a bone then read back the right stature only near 1750 mm. Limb length is now
+    // affine in stature, worked out from the equations themselves, so it reads back nearer at every height. One scale
+    // serves a whole limb, and the bones of a limb have their own slopes, so the disagreement is reduced and not gone.
+    Atlas lo=built_to(1450,male_plan());Atlas hi=built_to(2000,male_plan());
+    assert(lo.many()>100&&hi.many()>100);
+    int scaled=0;int longer=0;int worst=0;
+    for(int i=0;i<LONG_BONES;i+=1){
+        LongBone b=nth_long_bone(i);if(bone_named(b)==""){assert(false);}
+        if(!have_line(b,false)){continue;}
+        int a_=0;int b_=0;
+        for(int j=0;j<lo.many();j+=1){if(lo.parts[j].name==$"left {bone_named(b)}"){a_=greatest_length(lo.parts[j].shape);}}
+        for(int j=0;j<hi.many();j+=1){if(hi.parts[j].name==$"left {bone_named(b)}"){b_=greatest_length(hi.parts[j].shape);}}
+        assert(a_>0&&b_>0);
+        if(b_*1450/2000>a_+4){longer+=1;}else{scaled+=1;}
+        if(let says=stature_from(b,a_,false)){worst=fx_max(worst,fx_abs(says-14500));}
+        if(let says=stature_from(b,b_,false)){worst=fx_max(worst,fx_abs(says-20000));}
+    }
+    assert(longer==6&&scaled==0);                                              // every one of them, not merely on balance
+    assert(worst<1000);                                                        // nothing worse than 100 mm, against 215 when the frame scaled whole
+    assert(thigh_of(1450,false)<950&&thigh_of(2000,false)>1050);               // shorter legs in a short body, longer in a tall one
+    assert(shin_of(1450,false)<thigh_of(1450,false));                          // and the shin and the thigh need not agree
+    assert(upper_arm_of(1450,false)!=forearm_of(1450,false));                  // nor the upper arm and the forearm
+    for(int i=0;i<LONG_BONES;i+=1){                                            // every segment is itself at the height the frame was written for
+        LongBone b=nth_long_bone(i);if(bone_named(b)==""){assert(false);}
+    }
+    assert(thigh_of(1750,false)==1024&&shin_of(1750,false)==1024);
+    assert(upper_arm_of(1750,false)==1024&&forearm_of(1750,false)==1024);
+}
+// The frame now lifts the legs and carries the pelvis, so a part's height is no longer a fixed share of stature. What
+// must still hold is that a part stays inside whatever encloses it, at any height and under any plan.
+List<int> span_named(Atlas a,string n){for(int i=0;i<a.many();i+=1){if(a.parts[i].name==n){return span_(a.parts[i].shape);}}return new List<int>(6,0);}
+bool held_in(Atlas a,string part,string around,int room){
+    List<int> p=span_named(a,part);List<int> q=span_named(a,around);
+    if(p[4]<=p[1]||q[4]<=q[1]){return false;}
+    return p[1]>=q[1]-room&&p[4]<=q[4]+room&&p[2]>=q[2]-room&&p[5]<=q[5]+room;
+}
+bool between_the_hips(Atlas a,string part,int room){
+    List<int> p=span_named(a,part);List<int> h=span_named(a,"left hip bone");
+    if(p[4]<=p[1]||h[4]<=h[1]){return false;}
+    return p[1]>=h[1]-room&&p[4]<=h[4]+room&&fx_max(fx_abs(p[2]),fx_abs(p[5]))<=h[5]+room;
+}
+test "a part stays inside what encloses it, however tall the body and whatever the plan" {
+    for(int k=0;k<2;k+=1){
+        for(int tall=1450;tall<=2000;tall+=275){
+            Atlas a=built_to(tall,plan_of_k(k));chest_organs(a);belly_organs_of(a,plan_of_k(k));nervous_system(a);
+            assert(a.many()>200);
+            assert(held_in(a,"cerebrum","cranium",0));                         // the brain within the skull, with nothing to spare
+            assert(held_in(a,"cerebellum","cranium",0));
+            // The organs of the pelvis sit on the middle line, so they are held between the two hip bones rather than
+            // inside either: their heights within the pelvis, and no wider across than the pelvis is.
+            assert(between_the_hips(a,"bladder",0));
+            assert(between_the_hips(a,"prostate",8)||!holds(plan_of_k(k),"prostate"));
+            assert(between_the_hips(a,"uterus",8)||!holds(plan_of_k(k),"uterus"));
+            assert(between_the_hips(a,"cervix",8)||!holds(plan_of_k(k),"cervix"));
+        }
+    }
+}
+test "the legs lengthen and the trunk gives way, so the body is the height it was asked for" {
+    for(int k=0;k<2;k+=1){
+        int was=0;
+        for(int tall=1450;tall<=2000;tall+=275){
+            Atlas a=built_to(tall,plan_of_k(k));int top=-100000;int low=100000;
+            for(int i=0;i<a.many();i+=1){List<int> b=span_(a.parts[i].shape);if(b[4]>top){top=b[4];}if(b[1]<low){low=b[1];}}
+            assert(low>=-2&&low<=4);                                           // standing on the floor
+            int high=(top-low)*1000/tall;
+            assert(high>975&&high<1000);                                       // the crown a little under the stature, as a skeleton's is
+            if(was>0){assert(fx_abs(high-was)<=12);}                           // and the same share at every height
+            was=high;
+        }
+    }
+}
+// A body map is bare so that the skin can be marked. Where the plan puts flesh on the chest, that is covered: wherever
+// there is breast at the surface, there is cloth over it. The same shape of test as the shirt's, on the figure itself.
+test "the figure's chest is covered wherever the plan gives it a breast" {
+    Atlas a=built_to(1700,female_plan());Solid m=mannequin_of(a,female_plan());Solid t=bikini_top(a,female_plan());
+    Spot wide=breast_wide(a,female_plan());int asked=0;
+    for(int q=1;q>=-1;q-=2){
+        Spot at_=breast_at(a,female_plan(),q);
+        int rx=tenths(wide.x);int ry=tenths(wide.y);int rz=tenths(wide.z);
+        for(int i=-16;i<=16;i+=1){for(int k=-16;k<=16;k+=1){for(int j=-16;j<=16;j+=1){
+            // A little past the breast's own shape, since melting carries the surface beyond it.
+            int x=tenths(at_.x)+rx*i*115/1600;int y=tenths(at_.y)+ry*k*115/1600;int z=tenths(at_.z)+rz*j*115/1600;
+            if(x>tenths(at_.x)){continue;}                                     // the front of it: the chest wall behind is not a breast
+            int u=(x-tenths(at_.x))*1000/rx;int v=(y-tenths(at_.y))*1000/ry;int w=(z-tenths(at_.z))*1000/rz;
+            if(u*u+v*v+w*w>1322500){continue;}
+            if(fx_abs(plain_distance(m.lumps,x,y,z))>2*MM){continue;}          // only where the figure's own surface is
+            asked+=1;assert(plain_distance(t.lumps,x,y,z)<0);                  // and there the cloth is over it
+        }}}
+    }
+    assert(asked>800);
+}
+test "a body map for a plan with no breast has no garment on it, and one with a breast has" {
+    Atlas a=built_to(1700,male_plan());
+    List<Solid> bare=body_map_of(a,male_plan(),new List<Spotted>(),260);
+    List<Solid> worn=body_map_of(built_to(1700,female_plan()),female_plan(),new List<Spotted>(),260);
+    assert(bare.len()==1);                                                     // the figure alone
+    assert(worn.len()==2);                                                     // the figure and what covers it
+    assert(worn[1].tissue==COTTON);
+}
+// The dome of the diaphragm. The lungs rest on it, the liver lies under it, and all three are cut to one shape, so that
+// none of them is inside another. A lung reaching below the dome's highest place is right, not wrong: the dome falls
+// away at its edges and the lung follows it down there.
+test "no lung lies within the dome of the diaphragm, and the liver lies under it" {
+    Atlas a=built_to(1750,male_plan());chest_organs(a);belly_organs_of(a,male_plan());
+    Spot at_=under_dome_at(a);Spot wide=under_dome_wide(a);
+    int rx=tenths(wide.x);int ry=tenths(wide.y);int rz=tenths(wide.z);int asked=0;
+    for(int i=-8;i<=8;i+=1){for(int k=0;k<=8;k+=1){for(int j=-8;j<=8;j+=1){
+        int x=tenths(at_.x)+rx*i*8/10/8;int y=tenths(at_.y)+ry*k*8/10/8;int z=tenths(at_.z)+rz*j*8/10/8;
+        int u=(x-tenths(at_.x))*1000/rx;int v=(y-tenths(at_.y))*1000/ry;int w=(z-tenths(at_.z))*1000/rz;
+        if(u*u+v*v+w*w>640000){continue;}                                      // well inside the dome
+        asked+=1;
+        for(int n=0;n<a.many();n+=1){
+            if(a.parts[n].shape.tissue!=LUNG){continue;}
+            assert(plain_distance(a.parts[n].shape.lumps,x,y,z)>0);            // no lung flesh in here
+        }
+    }}}
+    assert(asked>200);
+    List<int> li=span_named(a,"liver");List<int> di=span_named(a,"diaphragm");
+    assert(li[4]<di[4]);                                                       // the liver's dome below the muscle's
+    assert(li[4]<=span_named(a,"diaphragm")[4]-40);                            // and not by a hair: four centimetres clear
+}
+test "the lungs and the diaphragm are cut to the same dome, so they cannot drift apart" {
+    Atlas a=built_to(1750,male_plan());chest_organs(a);
+    Spot at_=dome_at(a);Spot wide=dome_wide(a);
+    List<int> di=span_named(a,"diaphragm");
+    assert(fx_abs(di[4]-(at_.y+wide.y)/10)<=2);                                // the muscle reaches the dome's own top
+    assert(fx_abs(di[1]-(at_.y-wide.y)/10)<=2);
+    assert(under_dome_wide(a).y<wide.y&&under_dome_at(a).y<at_.y);             // the underside is inside the top
+}
+// Sidedness, tied to three things at once: what a part is called, the side it records, and where it actually sits.
+// The organ tests above pin the liver and the spleen to ranges of their own, which would have been written the other
+// way round had the convention been the other way round; this asks the body instead. Left is +z, which the test takes
+// from the parts that say they are left rather than from a number written here.
+bool begins(string name,string head){if(name.len()<head.len()){return false;}return name.slice(0,head.len())==head;}
+test "a part that says which side it is on is on that side" {
+    Patient p=grown_man(1750);int pairs=0;int lefts=0;
+    for(int k=0;k<12;k+=1){
+        List<Entry> all=p.system_(nth_system(k));
+        for(int i=0;i<all.len();i+=1){
+            Entry e=all[i];assert(named(e.system)!="");List<int> b=span_(e.shape);
+            if(b[5]<b[2]){continue;}                                           // nothing built
+            int mz=(b[2]+b[5])/2;
+            if(begins(e.name,"left ")){assert(e.side==1);assert(mz>0);lefts+=1;}
+            if(begins(e.name,"right ")){assert(e.side==-1);assert(mz<0);pairs+=1;}
+            if(e.side==1){assert(mz>0);}
+            if(e.side==-1){assert(mz<0);}
+        }
+    }
+    assert(lefts>30&&pairs>30);                                                // and it really did look at the paired parts
+    // The unpaired organs, which carry no side of their own, against the convention the paired ones just fixed.
+    List<int> li=span_(shape_named(p,"liver"));List<int> sp=span_(shape_named(p,"spleen"));
+    List<int> ap=span_(shape_named(p,"appendix"));List<int> he=span_(shape_named(p,"heart muscle"));
+    assert((li[2]+li[5])/2<0);                                                 // the liver lies to the right
+    assert((sp[2]+sp[5])/2>0);                                                 // the spleen to the left
+    assert((ap[2]+ap[5])/2<0);                                                 // the appendix low on the right
+    assert(he[5]>-he[2]);                                                      // and the heart reaches further left than right
+    List<int> lu=span_(shape_named(p,"left lung, lower lobe"));List<int> ru=span_(shape_named(p,"right lung, lower lobe"));
+    assert((lu[2]+lu[5])/2>0&&(ru[2]+ru[5])/2<0);                              // the lungs on the sides they are named for
+}
+// A part by name, which must be there: a missing one would come back as an empty solid and fail some later assertion
+// about where it lies, which reads as the body being wrong rather than the name.
+Solid shape_named(Patient p,string name){
+    if(let e=p.part_named(name)){if(named(e.system)!=""){return e.shape;}}
+    assert(false);return solid(0,BONE);
+}
+test "two visits of one spot are drawn in one frame, so that growth shows" {
+    if(let s=spotted(7,BodySite.Forearm,BodySide.Left,400,600)){
+        assert(s.looked(0,40,30,2,2)&&s.looked(365,80,60,2,2));                // the same spot, twice as long a year on
+        if(let c=side_by_side(s,0,1,180,healthy_blood(),300)){
+            assert(c.long_then==40&&c.long_now==80);
+            // One frame and one camera for both. Were each visit given a frame of its own, a spot that had doubled
+            // would fill the same part of both pictures and the pair would show nothing, which is all the pair is for.
+            assert(c.then_.scan.nx==c.now_.scan.nx&&c.then_.scan.ny==c.now_.scan.ny&&c.then_.scan.nz==c.now_.scan.nz);
+            assert(c.then_.scan.ox==c.now_.scan.ox&&c.then_.scan.sh==c.now_.scan.sh);
+            assert(c.across>=c.long_now);                                      // and the frame holds the larger of the two
+            // Sized from the larger visit, so the frame does not change when the pair is asked for the other way round.
+            if(let back=side_by_side(s,1,0,180,healthy_blood(),300)){assert(back.across==c.across);}else{assert(false);}
+        } else {assert(false);}
+        // A visit that is not there gives nothing rather than a picture of something else.
+        if(let bad=side_by_side(s,0,9,180,healthy_blood(),300)){assert(bad.across<0);}
+    } else {assert(false);}
+}
+test "a patch carries a scale, in whole millimetres, lying on the skin and clear of the spot" {
+    Lesion l=plain_spot(80,180,3);
+    int across=280;
+    Patch bare=patch_of(l,across,300);int was=bare.parts.len();
+    Patch q=ruled(patch_of(l,across,300),across);
+    assert(q.parts.len()==was+1);                                              // the strip, and nothing else added
+    Solid rule=q.parts[q.parts.len()-1];List<int> b=span_(rule);               // span_ answers in millimetres
+    int len=b[3]-b[0];
+    assert(len>=3&&len<=across*6/100);                                         // whole millimetres, at least three, inside the skin
+    // It lies on the skin rather than floating: a strip held above would throw a shadow over the thing it measures.
+    assert(b[4]<=1);
+    // And it is off to one side, clear of the spot in the middle.
+    assert(b[2]>l.wide/20||b[5]< -(l.wide/20));
+    // Too small a piece of skin gets no scale at all, rather than one too short to count.
+    Patch tiny=ruled(patch_of(plain_spot(8,180,3),40,300),40);
+    assert(tiny.parts.len()==patch_of(plain_spot(8,180,3),40,300).parts.len());
+}

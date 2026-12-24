@@ -1,0 +1,120 @@
+// Keel medical library: skin/body_map. A plain figure with the spots a clinic watches marked on it, as a body map is kept
+// on paper. The figure has no face and no features: it is a place to put marks, not a likeness of anybody.
+// Sites are the fifteen of skin/record. Within a site, across and down run from 0 to 1000: across from the body's right to
+// its left, down from the top of the site to the bottom.
+export Solid mannequin(Atlas a){return mannequin_of(a,male_plan());}
+// The figure built to a plan: the trunk follows the build, and the chest wall carries what the plan says is on it. It is
+// still a plain figure with no face and no features. A skin map has to match the body it maps, or a spot is marked in
+// the wrong place.
+export Solid mannequin_of(Atlas a,Plan p){
+    Solid s=solid(900,SKIN_);
+    s.egg(a.at_(-10,1660,0),a.at_(76,98,72),10);s.limb(a.at_(-20,1560,0),a.size(46),a.at_(-20,1480,0),a.size(54),60);          // head and neck
+    s.limb(a.at_(-30,1440,0),a.size(96),a.at_(-40,1180,0),a.size(104),120);s.limb(a.at_(-40,1180,0),a.size(104),a.at_(-20,990,0),a.size(96),120);  // trunk
+    s.limb(a.at_(-20,990,0),a.size(96),a.at_(0,920,0),a.size(92),100);
+    for(int q=1;q>=-1;q-=2){
+        s.limb(a.at_(-30,1430,40*q),a.size(60),a.at_(-10,1400,160*q),a.size(50),90);                                            // shoulder
+        s.limb(a.at_(-10,1400,172*q),a.size(44),a.at_(0,1120,208*q),a.size(36),70);                                             // upper arm
+        s.limb(a.at_(0,1120,208*q),a.size(36),a.at_(-8,880,232*q),a.size(26),60);                                               // forearm
+        s.limb(a.at_(-8,880,232*q),a.size(26),a.at_(-40,760,238*q),a.size(24),50);s.egg(a.at_(-44,752,238*q),a.at_(26,46,16),40);// hand
+        s.limb(a.at_(-6,930,56*q),a.size(74),a.at_(-20,540,90*q),a.size(50),100);                                               // thigh
+        s.limb(a.at_(-20,540,90*q),a.size(50),a.at_(6,120,92*q),a.size(34),80);                                                 // lower leg
+        s.limb(a.at_(6,120,92*q),a.size(34),a.at_(-70,40,92*q),a.size(30),60);                                                  // foot
+    }
+    int narrow=1000-fx_clamp(p.frame,0,1000);
+    if(narrow>40){                                                            // hips out, shoulders in, waist drawn in a little
+        s.limb(a.at_(-30,1010,0),a.size(98+narrow*12/1000),a.at_(-10,940,0),a.size(94+narrow*16/1000),110);
+    }
+    if(p.chest>200){
+        for(int q=1;q>=-1;q-=2){s.egg(breast_at(a,p,q),breast_wide(a,p),90);}
+    }
+    s.rough(GRAINED,10,6);return s;
+}
+// The chest, where the plan puts flesh on it: one place and one size, so that the figure and what covers it agree.
+export Spot breast_at(Atlas a,Plan p,int q){int how=fx_clamp(p.chest,0,1000);return a.at_(-74-how*18/1000,1332,62*q);}
+export Spot breast_wide(Atlas a,Plan p){int how=fx_clamp(p.chest,0,1000);return a.at_(34+how*26/1000,42+how*18/1000,40+how*22/1000);}
+// What the figure wears. A body map is bare so that the skin can be marked, but a chest is covered: the cups are drawn
+// as cloth over the breast rather than as a shell around it, so that nothing of the skin beneath is in the picture.
+// A spot recorded under the cloth is still in the record and still placed; it is simply not seen in this view.
+export Solid bikini_top(Atlas a,Plan p){
+    Solid t=solid(930,COTTON);
+    Spot wide=breast_wide(a,p);
+    for(int q=1;q>=-1;q-=2){
+        Spot at_=breast_at(a,p,q);
+        t.egg(at_,spot(wide.x+a.fine(88),wide.y+a.fine(78),wide.z+a.fine(88)),90);
+    }
+    // The band and the straps are laid on the figure's own surface, a little proud of it, or they would be buried in it.
+    // The trunk runs up the middle at about this width, so the band is an arc of that radius about the body's own line.
+    int r=106;int yb=1300;
+    t.run_(way6(a.at_(-30-r,yb,0),a.at_(-30-r*9/10,yb,r*45/100),a.at_(-30,yb,r),a.at_(-30+r*7/10,yb+6,r*72/100),a.at_(-30+r*9/10,yb+10,r*30/100),a.at_(-30+r*9/10,yb+10,0)),a.size(13),a.size(11),40);
+    t.run_(way6(a.at_(-30-r,yb,0),a.at_(-30-r*9/10,yb,-r*45/100),a.at_(-30,yb,-r),a.at_(-30+r*7/10,yb+6,-r*72/100),a.at_(-30+r*9/10,yb+10,-r*30/100),a.at_(-30+r*9/10,yb+10,0)),a.size(13),a.size(11),40);
+    for(int q=1;q>=-1;q-=2){                                                  // over the shoulder, front to back
+        t.run_(way4(a.at_(-104,1370,56*q),a.at_(-86,1420,72*q),a.at_(-30,1448,86*q),a.at_(34,1416,80*q)),a.size(9),a.size(9),30);
+    }
+    t.rough(GRAINED,9,2);return t;
+}
+// Where a site lies on the figure: a place to aim at, and how far across and down it reaches, in millimetres.
+struct Where { int x;int y;int z;int ax;int ay;int az;int dx;int dy;int dz;int ix;int iy;int iz;int flat; }
+// On the trunk, the head and the neck there is one piece of skin and the side says which half of it: the left half, the
+// right half, or, for Middle, the whole width. On an arm or a leg the side has already chosen the limb.
+Where halved(Where w,int q,int half){
+    if(q==0){w.az=half;w.z=0;}else{w.az=half/2;w.z=half*q/2;}    // half is the body's half-width here: one side spans 0 to half
+    w.flat=1;                                                                 // across runs along the body's width, not round a limb
+    return w;
+}
+Where where_(BodySite site,BodySide side){
+    int q=0;if(side==BodySide.Left){q=1;}if(side==BodySide.Right){q= -1;}
+    match(site){
+        case Scalp{return halved(new Where{x:-20,y:1760,z:0,ax:0,ay:0,az:70,dx:-80,dy:-40,dz:0,ix:-20,iy:1640,iz:0,flat:0},q,46);}
+        case Face{return halved(new Where{x:-120,y:1650,z:0,ax:0,ay:0,az:60,dx:0,dy:-80,dz:0,ix:-20,iy:1650,iz:0,flat:0},q,38);}
+        case Ear{return new Where{x:0,y:1655,z:86*q,ax:20,ay:0,az:0,dx:0,dy:-34,dz:0,ix:0,iy:1655,iz:0,flat:0};}
+        case Neck{return halved(new Where{x:-70,y:1510,z:0,ax:0,ay:0,az:54,dx:0,dy:-46,dz:0,ix:-20,iy:1510,iz:0,flat:0},q,28);}
+        case Chest{return halved(new Where{x:-150,y:1340,z:0,ax:0,ay:0,az:110,dx:0,dy:-120,dz:0,ix:-30,iy:1340,iz:0,flat:0},q,92);}
+        case Abdomen{return halved(new Where{x:-150,y:1090,z:0,ax:0,ay:0,az:110,dx:0,dy:-130,dz:0,ix:-30,iy:1090,iz:0,flat:0},q,86);}
+        case UpperBack{return halved(new Where{x:150,y:1340,z:0,ax:0,ay:0,az:120,dx:0,dy:-120,dz:0,ix:-20,iy:1340,iz:0,flat:0},q,96);}
+        case LowerBack{return halved(new Where{x:150,y:1090,z:0,ax:0,ay:0,az:110,dx:0,dy:-130,dz:0,ix:-20,iy:1090,iz:0,flat:0},q,90);}
+        case Shoulder{return new Where{x:-30,y:1420,z:150*q,ax:0,ay:0,az:60*q,dx:0,dy:-60,dz:0,ix:-20,iy:1420,iz:120*q,flat:0};}
+        case UpperArm{return new Where{x:-20,y:1260,z:210*q,ax:60,ay:0,az:0,dx:0,dy:-140,dz:0,ix:-10,iy:1260,iz:200*q,flat:0};}
+        case Forearm{return new Where{x:-30,y:1000,z:230*q,ax:60,ay:0,az:0,dx:0,dy:-120,dz:0,ix:-10,iy:1000,iz:226*q,flat:0};}
+        case Hand{return new Where{x:-110,y:760,z:238*q,ax:0,ay:0,az:26,dx:0,dy:-50,dz:0,ix:-44,iy:760,iz:238*q,flat:0};}
+        case Thigh{return new Where{x:-120,y:740,z:80*q,ax:0,ay:0,az:70,dx:0,dy:-190,dz:0,ix:-14,iy:740,iz:76*q,flat:0};}
+        case LowerLeg{return new Where{x:-110,y:300,z:92*q,ax:0,ay:0,az:50,dx:0,dy:-170,dz:0,ix:-6,iy:300,iz:92*q,flat:0};}
+        case Foot{return new Where{x:-80,y:90,z:92*q,ax:0,ay:0,az:34,dx:-60,dy:-40,dz:0,ix:-20,iy:80,iz:92*q,flat:0};}
+    }
+}
+// Where a marked spot sits on the figure: aimed at from outside and brought to rest on the skin, in 1024ths of a
+// millimetre, as the scan itself counts. none if it misses.
+export Spot? spot_place(Scan s,Atlas a,BodySite site,BodySide side,int across,int down){
+    // Near the edge of a site the ray can pass the body by. Then it is tried again a little nearer the middle of the
+    // site, so that a recorded spot is always shown somewhere sensible rather than quietly dropped.
+    for(int pull=1000;pull>=400;pull-=200){if(let p=aimed(s,a,site,side,across,down,pull)){return p;}}
+    return none;
+}
+Spot? aimed(Scan s,Atlas a,BodySite site,BodySide side,int across,int down,int pull){
+    Where w=where_(site,side);int u=(fx_clamp(across,0,1000)-500)*pull/1000;int v=(fx_clamp(down,0,1000)-500)*pull/1000;
+    int ox=w.x+w.ax*u/500+w.dx*v/500;int oy=w.y+w.ay*u/500+w.dy*v/500;int oz=w.z+w.az*u/500+w.dz*v/500;
+    int ix=w.ix+(w.ax*u/500+w.dx*v/500)/4;int iy=w.iy+(w.ay*u/500+w.dy*v/500)*4/5;int iz=w.iz;
+    if(w.flat==1){iz=oz;}                                                     // straight in from the front or the back, so the mark keeps its place across the body
+    Spot to_=a.at_(ix,iy,iz);                                                 // a point well inside the body, at that level
+    Spot from=a.at_(ix+(ox-ix)*3,iy+(oy-iy)*3,iz+(oz-iz)*3);                  // and a start well outside it, so the ray comes in
+    return onto_skin(s,tenths(from.x),tenths(from.y),tenths(from.z),tenths(to_.x),tenths(to_.y),tenths(to_.z));
+}
+// The figure with every watched spot raised on it. A spot is drawn as wide as it was last measured, but never narrower
+// than least_wide (tenths of a millimetre), because a map is to be read: a four-millimetre spot on a figure a hand high
+// would be a speck. The measured size is in the record, and that is what is compared from visit to visit.
+export List<Solid> body_map(Atlas a,List<Spotted> spots,int least_wide){return body_map_of(a,male_plan(),spots,least_wide);}
+export List<Solid> body_map_of(Atlas a,Plan plan,List<Spotted> spots,int least_wide){
+    List<Solid> l=new List<Solid>();Solid m=mannequin_of(a,plan);l.push(m);
+    if(plan.chest>200){l.push(bikini_top(a,plan));}
+    List<Solid> one=new List<Solid>();one.push(m);Scan s=scan_of(one,new List<Knife>(),spot(-260,-20,-300),spot(220,1850,300),11);
+    Solid marks=solid(901,STRAND_);int many=0;
+    for(int i=0;i<spots.len();i+=1){
+        Spotted q=spots[i];if(q.visits()==0){continue;}
+        if(let p=spot_place(s,a,q.where_(),q.side_of(),q.across_(),q.down_())){
+            Spot n=facing_(s,p);int wide=fx_max(q.last_wide()*3/2,fx_clamp(least_wide,10,2000));  // onto_skin answers in 1024ths
+            int up=wide*2/5;int cx=p.x*10/MM+n.x*up/ONE;int cy=p.y*10/MM+n.y*up/ONE;int cz=p.z*10/MM+n.z*up/ONE;
+            marks.egg(spot(cx,cy,cz),spot(wide/2,wide/2,wide/2),8);many+=1;
+        }
+    }
+    if(many>0){l.push(marks);}
+    return l;
+}

@@ -1,15 +1,30 @@
 // anatomy WHAT TURN LEAN WIDTH HEIGHT SAMPLES BAND BANDS: a picture of any part of a person, as raw bytes, red green blue.
 // WHAT is the name of a part ("liver", "left kidney"), of a system ("skeleton", "nerves", "digestion"), "everything", or
 // "heart-opened" or "heart-emptied" for the heart alone. TURN is degrees round the body from in front, LEAN degrees above.
+// anatomy man|woman|third ...: whose body. The third is one intersex body, as an example; see lib/human/plan.cap.
 // anatomy names: every name this body answers to.
 struct Out_ { StandardOutput to;string part;List<string> code;int bad; }
+Patient whose_body(int whose){
+    if(whose==1){return grown_woman(1640);}
+    if(whose==2){return person_of(1700,62,unresponsive_plan(),plain_looks(grown_up(32),35));}
+    return grown_man(1780);
+}
 int main(){
-    List<Tainted> a=args(8,20,120);if(a.len()<1){println("anatomy WHAT TURN LEAN WIDTH HEIGHT SAMPLES BAND BANDS");return 1;}
-    Patient p=grown_man(1750);int body_=p.many();if(body_<100){return 4;}
+    List<Tainted> a=args(10,20,140);if(a.len()<1){println("anatomy WHAT TURN LEAN WIDTH HEIGHT SAMPLES BAND BANDS");return 1;}
+    // Which body: see human/plan. The third is one intersex body, as an example, not a third sex.
+    int whose=0;
+    if(a.len()>0){
+        if(a[0]=="woman"){whose=1;}else if(a[0]=="third"){whose=2;}else if(a[0]=="man"){whose=0;}else{whose=-1;}
+        if(whose>=0){List<Tainted> rest=new List<Tainted>();for(int i=1;i<a.len();i+=1){rest.push(a[i]);}a=rest;}
+        if(whose<0){whose=0;}
+    }
+    Patient p=whose_body(whose);
+    int body_=p.many();if(body_<100){return 4;}
     if(a.len()==1&&a[0]=="names"){
         for(int i=0;i<12;i+=1){System s=nth_system(i);List<string> n=p.names_of(s);if(n.len()==0){continue;}println($"{named(s)}:");for(int k=0;k<n.len();k+=1){println($"  {n[k]}");}}
-        println("  everything");return 0;}
-    if(a.len()!=8){println("anatomy WHAT TURN LEAN WIDTH HEIGHT SAMPLES BAND BANDS, or: anatomy names");return 1;}
+        println("  everything");println("  head");println("  head and neck");return 0;}
+    bool sitting=false;if(a.len()==9&&a[8]=="seated"){sitting=true;}
+    if(a.len()!=8&&!sitting){println("anatomy WHAT TURN LEAN WIDTH HEIGHT SAMPLES BAND BANDS [seated], or: anatomy names");return 1;}
     List<int> n=new List<int>();for(int i=1;i<8;i+=1){if(let v=validate_int(a[i])){n.push(v);}else{return 1;}}
     int w=n[2];int h=n[3];if(w<8||h<8||w>4096||h>4096||n[4]<1||n[4]>65536||n[6]<1||n[6]>h||n[5]<0||n[5]>=n[6]){return 1;}
     if(n[0]< -720||n[0]>720||n[1]< -90||n[1]>90){return 1;}
@@ -17,6 +32,9 @@ int main(){
     Shot s=heart_shot(p,0);int which=0;
     if(a[0]=="heart-opened"){which=1;}else if(a[0]=="heart-emptied"){which=2;}
     if(which>0){s=heart_shot(p,which);}
+    else if(sitting){
+        Limbs sat=new Limbs{hip:900,knee:900,ankle:0,arm:0,elbow:600};
+        if(let got=p.show_asked_posed(a[0],new Pose{left:sat,right:sat},turn,lean)){s=got;}else{println("anatomy: nothing of that name; try: anatomy names");return 1;}}
     else{if(let got=p.show_asked(a[0],turn,lean)){s=got;}else{println("anatomy: nothing of that name; try: anatomy names");return 1;}}
     if(let out_=host_stdout()){
         Out_ o=new Out_{to:out_,part:"",code:new List<string>(),bad:0};for(int i=0;i<256;i+=1){o.code.push(char_str(i));}

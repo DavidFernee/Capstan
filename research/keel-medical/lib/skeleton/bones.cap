@@ -29,8 +29,11 @@ void vertebra(Atlas a,int i){
     s.limb(a.at_(x+d+18,y,0),a.size(4),a.at_(x+d+reach-6,y-drop,0),a.size(3)+a.size(1)*(i/19)*2,30);bone_finish(s);
 }
 void disc(Atlas a,int i){Solid s=a.part($"disc below {vertebra_name(i)}",0,System.Skeletal,CARTILAGE);int w=11;int d=8;if(i>=7){w=12+(i-7)/2;d=11+(i-7)/2;}if(i>=19){w=22;d=16;}int y=(spine_high(i)+spine_high(fx_min(i+1,23)))/2;if(i==23){y=spine_high(23)-17;}int gap=4;if(i<7){gap=3;}if(i>=19){gap=6;}s.slab(a.at_((spine_back(i)+spine_back(fx_min(i+1,23)))/2,y,0),a.at_(d,gap,w),0,0,0,a.size(3),10);}
-void sacrum(Atlas a){
-    Solid s=a.part("sacrum",0,System.Skeletal,BONE);for(int i=0;i<5;i+=1){int x=16+i*13-i*i;int y=988-i*20;int w=46-i*8;s.slab(a.at_(x,y,0),a.at_(13-i,12,w),0,300,0,a.size(7),120);}
+void sacrum(Atlas a){sacrum_of(a,male_plan());}
+// A sacrum laid to a plan: a wide arch goes with a wider, flatter sacrum, which is the other half of a wide pelvic inlet.
+void sacrum_of(Atlas a,Plan plan){
+    int arch=fx_clamp(plan.arch,0,1000);int wider=arch*16/1000;int flatter=arch*5/1000;
+    Solid s=a.part("sacrum",0,System.Skeletal,BONE);for(int i=0;i<5;i+=1){int x=16+(i*13-i*i)*(100-flatter*4)/100;int y=988-i*20;int w=46-i*8+wider*(5-i)/5;s.slab(a.at_(x,y,0),a.at_(13-i,12,w),0,300,0,a.size(7),120);}
     for(int i=0;i<4;i+=1){s.limb(a.at_(34+i*11,980-i*20,0),a.size(5),a.at_(38+i*11,968-i*20,0),a.size(4),60);}
     s.hollow();for(int i=0;i<4;i+=1){for(int q=1;q>=-1;q-=2){s.limb(a.at_(-10+i*13,976-i*20,(20-i*2)*q),a.size(4),a.at_(60+i*13,976-i*20,(20-i*2)*q),a.size(4),25);}}bone_finish(s);
     Solid c=a.part("coccyx",0,System.Skeletal,BONE);c.run_(way3(a.at_(62,896,0),a.at_(60,880,0),a.at_(50,866,0)),a.size(8),a.size(4),20);bone_finish(c);
@@ -97,13 +100,19 @@ void hand(Atlas a,int q){
     }
 }
 // ---- hip and leg, the left ----
-void leg(Atlas a,int q){
+// The arch below the pubic bones, which is the surest difference between one pelvis and another: narrow and steep, or
+// wide and shallow. arch is 0 to 1000. The two bones meet at the same place whatever it is; what changes is the way the
+// lower branch runs away from that meeting, and how deep the bone sits. Published angles are near 50 to 82 degrees for
+// one and 80 to 100 for the other, and this is laid to fall in those bands; it is drawn by eye, not measured from bone.
+void leg(Atlas a,int q,Plan plan){
+    int arch=fx_clamp(plan.arch,0,1000);
+    int out_=arch*16/1000;int up=arch*11/1000;                                // the lower branch swings out and rises
     int first=a.parts.len();
     Solid h=a.part($"{side_name(q)}hip bone",q,System.Skeletal,BONE);
     h.turned_egg(a.at_(16,972,88),a.at_(58,60,6),294,0,200,40);h.run_(way6(a.at_(-42,968,120),a.at_(-30,1006,128),a.at_(4,1030,130),a.at_(40,1024,110),a.at_(66,996,72),a.at_(72,968,56)),a.fine(75),a.fine(80),50);
     h.limb(a.at_(62,985,55),a.size(13),a.at_(42,940,66),a.size(13),80);h.limb(a.at_(42,940,66),a.size(13),a.at_(8,912,78),a.size(20),100);h.limb(a.at_(-42,968,120),a.size(8),a.at_(-22,925,96),a.size(12),70);
-    h.egg(a.at_(2,902,80),a.at_(31,31,22),80);h.limb(a.at_(-14,904,66),a.size(11),a.at_(-44,884,16),a.size(10),60);h.limb(a.at_(-44,884,13),a.size(10),a.at_(-40,862,13),a.size(10),40);h.limb(a.at_(-40,862,16),a.size(8),a.at_(8,822,56),a.size(9),40);h.limb(a.at_(20,882,72),a.size(13),a.at_(22,826,62),a.size(15),60);h.limb(a.at_(22,826,62),a.size(14),a.at_(8,822,56),a.size(9),40);h.limb(a.at_(34,892,64),a.size(8),a.at_(48,872,54),a.size(4),40);
-    h.hollow();h.egg(a.at_(0,900,95),a.at_(25,25,25),15);h.egg(a.at_(-8,866,46),a.at_(16,17,30),50);
+    h.egg(a.at_(2,902,80),a.at_(31,31,22),80);h.limb(a.at_(-14,904,66),a.size(11),a.at_(-44,884,16),a.size(10),60);h.limb(a.at_(-44,884,13),a.size(10),a.at_(-40,862+up/2,13),a.size(10),40);h.limb(a.at_(-40,862+up/2,16),a.size(8),a.at_(8,822+up,37+out_),a.size(9),40);h.limb(a.at_(20,882,72),a.size(13),a.at_(22,826+up,45+out_*3/4),a.size(15),60);h.limb(a.at_(22,826+up,45+out_*3/4),a.size(14),a.at_(8,822+up,37+out_),a.size(9),40);h.limb(a.at_(34,892,64),a.size(8),a.at_(48,872,54),a.size(4),40);
+    h.hollow();h.egg(a.at_(0,900,95),a.at_(25,25,25),15);h.egg(a.at_(-8,866+up/2,46+out_/2),a.at_(16+out_/4,17,30+out_/3),50);
     Solid f=a.part($"{side_name(q)}femur",q,System.Skeletal,BONE);
     f.egg(a.at_(0,900,92),a.at_(23,23,23),10);f.limb(a.at_(2,898,96),a.size(15),a.at_(8,866,134),a.size(15),90);f.egg(a.at_(12,882,146),a.at_(17,24,13),100);f.egg(a.at_(22,846,118),a.at_(11,13,11),70);f.limb(a.at_(10,862,140),a.size(17),a.at_(2,800,134),a.size(14),120);
     f.run_(way4(a.at_(2,800,134),a.at_(-12,690,122),a.at_(-10,580,108),a.at_(0,508,98)),a.fine(138),a.fine(165),40);
@@ -152,7 +161,53 @@ void skull_(Atlas a){
         for(int i=0;i<16;i+=1){int k=i-8;int m=k;if(k>=0){m=k+1;}int e=fx_abs(m);int z=(e*8-4)*fx_sign(m);if(e>4){z=(28+(e-4)*4)*fx_sign(m);}int x=-88+e*e*8/10;if(e>4){x=-75+(e-4)*9;}int wide=38;if(e>5){wide=50;}int ty=y-63+up*7;t.slab(spot(a.at_(x,0,0).x,a.at_(0,ty,0).y,a.at_(0,0,z).z),spot(a.fine(32+e*2),a.fine(48-e*2),a.fine(wide)),0,0,0,a.fine(14),3);}}
 }
 int fx_sign(int v){if(v<0){return -1;}return 1;}
-export Atlas skeleton_of(int tall){
-    Atlas a=atlas(tall);skull_(a);for(int i=0;i<SPINE;i+=1){vertebra(a,i);if(i>0){disc(a,i);}}sacrum(a);sternum(a);
-    for(int q=1;q>=-1;q-=2){for(int i=0;i<12;i+=1){rib(a,i,q);}arm(a,q);leg(a,q);}return a;
+export Atlas skeleton_of(int tall){return built_to(tall,male_plan());}
+// The skeleton built to a plan. The bones are laid the same way whatever the plan, and the build then widens the pelvis
+// and narrows the shoulder girdle, or the other way about, carrying each limb with the joint it hangs from. The
+// difference between one pelvis and another is greater than this, and shaped differently — the opening, the angle below
+// it, the set of the hips — and none of that is here. It is enough to tell two builds apart in a picture, and not enough
+// for anything that turns on a measurement.
+export Atlas built_to(int tall,Plan p){
+    Atlas a=atlas_built(tall,thigh_of(tall,reads_female(p)),shin_of(tall,reads_female(p)));skull_(a);for(int i=0;i<SPINE;i+=1){vertebra(a,i);if(i>0){disc(a,i);}}sacrum_of(a,p);sternum(a);
+    for(int q=1;q>=-1;q-=2){for(int i=0;i<12;i+=1){rib(a,i,q);}arm(a,q);leg(a,q,p);}
+    // The arms hang free, so their lengths are set after the fact. The upper arm is stretched about the shoulder, which
+    // the frame's own lifting has already moved; the forearm and the hand are then carried to where the elbow has gone
+    // and stretched about it. Each follows its own bones, as the thigh and the shin do.
+    // The lifting of the legs stretches or squeezes the trunk to keep the stature, and an arm, being above the pelvis,
+    // has already gone with it. So each arm's own factor is set against that, not against the body as a whole.
+    int trunk=(a.lifted(1600)-a.lifted(1200))*1024/400;
+    int upper=upper_arm_of(tall,reads_female(p))*1024/fx_max(trunk,1);
+    int fore=forearm_of(tall,reads_female(p))*1024/fx_max(trunk,1);
+    if(upper!=1024||fore!=1024){
+        int sh=a.at_(0,ARM_HIGH,0).y;int el=a.at_(0,ELBOW_HIGH,0).y;int wide=a.at_(0,0,172).z/10;
+        int moved=sh+(((el-sh)*upper)>>10)-el;                                  // how far the elbow goes with the upper arm
+        for(int i=0;i<a.many();i+=1){
+            Entry e=a.parts[i];List<int> b=span_(e.shape);int my=(b[1]+b[4])/2;int mz=(b[2]+b[5])/2;
+            if(fx_abs(mz)<=wide||my>=sh/10){continue;}                        // not of an arm
+            if(my*10>=el){a.parts[i].shape=stretched(e.shape,spot(0,sh,0),1024,upper,1024);}
+            else{a.parts[i].shape=stretched(moved_(e.shape,spot(0,moved,0)),spot(0,el+moved,0),1024,fore,1024);}
+        }
+    }
+    int narrow=1000-fx_clamp(p.frame,0,1000);                                 // how far from the broader-shouldered build
+    if(narrow<=40){return a;}
+    int hips=1024+narrow*92/1000;int shoulders=1024-narrow*54/1000;int chest=1024-narrow*40/1000;
+    int hip_y=a.at_(0,968,0).y/10;                                            // about the height of the hip joints, millimetres
+    for(int i=0;i<a.many();i+=1){
+        Entry e=a.parts[i];List<int> b=span_(e.shape);int mid=(b[1]+b[4])/2;
+        if(e.name=="sacrum"||ends_with_(e.name,"hip bone")){a.parts[i].shape=stretched(e.shape,spot(0,hip_y*10,0),1024,1024,hips);}
+        else if(ends_with_(e.name,"collarbone")||ends_with_(e.name,"shoulder blade")){a.parts[i].shape=stretched(e.shape,spot(0,0,0),1024,1024,shoulders);}
+        else if(ends_with_(e.name,"rib")||e.name=="breastbone"||ends_with_(e.name,"costal cartilage")){a.parts[i].shape=stretched(e.shape,spot(0,0,0),1024,1024,chest);}
+        else if(mid<hip_y&&fx_abs((b[2]+b[5])/2)>a.at_(0,0,20).z/10){          // a leg: carried out with the hip it hangs from
+            int by=(b[2]+b[5])/2*(hips-1024)/1024;a.parts[i].shape=moved_(e.shape,spot(0,0,by*10));
+        }
+        else if(mid>hip_y&&fx_abs((b[2]+b[5])/2)>a.at_(0,0,150).z/10){         // an arm, likewise with the shoulder
+            int by=(b[2]+b[5])/2*(shoulders-1024)/1024;a.parts[i].shape=moved_(e.shape,spot(0,0,by*10));
+        }
+    }
+    return a;
+}
+// Whether a name ends in another, so that "left hip bone" and "right hip bone" are both hip bones.
+export bool ends_with_(string name,string tail){
+    if(tail.len()>name.len()){return false;}
+    return name.slice(name.len()-tail.len(),name.len())==tail;
 }

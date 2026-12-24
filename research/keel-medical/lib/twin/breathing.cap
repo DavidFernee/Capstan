@@ -8,6 +8,7 @@
 export struct Breathing {
     int co2;int o2;int moves;int drive;                                       // pressures in the lungs; air that reaches them, ml a minute, and what is asked for
     int made;int used;int inspired;int air;int gap;                           // carbon dioxide made and oxygen used, ml a minute; oxygen in thousandths of the air; its pressure; what is lost between air and blood
+    int left_in;                                                              // millilitres still in the lungs after a quiet breath out
     int held;int answers;int fallen;                                          // 1: the breath is held; 1: the drive works; how far saturation has fallen, thousandths
     int reaching(){if(self.held==1){return 0;}return self.moves;}
     void second(){
@@ -21,6 +22,8 @@ export struct Breathing {
     int rate(){if(self.held==1){return 0;}return fx_clamp(13+(self.moves-4315)/1400,8,45);} // breaths a minute
     int tidal(){int r=self.rate();if(r==0){return 0;}return self.moves/r+150;}  // ml a breath, of which 150 only fill the pipes
     // How much air the lungs hold at a moment, ml: what stays, and the breath on top, in for two fifths of the time.
-    int holds(int thousandth){int t=fx_clamp(thousandth,0,1000);int b=self.tidal();if(t<400){return 2400+b*fx_step(t,0,400)/ONE;}return 2400+(b*fx_fade((t-400)*ONE/160))/ONE;}
+    int holds(int thousandth){int t=fx_clamp(thousandth,0,1000);int b=self.tidal();if(t<400){return self.left_in+b*fx_step(t,0,400)/ONE;}return self.left_in+(b*fx_fade((t-400)*ONE/160))/ONE;}
 }
-export Breathing breathing(){return new Breathing{co2:40*ONE,o2:100*ONE,moves:4315,drive:4315,made:200,used:250,inspired:209,air:760,gap:7,held:0,answers:1,fallen:0};}
+export Breathing breathing(){return breathing_holding(2400);}
+// Lungs with so many millilitres left in them after a quiet breath out, which is the figure that differs most between bodies.
+export Breathing breathing_holding(int left_in){return new Breathing{left_in:fx_clamp(left_in,800,5000),co2:40*ONE,o2:100*ONE,moves:4315,drive:4315,made:200,used:250,inspired:209,air:760,gap:7,held:0,answers:1,fallen:0};}

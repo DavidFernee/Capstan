@@ -5,29 +5,69 @@
 export enum BodySite { Scalp, Face, Ear, Neck, Chest, Abdomen, UpperBack, LowerBack, Shoulder, UpperArm, Forearm, Hand, Thigh, LowerLeg, Foot }
 export enum BodySide { Left, Middle, Right }
 export const int WIDEST=3000;                                                 // nothing wider than 30 cm is a spot
-export const int SEEN_APART=5;                                                // two careful measurements of one spot differ by about this. By eye: to be checked with a clinic
-export struct Sighting { int day;int long_;int wide; }
+// Two careful measurements of one spot differ by about this, and a spot must outgrow it to count as grown. The figure
+// is still by eye, but it is bounded above by what the literature asks of it: Terushkin and others followed 92
+// slow-growing melanomas by digital dermoscopy for at least a year and found three quarters of them the same size or
+// grown by less than 2 mm (Br J Dermatol 166 (2012) 1213). A threshold anywhere near 2 mm would miss most of those, so
+// this one is kept well under it. What is not settled is the other side: how far two careful measurements of one spot
+// really differ, which decides how often a steady spot is called grown. That wants a clinic's repeat measurements.
+export const int SEEN_APART=5;
+// What was seen of a spot on one day. colours and structures are counts, as pattern analysis counts them: how many
+// distinct colours are in the spot and how many distinct dermoscopic structures. Terushkin's slow-growing melanomas
+// were picked up by a change in the total of those two as much as by growth, so a record that keeps only the ruler
+// keeps the smaller half. Both are -1 where they were not recorded, and then nothing here claims the spot looks alike.
+export struct Sighting { int day;int long_;int wide;int colours;int structures; }
+export const int NOT_COUNTED=-1;
 export opaque struct Spotted {
     int number;BodySite site;BodySide side;int across;int down;List<Sighting> seen;   // across and down the site, in thousandths
     int visits(){return self.seen.len();}
     int which(){return self.number;}
     BodySite where_(){return self.site;}
     BodySide side_of(){return self.side;}
+    int across_(){return self.across;}
+    int down_(){return self.down;}
+    int last_long(){if(self.seen.len()==0){return 0;}return self.seen[self.seen.len()-1].long_;}
+    int last_wide(){if(self.seen.len()==0){return 0;}return self.seen[self.seen.len()-1].wide;}
     int last_day(){if(self.seen.len()==0){return -1;}return self.seen[self.seen.len()-1].day;}
+    // One visit's record, oldest first, for anything that wants to look back rather than at the latest.
+    Sighting? visit(int i){if(i<0||i>=self.seen.len()){return none;}return self.seen[i];}
+    int last_colours(){if(self.seen.len()==0){return NOT_COUNTED;}return self.seen[self.seen.len()-1].colours;}
+    int last_structures(){if(self.seen.len()==0){return NOT_COUNTED;}return self.seen[self.seen.len()-1].structures;}
     // Visits are added in order, one a day at most. false, and nothing is kept, if the day or the size cannot be right.
-    bool saw(int day,int long_,int wide){
+    // The ruler alone, where that is all the clinic took down.
+    bool saw(int day,int long_,int wide){return self.looked(day,long_,wide,NOT_COUNTED,NOT_COUNTED);}
+    // The ruler and what the spot looked like. A count of 0 to 8 each, or NOT_COUNTED.
+    bool looked(int day,int long_,int wide,int colours,int structures){
         if(day<0||day<=self.last_day()||wide<1||long_<wide||long_>WIDEST){return false;}
-        self.seen.push(new Sighting{day:day,long_:long_,wide:wide});return true;
+        if(colours!=NOT_COUNTED&&(colours<0||colours>8)){return false;}
+        if(structures!=NOT_COUNTED&&(structures<0||structures>8)){return false;}
+        self.seen.push(new Sighting{day:day,long_:long_,wide:wide,colours:colours,structures:structures});return true;
     }
+}
+// An arm, a leg or an ear is one of a pair, so a spot on one must say which: Middle is refused there. On the head, the
+// neck and the trunk there is one piece of skin, and Middle means the middle of it.
+export bool paired_site(BodySite s){
+    match(s){case Ear{return true;}case Shoulder{return true;}case UpperArm{return true;}case Forearm{return true;}
+        case Hand{return true;}case Thigh{return true;}case LowerLeg{return true;}case Foot{return true;}else {return false;}}
 }
 export Spotted? spotted(int number,BodySite site,BodySide side,int across,int down){
     if(number<1||across<0||across>1000||down<0||down>1000){return none;}
+    if(paired_site(site)&&side==BodySide.Middle){return none;}
     return new Spotted{number:number,site:site,side:side,across:across,down:down,seen:new List<Sighting>()};
 }
 // How a spot stands at the latest visit. Every answer but Alike is a reason to show it to the doctor, and Alike is not a
 // reason not to: a spot can matter without having grown.
-export enum Standing { NeverSeen, SeenOnce, Alike, Grown(int by), Shrunk(int by), NotLookedAt(int since) }
+// AlikeInSize is not Alike: it is what can be said when nobody wrote down the colours and structures, and it speaks
+// only of the ruler. Different counts how many colours and structures came or went altogether, which is the measure
+// Terushkin's series moved on.
+export enum Standing { NeverSeen, SeenOnce, Alike, AlikeInSize, Grown(int by), Shrunk(int by), Different(int by), NotLookedAt(int since) }
 // Measured against the first visit as well as the last, so that slow growth is not lost in small steps.
+// This compares size and nothing else, and size alone is not how a clinic decides. In short-term monitoring any
+// morphological change at the three-month look is treated as reason to excise, whatever the diameter did; and of the
+// melanomas excised after digital dermoscopy monitoring, Babino and others found 59% developed no melanoma-specific
+// feature at all and were caught only by putting the two images side by side (J Am Acad Dermatol 84 (2021) 1568).
+// So Alike here means "no larger than it was", never "unchanged", and a record that only counts millimetres is a
+// record of one of the things that matter. Colour, structure and the number of both belong here and are not kept.
 export Standing standing(Spotted s,int visit_day){
     int n=s.seen.len();if(n==0){return Standing.NeverSeen;}
     Sighting now=s.seen[n-1];if(now.day<visit_day){return Standing.NotLookedAt(visit_day-now.day);}
@@ -35,7 +75,46 @@ export Standing standing(Spotted s,int visit_day){
     Sighting first=s.seen[0];Sighting last=s.seen[n-2];
     int up=fx_max(now.long_-first.long_,fx_max(now.wide-first.wide,fx_max(now.long_-last.long_,now.wide-last.wide)));
     if(up>SEEN_APART){return Standing.Grown(up);}
+    // Then what it looks like, against the first visit and the last, as the size is measured against both.
+    int by=told_apart(first,now)+told_apart(last,now);
+    if(by>0){return Standing.Different(by);}
     int down=fx_max(first.long_-now.long_,first.wide-now.wide);
     if(down>SEEN_APART){return Standing.Shrunk(down);}
-    return Standing.Alike;
+    if(counted(first)&&counted(last)&&counted(now)){return Standing.Alike;}
+    return Standing.AlikeInSize;
+}
+bool counted(Sighting a){return a.colours!=NOT_COUNTED&&a.structures!=NOT_COUNTED;}
+// How many colours and structures came or went between two visits. Nothing, where either visit did not count them:
+// a spot nobody looked at that way is not a spot that looked the same.
+int told_apart(Sighting a,Sighting b){
+    if(!counted(a)||!counted(b)){return 0;}
+    return fx_abs(b.colours-a.colours)+fx_abs(b.structures-a.structures);
+}
+// Whether to put the spot in front of the doctor again. Alike is the only answer that is not, and it is not a reason
+// to leave a spot alone either: most melanomas found on monitoring never grew a feature of their own, and were caught
+// by one image held against another.
+export bool worth_another_look(Standing st){
+    match(st){case Alike{return false;}case AlikeInSize{return false;}else {return true;}}
+}
+// Names for a record on paper or on screen.
+export string site_named(BodySite s){
+    match(s){case Scalp{return "scalp";}case Face{return "face";}case Ear{return "ear";}case Neck{return "neck";}case Chest{return "chest";}
+        case Abdomen{return "abdomen";}case UpperBack{return "upper back";}case LowerBack{return "lower back";}case Shoulder{return "shoulder";}
+        case UpperArm{return "upper arm";}case Forearm{return "forearm";}case Hand{return "hand";}case Thigh{return "thigh";}
+        case LowerLeg{return "lower leg";}case Foot{return "foot";}}
+}
+export string side_named(BodySide s){match(s){case Left{return "left";}case Middle{return "middle";}case Right{return "right";}}}
+export string standing_said(Standing s){
+    match(s){case NeverSeen{return "never measured";}case SeenOnce{return "measured once, nothing to compare";}case Alike{return "as it was";}case AlikeInSize{return "no larger; nobody counted its colours";}case Different(by){return $"{by} colours or structures different";}
+        case Grown(by){return $"grown by {by} tenths of a millimetre: show the doctor";}
+        case Shrunk(by){return $"smaller by {by} tenths of a millimetre: show the doctor";}
+        case NotLookedAt(since){return $"not looked at for {since} days";}}
+}
+// The sites in order, for a form that lists them all.
+export const int SITES=15;
+export BodySite nth_site(int i){
+    if(i<=0){return BodySite.Scalp;}if(i==1){return BodySite.Face;}if(i==2){return BodySite.Ear;}if(i==3){return BodySite.Neck;}
+    if(i==4){return BodySite.Chest;}if(i==5){return BodySite.Abdomen;}if(i==6){return BodySite.UpperBack;}if(i==7){return BodySite.LowerBack;}
+    if(i==8){return BodySite.Shoulder;}if(i==9){return BodySite.UpperArm;}if(i==10){return BodySite.Forearm;}if(i==11){return BodySite.Hand;}
+    if(i==12){return BodySite.Thigh;}if(i==13){return BodySite.LowerLeg;}return BodySite.Foot;
 }

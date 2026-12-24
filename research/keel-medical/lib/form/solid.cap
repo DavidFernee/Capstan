@@ -31,6 +31,7 @@ export struct Solid {
         self.hi[0]=fx_max(self.hi[0],x+q);self.hi[1]=fx_max(self.hi[1],y+q);self.hi[2]=fx_max(self.hi[2],z+q);
     }
     // An egg: half its length along each of its own axes, which are turned by yaw, pitch and roll in tenths of a degree.
+    int how_many(){return self.lumps.len()/STEP;}                             // how many lumps the solid is made of
     void egg(Spot at_,Spot r,int melt){self.turned_egg(at_,r,0,0,0,melt);}
     void turned_egg(Spot at_,Spot r,int yaw,int pitch,int roll,int melt){self.turned_(EGG,at_,r,yaw,pitch,roll,melt);}
     // A block with every edge rounded by round.
@@ -151,10 +152,173 @@ export int distance_to(Solid s,int x,int y,int z,Cells c){
 }
 // Where the pieces of a solid actually lie: the box that holds their own places and ends, in millimetres. Unlike lo and
 // hi, which are generous so that nothing is missed, this says where the thing itself is.
+// How far a solid's lumps reach, in millimetres: the first three numbers the near corner, the last three the far one.
+// Unlike pieces_, which gives where the lumps are placed, this takes in how fat each one is, so it is the room the solid
+// really needs. Melting is not counted: it moves a surface by less than the melt itself.
+// The same solid turned about a place: yaw, pitch and roll in tenths of a degree, as turned_egg takes them. Every lump
+// is turned with it, its own axes too, so a bent knee carries the shin's bones, muscles and skin round with it rather
+// than sliding them. Radii and melting are untouched, so nothing changes size or softness by being moved.
+export Solid turned_about(Solid s,Spot at_,int yaw,int pitch,int roll){
+    int cy=fx_cos(yaw*ONE/3600)>>2;int sy=fx_sin(yaw*ONE/3600)>>2;int cp=fx_cos(pitch*ONE/3600)>>2;int sp=fx_sin(pitch*ONE/3600)>>2;int cr=fx_cos(roll*ONE/3600)>>2;int sr=fx_sin(roll*ONE/3600)>>2;
+    // The same three rows turned_() builds, in 16384ths.
+    List<int> r=new List<int>();
+    r.push((cy*cp)>>14);r.push(sp);r.push((-sy*cp)>>14);
+    r.push((sy*sr-((cy*sp)>>14)*cr)>>14);r.push((cp*cr)>>14);r.push((cy*sr+((sy*sp)>>14)*cr)>>14);
+    r.push((sy*cr+((cy*sp)>>14)*sr)>>14);r.push((-cp*sr)>>14);r.push((cy*cr-((sy*sp)>>14)*sr)>>14);
+    int px=tenths(at_.x);int py=tenths(at_.y);int pz=tenths(at_.z);
+    int far=1<<30;
+    Solid t=new Solid{structure:s.structure,tissue:s.tissue,lumps:new List<int>(),mode:s.mode,side:s.side,
+        relief_:s.relief_,cell:s.cell,height:s.height,seed:s.seed,layer:s.layer,lo:new List<int>(3,far),hi:new List<int>(3,-far)};
+    List<int> l=s.lumps;
+    for(int o=0;o<l.len();o+=STEP){
+        for(int k=0;k<STEP;k+=1){t.lumps.push(l[o+k]);}
+        int b=t.lumps.len()-STEP;
+        turn_three(t.lumps,b+3,r,px,py,pz,true);                              // where the lump sits
+        if(l[o+1]==1){turn_three(t.lumps,b+6,r,0,0,0,false);}                 // a tube's reach, turned but not moved
+        else{for(int row=0;row<3;row+=1){turn_rows(t.lumps,b+9+row*3,r);}}    // a lump's own axes
+        for(int k=0;k<3;k+=1){                                                // the box the solid is known to lie in, grown again
+            int far_=fx_max(t.lumps[b+6],fx_max(t.lumps[b+7],fx_max(t.lumps[b+8],t.lumps[b+9])))*2+t.lumps[b+2];
+            t.lo[k]=fx_min(t.lo[k],t.lumps[b+3+k]-far_);t.hi[k]=fx_max(t.hi[k],t.lumps[b+3+k]+far_);
+            if(s.lumps[o+1]==1){t.lo[k]=fx_min(t.lo[k],t.lumps[b+3+k]+t.lumps[b+6+k]-far_);t.hi[k]=fx_max(t.hi[k],t.lumps[b+3+k]+t.lumps[b+6+k]+far_);}
+        }
+    }
+    return t;
+}
+// Turns the three numbers at k about a place, or about nothing when it is not a place.
+void turn_three(List<int> l,int k,List<int> r,int px,int py,int pz,bool about){
+    int x=l[k]-px;int y=l[k+1]-py;int z=l[k+2]-pz;
+    int u=((x*r[0]+8192)>>14)+((y*r[1]+8192)>>14)+((z*r[2]+8192)>>14);      // rounded, not cut off, so a turn does not creep inwards
+    int v=((x*r[3]+8192)>>14)+((y*r[4]+8192)>>14)+((z*r[5]+8192)>>14);
+    int w=((x*r[6]+8192)>>14)+((y*r[7]+8192)>>14)+((z*r[8]+8192)>>14);
+    l[k]=u+px;l[k+1]=v+py;l[k+2]=w+pz;
+    if(!about){l[k]=u;l[k+1]=v;l[k+2]=w;}
+}
+// A row of the lump's own frame turns the other way about, since it reads the world rather than standing in it.
+void turn_rows(List<int> l,int k,List<int> r){
+    int x=l[k];int y=l[k+1];int z=l[k+2];
+    l[k]=((x*r[0]+8192)>>14)+((y*r[3]+8192)>>14)+((z*r[6]+8192)>>14);
+    l[k+1]=((x*r[1]+8192)>>14)+((y*r[4]+8192)>>14)+((z*r[7]+8192)>>14);
+    l[k+2]=((x*r[2]+8192)>>14)+((y*r[5]+8192)>>14)+((z*r[8]+8192)>>14);
+}
+// The same solid, carried bodily. by is in tenths of a millimetre, as every place here is.
+export Solid moved_(Solid s,Spot by){
+    int far=1<<30;
+    Solid t=new Solid{structure:s.structure,tissue:s.tissue,lumps:new List<int>(),mode:s.mode,side:s.side,
+        relief_:s.relief_,cell:s.cell,height:s.height,seed:s.seed,layer:s.layer,lo:new List<int>(3,far),hi:new List<int>(3,-far)};
+    int dx=tenths(by.x);int dy=tenths(by.y);int dz=tenths(by.z);
+    for(int i=0;i<s.lo.len();i+=1){t.lo[i]=s.lo[i];t.hi[i]=s.hi[i];}
+    t.lo[0]=t.lo[0]+dx;t.hi[0]=t.hi[0]+dx;t.lo[1]=t.lo[1]+dy;t.hi[1]=t.hi[1]+dy;t.lo[2]=t.lo[2]+dz;t.hi[2]=t.hi[2]+dz;
+    List<int> l=s.lumps;
+    for(int o=0;o<l.len();o+=STEP){
+        for(int k=0;k<STEP;k+=1){t.lumps.push(l[o+k]);}
+        int b=t.lumps.len()-STEP;int x=b+3;int y=b+4;int z=b+5;t.lumps[x]=t.lumps[x]+dx;t.lumps[y]=t.lumps[y]+dy;t.lumps[z]=t.lumps[z]+dz;
+    }
+    return t;
+}
+// The same solid, pulled out or squeezed along each of the three ways on its own: 1024ths again. A tube's girth follows
+// the two ways across it, since a tube has no girth of its own in a third direction.
+export Solid stretched(Solid s,Spot about,int by_x,int by_y,int by_z){
+    int gx=fx_clamp(by_x,64,8192);int gy=fx_clamp(by_y,64,8192);int gz=fx_clamp(by_z,64,8192);
+    int px=tenths(about.x);int py=tenths(about.y);int pz=tenths(about.z);int far=1<<30;
+    Solid t=new Solid{structure:s.structure,tissue:s.tissue,lumps:new List<int>(),mode:s.mode,side:s.side,
+        relief_:s.relief_,cell:s.cell,height:s.height,seed:s.seed,layer:s.layer,lo:new List<int>(3,far),hi:new List<int>(3,-far)};
+    List<int> l=s.lumps;int girth=(gx+gy+gz)/3;
+    for(int o=0;o<l.len();o+=STEP){
+        for(int k=0;k<STEP;k+=1){t.lumps.push(l[o+k]);}
+        int b=t.lumps.len()-STEP;
+        t.lumps[b+3]=px+(((t.lumps[b+3]-px)*gx)>>10);t.lumps[b+4]=py+(((t.lumps[b+4]-py)*gy)>>10);t.lumps[b+5]=pz+(((t.lumps[b+5]-pz)*gz)>>10);
+        if(l[o+1]==1){
+            t.lumps[b+6]=(t.lumps[b+6]*gx)>>10;t.lumps[b+7]=(t.lumps[b+7]*gy)>>10;t.lumps[b+8]=(t.lumps[b+8]*gz)>>10;
+            t.lumps[b+9]=(t.lumps[b+9]*girth)>>10;t.lumps[b+10]=(t.lumps[b+10]*girth)>>10;
+            int dx=t.lumps[b+6];int dy=t.lumps[b+7];int dz=t.lumps[b+8];t.lumps[b+11]=fx_max(dx*dx+dy*dy+dz*dz,1);
+            t.lumps[b+2]=(t.lumps[b+2]*girth)>>10;
+        }else{
+            t.lumps[b+6]=fx_max((t.lumps[b+6]*gx)>>10,64);t.lumps[b+7]=fx_max((t.lumps[b+7]*gy)>>10,64);t.lumps[b+8]=fx_max((t.lumps[b+8]*gz)>>10,64);
+            t.lumps[b+2]=(t.lumps[b+2]*girth)>>10;if(t.lumps[b+1]==2){t.lumps[b+18]=(t.lumps[b+18]*girth)>>10;}
+        }
+        for(int k=0;k<3;k+=1){
+            int wide=fx_max(t.lumps[b+6],fx_max(t.lumps[b+7],fx_max(t.lumps[b+8],t.lumps[b+9])))*2+t.lumps[b+2];
+            t.lo[k]=fx_min(t.lo[k],t.lumps[b+3+k]-wide);t.hi[k]=fx_max(t.hi[k],t.lumps[b+3+k]+wide);
+            if(l[o+1]==1){t.lo[k]=fx_min(t.lo[k],t.lumps[b+3+k]+t.lumps[b+6+k]-wide);t.hi[k]=fx_max(t.hi[k],t.lumps[b+3+k]+t.lumps[b+6+k]+wide);}
+        }
+    }
+    return t;
+}
+// The same solid, grown or shrunk about a place: by in 1024ths, so 1024 is as it was and 2048 twice as wide. Everything
+// goes with it — where each lump sits, how fat it is, how far a tube reaches and how softly the lumps melt together — so
+// a lung that fills is the same lung, larger, and not a different shape.
+export Solid grown_(Solid s,Spot about,int by){
+    int g=fx_clamp(by,64,8192);int px=tenths(about.x);int py=tenths(about.y);int pz=tenths(about.z);
+    int far=1<<30;
+    Solid t=new Solid{structure:s.structure,tissue:s.tissue,lumps:new List<int>(),mode:s.mode,side:s.side,
+        relief_:s.relief_,cell:s.cell,height:s.height,seed:s.seed,layer:s.layer,lo:new List<int>(3,far),hi:new List<int>(3,-far)};
+    List<int> l=s.lumps;
+    for(int o=0;o<l.len();o+=STEP){
+        for(int k=0;k<STEP;k+=1){t.lumps.push(l[o+k]);}
+        int b=t.lumps.len()-STEP;
+        t.lumps[b+2]=(t.lumps[b+2]*g)>>10;                                    // the melt
+        t.lumps[b+3]=px+(((t.lumps[b+3]-px)*g)>>10);t.lumps[b+4]=py+(((t.lumps[b+4]-py)*g)>>10);t.lumps[b+5]=pz+(((t.lumps[b+5]-pz)*g)>>10);
+        if(l[o+1]==1){
+            for(int k=0;k<3;k+=1){t.lumps[b+6+k]=(t.lumps[b+6+k]*g)>>10;}     // how far the tube reaches
+            t.lumps[b+9]=(t.lumps[b+9]*g)>>10;t.lumps[b+10]=(t.lumps[b+10]*g)>>10;
+            int dx=t.lumps[b+6];int dy=t.lumps[b+7];int dz=t.lumps[b+8];t.lumps[b+11]=fx_max(dx*dx+dy*dy+dz*dz,1);
+        }else{for(int k=0;k<3;k+=1){t.lumps[b+6+k]=fx_max((t.lumps[b+6+k]*g)>>10,64);}if(t.lumps[b+1]==2){t.lumps[b+18]=(t.lumps[b+18]*g)>>10;}}
+        for(int k=0;k<3;k+=1){
+            int wide=fx_max(t.lumps[b+6],fx_max(t.lumps[b+7],fx_max(t.lumps[b+8],t.lumps[b+9])))*2+t.lumps[b+2];
+            t.lo[k]=fx_min(t.lo[k],t.lumps[b+3+k]-wide);t.hi[k]=fx_max(t.hi[k],t.lumps[b+3+k]+wide);
+            if(l[o+1]==1){t.lo[k]=fx_min(t.lo[k],t.lumps[b+3+k]+t.lumps[b+6+k]-wide);t.hi[k]=fx_max(t.hi[k],t.lumps[b+3+k]+t.lumps[b+6+k]+wide);}
+        }
+    }
+    return t;
+}
+export List<int> span_(Solid s){
+    List<int> b=new List<int>();int far=1<<30;for(int k=0;k<3;k+=1){b.push(far);}for(int k=0;k<3;k+=1){b.push(-far);}
+    List<int> l=s.lumps;
+    for(int o=0;o<l.len();o+=STEP){
+        if(l[o]!=0){continue;}                                                // only what is added: a lump that cuts or keeps is not the solid's own reach
+        for(int end=0;end<2;end+=1){
+            if(end==1&&l[o+1]!=1){continue;}
+            for(int k=0;k<3;k+=1){
+                int v=l[o+3+k];int r=l[o+6+k];
+                if(l[o+1]==1){if(end==1){v+=r;}r=fx_max(l[o+9],l[o+9]+l[o+10]);}
+                v=v*10/MM;r=fx_max(r,0)*10/MM;
+                b[k]=fx_min(b[k],v-r);b[k+3]=fx_max(b[k+3],v+r);
+            }
+        }
+    }
+    for(int k=0;k<6;k+=1){b[k]=b[k]/10;}
+    return b;
+}
+// The box round just the material near one end of a solid, high or low, within `depth` millimetres of that end. A
+// whole bone's box says little about where its far end sits when the bone is oblique, and a joint is at an end.
+export List<int> end_box(Solid s,bool high,int depth){
+    List<int> w=span_(s);int cut=(w[1]+depth)*10;if(high){cut=(w[4]-depth)*10;}
+    List<int> b=new List<int>();int far=1<<30;for(int k=0;k<3;k+=1){b.push(far);}for(int k=0;k<3;k+=1){b.push(-far);}
+    List<int> l=s.lumps;
+    for(int o=0;o<l.len();o+=STEP){
+        if(l[o]!=0){continue;}
+        for(int end=0;end<2;end+=1){
+            if(end==1&&l[o+1]!=1){continue;}
+            int y=l[o+4];int ry=l[o+7];
+            if(l[o+1]==1){if(end==1){y+=l[o+7];}ry=fx_max(l[o+9],l[o+9]+l[o+10]);}
+            y=y*10/MM;ry=fx_max(ry,0)*10/MM;
+            if(high){if(y+ry<cut){continue;}} else {if(y-ry>cut){continue;}}
+            for(int k=0;k<3;k+=1){
+                int v=l[o+3+k];int r=l[o+6+k];
+                if(l[o+1]==1){if(end==1){v+=r;}r=fx_max(l[o+9],l[o+9]+l[o+10]);}
+                v=v*10/MM;r=fx_max(r,0)*10/MM;
+                b[k]=fx_min(b[k],v-r);b[k+3]=fx_max(b[k+3],v+r);
+            }
+        }
+    }
+    for(int k=0;k<6;k+=1){b[k]=b[k]/10;}
+    return b;
+}
 export List<int> pieces_(Solid s){
     List<int> b=new List<int>();int far=1<<30;for(int k=0;k<3;k+=1){b.push(far);}for(int k=0;k<3;k+=1){b.push(-far);}
     List<int> l=s.lumps;
     for(int o=0;o<l.len();o+=STEP){
+        if(l[o]!=0){continue;}                                                // likewise
         for(int end=0;end<2;end+=1){
             if(end==1&&l[o+1]!=1){continue;}
             for(int k=0;k<3;k+=1){int v=l[o+3+k];if(end==1){v+=l[o+6+k];}v=v*10/MM;b[k]=fx_min(b[k],v);b[k+3]=fx_max(b[k+3],v);}

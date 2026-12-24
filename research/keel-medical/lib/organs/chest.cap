@@ -13,6 +13,14 @@ void branch_(Atlas a,Solid s,Spot from,Spot to_,int r,int steps,int seed){
         branch_(a,s,to_,next,r*76/100,steps-1,seed*7+k+1);
     }
 }
+// The dome of the diaphragm: one shape, and one place for it. The muscle is made from it, the lungs are cut back to it
+// so that they rest on it, and the liver is held under its far side. Before this they were sculpted apart and overlapped:
+// the liver's own dome stood more than a hundred millimetres above the muscle's, and the lungs reached below it.
+// Its top sits just under where the heart lies, which is where a diaphragm's central tendon carries it.
+export Spot dome_at(Atlas a){return a.at_(-30,1138,0);}
+export Spot dome_wide(Atlas a){return a.at_(126,120,132);}
+export Spot under_dome_at(Atlas a){return a.at_(-30,1108,0);}
+export Spot under_dome_wide(Atlas a){return a.at_(122,116,128);}
 export void chest_organs(Atlas a){
     // The windpipe, from the voice box down to where it divides, and the two airways into the lungs.
     Solid t=a.part("windpipe",0,System.Respiratory,AIRWAY);
@@ -26,6 +34,7 @@ export void chest_organs(Atlas a){
         if(q<0){} 
     }
     // The lungs: the right in three lobes, the left in two with a notch where the heart lies.
+    // All three of the lungs, the diaphragm and the liver are shaped to one dome, below.
     for(int q=1;q>=-1;q-=2){
         int lobes=3;if(q>0){lobes=2;}
         for(int i=0;i<lobes;i+=1){
@@ -42,7 +51,8 @@ export void chest_organs(Atlas a){
             }
             // The chest wall shapes it: cut back to the ribs, and hollow the base where the diaphragm pushes up.
             g.hollow();
-            g.egg(a.at_(-34,1130,80*q),a.at_(130,86,110),200);                // the dome of the diaphragm
+            Spot dw=dome_wide(a);
+            g.egg(dome_at(a),spot(dw.x+a.fine(30),dw.y+a.fine(30),dw.z+a.fine(30)),200);   // the dome of the diaphragm, which the lung rests on
             g.limb(a.at_(-120,1480,0),a.size(60),a.at_(-120,1100,0),a.size(60),80);   // in front of the breastbone
             if(q>0){g.egg(a.at_(-62,1300,16),a.at_(44,96,40),180);}          // the heart's notch, on the left
             else{g.egg(a.at_(-60,1300,-4),a.at_(30,80,26),180);}
@@ -52,7 +62,7 @@ export void chest_organs(Atlas a){
         }
     }
     Solid d=a.part("diaphragm",0,System.Respiratory,MUSCLE);
-    d.egg(a.at_(-30,1120,0),a.at_(120,66,132),30);d.hollow();d.egg(a.at_(-30,1090,0),a.at_(116,62,128),30);
+    d.egg(dome_at(a),dome_wide(a),30);d.hollow();d.egg(under_dome_at(a),under_dome_wide(a),30);
     d.build();d.limb(a.at_(30,1130,0),a.size(16),a.at_(40,1040,0),a.size(14),60);d.rough(FIBRED,10,3);d.in_layer(2);
     Solid o=a.part("gullet",0,System.Digestive,AIRWAY);
     o.run_(way5(a.at_(-6,1500,0),a.at_(6,1420,0),a.at_(16,1330,-6),a.at_(10,1220,-10),a.at_(-14,1140,14)),a.size(9),a.size(9),30);o.rough(RIBBED,10,3);

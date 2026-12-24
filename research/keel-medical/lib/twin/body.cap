@@ -12,4 +12,14 @@ export struct Body {
     // What a clinician's monitor would show. Every one is simulated, and says so.
     List<Simulated> monitor(){List<Simulated> l=new List<Simulated>();int t=self.seconds;l.push(self.blood.heart_rate());l.push(self.blood.upper());l.push(self.blood.lower());l.push(simulated(carried(self.lungs.arterial()),Unit.Thousandths,t));l.push(simulated(self.lungs.rate(),Unit.BreathsPerMinute,t));l.push(simulated(self.heat.core,Unit.MilliCelsius,t));l.push(simulated(self.sugar.glucose,Unit.MicromolesPerLitre,t));return l;}
 }
-export Body body(){Circulation c=at_rest();c.live(60);return new Body{blood:c,lungs:breathing(),water:kidneys(),sugar:sugar(),heat:warmth(26000),usual:c.total(),seconds:0};}
+export Body body(){return body_of(male_plan(),70);}
+// A body built to a plan (see human/plan) at so many kilograms: the blood it holds and the haemoglobin in it, the air
+// left in the lungs, the water outside the blood and what the kidneys filter, and the heat it makes at rest.
+export Body body_of(Plan p,int kilos){
+    int kg=fx_clamp(kilos,30,250);
+    int blood=blood_per_kilo(p)*kg;int hb=150;if(reads_female(p)){hb=135;}
+    Circulation c=at_rest_holding(blood,hb);c.live(60);
+    int water=11000*water_in(p)/600*kg/70;                                    // the water between the cells, which is what the kidneys move
+    return new Body{blood:c,lungs:breathing_holding(lungs_left_in(p)*kg/70),water:kidneys_of(water,filtering(p)*100*kg/70),
+        sugar:sugar(),heat:warmth_making(26000,105000*heat_at_rest(p)/100*kg/70),usual:c.total(),seconds:0};
+}
