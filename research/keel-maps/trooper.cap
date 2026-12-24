@@ -30,7 +30,7 @@ export const int K_JUMP = 16; export const int K_STRIKE = 32; export const int K
 
 // What may be heard.
 const int S_SHELL = 1; const int S_BURST = 2; const int S_RIFLE = 3; const int S_GUN = 4; const int S_HIT = 5; const int S_JUMP = 6;
-const int S_FALL = 7; const int S_STRIKE = 8; const int S_BUGLE = 9; const int S_SNORT = 10; const int S_NEAR = 11;
+const int S_FALL = 7; const int S_STRIKE = 8; const int S_BUGLE = 9; const int S_SNORT = 10; const int S_NEAR = 11; const int S_TROT = 12; const int S_GALLOP = 13; const int S_CHARGE = 14; const int S_SHOUT = 15; const int S_NEIGH = 16; const int S_FAR = 17;
 
 export const int NO_HORSE = -1;
 
@@ -43,7 +43,7 @@ export struct Ride {
     int trust; int shod;                  // earned at the depot
     int ms; int state; int since;         // state: 0 going on, 1 falling from a horse, 2 over
     int swing; int downed; int crossed; int end_; int word; int until; int shaken;
-    int seed; int works; int town; int broken; int over_line; int met; int asked; int watered; int offered; int began; int unhorsed; int true_; int fed;
+    int seed; int works; int town; int broken; int over_line; int met; int asked; int watered; int offered; int began; int unhorsed; int true_; int fed; int called;
     List<int> mate; List<int> foe; List<int> shell; List<int> puff; List<int> heard; List<int> view;      // heard and view begin with how many
     int puffed;
     int roll_(int n) { self.seed = (self.seed * 1103515245 + 12345) & 0x7FFFFFFF; return (self.seed >> 8) % n; }
@@ -68,7 +68,7 @@ export struct Ride {
 List<int> noughts(int n) { List<int> l = new List<int>(); for (int i = 0; i < n; i += 1) { l.push(0); } return l; }
 export Ride ride_() {
     return new Ride{ mode: 0, x: 0, z: 0, high: 0, up: 0, angle: 0, look: 0, tip: 0, speed: 0, phase: 0, mounted: 0, horse: NO_HORSE, wind: 1000, sound_: 3, hurt: 3, trust: 0, shod: 0,
-        ms: 0, state: 0, since: 0, swing: 0, downed: 0, crossed: 0, end_: 0, word: 0, until: 0, shaken: 0, seed: 1, works: 0, town: 0, broken: 0, over_line: 0, met: 0, asked: 0, watered: 0, offered: 0, began: 0, unhorsed: 0, true_: 0, fed: 0,
+        ms: 0, state: 0, since: 0, swing: 0, downed: 0, crossed: 0, end_: 0, word: 0, until: 0, shaken: 0, seed: 1, works: 0, town: 0, broken: 0, over_line: 0, met: 0, asked: 0, watered: 0, offered: 0, began: 0, unhorsed: 0, true_: 0, fed: 0, called: 0,
         mate: noughts(MATES * M), foe: noughts(FOES * F_), shell: noughts(SHELLS * 5), puff: noughts(PUFFS * PF), heard: noughts(1 + 24 * 3), view: noughts(1 + VIEWS * V_), puffed: 0 };
 }
 
@@ -169,6 +169,7 @@ const int RIDER = 96; const int CHARGER = 102; const int AIM = 108; const int RU
 const int MY_SEAT = 118; const int MY_STROKE = 119; const int MY_RIFLE = 120; const int MY_THRUST = 121;
 const int TROOPER = 122; const int FARRIER = 124; const int SENTRY = 126; const int MAJOR = 128;
 const int CAMP = 130;
+const int TWELVE = 140;
 export string model_name(int i) {
     if (i < 0) { return ""; }
     if (i < 64) { string far = ""; if (i % 2 == 1) { far = " far"; } int k = i / 2; if (k < 2) { return $"horse halt {k}" + far; } if (k < 10) { return $"horse walk {k - 2}" + far; } if (k < 20) { return $"horse canter {k - 10}" + far; } return $"horse gallop {k - 20}" + far; }
@@ -178,6 +179,7 @@ export string model_name(int i) {
     if (i == 118) { return "my seat"; } if (i == 119) { return "my stroke"; } if (i == 120) { return "my rifle"; } if (i == 121) { return "my thrust"; }
     if (i == 122) { return "trooper"; } if (i == 123) { return "trooper far"; } if (i == 124) { return "farrier"; } if (i == 125) { return "farrier far"; } if (i == 126) { return "sentry"; } if (i == 127) { return "sentry far"; } if (i == 128) { return "major seated"; } if (i == 129) { return "major seated far"; }
     if (i == 130) { return "camp tents"; } if (i == 131) { return "camp yards"; } if (i == 132) { return "camp water"; } if (i == 133) { return "camp stores"; } if (i == 134) { return "camp smithy"; } if (i == 135) { return "camp railway"; } if (i == 136) { return "camp canal"; } if (i == 137) { return "camp lines"; } if (i == 138) { return "trench 0"; } if (i == 139) { return "trench 1"; }
+    if (i >= 140 && i < 164) { return $"of the twelve {(i - 140) / 2} {(i - 140) % 2}"; }
     return "";
 }
 int horse_model(int pace, int f, bool far) {
@@ -190,7 +192,7 @@ int horse_model(int pace, int f, bool far) {
 // true_: 1 to follow what happened. Then no more fall than fell, near enough, and the trenches are taken whatever I do; only how I come through is mine.
 // works: how deep the trenches are, 0 to 4; mounted: 1 to charge, 0 to go in on foot from cover; town: 1 for Beersheba.
 export void set_out(Ride r, int horse, int trust, int shod, int works, int mounted, int town, int seed, int true_) {
-    r.mode = 1; r.true_ = true_; r.horse = horse; r.works = works; r.town = town; r.seed = (seed & 0xFFFFFF) + 11; r.mounted = mounted; r.trust = trust; r.shod = shod;
+    r.mode = 1; r.true_ = true_; r.called = 0; r.horse = horse; r.works = works; r.town = town; r.seed = (seed & 0xFFFFFF) + 11; r.mounted = mounted; r.trust = trust; r.shod = shod;
     r.x = 0; r.z = START; r.angle = 49152; if (mounted == 0) { r.z = ON_FOOT_FROM; }
     r.high = 0; r.up = 0; r.look = 0; r.tip = 0 - 1500 * mounted; r.speed = 0; r.phase = 0; r.wind = 1000; r.hurt = 3; r.sound_ = 2; if (horse_can(horse, 1) > 55) { r.sound_ = 3; }
     r.ms = 0; r.state = 0; r.since = 0; r.swing = 0; r.downed = 0; r.crossed = 0; r.end_ = 0; r.shaken = 0; r.asked = 0; r.met = 0; r.broken = 0; r.over_line = 0; r.unhorsed = 0; r.began = 0; r.puffed = 0; r.heard[0] = 0;
@@ -252,6 +254,22 @@ void shot(Ride r, int x, int z, int keen) {
     if (r.mate[k * M + 5] != 0) { return; }
     int far = (r.mate[k * M + 1] - z) / 1000; int c = 1; if (far < 700) { c = 3; } if (far < 60) { c = 6; }
     if (r.roll_(1000) < c * keen / 100) { mate_down(r, k); } else if (r.roll_(3) == 0) { r.smoke(r.mate[k * M] + r.roll_(6000) - 3000, 60, r.mate[k * M + 1] - r.roll_(8000), 380, 0); }
+}
+// The calls are the regulation ones for each order, and the men begin to yell after the last. That they were sounded at Beersheba is not established.
+void calls_(Ride r) {
+    int gone = r.z; for (int i = 0; i < MATES; i += 1) { if (r.mate[i * M + 5] == 0) { gone = int_min(gone, r.mate[i * M + 1]); } }
+    int go = (gone - LINE_1) / 1000;
+    if (r.roll_(130) == 0) { r.hear(S_FAR, r.roll_(6000000) - 3000000, -4000000); }
+    if (r.mounted == 0 && r.unhorsed == 0) { return; }
+    if (r.called == 0 && r.ms > 6500) { r.called = 1; r.hear(S_TROT, -26000, r.z + 9000); }
+    if (r.called == 1 && go < 1420) { r.called = 2; r.hear(S_GALLOP, -26000, r.z + 9000); }
+    if (r.called == 2 && go < 640) { r.called = 3; r.hear(S_CHARGE, -26000, r.z + 9000); }
+    if (r.called == 3 && r.z > TOWN_EDGE + 60000 && r.roll_(26) == 0) { int k = r.roll_(MATES); if (r.mate[k * M + 5] == 0 && size_(r.mate[k * M + 1] - r.z) < 90000) { r.hear(S_SHOUT, r.mate[k * M], r.mate[k * M + 1]); } }
+}
+// How fast those near me are going, and what share of the troop they are, in thousandths: for the sound of them.
+export int company(Ride r, int what) {
+    int n = 0; int v = 0; for (int i = 0; i < MATES; i += 1) { int o = i * M; if (r.mode == 1 && r.mate[o + 5] == 0 && r.mate[o + 3] > 300 && size_(r.mate[o + 1] - r.z) + size_(r.mate[o] - r.x) < 130000) { n += 1; v += r.mate[o + 3]; } }
+    if (what == 1) { return n * 1000 / MATES; } if (n == 0) { return 0; } return v / n;
 }
 void their_fire(Ride r) {
     int gone = r.z; for (int i = 0; i < MATES; i += 1) { if (r.mate[i * M + 5] == 0) { gone = int_min(gone, r.mate[i * M + 1]); } }
@@ -404,7 +422,7 @@ export void tick(Ride r, int keys) {
     if (r.mode == 0) { return; }
     r.ms += STEP_MS;
     if (r.shaken > 0) { r.shaken = int_max(0, r.shaken - STEP_MS); }
-    if (r.mode == 2) { if (r.state == 0) { my_way(r, keys); } return; }
+    if (r.mode == 2) { if (r.roll_(700) == 0) { int k = r.roll_(12); r.hear(S_NEIGH, line_x(0), line_z(k)); } if (r.roll_(260) == 0) { r.hear(S_SNORT, line_x(r.roll_(3)), line_z(r.roll_(12))); } if (r.state == 0) { my_way(r, keys); } return; }
     if (r.state == 1) {
         // Down goes the horse, and I go on over his head.
         int t = r.ms - r.since; if (t < 700) { r.speed = r.speed * 95 / 100; r.z -= r.speed * STEP_MS / 1000; } else { r.speed = 0; }
@@ -414,7 +432,7 @@ export void tick(Ride r, int keys) {
         if (r.swing > 0) { int was = r.swing; r.swing = int_max(0, r.swing - STEP_MS); if (r.swing > 120 && r.swing < 470 && stroke_lands(r)) { r.swing = 120; } } else if ((keys & K_STRIKE) != 0) { strike(r); }
         if (r.mounted == 1 && r.look != 0 && (keys & (K_LEFT + K_RIGHT)) != 0) { r.look = r.look * 97 / 100; }
     }
-    our_men(r); if (r.state != 2) { their_fire(r); }
+    our_men(r); calls_(r); if (r.state != 2) { their_fire(r); }
     if (r.mounted == 1 && r.wind == 39 && r.state == 0) { r.tell(3, 3000); }
     if (r.state != 0) { return; }
     int left = firing(r);
@@ -617,6 +635,7 @@ export void scene_of(Ride r) {
             if (i == 0 && (lost_(r, k) || r.horse == k)) { continue; }
             int c = numbers("0 1 0 2 1 3 0 2 6 1 0 4")[(i * 5 + k) % 12]; if (i == 0) { c = coat_no(k); }
             int g = 0; if ((r.ms / 9000 + i * 7 + k * 5) % 4 == 0) { g = 2; }
+            if (i == 0) { r.show(TWELVE + k * 2 + g / 2, line_x(i), 0, line_z(k), (k * 1300) % 2200 - 1100, 0, 0, 32); continue; }
             r.show(H_HALT + g, line_x(i), 0, line_z(k), (i * 700 + k * 1300) % 2200 - 1100, 0, 0, c + 16);
         } }
         for (int k = 0; k < 6; k += 1) {

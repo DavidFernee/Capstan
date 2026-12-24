@@ -99,7 +99,7 @@ function trooper() {
 const text = () => new TextDecoder().decode(new Uint8Array(E.memory.buffer, E.f_ptr(), E.w_long()));
 const talk = (w, a) => { E.f_say(w, a); return text(); };
 function ride(u) { const p = u < 0 ? -1 : at(5, u); FIELD.go(E, talk, () => E.f_out(u, seed()), ['riders.json', 'depot.json', 'town.json'], guard(how => { if (how === 'done') E.f_done(p); else E.f_quit(); show(); })); }
-function depot() { FIELD.go(E, talk, () => E.f_camp(seed()), ['riders.json', 'depot.json'], guard(() => { E.f_left(); show(); })); }
+function depot() { FIELD.go(E, talk, () => E.f_camp(seed()), ['riders.json', 'depot.json', 'twelve.json'], guard(() => { E.f_left(); show(); })); }
 const readNews = () => Array.from({ length: at(8, 3) }, (_, i) => say(3, i)).filter(Boolean);
 
 guard(async () => {

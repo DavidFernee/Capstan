@@ -1,7 +1,8 @@
 #!/bin/sh
-# Gathers what the bake programs wrote into the three files the page loads. Usage: packs.sh FOLDER-OF-BAKED-TEXT OUTPUT-FOLDER
+# Gathers what the bake programs wrote into the files the page loads. Usage: packs.sh FOLDER-OF-BAKED-TEXT OUTPUT-FOLDER
 set -eu
-pack() { out=$1; shift; { echo '['; cat "$@" | grep -v '^//' ; echo '0]'; } > "$out"; }
-pack "$2/riders.json" "$1/mob.txt" "$1/own.txt" "$1/men-ours.txt" "$1/men-mine.txt"
-pack "$2/depot.json" "$1/camp.txt" "$1/men-camp.txt"
-pack "$2/town.json" "$1/town.txt" "$1/men-theirs.txt"
+P="$(dirname "$0")/pack.py"
+python3 "$P" "$2/riders.json" "$1/mob.txt" "$1/own.txt" "$1/men-ours.txt" "$1/men-mine.txt"
+python3 "$P" "$2/depot.json" "$1/camp.txt" "$1/men-camp.txt"
+python3 "$P" "$2/twelve.json" "$1/twelve.txt"
+python3 "$P" "$2/town.json" "$1/town.txt" "$1/men-theirs.txt"

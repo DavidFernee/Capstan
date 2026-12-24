@@ -27,8 +27,8 @@ in vec3 p,n,c,q; flat in float m,coat; in vec4 lp; out vec4 o; uniform float lin
 const vec3 body[8]=vec3[8](vec3(63,41,29),vec3(50,32,21),vec3(94,58,37),vec3(124,122,119),vec3(110,85,57),vec3(72,41,24),vec3(23,19,15),vec3(90,53,32));
 const vec3 pts[8]=vec3[8](vec3(17,13,11),vec3(14,11,10),vec3(79,48,32),vec3(63,61,60),vec3(23,18,14),vec3(15,12,11),vec3(11,10,9),vec3(78,46,29));
 const vec3 mane[8]=vec3[8](vec3(15,12,11),vec3(13,11,10),vec3(110,74,51),vec3(156,153,147),vec3(18,15,13),vec3(15,12,11),vec3(12,10,9),vec3(165,140,104));
-void main(){ vec3 a=c; bool horse=m>44.5&&m<48.5; float ct=coat; if(ct>15.5){ ct-=16.; if(!horse) discard; }
- if(horse){ int k=int(ct+.5); float l=dot(c*255.,vec3(.3333)); if(m<45.5) a=(l<44.3?mix(pts[k],body[k],smoothstep(13.,44.,l)):body[k]*mix(1.,min(l/44.3,2.2),.8))/255.; else if(m>47.5) a=mane[k]*clamp(l/12.6,.6,1.7)/255.; a*=1.25; }
+void main(){ vec3 a=c; bool horse=m>44.5&&m<48.5; float ct=coat; bool self=ct>31.5; if(!self&&ct>15.5){ ct-=16.; if(!horse) discard; }
+ if(horse&&self) a=c*1.25; else if(horse){ int k=int(ct+.5); float l=dot(c*255.,vec3(.3333)); if(m<45.5) a=(l<44.3?mix(pts[k],body[k],smoothstep(13.,44.,l)):body[k]*mix(1.,min(l/44.3,2.2),.8))/255.; else if(m>47.5) a=mane[k]*clamp(l/12.6,.6,1.7)/255.; a*=1.25; }
  else if(linear_<.5) a=c*c; else a=c*.82;
  vec3 w=normalize(n); if(!gl_FrontFacing&&!horse) w=-w; float g=fract(sin(dot(floor(q*90.),vec3(12.9,78.2,37.7)))*43758.5); a*=.97+.06*g;
  float l=lit(lp,max(dot(w,sun),0.)); vec3 e=shine(a,w,l); if(horse){ vec3 h=normalize(sun-normalize(p)); e+=vec3(1.,.8,.55)*pow(max(dot(w,h),0.),26.)*.16*l; }
@@ -59,11 +59,19 @@ void main(){ float d=1.-length(u); if(d<=0.) discard; float k=smoothstep(0.,.75,
 const build = (v, f) => { const p = gl.createProgram(); for (const [t, s] of [[gl.VERTEX_SHADER, v], [gl.FRAGMENT_SHADER, f]]) { const h = gl.createShader(t); gl.shaderSource(h, s); gl.compileShader(h); if (!gl.getShaderParameter(h, gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(h)); gl.attachShader(p, h); } gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(p)); const u = {}; for (let i = 0; i < gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i++) { const n = gl.getActiveUniform(p, i).name; u[n] = gl.getUniformLocation(p, n); } return { p, u }; };
 
 // ---- models ----
-function take(list, linear) {
-  for (const e of list) {
-    if (!e) continue; const [name, nv, nt, unit, data] = e;
+// Undoes field/pack.py: columns back into rows, and differences back into numbers.
+function unpacked(z, at, nv, nt) {
+  const o = new Uint8Array(nv * 12 + nt * 6), w = new Int16Array(o.buffer, 0, nv * 6), ix = new Uint16Array(o.buffer, nv * 12, nt * 3);
+  for (let k = 0; k < 3; k++) { let v = 0; const lo = at + k * nv, hi = lo + 3 * nv; for (let i = 0; i < nv; i++) { const u = z[lo + i] | z[hi + i] << 8; v += u >>> 1 ^ -(u & 1); w[i * 6 + k] = v; } }
+  for (let k = 0; k < 6; k++) { let v = 0; const c = at + (6 + k) * nv; for (let i = 0; i < nv; i++) { v = v + z[c + i] & 255; o[i * 12 + 6 + k] = v; } }
+  let v = 0; const lo = at + 12 * nv, hi = lo + nt * 3; for (let i = 0; i < nt * 3; i++) { const u = z[lo + i] | z[hi + i] << 8; v += u >>> 1 ^ -(u & 1); ix[i] = v; }
+  return o;
+}
+async function take(pack) {
+  const z = new Uint8Array(await new Response(new Blob([Uint8Array.from(atob(pack.gz), c => c.charCodeAt(0))]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
+  for (const [name, nv, nt, unit, data] of pack.index) {
     if (name === '@town') { lots = data.split(',').filter(Boolean).map(Number); continue; }
-    const b = Uint8Array.from(atob(data), c => c.charCodeAt(0)), vao = gl.createVertexArray(), vb = gl.createBuffer(), ib = gl.createBuffer(), at = gl.createBuffer();
+    const b = unpacked(z, data, nv, nt), vao = gl.createVertexArray(), vb = gl.createBuffer(), ib = gl.createBuffer(), at = gl.createBuffer();
     gl.bindVertexArray(vao); gl.bindBuffer(gl.ARRAY_BUFFER, vb); gl.bufferData(gl.ARRAY_BUFFER, b.subarray(0, nv * 12), gl.STATIC_DRAW);
     [[0, 3, gl.SHORT, false, 0], [1, 2, gl.BYTE, true, 6], [2, 3, gl.UNSIGNED_BYTE, true, 8], [3, 1, gl.UNSIGNED_BYTE, false, 11]].forEach(([i, n, t, u, o]) => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, n, t, u, 12, o); });
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, b.subarray(nv * 12, nv * 12 + nt * 6), gl.STATIC_DRAW);
@@ -75,7 +83,7 @@ function take(list, linear) {
 async function fetched(file, tell) {
   if (packs[file]) return; const r = await fetch(file); if (!r.ok) throw Error(file); const parts = [], rd = r.body.getReader(); let n = 0;
   for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); n += value.length; tell(n); }
-  take(JSON.parse(await new Blob(parts).text())); packs[file] = true;
+  await take(JSON.parse(await new Blob(parts).text())); packs[file] = true;
 }
 
 // ---- matrices ----
@@ -145,21 +153,43 @@ function ready_() {
   return true;
 }
 
-// ---- sound: all of it made here from noise and sine waves ----
+// ---- sound: made in Capstan by research/beersheba-sound, and set off here by what happens ----
+let clips = null, loops = {};
 function ears() {
   if (sound) { sound.c.resume?.(); return; } try {
-    const c = new (window.AudioContext || window.webkitAudioContext)(), b = c.createBuffer(1, c.sampleRate * 2, c.sampleRate), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; const out = c.createGain(); out.gain.value = .8; out.connect(c.destination);
-    const w = c.createBufferSource(), wf = c.createBiquadFilter(), wg = c.createGain(); w.buffer = b; w.loop = true; wf.type = 'lowpass'; wf.frequency.value = 420; wg.gain.value = 0; w.connect(wf).connect(wg).connect(out); w.start(); sound = { c, b, out, wind: wg, beat: 0 };
+    const c = new (window.AudioContext || window.webkitAudioContext)(), out = c.createDynamicsCompressor(), g = c.createGain(); g.gain.value = .74; out.threshold.value = -9; out.ratio.value = 5; out.connect(g).connect(c.destination); sound = { c, out, g, beat: 0 };
+    Promise.all([fetch('sounds.mp3').then(r => r.arrayBuffer()).then(b => c.decodeAudioData(b)), fetch('sounds.json').then(r => r.json())]).then(([b, l]) => {
+      sound.b = b; clips = {}; for (const [n, at, len] of l) { const [k, i] = n.split(' '); (clips[k] ??= {})[i] = [at / 48000, len / 48000]; }
+      for (const [k, [at, len]] of Object.entries(clips.loop)) { const s = c.createBufferSource(), g = c.createGain(); s.buffer = b; s.loop = true; s.loopStart = at; s.loopEnd = at + len; g.gain.value = 0; s.connect(g).connect(out); s.start(0, at + Math.random() * len); loops[k] = g.gain; }
+    }).catch(x => console.warn('no sound', x));
   } catch {}
 }
-function puff_(freq, long, vol, type = 'lowpass', later = 0, side = 0) { if (!sound || vol < .004) return; const { c, b, out } = sound, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(), p = c.createStereoPanner?.(), t = c.currentTime + later; s.buffer = b; f.type = type; f.frequency.value = freq; g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.0005, t + long); s.connect(f).connect(g); if (p) { p.pan.value = side; g.connect(p).connect(out); } else g.connect(out); s.start(t, Math.random()); s.stop(t + long); }
-function note(freq, long, vol, later, to) { if (!sound) return; const { c, out } = sound, s = c.createOscillator(), f = c.createBiquadFilter(), g = c.createGain(), t = c.currentTime + later; s.type = to ? 'sine' : 'sawtooth'; s.frequency.setValueAtTime(freq, t); if (to) s.frequency.exponentialRampToValueAtTime(to, t + long); f.type = 'lowpass'; f.frequency.value = 1500; g.gain.setValueAtTime(.0005, t); g.gain.linearRampToValueAtTime(vol, t + .03); g.gain.setValueAtTime(vol, t + long * .75); g.gain.linearRampToValueAtTime(.0005, t + long); s.connect(f).connect(g).connect(out); s.start(t); s.stop(t + long + .02); }
-function hear() {
-  const mem = new Int32Array(E.memory.buffer, E.f_heard(), 80), l = Array.from(mem.subarray(1, 1 + mem[0] * 3)); if (!sound) return; const ex = E.f_eye(0), ez = E.f_eye(2), yaw = E.f_eye(3) * TURN;
-  for (let i = 0; i < l.length; i += 3) { const dx = (l[i + 1] - ex) / 1000, dz = (l[i + 2] - ez) / 1000, d = Math.hypot(dx, dz), v = 1 / (1 + d / 60), side = d < 1 ? 0 : Math.max(-.9, Math.min(.9, (dx * -Math.sin(yaw) + dz * -Math.cos(yaw)) / d)), late = Math.min(d / 340, 2);
-    [, () => note(1500, 1.3, .05 * v + .015, 0, 420), () => { puff_(150, 1.5, 1.1 * v + .1, 'lowpass', late, side); puff_(700, .4, .5 * v, 'lowpass', late, side); }, () => puff_(1700, .12, .35 * v + .02, 'bandpass', late, side), () => { for (let k = 0; k < 9; k++) puff_(900, .07, .3 * v + .03, 'bandpass', late + k * .1, side); }, () => puff_(260, .3, .5), () => puff_(200, .25, .3), () => puff_(130, .8, .6 * v), () => puff_(1100, .16, .13, 'bandpass'), () => [392, 523, 659, 784, 659, 784].reduce((t, f, k) => { const n = [.22, .22, .22, .5, .22, .8][k]; note(f, n, .06, t); return t + n + .03; }, .3), () => puff_(500, .5, .25, 'bandpass'), () => puff_(3200, .09, .2, 'highpass', 0, side)][l[i]]?.(); }
+// kind: one of them by name, or any of its kind. pan -1 left to 1 right; late in seconds.
+function play(kind, vol, pan = 0, late = 0, which, rate = 1) {
+  if (!clips || vol < .004 || quiet) return; const l = clips[kind], ks = Object.keys(l), [at, len] = l[which ?? ks[Math.random() * ks.length | 0]], { c, b, out } = sound, s = c.createBufferSource(), g = c.createGain(), p = c.createStereoPanner?.(); s.buffer = b; s.playbackRate.value = rate; g.gain.value = Math.min(vol, 1.6); s.connect(g); if (p) { p.pan.value = pan * .85; g.connect(p).connect(out); } else g.connect(out); s.start(c.currentTime + late, at, len);
 }
-function hoofs() { if (!sound) return; const v = E.f_get(7), m = E.f_get(2), p = E.f_get(16) / 65536; sound.wind.gain.value = m ? Math.min(v / 14000, 1) * .16 : .012; if (v < 300 || E.f_get(1)) return; const lands = !m ? [0, .5] : v < 3600 ? [0, .25, .5, .75] : v < 9000 ? [.1, .4, .65] : [.05, .2, .45, .6], was = sound.beat; sound.beat = p; for (const b of lands) if ((was < b && p >= b) || (p < was && (b > was || b <= p))) puff_(m ? 170 : 300, m ? .13 : .07, m ? .16 + v / 40000 : .05); }
+let quiet = false;
+const level = (k, v) => loops[k]?.setTargetAtTime(quiet ? 0 : v, sound.c.currentTime, .25);
+function hear() {
+  const mem = new Int32Array(E.memory.buffer, E.f_heard(), 80), l = Array.from(mem.subarray(1, 1 + mem[0] * 3)); if (!clips) return; const ex = E.f_eye(0), ez = E.f_eye(2), yaw = E.f_eye(3) * TURN;
+  for (let i = 0; i < l.length; i += 3) {
+    const dx = (l[i + 1] - ex) / 1000, dz = (l[i + 2] - ez) / 1000, d = Math.hypot(dx, dz), v = Math.min(1.3, 60 / Math.max(d, 24)), side = d < 1 ? 0 : Math.max(-1, Math.min(1, (dx * -Math.sin(yaw) + dz * -Math.cos(yaw)) / d)), late = Math.min(d / 345, 3);
+    switch (l[i]) {
+      case 1: play('howl', .12 + .32 * v, side); break; case 2: play('burst', .14 + .72 * v, side, late); break; case 3: play('shot', .16 + .95 * v, side, late); break; case 4: play('maxim', .2 + .75 * v, side, late); break;
+      case 5: play('hoof', .8, 0, 0, 0, .8); play('leather', .5); break; case 6: play('blown', .5); play('leather', .4); sound.land = true; break; case 7: play('neigh', .2 + .8 * v, side); play('hoof', v, side, .15, 1, .7); break; case 8: play('irons', .3); play('leather', .45); break;
+      case 9: play('call', .5, -.2, .6, 'forward'); break; case 12: play('call', .5, -.25, 0, 'trot'); break; case 13: play('call', .55, -.25, 0, 'gallop'); break; case 14: play('call', .7, -.25, 0, 'charge'); play('call', .7, -.25, 2.4, 'charge'); break;
+      case 10: play('snort', .12 + .6 * Math.min(1, 6 / Math.max(d, 4)), side); break; case 11: play(Math.random() < .25 ? 'rico' : 'crack', .3 + Math.random() * .4, Math.random() * 1.8 - .9); break;
+      case 15: play(['coo', 'yell', 'yell', 'word', 'word'][Math.random() * 5 | 0], .16 + 1.05 * Math.min(1, 9 / Math.max(d, 5)), side); break; case 16: play('neigh', .06 + .5 * Math.min(1, 8 / Math.max(d, 6)), side); break; case 17: play('far', .12 + Math.random() * .22, side); break;
+    }
+  }
+}
+// My own horse, foot by foot; those about me as a crowd; and the air past my ears.
+function hoofs() {
+  if (!clips) return; const v = E.f_get(7), m = E.f_get(2), p = E.f_get(16) / 65536, n = E.f_get(21) / 1000, u = E.f_get(20), camp = E.f_get(0) === 2, down = E.f_get(1), gone = camp ? 0 : Math.max(0, 1 - E.f_get(8) / 1450);
+  level('walk', u > 300 && u < 3600 ? n * .5 : camp ? .05 : 0); level('trot', u >= 3600 && u < 9000 ? n * .85 : 0); level('gallop', u >= 9000 ? n * (1.1 + .9 * gone) : 0); level('thunder', u > 4000 ? n * Math.min(u / 12000, 1) * (.6 + .9 * gone) : 0); level('rush', m && !down ? Math.min(v / 13000, 1) ** 2 * .3 : 0); level('wind', camp ? .16 : .11);
+  if (v < 300 || down || E.f_get(1) === 2) return; const lands = !m ? [0, .5] : v < 3600 ? [0, .25, .5, .75] : v < 9000 ? [0, .36, .4, .7] : [0, .135, .33, .48], was = sound.beat; sound.beat = p; const w = !m ? .1 : v < 3600 ? .34 : v < 9000 ? .5 : .66;
+  lands.forEach((b, i) => { if ((was < b && p >= b) || (p < was && (b > was || b <= p))) { play('hoof', w * (.8 + Math.random() * .3) * (m && v > 9000 ? [.7, .85, 1, 1.3][i] : 1), (i % 2 - .5) * .3, 0, undefined, m ? .95 + Math.random() * .1 : 1.4); if (m && i === 0) { if (Math.random() < .6) play('irons', .1 + Math.random() * .1, .1); if (Math.random() < .4) play('leather', .1 + Math.random() * .1); if (v > 9000) play('blown', .16 + Math.random() * .12); } } });
+}
 
 // ---- the page round it ----
 const el = (t, props = {}, ...kids) => { const e = Object.assign(document.createElement(t), props); e.append(...kids.filter(k => k != null)); return e; };
@@ -186,10 +216,11 @@ function hands() {
   c.addEventListener('pointermove', e => { if (!on) return; if (document.pointerLockElement === c) { E.f_head(Math.round(-e.movementX * 16), Math.round(-e.movementY * 13)); return; } const d = drag.get(e.pointerId); if (!d) return; if (d.look) { E.f_head(Math.round(-(e.clientX - d.x) * 34), Math.round(-(e.clientY - d.y) * 26)); d.x = e.clientX; d.y = e.clientY; } else { const x = e.clientX - d.x0, y = e.clientY - d.y0; keys = keys & ~15 | (y < -18 ? 1 : 0) | (y > 26 ? 2 : 0) | (x < -24 ? 4 : 0) | (x > 24 ? 8 : 0); } });
   const up = e => { const d = drag.get(e.pointerId); if (d && !d.look) keys &= ~15; drag.delete(e.pointerId); }; c.addEventListener('pointerup', up); c.addEventListener('pointercancel', up);
   for (const [id, k] of [['jump', 16], ['strike', 32], ['stretch', 64]]) { $(id).onpointerdown = e => { e.preventDefault(); ears(); keys |= k; }; $(id).onpointerup = $(id).onpointercancel = $(id).onpointerleave = () => { keys &= ~k; }; }
+  $('mute').onclick = () => { quiet = !quiet; $('mute').textContent = quiet ? 'Sound on' : 'Sound off'; if (sound) sound.g.gain.value = quiet ? 0 : .74; };
   $('away').onclick = () => { if (E.f_get(0) === 2 || Date.now() - bitten < 4000) { bitten = 0; $('away').textContent = 'Leave'; leave(); } else { bitten = Date.now(); $('away').textContent = 'Leave the battle?'; setTimeout(() => { $('away').textContent = 'Leave'; }, 4000); } };
 }
 function leave() { stop(); const f = over; over = null; f?.(ending ? 'done' : 'left'); }
-function stop(word) { on = false; keys = 0; document.exitPointerLock?.(); if (sound) sound.wind.gain.value = 0; if (word) { $('loading').hidden = false; $('loading').textContent = word; } else { $('field').hidden = true; document.body.classList.remove('out'); } }
+function stop(word) { on = false; keys = 0; document.exitPointerLock?.(); if (sound) for (const k in loops) level(k, 0); if (word) { $('loading').hidden = false; $('loading').textContent = word; } else { $('field').hidden = true; document.body.classList.remove('out'); } }
 function finish() {
   ending = true; document.exitPointerLock?.(); const w = E.f_get(99), t = E.f_get(17) ? '31 light horsemen were killed at Beersheba and 36 wounded. About 70 horses were killed. The wells were taken.' : w > 0 ? `The brigade’s attack is stronger for it: ${w} parts in 100.` : w < 0 ? `The brigade’s attack is weaker for it: ${-w} parts in 100.` : '';
   $('closing').replaceChildren(el('h2', { textContent: say(4) }), el('p', { textContent: say(5) }), t ? el('p', { textContent: t }) : '', el('button', { type: 'button', className: 'main', textContent: 'Go on', onclick: leave })); $('closing').hidden = false; $('closing').querySelector('button').focus();
@@ -212,5 +243,5 @@ async function go(e, talk, set, files, done) {
   size = Math.min(devicePixelRatio || 1, touch ? 1.25 : 1.5); set(); lay(); $('loading').hidden = true; $('help').hidden = false; setTimeout(() => { $('help').hidden = true; }, 12000); $('help').textContent = touch ? 'Left thumb rides or walks. Right thumb looks about.' : E.f_get(0) === 2 ? 'W, A, S and D to walk, mouse to look, Shift to hurry. Walk up to anybody, or any horse. E to answer.' : 'W and S for pace, A and D to turn, mouse to look, Space to jump, click or F to strike, Shift to stretch out. E to speak or take.';
   $('jump').hidden = $('strike').hidden = $('stretch').hidden = !touch; $('eyes').focus(); on = true; last = performance.now(); left = 0; frames = 0; slow = 16; requestAnimationFrame(loop);
 }
-return { go, picture: () => picture(), step: (k, n) => { for (let i = 0; i < n; i++) E.f_tick(k); }, pause: () => { on = false; }, resume: () => { on = true; last = performance.now(); requestAnimationFrame(loop); }, look: () => { board(); picture(); }, rules: () => E };
+return { go, picture: () => picture(), step: (k, n) => { for (let i = 0; i < n; i++) { E.f_tick(k); hear(); hoofs(); } }, ears: () => sound && clips ? sound : null, pause: () => { on = false; }, resume: () => { on = true; last = performance.now(); requestAnimationFrame(loop); }, look: () => { board(); picture(); }, rules: () => E };
 })();
