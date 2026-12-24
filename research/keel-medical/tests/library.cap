@@ -394,3 +394,61 @@ test "the arch below the pubic bones falls inside the published band for each bu
     assert(third>=839&&third<=1192);                                           // the third body is built like the second here
     assert(woman>man+200);                                                     // and the two are plainly apart, not a hair's breadth
 }
+// The long bones, against the stature equations of Trotter and Gleser (1952). See skeleton/stature: these are of one
+// time and place, the women's sample was 63 bodies, and the tibia protocol is the known-bad one. Nothing in the
+// skeleton is fitted to them; this test says how far apart the two are, and fails if that changes.
+int bone_says(Atlas a,LongBone b,bool woman){
+    for(int i=0;i<a.many();i+=1){
+        if(a.parts[i].name==$"left {bone_named(b)}"){
+            if(let says=stature_from(b,greatest_length(a.parts[i].shape),woman)){return says;}
+            return 0;
+        }
+    }
+    return 0;
+}
+test "a line read forwards and backwards comes back to where it started" {
+    for(int i=0;i<LONG_BONES;i+=1){
+        LongBone b=nth_long_bone(i);if(bone_named(b)==""){assert(false);}
+        for(int k=0;k<2;k+=1){
+            bool woman=(k==1);
+            if(let want=bone_for(b,17500,woman)){
+                // Within a millimetre: the length comes back as a whole tenth of a millimetre, and the steepest line
+                // here turns one of those into nearly half a millimetre of stature.
+                if(let says=stature_from(b,want,woman)){assert(fx_abs(says-17500)<=10);}else{assert(false);}
+            }else{assert(!have_line(b,woman));}
+        }
+    }
+}
+test "there is no made-up equation where a real one could not be found" {
+    assert(bone_named(LongBone.Fibula)=="fibula");
+    assert(!have_line(LongBone.Fibula,true));
+    if(let s=stature_from(LongBone.Fibula,3860,true)){assert(s<0);}else{assert(true);}
+    assert(have_line(LongBone.Fibula,false)&&have_line(LongBone.Femur,true));
+}
+test "the long bones read back the stature the body was built at, within the error of the equations" {
+    Atlas m=built_to(1750,male_plan());Atlas f=built_to(1750,female_plan());
+    assert(m.many()>100&&f.many()>100);
+    for(int i=0;i<LONG_BONES;i+=1){
+        LongBone b=nth_long_bone(i);if(bone_named(b)==""){assert(false);}
+        for(int k=0;k<2;k+=1){
+            bool woman=(k==1);Atlas a=m;if(woman){a=f;}
+            if(!have_line(b,woman)){continue;}
+            int out_=bone_says(a,b,woman)-17500;
+            if(let err=stature_error(b,woman)){
+                match(b){
+                    case Tibia{assert(out_>500&&out_<1500);}                   // high by about a centimetre in ten: the protocol, not the bone
+                    else {assert(fx_abs(out_)<=err*2);}
+                }
+            }else{assert(false);}
+        }
+    }
+}
+test "four of the six bones agree with the equations to within one error, and which four is written down" {
+    Atlas m=built_to(1750,male_plan());assert(m.many()>100);
+    int close=0;
+    for(int i=0;i<LONG_BONES;i+=1){
+        LongBone b=nth_long_bone(i);if(bone_named(b)==""){assert(false);}
+        if(let err=stature_error(b,false)){if(fx_abs(bone_says(m,b,false)-17500)<=err){close+=1;}}
+    }
+    assert(close==4);                                                          // femur, fibula, humerus, ulna
+}

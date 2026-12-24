@@ -100,7 +100,7 @@ The last two numbers are a band and how many bands, so that a picture can be sha
 
 ## Checked
 
-- Sixty-six tests in Capstan (`tests/library.cap`): arithmetic, absorption and scattering against the published figures, shapes, hairs, the age rule, the shirt covering everything below its neck, the skin record, the circulation, finding a made-up head again from marks, the skeleton's bones and symmetry, the joints' ranges, the body map's placing of every site on both sides, the mark that never shrinks out of sight, the width and pigment of a patch, and the heart's volumes and arteries, and the whole body at rest, holding its breath, in thin air, after a meal, after losing blood, after drinking, in heat, cold and work; and that every part has its own name and lies where it belongs.
+- Seventy tests in Capstan (`tests/library.cap`): arithmetic, absorption and scattering against the published figures, shapes, hairs, the age rule, the shirt covering everything below its neck, the skin record, the circulation, finding a made-up head again from marks, the skeleton's bones and symmetry, the joints' ranges, the body map's placing of every site on both sides, the mark that never shrinks out of sight, the width and pigment of a patch, and the heart's volumes and arteries, and the whole body at rest, holding its breath, in thin air, after a meal, after losing blood, after drinking, in heat, cold and work; and that every part has its own name and lies where it belongs.
 - At rest the body settles at 93 mmHg of oxygen and 39 of carbon dioxide, 13 breaths a minute of 480 ml, glucose at 5.0 mmol/l, a core of 36.8 °C and a skin of 31.9 °C; 75 g of sugar peaks at 9.3 mmol/l after half an hour and is back under 5 by two hours; at 500 W of work the core reaches 37.5 °C with the skin at 36.5 and 260 g of sweat an hour. The circulation settles at 111/74 mmHg, 68 beats and 5.3 litres a minute, inside the ordinary ranges the test sets. After losing 900 ml it settles at 86/71 and 109 beats. Its strengths were chosen to give a normal rest, so that is not evidence that it is right about anything else.
 - Blood is neither made nor lost, to the last bit.
 - The C-free native build and the C build draw the same picture to the byte.
@@ -199,6 +199,44 @@ What is still weak: the pelvic inlet is only wider and a little flatter, not the
 of the hips, the sciatic notch and the sacral promontory are untouched; and the skull is the same whatever the plan,
 though a skull is one of the things an anatomist reads a body from.
 
+## The long bones, against published equations
+
+`lib/skeleton/stature.cap` holds the stature regression equations of M. Trotter and G. C. Gleser, *Estimation of stature
+from long bones of American Whites and Negroes*, American Journal of Physical Anthropology 10 (1952) 463-514, table 13,
+for the American White samples. `stature_from(bone, length, ranges)` is what a forensic anthropologist does with a bone,
+and it is also how this library's skeleton is checked: measure the bone it builds, read the stature back, and see how
+far that is from the stature the body was built at. Nothing in the skeleton is fitted to these numbers.
+
+At 1750 mm, by the greatest length of the left bone:
+
+| bone | built | reads back | out by | error of the equation |
+|---|---|---|---|---|
+| femur | 468 mm | 1729 mm | −20 | ±32 |
+| tibia | 421 mm | 1847 mm | **+97** | ±33 |
+| fibula | 386 mm | 1753 mm | +3 | ±32 |
+| humerus | 343 mm | 1762 mm | +12 | ±30 |
+| radius | 244 mm | 1712 mm | −37 | ±33 |
+| ulna | 270 mm | 1741 mm | −8 | ±33 |
+
+Four of the six are inside one standard error. Two are not, and both are worth saying out loud rather than quietly
+fixing:
+
+- **The tibia is out by three errors.** R. L. Jantz and others showed that Trotter and Gleser measured the tibia by a
+  protocol that did not do what it says, and later work leaves that equation out on its account. It is kept here because
+  it is what they published, and the test asserts the disagreement rather than the agreement.
+- **The radius is 37 mm short, and the ulna is right.** The two cannot both be mended: this ulna is 26 mm longer than
+  this radius, which is about what a forearm does, so the two equations disagree with each other at this stature, not
+  only with the bone.
+
+Read against the women's equations the same skeleton comes back 51 mm short at the femur, which says what it should: the
+limbs here do not change their proportions with the plan, and by these equations they ought to. That is not done.
+
+Three warnings belong with the numbers rather than in a footnote. The equations are of one time and place — the men's
+statures were measured at military induction in the 1940s, the women's are cadaver lengths from the Terry Collection
+less 25 mm, from 63 bodies. A regression answers for a population and not for a person. And there is no equation here
+for a woman's fibula: it is in the published table, but I could not get the two constants from a source I could check,
+and a made-up constant beside five real ones is worse than a gap, so that one returns nothing at all.
+
 ## Known limits
 
 - **Not yet photorealistic.** The mouth and eyelids need the most work, and there are no pores or wrinkles.
@@ -215,7 +253,7 @@ though a skull is one of the things an anatomist reads a body from.
 ## Next
 
 1. The face: lids that fold rather than a shell over the eye, teeth and a tongue in the opened mouth, a softer hairline. The expressions move the places the lumps are laid; they do not pull on the muscle solids in the atlas, which is what would let a face be driven from the muscles themselves.
-2. The heart's valves, and the receiving chambers beating. Bones checked against published measurements. The joint centres are rules of thumb, not the bones' own: a forearm drawn bent parts a little from its elbow.
+2. The heart's valves, and the receiving chambers beating. Limb proportions that change with the plan, which the stature equations say they should. The joint centres are rules of thumb, not the bones' own: a forearm drawn bent parts a little from its elbow.
 3. The organs moving: lungs that fill, a gut that works, joints that bend.
 4. The other systems, one folder each. The reproductive system waits for David's decision on how it is to be shown.
 5. The skin: the body map's figure is a mannequin of plain limbs, not a fitted body; the patch has no pores, no follicles and no fingerprint lines, and nothing yet draws a ruler beside it.
