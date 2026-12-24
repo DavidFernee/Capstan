@@ -1,0 +1,46 @@
+// Keel materials: force. More of what force does: on the slant, twisting, at a notch, past yielding, struck, round a post, in a knot, and ringing.
+//
+// UNITS and RANGE as in load.cap: metres, newtons, MPa, kg/m3, degrees; masses kilograms; speeds m/s; answers over 30,000 million come back as FULL. Long bare constants are natural logarithms, counting 1/2^28. Nothing here allocates or stops the program.
+
+// SLANT. Timber pulled, pressed or bent at an angle to its grain, from its figure along the grain and across it: Hankinson's rule with the squares of sine and cosine, as in the Wood Handbook, chapter 5.
+export int slant_strength(int along,int across_,int degrees_){int s=q_sin(radians_(degrees_));int c=q_cos(radians_(degrees_));int s2=q_mul(s,s);int c2=q_mul(c,c);int big=q_max(along,across_);int small=q_min(along,across_);if(small<=0){return 0;}
+    if(along>=across_){return up(lg(small)-lg(s2+q_mul(c2,q_div(small,big))));}return up(lg(small)-lg(c2+q_mul(s2,q_div(small,big))));}
+// TWIST. A round bar: its greatest shear stress, the torque in newton metres that brings it to a strength in shear, and how far it turns, radians. shear_stiff is E / 2(1 + Poisson).
+export int twist_stress(int torque,int thick){return up(lg(torque)+LN_8+LN_2-LN_PI-3*lg(thick)-MILLION);}
+export int twist_breaks(int shear,int thick){return up(lg(shear)+MILLION+LN_PI+3*lg(thick)-LN_8-LN_2);}
+export int twist_turns(int torque,int shear_stiff,int thick,int long_){return up(lg(torque)+lg(long_)+LN_8+LN_4-LN_PI-4*lg(thick)-lg(shear_stiff)-MILLION);}
+export int shear_stiffness(int stiff,int poisson){return q_div(stiff,2*(Q_ONE+poisson));}
+// BOTH AT ONCE. The plain pull that is as near to making metal yield as this pull and this shear together: von Mises.
+export int joint_stress(int pull,int shear){int a=lg(q_abs(pull));int b=lg(q_abs(shear))+LN_3/2;int big=q_max(a,b);return up(big+lg(Q_ONE+up(2*(q_min(a,b)-big)))/2);}
+// NOTCH. The stress at the tip of a notch so deep whose tip is so round, or at the edge of a hole (deep and tip both its radius: three times). Inglis. Metal yields there and is spared; what is brittle, or tired, is not.
+export int notch_stress(int stress,int deep,int tip){return up(lg(stress)+lg(Q_ONE+q_min(up(LN_2+(lg(deep)-lg(tip))/2),FULL)));}
+// PAST YIELDING. Metal that yields and goes on yielding at one stress, bent. `bent` is how far it is bent over how far it is when it first yields; the answers are the load over the load at first yield, and how much of
+// the bend stays when it is let go. For a flat plank; it can bear 1.5 times the load at first yield and no more. Real metal hardens as it yields and bears rather more.
+export int bent_load(int bent){if(bent<=Q_ONE){return q_max(bent,0);}int r=q_div(Q_ONE,bent);return (3*Q_ONE-q_mul(r,r))/2;}
+export int bent_stays(int bent){return q_max(bent,0)-bent_load(bent);}
+// STRUCK. A mass coming against something springy that stays put: the greatest force, how far it gives, and how long they touch, s. stiffness of the thing in N/m, from bend_stiffness and the like. The thing's own weight and what
+// is lost are left out, so this is the most it can be. struck_from_above adds the falling thing's weight: at no speed at all it is twice that.
+export int struck_force(int kilograms,int speed,int stiffness){return up(lg(speed)+(lg(kilograms)+lg(stiffness))/2);}
+export int struck_gives(int kilograms,int speed,int stiffness){return up(lg(speed)+(lg(kilograms)-lg(stiffness))/2);}
+export int struck_lasts(int kilograms,int stiffness){return up(LN_PI+(lg(kilograms)-lg(stiffness))/2);}
+export int struck_from_above(int kilograms,int speed,int stiffness){int w=lg(kilograms)+612854447;int b=lg(speed)+(lg(kilograms)+lg(stiffness))/2;int big=q_max(w,b);int root=up(big+lg(Q_ONE+up(2*(q_min(w,b)-big)))/2);int weight=up(w);if(root>=FULL-weight){return FULL;}return root+weight;}
+
+// ROPE round a post. The pull that so many degrees of turn hold for one small pull on the tail, at the point of slipping: Euler and Eytelwein. grip is from pairs.cap; 0.3 to 0.5 is common for rope on a steel or iron bollard
+// (https://www.engineeringtoolbox.com/bollard-force-d_1296.html, seen in a search extract). How thick the post is does not matter. Grips over 10 count as 10, and turns over 100,000 degrees as that.
+int round_post(int grip,int degrees_){return q_mul(q_clamp(grip,0,q_int(10)),radians_(q_clamp(degrees_,0,q_int(100000))));}
+export int rope_holds(int tail,int grip,int degrees_){return up(lg(tail)+round_post(grip,degrees_));}
+export int tail_needed(int load,int grip,int degrees_){return up(lg(load)-round_post(grip,degrees_));}
+// KNOTS. The share of a rope's strength left with a knot or an eye splice in it: Milne and McLaren, Strathclyde, 8 mm rope, the lesser of three-strand and braid (https://strathprints.strath.ac.uk/5697). The splices ran from 0.61 to 1.04.
+export const int BOWLINE=0;export const int DOUBLE_BOWLINE=1;export const int FIGURE_OF_EIGHT=2;export const int PERFECTION_LOOP=3;export const int EYE_SPLICE=4;
+export int knot_leaves(int knot){if(knot==BOWLINE){return qn(62,100);}if(knot==DOUBLE_BOWLINE){return qn(63,100);}if(knot==FIGURE_OF_EIGHT){return qn(76,100);}if(knot==PERFECTION_LOOP){return qn(55,100);}return qn(61,100);}
+
+// RING. How fast sound runs along a bar, m/s; the note a struck beam gives, in cycles a second, for its first ways of shaking (which counts from 0 to 2); and a taut rope's or wire's lowest note.
+// held is as for bend_stiffness, and LOOSE_BAR is one hung free, like a bell bar, which rings as one built in at both ends does. Thin beams: a stubby one rings lower.
+export const int LOOSE_BAR=4;
+export int sound_runs(int stiff,int density){return up((lg(stiff)+MILLION-lg(density))/2);}
+int ln_shakes(int held,int which){if(held==ON_TWO){if(which<=0){return LN_PI;}if(which==1){return LN_PI+LN_2;}return LN_PI+LN_3;}
+    if(held==CANTILEVER){if(which<=0){return 168755755;}if(which==1){return 415082955;}return 553277522;}if(which<=0){return 417130936;}if(which==1){return 553224450;}return 643572906;}
+export int rings_at(int stiff,int density,Shape s,int long_,int held,int which){return up(2*(ln_shakes(held,which)-lg(long_))-LN_2-LN_PI+(lg(stiff)+MILLION-lg(density)+s.ln_spread())/2);}
+export int taut_rings(int newtons,int kilograms_a_metre,int long_){return up((lg(newtons)-lg(kilograms_a_metre))/2-LN_2-lg(long_));}
+// FLOATS. The share of it under water: 1 if it sinks. Sea water is about 1,025 kg/m3.
+export int floats_under(int density,int water){if(density>=water){return Q_ONE;}return q_div(density,water);}

@@ -10,26 +10,38 @@
 // RANGE. The products are worked as logarithms, so nothing between overflows or vanishes. Any argument may be nought or more, up to 1,000,000 for a stress
 // or density, 10,000 for a length and 30,000 million for a force. An answer that would be over 30,000 million comes back as FULL, which is 30,000 million;
 // one under 1/2^28 comes back as nought. Nothing here stops the program. Negative arguments count as nought.
-// EXACTNESS. About 2 parts in 10 million, or 1/2^28 if that is more: a length of 0.001 m is itself only good to 2 parts in a million, and one of 0.000001 m to 2 in a thousand.
+// Long bare constants are natural logarithms in the same count.
+// EXACTNESS. About 1 part in 10 million, or 1/2^28 if that is more: a length of 0.001 m is itself only good to 2 parts in a million, and one of 0.000001 m to 2 in a thousand.
 // No function here allocates but plank_shape, rod_shape, pipe_shape and new_bite, which are for setting up.
 export const int FULL=8053063680000000000;                                 // 30,000 million
-const int LN_FULL=6475861285;                                              // its logarithm, 24.1243
-const int MILLION=3708572876;                                              // ln 1,000,000
-const int LN_PI=307286089;
-const int LN_2=186065279;const int LN_3=294906491;const int LN_4=372130559;const int LN_8=558195838;
+export const int LN_FULL=6475861285;                                              // its logarithm, 24.1243
+export const int MILLION=3708572876;                                              // ln 1,000,000
+export const int LN_PI=307286089;
+export const int LN_2=186065279;export const int LN_3=294906491;export const int LN_4=372130559;export const int LN_8=558195838;
 const int NOWT= -10737418240;                                              // stands for the logarithm of nought: -40
-int lg(int a){if(a<=0){return NOWT;}return q_ln(a);}
-int up(int l){if(l>=LN_FULL){return FULL;}return q_exp(l);}
-int ln_n(int n,int d){return q_ln(qn(n,d));}
+// Logarithm and its inverse, made for speed: a load formula is a handful of these and some sums. Each takes out the power of two, then adds a short series worked in 1/2^30;
+// lg has one division and up none. programs/more_checks.cap holds them against closed values and against each other over the whole range.
+const int LN2_40=762123384786;                                             // ln 2, counting 1/2^40
+const int ONE_30=1073741824;
+export int lg(int a){if(a<=0){return NOWT;}
+    int t=a;int e=0;if(t>=4294967296){t=t>>32;e=32;}if(t>=65536){t=t>>16;e+=16;}if(t>=256){t=t>>8;e+=8;}if(t>=16){t=t>>4;e+=4;}if(t>=4){t=t>>2;e+=2;}if(t>=2){e+=1;}
+    int m=0;if(e>30){m=a>>(e-30);}else{m=a<<(30-e);}int k=e-28;if(m>1518500250){m=m>>1;k+=1;}      // a is m/2^30 times 2^k, m between root a half and root 2
+    int s=((m-ONE_30)<<30)/(m+ONE_30);int q=(s*s)>>30;                     // the logarithm of m is 2(s + s^3/3 + s^5/5 + ...)
+    int r=153391689+((q*119304647)>>30);r=214748365+((q*r)>>30);r=357913941+((q*r)>>30);r=ONE_30+((q*r)>>30);
+    return (k*LN2_40+((s*r)>>19)+2048)>>12;}
+export int up(int l){if(l>=LN_FULL){return FULL;}if(l< -5210000000){return 0;}
+    int k=((l>>8)*1512775+549755813888)>>40;int r=((l<<12)-k*LN2_40)>>10;  // l is k ln 2 and a rest r, in 1/2^30, of no more than half ln 2 either way
+    int t=ONE_30+r/8;t=ONE_30+((r*t)>>30)/7;t=ONE_30+((r*t)>>30)/6;t=ONE_30+((r*t)>>30)/5;t=ONE_30+((r*t)>>32);t=ONE_30+((r*t)>>30)/3;t=ONE_30+((r*t)>>31);t=ONE_30+((r*t)>>30);
+    if(k>=2){return t<<(k-2);}return (t+(1<<(1-k)))>>(2-k);}
 export int tangent(int degrees){int t=radians_(degrees);return q_div(q_sin(t),q_max(q_cos(t),1));}
-int radians_(int degrees){return q_mul(degrees,4685083);}                  // pi / 180
+export int radians_(int degrees){return q_mul(degrees,4685083);}                  // pi / 180
 
 // SHAPES, seen end on: area, how far it resists bending (second moment) and how strongly (section modulus), as logarithms.
-export opaque struct Shape { int ln_area;int ln_second;int ln_section; }
-export Shape plank_shape(int width,int thick){int w=lg(width);int t=lg(thick);return new Shape{ln_area:w+t,ln_second:w+3*t-ln_n(12,1),ln_section:w+2*t-ln_n(6,1)};}
-export Shape rod_shape(int across_){int d=lg(across_);return new Shape{ln_area:LN_PI+2*d-LN_4,ln_second:LN_PI+4*d-ln_n(64,1),ln_section:LN_PI+3*d-ln_n(32,1)};}
+export opaque struct Shape { int ln_area;int ln_second;int ln_section; int ln_spread(){return self.ln_second-self.ln_area;} }
+export Shape plank_shape(int width,int thick){int w=lg(width);int t=lg(thick);return new Shape{ln_area:w+t,ln_second:w+3*t-667037050,ln_section:w+2*t-480971770};}
+export Shape rod_shape(int across_){int d=lg(across_);return new Shape{ln_area:LN_PI+2*d-LN_4,ln_second:LN_PI+4*d-1116391677,ln_section:LN_PI+3*d-930326397};}
 export Shape pipe_shape(int outside,int inside){int d=lg(outside);int r=q_clamp(q_div(inside,q_max(outside,1)),0,Q_ONE);int r2=q_mul(r,r);
-    return new Shape{ln_area:LN_PI+2*d-LN_4+lg(Q_ONE-r2),ln_second:LN_PI+4*d-ln_n(64,1)+lg(Q_ONE-q_mul(r2,r2)),ln_section:LN_PI+3*d-ln_n(32,1)+lg(Q_ONE-q_mul(r2,r2))};}
+    return new Shape{ln_area:LN_PI+2*d-LN_4+lg(Q_ONE-r2),ln_second:LN_PI+4*d-1116391677+lg(Q_ONE-q_mul(r2,r2)),ln_section:LN_PI+3*d-930326397+lg(Q_ONE-q_mul(r2,r2))};}
 
 // BEND. One load where it does most: at the free end, or midway. How the beam is held:
 export const int CANTILEVER=0;                                             // built in at one end, loaded at the other
@@ -37,7 +49,7 @@ export const int ON_TWO=1;                                                 // re
 export const int BUILT_IN=2;                                               // built in at both ends
 export const int RUNNING_ON=3;                                             // over many evenly spaced supports, as a plank over frames: timber.cap's figures
 int ln_moment(int held){if(held==CANTILEVER){return 0;}if(held==ON_TWO){return -LN_4;}if(held==BUILT_IN){return -LN_8;}return -474469343;}       // ln 0.170753
-int ln_gives(int held){if(held==CANTILEVER){return -LN_3;}if(held==ON_TWO){return ln_n(1,48);}if(held==BUILT_IN){return ln_n(1,192);}return -1212381732;}      // ln 0.0109275
+int ln_gives(int held){if(held==CANTILEVER){return -LN_3;}if(held==ON_TWO){return -1039167609;}if(held==BUILT_IN){return -1411298168;}return -1212381732;}      // ln 0.0109275
 export int bend_stiffness(int stiff,Shape s,int span,int held){return up(lg(stiff)+MILLION+s.ln_second-ln_gives(held)-3*lg(span));}
 export int bend_give(int newtons,int stiff,Shape s,int span,int held){return up(lg(newtons)+3*lg(span)+ln_gives(held)-lg(stiff)-MILLION-s.ln_second);}
 export int bend_stress(int newtons,Shape s,int span,int held){return up(lg(newtons)+lg(span)+ln_moment(held)-s.ln_section-MILLION);}
@@ -52,7 +64,7 @@ export int coil_stiffness(int shear_stiff,int wire,int coil,int turns){return up
 
 // BUCKLE. Euler's load, for a straight strut pressed end on. A plank's shape gives its weak way, so long as it is thinner than it is wide.
 export const int PINNED=0;export const int ENDS_FIXED=1;export const int ONE_FREE=2;export const int ONE_PINNED=3;
-int ln_length_share(int ends){if(ends==ENDS_FIXED){return -LN_2;}if(ends==ONE_FREE){return LN_2;}if(ends==ONE_PINNED){return ln_n(699,1000);}return 0;}
+int ln_length_share(int ends){if(ends==ENDS_FIXED){return -LN_2;}if(ends==ONE_FREE){return LN_2;}if(ends==ONE_PINNED){return -96127955;}return 0;}
 export int euler_load(int stiff,Shape s,int long_,int ends){return up(2*LN_PI+lg(stiff)+MILLION+s.ln_second-2*(lg(long_)+ln_length_share(ends)));}
 // A real one, stout or slender: Rankine and Gordon's rule, one over the load is the sum of one over each. Never above either; under test results for middling lengths.
 export int column_breaks(int stiff,int crush,Shape s,int long_,int ends){int a=euler_load(stiff,s,long_,ends);int b=pull_breaks(crush,s);if(a==0||b==0){return 0;}int lo=q_min(a,b);return q_div(lo,Q_ONE+q_div(lo,q_max(a,b)));}
@@ -73,15 +85,14 @@ export int pressed_in(int newtons,int r,int bears){return q_min(up(lg(newtons)-L
 // Timber, by its hardness. Wood pressed by a ball bears more the deeper the ball goes: force goes as breadth to the power n, Meyer's law, and n for a ball is 5/2 (Koczan and others 2021,
 // https://doi.org/10.1186/s10086-020-01938-4; 2.14 to 2.73 across five species, radial face, in Koczan 2023, https://bibliotekanauki.pl/articles/24072400.pdf). Janka's test fixes the rest: at a dent
 // as deep as the ball's radius the pressure is his hardness. Something very broad is let sink no easier than the crushing strength allows. r is the radius of what presses; the answer is how deep, m, never over r.
-export const int MEYER=671088640;                                          // 5/2
 export int dent_timber(int newtons,int r,int hard,int crush){if(newtons<=0||r<=0){return 0;}int whole=LN_PI+2*lg(r)+MILLION;int f=lg(newtons);
-    int a=q_min(up(q_div(f-whole-lg(hard),MEYER)),up((f-whole-lg(crush))/2));if(a>=Q_ONE){return r;}       // breadth of the dent over the ball's, by each rule; the smaller holds
+    int a=q_min(up((f-whole-lg(hard))*2/5),up((f-whole-lg(crush))/2));if(a>=Q_ONE){return r;}       // breadth of the dent over the ball's, by each rule; the smaller holds
     int b=q_mul(a,a);return q_mul(r,q_div(b,Q_ONE+q_sqrt(Q_ONE-b)));}
 // BOUNCE. A solid ball dropped square on something heavy: its speed after over its speed before. density is the ball's; yield_ the softer one's; joint from both_stiff. Below the speed at which it first
 // dents, found here from Hertz and 1.6 times the yield stress, all comes back; well above it 1.18 (speed over that speed)^(-1/4) (Johnson, as King and others 2002 give it, https://arxiv.org/abs/cond-mat/0209490).
 // How big the ball is does not matter. Speeds in m/s. Metals are stronger struck than pressed, so with a yield stress from a slow test this is on the dead side. Good to a few metres a second at most.
-export int first_dents(int density,int yield_,int joint){int l=lg(yield_)+MILLION;int e=lg(joint)+MILLION;return up((ln_n(255,10)+l-lg(density)+4*(l-e))/2);}
-export int bounces_back(int speed,int density,int yield_,int joint){if(speed<=0){return Q_ONE;}int l=lg(yield_)+MILLION;int e=lg(joint)+MILLION;return q_min(up(ln_n(118,100)-(lg(speed)-(ln_n(255,10)+l-lg(density)+4*(l-e))/2)/4),Q_ONE);}
+export int first_dents(int density,int yield_,int joint){int l=lg(yield_)+MILLION;int e=lg(joint)+MILLION;return up((869376127+l-lg(density)+4*(l-e))/2);}
+export int bounces_back(int speed,int density,int yield_,int joint){if(speed<=0){return Q_ONE;}int l=lg(yield_)+MILLION;int e=lg(joint)+MILLION;return q_min(up(44429944-(lg(speed)-(869376127+l-lg(density)+4*(l-e))/2)/4),Q_ONE);}
 
 // SCORE. A hard point, taken as a cone, pressed in and dragged; tan is of the angle its side makes with the surface, 0.3 blunt to 1 sharp. Only its leading
 // half bears (Rabinowicz). IT CANNOT SINK DEEPER THAN IT STANDS OUT: then the smooth face round it bears, and left_over is what that carries. How far it
@@ -106,17 +117,17 @@ export void drag_fibrous(Bite b,int newtons,int tan,int stands,int hard,int slan
 // https://pmc.ncbi.nlm.nih.gov/articles/PMC6692287. THE NUMBERS 22,000, 0.016 and 0.43 are from memory: those three papers could not be opened, so they are ASSUMED. The 1984 paper adds
 // that damp can lower the load that starts a crack a hundredfold and more, which is left out here. All are for a point pressed, not dragged: dragged is worse.
 export void drag_brittle(Bite b,int newtons,int tan,int stands,int hard,int stiff,int tough){press_point(b,newtons,tan,stands,hard);
-    int f=lg(b.carried);int h=lg(hard)+MILLION;int k=lg(tough)+MILLION;int eh=lg(stiff)-lg(hard);if(b.carried<=0||f<ln_n(22000,1)+4*k-3*h){return;}
-    b.chip_reach=up((ln_n(16,1000)+eh/2+f-k)*2/3);b.chip_depth=q_min(up(ln_n(43,100)+eh*2/5+(f-h)/2),b.chip_reach);}
-export int crack_starts(int hard,int tough){return up(ln_n(22000,1)+4*(lg(tough)+MILLION)-3*(lg(hard)+MILLION));}
+    int f=lg(b.carried);int h=lg(hard)+MILLION;int k=lg(tough)+MILLION;int eh=lg(stiff)-lg(hard);if(b.carried<=0||f<2684031829+4*k-3*h){return;}
+    b.chip_reach=up((eh/2+f-k-1110025320)*2/3);b.chip_depth=q_min(up(eh*2/5+(f-h)/2-226551491),b.chip_reach);}
+export int crack_starts(int hard,int tough){return up(2684031829+4*(lg(tough)+MILLION)-3*(lg(hard)+MILLION));}
 
 // WEAR. Archard: volume, millilitres, for K from pairs.cap (many books put a 3 under the line, and their K is three times this one) and the softer one's hardness. And how deep, if it comes off evenly over an area in m2.
 export int worn_ml(int k,int newtons,int metres_,int hard){return up(lg(k)+lg(newtons)+lg(metres_)-lg(hard));}
 export int worn_deep(int k,int newtons,int metres_,int hard,int area){return up(lg(k)+lg(newtons)+lg(metres_)-lg(hard)-MILLION-lg(area));}
 
 // CRACK. The stress at which a crack this deep, in from an edge, runs right through (Irwin, 1.12 for the edge); and the deepest that a stress leaves alone.
-export int crack_runs(int tough,int deep){return up(lg(tough)-ln_n(112,100)-(LN_PI+lg(deep))/2);}
-export int crack_safe(int tough,int stress){return up(2*(lg(tough)-ln_n(112,100)-lg(stress))-LN_PI);}
+export int crack_runs(int tough,int deep){return up(lg(tough)-30421437-(LN_PI+lg(deep))/2);}
+export int crack_safe(int tough,int stress){return up(2*(lg(tough)-30421437-lg(stress))-LN_PI);}
 // SHATTER. A round pane resting on its edge and pushed in the middle over a circle of radius spot: its greatest stress (Westergaard's allowance for a small spot),
 // to set against the strength in bending. It says that a pane breaks, not into what.
 export int pane_stress(int newtons,int thick,int spot,int pane,int poisson){int r=spot;if(spot<thick/2){r=q_sqrt(q_mul(spot,spot)*8/5+q_mul(thick,thick))-q_mul(thick,qn(675,1000));}int l=q_max(lg(pane)-lg(r),0);
