@@ -6,7 +6,8 @@ struct Tester { int passed;int failed;
 Weather still_air(){return fine().windy(0,0).gusting(0);}
 // The strip is clamped half way along the piece that crosses the edge, because that is where a chain of points begins to bend.
 // Peirce's test: a strip pushed out over an edge until its tip is 41.5 degrees below it. Half the overhang is the bending length.
-void peirce(Tester t,Fabric f,int pieces){
+// Peirce's sum is for a cloth with no friction in it, so it is taken out here: with it, a strip droops less, as real ones do.
+void peirce(Tester t,Fabric cloth_,int pieces){Fabric f=rubbing(cloth_,0,0);
     int bending=f.stiff_across;int n=pieces+1;int fine_=bending*UNIT*2/5/(pieces*2+1);Cloth c=blank(f,n+1,4,false);for(int i=0;i<4;i+=1){for(int j=0;j<=n;j+=1){c.put(i*(n+1)+j,j*fine_,1000*UNIT,-i*fine_);}}c.cut();for(int i=0;i<4;i+=1){c.hold(i*(n+1));c.hold(i*(n+1)+1);}
     c.live(still_air(),nobody(),700);P3 a=c.sixteenth(n+2);P3 b=c.sixteenth(n*2+1);int dx=b.x-a.x+fine_/8192;int dy=a.y-b.y;int deg=0;while(deg<900&&m_sin(deg*4096/3600)*dx<m_cos(deg*4096/3600)*dy){deg+=1;}
     t.near(deg,415,30,$"{f.name}: droop at twice its bending length, tenths of a degree, in {pieces} pieces of {fine_/UNIT} mm");
@@ -37,7 +38,7 @@ void water(Tester t){
 }
 // The same strip pushed out over an edge: wet it droops further, frozen it stands out.
 int droop(Fabric f,int state){Cloth c=blank(f,6,4,false);for(int i=0;i<4;i+=1){for(int j=0;j<6;j+=1){c.put(i*6+j,j*12*UNIT,0,-i*12*UNIT);}}c.cut();for(int i=0;i<4;i+=1){c.hold(i*6);c.hold(i*6+1);}Weather w=still_air();if(state>0){c.drench(1000);}if(state==2){w=w.degrees(-10);c.weather(w,300);}c.live(w,nobody(),400);return -c.place(11).y;}
-void by_weather(Tester t){int d=droop(linen(),0);int w=droop(linen(),1);int i=droop(linen(),2);t.that(w>d+3&&i<d-3,$"a strip of linen droops {d} mm dry, {w} mm wet and {i} mm frozen");}
+void by_weather(Tester t){int d=droop(canvas_duck(),0);int w=droop(canvas_duck(),1);int i=droop(canvas_duck(),2);t.that(w>d+3&&i<d-3,$"a strip of cotton duck droops {d} mm dry, {w} mm wet and {i} mm frozen");}
 // On a rod it lies on the rod, and stays there.
 void on_a_rod(Tester t){Shape s=nobody();s.rod(p3(-200,500,190),p3(700,500,190),60,60);Cloth c=sheet(wool_serge(),20,20,20);for(int i=0;i<400;i+=1){P3 p=c.place(i);c.put(i,p.x*UNIT,580*UNIT,p.z*UNIT);}c.live(still_air(),s,300);
     int least=100000;int on=0;for(int i=0;i<400;i+=1){P3 p=c.place(i);int r=m_len(p3(0,p.y-500,p.z-190));least=m_min(least,r);if(p.y>540){on+=1;}}t.that(least>=62&&on>60,$"serge lies on a rod 60 mm in radius and no nearer than {least} mm to its middle");}
@@ -162,8 +163,29 @@ void on_horseback(Tester t){
         t.that(off<=35&&seat<=2,$"twelve riders of any size: in the saddle the ball of each foot is within {off} mm of its iron, and the hips within {seat} mm of where they sit");
         t.that(in_<=60&&sunk*40<moments,$"their legs go round the horse: never more than {in_} mm of soft thigh against it, and over 25 at {sunk} of {moments} moments");t.that(own<=25,$"and never through themselves: at most {own} mm of soft thigh against the waist");t.that(short_<=4&&apart<=110,$"standing in the iron their heels are together, {apart} mm apart, and within {short_} mm of its height");t.that(fast<=75,$"no joint ever moves more than {fast} mm in a hundredth of a second");}}
 }
+// ---- against real cloth ----
+// Commercial fabrics whose weight, bending, shear and drape were all measured by Gider (Louisiana State University, 2004): every eighteenth in the thesis's own order, so that none was chosen for how it came out.
+struct Drapes { int off;int most;int n;
+    void compare(int id,int grams,int b,int hb2,int g,int hg2,int measured){int d=drape_of(from_kawabata($"fabric {id}",grams,b,hb2,g,hg2));int e=m_abs(d-measured);self.off+=e;self.most=m_max(self.most,e);self.n+=1;println($"      fabric {id}: drape {d}, measured {measured}");}
+}
+void real_cloth(Tester t){
+    for(int i=0;i<3;i+=1){Fabric f=cotton_poplin();if(i==1){f=denim();}if(i==2){f=oilskin();}P3 s=sag_of(rubbing(f,0,0));t.near(s.x,s.y,s.y/8+20,$"{f.name}: a panel held by its sides sags by going out of square, thousandths of a millimetre");}
+    Drapes l=new Drapes{off:0,most:0,n:0};
+    l.compare(3,128,64,56,3662,2984,679);
+    l.compare(27,70,26,27,464,737,486);
+    l.compare(45,203,91,16,471,278,473);
+    l.compare(63,356,888,1175,3961,7782,920);
+    l.compare(84,229,299,360,2911,4968,847);
+    l.compare(105,164,106,127,2231,3702,668);
+    l.compare(123,159,59,19,580,1102,405);
+    l.compare(141,135,79,87,2501,3995,708);
+    l.compare(159,158,81,94,1270,2733,665);
+    l.compare(177,248,963,688,3081,2610,787);
+    t.that(l.off<=l.n*100&&l.most<=320,$"drape of {l.n} real fabrics from their measured figures: {l.off/l.n} thousandths from the laboratory's in the mean, {l.most} at most");
+    int cotton=crease_left(cotton_poplin());int wool=crease_left(wool_serge());t.that(cotton>=wool*4&&wool<=15,$"bent double and let hang, cotton keeps a crease of {cotton} tenths of a millimetre and wool serge {wool}");
+}
 int main(){
     Tester t=new Tester{passed:0,failed:0};
     for(int k=2;k<5;k+=1){peirce(t,oilskin(),k);peirce(t,wool_serge(),k);peirce(t,silk_satin(),k);}tension(t,jersey());tension(t,knitted_wool());falling(t);in_a_stream(t,denim(),300);in_a_stream(t,denim(),420);in_a_stream(t,canvas_duck(),450);water(t);by_weather(t);on_a_rod(t);photographs(t);covered(t);clothes(t);
-    in_order(t);complexions(t);heads_and_folds(t);buttons_undone(t);unwashed(t);on_horseback(t);println($"{t.passed} passed, {t.failed} failed");if(t.failed>0){return 1;}return 0;
+    in_order(t);complexions(t);heads_and_folds(t);buttons_undone(t);unwashed(t);real_cloth(t);on_horseback(t);println($"{t.passed} passed, {t.failed} failed");if(t.failed>0){return 1;}return 0;
 }

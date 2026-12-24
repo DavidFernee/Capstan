@@ -91,6 +91,8 @@ export opaque struct Outfit {
     List<Piece> worn(){return self.pieces;}
     int many(){return self.count;}
     // A copy, so that nothing done to it undresses anybody.
+    // Hands take hold of something, or let it go: left and right, 0 as they hang to 1024 closed.
+    void takes_hold(int left,int right){close_hand(self.who,self.under,0,m_clamp(left,0,1024));close_hand(self.who,self.under,1,m_clamp(right,0,1024));}
     Soup beneath(){Soup c=soup();c.next=self.under.next;for(int i=0;i<self.under.t.len();i+=1){c.t.push(self.under.t[i]);}return c;}
     void wear(Garment g){
         if(g.undone>0&&g.inside>=0&&g.cut==AS_TUNIC){Garment u=tucked(shirt(cotton_poplin().dyed(g.inside)));u.full=450;u.cuff=SLEEVELESS;u.stand=3;self.wear(u);}
@@ -121,15 +123,18 @@ export opaque struct Outfit {
     }
     // Cut to this person and not to the usual one: laid on them as they stand with their arms a little out, and the lengths taken there.
     void fit(int first){
-        Build b=self.who.person().build;List<int> j=new List<int>(54,0);posture(p3(4,930,0),p3(-16,1384,0),0,p3(-70,890,330),p3(-70,890,-330),p3(-10,90,105),p3(-10,90,-105)).fit(b,false).solve(j,0,b);self.who.stand(j);
+        List<int> j=new List<int>(54,0);self.upright(j);self.who.stand(j);
         for(int i=first;i<self.pieces.len();i+=1){self.lay(self.pieces[i]);if(self.pieces[i].name=="headcloth"){continue;}self.pieces[i].cloth.cut();if(self.pieces[i].name=="sleeve"&&self.pieces[i].to>1400){self.pieces[i].cloth.let_out(self.pieces[i].give);}}for(int i=0;i<self.gathers.len();i+=2){if(self.gathers[i]>=first){self.pieces[self.gathers[i]].cloth.gather(self.gathers[i+1],22);}}
     }
+    void upright(List<int> j){Build b=self.who.person().build;posture(p3(4,930,0),p3(-16,1384,0),0,p3(-70,890,330),p3(-70,890,-330),p3(-10,90,105),p3(-10,90,-105)).fit(b,false).solve(j,0,b);}
     void lay(Piece p){for(int k=0;k<p.at_.len();k+=1){Place q=p.at_[k];if(p.name=="sleeve"){self.who.carry_sleeve(q.p,q.bones,q.weight,self.tmp,0);}else{self.who.carry(q.p,q.bones,q.weight,self.tmp,0);}p.cloth.put(k,self.tmp[0],self.tmp[1],self.tmp[2]);}}
     void last_gathered(int row){self.gathers.push(self.pieces.len()-1);self.gathers.push(row);}
-    void add(Piece p,int off){string name=p.name;Cloth c=p.cloth;c.lies_off(off);if(name=="sleeve"){c.lies_on_the_arm();int own=0;if(p.at_[p.at_.len()/2].p.z<0){own=ARM_AND_LEG;}c.only_on(own,own+AN_ARM);}if(name=="sleeve"||name=="leg"){c.lets_things_past();}if(name=="tunic"||name=="body"){int up_=0;for(int i=0;i<p.at_.len();i+=1){if(p.at_[i].p.y>10350){up_=i+1;}}c.stands_above_legs(up_);}if(name!="skirt"&&name!="coat"&&name!="scarf"&&name!="headcloth"&&(name!="body"||c.rows_()<48)){c.folds_may_pass();}if(name!="sleeve"&&name!="cape"&&name!="scarf"){c.lets_arms_past();}p.order=self.count;self.pieces.push(p);}
+    void add(Piece p,int off){string name=p.name;Cloth c=p.cloth;c.lies_off(off);if(name=="sleeve"){c.lies_on_the_arm();int own=0;if(p.at_[p.at_.len()/2].p.z<0){own=ARM_AND_LEG;}c.only_on(own,own+AN_ARM);}if(name=="sleeve"||name=="leg"){c.lets_things_past();}if(name=="tunic"||name=="coat"){c.hemmed(12);}else if(name=="body"||name=="skirt"){c.hemmed(3);}if(name=="tunic"||name=="body"){int up_=0;for(int i=0;i<p.at_.len();i+=1){if(p.at_[i].p.y>10350){up_=i+1;}}c.stands_above_legs(up_);}if(name!="skirt"&&name!="coat"&&name!="scarf"&&name!="headcloth"&&(name!="body"||c.rows_()<48)){c.folds_may_pass();}if(name!="sleeve"&&name!="cape"&&name!="scarf"){c.lets_arms_past();}p.order=self.count;self.pieces.push(p);}
     // Stand them there and let the clothes fall into place in still air: until they are calming no further, or two seconds.
     void stand(List<int> j){
-        self.who.stand(j);for(int i=0;i<self.pieces.len();i+=1){self.lay(self.pieces[i]);}
+        // A skirt is put on standing up straight, and only then does whoever wears it step into place: laid on legs already apart, some of it could begin on the wrong side of one.
+        bool skirted=false;for(int i=0;i<self.pieces.len();i+=1){if(self.pieces[i].name=="skirt"){skirted=true;}}List<int> up=new List<int>(54,0);if(skirted){self.upright(up);self.who.stand(up);}else{self.who.stand(j);}for(int i=0;i<self.pieces.len();i+=1){self.lay(self.pieces[i]);}
+        if(skirted){Weather w=fine().gusting(0);self.hung_in(THICK);List<int> way=new List<int>(54,0);for(int t=1;t<=INTO_PLACE;t+=1){for(int k=0;k<54;k+=1){way[k]=up[k]+(j[k]-up[k])*t/INTO_PLACE;}self.live(w,way);}}
         int least=20;for(int i=0;i<self.pieces.len();i+=1){if(self.pieces[i].name=="headcloth"){least=130;}}Weather w=fine().gusting(0);int last=1<<40;self.hung_in(THICK);
         for(int t=1;t<=200;t+=1){self.live(w,j);if(t>=least&&t%10==0){int now_=self.pace();if(now_*20>last*19){break;}last=now_;}}
         self.hung_in(0);for(int t=0;t<10;t+=1){self.live(w,j);}
@@ -164,6 +169,7 @@ export Outfit dressed(Person p,Look l){Wearer w=wearer(p);return new Outfit{who:
 // ---- cutting ----
 void lay_out(Cloth c,List<Place> at_){for(int i=0;i<at_.len();i+=1){P3 p=at_[i].p;c.put(i,p.x*UNIT/10,p.y*UNIT/10,p.z*UNIT/10);}c.cut();}
 Place on_trunk(Tape k,int y,int bearing,int far){int x=spine_x(m_max(y,8600));int d=m_sin(bearing);int c=m_cos(bearing);int b=0;int w=0;if(y>=11000){int q=k.binding(y,bearing);b=q>>16;w=q&65535;}return new Place{p:p3(x+far*d/16384,y,far*c/16384),bones:b,weight:w};}
+const int INTO_PLACE=45;                         // hundredths of a second to step from standing straight into a pose
 const int THICK=700;                              // damping while clothes are hung, 65536ths a millisecond
 const int CINCHED=1<<21;                         // or: it is held at the waist, under a belt
 const int PINNED=1<<20;                          // in place of a turn: the hem is held as well
