@@ -39,13 +39,20 @@ int main() {
     { int fell = 0; int horses = 0; for (int g = 0; g < 60; g += 1) { set_out(r, g % 12, 2, 1, 2, 1, 1, 300 + g * 91, 1); int t = 0; while (r.state != 2 && t < 30000) { tick(r, hands_of(r, 0)); r.heard[0] = 0; t += 1; } if (r.end_ == 4 || t >= 30000) { good = false; println("FAIL: Beersheba was not taken"); } if (r.horse < 0) { horses += 1; } for (int i = 0; i < MATES; i += 1) { if (r.mate[i * 11 + 5] == 1) { fell += 1; } } } println($"as it happened, 60 rides: {fell / 6} tenths of 39 comrades down each time; my horse lost {horses}"); }
     // The same seed and the same hands give the same ride.
     int a = 0; for (int go = 0; go < 2; go += 1) { set_out(r, 5, 0, 0, 1, 1, 1, 4242, 0); for (int t = 0; t < 6000; t += 1) { tick(r, hands_of(r, 0)); r.heard[0] = 0; } if (go == 0) { a = marks(r); } else if (a != marks(r)) { good = false; println("FAIL: the same ride went two ways"); } }
-    // The depot: walk to the Major, to the lines, take a horse, and ride him to the water, the smith and the train.
-    to_camp(r, NO_HORSE, 1, 9); if (offer_of(r, WHO_HORSE + 3) != "") { good = false; println("FAIL: a horse before the Major was asked"); }
-    int seen = 0; List<int> way = numbers("-10000 -36500 -27200 -36500 -27200 -9000 -24000 -8000 -24500 -3200 -24000 -8000 -27200 -9000 -27200 -36500 14000 -36500 26000 -33000 28500 -24000");
-    for (int i = 0; i + 1 < way.len(); i += 2) { int t = 0; while (t < 4000 && (r.x - way[i]) * (r.x - way[i]) + (r.z - way[i + 1]) * (r.z - way[i + 1]) > 900 * 900) { towards(r, way[i], way[i + 1]); tick(r, K_ON); t += 1; } if (t >= 4000) { good = false; println($"FAIL: stuck on the way to {way[i]}, {way[i + 1]} at {r.x}, {r.z}"); } if (near_of(r) == WHO_MAJOR && r.met == 0) { be_cheeky(r, WHO_MAJOR); if (cheek_of(r, WHO_MAJOR) != "" || r.cheek != 1) { good = false; println("FAIL: cheek twice"); } for (int k = 0; k < 500; k += 1) { tick(r, 0); } if (r.cheek != 4) { good = false; println("FAIL: the Major never answered"); } choose_(r, WHO_MAJOR); seen += 1; } }
-    int by = near_of(r); if (by < WHO_HORSE) { good = false; println($"FAIL: no horse near, but {by}"); } choose_(r, by); if (r.mounted != 1 || seen == 0) { good = false; println("FAIL: not mounted"); }
+    // The depot, with nothing pressed: politely and not, to the lines, stand with a horse, and ride him round to the smith, the water and the train.
+    for (int rude = 0; rude < 2; rude += 1) {
+        to_camp(r, NO_HORSE, 1, 9); if (offer_of(r, WHO_HORSE + 3) != "") { good = false; println("FAIL: a horse before the Major was asked"); }
+        List<int> way = numbers("-10000 -36500 -27200 -36500 -27200 -9000 -24000 -8000 -24500 -3200"); for (int i = 0; i + 1 < way.len(); i += 2) { if (!gets_to(r, way[i], way[i + 1], 700)) { good = false; } }
+        if (rude == 1 && !gets_to(r, -27200, -3300, 150)) { good = false; } for (int k = 0; k < 1000; k += 1) { tick(r, 0); }
+        if (r.met != 1 || (r.cheek == 4 && rude == 1) != (rude == 1)) { good = false; println($"FAIL: the Major was not met, {r.cheek}"); }
+        way = numbers("-24500 -3200 -24000 -8000 -27200 -9000 -27200 -36500 14000 -36500 26000 -33000 28500 -24000"); for (int i = 0; i + 1 < way.len(); i += 2) { if (!gets_to(r, way[i], way[i + 1], 700)) { good = false; } }
+        for (int k = 0; k < 500; k += 1) { tick(r, 0); } if (r.mounted != 1) { good = false; println($"FAIL: not mounted, near {near_of(r)}"); }
+        way = numbers("26300 -33500 14000 -36500 2000 -37300"); for (int i = 0; i + 1 < way.len(); i += 2) { if (!gets_to(r, way[i], way[i + 1], 1500)) { good = false; } }
+        for (int k = 0; k < 700 && r.state != 2; k += 1) { tick(r, K_BACK); } if (r.state != 2) { good = false; println($"FAIL: the train would not have him, at {r.x}, {r.z}"); }
+    }
     println("took " + horse_name(r.horse) + $"; {r.ms / 1000} s at a walk from the train");
     if (good) { println("PASS: every state possible, every battle ends, the same hands give the same ride, and the depot can be walked"); return 0; }
     return 1;
 }
+bool gets_to(Ride r, int x, int z, int stop) { int t = 0; while (t < 5000 && (r.x - x) * (r.x - x) + (r.z - z) * (r.z - z) > stop * stop) { towards(r, x, z); int k = K_ON; if (r.mounted == 1 && r.speed > 2600) { k = 0; } tick(r, k); r.heard[0] = 0; t += 1; } if (t >= 5000) { println($"FAIL: stuck on the way to {x}, {z} at {r.x}, {r.z}"); return false; } return true; }
 void towards(Ride r, int x, int z) { int best = 0; int most = -(1 << 60); for (int a = 0; a < 64; a += 1) { int v = (x - r.x) * (0 - cosine(a * 1024)) + (z - r.z) * sine(a * 1024); if (v > most) { most = v; best = a * 1024; } } r.angle = best; }

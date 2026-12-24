@@ -4,7 +4,7 @@
 //
 // One line of text for each model: its name, how many corners and triangles, how many mm to a unit, then the numbers in base 64. A corner is
 // twelve bytes (place, three times two; which way it faces, two; colour, three; what it is made of, one) and a triangle three times two.
-export struct Lump { int head;List<int> pos;List<int> nor;List<int> rgb;List<int> mat;List<int> tri;
+export struct Lump { int fine;int head;List<int> pos;List<int> nor;List<int> rgb;List<int> mat;List<int> tri;
     int corner_(P3 p,P3 n,int rgb,int mat){int i=self.rgb.len();self.pos.push(p.x);self.pos.push(p.y);self.pos.push(p.z);self.nor.push(n.x);self.nor.push(n.y);self.nor.push(n.z);self.rgb.push(rgb&0xFFFFFF);self.mat.push(mat&63);return i;}
     // A soup as #1219 has them: eighteen numbers a triangle, faced by its own three corners.
     void soup_(Soup s){for(int i=0;i+17<s.t.len();i+=18){P3 a=p3(s.t[i+3],s.t[i+4],s.t[i+5]);P3 b=p3(s.t[i+8],s.t[i+9],s.t[i+10]);P3 c=p3(s.t[i+13],s.t[i+14],s.t[i+15]);P3 n=p_unit(facing_(a,b,c));for(int k=0;k<3;k+=1){P3 p=a;if(k==1){p=b;}if(k==2){p=c;}self.tri.push(self.corner_(p,n,s.t[i+2],s.t[i+1]));}}}
@@ -12,10 +12,11 @@ export struct Lump { int head;List<int> pos;List<int> nor;List<int> rgb;List<int
     Lump within(P3 lo,P3 hi){Lump o=lump();for(int i=0;i+2<self.tri.len();i+=3){bool in_=false;for(int k=0;k<3;k+=1){int q=self.tri[i+k]*3;if(self.pos[q]>=lo.x&&self.pos[q]<=hi.x&&self.pos[q+1]>=lo.y&&self.pos[q+1]<=hi.y&&self.pos[q+2]>=lo.z&&self.pos[q+2]<=hi.z){in_=true;}}if(in_){for(int k=0;k<3;k+=1){int v=self.tri[i+k];o.tri.push(o.corner_(p3(self.pos[v*3],self.pos[v*3+1],self.pos[v*3+2]),p3(self.nor[v*3],self.nor[v*3+1],self.nor[v*3+2]),self.rgb[v],self.mat[v]));}}}return o;}
     Lump seen_by_me(P3 c){Lump o=lump();for(int i=0;i+2<self.tri.len();i+=3){bool hid=false;for(int k=0;k<3;k+=1){int q=self.tri[i+k]*3;int x=self.pos[q]-c.x;int y=self.pos[q+1]-c.y;int z=m_abs(self.pos[q+2]-c.z);if((y>20&&x>-190&&z<330)||(y>70&&z<215)){hid=true;}}if(!hid){for(int k=0;k<3;k+=1){int v=self.tri[i+k];o.tri.push(o.corner_(p3(self.pos[v*3],self.pos[v*3+1],self.pos[v*3+2]),p3(self.nor[v*3],self.nor[v*3+1],self.nor[v*3+2]),self.rgb[v],self.mat[v]));}}}return o;}
     // Corners are gathered into cells and each cell keeps their middle; leather and the hide beneath it have cells of their own, or holes would come between them. hard: faces that look different ways keep their own light, as walls do and flesh does not.
+    // fine: the size of the cells for weapons (stuff 62), which would be lost in the cells of a coat; 0 for no difference.
     // head: above this height the cells are a third the size, so that a face keeps its features; 0 for none.
     void write(string name,int cell,int unit,bool hard){int n=self.rgb.len();if(n==0){return;}
         int size=table_size(n);List<int> slot=new List<int>(size,-1);List<int> key=new List<int>();List<int> sum=new List<int>();List<int> home=new List<int>();
-        for(int i=0;i<n;i+=1){int c=cell;int m=self.mat[i];if(self.head>0&&self.pos[i*3+1]>self.head){c=cell/3;m+=64;}int x=floor_(self.pos[i*3],c);int y=floor_(self.pos[i*3+1],c);int z=floor_(self.pos[i*3+2],c);int e=find_(slot,key,4,size,x,y,z,m);if(e*4==sum.len()){for(int k=0;k<4;k+=1){sum.push(0);}}for(int k=0;k<3;k+=1){sum[e*4+k]=sum[e*4+k]+self.pos[i*3+k];}sum[e*4+3]=sum[e*4+3]+1;home.push(e);}
+        for(int i=0;i<n;i+=1){int c=cell;int m=self.mat[i];if(self.head>0&&self.pos[i*3+1]>self.head){c=cell/3;m+=64;}if(m==62&&self.fine>0){c=self.fine;}int x=floor_(self.pos[i*3],c);int y=floor_(self.pos[i*3+1],c);int z=floor_(self.pos[i*3+2],c);int e=find_(slot,key,4,size,x,y,z,m);if(e*4==sum.len()){for(int k=0;k<4;k+=1){sum.push(0);}}for(int k=0;k<3;k+=1){sum[e*4+k]=sum[e*4+k]+self.pos[i*3+k];}sum[e*4+3]=sum[e*4+3]+1;home.push(e);}
         // A corner of the model: a cell, what it is made of and its colour, and for hard things which way it looks.
         List<int> slot2=new List<int>(size,-1);List<int> key2=new List<int>();List<int> way=new List<int>();List<int> paint=new List<int>();List<int> of_=new List<int>();
         for(int i=0;i<n;i+=1){int look=0;int tone=0;if(hard){look=way_of(self.nor[i*3],self.nor[i*3+1],self.nor[i*3+2]);tone=(self.rgb[i]>>4)&0xF0F0F;}int e=find_(slot2,key2,4,size,home[i],look,tone,self.mat[i]);if(e*3==way.len()){for(int k=0;k<3;k+=1){way.push(0);}for(int k=0;k<4;k+=1){paint.push(0);}}
@@ -32,7 +33,7 @@ export struct Lump { int head;List<int> pos;List<int> nor;List<int> rgb;List<int
         for(int i=0;i<tris.len();i+=1){put2(o,now[tris[i]]);}while(o.len()%3!=0){o.push(0);}
         println("[\""+name+$"\",{kept.len()},{tris.len()/3},{unit},\""+base64_(o)+"\"],");}
 }
-export Lump lump(){return new Lump{head:0,pos:new List<int>(),nor:new List<int>(),rgb:new List<int>(),mat:new List<int>(),tri:new List<int>()};}
+export Lump lump(){return new Lump{fine:0,head:0,pos:new List<int>(),nor:new List<int>(),rgb:new List<int>(),mat:new List<int>(),tri:new List<int>()};}
 P3 facing_(P3 a,P3 b,P3 c){P3 u=p_sub(b,a);P3 v=p_sub(c,a);while(m_abs(u.x)+m_abs(u.y)+m_abs(u.z)+m_abs(v.x)+m_abs(v.y)+m_abs(v.z)<4000){u=p3(u.x*4,u.y*4,u.z*4);v=p3(v.x*4,v.y*4,v.z*4);if(m_len(u)==0||m_len(v)==0){return p3(0,16384,0);}}P3 n=p_cross(p_unit(u),p_unit(v));if(m_len(n)==0){return p3(0,16384,0);}return n;}
 int floor_(int v,int c){int q=v/c;if(v<0&&q*c!=v){q-=1;}return q;}
 void __x(){}

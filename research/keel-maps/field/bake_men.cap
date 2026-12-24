@@ -2,9 +2,14 @@
 // Origin: for riders the seat of the saddle, for the rest the ground between their feet. They face -x.
 Lump of_bare(Bare b,int dx,int dy,int dz){Lump l=lump();for(int i=0;i<b.tri.len()/3;i+=1){for(int k=0;k<3;k+=1){int v=b.tri[i*3+k]*3;l.tri.push(l.corner_(p3(b.pos[v]/16+dx,b.pos[v+1]/16+dy,b.pos[v+2]/16+dz),p3(b.nor[v],b.nor[v+1],b.nor[v+2]),b.rgb[i],b.mat[i]));}}return l;}
 P3 to_(P3 a,P3 u,int f){return p3(a.x+u.x*f/16384,a.y+u.y*f/16384,a.z+u.z*f/16384);}
-// A short magazine rifle or a Mauser, near enough: butt, stock, barrel and bolt. u: the way it points.
-void rifle_(Lump l,P3 grip,P3 u,int long_,int wood){Soup s=soup();P3 down=p3(0,-1,0);P3 a=to_(grip,u,-330);tube(s,TIMBER,wood,p_add(a,0,-50,0),to_(grip,u,-60),42,22,7,true);tube(s,TIMBER,wood,to_(grip,u,-60),to_(grip,u,long_-440),23,19,7,true);tube(s,METAL,0x3A3834,p_add(to_(grip,u,-40),0,16,0),p_add(to_(grip,u,long_-330),0,12,0),14,9,7,true);tube(s,METAL,0x4A4742,p_add(to_(grip,u,20),0,-20,0),p_add(to_(grip,u,95),0,-62+down.y,0),20,18,6,true);l.soup_(s);}
-void bayonet_(Lump l,P3 hand,P3 u){Soup s=soup();tube(s,TIMBER,0x4A3020,to_(hand,u,-55),to_(hand,u,65),15,14,7,true);tube(s,METAL,0x6A665E,p_add(to_(hand,u,66),0,-34,0),p_add(to_(hand,u,66),0,40,0),7,7,6,true);tube(s,METAL,0xB9B8B0,to_(hand,u,66),to_(hand,u,470),13,5,4,true);l.soup_(s);}
+// The weapons are research/keel-arms' own, by way of bake_arms.cap: tenths of a millimetre, the muzzle along -x, the top up, three corners and a colour to a triangle.
+List<int> digits_(string s){List<int> o=new List<int>();int v=0;bool minus=false;bool any=false;for(int i=0;i<s.len();i+=1){int c=s.at(i);if(c==45){minus=true;}else if(c>=48&&c<=57){v=v*10+c-48;any=true;}else{if(any){if(minus){v=-v;}o.push(v);}v=0;minus=false;any=false;}}return o;}
+// grip: where the hand closes on it, which is hold in the weapon's own measure; u: the way the muzzle points.
+void armed_(Lump l,string weapon,P3 hold,P3 grip,P3 u){List<int> t=digits_(weapon);P3 side=p_unit(p_cross(p3(-u.x,-u.y,-u.z),p3(0,16384,0)));P3 up=p_unit(p_cross(side,p3(-u.x,-u.y,-u.z)));Soup s=soup();
+    for(int i=0;i+9<t.len();i+=10){List<P3> c=new List<P3>();for(int k=0;k<3;k+=1){int x=hold.x-t[i+k*3];int y=t[i+k*3+1]-hold.y;int z=t[i+k*3+2]-hold.z;c.push(p3(grip.x+(u.x*x+up.x*y+side.x*z)/163840,grip.y+(u.y*x+up.y*y+side.y*z)/163840,grip.z+(u.z*x+up.z*y+side.z*z)/163840));}tri(s,0,62,t[i+9],c[0],0,0,c[1],0,0,c[2],0,0);}l.soup_(s);}
+void rifle_(Lump l,P3 grip,P3 u,bool ours){if(ours){armed_(l,lee_enfield_(),p3(8900,-240,0),grip,u);}else{armed_(l,mauser_(),p3(10000,-260,0),grip,u);}}
+void bayonet_(Lump l,P3 hand,P3 u){armed_(l,sword_bayonet_(),p3(4880,0,0),hand,u);}
+void fixed_(Lump l,P3 grip,P3 u){rifle_(l,grip,u,true);armed_(l,sword_bayonet_(),p3(8900+4380,-240+492,0),grip,u);}
 // Somebody who will be looked at from arm's length: his head is kept finer.
 void close_to(Set_ q,int near,int far){q.face=1520;if(q.name=="hurt"){q.face=620;}if(q.name=="lead stoop"){q.face=1330;}bake(q,near,far);}
 // Dress the 1917 list does not have, made from what it does.
@@ -17,15 +22,15 @@ struct Set_ { string name;string code;int who;Posture p;int arms;bool seated;boo
 void bake(Set_ q,int near,int far){Order o=called(q.code);Person p=stand_in(o,q.who);Outfit x=in_uniform(p,o);List<int> j=new List<int>(54,0);q.p.fit(p.build,true).solve(j,0,p.build);x.stand(j);int dx=0;int dy=0;int dz=0;if(q.seated){dx=-j[0];dy=95-j[1];dz=-j[2];}
     Lump l=of_bare(given_out(x),dx,dy,dz);P3 right=p3(j[24]+dx,j[25]+dy,j[26]+dz);P3 left=p3(j[15]+dx,j[16]+dy,j[17]+dz);P3 chest=p3(j[3]+dx,j[4]+dy,j[5]+dz);
     if(q.arms==1){bayonet_(l,p_add(right,-60,20,0),p_unit(p3(-16000,2600,1200)));}
-    if(q.arms==2||q.arms==4){P3 u=p_unit(p_sub(left,right));rifle_(l,right,u,1130,0x5A3A22);}
-    if(q.arms==5){P3 u=p_unit(p_sub(left,right));rifle_(l,right,u,1130,0x5A3A22);bayonet_(l,to_(right,u,840),u);}
+    if(q.arms==2||q.arms==4){P3 u=p_unit(p_sub(left,right));rifle_(l,right,u,false);}
+    if(q.arms==5){P3 u=p_unit(p_sub(left,right));fixed_(l,right,u);}
     // A blanket, drawn up to the chest: he stands here as if on his feet, and the page lays him down.
     if(q.arms==6){Soup s=soup();ball(s,CLOTH,0x5E6470,p3(-30,760,0),215,650,370);ball(s,CLOTH,0x5E6470,p3(-40,190,0),225,330,300);l.soup_(s);}
-    if(q.arms==3){rifle_(l,p3(chest.x+165,chest.y-160,chest.z-60),p_unit(p3(1200,14500,6500)),1130,0x5A3A22);}
+    if(q.arms==3){rifle_(l,p3(chest.x+165,chest.y-160,chest.z-60),p_unit(p3(1200,14500,6500)),true);}
     // Mine: no head, no hat, no shoulders, since that is where I look from.
     if(q.mine){P3 c=chest;l=l.seen_by_me(c);}
-    l.head=q.face;
-    l.write(q.name,near,1,false);l.head=0;if(far>0){l.write(q.name+" far",far,1,false);}println($"// {q.name}: {l.tri.len()/3} before");}
+    l.head=q.face;l.fine=near/3;if(q.mine){l.fine=1;}
+    l.write(q.name,near,1,false);l.head=0;l.fine=far/3;if(far>0){l.write(q.name+" far",far,1,false);}println($"// {q.name}: {l.tri.len()/3} before");}
 Set_ set_(string name,string code,int who,Posture p,int arms,bool seated){return new Set_{name:name,code:code,who:who,p:p,arms:arms,seated:seated,mine:false,face:0};}
 Set_ mine_(Set_ s){s.mine=true;return s;}
 Posture riding(int lean){return posture(p3(0,930,0),p3(-40-lean,1384-lean*lean/900,0),0,p3(-350-lean/2,1150,70),p3(-330-lean/2,1140,-70),p3(-165,195,285),p3(-165,195,-285));}
@@ -56,6 +61,7 @@ int main(){List<Tainted> a=args(1,8,16);if(a.len()!=1){return 2;}
         close_to(set_("keeper","CTC white",5,at_ease(),0,false),30,80);close_to(set_("porter","CTC",16,at_ease(),0,false),30,80);Posture w=at_ease();w.left=p3(-200,1090,80);w.right=p3(-200,1080,-80);close_to(set_("woman","woman",6,w,0,false),30,80);return 0;}
     if(a[0]=="ward"){ // An ambulance sergeant with nothing on his back, and men in bed.
         for(int f=0;f<8;f+=1){close_to(set_($"medic walk {f}","ALH shirt",17,walks(f,8),0,false),30,0);}close_to(set_("medic halt","ALH shirt",17,at_ease(),0,false),27,0);for(int f=0;f<3;f+=1){close_to(set_($"medic beckon {f}","ALH shirt",17,beckons(f),0,false),27,0);}
+        for(int f=0;f<8;f+=1){close_to(set_($"mate walk {f}","ALH",52,walks(f,8),0,false),30,0);}close_to(set_("mate halt","ALH",52,at_ease(),0,false),27,0);for(int f=0;f<3;f+=1){close_to(set_($"mate beckon {f}","ALH",52,beckons(f),0,false),27,0);}
         for(int k=0;k<3;k+=1){close_to(set_($"abed {k}","abed",40+k*9,at_ease(),6,false),30,0);}return 0;}
     if(a[0]=="theirs"){bake(set_("aim 0","Ottoman",5,aiming(),2,false),42,95);bake(set_("aim 1","Ottoman",18,aiming(),2,false),42,95);for(int f=0;f<6;f+=1){bake(set_($"run {f}","Ottoman",5,runs(f,6),4,false),46,0);}return 0;}
     return 2;}

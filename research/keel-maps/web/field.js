@@ -2,7 +2,7 @@
 // the models were baked by Capstan (field/). Here are only the graphics card, the loudspeaker and the hands.
 const FIELD = (() => {
 const $ = i => document.getElementById(i), MM = 0.001, TURN = Math.PI * 2 / 65536;
-let E, say, gl, prog, shade, sky, dust, models = {}, names = [], lots = null, packs = {}, on = false, keys = 0, last = 0, left = 0, over = null, place = -1, size = 1, slow = 0, sound = null, ground = null, near = 0, ending = false, frames = 0;
+let E, say, gl, prog, shade, sky, dust, models = {}, names = [], lots = null, packs = {}, on = false, keys = 0, last = 0, left = 0, over = null, place = -1, size = 1, slow = 0, sound = null, ground = null, ending = false, frames = 0;
 
 // ---- shaders ----
 const GRADE = `
@@ -79,7 +79,7 @@ async function take(pack) {
     [[0, 3, gl.SHORT, false, 0], [1, 2, gl.BYTE, true, 6], [2, 3, gl.UNSIGNED_BYTE, true, 8], [3, 1, gl.UNSIGNED_BYTE, false, 11]].forEach(([i, n, t, u, o]) => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, n, t, u, 12, o); });
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, b.subarray(nv * 12, nv * 12 + nt * 6), gl.STATIC_DRAW);
     gl.bindBuffer(gl.ARRAY_BUFFER, at); for (const i of [4, 5]) { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, 4, gl.FLOAT, false, 32, (i - 4) * 16); gl.vertexAttribDivisor(i, 1); }
-    models[name] = { vao, at, n: nt * 3, unit: unit * MM, linear: /^(house|town|run|aim|rider|charge|my |trooper|farrier|sentry|major|cairo|crowd|picket|gang|hurt|keeper|porter|woman|lead|school|well|trough|flag|things|iron|lantern|medic|abed)/.test(name) ? 0 : 1, all: [] };
+    models[name] = { vao, at, n: nt * 3, unit: unit * MM, linear: /^(house|town|run|aim|rider|charge|my |trooper|farrier|sentry|major|cairo|crowd|picket|gang|hurt|keeper|porter|woman|lead|school|well|trough|flag|things|iron|lantern|medic|abed|residence|household|mate|maxim|krupp|thirteen|limber)/.test(name) ? 0 : 1, all: [] };
   }
   gl.bindVertexArray(null);
 }
@@ -112,7 +112,7 @@ function gather(eye, ahead) {
   const mem = new Int32Array(E.memory.buffer, E.f_scene(), 8192), n = mem[0];
   for (let i = 0; i < n; i++) { const o = 1 + i * 8, m = models[names[mem[o]] ??= say(12, mem[o])]; if (m) m.all.push(mem[o + 1] * MM - eye[0], mem[o + 2] * MM - eye[1], mem[o + 3] * MM - eye[2], mem[o + 4] * TURN, mem[o + 5] * TURN, mem[o + 6] * TURN, mem[o + 7], i === n - 1 || i === n - 2 ? 1 : 0); }
   const eve = E.f_get(0) === 4; if ((E.f_get(15) && E.f_get(0) === 1 || eve) && lots) for (let i = 0; i + 3 < lots.length; i += 4) {
-    const kind = lots[i]; if (kind === 12 || eve && kind === 14) continue; const x = lots[i + 1] * MM - eye[0], z = lots[i + 2] * MM - eye[2], d = Math.hypot(x, z); if (x * ahead[0] + z * ahead[2] < -60) continue;
+    const kind = lots[i]; if (kind === 12 || eve && (kind === 14 || kind === 11)) continue; const x = lots[i + 1] * MM - eye[0], z = lots[i + 2] * MM - eye[2], d = Math.hypot(x, z); if (x * ahead[0] + z * ahead[2] < -60) continue;
     const m = models['town ' + ['house 0', 'house 1', 'house 2', 'house 3', 'house 4', 'house 5', 'house 6', 'house 7', 'shops', 'shops high', 'mosque', 'governor', '', 'saraya', 'school', 'station', 'tower'][kind] + (d < 130 ? '' : ' far')]; if (m) m.all.push(x, -eye[1], z, -lots[i + 3] * Math.PI / 2, 0, 0, 0, 0);
   }
   // Scrub and stones, always the same ones in the same places.
@@ -204,23 +204,19 @@ function street() {
 const el = (t, props = {}, ...kids) => { const e = Object.assign(document.createElement(t), props); e.append(...kids.filter(k => k != null)); return e; };
 let was_ = '';
 function board() {
-  const city = E.f_get(0) === 3, camp = E.f_get(0) >= 2, h = E.f_get(3), m = E.f_get(2); $('words').textContent = say(0); $('words').classList.toggle('up', camp && !E.f_get(1) && !!E.f_near());
-  const y = E.f_get(8), me = 3 - E.f_get(6), key = [h, m, me, E.f_get(5), camp, y ? Math.max(1, Math.round(y / 50)) : 0, camp ? E.f_near() : 0, E.f_get(18), E.f_get(22), city ? [E.f_get(23), E.f_get(25), E.f_get(24)].join() : '', camp && E.f_near() ? say(2, E.f_near()) + say(13, E.f_near()) : ''].join();
+  const city = E.f_get(0) === 3, camp = E.f_get(0) >= 2, h = E.f_get(3), m = E.f_get(2); $('words').textContent = say(0); 
+  const y = E.f_get(8), me = 3 - E.f_get(6), key = [h, m, me, E.f_get(5), camp, y ? Math.max(1, Math.round(y / 50)) : 0, E.f_get(18)].join();
   $('breath').value = m ? E.f_get(4) : 0; if (key === was_) return; was_ = key;
   $('mount').textContent = E.f_get(0) === 4 ? (m ? say(6, h) : 'On foot') : city ? '9th Light Horse, town picket' : m ? say(6, h) : camp ? (h >= 0 ? say(6, h) + ' is on the lines at the front' : 'You have no horse') : h >= 0 ? 'On foot' : 'Your horse is down'; $('breath').hidden = !m; $('breath').setAttribute('aria-label', 'Breath');
   $('hurts').textContent = camp ? '' : [me ? `You are hit ${me === 1 ? 'once' : 'twice'}` : '', m && E.f_get(5) < 2 ? 'He is hit' : ''].filter(Boolean).join('. ');
   $('yards').textContent = camp ? '' : y > 0 ? `${Math.max(50, Math.round(y / 50) * 50).toLocaleString()} yards` : '';
-  near = camp && !E.f_get(1) ? E.f_near() : 0; const card = $('meet'); card.hidden = !near; $('thumbs').hidden = !!near; $('strike').hidden = !touch || camp; if (!near) return; const k = near - 10, offer = say(3, near), cheek = say(13, near);
-  const bars = near >= 10 && !city ? el('dl', {}, ...['Speed', 'Breath', 'Steadiness'].flatMap((t, i) => [el('dt', { textContent: t }), el('dd', {}, el('i', { style: `width:${E.f_can(k, i)}%` }))])) : null;
-  card.replaceChildren(el('h3', { textContent: say(1, near) }), el('p', { textContent: say(2, near) }), bars ?? '', offer ? el('button', { type: 'button', className: 'main', textContent: offer + (touch ? '' : ' (E)'), onclick: act }) : '', cheek ? el('button', { type: 'button', className: 'cheek', textContent: cheek + (touch ? '' : ' (Q)'), onclick: sauce }) : '');
+  $('strike').hidden = !touch || camp; $('jump').hidden = !touch || E.f_get(0) >= 3;
 }
-function sauce() { if (near && on) { E.f_cheek(near); was_ = ''; board(); } }
-function act() { if (near && on) { E.f_choose(near); was_ = ''; board(); if (E.f_get(0) === 2 && E.f_get(1) === 2) leave(); } }
 const touch = matchMedia('(pointer:coarse)').matches;
 const KEY = { KeyW: 1, ArrowUp: 1, KeyS: 2, ArrowDown: 2, KeyA: 4, ArrowLeft: 4, KeyD: 8, ArrowRight: 8, Space: 16, KeyF: 32, ShiftLeft: 64, ShiftRight: 64 };
 function hands() {
   const c = $('eyes'), drag = new Map(); let bitten = 0;
-  addEventListener('keydown', e => { if (!on) return; if (e.code === 'KeyE' || e.code === 'Enter' && e.target.tagName !== 'BUTTON') { if (near) { e.preventDefault(); act(); } return; } if (e.code === 'KeyQ' && near) { e.preventDefault(); sauce(); return; } if (e.code === 'Escape' && !document.pointerLockElement) return; const k = KEY[e.code]; if (k && !(e.code === 'Space' && e.target.tagName === 'BUTTON')) { keys |= k; e.preventDefault(); } });
+  addEventListener('keydown', e => { if (!on) return; if (e.code === 'Escape' && !document.pointerLockElement) return; const k = KEY[e.code]; if (k && !(e.code === 'Space' && e.target.tagName === 'BUTTON')) { keys |= k; e.preventDefault(); } });
   addEventListener('keyup', e => { const k = KEY[e.code]; if (k) keys &= ~k; }); addEventListener('blur', () => { keys = 0; });
   c.addEventListener('pointerdown', e => { ears(); if (e.pointerType === 'mouse') { if (document.pointerLockElement === c) { keys |= 32; setTimeout(() => { keys &= ~32; }, 90); } else { drag.set(e.pointerId, { x: e.clientX, y: e.clientY, look: true }); try { c.requestPointerLock?.()?.catch?.(() => {}); } catch {} } } else { c.setPointerCapture?.(e.pointerId); drag.set(e.pointerId, { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, look: e.clientX > c.clientWidth * .45 }); } });
   c.addEventListener('pointermove', e => { if (!on) return; if (document.pointerLockElement === c) { E.f_head(Math.round(-e.movementX * 16), Math.round(-e.movementY * 13)); return; } const d = drag.get(e.pointerId); if (!d) return; if (d.look) { E.f_head(Math.round(-(e.clientX - d.x) * 34), Math.round(-(e.clientY - d.y) * 26)); d.x = e.clientX; d.y = e.clientY; } else { const x = e.clientX - d.x0, y = e.clientY - d.y0; keys = keys & ~15 | (y < -18 ? 1 : 0) | (y > 26 ? 2 : 0) | (x < -24 ? 4 : 0) | (x > 24 ? 8 : 0); } });
@@ -240,17 +236,18 @@ function loop(now) {
   hear(); hoofs(); picture(); if (!on) return; board();
   // On a slow machine, fewer pixels.
   slow = slow * .95 + dt * .05; if (++frames > 50 && slow > 30 && size > .5) { size *= .85; frames = 0; slow = 20; }
+  if (E.f_get(0) === 2 && E.f_get(1) === 2 && E.f_get(11) > 2600) { leave(); return; }
   if (E.f_get(0) !== 2 && E.f_get(1) === 2 && E.f_get(11) > (E.f_get(0) >= 3 ? 300 : 2600) && $('closing').hidden) finish();
   requestAnimationFrame(loop);
 }
 let handed = false;
 // set: starts the ride or the visit, in Capstan. files: the models it needs.
 async function go(e, talk, set, files, done, later) {
-  E = e; say = (w, a = 0) => talk(w, a); over = done; ending = false; was_ = ''; $('field').hidden = false; document.body.classList.add('out'); $('closing').hidden = true; $('meet').hidden = true; $('loading').hidden = false; $('loading').textContent = 'Saddling up…'; ears();
+  E = e; say = (w, a = 0) => talk(w, a); over = done; ending = false; was_ = ''; $('field').hidden = false; document.body.classList.add('out'); $('closing').hidden = true; $('loading').hidden = false; $('loading').textContent = 'Saddling up…'; ears();
   try { if (!ready_()) { stop('This browser cannot draw the field. The maps and the war game still work.'); return; } let got = 0; for (const f of files) { const b = got; await fetched(f, n => { got = b + n; $('loading').textContent = `Saddling up… ${(got / 1e6).toFixed(1)} MB`; }); } }
   catch (x) { console.error(x); stop('The field could not be loaded. Try again in a moment.'); $('away').onclick = () => stop(); return; }
   if ($('field').hidden) return; if (!handed) { hands(); handed = true; }
-  size = Math.min(devicePixelRatio || 1, touch ? 1.25 : 1.5); set(); lay(); $('loading').hidden = true; $('help').hidden = false; setTimeout(() => { $('help').hidden = true; }, 12000); $('help').textContent = touch ? 'Left thumb rides or walks. Right thumb looks about.' : E.f_get(0) === 4 && E.f_get(2) ? 'W to ride on, S to pull up, A and D to turn, mouse to look. There is nothing to press: go where you like, and stop where you want something.' : E.f_get(0) >= 3 ? 'W, A, S and D to walk, mouse to look, Shift to hurry. There is nothing to press: follow the man in front, or go where you like.' : E.f_get(0) >= 2 ? 'W, A, S and D to walk, mouse to look, Shift to hurry. Walk up to anybody' + (E.f_get(0) === 2 ? ', or any horse' : '') + '. E to answer.' : 'W and S for pace, A and D to turn, mouse to look, Space to jump, click or F to strike, Shift to stretch out. E to speak or take.';
+  size = Math.min(devicePixelRatio || 1, touch ? 1.25 : 1.5); set(); lay(); $('loading').hidden = true; $('help').hidden = false; setTimeout(() => { $('help').hidden = true; }, 12000); $('help').textContent = touch ? 'Left thumb rides or walks. Right thumb looks about.' : E.f_get(0) === 4 && E.f_get(2) ? 'W to ride on, S to pull up, A and D to turn, mouse to look. There is nothing to press: go where you like, and stop where you want something.' : E.f_get(0) >= 2 ? 'W, A, S and D to walk, mouse to look, Shift to hurry. There is nothing to press: walk up to anybody, and stop where you want something.' : 'W and S for pace, A and D to turn, mouse to look, Space to jump, click or F to strike, Shift to stretch out.';
   $('jump').hidden = $('strike').hidden = $('stretch').hidden = !touch; if (later) fetched(later, () => {}).catch(() => {}); $('eyes').focus(); on = true; last = performance.now(); left = 0; frames = 0; slow = 16; requestAnimationFrame(loop);
 }
 return { go, picture: () => picture(), step: (k, n) => { for (let i = 0; i < n; i++) { E.f_tick(k); hear(); hoofs(); } }, ears: () => sound && clips ? sound : null, pause: () => { on = false; }, resume: () => { on = true; last = performance.now(); requestAnimationFrame(loop); }, look: () => { board(); picture(); }, rules: () => E };

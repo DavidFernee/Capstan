@@ -1,0 +1,15 @@
+// The weapons of research/keel-arms, made small: the ones that stand about as models of their own, and the ones that men hold as a list for bake_men.
+//   bake_arms models    guns for the page        bake_arms held    rifles and bayonets, written as a Capstan file
+const int IRON_=62;      // the one stuff that a weapon is made of here; its colours tell wood from steel
+Soup in_mm(Weapon p){Soup s=in_millimetres(p,p3(0,0,0),0,0,0);for(int i=0;i<s.t.len();i+=18){s.t[i+1]=IRON_;}return s;}
+void gun_(string name,Weapon p,int near,int far){Lump l=lump();l.soup_(in_mm(p));l.write(name,near,1,true);l.write(name+" far",far,2,true);println($"// {name}: {l.tri.len()/3} before");}
+// Corners gathered into cells of c tenths of a millimetre, which is how the arms are measured.
+void held_(string name,Weapon p,int c){Soup s=p.s;List<string> l=new List<string>();int n=0;List<int> seen=new List<int>(1<<20,0);
+    for(int i=0;i+17<s.t.len();i+=18){List<int> v=new List<int>();for(int k=0;k<3;k+=1){for(int j=0;j<3;j+=1){int q=s.t[i+3+k*5+j];int f=q/c;if(q<0&&f*c!=q){f-=1;}v.push(f);}}
+        if((v[0]==v[3]&&v[1]==v[4]&&v[2]==v[5])||(v[0]==v[6]&&v[1]==v[7]&&v[2]==v[8])||(v[3]==v[6]&&v[4]==v[7]&&v[5]==v[8])){continue;}
+        int h=17;for(int k=0;k<3;k+=1){int g=mix_hash(mix_hash(mix_hash(5,v[k*3]),v[k*3+1]),v[k*3+2])&0xFFFFFF;h+=g*(g%8191+3);}h=h&0xFFFFFFF;if(seen[h&0xFFFFF]==h){continue;}seen[h&0xFFFFF]=h;
+        for(int k=0;k<9;k+=1){l.push($"{v[k]*c+c/2} ");}l.push($"{s.t[i+2]&0xFFFFFF} ");n+=1;}
+    println("// "+name+$": {n} triangles of {s.t.len()/18}. The hand closes at {p.hold.x} {p.hold.y} {p.hold.z}, the other at {p.fore.x} {p.fore.y} {p.fore.z}.");println("export string "+name+"_(){return \""+join(l,"")+"\";}");}
+int main(){List<Tainted> a=args(1,8,16);if(a.len()!=1){return 2;}
+    if(a[0]=="held"){println("// Written by field/bake_arms.cap from research/keel-arms. Do not edit. Tenths of a millimetre: three corners and a colour to a triangle; the muzzle looks along -x.");held_("lee_enfield",short_lee_enfield(true),30);held_("mauser",mauser_1903(true),50);held_("sword_bayonet",bayonet_1907(),10);return 0;}
+    gun_("maxim",maxim_08(),13,60);gun_("krupp",krupp_77(),28,120);gun_("thirteen",thirteen_pounder(),28,120);gun_("limber",limber(),34,130);gun_("vickers",vickers(),13,60);return 0;}

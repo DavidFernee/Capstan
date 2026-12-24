@@ -4,15 +4,16 @@ int walk_to(Ride r, int x, int z, int stop) { int d = ((facing_to(x - r.x, z - r
 export bool evening_checks(bool aloud) {
     bool good = true;
     for (int v = 0; v < 4; v += 1) {
-        int horse = 0; if (v == 3) { horse = NO_HORSE; } Ride r = ride_(); to_evening(r, horse, 40 + v); int t = 0; bool given = false; int back = 0; List<int> home = numbers("66000 -102500 43000 -101500 42500 -84000 36000 -70000 35500 -61500");
-        while (r.state == 0 && t < 25000) {
+        int horse = 0; if (v == 3) { horse = NO_HORSE; } Ride r = ride_(); to_evening(r, horse, 40 + v); int t = 0; bool given = false; int back = 0; int shown = 0; int out_ = 0; List<int> home = numbers("66000 -102500 43000 -101500 42500 -84000 36000 -70000 35500 -61500");
+        while (r.state == 0 && t < 30000) {
             int k = 0; if (r.act == 0) { if (r.z > -52000) { k = walk_to(r, 18500, -60000, 500); } else { k = walk_to(r, 27500, -62300, 1200); } }
             else if (r.act == 3 && r.ms - r.act_at > 2000 && v != 1) { k = walk_to(r, 57200, -89930, 400); } else if (r.act == 4 && r.ms - r.act_at > 7000 && v != 2) { k = walk_to(r, 59050, -89930, 400); }
-            else if (r.act == 5 && r.city[0] < 100) { if (back < 5) { k = walk_to(r, home[back * 2], home[back * 2 + 1], 700); if (k == 0) { back += 1; } } else { int hx = r.city[10]; int hz = r.city[11]; if (horse == NO_HORSE) { hx = 29000; hz = -62700; } k = walk_to(r, hx, hz, 1900); } }
+            else if (r.act == 5 && (r.city[0] < 100 || r.x < 14500)) { if (back < 5) { k = walk_to(r, home[back * 2], home[back * 2 + 1], 700); if (k == 0) { back += 1; } } else { if ((v == 0 || v == 3) && shown >= 0) { if (r.city[24] < 2) { k = walk_to(r, r.city[17], r.city[19], 900); } else if (r.city[24] == 2) { if (shown == 0 && r.x > -700 && r.z < -58000) { k = walk_to(r, -1000, -58600, 300); } else { k = walk_to(r, -1000, -57350, 300); } } else { shown += 1; k = 0; if (shown > 300) { k = walk_to(r, -1500, -57400, 200); } if (shown > 420) { shown = -1; } } } else if (shown == -1 && out_ < 9) { List<int> way = numbers("-1200 -59300 200 -59000 200 -61600 9000 -61800 11000 -61800 11000 -63800 3000 -63810 2200 -62000 13500 -61350"); k = walk_to(r, way[out_ * 2], way[out_ * 2 + 1], 350); if (k == 0) { out_ += 1; } } else { int hx = r.city[10]; int hz = r.city[11]; if (horse == NO_HORSE) { hx = 29000; hz = -62700; } k = walk_to(r, hx, hz, 1900); } } }
             else if (r.act >= 2) { k = walk_to(r, r.city[2], r.city[4], 1000); }
-            eve_tick(r, k); t += 1; if (r.act == 4) { given = true; } eve_scene(r); if (aloud && v == 0 && t % 300 == 0 && (r.act != 0) && t < 11000) { println($"{t / 50}: {r.x} {r.city[0]} {r.z} act {r.act} way {r.city[5]} call {r.city[9]} him {r.city[2]} {r.city[3]} {r.city[4]}"); }
+            eve_tick(r, k); t += 1; if (r.act == 4) { given = true; } eve_scene(r); if (aloud && v == 0 && t % 300 == 0 && (r.act != 0) && t < 16000) { println($"{t / 50}: {r.x} {r.city[0]} {r.z} act {r.act} way {r.city[5]} call {r.city[9]} him {r.city[2]} {r.city[3]} {r.city[4]} mate {r.city[24]} way {r.city[16]} {r.city[17]} {r.city[18]} {r.city[19]}"); }
             if (ground_at(r, r.x, r.z, r.city[0]) != r.city[0] || r.view[0] >= VIEWS) { good = false; println($"FAIL: no floor at {r.x} {r.city[0]} {r.z}, or {r.view[0]} things to draw"); break; }
         }
+        if ((v == 0 || v == 3) && (r.city[24] != 3 || out_ < 9)) { good = false; println($"FAIL: evening {v} did not see the governor's house: {r.city[24]} {out_}"); }
         if (r.state != 2 || given != (v != 1)) { good = false; println($"FAIL: evening {v} stopped at {r.x} {r.city[0]} {r.z}, act {r.act}, way {r.city[5]}, after {t / 50} s"); } else { println($"evening {v}: {t / 50} s"); }
     }
     if (good) { println("PASS: Beersheba after dark, with a horse and without"); } return good;
