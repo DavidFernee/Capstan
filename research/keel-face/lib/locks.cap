@@ -23,9 +23,13 @@ export void grow(Tress h,Bricks b,Spot root,Spot flow,int long_,int lift,int ris
 }
 // ---- hair goes round a head, never through it ----
 const int CLEAR=280;                                                          // how far off the skin a hair is kept, in 1024ths of a millimetre
-// A place, moved straight out of the skin if it lies in it or too near it.
+// A place, moved straight out of the skin if it lies in it or too near it. Deep inside, the blocks say only that it is deep and
+// not which way is out, so there, above the brow, it goes outwards from the middle of the skull until they do.
 Spot clear_of(Bricks b,Spot p){
-    Spot a=p;for(int k=0;k<5;k+=1){int off=b.far_from(a.x,a.y,a.z);if(off>=CLEAR){return a;}a=stepped(a,way_out(b,a),fx_min(CLEAR+40-off,6000));}return a;
+    Spot a=p;for(int k=0;k<9;k+=1){
+        int off=b.far_from(a.x,a.y,a.z);if(off>=CLEAR){return a;}Spot n=way_out(b,a);int by=fx_min(CLEAR+40-off,6000);
+        if(off< -200&&a.y>45*MM){n=unit_(spot(a.x-3*MM,fx_max(a.y-38*MM,0),a.z));by=fx_max(by,1200);}a=stepped(a,n,by);
+    }return a;
 }
 // One piece of a hair, from where the last ended to as near `to_` as the skin allows; where it ends is returned. If it would
 // cut a corner through the skin it is bent round it, in two pieces.
@@ -41,6 +45,8 @@ export int swept(Tress h,Bricks b){
     for(int i=0;i<n;i+=1){
         int o=i*8;bool in_=fx_min(l[o+1],l[o+1]+l[o+4])<b.oy+2*MM;int long_=fx_sqrt(l[o+3]*l[o+3]+l[o+4]*l[o+4]+l[o+5]*l[o+5]);
         int m=long_/230+2;
+        // A root starts at the skin: a crumb of hair that starts well under it is none.
+        if(!in_){in_=buried(b,l[o],l[o+1],l[o+2],500);}
         for(int k=1;k<=m&&!in_;k+=1){if(long_*k/m>600){in_=buried(b,l[o]+l[o+3]*k/m,l[o+1]+l[o+4]*k/m,l[o+2]+l[o+5]*k/m,20);}}if(in_){continue;}
         if(keep!=i){int q=keep*8;for(int e=0;e<8;e+=1){l[q+e]=l[o+e];}h.pale[keep]=h.pale[i];}keep+=1;
     }
@@ -57,7 +63,7 @@ Root? some_root(Scalp q,Chance c){
     int x=3*MM;int y=38*MM;int t=reach_to(q.b,x+((dx*170)>>6),y+((u*170)>>6),(dz*170)>>6,-dx,-u,-dz,170*MM);if(t<0){return none;}
     Spot p=spot(x+((dx*170)>>6)-((dx*t)>>16),y+((u*170)>>6)-((u*t)>>16),((dz*170)>>6)-((dz*t)>>16));if(q.b.exactly(p.x,p.y,p.z)>300||q.b.owner!=0){return none;}
     int f=-p.x*10/MM;int py=p.y*10/MM;int pz=fx_abs(p.z)*1000/MM/(100+q.wide);int style=q.mn.style;int gone=q.mn.recede;bool long_=style==TIED_BACK||style==FALLING;
-    int in_=within_hair(q.mn,q.seed,p,f,py,pz);int keep=fx_step(in_,-22,62);if(long_){keep=fx_step(in_,-26,26);}
+    int in_=within_hair(q.mn,q.seed,p,f,py,pz);int keep=fx_step(in_,-26,96);if(long_){keep=fx_step(in_,-26,26);}
     if(gone>25&&py>620){keep=keep*(100-(gone-25)*fx_step(py-pz/2,560,900)/ONE)/100;}
     return new Root{at_:p,f:f,y:py,z:pz,in_:in_,keep:keep};
 }
@@ -75,11 +81,11 @@ Guides guides(){Guides g=new Guides{x:new List<int>(),y:new List<int>(),z:new Li
 void keep_(Guides g,List<Spot> w,int tone){
     if(w.len()<2){return;}int n=g.tone.len();for(int i=0;i<w.len();i+=1){g.x.push(w[i].x);g.y.push(w[i].y);g.z.push(w[i].z);}g.from.push(g.x.len());g.tone.push(tone);int q=square(w[0].x,w[0].y,w[0].z);g.next.push(g.head[q]);g.head[q]=n;
 }
-// The guide whose root is nearest, or -1 if there is none within reach. Over the crown a hair never follows one from across the parting.
-int nearest(Guides g,Spot p,int part){
+// The guide whose root is nearest, leaving out one that is already known, or -1 if there is none within reach. Over the crown a hair never follows one from across the parting.
+int nearest(Guides g,Spot p,int part,int but){
     bool parted=part<NO_PART&&p.y>60*MM;bool left=p.z<part;
     int best=1<<50;int who=-1;for(int c=-1;c<=1;c+=1){for(int b=-1;b<=1;b+=1){for(int a=-1;a<=1;a+=1){
-        int i=g.head[square(p.x+(a<<SQ),p.y+(b<<SQ),p.z+(c<<SQ))];while(i>=0){int o=g.from[i];int x=g.x[o]-p.x;int y=g.y[o]-p.y;int z=g.z[o]-p.z;int d=x*x+y*y+z*z;if(d<best&&(!parted||(g.z[o]<part)==left)){best=d;who=i;}i=g.next[i];}
+        int i=g.head[square(p.x+(a<<SQ),p.y+(b<<SQ),p.z+(c<<SQ))];while(i>=0){int o=g.from[i];int x=g.x[o]-p.x;int y=g.y[o]-p.y;int z=g.z[o]-p.z;int d=x*x+y*y+z*z;if(i!=but&&d<best&&(!parted||(g.z[o]<part)==left)){best=d;who=i;}i=g.next[i];}
     }}}return who;
 }
 // How a guide is to grow: which way it sets out, how stiff it is against its weight, how far off the skin it lies, how long.
@@ -92,10 +98,10 @@ List<Spot> grown_way(Bricks b,Spot root,Way w,int tuck){
         if(tuck>0){int late=fx_step(gone,w.long_*6/10,w.long_);g=spot(g.x,g.y,g.z-((((late*tuck)>>16)*sign_(root.z))));}
         if(w.aside!=0){
             // Over the crown it keeps to its own side of the parting, uphill if need be.
-            int over=fx_step(at_.y,78*MM,102*MM);if(over>0){g=spot(g.x,g.y,g.z+((over*46000)>>16)*w.aside);}
-            // Before the face it is drawn back and to its own side, the harder the further in it has strayed.
-            int out_=at_.z*w.aside*10/MM;int by=fx_step(-at_.x*10/MM,330,700);by=(by*(ONE-fx_step(out_,590,760)))>>16;by=(by*(ONE-((fx_step(at_.y,62*MM,100*MM)*52000)>>16)))>>16;
-            g=unit_(spot(g.x+((by*62000)>>16),g.y+((by*20000)>>16),g.z+((((by*3)/2*ONE)>>16)*w.aside)));
+            int over=fx_step(at_.y,78*MM,102*MM);if(over>0){g=spot(g.x,g.y,g.z+((over*30000)>>16)*w.aside);}
+            // It frames the face: it sweeps over the outer forehead and temple and hangs at the edge of the cheek, and is drawn aside only where it would come further in than that.
+            int out_=at_.z*w.aside*10/MM;int by=fx_step(-at_.x*10/MM,330,700);by=(by*(ONE-fx_step(out_,440,600)))>>16;by=(by*(ONE-((fx_step(at_.y,62*MM,100*MM)*52000)>>16)))>>16;
+            g=unit_(spot(g.x+((by*26000)>>16),g.y+((by*20000)>>16),g.z+((((by*3)/2*ONE)>>16)*w.aside)));
         }
         d=unit_(blend2(g,d,w.stiff));Spot next=stepped(at_,d,e);int want=w.lift*fx_min(i+1,3)/3;if(w.aside!=0){want=fx_max(want,900);}
         // Where it would sink in, it slides along instead.
@@ -115,15 +121,25 @@ void waved(List<Spot> w,int how,int phase,int step){
 // Every hair but the guides: it follows the nearest, off to one side, and draws in towards the tip. together: how close it
 // comes, in hundredths; frizz: how far it wanders; stray: how many in a thousand go their own way.
 void follow_guide(Tress h,Bricks b,Guides g,Spot root,Chance c,int thick,int together,int frizz,int cut,int body,int part){
-    int q=nearest(g,root,part);if(q<0){return;}int o=g.from[q];int n=g.from[q+1]-o;int ox=root.x-g.x[o];int oy=root.y-g.y[o];int oz=root.z-g.z[o];if(ox*ox+oy*oy+oz*oz>(9*MM)*(9*MM)){return;}
+    int q=nearest(g,root,part,-1);if(q<0){return;}int o=g.from[q];int n=g.from[q+1]-o;int ox=root.x-g.x[o];int oy=root.y-g.y[o];int oz=root.z-g.z[o];if(ox*ox+oy*oy+oz*oz>(9*MM)*(9*MM)){return;}
     int last=(n-1)*(100-((c.ratio()*cut)>>16))/100;int x=root.x;int y=root.y;int z=root.z;int seed=c.bits()&65535;int tone=g.tone[q]+((c.ratio()*14)>>16)-7;bool wild=c.ratio()<900;if(wild){frizz_(h,b,g,o,n,root,seed,thick,tone);return;}
+    // Long hair is darker at the root than at the tip, which has seen more sun.
+    int long_=fx_min(n,30);
+    // Loose hair flows evenly over the crown: there a hair goes between the two guides nearest it, and only lower down keeps to one of them, where the locks part.
+    int o2=o;int n2=n;int share=0;if(part<NO_PART){int q2=nearest(g,root,part,q);if(q2>=0){
+        o2=g.from[q2];n2=g.from[q2+1]-o2;int ux=root.x-g.x[o2];int uy=root.y-g.y[o2];int uz=root.z-g.z[o2];int d1=fx_sqrt(ox*ox+oy*oy+oz*oz);int d2=fx_sqrt(ux*ux+uy*uy+uz*uz);if(n2*4>n*3&&d2<9*MM){share=d1*ONE/fx_max(d1+d2,1);}
+    }}
     // Each hair keeps a little to its own side of the lock all the way down, so a lock has some body.
     int bx=about_(c,body);int by=about_(c,body*6/10);int bz=about_(c,body);
+    // It lies so flat that it must set out from just clear of the skin, or it would dip back in.
+    if(part<NO_PART){Spot out_=clear_of(b,root);x=out_.x;y=out_.y;z=out_.z;}
     for(int i=1;i<=last;i+=1){
         int s=i*ONE/fx_max(n-1,1);int near=ONE-((fx_root(s)*together/100));int a=fx_root(s);int wx=fx_noise(seed*3000,i*2600,0,13,3)*frizz/ONE;int wz=fx_noise(seed*3000,i*2600,9000,13,4)*frizz/ONE;
-        int nx=g.x[o+i]+((ox*near)>>16)+((bx*a)>>16)+((wx*a)>>16);int ny=g.y[o+i]+((oy*near)>>16)+((by*a)>>16);int nz=g.z[o+i]+((oz*near)>>16)+((bz*a)>>16)+((wz*a)>>16);
+        Spot on=spot(g.x[o+i]+((ox*near)>>16),g.y[o+i]+((oy*near)>>16),g.z[o+i]+((oz*near)>>16));
+        if(share>0&&i<n2){Spot by_=spot(g.x[o2+i]+(((root.x-g.x[o2])*near)>>16),g.y[o2+i]+(((root.y-g.y[o2])*near)>>16),g.z[o2+i]+(((root.z-g.z[o2])*near)>>16));on=blend2(on,by_,(share*(ONE-fx_step(s,16000,46000)))>>16);}
+        int nx=on.x+((bx*a)>>16)+((wx*a)>>16);int ny=on.y+((by*a)>>16);int nz=on.z+((bz*a)>>16)+((wz*a)>>16);
         int r0=thick;int r1=thick;if(i*10>last*7){r0=thick*(100-(i-1-last*7/10)*55/fx_max(last*3/10+1,1))/100;r1=thick*(100-(i-last*7/10)*55/fx_max(last*3/10+1,1))/100;}
-        h.grey=tone;if(h.pale_now!=0){h.grey=1000;}Spot e=lay(h,b,spot(x,y,z),spot(nx,ny,nz),fx_max(r0,16),fx_max(r1,14));x=e.x;y=e.y;z=e.z;
+        h.grey=tone+(i*34/fx_max(last,1)-14)*long_/30;if(h.pale_now!=0){h.grey=1000;}Spot e=lay(h,b,spot(x,y,z),spot(nx,ny,nz),fx_max(r0,16),fx_max(r1,14));x=e.x;y=e.y;z=e.z;
     }
 }
 void frizz_(Tress h,Bricks b,Guides g,int o,int n,Spot root,int seed,int thick,int tone){
@@ -145,7 +161,10 @@ export void head_of_hair(Tress s,Face_ h,Bricks b,Chance c){
     }
     Guides g=guides();int want=3000;if(style==CROPPED){want=5200;}if(style==TIED_BACK){want=6500;}int made=0;Spot knot=spot((108-mn.long_*66/100)*MM,(20+mn.long_*112/100)*MM,0);
     int along_part=0;if(style==FALLING){along_part=2600;}
-    for(int e=0;e<want*3+along_part&&made<want+along_part;e+=1){Root? found=none;if(e<along_part){int off=400+c.ratio()/12;if(e%2==0){off=-off;}found=part_root(q,c,off);}else{found=some_root(q,c);}if(let r=found){
+    for(int e=0;e<want*3+along_part&&made<want+along_part;e+=1){Root? found=none;
+        // Beside a parting hairs grow in pairs, one to each side, alike in everything but the side: so the crease between them is even.
+        Chance d=c;bool twin=e<along_part;if(twin){d=chance(h.who.seed*7919+e/2);int off=300+d.ratio()/4;if(e%2==0){off=-off;}found=part_root(q,d,off);}else{found=some_root(q,c);}if(let r=found){
+        if(!twin&&style==FALLING&&r.y>430&&fx_abs(r.at_.z-tenths(mn.part))<17*MM){continue;}
         if(r.keep<2000){continue;}made+=1;Spot p=r.at_;Spot n=way_out(b,p);int part=fx_noise(p.x,p.y,p.z,13,23);int part2=fx_noise(p.x,p.y,p.z,13,25);int tone=100+part*8/ONE+about_(c,6);
         if(style==CROPPED){
             int top=fx_step(r.y-r.z/6,400,720);int front=fx_step(r.f,480,800);Spot low=spot(24000,-60000,0);Spot high=spot(50000,14000,30000);high=blend2(high,spot(26000,40000,40000),front);Spot flow=blend2(low,high,top);
@@ -156,12 +175,12 @@ export void head_of_hair(Tress s,Face_ h,Bricks b,Chance c){
         if(style==TIED_BACK){
             Spot to_=spot(knot.x-p.x,knot.y-p.y,-p.z);int l=fx_max(fx_sqrt(to_.x*to_.x+to_.y*to_.y+to_.z*to_.z),1);keep_(g,drawn_way(b,p,knot,l,420+c.ratio()/80+(part+ONE)/110+(fx_step(-r.f,-700,100)*(c.ratio()/40))/ONE),100);continue;
         }
-        int side=1;if(p.z<tenths(mn.part)){side=-1;}bool front=mn.fringe>0&&r.z<420+part/500&&r.y>380&&c.ratio()<fx_step(r.f,420,640);int crown=fx_step(r.y,480,1050);int layer=c.ratio();
+        if(twin){part=0;part2=0;}int side=1;if(p.z<tenths(mn.part)){side=-1;}bool front=mn.fringe>0&&r.z<450+part/500&&r.y>380&&d.ratio()<fx_step(r.f,300,480);int crown=fx_step(r.y,480,1050);int layer=d.ratio();
         // Out to its own side and back from the brow, more the nearer the face; then it is left to its weight.
-        int face=fx_step(r.f,300,760);int beside=ONE-fx_step(fx_abs(p.z-tenths(mn.part)),3*MM,22*MM);if(r.y<430){beside=0;}Spot first=sum_(n,((14000+layer/7)*(ONE-beside*7/10))>>16,spot(20000+((((face*(ONE-crown))>>16)*42000)>>16)-((crown*13000)>>16)+about_(c,5000),-24000,side*(((crown*50000)>>16)+16000+beside/2)+about_(c,5000)),ONE);
-        Way w=new Way{first:first,pull:unit_(spot(((face*(ONE-crown/2))>>16)*26/100+part/14,-ONE,part2/16)),stiff:36000,lift:(((700+layer/22)*(ONE-beside/4))>>16)+((crown*layer)>>16)/22+fx_abs(part)/24,long_:mn.long_*MM*(94+((layer*8)>>16))/100,step:8*MM,aside:side};
-        if(front){w.aside=0;w.first=sum_(n,30000,spot(-50000,-4000,about_(c,4000)),ONE);w.pull=unit_(spot(-9000,-ONE,p.z/9+part/20));w.stiff=30000;w.lift=1500+layer/26;w.step=5*MM;w.long_=fx_max(p.y-brow*MM/100+16*MM+about_(c,1800),20*MM);}
-        List<Spot> way=grown_way(b,p,w,15000);if(front){way=down_to(way,brow*MM/100+about_(c,900));}else{waved(way,mn.wave,part*2+part2/2+about_(c,5000),8*MM);}if(front||!over_face(way)){keep_(g,way,tone);}
+        int face=fx_step(r.f,300,760);int beside=ONE-fx_step(fx_abs(p.z-tenths(mn.part)),2*MM,12*MM);if(r.y<430){beside=0;}Spot first=sum_(n,((14000+layer/7)*(ONE-beside*7/10))>>16,spot(20000+((((face*(ONE-crown))>>16)*20000)>>16)-((crown*13000)>>16)+about_(d,5000),-24000,side*(((crown*34000)>>16)+14000+beside/2)+about_(d,5000)),ONE);
+        Way w=new Way{first:first,pull:unit_(spot(((face*(ONE-crown/2))>>16)*12/100+part/14,-ONE,part2/16)),stiff:36000,lift:(((700+layer/26)*(ONE-beside/4))>>16)+((((crown*layer)>>16)/36*fx_step(fx_abs(p.z-tenths(mn.part)),6*MM,44*MM))>>16)+fx_abs(part)/30,long_:mn.long_*MM*(94+((layer*8)>>16))/100,step:8*MM,aside:side};
+        if(front){w.aside=0;w.first=sum_(n,30000,spot(-50000,-4000,about_(d,4000)),ONE);w.pull=unit_(spot(-9000,-ONE,p.z/9+part/20));w.stiff=30000;w.lift=1500+layer/26;w.step=5*MM;w.long_=fx_max(p.y-brow*MM/100+16*MM+about_(d,1800),20*MM);}
+        List<Spot> way=grown_way(b,p,w,15000);if(front){way=down_to(way,brow*MM/100+about_(d,900));}else{waved(way,mn.wave,part*2+part2/2+about_(d,5000)+fx_noise(e/2*4000,0,0,13,29)/2,8*MM);}if(front||!over_face(way)){keep_(g,way,tone);}
     }}
     int parting=NO_PART;if(style==FALLING){parting=tenths(mn.part);}int many=150000;int close_=62;int frizz=500;int cut=16;int thick=34;int body=1500;if(style==TIED_BACK){many=200000;close_=0;frizz=90;cut=0;body=260;}if(style==FALLING){many=84000;close_=58;frizz=700+mn.wave*9;cut=7;thick=54;knot=spot(0,0,0);}
     for(int e=0;e<many;e+=1){if(let r=some_root(q,c)){
@@ -173,13 +192,13 @@ export void head_of_hair(Tress s,Face_ h,Bricks b,Chance c){
     // Beside the parting little lies across the scalp from elsewhere, so hair is planted in close rows there, closest at the
     // line itself, and lies flat and even. What is left to see of the skin is a millimetre or two.
     if(style==FALLING){for(int e=0;e<52000;e+=1){
-        int u=c.ratio();int off=260+((((u*u)>>16)*(9*MM))>>16);if(e%2==0){off=-off;}
-        if(let r=part_root(q,c,off)){if(c.ratio()>r.keep){continue;}s.pale_now=0;if(c.ratio()<gray){s.pale_now=1;}follow_guide(s,b,g,r.at_,c,46+c.ratio()/6000,8,150+mn.wave*5,30,420,parting);}
+        Chance d=chance(h.who.seed*104729+e/2);int u=d.ratio();int off=260+((((u*u)>>16)*(9*MM))>>16);if(e%2==0){off=-off;}
+        if(let r=part_root(q,d,off)){if(d.ratio()>r.keep){continue;}s.pale_now=0;if(d.ratio()<gray){s.pale_now=1;}follow_guide(s,b,g,r.at_,d,46+d.ratio()/6000,8,150+mn.wave*5,30,420,parting);}
     }}
     s.pale_now=0;if(style==TIED_BACK){knotted(s,knot,gray,c);}
 }
-// Whether a lock has strayed across the face.
-bool over_face(List<Spot> w){for(int i=0;i<w.len();i+=1){if(w[i].x< -40*MM&&w[i].y<52*MM&&w[i].y>-118*MM&&fx_abs(w[i].z)<61*MM){return true;}}return false;}
+// Whether a lock has strayed across the face, or hangs alone down the front of the neck.
+bool over_face(List<Spot> w){for(int i=0;i<w.len();i+=1){if(w[i].x< -62*MM&&w[i].y<46*MM&&w[i].y>-112*MM&&fx_abs(w[i].z)<46*MM){return true;}if(w[i].x< -12*MM&&w[i].y< -70*MM&&w[i].y> -150*MM&&fx_abs(w[i].z)<50*MM){return true;}}return false;}
 // Cut straight across at a height.
 List<Spot> down_to(List<Spot> w,int y){List<Spot> o=new List<Spot>();for(int i=0;i<w.len();i+=1){if(w[i].y<y&&i>1){Spot a=w[i-1];int f=((a.y-y)<<16)/fx_max(a.y-w[i].y,1);o.push(blend2(a,w[i],fx_clamp(f,2000,ONE)));return o;}o.push(w[i]);}return o;}
 // Drawn tight over the scalp to where it is tied: at every step it is laid back on to the skin.

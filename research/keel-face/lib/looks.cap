@@ -8,10 +8,10 @@ export struct Shape {
     int ridge;int brow_high;int brow_arch;int brow_tilt;int brow_thick;int brow_gap;                                   // ridge: the bone over the eyes; brow_thick: hundredths
     int ear_size;int ear_out;int lobe;int ear_tilt;                                                                    // ear_size: hundredths; lobe: how far it hangs
     int eye_open;int eye_tilt;int eye_wide;int hood;int eye_deep;int eye_apart;                                        // hood: how far the fold hangs over the lid
-    int bone;int flesh;int face_wide;int face_long;int neck;int brow_out;int crown;                                                           // bone: the cheekbones; flesh: -100 gaunt, 100 heavy; the two faces: hundredths; brow_out: how far forward the forehead stands; crown: how high the head is
+    int bone;int flesh;int face_wide;int face_long;int neck;int brow_out;int crown;int skull;                                                           // bone: the cheekbones; flesh: -100 gaunt, 100 heavy; the two faces: hundredths; brow_out: how far forward the forehead stands; crown: how high the head is; skull: how much further out the braincase is all round
     int lip_up;int lip_low;int mouth_wide;int bow;                                                                     // lips: hundredths; bow: how marked the upper lip's dip is
 }
-export Shape middling(){return new Shape{nose_wide:0,nose_out:0,nose_long:0,hump:0,ridge_wide:0,tip_up:0,tip_full:0,root:0,nose_lean:0,jaw_wide:0,jaw_low:0,jaw_square:0,chin_long:0,chin_out:0,chin_wide:0,cleft:0,ridge:0,brow_high:0,brow_arch:0,brow_tilt:0,brow_thick:0,brow_gap:0,ear_size:0,ear_out:0,lobe:0,ear_tilt:0,eye_open:0,eye_tilt:0,eye_wide:0,hood:0,eye_deep:0,eye_apart:0,bone:0,flesh:0,face_wide:0,face_long:0,neck:0,brow_out:0,crown:0,lip_up:0,lip_low:0,mouth_wide:0,bow:0};}
+export Shape middling(){return new Shape{nose_wide:0,nose_out:0,nose_long:0,hump:0,ridge_wide:0,tip_up:0,tip_full:0,root:0,nose_lean:0,jaw_wide:0,jaw_low:0,jaw_square:0,chin_long:0,chin_out:0,chin_wide:0,cleft:0,ridge:0,brow_high:0,brow_arch:0,brow_tilt:0,brow_thick:0,brow_gap:0,ear_size:0,ear_out:0,lobe:0,ear_tilt:0,eye_open:0,eye_tilt:0,eye_wide:0,hood:0,eye_deep:0,eye_apart:0,bone:0,flesh:0,face_wide:0,face_long:0,neck:0,brow_out:0,crown:0,skull:0,lip_up:0,lip_low:0,mouth_wide:0,bow:0};}
 // How somebody has lived, each 0 to 100. smiles and frowns: which way their face has mostly gone, for that is where it folds.
 export struct Life { int sun;int smoke;int tired;int smiles;int frowns; }
 // Skin: pigment in thousandths, how oily or (under nothing) dry, how freckled, how ruddy, how fine the grain of it (0 to 100).
@@ -29,13 +29,13 @@ export Looks_ plain_looks(int years){
 }
 // Where a woman's face starts from. Beside a man's, on the average: a smoother brow under a more upright forehead, brows that
 // are finer, higher and more arched, a smaller nose, fuller lips, a narrower jaw and chin, larger eyes for the face, a slimmer
-// neck and a finer grain of skin. These are averages, by eye. Everybody differs from them, and every one of them may be changed.
+// neck, a head two or three centimetres less round, and a finer grain of skin. These are averages, by eye. Everybody differs from them, and every one of them may be changed.
 export Looks_ plain_woman(int years){
     Looks_ w=plain_looks(years);Shape s=w.shape;
     s.ridge=-34;s.brow_out=10;s.brow_high=24;s.brow_arch=16;s.brow_thick=-54;s.brow_gap=6;
     s.nose_wide=-58;s.nose_out=-22;s.nose_long=-22;s.root=-8;s.hump=-8;s.tip_up=12;s.tip_full=-12;s.ridge_wide=-14;
-    s.jaw_wide=-112;s.jaw_low=-26;s.chin_wide=-112;s.chin_long=-26;s.ear_size=-10;s.ear_out=-8;
-    s.eye_open=22;s.eye_wide=12;s.eye_tilt=8;s.eye_deep=-6;s.bone=8;s.flesh=6;s.face_wide=-4;s.face_long=-6;s.neck=-140;
+    s.jaw_wide=-150;s.jaw_low=-26;s.chin_wide=-132;s.chin_long=-26;s.ear_size=-10;s.ear_out=-8;
+    s.eye_open=26;s.eye_wide=18;s.eye_tilt=8;s.eye_deep=-6;s.bone=8;s.flesh=-4;s.face_wide=-5;s.face_long=-6;s.neck=-140;s.skull=-38;
     s.lip_up=18;s.lip_low=14;s.mouth_wide=-12;s.bow=24;w.hide.smooth=60;w.mane.lash=40;w.mane.style=TIED_BACK;return w;
 }
 // ---- what the years have done ----
@@ -47,10 +47,19 @@ export int slack(Looks_ w){return fx_clamp((w.age.years()-42)*(150+w.life.sun*45
 export int grown_on(Looks_ w){return fx_max(w.age.years()-30,0);}
 // How deep a fold is at rest: some of it from age, some from having been made so often.
 export int kept(Looks_ w,int habit){return worn(w)*(45+habit*85/100)/100;}
+// Where the hair begins at the side, going back from the brow: it curves away from the forehead and down before the ear, about
+// 43 mm behind the outer corner of the eye at the height of the eye, as measured in grown people.
+int temple(int f){
+    if(f>=610){return 690+(f-610);}if(f>=540){return 500+(f-540)*190/70;}if(f>=470){return 270+(f-470)*230/70;}if(f>=400){return 60+(f-400)*3;}if(f>=330){return -60+(f-330)*120/70;}return -60-(330-f)*2;
+}
 // How far within the hairline a place on the scalp is, in tenths of a millimetre; under nothing outside it. The line is a
-// shallow arch over the brow, back a little at the temples, down before the ear, round it and to the nape.
+// shallow arch over the brow, round at the temples, down before the ear, round it and to the nape.
 export int within_hair(Mane mn,int seed,Spot p,int f,int py,int pz){
-    int gone=mn.recede;bool long_=mn.style==TIED_BACK||mn.style==FALLING;int line=690+pz*8/100-fx_max(pz-250,0)*20/100;if(long_){line=600-pz*8/100;}line+=gone*fx_min(140+pz,420)*9/1000;if(pz>430){line=600-(pz-430)*3+gone;}if(f<640&&pz>500){line=fx_min(line,330+gone-(640-f)*9/10);}
-    if(f<250){line=-190;if(long_){line=-40;}}if(f<150){line=130;if(f>-130&&pz<700){line=-60;}}if(f<-130){line=60-(-130-f)*70/100;}line=fx_max(line,-620);
+    int gone=mn.recede;bool long_=mn.style==TIED_BACK||mn.style==FALLING;int out_=fx_max(pz-250,0);int line=735+pz*8/100-out_*out_*14/10000;
+    // Under long hair the line is rounder: about 58 mm up from between the brows at the middle, as measured in women.
+    if(long_){line=775-pz*pz*9/10000;}line+=gone*fx_min(140+pz,420)*9/1000;
+    if(f>=150){int low=-190;if(long_){low=30;}line=fx_min(line,fx_max(temple(f-gone/2),low));}
+    else{line=130;if(f>-130&&pz<700){line=-60;if(long_){line=20;}}}
+    if(f<-130){line=60-(-130-f)*70/100;}line=fx_max(line,-620);
     int in_=py-line+fx_noise(p.x,p.y,p.z,12,7+seed)*40/ONE+fx_noise(p.x,p.y,p.z,14,9+seed)*50/ONE;if(f>560&&pz<460){in_=in_*8/10;}return in_;
 }

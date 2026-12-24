@@ -9,7 +9,7 @@ assert not [p for p in code if p.suffix in (".c", ".h", ".glsl", ".frag", ".vert
 pictures = {p.name for p in code if p.suffix.lower() in (".png", ".jpg", ".jpeg", ".webp", ".heic", ".mov", ".mp4", ".gif", ".dcm", ".nii")}
 assert pictures <= {"people.jpg", "feelings.jpg", "manner.jpg", "woman.jpg", "fisherman.jpg"}, pictures; print("PASS: no photograph of anybody is here; the pictures are of invented people")
 assert not any("keel-k7" in n or ".." in n for l in PROGRAMS.values() for n in l); print("PASS: nothing of the game's is used")
-assert "l.push(plain_shirt())" in (HERE / "lib/mouth.cap").read_text() and "whole_head(h)" in (HERE / "lib/sitting.cap").read_text(); print("PASS: a head is drawn with its shirt")
+assert "l.push(plain_shirt(h))" in (HERE / "lib/mouth.cap").read_text() and "whole_head(h)" in (HERE / "lib/sitting.cap").read_text(); print("PASS: a head is drawn with its shirt")
 build("tests"); t = subprocess.run([OUT / "tests"], capture_output=True, text=True); print(t.stdout, end=""); assert t.returncode == 0 and ", 0 failed" in t.stdout, t.stderr
 # The same picture, to the byte, from the C-free compiler and the C one, and from two bands as from one.
 if "--no-c" not in sys.argv: build("portrait")

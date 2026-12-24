@@ -63,7 +63,9 @@ Scene s=sitting(somebody(0),half,9);           // somebody, feeling that, in the
 | `lib/film` | The lens, the grain cleared, and the picture |
 | `lib/sitting`, `lib/view` | The studio and the camera |
 
-No hair goes through a head or a shirt. Each is laid clear of the skin at every step, a last pass takes out any piece that is not, and a test looks along every piece on everybody, some 13 million of them.
+No hair goes through a head or a shirt. Each is laid clear of the skin at every step, a last pass takes out any piece that is not, and a test looks along every piece on everybody, some 15 million of them. A parting is grown in mirrored pairs, so the crease lies alike on both sides, and a test measures that too.
+
+Heads are held to published measures of real ones: how far round, how high the forehead, how far from the eye to the hair at the temple. A test measures everybody and fails if one strays.
 
 From [Keel's medical library](../keel-medical/README.md) it uses, unchanged, the arithmetic, the tissues and their optics, a few helpers for shapes, and the rule on age. It uses nothing from the game.
 
@@ -90,13 +92,16 @@ Keel's Acceptable Use Policy binds this library (`research/keel-k7/ACCEPTABLE-US
 - **Good, not yet photographic.** Hair is a little stiff, and at few samples looks brushed on. There is no down on the cheeks and no wet line along the lids.
 - **The folds are drawn where anatomy puts them, not grown.** Skin does not slide, bunch or resist, and pores do not stretch with it.
 - **The starting points are averages, by eye.** `plain_woman` and `plain_looks` say how faces differ on the average between women and men, not how any one person must look. How age, sun and smoke wear a face is a rule of thumb, fitted to no data.
-- **By eye:** how far each muscle carries the flesh, how strong each is in a feeling, all proportions, where blood and oil lie, and the hair. Nobody trained in the Coding System has checked the feelings, and nobody clinical has checked anything.
+- **By eye:** how far each muscle carries the flesh, how strong each is in a feeling, proportions other than those measured, where blood and oil lie, and the hair. Nobody trained in the Coding System has checked the feelings, and nobody clinical has checked anything.
 - **Dark skin is corrected by eye.** The published pigment figures alone came out too orange, so part of what the pigment takes is taken evenly from all three colours. This is not in the medical library.
-- **One build of skull.** Numbers change what lies on it far more than the skull itself.
+- **One shape of skull.** It comes larger or smaller, but long, round and narrow heads are not yet made.
+- **Falling hair is thicker than life.** A strand is about 0.1 mm through where real ones average 0.08 ([PMC7035527](https://pmc.ncbi.nlm.nih.gov/articles/PMC7035527/)), so that fewer of them cover a head.
+- **The measures come from few peoples.** The hairline figures are from adults in Japan aged 20 to 39, and need not hold elsewhere or later in life.
 - **Slow.** A minute or two for a small picture on two processors, longer with long hair.
 - **People differ in how they show a feeling, and cultures do too.** These patterns are conventional ones for drawing with. They are not evidence of what anybody feels.
 
 ## Sources
 
 - Muscles and feelings: P. Ekman and W. Friesen, *Facial Action Coding System* (1978); with J. Hager (2002).
+- Head measures: K. Kashiyama and others (2021), [PMC8367035](https://pmc.ncbi.nlm.nih.gov/articles/PMC8367035/), for heads, hairlines and temples; [doi 10.1007/s00276-016-1771-1](https://doi.org/10.1007/s00276-016-1771-1) for foreheads. Photographs of real people were looked at for how hair falls in general; none is kept here or copied.
 - Methods are credited at the head of each file that uses them.
