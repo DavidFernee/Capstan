@@ -14,3 +14,10 @@ ROLLING="$N/programs/rigs.cap $N/lib/rolling.cap"
 # The Abrams of #1228 on this engine: the twin's vehicle files, unchanged, and ours.
 TWIN=research/keel-twin
 ARMY="$TWIN/lib/land/ride.cap $TWIN/lib/land/running.cap $TWIN/lib/land/plates.cap $TWIN/army/vehicles.cap $N/lib/tank.cap"
+# The Enterprize at sea: #1219's ship with her rig, #1228's quick renderer, and ours. Without vehicle.cap, whose names #1219's scenes use.
+AFLOAT="$N/lib/number.cap $N/lib/solid.cap $N/lib/body.cap $N/lib/contact.cap $N/lib/solve.cap $N/lib/joint.cap $N/lib/world.cap $N/programs/trials.cap $N/lib/air.cap $N/lib/water.cap $N/lib/hulled.cap"
+kl() { for i in "$@"; do printf '%s ' "$K/lib/$i.cap"; done; }
+RIGGED="$(kl materials/materials core/noise core/mesh core/letters ships/hull ships/planking ships/rigging ships/fittings ships/bell sails/sails) $K/capstan/ships.cap $K/capstan/scenes.cap"
+AT_SEA="$T/science/real.cap $T/science/quantity.cap $T/science/evidence.cap $T/ship/form.cap $T/render/coats.cap $T/water/sea.cap $T/render/scene.cap $T/render/light.cap $AFLOAT $N/lib/running_sea.cap $N/lib/lookout.cap $N/lib/passage.cap"
+PIXELS_="lib/shroud/geom.cap lib/shroud/color.cap lib/shroud/path.cap lib/shroud/raster.cap lib/shroud/png.cap"; PEN="$PIXELS_ lib/shroud/text.cap lib/shroud/ttf.cap"
+WATER="$(kl materials/materials core/noise core/mesh ships/hull) $K/capstan/ships.cap $(kl physics/rope physics/ship) $N/lib/air.cap $N/lib/water.cap $N/lib/hulled.cap"

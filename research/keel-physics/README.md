@@ -1,6 +1,6 @@
 # Keel physics
 
-**Status:** experimental prototype, stage 2 of 6, stacked on #1227. Not a supported contract. Not for engineering, safety or operational use.
+**Status:** experimental prototype, stage 5 of 6, stacked on #1250. Not a supported contract. Not for engineering, safety or operational use.
 
 A physics engine for Keel, all of it Capstan, in whole numbers: no C, JavaScript, shader or outside library. The same input gives the same result, bit for bit. **Stage 1** is rigid bodies: mass, inertia, attitude, pushes and twists, a fixed step, sloping ground, and pins. **Stage 2** is touching: balls, blocks, pills (capsules), drums and any solid without hollows, against each other, slopes and hills; friction, bounce and rolling resistance; stacks that stand; heaps that go to sleep.
 
@@ -37,6 +37,10 @@ On a slope or a hill the ground's friction decides. Between two bodies it is the
 | `lib/body` | `solid_ball`, `solid_block`, `solid_drum`, `solid_pill`, `solid_hull`; place, speed, spin; how a free body turns |
 | `lib/contact` | Where two bodies touch; hills |
 | `lib/solve` | The blows that hold them apart |
+| `lib/water` | `swell`, `box_skin`, `ball_skin`: waves, and what water does to a closed skin |
+| `lib/air` | `air`, `on_ball`, `feather`: drag and wind |
+| `lib/hulled`, `lib/passage` | A skin from #1219's hull lines; the Enterprize under way |
+| `lib/running_sea`, `lib/lookout` | The moving sea to look at, and #1228's quick renderer with waves that have height |
 | `lib/world` | Slopes, hills, pins, who is near whom, bounces, sleep, the step, energy and checksum |
 | `lib/show` | Drawing. The engine does not use it |
 | `programs/` | Checks, timing, scenes, film and stills |
@@ -187,6 +191,54 @@ Published: size, weight, power and top speed (`research/keel-twin/SOURCES.md`). 
 
 **Still crude:** her turret does not turn, her skirts do not swing, and the track throws up no dust. In the film the ground is a plain surface; the photographs use the twin's own, on which she really stands, but she is still in them.
 
+### Stage 5: water and air
+
+![The Enterprize in a short sea](images/sea.jpg)
+
+*#1219's Enterprize with her rig, on a sea 1.3 m high. The water that is drawn is the water that lifts her.*
+
+    Swell sea=swell(1025);  sea.wave(si(30,1),si(5,10),0,0);          // 30 m long, 0.5 m from the middle to the crest
+    Wetside s=box_skin(si(1,1),si(1,2),si(1,1));                      // or sea_skin(hull,...), from #1219's hull lines
+    sea.at_step(w.ticks,w.hz);  s.afloat(b,sea,air(),w.hz);  w.step();
+    Air a=air();  a.blows(si(5,1),0,0);  a.on_ball(b,radius,G_F,w.hz);
+
+There is no rule for boats. Each step, every triangle of a closed skin is cut at the moving surface and the pressure on its wet part is added up exactly. Floating, trim, righting and rolling come from that sum. Waves are a sum of Airy's trains for deep water.
+
+| `water_checks.cap` and `sea_checks.cap` | Got | Known | Out by |
+|---|---|---|---|
+| a box 0.7 as heavy as water, middle below the surface | 0.200000 m | 0.2 m, Archimedes | under 1 millionth |
+| a square log half as heavy as water floats on its edge | 45 degrees | 45 degrees | 5 millionths |
+| righting arm of a 4 m broad box, heeled 20 degrees | 0.315223 m | 0.315223 m, wall-sided formula | under 1 millionth |
+| bobbing period, added mass 0.6 | 1.794571 s | 1.794587 s | 9 millionths |
+| rolling period, added inertia 0.3 | 3.23499 s | 3.23524 s | 76 millionths |
+| lift of a small wave on a flat bottom, over its height | 23.532 m2 | 23.545 m2 | 0.055% |
+| a raft on a swell 200 m long and 2 m high | follows within 2 mm | the surface | |
+| water put aside by the Enterprize's lines | 68.87 m3 | 68.98 m3, by level slices | 0.17% |
+| table tennis ball, steady fall | 8.77476 m/s | 8.77471 m/s, drag equal to weight | 5 millionths |
+| 100 g ball after three seconds, Cd 0.5 | 18.03695 m/s | 18.03694 m/s, V tanh(g t/V) | 1 millionth |
+| creeping ball, Cd times Re | 24.05 | 24, Stokes | 0.19% |
+| ball and feather without air | fall together | the same, to the last bit | nought |
+
+These compare the sums with formulas. **Nothing here has been compared with a tank test, a real ship's motion or a wind tunnel.** The table tennis ball checks that drag and weight balance, not that 0.44 is right for one.
+
+**Three things the checks found.**
+
+- `ship.cap` of #1219 makes the Enterprize's lines put aside 78.6 tonnes. Two other ways of adding up the same lines give 70.6 and 70.7. It appears to look up her breadth by the rail's length at every depth, though her stem rakes. Her published weight is 72 tonnes, so these lines float her 29 mm deeper than they are drawn. `ship.cap` belongs to another session and is not changed.
+- She first rolled to 33 degrees. The sails were a steady push, which leaves out that sails steady a ship. They now meet more wind as she rolls to windward, by a slope worked out from an assumed area and wind (`lib/passage.cap`). She now heels to 16 degrees at most in three minutes. It was missing physics, not a number changed until the check passed, but its three figures are assumed.
+- The sea came out 8% too low, because two of its wave trains fell on the same place and cancelled. No two may now share one.
+
+**Known:** her weight. **Assumed:** her centre of gravity (0.9 m below the metacentre) and how her weight is spread; added mass and inertia; damping by the waves she makes; drag on her hull; the push of her sails and the helm that holds her course; the feather.
+
+**Still crude:**
+
+- She does not disturb the sea: no bow wave or wake that acts on anything, no spray, no water on deck. Rain and leaks do not fill her, even through a broken plank.
+- Added mass and wave damping are numbers given by hand, not worked out from her shape, and they do not change with the length of the waves.
+- The water's movement is taken at her centre, not along her length. Deep water only: waves do not shoal or break.
+- The sails, rig and yards are stiff, and the crew is missing. The repeating sea is 113 m across. Ripples under 8 m long are seen but not felt.
+- Added mass counts against water and weight only, so a rope or a blow moves her as if she were dry. **The rope code of #1219 and the damage of the next section are not joined to this water yet;** the damage scene still uses its stand-in.
+- Balls do not swerve with spin, and the sudden fall in drag at high speed is left out. Feathers and leaves only: no wings.
+- In real time she takes about half of one core at 120 steps a second.
+
 ### Damage to a planked ship
 
 `lib/timber.cap` holds how a plank bends, scores, dents and breaks. `lib/siding.cap` puts it on one side of #1219's Enterprize and works out the loads as she touches a pile or a rock. `lib/scarred.cap` draws the marks, and only that file knows about drawing.
@@ -222,7 +274,7 @@ On the first run four checks failed. Three were real: numbers as small as a plan
 **Still crude**
 
 - The keel and frames take no damage, and she cannot yet settle on her keel on a shoal.
-- The water only holds her up, rights her and resists her. It does not come in through a broken plank. Stage 5 does water properly.
+- The water only holds her up, rights her and resists her. It does not come in through a broken plank. Stage 5's water is not joined to it yet.
 - The wale bends as if by itself between frames, with no help from the planking behind it. It has no fenders hung over it, as a ship alongside would.
 - Each bay of a plank breaks by itself: a crack does not run along the grain, fastenings do not draw, and butts do not spring.
 - Where the crack runs and how the splinters lie is drawn by dice. Only the place, the load and the depth come from the physics.
@@ -266,7 +318,6 @@ Stage 2. Towers fell for four reasons, one behind another: blows were handed fro
 - Two bodies that share a pin do not touch, nor does the ground touch what is pinned to it.
 - Friction at a bounce is worked out for one instant; real rubber grips and springs back.
 - Pins have no friction, limits or motors: use a ball joint or a hinge for those.
-- No air.
 - A drum standing on its end rests on eight points, not a circle.
 - Friction belongs to a body or a slope, not to a pair of materials.
 - Every size, mass and friction here is **assumed**, chosen for the test; none was measured.
@@ -276,4 +327,4 @@ Stage 2. Towers fell for four reasons, one behind another: blows were handed fro
 
 ## Pictures
 
-`research/keel-physics/pictures.sh` draws 2,188 numbered PNG frames and seven stills, in about three hours on two cores. ffmpeg, outside the product, can join them. [Keel's Acceptable Use Policy](../keel-k7/ACCEPTABLE-USE.md) applies. No weapons, ballistics against targets, blast or injury belong here. On 24 December David made one exception, for later: a historical scene of the Light Horse at Beersheba in 1917. It will be a stage of its own, from published histories, and may become a game. For that game he also allowed the flight of bullets and shells of 1917 to be worked out, in a library apart from this engine; what a hit does is decided by game rules. There is no model of wounding, of what a blast does to a body, or of aiming tables, no gore, and nothing of weapons now in service.
+`research/keel-physics/pictures.sh` draws 2,586 numbered PNG frames and seven stills, in about four hours on two cores. ffmpeg, outside the product, can join them. [Keel's Acceptable Use Policy](../keel-k7/ACCEPTABLE-USE.md) applies. No weapons, ballistics against targets, blast or injury belong here. On 24 December David made one exception, for later: a historical scene of the Light Horse at Beersheba in 1917. It will be a stage of its own, from published histories, and may become a game. For that game he also allowed the flight of bullets and shells of 1917 to be worked out, in a library apart from this engine; what a hit does is decided by game rules. There is no model of wounding, of what a blast does to a body, or of aiming tables, no gore, and nothing of weapons now in service.

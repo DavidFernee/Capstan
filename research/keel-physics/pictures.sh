@@ -20,3 +20,6 @@ S=$N/build/still
 make_ abrams_film $PICTURES $DEMOS $ROLLING $ARMY "$N/programs/abrams_film.cap"; make_ abrams_still $DRAWING_ONLY $DEMOS $ROLLING $ARMY "$N/programs/abrams_still.cap"
 "$N/build/abrams_film" 0 1280 720 0 300 & "$N/build/abrams_film" 1 1280 720 50 140; wait
 for v in 0 2; do "$N/build/abrams_still" $v 1280 40 0 2 & "$N/build/abrams_still" $v 1280 40 1 2; wait; for k in 0 1; do mv "$N/build/frames/abrams_strip_$k.png" "$N/build/frames/abrams_still_${v}_$k.png"; done; done
+# A ball and a feather, without air and in it; and the Enterprize in a short sea.
+make_ drop_film $PICTURES $DEMOS "$N/lib/air.cap" "$N/lib/water.cap" "$N/programs/drop_film.cap"; make_ sea_film $RIGGED $AT_SEA $PEN "$N/programs/sea_film.cap"
+"$N/build/drop_film" 1280 720 0 110; "$N/build/sea_film" 0 1280 720 0 144 & "$N/build/sea_film" 1 1280 720 0 144; wait

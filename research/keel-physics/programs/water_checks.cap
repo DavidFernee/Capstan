@@ -1,8 +1,8 @@
 // Water and air against known answers. water_checks short / long: only steps, to count memory.
-struct Tub { World w;Skin s;Swell sea;Air a; }
+struct Tub { World w;Wetside s;Swell sea;Air a; }
 void stepped(Tub t,int steps){for(int i=0;i<steps;i+=1){t.sea.at_step(t.w.ticks,t.w.hz);t.s.afloat(t.w.bodies[1],t.sea,t.a,t.w.hz);t.w.step();}}
 void summed(Tub t){t.s.gather(t.w.bodies[1],t.sea,no_air(),1000000000);}   // as it is now, not half a step on
-Tub tub(Rigid b,Skin s,Swell sea,int hz){World w=world(hz);int _i=w.add(b);w.rest=false;w.load();return new Tub{w:w,s:s,sea:sea,a:no_air()};}
+Tub tub(Rigid b,Wetside s,Swell sea,int hz){World w=world(hz);int _i=w.add(b);w.rest=false;w.load();return new Tub{w:w,s:s,sea:sea,a:no_air()};}
 void placed(Rigid b,int y,int tilt){b.put(0,y,0);if(tilt!=0){b.turned(F_ONE,0,0,tilt);}}
 int high(Tub t){return f_to_q(t.w.bodies[1].y());}
 // A box half as heavy as water unless told otherwise.
@@ -11,7 +11,7 @@ Tub box_(int hx,int hy,int hz_,int part,int of_,int y,int tilt,int hz){int kg=f_
 int beat(Tub t,int what,int about,int swings){int seen=0;int first=0;int last=0;int was=asked(t,what)-about;for(int i=0;i<t.w.hz*60&&seen<=swings;i+=1){stepped(t,1);int now=asked(t,what)-about;if(was<0&&now>=0){int at_=(t.w.ticks-1)*Q_ONE+q_div(-was,now-was);if(seen==0){first=at_;}last=at_;seen+=1;}was=now;}return (last-first)/(swings*t.w.hz);}
 int asked(Tub t,int what){Rigid b=t.w.bodies[1];int v=f_to_q(b.m32);if(what==0){v=f_to_q(b.y());}if(what==2){v=f_to_q(b.m21);}watched(b);return v;}
 void watched(Rigid b){b.h1=0;}
-void slowed(Skin s,int d){s.d1=d;s.d2=d;s.d3=d;s.t1=d;s.t2=d;s.t3=d;}
+void slowed(Wetside s,int d){s.d1=d;s.d2=d;s.d3=d;s.t1=d;s.t2=d;s.t3=d;}
 int main(){
     List<Tainted> a=args(1,8,16);Tester t=new Tester{passed:0,failed:0};if(a.len()==1){int n=200;if(a[0]=="long"){n=2000;}Tub s=box_(si(1,1),si(1,2),si(1,1),1,2,0,si(1,10),240);s.sea.wave(si(12,1),si(3,10),0,0);s.a=air();s.s.windage=F_ONE;s.s.form=F_ONE;s.s.rub=si(3,1000);stepped(s,20);stepped(s,n);if(s.w.ticks!=n+20){return 1;}return 0;}
     // Standing still.
@@ -25,14 +25,14 @@ int main(){
     int far=0;for(int i=0;i<240*20;i+=1){stepped(s,1);far=q_max(far,q_abs(high(s)));}t.near(far,qn(2,100),3000,"after another twenty seconds of it, no drag, it still goes as far, m");
     s=box_(si(5,1),si(1,1),si(2,1),1,2,0,turn_of(1,1),240);s.s.i1=si(3,10);int k2=q_mul(qn(13,10),qn(5,3));t.near(beat(s,1,0,6),q_mul(2*HALF_TURN,q_sqrt(q_div(k2,q_mul(STANDARD_G,bm-qn(1,2))))),1500,"rolling period, one degree, with three tenths of its inertia added, s");
     // Waves.
-    s=box_(si(5,1),si(1,1),si(2,1),1,2,0,0,240);Skin fine_=skin();int n=40;for(int i=0;i<=n;i+=1){int x=si(10*i,n)-si(5,1);int _c=fine_.corner_(x,-si(1,1),-si(2,1));_c=fine_.corner_(x,-si(1,1),si(2,1));}for(int i=0;i<n;i+=1){fine_.four(2*i,2*i+2,2*i+3,2*i+1);}
+    s=box_(si(5,1),si(1,1),si(2,1),1,2,0,0,240);Wetside fine_=skin();int n=40;for(int i=0;i<=n;i+=1){int x=si(10*i,n)-si(5,1);int _c=fine_.corner_(x,-si(1,1),-si(2,1));_c=fine_.corner_(x,-si(1,1),si(2,1));}for(int i=0;i<n;i+=1){fine_.four(2*i,2*i+2,2*i+3,2*i+1);}
     s.s=fine_;int l=si(25,1);s.sea.wave(l,si(1,1000),0,0);s.sea.at_time(0);summed(s);int k=q_div(2*HALF_TURN,q_int(25));
     // Pressure on a flat bottom 1 m down, 10 m long, crest over the middle: B a e^(-kT) 2 sin(kL/2)/k. The depth is from the moving surface, so to first order in the height it is short by k a of itself.
     int rise=f_to_q(s.s.fy)-q_int(40);t.near(rise*1000,q_mul(4*q_exp(-k),q_div(2*q_sin(k*5),k)),2000,"lift of a small wave on the flat bottom of a box, over its height, m2");
     s=box_(si(1,2),si(1,4),si(1,2),1,2,0,0,240);s.s.m1=si(5,10);s.s.m2=F_ONE;s.s.m3=si(5,10);slowed(s.s,F_ONE);s.sea.wave(si(200,1),F_ONE,0,0);stepped(s,240*40);int off=0;for(int i=0;i<240*15;i+=1){stepped(s,1);off=q_max(off,q_abs(high(s)-f_to_q(s.sea.surface(s.w.bodies[1].x(),0))));}
     t.that(off<qn(2,100),$"a small raft on a long swell, 200 m and 2 m high, rides within {q_to(off,1000)} mm of its surface (allowed 20)");
     // The ship.
-    Hull h=hull_enterprize();Skin hull=hull_skin(h,60,24,0);Buoyancy known=buoyancy(h,1025,0);World w=world(240);Rigid still=solid_block(si(72000,1),si(65,10),si(15,10),si(22,10));int _i=w.add(still);Swell flat=swell(1025);hull.gather(still,flat,no_air(),1000000000);on_(still);
+    Hull h=hull_enterprize();Wetside hull=hull_skin(h,60,24,0);Buoyancy known=buoyancy(h,1025,0);World w=world(240);Rigid still=solid_block(si(72000,1),si(65,10),si(15,10),si(22,10));int _i=w.add(still);Swell flat=swell(1025);hull.gather(still,flat,no_air(),1000000000);on_(still);
     // The same worked out another way: level slices, each the area inside the waterline the lines have at that height.
     int cube=0;for(int j=0;j<60;j+=1){int y=-h.draft*(2*j+1)/120;int px=0;int pz=0;for(int i=0;i<=400;i+=1){int lo=0;int hi=7168;for(int m=0;m<13;m+=1){int mid=(lo+hi)/2;if(hull_at(h,mid,10240*i/400,1,0).y>y){lo=mid;}else{hi=mid;}}P3 q=hull_at(h,hi,10240*i/400,1,0);if(i>0){cube+=(q.x-px)*(q.z+pz);}px=q.x;pz=q.z;}}
     int slices=q_div(q_int(cube/60*h.draft/1000),q_int(1000000));t.near(f_to_q(hull.fy),slices,10000,"the Enterprize's lines, up to the line they are drawn to float at, put aside, m3, against a sum of level slices");

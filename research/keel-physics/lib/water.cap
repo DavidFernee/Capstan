@@ -1,7 +1,7 @@
 // Keel physics: water. Moving water, and what it does to any closed shape: holds it up, rights it, carries it and slows it.
 //
 //   Swell sea=swell(1025);  sea.wave(si(30,1),si(5,10),0,0);      30 m long, half a metre from the middle to the crest, going towards +x
-//   Skin s=box_skin(si(1,1),si(1,2),si(1,1));                     or hull_skin(hull,...); in the body's own axes, about its centre of mass
+//   Wetside s=box_skin(si(1,1),si(1,2),si(1,1));                     or hull_skin(hull,...); in the body's own axes, about its centre of mass
 //   sea.at_step(w.ticks,w.hz);s.afloat(b,sea,air(),w.hz);w.step();
 //
 // BUOYANCY is not a rule about boats. Every step, each triangle of the skin is cut at the water and the pressure on what lies under is
@@ -40,7 +40,7 @@ export struct Swell { int density;                // kg/m3, science/real's numbe
 export Swell swell(int density){List<int> c=new List<int>();for(int i=0;i<=4096;i+=1){c.push(q_to_f(q_cos(q_mul(2*HALF_TURN,qn(i,4096)))));}List<int> f=new List<int>();for(int i=0;i<=4096;i+=1){f.push(q_to_f(q_exp(-qn(i,256))));}
     return new Swell{density:q_int(density),k:new List<int>(),kt:new List<int>(),cx:new List<int>(),cz:new List<int>(),om:new List<int>(),amp:new List<int>(),start:new List<int>(),now_:new List<int>(),co:new List<int>(),sn:new List<int>(),cosine:c,fade:f,up:0,u:0,v:0,w:0,du:0,dv:0,dw:0};}
 
-export struct Skin { List<int> p;List<int> t;     // corners in the body's own axes, m; triangles, corners going round anticlockwise seen from outside
+export struct Wetside { List<int> p;List<int> t;     // corners in the body's own axes, m; triangles, corners going round anticlockwise seen from outside
     List<int> at_;List<int> hd;                   // where they are now, from her centre along the world's axes; pressure there
     int form;int rub;int windage;                 // C and Cf in water, and C in air
     int m1;int m2;int m3;int i1;int i2;int i3;     // added mass along her axes over her own mass; added moment of inertia about them over her own
@@ -111,10 +111,10 @@ export struct Skin { List<int> p;List<int> t;     // corners in the body's own a
 int lifted(int volume,int density,int mass){return q_to_f(q_mul(q_div(q_mul(f_to_q(volume),density),mass),STANDARD_G));}
 int shared(int a,int g,int more){return f_div(a+g,F_ONE+more)-g;}
 int eased_(int d,int hz){return d-f_over(f_mul(d,d),2*hz);}
-export Skin skin(){return new Skin{p:new List<int>(),t:new List<int>(),at_:new List<int>(),hd:new List<int>(),form:0,rub:0,windage:0,m1:0,m2:0,m3:0,i1:0,i2:0,i3:0,d1:0,d2:0,d3:0,t1:0,t2:0,t3:0,fx:0,fy:0,fz:0,tx:0,ty:0,tz:0,vx:0,vy:0,vz:0,wx:0,wy:0,wz:0,air:0,ux:0,uy:0,uz:0};}
+export Wetside skin(){return new Wetside{p:new List<int>(),t:new List<int>(),at_:new List<int>(),hd:new List<int>(),form:0,rub:0,windage:0,m1:0,m2:0,m3:0,i1:0,i2:0,i3:0,d1:0,d2:0,d3:0,t1:0,t2:0,t3:0,fx:0,fy:0,fz:0,tx:0,ty:0,tz:0,vx:0,vy:0,vz:0,wx:0,wy:0,wz:0,air:0,ux:0,uy:0,uz:0};}
 // A box, by its half sizes.
-export Skin box_skin(int hx,int hy,int hz){Skin s=skin();for(int i=0;i<8;i+=1){int x=hx;int y=hy;int z=hz;if((i&1)==0){x=-hx;}if((i&2)==0){y=-hy;}if((i&4)==0){z=-hz;}int _c=s.corner_(x,y,z);}
+export Wetside box_skin(int hx,int hy,int hz){Wetside s=skin();for(int i=0;i<8;i+=1){int x=hx;int y=hy;int z=hz;if((i&1)==0){x=-hx;}if((i&2)==0){y=-hy;}if((i&4)==0){z=-hz;}int _c=s.corner_(x,y,z);}
     s.four(0,2,3,1);s.four(4,5,7,6);s.four(0,4,6,2);s.four(1,3,7,5);s.four(0,1,5,4);s.four(2,6,7,3);return s;}
 // A ball, of so many bands from pole to pole: a little small, as any flat-sided ball is; ask its volume.
-export Skin ball_skin(int r,int bands){Skin s=skin();int round=bands*2;for(int j=0;j<=bands;j+=1){int a=q_mul(HALF_TURN,qn(j,bands));int y=f_mul(r,q_to_f(q_cos(a)));int o=f_mul(r,q_to_f(q_sin(a)));for(int i=0;i<round;i+=1){int e=q_mul(2*HALF_TURN,qn(i,round));int _c=s.corner_(f_mul(o,q_to_f(q_cos(e))),y,f_mul(o,q_to_f(q_sin(e))));}}
+export Wetside ball_skin(int r,int bands){Wetside s=skin();int round=bands*2;for(int j=0;j<=bands;j+=1){int a=q_mul(HALF_TURN,qn(j,bands));int y=f_mul(r,q_to_f(q_cos(a)));int o=f_mul(r,q_to_f(q_sin(a)));for(int i=0;i<round;i+=1){int e=q_mul(2*HALF_TURN,qn(i,round));int _c=s.corner_(f_mul(o,q_to_f(q_cos(e))),y,f_mul(o,q_to_f(q_sin(e))));}}
     for(int j=0;j<bands;j+=1){for(int i=0;i<round;i+=1){int k=(i+1)%round;s.four(j*round+i,j*round+k,(j+1)*round+k,(j+1)*round+i);}}return s;}
