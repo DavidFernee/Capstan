@@ -164,7 +164,13 @@ Bushmaster, Hawkei, Boxer and Abrams, fully laden, each standing on its own spri
 
 ![Royal Terrace](images/royal-terrace.jpg)
 
-**The Victorian Heritage Register** has 2,431 entries, and six are drawn: the Royal Exhibition Building, the shot tower at Clifton Hill, the lighthouse at Cape Otway, La Trobe's Cottage, the Scots' Church and Royal Terrace. The last is an outline: no size of it was found published. Somebody can climb the 340 steps of the one tower and walk round the gallery of the other. [victoria/REGISTER.md](victoria/REGISTER.md) says what is done, how, and what it would take to do the rest.
+![Maryborough station](images/maryborough.jpg)
+
+![Its platform](images/maryborough-platform.jpg)
+
+![Up into the dome of the banking chamber](images/bank-dome.jpg)
+
+**The Victorian Heritage Register** has 2,431 entries, and eight are drawn: the Royal Exhibition Building, the shot tower at Clifton Hill, the lighthouse at Cape Otway, La Trobe's Cottage, the Scots' Church, the banking chamber of the Commercial Bank of Australia, Maryborough railway station and Royal Terrace. The last is an outline: no size of it was found published. Somebody can climb the 340 steps of the one tower and walk round the gallery of the other. [victoria/REGISTER.md](victoria/REGISTER.md) says what is done, how, and what it would take to do the rest.
 
 | Library | What it does |
 |---|---|
@@ -203,17 +209,19 @@ Ten times quicker to make ready and a tenth of the memory, for rays 12% slower. 
 
 | | Material | Result | Rests on |
 |---|---|---|---|
-| Shot tower, 1,151 tonnes | Brickwork in lime mortar | Pressed at its foot to 17% of what crushes it. A steady wind lifts its edge at 204 km/h, cracks the bond at 227, turns it over at 328 | Published, but a brick's density stands in for brickwork's |
+| Shot tower, 1,057 tonnes | Brickwork in lime mortar | Pressed at its foot to 15% of what crushes it. A steady wind lifts its edge at 196 km/h, cracks the bond at 219, turns it over at 315 | Its density is ASSUMED from brickwork in cement and lime |
 | Lighthouse, 392 tonnes | Sandstone (Berea), no bond counted | Pressed to 0.5%. Edge lifts at 485 km/h | Published, for another quarry's stone |
 | Minaret, 272 tonnes | Limestone (Salem), no bond counted | Pressed to 0.9%. Edge lifts at 222 km/h, turns over at 369, 9 m up | Published, for another quarry's stone |
 | Scots' Church, tower and spire, 732 tonnes | Sandstone (Berea), no bond counted | Pressed to 1.2%. The tip of the spire is the weak place: its edge lifts at 113 km/h, 61 m up, and it turns over at 197. The tip's stone is supposed 118 mm thick | Published, for another quarry's stone |
 | Royal Terrace, a window's lintel | Bluestone (Lara), wet | Breaks under a wall 48 m high; three storeys are 12.7 m | Published |
 | Governor's porch | Limestone (Salem) | Pushes outwards with 44 kN a foot; the last pier slides only if stone grips stone less than 0.13. It grips 0.67 | The grip is ASSUMED |
-| Gallery beams, 240 by 380 mm | Baltic pine, Oregon, red gum | Break under 20 to 23 kPa. A packed crowd, 5 kPa, sags them 23 to 30 mm | Published, for small clear pieces: a real beam bears less for its knots, and after ten years' load 60% (Wood Handbook) |
+| Gallery beams, 240 by 380 mm | Baltic pine, Oregon, red gum | Small clear pieces would break under 20 to 23 kPa. A real beam of Baltic pine, with a 40 mm knot and grain sloping 1 in 12, breaks under 11, and under 6 if the load stays ten years. A packed crowd is 5 kPa, and sags it 23 to 30 mm | Published, with the rules of ASTM D 245 and the Wood Handbook. The knot and the slope are supposed |
+| Maryborough's clock tower, 258 tonnes without its spire | Brickwork in cement and lime | Pressed to 2.3%. Edge lifts at 276 km/h | Published |
+| Maryborough's verandah, one hollow post | Cast iron | Breaks under 720 kN | Published; its size is supposed |
 
 Wind also takes the air's density and a round tower's share of its push from memory of handbooks. It is steady and as strong low down as high up; openings, stairs and swaying are left out.
 
-These are answers about the shapes drawn here, whose thicknesses are mostly supposed. **They say nothing about the safety of the real buildings.** Domes are drawn but not calculated. Mortar's stiffness, Barrabool stone, Hawthorn brick, clay tile and old concrete are not in the materials library yet.
+These are answers about the shapes drawn here, whose thicknesses are mostly supposed. **They say nothing about the safety of the real buildings.** Domes are cut into slices and no hoop is counted on (Heyman): the thinnest half round one comes out at 0.0428 of its radius, where he gives 0.042. One of the mosque's kind would need 326 mm of stone. Mortar's stiffness, Barrabool stone, Hawthorn brick, clay tile and old concrete are not in the materials library yet.
 
 ### Limits
 
@@ -285,8 +293,8 @@ One processor core, 1360 x 768, four samples where an edge passes. An Anzac, 46,
 | Vehicles: springs, tracks, size, standing on rough ground (`programs/land_checks.cap`) | 19 pass |
 | Aircraft and helicopters: standard atmosphere, curves, measuring, the shapes as drawn, rotors (`programs/air_checks.cap`) | 52 pass, including the length, span and height of all fifteen types, three helicopters, and NASA's hovering rotor (Caradonna and Tung, 1981). A spheroid's surface is measured to 1.5% and its volume to 0.7%. This check found the surface 19% too large before it was corrected |
 | Buildings: openings, sun, town, shared models, walking, rain (`programs/build_checks.cap`) | 47 pass. The sun is within 0.02 degrees of PyEphem at two places and dates |
-| The six Victorian buildings against their published sizes, walked and rained on (`programs/vic_checks.cap`) | 26 pass: every published size within 180 mm, no leaks, every room reached |
-| Structure against known answers (`programs/experiments.cap`) | 11 pass, against answers worked by hand |
+| The eight Victorian buildings against their published sizes, walked and rained on (`programs/vic_checks.cap`) | 35 pass: every published size within 180 mm, no leaks, every room reached |
+| Structure against known answers (`programs/experiments.cap`) | 12 pass, against answers worked by hand or published |
 | Programs the compiler must refuse (`refused/`) | 8 of 8, each for the reason given |
 
 Only the native x86-64 route was used. The C back end was not run against it, nothing is proved in HOL, and the repository's full suite was not run. None of this is connected to CI.

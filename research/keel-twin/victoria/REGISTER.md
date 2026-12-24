@@ -1,6 +1,6 @@
 # The Victorian Heritage Register
 
-**2,431 places and objects**, counted on 25 December 2026. Six are drawn, one of them only as an outline. David asked on 24 December 2026 for all the buildings on it.
+**2,431 places and objects**, counted on 25 December 2026. Eight are drawn, one of them only as an outline. David asked on 24 December 2026 for all the buildings on it.
 
 | Done | Register | Checked against | Supposed |
 |---|---|---|---|
@@ -10,6 +10,8 @@
 | La Trobe's Cottage, H1076 | [places/4729](https://vhd.heritagecouncil.vic.gov.au/places/4729) | Length and depth, the panels and their posts, sizes of the rooms | Where the dining room joins, pitch of the roof, which panels are windows, furniture. No verandah or chimney |
 | Scots' Church, Collins Street | [places/722](https://vhd.heritagecouncil.vic.gov.au/places/722) | Length, width, height of the spire; nave, aisles on basalt columns, transepts, apse, sloping floor, tower at front right | Every other height, how the width divides, windows, timbers, pews, organ. Tracery, carving, stained glass and vestries are missing |
 | Royal Terrace, Fitzroy, H0172, **outline** | [places/481](https://vhd.heritagecouncil.vic.gov.au/places/481) | Ten houses, three storeys, materials, verandah, parapet, end houses forward | Every size and every room. The rooms are invented on purpose: these are people's homes |
+| Commercial Bank of Australia, banking chamber and entrance, H0035 | [places/731](https://vhd.heritagecouncil.vic.gov.au/places/731) | Eight sides, 20 m across, dome 30 m up and its lantern 15 m more, arches that cross, barrel vault with iron gates | The curve of the dome, which arches cross, every storey's height, columns, colours, mosaic. The offices round it are left out |
+| Maryborough railway station, H1577 | Wikipedia for its number | Platform 328 m, verandah 101 m, 25 rooms, materials, Dutch gables, portico, tower with spire and cupola | The size and plan of the building, every height, where each gable stands, the verandah's posts and roof |
 
 ## What "done" means
 

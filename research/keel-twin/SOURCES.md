@@ -47,6 +47,9 @@ Read on 24 December 2026, through search extracts and page summaries, not each p
 | La Trobe's Cottage | Miles Lewis, *La Trobe's Cottage: a conservation analysis*, 1994, for the National Trust (latrobesociety.org.au), read through a page summary of its first quarter |
 | Scots' Church | Victorian Heritage Database, places/722 and 125246: 120 by 68 ft, spire 211 ft, stones, basalt aisle columns; places/64601: sloping floor, transepts, apse, spire at the front corner. Organ Historical Trust of Australia for the tower's side. Read through search extracts |
 | Royal Terrace | places/481, read through a page summary; Fitzroy Research for the walls that divide the verandah |
+| Banking chamber | Victorian Heritage Database, places/731, read through a page summary; National Trust B3331 for the dome of crossing arches |
+| Maryborough station | railtram.com.au: platform 328 m, verandah 101 m, 25 rooms, bluestone base, tiled floors. Culture Victoria: Dutch gables, Tuscan portico, bluestone steps, eight-sided spire with a cupola, clock of 1914. Read through search extracts |
+| Thinnest half round dome | Heyman (1967), 0.042 of the radius, as usually quoted; the paper was not read |
 | Strengths and weights | `research/keel-materials`, which gives the source of each |
 | Thinnest half-circular arch | Milankovitch (1907), 0.1075 of the radius, as usually quoted; the paper was not read |
 
