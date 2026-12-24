@@ -23,9 +23,13 @@ Two things are being built here: **libraries** that make each new twin quicker t
 | `twin/synthetic`, `twin/trial` | A ship that never sailed, whose true state is sealed. It is given only in exchange for an estimate, to mark it |
 | `yard/yard` | A ship described as a short list of parts: houses, bridges, masts, funnels, decks, cranes, numbers. The library lays the plating, both sides, windows, doors, rails and boot top |
 | `water/sea` | Open water for any vessel, by wind speed. #1219's sea carried from its C host and shaders into Capstan |
-| `render/scene`, `render/light` | A renderer on the processor: sun, sky from fourteen directions, shadow, reflection, sea and haze |
+| `yard/fittings` | Doors, ladders, louvres, lockers, hose stations, cable trays, liferafts, aerials, bitts, scuppers, draught marks and the ensign, put on every ship without asking |
+| `yard/crew` | #1219's people aboard, posed by its own bones; spray thrown from the bow; pitch and heel |
+| `render/tree`, `render/path` | **The reference renderer.** Follows light as it bounces: sun, sky, plate to plate, ship to sea and back |
+| `render/heaven` | #1219's atmosphere and lit clouds, carried from its shaders into Capstan |
+| `render/scene`, `render/light` | The quick renderer: two to three seconds a picture, for sheets and previews |
 
-**A new ship** needs one entry in `navy/fleet.cap` (published figures, each with its source) and one in `navy/ships.cap`: 410 to 940 characters a class. HMAS *Castlemaine* in #1219, modelled by hand and in more detail, took 16,763. The hull that is drawn is the hull that is calculated.
+**A new ship** needs one entry in `navy/fleet.cap` (published figures, each with its source) and one in `navy/ships.cap`: about 400 to 1,000 characters a class. HMAS *Castlemaine* in #1219, modelled by hand and in more detail, took 16,763. The hull that is drawn is the hull that is calculated.
 
 ## What the models say
 
@@ -59,18 +63,25 @@ A synthetic ship sends a report every ten minutes for 180 days. Some are lost, l
 
 It reads about two points low, because the hull is already fouling in the week taken as its baseline. That is inside the stated doubt but it is a bias. The first version was worse: 4.5 points low and sure of itself, with the truth inside its band on 4 days in 174.
 
-## Speed and quality of drawing
+## Pictures
 
-![Anzac class at 16 knots](images/anzac.jpg)
+![An Anzac class frigate off the bow](images/anzac-bow.jpg)
 
-One processor core, 1360 x 768, four samples where an edge passes. Built and lit from nothing, then drawn:
+![Closer in](images/anzac-close.jpg)
 
-| | Build and weld | Light, sky and sea tables | Picture |
-|---|---|---|---|
-| Anzac, first version | 58 ms | 138 ms | 3,987 ms |
-| Anzac, now | 61 ms | 464 to 481 ms | 2,083 to 2,650 ms |
+![Hobart, from the same library and the same view](images/hobart-bow.jpg)
 
-The tables are made once for a ship and a wind, then serve every picture. This is for stills and reference pictures, not live display. The first version had neither #1219's sea nor a bow wave.
+These are calculated by following light, 80 samples a pixel. Nothing is painted in afterwards, and no photograph or texture is used.
+
+**From #1219, carried from C and GLSL into Capstan:** the wave spectrum, water colour, wake, atmosphere, clouds, painted steel with its plates, rust and weed line, and the film response. Its people and meshes were Capstan already. **New here:** the ray tree, the tracing, a sea with height that hides and is hidden, the fittings, the spray.
+
+**Not yet photographs.** What still gives them away: upperworks simpler than any real ship's; foam too even and too white; spray too thin; no smoke, birds or wear on edges; glass with nothing behind it; crew faces and hands welded coarse for distance. Only the Anzac and Hobart classes have had boat bays, bulwarks and hangar doors described. Canberra is bare by comparison and has no crew on her bridge. The whitecap, peaked-crest and bow-wave shapes are made to look right and are not calculated from the hull.
+
+A picture of 1360 x 768 at 80 samples takes about four to eight minutes on two cores, in eight strips. Rays go at about 1.5 million a second on one core against 21,000 triangles.
+
+## The quick renderer
+
+One processor core, 1360 x 768, four samples where an edge passes. An Anzac, 46,034 triangles with her fittings: 0.12 s to build and weld, 0.53 s for the tables of light, sky and sea, 2.3 s for the picture. The tables are made once for a ship and a wind, then serve every picture.
 
 ## Checks
 
@@ -80,7 +91,7 @@ The tables are made once for a ship and a wind, then serve every picture. This i
 |---|---|
 | Holtrop and Mennen's published example (1982) | Total resistance 1,793.4 kN against 1,793.3; every part within the paper's rounding or 0.1% |
 | Numbers, units, fleet, reports, trials (`programs/checks.cap`) | 43 pass |
-| Visibility, sea and yard (`programs/draw_checks.cap`) | 24 pass. Mean square slope of the sea is 5 to 22% above Cox and Munk's measurements at 5, 7.5 and 10 m/s |
+| Visibility, sea, yard, rays and air (`programs/draw_checks.cap`) | 29 pass. The ray tree and the rasteriser, which share no code, differ on 129 of about 53,000 samples. The bow wave has no step above 60 mm in 50; before it was corrected this check found 620. Mean square slope of the sea is 5 to 22% above Cox and Munk's measurements at 5, 7.5 and 10 m/s |
 | Programs the compiler must refuse (`refused/`) | 8 of 8, each for the reason given |
 
 Only the native x86-64 route was used. The C back end was not run against it, nothing is proved in HOL, and the repository's full suite was not run. None of this is connected to CI.
@@ -89,8 +100,8 @@ Only the native x86-64 route was used. The C back end was not run against it, no
 
 - Upperworks are laid out by eye from general knowledge and are not surveyed. Masts, funnels and the Hobart radar tower are the roughest.
 - Hull lines between the published figures belong to a family of curves, not to the ships.
-- The sea is flat in outline: it has slope and roughness, but nothing rises and falls, and ships do not pitch or roll.
-- Bow waves are plain strips. The ensign lacks the Union Flag's crosses and the stars.
+- In the quick renderer the sea is flat and bow waves are plain strips. In the reference renderer the ship's pitch and heel are set by hand, not by the waves.
+- The tracer has no test that it conserves light.
 - `MAX_FRAME_LINES` is repeated in `programs/sheets.cap` because Shroud's text cannot be used without its layout.
 
 What comes next, and how far there is to go, is in [PROGRAMME.md](PROGRAMME.md).

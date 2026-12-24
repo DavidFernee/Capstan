@@ -8,7 +8,7 @@ cd "$(dirname "$0")/../.."; N=research/keel-twin; mkdir -p "$N/build"
 . "$N/sources.sh"
 make_() { out=$1; shift; build/capstanc-native native --strict --release --root . --rt lib/native/rt.cap -o "$N/build/$out" "$@"; chmod 700 "$N/build/$out"; }
 make_ checks $TRIAL "$N/programs/checks.cap"; make_ draw_checks $DRAWING "$N/programs/draw_checks.cap"; make_ fleet $SCIENCE "$N/programs/fleet_report.cap"
-make_ voyage $TRIAL "$N/programs/voyage_report.cap"; make_ pictures $DRAWING "$N/programs/pictures.cap"; make_ sheets $SHEETS "$N/programs/sheets.cap"
+make_ voyage $TRIAL "$N/programs/voyage_report.cap"; make_ pictures $DRAWING "$N/programs/pictures.cap"; make_ photo $DRAWING "$N/programs/photo.cap"; make_ sheets $SHEETS "$N/programs/sheets.cap"
 "$N/build/checks"; "$N/build/draw_checks"
 bad=0
 for f in "$N"/refused/*.cap; do

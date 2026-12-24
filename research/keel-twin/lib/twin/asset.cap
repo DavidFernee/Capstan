@@ -7,7 +7,7 @@
 export const string MODEL="displacement-hull/1 (Holtrop 1984, fitted form)";
 
 export struct Model {
-    string name;Form form;Hydro water;Body body;Tow tow;bool as_printed;string draught_from;int spread;int block;bool guessed_length;int coefficient;List<string> notes;
+    string name;Form form;Hydro water;Immersed body;Tow tow;bool as_printed;string draught_from;int spread;int block;bool guessed_length;int coefficient;List<string> notes;
     Simulated<Force> resistance(Speed v){return simulated(force_of(drag(self.tow,v)),MODEL,within(self.body,v),Scenario.None);}
     int effective_w(Speed v){return force_of(drag(self.tow,v)).at_speed(v).as_watts();}
     Simulated<Power> shaft(Speed v){return simulated(watts(self.effective_w(v)*1000/self.coefficient),MODEL,within(self.body,v),Scenario.None);}
@@ -32,7 +32,7 @@ export Modelled model_of_class(Class_ c){
     int mid=(c.kind.low+c.kind.high)/2;Length t=millimetres(q_to(q_div(vol,q_mul(box_,qn(mid,1000))),1000));int spread=(c.kind.high-c.kind.low)*500/mid;
     match(form_for(l,b,t,m,c.kind)){case Hull(f,cb){return Modelled.Good(finish_(c,f,cb,false,$"from the middle of the block coefficients usual for the type, give or take {spread/10}%",spread,guessed,notes));}case No_such_hull(cb,why){return Modelled.Refused($"block {cb}: "+why);}}
 }
-Model finish_(Class_ c,Form f,int block,bool printed,string from,int spread,bool guessed,List<string> notes){Hydro h=hydrostatics(f);Body b=body_of(f,h);return new Model{name:c.short_,form:f,water:h,body:b,tow:tow(b,H1984,sea_water()),as_printed:printed,draught_from:from,spread:spread,block:block,guessed_length:guessed,coefficient:THRUST,notes:notes};}
+Model finish_(Class_ c,Form f,int block,bool printed,string from,int spread,bool guessed,List<string> notes){Hydro h=hydrostatics(f);Immersed b=immersed_of(f,h);return new Model{name:c.short_,form:f,water:h,body:b,tow:tow(b,H1984,sea_water()),as_printed:printed,draught_from:from,spread:spread,block:block,guessed_length:guessed,coefficient:THRUST,notes:notes};}
 export string show_3(int permille){string s=$"{permille%1000}";while(s.len()<3){s="0"+s;}return $"{permille/1000}."+s;}
 export string show_2(int hundredths){string s=$"{hundredths%100}";if(s.len()<2){s="0"+s;}return $"{hundredths/100}."+s;}
 export string show_m(Length l){return show_2((l.as_mm()+5)/10)+" m";}

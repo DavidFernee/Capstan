@@ -4,23 +4,23 @@
 // written here from the formulas. The 1982 paper works one ship right through; programs/checks.cap holds this file to it.
 // The method is an average of 334 models. It is good for the shapes it was made from, and says so: see within().
 export const int HM1982=1982;export const int H1984=1984;
-export struct Body {                              // metres, square and cubic metres, fixed-point
+export struct Immersed {                              // metres, square and cubic metres, fixed-point
     int l;int b;int t;int volume;int lcb;int cm;int cwp;int wetted;int transom;int bulb;int bulb_up;int appendages;int form2;int stern;
     int cb(){return q_div(self.volume,q_mul3(self.l,self.b,self.t));}
     int cp(){return q_div(self.cb(),self.cm);}
 }
-export Body body_of(Form f,Hydro h){return new Body{l:f.l.real_m(),b:f.b.real_m(),t:f.t.real_m(),volume:h.volume,lcb:h.lcb,cm:h.cm,cwp:h.cwp,wetted:h.wetted,transom:h.transom,bulb:0,bulb_up:0,appendages:h.wetted*4/100,form2:qn(28,10),stern:0};}
+export Immersed immersed_of(Form f,Hydro h){return new Immersed{l:f.l.real_m(),b:f.b.real_m(),t:f.t.real_m(),volume:h.volume,lcb:h.lcb,cm:h.cm,cwp:h.cwp,wetted:h.wetted,transom:h.transom,bulb:0,bulb_up:0,appendages:h.wetted*4/100,form2:qn(28,10),stern:0};}
 export struct Drag { int froude;int friction;int form1;int viscous;int appendage;int wave;int bulb;int transom;int allowance;int total; }   // kilonewtons, fixed-point
 const int GRAVITY=2633351823;                     // 9.81
 // Holtrop's own estimate of the wetted surface, m2: a check on the surface measured from the form.
-export int wetted_guess(Body h){return q_mul(q_mul3(h.l,2*h.t+h.b,q_sqrt(h.cm)),qn(453,1000)+q_mul(qn(4425,10000),h.cb())-q_mul(qn(2862,10000),h.cm)-q_mul(qn(3467,1000000),q_div(h.b,h.t))+q_mul(qn(3696,10000),h.cwp))+q_div(q_mul(qn(238,100),h.bulb),h.cb());}
-export int run_length(Body h){int cp=h.cp();return q_mul(h.l,Q_ONE-cp+q_div(q_mul3(qn(6,100),cp,h.lcb),4*cp-Q_ONE));}
-int entrance(Body h){
+export int wetted_guess(Immersed h){return q_mul(q_mul3(h.l,2*h.t+h.b,q_sqrt(h.cm)),qn(453,1000)+q_mul(qn(4425,10000),h.cb())-q_mul(qn(2862,10000),h.cm)-q_mul(qn(3467,1000000),q_div(h.b,h.t))+q_mul(qn(3696,10000),h.cwp))+q_div(q_mul(qn(238,100),h.bulb),h.cb());}
+export int run_length(Immersed h){int cp=h.cp();return q_mul(h.l,Q_ONE-cp+q_div(q_mul3(qn(6,100),cp,h.lcb),4*cp-Q_ONE));}
+int entrance(Immersed h){
     int cp=h.cp();int e=q_mul(qn(80856,100000),q_ln(q_div(h.l,h.b)))+q_mul(qn(30484,100000),q_ln(Q_ONE-h.cwp))+q_mul(qn(6367,10000),q_ln(Q_ONE-cp-q_mul(qn(225,10000),h.lcb)))
         +q_mul(qn(34574,100000),q_ln(q_div(run_length(h),h.b)))+q_mul(qn(16302,100000),q_ln(q_int(100))+q_ln(h.volume)-3*q_ln(h.l));
     return Q_ONE+q_mul(q_int(89),q_exp(-q_exp(e)));
 }
-export int hull_factor(Body h,int by){
+export int hull_factor(Immersed h,int by){
     int cp=h.cp();int lr=run_length(h);
     if(by==HM1982){int c12=q_pow(q_div(h.t,h.l),qn(2228446,10000000));int c13=Q_ONE+q_mul(qn(3,1000),h.stern);
             int e=q_mul(qn(92497,100000),q_ln(q_div(h.b,lr)))-q_mul(qn(521448,1000000),q_ln(qn(95,100)-cp))+q_mul(qn(6906,10000),q_ln(Q_ONE-cp+q_mul(qn(225,10000),h.lcb)));
@@ -30,7 +30,7 @@ export int hull_factor(Body h,int by){
             return qn(93,100)+q_mul(q_mul(qn(487118,1000000),c14),q_exp(e));
 }
 export struct Waves { int c1;int c17;int c2;int c5;int m1;int m3;int m4;int m2;int lambda;int weight; }
-Waves waves(Body h,int c3){
+Waves waves(Immersed h,int c3){
     int cp=h.cp();int bl=q_div(h.b,h.l);int lb=q_div(h.l,h.b);int c7=bl;if(bl<qn(11,100)){c7=q_mul(qn(229577,1000000),q_pow(bl,qn(33333,100000)));}else if(bl>qn(25,100)){c7=qn(1,2)-lb/16;}
     int lv=3*q_ln(h.l)-q_ln(h.volume);      // ln(L^3/V)
     int c15=qn(-169385,100000);if(lv>q_ln(qn(172691,100))){c15=0;}else if(lv>=q_ln(q_int(512))){c15=qn(-169385,100000)+q_div(q_exp(lv/3)-q_int(8),qn(236,100));}
@@ -50,14 +50,14 @@ int wave_part(Waves w,int fn,bool fast,int by){
     int e=w.c2+q_mul(mm,beat);if(fast){e+=w.c17+q_mul(w.m3,power);}else{e+=w.c1+q_mul(w.m1,power);}
     if(e<q_int(-18)){return 0;}return q_mul(w.c5,q_exp(e));
 }
-export struct Tow { Body h;int by;Waves w;int factor;int c3;int c4;Water sea; }
-export Tow tow(Body h,int by,Water sea){
+export struct Tow { Immersed h;int by;Waves w;int factor;int c3;int c4;Water sea; }
+export Tow tow(Immersed h,int by,Water sea){
     int c3=0;if(h.bulb>0){int root=q_sqrt(h.bulb);c3=q_div(q_mul3(qn(56,100),h.bulb,root),q_mul(q_mul(h.b,h.t),q_mul(qn(31,100),root)+h.t-h.bulb_up));}
     int c4=q_min(q_div(h.t,h.l),qn(4,100));
     return new Tow{h:h,by:by,w:waves(h,c3),factor:hull_factor(h,by),c3:c3,c4:c4,sea:sea};
 }
 export Drag drag(Tow q,Speed v){
-    Body h=q.h;int u=v.real_ms();if(u<qn(1,10)){return new Drag{froude:0,friction:0,form1:q.factor,viscous:0,appendage:0,wave:0,bulb:0,transom:0,allowance:0,total:0};}
+    Immersed h=q.h;int u=v.real_ms();if(u<qn(1,10)){return new Drag{froude:0,friction:0,form1:q.factor,viscous:0,appendage:0,wave:0,bulb:0,transom:0,allowance:0,total:0};}
     int fn=q_div(u,q_sqrt(q_mul(GRAVITY,h.l)));int half=q_mul(u,u)*q.sea.grams_per_litre()/2/1000;       // dynamic pressure, kPa
     int ten=q_ln(q_int(10));int logr=q_div(q_ln(u)+q_ln(h.l)-q_ln(qn(q.sea.picoviscosity(),10000)),ten)+q_int(6);   // log10 of the Reynolds number
     int lg=logr-2*Q_ONE;int cf=q_div(q_div(qn(75,1000),lg),lg);int one=q_mul3(half,cf,h.wetted);int visc=q_mul(one,q.factor);
@@ -76,7 +76,7 @@ export Drag drag(Tow q,Speed v){
 }
 export Force force_of(Drag d){return newtons(q_to(d.total,1000));}
 // The published limits of the method, and the speed at which the ship leaves them.
-export Fitness within(Body h,Speed v){
+export Fitness within(Immersed h,Speed v){
     int cp=h.cp();int lb=q_div(h.l,h.b);int bt=q_div(h.b,h.t);int fn=q_div(v.real_ms(),q_sqrt(q_mul(GRAVITY,h.l)));
     if(cp<qn(55,100)||cp>qn(85,100)){return Fitness.Outside("prismatic coefficient outside 0.55 to 0.85");}
     if(lb<qn(39,10)||lb>qn(95,10)){return Fitness.Outside("length over beam outside 3.9 to 9.5");}

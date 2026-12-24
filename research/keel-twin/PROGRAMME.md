@@ -7,6 +7,7 @@ There is a long way to go. This says how far, in the order the work depends on. 
 | Stage | What it adds | Done when |
 |---|---|---|
 | **T0** Foundations (here) | Quantities, evidence, hull form, resistance, telemetry, one estimator, yard, sea, renderer | Checks in the README pass |
+| **P** Pictures (begun) | Photorealism: truer upperworks from drawings and photographs David may use, foam and spray that follow the hull, people close to, denoising | People shown a trace and a photograph cannot reliably tell which is which |
 | **T1** Propulsion | Propeller curves, gears, engines and fuel maps, so shaft speed, power and fuel are three measurements and not one | A published engine and propeller example is reproduced; speed errors for Arafura and Huon are explained |
 | **T2** Motion | Six degrees of freedom in the waves of `water/sea`; the ship heaves, pitches and rolls in the picture | A published seakeeping benchmark is reproduced, and the drawn motion is the calculated one |
 | **T3** Handling | Turning, stopping, wind and shallow water; #1219's lines, fenders and berthing carried to any ship | A published manoeuvring benchmark is reproduced |
@@ -17,7 +18,7 @@ There is a long way to go. This says how far, in the order the work depends on. 
 
 ## Libraries first
 
-Every stage should leave the next ship cheaper. Measures to keep: characters to describe a ship (now 410 to 940), published figures needed, seconds to a picture, and how much of a new ship needed new library code. When a ship needs something the yard has no word for, the word goes into the yard.
+Every stage should leave the next ship cheaper. Measures to keep: characters to describe a ship (now about 400 to 1,000), published figures needed, seconds to a picture, and how much of a new ship needed new library code. When a ship needs something the yard has no word for, the word goes into the yard.
 
 ## Beyond the Navy
 

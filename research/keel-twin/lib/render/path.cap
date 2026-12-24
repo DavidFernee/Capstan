@@ -21,17 +21,19 @@ export struct Eye {
     void face(int x,int y,int z){int l=m_max(self.root.of(x*x+y*y+z*z),1);self.nx=x*16384/l;self.ny=y*16384/l;self.nz=z*16384/l;}
     // Height of the sea, mm, with the wave she makes.
     int height(int x,int z){Sea w=self.sea;int h=0;for(int c=0;c<3;c+=1){int l=w.across[c];int u=x%l;if(u<0){u+=l;}int v=z%l;if(v<0){v+=l;}int a=u*65536/l;int b=v*65536/l;List<int> t=w.fold_[c];int i=a>>8;int j=b>>8;if(c>1){h+=(t[j*256+i]&1048575)-524288;}else{a=a&255;b=b&255;int i2=(i+1)&255;int j2=(j+1)&255;h+=(((t[j*256+i]&1048575)*(256-a)+(t[j*256+i2]&1048575)*a)*(256-b)+((t[j2*256+i]&1048575)*(256-a)+(t[j2*256+i2]&1048575)*a)*b)/65536-524288;}}
-        return h/10+self.made(x,z);}
+        h=h/10;return peaked_(h)+self.made(x,z);}
+    // Real crests are sharper than troughs: heights are drawn up above the mean and flattened below it, and slopes with them.
+    int peak_slope(int h){return m_clamp(1000+h*2*1000/1700,380,2300);}
     // The ship's own waves: heaped at the stem, hollow along her side, running out in two arms, with rough foam standing on them.
     int made(int x,int z){int half=self.half;if(self.speed<800||x< -half-9000||x>half*5){return 0;}int side=m_abs(z);if(side>half*2){return 0;}int b=x*1000/half;int ab=m_abs(b);int body=0;if(ab<1000){int p=1000;int m=5;if(b>0){m=12;}for(int i=0;i<m;i+=1){p=p*ab/1000;}body=self.beam*(1000-p)/1000;}
-        int o=m_max(side-body,0);if(b< -1000){o+=(-1000-b)*half/500;}int a=self.bow_high;Sea w=self.sea;int d=(x+half*93/100)/80;int up=w.e_(d*d/half*70)*w.e_(o/3)/1000;int hollow=0;if(ab<900){hollow=w.e_(o/6)*(900-ab)/900;}
-        int arm=(side-self.beam*4/10-(x+half)*33/100);int aa=arm/60;int run=(x+half)*1000/half;int crest=0;if(run>0&&m_abs(arm)<9000){crest=w.e_(aa*aa/6)*w.e_(run*9/10)/1000;}
-        int h=a*(up*10-hollow*2+crest*5)/10000;if(up>60||crest>200){h+=(w.lumps(x*3/2,z*2,2600)-480)*a/1000*m_max(up,crest)/1500;}return h;}
+        int o=m_max(side-body,0);if(x< -half){o+=(-half-x)*2;}int a=self.bow_high;Sea w=self.sea;int d=(x+half*93/100)/80;int up=w.e_(d*d*70/half)*w.e_(o/3)/1000;int hollow=0;if(ab<900){hollow=w.e_(o/6)*(900-ab)/900;}
+        int arm=(side-self.beam*4/10-(x+half)*33/100);int run=(x+half)*1000/half;int crest=0;if(run>0&&m_abs(arm)<9000){crest=w.e_(arm/20*(arm/20)/54)*w.e_(run*9/10)/1000*m_min(run*7,1000)/1000;}
+        int h=a*(up*10-hollow*2+crest*5)/10000;int rough=m_max(m_max(up,crest)-60,0);if(rough>0){h+=(w.lumps(x*3/2,z*2,2600)-480)*a/1000*rough/1400;}return h;}
     // First place a ray meets the sea nearer than far, or -1.
     int meet_sea(int ox,int oy,int oz,int dx,int dy,int dz,int far){
-        int top=1500+self.bow_high;if(dy>=0){return -1;}int t0=0;if(oy>top){t0=(oy-top)*EYE/(-dy);}int t1=(oy+1500)*EYE/(-dy);if(t0>=far){return -1;}
+        int top=2600+self.bow_high*3/2;if(dy>=0){return -1;}int t0=0;if(oy>top){t0=(oy-top)*EYE/(-dy);}int t1=(oy+1700)*EYE/(-dy);if(t0>=far){return -1;}
         if(t0>1500000){int t=oy*EYE/(-dy);if(t<far&&t<90000000){return t;}return -1;}
-        int n=m_clamp((t1-t0)/1800,6,26);int last=t0;int step=(t1-t0)/n;for(int i=1;i<=n;i+=1){int t=t0+step*i;int y=oy+dy*t/EYE;if(y<self.height(ox+dx*t/EYE,oz+dz*t/EYE)){int a=last;int b=t;for(int k=0;k<6;k+=1){int m=(a+b)/2;if(oy+dy*m/EYE<self.height(ox+dx*m/EYE,oz+dz*m/EYE)){b=m;}else{a=m;}}if(b<far){return b;}return -1;}last=t;if(t>far){return -1;}}
+        int n=m_clamp((t1-t0)/1700,8,40);int last=t0;int step=(t1-t0)/n;for(int i=1;i<=n;i+=1){int t=t0+step*i;int y=oy+dy*t/EYE;if(y<self.height(ox+dx*t/EYE,oz+dz*t/EYE)){int a=last;int b=t;for(int k=0;k<6;k+=1){int m=(a+b)/2;if(oy+dy*m/EYE<self.height(ox+dx*m/EYE,oz+dz*m/EYE)){b=m;}else{a=m;}}if(b<far){return b;}return -1;}last=t;if(t>far){return -1;}}
         return -1;
     }
     int fall(int x,int z,int size){return self.sea.lumps(x,z,size);}
@@ -57,14 +59,14 @@ export struct Eye {
     }
     // The sea's surface at a place: tilted by the waves too fine for this distance, by chance, so that their glitter averages true.
     void water(int x,int z,int foot,int dx,int dy,int dz){
-        Sea w=self.sea;w.look(x,z,foot);int gust=700+w.lumps(x,z,48000)*6/10;int sx=w.sx*(400+gust*6/10)/1000;int sz=w.sz*(400+gust*6/10)/1000;int lost=w.lost*gust/1000+300;
+        Sea w=self.sea;w.look(x,z,foot);int gust=700+w.lumps(x,z,48000)*6/10;int sx=w.sx*(400+gust*6/10)/1000;int sz=w.sz*(400+gust*6/10)/1000;int lost=w.lost*gust/1000+300;int keen=self.peak_slope(w.high/10);sx=sx*keen/1000;sz=sz*keen/1000;
         if(self.speed>800&&m_abs(x)<self.half*2&&m_abs(z)<self.half){int h=self.made(x,z);if(h!=0){sx+=(self.made(x+160,z)-h)*16384/160;sz+=(self.made(x,z+160)-h)*16384/160;}}
         int s=self.root.of(lost*32);int u=self.gauss[self.chance()>>6];int a=self.chance()>>4;sx+=s*u/16384*self.co(a)/16384;sz+=s*u/16384*self.co(a-1024)/16384;self.face(-sx,16384,-sz);
         int nv=-(self.nx*dx+self.ny*dy+self.nz*dz)/16384;if(nv<250){self.face(self.nx-dx*(250-nv)/16384,self.ny-dy*(250-nv)/16384,self.nz-dz*(250-nv)/16384);}
     }
     // White water: how much of this spot is covered, by the wake, breaking crests and the lace they leave.
-    int froth(int x,int z,int foot){Sea w=self.sea;int c=w.wake(x,z,self.half,self.beam,self.speed);if(foot<2500){c=m_max(c,w.caps(x,z));}if(self.bow_high>0){int h=self.made(x,z);if(h>self.bow_high*30/100){c=m_max(c,m_min((h*1000/self.bow_high-300)*2,940));}}if(c<20){return 0;}
-        if(foot>700){return c*7/10;}int a=self.web[((z*256/2900)&255)*256+((x*256/2900)&255)];int b=self.web[((z*256/870)&255)*256+((x*256/870)&255)];int l=(a*6+b*4)/10+(w.lumps(x,z,800)-480)/3;return (1000-ramp_(c*12/10-260,c*12/10+90,l))*m_min(c*3,1000)/1000;}
+    int froth(int x,int z,int foot){Sea w=self.sea;int c=w.wake(x,z,self.half,self.beam,self.speed);if(foot<2500){c=m_max(c,w.caps(x,z));}if(self.bow_high>0){int h=self.made(x,z);if(h>self.bow_high*30/100){c=m_max(c,m_min((h*1000/self.bow_high-300)*2,940));}}if(w.wind>650&&foot<2500){w.look(x,z,foot);int top=1500-w.wind*85/100;int rise=ramp_(top,top+520,w.high/10);if(rise>0){int torn=ramp_(430,640,w.lumps(x,z*2,3400));c=m_max(c,rise*torn/1000*85/100);}}if(c<20){return 0;}
+        if(foot>700){return c*7/10;}int a=self.web[(((z+w.lumps(x,z,2100))*256/1700)&255)*256+(((x+w.lumps(z,x,2100))*256/1700)&255)];int b=self.web[((z*256/520)&255)*256+((x*256/520)&255)];int l=(a*4+b*4)/10+w.lumps(x,z,600)*3/10;return (1000-ramp_(c*12/10-260,c*12/10+90,l))*m_min(c*3,1000)/1000;}
     // Follow one ray to its end and add up the light it brings.
     void follow(int ox,int oy,int oz,int dx,int dy,int dz,int focal){
         int tr=4096;int tg=4096;int tb=4096;self.r=0;self.g=0;self.b=0;P3 sun=self.sky.sun;bool first=true;
@@ -123,6 +125,7 @@ export struct Eye {
     }
     int tone(int v,int grain){return m_clamp((self.film[m_clamp(self.root.of(m_max(v,0)*512),0,4095)]*16+grain*10/512+8)/16,0,255);}
 }
+int peaked_(int h){if(h>0){return h+h*h/1700;}return h+m_min(h*h/2600,-h/2);}
 int this_(int a,int b){return dice(a*3+b,29);}
 export Eye eye(Scene s,Form f,int speed,Heaven sky,Sea sea){
     List<int> lin=new List<int>();for(int i=0;i<256;i+=1){int c=qn(i,255);int v=0;if(i<11){v=q_div(c,qn(1292,100));}else{v=q_pow(q_div(c+qn(55,1000),qn(1055,1000)),qn(24,10));}lin.push(q_to(v,4096));}
