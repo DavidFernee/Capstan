@@ -100,7 +100,7 @@ The last two numbers are a band and how many bands, so that a picture can be sha
 
 ## Checked
 
-- Forty-six tests in Capstan (`tests/library.cap`): arithmetic, absorption and scattering against the published figures, shapes, hairs, the age rule, the shirt covering everything below its neck, the skin record, the circulation, finding a made-up head again from marks, the skeleton's bones and symmetry, the joints' ranges, the body map's placing of every site on both sides, the mark that never shrinks out of sight, the width and pigment of a patch, and the heart's volumes and arteries, and the whole body at rest, holding its breath, in thin air, after a meal, after losing blood, after drinking, in heat, cold and work; and that every part has its own name and lies where it belongs.
+- Fifty-two tests in Capstan (`tests/library.cap`): arithmetic, absorption and scattering against the published figures, shapes, hairs, the age rule, the shirt covering everything below its neck, the skin record, the circulation, finding a made-up head again from marks, the skeleton's bones and symmetry, the joints' ranges, the body map's placing of every site on both sides, the mark that never shrinks out of sight, the width and pigment of a patch, and the heart's volumes and arteries, and the whole body at rest, holding its breath, in thin air, after a meal, after losing blood, after drinking, in heat, cold and work; and that every part has its own name and lies where it belongs.
 - At rest the body settles at 93 mmHg of oxygen and 39 of carbon dioxide, 13 breaths a minute of 480 ml, glucose at 5.0 mmol/l, a core of 36.8 °C and a skin of 31.9 °C; 75 g of sugar peaks at 9.3 mmol/l after half an hour and is back under 5 by two hours; at 500 W of work the core reaches 37.5 °C with the skin at 36.5 and 260 g of sweat an hour. The circulation settles at 111/74 mmHg, 68 beats and 5.3 litres a minute, inside the ordinary ranges the test sets. After losing 900 ml it settles at 86/71 and 109 beats. Its strengths were chosen to give a normal rest, so that is not evidence that it is right about anything else.
 - Blood is neither made nor lost, to the last bit.
 - The C-free native build and the C build draw the same picture to the byte.
@@ -115,6 +115,16 @@ the forehead stands up instead of sloping. The face carries the fine relief work
 skin, which is what the medical work gives back to the portrait.
 
 ![the muscles of the face on the skull](face.jpg)
+
+![at rest, smiling, speaking, surprised](faces.jpg)
+
+What those muscles do to the skin is in `lib/human/expression.cap`: seven numbers, each named for the muscle that makes
+it — the brow (frontalis up, corrugator and procerus down), the squint (orbicularis oculi), the smile (zygomaticus
+major), the frown (depressor anguli oris), the purse (orbicularis oris), the sneer (levator labii superioris) and the
+jaw. `head_moved(measurements, features, expression)` draws the face doing them, and `portrait smiling|speaking|wincing|
+surprised` are four faces made of those same seven numbers. An open jaw cuts a hole between the lips rather than drawing
+a longer line. Nothing here is a feeling: a smile is the corner of the mouth drawn up and out, which is what that muscle
+does, and whether a face means it is not a thing this library knows.
 
 The muscles of the face are in the atlas with the rest of the muscular system: frontalis, the two rings of the eyes and
 the mouth, corrugator, procerus, nasalis, the levator of the upper lip, both zygomatics, risorius, buccinator, the
@@ -145,7 +155,7 @@ looked at closely wants a few hundred. A denoiser would be the way to make a qui
 
 ## Next
 
-1. The face: lids that sit on the eye, ears worth the name, a mouth that opens. The facial muscles shape nothing yet — they are drawn in the atlas but the portrait's face is still sculpted by hand, not laid over them.
+1. The face: lids that fold rather than a shell over the eye, teeth and a tongue in the opened mouth, a softer hairline. The expressions move the places the lumps are laid; they do not pull on the muscle solids in the atlas, which is what would let a face be driven from the muscles themselves.
 2. The heart's valves, and the receiving chambers beating. Bones checked against published measurements, and moved at their joints.
 3. The organs moving: lungs that fill, a gut that works, joints that bend.
 4. The other systems, one folder each. The reproductive system waits for David's decision on how it is to be shown.

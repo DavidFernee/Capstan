@@ -179,3 +179,49 @@ test "a spot on an arm or a leg must say which one" {
     if(let s=spotted(1,BodySite.Thigh,BodySide.Left,500,500)){assert(side_named(s.side_of())=="left");}else{assert(false);}
     if(let s=spotted(1,BodySite.Chest,BodySide.Middle,500,500)){assert(site_named(s.where_())=="chest");}else{assert(false);}
 }
+// What the muscles of the face do to its skin. Distances are to the surface: less means further inside the flesh.
+int at_face(Solid h,int x,int y,int z){return plain_distance(h.lumps,x*MM/10,y*MM/10,z*MM/10);}
+test "a face at rest is the face that is drawn when nothing is asked of it" {
+    Solid a=head_skin(usual_head(),usual_features());Solid b=head_moved(usual_head(),usual_features(),rest_());
+    assert(a.lumps.len()==b.lumps.len());int same=0;
+    for(int i=0;i<a.lumps.len();i+=1){if(a.lumps[i]==b.lumps[i]){same+=1;}}
+    assert(same==a.lumps.len());
+}
+// Lumps are laid in the same order whatever the face is doing, so the same lump can be followed from one face to another.
+// A lump's place is where it starts and, for a tube, where it ends: the corner of the mouth is the far end of a tube,
+// so a face that moves only the corners moves no lump's start at all.
+int ends_(Solid s,int o,int k){int v=s.lumps[o+3+k];if(s.lumps[o+1]==1){v+=s.lumps[o+6+k];}return v;}
+int risen(Solid a,Solid b){int n=0;for(int o=0;o<a.lumps.len();o+=STEP){if(b.lumps[o+4]>a.lumps[o+4]||ends_(b,o,1)>ends_(a,o,1)){n+=1;}}return n;}
+int fallen(Solid a,Solid b){int n=0;for(int o=0;o<a.lumps.len();o+=STEP){if(b.lumps[o+4]<a.lumps[o+4]||ends_(b,o,1)<ends_(a,o,1)){n+=1;}}return n;}
+int widened(Solid a,Solid b){int n=0;for(int o=0;o<a.lumps.len();o+=STEP){if(fx_abs(ends_(b,o,2))>fx_abs(ends_(a,o,2))){n+=1;}}return n;}
+test "a smile lifts the face and a frown pulls it down, and neither does the other" {
+    Measured m=usual_head();Features f=usual_features();Solid r=head_moved(m,f,rest_());
+    Solid s=head_moved(m,f,settled(0,0,1000,0,0,0,0));Solid d=head_moved(m,f,settled(0,0,0,1000,0,0,0));
+    assert(risen(r,s)>=8&&fallen(r,s)==0);                                     // the corners of the mouth, above and below, and the flesh of both cheeks
+    assert(widened(r,s)>=2);                                                   // and the corners go out as well as up
+    assert(fallen(r,d)>=4&&risen(r,d)==0);
+}
+test "a dropped jaw opens a hole between the lips" {
+    Measured m=usual_head();Features f=usual_features();int my=-690*(m.face-60)/1160;
+    Solid r=head_moved(m,f,rest_());Solid o=head_moved(m,f,settled(0,0,0,0,0,0,1000));
+    assert(at_face(r,-914,my,0)<0);                                            // at rest the lips are closed: flesh
+    assert(at_face(o,-914,my-60,0)>0);                                         // with the jaw down there is air where they met
+    assert(at_face(o,-752,-m.face+60+165-230,0)<0);                            // and the chin has gone down with it
+}
+test "the brow rises with frontalis and falls with corrugator, and nothing else moves with it" {
+    Measured m=usual_head();Features f=usual_features();Solid r=head_moved(m,f,rest_());
+    Solid u=head_moved(m,f,settled(1000,0,0,0,0,0,0));Solid d=head_moved(m,f,settled(-1000,0,0,0,0,0,0));
+    assert(risen(r,u)==4&&fallen(r,u)==0);                                     // two ridges, two lumps each, and no more of the face
+    assert(fallen(r,d)==4&&risen(r,d)==0);
+}
+test "a face shut tight leaves less of the eye open than a face at rest" {
+    Measured m=usual_head();Features f=usual_features();Solid r=head_moved(m,f,rest_());Solid c=head_moved(m,f,settled(0,1000,0,0,0,0,0));
+    int ez=m.pupils/2;assert(at_face(c,-860,-7,ez+2)<at_face(r,-860,-7,ez+2));  // the lids have come together over the eye
+}
+test "the named faces are made of the same seven numbers, each within its bounds" {
+    Expression s=smiling();Expression p=speaking();Expression w=wincing();Expression u=surprised();
+    assert(s.smile>500&&s.jaw<300&&s.squint>0);assert(p.jaw>300&&p.purse>0);
+    assert(w.brow< -300&&w.squint>500&&w.frown>0);assert(u.brow>500&&u.jaw>300);
+    Expression x=settled(5000,-20,5000,-5,2000,-1,9000);
+    assert(x.brow==1000&&x.squint==0&&x.smile==1000&&x.frown==0&&x.purse==1000&&x.sneer==0&&x.jaw==1000);
+}

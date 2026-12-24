@@ -18,11 +18,11 @@ assert not game.exists() or "keel-medical" not in game.read_text(); print("PASS:
 code = {p for p in HERE.rglob("*") if p.is_file() and "build" not in p.relative_to(HERE).parts and "__pycache__" not in p.parts}
 assert not [p for p in code if p.suffix in (".c", ".h", ".glsl", ".frag", ".vert", ".js", ".cpp", ".rs")]; print("PASS: nothing but Capstan is shipped (Python only builds and checks)")
 pictures = {p.name for p in code if p.suffix.lower() in (".png", ".jpg", ".jpeg", ".webp", ".heic", ".mov", ".mp4", ".dcm", ".nii")}
-assert pictures <= {"head.jpg", "blood.jpg", "skeleton.jpg", "heart.jpg", "organs.jpg", "systems.jpg", "skin.jpg", "face.jpg"}, pictures; print("PASS: no photograph or scan of anybody is here; the pictures are of the invented man, and of bones and a heart that are nobody's")
+assert pictures <= {"head.jpg", "blood.jpg", "skeleton.jpg", "heart.jpg", "organs.jpg", "systems.jpg", "skin.jpg", "face.jpg", "faces.jpg"}, pictures; print("PASS: no photograph or scan of anybody is here; the pictures are of the invented man, and of bones and a heart that are nobody's")
 # An age under eighteen cannot be made by going round the constructor.
 bad = OUT / "young.cap"; bad.write_text("int main(){GrownUp g=new GrownUp{held:12};return g.years();}\n")
 r = native("young", at(["lib/core/fixed.cap", "lib/human/adult.cap"]) + [str(bad.relative_to(ROOT))], ok=False); assert r.returncode and b"opaque" in r.stdout + r.stderr, r; print("PASS: the compiler refuses an age made by hand")
-assert "nobody.cap" in str(PORTRAIT) and "usual_head()" in (HERE / "programs/nobody.cap").read_text(); stage = (HERE / "programs/stage.cap").read_text(); assert "head_skin(" in stage and "l.push(shirt())" in stage; print("PASS: the head is drawn with its shirt")
+assert "nobody.cap" in str(PORTRAIT) and "usual_head()" in (HERE / "programs/nobody.cap").read_text(); stage = (HERE / "programs/stage.cap").read_text(); assert "head_moved(" in stage and "l.push(shirt())" in stage; print("PASS: the head is drawn with its shirt")
 run("build/capstanc", "test", "--root", ".", "-o", OUT / "tests.c", *at(TESTS)); run("cc", "-O2", "-w", "-std=gnu11", "-Iruntime", OUT / "tests.c", "-o", OUT / "tests")
 t = subprocess.run([OUT / "tests"], capture_output=True, text=True); print(t.stdout, end=""); assert t.returncode == 0 and ", 0 failed" in t.stdout, t.stderr
 # The same picture, to the byte, from the C-free compiler and the C one.
