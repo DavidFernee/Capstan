@@ -1,0 +1,23 @@
+// Experiments on Beersheba's buildings, and the checks of the method that makes them worth reading. Status 1 if a check fails.
+int bad_(bool ok,string what){if(ok){println("PASS: "+what);return 0;}println("FAIL: "+what);return 1;}
+void try_arch(string name,Gap g,int thick,int high){Span s=stone_ring(g,thick,high).stand();int least=thinnest(g,high);if(!s.ok){println("  "+name+$": would FALL with a ring {thick} mm deep; it needs {least}");return;}List<int> w=stone_ring(g,thick,high).w;int all=w[w.len()-1];println("  "+name+$": {g.wide} mm wide, ring {thick} mm; stands down to {least} mm. Pushes outwards with {s.least*1000/all} to {s.most*1000/all} thousandths of the weight on each foot");}
+int main(){
+    int bad=0;
+    // Milankovitch (1907): a half circle carrying only itself stands down to a thickness of 0.1075 of its radius, and no thinner.
+    int lo=5000;int hi=20000;while(hi-lo>10){int c=(lo+hi)/2;if(half_circle(100000,c,360).stand().ok){hi=c;}else{lo=c;}}bad+=bad_(m_abs(hi-10750)<=40,$"thinnest half circle: {hi} parts in 100,000 of its radius; Milankovitch found 10,750");
+    // A solid square block, twice as tall as wide, turns over at half its weight, which is its width over its height.
+    Tower b=tower();b.stage(0,2000,500,1000000);bad+=bad_(b.weakest().thousandths==500,$"a block twice as tall as wide turns over at {b.weakest().thousandths} thousandths of its weight; 500 by hand");
+    // Two blocks, each a metre tall. If the upper is slender it goes first, by itself: 250 over 500. If it is stout both go together, about the foot of the lower.
+    Tower c=tower();c.stage(0,1000,500,1000000);c.stage(1000,2000,250,250000);Lean u=c.weakest();bad+=bad_(u.thousandths==500&&u.at_==1000,$"a slender block on a stout one: turns at {u.thousandths}, {u.at_} mm up; by hand 500, at 1,000");
+    Tower d=tower();d.stage(0,1000,500,1000000);d.stage(1000,2000,400,640000);u=d.weakest();bad+=bad_(m_abs(u.thousandths-561)<=1&&u.at_==0,$"a stout one on a stouter: turns at {u.thousandths}, {u.at_} mm up; by hand 561, at the foot");
+    println("");println("Arches, each with the wall that stands on it:");
+    try_arch("shopfront, main street",gap(0,2700,330,2450,ROUND,EMPTY),310,2250);
+    try_arch("governor's porch",gap(0,3000,200,2350,POINTED,EMPTY),310,7100);
+    try_arch("mosque, under the dome",gap(0,6800,330,4000,ROUND,EMPTY),620,3700);
+    try_arch("mosque, side arch",gap(0,3600,330,3500,POINTED,EMPTY),450,4200);
+    try_arch("upper window of a house",gap(0,900,250,2300,POINTED,EMPTY),310,1700);
+    println("");println("The governor's porch, corner pier: nothing stands beyond it to push back.");
+    Gap g=gap(0,3000,200,2350,POINTED,EMPTY);Arch a=stone_ring(g,310,7100);Span s=a.stand();int down=a.w[a.w.len()-1];for(int w=300;w<=1500;w+=200){int k=pier_margin(w,2350,m_max(w-310,0)*7100,s.least,down);string v="stands";if(k<1000){v="FALLS";}println($"  {w} mm wide: resists {k/10}% of the push it is given: "+v);}println("  As built, by eye from photographs, it is about 1,000 to 1,500 mm wide.");
+    println("");println("The minaret, 27.5 m to the top of its cap:");Tower m=tower();m.stage(0,9300,1900,eight_ring(1900,680)+1200000);m.stage(9300,20600,1600,eight_ring(1600,380)+1200000);m.stage(20600,21760,1500,eight_ring(2000,700));m.stage(21760,24780,1320,eight_ring(1320,200));m.stage(24780,27600,1000,1800000);Lean l=m.weakest();println($"  first turns about its edge {l.at_/1000} m up, under a steady sideways push of {l.thousandths} thousandths of its weight;");println($"  or if the ground tilted by {l.thousandths/10} in 100. Shaking is not steady: a short jolt may be stronger and do no harm, and a long one weaker and do some.");
+    if(bad>0){return 1;}return 0;
+}

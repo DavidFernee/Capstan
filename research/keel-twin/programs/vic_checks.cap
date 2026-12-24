@@ -1,0 +1,15 @@
+// Buildings on the Victorian Heritage Register held to their published sizes, walked through, and rained on. Status 1 if any fails.
+struct Marks { int bad;int good; void that(bool ok,string what){if(ok){self.good+=1;println("PASS: "+what);}else{self.bad+=1;println("FAIL: "+what);}} }
+int main(){
+    Marks t=new Marks{bad:0,good:0};Made m=exhibition();List<Soup> l=new List<Soup>();l.push(m.s);
+    if(let s=scene(l)){Tree q=tree(s);
+        // Measured on the finished thing, by rays: wall to wall at four metres up, clear of steps and mouldings.
+        q.nearest(200000,4000,20000,-1048576,0,0,900000);int e=200000-q.at_;q.nearest(-200000,4000,20000,1048576,0,0,900000);int w=-200000+q.at_;t.that(m_abs(e-w-HALL_LONG)<700,$"length {e-w} mm; the Register says {HALL_LONG}");
+        q.nearest(35000,6300,200000,0,0,-1048576,900000);int a=200000-q.at_;q.nearest(35000,6300,-200000,0,0,1048576,900000);int b=-200000+q.at_;t.that(m_abs(a-b-HALL_WIDE)<800,$"width {a-b} mm; {HALL_WIDE}");
+        q.nearest(33000,60000,0,0,-1048576,0,900000);t.that(m_abs(60000-q.at_-HALL_HIGH)<300,$"height of the hall {60000-q.at_} mm; {HALL_HIGH}");t.that(m_abs(s.hi.y-DOME_TOP)<150,$"top of the dome's staff {s.hi.y} mm; {DOME_TOP}");
+        q.nearest(0,30000,0,1048576,0,0,900000);int r=q.at_;q.nearest(0,30000,0,-1048576,0,0,900000);t.that(m_abs(r+q.at_-DOME_WIDE)<200,$"across the dome within {r+q.at_} mm; {DOME_WIDE}");
+        Walker f=walker(q,s.lo,s.hi);f.go();int found=0;string missed="";for(int i=0;i<m.rooms.len();i+=1){P3 p=m.rooms[i];if(f.been(p)){found+=1;}else{missed=missed+$" ({p.x} {p.y} {p.z})";}}t.that(found==m.rooms.len(),$"walked to {found} of {m.rooms.len()} places, {f.cells()} stood on"+missed);
+        int leaks=0;int tried=0;string where="";for(int i=0;i<60000;i+=1){int x=dice(i,1)*140-71600;int z=dice(i,2)*44-22500;q.nearest(x,2200,z,0,1048576,0,900000);tried+=1;if(q.hit<0){leaks+=1;if(leaks%200==1&&where.len()<400){where=where+$" ({x} {z})";}}}t.that(leaks==0,$"{tried} rays straight up from the hall floor, {leaks} reached the sky"+where);
+    }else{t.that(false,"it does not build");}
+    println($"{t.good} passed, {t.bad} failed");if(t.bad>0){return 1;}return 0;
+}
