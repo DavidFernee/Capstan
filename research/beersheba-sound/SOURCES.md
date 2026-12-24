@@ -27,8 +27,9 @@ the guns that answered; the Maxims' rate of fire; the demolitions; and every sho
   not for an instrument of 1917.
 - **Men.** Compared, by the same measurements, with short clips of ordinary talk that come with the PocketSphinx speech
   recogniser for its own tests. A man there saying "forward" showed what was wrong: the mouth must glide from sound to
-  sound, one syllable is struck and the others are not, and pitch falls from that syllable. No clip is here and no sound is taken from one. **They
+  sound, one syllable is struck and the others are not, and pitch falls from that syllable. The clips also showed that a real voice is rough in its
+  upper parts, where the voices here once repeated themselves like a machine. No clip is here and no sound is taken from one. **They
   are people talking, not shouting; no shout has been measured.**
 - **Words.** The same recogniser, given fifteen phrases to choose from, last scored these out of eight: "come on" 8, "come on, boys"
-  8, "charge" 8, "get up" 7, "into 'em" 7, "forward" 7, "hurrah" 4. That says they can be understood, not that they sound like men.
+  8, "charge" 8, "get up" 8, "into 'em" 8, "forward" 6, "hurrah" 5. That says they can be understood, not that they sound like men.
 - **Guns and horses.** Measured for faults, but **not compared with any recording**. They follow from physics and judgement.

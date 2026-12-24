@@ -69,6 +69,11 @@ void calls(Tester t, Wheel w) {
     List<int> a = sound(w, call(CHARGE), HIGH_PITCH, 7); List<int> b = sound(w, call(CHARGE), HIGH_PITCH, 7); List<int> d = sound(w, call(CHARGE), HIGH_PITCH, 8); bool same = a.len() == b.len(); bool other = false; for (int i = 0; i < a.len() && same; i += 1) { if (a[i] != b[i]) { same = false; } if (a[i] != d[i]) { other = true; } }
     t.that(same && other, "the same take twice is the same to the last bit, and another take is not");
 }
+// How long a beat lasts from here, in samples, and how nearly the next beat repeats it, thousandths: the lag from low to high that fits best.
+void beat_of(List<int> v, int at, int low, int high, List<int> found) {
+    int best = 0 - 1000; int lag = low; for (int d = low; d <= high; d += 1) { int xy = 0; int xx = 0; int yy = 0; for (int i = 0; i < 1400; i += 1) { int x = v[at + i] / 4096; int y = v[at + i + d] / 4096; xy += x * y; xx += x * x; yy += y * y; } int c = xy * 1000 / most(1, root(xx) * root(yy)); if (c > best + 5) { best = c; lag = d; } }
+    found.push(lag); found.push(best);
+}
 // The men once held their notes as straight as a ruler, and shouted through a blanket.
 void voices(Tester t, Wheel w) {
     int calm = 0; int hard = 0; for (int k = 0; k < 2; k += 1) { Nerves n = nerves(w); Chance r = chance(5 + k); int sum = 0; for (int i = 0; i < RATE * 4; i += 1) { int x = n.run(r, 20 + k * 80); sum += x * x; } int v = root(sum * 100 / (RATE * 4)); if (k == 0) { calm = v; } else { hard = v; } }
@@ -77,6 +82,11 @@ void voices(Tester t, Wheel w) {
     List<int> word = shouted(w, 6, 106); int lead = 0; int tail = 0; int n = word.len(); for (int i = 0; i < 10; i += 1) { int v = strength(word, n * i / 10, n * (i + 1) / 10); if (i < 5) { lead = most(lead, v); } if (i > 6) { tail = most(tail, v); } }
     t.that(lead > tail * 7 && lead < tail * 16, $"FORward: its first syllable is {lead * 10 / most(tail, 1)} tenths as strong as its second");
     int fell = 0; for (int k = 0; k < 24; k += 1) { Larynx x = larynx(w, man(k)); Chance r = chance(700 + k); for (int i = 0; i < RATE; i += 1) { x.run(r, 200000, 1000); if (x.crackle > 0) { fell += 1; } } } t.that(fell * 100 / (RATE * 24) < 9, $"voices croak {fell * 100 / (RATE * 24)} hundredths of the time, not half of it");
+    // A cooee breaks upward by nearly an octave. And no throat is so clean that every beat repeats the last: a shout is rough in its upper parts, and a machine is not.
+    int flips = 0; for (int k = 0; k < 8; k += 1) { List<int> c = cooee(w, k); List<int> b = new List<int>(); beat_of(c, ms(140), 100, 300, b); beat_of(c, c.len() - ms(330), 60, 200, b); int up = b[0] * 100 / b[2]; if (up > 165 && up < 215) { flips += 1; } }
+    t.that(flips == 8, $"{flips} cooees of 8 break upward by about an octave");
+    int alike = 0; for (int k = 0; k < 8; k += 1) { List<int> y = yell(w, 40 + k * 5); Filter g = filter(w, 2500, 30); Filter g2 = filter(w, 2500, 30); Filter g3 = filter(w, 2500, 30); List<int> h = new List<int>(); for (int i = 0; i < y.len(); i += 1) { g.run(y[i]); g2.run(g.band); g3.run(g2.band / 2); h.push(g3.band); } List<int> b = new List<int>(); beat_of(y, ms(260), 90, 330, b); beat_of(h, ms(260), b[0] - 3, b[0] + 3, b); alike += b[3] / 8; }
+    t.that(alike > 450 && alike < 900, $"a yell repeats itself from beat to beat by {alike} thousandths near 2,500 Hz, not perfectly");
     bool open_ = true; for (int k = 0; k < 10; k += 1) { List<int> v = cooee(w, k); if (k > 4) { v = shouted(w, k - 5, 100 + k); } Filter f = filter(w, 4500, 7); Filter g = filter(w, 4500, 7); List<int> h = new List<int>(); for (int i = 0; i < v.len(); i += 1) { f.run(v[i]); g.run(f.hi); h.push(g.hi); } if (strength(h, 0, h.len()) * 45 < strength(v, 0, v.len())) { open_ = false; } }
     t.that(open_, "ten shouts of ten carry something above 4,500 Hz: at least a 45th of the whole");
 }
