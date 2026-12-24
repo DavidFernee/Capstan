@@ -1,0 +1,23 @@
+// Keel furniture: polish. Takes the speckle of chance out of light that fell on a surface, and leaves the surface alone.
+//
+// render/clean's method (Dammertz and others 2010, steered by measured grain as in Schied and others 2017), used on the light alone:
+// the wood's own colour was divided out before and is multiplied back after, so no figure, pore or thread is softened by it.
+// which: where in aside the grain of this light is kept.
+export List<int> polished(List<int> light,List<int> aside,int w,int which){
+    int n=light.len()/3;int h=n/w;List<int> fade=new List<int>();for(int i=0;i<512;i+=1){fade.push(q_to(q_exp(qn(-i,64)),4096));}List<int> c=unsparked_(light,w,h);List<int> v=new List<int>();
+    for(int y=0;y<h;y+=1){for(int x=0;x<w;x+=1){int s=0;int k=0;for(int j=m_max(y-1,0);j<=m_min(y+1,h-1);j+=1){for(int i=m_max(x-1,0);i<=m_min(x+1,w-1);i+=1){s+=aside[(j*w+i)*ASIDE+which];k+=1;}}v.push(s/k);}}
+    int turnk=5;int passes=6;if(which==9){turnk=4;passes=4;}
+    for(int pass=0;pass<passes;pass+=1){int step=1<<pass;List<int> o=new List<int>();List<int> v2=new List<int>();
+        for(int y=0;y<h;y+=1){for(int x=0;x<w;x+=1){int a=y*w+x;int g=a*ASIDE;int r0=c[a*3];int g0=c[a*3+1];int b0=c[a*3+2];int l0=(r0+g0*2+b0)/4;int n0=aside[g+3];int n1=aside[g+4];int n2=aside[g+5];int d0=aside[g+6];int q0=aside[g+7];
+            int per=65536*20/(root_of(v[a])*2+l0/300+3);int near=65536*24/m_max(d0/(12*step)+4,1);int sw=16384;int r=r0*16384;int gg=g0*16384;int b=b0*16384;int sv=v[a]*16384;
+            for(int j=-1;j<=1;j+=1){int yy=y+j*step;if(yy<0||yy>=h){continue;}for(int i=-1;i<=1;i+=1){int xx=x+i*step;if((i==0&&j==0)||xx<0||xx>=w){continue;}int q=yy*w+xx;int p=q*ASIDE;
+                int e=(m_abs(aside[p+3]-n0)+m_abs(aside[p+4]-n1)+m_abs(aside[p+5]-n2))>>turnk;e=e>>1;if(e>=512){continue;}e+=(m_abs(aside[p+6]-d0)*near)>>16;if(which==9){e+=m_abs(aside[p+7]-q0)/2;}int r1=c[q*3];int g1=c[q*3+1];int b1=c[q*3+2];int l1=(r1+g1*2+b1)/4;e+=(m_abs(l1-l0)*per)>>16;if(e>=512){continue;}
+                int t=fade[e];if(i==0||j==0){t=t*2;}sw+=t;r+=r1*t;gg+=g1*t;b+=b1*t;sv+=v[q]*t/16384*t;}}
+            // On an edge hardly anything next to it is like it. There, and only there, its nearest neighbours are asked again, less strictly.
+            if(pass==0&&sw<16384*2){for(int j=-1;j<=1;j+=1){int yy=y+j;if(yy<0||yy>=h){continue;}for(int i=-1;i<=1;i+=1){int xx=x+i;if((i==0&&j==0)||xx<0||xx>=w){continue;}int q=yy*w+xx;int p=q*ASIDE;int e=((m_abs(aside[p+3]-n0)+m_abs(aside[p+4]-n1)+m_abs(aside[p+5]-n2))>>7)+((m_abs(aside[p+6]-d0)*near)>>20);if(e>=512){continue;}int t=fade[e];if(i==0||j==0){t=t*2;}sw+=t;r+=c[q*3]*t;gg+=c[q*3+1]*t;b+=c[q*3+2]*t;sv+=v[q]*t/16384*t;}}}
+            o.push(r/sw);o.push(gg/sw);o.push(b/sw);v2.push(sv/sw*16384/sw);}}
+        c=o;v=v2;}
+    return c;}
+// One dot far brighter than all but one of the eight about it is chance, not light: it is brought down to the second brightest of them, and a fifth more.
+List<int> unsparked_(List<int> l,int w,int h){List<int> o=new List<int>();for(int y=0;y<h;y+=1){for(int x=0;x<w;x+=1){int a=(y*w+x)*3;int most=0;int next=0;for(int j=m_max(y-1,0);j<=m_min(y+1,h-1);j+=1){for(int i=m_max(x-1,0);i<=m_min(x+1,w-1);i+=1){if(i==x&&j==y){continue;}int b=(j*w+i)*3;int v=l[b]+l[b+1]*2+l[b+2];if(v>most){next=most;most=v;}else if(v>next){next=v;}}}
+    int v=l[a]+l[a+1]*2+l[a+2];int cap=next*6/5+16;if(v>cap){o.push(l[a]*cap/v);o.push(l[a+1]*cap/v);o.push(l[a+2]*cap/v);}else{o.push(l[a]);o.push(l[a+1]);o.push(l[a+2]);}}}return o;}
