@@ -1,0 +1,47 @@
+// Halyard: wave_write. Sixteen-bit stereo PCM as a RIFF/WAVE file, for a program's own sound.
+//
+//   arg_write(0, wave16_stereo(left, right, 48000))
+//
+// Samples are whole numbers in which 16777216 (2^24) is full scale; anything louder is clipped to
+// full scale. The two channels must be of one length. The module is an encoder only: it opens no
+// file, reads no input, and its one privilege is file_bytes(), as for lib/shroud/png.cap.
+const int WAVE_MAX_FRAMES = 14400000;      // five minutes at 48 kHz
+const int WAVE_CHUNK_FRAMES = 2048;
+
+string le_(List<string> b, int v, int bytes) {
+    string s = "";
+    for (int i = 0; i < bytes; i += 1) { s = s + b[(v >>> (8 * i)) & 255]; }
+    return s;
+}
+int pcm16_(int v) {
+    int p = (v + 256) >> 9;
+    if (p > 32767) { p = 32767; }
+    if (p < -32768) { p = -32768; }
+    return p & 65535;
+}
+export bool wave_size_valid(int left, int right, int rate) {
+    return left == right && left > 0 && left <= WAVE_MAX_FRAMES && rate >= 8000 && rate <= 192000;
+}
+// An invalid request gives an empty file, never a malformed one.
+export FileBytes wave16_stereo(List<int> left, List<int> right, int rate) {
+    if (!wave_size_valid(left.len(), right.len(), rate)) { return file_bytes(""); }
+    List<string> b = new List<string>();
+    for (int i = 0; i < 256; i += 1) { b.push(char_str(i)); }
+    int data = left.len() * 4;
+    List<string> chunks = new List<string>();
+    chunks.push("RIFF" + le_(b, 36 + data, 4) + "WAVEfmt " + le_(b, 16, 4) + le_(b, 1, 2) + le_(b, 2, 2)
+        + le_(b, rate, 4) + le_(b, rate * 4, 4) + le_(b, 4, 2) + le_(b, 16, 2) + "data" + le_(b, data, 4));
+    for (int from = 0; from < left.len(); from += WAVE_CHUNK_FRAMES) {
+        List<string> parts = new List<string>();
+        int to = from + WAVE_CHUNK_FRAMES;
+        if (to > left.len()) { to = left.len(); }
+        for (int i = from; i < to; i += 1) {
+            int l = pcm16_(left[i]);
+            int r = pcm16_(right[i]);
+            parts.push(b[l & 255]); parts.push(b[l >> 8]);
+            parts.push(b[r & 255]); parts.push(b[r >> 8]);
+        }
+        chunks.push(join(parts, ""));
+    }
+    return file_bytes(join(chunks, ""));
+}

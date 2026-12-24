@@ -1,0 +1,26 @@
+// Makes the sounds of the charge at Beersheba as WAV files.
+//   beersheba OUT.wav WHICH        0 the whole charge; 1 to 5 the calls; 6 to 17 single sounds; 18 to 22 the layers of the charge (plain, horses, bugles, guns, men)
+int number_(Tainted a, int top) { for (int i = 0; i <= top; i += 1) { if (a == $"{i}") { return i; } } return -1; }
+Stage one(Wheel w, int which) {
+    int n = ms(9000); if (which >= 13 && which <= 15) { n = ms(14000); } if (which == 17) { n = ms(18500); } Stage s = stage(w, n);
+    if (which <= 5) { int c = FORWARD; if (which == 2) { c = WALK; } if (which == 3) { c = TROT; } if (which == 4) { c = GALLOP; } if (which == 5) { c = CHARGE; } List<int> b = bugler(w, c, 41 + c); s = stage(w, b.len() + ms(1500)); s.put(b, ms(80), 700, 0, 260); }
+    if (which >= 6 && which <= 12) {
+        Battery g = battery(s);
+        if (which == 6) { g.report(field_gun(), ms(100), 250, 0, 200, 91); } if (which == 7) { g.incoming(ms(5400), 1500, -300, 110, 250, true, 92); } if (which == 8) { g.incoming(ms(5400), 1500, 300, 110, -200, false, 93); }
+        if (which == 9) { g.maxim_burst(ms(200), 24, 700, -300, 420, 94); g.maxim_burst(ms(4300), 14, 700, -300, 420, 95); } if (which == 10) { Chance r = chance(96); for (int i = 0; i < 16; i += 1) { g.round(ms(200) + r.below(ms(7000)), r.from(250, 600), r.from(-700, 700), 420, false, r); } }
+        if (which == 11) { for (int i = 0; i < 5; i += 1) { s.put(even(ricochet(w, 6300 + i), 700), ms(300 + i * 1500), 500, i * 300 - 600, 160); } } if (which == 12) { g.report(hand_bomb(), ms(200), 50, -200, 95, 97); g.report(demolition(), ms(2200), 300, 200, 320, 98); }
+    }
+    if (which >= 13 && which <= 15) {
+        int gait = which - 13; int stride = 1120; if (gait == AT_TROT) { stride = 720; } if (gait == AT_GALLOP) { stride = 440; } Gaits q = new Gaits{at: new List<int>(), gait: new List<int>(), stride: new List<int>()}; q.at.push(0); q.gait.push(gait); q.stride.push(stride);
+        Troop h = troop(s); h.horse(q, 0, n, 1, 0, 0, 3000); for (int i = 0; i < 14; i += 1) { h.horse(q, ms(i * 70), n, 3 + i * 2, (i * 577) % 1800 - 900, 0, 3100 + i); }
+    }
+    if (which == 16) { s.put(even(neigh(w, 22), 700), ms(100), 700, -200, 200); s.put(even(breath(w, 720, 700, 21), 600), ms(2600), 700, 200, 60); s.put(even(breath(w, 640, 720, 23), 600), ms(4200), 700, -100, 60); s.put(even(neigh(w, 24), 700), ms(5600), 700, 300, 200); }
+    if (which == 17) { Riders m = riders(s); s.put(m.coo[0], ms(100), 600, -200, 260); s.put(m.coo[7], ms(1700), 600, 300, 260); for (int i = 0; i < PHRASES; i += 1) { s.put(m.words[i], ms(3300 + i * 1250), 600, (i * 400) % 1400 - 700, 160); } m.shout(ms(12300), ms(17000), 14, 420, 99); }
+    s.open_air(); s.finish(120, true); s.fade(ms(4), ms(500)); return s;
+}
+int main() {
+    List<Tainted> a = args(2, 4096, 4200); if (a.len() != 2) { println("beersheba OUT.wav WHICH"); return 2; } int which = number_(a[1], 22); if (which < 0) { println("WHICH is 0 to 22"); return 2; }
+    Wheel w = wheel(); Stage s = stage(w, 1); if (which == 0) { s = charge(w, 0); cues(); } else if (which >= 18) { s = charge(w, which - 17); } else { s = one(w, which); }
+    if (arg_write(0, wave16_stereo(s.l, s.r, RATE)) != 0) { println("the file could not be written"); return 1; }
+    println($"{s.frames() / RATE} seconds written"); return 0;
+}

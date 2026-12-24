@@ -1,0 +1,56 @@
+// Beersheba sound: stage. Two ears, and the open plain round them.
+//
+//   stage.put(sound, at, loud, pan, send)      at in samples; loud and send in thousandths; pan -1000 (left) .. 1000 (right)
+//
+// Whatever is put while hush is true goes unheard, so one layer of a scene can be had by itself.
+export struct Stage {
+    Wheel w; bool hush; List<int> l; List<int> r; List<int> far_;
+    int frames() { return self.l.len(); }
+    void put(List<int> s, int at, int loud, int pan, int send) { self.pass(s, at, loud, loud, pan, pan, send); }
+    // The same, moving from one place to another as it sounds.
+    // Two ears a head's width apart: a sound from the right reaches the left ear up to two thirds of a thousandth of a second late, and
+    // duller, for the head is in the way. The ears tell direction by that more than by loudness.
+    void pass(List<int> s, int at, int loud0, int loud1, int pan0, int pan1, int send) {
+        if (self.hush) { return; } int n = s.len(); int end = self.l.len(); int gl = 0; int gr = 0; int gs = 0; int side = (pan0 + pan1) / 2; int late = size(side) * 31 / 1000; int shade = UNIT * (1000 - size(side) * 72 / 100) / 1000; int dull = 0; bool right = side > 0;
+        for (int i = 0; i < n + late; i += 1) {
+            if ((i & 63) == 0) {
+                int g = slide(loud0, loud1, i, n) * UNIT / 1000; int p = (slide(pan0, pan1, i, n) * 62 / 100 + 1000) * 536870912 / 1000;
+                gl = mul(g, self.w.cos(p)); gr = mul(g, self.w.sin(p)); gs = g / 1000 * send;
+            }
+            int j = at + i; int x = 0; if (i < n) { x = s[i]; } int y = 0; if (i >= late) { y = s[i - late]; } dull += mul(y - dull, shade);
+            if (j >= 0 && j < end) { if (right) { self.l[j] += (dull * gl) >> 24; self.r[j] += (x * gr) >> 24; } else { self.l[j] += (x * gl) >> 24; self.r[j] += (dull * gr) >> 24; } if (send > 0) { self.far_[j] += (x * gs) >> 24; } }
+        }
+    }
+    // The plain's own answer: no walls to ring, only scattered returns from banks, wadis and hills, each duller the longer it took.
+    void open_air() {
+        Chance r = chance(6000); int n = self.far_.len();
+        for (int tier = 0; tier < 3; tier += 1) {
+            int hz = 3000; int from = 9; int to = 130; int g = 150; if (tier == 1) { hz = 1300; from = 130; to = 620; g = 95; } if (tier == 2) { hz = 520; from = 620; to = 2300; g = 75; }
+            Filter f = filter(self.w, hz, 6); List<int> dull = new List<int>(); for (int i = 0; i < n; i += 1) { f.run(self.far_[i]); dull.push(f.lo); }
+            for (int k = 0; k < 26; k += 1) {
+                int d = ms(from) + r.below(ms(to - from)); int q = slide(g, g * 28 / 100, d - ms(from), ms(to - from)) * r.from(45, 130) / 100; if (r.below(3) == 0) { q = -q; } q = q * UNIT / 1000;
+                if ((k & 1) == 0) { for (int i = 0; i + d < n; i += 1) { int j = i + d; self.l[j] += (dull[i] * q) >> 24; } } else { for (int i = 0; i + d < n; i += 1) { int j = i + d; self.r[j] += (dull[i] * q) >> 24; } }
+            }
+        }
+    }
+    // Takes out what no ear hears but every loudspeaker feels, bends the loudest moments, and, if full, brings the whole up to full scale.
+    void finish(int drive, bool full) {
+        Filter a = filter(self.w, 38, 7); Filter b = filter(self.w, 38, 7); for (int i = 0; i < self.l.len(); i += 1) { a.run(self.l[i]); b.run(self.r[i]); self.l[i] = a.hi; self.r[i] = b.hi; }
+        // A limiter that sees 3 ms ahead: a near burst pushes everything else down for a moment, as it does the ear.
+        int n = self.l.len(); int ahead = ms(3); int top = UNIT * 88 / 100; int gain = UNIT; int hold = 0; int peak = 1;
+        for (int i = 0; i < n; i += 1) { self.l[i] = self.l[i] / 100 * drive; self.r[i] = self.r[i] / 100 * drive; peak = most(peak, most(size(self.l[i]), size(self.r[i]))); }
+        if (full) { int g = top / 1024 * UNIT / most(peak / 1024, 1); for (int i = 0; i < n; i += 1) { self.l[i] = mul(self.l[i], g); self.r[i] = mul(self.r[i], g); } return; }
+        int back = UNIT - fall(170); int want = UNIT;
+        for (int i = 0; i < n; i += 1) {
+            int j = least(i + ahead, n - 1); int p = most(size(self.l[j]), size(self.r[j])); int need = UNIT; if (p > top) { need = top / 64 * UNIT / (p / 64); }
+            if (need <= want) { want = need; hold = ahead + 8; } else if (hold > 0) { hold -= 1; } else { want += mul(UNIT - want, back); }
+            if (gain > want) { gain -= (gain - want) / 26 + 1; } else { gain = want; }
+            self.l[i] = most(-UNIT, least(UNIT, mul(self.l[i], gain))); self.r[i] = most(-UNIT, least(UNIT, mul(self.r[i], gain)));
+        }
+    }
+    void fade(int in_, int out) {
+        int n = self.l.len();
+        for (int i = 0; i < n; i += 1) { int g = least(slide(0, UNIT, i, in_), slide(0, UNIT, n - 1 - i, out)); if (g < UNIT) { self.l[i] = mul(self.l[i], g); self.r[i] = mul(self.r[i], g); } }
+    }
+}
+export Stage stage(Wheel w, int n) { return new Stage{w: w, hush: false, l: silence(n), r: silence(n), far_: silence(n)}; }

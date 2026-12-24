@@ -1,0 +1,123 @@
+// Beersheba sound: horses. Walers on hard dry ground: hooves, harness, breath.
+export const int AT_WALK = 0; export const int AT_TROT = 1; export const int AT_GALLOP = 2;
+// One hoof. The shoe strikes, the horse's weight follows it down and sets the ground going, and the toe breaks out again.
+//   ground: 0 dust over clay, 1 baked clay, 2 stony
+export List<int> hoof(Wheel w, int weight, int ground, int seed) {
+    Chance r = chance(seed); int n = ms(230); List<int> o = silence(n); int toe = ms(r.from(24, 46)); int soft = 100; if (ground == 0) { soft = 160; } if (ground == 2) { soft = 70; }
+    for (int hit = 0; hit < 2; hit += 1) {
+        int at = hit * toe; int g = 1000; if (hit == 1) { g = r.from(200, 430); }
+        // The push itself, and three ways the ground answers it. Earth deadens sound: it gives two or three swings and is still, or it would ring like a drum.
+        for (int m = 0; m < 3; m += 1) {
+            int f = r.from(84, 158); int d = fall(r.from(6, 11)); int a = weight * 9; if (m == 1) { f = r.from(170, 460); d = fall(r.from(3, 5)); a = 620; } if (m == 2) { f = r.from(400, 1400); d = fall(r.from(1, 3)); a = 60000 / soft; }
+            int contact = ms(1) * soft * r.from(17, 27) / 1000; int step = turn(f * 1000); int half = 2147483648 / most(contact, 2); int phase = 0; int e = UNIT;
+            for (int i = 0; at + i < n && i < ms(170); i += 1) { int j = at + i; int rise = UNIT; if (i < contact) { rise = (UNIT - w.cos(half * i)) / 2; } o[j] += mul(mul(w.sin(phase), e), rise) / 1000000 * a * g; phase = (phase + step) & 4294967295; if (i > contact) { e = mul(e, d); } }
+        }
+        // Grit and dust: hundreds of small separate knocks, not a hiss.
+        int next = 0; int bits = r.from(9, 20); if (ground == 2) { bits = r.from(5, 9); } Filter f = filter(w, r.from(1300, 2700), 8); int e = 0; int d = fall(r.from(16, 34)); int top = 380; if (ground == 1) { top = 230; }
+        for (int i = 0; at + i < n; i += 1) { int j = at + i; int k = 0; if (i == next) { k = r.white() * 2; next = i + 1 + r.below(bits * 2); } f.run(k); if (i < ms(5)) { e += UNIT / ms(5); } else { e = mul(e, d); } o[j] += mul(f.lo + f.band, e) / 1000 * top / 1000 * g; }
+        if (ground == 2) { for (int q = 0; q < 2; q += 1) { int step = turn(r.from(1700, 4300) * 1000); int e2 = UNIT / 100 * r.from(5, 20); int d2 = fall(r.from(3, 9)); int phase = 0; int from = at + r.below(ms(9)); for (int i = 0; from + i < n; i += 1) { int j = from + i; o[j] += mul(w.sin(phase), e2) / 1000 * g; phase = (phase + step) & 4294967295; e2 = mul(e2, d2); } } }
+    }
+    return o;
+}
+// Saddle leather: it sticks and slips, a rapid ragged ticking that rises as the rider's weight comes on.
+export List<int> creak(Wheel w, int seed) {
+    Chance r = chance(seed); int n = ms(r.from(110, 260)); List<int> o = new List<int>(); Filter a = filter(w, r.from(520, 800), 60); Filter b = filter(w, r.from(1400, 2300), 70); int next = 0; int low = r.from(70, 120); int high = low * r.from(140, 230) / 100;
+    for (int i = 0; i < n; i += 1) { int k = 0; if (i >= next) { k = UNIT / 100 * r.from(35, 100); next = i + RATE * 100 / (slide(low, high, i, n) * r.from(75, 130)); } a.run(k * 3); b.run(k * 3); int p = i * 1000 / n; o.push((a.band + b.band * 7 / 10) / 1000 * least(least(p * 5, 1000), (1000 - p) * 3)); }
+    return o;
+}
+// Bits, buckles and stirrup irons.
+export List<int> jingle(Wheel w, int seed) {
+    Chance r = chance(seed); List<int> o = silence(ms(330)); int strikes = r.from(2, 4);
+    for (int k = 0; k < strikes; k += 1) { int at = ms(r.below(90)); for (int j = 0; j < 9; j += 1) { int step = turn(r.from(2100, 11500) * 1000); int e = UNIT / 100 * r.from(2, 13); int d = fall(r.from(14, 60)); int phase = 0; for (int i = 0; at + i < o.len(); i += 1) { int q = at + i; o[q] += mul(w.sin(phase), e); phase = (phase + step) & 4294967295; e = mul(e, d); } } }
+    return o;
+}
+// A breath blown out. flutter: 0 for the hard regular breath of a galloping horse; more for a snort, when the slack nostrils clap
+// open and shut some twenty times a second and each clap lets out its own puff.
+export List<int> breath(Wheel w, int n, int flutter, int seed) {
+    Chance r = chance(seed); int len = ms(n); List<int> o = new List<int>(); Filter a = filter(w, r.from(420, 620), 16); Filter b = filter(w, r.from(1300, 1900), 16); Filter c = filter(w, r.from(3200, 4600), 10); Filter thud = filter(w, 130, 20); int phase = 0; int puff = 0; int size_ = 1000; int rate = r.from(24, 31);
+    for (int i = 0; i < len; i += 1) {
+        int x = r.white(); int p = i * 1000 / len; int env = least(p * 14, (1000 - p) * (1000 - p) / 800 + (1000 - p) / 8); env = least(env, 1000); int gate = UNIT; int knock = 0;
+        if (flutter > 0) {
+            phase = phase + turn(slide(rate * 1000, rate * 550, p, 1000) * r.from(80, 120) / 100); if (phase > 4294967295) { phase = phase & 4294967295; size_ = r.from(450, 1000); knock = UNIT * 6; }
+            int u = phase / 4294968; int want = 0; if (u < 420) { want = UNIT / 1000 * size_; } if (want > puff) { puff += (want - puff) / 40; } else { puff += (want - puff) / 260; } gate = UNIT / 1000 * (1000 - flutter) + puff / 1000 * flutter;
+        }
+        int src = mul(x, gate); a.run(src); b.run(src); c.run(src); thud.run(knock); o.push((a.band + b.band * 6 / 10 + c.band / 4 + thud.band / 2) / 1000 * env);
+    }
+    return o;
+}
+// A neigh. The horse sounds two notes at once: a low one from the folds of the larynx, and a thin high whistle over it. It climbs, holds,
+// then goes down in a shaking run of short calls.
+export List<int> neigh(Wheel w, int seed) {
+    Chance r = chance(seed); int len = ms(r.from(1500, 2100)); List<int> o = new List<int>(); Filter a = filter(w, 780, 45); Filter b = filter(w, 1550, 60); Filter c = filter(w, 2700, 60); Filter d = filter(w, 4100, 40); Filter wob = filter(w, 30, 8); Filter slap = filter(w, 7000, 7); int low = 0; int high = 0; int shake = 0; int base = r.from(480, 640); int thin = r.from(1450, 1800); int was = 0; int rough = 0; int low_f = 0; int high_f = 0;
+    for (int i = 0; i < len; i += 1) {
+        int p = i * 1000 / len; wob.run(r.white()); int f = 0; int g = 0; int depth = 0;
+        if (p < 130) { f = slide(base * 55 / 100, base, p, 130); g = slide(thin * 70 / 100, thin, p, 130); } else if (p < 430) { f = slide(base, base * 104 / 100, p - 130, 300); g = slide(thin, thin * 108 / 100, p - 130, 300); depth = slide(0, 300, p - 330, 100); } else { f = slide(base * 104 / 100, base * 30 / 100, p - 430, 570); g = slide(thin * 108 / 100, thin * 62 / 100, p - 430, 570); depth = slide(300, 1000, p - 430, 200); }
+        if (i == 0) { low_f = f * 1024; high_f = g * 1024; } low_f += (f * 1024 - low_f) / 1500; high_f += (g * 1024 - high_f) / 1500; f = low_f / 1024; g = high_f / 1024;      // a throat bends, it does not turn corners
+        shake = (shake + turn(slide(11500, 7000, p, 1000) + wob.lo / 9000)) & 4294967295; int sh = w.sin(shake) / 16777;                                   // thousandths
+        f = f + f * sh / 1000 * depth / 7000 + f * (wob.lo / 40000) / 1000; g = g + g * sh / 1000 * depth / 12000 + g * (wob.lo / 60000) / 1000;
+        low = low + turn(f * 1000); if (low > 4294967295) { low = low & 4294967295; rough = r.from(60, 100); } high = (high + turn(g * 1000)) & 4294967295;
+        int u = low / 256; int flow = 0; if (u < 8600000) { int z = u * 1024 / (8600000 / 1024) * 16; flow = mul(mul(z, z), UNIT - z) * 6; } int puff = flow - was; was = flow;
+        slap.run(puff * 3 / 100 * rough + r.white() / 40 + mul(r.white(), flow) / 18); a.run(slap.lo); b.run(slap.lo); c.run(slap.lo); d.run(slap.lo);
+        int env = least(slide(0, 1000, p, 60), slide(1000, 0, p - 560, 440) + 90); env = least(env, slide(0, 1000, len - i, ms(60))); int open = 1000 - depth * (1000 - sh) / 2000 * 85 / 100; int whistle = least(slide(0, 1000, p - 40, 90), slide(1000, 0, p - 640, 200));
+        o.push((a.band + b.band * 9 / 10 + c.band * 6 / 10 + d.band / 4 + w.sin(high) / 1000 * whistle / 14) / 1000 * env / 1000 * open);
+    }
+    return o;
+}
+export struct Gaits { List<int> at; List<int> gait; List<int> stride; }              // from sample at: the gait, and the stride in ms
+export struct Troop {
+    Wheel w; Stage s; List<List<int>> hooves; List<List<int>> distant; List<List<int>> leather; List<List<int>> irons; List<List<int>> blown;
+    // Where the four feet fall in a stride, in thousandths of it.
+    int foot(int gait, int k) {
+        if (gait == AT_WALK) { return k * 250; } if (gait == AT_TROT) { return (k / 2) * 500 + (k % 2) * 24; }
+        if (k == 0) { return 0; } if (k == 1) { return 135; } if (k == 2) { return 330; } return 480;               // hind, hind, fore, leading fore, then all four off the ground
+    }
+    // One horse, metres away. gap: when it leaves the ground over a trench, and for how long (0 for none).
+    void horse(Gaits g, int from, int to, int metres, int pan, int leap, int seed) {
+        Chance r = chance(seed); int own = r.from(955, 1050); int t = from + r.below(ms(500)); int near_ = 900 / (metres + 3); if (metres == 1) { near_ = 760; } int ground = r.below(3); int own_hooves = r.below(40); int k = 0; bool leapt = leap == 0; int drift = r.from(-220, 220);
+        for (int guard = 0; guard < 4000 && t < to; guard += 1) {
+            for (int q = 0; q < 8; q += 1) { if (k + 1 < g.at.len()) { if (t >= g.at[k + 1]) { k += 1; } } }
+            int gait = g.gait[k]; int now = g.stride[k]; if (k + 1 < g.at.len()) { if (g.gait[k + 1] == gait) { now = slide(now, g.stride[k + 1], t - g.at[k], g.at[k + 1] - g.at[k]); } }
+            int stride = ms(now) * own / 1000; stride = stride * r.from(975, 1025) / 1000; int heavy = 62; if (gait == AT_TROT) { heavy = 84; } if (gait == AT_GALLOP) { heavy = 118; }
+            if (!leapt) { if (t >= leap) { leapt = true; t += ms(r.from(480, 620)); for (int j = 0; j < 4; j += 1) { self.s.put(self.hooves[r.below(self.hooves.len())], t + ms(j * 60), near_ * 19 / 10, pan, 60); } self.s.put(self.irons[r.below(self.irons.len())], t + ms(40), near_ / 3, pan, 20); t += ms(330); } }
+            int p = most(-950, least(950, pan + drift * ((t - from) / RATE) / 40));
+            for (int j = 0; j < 4; j += 1) { int at = t + stride / 1000 * (self.foot(gait, j) + r.from(-9, 9)); int loud = near_ * heavy / 100 * r.from(78, 108) / 100; if (gait == AT_GALLOP) { if (j == 0) { loud = loud * 70 / 100; } if (j == 1) { loud = loud * 85 / 100; } if (j == 3) { loud = loud * 130 / 100; } } if (at >= 0) { int which = ground; if (r.below(9) < 3) { which = r.below(3); } if (gait == AT_GALLOP && which == 0 && r.below(2) == 0) { which = 1; } self.s.put(self.hooves[which * 40 + (own_hooves + j * 7 + r.below(6)) % 40], at, loud, p, 40); } }
+            if (metres < 13) {
+                if (r.below(100) < 62) { self.s.put(self.irons[r.below(self.irons.len())], t + stride / 1000 * r.below(1000), near_ * r.from(5, 14) / 100, p, 20); }
+                if (metres < 5 && r.below(100) < 45) { self.s.put(self.leather[r.below(self.leather.len())], t + stride * r.from(20, 60) / 100, near_ * r.from(7, 16) / 100, p, 10); }
+                if (gait == AT_GALLOP && metres < 8) { self.s.put(self.blown[r.below(self.blown.len())], t + stride * 55 / 100, near_ * r.from(16, 27) / 100, p, 20); }
+            }
+            t += stride;
+        }
+    }
+    // The squadrons farther out, one horse at a time but each only a dull footfall. each_: horses.
+    void squadrons(Gaits g, int from, int to, int each_, int loud, int seed) {
+        Chance r = chance(seed); if (self.s.hush) { return; }
+        for (int h = 0; h < each_; h += 1) {
+            int own = r.from(940, 1060); int t = from + r.below(ms(1400)); int pan = r.from(-980, 980); int k = 0; int g1 = loud * r.from(35, 100) / 100;
+            for (int guard = 0; guard < 4000 && t < to; guard += 1) {
+                for (int q = 0; q < 8; q += 1) { if (k + 1 < g.at.len()) { if (t >= g.at[k + 1]) { k += 1; } } }
+                int gait = g.gait[k]; int stride = ms(g.stride[k]) * own / 1000 * r.from(97, 103) / 100; int l = g1; if (gait == AT_WALK) { l = g1 / 4; } if (gait == AT_TROT) { l = g1 / 2; }
+                for (int j = 0; j < 4; j += 1) { self.s.put(self.distant[r.below(self.distant.len())], t + stride / 1000 * (self.foot(gait, j) + r.from(-12, 12)), l * r.from(60, 115) / 100, pan, 0); }
+                t += stride;
+            }
+        }
+    }
+    // The hundreds behind and beside, too many to tell apart: the ground itself. up: loudness over time, pairs of sample and thousandths.
+    void thunder(List<int> up, int seed) {
+        Chance r = chance(seed);
+        for (int side = 0; side < 2; side += 1) {
+            if (self.s.hush) { return; } Filter a = filter(self.w, 84, 11); Filter b = filter(self.w, 210, 8); Filter c = filter(self.w, 700, 6); Filter m = filter(self.w, 13, 10); int k = 0; int g = 0;
+            for (int i = up[0]; i < self.s.frames(); i += 1) {
+                if ((i & 63) == 0) { for (int q = 0; q < 4; q += 1) { if (2 * k + 3 < up.len()) { if (i >= up[2 * k + 2]) { k += 1; } } } g = up[2 * k + 1]; if (2 * k + 3 < up.len()) { g = slide(g, up[2 * k + 3], i - up[2 * k], up[2 * k + 2] - up[2 * k]); } }
+                if (g > 0) { int x = r.white(); a.run(x); b.run(x); c.run(x); m.run(r.white()); int beat = UNIT / 2 + size(m.lo) * 14; int y = mul(a.band * 5 + b.band * 3 + c.band / 3, beat) / 1000 * g; if (side == 0) { self.s.l[i] += y; } else { self.s.r[i] += y; } }
+            }
+        }
+    }
+}
+export Troop troop(Stage s) {
+    List<List<int>> h = new List<List<int>>(); List<List<int>> i_ = new List<List<int>>(); List<List<int>> b = new List<List<int>>(); List<List<int>> d = new List<List<int>>(); List<List<int>> c = new List<List<int>>();
+    for (int i = 0; i < 120; i += 1) { h.push(even(hoof(s.w, 90 + i % 7 * 6, i / 40, 1000 + i), 700)); }
+    for (int i = 0; i < 40; i += 1) { List<int> all = across(s.w, h[i * 3], 1500); List<int> part = new List<int>(); int n = ms(105); for (int j = 0; j < n; j += 1) { part.push(mul(all[j], slide(UNIT, 0, j - ms(70), ms(35)))); } d.push(even(part, 700)); }
+    for (int i = 0; i < 20; i += 1) { i_.push(even(jingle(s.w, 1100 + i), 500)); b.push(even(breath(s.w, 175 + i * 3, 0, 1200 + i), 600)); c.push(even(creak(s.w, 1300 + i), 500)); }
+    return new Troop{w: s.w, s: s, hooves: h, distant: d, leather: c, irons: i_, blown: b};
+}

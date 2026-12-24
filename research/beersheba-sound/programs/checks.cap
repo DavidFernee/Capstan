@@ -1,0 +1,95 @@
+// Checks of the sound libraries, in Capstan. Most are here because the fault was once made: each says what must not come back.
+// Ends with status 1 if any fails.
+struct Tester { int passed; int failed;
+    void that(bool ok, string what) { if (ok) { self.passed += 1; println("PASS: " + what); } else { self.failed += 1; println("FAIL: " + what); } }
+}
+int main() {
+    Tester t = new Tester{passed: 0, failed: 0}; Wheel w = wheel(); tables(t, w); filters(t, w); hearing(t, w); blasts(t, w); hooves(t, w); calls(t, w); voices(t, w); files(t);
+    println($"{t.passed} passed, {t.failed} failed"); if (t.failed > 0) { return 1; } return 0;
+}
+int peak(List<int> s, int from, int to) { int p = 0; for (int i = from; i < to && i < s.len(); i += 1) { p = most(p, size(s[i])); } return p; }
+// Root mean square, in the same units as a sample.
+int strength(List<int> s, int from, int to) { int sum = 0; int n = 0; for (int i = from; i < to && i < s.len(); i += 1) { int x = s[i] / 64; sum += x * x; n += 1; } return root(sum / most(n, 1)) * 64; }
+void tables(Tester t, Wheel w) {
+    int worst = 0; for (int i = 0; i < 4096; i += 1) { int p = i * 1048576; int a = w.sin(p); int b = w.cos(p); worst = most(worst, size(a * a + b * b - UNIT * UNIT)); }
+    t.that(worst < UNIT * 17, "sine and cosine keep to the circle, to a part in a million"); t.that(size(w.sin(1073741824) - UNIT) < 16, "the sine of a quarter turn is one");
+    int far_ = 0; for (int i = 1; i < 2000; i += 1) { int n = i * i * i * 1000003; int r = root(n); if (r * r > n || (r + 1) * (r + 1) <= n) { far_ += 1; } } t.that(far_ == 0, "square roots are exact, rounded down, for 1,999 numbers");
+}
+// A low filter whose damping was rounded away once rang without end.
+void filters(Tester t, Wheel w) {
+    List<int> hz = new List<int>(); hz.push(13); hz.push(84); hz.push(700); hz.push(5000);
+    for (int k = 0; k < hz.len(); k += 1) {
+        int f = hz[k]; Filter a = filter(w, f, 10); for (int i = 0; i < RATE; i += 1) { a.run(UNIT / 2); } bool settles = size(a.lo - UNIT / 2) < UNIT / 200;
+        Filter b = filter(w, f, 10); int phase = 0; int top = 0; for (int i = 0; i < RATE * 2; i += 1) { b.run(w.sin(phase) / 2); phase = (phase + turn(f * 1000)) & 4294967295; if (i > RATE) { top = most(top, size(b.band)); } }
+        t.that(settles && size(top - UNIT / 2) < UNIT / 14, $"a filter at {f} Hz settles, and passes its own note at the strength it came");
+        for (int i = 0; i < RATE; i += 1) { b.run(0); } t.that(size(b.band) < UNIT / 5000, $"and falls silent within a second when the note stops, at {f} Hz");
+    }
+}
+void hearing(Tester t, Wheel w) {
+    List<int> click = silence(400); click[0] = UNIT; Stage s = stage(w, 1000); s.put(click, 100, 1000, 900, 0); int l = 0; int r = 0; for (int i = 999; i >= 0; i -= 1) { if (size(s.l[i]) > UNIT / 100) { l = i; } if (size(s.r[i]) > UNIT / 100) { r = i; } }
+    t.that(r == 100 && l > 115 && l < 135, $"a click on the right reaches the right ear first, and the left {l - r} samples later"); t.that(peak(s.r, 0, 1000) > peak(s.l, 0, 1000) * 2, "and is louder in the right");
+    s.hush = true; int was = s.r[100]; s.put(click, 100, 1000, 900, 0); t.that(s.r[100] == was, "a hushed stage takes nothing in");
+}
+// Echoes once came back as loud as the shot, and every gun was a string of firecrackers.
+void blasts(Tester t, Wheel w) {
+    List<string> name = new List<string>(); List<Charge_> c = new List<Charge_>(); List<int> under = new List<int>();
+    name.push("field gun"); c.push(field_gun()); under.push(12); name.push("high explosive"); c.push(high_explosive()); under.push(6); name.push("air burst"); c.push(air_burst()); under.push(16); name.push("rifle"); c.push(rifle()); under.push(40); name.push("Maxim"); c.push(heavy_rifle()); under.push(80); name.push("hand bomb"); c.push(hand_bomb()); under.push(12);
+    for (int k = 0; k < c.len(); k += 1) {
+        bool one = true; bool sunk = true; for (int seed = 1; seed < 6; seed += 1) { List<int> b = blast(w, c[k], seed); if (peak(b, 0, ms(25)) < peak(b, 0, b.len())) { one = false; } if (peak(b, 0, b.len()) < strength(b, ms(100), ms(300)) * under[k]) { sunk = false; } }
+        t.that(one, $"{name[k]}: the bang is the loudest thing in it, five shots of five"); t.that(sunk, $"{name[k]}: a tenth of a second later the country's answer is at least {under[k]} times weaker");
+    }
+    List<int> crack_ = crack(w, 5); t.that(peak(crack_, 0, 20) > peak(crack_, ms(10), crack_.len()) * 3, "a bullet's crack is one crack");
+}
+// Hooves once rang on one pitch like a drum. Earth lets a blow swing a few times and no more.
+int swings(List<int> h) { int p = peak(h, 0, h.len()) / 6; int n = 0; int side = 0; for (int i = 0; i < ms(23); i += 1) { if (h[i] > p && side != 1) { side = 1; n += 1; } if (h[i] < -p && side != -1) { side = -1; n += 1; } } return n; }
+void hooves(Tester t, Wheel w) {
+    int all = 0; bool gone = true; for (int g = 0; g < 3; g += 1) { for (int k = 0; k < 20; k += 1) { List<int> h = hoof(w, 100, g, 90 + g * 20 + k); all += swings(h); if (strength(h, ms(120), ms(180)) * 60 > peak(h, 0, h.len())) { gone = false; } } }
+    t.that(all * 10 / 60 < 60, $"a hoof thuds and does not ring: {all * 10 / 60} tenths of a swing on average, before the toe turns over"); t.that(gone, "and an eighth of a second on there is all but nothing left");
+}
+// How like itself a sound is one period later, in millionths; lag in samples.
+int again(List<int> s, int from, int n, int lag) { int a = 0; int b = 0; int c = 0; for (int i = from; i < from + n; i += 1) { int x = s[i] / 4096; int y = s[i + lag] / 4096; a += x * y; b += x * x; c += y * y; } int d = root(b) * root(c) / 1000000; return a / most(d, 1); }
+void calls(Tester t, Wheel w) {
+    List<int> number = new List<int>(); number.push(FORWARD); number.push(WALK); number.push(TROT); number.push(GALLOP); number.push(CHARGE);
+    for (int k = 0; k < number.len(); k += 1) {
+        Call c = call(number[k]); int held = 0; int all = 0; bool pure = true; bool even_ = true;
+        for (int seed = 0; seed < 4; seed += 1) {
+            List<int> s = sound(w, c, HIGH_PITCH, 41 + number[k] + seed * 10); int at = 0; int loud = 0; int quiet = UNIT * 100;
+            for (int n = 0; n < c.notes.len(); n += 2) {
+                int long = c.notes[n + 1] * 60 * RATE / (c.beat * c.pace); int period = RATE * 1000 / (HIGH_PITCH * c.notes[n]); int from = at + least(long, ms(500)) * 40 / 100; int span = least(long, ms(500)) * 25 / 100; int best = 0; int lag = 0;
+                for (int g = period * 88 / 100; g <= period * 112 / 100; g += 1) { int q = again(s, from, span, g); if (q > best) { best = q; lag = g; } }
+                all += 1; if (size(lag - period) * 100 <= period * 2 + 100) { held += 1; } int v = strength(s, from, from + span); loud = most(loud, v); quiet = least(quiet, v);
+                // The tube once had a false note of its own, and growled beside every written C.
+                if (c.notes[n + 1] >= 48) { int late = at + ms(200); if (again(s, late, ms(40), lag * 8) < 900000) { pure = false; } }
+                at += long;
+            }
+            if (loud > quiet * 2) { even_ = false; }
+        }
+        t.that(held == all, $"{c.name}: {held} notes of {all} on the harmonic written, in four takes"); t.that(pure, $"{c.name}: the long note repeats itself, with no growl"); t.that(even_, $"{c.name}: no note is more than twice as strong as another");
+    }
+    List<int> a = sound(w, call(CHARGE), HIGH_PITCH, 7); List<int> b = sound(w, call(CHARGE), HIGH_PITCH, 7); List<int> d = sound(w, call(CHARGE), HIGH_PITCH, 8); bool same = a.len() == b.len(); bool other = false; for (int i = 0; i < a.len() && same; i += 1) { if (a[i] != b[i]) { same = false; } if (a[i] != d[i]) { other = true; } }
+    t.that(same && other, "the same take twice is the same to the last bit, and another take is not");
+}
+// How long a beat lasts from here, in samples, and how nearly the next beat repeats it, thousandths: the lag from low to high that fits best.
+void beat_of(List<int> v, int at, int low, int high, List<int> found) {
+    int best = 0 - 1000; int lag = low; for (int d = low; d <= high; d += 1) { int xy = 0; int xx = 0; int yy = 0; for (int i = 0; i < 1400; i += 1) { int x = v[at + i] / 4096; int y = v[at + i + d] / 4096; xy += x * y; xx += x * x; yy += y * y; } int c = xy * 1000 / most(1, root(xx) * root(yy)); if (c > best + 5) { best = c; lag = d; } }
+    found.push(lag); found.push(best);
+}
+// The men once held their notes as straight as a ruler, and shouted through a blanket.
+void voices(Tester t, Wheel w) {
+    int calm = 0; int hard = 0; for (int k = 0; k < 2; k += 1) { Nerves n = nerves(w); Chance r = chance(5 + k); int sum = 0; for (int i = 0; i < RATE * 4; i += 1) { int x = n.run(r, 20 + k * 80); sum += x * x; } int v = root(sum * 100 / (RATE * 4)); if (k == 0) { calm = v; } else { hard = v; } }
+    t.that(calm > 60 && hard > calm && hard < 400, $"a voice wanders by {calm / 10} thousandths of its pitch, and {hard / 10} when strained");
+    // A word was once a row of still vowels, all struck alike.
+    List<int> word = shouted(w, 6, 106); int lead = 0; int tail = 0; int n = word.len(); for (int i = 0; i < 10; i += 1) { int v = strength(word, n * i / 10, n * (i + 1) / 10); if (i < 5) { lead = most(lead, v); } if (i > 6) { tail = most(tail, v); } }
+    t.that(lead > tail * 7 && lead < tail * 16, $"FORward: its first syllable is {lead * 10 / most(tail, 1)} tenths as strong as its second");
+    int fell = 0; for (int k = 0; k < 24; k += 1) { Larynx x = larynx(w, man(k)); Chance r = chance(700 + k); for (int i = 0; i < RATE; i += 1) { x.run(r, 200000, 1000); if (x.crackle > 0) { fell += 1; } } } t.that(fell * 100 / (RATE * 24) < 9, $"voices croak {fell * 100 / (RATE * 24)} hundredths of the time, not half of it");
+    // A cooee breaks upward by nearly an octave. And no throat is so clean that every beat repeats the last: a shout is rough in its upper parts, and a machine is not.
+    int flips = 0; for (int k = 0; k < 8; k += 1) { List<int> c = cooee(w, k); List<int> b = new List<int>(); beat_of(c, ms(140), 100, 300, b); beat_of(c, c.len() - ms(330), 60, 200, b); int up = b[0] * 100 / b[2]; if (up > 165 && up < 215) { flips += 1; } }
+    t.that(flips == 8, $"{flips} cooees of 8 break upward by about an octave");
+    int alike = 0; for (int k = 0; k < 8; k += 1) { List<int> y = yell(w, 40 + k * 5); Filter g = filter(w, 2500, 30); Filter g2 = filter(w, 2500, 30); Filter g3 = filter(w, 2500, 30); List<int> h = new List<int>(); for (int i = 0; i < y.len(); i += 1) { g.run(y[i]); g2.run(g.band); g3.run(g2.band / 2); h.push(g3.band); } List<int> b = new List<int>(); beat_of(y, ms(260), 90, 330, b); beat_of(h, ms(260), b[0] - 3, b[0] + 3, b); alike += b[3] / 8; }
+    t.that(alike > 450 && alike < 900, $"a yell repeats itself from beat to beat by {alike} thousandths near 2,500 Hz, not perfectly");
+    bool open_ = true; for (int k = 0; k < 10; k += 1) { List<int> v = cooee(w, k); if (k > 4) { v = shouted(w, k - 5, 100 + k); } Filter f = filter(w, 4500, 7); Filter g = filter(w, 4500, 7); List<int> h = new List<int>(); for (int i = 0; i < v.len(); i += 1) { f.run(v[i]); g.run(f.hi); h.push(g.hi); } if (strength(h, 0, h.len()) * 45 < strength(v, 0, v.len())) { open_ = false; } }
+    t.that(open_, "ten shouts of ten carry something above 4,500 Hz: at least a 45th of the whole");
+}
+void files(Tester t) {
+    t.that(wave_size_valid(48000, 48000, 48000), "a second of stereo is a proper WAV file"); t.that(!wave_size_valid(48000, 47999, 48000), "channels of two lengths are not"); t.that(!wave_size_valid(0, 0, 48000), "nor is nothing at all"); t.that(!wave_size_valid(14400001, 14400001, 48000), "nor more than five minutes"); t.that(!wave_size_valid(10, 10, 100), "nor a rate no player has");
+}

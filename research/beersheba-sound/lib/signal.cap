@@ -1,0 +1,81 @@
+// Beersheba sound: signal. Whole-number signal processing, so that every machine makes the same sound.
+//
+// A sample is an int in which UNIT (2^24) is full scale. Time is in samples at RATE; ms() converts.
+// Arithmetic that would overflow stops the program, as all of Capstan's does; it never wraps.
+export const int RATE = 48000;
+export const int UNIT = 16777216;
+export int ms(int n) { return n * RATE / 1000; }
+export int mul(int a, int b) { return (a * b) >> 24; }
+export int least(int a, int b) { if (a < b) { return a; } return b; }
+export int most(int a, int b) { if (a > b) { return a; } return b; }
+export int size(int a) { if (a < 0) { return -a; } return a; }
+// From a at 0 to b at n, straight.
+export int slide(int a, int b, int i, int n) { if (i <= 0) { return a; } if (i >= n) { return b; } return a + (b - a) * i / n; }
+export int root(int n) {
+    int rest = n; int r = 0; int bit = 1 << 60;
+    for (int i = 0; i < 31; i += 1) { if (bit <= n) { if (rest >= r + bit) { rest -= r + bit; r = r / 2 + bit; } else { r = r / 2; } } bit = bit / 4; }
+    return r;
+}
+// Sine and cosine by table: a turn is 2^32.
+export struct Wheel {
+    List<int> t;
+    int sin(int phase) { return self.t[(phase >> 18) & 16383]; }
+    int cos(int phase) { return self.t[((phase >> 18) + 4096) & 16383]; }
+}
+export Wheel wheel() {
+    // One small turn, multiplied up a quarter of the way round and rounded to the nearest each time; the rest is that quarter mirrored,
+    // so that every quarter is the same and no error is carried right round.
+    int one = 1 << 30; List<int> t = new List<int>(); int c = one; int s = 0;
+    int dc = 1073741745; int ds = 411775;                         // cos and sin of 1/16384 turn, times 2^30
+    for (int i = 0; i < 4096; i += 1) { t.push((s + 32) >> 6); int c2 = (c * dc - s * ds + 536870912) >> 30; s = (s * dc + c * ds + 536870912) >> 30; c = c2; }
+    t.push(UNIT); for (int i = 1; i < 4096; i += 1) { t.push(t[4096 - i]); } for (int i = 0; i < 8192; i += 1) { t.push(-t[i]); }
+    return new Wheel{t: t};
+}
+export int turn(int hz1000) { return hz1000 * 4294967 / RATE; }  // phase step for a frequency in thousandths of a hertz
+// Repeatable chance.
+export struct Chance {
+    int s;
+    int step() { self.s = (self.s * 1103515245 + 12345) & 2147483647; return self.s; }
+    int white() { return (self.step() >> 6) - UNIT; }             // -UNIT..UNIT
+    int below(int n) { return ((self.step() >> 8) * n) >> 23; }
+    int from(int a, int b) { return a + self.below(b - a + 1); }
+}
+export Chance chance(int seed) { Chance c = new Chance{s: (seed * 7919 + 104729) & 2147483647}; for (int i = 0; i < 5; i += 1) { c.step(); } return c; }
+// How much of a sound is left after each sample when it falls by e in that many ms.
+export int fall(int t_ms) { int n = t_ms * RATE / 1000; return UNIT - UNIT / most(n, 2); }
+// A state-variable filter (Simper's trapezoidal form): stable at any setting, and may be moved while it runs.
+export struct Filter {
+    int a; int b; int c; int k; int i1; int i2; int lo; int band; int hi;
+    void set(Wheel w, int hz, int q10) {                          // q10: resonance in tenths
+        hz = most(10, least(hz, RATE * 45 / 100)); int p = turn(hz * 1000) / 2;
+        int g = w.sin(p) * UNIT / most(w.cos(p), 1);
+        self.k = UNIT * 10 / most(q10, 1);
+        int d = UNIT + mul(g, g + self.k); self.a = UNIT * UNIT / d;          // exact: a coarse quotient here takes away the damping of a low filter, and it rings 
+        self.b = mul(g, self.a); self.c = mul(g, self.b);
+    }
+    void run(int x) {
+        int v3 = x - self.i2; int v1 = (self.a * self.i1 + self.b * v3 + 8388608) >> 24; int v2 = self.i2 + ((self.b * self.i1 + self.c * v3 + 8388608) >> 24);
+        self.i1 = 2 * v1 - self.i1; self.i2 = 2 * v2 - self.i2; self.lo = v2; self.band = mul(self.k, v1); self.hi = x - self.band - v2;
+    }
+}
+export Filter filter(Wheel w, int hz, int q10) { Filter f = new Filter{a: 0, b: 0, c: 0, k: 0, i1: 0, i2: 0, lo: 0, band: 0, hi: 0}; f.set(w, hz, q10); return f; }
+export List<int> silence(int n) { List<int> l = new List<int>(); for (int i = 0; i < n; i += 1) { l.push(0); } return l; }
+// Bends anything too loud back under full scale, as an overloaded ear or microphone does.
+export int press(int x) { int a = size(x); return x / 1024 * 16384 / ((UNIT + a) / 1024) * 1024; }
+// Heard from far off: air and ground take the top away. Loudness is left to whoever places the sound.
+export List<int> across(Wheel w, List<int> s, int metres) {
+    int hz = 2600000 / (metres + 120) + 260; Filter f = filter(w, hz, 6); Filter g = filter(w, hz * 2, 6); List<int> o = new List<int>();
+    for (int i = 0; i < s.len(); i += 1) { f.run(s[i]); g.run(f.lo); o.push(g.lo); }
+    return o;
+}
+// Over a long way the air is uneven: the sound comes by several paths, a few thousandths of a second apart.
+export List<int> scattered(List<int> s, int metres, int seed) {
+    Chance r = chance(seed); List<int> o = new List<int>(); int spread = least(metres / 60, 60) + 1; int reach = ms(spread) + 1; for (int i = 0; i < s.len() + reach; i += 1) { if (i < s.len()) { o.push(s[i]); } else { o.push(0); } }
+    for (int k = 0; k < 5; k += 1) { int d = r.below(reach); int g = r.from(12, 40); for (int i = 0; i < s.len(); i += 1) { int j = i + d; o[j] += s[i] / 100 * g; } }
+    return o;
+}
+// The same sound with its loudest moment at so many thousandths of full scale.
+export List<int> even(List<int> s, int top) {
+    int m = 1; for (int i = 0; i < s.len(); i += 1) { m = most(m, size(s[i])); } int g = UNIT / 1000 * top * 1024 / most(m / 16384, 1);
+    List<int> o = new List<int>(); for (int i = 0; i < s.len(); i += 1) { o.push((s[i] * g) >> 24); } return o;
+}
