@@ -40,20 +40,20 @@ export struct Field { Scene s;Day d;Lamp sun;List<Lamp> sky;Roots root;List<int>
                 int seen_=m_clamp(700+many*12,0,1000);hair_=hair_*seen_/1000;int f=850+hair_*(480-m_min((r+g+bl)/12,260))/1000;r=r*f/1000;g=g*f/1000;bl=bl*f/1000;}}
         if(mat==EYEBALL){ // iris and the horse's pupil, a level bar
             int ta=s.tex[a];int tb=s.tex[b];int tc=s.tex[c];int u=((ta>>20)*wa+(tb>>20)*wb+(tc>>20)*wc)/1024-16384;int v=((ta&1048575)*wa+(tb&1048575)*wb+(tc&1048575)*wc)/1024-16384;int k=self.root.of(u*u+v*v);
-            r=62;g=30;bl=13;int ray_=dice(m_abs(angle_of(u,v))/420,k/1800);int e=1000+(ray_-511)*5/10;r=r*e/1000;g=g*e/1000;bl=bl*e/1000;int bar=self.root.of(u*u/5+v*v*13/10);int pu=m_clamp((3700-bar)*2,0,1000);r=r*(1000-pu)/1000+2;g=g*(1000-pu)/1000+3;bl=bl*(1000-pu)/1000+5;if(k>12500){int w=m_min((k-12500)*2/5,1000);r+=(620-r)*w/1000;g+=(520-g)*w/1000;bl+=(430-bl)*w/1000;}}
+            r=62;g=30;bl=13;int ray_=dice(m_abs(angle_of(u,v))/420,k/1800);int e=1000+(ray_-511)*5/10;r=r*e/1000;g=g*e/1000;bl=bl*e/1000;int bar=self.root.of(u*u/5+v*v*13/10);int pu=m_clamp((3700-bar)*2,0,1000);r=r*(1000-pu)/1000+2;g=g*(1000-pu)/1000+3;bl=bl*(1000-pu)/1000+5;if(k>14300){int w=m_min((k-14300)*2/5,500);r+=(300-r)*w/1000;g+=(230-g)*w/1000;bl+=(185-bl)*w/1000;}}
         int nv=-(n.x*d.x+n.y*d.y+n.z*d.z)/16384;if(nv<0){if(mat==MANE){n=p3(-n.x,-n.y,-n.z);nv=-nv;}else{nv=200;}}
         Day y=self.d;P3 q=y.sun;int nl=(n.x*q.x+n.y*q.y+n.z*q.z)/16384;int sh=0;if(nl>-3000){sh=self.seen(self.sun,p,n,true);}int wrap=m_max(nl,0);if(mat==MANE){wrap=m_max((nl+7000)*16384/23384,0)*8/10;}
         self.bathed(p,n,true);int ir=self.r;int ig=self.g;int ib=self.b;int lr=y.sr*wrap/16384*sh/256;int lg=y.sg*wrap/16384*sh/256;int lb=y.sb*wrap/16384*sh/256;
         int or=r*(lr+ir)/4096;int og=g*(lg+ig)/4096;int ob=bl*(lb+ib)/4096;
         // Finish. A groomed coat has a broad soft gloss and brightens where the eye skims it; horn a dull one; an eye is wet.
-        int tight=4;int gloss=85;int rim=150;if(mat==HORN){tight=4;gloss=170;rim=300;}if(mat==MANE){tight=4;gloss=45;rim=60;}if(mat==EYEBALL){tight=9;gloss=9000;rim=1300;}if(haired){gloss=0;rim=70;if(mat==MANE){rim=0;}}
+        int tight=4;int gloss=85;int rim=150;if(mat==HORN){tight=3;gloss=38;rim=90;}if(mat==MANE){tight=4;gloss=45;rim=60;}if(mat==EYEBALL){tight=9;gloss=9000;rim=1300;}if(haired){gloss=0;rim=70;if(mat==MANE){rim=0;}}
         P3 h=self.root.unit(q.x-d.x,q.y-d.y,q.z-d.z);int nh=m_max((n.x*h.x+n.y*h.y+n.z*h.z)/16384,0);int sp=nh;for(int i=0;i<tight;i+=1){sp=sp*sp/16384;}if(nl<0){sp=0;}sp=sp*gloss/1000*sh/256;
         if(haired){ // two shines: one off the outside of the hair, white; one that has been through it, in its own colour and a little further along
             int s1=3;int g1=170;int g2=330;int slip=4;if(mat==MANE){s1=7;g1=520;g2=1150;slip=1;}int one=fibre(self.root,lay,n,q,d,-1300+hair_*slip,s1+1)*g1/1000;int two=fibre(self.root,lay,n,q,d,1900+hair_*slip,s1)*g2/1000;int faced=m_clamp((nl+3500)*1000/9000,0,1000)*sh/256;
             or+=y.sr*(one*7/10+two*r/1400)/16384*faced/1000/4;og+=y.sg*(one*7/10+two*g/1400)/16384*faced/1000/4;ob+=y.sb*(one*7/10+two*bl/1400)/16384*faced/1000/4;}
         // The nap of the coat catches a light that stands behind the animal, and shines along its edge.
         if(mat==HIDE||mat==MANE){int e=16384-nv;e=e*e/16384;e=e*e/16384;int back=m_max((d.x*q.x+d.y*q.y+d.z*q.z)/16384,0);int f=e*back/16384*sh/256*34/100;or+=y.sr*f/16384*(r+500)/2600;og+=y.sg*f/16384*(g+400)/2600;ob+=y.sb*f/16384*(bl+330)/2600;}
-        int k=16384-nv;k=k*k/16384;k=k*k/16384;int m2=2*nv;P3 mir=p3(d.x+m2*n.x/16384,d.y+m2*n.y/16384,d.z+m2*n.z/16384);self.sky_of(mir.x,m_max(mir.y,0),mir.z);int part=(gloss/9+k*rim/16384);if(mat==EYEBALL){part=110+k*rim/16384;}if(mir.y<0){part=part/3;}int amb=m_min((ir+ig+ib)*1000/m_max(y.zr+y.zg+y.zb+y.hr+y.hg+y.hb,1),1000);part=part*amb/1000;
+        int k=16384-nv;k=k*k/16384;k=k*k/16384;int m2=2*nv;P3 mir=p3(d.x+m2*n.x/16384,d.y+m2*n.y/16384,d.z+m2*n.z/16384);self.sky_of(mir.x,m_max(mir.y,0),mir.z);int part=(gloss/9+k*rim/16384);if(mat==EYEBALL){part=80+k*rim/40000;}if(mir.y<0){part=part/3;}int amb=m_min((ir+ig+ib)*1000/m_max(y.zr+y.zg+y.zb+y.hr+y.hg+y.hb,1),1000);part=part*amb/1000;
         or+=y.sr*sp/16384+self.r*part/4096;og+=y.sg*sp/16384+self.g*part/4096;ob+=y.sb*sp/16384+self.b*part/4096;self.r=or;self.g=og;self.b=ob;
     }
     void ground(P3 at_,int far,int foot){P3 p=p3(at_.x-self.gone,at_.y,at_.z);
@@ -86,7 +86,7 @@ export struct Field { Scene s;Day d;Lamp sun;List<Lamp> sky;Roots root;List<int>
             int cx=w/2+(x*l.right.x+y*l.right.y+z*l.right.z)/65536*l.focal/far/32;int cy=h/2-(x*l.up.x+y*l.up.y+z*l.up.z)/65536*l.focal/far/32;int r=d[i+3]*l.focal/far/2;if(r<1||r>w){continue;}int a=d[i+4]*m_min((far-1500)*1000/3000,1000)/1000;int s=d[i+5];
             for(int py=m_max(cy-r,0);py<m_min(cy+r,h);py+=1){for(int px=m_max(cx-r,0);px<m_min(cx+r,w);px+=1){int ex=(px-cx)*1024/r;int ey=(py-cy)*1024/r;int q=ex*ex+ey*ey;if(q>=1048576){continue;}
                 int see=1000;int k=v.deep[(py*4+2)*l.w*2+px*4+2];if(k>0){see=m_clamp((DEEP/k-far+d[i+3]/2)*1000/m_max(d[i+3],1),0,1000);}if(see==0){continue;}
-                int ball=1048576-q;ball=ball/1024*(ball/1024)/1024;int rag=(drift(ex+s*9000,ey,520)*6+drift(ex+s*7000,ey+3000,210)*4)/10;int f=ball*m_clamp(rag*2-420,0,1000)/1000*see/1000*a/1024;thick[py*w+px]=thick[py*w+px]+f;}}}
+                int ball=1048576-q;ball=ball/1024*(ball/1024)/1024;int rag=(drift(ex+s*9000,ey,520)*6+drift(ex+s*7000,ey+3000,210)*4)/10;int f=ball*m_clamp(rag*3-880,0,1000)/1000*see/1000*a/1024;thick[py*w+px]=thick[py*w+px]+f;}}}
         Day y=self.d;
         for(int py=0;py<l.h;py+=1){for(int px=0;px<l.w;px+=1){int hx=m_clamp(px-1,0,l.w-3);int hy=m_clamp(py-1,0,l.h-3);int i=hy/2;int j=hx/2;int fy_=(hy%2)*2+1;int fx_=(hx%2)*2+1;int i2=m_min(i+1,h-1);int j2=m_min(j+1,w-1);
             int t=((thick[i*w+j]*(4-fx_)+thick[i*w+j2]*fx_)*(4-fy_)+(thick[i2*w+j]*(4-fx_)+thick[i2*w+j2]*fx_)*fy_)/16;if(t<4){continue;}int a=1000-1000000/(1000+t+t*t/2600);

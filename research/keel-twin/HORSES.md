@@ -37,7 +37,7 @@ These change the animal, not its scale: a foal is long in the leg and short in t
 
 ## Proportions
 
-![A Waler from the side](images/waler-side.jpg)
+![A Waler, and a foal of two months](images/waler-side.jpg)
 
 The skeleton is built from surveys in which living horses were marked at bony landmarks, and the drawn horse is measured at the same landmarks (`programs/horse_marks.cap`). Lengths and girths are hundredths of the height at the withers.
 
@@ -57,14 +57,14 @@ The skeleton is built from surveys in which living horses were marked at bony la
 | withers to breastbone | 46.3 ± 1.8 | 46.9 | 46.8 | 46.8 |
 | croup above the ground | 99.8 ± 2.0 | 101.1 | 101.2 | 101.1 |
 | withers to croup | 49.6 ± 3.0 | 48.3 | 48.3 | 48.0 |
-| croup to flank | 35.0 ± 2.5 | 36.7 | 36.8 | 36.9 |
-| point of shoulder to buttock | 100.0 ± 3.0 | 101.9 | 101.9 | 101.5 |
-| round the girth | 115.5 ± 4.0 | 119.1 | 118.5 | 118.9 |
-| round the middle of the neck | 62.1 ± 4.0 | 62.4 | 62.2 | 62.9 |
+| croup to flank | 35.0 ± 2.5 | 36.8 | 36.8 | 37.0 |
+| point of shoulder to buttock | 100.0 ± 3.0 | 101.7 | 101.7 | 101.2 |
+| round the girth | 115.5 ± 4.0 | 118.7 | 118.3 | 118.6 |
+| round the middle of the neck | 62.1 ± 4.0 | 64.2 | 64.0 | 64.7 |
 | head, poll to lips | 39.2 ± 2.0 | 39.2 | 38.9 | 37.9 |
 | head, across the brows | 14.4 ± 1.2 | 14.2 | 14.2 | 13.8 |
-| across the points of shoulder | 27.2 ± 1.8 | 27.4 | 27.2 | 27.3 |
-| across the hips | 33.3 ± 2.0 | 31.8 | 31.7 | 31.8 |
+| across the points of shoulder | 27.2 ± 1.8 | 27.4 | 27.3 | 27.4 |
+| across the hips | 33.3 ± 2.0 | 32.2 | 32.1 | 32.1 |
 | round the forearm | 26.2 ± 2.2 | 26.1 | 26.1 | 26.1 |
 | round the knee | 20.6 ± 1.2 | 20.6 | 20.3 | 20.5 |
 | round the cannon | 12.4 ± 0.8 | 12.2 | 12.0 | 12.0 |
@@ -83,33 +83,33 @@ The range is about one standard deviation of the animals measured, or the spread
 - **Quarter Horses, draught horses and Shetlands** have no bone survey here. They are held to published weight, and draught horses to surveyed girth, length and neck.
 - The femur, tibia and hips sit towards the small side of their ranges, and the shoulder is a little more laid back than the average.
 - One survey gives the elbow as 115 degrees. Two others give 138 and 145, from different landmarks, and are used.
-- In a newborn, the radius, femur, tibia and both cannons are within 10% of measured foals for their height. The humerus is 21% too long.
+- In a newborn, the humerus, radius, femur, tibia and both cannons are within 10% of measured foals for their height. The humerus was corrected to those foals; the others were not.
 
 ## Size and weight
 
 | | Age | Stands | Girth, cm | Length, cm | Weight, kg | Published, kg |
 |---|---|---|---|---|---|---|
-| Waler | 8 years | 15.2 hands | 188 | 161 | 463 | 500 |
+| Waler | 8 years | 15.2 hands | 187 | 160 | 462 | 500 |
 | Thoroughbred | 8 years | 16.0 hands | 193 | 166 | 507 | 500 |
-| Arabian | 8 years | 14.2 hands | 176 | 150 | 376 | 425 |
-| Australian Stock Horse | 8 years | 15.1 hands | 185 | 158 | 441 | 480 |
-| Quarter Horse | 8 years | 15.0 hands | 184 | 160 | 442 | 488 |
-| Clydesdale | 8 years | 17.2 hands | 226 | 187 | 827 | 851 |
-| Percheron | 8 years | 17.2 hands | 228 | 191 | 845 | 851 |
-| Shetland pony | 8 years | 10.1 hands | 143 | 124 | 200 | 190 |
-| Waler | 0 months | 9.3 hands | 92 | 76 | 57 | 50 |
-| Waler | 3 months | 11.2 hands | 119 | 94 | 115 | 140 |
-| Waler | 6 months | 12.3 hands | 140 | 112 | 186 | 220 |
-| Waler | 12 months | 14.0 hands | 160 | 129 | 272 | 315 |
-| Waler | 2 years | 15.0 hands | 179 | 149 | 388 | 445 |
-| Waler | 20 years | 15.2 hands | 188 | 160 | 457 | 500 |
-| Waler | 30 years | 15.2 hands | 187 | 159 | 447 | 500 |
+| Arabian | 8 years | 14.2 hands | 175 | 149 | 379 | 425 |
+| Australian Stock Horse | 8 years | 15.1 hands | 184 | 158 | 440 | 480 |
+| Quarter Horse | 8 years | 15.0 hands | 184 | 159 | 443 | 488 |
+| Clydesdale | 8 years | 17.2 hands | 225 | 187 | 828 | 851 |
+| Percheron | 8 years | 17.2 hands | 227 | 190 | 845 | 851 |
+| Shetland pony | 8 years | 10.1 hands | 142 | 124 | 199 | 190 |
+| Waler | 0 months | 9.3 hands | 91 | 77 | 57 | 50 |
+| Waler | 3 months | 11.2 hands | 123 | 94 | 121 | 140 |
+| Waler | 6 months | 12.3 hands | 144 | 111 | 193 | 220 |
+| Waler | 12 months | 14.0 hands | 162 | 129 | 281 | 315 |
+| Waler | 2 years | 15.0 hands | 181 | 148 | 398 | 445 |
+| Waler | 20 years | 15.2 hands | 187 | 160 | 457 | 500 |
+| Waler | 30 years | 15.2 hands | 187 | 159 | 448 | 500 |
 
-*Published* is the breed's weight, scaled by the cube of height and by age. Those for the Waler and the Stock Horse are supposed. The Arabian comes out 12% light, the Quarter Horse 9%, and foals of three months 18%.
+*Published* is the breed's weight, scaled by the cube of height and by age. Those for the Waler and the Stock Horse are supposed. The Arabian comes out 11% light, the Quarter Horse 9%, and foals of three months 14%. By the weigh-tape rule, the surveyed Arabians' own girth and length also give 392 kg, against 425 weighed.
 
 ## Checks
 
-`programs/horse_checks.cap`: 58 pass. They cover the landmarks above, size, growth, refusals and gait. At the trot, canter and gallop a grown horse's planted foot moves 1 mm at most; at the walk, 9 mm. Before the skeleton was corrected it was 17 mm at the gallop.
+`programs/horse_checks.cap`: 59 pass. They cover the landmarks above, size, growth, refusals and gait. At the trot, canter and gallop a grown horse's planted foot moves 1 mm at most; at the walk, 9 mm. Before the skeleton was corrected it was 17 mm at the gallop.
 
 They also found a fault in `render/light.cap` from #1222: `Roots.of` gave sixteen times the square root of any number under 256. It is corrected here. The ship and aircraft pictures were not redrawn.
 
