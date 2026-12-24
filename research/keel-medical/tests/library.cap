@@ -495,3 +495,46 @@ test "a taller body's limbs are longer than proportion, as the stature equations
     assert(legs_of(1450,false)<950&&legs_of(2000,false)>1050);                 // shorter legs in a short body, longer in a tall one
     assert(legs_of(1750,false)==1024&&arms_of(1750,false)==1024);              // and the frame it was written for is untouched
 }
+// The frame now lifts the legs and carries the pelvis, so a part's height is no longer a fixed share of stature. What
+// must still hold is that a part stays inside whatever encloses it, at any height and under any plan.
+List<int> span_named(Atlas a,string n){for(int i=0;i<a.many();i+=1){if(a.parts[i].name==n){return span_(a.parts[i].shape);}}return new List<int>(6,0);}
+bool held_in(Atlas a,string part,string around,int room){
+    List<int> p=span_named(a,part);List<int> q=span_named(a,around);
+    if(p[4]<=p[1]||q[4]<=q[1]){return false;}
+    return p[1]>=q[1]-room&&p[4]<=q[4]+room&&p[2]>=q[2]-room&&p[5]<=q[5]+room;
+}
+bool between_the_hips(Atlas a,string part,int room){
+    List<int> p=span_named(a,part);List<int> h=span_named(a,"left hip bone");
+    if(p[4]<=p[1]||h[4]<=h[1]){return false;}
+    return p[1]>=h[1]-room&&p[4]<=h[4]+room&&fx_max(fx_abs(p[2]),fx_abs(p[5]))<=h[5]+room;
+}
+test "a part stays inside what encloses it, however tall the body and whatever the plan" {
+    for(int k=0;k<2;k+=1){
+        for(int tall=1450;tall<=2000;tall+=275){
+            Atlas a=built_to(tall,plan_of_k(k));chest_organs(a);belly_organs_of(a,plan_of_k(k));nervous_system(a);
+            assert(a.many()>200);
+            assert(held_in(a,"cerebrum","cranium",0));                         // the brain within the skull, with nothing to spare
+            assert(held_in(a,"cerebellum","cranium",0));
+            // The organs of the pelvis sit on the middle line, so they are held between the two hip bones rather than
+            // inside either: their heights within the pelvis, and no wider across than the pelvis is.
+            assert(between_the_hips(a,"bladder",0));
+            assert(between_the_hips(a,"prostate",8)||!holds(plan_of_k(k),"prostate"));
+            assert(between_the_hips(a,"uterus",8)||!holds(plan_of_k(k),"uterus"));
+            assert(between_the_hips(a,"cervix",8)||!holds(plan_of_k(k),"cervix"));
+        }
+    }
+}
+test "the legs lengthen and the trunk gives way, so the body is the height it was asked for" {
+    for(int k=0;k<2;k+=1){
+        int was=0;
+        for(int tall=1450;tall<=2000;tall+=275){
+            Atlas a=built_to(tall,plan_of_k(k));int top=-100000;int low=100000;
+            for(int i=0;i<a.many();i+=1){List<int> b=span_(a.parts[i].shape);if(b[4]>top){top=b[4];}if(b[1]<low){low=b[1];}}
+            assert(low>=-2&&low<=4);                                           // standing on the floor
+            int high=(top-low)*1000/tall;
+            assert(high>975&&high<1000);                                       // the crown a little under the stature, as a skeleton's is
+            if(was>0){assert(fx_abs(high-was)<=12);}                           // and the same share at every height
+            was=high;
+        }
+    }
+}

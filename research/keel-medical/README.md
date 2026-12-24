@@ -100,7 +100,7 @@ The last two numbers are a band and how many bands, so that a picture can be sha
 
 ## Checked
 
-- Seventy-two tests in Capstan (`tests/library.cap`): arithmetic, absorption and scattering against the published figures, shapes, hairs, the age rule, the shirt covering everything below its neck, the skin record, the circulation, finding a made-up head again from marks, the skeleton's bones and symmetry, the joints' ranges, the body map's placing of every site on both sides, the mark that never shrinks out of sight, the width and pigment of a patch, and the heart's volumes and arteries, and the whole body at rest, holding its breath, in thin air, after a meal, after losing blood, after drinking, in heat, cold and work; and that every part has its own name and lies where it belongs.
+- Seventy-four tests in Capstan (`tests/library.cap`): arithmetic, absorption and scattering against the published figures, shapes, hairs, the age rule, the shirt covering everything below its neck, the skin record, the circulation, finding a made-up head again from marks, the skeleton's bones and symmetry, the joints' ranges, the body map's placing of every site on both sides, the mark that never shrinks out of sight, the width and pigment of a patch, and the heart's volumes and arteries, and the whole body at rest, holding its breath, in thin air, after a meal, after losing blood, after drinking, in heat, cold and work; and that every part has its own name and lies where it belongs.
 - At rest the body settles at 93 mmHg of oxygen and 39 of carbon dioxide, 13 breaths a minute of 480 ml, glucose at 5.0 mmol/l, a core of 36.8 °C and a skin of 31.9 °C; 75 g of sugar peaks at 9.3 mmol/l after half an hour and is back under 5 by two hours; at 500 W of work the core reaches 37.5 °C with the skin at 36.5 and 260 g of sweat an hour. The circulation settles at 111/74 mmHg, 68 beats and 5.3 litres a minute, inside the ordinary ranges the test sets. After losing 900 ml it settles at 86/71 and 109 beats. Its strengths were chosen to give a normal rest, so that is not evidence that it is right about anything else.
 - Blood is neither made nor lost, to the last bit.
 - The C-free native build and the C build draw the same picture to the byte.
@@ -268,6 +268,27 @@ statures were measured at military induction in the 1940s, the women's are cadav
 less 25 mm, from 63 bodies. A regression answers for a population and not for a person. And there is no equation here
 for a woman's fibula: it is in the published table, but I could not get the two constants from a source I could check,
 and a made-up constant beside five real ones is worse than a gap, so that one returns nothing at all.
+
+## Where the organs overlap
+
+Checking the warp above turned up something older than it. The organs are sculpted one by one, each as its own solid, and
+nothing stops one from lying inside another. Measured at 1750 mm, from the top of each part to the bottom:
+
+| part | reaches |
+|---|---|
+| diaphragm | 1024 to 1186 mm |
+| liver | 1020 to 1300 mm |
+| lungs, lower lobes | 1040 to 1540 mm |
+
+The liver's dome stands 114 mm above the diaphragm's, and the lungs reach 146 mm below it. In a body the diaphragm is
+the floor of the chest: the liver sits under its right dome and the lungs rest on it. So these three are wrong against
+each other, which no picture of one of them alone shows, and which the test that places the organs did not catch because
+it measures where each lump is laid rather than how far it reaches. Mending it means sculpting the diaphragm as a dome
+and trimming the lungs and the liver to it, which is a piece of work on three organs and not a number to change.
+
+What is now tested at every height and under both plans: the brain and the cerebellum inside the skull, the bladder and
+whichever of the prostate, uterus and cervix a body has between the hips, and the body standing on the floor with its
+crown the same share of its height, which is what the lifting of the legs could most easily have broken.
 
 ## Known limits
 
