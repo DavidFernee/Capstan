@@ -9,7 +9,7 @@ Real warships and military aircraft are the subject and the repository is public
 - where any naval ship is, was or will be, including from ship-tracking services;
 - weapons, sensors, signatures and countermeasures beyond their outward shape;
 - how a ship might be damaged, disabled, detected or defeated;
-- for combat aircraft and helicopters: weapons, weapon bays' contents, radar or heat signature, coatings, sensors, turning or fighting performance, and tactics. Level flight from published figures is as far as it goes;
+- for combat aircraft and helicopters: weapons, weapon bays' contents, radar or heat signature, coatings, sensors, turning or fighting performance, and tactics. Level flight from published figures is as far as it goes. An afterburner's flame is drawn as people see it at an air show, by eye: no temperature, infrared, thrust or engine setting is worked out from it or for it;
 - for army vehicles: armour and its weak places, weapons and ammunition beyond a plain outward shape, sensors, and performance in a fight;
 - hand-held weapons and ordnance. They are not modelled;
 - submarines' depth, noise, endurance or handling. Submarines are left out altogether for now;
@@ -20,4 +20,4 @@ A model may work out something that is not published, such as fuel for a given d
 
 A real ship's data needs her owner's written agreement, and stays out of this repository.
 
-Names and pennant numbers identify the ships. No badge or crest is drawn, and nothing may suggest that the Navy made or approved this.
+Names and pennant numbers identify the ships. No badge or crest is drawn, with one exception: an aircraft may wear Australia's national marking, the kangaroo roundel, drawn here freehand (at David's request, 25 December 2026). Squadron badges stay out, and a serial must be one no real aircraft has. Nothing may suggest that the Navy made or approved this.

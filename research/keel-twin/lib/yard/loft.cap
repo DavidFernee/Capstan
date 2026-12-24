@@ -32,7 +32,9 @@ export struct Shell { List<P3> p;int rows;int wide;List<int> sharp;int hand;    
     P3 of(int i,int j){return self.p[i*self.wide+j];}
     bool edge(int j){for(int k=0;k<self.sharp.len();k+=1){if(self.sharp[k]==j){return true;}}return false;}
     void lay(Soup s,int mat,int rgb,Draft d){self.part(s,mat,rgb,0,self.rows-1,d);}
-    void part(Soup s,int mat,int rgb,int from,int to,Draft d){int g=group(s);for(int j=0;j+1<self.wide;j+=1){if(self.edge(j)){g=group(s);}for(int i=from;i<to;i+=1){lay_sheet(s,g,mat,rgb,self.of(i,j),self.of(i+1,j),self.of(i+1,j+1),self.of(i,j+1),d);}}}
+    // Which way round the skin was laid: 1 if its corners' own normal points outwards, -1 if in.
+    int turn(){int cx=0;int cy=0;int cz=0;int n=self.p.len();for(int i=0;i<n;i+=1){cx+=self.p[i].x;cy+=self.p[i].y;cz+=self.p[i].z;}P3 c=p3(cx/n,cy/n,cz/n);int sum=0;for(int i=0;i+1<self.rows;i+=1){for(int j=0;j+1<self.wide;j+=1){P3 a=self.of(i,j);P3 b=self.of(i+1,j+1);P3 q=p_cross(p_sub(b,a),p_sub(self.of(i,j+1),self.of(i+1,j)));P3 o=p_sub(a,c);sum+=(q.x*o.x+q.y*o.y+q.z*o.z)/1024;}}if(sum<0){return -1;}return 1;}
+    void part(Soup s,int mat,int rgb,int from,int to,Draft d){int g=group(s);int way=0;if(mat==FAIR_TOP){way=self.turn();}for(int j=0;j+1<self.wide;j+=1){if(self.edge(j)){g=group(s);}for(int i=from;i<to;i+=1){lay_faced(s,g,mat,rgb,self.of(i,j),self.of(i+1,j),self.of(i+1,j+1),self.of(i,j+1),d,way);}}}
     // Swell the skin outwards from the centreline round a place: as far as out_ in the middle, dying away smoothly by rx fore and aft and ry up and down.
     void swell(P3 at_,int rx,int ry,int out_){for(int i=0;i<self.p.len();i+=1){P3 q=self.p[i];if((q.z>0)!=(at_.z>0)){continue;}int a=(q.x-at_.x)*1024/rx;int b=(q.y-at_.y)*1024/ry;int d=a*a+b*b;if(d>=1048576){continue;}int k=1048576-d;k=k/1024*(k/1024)/1024*(k/1024)/1024;int z=out_*k/1024;if(at_.z<0){z=-z;}self.p[i]=p3(q.x,q.y,q.z+z);}}
     // Close an end: one row, to its own middle.
@@ -44,8 +46,10 @@ export struct Shell { List<P3> p;int rows;int wide;List<int> sharp;int hand;    
     int skin_cm2(){int a=0;for(int i=0;i+1<self.rows;i+=1){for(int j=0;j+1<self.wide;j+=1){P3 o=self.of(i,j);P3 q=self.of(i+1,j+1);P3 d=p_sub(q,o);P3 e=p_sub(self.of(i+1,j),self.of(i,j+1));P3 n=p_cross(d,e);a+=m_len(n)/2;}}return a/100;}
 }
 // One piece of painted skin, in the drawing that sees it best. Other surfaces keep their own material.
-export void lay_sheet(Soup s,int g,int mat,int rgb,P3 a,P3 b,P3 c,P3 e,Draft d){
-    int m=mat;if(mat==FAIR_TOP){P3 n=p_cross(p_sub(c,a),p_sub(e,b));if(m_abs(n.z)>m_abs(n.y)*3/2){m=FAIR_SIDE;}}
+export void lay_sheet(Soup s,int g,int mat,int rgb,P3 a,P3 b,P3 c,P3 e,Draft d){lay_faced(s,g,mat,rgb,a,b,c,e,d,0);}
+// way: which side of it is out, as Shell.turn() says, so that what faces down takes the drawing from below; nought if that is not known.
+export void lay_faced(Soup s,int g,int mat,int rgb,P3 a,P3 b,P3 c,P3 e,Draft d,int way){
+    int m=mat;if(mat==FAIR_TOP){P3 n=p_cross(p_sub(c,a),p_sub(e,b));if(m_abs(n.z)>m_abs(n.y)*3/2){m=FAIR_SIDE;}else if(n.y*way<0){m=FAIR_UNDER;}}
     tri(s,g,m,rgb,a,drawn_u_(a,d),drawn_v_(m,a,d),b,drawn_u_(b,d),drawn_v_(m,b,d),c,drawn_u_(c,d),drawn_v_(m,c,d));tri(s,g,m,rgb,a,drawn_u_(a,d),drawn_v_(m,a,d),c,drawn_u_(c,d),drawn_v_(m,c,d),e,drawn_u_(e,d),drawn_v_(m,e,d));
 }
 int drawn_u_(P3 a,Draft d){return a.x*4/d.k;}
@@ -67,7 +71,7 @@ export Shell lofted(List<List<P3>> ribs,int stations,int round_,List<int> sharp)
 }
 List<int> along_(List<int> place,List<int> value){List<int> l=new List<int>();for(int i=0;i+1<place.len();i+=2){l.push(place[i]);l.push(value[i+1]);}return l;}
 bool has_(List<int> l,int v){for(int i=0;i<l.len();i+=1){if(l[i]==v){return true;}}return false;}
-int bend_(int a,int b,int c,int d,int i,int n){int t=i*1024/n;int t2=t*t/1024;int t3=t2*t/1024;return (2048*b+(c-a)*t+(2*a-5*b+4*c-d)*t2+(3*b-a-3*c+d)*t3)/2048;}
+export int bend_(int a,int b,int c,int d,int i,int n){int t=i*1024/n;int t2=t*t/1024;int t3=t2*t/1024;return (2048*b+(c-a)*t+(2*a-5*b+4*c-d)*t2+(3*b-a-3*c+d)*t3)/2048;}
 // Superellipse sections: half width, top, bottom, height of the widest place, and how square each half is (2000 an ellipse, less a
 // lens with an edge, more a box). From x0 to x1. The whole round, starting on top.
 export Shell rounded(int x0,int x1,Curve width,Curve top,Curve bottom,Curve waist,Curve full_up,Curve full_down,int stations,int round_){

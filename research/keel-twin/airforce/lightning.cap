@@ -49,7 +49,7 @@ export Airframe lightning(int length,int span,int height,int area_cm2,int tail_s
     a.wings(vane(p3(p.apex+z0*tl/16384,130,z0),chord,p3(p.apex+half*tl/16384,130,half),p.tip,50,42,16384,0,24,22),GREY);
     int th=tail_span/2;int t0=1350;int tail_tip=1290;int drop=(th-t0)*tan_(SWEEP_AFT)/16384;int tail_end=length-3;int tip_x=tail_end-drop-tail_tip;a.wings(vane(p3(tip_x-(th-t0)*tl/16384,60,t0),tail_end-(tip_x-(th-t0)*tl/16384),p3(tip_x,60,th),tail_tip,44,36,16384,0,16,18),GREY);
     int top=height+GEAR;int fy=250;int fin_z=1280;int lean=(top-fy)*tan_(24)/16384;a.wings(vane(p3(10850,fy,fin_z),3150,p3(10850+(top-fy)*tan_(41)/16384,top,fin_z+lean),1330,46,36,-6664,14967,16,18),GREY);
-    cockpit(a);nozzle(a);
+    cockpit(a);nozzle(a);a.burners.push(new Burner{mouth:p3(14830,-20,0),axis:p3(16384,0,0),bore:478,deep:1530,long_:8600});
     // The glazed fairing under the nose: a small faceted window, as seen.
     P3 e0=q_(1500,-540,0);for(int k=-1;k<=1;k+=2){tri(a.fine,0,GLASS,0x161B20,p_add(e0,0,-10,0),0,0,p_add(e0,330,-10,k*210),0,0,p_add(e0,360,-150,0),0,0);tri(a.fine,0,GLASS,0x161B20,p_add(e0,330,-10,k*210),0,0,p_add(e0,700,-60,k*190),0,0,p_add(e0,360,-150,0),0,0);tri(a.fine,0,GLASS,0x161B20,p_add(e0,360,-150,0),0,0,p_add(e0,700,-60,k*190),0,0,p_add(e0,860,-80,0),0,0);}
     return a;
@@ -77,7 +77,7 @@ void nozzle(Airframe a){
         P3 m0=p3(l0.x,y0+(l0.y-y0)*96/100,l0.z*96/100);P3 m1=p3(l1.x,y0+(l1.y-y0)*96/100,l1.z*96/100);quad(a.fine,g,HOT_METAL,0x4A443D,l0,m0,m1,l1,0,0,9,9);
         P3 e0=p3(13300,y0+430*m_cos(t0)/16384,430*m_sin(t0)/16384);P3 e1=p3(13300,y0+430*m_cos(t1)/16384,430*m_sin(t1)/16384);quad(a.fine,g,HOT_METAL,0x37322D,m0,e0,e1,m1,0,0,9,9);tri(a.fine,0,CLOTH,0x0C0B0A,e0,0,0,e1,0,0,p3(13300,y0,0),0,0);}}
 }
-// Paint: one grey, with the joints a little lighter, as they look in daylight. No badge, crest or number.
+// Paint: one grey, with the joints a little lighter, as they look in daylight, and the marks and stencils of decals_ below.
 Livery markings(){
     Livery l=livery(draft(15700,GEAR),15800,5500,4600);l.matt=650;l.wear=260;int p=1150;int fine=860;int aft=APEX+wing_plan(10700,427000,APEX).root;int tl=tan_(SWEEP);int ta=tan_(SWEEP_AFT);
     for(int k=0;k<2;k+=1){int m=FAIR_TOP;if(k==1){m=FAIR_UNDER;}
@@ -104,5 +104,28 @@ Livery markings(){
     l.patch(FAIR_SIDE,p3(2350,z+70,0),p3(3050,z+110,0),p3(3050,z+160,0),p3(2350,z+120,0),1300);l.patch(FAIR_SIDE,p3(13150,z+1500,0),p3(13260,z+1500,0),p3(13330,z+1950,0),p3(13220,z+1950,0),1260);
     // fins: edges, rudder
     int top=4380;l.line(FAIR_SIDE,10900,z+250,12660,top,150,p);l.line(FAIR_SIDE,13960,z+250,13900,top,110,p);l.line(FAIR_SIDE,12700,top-40,14000,top-40,110,p);l.line(FAIR_SIDE,12980,z+560,13260,top-420,30,fine);l.line(FAIR_SIDE,13260,top-420,13920,top-420,24,fine);l.line(FAIR_SIDE,12980,z+560,13980,z+560,24,fine);
-    return l;
+    decals_(l);return l;
+}
+// What is written on her, all in one quiet grey: Australia's roundel, a serial, and the warnings any fighter wears for those who work round her.
+// Sizes and places are by eye. A35-000 is nobody's aircraft: the real ones begin at 001. No squadron's badge is drawn: see SCOPE.md.
+void decals_(Livery l){
+    int z=-GEAR;int ink=560;int dim=640;List<Decal> d=l.decals;
+    // Roundels: both cheeks behind the lips of the intakes; on top of the left wing and under the right.
+    d.push(kangaroo_roundel(FAIR_SIDE,BOTH,5960,z-190,600,ink));d.push(kangaroo_roundel(FAIR_TOP,PORT,9560,3640,900,ink));d.push(kangaroo_roundel(FAIR_UNDER,STARBOARD,9560,3640,900,ink));
+    // Serial on the fins, and the last three on the nose.
+    Decal s=decal(FAIR_SIDE,BOTH,12420,z+960,1100,260,4);s.words("A35-000",0,0,170,26,ink);d.push(s);
+    Decal n=decal(FAIR_SIDE,BOTH,1870,z-250,420,200,4);n.words("000",0,0,130,22,ink);d.push(n);
+    // The cockpit: an arrow to the release, and the triangle that says the seat is live.
+    Decal r=decal(FAIR_SIDE,BOTH,2760,z-45,560,150,3);r.shape(nums("-250 0 -120 62 -120 34 240 34 240 -34 -120 -34 -120 -62"),dim);r.words("RESCUE",70,0,46,9,1500);d.push(r);
+    Decal t=decal(FAIR_SIDE,BOTH,4180,z+250,250,230,3);t.shape(nums("-110 90 110 90 0 -100"),dim);t.words("DANGER",0,62,22,5,1500);t.words("SEAT",0,28,22,5,1500);d.push(t);
+    // The intakes: a barred line round each lip.
+    Decal i=decal(FAIR_SIDE,BOTH,5330,z-230,150,620,3);for(int k=0;k<6;k+=1){int u=k*100-290;i.shape(nums($"-60 {u} 0 {u+48} 60 {u} 60 {u+34} 0 {u+82} -60 {u+34}"),dim);}d.push(i);
+    Decal j=decal(FAIR_SIDE,BOTH,5400,z+170,420,130,3);j.words("DANGER",0,32,42,8,dim);j.words("JET INTAKE",0,-30,42,8,dim);d.push(j);
+    // The hot end.
+    Decal h=decal(FAIR_SIDE,BOTH,13780,z+60,420,100,3);h.words("DANGER",0,24,36,7,dim);h.words("JET BLAST",0,-24,36,7,dim);d.push(h);
+    // Wings, either side: where not to tread, and lines to walk within.
+    for(int k=0;k<2;k+=1){int which=FAIR_TOP;if(k==1){which=FAIR_UNDER;}Decal a=decal(which,BOTH,11180,2900,360,90,3);a.words("NO STEP",0,0,50,9,dim);d.push(a);Decal b=decal(which,BOTH,8000,2560,360,90,3);b.words("NO STEP",0,0,50,9,dim);d.push(b);Decal c=decal(which,BOTH,14700,2500,360,90,3);c.words("NO STEP",0,0,50,9,dim);d.push(c);}
+    // Small print, as there is by every panel.
+    Decal g=decal(FAIR_SIDE,BOTH,7300,z-560,520,130,3);g.words("GROUND HERE",0,36,34,6,dim);g.ring(0,-30,20,10,dim);d.push(g);Decal f=decal(FAIR_SIDE,BOTH,3560,z-330,420,110,3);f.words("STATIC PORT",0,26,26,5,dim);f.words("KEEP CLEAR",0,-18,26,5,dim);d.push(f);
+    Decal p=decal(FAIR_TOP,BOTH,7900,560,300,110,3);p.words("FUEL",0,26,40,7,dim);p.words("JP-8",0,-26,40,7,dim);d.push(p);
 }

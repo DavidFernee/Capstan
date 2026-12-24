@@ -1,0 +1,14 @@
+// The F-35A lighting her afterburner, a frame at a time, from an aircraft flying beside her.
+//   burner_film FIRST LAST STEP SAMPLES ACROSS        writes f0000.png ...   FIRST and LAST in hundredths of a second; she lights at half a second
+int number_(Tainted a,int most){for(int i=0;i<=most;i+=1){if(a==$"{i}"){return i;}}return -1;}
+// How hard it burns: a cough as it catches, then up by stages. By eye.
+int burning_at(int t){if(t<50){return 0;}if(t<58){return (t-50)*70;}if(t<66){return 560-(t-58)*30;}return m_min(320+(t-66)*680/90,1000);}
+int main(){
+    List<Tainted> a=args(5,6,40);if(a.len()<5){return 2;}int from=number_(a[0],2000);int last=number_(a[1],2000);int by=number_(a[2],2000);int n=number_(a[3],256);int wide=number_(a[4],1360);if(from<0||last<from||by<1||n<1||wide<340){return 2;}
+    if(let c=host_clock()){if(let dir=host_start_directory("write,create")){
+        Airframe f=built(0);f.kindle(1000);int high=420000;P3 at_=p3(0,high,0);int u=f.length;int pitch=70;int roll=-190;P3 e=p3(u*132/100,high+u*30/100,u*88/100);P3 to=p3(u*20/100,high+u*2/100,0);
+        Sea w=sea(700,900);List<Soup> parts=f.attitude(pitch,roll,0,at_);if(let s=scene(parts)){Eye y=aloft(s,f.coat,heaven(p_unit(p3(9000,900,13000)),120,330),w);y.embers=0;int tall=wide*768/1360/8*8;Lens q=lens(e,to,540,wide,tall);int ex=y.meter(q)*60/100;
+            for(int t=from;t<=last;t+=by){int t0=clock_now_ms(c);int power=burning_at(t);y.embers=power;y.past= -t*2300;y.flames=f.flames(pitch,roll,0,at_,power,t,w);
+                Pixmap p=y.develop(q,clean(calmed(y.gather(q,n,0,tall),wide),y.guide,wide),ex,0);bool ok=false;if(let name=validate_name($"f{t/1000}{t/100%10}{t/10%10}{t%10}.png")){ok=png_write(dir,name,p);}if(!ok){return 4;}println($"{t}: burning {power}, {clock_now_ms(c)-t0} ms");}}else{println("no scene");return 3;}}}
+    return 0;
+}
