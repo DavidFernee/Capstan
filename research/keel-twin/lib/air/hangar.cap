@@ -63,10 +63,11 @@ export struct Hangar { Airframe a;Livery coat;int rgb;List<Shell> hull;
     void lamp_at(int x,int y,int z,int rgb,int r){ball(self.a.fine,GLASS,rgb,p3(x*10,y*10,z*10),r*13,r*8,r*8);}
     void step(int x,int y,int z,int long_){for(int s=-1;s<=1;s+=2){P3 a=p3(x*10,y*10,z*10*s);P3 b=p3((x+long_)*10,y*10,z*10*s);tube(self.a.fine,PAINT,0x25282A,a,b,16,16,8,true);tube(self.a.fine,PAINT,0x25282A,a,p_add(a,0,90,-90*s),12,12,6,false);tube(self.a.fine,PAINT,0x25282A,b,p_add(b,0,90,-90*s),12,12,6,false);}}
     // A clear canopy with its crew: half width, top, foot; clear as far as x_end and painted behind; where each head is.
-    void canopy(string half,string top,string low,int x_end,string heads,string helmets){Airframe a=self.a;Curve w=table_cm(half);Curve t=table_cm(top);Curve b=table_cm(low);int x0=w.x[0];int x1=w.x[w.x.len()-1];int n=80;int m=30;List<P3> l=new List<P3>();int end=0;
+    void canopy(string half,string top,string low,int x_end,string heads,string helmets){Airframe a=self.a;Soup o=a.fine;if(a.open){o=a.lid;}Curve w=table_cm(half);Curve t=table_cm(top);Curve b=table_cm(low);int x0=w.x[0];int x1=w.x[w.x.len()-1];int n=80;int m=30;List<P3> l=new List<P3>();int end=0;
         for(int i=0;i<=n;i+=1){int x=x0+(x1-x0)*i/n;if(x<=x_end*10){end=i;}int k=w.at(x);int y=b.at(x);int h=t.at(x)-y;for(int j=0;j<=m;j+=1){int r=j*2048/m;l.push(p3(x,y+h*m_sin(r)/16384,k*m_cos(r)/16384));}}
-        Shell c=new Shell{p:l,rows:n+1,wide:m+1,sharp:new List<int>(),hand:1};c.part(a.fine,TINTED,0xB08A4A,0,end,a.d);if(end<n){c.part(a.skin,FAIR_TOP,self.rgb,end,n,a.d);}
-        for(int i=0;i<end;i+=1){tube(a.fine,PAINT,0x3E4346,c.of(i,1),c.of(i+1,1),14,14,6,false);tube(a.fine,PAINT,0x3E4346,c.of(i,m-1),c.of(i+1,m-1),14,14,6,false);}
+        Shell c=new Shell{p:l,rows:n+1,wide:m+1,sharp:new List<int>(),hand:1};c.part(o,TINTED,0xB08A4A,0,end,a.d);if(end<n){c.part(a.skin,FAIR_TOP,self.rgb,end,n,a.d);}
+        for(int i=0;i<end;i+=1){tube(o,PAINT,0x3E4346,c.of(i,1),c.of(i+1,1),14,14,6,false);tube(o,PAINT,0x3E4346,c.of(i,m-1),c.of(i+1,m-1),14,14,6,false);}
+        if(a.open){List<int> at_=nums(heads);for(int e=0;e<=at_.len();e+=1){int j=end;if(e<at_.len()){j=(at_[e]*10-620-x0)*n/(x1-x0);}for(int q=1;q<m-1;q+=1){tube(o,CLOTH,0x17191C,c.of(j,q),c.of(j,q+1),20,20,6,false);}}return;}
         P3 u=p3(x0+40,b.at(x0)+15,0);int uw=30;for(int i=1;i<=20;i+=1){int x=x0+(x_end*10-x0)*i/20;P3 v=p3(x,b.at(x)+15,0);int vw=w.at(x)*90/100;quad(a.fine,0,CLOTH,0x1B1D1F,p_add(u,0,0,-uw),p_add(v,0,0,-vw),p_add(v,0,0,vw),p_add(u,0,0,uw),0,0,9,9);u=v;uw=vw;}
         List<int> hx=nums(heads);List<int> hy=nums(helmets);for(int i=0;i<hx.len();i+=1){pilot(a.fine,p3(hx[i]*10,hy[i]*10,0));int j=(hx[i]*10-620-x0)*n/(x1-x0);if(j>2&&j<end){for(int q=1;q<m-1;q+=1){tube(a.fine,CLOTH,0x17191C,c.of(j,q),c.of(j,q+1),20,20,6,false);}}ball(a.fine,CLOTH,0x202225,p3(hx[i]*10-700,b.at(hx[i]*10-700)+30,0),200,110,m_max(w.at(hx[i]*10-700)*60/100,60));}
     }

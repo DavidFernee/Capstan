@@ -23,7 +23,7 @@ export Trimmed trim_for(int i,int ms){
     P3 up=p3(-m_sin(down/3+8),16384,0);Airframe b=black_hawk(h,f,up);if(i==1){b=chinook(h,f,up);}if(i==2){b=apache(h,f,up);}return new Trimmed{a:b,f:f,nose_down:down*2/3-8,watts:q_to((f.induced+f.profile+f.parasite)*h.rotors/1000,1)};
 }
 Whirl tail_rotor(int radius,int x,int y,int z,int cant,int rpm10,int chord){P3 axis=p3(0,m_sin(cant),-m_cos(cant));return airscrew(4,radius,chord,radius/14,75,0,p3(x*10,y*10,z*10),axis,rpm10,0,0x24272A,0x8C8544);}
-Airframe black_hawk(Helicopter c,Flight f,P3 up){
+export Airframe black_hawk(Helicopter c,Flight f,P3 up){
     Hangar h=hangar(c.body,600,c.height,GREEN);h.coat.matt=950;h.coat.wear=620;h.coat.frame=470;h.coat.string_=300;
     h.body("0 14 30 46 80 82 150 106 230 118 640 118 730 104 830 72 960 50 1150 36 1350 25 1500 14","0 116 30 136 80 164 130 194 175 234 215 262 300 270 640 272 800 262 960 242 1150 226 1350 216 1500 212","0 92 30 68 80 52 150 42 300 38 620 40 720 62 830 104 960 142 1150 166 1350 184 1500 196",2500);
     // the roof: rotor pylon amidships, engines either side, exhausts turned up behind
@@ -72,27 +72,4 @@ Airframe apache(Helicopter c,Flight f,P3 up){
     wheels(h,322,33,102,33,25,372,96,52);wheels(h,1392,24,0,24,16,1372,120,0);
     h.a.whirls.push(rotor_head(c.r,f.collective,f.coning,p3(4900,3850,0),up,1,260));h.a.whirls.push(tail_rotor(1397,1362,372,30,0,14030,250));tube(h.a.fine,METAL,0x3F4346,p3(13620,3720,0),p3(13620,3720,300),100,80,16,true);
     h.joints(120,1200,90,new Plane{x:-90000,y:0,tan:0,root:1,tip:1,half:100,rise:0});return h.a;
-}
-// ---- standing on the ground ----
-// An aircraft with her doors free to move: what stays still is in a, what opens in flaps, both as drawn, nose at nought.
-export struct Grounded { Airframe a;List<Flap> flaps;
-    // Set down on level-ish ground so many mm above nought, her middle over the picture's.
-    Footing footing(int ground){return new Footing{half:self.a.length/2,mid:0,lift:ground*256,nose:0,lean:0};}
-    List<Soup> still(Footing f){List<Soup> l=new List<Soup>();stood(self.a.skin,f);stood(self.a.fine,f);l.push(self.a.skin);l.push(self.a.fine);return l;}
-    List<Spin> rotors(Footing f){return self.a.turning(0,0,0,p3(self.a.length*54/100-f.half,f.lift/256,0),0);}
-}
-// Rotors stopped, blades hanging a little under their own weight, and the cabin door on her right free to slide back along its rail.
-export Grounded standing_hawk(){Trimmed t=trim_for(0,1);Flight f=t.f;f.coning=qn(-28,1000);f.collective=qn(4,100);Airframe a=black_hawk(helicopter(0),f,p3(0,16384,0));
-    Cut c=new Cut{x0:3150,x1:4900,y0:680,y1:2060,hand:-1,from:600};Soup door=freed(a.skin,c,38,0x6E7264);c.y0=1390;c.y1=1950;Soup glass=freed(a.fine,c,20,0x15181A);List<int> g=glass.t;for(int i=0;i<g.len();i+=1){door.t.push(g[i]);}
-    tube(door,METAL,0x23251F,p3(3260,1250,-1232),p3(3260,1410,-1232),12,12,8,true);for(int k=0;k<2;k+=1){tube(door,METAL,0x23251F,p3(3260,1250+k*160,-1232),p3(3260,1250+k*160,-1160),10,10,6,true);}
-    Soup in_=soup();in_.next=a.fine.next;cabin_(in_);for(int i=0;i<in_.t.len();i+=1){int o=i%18;if(o==3||o==8||o==13){a.fine.t.push(in_.t[i]+470);}else{a.fine.t.push(in_.t[i]);}}a.fine.next=in_.next;List<Flap> l=new List<Flap>();l.push(slides(door,p3(1730,0,-62)));return new Grounded{a:a,flaps:l};}
-// What shows through the open door: floor, roof, bulkheads, quilted lining, and two rows of canvas seats on tubes. Generic, as in any utility helicopter.
-void cabin_(Soup s){int lining=0x9DA08F;int canvas=0x6A7156;box(s,CLOTH,0x55584F,p3(3560,665,0),980,15,890);box(s,CLOTH,lining,p3(3560,2085,0),980,14,1070);box(s,CLOTH,lining,p3(4560,1520,0),16,540,1085);box(s,CLOTH,lining,p3(4560,830,0),16,150,890);for(int q=-1;q<=1;q+=2){box(s,CLOTH,lining,p3(2590,1520,690*q),16,540,395);box(s,CLOTH,lining,p3(2590,830,590*q),16,150,295);}
-    quad(s,0,CLOTH,lining,p3(2590,690,880),p3(4560,690,880),p3(4560,1050,1085),p3(2590,1050,1085),0,0,9,9);quad(s,0,CLOTH,lining,p3(2590,1050,1085),p3(4560,1050,1085),p3(4560,2070,1075),p3(2590,2070,1075),0,0,9,9);
-    for(int k=0;k<9;k+=1){box(s,METAL,0x7C7F78,p3(2760+k*200,682,0),12,3,880);}for(int k=0;k<12;k+=1){tube(s,CLOTH,0x83867A,p3(4540,700,-1000+k*182),p3(4540,2060,-1000+k*182),7,7,6,false);}
-    for(int k=0;k<4;k+=1){int z=-565+k*377;box(s,CLOTH,canvas,p3(4060,1066,z),205,14,178);box(s,CLOTH,canvas,p3(4285,1420,z),12,330,170);for(int e=-1;e<=1;e+=2){tube(s,CLOTH,0x2A2C26,p3(4270,1730,z+e*75),p3(4180,1085,z+e*120),19,19,4,false);}}
-    for(int k=0;k<5;k+=1){int z=-754+k*377;tube(s,METAL,0x8B8E88,p3(3860,680,z),p3(3860,1060,z),15,15,10,true);tube(s,METAL,0x8B8E88,p3(4290,680,z),p3(4290,2070,z),15,15,10,true);}for(int k=0;k<2;k+=1){tube(s,METAL,0x8B8E88,p3(3860+k*430,1050,-754),p3(3860+k*430,1050,754),15,15,10,true);}
-    tube(s,METAL,0x9A9D97,p3(3860,1050,-790),p3(3860,2070,-790),16,16,12,true);
-    // the crew's seats, seen from behind
-    for(int q=-1;q<=1;q+=2){box(s,CLOTH,0x33362F,p3(2470,1300,480*q),60,420,240);box(s,CLOTH,0x2B2E28,p3(2450,1790,480*q),45,90,130);}
 }

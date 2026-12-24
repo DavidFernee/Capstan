@@ -41,3 +41,8 @@ export Soup freed(Soup s,Cut k,int thick,int lining){Soup out_=soup();List<int> 
         for(int j=0;j<l.len();j+=1){P3 a=l[j].p;P3 c=l[(j+1)%l.len()].p;if((a.x==c.x&&(a.x==k.x0||a.x==k.x1))||(a.y==c.y&&(a.y==k.y0||a.y==k.y1))){quad(out_,0,CLOTH,lining,a,c,p_add(c,0,0,in_),p_add(a,0,0,in_),0,0,9,9);int m=7;P3 a1=a;P3 c1=c;if(a.x==c.x){if(a.x==k.x0){m=-7;}a1=p_add(a,m,0,0);c1=p_add(c,m,0,0);}else{if(a.y==k.y0){m=-7;}a1=p_add(a,0,m,0);c1=p_add(c,0,m,0);}
             quad(s,0,CLOTH,lining,a1,c1,p_add(c1,0,0,in_*2),p_add(a1,0,0,in_*2),0,0,9,9);quad(s,0,CLOTH,0x101110,a,c,c1,a1,0,0,9,9);}}}
     return out_;}
+// The same through a top or a belly: y0 and y1 then measure across her, and from is how high it begins (hand 1) or how low (hand -1, from its negative).
+export Soup freed_above(Soup s,Cut k,int thick,int lining){on_its_side_(s);Soup r=freed(s,k,thick,lining);on_its_side_(s);on_its_side_(r);return r;}
+void on_its_side_(Soup s){List<int> t=s.t;for(int k=0;k<t.len();k+=18){for(int j=0;j<3;j+=1){int o=k+3+j*5;int y=t[o+1];t[o+1]=t[o+2];t[o+2]=y;}}}
+// How high a skin stands at x and z, looking no higher than below: where a foot would come down.
+export int stood_on(Soup s,int x,int z,int below){int best=-1000000;List<int> t=s.t;for(int k=0;k<t.len();k+=18){P3 a=p3(t[k+3]-x,t[k+4],t[k+5]-z);P3 b=p3(t[k+8]-x,t[k+9],t[k+10]-z);P3 c=p3(t[k+13]-x,t[k+14],t[k+15]-z);int u=b.x*c.z-c.x*b.z;int v=c.x*a.z-a.x*c.z;int w=a.x*b.z-b.x*a.z;int all_=u+v+w;if(all_==0||!((u>=0&&v>=0&&w>=0)||(u<=0&&v<=0&&w<=0))){continue;}int y=(a.y*u+b.y*v+c.y*w)/all_;if(y>best&&y<=below){best=y;}}return best;}

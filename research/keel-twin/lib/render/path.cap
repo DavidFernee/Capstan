@@ -157,8 +157,10 @@ export struct Eye {
         self.r+=self.sky.mean_r*tr/8192;self.g+=self.sky.mean_g*tg/8192;self.b+=self.sky.mean_b*tb/8192;
     }
     // Light of rows from..to-1, three numbers a pixel.
-    List<int> gather(Lens l,int samples,int from,int to){
-        List<int> out_=new List<int>();self.guide=new List<int>();for(int y=from;y<to;y+=1){for(int x=0;x<l.w;x+=1){int s0=0;int s1=0;int s2=0;int s3=0;int s4=0;int s5=0;int s6=0;int s7=0;int s8=0;int s9=0;int r=0;int g=0;int b=0;self.seed=y*l.w+x;self.have=false;
+    List<int> gather(Lens l,int samples,int from,int to){return self.gather_part(l,samples,0,l.w,from,to);}
+    // A window of the picture only: columns left up to right, rows from up to to.
+    List<int> gather_part(Lens l,int samples,int left,int right,int from,int to){
+        List<int> out_=new List<int>();self.guide=new List<int>();for(int y=from;y<to;y+=1){for(int x=left;x<right;x+=1){int s0=0;int s1=0;int s2=0;int s3=0;int s4=0;int s5=0;int s6=0;int s7=0;int s8=0;int s9=0;int r=0;int g=0;int b=0;self.seed=y*l.w+x;self.have=false;
             for(int i=0;i<samples;i+=1){self.turn=i;self.dim=0;if(self.spins.len()>0){int when=(dice(self.seed,91)*64+i*40503)&65535;for(int k=0;k<self.spins.len();k+=1){self.spins[k].set(when);}if(self.dry){self.land.past=(self.run*when)>>16;}}int a=(((x*2-l.w)*32768+self.chance())*16)/l.focal;int c=(((l.h-y*2)*32768-self.chance())*16)/l.focal;
                 // a and c: how far across and up, in 1/2^20 of the way ahead
                 int dx=l.ahead.x+(l.right.x/16*a+l.up.x/16*c)/65536;int dy=l.ahead.y+(l.right.y/16*a+l.up.y/16*c)/65536;int dz=l.ahead.z+(l.right.z/16*a+l.up.z/16*c)/65536;int n=m_max(self.root.of(dx/16*(dx/16)+dy/16*(dy/16)+dz/16*(dz/16)),1);dx=dx*65536/n;dy=dy*65536/n;dz=dz*65536/n;
