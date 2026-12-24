@@ -2,17 +2,23 @@
 
 **Status:** research prototype, stacked on `lane/keel/saddle`. Playable.
 
-A war game of Palestine, July to November 1917. The player is Allenby. The rest is history to read: fifteen stages of the campaign and six hours of the battle.
+Two games on one page. **Ride with the Light Horse** is one trooper's war in the first person, action by action as it happened; Beersheba and the remount depot at Moascar can be played, the rest is listed as still to be built. **Take command** is Allenby's map, July to November 1917, where the war can go another way, and where the player may ride in one mounted attack a turn himself.
 
 | File | What it holds |
 | --- | --- |
 | `game.cap` | The rules, the enemy and the state: whole numbers in lists that never grow. The same seed and orders give the same war |
 | `game_view.cap` | The live board and every word the player reads |
 | `game_checks.cap` | 1,200 wars played by four kinds of commander, with the state checked after every turn |
+| `trooper.cap` | The first-person rules: the horse's paces and breath, the charge, the trenches, the depot and everything said there. Fifty steps a second, whole numbers, lists that never grow |
+| `actions.cap` | The Light Horse's actions in order, from the War Memorial's list |
+| `trooper_checks.cap` | About a thousand charges by four kinds of trooper, and a walk round the depot |
+| `field/` | Programs that bake the real Keel horses, saddles, uniforms, depot and town into light models |
 | `forces.cap`, `stages.cap`, `ground.cap` | Units, positions and places from the histories |
 | `chart.cap`, `campaign.cap`, `page.cap` | The staff maps and the page |
 | `relics.cap`, `capitals.cap`, `menu.cap` | The menu picture and its lettering |
-| `web/` | What a browser needs that is not Capstan: a runtime stand-in and bridge (C) and a page script (JavaScript). No rule of the game is there |
+| `web/` | What a browser needs that is not Capstan: a runtime stand-in and bridge (C) and page scripts (JavaScript) with the shaders and sound. No rule of the game is there |
+
+**Baking** needs four other lanes checked out, because each part lives in its own: `lane/keel/saddle` (`bake_horses.cap`), `lane/keel/cloth` (`bake_men.cap`, with `men.py`, which adds a way to read that library's triangles), `lane/keel/remount-depot` (`bake_camp.cap`) and `lane/keel/buildings` (`bake_town.cap`). Compile each with its lane's sources and `bake.cap`, then run `field/packs.sh`. The baked files are not in the repository.
 
 `build.sh` draws the maps and the page, `build-game.sh` makes the browser game (it needs `pip install ziglang`), `build-menu.sh` renders the menu picture. All write to `build/campaign`.
 

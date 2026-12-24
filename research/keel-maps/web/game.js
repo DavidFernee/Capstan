@@ -53,7 +53,7 @@ function fights() {
     const odds = E.w_odds(p); if (odds < 0) continue;
     const who = []; for (let u = 0; u < OURS; u++) if (at(5, u) === p) who.push(u);
     kids.push(el('div', { className: 'fight' }, el('h3', { textContent: `Attack on ${say(0, p)}: ${odds} in 100` }), el('p', { className: 'soft', textContent: `${CORPS[E.w_lead(p)]} commands. Troops from another corps count three-quarters.` }),
-      el('ul', { className: 'units' }, ...who.map(u => el('li', {}, el('span', { textContent: say(2, u) + ' ' }), E.w_horse(u) ? btn(at(6, u) ? 'Charging mounted' : 'Fighting on foot', () => { E.w_mount(u); show(); }, { className: 'small', ariaPressed: !!at(6, u) }) : null, btn('Cancel', () => { E.w_send(u, -1); show(); }, { className: 'small' })))),
+      el('ul', { className: 'units' }, ...who.map(u => el('li', {}, el('span', { textContent: say(2, u) + ' ' }), E.w_horse(u) ? btn(at(6, u) ? 'Charging mounted' : 'Fighting on foot', () => { E.w_mount(u); show(); }, { className: 'small', ariaPressed: !!at(6, u) }) : null, E.f_may(u) === 0 ? btn(at(6, u) ? 'Ride with them yourself' : 'Go in with them yourself', () => ride(u), { className: 'small' }) : null, btn('Cancel', () => { E.w_send(u, -1); show(); }, { className: 'small' })))),
       at(7, p) ? el('p', { textContent: 'The heavy guns are laid on it.' }) : el('div', { className: 'acts' }, act(4, p, 'Bring up the heavy guns'))));
   }
   $('fights').replaceChildren(...kids);
@@ -84,10 +84,22 @@ function show() {
   $('end').hidden = !o; if (o) { $('endt').textContent = say(6); $('endp').textContent = say(7) + ` You lost ${at(8, 7)} steps and cost them ${at(8, 8)}.`; }
   $('go').disabled = !!o; place(); fights();
   $('ruse').replaceChildren(act(5, 0, 'Plant false papers'), el('span', { className: 'soft', textContent: at(8, 5) ? ` The enemy watches Gaza for ${at(8, 5)} more turns.` : ' Draws their eyes to Gaza for three turns.' }));
-  $('goto').value = chosen; tree(); draw(); keep();
+  $('goto').value = chosen; tree(); draw(); trooper(); keep();
   const f = $('board').parentNode, m = f.parentNode, x = E.w_across(chosen) * f.offsetWidth / 1200;
   if (x < m.scrollLeft + 60 || x > m.scrollLeft + m.clientWidth - 60) m.scrollLeft = x - m.clientWidth / 2;
 }
+// The trooper: his horse, his war so far, and the ways into the field.
+function trooper() {
+  const h = at(9, 0), name = i => E.f_say(6, i) && text(E.f_say(6, i)), laid = at(9, 4);
+  $('myhorse').textContent = h >= 0 ? name(h) : 'You have no horse';
+  $('mystate').textContent = h >= 0 ? `${name(h)} is ${text(E.f_say(7, h))}. ${['He hardly knows you.', 'He is getting used to you.', 'He trusts you.', 'He would follow you anywhere.'][Math.min(at(9, 2), 3)]}`.replace(/He|him/g, w => h === 4 || h === 9 ? { He: 'She', him: 'her' }[w] : w) : at(9, 1) ? 'A light horseman without a horse is no use to anybody. Go down to Moascar and see Major Paterson.' : 'Go down to Moascar, by the Canal, and see Major Paterson about one.';
+  $('depot').disabled = false; $('depot').textContent = h >= 0 ? `Take ${name(h)} to the depot` : 'Go to the remount depot';
+  $('actions').replaceChildren(...Array.from({ length: 14 }, (_, i) => { const here = i === 5; return el('li', { className: here ? 'now' : '' }, el('p', { className: 'soft', textContent: text(E.f_say(10, i)) }), el('div', {}, el('h3', { textContent: text(E.f_say(9, i)) }), el('p', { textContent: text(E.f_say(11, i)) }), here ? el('button', { type: 'button', className: 'main', textContent: h >= 0 ? 'Ride' : 'You need a horse first', disabled: h < 0, onclick: guard(() => ride(-1)) }) : el('p', { className: 'soft', textContent: 'Still to be built' }))); }));
+}
+const text = () => new TextDecoder().decode(new Uint8Array(E.memory.buffer, E.f_ptr(), E.w_long()));
+const talk = (w, a) => { E.f_say(w, a); return text(); };
+function ride(u) { const p = u < 0 ? -1 : at(5, u); FIELD.go(E, talk, () => E.f_out(u, seed()), ['riders.json', 'depot.json', 'town.json'], guard(how => { if (how === 'done') E.f_done(p); else E.f_quit(); show(); })); }
+function depot() { FIELD.go(E, talk, () => E.f_camp(seed()), ['riders.json', 'depot.json'], guard(() => { E.f_left(); show(); })); }
 const readNews = () => Array.from({ length: at(8, 3) }, (_, i) => say(3, i)).filter(Boolean);
 
 guard(async () => {
@@ -95,6 +107,7 @@ guard(async () => {
   E = w.instance.exports; E._initialize?.();
   if (!E.w_open()) throw Error('fonts');
   let old = window.claude?.hot?.data?.s; if (!old) try { old = JSON.parse(localStorage.getItem(KEY)); } catch {}
+  if (Array.isArray(old) && old.length === E.w_size() - 11) old = old.concat(state().slice(-11));
   if (old && restore(old)) told = readNews(); else E.w_new(seed());
   $('look').append(el('label', { htmlFor: 'goto', textContent: 'Look at ' }), el('select', { id: 'goto' }));
   $('goto').append(...Array.from({ length: PLACES }, (_, p) => el('option', { value: p, textContent: say(0, p) })));
@@ -103,7 +116,7 @@ guard(async () => {
   $('go').onclick = guard(() => { E.w_go(); told = readNews(); word = ''; mask = over() ? 0 : free(chosen); show(); $('date').scrollIntoView({ block: 'nearest' }); });
   let sure = 0; const again = () => { E.w_new(seed()); told = []; word = ''; chosen = 6; mask = free(6); show(); };
   $('again').onclick = guard(() => { if (Date.now() - sure < 4000) { sure = 0; $('again').textContent = 'Start a new war'; again(); } else { sure = Date.now(); $('again').textContent = 'Press again to abandon this one'; setTimeout(() => { $('again').textContent = 'Start a new war'; }, 4000); } });
-  $('endb').onclick = guard(again);
+  $('endb').onclick = guard(again); $('depot').onclick = guard(depot);
   mask = over() ? 0 : free(chosen); $('wait').hidden = true; $('table').hidden = false; show();
 })().catch(x => { $('wait').textContent = 'The game could not start in this browser. The campaign and battle maps still work.'; console.error(x); });
 }

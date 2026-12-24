@@ -10,15 +10,15 @@ static const unsigned char plain_[] = {
 static const unsigned char bold_[] = {
 #embed "../fonts/DejaVuSerif-Bold-Latin.ttf"
 };
-static cv_St_Table *T; static cv_St_Game *G; static uintptr_t start_, mark_;
+static cv_St_Table *T; static cv_St_Game *G; static cv_St_Ride *R; static int32_t flat_[8192]; static uintptr_t start_, mark_;
 static void fresh(void) { cap_top = mark_; }
 API(w_open) int w_open(void) {
     cap_top = start_ = ((uintptr_t)&__heap_base + 15) & ~(uintptr_t)15; cap_init_globals();
     cv_St_Font *a = cv_fn_font_load(cap_str_new((const char *)plain_, sizeof plain_)), *b = cv_fn_font_load(cap_str_new((const char *)bold_, sizeof bold_));
     if (!a || !b) return 0;
-    T = cv_fn_table_(a, b); G = cv_fn_new_game(1); mark_ = cap_top; return 1;
+    T = cv_fn_table_(a, b); G = cv_fn_new_game(1); R = cv_fn_ride_(); mark_ = cap_top; return 1;
 }
-API(w_new) void w_new(int seed) { fresh(); cv_St_Game *n = cv_fn_new_game(seed); int64_t k = cv_fn_saved_size(n); for (int64_t i = 0; i < k; i++) { fresh(); (void)cv_fn_restore_at(G, i, 0); } fresh(); n = cv_fn_new_game(seed); for (int64_t i = 0; i < k; i++) { uintptr_t t = cap_top; (void)cv_fn_restore_at(G, i, cv_fn_saved_at(n, i)); cap_top = t; } }
+API(w_new) void w_new(int seed) { fresh(); int64_t me[11]; for (int i = 0; i < 11; i++) me[i] = G->cv_f_you->items[i].i; cv_St_Game *n = cv_fn_new_game(seed); int64_t k = cv_fn_saved_size(n); for (int64_t i = 0; i < k; i++) { fresh(); (void)cv_fn_restore_at(G, i, 0); } fresh(); n = cv_fn_new_game(seed); for (int64_t i = 0; i < k; i++) { uintptr_t t = cap_top; (void)cv_fn_restore_at(G, i, cv_fn_saved_at(n, i)); cap_top = t; } for (int i = 0; i < 11; i++) if (i < 7 || i > 9) G->cv_f_you->items[i].i = me[i]; }
 API(w_size) int w_size(void) { fresh(); return (int)cv_fn_saved_size(G); }
 API(w_keep) int w_keep(int i) { fresh(); return (int)cv_fn_saved_at(G, i); }
 API(w_back) int w_back(int i, int v) { fresh(); return cv_fn_restore_at(G, i, v); }
@@ -39,7 +39,7 @@ API(w_across) int w_across(int p) { fresh(); return (int)cv_fn_across_of(T, p); 
 API(w_pick) int w_pick(int x, int y) { fresh(); return (int)cv_fn_pick(T, x, y); }
 /* One number of the state: 0 owner, 1 works, 2 water, 3 where a unit is, 4 its strength, 5 its order, 6 mounted, 7 guns, 8 turn and the rest */
 API(w_at) int w_at(int what, int i) {
-    CapList *l = what == 0 ? G->cv_f_owner : what == 1 ? G->cv_f_dig : what == 2 ? G->cv_f_water : what == 3 ? G->cv_f_at_ : what == 4 ? G->cv_f_strength : what == 5 ? G->cv_f_order : what == 6 ? G->cv_f_charge : what == 7 ? G->cv_f_guns : G->cv_f_misc;
+    CapList *l = what == 0 ? G->cv_f_owner : what == 1 ? G->cv_f_dig : what == 2 ? G->cv_f_water : what == 3 ? G->cv_f_at_ : what == 4 ? G->cv_f_strength : what == 5 ? G->cv_f_order : what == 6 ? G->cv_f_charge : what == 7 ? G->cv_f_guns : what == 8 ? G->cv_f_misc : G->cv_f_you;
     return i < 0 || i >= l->len ? -1 : (int)l->items[i].i;
 }
 static CapStr *said; static cv_St_Link *link_at(int i) { CapList *l = cv_fn_chain(); return i < 0 || i >= l->len ? NULL : l->items[i].p; }
@@ -67,3 +67,26 @@ API(w_draw) unsigned char *w_draw(int chosen, int mask) {
     memcpy((void *)start_, was, n); return o;
 }
 API(w_where) int w_where(void) { return cap_stopped_at; }
+
+/* The first-person half. Lists go out as plain 32-bit numbers, the first saying how many. */
+static int flat(CapList *l) { int64_t n = l->len < 8192 ? l->len : 8192; for (int64_t i = 0; i < n; i++) flat_[i] = (int32_t)l->items[i].i; return (int)(uintptr_t)flat_; }
+API(f_may) int f_may(int u) { fresh(); return (int)cv_fn_may_ride(G, u); }
+/* u: the brigade whose attack it is, or -1 for Beersheba as it happened. */
+API(f_out) void f_out(int u, int seed) { fresh(); CapVal *y = G->cv_f_you->items; if (u < 0) { cv_fn_set_out(R, y[0].i, y[2].i, y[3].i, 2, 1, 1, seed, 1); return; } int64_t p = G->cv_f_order->items[u].i; cv_fn_set_out(R, y[0].i, y[2].i, y[3].i, cv_fn_works(G, G->cv_f_at_->items[u].i, p), G->cv_f_charge->items[u].i, p == 17 /* BEERSHEBA */, seed, 0); }
+API(f_done) void f_done(int p) { fresh(); if (p < 0) { CapVal *y = G->cv_f_you->items; int64_t was8 = y[8].i, was7 = y[7].i, was9 = y[9].i, was4 = y[4].i; cv_fn_rode(G, 0, 0, R->cv_f_horse, R->cv_f_downed, 0); y[7].i = was7; y[8].i = was8; y[9].i = was9; y[4].i = was4; if (y[10].i < 6) y[10].i = 6; R->cv_f_mode = 0; return; } cv_fn_rode(G, p, cv_fn_worth_of(R), R->cv_f_horse, R->cv_f_downed, R->cv_f_end_ == 3); R->cv_f_mode = 0; }
+API(f_camp) void f_camp(int seed) { fresh(); cv_fn_to_camp(R, G->cv_f_you->items[0].i, G->cv_f_you->items[1].i, seed); }
+API(f_left) void f_left(void) { fresh(); if (R->cv_f_mounted) cv_fn_remounted(G, R->cv_f_horse, R->cv_f_trust, R->cv_f_shod); R->cv_f_mode = 0; }
+API(f_quit) void f_quit(void) { R->cv_f_mode = 0; }
+API(f_ptr) const char *f_ptr(void) { return said ? said->data : ""; }
+API(f_tick) void f_tick(int keys) { fresh(); cv_fn_tick(R, keys); }
+API(f_head) void f_head(int a, int b) { fresh(); cv_fn_turn_head(R, a, b); }
+API(f_scene) int f_scene(void) { fresh(); cv_fn_scene_of(R); return flat(R->cv_f_view); }
+API(f_puffs) int f_puffs(void) { return flat(R->cv_f_puff); }
+API(f_heard) int f_heard(void) { int a = flat(R->cv_f_heard); R->cv_f_heard->items[0].i = 0; return a; }
+API(f_eye) int f_eye(int w) { fresh(); return (int)cv_fn_eye_of(R, w); }
+API(f_rise) int f_rise(int x, int z) { fresh(); return (int)cv_fn_rise(R, x, z); }
+API(f_near) int f_near(void) { fresh(); return (int)cv_fn_near_of(R); }
+API(f_choose) void f_choose(int w) { fresh(); cv_fn_choose_(R, w); }
+API(f_can) int f_can(int h, int w) { fresh(); return (int)cv_fn_horse_can(h, w); }
+API(f_get) int f_get(int w) { fresh(); switch (w) { case 0: return (int)R->cv_f_mode; case 1: return (int)R->cv_f_state; case 2: return (int)R->cv_f_mounted; case 3: return (int)R->cv_f_horse; case 4: return (int)R->cv_f_wind; case 5: return (int)R->cv_f_sound_; case 6: return (int)R->cv_f_hurt; case 7: return (int)R->cv_f_speed; case 8: return (int)cv_fn_yards_to_go(R); case 9: return (int)R->cv_f_end_; case 10: return (int)R->cv_f_ms; case 11: return (int)(R->cv_f_ms - R->cv_f_since); case 12: return (int)R->cv_f_downed; case 13: return (int)R->cv_f_shaken; case 14: return (int)R->cv_f_works; case 15: return (int)R->cv_f_town; case 16: return (int)R->cv_f_phase; case 17: return (int)R->cv_f_true_; case 18: return (int)R->cv_f_trust; case 19: return (int)G->cv_f_you->items[1].i; default: return (int)cv_fn_worth_of(R); } }
+API(f_say) int f_say(int w, int a) { fresh(); CapStr *s; switch (w) { case 0: s = cv_fn_word_of(R); break; case 1: s = cv_fn_title_of(a); break; case 2: s = cv_fn_spoken(R, a); break; case 3: s = cv_fn_offer_of(R, a); break; case 4: s = cv_fn_end_title(R); break; case 5: s = cv_fn_end_words(R); break; case 6: s = cv_fn_horse_name(a); break; case 7: s = cv_fn_horse_sort(a); break; case 9: s = cv_fn_action_(a, 0); break; case 10: s = cv_fn_action_(a, 1); break; case 11: s = cv_fn_action_(a, 2); break; default: s = cv_fn_model_name(a); } said = s; return (int)(uintptr_t)s->data; }

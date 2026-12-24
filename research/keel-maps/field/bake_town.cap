@@ -1,0 +1,16 @@
+// The buildings of Beersheba, from research/keel-twin/history/beersheba.cap, with what cannot be seen from outside left out.
+const int V=250;
+struct Hull { P3 lo;int nx;int ny;int nz;List<int> c;
+    int cell(int x,int y,int z){int i=(x-self.lo.x)/V;int j=(y-self.lo.y)/V;int k=(z-self.lo.z)/V;if(i<0||j<0||k<0||i>=self.nx||j>=self.ny||k>=self.nz){return -1;}return (k*self.ny+j)*self.nx+i;}
+}
+// Every wall marks the cells it passes through; the open air then creeps in from the edge, and what it touches is kept.
+Soup seen_from_out(Soup s){P3 lo=p3(1<<30,1<<30,1<<30);P3 hi=p3(-(1<<30),-(1<<30),-(1<<30));for(int i=0;i+17<s.t.len();i+=18){for(int k=0;k<3;k+=1){int q=i+3+k*5;lo=p3(m_min(lo.x,s.t[q]),m_min(lo.y,s.t[q+1]),m_min(lo.z,s.t[q+2]));hi=p3(m_max(hi.x,s.t[q]),m_max(hi.y,s.t[q+1]),m_max(hi.z,s.t[q+2]));}}
+    lo=p_add(lo,-3*V,-3*V,-3*V);Hull h=new Hull{lo:lo,nx:(hi.x-lo.x)/V+4,ny:(hi.y-lo.y)/V+4,nz:(hi.z-lo.z)/V+4,c:new List<int>()};int n=h.nx*h.ny*h.nz;for(int i=0;i<n;i+=1){h.c.push(0);}
+    for(int i=0;i+17<s.t.len();i+=18){P3 a=p3(s.t[i+3],s.t[i+4],s.t[i+5]);P3 b=p3(s.t[i+8],s.t[i+9],s.t[i+10]);P3 c=p3(s.t[i+13],s.t[i+14],s.t[i+15]);int m=m_max(m_len(p_sub(a,b)),m_max(m_len(p_sub(b,c)),m_len(p_sub(c,a))))/110+1;for(int u=0;u<=m;u+=1){for(int v=0;v<=m-u;v+=1){int w=m-u-v;int e=h.cell((a.x*u+b.x*v+c.x*w)/m,(a.y*u+b.y*v+c.y*w)/m,(a.z*u+b.z*v+c.z*w)/m);if(e>=0){h.c[e]=1;}}}}
+    List<int> go=new List<int>();go.push(0);h.c[0]=2;List<int> by=new List<int>();by.push(1);by.push(-1);by.push(h.nx);by.push(-h.nx);by.push(h.nx*h.ny);by.push(-h.nx*h.ny);
+    int at_=0;while(at_<go.len()){int e=go[at_];at_+=1;for(int k=0;k<6;k+=1){int f=e+by[k];if(f<0||f>=n){continue;}if(h.c[f]==0){h.c[f]=2;go.push(f);}else if(h.c[f]==1){h.c[f]=3;}}}
+    Soup o=soup();for(int i=0;i+17<s.t.len();i+=18){bool seen=false;for(int k=0;k<4;k+=1){int x=0;int y=0;int z=0;for(int j=0;j<3;j+=1){int w=1;if(k<3){w=0;if(j==k){w=3;}}int q=i+3+j*5;x+=s.t[q]*w;y+=s.t[q+1]*w;z+=s.t[q+2]*w;}int e=h.cell(x/3,y/3,z/3);if(e>=0&&h.c[e]==3){seen=true;}}if(seen){for(int k=0;k<18;k+=1){o.t.push(s.t[i+k]);}}}return o;}
+void baked_(string name,Soup s){Soup o=seen_from_out(s);Lump l=lump();l.soup_(o);l.write("town "+name,115,4,true);l.write("town "+name+" far",700,8,true);println($"// {name}: {s.t.len()/18} before, {o.t.len()/18} outside");}
+int main(){for(int k=0;k<KINDS;k+=1){baked_($"house {k}",dwelling(k).s);}baked_("shops",shop_row(false).s);baked_("shops high",shop_row(true).s);baked_("mosque",mosque().s);baked_("governor",governor().s);baked_("saraya",saraya().s);baked_("school",school().s);baked_("station",station().s);baked_("tower",water_tower().s);baked_("shed",shed_().s);
+    // Where each stands: kind, x, z in mm, and its turn. Trees and poles are left out: the page plants its own few.
+    Town t=beersheba(loess(sea(300,300),TOWN_MID,TOWN_X,TOWN_Z,75000));string l="";for(int i=0;i<t.e.lots.len();i+=1){Lot q=t.e.lots[i];if(q.kind<BUILT){l=l+$"{q.kind},{q.at_.x},{q.at_.z},{q.turn},";}}println("[\"@town\",0,0,0,\""+l+"\"],");return 0;}
