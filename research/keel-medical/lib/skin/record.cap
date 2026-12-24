@@ -5,7 +5,13 @@
 export enum BodySite { Scalp, Face, Ear, Neck, Chest, Abdomen, UpperBack, LowerBack, Shoulder, UpperArm, Forearm, Hand, Thigh, LowerLeg, Foot }
 export enum BodySide { Left, Middle, Right }
 export const int WIDEST=3000;                                                 // nothing wider than 30 cm is a spot
-export const int SEEN_APART=5;                                                // two careful measurements of one spot differ by about this. By eye: to be checked with a clinic
+// Two careful measurements of one spot differ by about this, and a spot must outgrow it to count as grown. The figure
+// is still by eye, but it is bounded above by what the literature asks of it: Terushkin and others followed 92
+// slow-growing melanomas by digital dermoscopy for at least a year and found three quarters of them the same size or
+// grown by less than 2 mm (Br J Dermatol 166 (2012) 1213). A threshold anywhere near 2 mm would miss most of those, so
+// this one is kept well under it. What is not settled is the other side: how far two careful measurements of one spot
+// really differ, which decides how often a steady spot is called grown. That wants a clinic's repeat measurements.
+export const int SEEN_APART=5;
 export struct Sighting { int day;int long_;int wide; }
 export opaque struct Spotted {
     int number;BodySite site;BodySide side;int across;int down;List<Sighting> seen;   // across and down the site, in thousandths
@@ -39,6 +45,12 @@ export Spotted? spotted(int number,BodySite site,BodySide side,int across,int do
 // reason not to: a spot can matter without having grown.
 export enum Standing { NeverSeen, SeenOnce, Alike, Grown(int by), Shrunk(int by), NotLookedAt(int since) }
 // Measured against the first visit as well as the last, so that slow growth is not lost in small steps.
+// This compares size and nothing else, and size alone is not how a clinic decides. In short-term monitoring any
+// morphological change at the three-month look is treated as reason to excise, whatever the diameter did; and of the
+// melanomas excised after digital dermoscopy monitoring, Babino and others found 59% developed no melanoma-specific
+// feature at all and were caught only by putting the two images side by side (J Am Acad Dermatol 84 (2021) 1568).
+// So Alike here means "no larger than it was", never "unchanged", and a record that only counts millimetres is a
+// record of one of the things that matter. Colour, structure and the number of both belong here and are not kept.
 export Standing standing(Spotted s,int visit_day){
     int n=s.seen.len();if(n==0){return Standing.NeverSeen;}
     Sighting now=s.seen[n-1];if(now.day<visit_day){return Standing.NotLookedAt(visit_day-now.day);}

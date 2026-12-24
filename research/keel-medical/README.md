@@ -416,6 +416,8 @@ follows it down into the recess there. That is why the test asks what is inside 
 - Oxygen in thin air comes out lower than measured in people at that height, because nothing here lets the blood hold oxygen more tightly over days.
 - How far bilirubin stains the skin is by eye.
 - Blood is modelled at three wavelengths only. Light is not bent between tissues inside the body.
+- **The skin record compares size and nothing else.** `standing()` answers whether a spot is larger than it was, and that is one of the things a clinic looks at, not the thing. In short-term monitoring any morphological change at the three-month look is reason to excise whatever the diameter did, and of the melanomas excised after digital dermoscopy monitoring 59 % developed no melanoma-specific feature and were caught only by putting the two images side by side. Colour, structure and the count of both are what the record is missing, and they are not there.
+- The growth threshold is still by eye, but it is now bounded on one side: three quarters of slow-growing melanomas followed for a year grew less than 2 mm, so a threshold near 2 mm would miss most of them and 0.5 mm is kept well under. The other side — how far two careful measurements of one spot really differ, which decides how often a steady spot is called grown — wants a clinic's repeat measurements and is the one number that would most improve the record.
 - The skin record has no storage, pictures or privacy controls. Only made-up data belongs in it.
 
 ## Next
@@ -471,4 +473,8 @@ Nothing here says what a spot is. It says where it is, how big it was, and wheth
   height); and K. Kato, T. Yajima, M. Kouchi and H. Hoshi, *Sex Difference in Somatometry Viewed from a Comparison of
   Similarly Tall Men and Women*, *J. Anthropol. Soc. Nippon* 97 (1989) 81, which matched men and women over 170 to
   179 cm.
+- The skin record's thresholds: V. Terushkin and others, *Changes observed in slow-growing melanomas during long-term
+  dermoscopic monitoring*, *Br J Dermatol* 166 (2012) 1213 (doi:10.1111/j.1365-2133.2012.10846.x); G. Babino and
+  others, *Melanoma diagnosed on digital dermoscopy monitoring*, *J Am Acad Dermatol* 84 (2021) 1568
+  (doi:10.1016/j.jaad.2020.07.013). Both read as abstracts only.
 - Methods are credited at the head of each file that uses them.
