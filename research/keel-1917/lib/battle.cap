@@ -1,0 +1,59 @@
+// Keel 1917: battle. The last two and a half kilometres to the trenches, played out by rules: 798 riders in three lines, and the men in front of them.
+//
+//   Battle b=battle(seed,orders());  while(!b.over()){b.tick();}          30 ticks a second; everything is made at the start and nothing after
+//
+// ORDERS are the player's, for either side: when to trot and gallop, how wide the lines are apart, when the trenches open fire, and whether they bring their
+// sights down as the horses come on. No rule here finds an aim: a rifle points at a rider, raised by what the orders say.
+// PUBLISHED: two regiments, about 800 men; three lines each, 300 to 500 yards apart, 5 yards between men; bayonets in their hands; no wire in front of the
+// trenches; four machine guns taken; sights found "never lowered below 800 metres" (Grant). See README.
+// ASSUMED: how many rifles faced them, how often and how steadily they fired, every pace, the ground (level and bare), and the rules of lib/rules.
+// LEFT OUT: artillery, dusk and dust, the machine guns and guns that helped the charge, the reserve regiment, and everything at the trenches but yielding.
+export struct Orders { int gallop_at;int apart;int opens;int raised;bool lowered;int rifles;int guns;int wander; }        // metres from the trench at which they gallop; metres between lines; metres at which the trenches fire; thousandths; sights brought down?; how many; how far a rifleman's hands wander, thousandths of a radian (a machine gun's, half that)
+export Orders orders(){return new Orders{gallop_at:2000,apart:365,opens:1600,raised:10,lowered:false,rifles:400,guns:4,wander:6};}
+export const int FILES=266;export const int LINES=3;export const int RIDERS=798;export const int TRENCH=2500;
+export const int RIDING=0;export const int SHAKEN=1;export const int OUT=2;export const int DOWN=3;export const int THROUGH=4;
+const int GAP_=1227133514;                        // 5 yards, 4.572 m
+const int POOL=512;const int TICKS=30;
+export struct Battle { Orders o;Chance c;Rules r;int ticks;
+    List<Figure> men;List<int> state;List<int> going;List<int> pace_;List<int> wait_;List<int> home;List<int> dress;     // dress: the middle of each line, m; riders: speed now, their own gallop, ticks shaken, the file they keep
+    List<int> post;List<int> loads;List<int> burst;List<bool> yields;                               // the trench: where along it, ticks to the next shot, rounds left in a burst (guns), given up
+    List<Missile> shots;Round round_;int shot;int met_men;int met_horses;
+    int count(int s){int n=0;for(int i=0;i<self.state.len();i+=1){if(self.state[i]==s){n+=1;}}return n;}
+    int gave_up(){int n=0;for(int i=0;i<self.yields.len();i+=1){if(self.yields[i]){n+=1;}}return n;}
+    bool over(){for(int i=0;i<RIDERS;i+=1){int s=self.state[i];if(s==RIDING||s==SHAKEN){return false;}}return true;}
+    // The leading rider's distance from the trench, m.
+    int nearest(){int best=0;for(int i=0;i<RIDERS;i+=1){if(self.state[i]<=SHAKEN){best=q_max(best,self.men[i].x);}}return TRENCH-q_to(best,1);}
+    void tick(){self.ride();self.trench();for(int k=0;k<8;k+=1){self.fly();}self.ticks+=1;}
+    // Riders keep their file, gallop when ordered, check when shaken, and go round those who are down.
+    void ride(){for(int l=0;l<LINES;l+=1){int sum=0;int n=0;for(int f=0;f<FILES;f+=1){int j=l*FILES+f;if(self.state[j]==RIDING){sum+=self.men[j].x/1024;n+=1;}}if(n>0){self.dress[l]=sum/n*1024;}}
+        for(int i=0;i<RIDERS;i+=1){int s=self.state[i];if(s>SHAKEN){continue;}Figure f=self.men[i];int away=TRENCH-q_to(f.x,1);int want=self.pace_[i];int front=TRENCH-q_to(self.men[i%FILES].x,1);
+            if(front>self.o.gallop_at&&away>self.o.gallop_at-i/FILES*self.o.apart){want=qn(38,10);}
+            // He dresses by his line: a little faster when behind it, slower when ahead.
+            want+=q_clamp((self.dress[i/FILES]-f.x)/8,-qn(15,10),qn(8,10));
+            if(s==SHAKEN){want=want/2;self.wait_[i]-=1;if(self.wait_[i]<=0){self.state[i]=RIDING;}}
+            int now=self.going[i];if(now<want){now=q_min(now+qn(15,10*TICKS),want);}else{now=q_max(now-qn(30,10*TICKS),want);}self.going[i]=now;f.x+=now/TICKS;
+            int side=0;for(int l=0;l<i/FILES;l+=1){for(int d=-1;d<=1;d+=1){int k=i%FILES+d;if(k<0||k>=FILES){continue;}int j=l*FILES+k;if(self.state[j]!=OUT&&self.state[j]!=DOWN){continue;}int dx=self.men[j].x-f.x;int dz=f.z-self.men[j].z;if(dx>0&&dx<q_int(20)&&q_abs(dz)<q_int(2)){if(dz<0){side=-1;}else{side=1;}}}}
+            if(side!=0){f.z+=side*qn(25,10*TICKS);}else{int back=self.home[i]-f.z;f.z+=q_clamp(back,-qn(5,10*TICKS),qn(5,10*TICKS));}
+            if(f.x>q_int(TRENCH+200)){self.state[i]=THROUGH;f.there=false;}}}
+    // The rider a post fires at: the first line still in front of it, within three files; none if there is nobody.
+    int mark(int z){int k=q_to(q_div(z,GAP_),1);for(int l=0;l<LINES;l+=1){for(int d=0;d<7;d+=1){int f=k+(d+1)/2*(1-d%2*2);if(f<0||f>=FILES){continue;}int j=l*FILES+f;if(self.state[j]<=SHAKEN&&self.men[j].x<q_int(TRENCH-5)&&self.men[j].x>q_int(TRENCH-self.o.opens)){return j;}}}return -1;}
+    void trench(){int all=self.post.len();for(int i=0;i<all;i+=1){if(self.yields[i]){continue;}
+            // Once horses are at the trench its men may give up: a rule of the game.
+            int f=q_to(q_div(self.post[i],GAP_),1);bool close=false;for(int l=0;l<LINES;l+=1){for(int d=-2;d<=2;d+=1){int k=f+d;if(k<0||k>=FILES){continue;}int j=l*FILES+k;if(self.state[j]<=SHAKEN&&q_abs(self.men[j].x-q_int(TRENCH))<q_int(25)){close=true;}}}
+            if(close&&self.c.next()%1000<self.r.yield_){self.yields[i]=true;continue;}
+            self.loads[i]-=1;if(self.loads[i]>0){continue;}int j=self.mark(self.post[i]);bool gun=i>=self.o.rifles;if(j<0){self.loads[i]=TICKS;continue;}
+            int raise=q_int(self.o.raised);int away=q_int(TRENCH)-self.men[j].x;if(self.o.lowered&&away<q_int(800)){raise=raise*q_to(away,1)/800;}int wander=q_int(self.o.wander);if(gun){wander=wander/2;}
+            for(int m=0;m<POOL;m+=1){Missile s=self.shots[m];if(s.flying){continue;}int dz=self.men[j].z-self.post[i];fired(s,self.round_,q_int(TRENCH),qn(5,10),self.post[i],-away,q_mul(away,raise)/1000+qn(1,1),dz,wander,self.c);self.shot+=1;break;}
+            if(gun){int g=i-self.o.rifles;if(self.burst[g]>0){self.burst[g]-=1;self.loads[i]=4;}else{self.burst[g]=12;self.loads[i]=TICKS*3+self.c.next()%(TICKS*3);}}else{self.loads[i]=TICKS*5+self.c.next()%(TICKS*5);}}}
+    void fly(){for(int m=0;m<POOL;m+=1){Missile s=self.shots[m];if(!s.flying){continue;}s.on(TICKS*8,0,0,0);if(s.y<=0||s.x<-q_int(200)){s.flying=false;continue;}if(s.y>q_int(3)&&s.oy>q_int(3)){continue;}
+            int k=q_to(q_div(s.z,GAP_),1);int best=-1;bool horse=false;int near_=-(1<<60);
+            for(int l=0;l<LINES;l+=1){for(int d=-2;d<=2;d+=1){int f=k+d;if(f<0||f>=FILES){continue;}int j=l*FILES+f;if(self.state[j]>SHAKEN){continue;}Figure g=self.men[j];if(q_abs(g.x-s.x)>q_int(6)||g.x<=near_){continue;}if(meets_man(s,g)){best=j;horse=false;near_=g.x;}else if(meets_horse(s,g)){best=j;horse=true;near_=g.x;}}}
+            if(best<0){continue;}s.flying=false;if(horse){self.met_horses+=1;}else{self.met_men+=1;}
+            match(says(self.r,horse,self.c)){case Unhurt{}case Shaken{self.state[best]=SHAKEN;self.wait_[best]=TICKS*3;}case OutOfAction{self.state[best]=OUT;self.men[best].there=false;}case HorseDown{self.state[best]=DOWN;self.men[best].there=false;}}}}
+    int checksum(){int s=17;int keep=(1<<55)-1;for(int i=0;i<RIDERS;i+=1){s=((s*31)^self.men[i].x)&keep;s=((s*31)^self.men[i].z)&keep;s=((s*31)^self.state[i])&keep;}return s+self.shot;}
+}
+export Battle battle(int seed,Orders o){Chance c=chance(seed);Battle b=new Battle{o:o,c:c,r:usual(),ticks:0,men:new List<Figure>(),state:new List<int>(),going:new List<int>(),pace_:new List<int>(),wait_:new List<int>(),home:new List<int>(),dress:new List<int>(),post:new List<int>(),loads:new List<int>(),burst:new List<int>(),yields:new List<bool>(),shots:new List<Missile>(),round_:ottoman_765(),shot:0,met_men:0,met_horses:0};
+    for(int l=0;l<LINES;l+=1){for(int f=0;f<FILES;f+=1){int z=GAP_*f+q_mul(qn(4,10),c.bell());b.men.push(rider(q_mul(q_int(1),c.bell())-q_int(l*o.apart),0,z,0));b.home.push(z);b.state.push(RIDING);b.going.push(qn(38,10));b.pace_.push(qn(95,10)+q_mul(qn(4,10),q_clamp(c.bell(),-q_int(2),q_int(2))));b.wait_.push(0);}}
+    for(int l=0;l<LINES;l+=1){b.dress.push(-q_int(l*o.apart));}
+    int front=GAP_*(FILES-1);for(int i=0;i<o.rifles;i+=1){b.post.push(q_mul(front,qn(2*i+1,2*o.rifles)));b.loads.push(1+c.next()%(TICKS*8));b.yields.push(false);}for(int i=0;i<o.guns;i+=1){b.post.push(q_mul(front,qn(2*i+1,2*o.guns)));b.loads.push(1+c.next()%(TICKS*3));b.burst.push(12);b.yields.push(false);}
+    for(int m=0;m<POOL;m+=1){b.shots.push(missile());}return b;}

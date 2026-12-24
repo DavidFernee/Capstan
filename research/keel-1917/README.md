@@ -16,7 +16,40 @@ while(m.flying){  m.on(240,wind_x,0,wind_z);  match(falls(usual(),met(m,figures)
 |---|---|
 | `lib/flight` | Four rounds of 1917; gravity, drag and wind; seeded chance and unsteady hands |
 | `lib/outline` | Whether a shot met a man or a horse. Never where |
+| `lib/battle` | The charge itself, by rules: 798 riders, three lines, a trench, and orders for both sides |
 | `lib/rules` | What the game then says: unhurt, shaken, out of action, horse down |
+
+## The charge
+
+![The first line at the trench](images/charge.jpg)
+
+The last two and a half kilometres, seen from above. The orders are the player's:
+
+```
+build/charge SEED GALLOP_AT APART OPENS RAISED LOWERED RIFLES GUNS WANDER
+build/charge 1917 2000 365 1600 10 0 400 4 6
+```
+
+When to gallop, how far apart the lines ride, when the trench opens fire, how high its rifles are held, whether it brings them down as the horses close, how many rifles and machine guns, and how unsteady the hands. `programs/charge_film.cap` draws it; `programs/odds.cap` fights it many times.
+
+| Mean of four battles | Riders out | Horses down |
+|---|---|---|
+| 400 rifles, sights left up | 364 | 135 |
+| 400 rifles, sights brought down | 355 | 302 |
+| 100 rifles, sights left up | 115 | 39 |
+| 100 rifles, sights brought down | 89 | 80 |
+| 400 rifles, sights left up, hands twice as unsteady | 166 | 103 |
+| the same, four times | 73 | 61 |
+| the same, eight times | 33 | 36 |
+
+**It does not agree with history, and was not made to.** The Australian War Memorial counts [67 men killed and wounded](https://www.awm.gov.au/encyclopedia/beersheba), and about [70 horses died](https://www.anzacmemorial.nsw.gov.au/gaza-and-beersheba). With the orders it starts with, the game costs several times that. The table shows why no number here should be believed: the result hangs on how many rifles there were and how steadily they were held, and both are guesses. That one row comes near the real figures proves nothing. What holds in every pair is that leaving the sights up saves horses.
+
+| Published | From |
+|---|---|
+| About 800 men, two regiments of three lines, 300 to 500 yards apart, 5 yards between men; bayonets in their hands; no wire; four machine guns taken | [Wikipedia](https://en.wikipedia.org/wiki/Battle_of_Beersheba_(1917)), after Gullett and others |
+| The Turks "mostly fired high", and their sights "were never lowered below 800 metres" | Brigadier Grant, quoted by [HistoryNet](https://www.historynet.com/the-light-horse-takes-beersheba.htm) |
+
+Assumed: the number of rifles, how often they fired, every pace, level bare ground, and when men in a trench give up. Left out: artillery, the guns and machine guns that helped the charge, dusk and dust, the reserve regiment, and the fighting in the trenches, where the Shrine of Remembrance says [most of the losses fell](https://www.shrine.org.au/light-horse-middle-east).
 
 ## What it does not do
 
@@ -31,7 +64,7 @@ David allowed the flight of 1917 bullets and shells for this game on 24 December
 
 ## Checked
 
-`research/keel-1917/check.sh`, after `make native`: a few seconds.
+`research/keel-1917/check.sh`, after `make native`: about four minutes, nearly all of it battles.
 
 | Check | Got | Known |
 |---|---|---|
@@ -60,4 +93,5 @@ Read in search extracts, not page by page. **Assumed:** how drag changes with sp
 - Spin, thinner air higher up and tumbling are left out.
 - The 13-pounder is missing: no figures for it were looked up.
 - Machine guns are a rifle's round fired often; the game must do the firing.
-- No battle yet: no riders, no lines, no orders.
+- The battle is a board seen from above. The orders are given once, before it starts; you cannot change them as it runs, and there is no window to play it in yet. The Walers, saddles, town, weapons and sound of the other sessions are not joined to it.
+- Riders know only their line and the fallen in front of them. They never turn back, bunch or lose heart.
