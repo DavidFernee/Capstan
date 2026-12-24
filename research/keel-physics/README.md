@@ -144,13 +144,15 @@ Each wheel is two bodies on stage 3's joints: a hub on a spring and damper, and 
 | steered 0.2 at a crawl, turns about a point | 13.823 m away | 13.813 m | 0.07% |
 | steering needed for the turn it made at 20 m/s | 0.01987 | 0.02 given | 0.65% |
 | locked on a hill of 45 degrees slides at | 1.3893 m/s2 | 1.3869 m/s2 | 0.17% |
-| tracked vehicle, 9,900 kg, pulled by 20 kN gains | 1.59658 m/s2 | 1.59696 m/s2 | 0.02% |
+| tracked vehicle, 10,140 kg, pulled by 20 kN gains | 1.55521 m/s2 | 1.55547 m/s2 | 0.02% |
 
-Also: braked on a hill of one in five for 20 s it creeps 13 micrometres; one track against the other turns it on the spot, slower than it would without slipping; the same drive over rough country repeats to the last bit; and stepping allocates nothing.
+Also: braked on a hill of one in five for 20 s it creeps 13 micrometres; one track against the other turns it on the spot, slower than it would without slipping; a tracked vehicle climbs a step 450 mm high by its nose; the same drive over rough country repeats to the last bit; and stepping allocates nothing.
 
 ![A truck and a tracked vehicle over rough country](images/vehicles.jpg)
 
 **What the first runs found.** In the engine: dampers acted before the next joint had handed on its load, so the truck stood 12 mm low; pull was reckoned at the tyre's unloaded radius, 2.8% too much; and with tracks running opposite ways their mean speed was nought, so power had no limit. In the checks: two sums were too simple, one leaving out the tyre's own curve and one the weight that the leaning hull carries back; and on rough ground the truck had been given too little throttle to climb out of a hollow. The sums were corrected by hand calculation, given in the program, and no tolerance was changed.
+
+David then saw that the tracks were wrong: they sank into the ground, flared at the front and gaped where they bent. The track now has a raised wheel at each end, in the physics as well as the picture, and is drawn as links hinged end to end round the tightest loop the wheels allow, resting on the ground.
 
 **Still crude**
 
@@ -159,9 +161,9 @@ Also: braked on a hill of one in five for 20 s it creeps 13 micrometres; one tra
 - The tyre's self-centring and its wear are left out, and grip does not fall away once it slides, as real rubber's does.
 - Wheels touch only the ground: they pass through loose bodies. The hull does touch them.
 - The engine is a power and a greatest pull, with no gears; every driven wheel gets the same, as through open differentials.
-- A track is held by its wheels: it cannot be thrown, sag or climb by its nose, and it bridges no gap between them.
+- A track is felt only where a wheel presses it: between wheels it bears nothing, so it does not bridge a narrow ditch as a real one does. It cannot be thrown, and its tension and the weight of its links are left out.
 - Run at 480 steps a second or more. The truck takes 0.9 ms a step on one core, so less than half of real time; a dozen at once would not keep up.
-- The two vehicles are invented, and drawn plainly. The drawn track flares under its front wheel and sinks into the ground between wheels.
+- The two vehicles are invented, and drawn plainly.
 
 ### Damage to a planked ship
 

@@ -24,8 +24,9 @@
 // a little way to answer, and a braked wheel on a hill holds like a spring and not like a sum divided by nought.
 //
 // TRACKS. The road wheels carry the weight; the ground's grip along the track pulls on the track and not on the wheels, and all of a side
-// goes round at one speed.
-export const int STEERS=1;export const int DRIVEN=2;export const int BRAKED=4;const int TRACKED=8;
+// goes round at one speed. Its end wheels may stand clear
+// of the ground (RAISED), and then the track climbs by its nose.
+export const int STEERS=1;export const int DRIVEN=2;export const int BRAKED=4;const int TRACKED=8;export const int RAISED=16;      // RAISED: an end wheel of a track, clear of level ground, that bears nothing until it meets something
 const int LOOKS=15;                               // places along the tread looked at, ten degrees apart
 export struct Tyre { int radius;int width;int kg;int stiff;int damp;int along;int across;int grip;int relax;int drag; }      // m m kg; N/m; N s/m; N for a slip of 1, along and across; friction; m; rolling resistance, a share of the load
 // All but the sizes ASSUMED: ordinary road figures, in proportion to the load a tyre of this weight might carry. Change what is known.
@@ -46,10 +47,12 @@ export struct Vehicle { World w;int hull;List<Wheel> wheels;List<Track> tracks;i
     // Each spring is set to bear its share when the hull stands as it was put: the shares of equal springs under a stiff hull. The wheels are
     // put where their tyres are pressed as far as that takes.
     void settle(){
-        Rigid h=self.w.bodies[self.hull];int g=f_to_q(f_length(self.w.gx,self.w.gy,self.w.gz));int all=q_mul(f_to_q(h.mass),g);int n=self.wheels.len();int sx=0;int sxx=0;for(int i=0;i<n;i+=1){int x=f_to_q(self.wheels[i].x);sx+=x;sxx+=q_mul(x,x);}
+        Rigid h=self.w.bodies[self.hull];int g=f_to_q(f_length(self.w.gx,self.w.gy,self.w.gz));int all=q_mul(f_to_q(h.mass),g);int n=self.wheels.len();int sx=0;int sxx=0;int bear=0;for(int i=0;i<n;i+=1){if((self.wheels[i].flags&RAISED)!=0){continue;}bear+=1;int x=f_to_q(self.wheels[i].x);sx+=x;sxx+=q_mul(x,x);}
+        // The end wheels of a track, and all else that is raised, are carried by the rest.
+        for(int i=0;i<n;i+=1){if((self.wheels[i].flags&RAISED)!=0){all+=q_mul(f_to_q(self.wheels[i].t.kg),g);}}
         // a + b x on each, with n a + b sx = all and a sx + b sxx = 0.
-        int d=n*sxx-q_mul(sx,sx);int a=0;int b=0;if(d>0){a=q_mul(all,q_div(sxx,d));b=-q_mul(all,q_div(sx,d));}else if(n>0){a=all/n;}
-        int ground=0;int loose=0;for(int i=0;i<n;i+=1){Wheel o=self.wheels[i];int f=a+q_mul(b,f_to_q(o.x));o.slide.rest=-q_to_f(q_div(f,o.slide.stiff));o.rest_load=f+q_mul(f_to_q(o.t.kg),g);if((o.flags&STEERS)==0){ground+=o.x;loose+=1;}}if(loose>0){self.pivot=ground/loose;}
+        int d=bear*sxx-q_mul(sx,sx);int a=0;int b=0;if(d>0){a=q_mul(all,q_div(sxx,d));b=-q_mul(all,q_div(sx,d));}else if(bear>0){a=all/bear;}
+        int ground=0;int loose=0;for(int i=0;i<n;i+=1){Wheel o=self.wheels[i];if((o.flags&RAISED)!=0){continue;}int f=a+q_mul(b,f_to_q(o.x));o.slide.rest=-q_to_f(q_div(f,o.slide.stiff));o.rest_load=f+q_mul(f_to_q(o.t.kg),g);if((o.flags&STEERS)==0){ground+=o.x;loose+=1;}}if(loose>0){self.pivot=ground/loose;}
     }
     // How far below a wheel's middle the ground is when it stands at rest.
     int stands(int i){Wheel o=self.wheels[i];return o.t.radius-q_to_f(q_div(o.rest_load,o.t.stiff));}

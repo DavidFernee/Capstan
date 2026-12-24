@@ -5,7 +5,7 @@ const int G_=2632452565;
 int on_front(Vehicle v){return v.load(0)+v.load(1);} int on_back(Vehicle v){return v.load(2)+v.load(3);}
 int main(){
     List<Tainted> a=args(1,8,16);if(a.len()==1){int n=500;if(a[0]=="long"){n=5000;}World w=world(480);w.land(country());Vehicle v=truck(w,si(14,10),si(16,10),0);v.drive(F_ONE/4);v.steer(si(1,20));w.load();go_(v,n);if(w.ticks!=n){return 1;}return 0;}
-    Tester t=new Tester{passed:0,failed:0};standing(t);tread(t);running(t);turning(t);hills(t);tracks_(t);rough(t);if(t.failed>0){return 1;}return 0;}
+    Tester t=new Tester{passed:0,failed:0};standing(t);tread(t);running(t);turning(t);hills(t);tracks_(t);climbs(t);rough(t);if(t.failed>0){return 1;}return 0;}
 void standing(Tester t){
     // Axles 1.2 m before the centre and 1.6 m behind it: the front bears 1,600 x 1.6 / 2.8 + 80 = 994.286 kg.
     World w=flat_world(480,si(8,10));Vehicle v=truck(w,si(12,10),UP,0);w.load();go_(v,480*6);t.near(on_front(v)/1000,q_mul(qn(994286,1000000),G_),2000,"standing: load on the front axle, kN");t.near(on_back(v)/1000,q_mul(qn(765714,1000000),G_),2000,"and on the back axle, kN");
@@ -46,9 +46,12 @@ void hills(Tester t){
     World s=flat_world(480,si(8,10));int c=si(693435,100000);s.gravity(c,-c,0);Vehicle q=truck(s,si(14,10),UP,0);q.brake(F_ONE);s.load();go_(q,480);int u=q.speed();go_(q,480*3);t.near(-f_to_q(q.speed()-u)/3,qn(138687,100000),30000,"braked on a hill of 45 degrees it slides away: m/s2");}
 void tracks_(Tester t){
     int y=si(6,10)+si(35,100)-si(1,100);World w=flat_world(480,si(8,10));Vehicle v=crawler(w,y,0);w.load();go_(v,480*2);v.engine(q_int(10000000),q_int(20000));v.drive(F_ONE);go_(v,480);int u=v.speed();go_(v,480*2);
-    // 9,900 kg, and two tracks of 400 kg that also have to be got going: they are a weight that runs round, not one that is carried.
-    int g=q_mul(qn(99,10),G_);t.near(f_to_q(v.speed()-u)/2,q_div(q_int(20)-q_mul(qn(30,1000),g),qn(107,10)),20000,"a tracked vehicle pulled by 20 kN: gains, m/s2");t.that(f_abs(w.bodies[1].z())<si(1,100),$"and goes straight, {f_to(w.bodies[1].z(),1000000)} micrometres to one side");
+    // 10,140 kg, and two tracks of 400 kg that also have to be got going: they are a weight that runs round, not one that is carried.
+    int g=q_mul(qn(1014,100),G_);t.near(f_to_q(v.speed()-u)/2,q_div(q_int(20)-q_mul(qn(30,1000),g),qn(1094,100)),20000,"a tracked vehicle pulled by 20 kN: gains, m/s2");t.that(f_abs(w.bodies[1].z())<si(1,100),$"and goes straight, {f_to(w.bodies[1].z(),1000000)} micrometres to one side");
     World p=flat_world(480,si(8,10));Vehicle q=crawler(p,y,0);p.load();go_(q,480);q.engine(q_int(200000),q_int(140000));q.skid(F_ONE);go_(q,480*4);Rigid h=p.bodies[1];int turn=f_abs(h.wy);int no_slip=f_div(f_abs(q.tracks[0].speed-q.tracks[1].speed),si(21,10));t.that(turn>si(1,10)&&turn<no_slip,$"one track against the other: turns on the spot at {f_to(turn,1000)} thousandths of a radian a second, less than the {f_to(no_slip,1000)} it would without slipping");t.that(f_length(h.x(),h.z(),0)<si(5,100),$"and its middle strays {f_to(f_length(h.x(),h.z(),0),1000)} mm (allowed 50)");}
+// A step 0.45 m high, taller than the road wheels' middles: on wheels alone it would stop there.
+void climbs(Tester t){World w=world(480);List<int> h=new List<int>();for(int k=0;k<8;k+=1){for(int i=0;i<200;i+=1){int y=0;if(i<100){y=si(45,100);}h.push(y);}}w.land(new Land{x0:-si(15,1),z0:-si(35,100),cell:si(1,10),nx:200,nz:8,high:h,friction:si(8,10)});
+    Vehicle v=crawler(w,si(94,100),0);v.engine(q_int(200000),q_int(75000));w.load();go_(v,480);for(int i=0;i<480*10;i+=1){v.drive(0);if(v.speed()<si(1,1)){v.drive(F_ONE);}go_(v,1);}Rigid b=w.bodies[1];t.that(b.x()< -si(8,1)&&b.y()>si(13,10)&&b.m22>si(9,10),$"a tracked vehicle climbs a step 450 mm high by its nose: {f_to(-b.x(),1000)} mm on and {f_to(b.y(),1000)} mm up after ten seconds");}
 void rough(Tester t){
     List<int> sum=new List<int>();int least=1<<40;int most=0;for(int k=0;k<2;k+=1){World w=world(480);w.land(country());Vehicle v=truck(w,si(14,10),si(15,10),0);w.load();go_(v,480);v.drive(si(5,10));for(int i=0;i<480*8;i+=1){go_(v,1);if(v.speed()>si(5,1)){v.drive(0);}else{v.drive(si(5,10));}Rigid h=w.bodies[1];least=f_least(least,h.m22);most=f_most(most,f_abs(h.x()));}sum.push(w.checksum());}
     t.that(sum[0]==sum[1],$"over rough country for eight seconds, twice: the same checksum, {sum[0]}");t.that(least>si(8,10)&&most>si(20,1),$"it stays upright (never past {f_to(least,1000)} thousandths) and gets {f_to(most,1000)} mm");}
