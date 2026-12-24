@@ -79,7 +79,7 @@ async function take(pack) {
     [[0, 3, gl.SHORT, false, 0], [1, 2, gl.BYTE, true, 6], [2, 3, gl.UNSIGNED_BYTE, true, 8], [3, 1, gl.UNSIGNED_BYTE, false, 11]].forEach(([i, n, t, u, o]) => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, n, t, u, 12, o); });
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, b.subarray(nv * 12, nv * 12 + nt * 6), gl.STATIC_DRAW);
     gl.bindBuffer(gl.ARRAY_BUFFER, at); for (const i of [4, 5]) { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, 4, gl.FLOAT, false, 32, (i - 4) * 16); gl.vertexAttribDivisor(i, 1); }
-    models[name] = { vao, at, n: nt * 3, unit: unit * MM, linear: /^(house|town|run|aim|rider|charge|my |trooper|farrier|sentry|major|cairo|crowd|picket|gang|hurt|keeper|porter|woman|lead|school|well|trough|flag|things|iron|lantern|medic|abed|residence|household|mate|maxim|krupp|thirteen|limber|advance|down)/.test(name) ? 0 : 1, all: [] };
+    models[name] = { vao, at, n: nt * 3, unit: unit * MM, linear: /^(house|town|run|aim|rider|charge|my |trooper|farrier|sentry|major|cairo|crowd|picket|gang|hurt|keeper|porter|woman|lead|school|well|trough|flag|things|iron|lantern|medic|abed|residence|household|mate|maxim|krupp|thirteen|limber|advance|down|bags|server|layer|loader|mg|their|surrender)/.test(name) ? 0 : 1, all: [] };
   }
   gl.bindVertexArray(null);
 }

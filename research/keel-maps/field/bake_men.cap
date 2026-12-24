@@ -11,7 +11,7 @@ void rifle_(Lump l,P3 grip,P3 u,bool ours,bool mine){if(ours){string w=lee_enfie
 void bayonet_(Lump l,P3 hand,P3 u,bool _mine){armed_(l,sword_bayonet_(),p3(4880,0,0),hand,u);}
 void fixed_(Lump l,P3 grip,P3 u,bool mine){rifle_(l,grip,u,true,mine);armed_(l,sword_bayonet_(),p3(8900+4380,-240+492,0),grip,u);}
 // Somebody who will be looked at from arm's length: his head is kept finer.
-void close_to(Set_ q,int near,int far){q.face=1520;if(q.name=="hurt"){q.face=620;}if(q.name=="lead stoop"){q.face=1330;}bake(q,near,far);}
+void close_to(Set_ q,int near,int far){q.face=1520;if(q.name=="hurt"){q.face=620;}if(q.name=="layer"||q.name=="mg gunner"||q.name=="mg loader"){q.face=1040;}if(q.name=="server"||q.name=="their server"){q.face=1330;}if(q.name=="lead stoop"){q.face=1330;}bake(q,near,far);}
 // Dress the 1917 list does not have, made from what it does.
 Order called(string code){if(code=="ALH bare"){Order o=called("ALH");o.look.plume=0;return o;}
     if(code=="abed"){Order o=called("Ottoman");o.look.hat=0;return o;}
@@ -46,6 +46,7 @@ Posture charging(int reach){Posture p=riding(170);p.right=p3(-560,1420+reach,-33
 Posture aiming(){Posture p=posture(p3(20,915,0),p3(-30,1365,-10),-600,p3(-560,1395,-40),p3(-215,1385,-150),p3(-230,90,130),p3(170,90,-130));return p;}
 Posture at_ease(){return posture(p3(4,930,0),p3(-10,1384,0),0,p3(-60,800,250),p3(-60,800,-250),p3(-20,90,120),p3(-10,90,-120));}
 Posture at_the_port(){Posture p=at_ease();p.left=p3(-400,1200,90);p.right=p3(-190,1030,-190);return p;}
+Posture kneels(){return posture(p3(0,470,0),p3(-90,905,0),0,p3(-420,880,110),p3(-420,870,-110),p3(-200,90,140),p3(350,110,-130));}
 Posture walks(int f,int n){int a=f*4096/n;P3 l=p3(-20-m_cos(a)*290/16384,90+m_max(m_sin(a),0)*110/16384,100);P3 r=p3(-20+m_cos(a)*290/16384,90+m_max(-m_sin(a),0)*110/16384,-100);return posture(p3(0,922-m_abs(m_cos(a))*22/16384,0),p3(-30,1372,0),m_cos(a)*90/16384,p3(-70+m_cos(a)*170/16384,840,250),p3(-70-m_cos(a)*170/16384,840,-250),l,r);}
 Posture beckons(int f){Posture p=at_ease();p.right=p3(-430,1330,-190);if(f==1){p.right=p3(-330,1520,-210);}if(f==2){p.right=p3(-170,1590,-250);}return p;}
 Posture stooped(){return posture(p3(80,800,0),p3(-190,1210,0),0,p3(-480,800,190),p3(-480,800,-190),p3(-90,90,130),p3(170,100,-130));}
@@ -58,6 +59,10 @@ int main(){List<Tainted> a=args(1,8,16);if(a.len()!=1){return 2;}
         bake(set_("charge 0","ALH",3,charging(80),1,true),42,95);bake(set_("charge 1","ALH shirt",14,charging(190),1,true),42,95);bake(set_("charge 2","ALH",27,charging(-40),1,true),42,95);return 0;}
     if(a[0]=="afoot"){ // Going in on foot: the rifle across him and the bayonet fixed.
         for(int f=0;f<8;f+=1){string code="ALH";int who=3;Set_ q=set_($"advance {f}",code,who,runs(f,8),5,false);q.face=1380;bake(q,33,95);}close_to(set_("advance halt","ALH",3,at_the_port(),5,false),33,95);bake(set_("down","ALH",3,at_ease(),0,false),36,95);return 0;}
+    if(a[0]=="crew"){ // The gunners of both sides. Ours wear the drill of British infantry, since the list has no horse artillery.
+        Posture k=kneels();Posture w=at_ease();w.left=p3(-330,1060,120);w.right=p3(-310,1000,-120);Posture up=at_ease();up.left=p3(-60,1790,290);up.right=p3(-60,1800,-290);
+        close_to(set_("server","Infantry KD",61,stooped(),0,false),34,95);close_to(set_("layer","Infantry KD",19,k,0,false),34,95);close_to(set_("loader","Infantry KD",47,w,0,false),34,95);
+        close_to(set_("mg gunner","Ottoman MG",23,k,0,false),34,95);close_to(set_("mg loader","Ottoman MG",31,k,0,false),34,95);close_to(set_("their server","Ottoman gunner",12,stooped(),0,false),34,95);close_to(set_("their loader","Ottoman gunner",38,w,0,false),34,95);close_to(set_("surrender","Ottoman gunner",5,up,0,false),34,95);return 0;}
     if(a[0]=="mine"){bake(mine_(set_("my seat","ALH shirt",14,riding(0),0,true)),14,0);Posture c=charging(-90);c.right=p3(-520,1330,-300);bake(mine_(set_("my stroke","ALH shirt",14,c,1,true)),14,0);
         Posture f=at_ease();f.left=p3(-560,1240,30);f.right=p3(-190,1110,-170);bake(mine_(set_("my rifle","ALH shirt",14,f,5,false)),14,0);f=at_ease();f.chest=p3(-120,1350,0);f.left=p3(-740,1290,10);f.right=p3(-400,1210,-150);bake(mine_(set_("my thrust","ALH shirt",14,f,5,false)),14,0);return 0;}
     if(a[0]=="camp"){bake(set_("trooper","ALH shirt",41,at_ease(),0,false),30,80);Posture s=at_ease();s.left=p3(-330,1090,110);s.right=p3(-330,1080,-110);bake(set_("farrier","ALH shirt",22,s,0,false),30,80);bake(set_("sentry","ALH",9,at_ease(),3,false),30,80);

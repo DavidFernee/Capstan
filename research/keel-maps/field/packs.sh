@@ -6,4 +6,4 @@ python3 "$P" "$2/riders.json" "$1/mob.txt" "$1/own.txt" "$1/men-ours.txt" "$1/me
 python3 "$P" "$2/depot.json" "$1/camp.txt" "$1/men-camp.txt"
 python3 "$P" "$2/twelve.json" "$1/twelve.txt"
 python3 "$P" "$2/town.json" "$1/town.txt" "$1/men-theirs.txt"
-python3 "$P" "$2/arms.json" "$1/arms.txt" "$1/men-afoot.txt"
+python3 "$P" "$2/arms.json" "$1/arms.txt" "$1/men-afoot.txt" "$1/men-crew.txt"
