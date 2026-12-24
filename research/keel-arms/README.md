@@ -42,7 +42,7 @@ Smoke is a cloud of puffs with noise in them, and light is followed through it, 
 
 ## How a picture is made
 
-`lib/bench.cap` follows light from the eye. The lens has a width, so what is nearer or farther than the piece is out of focus, and the shutter stays open for three moments two milliseconds apart, so what moves is smeared. A wavelet filter then takes the grain out, stopping at edges of shape, facing and brightness, with smoke treated separately. At six looks to a point it comes 44% nearer to a long exposure than the bare film, and keeps the light within 0.7%.
+`lib/bench.cap` follows light from the eye. The lens has a width, so what is nearer or farther than the piece is out of focus, and the shutter stays open for five milliseconds while what moves slides across it, so that it smears. A wavelet filter then takes the grain out, stopping at edges of shape, facing and brightness, with smoke treated separately. At six looks to a point it comes 44% nearer to a long exposure than the bare film, and keeps the light within 0.7%.
 
 ## For other sessions
 

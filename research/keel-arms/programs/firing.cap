@@ -2,27 +2,39 @@
 //   firing WHAT MS SAMPLES WIDE        writes moment.png.  WHAT 0 Lee-Enfield, 1 Mauser, 2 Webley, 3 Hotchkiss, 4 Vickers, 5 Maxim, 6 13-pounder, 7 Krupp, 8 18-pounder, 9 shells bursting over the plain
 //   firing length                      how long each takes, ms, and when its shots are
 int number_(Tainted a,int most){for(int i=0;i<=most;i+=1){if(a==$"{i}"){return i;}}return -1;}
-void bag(Soup s,int x,int z,int top){int h=top/2;for(int i=0;i<2;i+=1){int y=h/2+i*h;Frame f=new Frame{o:p3(x+strewn_by(i,x,120),y,z-1700+strewn_by(i,z+7,160)),a:p3(0,0,16384),u:skyward(),w:p3(-16384,0,0)};lath(s,f,WEBBING,0x9A8A66,$"0 {h*5/100} {-h*5/100} 420 300 60 {h*20/100} {-h*20/100} 620 300 330 {h*44/100} {-h*46/100} 1010 340 1000 {h*52/100} {-h*50/100} 1140 380 1750 {h*48/100} {-h*50/100} 1120 380 2500 {h*52/100} {-h*50/100} 1140 380 3100 {h*42/100} {-h*46/100} 1000 340 3360 {h*18/100} {-h*18/100} 600 300 3400 {h*5/100} {-h*5/100} 420 300",4);for(int e=0;e<9;e+=1){bar_stock(s,WEBBING,0x6E6248,f.at_(3330,h*16/100-e*h*4/100,-560+e*140),f.at_(3400,h*10/100-e*h*3/100,-500+e*140),18,14);}}}
+// A filled sack lying across the line of fire: fat in the middle, flat at its two sewn ends, puckered where the cloth is gathered in.
+void sack(Soup s,P3 o,int half,int high,int seed,int dent){List<List<P3>> rings=new List<List<P3>>();int long_=1720;
+    for(int j=0;j<=48;j+=1){int t=(j-24)*1024/24;int q=t*t/1024;int e=q*q/1024;int full=m_isqrt((1024-e)*1024);int end=e*q/1024;int w=half*(560+full*440/1024)/1000;int h=high*(50+full*950/1024)/1000;List<P3> r=new List<P3>();
+        for(int k=0;k<72;k+=1){int a=k*4096/72;P3 c=round_or_square(a,260);int fold=m_sin(a*13+seed*700)*end/1024*70/16384+m_sin(a*7+seed*300+t)*end/1024*50/16384;int lump=m_sin(a*2+t*3+seed*900)*26/16384+m_sin(a*3-t*2+seed*500)*20/16384+m_sin(t*5+a+seed*1300)*16/16384;
+            int x=c.x*(w+lump*full/1024)/16384;int y=c.y*(h+(fold+lump)*(200+full*800/1024)/1000)/16384;if(y<-h*86/100){y=-h*86/100;}if(y>0&&dent>0){int off=m_abs(j-24);if(off<9){y-=dent*(16384+m_cos(off*2048/9))/32768;}}r.push(p3(o.x+x,o.y+y,o.z+t*long_/1024));}rings.push(r);}
+    hide_over(s,SACKING,0x9C8558,rings,false,true);
+    for(int e=-1;e<2;e+=2){for(int k=0;k<13;k+=1){int x=o.x+(k-6)*half*80/1000;int z=o.z+e*(long_-45);bar_stock(s,LEATHERN,0x5A4A30,p3(x-14,o.y+high*9/100,z-e*40),p3(x+20,o.y+high*6/100,z+e*30),9,7);}}}
+void bag(Soup s,int x,int z,int top){int h=top/4;for(int i=0;i<2;i+=1){int d=0;if(i==1){d=70;}sack(s,p3(x+strewn_by(i,x,120),h*88/100+i*h*182/100+d,z+strewn_by(i,z+7,160)),1140,h+d/2,i*3+x/100,d);}}
 // What the camera sees at a moment, and where it stands.
 struct Shown { Soup s;Smoke k;P3 eye;P3 at_;P3 sharp;int fov;int iris;Bright l; }
 Shown shown_at(int v,int ms){
     Soup s=soup();Smoke k=smoke(p3(2,0,-7));P3 eye=p3(0,0,0);P3 at_=eye;int fov=460;Bright l=by_day();P3 fore=p3(-16384,0,0);
     if(v<DRILLS){DrillMoment m=gun_drill_at(v,ms);Weapon p=piece_no(0);int y=3300;P3 rest=p3(0,y,0);
         if(v==MAUSER){y=3300;}if(v==REVOLVER){y=3000;rest=p3(0,y,0);}if(v>=HOTCHKISS&&v<=MAXIM){if(v==HOTCHKISS){p=hotchkiss();}if(v==VICKERS){p=vickers();}if(v==MAXIM){p=maxim_08();}rest=p3(0,-p.rest.y,0);}if(v>=THIRTEEN){rest=p3(0,0,0);}
-        Setting q=m.kick;q.at_=p_add(q.at_,rest.x,rest.y,rest.z);laid_down(s,m.s,q);if(v<=MAUSER){bag(s,3600,0,2960);bag(s,10700,0,1750);}if(v==REVOLVER){bag(s,2100,900,1500);}
+        Setting q=m.kick;q.at_=p_add(q.at_,rest.x,rest.y,rest.z);laid_down(s,m.s,q);if(v<=MAUSER){int fore_=1650;if(v==MAUSER){fore_=2700;}bag(s,fore_,0,2960);bag(s,10700,0,1750);}if(v==REVOLVER){bag(s,2100,900,1500);}
         P3 mouth=q.of(p3(m.muzzle.x+m.back,m.muzzle.y,m.muzzle.z));for(int i=0;i<m.shots.len();i+=1){int t=ms-m.shots[i];if(v<THIRTEEN){k.from_rifle(mouth,fore,t,i*7+3);}else{k.from_field_gun(p3(m.muzzle.x,m.muzzle.y,0),fore,t,i*7+3);}}
-        if(v<=MAUSER){eye=p3(9600,6900,-9900);at_=p3(5300,3150,0);fov=680;}if(v==REVOLVER){eye=p3(3300,4300,-4300);at_=p3(1000,2900,0);fov=560;}if(v>=HOTCHKISS&&v<=MAXIM){eye=p3(-7500,9500,-17500);at_=p3(2600,3100,-300);fov=560;if(v==HOTCHKISS){eye=p3(500,7600,-11500);at_=p3(3900,2600,-300);fov=640;}}if(v>=THIRTEEN){eye=p3(27000,18500,-40000);at_=p3(-1500,7900,0);fov=720;}}
+        if(v<=MAUSER){eye=p3(9600,6900,-9900);at_=p3(5300,3150,0);fov=680;}if(v==REVOLVER){eye=p3(3300,4300,-4300);at_=p3(1000,2900,0);fov=560;}if(v>=HOTCHKISS&&v<=MAXIM){eye=p3(-7500,9500,-17500);at_=p3(2600,3100,-300);fov=560;if(v==HOTCHKISS){eye=p3(700,7900,-12600);at_=p3(4100,1700,-300);fov=640;}}if(v>=THIRTEEN){eye=p3(27000,18500,-40000);at_=p3(-1500,7900,0);fov=720;}}
     else{l=at_dusk();k.wind=p3(-4,0,-9); // Guns ranging: shrapnel first, then percussion, as the sound session's cues have it.
         P3 way_=p_unit(p3(15000,-5200,3500));List<int> when_=nums("400 1500 2300 3400 ");P3 one=p3(74000,0,-60000);P3 two=p3(-58000,0,-90000);k.shrapnel(p3(-40000,88000,-70000),way_,ms-when_[0],3);k.high_explosive(one,ms-when_[1],9);clods(s,one,ms-when_[1],9);k.shrapnel(p3(60000,125000,-190000),way_,ms-when_[2],15);k.high_explosive(two,ms-when_[3],21);clods(s,two,ms-when_[3],21);
         Weapon g=krupp_77();laid_down(s,g.s,standing_at(p3(-30000,0,48000),1500));eye=p3(-4000,18500,178000);at_=p3(6000,56000,-60000);fov=620;}
     P3 sharp=p3(at_.x,at_.y,at_.z);int iris=0;if(v<=MAUSER){sharp=p3(7400,3300,-200);iris=170;}if(v==REVOLVER){sharp=p3(1700,3000,-250);iris=90;}if(v>=HOTCHKISS&&v<=MAXIM){iris=300;}if(v>=THIRTEEN&&v<DRILLS){iris=420;}
     return new Shown{s:s,k:k,eye:eye,at_:at_,sharp:sharp,fov:fov,iris:iris,l:l};}
+bool moved(Soup a,Soup b){if(a.t.len()!=b.t.len()){return true;}for(int i=0;i<a.t.len();i+=1){if(a.t[i]!=b.t[i]){return true;}}return false;}
+// The mesh part way from one moment to the next: k parts in n. Only places slide; what each is made of stays.
+Soup between_(Soup a,Soup b,int k,int n){Soup o=soup();o.next=m_max(a.next,b.next);for(int i=0;i<a.t.len();i+=1){int c=i%18;if(c>=3&&(c-3)%5<3){o.t.push(a.t[i]+(b.t[i]-a.t[i])*k/n);}else{o.t.push(a.t[i]);}}return o;}
 int main(){
     List<Tainted> a=args(4,6,24);if(a.len()==1){if(a[0]!="length"){return 2;}for(int i=0;i<DRILLS;i+=1){DrillMoment m=gun_drill_at(i,0);string s="";for(int k=0;k<m.shots.len();k+=1){s=s+$" {m.shots[k]}";}println($"{i}: {m.length} ms, shots at"+s);}return 0;}
     if(a.len()!=4){return 2;}int v=number_(a[0],DRILLS);int ms=number_(a[1],20000);int n=number_(a[2],1024);int wide=number_(a[3],1920);if(v<0||ms<0||n<1||wide<64){return 2;}
-    // The shutter is open for a two-hundredth of a second: three moments of it go on one film.
-    if(let c=host_clock()){if(let dir=host_start_directory("write,create")){int t0=clock_now_ms(c);Lens q=lens(p3(0,0,0),p3(0,0,1000),fov_(v),wide,wide*9/16);Negative f=negative(q.w,q.h);int parts_=3;if(n<parts_){parts_=1;}int tris=0;Bench last=nothing_();
-        for(int i=0;i<parts_;i+=1){Shown now=shown_at(v,ms+i*2);List<Soup> parts=new List<Soup>();parts.push(now.s);if(let sc=scene(parts)){tris=sc.tri.len()/3;q=lens(now.eye,now.at_,now.fov,wide,wide*9/16);last=light_bench(sc,now.l);last.smoke(now.k);last.opened(now.iris);if(n<24){last.quicker(4,ms/10);}last.expose(f,q,now.sharp,n/parts_,i*(n/parts_));}else{return 5;}}
+    // The shutter is open for a two-hundredth of a second. What moves is slid from where it was to where it is, a little for each look, so that it smears and does not show twice.
+    if(let c=host_clock()){if(let dir=host_start_directory("write,create")){int t0=clock_now_ms(c);Shown now=shown_at(v,ms);Shown then=shown_at(v,ms+5);Lens q=lens(now.eye,now.at_,now.fov,wide,wide*9/16);Negative f=negative(q.w,q.h);int tris=now.s.t.len()/18;Bench last=nothing_();
+        int parts_=2;bool slides=now.s.t.len()==then.s.t.len();if(moved(now.s,then.s)){parts_=m_min(n,12);}if(n<parts_){parts_=1;}int done=0;
+        for(int i=0;i<parts_;i+=1){int k=n*(i+1)/parts_-done;List<Soup> parts=new List<Soup>();if(slides){parts.push(between_(now.s,then.s,i*2+1,parts_*2));}else if(i*2<parts_){parts.push(now.s);}else{parts.push(then.s);}
+            if(let sc=scene(parts)){last=light_bench(sc,now.l);if(i*2<parts_){last.smoke(now.k);}else{last.smoke(then.k);}last.opened(now.iris);if(n<24){last.quicker(4,ms/10);}last.expose(f,q,now.sharp,k,done);done+=k;}else{return 5;}}
         int t1=clock_now_ms(c);Pixmap p=last.develop(f);println($"{ms} ms: {tris} triangles, {last.puffs.len()/PUFF} puffs, exposed in {t1-t0} ms, developed in {clock_now_ms(c)-t1}");if(!png_write(dir,"moment.png",p)){return 4;}return 0;}}return 3;
 }
 int fov_(int v){if(v<DRILLS){return 640;}return 620;}
