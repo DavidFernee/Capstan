@@ -196,34 +196,43 @@ int fallen(Solid a,Solid b){int n=0;for(int o=0;o<a.lumps.len();o+=STEP){if(b.lu
 int widened(Solid a,Solid b){int n=0;for(int o=0;o<a.lumps.len();o+=STEP){if(fx_abs(ends_(b,o,2))>fx_abs(ends_(a,o,2))){n+=1;}}return n;}
 test "a smile lifts the face and a frown pulls it down, and neither does the other" {
     Measured m=usual_head();Features f=usual_features();Solid r=head_moved(m,f,rest_());
-    Solid s=head_moved(m,f,settled(0,0,1000,0,0,0,0));Solid d=head_moved(m,f,settled(0,0,0,1000,0,0,0));
+    Expression up=rest_();both_(up,SMILE,1024);Expression dn=rest_();both_(dn,SMILE,-1024);
+    Solid s=head_moved(m,f,up);Solid d=head_moved(m,f,dn);
     assert(risen(r,s)>=8&&fallen(r,s)==0);                                     // the corners of the mouth, above and below, and the flesh of both cheeks
     assert(widened(r,s)>=2);                                                   // and the corners go out as well as up
     assert(fallen(r,d)>=4&&risen(r,d)==0);
 }
 test "a dropped jaw opens a hole between the lips" {
     Measured m=usual_head();Features f=usual_features();int my=-690*(m.face-60)/1160;
-    Solid r=head_moved(m,f,rest_());Solid o=head_moved(m,f,settled(0,0,0,0,0,0,1000));
+    Expression wide=rest_();draw_up(wide,JAW,1024);
+    Solid r=head_moved(m,f,rest_());Solid o=head_moved(m,f,wide);
     assert(at_face(r,-914,my,0)<0);                                            // at rest the lips are closed: flesh
     assert(at_face(o,-914,my-60,0)>0);                                         // with the jaw down there is air where they met
     assert(at_face(o,-752,-m.face+60+165-230,0)<0);                            // and the chin has gone down with it
 }
 test "the brow rises with frontalis and falls with corrugator, and nothing else moves with it" {
     Measured m=usual_head();Features f=usual_features();Solid r=head_moved(m,f,rest_());
-    Solid u=head_moved(m,f,settled(1000,0,0,0,0,0,0));Solid d=head_moved(m,f,settled(-1000,0,0,0,0,0,0));
+    Expression lift=rest_();draw_up(lift,BROWS,1024);Expression press=rest_();draw_up(press,BROWS,-1024);
+    Solid u=head_moved(m,f,lift);Solid d=head_moved(m,f,press);
     assert(risen(r,u)==4&&fallen(r,u)==0);                                     // two ridges, two lumps each, and no more of the face
     assert(fallen(r,d)==4&&risen(r,d)==0);
 }
 test "a face shut tight leaves less of the eye open than a face at rest" {
-    Measured m=usual_head();Features f=usual_features();Solid r=head_moved(m,f,rest_());Solid c=head_moved(m,f,settled(0,1000,0,0,0,0,0));
+    Measured m=usual_head();Features f=usual_features();Expression shut=rest_();draw_up(shut,SQUINT,1024);
+    Solid r=head_moved(m,f,rest_());Solid c=head_moved(m,f,shut);
     int ez=m.pupils/2;assert(at_face(c,-860,-7,ez+2)<at_face(r,-860,-7,ez+2));  // the lids have come together over the eye
 }
-test "the named faces are made of the same seven numbers, each within its bounds" {
+test "the named faces are made of the same thirteen pulls that Keel's own faces are" {
     Expression s=smiling();Expression p=speaking();Expression w=wincing();Expression u=surprised();
-    assert(s.smile>500&&s.jaw<300&&s.squint>0);assert(p.jaw>300&&p.purse>0);
-    assert(w.brow< -300&&w.squint>500&&w.frown>0);assert(u.brow>500&&u.jaw>300);
-    Expression x=settled(5000,-20,5000,-5,2000,-1,9000);
-    assert(x.brow==1000&&x.squint==0&&x.smile==1000&&x.frown==0&&x.purse==1000&&x.sneer==0&&x.jaw==1000);
+    assert(s.pull.len()==FACE_MUSCLES&&pull_(s,SMILE)>500&&pull_(s,SMILE+1)>500&&pull_(s,SQUINT)>0&&pull_(s,JAW)<300);
+    assert(pull_(p,JAW)>300&&pull_(p,PURSE)>0);
+    assert(pull_(w,KNIT)>500&&pull_(w,SQUINT)>500&&pull_(w,SMILE)< -100);      // a wince pulls the mouth down, which is the same muscle the other way
+    assert(pull_(u,BROWS)>500&&pull_(u,JAW)>300&&pull_(u,WIDEN)>500);
+    Expression x=rest_();draw_up(x,BROWS,5000);draw_up(x,SQUINT,-5000);
+    assert(pull_(x,BROWS)==1024&&pull_(x,SQUINT)==-1024);                      // a pull is held between -1024 and 1024
+    List<int> many=new List<int>();for(int i=0;i<40;i+=1){many.push(900);}
+    Expression y=pulled(many);assert(y.pull.len()==FACE_MUSCLES&&pull_(y,GRIEF)==900);
+    assert(pull_(y,FACE_MUSCLES)==0&&pull_(y,-1)==0);                          // and asking for a muscle there is not is nothing, not a crash
 }
 // Turning a solid about a place. The test is the surface itself: the distance to a turned solid, at a turned point,
 // must be the distance to the solid at the point it came from.

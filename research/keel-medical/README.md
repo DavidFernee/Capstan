@@ -116,15 +116,22 @@ skin, which is what the medical work gives back to the portrait.
 
 ![the muscles of the face on the skull](face.jpg)
 
-![at rest, smiling, speaking, surprised](faces.jpg)
+![at rest, smiling, speaking, wincing, surprised](faces.jpg)
 
-What those muscles do to the skin is in `lib/human/expression.cap`: seven numbers, each named for the muscle that makes
-it — the brow (frontalis up, corrugator and procerus down), the squint (orbicularis oculi), the smile (zygomaticus
-major), the frown (depressor anguli oris), the purse (orbicularis oris), the sneer (levator labii superioris) and the
-jaw. `head_moved(measurements, features, expression)` draws the face doing them, what a face is doing is part of its `Looks`, and `portrait smiling|speaking|wincing|
-surprised` are four faces made of those same seven numbers. An open jaw cuts a hole between the lips rather than drawing
-a longer line. Nothing here is a feeling: a smile is the corner of the mouth drawn up and out, which is what that muscle
-does, and whether a face means it is not a thing this library knows.
+What those muscles do to the skin is in `lib/human/expression.cap`. The muscles, their order, their names and their
+scale are not this library's own: they are Keel's, from `research/keel-k7/lib/people/expression.cap`, where the thirteen
+pulls already carry their Facial Action Coding System numbers, their moods, their timing and what work and the sun do to
+a face. A face set there can be drawn here without translation, and what is added here is only what each pull does to
+the skin of a measured head.
+
+The two sessions had each begun a face. Keel's is the better vocabulary — thirteen pulls, two of them a side, a smile
+that goes either way into a frown because it is the same muscle — and this library now uses it rather than a seventh
+of it under other names. `head_moved(measurements, features, expression)` draws the face; what a face is doing is part
+of its `Looks`; and `portrait smiling|speaking|wincing|surprised` are four faces made of those thirteen numbers. An
+open jaw cuts a hole between the lips rather than drawing a longer line.
+
+Nothing here is a feeling. A smile is the corner of the mouth drawn up and out, which is what that muscle does, and
+whether a face means it is not a thing this library knows: Keel's `people/feeling.cap` is where that question is asked.
 
 The muscles of the face are in the atlas with the rest of the muscular system: frontalis, the two rings of the eyes and
 the mouth, corrugator, procerus, nasalis, the levator of the upper lip, both zygomatics, risorius, buccinator, the
