@@ -30,5 +30,5 @@ the guns that answered; the Maxims' rate of fire; the demolitions; and every sho
   sound, one syllable is struck and the others are not, and pitch falls from that syllable. No clip is here and no sound is taken from one. **They
   are people talking, not shouting; no shout has been measured.**
 - **Words.** The same recogniser, given fifteen phrases to choose from, last scored these out of eight: "come on" 8, "come on, boys"
-  8, "charge" 8, "get up" 8, "into 'em" 7, "forward" 7, "hurrah" 4. That says they can be understood, not that they sound like men.
+  8, "charge" 8, "get up" 7, "into 'em" 7, "forward" 7, "hurrah" 4. That says they can be understood, not that they sound like men.
 - **Guns and horses.** Measured for faults, but **not compared with any recording**. They follow from physics and judgement.
