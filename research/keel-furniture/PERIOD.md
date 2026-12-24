@@ -1,0 +1,78 @@
+# Egypt and Palestine, about 1917: what each piece rests on
+
+`lib/levant.cap` and `lib/stations.cap` make forty-two pieces for the houses, cafes, offices and camps of the campaign. Each carries its own account in `piece().rests`, which begins with one of four words:
+
+- **MEASURED**: the size is that recorded for a real object, of the time or earlier.
+- **PHOTOGRAPHED**: drawn from a photograph of the place and time, looked at closely. Its size is judged by eye from the people beside it.
+- **DESCRIBED**: a writer who saw such things, or a catalogue, tells of its size or its make.
+- **SUPPOSED**: neither was found. It is plausible and no more.
+
+A piece made to another size says `NOT AS RECORDED` first.
+
+**What these are not.** They are types, not copies: turnings, joints, inlay and colours are this library's own, and the photographs are black and white. Only the pieces marked PHOTOGRAPHED, and the bedstead, were compared with a photograph; the rest come from sources read as text. No inventory or photograph of any furnished room in Beersheba was found, so "a Beersheba room" here means a room furnished from what is recorded for Egypt, Syria and Palestine.
+
+| Piece | Standing | Source |
+|---|---|---|
+| `bentwood_chair()` | Measured, 41 x 93.8 x 45.7 cm. That it stood in Cairo cafes by 1917 is supposed | Thonet no. 14, V&A W.31-2011; compare Boijmans V 285 |
+| `roorkhee_chair()` | Measured, 22 3/8 x 35 1/4 x 21 7/8 in, seat 15 1/8 in | Dealer's record, Incollect 844826; use by British officers from 1898, N. Brawer by way of [Popular Woodworking](https://www.popularwoodworking.com/editors-blog/exploring-the-roorkhee-chair) |
+| `inlaid_table()` | Measured, 57 cm across, 61 high | Dealer's record, Michael Backman Ltd 1812. Penn Museum NEP69, Cairo, is larger and notes that many were made for tourists |
+| `dinner_stool()` | Described: stool about 15 in high, tray 2 to 3 ft across | E. W. Lane, [*Modern Egyptians*](https://www.gutenberg.org/ebooks/70796) (first published 1836) |
+| `divan()` | Described: mattress about 3 ft broad, 3 to 4 in thick, cushions as long as that and half as high. The frame's height is supposed | Lane |
+| `dowry_chest()` | Measured, 52 x 39 3/4 x 20 in, dated 1890 | Dealer's record, 1stDibs f_6437753, Syria |
+| `quran_stand()` | Measured open, 113.5 x 66.5 x 22 cm. A large one: others recorded are 76 to 92 cm broad | [Weltmuseum Wien 468473](https://www.weltmuseumwien.at/en/objects/folding-quran-stand-468473), Turkey |
+| `straw_stool()` `straw_chair()` | Photographed: coffee-houses in the streets of Jerusalem, about 1910. Thick round posts standing above a corded seat, two split rungs low on each side | American Colony, Library of Congress [2019695249](https://www.loc.gov/item/2019695249/) and [2019695549](https://www.loc.gov/item/2019695549/) |
+| `coffee_house_bench()` | Described: wooden benches at Cairo coffee-houses. Size and pattern supposed | [V&A O1298979](https://collections.vam.ac.uk/item/O1298979/), about 1887 to 1908; [Wellcome 25224i](https://wellcomecollection.org/works/gfnrj2gu), 1871 |
+| `terrace_table()` | Photographed: a hotel terrace in Cairo, about March 1915. An oblong white top on scrolled wrought iron. That the top is marble is supposed | [AWM C02157](https://www.awm.gov.au/collection/C949) |
+| `wicker_armchair()` | Photographed: the same terrace, with four officers of the Medical Corps sitting in them. Dark, open work, with a plaited rim, a lattice below it and ball feet | [AWM C02157](https://www.awm.gov.au/collection/C949) |
+| `camp_table()` | In part measured: thirteen slats, 625 mm long. The rest is supposed | Top of C. B. B. White's camp table, [AWM C1018840](https://www.awm.gov.au/collection/C1018840), of the time of the South African war |
+| `trestle_table()` | In part measured: 183 x 72.5 cm. Height and trestles supposed | [Christopher Clarke 82379](https://campaignfurniture.com/long-portable-campaign-table), perhaps from a barrack room |
+| `camp_bed()` | Described; size supposed. **The bed described is of the Second World War** | AWM C1175241. Folding stretchers with the Light Horse about 1916: AWM P10519.007.003 |
+| `brazier()` | Described; size and shape supposed | Lane |
+| `basin_and_ewer()` | Described: 14 in wide, 14 in high | Lane |
+| `water_jar()` | The porous grey earth is described; the large jar's size and shape are supposed | Lane |
+| `palm_crate()` `palm_bed()` | The craft is described, from today's makers; sizes supposed | [Daily News Egypt, 2018](https://www.dailynewsegypt.com/2018/03/19/palm-leaf-boxes-handicraft-fighting-extinction); [Bab Misr, 2026](https://babmsr.com/en/?p=6616) |
+| `lattice_screen()` | Supposed in size and pattern | |
+
+| `upright_piano()` | Measured, 134 x 129 x 70 cm: walnut veneer and mahogany, two turned legs on castors, a fretwork panel. The record gives no date. Its 85 keys, sconces, pedals and pattern of fret are supposed | [Museum Wales F74.293.1](https://museum.wales/collections/online/object/18b028c9-0def-3ee3-b457-53a1fa5e37df). Dealers' records of uprights of 1901 to 1910 run from 119 to 133 cm high and 144 to 154 broad |
+
+## Offices, wards, schools and shops
+
+| Piece | Standing | Source |
+|---|---|---|
+| `ottoman_desk()` | Measured, 119.4 x 119.4 x 69.9 cm, from Turkey, about 1895. Only the size was read: drawers, writing height and gallery are supposed | Dealer's record, [1stDibs f_31620992](https://www.1stdibs.com/furniture/tables/desks-writing-tables/ottoman-empire-desk-turkey-circa-1895/id-f_31620992) |
+| `pigeonholes()` | Measured, 105.9 x 177 x 51.1 cm, a Belgian post office's, about 1900. Its divisions, and that one stood in an Ottoman office, are supposed | Dealer's record, [1stDibs f_34287632](https://www.1stdibs.com/furniture/storage-case-pieces/cupboards/belgian-postal-office-mahogany-pigeon-holes-office-storage/id-f_34287632) |
+| `bentwood_armchair()` | Measured, 53 x 72.1 x 55.7 cm, seat 47. That one reached Beersheba is supposed | Thonet no. 6009, about 1904, [MoMA 667.1980](https://www.moma.org/collection/works/4199) |
+| `iron_bedstead()` | Measured, 83.7 x 54.6 x 182.5 cm, 1890 to 1910. The ends and bedding are from a photograph of no. 1 Australian General Hospital, Heliopolis, about 1915: a round-cornered head, no rail at the foot, white covers | Size: Glasgow Royal Infirmary, [Science Museum Group 1980-257](https://collection.sciencemuseumgroup.org.uk/objects/co122017/iron-bedstead-lister-ward-glasgow-royal-infirmary). Look: [AWM H18486](https://www.awm.gov.au/collection/H18486) |
+| `bedside_box()` `ward_screen()` | Photographed: the same ward | [AWM H18486](https://www.awm.gov.au/collection/H18486) |
+| `school_form()` `schoolmasters_table()` | Photographed: "A native school, Palestine", 1903. The pupils sit on matting at low planks on board ends; the master has a table with a tray of books | C. H. Graves, Library of Congress [2006679685](https://www.loc.gov/item/2006679685/) |
+| `reed_mat()` | Photographed: that school's floor, and a coffee-house's in Jerusalem, about 1910 | The same, and [2019692761](https://www.loc.gov/item/2019692761/) |
+| `water_pipe()` | Photographed: the same coffee-house | [2019692761](https://www.loc.gov/item/2019692761/) |
+| `coffee_house_shelves()` | Photographed: a coffee-shop, about 1910. Square posts with pointed heads, a rail before each shelf, bottles | [2019695549](https://www.loc.gov/item/2019695549/) |
+| `stretcher()` | Measured, 236 x 16 x 57 cm, British military, 1914 to 1918 | [Science Museum Group A635084](https://collection.sciencemuseum.org.uk/objects/co121841/stretcher-for-english-military-stretcher); it agrees with the Mark II's figures quoted on the [Great War Forum](https://www.greatwarforum.org/topic/265070-stretchers/) |
+| `hurricane_lamp()` | Measured, 36 cm high and 21 broad; the depth is another lamp's. No date is recorded | Dietz Victor, [WA Museum CH1984.115](https://museum.wa.gov.au/online-collections/node/99567); [Tempe 79.32.133](https://emuseum.tempe.gov/objects/24449/kerosene-lantern) |
+| `ammunition_box()` | Described: screwed and nailed timber, rope handles, a T-shaped steel handle. Size supposed | [AWM C222564](https://www.awm.gov.au/collection/C222564), for 1,600 rounds of .303 |
+| `stretcher_trestle()` `washstand()` `school_desk()` `blackboard()` `shop_counter()` `grain_sack()` | Supposed | |
+
+**The schoolroom set follows the photograph of 1903,** which shows no desks and no blackboard. Beersheba's was a new government school and may have been otherwise; `school_desk()` and `blackboard()` are there for that, and are supposed.
+
+**The room sets** (`lib/suites.cap`) are otherwise supposed: what a clerk, a ward or a shopkeeper in Beersheba had about him was not found. The remount depot has its own tents, trough and smithy, on `lane/keel/remount-depot`, and nothing here repeats them.
+
+## The piano in the Wazza
+
+On Good Friday, 2 April 1915, Australian and New Zealand troops wrecked houses in the brothel quarter of Cairo, and a piano went into the street.
+
+- **The Light Horse:** [Eric Susman's diary](https://transcripts.sl.nsw.gov.au/page/item-01-eric-susman-war-diary-1-january-1915-4-april-1916-page-116) (State Library of NSW) says that a few New Zealanders and Australian Light Horsemen appear to have begun it, and that a piano was among what they and others emptied into the street. He gives this as what was said, and nobody as certain.
+- **The window:** two New Zealand papers printed soldiers' accounts in May 1915. One has the piano dropped [from a second storey](https://dynamic-rsnz.natlib.govt.nz/newspapers/STEP19150519.2.31), the other [from a third floor](https://dynamic-rsnz.natlib.govt.nz/newspapers/DOM19150518.2.68). Neither says that the Light Horse did it.
+- **The piano:** no account found says what kind it was. An upright is likelier than a grand on an upper floor, but that is a guess, and this is not that piano.
+
+**Lane wrote some eighty years before the campaign.** He is used where nothing nearer was found.
+
+**The rooms** (`lib/settings.cap`) are supposed throughout. They follow no one building: stone walls with barred windows, or cement tiles with a painted dado.
+
+## Wanted, to do better
+
+Still wanted:
+
+- any photograph of an Ottoman office, or of any furnished room in Beersheba, before or after October 1917: none was found;
+- a dated camp bed and camp table of 1914 to 1918, and the Army & Navy Stores catalogue with its sizes;
+- S. Amiry and V. Tamari, *The Palestinian Village Home*, for stools, chests and storage;

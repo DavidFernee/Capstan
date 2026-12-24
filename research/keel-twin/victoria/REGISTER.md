@@ -1,6 +1,6 @@
 # The Victorian Heritage Register
 
-**2,431 places and objects**, counted on 25 December 2026. Six are drawn, one of them only as an outline. David asked on 24 December 2026 for all the buildings on it.
+**2,431 places and objects**, counted on 25 December 2026. Ten are drawn, one of them only as an outline, and one building out of an eleventh. David asked on 24 December 2026 for all the buildings on it.
 
 | Done | Register | Checked against | Supposed |
 |---|---|---|---|
@@ -10,6 +10,17 @@
 | La Trobe's Cottage, H1076 | [places/4729](https://vhd.heritagecouncil.vic.gov.au/places/4729) | Length and depth, the panels and their posts, sizes of the rooms | Where the dining room joins, pitch of the roof, which panels are windows, furniture. No verandah or chimney |
 | Scots' Church, Collins Street | [places/722](https://vhd.heritagecouncil.vic.gov.au/places/722) | Length, width, height of the spire; nave, aisles on basalt columns, transepts, apse, sloping floor, tower at front right | Every other height, how the width divides, windows, timbers, pews, organ. Tracery, carving, stained glass and vestries are missing |
 | Royal Terrace, Fitzroy, H0172, **outline** | [places/481](https://vhd.heritagecouncil.vic.gov.au/places/481) | Ten houses, three storeys, materials, verandah, parapet, end houses forward | Every size and every room. The rooms are invented on purpose: these are people's homes |
+| Commercial Bank of Australia, banking chamber and entrance, H0035 | [places/731](https://vhd.heritagecouncil.vic.gov.au/places/731) | Eight sides, 20 m across, dome 30 m up and its lantern 15 m more, arches that cross, barrel vault with iron gates | The curve of the dome, which arches cross, every storey's height, columns, colours, mosaic. The offices round it are left out |
+| Maryborough railway station, H1577 | Wikipedia for its number | Platform 328 m, verandah 101 m, 25 rooms, materials, Dutch gables, portico, tower with spire and cupola | The size and plan of the building, every height, where each gable stands, the verandah's posts and roof |
+| The Stick Shed, Murtoa | [Victorian Collections](https://victoriancollections.net.au/stories/wimmera-stories-murtoa-stick-shed-enduring-ingenuity) | Length 265 m, width 60.5, height 19 to 20; 560 poles, counted by rays; hipped iron roof, concrete floor, rods | How thick the poles are and how they stand across, the walls' height, roof timbers, doors, and the sheets that let in light |
+| Anderson's Mill, Smeaton, H1521 | [places/2366](https://vhd.heritagecouncil.vic.gov.au/places/2366) | Ten bays, four storeys and attic; wheel 8.5 m across; chimney 23 m | Length, breadth and heights, windows, timbers, stairs, where the wheel hangs, the flume, the stones. The other buildings, gears, creek and race are missing |
+| Beechworth Justice Precinct: the **court house** only | [places/108](https://vhd.heritagecouncil.vic.gov.au/places/108), [places/68673](https://vhd.heritagecouncil.vic.gov.au/places/68673) | Granite, double-height gabled courtroom, lower wings with parapets, projecting porch. No size is published | Every size; how the wings are divided and used; the furniture, roof timbers and back. It has been a museum since it closed as a court in 1989. The precinct's other buildings are missing, and nothing is shown of how prisoners were held |
+
+### Drawn, but not on the Register
+
+| Done | Listed | Checked against | Supposed |
+|---|---|---|---|
+| Port Melbourne town hall | National Trust B0853, local significance, [places/66379](https://vhd.heritagecouncil.vic.gov.au/places/66379) | Front 104 ft; hall 70 by 36; library 62 by 18; offices 25 by 18; tower 80 ft | The plan that joins them, thickness of walls, every other height, stair, windows, ceiling, stage, furniture, whether the 80 ft take in the belfry. The strong room and the wing of 1915 are left out |
 
 ## What "done" means
 
@@ -26,7 +37,7 @@ One at a time will not do it. The Exhibition Building took about 20,000 characte
 
 1. **The list.** The Heritage Council's interface, `api.heritagecouncil.vic.gov.au/v1/places`, answers. It holds 104,448 records from all authorities, of which 2,431 are the Register's (`heritage_authorities` 1086). They have not been downloaded: only pages of it were read. Check the licence of the text and of the pictures separately.
 2. **Sort** into buildings and everything else: ships, trees, gardens, bridges, objects, archaeological sites.
-3. **By kinds, as for houses at Beersheba:** terrace, villa, church, bank, town hall, court house, post office, railway station, school, woolstore, lighthouse, hotel. Each needs a builder that takes a dozen figures. The kinds cover most of the list.
+3. **By kinds, as for houses at Beersheba:** terrace, villa, church, bank, town hall, court house, post office, railway station, school, woolstore, lighthouse, hotel. Each needs a builder that takes a dozen figures. The first, for public buildings, is `lib/buildings/civic.cap`: the court house takes about 6,000 characters with it and the town hall 16,000, much of that furniture, so it does not yet take a dozen figures. The kinds cover most of the list.
 4. **Single buildings** by hand, only where nothing else is like them: Parliament House, Flinders Street Station, the State Library.
 5. **Drawings.** Real plans are the limit, not computing. Conservation management plans, where they are published, are the first place to look; how many hold measured drawings is not known.
 

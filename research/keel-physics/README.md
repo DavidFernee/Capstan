@@ -105,17 +105,32 @@ Three of these checks were changed after their first run. The cradle's allowance
 | load that breaks a 150 by 45 mm Huon pine plank | 51.692 kN | 51.692 kN, by hand | 1 millionth |
 | its stiffness between frames | 19.706 MN/m | 19.704 MN/m, by hand | 123 millionths |
 | groove from 100 N on a point, wet jarrah | 0.52841 mm | 0.52842 mm, by hand | 9 millionths |
-| greatest load, 72 t on to a pile at 0.2 m/s | 20.279 kN | 20.310 kN, v root (k m) | 0.15% |
-| energy the ship loses on a rock at 1 m/s | 7.729 kJ | 7.741 kJ, work done on her side | 0.15% |
-| the same with half the step | 7.721 kJ | 7.729 kJ | 0.10% |
+| greatest load, 72 t on to a pile at 0.2 m/s | 20.281 kN | 20.310 kN, v root (k m) | 0.15% |
+| energy the ship loses on a rock at 1 m/s | 7.639 kJ | 7.650 kJ, work done on her side | 0.14% |
+| the same with half the step | 7.631 kJ | 7.639 kJ | 0.11% |
 
 Also: a tenth the speed gives a tenth the load, a pile she misses leaves no mark, the same accident repeats to the last bit, and stepping her along a pile allocates nothing. These show that the sums are right, not that the ship is: **no damage here has been compared with a real accident.**
 
 On the first run four checks failed. Three were real: numbers as small as a plank's second moment of area were losing three digits, and are now carried more finely. The fourth was a mistake in the check, which stopped before the slow ship had reached the pile. No tolerance was changed.
 
-**The two accidents.** Coming in to a pier pile at 0.6 m/s ahead and 0.15 m/s sideways, she rubs on her wale, the timber that stands out from the side to take it: 2.0 tonnes, a band of dulled paint 1.3 m long, and a few scores, the deepest 3.1 mm, from a bolt head. The rubbing strake is nicked, the planking is untouched and nothing breaks. My first version cut the pile off below the rubbing strake because these timbers were not modelled, and so put the scratch on the planking; David saw that it was in the wrong place. He also saw that a round timber pile does not cut clean gouges: hard points had been let sink as far as their load would take them, and now stop at the height they stand out. A steel fitting that stands 10 mm proud still gouges, because `stands` says so. Along a rock at 1 m/s she takes a blow of 46 tonnes, and two strakes under the bilge break between frames in six places.
+**The two accidents.** Coming in to a pier pile at 0.6 m/s ahead and 0.15 m/s sideways, she rubs on her wale, the timber that stands out from the side to take it: 2.0 tonnes, a band of dulled paint 1.3 m long, and a few scores, the deepest 3.1 mm, from a bolt head. The rubbing strake is nicked, the planking is untouched and nothing breaks. My first version cut the pile off below the rubbing strake because these timbers were not modelled, and so put the scratch on the planking; David saw that it was in the wrong place. He also saw that a round timber pile does not cut clean gouges: hard points had been let sink as far as their load would take them, and now stop at the height they stand out. A steel fitting that stands 10 mm proud still gouges, because `stands` says so. Along a rock at 1 m/s she takes a blow of 49 tonnes, and two strakes under the bilge break between frames in four places, one in each strake at a knot.
 
 **Dents, changed on 25 December.** `timber.cap`'s `dent_depth` made dents too deep, so a rock now dents her by `dent_timber` of [`research/keel-materials`](../keel-materials/README.md), which agrees with published hardness tests in five timbers. On the rock at 1 m/s, with no water, as the checks have it, the deepest dent goes from 19.0 mm to 6.0. Her motion is the same to the last bit, and so are the loads, the scores and the breaks. No test of anything as broad as this rock was found to compare it with.
+
+**Her own planks, from 25 December.** Until now every plank was the average of its timber, clear and straight. Now each has its own strength, stiffness and hardness, spread as clear green timber is (Wood Handbook, table 5-6: 16, 22 and 20%), and its own slope of grain, and one bay in eight has a knot. What knots, slope and size cost comes from `real_timber` in `research/keel-materials`. It is done by dice, so the same ship always has the same planks; `s.pick(7)` builds her again from other trees, and `s.alike()` puts the averages back. With them alike she does to the last bit what she did before, which `timber_checks.cap` holds her to.
+
+`programs/many_ships.cap` runs the same rock against her built from 24 lots of trees, with no water:
+
+| Speed on to the rock | All planks average: bays broken | Ships of 24 that break one | Bays broken | Greatest blow, kN |
+|---|---|---|---|---|
+| 0.15 m/s | 0 | 0 | 0 | 53 to 86 |
+| 0.20 m/s | 0 | 3 | 0 or 1 | 64 to 115 |
+| 0.25 m/s | 0 | 6 | 0 or 1 | 64 to 143 |
+| 0.30 m/s | 1 | 21 | 0 or 1 | 64 to 172 |
+| 0.50 m/s | 1 | 24 | 1 to 3 | 101 to 498 |
+| 1.00 m/s | 4 | 24 | 4 | 300 to 668 |
+
+So at a slow touch luck decides, and at 1 m/s it does not. The speeds themselves lean on everything assumed below.
 
 ![Grooves along the wale](images/scraped.jpg)
 
@@ -123,7 +138,7 @@ On the first run four checks failed. Three were real: numbers as small as a plan
 
 **Known:** 72 tonnes, frames 14 inches apart, jarrah below and Huon pine above ([onlymelbourne.com.au](https://www.onlymelbourne.com.au/enterprize)); jarrah's strength when wet, 68 MPa, 10,000 MPa and 5.7 kN Janka (Western Australian Department of Conservation and Land Management).
 
-**Assumed:** planks 45 mm thick; the wale, rubbing strake and rail cap being Huon pine, of the sizes #1219 draws; every strength figure for Huon pine; strength across the grain; friction of 0.3; that 0.6 of the load rests on hard points, how many and how sharp they are and how far they stand out; the wear of smooth wood on painted wood (K = 0.005), and paint 0.2 mm thick; a broken plank keeping a tenth of its stiffness; the pile's size, length and stiffness; and how the ship resists turning.
+**Assumed:** planks 45 mm thick; how many knots she has, how wide, and how far her grain slopes, for nothing was found on her own timber; that a plank strong for its kind is as stiff for its kind; the wale, rubbing strake and rail cap being Huon pine, of the sizes #1219 draws; every strength figure for Huon pine; strength across the grain; friction of 0.3; that 0.6 of the load rests on hard points, how many and how sharp they are and how far they stand out; the wear of smooth wood on painted wood (K = 0.005), and paint 0.2 mm thick; a broken plank keeping a tenth of its stiffness; the pile's size, length and stiffness; and how the ship resists turning.
 
 **Still crude**
 

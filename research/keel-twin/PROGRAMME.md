@@ -26,7 +26,7 @@ Three helicopters are drawn with working rotors. In order: blade pitch that chan
 
 ## Buildings
 
-Beersheba stands ready for the horses, riders and garrison. Six Victorian buildings stand. Next, in order: domes and vaults; mortar, bluestone and old brick as the materials library gets them; experiments that break something, with the physics engine; then the Victorian Heritage Register by kinds ([victoria/REGISTER.md](victoria/REGISTER.md)).
+Beersheba stands ready for the horses, riders and garrison. Ten Victorian buildings stand, and domes can be tried. Next, in order: vaults; mortar, bluestone and old brick as the materials library gets them; experiments that break something, with the physics engine; then the Victorian Heritage Register by kinds ([victoria/REGISTER.md](victoria/REGISTER.md)).
 
 ## Libraries first
 

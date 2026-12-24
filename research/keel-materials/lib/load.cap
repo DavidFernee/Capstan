@@ -12,13 +12,13 @@
 // one under 1/2^28 comes back as nought. Nothing here stops the program. Negative arguments count as nought.
 // Long bare constants are natural logarithms in the same count.
 // EXACTNESS. About 1 part in 10 million, or 1/2^28 if that is more: a length of 0.001 m is itself only good to 2 parts in a million, and one of 0.000001 m to 2 in a thousand.
-// No function here allocates but plank_shape, rod_shape, pipe_shape and new_bite, which are for setting up.
+// No function here allocates but the shapes and new_bite, which are for setting up.
 export const int FULL=8053063680000000000;                                 // 30,000 million
 export const int LN_FULL=6475861285;                                              // its logarithm, 24.1243
 export const int MILLION=3708572876;                                              // ln 1,000,000
 export const int LN_PI=307286089;
 export const int LN_2=186065279;export const int LN_3=294906491;export const int LN_4=372130559;export const int LN_8=558195838;
-const int NOWT= -10737418240;                                              // stands for the logarithm of nought: -40
+export const int NOWT= -10737418240;                                              // stands for the logarithm of nought: -40
 // Logarithm and its inverse, made for speed: a load formula is a handful of these and some sums. Each takes out the power of two, then adds a short series worked in 1/2^30;
 // lg has one division and up none. programs/more_checks.cap holds them against closed values and against each other over the whole range.
 const int LN2_40=762123384786;                                             // ln 2, counting 1/2^40
@@ -33,7 +33,14 @@ export int up(int l){if(l>=LN_FULL){return FULL;}if(l< -5210000000){return 0;}
     int k=((l>>8)*1512775+549755813888)>>40;int r=((l<<12)-k*LN2_40)>>10;  // l is k ln 2 and a rest r, in 1/2^30, of no more than half ln 2 either way
     int t=ONE_30+r/8;t=ONE_30+((r*t)>>30)/7;t=ONE_30+((r*t)>>30)/6;t=ONE_30+((r*t)>>30)/5;t=ONE_30+((r*t)>>32);t=ONE_30+((r*t)>>30)/3;t=ONE_30+((r*t)>>31);t=ONE_30+((r*t)>>30);
     if(k>=2){return t<<(k-2);}return (t+(1<<(1-k)))>>(2-k);}
-export int tangent(int degrees){int t=radians_(degrees);return q_div(q_sin(t),q_max(q_cos(t),1));}
+// Sine, cosine and tangent, quicker than science/real's and good to 3 parts in 1/2^28: fold the angle to within 45 degrees, then five terms in 1/2^30.
+int low_sine(int x){int q=(x*x)>>30;int r=ONE_30-q/72;r=ONE_30-((q*r)>>30)/42;r=ONE_30-((q*r)>>30)/20;r=ONE_30-((q*r)>>30)/6;return (x*r)>>30;}             // x radians, 1/2^30, nought to 0.79
+int low_cosine(int x){int q=(x*x)>>30;int r=ONE_30-q/90;r=ONE_30-((q*r)>>30)/56;r=ONE_30-((q*r)>>30)/30;r=ONE_30-((q*r)>>30)/12;return ONE_30-((q*r)>>31);}
+const int QUARTER_=1686629713;                                             // a right angle, 1/2^30
+export int quick_cosine(int radians){int a=((q_abs(radians)%1686629713)<<2);int n=0;if(a>=2*QUARTER_){a-=2*QUARTER_;n=1;}if(a>QUARTER_){a=2*QUARTER_-a;n=1-n;}
+    int c=0;if(a<=QUARTER_/2){c=low_cosine(a);}else{c=low_sine(QUARTER_-a);}c=(c+2)>>2;if(n==1){return -c;}return c;}
+export int quick_sine(int radians){return quick_cosine(radians-421657428);}
+export int tangent(int degrees){int a=radians_(degrees)<<2;if(a<0||a>=QUARTER_){return q_div(quick_sine(a>>2),q_max(quick_cosine(a>>2),1));}if(a<=QUARTER_/2){return (low_sine(a)<<28)/low_cosine(a);}int b=QUARTER_-a;return (low_cosine(b)<<28)/q_max(low_sine(b),1);}
 export int radians_(int degrees){return q_mul(degrees,4685083);}                  // pi / 180
 
 // SHAPES, seen end on: area, how far it resists bending (second moment) and how strongly (section modulus), as logarithms.
@@ -42,6 +49,10 @@ export Shape plank_shape(int width,int thick){int w=lg(width);int t=lg(thick);re
 export Shape rod_shape(int across_){int d=lg(across_);return new Shape{ln_area:LN_PI+2*d-LN_4,ln_second:LN_PI+4*d-1116391677,ln_section:LN_PI+3*d-930326397};}
 export Shape pipe_shape(int outside,int inside){int d=lg(outside);int r=q_clamp(q_div(inside,q_max(outside,1)),0,Q_ONE);int r2=q_mul(r,r);
     return new Shape{ln_area:LN_PI+2*d-LN_4+lg(Q_ONE-r2),ln_second:LN_PI+4*d-1116391677+lg(Q_ONE-q_mul(r2,r2)),ln_section:LN_PI+3*d-930326397+lg(Q_ONE-q_mul(r2,r2))};}
+// A corrugated sheet: metal so thick, in waves so high over all and so far from crest to crest, a sheet so wide. Its area is of the metal, not the space it takes. Added up round one wave, so for setting up only.
+export Shape corrugated_shape(int wide,int thick,int high,int wave){int half=(high-thick)/2;int steep=q_div(q_mul(half,1686629713),wave);int t2=q_mul(thick,thick)/12;int run=0;int second=0;
+    for(int i=0;i<256;i+=1){int a=(2*i+1)*3294199;int c=q_mul(steep,quick_cosine(a));int long_=q_sqrt(Q_ONE+q_mul(c,c));int y=q_mul(half,quick_sine(a));run+=long_;second+=(q_mul(q_mul(y,y)*1024,long_)+q_div(t2*1024,long_));}
+    int m=lg(wide)+lg(thick);int deep=m+lg(second/256)-10*LN_2;return new Shape{ln_area:m+lg(run/256),ln_second:deep,ln_section:deep+LN_2-lg(high)};}
 
 // BEND. One load where it does most: at the free end, or midway. How the beam is held:
 export const int CANTILEVER=0;                                             // built in at one end, loaded at the other
@@ -66,7 +77,8 @@ export int coil_stiffness(int shear_stiff,int wire,int coil,int turns){return up
 export const int PINNED=0;export const int ENDS_FIXED=1;export const int ONE_FREE=2;export const int ONE_PINNED=3;
 int ln_length_share(int ends){if(ends==ENDS_FIXED){return -LN_2;}if(ends==ONE_FREE){return LN_2;}if(ends==ONE_PINNED){return -96127955;}return 0;}
 export int euler_load(int stiff,Shape s,int long_,int ends){return up(2*LN_PI+lg(stiff)+MILLION+s.ln_second-2*(lg(long_)+ln_length_share(ends)));}
-// A real one, stout or slender: Rankine and Gordon's rule, one over the load is the sum of one over each. Never above either; under test results for middling lengths.
+// A real one, stout or slender: Rankine and Gordon's rule, one over the load is the sum of one over each. Never above either. Against six cast iron pillars broken in 1840 it is
+// within 11% for rounded ends, PINNED; flat ends counted as ENDS_FIXED come out 11 to 18% too strong, for no real end is held quite fast (programs/more_checks.cap).
 export int column_breaks(int stiff,int crush,Shape s,int long_,int ends){int a=euler_load(stiff,s,long_,ends);int b=pull_breaks(crush,s);if(a==0||b==0){return 0;}int lo=q_min(a,b);return q_div(lo,Q_ONE+q_div(lo,q_max(a,b)));}
 
 // TOUCH. A ball, or the round end of something, of radius r pressed on a flat, neither yielding: Hertz. both_stiff joins the two stiffnesses.
@@ -87,10 +99,11 @@ export int pressed_in(int newtons,int r,int bears){return q_min(up(lg(newtons)-L
 // as deep as the ball's radius the pressure is his hardness. Something very broad is let sink no easier than the crushing strength allows. r is the radius of what presses; the answer is how deep, m, never over r.
 export int dent_timber(int newtons,int r,int hard,int crush){if(newtons<=0||r<=0){return 0;}int whole=LN_PI+2*lg(r)+MILLION;int f=lg(newtons);
     int a=q_min(up((f-whole-lg(hard))*2/5),up((f-whole-lg(crush))/2));if(a>=Q_ONE){return r;}       // breadth of the dent over the ball's, by each rule; the smaller holds
-    int b=q_mul(a,a);return q_mul(r,q_div(b,Q_ONE+q_sqrt(Q_ONE-b)));}
+    int b=q_mul(a,a);return q_mul(r,q_div(b,Q_ONE+up(lg(Q_ONE-b)/2)));}
 // BOUNCE. A solid ball dropped square on something heavy: its speed after over its speed before. density is the ball's; yield_ the softer one's; joint from both_stiff. Below the speed at which it first
 // dents, found here from Hertz and 1.6 times the yield stress, all comes back; well above it 1.18 (speed over that speed)^(-1/4) (Johnson, as King and others 2002 give it, https://arxiv.org/abs/cond-mat/0209490).
-// How big the ball is does not matter. Speeds in m/s. Metals are stronger struck than pressed, so with a yield stress from a slow test this is on the dead side. Good to a few metres a second at most.
+// How big the ball is does not matter. Speeds in m/s. Metals are stronger struck than pressed, so with a yield stress from a slow test this is on the dead side,
+// and far on it for soft metal: glass balls on brass gave back 0.78 where annealed brass's 75 MPa makes this 0.24 and hard brass's 440 makes it 0.72. A third of the hardness does better than a soft metal's yield stress. Good to a few metres a second at most.
 export int first_dents(int density,int yield_,int joint){int l=lg(yield_)+MILLION;int e=lg(joint)+MILLION;return up((869376127+l-lg(density)+4*(l-e))/2);}
 export int bounces_back(int speed,int density,int yield_,int joint){if(speed<=0){return Q_ONE;}int l=lg(yield_)+MILLION;int e=lg(joint)+MILLION;return q_min(up(44429944-(lg(speed)-(869376127+l-lg(density)+4*(l-e))/2)/4),Q_ONE);}
 
@@ -110,7 +123,7 @@ void press_point(Bite b,int newtons,int tan,int stands,int hard){
 // Metal flows aside. Four fifths of the groove goes into two ridges, the rest is cut away: ASSUMED; so is a ridge's breadth, one and a half times the groove's.
 export void drag_ductile(Bite b,int newtons,int tan,int stands,int hard){press_point(b,newtons,tan,stands,hard);b.ridge=b.depth*4/15;}
 // Fibres tear. The burr is 0.16 of the depth with the grain, as siding.cap has it, and twice that across it: both ASSUMED. slant is degrees off the grain.
-export void drag_fibrous(Bite b,int newtons,int tan,int stands,int hard,int slant){press_point(b,newtons,tan,stands,hard);b.rough=q_mul(b.depth,qn(16,100)+q_mul(qn(16,100),q_abs(q_sin(radians_(slant)))));}
+export void drag_fibrous(Bite b,int newtons,int tan,int stands,int hard,int slant){press_point(b,newtons,tan,stands,hard);b.rough=q_mul(b.depth,qn(16,100)+q_mul(qn(16,100),q_abs(quick_sine(radians_(slant)))));}
 // Brittle. A light point only marks it, or crushes a groove in something porous. Past 22,000 K4/H3 newtons cracks start (Lawn and Evans 1977, https://doi.org/10.1007/BF00552240); one runs
 // down and out as far as (0.016 root(E/H) F/K)^(2/3) (Anstis and others 1981, https://doi.org/10.1111/j.1151-2916.1981.tb10320.x), and flakes lift from about 0.43 (E/H)^(2/5) root(F/H) down (after
 // Marshall, Lawn and Evans 1982, https://doi.org/10.1111/j.1151-2916.1982.tb10782.x). THE FORM of the first two, K4/H3 and root(E/H) F/c^(3/2), was read in Lawn and Marshall 1984,
@@ -130,7 +143,7 @@ export int crack_runs(int tough,int deep){return up(lg(tough)-30421437-(LN_PI+lg
 export int crack_safe(int tough,int stress){return up(2*(lg(tough)-30421437-lg(stress))-LN_PI);}
 // SHATTER. A round pane resting on its edge and pushed in the middle over a circle of radius spot: its greatest stress (Westergaard's allowance for a small spot),
 // to set against the strength in bending. It says that a pane breaks, not into what.
-export int pane_stress(int newtons,int thick,int spot,int pane,int poisson){int r=spot;if(spot<thick/2){r=q_sqrt(q_mul(spot,spot)*8/5+q_mul(thick,thick))-q_mul(thick,qn(675,1000));}int l=q_max(lg(pane)-lg(r),0);
+export int pane_stress(int newtons,int thick,int spot,int pane,int poisson){int r=spot;if(spot<thick/2){r=up(lg(q_mul(spot,spot)*8/5+q_mul(thick,thick))/2)-q_mul(thick,qn(675,1000));}int l=q_max(lg(pane)-lg(r),0);
     return up(LN_3+lg(newtons)-LN_2-LN_PI-2*lg(thick)+lg(q_mul(Q_ONE+poisson,l)+Q_ONE)-MILLION);}
 // TEAR. The pull along a sheet that starts a nick in its edge running; without a nick it is pull_breaks, whichever is the less.
 export int sheet_tears(int tough,int strength,int nick,int width,int thick){int s=strength;if(nick>0){s=q_min(s,crack_runs(tough,nick));}return up(lg(s)+MILLION+lg(width-nick)+lg(thick));}
@@ -140,12 +153,13 @@ const int GEE=2632452565;                                                 // 9.8
 int weighs(int density){return q_mul(density,GEE)/1000;}                  // kN/m3
 export int ground_holds(int cohesion,int angle,int pressure){return q_max(cohesion,0)+q_mul(q_max(pressure,0),tangent(angle));}
 // A long slope, sliding on a plane that deep under its face: under 1 it goes. Without cohesion depth does not matter, and it goes where its slope passes its angle of friction.
-export int slope_safety(int cohesion,int angle,int density,int deep,int slope){if(slope<=0){return FULL;}int t=radians_(slope);int w=q_mul(q_mul(weighs(density),deep),q_mul(q_sin(t),q_cos(t)));int s=q_div(tangent(angle),tangent(slope));if(cohesion<=0){return s;}if(w<=0){return FULL;}return q_min(s+up(lg(cohesion)-lg(w)),FULL);}
+export int slope_safety(int cohesion,int angle,int density,int deep,int slope){if(slope<=0){return FULL;}int t=radians_(slope);int w=q_mul(q_mul(weighs(density),deep),q_mul(quick_sine(t),quick_cosine(t)));int s=q_div(tangent(angle),tangent(slope));if(cohesion<=0){return s;}if(w<=0){return FULL;}return q_min(s+up(lg(cohesion)-lg(w)),FULL);}
 // The highest cut that stands upright, m: nought for clean dry sand.
 export int cut_stands(int cohesion,int angle,int density){return up(LN_4+lg(cohesion)+lg(tangent(q_int(45)+angle/2))-lg(weighs(density)));}
 // The pressure under a long footing, wheel or foot that ground bears: Prandtl and Reissner's factors, and Vesic's for its breadth.
-export int ground_bears(int cohesion,int angle,int density,int broad,int deep){int t=tangent(angle);int nq=nq_(angle);int nc=qn(51416,10000);if(angle>=qn(1,10)){nc=q_div(nq-Q_ONE,t);}
+export int ground_bears(int cohesion,int angle,int density,int broad,int deep){int t=tangent(angle);int nq=heavier_(t,angle);int nc=qn(51416,10000);if(angle>=qn(1,10)){nc=q_div(nq-Q_ONE,t);}
     int w=weighs(density);return q_mul(cohesion,nc)+q_mul(q_mul(w,deep),nq)+q_mul(q_mul(w,broad),q_mul(nq+Q_ONE,t));}
-int nq_(int angle){int t=tangent(angle);int k=tangent(q_int(45)+angle/2);return q_mul(q_exp(q_mul(t,843314857)),q_mul(k,k));}
+int heavier_(int t,int angle){int k=tangent(q_int(45)+angle/2);return q_mul(up(q_mul(t,843314857)),q_mul(k,k));}
 // How deep something that presses this hard, kPa, sinks before the ground bears it. Slow and flat-bottomed; water, layers and speed are left out.
-export int ground_sinks(int pressure,int cohesion,int angle,int density,int broad){int over=pressure-ground_bears(cohesion,angle,density,broad,0);if(over<=0){return 0;}return up(lg(over)-lg(weighs(density))-lg(nq_(angle)));}
+export int ground_sinks(int pressure,int cohesion,int angle,int density,int broad){int t=tangent(angle);int nq=heavier_(t,angle);int nc=qn(51416,10000);if(angle>=qn(1,10)){nc=q_div(nq-Q_ONE,t);}int w=weighs(density);
+    int over=pressure-q_mul(cohesion,nc)-q_mul(q_mul(w,broad),q_mul(nq+Q_ONE,t));if(over<=0){return 0;}return up(lg(over)-lg(w)-lg(nq));}

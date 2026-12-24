@@ -3,7 +3,7 @@
 // UNITS and RANGE as in load.cap: metres, newtons, MPa, kg/m3, degrees; masses kilograms; speeds m/s; answers over 30,000 million come back as FULL. Long bare constants are natural logarithms, counting 1/2^28. Nothing here allocates or stops the program.
 
 // SLANT. Timber pulled, pressed or bent at an angle to its grain, from its figure along the grain and across it: Hankinson's rule with the squares of sine and cosine, as in the Wood Handbook, chapter 5.
-export int slant_strength(int along,int across_,int degrees_){int s=q_sin(radians_(degrees_));int c=q_cos(radians_(degrees_));int s2=q_mul(s,s);int c2=q_mul(c,c);int big=q_max(along,across_);int small=q_min(along,across_);if(small<=0){return 0;}
+export int slant_strength(int along,int across_,int degrees_){int s=quick_sine(radians_(degrees_));int c=quick_cosine(radians_(degrees_));int s2=q_mul(s,s);int c2=q_mul(c,c);int big=q_max(along,across_);int small=q_min(along,across_);if(small<=0){return 0;}
     if(along>=across_){return up(lg(small)-lg(s2+q_mul(c2,q_div(small,big))));}return up(lg(small)-lg(c2+q_mul(s2,q_div(small,big))));}
 // TWIST. A round bar: its greatest shear stress, the torque in newton metres that brings it to a strength in shear, and how far it turns, radians. shear_stiff is E / 2(1 + Poisson).
 export int twist_stress(int torque,int thick){return up(lg(torque)+LN_8+LN_2-LN_PI-3*lg(thick)-MILLION);}
@@ -30,6 +30,22 @@ export int struck_from_above(int kilograms,int speed,int stiffness){int w=lg(kil
 int round_post(int grip,int degrees_){return q_mul(q_clamp(grip,0,q_int(10)),radians_(q_clamp(degrees_,0,q_int(100000))));}
 export int rope_holds(int tail,int grip,int degrees_){return up(lg(tail)+round_post(grip,degrees_));}
 export int tail_needed(int load,int grip,int degrees_){return up(lg(load)-round_post(grip,degrees_));}
+// A rope hardly pulls at first and pulls hard at the last: its pull goes as its stretch to a power. The powers here make the work done in stretching it to breaking what was measured in slow tests (Newman and Wheeler,
+// Journal of Research of the National Bureau of Standards 35, 1945, https://nvlpubs.nist.gov/nistpubs/jres/35/jresv35n5p417_A1b.pdf): nylon 0.27 and sisal 0.34 of strength times stretch, where a straight line would be 0.5.
+export const int NYLON_BEND=742032296;export const int SISAL_BEND=519098125;       // 2.764 and 1.934; take sisal's for manila and hemp
+// strength in newtons of the whole rope; most is its stretch at breaking, 0.18 for sisal; stretch how far it is stretched now. FULL past breaking.
+export int rope_pulls(int strength,int most,int stretch,int bend){if(stretch<=0){return 0;}if(stretch>most){return FULL;}return up(lg(strength)+slowly_(lg(stretch)-lg(most),bend));}
+int slowly_(int l,int bend){return -q_mul(-l,q_clamp(bend,0,q_int(10)));}
+// The work, joules, that a metre of it takes up in breaking.
+export int rope_work(int strength,int most,int bend){return up(lg(strength)+lg(most)-lg(Q_ONE+q_clamp(bend,0,q_int(10))));}
+// A mass that falls so far and is brought up by a rope so long, made fast to something that does not give: the greatest pull, or FULL if it breaks. By the work done. In the tests above ropes broken by a falling
+// weight took 19 to 45% more than this allows, so it is on the safe side.
+export int rope_catches(int kilograms,int fall,int strength,int most,int bend,int long_){if(strength<=0||most<=0||long_<=0){return FULL;}if(kilograms<=0){return 0;}int b=q_clamp(bend,0,q_int(10));int each=b+Q_ONE;
+    // The work of the fall and of the stretch, each over all that the rope can take up; then l, the logarithm of its stretch over its most, by Newton's rule: each l = ln(fell + sagged e^l).
+    int holds=lg(strength)+lg(most)+lg(long_)-lg(each);int w=lg(kilograms)+612854447;int fell=NOWT;if(fall>0){fell=w+lg(fall)-holds;}int sagged=w+lg(long_)+lg(most)-holds;
+    if(ln_of_sum(fell,sagged)>0){return FULL;}int l=0;for(int i=0;i<12;i+=1){int all=ln_of_sum(fell,sagged+l);int off=q_mul(each,l)-all;int step=q_div(off,q_max(each-up(sagged+l-all),Q_ONE/16));l=q_min(l-step,0);if(q_abs(step)<16){break;}}
+    return up(lg(strength)+slowly_(l,b));}
+int ln_of_sum(int a,int b){int m=q_max(a,b);return m+lg(Q_ONE+up(q_min(a,b)-m));}                                                    // the logarithm of a sum
 // KNOTS. The share of a rope's strength left with a knot or an eye splice in it: Milne and McLaren, Strathclyde, 8 mm rope, the lesser of three-strand and braid (https://strathprints.strath.ac.uk/5697). The splices ran from 0.61 to 1.04.
 export const int BOWLINE=0;export const int DOUBLE_BOWLINE=1;export const int FIGURE_OF_EIGHT=2;export const int PERFECTION_LOOP=3;export const int EYE_SPLICE=4;
 export int knot_leaves(int knot){if(knot==BOWLINE){return qn(62,100);}if(knot==DOUBLE_BOWLINE){return qn(63,100);}if(knot==FIGURE_OF_EIGHT){return qn(76,100);}if(knot==PERFECTION_LOOP){return qn(55,100);}return qn(61,100);}
@@ -44,3 +60,20 @@ export int rings_at(int stiff,int density,Shape s,int long_,int held,int which){
 export int taut_rings(int newtons,int kilograms_a_metre,int long_){return up((lg(newtons)-lg(kilograms_a_metre))/2-LN_2-lg(long_));}
 // FLOATS. The share of it under water: 1 if it sinks. Sea water is about 1,025 kg/m3.
 export int floats_under(int density,int water){if(density>=water){return Q_ONE;}return q_div(density,water);}
+
+// REAL TIMBER. The strengths in stuffs.cap are for small clear straight pieces. A real one keeps a share of its strength in bending or pulled: the less of what its knots leave and what the slope of its grain leaves, times what its
+// size leaves. ASTM D 245, for softwood and hardwood graded by eye, 2000 (read in a copy at softbank.iust.ac.ir; its knot formulas were garbled there: to be checked). Its 45% change of form for the worst knots is left out.
+// Size: weaker the deeper it is, by the ninth root, from tests at 2 inches. Under an inch counts as an inch. Heavy W. Australian beams were 8 to 22% weaker than medium ones in 1906 (Julius); this says 11% from 2.5 inches to 7.
+export int size_leaves(int deep){return up((-799899789-lg(q_max(deep,qn(254,10000))))/9);}
+// Grain that slopes one in so many: at 1 in 20 or straighter nothing is lost, and at 1 in 6, 60%. Steeper than that use slant_strength.
+export int slope_leaves(int one_in){int n=one_in;if(n>=q_int(20)){return Q_ONE;}if(n>=q_int(18)){return qn(85,100);}if(n>=q_int(16)){return qn(80,100);}if(n>=q_int(15)){return qn(76,100);}if(n>=q_int(14)){return qn(74,100);}if(n>=q_int(12)){return qn(69,100);}
+    if(n>=q_int(10)){return qn(61,100);}if(n>=q_int(8)){return qn(53,100);}return qn(40,100);}
+// A knot so wide on a face so wide, in the middle of the face or at its edge, which is worse. A knot as wide as the face leaves nothing.
+export int knot_in_timber(int knot,int face,bool at_edge){if(knot<=0){return Q_ONE;}if(knot>=face){return 0;}int inch=qn(254,10000);int k=q_div(knot,inch);int h=q_div(face,inch);int room=h+Q_ONE*3/8;if(h>q_int(6)){room=h+Q_ONE/2;}if(h>q_int(12)){room=up((lg(q_int(12))+lg(room))/2);}
+    int s=q_clamp(Q_ONE-q_div(k-Q_ONE/24,room),0,Q_ONE);if(at_edge){return q_mul(s,s);}return s;}
+export int real_timber(int size_,int knot_share,int slope_share){return q_mul(size_,q_min(knot_share,slope_share));}
+// And its stiffness, by the share its knots or grain leave.
+export int real_stiffness(int share){if(share>=qn(55,100)){return Q_ONE;}if(share>=qn(45,100)){return qn(9,10);}return qn(8,10);}
+// EACH ITS OWN. No two planks are alike. The strength of piece number `which`, for a kind whose average is `middle` and whose standard deviation is `strays` of it (timber_strays in stuffs.cap has clear timber's): the same number always
+// gives the same piece. Spread as a logarithm is, so never nought. Different properties of one piece want different numbers, and then do not go together as they really would.
+export int one_piece(int middle,int strays,int which){int x=1+(q_abs(which%2147483629)*16807+12345)%2147483629;int sum=0;for(int i=0;i<15;i+=1){x=(x*48271)%2147483647;if(i>=3){sum+=x>>3;}}int z=sum-6*Q_ONE;int s=q_clamp(strays,0,Q_ONE);return up(lg(middle)+q_mul(s,z)-q_mul(s,s)/2);}

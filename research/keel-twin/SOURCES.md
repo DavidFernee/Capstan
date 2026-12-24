@@ -38,6 +38,7 @@ Read on 24 December 2026, through search extracts and page summaries, not each p
 | Beersheba: blocks, streets, counts, how the mosque, government house, governor's house and school were arranged | *A Revitalized City in the Desert: Beersheba During the Ottoman Period*, ISVS e-journal 11(2), 2024 (streets 15 and 20 m, 200 dwellings, 50 shops, 1914); *Memorialising Beersheba* (blocks 60 m square, after Berman 1965). Both read through page summaries |
 | Beersheba: white houses, red tiles, gums in the streets, a stone station with a tiled roof and trees | Soldiers' letters of 1918, australianculture.org |
 | Beersheba: the shape of the mosque and the governor's house | Compared by eye with photographs on Wikimedia Commons: *P01668.004* (Australian War Memorial, November 1917, public domain), *Beersheba in 1917 02*, *Beersheba Mosque72a*, *Beersheba, Negev Art Museum 01*, *Beersheba, Turkish railway station 03*. None is in the repository. Government house, school, station and tower were not compared with a photograph of their fronts |
+| Beechworth court house and Port Melbourne town hall: their shapes | Compared by eye with photographs on Wikimedia Commons: *Historic Courthouse, Beechworth Victoria* (Thennicke, 2017) and *Port Melbourne Town Hall 001* (Mattinbgn, 2011). No picture is copied. That the court closed in 1989: Indigo Shire |
 | Beersheba: where the station, tower and mosque stood | Coordinates on Wikimedia Commons. Wikidata puts the water tower about 400 m from where Commons does; Commons is used |
 | Time of the charge | 4.30 pm: Department of Veterans' Affairs (clik.dva.gov.au). That the army's clock was two hours ahead of Greenwich is supposed |
 | Sun, for the check | PyEphem 4 |
@@ -47,11 +48,17 @@ Read on 24 December 2026, through search extracts and page summaries, not each p
 | La Trobe's Cottage | Miles Lewis, *La Trobe's Cottage: a conservation analysis*, 1994, for the National Trust (latrobesociety.org.au), read through a page summary of its first quarter |
 | Scots' Church | Victorian Heritage Database, places/722 and 125246: 120 by 68 ft, spire 211 ft, stones, basalt aisle columns; places/64601: sloping floor, transepts, apse, spire at the front corner. Organ Historical Trust of Australia for the tower's side. Read through search extracts |
 | Royal Terrace | places/481, read through a page summary; Fitzroy Research for the walls that divide the verandah |
+| Banking chamber | Victorian Heritage Database, places/731, read through a page summary; National Trust B3331 for the dome of crossing arches |
+| Maryborough station | railtram.com.au: platform 328 m, verandah 101 m, 25 rooms, bluestone base, tiled floors. Culture Victoria: Dutch gables, Tuscan portico, bluestone steps, eight-sided spire with a cupola, clock of 1914. Read through search extracts |
+| Thinnest half round dome | Heyman (1967), 0.042 of the radius, as usually quoted; the paper was not read |
+| Stick Shed | Victorian Collections, *Wimmera Stories*: 265 by 60.5 m, 19 to 20 m, 56 rows of 10 poles; Engineers Australia's heritage magazine, January 2017: floor 100 mm, steel rods, and a length of 280 m. Read through search extracts |
+| Anderson's Mill | Victorian Heritage Database, places/2366 and 68503. Read through search extracts |
 | Strengths and weights | `research/keel-materials`, which gives the source of each |
 | Thinnest half-circular arch | Milankovitch (1907), 0.1075 of the radius, as usually quoted; the paper was not read |
 
 **Doubts to settle**
 
+- The Stick Shed is given as 265, 270 and 280 m long. 265 is used.
 - The shot tower's height is given as 68.97 m by the Register, 78 m by Guinness and 76.5 + 3.6 m by others. The Register's is used. One National Trust entry says 160 m, surely feet or a slip.
 - Cape Otway's tower is given as 18, 20 and 21 m high. 20 is used.
 

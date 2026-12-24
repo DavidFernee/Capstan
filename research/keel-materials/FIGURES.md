@@ -2,7 +2,7 @@
 
 Printed by `programs/figures.cap`; `check.sh` fails if this file and the library differ. Do not edit it by hand.
 
-104 materials: 892 figures published, 462 ASSUMED, 811 MISSING.
+116 materials: 1083 figures published, 396 ASSUMED, 1039 MISSING.
 
 ## jarrah, timber
 
@@ -18,7 +18,9 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - dry, thermal expansion: 3.8 millionths per K (3.1 to 4.5); USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy)
 - dry, thermal expansion across the grain: 37.8714 millionths per K (33.6214 to 42.1214); USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy), its formulas for radial and tangential
 - dry, thermal conductivity: 0.1965 W/m K; USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy), its formula at 12% moisture, across the grain
-- dry, specific heat: 1240 J/kg K; ASSUMED: oven dry at 20 degrees, the Wood Handbook's formula in chapter 4, which was not opened at that page: to be checked; damp timber holds more
+- dry, specific heat: 1237 J/kg K; USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy), its formula, oven dry at 20 degrees; seams.cap's damp_heat has it damp
+- dry, shrinkage from green to 12% moisture, round the rings: 7.5 per cent; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
+- dry, shrinkage from green to 12% moisture, across the rings: 5 per cent; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - dry, MISSING: stiffness across the grain, Poisson's ratio, strength in tension across the grain, stretch at breaking
 - wet, density: 1170 kg/m3; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - wet, stiffness: 10000 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
@@ -28,7 +30,7 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - wet, strength in shear: 9.1 MPa; USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-5a
 - wet, strength in bending: 68 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - wet, Janka hardness: 5700 N; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
-- wet, MISSING: stiffness across the grain, Poisson's ratio, strength in tension across the grain, fracture toughness, stretch at breaking, thermal expansion, thermal expansion across the grain, thermal conductivity, specific heat
+- wet, MISSING: stiffness across the grain, Poisson's ratio, strength in tension across the grain, fracture toughness, stretch at breaking, thermal expansion, thermal expansion across the grain, thermal conductivity, specific heat, shrinkage from green to 12% moisture, round the rings, shrinkage from green to 12% moisture, across the rings
 
 ## Huon pine, timber
 
@@ -37,8 +39,8 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - dry, thermal expansion: 3.8 millionths per K (3.1 to 4.5); USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy)
 - dry, thermal expansion across the grain: 30.0607 millionths per K (25.8107 to 34.3107); USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy), its formulas for radial and tangential
 - dry, thermal conductivity: 0.1379 W/m K; USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy), its formula at 12% moisture, across the grain
-- dry, specific heat: 1240 J/kg K; ASSUMED: oven dry at 20 degrees, the Wood Handbook's formula in chapter 4, which was not opened at that page: to be checked; damp timber holds more
-- dry, MISSING: stiffness, stiffness across the grain, Poisson's ratio, strength in tension, strength in tension across the grain, strength in compression, strength in compression across the grain, strength in shear, strength in bending, Janka hardness, stretch at breaking
+- dry, specific heat: 1237 J/kg K; USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy), its formula, oven dry at 20 degrees; seams.cap's damp_heat has it damp
+- dry, MISSING: stiffness, stiffness across the grain, Poisson's ratio, strength in tension, strength in tension across the grain, strength in compression, strength in compression across the grain, strength in shear, strength in bending, Janka hardness, stretch at breaking, shrinkage from green to 12% moisture, round the rings, shrinkage from green to 12% moisture, across the rings
 - wet, density: 950 kg/m3; Tasmanian Timber, Huon Pine Properties, 2024, https://tasmaniantimber.com.au/wp-content/uploads/2024/12/HuonPine_Properties.pdf
 - wet, stiffness: 10000 MPa; ASSUMED: hoop pine's published green figure: both are in strength group S6 green
 - wet, strength in tension: 48 MPa; ASSUMED: its strength in bending, which is on the safe side for clear timber along the grain
@@ -46,7 +48,7 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - wet, strength in compression across the grain: 4.8816 MPa; ASSUMED: hoop pine's published green figure: both are in strength group S6 green, by white oak's ratio
 - wet, strength in bending: 48 MPa; ASSUMED: hoop pine's published green figure: both are in strength group S6 green
 - wet, Janka hardness: 2700 N; ASSUMED: hoop pine's published green figure: both are in strength group S6 green
-- wet, MISSING: stiffness across the grain, Poisson's ratio, strength in tension across the grain, strength in shear, fracture toughness, stretch at breaking, thermal expansion, thermal expansion across the grain, thermal conductivity, specific heat
+- wet, MISSING: stiffness across the grain, Poisson's ratio, strength in tension across the grain, strength in shear, fracture toughness, stretch at breaking, thermal expansion, thermal expansion across the grain, thermal conductivity, specific heat, shrinkage from green to 12% moisture, round the rings, shrinkage from green to 12% moisture, across the rings
 
 ## grey ironbark, timber
 
@@ -60,8 +62,8 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - dry, fracture toughness: 0.385 MPa root m (0.22 to 0.55); USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), the range of all species tested, for a crack along the grain
 - dry, thermal expansion: 3.8 millionths per K (3.1 to 4.5); USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy)
 - dry, thermal conductivity: 0.2585 W/m K; USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy), its formula at 12% moisture, across the grain
-- dry, specific heat: 1240 J/kg K; ASSUMED: oven dry at 20 degrees, the Wood Handbook's formula in chapter 4, which was not opened at that page: to be checked; damp timber holds more
-- dry, MISSING: stiffness across the grain, Poisson's ratio, strength in tension across the grain, strength in shear, stretch at breaking, thermal expansion across the grain
+- dry, specific heat: 1237 J/kg K; USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy), its formula, oven dry at 20 degrees; seams.cap's damp_heat has it damp
+- dry, MISSING: stiffness across the grain, Poisson's ratio, strength in tension across the grain, strength in shear, stretch at breaking, thermal expansion across the grain, shrinkage from green to 12% moisture, round the rings, shrinkage from green to 12% moisture, across the rings
 - wet, density: 1170 kg/m3; WoodSolutions, Forest and Wood Products Australia, https://www.woodsolutions.com.au/wood-species/ironbark-grey (the page gives no units: MPa, GPa and kN taken)
 - wet, stiffness: 19000 MPa; WoodSolutions, Forest and Wood Products Australia, https://www.woodsolutions.com.au/wood-species/ironbark-grey (the page gives no units: MPa, GPa and kN taken)
 - wet, strength in tension: 121 MPa; ASSUMED: its strength in bending, which is on the safe side for clear timber along the grain
@@ -69,7 +71,7 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - wet, strength in compression across the grain: 11.8286 MPa; ASSUMED: white oak's published ratio, 0.188 of the strength along the grain, green
 - wet, strength in bending: 121 MPa; WoodSolutions, Forest and Wood Products Australia, https://www.woodsolutions.com.au/wood-species/ironbark-grey (the page gives no units: MPa, GPa and kN taken)
 - wet, Janka hardness: 11000 N; WoodSolutions, Forest and Wood Products Australia, https://www.woodsolutions.com.au/wood-species/ironbark-grey (the page gives no units: MPa, GPa and kN taken)
-- wet, MISSING: stiffness across the grain, Poisson's ratio, strength in tension across the grain, strength in shear, fracture toughness, stretch at breaking, thermal expansion, thermal expansion across the grain, thermal conductivity, specific heat
+- wet, MISSING: stiffness across the grain, Poisson's ratio, strength in tension across the grain, strength in shear, fracture toughness, stretch at breaking, thermal expansion, thermal expansion across the grain, thermal conductivity, specific heat, shrinkage from green to 12% moisture, round the rings, shrinkage from green to 12% moisture, across the rings
 
 ## white oak, timber
 
@@ -87,7 +89,9 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - dry, thermal expansion: 3.8 millionths per K (3.1 to 4.5); USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy)
 - dry, thermal expansion across the grain: 36.1357 millionths per K (31.8857 to 40.3857); USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy), its formulas for radial and tangential
 - dry, thermal conductivity: 0.1834 W/m K; USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy), its formula at 12% moisture, across the grain
-- dry, specific heat: 1240 J/kg K; ASSUMED: oven dry at 20 degrees, the Wood Handbook's formula in chapter 4, which was not opened at that page: to be checked; damp timber holds more
+- dry, specific heat: 1237 J/kg K; USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy), its formula, oven dry at 20 degrees; seams.cap's damp_heat has it damp
+- dry, shrinkage from green to 12% moisture, round the rings: 5 per cent; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
+- dry, shrinkage from green to 12% moisture, across the rings: 3 per cent; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - dry, MISSING: Poisson's ratio, stretch at breaking
 - wet, stiffness: 8600 MPa; USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-3a
 - wet, strength in tension: 57 MPa; ASSUMED: its strength in bending, which is on the safe side for clear timber along the grain
@@ -97,7 +101,7 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - wet, strength in shear: 8.6 MPa; USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-3a
 - wet, strength in bending: 57 MPa; USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-3a
 - wet, Janka hardness: 4700 N; USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-3a
-- wet, MISSING: density, stiffness across the grain, Poisson's ratio, fracture toughness, stretch at breaking, thermal expansion, thermal expansion across the grain, thermal conductivity, specific heat
+- wet, MISSING: density, stiffness across the grain, Poisson's ratio, fracture toughness, stretch at breaking, thermal expansion, thermal expansion across the grain, thermal conductivity, specific heat, shrinkage from green to 12% moisture, round the rings, shrinkage from green to 12% moisture, across the rings
 
 ## hoop pine, timber
 
@@ -114,8 +118,8 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - dry, thermal expansion: 3.8 millionths per K (3.1 to 4.5); USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy)
 - dry, thermal expansion across the grain: 29.4821 millionths per K (25.2321 to 33.7321); USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy), its formulas for radial and tangential
 - dry, thermal conductivity: 0.1336 W/m K; USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy), its formula at 12% moisture, across the grain
-- dry, specific heat: 1240 J/kg K; ASSUMED: oven dry at 20 degrees, the Wood Handbook's formula in chapter 4, which was not opened at that page: to be checked; damp timber holds more
-- dry, MISSING: stiffness across the grain, Poisson's ratio, stretch at breaking
+- dry, specific heat: 1237 J/kg K; USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy), its formula, oven dry at 20 degrees; seams.cap's damp_heat has it damp
+- dry, MISSING: stiffness across the grain, Poisson's ratio, stretch at breaking, shrinkage from green to 12% moisture, round the rings, shrinkage from green to 12% moisture, across the rings
 - wet, density: 800 kg/m3; WoodSolutions, Forest and Wood Products Australia, https://www.woodsolutions.com.au/wood-species/pine-hoop (the page gives no units: MPa, GPa and kN taken)
 - wet, stiffness: 10000 MPa; WoodSolutions, Forest and Wood Products Australia, https://www.woodsolutions.com.au/wood-species/pine-hoop (the page gives no units: MPa, GPa and kN taken)
 - wet, strength in tension: 48 MPa; ASSUMED: its strength in bending, which is on the safe side for clear timber along the grain
@@ -125,7 +129,7 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - wet, strength in shear: 6.0421 MPa; ASSUMED: by its density: the fit to tested softwoods in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-11a
 - wet, strength in bending: 48 MPa; WoodSolutions, Forest and Wood Products Australia, https://www.woodsolutions.com.au/wood-species/pine-hoop (the page gives no units: MPa, GPa and kN taken)
 - wet, Janka hardness: 2700 N; WoodSolutions, Forest and Wood Products Australia, https://www.woodsolutions.com.au/wood-species/pine-hoop (the page gives no units: MPa, GPa and kN taken)
-- wet, MISSING: stiffness across the grain, Poisson's ratio, fracture toughness, stretch at breaking, thermal expansion, thermal expansion across the grain, thermal conductivity, specific heat
+- wet, MISSING: stiffness across the grain, Poisson's ratio, fracture toughness, stretch at breaking, thermal expansion, thermal expansion across the grain, thermal conductivity, specific heat, shrinkage from green to 12% moisture, round the rings, shrinkage from green to 12% moisture, across the rings
 
 ## spotted gum, timber
 
@@ -141,7 +145,9 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - dry, fracture toughness: 0.385 MPa root m (0.22 to 0.55); USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), the range of all species tested, for a crack along the grain
 - dry, thermal expansion: 3.8 millionths per K (3.1 to 4.5); USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy)
 - dry, thermal conductivity: 0.229 W/m K; USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy), its formula at 12% moisture, across the grain
-- dry, specific heat: 1240 J/kg K; ASSUMED: oven dry at 20 degrees, the Wood Handbook's formula in chapter 4, which was not opened at that page: to be checked; damp timber holds more
+- dry, specific heat: 1237 J/kg K; USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy), its formula, oven dry at 20 degrees; seams.cap's damp_heat has it damp
+- dry, shrinkage from green to 12% moisture, round the rings: 6.1 per cent; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
+- dry, shrinkage from green to 12% moisture, across the rings: 4.3 per cent; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - dry, MISSING: stiffness across the grain, Poisson's ratio, stretch at breaking, thermal expansion across the grain
 - wet, density: 1150 kg/m3; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - wet, stiffness: 18000 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
@@ -152,7 +158,7 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - wet, strength in shear: 12.6914 MPa; ASSUMED: by its density: the fit to tested hardwoods in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-11a
 - wet, strength in bending: 99 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - wet, Janka hardness: 8000 N; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
-- wet, MISSING: stiffness across the grain, Poisson's ratio, fracture toughness, stretch at breaking, thermal expansion, thermal expansion across the grain, thermal conductivity, specific heat
+- wet, MISSING: stiffness across the grain, Poisson's ratio, fracture toughness, stretch at breaking, thermal expansion, thermal expansion across the grain, thermal conductivity, specific heat, shrinkage from green to 12% moisture, round the rings, shrinkage from green to 12% moisture, across the rings
 
 ## river red gum, timber
 
@@ -168,8 +174,8 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - dry, fracture toughness: 0.385 MPa root m (0.22 to 0.55); USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), the range of all species tested, for a crack along the grain
 - dry, thermal expansion: 3.8 millionths per K (3.1 to 4.5); USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy)
 - dry, thermal conductivity: 0.216 W/m K; USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy), its formula at 12% moisture, across the grain
-- dry, specific heat: 1240 J/kg K; ASSUMED: oven dry at 20 degrees, the Wood Handbook's formula in chapter 4, which was not opened at that page: to be checked; damp timber holds more
-- dry, MISSING: stiffness across the grain, Poisson's ratio, stretch at breaking, thermal expansion across the grain
+- dry, specific heat: 1237 J/kg K; USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy), its formula, oven dry at 20 degrees; seams.cap's damp_heat has it damp
+- dry, MISSING: stiffness across the grain, Poisson's ratio, stretch at breaking, thermal expansion across the grain, shrinkage from green to 12% moisture, round the rings, shrinkage from green to 12% moisture, across the rings
 - wet, density: 1140 kg/m3; WoodSolutions, Forest and Wood Products Australia, https://www.woodsolutions.com.au/wood-species/gum-river-red (the page gives no units: MPa, GPa and kN taken)
 - wet, stiffness: 8000 MPa; WoodSolutions, Forest and Wood Products Australia, https://www.woodsolutions.com.au/wood-species/gum-river-red (the page gives no units: MPa, GPa and kN taken)
 - wet, strength in tension: 64 MPa; ASSUMED: its strength in bending, which is on the safe side for clear timber along the grain
@@ -179,7 +185,7 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - wet, strength in shear: 11.8351 MPa; ASSUMED: by its density: the fit to tested hardwoods in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-11a
 - wet, strength in bending: 64 MPa; WoodSolutions, Forest and Wood Products Australia, https://www.woodsolutions.com.au/wood-species/gum-river-red (the page gives no units: MPa, GPa and kN taken)
 - wet, Janka hardness: 6800 N; WoodSolutions, Forest and Wood Products Australia, https://www.woodsolutions.com.au/wood-species/gum-river-red (the page gives no units: MPa, GPa and kN taken)
-- wet, MISSING: stiffness across the grain, Poisson's ratio, fracture toughness, stretch at breaking, thermal expansion, thermal expansion across the grain, thermal conductivity, specific heat
+- wet, MISSING: stiffness across the grain, Poisson's ratio, fracture toughness, stretch at breaking, thermal expansion, thermal expansion across the grain, thermal conductivity, specific heat, shrinkage from green to 12% moisture, round the rings, shrinkage from green to 12% moisture, across the rings
 
 ## Oregon, timber
 
@@ -197,7 +203,9 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - dry, thermal expansion: 3.8 millionths per K (3.1 to 4.5); USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy)
 - dry, thermal expansion across the grain: 29.4821 millionths per K (25.2321 to 33.7321); USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy), its formulas for radial and tangential
 - dry, thermal conductivity: 0.1336 W/m K; USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy), its formula at 12% moisture, across the grain
-- dry, specific heat: 1240 J/kg K; ASSUMED: oven dry at 20 degrees, the Wood Handbook's formula in chapter 4, which was not opened at that page: to be checked; damp timber holds more
+- dry, specific heat: 1237 J/kg K; USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy), its formula, oven dry at 20 degrees; seams.cap's damp_heat has it damp
+- dry, shrinkage from green to 12% moisture, round the rings: 4 per cent; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
+- dry, shrinkage from green to 12% moisture, across the rings: 1.9 per cent; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - dry, MISSING: Poisson's ratio, stretch at breaking
 - wet, density: 650 kg/m3; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf, Douglas fir
 - wet, stiffness: 12000 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf, Douglas fir
@@ -208,7 +216,7 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - wet, strength in shear: 6.0421 MPa; ASSUMED: by its density: the fit to tested softwoods in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-11a
 - wet, strength in bending: 56 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf, Douglas fir
 - wet, Janka hardness: 2100 N; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf, Douglas fir
-- wet, MISSING: stiffness across the grain, Poisson's ratio, fracture toughness, stretch at breaking, thermal expansion, thermal expansion across the grain, thermal conductivity, specific heat
+- wet, MISSING: stiffness across the grain, Poisson's ratio, fracture toughness, stretch at breaking, thermal expansion, thermal expansion across the grain, thermal conductivity, specific heat, shrinkage from green to 12% moisture, round the rings, shrinkage from green to 12% moisture, across the rings
 
 ## Baltic pine, timber
 
@@ -225,8 +233,8 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - dry, thermal expansion: 3.8 millionths per K (3.1 to 4.5); USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy)
 - dry, thermal expansion across the grain: 28.9036 millionths per K (24.6536 to 33.1536); USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy), its formulas for radial and tangential
 - dry, thermal conductivity: 0.14 W/m K; McLean, Wood properties and uses of Scots pine in Britain, Forest Research, 2019, tables 2.4 and 2.6, after Lavers 2002, https://cdn.forestresearch.gov.uk/2019/03/fcrp029_yfdfino.pdf
-- dry, specific heat: 1240 J/kg K; ASSUMED: oven dry at 20 degrees, the Wood Handbook's formula in chapter 4, which was not opened at that page: to be checked; damp timber holds more
-- dry, MISSING: stiffness across the grain, Poisson's ratio, stretch at breaking
+- dry, specific heat: 1237 J/kg K; USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy), its formula, oven dry at 20 degrees; seams.cap's damp_heat has it damp
+- dry, MISSING: stiffness across the grain, Poisson's ratio, stretch at breaking, shrinkage from green to 12% moisture, round the rings, shrinkage from green to 12% moisture, across the rings
 - wet, density: 625 kg/m3; McLean, Wood properties and uses of Scots pine in Britain, Forest Research, 2019, tables 2.4 and 2.6, after Lavers 2002, https://cdn.forestresearch.gov.uk/2019/03/fcrp029_yfdfino.pdf, at 50% moisture
 - wet, stiffness: 7310 MPa; McLean, Wood properties and uses of Scots pine in Britain, Forest Research, 2019, tables 2.4 and 2.6, after Lavers 2002, https://cdn.forestresearch.gov.uk/2019/03/fcrp029_yfdfino.pdf
 - wet, strength in tension: 46.2 MPa; ASSUMED: its strength in bending, which is on the safe side for clear timber along the grain
@@ -236,7 +244,7 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - wet, strength in shear: 5.93 MPa; McLean, Wood properties and uses of Scots pine in Britain, Forest Research, 2019, tables 2.4 and 2.6, after Lavers 2002, https://cdn.forestresearch.gov.uk/2019/03/fcrp029_yfdfino.pdf
 - wet, strength in bending: 46.2 MPa; McLean, Wood properties and uses of Scots pine in Britain, Forest Research, 2019, tables 2.4 and 2.6, after Lavers 2002, https://cdn.forestresearch.gov.uk/2019/03/fcrp029_yfdfino.pdf
 - wet, Janka hardness: 2220 N; McLean, Wood properties and uses of Scots pine in Britain, Forest Research, 2019, tables 2.4 and 2.6, after Lavers 2002, https://cdn.forestresearch.gov.uk/2019/03/fcrp029_yfdfino.pdf, side hardness
-- wet, MISSING: stiffness across the grain, Poisson's ratio, fracture toughness, stretch at breaking, thermal expansion, thermal expansion across the grain, thermal conductivity, specific heat
+- wet, MISSING: stiffness across the grain, Poisson's ratio, fracture toughness, stretch at breaking, thermal expansion, thermal expansion across the grain, thermal conductivity, specific heat, shrinkage from green to 12% moisture, round the rings, shrinkage from green to 12% moisture, across the rings
 
 ## mild steel, ductile
 
@@ -247,7 +255,7 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - dry, yield stress: 235 MPa; CalcForge, steel grades to Eurocode 3, https://calcforge.com/blog/steel-design-property-tables (seen in a search extract), S235
 - dry, strength in compression: 400 MPa (350 to 450); Addis, table 1, properties of the principal alloys of iron, https://www.scribd.com/document/688997969/AddisD2 (seen in a search extract)
 - dry, strength in shear: 230.8 MPa; ASSUMED: 0.577 of the strength in tension, by von Mises's rule for ductile metals
-- dry, indentation hardness: 1180 MPa; ASSUMED: the usual Brinell number, times 9.81
+- dry, indentation hardness: 1176.798 MPa; ProleanTech, table of hardnesses, https://proleantech.com/?p=261044 (seen in a search extract), A36, Brinell 120
 - dry, fracture toughness: 61.5 MPa root m (41 to 82); ASSUMED: believed to be the figure in Cambridge University Engineering Department, Materials Data Book, which was not opened: to be checked
 - dry, stretch at breaking: 0.26 (ratio); ASSUMED: believed to be the figure in EN 1993-1-1, design of steel structures, which was not opened: to be checked
 - dry, thermal expansion: 12 millionths per K; Eurocode Applied, steel to EN 1993-1-1 sections 3.2.1 and 3.2.6, https://cdn.eurocodeapplied.com/design/en1993/steel-design-properties (seen in a search extract)
@@ -260,15 +268,15 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - dry, density: 7700 kg/m3; ASSUMED: believed to be the figure in the ASM Metals Handbook, which was not opened: to be checked
 - dry, stiffness: 187500 MPa (155000 to 220000); Addis, table 1, properties of the principal alloys of iron, https://www.scribd.com/document/688997969/AddisD2 (seen in a search extract)
 - dry, Poisson's ratio: 0.28 (ratio); ASSUMED: believed to be the figure in the ASM Metals Handbook, which was not opened: to be checked
-- dry, strength in tension: 325 MPa (280 to 370); Addis, table 1, properties of the principal alloys of iron, https://www.scribd.com/document/688997969/AddisD2 (seen in a search extract)
-- dry, yield stress: 200 MPa; ASSUMED: believed to be the figure in the ASM Metals Handbook, which was not opened: to be checked
+- dry, strength in tension: 358.5 MPa (308.6 to 408.4); Evaluation and repair of wrought iron and steel structures in Indiana, 786 old and new tests gathered, https://rosap.ntl.bts.gov/view/dot/90696/dot_90696_DS1.pdf (seen in a search extract), bars, one standard deviation either side
+- dry, yield stress: 265 MPa (220 to 310); Engineer, Sri Lanka, 50(3), 2017, table of wrought iron, https://doi.org/10.4038/engineer.v50i3.7262 (seen in a search extract)
 - dry, strength in compression: 275 MPa (240 to 310); Addis, table 1, properties of the principal alloys of iron, https://www.scribd.com/document/688997969/AddisD2 (seen in a search extract)
-- dry, strength in shear: 187.525 MPa; ASSUMED: 0.577 of the strength in tension, by von Mises's rule for ductile metals
+- dry, strength in shear: 206.8545 MPa; ASSUMED: 0.577 of the strength in tension, by von Mises's rule for ductile metals
 - dry, indentation hardness: 1000 MPa; ASSUMED: the usual Brinell number, times 9.81
-- dry, stretch at breaking: 0.15 (ratio); ASSUMED: believed to be the figure in the ASM Metals Handbook, which was not opened: to be checked
+- dry, stretch at breaking: 0.191 (ratio) (0.131 to 0.251); Evaluation and repair of wrought iron and steel structures in Indiana, 786 old and new tests gathered, https://rosap.ntl.bts.gov/view/dot/90696/dot_90696_DS1.pdf (seen in a search extract), bars, one standard deviation either side
 - dry, thermal expansion: 12 millionths per K; ASSUMED: believed to be the figure in the ASM Metals Handbook, which was not opened: to be checked
 - dry, thermal conductivity: 60 W/m K; ASSUMED: believed to be the figure in the ASM Metals Handbook, which was not opened: to be checked
-- dry, specific heat: 460 J/kg K; ASSUMED: a round figure in common use; no source was opened: to be checked
+- dry, specific heat: 449 J/kg K; The Engineering ToolBox, specific heats, https://www.engineeringtoolbox.com/specific-heat-capacity-d_391.html and https://www.engineeringtoolbox.com/specific-heat-solids-d_154.html (seen in a search extract), iron
 - dry, MISSING: strength in bending, fracture toughness
 
 ## cast iron, brittle
@@ -283,7 +291,7 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - dry, stretch at breaking: 0.005 (ratio); ASSUMED: believed to be the figure in the ASM Metals Handbook, which was not opened: to be checked
 - dry, thermal expansion: 11 millionths per K; ASSUMED: believed to be the figure in the ASM Metals Handbook, which was not opened: to be checked
 - dry, thermal conductivity: 50 W/m K; ASSUMED: believed to be the figure in the ASM Metals Handbook, which was not opened: to be checked
-- dry, specific heat: 460 J/kg K; ASSUMED: a round figure in common use; no source was opened: to be checked
+- dry, specific heat: 449 J/kg K; The Engineering ToolBox, specific heats, https://www.engineeringtoolbox.com/specific-heat-capacity-d_391.html and https://www.engineeringtoolbox.com/specific-heat-solids-d_154.html (seen in a search extract), iron
 - dry, MISSING: strength in shear, strength in bending
 
 ## bronze, ductile
@@ -298,7 +306,7 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - dry, stretch at breaking: 0.25 (ratio); MetalTek, C90500 tin bronze, https://www.metaltek.com/alloy-browser/non-ferrous/gear-bronze/tin-bronze (seen in a search extract), the least allowed
 - dry, thermal expansion: 18 millionths per K; MakeItFrom, C90900 tin bronze, close to gunmetal, https://makeitfrom.com/material-properties/UNS-C90900-Tin-Bronze (seen in a search extract)
 - dry, thermal conductivity: 75 W/m K; ASSUMED: believed to be the figure in the ASM Metals Handbook, which was not opened: to be checked
-- dry, specific heat: 380 J/kg K; ASSUMED: a round figure in common use; no source was opened: to be checked
+- dry, specific heat: 370 J/kg K; The Engineering ToolBox, specific heats, https://www.engineeringtoolbox.com/specific-heat-capacity-d_391.html and https://www.engineeringtoolbox.com/specific-heat-solids-d_154.html (seen in a search extract)
 - dry, MISSING: strength in compression, strength in bending, fracture toughness
 
 ## copper, ductile
@@ -313,7 +321,7 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - dry, stretch at breaking: 0.35 (ratio); US Bureau of Standards, Circular 101, 2nd edition, 1924, https://nvlpubs.nist.gov/nistpubs/Legacy/circ/nbscircular101e2.pdf, tables 4 to 6, soft annealed wire, in 10 inches
 - dry, thermal expansion: 17.6 millionths per K; Aurubis, C11000 copper, soft, https://aurubis.com/dam/jcr:ec116d17-1541-419a-a897-ad31b4fa6c93/c11000-cu-etp-us.pdf (seen in a search extract)
 - dry, thermal conductivity: 391 W/m K; Aurubis, C11000 copper, soft, https://aurubis.com/dam/jcr:ec116d17-1541-419a-a897-ad31b4fa6c93/c11000-cu-etp-us.pdf (seen in a search extract)
-- dry, specific heat: 385 J/kg K; ASSUMED: a round figure in common use; no source was opened: to be checked
+- dry, specific heat: 385 J/kg K; The Physics Hypertextbook, sensible heat, https://physics.info/heat-sensible/ (seen in a search extract)
 - dry, MISSING: strength in compression, strength in bending, fracture toughness
 
 ## aluminium, ductile
@@ -328,7 +336,7 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - dry, stretch at breaking: 0.3 (ratio); US Bureau of Standards, Circular 101, 2nd edition, 1924, https://nvlpubs.nist.gov/nistpubs/Legacy/circ/nbscircular101e2.pdf, table 2, in 2 inches
 - dry, thermal expansion: 23 millionths per K; MakeItFrom, 1100A-O aluminium, https://www.makeitfrom.com/material-properties/1100A-O-Aluminum (seen in a search extract)
 - dry, thermal conductivity: 231 W/m K; ASM figures held by NIST, properties of wrought aluminium, 1050, https://materialsdata.nist.gov/bitstream/handle/11115/179/Properties%20of%20Wrought%20Aluminum.pdf?sequence=3 (seen in a search extract)
-- dry, specific heat: 900 J/kg K; ASSUMED: a round figure in common use; no source was opened: to be checked
+- dry, specific heat: 897 J/kg K; The Engineering ToolBox, specific heats, https://www.engineeringtoolbox.com/specific-heat-capacity-d_391.html and https://www.engineeringtoolbox.com/specific-heat-solids-d_154.html (seen in a search extract)
 - dry, MISSING: strength in compression, strength in bending, fracture toughness
 
 ## lead, ductile
@@ -345,7 +353,7 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - dry, stretch at breaking: 0.45 (ratio) (0.3 to 0.6); AZoM, Lead, over 99.9% pure, https://www.azom.com/properties.aspx?ArticleID=613 (seen in a search extract)
 - dry, thermal expansion: 29 millionths per K; ASSUMED: believed to be the figure in the ASM Metals Handbook, which was not opened: to be checked
 - dry, thermal conductivity: 35.3 W/m K; Goodfellow, lead, https://www.goodfellow.com/usa/material/metals/lead (seen in a search extract)
-- dry, specific heat: 129 J/kg K; ASSUMED: a round figure in common use; no source was opened: to be checked
+- dry, specific heat: 129 J/kg K; The Engineering ToolBox, specific heats, https://www.engineeringtoolbox.com/specific-heat-capacity-d_391.html and https://www.engineeringtoolbox.com/specific-heat-solids-d_154.html (seen in a search extract)
 - dry, MISSING: strength in bending
 
 ## sandstone, brittle
@@ -373,7 +381,7 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - dry, fracture toughness: 2 MPa root m (1.5 to 2.5); TU Bergakademie Freiberg, Useful Numbers for Geotechnical Engineers, 2022, https://tu-freiberg.de/sites/default/files/2023-11/56%20Useful%20Numbers%20for%20Geotechnical%20Engineers%206.pdf, granite
 - dry, thermal expansion: 8 millionths per K (6 to 10); TU Bergakademie Freiberg, Useful Numbers for Geotechnical Engineers, 2022, https://tu-freiberg.de/sites/default/files/2023-11/56%20Useful%20Numbers%20for%20Geotechnical%20Engineers%206.pdf, granite
 - dry, thermal conductivity: 2.75 W/m K (1.5 to 4); TU Bergakademie Freiberg, Useful Numbers for Geotechnical Engineers, 2022, https://tu-freiberg.de/sites/default/files/2023-11/56%20Useful%20Numbers%20for%20Geotechnical%20Engineers%206.pdf, granite
-- dry, specific heat: 790 J/kg K; ASSUMED: a round figure in common use; no source was opened: to be checked
+- dry, specific heat: 790 J/kg K; The Engineering ToolBox, specific heats, https://www.engineeringtoolbox.com/specific-heat-capacity-d_391.html and https://www.engineeringtoolbox.com/specific-heat-solids-d_154.html (seen in a search extract)
 - dry, MISSING: strength in shear, strength in bending, stretch at breaking
 
 ## limestone, brittle
@@ -386,7 +394,7 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - dry, fracture toughness: 1 MPa root m; TU Bergakademie Freiberg, Useful Numbers for Geotechnical Engineers, 2022, https://tu-freiberg.de/sites/default/files/2023-11/56%20Useful%20Numbers%20for%20Geotechnical%20Engineers%206.pdf, limestone
 - dry, thermal expansion: 6.5 millionths per K (3 to 10); TU Bergakademie Freiberg, Useful Numbers for Geotechnical Engineers, 2022, https://tu-freiberg.de/sites/default/files/2023-11/56%20Useful%20Numbers%20for%20Geotechnical%20Engineers%206.pdf, limestone
 - dry, thermal conductivity: 1.25 W/m K (1 to 1.5); TU Bergakademie Freiberg, Useful Numbers for Geotechnical Engineers, 2022, https://tu-freiberg.de/sites/default/files/2023-11/56%20Useful%20Numbers%20for%20Geotechnical%20Engineers%206.pdf, limestone
-- dry, specific heat: 840 J/kg K; ASSUMED: a round figure in common use; no source was opened: to be checked
+- dry, specific heat: 909 J/kg K; The Engineering ToolBox, specific heats, https://www.engineeringtoolbox.com/specific-heat-capacity-d_391.html and https://www.engineeringtoolbox.com/specific-heat-solids-d_154.html (seen in a search extract)
 - dry, MISSING: strength in shear, strength in bending, indentation hardness, stretch at breaking
 
 ## basalt, brittle
@@ -399,7 +407,7 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - dry, fracture toughness: 2.25 MPa root m (1.5 to 3); TU Bergakademie Freiberg, Useful Numbers for Geotechnical Engineers, 2022, https://tu-freiberg.de/sites/default/files/2023-11/56%20Useful%20Numbers%20for%20Geotechnical%20Engineers%206.pdf, basalt
 - dry, thermal expansion: 5 millionths per K (4 to 6); TU Bergakademie Freiberg, Useful Numbers for Geotechnical Engineers, 2022, https://tu-freiberg.de/sites/default/files/2023-11/56%20Useful%20Numbers%20for%20Geotechnical%20Engineers%206.pdf, basalt
 - dry, thermal conductivity: 1.85 W/m K (1.7 to 2); TU Bergakademie Freiberg, Useful Numbers for Geotechnical Engineers, 2022, https://tu-freiberg.de/sites/default/files/2023-11/56%20Useful%20Numbers%20for%20Geotechnical%20Engineers%206.pdf, basalt
-- dry, specific heat: 840 J/kg K; ASSUMED: a round figure in common use; no source was opened: to be checked
+- dry, specific heat: 840 J/kg K; The Engineering ToolBox, specific heats, https://www.engineeringtoolbox.com/specific-heat-capacity-d_391.html and https://www.engineeringtoolbox.com/specific-heat-solids-d_154.html (seen in a search extract), lava
 - dry, MISSING: strength in shear, strength in bending, indentation hardness, stretch at breaking
 
 ## slate, brittle
@@ -431,7 +439,7 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - dry, fracture toughness: 1 MPa root m; ASSUMED: believed to be the figure in Cambridge University Engineering Department, Materials Data Book, which was not opened: to be checked
 - dry, thermal expansion: 6 millionths per K; ASSUMED: believed to be the figure in Cambridge University Engineering Department, Materials Data Book, which was not opened: to be checked
 - dry, thermal conductivity: 0.7 W/m K; ASSUMED: believed to be the figure in Cambridge University Engineering Department, Materials Data Book, which was not opened: to be checked
-- dry, specific heat: 840 J/kg K; ASSUMED: a round figure in common use; no source was opened: to be checked
+- dry, specific heat: 840 J/kg K; The Engineering ToolBox, specific heats, https://www.engineeringtoolbox.com/specific-heat-capacity-d_391.html and https://www.engineeringtoolbox.com/specific-heat-solids-d_154.html (seen in a search extract)
 - dry, MISSING: strength in shear, stretch at breaking
 
 ## lime mortar, brittle
@@ -448,17 +456,19 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 
 ## brickwork in lime mortar, brittle
 
+- dry, density: 1602 kg/m3 (1586 to 1618); ASSUMED: that measured for solid clay brick in cement and lime mortar, Licciardello and Esposito, Delft, 2019, tests of solid clay brick in cement and lime mortar, https://pure.tudelft.nl/ws/portalfiles/portal/82935388/CM1B04_WPC_2.3_2019_10_07_Material_Properties_Replicated_Solid_Clay_Brick_Masonry_PURE.pdf
 - dry, strength in tension: 0.15 MPa; Costigan and Pavia, Mechanical properties of clay brick masonry bound with hydraulic limes and hydrated calcium lime, 8th International Masonry Conference, 2010, https://www.tara.tcd.ie/bitstreams/06e1b177-5d6d-4735-afa1-6d5eae301f90/download, table 3, CL90, the bond
 - dry, strength in compression: 3.94 MPa; Costigan and Pavia, Mechanical properties of clay brick masonry bound with hydraulic limes and hydrated calcium lime, 8th International Masonry Conference, 2010, https://www.tara.tcd.ie/bitstreams/06e1b177-5d6d-4735-afa1-6d5eae301f90/download, CL90
 - dry, strength in bending: 0.19 MPa; Costigan and Pavia, Mechanical properties of clay brick masonry bound with hydraulic limes and hydrated calcium lime, 8th International Masonry Conference, 2010, https://www.tara.tcd.ie/bitstreams/06e1b177-5d6d-4735-afa1-6d5eae301f90/download, table 3, CL90, along the beds
-- dry, MISSING: density, stiffness, Poisson's ratio, strength in shear, indentation hardness, fracture toughness, stretch at breaking, thermal expansion, thermal conductivity, specific heat
+- dry, MISSING: stiffness, Poisson's ratio, strength in shear, indentation hardness, fracture toughness, stretch at breaking, thermal expansion, thermal conductivity, specific heat
 
 ## brickwork in hydraulic lime, brittle
 
+- dry, density: 1602 kg/m3 (1586 to 1618); ASSUMED: that measured for solid clay brick in cement and lime mortar, Licciardello and Esposito, Delft, 2019, tests of solid clay brick in cement and lime mortar, https://pure.tudelft.nl/ws/portalfiles/portal/82935388/CM1B04_WPC_2.3_2019_10_07_Material_Properties_Replicated_Solid_Clay_Brick_Masonry_PURE.pdf
 - dry, strength in tension: 0.37 MPa; Costigan and Pavia, Mechanical properties of clay brick masonry bound with hydraulic limes and hydrated calcium lime, 8th International Masonry Conference, 2010, https://www.tara.tcd.ie/bitstreams/06e1b177-5d6d-4735-afa1-6d5eae301f90/download, table 3, NHL 5, the bond
 - dry, strength in compression: 8.01 MPa; Costigan and Pavia, Mechanical properties of clay brick masonry bound with hydraulic limes and hydrated calcium lime, 8th International Masonry Conference, 2010, https://www.tara.tcd.ie/bitstreams/06e1b177-5d6d-4735-afa1-6d5eae301f90/download, NHL 5
 - dry, strength in bending: 0.44 MPa; Costigan and Pavia, Mechanical properties of clay brick masonry bound with hydraulic limes and hydrated calcium lime, 8th International Masonry Conference, 2010, https://www.tara.tcd.ie/bitstreams/06e1b177-5d6d-4735-afa1-6d5eae301f90/download, table 3, NHL 5, along the beds
-- dry, MISSING: density, stiffness, Poisson's ratio, strength in shear, indentation hardness, fracture toughness, stretch at breaking, thermal expansion, thermal conductivity, specific heat
+- dry, MISSING: stiffness, Poisson's ratio, strength in shear, indentation hardness, fracture toughness, stretch at breaking, thermal expansion, thermal conductivity, specific heat
 
 ## concrete, brittle
 
@@ -499,7 +509,7 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - dry, fracture toughness: 0.2 MPa root m (0.15 to 0.25); ASSUMED: believed to be the figure in Cambridge University Engineering Department, Materials Data Book, natural rubber, which was not opened: to be checked
 - dry, stretch at breaking: 7.11 (ratio); Scientific Reports 6, 22810, 2016, table 2, natural rubber, https://pmc.ncbi.nlm.nih.gov/articles/PMC4780003/table/t2 (seen in a search extract)
 - dry, thermal conductivity: 0.12 W/m K; ASSUMED: believed to be the figure in Cambridge University Engineering Department, Materials Data Book, natural rubber, which was not opened: to be checked
-- dry, specific heat: 1900 J/kg K; ASSUMED: a round figure in common use; no source was opened: to be checked
+- dry, specific heat: 1250 J/kg K; The Engineering ToolBox, specific heats, https://www.engineeringtoolbox.com/specific-heat-capacity-d_391.html and https://www.engineeringtoolbox.com/specific-heat-solids-d_154.html (seen in a search extract), India rubber; the second table gives 1,130 to 4,100
 - dry, MISSING: strength in compression, strength in shear, strength in bending, indentation hardness, thermal expansion
 
 ## leather, fibre
@@ -509,7 +519,7 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - dry, strength in tension: 23 MPa (20 to 26); ASSUMED: believed to be the figure in Cambridge University Engineering Department, Materials Data Book, which was not opened: to be checked
 - dry, fracture toughness: 4 MPa root m (3 to 5); ASSUMED: believed to be the figure in Cambridge University Engineering Department, Materials Data Book, which was not opened: to be checked
 - dry, thermal conductivity: 0.15 W/m K; ASSUMED: believed to be the figure in Cambridge University Engineering Department, Materials Data Book, which was not opened: to be checked
-- dry, specific heat: 1500 J/kg K; ASSUMED: a round figure in common use; no source was opened: to be checked
+- dry, specific heat: 1500 J/kg K; The Engineering ToolBox, specific heats, https://www.engineeringtoolbox.com/specific-heat-capacity-d_391.html and https://www.engineeringtoolbox.com/specific-heat-solids-d_154.html (seen in a search extract)
 - dry, MISSING: Poisson's ratio, strength in shear, indentation hardness, stretch at breaking, thermal expansion
 
 ## hemp rope, fibre
@@ -531,7 +541,7 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 ## canvas, fibre
 
 - dry, density: 700 kg/m3; ASSUMED: cotton at 1,540 kg/m3, a little under half of it thread and the rest air
-- dry, strength in tension: 30 MPa (20 to 40); ASSUMED: a guess for heavy cotton, along the threads, on its whole thickness
+- dry, strength in tension: 42.5 MPa (34 to 51); ASSUMED: heavy cotton duck, number 2/0: its least strength gripped over an inch, 465 lb, on the thickness its 1,109 g/m2 would have; that way of testing reads high, so down to two thirds of it, Schoffstall and Fisher, Bureau of Standards T264, 1924, https://nvlpubs.nist.gov/nistpubs/nbstechnologic/nbstechnologicpaperT264.pdf, read from a scan
 - dry, MISSING: stiffness, Poisson's ratio, strength in shear, indentation hardness, fracture toughness, stretch at breaking, thermal expansion, thermal conductivity, specific heat
 
 ## wool, fibre
@@ -605,7 +615,9 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - dry, fracture toughness: 0.385 MPa root m (0.22 to 0.55); USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), the range of all species tested, for a crack along the grain
 - dry, thermal expansion: 3.8 millionths per K (3.1 to 4.5); USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy)
 - dry, thermal conductivity: 0.2138 W/m K; USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy), its formula at 12% moisture, across the grain
-- dry, specific heat: 1240 J/kg K; ASSUMED: oven dry at 20 degrees, the Wood Handbook's formula in chapter 4, which was not opened at that page: to be checked; damp timber holds more
+- dry, specific heat: 1237 J/kg K; USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy), its formula, oven dry at 20 degrees; seams.cap's damp_heat has it damp
+- dry, shrinkage from green to 12% moisture, round the rings: 10 per cent; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
+- dry, shrinkage from green to 12% moisture, across the rings: 4.5 per cent; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - dry, MISSING: stiffness across the grain, Poisson's ratio, stretch at breaking, thermal expansion across the grain
 - wet, density: 1200 kg/m3; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - wet, stiffness: 14000 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
@@ -616,7 +628,31 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - wet, strength in shear: 11.6922 MPa; ASSUMED: by its density: the fit to tested hardwoods in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-11a
 - wet, strength in bending: 73 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - wet, Janka hardness: 6000 N; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
-- wet, MISSING: stiffness across the grain, Poisson's ratio, fracture toughness, stretch at breaking, thermal expansion, thermal expansion across the grain, thermal conductivity, specific heat
+- wet, MISSING: stiffness across the grain, Poisson's ratio, fracture toughness, stretch at breaking, thermal expansion, thermal expansion across the grain, thermal conductivity, specific heat, shrinkage from green to 12% moisture, round the rings, shrinkage from green to 12% moisture, across the rings
+
+## regrowth jarrah, timber
+
+- dry, fracture toughness: 0.385 MPa root m (0.22 to 0.55); USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), the range of all species tested, for a crack along the grain
+- dry, thermal expansion: 3.8 millionths per K (3.1 to 4.5); USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy)
+- dry, specific heat: 1237 J/kg K; USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy), its formula, oven dry at 20 degrees; seams.cap's damp_heat has it damp
+- dry, MISSING: density, stiffness, stiffness across the grain, Poisson's ratio, strength in tension, strength in tension across the grain, strength in compression, strength in compression across the grain, strength in shear, strength in bending, Janka hardness, stretch at breaking, thermal expansion across the grain, thermal conductivity, shrinkage from green to 12% moisture, round the rings, shrinkage from green to 12% moisture, across the rings
+- wet, stiffness: 13500 MPa (11596.5 to 15403.5); Siemon, Strength properties of regrowth jarrah, karri and marri, W. Australia, 1992, table 1, https://library.dbca.wa.gov.au/static/Journals/080084/080084-34.pdf (seen in a search extract)
+- wet, strength in tension: 81.2 MPa; ASSUMED: its strength in bending, which is on the safe side for clear timber along the grain
+- wet, strength in compression: 40.1 MPa (35.4885 to 44.7115); Siemon, Strength properties of regrowth jarrah, karri and marri, W. Australia, 1992, table 1, https://library.dbca.wa.gov.au/static/Journals/080084/080084-34.pdf (seen in a search extract)
+- wet, strength in bending: 81.2 MPa (73.8108 to 88.5892); Siemon, Strength properties of regrowth jarrah, karri and marri, W. Australia, 1992, table 1, https://library.dbca.wa.gov.au/static/Journals/080084/080084-34.pdf (seen in a search extract)
+- wet, MISSING: density, stiffness across the grain, Poisson's ratio, strength in tension across the grain, strength in compression across the grain, strength in shear, Janka hardness, fracture toughness, stretch at breaking, thermal expansion, thermal expansion across the grain, thermal conductivity, specific heat, shrinkage from green to 12% moisture, round the rings, shrinkage from green to 12% moisture, across the rings
+
+## regrowth karri, timber
+
+- dry, fracture toughness: 0.385 MPa root m (0.22 to 0.55); USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), the range of all species tested, for a crack along the grain
+- dry, thermal expansion: 3.8 millionths per K (3.1 to 4.5); USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy)
+- dry, specific heat: 1237 J/kg K; USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy), its formula, oven dry at 20 degrees; seams.cap's damp_heat has it damp
+- dry, MISSING: density, stiffness, stiffness across the grain, Poisson's ratio, strength in tension, strength in tension across the grain, strength in compression, strength in compression across the grain, strength in shear, strength in bending, Janka hardness, stretch at breaking, thermal expansion across the grain, thermal conductivity, shrinkage from green to 12% moisture, round the rings, shrinkage from green to 12% moisture, across the rings
+- wet, stiffness: 15400 MPa (13197.8 to 17602.2); Siemon, Strength properties of regrowth jarrah, karri and marri, W. Australia, 1992, table 1, https://library.dbca.wa.gov.au/static/Journals/080084/080084-34.pdf (seen in a search extract)
+- wet, strength in tension: 84.5 MPa; ASSUMED: its strength in bending, which is on the safe side for clear timber along the grain
+- wet, strength in compression: 37.7 MPa (34.4955 to 40.9045); Siemon, Strength properties of regrowth jarrah, karri and marri, W. Australia, 1992, table 1, https://library.dbca.wa.gov.au/static/Journals/080084/080084-34.pdf (seen in a search extract)
+- wet, strength in bending: 84.5 MPa (76.8105 to 92.1895); Siemon, Strength properties of regrowth jarrah, karri and marri, W. Australia, 1992, table 1, https://library.dbca.wa.gov.au/static/Journals/080084/080084-34.pdf (seen in a search extract)
+- wet, MISSING: density, stiffness across the grain, Poisson's ratio, strength in tension across the grain, strength in compression across the grain, strength in shear, Janka hardness, fracture toughness, stretch at breaking, thermal expansion, thermal expansion across the grain, thermal conductivity, specific heat, shrinkage from green to 12% moisture, round the rings, shrinkage from green to 12% moisture, across the rings
 
 ## marri, timber
 
@@ -633,7 +669,9 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - dry, thermal expansion: 3.8 millionths per K (3.1 to 4.5); USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy)
 - dry, thermal expansion across the grain: 38.7393 millionths per K (34.4893 to 42.9893); USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy), its formulas for radial and tangential
 - dry, thermal conductivity: 0.203 W/m K; USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy), its formula at 12% moisture, across the grain
-- dry, specific heat: 1240 J/kg K; ASSUMED: oven dry at 20 degrees, the Wood Handbook's formula in chapter 4, which was not opened at that page: to be checked; damp timber holds more
+- dry, specific heat: 1237 J/kg K; USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy), its formula, oven dry at 20 degrees; seams.cap's damp_heat has it damp
+- dry, shrinkage from green to 12% moisture, round the rings: 6.5 per cent; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
+- dry, shrinkage from green to 12% moisture, across the rings: 3.5 per cent; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - dry, MISSING: stiffness across the grain, Poisson's ratio, stretch at breaking
 - wet, stiffness: 14000 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - wet, strength in tension: 78 MPa; ASSUMED: its strength in bending, which is on the safe side for clear timber along the grain
@@ -643,7 +681,7 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - wet, strength in shear: 10.9778 MPa; ASSUMED: by its density: the fit to tested hardwoods in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-11a
 - wet, strength in bending: 78 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - wet, Janka hardness: 6600 N; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
-- wet, MISSING: density, stiffness across the grain, Poisson's ratio, fracture toughness, stretch at breaking, thermal expansion, thermal expansion across the grain, thermal conductivity, specific heat
+- wet, MISSING: density, stiffness across the grain, Poisson's ratio, fracture toughness, stretch at breaking, thermal expansion, thermal expansion across the grain, thermal conductivity, specific heat, shrinkage from green to 12% moisture, round the rings, shrinkage from green to 12% moisture, across the rings
 
 ## W. Australian blackbutt, timber
 
@@ -660,7 +698,9 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - dry, thermal expansion: 3.8 millionths per K (3.1 to 4.5); USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy)
 - dry, thermal expansion across the grain: 38.7393 millionths per K (34.4893 to 42.9893); USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy), its formulas for radial and tangential
 - dry, thermal conductivity: 0.203 W/m K; USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy), its formula at 12% moisture, across the grain
-- dry, specific heat: 1240 J/kg K; ASSUMED: oven dry at 20 degrees, the Wood Handbook's formula in chapter 4, which was not opened at that page: to be checked; damp timber holds more
+- dry, specific heat: 1237 J/kg K; USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy), its formula, oven dry at 20 degrees; seams.cap's damp_heat has it damp
+- dry, shrinkage from green to 12% moisture, round the rings: 10 per cent; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
+- dry, shrinkage from green to 12% moisture, across the rings: 5 per cent; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - dry, MISSING: stiffness across the grain, Poisson's ratio, stretch at breaking
 - wet, density: 1120 kg/m3; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - wet, stiffness: 12000 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
@@ -671,7 +711,7 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - wet, strength in shear: 10.9778 MPa; ASSUMED: by its density: the fit to tested hardwoods in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-11a
 - wet, strength in bending: 66 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - wet, Janka hardness: 5500 N; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
-- wet, MISSING: stiffness across the grain, Poisson's ratio, fracture toughness, stretch at breaking, thermal expansion, thermal expansion across the grain, thermal conductivity, specific heat
+- wet, MISSING: stiffness across the grain, Poisson's ratio, fracture toughness, stretch at breaking, thermal expansion, thermal expansion across the grain, thermal conductivity, specific heat, shrinkage from green to 12% moisture, round the rings, shrinkage from green to 12% moisture, across the rings
 
 ## wandoo, timber
 
@@ -685,7 +725,9 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - dry, fracture toughness: 0.385 MPa root m (0.22 to 0.55); USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), the range of all species tested, for a crack along the grain
 - dry, thermal expansion: 3.8 millionths per K (3.1 to 4.5); USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy)
 - dry, thermal conductivity: 0.2572 W/m K; USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy), its formula at 12% moisture, across the grain
-- dry, specific heat: 1240 J/kg K; ASSUMED: oven dry at 20 degrees, the Wood Handbook's formula in chapter 4, which was not opened at that page: to be checked; damp timber holds more
+- dry, specific heat: 1237 J/kg K; USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy), its formula, oven dry at 20 degrees; seams.cap's damp_heat has it damp
+- dry, shrinkage from green to 12% moisture, round the rings: 4 per cent; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
+- dry, shrinkage from green to 12% moisture, across the rings: 2.5 per cent; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - dry, MISSING: stiffness across the grain, Poisson's ratio, strength in tension across the grain, strength in shear, stretch at breaking, thermal expansion across the grain
 - wet, density: 1280 kg/m3; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - wet, stiffness: 14000 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
@@ -694,7 +736,7 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - wet, strength in compression across the grain: 10.3265 MPa; ASSUMED: white oak's published ratio, 0.188 of the strength along the grain, green
 - wet, strength in bending: 101 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - wet, Janka hardness: 9900 N; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
-- wet, MISSING: stiffness across the grain, Poisson's ratio, strength in tension across the grain, strength in shear, fracture toughness, stretch at breaking, thermal expansion, thermal expansion across the grain, thermal conductivity, specific heat
+- wet, MISSING: stiffness across the grain, Poisson's ratio, strength in tension across the grain, strength in shear, fracture toughness, stretch at breaking, thermal expansion, thermal expansion across the grain, thermal conductivity, specific heat, shrinkage from green to 12% moisture, round the rings, shrinkage from green to 12% moisture, across the rings
 
 ## brown mallet, timber
 
@@ -710,7 +752,9 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - dry, fracture toughness: 0.385 MPa root m (0.22 to 0.55); USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), the range of all species tested, for a crack along the grain
 - dry, thermal expansion: 3.8 millionths per K (3.1 to 4.5); USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy)
 - dry, thermal conductivity: 0.2311 W/m K; USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy), its formula at 12% moisture, across the grain
-- dry, specific heat: 1240 J/kg K; ASSUMED: oven dry at 20 degrees, the Wood Handbook's formula in chapter 4, which was not opened at that page: to be checked; damp timber holds more
+- dry, specific heat: 1237 J/kg K; USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy), its formula, oven dry at 20 degrees; seams.cap's damp_heat has it damp
+- dry, shrinkage from green to 12% moisture, round the rings: 7 per cent; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
+- dry, shrinkage from green to 12% moisture, across the rings: 5.5 per cent; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - dry, MISSING: stiffness across the grain, Poisson's ratio, stretch at breaking, thermal expansion across the grain
 - wet, density: 1120 kg/m3; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - wet, stiffness: 15000 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
@@ -721,7 +765,7 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - wet, strength in shear: 12.834 MPa; ASSUMED: by its density: the fit to tested hardwoods in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-11a
 - wet, strength in bending: 113 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - wet, Janka hardness: 9900 N; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
-- wet, MISSING: stiffness across the grain, Poisson's ratio, fracture toughness, stretch at breaking, thermal expansion, thermal expansion across the grain, thermal conductivity, specific heat
+- wet, MISSING: stiffness across the grain, Poisson's ratio, fracture toughness, stretch at breaking, thermal expansion, thermal expansion across the grain, thermal conductivity, specific heat, shrinkage from green to 12% moisture, round the rings, shrinkage from green to 12% moisture, across the rings
 
 ## tuart, timber
 
@@ -735,7 +779,9 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - dry, fracture toughness: 0.385 MPa root m (0.22 to 0.55); USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), the range of all species tested, for a crack along the grain
 - dry, thermal expansion: 3.8 millionths per K (3.1 to 4.5); USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy)
 - dry, thermal conductivity: 0.242 W/m K; USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy), its formula at 12% moisture, across the grain
-- dry, specific heat: 1240 J/kg K; ASSUMED: oven dry at 20 degrees, the Wood Handbook's formula in chapter 4, which was not opened at that page: to be checked; damp timber holds more
+- dry, specific heat: 1237 J/kg K; USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy), its formula, oven dry at 20 degrees; seams.cap's damp_heat has it damp
+- dry, shrinkage from green to 12% moisture, round the rings: 7 per cent; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
+- dry, shrinkage from green to 12% moisture, across the rings: 3 per cent; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - dry, MISSING: stiffness across the grain, Poisson's ratio, strength in tension across the grain, strength in shear, stretch at breaking, thermal expansion across the grain
 - wet, density: 1250 kg/m3; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - wet, stiffness: 12000 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
@@ -744,7 +790,7 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - wet, strength in compression across the grain: 8.6367 MPa; ASSUMED: white oak's published ratio, 0.188 of the strength along the grain, green
 - wet, strength in bending: 81 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - wet, Janka hardness: 9400 N; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
-- wet, MISSING: stiffness across the grain, Poisson's ratio, strength in tension across the grain, strength in shear, fracture toughness, stretch at breaking, thermal expansion, thermal expansion across the grain, thermal conductivity, specific heat
+- wet, MISSING: stiffness across the grain, Poisson's ratio, strength in tension across the grain, strength in shear, fracture toughness, stretch at breaking, thermal expansion, thermal expansion across the grain, thermal conductivity, specific heat, shrinkage from green to 12% moisture, round the rings, shrinkage from green to 12% moisture, across the rings
 
 ## mountain ash, timber
 
@@ -761,7 +807,9 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - dry, thermal expansion: 3.8 millionths per K (3.1 to 4.5); USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy)
 - dry, thermal expansion across the grain: 33.8214 millionths per K (29.5714 to 38.0714); USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy), its formulas for radial and tangential
 - dry, thermal conductivity: 0.1661 W/m K; USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy), its formula at 12% moisture, across the grain
-- dry, specific heat: 1240 J/kg K; ASSUMED: oven dry at 20 degrees, the Wood Handbook's formula in chapter 4, which was not opened at that page: to be checked; damp timber holds more
+- dry, specific heat: 1237 J/kg K; USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy), its formula, oven dry at 20 degrees; seams.cap's damp_heat has it damp
+- dry, shrinkage from green to 12% moisture, round the rings: 13 per cent; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
+- dry, shrinkage from green to 12% moisture, across the rings: 6.5 per cent; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - dry, MISSING: stiffness across the grain, Poisson's ratio, stretch at breaking
 - wet, density: 1030 kg/m3; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - wet, stiffness: 13000 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
@@ -772,7 +820,7 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - wet, strength in shear: 8.5521 MPa; ASSUMED: by its density: the fit to tested hardwoods in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-11a
 - wet, strength in bending: 63 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - wet, Janka hardness: 3400 N; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
-- wet, MISSING: stiffness across the grain, Poisson's ratio, fracture toughness, stretch at breaking, thermal expansion, thermal expansion across the grain, thermal conductivity, specific heat
+- wet, MISSING: stiffness across the grain, Poisson's ratio, fracture toughness, stretch at breaking, thermal expansion, thermal expansion across the grain, thermal conductivity, specific heat, shrinkage from green to 12% moisture, round the rings, shrinkage from green to 12% moisture, across the rings
 
 ## southern blue gum, timber
 
@@ -788,7 +836,9 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - dry, fracture toughness: 0.385 MPa root m (0.22 to 0.55); USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), the range of all species tested, for a crack along the grain
 - dry, thermal expansion: 3.8 millionths per K (3.1 to 4.5); USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy)
 - dry, thermal conductivity: 0.2138 W/m K; USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy), its formula at 12% moisture, across the grain
-- dry, specific heat: 1240 J/kg K; ASSUMED: oven dry at 20 degrees, the Wood Handbook's formula in chapter 4, which was not opened at that page: to be checked; damp timber holds more
+- dry, specific heat: 1237 J/kg K; USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy), its formula, oven dry at 20 degrees; seams.cap's damp_heat has it damp
+- dry, shrinkage from green to 12% moisture, round the rings: 6.9 per cent (6.1 to 7.7); W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf, trees of several ages, from an unclear scan
+- dry, shrinkage from green to 12% moisture, across the rings: 5.65 per cent (4.4 to 6.9); W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf, trees of several ages, from an unclear scan
 - dry, MISSING: stiffness across the grain, Poisson's ratio, stretch at breaking, thermal expansion across the grain
 - wet, density: 1150 kg/m3 (1100 to 1200); W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf, the dry stiffness from an unclear scan
 - wet, stiffness: 11000 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf, the dry stiffness from an unclear scan
@@ -799,7 +849,7 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - wet, strength in shear: 11.6922 MPa; ASSUMED: by its density: the fit to tested hardwoods in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-11a
 - wet, strength in bending: 78 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf, the dry stiffness from an unclear scan
 - wet, Janka hardness: 7300 N; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf, the dry stiffness from an unclear scan
-- wet, MISSING: stiffness across the grain, Poisson's ratio, fracture toughness, stretch at breaking, thermal expansion, thermal expansion across the grain, thermal conductivity, specific heat
+- wet, MISSING: stiffness across the grain, Poisson's ratio, fracture toughness, stretch at breaking, thermal expansion, thermal expansion across the grain, thermal conductivity, specific heat, shrinkage from green to 12% moisture, round the rings, shrinkage from green to 12% moisture, across the rings
 
 ## yellow stringybark, timber
 
@@ -816,7 +866,9 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - dry, thermal expansion: 3.8 millionths per K (3.1 to 4.5); USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy)
 - dry, thermal expansion across the grain: 39.3179 millionths per K (35.0679 to 43.5679); USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy), its formulas for radial and tangential
 - dry, thermal conductivity: 0.2073 W/m K; USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy), its formula at 12% moisture, across the grain
-- dry, specific heat: 1240 J/kg K; ASSUMED: oven dry at 20 degrees, the Wood Handbook's formula in chapter 4, which was not opened at that page: to be checked; damp timber holds more
+- dry, specific heat: 1237 J/kg K; USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy), its formula, oven dry at 20 degrees; seams.cap's damp_heat has it damp
+- dry, shrinkage from green to 12% moisture, round the rings: 7.5 per cent; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
+- dry, shrinkage from green to 12% moisture, across the rings: 4.3 per cent; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - dry, MISSING: stiffness across the grain, Poisson's ratio, stretch at breaking
 - wet, density: 1100 kg/m3; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - wet, stiffness: 14000 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
@@ -827,7 +879,7 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - wet, strength in shear: 11.2636 MPa; ASSUMED: by its density: the fit to tested hardwoods in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-11a
 - wet, strength in bending: 90 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - wet, Janka hardness: 6300 N; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
-- wet, MISSING: stiffness across the grain, Poisson's ratio, fracture toughness, stretch at breaking, thermal expansion, thermal expansion across the grain, thermal conductivity, specific heat
+- wet, MISSING: stiffness across the grain, Poisson's ratio, fracture toughness, stretch at breaking, thermal expansion, thermal expansion across the grain, thermal conductivity, specific heat, shrinkage from green to 12% moisture, round the rings, shrinkage from green to 12% moisture, across the rings
 
 ## kwila, timber
 
@@ -844,7 +896,9 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - dry, thermal expansion: 3.8 millionths per K (3.1 to 4.5); USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy)
 - dry, thermal expansion across the grain: 38.0161 millionths per K (33.7661 to 42.2661); USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy), its formulas for radial and tangential
 - dry, thermal conductivity: 0.1975 W/m K; USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy), its formula at 12% moisture, across the grain
-- dry, specific heat: 1240 J/kg K; ASSUMED: oven dry at 20 degrees, the Wood Handbook's formula in chapter 4, which was not opened at that page: to be checked; damp timber holds more
+- dry, specific heat: 1237 J/kg K; USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy), its formula, oven dry at 20 degrees; seams.cap's damp_heat has it damp
+- dry, shrinkage from green to 12% moisture, round the rings: 2.5 per cent; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
+- dry, shrinkage from green to 12% moisture, across the rings: 1.5 per cent; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - dry, MISSING: stiffness across the grain, Poisson's ratio, stretch at breaking
 - wet, density: 1200 kg/m3; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - wet, stiffness: 15000 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
@@ -855,7 +909,7 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - wet, strength in shear: 10.6206 MPa; ASSUMED: by its density: the fit to tested hardwoods in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-11a
 - wet, strength in bending: 103 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - wet, Janka hardness: 7600 N; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
-- wet, MISSING: stiffness across the grain, Poisson's ratio, fracture toughness, stretch at breaking, thermal expansion, thermal expansion across the grain, thermal conductivity, specific heat
+- wet, MISSING: stiffness across the grain, Poisson's ratio, fracture toughness, stretch at breaking, thermal expansion, thermal expansion across the grain, thermal conductivity, specific heat, shrinkage from green to 12% moisture, round the rings, shrinkage from green to 12% moisture, across the rings
 
 ## kempas, timber
 
@@ -871,7 +925,9 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - dry, thermal expansion: 3.8 millionths per K (3.1 to 4.5); USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy)
 - dry, thermal expansion across the grain: 38.7393 millionths per K (34.4893 to 42.9893); USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy), its formulas for radial and tangential
 - dry, thermal conductivity: 0.203 W/m K; USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy), its formula at 12% moisture, across the grain
-- dry, specific heat: 1240 J/kg K; ASSUMED: oven dry at 20 degrees, the Wood Handbook's formula in chapter 4, which was not opened at that page: to be checked; damp timber holds more
+- dry, specific heat: 1237 J/kg K; USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy), its formula, oven dry at 20 degrees; seams.cap's damp_heat has it damp
+- dry, shrinkage from green to 12% moisture, round the rings: 3 per cent; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
+- dry, shrinkage from green to 12% moisture, across the rings: 2 per cent; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - dry, MISSING: stiffness across the grain, Poisson's ratio, Janka hardness, stretch at breaking
 - wet, density: 1000 kg/m3; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - wet, stiffness: 14200 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
@@ -881,7 +937,7 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - wet, strength in compression across the grain: 7.0366 MPa; ASSUMED: by its density: the fit to tested hardwoods in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-11a
 - wet, strength in shear: 10.9778 MPa; ASSUMED: by its density: the fit to tested hardwoods in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-11a
 - wet, strength in bending: 86 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
-- wet, MISSING: stiffness across the grain, Poisson's ratio, Janka hardness, fracture toughness, stretch at breaking, thermal expansion, thermal expansion across the grain, thermal conductivity, specific heat
+- wet, MISSING: stiffness across the grain, Poisson's ratio, Janka hardness, fracture toughness, stretch at breaking, thermal expansion, thermal expansion across the grain, thermal conductivity, specific heat, shrinkage from green to 12% moisture, round the rings, shrinkage from green to 12% moisture, across the rings
 
 ## keruing, timber
 
@@ -898,7 +954,9 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - dry, thermal expansion: 3.8 millionths per K (3.1 to 4.5); USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy)
 - dry, thermal expansion across the grain: 35.8464 millionths per K (31.5964 to 40.0964); USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy), its formulas for radial and tangential
 - dry, thermal conductivity: 0.1813 W/m K; USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy), its formula at 12% moisture, across the grain
-- dry, specific heat: 1240 J/kg K; ASSUMED: oven dry at 20 degrees, the Wood Handbook's formula in chapter 4, which was not opened at that page: to be checked; damp timber holds more
+- dry, specific heat: 1237 J/kg K; USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy), its formula, oven dry at 20 degrees; seams.cap's damp_heat has it damp
+- dry, shrinkage from green to 12% moisture, round the rings: 7 per cent; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
+- dry, shrinkage from green to 12% moisture, across the rings: 3.5 per cent; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - dry, MISSING: stiffness across the grain, Poisson's ratio, stretch at breaking
 - wet, density: 950 kg/m3; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - wet, stiffness: 12000 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
@@ -909,7 +967,7 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - wet, strength in shear: 9.5495 MPa; ASSUMED: by its density: the fit to tested hardwoods in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-11a
 - wet, strength in bending: 82 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - wet, Janka hardness: 4700 N; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
-- wet, MISSING: stiffness across the grain, Poisson's ratio, fracture toughness, stretch at breaking, thermal expansion, thermal expansion across the grain, thermal conductivity, specific heat
+- wet, MISSING: stiffness across the grain, Poisson's ratio, fracture toughness, stretch at breaking, thermal expansion, thermal expansion across the grain, thermal conductivity, specific heat, shrinkage from green to 12% moisture, round the rings, shrinkage from green to 12% moisture, across the rings
 
 ## kapur, timber
 
@@ -926,7 +984,9 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - dry, thermal expansion: 3.8 millionths per K (3.1 to 4.5); USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy)
 - dry, thermal expansion across the grain: 35.8464 millionths per K (31.5964 to 40.0964); USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy), its formulas for radial and tangential
 - dry, thermal conductivity: 0.1813 W/m K; USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy), its formula at 12% moisture, across the grain
-- dry, specific heat: 1240 J/kg K; ASSUMED: oven dry at 20 degrees, the Wood Handbook's formula in chapter 4, which was not opened at that page: to be checked; damp timber holds more
+- dry, specific heat: 1237 J/kg K; USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy), its formula, oven dry at 20 degrees; seams.cap's damp_heat has it damp
+- dry, shrinkage from green to 12% moisture, round the rings: 6 per cent; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
+- dry, shrinkage from green to 12% moisture, across the rings: 3 per cent; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - dry, MISSING: stiffness across the grain, Poisson's ratio, stretch at breaking
 - wet, stiffness: 11000 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - wet, strength in tension: 82 MPa; ASSUMED: its strength in bending, which is on the safe side for clear timber along the grain
@@ -936,7 +996,7 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - wet, strength in shear: 9.5495 MPa; ASSUMED: by its density: the fit to tested hardwoods in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-11a
 - wet, strength in bending: 82 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - wet, Janka hardness: 4000 N; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
-- wet, MISSING: density, stiffness across the grain, Poisson's ratio, fracture toughness, stretch at breaking, thermal expansion, thermal expansion across the grain, thermal conductivity, specific heat
+- wet, MISSING: density, stiffness across the grain, Poisson's ratio, fracture toughness, stretch at breaking, thermal expansion, thermal expansion across the grain, thermal conductivity, specific heat, shrinkage from green to 12% moisture, round the rings, shrinkage from green to 12% moisture, across the rings
 
 ## dark red meranti, timber
 
@@ -952,7 +1012,9 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - dry, thermal expansion: 3.8 millionths per K (3.1 to 4.5); USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy)
 - dry, thermal expansion across the grain: 33.8214 millionths per K (29.5714 to 38.0714); USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy), its formulas for radial and tangential
 - dry, thermal conductivity: 0.1661 W/m K; USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy), its formula at 12% moisture, across the grain
-- dry, specific heat: 1240 J/kg K; ASSUMED: oven dry at 20 degrees, the Wood Handbook's formula in chapter 4, which was not opened at that page: to be checked; damp timber holds more
+- dry, specific heat: 1237 J/kg K; USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy), its formula, oven dry at 20 degrees; seams.cap's damp_heat has it damp
+- dry, shrinkage from green to 12% moisture, round the rings: 4 per cent; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
+- dry, shrinkage from green to 12% moisture, across the rings: 2 per cent; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - dry, MISSING: stiffness across the grain, Poisson's ratio, Janka hardness, stretch at breaking
 - wet, stiffness: 9700 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - wet, strength in tension: 68 MPa; ASSUMED: its strength in bending, which is on the safe side for clear timber along the grain
@@ -962,7 +1024,7 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - wet, strength in shear: 8.5521 MPa; ASSUMED: by its density: the fit to tested hardwoods in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-11a
 - wet, strength in bending: 68 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - wet, Janka hardness: 3500 N; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
-- wet, MISSING: density, stiffness across the grain, Poisson's ratio, fracture toughness, stretch at breaking, thermal expansion, thermal expansion across the grain, thermal conductivity, specific heat
+- wet, MISSING: density, stiffness across the grain, Poisson's ratio, fracture toughness, stretch at breaking, thermal expansion, thermal expansion across the grain, thermal conductivity, specific heat, shrinkage from green to 12% moisture, round the rings, shrinkage from green to 12% moisture, across the rings
 
 ## light red meranti, timber
 
@@ -979,7 +1041,9 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - dry, thermal expansion: 3.8 millionths per K (3.1 to 4.5); USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy)
 - dry, thermal expansion across the grain: 29.1929 millionths per K (24.9429 to 33.4429); USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy), its formulas for radial and tangential
 - dry, thermal conductivity: 0.1314 W/m K; USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy), its formula at 12% moisture, across the grain
-- dry, specific heat: 1240 J/kg K; ASSUMED: oven dry at 20 degrees, the Wood Handbook's formula in chapter 4, which was not opened at that page: to be checked; damp timber holds more
+- dry, specific heat: 1237 J/kg K; USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy), its formula, oven dry at 20 degrees; seams.cap's damp_heat has it damp
+- dry, shrinkage from green to 12% moisture, round the rings: 5.2 per cent; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
+- dry, shrinkage from green to 12% moisture, across the rings: 2.5 per cent; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - dry, MISSING: stiffness across the grain, Poisson's ratio, stretch at breaking
 - wet, stiffness: 9700 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - wet, strength in tension: 63 MPa; ASSUMED: its strength in bending, which is on the safe side for clear timber along the grain
@@ -989,7 +1053,7 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - wet, strength in shear: 6.2933 MPa; ASSUMED: by its density: the fit to tested hardwoods in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-11a
 - wet, strength in bending: 63 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - wet, Janka hardness: 2500 N; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
-- wet, MISSING: density, stiffness across the grain, Poisson's ratio, fracture toughness, stretch at breaking, thermal expansion, thermal expansion across the grain, thermal conductivity, specific heat
+- wet, MISSING: density, stiffness across the grain, Poisson's ratio, fracture toughness, stretch at breaking, thermal expansion, thermal expansion across the grain, thermal conductivity, specific heat, shrinkage from green to 12% moisture, round the rings, shrinkage from green to 12% moisture, across the rings
 
 ## nyatoh, timber
 
@@ -1005,7 +1069,9 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - dry, thermal expansion: 3.8 millionths per K (3.1 to 4.5); USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy)
 - dry, thermal expansion across the grain: 32.9536 millionths per K (28.7036 to 37.2036); USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy), its formulas for radial and tangential
 - dry, thermal conductivity: 0.1596 W/m K; USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy), its formula at 12% moisture, across the grain
-- dry, specific heat: 1240 J/kg K; ASSUMED: oven dry at 20 degrees, the Wood Handbook's formula in chapter 4, which was not opened at that page: to be checked; damp timber holds more
+- dry, specific heat: 1237 J/kg K; USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy), its formula, oven dry at 20 degrees; seams.cap's damp_heat has it damp
+- dry, shrinkage from green to 12% moisture, round the rings: 4 per cent; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
+- dry, shrinkage from green to 12% moisture, across the rings: 2.5 per cent; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - dry, MISSING: stiffness across the grain, Poisson's ratio, Janka hardness, stretch at breaking
 - wet, stiffness: 11775 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - wet, strength in tension: 66 MPa; ASSUMED: its strength in bending, which is on the safe side for clear timber along the grain
@@ -1014,7 +1080,7 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - wet, strength in compression across the grain: 3.8554 MPa; ASSUMED: by its density: the fit to tested hardwoods in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-11a
 - wet, strength in shear: 8.1259 MPa; ASSUMED: by its density: the fit to tested hardwoods in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-11a
 - wet, strength in bending: 66 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
-- wet, MISSING: density, stiffness across the grain, Poisson's ratio, Janka hardness, fracture toughness, stretch at breaking, thermal expansion, thermal expansion across the grain, thermal conductivity, specific heat
+- wet, MISSING: density, stiffness across the grain, Poisson's ratio, Janka hardness, fracture toughness, stretch at breaking, thermal expansion, thermal expansion across the grain, thermal conductivity, specific heat, shrinkage from green to 12% moisture, round the rings, shrinkage from green to 12% moisture, across the rings
 
 ## ramin, timber
 
@@ -1031,7 +1097,9 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - dry, thermal expansion: 3.8 millionths per K (3.1 to 4.5); USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy)
 - dry, thermal expansion across the grain: 32.9536 millionths per K (28.7036 to 37.2036); USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy), its formulas for radial and tangential
 - dry, thermal conductivity: 0.1596 W/m K; USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy), its formula at 12% moisture, across the grain
-- dry, specific heat: 1240 J/kg K; ASSUMED: oven dry at 20 degrees, the Wood Handbook's formula in chapter 4, which was not opened at that page: to be checked; damp timber holds more
+- dry, specific heat: 1237 J/kg K; USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy), its formula, oven dry at 20 degrees; seams.cap's damp_heat has it damp
+- dry, shrinkage from green to 12% moisture, round the rings: 6.4 per cent; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
+- dry, shrinkage from green to 12% moisture, across the rings: 2.4 per cent; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - dry, MISSING: stiffness across the grain, Poisson's ratio, stretch at breaking
 - wet, stiffness: 10000 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - wet, strength in tension: 71 MPa; ASSUMED: its strength in bending, which is on the safe side for clear timber along the grain
@@ -1041,7 +1109,7 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - wet, strength in shear: 8.1259 MPa; ASSUMED: by its density: the fit to tested hardwoods in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-11a
 - wet, strength in bending: 71 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - wet, Janka hardness: 2900 N; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
-- wet, MISSING: density, stiffness across the grain, Poisson's ratio, fracture toughness, stretch at breaking, thermal expansion, thermal expansion across the grain, thermal conductivity, specific heat
+- wet, MISSING: density, stiffness across the grain, Poisson's ratio, fracture toughness, stretch at breaking, thermal expansion, thermal expansion across the grain, thermal conductivity, specific heat, shrinkage from green to 12% moisture, round the rings, shrinkage from green to 12% moisture, across the rings
 
 ## jelutong, timber
 
@@ -1058,7 +1126,9 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - dry, thermal expansion: 3.8 millionths per K (3.1 to 4.5); USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy)
 - dry, thermal expansion across the grain: 27.6018 millionths per K (23.3518 to 31.8518); USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy), its formulas for radial and tangential
 - dry, thermal conductivity: 0.1195 W/m K; USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy), its formula at 12% moisture, across the grain
-- dry, specific heat: 1240 J/kg K; ASSUMED: oven dry at 20 degrees, the Wood Handbook's formula in chapter 4, which was not opened at that page: to be checked; damp timber holds more
+- dry, specific heat: 1237 J/kg K; USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy), its formula, oven dry at 20 degrees; seams.cap's damp_heat has it damp
+- dry, shrinkage from green to 12% moisture, round the rings: 3.6 per cent; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
+- dry, shrinkage from green to 12% moisture, across the rings: 1.3 per cent; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - dry, MISSING: stiffness across the grain, Poisson's ratio, stretch at breaking
 - wet, stiffness: 8000 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - wet, strength in tension: 39 MPa; ASSUMED: its strength in bending, which is on the safe side for clear timber along the grain
@@ -1068,7 +1138,7 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - wet, strength in shear: 5.5285 MPa; ASSUMED: by its density: the fit to tested hardwoods in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-11a
 - wet, strength in bending: 39 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - wet, Janka hardness: 1500 N; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
-- wet, MISSING: density, stiffness across the grain, Poisson's ratio, fracture toughness, stretch at breaking, thermal expansion, thermal expansion across the grain, thermal conductivity, specific heat
+- wet, MISSING: density, stiffness across the grain, Poisson's ratio, fracture toughness, stretch at breaking, thermal expansion, thermal expansion across the grain, thermal conductivity, specific heat, shrinkage from green to 12% moisture, round the rings, shrinkage from green to 12% moisture, across the rings
 
 ## teak, timber
 
@@ -1085,7 +1155,9 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - dry, thermal expansion: 3.8 millionths per K (3.1 to 4.5); USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy)
 - dry, thermal expansion across the grain: 33.5321 millionths per K (29.2821 to 37.7821); USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy), its formulas for radial and tangential
 - dry, thermal conductivity: 0.1639 W/m K; USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy), its formula at 12% moisture, across the grain
-- dry, specific heat: 1240 J/kg K; ASSUMED: oven dry at 20 degrees, the Wood Handbook's formula in chapter 4, which was not opened at that page: to be checked; damp timber holds more
+- dry, specific heat: 1237 J/kg K; USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy), its formula, oven dry at 20 degrees; seams.cap's damp_heat has it damp
+- dry, shrinkage from green to 12% moisture, round the rings: 2.5 per cent; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
+- dry, shrinkage from green to 12% moisture, across the rings: 1.5 per cent; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - dry, MISSING: stiffness across the grain, Poisson's ratio, stretch at breaking
 - wet, stiffness: 8800 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - wet, strength in tension: 84 MPa; ASSUMED: its strength in bending, which is on the safe side for clear timber along the grain
@@ -1095,7 +1167,7 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - wet, strength in shear: 8.4099 MPa; ASSUMED: by its density: the fit to tested hardwoods in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-11a
 - wet, strength in bending: 84 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - wet, Janka hardness: 4100 N; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
-- wet, MISSING: density, stiffness across the grain, Poisson's ratio, fracture toughness, stretch at breaking, thermal expansion, thermal expansion across the grain, thermal conductivity, specific heat
+- wet, MISSING: density, stiffness across the grain, Poisson's ratio, fracture toughness, stretch at breaking, thermal expansion, thermal expansion across the grain, thermal conductivity, specific heat, shrinkage from green to 12% moisture, round the rings, shrinkage from green to 12% moisture, across the rings
 
 ## iroko, timber
 
@@ -1112,7 +1184,9 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - dry, thermal expansion: 3.8 millionths per K (3.1 to 4.5); USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy)
 - dry, thermal expansion across the grain: 33.2429 millionths per K (28.9929 to 37.4929); USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy), its formulas for radial and tangential
 - dry, thermal conductivity: 0.1618 W/m K; USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy), its formula at 12% moisture, across the grain
-- dry, specific heat: 1240 J/kg K; ASSUMED: oven dry at 20 degrees, the Wood Handbook's formula in chapter 4, which was not opened at that page: to be checked; damp timber holds more
+- dry, specific heat: 1237 J/kg K; USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy), its formula, oven dry at 20 degrees; seams.cap's damp_heat has it damp
+- dry, shrinkage from green to 12% moisture, round the rings: 2.5 per cent; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
+- dry, shrinkage from green to 12% moisture, across the rings: 1.5 per cent; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - dry, MISSING: stiffness across the grain, Poisson's ratio, stretch at breaking
 - wet, stiffness: 8300 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - wet, strength in tension: 74 MPa; ASSUMED: its strength in bending, which is on the safe side for clear timber along the grain
@@ -1122,7 +1196,7 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - wet, strength in shear: 8.2678 MPa; ASSUMED: by its density: the fit to tested hardwoods in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-11a
 - wet, strength in bending: 74 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - wet, Janka hardness: 4800 N; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
-- wet, MISSING: density, stiffness across the grain, Poisson's ratio, fracture toughness, stretch at breaking, thermal expansion, thermal expansion across the grain, thermal conductivity, specific heat
+- wet, MISSING: density, stiffness across the grain, Poisson's ratio, fracture toughness, stretch at breaking, thermal expansion, thermal expansion across the grain, thermal conductivity, specific heat, shrinkage from green to 12% moisture, round the rings, shrinkage from green to 12% moisture, across the rings
 
 ## African mahogany, timber
 
@@ -1139,7 +1213,9 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - dry, thermal expansion: 3.8 millionths per K (3.1 to 4.5); USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy)
 - dry, thermal expansion across the grain: 30.6393 millionths per K (26.3893 to 34.8893); USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy), its formulas for radial and tangential
 - dry, thermal conductivity: 0.1422 W/m K; USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy), its formula at 12% moisture, across the grain
-- dry, specific heat: 1240 J/kg K; ASSUMED: oven dry at 20 degrees, the Wood Handbook's formula in chapter 4, which was not opened at that page: to be checked; damp timber holds more
+- dry, specific heat: 1237 J/kg K; USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy), its formula, oven dry at 20 degrees; seams.cap's damp_heat has it damp
+- dry, shrinkage from green to 12% moisture, round the rings: 3 per cent; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
+- dry, shrinkage from green to 12% moisture, across the rings: 1.5 per cent; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - dry, MISSING: stiffness across the grain, Poisson's ratio, stretch at breaking
 - wet, stiffness: 7700 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - wet, strength in tension: 52 MPa; ASSUMED: its strength in bending, which is on the safe side for clear timber along the grain
@@ -1149,7 +1225,7 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - wet, strength in shear: 6.9947 MPa; ASSUMED: by its density: the fit to tested hardwoods in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-11a
 - wet, strength in bending: 52 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - wet, Janka hardness: 3000 N; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
-- wet, MISSING: density, stiffness across the grain, Poisson's ratio, fracture toughness, stretch at breaking, thermal expansion, thermal expansion across the grain, thermal conductivity, specific heat
+- wet, MISSING: density, stiffness across the grain, Poisson's ratio, fracture toughness, stretch at breaking, thermal expansion, thermal expansion across the grain, thermal conductivity, specific heat, shrinkage from green to 12% moisture, round the rings, shrinkage from green to 12% moisture, across the rings
 
 ## makore, timber
 
@@ -1166,7 +1242,9 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - dry, thermal expansion: 3.8 millionths per K (3.1 to 4.5); USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy)
 - dry, thermal expansion across the grain: 31.7964 millionths per K (27.5464 to 36.0464); USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy), its formulas for radial and tangential
 - dry, thermal conductivity: 0.1509 W/m K; USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy), its formula at 12% moisture, across the grain
-- dry, specific heat: 1240 J/kg K; ASSUMED: oven dry at 20 degrees, the Wood Handbook's formula in chapter 4, which was not opened at that page: to be checked; damp timber holds more
+- dry, specific heat: 1237 J/kg K; USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy), its formula, oven dry at 20 degrees; seams.cap's damp_heat has it damp
+- dry, shrinkage from green to 12% moisture, round the rings: 3 per cent; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
+- dry, shrinkage from green to 12% moisture, across the rings: 2.5 per cent; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - dry, MISSING: stiffness across the grain, Poisson's ratio, stretch at breaking
 - wet, stiffness: 8200 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - wet, strength in tension: 75 MPa; ASSUMED: its strength in bending, which is on the safe side for clear timber along the grain
@@ -1176,7 +1254,7 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - wet, strength in shear: 7.5592 MPa; ASSUMED: by its density: the fit to tested hardwoods in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-11a
 - wet, strength in bending: 75 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - wet, Janka hardness: 4100 N; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
-- wet, MISSING: density, stiffness across the grain, Poisson's ratio, fracture toughness, stretch at breaking, thermal expansion, thermal expansion across the grain, thermal conductivity, specific heat
+- wet, MISSING: density, stiffness across the grain, Poisson's ratio, fracture toughness, stretch at breaking, thermal expansion, thermal expansion across the grain, thermal conductivity, specific heat, shrinkage from green to 12% moisture, round the rings, shrinkage from green to 12% moisture, across the rings
 
 ## European beech, timber
 
@@ -1193,7 +1271,9 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - dry, thermal expansion: 3.8 millionths per K (3.1 to 4.5); USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy)
 - dry, thermal expansion across the grain: 33.8214 millionths per K (29.5714 to 38.0714); USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy), its formulas for radial and tangential
 - dry, thermal conductivity: 0.1661 W/m K; USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy), its formula at 12% moisture, across the grain
-- dry, specific heat: 1240 J/kg K; ASSUMED: oven dry at 20 degrees, the Wood Handbook's formula in chapter 4, which was not opened at that page: to be checked; damp timber holds more
+- dry, specific heat: 1237 J/kg K; USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy), its formula, oven dry at 20 degrees; seams.cap's damp_heat has it damp
+- dry, shrinkage from green to 12% moisture, round the rings: 6 per cent; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf, which says more than this
+- dry, shrinkage from green to 12% moisture, across the rings: 4 per cent; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf, which says more than this
 - dry, MISSING: stiffness across the grain, Poisson's ratio, stretch at breaking
 - wet, stiffness: 9800 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - wet, strength in tension: 65 MPa; ASSUMED: its strength in bending, which is on the safe side for clear timber along the grain
@@ -1203,7 +1283,7 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - wet, strength in shear: 8.5521 MPa; ASSUMED: by its density: the fit to tested hardwoods in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-11a
 - wet, strength in bending: 65 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - wet, Janka hardness: 4300 N; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
-- wet, MISSING: density, stiffness across the grain, Poisson's ratio, fracture toughness, stretch at breaking, thermal expansion, thermal expansion across the grain, thermal conductivity, specific heat
+- wet, MISSING: density, stiffness across the grain, Poisson's ratio, fracture toughness, stretch at breaking, thermal expansion, thermal expansion across the grain, thermal conductivity, specific heat, shrinkage from green to 12% moisture, round the rings, shrinkage from green to 12% moisture, across the rings
 
 ## rock maple, timber
 
@@ -1220,7 +1300,9 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - dry, thermal expansion: 3.8 millionths per K (3.1 to 4.5); USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy)
 - dry, thermal expansion across the grain: 35.2679 millionths per K (31.0179 to 39.5179); USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy), its formulas for radial and tangential
 - dry, thermal conductivity: 0.1769 W/m K; USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy), its formula at 12% moisture, across the grain
-- dry, specific heat: 1240 J/kg K; ASSUMED: oven dry at 20 degrees, the Wood Handbook's formula in chapter 4, which was not opened at that page: to be checked; damp timber holds more
+- dry, specific heat: 1237 J/kg K; USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy), its formula, oven dry at 20 degrees; seams.cap's damp_heat has it damp
+- dry, shrinkage from green to 12% moisture, round the rings: 6 per cent; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
+- dry, shrinkage from green to 12% moisture, across the rings: 3 per cent; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - dry, MISSING: stiffness across the grain, Poisson's ratio, stretch at breaking
 - wet, stiffness: 11000 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - wet, strength in tension: 69 MPa; ASSUMED: its strength in bending, which is on the safe side for clear timber along the grain
@@ -1230,7 +1312,7 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - wet, strength in shear: 9.2642 MPa; ASSUMED: by its density: the fit to tested hardwoods in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-11a
 - wet, strength in bending: 69 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - wet, Janka hardness: 4300 N; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
-- wet, MISSING: density, stiffness across the grain, Poisson's ratio, fracture toughness, stretch at breaking, thermal expansion, thermal expansion across the grain, thermal conductivity, specific heat
+- wet, MISSING: density, stiffness across the grain, Poisson's ratio, fracture toughness, stretch at breaking, thermal expansion, thermal expansion across the grain, thermal conductivity, specific heat, shrinkage from green to 12% moisture, round the rings, shrinkage from green to 12% moisture, across the rings
 
 ## American ash, timber
 
@@ -1247,8 +1329,8 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - dry, thermal expansion: 3.8 millionths per K (3.1 to 4.5); USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy)
 - dry, thermal expansion across the grain: 31.5071 millionths per K (27.2571 to 35.7571); USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy), its formulas for radial and tangential
 - dry, thermal conductivity: 0.1487 W/m K; USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy), its formula at 12% moisture, across the grain
-- dry, specific heat: 1240 J/kg K; ASSUMED: oven dry at 20 degrees, the Wood Handbook's formula in chapter 4, which was not opened at that page: to be checked; damp timber holds more
-- dry, MISSING: stiffness across the grain, Poisson's ratio, stretch at breaking
+- dry, specific heat: 1237 J/kg K; USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy), its formula, oven dry at 20 degrees; seams.cap's damp_heat has it damp
+- dry, MISSING: stiffness across the grain, Poisson's ratio, stretch at breaking, shrinkage from green to 12% moisture, round the rings, shrinkage from green to 12% moisture, across the rings
 - wet, stiffness: 9930 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - wet, strength in tension: 65 MPa; ASSUMED: its strength in bending, which is on the safe side for clear timber along the grain
 - wet, strength in tension across the grain: 3.992 MPa; ASSUMED: by its density: the fit to tested hardwoods in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-11a
@@ -1257,7 +1339,7 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - wet, strength in shear: 7.4178 MPa; ASSUMED: by its density: the fit to tested hardwoods in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-11a
 - wet, strength in bending: 65 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - wet, Janka hardness: 4300 N; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
-- wet, MISSING: density, stiffness across the grain, Poisson's ratio, fracture toughness, stretch at breaking, thermal expansion, thermal expansion across the grain, thermal conductivity, specific heat
+- wet, MISSING: density, stiffness across the grain, Poisson's ratio, fracture toughness, stretch at breaking, thermal expansion, thermal expansion across the grain, thermal conductivity, specific heat, shrinkage from green to 12% moisture, round the rings, shrinkage from green to 12% moisture, across the rings
 
 ## American cherry, timber
 
@@ -1274,8 +1356,8 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - dry, thermal expansion: 3.8 millionths per K (3.1 to 4.5); USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy)
 - dry, thermal expansion across the grain: 32.2304 millionths per K (27.9804 to 36.4804); USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy), its formulas for radial and tangential
 - dry, thermal conductivity: 0.1542 W/m K; USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy), its formula at 12% moisture, across the grain
-- dry, specific heat: 1240 J/kg K; ASSUMED: oven dry at 20 degrees, the Wood Handbook's formula in chapter 4, which was not opened at that page: to be checked; damp timber holds more
-- dry, MISSING: stiffness across the grain, Poisson's ratio, stretch at breaking
+- dry, specific heat: 1237 J/kg K; USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy), its formula, oven dry at 20 degrees; seams.cap's damp_heat has it damp
+- dry, MISSING: stiffness across the grain, Poisson's ratio, stretch at breaking, shrinkage from green to 12% moisture, round the rings, shrinkage from green to 12% moisture, across the rings
 - wet, stiffness: 9050 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - wet, strength in tension: 55 MPa; ASSUMED: its strength in bending, which is on the safe side for clear timber along the grain
 - wet, strength in tension across the grain: 4.2028 MPa; ASSUMED: by its density: the fit to tested hardwoods in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-11a
@@ -1284,7 +1366,7 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - wet, strength in shear: 7.7714 MPa; ASSUMED: by its density: the fit to tested hardwoods in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-11a
 - wet, strength in bending: 55 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - wet, Janka hardness: 2900 N; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
-- wet, MISSING: density, stiffness across the grain, Poisson's ratio, fracture toughness, stretch at breaking, thermal expansion, thermal expansion across the grain, thermal conductivity, specific heat
+- wet, MISSING: density, stiffness across the grain, Poisson's ratio, fracture toughness, stretch at breaking, thermal expansion, thermal expansion across the grain, thermal conductivity, specific heat, shrinkage from green to 12% moisture, round the rings, shrinkage from green to 12% moisture, across the rings
 
 ## radiata pine, timber
 
@@ -1301,7 +1383,9 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - dry, thermal expansion: 3.8 millionths per K (3.1 to 4.5); USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy)
 - dry, thermal expansion across the grain: 31.2179 millionths per K (26.9679 to 35.4679); USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy), its formulas for radial and tangential
 - dry, thermal conductivity: 0.1466 W/m K; USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy), its formula at 12% moisture, across the grain
-- dry, specific heat: 1240 J/kg K; ASSUMED: oven dry at 20 degrees, the Wood Handbook's formula in chapter 4, which was not opened at that page: to be checked; damp timber holds more
+- dry, specific heat: 1237 J/kg K; USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy), its formula, oven dry at 20 degrees; seams.cap's damp_heat has it damp
+- dry, shrinkage from green to 12% moisture, round the rings: 5.1 per cent; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
+- dry, shrinkage from green to 12% moisture, across the rings: 3.4 per cent; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - dry, MISSING: stiffness across the grain, Poisson's ratio, stretch at breaking
 - wet, density: 1000 kg/m3; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf, the older wood where it gives two
 - wet, stiffness: 8100 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf, the older wood where it gives two
@@ -1312,7 +1396,7 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - wet, strength in shear: 6.4966 MPa; ASSUMED: by its density: the fit to tested softwoods in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-11a
 - wet, strength in bending: 42 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf, the older wood where it gives two
 - wet, Janka hardness: 2100 N; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf, the older wood where it gives two
-- wet, MISSING: stiffness across the grain, Poisson's ratio, fracture toughness, stretch at breaking, thermal expansion, thermal expansion across the grain, thermal conductivity, specific heat
+- wet, MISSING: stiffness across the grain, Poisson's ratio, fracture toughness, stretch at breaking, thermal expansion, thermal expansion across the grain, thermal conductivity, specific heat, shrinkage from green to 12% moisture, round the rings, shrinkage from green to 12% moisture, across the rings
 
 ## maritime pine, timber
 
@@ -1329,7 +1413,9 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - dry, thermal expansion: 3.8 millionths per K (3.1 to 4.5); USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy)
 - dry, thermal expansion across the grain: 30.35 millionths per K (26.1 to 34.6); USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy), its formulas for radial and tangential
 - dry, thermal conductivity: 0.1401 W/m K; USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy), its formula at 12% moisture, across the grain
-- dry, specific heat: 1240 J/kg K; ASSUMED: oven dry at 20 degrees, the Wood Handbook's formula in chapter 4, which was not opened at that page: to be checked; damp timber holds more
+- dry, specific heat: 1237 J/kg K; USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy), its formula, oven dry at 20 degrees; seams.cap's damp_heat has it damp
+- dry, shrinkage from green to 12% moisture, round the rings: 5 per cent; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
+- dry, shrinkage from green to 12% moisture, across the rings: 3 per cent; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - dry, MISSING: stiffness across the grain, Poisson's ratio, stretch at breaking
 - wet, density: 1000 kg/m3; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - wet, stiffness: 6600 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
@@ -1340,7 +1426,7 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - wet, strength in shear: 6.2717 MPa; ASSUMED: by its density: the fit to tested softwoods in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-11a
 - wet, strength in bending: 36 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - wet, Janka hardness: 1700 N; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
-- wet, MISSING: stiffness across the grain, Poisson's ratio, fracture toughness, stretch at breaking, thermal expansion, thermal expansion across the grain, thermal conductivity, specific heat
+- wet, MISSING: stiffness across the grain, Poisson's ratio, fracture toughness, stretch at breaking, thermal expansion, thermal expansion across the grain, thermal conductivity, specific heat, shrinkage from green to 12% moisture, round the rings, shrinkage from green to 12% moisture, across the rings
 
 ## western red cedar, timber
 
@@ -1357,7 +1443,9 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - dry, thermal expansion: 3.8 millionths per K (3.1 to 4.5); USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy)
 - dry, thermal expansion across the grain: 25.1429 millionths per K (20.8929 to 29.3929); USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy), its formulas for radial and tangential
 - dry, thermal conductivity: 0.101 W/m K; USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy), its formula at 12% moisture, across the grain
-- dry, specific heat: 1240 J/kg K; ASSUMED: oven dry at 20 degrees, the Wood Handbook's formula in chapter 4, which was not opened at that page: to be checked; damp timber holds more
+- dry, specific heat: 1237 J/kg K; USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy), its formula, oven dry at 20 degrees; seams.cap's damp_heat has it damp
+- dry, shrinkage from green to 12% moisture, round the rings: 3 per cent; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
+- dry, shrinkage from green to 12% moisture, across the rings: 1.5 per cent; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - dry, MISSING: stiffness across the grain, Poisson's ratio, stretch at breaking
 - wet, stiffness: 7200 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - wet, strength in tension: 37 MPa; ASSUMED: its strength in bending, which is on the safe side for clear timber along the grain
@@ -1367,7 +1455,7 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - wet, strength in shear: 4.8089 MPa; ASSUMED: by its density: the fit to tested softwoods in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-11a
 - wet, strength in bending: 37 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - wet, Janka hardness: 1200 N; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
-- wet, MISSING: density, stiffness across the grain, Poisson's ratio, fracture toughness, stretch at breaking, thermal expansion, thermal expansion across the grain, thermal conductivity, specific heat
+- wet, MISSING: density, stiffness across the grain, Poisson's ratio, fracture toughness, stretch at breaking, thermal expansion, thermal expansion across the grain, thermal conductivity, specific heat, shrinkage from green to 12% moisture, round the rings, shrinkage from green to 12% moisture, across the rings
 
 ## spruce, pine and fir, timber
 
@@ -1384,7 +1472,9 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - dry, thermal expansion: 3.8 millionths per K (3.1 to 4.5); USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy)
 - dry, thermal expansion across the grain: 26.5893 millionths per K (22.3393 to 30.8393); USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy), its formulas for radial and tangential
 - dry, thermal conductivity: 0.1119 W/m K; USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy), its formula at 12% moisture, across the grain
-- dry, specific heat: 1240 J/kg K; ASSUMED: oven dry at 20 degrees, the Wood Handbook's formula in chapter 4, which was not opened at that page: to be checked; damp timber holds more
+- dry, specific heat: 1237 J/kg K; USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy), its formula, oven dry at 20 degrees; seams.cap's damp_heat has it damp
+- dry, shrinkage from green to 12% moisture, round the rings: 4 per cent (3.5 to 4.5); W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
+- dry, shrinkage from green to 12% moisture, across the rings: 2.5 per cent (2 to 3); W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - dry, MISSING: stiffness across the grain, Poisson's ratio, stretch at breaking
 - wet, stiffness: 6600 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - wet, strength in tension: 34 MPa; ASSUMED: its strength in bending, which is on the safe side for clear timber along the grain
@@ -1394,7 +1484,7 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - wet, strength in shear: 5.2373 MPa; ASSUMED: by its density: the fit to tested softwoods in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-11a
 - wet, strength in bending: 34 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - wet, Janka hardness: 1200 N; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
-- wet, MISSING: density, stiffness across the grain, Poisson's ratio, fracture toughness, stretch at breaking, thermal expansion, thermal expansion across the grain, thermal conductivity, specific heat
+- wet, MISSING: density, stiffness across the grain, Poisson's ratio, fracture toughness, stretch at breaking, thermal expansion, thermal expansion across the grain, thermal conductivity, specific heat, shrinkage from green to 12% moisture, round the rings, shrinkage from green to 12% moisture, across the rings
 
 ## white cypress pine, timber
 
@@ -1411,7 +1501,9 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - dry, thermal expansion: 3.8 millionths per K (3.1 to 4.5); USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy)
 - dry, thermal expansion across the grain: 33.8214 millionths per K (29.5714 to 38.0714); USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy), its formulas for radial and tangential
 - dry, thermal conductivity: 0.1661 W/m K; USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy), its formula at 12% moisture, across the grain
-- dry, specific heat: 1240 J/kg K; ASSUMED: oven dry at 20 degrees, the Wood Handbook's formula in chapter 4, which was not opened at that page: to be checked; damp timber holds more
+- dry, specific heat: 1237 J/kg K; USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy), its formula, oven dry at 20 degrees; seams.cap's damp_heat has it damp
+- dry, shrinkage from green to 12% moisture, round the rings: 2.8 per cent; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
+- dry, shrinkage from green to 12% moisture, across the rings: 2.1 per cent; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - dry, MISSING: stiffness across the grain, Poisson's ratio, stretch at breaking
 - wet, density: 770 kg/m3; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - wet, stiffness: 7700 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
@@ -1422,7 +1514,7 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - wet, strength in shear: 7.1446 MPa; ASSUMED: by its density: the fit to tested softwoods in USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-11a
 - wet, strength in bending: 71 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - wet, Janka hardness: 5600 N; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
-- wet, MISSING: stiffness across the grain, Poisson's ratio, fracture toughness, stretch at breaking, thermal expansion, thermal expansion across the grain, thermal conductivity, specific heat
+- wet, MISSING: stiffness across the grain, Poisson's ratio, fracture toughness, stretch at breaking, thermal expansion, thermal expansion across the grain, thermal conductivity, specific heat, shrinkage from green to 12% moisture, round the rings, shrinkage from green to 12% moisture, across the rings
 
 ## brass, ductile
 
@@ -1432,11 +1524,11 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - dry, strength in tension: 325 MPa; MIT OpenCourseWare 3.91, Mechanical Behavior of Plastics, 2007, table of material properties, https://ocw.mit.edu/courses/3-91-mechanical-behavior-of-plastics-spring-2007/75de4a5cfaba0c00a5a72b25500b1149_props.pdf, 70 copper 30 zinc, annealed
 - dry, yield stress: 75 MPa; MIT OpenCourseWare 3.91, Mechanical Behavior of Plastics, 2007, table of material properties, https://ocw.mit.edu/courses/3-91-mechanical-behavior-of-plastics-spring-2007/75de4a5cfaba0c00a5a72b25500b1149_props.pdf, 70 copper 30 zinc, annealed
 - dry, strength in shear: 187.525 MPa; ASSUMED: 0.577 of the strength in tension, by von Mises's rule for ductile metals
-- dry, indentation hardness: 600 MPa; ASSUMED: three times the mean of its yield stress and its strength: Tabor's rule
+- dry, indentation hardness: 784.532 MPa; ProleanTech, table of hardnesses, https://proleantech.com/?p=261044 (seen in a search extract), Brinell 80
 - dry, fracture toughness: 80 MPa root m; MIT OpenCourseWare 3.91, Mechanical Behavior of Plastics, 2007, table of material properties, https://ocw.mit.edu/courses/3-91-mechanical-behavior-of-plastics-spring-2007/75de4a5cfaba0c00a5a72b25500b1149_props.pdf, 70 copper 30 zinc, annealed
 - dry, stretch at breaking: 0.7 (ratio); MIT OpenCourseWare 3.91, Mechanical Behavior of Plastics, 2007, table of material properties, https://ocw.mit.edu/courses/3-91-mechanical-behavior-of-plastics-spring-2007/75de4a5cfaba0c00a5a72b25500b1149_props.pdf, 70 copper 30 zinc, annealed
 - dry, thermal expansion: 20 millionths per K; MIT OpenCourseWare 3.91, Mechanical Behavior of Plastics, 2007, table of material properties, https://ocw.mit.edu/courses/3-91-mechanical-behavior-of-plastics-spring-2007/75de4a5cfaba0c00a5a72b25500b1149_props.pdf, 70 copper 30 zinc, annealed
-- dry, specific heat: 375 J/kg K; ASSUMED: a round figure in common use; no source was opened: to be checked
+- dry, specific heat: 375 J/kg K; The Engineering ToolBox, specific heats, https://www.engineeringtoolbox.com/specific-heat-capacity-d_391.html and https://www.engineeringtoolbox.com/specific-heat-solids-d_154.html (seen in a search extract)
 - dry, MISSING: strength in compression, strength in bending, thermal conductivity
 
 ## red brass, ductile
@@ -1447,10 +1539,10 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - dry, strength in tension: 241 MPa; Average Mechanical Properties of Typical Engineering Materials, a table kept by the University of California, Davis, https://sokocalo.engr.ucdavis.edu/~jeremic/Classes/ENG104/MofM_material_properties.pdf, C83400
 - dry, yield stress: 70 MPa; Average Mechanical Properties of Typical Engineering Materials, a table kept by the University of California, Davis, https://sokocalo.engr.ucdavis.edu/~jeremic/Classes/ENG104/MofM_material_properties.pdf, C83400
 - dry, strength in shear: 139.057 MPa; ASSUMED: 0.577 of the strength in tension, by von Mises's rule for ductile metals
-- dry, indentation hardness: 466.5 MPa; ASSUMED: three times the mean of its yield stress and its strength: Tabor's rule
+- dry, indentation hardness: 552 MPa; ASSUMED: its yield stress and twice its strength, a fit to six metals that is out by up to a quarter
 - dry, stretch at breaking: 0.35 (ratio); Average Mechanical Properties of Typical Engineering Materials, a table kept by the University of California, Davis, https://sokocalo.engr.ucdavis.edu/~jeremic/Classes/ENG104/MofM_material_properties.pdf, C83400
 - dry, thermal expansion: 18 millionths per K; Average Mechanical Properties of Typical Engineering Materials, a table kept by the University of California, Davis, https://sokocalo.engr.ucdavis.edu/~jeremic/Classes/ENG104/MofM_material_properties.pdf, C83400
-- dry, specific heat: 380 J/kg K; ASSUMED: a round figure in common use; no source was opened: to be checked
+- dry, specific heat: 375 J/kg K; The Engineering ToolBox, specific heats, https://www.engineeringtoolbox.com/specific-heat-capacity-d_391.html and https://www.engineeringtoolbox.com/specific-heat-solids-d_154.html (seen in a search extract), brass
 - dry, MISSING: strength in compression, strength in bending, fracture toughness, thermal conductivity
 
 ## manganese bronze, ductile
@@ -1461,10 +1553,10 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - dry, strength in tension: 655 MPa; Average Mechanical Properties of Typical Engineering Materials, a table kept by the University of California, Davis, https://sokocalo.engr.ucdavis.edu/~jeremic/Classes/ENG104/MofM_material_properties.pdf, C86100
 - dry, yield stress: 345 MPa; Average Mechanical Properties of Typical Engineering Materials, a table kept by the University of California, Davis, https://sokocalo.engr.ucdavis.edu/~jeremic/Classes/ENG104/MofM_material_properties.pdf, C86100
 - dry, strength in shear: 377.935 MPa; ASSUMED: 0.577 of the strength in tension, by von Mises's rule for ductile metals
-- dry, indentation hardness: 1500 MPa; ASSUMED: three times the mean of its yield stress and its strength: Tabor's rule
+- dry, indentation hardness: 1655 MPa; ASSUMED: its yield stress and twice its strength, a fit to six metals that is out by up to a quarter
 - dry, stretch at breaking: 0.2 (ratio); Average Mechanical Properties of Typical Engineering Materials, a table kept by the University of California, Davis, https://sokocalo.engr.ucdavis.edu/~jeremic/Classes/ENG104/MofM_material_properties.pdf, C86100
 - dry, thermal expansion: 17 millionths per K; Average Mechanical Properties of Typical Engineering Materials, a table kept by the University of California, Davis, https://sokocalo.engr.ucdavis.edu/~jeremic/Classes/ENG104/MofM_material_properties.pdf, C86100
-- dry, specific heat: 380 J/kg K; ASSUMED: a round figure in common use; no source was opened: to be checked
+- dry, specific heat: 370 J/kg K; The Engineering ToolBox, specific heats, https://www.engineeringtoolbox.com/specific-heat-capacity-d_391.html and https://www.engineeringtoolbox.com/specific-heat-solids-d_154.html (seen in a search extract), bronze
 - dry, MISSING: strength in compression, strength in bending, fracture toughness, thermal conductivity
 
 ## stainless steel, ductile
@@ -1475,7 +1567,7 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - dry, strength in tension: 517 MPa; Average Mechanical Properties of Typical Engineering Materials, a table kept by the University of California, Davis, https://sokocalo.engr.ucdavis.edu/~jeremic/Classes/ENG104/MofM_material_properties.pdf, 304
 - dry, yield stress: 207 MPa; Average Mechanical Properties of Typical Engineering Materials, a table kept by the University of California, Davis, https://sokocalo.engr.ucdavis.edu/~jeremic/Classes/ENG104/MofM_material_properties.pdf, 304
 - dry, strength in shear: 298.309 MPa; ASSUMED: 0.577 of the strength in tension, by von Mises's rule for ductile metals
-- dry, indentation hardness: 1086 MPa; ASSUMED: three times the mean of its yield stress and its strength: Tabor's rule
+- dry, indentation hardness: 1667.1305 MPa; ProleanTech, table of hardnesses, https://proleantech.com/?p=261044 (seen in a search extract), Brinell 170
 - dry, fracture toughness: 50 MPa root m; MIT OpenCourseWare 3.91, Mechanical Behavior of Plastics, 2007, table of material properties, https://ocw.mit.edu/courses/3-91-mechanical-behavior-of-plastics-spring-2007/75de4a5cfaba0c00a5a72b25500b1149_props.pdf, 304
 - dry, stretch at breaking: 0.4 (ratio); Average Mechanical Properties of Typical Engineering Materials, a table kept by the University of California, Davis, https://sokocalo.engr.ucdavis.edu/~jeremic/Classes/ENG104/MofM_material_properties.pdf, 304
 - dry, thermal expansion: 17 millionths per K; Average Mechanical Properties of Typical Engineering Materials, a table kept by the University of California, Davis, https://sokocalo.engr.ucdavis.edu/~jeremic/Classes/ENG104/MofM_material_properties.pdf, 304
@@ -1490,10 +1582,10 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - dry, strength in tension: 800 MPa; Average Mechanical Properties of Typical Engineering Materials, a table kept by the University of California, Davis, https://sokocalo.engr.ucdavis.edu/~jeremic/Classes/ENG104/MofM_material_properties.pdf, L2
 - dry, yield stress: 703 MPa; Average Mechanical Properties of Typical Engineering Materials, a table kept by the University of California, Davis, https://sokocalo.engr.ucdavis.edu/~jeremic/Classes/ENG104/MofM_material_properties.pdf, L2
 - dry, strength in shear: 461.6 MPa; ASSUMED: 0.577 of the strength in tension, by von Mises's rule for ductile metals
-- dry, indentation hardness: 2254.5 MPa; ASSUMED: three times the mean of its yield stress and its strength: Tabor's rule
+- dry, indentation hardness: 2303 MPa; ASSUMED: its yield stress and twice its strength, a fit to six metals that is out by up to a quarter
 - dry, stretch at breaking: 0.22 (ratio); Average Mechanical Properties of Typical Engineering Materials, a table kept by the University of California, Davis, https://sokocalo.engr.ucdavis.edu/~jeremic/Classes/ENG104/MofM_material_properties.pdf, L2
 - dry, thermal expansion: 12 millionths per K; Average Mechanical Properties of Typical Engineering Materials, a table kept by the University of California, Davis, https://sokocalo.engr.ucdavis.edu/~jeremic/Classes/ENG104/MofM_material_properties.pdf, L2
-- dry, specific heat: 460 J/kg K; ASSUMED: a round figure in common use; no source was opened: to be checked
+- dry, specific heat: 490 J/kg K; The Engineering ToolBox, specific heats, https://www.engineeringtoolbox.com/specific-heat-capacity-d_391.html and https://www.engineeringtoolbox.com/specific-heat-solids-d_154.html (seen in a search extract), ingot iron
 - dry, MISSING: strength in compression, strength in bending, fracture toughness, thermal conductivity
 
 ## high strength steel, ductile
@@ -1504,11 +1596,11 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - dry, strength in tension: 1550 MPa; MIT OpenCourseWare 3.91, Mechanical Behavior of Plastics, 2007, table of material properties, https://ocw.mit.edu/courses/3-91-mechanical-behavior-of-plastics-spring-2007/75de4a5cfaba0c00a5a72b25500b1149_props.pdf, 4340
 - dry, yield stress: 1240 MPa; MIT OpenCourseWare 3.91, Mechanical Behavior of Plastics, 2007, table of material properties, https://ocw.mit.edu/courses/3-91-mechanical-behavior-of-plastics-spring-2007/75de4a5cfaba0c00a5a72b25500b1149_props.pdf, 4340
 - dry, strength in shear: 894.35 MPa; ASSUMED: 0.577 of the strength in tension, by von Mises's rule for ductile metals
-- dry, indentation hardness: 4185 MPa; ASSUMED: three times the mean of its yield stress and its strength: Tabor's rule
+- dry, indentation hardness: 4340 MPa; ASSUMED: its yield stress and twice its strength, a fit to six metals that is out by up to a quarter
 - dry, fracture toughness: 100 MPa root m; MIT OpenCourseWare 3.91, Mechanical Behavior of Plastics, 2007, table of material properties, https://ocw.mit.edu/courses/3-91-mechanical-behavior-of-plastics-spring-2007/75de4a5cfaba0c00a5a72b25500b1149_props.pdf, 4340
 - dry, stretch at breaking: 0.025 (ratio); MIT OpenCourseWare 3.91, Mechanical Behavior of Plastics, 2007, table of material properties, https://ocw.mit.edu/courses/3-91-mechanical-behavior-of-plastics-spring-2007/75de4a5cfaba0c00a5a72b25500b1149_props.pdf, 4340
 - dry, thermal expansion: 14 millionths per K; MIT OpenCourseWare 3.91, Mechanical Behavior of Plastics, 2007, table of material properties, https://ocw.mit.edu/courses/3-91-mechanical-behavior-of-plastics-spring-2007/75de4a5cfaba0c00a5a72b25500b1149_props.pdf, 4340
-- dry, specific heat: 460 J/kg K; ASSUMED: a round figure in common use; no source was opened: to be checked
+- dry, specific heat: 490 J/kg K; The Engineering ToolBox, specific heats, https://www.engineeringtoolbox.com/specific-heat-capacity-d_391.html and https://www.engineeringtoolbox.com/specific-heat-solids-d_154.html (seen in a search extract), ingot iron
 - dry, MISSING: strength in compression, strength in bending, thermal conductivity
 
 ## malleable iron, ductile
@@ -1521,7 +1613,7 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - dry, strength in shear: 159.252 MPa; ASSUMED: 0.577 of the strength in tension, by von Mises's rule for ductile metals
 - dry, stretch at breaking: 0.05 (ratio); Average Mechanical Properties of Typical Engineering Materials, a table kept by the University of California, Davis, https://sokocalo.engr.ucdavis.edu/~jeremic/Classes/ENG104/MofM_material_properties.pdf, ASTM A-197
 - dry, thermal expansion: 12 millionths per K; Average Mechanical Properties of Typical Engineering Materials, a table kept by the University of California, Davis, https://sokocalo.engr.ucdavis.edu/~jeremic/Classes/ENG104/MofM_material_properties.pdf, ASTM A-197
-- dry, specific heat: 460 J/kg K; ASSUMED: a round figure in common use; no source was opened: to be checked
+- dry, specific heat: 460 J/kg K; The Engineering ToolBox, specific heats, https://www.engineeringtoolbox.com/specific-heat-capacity-d_391.html and https://www.engineeringtoolbox.com/specific-heat-solids-d_154.html (seen in a search extract), iron
 - dry, MISSING: yield stress, strength in bending, indentation hardness, fracture toughness, thermal conductivity
 
 ## aluminium 6061, ductile
@@ -1532,10 +1624,10 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - dry, strength in tension: 290 MPa; Average Mechanical Properties of Typical Engineering Materials, a table kept by the University of California, Davis, https://sokocalo.engr.ucdavis.edu/~jeremic/Classes/ENG104/MofM_material_properties.pdf, 6061-T6
 - dry, yield stress: 255 MPa; Average Mechanical Properties of Typical Engineering Materials, a table kept by the University of California, Davis, https://sokocalo.engr.ucdavis.edu/~jeremic/Classes/ENG104/MofM_material_properties.pdf, 6061-T6
 - dry, strength in shear: 186 MPa; Average Mechanical Properties of Typical Engineering Materials, a table kept by the University of California, Davis, https://sokocalo.engr.ucdavis.edu/~jeremic/Classes/ENG104/MofM_material_properties.pdf, 6061-T6
-- dry, indentation hardness: 817.5 MPa; ASSUMED: three times the mean of its yield stress and its strength: Tabor's rule
+- dry, indentation hardness: 931.6317 MPa; ProleanTech, table of hardnesses, https://proleantech.com/?p=261044 (seen in a search extract), Brinell 95
 - dry, stretch at breaking: 0.12 (ratio); Average Mechanical Properties of Typical Engineering Materials, a table kept by the University of California, Davis, https://sokocalo.engr.ucdavis.edu/~jeremic/Classes/ENG104/MofM_material_properties.pdf, 6061-T6
 - dry, thermal expansion: 24 millionths per K; Average Mechanical Properties of Typical Engineering Materials, a table kept by the University of California, Davis, https://sokocalo.engr.ucdavis.edu/~jeremic/Classes/ENG104/MofM_material_properties.pdf, 6061-T6
-- dry, specific heat: 900 J/kg K; ASSUMED: a round figure in common use; no source was opened: to be checked
+- dry, specific heat: 897 J/kg K; The Engineering ToolBox, specific heats, https://www.engineeringtoolbox.com/specific-heat-capacity-d_391.html and https://www.engineeringtoolbox.com/specific-heat-solids-d_154.html (seen in a search extract), aluminium
 - dry, MISSING: strength in compression, strength in bending, fracture toughness, thermal conductivity
 
 ## magnesium alloy, ductile
@@ -1546,10 +1638,10 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - dry, strength in tension: 276 MPa; Average Mechanical Properties of Typical Engineering Materials, a table kept by the University of California, Davis, https://sokocalo.engr.ucdavis.edu/~jeremic/Classes/ENG104/MofM_material_properties.pdf, AM1004-T61
 - dry, yield stress: 152 MPa; Average Mechanical Properties of Typical Engineering Materials, a table kept by the University of California, Davis, https://sokocalo.engr.ucdavis.edu/~jeremic/Classes/ENG104/MofM_material_properties.pdf, AM1004-T61
 - dry, strength in shear: 152 MPa; Average Mechanical Properties of Typical Engineering Materials, a table kept by the University of California, Davis, https://sokocalo.engr.ucdavis.edu/~jeremic/Classes/ENG104/MofM_material_properties.pdf, AM1004-T61
-- dry, indentation hardness: 642 MPa; ASSUMED: three times the mean of its yield stress and its strength: Tabor's rule
+- dry, indentation hardness: 704 MPa; ASSUMED: its yield stress and twice its strength, a fit to six metals that is out by up to a quarter
 - dry, stretch at breaking: 0.01 (ratio); Average Mechanical Properties of Typical Engineering Materials, a table kept by the University of California, Davis, https://sokocalo.engr.ucdavis.edu/~jeremic/Classes/ENG104/MofM_material_properties.pdf, AM1004-T61
 - dry, thermal expansion: 26 millionths per K; Average Mechanical Properties of Typical Engineering Materials, a table kept by the University of California, Davis, https://sokocalo.engr.ucdavis.edu/~jeremic/Classes/ENG104/MofM_material_properties.pdf, AM1004-T61
-- dry, specific heat: 1000 J/kg K; ASSUMED: a round figure in common use; no source was opened: to be checked
+- dry, specific heat: 1010 J/kg K; The Engineering ToolBox, specific heats, https://www.engineeringtoolbox.com/specific-heat-capacity-d_391.html and https://www.engineeringtoolbox.com/specific-heat-solids-d_154.html (seen in a search extract), magnesium alloy
 - dry, MISSING: strength in compression, strength in bending, fracture toughness, thermal conductivity
 
 ## titanium alloy, ductile
@@ -1560,11 +1652,11 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - dry, strength in tension: 1000 MPa; Average Mechanical Properties of Typical Engineering Materials, a table kept by the University of California, Davis, https://sokocalo.engr.ucdavis.edu/~jeremic/Classes/ENG104/MofM_material_properties.pdf, 6Al 4V
 - dry, yield stress: 924 MPa; Average Mechanical Properties of Typical Engineering Materials, a table kept by the University of California, Davis, https://sokocalo.engr.ucdavis.edu/~jeremic/Classes/ENG104/MofM_material_properties.pdf, 6Al 4V
 - dry, strength in shear: 577 MPa; ASSUMED: 0.577 of the strength in tension, by von Mises's rule for ductile metals
-- dry, indentation hardness: 2886 MPa; ASSUMED: three times the mean of its yield stress and its strength: Tabor's rule
+- dry, indentation hardness: 2924 MPa; ASSUMED: its yield stress and twice its strength, a fit to six metals that is out by up to a quarter
 - dry, fracture toughness: 85 MPa root m; MIT OpenCourseWare 3.91, Mechanical Behavior of Plastics, 2007, table of material properties, https://ocw.mit.edu/courses/3-91-mechanical-behavior-of-plastics-spring-2007/75de4a5cfaba0c00a5a72b25500b1149_props.pdf, 6Al 4V
 - dry, stretch at breaking: 0.16 (ratio); Average Mechanical Properties of Typical Engineering Materials, a table kept by the University of California, Davis, https://sokocalo.engr.ucdavis.edu/~jeremic/Classes/ENG104/MofM_material_properties.pdf, 6Al 4V
 - dry, thermal expansion: 9.4 millionths per K; Average Mechanical Properties of Typical Engineering Materials, a table kept by the University of California, Davis, https://sokocalo.engr.ucdavis.edu/~jeremic/Classes/ENG104/MofM_material_properties.pdf, 6Al 4V
-- dry, specific heat: 560 J/kg K; ASSUMED: a round figure in common use; no source was opened: to be checked
+- dry, specific heat: 470 J/kg K; The Engineering ToolBox, specific heats, https://www.engineeringtoolbox.com/specific-heat-capacity-d_391.html and https://www.engineeringtoolbox.com/specific-heat-solids-d_154.html (seen in a search extract), titanium
 - dry, MISSING: strength in compression, strength in bending, thermal conductivity
 
 ## nickel alloy, ductile
@@ -1575,11 +1667,11 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - dry, strength in tension: 1200 MPa; MIT OpenCourseWare 3.91, Mechanical Behavior of Plastics, 2007, table of material properties, https://ocw.mit.edu/courses/3-91-mechanical-behavior-of-plastics-spring-2007/75de4a5cfaba0c00a5a72b25500b1149_props.pdf
 - dry, yield stress: 900 MPa; MIT OpenCourseWare 3.91, Mechanical Behavior of Plastics, 2007, table of material properties, https://ocw.mit.edu/courses/3-91-mechanical-behavior-of-plastics-spring-2007/75de4a5cfaba0c00a5a72b25500b1149_props.pdf
 - dry, strength in shear: 692.4 MPa; ASSUMED: 0.577 of the strength in tension, by von Mises's rule for ductile metals
-- dry, indentation hardness: 3150 MPa; ASSUMED: three times the mean of its yield stress and its strength: Tabor's rule
+- dry, indentation hardness: 3300 MPa; ASSUMED: its yield stress and twice its strength, a fit to six metals that is out by up to a quarter
 - dry, fracture toughness: 93 MPa root m; MIT OpenCourseWare 3.91, Mechanical Behavior of Plastics, 2007, table of material properties, https://ocw.mit.edu/courses/3-91-mechanical-behavior-of-plastics-spring-2007/75de4a5cfaba0c00a5a72b25500b1149_props.pdf
 - dry, stretch at breaking: 0.3 (ratio); MIT OpenCourseWare 3.91, Mechanical Behavior of Plastics, 2007, table of material properties, https://ocw.mit.edu/courses/3-91-mechanical-behavior-of-plastics-spring-2007/75de4a5cfaba0c00a5a72b25500b1149_props.pdf
 - dry, thermal expansion: 13 millionths per K; MIT OpenCourseWare 3.91, Mechanical Behavior of Plastics, 2007, table of material properties, https://ocw.mit.edu/courses/3-91-mechanical-behavior-of-plastics-spring-2007/75de4a5cfaba0c00a5a72b25500b1149_props.pdf
-- dry, specific heat: 440 J/kg K; ASSUMED: a round figure in common use; no source was opened: to be checked
+- dry, specific heat: 461 J/kg K; The Engineering ToolBox, specific heats, https://www.engineeringtoolbox.com/specific-heat-capacity-d_391.html and https://www.engineeringtoolbox.com/specific-heat-solids-d_154.html (seen in a search extract), nickel
 - dry, MISSING: strength in compression, strength in bending, thermal conductivity
 
 ## nylon, ductile
@@ -1589,7 +1681,7 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - dry, Poisson's ratio: 0.42 (ratio); MIT OpenCourseWare 3.91, Mechanical Behavior of Plastics, 2007, table of material properties, https://ocw.mit.edu/courses/3-91-mechanical-behavior-of-plastics-spring-2007/75de4a5cfaba0c00a5a72b25500b1149_props.pdf
 - dry, strength in tension: 55 MPa; MIT OpenCourseWare 3.91, Mechanical Behavior of Plastics, 2007, table of material properties, https://ocw.mit.edu/courses/3-91-mechanical-behavior-of-plastics-spring-2007/75de4a5cfaba0c00a5a72b25500b1149_props.pdf
 - dry, yield stress: 40 MPa; MIT OpenCourseWare 3.91, Mechanical Behavior of Plastics, 2007, table of material properties, https://ocw.mit.edu/courses/3-91-mechanical-behavior-of-plastics-spring-2007/75de4a5cfaba0c00a5a72b25500b1149_props.pdf
-- dry, indentation hardness: 142.5 MPa; ASSUMED: three times the mean of its yield stress and its strength: Tabor's rule
+- dry, indentation hardness: 150 MPa; ASSUMED: its yield stress and twice its strength, a fit to six metals that is out by up to a quarter
 - dry, fracture toughness: 3 MPa root m; MIT OpenCourseWare 3.91, Mechanical Behavior of Plastics, 2007, table of material properties, https://ocw.mit.edu/courses/3-91-mechanical-behavior-of-plastics-spring-2007/75de4a5cfaba0c00a5a72b25500b1149_props.pdf
 - dry, stretch at breaking: 0.05 (ratio); MIT OpenCourseWare 3.91, Mechanical Behavior of Plastics, 2007, table of material properties, https://ocw.mit.edu/courses/3-91-mechanical-behavior-of-plastics-spring-2007/75de4a5cfaba0c00a5a72b25500b1149_props.pdf
 - dry, thermal expansion: 103 millionths per K; MIT OpenCourseWare 3.91, Mechanical Behavior of Plastics, 2007, table of material properties, https://ocw.mit.edu/courses/3-91-mechanical-behavior-of-plastics-spring-2007/75de4a5cfaba0c00a5a72b25500b1149_props.pdf
@@ -1602,7 +1694,7 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - dry, Poisson's ratio: 0.42 (ratio); MIT OpenCourseWare 3.91, Mechanical Behavior of Plastics, 2007, table of material properties, https://ocw.mit.edu/courses/3-91-mechanical-behavior-of-plastics-spring-2007/75de4a5cfaba0c00a5a72b25500b1149_props.pdf
 - dry, strength in tension: 33 MPa; MIT OpenCourseWare 3.91, Mechanical Behavior of Plastics, 2007, table of material properties, https://ocw.mit.edu/courses/3-91-mechanical-behavior-of-plastics-spring-2007/75de4a5cfaba0c00a5a72b25500b1149_props.pdf
 - dry, yield stress: 25 MPa; MIT OpenCourseWare 3.91, Mechanical Behavior of Plastics, 2007, table of material properties, https://ocw.mit.edu/courses/3-91-mechanical-behavior-of-plastics-spring-2007/75de4a5cfaba0c00a5a72b25500b1149_props.pdf
-- dry, indentation hardness: 87 MPa; ASSUMED: three times the mean of its yield stress and its strength: Tabor's rule
+- dry, indentation hardness: 91 MPa; ASSUMED: its yield stress and twice its strength, a fit to six metals that is out by up to a quarter
 - dry, fracture toughness: 3.5 MPa root m; MIT OpenCourseWare 3.91, Mechanical Behavior of Plastics, 2007, table of material properties, https://ocw.mit.edu/courses/3-91-mechanical-behavior-of-plastics-spring-2007/75de4a5cfaba0c00a5a72b25500b1149_props.pdf
 - dry, stretch at breaking: 0.9 (ratio); MIT OpenCourseWare 3.91, Mechanical Behavior of Plastics, 2007, table of material properties, https://ocw.mit.edu/courses/3-91-mechanical-behavior-of-plastics-spring-2007/75de4a5cfaba0c00a5a72b25500b1149_props.pdf
 - dry, thermal expansion: 225 millionths per K; MIT OpenCourseWare 3.91, Mechanical Behavior of Plastics, 2007, table of material properties, https://ocw.mit.edu/courses/3-91-mechanical-behavior-of-plastics-spring-2007/75de4a5cfaba0c00a5a72b25500b1149_props.pdf
@@ -1615,7 +1707,7 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - dry, Poisson's ratio: 0.42 (ratio); MIT OpenCourseWare 3.91, Mechanical Behavior of Plastics, 2007, table of material properties, https://ocw.mit.edu/courses/3-91-mechanical-behavior-of-plastics-spring-2007/75de4a5cfaba0c00a5a72b25500b1149_props.pdf
 - dry, strength in tension: 45 MPa; MIT OpenCourseWare 3.91, Mechanical Behavior of Plastics, 2007, table of material properties, https://ocw.mit.edu/courses/3-91-mechanical-behavior-of-plastics-spring-2007/75de4a5cfaba0c00a5a72b25500b1149_props.pdf
 - dry, yield stress: 35 MPa; MIT OpenCourseWare 3.91, Mechanical Behavior of Plastics, 2007, table of material properties, https://ocw.mit.edu/courses/3-91-mechanical-behavior-of-plastics-spring-2007/75de4a5cfaba0c00a5a72b25500b1149_props.pdf
-- dry, indentation hardness: 120 MPa; ASSUMED: three times the mean of its yield stress and its strength: Tabor's rule
+- dry, indentation hardness: 125 MPa; ASSUMED: its yield stress and twice its strength, a fit to six metals that is out by up to a quarter
 - dry, fracture toughness: 3 MPa root m; MIT OpenCourseWare 3.91, Mechanical Behavior of Plastics, 2007, table of material properties, https://ocw.mit.edu/courses/3-91-mechanical-behavior-of-plastics-spring-2007/75de4a5cfaba0c00a5a72b25500b1149_props.pdf
 - dry, stretch at breaking: 0.9 (ratio); MIT OpenCourseWare 3.91, Mechanical Behavior of Plastics, 2007, table of material properties, https://ocw.mit.edu/courses/3-91-mechanical-behavior-of-plastics-spring-2007/75de4a5cfaba0c00a5a72b25500b1149_props.pdf
 - dry, thermal expansion: 85 millionths per K; MIT OpenCourseWare 3.91, Mechanical Behavior of Plastics, 2007, table of material properties, https://ocw.mit.edu/courses/3-91-mechanical-behavior-of-plastics-spring-2007/75de4a5cfaba0c00a5a72b25500b1149_props.pdf
@@ -1628,7 +1720,7 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - dry, Poisson's ratio: 0.42 (ratio); MIT OpenCourseWare 3.91, Mechanical Behavior of Plastics, 2007, table of material properties, https://ocw.mit.edu/courses/3-91-mechanical-behavior-of-plastics-spring-2007/75de4a5cfaba0c00a5a72b25500b1149_props.pdf
 - dry, strength in tension: 77 MPa; MIT OpenCourseWare 3.91, Mechanical Behavior of Plastics, 2007, table of material properties, https://ocw.mit.edu/courses/3-91-mechanical-behavior-of-plastics-spring-2007/75de4a5cfaba0c00a5a72b25500b1149_props.pdf
 - dry, yield stress: 70 MPa; MIT OpenCourseWare 3.91, Mechanical Behavior of Plastics, 2007, table of material properties, https://ocw.mit.edu/courses/3-91-mechanical-behavior-of-plastics-spring-2007/75de4a5cfaba0c00a5a72b25500b1149_props.pdf
-- dry, indentation hardness: 220.5 MPa; ASSUMED: three times the mean of its yield stress and its strength: Tabor's rule
+- dry, indentation hardness: 224 MPa; ASSUMED: its yield stress and twice its strength, a fit to six metals that is out by up to a quarter
 - dry, fracture toughness: 2.6 MPa root m; MIT OpenCourseWare 3.91, Mechanical Behavior of Plastics, 2007, table of material properties, https://ocw.mit.edu/courses/3-91-mechanical-behavior-of-plastics-spring-2007/75de4a5cfaba0c00a5a72b25500b1149_props.pdf
 - dry, stretch at breaking: 0.6 (ratio); MIT OpenCourseWare 3.91, Mechanical Behavior of Plastics, 2007, table of material properties, https://ocw.mit.edu/courses/3-91-mechanical-behavior-of-plastics-spring-2007/75de4a5cfaba0c00a5a72b25500b1149_props.pdf
 - dry, thermal expansion: 70 millionths per K; MIT OpenCourseWare 3.91, Mechanical Behavior of Plastics, 2007, table of material properties, https://ocw.mit.edu/courses/3-91-mechanical-behavior-of-plastics-spring-2007/75de4a5cfaba0c00a5a72b25500b1149_props.pdf
@@ -1641,7 +1733,7 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - dry, Poisson's ratio: 0.42 (ratio); MIT OpenCourseWare 3.91, Mechanical Behavior of Plastics, 2007, table of material properties, https://ocw.mit.edu/courses/3-91-mechanical-behavior-of-plastics-spring-2007/75de4a5cfaba0c00a5a72b25500b1149_props.pdf
 - dry, strength in tension: 60 MPa; MIT OpenCourseWare 3.91, Mechanical Behavior of Plastics, 2007, table of material properties, https://ocw.mit.edu/courses/3-91-mechanical-behavior-of-plastics-spring-2007/75de4a5cfaba0c00a5a72b25500b1149_props.pdf
 - dry, yield stress: 53 MPa; MIT OpenCourseWare 3.91, Mechanical Behavior of Plastics, 2007, table of material properties, https://ocw.mit.edu/courses/3-91-mechanical-behavior-of-plastics-spring-2007/75de4a5cfaba0c00a5a72b25500b1149_props.pdf
-- dry, indentation hardness: 169.5 MPa; ASSUMED: three times the mean of its yield stress and its strength: Tabor's rule
+- dry, indentation hardness: 173 MPa; ASSUMED: its yield stress and twice its strength, a fit to six metals that is out by up to a quarter
 - dry, fracture toughness: 0.54 MPa root m; MIT OpenCourseWare 3.91, Mechanical Behavior of Plastics, 2007, table of material properties, https://ocw.mit.edu/courses/3-91-mechanical-behavior-of-plastics-spring-2007/75de4a5cfaba0c00a5a72b25500b1149_props.pdf
 - dry, stretch at breaking: 0.5 (ratio); MIT OpenCourseWare 3.91, Mechanical Behavior of Plastics, 2007, table of material properties, https://ocw.mit.edu/courses/3-91-mechanical-behavior-of-plastics-spring-2007/75de4a5cfaba0c00a5a72b25500b1149_props.pdf
 - dry, thermal expansion: 75 millionths per K; MIT OpenCourseWare 3.91, Mechanical Behavior of Plastics, 2007, table of material properties, https://ocw.mit.edu/courses/3-91-mechanical-behavior-of-plastics-spring-2007/75de4a5cfaba0c00a5a72b25500b1149_props.pdf
@@ -1725,7 +1817,7 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - dry, strength in tension: 7.5 MPa (5 to 10); TU Bergakademie Freiberg, Useful Numbers for Geotechnical Engineers, 2022, https://tu-freiberg.de/sites/default/files/2023-11/56%20Useful%20Numbers%20for%20Geotechnical%20Engineers%206.pdf, marble
 - dry, strength in compression: 47.5 MPa (35 to 60); TU Bergakademie Freiberg, Useful Numbers for Geotechnical Engineers, 2022, https://tu-freiberg.de/sites/default/files/2023-11/56%20Useful%20Numbers%20for%20Geotechnical%20Engineers%206.pdf, marble
 - dry, fracture toughness: 2 MPa root m (1.5 to 2.5); TU Bergakademie Freiberg, Useful Numbers for Geotechnical Engineers, 2022, https://tu-freiberg.de/sites/default/files/2023-11/56%20Useful%20Numbers%20for%20Geotechnical%20Engineers%206.pdf, marble
-- dry, specific heat: 880 J/kg K; ASSUMED: a round figure in common use; no source was opened: to be checked
+- dry, specific heat: 880 J/kg K; The Engineering ToolBox, specific heats, https://www.engineeringtoolbox.com/specific-heat-capacity-d_391.html and https://www.engineeringtoolbox.com/specific-heat-solids-d_154.html (seen in a search extract)
 - dry, MISSING: strength in shear, strength in bending, indentation hardness, stretch at breaking, thermal expansion, thermal conductivity
 
 ## gneiss, brittle
@@ -1763,13 +1855,89 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - dry, density: 2490 kg/m3; ASAA Natural Stone Design Manual, section 8-51, Lara bluestone, 2012, https://asaa.com.au/files/wp-content/uploads/2012/12/lara-bluestone-victorian-bluestone.pdf (seen in a search extract)
 - dry, strength in compression: 100 MPa; ASSUMED: the least the City of Melbourne accepts of its paving, whatever its quarry, https://www.melbourne.vic.gov.au/media-files/2026-05/technical-specification-bluestone-granite-materials.pdf
 - dry, strength in bending: 14.5 MPa; ASAA Natural Stone Design Manual, section 8-51, Lara bluestone, 2012, https://asaa.com.au/files/wp-content/uploads/2012/12/lara-bluestone-victorian-bluestone.pdf (seen in a search extract)
-- dry, specific heat: 840 J/kg K; ASSUMED: a round figure in common use; no source was opened: to be checked
+- dry, specific heat: 840 J/kg K; The Engineering ToolBox, specific heats, https://www.engineeringtoolbox.com/specific-heat-capacity-d_391.html and https://www.engineeringtoolbox.com/specific-heat-solids-d_154.html (seen in a search extract), lava
 - dry, MISSING: stiffness, Poisson's ratio, strength in tension, strength in shear, indentation hardness, fracture toughness, stretch at breaking, thermal expansion, thermal conductivity
 - wet, density: 2490 kg/m3; ASAA Natural Stone Design Manual, section 8-51, Lara bluestone, 2012, https://asaa.com.au/files/wp-content/uploads/2012/12/lara-bluestone-victorian-bluestone.pdf (seen in a search extract)
 - wet, strength in compression: 100 MPa; ASSUMED: the least the City of Melbourne accepts of its paving, whatever its quarry, https://www.melbourne.vic.gov.au/media-files/2026-05/technical-specification-bluestone-granite-materials.pdf
 - wet, strength in bending: 14 MPa; ASAA Natural Stone Design Manual, section 8-51, Lara bluestone, 2012, https://asaa.com.au/files/wp-content/uploads/2012/12/lara-bluestone-victorian-bluestone.pdf (seen in a search extract)
-- wet, specific heat: 840 J/kg K; ASSUMED: a round figure in common use; no source was opened: to be checked
+- wet, specific heat: 840 J/kg K; The Engineering ToolBox, specific heats, https://www.engineeringtoolbox.com/specific-heat-capacity-d_391.html and https://www.engineeringtoolbox.com/specific-heat-solids-d_154.html (seen in a search extract), lava
 - wet, MISSING: stiffness, Poisson's ratio, strength in tension, strength in shear, indentation hardness, fracture toughness, stretch at breaking, thermal expansion, thermal conductivity
+
+## old brick, brittle
+
+- dry, density: 1650 kg/m3 (1500 to 1800); Ancient Clay Bricks: Manufacture and Properties, 2009, https://www.researchgate.net/publication/258419313 (seen in a search extract)
+- dry, strength in compression: 15.75 MPa (1.5 to 30); Ancient Clay Bricks: Manufacture and Properties, 2009, https://www.researchgate.net/publication/258419313 (seen in a search extract), mostly
+- dry, specific heat: 840 J/kg K; The Engineering ToolBox, specific heats, https://www.engineeringtoolbox.com/specific-heat-capacity-d_391.html and https://www.engineeringtoolbox.com/specific-heat-solids-d_154.html (seen in a search extract), brick
+- dry, MISSING: stiffness, Poisson's ratio, strength in tension, strength in shear, strength in bending, indentation hardness, fracture toughness, stretch at breaking, thermal expansion, thermal conductivity
+
+## brickwork in cement and lime, brittle
+
+- dry, density: 1602 kg/m3 (1586 to 1618); Licciardello and Esposito, Delft, 2019, tests of solid clay brick in cement and lime mortar, https://pure.tudelft.nl/ws/portalfiles/portal/82935388/CM1B04_WPC_2.3_2019_10_07_Material_Properties_Replicated_Solid_Clay_Brick_Masonry_PURE.pdf
+- dry, stiffness: 3335 MPa (3005 to 3665); Licciardello and Esposito, Delft, 2019, tests of solid clay brick in cement and lime mortar, https://pure.tudelft.nl/ws/portalfiles/portal/82935388/CM1B04_WPC_2.3_2019_10_07_Material_Properties_Replicated_Solid_Clay_Brick_Masonry_PURE.pdf, to a third of its strength
+- dry, Poisson's ratio: 0.155 (ratio) (0.14 to 0.17); Licciardello and Esposito, Delft, 2019, tests of solid clay brick in cement and lime mortar, https://pure.tudelft.nl/ws/portalfiles/portal/82935388/CM1B04_WPC_2.3_2019_10_07_Material_Properties_Replicated_Solid_Clay_Brick_Masonry_PURE.pdf
+- dry, strength in tension: 0.11 MPa (0.1 to 0.12); Licciardello and Esposito, Delft, 2019, tests of solid clay brick in cement and lime mortar, https://pure.tudelft.nl/ws/portalfiles/portal/82935388/CM1B04_WPC_2.3_2019_10_07_Material_Properties_Replicated_Solid_Clay_Brick_Masonry_PURE.pdf, the bond, wrenched
+- dry, strength in compression: 11.87 MPa (11.45 to 12.29); Licciardello and Esposito, Delft, 2019, tests of solid clay brick in cement and lime mortar, https://pure.tudelft.nl/ws/portalfiles/portal/82935388/CM1B04_WPC_2.3_2019_10_07_Material_Properties_Replicated_Solid_Clay_Brick_Masonry_PURE.pdf
+- dry, strength in shear: 0.15 MPa (0.14 to 0.16); Licciardello and Esposito, Delft, 2019, tests of solid clay brick in cement and lime mortar, https://pure.tudelft.nl/ws/portalfiles/portal/82935388/CM1B04_WPC_2.3_2019_10_07_Material_Properties_Replicated_Solid_Clay_Brick_Masonry_PURE.pdf, with no weight on it
+- dry, specific heat: 840 J/kg K; The Engineering ToolBox, specific heats, https://www.engineeringtoolbox.com/specific-heat-capacity-d_391.html and https://www.engineeringtoolbox.com/specific-heat-solids-d_154.html (seen in a search extract), brick
+- dry, MISSING: strength in bending, indentation hardness, fracture toughness, stretch at breaking, thermal expansion, thermal conductivity
+
+## roofing steel, ductile
+
+- dry, density: 7850 kg/m3; Civils.ai, steel to EN 1993-1-1, https://civils.ai/blog/steel-design-property-tables/ (seen in a search extract)
+- dry, stiffness: 210000 MPa; Addis, table 1, properties of the principal alloys of iron, https://www.scribd.com/document/688997969/AddisD2 (seen in a search extract)
+- dry, Poisson's ratio: 0.3 (ratio); Eurocode Applied, steel to EN 1993-1-1 sections 3.2.1 and 3.2.6, https://cdn.eurocodeapplied.com/design/en1993/steel-design-properties (seen in a search extract)
+- dry, yield stress: 550 MPa; Stramit corrugated roofing, G550 steel to AS 1397, https://www.stramit.com.au/products/roofing-and-wall-cladding/stramit-corrugated-roof-and-wall-cladding/ (seen in a search extract), the least allowed
+- dry, thermal expansion: 12 millionths per K; Eurocode Applied, steel to EN 1993-1-1 sections 3.2.1 and 3.2.6, https://cdn.eurocodeapplied.com/design/en1993/steel-design-properties (seen in a search extract)
+- dry, specific heat: 490 J/kg K; The Engineering ToolBox, specific heats, https://www.engineeringtoolbox.com/specific-heat-capacity-d_391.html and https://www.engineeringtoolbox.com/specific-heat-solids-d_154.html (seen in a search extract), ingot iron
+- dry, MISSING: strength in tension, strength in compression, strength in shear, strength in bending, indentation hardness, fracture toughness, stretch at breaking, thermal conductivity
+
+## flax fibre, fibre
+
+- dry, density: 1470 kg/m3 (1400 to 1540); table 7 of a review of plant fibres, 2021, https://pmc.ncbi.nlm.nih.gov/articles/PMC8122714/table/polymers-13-01369-t007, flax
+- dry, stiffness: 49000 MPa (18000 to 80000); table 7 of a review of plant fibres, 2021, https://pmc.ncbi.nlm.nih.gov/articles/PMC8122714/table/polymers-13-01369-t007, flax
+- dry, strength in tension: 794 MPa (88 to 1500); table 7 of a review of plant fibres, 2021, https://pmc.ncbi.nlm.nih.gov/articles/PMC8122714/table/polymers-13-01369-t007, flax
+- dry, stretch at breaking: 0.022 (ratio) (0.012 to 0.032); table 7 of a review of plant fibres, 2021, https://pmc.ncbi.nlm.nih.gov/articles/PMC8122714/table/polymers-13-01369-t007, flax
+- dry, MISSING: Poisson's ratio, strength in shear, indentation hardness, fracture toughness, thermal expansion, thermal conductivity, specific heat
+
+## hemp fibre, fibre
+
+- dry, density: 1485 kg/m3 (1470 to 1500); table 7 of a review of plant fibres, 2021, https://pmc.ncbi.nlm.nih.gov/articles/PMC8122714/table/polymers-13-01369-t007, hemp
+- dry, stiffness: 39950 MPa (9900 to 70000); table 7 of a review of plant fibres, 2021, https://pmc.ncbi.nlm.nih.gov/articles/PMC8122714/table/polymers-13-01369-t007, hemp
+- dry, strength in tension: 620 MPa (550 to 690); table 7 of a review of plant fibres, 2021, https://pmc.ncbi.nlm.nih.gov/articles/PMC8122714/table/polymers-13-01369-t007, hemp
+- dry, stretch at breaking: 0.0315 (ratio) (0.016 to 0.047); table 7 of a review of plant fibres, 2021, https://pmc.ncbi.nlm.nih.gov/articles/PMC8122714/table/polymers-13-01369-t007, hemp
+- dry, MISSING: Poisson's ratio, strength in shear, indentation hardness, fracture toughness, thermal expansion, thermal conductivity, specific heat
+
+## cotton fibre, fibre
+
+- dry, density: 1550 kg/m3 (1500 to 1600); table 7 of a review of plant fibres, 2021, https://pmc.ncbi.nlm.nih.gov/articles/PMC8122714/table/polymers-13-01369-t007, cotton
+- dry, stiffness: 6850 MPa (1100 to 12600); table 7 of a review of plant fibres, 2021, https://pmc.ncbi.nlm.nih.gov/articles/PMC8122714/table/polymers-13-01369-t007, cotton
+- dry, strength in tension: 543.5 MPa (287 to 800); table 7 of a review of plant fibres, 2021, https://pmc.ncbi.nlm.nih.gov/articles/PMC8122714/table/polymers-13-01369-t007, cotton
+- dry, stretch at breaking: 0.065 (ratio) (0.03 to 0.1); table 7 of a review of plant fibres, 2021, https://pmc.ncbi.nlm.nih.gov/articles/PMC8122714/table/polymers-13-01369-t007, cotton
+- dry, MISSING: Poisson's ratio, strength in shear, indentation hardness, fracture toughness, thermal expansion, thermal conductivity, specific heat
+
+## manila fibre, fibre
+
+- dry, density: 1500 kg/m3; table 7 of a review of plant fibres, 2021, https://pmc.ncbi.nlm.nih.gov/articles/PMC8122714/table/polymers-13-01369-t007, abaca
+- dry, stiffness: 21550 MPa (12000 to 31100); table 7 of a review of plant fibres, 2021, https://pmc.ncbi.nlm.nih.gov/articles/PMC8122714/table/polymers-13-01369-t007, abaca
+- dry, strength in tension: 690 MPa (400 to 980); table 7 of a review of plant fibres, 2021, https://pmc.ncbi.nlm.nih.gov/articles/PMC8122714/table/polymers-13-01369-t007, abaca
+- dry, stretch at breaking: 0.0645 (ratio) (0.029 to 0.1); table 7 of a review of plant fibres, 2021, https://pmc.ncbi.nlm.nih.gov/articles/PMC8122714/table/polymers-13-01369-t007, abaca
+- dry, MISSING: Poisson's ratio, strength in shear, indentation hardness, fracture toughness, thermal expansion, thermal conductivity, specific heat
+
+## jute fibre, fibre
+
+- dry, density: 1400 kg/m3 (1300 to 1500); table 7 of a review of plant fibres, 2021, https://pmc.ncbi.nlm.nih.gov/articles/PMC8122714/table/polymers-13-01369-t007, jute
+- dry, stiffness: 32500 MPa (10000 to 55000); table 7 of a review of plant fibres, 2021, https://pmc.ncbi.nlm.nih.gov/articles/PMC8122714/table/polymers-13-01369-t007, jute
+- dry, strength in tension: 500 MPa (200 to 800); table 7 of a review of plant fibres, 2021, https://pmc.ncbi.nlm.nih.gov/articles/PMC8122714/table/polymers-13-01369-t007, jute
+- dry, stretch at breaking: 0.015 (ratio) (0.012 to 0.018); table 7 of a review of plant fibres, 2021, https://pmc.ncbi.nlm.nih.gov/articles/PMC8122714/table/polymers-13-01369-t007, jute
+- dry, MISSING: Poisson's ratio, strength in shear, indentation hardness, fracture toughness, thermal expansion, thermal conductivity, specific heat
+
+## bamboo fibre, fibre
+
+- dry, density: 850 kg/m3 (600 to 1100); table 7 of a review of plant fibres, 2021, https://pmc.ncbi.nlm.nih.gov/articles/PMC8122714/table/polymers-13-01369-t007, bamboo
+- dry, stiffness: 23500 MPa (11000 to 36000); table 7 of a review of plant fibres, 2021, https://pmc.ncbi.nlm.nih.gov/articles/PMC8122714/table/polymers-13-01369-t007, bamboo
+- dry, strength in tension: 290.5 MPa (140 to 441); table 7 of a review of plant fibres, 2021, https://pmc.ncbi.nlm.nih.gov/articles/PMC8122714/table/polymers-13-01369-t007, bamboo
+- dry, stretch at breaking: 0.0465 (ratio) (0.013 to 0.08); table 7 of a review of plant fibres, 2021, https://pmc.ncbi.nlm.nih.gov/articles/PMC8122714/table/polymers-13-01369-t007, bamboo
+- dry, MISSING: Poisson's ratio, strength in shear, indentation hardness, fracture toughness, thermal expansion, thermal conductivity, specific heat
 
 ## low strength concrete, brittle
 
@@ -1797,7 +1965,8 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 
 - dry, density: 797 kg/m3 (780 to 814); Marlow Ropes, 3 strand nylon, 2024, https://shop.marlowropes.com/content/files/datasheets/defence/datasheets%20with%20iso%2014001/3%20strand%20nylon%20ma%20da%202024.pdf (seen in a search extract), 6 and 20 mm, on the circle round it
 - dry, strength in tension: 259.75 MPa (259.2 to 260.3); Marlow Ropes, 3 strand nylon, 2024, https://shop.marlowropes.com/content/files/datasheets/defence/datasheets%20with%20iso%2014001/3%20strand%20nylon%20ma%20da%202024.pdf (seen in a search extract), 6 and 20 mm, on the circle round it
-- dry, MISSING: stiffness, Poisson's ratio, strength in shear, indentation hardness, fracture toughness, stretch at breaking, thermal expansion, thermal conductivity, specific heat
+- dry, stretch at breaking: 0.527 (ratio) (0.513 to 0.537); Newman and Wheeler, Impact strength of nylon and of sisal ropes, National Bureau of Standards RP1679, 1945, https://nvlpubs.nist.gov/nistpubs/jres/35/jresv35n5p417_A1b.pdf, rope of 1945
+- dry, MISSING: stiffness, Poisson's ratio, strength in shear, indentation hardness, fracture toughness, thermal expansion, thermal conductivity, specific heat
 - wet, strength in tension: 207.8 MPa; ASSUMED: a fifth less than dry, the most the New South Wales rigging guide says it can lose, https://www.nsw.gov.au/employment/dogging-and-rigging/guide/part-1-general-rigging-principles/lifting-equipment/fibre-rope-and-slings/construction-fibre-rope
 - wet, MISSING: density, stiffness, Poisson's ratio, strength in shear, indentation hardness, fracture toughness, stretch at breaking, thermal expansion, thermal conductivity, specific heat
 
@@ -1807,6 +1976,12 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - dry, strength in tension: 196.35 MPa (194.1 to 198.6); Marlow Ropes, 3 strand polyester, 2024, https://shop.marlowropes.com/content/files/datasheets/defence/datasheets%20with%20iso%2014001/3%20strand%20polyester%20ma%20da%202024.pdf (seen in a search extract), 6, 10 and 18 mm, on the circle round it
 - dry, stretch at breaking: 0.147 (ratio); ASSUMED: what the same maker gives for its pre-stretched polyester: this will stretch more
 - dry, MISSING: stiffness, Poisson's ratio, strength in shear, indentation hardness, fracture toughness, thermal expansion, thermal conductivity, specific heat
+
+## sisal rope, fibre
+
+- dry, strength in tension: 81.9 MPa (69.4 to 89.6); Newman and Wheeler, Impact strength of nylon and of sisal ropes, National Bureau of Standards RP1679, 1945, https://nvlpubs.nist.gov/nistpubs/jres/35/jresv35n5p417_A1b.pdf, on the circle round it
+- dry, stretch at breaking: 0.181 (ratio) (0.159 to 0.181); Newman and Wheeler, Impact strength of nylon and of sisal ropes, National Bureau of Standards RP1679, 1945, https://nvlpubs.nist.gov/nistpubs/jres/35/jresv35n5p417_A1b.pdf
+- dry, MISSING: density, stiffness, Poisson's ratio, strength in shear, indentation hardness, fracture toughness, thermal expansion, thermal conductivity, specific heat
 
 ## wire rope, fibre
 

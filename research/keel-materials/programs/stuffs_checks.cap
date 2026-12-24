@@ -15,10 +15,10 @@ int main(){
     for(int i=0;i<l.len();i+=1){Stuff m=l[i];string n=m.name();
         if(m.fails()==WOODY){int both=0;bool better=true;List<int> asks_=new List<int>();asks_.push(BENDING);asks_.push(STIFFNESS);asks_.push(CRUSH);asks_.push(JANKA);for(int k=0;k<4;k+=1){int dry_=of_(m,DRY,asks_[k]);int green_=of_(m,WET,asks_[k]);if(dry_>=0&&green_>=0){both+=1;if(dry_<=green_){better=false;}}}if(both>0){t.that(better,n+$" is stronger, stiffer and harder dry than green, in all {both} figures given for both");}
             t.that(of_(m,WET,CRUSH_ACROSS)<of_(m,WET,CRUSH),n+" is weaker across the grain than along it");}
-        if(m.fails()==DUCTILE){t.that(of_(m,DRY,YIELD)<of_(m,DRY,PULL),n+" yields before it breaks");}
+        if(m.fails()==DUCTILE&&of_(m,DRY,PULL)>=0){t.that(of_(m,DRY,YIELD)<of_(m,DRY,PULL),n+" yields before it breaks");}
         if(m.fails()==BRITTLE&&of_(m,DRY,PULL)>=0&&of_(m,DRY,CRUSH)>=0){t.that(of_(m,DRY,PULL)<of_(m,DRY,CRUSH),n+" is weaker pulled than pressed");}
         if(m.fails()==LOOSELY&&m.has(LOOSE)&&of_(m,PACKED,FRICTION_ANGLE)>=0){t.that(of_(m,PACKED,DENSITY)>of_(m,LOOSE,DENSITY)&&of_(m,PACKED,FRICTION_ANGLE)>=of_(m,LOOSE,FRICTION_ANGLE),n+" is denser and holds better packed than loose");}}
-    int twice=0;for(int i=0;i<l.len();i+=1){for(int k=0;k<i;k+=1){if(l[i].name()==l[k].name()){twice+=1;}}}t.that(l.len()==104&&twice==0,$"{l.len()} materials, no two of one name");
+    int twice=0;for(int i=0;i<l.len();i+=1){for(int k=0;k<i;k+=1){if(l[i].name()==l[k].name()){twice+=1;}}}t.that(l.len()==116&&twice==0,$"{l.len()} materials, no two of one name");
     // The fits to density that stand in for shear and for strength across the grain, against the timbers for which those are published.
     Stuff wo=stuff("white oak by density alone",WOODY,"");wo.published(DRY,DENSITY,q_int(760),WA_SHEETS);by_weight(wo,false);Stuff ja=stuff("jarrah by density alone",WOODY,"");ja.published(DRY,DENSITY,q_int(820),WA_SHEETS);by_weight(ja,false);Stuff bp=stuff("Baltic pine by density alone",WOODY,"");bp.published(DRY,DENSITY,q_int(510),SCOTS_PINE);by_weight(bp,true);
     told_fit(wo,white_oak_stuff(),SHEAR);told_fit(wo,white_oak_stuff(),CRUSH_ACROSS);told_fit(wo,white_oak_stuff(),PULL_ACROSS);told_fit(ja,mj,SHEAR);told_fit(bp,baltic_pine_stuff(),SHEAR);

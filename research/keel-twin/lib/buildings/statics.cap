@@ -25,7 +25,7 @@ export Arch half_circle(int r,int thick,int joints){Arch a=arch_();int ri=r-thic
         // The stone between two joints: its area, and its moment about the middle, both exact for a ring.
         w=q_to(q_mul(qn(i,joints),843314857),1000000)*((re*re-ri*ri)/1000)/1000;m=q_to(Q_ONE-c1,1000000)*((re*re*re-ri*ri*ri)/1000000)/3;a.joint(ri*(s1>>8)/1048576,ri*(c1>>8)/1048576,re*(s1>>8)/1048576,re*(c1>>8)/1048576,w/4,m);}return a;}
 // Sine of i/n of a right angle, 1/2^28, by its series.
-int q_sin_(int i,int n){int x=q_mul(qn(i,n),421657428);int xx=q_mul(x,x);int t=x;int s=x;for(int k=1;k<8;k+=1){t=-q_mul(t,xx)/((2*k)*(2*k+1));s+=t;}return s;}
+export int q_sin_(int i,int n){int x=q_mul(qn(i,n),421657428);int xx=q_mul(x,x);int t=x;int s=x;for(int k=1;k<8;k+=1){t=-q_mul(t,xx)/((2*k)*(2*k+1));s+=t;}return s;}
 // The ring of an opening, thick all round, with the wall over it up to high above its springing. What the wall weighs, the ring carries straight down.
 export Arch stone_ring(Gap g,int thick,int high){
     List<int> o=outline(g);int n=o.len()/2;Arch a=arch_();int w=0;int m=0;int px=0;int py=0;int qx=0;int qy=0;
@@ -33,6 +33,12 @@ export Arch stone_ring(Gap g,int thick,int high){
         if(k<n-1){int over=m_max(ex-px,0);int top=high;int face=over*(top-(ey+py)/2);if(face<0){face=0;}int stone=m_abs((x-qx)*(ey-qy)-(ex-qx)*(y-qy))/2+m_abs((qx-px)*(ey-py)-(ex-px)*(qy-py))/2;w+=face+stone;m+=face*((ex+px)/2)+stone*((x+ex+px+qx)/4);}
         a.joint(x,y,ex,ey,w,m);px=ex;py=ey;qx=x;qy=y;}
     return a;}
+// A dome cut into slices like an orange, each standing against the one opposite, with nothing asked of the hoops round it: the safest way to count one (Heyman). inner: radius and
+// height by turns from the foot up, as turned() takes them; thick all over. Weights are of a slice one part in a thousand of a turn, in thousands of mm3.
+export Arch dome_slice(List<int> inner,int thick){Arch a=arch_();int n=inner.len()/2;int w=0;int m=0;int px=0;int py=0;int qx=0;int qy=0;
+    for(int k=n-1;k>=0;k-=1){int x=inner[k*2];int y=inner[k*2+1]-inner[1];int u=m_min(k+1,n-1);int d=m_max(k-1,0);int tx=inner[d*2]-inner[u*2];int ty=inner[u*2+1]-inner[d*2+1];int l=m_max(m_isqrt(tx*tx+ty*ty),1);int ex=x+ty*thick/l;int ey=y+tx*thick/l;if(k==0){ex=x+thick;ey=y;}if(k==n-1&&x==0){ex=0;ey=y+thick*l/m_max(tx,1);}
+        if(k<n-1){int face=m_abs((x-qx)*(ey-qy)-(ex-qx)*(y-qy))/2+m_abs((qx-px)*(ey-py)-(ex-px)*(qy-py))/2;int c=(x+ex+px+qx)/4;int part=face/100*c/1592;w+=part;m+=part*c;}a.joint(x,y,ex,ey,w,m);px=ex;py=ey;qx=x;qy=y;}return a;}
+export int thinnest_dome(List<int> inner){int lo=1;int hi=inner[0];while(hi-lo>1){int c=(lo+hi)/2;if(dome_slice(inner,c).stand().ok){hi=c;}else{lo=c;}}return hi;}
 // The thinnest ring of its shape that would still stand under that wall, mm; or -1 if even a very thick one would not.
 export int thinnest(Gap g,int high){int lo=1;int hi=g.wide;if(!stone_ring(g,hi,high).stand().ok){return -1;}while(hi-lo>1){int c=(lo+hi)/2;if(stone_ring(g,c,high).stand().ok){hi=c;}else{lo=c;}}return hi;}
 // The last pier of a row, which takes the push of one arch with nothing to push back: the turning it can resist over the turning it is given, thousandths.

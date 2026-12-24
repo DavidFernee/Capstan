@@ -7,4 +7,4 @@ PAIRS="$STUFFS $N/lib/pairs.cap"
 LOAD="$REAL $N/lib/load.cap"
 MARKS="$PAIRS $N/lib/marks.cap $N/programs/dragged.cap"
 TIMBER=research/keel-physics/lib/timber.cap
-MORE="$STUFFS $N/lib/change.cap $N/lib/force.cap"
+MORE="$STUFFS $N/lib/change.cap $N/lib/force.cap $N/lib/seams.cap $N/lib/fasten.cap"

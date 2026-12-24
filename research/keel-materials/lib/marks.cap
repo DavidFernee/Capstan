@@ -1,7 +1,7 @@
 // Keel materials: marks. What somebody drawing the damage needs to know: how deep, how wide, how long, which way the grain runs, whether the paint is
 // cut through. Numbers only: nothing here draws, and nothing here knows who will.
 //
-//   Mark m=new_mark();  drag_fibrous(bite,...);  mark_score(m,bite,length,slant,grained,coat);        then read m
+//   Blemish m=new_mark();  drag_fibrous(bite,...);  mark_score(m,bite,length,slant,grained,coat);        then read m
 //
 // Everything is metres and degrees in science/real's numbers. Lengths up to 10,000 m. Nothing but new_mark allocates, so a physics step may fill marks in.
 export const int NO_MARK=0;
@@ -12,23 +12,23 @@ export const int RUBBED=4;                        // worn evenly over a width
 export const int CRACKED=5;                       // a line of no width to speak of, going down that deep
 export const int BROKEN_OFF=6;                    // gone right through; long_ is how far splinters or lumps stand out of the break
 export const int TORN=7;                          // an open tear with no depth but the sheet's own
-export struct Mark { int kind;int depth;int width;int long_;
+export struct Blemish { int kind;int depth;int width;int long_;
     int lip;int lip_width;                        // metal heaped or fibre standing along each edge: how high, how broad
     bool grained;int slant;                       // whether there is a grain, and the angle from it to the mark's length, 0 to 90 degrees
     bool cut;int bare; }                          // whether the paint is cut through, and how broad the strip is with none on it
-export Mark new_mark(){return new Mark{kind:NO_MARK,depth:0,width:0,long_:0,lip:0,lip_width:0,grained:false,slant:0,cut:false,bare:0};}
+export Blemish new_mark(){return new Blemish{kind:NO_MARK,depth:0,width:0,long_:0,lip:0,lip_width:0,grained:false,slant:0,cut:false,bare:0};}
 export string mark_name(int k){if(k==GROOVE){return "groove";}if(k==FLAKES){return "groove with flakes off its edges";}if(k==DENTED){return "dent";}if(k==RUBBED){return "rubbed";}if(k==CRACKED){return "crack";}if(k==BROKEN_OFF){return "broken through";}if(k==TORN){return "tear";}return "no mark";}
-void begin_(Mark m,int kind,int depth,int width,int long_,bool grained,int slant){m.kind=kind;m.depth=q_max(depth,0);m.width=q_max(width,0);m.long_=q_max(long_,0);m.lip=0;m.lip_width=0;m.grained=grained;int s=q_abs(slant)%q_int(180);if(s>q_int(90)){s=q_int(180)-s;}m.slant=s;if(!grained){m.slant=0;}m.cut=false;m.bare=0;if(m.depth==0){m.kind=NO_MARK;m.width=0;m.long_=0;}}
+void begin_(Blemish m,int kind,int depth,int width,int long_,bool grained,int slant){m.kind=kind;m.depth=q_max(depth,0);m.width=q_max(width,0);m.long_=q_max(long_,0);m.lip=0;m.lip_width=0;m.grained=grained;int s=q_abs(slant)%q_int(180);if(s>q_int(90)){s=q_int(180)-s;}m.slant=s;if(!grained){m.slant=0;}m.cut=false;m.bare=0;if(m.depth==0){m.kind=NO_MARK;m.width=0;m.long_=0;}}
 // From what drag_ductile, drag_fibrous or drag_brittle left in b. coat is the thickness of the paint, nought for none.
-export void mark_score(Mark m,Bite b,int long_,int slant,bool grained,int coat){
+export void mark_score(Blemish m,Bite b,int long_,int slant,bool grained,int coat){
     if(b.chip_depth>b.depth||b.chip_reach>b.half_width){begin_(m,FLAKES,q_max(b.depth,b.chip_depth),2*q_max(b.half_width,b.chip_reach),long_,grained,slant);if(coat>0&&m.depth>coat){m.cut=true;m.bare=m.width;}return;}      // paint goes with the flake
     begin_(m,GROOVE,b.depth,2*b.half_width,long_,grained,slant);m.lip=q_max(b.ridge,b.rough);m.lip_width=0;if(m.lip>0){m.lip_width=3*b.half_width;if(b.rough>b.ridge){m.lip_width=b.half_width/2;}}
     if(coat>0&&m.depth>coat){m.cut=true;m.bare=q_mul(m.width,Q_ONE-q_div(coat,m.depth));}}
 // A ball's dent. Paint goes down with it: that it cracks only where a dent is deeper than a tenth of its own width is ASSUMED.
-export void mark_dent(Mark m,int depth,int r,int coat){int d=q_min(depth,r);begin_(m,DENTED,d,0,0,false,0);if(d<=0){return;}m.width=2*q_sqrt(q_mul(d,2*r-d));m.long_=m.width;if(coat>0&&d*10>m.width){m.cut=true;m.bare=m.width/2;}}
+export void mark_dent(Blemish m,int depth,int r,int coat){int d=q_min(depth,r);begin_(m,DENTED,d,0,0,false,0);if(d<=0){return;}m.width=2*q_sqrt(q_mul(d,2*r-d));m.long_=m.width;if(coat>0&&d*10>m.width){m.cut=true;m.bare=m.width/2;}}
 // From worn_deep. bare is the whole width as soon as the paint is worn away.
-export void mark_worn(Mark m,int depth,int width,int long_,int slant,bool grained,int coat){begin_(m,RUBBED,depth,width,long_,grained,slant);if(coat>0&&m.depth>=coat){m.cut=true;m.bare=m.width;}}
-export void mark_crack(Mark m,int depth,int long_,int slant,bool grained,int coat){begin_(m,CRACKED,depth,0,long_,grained,slant);m.cut=coat>0&&depth>coat;}
+export void mark_worn(Blemish m,int depth,int width,int long_,int slant,bool grained,int coat){begin_(m,RUBBED,depth,width,long_,grained,slant);if(coat>0&&m.depth>=coat){m.cut=true;m.bare=m.width;}}
+export void mark_crack(Blemish m,int depth,int long_,int slant,bool grained,int coat){begin_(m,CRACKED,depth,0,long_,grained,slant);m.cut=coat>0&&depth>coat;}
 // Broken across. Timber splinters along its grain, ten times its thickness by what is ASSUMED here; anything else breaks as rough as a twentieth of its thickness, ASSUMED too.
-export void mark_break(Mark m,int thick,int width,bool grained,int coat){begin_(m,BROKEN_OFF,thick,width,0,grained,q_int(90));if(m.depth>0){m.long_=thick/20;if(grained){m.long_=thick*10;}m.cut=coat>0;m.bare=m.width;if(coat<=0){m.bare=0;}}}
-export void mark_tear(Mark m,int thick,int long_,int gape,int slant,bool woven){begin_(m,TORN,thick,gape,long_,woven,slant);}
+export void mark_break(Blemish m,int thick,int width,bool grained,int coat){begin_(m,BROKEN_OFF,thick,width,0,grained,q_int(90));if(m.depth>0){m.long_=thick/20;if(grained){m.long_=thick*10;}m.cut=coat>0;m.bare=m.width;if(coat<=0){m.bare=0;}}}
+export void mark_tear(Blemish m,int thick,int long_,int gape,int slant,bool woven){begin_(m,TORN,thick,gape,long_,woven,slant);}

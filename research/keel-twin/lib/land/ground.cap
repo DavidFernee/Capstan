@@ -4,11 +4,14 @@
 //
 // The height is one rule used three times: by the picture, by the wheels that rest on it, and by the grass that grows out of it, so
 // that nothing floats or sinks. It is an invented place. Its noise is water/sea's painted lumps.
+export const int TOWN_FLAT=25;
 export struct Country { Sea w;int half;int wide;int past;int r;int g;int b;bool loess;bool lawn;int apron;int mid;int townx;int townz;int pitch;Turf turf;                  // past: how far the ground has slid aft beneath a camera that travels with the vehicle; half: middle of each wheel rut from the centreline, wide: its width, mm
     int rut(int z){int d=m_abs(m_abs(z)-self.half);if(d>=self.wide){return 0;}return 1000-ramp_(self.wide*45/100,self.wide,d);}
     // Dry loess round a small town laid out in squares: flat where the streets are, falling away beyond, hills far off. townx, townz: how far the
     // built ground reaches each way from the middle, which lies mid along z; pitch: from street to street.
     int beyond(int x,int z){return m_max(m_max(m_abs(x)-self.townx,m_abs(z-self.mid)-self.townz),0);}
+    // Whether the ground is nowhere higher than TOWN_FLAT between two places. It is so where a town or a park is, which is level but for a few millimetres.
+    bool level_(int x,int z,int u,int v){return self.loess&&self.past==0&&self.beyond(x,z)==0&&self.beyond(u,v)==0;}
     int plain_(int x,int z){Sea w=self.w;int d=self.beyond(x,z);int u=(x*7+z*4)/8;int v=(z*7-x*4)/8;int h=(w.lumps(u,v,2600)-500)*3/100+(w.lumps(v,u,620)-500)/140;if(d==0){return h;}int k=ramp_(0,130000,d);h+=(w.lumps(u,v,64000)-500)*k/1000*3+(w.lumps(v,u+9000,9000)-500)*k/1000*30/100;h-=ramp_(0,900000,d)*14;if(d>1500000){h+=ramp_(1500000,9000000,d)*m_max(w.lumps(x,z,2600000)-300,0)/1000*300;}return h;}
     void dust_(int x,int z,int foot){Sea w=self.w;int d=self.beyond(x,z);int t=840+w.lumps(x,z,900)*14/100+w.lumps(z,x,110)*12/100;int red=w.lumps(x,z+20000,14000)-500;self.r=1830+red*22/100;self.g=1470+red*12/100;self.b=980;
         // A park: mown grass, with a wide gravel walk up the middle and one along the front.
