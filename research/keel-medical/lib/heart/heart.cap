@@ -1,0 +1,55 @@
+// Keel medical library: heart/heart. The heart and the great vessels where they leave it, as solids, at the size its blood
+// makes it. The muscle does not change its volume as it squeezes; the blood inside does, and that is what is seen to beat.
+// Shapes are sculpted by eye from general anatomical knowledge and have not been checked by an anatomist. The valves,
+// the papillary muscles and the conducting tissue are not here yet.
+// Its own frame, tenths of a millimetre from the middle: -X front, +Y up, +Z the body's left. The apex points down, left and
+// a little forward, as it lies in the chest.
+export struct Beat { int left;int right; }                                    // blood in each ventricle, 65536ths of a millilitre
+export Beat beat_of(Circulation c){return new Beat{left:c.v[0],right:c.v[3]};}
+const int LEFT_MUSCLE=145;const int RIGHT_MUSCLE=48;                          // millilitres of muscle, about what a grown man has. By eye
+// The cube root of a ratio, by halving.
+export int cube_root(int a){int lo=0;int hi=4*ONE;for(int i=0;i<20;i+=1){int m=(lo+hi)/2;if(((((m*m)>>16)*m)>>16)<=a){lo=m;}else{hi=m;}}return lo;}
+// How large something is beside its size at the usual filling: 1000 when a ventricle and its muscle hold what they do then.
+int swelled(int blood,int muscle,int usual){return cube_root(((blood/usual_total(muscle,usual))+muscle*ONE/usual_total(muscle,usual)))*1000/ONE;}
+int usual_total(int muscle,int usual){return muscle+usual;}
+Spot about_base(Spot p,int k){return spot(-60+(p.x+60)*k/1000,250+(p.y-250)*(1000+(k-1000)/2)/1000,-60+(p.z+60)*k/1000);}
+// A line drawn over a surface: every step of it is moved to stand so far above the solid beneath, wherever it was drawn.
+Spot laid(Solid on,Spot p,int above){
+    int x=tenths(p.x);int y=tenths(p.y);int z=tenths(p.z);int e=1500;
+    for(int i=0;i<14;i+=1){int d=plain_distance(on.lumps,x,y,z)-tenths(above);if(fx_abs(d)<30){break;}
+        int gx=plain_distance(on.lumps,x+e,y,z)-plain_distance(on.lumps,x-e,y,z);int gy=plain_distance(on.lumps,x,y+e,z)-plain_distance(on.lumps,x,y-e,z);int gz=plain_distance(on.lumps,x,y,z+e)-plain_distance(on.lumps,x,y,z-e);int l=fx_max(fx_sqrt(gx*gx+gy*gy+gz*gz),1);
+        d=fx_clamp(d,-20*MM,20*MM);x-=gx*d/l;y-=gy*d/l;z-=gz*d/l;}
+    return spot(x*10/MM,y*10/MM,z*10/MM);
+}
+void drape(Solid s,Solid on,List<Spot> way,int from,int to_,int above,int melt){List<Spot> p=curve(way,6);int n=p.len()-1;List<Spot> o=new List<Spot>();for(int i=0;i<=n;i+=1){o.push(laid(on,p[i],above));}for(int i=0;i<n;i+=1){s.limb(o[i],from+(to_-from)*i/n,o[i+1],from+(to_-from)*(i+1)/n,melt);}}
+export struct Heart { List<Solid> parts;int left_size;int right_size; }
+export Heart heart_at(Beat b,bool opened){
+    List<Solid> l=new List<Solid>();int k=swelled(b.left,LEFT_MUSCLE,120);int r=swelled(b.right,RIGHT_MUSCLE,130);
+    // The ventricles: a thick cone on the left, and the right wrapped round its front.
+    Solid v=solid(300,MYOCARDIUM);Spot top=about_base(spot(-20,170,40),k);Spot tip=about_base(spot(-190,-450,330),k);
+    v.limb(top,340*k/1000,spot((top.x+tip.x)/2,(top.y+tip.y)/2,(top.z+tip.z)/2),320*k/1000,120);v.limb(spot((top.x+tip.x)/2,(top.y+tip.y)/2,(top.z+tip.z)/2),320*k/1000,tip,130*k/1000,160);
+    v.limb(about_base(spot(-190,150,-190),r),270*r/1000,about_base(spot(-300,-200,20),r),230*r/1000,140);v.limb(about_base(spot(-300,-200,20),r),230*r/1000,about_base(spot(-240,-400,250),k),120*r/1000,160);
+    v.limb(about_base(spot(-230,160,-120),r),200*r/1000,spot(-270,400,60),150,150);                                          // the outflow, up to the lungs' artery
+    if(opened){
+        v.hollow();int thin=cube_root(b.left/120)*1000/ONE;Spot a=about_base(spot(-10,190,40),k);Spot e=about_base(spot(-150,-330,270),k);v.limb(a,225*thin/1000,spot((a.x+e.x)/2,(a.y+e.y)/2,(a.z+e.z)/2),200*thin/1000,60);v.limb(spot((a.x+e.x)/2,(a.y+e.y)/2,(a.z+e.z)/2),200*thin/1000,e,70*thin/1000,80);
+        int slack=cube_root(b.right/130)*1000/ONE;v.limb(about_base(spot(-200,150,-190),r),225*slack/1000,about_base(spot(-330,-190,0),r),180*slack/1000,60);v.limb(about_base(spot(-240,170,-120),r),160*slack/1000,spot(-280,430,60),115,60);
+    }
+    v.rough(FIBRED,12,4);l.push(v);
+    // Fat lies in the grooves, and the heart's own vessels run in it.
+    Solid f=solid(301,FAT);Spot g0=spot(-330,330,170);Spot g1=about_base(spot(-420,60,150),k);Spot g2=about_base(spot(-400,-220,230),k);Spot g3=about_base(spot(-270,-440,330),k);
+    Spot c0=spot(-330,280,-190);Spot c1=about_base(spot(-300,190,-420),r);Spot c2=about_base(spot(-60,60,-440),r);Spot c3=about_base(spot(150,20,-220),r);
+    List<Spot> front=way4(g0,g1,g2,g3);List<Spot> right=way4(c0,c1,c2,c3);List<Spot> round=way4(g0,spot(-190,240,400),spot(60,200,430),spot(260,140,260));
+    drape(f,v,front,52,22,-12,50);drape(f,v,right,62,46,-10,50);drape(f,v,round,54,46,-10,50);f.rough(COBBLED,11,10);l.push(f);
+    Solid s=solid(302,ARTERY);drape(s,v,front,21,9,36,6);drape(s,v,right,22,13,48,6);drape(s,v,round,18,11,40,6);
+    drape(s,v,way3(g1,about_base(spot(-330,-60,330),k),about_base(spot(-230,-230,460),k)),14,6,12,8);drape(s,v,way3(spot(g0.x,g0.y-60,g0.z+20),about_base(spot(-300,120,360),k),about_base(spot(-170,-60,480),k)),14,6,12,8);
+    drape(s,v,way3(c1,about_base(spot(-370,-60,-300),r),about_base(spot(-360,-260,-60),r)),13,6,12,8);drape(s,v,way3(spot(g1.x,g1.y-40,g1.z),about_base(spot(-420,-120,60),r),about_base(spot(-400,-250,-20),r)),11,5,10,8);l.push(s);
+    Solid w=solid(303,DEEP_VEIN);drape(w,v,way4(spot(g0.x,g0.y,g0.z+62),spot(g1.x,g1.y,g1.z+58),spot(g2.x,g2.y,g2.z+48),spot(g3.x,g3.y,g3.z+34)),17,7,20,6);l.push(w);
+    // The two chambers that receive: seen as their ears, folded round the great vessels.
+    Solid t=solid(304,MYOCARDIUM);t.egg(spot(40,330,-330),spot(290,330,240),80);t.egg(spot(-230,430,-280),spot(150,160,170),90);t.egg(spot(210,360,90),spot(230,240,340),140);t.egg(spot(-120,400,330),spot(150,110,110),80);if(opened){t.hollow();t.egg(spot(40,330,-330),spot(240,280,190),60);t.egg(spot(210,360,90),spot(185,195,290),60);}t.rough(LOBED,12,14);l.push(t);
+    // The great vessels.
+    Solid a=solid(305,ARTERY);a.run_(way6(spot(-60,300,-40),spot(-130,560,-120),spot(-70,860,-110),spot(90,980,20),spot(250,860,120),spot(290,520,130)),165,120,40);a.run_(way3(spot(-20,930,-90),spot(-40,1130,-170),spot(-30,1290,-210)),68,58,40);a.run_(way3(spot(60,970,0),spot(50,1150,30),spot(40,1290,40)),46,42,40);a.run_(way3(spot(150,950,60),spot(150,1130,130),spot(120,1290,200)),52,46,40);if(opened){a.hollow();a.run_(way6(spot(-60,300,-40),spot(-130,560,-120),spot(-70,860,-110),spot(90,980,20),spot(250,860,120),spot(290,520,130)),145,102,20);}l.push(a);
+    Solid p=solid(306,VEIN);p.run_(way4(spot(-290,360,50),spot(-230,560,120),spot(-60,690,190),spot(60,710,210)),150,120,40);p.run_(way3(spot(20,700,170),spot(120,690,-120),spot(130,660,-420)),98,72,60);p.run_(way3(spot(40,710,210),spot(170,700,330),spot(210,680,460)),98,76,60);if(opened){p.hollow();p.run_(way4(spot(-290,360,50),spot(-230,560,120),spot(-60,690,190),spot(60,710,210)),134,106,20);}l.push(p);
+    Solid x=solid(307,DEEP_VEIN);x.run_(way4(spot(20,430,-330),spot(-10,700,-330),spot(-30,980,-320),spot(-40,1180,-280)),108,96,60);x.run_(way3(spot(90,200,-320),spot(140,-60,-310),spot(150,-260,-300)),125,125,60);l.push(x);
+    Solid u=solid(308,ARTERY);for(int q=0;q<2;q+=1){int y=430-q*130;u.run_(way3(spot(260,y,240),spot(290,y+20,380),spot(290,y+30,500)),62,56,40);u.run_(way3(spot(270,y,-60),spot(310,y+10,-300),spot(300,y+20,-480)),62,56,40);}l.push(u);
+    return new Heart{parts:l,left_size:k,right_size:r};
+}

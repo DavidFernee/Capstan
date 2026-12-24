@@ -1,0 +1,19 @@
+// anatomy FIGURE WIDTH HEIGHT SAMPLES BAND BANDS: as programs/portrait, for what lies inside.
+struct Out_ { StandardOutput to;string part;List<string> code;int bad; }
+int figure_number(Tainted t){
+    if(t=="skeleton"){return 0;}if(t=="skeleton-back"){return 1;}if(t=="chest"){return 2;}if(t=="skull"){return 3;}if(t=="hand"){return 4;}if(t=="pelvis"){return 5;}
+    if(t=="heart"){return 10;}if(t=="heart-emptied"){return 11;}if(t=="heart-opened"){return 12;}return -1;}
+int main(){
+    List<Tainted> a=args(6,16,96);if(a.len()!=6||figure_number(a[0])<0){println("anatomy skeleton|skeleton-back|chest|skull|hand|pelvis|heart|heart-emptied|heart-opened WIDTH HEIGHT SAMPLES BAND BANDS");return 1;}
+    List<int> n=new List<int>();for(int i=1;i<6;i+=1){if(let v=validate_int(a[i])){n.push(v);}else{return 1;}}
+    int w=n[0];int h=n[1];if(w<8||h<8||w>4096||h>4096||n[2]<1||n[2]>65536||n[4]<1||n[4]>h||n[3]<0||n[3]>=n[4]){return 1;}
+    if(let out_=host_stdout()){
+        Out_ o=new Out_{to:out_,part:"",code:new List<string>(),bad:0};for(int i=0;i<256;i+=1){o.code.push(char_str(i));}
+        Figure f=figure(figure_number(a[0]));
+        shoot(f.stage,f.camera,w,h,h*n[3]/n[4],h*(n[3]+1)/n[4],n[2],100,|int value| -> int {
+            o.part+=o.code[value&255];if(o.part.len()>3000){if(stdout_write(o.to,o.part)!=0){o.bad=1;}o.part="";}return o.bad;});
+        if(o.part.len()>0&&stdout_write(o.to,o.part)!=0){return 2;}
+        return o.bad;
+    }
+    return 3;
+}

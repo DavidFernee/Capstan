@@ -30,13 +30,25 @@ Keel's Acceptable Use Policy binds this library too (`research/keel-k7/ACCEPTABL
 |---|---|
 | `lib/core` | Whole-number arithmetic, the same to the last bit everywhere; repeatable noise |
 | `lib/tissue` | `optics`: how blood, melanin, bilirubin and scattering colour a tissue. `kinds`: thirty tissues by name |
-| `lib/form` | `solid`: anatomy sculpted from lumps that melt together or cut. `scan`: many solids sampled on a grid. `strand`: single hairs |
+| `lib/form` | `atlas`: a body's parts by name, side and system. `solid`: anatomy sculpted from lumps that melt together or cut. `scan`: many solids sampled on a grid. `strand`: single hairs |
 | `lib/light` | `trace`: paths of light that glance off, or go in, scatter, are absorbed and come out elsewhere |
 | `lib/human` | `adult`, `head` (from nine measurements and eight features, such as how low and thick the brows are), `hair` (brows, lashes, cropped hair), `likeness` (those measurements worked out from points marked on two or more photographs) |
-| `lib/twin` | `circulation`: heart and blood vessels as a closed loop, with the quick reflex that holds the pressure up, and the oxygen the blood carries. `evidence`: what was measured and what was simulated, as different types |
+| `lib/skeleton` | `bones`: 179 bones, with 48 cartilages, discs and menisci, each a solid with its own name and side, for any height. `joints`: how far eleven movements go, by sex and age |
+| `lib/heart` | `heart`: ventricles, receiving chambers, great vessels, coronary arteries in their fat; whole or opened, at the size the twin's blood makes it |
+| `lib/twin` | `body`: the systems joined, speaking to one another once a second. `breathing`: air, the gases it carries and the drive to breathe. `kidneys`: water and salt, urine, and fluid moving between blood and tissues. `sugar`: glucose and insulin (Bergman's minimal model). `warmth`: a core and a skin, with blood flow, sweat and shivering (after Gagge's two-node model). `circulation`: heart and blood vessels as a closed loop, with the quick reflex that holds the pressure up, and the oxygen the blood carries. `evidence`: what was measured and what was simulated, as different types |
 | `lib/skin` | `record`: numbered spots at known sites, with dated sizes, and whether each is as it was |
 
 No colour of skin is painted. The colour follows from the blood and pigment in it, so a twin whose blood loses oxygen turns blue without anybody choosing that.
+
+## Skeleton and heart
+
+![A skeleton, and its skull, chest, hip and hand closer to](skeleton.jpg)
+
+![A heart full, emptied, and opened from the front](heart.jpg)
+
+*The heart fullest and emptiest in one beat of the circulation twin at rest, then opened. Its blood is the twin's; its colours come from its tissues.*
+
+The bones and the heart are sculpted by eye from general knowledge of anatomy, to usual proportions. **No anatomist has checked them, and they are not for teaching or measuring from.** The skull is made as two bones, and the six of the ears and the hyoid are left out, which is why there are 179 bones and not 206. All bones scale alike with height, which real ones do not. The heart has no valves, papillary muscles or conducting tissue yet, and its receiving chambers do not beat.
 
 ## A likeness from photographs
 
@@ -53,14 +65,14 @@ python3 research/keel-medical/tests/check.py
 research/keel-medical/build/portrait head 480 528 72 0 1 > head.rgb   # raw bytes, red green blue
 ```
 
-The first word is one of `head`, `front`, `side`, `thin-air`, `bled` or `jaundiced`.
+The first word is one of `head`, `front`, `side`, `thin-air`, `bled` or `jaundiced`. `programs/anatomy.cap` does the same for `skeleton`, `skeleton-back`, `chest`, `skull`, `hand`, `pelvis`, `heart`, `heart-emptied` and `heart-opened`.
 
 The last two numbers are a band and how many bands, so that a picture can be shared among processors.
 
 ## Checked
 
-- Twenty-four tests in Capstan (`tests/library.cap`): arithmetic, absorption and scattering against the published figures, shapes, hairs, the age rule, the shirt covering everything below its neck, the skin record, the circulation, and finding a made-up head again from marks.
-- At rest the twin settles at 111/74 mmHg, 68 beats and 5.3 litres a minute, inside the ordinary ranges the test sets. After losing 900 ml it settles at 86/71 and 109 beats. Its strengths were chosen to give a normal rest, so that is not evidence that it is right about anything else.
+- Thirty-six tests in Capstan (`tests/library.cap`): arithmetic, absorption and scattering against the published figures, shapes, hairs, the age rule, the shirt covering everything below its neck, the skin record, the circulation, finding a made-up head again from marks, the skeleton's bones and symmetry, the joints' ranges, and the heart's volumes and arteries, and the whole body at rest, holding its breath, in thin air, after a meal, after losing blood, after drinking, and in heat, cold and work.
+- At rest the body settles at 93 mmHg of oxygen and 39 of carbon dioxide, 13 breaths a minute of 480 ml, glucose at 5.0 mmol/l, a core of 36.8 °C and a skin of 31.9 °C; 75 g of sugar peaks at 9.3 mmol/l after half an hour and is back under 5 by two hours; at 500 W of work the core reaches 37.5 °C with the skin at 36.5 and 260 g of sweat an hour. The circulation settles at 111/74 mmHg, 68 beats and 5.3 litres a minute, inside the ordinary ranges the test sets. After losing 900 ml it settles at 86/71 and 109 beats. Its strengths were chosen to give a normal rest, so that is not evidence that it is right about anything else.
 - Blood is neither made nor lost, to the last bit.
 - The C-free native build and the C build draw the same picture to the byte.
 - The compiler refuses an age made without the constructor.
@@ -71,20 +83,25 @@ The last two numbers are a band and how many bands, so that a picture can be sha
 - **Slow and grainy.** There is no use of a graphics card yet and nothing removes noise.
 - **Judged by eye:** the blood content, gloss and some pigments of each tissue; how hair lies; and how far two measurements of one spot may differ before it counts as change.
 - **The nine head measurements** are round figures near the means of ANSUR II and NIOSH. They have not been checked against the tables, and nor has how much people differ, in `likeness`.
-- **The circulation** has no atria, breathing, exercise or slow control by the kidneys, and is fitted to nobody. How far bilirubin stains the skin is by eye.
+- **The twins are fitted to nobody and validated against nothing.** Their strengths are round textbook figures, tuned so that a rest comes out as textbooks describe one. They must never be used to choose a dose or a treatment.
+- **What they leave out:** the circulation has no atria of its own and no exercise; breathing has no lung mechanics, no dead-space change and no acid-base chemistry beyond carbon dioxide; the kidneys have no salt, hormones or acid-base; sugar has no glucagon, liver stores or meals of different kinds; warmth has one skin for the whole body, still air and light clothes, and takes the wet-bulb temperature as two degrees under the air.
+- Oxygen in thin air comes out lower than measured in people at that height, because nothing here lets the blood hold oxygen more tightly over days.
+- How far bilirubin stains the skin is by eye.
 - Blood is modelled at three wavelengths only. Light is not bent between tissues inside the body.
 - The skin record has no storage, pictures or privacy controls. Only made-up data belongs in it.
 
 ## Next
 
 1. The face: mouth, lids, ears, skin texture. Less noise.
-2. The skeleton and the joints' limits.
-3. The heart as anatomy, beating by the twin.
+2. The heart's valves, and the receiving chambers beating. Bones checked against published measurements, and moved at their joints.
+3. The lungs, liver, kidneys and gut as anatomy, joined to the twins that already model them.
 4. The other systems, one folder each. The reproductive system waits for David's decision on how it is to be shown.
 5. Skin: a body map on a plain mannequin, and a close view of one patch.
 
 ## Sources
 
+- Breathing: the alveolar ventilation equation and round textbook stores and drives. Sugar: R. Bergman and others' minimal model (1979). Warmth: the two-node model of A. P. Gagge and others (1971), with 5.28 W/K through the flesh and 1.163 W/K for each litre an hour of skin blood.
+- Joints: J. M. Soucie and others, *Haemophilia* 17 (2011) 500, a CDC study; the means as tabulated in *Sensors* 19 (2019) 2629, Table 3.
 - Circulation: the ventricle's stiffening is from the model of Simaan and others as given in arXiv:2403.00177, equation 15; oxygen on haemoglobin from J. Severinghaus (1979).
 - Haemoglobin: S. Prahl, <https://omlc.org/spectra/hemoglobin/summary.html>. Bilirubin: <https://omlc.org/classroom/ece532/class3/bilirubin.html>.
 - Scattering: S. L. Jacques, *Phys. Med. Biol.* 58 (2013) R37, Table 2.

@@ -54,4 +54,39 @@ test "thin air leaves less oxygen in the blood" {Circulation c=at_rest();c.live(
 test "a measurement and a simulation are set side by side, not mixed" {
     if(let o=observed(72,Unit.BeatsPerMinute,100,4)){match(beside(o,simulated(75,Unit.BeatsPerMinute,101),5)){case Within{assert(true);}else {assert(false);}}match(beside(o,simulated(75,Unit.MmHg,101),5)){case OtherUnit{assert(true);}else {assert(false);}}match(beside(o,simulated(75,Unit.BeatsPerMinute,900),5)){case TooOld(s){assert(s==800);}else {assert(false);}}}else{assert(false);}
     if(let o=observed(72,Unit.BeatsPerMinute,100,0)){assert(o.measured()<0);}}
+test "a skeleton has the bones it says, each named once, and stands as tall as it is asked to" {
+    Atlas a=skeleton_of(1750);assert(a.count(System.Skeletal,BONE)==179);for(int i=0;i<a.parts.len();i+=1){for(int k=0;k<i;k+=1){assert(a.parts[i].name!=a.parts[k].name);}}
+    Atlas b=skeleton_of(1600);assert(b.many()>200);int low=1<<40;int high=0;for(int i=0;i<b.parts.len();i+=1){List<int> l=b.parts[i].shape.lumps;assert(l.len()>0);low=fx_min(low,b.parts[i].shape.lo[1]);}for(int y=1500;y<1620;y+=1){if(plain_distance(b.parts[0].shape.lumps,0,y*MM,0)<0){high=y;}}assert(between(high,1580,1610));assert(low> -20*MM);}
+test "left and right are the same bone turned over" {Atlas a=skeleton_of(1750);assert(a.many()>200);Chance c=chance(9);int asked=0;
+    for(int i=0;i<a.parts.len();i+=1){if(a.parts[i].side!=1){continue;}for(int k=0;k<a.parts.len();k+=1){if(a.parts[k].side== -1&&$"left {a.parts[k].name}"==$"left right {part_after(a.parts[i].name)}"){asked+=1;Solid p=a.parts[i].shape;Solid q=a.parts[k].shape;for(int n=0;n<6;n+=1){int x=p.lo[0]+(((p.hi[0]-p.lo[0])*c.ratio())>>16);int y=p.lo[1]+(((p.hi[1]-p.lo[1])*c.ratio())>>16);int z=p.lo[2]+(((p.hi[2]-p.lo[2])*c.ratio())>>16);assert(close(plain_distance(p.lumps,x,y,z),plain_distance(q.lumps,x,y,-z),40));}}}}assert(asked==87);}
+string part_after(string n){return n.slice(5,n.len());}
+test "joint ranges are the study's, and none is given where it has none" {if(let r=usual_range(Movement.KneeBend,true,grown_up(30))){assert(r==1419);}else{assert(false);}if(let r=usual_range(Movement.ElbowPastStraight,false,grown_up(60))){assert(r== -7);}else{assert(false);}for(int i=0;i<MOVEMENTS;i+=1){if(let r=usual_range(movement(i),false,grown_up(80))){assert(r==0&&r==1);}}}
+test "the heart beats as its blood does, and its muscle keeps its volume" {
+    Heart full=heart_at(new Beat{left:120*ONE,right:130*ONE},false);Heart least=heart_at(new Beat{left:45*ONE,right:55*ONE},false);assert(between(full.left_size,985,1015)&&between(full.right_size,985,1015));
+    assert(least.left_size<full.left_size-60&&least.right_size<full.right_size-100);int k=least.left_size;assert(between(k*k/1000*k/1000*265/1000-45,138,152));}
+test "the heart's arteries lie on it, in sight" {Heart h=heart_at(new Beat{left:120*ONE,right:130*ONE},false);Solid v=h.parts[0];Solid s=h.parts[2];int seen_=0;for(int o=0;o<s.lumps.len();o+=STEP){int d=plain_distance(v.lumps,s.lumps[o+3],s.lumps[o+4],s.lumps[o+5]);if(d>MM/2&&d<8*MM){seen_+=1;}}assert(seen_*100/(s.lumps.len()/STEP)>=95);}
+Body rested(){Body b=body();b.live(900);return b;}
+test "a body at rest holds its gases, water, sugar and warmth where they should be" {
+    Body b=rested();assert(between(b.lungs.arterial(),85,100));assert(between(b.lungs.co2>>16,36,44));assert(between(b.lungs.rate(),10,18));assert(between(b.lungs.tidal(),400,620));
+    assert(between(b.water.made,500,1600));assert(between(b.sugar.glucose,4200,5600));assert(between(b.heat.core,36500,37200));assert(between(b.heat.skin,30500,34500));
+    List<Simulated> m=b.monitor();assert(shown(m)==7&&m[3].worked_out()>950&&m[3].in_unit()==Unit.Thousandths);}
+int shown(List<Simulated> l){return l.len();}
+test "holding the breath builds up carbon dioxide, and breathing again clears it" {
+    Body b=rested();int was=b.lungs.co2;b.lungs.held=1;b.live(60);assert(b.lungs.co2>was+2*ONE&&b.lungs.arterial()<70);b.lungs.held=0;b.live(180);assert(close(b.lungs.co2>>16,was>>16,3)&&b.lungs.arterial()>85);}
+test "thin air is answered by breathing harder" {
+    Body b=body();b.lungs.air=450;b.live(1800);Body d=body();d.lungs.air=450;d.lungs.answers=0;d.live(1800);
+    assert(b.lungs.moves>d.lungs.moves+300);assert(b.lungs.arterial()>d.lungs.arterial());assert(b.lungs.co2<38*ONE);assert(between(carried(b.lungs.arterial()),600,850));}
+test "a meal raises the sugar and insulin brings it down" {
+    Sugar s=sugar();assert(s.eat(75));int top=0;int when=0;for(int i=0;i<36;i+=1){s.live(300);if(s.glucose>top){top=s.glucose;when=(i+1)*5;}}
+    assert(between(top,7000,11000));assert(between(when,20,60));assert(between(s.glucose,3900,5600));
+    Sugar p=sugar();p.hears=30;p.gives=45;assert(p.eat(75));p.live(7200);assert(p.glucose>s.glucose+800);}
+test "losing blood thins it, and water drunk makes urine" {
+    Body b=rested();int hb=b.blood.grams();assert(b.blood.bleed(800));b.live(7200);assert(b.blood.grams()<hb-6);assert(b.water.made<700);
+    Body d=rested();int urine=d.water.made;assert(d.water.drink(1000));d.live(3600);assert(d.water.made>urine+400);assert(d.water.empty()>40);assert(d.water.bladder==0);assert(!d.water.drink(-1));}
+test "the body answers heat and cold" {
+    Body h=rested();h.heat.air=40000;h.live(3600);assert(h.heat.sweat>10&&h.heat.flow>900&&h.heat.skin>35000);
+    Body c=rested();c.heat.air=8000;c.live(3600);assert(c.heat.flow<400&&c.heat.skin<28000&&c.heat.sweat==0);assert(between(c.heat.core,36300,37000));
+    Body w=rested();w.heat.makes=500000;w.live(1800);assert(between(w.heat.core,37300,38600));assert(w.heat.sweat>200);assert(w.heat.skin>w.heat.air);assert(w.in_the_skin().fill>b_fill());}
+int b_fill(){Body b=body();b.live(900);return b.in_the_skin().fill;}
+test "a cold body shivers and a warm one does not" {Body c=rested();c.heat.air=-5000;c.heat.makes=85000;c.live(3600);assert(c.heat.shiver>0);Body h=rested();assert(h.heat.shiver==0);}
 int main(){return 0;}

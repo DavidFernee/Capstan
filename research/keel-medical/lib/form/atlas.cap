@@ -1,0 +1,17 @@
+// Keel medical library: form/atlas. A body's parts, each with its name, side and system, in one frame: millimetres from
+// the floor (up), from the middle of the body (its own left) and from the line of the ears, shoulders and hips (back is above
+// nothing, front below). Written for somebody 1750 mm tall and scaled to anybody else, all parts alike, which people are not quite.
+export enum System { Integumentary, Skeletal, Muscular, Nervous, Senses, Endocrine, Circulatory, Lymphatic, Respiratory, Digestive, Urinary, Reproductive }
+export struct Entry { string name;int side;System system;Solid shape; }        // side: 1 left, -1 right, 0 neither
+export struct Atlas {
+    int tall;List<Entry> parts;
+    Spot at_(int x,int y,int z){return spot(x*self.tall/175,y*self.tall/175,z*self.tall/175);}
+    int size(int mm){return mm*self.tall/175;}
+    int fine(int tenth){return tenth*self.tall/1750;}
+    Solid part(string name,int side,System system,int tissue){Solid s=solid(self.parts.len()+100,tissue);s.side=side;self.parts.push(new Entry{name:name,side:side,system:system,shape:s});return s;}
+    List<Solid> shapes(){List<Solid> l=new List<Solid>();for(int i=0;i<self.parts.len();i+=1){l.push(self.parts[i].shape);}return l;}
+    int many(){return self.parts.len();}
+    int count(System system,int tissue){int n=0;for(int i=0;i<self.parts.len();i+=1){if(self.parts[i].system==system&&self.parts[i].shape.tissue==tissue){n+=1;}}return n;}
+}
+export Atlas atlas(int tall){return new Atlas{tall:fx_clamp(tall,1300,2200),parts:new List<Entry>()};}
+export string side_name(int side){if(side>0){return "left ";}if(side<0){return "right ";}return "";}

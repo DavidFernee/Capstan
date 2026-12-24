@@ -19,7 +19,7 @@ export struct Circulation {
     int reflex;                                                               // 1: the body answers a change in pressure; 0: it does not
     int step;int beat;int at_beat;                                            // steps so far; steps in this beat, and since it began
     int rate;int tight;int strong;int sense;                                  // beats a minute, and the rest against the usual, all in 65536ths
-    int haemoglobin;int inspired;int air;                                     // grams a litre; oxygen in thousandths of the air; the air's pressure, mmHg
+    int oxygen_now;int thin;int haemoglobin;int inspired;int air;                                     // grams a litre; oxygen in thousandths of the air; the air's pressure, mmHg. thin: red cells' share against the start, 2 to the 24th being one
     int top;int low;int sum;int full;int out_;int n;                 // gathered through this beat
     int systolic;int diastolic;int mean;int stroke;int filled;int lung_top;int lung_now;    // of the last whole beat
     int total(){int t=self.slack;for(int i=0;i<6;i+=1){t+=self.v[i];}return t;}
@@ -58,8 +58,12 @@ export struct Circulation {
     void live(int seconds){for(int i=0;i<seconds*STEPS;i+=1){self.tick();}}
     // Blood lost, in millilitres, from the veins. false, and none is lost, if there is not that much there to lose.
     bool bleed(int ml){int q=ml*ONE;if(ml<0||q>self.slack/2){return false;}self.slack-=q;return true;}
+    // Fluid gained, or lost below nothing, without red cells: the blood is thinned or thickened by it.
+    void take_up(int q){int t=self.total();int g=fx_max(q,-self.slack/4);self.slack+=g;self.thin=(self.thin*(t/64))/((t+g)/64);}
+    int grams(){return (self.haemoglobin*(self.thin>>8))>>16;}
     // What the lungs put into the blood: the pressure of oxygen in the arteries, mmHg. The gap between air and blood is taken as 8.
-    int oxygen(){return fx_max(self.inspired*(self.air-47)/1000-50-8,15);}
+    // With lungs of its own (twin/breathing) it is what they say.
+    int oxygen(){if(self.oxygen_now>0){return self.oxygen_now;}return fx_max(self.inspired*(self.air-47)/1000-50-8,15);}
     int now_(){return self.step/STEPS;}
     int per_minute(){return ((self.stroke>>8)*(self.rate>>8))>>16;}            // millilitres
     Simulated heart_rate(){return simulated((self.rate+32768)>>16,Unit.BeatsPerMinute,self.now_());}
@@ -71,15 +75,15 @@ export struct Circulation {
     // The blood in the skin, for tissue/optics. Half way along a small vessel it has given up half of what the body takes; and
     // when the small arteries tighten there is less of it there.
     Blood in_the_skin(){
-        int full_=carried(self.oxygen());int each=134*self.haemoglobin*full_/100/1000;       // ml of oxygen in a litre of blood, each gram holding 1.34
+        int full_=carried(self.oxygen());int each=134*self.grams()*full_/100/1000;       // ml of oxygen in a litre of blood, each gram holding 1.34
         int spent=fx_min(250*1000*1000/fx_max(self.per_minute()*fx_max(each,1),1)*full_/1000,full_);
-        Blood b=healthy_blood();b.haemoglobin=self.haemoglobin;b.saturation=fx_max(full_-spent/2,0);int less=(ONE<<16)/self.tight;b.fill=fx_clamp(((((less*less)>>16)*less)>>16)*1000/ONE,80,2500);return b;
+        Blood b=healthy_blood();b.haemoglobin=self.grams();b.saturation=fx_max(full_-spent/2,0);int less=(ONE<<16)/self.tight;b.fill=fx_clamp(((((less*less)>>16)*less)>>16)*1000/ONE,80,2500);return b;
     }
 }
 // How much of the haemoglobin holds oxygen, in thousandths, at a pressure in mmHg.
 export int carried(int p){int x=p*p*p+150*p;return x*1000/(x+23400);}
 export Circulation at_rest(){
-    Circulation c=new Circulation{v:new List<int>(6,0),slack:3950*ONE,reflex:1,step:0,beat:877,at_beat:0,rate:70*ONE,tight:ONE,strong:ONE,sense:93*ONE,haemoglobin:150,inspired:209,air:760,
+    Circulation c=new Circulation{v:new List<int>(6,0),slack:3950*ONE,reflex:1,step:0,beat:877,at_beat:0,rate:70*ONE,tight:ONE,strong:ONE,sense:93*ONE,oxygen_now:0,thin:1<<24,haemoglobin:150,inspired:209,air:760,
         top:0,low:1<<40,sum:0,full:0,out_:0,n:0,systolic:0,diastolic:0,mean:0,stroke:0,filled:0,lung_top:0,lung_now:0};
     c.v[LV]=120*ONE;c.v[ARTERIES]=130*ONE;c.v[VEINS]=480*ONE;c.v[RV]=130*ONE;c.v[LUNG_ARTERIES]=70*ONE;c.v[LUNG_VEINS]=120*ONE;return c;
 }

@@ -1,0 +1,21 @@
+// The studio for what lies inside: which figure, and where the camera stands.
+export struct Figure { Stage stage;Camera camera; }
+Studio bench(){Studio q=studio(2300,9000);hang(q,-60,60,60,15,800,5);hang(q,-60,5,-70,18,230,-3);hang(q,60,50,-60,12,700,-6);return q;}
+// The heart alone. 0 fullest and 1 emptiest in a beat at rest; 2 opened from the front, full.
+Figure heart_figure(int how){
+    Circulation c=at_rest();c.live(60);Beat full=beat_of(c);Beat least=beat_of(c);for(int i=0;i<STEPS;i+=1){c.tick();if(c.v[0]>full.left){full=beat_of(c);}if(c.v[0]<least.left){least=beat_of(c);}}
+    Beat b=full;if(how==1){b=least;}List<Knife> knives=new List<Knife>();if(how==2){knives.push(knife(0,-15800,-1500,-4000,150));}
+    return new Figure{stage:new Stage{scan:scan_of(heart_at(b,how==2).parts,knives,spot(-75,-78,-75),spot(65,132,72),9),hair:no_hair(),hr:0,hg:0,hb:0,media:media(c.in_the_skin(),35),studio:bench(),tints:new List<Tint>(),eyes:new List<Iris>()},camera:new Camera{x:-640,y:90,z:170,tx:0,ty:26,tz:0,tall:98,wide:0}};
+}
+export Figure figure(int which){
+    if(which>=10){return heart_figure(which-10);}
+    Atlas a=skeleton_of(1750);Studio q=bench();
+    Camera c=new Camera{x:-5000,y:1000,z:1700,tx:0,ty:885,tz:0,tall:925,wide:0};Spot lo=spot(-170,-6,-300);Spot hi=spot(130,1760,300);int sh=11;
+    if(which==1){c=new Camera{x:4600,y:1100,z:2300,tx:0,ty:885,tz:0,tall:925,wide:0};}
+    if(which==2){c=new Camera{x:-1900,y:1330,z:560,tx:-10,ty:1270,tz:0,tall:235,wide:0};lo=spot(-150,1020,-240);hi=spot(130,1500,240);sh=10;}
+    if(which==3){c=new Camera{x:-1100,y:1660,z:480,tx:-15,ty:1610,tz:0,tall:120,wide:0};lo=spot(-120,1490,-90);hi=spot(120,1745,90);sh=9;}
+    if(which==4){c=new Camera{x:-900,y:900,z:900,tx:-10,ty:790,tz:230,tall:130,wide:0};lo=spot(-90,650,180);hi=spot(60,930,280);sh=9;}
+    if(which==5){c=new Camera{x:-1500,y:1060,z:500,tx:0,ty:920,tz:0,tall:170,wide:0};lo=spot(-90,740,-190);hi=spot(130,1130,190);sh=10;}
+    return new Figure{stage:new Stage{scan:scan_of(a.shapes(),new List<Knife>(),lo,hi,sh),hair:no_hair(),hr:0,hg:0,hb:0,media:media(healthy_blood(),35),studio:q,tints:new List<Tint>(),eyes:new List<Iris>()},camera:c};
+}
+Strands no_hair(){Strands h=strands();h.settle();return h;}
