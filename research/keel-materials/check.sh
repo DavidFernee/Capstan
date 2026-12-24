@@ -51,6 +51,10 @@ make_ wall_checks $MORE $PROOF "$N/programs/wall_checks.cap"
 "$N/build/wall_checks" || bad=1
 short=$(bytes wall_checks short); long=$(bytes wall_checks long)
 if [ -n "$short" ] && [ "$short" = "$long" ]; then echo "PASS: every formula of wall.cap called 1,000 times and 100,000: the same $short bytes allocated"; else echo "FAIL: 1,000 rounds allocate '$short' bytes and 100,000 '$long'"; bad=1; fi
+make_ arch_checks $MORE $PROOF "$N/programs/arch_checks.cap"
+"$N/build/arch_checks" || bad=1
+short=$(bytes arch_checks short); long=$(bytes arch_checks long)
+if [ -n "$short" ] && [ "$short" = "$long" ]; then echo "PASS: an arch loaded 10 times and 200: the same $short bytes allocated"; else echo "FAIL: 10 arches allocate '$short' bytes and 200 '$long'"; bad=1; fi
 make_ marks_checks $MARKS $PROOF "$N/programs/marks_checks.cap"
 "$N/build/marks_checks" || bad=1
 short=$(bytes marks_checks short); long=$(bytes marks_checks long)

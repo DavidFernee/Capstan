@@ -397,8 +397,43 @@ So a crack along the foot, which hardly shows, halves the wind it stands or wors
 - **Crushing strength.** The two rules lie as much as twice apart. Three of four real walls fell between them and the fourth 6% above the higher. The wall in lime may be one of those the higher rule was fitted to.
 - **ASSUMED:** 0.83 for a wall standing free; and 1.2 for the push on the middle of one and 2.1 at an end, by [a worked example](https://infoacier.be/images/Steel-Buildings-in-Europe/MSB03/43) of Eurocode 1 for a long parapet, seen in a search extract.
 - **Stiffness** from strength is a poor guide: 250 to 1,100 times in the tests it comes from, and for the Delft brickwork in this library, which was measured, it is nearly twice too stiff.
-- **Left out:** the help a wall gets from its corners and cross walls, which can be great; gusts too short to push it right over; piers; earthquakes; wet, frost and roots; arches.
+- **Left out:** the help a wall gets from its corners and cross walls, which can be great; gusts too short to push it right over; piers; earthquakes; wet, frost and roots.
 - **Not for deciding whether a real wall is safe.**
+
+## Stage 4l: arches (`lib/arch.cap`)
+
+An `Arch` is a ring of brick or stone, part of a circle, with whatever earth or other weight lies on it. `bears()` is the load that brings it down, wherever along it that is put; `opens_at` the four places where it opens as it folds; `thinnest` the least thickness that stands. It is for setting up and not for a physics step: an answer takes some 10 to 100 thousandths of a second.
+
+**How it works.** Stones that only press on each other fall when the arch has opened at four places and folds there. Every likely set of four is tried and the easiest wins. The weaker the stone, the further in from the edge it must bear, which makes the ring thinner than it looks.
+
+**Checked** against a general solver, written separately: within 0.03% for ordinary arches, and 2% for ones so stout that they crush before they fold. Tried on 1,200 arches in a separate copy, the way of searching missed 3, one of them by 8%. Half a circle stands by itself from 0.1075 of its radius, as [is known](https://research.aston.ac.uk/en/publications/the-effect-of-stereotomy-on-the-shape-of-the-thrust-line-and-the-).
+
+**Held against real arches, loaded until they fell:**
+
+| Arch | Ours | Measured |
+|---|---|---|
+| [A plastic model](https://eprints.whiterose.ac.uk/id/eprint/78781/1/Callaway_et_al_2012.pdf), 0.38 m span, bagged sand on it | 80 N | 104 to 107 N |
+| [Brick, Liverpool](https://livrepository.liverpool.ac.uk/3175684/1/DX173949.pdf), 4 m, weights on it | 103 kN | 117 kN |
+| [Prestwood Bridge](https://comptes-rendus.academie-sciences.fr/mecanique/item/10.1016/j.crme.2007.10.014.pdf), Staffordshire, 6.55 m, under earth | 111 kN | 228 kN |
+| [Bolton 3-1](https://arxiv.org/pdf/2202.06288), 3 m, under stone fill, with side walls | 226 kN | 540 kN |
+
+**Every one bore more than this says,** the bridges twice as much and more. Here earth only weighs on the arch and spreads the load. Real earth also pushes back as the far side of the arch swings out into it, and side walls stiffen it: that is the missing half. The check allows for it: up to twice for the first two and three times for the others, limits set once the answers were known.
+
+**Lime brickwork,** a quarter as high as it is wide, loaded a quarter of the way along, kN on each metre of its breadth:
+
+| Span | One brick thick | And half a metre of earth over it | Half a brick thick | Thinnest that stands by itself |
+|---|---|---|---|---|
+| 1 m | 332 | 640 | 4.4 | 9 mm |
+| 2 m | 20 | 132 | 2.0 | 18 mm |
+| 3 m | 11 | 56 | 1.7 | 27 mm |
+| 4 m | 8.7 | 42 | 1.5 | 36 mm |
+| 6 m | 7.3 | 34 | 1.3 | 55 mm |
+
+Weight on an arch makes it stronger. A thin arch that stands easily by itself comes down under two people on each metre of it, off to one side.
+
+- **ASSUMED:** for the Liverpool arch, its 42 kN of weights spread evenly, 2,000 kg/m3 and 10 MPa; for Bolton, both densities, 20 MPa and the breadth of the load. The model has sand all over here, and had it on the far side only. The Liverpool figures were seen only in a search extract. The thrust at a hinge is taken as its sideways part and half the whole weight.
+- **Left out:** feet that spread, which is what brings many old arches down; earth that pushes back; stones that slide; rings that part from each other; the pull of the mortar; pointed and flat arches.
+- **Not for deciding whether a real arch is safe.**
 
 ## Stage 5: marks to be drawn (`lib/marks.cap`), and a demonstration
 
