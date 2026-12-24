@@ -1,0 +1,7 @@
+// How long a step takes. Half balls, half blocks, rolling and sliding on one slope, none touching another; then the same in free flight.
+Rigid either(bool round){if(round){return solid_ball(si(1,1),si(1,10));}return solid_block(si(1,1),si(1,10),si(1,10),si(1,10));}
+int main(){if(let c=host_clock()){int most=0;for(int k=0;k<3;k+=1){int n=100;if(k==1){n=1000;}if(k==2){n=5000;}
+    for(int air=0;air<2;air+=1){World w=world(240);if(air==0){w.slope(turn_of(15,1),si(4,10));}
+        for(int i=0;i<n;i+=1){Rigid b=either(i%2==0);int x=si(i%20,1);b.put(x,si(1,10)+f_mul(x,-si(26795,100000))+si(1,100),si(i/20,1));b.turned(0,0,F_ONE,turn_of(-15,1));b.spinning(0,si(i%5,1),0);int _i=w.add(b);}
+        w.load();w.run(60);int steps=200000/n;int t0=clock_now_ms(c);w.run(steps);int t=clock_now_ms(c)-t0;int us=t*1000/steps;most=f_most(most,us);string how="on a slope";if(air==1){how="in free flight";}println($"{n} bodies "+how+$": {us} microseconds a step, {us*1000/n} nanoseconds a body");}}
+    if(most==0){return 1;}return 0;}return 1;}

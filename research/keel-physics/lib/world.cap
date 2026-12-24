@@ -1,0 +1,163 @@
+// Keel physics: world. Bodies, the ground they lie on, the pins that hold them, and the step.
+//
+//   World w=world(240);                              240 steps a second; gravity 9.80665 m/s2 downwards
+//   int b=w.add(solid_ball(si(1,1),si(1,10)));             answers which body it is; 0 is the ground
+//   w.slope(angle,friction);                         level ground, or a slope through the origin falling towards +x
+//   w.pin(a,b,x,y,z);                                holds one point of a to one point of b, at this place in the world; no friction
+//   w.load();   w.step();   w.run(480);              nothing is allocated after load()
+//   w.energy()  w.checksum()  w.bodies[b].x()        what to measure
+//
+// THE STEP follows RATTLE (Andersen 1983), which treats the past and the future alike and is exact for a constant force:
+//   1. half a step of gravity and pushes;
+//   2. blows at pins and places that touch, such that at the END of the step pins are closed and nothing has gone into the ground;
+//   3. move and turn;
+//   4. the other half of gravity and pushes;
+//   5. blows such that nothing is still moving apart at a pin, or into the ground.
+// Friction acts in both 2 and 5, and never exceeds its coefficient times the blow that presses the surfaces together. A ship or a
+// tank and the pebble under it are the same arithmetic: the blow at a pin is counted in units of the lighter of its two bodies, and at
+// a slab in units of the body itself, so no number depends on how heavy anything else in the world is.
+//
+// STAGE 1. Bodies touch slabs and do not yet touch each other. Nothing bounces. Pins are a first form of stage 3's joints.
+const int CORNERS=8;                              // most places at which one body touches one slab
+const int HARDEST=8589934592;                     // 128 m/s: the most speed one place or pin may give in half a step. A scene that cannot be, such as a pin inside the ground, still winds itself up until the program stops
+export struct Slab { int nx;int ny;int nz;int ux;int uy;int uz;int tx;int ty;int tz;int px;int py;int pz;int friction; }   // up from it, two directions along it; a point on it, 1/2^32 m
+export struct Touch { bool on;int rx;int ry;int rz;int gap;int kn;int kt;int n1;int u1;int t1;int n2;int u2;int t2; }     // arm and gap, m; blows of the two halves, as the speed they give the body, m/s
+export struct Pin { int a;int b;int a1;int a2;int a3;int b1;int b2;int b3;      // bodies; the place along the axes of each, m
+    int rx;int ry;int rz;int ox;int oy;int oz;    // the same as arms along the world's axes
+    int share_a;int share_b;int down_a;int down_b;int part_a;int part_b;         // what a blow of one gives each centre, m/s: share over 2^down, to 8 figures however unlike the masses; and plainly
+    int d1;int d2;int d3;int l21;int l31;int l32;int most;                       // how it yields, factored
+    int p1;int p2;int p3;int g1;int g2;int g3;int e1;int e2;int e3;List<int> left;              // blows of the two halves; the blow being worked out
+    int both(int a,int b){return f_mul(a,self.part_a)+f_mul(b,self.part_b);}
+    // The share of a blow each centre gets. What rounding leaves over is kept and added to the next, so that however unlike the two
+    // masses are, momentum is never out by more than the last place of a speed, however long they are joined.
+    int to_a(int e,int axis){int v=e*self.share_a+self.left[axis];int d=(v+(1<<(self.down_a-1)))>>self.down_a;self.left[axis]=v-d*(1<<self.down_a);return d;}
+    int to_b(int e,int axis){int v=-e*self.share_b+self.left[axis+3];int d=(v+(1<<(self.down_b-1)))>>self.down_b;self.left[axis+3]=v-d*(1<<self.down_b);return d;} }
+
+export struct World {
+    int hz;int passes;int gx;int gy;int gz;       // steps a second; times round the pins and touches in each half; gravity, m/s2
+    List<Rigid> bodies;List<Slab> slabs;List<Pin> pins;List<Touch> touches;
+    int ticks;bool loaded;
+
+    int add(Rigid b){self.bodies.push(b);self.loaded=false;return self.bodies.len()-1;}
+    void gravity(int x,int y,int z){self.gx=x;self.gy=y;self.gz=z;}
+    void slope(int angle,int friction){self.slope_at(angle,friction,0,0,0);}
+    void slope_at(int angle,int friction,int x,int y,int z){int q=f_to_q(angle);int s=q_to_f(q_sin(q));int c=q_to_f(q_cos(q));self.slabs.push(new Slab{nx:s,ny:c,nz:0,ux:c,uy:-s,uz:0,tx:0,ty:0,tz:F_ONE,px:x*FINE_PER_F,py:y*FINE_PER_F,pz:z*FINE_PER_F,friction:friction});self.loaded=false;}
+    void pin(int a,int b,int x,int y,int z){Pin p=new Pin{a:a,b:b,a1:0,a2:0,a3:0,b1:0,b2:0,b3:0,rx:0,ry:0,rz:0,ox:0,oy:0,oz:0,share_a:0,share_b:0,down_a:F_BITS,down_b:F_BITS,part_a:0,part_b:0,d1:0,d2:0,d3:0,l21:0,l31:0,l32:0,most:0,p1:0,p2:0,p3:0,g1:0,g2:0,g3:0,e1:0,e2:0,e3:0,left:new List<int>(6,0)};
+        Rigid c=self.bodies[a];self.own(c,x,y,z);p.a1=c.h1;p.a2=c.h2;p.a3=c.h3;c=self.bodies[b];self.own(c,x,y,z);p.b1=c.h1;p.b2=c.h2;p.b3=c.h3;self.pins.push(p);self.loaded=false;}
+    // A place in the world as the body has it, along its own axes.
+    void own(Rigid c,int x,int y,int z){x-=c.x();y-=c.y();z-=c.z();c.h1=f_mul(c.m11,x)+f_mul(c.m21,y)+f_mul(c.m31,z);c.h2=f_mul(c.m12,x)+f_mul(c.m22,y)+f_mul(c.m32,z);c.h3=f_mul(c.m13,x)+f_mul(c.m23,y)+f_mul(c.m33,z);}
+    // Everything that needs memory is made here.
+    void load(){
+        for(int i=0;i<self.pins.len();i+=1){Pin p=self.pins[i];Rigid a=self.bodies[p.a];Rigid b=self.bodies[p.b];int light=f_least(a.mass,b.mass);if(a.fixed()){light=b.mass;}if(b.fixed()){light=a.mass;}
+            p.down_a=F_BITS;p.down_b=F_BITS;p.share_a=0;p.share_b=0;
+            if(!a.fixed()){int m=light;for(int k=0;k<40&&m<=a.mass/2&&m<(1<<60);k+=1){m=m*2;p.down_a+=1;}p.share_a=part_of(m,a.mass);p.part_a=part_of(light,a.mass);}
+            if(!b.fixed()){int m=light;for(int k=0;k<40&&m<=b.mass/2&&m<(1<<60);k+=1){m=m*2;p.down_b+=1;}p.share_b=part_of(m,b.mass);p.part_b=part_of(light,b.mass);}}
+        self.touches=new List<Touch>();int n=self.bodies.len()*self.slabs.len()*CORNERS;for(int i=0;i<n;i+=1){self.touches.push(new Touch{on:false,rx:0,ry:0,rz:0,gap:0,kn:0,kt:0,n1:0,u1:0,t1:0,n2:0,u2:0,t2:0});}
+        self.loaded=true;
+    }
+    void run(int steps){for(int i=0;i<steps;i+=1){self.step();}}
+    void step(){
+        if(!self.loaded){self.load();}
+        int nb=self.bodies.len();int np=self.pins.len();
+        self.meet();for(int i=1;i<nb;i+=1){self.bodies[i].half_kick(self.gx,self.gy,self.gz,self.hz);}
+        for(int i=0;i<np;i+=1){Pin p=self.pins[i];self.ready(p);self.strike(p,p.p1,p.p2,p.p3);}
+        for(int k=0;k<self.passes;k+=1){for(int i=0;i<np;i+=1){self.close_(self.pins[i]);}self.press(false);}
+        for(int i=1;i<nb;i+=1){Rigid b=self.bodies[i];b.look_ahead(self.hz);self.lift(i,b);b.arrive();}
+        for(int i=1;i<nb;i+=1){Rigid b=self.bodies[i];b.half_kick(self.gx,self.gy,self.gz,self.hz);b.ax=0;b.ay=0;b.az=0;b.bx=0;b.by=0;b.bz=0;}
+        self.meet_again();
+        for(int i=0;i<np;i+=1){Pin p=self.pins[i];self.ready(p);self.strike(p,p.g1,p.g2,p.g3);}
+        for(int k=0;k<self.passes;k+=1){for(int i=0;i<np;i+=1){self.still(self.pins[i]);}self.press(true);}
+        // The rate of turn was kept up to date blow by blow; take it afresh so that rounding does not gather.
+        for(int i=1;i<nb;i+=1){self.bodies[i].whirl();}
+        self.ticks+=1;
+    }
+
+    // ---- pins
+    // How the two bodies yield at the pin, as three rows; then L D L'. Everything is divided by the largest yield, which with a
+    // small bob on a long rod is thousands of times the smallest.
+    void ready(Pin p){
+        Rigid a=self.bodies[p.a];Rigid b=self.bodies[p.b];a.arm(p.a1,p.a2,p.a3);p.rx=a.h1;p.ry=a.h2;p.rz=a.h3;b.arm(p.b1,p.b2,p.b3);p.ox=b.h1;p.oy=b.h2;p.oz=b.h3;
+        a.yield_(p.rx,p.ry,p.rz,F_ONE,0,0);b.yield_(p.ox,p.oy,p.oz,F_ONE,0,0);int k11=p.both(a.h1,b.h1);int k21=p.both(a.h2,b.h2);int k31=p.both(a.h3,b.h3);
+        a.yield_(p.rx,p.ry,p.rz,0,F_ONE,0);b.yield_(p.ox,p.oy,p.oz,0,F_ONE,0);int k22=p.both(a.h2,b.h2);int k32=p.both(a.h3,b.h3);
+        a.yield_(p.rx,p.ry,p.rz,0,0,F_ONE);b.yield_(p.ox,p.oy,p.oz,0,0,F_ONE);int k33=p.both(a.h3,b.h3);
+        int m=f_most(k11,f_most(k22,f_most(k33,1)));p.most=m;k11=part_of(k11,m);k21=part_of(k21,m);k31=part_of(k31,m);k22=part_of(k22,m);k32=part_of(k32,m);k33=part_of(k33,m);
+        p.d1=f_most(k11,64);p.l21=f_div(k21,p.d1);p.l31=f_div(k31,p.d1);p.d2=f_most(k22-f_mul(p.l21,k21),64);int r=k32-f_mul(p.l21,k31);p.l32=f_div(r,p.d2);p.d3=f_most(k33-f_mul(p.l31,k31)-f_mul(p.l32,r),64);
+    }
+    // e1 e2 e3: the blow that changes the speed of a's side against b's by x y z.
+    // Small changes are divided by the largest yield last, which keeps every figure; large ones first, which keeps them in range.
+    void answer(Pin p,int x,int y,int z){
+        x=f_least(f_most(x,-HARDEST),HARDEST);y=f_least(f_most(y,-HARDEST),HARDEST);z=f_least(f_most(z,-HARDEST),HARDEST);bool large=f_most(f_abs(x),f_most(f_abs(y),f_abs(z)))>F_ONE;
+        if(large){x=part_of(x,p.most);y=part_of(y,p.most);z=part_of(z,p.most);}
+        y-=f_mul(p.l21,x);z-=f_mul(p.l31,x)+f_mul(p.l32,y);x=f_div(x,p.d1);y=f_div(y,p.d2);z=f_div(z,p.d3);y-=f_mul(p.l32,z);x-=f_mul(p.l21,y)+f_mul(p.l31,z);
+        if(!large){x=part_of(x,p.most);y=part_of(y,p.most);z=part_of(z,p.most);}p.e1=x;p.e2=y;p.e3=z;}
+    // What may be added to a blow without passing the hardest there is.
+    int within_(int so_far,int more){return f_least(f_most(so_far+more,-HARDEST),HARDEST)-so_far;}
+    void strike(Pin p,int x,int y,int z){self.bodies[p.a].blow(p.rx,p.ry,p.rz,p.to_a(x,0),p.to_a(y,1),p.to_a(z,2));self.bodies[p.b].blow(p.ox,p.oy,p.oz,p.to_b(x,0),p.to_b(y,1),p.to_b(z,2));}
+    // First half: look at where the two sides will be when the step ends, and close what would be open.
+    void close_(Pin p){
+        Rigid a=self.bodies[p.a];Rigid b=self.bodies[p.b];a.look_ahead(self.hz);b.look_ahead(self.hz);a.arm_then(p.a1,p.a2,p.a3);b.arm_then(p.b1,p.b2,p.b3);
+        int x=((a.ex-b.ex+32)>>6)+a.h1-b.h1;int y=((a.ey-b.ey+32)>>6)+a.h2-b.h2;int z=((a.ez-b.ez+32)>>6)+a.h3-b.h3;
+        self.answer(p,-x*self.hz,-y*self.hz,-z*self.hz);p.e1=self.within_(p.p1,p.e1);p.e2=self.within_(p.p2,p.e2);p.e3=self.within_(p.p3,p.e3);p.p1+=p.e1;p.p2+=p.e2;p.p3+=p.e3;self.strike(p,p.e1,p.e2,p.e3);
+    }
+    // Second half: the two sides move together.
+    void still(Pin p){
+        Rigid a=self.bodies[p.a];Rigid b=self.bodies[p.b];a.speed_at(p.rx,p.ry,p.rz);b.speed_at(p.ox,p.oy,p.oz);
+        self.answer(p,b.h1-a.h1,b.h2-a.h2,b.h3-a.h3);p.e1=self.within_(p.g1,p.e1);p.e2=self.within_(p.g2,p.e2);p.e3=self.within_(p.g3,p.e3);p.g1+=p.e1;p.g2+=p.e2;p.g3+=p.e3;self.strike(p,p.e1,p.e2,p.e3);
+    }
+
+    // ---- slabs
+    // Every place of every body near enough to a slab to reach it within this step.
+    void meet(){
+        int ns=self.slabs.len();for(int i=1;i<self.bodies.len();i+=1){Rigid b=self.bodies[i];if(b.fixed()){continue;}
+            for(int j=0;j<ns;j+=1){Slab s=self.slabs[j];int o=(i*ns+j)*CORNERS;
+                int size=0;match(b.form){case Ground{}case Ball(r){size=r;}case Block(hx,hy,hz){size=hx+hy+hz;}case Drum(r,h){size=r+h;}}
+                int high=self.above(b,s);int near=f_over(f_abs(b.vx)+f_abs(b.vy)+f_abs(b.vz)+f_mul(f_abs(b.wx)+f_abs(b.wy)+f_abs(b.wz),size),self.hz)+F_ONE/100;
+                if(high-size>near){for(int k=0;k<CORNERS;k+=1){Touch t=self.touches[o+k];t.on=false;t.n1=0;t.u1=0;t.t1=0;}continue;}
+                self.places(b,s,o);for(int k=0;k<CORNERS;k+=1){Touch t=self.touches[o+k];if(t.on&&t.gap>near){t.on=false;}if(!t.on){t.n1=0;t.u1=0;t.t1=0;continue;}self.set(b,s,t);self.hit(b,s,t,t.n1,t.u1,t.t1);}}}
+    }
+    // The same places after moving. Those pressed in the first half, or in the ground now, are pressed in the second.
+    void meet_again(){
+        int ns=self.slabs.len();for(int i=1;i<self.bodies.len();i+=1){Rigid b=self.bodies[i];if(b.fixed()){continue;}
+            for(int j=0;j<ns;j+=1){Slab s=self.slabs[j];int o=(i*ns+j)*CORNERS;bool any=false;for(int k=0;k<CORNERS;k+=1){if(self.touches[o+k].on){any=true;}}if(!any){continue;}
+                self.places(b,s,o);for(int k=0;k<CORNERS;k+=1){Touch t=self.touches[o+k];t.on=t.on&&(t.n1>0||t.gap<=0);if(!t.on){t.n2=0;t.u2=0;t.t2=0;continue;}self.set(b,s,t);self.hit(b,s,t,t.n2,t.u2,t.t2);}}}
+    }
+    int above(Rigid b,Slab s){return f_mul((b.px-s.px+32)>>6,s.nx)+f_mul((b.py-s.py+32)>>6,s.ny)+f_mul((b.pz-s.pz+32)>>6,s.nz);}
+    // Arms and gaps of the places by which a form can lie on a slab.
+    void places(Rigid b,Slab s,int o){
+        for(int k=0;k<CORNERS;k+=1){self.touches[o+k].on=false;}int high=self.above(b,s);
+        match(b.form){case Ground{}
+            case Ball(r){self.place(s,o,high,-f_mul(r,s.nx),-f_mul(r,s.ny),-f_mul(r,s.nz));}
+            case Block(hx,hy,hz){for(int k=0;k<8;k+=1){int x=hx;int y=hy;int z=hz;if((k&1)==0){x=-x;}if((k&2)==0){y=-y;}if((k&4)==0){z=-z;}b.arm(x,y,z);self.place(s,o+k,high,b.h1,b.h2,b.h3);}}
+            case Drum(r,h){
+                // Lying down it touches along a line: two places, the lowest of each rim. Standing, four round each rim.
+                int c=f_mul(b.m13,s.nx)+f_mul(b.m23,s.ny)+f_mul(b.m33,s.nz);int dx=f_mul(c,b.m13)-s.nx;int dy=f_mul(c,b.m23)-s.ny;int dz=f_mul(c,b.m33)-s.nz;int l=f_length(dx,dy,dz);
+                if(l>F_ONE/20){dx=f_mul(f_div(dx,l),r);dy=f_mul(f_div(dy,l),r);dz=f_mul(f_div(dz,l),r);b.arm(0,0,h);self.place(s,o,high,dx+b.h1,dy+b.h2,dz+b.h3);self.place(s,o+1,high,dx-b.h1,dy-b.h2,dz-b.h3);}
+                else{for(int k=0;k<8;k+=1){int x=0;int y=0;int z=h;if((k&1)==0){x=r;}else{y=r;}if((k&2)==0){x=-x;y=-y;}if((k&4)==0){z=-z;}b.arm(x,y,z);self.place(s,o+k,high,b.h1,b.h2,b.h3);}}}}
+    }
+    void place(Slab s,int o,int high,int x,int y,int z){Touch t=self.touches[o];t.on=true;t.rx=x;t.ry=y;t.rz=z;t.gap=high+f_mul(x,s.nx)+f_mul(y,s.ny)+f_mul(z,s.nz);}
+    void set(Rigid b,Slab s,Touch t){b.yield_(t.rx,t.ry,t.rz,s.nx,s.ny,s.nz);t.kn=f_most(f_mul(b.h1,s.nx)+f_mul(b.h2,s.ny)+f_mul(b.h3,s.nz),1);
+        b.yield_(t.rx,t.ry,t.rz,s.ux,s.uy,s.uz);int u=f_mul(b.h1,s.ux)+f_mul(b.h2,s.uy)+f_mul(b.h3,s.uz);b.yield_(t.rx,t.ry,t.rz,s.tx,s.ty,s.tz);t.kt=f_most(f_most(u,f_mul(b.h1,s.tx)+f_mul(b.h2,s.ty)+f_mul(b.h3,s.tz)),1);}
+    void hit(Rigid b,Slab s,Touch t,int n,int u,int v){if(n==0&&u==0&&v==0){return;}b.blow(t.rx,t.ry,t.rz,f_mul(n,s.nx)+f_mul(u,s.ux)+f_mul(v,s.tx),f_mul(n,s.ny)+f_mul(u,s.uy)+f_mul(v,s.ty),f_mul(n,s.nz)+f_mul(u,s.uz)+f_mul(v,s.tz));}
+    // Once round all touches: stop what goes in, then hold what slides as far as friction can.
+    void press(bool second){
+        int ns=self.slabs.len();int o=ns*CORNERS;for(int i=1;i<self.bodies.len();i+=1){Rigid b=self.bodies[i];for(int j=0;j<ns;j+=1){Slab s=self.slabs[j];for(int k=0;k<CORNERS;k+=1){Touch t=self.touches[o];o+=1;if(!t.on){continue;}
+            int n=t.n1;int u=t.u1;int v=t.t1;int room=f_most(t.gap,0)*self.hz;if(second){n=t.n2;u=t.u2;v=t.t2;room=0;}
+            b.speed_at(t.rx,t.ry,t.rz);int now=f_most(n-f_div(f_mul(b.h1,s.nx)+f_mul(b.h2,s.ny)+f_mul(b.h3,s.nz)+room,t.kn),0);now=f_least(now,HARDEST);self.hit(b,s,t,now-n,0,0);
+            b.speed_at(t.rx,t.ry,t.rz);int p=u-f_div(f_mul(b.h1,s.ux)+f_mul(b.h2,s.uy)+f_mul(b.h3,s.uz),t.kt);int q=v-f_div(f_mul(b.h1,s.tx)+f_mul(b.h2,s.ty)+f_mul(b.h3,s.tz),t.kt);
+            int most=f_mul(s.friction,now);if(f_abs(p)+f_abs(q)>most){int l=f_length(p,q,0);if(l>most){p=part_times(p,most,l);q=part_times(q,most,l);}}self.hit(b,s,t,0,p-u,q-v);
+            if(second){t.n2=now;t.u2=p;t.t2=q;}else{t.n1=now;t.u1=p;t.t1=q;}}}}
+    }
+    // A corner that swung a little into the ground is lifted out, a fifth of the way each step, without giving it any speed.
+    void lift(int i,Rigid b){int ns=self.slabs.len();for(int j=0;j<ns;j+=1){Slab s=self.slabs[j];int o=(i*ns+j)*CORNERS;int deep=0;for(int k=0;k<CORNERS;k+=1){Touch t=self.touches[o+k];if(t.on){deep=f_least(deep,t.gap);}}if(deep<0){int d=-deep/5;b.ex+=f_mul(d,s.nx)*FINE_PER_F;b.ey+=f_mul(d,s.ny)*FINE_PER_F;b.ez+=f_mul(d,s.nz)*FINE_PER_F;}}}
+
+    // ---- measuring; joules, in science/real's numbers
+    int moving(){int e=0;for(int i=1;i<self.bodies.len();i+=1){e+=self.bodies[i].of_moving()+self.bodies[i].of_turning();}return e;}
+    int height(){int e=0;for(int i=1;i<self.bodies.len();i+=1){Rigid b=self.bodies[i];e-=q_mul(f_to_q(b.mass),q_mul(f_to_q(self.gx),(b.px+8)>>4)+q_mul(f_to_q(self.gy),(b.py+8)>>4)+q_mul(f_to_q(self.gz),(b.pz+8)>>4));}return e;}
+    int energy(){return self.moving()+self.height();}
+    // One number for the whole state: two runs agree in every bit of every body, or this differs.
+    int checksum(){int h=1469598103934665603;for(int i=1;i<self.bodies.len();i+=1){Rigid b=self.bodies[i];h=stir(stir(stir(stir(stir(stir(h,b.px),b.py),b.pz),b.vx),b.vy),b.vz);h=stir(stir(stir(stir(stir(stir(stir(h,b.qw),b.qx),b.qy),b.qz),b.sx),b.sy),b.sz);}return h;}
+}
+int part_of(int a,int b){return q_to_f(q_div(a,b));}                            // a over b, where a may be thousands
+int part_times(int a,int b,int c){return f_mul(a,f_div(b,c));}
+int stir(int h,int a){int x=wrapping_mul(h^a,1099511628211);return x^(x>>>29);}
+export World world(int hz){List<Rigid> b=new List<Rigid>();b.push(ground_());return new World{hz:hz,passes:10,gx:0,gy:-si(980665,100000),gz:0,bodies:b,slabs:new List<Slab>(),pins:new List<Pin>(),touches:new List<Touch>(),ticks:0,loaded:false};}

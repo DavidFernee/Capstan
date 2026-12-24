@@ -1,0 +1,21 @@
+#!/bin/sh
+# Builds stage 1 of Keel's physics engine with the native Capstan compiler (no C compiler, no other language) and runs its checks.
+# This script only starts Capstan programs: run() does not yet start anything, so Capstan cannot do that part itself.
+#   research/keel-physics/check.sh          after `make native`, from anywhere; about a minute
+set -eu
+cd "$(dirname "$0")/../.."; N=research/keel-physics; mkdir -p "$N/build"
+. "$N/sources.sh"
+make_() { out=$1; shift; build/capstanc-native native --strict --release --root . --rt lib/native/rt.cap -o "$N/build/$out" "$@"; chmod 700 "$N/build/$out"; }
+make_ checks $TESTS "$N/programs/checks.cap"; make_ memory $TESTS "$N/programs/memory.cap"; make_ past_the_edge $TESTS "$N/programs/past_the_edge.cap"; make_ pace $TESTS "$N/programs/pace.cap"
+bad=0
+"$N/build/checks" || bad=1
+# Memory: a hundred times as many steps must allocate not one byte more.
+bytes() { CAPSTAN_GC_STATS=1 "$N/build/memory" "$1" 2>&1 | sed -n 's/.*total_allocated=\([0-9]*\).*/\1/p'; }
+short=$(bytes short); long=$(bytes long)
+if [ -n "$short" ] && [ "$short" = "$long" ]; then echo "PASS: 200 steps and 20,000 steps allocate the same $short bytes: the step allocates nothing"
+else echo "FAIL: 200 steps allocate '$short' bytes and 20,000 '$long'"; bad=1; fi
+if said=$("$N/build/past_the_edge" 2>&1); then echo "FAIL: 3,000 m/s was accepted"; bad=1
+elif printf '%s' "$said" | grep -q 'CWE-190 prevented'; then echo "PASS: past the range of its numbers the engine stops with an overflow report and does not wrap"
+else echo "FAIL: stopped for another reason: $said"; bad=1; fi
+"$N/build/pace"
+exit $bad
