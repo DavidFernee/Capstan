@@ -5,6 +5,13 @@
 // skin sites: the places on the body a spot can be recorded at.
 // The spots here are made up, for showing the thing working. A clinic's own record belongs to the clinic and the patient.
 struct Out_ { StandardOutput to;string part;List<string> code;int bad; }
+// Whose body, if the first word says it: 0 a man, 1 a woman, 2 the third example, -1 nobody named. See lib/human/plan.cap.
+int whose_(List<Tainted> a){if(a.len()==0){return -1;}if(a[0]=="woman"){return 1;}if(a[0]=="third"){return 2;}if(a[0]=="man"){return 0;}return -1;}
+Patient whose_body(int whose){
+    if(whose==1){return grown_woman(1640);}
+    if(whose==2){return person_of(1700,62,unresponsive_plan(),plain_looks(grown_up(32),35));}
+    return grown_man(1780);
+}
 List<Spotted> made_up(){
     List<Spotted> l=new List<Spotted>();
     if(let s=spotted(1,BodySite.UpperBack,BodySide.Left,400,300)){if(s.saw(0,62,58)){l.push(s);}}
@@ -27,8 +34,12 @@ int draw_(StandardOutput out_,Shot s,List<int> n){
     }
 }
 int main(){
-    List<Tainted> a=args(11,20,160);if(a.len()<1){println("skin map|patch|sites ...");return 1;}
-    Patient p=grown_man(1750);if(p.many()<100){return 4;}
+    List<Tainted> a=args(13,20,180);if(a.len()<1){println("skin [man|woman|third] map|patch|sites ...");return 1;}
+    int whose=whose_(a);
+    if(whose>=0){List<Tainted> rest=new List<Tainted>();for(int i=1;i<a.len();i+=1){rest.push(a[i]);}a=rest;}
+    Patient p=whose_body(fx_max(whose,0));
+    if(p.many()<100){return 4;}
+    if(a.len()<1){println("skin [man|woman|third] map|patch|sites ...");return 1;}
     if(a[0]=="sites"){
         List<Spotted> l=made_up();
         println("the places a spot is recorded at, and the made-up spots on this map:");

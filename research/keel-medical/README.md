@@ -220,6 +220,11 @@ visit and compared. `lib/skin` makes both.
 
 ![the body map and a patch of skin](skin.jpg)
 
+`skin man|woman|third map ...` draws the map for any of the three bodies, and the figure is built to that body's plan,
+because a map has to match the body it maps or a spot is marked in the wrong place. The figure is bare, as a clinic's
+body map is: it has no face, no hair, no nipples, nothing below the waist and nothing of anybody. It is a place to put
+marks.
+
 The map is a plain figure: no face, no hair, no measurements, nobody. A test fails if its file so much as names the head
 or the likeness code, because a map of somebody's moles must not become a picture of them. Each spot is placed from its
 record alone — a site, a side, and how far across and down that site it lies — by aiming a ray from outside the body and
