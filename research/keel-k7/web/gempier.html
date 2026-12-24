@@ -26,7 +26,10 @@ button:active,button[aria-pressed=true]{background:var(--varnish);color:#fff}:fo
 
 #say{top:88px;max-width:min(44ch,calc(100vw - 250px));font-size:19px;line-height:1.3}#say b{display:block;font-size:27px;line-height:1.15;margin-bottom:2px}
 #bar{position:fixed;left:0;right:0;bottom:50px;height:28px;cursor:pointer;touch-action:none}#bar i{position:absolute;left:0;right:0;bottom:0;height:5px;background:#0b252bcc}#bar b{position:absolute;left:0;bottom:0;height:5px;background:var(--gold);width:0}#bar s{position:absolute;bottom:0;width:2px;height:12px;background:var(--foam)}
-#pad{flex-wrap:nowrap;overflow-x:auto;justify-content:safe center;scrollbar-width:none}#pad button{white-space:nowrap}
+#pad{justify-content:flex-start}#m::before{content:"";display:inline-block;width:18px;height:12px;margin-right:10px;border:solid currentColor;border-width:2px 0;background:linear-gradient(currentColor,currentColor) center/100% 2px no-repeat}
+#menu{position:fixed;left:0;bottom:calc(80px + env(safe-area-inset-bottom));width:min(320px,100%);max-height:calc(100% - 100px);overflow-y:auto;background:#0b252bf5;z-index:2}#menu[hidden]{display:none}
+#menu button{display:flex;width:100%;align-items:center;justify-content:space-between;gap:16px;text-align:left;background:none;padding:0 18px}#menu button:hover{background:#ffffff14}#menu button[aria-checked=true]{color:var(--gold)}
+#menu small{font-size:15px;color:var(--dim);font-weight:400}#menu button[aria-checked=true] small{color:inherit}#menu .back{border-bottom:1px solid #ffffff2b;color:var(--dim)}
 #card{bottom:92px}
 @media(max-width:560px){#side,#side canvas{width:120px}#say{max-width:calc(100vw - 150px);font-size:16px}#say b{font-size:21px}}
 </style></head><body>
@@ -35,9 +38,10 @@ button:active,button[aria-pressed=true]{background:var(--varnish);color:#fff}:fo
 <p class="hud" id="say" role="status" style="margin:0">Loading the harbour…</p>
 <div id="side" aria-hidden="true"><canvas id="chart" width="380" height="450"></canvas></div>
 <section id="card"><h1>Yanonung Quay to Gem Pier</h1><p><i>Enterprize</i> springs off the quay in Docklands, goes down the Yarra under Bolte Bridge and the West Gate, and berths at Williamstown under engine, sails stowed, boards and fenders out.</p>
-<p id="keys">Drag to look round. C changes the camera, space pauses, and the bar at the bottom jumps to any part of the passage. Beacons and depths are published figures where shown in full. Not for navigation.</p><p id="note">A demonstration of the Capstan language and the Keel engine. Not affiliated with, or endorsed by, the ships, clubs, venues or port shown. The crew are invented figures.</p><button id="go" disabled>Let go</button></section>
+<p id="keys">Drag to look round. The menu goes to any part of the passage and changes the camera and the speed; so does the bar at the bottom, for the passage. Space pauses. Beacons and depths are published figures where shown in full. Not for navigation.</p><p id="note">A demonstration of the Capstan language and the Keel engine. Not affiliated with, or endorsed by, the ships, clubs, venues or port shown. The crew are invented figures.</p><button id="go" disabled>Let go</button></section>
 <div id="bar" role="slider" aria-label="Position in the passage" tabindex="0"><i></i><b id="done"></b></div>
-<div id="pad"><button id="p">Pause</button><button id="x">×1</button><button id="c">Camera: directed</button></div>
+<div id="menu" role="menu" aria-label="Menu" hidden></div>
+<div id="pad"><button id="m" aria-haspopup="menu" aria-expanded="false" aria-controls="menu">Menu</button><button id="p">Pause</button></div>
 <script src="k7web.js"></script>
 <script>
 {
@@ -84,9 +88,22 @@ let ft=[],busy=0;
 function advance(dt){clock+=dt;if(play){acc+=dt*rate*10;const n=Math.floor(acc);if(n>0){M._v_tick(n);acc-=n;if(R(4)%60<n){track.push([R(0)/1000,R(1)/1000]);if(track.length>900)track.shift()}}if(R(4)>=T.end)play=false}}
 function frame(t){requestAnimationFrame(frame);if(!ready||film||M.GL.currentContext.GLctx.isContextLost())return;const dt=Math.min(.1,(t-last)/1000);last=t;advance(dt);const e=draw();if(e&&e!=-5)say('','Renderer stopped ('+e+')');if(busy++%6==0)hud();
   ft.push(dt);if(ft.length>=60){const m=ft.reduce((a,b)=>a+b)/60;ft=[];if(m>.034&&scale>.5&&tier)scale*=.82}}
-const label=()=>$('c').textContent='Camera: '+(cam<0?'directed':CAM[cam]);
-const pause=()=>{if(!$('card').hidden)return start();if(R(4)>=T.end-2)return start();play=!play;$('p').textContent=play?'Pause':'Continue'},spd=()=>{rate={1:4,4:16,16:1}[rate];$('x').textContent='×'+rate},look=()=>{cam=cam>=8?-1:cam+1;label()};
-$('p').onclick=pause;$('x').onclick=spd;$('c').onclick=look;$('go').onclick=start;
+// The menu: three subjects, each with what it is set to, and behind each of them its choices.
+let page='';const up=t=>t[0].toUpperCase()+t.slice(1),chapter=()=>{let k=0;legsOf.forEach(([,t],i)=>{if(R(4)>=t-2)k=i});return k};let legsOf=[];
+const PAGES={Passage:()=>legsOf.map(([n,t],i)=>[n,i==chapter(),()=>{cam=-1;jump(t);start()}]),
+  Camera:()=>['directed',...CAM].map((n,i)=>[up(n),cam==i-1,()=>{cam=i-1}]),Speed:()=>[1,4,16].map(n=>[n==1?'As it happens':n+' times as fast',rate==n,()=>{rate=n}])};
+const item=(t,role,more,f)=>{const b=document.createElement('button');b.setAttribute('role',role);b.append(t);if(more){const q=document.createElement('small');q.textContent=more;b.append(q)}b.onclick=f;$('menu').append(b);return b};
+function menu(to,focus=true){const e=$('menu'),shut=to==null;e.hidden=shut;$('m').setAttribute('aria-expanded',!shut);if(shut){if(focus)$('m').focus();return}
+  page=to;e.textContent='';let at=null;if(!to)for(const n in PAGES)item(n,'menuitem',(PAGES[n]().find(x=>x[1])||['–'])[0]+' ›',()=>menu(n));
+  else{item('‹ '+to,'menuitem','',()=>menu('')).className='back';for(const[n,on,f]of PAGES[to]()){const b=item(n,'menuitemradio',on?'✓':'',()=>{f();menu(null)});b.setAttribute('aria-checked',on);if(on)at=b}}
+  if(focus)(at||e.children[to?1:0]).focus()}
+$('m').onclick=()=>menu($('menu').hidden?'':null);
+$('menu').onkeydown=e=>{const b=[...$('menu').children],i=b.indexOf(document.activeElement),n={ArrowDown:i+1,ArrowUp:i-1,Home:0,End:b.length-1}[e.key];e.stopPropagation();
+  if(n!=null){e.preventDefault();b[(n+b.length)%b.length].focus()}else if(e.key=='ArrowRight'&&!page){e.preventDefault();b[i]?.click()}else if(e.key=='ArrowLeft'&&page||e.key=='Escape'){e.preventDefault();menu(page?'':null)}};
+addEventListener('pointerdown',e=>{if(!$('menu').hidden&&!$('menu').contains(e.target)&&!$('pad').contains(e.target))menu(null,false)});
+const label=()=>{if(!$('menu').hidden)menu(page,false)};
+const pause=()=>{if(!$('card').hidden)return start();if(R(4)>=T.end-2)return start();play=!play;$('p').textContent=play?'Pause':'Continue'},spd=()=>{rate={1:4,4:16,16:1}[rate];label()},look=()=>{cam=cam>=8?-1:cam+1;label()};
+$('p').onclick=pause;$('go').onclick=start;
 addEventListener('keydown',e=>{const b=e.target.tagName=='BUTTON';if(e.key==' '&&!b){e.preventDefault();pause()}else if(!e.repeat)({c:look,x:spd})[e.key.toLowerCase()]?.();if(ready&&(e.key=='ArrowRight'||e.key=='ArrowLeft')){e.preventDefault();$('card').hidden=true;jump(R(4)+(e.key=='ArrowRight'?300:-300))}});
 const bar=$('bar');let sl=false;const at=e=>{if(!ready)return;$('card').hidden=true;jump(T.end*(e.clientX/innerWidth))};bar.onpointerdown=e=>{sl=true;bar.setPointerCapture(e.pointerId);at(e)};bar.onpointermove=e=>{if(sl)at(e)};bar.onpointerup=bar.onpointercancel=()=>{sl=false;play=true;$('p').textContent='Pause'};
 let drag=null;cv.addEventListener('pointerdown',e=>{drag=[e.clientX,e.clientY];cv.setPointerCapture(e.pointerId)});cv.addEventListener('pointermove',e=>{if(!drag)return;if(cam!=0){cam=0;label()}orbit.a=Math.round(orbit.a-(e.clientX-drag[0])*2.8);orbit.e=Math.round(Math.min(640,Math.max(-10,orbit.e+(e.clientY-drag[1])*2.2)));drag=[e.clientX,e.clientY]});cv.addEventListener('pointerup',()=>drag=null);cv.addEventListener('pointercancel',()=>drag=null);
@@ -94,12 +111,12 @@ cv.addEventListener('wheel',e=>{e.preventDefault();orbit.r=Math.round(Math.min(1
 function open(){const gl=M.GL.currentContext.GLctx;if(!gl.getExtension('EXT_color_buffer_float'))throw Error('no floating-point targets');const e=M._w_open(tier);if(e)throw Error(M.UTF8ToString(M._w_error()));W=0}
 cv.addEventListener('webglcontextlost',e=>{e.preventDefault();ready=false;M._w_lost();say('','The graphics device was lost. Restoring…')});
 cv.addEventListener('webglcontextrestored',()=>{try{open();PACK.forEach(upload);ready=true;said=''}catch(e){say('','Could not restore: '+e.message)}});
-window.voyage={film(on){film=on},read:R,jump,start,cam(c,o){cam=c;if(o)Object.assign(orbit,o);label()},rate(r){rate=r;$('x').textContent='×'+r},ready:()=>ready,times:()=>T,step(dt){advance(dt);const e=draw();hud();return e}};
+window.voyage={film(on){film=on},read:R,jump,start,cam(c,o){cam=c;if(o)Object.assign(orbit,o);label()},rate(r){rate=r;label()},ready:()=>ready,times:()=>T,step(dt){advance(dt);const e=draw();hud();return e}};
 (async()=>{try{M=await K7();if(M._w_context())throw Error('this browser has no WebGL 2 with floating-point targets');const gl=M.GL.currentContext.GLctx,d=gl.getExtension('WEBGL_debug_renderer_info'),n=d?gl.getParameter(d.UNMASKED_RENDERER_WEBGL):'';tier=/swiftshader|llvmpipe|softpipe|basic render/i.test(n)?0:1;
   let k=0;await Promise.all(PACK.map(async n=>{await load(n);say('',`Loading the harbour… ${++k} of ${PACK.length}`)}));coast=await(await fetch('coast.json')).json();open();PACK.forEach(upload);M._v_start();
   T={set:R(11),hand:R(12),rig:R(13),berth:R(14),end:R(15),more:R(21)};for(let i=0,m=M._v_leg(-1,0);i<m;i++)legs.push([0,1,2,3].map(w=>M._v_leg(i,w)));for(let i=0,m=M._v_beacon(-1,0);i<m;i++)beacons.push([0,1,2,3].map(w=>M._v_beacon(i,w)));
   while(R(1)>3.8e6&&R(4)<T.end)M._v_tick(20);T.gate=R(4);M._v_start();
-  const go=$('pad');for(const[n,t]of JUMP()){const b=document.createElement('button');b.textContent=n;b.onclick=()=>{cam=-1;label();jump(t);start()};go.insertBefore(b,$('p'));const s=document.createElement('s');s.style.left=100*t/T.end+'%';bar.append(s)}
+  legsOf=JUMP();for(const[,t]of legsOf){const s=document.createElement('s');s.style.left=100*t/T.end+'%';bar.append(s)}
   ready=true;hud();say('','');$('go').disabled=false}catch(e){say('','This page could not start: '+e.message)}})();requestAnimationFrame(frame);
 }
 </script></body></html>
