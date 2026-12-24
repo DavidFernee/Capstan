@@ -304,6 +304,37 @@ An `Afloat` is a ship by her weight, stiffness, sail and the angle at which the 
 - **Left out:** gusts, which the [Canadian rules for sail training ships](https://tc.gc.ca/eng/marinesafety/tp-tp13313-section-3-1955.htm) (seen in a search extract) say can tip a ship twice as hard as the steady wind; waves; rolling; water on deck; ballast that shifts.
 - **Not for deciding whether a real ship is safe.**
 
+## Stage 4i: squalls and rolling (`lib/squall.cap`)
+
+A `Swaying` is the ship of the stage before, moving: `step(wind, slope, seconds)` rolls her on a moment, in any wind and on a sea that slopes to one side. It allocates nothing and takes about a microsecond, so a game can call it every frame. `squall_leans` and `drowns_in` run a gust through and give the most she leans, or the seconds until her hatches are under.
+
+**One like the *Enterprize*,** all sail set, sailing in a steady 15 knots at 7 degrees when a gust strikes. Her greatest lean, in degrees:
+
+| Gust, knots | If it were steady | All at once | Over 5 seconds | Over 15 seconds |
+|---|---|---|---|---|
+| 20 | 13 | 15 | 13 | 13 |
+| 25 | 20 | 25 | 21 | 20 |
+| 30 | 28 | 37 | 30 | 29 |
+| 35 | 38 | hatches under | 41 | 40 |
+| 40 | hatches under | hatches under | hatches under | hatches under |
+
+**Seconds from a squall's striking until her hatches are under,** if it takes 5 seconds to rise:
+
+| Sail set | 40 knots | 50 | 60 | 70 | 80 |
+|---|---|---|---|---|---|
+| All, 185 m2 | 5.3 | 3.9 | 3.2 | 2.8 | 2.6 |
+| Half | not | 6.5 | 4.7 | 3.9 | 3.4 |
+| A quarter | not | not | not | not | 5.2 |
+
+- **A gust that builds over ten seconds or more does little more than a steady wind.** She rolls over and back in 4.6 seconds, so she keeps up with it. That is what the [Wolfson Unit found](https://www.researchgate.net/publication/44956021_Stability_Criteria_for_Sailing_Vessels) with models. Only a sudden one throws her further.
+- **The original *Pride of Baltimore*** was lost in 1986 with [all but two sails being secured](https://www.ntsb.gov/safety/safety-recs/RecLetters/M87_7_8.pdf), laid on her side by a sudden gust put at 70 to 80 knots. She was nearly twice as heavy. Her righting curve could not be found in anything that opened, so she is **not** a test of this; but the seconds here are the seconds her crew spoke of.
+- **Swell.** In a swell from the side that slopes 5 degrees, with no wind, she rolls 6 degrees if the crests come 10 seconds apart, and over 30 if they come every 5, near her own time. Setting all sail takes only 4 degrees off that.
+- **Checked** against the same motion worked out by another method in finer steps: within 1 part in 1,000 on leans and on seconds.
+- **Damping.** The water's share, 0.025, was measured on a yacht with her sail stowed. With all sail this ship has 0.039 in a calm, worked out from the sails' own sweep through the air; the yacht had 0.079 with hers up. A long keel should damp more than is allowed here.
+- **ASSUMED:** all that the stage before assumes. The rule for her time to roll is fitted to big ships.
+- **Left out:** the crew letting the sheets fly, the ship turning to or from the wind, water on deck or below, her sails or mast carrying away, and waves that break.
+- **Not for deciding whether a real ship is safe, or how long anyone has.**
+
 ## Stage 5: marks to be drawn (`lib/marks.cap`), and a demonstration
 
 A `Blemish` is what a renderer needs: what kind it is, how deep, wide and long, how high and broad the metal or fibre stands along its edges, the angle to the grain, whether the paint is cut through and how broad the bare strip is. Numbers only. Kinds: groove, flakes, dent, rubbed, crack, broken through, tear. Filling one in allocates nothing.
