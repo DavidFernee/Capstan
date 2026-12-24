@@ -6,6 +6,7 @@
 export struct Knife { int layer;int x;int y;int z;int d; }                    // cuts what lies beyond it from layers up to its own
 export struct Scan {
     int sh;int nx;int ny;int nz;int ox;int oy;int oz;List<int> far;           // 1<<sh is the spacing
+    Bend bend;                                                                // how the whole block has been bent since it was built
     List<Solid> solids;List<Knife> knives;List<int> from;List<int> who;List<Solid> local;Cells c;
     int sx(){return (self.nx-1)<<self.sh;}int sy(){return (self.ny-1)<<self.sh;}int sz(){return (self.nz-1)<<self.sh;}
     // How far a place is from any surface. The place must be inside the block, one step clear of its far faces.
@@ -25,11 +26,21 @@ export struct Scan {
     // The solid whose surface is nearest, or -1: a place in the block's own list, as one() takes; owner() says which it is.
     int owner(int i){return self.who[i];}
     int whose(int x,int y,int z){
-        int b=self.block(x,y,z);int best=1<<40;int who=-1;
-        for(int i=self.from[b];i<self.from[b+1];i+=1){int d=self.one(i,x,y,z);if(d<best){best=d;who=i;}}
+        if(self.bend.bent()){Spot p=self.bend.before(x,y,z);x=p.x;y=p.y;z=p.z;}int b=self.block(x,y,z);int best=1<<40;int who=-1;
+        for(int i=self.from[b];i<self.from[b+1];i+=1){int d=self.one_(i,x,y,z);if(d<best){best=d;who=i;}}
         return who;
     }
-    int one(int w,int x,int y,int z){Solid s=self.local[w];return trimmed(self.knives,s.layer,distance_to(s,x,y,z,self.c),x,y,z);}
+    int one(int w,int x,int y,int z){if(self.bend.bent()){Spot p=self.bend.before(x,y,z);return self.one_(w,p.x,p.y,p.z);}return self.one_(w,x,y,z);}
+    int one_(int w,int x,int y,int z){Solid s=self.local[w];return trimmed(self.knives,s.layer,distance_to(s,x,y,z,self.c),x,y,z);}
+    // Bends everything in the block. The grid is filled again from where each point was; what is asked exactly is asked there too.
+    void bend_to(Bend b){
+        List<int> f=new List<int>(self.far.len(),0);
+        for(int k=0;k<self.nz;k+=1){for(int j=0;j<self.ny;j+=1){for(int i=0;i<self.nx;i+=1){
+            int x=self.ox+(i<<self.sh);int y=self.oy+(j<<self.sh);int z=self.oz+(k<<self.sh);int o=(k*self.ny+j)*self.nx+i;Spot p=b.before(x,y,z);
+            if(p.x==x&&p.y==y&&p.z==z){f[o]=self.far[o];}else{f[o]=self.at(p.x,p.y,p.z);}
+        }}}
+        self.far=f;self.bend=b;
+    }
 }
 // What is left of a solid after the knives: each takes away everything on its far side.
 export int trimmed(List<Knife> knives,int layer,int d,int x,int y,int z){
@@ -41,7 +52,7 @@ export Knife knife(int layer,int x,int y,int z,int d){return new Knife{layer:lay
 export Scan scan_of(List<Solid> solids,List<Knife> knives,Spot from,Spot to_,int sh){
     int side=1<<sh;int nx=(((to_.x-from.x)*MM)>>sh)+2;int ny=(((to_.y-from.y)*MM)>>sh)+2;int nz=(((to_.z-from.z)*MM)>>sh)+2;
     nx=(nx+7)/8*8;ny=(ny+7)/8*8;nz=(nz+7)/8*8;
-    Scan s=new Scan{sh:sh,nx:nx,ny:ny,nz:nz,ox:from.x*MM,oy:from.y*MM,oz:from.z*MM,far:new List<int>(nx*ny*nz,0),solids:solids,knives:knives,from:new List<int>(),who:new List<int>(),local:new List<Solid>(),c:new Cells{near:0,gap:0,which:0}};
+    Scan s=new Scan{sh:sh,nx:nx,ny:ny,nz:nz,ox:from.x*MM,oy:from.y*MM,oz:from.z*MM,far:new List<int>(nx*ny*nz,0),solids:solids,knives:knives,bend:unbent(),from:new List<int>(),who:new List<int>(),local:new List<Solid>(),c:new Cells{near:0,gap:0,which:0}};
     int half=side*7/2;int round=side*7;List<int> near=new List<int>(solids.len(),0);
     for(int k=0;k<nz/8;k+=1){for(int j=0;j<ny/8;j+=1){for(int i=0;i<nx/8;i+=1){
         int bx=s.ox+((i*8)<<sh);int by=s.oy+((j*8)<<sh);int bz=s.oz+((k*8)<<sh);int x=bx+half;int y=by+half;int z=bz+half;

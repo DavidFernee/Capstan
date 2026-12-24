@@ -394,3 +394,25 @@ test "the arch below the pubic bones falls inside the published band for each bu
     assert(third>=839&&third<=1192);                                           // the third body is built like the second here
     assert(woman>man+200);                                                     // and the two are plainly apart, not a hair's breadth
 }
+test "a bent block has its marks where they were asked to be, and is untouched far away" {
+    List<Mark> l=new List<Mark>();l.push(mark(spot(-950,0,0),spot(-990,30,0)));l.push(mark(spot(-800,-200,300),spot(-800,-200,340)));l.push(mark(spot(-800,-200,-300),spot(-800,-200,-340)));
+    Bend b=bend_of(l);
+    for(int i=0;i<l.len();i+=1){
+        Spot w=b.before(tenths(l[i].to_.x),tenths(l[i].to_.y),tenths(l[i].to_.z));
+        assert(fx_abs(w.x-tenths(l[i].from.x))<MM&&fx_abs(w.y-tenths(l[i].from.y))<MM&&fx_abs(w.z-tenths(l[i].from.z))<MM);   // within a millimetre
+        Spot there=b.after(w.x,w.y,w.z);assert(fx_abs(there.x-tenths(l[i].to_.x))<20&&fx_abs(there.y-tenths(l[i].to_.y))<20);  // and there and back again
+    }
+    Spot q=b.before(100*MM,0,0);assert(q.x==100*MM&&q.y==0&&q.z==0);
+}
+test "no mark can move a face further than the most that is allowed" {
+    List<Mark> l=new List<Mark>();l.push(mark(spot(0,0,0),spot(0,900,0)));Bend b=bend_of(l);int most=0;
+    for(int y=-60;y<=100;y+=1){Spot q=b.before(0,y*MM,0);most=fx_max(most,fx_abs(q.y-y*MM));}
+    assert(most>5*MM&&most<=BEND_MOST*MM);
+}
+test "bending the head carries the skin with it, and with no marks changes nothing" {
+    List<Solid> l=new List<Solid>();l.push(head_moved(usual_head(),usual_features(),rest_()));
+    Scan s=scan_of(l,new List<Knife>(),spot(-125,-20,-30),spot(-60,70,30),10);int before_=0;if(let p=onto_skin(s,-124*MM,45*MM,0,-61*MM,45*MM,0)){before_=p.x;}
+    s.bend_to(unbent());if(let p=onto_skin(s,-124*MM,45*MM,0,-61*MM,45*MM,0)){assert(p.x==before_);}else{assert(false);}
+    int x=before_*10/MM;List<Mark> m=new List<Mark>();m.push(mark(spot(x,450,0),spot(x-50,450,0)));s.bend_to(bend_of(m));
+    if(let p=onto_skin(s,-124*MM,45*MM,0,-61*MM,45*MM,0)){assert(p.x<before_-4*MM&&p.x>before_-6*MM);assert(s.whose(p.x,p.y,p.z)>=0);assert(fx_abs(s.one(s.whose(p.x,p.y,p.z),p.x,p.y,p.z))<MM);}else{assert(false);}
+}

@@ -8,8 +8,8 @@ export struct Measured {                                                      //
 // Round figures for grown men, near the means of the US Army's survey of 2012 (ANSUR II) and NIOSH's of 2003. To be checked against the tables.
 export Measured usual_head(){return new Measured{length:1990,breadth:1540,cheeks:1430,jaw:1130,face:1220,nose_wide:365,nose_out:210,pupils:640,lips:520};}
 // What makes one face different from another of the same size. Percent of the usual, but for brow_up, which is tenths of a millimetre.
-export struct Features { int brow_up;int brow_thick;int open;int hood;int bridge;int tip;int cheeks;int lips; }   // open: the eyes; hood: how far the fold of the upper lid hangs, 0 for none
-export Features usual_features(){return new Features{brow_up:0,brow_thick:100,open:100,hood:25,bridge:100,tip:100,cheeks:100,lips:100};}
+export struct Features { int brow_up;int brow_thick;int open;int hood;int bridge;int tip;int cheeks;int lips;int brow_arch;int hairline; }   // open: the eyes; hood: how far the fold of the upper lid hangs, 0 for none
+export Features usual_features(){return new Features{brow_up:0,brow_thick:100,open:100,hood:25,bridge:100,tip:100,cheeks:100,lips:100,brow_arch:100,hairline:0};}   // hairline: how much higher than usual it is in front, tenths of a millimetre
 export const int HEAD=1;export const int EYE_LEFT=2;export const int EYE_RIGHT=3;export const int SHIRT=4;
 // The middle of the eyeball, from the ear holes. In a modern skull the eye sits well forward, its front nearly level with
 // the brow: set it deep, under a heavy bar of bone, and the face reads as an older kind of human than it is meant to be.
@@ -57,17 +57,18 @@ export Solid head_moved(Measured m,Features f,Expression e){
         s.limb(spot(-878,168+f.brow_up/2+bu+gr-kn/2,(135-kn/3)*i),48*f.brow_thick/100,spot(-848,198+f.brow_up/2+bu*11/10+gr/3,360*i),44*f.brow_thick/100,120);
         s.limb(spot(-848,198+f.brow_up/2+bu*11/10+gr/3,360*i),44*f.brow_thick/100,spot(-700,120+f.brow_up/2+bu*9/10,555*i),50*f.brow_thick/100,120);
     }
-    s.hollow();for(int i=1;i>=-1;i-=2){s.egg(spot(-960,-15,(ez+10)*i),spot(175,125,190),150);s.egg(spot(-900,-10,170*i),spot(110,130,75),120);}
+    s.hollow();for(int i=1;i>=-1;i-=2){s.egg(spot(-972,-11,(ez+18)*i),spot(145,114,198),180);s.egg(spot(-928,-19,166*i),spot(84,112,62),140);}
     // The nose.
     s.build();int tip=-958-m.nose_out;int down=my/2+15;
     int br=62*f.bridge/100;s.limb(spot(-918,60,0),br,spot(-1045,-160,0),br,120);
     s.limb(spot(-1045,-160,0),br,spot(tip+92,down+10,0),84*f.tip/100,70);
     s.limb(spot(-900,-60,0),80,spot(-960,down+20,0),108*f.bridge/100,70);                    // the body of the nose, under its ridge
-    s.egg(spot(tip+88,down,0),spot(92,84*f.tip/100,98*f.tip/100),50);
+    s.egg(spot(tip+92,down+2,0),spot(92,80*f.tip/100,92*f.tip/100),80);
     for(int i=1;i>=-1;i-=2){
-        s.egg(spot(tip+118,down+2,48*i),spot(72,72,60),45);
+        s.egg(spot(tip+124,down,46*i),spot(74,66,58),75);
         int sw=pull_(e,SNEER);if(i<0){sw=pull_(e,SNEER+1);}
-        s.turned_egg(spot(-968,down-62+sw*52/1024,(nz-62)*i),spot(112,80,56),180*i,150,0,42);
+        s.turned_egg(spot(-968,down-62+sw*52/1024,(nz-52)*i),spot(118,66,46),150*i,150,0,85);       // the wing runs into the cheek behind it and the tip before it
+        s.limb(spot(tip+130,down-20,60*i),50,spot(-975,down-45+sw*52/1024,(nz-62)*i),46,85);
     }
     s.limb(spot(tip+110,down-62,0),36,spot(-945,down-118,0),46,60);
     // Lids drawn over the eyes.
@@ -79,9 +80,9 @@ export Solid head_moved(Measured m,Features f,Expression e){
         int sm=pull_(e,SMILE);if(i<0){sm=pull_(e,SMILE+1);}
         int sn=pull_(e,SNEER);if(i<0){sn=pull_(e,SNEER+1);}
         sn=sn*70/1024;int cy=sm*118/1024;int cz=fx_max(sm,0)*76/1024;int lp=f.lips*tl/100;
-        s.limb(spot(lx+4-px,my+50+sn,34*i),42*lp/100,spot(lx+36-px*3/4,my+38+sn,150*i),34*lp/100,46);s.limb(spot(lx+36-px*3/4,my+38+sn,150*i),34*lp/100,spot(lx+78,my+3+cy,(lz+2)*i+cz*i),24,46);
-        s.limb(spot(lx+12-px,my-46-jd*3/4,0),50*lp/100,spot(lx+44-px*3/4,my-42-jd*2/3,140*i),44*lp/100,50);s.limb(spot(lx+44-px*3/4,my-42-jd*2/3,140*i),44*lp/100,spot(lx+80,my-6+cy,(lz+2)*i+cz*i),24,46);
-        s.limb(spot(-935,down-170,36*i),18,spot(-945,my+85,42*i),20,45);       // the ridges of the groove above the lip
+        s.limb(spot(lx+16-px,my+46+sn,34*i),40*lp/100,spot(lx+36-px*3/4,my+38+sn,150*i),34*lp/100,70);s.limb(spot(lx+36-px*3/4,my+38+sn,150*i),34*lp/100,spot(lx+50,my+4+cy,(lz+2)*i+cz*i),17,75);      // the corners lie in the skin, not under it
+        s.limb(spot(lx+26-px,my-46-jd*3/4,0),48*lp/100,spot(lx+44-px*3/4,my-42-jd*2/3,140*i),44*lp/100,75);s.limb(spot(lx+44-px*3/4,my-42-jd*2/3,140*i),44*lp/100,spot(lx+52,my-7+cy,(lz+2)*i+cz*i),17,75);
+        s.limb(spot(-928,down-170,40*i),18,spot(-934,my+85,46*i),20,80);       // the ridges of the groove above the lip
     }
     // Ears.
     for(int i=1;i>=-1;i-=2){
@@ -97,14 +98,19 @@ export Solid head_moved(Measured m,Features f,Expression e){
     for(int i=1;i>=-1;i-=2){
         int sm=pull_(e,SMILE);if(i<0){sm=pull_(e,SMILE+1);}
         int cy=sm*118/1024;int cz=fx_max(sm,0)*76/1024;
-        s.turned_egg(spot(tip+150,down-88,62*i),spot(62,52,32),250*i,-200,0,22);
-        s.limb(spot(lx-36,my-jd*2/5,0),6+jd/5,spot(lx+4,my-4-jd*2/5,140*i),7+jd/5,24);s.limb(spot(lx+4,my-4-jd*2/5,140*i),7+jd/5,spot(lx+80,my-1+cy,(lz+4)*i+cz*i),7,20);
+        s.turned_egg(spot(tip+150,down-94,61*i),spot(58,44,28),250*i,-200,0,22);
+        // The line between the lips goes by way of a place half along, so that it stays in the surface as the corner is drawn back.
+        int hz=(146+lz+cz)/2;s.limb(spot(lx-52,my-jd*2/5,0),17+jd/5,spot(lx-16,my-4-jd*2/5,140*i),16+jd/5,16);
+        s.limb(spot(lx-16,my-4-jd*2/5,140*i),16+jd/5,spot(lx-8,my-3+cy*4/10,hz*i),14,16);s.limb(spot(lx-8,my-3+cy*4/10,hz*i),14,spot(lx+18,my-1+cy,(lz+8)*i+cz*i),13,18);
+        // The fold from the wing of the nose past the corner of the mouth. Without a smile it lies clear of the face, and cuts nothing.
+        int up=fx_max(sm,0);int clear_=(1024-fx_min(up*3,1024))*170/1024;int fd=8+up*26/1024;
+        s.limb(spot(-905-clear_,down-20,(nz+45)*i),fd/2,spot(-868-clear_,my+90+cy,(lz+cz+95)*i),fd,70);s.limb(spot(-868-clear_,my+90+cy,(lz+cz+95)*i),fd,spot(-820-clear_,my-60+cy,(lz+cz+120)*i),fd/2,70);
         // An open mouth is a hole, not a line: when the jaw drops, the space between the lips is cut away.
         if(jd>40){s.turned_egg(spot(lx+16,my-jd*2/5,(lz/3)*i),spot(78,jd*9/20,lz*2/3),0,0,0,30);}
         s.egg(spot(20,-70,(half+95)*i),spot(62,92,62),36);s.run_(way3(spot(20,215,(half+85)*i),spot(125,170,(half+125)*i),spot(142,20,(half+135)*i)),14,12,22);
         s.egg(spot(-10,-100,(half+20)*i),spot(38,42,90),20);
         // An almond, a little higher at its outer end.
-        s.turned_egg(spot(-860,-7+pull_(e,SQUINT)*9/1024,(ez+2)*i),spot(170,43*f.open*sq/102400,150),0,0,-35*i,5);
+        s.turned_egg(spot(-886,-11+pull_(e,SQUINT)*9/1024,(ez+4)*i),spot(120,43*f.open*sq/102400,160),0,0,-35*i,5);
         s.limb(spot(-856,92,(ez-110)*i),7,spot(-862,104,ez*i),8,20);s.limb(spot(-862,104,ez*i),8,spot(-812,80,(ez+130)*i),7,20);  // the crease of the lid
     }
     s.egg(spot(-985,my-165,0),spot(56,44,180),110);                              // under the lower lip
@@ -114,7 +120,8 @@ export Solid head_moved(Measured m,Features f,Expression e){
 }
 export Solid eyeball_of(Measured m,int side){
     int which=EYE_LEFT;if(side<0){which=EYE_RIGHT;}Solid s=solid(which,EYEBALL_);
-    s.egg(spot(EYE_IN,0,m.pupils/2*side),spot(121,121,121),1);s.egg(spot(EYE_IN-52,0,m.pupils/2*side),spot(78,78,78),14);return s;
+    s.egg(spot(EYE_IN,0,m.pupils/2*side),spot(121,121,121),1);s.egg(spot(EYE_IN+22,0,(m.pupils/2+4)*side),spot(116,100,170),12);   // the white reaches the corners of the lids
+    s.egg(spot(EYE_IN-52,0,m.pupils/2*side),spot(78,78,78),14);return s;
 }
 export Iris iris_of(Measured m,int side,int pupil,int kind){return new Iris{x:tenths(EYE_IN),y:0,z:tenths(m.pupils/2*side),gx:-ONE,gy:0,gz:0,pupil:tenths(pupil),kind:kind};}
 // A plain round-necked shirt, laid over the same shoulders as the skin has, six millimetres and more clear of them. The
@@ -128,12 +135,23 @@ export Solid shirt(){
     s.hollow();s.limb(spot(80,-400,0),585,spot(160,-1290,0),600,40);                         // its round end meets the neck at the collarbones
     s.build();s.rough(GRAINED,8,1);return s;
 }
-export List<Tint> head_tints(Measured m){
+// How much blood and pigment there is where. The lips are coloured along the line they really take, on the skin itself,
+// so the colour goes with a smile.
+export List<Tint> head_tints(Scan on,Measured m,Expression e){
     List<Tint> t=new List<Tint>();int my=-690*(m.face-60)/1160;int down=my/2+15;
     for(int i=1;i>=-1;i-=2){
-        t.push(tint_(-780,-330,420*i,330,170,100));t.push(tint_(30,-60,800*i,330,190,85));t.push(tint_(-800,0,m.pupils/2*i,230,150,120));
-        t.push(tint_(-910,my+32,110*i,105,620,45));t.push(tint_(-880,my,180*i,85,560,50));t.push(tint_(-855,my,(m.lips/2-22)*i,62,560,50));t.push(tint_(-915,my-48,80*i,98,640,45));
+        int sm=pull_(e,SMILE);if(i<0){sm=pull_(e,SMILE+1);}int cy=sm*118/1024;int jd=pull_(e,JAW)*230/1024;
+        int end_=m.lips/2*fx_clamp(1024-pull_(e,PURSE)*34/100,600,1024)/1024+fx_max(sm,0)*76/1024-12;
+        t.push(tint_(on,-780,-315,420*i,380,205,105));t.push(tint_(on,30,-60,800*i,330,210,85));t.push(tint_(on,-800,0,m.pupils/2*i,230,150,122));
+        for(int k=0;k<11;k+=1){
+            int z=end_*k/10;int bow=my-3+cy*fx_max(z-130,0)/fx_max(end_-130,1);int left=1000-k*k*7;int in_=0;if(k==0){in_=6;}
+            tint_skin(t,on,bow+26*left/1000-in_,z*i,46*left/1000+10,340,65);tint_skin(t,on,bow-40*left/1000-jd*3/4*left/1000,z*i,62*left/1000+8,340,65);
+        }
     }
-    t.push(tint_(-1130,down,0,230,170,95));t.push(tint_(-960,my,0,85,600,45));t.push(tint_(-900,my-310,0,260,125,100));return t;
+    t.push(tint_(on,-1130,down,0,240,195,95));t.push(tint_(on,-900,my-310,0,260,125,110));return t;
 }
-Tint tint_(int x,int y,int z,int r,int blood,int melanin){return new Tint{x:tenths(x),y:tenths(y),z:tenths(z),r:tenths(r),blood:blood*ONE/100,melanin:melanin*ONE/100};}
+// On the skin in front of a place in the face; nothing where there is none.
+export void tint_skin(List<Tint> t,Scan on,int y,int z,int r,int blood,int melanin){
+    Spot a=on.bend.after(tenths(-900),tenths(y),tenths(z));if(let p=onto_skin(on,tenths(-1245),a.y,a.z,tenths(0),a.y,a.z)){t.push(new Tint{x:p.x,y:p.y,z:p.z,r:tenths(r),blood:blood*ONE/100,melanin:melanin*ONE/100});}
+}
+Tint tint_(Scan on,int x,int y,int z,int r,int blood,int melanin){Spot a=on.bend.after(tenths(x),tenths(y),tenths(z));return new Tint{x:a.x,y:a.y,z:a.z,r:tenths(r),blood:blood*ONE/100,melanin:melanin*ONE/100};}

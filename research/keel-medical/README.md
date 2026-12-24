@@ -100,7 +100,7 @@ The last two numbers are a band and how many bands, so that a picture can be sha
 
 ## Checked
 
-- Sixty-six tests in Capstan (`tests/library.cap`): arithmetic, absorption and scattering against the published figures, shapes, hairs, the age rule, the shirt covering everything below its neck, the skin record, the circulation, finding a made-up head again from marks, the skeleton's bones and symmetry, the joints' ranges, the body map's placing of every site on both sides, the mark that never shrinks out of sight, the width and pigment of a patch, and the heart's volumes and arteries, and the whole body at rest, holding its breath, in thin air, after a meal, after losing blood, after drinking, in heat, cold and work; and that every part has its own name and lies where it belongs.
+- Sixty-nine tests in Capstan (`tests/library.cap`): arithmetic, absorption and scattering against the published figures, shapes, hairs, the age rule, the shirt covering everything below its neck, the skin record, the circulation, finding a made-up head again from marks, the skeleton's bones and symmetry, the joints' ranges, the body map's placing of every site on both sides, the mark that never shrinks out of sight, the width and pigment of a patch, and the heart's volumes and arteries, and the whole body at rest, holding its breath, in thin air, after a meal, after losing blood, after drinking, in heat, cold and work; and that every part has its own name and lies where it belongs.
 - At rest the body settles at 93 mmHg of oxygen and 39 of carbon dioxide, 13 breaths a minute of 480 ml, glucose at 5.0 mmol/l, a core of 36.8 °C and a skin of 31.9 °C; 75 g of sugar peaks at 9.3 mmol/l after half an hour and is back under 5 by two hours; at 500 W of work the core reaches 37.5 °C with the skin at 36.5 and 260 g of sweat an hour. The circulation settles at 111/74 mmHg, 68 beats and 5.3 litres a minute, inside the ordinary ranges the test sets. After losing 900 ml it settles at 86/71 and 109 beats. Its strengths were chosen to give a normal rest, so that is not evidence that it is right about anything else.
 - Blood is neither made nor lost, to the last bit.
 - The C-free native build and the C build draw the same picture to the byte.
@@ -139,6 +139,22 @@ depressors of the mouth corner and lower lip, mentalis, platysma and occipitalis
 that were already there. They are sculpted by eye and no deeper layer of the face is modelled. `anatomy head` and
 `anatomy "head and neck"` draw them: those two ask for a region rather than a system, by where each part's middle lies,
 since the face's muscles, bones, nerves and glands belong to four systems but to one face.
+
+## A head bent to marks
+
+Nine measurements and a dozen features make a face of a given kind; they do not make a given face. `lib/form/bend.cap`
+takes marks, each a place on the head and where it should be, and bends the space the head was built in so that the marks
+arrive and what lies between goes smoothly with them. `head_bent(looks, blood, expression, bend)` draws it. The eyes, the
+brows, the hair and the colour of the skin go too, because they ask the bend where they now are.
+
+- No mark moves anything by more than 14 mm, and nothing moves that is more than 40 mm from a mark. It corrects a grown
+  head; it cannot make a child's, or another body, out of one.
+- The marks come from outside. This library finds no faces in pictures and holds nobody's marks. The rule for `fit` holds
+  here as well: whoever's face it is agrees first, and their marks stay out of this repository.
+- `portrait` draws the invented man, unbent.
+
+The nose, the lips, the corners of the eyes and the fold beside a smile were reshaped at the same time. The nostrils had
+been two balls beside the nose, and the lips a rolled tube whose corners lay under the skin. These were judged by eye.
 
 ## Noise
 
