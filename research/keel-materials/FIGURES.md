@@ -2,7 +2,7 @@
 
 Printed by `programs/figures.cap`; `check.sh` fails if this file and the library differ. Do not edit it by hand.
 
-107 materials: 936 figures published, 436 ASSUMED, 833 MISSING.
+110 materials: 949 figures published, 440 ASSUMED, 895 MISSING.
 
 ## jarrah, timber
 
@@ -619,6 +619,30 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - wet, strength in bending: 73 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - wet, Janka hardness: 6000 N; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - wet, MISSING: stiffness across the grain, Poisson's ratio, fracture toughness, stretch at breaking, thermal expansion, thermal expansion across the grain, thermal conductivity, specific heat
+
+## regrowth jarrah, timber
+
+- dry, fracture toughness: 0.385 MPa root m (0.22 to 0.55); USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), the range of all species tested, for a crack along the grain
+- dry, thermal expansion: 3.8 millionths per K (3.1 to 4.5); USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy)
+- dry, specific heat: 1240 J/kg K; ASSUMED: oven dry at 20 degrees, the Wood Handbook's formula in chapter 4, which was not opened at that page: to be checked; damp timber holds more
+- dry, MISSING: density, stiffness, stiffness across the grain, Poisson's ratio, strength in tension, strength in tension across the grain, strength in compression, strength in compression across the grain, strength in shear, strength in bending, Janka hardness, stretch at breaking, thermal expansion across the grain, thermal conductivity
+- wet, stiffness: 13500 MPa (11596.5 to 15403.5); Siemon, Strength properties of regrowth jarrah, karri and marri, W. Australia, 1992, table 1, https://library.dbca.wa.gov.au/static/Journals/080084/080084-34.pdf (seen in a search extract)
+- wet, strength in tension: 81.2 MPa; ASSUMED: its strength in bending, which is on the safe side for clear timber along the grain
+- wet, strength in compression: 40.1 MPa (35.4885 to 44.7115); Siemon, Strength properties of regrowth jarrah, karri and marri, W. Australia, 1992, table 1, https://library.dbca.wa.gov.au/static/Journals/080084/080084-34.pdf (seen in a search extract)
+- wet, strength in bending: 81.2 MPa (73.8108 to 88.5892); Siemon, Strength properties of regrowth jarrah, karri and marri, W. Australia, 1992, table 1, https://library.dbca.wa.gov.au/static/Journals/080084/080084-34.pdf (seen in a search extract)
+- wet, MISSING: density, stiffness across the grain, Poisson's ratio, strength in tension across the grain, strength in compression across the grain, strength in shear, Janka hardness, fracture toughness, stretch at breaking, thermal expansion, thermal expansion across the grain, thermal conductivity, specific heat
+
+## regrowth karri, timber
+
+- dry, fracture toughness: 0.385 MPa root m (0.22 to 0.55); USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), the range of all species tested, for a crack along the grain
+- dry, thermal expansion: 3.8 millionths per K (3.1 to 4.5); USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy)
+- dry, specific heat: 1240 J/kg K; ASSUMED: oven dry at 20 degrees, the Wood Handbook's formula in chapter 4, which was not opened at that page: to be checked; damp timber holds more
+- dry, MISSING: density, stiffness, stiffness across the grain, Poisson's ratio, strength in tension, strength in tension across the grain, strength in compression, strength in compression across the grain, strength in shear, strength in bending, Janka hardness, stretch at breaking, thermal expansion across the grain, thermal conductivity
+- wet, stiffness: 15400 MPa (13197.8 to 17602.2); Siemon, Strength properties of regrowth jarrah, karri and marri, W. Australia, 1992, table 1, https://library.dbca.wa.gov.au/static/Journals/080084/080084-34.pdf (seen in a search extract)
+- wet, strength in tension: 84.5 MPa; ASSUMED: its strength in bending, which is on the safe side for clear timber along the grain
+- wet, strength in compression: 37.7 MPa (34.4955 to 40.9045); Siemon, Strength properties of regrowth jarrah, karri and marri, W. Australia, 1992, table 1, https://library.dbca.wa.gov.au/static/Journals/080084/080084-34.pdf (seen in a search extract)
+- wet, strength in bending: 84.5 MPa (76.8105 to 92.1895); Siemon, Strength properties of regrowth jarrah, karri and marri, W. Australia, 1992, table 1, https://library.dbca.wa.gov.au/static/Journals/080084/080084-34.pdf (seen in a search extract)
+- wet, MISSING: density, stiffness across the grain, Poisson's ratio, strength in tension across the grain, strength in compression across the grain, strength in shear, Janka hardness, fracture toughness, stretch at breaking, thermal expansion, thermal expansion across the grain, thermal conductivity, specific heat
 
 ## marri, timber
 
@@ -1827,7 +1851,8 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 
 - dry, density: 797 kg/m3 (780 to 814); Marlow Ropes, 3 strand nylon, 2024, https://shop.marlowropes.com/content/files/datasheets/defence/datasheets%20with%20iso%2014001/3%20strand%20nylon%20ma%20da%202024.pdf (seen in a search extract), 6 and 20 mm, on the circle round it
 - dry, strength in tension: 259.75 MPa (259.2 to 260.3); Marlow Ropes, 3 strand nylon, 2024, https://shop.marlowropes.com/content/files/datasheets/defence/datasheets%20with%20iso%2014001/3%20strand%20nylon%20ma%20da%202024.pdf (seen in a search extract), 6 and 20 mm, on the circle round it
-- dry, MISSING: stiffness, Poisson's ratio, strength in shear, indentation hardness, fracture toughness, stretch at breaking, thermal expansion, thermal conductivity, specific heat
+- dry, stretch at breaking: 0.527 (ratio) (0.513 to 0.537); Newman and Wheeler, Impact strength of nylon and of sisal ropes, National Bureau of Standards RP1679, 1945, https://nvlpubs.nist.gov/nistpubs/jres/35/jresv35n5p417_A1b.pdf, rope of 1945
+- dry, MISSING: stiffness, Poisson's ratio, strength in shear, indentation hardness, fracture toughness, thermal expansion, thermal conductivity, specific heat
 - wet, strength in tension: 207.8 MPa; ASSUMED: a fifth less than dry, the most the New South Wales rigging guide says it can lose, https://www.nsw.gov.au/employment/dogging-and-rigging/guide/part-1-general-rigging-principles/lifting-equipment/fibre-rope-and-slings/construction-fibre-rope
 - wet, MISSING: density, stiffness, Poisson's ratio, strength in shear, indentation hardness, fracture toughness, stretch at breaking, thermal expansion, thermal conductivity, specific heat
 
@@ -1837,6 +1862,12 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - dry, strength in tension: 196.35 MPa (194.1 to 198.6); Marlow Ropes, 3 strand polyester, 2024, https://shop.marlowropes.com/content/files/datasheets/defence/datasheets%20with%20iso%2014001/3%20strand%20polyester%20ma%20da%202024.pdf (seen in a search extract), 6, 10 and 18 mm, on the circle round it
 - dry, stretch at breaking: 0.147 (ratio); ASSUMED: what the same maker gives for its pre-stretched polyester: this will stretch more
 - dry, MISSING: stiffness, Poisson's ratio, strength in shear, indentation hardness, fracture toughness, thermal expansion, thermal conductivity, specific heat
+
+## sisal rope, fibre
+
+- dry, strength in tension: 81.9 MPa (69.4 to 89.6); Newman and Wheeler, Impact strength of nylon and of sisal ropes, National Bureau of Standards RP1679, 1945, https://nvlpubs.nist.gov/nistpubs/jres/35/jresv35n5p417_A1b.pdf, on the circle round it
+- dry, stretch at breaking: 0.181 (ratio) (0.159 to 0.181); Newman and Wheeler, Impact strength of nylon and of sisal ropes, National Bureau of Standards RP1679, 1945, https://nvlpubs.nist.gov/nistpubs/jres/35/jresv35n5p417_A1b.pdf
+- dry, MISSING: density, stiffness, Poisson's ratio, strength in shear, indentation hardness, fracture toughness, thermal expansion, thermal conductivity, specific heat
 
 ## wire rope, fibre
 

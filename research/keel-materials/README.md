@@ -23,7 +23,7 @@ jarrah.sheet()                                                      // every fig
 
 ## Stage 2: the materials (`lib/stuffs.cap`, `lib/timbers.cap`, `lib/makings.cap`, `lib/origins.cap`)
 
-A hundred and seven: forty timbers; nineteen metals; stone, brick, mortar, concrete, glass and ice; plastics, fibreglass, cork and rubbers; leather, cloth and six ropes; and six kinds of ground. [`FIGURES.md`](FIGURES.md) lists every figure, its source and what is missing: **936 published, 436 ASSUMED, 833 missing**.
+A hundred and ten: forty-two timbers; nineteen metals; stone, brick, mortar, concrete, glass and ice; plastics, fibreglass, cork and rubbers; leather, cloth and seven ropes; and six kinds of ground. [`FIGURES.md`](FIGURES.md) lists every figure, its source and what is missing: **949 published, 440 ASSUMED, 895 missing**.
 
 **What counts as published.** Only a figure whose page was opened for this work, or whose table was seen in a search engine's extract, which its source then says. Many of the metals' are of the second sort, from makers' and property sites. Figures believed to be in a standard or handbook that nobody opened are ASSUMED, name the book, and say "to be checked".
 
@@ -51,8 +51,8 @@ p.or_estimate(WET, GRIP_STILL)                             // published if there
 
 Grip still and moving, bounce, rolling resistance, and wear, each dry, wet and greased, and on loose and packed ground.
 
-- **3,906 of the 107,766 figures a full table would hold are published,** nearly all of them grips, and most from one rule in the Wood Handbook for any smooth timber on anything smooth and hard. They come mostly from compilations, not from the experiments behind them. Rolling resistance is published for railway wheels and for car tyres on concrete, sand, gravel and soil; wear for mild steel on itself.
-- **Bounce is still a guess here, one number for each pair.** For metals `load.cap`'s `bounces_back` works it out from the speed.
+- **4,179 of the 113,760 figures a full table would hold are published,** nearly all of them grips, and most from one rule in the Wood Handbook for any smooth timber on anything smooth and hard. They come mostly from compilations, not from the experiments behind them. Rolling resistance is published for railway wheels and for car tyres on concrete, sand, gravel and soil; wear for mild steel on itself.
+- **Bounce is still a guess here for all but three pairs.** Glass balls on granite, brass and rubber are published; they showed the guesses for stone on stone and for rubber to be wrong, and both are changed. For metals `load.cap`'s `bounces_back` works it out from the speed.
 - **Wear's K** is a third of what many books print, because they put a 3 under the line of Archard's formula and this library does not.
 - **Where it is bad:** the Wood Handbook gives 0.3 to 0.5 for smooth dry timber moving on something smooth and hard. An experiment on timber on steel ([Villar-García 2022](https://doi.org/10.3390/f13071078), chestnut; not read in full) measured 0.17. The library keeps the Handbook's; 0.4 is 135% over that experiment.
 
@@ -100,17 +100,21 @@ For Baltic pine it gives a Brinell number of 21 MPa; 19 is published, with a ran
 | Damp, warmth and time on timber | `damp_timber`, `warm_timber`, `held_share` |
 | Fire | `hot_steel_yield`, `hot_steel_stiffness`, `chars_deep`, `burns_deep` |
 | Weather | `first_rust`, `rusts_away` |
-| Tiring under repeated load | `steel_tires`, `aluminium_tires`, `timber_tires`: `bears`, `lasts`; `swing_worth`, `life_used` |
+| Tiring under repeated load | `steel_tires`, `aluminium_tires`, `timber_tires`: `bears`, `lasts`; `swing_worth`, `life_used`, `shape_rests` |
 | Heat | `grows_by`, `held_stress`, `heat_through`, `warms_by`, `chill_cracks`, `chill_share` |
 | Slant, twist, notch, yielding | `slant_strength`; `twist_stress`, `twist_breaks`, `twist_turns`; `joint_stress`; `notch_stress`; `bent_load`, `bent_stays` |
 | Struck | `struck_force`, `struck_gives`, `struck_lasts`, `struck_from_above` |
-| Rope | `rope_holds`, `tail_needed`, `knot_leaves` |
+| Rope | `rope_holds`, `tail_needed`, `knot_leaves`; `rope_pulls`, `rope_work`, `rope_catches` |
+| Real timber | `size_leaves`, `knot_in_timber`, `slope_leaves`, `real_timber`, `real_stiffness` |
+| Each piece its own | `one_piece` |
 | Ringing and floating | `sound_runs`, `rings_at`, `taut_rings`; `floats_under` |
 
 - **Checked against** separate floating-point arithmetic, within 60 parts in a million for all but the hot steel (1,000, against printed examples) and the time of a blow (200). Bending past yield is checked by adding up strips, a blow by stepping a mass on a spring. That shows the sums are right, not that the world obeys them.
 - **Read in a source:** timber's damp, warmth, time under load and tiring; the first year's rust; knots, from one laboratory's tests of 8 mm rope.
 - **From memory, so ASSUMED:** how rust slows after a year, and the numbers in `chill_share`.
-- **Tiring is for smooth polished bars in dry air.** Rust, notches, welds and salt water make it far worse and are left out.
+- **Tiring is for smooth polished bars in dry air.** `shape_rests` says what a notch, a shoulder or rough turning costs, from tests of 1921. Rust, welds and salt water are left out.
+- **The strengths in `FIGURES.md` are for small clear pieces of timber.** A real plank has knots, sloping grain and size: `real_timber` takes what those cost. The knot rule was read from a garbled copy and wants checking.
+- **`one_piece` gives each plank its own strength,** the same every run, spread as clear timber of one species is. Nothing uses it yet; the ship's planks are all alike.
 - **A blow is the most it can be:** nothing is lost and the struck thing weighs nothing.
 - **Hot steel and char** describe the material in a fire, not whether a building is safe in one.
 - **`chill_cracks` is for a chill without limit.** Used alone it would crack a pane at 53 degrees that in truth bore 270 in a blast of air. Divide it by `chill_share`.
@@ -128,6 +132,10 @@ None of these was used to make a rule. `more_checks.cap` prints them.
 | The same, `chars_deep`, Eurocode 5's two rates | 13% on average |
 | Hot glass in a blast of air, stress when it cracked, [Malou 2013](https://www.irsm.cas.cz/materialy/cs_content/2013/Malou_CS_2013_0000.pdf) | -8%, against the authors' own reckoning |
 | 6061 aluminium at 10 million swings | +5% |
+| Twelve steel bars turned until they broke, [Moore and Kommers 1921](https://www.ideals.illinois.edu/items/5148), given only the swing each steel rests at | 7% on average, 25% at worst |
+| Weights dropped to break sisal and nylon rope, [Newman and Wheeler 1945](https://nvlpubs.nist.gov/nistpubs/jres/35/jresv35n5p417_A1b.pdf): `rope_catches` | -16% to -31%: real rope takes more when it is sudden |
+| Two footings on sand, 630 to 710 kPa, Muhs and Weiss 1973: `ground_bears` | 551 to 807, by which sand and depth is taken |
+| Glass balls on brass at 1.74 m/s, 0.77 to 0.80: `bounces_back` | 0.24 for soft brass, 0.72 for hard: poor for soft metal |
 | Janka's and Brinell's tests of timber | above, under stage 4 |
 | Steel balls at 200 m/s: `bounces_back` | +178%: do not use it at such speeds |
 
