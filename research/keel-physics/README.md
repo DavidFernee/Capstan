@@ -115,6 +115,8 @@ On the first run four checks failed. Three were real: numbers as small as a plan
 
 **The two accidents.** Coming in to a pier pile at 0.6 m/s ahead and 0.15 m/s sideways, she rubs on her wale, the timber that stands out from the side to take it: 2.0 tonnes, a band of dulled paint 1.3 m long, and a few scores, the deepest 3.1 mm, from a bolt head. The rubbing strake is nicked, the planking is untouched and nothing breaks. My first version cut the pile off below the rubbing strake because these timbers were not modelled, and so put the scratch on the planking; David saw that it was in the wrong place. He also saw that a round timber pile does not cut clean gouges: hard points had been let sink as far as their load would take them, and now stop at the height they stand out. A steel fitting that stands 10 mm proud still gouges, because `stands` says so. Along a rock at 1 m/s she takes a blow of 46 tonnes, and two strakes under the bilge break between frames in six places.
 
+**Dents, changed on 25 December.** `timber.cap`'s `dent_depth` made dents too deep, so a rock now dents her by `dent_timber` of [`research/keel-materials`](../keel-materials/README.md), which agrees with published hardness tests in five timbers. On the rock at 1 m/s, with no water, as the checks have it, the deepest dent goes from 19.0 mm to 6.0. Her motion is the same to the last bit, and so are the loads, the scores and the breaks. No test of anything as broad as this rock was found to compare it with.
+
 ![Grooves along the wale](images/scraped.jpg)
 
 ![Broken planks](images/broken.jpg)

@@ -83,7 +83,7 @@ It was then tried on a test it was not made from, Brinell's: a 10 mm ball under 
 | Jarrah | 1.56 | 9.7 |
 | Spotted gum | 1.62 | 10.2 |
 
-For Baltic pine it gives a Brinell number of 21 MPa; 19 is published, with a range of 13 to 24. A rock of 0.45 m radius on green jarrah with 20 kN dents it 0.56 mm by this rule and 0.98 by the old. Nothing that broad has been compared with a measurement, and the spring-back after the load has gone is left out.
+For Baltic pine it gives a Brinell number of 21 MPa; 19 is published, with a range of 13 to 24. A rock of 0.45 m radius on green jarrah with 20 kN dents it 0.56 mm by this rule and 0.98 by the old. The Enterprize in `research/keel-physics` uses this rule now. Nothing that broad has been compared with a measurement, and the spring-back after the load has gone is left out.
 
 **Bounce, against measurement, where it is bad.** `bounces_back` makes the bounce of a metal ball fall as the fourth root of speed. Steel balls measured at 0.7 at 5 m/s gave 0.1 at 200 m/s; the rule makes that 0.28. It is for a few metres a second at most. With a yield stress from a slow test it is also on the dead side.
 
