@@ -18,6 +18,31 @@ export void house(Soup s,int x,int y,int hx,int hy,int hz,int rgb,int roof){
         box(s,TIMBER,0x2C1A10,p3(x+k*hx*6/10,y+hy*12/10,side*(hz+2)),hx/5+45,hy*38/100+45,12);
     }}
 }
+// A deckhouse as Alma Doepel's are built: white tongue-and-groove standing below, a moulded rail, varnished boards lying above,
+// varnished corner posts, round ports in both, square lights in the ends, a door each side, and a pale canvas roof with a trim.
+// From x0 aft to x1, hz to each side; y: the deck; low, high: how tall the two parts are.
+export const int HONEY=0xA0703F;
+void port_light(Soup s,P3 o,P3 out_,int r){P3 e=p3(m_abs(out_.z)*r/16384,0,m_abs(out_.x)*r/16384);int n=20;for(int i=0;i<n;i+=1){int a=i*4096/n;int b=(i+1)*4096/n;P3 p=p_add(o,e.x*m_cos(a)/16384,r*m_sin(a)/16384,e.z*m_cos(a)/16384);P3 q=p_add(o,e.x*m_cos(b)/16384,r*m_sin(b)/16384,e.z*m_cos(b)/16384);tube(s,METAL,0x2A2723,p,q,24,24,8,false);}
+    P3 c=p_add(o,out_.x*7/16384,0,out_.z*7/16384);tube(s,GLASS,0x10181C,o,c,r,r,20,true);for(int i=0;i<8;i+=1){int a=i*512+256;P3 p=p_add(c,e.x*m_cos(a)/16384,r*m_sin(a)/16384,e.z*m_cos(a)/16384);ball(s,METAL,0x1C1A18,p,15,15,15);}}
+void square_light(Soup s,P3 o,P3 out_,int wide,int high){int ex=m_abs(out_.x)/16384;int hx=wide*(1-ex)+14*ex;int hz=14*(1-ex)+wide*ex;box(s,TIMBER,0x6E4828,o,hx+45*(1-ex),high+45,hz+45*ex);box(s,GLASS,0x10181C,p_add(o,out_.x*12/16384,0,out_.z*12/16384),hx,high,hz);}
+export void deck_house(Soup s,int x0,int x1,int hz,int y,int low,int high,int ports){
+    int mid=(x0+x1)/2;int hx=(x1-x0)/2;int white=0xF3F0E6;int board=105;
+    box(s,PAINT,0x8E8A80,p3(mid,y+low/2,0),hx-14,low/2,hz-14);box(s,TIMBER,0x3E2210,p3(mid,y+low+high/2,0),hx-14,high/2,hz-14);
+    // Standing boards below, a dark line in every joint; lying boards above.
+    int n=(x1-x0)/board;for(int i=0;i<n;i+=1){int a=x0+(x1-x0)*i/n;int b=x0+(x1-x0)*(i+1)/n;for(int d=-1;d<=1;d+=2){box(s,PAINT,white,p3((a+b)/2,y+low/2+60,d*(hz-7)),(b-a)/2-4,low/2-60,9);}}
+    int m=2*hz/board;for(int i=0;i<m;i+=1){int a=-hz+2*hz*i/m;int b=-hz+2*hz*(i+1)/m;for(int d=-1;d<=1;d+=2){box(s,PAINT,white,p3(mid+d*(hx-7),y+low/2+60,(a+b)/2),9,low/2-60,(b-a)/2-4);}}
+    int rows=high/120;for(int i=0;i<rows;i+=1){int at_=y+low+high*(2*i+1)/(2*rows);int tint=shade_by(HONEY,90+dice(i*7+x0/100,31)*18/1023);for(int d=-1;d<=1;d+=2){box(s,TIMBER,tint,p3(mid,at_,d*(hz-7)),hx-10,high/rows/2-4,10);box(s,TIMBER,tint,p3(mid+d*(hx-7),at_,0),10,high/rows/2-4,hz-10);}}
+    box(s,PAINT,0xE4E0D4,p3(mid,y+55,0),hx+22,60,hz+22);box(s,TIMBER,0x7E5230,p3(mid,y+low,0),hx+34,34,hz+34);
+    for(int d=-1;d<=1;d+=2){for(int e=-1;e<=1;e+=2){box(s,TIMBER,0x7E5230,p3(mid+d*(hx-30),y+(low+high)/2,e*(hz-30)),48,(low+high)/2,48);}}
+    // The roof: cambered a little, by laying it in strips, with a varnished edge.
+    int top=y+low+high;box(s,TIMBER,0x7E5230,p3(mid,top+20,0),hx+95,38,hz+95);int strips=8;for(int i=0;i<strips;i+=1){int a=-1024+i*2048/strips;int b=a+2048/strips;int ya=top+58+70-70*(a*a/1024)/1024;int yb=top+58+70-70*(b*b/1024)/1024;int za=(hz+90)*a/1024;int zb=(hz+90)*b/1024;
+        quad(s,1,CANVAS,0xC9C2AE,p3(mid-hx-90,ya,za),p3(mid-hx-90,yb,zb),p3(mid+hx+90,yb,zb),p3(mid+hx+90,ya,za),0,za/10+400,(2*hx+180)/10,zb/10+400);
+        for(int d=-1;d<=1;d+=2){P3 a0=p3(mid+d*(hx+90),top+56,za);P3 b0=p3(mid+d*(hx+90),top+56,zb);P3 b1=p3(mid+d*(hx+90),yb,zb);P3 a1=p3(mid+d*(hx+90),ya,za);if(d>0){quad(s,0,TIMBER,0x7E5230,a0,a1,b1,b0,0,0,9,9);}else{quad(s,0,TIMBER,0x7E5230,a0,b0,b1,a1,0,0,9,9);}}}
+    for(int d=-1;d<=1;d+=2){P3 o=p3(0,0,d*16384);int door=x0+(x1-x0)*3/5;
+        for(int i=0;i<ports;i+=1){int x=x0+(x1-x0)*(2*i+1)/(2*ports);if(m_abs(x-door)<620){x=door-760;}port_light(s,p3(x,y+low+high*55/100,d*(hz+6)),o,130);if(low>700){port_light(s,p3(x,y+low*62/100,d*(hz+6)),o,120);}}
+        box(s,TIMBER,0x8C5E36,p3(door,y+(low+high)/2+40,d*(hz+4)),340,(low+high)/2-90,22);box(s,TIMBER,0x6E4828,p3(door,y+(low+high)*30/100,d*(hz+14)),230,(low+high)*17/100,18);box(s,TIMBER,0x6E4828,p3(door,y+(low+high)*72/100,d*(hz+14)),230,(low+high)*16/100,18);ball(s,METAL,0xB08A3C,p3(door+270,y+(low+high)*52/100,d*(hz+46)),26,26,26);
+        P3 fore_=p3(d*16384,0,0);for(int k=-1;k<=1;k+=2){square_light(s,p3(mid+d*(hx+6),y+low+high*52/100,k*hz/2),fore_,hz/5,high*26/100);}}
+}
 export void hatch(Soup s,int x,int y,int hx,int hz){
     box(s,TIMBER,0x5A3B22,p3(x,y+160,0),hx,170,hz);box(s,CANVAS,0x140A00,p3(x,y+345,0),hx-60,18,hz-60);
 }

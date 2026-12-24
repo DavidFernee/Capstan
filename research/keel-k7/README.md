@@ -38,7 +38,7 @@ By size, the source is 810 KB of Capstan (which includes the shoreline table), 8
 - **Shoreline:** corrected from Victorian locality boundaries (Geoscape Australia, CC BY 4.0, simplified copy). River banks and Victoria Harbour are drawn by hand to agree with published positions. Gem Pier, HMAS Castlemaine, Docklands Stadium and Bolte Bridge use published main dimensions; the other buildings are generic.
 - **Not included:** the *Cow Up a Tree* sculpture, because it is an artist's work. An invented sculpture stands on the esplanade.
 - **Container ship:** an invented ship of 262 m leaves Swanson Dock with a tug, passes *Enterprize* below the West Gate Bridge and goes out by the channel (`capstan/traffic.cap`, `capstan/boxship.cap`). `tests/clearance.c` checks that she stays inside the modelled channel and clear of banks, beacons and *Enterprize*. No real ship, line or livery is shown.
-- **Berth at Gem Pier:** a hard turn to port, then bow out, port side to, as David describes.
+- **Berth at Gem Pier:** in close by the yacht club's marina, one U-turn to starboard with the tiller hard to port, then bow out, port side to, as David describes.
 - **Crew:** invented figures. No real person is depicted. What they feel follows the voyage: sun, sail, spray, work, dolphins at the bow, the container ship close by, and the berth made (`voyage_feel` in `capstan/voyage.cap`). Their faces show it, and their shoulders a little.
 
 ## Libraries
@@ -131,7 +131,7 @@ To play, run `cd research/keel-k7/build/web && python3 -m http.server`, then ope
 | Check | Result on this source |
 |---|---|
 | Scene packs from the native and C compiler back ends | 88 of 88 byte-identical |
-| Game and voyage traces in the native, C and WebAssembly builds | 647 checkpoints identical |
+| Game and voyage traces in the native, C and WebAssembly builds | 643 checkpoints identical |
 | Physics against closed-form answers (`tests/test_physics.py`) | Rope sag within 4%, line sag within 1%, drift within 5%, turning within 10%; native and C builds identical |
 | People (`tests/test_people.py`) | 64 made from numbers, all different, 1.51 to 1.94 m; arm bones keep their length within 4 mm in twelve tasks; planted feet slip 3 mm at most; two calls of `random_person()` make two people |
 | Bodies (`tests/test_anatomy.py`) | Three hundred measured as a survey measures: every mean from 4.5% under to 5.5% over ANSUR II's (and NIOSH's for the neck) |
@@ -187,6 +187,7 @@ K7 takes longer per frame here because it does much more shading. The saving is 
 
 - **Ships:** published length, beam and mast height, shaped by eye from David's photographs. *Enterprize*'s stern, colours and companionway also follow one of his photographs and a public video he pointed to; nothing from the video is included. "Melbourne" on her lower name board is read from a blurred photograph. *Enterprize* has a tiller. Her deck follows David's description: forward house with the galley door aft and the fo'c'sle door to port, grated centre hatch, clear deck to the mainmast, the after house behind it with its entrance and instruments facing the helm, a mooring post at each corner, and three pin boards a side, abreast each mast and amidships (six pins to a board is assumed). The mooring lines are black braided synthetic; all her other rope is tarred. *Alma Doepel*'s helm and deck layout still need checking by someone who knows the ships.
 - **Shoreline:** Victorian locality boundaries (Geoscape Australia, CC BY 4.0), joined and thinned to about 25 m. `tools/make_coast.py` regenerates it. Rock and sand along the edge are generated.
+- **Williamstown:** shoreline, wharves, marinas, dockyard buildings and land lots from Victoria's open data (CC BY 4.0), read on 24 December 2026; `tools/data/williamstown.json`, put in place by `tools/make_williamstown.py`. The houses and shops on the lots are invented.
 - **Beacons:** the 11 positions published in the K5 work. See the voyage section for the Williamstown and Yarra channels.
 - **City:** 24 named towers with published heights, placed to about a city block. Other buildings, houses and trees are generated.
 
