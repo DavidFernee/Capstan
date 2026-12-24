@@ -366,6 +366,40 @@ A `Swaying` is the ship of the stage before, moving: `step(wind, slope, seconds)
 - **Left out:** flogging sails striking people or carrying away, square sails, which cannot be let fly like this, and what the ship does once she is head to wind.
 - **Not for deciding what a real crew should do, or how long they have.**
 
+## Stage 4k: brick walls (`lib/wall.cap`)
+
+`brickwork_least` and `brickwork_most` give what a wall of this brick in this mortar bears pressed; `brickwork_squeezed` how it gives way; `edge_presses` the pressure under a load off its middle. A `Wall` stands free, or is held at its top by a floor: `cracks_at()` is the wind pressure that cracks it, `rocks_at()` what it still stands once cracked, `falls_at()` what brings it down, and the `shove_` three are the same for a push along a line.
+
+**A cracked wall is not a fallen one.** It rocks on its edges and its own weight rights it. With enough floor and roof on top it stands more cracked than it took to crack it.
+
+**Held against real walls.** Doherty pushed over small walls in [Adelaide](https://web4.library.adelaide.edu.au/dspace/bitstream/2440/19728/10/02whole.pdf), 1.5 m high, 50 and 110 mm thick, whole and cracked, with and without a load on top. On his fifteen pushes this is 2% low on average and 24% out at the worst. The 0.83 it uses for a cracked wall came from other people's tests, of [six full-size walls](https://doi.org/10.1016/j.engstruct.2013.10.006). His table was read by machine from a poor scan; the walls' length, 0.95 m, is worked back from his own figures; and the limits of these two checks, a quarter and a twentieth, were set once the answer was known.
+
+**In old buildings it does worse.** Three plastered walls [pushed in New Zealand](https://drmc.library.adelaide.edu.au/dspace/bitstream/2440/91068/2/hdl_91068.pdf), Pa:
+
+| Wall | Cracks, ours | Measured | Stands cracked, ours | Measured |
+|---|---|---|---|---|
+| 150 mm, 3.3 m high | 182 | 500 | 321 | 180 |
+| 270 mm, 2.7 m | 820 | 2500 | 1306 | 900 |
+| 255 mm, 4.0 m | 3494 | 3200 | 921 | 600 |
+
+Once cracked, ours are 45 to 78% too strong. The thickness includes the plaster, which is weak at the edge where the wall rocks: take the brick alone.
+
+**Garden walls,** in lime mortar, as high as [British guidance](https://gov.wales/building-regulations-fences-gates-and-garden-walls) allows where it is least windy. The wind, knots, that brings down the middle of a long one:
+
+| Thick, high | Sound | Cracked along its foot | And 70 mm out of plumb |
+|---|---|---|---|
+| 103 mm, 0.53 m | 114 | 37 | 16 |
+| 215 mm, 1.45 m | 89 | 46 | 36 |
+| 328 mm, 2.40 m | 85 | 55 | 47 |
+
+So a crack along the foot, which hardly shows, halves the wind it stands or worse. Near its ends the wind presses up to 1.75 times as hard.
+
+- **Crushing strength.** The two rules lie as much as twice apart. Three of four real walls fell between them and the fourth 6% above the higher. The wall in lime may be one of those the higher rule was fitted to.
+- **ASSUMED:** 0.83 for a wall standing free; and 1.2 for the push on the middle of one and 2.1 at an end, by [a worked example](https://infoacier.be/images/Steel-Buildings-in-Europe/MSB03/43) of Eurocode 1 for a long parapet, seen in a search extract.
+- **Stiffness** from strength is a poor guide: 250 to 1,100 times in the tests it comes from, and for the Delft brickwork in this library, which was measured, it is nearly twice too stiff.
+- **Left out:** the help a wall gets from its corners and cross walls, which can be great; gusts too short to push it right over; piers; earthquakes; wet, frost and roots; arches.
+- **Not for deciding whether a real wall is safe.**
+
 ## Stage 5: marks to be drawn (`lib/marks.cap`), and a demonstration
 
 A `Blemish` is what a renderer needs: what kind it is, how deep, wide and long, how high and broad the metal or fibre stands along its edges, the angle to the grain, whether the paint is cut through and how broad the bare strip is. Numbers only. Kinds: groove, flakes, dent, rubbed, crack, broken through, tear. Filling one in allocates nothing.

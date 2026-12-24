@@ -1,0 +1,1 @@
+- Research prototype: Keel's materials library has brick walls: what they bear, when wind or a shove cracks them, and what they stand once cracked.
