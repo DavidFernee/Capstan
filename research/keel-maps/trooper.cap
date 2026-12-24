@@ -30,7 +30,7 @@ export const int K_JUMP = 16; export const int K_STRIKE = 32; export const int K
 
 // What may be heard.
 const int S_SHELL = 1; const int S_BURST = 2; const int S_RIFLE = 3; const int S_GUN = 4; const int S_HIT = 5; const int S_JUMP = 6;
-const int S_FALL = 7; const int S_STRIKE = 8; const int S_BUGLE = 9; const int S_SNORT = 10; const int S_NEAR = 11; const int S_TROT = 12; const int S_GALLOP = 13; const int S_CHARGE = 14; const int S_SHOUT = 15; const int S_NEIGH = 16; const int S_FAR = 17; const int S_SERGEANT = 18;
+const int S_FALL = 7; const int S_STRIKE = 8; const int S_BUGLE = 9; const int S_SNORT = 10; const int S_NEAR = 11; const int S_TROT = 12; const int S_GALLOP = 13; const int S_CHARGE = 14; const int S_SHOUT = 15; const int S_NEIGH = 16; const int S_FAR = 17; const int S_SERGEANT = 18; const int S_CHEEK = 19;
 
 export const int NO_HORSE = -1;
 
@@ -423,7 +423,7 @@ export void tick(Ride r, int keys) {
     if (r.mode == 0) { return; }
     r.ms += STEP_MS;
     if (r.shaken > 0) { r.shaken = int_max(0, r.shaken - STEP_MS); }
-    if (r.mode == 2) { if (r.roll_(700) == 0) { int k = r.roll_(12); r.hear(S_NEIGH, line_x(0), line_z(k)); } if (r.roll_(260) == 0) { r.hear(S_SNORT, line_x(r.roll_(3)), line_z(r.roll_(12))); } if (r.state == 0) { my_way(r, keys); } return; }
+    if (r.mode == 2) { if (r.cheek > 0 && r.cheek < 3) { answered(r); } if (r.roll_(700) == 0) { int k = r.roll_(12); r.hear(S_NEIGH, line_x(0), line_z(k)); } if (r.roll_(260) == 0) { r.hear(S_SNORT, line_x(r.roll_(3)), line_z(r.roll_(12))); } if (r.state == 0) { my_way(r, keys); } return; }
     if (r.state == 1) {
         // Down goes the horse, and I go on over his head.
         int t = r.ms - r.since; if (t < 700) { r.speed = r.speed * 95 / 100; r.z -= r.speed * STEP_MS / 1000; } else { r.speed = 0; }
@@ -517,7 +517,8 @@ export string title_of(int who) {
 // What the Major says is made up for the game, and so is what everybody says.
 export string spoken(Ride r, int who) {
     if (who == WHO_MAJOR) {
-        if (r.cheek == 1 && r.met == 0) { return "Let him be, Sergeant. I have been called worse by editors. Now, trooper. The first line is fit to go. They are not all alike, so take your time."; }
+        if (r.cheek == 3 && r.met == 0) { return "Let him be, Sergeant. I have been called worse by editors. Now, trooper. The first line is fit to go. They are not all alike, so take your time."; }
+        if (r.cheek > 0 && r.cheek < 3 && r.met == 0) { return "The Major looks up from his papers."; }
         if (r.mounted == 1) { return "You have your horse. Water him, let the farrier see his feet, and be on the train tonight."; }
         if (r.met == 1) { return "First line, under the tents. Walk along their heads and see who looks at you."; }
         if (r.horse != NO_HORSE) { return "You already have a sound horse, and there are men here with none. Look about by all means."; }
@@ -543,7 +544,7 @@ string sign_of(int k) {
 }
 // Up to one thing that can be done with whoever this is; "" if nothing.
 export string offer_of(Ride r, int who) {
-    if (who == WHO_MAJOR && r.met == 0 && r.horse == NO_HORSE) { return "Thank him and go to the lines"; }
+    if (who == WHO_MAJOR && r.met == 0 && r.horse == NO_HORSE && (r.cheek == 0 || r.cheek == 3)) { return "Thank him and go to the lines"; }
     if (who == WHO_FARRIER && r.mounted == 1 && r.shod == 0) { return "Have him shod"; }
     if (who == WHO_WATER && r.mounted == 1 && r.watered == 0) { return $"Let {him(r.horse)} drink"; }
     if (who == WHO_FEED && r.mounted == 1 && r.fed == 0) { return $"Let {him(r.horse)} eat"; }
@@ -552,8 +553,14 @@ export string offer_of(Ride r, int who) {
     return "";
 }
 // A second, less respectful thing to say. Only the once.
-export string cheek_of(Ride r, int who) { if (who == WHO_MAJOR && r.met == 0 && r.cheek == 0 && r.horse == NO_HORSE) { return "Got a horse for us, Banjo?"; } return ""; }
-export void be_cheeky(Ride r, int who) { if (cheek_of(r, who) == "") { return; } r.cheek = 1; r.hear(S_SERGEANT, SERGEANT_X, SERGEANT_Z); r.tell(24, 4600); }
+export string cheek_of(Ride r, int who) { if (who == WHO_MAJOR && r.met == 0 && r.cheek == 0 && r.horse == NO_HORSE) { return "You got a horse for us, Banjo?"; } return ""; }
+export void be_cheeky(Ride r, int who) { if (cheek_of(r, who) == "") { return; } r.cheek = 1; r.since = r.ms; r.hear(S_CHEEK, r.x, r.z); r.tell(25, 1900); }
+// I say it, the sergeant hears it, and then the Major speaks. cheek: 1 said, 2 answered, 3 forgiven.
+void answered(Ride r) {
+    int t = r.ms - r.since;
+    if (r.cheek == 1 && t >= 1850) { r.cheek = 2; r.hear(S_SERGEANT, SERGEANT_X, SERGEANT_Z); r.tell(24, 3500); }
+    if (r.cheek == 2 && t >= 5300) { r.cheek = 3; }
+}
 export void choose_(Ride r, int who) {
     if (offer_of(r, who) == "") { return; }
     if (who == WHO_MAJOR) { r.met = 1; }
@@ -581,6 +588,7 @@ export string word_of(Ride r) {
     if (w == 11) { return "He takes it on his own."; }
     if (w == 20) { return horse_name(r.horse) + " is yours. Walk him to the water, or to the farrier, and then to the train."; }
     if (w == 21) { return "New shoes all round."; }
+    if (w == 25) { return "You got a horse for us, Banjo?"; }
     if (w == 24) { return "You watch your mouth, mate! Don’t you know that’s Major Paterson?"; }
     if (w == 23) { return "He eats, and lets you stand with him."; }
     if (w == 22) { return "He drinks for a long time."; }
