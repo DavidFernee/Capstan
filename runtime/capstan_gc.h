@@ -67,6 +67,10 @@
 #include <stdio.h>
 #include <setjmp.h>
 #include <pthread.h>
+#if defined(__APPLE__)
+#include <dlfcn.h>
+#include <mach-o/dyld.h>
+#endif
 #include <signal.h>
 #include <unistd.h>
 #if defined(__linux__)
@@ -191,6 +195,11 @@ typedef struct CapHeap {
     int inited, stats;
     long stress, stress_count;
     char *stack_top;
+    /* macOS: the top of main's frame, where the scan of the main thread's stack stops (NULL
+       elsewhere, or when it cannot be found): the frames above main are dyld's, which hold no
+       reference to the heap but do hold stale words that a conservative scan would take for
+       references, keeping objects (secrets among them) that are dead. */
+    char *main_top;
     CapPage **pages; size_t npages, cappages;
     CapPage **ptab; size_t ptab_cap;          /* hash table keyed by page number */
     void *freelist[CAP_KINDS][CAP_NCLASS];
@@ -508,6 +517,51 @@ static int cap_gc_quarantine_due(const CapHeap *h) {
     return h->qbytes > h->qchecked && h->qbytes - h->qchecked >= h->qchecked;
 }
 
+#if defined(__APPLE__)
+/* The top of main's frame on the main thread's stack, in [low, top), or 0 when it cannot be found
+   for certain. Each frame record holds the caller's frame pointer and the return address into the
+   caller (both arm64 and x86-64 keep frame pointers on macOS). Walking the whole chain, main's
+   frame is the highest whose function is in the main executable and whose caller is not (dyld's
+   start): a callback from a library into the executable (qsort, atexit) is a lower transition and
+   is passed over. Any doubt (a broken or unterminated chain, no such frame) gives 0, and the
+   collector then scans to the thread's stack top, as it always did. */
+__attribute__((noinline)) static uintptr_t cap_gc_main_frame_top(uintptr_t low, uintptr_t top) {
+    const void *image = (const void *)_dyld_get_image_header(0);
+    if (!image) return 0;
+    const uintptr_t w = sizeof(uintptr_t);
+    uintptr_t fp = (uintptr_t)__builtin_frame_address(0);
+    uintptr_t prev_ret = (uintptr_t)(void *)cap_gc_main_frame_top;   /* in the function whose frame is fp */
+    uintptr_t found = 0;
+    for (unsigned steps = 0; steps < 1u << 20; steps++) {
+        if (fp < low || fp > top - 2 * w || (fp & (w - 1))) return 0;
+        uintptr_t next = ((const uintptr_t *)fp)[0];
+        uintptr_t ret = ((const uintptr_t *)fp)[1];
+#if defined(__has_builtin)
+#if __has_builtin(__builtin_ptrauth_strip)
+        ret = (uintptr_t)__builtin_ptrauth_strip((void *)ret, 0);
+        prev_ret = (uintptr_t)__builtin_ptrauth_strip((void *)prev_ret, 0);
+#endif
+#endif
+        Dl_info here_info, caller_info;
+        int here_in = dladdr((const void *)prev_ret, &here_info) && here_info.dli_fbase == image;
+        int caller_in = ret && dladdr((const void *)ret, &caller_info) && caller_info.dli_fbase == image;
+        if (here_in && !caller_in) found = fp + 2 * w;
+        if (next == 0 || ret == 0) return found;      /* the end of the chain */
+        if (next <= fp) return 0;                      /* frames only ever go up the stack */
+        prev_ret = ret;
+        fp = next;
+    }
+    return 0;
+}
+#endif
+
+/* The top of the stack scan that starts at `from`: main's frame on macOS when `from` is below it,
+   else the thread's stack top (after main has returned, atexit handlers run above main's frame). */
+static char *cap_gc_scan_top(const char *from) {
+    if (cap_gc.main_top && (uintptr_t)from < (uintptr_t)cap_gc.main_top) return cap_gc.main_top;
+    return cap_gc.stack_top;
+}
+
 static void cap_gc_init(void) {
     if (cap_gc.inited) return;
     cap_gc.inited = 1;
@@ -568,6 +622,10 @@ static void cap_gc_init(void) {
         cap_panic("invalid thread stack bounds", "CWE-682", 0);
     cap_gc.stack_top = (char *)checked_top;
     low = (char *)stack_low;
+    if (pthread_main_np()) {
+        uintptr_t main_top = cap_gc_main_frame_top(stack_low, checked_top);
+        if (main_top > stack_low && main_top <= checked_top) cap_gc.main_top = (char *)main_top;
+    }
 #elif defined(__linux__)
     pthread_attr_t attr;
     void *addr = NULL;
@@ -1070,7 +1128,7 @@ static void cap_gc_drain(void) {
 
 CAP_NO_SANITIZE static void cap_gc_scan_stack(void) {
     volatile char here = 0;
-    cap_gc_scan((char *)&here, cap_gc.stack_top);
+    cap_gc_scan((char *)&here, cap_gc_scan_top((const char *)&here));
 }
 
 static int cap_gc_large_cmp(const void *a, const void *b) {
@@ -1198,7 +1256,7 @@ CAP_NO_SANITIZE static void cap_gc_mark_roots(CapHeap *h, char *regs, size_t nre
 #ifdef CAP_GC_TESTING
         cap_gc_test_scan_base = cap_gc_entry_low;
 #endif
-        cap_gc_scan(cap_gc_entry_low, cap_gc.stack_top);
+        cap_gc_scan(cap_gc_entry_low, cap_gc_scan_top(cap_gc_entry_low));
     } else {
 #ifdef CAP_GC_TESTING
         cap_gc_test_scan_base = NULL;
