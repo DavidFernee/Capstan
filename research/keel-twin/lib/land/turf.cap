@@ -9,7 +9,7 @@
 // where it is thinner than the picture can show, it fades to its share instead of breaking up. x runs from goal to goal, mm.
 export const int CHALK_BOX=0;export const int CHALK_RING=1;export const int CHALK_ARC=2;export const int CHALK_LINE=3;export const int CHALK_OVAL=4;
 export struct Chalk { int kind;int a;int b;int c;int d;int e;int half;int lx;int lz;int hx;int hz; }        // half: half its width; l and h: the box beyond which it cannot be
-export struct Turf { bool laid;bool sown;int rx;int rz;int band;int depth;int past_r;int past_g;int past_b;int wear;int verge;List<Chalk> chalk;int r;int g;int b;int limed;                // sown: blades grow on it (land/sward), so what lies here is what is under them; limed: how much chalk, thousandths; wear: how much of it has gone dry, thousandths of the most; verge: how far past the fence the paving gives way to a park, or 0
+export struct Turf { int tall;bool laid;bool sown;int rx;int rz;int band;int depth;int past_r;int past_g;int past_b;int wear;int verge;List<Chalk> chalk;int r;int g;int b;int limed;                // sown: blades grow on it (land/sward), tall mm long, so what lies here is what is under them; limed: how much chalk, thousandths; wear: how much of it has gone dry, thousandths of the most; verge: how far past the fence the paving gives way to a park, or 0
     void put_(int kind,int a,int b,int c,int d,int e,int half,int lx,int lz,int hx,int hz){self.chalk.push(new Chalk{kind:kind,a:a,b:b,c:c,d:d,e:e,half:half,lx:lx-half-400,lz:lz-half-400,hx:hx+half+400,hz:hz+half+400});}
     void mown(int band,int thousandths){self.band=m_max(band,1);self.depth=thousandths;}
     void line(int x0,int z0,int x1,int z1,int half){self.put_(CHALK_LINE,x0,z0,x1,z1,0,half,m_min(x0,x1),m_min(z0,z1),m_max(x0,x1),m_max(z0,z1));}
@@ -44,5 +44,5 @@ export int inside_oval(int rx,int rz,int x,int z){
     int past=m_max(m_abs(x)-rx*2,m_abs(z)-rz*2);if(past>0){return -past-m_min(rx,rz);}int u=x*1048576/rx;int v=z*1048576/rz;int q=u*u+v*v;if(q<900000000000){return m_min(rx,rz)/12;}int f=m_isqrt(q);
     // The rule f=1 divided by how steeply f climbs there.
     int gx=u*1000/(rx/1000);int gz=v*1000/(rz/1000);int g=m_max(m_isqrt(gx*gx+gz*gz)/1000,1);return (1048576-f)*(f*1000/g)/1048576;}
-export Turf turf(int rx,int rz){return new Turf{laid:false,sown:false,limed:0,rx:rx,rz:rz,band:6000,depth:150,past_r:900,past_g:880,past_b:820,wear:1000,verge:0,chalk:new List<Chalk>(),r:0,g:0,b:0};}
+export Turf turf(int rx,int rz){return new Turf{tall:0,laid:false,sown:false,limed:0,rx:rx,rz:rz,band:6000,depth:150,past_r:900,past_g:880,past_b:820,wear:1000,verge:0,chalk:new List<Chalk>(),r:0,g:0,b:0};}
 export Turf bare_ground(){return turf(1000,1000);}

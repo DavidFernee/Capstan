@@ -1,10 +1,11 @@
 // Keel library: land/sward. Grass that is really there: blades, each with its own height, lean and shade, on a field of any size.
 //
-//   sow(eye.estate,turf,sea,28);                 grass 28 mm long over the whole of the turf inside its fence
+//   sow(eye.sward,turf,28);  eye.sward.ready();    grass 28 mm long over the whole of the turf inside its fence
 //
 // A square metre is grown a few times over and those few are stood side by side, each turned its own way about the way the mower laid it. So a ground of
 // twenty thousand square metres and three hundred million blades is kept as some three hundred thousand triangles. What makes it look like grass is then not painted:
 // blades hide and shade each other, the bands are light and dark because they lean away or towards, and a line is chalk on the blades themselves.
+// Where a blade is finer than the picture can show, render/path draws from what it has measured these blades to look like (see lawn there).
 // Colour comes from land/turf at the place where a blade grows, by the material BLADE in render/kit.
 const int PIECE_ACROSS=128;const int PIECE_SIDE=1150;                 // blades along one side of a piece, and its side, mm: more than a metre, so that a turned piece leaves no corner bare
 
@@ -25,6 +26,6 @@ Scene metre_of_grass(int seed,int tall){
     int r=side/2+tall*16*2;s.lo=p3(-r,-80,-r);s.hi=p3(r,tall*16*12/10,r);return s;}
 void put3_(Scene s,int x,int y,int z){s.pos.push(x);s.pos.push(y);s.pos.push(z);}
 // Gives how many square metres were sown.
-export int sow(Estate e,Turf t,int tall){t.sown=true;int first=e.kinds.len();for(int i=0;i<KINDS_OF_TURF;i+=1){e.kind(metre_of_grass(i+1,tall));}int n=0;
+export int sow(Estate e,Turf t,int tall){t.sown=true;t.tall=tall;int first=e.kinds.len();for(int i=0;i<KINDS_OF_TURF;i+=1){e.kind(metre_of_grass(i+1,tall));}int n=0;
     for(int i=-t.rx/1000;i<=t.rx/1000;i+=1){for(int j=-t.rz/1000;j<=t.rz/1000;j+=1){int x=i*1000+500;int z=j*1000+500;if(inside_oval(t.rx,t.rz,x,z)<650){continue;}int h=(i+200)*400+j+200;int a=(dice(h,41)-512)*88/512;if(((x+t.band*1000)/t.band)%2==0){a+=2048;}
         e.put_at(first+dice(h,42)*KINDS_OF_TURF/1024,p3(x,0,z),a&4095,16,h);n+=1;}}return n;}

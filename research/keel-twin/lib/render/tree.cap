@@ -48,7 +48,9 @@ export struct Tree {
     }
     void keep(int i,int w,int det,int u,int v){if(w<=0){return;}int d=0;if(w<(1<<46)){d=w*65536/det;}else if(det>65536){d=w/(det/65536);}else{return;}if(d<8||d>=self.at_){return;}self.at_=d;self.hit=i;if(det>1024){int e=det/1024;self.wb=u/e;self.wc=v/e;}else{self.wb=0;self.wc=0;}}
 }
-export Tree tree(Scene s){
+export Tree tree(Scene s){return tree_by(s,LEAF);}
+// The same with no more than so many to a leaf: one, where each is dear to try.
+export Tree tree_by(Scene s,int leaf){
     int m=s.tri.len()/3;List<int> own=new List<int>();List<int> mid=new List<int>();List<int> box=new List<int>();
     for(int i=0;i<m;i+=1){own.push(i);for(int c=0;c<3;c+=1){int a=s.pos[s.tri[i*3]*3+c];int b=s.pos[s.tri[i*3+1]*3+c];int d=s.pos[s.tri[i*3+2]*3+c];int lo=m_min(a,m_min(b,d));int hi=m_max(a,m_max(b,d));box.push(lo);box.push(hi);mid.push(lo+hi);}}
     List<int> node=new List<int>();for(int i=0;i<8;i+=1){node.push(0);}node[7]=m;List<int> todo=new List<int>();todo.push(0);
@@ -56,7 +58,7 @@ export Tree tree(Scene s){
     while(todo.len()>0){
         int k=0;if(let p=todo.pop()){k=p;}int a=node[k*8+6];int c=node[k*8+7];List<int> lo=new List<int>(3,1<<40);List<int> hi=new List<int>(3,-(1<<40));List<int> ml=new List<int>(3,1<<41);List<int> mh=new List<int>(3,-(1<<41));
         for(int i=a;i<a+c;i+=1){int t=own[i];for(int x=0;x<3;x+=1){lo[x]=m_min(lo[x],box[t*6+x*2]);hi[x]=m_max(hi[x],box[t*6+x*2+1]);ml[x]=m_min(ml[x],mid[t*3+x]);mh[x]=m_max(mh[x],mid[t*3+x]);}}
-        for(int x=0;x<3;x+=1){node[k*8+x]=lo[x]-1;node[k*8+3+x]=hi[x]+1;}if(c<=LEAF){continue;}
+        for(int x=0;x<3;x+=1){node[k*8+x]=lo[x]-1;node[k*8+3+x]=hi[x]+1;}if(c<=leaf){continue;}
         int best=skin_(lo[0],lo[1],lo[2],hi[0],hi[1],hi[2])*c;int axis=-1;int cut=0;
         for(int x=0;x<3;x+=1){int wide=mh[x]-ml[x];if(wide<2){continue;}
             for(int b=0;b<BINS;b+=1){for(int q=0;q<3;q+=1){bl[b*7+q]=1<<40;bl[b*7+3+q]=-(1<<40);}bl[b*7+6]=0;}
@@ -65,7 +67,7 @@ export Tree tree(Scene s){
             for(int b=BINS-1;b>0;b-=1){int o=b*7;if(bl[o+6]>0){x0=m_min(x0,bl[o]);y0=m_min(y0,bl[o+1]);z0=m_min(z0,bl[o+2]);x1=m_max(x1,bl[o+3]);y1=m_max(y1,bl[o+4]);z1=m_max(z1,bl[o+5]);n+=bl[o+6];}if(n>0){right[b]=skin_(x0,y0,z0,x1,y1,z1)*n;}else{right[b]=-1;}}
             x0=1<<40;y0=x0;z0=x0;x1=-x0;y1=x1;z1=x1;n=0;
             for(int b=0;b<BINS-1;b+=1){int o=b*7;if(bl[o+6]>0){x0=m_min(x0,bl[o]);y0=m_min(y0,bl[o+1]);z0=m_min(z0,bl[o+2]);x1=m_max(x1,bl[o+3]);y1=m_max(y1,bl[o+4]);z1=m_max(z1,bl[o+5]);n+=bl[o+6];}if(n>0&&right[b+1]>=0){int cost=skin_(x0,y0,z0,x1,y1,z1)*n+right[b+1];if(cost<best){best=cost;axis=x;cut=b;}}}}
-        if(axis<0){if(c<=24){continue;}axis=0;for(int x=1;x<3;x+=1){if(mh[x]-ml[x]>mh[axis]-ml[axis]){axis=x;}}cut=BINS/2-1;if(mh[axis]-ml[axis]<2){continue;}}
+        if(axis<0){if(c<=24&&leaf>1){continue;}axis=0;for(int x=1;x<3;x+=1){if(mh[x]-ml[x]>mh[axis]-ml[axis]){axis=x;}}cut=BINS/2-1;if(mh[axis]-ml[axis]<2){continue;}}
         int i=a;int j=a+c-1;int wide=mh[axis]-ml[axis];while(i<=j){int t=own[i];if(m_min((mid[t*3+axis]-ml[axis])*BINS/wide,BINS-1)<=cut){i+=1;}else{own[i]=own[j];own[j]=t;j-=1;}}
         if(i==a||i==a+c){continue;}int l=node.len()/8;for(int q=0;q<16;q+=1){node.push(0);}node[k*8+6]=l;node[k*8+7]=0;node[l*8+6]=a;node[l*8+7]=i-a;node[l*8+14]=i;node[l*8+15]=a+c-i;todo.push(l);todo.push(l+1);
     }

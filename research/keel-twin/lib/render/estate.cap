@@ -9,7 +9,7 @@
 // built on one triangle for each box. Whatever is asked of a flat list of all the triangles is answered the same here: the checks require it.
 export struct Lot { int kind;P3 at_;int turn;int seed;int fine; }                   // turn: 1/4096 of a turn; fine: how many of the kind's units to a millimetre
 export struct Estate { List<Scene> kinds;List<Tree> trees;List<Lot> lots;Tree top;Scene boxes;bool built;
-    List<int> wave;int hit;int at_;int wb;int wc;int lot;int px;int pz;
+    List<int> wave;int hit;int at_;int wb;int wc;int lot;int px;int pz;int qx;int qy;int qz;int last;List<int> about;         // about: kind, place (3), turn, fine and two to spare for each lot, together so that a ray finds them at one reading
     int kind(Scene s){self.kinds.push(s);self.trees.push(tree(s));return self.kinds.len()-1;}
     // The same from a mesh; -1 if there is nothing in it.
     int kind_of(Soup m){List<Soup> l=new List<Soup>();l.push(m);if(let s=scene(l)){return self.kind(s);}return -1;}
@@ -22,28 +22,33 @@ export struct Estate { List<Scene> kinds;List<Tree> trees;List<Lot> lots;Tree to
     // The corners of a lot's box: least, then greatest.
     P3 corner_(Lot l,bool most){P3 a=self.kinds[l.kind].lo;P3 b=self.kinds[l.kind].hi;int x0=1<<40;int z0=x0;int x1=-x0;int z1=x1;for(int i=0;i<4;i+=1){int x=a.x;int z=a.z;if(i%2==1){x=b.x;}if(i>1){z=b.z;}self.out_(x,z,l.turn);x0=m_min(x0,self.px);x1=m_max(x1,self.px);z0=m_min(z0,self.pz);z1=m_max(z1,self.pz);}
         int f=l.fine;int o=0;if((l.turn&1023)!=0||f>1){o=1;}if(most){return p_add(l.at_,x1/f+o,b.y/f+o,z1/f+o);}return p_add(l.at_,x0/f-o,a.y/f-o,z0/f-o);}
-    void ready(){Scene s=no_scene_();for(int i=0;i<self.lots.len()*9;i+=1){s.pos.push(0);}for(int i=0;i<self.lots.len();i+=1){self.boxed_(i);for(int c=0;c<3;c+=1){s.tri.push(i*3+c);s.col.push(0);}}self.boxes=s;for(int i=0;i<self.lots.len();i+=1){self.boxed_(i);}self.top=tree(s);self.built=true;}
-    void boxed_(int i){List<int> q=self.boxes.pos;if(q.len()<=i*9){return;}P3 a=self.corner_(self.lots[i],false);P3 b=self.corner_(self.lots[i],true);int o=i*9;q[o]=a.x-1;q[o+1]=a.y-1;q[o+2]=a.z-1;q[o+3]=b.x+1;q[o+4]=b.y+1;q[o+5]=b.z+1;q[o+6]=a.x;q[o+7]=b.y;q[o+8]=a.z;}
+    void ready(){Scene s=no_scene_();for(int i=0;i<self.lots.len()*9;i+=1){s.pos.push(0);}for(int i=0;i<self.lots.len();i+=1){self.boxed_(i);for(int c=0;c<3;c+=1){s.tri.push(i*3+c);s.col.push(0);}}self.boxes=s;for(int i=0;i<self.lots.len();i+=1){self.boxed_(i);}self.top=tree_by(s,1);self.last=-1;self.built=true;}
+    void boxed_(int i){Lot l=self.lots[i];while(self.about.len()<=i*8+7){self.about.push(0);}List<int> t=self.about;t[i*8]=l.kind;t[i*8+1]=l.at_.x;t[i*8+2]=l.at_.y;t[i*8+3]=l.at_.z;t[i*8+4]=l.turn;t[i*8+5]=l.fine;List<int> q=self.boxes.pos;if(q.len()<=i*9){return;}P3 a=self.corner_(self.lots[i],false);P3 b=self.corner_(self.lots[i],true);int o=i*9;q[o]=a.x-1;q[o+1]=a.y-1;q[o+2]=a.z-1;q[o+3]=b.x+1;q[o+4]=b.y+1;q[o+5]=b.z+1;q[o+6]=a.x;q[o+7]=b.y;q[o+8]=a.z;}
     // Something has moved, or changed its shape: say which lot, then fitted() once for all of them. reshaped: its kind's corners are new.
     void moved(int lot,P3 at_,int angle,bool reshaped){Lot l=self.lots[lot];l.at_=at_;l.turn=angle&4095;if(reshaped){self.trees[l.kind].refit(self.kinds[l.kind]);}self.boxed_(lot);}
     void fitted(){self.top.refit(self.boxes);}
     int triangles_kept(){int n=0;for(int i=0;i<self.kinds.len();i+=1){n+=self.kinds[i].tri.len()/3;}return n;}
     int triangles_drawn(){int n=0;for(int i=0;i<self.lots.len();i+=1){n+=self.kinds[self.lots[i].kind].tri.len()/3;}return n;}
     void nearest(int ox,int oy,int oz,int dx,int dy,int dz,int far){
-        self.lot=-1;self.hit=-1;self.at_=far;if(self.lots.len()==0){return;}Tree t=self.top;List<int> n=t.node;List<int> todo=t.todo;int ix=t.inv(dx);int iy=t.inv(dy);int iz=t.inv(dz);int top=1;todo[0]=0;
-        while(top>0){top-=1;int k=todo[top];if(t.enter(k,ox,oy,oz,ix,iy,iz,self.at_)<0){continue;}int o=k*8;int c=n[o+7];
-            if(c>0){int a=n[o+6];for(int i=a;i<a+c;i+=1){int id=t.own[i];Lot l=self.lots[id];Tree q=self.trees[l.kind];int f=l.fine;self.in_((ox-l.at_.x)*f,(oz-l.at_.z)*f,l.turn);int x=self.px;int z=self.pz;self.in_(dx,dz,l.turn);q.nearest(x,(oy-l.at_.y)*f,z,self.px,dy,self.pz,self.at_*f);if(q.hit>=0){self.lot=id;self.hit=q.own[q.hit];self.at_=q.at_/f;self.wb=q.wb;self.wc=q.wc;}}}
-            else{int l=n[o+6];int a=t.enter(l,ox,oy,oz,ix,iy,iz,self.at_);int b=t.enter(l+1,ox,oy,oz,ix,iy,iz,self.at_);if(a>=0&&b>=0){if(a<=b){todo[top]=l+1;todo[top+1]=l;}else{todo[top]=l;todo[top+1]=l+1;}top+=2;}else if(a>=0){todo[top]=l;top+=1;}else if(b>=0){todo[top]=l+1;top+=1;}}}
+        self.lot=-1;self.hit=-1;self.at_=far;if(self.lots.len()==0){return;}Tree t=self.top;List<int> n=t.node;List<int> todo=t.todo;List<int> when=t.when;int ix=t.inv(dx);int iy=t.inv(dy);int iz=t.inv(dz);int top=0;int k=0;if(t.enter(0,ox,oy,oz,ix,iy,iz,far)<0){return;}
+        while(true){int o=k*8;int c=n[o+7];
+            if(c>0){int a=n[o+6];for(int i=a;i<a+c;i+=1){int id=t.own[i];if(self.into_(id,ox,oy,oz,dx,dz)){Tree q=self.trees[self.about[id*8]];int f=self.about[id*8+5];q.nearest(self.qx,self.qy,self.qz,self.px,dy,self.pz,self.at_*f);if(q.hit>=0){self.lot=id;self.hit=q.own[q.hit];self.at_=q.at_/f;self.wb=q.wb;self.wc=q.wc;}}}}
+            else{int l=n[o+6];int a=t.enter(l,ox,oy,oz,ix,iy,iz,self.at_);int b=t.enter(l+1,ox,oy,oz,ix,iy,iz,self.at_);if(a>=0&&b>=0){if(a<=b){todo[top]=l+1;when[top]=b;k=l;}else{todo[top]=l;when[top]=a;k=l+1;}top+=1;continue;}if(a>=0){k=l;continue;}if(b>=0){k=l+1;continue;}}
+            bool found=false;while(top>0&&!found){top-=1;k=todo[top];found=when[top]<=self.at_;}if(!found){return;}}
     }
-    // near: a building to try first, or -1. Most of what shades a wall is the building it belongs to.
+    // Carries a ray into a lot's frame: its start to qx qy qz, its level direction to px pz.
+    bool into_(int id,int ox,int oy,int oz,int dx,int dz){List<int> b=self.about;int o=id*8;int f=b[o+5];int turn=b[o+4];self.in_((ox-b[o+1])*f,(oz-b[o+3])*f,turn);self.qx=self.px;self.qz=self.pz;self.qy=(oy-b[o+2])*f;self.in_(dx,dz,turn);return true;}
+    bool stops_(int id,int ox,int oy,int oz,int dx,int dy,int dz,int far){if(!self.into_(id,ox,oy,oz,dx,dz)){return false;}return self.trees[self.about[id*8]].blocked(self.qx,self.qy,self.qz,self.px,dy,self.pz,far*self.about[id*8+5]);}
+    // near: a building to try first, or -1. Most of what shades a wall is the building it belongs to. After it, whatever stopped the last ray.
     bool blocked(int ox,int oy,int oz,int dx,int dy,int dz,int far,int near){
-        if(self.lots.len()==0){return false;}if(near>=0){Lot l=self.lots[near];int f=l.fine;self.in_((ox-l.at_.x)*f,(oz-l.at_.z)*f,l.turn);int x=self.px;int z=self.pz;self.in_(dx,dz,l.turn);if(self.trees[l.kind].blocked(x,(oy-l.at_.y)*f,z,self.px,dy,self.pz,far*f)){return true;}}Tree t=self.top;List<int> n=t.node;List<int> todo=t.todo;int ix=t.inv(dx);int iy=t.inv(dy);int iz=t.inv(dz);int top=1;todo[0]=0;
+        if(self.lots.len()==0){return false;}if(near>=0&&self.stops_(near,ox,oy,oz,dx,dy,dz,far)){return true;}int last=self.last;if(last>=0&&last!=near&&self.stops_(last,ox,oy,oz,dx,dy,dz,far)){return true;}
+        Tree t=self.top;List<int> n=t.node;List<int> todo=t.todo;int ix=t.inv(dx);int iy=t.inv(dy);int iz=t.inv(dz);int top=1;todo[0]=0;
         while(top>0){top-=1;int k=todo[top];if(t.enter(k,ox,oy,oz,ix,iy,iz,far)<0){continue;}int o=k*8;int c=n[o+7];
-            if(c>0){int a=n[o+6];for(int i=a;i<a+c;i+=1){if(t.own[i]==near){continue;}Lot l=self.lots[t.own[i]];int f=l.fine;self.in_((ox-l.at_.x)*f,(oz-l.at_.z)*f,l.turn);int x=self.px;int z=self.pz;self.in_(dx,dz,l.turn);if(self.trees[l.kind].blocked(x,(oy-l.at_.y)*f,z,self.px,dy,self.pz,far*f)){return true;}}}else{todo[top]=n[o+6];todo[top+1]=n[o+6]+1;top+=2;}}
+            if(c>0){int a=n[o+6];for(int i=a;i<a+c;i+=1){int id=t.own[i];if(id==near||id==last){continue;}if(self.stops_(id,ox,oy,oz,dx,dy,dz,far)){self.last=id;return true;}}}else{todo[top]=n[o+6];todo[top+1]=n[o+6]+1;top+=2;}}
         return false;
     }
     // Every triangle written out where it stands, as a renderer without this would need it. For the checks.
     Scene spread(){Scene s=no_scene_();for(int i=0;i<self.lots.len();i+=1){Lot l=self.lots[i];Scene k=self.kinds[l.kind];int base=s.pos.len()/3;int n=k.pos.len()/3;for(int v=0;v<n;v+=1){self.out_(k.pos[v*3],k.pos[v*3+2],l.turn);s.pos.push(self.px/l.fine+l.at_.x);s.pos.push(k.pos[v*3+1]/l.fine+l.at_.y);s.pos.push(self.pz/l.fine+l.at_.z);s.col.push(k.col[v]);}for(int v=0;v<k.tri.len();v+=1){s.tri.push(base+k.tri[v]);}}return s;}
 }
 export Scene no_scene_(){return new Scene{pos:new List<int>(),nor:new List<int>(),col:new List<int>(),tex:new List<int>(),tri:new List<int>(),lo:p3(0,0,0),hi:p3(0,0,0)};}
-export Estate estate(){List<int> w=new List<int>();for(int i=0;i<4096;i+=1){w.push(m_sin(i));}return new Estate{wave:w,kinds:new List<Scene>(),trees:new List<Tree>(),lots:new List<Lot>(),top:tree(no_scene_()),boxes:no_scene_(),built:false,hit:-1,at_:0,wb:0,wc:0,lot:-1,px:0,pz:0};}
+export Estate estate(){List<int> w=new List<int>();for(int i=0;i<4096;i+=1){w.push(m_sin(i));}return new Estate{wave:w,kinds:new List<Scene>(),trees:new List<Tree>(),lots:new List<Lot>(),top:tree(no_scene_()),boxes:no_scene_(),built:false,hit:-1,at_:0,wb:0,wc:0,lot:-1,px:0,pz:0,qx:0,qy:0,qz:0,last:-1,about:new List<int>()};}

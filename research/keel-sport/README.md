@@ -8,6 +8,8 @@ Grounds, grandstands, balls and players for field sports, beginning with Austral
 
 ![An invented ground, from the reverse camera and from the air](images/stadium.png)
 
+![Thirteen Australian grounds from the air, and two from the main camera](images/venues.png)
+
 ![A drop punt and a mark, a moment at a time](images/motion.png)
 
 | Library | What it does |
@@ -15,10 +17,11 @@ Grounds, grandstands, balls and players for field sports, beginning with Austral
 | `lib/oval` | A ground's lines and posts from the Laws of Australian Football 2026, Law 3; where sixteen a side stand at a centre ball-up, and whether that is lawful |
 | `lib/stadium` | **A whole ground from a short description**: tiers, roofs, rooms, screens, lights, a grassed bank. It draws it, counts its seats, says how many are under cover, places its cameras, and reports what is wrong with the design |
 | `lib/bowl` | The rows themselves, round an oval or a rectangle with round corners. The height of each is worked out from whether people can see over the row in front. Stairs, ways in, seats, spectators, fence, light towers |
-| `lib/stand` | Roofs hung by cables from masts, carried on trusses, or in one shell; glass-fronted rooms; lit ribbons; big screens that show a picture; the outside; benches; a park |
+| `lib/stand` | Roofs hung by cables from masts, carried on trusses, in one shell, in a ring (plain, waved, with a rim, or round a square opening), or slung from an arch; an old members' pavilion; glass-fronted rooms; lit ribbons; big screens that show a picture; the outside; benches; a park |
 | `lib/cameras` | Where the cameras stand at a big match, 28 of them, worked out for any ground from Free TV Australia's OP-33; the decks, crane, rail and cables that hold them |
 | `lib/pitch` | A rectangular pitch and its goals, from Law 1 of the IFAB's Laws of the Game |
 | `lib/showground` | An invented ground, to show how one is described |
+| `venues/australia` | **Thirteen Australian grounds**, each described from published figures |
 | `lib/ball` | A football from its two circumferences, and its flight with drag |
 | `lib/play`, `lib/player` | What a footballer's body does (ready, run, drop punt, mark), and somebody in close-fitting kit doing it |
 | `lib/drill` | Kick to kick, for as long as you like, at any moment asked for |
@@ -35,30 +38,48 @@ List<string> wrong=a.faults();   a.count();   a.covered();   a.cameras();   a.ra
 
 `faults()` finds heads through a roof, a tier with no room to stand beneath it, rows that cannot see over the row in front, and a back row that looks into the tier above. An empty list does not mean that a building would stand up: nothing here is structural engineering.
 
+## Australian grounds
+
+`venues/australia` describes the Melbourne Cricket Ground, Perth Stadium, Docklands, Adelaide Oval, Lang Park, the Sydney Cricket Ground, the Gabba, Stadium Australia, Kardinia Park, Carrara, Melbourne Rectangular Stadium, Sydney Football Stadium and Western Sydney Stadium. `programs/survey` prints how each compares with what is published: seats are all within 25 in a thousand, and the share under cover, where a figure was found, within 50. `programs/venue_photo` takes a picture of any of them from any of its cameras.
+
+**They are likenesses, not surveys.** The field, the number of seats and the kind of roof come from published figures; how the tiers divide, their depths and heights, and all the detail of the outside are supposed, and chosen so that the seats come out right. They are known by their places and not by a sponsor's name, and the only words on their screens and ribbons are KEEL and CAPSTAN. Nothing here should be used for an evacuation, a seating plan or a structure.
+
+## Speed
+
+One thread, C back end, 320 by 180, in millionths of a second for each sample:
+
+| Camera | Before | Now |
+|---|---|---|
+| Main | 9.5 | 4.4 |
+| From the air | 5.6 | 4.5 |
+| Forward pocket | 9.3 | 6.9 |
+
+Most of it is grass. A blade less than a pixel wide is not looked for: at the start real blades are traced from 25 heights and all round, and what they look like is kept in a table and used from then on. That adds about 2.5 s to the start. `Eye.thrift` leaves a pixel early once its light is known well enough: at 60, about 28 in a hundred less time for slightly more grain.
+
 **Added to the digital twins' libraries, for everybody:**
 
 | | |
 |---|---|
 | `land/turf` | A mown field whose lines are rules and not pictures |
-| `land/sward` | Grass that is really there: some 300 million blades on a full-sized ground, kept as seven pieces that thin out where they overlap, so that no seam shows |
+| `land/sward` | Grass that is really there: some 300 million blades on a full-sized ground, kept as seven pieces that thin out where they overlap, so that no seam shows. It has an `Estate` to itself, `Eye.sward` |
 | `render/kit` | Colours by rule: kits with numbers, seats, crowds, blades, leather, and lit screens that show a picture |
 | `render/estate` | Things turned by any angle, kept as fine as a sixteenth of a millimetre, and moved from frame to frame |
-| `render/tree` | `refit`: something that moves or bends keeps its search tree |
-| `render/path` | Light through a blade of grass from behind; distant grass cleaned of its grain; lit things in the still scene as well as in what is stood in it; a lens with a width and a focus; level ground found by one division; a window of a picture |
+| `render/tree` | `refit`: something that moves or bends keeps its search tree; one thing to a leaf where each is costly to try |
+| `render/path` | Light through a blade of grass from behind; distant grass from a table measured off the real blades; pixels left early (`thrift`); lit things in the still scene as well as in what is stood in it; a lens with a width and a focus; level ground found by one division; a window of a picture |
 | `science/roots` | Moved out of `render/light`, so that a program can have it without the quick renderer |
 
-The struct `Fabric` in `buildings/fabric` is now `Facing`: Keel cloth has a `Fabric` too, and the two could not be in one program.
+The struct `Fabric` in `buildings/fabric` is now `Facing`: Keel cloth has a `Fabric` too, and the two could not be in one program. The buildings' list of sources is now two, `TOWN` and `VICTORIA`: with the grass, both together are more than the compiler takes in one program (250,000 nodes).
 
 ## People, clubs and places
 
 - **Everybody is invented and grown.** No real player's name, face or number is used, as [Keel's Acceptable Use Policy](../keel-k7/ACCEPTABLE-USE.md) requires.
-- **No club, league or maker's mark is here,** nor any club's guernsey. Real names, colours and grounds go in `match/`, which git ignores. Using them in anything published or sold needs the leave of whoever owns them.
+- **No club, league or maker's mark is here,** nor any club's guernsey. Real clubs' names and colours go in `match/`, which git ignores. Using them in anything published or sold needs the leave of whoever owns them.
 
 ## Checked
 
-`research/keel-sport/check.sh`: 61 checks, all passing on native x86-64. The digital twins' own drawing, building, vehicle, aircraft and heritage checks (173) also still pass with the changes above. Among them: chalk where the Laws put it; unlawful starts refused; flight without air against the textbook answer; boot and hands at the ball when it is kicked and caught; every seat counted against the length of its row; rays on turned things against the same triangles written out.
+`research/keel-sport/check.sh`: 65 checks, all passing on native x86-64. `research/keel-twin/check.sh` also passes with the changes above. Among them: chalk where the Laws put it; unlawful starts refused; flight without air against the textbook answer; boot and hands at the ball when it is kicked and caught; every seat counted against the length of its row; rays on turned things against the same triangles written out; no fault in any of the thirteen grounds, and their seats near what is published; and distant grass within 9 in a hundred of the brightness of the blades it stands for, from twelve directions (most are within 5).
 
-They found three faults, now mended: lines faded twice too fast from far off, a marked ball hung in the air for most of a second, upper tiers whose people could not see over one another, grass twice as thick along every seam, a camera whose zoom missed by one part in twenty, a penalty spot with a hole in it, and a bay of seats lost wherever two stands met.
+Faults they found, now mended: lines faded twice too fast from far off, a marked ball hung in the air for most of a second, upper tiers whose people could not see over one another, grass twice as thick along every seam, a camera whose zoom missed by one part in twenty, a penalty spot with a hole in it, and a bay of seats lost wherever two stands met.
 
 ## Limits
 
@@ -67,6 +88,6 @@ They found three faults, now mended: lines faded twice too fast from far off, a 
 - **Not live.** A frame takes seconds to minutes. Through the C back end it is about three times as fast as native code.
 - Hands stay half closed. Hair is in solid locks. Spectators are plain, sit still, and are meant to be seen from 50 m or more.
 - **Cameras:** OP-33 gives heights for the main deck, the reverse and those behind the goals. Where the others stand, and how wide every lens is, are supposed.
-- **Stadiums:** daylight only: the light towers are not lit. The sun comes through a glass roof undimmed. A roof that opens is drawn open, and its opening follows the oval.
+- **Stadiums:** daylight only: the light towers are not lit. The sun comes through a glass roof undimmed. A roof that opens is drawn open. Every ground has Melbourne's sun and the same park round it.
 - Players do not tackle, contest or think: this is a drill, not a match.
 - Nothing is proved in HOL, none of this is in CI, and the repository's full suite was not run.
