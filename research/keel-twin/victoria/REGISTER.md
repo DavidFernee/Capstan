@@ -1,6 +1,6 @@
 # The Victorian Heritage Register
 
-**2,431 places and objects**, counted on 25 December 2026. Four are done. David asked on 24 December 2026 for all the buildings on it.
+**2,431 places and objects**, counted on 25 December 2026. Six are drawn, one of them only as an outline. David asked on 24 December 2026 for all the buildings on it.
 
 | Done | Register | Checked against | Supposed |
 |---|---|---|---|
@@ -8,6 +8,8 @@
 | Shot tower, Clifton Hill, H0709 | [places/295](https://vhd.heritagecouncil.vic.gov.au/places/295) | Height; breadth at foot and top | Thickness of the walls, stair, top room, number of stages and windows, colours |
 | Lighthouse, Cape Otway, H1222 | [places/1914](https://vhd.heritagecouncil.vic.gov.au/places/1914) | Height, 78 steps, stone stair round a hollow column | Every breadth and thickness, windows, gallery, lantern, lens. The cliff and the keepers' houses are missing |
 | La Trobe's Cottage, H1076 | [places/4729](https://vhd.heritagecouncil.vic.gov.au/places/4729) | Length and depth, the panels and their posts, sizes of the rooms | Where the dining room joins, pitch of the roof, which panels are windows, furniture. No verandah or chimney |
+| Scots' Church, Collins Street | [places/722](https://vhd.heritagecouncil.vic.gov.au/places/722) | Length, width, height of the spire; nave, aisles on basalt columns, transepts, apse, sloping floor, tower at front right | Every other height, how the width divides, windows, timbers, pews, organ. Tracery, carving, stained glass and vestries are missing |
+| Royal Terrace, Fitzroy, H0172, **outline** | [places/481](https://vhd.heritagecouncil.vic.gov.au/places/481) | Ten houses, three storeys, materials, verandah, parapet, end houses forward | Every size and every room. The rooms are invented on purpose: these are people's homes |
 
 ## What "done" means
 

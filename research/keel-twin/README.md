@@ -158,7 +158,13 @@ Bushmaster, Hawkei, Boxer and Abrams, fully laden, each standing on its own spri
 
 ![Its dining room](images/latrobe-dining.jpg)
 
-**The Victorian Heritage Register** has 2,431 entries, and four are built: the Royal Exhibition Building, the shot tower at Clifton Hill, the lighthouse at Cape Otway and La Trobe's Cottage. Somebody can climb the 340 steps of the one tower and walk round the gallery of the other. [victoria/REGISTER.md](victoria/REGISTER.md) says what is done, how, and what it would take to do the rest.
+![The Scots' Church](images/scots-church.jpg)
+
+![Its nave](images/scots-nave.jpg)
+
+![Royal Terrace](images/royal-terrace.jpg)
+
+**The Victorian Heritage Register** has 2,431 entries, and six are drawn: the Royal Exhibition Building, the shot tower at Clifton Hill, the lighthouse at Cape Otway, La Trobe's Cottage, the Scots' Church and Royal Terrace. The last is an outline: no size of it was found published. Somebody can climb the 340 steps of the one tower and walk round the gallery of the other. [victoria/REGISTER.md](victoria/REGISTER.md) says what is done, how, and what it would take to do the rest.
 
 | Library | What it does |
 |---|---|
@@ -200,12 +206,14 @@ Ten times quicker to make ready and a tenth of the memory, for rays 12% slower. 
 | Shot tower, 1,151 tonnes | Brickwork in lime mortar | Pressed at its foot to 17% of what crushes it. A steady wind lifts its edge at 204 km/h, cracks the bond at 227, turns it over at 328 | Published, but a brick's density stands in for brickwork's |
 | Lighthouse, 392 tonnes | Sandstone (Berea), no bond counted | Pressed to 0.5%. Edge lifts at 485 km/h | Published, for another quarry's stone |
 | Minaret, 272 tonnes | Limestone (Salem), no bond counted | Pressed to 0.9%. Edge lifts at 222 km/h, turns over at 369, 9 m up | Published, for another quarry's stone |
+| Scots' Church, tower and spire, 732 tonnes | Sandstone (Berea), no bond counted | Pressed to 1.2%. The tip of the spire is the weak place: its edge lifts at 113 km/h, 61 m up, and it turns over at 197. The tip's stone is supposed 118 mm thick | Published, for another quarry's stone |
+| Royal Terrace, a window's lintel | Bluestone (Lara), wet | Breaks under a wall 48 m high; three storeys are 12.7 m | Published |
 | Governor's porch | Limestone (Salem) | Pushes outwards with 44 kN a foot; the last pier slides only if stone grips stone less than 0.13. It grips 0.67 | The grip is ASSUMED |
-| Gallery beams, 240 by 380 mm | Baltic pine, Oregon, red gum | Break under 20 to 23 kPa. A packed crowd, 5 kPa, sags them 23 to 30 mm | Published, for small clear pieces: a real beam bears perhaps a third |
+| Gallery beams, 240 by 380 mm | Baltic pine, Oregon, red gum | Break under 20 to 23 kPa. A packed crowd, 5 kPa, sags them 23 to 30 mm | Published, for small clear pieces: a real beam bears less for its knots, and after ten years' load 60% (Wood Handbook) |
 
 Wind also takes the air's density and a round tower's share of its push from memory of handbooks. It is steady and as strong low down as high up; openings, stairs and swaying are left out.
 
-These are answers about the shapes drawn here, whose thicknesses are mostly supposed. **They say nothing about the safety of the real buildings.** Domes are drawn but not calculated. Mortar's stiffness, bluestone, Hawthorn brick, clay tile and old concrete are not in the materials library yet.
+These are answers about the shapes drawn here, whose thicknesses are mostly supposed. **They say nothing about the safety of the real buildings.** Domes are drawn but not calculated. Mortar's stiffness, Barrabool stone, Hawthorn brick, clay tile and old concrete are not in the materials library yet.
 
 ### Limits
 
@@ -277,7 +285,7 @@ One processor core, 1360 x 768, four samples where an edge passes. An Anzac, 46,
 | Vehicles: springs, tracks, size, standing on rough ground (`programs/land_checks.cap`) | 19 pass |
 | Aircraft and helicopters: standard atmosphere, curves, measuring, the shapes as drawn, rotors (`programs/air_checks.cap`) | 52 pass, including the length, span and height of all fifteen types, three helicopters, and NASA's hovering rotor (Caradonna and Tung, 1981). A spheroid's surface is measured to 1.5% and its volume to 0.7%. This check found the surface 19% too large before it was corrected |
 | Buildings: openings, sun, town, shared models, walking, rain (`programs/build_checks.cap`) | 47 pass. The sun is within 0.02 degrees of PyEphem at two places and dates |
-| The four Victorian buildings against their published sizes, walked and rained on (`programs/vic_checks.cap`) | 19 pass: every published size within 180 mm, no cracks, no leaks, every room reached |
+| The six Victorian buildings against their published sizes, walked and rained on (`programs/vic_checks.cap`) | 26 pass: every published size within 180 mm, no leaks, every room reached |
 | Structure against known answers (`programs/experiments.cap`) | 11 pass, against answers worked by hand |
 | Programs the compiler must refuse (`refused/`) | 8 of 8, each for the reason given |
 

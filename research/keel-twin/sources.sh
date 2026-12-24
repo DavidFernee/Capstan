@@ -13,7 +13,7 @@ SHEETS="$DRAWING $TEXT $N/lib/twin/telemetry.cap $N/lib/twin/condition.cap $N/li
 AIRCRAFT="$DRAWING $N/lib/air/flight.cap $N/lib/air/rotor.cap $N/lib/air/whirl.cap $N/lib/air/airframe.cap $N/lib/air/hangar.cap $N/airforce/lightning.cap $N/airforce/types.cap $N/airforce/fleet.cap $N/army/helicopters.cap"
 FLIGHT="$AIRCRAFT"
 VEHICLES="$DRAWING $N/lib/land/ride.cap $N/lib/land/running.cap $N/lib/land/plates.cap $N/army/vehicles.cap"
-# How materials behave, from the materials library: record, sources, forty materials, pairs and loads.
+# How materials behave, from the materials library: record, sources, the materials, loads, pairs, and what time and damp do.
 M_=research/keel-materials/lib
-STUFFS_="$M_/record.cap $M_/origins.cap $M_/stuffs.cap $M_/pairs.cap $M_/load.cap"
-BUILDINGS="$DRAWING $N/lib/science/sun.cap $N/lib/buildings/builder.cap $N/lib/buildings/rooms.cap $N/lib/buildings/kit.cap $N/lib/buildings/round.cap $N/lib/buildings/walk.cap $N/lib/buildings/statics.cap $STUFFS_ $N/lib/buildings/strength.cap $N/history/beersheba.cap $N/victoria/exhibition.cap $N/victoria/shot_tower.cap $N/victoria/lighthouse.cap $N/victoria/cottage.cap"
+STUFFS_="$M_/record.cap $M_/origins.cap $M_/stuffs.cap $M_/timbers.cap $M_/makings.cap $M_/load.cap $M_/pairs.cap $M_/change.cap"
+BUILDINGS="$DRAWING $N/lib/science/sun.cap $N/lib/buildings/builder.cap $N/lib/buildings/rooms.cap $N/lib/buildings/kit.cap $N/lib/buildings/round.cap $N/lib/buildings/walk.cap $N/lib/buildings/statics.cap $STUFFS_ $N/lib/buildings/strength.cap $N/history/beersheba.cap $N/victoria/exhibition.cap $N/victoria/shot_tower.cap $N/victoria/lighthouse.cap $N/victoria/cottage.cap $N/victoria/scots.cap $N/victoria/terrace.cap"

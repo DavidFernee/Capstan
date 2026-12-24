@@ -45,6 +45,8 @@ Read on 24 December 2026, through search extracts and page summaries, not each p
 | Shot tower | Victorian Heritage Database, places/295: 68.97 m, brick, round. Collingwood Historical Society: a chimney of 2.5 m included. Guinness World Records: 7 m across, narrowing to 4. Coop's tower's walls, 3 ft: Wikipedia, quoting *The Age* of 1889. Read through search extracts |
 | Cape Otway lighthouse | places/1914 and 67739: Parker River sandstone, stone stair round a hollow stone column, lantern of 1891. lightstation.com: 78 steps, and no cement |
 | La Trobe's Cottage | Miles Lewis, *La Trobe's Cottage: a conservation analysis*, 1994, for the National Trust (latrobesociety.org.au), read through a page summary of its first quarter |
+| Scots' Church | Victorian Heritage Database, places/722 and 125246: 120 by 68 ft, spire 211 ft, stones, basalt aisle columns; places/64601: sloping floor, transepts, apse, spire at the front corner. Organ Historical Trust of Australia for the tower's side. Read through search extracts |
+| Royal Terrace | places/481, read through a page summary; Fitzroy Research for the walls that divide the verandah |
 | Strengths and weights | `research/keel-materials`, which gives the source of each |
 | Thinnest half-circular arch | Milankovitch (1907), 0.1075 of the radius, as usually quoted; the paper was not read |
 

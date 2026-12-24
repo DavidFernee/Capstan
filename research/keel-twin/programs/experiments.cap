@@ -46,13 +46,18 @@ int main(){
     println("");println("In stone, from the materials library. One quarry's stone is not another's, and a wall is weaker than its stone. The dome's own weight is left out:");
     try_push("governor's porch",gap(0,3000,200,2350,POINTED,EMPTY),310,7100,700,limestone_stuff(),1300,2350);
     try_push("mosque, under the dome",gap(0,6800,330,4000,ROUND,EMPTY),620,3700,620,limestone_stuff(),1500,4000);
-    println("");println("Towers in the wind. Their walls' thicknesses are supposed, and so are the air's weight, 1.225 kg/m3, and a round tower's share of the wind, 0.7:");
+    println("");println("Towers in the wind. Their walls' thicknesses are supposed, and so are the air's weight, 1.225 kg/m3, and a round tower's share of the wind, 0.7. One with corners catches more:");
     Shaft mi=shaft();mi.stage(0,9300,1900,1900,680,680);mi.stage(9300,20600,1600,1600,380,380);mi.stage(20600,21760,2000,2000,700,700);mi.stage(21760,24780,1320,1320,200,200);mi.stage(24780,27600,1200,300,300,299);try_tower("The minaret, Beersheba",mi,limestone_stuff(),limestone_stuff(),false);
     try_tower("Cape Otway lighthouse",otway_shaft(),sandstone_stuff(),sandstone_stuff(),false);
     try_tower("Clifton Hill shot tower",shot_shaft(),lime_brickwork_stuff(),brick_stuff(),true);
     try_tower("The same",shot_shaft(),hydraulic_brickwork_stuff(),brick_stuff(),true);
+    try_tower("The Scots' Church, tower and spire (square, taken as round)",scots_shaft(),sandstone_stuff(),sandstone_stuff(),false);
+    println("");println("Bluestone, as at Royal Terrace. A lintel 450 mm through the wall and 300 deep, over an opening of 1.05 m, resting 75 mm each side of that:");
+    Beam li=beam(450,300,1200,1000);Basis lb=basis();int lr=lb.of(bluestone_stuff(),WET,BENDING);int ld=lb.of(bluestone_stuff(),DRY,DENSITY);if(lb.ready()){int holds=floor_breaks(li,lr);int metre=q_mul(pressed_by(ld,1000),qn(450,1000));println($"  breaks under {q_to(holds,1)} kN a metre, which is a wall {q_to(q_div(holds,metre),1)} m high standing on it; the three storeys are 12.7 m. "+lb.say());}
+    Basis lf=basis();int lc=lf.of(bluestone_stuff(),DRY,CRUSH);println($"  its foot: a plain wall 12.7 m high presses {q_to(pressed_by(ld,12700),1)} kPa, "+share_(pressed_by(ld,12700)/1000,lc)+" of what crushes it. "+lf.say());
     println("");println("A crowd on the galleries of the Royal Exhibition Building: beams drawn 240 by 380 mm, 5.08 m from post to post, one to each bay of 7.62 m. Neither size nor timber is known.");
     Beam gb=beam(240,380,5083,7620);List<Stuff> woods=new List<Stuff>();woods.push(baltic_pine_stuff());woods.push(oregon_stuff());woods.push(red_gum_stuff());for(int i=0;i<woods.len();i+=1){Basis on=basis();int r=on.of(woods[i],DRY,BENDING);int e=on.of(woods[i],DRY,STIFFNESS);println($"  {woods[i].name()}: breaks under {q_to(floor_breaks(gb,r),10)/10} kPa, floor and all; a packed crowd, 5 kPa, sags it {q_to(floor_sags(gb,e,q_int(5)),1000)} mm. "+on.say());}
-    println("  These strengths are of small clear pieces. A beam with knots, loaded for years, bears perhaps a third.");
+    println("  These strengths are of small clear pieces. Knots lower them, by how much is not in the library. Time does too:");
+    Basis tb=basis();int pine=tb.of(baltic_pine_stuff(),DRY,BENDING);int ten=held_share(q_int(315576000));println($"  a load that stays ten years breaks a beam at {q_to(ten,100)}% of that (Wood Handbook), so Baltic pine at {q_to(q_mul(floor_breaks(gb,pine),ten),10)/10} kPa.");
     if(bad>0){return 1;}return 0;
 }
