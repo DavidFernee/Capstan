@@ -1,0 +1,55 @@
+// Keel library: land/boarding. Somebody opens the door, climbs up, sits down and shuts it after them; or the other way about.
+//   Boarding b=hawkei_driver(parked,country,who);   Posed q=b.at_(t);        t in hundredths of a second, 0 to b.long_
+//   q.door is how far the door stands open; q.lay(soup) draws the person.
+// Nothing is carried along by hand: a palm is sent to the handle wherever the door has taken it, a foot to a step, and #1219's solver finds the rest.
+const int FREE=0;const int DOOR=1;const int HANGS=2;const int EARTH=3;                // where a key's place is measured: on the vehicle, on the shut door, from the chest, along the ground
+export const int PALM=88;                                                          // from the wrist to the middle of the palm, mm
+export struct Mark { int t;P3 p;int on;int over; }                                          // over: how high the way there arches, for feet
+export struct Track { List<Mark> l;
+    void to(int t,int x,int y,int z,int on,int over){self.l.push(new Mark{t:t,p:p3(x,y,z),on:on,over:over});}
+}
+export struct Dial { List<int> l;                                                           // t and value, t and value
+    int at_(int t){int i=0;while(i+2<self.l.len()&&self.l[i+2]<=t){i+=2;}if(i+2>=self.l.len()||t<=self.l[i]){return self.l[i+1];}return self.l[i+1]+(self.l[i+3]-self.l[i+1])*ease((t-self.l[i])*1024/(self.l[i+2]-self.l[i]))/1024;}
+}
+export struct Posed { Posture p;P3 at_;int turned;int door;List<int> j;P3 palm_l;P3 palm_r;P3 want_l;P3 want_r;bool grips_l;bool grips_r;P3 hip;P3 head;P3 foot_l;P3 foot_r;bool down_l;bool down_r;
+    P3 out_(P3 q){int c=m_cos(self.turned&4095);int s=m_sin(self.turned&4095);return p_add(self.at_,(q.x*c-q.z*s)/16384,q.y,(q.x*s+q.z*c)/16384);}
+}
+export struct Boarding { Parked v;Country g;Person who;Soup flesh;P3 at_;int long_;Track hip;Track chest;Track left;Track right;Track foot_l;Track foot_r;Dial turned;Dial door;Dial look;Dial nod;
+    P3 local_(P3 w,int turned){int c=m_cos(turned&4095);int s=m_sin(turned&4095);P3 d=p_sub(w,self.at_);return p3((d.x*c+d.z*s)/16384,d.y,(d.z*c-d.x*s)/16384);}
+    P3 place(Mark m,int door,P3 chest,int turned){
+        if(m.on==DOOR){return self.v.placed(self.v.flaps[0].swung(m.p,door));}if(m.on==EARTH){int x=m.p.x-self.v.half;return p3(x,self.g.height(x,m.p.z)+m.p.y,m.p.z);}
+        if(m.on==HANGS){int c=m_cos(turned&4095);int s=m_sin(turned&4095);return p_add(chest,(m.p.x*c-m.p.z*s)/16384,m.p.y,(m.p.x*s+m.p.z*c)/16384);}return self.v.placed(m.p);}
+    int leg(Track k,int t){int i=0;while(i+2<k.l.len()&&k.l[i+1].t<=t){i+=1;}return i;}
+    P3 follow(Track k,int t,int door,P3 chest,int turned){int i=self.leg(k,t);Mark a=k.l[i];Mark b=k.l[i+1];P3 p=self.place(a,door,chest,turned);P3 q=self.place(b,door,chest,turned);int u=m_clamp((t-a.t)*1024/m_max(b.t-a.t,1),0,1024);P3 r=p_mix(p,q,ease(u),1024);r.y=r.y+b.over*m_sin(u*2)/16384;return r;}
+    // Holding still between two marks at one place: the hand has hold, or the foot bears.
+    bool still(Track k,int t){int i=self.leg(k,t);Mark a=k.l[i];Mark b=k.l[i+1];return t>=b.t||t<=a.t||(a.on==b.on&&a.p.x==b.p.x&&a.p.y==b.p.y&&a.p.z==b.p.z);}
+    bool grips(Track k,int t){int i=self.leg(k,t);Mark a=k.l[i];if(t>=k.l[i+1].t){a=k.l[i+1];}return self.still(k,t)&&a.on!=HANGS;}
+    Posed at_time(int t){int d=self.door.at_(t);int r=self.turned.at_(t);P3 no=p3(0,0,0);P3 ch=self.follow(self.chest,t,d,no,r);P3 hi=self.follow(self.hip,t,d,no,r);
+        // The back is as long as this person's is; and nobody stands higher, or strides wider, than their legs will go.
+        Build b=self.who.build;ch=p_mix(hi,ch,b.spine(),1000);int legs=842*b.legs()/1000*996/1000;P3 fl=self.follow(self.foot_l,t,d,ch,r);P3 fr=self.follow(self.foot_r,t,d,ch,r);
+        for(int n=0;n<20;n+=1){int over=0;P3 q=self.local_(hi,r);for(int side=-1;side<=1;side+=2){P3 a=fl;if(side<0){a=fr;}over=m_max(over,m_len(p_sub(self.local_(a,r),p3(q.x,q.y-20,q.z+95*side*b.hips/100)))-legs);}if(over<=0){break;}hi.y=hi.y-over*11/10-1;ch.y=ch.y-over*11/10-1;}
+        P3 pl=self.follow(self.left,t,d,ch,r);P3 pr=self.follow(self.right,t,d,ch,r);P3 wl=self.local_(pl,r);P3 wr=self.local_(pr,r);P3 al=wl;P3 ar=wr;Posture p=posture(self.local_(hi,r),self.local_(ch,r),0,wl,wr,self.local_(fl,r),self.local_(fr,r));p.look=self.look.at_(t);p.nod=self.nod.at_(t);List<int> j=new List<int>(54,0);
+        // A wrist lies a palm's length short of what the palm holds, along the forearm; where the forearm lies follows from that, so it is asked for a few times.
+        for(int n=0;n<4;n+=1){p.solve(j,0,self.who.build);al=palm_(j,3);ar=palm_(j,6);if(n<3){p.left=p_add(p.left,wl.x-al.x,wl.y-al.y,wl.z-al.z);p.right=p_add(p.right,wr.x-ar.x,wr.y-ar.y,wr.z-ar.z);}}
+        Posed q=new Posed{p:p,at_:self.at_,turned:r,door:d,j:j,palm_l:no,palm_r:no,want_l:pl,want_r:pr,grips_l:self.grips(self.left,t),grips_r:self.grips(self.right,t),hip:hi,head:no,foot_l:fl,foot_r:fr,down_l:self.still(self.foot_l,t),down_r:self.still(self.foot_r,t)};
+        q.palm_l=q.out_(al);q.palm_r=q.out_(ar);q.head=q.out_(p3(j[6],j[7],j[8]));return q;}
+    void lay(Soup s,Posed q){posed(s,self.flesh,q.j,q.at_,q.turned,1);}
+}
+P3 palm_(List<int> j,int a){P3 e=p3(j[a*3+3],j[a*3+4],j[a*3+5]);P3 w=p3(j[a*3+6],j[a*3+7],j[a*3+8]);P3 u=p_unit(p_sub(w,e));return p_add(w,u.x*PALM/16384,u.y*PALM/16384,u.z*PALM/16384);}
+Track track_(){return new Track{l:new List<Mark>()};}
+Dial dial_(string l){return new Dial{l:nums(l)};}
+// Into the driving seat of a Hawkei, which in Australia is on the right. Times and places are ours: how people climb into high cabs, not a drill.
+export Boarding hawkei_driver(Parked v,Country g,int who){Person k=crew_member(who);outfit_(k,0x5A5F45,0x545940,0x2A241C,0,0x545940);
+    Track hip=track_();Track chest=track_();Track l=track_();Track r=track_();Track fl=track_();Track fr=track_();
+    // hips and chest: stand, lean in, back away from the door, up on the step, duck under the roof, down on the seat, out for the door, back
+    hip.to(0,3080,950,-1890,EARTH,0);hip.to(60,3070,945,-1845,EARTH,0);hip.to(120,3070,945,-1845,EARTH,0);hip.to(220,3040,935,-2090,EARTH,0);hip.to(280,3030,945,-2080,EARTH,0);hip.to(390,2820,940,-1600,EARTH,0);hip.to(490,2790,1330,-1170,FREE,0);hip.to(610,2680,1175,-600,FREE,0);hip.to(680,2660,1175,-640,FREE,0);hip.to(740,2660,1175,-640,FREE,0);hip.to(840,2680,1175,-590,FREE,0);hip.to(960,2680,1175,-590,FREE,0);
+    chest.to(0,3080,1400,-1885,EARTH,0);chest.to(60,3040,1385,-1770,EARTH,0);chest.to(120,3040,1385,-1770,EARTH,0);chest.to(220,2990,1380,-2080,EARTH,0);chest.to(280,3010,1395,-2070,EARTH,0);chest.to(390,2760,1370,-1510,EARTH,0);chest.to(490,2700,1660,-960,FREE,0);chest.to(550,2690,1590,-740,FREE,0);chest.to(615,2690,1610,-590,FREE,0);chest.to(690,2580,1535,-910,FREE,0);chest.to(740,2580,1535,-910,FREE,0);chest.to(840,2700,1615,-600,FREE,0);chest.to(960,2705,1617,-585,FREE,0);
+    // the right hand: handle, pillar, the door's inner pull, wheel; the left: side, wheel
+    r.to(0,30,-480,-245,HANGS,0);r.to(25,30,-480,-245,HANGS,0);r.to(90,2870,1520,-1250,DOOR,0);r.to(255,2870,1520,-1250,DOOR,0);r.to(325,-60,-440,-250,HANGS,0);r.to(355,-60,-440,-250,HANGS,0);r.to(435,2230,1690,-1050,FREE,0);r.to(590,2230,1690,-1050,FREE,0);r.to(700,2550,1450,-1105,DOOR,0);r.to(835,2550,1450,-1105,DOOR,0);r.to(900,2240,1555,-765,FREE,0);r.to(960,2240,1555,-765,FREE,0);
+    l.to(0,30,-480,245,HANGS,0);l.to(120,30,-480,245,HANGS,0);l.to(200,-50,-450,270,HANGS,0);l.to(420,-90,-430,260,HANGS,0);l.to(575,2240,1555,-395,FREE,0);l.to(960,2240,1555,-395,FREE,0);
+    // ankles, 90 over whatever bears them
+    fl.to(0,3190,90,-1900,EARTH,0);fl.to(125,3190,90,-1900,EARTH,0);fl.to(170,3150,90,-2100,EARTH,60);fl.to(265,3150,90,-2100,EARTH,0);fl.to(318,2960,90,-1680,EARTH,80);fl.to(415,2960,90,-1680,EARTH,0);fl.to(475,2800,1010,-1290,FREE,40);fl.to(545,2430,935,-640,FREE,60);fl.to(680,2430,935,-640,FREE,0);fl.to(735,2160,935,-480,FREE,30);fl.to(960,2160,935,-480,FREE,0);
+    fr.to(0,2960,90,-1890,EARTH,0);fr.to(172,2960,90,-1890,EARTH,0);fr.to(215,2930,90,-2090,EARTH,60);fr.to(322,2930,90,-2090,EARTH,0);fr.to(392,2740,584,-1240,FREE,90);fr.to(550,2740,584,-1240,FREE,0);fr.to(605,2560,1010,-1180,FREE,40);fr.to(665,2140,935,-700,FREE,60);fr.to(960,2140,935,-700,FREE,0);
+    int x=3000-v.half;return new Boarding{v:v,g:g,who:k,flesh:body_of(k),at_:p3(x,g.height(x,-1800)-20,-1800),long_:960,hip:hip,chest:chest,left:l,right:r,foot_l:fl,foot_r:fr,
+        turned:dial_("0 3072 300 3072 390 3200 490 3620 610 4096"),door:dial_("0 0 110 0 245 800 720 800 835 0"),look:dial_("0 -60 100 -170 240 -260 330 0 450 0 560 0 640 -480 740 -430 860 0"),nod:dial_("0 -20 90 -45 200 -40 330 -90 400 -40 520 -50 640 -40 860 0")};
+}
