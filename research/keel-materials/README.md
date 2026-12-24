@@ -23,7 +23,7 @@ jarrah.sheet()                                                      // every fig
 
 ## Stage 2: the materials (`lib/stuffs.cap`, `lib/timbers.cap`, `lib/makings.cap`, `lib/origins.cap`)
 
-A hundred and sixteen: forty-two timbers; nineteen metals; stone, brick, mortar, concrete, glass and ice; plastics, fibreglass, cork and rubbers; leather, cloth, seven ropes and six plant fibres; and six kinds of ground. [`FIGURES.md`](FIGURES.md) lists every figure, its source and what is missing: **1083 published, 396 ASSUMED, 1039 missing**.
+A hundred and seventeen: forty-two timbers; twenty metals; stone, brick, mortar, concrete, glass and ice; plastics, fibreglass, cork and rubbers; leather, cloth, seven ropes and six plant fibres; and six kinds of ground. [`FIGURES.md`](FIGURES.md) lists every figure, its source and what is missing: **1093 published, 397 ASSUMED, 1042 missing**.
 
 **What counts as published.** Only a figure whose page was opened for this work, or whose table was seen in a search engine's extract, which its source then says. Many of the metals' are of the second sort, from makers' and property sites. Figures believed to be in a standard or handbook that nobody opened are ASSUMED, name the book, and say "to be checked".
 
@@ -51,7 +51,7 @@ p.or_estimate(WET, GRIP_STILL)                             // published if there
 
 Grip still and moving, bounce, rolling resistance, and wear, each dry, wet and greased, and on loose and packed ground.
 
-- **4,179 of the 126,234 figures a full table would hold are published,** nearly all of them grips, and most from one rule in the Wood Handbook for any smooth timber on anything smooth and hard. They come mostly from compilations, not from the experiments behind them. Rolling resistance is published for railway wheels and for car tyres on concrete, sand, gravel and soil; wear for mild steel on itself.
+- **4,268 of the 128,376 figures a full table would hold are published,** nearly all of them grips, and most from one rule in the Wood Handbook for any smooth timber on anything smooth and hard. They come mostly from compilations, not from the experiments behind them. Rolling resistance is published for railway wheels and for car tyres on concrete, sand, gravel and soil; wear for mild steel on itself.
 - **Bounce is still a guess here for all but three pairs.** Glass balls on granite, brass and rubber are published; they showed the guesses for stone on stone and for rubber to be wrong, and both are changed. For metals `load.cap`'s `bounces_back` works it out from the speed.
 - **Wear's K** is a third of what many books print, because they put a 3 under the line of Archard's formula and this library does not.
 - **Where it is bad:** the Wood Handbook gives 0.3 to 0.5 for smooth dry timber moving on something smooth and hard. An experiment on timber on steel ([Villar-García 2022](https://doi.org/10.3390/f13071078), chestnut; not read in full) measured 0.17. The library keeps the Handbook's; 0.4 is 135% over that experiment.
@@ -126,6 +126,7 @@ For Baltic pine it gives a Brinell number of 21 MPa; 19 is published, with a ran
 |---|---|
 | Damp in the air, boards that move | `air_damp`, `board_moves`, `seam_open`, `seam_presses`; `damp_heat` |
 | Drawn out | `nail_draws`, `drift_draws`, `screw_draws`, `coach_screw_draws`; `WORKED_LOOSE`, `CLENCHED` |
+| Clenched right through | `nail_parts`, `head_pulls` |
 | Pushed sideways | `pin_bears`, `bolt_bears`, `nail_bears`; `bolt_along`, `bolt_across`, `nail_side` |
 
 - **A jarrah plank 150 mm wide,** long in air at 65% humidity and 15 degrees, holds 12% of water. Soaked, it wants to be 12 mm wider if sawn flat, 8 on the quarter. In a hot dry spell, 40% at 28 degrees, it shrinks 2 mm on the quarter. That is why a planked ship is kept wet.

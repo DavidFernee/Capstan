@@ -1,0 +1,36 @@
+// A plank held to frames by nails that stretch: sprung.cap against finite elements, eight pieces to a bay with frames that push and nails that pull no harder than half the unit of load; and against beams worked by hand.
+// The finite elements were worked in Python, once, and their answers are the numbers below: load, give and bending moment under it, with the bay's length and the plank's E I both 1.
+void beam(Tester t,Bay b,string what,int a1,int a2,int a3,int b1,int b2,int b3,int load,int give,int moment){b.left.reach(a1,a2,a3);b.right.reach(b1,b2,b3);b.work_out(Q_ONE/2);
+    int one=q_min(load,b.stretch);int two=q_max(q_min(load,b.stretch_2)-one,0);int three=q_max(load-one-two,0);
+    int g=q_mul(GIVE_K,q_div(one,b.gives[0])+q_div(two,b.gives[1])+q_div(three,b.gives[2]));int m=q_mul(MOMENT_K,q_mul(one,b.bends[0])+q_mul(two,b.bends[1])+q_mul(three,b.bends[2]));
+    t.that(q_abs(g-give)<=give*6/1000+300&&q_abs(m-moment)<=moment*6/1000+300,$"plank {what}, load {q_to(load,100)} hundredths: give {q_to(g,1000000)} against {q_to(give,1000000)}, moment {q_to(m,1000000)} against {q_to(moment,1000000)} millionths");}
+int main(){Tester t=new Tester{passed:0,failed:0};Bay b=bay_();
+    beam(t,b,"held on both sides",1,2,3,1,2,3,qn(25,100),qn(2732,1000000),qn(42688,1000000));
+    beam(t,b,"held on both sides",1,2,3,1,2,3,qn(300,100),qn(32782,1000000),qn(512260,1000000));
+    beam(t,b,"held on both sides",1,2,3,1,2,3,qn(1000,100),qn(124269,1000000),qn(1827483,1000000));
+    beam(t,b,"the next nails gone on one side",2,3,4,1,2,3,qn(25,100),qn(3015,1000000),qn(44950,1000000));
+    beam(t,b,"the next nails gone on one side",2,3,4,1,2,3,qn(300,100),qn(36175,1000000),qn(539400,1000000));
+    beam(t,b,"the next nails gone on one side",2,3,4,1,2,3,qn(1000,100),qn(130625,1000000),qn(1878333,1000000));
+    beam(t,b,"two frames of nails gone on one side",3,4,5,1,2,3,qn(25,100),qn(3160,1000000),qn(46115,1000000));
+    beam(t,b,"two frames of nails gone on one side",3,4,5,1,2,3,qn(300,100),qn(37923,1000000),qn(553383,1000000));
+    beam(t,b,"two frames of nails gone on one side",3,4,5,1,2,3,qn(1000,100),qn(135864,1000000),qn(1920242,1000000));
+    beam(t,b,"ending at the bay on one side",0,0,0,1,2,3,qn(25,100),qn(3638,1000000),qn(49940,1000000));
+    beam(t,b,"ending at the bay on one side",0,0,0,1,2,3,qn(300,100),qn(43660,1000000),qn(599279,1000000));
+    beam(t,b,"ending at the bay on one side",0,0,0,1,2,3,qn(1000,100),qn(158374,1000000),qn(2100323,1000000));
+    beam(t,b,"ending one bay away",1,0,0,1,2,3,qn(25,100),qn(2797,1000000),qn(43209,1000000));
+    beam(t,b,"ending one bay away",1,0,0,1,2,3,qn(300,100),qn(33563,1000000),qn(518507,1000000));
+    beam(t,b,"ending one bay away",1,0,0,1,2,3,qn(1000,100),qn(133017,1000000),qn(1897473,1000000));
+    beam(t,b,"ending two bays away on both sides",1,2,0,1,2,0,qn(25,100),qn(2741,1000000),qn(42763,1000000));
+    beam(t,b,"ending two bays away on both sides",1,2,0,1,2,0,qn(300,100),qn(32895,1000000),qn(513158,1000000));
+    beam(t,b,"ending two bays away on both sides",1,2,0,1,2,0,qn(1000,100),qn(127976,1000000),qn(1857143,1000000));
+    // By hand: a plank that ends at both frames is a beam on two supports, F L3 / 48 and F L / 4; and its nails, bearing nothing, never stretch.
+    b.left.reach(0,0,0);b.right.reach(0,0,0);b.work_out(Q_ONE/2);t.near(q_div(GIVE_K,b.gives[0]),Q_ONE/48,20,"give of a plank ending at both frames");t.near(q_mul(MOMENT_K,b.bends[0]),Q_ONE/4,20,"moment in it");t.that(b.stretch==NONE&&b.stretch_2==NONE,"and nothing draws its nails");
+    // Well held on both sides it is the endless plank of timber.cap.
+    b.left.reach(1,2,3);b.right.reach(1,2,3);b.work_out(Q_ONE/2);t.near(b.gives[0],Q_ONE,20,"stiffness of a plank well held, against an endless one");t.near(b.bends[0],Q_ONE,20,"bending in it");
+    // The nails of the next frame out hold down 0.1274 of the load, so half a unit is reached at 3.924: the reaction there by the finite elements.
+    t.near(b.stretch,qn(392465,100000),300,"load that first stretches nails that bear half a unit");
+    // Whatever holds it, a plank with more nails gone is no stiffer and bends no less; and nothing overflows with nails that bear nothing or a great deal.
+    int bad=0;int gives_=2*Q_ONE;for(int far=1;far<40;far+=1){b.left.reach(far,far+1,far+2);b.right.reach(1,2,3);b.work_out(Q_ONE/2);if(b.gives[0]>gives_||b.bends[0]<Q_ONE-200||b.gives[1]>b.gives[0]||b.gives[2]>b.gives[1]||b.rises[2]<0||b.rises[3]<0){bad+=1;}gives_=b.gives[0];}t.that(bad==0,"the farther off the nails that hold, the softer the plank, for 39 distances");
+    bad=0;for(int i=0;i<5;i+=1){for(int n=0;n<64;n+=1){int h=0;if(i==1){h=1;}if(i==2){h=q_int(1);}if(i==3){h=q_int(3000);}if(i==4){h=q_int(1000000);}int p=0;int q=0;int r=0;if(n%4>0){p=1+n/16;}if(n%4>1){q=p+1;}if(n%4>2){r=q+5;}b.left.reach(p,q,r);b.right.reach((n/4)%4,((n/4)%4)*2,0);b.work_out(h);
+        for(int k=0;k<3;k+=1){if(b.gives[k]<=0||b.gives[k]>Q_ONE+200||b.bends[k]<Q_ONE-200||b.bends[k]>2*Q_ONE){bad+=1;}}if(b.stretch<0||b.stretch_2<b.stretch){bad+=1;}}}t.that(bad==0,"320 mixtures of holding, from nails that bear nothing to 1,000,000 N: every share is between bounds");
+    if(t.failed>0){return 1;}return 0;}

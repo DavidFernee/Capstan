@@ -37,3 +37,8 @@ export int pin_bears(int side_bears,int main_bears,int side,int main_,int thick,
 // A bolt through a plank into a frame, the plank pushed along its own grain; the frame's grain runs the same way, or square to it.
 export int bolt_bears(int g_plank,int g_frame,int plank,int frame,int thick,int yield_,bool square){int f=bolt_along(g_frame);if(square){f=q_min(bolt_across(g_frame,thick),f);}return pin_bears(bolt_along(g_plank),f,plank,frame,thick,yield_);}
 export int nail_bears(int g_plank,int g_frame,int plank,int deep,int thick,int yield_){return pin_bears(nail_side(g_plank),nail_side(g_frame),plank,deep,thick,yield_);}
+const int LN_PI_4=-64844470;const int LN_14285=2568126119;
+// Held right through and clenched over a washer or a rove, a nail does not draw: either it parts, or its head comes through the plank. Newtons, from its thickness and its metal's strength in tension, MPa.
+export int nail_parts(int thick,int pull_){return up(LN_PI_4+2*lg(thick)+lg(pull_)+MILLION);}
+// Eurocode 5's rule for the head: 70 x 10^-6 of the density squared, MPa, over the square of the head's width (as https://www.structuralbasics.com/?p=6714 gives it). It is a figure that 19 in 20 pieces beat, so it is on the low side.
+export int head_pulls(int density,int head){return up(2*lg(density)-LN_14285+2*lg(head)+MILLION);}

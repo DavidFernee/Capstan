@@ -2,7 +2,7 @@
 
 Printed by `programs/figures.cap`; `check.sh` fails if this file and the library differ. Do not edit it by hand.
 
-116 materials: 1083 figures published, 396 ASSUMED, 1039 MISSING.
+117 materials: 1093 figures published, 397 ASSUMED, 1042 MISSING.
 
 ## jarrah, timber
 
@@ -1530,6 +1530,21 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - dry, thermal expansion: 20 millionths per K; MIT OpenCourseWare 3.91, Mechanical Behavior of Plastics, 2007, table of material properties, https://ocw.mit.edu/courses/3-91-mechanical-behavior-of-plastics-spring-2007/75de4a5cfaba0c00a5a72b25500b1149_props.pdf, 70 copper 30 zinc, annealed
 - dry, specific heat: 375 J/kg K; The Engineering ToolBox, specific heats, https://www.engineeringtoolbox.com/specific-heat-capacity-d_391.html and https://www.engineeringtoolbox.com/specific-heat-solids-d_154.html (seen in a search extract)
 - dry, MISSING: strength in compression, strength in bending, thermal conductivity
+
+## phosphor bronze, ductile
+
+- dry, density: 8800 kg/m3; MakeItFrom, C51000 phosphor bronze, all its tempers, https://www.makeitfrom.com/material-properties/UNS-C51000-CW451K-Phosphor-Bronze
+- dry, stiffness: 110000 MPa; MakeItFrom, C51000 phosphor bronze, all its tempers, https://www.makeitfrom.com/material-properties/UNS-C51000-CW451K-Phosphor-Bronze
+- dry, Poisson's ratio: 0.34 (ratio); MakeItFrom, C51000 phosphor bronze, all its tempers, https://www.makeitfrom.com/material-properties/UNS-C51000-CW451K-Phosphor-Bronze
+- dry, strength in tension: 555 MPa (330 to 780); MakeItFrom, C51000 phosphor bronze, all its tempers, https://www.makeitfrom.com/material-properties/UNS-C51000-CW451K-Phosphor-Bronze
+- dry, yield stress: 440 MPa (130 to 750); MakeItFrom, C51000 phosphor bronze, all its tempers, https://www.makeitfrom.com/material-properties/UNS-C51000-CW451K-Phosphor-Bronze
+- dry, strength in shear: 355 MPa (250 to 460); MakeItFrom, C51000 phosphor bronze, all its tempers, https://www.makeitfrom.com/material-properties/UNS-C51000-CW451K-Phosphor-Bronze
+- dry, indentation hardness: 1550 MPa; ASSUMED: its yield stress and twice its strength, a fit to six metals that is out by up to a quarter
+- dry, stretch at breaking: 0.3335 (ratio) (0.027 to 0.64); MakeItFrom, C51000 phosphor bronze, all its tempers, https://www.makeitfrom.com/material-properties/UNS-C51000-CW451K-Phosphor-Bronze
+- dry, thermal expansion: 18 millionths per K; MakeItFrom, C51000 phosphor bronze, all its tempers, https://www.makeitfrom.com/material-properties/UNS-C51000-CW451K-Phosphor-Bronze
+- dry, thermal conductivity: 77 W/m K; MakeItFrom, C51000 phosphor bronze, all its tempers, https://www.makeitfrom.com/material-properties/UNS-C51000-CW451K-Phosphor-Bronze
+- dry, specific heat: 380 J/kg K; MakeItFrom, C51000 phosphor bronze, all its tempers, https://www.makeitfrom.com/material-properties/UNS-C51000-CW451K-Phosphor-Bronze
+- dry, MISSING: strength in compression, strength in bending, fracture toughness
 
 ## red brass, ductile
 
