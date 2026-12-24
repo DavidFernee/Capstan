@@ -25,7 +25,10 @@ the guns that answered; the Maxims' rate of fire; the demolitions; and every sho
   shapes were compared with one real recording, the solo trumpet example (Sorohanro) distributed with the librosa project;
   the recording is not here and no sound is taken from it. A trumpet is not a bugle: this checks for believable brass,
   not for an instrument of 1917.
-- **Words.** An off-the-shelf speech recogniser, given fifteen phrases to choose from, last scored these out of eight:
-  "come on" 8, "come on, boys" 8, "get up" 7, "into 'em" 7, "charge" 6, "forward" 6, "hurrah" 4. That says they can be
-  understood, not that they sound like men.
-- **Guns, horses, men.** Measured for faults, but **not compared with any recording**. They follow from physics and judgement.
+- **Men.** Compared, by the same measurements, with short clips of ordinary talk that come with the PocketSphinx speech
+  recogniser for its own tests. A man there saying "forward" showed what was wrong: the mouth must glide from sound to
+  sound, one syllable is struck and the others are not, and pitch falls from that syllable. No clip is here and no sound is taken from one. **They
+  are people talking, not shouting; no shout has been measured.**
+- **Words.** The same recogniser, given fifteen phrases to choose from, last scored these out of eight: "come on" 8, "come on, boys"
+  8, "charge" 8, "get up" 8, "into 'em" 7, "forward" 7, "hurrah" 4. That says they can be understood, not that they sound like men.
+- **Guns and horses.** Measured for faults, but **not compared with any recording**. They follow from physics and judgement.

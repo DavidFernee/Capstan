@@ -51,7 +51,7 @@ What is documented and what is guesswork is set out in [SOURCES.md](SOURCES.md).
 
     research/beersheba-sound/build.sh --test       # the checks of the libraries
 
-The [checks](programs/checks.cap) are fifty-two, in Capstan. Most are there because the fault was once made: a filter that rang without end,
+The [checks](programs/checks.cap) are fifty-four, in Capstan. Most are there because the fault was once made: a filter that rang without end,
 guns whose echoes were as loud as the shot, hooves that rang like a drum, a bugle that growled beside its own note.
 Each of those four faults was put back to see that the checks refuse it.
 

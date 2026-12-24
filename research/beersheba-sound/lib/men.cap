@@ -6,7 +6,7 @@ export Mouth ah() { return new Mouth{a: 780, b: 1250, c: 2650}; }
 export Mouth aw() { return new Mouth{a: 600, b: 920, c: 2500}; }
 // A man: how long his throat is, how high he shouts, how hoarse he is. The same man always sounds like himself.
 export struct Man { int throat; int hz; int hoarse; int husk; }
-export Man man(int number) { Chance r = chance(8800 + number * 17); return new Man{throat: r.from(91, 110), hz: r.from(225, 335), hoarse: r.from(20, 100), husk: r.from(25, 90)}; }
+export Man man(int number) { Chance r = chance(8800 + number * 17); return new Man{throat: r.from(91, 110), hz: r.from(165, 270), hoarse: r.from(20, 100), husk: r.from(25, 90)}; }
 // A shout is a push of breath: it swells to its height a third of the way through, and the lungs give out after it. Thousandths.
 int push_(int p) { if (p < 330) { return slide(620, 1000, p, 330); } return slide(1000, 430, p - 330, 670); }
 // pitch: pairs of thousandths of the length, and hertz. The folds of the larynx part slowly and slap shut; five resonances of the
@@ -27,17 +27,17 @@ export struct Nerves { Filter slow; Filter quick; int run(Chance r, int strain) 
 export Nerves nerves(Wheel w) { return new Nerves{slow: filter(w, 3, 7), quick: filter(w, 11, 9)}; }
 // The larynx. The folds part slowly and slap shut, harder in a shout; no two beats are alike; a strained voice drops every second one
 // for a while; and breath rushes through with each opening.
-struct Larynx {
+export struct Larynx {
     Man who; int phase; int was; int jump; int loud; int beat; int crackle; int air; Filter slap; Filter strain; Filter husk; Filter lips;        // air: what leaves the lips without the throat having shaped it
     int run(Chance r, int hz1000, int voiced) {                      // voiced: thousandths
         self.phase = self.phase + turn(most(60000, hz1000 + hz1000 / 1000 * self.jump));
-        if (self.phase > 4294967295) { self.phase = self.phase & 4294967295; self.beat = 1 - self.beat; self.jump = (r.below(2001) - 1000) * (3 + self.who.hoarse / 8) / 1000; self.loud = UNIT / 1000 * (1000 - r.below(40 + self.who.hoarse * 2)); if (self.crackle > 0) { self.crackle -= 1; if (self.beat == 1) { self.loud = self.loud / 2; } } else if (r.below(900) < self.who.hoarse) { self.crackle = r.from(4, 22); } }
+        if (self.phase > 4294967295) { self.phase = self.phase & 4294967295; self.beat = 1 - self.beat; self.jump = (r.below(2001) - 1000) * (3 + self.who.hoarse / 8) / 1000; self.loud = UNIT / 1000 * (1000 - r.below(40 + self.who.hoarse * 2)); if (self.crackle > 0) { self.crackle -= 1; if (self.beat == 1) { self.loud = self.loud * 72 / 100; } } else if (r.below(6000) < self.who.hoarse) { self.crackle = r.from(3, 11); } }
         int u = self.phase / 256; int flow = 0; if (u < 9400000) { int z = u * 1024 / (9400000 / 1024) * 16; flow = mul(mul(z, z), UNIT - z) * 6; }
         int puff = flow - self.was; self.was = flow; self.husk.run(r.white()); self.slap.run(mul(puff * 9, self.loud) + mul(self.husk.hi, flow + UNIT / 5) / 1000 * self.who.husk / 100 * BREATH); self.strain.run(self.slap.lo); self.lips.run(mul(self.husk.hi, flow + UNIT / 8) / 100 * (40 + self.who.husk) + puff * 9 / 4); self.air = self.lips.band / 1000 * voiced / 1000 * LIPS;
         return (self.slap.lo + self.strain.hi * STRAIN / 10) / 4 / 1000 * voiced;
     }
 }
-Larynx larynx(Wheel w, Man who) { return new Larynx{who: who, phase: 0, was: 0, jump: 0, loud: UNIT, beat: 0, crackle: 0, air: 0, slap: filter(w, 9000, 7), strain: filter(w, 1500, 7), husk: filter(w, 1800, 6), lips: filter(w, 5600, 6)}; }
+export Larynx larynx(Wheel w, Man who) { return new Larynx{who: who, phase: 0, was: 0, jump: 0, loud: UNIT, beat: 0, crackle: 0, air: 0, slap: filter(w, 9000, 7), strain: filter(w, 1500, 7), husk: filter(w, 1800, 6), lips: filter(w, 5600, 6)}; }
 export List<int> voice(Wheel w, Man who, int n, List<int> pitch, Mouth from, Mouth to, int turn_at, int turn_for, int seed) {
     Chance r = chance(seed); int len = ms(n); List<int> o = new List<int>(); Throat t = throat(w); Nerves shake = nerves(w); Larynx l = larynx(w, who); int f = pitch[1] * 1024; int k = 0;
     for (int i = 0; i < len; i += 1) {
@@ -54,52 +54,57 @@ export List<int> voice(Wheel w, Man who, int n, List<int> pitch, Mouth from, Mou
     return o;
 }
 export List<int> cooee(Wheel w, int number) {
-    Man m = man(number); Chance r = chance(9000 + number); int f = m.hz; int top = f * r.from(186, 203) / 100; List<int> p = new List<int>(); int turn_ = r.from(380, 540); p.push(0); p.push(f * 91 / 100); p.push(110); p.push(f); p.push(turn_); p.push(f * r.from(98, 104) / 100); p.push(turn_ + 55); p.push(top * 104 / 100); p.push(turn_ + 130); p.push(top); p.push(860); p.push(top * 98 / 100); p.push(1000); p.push(top * r.from(74, 92) / 100);
+    Man m = man(number); Chance r = chance(9000 + number); int f = m.hz * r.from(118, 138) / 100; int top = f * r.from(186, 203) / 100; List<int> p = new List<int>(); int turn_ = r.from(380, 540); p.push(0); p.push(f * 91 / 100); p.push(110); p.push(f); p.push(turn_); p.push(f * r.from(98, 104) / 100); p.push(turn_ + 55); p.push(top * 104 / 100); p.push(turn_ + 130); p.push(top); p.push(860); p.push(top * 98 / 100); p.push(1000); p.push(top * r.from(74, 92) / 100);
     return voice(w, m, r.from(900, 1500), p, oo(), ee(), turn_ - 10, 80, 9100 + number);
 }
 export List<int> yell(Wheel w, int number) {
-    Man m = man(number); Chance r = chance(9200 + number); int f = m.hz * r.from(105, 135) / 100; List<int> p = new List<int>(); p.push(0); p.push(f * r.from(60, 80) / 100); p.push(r.from(110, 220)); p.push(f); p.push(r.from(450, 700)); p.push(f * r.from(94, 118) / 100); p.push(1000); p.push(f * r.from(58, 80) / 100);
+    Man m = man(number); Chance r = chance(9200 + number); int f = m.hz * r.from(115, 155) / 100; List<int> p = new List<int>(); p.push(0); p.push(f * r.from(60, 80) / 100); p.push(r.from(110, 220)); p.push(f); p.push(r.from(450, 700)); p.push(f * r.from(94, 118) / 100); p.push(1000); p.push(f * r.from(58, 80) / 100);
     int kind = r.below(4); Mouth a = ah(); Mouth b = ah(); if (kind == 0) { a = oo(); } if (kind == 1) { a = ee(); } if (kind == 2) { a = aw(); b = aw(); } return voice(w, m, r.from(500, 1700), p, a, b, 120, 160, 9300 + number);
 }
 const int OPEN = 8;                                                 // how much of what is above a resonance it lets by, hundredths
-const int BREATH = 14;                                                // how loud the breath is in the voice
-const int LIPS = 45;                                                 // how loud that is, thousandths
+const int BREATH = 6;                                                // how loud the breath is in the voice
+const int LIPS = 14;                                                 // how loud that is, thousandths
 const int HISS = 6;                                                 // how far hissing sounds are held under the vowels
 const int STRAIN = 30;                                               // a shouting larynx shuts harder than a talking one, and that lifts everything above 1500 Hz
 // Words. A word is a row of sounds, each a shape of the mouth, how much the larynx is sounding, how much air is hissing and where.
-export struct Phone { int a; int b; int c; int voiced; int hiss; int at; int ms_; }       // resonances Hz; voiced and hiss in thousandths; at: the hiss, Hz; length
-void ph_(List<Phone> l, int a, int b, int c, int voiced, int hiss, int at, int ms_) { l.push(new Phone{a: a, b: b, c: c, voiced: voiced, hiss: hiss, at: at, ms_: ms_}); }
+export struct Phone { int a; int b; int c; int voiced; int hiss; int at; int ms_; int loud; }       // resonances Hz; voiced and hiss in thousandths; at: the hiss, Hz; length; loud: thousandths, for one syllable of a word is struck and the others are not
+void ph_(List<Phone> l, int a, int b, int c, int voiced, int hiss, int at, int ms_) { l.push(new Phone{a: a, b: b, c: c, voiced: voiced, hiss: hiss, at: at, ms_: ms_, loud: 1000}); }
+// The last n sounds belong to a lighter syllable.
+void light_(List<Phone> l, int n, int loud) { for (int i = l.len() - n; i < l.len(); i += 1) { l[i].loud = loud; } }
 void come_on_(List<Phone> l, int long) {
-    ph_(l, 600, 1500, 2500, 0, 0, 1800, 25); ph_(l, 650, 1500, 2500, 0, 800, 1700, 28); ph_(l, 700, 1450, 2500, 350, 300, 2200, 25); ph_(l, 780, 1380, 2550, 1000, 0, 3000, 90); ph_(l, 270, 1050, 2250, 420, 0, 3000, 60);
-    ph_(l, 640, 980, 2550, 1000, 0, 3000, long); ph_(l, 280, 1550, 2550, 420, 0, 3000, 85);
+    ph_(l, 600, 1500, 2500, 0, 0, 1800, 25); ph_(l, 650, 1500, 2500, 0, 800, 1700, 28); ph_(l, 700, 1450, 2500, 350, 300, 2200, 25); ph_(l, 760, 1330, 2550, 1000, 0, 3000, 75); ph_(l, 270, 1000, 2250, 420, 0, 3000, 60); light_(l, 5, 520);
+    ph_(l, 640, 980, 2550, 1000, 0, 3000, long * 6 / 10); ph_(l, 600, 1120, 2500, 1000, 0, 3000, long * 4 / 10); ph_(l, 280, 1550, 2550, 420, 0, 3000, 85);
 }
 export const int PHRASES = 7;
+// Said as he hears it: r after a vowel is not sounded, and the vowels lean the way an Australian's do.
 export List<Phone> phrase(int which, int long) {
     List<Phone> l = new List<Phone>();
-    if (which == 0) { come_on_(l, long); }                                                                            // come on!
-    if (which == 1) { come_on_(l, long / 2); ph_(l, 260, 800, 2200, 160, 0, 900, 50); ph_(l, 300, 800, 2200, 600, 300, 900, 12); ph_(l, 520, 820, 2450, 1000, 0, 3000, 120); ph_(l, 390, 2050, 2650, 1000, 0, 3000, long * 7 / 10); ph_(l, 300, 1700, 2550, 380, 420, 5600, 90); }   // come on, boys!
-    if (which == 2) { ph_(l, 350, 1800, 2600, 0, 0, 3000, 30); ph_(l, 400, 1800, 2600, 0, 900, 2900, 95); ph_(l, 820, 1380, 2600, 1000, 0, 3000, long * 14 / 10); ph_(l, 300, 1800, 2600, 200, 0, 3000, 45); ph_(l, 300, 1850, 2600, 260, 550, 2800, 75); }          // charge!
-    if (which == 3) { ph_(l, 430, 1100, 2400, 150, 1500, 1200, 100); ph_(l, 440, 1080, 2300, 1000, 0, 3000, 95); ph_(l, 360, 1150, 1650, 900, 0, 3000, 80); ph_(l, 780, 1220, 2550, 1000, 0, 3000, long * 13 / 10); }        // hurrah!
-    if (which == 4) { ph_(l, 270, 1900, 2500, 150, 0, 2000, 45); ph_(l, 350, 1900, 2500, 600, 700, 2100, 22); ph_(l, 560, 1800, 2550, 1000, 0, 3000, 105); ph_(l, 420, 1750, 2650, 0, 0, 4300, 60); ph_(l, 600, 1500, 2600, 0, 700, 4300, 30); ph_(l, 720, 1250, 2500, 1000, 0, 3000, long * 6 / 10); ph_(l, 560, 950, 2300, 300, 0, 900, 30); ph_(l, 500, 900, 2300, 0, 0, 900, 70); ph_(l, 500, 900, 2300, 0, 700, 900, 35); }   // get up!
-    if (which == 5) { ph_(l, 430, 2000, 2650, 1000, 0, 3000, 85); ph_(l, 280, 1650, 2600, 450, 0, 3000, 70); ph_(l, 300, 1750, 2650, 0, 0, 4200, 50); ph_(l, 380, 1600, 2500, 100, 900, 4100, 45); ph_(l, 340, 1250, 2300, 1000, 0, 3000, 140); ph_(l, 580, 1700, 2500, 1000, 0, 3000, long * 8 / 10); ph_(l, 270, 1050, 2200, 480, 0, 3000, 130); }        // into 'em!
-    if (which == 6) { ph_(l, 450, 900, 2400, 0, 300, 5200, 95); ph_(l, 480, 780, 2500, 1000, 0, 3000, long); ph_(l, 320, 680, 2250, 800, 0, 3000, 65); ph_(l, 540, 1400, 2500, 1000, 0, 3000, long * 6 / 10); ph_(l, 300, 1700, 2600, 150, 0, 3500, 45); ph_(l, 350, 1700, 2600, 100, 320, 3600, 20); }        // forward!
+    if (which == 0) { come_on_(l, long); }                                                                            // come ON!
+    if (which == 1) { come_on_(l, long / 2); light_(l, 3, 700); ph_(l, 260, 800, 2200, 160, 0, 900, 50); ph_(l, 300, 800, 2200, 600, 300, 900, 12); ph_(l, 470, 760, 2450, 1000, 0, 3000, 110); ph_(l, 420, 1500, 2500, 1000, 0, 3000, long * 3 / 10); ph_(l, 340, 2100, 2700, 1000, 0, 3000, long * 4 / 10); ph_(l, 300, 1700, 2550, 380, 420, 5600, 90); }   // come on, BOYS!
+    if (which == 2) { ph_(l, 350, 1800, 2600, 0, 0, 3000, 30); ph_(l, 400, 1800, 2600, 0, 900, 2900, 95); ph_(l, 700, 1500, 2600, 1000, 0, 3000, 50); ph_(l, 820, 1360, 2600, 1000, 0, 3000, long * 9 / 10); ph_(l, 760, 1420, 2600, 1000, 0, 3000, long * 4 / 10); ph_(l, 300, 1800, 2600, 200, 0, 3000, 45); ph_(l, 300, 1850, 2600, 260, 550, 2800, 75); }          // CHARGE!
+    if (which == 3) { ph_(l, 520, 1200, 2450, 0, 900, 1500, 90); ph_(l, 480, 1150, 2350, 1000, 0, 3000, 85); ph_(l, 380, 1050, 1500, 900, 0, 3000, 110); light_(l, 3, 850); ph_(l, 800, 1150, 2500, 1000, 0, 3000, long * 14 / 10); }        // hurRAH!
+    if (which == 4) { ph_(l, 270, 1900, 2500, 150, 0, 2000, 45); ph_(l, 350, 1900, 2500, 600, 700, 2100, 22); ph_(l, 530, 1880, 2550, 1000, 0, 3000, 90); ph_(l, 420, 1750, 2650, 0, 0, 4300, 60); ph_(l, 600, 1500, 2600, 0, 700, 4300, 30); light_(l, 5, 560); ph_(l, 780, 1330, 2500, 1000, 0, 3000, long * 6 / 10); ph_(l, 560, 950, 2300, 300, 0, 900, 30); ph_(l, 500, 900, 2300, 0, 0, 900, 70); ph_(l, 500, 900, 2300, 0, 700, 900, 35); }   // get UP!
+    if (which == 5) { ph_(l, 430, 2050, 2650, 1000, 0, 3000, 100); ph_(l, 280, 1650, 2600, 500, 0, 3000, 75); ph_(l, 300, 1750, 2650, 0, 0, 4200, 50); ph_(l, 380, 1600, 2500, 100, 1000, 4100, 45); ph_(l, 350, 1250, 2300, 1000, 0, 3000, 130); ph_(l, 300, 1500, 2500, 700, 200, 5500, 45); ph_(l, 580, 1750, 2500, 1000, 0, 3000, long * 6 / 10); ph_(l, 270, 1050, 2200, 480, 0, 3000, 130); light_(l, 4, 700); }        // INto 'em!
+    if (which == 6) { ph_(l, 450, 900, 2400, 0, 300, 5200, 95); ph_(l, 450, 800, 2500, 1000, 0, 3000, long * 6 / 10); ph_(l, 480, 760, 2500, 1000, 0, 3000, long * 4 / 10); ph_(l, 320, 660, 2250, 800, 0, 3000, 65); ph_(l, 520, 1350, 2500, 1000, 0, 3000, long * 5 / 10); ph_(l, 300, 1700, 2600, 150, 0, 3500, 45); ph_(l, 350, 1700, 2600, 100, 320, 3600, 20); light_(l, 4, 430); }        // FORward!
     return l;
 }
+// Between one number and the next as a muscle goes: easing out, easing in.
+int ease(int a, int b, int i, int n) { if (i <= 0) { return a; } if (i >= n) { return b; } int t = i * 1024 / n; return a + (b - a) * (t * t / 1024 * (3072 - 2 * t) / 1024) / 1024; }
 // One man shouting one phrase. rise: how the pitch goes from first to last, percent of his own.
 export List<int> speak(Wheel w, Man who, List<Phone> l, int first, int top, int last, int seed) {
-    Chance r = chance(seed); int total = 0; for (int i = 0; i < l.len(); i += 1) { total += l[i].ms_; } int len = ms(total + 90); List<int> o = new List<int>();
-    Throat t = throat(w); Nerves shake = nerves(w); Larynx lx = larynx(w, who); Filter fric = filter(w, 3000, 18); int hz = who.hz * first / 100 * 1024;
-    int a = l[0].a; int b = l[0].b; int c = l[0].c; int at = l[0].at; int voiced = 0; int hiss = 0; int k = 0; int next = ms(l[0].ms_);
+    Chance r = chance(seed); int total = 0; int hit = 0; int at_hit = 0; List<int> mid = new List<int>();
+    for (int i = 0; i < l.len(); i += 1) { mid.push(ms(total) + ms(l[i].ms_) / 2); if (l[i].voiced == 1000 && l[i].loud == 1000 && hit == 0) { hit = 1; at_hit = ms(total + least(l[i].ms_ * 6 / 10, 90)); } total += l[i].ms_; }       // the pitch is struck where the stress is
+    int len = ms(total + 90); List<int> o = new List<int>(); Throat t = throat(w); Nerves shake = nerves(w); Larynx lx = larynx(w, who); Filter fric = filter(w, 3000, 18); int hz = who.hz * first / 100 * 1024; int voiced = 0; int hiss = 0; int loud = l[0].loud * 1024; int k = 0; int next = ms(l[0].ms_); int m = 0; int at = l[0].at;
     for (int i = 0; i < len; i += 1) {
-        if (i >= next && k + 1 < l.len()) { k += 1; next += ms(l[k].ms_); } bool over = i >= ms(total); int off = shake.run(r, who.hoarse);
-        // The mouth takes about a fiftieth of a second to get from one shape to the next; the larynx and the tongue tip are quicker.
-        int go = 0; if (!over) { go = l[k].voiced; } voiced += (go * 4096 - voiced) / 380; go = 0; if (!over) { go = l[k].hiss; } hiss += (go * 4096 - hiss) / 170; int p = i * 1000 / ms(total);
+        if (i >= next && k + 1 < l.len()) { k += 1; next += ms(l[k].ms_); } if (m + 1 < l.len()) { if (i >= mid[m + 1]) { m += 1; } } bool over = i >= ms(total); int off = shake.run(r, who.hoarse);
+        int go = 0; if (!over) { go = l[k].voiced; } voiced += (go * 4096 - voiced) / 380; go = 0; if (!over) { go = l[k].hiss; } hiss += (go * 4096 - hiss) / 170;
         if ((i & 31) == 0) {
-            int want = who.hz; if (p < 380) { want = want * slide(first, top, p, 380) / 100; } else { want = want * slide(top, last, p - 380, 620) / 100; } hz += (want * 1024 - hz) / 24;
-            a += (l[k].a - a) / 22; b += (l[k].b - b) / 22; c += (l[k].c - c) / 22; at += (l[k].at - at) / 4; a += (l[k].a - a) * r.below(22) / 484; b += (l[k].b - b) * r.below(22) / 484; c += (l[k].c - c) * r.below(22) / 484;
+            int want = who.hz; if (i < at_hit) { want = want * slide(first, top, i, at_hit) / 100; } else { want = want * slide(top, last, i - at_hit, ms(total) - at_hit) / 100; } hz += (want * 1024 - hz) / 24; loud += (l[k].loud * 1024 - loud) / 34;
+            // The mouth is never still: it leaves the middle of one sound already on its way to the middle of the next.
+            Phone p = l[m]; Phone q = p; int gone = 0; int span = 1; if (m + 1 < l.len()) { q = l[m + 1]; gone = i - mid[m]; span = mid[m + 1] - mid[m]; } int a = ease(p.a, q.a, gone, span); int b = ease(p.b, q.b, gone, span); int c = ease(p.c, q.c, gone, span); at += (l[k].at - at) / 4;
             int f1 = a * 100 / who.throat; if (l[k].voiced > 600) { f1 = most(f1, hz / 1024 * 103 / 100); } t.shape(f1, least(70, f1 / 10 + 8), most(b * 100 / who.throat, f1 + 140), c * 100 / who.throat, 335000 / who.throat, 450000 / who.throat); fric.set(w, at, 18);
         }
-        int n = r.white(); int y = t.run(lx.run(r, hz / 1024 * (1000 + off), voiced / 4096) + n / 78 * (hiss / 4096) / 1000) + lx.air; fric.run(n); o.push((y + fric.band / 1000 * (hiss / 4096) / HISS) / 1000 * push_(p));
+        int n = r.white(); int y = t.run(lx.run(r, hz / 1024 * (1000 + off), voiced / 4096) + n / 78 * (hiss / 4096) / 1000) + lx.air; fric.run(n); int fade = slide(1000, 520, i - at_hit, ms(total) - at_hit); o.push((y + fric.band / 1000 * (hiss / 4096) / HISS) / 1024 * (loud / 1000) / 1000 * fade);
     }
     return o;
 }
@@ -110,7 +115,7 @@ export struct Riders { Stage s; List<List<int>> coo; List<List<int>> yell_; List
         Chance r = chance(seed); int count = (to - from) * each_second / RATE;
         for (int i = 0; i < count; i += 1) {
             int t = from + r.below(to - from); int pan = r.from(-950, 950); int far_ = r.below(100); int which = r.below(100); int g = loud * r.from(50, 110) / 100;
-            bool near_ = far_ >= 84; List<int> v = self.yell_far[r.below(self.yell_far.len())];
+            bool near_ = far_ >= 90; List<int> v = self.yell_far[r.below(self.yell_far.len())];
             if (near_) { v = self.yell_[r.below(self.yell_.len())]; if (which < 22) { v = self.coo[r.below(self.coo.len())]; } if (which > 52) { v = self.words[r.below(self.words.len())]; } self.s.put(v, t, g * 8 / 10, pan, 110); }
             else { if (which < 24) { v = self.coo_far[r.below(self.coo_far.len())]; } if (which > 58) { v = self.words_far[r.below(self.words_far.len())]; } self.s.put(v, t, g * r.from(25, 75) / 100, pan, 200); }
         }
