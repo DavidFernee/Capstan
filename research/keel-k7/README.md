@@ -193,9 +193,10 @@ Sixty-six seconds, drawn at twenty-four frames to the second (`capstan/founderin
 
 ### The sound
 
-`capstan/victory_score.cap` writes a score: what is heard, when, how loud and from where. Everything is heard as late as its distance makes it. `tools/mix.py` plays it from 23 recordings, all public domain, listed in [`sound/`](sound/README.md). There are few sounds, with only a quiet sea under them.
+`capstan/victory_score.cap` writes a score: what is heard, when, how loud and from where. Everything is heard as late as its distance makes it. `tools/mix.py` plays it from 24 recordings, listed with their makers and licences in [`sound/`](sound/README.md). The guns, and the open air's answer to them, are built on a real cannon at Fort McHenry; `tools/compare_sound.py` measures them against it. There are few sounds, with only a quiet sea under them.
 
-- **None of it is the real thing.** A gun is fireworks and a thunderclap, slowed to its size. Breaking oak is slammed windows and a creaking dock. A mast is all of those.
+- **Only the guns have a real one to answer to.** From 250 Hz to 4 kHz they keep within about 5 dB of it, and mostly 3. Below 100 Hz they are deeper on purpose: its microphone lost what a big gun has most of.
+- **The rest is made from other things.** Breaking oak is slammed windows and a creaking dock. A mast is all of those.
 - **It has been judged by its picture and its levels, and not by ear.** The first two versions were made without recordings, and were bad.
 
 ### Building it

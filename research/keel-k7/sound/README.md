@@ -2,9 +2,9 @@
 
 These are the raw material of the film's sound. `tools/mix.py` cuts them, slows them and lays them where the score says.
 
-**Licence:** every clip here was released by its maker as public domain (CC0) on freesound.org. They were taken from [ESC-50](https://github.com/karolpiczak/ESC-50) (K. J. Piczak, 2015), whose `LICENSE` file records the licence of each clip. ESC-50 *as a collection* is offered under CC BY-NC 3.0. Only clips that it lists as CC0 are used, and none of its labels or folds. Each has been re-encoded as Ogg Vorbis and not otherwise changed.
+**Licence:** one clip, `nps-cannon-0.ogg`, is a recording by the United States National Park Service. Work of the United States government is in the public domain there; the page it is on states no licence. It is described below the table. Every other clip was released by its maker as public domain (CC0) on freesound.org. They were taken from [ESC-50](https://github.com/karolpiczak/ESC-50) (K. J. Piczak, 2015), whose `LICENSE` file records the licence of each clip. ESC-50 *as a collection* is offered under CC BY-NC 3.0. Only clips that it lists as CC0 are used, and none of its labels or folds. Each has been re-encoded as Ogg Vorbis and not otherwise changed.
 
-None is a recording of a cannon, a ship or a wreck. A gun is fireworks, thunder and a slammed window; a mast is all of those and a creaking dock.
+One is a real cannon. None is a ship or a wreck: a mast is fireworks, a slammed window and a creaking dock.
 
 | File | Original | By | Where |
 |---|---|---|---|
@@ -31,3 +31,6 @@ None is a recording of a cannon, a ship or a wreck. A gun is fireworks, thunder 
 | `5-191497-A-33.ogg` | Creaking pier | morosopher | https://www.freesound.org/people/morosopher/sounds/191497/ |
 | `5-208810-A-11.ogg` | sea waves atmo.wav | monotraum | https://www.freesound.org/people/monotraum/sounds/208810/ |
 | `5-251426-A-30.ogg` | pukanie1.wav | colo777 | https://www.freesound.org/people/colo777/sounds/251426/ |
+| `nps-cannon-0.ogg` | Cannon fire, Fort McHenry (`nri-cannon.mp3`) | National Park Service, Natural Sounds and Night Skies Division | https://www.nps.gov/subjects/sound/sounds-cannon.htm |
+
+The cannon was taken from a copy in a public GitHub project (`posmnaut/LSD_jam_2023`), because the Park Service's site could not be reached from where this was made. Its SHA-256, `237e0b1467fbd855b0dda869efc9e2ec5b02f89548b4b062c8bf276d74175a82`, is the one that a second project (`iddictive/Corsairs-Remaster`) recorded for its download from nps.gov. It is a 16 kHz recording that overloads at the shot and holds little below about 100 Hz, so it is the measure of a gun's roll and brightness, not of its depth.

@@ -33,16 +33,23 @@ CRACKS = [("2-117615-D", t) for t in (.21, .63, 2.0, 3.6, 4.65)] + [("2-117615-E
 CLAPS = [("5-156999-A", 1.17), ("3-144891-B", .88), ("4-156993-A", .78)]
 SLAMS = [("4-261068-A", t) for t in (.83, 1.09, 1.36, 1.62, 3.42, 3.68, 3.94, 4.31)]
 RAPS = [("5-251426-A", t) for t in (.12, .33, .57, .8, 1.03, 1.27, 3.58, 3.8, 4.02)]
+CANNON = "nps-cannon"      # a real one, at Fort McHenry
 SNAPS = [("2-123712-A", t) for t in (.0, .12, .23, .33, .42)] + [("2-91912-B", t) for t in (.62, .7, .78, .85, .94)]
 KNOCKS = [("1-103999-A", t) for t in (.0, .24, .47, .69)]
 STONES = [("4-174797-A", .87), ("4-174797-A", 3.57)]; DROPS = [("1-50623-A", 1.23), ("1-50623-A", 3.75), ("3-164594-A", .4), ("3-164593-A", .1)]
 def one(l, r): return l[int(r.integers(len(l)))]
+def real(rate, seed, keep=2.5):
+    """The Fort McHenry gun, blast and roll, slowed to the bore and with its tail shifted so that no two shots roll alike."""
+    r = np.random.default_rng(seed + 40); y = np.zeros(int(RATE * 3.4 / min(rate, 1))); add(y, die(grain(CANNON, .16, .42, rate), .12), 0, 1.)
+    a = r.uniform(.24, .62); z = grain(CANNON, a, 2.62 - a, rate * r.uniform(.88, 1.12), False); z *= np.minimum(np.arange(len(z)) / RATE / .05, 1); add(y, z, RATE * .03, .27)
+    return y[:int(RATE * keep)]
 def gun(far, bore, seed):
-    r = np.random.default_rng(seed); size = 160. / bore; y = np.zeros(int(RATE * 2.2))
+    r = np.random.default_rng(seed); size = 160. / bore; y = np.zeros(int(RATE * 2.6))
     lead = (1., .42, .24, .5, .2)[seed // 7 % 5] * r.uniform(.85, 1.1)                                        # in a long battery a few are heard, and the rest are the ground they stand on
     add(y, die(grain(*one(CRACKS, r), .5, .55 * size * r.uniform(.86, 1.16)), .055), 0, 1.6)                # the report: sharp, and over
     add(y, die(filt(grain(*one(CRACKS, r), .4, .20 * size * r.uniform(.9, 1.1)), "low", 150), .13), 0, 2.2)   # what is felt in the chest
-    add(y, die(grain(*one(CLAPS, r), 1.2, .95 * size * r.uniform(.9, 1.12)), .11), RATE * .004, .9)        # the blast, tearing as it comes out
+    add(y, die(grain(*one(CLAPS, r), 1.2, .95 * size * r.uniform(.9, 1.12)), .11), RATE * .004, .5)        # the blast, tearing as it comes out
+    add(y, filt(real(size * r.uniform(.8, 1.05), seed), "high", 90), 0, 1.5)                                  # and a real gun's own blast and roll, above what its microphone lost
     d = int(RATE * r.uniform(.0012, .004) * (1 + far / 60)); z = squash(y, .9); add(z, filt(z, "low", 2600).copy(), d, -.35); return air(z, far) * lead     # and again off the water
 def oak(far, seed, slow):
     r = np.random.default_rng(seed + 9000); y = np.zeros(int(RATE * 1.6 * slow))
@@ -68,11 +75,13 @@ def powder(far, push, slow):
     for i in range(4): add(y, die(grain(*CRACKS[i * 3], .5, .16 + .05 * i), .10), RATE * .003 * i, 1.6)                          # the front of it, a wall
     for i, (c, rate, g) in enumerate(((0, .52, 1.2), (1, .40, 1.1), (2, .33, .9))): add(y, die(grain(*CLAPS[c], 3.4, rate / slow ** .5), .42), RATE * .02 * i, g)
     add(y, filt(die(grain("5-156999-D", .0, 4.8, .62, False), 2.0), "low", 420), RATE * .25, .42); add(y, die(grain("3-144891-B", 1.3, 3.6, .7, False), 2.2), RATE * .5, .30)     # then it goes away over the sea
+    for i, k in enumerate((.42, .30)): add(y, real(k, 7 + i, 8.), RATE * .03 * i, .9 - .2 * i)                                        # a real gun, slowed until it is as big as this
     return air(squash(y, .8), far * .6)
-def room(tau, seed):
-    """The open air's answer to a gun: no walls, only sea and sky, the low part lasting longest."""
-    r = np.random.default_rng(seed); n = int(RATE * 4); t = np.arange(n) / RATE; w = r.standard_normal(n); y = filt(w, "low", 260) * np.exp(-t / tau) * 1.6 + filt(w, "band", (260, 1300)) * np.exp(-t / tau * 2) + filt(w, "high", 1300) * np.exp(-t / tau * 6) * .5
-    y *= np.minimum(t / .05, 1); return y / np.sqrt(np.sum(y * y))
+def room(at, rate):
+    """The open air's answer to a gun: the roll that followed the real one, evened in tone so that it colours nothing, and used as an echo."""
+    y = grain(CANNON, at, 2.62 - at, rate, False); w = np.fft.rfft(y, 1 << 18); f = np.fft.rfftfreq(1 << 18, 1 / RATE); k = np.geomspace(30, 7200, 40); m = np.abs(w)
+    lev = np.array([np.sqrt(np.mean(m[(f > c / 1.3) & (f < c * 1.3)] ** 2)) for c in k]); w /= np.interp(f, k, lev); w[f > 7600] = 0; w *= 1 / np.sqrt(1 + (f / 900.) ** 2); y = np.fft.irfft(w)[:len(y)]
+    t = np.arange(len(y)) / RATE; y *= np.minimum(t / .05, 1) * np.exp(-t / 2.); return y / np.sqrt(np.sum(y * y))
 def bed(name, n, seed, dull):
     """A recording made endless: overlapping pieces of it, no two beginning at the same place."""
     r = np.random.default_rng(seed); x = clip(name); y = np.zeros(n + 6 * RATE); m = int(2.6 * RATE); w = np.sin(np.linspace(0, np.pi, m)) ** 2
@@ -90,7 +99,7 @@ def mix(lines):
         here = [m for m in lines if m[0] not in ("take", "end") and a <= int(m[1]) < end]
         for m in here:
             at, g, pan = int(m[1]), int(m[2]) / 1024, int(m[3]); k = [int(v) for v in m[4:]]
-            if m[0] == "gun": put(gun(*k), at, g * .50, pan * 1.3, .22)
+            if m[0] == "gun": put(gun(*k), at, g * .50, pan * 1.3, .17)
             elif m[0] == "oak": put(oak(*k), at, g * .55, pan * 1.3, .10)
             elif m[0] == "splash": put(splash(*k, at), at, g * .55, pan, .04)
             elif m[0] == "oar": put(oar(*k), at, g * .60, pan)
@@ -133,7 +142,7 @@ def rush(far, seed):
     r = np.random.default_rng(seed + 1100); y = grain("4-182613-B", r.uniform(0, 3.9), 1.0, .62, False); add(y, filt(grain("5-156999-D", r.uniform(0, 3.4), .8, .5, False), "low", 220), 0, .6); return air(y * np.sin(np.linspace(0, np.pi, len(y))) ** 2, far)
 MORE = {"mast": lambda put, at, g, pan, k: put(mast(*k), at - RATE * .36, g * .68, pan, .22), "gush": lambda put, at, g, pan, k: put(gush(*k), at, g * .45, pan, .03), "blow": lambda put, at, g, pan, k: put(blow(*k), at, g * .45, pan, .04),
         "boil": lambda put, at, g, pan, k: put(boil(*k), at, g * .55, pan, .03), "groan": lambda put, at, g, pan, k: put(groan(*k), at, g * .42, pan, .10), "rush": lambda put, at, g, pan, k: put(rush(*k), at, g * .55, pan)}
-ROOM = [room(.62, 1), room(.66, 2)]
+ROOM = [room(.26, .93), room(.33, .86)]
 if __name__ == "__main__":
     y = mix([l.split() for l in open(sys.argv[1]) if l.strip()]); pcm = (y * 32767 + rng.uniform(-.5, .5, y.shape)).round().clip(-32767, 32767).astype("<i2").tobytes()
     subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "s16le", "-ar", str(RATE), "-ac", "2", "-i", "-", sys.argv[2]], input=pcm, check=True)
