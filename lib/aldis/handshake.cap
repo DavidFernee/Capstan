@@ -227,6 +227,7 @@ private bool aldis_seen(List<List<Tainted int>> seen, List<Tainted int> tag) {
 // peer identity (pending.pub.alice) must still be checked against key transparency by the
 // caller, and the session exists only once pending.first decrypts (aldis_p4_accept).
 export AldisReceiveResult aldis_p4_receive(SeachestModule m, AldisPrekeyStore store, List<Tainted int> msg, int now) {
+    if (store.spent) { return AldisReceiveResult.Error(ALDIS_STORE_SPENT); }
     AldisReader outer = aldis_reader(msg);
     List<Tainted int> body = aldis_take(outer, ALDIS_TAG_P4_INIT, 1, ALDIS_MAX_FIELD);
     if (!aldis_done(outer)) { return AldisReceiveResult.Error("P4: malformed initial message"); }
@@ -330,12 +331,35 @@ private AldisReceiveResult aldis_p4_receive_with(AldisWork w, AldisPrekeyStore s
 // session. The store is unchanged.
 export void aldis_p4_reject(AldisP4Pending pending) { seachest_session_close(pending.work.session); }
 
+export enum AldisAcceptResult { Ok(AldisPrekeyStore store), Error(string reason) }
+
+const string ALDIS_STORE_SPENT = "P4: this prekey store has been replaced by a newer one";
+
+// Is a key with this id in the list?
+private Tainted bool aldis_has_prekey(List<AldisPrekey> keys, Tainted int id) {
+    Tainted bool found = false;
+    for (int i = 0; i < keys.len(); i += 1) { found = found || keys[i].rec.id == id; }
+    return found;
+}
+
 // Commit an initial message whose first P5 message has decrypted under pending.sk: the OPK and
 // PQOPK used are deleted (their private keys zeroised), and if PQLR was used the message's
-// replay tag is recorded. Returns the new store; the old one must be discarded, since the
-// deleted keys it still lists are zeroised. Call it only after that decryption succeeds:
-// before then nothing has changed, so a forged message burns nothing.
-export AldisPrekeyStore aldis_p4_accept(AldisPrekeyStore store, AldisP4Pending pending) {
+// replay tag is recorded. Returns the new store, and marks the one passed in as spent: it is
+// refused from then on. An error changes nothing: the store is spent, or another message that used
+// the same one-time prekey, or this message itself, was accepted since aldis_p4_receive. Call it
+// only after that decryption succeeds: before then nothing has changed, so a forged message burns
+// nothing.
+export AldisAcceptResult aldis_p4_accept(AldisPrekeyStore store, AldisP4Pending pending) {
+    if (store.spent) { return AldisAcceptResult.Error(ALDIS_STORE_SPENT); }
+    if (let o = pending.pub.opk) {
+        if (!aldis_has_prekey(store.opks, o.id)) { return AldisAcceptResult.Error("P4: the one-time prekey has been used"); }
+    }
+    if (pending.pub.pq.role == ALDIS_TAG_PQOPK && !aldis_has_prekey(store.pqopks, pending.pub.pq.id)) {
+        return AldisAcceptResult.Error("P4: the one-time KEM prekey has been used");
+    }
+    if (pending.pub.pq.role == ALDIS_TAG_PQLR && aldis_seen(store.pqlr_seen, pending.replay_tag)) {
+        return AldisAcceptResult.Error("P4: this initial message has been accepted already");
+    }
     List<AldisPrekey> opks = new List<AldisPrekey>();
     for (int i = 0; i < store.opks.len(); i += 1) {
         Tainted bool used = false;
@@ -357,5 +381,6 @@ export AldisPrekeyStore aldis_p4_accept(AldisPrekeyStore store, AldisP4Pending p
     List<List<Tainted int>> seen = new List<List<Tainted int>>();
     for (int i = 0; i < store.pqlr_seen.len(); i += 1) { seen.push(store.pqlr_seen[i]); }
     if (pending.pub.pq.role == ALDIS_TAG_PQLR) { seen.push(aldis_copy(pending.replay_tag)); }
-    return new AldisPrekeyStore{owner: store.owner, spk: store.spk, opks: opks, pqopks: pqopks, pqlr: store.pqlr, pqlr_seen: seen};
+    store.spent = true;
+    return AldisAcceptResult.Ok(new AldisPrekeyStore{owner: store.owner, spk: store.spk, opks: opks, pqopks: pqopks, pqlr: store.pqlr, pqlr_seen: seen, spent: false});
 }

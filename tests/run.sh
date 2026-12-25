@@ -272,6 +272,10 @@ if out="$($PY "$ROOT/tests/implicit_flow/exemptions.py" "$ROOT" 2>&1)"; then ok 
 # Input rebuilt into a string is closed at the sinks (SINK-TYPES-V0.1, S6): every builtin that
 # reaches outside refuses a computed string, or encodes it.
 if out="$($PY "$ROOT/tests/implicit_flow/sinks.py" "$C" "$CT" "$ROOT" 2>&1)"; then ok "$out"; else bad "sinks take no computed string" "$out"; fi
+# The nine reproducers of #991 and later routes: a byte of input keeps its label to every sink.
+if out="$($PY "$ROOT/tests/implicit_flow/routes.py" "$C" "$ROOT" 2>&1)"; then ok "$out"; else bad "routes for a byte of input" "$out"; fi
+if out="$($PY "$ROOT/tests/implicit_flow/ordinary.py" "$C" "$ROOT" "$CC" $WFLAGS 2>&1)"; then ok "$out"; else bad "ordinary programs that choose text" "$out"; fi
+if out="$($PY "$ROOT/tests/implicit_flow/library.py" "$C" "$ROOT" 2>&1)"; then ok "$out"; else bad "the choice rule and the libraries" "$out"; fi
 # An audited decoder gives what it reads with its label (I6).
 if out="$($PY "$ROOT/tests/implicit_flow/decoders.py" "$ROOT" 2>&1)"; then ok "$out"; else bad "decoders keep labels" "$out"; fi
 # Whole-program pins (decisions 10 and 16): the compiler carries the pins of its own sources and
@@ -841,6 +845,11 @@ if out="$( "$ROOT/tests/ccam_m.sh" test "$ROOT/verification/ccam_m_label_tests.c
   ok "v0.2-M independent label checker (M-LABEL-01) and secret confinement and wiping (M-SECRET-01)"
 else
   bad "CCAM v0.2-M labels and secrets" "$out"
+fi
+if out="$( "$ROOT/tests/ccam_m.sh" test "$ROOT/verification/ccam_m_choices_tests.cap" 2>&1)"; then
+  while IFS= read -r line; do ok "${line#  pass  }"; done <<<"$(grep '^  pass  v0.2-M' <<<"$out")"
+else
+  bad "CCAM v0.2-M choices" "$out"
 fi
 if out="$( "$ROOT/tests/ccam_m.sh" test "$ROOT/verification/ccam_m_g1_tests.cap" 2>&1)"; then
   ok "v0.2-M amendment 1 group 1: variant groups (as_group, exhaustive match_tag), unbox, write-once globals"

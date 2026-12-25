@@ -1,15 +1,12 @@
 // expect: CWE-116
 // Text rebuilt byte by byte is a string computed at run time, and says no format: standard output
 // takes only text that does (SINK-TYPES-V0.1, S2).
-import std "text";
-string copy(Tainted t) {
+string copy(List<Tainted> parts) {
     string s = "";
-    if (let parts = text_split(t, 44, 1000)) {
-        for (int i = 0; i < parts.len(); i += 1) { if (parts[i] == "esc") { s = s + char_str(27); } else { s = s + "x"; } }
-    }
+    for (int i = 0; i < parts.len(); i += 1) { if (parts[i] == "esc") { s = s + char_str(27); } else { s = s + "x"; } }
     return s;
 }
 int main() {
-    if (let line = read_line(1024)) { if (let out = host_stdout()) { return stdout_write(out, copy(line)); } }
+    if (let out = host_stdout()) { return stdout_write(out, copy(args(16, 4096, 65536))); }
     return 0;
 }

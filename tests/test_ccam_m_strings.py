@@ -35,6 +35,7 @@ import concurrent.futures
 import glob
 import os
 import random
+import re
 import shutil
 import subprocess
 import sys
@@ -101,10 +102,15 @@ def build_driver(out, lowering):
     return ""
 
 
+def plain(out):
+    """What the driver's output says, before escape_log(): the driver writes data with print()."""
+    return re.sub(r"\\\\|\\x[0-9a-f]{2}", lambda m: "\\" if m.group(0) == "\\\\" else chr(int(m.group(0)[2:], 16)), out)
+
+
 def run_driver(driver, path):
     d, f = os.path.dirname(path), os.path.basename(path)
     r = subprocess.run(LAUNCH + [driver, f], cwd=d, stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=False, timeout=600)
-    return r.returncode, r.stdout.decode("latin-1"), r.stderr.decode("latin-1")
+    return r.returncode, plain(r.stdout.decode("latin-1")), r.stderr.decode("latin-1")
 
 
 def run_build(path):
@@ -470,7 +476,7 @@ def main():
             f.write('int main() {\n    string s = "abc";\n    return s.at(3);\n}\n')
         tail = ":3: runtime check failed: string index out of bounds [CWE-125 prevented]\n"
         r = subprocess.run(LAUNCH + [driver, "sub/x.cap"], cwd=ldir, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, check=False)
-        if r.returncode != 101 or r.stdout != "\nsub/x.cap" + tail + "@@ccam trap check_failed\n":
+        if r.returncode != 101 or plain(r.stdout) != "\nsub/x.cap" + tail + "@@ccam trap check_failed\n":
             fail("location, v0.2-M driver: status %d, %r" % (r.returncode, r.stdout))
         seen = ["v0.2-M driver 'sub/x.cap:3'"]
         for route, cmd, want in [("C build", ["build"], "x.cap"), ("native x86-64 build", ["native", "--x64"], "sub/x.cap")]:

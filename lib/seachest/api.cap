@@ -135,7 +135,8 @@ const int SEACHEST_MAX_INFO = 1024;
 //   - a session holds at most SEACHEST_MAX_SESSION_SECRETS live secrets;
 //   - a module handle holds at most SEACHEST_MAX_LIVE_SECRETS, over all its sessions;
 //   - every open session has SEACHEST_SESSION_FLOOR of them set aside, so however many the
-//     others hold, a session can always hold that many. A handle therefore has at most
+//     others hold, a session can always hold that many, and only that many is sure: one that
+//     needs more shares what is left with the others. A handle therefore has at most
 //     SEACHEST_MAX_LIVE_SECRETS / SEACHEST_SESSION_FLOOR = 2,048 sessions open at once.
 // Reaching a limit is refused, before anything is derived: no secret is dropped to make room.
 const int SEACHEST_MAX_LIVE_SECRETS = 65536;
@@ -1423,6 +1424,12 @@ void seachest_session_close(SeachestSession session) {
 // How many live secrets the session holds, of the 8,192 it may.
 int seachest_session_live(SeachestSession session) { return session.live; }
 
+// Could the session make so many more secrets now, within its own limit and the handle's? For a caller
+// that can give some up (seachest_secret_zeroise) rather than be refused.
+bool seachest_session_has_room(SeachestSession session, int secrets) {
+    return seachest_secret_room(session, secrets) == "";
+}
+
 // HKDF (RFC 5869, SP 800-56C Rev. 2 two-step) with HMAC-SHA-256/384/512 whose input keying
 // material is the concatenation of inputs (1..8 Shared or Root secrets), with salt a Root
 // secret or, when none, HashLen zero bytes; info is public (at most 1024 bytes). Each of the
@@ -1439,23 +1446,18 @@ SeachestSecretsResult seachest_hkdf_secrets(SeachestSession session, int alg, Li
     if (!seachest_bytes_valid(info)) { return SeachestSecretsResult.Error("info is not a list of bytes"); }
     string test_only = seachest_test_handle_refusal(m);
     if (test_only != "") { return SeachestSecretsResult.Error(test_only); }
-    bool approved = seachest_approved(m);
-    Tainted int input_len = 0;
     for (int i = 0; i < inputs.len(); i += 1) {
         string refused = seachest_session_refusal(session, inputs[i]);
         if (refused != "") { return SeachestSecretsResult.Error(refused); }
         if (inputs[i].usage != SeachestUsage.Shared && inputs[i].usage != SeachestUsage.Root) {
             return SeachestSecretsResult.Error("HKDF input keying material must be a Shared or Root secret, not " + seachest_usage_name(inputs[i].usage));
         }
-        approved = approved && inputs[i].approved;
-        input_len = input_len + inputs[i].cell.bytes.len();
     }
     List<Tainted int> salt_bytes = new List<Tainted int>();
     if (let s = salt) {
         string refused = seachest_session_refusal(session, s);
         if (refused != "") { return SeachestSecretsResult.Error(refused); }
         if (s.usage != SeachestUsage.Root) { return SeachestSecretsResult.Error("an HKDF salt secret must be a Root secret, not " + seachest_usage_name(s.usage)); }
-        approved = approved && s.approved;
         salt_bytes = s.cell.bytes;
     }
     int total = 0;
@@ -1494,8 +1496,10 @@ SeachestSecretsResult seachest_hkdf_secrets(SeachestSession session, int alg, Li
         outs.push(one);
     }
     sc_ct_wipe(prk);
-    // Approved within the parameters registered for CAVP testing, as seachest_hkdf.
-    approved = approved && sc_yes(input_len >= SEACHEST_MIN_APPROVED_KDF_INPUT && input_len <= SEACHEST_MAX_APPROVED_KDF_INPUT) && total <= SEACHEST_MAX_APPROVED_KDF_OUTPUT;
+    // Never approved: SP 800-56C's two-step derivation takes the shared secret of a key
+    // establishment, and an input here may be a key already derived. A laboratory decides whether
+    // any use of this service is approved (SECURITY-POLICY.md section 13).
+    bool approved = false;
     List<SeachestSecret> made = new List<SeachestSecret>();
     for (int q = 0; q < outs.len(); q += 1) {
         made.push(seachest_secret_new(session, parts[q].usage, outs[q], approved));
@@ -1529,7 +1533,8 @@ SeachestSecretResult seachest_hmac_secret(SeachestSession session, int alg, Seac
         sc_ct_wipe(tag);
         return SeachestSecretResult.Error("HMAC refused its parameters");
     }
-    bool approved = key.approved && seachest_approved(m);
+    // Never approved: one HMAC is no key derivation of SP 800-108 (SECURITY-POLICY.md section 13).
+    bool approved = false;
     return SeachestSecretResult.Ok(seachest_secret_new(session, out.usage, tag, approved), approved);
 }
 
@@ -1967,15 +1972,15 @@ private int seachest_session_charge(int live) {
     return charge;
 }
 
-// Why session may not hold n more live secrets, or "" if it may. Every caller passes a
-// constant: 1, or SEACHEST_MAX_SECRET_PARTS for HKDF, which asks for room for the most outputs
-// it can make.
-private string seachest_secret_room(SeachestSession session, int n) {
+// Why session may not hold so many more live secrets, or "" if it may. Every caller passes a
+// constant (1, or SEACHEST_MAX_SECRET_PARTS for HKDF, which asks for room for the most outputs
+// it can make), or for seachest_session_has_room the caller's number.
+private string seachest_secret_room(SeachestSession session, int secrets) {
     if (!session.open) { return "the session is closed"; }
-    if (session.live + n > SEACHEST_MAX_SESSION_SECRETS) {
+    if (session.live + secrets > SEACHEST_MAX_SESSION_SECRETS) {
         return "the session is at its limit of 8192 live secrets: zeroise those no longer needed (seachest_secret_zeroise), or close the session (seachest_session_close)";
     }
-    int more = seachest_session_charge(session.live + n) - seachest_session_charge(session.live);
+    int more = seachest_session_charge(session.live + secrets) - seachest_session_charge(session.live);
     if (session.module.charged + more > SEACHEST_MAX_LIVE_SECRETS) {
         return "the module handle is at its limit of 65536 live secrets over all its sessions: zeroise those no longer needed (seachest_secret_zeroise), or close sessions (seachest_session_close)";
     }

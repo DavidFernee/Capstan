@@ -165,9 +165,14 @@ def native_outcome(capstanc, rt, src, d):
     return q.stdout + b"\n@@ccam " + outcome.encode() + b"\n", q.stderr.decode(errors="replace")
 
 
+def plain(out):
+    """What the driver's output says, before escape_log(): the driver writes data with print()."""
+    return re.sub(br"\\\\|\\x[0-9a-f]{2}", lambda m: b"\\" if m.group(0) == b"\\\\" else bytes([int(m.group(0)[2:], 16)]), out)
+
+
 def ccam_outcome(ccam, src):
     p = subprocess.run([ccam, src], capture_output=True, timeout=120, stdin=subprocess.DEVNULL)
-    out = p.stdout
+    out = plain(p.stdout)
     i = out.rfind(b"\n@@ccam ")
     if i < 0:
         return None, out.decode(errors="replace")

@@ -100,8 +100,11 @@ CCAMMConfig bench_config(int every) {
 test "v0.2-M evaluator benchmark workloads" {
     List<Tainted> a = args(8, 64, 512);
     if (a.len() != 2) { return; }
-    int w = a[0].len();
-    int n = a[1].len();
+    // The two sizes the script gives as the lengths of two arguments, as plain numbers.
+    int w = 0;
+    int n = 0;
+    if (let size = validate_int(int_to_str(a[0].len()))) { w = size; }
+    if (let size = validate_int(int_to_str(a[1].len()))) { n = size; }
     if (w == 1) { assert(run_workload("scalar", scalar_loop(1000000).p, bench_config(0), n) == CCAM_M_OUT_HALT); }
     if (w == 2) { assert(run_workload("calls", call_loop(300000).p, bench_config(0), n) == CCAM_M_OUT_HALT); }
     if (w == 3) { assert(run_workload("alloc", bytes_churn(14000).p, bench_config(0), n) == CCAM_M_OUT_HALT); }

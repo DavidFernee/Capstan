@@ -294,7 +294,8 @@ ACCEPTED = ["limit-last-seal", "other-session-while-full", "session-after-one-ze
 # open session. When the handle fills up, sessions "on" and "quiet" are charged their 32 each
 # and "first" holds 8,185, so 57,287 are left: seven sessions, six of 8,192 and one of 8,135.
 FIXED = ["session full after 8192 more: " + SESSION_FULL, "session live 8192", "handle full in session 7",
-         "quiet full after 32 more: " + HANDLE_FULL, "quiet live 32", "closed live 0",
+         "quiet room true false", "full room false",
+         "quiet full after 32 more: " + HANDLE_FULL, "quiet live 32", "closed live 0", "closed room false true",
          "sessions full after 2048: " + OPEN_FULL, "last full after 32 more: " + HANDLE_FULL,
          "kem agree " + b"both sides".hex(), "done",
          # Every AES key a handle makes from a secret counts on one count, whatever the route

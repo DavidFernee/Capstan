@@ -129,6 +129,21 @@ Tainted int field_at(List<Tainted int> msg, int tag, int n) {
     return -1;
 }
 
+AldisPrekeyStore accept(AldisPrekeyStore bob, AldisP4Pending p) {
+    match (aldis_p4_accept(bob, p)) {
+        case Ok(after) { return after; }
+        case Error(why) { fail(why); }
+    }
+    return bob;
+}
+
+string accept_refusal(AldisPrekeyStore bob, AldisP4Pending p) {
+    match (aldis_p4_accept(bob, p)) {
+        case Ok(_after) { return "accepted"; }
+        case Error(why) { return why; }
+    }
+}
+
 test "round trip with OPK and PQOPK: equal SK and transcript; the keys used are deleted on acceptance" {
     SeachestModule m = module();
     AldisIdentity alice = identity(m, 1);
@@ -142,13 +157,36 @@ test "round trip with OPK and PQOPK: equal SK and transcript; the keys used are 
     assert(seachest_session_live(p.work.session) <= 4);
     assert(aldis_same(p.pub.alice.sig_pub, alice.pub.sig_pub));
     assert(opens_first(m, p, "hello Bob"));
-    AldisPrekeyStore after = aldis_p4_accept(bob, p);
+    AldisPrekeyStore after = accept(bob, p);
     assert(after.opks.len() == 1);
     assert(after.pqopks.len() == 1);
     assert(after.opks[0].rec.id == bob.opks[1].rec.id);
     assert(after.pqopks[0].rec.id == bob.pqopks[0].rec.id);
     // P4.7: the same initial message again names keys that no longer exist.
     assert(refusal(m, after, msg) == "P4: unknown or already-used one-time prekey");
+}
+
+test "a store that has been replaced accepts nothing, and one message is accepted once however it is tried" {
+    SeachestModule m = module();
+    AldisIdentity alice = identity(m, 1);
+    AldisPrekeyStore bob = store(m, identity(m, 50));
+    AldisP4Initiated a = initiate(m, alice, bundle(bob, -1, -1));
+    List<Tainted int> msg = aldis_p4_init_message(a.pub, seal_first(m, a, "once"));
+    AldisP4Initiated b = initiate(m, alice, bundle(bob, 0, 0));
+    List<Tainted int> other = aldis_p4_init_message(b.pub, seal_first(m, b, "with one-time keys"));
+    // Each message is received twice before either is accepted.
+    AldisP4Pending p1 = receive(m, bob, msg);
+    AldisP4Pending p2 = receive(m, bob, msg);
+    AldisP4Pending q1 = receive(m, bob, other);
+    AldisP4Pending q2 = receive(m, bob, other);
+    AldisPrekeyStore after = accept(bob, p1);
+    assert(accept_refusal(bob, p2) == "P4: this prekey store has been replaced by a newer one");
+    assert(refusal(m, bob, msg) == "P4: this prekey store has been replaced by a newer one");
+    assert(accept_refusal(after, p2) == "P4: this initial message has been accepted already");
+    AldisPrekeyStore last = accept(after, q1);
+    assert(accept_refusal(last, q2) == "P4: the one-time prekey has been used");
+    // A refusal spends nothing.
+    assert(!last.spent && last.opks.len() == 1 && last.pqopks.len() == 1);
 }
 
 test "round trip without OPK, under PQLR: accepted once, then refused as a replay" {
@@ -160,7 +198,7 @@ test "round trip without OPK, under PQLR: accepted once, then refused as a repla
     AldisP4Pending p = receive(m, bob, msg);
     assert(same_sk(p.work, p.sk, a.work, a.sk));
     assert(opens_first(m, p, "last resort"));
-    AldisPrekeyStore after = aldis_p4_accept(bob, p);
+    AldisPrekeyStore after = accept(bob, p);
     assert(after.pqlr_seen.len() == 1);
     assert(after.opks.len() == 2 && after.pqopks.len() == 2);
     assert(refusal(m, after, msg) == "P4: replayed initial message");

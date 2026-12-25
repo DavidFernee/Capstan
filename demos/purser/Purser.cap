@@ -1,4 +1,5 @@
 // Purser | shipboard stores, single operator edition
+import std "csv";
 import std "text";
 struct Stock {string title; string unit; string room; int qty; int floor; int target; int due; int refno; bool counted;}
 struct Entry {int item; int kind; int qty; int prior; int after;int refno;int pending;}
@@ -193,8 +194,10 @@ bool export_view(Desk a,Directory dir){
   CsvText ledger="Entry,Item,Action,Quantity,Unit,Before,After,Request ID,Outstanding\n";
   for(int i=0;i<b.entries.len();i+=1){
    Entry e=b.entries[i];Stock s=b.items[e.item];
-   ledger+=escape_csv(int_to_str(i+1))+","+escape_csv(s.title)+","+escape_csv(operation(e.kind))+",";
-   ledger+=escape_csv(int_to_str(e.qty))+","+escape_csv(s.unit)+","+escape_csv(int_to_str(e.prior))+","+escape_csv(int_to_str(e.after))+","+escape_csv(int_to_str(e.refno))+","+escape_csv(int_to_str(e.pending))+"\n";
+   List<string> cells=new List<string>();
+   cells.push(int_to_str(i+1));cells.push(s.title);cells.push(operation(e.kind));cells.push(int_to_str(e.qty));cells.push(s.unit);
+   cells.push(int_to_str(e.prior));cells.push(int_to_str(e.after));cells.push(int_to_str(e.refno));cells.push(int_to_str(e.pending));
+   ledger+=csv_row_text(cells);
   }
   return dir_write_csv(dir,"journal.csv",ledger)==0;
  }
@@ -202,8 +205,10 @@ bool export_view(Desk a,Directory dir){
  for(int j=0;j<b.items.len();j+=1){
   Stock t=b.items[j];
   if(a.tab==1 && t.qty>t.floor && t.due==0){continue;}
-  rows+=escape_csv(t.title)+","+escape_csv(t.room)+","+escape_csv(t.unit)+","+escape_csv(int_to_str(t.qty))+",";
-  rows+=escape_csv(int_to_str(t.floor))+","+escape_csv(int_to_str(t.target))+","+escape_csv(int_to_str(t.due))+","+escape_csv(int_to_str(need(t)))+","+escape_csv(int_to_str(t.refno))+","+escape_csv(to_text(t.counted))+"\n";
+  List<string> cells=new List<string>();
+  cells.push(t.title);cells.push(t.room);cells.push(t.unit);cells.push(int_to_str(t.qty));cells.push(int_to_str(t.floor));
+  cells.push(int_to_str(t.target));cells.push(int_to_str(t.due));cells.push(int_to_str(need(t)));cells.push(int_to_str(t.refno));cells.push(to_text(t.counted));
+  rows+=csv_row_text(cells);
  }
  if(a.tab==1){return dir_write_csv(dir,"requests.csv",rows)==0;}
  if(a.tab==3){return dir_write_csv(dir,"stocktake.csv",rows)==0;}

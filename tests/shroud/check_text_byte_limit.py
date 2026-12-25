@@ -73,7 +73,7 @@ int main() {
 """,
         "decoder": """
 int main() {
-    List<int> bytes = new List<int>();
+    List<Tainted int> bytes = new List<Tainted int>();
     for (int i = 0; i <= MAX_TEXT_BYTES; i += 1) { bytes.push(0x41); }
     utf8_decode(bytes);
     println("unexpectedly accepted oversized decoder input");
@@ -82,7 +82,7 @@ int main() {
 """,
         "decoder-with-ends": """
 int main() {
-    List<int> bytes = new List<int>();
+    List<Tainted int> bytes = new List<Tainted int>();
     for (int i = 0; i <= MAX_TEXT_BYTES; i += 1) { bytes.push(0x41); }
     utf8_decode_with_ends(bytes);
     println("unexpectedly accepted oversized decoder input with offsets");

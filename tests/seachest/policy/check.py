@@ -176,8 +176,8 @@ MACHINERY = {"seachest_ready", "seachest_run_cast", "seachest_fail", "seachest_c
 
 def unit_of_subject(subject):
     """What a bound's subject counts: invocations of a key, iterations, secret handles (the
-    input and output lists of seachest_hkdf_secrets), else bytes."""
-    if subject in ("inputs.len()", "parts.len()"):
+    input and output lists of seachest_hkdf_secrets, and the number a session is asked to hold), else bytes."""
+    if subject in ("inputs.len()", "parts.len()", "secrets"):
         return "secrets"
     if subject.endswith(".uses"):
         return "invocations"

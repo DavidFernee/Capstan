@@ -22,7 +22,7 @@ PRIV_COMPILER_TEST = compiler/authority_test.cap
 # The native drivers bin/capstan builds, and the verification modules built into them (the
 # aggregate driver imports the CCAM aggregate programs from ccam_aggregate_native_checked_entry.cap),
 # write native images and vectors with file_bytes().
-PRIV_FILE_BYTES = tools/fmt.cap tools/ccam_eval.cap tools/ccam_m_eval.cap tools/native_driver.cap tools/native_aggregate_driver.cap verification/ccam_native_x64.cap lib/shroud/png.cap \
+PRIV_FILE_BYTES = tools/fmt.cap tools/native_driver.cap tools/native_aggregate_driver.cap verification/ccam_native_x64.cap lib/shroud/png.cap \
                   verification/ccam_aggregate_native_arena_lifecycle.cap \
                   verification/ccam_aggregate_native_arena_reserve.cap \
                   verification/ccam_aggregate_native_arena_slots.cap \

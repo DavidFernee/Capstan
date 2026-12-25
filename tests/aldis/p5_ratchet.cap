@@ -590,3 +590,63 @@ test "a conversation that fills its allowance is refused by name, and no other i
     aldis_session_close(full.alice);
     assert(seachest_session_live(full.alice.secrets) == 0);
 }
+
+// Fill the module handle: other sessions hold everything that is not set aside.
+bool fill_handle(SeachestModule m) {
+    int sessions = 0;
+    bool full = false;
+    while (!full && sessions < 20) {
+        match (seachest_session_open(m)) {
+            case Ok(s, _approved) {
+                sessions += 1;
+                bool more = true;
+                while (more) {
+                    match (seachest_secret_import_for_test(s, SeachestUsage.Message, pat(48, 1))) {
+                        case Ok(_s, _a) {}
+                        case Error(_why) { more = false; }
+                    }
+                }
+                full = seachest_session_live(s) < SEACHEST_MAX_SESSION_SECRETS;
+            }
+            case Error(_why) { full = true; }
+        }
+    }
+    return full;
+}
+
+test "when other conversations use everything, one goes on, without its late messages" {
+    SeachestModule m = module();
+    Pair p = pair(m);
+    // Bob holds the keys of 60 late messages, more than Seachest sets aside for a session.
+    AldisSession alice = p.alice;
+    List<List<Tainted int>> sent = new List<List<Tainted int>>();
+    for (int i = 0; i < 160; i += 1) {
+        Sent s = send(m, alice, "late", T0);
+        sent.push(s.message);
+        alice = s.session;
+    }
+    AldisSession bob = recv(m, p.bob, sent[60], "late", T0, 0);
+    assert(aldis_session_stored(bob) == 60);
+    assert(fill_handle(m));
+    // In order, across a gap of 50, and in both directions. What Bob gives up is taken at once.
+    bob = recv(m, bob, sent[61], "late", T0, 0);
+    assert(aldis_session_stored(bob) < 60 && fill_handle(m));
+    bob = recv(m, bob, sent[112], "late", T0, 0);
+    assert(aldis_session_stored(bob) < 60 && fill_handle(m));
+    Sent back = send(m, bob, "reply", T0);
+    assert(fill_handle(m));
+    alice = recv(m, alice, back.message, "reply", T0, 0);
+    assert(fill_handle(m));
+    Sent on = send(m, alice, "on", T0);
+    assert(fill_handle(m));
+    bob = recv(m, back.session, on.message, "on", T0, 0);
+    assert(aldis_session_stored(bob) < 60 && fill_handle(m));
+    // What it gave up is refused; the session is as it was.
+    match (aldis_decrypt(m, bob, sent[0], T0, 0)) {
+        case Ok(_s, _pt) { assert(false); }
+        case Error(why) { assert(why == "P5: the message does not authenticate in this session"); }
+    }
+    Sent again = send(m, on.session, "again", T0);
+    bob = recv(m, bob, again.message, "again", T0, 0);
+    assert(aldis_session_stored(bob) < 60);
+}

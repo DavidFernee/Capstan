@@ -102,7 +102,7 @@ def accept_all():
     """Seachest's builtins.cap with verify_password() accepting every password, and its
     imports pointing at nothing it does not ship: a working substitute, not a broken file."""
     text = open(os.path.join(SEACHEST, "builtins.cap")).read()
-    head = "bool seachest_builtin_verify_password(string pw, string tagged) {"
+    head = "bool seachest_builtin_verify_password(Tainted pw, Tainted tagged) {"
     assert head in text
     return text.replace(head, head + "\n    if (pw.len() >= 0) { return true; }", 1)
 

@@ -9,10 +9,10 @@ int main() {
     if (arguments.len() > 0 && arguments[0] == "--gc-stress") {
         Pixmap stress = new_pixmap(128, 128);
         stress.clear(0xFF336699);
-        List<int> expected = png_encode(stress);
+        List<Tainted int> expected = png_encode(stress);
         if (expected.len() < 57) { return 24; }
         for (int iteration = 0; iteration < 8; iteration += 1) {
-            List<int> actual = png_encode(stress);
+            List<Tainted int> actual = png_encode(stress);
             if (actual.len() != expected.len()) { return 25; }
             for (int byte_index = 0; byte_index < expected.len(); byte_index += 1) {
                 if (actual[byte_index] != expected[byte_index]) { return 26; }
@@ -36,13 +36,13 @@ int main() {
 
     Pixmap small = new_pixmap(2, 2);
     small.clear(0xFF336699);
-    List<int> encoded = png_encode(small);
+    List<Tainted int> encoded = png_encode(small);
     if (encoded.len() < 57) { return 11; }
     if (encoded[0] != 137 || encoded[1] != 80 || encoded[2] != 78 || encoded[3] != 71) { return 12; }
     if (encoded[encoded.len() - 8] != 73 || encoded[encoded.len() - 7] != 69 ||
         encoded[encoded.len() - 6] != 78 || encoded[encoded.len() - 5] != 68) { return 13; }
 
-    Pixmap malformed = new Pixmap{w: 2, h: 2, px: new List<int>()};
+    Pixmap malformed = new Pixmap{w: 2, h: 2, px: new List<Tainted int>()};
     if (png_encode(malformed).len() != 0) { return 14; }
 
     // This image crosses the 65,535-byte stored-block boundary and exercises
@@ -61,11 +61,11 @@ int main() {
     // The Pixmap is valid under the raster budget but exceeds the stricter PNG
     // budget. Rejection must happen before any PNG output allocation.
     Pixmap over = new_pixmap(2048, 512);
-    List<int> rejected = png_encode(over);
+    List<Tainted int> rejected = png_encode(over);
     if (rejected.len() != 0) { return 15; }
 
     // Repeated accepted exports must remain deterministic.
-    List<int> again = png_encode(small);
+    List<Tainted int> again = png_encode(small);
     if (again.len() != encoded.len()) { return 16; }
     for (int i = 0; i < encoded.len(); i += 1) {
         if (again[i] != encoded[i]) { return 17; }
@@ -83,11 +83,11 @@ int main() {
         if (let d = host_arg_parent(1, "write,create")) { if (let n = arg_name(1)) { ok = png_write(d, n, over); } }
         if (ok) { return 19; }
     }
-    List<int> all_bytes = new List<int>();
+    List<Tainted int> all_bytes = new List<Tainted int>();
     for (int i = 0; i < 256; i += 1) { all_bytes.push(i); }
     if (a.len() > 2) {
         int wrote = -1;
-        if (let d = host_arg_parent(2, "write,create")) { if (let n = arg_name(2)) { wrote = dir_write_bin(d, n, file_bytes(bytes_text(all_bytes))); } }
+        if (let d = host_arg_parent(2, "write,create")) { if (let n = arg_name(2)) { wrote = dir_write_bin(d, n, file_bytes(png_bytes(all_bytes))); } }
         if (wrote != 0) { return 20; }
     }
     if (a.len() > 3) {

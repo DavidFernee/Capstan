@@ -18,7 +18,7 @@ ALLOWED = {
     ("lib/shroud/wayland_wire_registry.cap", "wayland_global_add"): "whether the table took the entry",
     ("lib/net/sealed.cap", "sealed_send"): "the host's status for the packet sent",
 }
-EXPORT = re.compile(r"^export ([\w<>? ]+?) (\w+)\(([^{]*?)\)\s*\{", re.M | re.S)
+EXPORT = re.compile(r"^export ([\w<>? ]+?) (\w+(?:<[^({]*>)?)\(([^{]*?)\)\s*\{", re.M | re.S)
 INPUT = re.compile(r"\b(Tainted|Bytes|ByteBuffer|ByteInt)\b")
 PLAIN = re.compile(r"(?<!Tainted )\b(int|bool|string)\b")
 

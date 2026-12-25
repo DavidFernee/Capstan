@@ -77,7 +77,7 @@ export opaque struct AldisCall {
 
 export enum AldisPlaceResult { Ok(AldisPlacedCall call, List<Tainted int> offer), Error(string reason) }
 export enum AldisRingResult { Ok(AldisRingingCall call), Error(string reason) }
-export enum AldisAcceptResult { Ok(AldisCall call, List<Tainted int> accept), Error(string reason) }
+export enum AldisCallAcceptResult { Ok(AldisCall call, List<Tainted int> accept), Error(string reason) }
 export enum AldisAnsweredResult { Ok(AldisCall call), Error(string reason) }
 export enum AldisMediaResult { Ok(Tainted bool video, List<Tainted int> media), Error(string reason) }
 
@@ -187,17 +187,17 @@ export AldisRingResult aldis_call_ring(SeachestModule m, AldisSession s, List<Ta
 
 // The user tapped Accept: the only way from a ringing call to a call. Send the Accept with
 // aldis_encrypt. If the Offer's keys turn out to be invalid the call ends.
-export AldisAcceptResult aldis_call_accept(AldisRingingCall call) {
-    if (call.state != CALL_RINGING) { return AldisAcceptResult.Error("P8: this call is not ringing"); }
+export AldisCallAcceptResult aldis_call_accept(AldisRingingCall call) {
+    if (call.state != CALL_RINGING) { return AldisCallAcceptResult.Error("P8: this call is not ringing"); }
     call.state = call_next(call.state, CALL_EV_USER_ACCEPT);
     AldisWork w = aldis_work(call.m, call.secrets);
-    AldisAcceptResult out = aldis_call_accept_with(w, call);
+    AldisCallAcceptResult out = aldis_call_accept_with(w, call);
     aldis_abandon(w, new List<AldisSecret>());
     call.state = call_next(call.state, CALL_EV_HANGUP);     // the ringing call is used up either way
     return out;
 }
 
-private AldisAcceptResult aldis_call_accept_with(AldisWork w, AldisRingingCall call) {
+private AldisCallAcceptResult aldis_call_accept_with(AldisWork w, AldisRingingCall call) {
     match (seachest_kem_key_generate(w.m, SEACHEST_ECDH_P384)) {
         case Ok(own, _a) {
             w.made_keys.push(own);
@@ -213,20 +213,20 @@ private AldisAcceptResult aldis_call_accept_with(AldisWork w, AldisRingingCall c
                             match (aldis_call_media_keys(w, dh, shared, call.export_key, call.offer, accept)) {
                                 case Ok(keys) {
                                     match (aldis_call_begin(w, call.id, keys[1], keys[0])) {
-                                        case Ok(begun) { return AldisAcceptResult.Ok(begun, accept); }
-                                        case Error(why) { return AldisAcceptResult.Error(why); }
+                                        case Ok(begun) { return AldisCallAcceptResult.Ok(begun, accept); }
+                                        case Error(why) { return AldisCallAcceptResult.Error(why); }
                                     }
                                 }
-                                case Error(why) { return AldisAcceptResult.Error(why); }
+                                case Error(why) { return AldisCallAcceptResult.Error(why); }
                             }
                         }
-                        case Error(why) { return AldisAcceptResult.Error("P8: ML-KEM encapsulation refused: " + why); }
+                        case Error(why) { return AldisCallAcceptResult.Error("P8: ML-KEM encapsulation refused: " + why); }
                     }
                 }
-                case Error(why) { return AldisAcceptResult.Error("P8: " + why); }
+                case Error(why) { return AldisCallAcceptResult.Error("P8: " + why); }
             }
         }
-        case Error(why) { return AldisAcceptResult.Error("P8: P-384 key generation refused: " + why); }
+        case Error(why) { return AldisCallAcceptResult.Error("P8: P-384 key generation refused: " + why); }
     }
 }
 

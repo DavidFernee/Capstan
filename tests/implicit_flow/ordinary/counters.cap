@@ -1,0 +1,32 @@
+// Counters in fields and lists that input does not count, and those it does while the loop still runs,
+// choose text as before (IMPLICIT-FLOW-V0.1 R4): each pass sees the same number whatever the input.
+struct Table { int row; List<int> widths; }
+struct Seen { int row; }
+
+void widen(Table t, int w) {
+    t.widths.push(w);
+    t.row = t.row + 1;
+}
+
+int main() {
+    Table t = new Table{row: 0, widths: new List<int>()};
+    for (int i = 0; i < 3; i += 1) { widen(t, i + 2); }
+    LogText out = "";
+    for (int i = 0; i < t.widths.len(); i += 1) {
+        if (i > 0) { out = out + "\n"; }
+        for (int k = 0; k < t.widths[i]; k += 1) { out = out + "="; }
+    }
+    println(out);
+    Tainted line = taint("a,b,c");
+    Seen seen = new Seen{row: 0};
+    LogText cells = "";
+    Bytes b = bytes_of_text(line);
+    for (int i = 0; i < 100; i += 1) {
+        if (i >= b.len()) { break; }
+        seen.row = seen.row + 1;
+        if (seen.row > 1) { cells = cells + "\n"; }
+        cells = cells + int_to_str(i);
+    }
+    println(cells);
+    return 0;
+}

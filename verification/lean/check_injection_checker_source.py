@@ -1,9 +1,12 @@
 #!/usr/bin/env python3
-"""Fail-closed pin for the Capstan injection-checker modelled source.
+"""Keeps the Lean model of the retired laundering analysis labelled as history.
 
-This is a source-identity/coverage precondition, not a semantic refinement proof.
-It prevents a checker edit from silently retaining a stale Lean model. A future
-AST bridge must replace this pin with a parser-backed translation validator.
+The model describes the checker's laundering analysis, which was deleted on 25 December 2026 and
+replaced by labelled types and check_choices() (docs/proposals/IMPLICIT-FLOW-V0.1.md, "As built").
+The analysis it describes is kept in the fixture. This check fails if the analysis comes back to
+compiler/checker.cap, which would need the model reviewed against it again, if the fixture or the
+model changes, or if the correspondence document stops saying that the model is retired. No Lean
+model of check_choices() exists yet.
 """
 from __future__ import annotations
 
@@ -18,6 +21,8 @@ VALUE_MODEL = ROOT / "verification" / "lean" / "CapstanVerification" / "Injectio
 PATH_MODEL = ROOT / "verification" / "lean" / "CapstanVerification" / "F1Provenance.lean"
 BASELINE = ROOT / "verification" / "lean" / "fixtures" / "injection_checker_laundering_source.cap"
 SOURCE_MARKER = "// ---- laundering analysis (CWE-20)"
+DOCUMENT = ROOT / "docs" / "assurance" / "INJECTION-CHECKER-CORRESPONDENCE.md"
+RETIRED = "**Status:** retired."
 
 REQUIRED_SOURCE_FRAGMENTS = (
     "bool derived(Flow f, Node e)",
@@ -30,10 +35,6 @@ REQUIRED_SOURCE_FRAGMENTS = (
     "void mark_key(Flow f, string key)",
     "f.path_count >= MAX_FLOW_PATHS",
     "bool needs_aggregate_summary(Node n, int binding_id)",
-    "at.binding_id = c.next_binding_id",
-    "e.binding_id = declaration.binding_id",
-    "kind == 1 && (e.k == N_CALL || e.k == N_METHOD)",
-    'if ((f == "hash" || f == "hash_verify") && dt.k == TY_TAINT)',
     'e.k == N_METHOD && e.s == "at"',
     'e.s == "int_to_str" || e.s == "to_text"',
     'e.k == N_BIN && e.s == "+" && ty_of(e).k == TY_STR',
@@ -105,22 +106,19 @@ def main() -> None:
     value_model = VALUE_MODEL.read_text(encoding="utf-8")
     path_model = PATH_MODEL.read_text(encoding="utf-8")
     baseline = BASELINE.read_text(encoding="utf-8")
-    if SOURCE_MARKER not in source:
-        fail("checker laundering-analysis section marker is missing")
-    section = source[source.index(SOURCE_MARKER):]
-    if section != baseline:
-        fail(
-            "compiler/checker.cap laundering-analysis section differs from "
-            "the reviewed source fixture; inspect transfer/sink/fixpoint changes "
-            "and update the model and fixture together"
-        )
-    missing_source = [fragment for fragment in REQUIRED_SOURCE_FRAGMENTS if fragment not in source]
+    if SOURCE_MARKER in source or "check_laundering(" in source:
+        fail("compiler/checker.cap has a laundering analysis again: review the Lean model against it, or remove it")
+    if not baseline.startswith(SOURCE_MARKER):
+        fail("the fixture no longer holds the analysis the model describes")
+    if RETIRED not in DOCUMENT.read_text(encoding="utf-8"):
+        fail("docs/assurance/INJECTION-CHECKER-CORRESPONDENCE.md no longer says that the model is retired")
+    missing_source = [fragment for fragment in REQUIRED_SOURCE_FRAGMENTS if fragment not in baseline]
     missing_model = [fragment for fragment in REQUIRED_MODEL_FRAGMENTS if fragment not in model]
     missing_sink_model = [fragment for fragment in REQUIRED_SINK_MODEL_FRAGMENTS if fragment not in sink_model]
     missing_value_model = [fragment for fragment in REQUIRED_VALUE_MODEL_FRAGMENTS if fragment not in value_model]
     missing_path_model = [fragment for fragment in REQUIRED_PATH_MODEL_FRAGMENTS if fragment not in path_model]
     if missing_source:
-        fail("expected checker transfer/sink/fixpoint fragment missing: " + repr(missing_source))
+        fail("expected transfer/sink/fixpoint fragment missing from the fixture: " + repr(missing_source))
     if missing_model:
         fail("expected Lean model declaration missing: " + repr(missing_model))
     if missing_path_model:
@@ -132,11 +130,10 @@ def main() -> None:
 
     print(
         "injection checker source bridge: PASS "
-        "(checker access-path section matches fixture; transfer, sink, value-provenance and F1 path-model declarations present)"
+        "(the analysis is gone from the checker; its text is in the fixture; transfer, sink, value-provenance and F1 path-model declarations present)"
     )
     print(
-        "LIMIT: source identity and declaration-presence checks only; "
-        "no AST translation or semantic refinement theorem is established."
+        "LIMIT: the model describes retired code; no theorem covers check_choices(), the analysis that replaced it."
     )
 
 
