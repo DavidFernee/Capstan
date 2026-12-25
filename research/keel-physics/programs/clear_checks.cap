@@ -15,9 +15,14 @@ World stirred(int many){World w=level(240);w.add(fixed_block(si(1,10),si(3,1),si
     for(int i=0;i<many;i+=1){s=rnd(s);int r=si(40+s%80,1000);Rigid b=odd(i,r);b.put(si((i%5)*36-72,100),si(5+i/25*4,10),si((i/5%5)*36-72,100));w.add(b);}
     return w;}
 void swing(World w,int k){int a=qn(k,40);int x=q_to_f(q_mul(q_sin(a),qn(8,10)));int z=q_to_f(q_mul(q_cos(q_mul(a,qn(17,10))),qn(8,10)));int y=si(35,100)+q_to_f(q_mul(q_sin(q_mul(a,qn(23,10))),qn(2,10)));int c=q_to_f(q_mul(q_cos(a),qn(3,10)));int d=q_to_f(q_mul(q_sin(a),qn(3,10)));w.carry_pill(5,x-c,y,z-d,x+c,y,z+d);}
+void spun_up(Tester t){
+    // Thin things set spinning far faster than can be counted are slowed, and do not stop the engine.
+    World v=world(240);Rigid pin_=solid_pill(si(1,100),si(2,1000),si(5,100));int pi=v.add(pin_);pin_.blow(0,0,si(5,100),si(100,1),0,0);pin_.blow(si(2,1000),0,0,0,si(100,1),0);v.run(240);int turns=f_abs(pin_.wx)+f_abs(pin_.wy)+f_abs(pin_.wz);t.that(turns<=si(1800,1)&&v.bodies[pi].vx>si(99,1),$"a needle struck at 100 m/s on its end and its side turns at {f_to(turns,1)} radians a second at most, and flies on");
+}
 int main(){
     List<Tainted> words_=args(1,8,16);if(words_.len()==1){int n=100;if(words_[0]=="long"){n=1500;}World w=stirred(12);w.load();for(int i=0;i<n;i+=1){swing(w,i);w.step();}return 0;}
     Tester t=new Tester{passed:0,failed:0};int may=2000;
+    spun_up(t);
     // A door swept through a ball in jumps longer than the ball is wide.
     World a=nowhere(60);Rigid ball=solid_ball(si(1,2),si(1,10));int _a=a.add(ball);Rigid door=fixed_block(si(2,100),si(1,1),si(1,1),-si(1,1),0,0);int di=a.add(door);Watch wa=watch();int ahead=1;
     for(int i=1;i<=20;i+=1){a.carry(di,-si(1,1)+si(3*i,10),0,0);wa.step(a);if(ball.x()<door.x()){ahead=0;}}t.that(ahead==1&&wa.most<=may,$"a door moved by hand 0.3 m a step drives a ball before it and never passes it; furthest in {wa.most} millionths of a m (allowed 2,000)");
