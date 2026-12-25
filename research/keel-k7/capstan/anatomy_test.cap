@@ -1,0 +1,71 @@
+// Measures bodies the way a survey does, for tests/test_anatomy.py: a tape round the skin, callipers across it, and a
+// rule along the bones. One line for each person_from(seed): w or m, then tenths of a millimetre in the order of
+// measured() below. The skin is that of people/anatomy, before any clothes go on; it stands upright, arms hanging.
+//   anatomy [first [how many]]
+struct Tape { List<int> a;List<int> b; }        // places on the skin, in the plane of the tape
+// The first place the skin is met, going out from inside. Never past `most`.
+int out_to(Body b,P3 o,P3 d,int most){
+    int at_=0;for(int i=0;i<60;i+=1){int e=outside(b,o.x+d.x*at_/16384,o.y+d.y*at_/16384,o.z+d.z*at_/16384);if(e>-6){return at_;}at_+=m_max(-e*6/10,6);if(at_>=most){return most;}}return at_;
+}
+// Once round, square to the bone. u is towards the back; v goes outward from the middle of the body, and a leg stops
+// short of the other leg. pulls: how hard each muscle works, for a girth that is taken flexed.
+Tape tape_round(Body b,P3 o,P3 u,P3 v,List<int> pulls,bool leg){
+    Tape t=new Tape{a:new List<int>(),b:new List<int>()};
+    for(int i=0;i<40;i+=1){int k=i*4096/40;int c=m_cos(k);int s=m_sin(k);P3 d=p3((u.x*s+v.x*c)/16384,(u.y*s+v.y*c)/16384,(u.z*s+v.z*c)/16384);int most=4000;if(leg&&d.z<0){most=m_min(o.z*16384/m_max(-d.z,1),4000);}
+        int r=out_to(b,o,d,most);
+        if(pulls.len()>0){int m=muscle_under(b,o.x+d.x*r/16384,o.y+d.y*r/16384,o.z+d.z*r/16384,40);r+=(m>>12)*10*pulls[(m>>4)&15]/1024;}
+        t.a.push(r*s/16384);t.b.push(r*c/16384);}
+    return t;
+}
+// A tape is pulled tight and spans the hollows: its length is what a string round the outermost places would be.
+int furthest(Tape t,int k){int s=m_sin(k);int c=m_cos(k);int best=-1000000;for(int i=0;i<t.a.len();i+=1){best=m_max(best,(t.a[i]*s+t.b[i]*c)/16384);}return best;}
+int girth(Tape t){int sum=0;for(int i=0;i<64;i+=1){sum+=furthest(t,i*64);}return sum*25736/4096/64;}
+int across(Tape t){return furthest(t,0)+furthest(t,2048);}
+int through_(Tape t){return furthest(t,1024)+furthest(t,3072);}
+Tape level(Body b,int y,int z){return tape_round(b,p3(60,y,z),p3(16384,0,0),p3(0,0,16384),new List<int>(),z>0);}
+// A place along the left arm or forearm, square to it. at_: thousandths of the way down.
+Tape on_arm(Body b,bool fore,int at_,List<int> pulls){
+    P3 a=p3(0,14300,1850);P3 c=p3(0,11700,2900);if(fore){a=c;c=p3(0,9200,3700);}P3 d=p_unit(p_sub(c,a));return tape_round(b,p_mix(a,c,at_,1000),p3(16384,0,0),p3(0,d.z,-d.y),pulls,false);
+}
+P3 carried(List<int> m,int bone,P3 p){int o=bone*12;return p3((m[o]*p.x+m[o+1]*p.y+m[o+2]*p.z)/16384+m[o+3]*10,(m[o+4]*p.x+m[o+5]*p.y+m[o+6]*p.z)/16384+m[o+7]*10,(m[o+8]*p.x+m[o+9]*p.y+m[o+10]*p.z)/16384+m[o+11]*10);}
+// From the back of the sole to the front, level. The walls of a boot and its welt are 28 mm of that.
+int shod(List<int> m){return carried(m,9,p3(760,120,1100)).x-carried(m,9,p3(-2060,180,1230)).x;}
+// What was laid between two heights, as the tape would find it.
+Tape level_band(Soup s,int lo,int hi){Tape t=new Tape{a:new List<int>(),b:new List<int>()};for(int i=0;i<s.t.len();i+=18){for(int c=0;c<3;c+=1){int o=i+3+c*5;if(s.t[o+1]>=lo&&s.t[o+1]<=hi){t.a.push(s.t[o]);t.b.push(s.t[o+2]);}}}return t;}
+string measured(Person k){
+    Build f=k.build;Body trunk=flesh(f,TRUNK);Body limb=flesh(f,LIMBS);List<int> idle=new List<int>();List<int> j=new List<int>(54,0);
+    // Bolt upright, feet together, arms hanging, heels on a floor that is the thickness of a boot's sole above ours.
+    int sole=24;Posture up=posture(p3(0,950,0),p3(0,1400,0),0,p3(0,900,225),p3(0,900,-225),p3(10,90,110),p3(10,90,-110)).fit(f,false);up.solve(j,0,f);List<int> m=bone_matrices(j,0);
+    string o=$"{carried(m,2,p3(0,17760,0)).y-sole*10}";                                                              // stature
+    P3 hip=joint_of(j,0,9);P3 knee=joint_of(j,0,10);P3 sho=joint_of(j,0,3);P3 elbow=joint_of(j,0,4);P3 wrist=joint_of(j,0,5);
+    o=o+$" {(hip.y-sole)*10} {(knee.y-sole)*10}";                                                                    // the trochanter is level with the joint; the middle of the kneecap with the knee
+    P3 a=p3(0,14300,1850*f.broad/100);a=p3(0,a.y+out_to(limb,a,p3(0,16384,0),1200),a.z);P3 tip=carried(m,1,a);tip=p3(sho.x*10,tip.y,sho.z*10);
+    o=o+$" {tip.y-sole*10} {m_len(p_sub(tip,p3(elbow.x*10,elbow.y*10,elbow.z*10)))} {m_len(p_sub(elbow,wrist))*10}";
+    o=o+$" {f.hand_long()} {f.hand_wide()} {shod(m)-280}";
+    int wide=0;P3 ua=p3(0,14300,1850);P3 ub=p3(0,11700,2900);P3 d=p_unit(p_sub(ub,ua));P3 out_=p3(0,d.z,-d.y);for(int i=60;i<=360;i+=30){P3 q=p_mix(ua,ub,i,1000);int r=out_to(limb,q,out_,1500);wide=m_max(wide,carried(m,3,p3(q.x,q.y+out_.y*r/16384,q.z+out_.z*r/16384)).z);}
+    o=o+$" {wide*2}";                                                                                                // across the shoulders
+    int hips=0;int seat=0;for(int y=8800;y<=9700;y+=150){Tape t=level(trunk,y,0);Tape l=level(limb,y,900);int go=950*(f.hips-100)/100+900;for(int i=0;i<l.a.len();i+=1){t.a.push(l.a[i]);t.b.push(l.b[i]+go);t.a.push(l.a[i]);t.b.push(-l.b[i]-go);}hips=m_max(hips,across(t));seat=m_max(seat,girth(t));}
+    Tape waist=level(trunk,10600,0);Tape chest=level(ribs_of(trunk),12800,0);
+    o=o+$" {hips} {girth(waist)} {across(waist)} {across(chest)} {through_(chest)} {seat}";
+    int thigh=0;for(int y=8000;y<=8600;y+=200){thigh=m_max(thigh,girth(level(limb,y,960)));}int calf=0;for(int y=3000;y<=4300;y+=260){calf=m_max(calf,girth(level(limb,y,1075)));}
+    o=o+$" {thigh} {calf} {girth(level(limb,5900,1030))}";
+    // The upper arm and the forearm are taken with the elbow bent, the fist closed and the muscle hard.
+    List<int> bent=new List<int>();for(int i=0;i<54;i+=1){bent.push(j[i]);}bent[15]=elbow.x-262;bent[16]=elbow.y;bent[17]=elbow.z;List<int> hard=muscles_of(bent,0,1024,0);
+    int upper=0;for(int i=550;i<=750;i+=50){upper=m_max(upper,girth(on_arm(limb,false,i,hard)));}int fore=0;for(int i=80;i<=360;i+=70){fore=m_max(fore,girth(on_arm(limb,true,i,hard)));}
+    // Callipers on the bare head: across it above the ears, and from between the brows to the back of it. Then how far round it is, where that is most.
+    int broad=0;int back=-10000;for(int y=16500;y<=17450;y+=50){for(int go=600;go<=2048;go+=32){P3 q=head_fine(k,y,go);broad=m_max(broad,q.z/2);back=m_max(back,q.x/4);}}
+    int round_=0;for(int y=16800;y<=17100;y+=100){Tape brow=new Tape{a:new List<int>(),b:new List<int>()};for(int go=-2048;go<2048;go+=64){P3 q=head_fine(k,y,go);brow.a.push(q.x/4);brow.b.push(q.z/4);}round_=m_max(round_,girth(brow));}
+    Soup n=soup();neck(n,k);return o+$" {upper} {fore} {girth(on_arm(limb,true,930,idle))} {broad} {back-head_fine(k,16720,0).x/4} {round_} {girth(level_band(n,15280,15320))}";
+}
+// How far apart the two halves of a limb are where they meet, at the worst, and the two sides of the trunk from each other.
+string seams(Build f){
+    Skin k=skin_of(f);int worst=0;int lop=0;for(int i=0;i<32;i+=1){int a=i*128;
+        for(int p=ON_ARM_L;p<=ON_SHIN_R;p+=2){worst=m_max(worst,m_len(p_sub(k.at(p,1000,a,0).p,k.at(p+1,0,a,0).p)));}
+        for(int y=9000;y<=15600;y+=600){P3 l=k.at(ON_TRUNK,y,a,0).p;P3 r=k.at(ON_TRUNK,y,(6144-a)%4096,0).p;if(f.bust==0){lop=m_max(lop,m_abs(l.x-r.x)+m_abs(l.y-r.y)+m_abs(l.z+r.z));}}}
+    return $"{worst} {lop}";
+}
+int main(){
+    List<Tainted> w=args(2,8,16);int first=0;int many=300;for(int i=0;i<w.len();i+=1){for(int k=0;k<4000;k+=1){if(w[i]==$"{k}"){if(i==0){first=k;}else{many=k;}}}}
+    for(int i=0;i<crew_size()&&first==0;i+=1){println($"crew{i} {measured(crew_member(i))}");println($"seam {seams(crew_build(i))}");}
+    for(int i=first;i<first+many;i+=1){Person p=person_from(i);string who="m";if(p.build.bust>0){who="w";}println(who+" "+measured(p));}return 0;
+}

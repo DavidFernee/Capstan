@@ -1,0 +1,66 @@
+// Keel library: ships/hull. The form of a hull: half-breadth tables, sheer, deck and rail, and any point on its surface.
+// Two topsail schooners lofted for K7 from the published envelopes (length,
+// beam, mast height) and reference photographs. Visual reconstructions: the
+// hull lines, spar lengths and sail areas are NOT surveyed or class-approved.
+export struct Hull {
+    int id;int half;int bow;int stern;int draft;int bulwark;
+    int rail_mid;int rail_bow;int rail_stern;
+    List<int> tab;      // half breadth in permille of half beam, 8 levels x 11 stations
+    List<int> stem;     // x of the stem at each level
+    List<int> post;     // x of the sternpost/transom at each level
+    int paint_top;int paint_wale;int paint_low;int paint_deck;int paint_inner;int spar;int tuck;
+}
+export void row(List<int> t,int a,int b,int c,int d,int e,int f,int g,int h,int i,int j,int k){
+    t.push(a);t.push(b);t.push(c);t.push(d);t.push(e);t.push(f);t.push(g);t.push(h);t.push(i);t.push(j);t.push(k);
+}
+export void eight(List<int> t,int a,int b,int c,int d,int e,int f,int g,int h){
+    t.push(a);t.push(b);t.push(c);t.push(d);t.push(e);t.push(f);t.push(g);t.push(h);
+}
+// Catmull-Rom, parameter f in 1/1024.
+export int spline(int a,int b,int c,int d,int f){
+    int cube=((3*b-a-3*c+d)*f/1024*f/1024)*f;
+    int square=((2*a-5*b+4*c-d)*f/1024)*f;
+    return (2*b*1024+(c-a)*f+square+cube)/2048;
+}
+export int tab_at(Hull h,int k,int i){return h.tab[m_clamp(k,0,7)*11+m_clamp(i,0,10)]*16;}
+export int half_breadth(Hull h,int level,int t){
+    // level: 0..7*1024, t: 0..10*1024
+    int k=m_clamp(level/1024,0,6);int fk=level-k*1024;int i=m_clamp(t/1024,0,9);int fi=t-i*1024;
+    List<int> r=new List<int>();
+    for(int a=-1;a<=2;a+=1){r.push(spline(tab_at(h,k+a,i-1),tab_at(h,k+a,i),tab_at(h,k+a,i+1),tab_at(h,k+a,i+2),fi));}
+    int b=m_max(spline(r[0],r[1],r[2],r[3],fk),0)*h.half/16000;
+    if(h.tuck==0||t<8400||level<=h.tuck-TUCK){return b;}
+    // The tuck: over the last of her length the planking rounds in under the transom, whose lower edge
+    // is a curve well above the water, and runs away beneath it to the sternpost.
+    int g=m_min((level-h.tuck+TUCK)*1024/TUCK,1024);int open=m_isqrt(1048576-g*g);int u=(t-8400)*1024/1840;u=u*u/1024*(1536+u)/2560;
+    return m_max(b-b*u/1024*(1024-open)/1024,40);
+}
+export const int TUCK=700;                      // how far, in levels of 1024, the lower corners of the transom take to round
+export int rail_y(Hull h,int t){
+    int q=t-5400;
+    if(q<0){return h.rail_mid+(h.rail_bow-h.rail_mid)*(q*q/5400)/5400;}
+    return h.rail_mid+(h.rail_stern-h.rail_mid)*(q*q/4840)/4840;
+}
+export int level_y(Hull h,int k,int t){
+    int r=rail_y(h,t);int d=r-h.bulwark;
+    if(k<=0){return r;}if(k==1){return d;}
+    if(k==2){return d-m_min(380,d/3);}
+    if(k==3){return (d-m_min(380,d/3))*45/100;}
+    if(k==4){return 0;}if(k==5){return -h.draft*35/100;}if(k==6){return -h.draft*72/100;}
+    return -h.draft;
+}
+export int curve8(List<int> c,int level){
+    int k=m_clamp(level/1024,0,6);
+    return spline(c[m_max(k-1,0)],c[k],c[k+1],c[m_min(k+2,7)],level-k*1024);
+}
+export P3 hull_at(Hull h,int level,int t,int side,int inset){
+    int k=m_clamp(level/1024,0,6);
+    int y=spline(level_y(h,m_max(k-1,0),t),level_y(h,k,t),level_y(h,k+1,t),level_y(h,m_min(k+2,7),t),level-k*1024);
+    int a=curve8(h.stem,level);int b=curve8(h.post,level);
+    int x=a+(b-a)*t/10240;
+    int z=half_breadth(h,level,t)-inset;if(z<0){z=0;}
+    return p3(x,y,side*z);
+}
+export int t_of_x(Hull h,int x){return m_clamp((x-h.stem[0])*10240/(h.post[0]-h.stem[0]),0,10240);}
+export P3 rail_at(Hull h,int x,int side,int out){P3 p=hull_at(h,0,t_of_x(h,x),side,-out);p.x=x;return p;}
+export int deck_y(Hull h,int x){return level_y(h,1,t_of_x(h,x));}

@@ -1,0 +1,130 @@
+// Keel library: people/feeling. What a person feels, how their surroundings move it, and what of it reaches the face.
+//
+//   Feeling f=feeling(seed);                       somebody's temperament, at rest
+//   f.does(HAUL);f.live(around,10);                a tenth of a second at that task, in those surroundings
+//   f.meets(SURPRISE,800);                         something happens: a passing reaction, over in a second or a few
+//   List<int> pulls=f.face(HAUL,t,sun);            the muscles of people/expression at that moment
+//
+// Two slow tides lie under it all. Spirits, -1000 to 1000, follow the surroundings over about a minute; energy, 0 to 1000,
+// over about twenty seconds. Better spirits make a smile likelier and broader and a frown rarer, and the other way about.
+// On the tides ride moods, which come and go every few seconds, and on those the reactions. People differ in the spirits
+// they rest at, in how much of a feeling they let show, and in how soon they settle; what is held back may still escape as
+// a micro-expression, a tenth or two of a second long.
+//
+// Everything follows from the seed, what has happened and the time: the same life gives the same face in every build. A
+// Feeling is made once and changed in place. live() and meets() keep nothing they allocate, so it can be stepped inside a
+// program that clears its memory after every tick, as the voyage in a browser does.
+//
+// Surroundings, each 0 to 1000. Four of them have a middle that means nothing much: sunshine, wind, company and well.
+export struct Surroundings {
+    int sunshine;int wind;int roll;int spray;int rain;int cold;   // weather, and how far the deck leans and moves
+    int work;int noise;int danger;int company;int beauty;int well;   // danger: a big ship close by. beauty: dolphins, an albatross. well: the sails drawing, the berth made
+}
+export Surroundings ordinary(){return new Surroundings{sunshine:500,wind:300,roll:0,spray:0,rain:0,cold:0,work:100,noise:0,danger:0,company:500,beauty:0,well:500};}
+// A reaction under way. since: when it began, on this person's clock; it may be a moment ahead. becomes: what it turns into.
+export struct Reaction { int feels;int strength;int since;int becomes; }
+export opaque struct Feeling {
+    int seed;int clock;int task;                       // hundredths of a second lived, and what they are at
+    int spirits;int energy;                            // in thousandths of a point, so that a slow drift is not lost
+    int rests;int shows;int settles;                   // temperament: spirits at rest; how much is shown, of 1024; how slowly they settle, of 1000
+    int danger;int beauty;                             // what was about them when they were last looked in on
+    int turn_;int mood;int strength;                   // the mood of this turn, chosen as the turn began
+    List<Reaction> passing;
+    int in_spirits(){return self.spirits/1000;}
+    int vigour(){return self.energy/1000;}
+    int now(){return self.clock;}
+    // One mood lasts a turn, five to eleven seconds: some people's faces change oftener than others'.
+    int turn_length(){return 560+dice(self.seed,72)/2;}
+    void does(int kind){self.task=kind;}
+    void live(Surroundings s,int hundredths){
+        int h=m_max(hundredths,0);self.clock+=h;self.danger=s.danger;self.beauty=s.beauty;
+        int minute=6000*self.settles/1000;int by=m_min(h,minute);self.spirits+=(self.warranted(s)*1000-self.spirits)*by/minute;
+        by=m_min(h,2000);self.energy+=(m_clamp(860-s.work*62/100-s.cold*18/100-s.roll*10/100+s.beauty*10/100+s.danger*15/100,40,1000)*1000-self.energy)*by/2000;
+        int n=self.clock/self.turn_length();if(n!=self.turn_){self.turn_=n;self.mood=self.inclined(n);
+            int to=self.in_spirits()*side_of(self.mood);self.strength=m_clamp(660+to*42/100+dice(self.seed+29,n)*120/1023,260,1100);}
+    }
+    // The spirits that these surroundings would bring this person to, if they lasted.
+    int warranted(Surroundings s){
+        int stomach=dice(self.seed,81)*300/1023+150;int sociable=dice(self.seed,82)*280/1023-40;                       // how much roll is a pleasure; how much company is
+        int p=self.rests+(s.sunshine-500)*26/100+60-m_abs(s.wind-420)*20/100+(s.company-500)*sociable/1000+s.beauty*46/100+(s.well-500)*70/100;
+        p+=m_min(s.roll,stomach)*20/100-m_max(s.roll-stomach,0)*55/100-s.spray*14/100-s.rain*30/100-s.cold*34/100-s.work*8/100-s.noise*14/100-s.danger*62/100;
+        return m_clamp(p+m_min(self.vigour()-450,0)*30/100,-1000,1000);
+    }
+    // How likely a mood is just now, against the others.
+    int leaning(int mood){
+        int p=self.in_spirits();int up=m_max(p,0);int down=m_max(-p,0);int tired=m_max(500-self.vigour(),0);
+        bool careful=self.task==FAST||self.task==TEND||self.task==REEF||self.task==BOLLARD||self.task==HELM||self.task==LOOKOUT;bool hard=self.task==HAUL||self.task==HEAVE;
+        int k=0;
+        if(mood==CALM){k=330;if(hard){k=1100;}}if(mood==THINKING){k=110;if(careful){k=460;}}if(mood==DOUBTING){k=45;if(careful){k=90;}}if(mood==SURPRISED){k=10;}
+        if(mood==PLEASED){k=m_max(120+p*40/100,8);}if(mood==LAUGHING){k=m_max(p-80,0)*20/100;}if(mood==HAPPINESS){k=m_max(p-250,0)*22/100;}if(mood==WRY){k=m_max(60+p*8/100,10);}
+        if(mood==WORRIED){k=m_max(30-p*12/100,3)+self.danger*60/100;}if(mood==WEARY){k=30+down*12/100+tired*50/100;}if(mood==SADNESS){k=m_max(down-180,0)*36/100;}
+        if(mood==ANGER){k=m_max(down-260,0)*(60+dice(self.seed,83)*180/1023)/1000;}if(mood==DISGUST){k=down*4/100;}if(mood==CONTEMPT){k=4+down*4/100;}if(mood==FEAR){k=m_max(self.danger-550,0)*50/100;}
+        if(hard&&mood!=CALM&&mood!=WEARY){k=k/4;}if((self.task==RING||self.task==SIGNAL)&&mood==PLEASED){k+=300+up/4;}
+        return k;
+    }
+    int inclined(int n){
+        int all=0;for(int m=CALM;m<=SADNESS;m+=1){all+=self.leaning(m);}int c=dice(self.seed+17,n)*all/1024;
+        for(int m=CALM;m<=SADNESS;m+=1){c-=self.leaning(m);if(c<0){return m;}}return CALM;
+    }
+    // Something happens, of a strength from 0 to 1000. Surprise turns into fear where there is danger, and into happiness where
+    // there is something beautiful or the spirits are good; otherwise it only fades.
+    void meets(int emotion,int strength){
+        int then=CALM;if(emotion==SURPRISE){if(self.danger>450){then=FEAR;}else if(self.beauty>250||self.in_spirits()>250){then=HAPPINESS;}}self.starts(emotion,strength,then,0);
+    }
+    // The same, when the cause is known: what it turns into, or CALM, and how many hundredths before this person notices.
+    void starts(int emotion,int strength,int becomes,int after){
+        // The newest takes the place of whichever is over, or is weakest.
+        int at_=0;int least=1000000;for(int i=0;i<self.passing.len();i+=1){Reaction r=self.passing[i];int left=r.strength;if(self.clock-r.since>lasts(r.feels)+lasts(r.becomes)){left=-1;}if(left<least){least=left;at_=i;}}
+        Reaction r=self.passing[at_];r.feels=emotion;r.becomes=becomes;r.since=self.clock+m_max(after,0);
+        r.strength=m_clamp(strength*(1000+self.in_spirits()*side_of(emotion)*30/100)/1000,0,1024);
+    }
+    // One reaction on one muscle. Most of it is what this person lets show; the rest gets out for an instant before it is put away.
+    int reacting(Reaction r,int muscle,int t){
+        int u=t-r.since;if(u<0||r.strength==0){return 0;}int v=self.one(r.feels,r.strength,muscle,u);
+        if(r.becomes!=CALM){v+=self.one(r.becomes,r.strength*8/10,muscle,u-lasts(r.feels)*4/10);}return v;
+    }
+    int one(int emotion,int strength,int muscle,int u){
+        int p=pull_of(emotion,muscle);if(p==0||u<0){return 0;}int rise=rises(emotion);int late=dice(self.seed+muscle*3,emotion)*rise/3069;
+        int shown=formed(u,late,rise,stays(emotion),fades(emotion))*self.shows/1024;int hidden=m_max(1024-self.shows,0)*7/10;int out_=formed(u,0,4,9,8)*hidden/1024;
+        return p*m_max(shown,out_)/1024*strength/1024;
+    }
+    // How taken up the face is with whatever has just happened: a mood gives way to it.
+    int taken(int t){int most=0;for(int i=0;i<self.passing.len();i+=1){Reaction r=self.passing[i];if(r.strength==0){continue;}int u=t-r.since;int k=formed(u,0,rises(r.feels),stays(r.feels),fades(r.feels));if(r.becomes!=CALM){int w=u-lasts(r.feels)*4/10;k=m_max(k,formed(w,0,rises(r.becomes),stays(r.becomes),fades(r.becomes)));}most=m_max(most,k*r.strength/1024);}return m_clamp(most,0,1024);}
+    // This turn's mood coming and going on one muscle, all gone before the next begins.
+    int in_mood(int muscle,int t){
+        int p=pull_of(self.mood,muscle);if(p==0){return 0;}int long_=self.turn_length();int u=t-self.turn_*long_;int n=self.turn_;int who=self.seed;
+        int late=dice(who+muscle*3,n)*16/1023;int rise=34+dice(who+5,n)*70/1023;int fall=70+dice(who+6,n)*150/1023;if(self.mood==SURPRISED){rise=11;fall=60;late=late/4;}
+        int stay=m_min(long_*(28+dice(who+7,n)*34/1023)/100,long_-late-rise-fall);if(self.mood==SURPRISED){stay=m_min(stay,90);}return p*formed(u,late,rise,stay,fall)/1024*self.strength/1024;
+    }
+    // A feeling that gets out unasked: a flash of another mood, over in a tenth or two of a second, and faint. Low spirits let out
+    // fear, sadness, disgust and contempt; good ones, happiness and surprise.
+    int flash(int muscle,int t){
+        int who=self.seed;int every=640+dice(who,76);int n=t/every;int u=t%every-dice(who+23,n)*every/2048;int last=9+dice(who+24,n)*13/1023;if(u<0||u>last+8){return 0;}
+        int mood=1+dice(who+25,n)*14/1024;if(dice(who+27,n)*1000/1023<m_abs(self.in_spirits())){int d=dice(who+25,n);if(self.spirits>0){mood=HAPPINESS;if(d<300){mood=SURPRISE;}}else{mood=ANGER+d*5/1024;}}
+        return pull_of(mood,muscle)*formed(u,0,4,last-4,8)/1024*(300+dice(who+26,n)*280/1023)/1024;
+    }
+    // The whole face, FACE_MUSCLES pulls of 1024ths. kind: the task, as in people/motion. t: hundredths of a second on this
+    // person's clock, now or a little after it. sun: how squarely the face meets the sun, 0 to 1024.
+    List<int> face(int kind,int t,int sun){
+        List<int> f=new List<int>(FACE_MUSCLES,0);int own=dice(self.seed,71)-512;int busy=self.taken(t);int p=self.in_spirits();
+        for(int m=0;m<FACE_MUSCLES;m+=1){
+            int v=(self.in_mood(m,t)+self.flash(m,t))*(1024-busy)/1024*(self.shows+200)/1224;for(int i=0;i<self.passing.len();i+=1){v+=self.reacting(self.passing[i],m,t);}
+            if(m==0){v=v*(1024+own/4)/1024;}if(m==1){v=v*(1024-own/4)/1024;}draw_up(f,m,v);}                    // nobody shows both sides alike
+        // The set it has at rest: its own, and what the tides make of it.
+        int calm=1024-busy;draw_up(f,SMILE,own/9+p*110/1000*calm/1024);draw_up(f,SMILE+1,-own/11+p*110/1000*calm/1024);
+        int down=m_max(-p,0);draw_up(f,GRIEF,down*220/1000*calm/1024);draw_up(f,KNIT,down*110/1000*calm/1024);draw_up(f,WIDEN,-m_max(420-self.vigour(),0)*45/100*calm/1024);
+        face_at_work(f,kind,t,self.seed,sun);return f;
+    }
+}
+// Hundredths of a second for each feeling to form, to stay and to fade. Surprise is the quickest to come and to go.
+int rises(int e){if(e==SURPRISE){return 11;}if(e==FEAR){return 22;}if(e==DISGUST){return 26;}if(e==ANGER){return 48;}if(e==CONTEMPT){return 40;}if(e==SADNESS){return 150;}return 42;}
+int stays(int e){if(e==SURPRISE){return 45;}if(e==FEAR){return 170;}if(e==DISGUST){return 110;}if(e==ANGER){return 240;}if(e==CONTEMPT){return 150;}if(e==SADNESS){return 480;}return 260;}
+int fades(int e){if(e==SURPRISE){return 60;}if(e==FEAR){return 240;}if(e==DISGUST){return 140;}if(e==ANGER){return 380;}if(e==CONTEMPT){return 120;}if(e==SADNESS){return 640;}return 280;}
+export int lasts(int e){if(e==CALM){return 0;}return rises(e)+stays(e)+fades(e);}
+export Feeling feeling(int seed){
+    List<Reaction> l=new List<Reaction>();for(int i=0;i<3;i+=1){l.push(new Reaction{feels:CALM,strength:0,since:0,becomes:CALM});}
+    int rests=dice(seed,75)*420/1023-90;Feeling f=new Feeling{seed:seed,clock:0,task:STAND,spirits:rests*1000,energy:700000,rests:rests,shows:470+dice(seed,77)*550/1023,settles:700+dice(seed,78)*600/1023,danger:0,beauty:0,turn_:-1,mood:CALM,strength:0,passing:l};
+    f.live(ordinary(),0);return f;
+}
+// The face of somebody at a task on an ordinary day, t hundredths of a second into it, for a picture of one moment.
+export List<int> face_of_task(int kind,int t,int who,int sun){Feeling f=feeling(who);f.does(kind);f.live(ordinary(),t);return f.face(kind,t,sun);}

@@ -1,0 +1,11 @@
+// Keel library: people/random_person. A person made up on the spot.
+// Capstan has no rand(), on purpose: numbers that only look random have caused too many holes. The seed comes from the
+// operating system through Seachest, Capstan's cryptographic module, and any program that calls this carries it.
+export int random_seed(){
+    SeachestModule m=seachest_open();int seed=0;match(seachest_random(m,4)){
+        case Ok(b,_a){for(int i=0;i<4;i+=1){seed=(seed*256+b[i])&1073741823;}}
+        case Error(_why){seed=-1;}   // the system could give none: random_person() is then always the same one
+    }
+    seachest_zeroise(m);return seed;
+}
+export Person random_person(){return person_from(random_seed());}

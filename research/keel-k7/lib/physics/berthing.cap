@@ -1,0 +1,33 @@
+// Keel library: physics/berthing. Enterprize brought alongside by her engine, her lines and her fenders.
+//   Berthing b=berthing(along,out,turn);  b.tick(t) once each tenth of a second after the forward spring is fast.
+export struct Berthing {
+    Raft ship;List<Fender> fenders;List<Warp> lines;int load;int most;   // load: newtons in the forward spring
+    void tick(int t){
+        for(int k=0;k<5;k+=1){
+            // Slow ahead against the spring with the helm over: the wash throws the stern in, and dies away.
+            int thrust=0;if(t>=20&&t<480){thrust=1500*m_min(t-20,60)/60;if(t>150){thrust=1500-m_min(t-150,150)*6;}if(t>430){thrust=thrust*(480-t)/50;}}
+            int turned=self.ship.turn_();int c=t_cos(turned);int s=t_sin(turned);int side=thrust*40/100;self.ship.push(-7600,0,(thrust*c-side*s)/1000,(thrust*s+side*c)/1000);
+            for(int i=0;i<self.fenders.len();i+=1){self.fenders[i].press(self.ship);}
+            // The forward spring is fast from the start. As the others go ashore hands heave on them, harder on
+            // whichever takes her to her place, and make fast when she lies quiet.
+            int off=(self.ship.a+self.ship.va*7)/1000;int astern=m_clamp(500+off*3,150,1500);int ahead=m_clamp(300-off*3,60,1500);int turned_=self.ship.yaw/1000;
+            self.load=self.lines[1].haul(self.ship,40);if(t>=230){int _a=self.lines[3].haul(self.ship,astern);}if(t>=460){int _b=self.lines[0].haul(self.ship,ahead);}if(t>=600){int _d=self.lines[2].haul(self.ship,m_clamp(250+turned_*14,120,900));}
+            if(t==840&&k==0){for(int i=0;i<4;i+=1){self.lines[i].make_fast(self.ship);}}
+            self.ship.step();
+        }
+        self.most=m_max(self.most,self.load);
+    }
+}
+export Berthing berthing(int along,int out_,int turned){
+    Hull h=hull_enterprize();Raft s=raft(buoyancy(h,1025,500).mass,16500);s.a=along*1000;s.o=out_*1000;s.yaw=turned*1000;List<Fender> f=new List<Fender>();List<Warp> l=new List<Warp>();
+    // Fenders as they hang along the starboard side; the quay is 3,150 mm from her middle when she lies to them.
+    for(int i=0;i<6;i+=1){int x=board_x(i/3)+(i%3-1)*FENDER_GAP;int z=m_abs(rail_at(h,x,-1,0).z);f.push(new Fender{f:-x,r:z,give:120,face:m_abs(rail_at(h,0,-1,0).z)});}
+    for(int i=0;i<4;i+=1){int x=mooring_x(i);int z=m_abs(rail_at(h,x,-1,130).z);int to=17000;if(i==1||i==2){to=-500;}if(i==3){to=-16000;}
+        int dx=to+x;int dy=3900-z;l.push(new Warp{f:-x,r:z,along:to,out_:3900,line:new Hawser{length:m_isqrt(dx*dx+dy*dy)+20,give:60,grams:750},last:0,fast:i==1});}
+    return new Berthing{ship:s,fenders:f,lines:l,load:0,most:0};
+}
+// The same ship brought to another berth in the same way, from one that has not begun: her weight and the hang of her fenders need not be worked out again.
+export Berthing once_more(Berthing y){
+    Raft r=y.ship;List<Warp> l=new List<Warp>();for(int i=0;i<y.lines.len();i+=1){Warp w=y.lines[i];l.push(new Warp{f:w.f,r:w.r,along:w.along,out_:w.out_,line:new Hawser{length:w.line.length,give:w.line.give,grams:w.line.grams},last:0,fast:i==1});}
+    return new Berthing{ship:new Raft{a:r.a,o:r.o,yaw:r.yaw,va:0,vo:0,vy:0,mass:r.mass,spin:r.spin,fa:0,fo:0,torque:0},fenders:y.fenders,lines:l,load:0,most:0};
+}

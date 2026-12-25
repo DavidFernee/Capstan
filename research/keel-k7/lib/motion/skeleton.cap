@@ -1,0 +1,46 @@
+// Keel library: motion/skeleton. Bones for anything that moves, each hung from one before it. A bone is where it turns
+// and what it hangs from; a pose is how far each has turned. What comes out carries the skin: twelve numbers a bone and
+// how hard each muscle pulls, the same for a person, a dolphin or a bird.
+//   Skeleton s=skeleton();int trunk=s.bone(-1,0,0,0);int neck=s.bone(trunk,-300,22,0);
+//   Pose p=pose_of(s);p.turn(neck,0,900,0);p.pull(1,512);List<int> out=p.matrices();
+// A bone can only hang from one made before it, so no skeleton can go round in a ring or hang from nothing.
+export const int MOST_BONES=13;export const int MOST_MUSCLES=16;
+export const int POSE_SIZE=211;                  // 13 bones of twelve numbers, sixteen muscles, thirteen of the face, then two hands of twelve and how far each has closed
+export opaque struct Skeleton {
+    List<P3> pivot;List<int> parent;
+    int bone(int from,int x,int y,int z){if(self.pivot.len()>=MOST_BONES){return MOST_BONES-1;}self.pivot.push(p3(x,y,z));self.parent.push(m_clamp(from,-1,self.pivot.len()-2));return self.pivot.len()-1;}
+}
+export Skeleton skeleton(){return new Skeleton{pivot:new List<P3>(),parent:new List<int>()};}
+export opaque struct Pose {
+    Skeleton of;List<int> angle;List<int> flex;int rise;
+    // yaw to the left, pitch lifts what lies behind (+X), roll lowers what lies to the left (+Z): 65536ths of a turn.
+    void turn(int bone,int yaw,int pitch,int roll){if(bone<0||bone>=self.of.pivot.len()){return;}self.angle[bone*3]=yaw;self.angle[bone*3+1]=pitch;self.angle[bone*3+2]=roll;}
+    void pull(int muscle,int how){if(muscle>0&&muscle<MOST_MUSCLES){self.flex[muscle]=m_clamp(how,-1024,1024);}}
+    void lift(int mm){self.rise=mm;}
+    List<int> matrices(){
+        List<Turned> at_=new List<Turned>();List<int> m=new List<int>();
+        for(int i=0;i<self.of.pivot.len();i+=1){P3 v=self.of.pivot[i];Turned r=turned_by(self.angle[i*3],self.angle[i*3+1],self.angle[i*3+2]);int up=self.of.parent[i];
+            if(up<0){r.o=p3(v.x,v.y+self.rise,v.z);}else{Turned a=at_[up];P3 w=self.of.pivot[up];r=new Turned{x:turn_(a,r.x),y:turn_(a,r.y),z:turn_(a,r.z),o:p_add(turn_(a,p3((v.x-w.x)*16,(v.y-w.y)*16,(v.z-w.z)*16)),0,0,0)};r.o=p3(a.o.x+r.o.x/16,a.o.y+r.o.y/16,a.o.z+r.o.z/16);}
+            at_.push(r);}
+        for(int i=0;i<MOST_BONES;i+=1){Turned r=turned_by(0,0,0);P3 v=p3(0,0,0);if(i<at_.len()){r=at_[i];v=self.of.pivot[i];}
+            m.push(r.x.x);m.push(r.y.x);m.push(r.z.x);m.push(r.o.x-(r.x.x*v.x+r.y.x*v.y+r.z.x*v.z)/16384);m.push(r.x.y);m.push(r.y.y);m.push(r.z.y);m.push(r.o.y-(r.x.y*v.x+r.y.y*v.y+r.z.y*v.z)/16384);
+            m.push(r.x.z);m.push(r.y.z);m.push(r.z.z);m.push(r.o.z-(r.x.z*v.x+r.y.z*v.y+r.z.z*v.z)/16384);}
+        for(int i=0;i<MOST_MUSCLES;i+=1){m.push(self.flex[i]);}for(int i=0;i<13+26;i+=1){m.push(0);}return m;
+    }
+}
+export Pose pose_of(Skeleton s){return new Pose{of:s,angle:new List<int>(MOST_BONES*3,0),flex:new List<int>(MOST_MUSCLES,0),rise:0};}
+struct Turned { P3 x;P3 y;P3 z;P3 o; }
+P3 turn_(Turned a,P3 d){return p3((a.x.x*d.x+a.y.x*d.y+a.z.x*d.z)/16384,(a.x.y*d.x+a.y.y*d.y+a.z.y*d.z)/16384,(a.x.z*d.x+a.y.z*d.y+a.z.z*d.z)/16384);}
+Turned turned_by(int yaw,int pitch,int roll){
+    int cy=cos_fine(yaw);int sy=sin_fine(yaw);int cp=cos_fine(pitch);int sp=sin_fine(pitch);int cr=cos_fine(roll);int sr=sin_fine(roll);
+    Turned a=new Turned{x:p3(cy,0,-sy),y:p3(0,16384,0),z:p3(sy,0,cy),o:p3(0,0,0)};P3 x=turn_(a,p3(cp,sp,0));P3 y=turn_(a,p3(-sp,cp,0));P3 z=a.z;
+    return new Turned{x:x,y:p3((y.x*cr+z.x*sr)/16384,(y.y*cr+z.y*sr)/16384,(y.z*cr+z.z*sr)/16384),z:p3((z.x*cr-y.x*sr)/16384,(z.y*cr-y.y*sr)/16384,(z.z*cr-y.z*sr)/16384),o:p3(0,0,0)};
+}
+// Sine and cosine of 65536ths of a turn, in 16384ths, smooth between the table's steps.
+export int sin_fine(int a){int k=a&65535;int i=k>>4;return m_sin(i)+(m_sin((i+1)&4095)-m_sin(i))*(k&15)/16;}
+export int cos_fine(int a){return sin_fine(a+16384);}
+export int degrees(int tenths){return tenths*65536/3600;}
+// ---- how a skin is hung on its bones ----
+// One number for a corner of the skin: two bones, and a muscle under it with the most it can swell there, 0 to 15 mm.
+export int bones_of(int a,int b){return m_clamp(a,0,12)+256*m_clamp(b,0,12);}
+export int over_muscle(int muscle,int swell){return m_clamp(muscle,0,15)*16+m_clamp(swell,0,15)*4096;}

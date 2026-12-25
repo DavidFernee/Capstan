@@ -1,0 +1,76 @@
+// Keel library: people/bare. The body itself, for whatever is worn over it.
+//
+// Clothes that hang loose can be draped straight on people/anatomy. A dress with thin straps cannot: it needs to know where
+// the skin is, so that a strap crosses a collarbone and a hem lies on a thigh. This answers that for any Build.
+//
+//   Skin body=skin_of(p.build);
+//   Place a=body.at(ON_TRUNK,13900,3072,15);     a place on the chest at that height, straight in front, 1.5 mm off the skin
+//   Place c=body.at(ON_ARM_L,300,0,0);           three tenths of the way down the left upper arm, on the outside
+//   a.p is where it is in the rest pose; a.bones and a.weight carry it, as bound() takes them.
+//
+// Bearings are 4096ths of a turn: 0 outward (to the left, on the trunk), 1024 behind, 2048 inward, 3072 in front.
+// Down the trunk and the neck a place is a height, 8600 to 15900; down a limb it is thousandths from one joint to the next.
+// All in tenths of a millimetre.
+export const int ON_TRUNK=0;export const int ON_ARM_L=1;export const int ON_FOREARM_L=2;export const int ON_THIGH_L=3;export const int ON_SHIN_L=4;export const int ON_ARM_R=5;export const int ON_FOREARM_R=6;export const int ON_THIGH_R=7;export const int ON_SHIN_R=8;
+export struct Place { P3 p;int bones;int weight; }   // weight: of the second bone, 65535ths
+export opaque struct Skin {
+    Body trunk;Body ribs;Body limbs;Build build;                                  // ribs: the trunk without the caps of the shoulders
+    Place at(int part,int along,int bearing,int loose){
+        int c=m_cos(bearing);int d=m_sin(bearing);
+        if(part==ON_TRUNK){int y=m_clamp(along,8600,16280);int x=spine_x(y);int e=skin_along(self.trunk,x,y,0,d,0,c,3600)+loose;
+            if(y<13900&&y>12300){int in_=skin_along(self.ribs,x,y,0,d,0,c,3600)+loose;e=blend_n(in_,e,m_clamp((y-13300)*1024/600,0,1024));}if(y>13300&&y<14700){e-=m_clamp(e*m_abs(c)/16384-1650,0,350)/12;}P3 p=p3(x+e*d/16384,y,e*c/16384);int w=trunk_weight(y);int bones=256;if(y>=12700){bones=257;w=0;}if(y>14400){bones=513;w=m_clamp((y-14400)*65535/1320,0,65535);}
+            int k=with_arm(p);if(k>0){bones=1+3*256;if(p.z<0){bones=1+5*256;}w=k;}
+            return new Place{p:p,bones:self.muscle(self.trunk,bones,p,loose),weight:w};}
+        int side=1;int q=part;if(part>4){side=-1;q=part-4;}int u=m_clamp(along,0,1000);
+        P3 a=p3(0,14300,1850*side);P3 b=p3(0,11700,2900*side);if(q==2){a=b;b=p3(0,9200,3700*side);}if(q==3){a=p3(60,9300,950*side);b=p3(0,5100,1050*side);}if(q==4){a=p3(0,5100,1050*side);b=p3(100,900,1100*side);}
+        P3 o=p_mix(a,b,u,1000);P3 v=p_unit(p_sub(b,a));
+        // At an elbow or a knee the two parts meet in one ring, square to neither; the arm begins inside the shoulder, upright.
+        P3 mid=p_unit(p3(0,-15341,side*5754));if(q>=3){mid=p3(0,-16384,side*300);}
+        if((q==1||q==3)&&u>700){v=p_unit(p_mix(v,mid,ease_n((u-700)*1024/300),1024));}if((q==2||q==4)&&u<300){v=p_unit(p_mix(mid,v,ease_n(u*1024/300),1024));}
+        if(q==1&&u<260){int k=ease_n(u*1024/260);v=p_unit(p_mix(p3(0,0,16384*side),v,k,1024));o=p_mix(p3(50,14040,1330*side),o,k,1024);}
+        P3 out_=p_unit(p3(0,v.z*side,-v.y*side));int cy=out_.y*c/16384;int cz=out_.z*c/16384;int reach=950;if(q>=3){reach=2200;if(cz*side<0){reach=m_min(o.z*side*16384/m_max(-cz*side,1),2200);}}
+        int e=skin_along(self.limbs,o.x,o.y,o.z,d,cy,cz,reach)+loose;if(q==1&&u<170){e-=(170-u)/7;}   // it goes in under the skin of the chest
+       P3 p=p3(o.x+e*d/16384,o.y+e*cy/16384,o.z+e*cz/16384);
+        // Each joint bends over the length of a hand: half of the bend on either side of it.
+        int one=3;int up=1;int next=4;if(q==2){one=4;up=3;next=4;}if(q==3){one=7;up=0;next=8;}if(q==4){one=8;up=7;next=8;}if(side<0){if(q<=2){one+=2;next+=2;if(q==2){up+=2;}}else{one+=3;next+=3;if(q==4){up+=3;}}}
+        int near=190;int bones_=one*257;int w=0;
+        if(u<near){bones_=up+one*256;w=32768+ease_n(u*1024/near)*32767/1024;if(q==3){w=ease_n(u*1024/near)*65535/1024;}}else if(u>1000-190&&next!=one){bones_=one+next*256;w=ease_n((u-810)*1024/190)*32767/1024;}
+        if(q==1&&u<340){int k=with_arm(p);bones_=1+one*256;w=k+(65535-k)*ease_n((u-140)*1024/200)/1024;}      // the same rule as for the trunk, giving way to the arm alone
+        if(q>=3){p.z=p.z+side*self.build.bow*10*knee_out(p.y)/1024;}
+        return new Place{p:p,bones:self.muscle(self.limbs,bones_,p,loose),weight:w};
+    }
+    int muscle(Body b,int bones,P3 p,int loose){return bones+muscle_under(b,p.x,p.y,p.z,m_max(loose,0)+90);}
+}
+// The trunk alone, as if the arms were lifted away: what lies inside the armpit.
+export Body ribs_of(Body b){List<Muscle> l=new List<Muscle>();for(int i=0;i<b.parts.len();i+=1){Muscle m=b.parts[i];if(m.name!=SHOULDER&&m.name!=SHOULDER+1){l.push(m);}}return new Body{parts:l,melt:b.melt};}
+export Skin skin_of(Build b){Body t=flesh(b,TRUNK);return new Skin{trunk:t,ribs:ribs_of(t),limbs:flesh(b,LIMBS),build:b};}
+// How much of the arm's movement a place at the shoulder has: nothing on the chest, most of it over the joint.
+export int with_arm(P3 p){int z=m_abs(p.z);return ease_n(m_clamp((z-1050)*1024/1050,0,1024)*m_clamp((p.y-12300)*1024/900,0,1024)/1024)*50000/1024;}
+int ease_n(int u){int k=m_clamp(u,0,1024);return k*k/1024*(3072-2*k)/1024;}
+int blend_n(int a,int b,int k){return a+(b-a)*k/1024;}
+// The middle of the trunk, which the back curves round.
+export int spine_x(int y){if(y>15300){return 6+(y-15300)*130/1050;}if(y<11000){return 60;}if(y<14000){return 40;}return m_max(40-(y-14000)*50/1900,-10)+m_max(700-m_abs(y-14600),0)/12;}
+int trunk_weight(int y){if(y<9800){return 0;}return m_clamp((y-9800)*65535/2900,0,65535);}
+int knee_out(int y){if(y>5100){return ease_n(1024-(y-5100)*1024/4200);}return ease_n(1024-(5100-y)*1024/4100);}
+// A sheet of skin or close cloth over part of the body, from one place down it to another, all the way round.
+export void sheath(Soup s,Skin k,int part,int from,int to,int rows,int columns,int loose,int mat,int rgb){
+    int g=group(s);List<Place> p=new List<Place>();for(int i=0;i<=rows;i+=1){for(int j=0;j<columns;j+=1){p.push(k.at(part,from+(to-from)*i/rows,j*4096/columns,loose));}}
+    // Which way round the outside is: down a left limb or the trunk one way, down a right limb the other.
+    bool turned=(to>from)!=(part==ON_TRUNK);if(part>4){turned=!turned;}
+    for(int i=0;i<rows;i+=1){for(int j=0;j<columns;j+=1){int n=(j+1)%columns;Place a=p[i*columns+j];Place b=p[i*columns+n];Place c=p[(i+1)*columns+n];Place d=p[(i+1)*columns+j];
+        if(turned){patch(s,g,mat,rgb,a,c,b);patch(s,g,mat,rgb,a,d,c);}else{patch(s,g,mat,rgb,a,b,c);patch(s,g,mat,rgb,a,c,d);}}}
+}
+export void patch(Soup s,int g,int mat,int rgb,Place a,Place b,Place c){bound(s,g,mat,rgb,a.p,a.bones,a.weight,b.p,b.bones,b.weight,c.p,c.bones,c.weight);}
+// Somebody in a plain close-fitting top without sleeves, short shorts and slippers, for looking at the body rather than at
+// clothes: tests/bodies.py.
+export Soup bare_of(Person dressed){
+    Clothes w0=dressed.wears;Person k=new Person{name:dressed.name,build:dressed.build,face:dressed.face,hair:dressed.hair,wears:new Clothes{top:w0.top,legs:w0.legs,shirt:w0.shirt,trousers:w0.trousers,boots:w0.boots,vest:0,hat:0,hat_rgb:0,back:w0.back},feels:dressed.feels};   // hair lies otherwise under a hat
+    Soup s=soup();Skin b=skin_of(k.build);int skin=k.face.skin;int cover=(0x2C3E54&0xFFFFFC)|2;   // a colour no skin is
+    sheath(s,b,ON_TRUNK,8700,13500,64,96,14,CLOTH,cover);sheath(s,b,ON_TRUNK,13380,16280,60,96,0,SKIN,skin);
+    for(int side=0;side<2;side+=1){int o=side*4;int z=1-side*2;int fore=(4+side*2)*257;int foot_=(9+side*3)*257;
+        sheath(s,b,ON_ARM_L+o,0,1000,44,40,0,SKIN,skin);sheath(s,b,ON_FOREARM_L+o,0,985,40,36,0,SKIN,skin);hand_(s,k,z,fore);
+        sheath(s,b,ON_THIGH_L+o,0,330,20,48,14,CLOTH,cover);sheath(s,b,ON_THIGH_L+o,310,1000,44,48,0,SKIN,skin);sheath(s,b,ON_SHIN_L+o,0,1000,56,44,0,SKIN,skin);
+        List<int> t=new List<int>();int w=k.build.frame;ring(t,62,40,z*110,20*w/100,24,foot_,0);ring(t,44,48,z*110,31*w/100,46,foot_,0);ring(t,0,60,z*110,34*w/100,58,foot_,0);ring(t,-60,46,z*112,38*w/100,42,foot_,0);ring(t,-120,32,z*116,45*w/100,27,foot_,0);ring(t,-165,22,z*119,37*w/100,17,foot_,0);ring(t,-184,16,z*119,16*w/100,9,foot_,0);loft(s,CLOTH,cover,t,20,false,3,0,0);
+    }
+    hair(s,k);for(int i=0;i<s.t.len();i+=18){for(int c=0;c<3;c+=1){int o=i+3+c*5;s.t[o]=s.t[o]*4;s.t[o+1]=s.t[o+1]*4;s.t[o+2]=s.t[o+2]*4;}}head(s,k);raise_features(s);return s;
+}

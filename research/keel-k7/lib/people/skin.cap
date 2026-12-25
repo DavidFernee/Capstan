@@ -1,0 +1,97 @@
+// Keel library: people/skin. From a person's eighteen joints to the thirteen bone matrices that carry the skin.
+// Each matrix takes a point of the rest pose to where that bone has it now, stretched along the bone to its owner's
+// length. Directions are in 16384ths, places in millimetres.
+export const int BONES=13;
+export const int BICEPS=1;export const int TRICEPS=3;export const int FOREARM=5;export const int SHOULDER=7;export const int THIGH=9;export const int HAMSTRING=11;export const int CALF=13;export const int BREATH=15;   // left; one more for right
+struct BoneFrame { P3 x;P3 y;P3 z;P3 o;int len; }
+export P3 fine_unit(P3 a){return p_unit(p3(a.x*256,a.y*256,a.z*256));}
+export P3 joint_of(List<int> j,int o,int i){return p3(j[o+i*3],j[o+i*3+1],j[o+i*3+2]);}
+BoneFrame bone_frame(P3 a,P3 b,P3 ref){
+    P3 d=p_sub(b,a);P3 y=fine_unit(d);if(m_len(d)<1){y=p3(0,16384,0);}P3 r=fine_unit(ref);int k=(r.x*y.x+r.y*y.y+r.z*y.z)/16384;P3 z=p3(r.x-y.x*k/16384,r.y-y.y*k/16384,r.z-y.z*k/16384);
+    if(m_len(z)<20){z=p_cross(y,p3(y.y,y.z,y.x));}z=fine_unit(z);P3 x=p_cross(y,z);return new BoneFrame{x:p3(x.x/16384,x.y/16384,x.z/16384),y:y,z:z,o:a,len:m_max(m_len(p3(d.x*16,d.y*16,d.z*16)),1)};
+}
+List<BoneFrame> bone_frames(List<int> j,int o){
+    List<BoneFrame> f=new List<BoneFrame>();P3 hip=p_sub(joint_of(j,o,9),joint_of(j,o,13));P3 sho=p_sub(joint_of(j,o,3),joint_of(j,o,6));P3 face=p_sub(joint_of(j,o,17),joint_of(j,o,2));P3 side=p3(face.z,0,-face.x);if(side.x*sho.x+side.z*sho.z<0){side=p3(-side.x,0,-side.z);}
+    f.push(bone_frame(joint_of(j,o,0),joint_of(j,o,1),hip));f.push(bone_frame(joint_of(j,o,0),joint_of(j,o,1),sho));f.push(bone_frame(joint_of(j,o,1),joint_of(j,o,2),side));
+    for(int i=0;i<2;i+=1){P3 a=joint_of(j,o,3+i*3);P3 b=joint_of(j,o,4+i*3);P3 c=joint_of(j,o,5+i*3);P3 up=p_sub(joint_of(j,o,1),joint_of(j,o,0));P3 swung=swung_with(sho,up,p_sub(b,a));P3 hinge=hinge_of(p_sub(b,a),p_sub(c,b),swung);f.push(bone_frame(a,b,half_way(swung,hinge)));f.push(bone_frame(b,c,hinge));}
+    for(int i=0;i<2;i+=1){for(int k=0;k<3;k+=1){f.push(bone_frame(joint_of(j,o,9+i*4+k),joint_of(j,o,10+i*4+k),hip));}}return f;
+}
+// ---- how an arm is turned about its own length ----
+// Two things settle it. The arm swings from where it hangs to where it is, and carries its front round with it by the shortest way;
+// and the elbow is a hinge, so once it is bent the way it bends says exactly how the upper arm is turned. Half of that turn is
+// taken up by the flesh of the upper arm between the shoulder and the elbow, and all of it below.
+P3 swung_with(P3 line,P3 up,P3 d){
+    P3 z=fine_unit(line);P3 y=fine_unit(d);P3 u=fine_unit(up);P3 h=p3(-u.x,-u.y,-u.z);P3 v=p_cross_unit(h,y);int c=(h.x*y.x+h.y*y.y+h.z*y.z)/16384;int k=(v.x*z.x+v.y*z.y+v.z*z.z)/16384;int w=m_max(16384+c,2600);P3 q=p_cross_unit(v,z);
+    return fine_unit(p3((z.x*c+q.x*16384+v.x*k/w*16384)/16384,(z.y*c+q.y*16384+v.y*k/w*16384)/16384,(z.z*c+q.z*16384+v.z*k/w*16384)/16384));
+}
+P3 p_cross_unit(P3 a,P3 b){return p3((a.y*b.z-a.z*b.y)/16384,(a.z*b.x-a.x*b.z)/16384,(a.x*b.y-a.y*b.x)/16384);}
+P3 hinge_of(P3 upper,P3 lower,P3 otherwise){
+    P3 x=p_cross_unit(fine_unit(lower),fine_unit(upper));int bent=m_len(x);int k=m_clamp((bent-2600)*1024/4200,0,1024);if(k==0){return otherwise;}P3 u=fine_unit(x);return fine_unit(p_mix(otherwise,u,k,1024));}
+P3 half_way(P3 a,P3 b){P3 m=p3(a.x+b.x,a.y+b.y,a.z+b.z);if(m_len(m)<6000){return a;}return fine_unit(m);}
+export List<int> rest_joints(){
+    List<int> j=new List<int>();for(int i=0;i<18;i+=1){P3 p=p3(0,950,0);if(i==1){p=p3(0,1400,0);}if(i==2){p=p3(-15,1650,0);}if(i==17){p=p3(-160,1650,0);}
+        for(int s=0;s<2;s+=1){int m=1-s*2;int a=3+s*3;int l=9+s*4;if(i==a){p=p3(0,1430,185*m);}if(i==a+1){p=p3(0,1170,290*m);}if(i==a+2){p=p3(0,920,370*m);}if(i==l){p=p3(0,930,95*m);}if(i==l+1){p=p3(0,510,105*m);}if(i==l+2){p=p3(10,90,110*m);}if(i==l+3){p=p3(-170,40,125*m);}}
+        j.push(p.x);j.push(p.y);j.push(p.z);}return j;
+}
+// How hard each muscle of people/anatomy pulls, read from where the bones are: one that is drawn short stands up, one
+// that is drawn long lies flat, and a leg that carries weight works harder than one that swings. grip: how hard the
+// hands hold, breath: how full the chest is; all of 1024.
+int cosine(P3 a,P3 b){P3 u=fine_unit(a);P3 v=fine_unit(b);return (u.x*v.x+u.y*v.y+u.z*v.z)/262144;}
+export List<int> muscles_of(List<int> j,int o,int grip,int breath){
+    List<int> f=new List<int>(MOST_MUSCLES,0);
+    for(int i=0;i<2;i+=1){int a=3+i*3;int l=9+i*4;P3 upper=p_sub(joint_of(j,o,a+1),joint_of(j,o,a));P3 lower=p_sub(joint_of(j,o,a+2),joint_of(j,o,a+1));int bent=(1024-cosine(upper,lower))/2;int raised=(1024+cosine(upper,p3(0,1000,0)))/2;
+        f[BICEPS+i]=m_clamp(bent*13/10+grip*bent/1400-150,-150,1024);f[TRICEPS+i]=m_clamp(520-bent*2+grip/4,-260,900);f[FOREARM+i]=m_clamp(grip*8/10+bent/4,0,1024);f[SHOULDER+i]=m_clamp(raised*7/10+grip/6,0,620);
+        P3 thigh=p_sub(joint_of(j,o,l+1),joint_of(j,o,l));P3 shin=p_sub(joint_of(j,o,l+2),joint_of(j,o,l+1));P3 other=joint_of(j,o,11+(1-i)*4);P3 foot=joint_of(j,o,l+2);P3 toe=joint_of(j,o,l+3);P3 hip=joint_of(j,o,0);
+        int knee=(1024-cosine(thigh,shin))/2;int mine=m_abs(foot.x-hip.x)+m_abs(foot.z-hip.z);int theirs=m_abs(other.x-hip.x)+m_abs(other.z-hip.z);int load=m_clamp(512+(theirs-mine)*3,0,1024);if(foot.y>other.y+45){load=0;}if(other.y>foot.y+45){load=1024;}
+        f[THIGH+i]=m_clamp(knee*load/220+load/4-120,-120,1024);f[HAMSTRING+i]=m_clamp(knee*(1024-load)/260+m_clamp((foot.x-hip.x)*2,0,600),-120,1024);f[CALF+i]=m_clamp((foot.y-toe.y-50)*14+load/4,0,1024);}
+    f[BREATH]=m_clamp(breath,-1024,1024);return f;
+}
+// All the engine needs to carry a person's skin: bones, muscles, face.
+export List<int> carried_by(List<int> j,int o,int grip,int breath,List<int> face){List<int> m=bone_matrices(j,o);List<int> f=muscles_of(j,o,grip,breath);for(int i=0;i<MOST_MUSCLES;i+=1){m.push(f[i]);}for(int i=0;i<FACE_MUSCLES;i+=1){m.push(face[i]);}for(int i=0;i<26;i+=1){m.push(0);}return m;}
+// ---- hands that hold ----
+// A rope, a spar, a rail: a point on the middle of it, which way it runs (its thumb end), how thick it is, and the way the hand comes
+// at it, which is across it. hold: how much the hand is on it and how much it hangs from its forearm; closed: how far the fingers
+// have gone round. Lengths in millimetres, directions in 16384ths, the rest in 1024ths.
+export struct Grasp {
+    P3 on;P3 along;P3 into;int thick;int hold;int closed;
+    // Fingers close on what they have come to, and on nothing else: a wrist that is not where it was sent has an open hand.
+    Grasp if_reached(P3 sent,P3 got){int miss=m_max(m_len(p_sub(sent,got))-6,0);self.closed=m_max(self.closed-miss*12,0);return self;}
+}
+P3 across_of(P3 d,P3 along){int k=(d.x*along.x+d.y*along.y+d.z*along.z)/16384;P3 r=p3(d.x-along.x*k/16384,d.y-along.y*k/16384,d.z-along.z*k/16384);if(m_len(r)<900){return fine_unit(p_cross_unit(along,p3(along.y,along.z,along.x)));}return fine_unit(r);}
+export Grasp grasp(P3 on,P3 along,P3 from,int thick,int closed){P3 a=fine_unit(along);return new Grasp{on:on,along:a,into:across_of(fine_unit(p_sub(on,from)),a),thick:thick,hold:1024,closed:closed};}
+// A hand that hangs: its wrist, and nothing in it.
+export Grasp free_(P3 wrist){return new Grasp{on:p3(wrist.x,wrist.y-78,wrist.z),along:p3(-16384,0,0),into:p3(0,-16384,0),thick:-9,hold:0,closed:0};}
+// A rope is held on a slant across the palm, so that the wrist need not bend to a right angle: how far the hand points along it, in
+// 4096ths of a turn.
+export Grasp slanted(Grasp g,int by){int c=m_cos(by);int s=m_sin(by);g.into=fine_unit(p3((g.into.x*c+g.along.x*s)/16384,(g.into.y*c+g.along.y*s)/16384,(g.into.z*c+g.along.z*s)/16384));return g;}
+// Out of the palm. side: 1 left, -1 right.
+P3 palm_of(Grasp g,int side){P3 m=fine_unit(p_cross_unit(g.into,g.along));return p3(m.x*side,m.y*side,m.z*side);}
+// Where the wrist is when the rope lies in the crook of the fingers.
+export P3 wrist_of(Grasp g,int side){P3 m=palm_of(g,side);P3 d=g.into;int far=g.thick+9;return p3(g.on.x-(d.x*78+m.x*far)/16384,g.on.y-(d.y*78+m.y*far)/16384,g.on.z-(d.z*78+m.z*far)/16384);}
+export Grasp grasp_between(Grasp a,Grasp b,int k){
+    P3 l=fine_unit(p_mix(a.along,b.along,k,1024));return new Grasp{on:p_mix(a.on,b.on,k,1024),along:l,into:fine_unit(p_mix(a.into,b.into,k,1024)),thick:a.thick+(b.thick-a.thick)*k/1024,hold:a.hold+(b.hold-a.hold)*k/1024,closed:a.closed+(b.closed-a.closed)*k/1024};
+}
+// Put two hands on what they hold, in a pose already made by carried_by. The joints say where the wrists have got to.
+export void take_hold(List<int> m,List<int> j,int o,Grasp left,Grasp right){
+    for(int i=0;i<2;i+=1){Grasp g=left;int side=1;if(i==1){g=right;side=-1;}int at_=185+i*12;if(g.hold<=0){continue;}
+        P3 rd=p3(0,-15605,4993*side);P3 ra=p3(-16145,850,2657*side);P3 rm=p3(-2789,-4921,-15377*side);int bone=(4+i*2)*12;
+        // Where the forearm alone would carry it, and from there towards the hold.
+        P3 d0=turned_(m,bone,rd);P3 a0=turned_(m,bone,ra);P3 d=fine_unit(p_mix(d0,g.into,g.hold,1024));P3 a=across_of(fine_unit(p_mix(a0,g.along,g.hold,1024)),d);P3 n=p_cross_unit(d,a);n=p3(n.x*side,n.y*side,n.z*side);
+        P3 w=joint_of(j,o,5+i*3);P3 rest=p3(0,920,370*side);
+        for(int k=0;k<3;k+=1){int x=d.x;int y=n.x;int z=a.x;int to=w.x;if(k==1){x=d.y;y=n.y;z=a.y;to=w.y;}if(k==2){x=d.z;y=n.z;z=a.z;to=w.z;}
+            int c0=(x*rd.x+y*rm.x+z*ra.x)/16384;int c1=(x*rd.y+y*rm.y+z*ra.y)/16384;int c2=(x*rd.z+y*rm.z+z*ra.z)/16384;m[at_+k*4]=c0;m[at_+k*4+1]=c1;m[at_+k*4+2]=c2;m[at_+k*4+3]=to-(c0*rest.x+c1*rest.y+c2*rest.z)/16384;}
+        m[209+i]=m_clamp(g.closed*g.hold/1024,1,1024);
+    }
+}
+P3 turned_(List<int> m,int b,P3 v){return fine_unit(p3((m[b]*v.x+m[b+1]*v.y+m[b+2]*v.z)/16384,(m[b+4]*v.x+m[b+5]*v.y+m[b+6]*v.z)/16384,(m[b+8]*v.x+m[b+9]*v.y+m[b+10]*v.z)/16384));}
+
+int row_of(int a,int b,int c,int ra,int rb,int rc,int s){return (a*ra+b*s/1024*rb+c*rc)/16384;}
+// Twelve numbers a bone: three rows of a 3x3 in 16384ths, each followed by its shift in millimetres.
+export List<int> bone_matrices(List<int> j,int o){
+    List<BoneFrame> r=bone_frames(rest_joints(),0);List<BoneFrame> n=bone_frames(j,o);List<int> m=new List<int>();
+    for(int i=0;i<BONES;i+=1){BoneFrame a=r[i];BoneFrame b=n[i];int s=m_clamp(b.len*1024/a.len,614,1536);
+        for(int k=0;k<3;k+=1){int bx=b.x.x;int by_=b.y.x;int bz=b.z.x;int at_=b.o.x;if(k==1){bx=b.x.y;by_=b.y.y;bz=b.z.y;at_=b.o.y;}if(k==2){bx=b.x.z;by_=b.y.z;bz=b.z.z;at_=b.o.z;}
+            int c0=row_of(bx,by_,bz,a.x.x,a.y.x,a.z.x,s);int c1=row_of(bx,by_,bz,a.x.y,a.y.y,a.z.y,s);int c2=row_of(bx,by_,bz,a.x.z,a.y.z,a.z.z,s);
+            m.push(c0);m.push(c1);m.push(c2);m.push(at_-(c0*a.o.x+c1*a.o.y+c2*a.o.z)/16384);}}
+    return m;
+}

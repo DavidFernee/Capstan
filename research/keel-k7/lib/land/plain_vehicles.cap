@@ -1,0 +1,23 @@
+// Keel library: land/plain_vehicles. What land/vehicles sets down when nothing better is at hand: a car, a van, a lorry and a bus in a few hundred triangles.
+export Soup vehicle_shape(int kind,int near){Soup s=soup();P3 o=p3(0,0,0);int glass=0x14181A;
+    if(kind==ITS_BOX){container(s,p3(2300,1430,0),16384,0,6058,BODY,false);return s;}
+    if(kind<8||(kind==9&&near>=0)){car_plain(s,o,16384,0,BODY);return s;}
+    if(kind==8||kind==10||kind==11){block(s,BODY,BODY,PAINT,p3(0,350,0),2700,2200,1000,16384,0);block(s,glass,glass,GLASS,p3(-2300,1450,0),430,800,1010,16384,0);for(int a=-1;a<=1;a+=2){wheels(s,o,16384,0,a*1650,960,340);}return s;}
+    if(kind==14){block(s,BODY,BODY,PAINT,p3(0,330,0),6250,2850,1250,16384,0);block(s,glass,glass,GLASS,p3(0,1250,0),6270,1250,1262,16384,0);wheels(s,o,16384,0,-3750,1200,490);wheels(s,o,16384,0,3060,1200,490);return s;}
+    lorry_plain(s,o,16384,0,BODY);if(kind!=15){block(s,0xC9CBC8,0xC9CBC8,PAINT,p3(1900,1270,0),6400,2900,1220,16384,0);}return s;}
+// Nearer to: a waist, a glasshouse with raked screens drawn in to its roof, wheels in dark arches, bumpers and lamps. Of no make.
+void car_plain(Soup s,P3 c,int cs,int sn,int rgb){
+    int dark=0x15181A;block(s,rgb,rgb,PAINT,p_add(c,0,300,0),2180,420,880,cs,sn);block(s,rgb,rgb,PAINT,turn(c,60,720,0,cs,sn),2030,130,850,cs,sn);block(s,dark,dark,CLOTH,p_add(c,0,170,0),2120,140,800,cs,sn);
+    List<P3> v=new List<P3>();for(int k=0;k<2;k+=1){int x0=-1500;int x1=1250;int z=790;int y=850;if(k==1){x0=-820;x1=830;z=610;y=1400;}v.push(turn(c,x0,y,-z,cs,sn));v.push(turn(c,x1,y,-z,cs,sn));v.push(turn(c,x1,y,z,cs,sn));v.push(turn(c,x0,y,z,cs,sn));}
+    for(int i=0;i<4;i+=1){int j=(i+1)%4;quad(s,0,GLASS,0x14181A,v[j],v[i],v[i+4],v[j+4],0,0,9,9);}quad(s,0,PAINT,rgb,v[4],v[7],v[6],v[5],0,0,9,9);
+    for(int a=-1;a<=1;a+=2){for(int b=-1;b<=1;b+=2){P3 q=turn(c,a*1330,320,b*895,cs,sn);tube(s,CLOTH,0x101112,q,turn(q,0,0,-b*220,cs,sn),320,320,10,true);P3 r=turn(q,0,0,b*8,cs,sn);tube(s,METAL,0xA5A8A8,r,q,185,200,8,true);}
+        int lamp_=0xE9E6D8;if(a==1){lamp_=0x7A1A16;}for(int b=-1;b<=1;b+=2){block(s,lamp_,lamp_,PAINT,turn(c,a*2175,560,b*650,cs,sn),22,130,180,cs,sn);}}
+}
+void wheels(Soup s,P3 c,int cs,int sn,int x,int half,int r){for(int k=-1;k<=1;k+=2){P3 q=turn(c,x,r,k*half,cs,sn);P3 w=turn(c,x,r,k*(half-300),cs,sn);tube(s,CLOTH,0x141516,q,w,r,r,12,true);P3 v=turn(c,x,r,k*(half+12),cs,sn);tube(s,METAL,0xA5A8A8,v,q,r*45/100,r*50/100,8,true);}}
+// A prime mover and its trailer, with a box on it or without. Of no make. It points along -x.
+void lorry_plain(Soup s,P3 c,int cs,int sn,int rgb){
+    int dark=0x202326;block(s,dark,dark,SHIP_STEEL,turn(c,1800,1000,0,cs,sn),6300,260,1150,cs,sn);block(s,dark,dark,SHIP_STEEL,turn(c,-6200,760,0,cs,sn),2700,260,480,cs,sn);
+    block(s,rgb,rgb,PAINT,turn(c,-7300,900,0,cs,sn),1150,1950,1200,cs,sn);block(s,rgb,rgb,PAINT,turn(c,-6750,2850,0,cs,sn),600,700,1150,cs,sn);block(s,0x10181C,0x10181C,GLASS,turn(c,-7400,1850,0,cs,sn),1080,820,1215,cs,sn);block(s,0x10181C,0x10181C,GLASS,turn(c,-8465,1900,0,cs,sn),25,780,1050,cs,sn);block(s,0xC9CCCB,0xC9CCCB,METAL,turn(c,-8480,620,0,cs,sn),90,380,1180,cs,sn);
+    for(int k=-1;k<=1;k+=2){block(s,0xF3EFDC,0xF3EFDC,PAINT,turn(c,-8580,700,k*900,cs,sn),20,170,190,cs,sn);P3 q=turn(c,-5950,1100,k*1050,cs,sn);tube(s,METAL,0xC9CCCB,q,p_add(q,0,2500,0),85,75,8,true);}
+    wheels(s,c,cs,sn,-7500,1180,510);wheels(s,c,cs,sn,-4900,1180,510);wheels(s,c,cs,sn,-3650,1180,510);for(int i=0;i<3;i+=1){wheels(s,c,cs,sn,4300+i*1300,1180,510);}
+}

@@ -1,0 +1,21 @@
+// Keel library: gpu/words. Messages for a graphics service, as little-endian 32-bit words.
+export struct Words { List<string> code;List<string> out;string part;int count; }
+export Words words(){List<string> c=new List<string>();for(int i=0;i<256;i+=1){c.push(char_str(i));}return new Words{code:c,out:new List<string>(),part:"",count:0};}
+export void put(Words w,int v){
+    w.part+=w.code[v&255];w.part+=w.code[(v>>8)&255];w.part+=w.code[(v>>16)&255];w.part+=w.code[(v>>24)&255];w.count+=1;
+    if(w.part.len()>=512){w.out.push(w.part);w.part="";}
+}
+// Text with the zero byte that ends it, filled out to whole words.
+export void put_text(Words w,string s){
+    int n=s.len();for(int i=0;i<=n;i+=4){int v=0;for(int k=0;k<4;k+=1){if(i+k<n){v=v|(s.at(i+k)<<(8*k));}}put(w,v);}
+}
+export string taken(Words w){w.out.push(w.part);string s=join(w.out,"");w.out=new List<string>();w.part="";w.count=0;return s;}
+// The bits of the 32-bit float nearest below n/d.
+export int ratio(int n,int d){
+    if(n==0){return 0;}int sign=0;int a=n;if(a<0){a=-a;sign=1<<31;}
+    int up=0;while(a<(1<<61)){a=a<<1;up+=1;}int m=a/d;
+    int top=62;while((m>>top)==0){top-=1;}int f=0;if(top>=23){f=(m>>(top-23))&0x7FFFFF;}else{f=(m<<(23-top))&0x7FFFFF;}
+    return sign|((top-up+127)<<23)|f;
+}
+export int real(int n){return ratio(n,1000);}      // n thousandths
+export int fine(int n){return ratio(n,1000000);}   // n millionths

@@ -1,40 +1,23 @@
-// Two topsail schooners lofted for K7 from the published envelopes (length,
-// beam, mast height) and reference photographs. Visual reconstructions: the
-// hull lines, spar lengths and sail areas are NOT surveyed or class-approved.
-export struct Hull {
-    int id;int half;int bow;int stern;int draft;int bulwark;
-    int rail_mid;int rail_bow;int rail_stern;
-    List<int> tab;      // half breadth in permille of half beam, 8 levels x 11 stations
-    List<int> stem;     // x of the stem at each level
-    List<int> post;     // x of the sternpost/transom at each level
-    int paint_top;int paint_wale;int paint_low;int paint_deck;int paint_inner;int spar;
-}
-export void row(List<int> t,int a,int b,int c,int d,int e,int f,int g,int h,int i,int j,int k){
-    t.push(a);t.push(b);t.push(c);t.push(d);t.push(e);t.push(f);t.push(g);t.push(h);t.push(i);t.push(j);t.push(k);
-}
-export void eight(List<int> t,int a,int b,int c,int d,int e,int f,int g,int h){
-    t.push(a);t.push(b);t.push(c);t.push(d);t.push(e);t.push(f);t.push(g);t.push(h);
-}
 export Hull hull_enterprize(){
     Hull h=new Hull{id:1,half:2700,bow:-8050,stern:8050,draft:2100,bulwark:760,rail_mid:2060,rail_bow:3150,rail_stern:2760,
         tab:new List<int>(),stem:new List<int>(),post:new List<int>(),
-        paint_top:0x6C301A,paint_wale:0x2C150C,paint_low:0x5C2413,paint_deck:0x98805C,paint_inner:0x43210F,spar:0x613018};
-    row(h.tab,30,520,800,930,985,1000,1000,985,950,880,790);
-    row(h.tab,30,500,790,930,990,1005,1005,985,950,880,775);
-    row(h.tab,30,440,750,915,985,1005,1005,980,930,845,705);
-    row(h.tab,30,340,665,870,965,995,990,950,865,700,450);
-    row(h.tab,30,270,585,820,940,980,970,900,755,490,170);
-    row(h.tab,28,170,440,700,850,910,880,760,540,260,60);
+        paint_top:0x4E2219,paint_wale:0x2C150C,paint_low:0x5A1F16,paint_deck:0x98805C,paint_inner:0x43210F,spar:0x613018,tuck:2860};
+    row(h.tab,30,520,800,930,985,1000,1000,985,950,890,800);
+    row(h.tab,30,500,790,930,990,1005,1005,985,950,890,800);
+    row(h.tab,30,440,750,915,985,1005,1005,980,940,885,790);
+    row(h.tab,30,340,665,870,965,995,990,950,885,800,730);
+    row(h.tab,30,270,585,820,940,980,970,900,775,560,330);
+    row(h.tab,28,170,440,700,850,910,880,760,540,250,60);
     row(h.tab,26,90,230,420,560,620,570,430,250,100,35);
     row(h.tab,24,30,30,30,30,30,30,30,30,30,28);
     eight(h.stem,-8250,-8130,-7990,-7820,-7650,-7330,-6700,-5700);
-    eight(h.post,8250,8150,8000,7750,7450,7250,7080,6950);
+    eight(h.post,8250,8130,7990,7700,6980,6820,6720,6640);
     return h;
 }
 export Hull hull_alma(){
-    Hull h=new Hull{id:2,half:4050,bow:-17700,stern:17700,draft:2300,bulwark:900,rail_mid:2350,rail_bow:4350,rail_stern:3050,
+    Hull h=new Hull{id:2,half:4050,bow:-18900,stern:16500,draft:2300,bulwark:900,rail_mid:2350,rail_bow:4350,rail_stern:3050,
         tab:new List<int>(),stem:new List<int>(),post:new List<int>(),
-        paint_top:0xD9D4C6,paint_wale:0x3E2A1E,paint_low:0x6E231A,paint_deck:0xA08962,paint_inner:0xC9C3B2,spar:0x5F3A20};
+        paint_top:0xFBFAF6,paint_wale:0x3E2A1E,paint_low:0x6E231A,paint_deck:0xA08962,paint_inner:0xF4F2EA,spar:0x5F3A20,tuck:0};
     row(h.tab,18,410,700,880,965,1000,1000,985,940,850,690);
     row(h.tab,18,370,670,870,965,1003,1003,985,935,835,655);
     row(h.tab,18,310,620,845,960,1003,1003,978,915,785,540);
@@ -44,353 +27,23 @@ export Hull hull_alma(){
     row(h.tab,16,60,200,410,620,740,710,560,340,130,25);
     row(h.tab,15,20,20,20,20,20,20,20,20,20,18);
     eight(h.stem,-18900,-18350,-17850,-17250,-16900,-16500,-15900,-15000);
-    eight(h.post,18300,17900,17200,16300,15600,15300,15150,15000);
+    eight(h.post,15600,15200,14500,13600,12900,12600,12450,12300);   // and 900 more in the round of the counter: 35.4 m over all, without the bowsprit
     return h;
 }
-// Catmull-Rom, parameter f in 1/1024.
-export int spline(int a,int b,int c,int d,int f){
-    int cube=((3*b-a-3*c+d)*f/1024*f/1024)*f;
-    int square=((2*a-5*b+4*c-d)*f/1024)*f;
-    return (2*b*1024+(c-a)*f+square+cube)/2048;
-}
-export int tab_at(Hull h,int k,int i){return h.tab[m_clamp(k,0,7)*11+m_clamp(i,0,10)]*16;}
-export int half_breadth(Hull h,int level,int t){
-    // level: 0..7*1024, t: 0..10*1024
-    int k=m_clamp(level/1024,0,6);int fk=level-k*1024;int i=m_clamp(t/1024,0,9);int fi=t-i*1024;
-    List<int> r=new List<int>();
-    for(int a=-1;a<=2;a+=1){r.push(spline(tab_at(h,k+a,i-1),tab_at(h,k+a,i),tab_at(h,k+a,i+1),tab_at(h,k+a,i+2),fi));}
-    return m_max(spline(r[0],r[1],r[2],r[3],fk),0)*h.half/16000;
-}
-export int rail_y(Hull h,int t){
-    int q=t-5400;
-    if(q<0){return h.rail_mid+(h.rail_bow-h.rail_mid)*(q*q/5400)/5400;}
-    return h.rail_mid+(h.rail_stern-h.rail_mid)*(q*q/4840)/4840;
-}
-export int level_y(Hull h,int k,int t){
-    int r=rail_y(h,t);int d=r-h.bulwark;
-    if(k<=0){return r;}if(k==1){return d;}
-    if(k==2){return d-m_min(380,d/3);}
-    if(k==3){return (d-m_min(380,d/3))*45/100;}
-    if(k==4){return 0;}if(k==5){return -h.draft*35/100;}if(k==6){return -h.draft*72/100;}
-    return -h.draft;
-}
-export int curve8(List<int> c,int level){
-    int k=m_clamp(level/1024,0,6);
-    return spline(c[m_max(k-1,0)],c[k],c[k+1],c[m_min(k+2,7)],level-k*1024);
-}
-export P3 hull_at(Hull h,int level,int t,int side,int inset){
-    int k=m_clamp(level/1024,0,6);
-    int y=spline(level_y(h,m_max(k-1,0),t),level_y(h,k,t),level_y(h,k+1,t),level_y(h,m_min(k+2,7),t),level-k*1024);
-    int a=curve8(h.stem,level);int b=curve8(h.post,level);
-    int x=a+(b-a)*t/10240;
-    int z=half_breadth(h,level,t)-inset;if(z<0){z=0;}
-    return p3(x,y,side*z);
-}
-export int t_of_x(Hull h,int x){return m_clamp((x-h.stem[0])*10240/(h.post[0]-h.stem[0]),0,10240);}
-export P3 rail_at(Hull h,int x,int side,int out){P3 p=hull_at(h,0,t_of_x(h,x),side,-out);p.x=x;return p;}
-export int deck_y(Hull h,int x){return level_y(h,1,t_of_x(h,x));}
-
-export void hull_mesh(Soup s,Hull h){
-    int nt=72;int nk=30;
-    for(int side=-1;side<=1;side+=2){
-        int g=group(s);
-        for(int i=0;i<nt;i+=1){for(int j=0;j<nk;j+=1){
-            int t0=i*10240/nt;int t1=(i+1)*10240/nt;
-            int l0=j*7168/nk;int l1=(j+1)*7168/nk;
-            P3 a=hull_at(h,l0,t0,side,0);P3 b=hull_at(h,l0,t1,side,0);
-            P3 c=hull_at(h,l1,t1,side,0);P3 d=hull_at(h,l1,t0,side,0);
-            int rgb=h.paint_top;
-            if(l0>=4*1024-300){rgb=h.paint_low;}
-            int u0=(a.x+30000)/10;int u1=(b.x+30000)/10;
-            // v counts strakes in 1/256: about 24 strakes from rail to keel.
-            quad(s,g,0,rgb,a,b,c,d,u0,l0*24*256/7168,u1,l1*24*256/7168);
-        }}
-        // Inner face of the bulwark, 90 mm thick, and the deck edge.
-        int gi=group(s);
-        for(int i=1;i<nt;i+=1){
-            int t0=i*10240/nt;int t1=(i+1)*10240/nt;
-            P3 a=hull_at(h,0,t0,side,90);P3 b=hull_at(h,0,t1,side,90);P3 c=hull_at(h,1024,t1,side,90);P3 d=hull_at(h,1024,t0,side,90);
-            quad(s,gi,0,h.paint_inner,b,a,d,c,(b.x+30000)/10,0,(a.x+30000)/10,900);
-        }
-        // Rail cap, wales and rubbing strakes.
-        List<P3> cap=new List<P3>();List<P3> wale=new List<P3>();List<P3> strake=new List<P3>();
-        for(int i=0;i<=36;i+=1){
-            int t=8+i*(10240-8)/36;
-            P3 p=hull_at(h,0,t,side,45);p.y+=35;cap.push(p);
-            wale.push(hull_at(h,1024+140,t,side,-25));strake.push(hull_at(h,2048+500,t,side,-18));
-        }
-        sweep(s,2,h.paint_wale,cap,95,38);
-        sweep(s,0,h.paint_wale,wale,45,75);
-        if(h.id==1){sweep(s,0,h.paint_wale,strake,35,60);}
-        // Bulwark stanchions.
-        for(int i=2;i<22;i+=1){
-            P3 q=hull_at(h,512,i*10240/22,side,150);
-            box(s,2,h.paint_inner,q,55,h.bulwark/2,45);
-        }
-    }
-    // Deck, cambered 60 mm, planks along the ship.
-    int gd=group(s);
-    for(int i=0;i<48;i+=1){for(int j=0;j<8;j+=1){
-        List<P3> q=new List<P3>();
-        for(int k=0;k<4;k+=1){
-            int ii=i;if(k==1||k==2){ii+=1;}int jj=j;if(k>=2){jj+=1;}
-            P3 p=hull_at(h,1024,40+ii*10180/48,1,60);
-            int f=jj-4;p.y+=60-f*f*60/16;p.z=p.z*f/4;q.push(p);
-        }
-        quad(s,gd,7,h.paint_deck,q[0],q[3],q[2],q[1],(q[0].z+6000)/10,0,(q[3].z+6000)/10,0);
-    }}
-    // Transom.
-    for(int j=0;j<12;j+=1){
-        int l0=j*4400/12;int l1=(j+1)*4400/12;
-        P3 a=hull_at(h,l0,10240,-1,0);P3 b=hull_at(h,l0,10240,1,0);P3 c=hull_at(h,l1,10240,1,0);P3 d=hull_at(h,l1,10240,-1,0);
-        quad(s,0,0,h.paint_top,a,b,c,d,(a.z+9000)/10,l0*24*256/7168,(b.z+9000)/10,l1*24*256/7168);
-    }
-    // Taffrail across the head of the transom.
-    P3 tl=hull_at(h,0,10240,-1,-60);P3 tr=hull_at(h,0,10240,1,-60);tl.y+=35;tr.y+=35;tl.x-=30;tr.x-=30;
-    List<P3> taff=new List<P3>();taff.push(tl);taff.push(p_add(p_mix(tl,tr,1,2),30,25,0));taff.push(tr);
-    sweep(s,2,h.paint_wale,taff,95,42);
-    // Stem, keel, sternpost and rudder.
-    List<P3> stem=new List<P3>();
-    for(int l=0;l<=14;l+=1){P3 p=hull_at(h,l*512,0,1,0);p.z=0;p.x-=60;stem.push(p);}
-    P3 fore=stem[stem.len()-1];fore.y-=40;P3 aft=p3(h.post[7],-h.draft-40,0);
-    stem.push(p_mix(fore,aft,1,2));stem.push(aft);
-    int g=group(s);
-    // The stem lies in the centre plane, so give it an explicit section.
-    for(int i=0;i<stem.len()-1;i+=1){
-        P3 a=stem[i];P3 b=stem[i+1];
-        for(int side=-1;side<=1;side+=2){
-            quad(s,g+0,0,h.paint_wale,p_add(a,-130,0,side*55),p_add(b,-130,-40,side*55),p_add(b,160,0,side*95),p_add(a,160,0,side*95),0,0,29,29);
-        }
-        quad(s,group(s),0,h.paint_wale,p_add(a,-130,0,-55),p_add(b,-130,-40,-55),p_add(b,-130,-40,55),p_add(a,-130,0,55),0,0,29,29);
-    }
-    int px=h.post[4];
-    box(s,0,h.paint_low,p3(px+420,-h.draft/2+250,0),360,h.draft/2+150,50);
-    tube(s,2,h.paint_wale,p3(px+90,-h.draft,0),p3(h.post[1]-350,level_y(h,1,10240)+200,0),75,75,8,true);
-}
-export void knee(Soup s,Hull h,P3 tip){
-    // Cutwater knee between the stem and the bowsprit.
-    int g=group(s);
-    for(int i=0;i<10;i+=1){
-        P3 a=hull_at(h,i*400,0,1,0);P3 b=hull_at(h,(i+1)*400,0,1,0);a.z=0;b.z=0;
-        int ra=(10-i)*(10-i);int rb=(9-i)*(9-i);
-        P3 c=p_add(a,-120-(-tip.x+a.x)*ra/900,(tip.y-a.y)*ra/2600,0);P3 d=p_add(b,-120-(-tip.x+b.x)*rb/900,(tip.y-b.y)*rb/2600,0);
-        for(int side=-1;side<=1;side+=2){
-            quad(s,g+0,0,h.paint_wale,p_add(a,60,0,side*85),p_add(b,60,0,side*85),p_add(d,0,0,side*45),p_add(c,0,0,side*45),0,0,29,29);
-        }
-        quad(s,0,0,h.paint_wale,p_add(c,0,0,-45),p_add(d,0,0,-45),p_add(d,0,0,45),p_add(c,0,0,45),0,0,29,29);
-    }
-}
-
-// ---- sails ----
-export struct SailCut {
-    P3 a;P3 b;P3 c;P3 d;    // head-luff, head-leech, foot-leech (clew), foot-luff (tack)
-    int cx;int cy;int cz;   // leeward direction, 16384 = 1
-    int depth;              // camber in permille of the chord
-    int leech;int foot;     // hollow (inward) of the leech and foot, mm
-    bool square;
-}
-export P3 sail_at(SailCut q,int i,int j,int n){
-    P3 l=p_mix(q.a,q.d,j,n);P3 r=p_mix(q.b,q.c,j,n);P3 p=p_mix(l,r,i,n);
-    int chord=m_max(m_len(p_sub(r,l)),1);
-    int u=i*1000/n;int v=j*1000/n;
-    // Draft is deepest near 40% of the chord, less at the head than the foot.
-    int f=u*(1000-u)/250;
-    if(!q.square){int w=1000-u;f=u*w/1000*w/148;}
-    int along=350+v*650/1000;
-    if(q.square){along=300+v*(1650-v)*1000/1000/900;}
-    if(m_len(p_sub(q.a,q.b))<50){along=along*m_min(v*3,1000)/1000;}
-    int camber=chord*q.depth/1000*f/1000*along/1000;
-    // Leech and luff hollow draws the cloth towards the middle of the sail.
-    int e=v*(1000-v)/250;
-    int in_l=q.leech*e/1000*u/1000;
-    int in_r=0;if(q.square){in_r=q.leech*e/1000*(1000-u)/1000;}
-    P3 dir=p_unit(p_sub(r,l));
-    int move=in_r-in_l;
-    int up=q.foot*(u*(1000-u)/250)/1000*(v*v/1000*v/1000)/1000;
-    P3 rise=p_unit(p_sub(q.a,q.d));
-    return p_add(p,(q.cx*camber+dir.x*move+rise.x*up)/16384,(q.cy*camber+dir.y*move+rise.y*up)/16384,(q.cz*camber+dir.z*move+rise.z*up)/16384);
-}
-export void sail(Soup s,SailCut q){
-    int n=26;int g=group(s);
-    int head=m_len(p_sub(q.a,q.b));int width=m_max(m_len(p_sub(q.d,q.c)),1);int height=m_max(m_len(p_sub(q.a,q.d)),m_len(p_sub(q.b,q.c)));
-    // Foot, height (dm) and head/foot ratio ride in the colour: the shader
-    // sets parallel cloths of true width from them.
-    int rgb=(m_clamp(width/100,1,255)<<16)|(m_clamp(height/100,1,255)<<8)|(m_clamp(head*64/width,0,127)*2);if(q.square){rgb+=1;}
-    for(int j=0;j<n;j+=1){for(int i=0;i<n;i+=1){
-        quad(s,g,1,rgb,sail_at(q,i,j,n),sail_at(q,i+1,j,n),sail_at(q,i+1,j+1,n),sail_at(q,i,j+1,n),
-             i*65535/n,j*65535/n,(i+1)*65535/n,(j+1)*65535/n);
-    }}
-    // Bolt rope round every edge.
-    for(int i=0;i<n;i+=1){
-        rope(s,sail_at(q,0,i,n),sail_at(q,0,i+1,n),13,0,0xA89B80);rope(s,sail_at(q,n,i,n),sail_at(q,n,i+1,n),11,0,0xA89B80);
-        rope(s,sail_at(q,i,n,n),sail_at(q,i+1,n,n),13,0,0xA89B80);
-    }
-}
-export void hanks(Soup s,SailCut q,P3 a,P3 b,int count){
-    for(int i=1;i<count;i+=1){rope(s,sail_at(q,0,i,count),p_mix(a,b,i,count),9,0,0x2C2722);}
-}
-export void flag(Soup s,P3 hoist,int width,int height,int dx,int dz,int id){
-    // One cloth grid; the shader draws the design from uv, so it stays sharp.
-    int g=group(s);int n=20;
-    for(int i=0;i<n;i+=1){for(int j=0;j<6;j+=1){
-        List<P3> q=new List<P3>();
-        for(int k=0;k<4;k+=1){
-            int ii=i;if(k==1||k==2){ii+=1;}int jj=j;if(k>=2){jj+=1;}
-            int x=width*ii/n;
-            q.push(p_add(hoist,x*dx/16384,-height*jj/6-x*ii/n/7,x*dz/16384));
-        }
-        quad(s,g,4,id,q[0],q[1],q[2],q[3],i*65535/n,j*65535/6,(i+1)*65535/n,(j+1)*65535/6);
-    }}
-}
-
-// ---- standing rigging ----
-export struct Mast { int x;int base;int hounds;int top;int r;int rake; }
-export P3 mast_at(Mast m,int y){return p3(m.x+(y-m.base)*m.rake/1000,y,0);}
-export void mast(Soup s,Mast m,int rgb,int pole){
-    P3 a=mast_at(m,m.base-200);P3 b=mast_at(m,m.hounds+900);
-    tube(s,2,rgb,a,b,m.r,m.r*82/100,20,true);
-    P3 c=p_add(mast_at(m,m.hounds-700),-m.r*17/10,0,0);P3 d=p_add(mast_at(m,m.top),-m.r*17/10,0,0);
-    tube(s,2,rgb,c,d,m.r*68/100,m.r*34/100,14,true);
-    ball(s,2,pole,d,m.r*55/100,m.r*45/100,m.r*55/100);
-    // Woldings: rope bands round the lower mast.
-    for(int y=m.base+1500;y<m.hounds-400;y+=1150){
-        for(int k=0;k<3;k+=1){tube(s,5,0x2B211A,mast_at(m,y+k*40),mast_at(m,y+k*40+34),m.r+16,m.r+16,14,false);}
-    }
-    // Trestle trees, cap and cross trees.
-    P3 t=mast_at(m,m.hounds);
-    box(s,2,0x3A2418,p_add(t,-m.r*8/10,0,-m.r-40),m.r*3,65,45);box(s,2,0x3A2418,p_add(t,-m.r*8/10,0,m.r+40),m.r*3,65,45);
-    box(s,2,0x3A2418,p_add(t,-m.r*26/10,75,0),45,40,m.r*5);box(s,2,0x3A2418,p_add(t,m.r*13/10,75,0),45,40,m.r*5);
-    box(s,6,0x17181A,p_add(mast_at(m,m.hounds+850),-m.r*8/10,0,0),m.r*21/10,60,m.r+20);
-}
-export void shrouds(Soup s,Hull h,Mast m,int count,int spread){
-    int tar=0x1D1916;
-    for(int side=-1;side<=1;side+=2){
-        P3 top=p_add(mast_at(m,m.hounds-60),0,0,side*m.r*8/10);
-        List<P3> foot=new List<P3>();
-        List<P3> shelf=new List<P3>();
-        for(int i=0;i<count;i+=1){
-            P3 r=rail_at(h,m.x+150+i*spread,side,190);
-            P3 low=p_add(r,0,-h.bulwark/2,-side*60);P3 dead=p_add(r,0,260,0);P3 upper=p_mix(dead,top,1,18);
-            foot.push(upper);shelf.push(p_add(r,0,-60,0));
-            rope(s,top,upper,20,0,tar);
-            // Dead eyes and lanyards, chain plate below.
-            ball(s,2,0x1C1512,dead,85,85,50);ball(s,2,0x1C1512,upper,85,85,50);
-            for(int k=-1;k<=1;k+=1){rope(s,p_add(dead,k*45,0,0),p_add(upper,k*45,0,0),8,0,0x8B7A5E);}
-            rope(s,dead,low,14,0,0x17181A);
-        }
-        P3 one=p_add(shelf[0],-300,0,0);P3 two=p_add(shelf[count-1],300,0,0);
-        List<P3> path=new List<P3>();path.push(one);for(int i=0;i<count;i+=1){path.push(shelf[i]);}path.push(two);
-        sweep(s,2,h.paint_wale,path,150,40);
-        int steps=(m.hounds-foot[0].y)/390;
-        for(int i=1;i<steps-1;i+=1){
-            for(int k=0;k<count-1;k+=1){rope(s,p_mix(foot[k],p_add(top,0,0,0),i,steps),p_mix(foot[k+1],p_add(top,0,0,0),i,steps),7,25,tar);}
-        }
-        // Topmast backstays, spread at the cross trees.
-        P3 head=p_add(mast_at(m,m.top-700),-m.r*17/10,0,0);
-        P3 ct=p_add(mast_at(m,m.hounds+75),m.r*13/10,0,side*m.r*5);
-        rope(s,head,ct,9,0,tar);
-        rope(s,head,p_add(rail_at(h,m.x+150+count*spread,side,190),0,200,0),13,0,tar);
-        rope(s,p_mix(head,ct,1,9),p_add(rail_at(h,m.x+150+(count+1)*spread,side,150),0,100,0),13,0,tar);
-    }
-}
-// Jaws: two cheeks of hardwood that clasp the mast, closed across the front
-// by a parrel of wooden beads. From a photograph taken aboard Enterprize.
-export void jaws(Soup s,P3 mast,P3 along,int mr,int spar_r,int rgb){
-    P3 d=p_unit(along);P3 l=p_unit(p3(-d.z,0,d.x));
-    for(int side=-1;side<=1;side+=2){
-        List<P3> path=new List<P3>();
-        // Pairs: distance along the spar from the mast centre, and sideways.
-        List<int> f=new List<int>();
-        f.push(mr+1250);f.push(spar_r*55/100);f.push(mr+900);f.push(spar_r*75/100);f.push(mr+560);f.push(spar_r+18);
-        f.push(mr+260);f.push(mr*70/100);f.push(mr*70/100);f.push(mr+30);f.push(0);f.push(mr+62);f.push(-mr*55/100);f.push(mr+66);f.push(-mr*95/100);f.push(mr+52);
-        for(int i=0;i<8;i+=1){
-            int a=f[i*2];int b=f[i*2+1]*side;
-            path.push(p_add(mast,(d.x*a+l.x*b)/16384,(d.y*a+l.y*b)/16384,(d.z*a+l.z*b)/16384));
-        }
-        sweep(s,2,rgb,path,48,spar_r*86/100);
-        // Iron strap and a pale worn end, as on the real spar.
-        tube(s,6,0x1A1A1B,p_mix(path[1],path[2],1,3),p_mix(path[1],path[2],2,3),spar_r+34,spar_r+34,12,false);
-    }
-    for(int k=0;k<9;k+=1){
-        int a=-900+k*225;int r=mr+58;
-        int x=-r*m_cos(a)/16384;int z=r*m_sin(a)/16384;
-        P3 c=p_add(mast,(d.x*x+l.x*z)/16384,(d.y*x+l.y*z)/16384-30,(d.z*x+l.z*z)/16384);
-        ball(s,2,0x5B3018,c,52,46,52);
-    }
-}
-// One turn of lacing: round the spar, then down to the head of the sail.
-export void lacing(Soup s,P3 centre,P3 along,int r,P3 cloth){
-    P3 d=p_unit(along);P3 l=p_unit(p3(-d.z,0,d.x));P3 u=p_unit(p_cross(l,d));if(u.y<0){u=p3(-u.x,-u.y,-u.z);}
-    P3 last=cloth;
-    for(int i=0;i<=6;i+=1){
-        int a=-512+i*512;int c=(r+11)*m_cos(a)/16384;int n=(r+11)*m_sin(a)/16384;int slip=i*9-27;
-        P3 q=p_add(centre,(l.x*c+u.x*n)/16384,(l.y*c+u.y*n)/16384,(l.z*c+u.z*n)/16384);
-        q=p_add(q,d.x*slip/16384,d.y*slip/16384,d.z*slip/16384);
-        rope(s,last,q,9,0,0x6E5C40);last=q;
-    }
-    rope(s,last,cloth,9,0,0x6E5C40);
-}
-// Fore-and-aft gaff sail with its spars. lee is +1 (towards +Z) or -1.
-export struct GaffRig { int throat;int gaff;int gaff_rise;int boom_y;int boom;int foot_y;int foot;int swing;int peak_swing;bool boomed;int sheet_x;int sheet_y; }
-export SailCut gaff_sail(Soup s,Mast m,GaffRig g,int lee,int spar){
-    int bc=m_cos(g.swing);int bs=m_sin(g.swing);int pc=m_cos(g.peak_swing);int ps=m_sin(g.peak_swing);
-    P3 jaw=p_add(mast_at(m,g.throat),m.r+60,0,0);
-    int run=m_isqrt(m_max(g.gaff*g.gaff-g.gaff_rise*g.gaff_rise,1));
-    P3 peak=p_add(jaw,run*pc/16384,g.gaff_rise,lee*run*ps/16384);
-    P3 heel=p_add(mast_at(m,g.boom_y),m.r+60,0,0);
-    P3 end=p_add(heel,g.boom*bc/16384,g.boom*45/1000,lee*g.boom*bs/16384);
-    tube(s,2,spar,p_mix(jaw,peak,-3,100),p_mix(jaw,peak,107,100),85,55,12,true);
-    if(g.boomed){tube(s,2,spar,heel,end,95,70,12,true);}
-    jaws(s,mast_at(m,g.throat),p_sub(peak,jaw),m.r,85,0x6A3A1E);
-    if(g.boomed){jaws(s,mast_at(m,g.boom_y),p_sub(end,heel),m.r,95,0x6A3A1E);}
-    P3 tack=p_add(mast_at(m,g.foot_y),m.r+110,0,0);
-    P3 clew=p_add(tack,g.foot*bc/16384,g.foot*60/1000,lee*g.foot*bs/16384);
-    P3 lj=p_add(jaw,60,-150,0);P3 lp=p_add(peak,0,-130,0);
-    P3 n=p_unit(p3(-(clew.z-tack.z),0,clew.x-tack.x));
-    if(n.z*lee<0){n=p3(-n.x,0,-n.z);}
-    SailCut q=new SailCut{a:lj,b:lp,c:clew,d:tack,cx:n.x,cy:0,cz:n.z,depth:105,leech:m_len(p_sub(lp,clew))/38,foot:g.foot/22,square:false};
-    sail(s,q);
-    // Mast hoops, head lacing, halyards, vangs and sheet.
-    for(int y=g.foot_y+500;y<g.throat-300;y+=720){tube(s,2,0x6B4A2C,mast_at(m,y),mast_at(m,y+45),m.r+55,m.r+55,14,false);}
-    int turns=g.gaff/330;for(int i=1;i<=turns;i+=1){lacing(s,p_mix(jaw,peak,i,turns+1),p_sub(peak,jaw),85-30*i/turns,sail_at(q,i,0,turns+1));}
-    P3 cap=mast_at(m,m.hounds+800);
-    rope(s,p_mix(jaw,peak,97,100),cap,12,0,0x4A4034);rope(s,p_mix(jaw,peak,60,100),cap,12,0,0x4A4034);
-    rope(s,p_mix(jaw,peak,97,100),p3(clew.x-300,g.boom_y+100,lee*300),7,350,0x6B604E);
-    if(g.boomed){
-        rope(s,end,cap,9,500,0x4A4034);
-        rope(s,clew,p_mix(heel,end,98,100),11,0,0x6B604E);
-        P3 sheet=p_mix(heel,end,88,100);
-        for(int i=-1;i<=1;i+=1){rope(s,p_add(sheet,i*60,-60,0),p3(g.sheet_x+i*50,g.sheet_y,sheet.z*6/10+i*110),10,0,0xA08D6A);}
-    }
-    return q;
-}
-export P3 yard_at(P3 c,int half,int f,int brace,int lee){
-    // f in permille of the half length, positive to leeward; lee arm is braced aft.
-    return p_add(c,half*f/1000*m_sin(brace)/16384,-half*m_abs(f)/1000/90+half*f/1000*0,lee*half*f/1000*m_cos(brace)/16384);
-}
-export void yard(Soup s,P3 c,int half,int r,int brace,int lee,int rgb){
-    P3 a=yard_at(c,half,-1000,brace,lee);P3 b=yard_at(c,half,1000,brace,lee);
-    tube(s,2,rgb,c,a,r,r*55/100,12,true);tube(s,2,rgb,c,b,r,r*55/100,12,true);
-    // Foot ropes and stirrups.
-    P3 p=yard_at(c,half,-920,brace,lee);P3 q=yard_at(c,half,920,brace,lee);
-    rope(s,p_add(p,90,-60,0),p_add(c,150,-780,0),9,140,0x1D1916);rope(s,p_add(c,150,-780,0),p_add(q,90,-60,0),9,140,0x1D1916);
-}
-export SailCut square_sail(Soup s,P3 head,int hh,P3 low,int hl,int brace,int lee,int hollow){
-    P3 a=p_add(yard_at(head,hh,-940,brace,lee),-90,-110,0);P3 b=p_add(yard_at(head,hh,940,brace,lee),-90,-110,0);
-    P3 c=p_add(yard_at(low,hl,900,brace,lee),-110,150,0);P3 d=p_add(yard_at(low,hl,-900,brace,lee),-110,150,0);
-    P3 n=p3(-m_cos(brace),0,lee*m_sin(brace));
-    SailCut q=new SailCut{a:a,b:b,c:c,d:d,cx:n.x,cy:0,cz:n.z,depth:150,leech:m_len(p_sub(a,d))/12,foot:hollow,square:true};
-    sail(s,q);
-    for(int i=0;i<=14;i+=1){rope(s,sail_at(q,i,0,14),yard_at(head,hh,-940+i*1880/14,brace,lee),8,0,0x8B7A5E);}
-    for(int i=1;i<4;i+=1){rope(s,sail_at(q,i,4,4),p_add(sail_at(q,i,0,4),-20,0,0),6,-60,0x6B604E);}
-    rope(s,c,yard_at(low,hl,960,brace,lee),12,0,0x6B604E);rope(s,d,yard_at(low,hl,-960,brace,lee),12,0,0x6B604E);
-    return q;
-}
-export SailCut head_sail(Soup s,P3 top,P3 stay,P3 tack,P3 clew,P3 sheet,int lee,int depth){
-    P3 n=p_unit(p3(-(clew.z-tack.z),0,clew.x-tack.x));
-    if(n.z*lee<0){n=p3(-n.x,0,-n.z);}
-    SailCut q=new SailCut{a:top,b:top,c:clew,d:tack,cx:n.x,cy:0,cz:n.z,depth:depth,leech:m_len(p_sub(top,clew))/24,foot:m_len(p_sub(tack,clew))/14,square:false};
-    sail(s,q);hanks(s,q,stay,tack,14);
-    rope(s,clew,sheet,12,60,0xA08D6A);
-    return q;
-}
+// Where the four mooring lines leave the rail: headline, forward spring, aft spring, stern line.
+export int mooring_x(int i){if(i==0){return -7000;}if(i==1){return -4500;}if(i==2){return 5900;}return 7100;}
+// The mooring posts, one at each corner of the deck: 0 forward, 1 aft; and which of them each line goes to.
+// Three pin boards a side, as David describes: abreast the foremast, amidships, and abreast the mainmast.
+export const int PINS=6;
+export int pin_x(int i){if(i==0){return -2700;}if(i==1){return 300;}return 3250;}
+export int post_x(int i){if(i==0){return -5750;}return 6750;}
+export int post_z(Hull h,int i){return m_abs(rail_at(h,post_x(i),1,0).z)-520;}
+export int post_of(int line){if(line<2){return 0;}return 1;}
+export const int POST_TOP=640;
+// The middle of each fender board, abreast the shrouds it hangs from: 0 the fore, 1 the main. And where the loose fender is kept, by the stern.
+export int board_x(int i){if(i==0){return -2960;}return 2960;}
+export const int LOOSE_X=7300;
+export const int FENDER_GAP=550;                 // between the fenders behind a board: they go between the shrouds
+// Enterprize's sails, in the order they are set: see enterprize_parts in scenes.cap, and hoist.cap.
+export const int STILL=0;export const int TOPSAIL=1;export const int STAYSAIL=2;export const int JIB=3;export const int MAINSAIL=4;export const int FORESAIL=5;export const int HOISTS=5;
+export const int LOOSED=11;                      // the topsail with one, two and three gaskets off at each side: parts 11 to 13

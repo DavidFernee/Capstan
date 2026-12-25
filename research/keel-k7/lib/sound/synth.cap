@@ -1,0 +1,72 @@
+// Keel library: sound/synth. Sound made from arithmetic: noise, filters and decaying tones, in whole numbers.
+// Samples are 16-bit at 48,000 a second; inside, full scale is 32,768 and gains are in 1/1024.
+export const int RATE=48000;
+export struct Noise { int state; int next(){int x=self.state;x=(x*1103515245+12345)&0x7FFFFFFF;self.state=x;return ((x>>14)&65535)-32768;} }
+export Noise noise(int seed){return new Noise{state:(seed&0xFFFFF)*7919+1};}
+// A state-variable filter: low, band and high outputs from one pass. tone() sets its centre in hertz.
+export struct Filter { int lo;int band;int hi;int f;int q;
+    void tone(int hz){self.f=m_clamp(hz,20,7000)*21447/10000;}
+    void run(int x){self.lo+=self.f*self.band/16384;self.hi=x-self.lo-self.q*self.band/1024;self.band+=self.f*self.hi/16384;} }
+export Filter filter(int hz,int q){Filter f=new Filter{lo:0,band:0,hi:0,f:0,q:q};f.tone(hz);return f;}
+// A level that glides to its target, so nothing clicks.
+export struct Glide { int now;int target;int slow; int step(){self.now+=(self.target*1024-self.now)/self.slow;return self.now/1024;} }
+export Glide glide(int slow){return new Glide{now:0,target:0,slow:slow};}
+// Slow wandering between 0 and 1023, for gusts and the unevenness of water.
+export int wander(int sample,int seed,int per){return soft(sample/16,seed*4000,per*RATE/16000);}
+int ring(int phase){return m_sin((phase>>>12)&4095)*2;}
+// A struck or blown tone: glides from one pitch to another, dies away, carries some harmonics.
+export struct Tone { int at_;int long;int from;int to;int gain;int pan;int kind;int phase;int left;int right; }
+export Tone tone(int at_,int long,int from,int to,int gain,int pan,int kind){return new Tone{at_:at_,long:long,from:from,to:to,gain:gain,pan:pan,kind:kind,phase:0,left:0,right:0};}
+// kinds: 4 a brass bell; 0 a drop falling in, 1 a gull's note, 2 a ship's horn, 3 a block or cleat knocking.
+export int sound_of(Tone t,int now){
+    int i=now-t.at_;if(i<0||i>=t.long){return 0;}int u=i*1024/t.long;int hz=t.from+(t.to-t.from)*u/1024;
+    if(t.kind==1){hz=t.from+(t.to-t.from)*m_sin(u*3)/16384;hz+=hz*m_sin(i*4096/(RATE/38))/16384/60;}
+    t.phase+=hz*16384/RATE*1024+hz*16384%RATE*1024/RATE;  // 2^24 to a cycle
+    int p=t.phase;int e=1024-u;
+    if(t.kind==0){e=e*e/1024*e/1024;return ring(p)*e/1024*m_min(i,90)/90*t.gain/1024;}
+    if(t.kind==1){int a=m_min(u*8,1024);e=a*m_min((1024-u)*3,1024)/1024;return (ring(p)*5+ring(p*2)*6+ring(p*3)*4+ring(p*4)*2+ring(p*5))/18*e/1024*t.gain/1024;}
+    if(t.kind==2){int a=m_min(u*14,1024);e=a*m_min((1024-u)*7,1024)/1024;int o=ring(p)*4+ring(p*2)*5+ring(p*3)*4+ring(p*4)*3+ring(p*5)*2+ring(p*6)*2+ring(p*3/2)*4+ring(p*9/4)*2;return o/26*e/1024*t.gain/1024;}
+    if(t.kind==4){int d=e*e/1024*e/1024;int f=d*e/1024*e/1024;return (ring(p/2)*d*3/1024+ring(p)*d*5/1024+ring(p*6/5)*d*4/1024+ring(p*3/2)*f*3/1024+ring(p*2)*f*4/1024+ring(p*266/100)*f*2/1024+ring(p*541/100)*f*f/1048576)/20*m_min(i,60)/60*t.gain/1024;}
+    e=e*e/1024*e/1024*e/1024;return (ring(p)*3+ring(p*27/10)*2+ring(p*54/10))/6*e/1024*t.gain/1024;
+}
+// Timber and rope under strain: stick and slip, a run of small clicks ringing the wood they are in.
+export struct Creak { int at_;int long;int rate;int next_;int kick;int gain;int pan;Filter low;Filter mid;Noise n;
+    int run(int now){
+        int i=now-self.at_;int x=0;if(i>=0&&i<self.long){int u=i*1024/self.long;int swell=m_sin(u*2)/16;if(now>=self.next_){int r=self.rate+self.rate*(self.n.next())/110000+self.rate*u/2600;self.next_=now+RATE/m_max(r,8);self.kick=swell*24;}}
+        x=self.kick;self.kick=self.kick*7/10;x+=x*self.n.next()/90000;self.low.run(x);self.mid.run(x);return (self.low.band*3+self.mid.band*2)*self.gain/1024;} }
+export Creak creak(int at_,int long,int rate,int body,int gain,int pan){return new Creak{at_:at_,long:long,rate:rate,next_:0,kick:0,gain:gain,pan:pan,low:filter(body,190),mid:filter(body*27/10,240),n:noise(at_+body)};}
+// Gentle limiting: straight up to half scale, then bending over.
+export int soften(int x){int a=m_abs(x);if(a>15000){a=15000+(a-15000)*16000/(a-15000+16000);}if(x<0){return -a;}return a;}
+
+// A cast bell. Metal rings in many modes at once, not in a neat harmonic series; the high ones die in a tenth of
+// a second and the low ones hum on. A real bell is never quite round, so every mode is a close pair that beats.
+export struct Mode { int phase;int step;int amp;int keep; }
+export struct Bell { List<Mode> m;int at_;int gain;Noise n;Filter clank;
+    int run(int now){int i=now-self.at_;if(i<0||i>RATE*9){return 0;}int x=0;
+        for(int k=0;k<self.m.len();k+=1){Mode q=self.m[k];if(q.amp<2000){continue;}q.phase=(q.phase+q.step)&0xFFFFFF;x+=(m_sin(q.phase>>>12)*(q.amp/1024))/16384;q.amp-=q.amp/1024*q.keep/1024;}
+        // The clapper: a few milliseconds of hard metal before the note.
+        if(i<RATE/25){int e=1024-i*1024/(RATE/25);self.clank.run(self.n.next()/3*e/1024*e/1024*e/1024);x+=self.clank.band/2;}
+        return x*m_min(i,24)/24*self.gain/1024;} }
+void mode(Bell b,int hz,int level,int ms){ // ms: time to fall to a thousandth
+    for(int k=0;k<2;k+=1){int f=hz*1000+k*(700+hz*2/5);b.m.push(new Mode{phase:k*400000,step:f/1000*349+f/1000*525/1000+f%1000*349525/1000000,amp:level*(620-k*240)*32,keep:7243*1000/(ms*48)*1024/1000});}}
+export Bell bell_struck(int at_,int hz,int gain){
+    Bell b=new Bell{m:new List<Mode>(),at_:at_,gain:gain,n:noise(at_+5),clank:filter(5200,500)};
+// A small untuned bell: the lip flexing in two, three, four and five pairs of waves, far apart in pitch, with
+    // a few weak modes of the crown between.
+    mode(b,hz,760,3000);mode(b,hz*2708/1000,620,1500);mode(b,hz*5140/1000,330,640);mode(b,hz*8130/1000,150,240);
+    mode(b,hz*1930/1000,90,1100);mode(b,hz*3420/1000,130,700);mode(b,hz*4275/1000,110,480);mode(b,hz*6310/1000,90,300);return b;
+}
+// A gull. The voice is a harsh buzz: a jittering pulse, roughened by a slower flutter that splits it in two, with
+// breath in it, shaped by the mouth into two broad resonances that close as the call falls away.
+export struct Gull { int at_;int long;int hz;int gain;int pan;int phase;int jit;int air;Filter low;Filter mid;Filter high;Noise n;
+    int run(int now){int i=now-self.at_;if(i<0||i>=self.long){return 0;}int u=i*1024/self.long;
+        int f=self.hz;if(u<190){f=f*(700+u*300/190)/1000;}else{f=f*(1000-(u-190)*(u-190)/1024*430/680)/1000;}
+        self.jit+=(self.n.next()/64-self.jit)/90;f+=f*self.jit/2600;self.phase=(self.phase+f*350)&0xFFFFFF;int p=self.phase>>>12;
+        int x=0;for(int h=1;h<=9;h+=1){int hs=(p*h)&4095;x+=m_sin(hs)*(12-h)/60;}
+        // The crack in the voice: every other pulse weaker, coming and going.
+        int crack=m_sin((self.phase>>>13)+((i*4096/(RATE/83))&4095));x=x*(640+crack*384/16384)/1024;int rough=m_sin((i*4096/(RATE/64))&4095);x=x*(760+rough*264/16384)/1024;
+        self.air+=(self.n.next()-self.air)/2;x+=self.air*(150+u/5)/1024;
+        int open_=1024-m_max(u-300,0)*5/10;self.low.tone(1500*open_/1024+300);self.mid.tone(2900*open_/1024+300);self.high.tone(4700);
+        self.low.run(x/2);self.mid.run(x/2);self.high.run(x/2);int y=self.low.band*9/10+self.mid.band*11/10+self.high.band*4/10;
+        int e=m_min(u*1024/90,1024);int tail=m_min((1024-u)*1024/420,1024);e=e*(tail*tail/1024)/1024;return y*e/1024*self.gain/1024;} }
+export Gull gull_call(int at_,int ms,int hz,int gain,int pan){return new Gull{at_:at_,long:RATE*ms/1000,hz:hz,gain:gain,pan:pan,phase:0,jit:0,air:0,low:filter(1500,430),mid:filter(2900,380),high:filter(4700,500),n:noise(at_+hz)};}

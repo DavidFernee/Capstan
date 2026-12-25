@@ -1,0 +1,254 @@
+// Keel library: people/face. A head in level sections, and the features that stand out from it.
+// Every face is made up: nobody here is a likeness of a real person.
+//
+// jaw, nose, brow, wide (the skull), cheek, lips, chin (how far it drops): percent of the usual size, which is what
+// makes many faces out of one. full: how much flesh is on it, in percent.
+// own: a number that settles the small things nobody shares: the bridge, tip and nostrils of the nose, the ears. age: years.
+export struct Face { int skin;int jaw;int nose;int brow;int wide;int cheek;int lips;int chin;int full;List<int> bone;List<int> ridge;List<int> wings;List<int> lean;List<int> ear;int own;Adult age; }
+// One small thing about a face, between lo and hi, always the same for the same person.
+export int trait(Face f,int which,int lo,int hi){return lo+(dice(f.own,which*7+1)+dice(f.own,which*7+2))*(hi-lo)/2046;}
+export Face face_(int skin,int jaw,int nose,int brow,int wide,int cheek,int lips,int chin,int full,int own,int age){return new Face{own:own,age:adult(age),skin:skin,jaw:jaw,nose:nose,brow:brow,wide:wide,cheek:cheek,lips:lips,chin:chin,full:full,bone:skull_of(wide,own),ridge:ridge_table(),wings:wing_table(),lean:lean_table(),ear:ear_table()};}
+// Tables, built once for each figure.
+export void eight_(List<int> t,int a,int b,int c,int d,int e,int f,int g,int h){t.push(a);t.push(b);t.push(c);t.push(d);t.push(e);t.push(f);t.push(g);t.push(h);}
+// The skull of one person: the table's widths brought to their own, and its reach backwards. The table was drawn from faces, and a
+// face says nothing of the head behind it: callipers do (ANSUR II, 2012). Above the eyes a head is broader than its face, and
+// long and short heads go with broad and narrow ones only loosely.
+List<int> skull_of(int wide,int own){
+    List<int> t=skull_table();int long_=100+(wide-101)*9/10+(dice(own,421)+dice(own,428))*16/2046-8;
+    for(int i=0;i<t.len();i+=4){int up=m_clamp((t[i]-16200)*1024/700,0,1024);t[i+1]=t[i+1]*wide/100*(1000+up*62/1024)/1000;t[i+3]=t[i+3]+(t[i+3]*106/100+(long_-100)*19-t[i+3])*m_min(up+300,1024)/1024*m_min(17800-t[i],500)/500;}return t;
+}
+export List<int> skull_table(){List<int> t=new List<int>();t.push(15150);t.push(262);t.push(300);t.push(120);t.push(15280);t.push(392);t.push(520);t.push(230);t.push(15420);t.push(506);t.push(660);t.push(400);t.push(15600);t.push(572);t.push(740);t.push(600);t.push(15800);t.push(640);t.push(780);t.push(740);t.push(16000);t.push(682);t.push(806);t.push(850);t.push(16250);t.push(710);t.push(826);t.push(935);t.push(16500);t.push(718);t.push(842);t.push(995);t.push(16800);t.push(724);t.push(852);t.push(1020);t.push(17100);t.push(716);t.push(826);t.push(1005);t.push(17350);t.push(668);t.push(752);t.push(930);t.push(17550);t.push(566);t.push(620);t.push(780);t.push(17680);t.push(424);t.push(456);t.push(570);t.push(17750);t.push(250);t.push(270);t.push(330);t.push(17775);t.push(60);t.push(70);t.push(80);return t;}
+// Up the middle of the nose: a rounded underside and tip, then the bridge.
+export List<int> ridge_table(){List<int> t=new List<int>();eight_(t,16000,0,16036,44,16064,142,16086,196);eight_(t,16118,220,16160,228,16225,208,16310,168);eight_(t,16420,112,16540,66,16640,36,16780,0);return t;}
+export List<int> wing_table(){List<int> t=new List<int>();eight_(t,15990,130,16085,150,16140,165,16220,140);t.push(16400);t.push(118);t.push(16600);t.push(125);t.push(16780);t.push(150);return t;}
+export List<int> ear_table(){List<int> t=new List<int>();eight_(t,0,22,330,26,520,62,680,58);eight_(t,800,84,900,96,980,70,1024,18);return t;}
+export List<int> lean_table(){List<int> t=new List<int>();eight_(t,15150,-60,15700,-130,16500,-110,17760,-20);return t;}
+// Heights in tenths of a millimetre: chin 15280, mouth 15868, nose 16080, eyes 16510, crown 17760.
+// The skull in level sections: height, half width, reach forward, reach back.
+export int skull(List<int> t,int y,int what){
+    int k=-1;
+    int n=t.len()/4;for(int i=0;i<n-1;i+=1){if(y>=t[i*4]){k=i;}}if(k<0){return t[what];}
+    int a=m_max(k-1,0)*4;int d=m_min(k+2,n-1)*4;return through(t[a+what],t[k*4+what],t[k*4+4+what],t[d+what],(m_min(y,t[k*4+4])-t[k*4])*1024/(t[k*4+4]-t[k*4]));
+}
+export int ramp(List<int> t,int y){int n=t.len()/2;if(y<=t[0]){return t[1];}for(int i=0;i<n-1;i+=1){if(y<=t[i*2+2]){return t[i*2+1]+(t[i*2+3]-t[i*2+1])*(y-t[i*2])/(t[i*2+2]-t[i*2]);}}return t[n*2-1];}
+// How far the face stands out from the skull at height y, z out from the middle.
+export int feature(Person k,int y,int z){
+    int a=m_abs(z);int o=0;int lift=a*a/3800;o+=trait(k.face,25,-22,26)*4*hill(a-250,y-16960,420,300)/1024;                                                     // the corners of the mouth sit a little high
+    o-=(62+trait(k.face,22,-10,16))*4*hill(a-300,y-16530,270,215)/1024;o-=46*4*hill(a-160,y-16535,105,135)/1024;                 // sockets
+    o+=46*k.face.brow/100*4*hill(a-270,y-16705,330,110)/1024;o+=24*k.face.brow/100*4*hill(a,y-16690,160,150)/1024; // brow
+    // The nose: how high and how wide its ridge is, by height.
+    // Some have a hump in the bridge and some a hollow; some tips turn up and some hang; a nose lengthens with age.
+    // Measured noses stand out about 19 to 20 mm in women and 22 in men; nose 100 is the men's.
+    int full_y=y;if(y<16640&&y>15850){y-=trait(k.face,12,-34,66)*m_min(16640-y,(y-15850)*4)/600;}   // some noses end higher above the lip than others
+    int tip=trait(k.face,1,-30,34)-m_max(k.face.age.years()-45,0)/2;int hump=trait(k.face,2,-34,34)*k.face.nose/100;int high=ramp4(k.face.ridge,y-tip*hill(y-16120,0,190,100)/1024)*k.face.nose/100*92/100;high+=hump*4*hill(y-16350,0,150,100)/1024;
+    int nostril=trait(k.face,3,78,112)*(100+k.face.nose)/200;int wide=ramp4(k.face.wings,y)*110/400;if(y<16260){wide=wide*nostril/100;}
+    wide=wide*150/100;if(a<wide){int u=a*1024/wide;int f=1024-u*u/1024;o+=high*f/1024*f/1024*(1300-f*276/1024)/1024;}
+    o+=trait(k.face,13,6,40)*4*hill(a,y-16140-tip,165,135)*k.face.nose/100/1024;                                       // the ball of the tip
+    o+=62*4*hill(a-128*nostril/100,y-16105,82,85)*k.face.nose/100/1024;o-=24*4*hill(a-192*nostril/100,y-16125,46,110)/1024;            // wings
+    y=full_y;int bone_=k.face.cheek+trait(k.face,23,-26,30);o+=54*bone_/100*4*hill(a-455,y-16300-trait(k.face,24,-30,30),290,210)/1024;o-=17*bone_/100*4*hill(a-450,y-15950,240,290)/1024;                  // cheekbone, hollow
+    o+=46*4*hill(a,y-15880,360,290)/1024;o-=13*4*hill(a,y-15985,40,95)/1024;o+=4*4*hill(a-54,y-15985,34,95)/1024;                           // muzzle, philtrum
+    o+=52*k.face.lips/100*4*hill(a-34,y-lift-15908,225,62)/1024;o+=66*k.face.lips/100*4*hill(a,y-lift-15826,215,64)/1024;                         // lips
+    o-=20*4*hill(a,y-lift-15870,265,20)/1024;o-=30*4*hill(a,y-15728,210,72)/1024;                           // between them, below them
+    o+=70*k.face.jaw/100*4*hill(a,y-15470,215,190)/1024;o-=16*4*hill(a-275,y-15985,70,170)/1024;              // chin, fold by the mouth
+    // The fold from the wing of the nose to the corner of the mouth, the fat of the cheek beside it, a pouch under the eye, and
+    // with the years a hollow beside the chin and a jowl hanging behind it.
+    int old=m_clamp((k.face.age.years()-28)*1024/46,0,1024);int line=215+(16080-y)*62/100;if(y<16200&&y>15760){o-=(3+old*19/1024)*4*hill(a-line,y-15960,42,170)/1024;o+=(6+old*13/1024)*4*hill(a-line-95,y-15990,95,190)/1024;}
+    o+=(7+old*20/1024)*4*hill(a-300,y-16395,150,62)/1024;o-=(4+old*14/1024)*4*hill(a-300,y-16335,170,44)/1024;o+=old*30/1024*4*hill(a-470,y-15560,150,150)/1024;o-=old*22/1024*4*hill(a-265,y-15600,70,150)/1024;o-=old*16/1024*4*hill(a-430,y-16010,150,200)/1024;
+    o-=22*4*hill(a-600,y-16750,190,260)/1024;o+=11*4*hill(a-560,y-15640,170,190)/1024*(k.face.jaw-70)/30;return o;   // the corner of the jaw                                              // temples
+}
+// The lids lie over the eyeball, a millimetre and a half thick, and run smoothly into the skin round about.
+int over_the_eye(Person k,int y,int z,int front){
+    int dy=(y-EYE_Y)*4;int dz=(m_abs(z)-eye_z(k.face)*4)*100/WIDE_EYE;int r=EYE_R*4+50;int q=r*r-dy*dy-dz*dz;if(q<=0){return front;}
+    int ball=EYE_X*4-m_isqrt(q);int soft_=250;int d=m_abs(ball-front);int h=m_max(soft_-d,0);return m_min(ball,front)-h*h/(soft_*4);
+}
+// A point of the head, in 1/40 mm. Everything else is in tenths.
+// The lower edge of the head climbs from the chin along the jaw to its corner below the ear, and behind that the neck takes over.
+int along_the_jaw(int y,int turn_){int a=m_abs(turn_);if(y>=16100||a<430){return y;}int f=m_min(a-430,620)*1024/620;int rise=345*(f*f/1024*(3072-2*f)/1024)/1024;return m_max(16100-(16100-y)*950/(950-rise),15150);}
+export P3 head_fine(Person k,int level,int turn_){
+    int y=along_the_jaw(level,turn_);int c=m_cos(turn_);int d=m_sin(turn_);int w=skull4(k.face.bone,y,1);if(y<16500){w+=w*(k.face.full-104)/160*(16500-y)/1100;}if(y<16100){w+=w*(k.face.jaw-104)/100*m_min(16100-y,620)*m_min(16100-y,620)/(m_min(16100-y,620)+160)/350;}int z=w*d/16384;int deep=skull4(k.face.bone,y,2);if(c<0){deep=skull4(k.face.bone,y,3);}
+    int x=deep*c/16384;int corner=13;if(c<0){corner=13+m_clamp((y-16200)/40,0,16);}x+=x*(16384-m_abs(c))/16384*corner/100;int lean=ramp4(k.face.lean,y);
+    int o=0;if(c>2500){o=feature(k,y,z/4)*m_min((c-2500)*1024/4500,1024)/1024;}int fall=y-level;if(y<15868){fall+=(15868-y)*(k.face.chin*80/100-100)/100;}int front=lean-x-o;if(c>2500){front=over_the_eye(k,y,z,front);}return p3(front,(y-fall)*4,z);
+}
+export P3 head_at(Person k,int y,int turn_){P3 p=head_fine(k,y,turn_);return p3(p.x/4,p.y/4,p.z/4);}
+export int skull4(List<int> t,int y,int what){
+    int k=0;int n=t.len()/4;for(int i=0;i<n-1;i+=1){if(y>=t[i*4]){k=i;}}
+    int a=m_max(k-1,0)*4;int d=m_min(k+2,n-1)*4;return through(t[a+what]*4,t[k*4+what]*4,t[k*4+4+what]*4,t[d+what]*4,m_clamp((y-t[k*4])*1024/(t[k*4+4]-t[k*4]),0,1024));
+}
+export int ramp4(List<int> t,int y){int n=t.len()/2;if(y<=t[0]){return t[1]*4;}for(int i=0;i<n-1;i+=1){if(y<=t[i*2+2]){return t[i*2+1]*4+(t[i*2+3]-t[i*2+1])*4*(y-t[i*2])/(t[i*2+2]-t[i*2]);}}return t[n*2-1]*4;}
+// Where the eyes and the lips part. The head is a net of rows and columns; one row runs through the eyes and one through the
+// mouth, and there the net is slit: the row is laid twice, once along the upper lid or lip and once along the lower.
+// All in tenths of a millimetre. The eyeball is 24 mm across in nearly everyone; the opening is about 30 mm by 10 or 11.
+export const int EYE_Y=16510;export const int EYE_X=-714;export const int EYE_R=120;export const int LIPS_Y=15869;export const int LIP_HALF=255;
+const int LID_HALF=146;
+const int WIDE_EYE=122;                // the ball is drawn a little wide, percent, for the flesh that fills its corners
+// How far apart this person's eyes are: half of 62 or 64 mm, give or take 3 (ANSUR II, 2012).
+export int eye_step(Face f){return m_clamp(7+(f.wide-100)/3+trait(f,14,-5,5),0,15);}
+export int eye_z(Face f){return 290+eye_step(f)*4;}
+int eye_line(Face f,int a){return EYE_Y+m_clamp(a-eye_z(f),-200,200)*trait(f,15,2,14)/100;}
+// How far the lid's edge stands from the line between the corners.
+int lid_edge(Face f,int a,bool upper){
+    int t=(a-eye_z(f))*1024/LID_HALF;if(m_abs(t)>=1024){return 0;}int arch=1024-t*t/1024;
+    if(upper){return (trait(f,16,34,45)+m_clamp(100-f.jaw,-6,14)/2)*arch/1024*(1024-t/5)/1024;}return trait(f,17,35,43)*arch/1024*(1024+t/4)/1024;
+}
+export int lip_line(int a){return LIPS_Y+m_min(a,330)*m_min(a,330)/3846;}
+// Moves a row of the net so that it follows the eye or the mouth. side: 1 above the slit, -1 below it.
+int follow(Person k,int y,int a,int side,bool front){
+    if(!front){return y;}
+    int o=0;int d=y-EYE_Y;
+    if(m_abs(d)<170&&a<620){int line=eye_line(k.face,a)-EYE_Y;int far=1024;if(a>500){far=(620-a)*1024/120;}if(a<60){far=a*1024/60;}
+        int edge=line*far/1024;if(side>0){edge+=lid_edge(k.face,a,true);}else{edge-=lid_edge(k.face,a,false);}o=edge*(170-m_abs(d))/170;}
+    d=y-LIPS_Y+1;if(m_abs(d)<110&&a<420){int far=1024;if(a>330){far=(420-a)*1024/90;}o=(lip_line(a)+side*m_clamp(LIP_HALF-a,0,1)-LIPS_Y+1)*far/1024*(110-m_abs(d))/110;}
+    return y+o;
+}
+// A point of the net on the head.
+P3 net(Person k,int y,int turn_,int side){bool front=turn_>-1000&&turn_<1000;int a=m_abs(head_fine(k,y,turn_).z)/4;int q=follow(k,y,a,side,front);a=m_abs(head_fine(k,q,turn_).z)/4;P3 o=head_fine(k,follow(k,y,a,side,front),turn_);int n=nostril(k,y,a);if(n==0||o.x>0){return o;}return p_add(o,n*40/1024,n*56/1024,0);}
+// The nostrils open from below: how far up into one a place on the underside of the nose lies, of 1024.
+int nostril(Person k,int level_,int a){int y=level_-trait(k.face,12,-34,66);int w=k.face.nose*trait(k.face,3,78,112)/100;int b=(y-16054)*1024/28;int c=(a-62*w/100)*1024/m_max(31*w/100,15)+(y-16054)*6;int q=1048576-b*b-c*c;if(q<=0){return 0;}q=q/1024;return m_min(q*3/2,1024)*q/1024;}
+// What a piece of the head is, for the shader: it reads this where other skin names a muscle.
+int part(int what){return 514+what*16;}
+const int EYEBALL=1;const int LASH=2;const int INSIDE=3;const int TOOTH=4;const int LOW_TOOTH=5;const int NOSTRIL=6;const int GUM=7;const int LOW_GUM=8;const int LID_RIM=9;const int BROW=10;
+export void head(Soup s,Person k){
+    // Columns are close across the face and wide round the back; rows are close through the eyes, the nose and the mouth.
+    List<int> col=new List<int>();int at_=-2048;while(at_<2048){col.push(at_);int a=m_abs(at_);int step=92;if(a<900){step=34;}if(a<520){step=16;}if(a<380){step=9;}at_+=step;}col.push(2048);
+    List<int> row=new List<int>();int y=15150;while(y<17775){row.push(y);if(y==LIPS_Y-1||y==EYE_Y){row.push(y);}
+        int step=26;if(y<15400){step=50;}if(y>=15700){step=15;}if(y>=15800&&y<15940){step=9;}if(y>=15980&&y<16130){step=7;}if(y>=16130){step=22;}if(y>=16380){step=12;}if(y>=16450&&y<16580){step=8;}if(y>=16620){step=26;}if(y>=16850){step=75;}if(y>=17500){step=40;}
+        int to=y+step;if(y<LIPS_Y-1&&to>LIPS_Y-1){to=LIPS_Y-1;}if(y<EYE_Y&&to>EYE_Y){to=EYE_Y;}y=to;}row.push(17775);
+    int who=514+4096*m_clamp(k.face.age.years()/6,1,15);   // the shader reads the years here, in place of a muscle's reach
+    int g=group(s);int m=col.len();List<P3> p=new List<P3>();int slit_eye=-1;int slit_lip=-1;
+    for(int j=0;j<row.len();j+=1){int side=-1;if(row[j]>EYE_Y||(row[j]>LIPS_Y-1&&row[j]<16200)){side=1;}if(j>0&&row[j]==row[j-1]){side=1;if(row[j]==EYE_Y){slit_eye=j;}else{slit_lip=j;}}for(int i=0;i<m;i+=1){p.push(net(k,row[j],col[i],side));}}
+    for(int j=0;j<row.len()-1;j+=1){if(row[j]==row[j+1]){continue;}for(int i=0;i<m-1;i+=1){P3 a=p[j*m+i];P3 b=p[j*m+i+1];P3 c=p[(j+1)*m+i+1];P3 d=p[(j+1)*m+i];
+        int va=rooted_here(k,row[j],col[i]);int vb=rooted_here(k,row[j],col[i+1]);int vc=rooted_here(k,row[j+1],col[i+1]);int vd=rooted_here(k,row[j+1],col[i]);
+        int here=who;if(row[j]>16010&&row[j+1]<16140&&m_abs(col[i])<420){int na=nostril(k,row[j],m_abs(a.z)/4);int nb=nostril(k,row[j],m_abs(b.z)/4);int nc=nostril(k,row[j+1],m_abs(c.z)/4);int nd=nostril(k,row[j+1],m_abs(d.z)/4);if(na+nb+nc+nd>0){here=part(NOSTRIL);va=na*60;vb=nb*60;vc=nc*60;vd=nd*60;}}
+        bound(s,g,20,k.face.skin,a,here,va,c,here,vc,b,here,vb);bound(s,g,20,k.face.skin,a,here,va,d,here,vd,c,here,vc);}}
+    lids(s,k,g,p,m,slit_eye);lips(s,k,g,p,m,slit_lip);for(int side=-1;side<=1;side+=2){eyeball(s,k,side);brow(s,k,side);}mouth(s,k);ears(s,k);
+}
+void facing(Soup s,int g,int rgb,P3 a,int ua,int va,P3 b,int ub,int vb,P3 c,int uc,int vc,P3 out_){
+    P3 n=p_cross(p_sub(b,a),p_sub(c,a));if(n.x/16*out_.x+n.y/16*out_.y+n.z/16*out_.z>=0){bound(s,g,20,rgb,a,ua,va,b,ub,vb,c,uc,vc);}else{bound(s,g,20,rgb,a,ua,va,c,uc,vc,b,ub,vb);}
+}
+// The thickness of the lids: a wet edge a millimetre and a half wide that turns in to lie against the eye, and the lashes along it.
+void lids(Soup s,Person k,int g,List<P3> p,int m,int slit){
+    int ez=eye_z(k.face);int rim=part(LID_RIM)+4096*eye_step(k.face);
+    for(int up=0;up<2;up+=1){int j=slit-1+up;int way=1-2*up;for(int i=0;i<m-1;i+=1){P3 a=p[j*m+i];P3 b=p[j*m+i+1];int za=m_abs(a.z)/4-ez;int zb=m_abs(b.z)/4-ez;if(a.x>0||(m_abs(za)>=LID_HALF&&m_abs(zb)>=LID_HALF)){continue;}
+        P3 c=against(k,a);P3 d=against(k,b);P3 e=p3(c.x+60,c.y-way*60,c.z);P3 f=p3(d.x+60,d.y-way*60,d.z);P3 n=p3(-4096,way*16384,0);
+        facing(s,g,k.face.skin,a,rim,0,b,rim,0,d,rim,65535,n);facing(s,g,k.face.skin,a,rim,0,d,rim,65535,c,rim,65535,n);facing(s,g,k.face.skin,c,rim,65535,d,rim,65535,f,rim,65535,n);facing(s,g,k.face.skin,c,rim,65535,f,rim,65535,e,rim,65535,n);}}
+    // Lashes: about a hundred above, longest towards the outer corner, and half as many below, short and fine.
+    for(int side=-1;side<=1;side+=2){int n=0;for(int up=0;up<2;up+=1){int j=slit-1+up;int many=104-up*0;if(up==0){many=52;}int gl=group(s);
+        for(int i=0;i<many;i+=1){n+=1;int t=-930+i*1880/many+dice(k.face.own+side,n*3)/40-12;int a=ez+t*LID_HALF/1024;P3 q=edge_at(p,m,j,side*a*4);int arch=1024-t*t/1024;
+            int long_=(60+(t+1024)/40)*(500+arch/2)/1024;if(up==0){long_=(26+(t+1024)/70)*(500+arch/2)/1024;}long_=long_*(800+dice(k.face.own,n*5)/3)/1024;if(k.build.bust==0){long_=long_*62/100;}else{long_=long_*82/100;}
+            int fan=t*5+dice(k.face.own,n*7)*4-2048;P3 d=p_unit(p3(-13000,(up*2-1)*(up*1500+2500)-up*1500,side*fan));P3 c=p_add(q,d.x*long_*2/16384,d.y*long_*2/16384,d.z*long_*2/16384);
+            P3 e=p_add(q,d.x*long_*7/2/16384,d.y*long_*7/2/16384+(up*2-1)*long_*(1+up)*11/10,d.z*long_*7/2/16384);int w=2;if(up==1){w=3;}int u=part(LASH)+4096*eye_step(k.face);
+            bound(s,gl,20,k.face.skin,p_add(q,0,0,-w),u,0,p_add(q,0,0,w),u,0,p_add(c,0,0,w),u,30000);bound(s,gl,20,k.face.skin,p_add(q,0,0,-w),u,0,p_add(c,0,0,w),u,30000,p_add(c,0,0,-w),u,30000);bound(s,gl,20,k.face.skin,p_add(c,0,0,-w),u,30000,p_add(c,0,0,w),u,30000,e,u,65535);}}}
+}
+// The place on the eye just behind a place on the lid's edge.
+P3 against(Person k,P3 a){int sw=1;if(a.z<0){sw=-1;}int cz=sw*eye_z(k.face)*4;int dy=a.y-EYE_Y*4;int dz=(a.z-cz)*100/WIDE_EYE;int r=EYE_R*4+3;int q=r*r-dy*dy-dz*dz;if(q<=0){return p3(a.x+40,a.y,a.z);}return p3(m_max(EYE_X*4-m_isqrt(q),a.x+8),a.y,a.z);}
+P3 edge_at(List<P3> p,int m,int j,int z){for(int i=0;i<m-1;i+=1){P3 a=p[j*m+i];P3 b=p[j*m+i+1];if(a.x<0&&((a.z<=z&&b.z>z)||(a.z>z&&b.z<=z))){return p_mix(a,b,m_abs(z-a.z),m_max(m_abs(b.z-a.z),1));}}return p[j*m];}
+// The lips roll inwards out of sight, and meet a little way in.
+void lips(Soup s,Person k,int g,List<P3> p,int m,int slit){
+    int who=514+4096*m_clamp(k.face.age.years()/6,1,15);int in_=part(INSIDE);
+    for(int up=0;up<2;up+=1){int j=slit-1+up;int way=1-2*up;for(int i=0;i<m-1;i+=1){P3 a=p[j*m+i];P3 b=p[j*m+i+1];if(a.x>0||m_min(m_abs(a.z),m_abs(b.z))>=LIP_HALF*4){continue;}
+        P3 n=p3(-2000,way*16384,0);P3 a1=lip_in(a,way,1);P3 b1=lip_in(b,way,1);P3 a2=lip_in(a,way,2);P3 b2=lip_in(b,way,2);
+        facing(s,g,k.face.skin,a,who,96,b,who,96,b1,who,96,n);facing(s,g,k.face.skin,a,who,96,b1,who,96,a1,who,96,n);facing(s,g,k.face.skin,a1,in_,0,b1,in_,0,b2,in_,30000,n);facing(s,g,k.face.skin,a1,in_,0,b2,in_,30000,a2,in_,30000,n);}}
+}
+P3 lip_in(P3 a,int way,int far){int e=m_clamp(1024-m_abs(a.z)*1024/(LIP_HALF*4),0,1024);e=m_min(e*4,1024);if(far==1){return p_add(a,130*e/1024,-way*22*e/1024,0);}return p_add(a,300*e/1024+20,-way*200*e/1024,0);}
+// An eye: a white ball with the clear cornea standing out a little in front. Its iris is drawn by the shader, which turns it to look.
+void eyeball(Soup s,Person k,int side){
+    int g=group(s);int step=eye_step(k.face);int u=part(EYEBALL)+4096*step;P3 c=p3(EYE_X*4,EYE_Y*4,side*eye_z(k.face)*4);int rings=16;int m=28;List<P3> p=new List<P3>();
+    for(int j=0;j<=rings;j+=1){int a=j*1100/rings;for(int i=0;i<=m;i+=1){int t=i*4096/m;int r=EYE_R*4+34*hill(a,0,400,1)/1024;int d=r*m_sin(a)/16384;p.push(p_add(c,-r*m_cos(a)/16384,d*m_sin(t)/16384,d*m_cos(t)/16384*WIDE_EYE/100));}}
+    for(int j=0;j<rings;j+=1){for(int i=0;i<m;i+=1){P3 a=p[j*(m+1)+i];P3 b=p[j*(m+1)+i+1];P3 d=p[(j+1)*(m+1)+i+1];P3 e=p[(j+1)*(m+1)+i];P3 o=p_sub(d,c);facing(s,g,k.face.skin,a,u,0,b,u,0,d,u,0,o);facing(s,g,k.face.skin,a,u,0,d,u,0,e,u,0,o);}}
+    // The pink of the inner corner.
+    int gc=group(s);P3 q=p3((EYE_X-98)*4,(eye_line(k.face,eye_z(k.face)-136)-2)*4,side*(eye_z(k.face)-140)*4);for(int j=0;j<5;j+=1){for(int i=0;i<10;i+=1){P3 a=bead(q,j,i);P3 b=bead(q,j,i+1);P3 d=bead(q,j+1,i+1);P3 e=bead(q,j+1,i);int w=part(LID_RIM)+4096*step;P3 o=p_sub(p_mix(a,d,1,2),q);facing(s,gc,k.face.skin,a,w,65535,b,w,65535,d,w,65535,o);facing(s,gc,k.face.skin,a,w,65535,d,w,65535,e,w,65535,o);}}
+}
+P3 bead(P3 q,int j,int i){int a=j*2048/5;int t=i*4096/10;return p_add(q,-56*m_cos(a)/16384,60*m_sin(a)/16384*m_sin(t)/16384,72*m_sin(a)/16384*m_cos(t)/16384);}
+// Eyebrows, hair by hair: upright by the nose, then lying over towards the temple, the upper ones combed down and the lower ones up.
+void brow(Soup s,Person k,int side){
+    int g=group(s);int n=0;int many=760+trait(k.face,18,-250,340);int thick=trait(k.face,19,26,74);int high=trait(k.face,20,-14,46);int arch=trait(k.face,21,4,52);
+    for(int i=0;i<many;i+=1){n+=1;int t=dice(k.face.own+side*3,n*11);int a=105+t*430/1024;int w=thick*(1024-m_max(t-430,0)*13/10)/1024;if(t<120){w=w*(820+t*2)/1024;}int off=(dice(k.face.own+side,n*13)-512)*w/512;
+        int y=16672+high+m_clamp((100-k.face.jaw)*3,-12,36)+hill(t-620,0,760,1)*arch/1024-m_max(t-640,0)*30/384+off;P3 q=head_fine(k,y,turn_for(k,y,a)*side);P3 out_=p_unit(p3(-14000,1500,side*a*20));
+        int lie=m_min(420+t*3,1024);P3 along=p_unit(p3(-2500,(7500-lie*7)-off*lie/5-m_max(lie-700,0)*6,side*(3000+lie*12)));P3 d=p_unit(p3(along.x+out_.x/4,along.y+out_.y/4,along.z+out_.z/4));int len=(50+dice(77,n)/26)*4*(1024-t/3)/1024;
+        fine_hair(s,g,strand_rgb(k.hair,n),q,d,out_,len,3,lie*len/9000);}
+}
+// One hair that moves with the skin: rooted at q, along d, bending down by fall, in 1/40 mm. It ends in a point.
+export void fine_hair(Soup s,int g,int rgb,P3 q,P3 d,P3 out_,int len,int wide,int fall){
+    P3 c=p_add(q,d.x*len/2/16384+out_.x*5/16384,d.y*len/2/16384,d.z*len/2/16384+out_.z*5/16384);P3 e=p_add(q,d.x*len/16384+out_.x*3/16384,d.y*len/16384-fall,d.z*len/16384+out_.z*3/16384);P3 b=p_unit(p_cross(d,out_));int u=part(BROW);
+    P3 q1=p_add(q,-b.x*wide/16384,-b.y*wide/16384,-b.z*wide/16384);P3 q2=p_add(q,b.x*wide/16384,b.y*wide/16384,b.z*wide/16384);P3 c1=p_add(c,-b.x*wide/16384,-b.y*wide/16384,-b.z*wide/16384);P3 c2=p_add(c,b.x*wide/16384,b.y*wide/16384,b.z*wide/16384);
+    facing(s,g,rgb,q1,u,0,q2,u,0,c2,u,32000,out_);facing(s,g,rgb,q1,u,0,c2,u,32000,c1,u,32000,out_);facing(s,g,rgb,c1,u,32000,c2,u,32000,e,u,65535,out_);
+}
+// The turn round the head at which its skin lies a away from the middle.
+int turn_for(Person k,int y,int a){int lo=0;int hi=1024;for(int i=0;i<11&&hi-lo>1;i+=1){int mid=(lo+hi)/2;if(m_abs(head_fine(k,y,mid).z)<a*4){lo=mid;}else{hi=mid;}}return lo;}
+// Teeth: each a rounded block of its usual width and length (Wheeler), set side by side along the arch, in gums; and the dark behind them.
+int tooth(int i,int what){
+    int w=85;int h=105;if(i==1){w=66;h=92;}if(i==2){w=76;h=101;}if(i==3){w=70;h=86;}if(i==4){w=68;h=80;}if(i>=5){w=102;h=74;}
+    if(what>=2){w=53;h=88;if(i==1){w=58;h=92;}if(i==2){w=69;h=104;}if(i==3){w=70;h=86;}if(i==4){w=71;h=80;}if(i>=5){w=110;h=74;}}if((what&1)==0){return w;}return h;
+}
+P3 arch_at(int front,int along,int in_){   // along the arch from the middle, tenths; in_ towards the tongue
+    int t=m_clamp(along*1024/430,-1024,1024);int a=t;int c=m_cos(a);int d=m_sin(a);int wide=290;int deep=430;P3 n=p_unit(p3(-c*wide,0,d*deep));
+    return p3((front+deep)*4-deep*4*c/16384-n.x*in_*4/16384,0,wide*4*d/16384-n.z*in_*4/16384);
+}
+void mouth(Soup s,Person k){
+    int lip=head_fine(k,LIPS_Y+50,0).x/4;int front=lip+104;
+    for(int low=0;low<2;low+=1){int u=part(TOOTH+low);int ug=part(GUM+low);int way=1-2*low;int edge=LIPS_Y-27;int f=front;if(low==1){edge=LIPS_Y-12;f=front+46;}
+        for(int side=-1;side<=1;side+=2){int at_=0;for(int i=0;i<7;i+=1){int w=tooth(i,low*2);int h=tooth(i,low*2+1);int e=edge;if(low==0){if(i==1){e+=6;}if(i>2){e+=5+(i-3)*4;}}e+=trait(k.face,30+i+low*8,-3,4);int mid=at_+w/2;at_+=w;int askew=trait(k.face,50+i+low*8,-4,5);
+            int g=group(s);List<P3> p=new List<P3>();for(int a=0;a<=8;a+=1){int x=-1024+a*256;for(int b=0;b<=7;b+=1){int v=b*1024/7;
+                // Widest near the biting edge, narrower at the gum; the corners of the edge rounded off, more on the outer one.
+                int half=w*(800+m_min(v,700)*2/7)/1024/2;int x4=x*x/1024*x/1024*x/1024;int y=e+way*(h-h*v/1024);if(b==7){y=e+way*(4+x4*14/1024+m_max(x,0)*7/1024);}if(b==0){y+=way*4-way*x*x/1024*16/1024;}
+                int bulge=11-11*m_abs(x4)/1024-m_abs(v-420)*8/1024;if(b==7){bulge-=5;}P3 q=arch_at(f,(mid+x*half/1024)*side,askew-bulge+m_abs(x4)*26/1024);p.push(p3(q.x,y*4,q.z));}}
+            for(int a=0;a<8;a+=1){for(int b=0;b<7;b+=1){P3 pa=p[a*8+b];P3 pb=p[a*8+8+b];P3 pc=p[a*8+9+b];P3 pd=p[a*8+1+b];P3 o=p_sub(pa,p3((f+430)*4,pa.y,0));int vb=b*9362;int vd=b*9362+9362;if(vd>65535){vd=65535;}facing(s,g,k.face.skin,pa,u,vb,pb,u,vb,pc,u,vd,o);facing(s,g,k.face.skin,pa,u,vb,pc,u,vd,pd,u,vd,o);}
+                P3 pa=p[a*8+7];P3 pb=p[a*8+15];P3 back=p3(0,way*8,0);P3 ia=toward(pa,f,60);P3 ib=toward(pb,f,60);facing(s,g,k.face.skin,pa,u,65535,pb,u,65535,p_add(ib,back.x,back.y,0),u,65535,p3(0,-way*16384,0));facing(s,g,k.face.skin,pa,u,65535,p_add(ib,back.x,back.y,0),u,65535,p_add(ia,back.x,back.y,0),u,65535,p3(0,-way*16384,0));}}}
+        // Gums, scalloped between the teeth.
+        int gg=group(s);for(int i=-40;i<40;i+=1){int a=i*11;int b=a+11;P3 c0=arch_at(f,a,2);P3 c1=arch_at(f,b,2);int y0=edge+way*88;int y1=edge+way*(170-low*45);P3 o=p3(-16384,0,0);if(m_abs(a)>330){o=p3(-6000,0,a*40);}
+            P3 q0=p3(c0.x-24+low*30,y0*4,c0.z);P3 q1=p3(c1.x-24+low*30,y0*4,c1.z);P3 r0=p3(c0.x+90+low*130,y1*4,c0.z*95/100);P3 r1=p3(c1.x+90+low*130,y1*4,c1.z*95/100);facing(s,gg,k.face.skin,q0,ug,0,q1,ug,0,r1,ug,65535,o);facing(s,gg,k.face.skin,q0,ug,0,r1,ug,65535,r0,ug,65535,o);}}
+    // The hollow of the mouth, seen from inside, and the tongue.
+    int gb=group(s);int ub=part(INSIDE);P3 c=p3((lip+215)*4,LIPS_Y*4,0);for(int j=0;j<10;j+=1){for(int i=0;i<20;i+=1){P3 a=hollow(c,j,i);P3 b=hollow(c,j,i+1);P3 d=hollow(c,j+1,i+1);P3 e=hollow(c,j+1,i);P3 o=p_sub(c,a);facing(s,gb,k.face.skin,a,ub,60000,b,ub,60000,d,ub,60000,o);facing(s,gb,k.face.skin,a,ub,60000,d,ub,60000,e,ub,60000,o);}}
+    int gt=group(s);int ut=part(LOW_GUM);for(int j=0;j<8;j+=1){for(int i=0;i<16;i+=1){P3 a=tongue(front,j,i);P3 b=tongue(front,j,i+1);P3 d=tongue(front,j+1,i+1);P3 e=tongue(front,j+1,i);P3 o=p_sub(p_mix(a,d,1,2),p3((front+400)*4,(LIPS_Y-120)*4,0));facing(s,gt,k.face.skin,a,ut,40000,b,ut,40000,d,ut,40000,o);facing(s,gt,k.face.skin,a,ut,40000,d,ut,40000,e,ut,40000,o);}}
+}
+P3 toward(P3 q,int f,int by){P3 d=p_unit(p3((f+430)*4-q.x,0,-q.z));return p_add(q,d.x*by*4/16384/2,0,d.z*by*4/16384/2);}
+P3 hollow(P3 c,int j,int i){int a=j*1024/10;int t=i*4096/20;return p_add(c,1500*m_cos(a)/16384,560*m_sin(a)/16384*m_sin(t)/16384,1000*m_sin(a)/16384*m_cos(t)/16384);}
+P3 tongue(int front,int j,int i){int a=j*2048/8;int t=i*4096/16;return p3((front+400)*4-1200*m_cos(a)/16384,(LIPS_Y-125)*4+200*m_sin(a)/16384*m_sin(t)/16384,800*m_sin(a)/16384*m_cos(t)/16384);}
+// How thickly hair grows from a place on the head, for the skin to show its roots: the tone of the hair in sixteenths,
+// and in what is left the thickness.
+int rooted_here(Person k,int y,int turn_){
+    if(y>16330&&y<16690&&turn_>-400&&turn_<400){return eye_step(k.face)*4096+96;}   // round the eyes there is none, and the shader reads here how far apart they are
+    int f=m_abs(turn_);int up=hairline(k.hair,f);int d=m_clamp((y-up+190)*3500/420,0,3500);if(k.hair.style==5&&y>16900){d=m_min(d,m_max(3500-(y-16900)*5,350));}
+    if(k.hair.beard==0&&k.build.bust==0&&k.face.age.years()>20){d=m_max(d,m_clamp((beard_depth(k,y,turn_)+60)*640/330,0,640));}   // a shaven man's beard still shows as a shadow
+    if(k.hair.beard>0){int b=beard_depth(k,y,turn_);int most=3000;if(k.hair.beard==1){most=1700;}if(k.hair.beard==2){most=2500;}d=m_max(d,m_clamp((b+60)*most/330,0,most));}
+    int c=k.hair.rgb;int light=(((c>>16)&255)*3+((c>>8)&255)*5+(c&255)*2)/10;return m_clamp(light/14,0,15)*4096+96+m_clamp(d,0,3800);   // the 96 keeps the tone from tipping into the one below
+}
+// The relief of the outer ear, in tenths of a millimetre, at a place given by its turn round the middle (0 behind, 1024 up,
+// 2048 in front, 3072 down) and how far out it is, of 1024: the rolled rim, the fold inside it that forks above, the bowl
+// that leads inwards, the flap before it and the knob below it, and the plain soft lobe.
+int bump_(int d,int wide){int q=1024-d*d/m_max(wide*wide/1024,1);if(q<=0){return 0;}return q*q/1024;}
+int round_(int a,int b){int d=(a-b)&4095;if(d>2048){d-=4096;}return d;}
+int ear_relief(int turn_,int f,int x,int y,int fold){
+    int low=bump_(round_(turn_,3060),760);int front=bump_(round_(turn_,2250),620);int o=0;
+    int rim_=1024-m_max(low,front);o+=62*bump_(f-905,170)/1024*rim_/1024;o-=16*bump_(f-740,130)/1024*rim_/1024;
+    int back=bump_(round_(turn_,130),1500);o+=(44+fold)*bump_(f-570,190)/1024*back/1024;o+=26*bump_(round_(turn_,1500),260)/1024*bump_(f-560,300)/1024;
+    o-=95*bump_(m_isqrt((x+18)*(x+18)+(y+45)*(y+45)*7/10)*8,900)/1024;                              // the bowl
+    o+=66*bump_((x+138)*10,560)/1024*bump_((y+40)*8,620)/1024;o+=44*bump_((x+30)*8,560)/1024*bump_((y+152)*9,560)/1024;   // flap, knob
+    o+=34*bump_((y-32-(x+110)/6)*16,520)/1024*bump_((x+90)*8,900)/1024;o+=20*low/1024*bump_(f-600,700)/1024;return o;      // the root of the rim, the lobe
+}
+export void ears(Soup s,Person k){
+    int size_=trait(k.face,4,90,110)+m_max(k.face.age.years()-30,0)/6;int tall_=trait(k.face,5,94,108);int out_=trait(k.face,6,34,72);int lobe=trait(k.face,7,-50,60);int lean_=trait(k.face,8,3,9);int point=trait(k.face,9,-10,30);int fold=trait(k.face,10,-16,16);int set_=trait(k.face,11,-130,70);
+    for(int side=-1;side<=1;side+=2){
+        int g=group(s);List<P3> p=new List<P3>();List<int> dark=new List<int>();int na=56;int nr=17;
+        for(int j=0;j<=nr;j+=1){for(int i=0;i<=na;i+=1){
+            int a=i*4096/na;int c=m_cos(a);int d=m_sin(a);int w=165;int h=300;if(c<0){w=165-15*m_min(-c*3,16384)/16384;}if(d<0){w-=w*12/100*m_min(-d*3,16384)/16384;}w=w*size_/100;h=h*size_/100*tall_/100;
+            if(d<0){w-=w*m_abs(d)/16384*22/100;h+=lobe*m_abs(d)/16384*m_abs(d)/16384;}else if(c>0){h+=point*hill(a-700,0,420,100)/1024;}
+            int f=j*1024/nr;int x=w*c/16384*f/1024;int y=h*d/16384*f/1024;int high=ear_relief(a&4095,f,x,y,fold);if(f>960){high-=(f-960)*30/64;}
+            // It leans back, and its hinder edge stands away from the head; the front is joined to the cheek.
+            int stand=(x+110)*out_/100;if(x<-60){stand-=(m_abs(x)-60)*70/100;}
+            dark.push(m_clamp((20-high)*620+(1024-m_min(f*3,1024))*14,0,60000));p.push(p3((150+x-y*2/(lean_+5))*4,(16430+set_+y)*4,side*(684*k.face.wide/100+stand+high)*4));}}
+        for(int j=0;j<nr;j+=1){for(int i=0;i<na;i+=1){int q=j*(na+1)+i;P3 a=p[q];P3 b=p[q+1];P3 c=p[q+na+2];P3 d=p[q+na+1];P3 o=p3(0,0,side*16384);if(j>nr-3){o=p3(m_cos(i*4096/na),m_sin(i*4096/na),side*16384);}
+            facing(s,g,k.face.skin,a,514,dark[q],c,514,dark[q+na+2],b,514,dark[q+1],o);facing(s,g,k.face.skin,a,514,dark[q],d,514,dark[q+na+1],c,514,dark[q+na+2],o);}}
+        // The back of it: from the rim in to where it joins the skull.
+        for(int ring_=0;ring_<3;ring_+=1){for(int i=0;i<na;i+=1){P3 a=behind(k,p,nr*(na+1)+i,ring_,side,size_);P3 b=behind(k,p,nr*(na+1)+i+1,ring_,side,size_);P3 c=behind(k,p,nr*(na+1)+i+1,ring_+1,side,size_);P3 d=behind(k,p,nr*(na+1)+i,ring_+1,side,size_);
+            P3 o=p3(m_cos(i*4096/na)*2,m_sin(i*4096/na)*2,-side*9000);int v=ring_*14000;facing(s,g,k.face.skin,a,514,v,b,514,v,c,514,v+14000,o);facing(s,g,k.face.skin,a,514,v,c,514,v+14000,d,514,v+14000,o);}}
+    }
+}
+P3 behind(Person k,List<P3> p,int at_,int ring_,int side,int size_){P3 a=p[at_];if(ring_==0){return a;}P3 root=p3(130*4,(16440+trait(k.face,11,-130,70))*4,side*600*4);int in_=ring_*24;P3 q=p_mix(a,root,in_,100);int z=m_max(m_abs(a.z)-ring_*(70+size_/4),2400);if(ring_==3){z=600*4;}return p3(q.x,q.y,side*m_min(z,m_max(m_abs(a.z)-60,2400)));}
+
+// Measured against 801 public-domain portraits, a face drawn on this net was too short between the eyes and the mouth and too tall
+// in the forehead. So all that lies above the upper lip is moved up a little, and the crown down, once everything is laid. The
+// shader undoes this before it looks for the features (shaders/common.glsl: at_rest), so both must say the same.
+export int feature_raised(int y){if(y<=15880){return y;}int t=m_min((y-15880)*1024/240,1024);int r=y+62*(t*t/1024*(3072-2*t)/1024)/1024;if(y>16950){r-=(y-16950)*112/825;}return r;}
+export int raised_fine(int y){int t=m_min((y-63520)*4096/960,4096);int r=248*(t*t/4096*(12288-2*t)/4096)/4096;if(y>67800){r-=(y-67800)*112/825;}return r;}
+export void raise_features(Soup s){for(int i=0;i<s.t.len();i+=18){for(int c=0;c<3;c+=1){int o=i+4+c*5;int y=s.t[o];if(y>63520){s.t[o]=y+raised_fine(y);}}}}

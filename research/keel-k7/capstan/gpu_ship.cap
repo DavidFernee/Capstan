@@ -1,0 +1,106 @@
+// Enterprize drawn by the graphics card from Capstan alone: her form, the commands and the shaders. Writes ship.png.
+struct Stock { List<int> vb;List<int> ib;List<int> count;List<int> many; }
+void stock(Gpu g,Stock k,Soup all){
+    if(all.t.len()==0){return;}List<Soup> one=new List<Soup>();one.push(all);List<Soup> parts=divide(one);
+    for(int part=0;part<parts.len();part+=1){if(let m=compile_mesh(parts[part])){
+        List<int> v=new List<int>();int n=m.pos.len()/3;for(int i=0;i<n;i+=1){for(int c=0;c<3;c+=1){v.push(m.pos[i*3+c]);}for(int c=0;c<3;c+=1){v.push(m.attr[i*3+c]);}}
+        int vb=buffer(g,n*24);upload(g,vb,v);int ib=indices(g,m.index.len()*4);upload(g,ib,m.index);k.vb.push(vb);k.ib.push(ib);k.count.push(m.index.len());k.many.push(n);
+    }else{g.status=-1002;}}
+}
+// mode 0: as the eye sees it. 1: mirrored in the water. 2: as the sun sees it.
+string vertex_text(int mode){
+    Shade s=shade_new(0);for(int i=0;i<4;i+=1){s.head.push($"DCL IN[{i}]");}
+    s.head.push("DCL OUT[0], POSITION");for(int i=0;i<4;i+=1){s.head.push($"DCL OUT[{i+1}], GENERIC[{i}]");}s.head.push("DCL CONST[0..15]");
+    int p=s.mul(s.input(0),s.num4(1000,1000,1000,0));p=s.add(p,s.num4(0,0,0,1000000));int q=p;if(mode==1){q=s.mul(p,s.num4(1000000,-1000000,1000000,1000000));}
+    for(int i=0;i<4;i+=1){int from=i;if(mode==2){from=i+9;}int row=s.dot4(s.uniform(from),q);string to="xyzw".slice(i,i+1);s.line($"MOV OUT[0]."+to+$", TEMP[{row}]");}
+    // The normal, unfolded from two numbers.
+    int e=s.input(1);int ex=s.x(e);int ez=s.y(e);int ny=s.sub(s.num(1000000),s.add(s.abs(ex),s.abs(ez)));int over=s.below(ny,s.num(0));
+    int sx=s.sub(s.mul(s.least(ex,s.num(0)),s.num(2000000)),s.num(1000000));int sz=s.sub(s.mul(s.least(ez,s.num(0)),s.num(2000000)),s.num(1000000));
+    int gx=s.mul(s.sub(s.num(1000000),s.abs(ez)),sx);int gz=s.mul(s.sub(s.num(1000000),s.abs(ex)),sz);
+    int normal=s.unit(s.vec(s.mix(ex,gx,over),ny,s.mix(ez,gz,over),s.num(0)));
+    s.output(1,p);s.output(2,normal);s.output(3,s.input(2));s.output(4,s.input(3));return s.text();
+}
+string dark_text(){Shade s=shade_new(1);s.head.push("DCL OUT[0], COLOR");s.output(0,s.num(0));return s.text();}
+string sheet_text(){Shade s=shade_new(0);s.head.push("DCL IN[0]");s.head.push("DCL OUT[0], POSITION");s.head.push("DCL OUT[1], GENERIC[0]");s.output(0,s.input(0));s.output(1,s.input(0));return s.text();}
+void declare(Shade s){s.head.push("DCL CONST[0..15]");s.head.push("DCL SAMP[0]");s.head.push("DCL SAMP[1]");s.head.push("DCL SVIEW[0], SHADOW2D, FLOAT");s.head.push("DCL SVIEW[1], 2D, FLOAT");s.head.push("DCL OUT[0], COLOR");}
+// How much of the sun reaches a place: sixteen looks at the map, spread and turned from pixel to pixel.
+int sunlit(Shade s,int p,int n,int pixel){
+    int q=s.add(s.mul(s.add(p,s.by(n,30)),s.num4(1000000,1000000,1000000,0)),s.num4(0,0,0,1000000));int at_=s.vec(s.dot4(s.uniform(9),q),s.dot4(s.uniform(10),q),s.dot4(s.uniform(11),q),s.num(0));at_=s.add(s.mul(at_,s.num4(500000,500000,500000,0)),s.num4(500000,500000,498800,0));
+    int turn=s.by(hash2(s,pixel),6283);int c=s.cos(turn);int z=s.sin(turn);int sum=s.num(0);
+    for(int i=0;i<16;i+=1){int a=i*1564;int r=m_isqrt((i*2+1)*32768)*1100/1024;int x=m_cos(a)*r/16384;int y=m_sin(a)*r/16384;
+        int dx=s.sub(s.mul(c,s.num(x)),s.mul(z,s.num(y)));int dy=s.add(s.mul(z,s.num(x)),s.mul(c,s.num(y)));sum=s.add(sum,s.shadowed(0,s.add(at_,s.pair(dx,dy))));}
+    return s.mul(s.x(sum),s.num(62500));
+}
+// The sky and the sea behind everything: one look along the line of sight for each pixel.
+string backdrop_text(int cx,int cz){
+    Shade s=shade_new(1);s.head.push("DCL IN[0], GENERIC[0], PERSPECTIVE");s.head.push("DCL IN[1], POSITION, LINEAR");declare(s);
+    int q=s.input(0);int d=s.unit(s.add(s.uniform(6),s.add(s.mul(s.uniform(7),s.x(q)),s.mul(s.uniform(8),s.y(q)))));int sun=s.uniform(5);int eye=s.uniform(4);int c=s.variable(s.num(0));
+    s.when(s.least(s.y(d),s.num(0)));s.set(c,clouded(s,d,sun));int e=s.dot3(d,sun);s.set(c,s.add(c,s.by(s.step(999960,999985,e),60000)));s.otherwise();
+    int far=s.low(s.mul(s.y(eye),s.inv(s.high(s.neg(s.y(d)),s.num(20)))),s.m(40000000));int p=s.mad(d,far,eye);int flat=s.part(p,"xzxz");
+    int slope=sea_slope(s,flat,1400,20);int uv=s.mul(s.input(1),s.uniform(13));uv=s.add(uv,s.mul(s.pair(s.x(slope),s.y(slope)),s.num4(110000,300000,0,0)));
+    int below=s.sample(1,uv,s.num(0));int sea_=sea(s,p,s.neg(d),sun,slope,below);
+    int fog=s.less(s.expo(s.mul(far,s.num(-110))));int away=s.unit(s.vec(s.x(d),s.m(12),s.z(d),s.num(0)));int shade_=sunlit(s,s.mul(p,s.num4(1000000,0,1000000,0)),s.num4(0,1000000,0,0),s.input(1));
+    s.set(c,s.mix(s.mul(sea_,s.plus(s.by(shade_,300),700)),clear_sky(s,away,sun),fog));s.done();
+    int _u=cx+cz;s.output(0,film_response(s,s.by(c,330)));return s.text();
+}
+string pixel_text(bool mirrored){
+    Shade s=shade_new(1);s.head.push("PROPERTY FS_COLOR0_WRITES_ALL_CBUFS 1");
+    s.head.push("DCL IN[0], GENERIC[0], PERSPECTIVE");s.head.push("DCL IN[1], GENERIC[1], PERSPECTIVE");s.head.push("DCL IN[2], GENERIC[2], PERSPECTIVE");s.head.push("DCL IN[3], GENERIC[3], CONSTANT");
+    s.head.push("DCL IN[4], POSITION, LINEAR");declare(s);
+    int p=s.input(0);s.drop(s.below(s.y(p),s.num(0)));int eye=s.uniform(4);int sun=s.uniform(5);if(mirrored){eye=s.mul(eye,s.num4(1000000,-1000000,1000000,1000000));}int view=s.unit(s.sub(eye,p));
+    Surface k=paint(s,p,p,s.input(2),s.input(3),s.input(1));int n=k.normal;int nv=s.dot3(n,view);n=s.mix(n,s.neg(n),s.below(nv,s.num(0)));nv=s.high(s.abs(nv),s.m(20));
+    int nl=s.dot3(n,sun);int lit=s.high(nl,s.num(0));int half_=s.unit(s.add(view,sun));int nh=s.high(s.dot3(n,half_),s.num(0));int vh=s.high(s.dot3(view,half_),s.num(0));
+    int dn=s.width(n);int a=s.low(s.add(s.mul(k.rough,k.rough),s.low(s.by(s.dot3(dn,dn),350),s.m(350))),s.m(1000));int a2=s.mul(a,a);int q=s.add(s.mul(s.mul(nh,nh),s.plus(a2,-1000)),s.m(1000));
+    int dd=s.mul(a2,s.inv(s.by(s.mul(q,q),3142)));int kk=s.by(a,500);int gg=s.inv(s.by(s.mul(s.add(s.mul(nv,s.less(kk)),kk),s.add(s.mul(lit,s.less(kk)),kk)),4000));
+    int f=s.plus(s.by(s.power(s.less(vh),s.m(5000)),960),40);int sh=s.num(1000000);if(!mirrored){sh=sunlit(s,p,s.mul(n,s.sub(s.by(s.least(nl,s.num(0)),2000),s.m(1000))),s.input(4));}int sunlight=s.mul(s.num4(11000000,9900000,8300000,0),sh);
+    int c=s.mul(s.mul(s.add(s.by(s.mul(k.alb,s.less(f)),318),s.mul(s.mul(dd,gg),f)),lit),sunlight);
+    c=s.add(c,s.mul(s.mul(s.mul(k.alb,k.through),s.mul(s.num4(1000000,860000,620000,0),s.high(s.neg(nl),s.num(0)))),s.by(sunlight,398)));
+    int amb=s.mix(s.num4(330000,350000,360000,0),s.num4(760000,1010000,1420000,0),s.plus(s.by(s.y(n),500),500));c=s.add(c,s.mul(s.mul(k.alb,amb),k.cavity));
+    int r=s.sub(s.mul(n,s.by(s.dot3(n,view),2000)),view);int sky=s.mix(s.num4(500000,560000,600000,0),s.num4(900000,1300000,1900000,0),s.sat(s.plus(s.by(s.y(r),900),300)));
+    int fr=s.plus(s.mul(s.high(s.plus(s.less(k.rough),-40),s.num(0)),s.power(s.less(nv),s.m(5000))),40);c=s.add(c,s.mul(s.mul(sky,fr),k.cavity));
+    if(mirrored){int m=s.variable(c);s.line($"MOV TEMP[{m}].w, "+operand(s.num(1000000)));s.output(0,m);}else{s.output(0,film_response(s,s.by(c,330)));}return s.text();
+}
+// Camera and sun: four rows that take a place in metres to the screen, then the eye and the sun.
+List<int> eye_words(P3 eye,P3 to,int w,int h,int lens){ // lens: half the height of the view at one metre, in 16384ths
+    P3 f=p_unit(p_sub(to,eye));P3 r=p_unit(p_cross(f,p3(0,16384,0)));P3 up=p_unit(p_cross(r,f));List<int> v=new List<int>();int one=16384;
+    int er=(r.x*eye.x+r.y*eye.y+r.z*eye.z);int eu=(up.x*eye.x+up.y*eye.y+up.z*eye.z);int ef=(f.x*eye.x+f.y*eye.y+f.z*eye.z);
+    v.push(ratio(r.x*h,lens*w));v.push(ratio(r.y*h,lens*w));v.push(ratio(r.z*h,lens*w));v.push(ratio(-er/1000*h,lens*w));
+    v.push(ratio(up.x,lens));v.push(ratio(up.y,lens));v.push(ratio(up.z,lens));v.push(ratio(-eu/1000,lens));
+    v.push(ratio(f.x,one));v.push(ratio(f.y,one));v.push(ratio(f.z,one));v.push(ratio(-ef-400*one,one*1000));    // near 0.2 m, far without end
+    v.push(ratio(f.x,one));v.push(ratio(f.y,one));v.push(ratio(f.z,one));v.push(ratio(-ef,one*1000));
+    v.push(real(eye.x));v.push(real(eye.y));v.push(real(eye.z));v.push(real(1000));P3 sun=p_unit(p3(-9000,9500,7000));v.push(ratio(sun.x,one));v.push(ratio(sun.y,one));v.push(ratio(sun.z,one));v.push(0);
+    v.push(ratio(f.x,one));v.push(ratio(f.y,one));v.push(ratio(f.z,one));v.push(0);v.push(ratio(r.x*lens/h*w,one*one));v.push(ratio(r.y*lens/h*w,one*one));v.push(ratio(r.z*lens/h*w,one*one));v.push(0);
+    v.push(ratio(up.x*lens,one*one));v.push(ratio(up.y*lens,one*one));v.push(ratio(up.z*lens,one*one));v.push(0);
+    // As the sun sees it: a square 48 m across about the ship, and 200 m deep.
+    P3 a=p_unit(p_cross(sun,p3(0,16384,0)));P3 b=p_unit(p_cross(a,sun));P3 mid=p3(-1500,6500,0);int span=24000;
+    int am=(a.x*mid.x+a.y*mid.y+a.z*mid.z)/one;int bm=(b.x*mid.x+b.y*mid.y+b.z*mid.z)/one;int sm=(sun.x*mid.x+sun.y*mid.y+sun.z*mid.z)/one;
+    v.push(ratio(a.x*1000,one*span));v.push(ratio(a.y*1000,one*span));v.push(ratio(a.z*1000,one*span));v.push(ratio(-am,span));
+    v.push(ratio(b.x*1000,one*span));v.push(ratio(b.y*1000,one*span));v.push(ratio(b.z*1000,one*span));v.push(ratio(-bm,span));
+    v.push(ratio(-sun.x*1000,one*100000));v.push(ratio(-sun.y*1000,one*100000));v.push(ratio(-sun.z*1000,one*100000));v.push(ratio(sm,100000));v.push(0);v.push(0);v.push(0);v.push(real(1000));
+    v.push(ratio(1,w));v.push(ratio(1,h));v.push(0);v.push(0);return v;
+}
+void fleet(Gpu g,Stock k){int _l=model_layout(g);for(int i=0;i<k.vb.len();i+=1){model(g,k.vb[i],k.ib[i]);draw_model(g,k.count[i],k.many[i]);}}
+int main(){
+    if(let to=host_display()){if(let dir=host_start_directory("write,create")){
+        int w=1200;int h=800;Gpu g=gpu_open(to,"keel",400000000);int pic=picture_for(g,RGBA8,w,h,0);
+        Stock k=new Stock{vb:new List<int>(),ib:new List<int>(),count:new List<int>(),many:new List<int>()};
+        Ship v=enterprize(-1,0);stock(g,k,v.hull);stock(g,k,v.gear);stock(g,k,v.rig);stock(g,k,v.canvas);stock(g,k,v.flags);
+        List<int> c=eye_words(p3(-26000,4200,24000),p3(-2500,7600,0),w,h,6600);constants(g,VERTEX,c);constants(g,FRAGMENT,c);
+        // 1: what the sun sees.
+        int n=2048;int cast=depth_for(g,n,n,0);plain_states(g);shadow_target(g,cast,n);depth_states(g);use_shader(g,VERTEX,shader(g,VERTEX,vertex_text(2)));use_shader(g,FRAGMENT,shader(g,FRAGMENT,dark_text()));fleet(g,k);
+        // 2: the ship upside down, for the water to reflect.
+        int glass=picture_for(g,HALF4,w,h,0);int glass_deep=depth_for(g,w,h,0);target_deep(g,glass,HALF4,glass_deep,w,h);plain_states(g);depth_states(g);clear_none(g);
+        use_shader(g,VERTEX,shader(g,VERTEX,vertex_text(1)));use_shader(g,FRAGMENT,shader(g,FRAGMENT,pixel_text(true)));fleet(g,k);
+        // 3: sky and sea, then the ship before them, with four samples a pixel.
+        int many=picture_for(g,RGBA8,w,h,4);int many_deep=depth_for(g,w,h,4);target_deep(g,many,RGBA8,many_deep,w,h);smooth_edges(g);clear_deep(g,0,0,0);
+        List<int> t=new List<int>();t.push(cast);t.push(glass);List<int> tf=new List<int>();tf.push(DEPTH24);tf.push(HALF4);List<bool> ts=new List<bool>();ts.push(true);ts.push(false);textures(g,FRAGMENT,t,tf,ts);
+        int sheet=buffer(g,48);List<int> q=new List<int>();q.push(real(-1000));q.push(real(-1000));q.push(0);q.push(real(1000));q.push(real(3000));q.push(real(-1000));q.push(0);q.push(real(1000));q.push(real(-1000));q.push(real(3000));q.push(0);q.push(real(1000));upload(g,sheet,q);
+        always(g);use_shader(g,VERTEX,shader(g,VERTEX,sheet_text()));use_shader(g,FRAGMENT,shader(g,FRAGMENT,backdrop_text(0,0)));layout(g,sheet,1);draw(g,3);
+        depth_states(g);use_shader(g,VERTEX,shader(g,VERTEX,vertex_text(0)));use_shader(g,FRAGMENT,shader(g,FRAGMENT,pixel_text(false)));fleet(g,k);resolve(g,many,pic,RGBA8,w,h);
+        List<Tainted> px=read_back(g,pic,w,h);if(g.status!=0){println($"status {g.status}");return 3;}
+        Pixmap pm=new_pixmap(w,h);int at=0;int c4=0;int nb=0;
+        for(int i=0;i<px.len();i+=1){Tainted s=px[i];for(int j=0;j<s.len();j+=1){int b=s.at(j)&255;c4=(c4<<8)|b;nb+=1;if(nb==4){pm.px[at]=(255<<24)|(c4>>8);at+=1;nb=0;c4=0;}}}
+        if(png_write(dir,"ship.png",pm)){return 0;}return 4;
+    }return 2;}
+    return 1;
+}

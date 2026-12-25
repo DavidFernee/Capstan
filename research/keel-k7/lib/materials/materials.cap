@@ -1,0 +1,59 @@
+// Keel library: materials. What things are made of, by name. A material is a number in a model's vertices; the
+// renderer looks the number up in the table below, which capstan/materials_out.cap writes out for it. How each one
+// is painted, pixel by pixel, is still in the shaders: they read their settings from here.
+export const int PLANKED=0;           // painted timber in strakes, drawn as one surface
+export const int CANVAS=1;            // sailcloth in panels, with seams and tablings
+export const int TIMBER=2;            // solid timber cut from the log: rings, figure, knots, wear
+export const int MASONRY=3;           // stone, concrete and render
+export const int FLAG=4;              // printed bunting
+export const int LAID=5;              // three-strand rope
+export const int METAL=6;             // bare or painted iron and steel; copper colours read as metal
+export const int DECKING=7;           // a laid deck, drawn as one surface
+export const int GLASS=8;             // window glass
+export const int ROAD=9;              // bitumen with its markings
+export const int PAINT=10;            // gloss paint and enamel
+export const int GROUND=11;           // open country, suburb and yard
+export const int FACADE=12;           // a building's front, storey by storey
+export const int FOLIAGE=13;          // a tree's crown, seen as a mass
+export const int ROCK=14;             // armour stone
+export const int GRASS=15;            // rough mown grass
+export const int PLUMAGE=16;          // feathers
+export const int CLOTH=17;            // what the crew wear
+export const int WET_SKIN=18;         // a dolphin's hide
+export const int LEAVES=19;           // leaves cut from a card
+export const int SKIN=20;             // human skin
+export const int HAIR=21;             // hair
+export const int PLANK=22;            // one plank, with its own edges, grain and fastenings
+export const int SHIP_STEEL=23;       // merchant ship's plating
+export const int CONTAINER=24;        // a shipping container
+export const int BRASS=25;            // cast and turned brass
+export const int BRAIDED=26;          // braided synthetic line
+export const int ENGRAVED=27;         // a stroke cut into metal
+export const int END_GRAIN=28;        // the sawn end of a timber
+export const int LAMINATE=29;         // a modern sail, of film and fibre or woven polyester, in the colour it is given
+export const int ALLOY=30;            // bare aluminium plate
+// Finish: thousandths. rough 0 a mirror to 1000 chalk; shine scales the highlight; through is light passed by thin
+// cloth or hair; metal 0 or 1000. a to d mean what the notes beside each material say.
+export struct Material { int rough;int shine;int through;int metal;int a;int b;int c;int d; }
+Material finish(int rough,int shine,int through,int metal){return new Material{rough:rough,shine:shine,through:through,metal:metal,a:0,b:0,c:0,d:0};}
+Material detail(Material m,int a,int b,int c,int d){m.a=a;m.b=b;m.c=c;m.d=d;return m;}
+export int material_count(){return 31;}
+export Material material(int i){
+    if(i==TIMBER){return detail(finish(360,1000,0,0),13000,660,550,340);}  // rings from heart to bark; depth of figure; wear; grime
+    if(i==FLAG){return finish(800,1000,350,0);}
+    if(i==LAID){return detail(finish(820,1000,0,0),3600,420,140,0);}  // roundness of a strand; how far it stands proud; yarn
+    if(i==METAL){return finish(500,1000,0,0);}
+    if(i==GLASS){return finish(60,1000,0,0);}
+    if(i==PAINT){return finish(220,1000,0,0);}
+    if(i==CLOTH){return finish(950,1000,60,0);}
+    if(i==LEAVES||i==FOLIAGE){return finish(700,220,0,0);}  // a leaf seen edge on does not flash like glass
+    if(i==HAIR){return detail(finish(950,1000,200,0),16000,0,0,0);}  // strands to a lock
+    if(i==PLANK){return detail(finish(520,1000,0,0),165000,520,230,240);}  // rings per metre; contrast; fibre; gloss below which it is bare
+    if(i==BRASS){return detail(finish(240,1000,0,1000),720,300,60,0);}  // depth of tarnish; how strongly it is rubbed; unevenness
+    if(i==BRAIDED){return detail(finish(780,450,0,0),6000,44000,3000,17);}  // plaits each way round; crossings per metre; yarns to a plait; dust
+    if(i==ENGRAVED){return finish(750,1000,0,0);}
+    if(i==END_GRAIN){return detail(finish(660,1000,0,0),8500,920,800,0);}  // ring width, 1/100 mm; contrast; depth of the drying cracks
+    if(i==LAMINATE){return finish(430,600,300,0);}
+    if(i==ALLOY){return finish(380,1000,0,1000);}
+    return finish(600,1000,0,0);
+}

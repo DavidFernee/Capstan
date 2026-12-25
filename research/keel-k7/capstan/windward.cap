@@ -7,7 +7,7 @@
 export struct Game {
     int time;int e;int n;int heading;int target;int wind;int gale;int speed;
     int trim;int angle;int side;bool helped;bool tacking;int mark;int status;
-    int ce;int cn;int good;int counted;int offing;int rel;int power;Shore shore;
+    int ce;int cn;int good;int counted;int offing;int rel;int power;Shore shore;List<int> bent;int bent_at;
 }
 export int g_norm(int a){int v=a%3600;if(v<0){v+=3600;}return v;}
 export int g_signed(int a){int v=g_norm(a);if(v>1800){v-=3600;}return v;}
@@ -24,10 +24,10 @@ export int g_bearing(int de,int dn){
 }
 // The course: out from Williamstown, down towards St Kilda, up to Station Pier.
 export int mark_count(){return 4;}
-export int mark_e(int i){if(i==0){return 1500000;}if(i==1){return 2100000;}if(i==2){return 700000;}return -350000;}
-export int mark_n(int i){if(i==0){return -900000;}if(i==1){return 700000;}if(i==2){return 1350000;}return 150000;}
+export int mark_e(int i){if(i==0){return 1500000;}if(i==1){return 2100000;}if(i==2){return 700000;}return -330000;}
+export int mark_n(int i){if(i==0){return -900000;}if(i==1){return 700000;}if(i==2){return 1350000;}return 380000;}
 export Game game_new(){
-    return new Game{time:0,e:-300000,n:-150000,heading:1150,target:1150,wind:2050,gale:6400,speed:1400,trim:300,angle:300,side:-1,helped:true,
+    return new Game{bent:new List<int>(POSE_SIZE,0),bent_at:-1,time:0,e:150000,n:120000,heading:1150,target:1150,wind:2050,gale:6400,speed:1400,trim:300,angle:300,side:-1,helped:true,
         tacking:false,mark:0,status:0,ce:0,cn:0,good:0,counted:0,offing:600,rel:900,power:0,shore:shore()};
 }
 // Apparent wind on the bow, signed: positive from starboard.
@@ -102,24 +102,34 @@ export int game_read(Game g,int i){
 
 // Company on the way: who = 0..2 dolphins, 3 the albatross.
 // what = 0 east mm, 1 north mm, 2 height mm, 3 heading, 4 pitch mdeg, 5 roll mdeg.
-export int wild_read(Game g,int who,int what,int centi){
-    int t=g.time*10+m_clamp(centi,0,9);  // hundredths of a second
+export int wild_read(Game g,int who,int what,int centi){return wild_at(g.time*10+m_clamp(centi,0,9),g.e,g.n,g.heading,g.side,g.wind,who,what);}
+// The bones and muscles of the same four: what motion/skeleton makes of them.
+export List<int> wild_pose(int t,int e,int n,int heading,int side,int wind,int who){
+    if(who<3){return dolphin_pose(t,who,wild_at(t,e,n,heading,side,wind,who,7));}return albatross_pose(t,wild_at(t,e,n,heading,side,wind,3,5),wild_at(t,e,n,heading,side,wind,3,4));
+}
+export int wild_bone(Game g,int who,int centi,int i){
+    int c=m_clamp(centi,0,9);if(g.bent_at!=(g.time*10+c)*4+who){List<int> m=wild_pose(g.time*10+c,g.e,g.n,g.heading,g.side,g.wind,who);for(int k=0;k<POSE_SIZE;k+=1){g.bent[k]=m[k];}g.bent_at=(g.time*10+c)*4+who;}return g.bent[m_clamp(i,0,POSE_SIZE-1)];
+}
+// They come now and again, for a minute or so. Hundredths of a second into the visit, or since the last.
+export const int POD_EVERY=36000;export const int POD_STAYS=8000;
+export int pod_ride(int t){return (t+3000)%POD_EVERY;}
+export int wild_at(int t,int e,int n,int heading,int side,int wind,int who,int what){  // t in hundredths of a second
     if(who<3){
-        // The pod rides the bow for 45 seconds in every 100.
-        int cycle=(t+1500)%10000;int period=370+who*24;int p=(t+who*137)%period;int fly=150;
-        int up=-2600;int pitch=0;
-        if(cycle<4500&&p<fly){int u=p*1000/fly;up=-500+u*(1000-u)*76/10000;pitch=(500-u)*88;}
-        int ahead=9500+who*2600+(p*2400)/period;int out=(5200+who*1700)*-g.side;
-        int fe=g_sin(g.heading);int fn=g_cos(g.heading);
-        if(what==0){return g.e+(ahead*fe-out*fn)/1000;}if(what==1){return g.n+(ahead*fn+out*fe)/1000;}
-        if(what==2){return up;}if(what==3){return g.heading;}if(what==4){return pitch;}return 0;
+        // Three dolphins going the same way, some way off her beam. They keep under, and come up to breathe: the back rolls over and
+        // the fin shows for a second or two, three times running, and then they are down for half a minute. They do not leap.
+        int cycle=pod_ride(t);int k=(t+who*911)%4200;int one=k/520;int p=k%520;int fly=170;bool up_=cycle<POD_STAYS&&one<3&&p<fly;
+        int up=-2600;int pitch=0;if(up_){int u=p*1000/fly;up=-820+u*(1000-u)*25/10000;pitch=(500-u)*30;}
+        int ahead=5200-who*3900+g_sin(t*36/100+who*1300)*3;int out=(15500+who*2700+g_sin(t*36/170+who*700)*2)*-side;
+        int fe=g_sin(heading);int fn=g_cos(heading);
+        if(what==0){return e+(ahead*fe-out*fn)/1000;}if(what==1){return n+(ahead*fn+out*fe)/1000;}
+        if(what==2){return up;}if(what==3){return heading;}if(what==4){return pitch;}if(what==7){if(up_){return p*1000/fly;}return -1;}return 0;
     }
     // The albatross works back and forth across the wind, low then high.
     int a=(t*3600/2600)%3600;int b=(a*2)%3600;
     int across=34000*g_sin(a)/1000;int along=9000*g_sin(b)/1000-6000;
-    int we=g_sin(g.wind);int wn=g_cos(g.wind);
+    int we=g_sin(wind);int wn=g_cos(wind);
     int de=34*g_cos(a);int dn=18*g_cos(b);
-    if(what==0){return g.e+(across*wn+along*we)/1000;}if(what==1){return g.n+(along*wn-across*we)/1000;}
+    if(what==0){return e+(across*wn+along*we)/1000;}if(what==1){return n+(along*wn-across*we)/1000;}
     if(what==2){return 9500+5200*g_sin(b+600)/1000;}
     if(what==3){return g_bearing((de*wn+dn*we)/10,(dn*wn-de*we)/10);}
     if(what==4){return 9*g_cos(b+600);}

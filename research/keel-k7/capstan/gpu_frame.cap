@@ -1,0 +1,162 @@
+// How Capstan draws a frame of the voyage by itself: models sorted by material, bones, shaders and passes.
+// ---- models, sorted by what they are made of, so that each material has a small shader to itself ----
+export struct Batch { int vb;int ib;int count;int many;int mat;int model; }
+export struct Loaded { List<Batch> all;List<int> cast; }   // cast: the shaders already made, by kind*64+material
+export void load(Gpu g,Loaded h,int model,Soup all){
+    int n=all.t.len()/18;if(n==0){return;}List<int> seen=new List<int>(32,0);for(int i=0;i<n;i+=1){int kind=all.t[i*18+1];seen[kind]=seen[kind]+1;}
+    for(int mat=0;mat<material_count();mat+=1){if(seen[mat]==0){continue;}
+        Soup one=soup();if(seen[mat]==n){one=all;}else{for(int i=0;i<n;i+=1){if(all.t[i*18+1]==mat){for(int c=0;c<18;c+=1){one.t.push(all.t[i*18+c]);}}}}
+        List<Soup> w=new List<Soup>();w.push(one);List<Soup> parts=divide(w);
+        for(int part=0;part<parts.len();part+=1){if(let m=compile_mesh(parts[part])){
+            List<int> v=new List<int>();int k=m.pos.len()/3;for(int i=0;i<k;i+=1){for(int c=0;c<3;c+=1){v.push(m.pos[i*3+c]);}for(int c=0;c<3;c+=1){v.push(m.attr[i*3+c]);}}
+            int vb=buffer(g,k*24);upload(g,vb,v);int ib=indices(g,m.index.len()*4);upload(g,ib,m.index);h.all.push(new Batch{vb:vb,ib:ib,count:m.index.len(),many:k,mat:mat,model:model});
+        }else{g.status=-1002;}}}
+}
+// ---- where things stand ----
+export struct Standing_at { P3 x;P3 y;P3 z;P3 o; }              // three directions in 16384ths and a place in mm
+export int fine_sin(int milli){int a=g_norm(milli/100)*1000;int m=milli-(milli/360000)*360000;if(m<0){m+=360000;}int t=m*4096;int i=t/360000;int f=t-i*360000;int _a=a;return m_sin(i)+(m_sin(i+1)-m_sin(i))*(f/100)/3600;}
+export int fine_cos(int milli){return fine_sin(milli+90000);}
+P3 blend3(P3 a,int ka,P3 b,int kb){return p3((a.x*ka+b.x*kb)/16384,(a.y*ka+b.y*kb)/16384,(a.z*ka+b.z*kb)/16384);}
+export Standing_at placed_(int x,int y,int z,int yaw,int pitch,int roll){
+    int cy=fine_cos(yaw);int sy=fine_sin(yaw);Standing_at a=new Standing_at{x:p3(cy,0,sy),y:p3(0,16384,0),z:p3(-sy,0,cy),o:p3(x,y,z)};
+    int cp=fine_cos(pitch);int sp=fine_sin(pitch);P3 bx=blend3(a.x,cp,a.y,sp);P3 by_=blend3(a.x,-sp,a.y,cp);int cr=fine_cos(roll);int sr=fine_sin(roll);
+    return new Standing_at{x:bx,y:blend3(by_,cr,a.z,sr),z:blend3(by_,-sr,a.z,cr),o:a.o};
+}
+P3 within_(Standing_at s,P3 p){return p3(s.o.x+(s.x.x*p.x+s.y.x*p.y+s.z.x*p.z)/16384,s.o.y+(s.x.y*p.x+s.y.y*p.y+s.z.y*p.z)/16384,s.o.z+(s.x.z*p.x+s.y.z*p.y+s.z.z*p.z)/16384);}
+P3 along(Standing_at s,P3 d){return p3((s.x.x*d.x+s.y.x*d.y+s.z.x*d.z)/16384,(s.x.y*d.x+s.y.y*d.y+s.z.y*d.z)/16384,(s.x.z*d.x+s.y.z*d.y+s.z.z*d.z)/16384);}
+export Standing_at carried(Standing_at s,Standing_at a){return new Standing_at{x:along(s,a.x),y:along(s,a.y),z:along(s,a.z),o:within_(s,a.o)};}
+// ---- constants: 0-3 the camera, 4 eye, 5 sun, 6-8 the camera's directions, 9-11 near shadow, 12-14 wide shadow,
+// 15 one over the size of the picture, 16 ship's place and heading, 17 her size and speed, 18-20 the model, 21-59 its bones, 60-75 its muscles ----
+export const int MODEL=18;export const int BONE0=21;export const int PULL0=60;
+export void row_(List<int> v,int a,int b,int c,int d,int over){v.push(ratio(a,over));v.push(ratio(b,over));v.push(ratio(c,over));v.push(ratio(d,over));}
+export void sun_rows(List<int> v,P3 sun,P3 mid,int span,int deep){
+    int one=16384;P3 a=p_unit(p_cross(sun,p3(0,16384,0)));P3 b=p_unit(p_cross(a,sun));int am=(a.x*mid.x+a.y*mid.y+a.z*mid.z)/one;int bm=(b.x*mid.x+b.y*mid.y+b.z*mid.z)/one;int sm=(sun.x*mid.x+sun.y*mid.y+sun.z*mid.z)/one;
+    row_(v,a.x*1000,a.y*1000,a.z*1000,-am*one,one*span);row_(v,b.x*1000,b.y*1000,b.z*1000,-bm*one,one*span);row_(v,-sun.x*1000,-sun.y*1000,-sun.z*1000,sm*one,one*deep);
+}
+export List<int> camera(P3 eye,P3 to,int w,int h,int lens,P3 sun,Standing_at ship,int span,int speed){
+    P3 f=fine_unit3(p_sub(to,eye));P3 r=fine_unit3(p_cross(f,p3(0,16384,0)));P3 up=fine_unit3(p_cross(r,f));List<int> v=new List<int>();int one=16384;
+    int er=(r.x*eye.x+r.y*eye.y+r.z*eye.z);int eu=(up.x*eye.x+up.y*eye.y+up.z*eye.z);int ef=(f.x*eye.x+f.y*eye.y+f.z*eye.z);
+    v.push(ratio(r.x*h,lens*w));v.push(ratio(r.y*h,lens*w));v.push(ratio(r.z*h,lens*w));v.push(ratio(-er/1000*h,lens*w));
+    v.push(ratio(up.x,lens));v.push(ratio(up.y,lens));v.push(ratio(up.z,lens));v.push(ratio(-eu/1000,lens));
+    v.push(ratio(f.x,one));v.push(ratio(f.y,one));v.push(ratio(f.z,one));v.push(ratio(-ef-400*one,one*1000));row_(v,f.x*1000,f.y*1000,f.z*1000,-ef,one*1000);
+    v.push(real(eye.x));v.push(real(eye.y));v.push(real(eye.z));v.push(real(1000));row_(v,sun.x,sun.y,sun.z,0,one);
+    row_(v,f.x,f.y,f.z,0,one);row_(v,r.x*lens/h*w,r.y*lens/h*w,r.z*lens/h*w,0,one*one);row_(v,up.x*lens,up.y*lens,up.z*lens,0,one*one);
+    sun_rows(v,sun,p3(ship.o.x,span*42/100,ship.o.z),span,span*4);int wide=460000;int fl=m_max(m_len(p3(f.x,0,f.z)),1);sun_rows(v,sun,p3(eye.x+f.x*wide/fl*72/100,0,eye.z+f.z*wide/fl*72/100),wide,wide*3);
+    v.push(ratio(1,w));v.push(ratio(1,h));v.push(ratio(lens,one));v.push(ratio(w,h));
+    v.push(real(ship.o.x));v.push(real(ship.o.z));v.push(ratio(ship.x.x,one));v.push(ratio(ship.x.z,one));v.push(real(7650));v.push(real(2500));v.push(real(speed));v.push(real(20000));return v;
+}
+P3 fine_unit3(P3 a){int m=m_max(m_max(m_abs(a.x),m_abs(a.y)),m_max(m_abs(a.z),1));int k=1;while(m*k<4000000){k=k*4;}return p_unit(p3(a.x*k,a.y*k,a.z*k));}
+export void model_rows(List<int> v,Standing_at p){row_(v,p.x.x,p.y.x,p.z.x,p.o.x*16384/1000,16384);row_(v,p.x.y,p.y.y,p.z.y,p.o.y*16384/1000,16384);row_(v,p.x.z,p.y.z,p.z.z,p.o.z*16384/1000,16384);}
+// ---- shaders ----
+// view: 0 as the eye sees it, 1 mirrored in the water, 2 as the sun sees it close to, 3 the same, wide. people: bent on their bones.
+export string vertex_of(int view,bool people){
+    Shade s=shade_new(0);for(int i=0;i<4;i+=1){s.head.push($"DCL IN[{i}]");}s.head.push("DCL OUT[0], POSITION");for(int i=0;i<5;i+=1){s.head.push($"DCL OUT[{i+1}], GENERIC[{i}]");}s.head.push("DCL CONST[0..80]");if(people){s.head.push("DCL ADDR[0]");}
+    int e=s.input(1);int ex=s.x(e);int ez=s.y(e);int ny=s.sub(s.num(1000000),s.add(s.abs(ex),s.abs(ez)));int over=s.below(ny,s.num(0));int sx=s.sub(s.mul(s.least(ex,s.num(0)),s.num(2000000)),s.num(1000000));int sz=s.sub(s.mul(s.least(ez,s.num(0)),s.num(2000000)),s.num(1000000));
+    int gx=s.mul(s.sub(s.num(1000000),s.abs(ez)),sx);int gz=s.mul(s.sub(s.num(1000000),s.abs(ex)),sz);int n=s.unit(s.vec(s.mix(ex,gx,over),ny,s.mix(ez,gz,over),s.num(0)));
+    int unit_=1000;if(people){unit_=25;}int local=s.add(s.mul(s.input(0),s.num4(unit_,unit_,unit_,0)),s.num4(0,0,0,1000000));int p=local;int moved=local;
+    if(people){ // two bones and how much of the second; hair goes with the head
+        int code=s.floor(s.plus(s.mul(s.x(s.input(2)),s.num(65535000000)),500));int b1=s.sub(code,s.by(s.floor(s.mul(code,s.num(62500))),16000));int c2=s.floor(s.mul(code,s.num(3906250/1000)));c2=s.floor(s.mul(code,s.num4(3906,3906,3906,3906)));
+        int b2=s.sub(c2,s.by(s.floor(s.mul(c2,s.num(62500))),16000));int hair=s.least(s.w(s.input(3)),s.num(80392));int hair2=s.below(s.w(s.input(3)),s.num(84313));hair=s.mul(hair,hair2);b1=s.mix(b1,s.m(2000),hair);b2=s.mix(b2,s.m(2000),hair);int w=s.mix(s.y(s.input(2)),s.num(0),hair);
+        List<int> q=new List<int>();List<int> d=new List<int>();
+        // A muscle at work lifts the skin over it (motion/skeleton: over_muscle).
+        int c1=s.floor(s.mul(code,s.num4(62500,62500,62500,62500)));int muscle=s.sub(c1,s.by(s.floor(s.mul(c1,s.num(62500))),16000));int swell=s.mul(s.floor(s.mul(s.plus(code,64000),s.num(244))),s.less(hair));
+        int pick=s.variable(muscle);s.line("ARL ADDR[0].x, "+operand(s.x(pick)));moved=s.add(local,s.mul(n,s.mul(s.x(swell),s.x(s.near_uniform(PULL0)))));
+        for(int k=0;k<2;k+=1){int b=b1;if(k==1){b=b2;}int a=s.variable(s.by(s.low(b,s.m(12000)),3000));s.line("ARL ADDR[0].x, "+operand(s.x(a)));int r0=s.near_uniform(BONE0);int r1=s.near_uniform(BONE0+1);int r2=s.near_uniform(BONE0+2);
+            q.push(s.vec(s.dot4(r0,moved),s.dot4(r1,moved),s.dot4(r2,moved),s.m(1000)));d.push(s.vec(s.dot3(r0,n),s.dot3(r1,n),s.dot3(r2,n),s.num(0)));}
+        p=s.mix(q[0],q[1],w);n=s.unit(s.mix(d[0],d[1],w));}
+    int world=s.vec(s.dot4(s.uniform(MODEL),p),s.dot4(s.uniform(MODEL+1),p),s.dot4(s.uniform(MODEL+2),p),s.m(1000));int wn=s.vec(s.dot3(s.uniform(MODEL),n),s.dot3(s.uniform(MODEL+1),n),s.dot3(s.uniform(MODEL+2),n),s.num(0));
+    int at_=world;if(view==1){at_=s.mul(world,s.num4(1000000,-1000000,1000000,1000000));}int first=0;if(view==2){first=9;}if(view==3){first=12;}
+    for(int i=0;i<4;i+=1){string to="xyzw".slice(i,i+1);if(view>=2&&i==3){s.line("MOV OUT[0].w, "+operand(s.m(1000)));continue;}int row=s.dot4(s.uniform(first+i),at_);s.line($"MOV OUT[0]."+to+$", TEMP[{row}]");}
+    s.output(1,world);s.output(2,wn);s.output(3,s.input(2));s.output(4,s.input(3));s.output(5,local);return s.text();
+}
+export void begin(Shade s,bool full){
+    s.head.push("DCL IN[0], GENERIC[0], PERSPECTIVE");s.head.push("DCL IN[1], GENERIC[1], PERSPECTIVE");s.head.push("DCL IN[2], GENERIC[2], PERSPECTIVE");s.head.push("DCL IN[3], GENERIC[3], CONSTANT");s.head.push("DCL IN[4], GENERIC[4], PERSPECTIVE");s.head.push("DCL IN[5], POSITION, LINEAR");
+    s.head.push("DCL CONST[0..80]");s.head.push("DCL OUT[0], COLOR");if(full){looks(s);}
+}
+export void looks(Shade s){for(int i=0;i<4;i+=1){s.head.push($"DCL SAMP[{i}]");}s.head.push("DCL SVIEW[0], SHADOW2D, FLOAT");s.head.push("DCL SVIEW[1], 2D, FLOAT");s.head.push("DCL SVIEW[2], SHADOW2D, FLOAT");s.head.push("DCL SVIEW[3], 2D, FLOAT");}
+export Surface painted(Shade s,int mat,int view,int dist){
+    Surface k=surface(s,s.input(0),s.input(4),s.input(2),s.input(3),s.input(1),material(mat).rough);
+    if(mat==TIMBER||mat==END_GRAIN){paint_timber(s,k);}else if(mat==PLANK){paint_plank(s,k);}else if(mat==CANVAS){paint_canvas(s,k);}else if(mat==LAID||mat==BRAIDED){paint_rope(s,k);}else if(mat==FLAG){paint_flag(s,k);}
+    else if(mat==MASONRY){paint_masonry(s,k);}else if(mat==GROUND){paint_ground(s,k);}else if(mat==FACADE){paint_facade(s,k);}else if(mat==ROCK){paint_rock(s,k);}else if(mat==GRASS){paint_grass(s,k);}else if(mat==FOLIAGE){paint_foliage(s,k,view,dist);}
+    else if(mat==LEAVES){paint_leaves(s,k,dist);}else if(mat==CLOTH){paint_cloth(s,k,dist);}else if(mat==SKIN){paint_skin(s,k,dist);}else if(mat==HAIR){paint_hair(s,k);}else{paint_plain(s,k,mat);}
+    return k;
+}
+export bool holed(int mat){return mat==HAIR||mat==FOLIAGE||mat==LEAVES;}
+// Depth alone; leaves and hair keep their holes.
+export string depth_of(int mat){Shade s=shade_new(1);begin(s,false);if(holed(mat)){int to=s.sub(s.uniform(4),s.input(0));int d=s.length(s.mul(to,s.num4(1000000,1000000,1000000,0)));Surface _k=painted(s,mat,s.unit(s.mul(to,s.num4(1000000,1000000,1000000,0))),d);}s.output(0,s.num(0));return s.text();}
+export int looks_at(Shade s,int map,int first,int p,int pixel,int many,int spread,int lift){
+    int q=s.add(s.mul(p,s.num4(1000000,1000000,1000000,0)),s.num4(0,0,0,1000000));int at_=s.vec(s.dot4(s.uniform(first),q),s.dot4(s.uniform(first+1),q),s.dot4(s.uniform(first+2),q),s.num(0));int far=s.high(s.abs(s.x(at_)),s.abs(s.y(at_)));
+    at_=s.add(s.mul(at_,s.num4(500000,500000,500000,0)),s.num4(500000,500000,500000-lift,0));int turn=s.by(hash2(s,pixel),6283);int c=s.cos(turn);int z=s.sin(turn);int sum=s.num(0);
+    for(int i=0;i<many;i+=1){int a=i*1564;int r=m_isqrt((i*2+1)*16384/many*16384/1000*1000)*spread/16384;int x=m_cos(a)*r/16384;int y=m_sin(a)*r/16384;
+        int dx=s.sub(s.mul(c,s.num(x)),s.mul(z,s.num(y)));int dy=s.add(s.mul(z,s.num(x)),s.mul(c,s.num(y)));sum=s.add(sum,s.shadowed(map,s.add(at_,s.pair(dx,dy))));}
+    return s.mix(s.mul(s.x(sum),s.num(1000000/many)),s.m(1000),s.step(900000,1000000,far));
+}
+export int sun_on(Shade s,int p,int n,int pixel){int near=looks_at(s,0,9,s.add(p,s.by(n,30)),pixel,12,900,0);int wide=looks_at(s,2,12,s.add(p,s.by(n,500)),pixel,6,700,400);return s.low(near,wide);}
+// How deep in corners a place lies: what stands before the plane of the surface, a hand to a metre away.
+export int nook(Shade s,int pixel,int uv,int dist){
+    int z=s.z(pixel);int gx=s.ddx(z);int gy=s.ddy(z);int r=s.low(s.mul(s.m(420),s.inv(dist)),s.m(60));int turn=s.by(hash2(s,s.plus(pixel,300)),6283);int c=s.cos(turn);int q=s.sin(turn);int sum=s.num(0);int size=s.uniform(15);
+    for(int i=0;i<10;i+=1){int a=i*1564;int l=(i*2+3)*1000/22;int x=m_cos(a)*l/16384;int y=m_sin(a)*l/16384;int dx=s.mul(r,s.sub(s.mul(c,s.m(x)),s.mul(q,s.m(y))));int dy=s.mul(r,s.add(s.mul(q,s.m(x)),s.mul(c,s.m(y))));
+        int there=s.x(s.sample(3,s.add(uv,s.pair(s.mul(dx,s.inv(s.w(size))),dy)),s.num(0)));int here=s.add(z,s.add(s.mul(gx,s.mul(dx,s.inv(s.mul(s.x(size),s.w(size))))),s.mul(gy,s.mul(dy,s.inv(s.y(size))))));
+        int d0=s.mul(s.m(200),s.inv(s.high(s.less(here),s.num(1))));int d1=s.mul(s.m(200),s.inv(s.high(s.less(there),s.num(1))));int in_=s.sub(d0,d1);sum=s.add(sum,s.mul(s.smooth(s.by(dist,2),s.plus(s.by(dist,6),60),in_),s.less(s.step(500000,1600000,in_))));}
+    return s.less(s.by(sum,82));
+}
+export string surface_of(int mat,bool mirrored){
+    Shade s=shade_new(1);begin(s,!mirrored);int p=s.mul(s.input(0),s.num4(1000000,1000000,1000000,0));int eye=s.mul(s.uniform(4),s.num4(1000000,1000000,1000000,0));if(mirrored){s.drop(s.below(s.y(p),s.m(-20)));eye=s.mul(eye,s.num4(1000000,-1000000,1000000,0));}
+    int sun=s.uniform(5);int to=s.sub(eye,p);int dist=s.length(to);int view=s.unit(to);Surface k=painted(s,mat,view,dist);
+    int n=k.normal;int nv=s.dot3(n,view);if(mat!=GROUND&&mat!=GRASS){n=s.mix(n,s.neg(n),s.below(nv,s.num(0)));}nv=s.high(s.abs(nv),s.m(20));int nl=s.dot3(n,sun);int lit=s.high(nl,s.num(0));int half_=s.unit(s.add(view,sun));int nh=s.high(s.dot3(n,half_),s.num(0));int vh=s.high(s.dot3(view,half_),s.num(0));
+    int metal=s.num(0);if(mat==BRASS||mat==ALLOY){metal=s.m(1000);}if(mat==METAL){metal=s.mul(s.least(s.x(k.col),s.m(400)),s.below(s.z(k.col),s.m(400)));}int base=s.mix(s.m(40),k.alb,metal);int dif=s.mul(k.alb,s.less(metal));
+    int dn=s.width(n);int a=s.low(s.add(s.mul(k.rough,k.rough),s.low(s.by(s.dot3(dn,dn),350),s.m(350))),s.m(1000));int a2=s.mul(a,a);int q=s.add(s.mul(s.mul(nh,nh),s.plus(a2,-1000)),s.m(1000));
+    int dd=s.mul(a2,s.inv(s.by(s.mul(q,q),3142)));int kk=s.by(a,500);int gg=s.inv(s.by(s.mul(s.add(s.mul(nv,s.less(kk)),kk),s.add(s.mul(lit,s.less(kk)),kk)),4000));int f=s.add(base,s.mul(s.less(base),s.power(s.less(vh),s.m(5000))));
+    int ao=s.m(900);int sh=s.num(1000000);if(!mirrored){sh=sun_on(s,p,s.mul(n,s.sub(s.by(s.least(nl,s.num(0)),2000),s.m(1000))),s.input(5));ao=nook(s,s.input(5),s.mul(s.input(5),s.uniform(15)),dist);}ao=s.mul(ao,s.plus(s.by(k.cavity,600),400));
+    int sunlight=s.mul(s.num4(11000000,9900000,8300000,0),sh);int c=s.mul(s.mul(s.add(s.by(s.mul(dif,s.less(f)),318),s.mul(s.mul(dd,gg),f)),lit),sunlight);
+    c=s.add(c,s.mul(s.mul(s.mul(dif,k.through),s.mul(s.num4(1000000,860000,620000,0),s.high(s.neg(nl),s.num(0)))),s.by(sunlight,398)));
+    int below_=s.num4(330000,350000,360000,0);if(mat==CLOTH||mat==SKIN||mat==HAIR){below_=s.num4(560000,480000,380000,0);}int amb=s.mix(below_,s.num4(760000,1010000,1420000,0),s.plus(s.by(s.y(n),500),500));c=s.add(c,s.mul(s.mul(dif,amb),ao));
+    if(mat==SKIN){int w=s.high(s.mul(s.plus(nl,320),s.m(758)),s.num(0));c=s.add(c,s.mul(s.mul(k.alb,s.num4(620000,170000,85000,0)),s.mul(s.high(s.sub(s.mul(w,w),lit),s.num(0)),s.by(sunlight,480))));}
+    int r=s.unit(s.sub(s.mul(n,s.by(s.dot3(n,view),2000)),view));int sky=s.mix(s.num4(420000,470000,500000,0),s.num4(900000,1300000,1900000,0),s.sat(s.plus(s.by(s.y(r),1300),300)));
+    if(mat==GLASS||mat==FACADE||mat==BRASS){sky=s.mix(sky,clouded(s,s.vec(s.x(r),s.high(s.y(r),s.m(20)),s.z(r),s.num(0)),sun),s.step(-50000,100000,s.y(r)));}
+    int smooth_=s.high(s.vec(s.less(k.rough),s.less(k.rough),s.less(k.rough),s.num(0)),base);int fr=s.add(base,s.mul(s.sub(smooth_,base),s.power(s.less(nv),s.m(5000))));c=s.add(c,s.mul(s.mul(sky,fr),s.mul(ao,s.less(s.by(s.least(k.rough,s.m(700)),550)))));
+    int fog=s.less(s.expo(s.mul(dist,s.num(-38))));int away=clear_sky(s,s.unit(s.vec(s.neg(s.x(view)),s.m(30),s.neg(s.z(view)),s.num(0))),sun);c=s.mix(c,away,fog);
+    if(mirrored){int m=s.variable(c);s.line($"MOV TEMP[{m}].w, "+operand(s.num(1000000)));s.output(0,m);return s.text();}
+    // Below the surface it is seen through the water that lies before it.
+    int down=s.high(s.neg(s.y(p)),s.num(0));int path=s.mul(down,s.inv(s.high(s.y(view),s.m(30))));int see=s.mul(s.expo(s.by(path,-1150)),s.less(s.power(s.less(s.high(s.y(view),s.num(0))),s.m(4000))));see=s.mix(s.m(1000),see,s.below(s.num(0),down));int m=s.variable(film_response(s,s.by(c,330)));s.line($"MOV TEMP[{m}].w, "+operand(s.x(see)));s.output(0,m);return s.text();
+}
+export int breaking(Shade s,int p){ // foam about the ship: along her side, under her bow, and the road she leaves
+    int ship=s.uniform(16);int size=s.uniform(17);int d=s.sub(s.pair(s.x(p),s.z(p)),s.pair(s.x(ship),s.y(ship)));int fx=s.add(s.mul(s.x(d),s.z(ship)),s.mul(s.y(d),s.w(ship)));int fz=s.sub(s.mul(s.y(d),s.z(ship)),s.mul(s.x(d),s.w(ship)));
+    int a=s.mul(fx,s.inv(s.x(size)));int half_=s.mul(s.y(size),s.sat(s.less(s.power(s.abs(s.plus(s.by(a,1030),-20)),s.m(3400)))));int off=s.high(s.sub(s.abs(fz),half_),s.num(0));int v=s.low(s.by(s.z(size),333),s.m(1400));
+    int m=s.pair(s.sub(fx,s.mul(s.w(size),s.z(size))),fz);int tex=s.add(s.by(fbm(s,s.mul(m,s.num4(1300000,2600000,0,0))),600),s.by(fbm(s,s.by(m,5300)),400));int in_=s.below(s.abs(a),s.m(1020));
+    int skirt=s.by(s.mul(s.expo(s.by(off,-3600)),in_),620);int b=s.by(s.mul(s.plus(a,880),s.x(size)),400);int bow=s.by(s.mul(s.expo(s.neg(s.mul(b,b))),s.expo(s.by(off,-1150))),1250);
+    int arm=s.sub(s.sub(s.abs(fz),s.by(s.y(size),350)),s.by(s.add(fx,s.x(size)),330));int crest=s.by(s.mul(s.mul(s.expo(s.by(s.mul(arm,arm),-2200)),s.step(-1020000,-900000,a)),s.expo(s.by(s.plus(a,1000),-1100))),720);
+    int wide=s.mul(s.y(size),s.plus(s.by(s.plus(a,-1000),160),750));int t=s.mul(fz,s.inv(wide));int trail=s.by(s.mul(s.mul(s.least(a,s.m(950)),s.expo(s.by(s.plus(a,-1000),-380))),s.expo(s.by(s.mul(t,t),-1600))),850);
+    int f=s.mul(s.high(s.high(skirt,bow),s.high(crest,trail)),v);return s.mul(s.step(400000,860000,s.plus(s.add(s.by(f,750),s.by(tex,620)),-120)),s.step(20000,180000,f));
+}
+export string sheet_of(){Shade s=shade_new(0);s.head.push("DCL IN[0]");s.head.push("DCL OUT[0], POSITION");s.head.push("DCL OUT[1], GENERIC[0]");s.output(0,s.input(0));s.output(1,s.input(0));return s.text();}
+// Sky and sea behind everything, one look along the line of sight for each pixel, with the shore's lapping laid in.
+export string air_and_water(){
+    Shade s=shade_new(1);s.head.push("DCL IN[0], GENERIC[0], PERSPECTIVE");s.head.push("DCL IN[1], POSITION, LINEAR");s.head.push("DCL CONST[0..80]");s.head.push("DCL OUT[0], COLOR");looks(s);
+    int q=s.input(0);int d=s.unit(s.add(s.uniform(6),s.add(s.mul(s.uniform(7),s.x(q)),s.mul(s.uniform(8),s.y(q)))));int sun=s.uniform(5);int eye=s.uniform(4);int c=s.variable(s.num(0));
+    s.when(s.least(s.y(d),s.num(0)));s.set(c,clouded(s,d,sun));int e=s.dot3(d,sun);s.set(c,s.add(c,s.by(s.step(999960,999985,e),60000)));s.otherwise();
+    int far=s.low(s.mul(s.y(eye),s.inv(s.high(s.neg(s.y(d)),s.num(20)))),s.m(40000000));int p=s.mad(d,far,eye);int flat=s.part(p,"xzxz");int uv0=s.mul(s.input(1),s.uniform(15));
+    // The depth pass knows what the line of sight meets under the water: how far off the edge is, and how deep.
+    int there=s.x(s.sample(3,uv0,s.num(0)));int zs=s.mul(s.m(200),s.inv(s.high(s.less(there),s.num(1))));int cosine=s.dot3(d,s.uniform(6));int path=s.high(s.sub(s.mul(zs,s.inv(cosine)),far),s.num(0));int up=s.neg(s.y(d));int deep=s.mul(path,up);int off=s.mul(path,s.root(s.less(s.mul(up,up))));
+    int near=s.mul(s.below(path,s.m(60000)),s.less(s.step(450000000,900000000,far)));int edge=s.high(s.by(deep,2400),off);int n1=fbm(s,s.by(flat,330));int ph=s.plus(s.by(s.sin(s.plus(s.by(n1,17000),21000)),500),500);int run=s.by(s.plus(s.by(s.mul(ph,ph),300),160),800);
+    int rag=fbm(s,s.by(flat,2700));int line=s.less(s.smooth(s.by(run,350),s.by(run,1250),s.add(edge,s.by(s.plus(rag,-500),440))));int strings=s.by(s.mul(s.step(560000,700000,fbm(s,s.add(s.by(flat,1600),s.by(n1,3000)))),s.less(s.step(300000,2000000,edge))),620);
+    int slope=sea_slope(s,flat,1400,20);slope=s.mul(slope,s.vec(s.mix(s.m(1000),s.plus(s.by(s.step(0,1600000,edge),550),450),near),s.mix(s.m(1000),s.plus(s.by(s.step(0,1600000,edge),550),450),near),s.m(1000),s.m(1000)));
+    int uv=s.add(uv0,s.mul(s.pair(s.x(slope),s.y(slope)),s.num4(110000,300000,0,0)));int rough=s.root(s.plus(s.w(slope),2));int seen=s.num(0);int jit=hash2(s,s.input(1)); // six looks, spread down the water as far as its roughness smears them
+    for(int i=0;i<6;i+=1){int y=s.mul(s.by(s.plus(s.add(jit,s.m(i*1000)),-2200),75),rough);int x=s.mul(s.by(s.plus(hash2(s,s.plus(s.input(1),7000+i*13000)),-500),50),rough);seen=s.add(seen,s.sample(1,s.add(uv,s.pair(x,y)),s.num(0)));}
+    int sea_=sea(s,p,s.neg(d),sun,slope,s.by(seen,167));sea_=s.add(sea_,s.mul(s.num4(60000,62000,36000,0),s.by(s.mul(s.expo(s.by(edge,-300)),near),1400)));
+    int shade_=s.plus(s.by(sun_on(s,s.mul(p,s.num4(1000000,0,1000000,0)),s.num4(0,1000000,0,0),s.input(1)),400),600);sea_=s.mul(sea_,shade_);
+    int foam=s.high(s.mul(s.high(s.by(line,900),strings),near),breaking(s,p));int b1=fbm(s,s.by(flat,4100));int b2=noise2(s,s.by(flat,19000));int nr=s.less(s.step(15000000,70000000,far));int lace=s.step(340000,620000,s.plus(s.add(s.add(s.by(b1,620),s.by(b2,300)),s.by(foam,240)),-40));
+    int white=s.mul(s.mul(s.num4(2700000,2650000,2550000,0),shade_),s.plus(s.by(b2,300),700));foam=s.mul(foam,s.mix(s.m(780),s.plus(s.by(lace,700),300),s.plus(s.by(nr,650),350)));sea_=s.mix(sea_,white,s.low(foam,s.m(940)));
+    int fog=s.less(s.expo(s.mul(far,s.num(-60))));int away=s.unit(s.vec(s.x(d),s.m(12),s.z(d),s.num(0)));s.set(c,s.mix(sea_,clear_sky(s,away,sun),fog));s.done();
+    s.output(0,film_response(s,s.by(c,330)));return s.text();
+}
+// ---- the frame ----
+export struct Set { List<int> vs;List<int> fs; }          // shaders made once and kept: by view and whether people, by kind and material
+export int vertex_shader(Gpu g,Set t,int view,bool people){int i=view*2;if(people){i+=1;}if(t.vs[i]==0){t.vs[i]=shader(g,VERTEX,vertex_of(view,people));}return t.vs[i];}
+export int pixel_shader(Gpu g,Set t,int kind,int mat){int m=mat;if(kind==0&&!holed(mat)){m=0;}int i=kind*32+m;if(t.fs[i]==0){string x="";if(kind==0){x=depth_of(m);}else{x=surface_of(m,kind==1);}t.fs[i]=shader(g,FRAGMENT,x);}return t.fs[i];}
+export void fleet_(Gpu g,Loaded h,Set t,Stage s,List<Standing_at> at_,List<int> cam,List<List<int>> bones,int view,int kind,bool cut){
+    int _l=model_layout(g);int vs=0;int fs=0;
+    for(int d=0;d<s.draws;d+=1){int o=25+d*8;int pose=s.f[o+5]>>16;List<int> v=new List<int>();for(int i=0;i<cam.len();i+=1){v.push(cam[i]);}model_rows(v,at_[d]);if(pose>0){List<int> b=bones[pose-1];for(int i=0;i<39;i+=1){row_(v,b[i*4],b[i*4+1],b[i*4+2],b[i*4+3]*16384/1000,16384);}for(int i=0;i<MOST_MUSCLES;i+=1){row_(v,b[156+i],0,0,0,1024000);}}bool said=false;
+        for(int i=0;i<h.all.len();i+=1){Batch b=h.all[i];if(b.model!=s.f[o]||holed(b.mat)!=cut){continue;}if(!said){constants(g,VERTEX,v);constants(g,FRAGMENT,cam);said=true;}
+            int a=vertex_shader(g,t,view,pose>0);if(a!=vs){use_shader(g,VERTEX,a);vs=a;}int f=pixel_shader(g,t,kind,b.mat);if(f!=fs){use_shader(g,FRAGMENT,f);fs=f;}model(g,b.vb,b.ib);draw_model(g,b.count,b.many);}}
+}

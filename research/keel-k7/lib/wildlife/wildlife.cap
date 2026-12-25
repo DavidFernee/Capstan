@@ -1,0 +1,87 @@
+// Dolphin and albatross, at life size: a bottlenose of the kind that lives in
+// Port Phillip, and a shy albatross. Shaped by eye from general knowledge of
+// the two animals, not from a species survey.
+// Closed body of rings along X, nose at -X. Six numbers a ring:
+// x, centre height, half width, height above and below the centre, squareness.
+export void body(Soup s,int mat,int rgb,List<int> r,int m){
+    int n=r.len()/6;int g=group(s);List<P3> p=new List<P3>();
+    for(int i=0;i<n;i+=1){int o=i*6;for(int k=0;k<m;k+=1){
+        int a=k*4096/m;int c=m_cos(a);int d=m_sin(a);int up=r[o+3];if(d<0){up=r[o+4];}
+        // Squareness fills the flanks towards a box, a little.
+        int fill=16384+m_abs(c)*m_abs(d)/16384*r[o+5]/1000;
+        p.push(p3(r[o],r[o+1]+up*d/16384*fill/16384,r[o+2]*c/16384*fill/16384));
+    }}
+    for(int i=0;i<n-1;i+=1){for(int k=0;k<m;k+=1){int j=(k+1)%m;
+        int u0=(r[i*6]-r[0])/4;int u1=(r[i*6+6]-r[0])/4;
+        quad(s,g,mat,rgb,p[i*m+k],p[(i+1)*m+k],p[(i+1)*m+j],p[i*m+j],u0,k*4096/m,u1,(k+1)*4096/m);}}
+    P3 a=p3(r[0]-2,r[1],0);int z=(n-1)*6;P3 b=p3(r[z]+2,r[z+1],0);
+    for(int k=0;k<m;k+=1){int j=(k+1)%m;tri(s,g,mat,rgb,p[k],9,9,p[j],9,9,a,9,9);tri(s,g,mat,rgb,p[(n-1)*m+j],9,9,p[(n-1)*m+k],9,9,b,9,9);}
+}
+export void r6(List<int> r,int x,int y,int w,int up,int dn,int sq){r.push(x);r.push(y);r.push(w);r.push(up);r.push(dn);r.push(sq);}
+// A fin or wing: sections of eight numbers, leading edge xyz, trailing edge xyz,
+// thickness, camber; an aerofoil between them. n is the side the top faces.
+export void foil(Soup s,int mat,int top,int under,List<int> q,P3 n){
+    int c=q.len()/8;int m=8;int gu=group(s);int gl=gu;if(top!=under){gl=group(s);}
+    List<int> th=new List<int>();th.push(0);th.push(640);th.push(940);th.push(1000);th.push(900);th.push(700);th.push(450);th.push(210);th.push(0);
+    List<P3> u=new List<P3>();List<P3> l=new List<P3>();
+    for(int i=0;i<c;i+=1){int o=i*8;P3 a=p3(q[o],q[o+1],q[o+2]);P3 b=p3(q[o+3],q[o+4],q[o+5]);
+        for(int k=0;k<=m;k+=1){int f=k*k*1000/(m*m)*4/10+k*600/m;P3 p=p_mix(a,b,f,1000);int h=q[o+6]*th[k]/2000;int w=q[o+7]*f/1000*(1000-f)/250;
+            u.push(p_add(p,n.x*(w+h)/16384,n.y*(w+h)/16384,n.z*(w+h)/16384));l.push(p_add(p,n.x*(w-h)/16384,n.y*(w-h)/16384,n.z*(w-h)/16384));}}
+    for(int i=0;i<c-1;i+=1){for(int k=0;k<m;k+=1){int o=i*(m+1)+k;int e=o+m+1;int u0=i*1000/(c-1);int u1=(i+1)*1000/(c-1);int v0=k*1000/m;int v1=(k+1)*1000/m;
+        tri(s,gu,mat,top,u[o],u0,v0,u[e],u1,v0,u[e+1],u1,v1);tri(s,gu,mat,top,u[o],u0,v0,u[e+1],u1,v1,u[o+1],u0,v1);
+        tri(s,gl,mat,under,l[o],u0,v0,l[e+1],u1,v1,l[e],u1,v0);tri(s,gl,mat,under,l[o],u0,v0,l[o+1],u0,v1,l[e+1],u1,v1);}}
+}
+export void sec(List<int> q,int a,int b,int c,int d,int e,int f,int t,int w){q.push(a);q.push(b);q.push(c);q.push(d);q.push(e);q.push(f);q.push(t);q.push(w);}
+export Soup dolphin(){
+    Soup s=soup();List<int> r=new List<int>();int skin=0x6C767C;int dark=0x20262A;
+    r6(r,-1330,-66,10,9,9,0);r6(r,-1318,-64,30,16,17,100);r6(r,-1280,-60,40,22,24,150);r6(r,-1220,-56,46,27,31,150);r6(r,-1165,-52,54,33,40,100);r6(r,-1135,-46,66,52,48,50);r6(r,-1105,-40,84,92,58,40);r6(r,-1060,-34,108,126,72,60);
+    r6(r,-990,-26,134,152,94,60);r6(r,-880,-16,166,178,130,40);r6(r,-740,-6,196,204,168,30);r6(r,-560,2,220,226,200,20);r6(r,-360,6,232,238,220,10);r6(r,-140,8,234,240,226,0);r6(r,80,8,222,232,218,0);r6(r,300,8,196,212,196,0);
+    r6(r,520,8,158,184,164,0);r6(r,740,8,116,150,128,0);r6(r,930,8,78,116,96,0);r6(r,1080,8,52,86,70,0);r6(r,1200,8,36,60,50,0);r6(r,1290,8,24,34,30,0);r6(r,1340,8,12,14,12,0);
+    body(s,18,skin,r,28);int fins=s.t.len();
+    // Dorsal fin: raked and hooked. Flippers and flukes swept back.
+    List<int> q=new List<int>();
+    sec(q,-150,200,0,330,190,0,70,0);sec(q,-60,290,0,300,262,0,56,0);sec(q,40,370,0,290,336,0,44,0);sec(q,130,432,0,300,404,0,32,0);sec(q,215,474,0,325,455,0,20,0);sec(q,300,496,0,352,488,0,8,0);foil(s,18,dark,dark,q,p3(0,0,16384));
+    for(int k=-1;k<=1;k+=2){
+        q=new List<int>();sec(q,-800,-90,k*150,-570,-100,k*176,56,0);sec(q,-760,-130,k*230,-540,-140,k*250,46,0);sec(q,-690,-180,k*316,-505,-184,k*326,34,0);sec(q,-590,-226,k*392,-460,-226,k*394,22,0);sec(q,-470,-262,k*446,-410,-262,k*446,8,0);foil(s,18,dark,dark,q,p3(0,16384,0));
+        q=new List<int>();sec(q,1190,8,0,1392,8,0,52,0);sec(q,1212,8,k*80,1420,8,k*62,42,0);sec(q,1262,8,k*160,1428,8,k*150,32,0);sec(q,1330,8,k*236,1452,8,k*232,22,0);sec(q,1412,8,k*296,1492,8,k*296,12,0);sec(q,1496,8,k*330,1516,8,k*330,5,0);foil(s,18,dark,dark,q,p3(0,16384,0));
+        ball(s,GLASS,0x050607,p3(-1052,-52,k*104),13,11,8);
+    }
+    ball(s,GLASS,0x0C0F11,p3(-985,128,0),20,6,14);
+    hang_dolphin(s,fins);return s;
+}
+// Drops thrown up as a dolphin breaks the surface. Drawn for a moment only.
+export Soup splash(int k){
+    Soup s=soup();
+    for(int i=0;i<420;i+=1){
+        int a=dice(k*37+3,i)*4;int d=dice(k*37+4,i);int e=dice(k*37+5,i);int t=140+k*170;
+        // Ballistic: out and up, then down again.
+        int v=150+d*d/700;int w=1200+e*28/10-d/3;int r=260+v*t/1000;int h=w*t/1000-4905*t/1000*t/1000;if(h<0){continue;}
+        int z=5+dice(k+9,i)/70;P3 p=p3(r*m_cos(a)/16384,h,r*m_sin(a)/16384*7/10);ball(s,PAINT,0xE9EEEE,p,z,z+z*k/3,z);
+    }
+    return s;
+}
+export Soup albatross(){
+    Soup s=soup();List<int> r=new List<int>();int white=0xE8E7E1;int slate=0x34343A;
+    r6(r,-452,30,18,16,16,0);r6(r,-440,32,30,28,26,0);r6(r,-412,36,41,40,36,0);r6(r,-376,36,45,46,42,0);r6(r,-336,30,44,46,46,0);r6(r,-292,20,48,48,52,0);r6(r,-240,8,64,58,68,0);r6(r,-170,-2,84,70,86,0);
+    r6(r,-80,-6,98,78,98,0);r6(r,20,-4,100,76,96,0);r6(r,120,0,88,66,82,0);r6(r,210,8,68,50,60,0);r6(r,290,14,46,32,40,0);r6(r,350,18,28,18,22,0);r6(r,390,20,10,8,8,0);body(s,16,white,r,22);
+    // Bill: long, deep at the base, hooked, yellow at the tip.
+    r=new List<int>();r6(r,-446,28,13,15,14,100);r6(r,-480,26,11,13,12,100);r6(r,-520,25,9,10,10,100);r6(r,-545,24,9,11,10,100);body(s,10,0x8F8E7C,r,12);
+    r=new List<int>();r6(r,-543,24,9,11,10,100);r6(r,-558,21,8,11,12,100);r6(r,-566,14,5,7,9,0);r6(r,-566,6,2,3,3,0);body(s,10,0xC9A440,r,12);
+    List<int> q=new List<int>();
+    // Tail: a short wedge, dark above.
+    sec(q,270,18,-52,398,20,-66,10,4);sec(q,268,20,-24,440,22,-30,12,4);sec(q,268,21,0,452,23,0,12,4);sec(q,268,20,24,440,22,30,12,4);sec(q,270,18,52,398,20,66,10,4);foil(s,16,0x44464A,white,q,p3(0,16384,0));
+    for(int k=-1;k<=1;k+=2){ball(s,GLASS,0x070809,p3(-404,48,k*39),8,8,5);}int wings=s.t.len();
+    for(int k=-1;k<=1;k+=2){
+        // Arm to the wrist, then the long hand, swept back to a point: 1.22 m a side.
+        q=new List<int>();
+        for(int i=0;i<=20;i+=1){
+            int f=i*50;int z=56+f*1165/1000;int lead=-150-f*150/450;if(f>450){lead=-300+(f-450)*(f-450)*560/302500;}
+            int chord=250-f*34/450;if(f>450){chord=216-(f-450)*120/550;}if(f>850){chord=chord*(1040-f)/190;}
+            int h=30+f*90/450;if(f>450){h=120-(f-450)*96/550;}
+            int t=34-f*26/1000;int w=22-f*12/1000;
+            sec(q,lead,h,k*z,lead+m_max(chord,8),h-6,k*z,t,w);
+        }
+        foil(s,16,slate,white,q,p3(0,16384,0));
+    }
+    hang_albatross(s,wings);return s;
+}

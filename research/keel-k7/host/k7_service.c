@@ -83,7 +83,7 @@ static void*map(int fd,int seals,int writable,size_t max,size_t*n){
 }
 /* Returns 0 to drop the channel: malformed traffic is not negotiated with. */
 static int serve(chan*c){
-    static uint8_t in[2048];uint8_t cb[CMSG_SPACE(sizeof(int)*4)];struct iovec io={in,sizeof in};struct msghdr m={0};m.msg_iov=&io;m.msg_iovlen=1;m.msg_control=cb;m.msg_controllen=sizeof cb;
+    static uint8_t in[sizeof(k7_frame)+64];uint8_t cb[CMSG_SPACE(sizeof(int)*4)];struct iovec io={in,sizeof in};struct msghdr m={0};m.msg_iov=&io;m.msg_iovlen=1;m.msg_control=cb;m.msg_controllen=sizeof cb;
     ssize_t got=recvmsg(c->fd,&m,MSG_DONTWAIT|MSG_CMSG_CLOEXEC);if(got<0)return errno==EAGAIN||errno==EINTR;
     int fd=-1,extra=0;for(struct cmsghdr*h=CMSG_FIRSTHDR(&m);h;h=CMSG_NXTHDR(&m,h))if(h->cmsg_level==SOL_SOCKET&&h->cmsg_type==SCM_RIGHTS){size_t k=(h->cmsg_len-CMSG_LEN(0))/sizeof(int);for(size_t i=0;i<k;i++){int v;memcpy(&v,CMSG_DATA(h)+i*sizeof v,sizeof v);if(fd<0)fd=v;else{close(v);extra=1;}}}
     head h;if(got<(ssize_t)sizeof h||(m.msg_flags&(MSG_TRUNC|MSG_CTRUNC))||extra)goto bad;

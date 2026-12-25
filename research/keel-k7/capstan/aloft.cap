@@ -1,0 +1,185 @@
+// Two of Enterprize's hands aloft, to cast the topsail loose before it is hoisted and to stow it once it is down. Both go up the fore
+// ratlines on the side to windward; one crosses behind the mast on the crosstrees. Then out along the foot rope, one to each yardarm,
+// and in again a gasket at a time. Stowing is the same the other way about: from the mast outward, and home along the foot rope.
+// Whoever is on the ratlines has three of hands and feet made fast at every moment, and moves the other.
+export const int ALOFT_LONG=11240;               // hundredths of a second from the deck and back to it
+const int UP_LONG=3320;                          // to the yard, for the one who crosses; the other sets out later and is there with him
+export const int BEHIND=550;const int OUTWARD=500;const int EACH=1200;const int SHIFT=250;
+const int MOUNT=140;const int CLIMB_=1900;
+export int loosing_at(Voyage v){return v.set_at-1200;}      // in ticks: when they start up
+export int stowing_at(Voyage v){return v.hand_at+2620;}
+// Hundredths of a second into the climb, always counted as if they were casting loose; or -1 while nobody is aloft.
+export int aloft_clock(Voyage v,int T){
+    int a=T-loosing_at(v)*10;if(a>=0&&a<=ALOFT_LONG){return a;}
+    int b=T-stowing_at(v)*10;if(b>=0&&b<=ALOFT_LONG){return ALOFT_LONG-b;}return -1;
+}
+export bool stowing(Voyage v,int T){return T>=stowing_at(v)*10;}
+// How many gaskets are off at each side: 0 when it is fast, 3 when it hangs in its gear, ready to go up.
+export int cast_off(Voyage v,int centi){
+    int T=v.time*10+centi;if(T>stowing_at(v)*10+ALOFT_LONG||T<loosing_at(v)*10){return 0;}int w=aloft_clock(v,T);if(w<0){return 3;}
+    int n=0;for(int i=0;i<3;i+=1){if(w>=UP_LONG+OUTWARD+i*(EACH+SHIFT)+EACH*8/10){n+=1;}}return n;
+}
+// Where a body is: hips, chest, hands and ankles in the ship's axes, and the way it faces, 4096ths, 0 forward and growing to starboard.
+export struct Hold { P3 hip;P3 chest;Grasp left;Grasp right;P3 foot_l;P3 foot_r;int face;int nod;int toe;List<Press> on; }   // on: what this one's hands and feet do to the ropes they are on
+export struct Perch { P3 at;int yaw;Posture p;Grasp left;Grasp right; }
+// The rungs. r: rungs up from the sheer pole, in 1024ths; across: from one shroud to the next, in 1024ths.
+export struct Ladder { P3 top;List<P3> foot;int steps;P3 out_;int rail;int rail_z; }
+export Ladder ladder(Hull h){
+    Mast m=fore_mast();P3 top=p_add(mast_at(m,m.hounds-60),0,0,-m.r*8/10);List<P3> foot=new List<P3>();for(int i=0;i<4;i+=1){foot.push(shroud_foot(h,m,i,560,-1));}
+    P3 d=p_unit(p_sub(top,p_mix(foot[1],foot[2],1,2)));P3 e=rail_at(h,-4150,-1,60);return new Ladder{top:top,foot:foot,steps:rungs_of(m,foot[0].y),out_:p_unit(p3(0,d.z,-d.y)),rail:e.y+120,rail_z:e.z};
+}
+P3 on_rung(Ladder l,int r,int across){
+    int a=m_clamp(across,0,3071);int i=a/1024;P3 f=p_mix(l.foot[i],l.foot[i+1],a-i*1024,1024);return p_mix(f,l.top,m_min(r,l.steps*1024),l.steps*1024);
+}
+P3 out_by(P3 p,P3 d,int n){return p_add(p,d.x*n/16384,d.y*n/16384,d.z*n/16384);}
+// One foot goes up two rungs while the other stands: how high it is after q rungs' worth of climbing.
+int by_twos(int q){int w=q+8192;int n=w/2048;int u=w-n*2048;return n*2048-8192+ease(m_clamp((u-1024)*2,0,1024))*2;}
+const int HIP_OFF=245;const int CHEST_OFF=285;
+// The body goes up between the hands: between the first two shrouds low down, then the first three, then all four as they draw together.
+int middle_(Ladder l,int q){int k=m_clamp(q/l.steps,0,1024);return 512+ease(m_clamp((k-300)*1024/200,0,1024))/2+ease(m_clamp((k-600)*1024/200,0,1024))/2;}
+int shroud_for(Ladder l,int r){int k=r/l.steps;if(k<520){return 1;}if(k<790){return 2;}return 3;}
+// An ankle, with the rope under the instep. The ratline sags between its shrouds as it is drawn, in eight straight lengths.
+export const int INSTEP=58;export const int SOLE=90;
+export P3 on_step(Ladder l,int r,int across){P3 p=on_rung(l,r,across);p.y-=sagged(across,arc_at(l,r,across))-7;return p_add(out_by(p3(p.x,p.y,p.z),p3(0,0,-16384),INSTEP),0,SOLE,0);}
+int sagged(int across,int arc){int u=(m_clamp(across,0,3071)%1024)*8;int i=u/1024;int f=u-i*1024;int a=i*(8-i);int b=(i+1)*(7-i);return arc*4*(a*1024+(b-a)*f)/65536;}
+int arc_at(Ladder l,int r,int across){int i=m_clamp(across,0,3071)/1024;return ratline_arc(m_len(p_sub(l.foot[i+1],l.foot[i]))*(l.steps*1024-r)/(l.steps*1024));}
+// A hand on a shroud. It keeps its place on the wire while the foot across from it stands, then lets go, clears the ratline and takes
+// hold two rungs up: the right hand always on the foremost shroud, the left on whichever of the others is a shoulder's width from it.
+const int HANDS=3560;const int SLANT=450;
+export Grasp on_shroud(Ladder l,int q,int back,int side,P3 chest){
+    int w=q+8192;int n=w/2048;int k=ease(m_clamp((w-n*2048-1536)*2,0,1024));int r0=n*2048-8192+back+HANDS;int r1=r0+2048;int top=l.steps*1024-300-(1+side)*200;r0=m_min(r0,top);r1=m_min(r1,top);
+    int s0=0;int s1=0;if(side>0){s0=shroud_for(l,r0);s1=shroud_for(l,r1);}P3 a=on_wire(l,r0,s0);P3 b=on_wire(l,r1,s1);P3 from=p3(chest.x-side*130,chest.y+20,chest.z);
+    Grasp g=slanted(grasp_between(grasp(a,p_sub(l.top,l.foot[s0]),from,20,1024),grasp(b,p_sub(l.top,l.foot[s1]),from,20,1024),k),SLANT);int open_=m_sin(k*2);if(r1>r0){g.on=out_by(g.on,l.out_,open_*55/16384);g.closed=1024-open_*800/16384;}return g;
+}
+P3 on_wire(Ladder l,int r,int shroud){return p_mix(l.foot[shroud],l.top,r,l.steps*1024);}
+// A foot stays where it was put until it is lifted, two rungs up and a little nearer its fellow.
+P3 planted(Ladder l,int q,int back,int side){
+    int w=q+8192;int n=w/2048;int k=ease(m_clamp((w-n*2048-1024)*2,0,1024));int r0=n*2048-8192+back;P3 p=p_mix(stood(l,r0,side),stood(l,r0+2048,side),k,1024);return out_by(p,l.out_,m_sin(k*2)*45/16384);
+}
+P3 stood(Ladder l,int r,int side){int gap=m_max(m_abs(l.foot[1].x-l.foot[0].x)*(l.steps*1024-r)/(l.steps*1024),36);int mid=middle_(l,m_clamp(r+512,0,l.steps*1024));return on_step(l,r,mid+side*m_min(100*1024/gap,mid*9/10));}
+// ---- what ropes do about it ----
+// Eight tenths of the weight is on the feet, all on one while the other is lifted. A ratline has little slack, so it is pulled out of its arc into
+// a V some 30 mm deeper, and draws its two shrouds in towards one another; a hand draws a shroud out by its load against the
+// shroud's tension. A foot that lifts leaves the ratline shivering.
+const int RATLINE_GIVES=30;const int SHROUDS_IN=11;const int TAUT=16000;const int HAND_LOAD=190;
+int landed(int q,int from){int w=q+8192;int u=w-w/2048*2048;return m_clamp((u-from)*1024/110,0,1024);}
+void treads(Ladder l,List<Press> to,int q,int back,int side){
+    int w=q+8192;int n=w/2048;int u=w-n*2048;int r=n*2048-8192+back;int load=0;int other=(u+1024)%2048;
+    if(u<1024){load=1024;if(u>920){load=(1024-u)*1024/104;}}else if(u>=1536){r+=2048;load=m_min((u-1536)*1024/104,1024);}else{load=quiver((u-1024)*90/512)*6/10;}
+    if(u<1024||u>=1536){int alone=0;if(other>=1024&&other<1536){alone=m_min(m_min(other-1024,1536-other)*8,1024);}load=load*(640+alone*384/1024)/1024;}
+    int gap=m_max(m_abs(l.foot[1].x-l.foot[0].x)*(l.steps*1024-r)/(l.steps*1024),36);int mid=middle_(l,m_clamp(r+512,0,l.steps*1024));int across=m_clamp(mid+side*m_min(100*1024/gap,mid*9/10),0,3071);int i=across/1024;int f=across-i*1024;
+    if(r< -1024||r>(l.steps-2)*1024){return;}P3 a=on_wire(l,r,i);P3 b=on_wire(l,r,i+1);P3 p=on_rung(l,r,across);int arc=arc_at(l,r,across);p.y-=sagged(across,arc);int room=m_len(p_sub(b,a));int deep=RATLINE_GIVES*m_isqrt(m_max(f*(1024-f),0))/512*load/1024*m_min(room+260,820)/820;
+    // The droop it had comes out of it as the load comes on, and its two legs are straight.
+    int taut=m_max(load,0)*arc/1024;int here=sagged(across,1000)*taut/1000;Press step=press_on(p,p_sub(b,a),room*f/1024,room*(1024-f)/1024,p3(0,-deep-here,0),58,63);step.arc=m_min(taut,63);to.push(step);
+    for(int k=0;k<2;k+=1){P3 c=a;int sh=i;int way=1;if(k==1){c=b;sh=i+1;way=-1;}int in_=SHROUDS_IN*load/1024;to.push(press_on(c,p_sub(l.top,l.foot[sh]),1500,1500,p3(way*in_,0,0),30,m_max(room/3,60)));}
+}
+void pulls_(Ladder l,List<Press> to,int q,int back,int side){
+    int w=q+8192;int n=w/2048;int u=w-n*2048;int r=n*2048-8192+back+HANDS;int load=1024;if(u>=1536){load=0;if(u<1640){load=(1640-u)*1024/104;}else if(u>1950){load=(u-1950)*1024/98;r+=2048;}else{load=quiver((u-1640)*90/310)/2;}}
+    r=m_min(r,l.steps*1024-300-(1+side)*200);int sh=0;if(side>0){sh=shroud_for(l,r);}P3 p=on_wire(l,r,sh);P3 d=p_sub(l.top,l.foot[sh]);int all=m_len(d);int at_=all*r/(l.steps*1024);int far=aside(at_,all-at_,HAND_LOAD,TAUT)*load/1024;
+    to.push(press_on(p,d,at_,all-at_,p3(l.out_.x*far/16384,l.out_.y*far/16384,l.out_.z*far/16384),30,420));
+}
+Hold on_ratlines(Ladder l,int q){
+    // Low down they go up between the first two shrouds; higher, where all four draw together, in the middle of them.
+    int mid=middle_(l,q);P3 o=l.out_;
+    // They face inboard, so the right foot and the right hand are towards the bow.
+    P3 a=planted(l,q,0,1);P3 b=planted(l,q+1024,-1024,-1);
+    List<Press> on_=new List<Press>();treads(l,on_,q,0,1);treads(l,on_,q+1024,-1024,-1);pulls_(l,on_,q+1024,-1024,1);pulls_(l,on_,q,0,-1);
+    P3 h=out_by(on_rung(l,q,mid),o,HIP_OFF);P3 c=p_add(out_by(on_rung(l,q+1150,mid),o,CHEST_OFF),0,395,0);
+    return new Hold{hip:p_add(h,0,395,0),chest:c,left:on_shroud(l,q+1024,-1024,1,c),right:on_shroud(l,q,0,-1,c),foot_l:a,foot_r:b,face:2048+1024,nod:50,toe:0,on:on_};
+}
+// At the yard, so many millimetres out from the middle of it, + to port: standing in the foot rope, belly to the spar, over the sail.
+// How far a foot is off what it stood on, in a stride of by_twos.
+int lifting(int q){int w=q+8192;int u=w-w/2048*2048;if(u<1024||u>1536){return 0;}return m_sin((u-1024)*4)/16;}
+Hold at_yard(int z,int t,bool busy,bool stow,int who){
+    P3 c=topsail_yard(true);int b=BRACE_REACHING;P3 along=p3(m_sin(b),0,m_cos(b));P3 aft=p3(m_cos(b),0,-m_sin(b));P3 y=out_by(c,along,z);y.y-=m_abs(z)/90;
+    int q=(z+4000)*1024/150;int fl=(by_twos(q)*150/1024-4000)-z;int fr=(by_twos(q+1024)*150/1024-4150)-z;
+    P3 foot=p_add(out_by(y,aft,150),0,-TOPSAIL_FOOTROPE+88,0);P3 a=out_by(foot,along,fl+230);P3 d=out_by(foot,along,fr-20);
+    int sway=wave(t,330,who*900)*14/16384;P3 hip=p_add(out_by(out_by(y,aft,212),along,sway),0,-35,0);P3 chest=p_add(out_by(out_by(y,aft,235),along,sway*2),0,385,0);
+    // Hands along the jackstay as they go; at a gasket, both at the hitch, or gathering the cloth up on to the yard an armful at a time.
+    P3 hl=p_add(out_by(out_by(y,aft,62),along,fl*7/10+240),0,282,0);P3 hr=p_add(out_by(out_by(y,aft,62),along,fr*7/10-40),0,282,0);
+    if(busy){int k=(t*4096/160)%4096;int e=m_cos(k);int f=m_sin(k);
+        if(stow){int pull=(e+16384)/2;int push=16384-pull;hl=p_add(out_by(out_by(y,aft,-150+pull*190/16384),along,170+f*30/16384),0,318+m_sin(k/2)*36/16384,0);hr=p_add(out_by(out_by(y,aft,-150+push*190/16384),along,-150-f*30/16384),0,318+m_sin((k+2048)%4096/2)*36/16384,0);}
+        else{hl=p_add(out_by(out_by(y,aft,-52+e*34/16384),along,96+f*40/16384),0,330+f*16/16384,0);hr=p_add(out_by(out_by(y,aft,-66-e*30/16384),along,-84+f*24/16384),0,330-e*18/16384,0);}}
+    // The foot rope between its stirrups is drawn down under each foot, and forward, for whoever leans over a yard pushes it from under him.
+    List<Press> on_=new List<Press>();int span=390*2750/1000;P3 fr_=p_add(out_by(c,aft,130),0,-TOPSAIL_FOOTROPE,0);
+    for(int i=0;i<2;i+=1){int m=z+fl+230;int load=1024-lifting(q);if(i==1){m=z+fr-20;load=1024-lifting(q+1024);}int k=(m+span*8)%span;P3 at_=out_by(fr_,along,m);int deep=62*m_isqrt(m_max(k*(span-k),0))*2/span*load/1024;on_.push(press_on(at_,along,k,span-k,p_add(p3(-aft.x*deep/3/16384,0,-aft.z*deep/3/16384),0,-deep,0),44,50));}
+    int shut=360;if(busy){shut=700;}
+    return new Hold{hip:hip,chest:chest,left:laid(hl,aft,along,1,shut),right:laid(hr,aft,along,-1,shut),foot_l:a,foot_r:d,face:4096-b,nod:-70,toe:12,on:on_};
+}
+// A hand laid over a spar or a roll of canvas, palm down: its wrist, which way the fingers go, and which way the spar runs, to port.
+Grasp laid(P3 wrist,P3 ahead_not,P3 along,int side,int closed){
+    P3 d=fine_unit(p3(-ahead_not.x,-m_abs(ahead_not.y)/2-5200,-ahead_not.z));P3 a=p3(-along.x*side,-along.y*side,-along.z*side);Grasp g=grasp(wrist,a,p3(wrist.x-d.x/16,wrist.y-d.y/16,wrist.z-d.z/16),26,closed);P3 w=wrist_of(g,side);g.on=p_add(wrist,wrist.x-w.x,wrist.y-w.y,wrist.z-w.z);return g;
+}
+// A hand on a wire that runs from a to b, so many millimetres above a.
+Grasp on_line(P3 a,P3 b,int up,P3 from){P3 d=p_sub(b,a);return slanted(grasp(p_mix(a,b,up,m_max(d.y,1)),d,from,20,1024),SLANT);}
+// Flat to the side of the masthead, or round the topmast before it.
+Grasp on_mast(int up,bool topmast,P3 from){Mast m=fore_mast();P3 p=mast_at(m,m.hounds+up);int thick=m.r*85/100;if(topmast){p=p_add(p,-m.r*17/10,0,0);thick=m.r*62/100;}return slanted(grasp(p,p3(m.rake*16,16384,0),from,thick,260),SLANT);}
+// Upright or crouched on something level: feet at p, hands where they are said to be.
+Hold standing(P3 p,int face,int high,int lean,Grasp left,Grasp right){
+    int c=m_cos(face);int s=m_sin(face);P3 ahead=p3(-c,0,-s);P3 lft=p3(-s,0,c);P3 hip=p_add(out_by(p,ahead,-20-(860-high)/3),0,high+90,0);
+    return new Hold{hip:hip,chest:p_add(out_by(hip,ahead,lean),0,452-lean/5,0),left:left,right:right,foot_l:p_add(out_by(p,lft,110),0,90,0),foot_r:p_add(out_by(p,lft,-110),0,90,0),face:face,nod:0,toe:0,on:new List<Press>()};
+}
+// From one hold to the next: a foot, then the weight and the other foot; the hands the other way about.
+P3 lifted(P3 a,P3 b,int k,int up){P3 p=p_mix(a,b,k,1024);p.y+=up*m_sin(k*2)/16384;return p;}
+// A foot leaves its hold when the leg is as long as it goes.
+P3 within(P3 hip,P3 f){int far=m_len(p_sub(f,hip));if(far<=LEG){return f;}return p_mix(hip,f,LEG,far);}
+const int LEG=835;
+Grasp regrip(Grasp a,Grasp b,int k){Grasp g=grasp_between(a,b,k);int up=m_sin(k*2);g.closed=m_max(g.closed-up*m_min(m_len(p_sub(a.on,b.on))*7/10,800)/16384,0);g.on.y+=20*up/16384;return g;}
+Hold shift_(Hold a,Hold b,int u){
+    int k=m_clamp(u,0,1024);int one=ease(m_clamp(k*2,0,1024));int two=ease(m_clamp(k*2-1024,0,1024));int mid=ease(k);int weight=(mid+two)/2;
+    P3 hip=p_mix(a.hip,b.hip,weight,1024);List<Press> on_=new List<Press>();for(int i=0;i<a.on.len();i+=1){on_.push(lighter(a.on[i],1024-weight));}for(int i=0;i<b.on.len();i+=1){on_.push(lighter(b.on[i],weight));}
+    return new Hold{hip:hip,chest:p_mix(a.chest,b.chest,weight,1024),left:regrip(a.left,b.left,two),right:regrip(a.right,b.right,one),foot_l:within(hip,lifted(a.foot_l,b.foot_l,one,60)),foot_r:within(hip,lifted(a.foot_r,b.foot_r,two,60)),
+        face:a.face+(b.face-a.face)*mid/1024,nod:blend_(a.nod,b.nod,mid),toe:blend_(a.toe,b.toe,mid),on:on_};
+}
+// Through a row of holds: which two w lies between, each stretch as long as the last.
+Hold by_steps(List<Hold> h,int w,int each){int i=m_clamp(w/each,0,h.len()-2);return shift_(h[i],h[i+1],(w-i*each)*1024/each);}
+export P3 aloft_from(){return p3(-4130,0,-1650);}   // where they step up from the deck
+// w: hundredths of a second into it. which: 0 the one who crosses to the port yardarm, 1 the other. deck: how high the planks are where they start.
+export Hold holding_on(Ladder l,int which,int w,int t,bool stow,P3 deck){
+    int back=ALOFT_LONG-w;int g=m_min(w,back);int far=300;int most=750*2750/1000;far=far*2750/1000;int side=1;if(which==1){side=-1;}
+    if(g>=UP_LONG){ // on the yard
+        int s=w-UP_LONG;if(s<OUTWARD){return at_yard(side*(far+(most-far)*ease(s*1024/OUTWARD)/1024),t,false,stow,which);}
+        s-=OUTWARD;int i=m_min(s/(EACH+SHIFT),2);int u=s-i*(EACH+SHIFT);int step=250*2750/1000;int z=most-i*step;if(i==2){z=far;}int next=z;if(i<2){next=most-(i+1)*step;if(i==1){next=far;}}
+        if(u<EACH){int k=ease(m_clamp(m_min(u,EACH-u)*1024/60,0,1024));Hold a=at_yard(side*z,t,false,stow,which);Hold b=at_yard(side*z,t,true,stow,which);a.left=grasp_between(a.left,b.left,k);a.right=grasp_between(a.right,b.right,k);a.chest=p_mix(a.chest,b.chest,k,1024);return a;}
+        return at_yard(side*(z+(next-z)*ease((u-EACH)*1024/SHIFT)/1024),t,false,stow,which);
+    }
+    if(which==1){g-=BEHIND;}g=m_max(g,0);int last=(l.steps-2)*1024;
+    if(g<MOUNT*3){ // up on the rail, round the foremost shroud, and on to the ratlines
+        P3 sh=l.foot[0];List<Hold> h=new List<Hold>();
+        h.push(standing(deck,1024,863,14,free_(p3(deck.x-236,deck.y+908,deck.z+48)),free_(p3(deck.x+236,deck.y+906,deck.z+40))));
+        // Both hands on the foremost shroud from the moment a foot leaves the deck.
+        P3 r=p3(-4150,l.rail,l.rail_z);P3 c1=p_add(r,60,1230,0);P3 c2=p_add(r,60,1270,-150);
+        h.push(standing(r,1960,700,60,on_line(sh,l.top,760,c1),on_line(sh,l.top,470,c1)));h.push(standing(p_add(r,60,0,-110),2350,780,60,on_line(sh,l.top,880,c2),on_line(sh,l.top,560,c2)));h.push(on_ratlines(l,-1024));return by_steps(h,g,MOUNT);
+    }
+    g-=MOUNT*3;if(g<CLIMB_){int k=g*1024/CLIMB_;k=(k*3+ease(k))/4;return on_ratlines(l,-1024+(last+1024)*k/1024);}
+    g-=CLIMB_;List<Hold> n=new List<Hold>();n.push(on_ratlines(l,last));Mast m=fore_mast();P3 k2=mast_at(m,m.hounds+75+40);P3 a=on_step(l,last+1024,1900);P3 b=on_step(l,last+1024,1300);
+    if(which==1){Hold t0=on_ratlines(l,last);t0.foot_l=a;t0.foot_r=b;t0.hip=p_add(t0.hip,-150,470,60);t0.chest=p_add(t0.chest,-190,500,80);t0.right=on_mast(700,true,t0.chest);t0.left=on_mast(480,false,t0.chest);t0.face=3500;n.push(t0);n.push(at_yard(-far,t,false,stow,which));return by_steps(n,g,(UP_LONG-BEHIND-MOUNT*3-CLIMB_)/2);}
+    Hold t1=on_ratlines(l,last);t1.foot_l=a;t1.foot_r=b;t1.hip=p_add(t1.hip,70,440,40);t1.chest=p_add(t1.chest,120,460,80);t1.left=on_mast(640,false,t1.chest);t1.right=on_mast(420,false,t1.chest);t1.face=3400;n.push(t1);
+    P3 p=p3(k2.x+m.r*13/10+10,k2.y,0);P3 e=p_add(p,60,1190,-330);P3 f=p_add(p,20,1300,0);P3 u=p_add(p,20,1240,430);
+    n.push(standing(p_add(p,60,0,-330),4096-300,640,150,on_mast(1180,true,e),on_mast(980,true,e)));n.push(standing(p_add(p,60,0,0),4096,720,130,on_mast(1230,true,f),on_mast(1030,true,f)));
+    n.push(standing(p_add(p,20,0,430),4096+80,700,90,at_yard(620,t,false,stow,which).left,on_mast(1000,true,u)));Hold y2=at_yard(far,t,false,stow,which);y2.face=4096-BRACE_REACHING;n.push(y2);return by_steps(n,g,(UP_LONG-MOUNT*3-CLIMB_)/5);
+}
+// Whether this hand is off the deck, or about to leave it.
+export bool up_there(Voyage v,int who,int T){int w=aloft_clock(v,T);if(w<0||who<2||who>3){return false;}return who==2||(w>=BEHIND&&w<=ALOFT_LONG-BEHIND);}
+// Both of them, and the ropes they are on; then hands and feet go where the ropes have gone, and the rest of the body part of the way.
+export void touched(Voyage v,int T){
+    if(v.touched_at==T){return;}v.touched_at=T;v.presses=new List<Press>();v.aloft_=new List<Hold>();int w=aloft_clock(v,T);if(w<0){return;}
+    for(int i=0;i<2;i+=1){Hold h=holding_on(v.ratlines,i,w,T,stowing(v,T),v.step_up);v.aloft_.push(h);if(up_there(v,2+i,T)){for(int k=0;k<h.on.len()&&v.presses.len()<MOST_PRESSES;k+=1){if(m_len(h.on[k].give)>0){v.presses.push(h.on[k]);}}}}
+    for(int i=0;i<2;i+=1){Hold h=v.aloft_[i];P3 l=gives(v.presses,h.left.on);P3 r=gives(v.presses,h.right.on);P3 a=under_foot(v,h.foot_l,h.face);P3 b=under_foot(v,h.foot_r,h.face);
+        h.left.on=p_add(h.left.on,l.x,l.y,l.z);h.right.on=p_add(h.right.on,r.x,r.y,r.z);h.foot_l=p_add(h.foot_l,a.x,a.y,a.z);h.foot_r=p_add(h.foot_r,b.x,b.y,b.z);int down=(a.y+b.y)/2*8/10;h.hip.y+=down;h.chest.y+=down;}
+}
+P3 under_foot(Voyage v,P3 ankle,int face){return gives(v.presses,p_add(ankle,-m_cos(face)*INSTEP/16384,-SOLE-7,-m_sin(face)*INSTEP/16384));}
+// The same as a stance to be solved, with the place it is measured from.
+export Perch perch(Voyage v,Actor a,int who,int T){
+    P3 deck=v.step_up;
+    int which=who-2;int w=m_max(aloft_clock(v,T),0);touched(v,T);Hold h=v.aloft_[which];
+    int f=h.face;int c=m_cos(f);int s=m_sin(f);int k=m_min(w,ALOFT_LONG-w);if(which==1){k-=BEHIND;}int on=ease(m_clamp(k*1024/50,0,1024));Grasp lg=turned_in(h.left,c,s,on);Grasp rg=turned_in(h.right,c,s,on);P3 o=p_mix(deck,p3(h.hip.x,h.hip.y-900,h.hip.z),on,1024);
+    Posture p=posture(own_(h.hip,o,c,s),own_(h.chest,o,c,s),0,own_(wrist_of(h.left,1),o,c,s),own_(wrist_of(h.right,-1),o,c,s),own_(h.foot_l,o,c,s),own_(h.foot_r,o,c,s));p.toe_l=h.toe;p.toe_r=h.toe;
+    // Hips as high as these legs carry them.
+    int l=a.build.legs();if(l<1000){p.hip.y-=(1000-l)*7/10;p.chest.y-=(1000-l)*7/10;}
+    p.follow(a.build,650).gaze(a.glance(T,120),h.nod);if(on<1024){p=a.work(STAND,T,p3(0,0,0)).blend(p,on);}
+    return new Perch{at:o,yaw:(f*360000/4096+720000)%360000,p:p,left:lg,right:rg};
+}
+// The same grasp in the body's own axes.
+Grasp turned_in(Grasp g,int c,int s,int on){P3 o=p3(0,0,0);return new Grasp{on:g.on,along:own_(g.along,o,c,s),into:own_(g.into,o,c,s),thick:g.thick,hold:g.hold*on/1024,closed:g.closed};}
+P3 own_(P3 p,P3 o,int c,int s){int x=p.x-o.x;int z=p.z-o.z;return p3((x*c+z*s)/16384,p.y-o.y,(z*c-x*s)/16384);}

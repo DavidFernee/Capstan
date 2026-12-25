@@ -1,5 +1,5 @@
-// A scripted voyage. Its output must match, line for line, in the native
-// build, the C reference build and the WebAssembly build.
+// Two scripted runs: the game, then the voyage with every frame it composes. The
+// output must match, line for line, in the native, C and WebAssembly builds.
 int main(){
     Game g=game_new();
     for(int t=1;t<=30000;t+=1){
@@ -7,7 +7,14 @@ int main(){
         if(t%2200==100){game_do(g,3,0);}
         if(t%3100==700){game_do(g,2,130);}if(t%3100==1500){game_do(g,4,1);}
         game_tick(g);
-        if(t%100==0){println($"{t} {g.e} {g.n} {g.heading} {g.speed} {g.rel} {g.angle} {game_read(g,8)} {g.mark} {g.status} {game_read(g,16)} {game_read(g,22)} {wild_read(g,t%4,t/100%6,0)}");}
+        if(t%100==0){println($"{t} {g.e} {g.n} {g.heading} {g.speed} {g.rel} {g.angle} {game_read(g,8)} {g.mark} {g.status} {game_read(g,16)} {game_read(g,22)} {wild_read(g,t%4,t/100%7,0)}");}
+    }
+    Voyage v=voyage_new();Stage s=stage_new();println($"voyage {v.set_at} {v.more_at} {v.hand_at} {v.rig_at} {v.berth_at} {v.total/1000} {stage_count()} {stage_name(6)} {voyage_beacon(v,-1,0)} {voyage_leg(v,-1,0)} {stage_read(s,0)}");
+    int end=voyage_end(v);
+    for(int t=1;t<=end;t+=1){
+        voyage_tick(v);if(t%100!=0){continue;}
+        compose(v,s,t/100%10,-1,24200,600,41000,0);int h=17;for(int i=0;i<s.f.len();i+=1){h=mix_hash(h,s.f[i]);}
+        println($"{t} {v.e} {v.n} {v.heading} {v.speed} {voyage_read(v,5)} {engine(v)} {v.tiller} {voyage_read(v,8)} {voyage_read(v,9)} {s.draws} {s.poses} {h&0xFFFFFF}");
     }
     return 0;
 }

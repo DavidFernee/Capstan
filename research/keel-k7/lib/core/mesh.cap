@@ -1,0 +1,370 @@
+// Keel K7: native Capstan geometry compiler.
+// Triangle soup -> welded, indexed mesh with area-weighted smooth normals.
+// Everything is checked 64-bit integer arithmetic; units are millimetres.
+// Axes: -X is the bow, +Y up. Seen through a right-handed camera -Z is starboard.
+export struct P3 { int x; int y; int z; }
+export P3 p3(int x,int y,int z){return new P3{x:x,y:y,z:z};}
+export P3 p_add(P3 a,int x,int y,int z){return p3(a.x+x,a.y+y,a.z+z);}
+export P3 p_mix(P3 a,P3 b,int i,int n){return p3(a.x+(b.x-a.x)*i/n,a.y+(b.y-a.y)*i/n,a.z+(b.z-a.z)*i/n);}
+export int m_abs(int a){if(a<0){return -a;}return a;}
+export int m_max(int a,int b){if(a>b){return a;}return b;}
+export int m_min(int a,int b){if(a<b){return a;}return b;}
+export int m_clamp(int a,int lo,int hi){if(a<lo){return lo;}if(a>hi){return hi;}return a;}
+// Integer square root, at most 32 Newton-free digit steps: always terminates.
+export int m_isqrt(int n){
+    if(n<=0){return 0;}
+    int rest=n;int root=0;int bit=1<<60;
+    for(int i=0;i<31;i+=1){
+        if(bit<=n){
+            if(rest>=root+bit){rest-=root+bit;root=root/2+bit;}else{root=root/2;}
+        }
+        bit=bit/4;
+    }
+    return root;
+}
+export int m_len(P3 a){return m_isqrt(a.x*a.x+a.y*a.y+a.z*a.z);}
+// Unit vector scaled to 16384. Zero stays zero.
+export P3 p_unit(P3 a){int l=m_len(a);if(l==0){return p3(0,0,0);}return p3(a.x*16384/l,a.y*16384/l,a.z*16384/l);}
+export P3 p_cross(P3 a,P3 b){return p3(a.y*b.z-a.z*b.y,a.z*b.x-a.x*b.z,a.x*b.y-a.y*b.x);}
+export P3 p_sub(P3 a,P3 b){return p3(a.x-b.x,a.y-b.y,a.z-b.z);}
+// Sine of an angle in 1/4096 turns, scaled by 16384. Odd minimax polynomial.
+export int m_sin(int turn){
+    int a=turn%4096;if(a<0){a+=4096;}
+    int sign=1;if(a>=2048){a-=2048;sign=-1;}
+    if(a>1024){a=2048-a;}
+    int x=a*16;int xx=x*x/16384;
+    int r=25736-xx*(10582-xx*(1301-xx*71/16384)/16384)/16384;
+    return sign*m_clamp(x*r/16384,0,16384);
+}
+export int m_cos(int turn){return m_sin(turn+1024);}
+
+export const int MAX_POS=80000000;
+export const int MAX_TRI=400000;
+export const int MAX_VERT=65535;
+// Eighteen integers per triangle: group, material, rgb, then x y z u v per corner.
+// Group 0 is flat shaded; corners with equal position and equal group share a normal.
+export struct Soup { List<int> t; int next; bool bad; }
+export Soup soup(){return new Soup{t:new List<int>(),next:1,bad:false};}
+export int group(Soup s){s.next+=1;return s.next;}
+export void corner(Soup s,P3 p,int u,int v){
+    if(m_abs(p.x)>MAX_POS||m_abs(p.y)>MAX_POS||m_abs(p.z)>MAX_POS){s.bad=true;}
+    s.t.push(p.x);s.t.push(p.y);s.t.push(p.z);s.t.push(m_clamp(u,0,65535));s.t.push(m_clamp(v,0,65535));
+}
+export void tri(Soup s,int g,int mat,int rgb,P3 a,int ua,int va,P3 b,int ub,int vb,P3 c,int uc,int vc){
+    if(s.t.len()/18>=MAX_TRI){s.bad=true;return;}
+    s.t.push(g);s.t.push(mat);s.t.push(rgb);
+    corner(s,a,ua,va);corner(s,b,ub,vb);corner(s,c,uc,vc);
+}
+export void quad(Soup s,int g,int mat,int rgb,P3 a,P3 b,P3 c,P3 d,int u0,int v0,int u1,int v1){
+    tri(s,g,mat,rgb,a,u0,v0,b,u1,v0,c,u1,v1);tri(s,g,mat,rgb,a,u0,v0,c,u1,v1,d,u0,v1);
+}
+// One face of a box, with the grain of spar timber laid along its longer side.
+export void face(Soup s,int mat,int rgb,P3 a,P3 b,P3 c,P3 d,int u0,int v0,int u1,int v1){
+    if(mat!=TIMBER){quad(s,0,mat,rgb,a,b,c,d,u0,v0,u1,v1);}
+    else if(u1>v1){quad(s,0,mat,rgb,b,c,d,a,0,0,v1*45,u1);}
+    else{quad(s,0,mat,rgb,a,b,c,d,0,0,u1*45,v1);}
+}
+void sawn(Soup s,int rgb,P3 a,P3 b,P3 c,P3 d,int hu,int hv){int u=m_min(hu*10,30000);int v=m_min(hv*10,30000);quad(s,0,END_GRAIN,rgb,a,b,c,d,30000-u,30000-v,30000+u,30000+v);}
+// Timber and iron aboard have no sharp corners: every arris is taken off with a plane or worn by hands.
+void eased(Soup s,int mat,int rgb,P3 c,int hx,int hy,int hz,int b){
+    List<P3> px=new List<P3>();List<P3> py=new List<P3>();List<P3> pz=new List<P3>(); // the corner as each of its three faces has it
+    for(int i=0;i<8;i+=1){int x=1;int y=1;int z=1;if((i&1)==0){x=-1;}if((i&2)==0){y=-1;}if((i&4)==0){z=-1;}
+        px.push(p_add(c,x*hx,y*(hy-b),z*(hz-b)));py.push(p_add(c,x*(hx-b),y*hy,z*(hz-b)));pz.push(p_add(c,x*(hx-b),y*(hy-b),z*hz));}
+    int lx=(hx-b)/5;int ly=(hy-b)/5;int lz=(hz-b)/5;int most=m_max(hx,m_max(hy,hz));bool wood=mat==TIMBER;
+    if(wood&&hx==most&&hx>hy*5/4&&hx>hz*5/4){sawn(s,rgb,px[0],px[4],px[6],px[2],hz-b,hy-b);sawn(s,rgb,px[5],px[1],px[3],px[7],hz-b,hy-b);}else{face(s,mat,rgb,px[0],px[4],px[6],px[2],0,0,lz,ly);face(s,mat,rgb,px[5],px[1],px[3],px[7],0,0,lz,ly);}
+    if(wood&&hz==most&&hz>hy*5/4&&hz>hx*5/4){sawn(s,rgb,pz[1],pz[0],pz[2],pz[3],hx-b,hy-b);sawn(s,rgb,pz[4],pz[5],pz[7],pz[6],hx-b,hy-b);}else{face(s,mat,rgb,pz[1],pz[0],pz[2],pz[3],0,0,lx,ly);face(s,mat,rgb,pz[4],pz[5],pz[7],pz[6],0,0,lx,ly);}
+    if(wood&&hy==most&&hy>hx*5/4&&hy>hz*5/4){sawn(s,rgb,py[2],py[6],py[7],py[3],hz-b,hx-b);sawn(s,rgb,py[0],py[1],py[5],py[4],hx-b,hz-b);}else{face(s,mat,rgb,py[2],py[6],py[7],py[3],0,0,lz,lx);face(s,mat,rgb,py[0],py[1],py[5],py[4],0,0,lx,lz);}
+    // The twelve arrises, then the eight corners, each turned to face outwards.
+    for(int i=0;i<8;i+=1){
+        if((i&1)==0){outward(s,mat,rgb,c,py[i],py[i+1],pz[i+1],pz[i],lx);}
+        if((i&2)==0){outward(s,mat,rgb,c,px[i],px[i+2],pz[i+2],pz[i],ly);}
+        if((i&4)==0){outward(s,mat,rgb,c,px[i],px[i+4],py[i+4],py[i],lz);}
+        P3 n=p_cross(p_sub(py[i],px[i]),p_sub(pz[i],px[i]));P3 o=p_sub(px[i],c);int up=n.x/64*o.x+n.y/64*o.y+n.z/64*o.z;
+        if(up>0){tri(s,0,mat,rgb,px[i],0,0,py[i],0,0,pz[i],0,0);}else{tri(s,0,mat,rgb,px[i],0,0,pz[i],0,0,py[i],0,0);}
+    }
+}
+void outward(Soup s,int mat,int rgb,P3 c,P3 a,P3 b,P3 d,P3 e,int len){
+    P3 n=p_cross(p_sub(b,a),p_sub(e,a));P3 o=p_sub(p_mix(a,d,1,2),c);int up=n.x/64*o.x+n.y/64*o.y+n.z/64*o.z;
+    if(up>0){quad(s,0,mat,rgb,e,a,b,d,0,0,120,len);}else{quad(s,0,mat,rgb,a,e,d,b,0,0,120,len);}
+}
+export void box(Soup s,int mat,int rgb,P3 c,int hx,int hy,int hz){
+    int least=m_min(hx,m_min(hy,hz));if((mat==TIMBER||mat==METAL)&&least>=30){eased(s,mat,rgb,c,hx,hy,hz,m_clamp(least/5,5,16));return;}
+    P3 a=p_add(c,-hx,-hy,-hz);P3 b=p_add(c,hx,-hy,-hz);P3 d=p_add(c,hx,hy,-hz);P3 e=p_add(c,-hx,hy,-hz);
+    P3 f=p_add(c,-hx,-hy,hz);P3 g=p_add(c,hx,-hy,hz);P3 h=p_add(c,hx,hy,hz);P3 i=p_add(c,-hx,hy,hz);
+    int lx=hx/5;int ly=hy/5;int lz=hz/5;int long_=m_max(hx,m_max(hy,hz));
+    if(mat==TIMBER&&hx==long_&&hx>hy*5/4&&hx>hz*5/4){sawn(s,rgb,a,f,i,e,hz,hy);sawn(s,rgb,g,b,d,h,hz,hy);}else{face(s,mat,rgb,a,f,i,e,0,0,lz,ly);face(s,mat,rgb,g,b,d,h,0,0,lz,ly);}
+    if(mat==TIMBER&&hz==long_&&hz>hy*5/4&&hz>hx*5/4){sawn(s,rgb,b,a,e,d,hx,hy);sawn(s,rgb,f,g,h,i,hx,hy);}else{face(s,mat,rgb,b,a,e,d,0,0,lx,ly);face(s,mat,rgb,f,g,h,i,0,0,lx,ly);}
+    if(mat==TIMBER&&hy==long_&&hy>hx*5/4&&hy>hz*5/4){sawn(s,rgb,e,i,h,d,hz,hx);sawn(s,rgb,a,b,g,f,hx,hz);}else{face(s,mat,rgb,e,i,h,d,0,0,lz,lx);face(s,mat,rgb,a,b,g,f,0,0,lx,lz);}
+}
+// Tapered round bar. uv: around (0..4095), along in centimetres. For ropes
+// (material 5) v carries the radius in 1/16 mm so the shader can keep it
+// from falling below one pixel, and fade its coverage instead. Bands of rope
+// laid round a spar also use material 5 and keep a plain u.
+export void tube(Soup s,int mat,int rgb,P3 a,P3 b,int ra,int rb,int sides,bool caps){
+    P3 d=p_unit(p_sub(b,a));if(d.x==0&&d.y==0&&d.z==0){return;}
+    P3 h=p3(0,16384,0);if(m_abs(d.y)>14000){h=p3(16384,0,0);}
+    P3 e=p_unit(p_cross(d,h));P3 f=p_unit(p_cross(e,d));
+    int g=group(s);int len=m_len(p_sub(b,a))/10;
+    List<P3> p=new List<P3>();List<P3> q=new List<P3>();
+    for(int i=0;i<=sides;i+=1){
+        int t=(i%sides)*4096/sides;int c=m_cos(t);int n=m_sin(t);
+        // 2^28 divisor, rounded towards zero after the radius product.
+        p.push(p_add(a,(e.x*c+f.x*n)/16384*ra/16384,(e.y*c+f.y*n)/16384*ra/16384,(e.z*c+f.z*n)/16384*ra/16384));
+        q.push(p_add(b,(e.x*c+f.x*n)/16384*rb/16384,(e.y*c+f.y*n)/16384*rb/16384,(e.z*c+f.z*n)/16384*rb/16384));
+    }
+    for(int i=0;i<sides;i+=1){
+        int u=i*4096/sides;int w=(i+1)*4096/sides;
+        int v0=0;int v1=len;if(mat==LAID){v0=ra*16;v1=rb*16;}
+        quad(s,g,mat,rgb,p[i],p[i+1],q[i+1],q[i],u,v0,w,v1);
+        if(caps&&mat!=TIMBER){tri(s,0,mat,rgb,p[i+1],0,0,p[i],0,0,a,0,0);tri(s,0,mat,rgb,q[i],0,0,q[i+1],0,0,b,0,0);}
+        // The sawn end of a timber shows its rings: material 28, measured from the heart in tenths of a millimetre.
+        if(caps&&mat==TIMBER){int k0=(i%sides)*4096/sides;int k1=((i+1)%sides)*4096/sides;int ea=ra*10;int eb=rb*10;
+            tri(s,0,END_GRAIN,rgb,p[i+1],30000+ea*m_cos(k1)/16384,30000+ea*m_sin(k1)/16384,p[i],30000+ea*m_cos(k0)/16384,30000+ea*m_sin(k0)/16384,a,30000,30000);
+            tri(s,0,END_GRAIN,rgb,q[i],30000+eb*m_cos(k0)/16384,30000+eb*m_sin(k0)/16384,q[i+1],30000+eb*m_cos(k1)/16384,30000+eb*m_sin(k1)/16384,b,30000,30000);}
+    }
+}
+// Three-strand rope. u is the helix phase, 128 to the turn, three strands to
+// the circumference and one turn in seven radii along; v is the true radius in
+// 1/16 mm. Bodies finer than 10 mm would lose their round section to
+// millimetre rounding, so those are built at 10 mm and drawn at the true size.
+export void rope(Soup s,P3 a,P3 b,int r,int sag,int rgb){int n=1;if(sag>0){n=8;}rope_in(s,a,b,r,sag,n,rgb);}
+// In so many lengths, for one that will be bent.
+export void rope_in(Soup s,P3 a,P3 b,int r,int sag,int n,int rgb){
+    int body=m_max(r,10);int pitch=r*7;int gone=0;
+    for(int i=0;i<n;i+=1){
+        P3 p=p_mix(a,b,i,n);P3 q=p_mix(a,b,i+1,n);
+        p.y-=sag*4*i*(n-i)/(n*n);q.y-=sag*4*(i+1)*(n-i-1)/(n*n);
+        int first=s.t.len();int len=m_len(p_sub(q,p));
+        tube(s,LAID,rgb,p,q,body,body,6,false);
+        int h0=gone*128/pitch%128;int h1=h0+len*128/pitch;gone+=len;
+        for(int k=first;k<s.t.len();k+=18){for(int c=0;c<3;c+=1){
+            int o=k+3+c*5;
+            // tube() lays corners p p q / p q q: the far end is told by the pattern.
+            bool far=c==2||(c==1&&((k-first)/18)%2==1);
+            int base=h0;if(far){base=h1;}
+            s.t[o+3]=m_clamp(base+s.t[o+3]*3/32,0,65535);s.t[o+4]=r*16;
+        }}
+    }
+}
+// A line drawn smoothly through a few points, eight steps between each pair.
+export List<P3> smooth_path(List<P3> c,int steps){
+    List<P3> o=new List<P3>();int n=c.len();
+    for(int i=0;i<n-1;i+=1){P3 a=c[m_max(i-1,0)];P3 b=c[i];P3 d=c[i+1];P3 e=c[m_min(i+2,n-1)];
+        for(int k=0;k<steps;k+=1){int f=k*1024/steps;int g=f*f/1024;int h=g*f/1024;
+            int wa=-f+2*g-h;int wb=2048-5*g+3*h;int wd=f+4*g-3*h;int we=h-g;
+            o.push(p3((a.x*wa+b.x*wb+d.x*wd+e.x*we)/2048,(a.y*wa+b.y*wb+d.y*wd+e.y*we)/2048,(a.z*wa+b.z*wb+d.z*wd+e.z*we)/2048));}}
+    o.push(c[n-1]);return o;
+}
+// Line following a path in one piece: a round body, smooth at every bend. Two makes: laid, three strands twisted
+// (material 5, coordinates as in rope()), and braided synthetic (material 26: u millimetres along, v round it).
+export void line_along(Soup s,int make,List<P3> path,int r,int rgb){
+    int n=path.len();int m=10;int g=group(s);int pitch=r*7;int gone=0;P3 side=p3(0,0,0);List<P3> last=new List<P3>();
+    for(int i=0;i<n;i+=1){
+        P3 t=p_unit(p_sub(path[m_min(i+1,n-1)],path[m_max(i-1,0)]));
+        if(i==0){P3 up=p3(0,16384,0);if(m_abs(t.y)>15000){up=p3(16384,0,0);}side=p_unit(p3(t.y*up.z/16384-t.z*up.y/16384,t.z*up.x/16384-t.x*up.z/16384,t.x*up.y/16384-t.y*up.x/16384));}
+        // Carry the frame along the path, so that the lay does not twist at the bends.
+        int along=(side.x*t.x+side.y*t.y+side.z*t.z)/16384;side=p_unit(p3(side.x-t.x*along/16384,side.y-t.y*along/16384,side.z-t.z*along/16384));
+        P3 v=p3((t.y*side.z-t.z*side.y)/16384,(t.z*side.x-t.x*side.z)/16384,(t.x*side.y-t.y*side.x)/16384);
+        List<P3> now=new List<P3>();for(int k=0;k<m;k+=1){int a=k*4096/m;int fat=r;if(make==BRAIDED){fat+=soft(gone+k*40,k*300,60)*2/700-1;}int c=fat*m_cos(a)/16384;int d=fat*m_sin(a)/16384;now.push(p_add(path[i],(side.x*c+v.x*d)/16384,(side.y*c+v.y*d)/16384,(side.z*c+v.z*d)/16384));}
+        if(i>0){int len=m_len(p_sub(path[i],path[i-1]));int h0=gone*128/pitch%128;int h1=h0+len*128/pitch;if(make==BRAIDED){h0=gone;h1=gone+len;}gone+=len;
+            for(int k=0;k<m;k+=1){int z=(k+1)%m;int u0=k*384/m;int u1=(k+1)*384/m;int v0=r*16;int v1=v0;if(make==BRAIDED){u0=0;u1=0;v0=k*65535/m;v1=(k+1)*65535/m;}P3 a=last[k];P3 b=now[k];P3 c=now[z];P3 d=last[z];tri(s,g,make,rgb,a,h0+u0,v0,c,h1+u1,v1,b,h1+u0,v0);tri(s,g,make,rgb,a,h0+u0,v0,d,h0+u1,v1,c,h1+u1,v1);}}
+        last=now;
+    }
+}
+export void ball(Soup s,int mat,int rgb,P3 c,int rx,int ry,int rz){
+    int g=group(s);
+    for(int j=0;j<4;j+=1){for(int i=0;i<8;i+=1){
+        List<P3> q=new List<P3>();
+        for(int k=0;k<4;k+=1){
+            int ii=i;if(k==1||k==2){ii+=1;}int jj=j;if(k>=2){jj+=1;}
+            int a=(ii%8)*512;int b=jj*512-1024;
+            int w=m_cos(b);
+            q.push(p_add(c,m_cos(a)*w/16384*rx/16384,m_sin(b)*ry/16384,m_sin(a)*w/16384*rz/16384));
+        }
+        quad(s,g,mat,rgb,q[0],q[3],q[2],q[1],i*512,j*512,(i+1)*512,(j+1)*512);
+    }}
+}
+// Rectangular section swept along a path: rails, wales, stem, keel.
+// w is the half breadth (horizontal, across the path), h the half depth.
+export void sweep(Soup s,int mat,int rgb,List<P3> path,int w,int h){
+    int n=path.len();if(n<2){return;}
+    // Eight sides: the four faces with a narrow bevel between each pair. Fine strips keep plain corners.
+    int c=0;if(w>=28&&h>=24){c=m_clamp(m_min(w,h)/4,5,16);}int m=8;if(c==0){m=4;}
+    List<P3> ring=new List<P3>();
+    for(int i=0;i<n;i+=1){
+        P3 d=p_unit(p_sub(path[m_min(i+1,n-1)],path[m_max(i-1,0)]));
+        P3 e=p_unit(p3(-d.z,0,d.x));
+        if(e.x==0&&e.z==0){e=p3(0,0,16384);}
+        P3 f=p_unit(p_cross(d,e));
+        for(int k=0;k<m;k+=1){
+            int q=k;if(m==8){q=k/2;}bool second=m==8&&k%2==1;int a=w;int b=h;
+            if(m==4){if(k==1||k==2){a=-w;}if(k>=2){b=-h;}}
+            else if(q==0){a=w-c;if(second){a=-w+c;}}
+            else if(q==1){a=-w;b=h-c;if(second){b=-h+c;}}
+            else if(q==2){b=-h;a=-w+c;if(second){a=w-c;}}
+            else{a=w;b=-h+c;if(second){b=h-c;}}
+            ring.push(p_add(path[i],(e.x*a+f.x*b)/16384,(e.y*a+f.y*b)/16384,(e.z*a+f.z*b)/16384));
+        }
+    }
+    int along=0;
+    List<int> gs=new List<int>();for(int k=0;k<m;k+=1){gs.push(group(s));}
+    for(int i=0;i<n-1;i+=1){
+        int next=along+m_len(p_sub(path[i+1],path[i]))/10;
+        for(int k=0;k<m;k+=1){
+            int j=(k+1)%m;P3 a=ring[i*m+k];P3 b=ring[(i+1)*m+k];P3 d=ring[(i+1)*m+j];P3 e=ring[i*m+j];
+            // Solid timber has its grain along the piece, as tube() lays it.
+            if(mat==TIMBER){quad(s,gs[k],mat,rgb,e,a,b,d,(k+1)*4096/m,along,k*4096/m,next);}
+            else{quad(s,gs[k],mat,rgb,a,b,d,e,along,0,next,w/3);}
+        }
+        along=next;
+    }
+    int z=(n-1)*m;for(int k=1;k<m-1;k+=1){tri(s,0,mat,rgb,ring[0],0,0,ring[k],w/5,0,ring[k+1],w/5,h/5);tri(s,0,mat,rgb,ring[z],0,0,ring[z+k+1],w/5,h/5,ring[z+k],w/5,0);}
+}
+
+// ---- weld and index ----
+export struct Mesh {
+    List<int> pos;List<int> attr;   // pos: xyz; attr: normal(oct u32), uv(u32), rgbm(u32)
+    List<int> index;P3 lo;P3 hi;int soup_vertices;int dropped;
+}
+export int mix_hash(int h,int v){int a=wrapping_mul(h^v,0x2545F4914F6CDD1D);return a^(a>>>29);}
+export int table_size(int n){int s=64;for(int i=0;i<22;i+=1){if(s<n*2){s=s*2;}}return s;}
+// Octahedral encoding, two signed 16-bit components. Needs no square root.
+export int oct16(int x,int y,int z){
+    int sum=m_abs(x)+m_abs(y)+m_abs(z);
+    if(sum==0){return 0;}
+    int a=x*32767/sum;int b=z*32767/sum;
+    if(y<0){
+        int c=32767-m_abs(b);int d=32767-m_abs(a);
+        if(a<0){c=-c;}if(b<0){d=-d;}a=c;b=d;
+    }
+    return (a&65535)|((b&65535)<<16);
+}
+// Reduce an area vector to at most 31 bits a component before the division.
+export int oct_of(int x,int y,int z){
+    int big=m_max(m_abs(x),m_max(m_abs(y),m_abs(z)));
+    int k=0;for(int i=0;i<40;i+=1){if((big>>k)>1000000000){k+=1;}}
+    return oct16(x>>k,y>>k,z>>k);
+}
+// The normal at each corner, to about a twentieth of a degree (what is finer no eye would find, and it would be half of what is sent), worked out over a whole part before it is cut up, so that no cut can be seen. A corner of a triangle with no area has none.
+export struct Shaded { List<int> normal;List<int> gone;int dropped; }
+export Shaded? shade_soup(Soup s){
+    int n=s.t.len()/18;
+    if(s.bad||n<1||n>MAX_TRI||s.t.len()!=n*18){return none;}
+    // Accumulate area vectors by (position, group).
+    int size=table_size(n*3);
+    List<int> slot=new List<int>(size,-1);List<int> key=new List<int>();
+    List<int> sum=new List<int>();List<int> owner=new List<int>();
+    Shaded r=new Shaded{normal:new List<int>(),gone:new List<int>(),dropped:0};
+    for(int i=0;i<n;i+=1){
+        int o=i*18;
+        int ax=s.t[o+3];int ay=s.t[o+4];int az=s.t[o+5];
+        int ux=s.t[o+8]-ax;int uy=s.t[o+9]-ay;int uz=s.t[o+10]-az;
+        int vx=s.t[o+13]-ax;int vy=s.t[o+14]-ay;int vz=s.t[o+15]-az;
+        int nx=uy*vz-uz*vy;int ny=uz*vx-ux*vz;int nz=ux*vy-uy*vx;
+        if(nx==0&&ny==0&&nz==0){r.dropped+=1;r.gone.push(1);for(int k=0;k<3;k+=1){owner.push(-1);}continue;}
+        r.gone.push(0);
+        int g=s.t[o];
+        for(int k=0;k<3;k+=1){
+            int q=o+3+k*5;
+            // A flat triangle owns its normals: key by its own number.
+            int gg=g;if(g==0){gg=-1-i;}
+            int h=mix_hash(mix_hash(mix_hash(mix_hash(17,s.t[q]),s.t[q+1]),s.t[q+2]),gg)&(size-1);
+            int found=-1;
+            for(int step=0;step<size&&found<0;step+=1){
+                int e=slot[h];
+                if(e<0){
+                    found=key.len()/4;slot[h]=found;
+                    key.push(s.t[q]);key.push(s.t[q+1]);key.push(s.t[q+2]);key.push(gg);
+                    sum.push(0);sum.push(0);sum.push(0);
+                }else if(key[e*4]==s.t[q]&&key[e*4+1]==s.t[q+1]&&key[e*4+2]==s.t[q+2]&&key[e*4+3]==gg){found=e;}
+                else{h=(h+1)&(size-1);}
+            }
+            if(found<0){return none;}
+            sum[found*3]=sum[found*3]+nx;sum[found*3+1]=sum[found*3+1]+ny;sum[found*3+2]=sum[found*3+2]+nz;
+            owner.push(found);
+        }
+    }
+    for(int i=0;i<owner.len();i+=1){int w=owner[i];if(w<0){r.normal.push(0);}else{r.normal.push(roughly_(oct_of(sum[w*3],sum[w*3+1],sum[w*3+2])));}}
+    return r;
+}
+// To the nearest thirty-second towards nought, so that no half ever becomes -32768, which is not a direction.
+int roughly_(int n){int a=short_of(n&65535)/32;int b=short_of((n>>16)&65535)/32;return ((a*32)&65535)|(((b*32)&65535)<<16);}
+int short_of(int v){if(v>32767){return v-65536;}return v;}
+// Weld complete vertices and emit indices, for the triangles named: all of one tile.
+export Mesh? weld(Soup s,Shaded d,List<int> which){
+    Mesh m=new Mesh{pos:new List<int>(),attr:new List<int>(),index:new List<int>(),
+        lo:p3(MAX_POS,MAX_POS,MAX_POS),hi:p3(-MAX_POS,-MAX_POS,-MAX_POS),soup_vertices:which.len()*3,dropped:0};
+    int size=table_size(which.len()*3);List<int> seen=new List<int>(size,-1);
+    for(int j=0;j<which.len();j+=1){
+        int i=which[j];if(d.gone[i]==1){m.dropped+=1;continue;}
+        int o=i*18;int rgbm=((s.t[o+2]>>16)&255)|(s.t[o+2]&0xFF00)|((s.t[o+2]&255)<<16)|(s.t[o+1]<<24);
+        for(int k=0;k<3;k+=1){
+            int q=o+3+k*5;int nn=d.normal[i*3+k];
+            int uv=s.t[q+3]|(s.t[q+4]<<16);
+            int x=s.t[q];int y=s.t[q+1];int z=s.t[q+2];
+            int h=mix_hash(mix_hash(mix_hash(mix_hash(mix_hash(mix_hash(29,x),y),z),nn),uv),rgbm)&(size-1);
+            int found=-1;
+            for(int step=0;step<size&&found<0;step+=1){
+                int e=seen[h];
+                if(e<0){
+                    found=m.pos.len()/3;seen[h]=found;
+                    if(found>=MAX_VERT){return none;}
+                    m.pos.push(x);m.pos.push(y);m.pos.push(z);m.attr.push(nn);m.attr.push(uv);m.attr.push(rgbm);
+                    m.lo=p3(m_min(m.lo.x,x),m_min(m.lo.y,y),m_min(m.lo.z,z));
+                    m.hi=p3(m_max(m.hi.x,x),m_max(m.hi.y,y),m_max(m.hi.z,z));
+                }else if(m.pos[e*3]==x&&m.pos[e*3+1]==y&&m.pos[e*3+2]==z&&m.attr[e*3]==nn&&m.attr[e*3+1]==uv&&m.attr[e*3+2]==rgbm){found=e;}
+                else{h=(h+1)&(size-1);}
+            }
+            if(found<0){return none;}
+            m.index.push(found);
+        }
+    }
+    return m;
+}
+// A part in one piece.
+export Mesh? compile_mesh(Soup s){
+    if(let d=shade_soup(s)){List<int> all=new List<int>();for(int i=0;i<s.t.len()/18;i+=1){all.push(i);}
+        if(let m=weld(s,d,all)){if(m.index.len()<3){return none;}return m;}}
+    return none;
+}
+// Tiles: a part is halved across its longest side until each piece is small enough, so that what is out of sight can be left out and what is
+// far can be drawn plainer, piece by piece. The cut goes by the middles of triangles, which keep their order inside a tile. 16-bit indices
+// allow 65,535 vertices, so no tile may pass 20,000 triangles. A thing that bends is not cut by place, only by number.
+export const int TILE=9000;
+export List<List<int>> tiles(Soup s,bool bends){
+    List<List<int>> out=new List<List<int>>();int n=s.t.len()/18;
+    if(bends){List<int> run=new List<int>();for(int i=0;i<n;i+=1){run.push(i);if(run.len()==20000){out.push(run);run=new List<int>();}}if(run.len()>0){out.push(run);}return out;}
+    List<List<int>> left=new List<List<int>>();List<int> all=new List<int>();for(int i=0;i<n;i+=1){all.push(i);}left.push(all);
+    while(left.len()>0){
+        List<int> t=new List<int>();if(let last=left.pop()){t=last;}
+        if(t.len()<=TILE){if(t.len()>0){out.push(t);}continue;}
+        List<int> lo=new List<int>(3,MAX_POS*3);List<int> hi=new List<int>(3,-MAX_POS*3);
+        for(int j=0;j<t.len();j+=1){for(int c=0;c<3;c+=1){int v=mid3(s,t[j],c);lo[c]=m_min(lo[c],v);hi[c]=m_max(hi[c],v);}}
+        int by=0;for(int c=1;c<3;c+=1){if(hi[c]-lo[c]>hi[by]-lo[by]){by=c;}}
+        // Half way by number, found by narrowing: the tiles then come out about equally full.
+        int a=lo[by];int b=hi[by];while(a<b){int m=down_mid(a,b);int below=0;for(int j=0;j<t.len();j+=1){if(mid3(s,t[j],by)<=m){below+=1;}}if(below*2>=t.len()){b=m;}else{a=m+1;}}
+        List<int> one=new List<int>();List<int> two=new List<int>();for(int j=0;j<t.len();j+=1){if(mid3(s,t[j],by)<=a){one.push(t[j]);}else{two.push(t[j]);}}
+        if(two.len()==0||one.len()==0){one=new List<int>();two=new List<int>();for(int j=0;j<t.len();j+=1){if(j*2<t.len()){one.push(t[j]);}else{two.push(t[j]);}}}
+        left.push(two);left.push(one);
+    }
+    return out;
+}
+int mid3(Soup s,int i,int c){return s.t[i*18+3+c]+s.t[i*18+8+c]+s.t[i*18+13+c];}
+int down_mid(int a,int b){return a+(b-a)/2;}
+// 16-bit indices allow 65,535 vertices. Parts are cut at a smoothing-group
+// boundary after 20,000 triangles, so no shared normal is ever split.
+export List<Soup> divide(List<Soup> parts){
+    List<Soup> out=new List<Soup>();
+    for(int i=0;i<parts.len();i+=1){
+        Soup s=parts[i];int n=s.t.len()/18;
+        Soup now=soup();now.bad=s.bad;int last=-1;
+        for(int k=0;k<n;k+=1){
+            int g=s.t[k*18];
+            if(now.t.len()>=20000*18&&(g!=last||g==0)){out.push(now);now=soup();now.bad=s.bad;}
+            for(int c=0;c<18;c+=1){now.t.push(s.t[k*18+c]);}
+            last=g;
+        }
+        out.push(now);
+    }
+    return out;
+}

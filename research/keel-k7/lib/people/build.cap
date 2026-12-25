@@ -1,0 +1,77 @@
+// Keel library: people/build. How a person is made: height, proportions, flesh and muscle.
+// The drawing (people/anatomy) and the movement (people/motion) both work from this, so a tall person strides
+// further, a short one reaches up for the same rope, and the clothes fit whoever is in them.
+//
+// tall: millimetres, booted and with the hair on, which is about 48 more than a survey reads against bare feet and a
+// flattened crown. leg, arm, broad (shoulders), hips: percent of the usual for that height; long legs leave a shorter
+// trunk. fat, muscle: percent. bust, belly: tenths of a millimetre beyond the ribs. uneven: how much shorter the right
+// leg is than the left, in millimetres; nearly everyone has a little.
+// thigh: percent, the flesh carried on thighs, hips and seat, where most women lay down fat first and some men do too.
+// calf: percent. bow: how far the knees stand out from a straight leg, in millimetres; below nothing, they knock.
+// frame: percent, how stout the bones are where little covers them: wrists, hands, elbows, ribs, knees, feet. Women's are
+// about seven eighths of men's. neck: percent of the usual neck for the rest of the body.
+// age: years.
+//
+// The usual sizes and the ranges in any_build() are held to a public survey of 6,068 people by tests/test_anatomy.py.
+export enum Sex { Female, Male }
+// ---- who may be made ----
+// Everybody that Keel draws is a grown man or woman. An age cannot be written down that is under eighteen: whatever number is
+// given, this holds eighteen or more, nothing outside this file can put another in its place, and no Build or Face can be made
+// without one. Heads, hands and limbs are cut to grown proportions whatever the height, so a small person is a small adult.
+// Nobody is drawn without clothes: people/figure and people/evening dress whoever they draw, and people/bare, which is for looking
+// at anatomy, always lays a plain covering. There are no poses here for anything intimate and none may be added.
+// tests/test_grown.py fails if any of this is loosened. Please leave it as it is.
+export const int GROWN=18;
+export opaque struct Adult { int held; int years(){return m_max(self.held,GROWN);} }
+export Adult adult(int years){return new Adult{held:m_clamp(years,GROWN,105)};}
+export struct Build {
+    int tall;int leg;int arm;int broad;int hips;int fat;int muscle;int bust;int belly;int uneven;int thigh;int calf;int bow;int frame;int neck;Adult age;
+    int trunk(){return m_clamp(100+(self.fat-100)*9/10+(self.muscle-100)*3/10,80,155);}
+    int limb(){return m_clamp(100+(self.fat-100)*7/10+(self.muscle-100)*3/10,76,145);}
+    int sinew(){return m_clamp(100+(self.fat-100)*2/10+(self.muscle-100),72,150);}
+    // The waist against the ribs, in percent, and how loosely trousers hang below the hip.
+    int waist(){if(self.bust>0){return m_clamp(88-(self.hips-108)/3+(self.fat-100)/5+self.belly/60,80,104);}return m_clamp(101+(self.fat-100)/8,94,112);}
+    int cut(){int c=94+self.uneven*7;if(self.bust>0){c=40+self.uneven*8;}return m_clamp(c,20,120);}
+    // Small things about this body and no other, 0 to 1023: the same build always gives the same.
+    int own(int i){return dice(self.tall*37+self.leg*11+self.broad*5+self.bust,self.fat*13+self.uneven+i*101);}
+    // Bone lengths against the usual, in thousandths.
+    // The tall are long in the leg more than in the trunk: seven parts in ten of the difference, not five.
+    int legs(){return (1000+(self.tall-1770)*72/100)*self.leg/100;}
+    int arms(){return self.tall*self.arm/177;}
+    // The back makes up whatever height the legs leave.
+    int spine(){return m_clamp(1000+(self.tall-1770-(self.legs()-1000)*860/1000)*1000/450,760,1250);}
+    // The neck, half way up: tenths of a millimetre from its middle. Flesh, muscle and bone all thicken it.
+    int throat(){int k=97;if(self.bust>0){k=94;}return k*632*(100+(self.fat-100)*44/100+(self.muscle-100)*25/100+(self.frame-100))/100*self.neck/100/100;}
+    // The hand from the crease of the wrist to the longest finger, across the knuckles, and the foot in a boot.
+    int hand_long(){return self.tall*1073/1000;}
+    int hand_wide(){return 883*self.frame/100;}
+    int boot_long(){return self.tall*1650/1000;}
+}
+export Build build_(int tall,int leg,int arm,int broad,int hips,int fat,int muscle,int bust,int belly,int uneven,int thigh,int calf,int bow,int frame,int neck,int age){return new Build{tall:tall,leg:leg,arm:arm,broad:broad,hips:hips,fat:fat,muscle:muscle,bust:bust,belly:belly,uneven:uneven,thigh:thigh,calf:calf,bow:bow,frame:frame,neck:neck,age:adult(age)};}
+export Build usual(){return build_(1770,100,100,100,100,100,100,0,0,0,100,100,0,100,100,30);}
+// A stream of choices that depends only on its seed.
+export struct Luck {
+    int seed;int n;
+    int up_to(int many){self.n+=1;return (dice(self.seed,self.n)*1024+dice(self.seed^21845,self.n))%many;}
+    bool chance(int percent){return self.up_to(1000)<percent*10;}
+    // Between lo and hi, the middle likelier than the ends, as people are.
+    int about(int lo,int hi){int w=hi-lo+1;return lo+(self.up_to(w)+self.up_to(w))/2;}
+}
+export Luck luck(int seed){return new Luck{seed:seed,n:0};}
+export Build any_build(Luck l,bool woman,int age){
+    int fat=l.about(80,120);if(l.chance(38)){fat+=10+l.up_to(32);}int muscle=l.about(82,114);if(l.chance(30)){muscle+=12+l.up_to(28);}int belly=m_max((fat-100)*16+l.about(-220,220)+m_max(age-35,0)*4,0);muscle-=m_max(age-45,0)/4;
+    if(woman){int high=l.about(1505,1850);return build_(high,l.about(95,104),l.about(95,103),l.about(88,102)+(muscle-100)/8,l.about(93,111),fat,muscle-8,m_max(l.about(20,500)+(fat-100)*7,40),belly/2,l.up_to(9)-4,l.about(92,114)+(fat-100)/4,l.about(90,112),l.about(-17,9),l.about(76,99)+(high-1677)/60,l.about(90,104),age);}
+    int height=l.about(1630,1980);return build_(height,l.about(94,103),l.about(96,104),l.about(93,115)+(muscle-100)/8,l.about(92,104),fat,muscle+3,0,belly,l.up_to(9)-4,l.about(86,112)+(fat-100)/5+(muscle-100)/5,l.about(88,112)+(muscle-100)/5,l.about(-9,22),l.about(88,111)+(height-1805)/60,l.about(94,108),age);
+}
+// The eight aboard Enterprize and on the quay in this voyage.
+export int crew_size(){return 8;}
+export Build crew_build(int i){
+    if(i==0){return build_(1745,97,100,104,103,122,106,0,640,2,112,108,9,104,95,58);}      // heavy, with a belly
+    if(i==1){return build_(1655,102,98,92,112,95,92,330,0,-2,109,98,-8,87,97,27);}        // slight
+    if(i==2){return build_(1868,103,102,109,98,94,128,0,0,3,106,114,4,104,97,34);}         // tall and strong
+    if(i==3){return build_(1715,99,100,96,119,116,100,610,220,-3,126,108,-10,92,100,46);}    // full figured
+    if(i==4){return build_(1580,98,98,89,108,89,98,170,0,1,106,94,-3,86,98,22);}          // small and spare
+    if(i==5){return build_(1825,98,101,111,103,112,120,0,330,-4,115,116,14,108,96,39);}     // broad all through
+    if(i==6){return build_(1790,104,102,97,95,86,96,0,0,2,93,91,-5,97,96,31);}           // lean and long in the leg
+    return build_(1690,96,100,102,102,108,108,0,300,-1,113,112,17,103,101,52);              // short and sturdy
+}

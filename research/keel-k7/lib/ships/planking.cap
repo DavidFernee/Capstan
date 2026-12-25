@@ -1,0 +1,216 @@
+// Keel library: ships/planking. A hull drawn: planks, wales, bulwarks, deck, transom, name boards, stem and rudder.
+// A carved name board on the transom: amber timber with rounded corners inside a dark bead, the letters cut
+// into it and blacked, a bright edge showing on the lower side of each cut.
+export void name_board(Soup s,P3 o,P3 up_,List<string> name,int high,int half){
+    P3 up=p_unit(up_);int hh=high*76/100;int r=hh*55/100;List<P3> rim=new List<P3>();List<int> ru=new List<int>();
+    for(int q=0;q<4;q+=1){for(int i=0;i<=5;i+=1){int a=q*1024+i*1024/5;int cz=half-r;int cy=hh-r;if(q==1||q==2){cz=-cz;}if(q>=2){cy=-cy;}
+        int z=cz+r*m_cos(a)/16384;int y=cy+r*m_sin(a)/16384;rim.push(p_add(o,up.x*y/16384,up.y*y/16384,z));ru.push(y);ru.push(z);}}
+    int m=rim.len();for(int i=0;i<m;i+=1){int k=(i+1)%m;P3 a=rim[i];P3 b=rim[k];
+        tri(s,0,TIMBER,0xB87420,p_add(b,30,0,0),1000+ru[k*2],2000+ru[k*2+1]/10,p_add(a,30,0,0),1000+ru[i*2],2000+ru[i*2+1]/10,p_add(o,30,0,0),1000,2000);
+        quad(s,0,TIMBER,0x6A3A14,a,b,p_add(b,30,0,0),p_add(a,30,0,0),0,0,60,20);tube(s,TIMBER,0x3A1C0C,p_add(a,26,0,0),p_add(b,26,0,0),high/11,high/11,8,false);}
+    P3 base=p_add(o,-up.x*high/2/16384,-up.y*high/2/16384,0);
+    for(int k=0;k<2;k+=1){int d=high/38+3;int rgb=0x140A05;P3 at_=p_add(base,37,0,0);if(k==0){rgb=0xF0B858;at_=p_add(base,33-up.x*d/16384,-d,-d);}
+        Sign w=sign(at_,p3(0,0,-16384),up,high);w.slant=190;int free=2*half*86/100-w.width(name)*high/1000;w.track+=m_max(free*1000/high/m_max(name.len()-1,1),0);w.write(s,10,rgb,name);}
+}
+// ---- planks ----
+// Material 22, a plank that is a thing of its own. u: centimetres along it. v: 0 to 65535 across it, edge to
+// edge, so that the shader can put caulking in the seam, wear on the arris and fastenings where they belong.
+// a..d are the outer edges of the plank between two stations, e..h the edges of its flat face.
+export void plank_piece(Soup s,int g,int rgb,P3 a,P3 b,P3 c,P3 d,P3 e,P3 f,P3 k,P3 m,int u0,int u1){
+    quad(s,g,PLANK,rgb,a,b,f,e,u0,0,u1,7000);quad(s,g,PLANK,rgb,e,f,k,m,u0,7000,u1,58500);quad(s,g,PLANK,rgb,m,k,c,d,u0,58500,u1,65535);
+}
+// Topsides and bottom: 24 strakes a side, each of planks about five metres long whose butts are shifted
+// clear of their neighbours'. Edges and ends are eased 9 mm, and no two planks stand quite equally proud.
+export void strakes(Soup s,Hull h,int side){
+    // A painted hull shows hardly any difference from plank to plank; a varnished one shows a good deal.
+    bool painted=h.id==2;int rows=24;int run=2600;int lay=165;int low=86;int vary=28;if(painted){rows=30;run=1750;lay=346;low=97;vary=4;}
+    for(int j=0;j<rows;j+=1){
+        int l0=j*7168/rows;int l1=(j+1)*7168/rows;int e=(l1-l0)/11;int rgb=h.paint_top;if(l0>=4*1024-300){rgb=h.paint_low;}
+        int at_=0;int n=0;
+        while(at_<10240){
+            int to=at_+run+dice(j*7+side*3+40,n)*900/1023;if(n==0){to=700+((j*3)%5)*560+dice(j,90)/6;}if(to>10240-900){to=10240;}
+            int proud=-(dice(j*31+n,side+5)*4/1023);int tint=shade_by(rgb,low+dice(j*17+n,side+9)*vary/1023);int g=group(s);int steps=m_max((to-at_+100)*lay/24750,1);int first=(at_+dice(j,n)*7)%9000;
+            for(int i=0;i<steps;i+=1){
+                int t0=at_+(to-at_)*i/steps;int t1=at_+(to-at_)*(i+1)/steps;int i0=9;int i1=9;int f0=proud;int f1=proud;
+                P3 a=hull_at(h,l0,t0,side,i0);P3 b=hull_at(h,l0,t1,side,i1);P3 c=hull_at(h,l1,t1,side,i1);P3 d=hull_at(h,l1,t0,side,i0);
+                P3 p=hull_at(h,l0+e,t0,side,f0);P3 q=hull_at(h,l0+e,t1,side,f1);P3 r=hull_at(h,l1-e,t1,side,f1);P3 w=hull_at(h,l1-e,t0,side,f0);
+                int u0=first+t0*lay/1024;int u1=first+t1*lay/1024;
+                plank_piece(s,g,tint,a,b,c,d,p,q,r,w,u0,u1);
+                // The butt: a dark gap a few millimetres wide, square across the strake.
+                if(i==0&&at_>0){P3 x=hull_at(h,l0,t0+5,side,-1);P3 y=hull_at(h,l1,t0+5,side,-1);P3 x0=hull_at(h,l0,t0-1,side,-1);P3 y0=hull_at(h,l1,t0-1,side,-1);quad(s,0,CLOTH,0x120C09,x0,x,y,y0,0,0,9,9);}
+            }
+            at_=to;n+=1;
+        }
+    }
+}
+export const int CROWN=70;                      // how far the middle of the transom stands aft of its sides, mm
+// Alma Doepel's stern is a counter, round in plan, and not a flat transom: f then goes by angle round it.
+export const int ROUND_STERN=900;
+export P3 transom_at(Hull h,int l,int f,int out_){     // f: -1024 at the port side to 1024 at the starboard, in the plank's own height
+    P3 p=hull_at(h,l,10240,1,0);if(h.id==2){int w=p.z;p.z=w*m_sin(f)/16384;int k=m_min(w*1024/2800,1024);p.x+=(ROUND_STERN*k/1024+out_)*m_cos(f)/16384;p.z+=out_*m_sin(f)/16384;return p;}
+    p.z=p.z*f/1024;int z=p.z*1024/2300;p.x+=out_+CROWN-CROWN*(z*z/1024)/1024;return p;}
+export void transom_planks(Soup s,Hull h,int low,int rgb){
+    int n=11;int across=14;int cut=low-620;int dark=84;int vary=32;if(h.id==2){dark=97;vary=4;n=18;across=28;}
+    for(int j=0;j<n;j+=1){
+        int l0=j*low/n;int l1=(j+1)*low/n;int e=(l1-l0)/12;int g=group(s);int tint=shade_by(rgb,dark+dice(j*13,77)*vary/1023);int proud=dice(j,61)*4/1023;int rows=1;if(l1>cut){rows=4;}
+        for(int i=0;i<across;i+=1){int f0=-1024+2048*i/across;int f1=-1024+2048*(i+1)/across;int u0=300+j*577+i*430/across;int u1=u0+430/across;
+            for(int r=0;r<rows;r+=1){
+                int m0=l0+e+(l1-l0-2*e)*r/rows;int m1=l0+e+(l1-l0-2*e)*(r+1)/rows;int v0=7000+51500*r/rows;int v1=7000+51500*(r+1)/rows;
+                quad(s,g,PLANK,tint,transom_at(h,m0,f1,proud),transom_at(h,m0,f0,proud),transom_at(h,m1,f0,proud),transom_at(h,m1,f1,proud),u1,v0,u0,v1);}
+            quad(s,g,PLANK,tint,transom_at(h,l0,f1,-9),transom_at(h,l0,f0,-9),transom_at(h,l0+e,f0,proud),transom_at(h,l0+e,f1,proud),u1,0,u0,7000);
+            quad(s,g,PLANK,tint,transom_at(h,l1-e,f1,proud),transom_at(h,l1-e,f0,proud),transom_at(h,l1,f0,-9),transom_at(h,l1,f1,-9),u1,58500,u0,65535);
+        }
+    }
+}
+// The deck: planks 130 mm wide laid straight fore and aft and running out under a covering board that follows the side, whose inner edge is all that is seen of where they stop.
+P3 deck_at(Hull h,int x,int z,int up){int t=t_of_x(h,x);P3 p=hull_at(h,1024,t,1,0);int w=m_max(p.z,1);int f=m_clamp(m_abs(z)*1024/w,0,1024);return p3(x,p.y+60-60*f/1024*f/1024+up,z);}
+// How far the round of a counter runs aft at z, for half its breadth.
+int round_to(int half,int z){int k=m_clamp(z*1024/half,-1024,1024);return (ROUND_STERN-190)*m_isqrt(1048576-k*k)/1024;}
+export void deck_planks(Soup s,Hull h){
+    int x0=-7900;int x1=8080;int wide=130;int board=230;int step=470;int half_=20;int pieces=40;if(h.id==2){x0=-18300;x1=15200;half_=31;board=280;pieces=80;}
+    for(int k=-half_;k<half_;k+=1){
+        int z0=k*wide;int z1=z0+wide;int outer=m_max(m_abs(z0),m_abs(z1));int at_=x0;int n=0;
+        while(at_<x1){
+            int to=at_+4300+dice(k+60,n)*1500/1023;if(n==0){to=at_+900+((k+half_)*3%5)*900;}if(to>x1-900){to=x1;}
+            int tint=shade_by(h.paint_deck,84+dice(k*19+900,n)*30/1023);int g=group(s);int fine_=step;if(n==0||to>x1-1500){fine_=130;}int steps=m_max((to-at_)/fine_,1);int first=dice(k+9,n)*8;
+            for(int i=0;i<steps;i+=1){
+                int a=at_+(to-at_)*i/steps;int b=at_+(to-at_)*(i+1)/steps;
+                if(hull_at(h,1024,t_of_x(h,a),1,0).z-100<outer||hull_at(h,1024,t_of_x(h,b),1,0).z-100<outer){continue;}
+                int e=9;int u0=first+a/10+900;int u1=first+b/10+900;if(i==0){a+=3;}
+                plank_piece(s,g,tint,deck_at(h,b,z0+1,-7),deck_at(h,a,z0+1,-7),deck_at(h,a,z1-1,-7),deck_at(h,b,z1-1,-7),deck_at(h,b,z0+e,0),deck_at(h,a,z0+e,0),deck_at(h,a,z1-e,0),deck_at(h,b,z1-e,0),u1,u0);
+            }
+            at_=to;n+=1;
+        }
+    }
+    if(h.id==2){ // the planks run on into the round of the counter, inside a covering board that follows it
+        int wide_=hull_at(h,1024,10240,1,0).z;for(int k=-half_;k<half_;k+=1){int z0=k*wide;int z1=z0+wide;int inner=wide_-board;if(m_max(m_abs(z0),m_abs(z1))>=inner){continue;}int c0=round_to(inner,z0);int c1=round_to(inner,z1);int g=group(s);int tint=shade_by(h.paint_deck,84+dice(k*19+900,77)*30/1023);
+            P3 a=deck_at(h,15200,z0+4,0);P3 b=deck_at(h,15200,z1-4,0);quad(s,g,PLANK,tint,p3(15200+c0,a.y,a.z),p3(15200,a.y,a.z),p3(15200,b.y,b.z),p3(15200+c1,b.y,b.z),9000+c0/10,7000,9000,58500);}
+        for(int i=0;i<24;i+=1){int f0=-1024+i*2048/24;int f1=f0+2048/24;P3 a=transom_at(h,1024,f0,-20);P3 b=transom_at(h,1024,f1,-20);int in_=(wide_-board-60)*1024/wide_;P3 c=p3(15200+(a.x-15200)*in_/1024,a.y+14,a.z*in_/1024);P3 d=p3(15200+(b.x-15200)*in_/1024,b.y+14,b.z*in_/1024);
+            quad(s,0,PAINT,0xC9C8C0,p_add(a,0,14,0),p_add(b,0,14,0),d,c,0,0,30,30);
+            P3 mid=p3(15000,a.y-9,0);tri(s,0,CLOTH,0x0E0B09,p_add(a,0,-9,0),0,0,p_add(b,0,-9,0),9,0,mid,0,9);}
+    }
+    // Pitch showing in every seam, and the covering board outside all.
+    for(int i=0;i<pieces;i+=1){int a=x0+(x1-x0)*i/pieces;int b=x0+(x1-x0)*(i+1)/pieces;int wa=hull_at(h,1024,t_of_x(h,a),1,0).z;int wb=hull_at(h,1024,t_of_x(h,b),1,0).z;
+        for(int f=0;f<6;f+=1){int p=-1000+f*2000/6;int q=p+2000/6;quad(s,0,CLOTH,0x0E0B09,deck_at(h,a,wa*p/1000,-9),deck_at(h,a,wa*q/1000,-9),deck_at(h,b,wb*q/1000,-9),deck_at(h,b,wb*p/1000,-9),0,0,9,9);}
+        for(int side=-1;side<=1;side+=2){int g=group(s);int ia=m_max(wa-board-90,20);int ib=m_max(wb-board-90,20);P3 k0=deck_at(h,a,side*wa,14);P3 k1=deck_at(h,b,side*wb,14);P3 k2=deck_at(h,b,side*ib,14);P3 k3=deck_at(h,a,side*ia,14);int u0=a/10+900;int u1=b/10+900;int rgb=0x5A3A22;if(h.id==2){rgb=0xC9C8C0;}
+            if(side>0){quad(s,g,PLANK,rgb,k0,k1,k2,k3,u0,7000,u1,58000);quad(s,g,PLANK,rgb,k3,k2,p_add(k2,0,-22,0),p_add(k3,0,-22,0),u0,58000,u1,65535);}else{quad(s,g,PLANK,rgb,k3,k2,k1,k0,u0,58000,u1,7000);quad(s,g,PLANK,rgb,p_add(k3,0,-22,0),p_add(k2,0,-22,0),k2,k3,u0,65535,u1,58000);}}
+    }
+}
+// ALMA DOEPEL arched over her port, in black on the white, in an oval line with a scroll at each end; after a photograph of
+// her Tasmanian years, when the port was Hobart. The register gives Melbourne now. Letters follow the round of the stern.
+void stern_word(Soup s,Hull h,List<string> w,int level,int arch,int high){
+    Sign g=sign(p3(0,0,0),p3(0,0,-16384),p3(0,16384,0),high);g.track=130;int all=g.width(w);int x=-all/2;int wide=hull_at(h,1024,10240,1,0).z;
+    for(int i=0;i<w.len();i+=1){int one=letter(new List<Stroke>(),w[i]);int c=(x+one/2)*high/1000;int f=-c*652/wide;int l=level+arch*(c*1000/(all*high/2000))/1000*(c*1000/(all*high/2000))/1000;
+        P3 o=transom_at(h,l,f,14);P3 r=p_unit(p_sub(transom_at(h,l,f-30,14),transom_at(h,l,f+30,14)));P3 u=p_unit(p_sub(transom_at(h,l-120,f,14),transom_at(h,l+120,f,14)));int tilt=0-c*arch/m_max(all*high/2000,1)/6;
+        Sign k=sign(o,p3(r.x+u.x*tilt/1024,r.y+u.y*tilt/1024,r.z+u.z*tilt/1024),u,high);List<string> a=new List<string>();a.push(w[i]);k.write(s,PAINT,0x14161A,a);x+=one+g.track;}
+}
+void stern_name(Soup s,Hull h){
+    stern_word(s,h,spell("ALMA DOEPEL"),860,230,250);stern_word(s,h,spell("MELBOURNE"),1330,0,170);
+    P3 last=transom_at(h,930,-560,16);for(int i=1;i<=40;i+=1){int a=i*4096/40;int f=-560*m_cos(a)/16384;int l=930+560*m_sin(a)/16384;P3 q=transom_at(h,l,f,16);tube(s,PAINT,0x14161A,last,q,9,9,6,false);last=q;}
+    for(int side=-1;side<=1;side+=2){P3 was=transom_at(h,930,side*570,16);for(int i=1;i<=22;i+=1){int a=i*300;int r=150-i*6;int f=side*(690+r*m_cos(2048+a)*65/16384/100);int l=930+r*m_sin(a)*2/16384;P3 q=transom_at(h,l,f,16);tube(s,PAINT,0x14161A,was,q,11,10,6,false);was=q;}}
+}
+// A row of slots above the wale, where the deck drains.
+void scuppers(Soup s,Hull h,int side){for(int i=0;i<15;i+=1){int t=3100+i*330;if(i%5==4){continue;}P3 a=hull_at(h,870,t,side,-5);P3 b=hull_at(h,870,t+190,side,-5);P3 c=hull_at(h,950,t+190,side,-5);P3 d=hull_at(h,950,t,side,-5);
+    if(side>0){quad(s,0,CLOTH,0x15110D,a,b,c,d,0,0,9,9);}else{quad(s,0,CLOTH,0x15110D,d,c,b,a,0,0,9,9);}}}
+export void hull_mesh(Soup s,Hull h){
+    int nt=72;int nk=30;
+    for(int side=-1;side<=1;side+=2){
+        if(h.id==1||h.id==2){strakes(s,h,side);}else{int g=group(s);
+        for(int i=0;i<nt;i+=1){for(int j=0;j<nk;j+=1){
+            int t0=i*10240/nt;int t1=(i+1)*10240/nt;int l0=j*7168/nk;int l1=(j+1)*7168/nk;
+            P3 a=hull_at(h,l0,t0,side,0);P3 b=hull_at(h,l0,t1,side,0);P3 c=hull_at(h,l1,t1,side,0);P3 d=hull_at(h,l1,t0,side,0);
+            int rgb=h.paint_top;if(l0>=4*1024-300){rgb=h.paint_low;}
+            // v counts strakes in 1/256: about 24 strakes from rail to keel.
+            quad(s,g,PLANKED,rgb,a,b,c,d,(a.x+30000)/10,l0*24*256/7168,(b.x+30000)/10,l1*24*256/7168);
+        }}}
+        // Inner face of the bulwark, 90 mm thick, and the deck edge.
+        int gi=group(s);
+        for(int i=1;i<nt;i+=1){
+            int t0=i*10240/nt;int t1=(i+1)*10240/nt;
+            P3 a=hull_at(h,0,t0,side,90);P3 b=hull_at(h,0,t1,side,90);P3 c=hull_at(h,1024,t1,side,90);P3 d=hull_at(h,1024,t0,side,90);
+            quad(s,gi,PLANKED,h.paint_inner,b,a,d,c,(b.x+30000)/10,0,(a.x+30000)/10,900);
+        }
+        // Rail cap, wales and rubbing strakes.
+        List<P3> cap=new List<P3>();List<P3> wale=new List<P3>();List<P3> strake=new List<P3>();
+        for(int i=0;i<=36;i+=1){
+            int t=8+i*(10240-8)/36;
+            P3 p=hull_at(h,0,t,side,45);p.y+=35;cap.push(p);
+            wale.push(hull_at(h,1024+140,t,side,-25));strake.push(hull_at(h,2048+500,t,side,-18));
+        }
+        sweep(s,TIMBER,h.paint_wale,cap,95,38);
+        sweep(s,PLANKED,h.paint_wale,wale,45,75);if(h.id==2){scuppers(s,h,side);}
+        if(h.id==1){sweep(s,PLANKED,h.paint_wale,strake,35,60);}
+        // Bulwark stanchions.
+        for(int i=2;i<22;i+=1){
+            P3 q=hull_at(h,512,i*10240/22,side,150);
+            box(s,TIMBER,h.paint_inner,q,55,h.bulwark/2,45);
+        }
+    }
+    if(h.id==1||h.id==2){deck_planks(s,h);}else{
+    // Deck, cambered 60 mm, planks along the ship.
+    int gd=group(s);
+    for(int i=0;i<48;i+=1){for(int j=0;j<8;j+=1){
+        List<P3> q=new List<P3>();
+        for(int k=0;k<4;k+=1){
+            int ii=i;if(k==1||k==2){ii+=1;}int jj=j;if(k>=2){jj+=1;}
+            P3 p=hull_at(h,1024,40+ii*10180/48,1,60);
+            int f=jj-4;p.y+=60-f*f*60/16;p.z=p.z*f/4;q.push(p);
+        }
+        quad(s,gd,DECKING,h.paint_deck,q[0],q[3],q[2],q[1],(q[0].z+6000)/10,0,(q[3].z+6000)/10,0);
+    }}}
+    // Transom: varnished planks laid across, and a moulding round the edge where the side planking ends.
+    int low=4400;if(h.tuck>0){low=h.tuck;}int tmat=0;int trgb=h.paint_top;if(h.id==1){tmat=2;trgb=0x56271A;}
+    if(h.id==1||h.id==2){transom_planks(s,h,low,trgb);}
+    else{for(int j=0;j<16;j+=1){int l0=j*low/16;int l1=(j+1)*low/16;P3 a=hull_at(h,l0,10240,-1,0);P3 b=hull_at(h,l0,10240,1,0);P3 c=hull_at(h,l1,10240,1,0);P3 d=hull_at(h,l1,10240,-1,0);
+        quad(s,0,tmat,trgb,a,b,c,d,(a.z+9000)/10,l0*24*256/7168,(b.z+9000)/10,l1*24*256/7168);}}
+    if(h.id==1){
+        List<P3> rim=new List<P3>();for(int side=-1;side<=1;side+=2){for(int i=0;i<=20;i+=1){int l=i;if(side>0){l=20-i;}P3 p=hull_at(h,low-low*(20-l)*(20-l)/400,10240,side,4);p.x+=20;rim.push(p);}}
+        for(int i=0;i<rim.len()-1;i+=1){tube(s,TIMBER,0x3A1A0E,rim[i],rim[i+1],34,34,6,false);}
+        // Her name, dark on gold, and her port below it; from David's photograph of the stern.
+        P3 up=p_sub(hull_at(h,500,10240,1,9000),hull_at(h,2000,10240,1,9000));P3 o=hull_at(h,830,10240,1,9000);o.z=0;o.x+=40+CROWN;name_board(s,o,up,spell("ENTERPRIZE"),218,1340);
+        P3 q=hull_at(h,1400,10240,1,9000);q.z=0;q.x+=40+CROWN;name_board(s,q,up,spell("MELBOURNE"),128,850);
+    }
+    // Taffrail across the head of the transom.
+    P3 tl=hull_at(h,0,10240,-1,-60);P3 tr=hull_at(h,0,10240,1,-60);tl.y+=35;tr.y+=35;tl.x-=30;tr.x-=30;
+    List<P3> taff=new List<P3>();if(h.id==2){for(int i=0;i<=20;i+=1){P3 q=transom_at(h,0,-1024+i*2048/20,-45);q.y+=35;taff.push(q);}
+        // The inside of the bulwark round the stern, its timbers, and her name.
+        int gi=group(s);for(int i=0;i<20;i+=1){int f0=-1024+i*2048/20;int f1=f0+2048/20;quad(s,gi,PLANKED,h.paint_inner,transom_at(h,0,f1,-90),transom_at(h,0,f0,-90),transom_at(h,1024,f0,-90),transom_at(h,1024,f1,-90),i*30+30,0,i*30,900);
+            if(i%3==1){P3 q=transom_at(h,330,f0,-190);box(s,TIMBER,h.paint_inner,q,55,h.bulwark*30/100,45);}}
+        stern_name(s,h);
+    }else{taff.push(tl);taff.push(p_add(p_mix(tl,tr,1,2),30,25,0));taff.push(tr);}
+    int cap=h.paint_wale;if(h.id==1){cap=0xA2502A;}sweep(s,TIMBER,cap,taff,95,42);
+    if(h.id==1){ // chocks on the rail to either side, and the eye and block for the main sheet amidships
+        for(int side=-1;side<=1;side+=2){for(int k=-1;k<=1;k+=2){P3 c=p_add(p_mix(tl,tr,1,2),20,60,side*1330+k*150);box(s,TIMBER,0x3A2422,p_add(c,0,45,0),70,60,115);tube(s,TIMBER,0x3A2422,p_add(c,-70,60,k*110),p_add(c,70,60,k*110),75,75,10,true);}}
+        P3 e=p_add(p_mix(tl,tr,1,2),110,-150,0);tube(s,METAL,0x17181A,p_add(e,-90,0,0),e,60,60,10,true);ball(s,TIMBER,0x24140C,p_add(e,30,-20,0),95,140,80);tube(s,METAL,0x2A2D30,p_add(e,0,60,0),p_add(e,20,260,0),22,22,6,true);
+    }
+    // Stem, keel, sternpost and rudder.
+    List<P3> stem=new List<P3>();
+    for(int l=0;l<=14;l+=1){P3 p=hull_at(h,l*512,0,1,0);p.z=0;p.x-=60;stem.push(p);}
+    P3 fore=stem[stem.len()-1];fore.y-=40;P3 aft=p3(h.post[7],-h.draft-40,0);
+    stem.push(p_mix(fore,aft,1,2));stem.push(aft);
+    int g=group(s);
+    // The stem lies in the centre plane, so give it an explicit section.
+    for(int i=0;i<stem.len()-1;i+=1){
+        P3 a=stem[i];P3 b=stem[i+1];
+        for(int side=-1;side<=1;side+=2){
+            quad(s,g+0,PLANKED,h.paint_wale,p_add(a,-130,0,side*55),p_add(b,-130,-40,side*55),p_add(b,160,0,side*95),p_add(a,160,0,side*95),0,0,29,29);
+        }
+        quad(s,group(s),0,h.paint_wale,p_add(a,-130,0,-55),p_add(b,-130,-40,-55),p_add(b,-130,-40,55),p_add(a,-130,0,55),0,0,29,29);
+    }
+    int px=h.post[4];
+    box(s,PLANKED,h.paint_low,p3(px+420,-h.draft/2+250,0),360,h.draft/2+150,50);
+    tube(s,TIMBER,h.paint_wale,p3(px+90,-h.draft,0),p3(h.post[1]-350,level_y(h,1,10240)+200,0),75,75,8,true);
+}
+export void knee(Soup s,Hull h,P3 tip){
+    // Cutwater knee between the stem and the bowsprit.
+    int g=group(s);int paint=h.paint_wale;if(h.id==2){paint=h.paint_top;}
+    for(int i=0;i<10;i+=1){
+        P3 a=hull_at(h,i*400,0,1,0);P3 b=hull_at(h,(i+1)*400,0,1,0);a.z=0;b.z=0;
+        int ra=(10-i)*(10-i);int rb=(9-i)*(9-i);
+        P3 c=p_add(a,-120-(-tip.x+a.x)*ra/900,(tip.y-a.y)*ra/2600,0);P3 d=p_add(b,-120-(-tip.x+b.x)*rb/900,(tip.y-b.y)*rb/2600,0);
+        for(int side=-1;side<=1;side+=2){
+            quad(s,g+0,PLANKED,paint,p_add(a,60,0,side*85),p_add(b,60,0,side*85),p_add(d,0,0,side*45),p_add(c,0,0,side*45),0,0,29,29);
+        }
+        quad(s,0,PLANKED,paint,p_add(c,0,0,-45),p_add(d,0,0,-45),p_add(d,0,0,45),p_add(c,0,0,45),0,0,29,29);
+    }
+}

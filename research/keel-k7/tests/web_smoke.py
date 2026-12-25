@@ -17,7 +17,7 @@ with sync_playwright() as p:
         g.evaluate(f"k7show({s})"); g.wait_for_timeout(14000 if s in (1, 2, 3, 6, 7, 8) else 6000)
         assert not g.inner_text("#wait"), g.inner_text("#wait")
         if out: g.screenshot(path=str(out / f"web{s}.png"))
-    r = g.evaluate("k7bench(6,320,180)"); assert r and len(r["results"]) == 4 and r["shader_compiles"] == 18, r
+    r = g.evaluate("k7bench(6,320,180)"); assert r and len(r["results"]) == 4 and r["shader_compiles"] == 20, r
     print("PASS: browser build renders all ten views and completes the benchmark on", r["renderer"][:60])
     g.evaluate("window.x=document.getElementById('gl').getContext('webgl2').getExtension('WEBGL_lose_context');x.loseContext()"); g.wait_for_timeout(500); assert "lost" in g.inner_text("#wait")
     g.evaluate("x.restoreContext()"); g.wait_for_function("document.getElementById('wait').hidden", timeout=120000)

@@ -76,7 +76,8 @@ const D={el:[8,1000],az:[7,1000],cl:[9,10],st:[23,10],wi:[11,100]},unit={el:'°'
 function dials(){for(const k in D){let x=V[D[k][0]]/D[k][1];if(k=='az')x=((x+540)%360)-180;$(k).value=x;$(k).nextElementSibling.textContent=Math.round(x*10)/10+unit[k]}}
 for(const k in D)$(k).addEventListener('input',e=>{V[D[k][0]]=Math.round(e.target.value*D[k][1]);e.target.nextElementSibling.textContent=e.target.value+unit[k];pend=performance.now();once=true});
 let pend=0,skyV=null,ft=[],lastT=0,shown=0;
-function frame(t){requestAnimationFrame(frame);if(!ready||busy||!V||benching)return;const dt=Math.min(100,t-lastT);lastT=t;if(!paused)time+=dt;if(paused&&!once)return;
+function frame(t){requestAnimationFrame(frame);if(!ready||busy||!V||benching||gl.isContextLost())return;   // lost, and the page not yet told
+  const dt=Math.min(100,t-lastT);lastT=t;if(!paused)time+=dt;if(paused&&!once)return;
   size();const v=eye(V.slice());
   // The sky is rebuilt only when the light changes: hold it while a dial moves.
   if(skyV&&pend&&t-pend<140)for(const i of[7,8,9,23])v[i]=skyV[i];else{skyV=v.slice();pend=0;once=false}
@@ -118,7 +119,7 @@ async function bench(frames=240,w=1920,h=1080){
 $('run').onclick=()=>bench();window.k7bench=bench;window.k7show=show;
 $('copy').onclick=async()=>{const s=JSON.stringify(report,null,1);try{await navigator.clipboard.writeText(s);$('copy').textContent='Copied'}catch{const a=document.createElement('textarea');a.value=s;a.rows=8;a.style.width='100%';$('out').append(a);a.select()}};
 // Extensions die with a lost context, so they are enabled again on every open.
-function open(){if(!gl.getExtension('EXT_color_buffer_float'))throw Error('no floating-point targets');ext=gl.getExtension('EXT_disjoint_timer_query_webgl2');const e=M._w_open(tier);if(e)throw Error(M.UTF8ToString(M._w_error()));handle=[];W=0}
+function open(){if(!gl.getExtension('EXT_color_buffer_float')&&!gl.getExtension('EXT_color_buffer_half_float'))throw Error('no floating-point targets');ext=gl.getExtension('EXT_disjoint_timer_query_webgl2');const e=M._w_open(tier);if(e)throw Error(M.UTF8ToString(M._w_error()));handle=[];W=0}
 cv.addEventListener('webglcontextlost',e=>{e.preventDefault();ready=false;M._w_lost();say('The graphics device was lost. Restoring…')});
 cv.addEventListener('webglcontextrestored',()=>{try{open();for(const i in raw)if(raw[i])upload(i);ready=true;once=true;say('')}catch(e){say('Could not restore: '+e.message)}});
 (async()=>{try{

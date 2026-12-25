@@ -1,0 +1,74 @@
+// The sound of the film, made to the same voyage as its picture. Writes a WAV file to standard output.
+struct Out { StandardOutput to;string part;List<string> code;int status; }
+void w8(Out o,int v){o.part+=o.code[v&255];}
+void flush_part(Out o){if(o.part.len()==0){return;}if(o.status==0){o.status=stdout_write(o.to,o.part);}o.part="";}
+void w16(Out o,int v){w8(o,v);w8(o,v>>8);if(o.part.len()>500){flush_part(o);}}
+void w32(Out o,int v){w16(o,v);w16(o,v>>16);}
+const int VOLUME=80;                       // percent: background, not foreground
+void score(Out o){
+    int total=0;for(int i=0;i<film_count();i+=1){total+=film_shot(i).frames*(RATE/FILM_RATE);}int size=total*4;
+    w32(o,0x46464952);w32(o,size+36);w32(o,0x45564157);w32(o,0x20746D66);w32(o,16);w16(o,1);w16(o,2);w32(o,RATE);w32(o,RATE*4);w16(o,4);w16(o,16);w32(o,0x61746164);w32(o,size);
+    // Water: a low body, a middle wash and a bright hiss, separate on each side so that it has width.
+    Noise na=noise(3);Noise nb=noise(11);Noise nw=noise(23);Noise ne=noise(37);Noise ns=noise(53);
+    Filter la=filter(260,900);Filter lb=filter(240,900);Filter ma=filter(900,1100);Filter mb=filter(980,1100);Filter ha=filter(3600,1300);Filter hb=filter(3300,1300);
+    Filter wa=filter(420,420);Filter wb=filter(560,420);Filter whistle=filter(1250,90);Filter deep=filter(55,500);Filter thump=filter(92,260);Filter mech=filter(700,700);Filter burst=filter(1500,800);Filter fizz=filter(4600,1200);Filter hull=filter(70,160);
+    Glide water=glide(9000);Glide wind=glide(14000);Glide wash=glide(12000);Glide motor=glide(9000);Glide hum=glide(20000);Glide near=glide(9000);
+    List<Tone> tones=new List<Tone>();List<Creak> creaks=new List<Creak>();List<Bell> bells=new List<Bell>();List<Gull> gulls=new List<Gull>();
+    List<int> echo=new List<int>(RATE,0);
+    Voyage v=voyage_new();int now=0;int dl=0;int dr=0;int puff=0;int hit=-1000000;int hard=0;int stroke=0;int side=1;int last=-1;
+    for(int i=0;i<film_count();i+=1){
+        Shot h=film_shot(i);while(v.time<h.tick){voyage_tick(v);}
+        int begin=now;int n=h.frames*(RATE/FILM_RATE);
+        // What belongs to the place: gulls, knocks, creaks, a horn.
+        // Creaks are rare and faint, and heard only on deck.
+        int creaking=0;if(i==7||i==8){creaking=1;}for(int k=0;k<creaking;k+=1){int at_=begin+n*(30+dice(i*7+k,1)*30/1023)/100;creaks.push(creak(at_,RATE*(700+dice(i,k+30))/1500,22+dice(i,k+40)/36,230+dice(i,k+50)/3,h.near*(5+dice(i,k+61)/200)/6,dice(i,k+70)-512));}
+        int knocks=0;if(i==0||i==7||i==11){knocks=1;}for(int k=0;k<knocks;k+=1){int at_=begin+n*55/100+dice(i*5+k,2)*n/4000;tones.push(tone(at_,RATE/9,260+dice(i,k+80)/3,240+dice(i,k+80)/3,h.near*(6+dice(i,k+90)/170)/16,dice(i,k+95)-512,3));}
+        // Gulls, some way off: a long call that quickens and falls, and now and then a single one.
+        if(i==1){int at_=begin+RATE*12/10;for(int k=0;k<3;k+=1){int ms=340-k*50;gulls.push(gull_call(at_,ms,1120-k*40,70-k*14,260));at_+=RATE*(ms+150+k*40)/1000;}}
+        if(i==4){gulls.push(gull_call(begin+RATE*2,370,1040,50,-300));gulls.push(gull_call(begin+RATE*26/10,280,990,34,-300));}
+        // Two bells as she makes ready.
+        if(i==0){for(int k=0;k<2;k+=1){bells.push(bell_struck(begin+(BELL_AT-h.tick)*RATE/10+k*RATE*BELL_GAP/100,1180,84-k*16));}}
+        if(i==9){tones.push(tone(begin+RATE*3/2,RATE*36/10,74,73,60,-300,2));}
+        for(int q=0;q<n;q+=1){
+            if(q%(RATE/10)==0){if(q>0){voyage_tick(v);}
+                int sp=m_abs(v.speed);water.target=h.water*(5+m_max(wander(now,1,4)-480,0)/16)/100*6;wash.target=h.water*sp/2900*m_max(wander(now,2,5)-520,0)*9/10/100;wind.target=h.wind*(24+m_max(wander(now,3,7)-420,0)*6/10)/100;near.target=h.near*10;hum.target=0;if(h.hum>100){hum.target=h.hum*4;}
+                int e=engine(v);motor.target=0;if(e>0){motor.target=h.near*2+e*8;}
+                wa.tone(330+wander(now,4,4)/3);wb.tone(460+wander(now,5,3)/2);whistle.tone(980+wander(now,6,6)*6/10);
+                // The same plunges that throw the spray in the picture.
+                int p=plunge(v,0);if(p>=0&&p<10&&now-hit>RATE/2){hit=now;hard=plunge_force(v)*h.water/220;if(i!=6){hard=hard/4;}for(int k=0;k<9;k+=1){tones.push(tone(now+RATE*(16+dice(v.time,k)/22)/100,RATE*(30+dice(v.time,k+20)/12)/1000,620+dice(v.time,k+30),900+dice(v.time,k+30)*15/10,hard*(20+dice(v.time,k+40)/40)/2400,dice(v.time,k+50)-512,0));}}
+                // Small slaps along the planking when she is still.
+                if(h.water<100&&dice(v.time,7)<60){tones.push(tone(now+dice(v.time,8)*4,RATE*(40+dice(v.time,9)/14)/1000,300+dice(v.time,10)/2,520+dice(v.time,10),h.water*(14+dice(v.time,11)/60)/260,dice(v.time,12)-512,0));}
+                List<Tone> live=new List<Tone>();for(int k=0;k<tones.len();k+=1){if(tones[k].at_+tones[k].long>now){live.push(tones[k]);}}tones=live;
+                List<Creak> held=new List<Creak>();for(int k=0;k<creaks.len();k+=1){if(creaks[k].at_+creaks[k].long+RATE/2>now){held.push(creaks[k]);}}creaks=held;
+            }
+            int xa=na.next();int xb=nb.next();int l=0;int r=0;
+            int gw=water.step();int gs=wash.step();
+            la.run(xa);lb.run(xb);ma.run(xa);mb.run(xb);ha.run(xa);hb.run(xb);
+            l+=la.lo*gw/1300+ma.band*(gw/3+gs/2)/2100+ha.band*(gw/14+gs/4)/12000;r+=lb.lo*gw/1300+mb.band*(gw/3+gs/2)/2100+hb.band*(gw/14+gs/4)/12000;
+            int xw=nw.next();int gg=wind.step();wa.run(xw);wb.run(xw);whistle.run(xw);l+=(wa.band*gg/4300)+whistle.band*gg/1024*gg/60000;r+=(wb.band*gg/4300)+whistle.band*gg/1024*gg/76000;
+            // Engine: four strokes at 13 a second felt through the deck, with the clatter that goes with them.
+            int gm=motor.step();if(gm>2){stroke+=1;int per=RATE/27+(stroke/997%7)*6;if(stroke%per==0){puff=30000;}puff=puff*97/100;int xe=ne.next();thump.run(puff);mech.run(xe*puff/60000);int m=thump.lo*gm/2300+mech.band*gm/4200;l+=m;r+=m*94/100;}
+            // The container ship: a slow, deep, wide note, and her bow wave.
+            int gh=hum.step();if(gh>2){int xd=ns.next();deep.run(xd);hull.run(xd);int m=deep.lo*gh/900+hull.band*gh/3800+ma.band*gh/9000;l+=m*11/10;r+=m*8/10;}
+            // A plunge: the thud on the planks, the sheet of water, and the hiss of it falling back.
+            int since=now-hit;if(since<RATE*2&&hard>0){int xs=ns.next();int e1=m_min(since*1024/(RATE*16/100),1024);e1=e1*(2048-e1)/1024;int d1=m_max(1024-since*1024/(RATE*95/100),0);int d2=m_max(1024-since*1024/(RATE*18/10),0);burst.tone(2100-since*1200/(RATE*7/10));if(since>RATE*7/10){burst.tone(900);}
+                burst.run(xs);fizz.run(xs);int body=0;if(since<RATE/4){body=m_sin(since*62*4096/RATE)*(1024-since*4096/RATE)/1024*hard/3600;}
+                int m=(burst.band*(d1*d1/1024)/1024+fizz.band*(e1*d2/1024*d2/1024)/3600)*e1/1024*hard/2600+body;if(side>0){l+=m;r+=m*7/10;}else{l+=m*7/10;r+=m;}}
+            for(int k=0;k<tones.len();k+=1){Tone t=tones[k];if(now>=t.at_&&now<t.at_+t.long){int m=sound_of(t,now);l+=m*(512-t.pan/2)/600;r+=m*(512+t.pan/2)/600;if(t.kind==1||t.kind==2){int z=(now+RATE*37/100)%RATE;echo[z]+=m/3;}}}
+            for(int k=0;k<bells.len();k+=1){int m=bells[k].run(now);l+=m;r+=m*9/10;}
+            for(int k=0;k<gulls.len();k+=1){Gull c=gulls[k];if(now>=c.at_&&now<c.at_+c.long){int m=c.run(now);l+=m*(512-c.pan/2)/600;r+=m*(512+c.pan/2)/600;int z=(now+RATE*23/100)%RATE;echo[z]+=m/3;}}
+            int gn=near.step();for(int k=0;k<creaks.len();k+=1){Creak c=creaks[k];int m=c.run(now)*gn/1000;l+=m*(512-c.pan/2)/600;r+=m*(512+c.pan/2)/600;}
+            // One echo off the sheds and the far bank.
+            int z=now%RATE;int back=echo[z];echo[z]=0;l+=back;r+=back*8/10;if(back!=0){int y=(now+RATE*29/100)%RATE;echo[y]+=back*4/10;}
+            int fade=1024;if(now<RATE){fade=now*1024/RATE;}if(total-now<RATE*2){fade=(total-now)*512/RATE;}
+            dl+=(l*64-dl)/300;dr+=(r*64-dr)/300;l-=dl/64;r-=dr/64;  // nothing below about 25 Hz
+            w16(o,soften(l*fade/1024*VOLUME/100));w16(o,soften(r*fade/1024*VOLUME/100));now+=1;
+        }
+        voyage_tick(v);if(last==i){side=-side;}last=i;side=-side;
+    }
+    flush_part(o);
+}
+int main(){
+    if(let out=host_stdout()){Out o=new Out{to:out,part:"",code:new List<string>(),status:0};for(int i=0;i<256;i+=1){o.code.push(char_str(i));}score(o);return o.status;}
+    return 6;
+}

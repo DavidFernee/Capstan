@@ -1,0 +1,135 @@
+// Keel library: materials/paint. How each material is painted, pixel by pixel, written with gpu/shade.
+export struct Surface { int place;int local;int uv;int col;int normal;int alb;int rough;int cavity;int through; }  // each names a value in the shader
+// Timber cut from the log: rings about a pith that wanders, knots, pores, drying cracks, and varnish worn thin.
+export void paint_timber(Shade s,Surface k){
+    Material m=material(TIMBER);int th=s.mul(s.x(k.uv),s.num(1534));int y=s.by(s.y(k.uv),10);int dir=s.pair(s.cos(th),s.sin(th));int dx=s.x(dir);int dy=s.y(dir);
+    int px=s.length(s.width(k.place));int id=s.add(s.by(s.x(k.col),31000),s.by(s.y(k.col),17000));
+    int far=s.less(s.step(4000,30000,px));int mid=s.less(s.step(1200,7000,px));int near=s.less(s.step(400,2200,px));
+    int pith=s.sub(s.by(s.pair(noise2(s,s.pair(s.by(y,420),id)),noise2(s,s.pair(s.by(y,370),s.plus(id,9000)))),620),s.num4(310000,310000,0,0));int w=s.sub(dir,pith);
+    int wob=s.pair(noise2(s,s.pair(s.plus(s.by(dx,3000),7000),s.by(y,1100))),noise2(s,s.pair(s.plus(s.by(dy,3000),3000),s.by(y,1300))));w=s.add(w,s.by(s.sub(wob,s.num4(500000,500000,0,0)),100));
+    int ring=s.by(s.root(s.dot2(w,w)),m.a);int rf=s.fract(ring);int fw=s.width(ring);int late=s.mul(s.step(350000,930000,rf),s.less(s.step(955000,1000000,rf)));late=s.mix(late,s.m(420),s.step(350000,900000,fw));
+    int tone=noise2(s,s.pair(s.by(s.floor(ring),730),id));int d31=s.by(dir,31000);
+    int streak=s.add(s.by(noise2(s,s.pair(s.add(s.x(d31),s.by(y,100)),s.y(d31))),550),s.by(noise2(s,s.pair(s.by(dx,83000),s.add(s.by(dy,83000),s.by(y,220)))),450));
+    int sw=s.width(d31);int sa=s.less(s.step(300000,1100000,s.add(s.x(sw),s.y(sw))));
+    int broad=s.add(s.by(noise2(s,s.pair(s.add(s.by(dx,5000),s.by(y,50)),s.add(s.by(dy,5000),id))),600),s.by(noise2(s,s.pair(s.add(s.by(dx,13000),id),s.add(s.by(dy,13000),s.by(y,120)))),400));
+    int a=s.mul(s.sub(s.m(1340),s.by(late,860)),s.plus(s.by(tone,380),800));a=s.mul(a,s.mix(s.m(1000),s.plus(s.by(streak,m.b),1000-m.b*515/1000),sa));a=s.mul(a,s.plus(s.by(broad,440),720));
+    int pore=s.mul(s.step(700000,860000,noise2(s,s.pair(s.add(s.by(dx,230000),s.by(dy,190000)),s.by(y,26000)))),near);a=s.mul(a,s.less(s.by(pore,340)));int alb=s.mul(k.alb,a);
+    int worn=s.mul(s.step(540000,800000,fbm(s,s.pair(s.add(s.add(s.by(dx,1700),s.by(dy,1100)),id),s.by(y,850)))),far);alb=s.mix(alb,s.add(s.mul(alb,s.num4(1420000,1400000,1280000,0)),s.m(10)),s.by(worn,m.c));
+    int grime=s.mul(s.step(450000,850000,fbm(s,s.pair(s.plus(s.by(dy,2300),4000),s.add(s.by(y,330),id)))),far);alb=s.mul(alb,s.less(s.by(grime,m.d)));
+    int c1=noise2(s,s.pair(s.add(s.by(dx,9000),s.by(noise2(s,s.pair(s.by(y,600),s.m(1000))),1300)),s.add(s.by(dy,9000),s.by(y,130))));int cw=s.high(s.m(20),s.by(s.width(c1),1600));
+    int crack=s.mul(s.mul(s.less(s.smooth(s.num(0),cw,s.abs(s.plus(c1,-500)))),s.mul(s.m(20),s.inv(cw))),s.mul(s.step(460000,620000,noise2(s,s.pair(s.add(s.by(dx,2000),s.by(dy,3000)),s.add(s.by(y,900),id)))),mid));
+    alb=s.mul(alb,s.less(s.by(crack,860)));s.set(k.alb,alb);s.set(k.cavity,s.less(s.by(crack,750)));
+    s.set(k.rough,s.mix(s.add(s.plus(s.by(streak,160),m.rough),s.by(late,80)),s.m(660),s.high(s.high(s.by(worn,750),crack),s.by(grime,600))));
+    int h=s.neg(s.add(s.add(s.mul(late,s.num(200)),s.mul(pore,s.num(220))),s.mul(crack,s.num(1600))));s.set(k.normal,raised(s,k.place,k.normal,h,s.by(mid,900)));
+}
+// One plank: flat-sawn grain along it, wear at its edges, caulking beside it, fastenings through it.
+export void paint_plank(Shade s,Surface k){
+    Material m=material(PLANK);int a=s.mul(s.y(k.uv),s.inv(s.m(65535000)));int w=s.width(a);int far=s.less(s.step(100000,550000,w));int mid=s.less(s.step(20000,160000,w));int near=s.less(s.step(4000,30000,w));
+    int along=s.by(s.x(k.uv),10);int id=s.fract(s.dot3(k.col,s.num4(61000000,37000000,23000000,0)));int c=s.by(s.plus(a,-500),150);
+    int rise=s.add(s.by(s.plus(noise2(s,s.pair(s.by(along,310),s.by(id,57000))),-500),100),s.by(s.plus(noise2(s,s.pair(s.by(along,1100),s.plus(s.by(id,31000),4000))),-500),20));
+    int dep=s.add(s.plus(s.by(id,50),45),rise);int ring=s.add(s.by(s.root(s.add(s.mul(c,c),s.mul(dep,dep))),m.a),s.by(noise2(s,s.pair(s.by(along,3000),s.add(s.by(a,6000),s.by(id,9000)))),500));
+    int rf=s.fract(ring);int late=s.mul(s.step(300000,920000,rf),s.less(s.step(950000,1000000,rf)));late=s.mix(late,s.m(420),s.step(400000,1000000,s.width(ring)));
+    int fibre=s.add(s.by(noise2(s,s.pair(s.by(along,3100),s.add(s.by(a,46000),s.by(id,90000)))),600),s.by(noise2(s,s.pair(s.by(along,9000),s.add(s.by(a,130000),s.by(id,50000)))),400));
+    int alb=s.mul(k.alb,s.mix(s.m(1000),s.mul(s.sub(s.m(1220),s.by(late,m.b)),s.plus(s.by(fibre,400),800)),mid));
+    int pale=s.step(500000,780000,fbm(s,s.pair(s.add(s.by(along,700),s.by(id,40000)),s.add(s.by(a,1300),s.by(s.y(k.local),800)))));
+    int deck=s.mul(s.least(s.abs(s.y(k.normal)),s.m(800)),s.least(s.y(k.local),s.m(600)));int gloss=s.least(s.x(k.col),s.m(m.d));
+    int grey=s.mul(s.dot3(alb,s.m(400)),s.num4(1155000,1071000,945000,0));int ad=s.mix(alb,grey,s.plus(s.by(pale,300),450));
+    int side=s.mix(alb,s.add(s.mul(alb,s.num4(1350000,1300000,1220000,0)),s.m(6)),s.by(pale,400));side=s.mul(side,s.plus(s.by(fbm(s,s.pair(s.by(s.x(k.local),5000),s.by(s.y(k.local),500))),340),800));
+    alb=s.mix(side,ad,deck);int rough=s.mix(s.add(s.mix(s.m(m.rough),s.m(300),gloss),s.by(pale,220)),s.m(800),deck);
+    int ed=s.low(a,s.less(a));alb=s.mul(alb,s.plus(s.by(s.mul(near,s.mul(s.less(s.step(95000,135000,ed)),s.step(55000,95000,ed))),220),1000));
+    int seam=s.less(s.smooth(s.m(35),s.plus(s.high(s.m(50),s.by(w,1400)),35),ed));alb=s.mix(alb,s.mix(s.by(alb,240),s.num4(12000,11000,10000,0),deck),s.mul(seam,s.mix(s.m(350),s.m(1000),far)));int cav=s.less(s.by(seam,720));rough=s.mix(rough,s.m(550),seam);
+    int fr=s.mul(along,s.num(2173913));int fc=s.by(s.plus(s.fract(fr),-500),460);int fy=s.by(s.plus(s.abs(s.plus(a,-500)),-240),150);int odd=s.by(s.fract(s.by(s.floor(fr),500)),16);fy=s.add(fy,s.sub(s.m(4),odd));
+    int r=s.root(s.add(s.mul(fc,fc),s.mul(fy,fy)));int bung=s.less(s.step(8500,10500,r));int e=s.mul(s.sub(r,s.num(9500)),s.num(714285714));int edge=s.expo(s.neg(s.mul(e,e)));alb=s.mul(alb,s.less(s.by(s.mul(edge,near),500)));alb=s.mul(alb,s.less(s.by(s.mul(bung,near),80)));
+    int wet=s.mul(s.less(s.step(50000,620000,s.add(s.y(k.place),s.by(noise2(s,s.by(s.part(k.local,"xzxz"),2300)),180)))),s.less(deck));alb=s.mul(alb,s.mix(s.m(1000),s.m(420),wet));rough=s.mix(rough,s.m(140),wet);
+    s.set(k.alb,alb);s.set(k.rough,rough);s.set(k.cavity,cav);int hh=s.neg(s.add(s.mul(seam,s.num(4000)),s.mul(late,s.num(150))));s.set(k.normal,raised(s,k.place,k.normal,hh,s.by(mid,850)));
+}
+// Sailcloth: parallel cloths with their seams, tablings at the edges, reef bands, dirt, and creases from the corners.
+export void paint_canvas(Shade s,Surface k){
+    int u=s.mul(k.uv,s.inv(s.m(65535000)));int ux=s.x(u);int uy=s.y(u);int wide=s.by(s.x(k.col),25500);int high_=s.by(s.y(k.col),25500);int hb=s.floor(s.plus(s.by(s.z(k.col),255000),500));
+    int sq=s.least(s.fract(s.by(hb,500)),s.m(250));int hr=s.mul(s.floor(s.by(hb,500)),s.num(15625));int wv=s.mul(wide,s.mix(hr,s.m(1000),uy));
+    int mx=s.mix(s.mul(s.less(ux),wv),s.add(s.mul(s.plus(ux,-500),wv),wide),sq);int my=s.mul(uy,high_);int at_=s.pair(mx,my);int cl=s.mul(mx,s.num(1639344));int fw=s.high(s.width(cl),s.m(4));
+    int d=s.abs(s.plus(s.fract(s.plus(cl,-500)),-500));int seam=s.less(s.smooth(s.m(30),s.plus(fw,30),d));int stitch=s.less(s.smooth(s.m(50),s.plus(fw,50),d));
+    int tone=hash1(s,s.add(s.by(s.floor(cl),1700),wide));int dirt=s.add(s.by(fbm(s,s.add(s.by(at_,420),wide)),600),s.by(fbm(s,s.by(at_,2100)),400));
+    int alb=s.mul(s.num4(700000,668000,600000,0),s.mul(s.plus(s.by(tone,120),860),s.plus(s.by(dirt,480),700)));
+    int edge=s.low(s.mul(s.low(ux,s.less(ux)),wv),s.low(my,s.sub(high_,my)));int thick=s.high(seam,s.less(s.step(110000,130000,edge)));
+    int reefs=s.mul(s.mul(s.least(high_,s.m(4000)),s.least(hr,s.m(200))),s.less(sq));int up=s.sub(high_,my);
+    for(int i=1;i<=3;i+=1){int band=s.less(s.step(70000,90000,s.abs(s.plus(up,-950*i))));if(i==3){band=s.mul(band,s.mul(s.least(wide,s.m(6500)),s.least(high_,s.m(9400))));}thick=s.high(thick,s.mul(band,reefs));}
+    alb=s.mul(alb,s.less(s.add(s.by(stitch,100),s.by(thick,50))));
+    int wr=s.add(s.by(s.plus(noise2(s,s.mul(at_,s.num4(1600000,550000,0,0))),-500),340),s.by(s.plus(noise2(s,s.mul(at_,s.num4(5000000,2000000,0,0))),-500),100));
+    int t=s.unit(s.cross(s.num4(0,1000000,0,0),k.normal));s.set(k.normal,s.unit(s.add(k.normal,s.mul(t,wr))));s.set(k.alb,alb);s.set(k.rough,s.m(880));s.set(k.through,s.by(s.less(s.by(thick,620)),420));
+}
+// Three-strand rope: rounded backs, dark grooves, fine yarns across the lay.
+export void paint_rope(Shade s,Surface k){
+    Material m=material(LAID);int ph=s.mul(s.x(k.uv),s.num(7813));int fw=s.width(ph);int near=s.less(s.step(220000,600000,fw));int f=s.plus(s.fract(ph),-500);int back=s.root(s.high(s.less(s.by(s.mul(f,f),m.a)),s.num(1)));
+    int yarn=s.mul(s.sin(s.by(ph,44000)),s.less(s.step(10000,40000,fw)));int a=s.mul(s.plus(s.by(back,920),260),s.mul(s.plus(s.by(yarn,m.c),1000),s.plus(s.by(noise2(s,s.pair(s.by(ph,1700),s.m(3000))),400),800)));
+    s.set(k.alb,s.mul(k.alb,s.mix(s.m(860),a,near)));s.set(k.cavity,s.mix(s.m(1000),s.plus(s.by(back,550),450),near));s.set(k.rough,s.m(m.rough));
+}
+// One star of n points: 1 inside. place is measured from its middle, in its own radius; out along y.
+int star(Shade s,int place,int n){
+    int sum=s.num(0);int half_=4096/(2*n);int in_=400;if(n>6){in_=500;}int bx=in_*m_cos(half_)/16384;int by_=in_*m_sin(half_)/16384;   // B, the inner corner
+    for(int i=0;i<n;i+=1){int a=i*4096/n;int out=s.dot2(place,s.num4(m_sin(a)*61,m_cos(a)*61,0,0));int side=s.abs(s.dot2(place,s.num4(m_cos(a)*61,-m_sin(a)*61,0,0)));
+        int here=s.least(s.by(out,m_sin(half_)*1000/m_cos(half_)),side);int past=s.sub(s.by(s.plus(out,-1000),by_),s.by(side,bx-1000));sum=s.high(sum,s.mul(here,s.below(past,s.num(0))));}
+    return s.x(sum);
+}
+// ---- shapes for flags. A shape is a distance: below nothing inside it, above nothing outside. ----
+int inside(Shade s,int d,int e){return s.less(s.smooth(s.num(0),e,d));}
+int oblong(Shade s,int x,int y,int cx,int cy,int hx,int hy){return s.high(s.plus(s.abs(s.plus(x,-cx)),-hx),s.plus(s.abs(s.plus(y,-cy)),-hy));}   // thousandths
+int blot(Shade s,int x,int y,int cx,int cy,int kx,int ky,int r){return s.plus(s.length(s.vec(s.by(s.plus(x,-cx),kx),s.by(s.plus(y,-cy),ky),s.num(0),s.num(0))),-r);}
+// A royal crown, about .15 wide: jewelled band, points, arches, cap and cross. x, y from its middle, up being up.
+int crowned(Shade s,int c,int x,int y,int e){
+    int band=inside(s,oblong(s,x,y,0,-48,62,13),e);int tooth=s.by(s.abs(s.plus(s.fract(s.plus(s.by(x,32258),500)),-500)),68);int teeth=inside(s,s.high(s.plus(s.abs(x),-62),s.high(s.plus(s.neg(y),-36),s.sub(s.plus(y,12),tooth))),e);
+    int top=s.least(y,s.m(-20));int round=s.length(s.vec(x,s.by(s.plus(y,20),1050),s.num(0),s.num(0)));int arch=s.mul(inside(s,s.plus(s.abs(s.plus(round,-56)),-7),e),top);arch=s.high(arch,inside(s,oblong(s,x,y,0,10,7,30),e));
+    int orb=s.high(inside(s,blot(s,x,y,0,46,1000,1000,11),e),inside(s,s.low(oblong(s,x,y,0,66,4,15),oblong(s,x,y,0,69,12,4)),e));int cap=s.mul(inside(s,s.plus(round,-50),e),top);
+    int o=s.mix(c,s.num4(200000,6000,50000,0),cap);o=s.mix(o,s.num4(720000,440000,50000,0),s.high(s.high(band,teeth),s.high(arch,orb)));
+    int gx=s.by(s.plus(s.fract(s.plus(s.by(x,40000),500)),-500),25);int gem=inside(s,s.plus(s.length(s.vec(gx,s.plus(y,48),s.num(0),s.num(0))),-5),e);return s.mix(o,s.num4(20000,50000,300000,0),s.mul(gem,s.below(s.abs(x),s.m(55))));
+}
+// The City of Melbourne: a red cross on white with the crown at its middle; fleece, bull, whale and ship. Simplified.
+int melbourne_flag(Shade s,int ux,int uy,int red,int white){
+    int city=s.high(s.below(s.abs(s.plus(ux,-500)),s.m(55)),s.below(s.abs(s.plus(uy,-500)),s.m(85)));int e=s.plus(s.by(s.width(uy),1500),2);int c=s.mix(white,red,city);c=crowned(s,c,s.by(s.plus(ux,-500),1550),s.neg(s.plus(uy,-500)),e);int e2=s.by(e,6667);int out=s.variable(c);
+    int left=s.below(ux,s.m(500));int top=s.below(uy,s.m(500));int x=s.by(s.sub(ux,s.mix(s.m(778),s.m(222),left)),10333);int y=s.neg(s.by(s.sub(uy,s.mix(s.m(795),s.m(205),top)),6667));int near=s.below(s.high(s.abs(x),s.abs(y)),s.m(1150));
+    s.when(s.mul(left,top));int wool=s.by(s.mul(s.sin(s.by(x,18000)),s.sin(s.by(y,17000))),50);int b=s.low(blot(s,x,y,0,-150,950,1500,620),blot(s,x,y,-620,-420,1000,900,200));b=s.low(b,oblong(s,s.abs(x),y,420,-620,60,280));b=s.low(b,oblong(s,x,y,0,500,30,280));
+    s.set(out,s.mix(out,s.num4(620000,360000,40000,0),s.mul(inside(s,s.add(b,wool),e2),near)));s.done();
+    s.when(s.mul(s.less(left),top));int hill=blot(s,x,y,0,-1450,750,1000,800);s.set(out,s.mix(out,s.num4(50000,160000,40000,0),inside(s,hill,e2)));b=s.low(s.plus(oblong(s,x,y,50,100,600,270),-50),blot(s,x,y,-720,300,1000,1000,200));b=s.low(b,oblong(s,x,y,-740,520,240,30));
+    int leg=s.abs(s.plus(s.abs(s.plus(s.abs(s.plus(x,-50)),-440)),-100));b=s.low(b,s.high(s.plus(leg,-45),s.plus(s.abs(s.plus(y,380)),-300)));s.set(out,s.mix(out,s.m(20),s.mul(inside(s,b,e2),near)));s.done();
+    int wave=s.mul(inside(s,s.plus(s.abs(s.add(s.plus(y,460),s.by(s.sin(s.by(x,13000)),50))),-45),e2),s.below(s.abs(x),s.m(1000)));
+    s.when(s.mul(left,s.less(top)));b=s.low(blot(s,x,y,-50,-120,620,1450,440),blot(s,x,y,780,220,900,1000,240));b=s.low(b,s.high(s.plus(s.abs(s.sub(s.plus(s.abs(s.plus(x,420)),-100),s.by(s.plus(y,-400),120))),-30),s.plus(s.abs(s.plus(y,-550)),-240)));
+    s.set(out,s.mix(s.mix(out,s.num4(40000,120000,320000,0),wave),s.m(20),s.mul(inside(s,b,e2),near)));s.done();
+    s.when(s.mul(s.less(left),s.less(top)));b=oblong(s,x,y,0,-520,800,130);int sails=s.m(9000);for(int i=-1;i<=1;i+=1){b=s.low(b,oblong(s,x,y,i*480,180,25,620));sails=s.low(sails,s.low(oblong(s,x,y,i*480,470,200,200),oblong(s,x,y,i*480,-70,250,200)));}
+    s.set(out,s.mix(s.mix(out,s.num4(400000,380000,330000,0),inside(s,sails,e2)),s.m(20),s.mul(inside(s,b,e2),near)));int sea_=s.mul(inside(s,s.plus(s.abs(s.add(s.plus(y,740),s.by(s.sin(s.by(x,13000)),50))),-45),e2),s.below(s.abs(x),s.m(1000)));s.set(out,s.mix(out,s.num4(40000,120000,320000,0),sea_));s.done();
+    return out;
+}
+// Flags. 0 the Red Ensign, 1 the City of Melbourne, 2 the Australian National Flag, 3 the Aboriginal flag, designed by Harold Thomas, 4 the State of Victoria, 5 and 6 the signal letters U and W.
+export void paint_flag(Shade s,Surface k){
+    int u=s.mul(k.uv,s.inv(s.m(65535000)));int ux=s.x(u);int uy=s.y(u);int id=s.by(s.z(k.col),255000);int red=s.num4(600000,12000,30000,0);int blue=s.num4(6000,22000,120000,0);int white=s.num4(800000,790000,750000,0);
+    int melbourne=melbourne_flag(s,ux,uy,red,white);
+    int field=s.mix(red,blue,s.least(id,s.m(1500)));
+    // The Union in the upper corner: two saltires under a cross.
+    int px=s.by(s.plus(s.by(ux,2000),-500),2000);int py=s.plus(s.by(uy,2000),-500);int d1=s.abs(s.sub(s.by(px,447),s.by(py,894)));int d2=s.abs(s.add(s.by(px,447),s.by(py,894)));int d=s.low(d1,d2);int c=s.low(s.abs(px),s.abs(py));
+    int jack=s.mix(blue,white,s.below(d,s.m(100)));jack=s.mix(jack,red,s.below(d,s.m(35)));jack=s.mix(jack,white,s.below(c,s.m(170)));jack=s.mix(jack,red,s.below(c,s.m(100)));
+    int v=s.pair(s.by(ux,2000),s.neg(uy));int stars=s.num(0);List<int> at_=new List<int>();
+    at_.push(500);at_.push(-750);at_.push(150);at_.push(1500);at_.push(-833);at_.push(72);at_.push(1250);at_.push(-438);at_.push(72);at_.push(1500);at_.push(-167);at_.push(72);at_.push(1722);at_.push(-371);at_.push(72);at_.push(1600);at_.push(-542);at_.push(42);
+    for(int i=0;i<6;i+=1){int n=7;if(i==5){n=5;}int q=s.mul(s.add(v,s.num4(-at_[i*3]*1000,-at_[i*3+1]*1000,0,0)),s.num(1000000000/at_[i*3+2]));stars=s.high(stars,star(s,q,n));}
+    int ensign=s.mix(s.mix(field,white,stars),jack,s.mul(s.below(ux,s.m(500)),s.below(uy,s.m(500))));
+    int vic=s.num(0);List<int> va=new List<int>();va.push(1500);va.push(-875);va.push(80);va.push(8);va.push(1285);va.push(-560);va.push(78);va.push(7);va.push(1500);va.push(-395);va.push(76);va.push(7);va.push(1700);va.push(-480);va.push(72);va.push(6);va.push(1590);va.push(-650);va.push(48);va.push(5);
+    for(int i=0;i<5;i+=1){int q=s.mul(s.add(v,s.num4(-va[i*4]*1000,-va[i*4+1]*1000,0,0)),s.num(1000000000/va[i*4+2]));vic=s.high(vic,star(s,q,va[i*4+3]));}
+    stars=s.mix(stars,vic,s.least(id,s.m(3500)));int plain=s.mix(field,white,stars);int crown_=crowned(s,plain,s.by(s.plus(s.by(ux,2000),-1500),870),s.by(s.neg(s.plus(uy,-200)),870),s.plus(s.by(s.width(uy),1500),2));plain=s.mix(plain,crown_,s.least(id,s.m(3500)));ensign=s.mix(plain,jack,s.mul(s.below(ux,s.m(500)),s.below(uy,s.m(500))));
+    int ring=s.length(s.mul(s.sub(s.part(u,"xyxx"),s.num4(500000,500000,0,0)),s.num4(1500000,1000000,0,0)));int country=s.mix(s.mix(s.m(4),red,s.least(uy,s.m(500))),s.num4(880000,600000,12000,0),s.below(ring,s.m(300)));ensign=s.mix(ensign,country,s.mul(s.least(id,s.m(2500)),s.below(id,s.m(3500))));
+    int across=s.least(ux,s.m(500));int down=s.least(uy,s.m(500));int u_=s.mix(s.mix(red,white,across),s.mix(white,red,across),down);int in_=s.low(s.by(s.plus(s.neg(s.abs(s.plus(ux,-500))),500),1200),s.plus(s.neg(s.abs(s.plus(uy,-500))),500));
+    int w_=s.mix(s.mix(s.by(blue,2000),white,s.least(in_,s.m(180))),red,s.least(in_,s.m(345)));ensign=s.mix(ensign,s.mix(u_,w_,s.least(id,s.m(5500))),s.least(id,s.m(4500)));
+    s.set(k.alb,s.mix(ensign,melbourne,s.below(s.abs(s.plus(id,-1000)),s.m(500))));s.set(k.rough,s.m(800));s.set(k.through,s.m(350));
+}
+// The whole of a model's look, by its material number.
+export Surface paint(Shade s,int place,int local,int uv,int col,int normal){
+    int c=s.vec(s.power(s.x(col),s.m(2200)),s.power(s.y(col),s.m(2200)),s.power(s.z(col),s.m(2200)),s.m(1000));
+    Surface k=new Surface{place:place,local:local,uv:s.mul(uv,s.num4(65535000000,65535000000,0,0)),col:col,normal:s.variable(s.unit(normal)),alb:s.variable(c),rough:s.variable(s.m(600)),cavity:s.variable(s.m(1000)),through:s.variable(s.num(0))};int id=s.floor(s.plus(s.by(s.w(col),255000),500));
+    int n=material_count();
+    for(int i=0;i<n;i+=1){Material m=material(i);if(i!=TIMBER&&i!=PLANK&&i!=CANVAS&&i!=LAID&&i!=FLAG&&m.rough==600){continue;}
+        s.when(s.below(s.abs(s.plus(id,-1000*i)),s.m(500)));s.set(k.rough,s.m(m.rough));
+        if(i==TIMBER||i==END_GRAIN){paint_timber(s,k);}if(i==PLANK){paint_plank(s,k);}if(i==CANVAS){paint_canvas(s,k);}if(i==LAID){paint_rope(s,k);}if(i==FLAG){paint_flag(s,k);}s.done();}
+    return k;
+}
+// The bare surface, for a shader that serves one material.
+export Surface surface(Shade s,int place,int local,int uv,int col,int normal,int rough){
+    int c=s.vec(s.power(s.x(col),s.m(2200)),s.power(s.y(col),s.m(2200)),s.power(s.z(col),s.m(2200)),s.m(1000));
+    return new Surface{place:place,local:local,uv:s.mul(uv,s.num4(65535000000,65535000000,0,0)),col:col,normal:s.variable(s.unit(normal)),alb:s.variable(c),rough:s.variable(s.m(rough)),cavity:s.variable(s.m(1000)),through:s.variable(s.num(0))};
+}

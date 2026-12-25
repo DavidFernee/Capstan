@@ -36,7 +36,7 @@ button:active,button[aria-pressed=true]{background:var(--varnish);color:#fff}:fo
 {
 const $=i=>document.getElementById(i),cv=$('gl'),PACK=['bay','westgate','standing','mark','dolphin','albatross','star0','star1','star2','port0','port1','port2'];
 const BEACON=[[3,883,-6201],[6,695,-5227],[7,942,-3949],[8,728,-3943],[9,974,-2712],[70,845,-634],[73,1013,1],[74,882,785],[76,807,1146],[78,581,1507],[79,1316,1598]];
-const MARK=[[1500,-900],[2100,700],[700,1350],[-350,150]],COURSE=['St Kilda mark','Port Melbourne mark','Station Pier mark','Williamstown'];
+const MARK=[[1500,-900],[2100,700],[700,1350],[-330,380]],COURSE=['St Kilda mark','Port Melbourne mark','Station Pier mark','Williamstown'];
 let M,H={},raw={},view0,play=false,ready=false,acc=0,last=0,rate=1,cam=0,orbit={a:2.42,e:.09,r:41},track=[],W=0,Hh=0,tier=1,scale=1,clock=0,smooth=null,said='',held={},coast=[],film=false;
 const R=i=>M._g_read(i),say=t=>{if(t!==said){said=t;$('say').textContent=t}};
 async function load(n){const r=await fetch(n+'.k7.txt');if(!r.ok)throw Error(n+' is missing');const bin=Uint8Array.from(atob((await r.text()).trim()),c=>c.charCodeAt(0));
@@ -56,7 +56,7 @@ function draw(){
   const yaw=Math.round(((smooth.h/10+90)%360)*1000),f=M._w_frame()>>2,F=M.HEAP32,side=smooth.lee>0?'port':'star',mk=MARK[R(12)],d=[[H.bay,0,0,0,0,0],[H.westgate,-1750000,0,-3614000,-4000,0],[H.mark,mk[0]*1000,(120*Math.sin(clock*1.1))|0,-mk[1]*1000,0,0],[H[side+R(10)],X,0,Z,yaw,R(11)?2:1],[H.standing,X,0,Z,yaw,1]].map(x=>[...x,0,0]);
   // The ship is drawn between ticks, so her company is offset by the same amount.
   const c=Math.min(9,Math.max(0,Math.round(acc*10))),ox=X-R(0),oz=Z+R(1);
-  for(let k=0;k<4;k++){const w=j=>M._g_wild(k,j,c);if(w(2)>-1500)d.splice(d.length-1,0,[k<3?H.dolphin:H.albatross,w(0)+ox,w(2),-w(1)+oz,Math.round((w(3)/10+90)%360*1000),0,-w(4),w(5)])}
+  let np=0;for(let k=0;k<4;k++){const w=j=>M._g_wild(k,j,c);if(w(2)>-1500){const p=M._g_pose(k,c)>>2;F.copyWithin(f+27+576+1+211*np++,p,p+211);d.splice(d.length-1,0,[k<3?H.dolphin:H.albatross,w(0)+ox,w(2),-w(1)+oz,Math.round((w(3)/10+90)%360*1000),np<<16,-w(4),w(5)])}}F[f+27+576]=np;
   F[f+1]=(clock*1000)|0;for(let i=0;i<24;i++)F[f+2+i]=v[i]|0;F[f+26]=d.length;d.forEach((x,i)=>x.forEach((y,k)=>F[f+27+8*i+k]=y));return M._w_submit()}
 function read(){return{e:R(0)/1000,n:R(1)/1000,h:R(2),v:R(3),heel:R(8),lee:R(9)}}
 function step(){M._g_tick();const s=R(17);if(s%20==0){track.push([R(0)/1000,R(1)/1000]);if(track.length>1500)track.shift()}}
@@ -84,7 +84,7 @@ function chart(){const g=$('chart').getContext('2d'),K=.082,x=e=>58+(e+900)*K,y=
 function end(t,p){play=false;const c=$('card');c.querySelector('h1').textContent=t;c.querySelector('p').textContent=p;$('go').textContent='Sail again';c.hidden=false;say('')}
 function start(){M._g_start();track=[];smooth=read();play=true;$('card').hidden=true;cv.focus()}
 let ft=[],busy=0;
-function frame(t){requestAnimationFrame(frame);if(!ready||film)return;const dt=Math.min(.1,(t-last)/1000);last=t;advance(dt);const e=draw();if(e&&e!=-5)say('Renderer stopped ('+e+')');if(busy++%6==0)hud();
+function frame(t){requestAnimationFrame(frame);if(!ready||film||M.GL.currentContext.GLctx.isContextLost())return;const dt=Math.min(.1,(t-last)/1000);last=t;advance(dt);const e=draw();if(e&&e!=-5)say('Renderer stopped ('+e+')');if(busy++%6==0)hud();
   ft.push(dt);if(ft.length>=60){const m=ft.reduce((a,b)=>a+b)/60;ft=[];if(m>.034&&scale>.5&&tier)scale*=.82}}
 function advance(dt){clock+=dt;if(play){for(const k in held){held[k]+=dt;if(held[k]>.12){held[k]=0;act(k)}}acc+=dt*rate*10;while(acc>=1){step();acc--}}
   const r=read(),k=1-Math.exp(-dt*(4+rate)),g=k;smooth.e+=(r.e-smooth.e)*Math.min(1,k*1.6);smooth.n+=(r.n-smooth.n)*Math.min(1,k*1.6);smooth.h=(smooth.h+sg(r.h-smooth.h)*k+3600)%3600;smooth.v+=(r.v-smooth.v)*g;smooth.heel+=(r.heel-smooth.heel)*g*.5;smooth.lee=r.lee}
@@ -97,7 +97,7 @@ addEventListener('keydown',e=>{if(e.target.tagName=='BUTTON'&&(e.key==' '||e.key
 addEventListener('keyup',e=>{const k=KEY[e.key]||KEY[e.key.toLowerCase()];if(k)delete held[k]});addEventListener('blur',()=>held={});
 let drag=null;cv.addEventListener('pointerdown',e=>{drag=[e.clientX,e.clientY];cv.setPointerCapture(e.pointerId)});cv.addEventListener('pointermove',e=>{if(!drag)return;cam=0;orbit.a-=(e.clientX-drag[0])*.005;orbit.e=Math.min(1.1,Math.max(-.02,orbit.e+(e.clientY-drag[1])*.004));drag=[e.clientX,e.clientY]});cv.addEventListener('pointerup',()=>drag=null);cv.addEventListener('pointercancel',()=>drag=null);
 cv.addEventListener('wheel',e=>{e.preventDefault();orbit.r=Math.min(140,Math.max(14,orbit.r*Math.exp(e.deltaY*.001)))},{passive:false});
-function open(){const gl=M.GL.currentContext.GLctx;if(!gl.getExtension('EXT_color_buffer_float'))throw Error('no floating-point targets');const e=M._w_open(tier);if(e)throw Error(M.UTF8ToString(M._w_error()));W=0}
+function open(){const gl=M.GL.currentContext.GLctx;if(!gl.getExtension('EXT_color_buffer_float')&&!gl.getExtension('EXT_color_buffer_half_float'))throw Error('no floating-point targets');const e=M._w_open(tier);if(e)throw Error(M.UTF8ToString(M._w_error()));W=0}
 cv.addEventListener('webglcontextlost',e=>{e.preventDefault();ready=false;M._w_lost();say('The graphics device was lost. Restoring…')});
 cv.addEventListener('webglcontextrestored',()=>{try{open();PACK.forEach(upload);ready=true;say('')}catch(e){say('Could not restore: '+e.message)}});
 // Deterministic stepping, for filming and tests.

@@ -1,0 +1,68 @@
+// Keel library: people/measured. A body from its measurements, as a dressmaker and a doctor would take them.
+//
+//   match(sized(Sex.Female,measures(168,62,97,90),7)){ case Fits(build) {...} case Unusual(build,why) {...} case Impossible(why) {...} }    // cm, kg, hips, bust
+//
+// A Build says how much flesh, muscle and frame there is; a tape says how far it is round. So this works backwards: it makes a
+// body, stands it on a scale, puts a tape round it, and alters it until the numbers are the ones asked for.
+// Nobody is made who could not be. Each measure must lie within what grown men and women are, and they must go together. Children are not made here at all.
+// Fits: an ordinary body. Unusual: there are such people, but few, and a program that means to draw one has to say so. Impossible:
+// no body is given, so there is nothing to draw.
+export enum Sized { Fits(Build build), Unusual(Build build,string why), Impossible(string why) }
+// Tenths of a centimetre and of a kilogram. bust: a man's chest. under: just below it. Zero for waist or under: whatever comes.
+export struct Measures { int height;int weight;int bust;int under;int waist;int hips; }
+export Measures measures(int cm,int kg,int hips,int bust){return new Measures{height:cm*10,weight:kg*10,bust:bust*10,under:0,waist:0,hips:hips*10};}
+// The length of a tape drawn tight round a slice of the body: it goes straight across a hollow.
+int tape_length(List<P3> p){
+    int n=p.len();int first=0;for(int i=1;i<n;i+=1){if(p[i].x<p[first].x){first=i;}}int at_=first;int sum=0;
+    for(int turn_=0;turn_<n;turn_+=1){int best=(at_+1)%n;for(int i=0;i<n;i+=1){int c=(p[best].x-p[at_].x)*(p[i].z-p[at_].z)-(p[best].z-p[at_].z)*(p[i].x-p[at_].x);if(c<0){best=i;}}
+        int dx=p[best].x-p[at_].x;int dz=p[best].z-p[at_].z;sum+=m_isqrt(dx*dx+dz*dz);at_=best;if(at_==first){break;}}return sum;
+}
+int area_of(List<P3> p){int s=0;int n=p.len();for(int i=0;i<n;i+=1){P3 a=p[i];P3 b=p[(i+1)%n];s+=a.x*b.z-b.x*a.z;}return m_abs(s)/2;}
+int ring_area(List<P3> p){P3 o=p3(0,0,0);int n=p.len();for(int i=0;i<n;i+=1){o=p_add(o,p[i].x,p[i].y,p[i].z);}o=p3(o.x/n,o.y/n,o.z/n);int s=0;for(int i=0;i<n;i+=1){s+=m_len(p_scaled(p_sub(p[i],o),p_sub(p[(i+1)%n],o)));}return s/2;}
+P3 p_scaled(P3 a,P3 b){return p3(a.y*b.z-a.z*b.y,a.z*b.x-a.x*b.z,a.x*b.y-a.y*b.x);}
+const int TO_THE_MM=40;
+List<P3> slice(Coat c,int y){List<P3> p=new List<P3>();for(int i=0;i<TO_THE_MM;i+=1){p.push(coat_at(c,y,i*4096/TO_THE_MM,0).p);}return p;}
+// What a tape and a scale say of a body: tenths of a centimetre, tenths of a kilogram.
+export Measures measured_of(Build b){
+    Skin k=skin_of(b);Coat c=new Coat{b:k,trunk:flesh(b,TRUNK),limbs:flesh(b,LIMBS),thick:0,fold:0,seed:0};int bust=0;int under=0;int waist=1000000;int hips=0;int litres=0;   // cubic centimetres
+    for(int y=8900;y<=9800;y+=180){hips=m_max(hips,tape_length(slice(c,y)));}for(int y=10500;y<=11500;y+=200){waist=m_min(waist,tape_length(slice(c,y)));}for(int y=12600;y<=13150;y+=110){bust=m_max(bust,tape_length(slice(c,y)));}
+    // The ribs under the bust are measured without it, or a full one would be measured too.
+    Build flat=same_build(b);flat.bust=0;Coat f=new Coat{b:skin_of(flat),trunk:flesh(flat,TRUNK),limbs:c.limbs,thick:0,fold:0,seed:0};under=tape_length(slice(f,12150));
+    for(int y=8950;y<14700;y+=250){int a=area_of(snug_round(k,y));litres+=a/1000*250/1000;}for(int y=14700;y<15800;y+=250){litres+=area_of(snug_round(k,y))/1000*250/1000;}litres=litres*b.spine()/1000;
+    for(int part=ON_ARM_L;part<=ON_SHIN_L;part+=1){int from=0;int long_=2700;int scale=b.arms();if(part==ON_ARM_L){from=190;}if(part==ON_FOREARM_L){long_=2620;}if(part==ON_THIGH_L){from=70;long_=4200;scale=b.legs();}if(part==ON_SHIN_L){long_=4200;scale=b.legs();}
+        for(int u=from+50;u<1000;u+=100){List<P3> p=new List<P3>();for(int i=0;i<24;i+=1){p.push(k.at(part,u,i*4096/24,0).p);}litres+=2*(ring_area(p)/1000*(long_/10)/1000)*scale/1000;}}
+    int head=4600+(b.frame-100)*30;int ends=(b.hand_long()*2+b.boot_long()*3)*24/10*b.frame/100/10;                       // the head; hands and feet
+    return new Measures{height:b.tall-48,weight:(litres*101/100+head+ends)/100,bust:bust/10,under:under/10,waist:waist/10,hips:hips/10};
+}
+List<P3> snug_round(Skin k,int y){List<P3> p=new List<P3>();for(int i=0;i<TO_THE_MM;i+=1){p.push(k.at(ON_TRUNK,y,i*4096/TO_THE_MM,0).p);}return p;}
+// Body mass index, times ten.
+int index_of(Measures m){return m.weight*1000/m.height*1000/m.height;}
+// What no grown person is.
+string beyond_us(Measures m){
+    if(m.height<1000||m.height>2500){return "nobody grown is that height";}int i=index_of(m);if(i<120){return "nobody lives at that weight and height";}if(i>1000){return "too heavy for that height for Keel to draw";}
+    if(m.hips<550||m.hips>2200){return "nobody grown has hips of that size";}if(m.bust<550||m.bust>2200){return "nobody grown has a chest of that size";}return "";
+}
+// What few grown people are: outside what about ninety-nine in a hundred would measure.
+const int FULLEST=240;                           // how much further round the bust may be than the ribs under it, mm
+string rare(bool woman,Measures m){
+    int low=1520;int high=1960;if(woman){low=1430;high=1810;}if(m.height<low){return "shorter than nearly everybody";}if(m.height>high){return "taller than nearly everybody";}
+    int i=index_of(m);if(i<165){return "underweight for that height";}if(i>450){return "heavier for that height than nearly everybody";}if(woman&&m.bust-m.under>FULLEST){return "a bust much fuller than usual for that frame";}return "";
+}
+int misses_by(Measures m,Measures want){return m_abs(want.weight-m.weight)*2+m_abs(want.hips-m.hips)+m_abs(want.bust-m.bust);}
+export Sized sized(Sex sex,Measures want,int who){
+    bool woman=false;match(sex){case Female {woman=true;}case Male {}}string no=beyond_us(want);if(no!=""){return Sized.Impossible(no);}
+    Luck l=luck(who*101+7);Build b=any_build(l,woman,30);b.tall=want.height+48;b.fat=100;b.muscle=100;b.hips=100;b.belly=0;b.thigh=100;b.frame=m_clamp(100+(want.height-1755)/60,86,112);if(woman){b.bust=200;b.frame=m_clamp(90+(want.height-1628)/60,78,100);b.muscle=92;}
+    Measures m=measured_of(b);Build best=same_build(b);Measures of_best=m;int build=100;                                    // build: shoulders, chest and thighs, when the rest will not do it
+    for(int k=0;k<40;k+=1){
+        int heavy=want.weight-m.weight;int wide=want.hips-m.hips;int full=want.bust-m.bust;int step_=10;if(k>12){step_=16;}if(k>24){step_=26;}
+        b.fat=m_clamp(b.fat+part_of(heavy,step_),62,260);b.belly=m_max((b.fat-104)*14,0);if(woman){b.belly=b.belly/2;}b.thigh=m_clamp(100+(b.fat-100)/3+(build-100)/2,70,150);b.hips=m_clamp(b.hips+part_of(wide,step_*3/2),72,156);
+        if(woman){b.bust=m_clamp(b.bust+full*6/step_,0,1300);}
+        // Too much flesh and not enough muscle, or the other way about: what cannot be had of one is made up with the other.
+        bool spent=b.bust<5||b.bust>1290;if(!woman||spent){b.broad=m_clamp(b.broad+part_of(full,step_*2),78,136);if(b.broad==78||b.broad==136){b.muscle=m_clamp(b.muscle+part_of(full,step_*2),70,160);}}
+        if(b.fat==62&&heavy<0){b.muscle=m_clamp(b.muscle-2,70,160);build=m_max(build-3,60);}
+        m=measured_of(b);if(misses_by(m,want)<misses_by(of_best,want)){best=same_build(b);of_best=m;}if(misses_by(m,want)<=16){break;}}
+    if(m_abs(want.weight-of_best.weight)>15||m_abs(want.hips-of_best.hips)>20||m_abs(want.bust-of_best.bust)>20){return Sized.Impossible($"those measurements do not go together in one body: the nearest is {of_best.weight/10} kg, hips {of_best.hips/10} cm, bust or chest {of_best.bust/10} cm");}
+    string few=rare(woman,of_best);if(few!=""){return Sized.Unusual(best,few);}return Sized.Fits(best);
+}
+int part_of(int much,int step_){int a=much/step_;if(a==0&&m_abs(much)>4){if(much>0){return 1;}return -1;}return a;}
+Build same_build(Build b){return build_(b.tall,b.leg,b.arm,b.broad,b.hips,b.fat,b.muscle,b.bust,b.belly,b.uneven,b.thigh,b.calf,b.bow,b.frame,b.neck,b.age.years());}

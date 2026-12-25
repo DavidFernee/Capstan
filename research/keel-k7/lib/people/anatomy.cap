@@ -1,0 +1,215 @@
+// Keel library: people/anatomy. A body under the clothes: bones, the muscles that lie along them, and one smooth
+// surface over all. Clothes are then draped on that surface, so a shoulder runs into a sleeve and a thigh into a hip
+// with no edge between them. Tenths of a millimetre; facing -X, left hand on +Z, in the rest pose of people/figure.
+//
+// A muscle is a rounded bar from one end to the other, thicker or thinner along the way, or an egg if its ends meet.
+export struct Muscle { P3 a;P3 b;int ra;int rb;int flat;int low;int high;int name;int swell;int soft;int left;int right; }   // flat: depth (X) as a percentage of breadth; low, high, and right, left: where it can matter; swell: mm it rises when it works
+// soft: how gently it runs into its neighbours. Flesh is soft all over; a bone or a tendon close under the skin is not. Below
+// nothing, it is a hollow: what it covers is taken away, as down the spine or behind a knee.
+// The muscles that are seen to work, left then right. people/skin says how hard each one pulls in a stance.
+export struct Body { List<Muscle> parts;int melt; }                            // melt: how softly neighbours run together
+void add_muscle(Body b,int ax,int ay,int az,int bx,int by_,int bz,int ra,int rb,int flat){
+    int r=m_max(ra,rb)+b.melt+260;b.parts.push(new Muscle{a:p3(ax,ay,az),b:p3(bx,by_,bz),ra:ra,rb:rb,flat:flat,low:m_min(ay,by_)-r,high:m_max(ay,by_)+r,name:0,swell:0,soft:b.melt,left:m_max(az,bz)+r,right:m_min(az,bz)-r});
+}
+void firm(Body b,int soft){b.parts[b.parts.len()-1].soft=soft;}                       // the muscle just laid, less soft than the rest
+// A ridge or a hollow that follows the skin already there, from one place to another: a collarbone, a tendon, the furrow of
+// the spine. Places are a height and a bearing from (cx, height, cz), in 4096ths: 0 to the left, 1024 behind, 3072 in front.
+// proud: how far it stands out; below nothing, how deep it goes in.
+// Laid on both sides at once, unless it runs down the middle.
+void along_skin(Body b,int cx,int y0,int k0,int y1,int k1,int r,int proud,int soft){
+    List<P3> p=new List<P3>();for(int i=0;i<=3;i+=1){int y=y0+(y1-y0)*i/3;int k=k0+(k1-k0)*i/3;int e=skin_along(b,cx,y,0,m_sin(k),0,m_cos(k),2600);if(proud>0){e+=proud-r;}else{e+=proud+r;}p.push(p3(cx+e*m_sin(k)/16384,y,e*m_cos(k)/16384));}
+    int sides=2;if(k0%2048==1024&&k1%2048==1024){sides=1;}
+    for(int d=0;d<sides;d+=1){for(int i=0;i<3;i+=1){add_muscle(b,p[i].x,p[i].y,p[i].z*(1-d*2),p[i+1].x,p[i+1].y,p[i+1].z*(1-d*2),r,r,100);if(proud>0){firm(b,soft);}else{firm(b,-soft);}}}
+}
+void works(Body b,int name,int swell){Muscle m=b.parts[b.parts.len()-1];m.name=name;m.swell=swell;}   // the muscle just laid
+// What lies under a place on the skin: which muscle, and how far it can lift the skin there. Fullest in the middle of
+// its belly, nothing at the tendons.
+export int muscle_under(Body b,int x,int y,int z,int loose){
+    int best=0;int most=0;for(int i=0;i<b.parts.len();i+=1){Muscle m=b.parts[i];if(m.name==0||y<m.low||y>m.high){continue;}
+        P3 a=m.a;int ux=m.b.x-a.x;int uy=m.b.y-a.y;int uz=m.b.z-a.z;int px=x-a.x;int py=y-a.y;int pz=z-a.z;int ll=m_max(ux*ux+uy*uy+uz*uz,1);int at_=(px*ux+py*uy+pz*uz)*1024/ll;int t=m_clamp(at_,0,1024);
+        int qx=(px-ux*t/1024)*100/m.flat;int qy=py-uy*t/1024;int qz=pz-uz*t/1024;int e=m_max(m_isqrt(qx*qx+qy*qy+qz*qz)-(m.ra+(m.rb-m.ra)*t/1024)-loose,0);
+        int along_=m_max(1024-m_abs(at_-512)*1024/1000,0);int near=m_max(1024-e*1024/230,0);int k=m.swell*along_/1024*near/1024;if(k>most){most=k;best=m.name;}}
+    return over_muscle(best,(most+512)/1024);
+}
+// The shoulder belongs to both, so that a shirt and its sleeve lie on one surface there and no seam or step shows: from the
+// neck to its point, the cap over the joint in its three parts, and the fullness before and behind.
+void shoulder(Body b,int s,int v,int q){
+    int side_=0;if(s<0){side_=1;}int w=(q+100)/2;
+    // The muscle that hangs the shoulder from the neck: it leaves the neck low, and runs out nearly level, so that there is a
+    // hollow between the two and not a cone. Its upper part stands as two cords either side of the nape.
+    int slope=286;add_muscle(b,260,14640,s*310,80,14330,s*1180*q/100,slope*v/100,300*v/100,100);firm(b,420);add_muscle(b,300,15700,s*180,300,14700,s*330,130*v/100,240*v/100,100);firm(b,300);add_muscle(b,70,14370,s*1180*q/100,30,14010,s*1700*w/100,330*v/100,370*v/100,100);
+    add_muscle(b,30,13880,s*1740*w/100,10,13150,s*2105*w/100,405*v/100,410*v/100,100);works(b,SHOULDER+side_,5120*v/100);
+    add_muscle(b,-150,13900,s*1640*w/100,-110,13150,s*2010*w/100,310*v/100,290*v/100,100);firm(b,300);works(b,SHOULDER+side_,3072*v/100);add_muscle(b,240,13900,s*1640*w/100,150,13200,s*2030*w/100,300*v/100,280*v/100,100);firm(b,300);works(b,SHOULDER+side_,3072*v/100);
+}
+// The trunk and the limbs are measured apart, so that a shirt never takes an arm for part of the chest.
+export const int TRUNK=0;export const int LIMBS=1;
+export Body flesh(Build f,int which){
+    // With years the skin and what is under it lie looser, and the bones show less sharply; so they do under more flesh.
+    int years=m_clamp(f.age.years()-30,0,50);Body b=new Body{parts:new List<Muscle>(),melt:420+years*3};int show=m_clamp(100-(f.fat-100)*2-years/2,15,130);int cut_=m_clamp(show+(f.muscle-100)*2,10,170);
+    int n=f.frame;int w=f.trunk()*(100+n)/200;int l=f.limb();int v=f.sinew();int h=f.hips;int q=f.broad;int t=f.thigh;int low_t=100+(t-100)*4/10;int k=f.calf;int g=f.waist();
+    int an=n*19/10-90;int al=l*an/100;int av=v*an/100;int fl=(al+an)/2;int fv=(av+an)/2;int sv=(v+l)/2*(100+n)/200;                               // the arms follow the frame, the legs hardly at all
+    if(which==LIMBS){for(int s=-1;s<=1;s+=2){int side_=0;if(s<0){side_=1;}
+        shoulder(b,s,sv,q);
+        add_muscle(b,0,13900,s*1880,10,11750,s*2830,385*al/100,335*al/100,104);            // the arm bone and what is on it
+        add_muscle(b,-140,13050,s*2230,-90,12150,s*2620,305*av/100,258*av/100,100);firm(b,320);works(b,BICEPS+side_,10240*av/100);  // biceps
+        add_muscle(b,170,13250,s*2160,120,12250,s*2620,322*av/100,238*av/100,100);firm(b,320);works(b,TRICEPS+side_,7168*av/100);  // triceps
+        if(f.age.years()>45){add_muscle(b,130,12900,s*2160,90,12100,s*2520,(300+(f.age.years()-45)*2)*al/100,240*al/100,100);}   // what hangs under the arm in later years
+        // The elbow: its point behind, and a knob either side. Flesh covers the inner one first.
+        add_muscle(b,170,11780,s*2840,170,11500,s*2925,125*n/100,110*n/100,100);firm(b,170);add_muscle(b,40,11720,s*2630,60,11640,s*2660,130*n/100,120*n/100,100);firm(b,200);
+        // The forearm: the muscle that turns it stands on the thumb side, those that close the hand lie within.
+        add_muscle(b,-150,11820,s*2990,-100,10750,s*3215,222*fv/100,168*fl/100,100);firm(b,360);
+        add_muscle(b,-20,11380,s*2990,0,10350,s*3310,318*fv/100,222*fl/100,104);works(b,FOREARM+side_,6144*av/100);
+        add_muscle(b,10,11600,s*2930,0,10650,s*3225,300*fl/100,268*fl/100,104);add_muscle(b,0,10650,s*3225,0,9900,s*3470,272*al/100,247*n/100,124);add_muscle(b,0,9900,s*3470,-5,9250,s*3680,244*n/100,234*n/100,132);                    // and drawn in to the wrist, which is flat: 176 mm round in a man
+        add_muscle(b,205,9620,s*3600,200,9520,s*3630,98*n/100,88*n/100,100);firm(b,150);                    // the knob of the ulna
+        // The thigh, tapering to the knee; its front, its back, what fills it within, and the two swellings above the kneecap.
+        add_muscle(b,30,9150,s*830,-10,5400,s*1030,745*l/100*t/100,430*l/100*low_t/100,110);
+        add_muscle(b,-280,8300,s*900,-240,6200,s*1030,540*v/100,400*v/100,100);works(b,THIGH+side_,8192*v/100);
+        add_muscle(b,270,8500,s*880,250,6300,s*1010,540*v/100,380*v/100,100);works(b,HAMSTRING+side_,8192*v/100);
+        add_muscle(b,60,8700,s*620,30,7100,s*880,430*l/100*t/100,340*l/100*low_t/100,100);
+        add_muscle(b,-190,6150,s*850,-220,5620,s*845,230*v/100,190*v/100,100);firm(b,260);add_muscle(b,-120,7300,s*1230,-160,5950,s*1230,250*v/100,190*v/100,100);firm(b,300);
+        // The seat: fullest a little below the middle, and gathered under into a fold at the top of the leg.
+        add_muscle(b,600,9500,s*640,560,8980,s*680,795*l/100*t/100,765*l/100*t/100,100);firm(b,300);if(t>100){add_muscle(b,130,9000,s*(990+(t-100)*4),60,7700,s*(1010+(t-100)*2),600*l/100*t/100,530*l/100*t/100,100);}
+        // The knee: the ends of the bones, the kneecap and the cord below it, two tendons behind with a hollow between them.
+        add_muscle(b,20,5330,s*1040,40,4850,s*1055,430*(100+n)/200,410*(100+n)/200*l/100,108);
+        add_muscle(b,-345,5230,s*1045,-345,5070,s*1048,220*n/100,205*n/100,100);firm(b,130);add_muscle(b,-310,4900,s*1050,-270,4560,s*1055,125*n/100,140*n/100,100);firm(b,170);
+        add_muscle(b,380,6000,s*860,290,4850,s*850,150,110,100);firm(b,240);add_muscle(b,370,6000,s*1190,270,4850,s*1240,140,110,100);firm(b,240);
+        // The shin, sharp in front; the calf's two heads, the inner the lower and the fuller; and what lies under them.
+        add_muscle(b,30,4700,s*1060,80,1100,s*1100,458*l/100*k/100,265*(100+n)/200,104);add_muscle(b,-230,4500,s*1035,-90,1500,s*1085,170,150,100);firm(b,240);
+        add_muscle(b,310,4250,s*930,240,3000,s*980,395*v/100*k/100,300*v/100*k/100,100);firm(b,330);works(b,CALF+side_,9216*v/100);
+        add_muscle(b,290,4320,s*1225,210,3350,s*1210,330*v/100*k/100,255*v/100*k/100,100);firm(b,330);works(b,CALF+side_,7168*v/100);
+        add_muscle(b,190,3300,s*1085,160,1900,s*1095,330*v/100*k/100,210*v/100,100);
+        // The cord to the heel, and the ankle bones: the inner higher and further forward.
+        add_muscle(b,300,2000,s*1098,390,800,s*1105,100*n/100,105*n/100,100);firm(b,170);add_muscle(b,70,1100,s*1100,90,700,s*1105,255*n/100,270*n/100,125);
+        add_muscle(b,20,1010,s*830,40,950,s*835,125*n/100,120*n/100,100);firm(b,140);add_muscle(b,110,920,s*1375,130,850,s*1375,115*n/100,115*n/100,100);firm(b,140);
+        // Hollow of the knee.
+        add_muscle(b,670*l/100+30,5650,s*1040,640*l/100+40,5000,s*1050,190,190,100);firm(b,-300);
+    }return b;}
+    // The rib cage as a barrel, narrower at the top, and rounder in some than in others.
+    int deep=90;if(f.bust>0){deep=84;}
+    add_muscle(b,70,13250,0,30,11900,0,1230*q/100,1150*w/100,deep-10+f.own(5)*20/1023);
+    for(int s=-1;s<=1;s+=2){
+        add_muscle(b,50,13250,s*450*q/100,50,12250,s*375*(g+100)/200,745*w/100,760*w/100*(g+100)/200,118);            // the sides of the chest
+        add_muscle(b,0,11600,s*350*g/100,30,10700,s*430*g/100,890*w/100*g/100,900*w/100*g/100,103);add_muscle(b,20,10500,s*480*(g+h)/200,70,9900,s*590*h/100,900*w/100*(g+h)/200,930*w/100*low_t/100,102);           // flanks and loins
+        add_muscle(b,100,9900,s*580*h/100,120,9250,s*640*h/100,930*w/100*low_t/100,880*w/100*low_t/100,108);      // the bowl of the pelvis
+        add_muscle(b,600,9500,s*620*h/100,560,8980,s*650*h/100,815*l/100*t/100,765*l/100*t/100,100);     // the seat
+        // The hip runs out into the thigh.
+        add_muscle(b,60,9850,s*890*h/100,30,8900,s*850,610*l/100*t/100,725*l/100*t/100,104);
+        // The breast muscle in two sheets running out to the arm, which make the fold before the armpit.
+        add_muscle(b,-600,13450,s*400,-300,13880,s*1240*q/100,440*v/100,360*v/100,100);works(b,BREATH,6144*v/100);
+        add_muscle(b,-660,12850,s*560,-250,13500,s*1400*q/100,440*v/100,260*v/100,100);works(b,BREATH,6144*v/100);
+        // From the collarbone the chest slopes down into it: no step under the bone.
+        add_muscle(b,-130,14180,s*380,-330,13850,s*440,240*v/100,370*v/100,100);add_muscle(b,-130,14180,s*880*q/100,-250,13850,s*960*q/100,230*v/100,330*v/100,100);
+        if(f.bust>0){breast(b,f,s,years);}
+        // The back is broad and nearly flat. The muscle that hangs the shoulders is a sheet, not a lump: it comes down from the nape and out to the
+        // points of the shoulders in one even slope, over the shoulder blades, which lie flat under it and only show at their edges. Below them is
+        // the broad muscle that makes the fold behind the armpit; and either side of the spine a column, set close, with a shallow furrow between.
+        add_muscle(b,430,14650,s*120,400,14050,s*230,225*v/100,280*v/100,100);add_muscle(b,400,14050,s*230,640,13450,s*280,280*v/100,360*v/100,100);add_muscle(b,330,14120,s*420,290,13980,s*1240*q/100,240*v/100,300*v/100,100);
+        add_muscle(b,600,13600,s*720*q/100,655,12800,s*640*q/100,320*v/100,310*v/100,100);add_muscle(b,480,13650,s*960*q/100,600,12900,s*760*q/100,290*v/100,260*v/100,100);firm(b,300);
+        add_muscle(b,540,12650,s*790*w/100,330,13450,s*1430*q/100,380*v/100,270*v/100,100);
+        add_muscle(b,680,13300,s*200,610,10600,s*270,380*v/100,420*v/100,100);
+        shoulder(b,s,sv,q);
+    }
+    if(f.belly>0){add_muscle(b,-420-f.belly*8/10,11050,0,-380-f.belly*9/10,10500,0,820+f.belly*4/10,800+f.belly*4/10,100);}
+    // The neck: a column, with the muscle that turns the head running down each side of it to the notch between the collarbones.
+    // It is narrower from in front than from the side: about 98 mm by 128 in a lean man. The
+    // surveys behind tests/test_anatomy.py weigh heavier than a crew or a dance floor, so these keep to the slim side of them.
+    int r=f.throat()*76/100-20;int oval=140;add_muscle(b,230,14650,0,60,15250,0,r+10,r,oval);firm(b,240);add_muscle(b,60,15250,0,160,16350,0,r,r+20,oval);firm(b,160);
+    // From behind the ear down to the notch between the collarbones: the cord that stands out when the head is turned. Between
+    // the two, the windpipe, and on it the knot of the larynx, sharp in most men and hardly seen in women.
+    along_skin(b,60,15800,4230,14800,3420,150,5*cut_/100+2,300);
+    int knot=5;if(f.bust==0){knot=8+f.own(6)*11/1023;}along_skin(b,40,15290,3072,15130,3072,95,knot,160);
+    along_skin(b,60,14330,3260,14430,3560,130,14*show/100+3,260);along_skin(b,60,14430,3560,14380,3860,125,14*show/100+3,260);   // the collarbone, an S from above
+    // The furrow of the spine, and in the lean the line down the middle of the belly and the notch of the throat.
+    along_skin(b,60,13800,1024,10300,1024,170,-(9+cut_*16/100),330);
+    if(f.belly<200&&f.bust==0){along_skin(b,0,12500,3072,10800,3072,140,-(2+cut_*5/100),260);}along_skin(b,60,14470,3072,14370,3072,130,-(1+show*2/100),300);
+    return b;
+}
+// EVERY WOMAN WEARS A BRA, or a bikini, under what she has on: David. So a breast is held: its fullest part stands level with the middle of the upper arm at
+// any size and any age, round below as well as above, a little nearer its neighbour than it would hang; and no two are quite alike. The rule that all clothes
+// hang over one is #1225's too, where it is made to the measurements.
+int bust_high(Build f){return 12860+f.own(2)*90/1023-45-f.bust/14;}                 // how high its fullest part is held
+int bust_out(Build f){return -540-f.bust*74/100;}                                 // and how far forward its middle is
+void breast(Body b,Build f,int s,int years){
+    int c=f.bust;int wide=f.own(1)*110/1023-55;int round_=f.own(3);int one=(f.own(4)-512)*s/60;int low=bust_high(f);int out_=bust_out(f);int r=446+c*41/100+one-years/2;
+    add_muscle(b,-560-c/8,13480,s*(590+wide/2),out_+c*20/100,low+210,s*(690+wide),250+c/10,r*(74+round_*10/1023)/100,100);firm(b,360);
+    add_muscle(b,out_+c*8/100,low+70,s*(700+wide),out_,low,s*(705+wide),r*92/100,r*(90+round_*6/1023)/100,100);firm(b,300);
+    // The side of the band, smooth under the arm.
+    add_muscle(b,-420,12420,s*820,60,12420,s*1090,300,250,100);firm(b,420);
+}
+// The body as a shirt finds it. Cloth does not go into a hollow: it hangs from what stands furthest out. So between the breasts it goes straight across from the
+// fullest part of one to the fullest part of the other, in one shallow curve and never round each; and below them it falls towards the hem instead of following
+// the skin back in.
+export Body hung(Build f){
+    Body b=flesh(f,TRUNK);if(f.bust==0){return b;}int c=f.bust;int low=bust_high(f);int out_=bust_out(f);int r=(446+c*41/100)*91/100;
+    add_muscle(b,out_+c*2/100,low+20,-700,out_+c*2/100,low+20,700,r,r,100);add_muscle(b,out_+c*14/100,low+520,-540,out_+c*14/100,low+520,540,r*86/100,r*86/100,100);add_muscle(b,-470-c/6,13620,-520,-470-c/6,13620,520,330,330,100);
+    add_muscle(b,out_*92/100,low-260,-560,out_*92/100,low-260,560,r*88/100,r*88/100,100);
+    for(int s=-1;s<=1;s+=2){add_muscle(b,out_*92/100,low-260,s*520,out_*50/100,10700,s*430,r*88/100,r*62/100,100);}return b;
+}
+// How far a point is outside the body, about; below nothing, inside.
+export int outside(Body b,int x,int y,int z){
+    int d=90000;for(int i=0;i<b.parts.len();i+=1){Muscle m=b.parts[i];if(y<m.low||y>m.high||z<m.right||z>m.left){continue;}
+        P3 a=m.a;int ux=m.b.x-a.x;int uy=m.b.y-a.y;int uz=m.b.z-a.z;int px=x-a.x;int py=y-a.y;int pz=z-a.z;int ll=m_max(ux*ux+uy*uy+uz*uz,1);int t=m_clamp((px*ux+py*uy+pz*uz)*1024/ll,0,1024);
+        int qx=(px-ux*t/1024)*100/m.flat;int qy=py-uy*t/1024;int qz=pz-uz*t/1024;int e=m_isqrt(qx*qx+qy*qy+qz*qz)-(m.ra+(m.rb-m.ra)*t/1024);
+        if(m.soft<0){int k=-m.soft;int h=m_max(k-m_abs(d+e),0);d=m_max(d,-e)+h*h/(k*4);continue;}
+        int h=m_max(m.soft-m_abs(d-e),0);d=m_min(d,e)-h*h/(m.soft*4);}
+    return d;
+}
+// From a place inside, how far to the surface along a level direction (cx, cz in 16384ths), looking no further than reach.
+export int to_skin(Body b,int x,int y,int z,int cx,int cz,int reach){return skin_along(b,x,y,z,cx,0,cz,reach);}
+export int skin_along(Body b,int x,int y,int z,int cx,int cy,int cz,int reach){
+    int lo=0;int hi=reach;if(outside(b,x+cx*reach/16384,y+cy*reach/16384,z+cz*reach/16384)<=0){return reach;}
+    for(int i=0;i<9;i+=1){int m=(lo+hi)/2;if(outside(b,x+cx*m/16384,y+cy*m/16384,z+cz*m/16384)<=0){lo=m;}else{hi=m;}}return (lo+hi)/2;
+}
+// A garment or bare skin over part of the body. Its hems, nine numbers each in millimetres: a place inside (x y z), how far
+// to look for the surface, the same towards the middle of the body, how loose, the bones, their weight, and how far the
+// ring is turned from level (1024: upright, as where a sleeve is set into a shoulder).
+export void hem(List<int> r,int x,int y,int z,int reach,int inward,int ease_,int bone,int weight){hem_turned(r,x,y,z,reach,inward,ease_,bone,weight,0);}
+export void hem_turned(List<int> r,int x,int y,int z,int reach,int inward,int ease_,int bone,int weight,int turned){r.push(x);r.push(y);r.push(z);r.push(reach);r.push(inward);r.push(ease_);r.push(bone);r.push(weight);r.push(turned);}
+export void drape(Soup s,Body b,int mat,int rgb,List<int> r,int m,int fine,int fold,int seed){
+    int n0=r.len()/9;List<int> q=new List<int>();
+    for(int i=0;i<n0-1;i+=1){int a=m_max(i-1,0)*9;int o=i*9;int c=o+9;int d=m_min(i+2,n0-1)*9;for(int k=0;k<fine;k+=1){int f=k*1024/fine;
+        for(int w=0;w<6;w+=1){q.push(through(r[a+w]*10,r[o+w]*10,r[c+w]*10,r[d+w]*10,f));}
+        if(r[o+6]==r[c+6]){q.push(r[o+6]);q.push(r[o+7]+(r[c+7]-r[o+7])*f/1024);}
+        else if(r[c+6]%256!=r[c+6]/256&&r[o+6]%256==r[c+6]%256){q.push(r[c+6]);q.push(r[c+7]*f/1024);}
+        else if(r[o+6]%256!=r[o+6]/256&&r[c+6]%256==r[o+6]/256){q.push(r[o+6]);q.push(r[o+7]+(1000-r[o+7])*f/1024);}
+        else{q.push(r[o+6]);q.push(r[o+7]);}
+        q.push(r[o+8]+(r[c+8]-r[o+8])*f/1024);
+    }}
+    for(int w=0;w<9;w+=1){int v=r[(n0-1)*9+w];if(w<6){v=v*10;}q.push(v);}
+    int n=q.len()/9;int g=group(s);List<P3> p=new List<P3>();List<int> under=new List<int>();
+    for(int i=0;i<n;i+=1){int o=i*9;int ts=m_sin(q[o+8]);int tc=m_cos(q[o+8]);if(q[o+2]<0){ts=-ts;}for(int k=0;k<m;k+=1){int a=k*4096/m;int c=m_cos(a);int d=m_sin(a);int more=0;
+        if(fold>0&&i>0&&i<n-1){int bend=m_max(1024-m_abs(q[o+7]-500)*2,0);if(q[o+6]%256==q[o+6]/256){bend=0;}int y=q[o+1];
+            // Cloth hangs from where it is held and gathers where a joint bends.
+            int one=m_sin(y*9/2+a*2+seed*977+m_sin(y*2+seed*311)/24);int two=m_sin(y*11-a*3+seed*541+m_sin(a*2+seed*77)/16);more=(one*(380+bend)/1400+two*(260+bend*8/10)/1900)*fold/16384-fold*bend/3000;}
+        int reach=q[o+3];int z=q[o+2];if((z>0&&c<0)||(z<0&&c>0)){reach=q[o+3]+(q[o+4]-q[o+3])*m_abs(c)/16384;}
+        int e=skin_along(b,q[o],q[o+1],z,d,c*ts/16384,c*tc/16384,m_max(reach,60))+q[o+5]+more;P3 at_=p3(q[o]+e*d/16384,q[o+1]+e*c/16384*ts/16384,z+e*c/16384*tc/16384);p.push(at_);under.push(muscle_under(b,at_.x,at_.y,at_.z,m_max(q[o+5],0)+90));}}
+    for(int i=0;i<n-1;i+=1){int u0=q[i*9+6];int v0=q[i*9+7]*65535/1000;int u1=q[i*9+15];int v1=q[i*9+16]*65535/1000;for(int k=0;k<m;k+=1){int j=(k+1)%m;
+        P3 a=p[i*m+k];P3 c=p[i*m+j];P3 d=p[(i+1)*m+j];P3 e=p[(i+1)*m+k];int ma=u0+under[i*m+k];int mc=u0+under[i*m+j];int md=u1+under[(i+1)*m+j];int me=u1+under[(i+1)*m+k];bound(s,g,mat,rgb,a,ma,v0,c,mc,v0,d,md,v1);bound(s,g,mat,rgb,a,ma,v0,d,md,v1,e,me,v1);}}
+    int z1=(n-1)*9;P3 lo=p3(q[0],q[1],q[2]);P3 hi=p3(q[z1],q[z1+1],q[z1+2]);
+    for(int k=0;k<m;k+=1){int j=(k+1)%m;bound(s,g,mat,rgb,p[j],q[6],q[7]*65535/1000,p[k],q[6],q[7]*65535/1000,lo,q[6],q[7]*65535/1000);bound(s,g,mat,rgb,p[(n-1)*m+k],q[z1+6],q[z1+7]*65535/1000,p[(n-1)*m+j],q[z1+6],q[z1+7]*65535/1000,hi,q[z1+6],q[z1+7]*65535/1000);}
+}
+// One finger as a single skin: three bones that curl towards the palm, fuller at the knuckles and round at the tip.
+// part: 1 a thumb, 2 a finger. It is marked on the skin, with how far along each point is, so that the hand can close (people/skin).
+export void digit(Soup s,int rgb,P3 a,P3 dir,P3 palm,int len,int r,int curl,int bone,int part){
+    P3 side=p_unit(p_cross(dir,palm));int g=group(s);int m=10;int n=13;int q=(bone&15)*257+part*4096;List<P3> p=new List<P3>();P3 at_=a;
+    for(int e=0;e<=n+1;e+=1){int i=m_max(e-1,0);int u=i*1024/n;   // the first ring is the root, inside the palm
+        // Bent mostly at the joints, a little between them.
+        int t=curl/6+(ease_in(u,300)+ease_in(u,660))*curl/2048*8/10+u*curl/1024/6;int c=m_cos(t);int d=m_sin(t);P3 f=p3((dir.x*c+palm.x*d)/16384,(dir.y*c+palm.y*d)/16384,(dir.z*c+palm.z*d)/16384);P3 out_=p_unit(p_cross(side,f));
+        if(e==0){at_=p_add(a,-dir.x*130/16384,-dir.y*130/16384,-dir.z*130/16384);}else if(e==1){at_=a;}else{at_=p_add(at_,f.x*(len/n)/16384,f.y*(len/n)/16384,f.z*(len/n)/16384);}
+        int rr=r*(1024-u*20/100)/1024;rr+=r*(bump_at(u,300,90)+bump_at(u,660,80))/1024*7/100;if(u>860){int k=(u-860)*1024/164;rr=rr*m_isqrt(m_max(1048576-k*k,9000))/1024;}
+        for(int k=0;k<m;k+=1){int b=k*4096/m;int x=m_cos(b)*rr/16384;int y=m_sin(b)*rr*92/100/16384;p.push(p_add(at_,(side.x*x+out_.x*y)/16384,(side.y*x+out_.y*y)/16384,(side.z*x+out_.z*y)/16384));}}
+    for(int i=0;i<=n;i+=1){for(int k=0;k<m;k+=1){int j=(k+1)%m;P3 b=p[i*m+k];P3 c=p[i*m+j];P3 d=p[(i+1)*m+j];P3 e=p[(i+1)*m+k];int v0=m_max(i-1,0)*65535/n;int v1=i*65535/n;bound(s,g,SKIN,rgb,b,q,v0,c,q,v0,d,q,v1);bound(s,g,SKIN,rgb,b,q,v0,d,q,v1,e,q,v1);}}
+    for(int k=0;k<m;k+=1){bound(s,g,SKIN,rgb,p[(n+1)*m+k],q,65535,p[(n+1)*m+(k+1)%m],q,65535,at_,q,65535);}
+}
+int ease_in(int u,int at_){int k=m_clamp((u-at_+70)*1024/140,0,1024);return k*k/1024*(3072-2*k)/1024;}
+int bump_at(int u,int at_,int wide){int k=m_max(1024-m_abs(u-at_)*1024/wide,0);return k*k/1024;}
+// Legs are seldom straight: knees that stand out, or that knock. Bends what was laid from `first` on, most at the knee.
+export void bow_legs(Soup s,int first,int bow){
+    for(int i=first;i<s.t.len();i+=18){for(int c=0;c<3;c+=1){int o=i+3+c*5;int y=s.t[o+1];int k=0;if(y>5100){k=1024-(y-5100)*1024/4200;}else{k=1024-(5100-y)*1024/4100;}k=m_clamp(k,0,1024);int d=bow*10*ease(k)/1024;if(s.t[o+2]<0){d=-d;}s.t[o+2]=s.t[o+2]+d;}}
+}
+
+// The part of a shirt that lies over the point of the shoulder goes with the arm, a little more the further out it is.
+export void to_the_arm(Soup s,int first){
+    for(int i=first;i<s.t.len();i+=18){for(int c=0;c<3;c+=1){int o=i+3+c*5;int z=m_abs(s.t[o+2]);int y=s.t[o+1];if(z<1450||y<12700||s.t[o+3]%16!=1){continue;}int up=3;if(s.t[o+2]<0){up=5;}
+        int k=m_clamp((z-1450)*1024/750,0,1024)*m_clamp((y-12700)*1024/500,0,1024)/1024;s.t[o+3]=1+up*256+(s.t[o+3]&0xF0F0);s.t[o+4]=ease(k)*50000/1024;}}
+}

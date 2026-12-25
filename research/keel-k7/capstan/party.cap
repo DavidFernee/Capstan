@@ -1,0 +1,43 @@
+// The party aboard Lady Cutler. She comes home up the river to her berth in Docklands as Enterprize goes down it, takes the
+// north span of Bolte Bridge, passes port side to port side in Victoria Harbour, and lies alongside the quay Enterprize
+// has left. She keeps to deep water: she draws about two metres (assumed: her hull is 2.1 m deep), and stands LC_AIR above
+// it, so the bridges further up the Yarra are not for her. tests/ladycutler.c holds her to all of this.
+// Who is there, where on her decks each one dances, and how: everything here follows from the time alone.
+export struct Reveller { int guest;int x;int y;int z;int face;Dancer d; }     // place in her axes, mm; face: 4096ths to the right of her bow
+export struct Party { Traffic way;List<Reveller> all;List<int> joint;List<Feeling> moods;Surroundings about; }
+const int LADY_SPEED=2600;                       // mm/s: five knots, where six are allowed
+const int LADY_BRAKE=260000;                     // she takes this far to come to rest
+const int LADY_LEAD=245000;                      // how far along she is when the voyage begins
+export const int LADY_NEAR=360000;               // the first of the people aboard is drawn when she is this close to Enterprize, and the others one by one
+const int DECK_FORE=3032;const int DECK_UPPER=4252;                               // LC_FORE and LC_UPPER, with the thickness of a sole
+void reveller(Party p,int guest,int x,int y,int z,int face,int ways){p.all.push(new Reveller{guest:guest,x:x,y:y,z:z,face:face,d:dancer(p.all.len(),guest_build(guest),guest_wears(guest).heel,ways)});}
+export Party party_new(){
+    Party p=new Party{way:track_new(0,LADY_SPEED),all:new List<Reveller>(),joint:new List<int>(54,0),moods:new List<Feeling>(),about:ordinary()};festive(p.about);Traffic r=p.way;
+    via(r,430,4700);via(r,700,4692);via(r,930,4712);via(r,1080,4752);via(r,1225,4785);via(r,1340,4826);via(r,1450,4848);via(r,1600,4845);via(r,1760,4863);via(r,1910,4898);via(r,2060,4928);via(r,2170,4975);via(r,2212,5012);via(r,2281,5048);via(r,2336,5045);
+    via_mm(r,2365900,5007500);via_mm(r,2376400,4976700);via_mm(r,2386600,4947200);via_mm(r,2396800,4917300);rounded(r);
+    // On the after deck, in the evening sun: two dancing together, and one by herself.
+    int port=3072;reveller(p,0,16150,DECK_FORE,1500,2048,LEAD);reveller(p,1,16150+PAIR_APART,DECK_FORE,1500,0,FOLLOW);reveller(p,4,17500,DECK_FORE,250,port-500,SPIN|SWAY|HANDS_UP);
+    // On the foredeck, under the lamps.
+    reveller(p,2,-16250,DECK_FORE,1650,port+300,TWO_STEP|SPIN|HANDS_UP|SWAY);reveller(p,8,-14900,DECK_FORE,2350,port-150,HANDS_UP|SWAY|TWO_STEP|SPIN);reveller(p,3,-15600,DECK_FORE,500,port-420,BOUNCE|TWIST|GROOVE|HANDS_UP);reveller(p,5,-16900,DECK_FORE,300,port+400,TWIST|TWO_STEP|GROOVE);
+    // Along the port side deck above: one at the rail with a glass, the rest where there is room between the benches.
+    reveller(p,9,1650,DECK_UPPER,4010,port,AT_RAIL);reveller(p,7,2900,DECK_UPPER,3960,port+200,GROOVE|SWAY|HANDS_UP);reveller(p,10,-5450,DECK_UPPER,3990,port-250,SWAY|HANDS_UP|TWO_STEP);reveller(p,6,-6500,DECK_UPPER,3990,port+260,BOUNCE|TWO_STEP|TWIST);reveller(p,3,7000,DECK_UPPER,3980,port,TWIST|GROOVE|BOUNCE);
+    // On the dance floor inside, seen through the windows and the doors.
+    reveller(p,8,-4250,DECK_UPPER,2150,port-300,HANDS_UP|SPIN|BOUNCE);reveller(p,5,-2650,DECK_UPPER,2250,port+400,HANDS_UP|TWIST);
+    // They have been at it for a while before the voyage begins.
+    for(int i=0;i<p.all.len();i+=1){Feeling f=feeling(i+40);f.live(p.about,9000);p.moods.push(f);}return p;
+}
+// Millimetres along her track at a time in hundredths of a second.
+export int lady_gone(Party p,int centi){Traffic r=p.way;int d=LADY_LEAD+LADY_SPEED*centi/100;int from=r.total-LADY_BRAKE;if(d<=from){return d;}
+    // Slowing evenly to a stop, over twice the time the distance would have taken.
+    int t=centi-(from-LADY_LEAD)*100/LADY_SPEED;int all=LADY_BRAKE*200/LADY_SPEED;if(t>=all){return r.total;}int left=(all-t)*65536/all;return r.total-LADY_BRAKE*left/65536*left/65536;}
+// what 0 1: her middle, mm east and north; 2: heading, 1/100 degree; 3 speed, mm/s; 4: how far she has risen, mm.
+export int lady_at(Party p,int centi,int what){int d=lady_gone(p,centi);if(what<2){return track_at(p.way,d,what);}if(what==2){return course_at(p.way,d,14000);}if(what==3){return d-lady_gone(p,centi-100);}return wave(centi,420,0)*16/16384+wave(centi,690,900)*12/16384;}
+// Whole degrees are not enough for a turn seen close to: heading in millidegrees as the engine turns a ship, bow at -X.
+export int lady_yaw(Party p,int centi){int h=0;for(int i=0;i<4;i+=1){h+=course_near(p,centi-60+i*40,h,i);}h=h*10/4+90000;return h-360000*(h/360000);}
+int course_near(Party p,int centi,int sum,int n){int c=lady_at(p,centi,2);if(n==0){return c;}int mean=sum/n;while(c-mean>18000){c-=36000;}while(mean-c>18000){c+=36000;}return c;}
+// A tenth of a second of the evening, and what a topsail schooner close by does to it. gap: mm to Enterprize.
+export void party_feel(Party p,int tick,int gap){for(int i=0;i<p.moods.len();i+=1){Feeling f=p.moods[i];f.live(p.about,10);if(gap<100000&&tick%130==i*9){f.starts(HAPPINESS,900,CALM,dice(i,tick)/10);}}}
+// How warmly two ships hail each other: 1024 while they are close, nothing when far apart. gap: mm between them.
+export int hail(int gap){return ease((115000-gap)*1024/35000);}
+// Turn from a place in her axes to one in the scene. yaw: millidegrees.
+export P3 aboard_lady(P3 at_,int yaw,int x,int y,int z){int k=yaw*4096/360000;int f=yaw*4096%360000*16/360000;int c=cos_fine(k*16+f);int s=sin_fine(k*16+f);return p3(at_.x+(x*c-z*s)/16384,at_.y+y,at_.z+(x*s+z*c)/16384);}

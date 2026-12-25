@@ -1,0 +1,36 @@
+// Keel library: ships/bell. Turned, engraved and hung.
+// Lettering cut round the middle of the waist, read from aft. Vertices are whole millimetres, too coarse for letters
+// this small, so each stroke is a patch a little larger than itself: material 27 carries the stroke's own shape,
+// measured from where each corner really fell, in hundredths of a millimetre.
+void engrave(Soup s,P3 o,List<string> name,int high){
+    int wide=-130;for(int i=0;i<name.len();i+=1){List<Stroke> l=new List<Stroke>();wide+=letter(l,name[i])+130;}
+    int at_=-wide/2;for(int i=0;i<name.len();i+=1){List<Stroke> l=new List<Stroke>();int w=letter(l,name[i]);
+        for(int k=0;k<l.len();k+=1){Stroke t=l[k];
+            int ax=(at_+t.a)*high/10;int ay=t.b*high/10;int bx=(at_+t.c)*high/10;int by=t.d*high/10;int half=m_max(t.w*high/20,32);
+            int dx=bx-ax;int dy=by-ay;int n=m_max(m_isqrt(dx*dx+dy*dy),1);int e=half+130;List<P3> q=new List<P3>();List<int> uv=new List<int>();
+            for(int c=0;c<4;c+=1){int along=-e;int across=-e;if(c==1||c==2){along=n+e;}if(c>=2){across=e;}
+                int x=ax+(dx*along-dy*across)/n;int y=ay+(dy*along+dx*across)/n;int r=101-y/500;int g=-x*4096/628/r;int cs=m_cos(g);int sn=m_sin(g);
+                P3 p=p3((r*cs+8192)/16384,(y+5000)/100-50,(r*sn+8192)/16384);
+                // Where the rounded corner is, back on the unrolled bell.
+                int rx=x+(-(p.z*16384-r*sn)*cs/16384+(p.x*16384-r*cs)*sn/16384)*100/16384;int ry=p.y*100;
+                uv.push(30000+((rx-ax)*dx+(ry-ay)*dy)/n);uv.push(30000+((ry-ay)*dx-(rx-ax)*dy)/n);q.push(p_add(o,p.x,p.y,p.z));}
+            int rgb=(m_min(half,255)<<16)|(m_min(n/20,255)<<8);
+            tri(s,0,ENGRAVED,rgb,q[0],uv[0],uv[1],q[2],uv[4],uv[5],q[1],uv[2],uv[3]);tri(s,0,ENGRAVED,rgb,q[0],uv[0],uv[1],q[3],uv[6],uv[7],q[2],uv[4],uv[5]);}
+        at_+=w+130;}
+}
+// The ship's bell on an iron bracket: crown, shoulder, waist and lip in turn, with a clapper and a short lanyard.
+export void bell(Soup s,P3 top){
+    int brass=0xB08A3A;
+    // The bracket: a bar let into the bitt, a brace below it, and the hook the bell hangs from.
+    box(s,METAL,0x23262A,p_add(top,-250,52,0),330,12,22);tube(s,METAL,0x23262A,p_add(top,-540,-230,0),p_add(top,-90,42,0),13,13,8,false);tube(s,METAL,0x23262A,p_add(top,0,46,0),p_add(top,0,10,0),13,13,10,false);tube(s,BRASS,brass,p_add(top,0,26,0),p_add(top,0,-6,0),17,26,20,true);
+    // Turned in one piece: radius against depth below the crown, then smoothed between.
+    List<int> d=new List<int>();d.push(0);d.push(14);d.push(-3);d.push(44);d.push(-10);d.push(66);d.push(-24);d.push(80);d.push(-46);d.push(88);d.push(-80);d.push(93);d.push(-116);d.push(99);d.push(-150);d.push(109);d.push(-180);d.push(124);d.push(-202);d.push(141);d.push(-214);d.push(150);d.push(-222);d.push(151);d.push(-226);d.push(146);d.push(-222);d.push(136);d.push(-190);d.push(116);d.push(-120);d.push(90);
+    int n=d.len()/2;int g=group(s);int m=48;List<P3> ring_=new List<P3>();
+    for(int i=0;i<n-1;i+=1){int a=m_max(i-1,0)*2;int b=i*2;int c=b+2;int e=m_min(i+2,n-1)*2;for(int k=0;k<4;k+=1){int f=k*256;int y=0;int r=0;
+        for(int w=0;w<2;w+=1){int q=d[b+w]*2048+f*(d[c+w]-d[a+w])+f*f/1024*(2*d[a+w]-5*d[b+w]+4*d[c+w]-d[e+w])+f*f/1024*f/1024*(3*d[b+w]-d[a+w]-3*d[c+w]+d[e+w]);if(w==0){y=q;}else{r=q;}}
+        for(int o=0;o<m;o+=1){int t=o*4096/m;ring_.push(p_add(top,r*m_cos(t)/16384/2048,y/2048,r*m_sin(t)/16384/2048));}}}
+    int rows=(n-1)*4;for(int i=0;i<rows-1;i+=1){for(int o=0;o<m;o+=1){int z=(o+1)%m;int v0=i*400/rows;quad(s,g,BRASS,brass,ring_[i*m+z],ring_[i*m+o],ring_[(i+1)*m+o],ring_[(i+1)*m+z],o*20+20,v0,o*20,v0+400/rows);}}
+    engrave(s,p_add(top,0,-121,0),spell("ENTERPRIZE"),17);
+    // The clapper just shows below the lip, with a short becket to ring it by.
+    tube(s,METAL,0x2A2C2E,p_add(top,0,-60,0),p_add(top,0,-214,0),9,11,10,false);ball(s,METAL,0x2A2C2E,p_add(top,0,-226,0),23,24,23);rope(s,p_add(top,0,-246,0),p_add(top,0,-318,0),7,0,0xCFC7B0);ball(s,CLOTH,0xCFC7B0,p_add(top,0,-326,0),13,17,13);
+}

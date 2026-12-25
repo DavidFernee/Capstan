@@ -1,0 +1,114 @@
+// HMAS Castlemaine, as she lies at Gem Pier. Published: 56.7 by 9.4 m; four-inch gun forward, 40 mm
+// Bofors aft, a 20 mm Oerlikon in the starboard bridge wing, pennant J244. Between those facts the
+// shapes follow the Bathurst class in general and are not a survey of her.
+const int GREY=0x8C9499;const int DARK=0x5C6367;const int BLACK=0x1B1E20;
+struct Vessel {
+    Port p;P3 o;int cs;int sn;
+    P3 at_(int x,int y,int z){return turn(self.o,x,y,z,self.cs,self.sn);}
+    void slab(int rgb,int roof,int mat,int x,int y,int z,int hx,int h,int hz){block(self.p.craft,rgb,roof,mat,self.at_(x,y,z),hx,h,hz,self.cs,self.sn);}
+    void bar(int rgb,int ax,int ay,int az,int bx,int by,int bz,int ra,int rb,int sides){int m=6;if(rgb==GREY||rgb==DARK){m=10;}tube(self.p.craft,m,rgb,self.at_(ax,ay,az),self.at_(bx,by,bz),ra,rb,sides,true);}
+    void wire(int ax,int ay,int az,int bx,int by,int bz,int sag){rope(self.p.steel,self.at_(ax,ay,az),self.at_(bx,by,bz),10,sag,0x33383A);}
+    // Rails along a straight edge: three wires on stanchions.
+    void rail(int ax,int ay,int az,int bx,int by,int bz){
+        int len=m_len(p3(bx-ax,by-ay,bz-az));int n=m_max(len/1500,1);P3 a=self.at_(ax,ay,az);P3 b=self.at_(bx,by,bz);
+        for(int k=1;k<=3;k+=1){tube(self.p.steel,METAL,0xB5BABB,p_add(a,0,k*330,0),p_add(b,0,k*330,0),11+k,11+k,5,false);}
+        for(int i=0;i<=n;i+=1){P3 q=p_mix(a,b,i,n);tube(self.p.steel,METAL,0xB5BABB,q,p_add(q,0,1010,0),17,15,5,true);}
+    }
+    void ladder(int ax,int ay,int az,int bx,int by,int bz){
+        for(int k=-1;k<=1;k+=2){self.bar(0x8A9093,ax,ay,az+k*330,bx,by,bz+k*330,32,32,6);self.bar(0xB5BABB,ax,ay+850,az+k*380,bx,by+850,bz+k*380,16,16,5);}
+        int n=m_abs(by-ay)/230;for(int i=1;i<n;i+=1){self.slab(0x7A8083,0x7A8083,6,ax+(bx-ax)*i/n,ay+(by-ay)*i/n,az+(bz-az)*i/n,110,30,320);}
+    }
+    // A cowl ventilator, its mouth turned the way it is given.
+    void cowl(int x,int y,int z,int high,int r,int way){P3 a=self.at_(x,y,z);P3 b=self.at_(x,y+high,z);Soup s=self.p.craft;tube(s,PAINT,GREY,a,b,r,r,14,false);
+        P3 last=b;int lr=r;for(int i=1;i<=5;i+=1){int t=i*200;P3 q=self.at_(x+way*(16384-m_cos(t))/16384*0+way*(r*(16384-m_cos(t))/9000),y+high+r*m_sin(t)/11000,z);int nr=r+r*i/8;tube(s,PAINT,GREY,last,q,lr,nr,14,false);last=q;lr=nr;}
+        tube(s,PAINT,0x7A2A22,last,self.at_(x+way*r*13/10,y+high+r*14/10,z),lr*96/100,lr*70/100,14,true);}
+    void scuttle(int x,int y,int z,int side){Soup s=self.p.craft;tube(s,METAL,0x9A8450,self.at_(x,y,z),self.at_(x,y,z+side*55),205,190,14,true);tube(s,GLASS,0x0C1216,self.at_(x,y,z+side*50),self.at_(x,y,z+side*62),150,150,14,true);}
+    void door(int x,int y,int z,int side){self.slab(0x7D868B,0x7D868B,10,x,y+150,z,360,1700,45);for(int k=0;k<3;k+=1){self.slab(DARK,DARK,6,x-330,y+400+k*550,z+side*45,90,70,25);}}
+}
+// Stations: x, half breadth at deck and waterline (permille of 4,700), sheer height, whether the deck is raised.
+int hull_x(int i,int n){return -28350+56700*i/n;}
+int form(List<int> t,int x,int w){int n=t.len()/4;int k=0;for(int i=0;i<n-1;i+=1){if(x>=t[i*4]){k=i;}}int a=m_max(k-1,0)*4;int b=k*4;int d=m_min(k+2,n-1)*4;return through_(t[a+w],t[b+w],t[b+4+w],t[d+w],(x-t[b])*1024/(t[b+4]-t[b]));}
+int through_(int a,int b,int c,int d,int f){return b+(f*(c-a)+f*f/1024*(2*a-5*b+4*c-d)+f*f/1024*f/1024*(3*b-a-3*c+d))/2048;}
+void st4(List<int> t,int a,int b,int c,int d){t.push(a);t.push(b);t.push(c);t.push(d);}
+P3 shell(Vessel v,List<int> t,int x,int level,int side){
+    // level 0 the main deck's sheer to 8 the turn of the bilge: flared forward, full amidships, and a round stern.
+    int deck=form(t,x,3);int b=m_max(form(t,x,1),0);int w=m_max(form(t,x,2),0);int y=deck-(deck+900)*level/8;int f=level*1024/8;
+    int half=0;if(y>300){int g=(deck-y)*1024/(deck-300);half=b+(w-b)*(g*3/4+g*g/4096)/1024;}else{int g=(300-y)*1024/1200;half=w*(1024-g*g/1024*5/10)/1024;}
+    int rake=0;if(x< -24000){rake=(-24000-x)*(deck-y)/9000;}if(f<0){rake=0;}return v.at_(x+rake,y,side*4700*half/1000);
+}
+export void castlemaine(Port p,P3 o,int turn_){
+    Vessel v=new Vessel{p:p,o:o,cs:m_cos(turn_),sn:m_sin(turn_)};Soup s=p.craft;
+    List<int> t=new List<int>();st4(t,-28350,12,6,4000);st4(t,-26000,330,110,3850);st4(t,-22500,620,370,3600);st4(t,-17500,850,690,3300);st4(t,-11500,970,915,3000);st4(t,-4000,1000,985,2700);st4(t,5000,1000,1000,2500);st4(t,13000,965,930,2450);st4(t,20000,850,730,2550);st4(t,25000,680,420,2720);st4(t,27400,500,170,2830);st4(t,28350,300,50,2880);
+    int n=64;int raised=20; // the forecastle runs aft to station 20
+    for(int side=-1;side<=1;side+=2){int g=group(s);int g2=group(s);
+        for(int i=0;i<n;i+=1){int x0=hull_x(i,n);int x1=hull_x(i+1,n);
+            for(int l=0;l<8;l+=1){P3 a=shell(v,t,x0,l,side);P3 b=shell(v,t,x1,l,side);P3 c=shell(v,t,x1,l+1,side);P3 d=shell(v,t,x0,l+1,side);int gg=g;int rgb=GREY;if(l>=6){gg=g2;rgb=0x3A1F1B;}quad(s,gg,PAINT,rgb,a,b,c,d,0,0,9,9);}
+            P3 a=shell(v,t,x0,0,side);P3 b=shell(v,t,x1,0,side);
+            if(i<raised){ // forecastle side, its deck, and rails
+                P3 a2=p_add(a,0,2150,0);P3 b2=p_add(b,0,2150,0);if(i<4){int f=(4-i)*70;a2=p_add(a2,-v.cs*f/16384*3,0,-v.sn*f/16384*3);int f2=(3-i)*70;b2=p_add(b2,-v.cs*f2/16384*3,0,-v.sn*f2/16384*3);}
+                quad(s,g,PAINT,GREY,a2,b2,b,a,0,0,9,9);P3 m0=p_mix(a2,shellm(v,a2,side,t,x0),1,1);P3 m1=p_mix(b2,shellm(v,b2,side,t,x1),1,1);quad(s,0,PAINT,0x59615F,m0,m1,b2,a2,0,0,9,9);
+                for(int k=1;k<=3;k+=1){tube(p.steel,METAL,0xB5BABB,p_add(a2,0,k*330,0),p_add(b2,0,k*330,0),12,12,5,false);}tube(p.steel,METAL,0xB5BABB,a2,p_add(a2,0,1010,0),17,15,5,true);
+            }else{P3 m0=shellm(v,a,side,t,x0);P3 m1=shellm(v,b,side,t,x1);quad(s,0,DECKING,0x8B7A5F,m0,m1,b,a,0,0,9,9);
+                tube(s,PAINT,DARK,p_add(a,0,40,0),p_add(b,0,40,0),60,60,6,false);
+                for(int k=1;k<=3;k+=1){tube(p.steel,METAL,0xB5BABB,p_add(a,0,k*330,0),p_add(b,0,k*330,0),12,12,5,false);}tube(p.steel,METAL,0xB5BABB,a,p_add(a,0,1010,0),17,15,5,true);}
+            // A rubbing strake, and the waterline's black boot top.
+            P3 r0=shell(v,t,x0,1,side);P3 r1=shell(v,t,x1,1,side);tube(s,PAINT,GREY,r0,r1,70,70,6,false);
+            P3 w0=shell(v,t,x0,6,side);P3 w1=shell(v,t,x1,6,side);tube(s,METAL,0x1A1C1E,p_add(w0,0,60,0),p_add(w1,0,60,0),95,95,6,false);
+        }
+        for(int i=0;i<16;i+=1){int x=-23500+i*2900;P3 q=shell(v,t,x,2,side);P3 w=shell(v,t,x,2,0);P3 u=p_unit(p_sub(q,w));if(i!=6&&i!=11){tube(s,METAL,0x6E767A,q,p_add(q,u.x*45/16384,0,u.z*45/16384),190,180,14,true);tube(s,GLASS,0x0C1216,q,p_add(q,u.x*52/16384,0,u.z*52/16384),140,140,14,true);}}
+        // Pennant number on bow and quarter.
+        P3 a=shell(v,t,-19600,2,side);P3 b=shell(v,t,-18600,2,side);P3 top=shell(v,t,-19600,0,side);P3 r=p_sub(b,a);if(side<0){r=p_sub(b,a);}else{r=p_sub(a,b);}P3 out_=p_unit(p_sub(a,v.at_(-19600,1500,0)));
+        r=p_sub(b,a);int hand=side;if(hand>0){r=p_sub(b,a);}P3 rr=r;if(side<0){rr=p_sub(a,b);}
+        Sign j=sign(p_add(a,out_.x*70/16384,-250,out_.z*70/16384),rr,p_sub(top,shell(v,t,-19600,4,side)),1350);j.write(s,10,0xE4E6E4,spell("J244"));
+        // Anchor in its hawse.
+        P3 k1=shell(v,t,-25200,1,side);tube(s,METAL,0x1E2022,p_add(k1,0,500,0),p_add(k1,0,-650,0),90,80,8,true);P3 k2=p_add(k1,0,-650,0);tube(s,METAL,0x1E2022,p_add(k2,v.cs*-520/16384,220,v.sn*-520/16384),k2,60,100,8,true);tube(s,METAL,0x1E2022,k2,p_add(k2,v.cs*520/16384,220,v.sn*520/16384),100,60,8,true);
+    }
+    // Break of the forecastle.
+    int bx=hull_x(raised,n);int by=form(t,bx,3);v.slab(GREY,GREY,10,bx+60,by,0,60,2150,4600);v.door(bx+140,by,-1500,-1);v.ladder(bx+1500,by,2900,bx+100,by+2150,2900);
+    // Bridge block: wheelhouse with its windows, open bridge above, wings to the ship's sides.
+    v.slab(GREY,DARK,10,-6300,by+2150,0,3900,2300,3000);int up=by+4450;v.slab(GREY,DARK,10,-6700,up,0,2700,2250,2500);
+    for(int k=-3;k<=3;k+=1){v.slab(0x10181C,0x10181C,8,-9410,up+1150,k*690,24,640,270);v.slab(DARK,DARK,10,-9425,up+1100,k*690+345,30,740,30);}
+    for(int side=-1;side<=1;side+=2){for(int k=0;k<4;k+=1){v.slab(0x10181C,0x10181C,8,-8700+k*1150,up+1150,side*2510,400,640,22);}for(int k=0;k<4;k+=1){v.scuttle(-9200+k*1900,by+3500,side*3000,side);}v.door(-3400,by+2150,side*3010,side);
+        v.slab(GREY,DARK,10,-6300,up-120,side*3750,1500,120,1250);v.slab(GREY,GREY,10,-6300,up,side*4960,1500,1050,40);v.slab(GREY,GREY,10,-7780,up,side*3750,40,1050,1250);
+        // Oerlikons in the wings.
+        v.bar(GREY,-6300,up,side*4000,-6300,up+1150,side*4000,260,150,12);v.bar(BLACK,-5900,up+1330,side*4000,-8300,up+1720,side*4080,55,32,10);v.bar(BLACK,-6000,up+1420,side*4000,-6400,up+1760,side*4010,120,120,14);v.slab(GREY,GREY,10,-6750,up+950,side*4010,25,950,560);
+        // Side lights, a signal lamp and lifebuoys.
+        int light=0x1B7A3A;if(side>0){light=0x9A1C18;}v.slab(BLACK,BLACK,10,-8300,up+1250,side*2700,420,420,30);v.slab(light,light,10,-8350,up+1320,side*2780,120,240,90);
+        for(int q=0;q<2;q+=1){P3 c=v.at_(-3000+q*9500,by+1250+q*2300-q*2100,side*(3080-q*30));P3 last=c;for(int i=0;i<=12;i+=1){int a=i*4096/12;P3 z=turn(c,330*m_cos(a)/16384,330*m_sin(a)/16384,side*60,v.cs,v.sn);if(i>0){int rgb=0xE8E4DA;if(i%3==1){rgb=0xC8421E;}tube(s,PAINT,rgb,last,z,62,62,8,false);}last=z;}}}
+    v.slab(GREY,GREY,10,-6900,up+2250,0,2500,90,3000);for(int side=-1;side<=1;side+=2){v.slab(GREY,GREY,10,-6900,up+2340,side*2960,2500,1080,35);}v.slab(GREY,GREY,10,-9370,up+2340,0,35,1080,2960);v.slab(GREY,DARK,10,-5000,up+2340,0,600,1500,900);
+    v.bar(0x9A8450,-8300,up+2340,0,-8300,up+3500,0,150,110,12);v.bar(DARK,-6900,up+2340,1500,-6900,up+3700,1500,120,90,10);v.bar(0x2A2F33,-6600,up+3750,1500,-7300,up+3750,1500,330,330,16);v.ladder(-3000,by+2150,-1700,-4100,up+20,-1700);
+    // Tripod mast, yard, crow's nest, radar lantern, stays and signal flags.
+    int my=up+2300;v.bar(GREY,-4300,by+2150,0,-3900,my+11500,0,200,85,14);for(int side=-1;side<=1;side+=2){v.bar(GREY,-2500,by+2150,side*1500,-4020,my+6000,side*90,105,80,10);v.wire(-3930,my+9800,0,-1500,by+2200,side*3000,0);v.wire(-3930,my+9800,0,-6800,by+2200,side*3000,0);v.wire(-4050,my+6500,side*2300,-3600,up+100,side*2700,40);v.wire(-4050,my+6500,side*1500,-3600,up+100,side*2500,40);}
+    v.bar(GREY,-4060,my+6500,-2700,-4060,my+6500,2700,60,60,8);v.bar(GREY,-4040,my+4300,0,-4020,my+5300,0,560,600,16);v.bar(GREY,-3950,my+8000,0,-3940,my+9300,0,420,420,14);v.bar(0xD8D8D2,-3900,my+11500,0,-3900,my+11900,0,110,60,10);
+    v.wire(-3920,my+11200,0,-28000,by+3400,0,500);v.wire(-3920,my+11200,0,27200,3000,0,900);
+    // From the yard, U over W: I wish you a pleasant voyage. The Australian flag flies at the jackstaff and the ensign at the stern.
+    int ys=my+6450;for(int i=0;i<2;i+=1){flag_ashore(s,v.at_(-4060,ys-250-i*1250,2350),1350,1080,5+i);}for(int k=0;k<2;k+=1){v.wire(-4060+k*40,ys,2350,-4060+k*40,up+80,2700,30);}
+    // Engine casing, funnel with its cap, steam pipes, whistle, and cowls to either side.
+    v.slab(GREY,DARK,10,3500,by-500,0,7600,2700,2300);int top=by+2200;P3 fa=v.at_(900,top,0);P3 fb=v.at_(1500,top+6300,0);tube(s,PAINT,GREY,fa,fb,1230,1120,28,false);tube(s,PAINT,DARK,v.at_(1470,top+5900,0),v.at_(1545,top+6700,0),1190,1210,28,false);tube(s,PAINT,0x0A0B0C,v.at_(1530,top+6400,0),v.at_(1531,top+6410,0),1100,1100,24,true);
+    for(int k=0;k<4;k+=1){P3 a=v.at_(950+k*140,top+600+k*1500,0);P3 b=v.at_(958+k*140,top+680+k*1500,0);tube(s,PAINT,DARK,a,b,1240-k*26,1240-k*26,28,false);}v.bar(0x8A6A3A,-180,top+200,250,420,top+6500,250,85,85,10);v.bar(0x8A6A3A,-150,top+200,-250,400,top+5600,-250,60,60,10);v.bar(0xB08A3A,370,top+4300,560,370,top+4750,560,95,70,10);
+    for(int side=-1;side<=1;side+=2){v.cowl(-1600,by-100,side*1900,3300,330,-1);v.cowl(4200,top,side*1500,1500,300,-1);v.cowl(7600,top,side*1300,1300,260,1);for(int k=0;k<5;k+=1){v.scuttle(-2700+k*2700,by+900,side*2300,side);}v.door(9400,by-420,side*2310,side);
+        v.wire(1250,top+6000,side*1000,4600,by-300,side*4200,0);v.wire(1250,top+6000,side*1000,-1800,by-300,side*4300,0);
+        // Whaler in davits, and Carley floats lashed on their racks.
+        P3 q=v.at_(7000,by+1900,side*3850);boat(s,q,turn_,6400);for(int k=-1;k<=1;k+=2){int x=7000+k*2500;v.bar(GREY,x,by-350,side*4150,x,by+3500,side*4150,95,85,10);P3 last=v.at_(x,by+3500,side*4150);for(int i=1;i<=5;i+=1){int a=i*1024/5;P3 z=v.at_(x,by+3500+700*m_sin(a)/16384,side*(4150+500*(16384-m_cos(a))/16384));tube(s,PAINT,GREY,last,z,85-i*4,81-i*4,10,true);last=z;}rope(p.steel,last,v.at_(x,by+2550,side*3850),14,0,0x8A7A58);}
+        P3 c=v.at_(11900,by+900,side*2300);for(int f=0;f<2;f+=1){P3 last=c;for(int i=0;i<=16;i+=1){int a=i*4096/16;int ex=1050;int ez=560;P3 z=turn(c,ex*m_cos(a)/16384+m_sign(m_cos(a))*280,f*420+ez*m_sin(a)/20000*0,ez*m_sin(a)/16384,v.cs,v.sn);if(i>0){tube(s,CLOTH,0xB9B49F,last,z,190,190,10,false);}last=z;}}
+    }
+    v.slab(0x3E3A32,0x3E3A32,17,6000,top,0,1500,420,900);v.slab(GREY,DARK,10,-1900,top,0,700,1300,900);
+    // The four-inch gun: pedestal, open-backed shield, cradle and a long barrel laid a little up.
+    int fy=form(t,-17500,3)+2150;v.bar(DARK,-17000,fy,0,-17000,fy+260,0,1500,1500,24);v.bar(GREY,-17000,fy+250,0,-17000,fy+1350,0,620,480,18);
+    P3 g0=v.at_(-18250,fy+500,0);for(int side=-1;side<=1;side+=2){int g=group(s);P3 a=v.at_(-18300,fy+450,side*330);P3 b=v.at_(-18000,fy+450,side*1180);P3 c=v.at_(-17800,fy+2350,side*1050);P3 d=v.at_(-18000,fy+2350,side*330);quad(s,0,PAINT,GREY,a,b,c,d,0,0,9,9);quad(s,0,PAINT,GREY,d,c,b,a,0,0,9,9);P3 e=v.at_(-16500,fy+450,side*1330);P3 f=v.at_(-16700,fy+2350,side*1180);quad(s,g,PAINT,GREY,b,e,f,c,0,0,9,9);quad(s,0,PAINT,GREY,c,f,e,b,0,0,9,9);quad(s,0,PAINT,GREY,d,c,f,v.at_(-16700,fy+2350,0),0,0,9,9);}
+    if(g0.y>0){v.slab(GREY,GREY,10,-18200,fy+450,0,40,650,340);v.slab(GREY,GREY,10,-18000,fy+1950,0,40,400,340);}
+    v.bar(DARK,-15900,fy+1400,0,-18600,fy+1640,0,260,210,16);v.bar(DARK,-18500,fy+1630,0,-21900,fy+1930,0,150,90,16);v.bar(BLACK,-21890,fy+1929,0,-21920,fy+1932,0,55,55,12);
+    // Bofors aft on its bandstand, with ready-use lockers round it.
+    int ay=form(t,15500,3);v.bar(GREY,15500,ay,0,15500,ay+1500,0,1500,1500,24);v.bar(DARK,15500,ay+1500,0,15500,ay+1560,0,1950,1950,24);for(int i=0;i<16;i+=1){int a=i*256;int b=a+256;if(i==4){continue;}P3 c=v.at_(15500+1950*m_cos(a)/16384,ay+1560,1950*m_sin(a)/16384);P3 d=v.at_(15500+1950*m_cos(b)/16384,ay+1560,1950*m_sin(b)/16384);quad(s,0,PAINT,GREY,c,d,p_add(d,0,980,0),p_add(c,0,980,0),0,0,9,9);quad(s,0,PAINT,GREY,p_add(c,0,980,0),p_add(d,0,980,0),d,c,0,0,9,9);}
+    v.bar(GREY,15500,ay+1560,0,15500,ay+2350,0,420,360,16);v.slab(DARK,DARK,10,15300,ay+2350,0,700,420,320);v.bar(BLACK,15800,ay+2620,0,18200,ay+3080,0,95,55,12);v.bar(BLACK,18180,ay+3075,0,18560,ay+3150,0,60,120,12);v.slab(DARK,DARK,6,15200,ay+2770,0,160,520,110);v.ladder(17700,ay,-900,17350,ay+1560,-900);
+    // Sweeping winch, depth-charge racks at the stern, bollards and fairleads.
+    int wy=form(t,20500,3);v.slab(DARK,DARK,10,20800,wy,0,900,550,1100);for(int side=-1;side<=1;side+=2){v.bar(DARK,20800,wy+700,side*250,20800,wy+700,side*1450,430,430,16);v.bar(0x6A6258,20800,wy+700,side*350,20800,wy+700,side*1250,520,520,16);
+        for(int k=0;k<4;k+=1){v.bar(0x2C3032,25200+k*560,wy+620,side*1300-380,25200+k*560,wy+620,side*1300+380,240,240,14);}for(int e=-1;e<=1;e+=2){v.bar(DARK,24700,wy+850,side*1300+e*420,27500,wy+500,side*1300+e*420,45,45,6);v.bar(DARK,24700,wy+380,side*1300+e*420,27500,wy+230,side*1300+e*420,45,45,6);}
+        int hx=-24200;int hy=form(t,hx,3)+2150;for(int e=0;e<2;e+=1){int x=hx+e*46600;int y=hy;if(e==1){y=form(t,x,3);}for(int k=0;k<2;k+=1){v.bar(0x26292C,x+k*520,y,side*(1900+e*900),x+k*520,y+520,side*(1900+e*900),130,130,12);v.bar(0x26292C,x+k*520,y+470,side*(1900+e*900),x+k*520,y+530,side*(1900+e*900),165,165,12);}}}
+    int cy=form(t,-22300,3)+2150;v.slab(DARK,DARK,10,-22300,cy,0,850,560,800);v.bar(0x33373A,-22300,cy+620,-1250,-22300,cy+620,1250,330,330,16);for(int side=-1;side<=1;side+=2){v.bar(0x3A3230,-21400,cy+300,side*420,-25100,cy+120,side*900,50,50,6);}
+    // Jackstaff, ensign staff and the brow to the pier.
+    v.bar(0xC9CCC8,-28400,form(t,-28350,3)+2150,0,-28700,form(t,-28350,3)+4600,0,36,24,6);v.bar(0xC9CCC8,27900,2900,0,28350,6000,0,42,28,8);flag_ashore(s,v.at_(28330,5900,0),1900,950,0);flag_ashore(s,v.at_(-28690,form(t,-28350,3)+4540,0),1300,650,2);
+    v.slab(0x9AA0A2,0x6E6A60,7,3300,2560,-5600,650,90,1500);for(int k=-1;k<=1;k+=2){v.rail(3300+k*620,2650,-4200,3300+k*620,2650,-7000);}
+}
+int m_sign(int a){if(a<0){return -1;}return 1;}
+P3 shellm(Vessel v,P3 q,int side,List<int> t,int x){int b=m_max(form(t,x,1),0);P3 z=v.at_(0,0,side*4700*b/1000);P3 c=v.at_(0,0,0);return p3(q.x-(z.x-c.x),q.y+90,q.z-(z.z-c.z));}

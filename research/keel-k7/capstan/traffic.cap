@@ -1,0 +1,32 @@
+// Other traffic in the river; Lady Cutler, with a party aboard, is in capstan/party.cap. One container ship leaves Swanson Dock while Enterprize is on her way down,
+// overtakes her below the West Gate Bridge and goes out by the Williamstown and Port Melbourne Channels.
+export struct Traffic { List<int> x;List<int> y;List<int> s;int total;int start;int speed; }
+export void via(Traffic r,int e,int n){r.x.push(e*1000);r.y.push(n*1000);}
+export void via_mm(Traffic r,int e,int n){r.x.push(e);r.y.push(n);}
+export Traffic track_new(int start,int speed){return new Traffic{x:new List<int>(),y:new List<int>(),s:new List<int>(),total:0,start:start,speed:speed};}
+export Traffic traffic(int start,int speed){
+    Traffic r=track_new(start,speed);
+    via(r,-339,5262);via(r,-362,5130);via(r,-378,5040);via(r,-374,4940);via(r,-362,4850);via(r,-376,4765);via(r,-436,4684);via(r,-540,4606);via(r,-680,4530);via(r,-850,4462);via(r,-1040,4372);via(r,-1300,4110);via(r,-1505,3862);via(r,-1690,3590);via(r,-1782,3420);via(r,-1812,3200);via(r,-1816,3000);via(r,-1800,2780);via(r,-1768,2560);via(r,-1706,2300);via(r,-1620,2050);via(r,-1532,1810);via(r,-1440,1640);via(r,-1290,1472);
+    via(r,-1090,1330);via(r,-898,1190);via(r,-730,1080);via(r,-480,732);via(r,-140,254);via(r,190,-209);via(r,470,-602);via(r,650,-900);via(r,745,-1250);via(r,790,-1700);via(r,835,-2700);via(r,835,-4000);via(r,830,-6400);
+    rounded(r);return r;
+}
+// Rounds the corners of a track, and measures along it.
+export void rounded(Traffic r){
+    for(int pass=0;pass<4;pass+=1){List<int> a=new List<int>();List<int> b=new List<int>();int n=r.x.len();a.push(r.x[0]);b.push(r.y[0]);
+        for(int i=0;i<n-1;i+=1){a.push((r.x[i]*3+r.x[i+1])/4);b.push((r.y[i]*3+r.y[i+1])/4);a.push((r.x[i]+r.x[i+1]*3)/4);b.push((r.y[i]+r.y[i+1]*3)/4);}a.push(r.x[n-1]);b.push(r.y[n-1]);r.x=a;r.y=b;}
+    int s=0;r.s.push(0);for(int i=1;i<r.x.len();i+=1){int dx=r.x[i]-r.x[i-1];int dy=r.y[i]-r.y[i-1];s+=m_isqrt(dx*dx+dy*dy);r.s.push(s);}r.total=s;
+}
+// Millimetres along her track at a time in hundredths of a second: she gathers way over two minutes.
+export int gone(Traffic r,int centi){int t=centi-r.start*10;if(t<=0){return 0;}if(t<12000){return r.speed*t/100*t/24000;}return r.speed*60+r.speed*(t-12000)/100;}
+// what 0 1: place, mm, of a point along the track; 2: heading in 1/100 degree, by a chord as long as the ship.
+export int track_at(Traffic r,int d,int what){
+    int q=m_clamp(d,0,r.total-1);int lo=0;int hi=r.s.len()-1;for(int i=0;i<14&&hi-lo>1;i+=1){int m=(lo+hi)/2;if(r.s[m]<=q){lo=m;}else{hi=m;}}
+    int len=m_max(r.s[lo+1]-r.s[lo],1);int f=q-r.s[lo];if(what==0){return r.x[lo]+(r.x[lo+1]-r.x[lo])*f/len;}return r.y[lo]+(r.y[lo+1]-r.y[lo])*f/len;
+}
+export int course_at(Traffic r,int d,int half){
+    int ax=track_at(r,d-half,0);int ay=track_at(r,d-half,1);int bx=track_at(r,d+half,0);int by=track_at(r,d+half,1);int dx=(bx-ax)/1000;int dy=(by-ay)/1000;
+    int best=-1000000000;int at_=0;for(int a=0;a<4096;a+=128){int v=dx*m_sin(a)+dy*m_cos(a);if(v>best){best=v;at_=a;}}int c=at_;for(int a=c-128;a<=c+128;a+=4){int v=dx*m_sin(a)+dy*m_cos(a);if(v>best){best=v;at_=a;}}
+    // The last fraction from the sideways part that is left.
+    int len=m_max(m_isqrt(dx*dx+dy*dy),1);int off_=(dx*m_cos(at_)-dy*m_sin(at_))/len;return at_*36000/4096+off_*5730/16384;
+}
+export int pace(Traffic r,int centi){return gone(r,centi)-gone(r,centi-100);}

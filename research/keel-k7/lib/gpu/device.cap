@@ -1,0 +1,108 @@
+// Keel library: gpu/device. Buffers, pictures, states and draws, spoken to a graphics service over a local socket
+// (virglrenderer's test protocol, first version). Handles are numbers this library gives out and never reuses.
+export const int VERTEX=0;export const int FRAGMENT=1;
+export const int RGBA8=67;export const int XYZW32F=31;export const int DEPTH24=21;export const int HALF4=94;
+export struct Gpu { DisplayConnection to;Words out;Words cmd;int next;int status;int live;int budget; }
+void send(Gpu g,Words w){if(g.status!=0){return;}string s=taken(w);int n=s.len();int at=0;while(at<n&&g.status==0){int m=n-at;if(m>1000000){m=1000000;}g.status=display_send(g.to,s.slice(at,at+m),none,10000);at+=m;}}
+export Gpu gpu_open(DisplayConnection to,string name,int budget){
+    Gpu g=new Gpu{to:to,out:words(),cmd:words(),next:1,status:0,live:0,budget:budget};
+    put(g.out,name.len()+1);put(g.out,8);send(g,g.out);
+    // The name goes as bytes, not words.
+    if(g.status==0){g.status=display_send(to,name+char_str(0),none,10000);}
+    op(g,29,0,1);put(g.cmd,1);op(g,28,0,1);put(g.cmd,1);
+    return g;
+}
+void op(Gpu g,int cmd,int kind,int len){put(g.cmd,cmd|(kind<<8)|(len<<16));}
+int fresh(Gpu g){int h=g.next;g.next+=1;return h;}
+export void commit(Gpu g){int n=g.cmd.count;if(n==0){return;}string s=taken(g.cmd);put(g.out,n);put(g.out,6);send(g,g.out);if(g.status==0){int at=0;int m=s.len();while(at<m&&g.status==0){int k=m-at;if(k>1000000){k=1000000;}g.status=display_send(g.to,s.slice(at,at+k),none,10000);at+=k;}}}
+int resource(Gpu g,int target,int format,int bind,int w,int h,int samples,int bytes){
+    if(bytes<=0||g.live+bytes>g.budget){g.status=-1000;return 0;}g.live+=bytes;
+    int r=fresh(g);put(g.out,10);put(g.out,2);put(g.out,r);put(g.out,target);put(g.out,format);put(g.out,bind);put(g.out,w);put(g.out,h);put(g.out,1);put(g.out,1);put(g.out,0);put(g.out,samples);send(g,g.out);return r;
+}
+export int buffer(Gpu g,int bytes){return resource(g,0,64,16,bytes,1,0,bytes);}
+export int indices(Gpu g,int bytes){return resource(g,0,64,32,bytes,1,0,bytes);}
+export int depth_picture(Gpu g,int w,int h){return resource(g,2,DEPTH24,1,w,h,0,w*h*4);}
+export int picture(Gpu g,int format,int w,int h){return resource(g,2,format,2,w,h,0,w*h*4);}
+export void upload(Gpu g,int res,List<int> v){
+    commit(g);int n=v.len();put(g.out,11+n);put(g.out,5);put(g.out,res);put(g.out,0);put(g.out,0);put(g.out,0);put(g.out,0);put(g.out,0);put(g.out,0);put(g.out,n*4);put(g.out,1);put(g.out,1);put(g.out,n*4);
+    for(int i=0;i<n;i+=1){put(g.out,v[i]);}send(g,g.out);
+}
+export int shader(Gpu g,int stage,string text){
+    int h=fresh(g);int n=(text.len()+4)/4;if(n>65000){g.status=-1003;return 0;}op(g,1,4,5+n);put(g.cmd,h);put(g.cmd,stage);put(g.cmd,text.len()+1);put(g.cmd,300+text.len()/3);put(g.cmd,0);put_text(g.cmd,text);return h;
+}
+export void use_shader(Gpu g,int stage,int h){op(g,31,0,2);put(g.cmd,h);put(g.cmd,stage);}
+void bind(Gpu g,int kind,int h){op(g,2,kind,1);put(g.cmd,h);}
+export void plain_states(Gpu g){
+    int b=fresh(g);op(g,1,1,11);put(g.cmd,b);put(g.cmd,0);put(g.cmd,0);for(int i=0;i<8;i+=1){put(g.cmd,15<<27);}bind(g,1,b);
+    int d=fresh(g);op(g,1,3,5);put(g.cmd,d);for(int i=0;i<4;i+=1){put(g.cmd,0);}bind(g,3,d);
+    int r=fresh(g);op(g,1,2,9);put(g.cmd,r);put(g.cmd,(1<<1)|(1<<29)|(1<<30));put(g.cmd,real(1000));put(g.cmd,0);put(g.cmd,0);put(g.cmd,real(1000));put(g.cmd,0);put(g.cmd,0);put(g.cmd,0);bind(g,2,r);
+}
+// How a vertex lies in its buffer: n groups of four floats.
+export void layout(Gpu g,int res,int n){
+    int e=fresh(g);op(g,1,5,n*4+1);put(g.cmd,e);for(int i=0;i<n;i+=1){put(g.cmd,i*16);put(g.cmd,0);put(g.cmd,0);put(g.cmd,XYZW32F);}bind(g,5,e);
+    op(g,6,0,3);put(g.cmd,n*16);put(g.cmd,0);put(g.cmd,res);
+}
+export void target(Gpu g,int pic,int format,int w,int h){
+    int s=fresh(g);op(g,1,8,5);put(g.cmd,s);put(g.cmd,pic);put(g.cmd,format);put(g.cmd,0);put(g.cmd,0);
+    op(g,5,0,3);put(g.cmd,1);put(g.cmd,0);put(g.cmd,s);
+    op(g,4,0,7);put(g.cmd,0);put(g.cmd,real(w*500));put(g.cmd,real(h*500));put(g.cmd,real(500));put(g.cmd,real(w*500));put(g.cmd,real(h*500));put(g.cmd,real(500));
+}
+export void clear(Gpu g,int r,int green,int b){op(g,7,0,8);put(g.cmd,4);put(g.cmd,real(r));put(g.cmd,real(green));put(g.cmd,real(b));put(g.cmd,real(1000));put(g.cmd,0);put(g.cmd,0);put(g.cmd,0);}
+export void draw(Gpu g,int count){op(g,8,0,12);put(g.cmd,0);put(g.cmd,count);put(g.cmd,4);put(g.cmd,0);put(g.cmd,1);put(g.cmd,0);put(g.cmd,0);put(g.cmd,0);put(g.cmd,0);put(g.cmd,0);put(g.cmd,count-1);put(g.cmd,0);}
+// The picture as it stands, four bytes a pixel. What comes back is untrusted, like anything from outside.
+export List<Tainted> read_back(Gpu g,int pic,int w,int h){
+    commit(g);int n=w*h*4;put(g.out,11);put(g.out,4);put(g.out,pic);put(g.out,0);put(g.out,w*4);put(g.out,0);put(g.out,0);put(g.out,0);put(g.out,0);put(g.out,w);put(g.out,h);put(g.out,1);put(g.out,n);send(g,g.out);
+    List<Tainted> got=new List<Tainted>();int at=0;int waits=0;   // nothing yet means still drawing: up to five minutes of it
+    while(at<n&&g.status==0){int m=n-at;if(m>1000000){m=1000000;}if(let s=display_receive(g.to,m,10000)){if(s.len()==0){waits+=1;if(waits>30){g.status=-1001;}}else{got.push(s);at+=s.len();}}else{g.status=display_status(g.to);}}
+    return got;
+}
+// The vertex of a Keel model: whole millimetres, a packed normal, texture place and colour with its material. 24 bytes.
+export int model_layout(Gpu g){
+    int e=fresh(g);op(g,1,5,17);put(g.cmd,e);
+    put(g.cmd,0);put(g.cmd,0);put(g.cmd,0);put(g.cmd,46);put(g.cmd,12);put(g.cmd,0);put(g.cmd,0);put(g.cmd,57);
+    put(g.cmd,16);put(g.cmd,0);put(g.cmd,0);put(g.cmd,49);put(g.cmd,20);put(g.cmd,0);put(g.cmd,0);put(g.cmd,67);bind(g,5,e);return e;
+}
+export void model(Gpu g,int vb,int ib){op(g,6,0,3);put(g.cmd,24);put(g.cmd,0);put(g.cmd,vb);op(g,11,0,3);put(g.cmd,ib);put(g.cmd,4);put(g.cmd,0);}
+export void draw_model(Gpu g,int count,int vertices){op(g,8,0,12);put(g.cmd,0);put(g.cmd,count);put(g.cmd,4);put(g.cmd,1);put(g.cmd,1);put(g.cmd,0);put(g.cmd,0);put(g.cmd,0);put(g.cmd,0);put(g.cmd,0);put(g.cmd,vertices-1);put(g.cmd,0);}
+export void constants(Gpu g,int stage,List<int> v){op(g,12,0,v.len()+2);put(g.cmd,stage);put(g.cmd,0);for(int i=0;i<v.len();i+=1){put(g.cmd,v[i]);}}
+export void target_deep(Gpu g,int pic,int format,int deep,int w,int h){
+    int z=fresh(g);op(g,1,8,5);put(g.cmd,z);put(g.cmd,deep);put(g.cmd,DEPTH24);put(g.cmd,0);put(g.cmd,0);
+    int s=fresh(g);op(g,1,8,5);put(g.cmd,s);put(g.cmd,pic);put(g.cmd,format);put(g.cmd,0);put(g.cmd,0);
+    op(g,5,0,3);put(g.cmd,1);put(g.cmd,z);put(g.cmd,s);
+    op(g,4,0,7);put(g.cmd,0);put(g.cmd,real(w*500));put(g.cmd,real(-h*500));put(g.cmd,real(500));put(g.cmd,real(w*500));put(g.cmd,real(h*500));put(g.cmd,real(500));
+}
+// Nearer things hide further ones.
+export void depth_states(Gpu g){int d=fresh(g);op(g,1,3,5);put(g.cmd,d);put(g.cmd,1|(1<<1)|(3<<2));for(int i=0;i<3;i+=1){put(g.cmd,0);}bind(g,3,d);}
+export void clear_deep(Gpu g,int r,int green,int b){op(g,7,0,8);put(g.cmd,5);put(g.cmd,real(r));put(g.cmd,real(green));put(g.cmd,real(b));put(g.cmd,real(1000));put(g.cmd,0);put(g.cmd,0x3FF00000);put(g.cmd,0);}
+// ---- pictures that shaders read ----
+export int picture_for(Gpu g,int format,int w,int h,int samples){int n=samples;if(n<1){n=1;}return resource(g,2,format,2|8,w,h,samples,w*h*8*n);}
+export int depth_for(Gpu g,int w,int h,int samples){int n=samples;if(n<1){n=1;}return resource(g,2,DEPTH24,1|8,w,h,samples,w*h*4*n);}
+// Let a shader read pictures: one view and one way of reading for each, in order. shadow: compare instead of fetch.
+export void textures(Gpu g,int stage,List<int> pics,List<int> formats,List<bool> shadow){
+    List<int> v=new List<int>();List<int> z=new List<int>();
+    for(int i=0;i<pics.len();i+=1){
+        int h=fresh(g);op(g,1,6,6);put(g.cmd,h);put(g.cmd,pics[i]);put(g.cmd,formats[i]);put(g.cmd,0);put(g.cmd,0);put(g.cmd,0|(1<<3)|(2<<6)|(3<<9));v.push(h);
+        int q=fresh(g);int how=2|(2<<3)|(2<<6)|(1<<9)|(2<<11)|(1<<13);if(shadow[i]){how=how|(1<<15)|(3<<16);}op(g,1,7,9);put(g.cmd,q);put(g.cmd,how);for(int k=0;k<7;k+=1){put(g.cmd,0);}z.push(q);
+    }
+    op(g,10,0,2+v.len());put(g.cmd,stage);put(g.cmd,0);for(int i=0;i<v.len();i+=1){put(g.cmd,v[i]);}
+    op(g,18,0,2+z.len());put(g.cmd,stage);put(g.cmd,0);for(int i=0;i<z.len();i+=1){put(g.cmd,z[i]);}
+}
+// Copy one picture onto another of the same size, averaging the samples of a smooth-edged one.
+export void resolve(Gpu g,int from,int to,int format,int w,int h){
+    op(g,16,0,21);put(g.cmd,15);put(g.cmd,0);put(g.cmd,0);put(g.cmd,to);put(g.cmd,0);put(g.cmd,format);put(g.cmd,0);put(g.cmd,0);put(g.cmd,0);put(g.cmd,w);put(g.cmd,h);put(g.cmd,1);
+    put(g.cmd,from);put(g.cmd,0);put(g.cmd,format);put(g.cmd,0);put(g.cmd,0);put(g.cmd,0);put(g.cmd,w);put(g.cmd,h);put(g.cmd,1);
+}
+export void smooth_edges(Gpu g){int r=fresh(g);op(g,1,2,9);put(g.cmd,r);put(g.cmd,(1<<1)|(1<<25)|(1<<29)|(1<<30));put(g.cmd,real(1000));put(g.cmd,0);put(g.cmd,0);put(g.cmd,real(1000));put(g.cmd,0);put(g.cmd,0);put(g.cmd,0);bind(g,2,r);}
+// Draw depth alone, a little behind itself, as a shadow map wants.
+export void shadow_target(Gpu g,int deep,int n){
+    int z=fresh(g);op(g,1,8,5);put(g.cmd,z);put(g.cmd,deep);put(g.cmd,DEPTH24);put(g.cmd,0);put(g.cmd,0);op(g,5,0,2);put(g.cmd,0);put(g.cmd,z);
+    op(g,4,0,7);put(g.cmd,0);put(g.cmd,real(n*500));put(g.cmd,real(n*500));put(g.cmd,real(500));put(g.cmd,real(n*500));put(g.cmd,real(n*500));put(g.cmd,real(500));
+    int r=fresh(g);op(g,1,2,9);put(g.cmd,r);put(g.cmd,(1<<1)|(1<<20)|(1<<29)|(1<<30));put(g.cmd,real(1000));put(g.cmd,0);put(g.cmd,0);put(g.cmd,real(1000));put(g.cmd,real(2000));put(g.cmd,real(1600));put(g.cmd,0);bind(g,2,r);
+    op(g,7,0,8);put(g.cmd,1);for(int i=0;i<4;i+=1){put(g.cmd,0);}put(g.cmd,0);put(g.cmd,0x3FF00000);put(g.cmd,0);
+}
+// What is drawn next lies over the picture by its fourth part: 1 hides, 0 leaves what was there.
+export void see_through(Gpu g){
+    int b=fresh(g);op(g,1,1,11);put(g.cmd,b);put(g.cmd,0);put(g.cmd,0);for(int i=0;i<8;i+=1){put(g.cmd,1|(3<<4)|(19<<9)|(1<<17)|(19<<22)|(15<<27));}bind(g,1,b);
+}
+export void always(Gpu g){int d=fresh(g);op(g,1,3,5);put(g.cmd,d);for(int i=0;i<4;i+=1){put(g.cmd,0);}bind(g,3,d);}
+export void clear_none(Gpu g){op(g,7,0,8);put(g.cmd,5);for(int i=0;i<4;i+=1){put(g.cmd,0);}put(g.cmd,0);put(g.cmd,0x3FF00000);put(g.cmd,0);}

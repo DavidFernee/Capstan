@@ -1,0 +1,37 @@
+// Keel library: physics/rope. Rope as it hangs and as it pulls, in integers, so every build agrees.
+// Units: millimetres, kilograms, newtons, hundredths of a second.
+//
+//   Rope r=rope_between(a,b,9400,24,750);        a to b, 9.4 m long, 24 pieces, 750 g/m
+//   r.step(ground);                              one hundredth of a second
+//   Hawser h=new Hawser{length:6200,give:45,grams:750};  h.pull(6310) h.sag(6100,400)
+export const int FINE=256;                        // positions are kept in 1/256 mm
+export struct Rope {
+    List<int> now;List<int> was;int n;int piece;int grams;   // n pieces, n+1 points of x y z
+    int at_(int i,int axis){return self.now[i*3+axis]/FINE;}
+    void hold(int i,P3 p){int o=i*3;self.now[o]=p.x*FINE;self.now[o+1]=p.y*FINE;self.now[o+2]=p.z*FINE;self.was[o]=self.now[o];self.was[o+1]=self.now[o+1];self.was[o+2]=self.now[o+2];}
+    // Verlet with the ends held: fall, then put every piece back to its length. Rope does not stretch here
+    // and does not push: a piece that is short of its length is left alone.
+    void step(int ground){
+        for(int i=1;i<self.n;i+=1){for(int k=0;k<3;k+=1){int o=i*3+k;int v=(self.now[o]-self.was[o])*995/1000;self.was[o]=self.now[o];self.now[o]+=v;if(k==1){self.now[o]-=251;}}}   // 9.81 m/s2 in 1/256 mm
+        for(int pass=0;pass<24;pass+=1){
+            for(int j=0;j<self.n;j+=1){int i=j;if(pass%2==1){i=self.n-1-j;}
+                int a=i*3;int b=a+3;int x=self.now[b]-self.now[a];int y=self.now[b+1]-self.now[a+1];int z=self.now[b+2]-self.now[a+2];int len=m_isqrt(x*x+y*y+z*z);int over=len-self.piece;if(over<=0){continue;}
+                int wa=1;int wb=1;if(i==0){wa=0;}if(i==self.n-1){wb=0;}int w=wa+wb;if(w==0){continue;}
+                int d=len*w;self.now[a]=self.now[a]+x*over*wa/d;self.now[a+1]=self.now[a+1]+y*over*wa/d;self.now[a+2]=self.now[a+2]+z*over*wa/d;self.now[b]=self.now[b]-x*over*wb/d;self.now[b+1]=self.now[b+1]-y*over*wb/d;self.now[b+2]=self.now[b+2]-z*over*wb/d;
+            }
+            for(int i=1;i<self.n;i+=1){int o=i*3+1;if(self.now[o]<ground*FINE){self.now[o]=ground*FINE;self.was[o]=self.now[o];self.was[o-1]=self.now[o-1]-(self.now[o-1]-self.was[o-1])/2;self.was[o+1]=self.now[o+1]-(self.now[o+1]-self.was[o+1])/2;}}
+        }
+    }
+    int laid(){int s=0;for(int i=0;i<self.n;i+=1){int a=i*3;int x=self.now[a+3]-self.now[a];int y=self.now[a+4]-self.now[a+1];int z=self.now[a+5]-self.now[a+2];s+=m_isqrt(x*x+y*y+z*z);}return s/FINE;}
+    int lowest(){int m=self.now[1];for(int i=1;i<=self.n;i+=1){m=m_min(m,self.now[i*3+1]);}return m/FINE;}
+}
+export Rope rope_between(P3 a,P3 b,int length,int n,int grams){
+    Rope r=new Rope{now:new List<int>(n*3+3,0),was:new List<int>(n*3+3,0),n:n,piece:length*FINE/n,grams:grams};for(int i=0;i<=n;i+=1){r.hold(i,p_mix(a,b,i,n));}return r;
+}
+// A mooring line in use: it pulls when stretched and never pushes, and it hangs under its own weight.
+export struct Hawser {
+    int length;int give;int grams;               // mm made fast; newtons for each mm of stretch; g/m
+    int pull(int span){return m_max(span-self.length,0)*self.give;}
+    // Sag in the middle of a line under a given pull: w L^2 / 8 T.
+    int sag(int span,int newtons){return self.grams*981/100*(span/10)*(span/10)/(8*m_max(newtons,1))/10000;}
+}

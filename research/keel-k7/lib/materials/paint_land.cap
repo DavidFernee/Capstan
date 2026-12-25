@@ -1,0 +1,115 @@
+// Keel library: materials/paint_land. How the land and what stands on it are painted: stone, grass, streets, windows, leaves.
+int n21(Shade s,int a,int b){return noise2(s,s.pair(a,b));}
+// A line of half width w along the whole numbers of a, no thinner than a pixel.
+int ruled(Shade s,int a,int w){int fw=s.width(a);int d=s.abs(s.plus(s.fract(s.plus(a,-500)),-500));return s.mul(s.less(s.smooth(s.m(w),s.plus(fw,w),d)),s.less(s.step(150000,900000,fw)));}
+void tinted(Shade s,Surface k,int by_){s.set(k.alb,s.mul(k.alb,by_));}
+export void paint_masonry(Shade s,Surface k){
+    int p=k.place;int up=s.least(s.abs(s.y(k.normal)),s.m(700));int q=s.mix(s.pair(s.add(s.x(p),s.z(p)),s.y(p)),s.pair(s.x(p),s.z(p)),up);
+    tinted(s,k,s.plus(s.add(s.by(fbm(s,s.by(q,120)),310),s.by(fbm(s,s.mul(q,s.num4(900000,50000,0,0))),310)),620));
+    tinted(s,k,s.less(s.by(s.high(ruled(s,s.by(s.y(q),278),6),ruled(s,s.by(s.x(q),83),2)),350)));
+    int low_=s.mul(s.less(up),s.below(s.y(p),s.m(2600)));int g=fbm(s,s.mul(q,s.num4(1100000,2300000,0,0)));int run=fbm(s,s.mul(q,s.num4(2700000,200000,0,0)));
+    tinted(s,k,s.less(s.by(s.mul(s.step(500000,720000,run),low_),500)));int weed=s.mul(s.num4(26000,32000,18000,0),s.plus(s.by(g,1100),600));
+    s.set(k.alb,s.mix(k.alb,weed,s.mul(low_,s.less(s.step(600000,1100000,s.add(s.y(p),s.by(s.plus(g,-500),400)))))));
+    int yard=s.mul(s.mul(up,s.below(s.y(p),s.m(4000))),s.mul(s.below(s.z(p),s.m(-1340000)),s.below(s.x(p),s.m(1500000))));
+    yard=s.mul(yard,s.less(s.mul(s.less(s.below(s.x(p),s.m(-420000))),s.less(s.below(s.z(p),s.m(-2700000))))));
+    int tar=s.mul(s.num4(80000,79000,77000,0),s.mul(s.plus(s.by(fbm(s,s.by(q,50)),700),660),s.plus(s.by(fbm(s,s.by(q,600)),300),860)));s.set(k.alb,s.mix(k.alb,tar,yard));s.set(k.rough,s.m(840));
+}
+export void paint_ground(Shade s,Surface k){
+    int p=s.pair(s.x(k.place),s.z(k.place));tinted(s,k,s.plus(s.add(s.by(fbm(s,s.by(p,12)),500),s.by(fbm(s,s.by(p,90)),450)),550));s.set(k.rough,s.m(950));
+    int built=s.mul(s.below(s.x(k.col),s.m(500)),s.below(s.y(k.place),s.m(130000)));int q=s.pair(s.dot2(p,s.num4(985000,-174000,0,0)),s.dot2(p,s.num4(174000,985000,0,0)));
+    int cell=s.mul(q,s.num4(58824,38462,0,0));int id=s.floor(cell);int f=s.plus(s.fract(cell),-500);int w=s.width(cell);int far=s.less(s.step(400000,1600000,s.high(s.x(w),s.y(w))));
+    int r=hash2(s,id);int e=hash2(s,s.plus(id,31000));int roof=s.mix(s.mix(s.num4(185000,98000,74000,0),s.num4(160000,170000,180000,0),s.least(e,s.m(420))),s.num4(340000,340000,330000,0),s.least(e,s.m(700)));
+    int in_=s.mul(s.mul(s.below(s.abs(s.x(f)),s.plus(s.by(r,100),330)),s.below(s.abs(s.y(f)),s.plus(s.by(e,120),300))),s.least(r,s.m(100)));
+    int yard=s.mul(s.mix(s.num4(65000,85000,35000,0),s.num4(160000,145000,100000,0),noise2(s,s.by(q,210))),s.plus(s.by(noise2(s,s.by(q,550)),750),550));
+    int can=s.by(s.step(500000,660000,s.add(s.by(noise2(s,s.by(q,105)),650),s.by(noise2(s,s.by(q,310)),350))),850);int leaf=s.mul(s.num4(40000,60000,24000,0),s.plus(s.by(noise2(s,s.by(q,1300)),900),550));
+    int town=s.mix(s.num4(95000,90000,60000,0),s.mix(s.mix(yard,s.mul(roof,s.plus(s.by(s.least(s.x(f),s.num(0)),400),800)),in_),leaf,can),far);
+    int st=s.mul(s.abs(s.plus(s.fract(s.mul(q,s.num4(9804,4808,0,0))),-500)),s.num4(102000000,208000000,0,0));int road=s.high(s.below(s.sub(s.m(51000),s.x(st)),s.m(4000)),s.below(s.sub(s.m(104000),s.y(st)),s.m(4000)));town=s.mix(town,s.num4(85000,85000,88000,0),s.mul(s.by(road,850),far));
+    int works=s.mul(s.below(s.z(k.place),s.m(-1000000)),s.below(s.x(k.place),s.m(1300000)));int w1=fbm(s,s.by(q,10));int w2=fbm(s,s.by(q,130));
+    int land=s.mix(s.mul(s.num4(62000,62000,63000,0),s.plus(s.by(w2,800),650)),s.mul(s.num4(155000,140000,112000,0),s.plus(s.by(w2,800),600)),s.step(420000,550000,w1));land=s.mix(land,s.mul(s.num4(110000,110000,50000,0),s.plus(s.by(noise2(s,s.by(q,900)),900),500)),s.step(550000,660000,w1));
+    int city=s.mul(s.mul(s.least(s.x(k.place),s.m(1250000)),s.below(s.x(k.place),s.m(4700000))),s.mul(s.below(s.z(k.place),s.m(-3950000)),s.least(s.z(k.place),s.m(-5750000))));int w3=fbm(s,s.plus(s.by(q,13),7000));   // bitumen, paving and small lawns
+    int street=s.mix(s.mix(s.num4(72000,71000,70000,0),s.num4(235000,225000,205000,0),s.step(440000,470000,w3)),s.num4(62000,88000,32000,0),s.step(600000,630000,w3));land=s.mix(land,street,city);works=s.high(works,city);
+    s.set(k.alb,s.mix(k.alb,s.mix(town,land,works),built));
+}
+export void paint_facade(Shade s,Surface k){
+    int n=k.normal;int t=s.unit(s.vec(s.neg(s.z(n)),s.num(0),s.x(n),s.num(0)));int x=s.dot3(k.place,t);int y=s.y(k.place);int kf=s.floor(s.by(k.col,90000));int key=hash2(s,s.add(kf,s.by(s.z(k.col),13000)));
+    int one=s.below(key,s.m(400));int two=s.below(key,s.m(720));int bay=s.mix(s.mix(s.m(4500),s.m(3000),two),s.m(1500),one);int gx=s.mix(s.mix(s.m(485),s.m(360),two),s.m(470),one);int gy=s.mix(s.mix(s.m(270),s.m(300),two),s.m(400),one);
+    int q=s.pair(s.mul(x,s.inv(bay)),s.by(y,278));int fw=s.width(q);int far=s.less(s.step(300000,1000000,s.high(s.x(fw),s.y(fw))));int f=s.plus(s.fract(q),-500);int id=s.floor(q);int c=s.abs(f);
+    int win=s.mul(s.less(s.smooth(gx,s.plus(s.add(gx,s.x(fw)),4),s.x(c))),s.less(s.smooth(gy,s.plus(s.add(gy,s.y(fw)),4),s.y(c))));int glass=s.mix(s.mix(s.mix(s.m(520),s.m(450),two),s.m(760),one),win,far);
+    int mech=s.least(hash1(s,s.add(s.floor(s.by(y,69)),s.by(s.z(k.col),50000))),s.m(940));glass=s.mul(glass,s.less(s.by(mech,800)));
+    tinted(s,k,s.mul(s.plus(s.by(fbm(s,s.pair(s.by(x,900),s.by(y,60))),340),800),s.less(s.by(s.high(ruled(s,s.x(q),8),ruled(s,s.y(q),10)),350))));tinted(s,k,s.mix(s.m(1000),s.m(700),one));
+    int r=hash2(s,s.add(id,kf));int blind=s.mul(s.mul(s.least(s.y(f),s.sub(s.m(620),s.by(r,620))),s.least(r,s.m(600))),far);int inside=s.mix(s.num4(10000,12000,14000,0),s.num4(75000,66000,52000,0),s.mul(r,r));inside=s.mix(inside,s.num4(170000,165000,150000,0),s.by(blind,600));
+    int lit=s.mul(s.least(hash2(s,s.plus(id,91000)),s.m(930)),far);inside=s.add(inside,s.mul(s.num4(420000,310000,170000,0),s.mul(lit,s.less(blind))));
+    s.set(k.alb,s.mix(k.alb,inside,glass));s.set(k.rough,s.mix(s.m(700),s.m(80),glass));
+    int tilt=s.by(s.plus(s.pair(hash2(s,s.plus(id,3000)),hash2(s,s.plus(id,17000))),-500),30);tilt=s.mul(tilt,s.mul(far,glass));s.set(k.normal,s.unit(s.add(n,s.add(s.mul(t,s.x(tilt)),s.mul(s.num4(0,1000000,0,0),s.y(tilt))))));
+}
+// The nearest of a scatter of points: how far inside its own cell a place lies, and which cell.
+int cells(Shade s,int p){
+    int i=s.floor(p);int f=s.fract(p);int near=s.variable(s.m(9000));int next=s.variable(s.m(9000));int id=s.variable(i);
+    for(int y=-1;y<=1;y+=1){for(int x=-1;x<=1;x+=1){int c=s.add(i,s.num4(x*1000000,y*1000000,0,0));int o=s.pair(hash2(s,c),hash2(s,s.plus(c,71000)));int d=s.length(s.mul(s.sub(s.add(s.num4(x*1000000,y*1000000,0,0),o),f),s.num4(1000000,1000000,0,0)));
+        int closer=s.variable(s.below(d,near));s.set(next,s.mix(s.low(next,d),near,closer));s.set(near,s.mix(near,d,closer));s.set(id,s.mix(id,c,closer));}}
+    return s.vec(s.x(id),s.y(id),s.sub(next,near),s.num(0));
+}
+export void paint_rock(Shade s,Surface k){
+    int p=k.place;int q=s.add(s.pair(s.x(p),s.z(p)),s.mul(s.y(p),s.num4(550000,-350000,0,0)));int one=s.least(s.x(k.uv),s.m(500));int w=s.width(q);int near=s.less(s.step(250000,1100000,s.add(s.x(w),s.y(w))));
+    int c=cells(s,s.by(q,1750));int face=s.mix(s.step(0,200000,s.z(c)),s.m(1000),one);int ga=fbm(s,s.add(s.by(s.pair(s.x(p),s.z(p)),2300),s.by(s.y(p),1100)));int gb=fbm(s,s.add(s.mul(s.pair(s.z(p),s.y(p)),s.num4(2600000,2900000,0,0)),s.by(s.x(p),1300)));int g=s.by(s.add(ga,gb),500);
+    int r=s.mix(hash2(s,c),s.fract(s.by(s.y(k.col),37000)),one);int fn=s.unit(s.cross(s.ddx(p),s.ddy(p)));int keep=s.sub(s.by(s.least(s.dot3(fn,k.normal),s.num(0)),2000),s.m(1000));s.set(k.normal,s.unit(s.mix(k.normal,s.mul(fn,keep),s.by(one,720))));
+    int tilt=s.vec(s.plus(hash2(s,s.plus(c,5000)),-500),s.m(350),s.plus(hash2(s,s.plus(c,9000)),-500),s.num(0));s.set(k.normal,s.unit(s.add(k.normal,s.mul(tilt,s.mul(near,s.mix(s.m(1000),s.m(120),one))))));s.set(k.normal,raised(s,p,k.normal,s.by(g,90),s.by(near,700)));
+    int alb=s.mul(s.mix(s.num4(75000,74000,70000,0),s.num4(235000,205000,155000,0),r),s.plus(s.by(g,750),620));alb=s.mix(s.num4(105000,98000,84000,0),alb,near);alb=s.mul(alb,s.mix(s.m(1000),s.plus(s.by(face,660),340),near));
+    int wet=s.less(s.step(50000,750000,s.add(s.y(p),s.by(noise2(s,s.by(q,700)),250))));alb=s.mix(alb,s.mul(s.num4(22000,26000,14000,0),s.plus(g,1000)),s.by(wet,800));s.set(k.alb,alb);s.set(k.rough,s.mix(s.m(880),s.m(220),wet));s.set(k.cavity,s.mix(s.m(1000),s.plus(s.by(face,700),300),near));
+}
+export void paint_grass(Shade s,Surface k){
+    int p=s.pair(s.x(k.place),s.z(k.place));int a=s.add(s.by(fbm(s,s.by(p,160)),620),s.by(fbm(s,s.plus(s.by(p,21),5000)),380));int b=noise2(s,s.by(p,2700));int d=noise2(s,s.by(p,11000));
+    s.set(k.alb,s.mul(s.mix(s.num4(78000,100000,36000,0),s.num4(205000,172000,88000,0),s.step(340000,660000,a)),s.plus(s.add(s.by(b,450),s.by(d,300)),620)));s.set(k.rough,s.m(950));s.set(k.normal,s.mul(k.normal,s.sub(s.by(s.least(s.y(k.normal),s.num(0)),2000),s.m(1000))));
+}
+// A crown of leaves seen as a mass: ragged, full of holes, with light in it.
+export void paint_foliage(Shade s,Surface k,int view,int dist){
+    int p=k.place;int a=noise2(s,s.add(s.by(s.pair(s.x(p),s.z(p)),2100),s.by(s.y(p),1300)));int b=noise2(s,s.add(s.by(s.pair(s.z(p),s.y(p)),4700),s.by(s.x(p),2900)));int near=s.below(dist,s.m(160000));int c=s.mix(s.m(500),noise2(s,s.add(s.by(s.pair(s.x(p),s.z(p)),13000),s.by(s.y(p),9000))),near);
+    int full=s.add(s.add(s.by(a,420),s.by(b,460)),s.by(c,240));int facing=s.abs(s.dot3(s.unit(k.normal),view));s.drop(s.mul(s.below(s.plus(s.by(facing,950),330),full),s.below(dist,s.m(1800000))));
+    int l=noise2(s,s.add(s.by(s.pair(s.x(p),s.z(p)),1700),s.by(s.y(p),2100)));int m=noise2(s,s.add(s.by(s.pair(s.z(p),s.y(p)),6100),s.by(s.x(p),4000)));tinted(s,k,s.plus(s.add(s.by(l,750),s.by(m,450)),420));
+    int j=s.plus(s.vec(m,l,b,s.num(0)),-500);s.set(k.normal,s.unit(s.add(k.normal,s.by(j,900))));s.set(k.through,s.m(300));s.set(k.rough,s.m(800));s.set(k.cavity,s.plus(s.by(m,450),550));
+}
+// A card cut into a spray of leaves: hanging gum leaves, or the needles of a pine.
+export void paint_leaves(Shade s,Surface k,int dist){
+    int t=s.mul(s.x(k.uv),s.inv(s.m(16384000)));int q=s.pair(s.by(s.fract(t),1024),s.mul(s.y(k.uv),s.inv(s.m(65535000))));int hit=s.variable(s.num(0));int tone=s.variable(s.m(300));
+    for(int i=0;i<16;i+=1){int side=(i%2)*2000-1000;int r=dice(i,301)*1000/1023;int r2=dice(i,302)*1000/1023;int f=(i*1000+500)/16;int ox=500+side*2/100;int oy=f*86/100;int dx=side*(350+75*r/100)/1000;int dy=450+60*r2/100;int dl=m_isqrt(dx*dx+dy*dy);int len=(260+17*r/100)*(1000-25*f/100)/1000;
+        int p=s.sub(q,s.num4(ox*1000,oy*1000,0,0));int a=s.dot2(p,s.num4(dx*1000/dl*1000*1000/len,dy*1000/dl*1000*1000/len,0,0));int b=s.dot2(p,s.num4(-dy*1000000/dl,dx*1000000/dl,0,0));int w=s.by(s.sin(s.by(s.low(s.plus(s.by(a,1250),120),s.m(1000)),2702)),40+12*r2/1000);
+        int in_=s.mul(s.mul(s.least(a,s.num(0)),s.below(a,s.m(1000))),s.below(s.abs(b),w));s.set(hit,s.high(hit,in_));s.set(tone,s.mix(tone,s.m(300+45*r/100),in_));}
+    int far=s.mul(s.least(dist,s.m(420000)),s.below(noise2(s,s.mul(q,s.num4(9000000,7000000,0,0))),s.m(620)));s.drop(s.less(s.high(hit,far)));tinted(s,k,s.plus(s.by(tone,1100),350));s.set(k.through,s.m(320));s.set(k.rough,s.m(620));
+}
+export void paint_plain(Shade s,Surface k,int mat){ // paint, metal, glass, decking and everything not yet given its own hand
+    int p=k.place;if(mat==PAINT||mat==SHIP_STEEL||mat==CONTAINER||mat==PLANKED){tinted(s,k,s.plus(s.by(fbm(s,s.add(s.by(s.pair(s.x(p),s.z(p)),800),s.by(s.y(p),700))),120),930));}
+    if(mat==GLASS){s.set(k.alb,s.num4(12000,16000,18000,0));s.set(k.rough,s.m(60));}
+    if(mat==ROAD){ // iron and steel sheet: corrugations, a joint at every sheet, rain marks
+        int n=k.normal;int flat_=s.least(s.abs(s.y(n)),s.m(985));int t=s.mix(s.unit(s.vec(s.neg(s.z(n)),s.num(0),s.x(n),s.num(0))),s.num4(1000000,0,0,0),flat_);int u=s.dot3(p,t);int near=s.less(s.step(100000,500000,s.by(s.width(u),5000)));int r=hash1(s,s.floor(s.by(u,333)));int a=s.by(u,31416);
+        tinted(s,k,s.mul(s.plus(s.by(fbm(s,s.pair(s.by(u,1100),s.by(s.y(p),90))),400),740),s.plus(s.by(r,180),900)));tinted(s,k,s.mix(s.m(1000),s.plus(s.by(s.sin(a),130),930),near));tinted(s,k,s.less(s.by(ruled(s,s.by(u,333),6),400)));s.set(k.rough,s.m(480));}
+    if(mat==DECKING){int q=s.pair(s.dot2(s.pair(s.x(p),s.z(p)),s.num4(342000,-940000,0,0)),s.dot2(s.pair(s.x(p),s.z(p)),s.num4(4324000,1573000,0,0)));int id=s.floor(s.y(q));int r=hash1(s,id);int g=n21(s,s.by(s.x(q),500),s.by(s.y(q),26000));
+        s.set(k.alb,s.mul(s.mix(s.num4(205000,190000,165000,0),s.num4(300000,255000,190000,0),s.mul(r,r)),s.plus(s.by(g,720),620)));tinted(s,k,s.less(s.by(ruled(s,s.y(q),30),820)));s.set(k.rough,s.m(820));}
+}
+// ---- people ----
+export void paint_cloth(Shade s,Surface k,int dist){
+    int l=k.local;int a=noise2(s,s.add(s.mul(s.pair(s.x(l),s.y(l)),s.num4(17000000,9000000,0,0)),s.by(s.z(l),13000)));int b=noise2(s,s.add(s.mul(s.pair(s.z(l),s.y(l)),s.num4(61000000,37000000,0,0)),s.by(s.x(l),29000)));tinted(s,k,s.plus(s.add(s.by(a,280),s.by(b,120)),800));
+    int cr=fbm(s,s.pair(s.add(s.by(s.y(l),26000),s.by(s.x(l),9000)),s.add(s.by(s.z(l),13000),s.by(s.y(l),7000))));int cr2=fbm(s,s.pair(s.sub(s.by(s.y(l),60000),s.by(s.z(l),22000)),s.add(s.by(s.x(l),31000),s.by(s.z(l),18000))));
+    int near=s.less(s.step(2500000,25000000,dist));tinted(s,k,s.less(s.by(s.mul(near,s.less(s.step(300000,500000,cr))),160)));s.set(k.normal,raised(s,k.place,k.normal,s.add(s.mul(cr,s.num(3600)),s.mul(cr2,s.num(1000))),s.m(900)));s.set(k.cavity,s.plus(s.by(s.step(250000,550000,cr),280),720));s.set(k.through,s.m(60));
+    int life=s.mul(s.mul(s.least(s.x(k.col),s.m(400)),s.below(s.y(k.col),s.m(200))),s.least(s.y(l),s.m(1050)));int quilt=ruled(s,s.by(s.y(l),15000),40);tinted(s,k,s.less(s.by(s.mul(quilt,life),550)));s.set(k.rough,s.mix(s.m(950),s.m(520),life));   // the lifejacket's channels
+}
+export void paint_skin(Shade s,Surface k,int dist){
+    int l=k.local;int b=fbm(s,s.add(s.mul(s.pair(s.z(l),s.y(l)),s.num4(30000000,24000000,0,0)),s.by(s.x(l),11000)));tinted(s,k,s.plus(s.by(b,140),900));s.set(k.alb,s.mix(k.alb,s.mul(k.alb,s.num4(1150000,840000,780000,0)),s.by(s.step(420000,720000,b),450)));s.set(k.rough,s.plus(s.by(b,100),460));s.set(k.through,s.m(100));
+    // The face, where it belongs in the rest pose: eyes, brows, lips, nostrils.
+    int face=s.mul(s.least(s.y(l),s.m(1505)),s.below(s.x(l),s.m(-20)));int q=s.pair(s.abs(s.z(l)),s.y(l));int e=s.sub(q,s.num4(31500,1651000,0,0));int x=s.mul(s.x(e),s.num(70422535));int arch=s.less(s.by(s.mul(x,x),940));int in_=s.mul(s.mul(s.below(s.sub(s.y(e),s.by(s.x(e),100)),s.mul(arch,s.num(4700))),s.least(s.sub(s.y(e),s.by(s.x(e),100)),s.mul(arch,s.num(-4800)))),s.below(s.abs(x),s.m(1000)));
+    int ir=s.length(s.mul(e,s.num4(1000000,1000000,0,0)));int eye=s.mix(s.num4(310000,285000,265000,0),s.num4(70000,55000,38000,0),s.below(ir,s.num(5900)));eye=s.mix(eye,s.num(3000),s.below(ir,s.num(2400)));
+    int warm=s.sub(q,s.num4(0,1613000,0,0));s.set(k.alb,s.mix(k.alb,s.mul(k.alb,s.num4(1130000,800000,740000,0)),s.mul(face,s.by(s.expo(s.by(s.dot2(warm,warm),-1500000)),600))));
+    s.set(k.alb,s.mix(k.alb,eye,s.mul(in_,face)));s.set(k.rough,s.mix(k.rough,s.m(80),s.mul(in_,face)));
+    int w=s.sub(q,s.num4(32500,1670500,0,0));int arc=s.abs(s.add(s.y(w),s.sub(s.by(s.mul(s.x(w),s.x(w)),7000),s.by(s.x(w),50))));int hairs=n21(s,s.by(s.add(s.by(s.x(w),750),s.y(w)),2300000),s.by(s.y(w),240000));
+    int brow=s.mul(s.mul(s.below(arc,s.num(3600)),s.below(s.abs(s.x(w)),s.num(21000))),s.step(220000,550000,hairs));tinted(s,k,s.less(s.by(s.mul(brow,face),800)));
+    int lp=s.sub(q,s.num4(0,1586900,0,0));int lx=s.mul(s.x(lp),s.num(40816327));int lip=s.mul(s.mul(s.below(s.y(lp),s.mul(s.less(s.mul(lx,lx)),s.num(6600))),s.least(s.y(lp),s.mul(s.less(s.mul(lx,lx)),s.num(-8300)))),s.below(lx,s.m(1000)));s.set(k.alb,s.mix(k.alb,s.mul(k.alb,s.num4(880000,520000,500000,0)),s.by(s.mul(lip,face),850)));
+    int part=s.mul(s.mul(s.below(s.abs(s.y(lp)),s.num(900)),s.below(lx,s.m(950))),face);tinted(s,k,s.less(s.by(part,700)));int no=s.mul(s.sub(q,s.num4(9800,1605200,0,0)),s.num4(192307692,333333333,0,0));tinted(s,k,s.less(s.by(s.mul(face,s.below(s.dot2(no,no),s.m(800))),750)));
+    int _d=dist;
+}
+// A lock of hair: sixteen strands of their own lengths, close at the root and parting towards the tips.
+export void paint_hair(Shade s,Surface k){
+    int code=s.x(k.uv);int ux=s.by(s.plus(s.fract(s.mul(code,s.num(31250))),-62),2000);int v=s.mul(s.y(k.uv),s.inv(s.m(65535000)));  // which edge the ribbon's code says, and how far along it
+    int seed=s.dot3(k.col,s.num4(311000000,173000000,97000000,0));ux=s.add(ux,s.by(s.mul(s.sin(s.add(s.by(v,7000),seed)),v),35));
+    int f=s.by(ux,16000);int c=s.floor(f);int strand=hash2(s,s.pair(s.by(c,3700),seed));int len=s.plus(s.by(strand,340),660);int fw=s.width(f);int tip=s.less(s.smooth(s.plus(len,-160),len,v));int w=s.mix(s.m(620),s.m(200),s.step(420000,1000000,s.mul(v,s.inv(len))));int e=s.abs(s.plus(s.fract(f),-500));int aa=s.high(s.by(fw,750),s.m(20));
+    int one=s.less(s.smooth(s.sub(w,aa),s.add(w,aa),e));int cov=s.mix(one,s.low(s.by(w,2000),s.m(1000)),s.step(450000,1100000,aa));cov=s.mul(s.mul(cov,tip),s.mul(s.step(0,50000,ux),s.less(s.step(950000,1000000,ux))));s.drop(s.below(cov,s.m(400)));
+    tinted(s,k,s.mul(s.plus(s.by(strand,320),840),s.mix(s.m(800),s.m(1000),s.step(0,420000,v))));s.set(k.cavity,s.mix(s.m(580),s.m(1000),s.step(0,550000,v)));s.set(k.rough,s.m(520));s.set(k.through,s.m(200));
+}

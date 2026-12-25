@@ -1,0 +1,171 @@
+// Keel library: people/hair. Hair laid lock by lock along the head, cut, combed, curled, greyed and thinned; and beards.
+// Each lock is a ribbon that the engine bends in the wind; the shader divides it into single strands.
+//
+// style: 0 cropped, 1 short, 2 tied back, 3 worn down, 4 tight curls, 5 bald on top, 6 one plait down the back, 7 two
+// plaits, 8 a bun. beard: 0 none, 1 stubble, 2 trimmed
+// with clippers, 3 full, 4 never trimmed; a
+// moustache alone: 5 chevron, 6 handlebar with waxed ends, 7 walrus, 8 pencil. Beard hair is about twice as thick as the
+// hair of the head, flatter and stiffer (Tolgyesi and others, J. Soc. Cosmet. Chem. 34, 1983), and never lies as still.
+// wave: for curls, how tight.
+// long: percent of the style's usual length. grey: percent of the locks gone grey. recede: how far the hairline has
+// gone back, tenths of a millimetre. part: which side it is parted on, -1 or 1. wave: percent.
+const int COARSE=3*256;              // in place of a second bone, which hair has no use for: thick single hairs, that the wind hardly stirs
+export struct Hair { int rgb;int style;int beard;int long_;int grey;int recede;int part;int wave; }
+// One lock: a ribbon that leaves the scalp at root along dir and falls. Its uv says everything the
+// wind needs: low byte the head bone, bit 4 which edge of the ribbon, bits 5-7 stiffness, the high
+// nibble of the high byte the length in 20 mm steps; v how far along it is, root to tip.
+// How far the middle of the head lies forward at a height: the table lean_table, without the table.
+int lean_at(int y){if(y<15700){return -60-m_max(y-15150,0)*70/550;}if(y<16500){return -130+(y-15700)*20/800;}return m_min(-110+(y-16500)*90/1260,-20);}
+export void lock(Soup s,List<int> bone,int g,int rgb,P3 root,P3 dir,P3 way,int cling,P3 across,int len,int wide,int fall,int curl,int stiff_,int seed){
+    int stiff=stiff_&7;int n=5;if(len<180&&curl<1200){n=2;}if(len>900){n=9;}if(curl>3000){n=7;}int turn_=1100;if(curl>0&&curl<=3000){n=m_clamp(len/70+3,4,13);if(len>900){n=m_clamp(len/180+3,8,12);}turn_=430;}P3 at_=root;P3 d=dir;int code=2+2*256+stiff*32+m_clamp(len/200,0,15)*4096;if(cling>=60){code=2+2*256+7*32;}if(stiff_>=8){code=2+COARSE+7*32+m_clamp(len/500,0,3)*4096;}P3 pa=p3(0,0,0);P3 pb=pa;
+    for(int i=0;i<=n;i+=1){
+        int w=wide*(1024-i*i*620/(n*n))/1024;P3 a=p_add(at_,-across.x*w/16384,-across.y*w/16384,-across.z*w/16384);P3 b=p_add(at_,across.x*w/16384,across.y*w/16384,across.z*w/16384);
+        if(i>0){int v0=(i-1)*65535/n;int v1=i*65535/n;bound(s,g,21,rgb,pa,code,v0,pb,code+16,v0,b,code+16,v1);bound(s,g,21,rgb,pa,code,v0,b,code+16,v1,a,code,v1);}pa=a;pb=b;
+        int step=len/n;int c=0;if(curl>0){c=curl*m_sin(i*turn_+seed*733)/16384;}
+        d=p_unit(p3(d.x+across.x*c/1024+way.x*cling/100,d.y-fall*(i+1)/n+across.y*c/1024+way.y*cling/100,d.z+across.z*c/1024+way.z*cling/100));at_=p_add(at_,d.x*step/16384,d.y*step/16384,d.z*step/16384);
+        // A lock lies on the head, never in it.
+        if(at_.y>15300){int r2=skull(bone,at_.y,1)+34;int back=skull(bone,at_.y,3)+34;int front=skull(bone,at_.y,2)+60;int dz=at_.z;int lean=lean_at(at_.y);int dx=at_.x-lean;int deep=back;if(dx<0){deep=front;}int q=m_isqrt(dz*dz*1048576/(r2*r2)+dx*dx*1048576/(deep*deep));if(q<1024&&q>0){at_=p3(dx*1024/q+lean,at_.y,dz*1024/q);}if(cling>=60&&q>1040){int h=1040+(q-1040)/12;at_=p3(dx*h/q+lean,at_.y,dz*h/q);}}
+    }
+}
+// A tail of hair from a tie: locks laid round a centre line, long and free.
+export void tail(Soup s,Person k,P3 tie,int len){
+    int g=group(s);for(int i=0;i<34;i+=1){int a=i*4096/11;int r=30+(i%3)*45;P3 q=p_add(tie,40+r*m_cos(a)/16384/2,r*m_sin(a)/16384,r*m_cos(a+1024)/16384);
+        lock(s,k.face.bone,g,strand_rgb(k.hair,i),q,p_unit(p3(9000,-9000+(i%5)*900,(i%7-3)*700)),p3(0,0,0),0,p3(m_sin(a)/3,0,m_cos(a)),len*(80+dice(77,i)/40)/100,70,9000,0,1,i);}
+    int f=s.t.len();tube(s,CLOTH,0x1A1C20,p_add(tie,-20,20,0),p_add(tie,70,-40,0),105,95,12,true);bind_from(s,f,514);
+}
+// A thick strand of combed hair swept along a line of places, as a plait or a bun is made of. v0, v1: how freely each end swings.
+void strand_of(Soup s,int rgb,List<P3> c,int r0,int r1,int flat,int v0,int v1){
+    int g=group(s);int m=10;int n=c.len();List<P3> p=new List<P3>();P3 ref=p3(0,0,16384);
+    for(int i=0;i<n;i+=1){P3 d=p_unit(p_sub(c[m_min(i+1,n-1)],c[m_max(i-1,0)]));P3 a=p_unit(p_cross(d,ref));if(m_len(a)<8000){a=p_unit(p_cross(d,p3(16384,0,0)));}P3 b=p_unit(p_cross(a,d));ref=b;int r=r0+(r1-r0)*i/(n-1);if(i==0||i==n-1){r=r*6/10;}
+        for(int k=0;k<m;k+=1){int x=m_cos(k*4096/m)*r/16384*flat/100;int y=m_sin(k*4096/m)*r/16384;p.push(p_add(c[i],(a.x*x+b.x*y)/16384,(a.y*x+b.y*y)/16384,(a.z*x+b.z*y)/16384));}}
+    int inner=group(s);int dark=shade_by(rgb,58);for(int i=0;i<n-1;i+=1){for(int k=0;k<m;k+=1){int j=(k+1)%m;P3 a=p_mix(p[i*m+k],c[i],150,1000);P3 b=p_mix(p[i*m+j],c[i],150,1000);P3 e=p_mix(p[(i+1)*m+j],c[i+1],150,1000);P3 d=p_mix(p[(i+1)*m+k],c[i+1],150,1000);bound(s,inner,CLOTH,dark,a,514,0,b,514,0,e,514,0);bound(s,inner,CLOTH,dark,a,514,0,e,514,0,d,514,0);}}   // solid within, so that no sky shows through
+    int code=2+2*256+4*32+15*4096;for(int i=0;i<n-1;i+=1){int va=(v0+(v1-v0)*i/(n-1))*65535/1000;int vb=(v0+(v1-v0)*(i+1)/(n-1))*65535/1000;for(int k=0;k<m;k+=1){int j=(k+1)%m;
+        bound(s,g,21,rgb,p[i*m+k],code,va,p[i*m+j],code+16,va,p[(i+1)*m+j],code+16,vb);bound(s,g,21,rgb,p[i*m+k],code,va,p[(i+1)*m+j],code+16,vb,p[(i+1)*m+k],code,vb);}}
+}
+// A plait: three strands, each passing over the next in turn, down a line of places; then the tie, and the loose ends.
+void plait(Soup s,Person k,List<P3> c,int r,int seed){
+    int n=c.len();int turns=n*10;
+    for(int w=0;w<3;w+=1){List<P3> q=new List<P3>();
+        for(int i=0;i<=turns;i+=1){int at_=i*(n-1)*1024/turns;int j=m_min(at_/1024,n-2);int f=at_-j*1024;P3 o=p_mix(c[j],c[j+1],f,1024);P3 d=p_unit(p_sub(c[m_min(j+2,n-1)],c[m_max(j-1,0)]));P3 side=p_unit(p_cross(d,p3(16384,0,0)));if(m_len(side)<8000){side=p3(0,0,16384);}P3 out_=p_unit(p_cross(side,d));
+            int a=i*4096/22+w*1365;int thin=1024-i*380/turns;int x=m_sin(a)*r/16384*thin/1024;int y=m_sin(a*2)*r*46/100/16384*thin/1024;q.push(p_add(o,(side.x*x+out_.x*y)/16384,(side.y*x+out_.y*y)/16384,(side.z*x+out_.z*y)/16384));}
+        strand_of(s,strand_rgb(k.hair,seed+w*5),q,r*66/100,r*40/100,100,120,300);}
+    P3 e=c[n-1];P3 d=p_unit(p_sub(e,c[n-2]));int f=s.t.len();tube(s,CLOTH,0x2A1F22,p_add(e,-d.x*60/16384,-d.y*60/16384,-d.z*60/16384),p_add(e,d.x*60/16384,d.y*60/16384,d.z*60/16384),r*62/100,r*56/100,12,true);bind_from(s,f,514);
+    int g=group(s);for(int i=0;i<22;i+=1){int a=i*4096/22;P3 out_=p3(m_cos(a),-3000,m_sin(a));P3 q=p_add(e,out_.x*r/3/16384,0,out_.z*r/3/16384);P3 way=p_unit(p3(d.x+out_.x/4,d.y,d.z+out_.z/4));lock(s,k.face.bone,g,strand_rgb(k.hair,seed+i),q,way,p3(0,0,0),0,p_unit(p_cross(way,out_)),r*(26+i%5*4)/10,r/4,4000,500,5,i);}
+}
+// Where a plait lies: down the back, or forward over the shoulder, always on the clothes and never in them.
+List<P3> down_the_body(Person k,P3 from,int z,int len,bool front){
+    Body b=flesh(k.build,TRUNK);List<P3> c=new List<P3>();c.push(p_add(from,-150,170,0));c.push(from);int n=len/320;int clear_=230;if(k.wears.vest!=0){clear_=330;}
+    for(int i=1;i<=n;i+=1){int y=from.y-i*320;int zz=from.z+(z-from.z)*m_min(i,4)/4;int way=16384;if(front){way=-16384;}int skin=to_skin(b,0,m_min(y,14850),zz,way,0,3600)+clear_;int x=m_max(skin,760);if(front){x=-skin;}
+        x=from.x+(x-from.x)*m_min(i,4)/4;if(!front&&y<14900){x=m_max(x,skin);}c.push(p3(x,y,zz+m_sin(i*500+from.z)*50/16384));}return c;
+}
+void made_up(Soup s,Person k){
+    int st=k.hair.style;int len=2700*k.hair.long_/100;
+    if(st==6){plait(s,k,down_the_body(k,p3(930,16330,0),0,len+500,false),165,3);}
+    if(st==7){bool front=k.wears.vest==0;for(int side=-1;side<=1;side+=2){P3 from=p3(470,16180,side*640);int z=side*560;if(front){from=p3(190,16050,side*730);z=side*800;}plait(s,k,down_the_body(k,from,z,len,front),118,40+side*9);}}
+    if(st==8){for(int w=0;w<2;w+=1){List<P3> q=new List<P3>();for(int i=0;i<=44;i+=1){int a=i*4096*5/2/44+w*2048;int r=270-i*190/44;q.push(p3(960+i*250/44+w*20,16920+r*m_sin(a)/16384,r*m_cos(a)/16384));}strand_of(s,strand_rgb(k.hair,w*3+1),q,150,95,100,120,130);}}
+}
+// One root of the head's hair: which way it is combed there, how it lies and how long it is.
+void rooted(Soup s,Person k,int g,int st,int y,int a,int n,int len,int wide,int fall,int curl,int stiff){
+    int seed=n;if(st!=4){seed=(a+85)%4096/170*37+y/420*11+dice(15,n)/600;}   // neighbours wave together
+    int f=a;if(a>2048){f=4096-a;}
+    P3 q=head_at(k,y,a);int c=m_cos(a);int d=m_sin(a);P3 out_=p_unit(p3(-c,(y-16650)*13,d));
+    // Which way it is combed. The parting is a little to the left; it whorls out from the crown.
+    int part=1;if(q.z*k.hair.part<260){part=-1;}part=part*k.hair.part;int up=m_clamp((y-17000)*20,0,14000);
+    P3 way=p3(5200,-7000,d/3);
+    bool up_=st==0&&k.hair.long_>120;if(st==0){way=p3(-3500+f*7,-9000,d/3);if(up_){int t=m_clamp((y-17000+dice(16,n)/7)*1024/420,0,1024);P3 low_=p3(2500,-12000,d/5);if(f<560){t=m_max(t,m_min((560-f)*8,1024));}int cell=(a+165)%4096/210*13+y/150*7;way=p_mix(low_,p3(-5200+dice(13,cell)*7,15000,dice(14,cell)*9-4600-k.hair.part*4200),t,1024);}}   // worn a little longer on top, it is brushed up and forward
+    if(st==1){way=p3(-7500+f*11,-7000+up/3,part*up*8/10+d/3);if(f>1300){way=p3(3000,-15000,d/4);}}
+    if(st==2||st==8){way=p3(15500,-1200,-d/5);}if(st==6){way=p3(15500,-1200-m_max(f-560,0)*7,-d/5);}
+    if(st==7){int sw=1;if(q.z*1<0){sw=-1;}int over_=m_clamp((q.y-16700)*18,0,15000);way=p3(5200+f*4,-9000+over_*7/10,sw*(over_-m_max(f-900,0)*4));}
+    if(st==3){way=p3(3500+f*5,-15000+up/3,part*(up*7/10+m_max(700-f,0)*13)+d/4);}
+    if(st==4){way=p3(dice(5,n)*20-10000,dice(6,n)*16-8000,dice(7,n)*20-10000);}
+    int lift=12;if(st==0){lift=30;}if(st==1){lift=20;}if(st==4){lift=60;}if(st==2||st>5){lift=4;}if(st==3){lift=7;}if(up_){lift=8+m_clamp((y-17280)*34/300,0,34);if(f<430){lift=m_max(lift,30);}}
+    // Laid along the head: take out of the combing whatever points into or away from it.
+    int in_=(way.x*out_.x+way.y*out_.y+way.z*out_.z)/16384;P3 lie=p_unit(p3(way.x-out_.x*in_/16384,way.y-out_.y*in_/16384,way.z-out_.z*in_/16384));
+    P3 dir=p_unit(p3(lie.x*(100-lift)/100+out_.x*lift/100+(dice(8,n)-512)*3,lie.y*(100-lift)/100+out_.y*lift/100+(dice(12,n)-512)*2,lie.z*(100-lift)/100+out_.z*lift/100+(dice(9,n)-512)*3));
+    P3 over=p_unit(p_cross(out_,dir));int l=len*(70+dice(10,n)*52/1023)/100;
+    // Cut to the head: short above the ear and at the nape, unless it is worn long.
+    if(up_){l=l*(50+m_clamp((y-17120)*85/480,0,85))/100;if(f<430){l=l*(100+(430-f)*46/430)/100;}}if(st<=1&&!up_){if(y<16900){l=l*7/10;}if(y<16500){l=l*7/10;}}if(up_&&y<16500){l=l*8/10;}if(st==3&&f<420){l=l*62/100;}if((st==2||st==6||st==8)&&y>17450){l=l*(100-(y-17450)/5)/100;}if(f>620&&f<1080&&y<16850&&st!=3){l=l*7/10;}
+    int cling=25;if(st==2||st>5){cling=60;}if(st==4||st==0){cling=0;}if(st==3){cling=30;}int bury=20;lock(s,k.face.bone,g,strand_rgb(k.hair,n),p_add(q,-out_.x*bury/16384,-out_.y*bury/16384,-out_.z*bury/16384),dir,way,cling,over,l,wide,fall,curl,stiff,seed);
+}
+// In front of the ear hair stops at no one height: it thins towards the cheek.
+int thin_by_the_ear(int f,int n){if(f<620||f>1080){return 0;}int most=m_min(f-620,120)*2;return most*dice(48,n)/1024;}
+export void hair(Soup s,Person k){
+    int g=group(s);int top=17740;if(k.wears.hat>0){top=17040;}int st=k.hair.style;if(st==5){top=16900;st=0;}
+    int len=230;int fall=3000;int wide=30;int curl=0;int stiff=6;if(st==1){len=480*k.hair.long_/100;curl=k.hair.wave*4;fall=4200;stiff=5;wide=24;}if(st==2){len=1000;fall=1200;stiff=6;wide=30;}if(st>5){len=820;fall=1200;stiff=7;wide=29;}if(st==3){len=1750*k.hair.long_/100;curl=k.hair.wave*6;fall=17000;stiff=3;wide=27;}if(st==4){len=260;fall=800;curl=6500+k.hair.wave*70;stiff=7;wide=15;len=230+k.hair.long_-k.hair.wave/2;}
+    if(st==0){wide=8;if(k.hair.long_>120){curl=110;}}
+    int n=0;int y=15960;while(y<=top){
+        int m=92;if(y>17200){m=80;}if(y>17500){m=58;}if(y>17650){m=36;}
+        if(st==0){m=m*3;if(k.hair.long_>120){m=m*2;}}else if(st==1||st==3){m=m*17/10;}else if(st==4){m=m*26/10;}else{m=m*15/10;}
+        for(int i=0;i<m;i+=1){
+            n+=1;int a=(i*4096/m+dice(311,n)/14+(y/10)%7*9)%4096;int f=a;if(a>2048){f=4096-a;}
+            if(y<hairline(k.hair,f)+dice(41,n)/9-40+dice(47,n)*k.hair.recede/1500+thin_by_the_ear(f,n)){continue;}
+            int at_=y;if(st<5){at_=m_min(y+dice(43,n)*70/1024-35,17740);}rooted(s,k,g,st,at_,a,n,len,wide,fall,curl,stiff);
+        }
+        g=group(s);y+=78;if(y>17300){y-=22;}if(st==0){y-=34;}   // a fresh group for each row, so that a long head of hair can be divided
+    }
+    // Along the hairline the roots are close and the hair finer and shorter, so that it thins out to skin without an edge.
+    int along_=460;if(st==4){along_=900;}for(int i=0;i<along_;i+=1){n+=1;int a=(i*4096/along_+dice(61,n)/100)%4096;int f=a;if(a>2048){f=4096-a;}int up=hairline(k.hair,f)-70+dice(62,n)*210/1024+thin_by_the_ear(f,n);if(up>top){continue;}int l=len;if(l>420&&st<2){l=420;}rooted(s,k,g,st,up,a,n,l*(70+dice(63,n)*30/1024)/100,wide*7/10,fall,curl,stiff);}
+    down_of(s,k,st);
+    // Along the parting the roots stand close on either side, so that only a thread of skin shows.
+    if(k.wears.hat==0&&(st==1||st==3||st==7)){g=group(s);int mid=0;if(st!=7){mid=260*k.hair.part;}for(int i=0;i<420;i+=1){n+=1;int y3=17080+dice(71,n)*660/1024;int sw=1;if(i%2==0){sw=-1;}int w=m_max(skull(k.face.bone,y3,1),60);int z3=mid+sw*(4+dice(72,n)/40);int a=z3*652/w;if(m_abs(z3)*10>w*8){continue;}if(st==7&&i%5==0){a=2048-a;}
+        a=(a+4096)%4096;int f=a;if(a>2048){f=4096-a;}if(y3<hairline(k.hair,f)+dice(73,n)/12){continue;}rooted(s,k,g,st,y3,a,n,m_min(len,1100),wide*8/10,fall,curl,stiff);}}
+    // The crown: hair turns out from one place there, and enough of it to hide where it begins.
+    if(k.wears.hat==0&&(st==1||st==3)){g=group(s);for(int i=0;i<170;i+=1){n+=1;int l=len;if(l>900){l=900;}rooted(s,k,g,st,17560+dice(65,n)*205/1024,dice(66,n)*4,n,l,wide,fall/2,curl,stiff);}}
+    if(st==2){tail(s,k,p3(960,16700,0),1900);}if(st>5){made_up(s,k);}
+    if(k.hair.beard>1){beard(s,k);}
+}
+// The down of the hairline: single fine hairs, short, each its own way, growing out past the edge of the thicker hair, and
+// in front of the ear thinning into nothing.
+void down_of(Soup s,Person k,int st){
+    if(st==5){return;}int g=group(s);int many=1500;if(k.wears.hat>0){many=700;}
+    for(int i=0;i<many;i+=1){int a=dice(201,i)*1050/1024;int sw=1;if(i%2==0){sw=-1;}int in_=dice(202,i)*dice(203,i)/1024;int y=hairline(k.hair,a)-150+in_*230/1024;if(a>640&&a<960){y-=dice(204,i)*150/1024;}if(k.wears.hat>0&&y>17030){continue;}
+        P3 q=head_at(k,y,a*sw);P3 out_=p_unit(p3(-m_cos(a),(y-16650)*8,m_sin(a)*sw));P3 way=p3(9000,3000,-sw*2500);if(st==0||st==1){way=p3(4000-a*4,-9000,sw*3000);}if(st==3||st==7){way=p3(9000,-5000+a*4,sw*9000);}if(a>640){way=p3(7000,-12000,0);}if(st==4){way=p3(dice(205,i)*30-15000,dice(206,i)*30-15000,dice(207,i)*30-15000);}
+        way=p3(way.x+dice(208,i)*9-4600,way.y+dice(209,i)*9-4600,way.z+dice(210,i)*9-4600);int into=(way.x*out_.x+way.y*out_.y+way.z*out_.z)/16384;P3 d=p_unit(p3(way.x-out_.x*into/16384+out_.x/6,way.y-out_.y*into/16384+out_.y/6,way.z-out_.z*into/16384+out_.z/6));
+        int len=(50+dice(211,i)*90/1024)*4;if(st==4){len=len/2;}fine_hair(s,g,strand_rgb(k.hair,i),p3(q.x*4,q.y*4,q.z*4),d,out_,len,2,len/10);}
+}
+// How far inside the beard a place on the face is, tenths of a millimetre; below nothing, bare. From the sideburn down
+// the cheek to the corner of the mouth, the moustache, and under the jaw.
+export int beard_depth(Person k,int y,int turn_){
+    int f=m_abs(turn_);if(y<15180||y>16760||f>1230){return -1000;}int z=m_abs(head_at(k,y,turn_).z);
+    if(k.hair.beard>=5){int low=15890;int high=16040;int far=300;if(k.hair.beard==8){low=15912;high=15958;far=270;}if(k.hair.beard==7){far=345;high=16055;}if(k.hair.beard!=8){int s=z*1024/far;high-=s*s/1024*70/1024;low+=8-s*22/1024;}if(y<low||y>high||z>far||z<5){return -1000;}return m_min(far-z,m_min(y-low,high-y)*2)+12;}   // full under the nose, thin at the ends
+    int cheek=15800;if(z>300){cheek=15800+(z-300)*17/10;}if(f>840){cheek=16700;}int depth=cheek-y;if(f>1010){depth=m_min(depth,(1150-f)*3);}
+    if(y>15715+z/5&&y<15920&&z<275){return -1000;}if(y>15900&&y<16030&&z<310){depth=m_max(depth,m_min(310-z,m_min(y-15890,16030-y)*2)+20);}return depth;
+}
+// A beard is not head hair. It is coarser and wirier, grows every way in tufts, is longest at the chin, goes grey there
+// first, and is combed by nobody. Under it lies a short thick undercoat; over it stray a few that got away.
+void beard(Soup s,Person k){
+    if(k.hair.beard>=5){moustache(s,k);return;}int n=0;int kept=k.hair.beard;int coats=3;if(kept==2){coats=2;}for(int coat=0;coat<coats;coat+=1){int step=28;int many=104;if(coat==1){step=27;many=112;}if(coat==2){step=140;many=26;}if(kept==2){step=22;many=120;}
+        for(int row=15200;row<=16700;row+=step){int g=group(s);for(int i=-many;i<=many;i+=1){n+=1;int y=row+dice(27,n)*step*2/1024-step;int a=i*1160/many+dice(21,n)*1160/many/1024-580/many;int d=beard_depth(k,y,a)+dice(24,n)/8-64;if(kept==2){d=beard_depth(k,y,a)+dice(24,n)/50-10;if(y<15330){continue;}}if(kept==4){d+=dice(24,n)/9;}if(d<0){continue;}
+            if(coat==1&&d<150&&dice(28,n)*150/1024>d){continue;}int f=m_abs(a);
+            P3 q=head_at(k,y,a);P3 out_=p_unit(p3(-m_cos(a),-1500,m_sin(a)));int sw=1;if(a<0){sw=-1;}
+            // Neighbours in a tuft lean together, and each tuft its own way.
+            int tuft=(a+1300)/150*31+(y+a/3)/170*7;int lean=dice(81,tuft)-512;int up=dice(82,tuft)-512;int stray=dice(22,n)-512;
+            P3 dir=p3(-f*3+1200,-12500+up*9+(dice(25,n)-512)*7,sw*f*2+lean*13+stray*11);if(kept==2){dir=p3(-f*3+1200,-12500+(dice(25,n)-512)*3,sw*f*2+stray*4);}int lift=26+coat*9;if(kept==4){lift+=9;}if(coat==2){lift=62;}dir=p_unit(p3(dir.x*(100-lift)/100+out_.x*lift/100,dir.y*(100-lift)/100+out_.y*lift/100,dir.z*(100-lift)/100+out_.z*lift/100));
+            bool lip=y>15890&&y<16040&&f<330;int chin=m_max(1024-f*1024/620,0);int len=(120+d*22/100+chin*150/1024)*k.hair.long_/100;if(kept==4){len=len*(125+up/16)/100+chin*230/1024;}else if(len>400){len=400;}int wide=4;int curl=260+dice(83,n)*6/10;
+            if(coat==0){len=m_min(len*55/100,130);wide=6;curl=200;}if(coat==2){len=len*13/10;wide=3;curl=900;}if(kept==2){len=72;curl=300;wide=5;}else{len=len*(62+dice(23,n)*76/1023)/100;}   // clippers leave every hair the same
+            if(lip){dir=p_unit(p3(-4200+out_.x/6,-7500+up*3,sw*(9500+stray*4)));len=(105+dice(23,n)/14);if(y<15930){len=len*7/10;}curl=500;if(kept==2){len=62;wide=5;}if(kept==4){len=len*15/10;curl=1500;}wide=wide*9/10;}
+            if(len<45){len=45;}int rgb=beard_rgb(k.hair,n,chin);lock(s,k.face.bone,g,rgb,p_add(q,-out_.x*10/16384,-out_.y*10/16384,-out_.z*10/16384),dir,dir,0,p_unit(p_cross(out_,dir)),len,wide,900+coat*300,curl,8+7,n);}}}
+}
+// A moustache by itself, parted under the nose and combed outwards.
+void moustache(Soup s,Person k){
+    int kind=k.hair.beard;int n=0;
+    for(int coat=0;coat<3;coat+=1){int g=group(s);for(int row=0;row<12;row+=1){for(int i=-26;i<=26;i+=1){n+=1;int a=i*480/26+dice(91,n)/50-10;int y=15890+row*14+dice(92,n)/70;if(kind==8){y=15912+row*4+dice(92,n)/250;}int d=beard_depth(k,y,a);if(d<0||d<dice(93,n)/14){continue;}
+        P3 q=head_at(k,y,a);P3 out_=p_unit(p3(-m_cos(a),-1500,m_sin(a)));int sw=1;if(a<0){sw=-1;}int z=m_abs(q.z);int stray=dice(94,n)-512;
+        int down=-7500;int side=9500;int len=120;int curl=450;int fall=1100;int lift=22;
+        if(kind==6){down=-3200+z*6;side=14500;len=190-z/4;curl=120;fall=300;}if(kind==7){down=-13500+z*4;side=5200+z*8;len=235+z/8;curl=1100;fall=2600;lift=34;}if(kind==8){down=-7000;side=11000;len=52;curl=100;}
+        P3 dir=p_unit(p3(-3000+out_.x*lift/100,down+stray*5,sw*(side+stray*4)+out_.z*lift/100));len=len*(74+dice(95,n)*52/1023)/100*m_clamp(1150-z*2,520,1024)/1024;if(z<40){len=len*8/10;}
+        lock(s,k.face.bone,g,beard_rgb(k.hair,n,300),p_add(q,-out_.x*8/16384,-out_.y*8/16384,-out_.z*8/16384),dir,dir,0,p_unit(p_cross(out_,dir)),len,7,fall,curl,8+7,n);}}}
+    if(kind==6){for(int side=-1;side<=1;side+=2){List<P3> c=new List<P3>();P3 q=head_at(k,15925,side*330);for(int i=0;i<=18;i+=1){int a=i*3300/18-1024;int r=118-i*3;c.push(p3(q.x-45+i*4,q.y-62+r+r*m_sin(a)/16384,q.z+side*(r*m_cos(a)/16384+i*4-10)));}strand_of(s,beard_rgb(k.hair,side+2,300),c,40,8,100,100,110);}}
+}
+// Beards run darker and redder than the head, and grey from the chin.
+int beard_rgb(Hair h,int i,int chin){
+    int c=shade_by(h.rgb,78+dice(5081,i)*16/1023);c=(m_min(((c>>16)&255)*108/100+4,255)<<16)|(c&65535);if(h.grey==0){return c;}
+    int g=m_clamp(h.grey*1024/100+(chin-420)*4/10+(dice(5078,i)-512)*8/10,0,1000);return (blend_((c>>16)&255,172,g)<<16)|(blend_((c>>8)&255,169,g)<<8)|blend_(c&255,163,g);
+}
+// Grey comes a hair at a time, so every lock is a mixture, some further gone than others.
+export int strand_rgb(Hair h,int i){int c=shade(h.rgb,i);if(h.grey==0){return c;}int g=m_clamp(h.grey*1024/100+(dice(5077,i)-512)*42/100,0,1000);return (blend_((c>>16)&255,176,g)<<16)|(blend_((c>>8)&255,172,g)<<8)|blend_(c&255,164,g);}
+// The hairline by how far round the head: over the forehead, back at the temples, round the ear, down to the nape.
+export int hairline(Hair h,int f){
+    int line=17170;if(f>250){line=17170-(f-250)/3;}if(f>520){line=17080-(f-520)*2;}if(f>760){line=16600;}if(f>1000){line=16700;}if(f>1200){line=16760-(f-1200)*3;}if(f>1430){line=16070;}
+    if(h.recede>0&&f<760){line+=m_min(h.recede,300)*(700+hill(f-430,0,330,100)*8/10)/1000*(760-m_max(f,460))/300;}if(h.style==0&&h.long_>120&&f<520){line+=(520-f)*170/520;}return line;
+}

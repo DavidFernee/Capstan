@@ -1,0 +1,13 @@
+// Prints the whole voyage at intervals, joints included, for comparing builds.
+int main(){
+    Voyage v=voyage_new();println($"{v.set_at} {v.hand_at} {v.rig_at} {v.berth_at} {v.total/1000}");
+    int end=voyage_end(v);
+    for(int t=0;t<end;t+=1){
+        voyage_tick(v);if(t%100!=0){continue;}
+        int h=17;for(int i=0;i<voyage_crew(v);i+=1){int _k=voyage_hand(v,i,3,7);for(int w=0;w<7;w+=1){h=mix_hash(h,voyage_hand(v,i,3,w));}for(int j=0;j<54;j+=1){h=mix_hash(h,voyage_joint(v,i,j/3,j%3));}}
+        for(int i=0;i<4;i+=1){for(int w=0;w<8;w+=1){h=mix_hash(h,voyage_line(v,i,w));}}
+        println($"{t} {v.e} {v.n} {v.heading} {v.speed} {sail_stage(v)} {v.tiller} {channel_at(v.ch,v.e/1000,v.n/1000,0)} {channel_at(v.ch,v.e/1000,v.n/1000,1)} {inland(v_shore(),v.e/1000,v.n/1000)} {h&0xFFFFFF}");
+    }
+    return 0;
+}
+Shore v_shore(){return shore();}

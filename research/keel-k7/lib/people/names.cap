@@ -1,0 +1,69 @@
+// Keel library: people/names. What people are called.
+//
+//   string n=name_for(Sex.Female,41,7);         a name that a woman of forty-one is likely to have; the number picks among them
+//   match(name_from("Grace")){ case Some(n) {...} case None {...} }             one that has been asked for
+//
+// The hundred commonest given names of women, and of men, among people born in New South Wales in 1965, 1975, 1985 and 1995, with
+// how many were given each in each of those years: so that somebody of sixty is a Karen or a Peter, and somebody of thirty a
+// Jessica or a Joshua. Counted from "Popular Baby Names 1952 to 2024", NSW Registry of Births, Deaths and Marriages, licensed
+// under Creative Commons Attribution 3.0 Australia. New South Wales stands here for the whole country, whose own count is not open.
+struct Popular { string name;int y65;int y75;int y85;int y95; }
+export enum MaybeName { Some(string name), None }
+const int THIS_YEAR=2026;
+void n(List<Popular> l,string name,int a,int b,int c,int d){l.push(new Popular{name:name,y65:a,y75:b,y85:c,y95:d});}
+// How common it was in the year somebody was born, between the years that were counted.
+int common_in(Popular p,int year){
+    int y=m_clamp(year,1965,1995);if(y<1975){return p.y65+(p.y75-p.y65)*(y-1965)/10;}if(y<1985){return p.y75+(p.y85-p.y75)*(y-1975)/10;}return p.y85+(p.y95-p.y85)*(y-1985)/10;}
+export string name_for(Sex sex,int age,int who){
+    List<Popular> l=men_names();match(sex){case Female {l=women_names();}case Male {}}int year=THIS_YEAR-age;int all=0;for(int i=0;i<l.len();i+=1){all+=common_in(l[i],year);}
+    int k=(dice(who*31+5,611)*1024+dice(who*31+5,612))%m_max(all,1);for(int i=0;i<l.len();i+=1){k-=common_in(l[i],year);if(k<0){return l[i].name;}}return l[0].name;
+}
+// A name that is asked for: letters, and the marks that names have in them, up to forty; anything else is not a name.
+export MaybeName name_from(string s){
+    int m=s.len();if(m<1||m>40){return MaybeName.None;}
+    for(int i=0;i<m;i+=1){int c=s.at(i);bool letter=(c>=65&&c<=90)||(c>=97&&c<=122)||c>=128;bool mark=c==32||c==39||c==45||c==46;if(!letter&&!(mark&&i>0)){return MaybeName.None;}}return MaybeName.Some(s);
+}
+List<Popular> women_names(){List<Popular> l=new List<Popular>();
+    n(l,"Jessica",0,0,1136,1277);    n(l,"Sarah",86,454,967,778);    n(l,"Michelle",762,904,372,135);    n(l,"Rebecca",0,743,877,484);    n(l,"Nicole",161,821,629,281);
+    n(l,"Lisa",668,620,445,105);    n(l,"Melissa",219,752,640,206);    n(l,"Amanda",264,499,755,155);    n(l,"Karen",1060,481,93,0);    n(l,"Jennifer",738,416,320,109);
+    n(l,"Elizabeth",488,286,345,257);    n(l,"Emma",0,300,470,513);    n(l,"Kylie",86,780,391,0);    n(l,"Natalie",137,463,396,214);    n(l,"Samantha",0,355,383,456);
+    n(l,"Belinda",188,653,270,0);    n(l,"Julie",679,333,95,0);    n(l,"Sharon",815,290,0,0);    n(l,"Lauren",0,0,615,475);    n(l,"Amy",0,104,601,362);
+    n(l,"Catherine",583,289,187,0);    n(l,"Joanne",594,348,111,0);    n(l,"Emily",0,0,239,812);    n(l,"Leanne",694,326,0,0);    n(l,"Susan",707,226,86,0);
+    n(l,"Rachel",0,374,294,316);    n(l,"Angela",237,367,243,118);    n(l,"Donna",710,224,0,0);    n(l,"Stephanie",80,98,269,452);    n(l,"Alison",288,274,223,86);
+    n(l,"Kim",582,287,0,0);    n(l,"Megan",173,264,240,160);    n(l,"Linda",485,213,100,0);    n(l,"Louise",311,231,143,84);    n(l,"Danielle",0,275,285,207);
+    n(l,"Tracey",509,252,0,0);    n(l,"Kate",0,114,391,252);    n(l,"Jacqueline",253,193,189,102);    n(l,"Vanessa",91,334,184,120);    n(l,"Laura",0,0,347,382);
+    n(l,"Katherine",158,194,274,102);    n(l,"Maria",420,203,86,0);    n(l,"Fiona",272,302,130,0);    n(l,"Kelly",0,329,279,85);    n(l,"Christine",337,203,146,0);
+    n(l,"Renee",0,202,295,133);    n(l,"Deborah",441,184,0,0);    n(l,"Kathryn",275,179,164,0);    n(l,"Anna",159,145,172,140);    n(l,"Sandra",444,166,0,0);
+    n(l,"Melanie",0,293,197,118);    n(l,"Natasha",0,190,192,202);    n(l,"Alexandra",0,89,193,286);    n(l,"Helen",394,147,0,0);    n(l,"Tracy",261,278,0,0);
+    n(l,"Jodie",107,299,120,0);    n(l,"Cassandra",0,115,197,204);    n(l,"Sally",126,224,158,0);    n(l,"Tanya",151,251,102,0);    n(l,"Erin",0,0,326,170);
+    n(l,"Katrina",117,174,204,0);    n(l,"Wendy",359,119,0,0);    n(l,"Brooke",0,0,180,297);    n(l,"Hannah",0,0,119,350);    n(l,"Jane",281,183,0,0);
+    n(l,"Rachael",0,160,146,157);    n(l,"Suzanne",343,119,0,0);    n(l,"Courtney",0,0,125,333);    n(l,"Hayley",0,0,237,179);    n(l,"Tara",0,0,298,113);
+    n(l,"Anne",299,109,0,0);    n(l,"Kristy",0,153,253,0);    n(l,"Ashleigh",0,0,126,280);    n(l,"Patricia",279,103,0,0);    n(l,"Simone",79,207,94,0);
+    n(l,"Sophie",0,0,123,256);    n(l,"Chloe",0,0,88,291);    n(l,"Robyn",376,0,0,0);    n(l,"Katie",0,0,257,119);    n(l,"Naomi",0,141,112,105);
+    n(l,"Ashley",0,0,129,223);    n(l,"Jade",0,0,159,185);    n(l,"Mary",239,102,0,0);    n(l,"Georgia",0,0,0,336);    n(l,"Margaret",333,0,0,0);
+    n(l,"Tamara",0,96,113,113);    n(l,"Kerry",222,94,0,0);    n(l,"Kayla",0,0,118,189);    n(l,"Bianca",0,0,120,180);    n(l,"Zoe",0,0,111,189);
+    n(l,"Kathleen",198,101,0,0);    n(l,"Jasmine",0,0,100,197);    n(l,"Brittany",0,0,0,289);    n(l,"Caitlin",0,0,0,282);    n(l,"Monique",0,84,0,191);
+    n(l,"Melinda",0,182,91,0);    n(l,"Taylor",0,0,0,273);    n(l,"Holly",0,0,111,161);    n(l,"Claire",0,0,156,115);    n(l,"Debbie",179,88,0,0);
+    return l;}
+List<Popular> men_names(){List<Popular> l=new List<Popular>();
+    n(l,"Michael",1756,1504,1320,637);    n(l,"David",2288,1361,1068,379);    n(l,"Matthew",317,1429,1484,1018);    n(l,"Andrew",1049,1061,1058,589);    n(l,"Daniel",181,1101,1401,1019);
+    n(l,"Christopher",561,900,1451,558);    n(l,"Peter",1614,792,534,223);    n(l,"Mark",1484,909,561,187);    n(l,"Paul",1441,946,467,115);    n(l,"James",574,505,978,910);
+    n(l,"John",1442,592,486,267);    n(l,"Robert",1104,656,514,240);    n(l,"Adam",208,865,879,399);    n(l,"Benjamin",57,605,925,762);    n(l,"Anthony",968,589,410,350);
+    n(l,"Joshua",0,183,817,1259);    n(l,"Scott",580,847,563,217);    n(l,"Jason",102,1079,542,283);    n(l,"Stephen",1063,499,331,112);    n(l,"Luke",0,229,914,698);
+    n(l,"Nathan",0,442,730,617);    n(l,"Timothy",303,388,742,334);    n(l,"Steven",581,537,411,176);    n(l,"Nicholas",104,240,553,720);    n(l,"Craig",813,541,207,0);
+    n(l,"Bradley",254,482,349,347);    n(l,"Thomas",108,108,430,767);    n(l,"Gregory",748,356,143,0);    n(l,"Darren",665,431,131,0);    n(l,"Shane",285,531,308,89);
+    n(l,"William",308,172,290,432);    n(l,"Richard",549,335,225,82);    n(l,"Brett",534,430,207,0);    n(l,"Mitchell",0,0,492,643);    n(l,"Aaron",0,232,473,390);
+    n(l,"Simon",206,435,343,89);    n(l,"Ryan",0,127,487,441);    n(l,"Alexander",70,118,295,533);    n(l,"Dean",168,296,288,191);    n(l,"Justin",0,425,229,245);
+    n(l,"Samuel",0,111,271,509);    n(l,"Wayne",565,239,82,0);    n(l,"Brendan",58,149,435,232);    n(l,"Ian",528,182,129,0);    n(l,"Mathew",0,283,384,156);
+    n(l,"Patrick",170,122,214,310);    n(l,"Joseph",188,159,220,242);    n(l,"Jack",0,0,0,766);    n(l,"Dylan",0,0,102,642);    n(l,"Sean",151,206,175,205);
+    n(l,"Cameron",0,157,212,351);    n(l,"Phillip",342,195,176,0);    n(l,"Rodney",487,199,0,0);    n(l,"Jake",0,0,0,664);    n(l,"Jacob",0,0,137,518);
+    n(l,"George",230,174,124,126);    n(l,"Kevin",313,120,100,108);    n(l,"Glenn",353,198,76,0);    n(l,"Adrian",96,183,196,152);    n(l,"Jordan",0,0,71,548);
+    n(l,"Troy",70,407,130,0);    n(l,"Grant",217,188,175,0);    n(l,"Blake",0,0,121,445);    n(l,"Jonathan",62,118,193,176);    n(l,"Stuart",232,197,115,0);
+    n(l,"Joel",0,0,288,248);    n(l,"Lachlan",0,0,107,425);    n(l,"Jeremy",0,149,181,189);    n(l,"Jamie",66,275,176,0);    n(l,"Liam",0,0,91,419);
+    n(l,"Martin",198,164,104,0);    n(l,"Jeffrey",209,155,93,0);    n(l,"Shaun",72,85,189,100);    n(l,"Geoffrey",277,149,0,0);    n(l,"Gary",319,99,0,0);
+    n(l,"Brian",283,134,0,0);    n(l,"Philip",219,111,81,0);    n(l,"Corey",0,75,75,236);    n(l,"Raymond",199,97,81,0);    n(l,"Edward",92,80,93,109);
+    n(l,"Colin",249,117,0,0);    n(l,"Kyle",0,0,141,225);    n(l,"Todd",64,139,153,0);    n(l,"Glen",194,161,0,0);    n(l,"Trent",0,122,131,102);
+    n(l,"Gavin",76,175,101,0);    n(l,"Damien",0,243,103,0);    n(l,"Jesse",0,0,86,247);    n(l,"Warren",243,80,0,0);    n(l,"Hayden",0,0,0,315);
+    n(l,"Neil",155,80,74,0);    n(l,"Graham",218,89,0,0);    n(l,"Zachary",0,0,0,302);    n(l,"Ashley",0,120,151,0);    n(l,"Alan",182,86,0,0);
+    n(l,"Tony",149,115,0,0);    n(l,"Brandon",0,0,0,262);    n(l,"Kenneth",192,67,0,0);    n(l,"Russell",108,75,75,0);    n(l,"Trevor",177,76,0,0);
+    return l;}

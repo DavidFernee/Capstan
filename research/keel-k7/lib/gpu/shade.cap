@@ -1,0 +1,94 @@
+// Keel library: gpu/shade. Shaders written in Capstan. Each call adds one step to a shader and gives back a number
+// that names its result; `text()` is the finished shader for the driver. Every value has four parts. A single number
+// is held in all four, so it can meet a colour or a position in any sum.
+// A name holds an index, what it indexes (0 a result, 1 a fixed number, 2 a constant of the draw, 3 an input), which
+// parts are read and in what order, and whether the sign is dropped or turned. None of these costs a step.
+const int WHERE=1<<24;const int ORDER=1<<28;const int TURNED=1<<36;const int BARE=1<<37;
+export string operand(int a){
+    string s="TEMP[";int k=(a/WHERE)&3;if(k==1){s="IMM[";}if(k==2){s="CONST[";}if(k==3){s="IN[";}
+    s+=$"{a&(WHERE-1)}]";int o=(a/ORDER)&255;if(o!=0){o=o^228;s+=".";for(int i=0;i<4;i+=1){int c=(o>>(2*i))&3;s+="xyzw".slice(c,c+1);}}
+    if((a&BARE)!=0){s="|"+s+"|";}if((a&TURNED)!=0){s="-"+s;}return s;
+}
+export struct Shade {
+    int stage;List<string> head;List<string> body;int temps;List<int> imm;
+    int fresh_(){int t=self.temps;self.temps+=1;return t;}
+    void line(string s){self.body.push(s);}
+    int one(string f,int a){int t=self.fresh_();self.line(f+$" TEMP[{t}], "+operand(a));return t;}
+    int two(string f,int a,int b){int t=self.fresh_();self.line(f+$" TEMP[{t}], "+operand(a)+", "+operand(b));return t;}
+    int three(string f,int a,int b,int c){int t=self.fresh_();self.line(f+$" TEMP[{t}], "+operand(a)+", "+operand(b)+", "+operand(c));return t;}
+    // n millionths, or four of them.
+    int num4(int a,int b,int c,int d){
+        int n=self.imm.len()/4;for(int i=0;i<n;i+=1){if(self.imm[i*4]==a&&self.imm[i*4+1]==b&&self.imm[i*4+2]==c&&self.imm[i*4+3]==d){return i+WHERE;}}
+        self.imm.push(a);self.imm.push(b);self.imm.push(c);self.imm.push(d);return n+WHERE;
+    }
+    int num(int a){return self.num4(a,a,a,a);}
+    int m(int a){return self.num(a*1000);}                                          // n thousandths
+    int by(int a,int milli){return self.mul(a,self.m(milli));} int plus(int a,int milli){return self.add(a,self.m(milli));}
+    int less(int a){return self.sub(self.num(1000000),a);}                          // 1 - a
+    int pair(int a,int b){return self.vec(a,b,self.num(0),self.num(0));}
+    int uniform(int i){return i+2*WHERE;}
+    int near_uniform(int i){int t=self.fresh_();self.line($"MOV TEMP[{t}], CONST[ADDR[0].x+{i}]");return t;}   // counted on from the address register
+    int input(int i){return i+3*WHERE;}
+    int variable(int a){return self.one("MOV",a);}                                  // a result that `set` may change
+    int part(int a,string sw){int was=((a/ORDER)&255)^228;int o=0;for(int i=0;i<4;i+=1){int c=0;if(sw.slice(i,i+1)=="y"){c=1;}if(sw.slice(i,i+1)=="z"){c=2;}if(sw.slice(i,i+1)=="w"){c=3;}o=o|(((was>>(2*c))&3)<<(2*i));}return (a&~(255*ORDER))|((o^228)*ORDER);}
+    int x(int a){return self.part(a,"xxxx");} int y(int a){return self.part(a,"yyyy");} int z(int a){return self.part(a,"zzzz");} int w(int a){return self.part(a,"wwww");}
+    int vec(int a,int b,int c,int d){int t=self.fresh_();self.line($"MOV TEMP[{t}].x, "+operand(self.x(a)));self.line($"MOV TEMP[{t}].y, "+operand(self.x(b)));self.line($"MOV TEMP[{t}].z, "+operand(self.x(c)));self.line($"MOV TEMP[{t}].w, "+operand(self.x(d)));return t;}
+    int add(int a,int b){return self.two("ADD",a,b);}
+    int neg(int a){return a^TURNED;}
+    int sub(int a,int b){return self.two("ADD",a,self.neg(b));}
+    int mul(int a,int b){return self.two("MUL",a,b);}
+    int mad(int a,int b,int c){return self.three("MAD",a,b,c);}
+    int abs(int a){return (a&~TURNED)|BARE;}
+    int low(int a,int b){return self.two("MIN",a,b);} int high(int a,int b){return self.two("MAX",a,b);}
+    int floor(int a){return self.one("FLR",a);} int fract(int a){return self.one("FRC",a);}
+    int dot3(int a,int b){return self.two("DP3",a,b);} int dot2(int a,int b){return self.two("DP2",a,b);} int dot4(int a,int b){return self.two("DP4",a,b);}
+    int inv(int a){return self.one("RCP",self.x(a));} int invroot(int a){return self.one("RSQ",self.x(a));}
+    int root(int a){return self.inv(self.invroot(self.high(a,self.num(1))));}
+    int exp2(int a){return self.one("EX2",self.x(a));} int log2(int a){return self.one("LG2",self.x(a));}
+    int sin(int a){return self.one("SIN",self.x(a));} int cos(int a){return self.one("COS",self.x(a));}
+    int below(int a,int b){return self.two("SLT",a,b);} int least(int a,int b){return self.two("SGE",a,b);}  // 1 or 0: a<b, a>=b
+    int mix(int a,int b,int t){return self.three("LRP",t,b,a);}
+    int ddx(int a){return self.one("DDX",a);} int ddy(int a){return self.one("DDY",a);}
+    int sat(int a){return self.low(self.high(a,self.num(0)),self.num(1000000));}
+    int unit(int a){return self.mul(a,self.invroot(self.dot3(a,a)));}
+    int length(int a){int q=self.dot3(a,a);return self.mul(q,self.invroot(self.high(q,self.num(1))));}
+    int cross(int a,int b){return self.sub(self.mul(self.part(a,"yzxw"),self.part(b,"zxyw")),self.mul(self.part(a,"zxyw"),self.part(b,"yzxw")));}
+    int smooth(int lo,int hi,int v){int t=self.sat(self.mul(self.sub(v,lo),self.inv(self.sub(hi,lo))));return self.mul(self.mul(t,t),self.sub(self.num(3000000),self.add(t,t)));}
+    int step(int lo,int hi,int v){return self.smooth(self.num(lo),self.num(hi),v);}   // smooth between two fixed numbers
+    int width(int a){return self.add(self.abs(self.ddx(a)),self.abs(self.ddy(a)));}
+    int power(int a,int b){return self.exp2(self.mul(self.log2(self.high(a,self.num(1))),b));}
+    int expo(int a){return self.exp2(self.mul(a,self.num(1442695)));}
+    int sample(int unit_,int at_,int lod){int t=self.fresh_();self.line($"MOV TEMP[{t}], "+operand(at_));self.line($"MOV TEMP[{t}].w, "+operand(self.x(lod)));int r=self.fresh_();self.line($"TXL TEMP[{r}], TEMP[{t}], SAMP[{unit_}], 2D");return r;}
+    int shadowed(int unit_,int at_){int r=self.fresh_();self.line($"TEX TEMP[{r}], "+operand(at_)+$", SAMP[{unit_}], SHADOW2D");return r;}   // at_: place and depth
+    void set(int to,int a){self.line("MOV "+operand(to)+", "+operand(a));}
+    void when(int c){self.line("IF "+operand(self.x(c)));} void otherwise(){self.line("ELSE");} void done(){self.line("ENDIF");}
+    void drop(int c){self.line("KILL_IF "+operand(self.neg(self.x(c))));}                        // leave out this pixel if c is above 0
+    void output(int i,int a){self.line($"MOV OUT[{i}], "+operand(a));}
+    string text(){
+        List<string> t=new List<string>();if(self.stage==0){t.push("VERT");}else{t.push("FRAG");}
+        for(int i=0;i<self.head.len();i+=1){t.push(self.head[i]);}
+        for(int i=0;i<self.imm.len()/4;i+=1){t.push($"IMM[{i}] FLT32 {{ "+micro(self.imm[i*4])+", "+micro(self.imm[i*4+1])+", "+micro(self.imm[i*4+2])+", "+micro(self.imm[i*4+3])+"}");}
+        if(self.temps>0){t.push($"DCL TEMP[0..{self.temps-1}]");}
+        for(int i=0;i<self.body.len();i+=1){t.push($"{i}: "+self.body[i]);}
+        t.push($"{self.body.len()}: END");t.push("");return join(t,"\n");
+    }
+}
+string micro(int a){string s="";int v=a;if(v<0){s="-";v=-v;}string f=$"{v%1000000}";while(f.len()<6){f="0"+f;}return s+$"{v/1000000}."+f;}
+export Shade shade_new(int stage){return new Shade{stage:stage,head:new List<string>(),body:new List<string>(),temps:0,imm:new List<int>()};}
+// ---- noise and pattern ----
+export int hash2(Shade s,int p){ // the same sum as the older shaders, so that every knot falls in the same place
+    int q=s.fract(s.mul(s.part(p,"xyxx"),s.num(103100)));int d=s.dot3(q,s.add(s.part(q,"yzxx"),s.num(33330000)));q=s.add(q,d);return s.fract(s.mul(s.add(s.x(q),s.y(q)),s.z(q)));
+}
+export int hash1(Shade s,int a){int p=s.fract(s.mul(a,s.num(103100)));p=s.mul(p,s.add(p,s.num(33330000)));p=s.mul(p,s.add(p,p));return s.fract(p);}
+export int noise2(Shade s,int p){
+    int i=s.floor(p);int f=s.fract(p);f=s.mul(s.mul(f,f),s.sub(s.m(3000),s.add(f,f)));int right=s.num4(1000000,0,0,0);int up=s.num4(0,1000000,0,0);
+    int a=hash2(s,i);int b=hash2(s,s.add(i,right));int c=hash2(s,s.add(i,up));int d=hash2(s,s.add(i,s.num4(1000000,1000000,0,0)));int fx_=s.x(f);return s.mix(s.mix(a,b,fx_),s.mix(c,d,fx_),s.y(f));
+}
+export int fbm(Shade s,int p){
+    int sum=s.num(0);int q=p;int a=533333;for(int i=0;i<4;i+=1){sum=s.mad(noise2(s,q),s.num(a),sum);if(i<3){int x=s.dot2(q,s.num4(1600000,-1200000,0,0));int y=s.dot2(q,s.num4(1200000,1600000,0,0));q=s.plus(s.pair(x,y),7300);}a=a/2;}return sum;
+}
+// Bump from a height in metres, by surface gradient (Mikkelsen 2010).
+export int raised(Shade s,int place,int n,int h,int k){
+    int a=s.ddx(place);int b=s.ddy(place);int r1=s.cross(b,n);int r2=s.cross(n,a);int d=s.dot3(a,r1);int up=s.sub(s.by(s.least(d,s.num(0)),2000),s.m(1000));
+    int g=s.mul(up,s.add(s.mul(s.ddx(h),r1),s.mul(s.ddy(h),r2)));return s.unit(s.mix(n,s.unit(s.sub(s.mul(s.abs(d),n),g)),k));
+}

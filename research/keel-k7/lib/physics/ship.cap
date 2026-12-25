@@ -1,0 +1,63 @@
+// Keel library: physics/ship. A hull as the water sees it, and a ship worked on her lines.
+//
+//   Buoyancy b=buoyancy(hull,1025);              b.mass kg, b.gm mm, b.roll and b.heave in 1/100 s
+//   Raft r=raft(b.mass,16500);                   surge, sway and yaw beside a berth
+//   r.push(f,o,fa,fo); r.step();                 force at a point, then a fiftieth of a second
+export struct Buoyancy { int mass;int centre;int plane;int gm;int roll;int heave; } // kg, mm below water, m2/100, mm, s/100, s/100
+// Volume by sections and waterlines of the hull model itself. gravity_: height of the centre of gravity, mm above the water.
+export Buoyancy buoyancy(Hull h,int density,int gravity_){
+    int nx=64;int ny=24;int x0=h.stem[4];int x1=h.post[4];int dx=(x1-x0)/nx;int vol=0;int moment=0;int plane=0;int inertia=0;
+    for(int i=0;i<nx;i+=1){int t=t_of_x(h,x0+dx*i+dx/2);
+        for(int j=0;j<ny;j+=1){int y=-h.draft*(2*j+1)/(2*ny);int b=breadth_at(h,t,y);int a=2*b/10*(h.draft/ny)/10;vol+=a*(dx/10)/10;moment+=a*(dx/10)/10*(-y);}
+        int w=breadth_at(h,t,0);plane+=2*w*dx/10000;inertia+=w*w*w*2/3/1000*dx/1000000;}
+    // vol is in tens of cm3; inertia in 1/1000 m4.
+    int litres=vol/100;int cb=moment/m_max(vol,1);int mass=litres*density/1000;int bm=inertia*1000/m_max(litres,1);int gm=bm-cb-gravity_;
+    int beam=2*breadth_at(h,t_of_x(h,0),0);int k=beam*38/100;                   // roll radius, a usual 0.38 of the beam
+    int roll=0;if(gm>0){roll=628*k/m_max(m_isqrt(9810*gm),1);}int heave=628*m_isqrt(mass*18/10*1000000/m_max(density*981/100*plane/100,1))/1000;
+    return new Buoyancy{mass:mass,centre:cb,plane:plane,gm:gm,roll:roll,heave:heave};
+}
+// Half breadth at a height, found on the hull's own surface.
+export int breadth_at(Hull h,int t,int y){int lo=0;int hi=7168;for(int i=0;i<12;i+=1){int m=(lo+hi)/2;if(hull_at(h,m,t,1,0).y>y){lo=m;}else{hi=m;}}if(hull_at(h,7168,t,1,0).y>y){return 0;}return hull_at(h,lo,t,1,0).z;}
+
+// A ship at a berth, in the berth's own axes: along towards the bow, out to starboard and the quay, turned clockwise.
+// Places in 1/1000 mm, speeds in 1/1000 mm/s, the turn in 1/1000 of a tenth of a degree.
+export struct Raft {
+    int a;int o;int yaw;int va;int vo;int vy;int mass;int spin;int fa;int fo;int torque;   // spin: moment of inertia, t m2
+    // Sine and cosine in millionths: the turn beside a berth is small, and tenths of a degree would jerk the lines.
+    int sn(){int a=self.yaw*1745/1000;return a-a*a/1000000*a/6000000;}
+    int cs(){int a=self.yaw*1745/1000;int b=a*a/2000000;return 1000000-b+b*b/6000000;}
+    int turn_(){return self.yaw/1000;}
+    // Where a place in the ship is, in 1/1000 mm: f ahead of her middle, r to starboard.
+    int along_(int f,int r){return self.a+(f*self.cs()-r*self.sn())/1000;}
+    int out__(int f,int r){return self.o+(f*self.sn()+r*self.cs())/1000;}
+    int along(int f,int r){return self.along_(f,r)/1000;}
+    int out_(int f,int r){return self.out__(f,r)/1000;}
+    // Newtons along and out, applied at a place in the ship (f ahead of her middle, r to starboard).
+    void push(int f,int r,int fa,int fo){self.fa+=fa;self.fo+=fo;self.torque+=((self.along_(f,r)-self.a)/1000*fo-(self.out__(f,r)-self.o)/1000*fa)/1000;}
+    // Speed of that place outwards, mm/s.
+    int swing(int f,int r){return self.vo/1000+(self.along(f,r)-self.a/1000)*(self.vy/1000)*1745/1000000;}
+    void step(){
+        // The water: a hull slips easily ahead, hardly at all sideways. Added mass 5, 80 and 60 per cent.
+        int s=self.sn()/1000;int c=self.cs()/1000;int vf=(self.va*c+self.vo*s)/1000;int vr=(-self.va*s+self.vo*c)/1000;
+        int df=-(vf/1000)*(self.mass/40)/1000-(vf/1000)*m_abs(vf/1000)/2000;int dr=-(vr/1000)*(self.mass/7)/1000-(vr/1000)*m_abs(vr/1000)*30/1000;int dt=-(self.vy/1000)*(self.spin*1000/4)/573;
+        int ff=(self.fa*c+self.fo*s)/1000+df;int fr=(-self.fa*s+self.fo*c)/1000+dr;
+        int af=ff*1000/(self.mass*105/100000);int ar=fr*1000/(self.mass*180/100000);           // 1/1000 mm/s2
+        self.va+=(af*c-ar*s)/1000/50;self.vo+=(af*s+ar*c)/1000/50;self.vy+=(self.torque+dt)*573*1000/(self.spin*1600)/50;
+        self.a+=self.va/50;self.o+=self.vo/50;self.yaw+=self.vy/50;self.fa=0;self.fo=0;self.torque=0;
+    }
+}
+export Raft raft(int mass,int length){return new Raft{a:0,o:0,yaw:0,va:0,vo:0,vy:0,mass:mass,spin:mass/1000*(length/100)*(length/100)/100/15,fa:0,fo:0,torque:0};}
+// A fender between hull and quay: it pushes back when pinched, and gives up the energy.
+export struct Fender {
+    int f;int r;int give;int face;                // where on the ship, N per mm, where the quay side of it lies
+    void press(Raft s){int pinch=s.out__(self.f,self.r)-self.face*1000;if(pinch<=0){return;}int n=m_max(pinch*self.give/1000+s.swing(self.f,self.r)*self.give*2/5,0);s.push(self.f,self.r,-(s.va/1000)*n/4000,-n);}
+}
+// A line from a chock on the ship to a bollard ashore, both in the berth's axes.
+export struct Warp {
+    int f;int r;int along;int out_;Hawser line;int last;bool fast;
+    int span(Raft s){int x=self.along*1000-s.along_(self.f,self.r);int y=self.out_*1000-s.out__(self.f,self.r);return m_isqrt(x*x+y*y);}   // 1/1000 mm
+    // Hand over hand until it is made fast; from then on it holds the length it has.
+    void make_fast(Raft s){if(!self.fast){self.fast=true;self.line.length=self.span(s)/1000;}}
+    int haul(Raft s,int by_hand){int l=m_max(self.span(s),1);int n=0;if(self.fast){n=m_max(l-self.line.length*1000,0)*self.line.give/1000;}if(l<self.last){n=n*3/10;}self.last=l;n=m_max(n,by_hand);   // hemp gives back little of what stretched it
+        s.push(self.f,self.r,(self.along*1000-s.along_(self.f,self.r))*n/l,(self.out_*1000-s.out__(self.f,self.r))*n/l);return n;}
+}

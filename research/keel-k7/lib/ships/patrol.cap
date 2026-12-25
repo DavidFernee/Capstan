@@ -1,0 +1,78 @@
+// The Water Police's catamaran: 16.7 m long, 6.0 m broad and 0.82 m deep, of bare aluminium, by the figures her New Zealand builder publishes.
+// Her shape is by eye, from the builder's photographs. The force's badge, which she wears beside the word on her side, is left off.
+const int PLATE=0x9A9D9E;const int RIBS=0x8F9394;const int BLACKED=0x15171A;const int POLICE_BLUE=0x2A43A8;
+const int LOA=16700;const int APART=1950;const int HALF=1050;         // from the middle to the middle of each hull; half a hull's breadth
+struct Cat { P3 c;int cs;int sn;Soup s;
+    P3 at_(int x,int y,int z){return turn(self.c,x,y,z,self.cs,self.sn);}
+    void rod(int mat,int rgb,int x0,int y0,int z0,int x1,int y1,int z1,int r){tube(self.s,mat,rgb,self.at_(x0,y0,z0),self.at_(x1,y1,z1),r,r,7,false);}
+    void slab(int mat,int rgb,int x,int y,int z,int hx,int h,int hz){block(self.s,rgb,rgb,mat,self.at_(x,y,z),hx,h,hz,self.cs,self.sn);}
+    // Four corners given in her own terms, seen from either side of her: z is multiplied by side, and the order turned to suit.
+    void plate(int mat,int rgb,int side,P3 a,P3 b,P3 d,P3 e){P3 p=self.at_(a.x,a.y,a.z*side);P3 q=self.at_(b.x,b.y,b.z*side);P3 u=self.at_(d.x,d.y,d.z*side);P3 v=self.at_(e.x,e.y,e.z*side);if(side>0){quad(self.s,0,mat,rgb,p,q,u,v,0,0,9,9);}else{quad(self.s,0,mat,rgb,q,p,v,u,0,0,9,9);}}
+}
+int cat_sheer(int x){if(x>13300){return 1500;}if(x>12700){return 2050-(x-12700)*550/600;}return 2420-x*370/12700;}
+int cat_deck(int x){if(x>12600){return 1130;}return cat_sheer(x)-70;}
+// Edges of the plating, from the sheer down to the keel: how high, how far aft the stem has come, how full.
+P3 cat_edge(int k,int t){ // t: 0 at the stem to 1000 at the transom
+    int stem=0;if(k==1){stem=900;}if(k==2){stem=1650;}if(k==3){stem=1760;}if(k==4){stem=2100;}if(k==5){stem=2300;}int x=stem+(LOA-stem)*t/1000;int f=1000;if(t<360){int u=360-t;f=1000-u*u*1000/129600;}
+    int half=HALF*f/1000;int y=0;if(k==0){y=cat_sheer(x);}if(k==1){y=1280;half=half*985/1000;}if(k==2){y=300;half=half*930/1000;}if(k==3){y=150;half=half*920/1000;}if(k==4){y=-260;half=half*760/1000;}if(k==5){y=-820;half=0;}
+    if(k==5&&t>600){y=-820+(t-600)*300/400;}return p3(x,y,half);
+}
+void cat_hull(Cat q,int side){
+    int n=26;int mid=side*APART;for(int i=0;i<n;i+=1){int t0=i*1000/n;int t1=(i+1)*1000/n;for(int k=0;k<5;k+=1){int mat=ALLOY;int rgb=PLATE;if(k>=3){mat=PAINT;rgb=BLACKED;}
+        P3 a=cat_edge(k,t0);P3 b=cat_edge(k,t1);P3 d=cat_edge(k+1,t1);P3 e=cat_edge(k+1,t0);for(int s2=-1;s2<=1;s2+=2){int ya=a.y;int yb=b.y;if(k==0&&s2*side<0){ya=cat_deck(a.x)-10;yb=cat_deck(b.x)-10;}P3 a1=q.at_(a.x,ya,mid+a.z*s2);P3 b1=q.at_(b.x,yb,mid+b.z*s2);P3 d1=q.at_(d.x,d.y,mid+d.z*s2);P3 e1=q.at_(e.x,e.y,mid+e.z*s2);if(s2>0){quad(q.s,0,mat,rgb,e1,d1,b1,a1,0,0,9,9);}else{quad(q.s,0,mat,rgb,a1,b1,d1,e1,0,0,9,9);}}}}
+    // The transom, and the piercer: a black fin reaching out ahead under the bow.
+    for(int k=0;k<5;k+=1){P3 a=cat_edge(k,1000);P3 b=cat_edge(k+1,1000);int rgb=PLATE;if(k>=3){rgb=BLACKED;}quad(q.s,0,ALLOY,rgb,q.at_(a.x,a.y,mid-a.z),q.at_(a.x,a.y,mid+a.z),q.at_(b.x,b.y,mid+b.z),q.at_(b.x,b.y,mid-b.z),0,0,9,9);}
+    for(int s2=-1;s2<=1;s2+=2){P3 top=q.at_(130,170,mid);P3 low=q.at_(260,-640,mid);P3 b=q.at_(4600,170,mid+s2*760);P3 d=q.at_(4600,-640,mid+s2*120);if(s2>0){quad(q.s,0,PAINT,BLACKED,low,d,b,top,0,0,9,9);}else{quad(q.s,0,PAINT,BLACKED,top,b,d,low,0,0,9,9);}}
+    tri(q.s,0,PAINT,BLACKED,q.at_(130,170,mid),0,0,q.at_(4600,170,mid+760),0,0,q.at_(4600,170,mid-760),0,0);
+    // Outside: a black rubber along the sheer, a strake halfway down, and the ribs that slant up across it.
+    P3 last=cat_edge(0,0);for(int i=1;i<=n;i+=1){P3 e=cat_edge(0,i*1000/n);tube(q.s,CLOTH,BLACKED,q.at_(last.x,last.y-40,mid+side*(last.z+15)),q.at_(e.x,e.y-40,mid+side*(e.z+15)),55,55,6,false);last=e;}
+    for(int i=0;i<4;i+=1){int x=8900+i*1750;if(i==3){x=14700;}q.rod(ALLOY,RIBS,x,300,mid+side*(HALF*94/100+10),x+620,cat_sheer(x+620)-120,mid+side*(HALF+10),62);}
+    q.rod(ALLOY,RIBS,6900,1180,mid+side*(HALF*98/100+15),LOA-60,1010,mid+side*(HALF*98/100+15),70);q.rod(ALLOY,RIBS,9200,330,mid+side*(HALF*94/100+10),LOA-60,330,mid+side*(HALF*94/100+10),75);
+}
+// A row of windows let into a wall that runs from a to b (feet) and slopes in to the roof: dark glass, with a bar between each and the next.
+void cat_glass(Cat q,int side,P3 a,P3 b,P3 tb,P3 ta,int from,int to,int low,int high,int n){
+    for(int i=0;i<n;i+=1){int u0=from+(to-from)*i/n+8;int u1=from+(to-from)*(i+1)/n-8;List<P3> c=new List<P3>();for(int k=0;k<4;k+=1){int u=u0;if(k==1||k==2){u=u1;}int v=low;if(k>1){v=high;}P3 p=p_mix(p_mix(a,b,u,1000),p_mix(ta,tb,u,1000),v,1000);c.push(p3(p.x,p.y,p.z+14));}q.plate(GLASS,0x10161B,side,c[0],c[1],c[2],c[3]);}
+}
+export void patrol_catamaran(Soup s,P3 at,int turn_){
+    Cat q=new Cat{c:at,cs:m_cos(turn_),sn:m_sin(turn_),s:s};int wide=APART+HALF;
+    for(int side=-1;side<=1;side+=2){cat_hull(q,side);}
+    // The deck over both, with a notch between the bows, and the underside of the bridge between the hulls.
+    int n=24;for(int i=0;i<n;i+=1){int x0=60+(LOA-60)*i/n;int x1=60+(LOA-60)*(i+1)/n;int h0=cat_deck(x0);int h1=cat_deck(x1);int o0=APART+cat_edge(0,x0*1000/LOA).z-20;int o1=APART+cat_edge(0,x1*1000/LOA).z-20;int i0=0;int i1=0;if(x1<1500){i0=APART-cat_edge(0,x0*1000/LOA).z+20;i1=APART-cat_edge(0,x1*1000/LOA).z+20;}
+        for(int side=-1;side<=1;side+=2){q.plate(ALLOY,0x959998,side,p3(x0,h0,i0),p3(x0,h0,o0),p3(x1,h1,o1),p3(x1,h1,i1));}}
+    q.slab(ALLOY,PLATE,9200,900,0,7300,220,1500);for(int side=-1;side<=1;side+=2){q.plate(ALLOY,RIBS,side,p3(1500,2300,0),p3(1500,2300,1500),p3(2700,950,1300),p3(2700,700,0));}q.plate(ALLOY,PLATE,1,p3(LOA-30,1130,-1500),p3(LOA-30,1130,1500),p3(LOA-30,860,1500),p3(LOA-30,860,-1500));
+    // The house: its front a long slope up from the foredeck, its sides leaning in; then the bridge on top, glass all round, raked back.
+    int d0=2230;int top=3700;int up=4870;
+    for(int side=-1;side<=1;side+=2){P3 a=p3(3700,d0,1500);P3 b=p3(4700,d0-20,2260);P3 e=p3(12300,1130,2260);P3 ta=p3(6500,top,1500);P3 tb=p3(6650,top,2060);P3 te=p3(11900,top,2060);
+        q.plate(ALLOY,0xA6A9A9,side,p3(3700,d0,0),a,ta,p3(6500,top,0));q.plate(ALLOY,0xA6A9A9,side,a,b,tb,ta);q.plate(ALLOY,PLATE,side,b,p3(12300,d0-20,2260),te,tb);q.plate(ALLOY,PLATE,side,p3(12000,1130,2260),e,p3(12300,d0,2260),p3(12000,d0,2260));q.plate(ALLOY,0x959998,side,p3(6500,top,0),tb,te,p3(11900,top,0));q.plate(ALLOY,RIBS,side,p3(12300,1130,2260),p3(12300,1130,0),p3(11900,top,0),te);
+        cat_glass(q,side,b,p3(12300,d0-20,2260),te,tb,250,500,250,830,3);
+        // The bridge: its front in three, the outer two turned to the side.
+        P3 f=p3(6700,top,1180);P3 g=p3(7250,top,1860);P3 h=p3(10700,top,1860);P3 tf=p3(7450,up,1060);P3 tg=p3(7900,up,1640);P3 th=p3(10500,up,1640);
+        q.plate(ALLOY,PLATE,side,p3(6700,top,0),f,tf,p3(7450,up,0));q.plate(ALLOY,PLATE,side,f,g,tg,tf);q.plate(ALLOY,PLATE,side,g,h,th,tg);q.plate(ALLOY,RIBS,side,h,p3(10700,top,0),p3(10500,up,0),th);
+        P3 w0=p_mix(p3(6700,top,0),p3(7450,up,0),13,100);P3 w1=p_mix(f,tf,13,100);P3 w2=p_mix(f,tf,92,100);P3 w3=p_mix(p3(6700,top,0),p3(7450,up,0),92,100);q.plate(GLASS,0x10161B,side,p3(w0.x-14,w0.y+8,25),p3(w1.x-14,w1.y+8,w1.z-40),p3(w2.x-14,w2.y+8,w2.z-40),p3(w3.x-14,w3.y+8,25));
+        P3 v0=p_mix(f,tf,13,100);P3 v1=p_mix(g,tg,13,100);P3 v2=p_mix(g,tg,92,100);P3 v3=p_mix(f,tf,92,100);q.plate(GLASS,0x10161B,side,p3(v0.x+8,v0.y,v0.z+45),p3(v1.x-32,v1.y,v1.z-20),p3(v2.x-32,v2.y,v2.z-20),p3(v3.x+8,v3.y,v3.z+45));cat_glass(q,side,g,h,th,tg,20,840,130,920,4);
+        // Its roof, and the chequered band round the edge: two rows, white and blue.
+        List<P3> r=new List<P3>();r.push(p3(7250,up+10,0));r.push(p3(7250,up+10,1140));r.push(p3(7780,up+10,1790));r.push(p3(10800,up+10,1790));for(int i=0;i<3;i+=1){P3 u=r[i];P3 v=r[i+1];int m=m_max(m_len(p_sub(v,u))/150,1);for(int j=0;j<m;j+=1){P3 u0=p_mix(u,v,j,m);P3 u1=p_mix(u,v,j+1,m);for(int k=0;k<2;k+=1){int rgb=0xF0F1F0;if((j+k)%2==0){rgb=0x1D3F9A;}q.plate(PAINT,rgb,side,p3(u0.x,u0.y+k*110,u0.z),p3(u1.x,u1.y+k*110,u1.z),p3(u1.x,u1.y+k*110+110,u1.z),p3(u0.x,u0.y+k*110+110,u0.z));}}}
+        q.plate(PAINT,0xD8DBDA,side,p3(7250,up+230,0),p3(7780,up+230,1790),p3(10800,up+230,1790),p3(10800,up+230,0));q.plate(PAINT,0xD8DBDA,side,p3(7250,up+230,0),p3(7250,up+230,1140),p3(7780,up+230,1790),p3(7780,up+230,1790));
+        q.plate(PAINT,0xC5C8C7,side,p3(10800,up+10,0),p3(10800,up+10,1790),p3(7780,up+10,1790),p3(7250,up+10,0));
+        // The word on her side and her number at the bow.
+        int fore=1000*side;P3 right=p_sub(q.at_(fore,0,0),q.at_(0,0,0));P3 low=q.at_(10350,2780,side*(2260-200*(2780-2210)/1490+22));
+        sign(low,right,p_sub(q.at_(0,1490,-200*side),q.at_(0,0,0)),460).without_serifs().write(s,PAINT,POLICE_BLUE,spell("POLICE"));
+        P3 n0=cat_edge(0,130);P3 n1=cat_edge(0,230);P3 bow=p_sub(q.at_(n1.x,0,side*n1.z),q.at_(n0.x,0,side*n0.z));int from=2750;if(side<0){bow=p_sub(p3(0,0,0),bow);}int t=from*1000/LOA;P3 e0=cat_edge(0,t);P3 e1=cat_edge(1,m_max((from-900)*1000/(LOA-900),0));P3 rise=p_sub(q.at_(from,e0.y,side*e0.z),q.at_(from,e1.y,side*e1.z));P3 foot=p_mix(e1,e0,28,100);
+        sign(q.at_(from,foot.y,side*(APART+foot.z+35)),bow,rise,560).without_serifs().write(s,PAINT,BLACKED,spell("VP01"));
+        // Rails: three courses round the foredeck and along the side decks, two aft.
+        P3 last=p3(0,0,0);for(int i=0;i<=17;i+=1){int xx=180+i*735;int z=APART+cat_edge(0,xx*1000/LOA).z-70;int y=cat_sheer(xx);if(i>0){for(int k=1;k<=3;k+=1){q.rod(METAL,0xC2C6C6,last.x,last.y+k*330,side*last.z,xx,y+k*330,side*z,17);}}q.rod(METAL,0xC2C6C6,xx,y-60,side*z,xx,y+990,side*z,19);last=p3(xx,y,z);}
+        for(int k=1;k<=3;k+=1){q.rod(METAL,0xC2C6C6,180,2415+k*330,side*(APART-70),180,2415+k*330,side*(APART+70),17);q.rod(METAL,0xC2C6C6,180,2415+k*330,side*(APART-70),1350,2380+k*330,side*420,17);}q.rod(METAL,0xC2C6C6,1350,2300,side*420,1350,3370,side*420,19);
+        for(int k=1;k<=2;k+=1){q.rod(METAL,0xC2C6C6,13350,1500+k*330,side*(wide-60),LOA-120,1500+k*330,side*(wide-60),17);}for(int i=0;i<5;i+=1){q.rod(METAL,0xC2C6C6,13350+i*808,1450,side*(wide-60),13350+i*808,2160,side*(wide-60),19);}
+        q.slab(METAL,0xB9BCBB,900,2330,side*APART,90,330,90); // bollards
+        // Liferafts in white drums, whips, and two posts for the frame that carries the lights.
+        tube(s,PAINT,0xE9EAE6,q.at_(9000,up+560,side*900),q.at_(9000,up+560,side*1720),300,300,12,true);q.rod(METAL,0xC2C6C6,9900,up+230,side*1050,10050,up+1050,side*900,35);q.rod(PAINT,0xE8EAE8,9950,up+1050,side*700,10250,up+3300,side*760,11);
+        q.rod(PAINT,BLACKED,8300,up+200,side*1700,8450,up+3900,side*1760,14);q.rod(METAL,0xB9BCBB,12100,top-60,side*1900,14100,top-60,side*1900,70);q.rod(METAL,0xB9BCBB,14050,top-90,side*1880,12250,2500,side*2200,55);
+    }
+    sign(q.at_(5000,d0+(5000-3700)*1470/2800+24,0),p_sub(q.at_(0,0,1000),q.at_(0,0,0)),p_sub(q.at_(2800,1470,0),q.at_(0,0,0)),700).without_serifs().write(s,PAINT,POLICE_BLUE,spell("POLICE"));
+    // The mast: a frame, a pole, its spreaders and cameras, radar, and the blue lamps.
+    q.rod(METAL,0xC2C6C6,10050,up+1050,-900,10050,up+1050,900,45);q.rod(METAL,0xD0D3D2,9950,up+230,0,10000,up+2650,0,55);q.rod(METAL,0xC2C6C6,10000,up+2150,-430,10000,up+2150,430,26);q.slab(PAINT,0xE9EAE6,9980,up+2650,0,130,170,130);q.slab(PAINT,0xE9EAE6,9700,up+780,0,90,110,760);q.slab(PAINT,0xE9EAE6,9700,up+230,0,160,550,160);
+    for(int side=-1;side<=1;side+=2){q.rod(PAINT,0x1C3FBF,9150,up+320,side*380,9150,up+320,side*760,75);}
+    // The rack over the after deck with the black boat on it, and the towing post below.
+    q.slab(ALLOY,RIBS,13100,top-60,0,1000,70,1900);P3 last2=p3(0,0,0);for(int i=0;i<=14;i+=1){int a=i*4096/14;P3 u=q.at_(13000+1750*m_cos(a)/16384,top+330,820*m_sin(a)/16384);if(i>0){tube(s,CLOTH,BLACKED,last2,u,240,240,9,false);}last2=u;}q.slab(CLOTH,0x2A2D30,13000,top+130,0,1500,90,640);q.slab(PAINT,0x26292C,14600,top+200,0,170,850,190);
+    q.rod(METAL,0xC2C6C6,14300,1130,0,14300,2350,0,110);q.rod(METAL,0xC2C6C6,14300,2050,-260,14300,2050,260,40);q.slab(ALLOY,0x959998,LOA-300,350,0,300,60,2400);
+}

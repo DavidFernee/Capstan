@@ -1,11 +1,15 @@
 # Keel K7: persistent graphics host, native mesh compiler and the Windward game
 
-**Status:** experimental prototype. It is not part of Keel, not a supported contract and not an approved GPU backend.
+**Status:** experimental prototype. `GPU-CAPABILITY.md` proposes how the C host could give way to Capstan. It is not part of Keel, not a supported contract and not an approved GPU backend.
 **Built and tested on:** `66ea208b1842d34ada984b721cdc37adf54892f7`.
 
 Capstan code generates two ships, Hobsons Bay and Melbourne as indexed meshes, and holds the rules of a small sailing game. A C renderer draws them on Linux and, compiled to WebAssembly, in a browser.
 
 This is a demonstration of Capstan only. It is not affiliated with *Enterprize*, *Alma Doepel* or the organisations that run them. It is not for navigation.
+
+**Keel has an [Acceptable Use Policy](ACCEPTABLE-USE.md), and by downloading or using it you agree to it.** Everybody it draws is a clothed adult, and it must stay so.
+
+**Building the human medical component?** Start with [FOR-THE-MEDICAL-WORK.md](FOR-THE-MEDICAL-WORK.md).
 
 ## Conflict with the Capstan-only policy
 
@@ -16,12 +20,69 @@ This is a demonstration of Capstan only. It is not affiliated with *Enterprize*,
 | Functionality and boundary | Drawing only, in this folder: `host/` (C), `shaders/` (GLSL), `web/` (HTML, JavaScript and C). Geometry, scene content and game rules stay in Capstan. |
 | Why not Capstan now | Capstan has no OpenGL or WebGL interface and no WebAssembly target. |
 | Security and supply chain | The C code, graphics driver and shaders are trusted. EGL and OpenGL ES come from the system; Emscripten builds the browser version. No engine or library source is copied in. |
-| Licence | The shoreline comes from GSHHG, which is LGPL data (Wessel and Smith). This needs a licence decision before merging. |
+| Licence | No licence question is open. The shoreline comes from locality boundaries under CC BY 4.0, credited in `NOTICE`. |
 | Minimum authority | A client holds one socket with fixed rights and a byte budget. The Linux host runs under a system-call allow list. |
 | Removal | Move pack validation and handle bookkeeping to Capstan first, then command construction once Capstan has a platform graphics interface. No date is set. |
 | Approval | Not given. |
 
-By size, about half of the source is Capstan (109 KB). The rest is C (56 KB), shaders (31 KB) and web pages (32 KB).
+By size, the source is 810 KB of Capstan (which includes the shoreline table), 89 KB of C including tests, 107 KB of shaders and 49 KB of web pages.
+
+## The voyage: Yanonung Quay to Gem Pier, and round to Workshops Pier
+
+`web/gempier.html` shows *Enterprize* springing off the quay in Docklands, going down the Yarra under engine and sail, and berthing at Williamstown under engine with her sails stowed. `capstan/voyage.cap` holds the seamanship and works out every crew joint; `capstan/stage.cap` composes each frame, cameras included.
+
+- **Lines, sail and fenders:** headline, forward spring, aft spring and stern line, topsail first out and last in. Two fender boards, each with three fenders behind it, live on the port shrouds and are let down when wanted; one loose fender is kept at the stern. A gaff goes up level until its throat is home, and then its peak. These follow David's description.
+- **Engine additions:** figures with 18 joints, lines that stretch and sag between ship and shore, objects fixed to the ship, a second and wider shadow map, sheltered-water waves, and new façade, timber, concrete, steel, cloth, skin and plumage shading.
+- **Depths:** declared depths from Ports Victoria Notice to Mariners 329(T) of 2026. No figure is shown where the notice gives none.
+- **Beacons:** those flagged 1 in `capstan/channel.cap` stand at published positions. The rest have published numbers and sides; they are set 12 m outside the channel, by Ports Victoria's rule that beacons here stand 10 to 15 m outside it, but how far along it is by eye. They are drawn hollow on the chart. Beacon 23 is from a 2015 Admiralty light-list amendment, beacon 24 from Victorian Notice to Mariners 181 of 2024, and the Point Gellibrand South Cardinal from notice 623(T) of 2025. Not for navigation.
+- **Shoreline:** corrected from Victorian locality boundaries (Geoscape Australia, CC BY 4.0, simplified copy). Victoria Harbour and the river beside it follow the State's 2020 coastline and Vicmap (CC BY 4.0), without Central Pier, which is gone. The rest of the river from Bolte Bridge to Newport, the docks, the training walls and Port Melbourne beach were read by eye off aerial pictures, to about 5 m (see The river's shore). Harbour Esplanade has its tramway on the surveyed line; its trees, traffic and trams, among them an old green one of the City Circle, are by eye. Gem Pier, HMAS Castlemaine, Docklands Stadium and Bolte Bridge use published main dimensions; the other buildings are generic.
+- **South Wharf:** *Alma Doepel* lies just below Bolte Bridge, with her gear in eight containers under it. That there are eight, and where, is as reported (Daily Cargo News, 12 March 2026; Tall Ships Victoria gives the berth as 24 South Wharf, the News as 34; the first is used). Their colours, sizes and order are made up, and so are the workshop, hut and fence. `tests/moored.c` checks that nothing under way comes near her.
+- **Along the way:** Bolte Bridge has its red girders and traffic; the Shipping Control Tower of 1966 (40 m, from its Victorian Heritage Register entry), Goods Shed 21, a building site on Collins Wharf, the power line and long shed on the north bank, and Spotswood's old pumping station stand about where they do. Nelson Place is a street of terraces in the style of the 1880s and an old Customs House. All of these follow the look of the places in public photographs, which were looked at and not copied; proportions are by eye, and no sign or name is shown.
+- **Docklands Stadium and Southern Cross:** the stadium lies along Harbour Esplanade on a concourse a storey up, with steps down to the street, as David describes; its roof is about 41 m above the street (published: 38 m above the playing surface). A footbridge runs from its southern square to Southern Cross Station, whose roof covers a block and is 23 m at its highest, as published. How high the concourse is, and the number of mounds in the roof, are by eye.
+- **Not included:** the *Cow Up a Tree* sculpture, because it is an artist's work. An invented sculpture stands on the esplanade.
+- **Container ship:** an invented ship of 262 m leaves Swanson Dock with a tug, passes *Enterprize* below the West Gate Bridge and goes out by the channel (`capstan/traffic.cap`, `capstan/boxship.cap`). `tests/clearance.c` checks that she stays inside the modelled channel and clear of banks, beacons and *Enterprize*, and `tests/river.c` that everything under way keeps clear of the banks, the training walls and the ships alongside. No real ship, line or livery is shown.
+- **Berth at Gem Pier:** in close by the yacht club's marina, one U-turn to starboard with the tiller hard to port, then bow out, port side to, as David describes.
+- **Shifting to Workshops Pier:** two minutes after she is fast at Gem Pier she lets go, the northerly takes her off, and she goes out round the yacht club, down between Ann Street Pier and Workshops Pier, and makes the same U-turn to lie on the pier's eastern side, bow to Melbourne, as David asked. Parks Victoria says the heritage fleet, *Enterprize* among it, is to berth at this pier. The track, her place along the pier and the timing are made up.
+- **Fenders:** white with a blue stripe near each end, three behind each board, as David describes.
+- **Crew:** invented figures. No real person is depicted. What they feel follows the voyage: sun, sail, spray, work, dolphins at the bow, the container ship close by, and the berth made (`voyage_feel` in `capstan/voyage.cap`). Their faces show it, and their shoulders a little.
+
+## Libraries
+
+`lib/` holds what can be used again; `capstan/` holds the ships, places and scenes made with it. `sources.py` lists the files of each program.
+
+| Library | What it has |
+|---|---|
+| `materials` | 30 named materials (`TIMBER`, `BRAIDED`, `BRASS` and so on) with their finish: roughness, shine, light let through, and detail such as growth rings per metre. `tools/materials.sh` writes the table for the shaders and requires the same text from both compiler back ends. The pixel-by-pixel painting is still GLSL |
+| `core` | Meshes, bevelled boxes and beams, sawn end grain, lines laid along a path in one piece (`line_along`, three-strand or braided), repeatable noise, carved letters (`Sign`) |
+| `people` | `Person`: a build, a face, hair, clothes and feelings. `random_person()` takes no arguments and makes somebody new, seeded through Seachest because Capstan has no `rand()`; `person_from(n)` always makes the same one. `anatomy`: bones and muscles as one smooth body, which clothes are draped over. `bare`: where the skin is, for any build, for clothes to be laid on. `build`: height, leg and arm length, shoulders, hips, fat, muscle, chest, frame, neck and age, in ranges held to a public survey of 6,068 people. `feeling`: spirits and energy that follow the surroundings over a minute or so, moods that follow the spirits, and passing reactions; `expression`: the muscles of the face. `face`, `hair` (cut, combed, curled, greyed, thinned, and beards), `figure`, and `motion`, which stands, walks and works each person on their own skeleton |
+| `land` | `stones`: armour stone, each its own shape |
+| `ships` | `hull` (the form), `planking` (separate strakes with staggered butts, transom and deck planks), `rigging`, `fittings`, `bell`; `yacht`: keelboats from one line each (see Yachts) |
+| `sails` | Gaff, square and head sails, stowed canvas, reef points, and a reef gathered in the sail's own foot and tied round the canvas, clear of the boom |
+| `buildings`, `plants`, `wildlife` | Towers, apartment towers of five kinds, corrugated sheds, wharves with piles, waling, tyres and ladders, and piers; `works`: containers, lorries, fences, silos, tower cranes, pylons, a building going up; `heritage`: terrace shops, hotels with iron verandahs, a public building in render, the pumping station and the control tower; gums and Norfolk pines; dolphins and an albatross |
+| `physics` | `Rope`, `Hawser`, `Raft`, `Fender`, `Warp`, buoyancy from the hull form, and `Berthing` |
+| `water` | `spray`: water thrown up from the waterline of whatever hull it is given. The sea surface itself is still in the shaders and the C host; it now finds the depth below it, shows the bottom in the shallows, and laps at rocks, piles and hulls |
+| `sound` | `synth`: noise, filters, decaying tones and creaking timber, in whole numbers |
+
+## Drawing from Capstan alone
+
+`capstan/gpu_voyage.cap` draws a whole frame of the voyage through the graphics driver with no C or shader source of ours: the ship and her crew under sail, the West Gate Bridge with its traffic and flags, the banks, the city, sky, sea, wake and reflections. It takes the same frame that `capstan/stage.cap` gives every other build.
+
+- `lib/gpu/device.cap` speaks to `virglrenderer`, an existing service, over a local socket.
+- `lib/gpu/shade.cap` builds shaders from Capstan calls. `lib/materials/paint.cap`, `lib/materials/paint_land.cap` and `lib/gpu/air_and_sea.cap` use it, and each material gets a small shader of its own.
+- `lib/people/skin.cap` turns a person's joints into the matrices that bend them on the card.
+- `capstan/gpu_frame.cap` has the passes: two shadow maps, the mirrored view, depth, then the picture with four samples a pixel.
+
+It is a trial. It borrows `host_display()` to open the socket; [GPU-CAPABILITY.md](GPU-CAPABILITY.md) proposes a permission of its own, which needs a decision before anything ships. It has been run only on a software driver on Linux. It leaves out Williamstown's front, which would take the program over the compiler's limit.
+
+Still behind the C renderer: clouds are a flat layer, not volumes; the sea is flat with painted waves, so nothing rises and falls on it; hair does not move in the wind; containers, ship's steel, the bell's brass and the fine wear on boots and faces are plainer; and there is no glow round bright things.
+
+## The film and its sound
+
+`capstan/film.cap` is one list of shots. `tests/film.c` draws them through the renderer and pipes the frames to ffmpeg; `capstan/soundtrack.cap` makes the sound for the same shots and writes a WAV file. Both step the same voyage, so the splash that is heard is the splash that is seen. All of the sound is synthesised: there are no recordings in it. The wording and lettering on the ship's bell are assumed. The Australian and Aboriginal flags fly on the West Gate Bridge; which stands on which tower is assumed.
+
+- **Berthing:** from the moment the forward spring is fast at Gem Pier, *Enterprize* is moved by engine, line, fender and water forces, not by a path. The engine order is timed; the hands on the lines follow a simple rule.
+- **Hair:** each lock bends in the apparent wind by its length and stiffness. This is a quasi-static formula in the vertex shader, not a strand simulation.
+- **Reefing:** the crew tie in one reef and shake it out again on the way down. The wind does not freshen to call for it; it is there to show the work.
 
 ## Compared with Last Light
 
@@ -47,11 +108,28 @@ Last Light is ahead on two points: its native version draws everything in Capsta
 From the repository root, after `make native`:
 
 ```sh
-python3 research/keel-k7/build_packs.py       # both compiler back ends; packs must be byte-identical
+research/keel-k7/tools/materials.sh --check   # the shaders' material table is current
+python3 research/keel-k7/build_packs.py       # both compiler back ends; packs must be byte-identical; also the light ones a telephone gets (lib/core/lighten)
 research/keel-k7/build_host.sh                # needs libegl-dev and libgles-dev
 python3 research/keel-k7/tests/test_k7.py     # boundary, lifetime and rendering tests on the real host process
 research/keel-k7/build_web.sh                 # Emscripten; tested with 3.1.6
 research/keel-k7/build_game.sh                # game traces, then the browser game
+python3 research/keel-k7/tests/test_shrink.py # packs set out for sending come back whole, and damaged ones do no harm (needs NumPy, as building the pages does)
+python3 research/keel-k7/tests/test_physics.py # the physics library against theory
+python3 research/keel-k7/tests/test_people.py  # bones, strides, and that no two people are alike
+python3 research/keel-k7/tests/test_anatomy.py # three hundred bodies measured, beside the survey's figures
+research/keel-k7/build_party.sh               # what the next four tests run
+python3 research/keel-k7/tests/test_covered.py # no skin comes through anybody's clothes
+python3 research/keel-k7/tests/test_reach.py   # no arm does what an arm cannot
+python3 research/keel-k7/tests/test_someone.py # people from words and measurements
+python3 research/keel-k7/tests/test_grown.py   # everybody is a grown adult, and clothed
+python3 research/keel-k7/tests/test_feelings.py # spirits, faces, and the voyage with its memory cleared as a page clears it
+python3 research/keel-k7/tests/test_yachts.py  # every kind of yacht, against its published measurements
+python3 research/keel-k7/tests/test_pulls.py   # each muscle of the face, seen from in front and from the side
+python3 research/keel-k7/tests/test_aloft.py   # one hand for the ship: two of the crew on the ratlines and the topsail yard
+cc -O2 -Iresearch/keel-k7/web/shim -Iresearch/keel-k7/build -o clearance research/keel-k7/tests/clearance.c -lm && ./clearance  # after build_game.sh; tests/river.c, tests/moored.c and tests/ladycutler.c the same way
+python3 research/keel-k7/tests/test_people.py  # bones, builds and random_person()
+python3 research/keel-k7/tests/test_gpu.py    # drawing from Capstan alone; the picture needs virgl_test_server
 python3 research/keel-k7/tests/web_smoke.py   # needs Playwright and Chromium
 ```
 
@@ -61,15 +139,51 @@ To play, run `cd research/keel-k7/build/web && python3 -m http.server`, then ope
 
 | Check | Result on this source |
 |---|---|
-| Scene packs from the native and C compiler back ends | 14 of 14 byte-identical |
-| Game trace in the native, C and WebAssembly builds | 300 checkpoints over 30,000 ticks identical |
+| Scene packs from the native and C compiler back ends | 88 of 88 byte-identical |
+| Game and voyage traces in the native, C and WebAssembly builds | 717 checkpoints identical |
+| Physics against closed-form answers (`tests/test_physics.py`) | Rope sag within 4%, line sag within 1%, drift within 5%, turning within 10%; native and C builds identical |
+| People (`tests/test_people.py`) | 64 made from numbers, all different, 1.51 to 1.94 m; arm bones keep their length within 4 mm in twelve tasks; planted feet slip 3 mm at most; two calls of `random_person()` make two people |
+| Bodies (`tests/test_anatomy.py`) | Three hundred measured as a survey measures, heads included: every mean from 4.5% under to 5.5% over ANSUR II's (and NIOSH's for the neck) |
+| Joints (`tests/test_reach.py`) | However far they are asked to reach, shoulders and elbows stay inside what a healthy adult's can do |
+| Clothes (`tests/test_covered.py`) | No skin in front of the cloth over it, for every guest, on the dance floor |
+| Yachts (`tests/test_yachts.py`) | Nine classes within 2% of their published length and beam and 6% of their draught; the Water Police's catamaran within 1% of her length and 3% of her beam; boats of 56 odd lengths and beams all whole; one tack the mirror of the other. |
+| The shore (`tests/test_shore.py`) | No sea under ground that stands out of it; the sea beyond unchanged |
+| The river (`tests/river.c`) | *Enterprize* passes no nearer than 40 m to a training wall and 22 m to a bank, the container ship 57 m to a wall and 60 m to a ship alongside; the coast does not cross itself. Nobody under way comes within 159 m of the ferry at Nelson Pier |
+| The boats out sailing (`tests/regatta.c`) | Through the whole voyage, at least 60 m from *Enterprize*, 77 m from anyone else under way, 36 m from a beacon and 201 m from each other. |
+| Pulls (`tests/test_pulls.py`) | Each of the thirteen muscles changes over 100 square millimetres of a face, where it should; lifted or grieving, the middle of the brow moves too; brows leave the mouth alone, and the mouth the brows. |
+| Aloft (`tests/test_aloft.py`) | On the ratlines three of hands and feet are fast at every moment. Against the ropes as drawn, bent by whoever is on them, a hand that holds is within 6 mm of its shroud and a boot within 14 mm of its ratline. No leg is longer than it is, one hand at least is on something between rail and yard, and nobody is on the topsail yard while it moves |
+| Who may be made (`tests/test_grown.py`) | Nobody under eighteen from 941 ages asked for; the compiler refuses three ways round it; the figure for looking at anatomy is covered |
+| People by measurement (`tests/test_someone.py`) | Within 2 cm and 1.5 kg of what was asked for, or refused |
+| Capstan-only drawing (`tests/test_gpu.py`) | Shader text identical in the native and C builds; floats right to 1 part in 2 million; bones at rest leave a person unmoved; one frame drawn twice the same to the byte (skipped without `virgl_test_server`) |
+| Container ship's clearances (`tests/clearance.c`) | 42 m from *Enterprize*, 34 m from a beacon, 4 m from a bank (her own berth), inside the channel by 6 m at the tightest bend |
+| *Alma Doepel* at South Wharf (`tests/moored.c`) | Nothing under way comes within 140 m of her; she floats clear of the wall |
+| Work in a frame (`tests/budget.c`) | The heaviest moments of the voyage are drawn, none refused, none plainer than it should look |
 | Host tests: rights, budgets, handles, sandbox, injected device loss, repeatable pixels | All pass |
 | Pack validator fuzzing with address and undefined-behaviour sanitizers | 3,001,148 inputs, no failure |
 | Browser: ten views, benchmark, real context loss and restore | Pass, on a software renderer |
 
 ## Speed
 
-Measured at 1200 × 800 with Mesa's software renderer on two CPU cores. No physical GPU has been measured yet.
+On a MacBook Pro (Apple M2) in a browser at 1920 × 1080 with 4× multisampling, the build of 23 December drew *Enterprize*, *Alma Doepel* and the West Gate Bridge in about 16.6 ms a frame (60 a second) and Hobsons Bay in 18.8 ms (53 a second, 95th percentile 33 ms). People, clothes and *Lady Cutler* have been added since and have not been measured.
+
+**On 24 December the voyage was made lighter.** At 1280 × 720, by what is asked of the graphics:
+
+| View | Triangles a frame before | After |
+|---|---|---|
+| Alongside Yanonung Quay | 12.6 million | 2.8 million |
+| From the deck, under way | 12.8 million | 5.0 million |
+| Alongside Gem Pier | 13.3 million | 3.4 million |
+
+- **Tiles:** a part is cut into compact pieces of 9,000 triangles at most, so that what is out of sight is left out (`tiles`, `lib/core/mesh`).
+- **Plainer versions:** each tile carries up to three of itself in fewer triangles (`lib/core/lighten`), each saying how far it strays from the first. The host draws the plainest that strays by less than 0.7 of a pixel from where the eye is, by less than one texel for a shadow, or by two pixels in the sea's mirror.
+- **The limit on a frame's work** now counts what will be drawn, and not every version of everything. A frame over it is drawn plainer, and refused only if its plainest is still too much. Before this, frames beside *Lady Cutler* were being refused.
+- **Shadows and sea:** most places are wholly lit or wholly dark, and now cost 5 shadow samples and not 22. Foam is worked out only where there may be some, the sky is drawn only where it shows, exposure is worked out once, and a page redraws the wide shadow map when the view has moved or on every fourth frame.
+- **Download:** the voyage is about 79 MB, from 123 MB, and about 31 MB on a telephone. `tools/shrink.py` sets the numbers out for gzip; `web/unshrink.h` puts them back, and the pack is then admitted like any other.
+- **Picture:** six views before and after differ by 0.3 to 2.2 levels in 255 on average. Most of that is which windows are lit.
+
+These are counts, not times. The page's menu has *Timings*, which shows the frames a second on whatever computer it is on. No physical GPU has been timed with this version.
+
+The rest was measured at 1200 × 800 with Mesa's software renderer on two CPU cores.
 
 | | K6 | K7 |
 |---|---|---|
@@ -79,11 +193,13 @@ Measured at 1200 × 800 with Mesa's software renderer on two CPU cores. No physi
 | Triangles in the ship's pack | 7,056 | 71,924 |
 | Whole frame, with readback | 353.9 ms | 855.9 ms |
 
+The film program times each pass with `K7_PROFILE=1`. At 1600 x 900 on the same machine a frame seen from the deck fell from 2.85 s to 1.83 s when the sea stopped being shaded where something hides it, and the shadow maps by a quarter to a third when solid surfaces were given an empty fragment shader. Views across open water gained about a tenth. The pictures match apart from scattered pixels along edges. What is left is mostly shading what can be seen, at four samples a pixel.
+
 K7 takes longer per frame here because it does much more shading. The saving is in work that no longer repeats.
 
 ## Design
 
-- **`capstan/`** builds every mesh and camera with checked integers and writes one little-endian pack format, `K7PK` version 1. `windward.cap` holds the game: wind, sail trim, steering, tacking, leeway, the course and the wildlife.
+- **`capstan/`** builds every mesh and camera with checked integers and writes one little-endian pack format, `K7PK` version 1. A mesh whose eleventh word is not nought is the one before it again, plainer, and the word says how far it strays. `windward.cap` holds the game: wind, sail trim, steering, tacking, leeway, the course and the wildlife.
 - **`host/k7_admit.c`** checks the whole pack before any graphics call: exact offsets, recomputed bounds, every index, a closed list of materials and zero padding.
 - **`host/k7_core.c`** is the renderer, shared by Linux and the browser. Handles are never reused. Budgets are charged before anything is created. Two frames can be in flight; a third gets `BUSY`.
 - **`host/k7_service.c`** is the Linux host process. Uploads must be sealed memory files, so the bytes checked are the bytes uploaded.
@@ -97,13 +213,17 @@ K7 takes longer per frame here because it does much more shading. The saving is 
 4. Budgets count logical bytes, not driver memory. There is no GPU time limit, so a hung driver blocks the host.
 5. Device loss was tested by injection on Linux and by real context loss in WebGL.
 6. Sails move by formula, not cloth simulation. Waves do not respond to the hull beyond a drawn wake.
-7. In the game only *Enterprize* can be sailed. The handling is plausible, not measured from the ship.
+7. The physics uses assumed values where none are known, among them the height of the ships' centres of gravity. It is for the demonstration, not for stability or mooring calculations.
+8. The people are convincing at deck distance, not close to: hair, eyes and smiles most of all. Plazas and suburbs are still generic, and behind the river's first rows of buildings the sheds are generic.
+9. In the game only *Enterprize* can be sailed. The handling is plausible, not measured from the ship.
 
 ## Where the scenes come from
 
-- **Ships:** published length, beam and mast height, shaped by eye from David's photographs. *Enterprize* has a tiller. Her companionway and hatches, and *Alma Doepel*'s helm and deck layout, still need checking by someone who knows the ships.
-- **Shoreline:** GSHHG full resolution, except 31 points placed by hand from Williamstown to Port Melbourne. `tools/make_coast.py` regenerates it. Rock and sand along the edge are generated.
-- **Beacons:** the 11 positions published in the K5 work. The Williamstown Channel is not included.
+- **Ships:** published length, beam and mast height, shaped by eye from David's photographs. *Enterprize*'s stern, colours and companionway also follow one of his photographs and a public video he pointed to; nothing from the video is included. "Melbourne" on her lower name board is read from a blurred photograph. *Enterprize* has a tiller. Her deck follows David's description: forward house with the galley door aft and the fo'c'sle door to port, grated centre hatch, mainmast (placed by measuring one of his photographs, to about half a metre; the hatch's length is a guess), clear deck, the after house behind it with its entrance and instruments facing the helm, a mooring post at each corner, and three pin boards a side, abreast each mast and amidships (six pins to a board is assumed). The mooring lines are black braided synthetic; all her other rope is tarred. *Alma Doepel*'s helm and deck layout still need checking by someone who knows the ships.
+- **Shoreline:** Victorian locality boundaries (Geoscape Australia, CC BY 4.0), joined and thinned to about 25 m. `tools/make_coast.py` regenerates it. Rock and sand along the edge are generated.
+- **Williamstown foreshore** (`capstan/foreshore.cap`, `capstan/waterside.cap`, `capstan/strand.cap`): Nelson Place and the places of the rotunda, visitor centre and playground are Vicmap's (CC BY 4.0, read on 25 December 2026). The turning circle at the pier with its concrete footpath and forecourt, the landings on either side of it, the white gabled building, the boatyard, yacht club, tennis courts, The Strand with its roundabout, the wharves and yards north and east of the reserve, paths and trees were read off aerial pictures by eye, and the look of the buildings by the pier from photographs; no picture was copied. The water's edge is the surveyed one; where the real shore is a wall and a paved yard it is drawn as one, and elsewhere as a bank of stone. The boats, afloat and ashore, have a pack of their own (`fleet`). Heights and backs are guesses, and no business's sign is shown. The pier's own name is on its shelter.
+- **Williamstown:** shoreline, wharves, marinas, dockyard buildings and land lots from Victoria's open data (CC BY 4.0), read on 24 December 2026; `tools/data/williamstown.json`, put in place by `tools/make_williamstown.py`. The houses and shops on the lots are invented.
+- **Beacons:** the 11 positions published in the K5 work. See the voyage section for the Williamstown and Yarra channels.
 - **City:** 24 named towers with published heights, placed to about a city block. Other buildings, houses and trees are generated.
 
 ## Next
@@ -112,3 +232,103 @@ K7 takes longer per frame here because it does much more shading. The saving is 
 2. Replace the generated shoreline and towers with open survey data.
 3. Make *Alma Doepel* sailable.
 4. Move pack validation from C to Capstan.
+
+## Hands, ropes and hair
+
+- **Hands that hold** (`lib/people/skin`, `Grasp`). A hand is told which rope, how thick, and which way it runs. The wrist turns to it, the fingers wind round it and the thumb closes over. A hand whose arm did not reach stays open.
+- **Ropes that give** (`lib/ships/touch`). A ratline hangs in an arc and is pulled into a V by a boot; it draws its shrouds in, and shivers when the boot has gone. A hand draws a shroud aside; the foot rope sags where somebody stands. The shader bends what is drawn by the same rule, so hands and feet stay on it. How far each gives is worked out from loads and tensions that are judged, not measured aboard. No rope is simulated from moment to moment.
+- **Hair from Keel's hair library** (`capstan/groomed.cap`, `tools/groomed.sh`). With `research/keel-hair` (#1279) and `research/keel-cloth` (#1225) in the tree, six of the crew have their hair grown there, as elastic rods in its named cuts, and drawn here as fine ribbons. Without them, and in the tests, `people/hair` is used. The tool makes a copy of two of their files that fits today's `lib/people`; the crew's packs have a small program of their own (`capstan/crew_pack.cap`), since the harbour and both libraries no longer fit in one.
+- **A bra under everything.** Every woman's clothes are cut over one, or a bikini (David; #1225 has the rule for its own garments). `breast` in `lib/people/anatomy` holds the bust at one height whatever the size or age, and `hung`, which shirts are draped on, goes straight across from one side to the other and falls from there. The back, upper chest and hip are #1225's.
+
+## Skin and brows
+
+How red, brown or pale each part of a face is follows from how much blood and melanin lie there. `flesh()` in `shaders/mesh.frag` works out what light
+comes back from both, with published figures (Jacques 2013 for scattering, Prahl's table for haemoglobin, Jensen and others 2001 for what comes out).
+A person's own melanin is found from the colour of their skin, so one rule serves every skin: lips are thin skin over a great deal of blood, the nose,
+cheeks, lids and knuckles have a little more than the rest, and the brow has less. #1225 does the same for its renderer in Capstan. How much blood lies
+where is judged by eye, and nothing here is medical.
+
+Lifting the brows used to move their ends and leave the skin between them still, as #1223 found of its own heads. Frontalis is one sheet, so the lift now
+carries the whole of the lower forehead. Grief raises the inner ends of the brows and lets the outer ends droop. The hollow under the cheekbone and the
+groove above the lip are shallower, nostrils are dark inside, and the red of the lips reaches the corners of the mouth.
+
+## Where the sea ends
+
+The host lets no sea be drawn where ground stands out of the water. Whatever is made of `GROUND` or `GRASS` is drawn once from straight above into a map of
+heights, 6 km square about the eye and 3 m to the texel; the sea's shader leaves out every point where that map has land 0.45 m or more above the water, on all
+four sides of it. It is drawn again only when the eye has gone some way or the packs have changed. `shore_sheet` (`capstan/bay.cap`) lays earth under
+everything ashore by the coast's own line, so that a gap between a wharf and the land shows earth and not water. The last few metres, down the beach or the
+rocks, are still decided by which of the two is in front. `tests/test_shore.py` checks it.
+
+## The river's shore
+
+`tools/data/river.json` holds the shore from the far end of The Strand to Bolte Bridge and back down the east side to Port Melbourne, piece by piece, each with what it is made of: rock bank, sand or wharf. `tools/make_williamstown.py` puts it into `capstan/coast.cap` and `capstan/river_data.cap`, and `capstan/riverside.cap` builds from that. The same file lists the sheds, tanks, stacks, yards of vehicles, cranes, marinas, trees and ships alongside: where each is, which way it lies and how big it is.
+
+- **Where it comes from:** read by eye off aerial pictures on 25 December 2026, with none copied or kept. The way of reading was first checked against the surveyed shore of Victoria Harbour, and agrees with it to about 5 m. It is not survey data and not for navigation.
+- **What is new with it:** Greenwich Bay, Sandy Point and the spit at the Warmies; the two training walls that run out from them; Stony Creek backwash; the Maribyrnong as far as the bridges; Swanson, Appleton, Victoria and Webb Docks in their real shapes; Moonee Ponds Creek; the beaches between the groynes at Port Melbourne, and the piles of Princes Pier.
+- **Along the banks** (`capstan/riverbank.cap`): jetties, mooring platforms and pipelines, scrub, tugs and workboats, the power line over the river, streets with their traffic, and works of three kinds, brick, flat-roofed and gabled. Newport's hooked breakwater is in the shore.
+- **What is not known:** heights, colours and what stands inside a fence are by eye. Every vessel, vehicle and container is invented, and no sign or name of a business is shown. Behind the first rows the sheds are generic.
+- **The way down the river:** *Enterprize* and four beacons whose places along the channel were already by eye have moved up to 125 m near the entrance, since the end of the training wall lies where she used to go. Beacons with published positions have not moved.
+- **Library:** `lib/buildings/dockside.cap` has stacks of containers that draw only the faces that show, ship-to-shore cranes, storage tanks and rows of new vehicles, jetties, pipelines, loading gear and works; `lib/ships/berthed.cap` a car carrier, a bulk carrier, a container ship, a barge and a harbour tug. The renderer in Capstan alone leaves the cargo berths and jetties out.
+
+## Road vehicles
+
+The places of the voyage only note where a vehicle stands, which way it points, what kind it is and its colour (`lib/land/vehicles.cap`). One pack, `street`, then draws them all: each kind is made once and set down wherever a note asks for it.
+
+- **By itself this folder** draws a plain car, van, lorry and bus (`lib/land/plain_vehicles.cap`).
+- **With `research/keel-twin`** (#1344) in the tree, `tools/driven.sh` builds `street` again from that library's own code (`capstan/twin_vehicles.cap`): sixteen of its eighteen kinds can be asked for, and those used are hatches, sedans, SUVs, utes, people movers, vans, light trucks, tippers and semi-trailers, about as many of each car as are registered. It is written for a camera a few steps away, at up to 325,000 triangles, so the tool copies its files with coarser nets, shuts the doors and leaves out the cabin. Four levels: about 12,000 triangles round the circle at Gem Pier, 2,800 in Syme Street, 1,000 in the other streets, fewer along the river and on Bolte Bridge.
+- **Not in it:** the rows of new cars at Webb Dock and the traffic on the West Gate Bridge, which are still plain blocks. Nothing on the roads moves.
+
+## Spirit of Tasmania I
+
+`capstan/spirit.cap` draws the ferry laid up at Nelson Pier, Williamstown, where she went in October 2026 (Daily Cargo News, 23 October 2026) and was still reported on 19 December, heading 039 degrees. This is a demonstration of Capstan, not affiliated with her owners.
+
+- **Published:** 194.33 m long, 25.0 m broad.
+- **By eye, off photographs of her side against that length, to about half a metre:** every deck, band, window and boat, the bridge, funnel and mast. The photographs were looked at and not copied. Which side of the pier she lies on follows the News, which has her taking the berth of *Spirit of Tasmania IV* on its northern side. How far along the pier she is, her lines and the gangway are made up.
+- **Left off:** the emblem on her funnel. Her name is in the library's plain letters, not her owners' lettering.
+- **With her:** Nelson Pier's crane rails and two white cranes, the dolphin off its end, and the next pier towards the breakwater. Two old wharves that no longer stand have been taken out.
+
+## Yachts
+
+`lib/ships/yacht.cap` draws a sailing yacht from one line:
+
+```c
+keelboat(ADAMS_10).painted(0x1C2B45).draw(s, place, heading);     // at her berth, sails stowed
+keelboat(SYDNEY_38).sailing(1, 12).heeled(18).draw(s, place, heading);
+yacht_new(9000, 3000).draw(s, place, heading);                     // your own: length and beam in mm, the rest in proportion
+```
+
+What can be said of a boat reads as words that follow one another: `painted`, `striped`, `covered_in`, `sailing`, `flying`, `on_the_hard`; and, for
+someone designing one, `lines`, `ends`, `shape`, `cabin`, `cockpit`, `sails`, `keeled`, `fitted`. `club_boat(n)` gives one of a club's fleet, the same
+for the same number. `draw_berthed` and `draw_far` draw the same boat with about 60% and 20% of the triangles.
+
+| Kind | Length, beam, draught (m) | From |
+|---|---|---|
+| 2.4mR, one person, sailed on equal terms by people with and without disabilities | 4.16, 0.81, 1.0 | class association |
+| Flying Fifteen | 6.10, 1.54, 0.76 | not looked up again |
+| Etchells | 9.30, 2.13, 1.37 | keelindex.com |
+| Bluebird 22 | 6.71, 2.23, 1.17 | sailwiki.org |
+| YW Diamond, hard chined, built of plywood | 9.18, 2.03, 1.30 | Wikipedia |
+| Adams 10 | 10.06, 2.64, 1.8 | listings and class pages |
+| Sydney 38 | 11.74, 3.75, 2.65 | Wikipedia; its sail plan too |
+| 34 ft cruiser | 10.40, 3.45, 1.85 | no one design |
+| 12 Metre of 1983, with a winged keel | 19.21, 3.64, 2.72 | *Australia II*'s figures, Wikipedia |
+| America's Cup foiler, to the AC75 rule | 20.7, 5.0, up to 5.0; mast 26.5 | class rule, by way of Sail-World and Wikipedia |
+
+The rest are general types and nobody's designs: S80, couta boat, long-keeled cruiser, double-ender, ketch, pilothouse sloop, cruising catamaran, flybridge
+cruiser, sports cruiser, half-cabin boat and trawler. `club_boat(n)` mixes them all; `yard_boat(n)` gives a boat for the hard, with her keel showing. Cruising boats
+collect biminis, solar arches, tenders, ensigns and wind generators (`carrying`).
+
+`lib/ships/patrol.cap` is the Water Police's catamaran *VP01*: 16.7 × 6.0 × 0.82 m, bare aluminium, by the figures of Q-West of Whanganui, New Zealand, who built her,
+and by eye from their photographs. The force's badge is left off. She is berthed at the end of a yacht club arm; which berth is really hers is not known here.
+
+Between those figures the shapes are by eye. They are not the builders' lines, and carry no makers', teams' or sponsors' marks. A foiler has a mainsail
+of two skins, a wing mast, and two arms, the one to leeward down.
+
+Boats stand ashore on cradles in the boatyard and round the yacht club's lawn, one of them in the slings of a travelling hoist. The Royal Yacht Club of Victoria's arms, the marinas round it, its hardstand, the moorings and Docklands are berthed with these; which boat lies where is
+invented. The yearbooks name the Adams 10 and the Sydney 38 among the boats raced there, and the club's by-laws the 2.4mR and the Flying Fifteen. The Cup
+boat and a 2.4mR are out sailing in Hobsons Bay (`capstan/regatta.cap`). The Cup boat does 25 knots, gentle for her; no regard is had to speed limits in
+the bay. Neither throws spray or leaves a wake yet.
+
+Flags ashore and on ships at their berths all fly from the voyage's northerly. *Castlemaine* wears the Red Ensign aft, the Australian flag forward, and
+from her yard the signal U W: I wish you a pleasant voyage. Which flags she really wears was not looked up.

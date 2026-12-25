@@ -1,0 +1,21 @@
+// The first triangle drawn by a graphics driver at Capstan's word. Writes triangle.png beside it.
+int main(){
+    if(let to=host_display()){if(let dir=host_start_directory("write,create")){
+        int w=640;int h=400;Gpu g=gpu_open(to,"keel",64000000);
+        int pic=picture(g,RGBA8,w,h);int vb=buffer(g,96);
+        List<int> v=new List<int>();
+        v.push(real(-700));v.push(real(-700));v.push(0);v.push(real(1000)); v.push(real(850));v.push(real(300));v.push(real(100));v.push(real(1000));
+        v.push(real(700));v.push(real(-700));v.push(0);v.push(real(1000)); v.push(real(950));v.push(real(900));v.push(real(800));v.push(real(1000));
+        v.push(0);v.push(real(800));v.push(0);v.push(real(1000)); v.push(real(50));v.push(real(150));v.push(real(300));v.push(real(1000));
+        upload(g,vb,v);target(g,pic,RGBA8,w,h);plain_states(g);clear(g,20,60,90);
+        int vs=shader(g,VERTEX,"VERT\nDCL IN[0]\nDCL IN[1]\nDCL OUT[0], POSITION\nDCL OUT[1], COLOR\n  0: MOV OUT[1], IN[1]\n  1: MOV OUT[0], IN[0]\n  2: END\n");
+        int fs=shader(g,FRAGMENT,"FRAG\nPROPERTY FS_COLOR0_WRITES_ALL_CBUFS 1\nDCL IN[0], COLOR, LINEAR\nDCL OUT[0], COLOR\n  0: MOV OUT[0], IN[0]\n  1: END\n");
+        use_shader(g,VERTEX,vs);use_shader(g,FRAGMENT,fs);layout(g,vb,2);draw(g,3);
+        List<Tainted> px=read_back(g,pic,w,h);if(g.status!=0){return 3;}
+        // The driver's bytes are untrusted, so they become numbers in a pixmap, never text.
+        Pixmap pm=new_pixmap(w,h);int x=0;int y=0;int c=0;int v4=0;
+        for(int k=0;k<px.len();k+=1){Tainted s=px[k];for(int i=0;i<s.len();i+=1){int b=s.at(i)&255;v4=(v4<<8)|b;c+=1;if(c==4){pm.px[y*w+x]=(255<<24)|(v4>>8);c=0;v4=0;x+=1;if(x==w){x=0;y+=1;}}}}
+        if(png_write(dir,"triangle.png",pm)){return 0;}return 4;
+    }return 2;}
+    return 1;
+}
