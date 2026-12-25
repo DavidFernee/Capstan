@@ -1,6 +1,6 @@
 # Camels
 
-**Status:** experimental prototype, on #1340. No riders or saddles. Not veterinary, and no vet has seen it.
+**Status:** experimental prototype, on #1349. Saddled, but without riders. Not veterinary, and no vet has seen it.
 
 ![A string of five at the walk](images/camel-march.jpg)
 
@@ -29,11 +29,40 @@ match(camel(CamelKind.Bikaner, years(9), millimetres(1830))) {
 | `camel/hide` | Muscle, humps, pads and skin; the coat, and the long hair |
 | `camel/thirst` | Water, heat, the fat in the hump, and how each shows |
 | `camel/measure` | A tape put round a camel as it is drawn |
+| `camel/saddle` | The Imperial Camel Corps' saddle, five days' load and bridle, fitted to a dromedary |
 | `camel/string` | Camels in company, roped head to tail or lying in camp; and what each does with its head |
 
 From the horses it takes the flesh, the hair, the ground and the light (`animal/flesh`, `animal/hair`, `render/land`) as they stand. Nothing in them is changed.
 
-**For riders:** `Stance.saddle` and `Stance.rope` give the seat and the place of the head rope in any pose, `CamelString.seats` and `ropes` for a whole string.
+**For riders:** `CamelTack.seat` and `feet` give where a trooper sits and where his ankles cross on the apron, in any pose, lying down included. `CamelString.seats` has the seats of a whole string. Without a saddle, `Stance.saddle` and `Stance.rope` give the seat and the head rope.
+
+## Saddle and load
+
+![The Camel Corps on the march](images/camel-corps.jpg)
+
+```
+match(camel_saddled(portrait, camel, stance, full_load(), roots)) {     // or bare_tree()
+    case Fitted(k)  { P3 seat = k.seat; }
+    case NoFit(why) { println(why); }        // a Bactrian, or a camel under four years
+}
+```
+
+The camel is measured first, and the tree is cut to it: as wide as its back, and high enough to stand clear of the hump. It is stiff, and moves with the trunk as one piece.
+
+![Tree, seat, blankets, millet, saddlebag and apron](images/camel-saddle.jpg)
+
+| Part | From |
+|---|---|
+| Wooden tree of two A frames with metal plates; side panels on padded canvas; curved wooden seat, open down the middle; padded seat in brown leather; two canvas saddlebags; canvas water bag; leather apron; yellow webbing girth and breast band | Australian War Memorial C2136397, supplied by the Army in Egypt in 1936 to stand for the Corps |
+| A peg before and behind, with a bag of millet hung level on one side and water on the other; four folded blankets for a seat; the rider's feet on the apron | Trooper John Robertson, 16th (New Zealand) Company, on nzhistory.govt.nz |
+| Water tank of nine gallons, riveted, with a brass cap | Australian War Memorial C116032. The 1936 saddle's holds eighteen; the smaller is drawn |
+| Bridle: felt-lined nosepiece, brass rings and buckle, brass chain, plaited rein | Australian War Memorial C278520 |
+
+![In camp](images/camel-corps-camp.jpg)
+
+**By eye:** every size but what the tank holds, all colours, where each bag hangs along the side, and the age of four years. The rider's rubber ground-sheet is left out. So is a rifle, because no account of where it hung was found.
+
+`programs/camel_corps.cap` draws one; `camel_march` with REST 2 or 3 draws five, marching or in camp.
 
 ## Humps
 
@@ -126,7 +155,7 @@ Slit nostrils that can shut, a split and hanging upper lip, a shelf over the eye
 - They have not been set beside photographs. None could be looked at here.
 - Speed is steady and the way straight and level: they do not start, stop, turn, take fright or graze. The horses do, and those parts have not been carried over.
 - The horses' sinews, veins and moving muscles have not been carried over. Nor has motion blur.
-- No saddles, loads, riders or halters. The rope of a string ends at the chin.
+- No riders. Nothing on the saddle swings, and it does not sink under a load. The brass lever arms of the bridle are drawn as rings only. No saddler or historian has looked at it.
 - The coats' names and colours are by eye. An old camel looks like one in its prime.
 - A Bactrian and four dromedaries walk in one string only to show them together.
 - About 20 seconds a portrait on one core. Native x86-64 only: the C back end and the repository's full suite were not run.
@@ -134,7 +163,9 @@ Slit nostrils that can shut, a split and hanging upper lip, a shelf over the eye
 
 ## Checks
 
-`programs/camel_checks.cap`: 81 pass, and is part of `check.sh`. `programs/camel_report.cap` prints the table of measurements, and `programs/camel_joints.cap` where the joints go.
+`programs/camel_checks.cap`: 125 pass, and is part of `check.sh`. `programs/camel_report.cap` prints the table of measurements, and `programs/camel_joints.cap` where the joints go.
+
+Of these, 44 are of the saddle: on three kinds of dromedary with the hump nearly spent and nearly full, and couched, half way down, at a pace and at a gallop. None of about 28,000 corners of saddle and load is more than 3 mm inside the camel; of the bridle and rein, at most 19 in 4,018, at a pace. The tree stands 26 mm or more clear of the hump, nothing hangs into the ground, and through a gallop the seat shifts 1 mm on the back.
 
 ## Sources
 
@@ -148,4 +179,4 @@ Read on 25 December 2026, most as extracts or page summaries and not in full.
 - Gait: Dagg, *J. Zool.* 174 (1974), abstract; Pfau and others, *J. Zool.* 283 (2011) 193. Galloping horses: Witte and others, *J. Exp. Biol.* 209 (2006) 4389. The rule for the length of a stride (Alexander and Jayes, 1983) is given from memory.
 - Heat and water: *Physiol. Rep.* 2 (2014) e12151.
 - The weigh-tape rule: Yagil (1994), as given in the Ladakh paper.
-- The Imperial Camel Corps: nzhistory.govt.nz and awm.gov.au.
+- The Imperial Camel Corps: nzhistory.govt.nz (*Camel, full marching order*; *Camels and cameliers*) and awm.gov.au (C2136397, C278520, C116032), as page summaries. No picture of a real saddle could be looked at here.
