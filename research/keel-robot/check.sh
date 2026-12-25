@@ -1,0 +1,19 @@
+#!/bin/sh
+# Builds Keel's robot hand with the native Capstan compiler (no C compiler, no other language), runs its checks side by side, and requires
+# the compiler to refuse each program in refused/ for the reason on its first line.
+#   research/keel-robot/check.sh          after `make native`, from anywhere; about a minute on four cores
+set -eu
+cd "$(dirname "$0")/../.."; N=research/keel-robot; mkdir -p "$N/build"
+. "$N/sources.sh"
+native() { build/capstanc-native native --strict --release --root . --rt lib/native/rt.cap "$@"; }
+native -o "$N/build/checks" $ROBOT "$N/programs/checks.cap"; chmod 700 "$N/build/checks"
+bad=0; parts="0 1 2 3 4 5 6 7"
+for i in $parts; do ( if "$N/build/checks" "$i" > "$N/build/part$i" 2>&1; then echo 0; else echo 1; fi > "$N/build/end$i" ) & done; wait
+for i in $parts; do cat "$N/build/part$i"; [ "$(cat "$N/build/end$i")" = 0 ] || { echo "FAIL: part $i"; bad=1; }; done
+for f in "$N"/refused/*.cap; do
+    want=$(sed -n '1s|^// REFUSED: ||p' "$f"); what=$(basename "$f" .cap | tr _ ' ')
+    if said=$(native -o "$N/build/refused" $ROBOT "$f" 2>&1); then echo "FAIL: accepted: $f"; bad=1
+    elif printf '%s' "$said" | grep -Eq "$want"; then echo "PASS: the compiler refuses to $what"
+    else echo "FAIL: refused for another reason: $f"; printf '%s\n' "$said" | head -3; bad=1; fi
+done
+exit $bad
