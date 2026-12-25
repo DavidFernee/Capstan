@@ -1,85 +1,39 @@
-// Keel athletes: head. A face from its bones out, in the frame of the head: millimetres from the point between the eyes and level with
-// the ears, x to the side, y up, z to the front.
+// Keel athletes: head. Whose face it is, and where it sits on the body. The sculpture itself is `lib/visage`, taken from Keel's face library.
 //
-// Nobody's face. `looks(kind,number)` draws each measure by chance from an ordinary spread, so a number always gives the same invented
-// person. There is no way in for a photograph or a scan.
+// Nobody's face. `looks(number)` draws each measure by chance from an ordinary spread, so a number always gives the same invented person.
+// There is no way in for a photograph or a scan. In the frame of the head x is to its left, y up and z to the front, from between the pupils.
 export struct Countenance { int jaw;int chin;int brow;int cheek;int nose_wide;int nose_long;int bridge;int lips;int eyes;int gap;int ear;int long_;int round_;       // each -1000 to 1000 about the usual
     int smile;int open;int squint;int frown;int look_x;int look_y;int seed;int iris; }
 export int by_chance_(int seed,int k){return (dice(seed*17+3,k)+dice(seed*17+3,k+90)+dice(seed*17+3,k+180))*2/3-1023;}
 export Countenance looks(int seed){Countenance l=new Countenance{jaw:by_chance_(seed,1),chin:by_chance_(seed,2),brow:by_chance_(seed,3),cheek:by_chance_(seed,4),nose_wide:by_chance_(seed,5),nose_long:by_chance_(seed,6),bridge:by_chance_(seed,7),lips:by_chance_(seed,8),eyes:by_chance_(seed,9),gap:by_chance_(seed,10),ear:by_chance_(seed,11),long_:by_chance_(seed,12),round_:by_chance_(seed,13),smile:0,open:0,squint:0,frown:0,look_x:0,look_y:0,seed:seed,iris:0x5B4630};return l;}
-export struct Sculptor { Clay c;At_ f;int u;bool woman;Countenance l;Physique b;int eye_x;int eye_y;int eye_z;int eye_r;
-    // Tenths of a millimetre here, of a usual head, and carried to this one.
-    P3 p(int x,int y,int z){return self.f.put(x*self.u/10,y*self.u/10*(1000+self.l.long_*25/1000)/1000,z*self.u/10);}
-    void b_(int x1,int y1,int z1,int r1,int x2,int y2,int z2,int r2,int k){self.c.k=k*self.u/10;self.c.bar(self.p(x1,y1,z1),self.p(x2,y2,z2),r1*self.u/10,r2*self.u/10,0);}
-    void both(int x1,int y1,int z1,int r1,int x2,int y2,int z2,int r2,int k){self.b_(x1,y1,z1,r1,x2,y2,z2,r2,k);self.b_(-x1,y1,z1,r1,-x2,y2,z2,r2,k);}
-    void d_(int x,int y,int z,int r,int k){self.b_(x,y,z,r,x,y,z,r,k);}
-    void pair(int x,int y,int z,int r,int k){self.d_(x,y,z,r,k);self.d_(-x,y,z,r,k);}
-    // A place on an eyeball: degrees out from straight ahead and up, and tenths above the ball.
-    P3 on_eye(int s,int out,int up,int over){int a=out*WHOLE_TURN/360;int e=up*WHOLE_TURN/360;int r=self.eye_r+over;int ce=fine_cos(e)>>10;return self.p(s*(self.eye_x+((((r*(fine_sin(a)>>10))>>10)*ce)>>10)),self.eye_y+((r*(fine_sin(e)>>10))>>10),self.eye_z+((((r*(fine_cos(a)>>10))>>10)*ce)>>10));}
-    int lid(int i,int n,bool upper){int q=i*2000/n-1000;int line=-3+q*6/1000;int arch=1000-q*q/1000;int wide=20;if(self.woman){wide=23;}if(upper){return line+arch*(wide-self.l.squint*11/1000+self.l.eyes*3/1000)/1000+arch*(1000-q)*2/1000000;}return line-arch*(20-self.l.squint*8/1000)/1000-arch*(1000+q)*2/1000000;}
-    void lids(){
-        for(int s=-1;s<=1;s+=2){Clay c=self.c;int u=self.u;int n=12;
-            for(int row=0;row<3;row+=1){for(int i=0;i<n;i+=1){int a0=-72+i*142/n;int a1=-72+(i+1)*142/n;int up0=self.lid(i,n,true)+row*11;int up1=self.lid(i+1,n,true)+row*11;c.k=(14+row*8)*u/10;int over=9+row*2;c.bar(self.on_eye(s,a0,up0+3,over),self.on_eye(s,a1,up1+3,over),(11+row*3)*u/10,(11+row*3)*u/10,0);}}
-            for(int row=0;row<3;row+=1){for(int i=0;i<n;i+=1){int a0=-72+i*142/n;int a1=-72+(i+1)*142/n;int lo0=self.lid(i,n,false)-row*12;int lo1=self.lid(i+1,n,false)-row*12;c.k=(14+row*12)*u/10;int over=7+row*1;c.bar(self.on_eye(s,a0,lo0-3,over),self.on_eye(s,a1,lo1-3,over),(10+row*4)*u/10,(10+row*4)*u/10,0);}}
-            // the fold above the lid, and the inner corner
-            c.cut=true;c.k=14*u/10;for(int i=1;i<n-1;i+=1){int a0=-72+i*142/n;int a1=-72+(i+1)*142/n;c.bar(self.on_eye(s,a0,self.lid(i,n,true)+17,31),self.on_eye(s,a1,self.lid(i+1,n,true)+17,31),7*u/10,7*u/10,0);}c.cut=false;
-            c.k=10*u/10;c.lump(self.on_eye(s,-74,-5,0),13*u/10);}
-    }
-    // The lines that years leave: across the forehead, out from the eyes, beneath them. Each is laid on the skin as it is so far.
-    void years_(){int y=self.b.age.years();if(y<32){return;}int deep=m_clamp((y-32)*9/10+4,0,26);Clay c=self.c;c.cut=false;c.all_bars();
-        List<int> l=new List<int>();int o=self.b.age.years()*37%60-30;five_(l,-250+o,322,20,350,210+o);five_(l,-215-o,412,-30,446,275);five_(l,-120+o,520,30-o,528,190);
-        for(int s=-1;s<=1;s+=2){five_(l,s*462,14,s*505,34,s*566);five_(l,s*468,-22,s*520,-22,s*580);five_(l,s*458,-58,s*505,-82,s*556);five_(l,s*170,-150,s*300,-186,s*430);}
-        List<P3> at_=new List<P3>();for(int i=0;i<l.len();i+=5){int y0=l[i+1];int y1=l[i+3];int y2=y0;if(i>=15){y2=y1+(y1-y0);if((i/5-3)%4==3){y2=y0+10;}}for(int k=0;k<=6;k+=1){int t=k*1000/6;int a=(1000-t)*(1000-t)/1000;int b=2*t*(1000-t)/1000;int d=t*t/1000;P3 p=self.p((l[i]*a+l[i+2]*b+l[i+4]*d)/1000,(y0*a+y1*b+y2*d)/1000,1100);for(int q=0;q<22;q+=1){int h=c.look(p.x,p.y,p.z)/FINE_;p=along_by(p,self.f.z,-h*8/10);}at_.push(p);}}
-        c.cut=true;c.k=12*self.u/10;for(int i=0;i<at_.len();i+=1){if(i%7==6){continue;}int thin=deep*self.u/40;if(i/7<3){thin=thin*7/10;}c.bar(at_[i],at_[i+1],thin,thin,0);}}
-    void sculpt(){
-        Clay c=self.c;Countenance l=self.l;At_ f=self.f;int fat=m_min(self.b.fat,1600);bool w=self.woman;int m=10;int y=0;if(w){m=0;y=10;}
-        // skull
-        self.b_(0,388,-315,700,0,398,-60,700,300);self.pair(505,-60,20,165,380);self.d_(0,350,205+m,612,380);self.d_(0,250,290+m,572,380);self.pair(255,330,70,470,420);self.b_(0,150,-260,650,0,150,150,690,300);
-        // the face's own mass, narrowing to the mouth
-        int cheek=l.cheek*12/1000;int jaw=l.jaw*30/1000;self.b_(0,-40,290,520,0,-620,440,335+fat*45/1000,200);
-        // cheekbone back to the ear, and the fullness beneath it
-        self.both(318+cheek,-222,655+cheek,112,556+cheek-y,-165,300,86,260);self.both(556+cheek-y,-165,300,86,628,-115,-40,66,220);self.pair(318,-400,530,158+fat*75/1000+l.round_*18/1000+y*2,280);self.pair(340-y*2,-540,300,140+fat*70/1000+y*3,280);if(fat>500){self.pair(430,-720,360,150+(fat-500)*70/1000,220);}
-        self.pair(418,-330,340,128+fat*55/1000+y*2,280);
-        // jaw
-        int jx=432+jaw+m*2-y*6;int jr=92+m*3+fat*35/1000-y;self.both(560,-120,50,92,jx,-690,150,jr,230);self.both(jx,-690,150,jr,150,-985-l.chin*25/1000+y*3,700,108+m-y,220);c.flatten(f.x,520);self.pair(518+jaw/2,-430,170,165+m*2+fat*20/1000,160);c.round_();
-        self.b_(-60-m*2,-1000-l.chin*30/1000+y*3,785+l.chin*15/1000,115+m,60+m*2,-1000-l.chin*30/1000+y*3,785+l.chin*15/1000,115+m,140);self.b_(-90,-930,740,120,90,-930,740,120,160);self.b_(0,-860,250,260+fat*60/1000,0,-840,520,190+fat*40/1000,260);self.pair(405-y*2,-520,190,172+fat*30/1000-y,300);
-        // brow
-        int br=l.brow*8/1000+m/2-y*7/2-14;self.both(90,150,750+br,62+m/2,310,200,700+br,64+m/2,230);self.both(310,200,700+br,64+m/2,535,140,480,80,240);self.d_(0,135,775+br,90,190);
-        // hollows of the eyes, and the ball's own room
-        c.cut=true;self.pair(self.eye_x,-10,885,118,150);self.both(112,-20,890,24,175,-110,870,26,90);c.cut=false;self.pair(self.eye_x,self.eye_y+20,self.eye_z-20,150,60);
-        c.cut=true;self.pair(self.eye_x,self.eye_y,self.eye_z,self.eye_r+1,10);self.both(self.eye_x-78,-8,800,50,self.eye_x-10,-2,850,64,26);self.both(self.eye_x-10,-2,850,64,self.eye_x+92,8,768,52,26);c.cut=false;self.lids();
-        // the cheek beside the nose, so that the nose rises out of the face and does not stand on it
-        self.both(70,-40,745,70,150,-330,770,120,150);self.both(150,-330,770,120,215,-480,735,130,160);
-        // nose
-        int nl=l.nose_long*25/1000-y;int nw=l.nose_wide*16/1000+m-y/2;int nb=l.bridge*20/1000;int tip=-365-nl;int out=1038+nl/2+m-y*2;
-        self.b_(0,30,836+nb,56,0,tip+40,out,70+nw/3,60);self.both(38,0,790+nb,62,92+nw/2,tip+10,885,82,90);self.d_(0,tip,out,82+nw/3+m/2-y,70);self.pair(38,tip-5,out-15,62,40);
-        c.flatten(f.x,800);self.both(122+nw,tip-52,942,76,120+nw,tip-15,880,82,34);c.round_();self.b_(0,tip-60,out-15,36,0,tip-120,930,40,40);
-        c.cut=true;self.both(196+nw,tip-60,925,7,165+nw,tip+45,935,4,18);self.both(62+nw/2,tip-140,985,26,66+nw/2,tip-60,945,28,16);c.cut=false;
-        self.both(26,-505,935,15,42,-592,938,14,26);
-        // mouth: the teeth's curve beneath, then the lips
-        int sm=l.smile;int op=l.open;int cx=250+sm*50/1000-y;int cy=-672+sm*48/1000;int cz=838-sm*45/1000;int lp=l.lips*10/1000;if(w){lp+=3;}int lo=op*100/1000;int th=sm*22/1000;
-        self.both(0,-600,772-y*2,158,200,-600,690-y,146,190);
-        if(sm>0){self.pair(cx+50,cy+20,cz-130,40+sm*40/1000,170);}
-        int ul=-622+th;self.both(0,ul-6,930-y,55+lp-th/3,95,ul+12,922-y,56+lp-th/3,40);self.both(95,ul+12,922-y,53+lp-th/3,cx-10,cy+6,cz+8,20,34);
-        int ll=-738-lo;self.both(0,ll,914-lo/3-y*2,60+lp,100,ll+2,900-lo/3-y*2,58+lp,40);self.both(100,ll+2,900-lo/3-y*2,55+lp,cx-15,cy-8-lo/3,cz+4,20,38);
-        c.cut=true;int mid=-676+th/2;
-        if(op>60||sm>500){int gape=m_max(lo/2+sm*16/1000,12);int my=(ul-46+ll+50)/2;self.both(0,my,900,gape,110,my,880,gape,14);self.both(110,my,880,gape,cx-30,cy-lo/8,cz-10,8,14);self.both(0,my,800,gape+20,120,my,770,gape+20,14);}
-        else{self.both(0,mid-8,985,5,90,mid+3,972,5,12);self.both(90,mid+3,972,5,cx-6,cy,cz+30,4,12);}
-        self.both(0,-850-lo,985,70,110,-845-lo,960,60,90);
-        // the fold from nose to mouth, deeper with years and with a smile
-        int fold=m_clamp((self.b.age.years()-22)*16+sm*6/10+fat/6,0,1000);self.both(262+nw,-455,955-fold*24/1000,14,cx+85,-645+sm*30/1000,915-fold*22/1000,22,60);
-        if(l.frown>0){self.both(38,150,905-l.frown*12/1000,14,52,90,905-l.frown*12/1000,14,24);}
-        self.years_();c.cut=false;
-        // ears
-        int e=950+l.ear*60/1000;for(int s=-1;s<=1;s+=2){List<int> h=softened_(softened_(ear_line_()));for(int i=0;i+4<h.len();i+=4){self.b_(s*(h[i]+40),h[i+1]*e/1000,h[i+2]-60,h[i+3],s*(h[i+4]+40),h[i+5]*e/1000,h[i+6]-60,h[i+7],22);}
-            self.b_(s*815,95,-150,26,s*832,-40,-245,28,24);self.b_(s*832,-40,-245,28,s*810,-205,-215,28,24);self.b_(s*810,-205,-215,28,s*790,-262,-125,30,24);
-            c.flatten(one_long(p3(f.x.x*s+f.z.x/2,f.x.y*s+f.z.y/2,f.x.z*s+f.z.z/2)),230);self.d_(s*786,-70,-180,302,30);c.round_();self.d_(s*700,-60,-140,130,60);c.round_();self.d_(s*762,-125,-22,40,34);c.cut=true;self.b_(s*812,-120,-120,60,s*800,-70,-110,45,30);c.cut=false;}
-    }
+export const int FORE=60;                                         // how far the ear holes are behind this frame's middle, tenths of a millimetre
+// What somebody looks like, all of it by chance about the middle for a man or a woman of that age, weight and colouring.
+export Looks_ looks_of(Physique b,Countenance l){
+    int y=b.age.years();Looks_ w=plain_looks(y);if(b.woman){w=plain_woman(y);}Shaping s=w.shape;int n=l.seed;w.seed=n;
+    s.nose_wide+=l.nose_wide*26/1000;s.nose_long+=l.nose_long*22/1000;s.nose_out+=by_chance_(n,21)*24/1000;s.hump+=by_chance_(n,22)*22/1000;s.tip_up+=by_chance_(n,23)*16/1000;s.tip_full+=by_chance_(n,24)*16/1000;s.root+=l.bridge*12/1000;s.nose_lean=by_chance_(n,25)*12/1000;
+    s.jaw_wide+=l.jaw*40/1000;s.jaw_square+=by_chance_(n,26)*40/1000;s.chin_long+=l.chin*20/1000;s.chin_out+=by_chance_(n,27)*14/1000;s.chin_wide+=by_chance_(n,28)*40/1000;s.ridge+=l.brow*14/1000;s.brow_high+=by_chance_(n,29)*14/1000;s.brow_arch+=by_chance_(n,30)*12/1000;s.brow_tilt+=by_chance_(n,31)*12/1000;s.brow_thick+=by_chance_(n,32)*24/1000;
+    s.ear_size+=l.ear*8/1000;s.ear_out+=by_chance_(n,33)*18/1000;s.lobe+=by_chance_(n,34)*20/1000;s.eye_open+=l.eyes*8/1000;s.eye_tilt+=by_chance_(n,35)*10/1000;s.eye_apart+=l.gap*12/1000;s.hood+=by_chance_(n,36)*16/1000;s.eye_deep+=by_chance_(n,37)*8/1000;
+    s.bone+=l.cheek*18/1000;s.flesh+=m_clamp((b.fat-420)/9,-34,90)+l.round_*12/1000;s.face_wide+=by_chance_(n,38)*3/1000;s.face_long+=l.long_*4/1000;s.lip_up+=l.lips*24/1000;s.lip_low+=l.lips*20/1000;s.mouth_wide+=by_chance_(n,39)*14/1000;s.bow+=by_chance_(n,40)*20/1000;
+    // Somebody who plays outdoors has had sun.
+    w.life.sun=45+by_chance_(n,41)*25/1000;w.life.smiles=52+by_chance_(n,42)*30/1000;w.life.frowns=34+by_chance_(n,43)*24/1000;w.life.tired=12;w.hide.melanin=26+b.melanin*330/1000;w.hide.freckles=m_clamp(16+by_chance_(n,44)*30/1000,0,60);w.hide.ruddy=10;return w;}
+// What the muscles are doing, from the few things a pose says about a face. No face is quite even, and one that is working least of all.
+export Pulls pulls_of(Countenance l){
+    Pulls p=at_rest_();int sm=l.smile/10;int op=l.open/10;int sq=l.squint/10;int fr=l.frown/10;p.set(AU_SMILE,sm*85/100);p.set(AU_CHEEK,m_max(sm*70/100,sq*60/100));p.set(AU_LIDS,m_max(sq*80/100,sm*20/100));p.set(AU_PART,m_max(sm*40/100,m_min(op*2,55)));p.set(AU_JAW,op*70/100);p.set(AU_KNIT,m_max(fr*85/100,sq*35/100));p.set(AU_NOSE,fr*28/100);p.set(AU_STRETCH,op*fr/260);p.set(AU_LIFT,m_max(sm,fr)*14/100);
+    int off=by_chance_(l.seed,50)*8/1000;for(int i=0;i<=AU_FROWN;i+=1){p.left[i]=m_max(p.left[i]*(100+off)/100,0);}return p;}
+export struct Sculptor { Clay c;At_ f;int u;bool woman;Countenance l;Physique b;Face_ face;Complexion skin;int eye_x;int eye_y;int eye_z;int eye_r;
+    // Tenths of a millimetre of a usual head, carried to this one.
+    P3 p(int x,int y,int z){return self.f.put(x*self.u/10,y*self.u/10,z*self.u/10);}
+    P3 at_spot(Spot a){return self.p(a.z,a.y,-a.x-FORE);}
+    P3 way_(Spot a){return self.f.way(a.z,a.y,-a.x);}
+    // How far within the hair a place is, thousandths.
+    int hairline(int x,int y,int z){return m_clamp(within_hair(self.face.who.mane,self.l.seed,spot(-tenths(z+FORE),tenths(y),tenths(x)),z+FORE,y,m_abs(x))*10+500,0,1000);}
 }
-export List<int> ear_line_(){List<int> l=new List<int>();ear_pt_(l,735,-90,-40,26);ear_pt_(l,752,60,-10,30);ear_pt_(l,790,160,-90,31);ear_pt_(l,835,175,-205,31);ear_pt_(l,872,80,-310,32);ear_pt_(l,868,-80,-325,31);ear_pt_(l,832,-240,-245,32);ear_pt_(l,790,-350,-140,50);ear_pt_(l,745,-370,-70,42);return l;}
-export void ear_pt_(List<int> l,int x,int y,int z,int r){l.push(x);l.push(y);l.push(z);l.push(r);}
-export Sculptor headed(Clay c,Physique b,Rig r,Countenance l){int u=b.head*PER_MM/226;if(b.woman){u=b.head*PER_MM/222;}
-    c.stout=1000;c.start(HEAD,NECK,r.head.put(0,-60*u,-20*u),24*u,150*u);c.tag=200;Sculptor s=new Sculptor{c:c,f:r.head,u:u,woman:b.woman,l:l,b:b,eye_x:318+l.gap*14/1000,eye_y:0,eye_z:655,eye_r:135};s.sculpt();return s;}
-// A row of places with a radius each, with its corners cut twice as fine (Chaikin 1974).
-export List<int> softened_(List<int> l){List<int> o=new List<int>();for(int c=0;c<4;c+=1){o.push(l[c]);}for(int i=0;i+4<l.len();i+=4){for(int c=0;c<4;c+=1){o.push((l[i+c]*3+l[i+4+c])/4);}for(int c=0;c<4;c+=1){o.push((l[i+c]+l[i+4+c]*3)/4);}}for(int c=0;c<4;c+=1){o.push(l[l.len()-4+c]);}return o;}
-export void five_(List<int> l,int a,int b,int c,int d,int e){l.push(a);l.push(b);l.push(c);l.push(d);l.push(e);}
+export Sculptor sculptor_of(Clay c,Physique b,Rig r,Countenance l){int u=b.head*PER_MM/224;if(b.woman){u=b.head*PER_MM/214;}
+    Face_ h=new Face_{who:looks_of(b,l),p:pulls_of(l),skin:putty(PUTTY_SKIN)};return new Sculptor{c:c,f:r.head,u:u,woman:b.woman,l:l,b:b,face:h,skin:complexion_of(h),eye_x:h.eye_z(),eye_y:0,eye_z:h.eye_f()-FORE,eye_r:BALL};}
+// The head on its neck. Of the face library's own neck only the top is kept: this body has one, and it moves.
+export Sculptor headed(Clay c,Physique b,Rig r,Countenance l,Mane m){
+    Sculptor s=sculptor_of(c,b,r,l);s.face.who.mane=m;s.skin=complexion_of(s.face);int u=s.u;c.stout=1000;c.start(HEAD,NECK,r.head.put(0,-85*u,-40*u),22*u,190*u);c.tag=200;
+    Putty all_=sculpted(s.face);Putty kept_=putty(PUTTY_SKIN);List<int> a=all_.l;
+    for(int o=0;o<a.len();o+=REC){bool tube=a[o+1]==LIMB_&&a[o]==0&&a[o+8]< -tenths(1000);if(!tube&&a[o+5]< -tenths(1130)){continue;}for(int i=0;i<REC;i+=1){kept_.l.push(a[o+i]);}
+        if(tube){int e=kept_.l.len()-REC;List<int> k=kept_.l;for(int i=7;i<10;i+=1){k[e+i]=k[e+i]*3/10;}k[e+11]=k[e+11]*3/10-tenths(40);k[e+12]=k[e+7]*k[e+7]+k[e+8]*k[e+8]+k[e+9]*k[e+9];}}     // only the top of the neck, which fills in behind the jaw
+    c.hold(kept_,r.head,u,HEAD);return s;}

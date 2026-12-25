@@ -20,11 +20,12 @@ export void skin_look(Look_ k,Stock_ s,int red,int lip,int shadow,int px,int py,
     if(near&&foot<40){m+=(soft3(px,py,pz,46)-512)*16/512;}
     // Freckles and sun spots: a few on everybody, more here than there, fainter against deep skin.
     if(near){int spot=soft3(px+31000,py,pz,58)-790+(soft3(px,py+50000,pz,1500)-512)*90/512;if(spot>0){m+=m_min(spot*2,130)*(1100-m_min(s.which,1000))/1000;}}
+    if(lip<0){m+=-lip;}
     k.r=tone_at(TONE_R,m);k.g=tone_at(TONE_G,m);k.b=tone_at(TONE_B,m);blush+=(soft3(px+90000,py,pz,420)-512)*70/512;blush=m_max(blush,-60);
     times_(k,1000-blush*40/1000,1000-blush*260/1000,1000-blush*215/1000);
     if(lip>0){int w=m_min(lip,1000);times_(k,1000-w*170/1000,1000-w*480/1000,1000-w*400/1000);}
     if(shadow>0){int w=m_min(shadow,1000);tint_to(k,k.r*45/100,k.g*48/100,k.b*56/100,w);}
-    k.rough=490-lip*120/1000+(soft3(px,py,pz,300)-512)*50/512;k.shine=480;k.through=-1;if(near&&foot<30){k.bump=700;}}
+    k.rough=490-m_max(lip,0)*120/1000+(soft3(px,py,pz,300)-512)*50/512;k.shine=480;k.through=-1;if(near&&foot<30){k.bump=700;}}
 export void eye_look(Look_ k,Stock_ s,int x,int y,int z){
     k.rough=70;k.shine=560;int r=root_of(x*x+y*y);if(z<0){r=1000;}int iris=198;int pupil=80;
     if(r>iris){k.r=2550;k.g=2330;k.b=2180;int w=m_clamp((r-iris-60)*3,0,500);tint_to(k,2100,1350,1180,w);int v=soft(x*3+y,y*2,60);if(v>700){tint_to(k,2100,900,800,(v-700)*w/900);}int l=m_clamp((iris+26-r)*30,0,700);tint_to(k,700,650,650,l);}
@@ -46,6 +47,7 @@ export int k_bump_(int x,int y,int z,int matter,int g0,int g1,int g2,int axis){i
 export void seen_as(Paints p,Look_ k,Stock_ s,int g0,int g1,int g2,int ax,int ay,int az,int px,int py,int pz,int foot,bool near){
     int m=s.matter;
     if(m==OF_SKIN){skin_look(k,s,g0,g1,g2,px,py,pz,foot,near);return;}
+    if(m==OF_TOOTH){int q=s.which;k.r=((q>>16)&255)*((q>>16)&255)*4096/65025;k.g=((q>>8)&255)*((q>>8)&255)*4096/65025;k.b=(q&255)*(q&255)*4096/65025;k.rough=170;k.shine=540;return;}
     if(m==OF_EYEBALL){eye_look(k,s,g0,g1,g2);return;}
     if(m==OF_CLOTH){kit_look(p,k,p.kits[s.which],s,g0,g1,g2,foot,near);return;}
     if(m==OF_SOCK){Strip_ c=p.kits[s.which];int down=-(g1+s.seed)/PER_MM;p.rgb(k,c.a);if(c.style==1&&down>14&&down<70&&(down/14)%2==1){p.rgb(k,c.b);}if(c.style==2&&down<46){p.rgb(k,c.b);}if(near&&foot<60){int u=(g0*3/2+g2+400000)%96;if(u<34){times_(k,760,760,760);}}k.rough=850;k.shine=420;k.sheen=2200;k.bump=500;return;}

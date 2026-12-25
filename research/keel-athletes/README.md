@@ -36,7 +36,8 @@ A `Stance` is written as one would describe it: how pelvis, chest and head are t
 |---|---|
 | `lib/build`, `lib/rig`, `lib/plays` | What a body is like, where its bones lie in a pose, and the poses |
 | `lib/clay` | One continuous surface melted together from bars, with groups that melt only at the joint they share, so a hand on a hip does not weld |
-| `lib/flesh`, `lib/head` | About 200 muscles, bones and pads of fat, joints crossed where they cross them; a face of some 300 pieces varied by number |
+| `lib/flesh` | About 200 muscles, bones and pads of fat, joints crossed where they cross them; fingers that close until they touch what is held |
+| `lib/putty`, `lib/visage`, `lib/head` | The face: skull, flesh, lids, lips, ears and folds, moved by muscles and worn by years. `head` draws its measures by number and sets it on the neck |
 | `lib/felt`, `lib/tailor`, `lib/shod` | Clothes cut round the body in a fitting room, then carried on it into the pose by extended position-based dynamics; shoes and socks |
 | `lib/tresses`, `lib/person_parts` | Hair by the strand, brows, lashes, beards; the colouring of skin and eyes |
 | `lib/camera`, `lib/paints`, `lib/oval` | Paths of light from a sun and sky, light spreading under skin, hair lit along its length, a lawn of real blades, balls and a bench |
@@ -60,12 +61,13 @@ A `Stance` is written as one would describe it: how pelvis, chest and head are t
 | Shorts and a singlet carried into a drop punt | No point more than 2 mm inside the body; under 2 percent of threads stretched by more than a quarter |
 | Programs the compiler must refuse | 2 of 2 |
 
-47 measurements in all. The limits were chosen here, not taken from a standard. The first limit tried for cloth, 5 percent of threads stretched by more than an eighth, was not met: 6 to 10 percent were. It was replaced by the one above and the waistband's elastic was left out of the count. The pictures were drawn just before the clothes were given longer to settle.
+47 measurements in all. The limits were chosen here, not taken from a standard. The first limit tried for cloth, 5 percent of threads stretched by more than an eighth, was not met: 6 to 10 percent were. It was replaced by the one above and the waistband's elastic was left out of the count.
 
 ## Known limits
 
-- **Not yet indistinguishable from photographs.** At the size of a whole figure they can pass at a glance. Close to, faces give it away first: the lips and the skin round the mouth, eyelids, ears, and expressions that do not match the effort. Then hands, which hold a ball without pressing on it.
-- **Slow.** On one processor core, through the C back end, a person takes one and a half to three minutes to make and about five to photograph at 880 by 1100 with 48 samples. The native compiler's code is slower. Not for live display.
+- **Not yet indistinguishable from photographs.** At the size of a whole figure they can pass at a glance. Close to, hair gives it away first: tied-back hair looks moulded, and loose hair is too thick. Then skin that is too even, with little shine, and cloth without seams.
+- **The face is a copy.** `lib/putty` and `lib/visage` were taken from Keel's face library (#1289) and renamed. That library is built on the medical one, which is never built together with the game's files used here. An advance in either has to be carried across by hand.
+- **Slow.** On one processor core, through the C back end, with two running at once, a person takes two to three minutes to make, more than before the new face, and three to eight to photograph at 720 by 900 with 32 samples. The native compiler's code is slower. Not for live display.
 - **Stills.** The clothes are moved into the pose, but there are no films yet, and nothing here is animated from one moment to the next.
 - **Shapes and colours are judged by eye**, against ordinary anatomy and no survey. Weight and height are the only things about a body that are measured. The muscles are placed for their effect on the skin and no anatomist has checked them.
 - Poses are written by hand from general knowledge of each game. No coach or player has looked at them.
@@ -75,6 +77,7 @@ A `Stance` is written as one would describe it: how pelvis, chest and head are t
 
 ## Sources
 
+- Faces: Keel's face library, #1289, and the sources it names, among them P. Ekman and W. Friesen, *Facial Action Coding System* (1978).
 - S. F. F. Gibson, *Constrained elastic surface nets* (1998). M. Macklin, M. Müller and N. Chentanez, *XPBD* (2016). G. M. Chaikin, *An algorithm for high speed curve generation* (1974).
 - J. T. Kajiya and T. L. Kay, *Rendering fur with three dimensional textures* (1989). S. R. Marschner and others, *Light scattering from human hair fibers* (2003). H. W. Jensen and others, *A practical model for subsurface light transport* (2001).
 - Lengths of limbs as shares of height follow R. Drillis and R. Contini, *Body segment parameters* (1966), rounded.
