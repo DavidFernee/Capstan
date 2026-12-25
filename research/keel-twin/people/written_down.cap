@@ -1,0 +1,38 @@
+// Somebody made once and written down, so that a program too full for the people of Keel's athletes can still have one of them in it.
+//   written_down NUMBER FINE        writes person.csv: head and neck, and both hands, of anyone(NUMBER).   FINE: 1000 as fine as can be, 3000 three times coarser
+//
+// Built from research/keel-athletes, whose names clash with this library's: the two meet in the file alone (lib/land/somebody reads it).
+// How many corners and triangles, then the corners, nine numbers each, then the triangles. A corner is its place (1/32 mm), its normal (1/16384), its colour, what it is made of, and which piece it is part of:
+//   0 the head and neck, from between the eyes: x to their left, y up, z forward;
+//   1, 2 the left hand and the right, from the wrist: x along the hand, y towards the first finger, z the way the palm looks.
+int count_(Tainted a,int most){for(int i=0;i<=most;i+=1){if(a==$"{i}"){return i;}}return -1;}
+// Whole numbers only, joined two by two, which is far quicker than one long line made longer.
+struct Table { List<CsvText> l;CsvText now_;int n;int corners;List<int> tri; void add(CsvText t){self.now_+=t;self.n+=1;if(self.n==64){self.l.push(self.now_);self.now_="";self.n=0;}}
+    CsvText all(){List<CsvText> a=self.l;a.push(self.now_);while(a.len()>1){List<CsvText> b=new List<CsvText>();for(int i=0;i<a.len();i+=2){if(i+1<a.len()){b.push(a[i]+a[i+1]);}else{b.push(a[i]);}}a=b;}return a[0];} }
+Table table_(){return new Table{l:new List<CsvText>(),now_:"",n:0,corners:0,tri:new List<int>()};}
+struct Grasp { P3 o;P3 x;P3 y;P3 z; }
+// Which way a hand lies, from its bones and nothing else: from the wrist to the middle knuckle, and across to the first finger's. The fingers close towards the palm.
+Grasp grasp(Rig r,int i){P3 o=r.hand[i].o;P3 first=r.rods[(i*15+0)*2];P3 mid=r.rods[(i*15+3)*2];P3 last=r.rods[(i*15+9)*2];P3 tip=r.rods[(i*15+5)*2+1];P3 x=one_long(less(mid,o));P3 a=less(first,last);int d=dot_(a,x);P3 y=one_long(p3(a.x-((x.x*d)>>20),a.y-((x.y*d)>>20),a.z-((x.z*d)>>20)));P3 z=one_long(across_both(x,y));if(dot_(less(tip,mid),z)<0){z=less_(z);}return new Grasp{o:o,x:x,y:y,z:z};}
+int bright(int v){return m_clamp(whole_root_(m_max(v,0)*16),0,255);}
+int main(){
+    List<Tainted> l=args(3,8,40);if(l.len()!=2){return 2;}int who=count_(l[0],5000);int fine=count_(l[1],6000);if(who<0||fine<1000){return 2;}
+    if(let here=host_start_directory("write,create")){
+        Paints p=paints();Athlete a=anyone(who,p);a.coarse=fine;a.pose=rest_pose();a.minded=none;Camera_ c=camera_at(p3(0,0,100000),p3(0,0,0),100,20,p);a.enter(c);Rig r=a.rig;lay_fingers(a.b,r);
+        Table w=table_();int per=PER_MM*(a.b.tall*1000/1750)/1000;List<Grasp> g=new List<Grasp>();g.push(grasp(r,0));g.push(grasp(r,1));int fore=a.face.eye_z+a.face.eye_r;int kinds=0;
+        for(int i=0;i<c.l.len();i+=1){Carved f=c.l[i].f;if(f.parts.len()==0){continue;}int m=f.parts[0].matter;if(m!=OF_SKIN&&m!=OF_EYEBALL&&m!=OF_TOOTH&&m!=OF_HAIR){continue;}if(m==OF_HAIR&&f.of_.len()>60000){println($"hair of {f.of_.len()} triangles left out");continue;}
+            int n=f.pos.len()/3;List<int> piece=new List<int>(n,-1);List<int> to=new List<int>(n,-1);
+            for(int k=0;k<n;k+=1){P3 q=p3(f.pos[k*3],f.pos[k*3+1],f.pos[k*3+2]);P3 h=r.head.back(q);if(m!=OF_SKIN){if(far_apart(q,r.head.o)<320*per){piece[k]=0;}continue;}
+                if(h.y>-255*per&&h.y<330*per&&m_abs(h.x)<150*per&&m_abs(h.z)<260*per&&r.chest.back(q).y>r.chest.back(r.neck.o).y-75*per){piece[k]=0;}
+                for(int s=0;s<2;s+=1){P3 e=r.hand[s].back(q);if(far_apart(q,g[s].o)<250*per&&e.y<62*per){piece[k]=1+s;}}}
+            int took=0;for(int t=0;t<f.of_.len();t+=1){int k0=f.tri[t*3];int k1=f.tri[t*3+1];int k2=f.tri[t*3+2];if(piece[k0]<0||piece[k1]!=piece[k0]||piece[k2]!=piece[k0]){continue;}took+=1;
+                for(int e=0;e<3;e+=1){int k=f.tri[t*3+e];if(to[k]<0){to[k]=w.corners;w.corners+=1;P3 q=p3(f.pos[k*3],f.pos[k*3+1],f.pos[k*3+2]);P3 u=p3(f.nor[k*3],f.nor[k*3+1],f.nor[k*3+2]);P3 v=p3(0,0,0);P3 d=p3(0,0,0);
+                        if(piece[k]==0){At_ h=r.head;v=h.back(q);d=p3(dot_(u,h.x),dot_(u,h.y),dot_(u,h.z));v=p3(v.x,v.y,v.z-fore);}else{Grasp s=g[piece[k]-1];P3 y=less(q,s.o);v=p3(dot_(y,s.x),dot_(y,s.y),dot_(y,s.z));d=p3(dot_(u,s.x),dot_(u,s.y),dot_(u,s.z));}
+                        Look_ see=new Look_{r:0,g:0,b:0,rough:0,shine:0,sheen:0,bump:0,through:0};seen_as(p,see,f.parts[f.of_[t]],f.grain[k*3],f.grain[k*3+1],f.grain[k*3+2],0,0,0,q.x,q.y,q.z,60,true);
+                        w.add($"{v.x},{v.y},{v.z},{d.x>>6},{d.y>>6},{d.z>>6},{(bright(see.r)<<16)|(bright(see.g)<<8)|bright(see.b)},{m},{piece[k]}\n");}
+                    w.tri.push(to[k]);}}
+            if(took>0){kinds+=1;println($"piece {kinds}: matter {m}, {took} of {f.of_.len()} triangles");}}
+        Table t=table_();t.add($"{w.corners},{w.tri.len()/3}\n");t.add(w.all());for(int i=0;i<w.tri.len();i+=3){t.add($"{w.tri[i]},{w.tri[i+1]},{w.tri[i+2]}\n");}
+        println($"{w.corners} corners, {w.tri.len()/3} triangles; {a.b.tall} mm tall, woman {a.b.woman}");
+        if(dir_write_csv(here,"person.csv",t.all())!=0){return 4;}}
+    return 0;
+}

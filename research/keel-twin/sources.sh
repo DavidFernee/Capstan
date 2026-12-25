@@ -21,7 +21,7 @@ VEHICLES="$DRAWING $N/lib/land/ride.cap $N/lib/land/running.cap $N/lib/land/plat
 O=research/keel-cloth/lib
 UNIFORMS="$O/fabric.cap $O/weather.cap $O/shape.cap $O/cloth.cap $O/wearer.cap $O/outfit.cap $O/photo.cap $O/uniform.cap $O/uniform_1917.cap $O/complexion.cap $O/draw.cap"
 CREWS="$AIRCRAFT $N/lib/land/dust.cap $N/lib/land/ride.cap $N/lib/land/running.cap $N/lib/land/plates.cap $N/army/vehicles.cap $N/lib/land/boarding.cap $N/lib/land/touching.cap $N/lib/land/able.cap $N/army/boarding.cap $N/airforce/boarding.cap"
-DRESSED="$CREWS $UNIFORMS $N/lib/land/dressed.cap $N/army/dress.cap"
+DRESSED="$CREWS $UNIFORMS $N/lib/land/somebody.cap $N/lib/land/dressed.cap $N/army/dress.cap"
 # The compiler takes 250,000 parts to a program, so what somebody getting in never needs is left out: the ships, the F-35A and take-offs, and photographs of cloth. The uniforms of 1914 to 1918 are swapped for an empty list.
 for f in navy/ships airforce/lightning airforce/built lib/air/takeoff lib/photo lib/render/indoors lib/render/estate; do DRESSED=$(printf '%s' "$DRESSED" | sed "s| [^ ]*/$f\.cap||g"); done
 DRESSED=$(printf '%s' "$DRESSED" | sed "s|[^ ]*/uniform_1917\.cap|$N/army/no_campaign.cap|")
@@ -47,5 +47,5 @@ PARTS_="$HOUSE_DRAWING_ $N/lib/science/sun.cap $N/lib/buildings/builder.cap $N/l
 TOWN="$PARTS_ $STUFFS_ $FURNITURE_ $N/history/furnished.cap $N/history/beersheba.cap"
 VICTORIA="$PARTS_ $STUFFS_ $N/lib/buildings/strength.cap $N/victoria/exhibition.cap $N/victoria/shot_tower.cap $N/victoria/lighthouse.cap $N/victoria/cottage.cap $N/victoria/scots.cap $N/victoria/terrace.cap $N/victoria/bank.cap $N/victoria/station.cap $N/victoria/stick_shed.cap $N/victoria/mill.cap $N/lib/buildings/civic.cap $N/lib/buildings/church.cap $N/victoria/churches.cap $N/lib/buildings/row_house.cap $N/victoria/terraces.cap $N/lib/buildings/passage_house.cap $N/lib/buildings/schoolroom.cap $N/victoria/schools.cap $N/victoria/hotels.cap $N/victoria/homesteads.cap $N/lib/buildings/shop_house.cap $N/victoria/shops.cap $N/lib/buildings/office_front.cap $N/victoria/post_offices.cap $N/victoria/banks.cap $N/victoria/beechworth.cap $N/victoria/port_town_hall.cap $N/lib/buildings/station_house.cap $N/victoria/stations.cap $N/victoria/north_melbourne.cap $N/victoria/more_churches.cap"
 # The great places on the Register, drawn by hand. A program of their own, because the others fill one already.
-GREAT="$PARTS_ $STUFFS_ $N/lib/buildings/aisled.cap $N/victoria/st_patricks.cap $N/victoria/reading_room.cap $N/victoria/shrine.cap"
+GREAT="$PARTS_ $STUFFS_ $N/lib/buildings/aisled.cap $N/victoria/st_patricks.cap $N/victoria/reading_room.cap $N/victoria/shrine.cap $N/victoria/st_pauls.cap"
 OLD="$VICTORIA $AGES_"
