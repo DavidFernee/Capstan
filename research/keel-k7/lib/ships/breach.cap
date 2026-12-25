@@ -1,0 +1,88 @@
+// Keel library: ships/breach. What round shot does to a planked side: the outer planking torn open along its grain, and what shows behind it.
+// Oak is some ten times weaker across its grain than along it. A ball makes a hole of about its own size and the planks it breaks split away on either
+// side of that, each strip as far as it happens to; so a hole is long and ragged fore and aft, and stops short at the seams above and below.
+// The ship's own planking is cut, not painted over: what is missing here is missing from her, and is what lib/physics/splinters has to throw.
+export const int PLANK_THICK=110;                // outer planking, mm
+export const int STRIP=38;                       // breadth of a strip that breaks as one, mm
+export struct Breach { P3 at_;P3 along;P3 up;P3 out_;int bore;List<int> left;List<int> right;int low;bool gone;int kick;int seed;int ms; }    // strips from low upward: how far each is gone before and abaft the middle, mm, nought if it held. gone: into a gunport, where there is no planking; kick: what the planking took of the ball, newton seconds; ms: how long ago, or -1 when all is still
+// speed: as it strikes; seed: which of all the ways it might break.
+export Breach breach(P3 at_,P3 along,P3 up,P3 out_,int bore,int speed,int kick,int seed){
+    Breach b=new Breach{at_:at_,along:along,up:up,out_:out_,bore:bore,left:new List<int>(),right:new List<int>(),low:0,gone:false,kick:kick,seed:seed,ms:-1};int r=bore*54/100;int n=(r+STRIP*2)/STRIP;b.low=-n;
+    // The slower the ball, the more the oak is pushed and split and the less it is punched: experiment and the surgeons agree.
+    int tear=bore*(520+m_clamp(560-speed,0,420)*22/10)/1000;
+    for(int i=-n;i<=n;i+=1){int y=i*STRIP;int half=0;if(m_abs(y)<r){half=m_isqrt(r*r-y*y);}
+        for(int side=0;side<2;side+=1){int d=dice(seed+side*31,i+40);int e=dice(seed+7+side*31,i+40);int far=0;if(half>0){far=half+20+tear*d/1023*e/1023*2;if(d>930){far+=tear*13/10;}}else if(d>640){far=tear*e/1023*7/10;}
+            if(side==0){b.left.push(far);}else{b.right.push(far);}}}
+    return b;
+}
+// Wood missing from the outer planking, cm3, less the ball's own path, which is crushed to dust.
+export int torn_out(Breach b){int a=0;for(int i=0;i<b.left.len();i+=1){a+=(b.left[i]+b.right[i])*STRIP*85/100;}return m_max(a-b.bore*b.bore*785/1000,0)*PLANK_THICK/1000;}
+int along_of(Breach b,P3 p){return ((p.x-b.at_.x)*b.along.x+(p.y-b.at_.y)*b.along.y+(p.z-b.at_.z)*b.along.z)/16384;}
+int up_of(Breach b,P3 p){return ((p.x-b.at_.x)*b.up.x+(p.y-b.at_.y)*b.up.y+(p.z-b.at_.z)*b.up.z)/16384;}
+int out_of(Breach b,P3 p){return ((p.x-b.at_.x)*b.out_.x+(p.y-b.at_.y)*b.out_.y+(p.z-b.at_.z)*b.out_.z)/16384;}
+P3 in_her(Breach b,int a,int u,int o){return p_add(b.at_,(b.along.x*a+b.up.x*u+b.out_.x*o)/16384,(b.along.y*a+b.up.y*u+b.out_.y*o)/16384,(b.along.z*a+b.up.z*u+b.out_.z*o)/16384);}
+// Is it missing there? Strips end in points, sharper than they are broad.
+bool missing(Breach b,int a,int u){int k=down_(u+STRIP/2,STRIP)-b.low;if(k<0||k>=b.left.len()){return false;}int off=m_abs(u-(k+b.low)*STRIP);int far=b.right[k];if(a<0){far=b.left[k];}if(far==0){return false;}return m_abs(a)<far-off*3+STRIP;}
+int down_(int v,int c){int q=v/c;if(v<0&&q*c!=v){q-=1;}return q;}
+const int REACH=1700;const int FINEST=52;const int BENT=175;          // nothing is moved further off than this; and how small the planking is cut where it is torn, and where it is only bent
+// The planking of a side, already drawn, cut by all of them. Only what lies within a hand's breadth of a hole's own surface is touched.
+export Soup breached(Soup s,List<Breach> l){
+    Soup o=soup();o.next=s.next+1;int n=s.t.len()/18;
+    for(int i=0;i<n;i+=1){int q=i*18;List<int> near=new List<int>();
+        int x0=m_min(s.t[q+3],m_min(s.t[q+8],s.t[q+13]));int x1=m_max(s.t[q+3],m_max(s.t[q+8],s.t[q+13]));int y0=m_min(s.t[q+4],m_min(s.t[q+9],s.t[q+14]));int y1=m_max(s.t[q+4],m_max(s.t[q+9],s.t[q+14]));int z0=s.t[q+5];
+        for(int k=0;k<l.len();k+=1){Breach b=l[k];if(b.gone||x1<b.at_.x-REACH||x0>b.at_.x+REACH||y1<b.at_.y-640||y0>b.at_.y+640||m_abs(z0-b.at_.z)>900){continue;}near.push(k);}
+        List<int> t=new List<int>();for(int k=0;k<18;k+=1){t.push(s.t[q+k]);}if(near.len()==0){put_(o,t);continue;}
+        // Every triangle of a plank bends with that plank, whatever its neighbour does; so the seams open.
+        int mid=(y0+y1)/2;int from=o.t.len();cut_(o,t,l,near,0);for(int c=from;c<o.t.len();c+=18){for(int k=0;k<3;k+=1){int v=c+3+k*5;P3 w=stands(l,near,p3(o.t[v],o.t[v+1],o.t[v+2]),mid);o.t[v]=w.x;o.t[v+1]=w.y;o.t[v+2]=w.z;}}}
+    return o;
+}
+// Where a place on the planking has got to, for all that has struck near it. mid: how high the middle of its own plank is.
+export P3 stands(List<Breach> l,List<int> near,P3 p,int mid){
+    P3 q=p;for(int k=0;k<near.len();k+=1){Breach b=l[near[k]];if(b.gone){continue;}int far=mid-b.at_.y;Plank w=plank_struck(b.kick,PLANK_THICK,250,m_abs(far),b.seed+down_(far,250)*17);int a=along_of(b,p);int out_=plank_at(w,a,b.ms);
+        // It twists as it goes, one edge leading.
+        out_=out_*(1024+(p.y-mid)*(dice(b.seed,79)-512)/190)/1024;if(out_!=0){q=p_add(q,b.out_.x*out_/16384,b.out_.y*out_/16384,b.out_.z*out_/16384);}}
+    return q;
+}
+void put_(Soup o,List<int> t){for(int k=0;k<18;k+=1){o.t.push(t[k]);}}
+void cut_(Soup o,List<int> t,List<Breach> l,List<int> near,int deep){
+    P3 a=p3(t[3],t[4],t[5]);P3 b=p3(t[8],t[9],t[10]);P3 c=p3(t[13],t[14],t[15]);P3 m=p3((a.x+b.x+c.x)/3,(a.y+b.y+c.y)/3,(a.z+b.z+c.z)/3);int big=m_max(m_len(p_sub(a,b)),m_max(m_len(p_sub(b,c)),m_len(p_sub(c,a))));
+    bool close=false;for(int k=0;k<near.len()&&!close;k+=1){Breach h=l[near[k]];int x=along_of(h,m);int u=up_of(h,m);int widest=0;int row=m_clamp(down_(u+STRIP/2,STRIP)-h.low,0,h.left.len()-1);for(int j=m_max(row-1,0);j<m_min(row+2,h.left.len());j+=1){widest=m_max(widest,m_max(h.left[j],h.right[j]));}
+        if(m_abs(x)<widest+big*2/3+STRIP&&m_abs(u)<(-h.low)*STRIP+big*2/3+STRIP){close=true;}}
+    if(!close&&big<=BENT){put_(o,t);return;}
+    if(big<=FINEST||deep>11){for(int k=0;k<near.len();k+=1){Breach h=l[near[k]];if(missing(h,along_of(h,m),up_of(h,m))){return;}}put_(o,t);return;}
+    // Halved across its longest side, so that no piece gets long and thin.
+    int ab=m_len(p_sub(a,b));int bc=m_len(p_sub(b,c));int from=2;if(ab>=bc&&ab>=big){from=0;}else if(bc>=big){from=1;}
+    int i0=3+from*5;int i1=3+(from+1)%3*5;int i2=3+(from+2)%3*5;List<int> p=new List<int>();List<int> r=new List<int>();for(int k=0;k<3;k+=1){p.push(t[k]);r.push(t[k]);}
+    for(int k=0;k<5;k+=1){p.push(t[i0+k]);}for(int k=0;k<5;k+=1){p.push((t[i0+k]+t[i1+k])/2);}for(int k=0;k<5;k+=1){p.push(t[i2+k]);}
+    for(int k=0;k<5;k+=1){r.push((t[i0+k]+t[i1+k])/2);}for(int k=0;k<5;k+=1){r.push(t[i1+k]);}for(int k=0;k<5;k+=1){r.push(t[i2+k]);}
+    cut_(o,p,l,near,deep+1);cut_(o,r,l,near,deep+1);
+}
+// What is seen in it: the broken ends of the planks, pale and new; the timbers behind; the ball's own hole through those; and splinters still fast at one end.
+const int FRESH=0x9A7446;const int DEEP_OAK=0x4A3520;
+int oak_(int seed,int i){int k=dice(seed+71,i)%5;if(k==0){return 0xAD8553;}if(k==1){return 0x7F5D38;}if(k==2){return 0xA07C50;}return FRESH;}
+export void wreckage(Soup s,Breach b,int seed){
+    if(b.gone){return;}int n=b.left.len();
+    for(int i=0;i<n;i+=1){int u0=(i+b.low)*STRIP-STRIP/2;int u1=u0+STRIP;if(b.left[i]+b.right[i]==0){continue;}
+        // The timber behind, in shadow, and darker towards the ball's path.
+        shown_(s,TIMBER,DEEP_OAK,in_her(b,-b.left[i]-30,u0-6,-PLANK_THICK),in_her(b,b.right[i]+30,u0-6,-PLANK_THICK),in_her(b,b.right[i]+30,u1+6,-PLANK_THICK),in_her(b,-b.left[i]-30,u1+6,-PLANK_THICK),b.out_);
+        // Ends: each strip broken in a point, its new wood sloping back into the hole.
+        for(int side=-1;side<=1;side+=2){int far=b.right[i];if(side<0){far=b.left[i];}if(far==0){continue;}int mid=(u0+u1)/2;int slope=30+dice(seed+side,i)*110/1023;int c=oak_(seed,i*2+side);
+            P3 tip=in_her(b,side*(far+STRIP-6),mid,-6);P3 lo=in_her(b,side*(far-14),u0,-4);P3 hi=in_her(b,side*(far-14),u1,-4);P3 dl=in_her(b,side*(far-slope),u0,-PLANK_THICK);P3 dh=in_her(b,side*(far-slope),u1,-PLANK_THICK);P3 dt=in_her(b,side*(far+STRIP/2-slope),mid,-PLANK_THICK);
+            shown_(s,TIMBER,c,tip,lo,dl,dt,b.out_);shown_(s,TIMBER,c,tip,hi,dh,dt,b.out_);}
+        // Where the strip above or below held, or goes less far, its edge shows.
+        for(int e=-1;e<=1;e+=2){int j=i+e;int l1=0;int r1=0;if(j>=0&&j<n){l1=b.left[j];r1=b.right[j];}int y=u0;if(e>0){y=u1;}if(l1<b.left[i]){shown_(s,TIMBER,oak_(seed,i+j*7),in_her(b,-b.left[i],y,-4),in_her(b,-l1,y,-4),in_her(b,-l1,y,-PLANK_THICK),in_her(b,-b.left[i],y,-PLANK_THICK),b.out_);}if(r1<b.right[i]){shown_(s,TIMBER,oak_(seed,i+j*7+3),in_her(b,r1,y,-4),in_her(b,b.right[i],y,-4),in_her(b,b.right[i],y,-PLANK_THICK),in_her(b,r1,y,-PLANK_THICK),b.out_);}}}
+    // The ball's own hole, through the timbers: nothing to be seen in it.
+    int g=group(s);int r=b.bore*43/100;P3 m=in_her(b,0,0,-PLANK_THICK+7);for(int i=0;i<12;i+=1){int a0=i*4096/12;int a1=(i+1)*4096/12;int q0=r*(860+dice(seed+3,i)*260/1023)/1000;int q1=r*(860+dice(seed+3,(i+1)%12)*260/1023)/1000;
+        P3 p=in_her(b,q0*m_cos(a0)/16384*12/10,q0*m_sin(a0)/16384,-PLANK_THICK+7);P3 q=in_her(b,q1*m_cos(a1)/16384*12/10,q1*m_sin(a1)/16384,-PLANK_THICK+7);tri(s,g,CLOTH,0x040303,m,0,0,p,0,0,q,0,0);tri(s,g,CLOTH,0x040303,m,0,0,q,0,0,p,0,0);}
+    // Still fast at one end, and sprung out or driven in.
+    int many=5+dice(seed+13,1)*5/1023;for(int i=0;i<many;i+=1){int k=dice(seed+17,i)*n/1024;int side=1;int far=b.right[k];if(dice(seed+19,i)<512){side=-1;far=b.left[k];}if(far<60){continue;}int long_=m_min(90+dice(seed+23,i)*260/1023,far+60);int spring=-46+dice(seed+29,i)*150/1023;int u=(k+b.low)*STRIP;int wide=7+dice(seed+31,i)*13/1023;
+        sliver(s,in_her(b,side*(far+20),u,-14),in_her(b,side*(far+20-long_),u+dice(seed+37,i)*60/1023-30,spring),b.up,wide,oak_(seed,i+50));}
+    // Cracks that run on along the grain.
+    for(int i=0;i<3;i+=1){int side=1;if(dice(seed+41,i)<512){side=-1;}int k=dice(seed+43,i)*n/1024;int far=b.right[k];if(side<0){far=b.left[k];}int u=(k+b.low)*STRIP+STRIP/2;int long_=140+dice(seed+47,i)*520/1023;shown_(s,CLOTH,0x0C0A08,in_her(b,side*far,u-4,5),in_her(b,side*(far+long_),u+dice(seed+53,i)*16/1023,5),in_her(b,side*(far+long_),u+dice(seed+53,i)*16/1023+1,5),in_her(b,side*far,u+4,5),b.out_);}
+}
+// Seen from outside, whichever way round it is given.
+void shown_(Soup s,int mat,int rgb,P3 a,P3 b,P3 c,P3 d,P3 out_){P3 n=p_cross(p_sub(b,a),p_sub(c,a));int facing=n.x/64*out_.x+n.y/64*out_.y+n.z/64*out_.z;if(facing>=0){quad(s,0,mat,rgb,a,b,c,d,0,0,900,200);}else{quad(s,0,mat,rgb,d,c,b,a,0,0,900,200);}
+    if(m_abs(facing)/16384<m_len(p3(n.x/64,n.y/64,n.z/64))/3){quad(s,0,mat,rgb,d,c,b,a,0,0,900,200);if(facing<0){quad(s,0,mat,rgb,a,b,c,d,0,0,900,200);}}}
+// A splinter: three-sided, and nothing at its point.
+export void sliver(Soup s,P3 from,P3 to,P3 up,int wide,int rgb){P3 d=p_unit(p_sub(to,from));P3 a=p_unit(p_cross(d,up));P3 b=p_unit(p_cross(a,d));List<P3> k=new List<P3>();for(int i=0;i<3;i+=1){int t=i*4096/3;k.push(p_add(from,(a.x*m_cos(t)+b.x*m_sin(t))/16384*wide/16384,(a.y*m_cos(t)+b.y*m_sin(t))/16384*wide/16384,(a.z*m_cos(t)+b.z*m_sin(t))/16384*wide/16384));}
+    for(int i=0;i<3;i+=1){tri(s,0,TIMBER,rgb,k[i],0,0,k[(i+1)%3],0,90,to,900,40);tri(s,0,TIMBER,rgb,k[(i+1)%3],0,0,k[i],0,90,to,900,40);}}

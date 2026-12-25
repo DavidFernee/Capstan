@@ -3,7 +3,7 @@ Stern stern_redoutable(){return new Stern{f:hull_redoutable(),low:2700,brow:8900
 // Victory's gear brought to this ship: a little shorter, narrower, and set down on decks that stand a gun deck lower.
 void to_her_size(Soup s){for(int i=0;i<s.t.len()/18;i+=1){for(int k=0;k<3;k+=1){int q=i*18+3+k*5;s.t[q]=s.t[q]*985/1000;s.t[q+1]=s.t[q+1]*9/10-1425;s.t[q+2]=s.t[q+2]*943/1000;}}}
 export void redoutable_ship(List<Soup> p){
-    FirstRate f=hull_redoutable();FirstRate w=first_rate_victory();Soup hull=soup();fr_shell(hull,f);
+    FirstRate f=hull_redoutable();FirstRate w=first_rate_victory();Soup hull=soup();
     box(hull,METAL,f.copper,p3(3000,fr_y(3000,-7050)-105,0),23500,105,230);P3 a=p3(28500,2800,0);P3 b=p3(26900,-7180,0);tube(hull,PLANKED,f.black,a,b,280,280,8,true);for(int i=0;i<10;i+=1){int y=-7100+i*1000;int x=27200+(y+7100)*1600/9900;int deep=1600-i*95;int rgb=f.copper;if(y>-600){rgb=f.black;}box(hull,PLANKED,rgb,p3(x+deep/2,y+500,0),deep/2,505,180);}
     Soup ends=soup();fr_stern(ends,stern_redoutable());fr_head(ends,f,-34300,false);
     Soup guns=soup();for(int i=0;i<RED_TIERS;i+=1){Tier q=red_tier(i);fr_tier(guns,f,q);for(int k=0;k<q.count;k+=1){for(int side=-1;side<=1;side+=2){fr_barrel(guns,f,q,q.from+k*q.gap,side);}}}
@@ -24,3 +24,28 @@ int near_cos_(int a){return m_cos(a*4096/3600000);}
 int near_sin_(int a){return m_sin(a*4096/3600000);}
 void turned_yard(Soup s,int c,int n,int x,int drop){for(int i=0;i<s.t.len()/18;i+=1){for(int k=0;k<3;k+=1){int q=i*18+3+k*5;int a=s.t[q];int b=s.t[q+2];s.t[q]=x+(a*c-b*n)/16384;s.t[q+1]=s.t[q+1]-drop;s.t[q+2]=(a*n+b*c)/16384;}}}
 void poured(Soup to,Soup from){int most=0;for(int i=0;i<from.t.len()/18;i+=1){int g=from.t[i*18];for(int k=0;k<18;k+=1){int v=from.t[i*18+k];if(k==0&&g>0){v=g+to.next;most=m_max(most,g);}to.t.push(v);}}to.next=to.next+most+1;}
+// ---- what is left of her when her powder has gone ----
+// Everything of a drawing on one side of a ragged break across her, with a mast's worth taken out if the mast has gone up. from, to: along her; keep: what stands above the deck there stays.
+void left_over(Soup o,Soup s,int from,int to,int pivot,bool aloft){
+    int most=0;for(int i=0;i<s.t.len()/18;i+=1){int q=i*18;bool in_=true;int g=s.t[q];
+        for(int k=0;k<3;k+=1){int x=s.t[q+3+k*5];int y=s.t[q+4+k*5];int z=s.t[q+5+k*5];int torn=(dice(down_to(y,260)+7000,down_to(z,900)+77)-512)*4+(dice(down_to(y,1300)+900,91)-512)*3;if(x<from+torn||x>to+torn){in_=false;}if(!aloft&&y>10800){in_=false;}}
+        if(!in_){continue;}if(g>0){most=m_max(most,g);g+=o.next;}for(int k=0;k<18;k+=1){int v=s.t[q+k];if(k==0){v=g;}else if(k>2&&(k-3)%5==0){v-=pivot;}o.t.push(v);}}
+    o.next=o.next+most+1;
+}
+void whole_ship(List<Soup> l){redoutable_ship(l);torn_side(l,STATES-1);}
+export void half_ship(List<Soup> p,bool fore){
+    List<Soup> l=new List<Soup>();whole_ship(l);if(fore){redoutable_sails(l);}int from=AFT_BEGINS;int to=60000;int pivot=AFT_PIVOT;if(fore){from= -90000;to=FORE_ENDS;pivot=FORE_PIVOT;}
+    for(int i=0;i<l.len();i+=1){Soup o=soup();if(fore&&i>=l.len()-2){left_over(o,l[i],-90000,-9000,pivot,true);}else if(fore&&(i==3||i==4)){left_over(o,l[i],-90000,-9000,pivot,true);left_over(o,l[i],-9000,to,pivot,false);}else{left_over(o,l[i],from,to,pivot,fore);}p.push(o);}
+    // The break: decks broken off short, frames standing up out of it, and blackness further in.
+    FirstRate f=hull_redoutable();Soup w=soup();int at_=from;int way=1;if(fore){at_=to;way= -1;}
+    for(int d=0;d<4;d+=1){int h= -2600+d*2350;for(int i=0;i<16;i+=1){int half=m_abs(fr_side(f,at_+way*1500,h,1,0).z)-150;int z0= -half+i*half/8;int z1=z0+half/8-25;int out_=dice(d*31+i,401)*3400/1023-1700;int x0=at_-way*out_-pivot;int x1=at_+way*7000-pivot;P3 a=p3(m_min(x0,x1),fr_y(at_,h),z0);P3 b=p3(m_max(x0,x1),fr_y(at_,h),z1);int c=0x5A4128;if((i+d)%3==0){c=0x241A12;}box(w,TIMBER,c,p3((a.x+b.x)/2,a.y,(z0+z1)/2),(b.x-a.x)/2,45,(z1-z0)/2);if(i%2==0){tube(w,TIMBER,0x33251A,p3((a.x+b.x)/2-way*2500,a.y-160,z0),p3(x0-way*(dice(i,403)*1400/1023),a.y-160+(dice(i,405)-512)*2,z0+(dice(i,407)-512)),150,60,6,true);}}}
+    for(int side=-1;side<=1;side+=2){for(int i=0;i<26;i+=1){int h= -6300+i*560;P3 a=fr_side(f,at_+way*1700,h,side,-60);P3 b=fr_side(f,at_-way*(dice(i*3+side,411)*2500/1023),h+(dice(i,413)-512),side,(dice(i,415)-400)*2);sliver(w,p_add(a,-pivot,0,0),p_add(b,-pivot,0,0),p3(0,16384,0),150+dice(i,417)*130/1023,0x3E2D1D);}}
+    P3 lo=fr_side(f,at_+way*6000,-6000,1,0);for(int i=0;i<8;i+=1){int h0= -7000+i*1700;int za=m_abs(fr_side(f,at_+way*6000,h0,1,0).z)-120;int zb=m_abs(fr_side(f,at_+way*6000,m_min(h0+1700,6200),1,0).z)-120;int x=lo.x-pivot;quad(w,0,CLOTH,0x050404,p3(x,h0,-za),p3(x,h0,za),p3(x,h0+1700,zb),p3(x,h0+1700,-zb),0,0,9,9);quad(w,0,CLOTH,0x050404,p3(x,h0+1700,-zb),p3(x,h0+1700,zb),p3(x,h0,za),p3(x,h0,-za),0,0,9,9);}
+    p.push(w);
+}
+Soup above(Soup s){Soup o=soup();o.next=s.next;for(int i=0;i<s.t.len();i+=18){if(m_min(s.t[i+4],m_min(s.t[i+9],s.t[i+14]))>10000){for(int k=0;k<18;k+=1){o.t.push(s.t[i+k]);}}}return o;}
+// A mast with everything on it, about its own middle.
+export void lost_mast(List<Soup> p,int which){
+    List<Soup> l=new List<Soup>();redoutable_ship(l);redoutable_sails(l);int x=3200;int reach=11500;if(which==1){x=18300;reach=7000;}
+    for(int i=3;i<l.len();i+=1){Soup o=soup();Soup s=above(l[i]);int most=0;for(int q=0;q<s.t.len();q+=18){bool in_=true;for(int k=0;k<3;k+=1){if(m_abs(s.t[q+3+k*5]-x)>reach){in_=false;}}if(!in_){continue;}int g=s.t[q];if(g>0){most=m_max(most,g);g+=o.next;}for(int k=0;k<18;k+=1){int v=s.t[q+k];if(k==0){v=g;}else if(k>2&&(k-3)%5==0){v-=x;}else if(k>2&&(k-3)%5==1){v-=MAST_MID;}o.t.push(v);}}p.push(o);}
+}

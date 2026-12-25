@@ -20,7 +20,7 @@ export struct Hulk {
     int weight;int gx;int gy;int gyre;                                        // kilograms; centre of gravity; radius of gyration in roll
     int time;int s;int vs;int roll;int vr;int pitch;int vp;                   // steps; micrometres and a second; millionths of a radian and a second
     int water;int level;int lifts;                                            // kilograms aboard; where it stands, micrometres in the world; what the sea holds up now, kg
-    int swell;int sea;int pumps;int floor;int keel;                                              // mm; millionths of a radian a second a second, the push of the sea that keeps her rolling; litres a second got out by pumping; depth of the sea, and of her keel, mm
+    int swell;int sea;int pumps;int floor;int keel;int long2;                                              // mm; millionths of a radian a second a second, the push of the sea that keeps her rolling; litres a second got out by pumping; depth of the sea, and of her keel, mm
 
     void opens(int x,int y,int z,int area){self.hole.push(x);self.hole.push(y);self.hole.push(z);self.hole.push(area);self.flow.push(0);}
     int sunk(){return self.s/1000;}                                           // mm, up positive
@@ -43,7 +43,7 @@ export struct Hulk {
         int turn_=(self.weight/1000*gz-upz*SEA_DENSITY/1000+inz*still/1000*SEA_DENSITY/1000);                                      // kg m
         int inert=self.weight/1000*self.gyre/1000*self.gyre/1000*12/10+self.water/1000*22;                                          // tonne m2
         int push=self.sea*near_wave(self.time)/16384;int ar=turn_*9810/m_max(inert,1)+push-self.vr*(100+self.water/20000)/1000;
-        int tip=upx*SEA_DENSITY/1000-(self.weight/1000*self.gx)-inx*still/1000*SEA_DENSITY/1000;int inertp=(self.weight/1000*18/10+self.water/1000)*200;int ap=tip*9810/m_max(inertp,1)-self.vp*8/10;
+        int tip=upx*SEA_DENSITY/1000-(self.weight/1000*self.gx)-inx*still/1000*SEA_DENSITY/1000;int inertp=(self.weight/1000*18/10+self.water/1000)*self.long2;int ap=tip*9810/m_max(inertp,1)-self.vp*8/10;
         self.vs+=acc/TICKS;self.vr+=ar/TICKS;self.vp+=ap/TICKS;self.s+=self.vs/TICKS;self.roll=m_clamp(self.roll+self.vr/TICKS,-1500000,1500000);self.pitch=m_clamp(self.pitch+self.vp/TICKS,-1200000,1200000);
         if(self.s/1000<self.keel-self.floor){self.s=(self.keel-self.floor)*1000;self.vs=0;self.vr=self.vr*8/10;self.vp=self.vp*8/10;}      // on the bottom
         // In at every opening that is under, and out again wherever it stands higher inside.
@@ -59,9 +59,11 @@ int near_wave(int t){return m_sin(t*4096/(TICKS*19/2));}
 export int sine_of(int a){int q=a*a/1000000;int c=a*q/1000000;int d=c*q/1000000;int e=d*q/1000000;return a-c/6+d/120-e/5040;}
 export int cosine_of(int a){int q=a*a/1000000;int c=q*q/1000000;int d=c*q/1000000;return 1000000-q/2+c/24-d/720;}
 // top: how high her side keeps the sea out, apart from its openings. gm: metacentric height, mm; it fixes how high her weight is.
-export Hulk hulk(FirstRate f,int top,int gyre,int gm){
-    Hulk h=new Hulk{x:new List<int>(),y:new List<int>(),z:new List<int>(),litres:new List<int>(),fills:new List<int>(),hole:new List<int>(),flow:new List<int>(),weight:0,gx:0,gy:0,gyre:gyre,time:0,s:0,vs:0,roll:0,vr:0,pitch:0,vp:0,water:0,level:0,lifts:0,swell:0,sea:0,pumps:0,floor:1000000,keel:-f.level[f.level.len()-1]};
-    int bottom=f.level[f.level.len()-1];int rows=(top-bottom)/LAYER;int from=-29000;int to=31000;int dx=(to-from)/BLOCKS_X;int inertia=0;
+export Hulk hulk(FirstRate f,int top,int gyre,int gm){return hulk_part(f,top,gyre,gm,-29000,31000,200);}
+// Part of a ship, from one place along her to another, if she has come in two. long2: the square of her radius of gyration end to end, m2.
+export Hulk hulk_part(FirstRate f,int top,int gyre,int gm,int from,int to,int long2){
+    Hulk h=new Hulk{x:new List<int>(),y:new List<int>(),z:new List<int>(),litres:new List<int>(),fills:new List<int>(),hole:new List<int>(),flow:new List<int>(),weight:0,gx:0,gy:0,gyre:gyre,time:0,s:0,vs:0,roll:0,vr:0,pitch:0,vp:0,water:0,level:0,lifts:0,swell:0,sea:0,pumps:0,floor:1000000,long2:long2,keel:-f.level[f.level.len()-1]};
+    int bottom=f.level[f.level.len()-1];int rows=(top-bottom)/LAYER;int dx=(to-from)/BLOCKS_X;int inertia=0;
     for(int i=0;i<BLOCKS_X;i+=1){int x=from+dx*(2*i+1)/2;
         for(int j=0;j<rows;j+=1){int y=bottom+LAYER*(2*j+1)/2;int b=side_out(f,x,y);if(b<150){continue;}
             for(int k=0;k<BLOCKS_Z;k+=1){int z=b*(2*k+1-BLOCKS_Z)/BLOCKS_Z;h.x.push(x);h.y.push(y);h.z.push(z);h.litres.push(dx/100*(LAYER/100)*(2*b/BLOCKS_Z)/100);int fills=FILLS_LOW;if(y>1000){fills=FILLS_HIGH;}h.fills.push(fills);}}

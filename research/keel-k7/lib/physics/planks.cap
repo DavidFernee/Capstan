@@ -1,0 +1,23 @@
+// Keel library: physics/planks. A ship's outside planking under a blow: how a plank gives, springs, quivers and stays sprung.
+// Each plank is a long beam pegged to the timbers behind it. Where shot comes through, the pegs near it shear, and what was held every half metre is loose for
+// a metre or two; broken through at the hole, it is then two beams, each held at its far end. The blow leaves them with speed; they swing at the pitch of a beam of that
+// length and thickness, and the friction of split wood stops them within a tenth of a second. What does not come back is the set: a sprung butt, standing proud.
+//   int mm=plank_at(p,along,ms);     how far out it stands, that far from the hole, that long after the blow; ms -1: when it is over
+export const int OAK_STIFF=12000;                // newtons to the mm2, along the grain
+export struct Plank { int loose_l;int loose_r;int set_l;int set_r;int fling;int across; }   // mm loose to either side; how far each end stays out, mm; the speed the blow gave it, mm a second, inward; share of all this that a plank so far above or below takes, of 1024
+// kick: newton seconds taken by the planking; thick, broad: mm; far: how far the middle of this plank is from the line of the shot, mm.
+export Plank plank_struck(int kick,int thick,int broad,int far,int seed){
+    int share=1024*1024/(1024+far*far*1024/(190*190));if(far>520){share=0;}int l=620+dice(seed,61)*1000/1023;int r=620+dice(seed,67)*1000/1023;
+    int kg=m_max((l+r)*thick/1000*broad*820/1000000,1);                                                                  // of plank that is loose
+    // A third of its weight moves as its end does; what it is given it must share with whatever caulking and pegs still hold.
+    int fling=m_min(kick*1000/m_max(kg/3,1)*share/1024*45/100,26000);int sl=(dice(seed,71)*300/1023-45)*share/1024;int sr=(dice(seed,73)*300/1023-45)*share/1024;return new Plank{loose_l:l,loose_r:r,set_l:sl,set_r:sr,fling:fling,across:share};
+}
+// How fast a beam held at one end swings, thousandths of a cycle a second: 0.162 (t/L2) sqrt(E/rho).
+export int plank_pitch(int thick,int loose){return 162*thick*m_isqrt(OAK_STIFF*1000000/820)/loose*1000/loose;}
+export int plank_at(Plank p,int along,int ms){
+    if(p.across==0){return 0;}int loose=p.loose_r;int set=p.set_r;if(along<0){loose=p.loose_l;set=p.set_l;}int a=m_abs(along);if(a>=loose){return 0;}
+    // The shape of a beam bent at its end: nothing where it is held, most at the hole.
+    int k=(loose-a)*1024/loose;int shape=k*k/1024*(3072-k)/2048;if(ms<0){return set*shape/1024;}
+    int hz=plank_pitch(110,loose);int turn=ms*hz/1000*4096/1000;int most=p.fling*1000/(hz*628/100000+1)/1000;most=m_min(most,210);                                                                  // v over omega
+    int fade=1000000/(1000+ms*ms/3+ms*22);int swing=most*m_sin(turn&4095)/16384*fade/1000;int come=set*(1000-1000000/(1000+ms*90))/1000;return (come-swing)*shape/1024;
+}

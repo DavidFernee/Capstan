@@ -1,0 +1,19 @@
+// Keel library: physics/magazine. What a ship's powder does if fire reaches it: the push of air and when it comes, the ball of fire, how it climbs, and how hard
+// it throws what was round it. Everything follows from the weight of powder.
+// Black powder is worth some four tenths of its weight in TNT when there is much of it. The push of air at a distance is Kinney and Graham's fit, beyond a few
+// lengths; the breadth and life of the fireball are Baker's, 3.86 and 0.299 times the 0.32nd power of the kilograms, metres and seconds.
+export struct Magazine { int powder;int tnt;int ball;int lasts; }         // kg; kg; mm across; ms
+export Magazine magazine(int kg){int p=1000000000/m_max(exp_minus(ln_of(kg*1000000)*32/100)/1000,1);return new Magazine{powder:kg,tnt:kg*40/100,ball:3860*(p/1000)/1000,lasts:299*(p/1000)/1000};}
+int root3(int tnt){return cube_root(tnt*1000000);}                                                                        // hundredths
+// Pascals above the air's own pressure, so many metres off. Good from five or six of the cube root of the TNT outward.
+export int push_at(Magazine m,int metres){int z=metres*100000/root3(m.tnt);int k=1000+z*z/20250;return 101325*16755/1000*k/1000*1000/z*1000/z*1000/z;}     // z: thousandths
+export int push_lasts(Magazine m,int metres){int z=metres*100000/root3(m.tnt);return root3(m.tnt)*611/1000*z/m_isqrt(1000000+z*z/48*1)/100;}                       // milliseconds
+export int push_comes(int metres){return metres*1000/352;}                                                                // milliseconds
+// The slow heel of a ship it strikes beam on, thousandths of a degree at most: area m2, how high its middle is above the water mm, tonnes, radius of gyration mm, period hundredths of a second.
+export int blast_heel(Magazine m,int metres,int area,int high,int tonnes,int gyre,int period){int push=push_at(m,metres)*push_lasts(m,metres)/2000*area;return push/1000*high/tonnes*1000000/gyre*1000/gyre*period/628*573/10000;}
+// How high the middle of the cloud is, mm, so many ms after: hot gas is light, and rises ever more slowly as it drinks in the air round it.
+export int cloud_height(Magazine m,int ms){
+    int r=m.ball/2;int z=m.ball*3/10;int w=9000;int buoy=m.powder*17;                                                          // m; mm a second; m4 to the s2, over 100: g Q / (rho c T), a third of the heat gone in light
+    for(int t=0;t<ms;t+=100){int v=r/1000*(r/1000)*(r/1000)*42/10;w+=buoy*100/m_max(v,1)*100/15-w*w/1000*3/2*60/m_max(r/1000,1)/1000*1/2;w=m_max(w,0);z+=w/10;r+=w/10*22/100;}
+    return z;
+}

@@ -1,50 +1,56 @@
 // The sound of the film of Victory, made to the same takes as its picture; there are no recordings in it. Writes a WAV file to standard output.
-// A great gun is one push of air, p = (1 - t/T) exp(-t/T) after Friedlander, as in the Beersheba work (#1247), whose guns are of 1917 and
-// sharper: a 32-pounder's lasts longer and is felt as much as heard. Behind it come the roar of the gas and the roll of it over the water.
-// The sound of each gun leaves when its flash does and takes its time to arrive: 345 metres to the second.
+// The guns, the breaking oak and the oars are lib/sound/cannon.cap. Each gun is heard when its flash is seen, and as much later as its sound takes to come.
 struct WavOut { StandardOutput to;string part;List<string> code;int status; }
 void wav8(WavOut o,int v){o.part+=o.code[v&255];}
 void wav_flush(WavOut o){if(o.part.len()==0){return;}if(o.status==0){o.status=stdout_write(o.to,o.part);}o.part="";}
 void wav16(WavOut o,int v){wav8(o,v);wav8(o,v>>8);if(o.part.len()>500){wav_flush(o);}}
 void wav32(WavOut o,int v){wav16(o,v);wav16(o,v>>16);}
-// One report: when it is heard, in samples; how long its push lasts, samples; how loud; to which side.
-struct Report { int at_;int push;int gain;int pan; }
-// The push itself, 32,768 at its height. t in samples.
-int friedlander(int t,int push){if(t<0||t>push*9){return 0;}int x=t*1024/push;int e=1024;int k=x;while(k>=1024){e=e*377/1024;k-=1024;}e=e*(1024-k+k*k/2048-k*k/1024*k/6144)/1024;return (1024-x)*e/32;}
+// Less is more: the sea, quietly; and then only what is happening. Nothing creaks, hums or blows for its own sake.
+struct Score { List<Report> gun;List<Smash> hit;List<Plash> wet;List<Knock> knock; }
+int late(int metres){return metres*RATE/345;}
+int ear(int metres){return m_clamp(1024*70/(metres+30),60,1024);}
+// Everything that will be heard in one take. begin: its first sample.
+Score score_of(Take h,int begin){
+    Score c=new Score{gun:new List<Report>(),hit:new List<Smash>(),wet:new List<Plash>(),knock:new List<Knock>()};
+    int fired=0;if(h.kind==2){fired=(h.tick+300)/REPLY*REPLY;}int per=RATE/100*h.slow;int long_=h.frames*(RATE/REEL_RATE);
+    if((h.kind==1||(h.kind==2&&h.tick<COLOURS))&&h.slow==1){List<Piece> l=port_battery();for(int k=0;k<l.len();k+=1){
+        // No two guns are alike to the ear: how they were loaded, and which way they point, are worth six decibels between them.
+        int far=h.far+m_abs(l[k].x)/1000*m_abs(l[k].x)/1000/m_max(h.far*2,1);int at_=begin+(fired+l[k].delay-h.tick)*per+late(far)+dice(k,211)*per/1023;if(at_<begin){continue;}
+        int size=430+594*l[k].powder/4840;c.gun.push(report(at_,l[k].bore,ear(far)*size/1024*(560+dice(k,217)*464/1023)/1024,m_clamp(l[k].x/45,-560,560),far,k*7+3));}}
+    if(h.kind==2&&h.tick<COLOURS&&h.fast==1){int r=fired/REPLY;Blows b=blows(r+1);int away=h.far;if(h.far>100){away=h.far+60;}
+        for(int k=0;k<b.of.len();k+=1){Strike z=b.of[k];if(z.round!=r||b.hole[k].gone){continue;}int at_=begin+(r*REPLY+z.when-h.tick)*per+late(away);if(at_<begin||at_>begin+long_){continue;}
+            int near=1024;if(h.slow>1){near=m_clamp(1024-m_abs(z.x-3500)/9,60,1024);}c.hit.push(smash(at_,near*ear(away/2)*(500+dice(k,97)*524/1023)/1024/1024*600/1024,m_clamp(z.x/45,-560,560),k*5+1,m_min(h.slow,3)));
+            // The greatest pieces, as they come down on the water.
+            if(away<60){List<Shard> q=shards_of(new Blow{at_:b.hole[k].at_,out_:b.hole[k].out_,bore:b.hole[k].bore,torn:torn_out(b.hole[k]),lost:0},b.seed[k],3);for(int j=0;j<q.len();j+=1){Lying y=shard_at(q[j],300);if(y.struck<0){continue;}int w=begin+(r*REPLY+z.when+y.struck-h.tick)*per+late(away);if(w<begin||w>begin+long_){continue;}c.wet.push(plash(w,22+q[j].long_/16,1500-q[j].long_,m_min(30+q[j].long_/7,150)*near/1024,m_clamp(y.at_.x/45,-560,560)));}}}}
+    if(h.kind==2&&h.tick>=LEAVING&&h.tick<LEAVING+10000){for(int i=0;i<BOATS;i+=1){int near=70;if(i==4){near=h.far;}int from=strokes_in(i,h.tick-LEAVING);int beat_=STROKE_FRAMES*100/24;
+        for(int n=1;n*beat_-from%beat_<h.frames*100/REEL_RATE;n+=1){int t0=begin+(n*beat_-from%beat_)*per;for(int j=0;j<3;j+=1){int q=t0+dice(n*9+i,j)*RATE/1023*9/100;c.wet.push(plash(q+late(near),46+dice(n*7+i,j+5)*30/1023,900+dice(n*5+i,j+9)*900/1023,ear(near)*(120+dice(n+i,j+13)*100/1023)/1024,pick5(i,-420,260,-300,480,0)+(j-1)*150));}
+            c.knock.push(new Knock{at_:t0+RATE*7/100+late(near),hz:205+dice(n,i+3)*50/1023,gain:ear(near)*120/1024,pan:pick5(i,-420,260,-300,480,60)});c.knock.push(new Knock{at_:t0+RATE*11/100+late(near),hz:170+dice(n,i+7)*40/1023,gain:ear(near)*70/1024,pan:pick5(i,-420,260,-300,480,-90)});}}}
+    if(h.kind==3){ // the powder; and then what comes down
+        Magazine m=magazine(POWDER);int far=m_max(h.far,60);int at_=begin+(push_comes(far)-h.tick*10)*(RATE/1000)*h.slow;if(at_>=begin){Report g=report(at_,157,1024,0,m_min(far,300),9);g.push=push_lasts(m,m_max(far,480))*RATE/1000/2;g.gain=1500;if(h.slow>1){g.gain=1100;}g.great=h.slow;c.gun.push(g);}
+        List<Flying> l=disaster().beam;for(int k=0;k<l.len()&&h.slow==1;k+=3){Lying y=shard_at(l[k].s,2400);if(y.struck<0){continue;}int away=m_isqrt((y.at_.x/1000)*(y.at_.x/1000)+(y.at_.z/1000)*(y.at_.z/1000))/2+far*3/4;int w=begin+(y.struck*10-h.tick*10)/h.fast*(RATE/1000)+late(away);if(w<begin||w>begin+long_){continue;}c.wet.push(plash(w,140+shard_grams(l[k].s)/1500,620-m_min(shard_grams(l[k].s)/700,330),ear(away)*(260+m_min(shard_grams(l[k].s)/260,620))/1024,m_clamp(y.at_.x/160,-600,560)));}}
+    return c;
+}
+int left_of(int pan){return m_min(1024-pan,1024);}
+int right_of(int pan){return m_min(1024+pan,1024);}
+// Straight up to two thirds of the scale and then bending, so that only the very greatest moments are touched.
+int held(int x){int a=m_abs(x);if(a>21000){a=21000+(a-21000)*11000/(a-21000+11000);}if(x<0){return -a;}return a;}
 void score_victory(WavOut o){
     int total=0;for(int i=0;i<take_count();i+=1){total+=take(i).frames*(RATE/REEL_RATE);}int size=total*4;
     wav32(o,0x46464952);wav32(o,size+36);wav32(o,0x45564157);wav32(o,0x20746D66);wav32(o,16);wav16(o,1);wav16(o,2);wav32(o,RATE);wav32(o,RATE*4);wav16(o,4);wav16(o,16);wav32(o,0x61746164);wav32(o,size);
-    Noise na=noise(5);Noise nb=noise(17);Noise nw=noise(29);Noise ng=noise(41);
-    Filter la=filter(230,900);Filter lb=filter(215,900);Filter ma=filter(820,1100);Filter mb=filter(900,1100);Filter ha=filter(3400,1300);Filter hb=filter(3100,1300);Filter wa=filter(360,420);Filter wb=filter(470,420);Filter hum=filter(760,120);
-    Filter gas=filter(420,900);Filter roll=filter(105,800);Filter deep=filter(48,700);
-    Glide water=glide(9000);Glide wind=glide(14000);Glide wash=glide(12000);int now=0;List<Creak> creaks=new List<Creak>();
+    Noise na=noise(5);Noise nb=noise(17);Noise ng=noise(41);Filter la=filter(260,1100);Filter lb=filter(240,1100);Filter ha=filter(1250,1100);Filter hb=filter(1400,1100);Glide sea=glide(16000);Glide lap=glide(5200);int now=0;Rolling roll=roll_of(77);Log_ g_=founder(ROUNDS,12);Rush rush=rush_of(91);
     for(int i=0;i<take_count();i+=1){
-        Take h=take(i);int begin=now;int n=h.frames*(RATE/REEL_RATE);List<Report> guns=new List<Report>();int first=0;int body=0;int rumble=0;
-        if(h.kind==2&&h.fast==1){ // iron into oak: a short blow, under the guns
-            int r=(h.tick+300)/REPLY;List<Strike> z=volleys(ROUNDS);for(int k=0;k<z.len();k+=1){if(z[k].round==r&&z[k].hit&&r*REPLY+z[k].when>h.tick){int lag=(h.far+APART/3000)*RATE/345;guns.push(new Report{at_:begin+(r*REPLY+z[k].when-h.tick)*(RATE/100)+lag,push:RATE*(12+z[k].bore/20)/10000,gain:9,pan:m_clamp(z[k].x/70,-340,340)});}}}
-        int fired=0;if(h.kind==2){fired=(h.tick+300)/REPLY*REPLY;}
-        if(h.kind==1||(h.kind==2&&h.fast==1&&h.tick<COLOURS)){List<Piece> l=port_battery();for(int k=0;k<l.len();k+=1){if(fired+l[k].delay<h.tick){continue;}
-            int far=h.far+m_abs(l[k].x)/1500;int lag=far*RATE/345;int gain=34*l[k].powder/4840+16;gain=gain*(190-m_min(far,150)*6/10)/100;
-            guns.push(new Report{at_:begin+(fired+l[k].delay-h.tick)*(RATE/100)+lag,push:RATE*(38+l[k].bore/7)/10000,gain:gain,pan:m_clamp(l[k].x/70,-340,340)});}}
-        // Great timbers working: she is two hundred and fifty feet of oak and never quiet.
-        for(int k=0;k<2;k+=1){int from=begin+n*(12+k*45+dice(i,k)*20/1023)/100;creaks.push(creak(from,RATE*(900+dice(i,k+9))/1500,15+dice(i,k+19)/60,120+dice(i,k+29)/7,60,dice(i,k+39)-512));}
+        Take h=take(i);int begin=now;int n=h.frames*(RATE/REEL_RATE);Score c=score_of(h,begin);roll=roll_of(77+i);
         for(int q=0;q<n;q+=1){
-            if(q%(RATE/10)==0){water.target=h.water*(5+m_max(wander(now,1,4)-480,0)/16)/100*6;wash.target=h.water*m_max(wander(now,2,5)-430,0)/140;wind.target=h.wind*(30+m_max(wander(now,3,7)-400,0)*6/10)/100;wa.tone(300+wander(now,4,4)/3);wb.tone(410+wander(now,5,3)/2);hum.tone(620+wander(now,6,6)*4/10);
-                List<Creak> held=new List<Creak>();for(int k=0;k<creaks.len();k+=1){if(creaks[k].at_+creaks[k].long+RATE/2>now){held.push(creaks[k]);}}creaks=held;}
-            int xa=na.next();int xb=nb.next();int gw=water.step();int gs=wash.step();la.run(xa);lb.run(xb);ma.run(xa);mb.run(xb);ha.run(xa);hb.run(xb);
-            int l=la.lo*gw/1300+ma.band*(gw/3+gs/2)/2100+ha.band*(gw/14+gs/4)/12000;int r=lb.lo*gw/1300+mb.band*(gw/3+gs/2)/2100+hb.band*(gw/14+gs/4)/12000;
-            int xw=nw.next();int gg=wind.step();wa.run(xw);wb.run(xw);hum.run(xw);l+=wa.band*gg/4300+hum.band*gg/1024*gg/60000;r+=wb.band*gg/4300+hum.band*gg/1024*gg/76000;
-            for(int k=0;k<creaks.len();k+=1){Creak c=creaks[k];int x=c.run(now);l+=x*(512-c.pan)/1024;r+=x*(512+c.pan)/1024;}
-            l=l*9/2;r=r*9/2;
-            if(guns.len()>0){
-                int gl=0;int gr=0;while(first<guns.len()&&guns[first].at_+guns[first].push*9<now&&first+1<guns.len()&&guns[first+1].at_>=guns[first].at_){first+=1;}
-                for(int k=0;k<guns.len();k+=1){Report g=guns[k];int t=now-g.at_;if(t<0||t>g.push*9){continue;}int x=friedlander(t,g.push)*g.gain/52;
-                    // The water gives it back once, a few thousandths of a second after.
-                    int again=t-RATE*6/1000;if(again>0){x+=friedlander(again,g.push*13/10)*g.gain/110;}gl+=x*(512-g.pan)/512;gr+=x*(512+g.pan)/512;if(t==0){body=m_min(body+g.gain*560,60000);rumble=m_min(rumble+g.gain*150,32000);}}
-                int xg=ng.next();gas.run(xg);roll.run(xg);deep.run(xg);if(now%16==0){gas.tone(170+body/52);body-=body/420+1;if(body<0){body=0;}rumble-=rumble/2900+1;if(rumble<0){rumble=0;}}
-                int noise_=gas.lo*(body/64)/620+roll.lo*(rumble/16)/1000+deep.lo*(rumble/16)/800;l+=gl+noise_;r+=gr+noise_*94/100;}
-            // Each take begins and ends without a click.
-            int edge=m_min(m_min(q,n-1-q)*1024/(RATE/40),1024);l=soften(l*edge/1024);r=soften(r*edge/1024);wav16(o,m_clamp(l,-32767,32767));wav16(o,m_clamp(r,-32767,32767));now+=1;}
+            if(q%(RATE/10)==0){sea.target=h.water*(26+wander(now,1,5)/40);lap.target=h.water*m_max(wander(now,2,3)-520,0)/9;}
+            int xa=na.next();int xb=nb.next();int gs=sea.step();int gl_=lap.step();la.run(xa);lb.run(xb);ha.run(xa);hb.run(xb);int l=la.lo*gs/52000+ha.band*gl_/600000;int r=lb.lo*gs/52000+hb.band*gl_/600000;
+            for(int k=0;k<c.gun.len();k+=1){Report g=c.gun[k];if(now<g.at_||(g.great==0&&now>g.at_+RATE*6/10)){continue;}if(now==g.at_){roll.feed(g.gain);}int x=gun_run(g,now,ng.next());l+=x*left_of(g.pan)/1024;r+=x*right_of(g.pan)/1024;}
+            for(int k=0;k<c.hit.len();k+=1){Smash g=c.hit[k];if(now<g.at_||now>g.at_+RATE*3/2){continue;}int x=smash_run(g,now,ng.next());l+=x*left_of(g.pan)/1024;r+=x*right_of(g.pan)/1024;}
+            for(int k=0;k<c.wet.len();k+=1){Plash g=c.wet[k];if(now<g.at_||now>g.at_+g.long_*5){continue;}int x=plash_run(g,now,ng.next());l+=x*left_of(g.pan)/1024;r+=x*right_of(g.pan)/1024;}
+            for(int k=0;k<c.knock.len();k+=1){Knock g=c.knock[k];int x=knock_run(g,now);l+=x*left_of(g.pan)/1024;r+=x*right_of(g.pan)/1024;}
+            if(c.gun.len()>0){int x=roll.run(now);l+=x;r+=x*94/100;}
+            // Her last moments: how fast she sinks, metres a second, is how loud it is.
+            if(h.kind==2&&h.fast==LAST){int t=h.tick+q*h.fast/(RATE/100);int fell=log_at(g_.sunk,t)-log_at(g_.sunk,t+100);int loud=0;if(t<g_.gone*100+400){loud=m_clamp(fell/5,0,420);}int x=rush.run(loud);l+=x;r+=x*96/100;}
+            int edge=m_min(m_min(q,n-1-q)*1024/(RATE/40),1024);l=held(l*edge/1024);r=held(r*edge/1024);wav16(o,m_clamp(l,-32767,32767));wav16(o,m_clamp(r,-32767,32767));now+=1;}
     }
     wav_flush(o);
 }

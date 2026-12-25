@@ -116,8 +116,8 @@ Fifty-two guns go off by thirds from forward aft in a little under two seconds. 
 - **Recoil:** each gun runs in by its own momentum until its trucks and tackles stop it.
 - **Roll:** all of it together rolls her 0.84 of a degree. Films show more.
 - **Shot:** laid just above the level, a 32-pounder's strikes the sea some 500 to 560 m off, skips and strikes again.
-- **Smoke and spouts:** soft balls marched through in the shader (`shaders/smoke.*`), whose whole life follows from their age. It is thinner than black powder really made, so that the ship can be seen. It throws no shadow and does not show in the water.
-- **Sound:** `capstan/victory_sound.cap`, synthesised. The shape of the blast is the one #1247 uses for its guns.
+- **Flame, smoke and spouts:** a tongue of flame for about a tenth of a second, then a jet that rolls up, thins and drifts (`shaders/smoke.*`). It is thinner than black powder really made, so that the ship can be seen. It throws no shadow and does not show in the water.
+- **Sound:** see below.
 
 ### Redoutable, and sinking her
 
@@ -147,7 +147,34 @@ The French *Redoutable*, 74 guns, fought *Victory* at Trafalgar and foundered th
 - **Left out:** damage to masts and rigging, pumps, plugs, bulkheads, trapped air, fire, and her own reply. *Victory* is drawn with rather too much ship under water: her lines would displace about 4,380 t, not some 3,560. That does not touch this sum, which uses the published figure for her roll.
 ![Ten oars and twenty-five people, with swimmers beyond](images/redoutable-boats.jpg)
 
-- **The boats:** each boatload of 25 is one model for every twenty-fourth of a stroke. Five boats and thirty swimmers stand for a crew of over six hundred.
+- **The boats:** five boats and thirty swimmers stand for a crew of over six hundred.
+
+### Shattered wood
+
+![A broadside striking, eight times slower than life](images/redoutable-struck.jpg)
+
+- **Holes** (`lib/ships/breach.cap`): her planking is cut, not painted over. Each hole is long and ragged along the grain, with the ends of the planks, the timbers behind and the ball's own path to be seen in it.
+- **Splinters** (`lib/physics/splinters.cap`): only the wood missing from a hole is thrown. Each large piece is a stiff body with its own size, weight and spin; it falls, strikes the sea, floats and lies flat. Some 400 are followed at once. Smaller chips fall by a simpler rule in the shader.
+- **Planks** (`lib/physics/planks.cap`): where the pegs shear, a plank is a beam loose for a metre or so. It is driven in, springs back, quivers at the pitch of such a beam, and stays sprung.
+- **Assumed:** how much of the wood goes outward, how fast, how much of the blow a plank takes, and how far it stays out. Splinters inboard, which did the harm, are not shown.
+
+### The longboats
+
+`lib/physics/rowing.cap` works out each oar through the stroke, and the boat's speed from the push of the blades against the drag of the hull: 3.3 knots at about 100 watts a man, with a small surge at every stroke. There is a model for every frame of the stroke, so nothing jumps.
+
+### If her powder had gone up
+
+![Her magazine exploding, with Victory standing off](images/redoutable-magazine.jpg)
+
+**This is a what-if, not what is said to have happened to her.** Everybody is off, and *Victory* stands 480 m away. `lib/physics/magazine.cap` starts from 21,500 kg of powder, a French seventy-four's regulation allowance, taken to be worth 40% of its weight in TNT.
+
+- The fireball comes out 94 m across and lasts about seven seconds (Baker's fit). The push of air follows Kinney and Graham, reaches *Victory* in 1.4 s and heels her two degrees.
+- Her main and mizzen masts go up whole. The fore half rears up as its broken end fills, and is gone in some 40 seconds.
+- **By eye or assumed:** where she breaks, how fast the pieces and masts are thrown, how open the broken ends are, and the look of the fire. All the powder is taken to go at once.
+
+### The sound
+
+`lib/sound/cannon.cap`, synthesised, with no recordings. There are few sounds and nothing under them but a quiet sea: guns, breaking oak, oars, pieces falling in the water, the sea closing over her, and the magazine. Each gun has a sharp edge at every pitch that dulls within a tenth of a second, then the roll of it over the water. Everything is heard as late as its distance makes it. **It has been judged by measurement and not by ear.**
 
 ### Building it
 
@@ -155,6 +182,7 @@ The French *Redoutable*, 74 guns, fought *Victory* at Trafalgar and foundered th
 python3 research/keel-k7/build_packs.py                # add names to build only some
 python3 research/keel-k7/tests/test_victory.py         # her size, passage and broadside, in both back ends
 python3 research/keel-k7/tests/test_founder.py         # shot against oak, flooding, and the engagement, in both back ends
+python3 research/keel-k7/tests/test_shattered.py       # oars, splinters, planks and powder, in both back ends
 cc -O2 -std=gnu11 -w -Iresearch/keel-k7/web/shim -Iresearch/keel-k7/build -o victory research/keel-k7/tests/victory.c research/keel-k7/host/k7_core.c research/keel-k7/host/k7_admit.c -lEGL -lGLESv2 -lm
 cd research/keel-k7 && ../../victory OUTDIR 1280 720   # after test_victory.py; on a machine with no display, EGL_PLATFORM=surfaceless
 ```
