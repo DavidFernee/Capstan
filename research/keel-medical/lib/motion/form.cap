@@ -135,3 +135,33 @@ export List<Worker> worked_by(Atlas a,Hold h,bool woman,GrownUp age,int most){
     }
     return out_;
 }
+
+// The angle between the thighs, in tenths of a degree. This is how an arabesque is measured in dancers rather than
+// by any one joint, and it is the right measure precisely because no one joint makes it: the hip extends, the pelvis
+// tips on the standing hip, and the back arches over it, and what a dancer and an audience see is the sum. A
+// dancer's arabesque is reported at ninety degrees between the thighs.
+export int between_thighs(Atlas a,Hold h,bool woman,GrownUp age){
+    Pose p=posed(h.left,h.right,h.back);
+    List<int> l=thigh_(a,p,woman,age,1);List<int> r=thigh_(a,p,woman,age,-1);
+    int dot=l[0]*r[0]+l[1]*r[1]+l[2]*r[2];
+    int ll=fx_sqrt(l[0]*l[0]+l[1]*l[1]+l[2]*l[2]);int rr=fx_sqrt(r[0]*r[0]+r[1]*r[1]+r[2]*r[2]);
+    if(ll==0||rr==0){return 0;}
+    return turn_of(fx_clamp(dot*1000/(ll*rr),-1000,1000));
+}
+// One thigh as it points when the body is posed: from the hip down to the knee, in millimetres.
+List<int> thigh_(Atlas a,Pose p,bool woman,GrownUp age,int side){
+    Spot hip=joint_posed(a,p,woman,age,0,side);Spot knee=joint_posed(a,p,woman,age,1,side);
+    List<int> d=new List<int>();
+    d.push((knee.x-hip.x)/10);d.push((knee.y-hip.y)/10);d.push((knee.z-hip.z)/10);
+    return d;
+}
+// The angle whose cosine is this, in tenths of a degree, found by halving the range. There is no arc cosine in the
+// library and this needs no table: ten halvings of nought to a hundred and eighty settle it to a fifth of a degree.
+int turn_of(int cos_){
+    int lo=0;int hi=1800;
+    for(int i=0;i<12;i+=1){
+        int mid=(lo+hi)/2;
+        if(fx_cos(mid*ONE/3600)*1000/65536>cos_){lo=mid;}else{hi=mid;}
+    }
+    return (lo+hi)/2;
+}

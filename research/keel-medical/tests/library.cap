@@ -1305,23 +1305,23 @@ test "the spine bends the way each of its three movements is named" {
     List<int> head=middle_of(a,upright(),"cranium",g);
     // Forward is -x. A bend of the back carries everything above it, so the same turn that swings a limb forward
     // would send the chest backwards: both the bend and the lean are negated for that, and these say so.
-    Back fold=new Back{low:spine(400,0,0),mid:spine(270,0,0),neck:straight_()};
+    Back fold=back_(spine(400,0,0),spine(270,0,0),straight_());
     List<int> f=middle_of(a,posed(still_(),still_(),fold),"breastbone",g);
     assert(f[0]<up[0]-80);                                                     // well forward
     assert(f[1]<up[1]-150);                                                    // and a long way down
-    Back arch=new Back{low:spine(-250,0,0),mid:spine(-140,0,0),neck:spine(-500,0,0)};
+    Back arch=back_(spine(-250,0,0),spine(-140,0,0),spine(-500,0,0));
     List<int> b=middle_of(a,posed(still_(),still_(),arch),"breastbone",g);
     // The arch is the smaller movement of the two, as the ranges have it: forty degrees of extension against seventy
     // of flexion, so the chest travels about half as far back as it does forward.
     assert(b[0]>up[0]+100);                                                    // the cambre goes the other way
     assert(middle_of(a,posed(still_(),still_(),arch),"cranium",g)[0]>head[0]+200);
     // Leaning to the left carries the chest to +z, and tips the left shoulder down and the right one up.
-    Back lean=new Back{low:spine(0,180,0),mid:spine(0,180,0),neck:straight_()};
+    Back lean=back_(spine(0,180,0),spine(0,180,0),straight_());
     Pose lp=posed(still_(),still_(),lean);
     assert(middle_of(a,lp,"breastbone",g)[2]>up[2]+80);
     assert(middle_of(a,lp,"left shoulder blade",g)[1]<middle_of(a,lp,"right shoulder blade",g)[1]-80);
     // Turning to the left brings the right shoulder forward and carries the left one back.
-    Back turn=new Back{low:spine(0,0,130),mid:spine(0,0,250),neck:straight_()};
+    Back turn=back_(spine(0,0,130),spine(0,0,250),straight_());
     Pose tp=posed(still_(),still_(),turn);
     assert(middle_of(a,tp,"right shoulder blade",g)[0]<middle_of(a,tp,"left shoulder blade",g)[0]-80);
     // Nothing of the legs stirs for any of it: the spine starts above the sacrum.
@@ -1364,8 +1364,8 @@ test "the spine is held to its published range in every plane" {
     assert(range_or(Movement.ChestTurn,g)>range_or(Movement.BackTurn,g));      // the chest turns, the low back little
     assert(range_or(Movement.BackBend,g)>range_or(Movement.ChestBend,g));      // the low back bends, the chest little
     // Asking for more than the body has gets the body's own limit and not the asking.
-    Back far=new Back{low:spine(3000,0,0),mid:spine(3000,0,0),neck:straight_()};
-    Back most=new Back{low:spine(420,0,0),mid:spine(279,0,0),neck:straight_()};
+    Back far=back_(spine(3000,0,0),spine(3000,0,0),straight_());
+    Back most=back_(spine(420,0,0),spine(279,0,0),straight_());
     List<int> x=middle_of(a,posed(still_(),still_(),far),"breastbone",g);
     List<int> y=middle_of(a,posed(still_(),still_(),most),"breastbone",g);
     for(int k=0;k<3;k+=1){assert(fx_abs(x[k]-y[k])<5);}
@@ -1446,13 +1446,19 @@ test "the standard repertoire is there, and the back is what makes most of it" {
     assert(held_hold(b,"efface devant").facing<0);
     // And the back really is doing the work: an arabesque is arched, a penchee is folded forward, a cambre is the
     // back alone with the legs at rest.
-    // An arabesque's back does two things at once, and both must be there: the trunk tipped forward over the
-    // supporting leg low down, and the chest arched back above it. Arched alone the body just leans backwards.
+    // An arabesque's back is what has been measured in dancers and not what it looks like: the lower back extends
+    // twenty to twenty-five degrees, leans about twenty towards the standing side and turns about ten away from it.
+    // The forward line of the body is not the back bending at all - it is the pelvis tipping on the standing hip,
+    // which is where the degrees come from that the hip has not got. Guessed as a forward fold with an arch on top,
+    // it was wrong in the sign of its largest angle.
     Hold ar=held_hold(b,"first arabesque");
-    assert(ar.back.low.bend>50&&ar.back.mid.bend<-100&&ar.back.neck.bend<0);
-    // A penchee is the same leg with the trunk folded much further forward and no arch left in it.
+    assert(ar.back.low.bend<-150&&ar.back.low.bend>-280);                      // extension, twenty-odd degrees
+    assert(fx_abs(ar.back.low.side_)>120&&fx_abs(ar.back.low.turn_)>50);       // leaning and turned
+    assert(ar.back.low.side_*ar.back.low.turn_<0);                             // leaning one way, turned the other
+    assert(ar.back.tilt>200&&ar.back.stand_!=0);                               // and the pelvis tipped on a leg
+    // A penchee folds the trunk forward over the same leg, which is the one position that really is a fold.
     Hold pe=held_hold(b,"arabesque penchee");
-    assert(pe.back.low.bend>ar.back.low.bend+80&&pe.back.mid.bend>0);
+    assert(pe.back.low.bend>300&&pe.back.tilt>200);
     Hold c=held_hold(b,"cambre back");
     assert(c.back.low.bend<-150&&c.left.hip==0&&c.left.knee==0);
     Hold s=held_hold(b,"cambre to the side");
@@ -1542,3 +1548,47 @@ List<int> part_mid(Atlas a,Pose p,string n,GrownUp g){
 List<int> foot_at(Atlas a,Hold h,GrownUp g){return part_mid(a,posed(h.left,h.right,h.back),"left great toe, last bone",g);}
 int heel_at(Atlas a,Hold h,GrownUp g){return part_mid(a,posed(h.left,h.right,h.back),"left heel bone",g)[1];}
 List<int> head_at(Atlas a,Hold h,GrownUp g){return part_mid(a,posed(h.left,h.right,h.back),"cranium",g);}
+test "the pelvis tips on the standing hip, and an arabesque is hip and pelvis and back together" {
+    Patient p=grown_man(1750);Atlas a=p.atlas_();assert(a.many()>10);GrownUp g=grown_up(39);
+    // The pelvis is neither a joint of the spine nor of the hip: it is the whole pelvis turning on both hips at once.
+    // In a body rooted at the pelvis that is two movements that must cancel - the standing hip takes up the tilt so
+    // the standing leg stays under the body, and the whole body is then turned back by the same angle. If they do not
+    // cancel exactly the standing foot walks about, so that is what this checks first.
+    Limbs work=out_(limbs(-450,0,-300,0,0),0,900,0);
+    Limbs stand=out_(limbs(0,0,0,0,0),0,900,0);
+    List<int> flat=toe_of(a,posed(work,stand,tilted(tall_(),0,-1)),g,"right great toe, last bone");
+    for(int i=0;i<3;i+=1){
+        int by=0;if(i==1){by=100;}if(i==2){by=-120;}
+        List<int> q=toe_of(a,posed(work,stand,tilted(tall_(),by,-1)),g,"right great toe, last bone");
+        for(int k=0;k<3;k+=1){assert(fx_abs(q[k]-flat[k])<4);}                 // the standing foot does not stir
+    }
+    // Tipping forward carries the working leg further behind and the chest further forward; tipping back undoes both.
+    List<int> rest=toe_of(a,posed(work,stand,tilted(tall_(),0,-1)),g,"left great toe, last bone");
+    List<int> fwd=toe_of(a,posed(work,stand,tilted(tall_(),100,-1)),g,"left great toe, last bone");
+    List<int> back=toe_of(a,posed(work,stand,tilted(tall_(),-120,-1)),g,"left great toe, last bone");
+    assert(fwd[0]>rest[0]+100&&fwd[1]>rest[1]+20);
+    assert(back[0]<rest[0]-100);
+    // With no standing leg named there is nothing to tip on, so nothing happens.
+    List<int> none_=toe_of(a,posed(work,stand,tilted(tall_(),100,0)),g,"left great toe, last bone");
+    for(int k=0;k<3;k+=1){assert(fx_abs(none_[k]-rest[k])<4);}
+    // And it is held to its published range like every other movement.
+    assert(lean_of(tilted(tall_(),3000,-1),false,g)==lean_of(tilted(tall_(),100,-1),false,g));
+
+    // Now the thing the whole of this is for. A dancer's arabesque is reported at ninety degrees between the thighs,
+    // and no one joint makes it. This body reaches twenty-seven: seventeen from the hip, which is all the extension
+    // a hip has, and ten from the pelvis, which is all the forward tip an ordinary one has. The remaining sixty-odd
+    // degrees are beyond both, and the library says so rather than drawing a leg where no joint could put it.
+    List<Hold> b=ballet_forms();
+    Hold ar=held_hold(b,"first arabesque");
+    int between=between_thighs(a,ar,false,g);
+    assert(between>250&&between<300);
+    assert(between<900);                                                       // a long way short of a dancer's
+    // And it really is the two together: without the pelvis it is seventeen degrees, with it twenty-seven.
+    Hold flat_=hold_(ar.name,ar.art,ar.left,ar.right,back_(ar.back.low,ar.back.mid,ar.back.neck),ar.standing,ar.turnout,ar.facing);
+    int alone=between_thighs(a,flat_,false,g);
+    assert(alone>150&&alone<200);
+    assert(between>alone+80);
+    // In first position the thighs are together, so the measure reads nothing, which is what it should read.
+    assert(between_thighs(a,held_hold(b,"first position of the feet"),false,g)<30);
+}
+List<int> toe_of(Atlas a,Pose p,GrownUp g,string which){return part_mid(a,p,which,g);}

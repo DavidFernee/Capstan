@@ -21,8 +21,16 @@ export Limbs out_(Limbs l,int open_,int turn_,int wing){
 export struct Spine { int bend;int side_;int turn_; }
 export Spine straight_(){return new Spine{bend:0,side_:0,turn_:0};}
 export Spine spine(int bend,int side_,int turn_){return new Spine{bend:bend,side_:side_,turn_:turn_};}
-export struct Back { Spine low;Spine mid;Spine neck; }
-export Back tall_(){return new Back{low:straight_(),mid:straight_(),neck:straight_()};}
+// The trunk: the spine's three regions and the pelvis they stand on. The pelvis is no joint of the spine and none of
+// the hip either - it is the whole pelvis tipping on both hip joints at once - but it belongs here because it is the
+// other half of every movement the back makes. An arabesque is hip, pelvis and spine together and is none of them
+// alone, and leaving the pelvis out was what kept the arabesque shallow.
+// tilt is anterior, the top of the pelvis going forward. stand_ says which leg is holding the body up, since the
+// pelvis tips on the standing hip: 1 the left, -1 the right, 0 both.
+export struct Back { Spine low;Spine mid;Spine neck;int tilt;int stand_; }
+export Back tall_(){return back_(straight_(),straight_(),straight_());}
+export Back back_(Spine low,Spine mid,Spine neck){return new Back{low:low,mid:mid,neck:neck,tilt:0,stand_:0};}
+export Back tilted(Back b,int tilt,int stand_){return new Back{low:b.low,mid:b.mid,neck:b.neck,tilt:tilt,stand_:stand_};}
 export struct Pose { Limbs left;Limbs right;Back back; }
 export Pose pose_(Limbs l,Limbs r){return new Pose{left:l,right:r,back:tall_()};}
 export Pose posed(Limbs l,Limbs r,Back b){return new Pose{left:l,right:r,back:b};}
@@ -213,8 +221,14 @@ export List<Solid> stood(Atlas a,Pose p,bool woman,GrownUp age){
     List<Solid> out_=new List<Solid>();List<List<int>> where_=new List<List<int>>();
     for(int k=0;k<a.many();k+=1){out_.push(a.parts[k].shape);where_.push(span_(a.parts[k].shape));}
     int tall=a.tall;
+    // The pelvis tips on the hips, and in a body rooted at the pelvis that is two things at once. The standing leg
+    // must stay under the body, so its hip takes up the tilt as flexion; and the whole body is then turned back by
+    // the same angle, which tips the trunk forward and carries the working leg further behind than its hip alone
+    // could. That second turn is why an arabesque is not a hip movement: measured in dancers, the pelvis supplies
+    // twice what the hip does in a battement behind.
+    int tilt=lean_of(p.back,woman,age);
     for(int s=0;s<2;s+=1){
-        int side=1;Limbs l=p.left;if(s==1){side=-1;l=p.right;}
+        int side=1;Limbs l=limbs_of(p,side,tilt);if(s==1){side=-1;l=limbs_of(p,side,tilt);}
         for(int n=0;n<5;n+=1){
             int j=2-n;if(n>=3){j=7-n;}                                        // ankle, knee, hip, then elbow, shoulder
             List<int> t=turns_of(l,j,woman,age,side);
@@ -223,7 +237,7 @@ export List<Solid> stood(Atlas a,Pose p,bool woman,GrownUp age){
             for(int k=0;k<out_.len();k+=1){if(moved_by(where_[k],j,tall,side,at_.y/10)){out_[k]=turned_about(out_[k],at_,t[0],t[1],t[2]);}}
         }
     }
-    // The spine last, and over everything. The limbs are posed first, each about its own joint in the body's resting
+    // The spine next, and over everything. The limbs are posed first, each about its own joint in the body's resting
     // frame, and the spine then carries the whole upper body - posed arms and all - as one rigid turn. Bending the
     // spine first and the limbs afterwards mixes two frames: the limb pivots are resting positions, so an arm already
     // carried forward by a fold would then be swung about a shoulder that is no longer there.
@@ -244,7 +258,27 @@ export List<Solid> stood(Atlas a,Pose p,bool woman,GrownUp age){
             }
         }
     }
+    // And the pelvis last of all, which turns the whole body about the standing hip. Everything moves, the standing
+    // leg included: it was given the same angle at its hip just now, so the two cancel and it comes out upright.
+    if(tilt!=0){
+        Spot on_=joint_side(a,0,tall,p.back.stand_);
+        for(int k=0;k<out_.len();k+=1){out_[k]=turned_about(out_[k],on_,0,-tilt,0);}
+    }
     return out_;
+}
+// How far the pelvis is allowed to tip, of what was asked: forward is anterior and is held to one range, back to the
+// other. With no standing leg named there is nothing for the pelvis to tip on, so it does not tip.
+// One side's limbs as the body actually holds them: what the caller asked for, and on the standing side the pelvis's
+// tilt added at the hip, because that is where the tilt is taken up. Everything that poses the body goes through
+// this, so the muscles see the standing hip flexed exactly as the bones do.
+export Limbs limbs_of(Pose p,int side,int tilt){
+    Limbs l=p.left;if(side<0){l=p.right;}
+    if(tilt==0||p.back.stand_!=side){return l;}
+    return out_(limbs(l.hip+tilt,l.knee,l.ankle,l.arm,l.elbow),l.open_,l.turn_,l.wing);
+}
+export int lean_of(Back b,bool woman,GrownUp age){
+    if(b.stand_==0){return 0;}
+    return out_range(Movement.PelvisTilt,Movement.PelvisTuck,woman,age,b.tilt);
 }
 // Which way round each joint goes. A knee bends backwards, carrying the heel towards the buttock. An elbow bends the
 // other way: the forearm comes forward and up, towards the shoulder, which is why the olecranon leaves its fossa as
@@ -259,8 +293,14 @@ int side_turn(int i){if(i==1){return -1;}if(i==2){return 1;}return 1;}
 export Spot moved_like(Atlas a,Pose p,bool woman,GrownUp age,Spot at_,List<int> bone){return moved_on(a,p,woman,age,at_,bone,false);}
 export Spot moved_on(Atlas a,Pose p,bool woman,GrownUp age,Spot at_,List<int> bone,bool rides){
     int tall=a.tall;int x=at_.x;int y=at_.y;int z=at_.z;
+    // The pelvis tips on the hips, and in a body rooted at the pelvis that is two things at once. The standing leg
+    // must stay under the body, so its hip takes up the tilt as flexion; and the whole body is then turned back by
+    // the same angle, which tips the trunk forward and carries the working leg further behind than its hip alone
+    // could. That second turn is why an arabesque is not a hip movement: measured in dancers, the pelvis supplies
+    // twice what the hip does in a battement behind.
+    int tilt=lean_of(p.back,woman,age);
     for(int s=0;s<2;s+=1){
-        int side=1;Limbs l=p.left;if(s==1){side=-1;l=p.right;}
+        int side=1;Limbs l=limbs_of(p,side,tilt);if(s==1){side=-1;l=limbs_of(p,side,tilt);}
         for(int n=0;n<5;n+=1){
             int j=2-n;if(n>=3){j=7-n;}                                        // ankle, knee, hip, then elbow, shoulder
             List<int> t=turns_of(l,j,woman,age,side);

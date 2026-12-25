@@ -21,7 +21,10 @@ export List<Segment> segments(){
 // Where a joint ends up once the body is posed. The joints above it carry it, exactly as they carry the bones, and in
 // the same order: from the far end inwards, each turning what is already turned.
 export Spot joint_posed(Atlas a,Pose p,bool woman,GrownUp age,int j,int side){
-    int tall=a.tall;Limbs l=p.left;if(side<0){l=p.right;}
+    // Through limbs_of, like everything else that poses the body: on the standing side the pelvis's tilt is taken up
+    // at the hip, and a reader of joint positions that fetched p.left directly would miss it. Three places in turn
+    // have now had to be corrected for fetching the limbs themselves instead of asking for them.
+    int tall=a.tall;Limbs l=limbs_of(p,side,lean_of(p.back,woman,age));
     Spot q=spot_of(a,j,tall,side);
     int x=q.x;int y=q.y;int z=q.z;
     for(int n=0;n<5;n+=1){

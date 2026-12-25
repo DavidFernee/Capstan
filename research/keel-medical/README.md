@@ -684,10 +684,37 @@ The body is rooted at the pelvis and there is no floor under it. So a releve tur
 instead of carrying the body up, and the toe goes below where the floor would be. What is true either way is the
 angle of the foot, and that is what the test asks for.
 
-And the arabesques are shallow, honestly so. A hip has about seventeen degrees of extension; a leg swung back that
-far with the foot pointed ends a little lower than it started. Every degree above that comes from the pelvis tilting
-and the back arching over it. The back arches here. The pelvis does not tilt, and until it does the library can say
-how far short the hip falls - twenty-seven degrees - and show the back taking up part of it, but not the rest.
+### The pelvis
+
+The pelvis now tips, and it is what an arabesque is mostly made of. It is neither a joint of the spine nor one of the
+hip: it is the whole pelvis turning on both hip joints at once. Standing, people rest at some eleven to thirteen
+degrees of anterior tilt and active movement reaches about twenty-one anterior and about nil posterior, so from where
+a body stands there are some ten degrees forward and twelve back, and those are the figures here.
+
+In a body rooted at the pelvis, tipping it is two movements that have to cancel. The standing hip takes up the tilt
+as flexion, so the standing leg stays under the body; and the whole body is then turned back by the same angle, which
+tips the trunk forward and carries the working leg further behind than its hip alone could reach. A test checks that
+they cancel to within four tenths of a millimetre, because if they do not the standing foot walks about the floor.
+
+**An arabesque is hip and pelvis and back together and is none of them alone**, which is why dancers measure it as the
+angle between the thighs rather than at any joint, and why that is the measure here. A dancer's arabesque is reported
+at ninety degrees between the thighs. This body reaches twenty-seven: seventeen from the hip, which is all the
+extension a hip has, and ten from the pelvis, which is all the forward tip an ordinary one has. Without the pelvis it
+is seventeen. The remaining sixty-odd degrees are beyond both, and the library says so rather than drawing a leg
+where no joint could put it.
+
+The arabesque's back was rebuilt on the measurements too, and the measurements disagreed with what had been guessed.
+It had been written as a forward fold with an arch on top. In dancers it is lumbar extension of twenty to twenty-five
+degrees, leaning about twenty degrees towards the standing side and turned about ten away from it - the forward line
+of the body is not the back bending at all, it is the pelvis. The guess had the sign of its largest angle wrong. A
+leg carried out to the side has its own shape and it is not the arabesque's: about thirty degrees of lumbar flexion,
+ten to fifteen of lean and twenty of turn.
+
+**Three places in turn had to be corrected for fetching the limbs themselves instead of asking for them.** The tilt is
+taken up at the standing hip, so anything that reads a pose has to read it through the one function that knows that -
+and the bone-poser, the muscle-carrier and the joint-position reader had each helpfully fetched `p.left` directly.
+The third was found by arithmetic: the angle between the thighs came out at seventeen degrees when hip and pelvis
+should have summed to twenty-seven.
 
 ## Positions, and whether a body can take them
 
