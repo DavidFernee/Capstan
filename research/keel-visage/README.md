@@ -26,6 +26,8 @@ Putty head=sculpted(h);                                                     // c
 
 ## How different people are
 
+![The same six people before, above, and now, below](images/faces-before-after.jpg)
+
 Skin alone (no homeland named) picks a homeland where that skin is common. Then every bone, feature and ear is drawn separately. 100 men and 100 women, measured from
 their skin, against 3,997 people at work in the United States (Z. Zhuang and B. Bradtmiller, 2005, table VI,
 [NIOSH](https://stacks.cdc.gov/view/cdc/190020/cdc_190020_DS1.pdf)). Average and standard deviation, mm:
