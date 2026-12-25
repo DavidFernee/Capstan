@@ -4,6 +4,6 @@
 # Memory grows from one picture to the next, so they are drawn two at a time; do not run two of these at once in less than 8 GB. Everything here is Capstan; join the pictures with what you like.
 set -eu
 cd "$(dirname "$0")/../.."; D=$PWD/research/keel-1917/build; mkdir -p "$D/pictures"; cd "$D/pictures"
-for h in 00 01 02 03 04 05 06 07 08 09 10 11; do [ -f "$h/man-23-2.csv" ] && continue; w=${h#0}; mkdir -p "$h"; cell=9; case $h in 03|08|01) cell=3;; esac; ( cd "$h"; ../../backs "$w" 9500; ../../blade; ../../heads "$w"; ../../gallopers "$w" 0 24; ../../fitting "$w" 9500 0 24 $cell; rm going-*.csv ); done
+for h in 00 01 02 03 04 05 06 07 08 09 10 11; do [ -f "$h/man-23-2.csv" ] && continue; w=${h#0}; mkdir -p "$h"; cell=9; case $h in 03|08|01) cell=3;; esac; ( cd "$h"; ../../backs "$w" 9500; ../../blade; ../../faces "$w"; ../../gallopers "$w" 0 24; ../../fitting "$w" 9500 0 24 $cell; rm going-*.csv ); done
 files=13; [ "$4" = 1 ] && files=4
 ../muster 900 330 120 34; i=$1; while [ "$i" -le "$2" ]; do e=$((i+1)); [ "$e" -gt "$2" ] && e=$2; ../ground "$i" "$e" 1 "$3" $files 26 "$4"; i=$((e+1)); done

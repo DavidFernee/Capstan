@@ -7,12 +7,12 @@ build/capstanc-native native --strict --release --root . --rt lib/native/rt.cap 
 ( T=research/keel-tack; . "$T/sources.sh"; for p in backs fitting ground ride_checks; do build/capstanc-native native --strict --release --root . --rt lib/native/rt.cap -o "$D/build/$p" $TACK "$D/lib/ride.cap" "$D/programs/$p.cap"; chmod 700 "$D/build/$p"; done )
 ( N=research/keel-cloth; . "$N/sources.sh"; build/capstanc-native native --strict --release --root . --rt lib/native/rt.cap -o "$D/build/gallopers" $DRAWING "$D/lib/seat.cap" "$D/programs/gallopers.cap"; chmod 700 "$D/build/gallopers" )
 ( A=research/keel-arms; . "$A/sources.sh"; build/capstanc-native native --strict --release --root . --rt lib/native/rt.cap -o "$D/build/blade" $ARMS "$D/programs/blade.cap"; chmod 700 "$D/build/blade" )
-F=research/keel-face/lib; M=research/keel-medical/lib; build/capstanc-native native --strict --release --root . --rt lib/native/rt.cap -o "$D/build/heads" $M/core/fixed.cap $M/tissue/optics.cap $M/tissue/kinds.cap $M/form/solid.cap $M/human/adult.cap $F/clay.cap $F/tress.cap $F/bricks.cap $F/looks.cap $F/lips.cap $F/muscle.cap $F/face.cap $F/mouth.cap $F/view.cap $F/skin.cap $F/locks.cap $F/hairs.cap "$D/programs/heads.cap"; chmod 700 "$D/build/heads"
+( N=research/keel-athletes; . "$N/sources.sh"; build/capstanc-native native --strict --release --root . --rt lib/native/rt.cap -o "$D/build/faces" $PHOTO "$D/programs/faces.cap"; chmod 700 "$D/build/faces" )
 build/capstanc-native native --strict --release --root . --rt lib/native/rt.cap -o "$D/build/head_checks" research/keel-k7/lib/materials/materials.cap research/keel-k7/lib/core/noise.cap research/keel-k7/lib/core/mesh.cap "$D/programs/head_checks.cap"; chmod 700 "$D/build/head_checks"
 build/capstanc-native native --strict --release --root . --rt lib/native/rt.cap -o "$D/build/muster" $TESTS "$D/lib/flight.cap" "$D/lib/outline.cap" "$D/lib/rules.cap" "$D/lib/battle.cap" "$D/programs/muster.cap"; chmod 700 "$D/build/muster"
 K=research/keel-k7/lib; build/capstanc-native native --strict --release --root . --rt lib/native/rt.cap -o "$D/build/seat_checks" $K/materials/materials.cap $K/core/noise.cap $K/core/mesh.cap "$D/lib/seat.cap" "$D/programs/seat_checks.cap"; chmod 700 "$D/build/seat_checks"
 bad=0; "$D/build/seat_checks" || bad=1; mkdir -p "$D/build/check"; ( cd "$D/build/check"; ../muster 900 90 120 34; ../ride_checks ) || bad=1
-for w in 1 7; do ( cd "$D/build/check"; ../heads $w; ../head_checks ) || bad=1; done
+for w in 1 7; do ( cd "$D/build/check"; ../faces $w; ../head_checks ) || bad=1; done
 "$D/build/flight_checks" || bad=1; "$D/build/battle_checks" || bad=1
 bytes() { CAPSTAN_GC_STATS=1 "$D/build/$1" "$2" 2>&1 | sed -n 's/.*total_allocated=\([0-9]*\).*/\1/p'; }
 short=$(bytes flight_checks short); long=$(bytes flight_checks long)

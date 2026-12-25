@@ -5,6 +5,8 @@
 // THE HOLE. A hoof that sinks into the ground leaves less of itself in the air, and air closes in behind it. Sound over flat ground, from air that is taken up so many cubic metres a second:
 // pressure = weight of air x how fast that changes / (2 pi distance). How fast the hoof sinks is known from how fast it lands and is brought up (thud.cap). It lands a little tilted, so its
 // sole goes in over a few thousandths of a second. This is most of the thud.
+// Firm ground is not flat, so the sole does not go down smoothly but in patches, one after another, and each stops the air under it in a few ten-thousandths of a second. This is the clap. (That many small pieces landing apart
+// turn a thud into a footfall was found by keel-physics' footfall.cap.)
 // THE CLODS. Ground breaks under the hoof into pieces, which knock on each other and on the shoe. Two round things that knock push the air aside as each is jerked to another speed. How long a knock
 // lasts is Hertz's answer (1882) for springy balls, as P. D. Thorne and D. J. Foden (1988) used it for gravel under the sea: f = 0.15 (E / (density (1 - s2)))^0.4 speed^0.2 / radius (read in Earth Surface
 // Dynamics 2, 531, 2014). A clod is as stiff as the ground it broke from, and that is taken from how fast a shake goes through it. This is the crunch.
@@ -12,18 +14,27 @@
 //
 // PUBLISHED (read as summaries): the horn of a hoof gives as 400 MPa dry and 250 damp, and swallows 4 to 10 parts in 100: Bonney and others, Acta Biomaterialia, 2024. Steel shoes of 500 to 531 g:
 // PMC6940983; the bar here comes to 570. A hoof slides for the first quarter of the time it is down, at 0.5 to 0.9 m/s: PMC10340005, of horses jumping.
-// SUPPOSED: a sole of 125 by 130 mm, and 2 to 6 degrees of tilt; that half of the ground under it packs down and half heaves up beside it, where all would make the hole twice as loud and none silent; the breadth and thickness of the shoe and of
+// SUPPOSED: a sole of 125 by 130 mm, and 2 to 6 degrees of tilt; that firm ground is uneven by 2 mm in patches 12 mm across, and that dust gives way too softly for it to matter; that half of the ground under it packs down and half heaves up beside it, where all would make the hole twice as loud and none silent; the breadth and thickness of the shoe and of
 // the horn that carries it; the sizes of the clods, a power of 2.5 from 1.5 to 12 mm, as broken things often come; that half of what the hoof goes through is clods, a tenth on dust;
-// that each knocks three times; how the knocks share out between landing, sliding and pushing off; and how fast the pushing-off is.
+// that each knocks three times; that one in twenty is thrown, how fast, and that it comes down where it went up; how the knocks share out between landing, sliding and pushing off; and how fast the pushing-off is.
 // NOT HERE: stones, and hoof on hoof.
 const int SOLE=12763;const int SOLE_LONG=130;             // mm2, mm
 // Numbers by lot, always the same for the same seed.
 export struct Lots { int s; int next(int most){self.s=mix_hash(self.s,7919);return m_abs(self.s%1000003)*most/1000003;} }
 export Lots lots(int seed){return new Lots{s:mix_hash(seed,104729)};}
 // How fast a hoof still sinks, mm/s, us after it touches: thud.cap's blow, added up.
-int sinks_at(int lands,int us){int all=2000*3700/961;if(us>=all){return 0;}int turn=us*1024/all;int left=1000-us*1000/all+q_to(q_sin(1686629713/1024*turn),1000)*159/1000;return lands*m_clamp(left,0,1000)/1000;}
-export List<int> hole(int lands,int tilt,int n){List<int> l=new List<int>();if(lands<=0){return new List<int>(n,0);}int in_=m_max(SOLE_LONG*tilt*17453/10/lands,200);int all=2000*3700/961;int full=SOLE*lands/2;int was=0;     // in_: us until the whole sole is down; tilt in tenths of a degree; full: mm3 of air a second
-    for(int i=0;i<n;i+=1){int us=i*1000000/RATE;int now=0;if(us<all){int x=qn(i*1000,RATE/1000*all);int left=Q_ONE-x+q_mul(q_sin(q_mul(x,1686629713)),qn(159155,1000000));int part=Q_ONE;if(us<in_){int t=qn(i*1000,RATE/1000*in_);part=q_mul(q_mul(t,t),3*Q_ONE-2*t);}now=q_to(q_mul(left,part),full);}
+int sinks_at(int lands,int hard,int us){int all=2000*3700/hard;if(us>=all){return 0;}int turn=us*1024/all;int left=1000-us*1000/all+q_to(q_sin(1686629713/1024*turn),1000)*159/1000;return lands*m_clamp(left,0,1000)/1000;}
+// How much of the sole is down, sample by sample: as it goes down on ground that is quite flat, tilted so many tenths of a degree.
+int all_down(int lands,int tilt){return m_max(SOLE_LONG*tilt*17453/10/lands,200);}
+List<int> flat_down(int lands,int tilt,int n){List<int> l=new List<int>();int in_=all_down(lands,tilt);for(int i=0;i<n;i+=1){int us=i*1000000/RATE;int part=Q_ONE;if(us<in_){int t=qn(i*1000,RATE/1000*in_);part=q_mul(q_mul(t,t),3*Q_ONE-2*t);}l.push(part);}return l;}
+// The same on ground that is not flat. The sole comes down in patches, each when the ground under it is reached, and each in the time that the tilt takes to cross it.
+const int PATCH=12;const int UNEVEN=2;             // mm across one, and mm from the lowest to the highest
+List<int> rough_down(int lands,int tilt,int n,Lots o){int many=SOLE/(PATCH*PATCH);int in_=all_down(lands,tilt);int over=m_max(in_*PATCH/SOLE_LONG,60);List<int> l=new List<int>(n,0);
+    for(int k=0;k<many;k+=1){int at_=o.next(1000)*in_/1000+o.next(1000)*UNEVEN*1000/lands;for(int i=at_*RATE/1000000;i<n;i+=1){int us=m_max(i*1000000/RATE-at_,0);if(us>=over){l[i]=l[i]+Q_ONE/many;continue;}int t=qn(us,over);l[i]=l[i]+q_mul(q_mul(t,t),3*Q_ONE-2*t)/many;}}return l;}
+export List<int> hole(int lands,int hard,int tilt,int n){if(lands<=0){return new List<int>(n,0);}return sinks_in(lands,hard,flat_down(lands,tilt,n),n);}
+export List<int> rough_hole(int lands,int hard,int tilt,int n,Lots o){if(lands<=0){return new List<int>(n,0);}return sinks_in(lands,hard,rough_down(lands,tilt,n,o),n);}
+List<int> sinks_in(int lands,int hard,List<int> part,int n){List<int> l=new List<int>();int all=2000*3700/hard;int full=SOLE*lands/2;int was=0;     // full: mm3 of air a second
+    for(int i=0;i<n;i+=1){int us=i*1000000/RATE;int now=0;if(us<all){int x=qn(i*1000,RATE/1000*all);int left=Q_ONE-x+q_mul(q_sin(q_mul(x,1686629713)),qn(159155,1000000));now=q_to(q_mul(left,part[i]),full);}
         l.push((now-was)*RATE/1000*191/1000);was=now;}      // 191: 1.2 kg/m3 over 2 pi, thousandths
     return l;}
 // What the knocks of clods are like on this ground.
@@ -53,11 +64,13 @@ void rings(List<int> into,List<int> hit,Footing g){int off=carried_off(g);List<N
         int w=q.hertz*628/100;int gain=w/100*w/100*334/SHOE_G*q.share/1000;      // thousandths of a millionth of a Pa for each uN s: 1.2 x 0.12 / (4 pi 343) of it for a kilogram
         for(int i=0;i<into.len();i+=1){int x=hit[i]*gain;int y=(2*(c>>8)*y1-(rr>>8)*y2-(c>>8)*x1)/1048576+x;x1=x;y2=y1;y1=y;into[i]=into[i]-y/1000;}}}
 // ---- all of it ----
-export List<int> lands_on(Footing g,Crumbs c,int lands,int down,int seed){int n=RATE*(down+30)/1000;Lots o=lots(seed);List<int> l=hole(lands,20+o.next(41),n);List<int> hit=new List<int>(n,0);if(lands<=0){return l;}
+export List<int> lands_on(Footing g,Crumbs c,int lands,int down,int seed){int n=RATE*(down+30)/1000;Lots o=lots(seed);int hard=brings_up(g);int tilt=20+o.next(41);List<int> l=hole(lands,hard,tilt,n);if(!c.loose){l=rough_hole(lands,hard,tilt,n,o);}List<int> hit=new List<int>(n,0);if(lands<=0){return l;}
     // What it goes through as it lands, by v2 / 2a; as much again is scraped as it slides and pushes off.
-    int deep=lands*lands/1922;                         // thousandths of a mm
+    int deep=lands*lands/(2*hard);                         // thousandths of a mm
     int bulk=SOLE*deep;int part=500;if(c.loose){part=100;}int first=bulk/1000*part/c.mean*3;first=m_min(first,6000);int all=first*2;
-    for(int i=0;i<all;i+=1){int us=0;int v=0;if(i<first){us=o.next(7000);v=sinks_at(lands,us);}else if(i%2==0){us=7000+o.next(down*250);v=500+o.next(400);}else{us=down*1000*7/10+o.next(down*300);v=400+o.next(1600);}
+    for(int i=0;i<all;i+=1){int us=0;int v=0;if(i<first){us=o.next(2000*3700/hard);v=sinks_at(lands,hard,us);}else if(i%2==0){us=7000+o.next(down*250);v=500+o.next(400);}else{us=down*1000*7/10+o.next(down*300);v=400+o.next(1600);}
         v=v*(200+o.next(800))/1000;int which=o.next(1000);int at_=us*RATE/1000000;int way=o.next(2001)-1000;
         if(i%3==0){knocks(l,c,which,at_,v,way,1400);int a=c.size[which];int um=a*a/1000*a/1000;int push=um*4189/1000*c.weight/1000*v/1000*3/2000;int over=m_max(c.lasts[which]*RATE/1000000000,1);for(int k=0;k<over&&at_+k<n;k+=1){hit[at_+k]=hit[at_+k]+push/over;}}else{knocks(l,c,which,at_,v,way,1000);}}
-    rings(l,hit,g);return l;}
+    rings(l,hit,g);
+    // One clod in twenty is thrown up behind, at 1 to 4 m/s, and comes down as fast as it went: a patter after the hoof has gone.
+    for(int i=0;i<RATE*85/100;i+=1){l.push(0);}for(int i=0;i<first/20;i+=1){int v=1000+o.next(3000);int us=down*1000+v*2000*100/981;knocks(l,c,o.next(1000),us/1000*RATE/1000,v,o.next(2001)-1000,1000);}return l;}

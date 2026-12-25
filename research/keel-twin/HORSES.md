@@ -301,29 +301,28 @@ That the forefeet land one after the other and the hind feet after them, and tha
     . research/keel-twin/sources.sh          # after make native; or build everything with check.sh
     research/keel-twin/programs/hoofbeats.sh research/keel-twin/build/hoofbeats 0 12500 charge.wav       # 0 firm loess, 1 loess trodden to dust
 
-1. **The hoof stops.** 1.1 kg comes down at the measured speed for the horse's pace and is brought up as hard as was measured.
+1. **The hoof stops.** 1.1 kg comes down at the measured speed for the horse's pace and is brought up as hard as was measured: 98 times gravity on dust, and on firm ground 167, the hardest there was.
 2. **The leg carries.** Between them the four legs hold up the horse's weight over each stride, for as long as the picture's own feet are down.
 3. **The ground moves the air.** The push shakes the ground round about as well as under the hoof. For deep, even, springy ground the answer is exact (Lamb, 1904). Counting only
    the patch under the hoof, as `keel-physics` does, came out 12 to 23 decibels too quiet.
 4. **It makes a hole.** What sinks into the ground is no longer in the air, and air closes in behind it. This is most of the thud, some 25 times what the springing of the ground gives, and it was
-   missing at first (`animal/crush`).
+   missing at first (`animal/crush`). Firm ground is uneven, so the sole goes down in some 90 patches one after another, and not smoothly. That is the clap: it raised what lies above 1,000 a second by about 8 decibels.
 5. **The ground breaks.** Clods of 3 to 24 mm knock on one another and on the shoe. How long a knock lasts, and so its pitch, comes from their size and from how stiff the ground is, which was measured.
-   This is the crunch. Dust has hardly any.
+   This is the crunch. Dust has hardly any. One clod in twenty is thrown up and patters down after the hoof has gone.
 6. **The shoe knocks.** It is a steel bar held on horn that gives, so it has notes, the lowest at 938 a second. The horn and the ground swallow them within a few thousandths of a second: no bell on earth.
 7. **The horse breathes**, once to each stride, out as its forefeet land: 70 litres a second through its nostrils (`animal/breath`).
 8. **It travels.** Each hoof is heard from where it falls, later and fainter the further off, and at each ear apart.
 
 | | Measured | Supposed |
 |---|---|---|
-| Hoof | speed it lands at, how hard it stops (on turf and artificial track), weight | the shape of the blow, and that dry loess stops it as those do |
+| Hoof | speed it lands at, how hard it stops (on turf and artificial track), weight | the shape of the blow; that dry loess stops it as the hardest turf did, which is probably too gentle, and dust as the mean |
 | Leg | how much of the weight is on the forelegs at the gallop | the same at the trot and canter |
 | Ground | firm loess at Beersheba: density, speed of its waves | how far it gives sideways; everything about the dust |
-| Hole and clods | | that half the ground under a hoof packs down; the sizes of clods, how many, and how often each knocks |
+| Hole and clods | | that half the ground under a hoof packs down; that firm ground is uneven by 2 mm in patches of 12; the sizes of clods, how many, how often each knocks, and how many are thrown |
 | Shoe | the weight of a steel shoe, how far horn gives and how much it swallows | its breadth and thickness, and how much of it touches the ground |
 | Breath | litres a second, one to a stride, out while the forelegs carry | how wide the airway is where it is narrowest, and that 4 parts in 100 of the pressure there turns to noise |
 
-At the loudest second it comes to 78 decibels on firm ground, or 69 as an ear weighs them. **No real hoofbeat has been compared with it yet.** There are no stones, no harness, no echo, and no earth
-that is thrown up and falls back. The thud is mostly below 500 vibrations a second, which a phone's speaker plays badly: use headphones.
+At the loudest second it comes to 77 decibels on firm ground. **No real hoofbeat has been compared with it yet.** There are no stones, no harness and no echo. Most of the thud is below 500 vibrations a second, which a phone's speaker plays badly: use headphones.
 
 ## Known faults
 

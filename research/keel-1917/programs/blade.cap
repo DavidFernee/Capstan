@@ -1,4 +1,8 @@
-// blade        the sword-bayonet of 1907 (#1268) as a table for programs/gallopers.cap: writes bayonet.csv where it is started
-// How many triangles, then for each its colour and three corners, tenths of a millimetre from where the hand closes; its point towards -x and its edge down.
-int main(){Weapon w=bayonet_1907();Soup s=w.s;CsvText t=$"{s.t.len()/18}\n";for(int i=0;i<s.t.len();i+=18){t+=$"{s.t[i+2]&0xFFFFFF},{s.t[i+3]-w.hold.x},{s.t[i+4]-w.hold.y},{s.t[i+5]-w.hold.z},{s.t[i+8]-w.hold.x},{s.t[i+9]-w.hold.y},{s.t[i+10]-w.hold.z},{s.t[i+13]-w.hold.x},{s.t[i+14]-w.hold.y},{s.t[i+15]-w.hold.z}\n";}
-    if(let d=host_start_directory("write,create")){if(dir_write_csv(d,"bayonet.csv",t)==0){return 0;}}return 1;}
+// blade        what he carries in steel, as tables for programs/gallopers.cap: writes bayonet.csv and rifle.csv where it is started
+// The sword-bayonet of 1907 and the Short Lee-Enfield (#1268). How many triangles, then for each its colour and three corners, tenths of a millimetre: the bayonet's from where the hand closes, its point towards -x and
+// its edge down; the rifle's from its muzzle, its butt towards x, its sights up and its left side towards z. The colour has 2 << 24 on it where it is metal. The rifle's own sling is left off: it hangs slack, and his is drawn tight.
+CsvText told_steel(Soup s,P3 from,bool kinds){List<CsvText> l=new List<CsvText>();CsvText t=$"{s.t.len()/18}\n";for(int i=0;i<s.t.len();i+=18){int c=s.t[i+2]&0xFFFFFF;int mat=s.t[i+1];if(kinds&&(mat==BLUED||mat==BURNISHED||mat==BRASSED)){c=c|(2<<24);}
+        t+=$"{c},{s.t[i+3]-from.x},{s.t[i+4]-from.y},{s.t[i+5]-from.z},{s.t[i+8]-from.x},{s.t[i+9]-from.y},{s.t[i+10]-from.z},{s.t[i+13]-from.x},{s.t[i+14]-from.y},{s.t[i+15]-from.z}\n";if(i%3600==0){l.push(t);t="";}}
+    l.push(t);while(l.len()>1){List<CsvText> b=new List<CsvText>();for(int i=0;i<l.len();i+=2){if(i+1<l.len()){b.push(l[i]+l[i+1]);}else{b.push(l[i]);}}l=b;}return l[0];}
+int main(){Weapon w=bayonet_1907();Weapon r=short_lee_enfield(false);
+    if(let d=host_start_directory("write,create")){if(dir_write_csv(d,"bayonet.csv",told_steel(w.s,w.hold,false))==0&&dir_write_csv(d,"rifle.csv",told_steel(r.s,p3(0,0,0),true))==0){return 0;}}return 1;}

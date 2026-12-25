@@ -29,25 +29,28 @@ const int CELL=64;const int CELLS=170;
 struct Cover { P3 lo;List<int> area;
     int at_(P3 p){int i=(p.x-self.lo.x)/CELL;int j=(p.y-self.lo.y)/CELL;int k=(p.z-self.lo.z)/CELL;if(p.x<self.lo.x||p.y<self.lo.y||p.z<self.lo.z||i>=CELLS||j>=CELLS||k>=CELLS){return -1;}return (k*CELLS+j)*CELLS+i;}
     void lay(Carved f){for(int t=0;t<f.tri.len();t+=3){P3 a=corner_(f,f.tri[t]);P3 b=corner_(f,f.tri[t+1]);P3 c=corner_(f,f.tri[t+2]);P3 n=across_both(p3((b.x-a.x)<<10,(b.y-a.y)<<10,(b.z-a.z)<<10),p3((c.x-a.x)<<10,(c.y-a.y)<<10,(c.z-a.z)<<10));int o=self.at_(p3((a.x+b.x+c.x)/3,(a.y+b.y+c.y)/3,(a.z+b.z+c.z)/3));if(o>=0){self.area[o]=self.area[o]+whole_root_(n.x*n.x+n.y*n.y+n.z*n.z)/2;}}}
-    // Of the skin round about a place, how much is hidden, thousandths.
-    int hides(P3 p){int s=0;for(int x=-2;x<3;x+=1){for(int y=-2;y<3;y+=1){for(int z=-2;z<3;z+=1){int o=self.at_(p3(p.x+x*CELL,p.y+y*CELL,p.z+z*CELL));if(o>=0){s+=self.area[o];}}}}return m_min(s*1000/(25*CELL*CELL),930);}
+    // Of the skin round about a place, how much is hidden, thousandths. Hair stands off and lies over itself, and is seen aslant, so it hides about twice what it covers from straight above: supposed.
+    int hides(P3 p){int s=0;for(int x=-2;x<3;x+=1){for(int y=-2;y<3;y+=1){for(int z=-2;z<3;z+=1){int o=self.at_(p3(p.x+x*CELL,p.y+y*CELL,p.z+z*CELL));if(o>=0){s+=self.area[o];}}}}return m_min(s*1000/(13*CELL*CELL),930);}
 }
 P3 corner_(Carved f,int i){return p3(f.pos[i*3],f.pos[i*3+1],f.pos[i*3+2]);}
 // ---- a surface told ----
 // How open a place is, thousandths: how much nearer than it should be the skin is, a little way straight out. Nostrils, the corners of eyes, between lips and between fingers.
 int open_at(Clay c,P3 p,P3 n){int shut=0;for(int k=0;k<3;k+=1){int far=(3+k*k*4)*PER_MM;P3 q=along_by(p,n,far);int d=c.look(q.x,q.y,q.z)/FINE_;shut+=m_clamp((far-d)*1000/far,0,1000)*(300-k*40)/1000;}return 1000-m_min(shut,800);}
-void put_in(Told o,Paints p,Carved f,Cover? hair,int rgb,Clay? near,int kind,bool head){
-    int n=f.pos.len()/3;List<int> now=new List<int>(n,-1);Look_ k=new Look_{r:0,g:0,b:0,rough:0,shine:0,sheen:0,bump:0,through:0};
-    for(int t=0;t<f.tri.len();t+=3){
-        if(head){P3 q=o.f.back(corner_(f,f.tri[t]));if(q.y< -225*PER_MM||(q.y< -150*PER_MM&&m_abs(q.x)>(84-m_max(-q.y/PER_MM-190,0))*PER_MM)){continue;}}
-        for(int e=0;e<3;e+=1){int i=f.tri[t+e];if(now[i]>=0){continue;}now[i]=o.v.len()/7;P3 at_=corner_(f,i);P3 q=as_told(o.f.back(at_));P3 a=p3(f.nor[i*3],f.nor[i*3+1],f.nor[i*3+2]);P3 w=one_long(p3(a.x*64,a.y*64,a.z*64));
+// For every corner, the first that lies in the same cell of so many 1/32 mm; or itself, where that is nothing. Teeth are made finer than the skin round them, and here need not be.
+List<int> leaders(Carved f,int cell){int n=f.pos.len()/3;List<int> to=new List<int>();for(int i=0;i<n;i+=1){to.push(i);}if(cell<1){return to;}List<int> first=new List<int>(65536,-1);List<int> next=new List<int>(n,-1);
+    for(int i=0;i<n;i+=1){P3 a=corner_(f,i);int x=(a.x+(1<<20))/cell;int y=(a.y+(1<<20))/cell;int z=(a.z+(1<<20))/cell;int k=(x*7919+y*104729+z*1299709)&65535;int q=first[k];bool found=false;while(q>=0&&!found){P3 b=corner_(f,q);if((b.x+(1<<20))/cell==x&&(b.y+(1<<20))/cell==y&&(b.z+(1<<20))/cell==z){found=true;to[i]=q;}else{q=next[q];}}if(!found){next[i]=first[k];first[k]=i;}}return to;}
+void put_in(Told o,Paints p,Carved f,Cover? hair,int rgb,Clay? near,int kind,bool head,int cell){
+    List<int> to=leaders(f,cell);int n=f.pos.len()/3;List<int> now=new List<int>(n,-1);Look_ k=new Look_{r:0,g:0,b:0,rough:0,shine:0,sheen:0,bump:0,through:0};
+    for(int t=0;t<f.tri.len();t+=3){if(to[f.tri[t]]==to[f.tri[t+1]]||to[f.tri[t+1]]==to[f.tri[t+2]]||to[f.tri[t+2]]==to[f.tri[t]]){continue;}
+        if(head){P3 q=o.f.back(corner_(f,f.tri[t]));if(q.y< -225*PER_MM||(q.y< -115*PER_MM&&m_abs(q.x)>(82-m_max(-q.y/PER_MM-190,0))*PER_MM)){continue;}}
+        for(int e=0;e<3;e+=1){int i=to[f.tri[t+e]];if(now[i]>=0){continue;}now[i]=o.v.len()/7;P3 at_=corner_(f,i);P3 q=as_told(o.f.back(at_));P3 a=p3(f.nor[i*3],f.nor[i*3+1],f.nor[i*3+2]);P3 w=one_long(p3(a.x*64,a.y*64,a.z*64));
             At_ m=new At_{o:p3(0,0,0),x:o.f.x,y:o.f.y,z:o.f.z};P3 b=m.back(w);seen_as(p,k,f.parts[f.of_[t/3]],f.grain[i*3],f.grain[i*3+1],f.grain[i*3+2],at_.x,at_.y,at_.z,at_.x,at_.y,at_.z,42,true);int mat=kind;
             // Dust and three days in the open lie on skin.
             if(kind==1){int dust=95+((soft3(at_.x,at_.y,at_.z,420)*90)>>10);tint_to(k,1500,1060,640,dust);}
             if(let h=hair){int hid=h.hides(at_);if(hid>0){int r=(rgb>>16)&255;int g=(rgb>>8)&255;int c=rgb&255;tint_to(k,r*r*4096/65025*6/10,g*g*4096/65025*6/10,c*c*4096/65025*6/10,hid);if(hid>620){mat=3;}}}
             int open=1000;if(let c=near){open=open_at(c,at_,w);}open=180+open*820/1000;
             o.v.push(q.x);o.v.push(q.y);o.v.push(q.z);o.v.push(-b.z>>6);o.v.push(b.y>>6);o.v.push(b.x>>6);o.v.push((mat<<24)|(byte_(k.r*open/1000)<<16)|(byte_(k.g*open/1000)<<8)|byte_(k.b*open/1000));}
-        o.t.push(now[f.tri[t]]);o.t.push(now[f.tri[t+1]]);o.t.push(now[f.tri[t+2]]);}}
+        o.t.push(now[to[f.tri[t]]]);o.t.push(now[to[f.tri[t+1]]]);o.t.push(now[to[f.tri[t+2]]]);}}
 // The mean colour of the skin told so far.
 int mean_skin(Told o){int r=0;int g=0;int b=0;int n=0;for(int i=6;i<o.v.len();i+=7){int c=o.v[i];if((c>>24)!=1){continue;}r+=(c>>16)&255;g+=(c>>8)&255;b+=c&255;n+=1;}n=m_max(n,1);return ((r/n)<<16)|((g/n)<<8)|(b/n);}
 // ---- who they are ----
@@ -64,10 +67,10 @@ Athlete trooper(int who){
 Told head_of(Athlete a,Paints p){Physique b=a.b;Rig r=rigged(b,standing_pose());int per=PER_MM*(b.tall*1000/1750)/1000;Clay q=body_clay(b,r);OwnSkin own=hide_of(b,a.l.seed,r);veins_under(own,q,b,r);p.hides.push(own);
     Sculptor s=headed(q,b,r,a.l,a.mane_());P3 h=r.head.o;P3 lo=p3(h.x-5600,h.y-8000,h.z-6400);P3 hi=p3(h.x+5600,h.y+5000,h.z+5600);Cast face=q.mould(FACE,0,lo,hi);
     face.f.parts[0]=stock_of(OF_SKIN,b.melanin,a.l.seed,0);int shaved=a.shadow;paint_head(face,s,shaved,a.cut,a.flush);if(a.beard==2){lip_only(face,s,shaved);}
-    Cover c=new Cover{lo:p3(h.x-CELL*CELLS/2,h.y-CELL*CELLS/2,h.z-CELL*CELLS/2),area:new List<int>(CELLS*CELLS*CELLS,0)};c.lay(face_hair(face,s,q,a.hair,0,a.l.seed,a.beard));if(a.beard==2){paint_head(face,s,shaved,a.cut,a.flush);}
-    own_colours(face,own,b,r,0,true);own_parts(face.f,face.near,0,own);Told o=new Told{f:r.head,v:new List<int>(),t:new List<int>()};q.choose(h.x,h.y,h.z,9000);put_in(o,p,face.f,c,a.hair,q,1,true);
+    Cover c=new Cover{lo:p3(h.x-CELL*CELLS/2,h.y-CELL*CELLS/2,h.z-CELL*CELLS/2),area:new List<int>(CELLS*CELLS*CELLS,0)};c.lay(face_hair(face,s,q,a.hair,0,a.l.seed,a.beard));c.lay(scalp_hair(face,s,felt(q,p3(h.x-9000,h.y-14000,h.z-9000),p3(h.x+9000,h.y+7000,h.z+9000),96),a.cut,a.hair,0,a.l.seed,p3(0,0,0)));if(a.beard==2){paint_head(face,s,shaved,a.cut,a.flush);}
+    own_colours(face,own,b,r,0,true);own_parts(face.f,face.near,0,own);Told o=new Told{f:r.head,v:new List<int>(),t:new List<int>()};q.choose(h.x,h.y,h.z,9000);put_in(o,p,face.f,c,a.hair,q,1,true,0);
     println($"a neck of {(h.y-r.neck.o.y)/per} mm from its root to his eyes; {o.corners()} corners of skin");
-    put_in(o,p,eyes_of(s,a.eyes),none,0,none,1,false);Camera_ k=camera_at(p3(h.x,h.y,h.z+30000),h,150,60,p);show_mouth(k,s);for(int i=0;i<k.l.len();i+=1){put_in(o,p,k.l[i].f,none,0,q,0,false);}return o;}
+    put_in(o,p,eyes_of(s,a.eyes),none,0,none,1,false,0);Camera_ k=camera_at(p3(h.x,h.y,h.z+30000),h,150,60,p);show_mouth(k,s);for(int i=0;i<k.l.len();i+=1){put_in(o,p,k.l[i].f,none,0,q,0,false,38);}return o;}
 // Where a moustache grows, of where a beard would: between the nose and the lip, and a little past the corners of the mouth.
 void lip_only(Cast m,Sculptor s,int shadow){Carved f=m.f;for(int i=0;i<f.pos.len();i+=3){P3 q=s.f.back(p3(f.pos[i],f.pos[i+1],f.pos[i+2]));int x=m_abs(q.x*10/s.u);int y=q.y*10/s.u;int z=q.z*10/s.u;bool there=x<330&&y< -430&&y> -690-x/4&&z>500;if(there&&f.grain[i+1]<120){f.grain[i+2]=1000;}else{f.grain[i+2]=m_min(f.grain[i+2],m_min(shadow/10,150));}}}
 // ---- the hands ----
@@ -81,7 +84,7 @@ Closed hand_of(Athlete a,Paints p,int s){Physique b=a.b;int out_=1-2*s;Stance e=
     List<int> g=new List<int>();for(int k=0;k<m.near.len();k+=1){int tag=m.near[k];int v=40*per;if(tag>=40&&tag<50&&tag%2==s){v=m_clamp(r.fore[s].back(p3(m.f.pos[k*3],m.f.pos[k*3+1],m.f.pos[k*3+2])).y+r.forearm-34*per,-40*per,40*per);}g.push(v);}m=cut_along(m,g);
     // What goes up the cuff is drawn in a little, to go up it.
     for(int k=0;k<m.near.len();k+=1){P3 v=r.fore[s].back(p3(m.f.pos[k*3],m.f.pos[k*3+1],m.f.pos[k*3+2]));int up=v.y+r.forearm-6*per;if(up>0){int by=1000-m_min(up*260/(28*per),260);P3 w=r.fore[s].put(v.x*by/1000,v.y,v.z*by/1000);m.f.pos[k*3]=w.x;m.f.pos[k*3+1]=w.y;m.f.pos[k*3+2]=w.z;}}
-    own_colours(m,own,b,r,a.flush+20,false);own_parts(m.f,m.near,n,own);At_ f=new At_{o:d.o,x:p3(WHOLE,0,0),y:p3(0,WHOLE,0),z:p3(0,0,WHOLE)};Told o=new Told{f:f,v:new List<int>(),t:new List<int>()};q.choose(d.o.x,d.o.y-2000,d.o.z,8000);put_in(o,p,m.f,none,0,q,1,false);
+    own_colours(m,own,b,r,a.flush+20,false);own_parts(m.f,m.near,n,own);At_ f=new At_{o:d.o,x:p3(WHOLE,0,0),y:p3(0,WHOLE,0),z:p3(0,0,WHOLE)};Told o=new Told{f:f,v:new List<int>(),t:new List<int>()};q.choose(d.o.x,d.o.y-2000,d.o.z,8000);put_in(o,p,m.f,none,0,q,1,false,0);
     At_ w=new At_{o:p3(0,0,0),x:f.x,y:f.y,z:f.z};P3 u=w.back(way);return new Closed{o:o,mid:as_told(f.back(mid)),way:p3(-u.z>>6,u.y>>6,u.x>>6)};}
 int main(){
     List<Tainted> a=args(1,2,2);if(a.len()!=1){return 2;}int who=-1;if(let v=validate_int(a[0])){if(v>=0&&v<=63){who=v;}}if(who<0){return 2;}

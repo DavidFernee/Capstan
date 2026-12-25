@@ -57,14 +57,14 @@ Assumed: the number of rifles, how often they fired, every pace, level bare grou
 
 ![One of them, close to](images/trooper.jpg)
 
-The same battle, seen by somebody keeping pace with the line. Each rider is where `lib/battle` has him, on one of the twelve Walers of #1230, with the saddle and kit of #1233, the uniform of #1225, the bayonet of #1268 and a face by #1289. The light is #1230's, for half past four on 31 October 1917. The films show the line 870 to 856 m from the trench. Nobody in this stretch is hit then.
+The same battle, seen by somebody keeping pace with the line. Each rider is where `lib/battle` has him, on one of the twelve Walers of #1230, with the saddle and kit of #1233, the uniform of #1225, the bayonet and rifle of #1268, and the head and hands of #1367's people. The light is #1230's, for half past four on 31 October 1917. The films show the line 870 to 856 m from the trench. Nobody in this stretch is hit then.
 
 | Program | What it does |
 |---|---|
 | `muster` | Writes down who was where, thirty times a second, and where bullets struck the earth |
 | `backs` | Follows a horse's saddle and irons through one stride, at 24 moments, and the horse as a solid thing |
-| `heads` | Makes a trooper's head from #1289's clay: a corner every 2 mm, coloured by its blood, pigment, brows, stubble and moustache |
-| `blade` | Hands over the bayonet |
+| `faces` | Makes a trooper's head and both his hands from Keel's shared people (`keel-athletes`, #1367), the near hand shut on the reins and the off hand on the bayonet, coloured by their blood, pigment, brows, stubble and moustache |
+| `blade` | Hands over the bayonet and the rifle |
 | `gallopers` | Seats a man over that back for three strides in the wind of his going, and keeps the third |
 | `fitting` | Brings out whatever is inside the horse, and keeps him at three levels of detail |
 | `ground` | Draws. `ground.sh` runs all of these |
@@ -81,6 +81,8 @@ Published: a seated body answers most to shaking near 5 times a second ([Toward 
 
 **His neck** bends as #1331's athletes' do: the bend is shared among six joints, the head stands forward and tips back 59 degrees at most. So he can lean forward and still look ahead. His collar is let out to fit it, and his jacket raised over the slope from neck to shoulder, both by eye.
 
+**Their rifles are slung.** "Their rifles were slung over their backs": the [Anzac Portal](https://anzacportal.dva.gov.au/wars-and-missions/ww1/military-organisation/australian-imperial-force/australian-light-horse). Each is laid on the back it is on, as a stiff thing on a round one, and its sling is drawn tight round him under the off arm. **Supposed:** over the near shoulder with the butt by the off hip, bolt outwards, and how steep. It does not slap his back as it would.
+
 **The men are nobody.** Twelve were made up by lot, all grown. One is Aboriginal by choice: Aboriginal men served in the Light Horse, though the rules of the day were against it. Some look set, some afraid, some are shouting; what they feel is supposed. Six have moustaches.
 
 A picture is refused if a rider is missing, if any part of a man near by is inside his horse, or if a hoof is more than 25 mm in the ground. Up to 15 mm of a hoof's toe dips as it rolls over; that is laid flat on the surface.
@@ -90,7 +92,7 @@ A picture is refused if a rider is missing, if any part of a man near by is insi
 - **Falls are not drawn.** A horse that goes down is left out, and one that loses its rider runs on alone. So only stretches where neither happens near by are fit to be filmed.
 - **Every stride is the same.** A man's face, hands and blade do not change from one to the next.
 - **Changing pace is wrong.** From trot to gallop the feet jump to new places, and a hoof slid 691 mm. At a steady gallop it is 4 mm.
-- **Faces are a surface with colours on it.** Light does not go into the skin as it does in #1289's own pictures; the strip between the nostrils is toned down by eye, teeth are rough, and hair is a shade on the head, not hairs.
+- **Faces are a surface with colours on it.** Light does not go into the skin as it does in `keel-athletes`' own pictures, and brows, moustache and hair are shades on it, not hairs.
 - **Close to, cloth has ragged edges,** where only what could be seen from one side was handed over.
 - **Missing:** the lines behind, the trench and the town. The same twelve men and horses come round again.
 
