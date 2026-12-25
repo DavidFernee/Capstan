@@ -1,0 +1,167 @@
+# Keel athletes
+
+**Status:** research prototype, stacked on #1248 (furniture), whose light tracer it uses. Not a supported contract. Not medical.
+
+People of different builds, ages and colouring, running, jumping, sitting, kicking, handballing and bouncing a football, shooting and dribbling a basketball, and bowling a cricket ball. All Capstan: the bodies, the clothes, the hair, the grass and the camera. There is no C host, shader, graphics card, imported mesh, scan or photograph.
+
+![Ten athletes](images/ten.jpg)
+
+*Everybody here is invented, and so are their clubs.*
+
+## Use it
+
+```java
+Paints p=paints();
+Athlete a=athlete(adult_of(Grown.Woman,1690,57,26).trained(720),12);     // 1690 mm, 57 kg, aged 26, fit; face number 12
+a.pose=running();a.b.melanin=640;a.cut=PONYTAIL;a.hair=0x1C1614;
+a.top=kit_(p,1,0xE9573F,0xF4F0E8,0x20242C,0,1);a.bottoms=kit_(p,6,0x20242C,0xE9573F,0xF4F0E8,0,0);
+Camera_ c=view_(p,mm3(0,870,60),-48,9000,900,185,6);                     // where it looks, from where, and with what lens
+a.enter(c);grassed(c);Pixmap picture=c.take(880,1100,48);
+```
+
+`programs/play WHICH SAMPLES WIDE` takes the ten pictures above (0 to 9), and with 10 added, the same moment close to the face.
+
+| To choose | Write |
+|---|---|
+| A body | `adult_of(Grown.Man,tall_mm,kg,age).trained(0 to 1000)` |
+| A moment | `running` `jogging` `marking` `sitting` `kicking` `handballing` `bouncing` `shooting` `dribbling` `bowling`, or a `Stance` of your own |
+| Hair | `CROP` `SHORT` `PONYTAIL` `BUN` `CURLS` `BOB` `SHAVED`; `beard`, `shadow`, `grey` |
+| Clothes | `sleeve`, `hem`, `neck`, `leg`, `loose`, `ease` in millimetres; `kit_` for the pattern, colours and number |
+
+A `Stance` is written as one would describe it: how pelvis, chest and head are turned, and which way each limb points. Lengths do not come into it, so one stance fits every body.
+
+## How it works
+
+| File | What it has |
+|---|---|
+| `lib/build`, `lib/rig`, `lib/plays` | What a body is like, where its bones lie in a pose, and the poses |
+| `lib/clay` | One continuous surface melted together from bars, with groups that melt only at the joint they share, so a hand on a hip does not weld |
+| `lib/flesh` | About 200 muscles, bones and pads of fat, joints crossed where they cross them; fingers that close until they touch what is held |
+| `lib/putty`, `lib/visage`, `lib/head` | The face: skull, flesh, lids, lips, ears and folds, moved by muscles and worn by years. `head` draws its measures by number and sets it on the neck |
+| `lib/thews`, `lib/neck` | The 26 muscles of a neck and which way each turns it; a head that only they can move, and somebody minding where it looks |
+| `lib/tape` | A tailor's tape, for holding a body against published girths |
+| `lib/felt`, `lib/tailor`, `lib/shod` | Clothes cut round the body in a fitting room, then carried on it into the pose by extended position-based dynamics; shoes and socks |
+| `lib/tresses`, `lib/person_parts` | Hair by the strand, brows, lashes, beards; the colouring of skin and eyes |
+| `lib/camera`, `lib/paints`, `lib/oval` | Paths of light from a sun and sky, light spreading under skin, hair lit along its length, a lawn of real blades, balls and a bench |
+| `lib/ear` | Ears nobody else has, twenty-two numbers to each, from the face library |
+| `lib/moves`, `lib/sports` | Movements through time, and the seventeen written so far |
+| `lib/gear`, `lib/matches` | What games are played with, and twelve people playing |
+| `lib/person`, `lib/scenes` | Everything put together |
+
+## Ball sports, moving
+
+![Twelve people playing ball sports](images/sports.jpg)
+
+```java
+Movement m=sport(DROP_PUNT);Played g=played(a.b,m);      // a kick, worked out for one body
+a.pose=g.at(a.b,ms);                                     // that body at a moment of it
+Hit h=g.hit(a.b);                                        // where the ball is met or let go, and how fast the foot, hand or bat is going
+```
+
+Seventeen movements (`lib/sports`): running; a drop punt, handball and mark; a jump shot and a netball shot; fast bowling and a cover drive; a shot at goal and a header; a serve and a forehand; a spin pass, a volleyball spike, a hockey hit, a swing with a round bat and a golf drive. All are right-handed; `mirrored` turns a pose about.
+
+- **Feet do not slide.** The foot that is down stays where it was put, and the body goes over it. A swinging knee bends as far as it must to clear the ground.
+- **Bodies fall as they should.** In the air the hips follow the pull of the earth from take-off to landing.
+- **Hands keep hold.** The path of a bat, stick, racquet or club is written, and the arms bend to reach it, whoever is holding it.
+
+`programs/match WHICH LATER SAMPLES WIDE` takes the twelve pictures above; `LATER` is 1000 for the moment the ball is met, more for after and less for before. `lib/gear` makes the bat, racquet, stick, round bat, club, pads and cap.
+
+## The neck
+
+![Three heads and necks, before above and after below](images/necks.jpg)
+
+- **It curves.** Six joints run from below the seventh vertebra to the skull. Of a turn, six tenths is made above the second vertebra, as in people; the split of a bend is a round figure.
+- **It stops.** A head asked to go further than 58 degrees down, 59 back, 42 to a side or 71 round goes that far and no further.
+- **Its muscles hold on to bones.** Sternomastoid runs from behind the ear to breastbone and collarbone, splenius from the skull to between the blades, and trapezius from the neck to the point of the shoulder. The first two thicken as they shorten. The shoulders stay where they are when the head moves.
+- **The head stands forward,** over the front of the shoulders and not behind them.
+
+### Moved by its muscles
+
+![A jogger looks over her shoulder; and the same neck in clay, its muscles reddening as they pull](images/looking.jpg)
+
+```java
+LivingNeck n=living_neck(a.b);Minder k=minder(n);        // a head with weight, on 26 muscles; and somebody minding where it looks
+k.look(n,60,5,0,1000);k.live(n,400);                     // sixty degrees left, five down, at ease: and four tenths of a second later
+Rig r=rigged_living(a.b,a.pose,n);                       // that moment, on a body
+a.looks_to(60,5,0,400);                                  // or all of it at once, for a picture
+```
+
+- **There is no other way to move it.** `LivingNeck` is a closed type and `nerve` the only way in; `refused/` shows the compiler saying so.
+- **Which way a muscle turns the head is not written down.** It follows from the two bones it joins: the left sternomastoid turns the head right, and pulling alone gives the lean and turn of a wry neck.
+- **The eyes go first,** the head a tenth of a second or more later, and the eyes come back to the middle as it arrives.
+- **Poses use them too.** Whoever holds a turned head in a `Stance` has the muscles for it standing out, as hard as that takes.
+
+`programs/minding WHO FRAME` draws one frame of a film of it, and `programs/glance MS SAMPLES WIDE` photographs the jogger.
+
+`programs/turns 0` (a man), `1` (a woman) or `2` (a heavy man) draws a plain clay head and neck in six positions from four sides, to be looked at after any change.
+
+## Rules kept
+
+- **Everybody is an adult.** Age is a type that cannot hold less than eighteen; `refused/` shows the compiler saying so.
+- **Everybody is dressed.** `enter` is the only way into a picture and it dresses the body first. Skin under clothes is taken away, not hidden.
+- **Nobody real.** Faces are drawn by number. There is no way in for a photograph, a scan or marks from one.
+- [Keel's Acceptable Use Policy](../keel-k7/ACCEPTABLE-USE.md) applies.
+
+## Checked
+
+`research/keel-athletes/check.sh`, after `make native`:
+
+| What | Result, native compiler |
+|---|---|
+| Six bodies, 1610 to 1980 mm and 55 to 104 kg | Each takes up the room its weight should, to within 3 percent, allowing for muscle being denser than water, and stands within 3.5 percent of its height (within 1 percent in these six) |
+| A man of 1860 mm and 87 kg and a woman of 1690 mm and 62 kg, taped as players are | Thirteen girths, each within two standard deviations of a published mean: neck, chest, waist, hip, flexed arm, thigh and calf |
+| A man's and a woman's neck, the head level and in six positions | From the root of the neck to the ear is 58 and 60 degrees up (published 50.0, spread 5.2), on the upright side. The shoulders move by less than 2 mm, the neck keeps its girth to within 8 percent, and head, neck and shoulders stay one piece |
+| Heads asked to go too far | Stop within a degree of the published range |
+| One body in ten poses | Keeps 98 to 101 percent of its volume and the length of its bones; 8 to 24 open edges in some 87,000 triangles, so the skin is very nearly but not quite closed |
+| Shorts and a singlet carried into a drop punt | No point more than 2 mm inside the body; under 2 percent of threads stretched by more than a quarter |
+| Programs the compiler must refuse | 4 of 4 |
+
+`programs/neck_checks`, which `check.sh` runs too, has 27 more:
+
+| What | Result |
+|---|---|
+| Strength bowing, tipping back, leaning and turning, a man and a woman | All eight within two standard deviations of people measured. A man tips back with 36 newton metres where the mean is 52; a woman bows with 22 where it is 15 |
+| A head flung from side to side | Reaches 733 degrees a second; people shaking theirs as hard as they can reach a median of 780 |
+| Nobody minding it | Falls forward and hangs 54 degrees down; pulled about at random it never goes more than 8 degrees past its range |
+| Jolted as a runner is | Nods through 4 degrees if minded, 57 if not |
+
+The strengths are partly a fit: how hard a square centimetre of muscle pulls, and where the muscles at the back are fastened, were settled with them in view. The directions, the speed and the wry neck were not.
+
+`programs/move_checks` has 134 more, on a man of 1860 mm and a woman of 1640 mm going through all seventeen movements a hundredth of a second at a time:
+
+| What | Result |
+|---|---|
+| A foot that is down | Does not slip |
+| Any foot | Never more than 5 mm into the ground |
+| Hands and what they hold | Never more than 10 mm apart |
+| Bones | Keep their length |
+| Somebody 0.6 seconds in the air | Rises 421 mm; a stone would rise 441 |
+
+266 measurements in all. The girths are held to published means; the other limits were chosen here, not taken from a standard. The girths come from different sports (rugby backs, basketball and soccer professionals), because no full table for Australian football was found. The first limit tried for cloth, 5 percent of threads stretched by more than an eighth, was not met: 6 to 10 percent were. It was replaced by the one above and the waistband's elastic was left out of the count.
+
+## Known limits
+
+- **Not yet indistinguishable from photographs.** At the size of a whole figure they can pass at a glance. Close to, hair gives it away first: its shine lies in patches, and loose hair is too thick. Then skin with too little shine, and cloth without seams.
+- **The face and the ponytail are copies.** `lib/tail`, the ponytail equation of Goldstein, Warren and Ball (2012), is Keel's hair library's own file (#1279). `lib/putty`, `lib/visage` and `lib/ear` were taken from Keel's face library (#1289, at `a8364d06`) and renamed; the bowl and groove of the ear are deeper here; `putty` has since had a fault in its distances put right here (a thin plate, such as an ear, seemed far too near along its own plane). That library is built on the medical one, which is never built together with the game's files used here. An advance in either has to be carried across by hand.
+- **Slow.** On one processor core, through the C back end, with two running at once, a person takes three to four minutes to make and one to six to photograph at 880 by 1100 with 32 samples. That is slower than before the new face and hair. The native compiler's code is slower. Not for live display.
+- **No film of a dressed person yet.** Bodies move through time and `Athlete` can carry its clothes from one moment to the next, but that has not been tried, and only single moments have been photographed.
+- **Movements are written by eye.** No player was filmed or measured, and the speeds of feet, hands and bats have not been held against published ones: a man's foot meets a football at about 14 metres a second here. A movement is forward and right-handed, with no tackling, dodging, diving, tactics or answer to where a ball really is.
+- **Missing skills**, among them: goalkeeping, wicket-keeping and fielding, pulls and cuts, backhands and volleys, digs and sets, kick-ins and ruck work, dribbling a soccer or hockey ball, pitching, and putting. The basketball dribble and bouncing a football are still poses.
+- **Two hands on a ball** are not led by it as they are by a bat: in the rugby pass they do not quite close on it.
+- **Batters** here wear a cloth cap, not a helmet.
+- **The neck's shares are fixed.** Its muscles turn three angles, and how those are spread over the joints is given (`lib/rig`), so a chin cannot be tucked in or thrust forward. Holding a head near the end of its turn takes more effort than it should.
+- **Shapes and colours are judged by eye**, against ordinary anatomy. Weight, height and girths are what is measured. The muscles are placed for their effect on the skin and no anatomist has checked them.
+- Poses are written by hand from general knowledge of each game. No coach or player has looked at them.
+- Cloth does not feel itself, and shoes do not crease. Numbers on jumpers are plain block figures.
+- `lib/camera` repeats methods of keel-furniture's `darkroom` and #1222's renderer. They should become one library.
+- Nothing is proved in HOL, none of this is in CI, and the repository's full suite was not run.
+
+## Sources
+
+- Faces: Keel's face library, #1289, and the sources it names, among them P. Ekman and W. Friesen, *Facial Action Coding System* (1978).
+- S. F. F. Gibson, *Constrained elastic surface nets* (1998). M. Macklin, M. Müller and N. Chentanez, *XPBD* (2016). G. M. Chaikin, *An algorithm for high speed curve generation* (1974).
+- J. T. Kajiya and T. L. Kay, *Rendering fur with three dimensional textures* (1989). S. R. Marschner and others, *Light scattering from human hair fibers* (2003). H. W. Jensen and others, *A practical model for subsurface light transport* (2001).
+- Girths: D. F. Hamilton and D. Gatherer, 27 rugby union professionals ([PMC4130114](https://pmc.ncbi.nlm.nih.gov/articles/PMC4130114)); K. Gryko and others, 35 basketball professionals ([PMC5969204](https://pmc.ncbi.nlm.nih.gov/articles/PMC5969204)); ISAK standards for 184 male and 173 female soccer players ([PMC10975034](https://pmc.ncbi.nlm.nih.gov/articles/PMC10975034)). Heights and weights in the football pictures are near those of McCaskie and others for AFL and AFLW squads ([doi 10.1186/s13102-022-00561-8](https://doi.org/10.1186/s13102-022-00561-8)). Density after W. E. Siri (1961).
+- Necks: girth of 8 women who play university football ([PMC5349392](https://pmc.ncbi.nlm.nih.gov/articles/PMC5349392)); the angle from neck to ear, 98 young adults standing ([PMC11042887](https://pmc.ncbi.nlm.nih.gov/articles/PMC11042887)); the upper neck's share of a turn ([PMC6467451](https://pmc.ncbi.nlm.nih.gov/articles/PMC6467451)); how far a neck goes, Celik and others (2023), as given in Keel's medical library (#1223), not read again here.
+- Neck muscles: sizes are means of three dissections, a thesis at [TU Delft](https://repository.tudelft.nl/file/File_4a728663-2c15-4f98-9f68-65579c3d7fe5) which also gives Kamibayashi and Richmond's (1998), and the men of [PMC10273350](https://pmc.ncbi.nlm.nih.gov/articles/PMC10273350); fibre lengths are the thesis's; women's volume against men's, [PMC3648672](https://pmc.ncbi.nlm.nih.gov/articles/PMC3648672). Strength: Vasavada, Li and Delp, *Spine* 26 (2001). A head's inertia: 21 heads ([TRID 185516](https://trid.trb.org/View/185516)). Its speed: 20 people ([doi 10.1007/BF00247595](https://link.springer.com/doi/10.1007/BF00247595)). Sharing effort: Crowninshield and Brand (1981); the smoothest path: Flash and Hogan (1985); both from general knowledge, not read again here.
+- Lengths of limbs as shares of height follow R. Drillis and R. Contini, *Body segment parameters* (1966), rounded.
