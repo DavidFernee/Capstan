@@ -43,11 +43,14 @@ export Figure fewer(Figure f,int cell){List<int> c=f.c;int lx=1<<30;int ly=1<<30
     return new Figure{n:f.n,c:out,tri:t,corners:out.len()/7,triangles:t.len()/3,gaps:new List<int>(),moved:f.moved};}
 // Fitted to his horse at one moment of its stride, and written down again as he lies on a trunk that is neither lifted nor tipped. No two of his corners are kept within
 // the same cell, so many mm: a dot of a picture 1,280 wide is 3 mm four metres off, and 9 mm twelve metres off.
+// A man with a leg inside his horse comes back with moved below nothing, and is not to be written.
 export Figure man_for(Horse h,Bones b,Roots root,Figure whole,int cell){
-    Figure f=fewer(whole,cell);Kit kit=f.on_kit(marching_order());Flesh flesh=fleshed(h,b,root);List<int> c=f.c;
-    if(f.clear_of(bulk_of(flesh,felt_back(h,b,flesh),kit,root))<0){println(h.nature.name+": his man is still inside him");}P3 r=b.untipped(kit.reins);f.n[3]=r.x;f.n[4]=r.y;f.n[5]=r.z;
+    Figure f=fewer(whole,cell);Kit kit=f.on_kit(marching_order());Flesh flesh=fleshed(h,b,root);List<int> c=f.c;Bulk solid=bulk_of(flesh,felt_back(h,b,flesh),kit,root);
+    int leg=f.legs_in(solid);if(leg>STILL_CLEAR){println(h.nature.name+$": a leg of his man is {leg} mm inside him");f.moved=-1;return f;}
+    if(f.clear_of(solid)<0){println(h.nature.name+": his man is still inside him");}P3 r=b.untipped(kit.reins);f.n[3]=r.x;f.n[4]=r.y;f.n[5]=r.z;
+    for(int o=10;o<34;o+=3){P3 q=b.untipped(p3(f.n[o],f.n[o+1],f.n[o+2]));f.n[o]=q.x;f.n[o+1]=q.y;f.n[o+2]=q.z;}
     for(int i=0;i<f.corners;i+=1){int o=i*7;P3 q=b.untipped(p3(c[o],c[o+1],c[o+2]));c[o]=q.x;c[o+1]=q.y;c[o+2]=q.z;}return f;}
-export CsvText written(Figure f){Pages g=new Pages{l:new List<CsvText>(),now_:"",n:0};g.now_+=$"{f.n[0]},{f.n[1]},{f.n[2]},{f.n[3]},{f.n[4]},{f.n[5]},{f.n[6]},{f.n[7]},{f.n[8]},{f.n[9]},{f.corners},{f.triangles}\n";
+export CsvText written(Figure f){Pages g=new Pages{l:new List<CsvText>(),now_:"",n:0};g.now_+=$"{f.n[0]},{f.n[1]},{f.n[2]},{f.n[3]},{f.n[4]},{f.n[5]},{f.n[6]},{f.n[7]},{f.n[8]},{f.n[9]}\n";for(int k=10;k<34;k+=1){g.now_+=$"{f.n[k]},";}g.now_+=$"{f.n[34]}\n{f.corners},{f.triangles}\n";
     for(int i=0;i<f.corners;i+=1){int o=i*7;g.now_+=$"{f.c[o]},{f.c[o+1]},{f.c[o+2]},{f.c[o+3]},{f.c[o+4]},{f.c[o+5]},{f.c[o+6]}\n";g.turn_();}for(int i=0;i<f.triangles;i+=1){g.now_+=$"{f.tri[i*3]},{f.tri[i*3+1]},{f.tri[i*3+2]}\n";g.turn_();}return g.all();}
 // Text gathered a page at a time and the pages joined in pairs, so that a long table is not copied afresh for every row.
 struct Pages { List<CsvText> l;CsvText now_;int n; void turn_(){self.n+=1;if(self.n>=200){self.l.push(self.now_);self.now_="";self.n=0;}}

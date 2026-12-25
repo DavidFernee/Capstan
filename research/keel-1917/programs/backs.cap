@@ -1,13 +1,24 @@
-// backs WHO MMS        the back of a horse of the troop through one stride: writes stride.csv where it is started, for programs/gallopers.cap
+// backs WHO MMS        the back of a horse of the troop through one stride: writes stride.csv and solid.csv where it is started, for programs/gallopers.cap
 //
 // First: the stride's length in thousandths of a second, moments, bars. Then for each moment, evenly through the stride, as programs/perch.cap of keel-tack has them, whole mm:
 // the seat, near iron, off iron, neck before the withers, front arch, rear arch and loin; then the round bars that stand in for horse and saddle where clothes lie on them.
+// solid.csv: at the same moments, how far out the horse and all it carries comes from a line along its middle, every 40 mm along and 64 ways round, as #1225 and #1233 agreed: a man's legs
+// cannot go into that. First: rings, ways, the first ring, how far apart they are, how high the line is.
 int number_(Tainted a,int most){if(let v=validate_int(a)){if(v>=0&&v<=most){return v;}}return -1;}
 struct Said { CsvText t;int bars; void say(P3 p){self.t+=$"{p.x},{p.y},{p.z}\n";} void bar(P3 a,P3 b,int r){self.t+=$"{a.x},{a.y},{a.z},{b.x},{b.y},{b.z},{r},{r}\n";self.bars+=1;}
     void back_(Back k){Perch p=perch(k);self.say(p.seat);self.say(p.near_iron);self.say(p.off_iron);self.say(whole_place(laid(k,-190,15,0,1).at_));self.say(whole_place(laid(k,seat_back(0,0),0,seat_high(0,0),1).at_));self.say(whole_place(laid(k,seat_back(1000,0),0,seat_high(1000,0),1).at_));self.say(whole_place(laid(k,600,0,0,1).at_));
         for(int side=-1;side<=1;side+=2){for(int d=0;d<=840;d+=105){if(d==0&&side<0){continue;}for(int e=0;e<2;e+=1){int off=-30;if(e==0&&d>=105){off=8;if(d>315){off=-12;}}self.bar(whole_place(laid(k,-40+e*300,d,off*FINE,side).at_),whole_place(laid(k,260+e*320,d,off*FINE,side).at_),45);}}}
         for(int u=0;u<=1000;u+=200){self.bar(whole_place(laid(k,seat_back(u,500),seat_wide(u)/2,seat_high(u,500)-18*FINE,1).at_),whole_place(laid(k,seat_back(u,500),seat_wide(u)/2,seat_high(u,500)-18*FINE,-1).at_),18);}} }
 void moment(Said s,Horse h,Bones b,Roots root){s.back_(felt_back(h,b,fleshed(h,b,root)));}
-int written_(Directory d,Horse h,Gait g,Roots root){Said s=new Said{t:"",bars:0};for(int i=0;i<MOMENTS;i+=1){moment(s,h,h.posed(g,i*65536/MOMENTS),root);}if(dir_write_csv(d,"stride.csv",$"{1000000/m_max(g.milli,1)},{MOMENTS},{s.bars/MOMENTS}\n"+s.t)==0){return 0;}return 4;}
+const int SOLID_RINGS=28;const int SOLID_WAYS=64;const int SOLID_FROM=-680;      // as far along him as a rider's leg can reach
+const int SOLID_AXIS=1230;const int SOLID_REACH=760;
+// Looked for from outside, each step as long as four fifths of the way to the nearest of him, and never less than it is.
+CsvText solid_of(Bulk whole){CsvText o="";
+    for(int i=0;i<SOLID_RINGS;i+=1){for(int j=0;j<SOLID_WAYS;j+=1){int out_=0;for(int c=0;c<9;c+=1){int x=SOLID_FROM+i*40+(c%3-1)*18;int q=j*3+c/3-1;int e=q;int side=1;if(q>SOLID_WAYS*3/4){e=SOLID_WAYS*3/2-q;side=-1;}if(e<-SOLID_WAYS*3/4){e=-SOLID_WAYS*3/2-e;side=1;}int z=(SOLID_WAYS*3/4-m_abs(e))*side;int l=m_max(m_isqrt((e*e+z*z)*65536),1);
+        int far=SOLID_REACH;while(far>out_){int d=whole.clear_at(x*16,SOLID_AXIS*16+e*far*4096/l,z*far*4096/l);if(d<0){break;}far-=m_clamp(d/20,4,80);}out_=m_max(out_,far);}o+=$"{out_}";if(j+1<SOLID_WAYS){o+=",";}else{o+="\n";}}}
+    return o;}
+CsvText solid_at(Horse h,Bones b,Roots root){Flesh f=fleshed(h,b,root);return solid_of(bulk_of(f,felt_back(h,b,f),marching_order(),root));}
+int solids(Directory d,Horse h,Gait g,Roots root){CsvText o=$"{SOLID_RINGS},{SOLID_WAYS},{SOLID_FROM},40,{SOLID_AXIS}\n";for(int i=0;i<MOMENTS;i+=1){o+=solid_at(h,h.posed(g,i*65536/MOMENTS),root);}if(dir_write_csv(d,"solid.csv",o)==0){return 0;}return 4;}
+int written_(Directory d,Horse h,Gait g,Roots root){Said s=new Said{t:"",bars:0};for(int i=0;i<MOMENTS;i+=1){moment(s,h,h.posed(g,i*65536/MOMENTS),root);}if(dir_write_csv(d,"stride.csv",$"{1000000/m_max(g.milli,1)},{MOMENTS},{s.bars/MOMENTS}\n"+s.t)!=0){return 4;}return solids(d,h,g,root);}
 int main(){List<Tainted> a=args(2,5,8);if(a.len()!=2){return 2;}int who=number_(a[0],TROOP-1);int mms=number_(a[1],16000);if(who<0||mms<1000){return 2;}if(let d=host_start_directory("write,create")){return made(d,trooper(who,roots()),mms);}return 1;}
 int made(Directory d,Horse h,int mms){return written_(d,h,h.gaits(millimetres_a_second(mms)),roots());}

@@ -62,8 +62,8 @@ The same battle, seen by somebody keeping pace with the line. Each rider is wher
 | Program | What it does |
 |---|---|
 | `muster` | Writes down who was where, thirty times a second, and where bullets struck the earth |
-| `backs` | Follows a horse's saddle and irons through one stride, at 24 moments |
-| `heads` | Makes a trooper's head from #1289's clay: a corner every 2 mm, coloured by its blood, pigment, brows and stubble |
+| `backs` | Follows a horse's saddle and irons through one stride, at 24 moments, and the horse as a solid thing |
+| `heads` | Makes a trooper's head from #1289's clay: a corner every 2 mm, coloured by its blood, pigment, brows, stubble and moustache |
 | `blade` | Hands over the bayonet |
 | `gallopers` | Seats a man over that back for three strides in the wind of his going, and keeps the third |
 | `fitting` | Brings out whatever is inside the horse, and keeps him at three levels of detail |
@@ -77,9 +77,11 @@ The same battle, seen by somebody keeping pace with the line. Each rider is wher
 
 Published: a seated body answers most to shaking near 5 times a second ([Toward and Griffin 2011](https://ui.adsabs.harvard.edu/abs/2011JSV...330..827T/abstract)). **Supposed:** how stiff a back and an arm are held, how far he means to lean, and what the irons bear. Nobody who rides has looked at it.
 
-**His neck** bends as #1331's athletes' do: the bend is shared among six joints, the head stands forward and tips back 59 degrees at most. So he can lean forward and still look ahead.
+**His legs are solid,** and so is the horse: they are kept off it by #1225's rule, and a man with a leg more than 6 mm inside is not drawn.
 
-**The men are nobody.** Twelve were made up by lot, all grown. One is Aboriginal by choice: Aboriginal men served in the Light Horse, though the rules of the day were against it. Some look set, some afraid, some are shouting; what they feel is supposed.
+**His neck** bends as #1331's athletes' do: the bend is shared among six joints, the head stands forward and tips back 59 degrees at most. So he can lean forward and still look ahead. His collar is let out to fit it, and his jacket raised over the slope from neck to shoulder, both by eye.
+
+**The men are nobody.** Twelve were made up by lot, all grown. One is Aboriginal by choice: Aboriginal men served in the Light Horse, though the rules of the day were against it. Some look set, some afraid, some are shouting; what they feel is supposed. Six have moustaches.
 
 A picture is refused if a rider is missing, if any part of a man near by is inside his horse, or if a hoof is more than 25 mm in the ground. Up to 15 mm of a hoof's toe dips as it rolls over; that is laid flat on the surface.
 
@@ -88,7 +90,7 @@ A picture is refused if a rider is missing, if any part of a man near by is insi
 - **Falls are not drawn.** A horse that goes down is left out, and one that loses its rider runs on alone. So only stretches where neither happens near by are fit to be filmed.
 - **Every stride is the same.** A man's face, hands and blade do not change from one to the next.
 - **Changing pace is wrong.** From trot to gallop the feet jump to new places, and a hoof slid 691 mm. At a steady gallop it is 4 mm.
-- **Faces are a surface with colours on it.** Light does not go into the skin as it does in #1289's own pictures; teeth are rough, and hair is a shade on the head, not hairs. Nobody has a moustache, and many did.
+- **Faces are a surface with colours on it.** Light does not go into the skin as it does in #1289's own pictures; the strip between the nostrils is toned down by eye, teeth are rough, and hair is a shade on the head, not hairs.
 - **Close to, cloth has ragged edges,** where only what could be seen from one side was handed over.
 - **Missing:** the lines behind, the trench and the town. The same twelve men and horses come round again.
 
