@@ -5,7 +5,8 @@
 //
 // Heights are millimetres in the rest pose, so a hoop is level on somebody standing and goes with the cloth on somebody running.
 // These are plain shapes. No club's, maker's or league's mark is here, and none should be added without its owner's leave.
-export const int FLESH=62;                        // skin, coloured corner by corner; or anything else so coloured, whose roughness is then its lowest byte, in 4/1000
+export const int FLESH=62;                        // skin, coloured corner by corner; or anything else so coloured, whose roughness is then its lowest byte, in 4/1000, unless that is THREADS
+export const int THREADS=255;                      // hair: threads that lie every way are not a polished cap, and have no sheen seen along a head
 export const int KITTED=63;                         // a playing top, shorts or socks: colour by the kit
 export const int SEATING=64;                      // a moulded seat, its colour picked by which seat it is
 export const int CROWDED=65;                      // somebody in the crowd: the colour is what part of them it is, 0 top, 1 trousers, 2 skin, 3 hair, 4 hat, coloured by the seat; 5 its own colour, which is above it by 32 bits
@@ -47,7 +48,7 @@ export struct Wardrobe { List<int> film_;int film_w;int film_h;List<Kit> kits;Li
     // how many mm one sample covers.
     void look(int mat,int ca,int cb,int cc,int wa,int wb,int wc,int u,int v,int seed,int foot){
         self.rough=850;self.shine=500;self.own=false;
-        if(mat==FLESH){self.r=(((ca>>32)&1023)*wa+((cb>>32)&1023)*wb+((cc>>32)&1023)*wc)/256;self.g=(((ca>>42)&1023)*wa+((cb>>42)&1023)*wb+((cc>>42)&1023)*wc)/256;self.b=(((ca>>52)&1023)*wa+((cb>>52)&1023)*wb+((cc>>52)&1023)*wc)/256;self.rough=560;self.shine=430;int own=ca&255;if(own>0){self.rough=own*4;self.shine=480;}return;}
+        if(mat==FLESH){self.r=(((ca>>32)&1023)*wa+((cb>>32)&1023)*wb+((cc>>32)&1023)*wc)/256;self.g=(((ca>>42)&1023)*wa+((cb>>42)&1023)*wb+((cc>>42)&1023)*wc)/256;self.b=(((ca>>52)&1023)*wa+((cb>>52)&1023)*wb+((cc>>52)&1023)*wc)/256;self.rough=560;self.shine=430;int own=ca&255;if(own==THREADS){self.rough=600;}else if(own>0){self.rough=own*4;self.shine=480;}return;}
         int low=ca&255;int mid=(ca>>8)&255;int top=(ca>>16)&255;
         if(mat==KITTED){Kit k=self.kits[m_min(low,self.kits.len()-1)];if(top==BODY_PART){self.top_(k,mid,u,v);}else if(top==LEG_PART){self.rgb_(k.shorts);}else{self.rgb_(k.socks);if((v/8)%44<9){self.tone(860);}}if(foot<4){int d=(u/26+v/7)%2;self.tone(955+d*70);}self.rough=880;self.shine=360;return;}
         if(mat==SEATING){self.rgb_(self.seats[dice(seed,5)*self.seats.len()/1024]);self.tone(850+dice(seed,9)*260/1023);self.rough=520;return;}

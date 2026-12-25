@@ -71,7 +71,8 @@ export struct Tree {
         int sx=ox-t[o];int sy=oy-t[o+1];int sz=oz-t[o+2];int u=sx*px+sy*py+sz*pz;if(det<0){det=-det;u=-u;if(u<0||u>det){return;}int qx=sy*uz-sz*uy;int qy=sz*ux-sx*uz;int qz=sx*uy-sy*ux;int v=-(dx*qx+dy*qy+dz*qz);if(v<0||u+v>det){return;}self.keep(i,-(vx*qx+vy*qy+vz*qz),det,u,v);return;}
         if(u<0||u>det){return;}int qx=sy*uz-sz*uy;int qy=sz*ux-sx*uz;int qz=sx*uy-sy*ux;int v=dx*qx+dy*qy+dz*qz;if(v<0||u+v>det){return;}self.keep(i,vx*qx+vy*qy+vz*qz,det,u,v);
     }
-    void keep(int i,int w,int det,int u,int v){if(w<=0){return;}int d=0;if(w<(1<<46)){d=w*65536/det;}else if(det>65536){d=w/(det/65536);}else{return;}if(d<8||d>=self.at_){return;}self.at_=d;self.hit=i;if(det>1024){int e=det/1024;self.wb=u/e;self.wc=v/e;}else{self.wb=0;self.wc=0;}}
+    // How far off it is, to the last place: were the divisor cut short, a small triangle would be thousandths further off than it is, and hair lying on a head would be lost behind the skin.
+    void keep(int i,int w,int det,int u,int v){if(w<=0){return;}int d=0;if(w<(1<<46)){d=w*65536/det;}else if(det>65536){int whole=w/det;int rest=w-whole*det;d=whole*65536;if(rest<(1<<46)){d+=rest*65536/det;}else{d+=rest/(det/65536);}}else{return;}if(d<8||d>=self.at_){return;}self.at_=d;self.hit=i;if(det>1024){int e=det/1024;self.wb=u/e;self.wc=v/e;}else{self.wb=0;self.wc=0;}}
 }
 // The least or the greatest slope of a bundle: how far it goes across for each step along, 1/2^20. d: how fast it goes across; d0 and d1: how fast along, at least and at most.
 int slant_(int d,int d0,int d1,bool most){int by=d1;if((d<0)!=most){by=d0;}if(!most&&d>=0){by=d1;}int p=d*1048576/by;if(most){return p+1;}return p-1;}
