@@ -45,7 +45,7 @@ a photograph by following light.
 
 ![Duyfken](../images/duyfken.jpg)
 
-Australia's twenty-four, by following light, in the order of the table above. Thirty of the thirty-four have been held against photographs of the real ship (see Limits).
+Australia's twenty-four, drawn quickly, in the order of the table above. Thirty of the thirty-four have been held against photographs of the real ship (see Limits).
 
 ![Australia's twenty-four](../images/tall-ships.jpg)
 
