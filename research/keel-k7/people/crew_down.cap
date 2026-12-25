@@ -1,0 +1,101 @@
+// The eight people aboard Enterprize and on her quays, made by Keel's one library of people (research/keel-athletes) and written down, one table to each.
+//   crew_down WHO JOINTS        writes crewWHO.csv.   JOINTS: 54 numbers, where their joints are as they stand on deck, mm (people/crew_joints.cap)
+//
+// That library and the ship's are too large together for one program, so they meet in the table alone: lib/people/made_from reads it. In it, whole numbers only:
+//   corners, triangles, hairs, then the 54 joints that the body was in, 1/32 mm, and the six places on the face that a feeling pulls from;
+//   a corner for each line: where (1/32 mm; x aft, y up, z to their left), its normal (1/256), its colour, what it is, two of the ship's bones and how much of the second
+//   (1024), and one or two numbers more: where on an eye, or which part of a hand and how far along;
+//   then the triangles, and then the hairs: how many places, width, colour, and the places.
+int count_(Tainted a,int most){for(int i=0;i<=most;i+=1){if(a==$"{i}"){return i;}}return -1;}
+struct Table { List<CsvText> l;CsvText now_;int n; void add(CsvText t){self.now_+=t;self.n+=1;if(self.n==64){self.l.push(self.now_);self.now_="";self.n=0;}}
+    CsvText all(){List<CsvText> a=self.l;a.push(self.now_);while(a.len()>1){List<CsvText> b=new List<CsvText>();for(int i=0;i<a.len();i+=2){if(i+1<a.len()){b.push(a[i]+a[i+1]);}else{b.push(a[i]);}}a=b;}return a[0];} }
+Table table_(){return new Table{l:new List<CsvText>(),now_:"",n:0};}
+int bright(int v){return m_clamp(whole_root_(m_max(v,0)*16),0,255);}
+int seen_rgb(Paints p,Carved f,int part,int k){Look_ see=new Look_{r:0,g:0,b:0,rough:0,shine:0,sheen:0,bump:0,through:0};seen_as(p,see,f.parts[part],f.grain[k*3],f.grain[k*3+1],f.grain[k*3+2],0,0,0,f.pos[k*3],f.pos[k*3+1],f.pos[k*3+2],60,true);return (bright(see.r)<<16)|(bright(see.g)<<8)|bright(see.b);}
+P3 aboard_(P3 a){return p3(-a.z,a.y,a.x);}
+// ---- who they are ----
+// Height barefoot, weight, age, how trained; then skin, hair, its cut, grey, beard, shadow of one, eyes, and the number their face comes from.
+Athlete hand_of(int i){
+    int tall=1697;int kg=92;int age=58;bool she=false;int able=420;int skin=250;int hair=0x3A2A20;int cut=CROP;int grey=620;int beard=2;int shadow=600;int eyes=0x6E8C9A;int face=501;
+    if(i==1){tall=1607;kg=54;age=27;she=true;able=520;skin=160;hair=0x6E4A2C;cut=PONYTAIL;grey=0;eyes=0x6B7A5A;face=512;}
+    if(i==2){tall=1820;kg=92;age=34;able=860;skin=640;hair=0x17110C;cut=CURLS;grey=0;beard=0;shadow=420;eyes=0x3A2616;face=523;}
+    if(i==3){tall=1667;kg=80;age=46;she=true;able=420;skin=260;hair=0x2A1B12;cut=BOB;grey=60;eyes=0x4A3220;face=534;}
+    if(i==4){tall=1532;kg=49;age=22;she=true;able=560;skin=430;hair=0x1C1410;cut=BUN;grey=0;eyes=0x3A2616;face=545;}
+    if(i==5){tall=1777;kg=96;age=39;able=620;skin=150;hair=0xA58A5A;cut=SHORT;grey=0;beard=2;shadow=300;eyes=0x6E8C9A;face=556;}
+    if(i==6){tall=1742;kg=65;age=31;able=600;skin=300;hair=0x3A2A20;cut=SHORT;grey=40;beard=0;shadow=520;eyes=0x6B7A5A;face=567;}
+    if(i==7){tall=1642;kg=79;age=52;able=640;skin=540;hair=0x15100C;cut=SHORT;grey=180;beard=2;shadow=640;eyes=0x3A2616;face=578;}
+    int wide=204;if(i==1){wide=191;}if(i==2){wide=212;}if(i==3){wide=196;}if(i==4){wide=190;}if(i==5){wide=211;}if(i==6){wide=202;}if(i==7){wide=208;}Grown kind=Grown.Man;if(she){kind=Grown.Woman;beard=0;shadow=0;}Physique b=adult_of(kind,tall,kg,age).trained(able);b.own=face;b.shoulder=wide;if(i==1){b.legs=525;}if(i==2){b.legs=530;}if(i==6){b.legs=531;}if(i==7){b.legs=516;}b.melanin=skin;Athlete a=athlete(b,face);a.hair=hair;a.eyes=eyes;a.cut=cut;a.grey=grey;a.beard=beard;a.shadow=shadow;a.l.smile=70;return a;
+}
+// ---- the ship's thirteen bones ----
+// 0 hips, 1 chest, 2 head, 3 4 left arm, 5 6 right, 7 8 9 left leg, 10 11 12 right. A bone of theirs that lies at a joint is half each of its neighbours.
+void follows(List<int> to,int bone,int w){
+    if(bone==0){to[0]=to[0]+w;return;}if(bone==1){to[0]=to[0]+w/2;to[1]=to[1]+w-w/2;return;}if(bone==2){to[1]=to[1]+w;return;}
+    if(bone<=OF_HEAD_){int up=(bone-2)*w/(OF_HEAD_-2);to[2]=to[2]+up;to[1]=to[1]+w-up;return;}
+    int s=(bone-FIRST_SIDE)/SIDE_BONES;int k=(bone-FIRST_SIDE)%SIDE_BONES;int arm=3+s*2;int leg=7+s*3;int one=arm+1;int two=arm+1;
+    if(k==IN_SHOULDER){one=1;two=arm;}if(k==IN_UPPER){one=arm;two=arm;}if(k==IN_ELBOW){one=arm;}
+    if(k==IN_HIP){one=0;two=leg;}if(k==IN_THIGH){one=leg;two=leg;}if(k==IN_KNEE){one=leg;two=leg+1;}if(k==IN_SHIN){one=leg+1;two=leg+1;}if(k==IN_ANKLE){one=leg+1;two=leg+2;}if(k==IN_FOOT){one=leg+2;two=leg+2;}
+    to[one]=to[one]+w/2;to[two]=to[two]+w-w/2;
+}
+// The stance the ship's people are modelled in: standing, arms a little out, hands hanging with the palms in and the fingers a little curled.
+Stance hanging(){Stance p=standing_pose();for(int s=0;s<2;s+=1){int a=1-2*s;p.upper_arm(s,a*105,-260,0);p.forearm(s,a*80,-250,0);p.hand(s,a*305,-952,0);p.palm(s,-a*939,-300,170);p.fingers(s,330,120,240);p.thigh(s,a*10,-420,0);p.shin(s,a*5,-420,-10);}return p;}
+// Which part of a hand a place on it is, and how far along: 0 none of these, 1 the thumb, 2 a finger; thousandths of 1024 from the knuckle.
+int finger_at(Rig r,int side,int bone,P3 q){int k=bone-FIRST_SIDE-side*SIDE_BONES-IN_FINGERS;if(k<0||k>=15){return 0;}int f=k/3;int j=k%3;P3 a=r.rods[(side*15+k)*2];P3 b=r.rods[(side*15+k)*2+1];int l=m_max(far_apart(a,b),1);int t=(j*1024+m_clamp(dot_(less(q,a),one_long(less(b,a)))*1024/l,0,1024))/3;int kind=2;if(f==4){kind=1;}return kind*4096+t;}
+// A hair in as few places as its bends allow: none that is left out lies further than a third of a millimetre from the line drawn past it.
+List<P3> as_bent(List<P3> p){
+    List<P3> o=new List<P3>();o.push(p[0]);int from=0;while(from<p.len()-1){int to=from+1;while(to+1<p.len()&&to-from<24&&o.len()<60){P3 a=p[from];P3 d=less(p[to+1],a);int l=m_max(whole_root_(d.x*d.x+d.y*d.y+d.z*d.z),1);bool near_=true;
+            for(int k=from+1;k<=to&&near_;k+=1){P3 q=less(p[k],a);int cx=q.y*d.z-q.z*d.y;int cy=q.z*d.x-q.x*d.z;int cz=q.x*d.y-q.y*d.x;if(whole_root_(cx*cx+cy*cy+cz*cz)/l>10){near_=false;}}if(!near_){break;}to+=1;}
+        if(o.len()>=60){to=p.len()-1;}o.push(p[to]);from=to;}return o;
+}
+// The eyelids and the lips are what a face is read by, and too fine for the net that the rest of the head is cast in: each has a finer piece of skin of its own.
+// at_: its middle, in the pose the person was made in. It comes out where the head is now.
+Carved finer_(Athlete a,Paints p,OwnSkin own,Rig r,P3 at_,int far,int cell,At_ now_){
+    int out=far+4*PER_MM;Cast c=a.clay.mould(cell,0,p3(at_.x-out,at_.y-out,at_.z-out),p3(at_.x+out,at_.y+out,at_.z+out));
+    List<int> g=new List<int>();for(int k=0;k<c.near.len();k+=1){g.push(far_apart(p3(c.f.pos[k*3],c.f.pos[k*3+1],c.f.pos[k*3+2]),at_)-far);}c=cut_along(c,g);
+    paint_head(c,a.face,a.shadow,SHAVED,a.flush);own_colours(c,own,a.b,r,0,true);own_parts(c.f,c.near,p.hides.len()-1,own);return carried_(c.f,r.head,now_);
+}
+int main(){
+    List<Tainted> l=args(60,12,800);if(l.len()!=55){return 2;}int who=count_(l[0],7);if(who<0){return 2;}
+    List<int> want=new List<int>();for(int i=0;i<54;i+=1){Tainted t=l[i+1];int v=1048576;for(int k=0;k<=2400;k+=1){if(t==$"{k}"){v=k;}if(t==$"-{k}"){v=-k;}}if(v==1048576){return 3;}want.push(v);}
+    if(let here=host_start_directory("write,create")){
+        Paints p=paints();Athlete a=hand_of(who);a.coarse=3000;a.bare=true;a.sock_top=a.b.tall*165/1000;int kit=kit_(p,0,0x20242C,0x20242C,0x20242C,0,0);a.under=kit;a.top=kit;a.bottoms=kit;a.socks=kit;a.leg=170;a.loose=4;
+        Physique b=a.b;
+        // Joints where the ship has them, so that nobody has to be stretched: hips as far apart; the ship's own list of its people has the shoulders and arms of these (people/build).
+        P3 hl=p3(want[27],want[28],want[29]);P3 hr=p3(want[39],want[40],want[41]);
+        b.hip=m_clamp((b.hip*2+far_apart(hl,hr)*1000/b.tall)/3,94,122);
+        Borne w=borne_of(a,p);List<Carved> f=w.at_pose(hanging());Rig r=w.rig;
+        P3 mid=p3((r.thigh[0].o.x+r.thigh[1].o.x)/2,(r.thigh[0].o.y+r.thigh[1].o.y)/2,(r.thigh[0].o.z+r.thigh[1].o.z)/2);
+        int back_=far_apart(p3(want[0],want[1],want[2]),p3(want[3],want[4],want[5]))*PER_MM;int nape=far_apart(p3(want[3],want[4],want[5]),p3(want[6],want[7],want[8]))*PER_MM;
+        // Where the face is on this head: the middle of the eyes stands 1 mm above the ship's joint for the head and 56 before it.
+        P3 le=a.face.p(a.face.eye_x,a.face.eye_y,a.face.eye_z);P3 re=a.face.p(-a.face.eye_x,a.face.eye_y,a.face.eye_z);At_ was=w.rest.head;At_ now_=r.head;P3 l2=was.back(le);P3 r2=was.back(re);le=now_.put(l2.x,l2.y,l2.z);re=now_.put(r2.x,r2.y,r2.z);
+        List<P3> j=new List<P3>();P3 head_=p3((le.x+re.x)/2,(le.y+re.y)/2-PER_MM,(le.z+re.z)/2-56*PER_MM);
+        P3 sh=p3((r.upper[0].o.x+r.upper[1].o.x)/2,(r.upper[0].o.y+r.upper[1].o.y)/2,(r.upper[0].o.z+r.upper[1].o.z)/2);
+        P3 root=along_by(head_,one_long(less(p3(sh.x,sh.y-30*PER_MM,sh.z),head_)),nape);P3 low=along_by(root,one_long(less(mid,root)),back_);
+        j.push(low);j.push(root);j.push(head_);for(int s=0;s<2;s+=1){j.push(r.upper[s].o);j.push(r.fore[s].o);j.push(r.hand[s].o);}for(int s=0;s<2;s+=1){j.push(r.thigh[s].o);j.push(r.shin[s].o);j.push(r.foot[s].o);j.push(r.foot[s].put(0,-50*PER_MM,180*PER_MM));}j.push(p3(head_.x,head_.y,head_.z+145*PER_MM));
+        println($"{who}: {b.tall} mm, shoulders {b.shoulder}, hips {b.hip}; hip joints {mid.y/32} high, shoulders {sh.y/32}, root {root.y/32}, eyes {le.y/32}, {(le.y-sh.y)/32} over the shoulders; low {low.y/32} against {mid.y/32+20}");
+        for(int s=0;s<1;s+=1){println($"  upper {far_apart(j[3],j[4])/32} fore {far_apart(j[4],j[5])/32} thigh {far_apart(j[9],j[10])/32} shin {far_apart(j[10],j[11])/32}");}
+        Mouth m=mouth_of(a.face.face);Table t=table_();Table ts=table_();Table hs=table_();int corners=0;int tris=0;int hairs=0;bool pants=false;
+        List<P3> land=new List<P3>();land.push(le);land.push(re);P3 q0=was.back(a.face.at_spot(m.left));land.push(now_.put(q0.x,q0.y,q0.z));q0=was.back(a.face.at_spot(m.right));land.push(now_.put(q0.x,q0.y,q0.z));q0=was.back(a.face.at_spot(m.upper));land.push(now_.put(q0.x,q0.y,q0.z));q0=p3(a.face.eye_r*a.face.u/10,0,0);land.push(q0);
+        OwnSkin own=hide_of(b,a.l.seed,w.rest);veins_under(own,a.clay,b,w.rest);middle_under(own,a.clay,b,w.rest);P3 lips=partly_to(a.face.at_spot(m.left),a.face.at_spot(m.right),512);lips.z=a.face.at_spot(m.upper).z-6*PER_MM;
+        List<P3> middle=new List<P3>();middle.push(a.face.p(a.face.eye_x,a.face.eye_y,a.face.eye_z));middle.push(a.face.p(-a.face.eye_x,a.face.eye_y,a.face.eye_z));middle.push(lips);int first_fine=f.len();
+        List<int> wide_=new List<int>();for(int i=0;i<3;i+=1){int far=20*PER_MM;int cell=26;if(i==2){far=31*PER_MM;cell=36;}wide_.push(far);f.push(finer_(a,p,own,w.rest,middle[i],far,cell,now_));P3 v=was.back(middle[i]);middle[i]=now_.put(v.x,v.y,v.z);}
+        for(int i=0;i<f.len();i+=1){Carved c=f[i];if(c.parts.len()==0){continue;}int what=c.parts[0].matter;Borne_ how=w.l[0];bool patch=i>=first_fine;if(!patch){how=w.l[i];}int n=c.pos.len()/3;
+            if(what==OF_CLOTH&&!pants){pants=true;continue;}if(what==OF_PLAIN||what==OF_RUBBER){continue;}
+            if(what==OF_HAIR){ // one hair in so many, each the broader for it
+                int s=0;int strands=0;for(int k=0;k<n;k+=2){if(c.grain[k*3+1]==0){strands+=1;}}int every=m_max(strands/4500,1);if(strands<3000){every=1;}int no=0;
+                while(s<n){int e=s+2;while(e<n&&c.grain[e*3+1]>0){e+=2;}if((no*7919)%every==0&&e-s>=4){int m2=(e-s)/2;int wide=far_apart(p3(c.pos[s*3],c.pos[s*3+1],c.pos[s*3+2]),p3(c.pos[s*3+3],c.pos[s*3+4],c.pos[s*3+5]));List<P3> run=new List<P3>();for(int k=0;k<m2;k+=1){int at_=s+k*2;run.push(aboard_(p3((c.pos[at_*3]+c.pos[at_*3+3])/2,(c.pos[at_*3+1]+c.pos[at_*3+4])/2,(c.pos[at_*3+2]+c.pos[at_*3+5])/2)));}
+                        List<P3> kept=as_bent(run);int steps=kept.len();hs.add($"{steps},{wide*1000},{every},{seen_rgb(p,c,0,s)}");
+                        for(int k=0;k<steps;k+=1){P3 v=kept[k];hs.add($",{v.x},{v.y},{v.z}");}hs.add("\n");hairs+=1;}s=e;no+=1;}
+                println($"  hair: {strands}, one in {every}");continue;}
+            List<int> to=new List<int>(n,-1);List<int> part=new List<int>(n,0);for(int k=0;k<c.of_.len();k+=1){for(int e=0;e<3;e+=1){part[c.tri[k*3+e]]=c.of_[k];}}
+            for(int k=0;k<c.of_.len();k+=1){if(what==OF_SKIN&&!patch){bool gone=false;for(int q=0;q<3;q+=1){bool all_=true;for(int e=0;e<3;e+=1){int v=c.tri[k*3+e];if(far_apart(p3(c.pos[v*3],c.pos[v*3+1],c.pos[v*3+2]),middle[q])>=wide_[q]){all_=false;}}if(all_){gone=true;}}if(gone){continue;}}for(int e=0;e<3;e+=1){int v=c.tri[k*3+e];if(to[v]>=0){continue;}to[v]=corners;corners+=1;
+                    List<int> on=new List<int>(13,0);int most=0;int main_=0;if(patch){on[2]=1024;main_=OF_HEAD_;}for(int g=0;g<4&&!patch;g+=1){int sw=how.share[v*4+g];int bone=how.bone[v*4+g];if(sw>0){follows(on,bone,sw);}if(sw>most){most=sw;main_=bone;}}
+                    int b0=0;for(int g=0;g<13;g+=1){if(on[g]>on[b0]){b0=g;}}int first=on[b0];on[b0]=-1;int b1=0;for(int g=0;g<13;g+=1){if(on[g]>on[b1]){b1=g;}}int second=m_max(on[b1],0);if(second*1024/(first+second)<6){second=0;b1=b0;}int x1=0;int x2=0;
+                    if(what==OF_EYEBALL){x1=c.grain[v*3];x2=c.grain[v*3+1];if(c.grain[v*3+2]<0){x1=1000;}}
+                    P3 q=p3(c.pos[v*3],c.pos[v*3+1],c.pos[v*3+2]);if(main_>=FIRST_SIDE){int side_=(main_-FIRST_SIDE)/SIDE_BONES;x1=finger_at(r,side_,main_,q);}
+                    P3 h=aboard_(q);P3 u=aboard_(p3(c.nor[v*3],c.nor[v*3+1],c.nor[v*3+2]));int rgb=0x808080;if(what==OF_SKIN||what==OF_TOOTH){rgb=seen_rgb(p,c,part[v],v);}if(what==OF_EYEBALL){rgb=a.eyes;}
+                    t.add($"{h.x},{h.y},{h.z},{u.x/64},{u.y/64},{u.z/64},{rgb},{what},{b0},{b1},{second*1024/(first+second)},{x1},{x2}\n");}
+                ts.add($"{to[c.tri[k*3]]},{to[c.tri[k*3+1]]},{to[c.tri[k*3+2]]}\n");tris+=1;}}
+        Table o=table_();o.add($"{corners},{tris},{hairs}\n");for(int i=0;i<18;i+=1){P3 v=aboard_(j[i]);o.add($"{v.x},{v.y},{v.z}\n");}for(int i=0;i<6;i+=1){P3 v=aboard_(land[i]);if(i==5){v=land[i];}o.add($"{v.x},{v.y},{v.z}\n");}o.add(t.all());o.add(ts.all());o.add(hs.all());println($"  {corners} corners, {tris} triangles, {hairs} hairs");
+        int bad=1;CsvText out=o.all();if(who==0){bad=dir_write_csv(here,"crew0.csv",out);}if(who==1){bad=dir_write_csv(here,"crew1.csv",out);}if(who==2){bad=dir_write_csv(here,"crew2.csv",out);}if(who==3){bad=dir_write_csv(here,"crew3.csv",out);}if(who==4){bad=dir_write_csv(here,"crew4.csv",out);}if(who==5){bad=dir_write_csv(here,"crew5.csv",out);}if(who==6){bad=dir_write_csv(here,"crew6.csv",out);}if(who==7){bad=dir_write_csv(here,"crew7.csv",out);}return bad;}
+    return 5;
+}

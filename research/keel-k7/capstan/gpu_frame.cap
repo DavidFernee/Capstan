@@ -1,8 +1,8 @@
 // How Capstan draws a frame of the voyage by itself: models sorted by material, bones, shaders and passes.
 // ---- models, sorted by what they are made of, so that each material has a small shader to itself ----
 export struct Batch { int vb;int ib;int count;int many;int mat;int model; }
-export struct Hold { List<Batch> all;List<int> cast; }   // cast: the shaders already made, by kind*64+material
-export void load(Gpu g,Hold h,int model,Soup all){
+export struct Loaded { List<Batch> all;List<int> cast; }   // cast: the shaders already made, by kind*64+material
+export void load(Gpu g,Loaded h,int model,Soup all){
     int n=all.t.len()/18;if(n==0){return;}List<int> seen=new List<int>(32,0);for(int i=0;i<n;i+=1){int kind=all.t[i*18+1];seen[kind]=seen[kind]+1;}
     for(int mat=0;mat<material_count();mat+=1){if(seen[mat]==0){continue;}
         Soup one=soup();if(seen[mat]==n){one=all;}else{for(int i=0;i<n;i+=1){if(all.t[i*18+1]==mat){for(int c=0;c<18;c+=1){one.t.push(all.t[i*18+c]);}}}}
@@ -17,14 +17,14 @@ export struct Standing_at { P3 x;P3 y;P3 z;P3 o; }              // three directi
 export int fine_sin(int milli){int a=g_norm(milli/100)*1000;int m=milli-(milli/360000)*360000;if(m<0){m+=360000;}int t=m*4096;int i=t/360000;int f=t-i*360000;int _a=a;return m_sin(i)+(m_sin(i+1)-m_sin(i))*(f/100)/3600;}
 export int fine_cos(int milli){return fine_sin(milli+90000);}
 P3 blend3(P3 a,int ka,P3 b,int kb){return p3((a.x*ka+b.x*kb)/16384,(a.y*ka+b.y*kb)/16384,(a.z*ka+b.z*kb)/16384);}
-export Standing_at stood(int x,int y,int z,int yaw,int pitch,int roll){
+export Standing_at placed_(int x,int y,int z,int yaw,int pitch,int roll){
     int cy=fine_cos(yaw);int sy=fine_sin(yaw);Standing_at a=new Standing_at{x:p3(cy,0,sy),y:p3(0,16384,0),z:p3(-sy,0,cy),o:p3(x,y,z)};
     int cp=fine_cos(pitch);int sp=fine_sin(pitch);P3 bx=blend3(a.x,cp,a.y,sp);P3 by_=blend3(a.x,-sp,a.y,cp);int cr=fine_cos(roll);int sr=fine_sin(roll);
     return new Standing_at{x:bx,y:blend3(by_,cr,a.z,sr),z:blend3(by_,-sr,a.z,cr),o:a.o};
 }
-P3 aboard(Standing_at s,P3 p){return p3(s.o.x+(s.x.x*p.x+s.y.x*p.y+s.z.x*p.z)/16384,s.o.y+(s.x.y*p.x+s.y.y*p.y+s.z.y*p.z)/16384,s.o.z+(s.x.z*p.x+s.y.z*p.y+s.z.z*p.z)/16384);}
+P3 within_(Standing_at s,P3 p){return p3(s.o.x+(s.x.x*p.x+s.y.x*p.y+s.z.x*p.z)/16384,s.o.y+(s.x.y*p.x+s.y.y*p.y+s.z.y*p.z)/16384,s.o.z+(s.x.z*p.x+s.y.z*p.y+s.z.z*p.z)/16384);}
 P3 along(Standing_at s,P3 d){return p3((s.x.x*d.x+s.y.x*d.y+s.z.x*d.z)/16384,(s.x.y*d.x+s.y.y*d.y+s.z.y*d.z)/16384,(s.x.z*d.x+s.y.z*d.y+s.z.z*d.z)/16384);}
-export Standing_at carried(Standing_at s,Standing_at a){return new Standing_at{x:along(s,a.x),y:along(s,a.y),z:along(s,a.z),o:aboard(s,a.o)};}
+export Standing_at carried(Standing_at s,Standing_at a){return new Standing_at{x:along(s,a.x),y:along(s,a.y),z:along(s,a.z),o:within_(s,a.o)};}
 // ---- constants: 0-3 the camera, 4 eye, 5 sun, 6-8 the camera's directions, 9-11 near shadow, 12-14 wide shadow,
 // 15 one over the size of the picture, 16 ship's place and heading, 17 her size and speed, 18-20 the model, 21-59 its bones, 60-75 its muscles ----
 export const int MODEL=18;export const int BONE0=21;export const int PULL0=60;
@@ -104,7 +104,7 @@ export string surface_of(int mat,bool mirrored){
     Shade s=shade_new(1);begin(s,!mirrored);int p=s.mul(s.input(0),s.num4(1000000,1000000,1000000,0));int eye=s.mul(s.uniform(4),s.num4(1000000,1000000,1000000,0));if(mirrored){s.drop(s.below(s.y(p),s.m(-20)));eye=s.mul(eye,s.num4(1000000,-1000000,1000000,0));}
     int sun=s.uniform(5);int to=s.sub(eye,p);int dist=s.length(to);int view=s.unit(to);Surface k=painted(s,mat,view,dist);
     int n=k.normal;int nv=s.dot3(n,view);if(mat!=GROUND&&mat!=GRASS){n=s.mix(n,s.neg(n),s.below(nv,s.num(0)));}nv=s.high(s.abs(nv),s.m(20));int nl=s.dot3(n,sun);int lit=s.high(nl,s.num(0));int half_=s.unit(s.add(view,sun));int nh=s.high(s.dot3(n,half_),s.num(0));int vh=s.high(s.dot3(view,half_),s.num(0));
-    int metal=s.num(0);if(mat==BRASS){metal=s.m(1000);}if(mat==METAL){metal=s.mul(s.least(s.x(k.col),s.m(400)),s.below(s.z(k.col),s.m(400)));}int base=s.mix(s.m(40),k.alb,metal);int dif=s.mul(k.alb,s.less(metal));
+    int metal=s.num(0);if(mat==BRASS||mat==ALLOY){metal=s.m(1000);}if(mat==METAL){metal=s.mul(s.least(s.x(k.col),s.m(400)),s.below(s.z(k.col),s.m(400)));}int base=s.mix(s.m(40),k.alb,metal);int dif=s.mul(k.alb,s.less(metal));
     int dn=s.width(n);int a=s.low(s.add(s.mul(k.rough,k.rough),s.low(s.by(s.dot3(dn,dn),350),s.m(350))),s.m(1000));int a2=s.mul(a,a);int q=s.add(s.mul(s.mul(nh,nh),s.plus(a2,-1000)),s.m(1000));
     int dd=s.mul(a2,s.inv(s.by(s.mul(q,q),3142)));int kk=s.by(a,500);int gg=s.inv(s.by(s.mul(s.add(s.mul(nv,s.less(kk)),kk),s.add(s.mul(lit,s.less(kk)),kk)),4000));int f=s.add(base,s.mul(s.less(base),s.power(s.less(vh),s.m(5000))));
     int ao=s.m(900);int sh=s.num(1000000);if(!mirrored){sh=sun_on(s,p,s.mul(n,s.sub(s.by(s.least(nl,s.num(0)),2000),s.m(1000))),s.input(5));ao=nook(s,s.input(5),s.mul(s.input(5),s.uniform(15)),dist);}ao=s.mul(ao,s.plus(s.by(k.cavity,600),400));
@@ -154,7 +154,7 @@ export string air_and_water(){
 export struct Set { List<int> vs;List<int> fs; }          // shaders made once and kept: by view and whether people, by kind and material
 export int vertex_shader(Gpu g,Set t,int view,bool people){int i=view*2;if(people){i+=1;}if(t.vs[i]==0){t.vs[i]=shader(g,VERTEX,vertex_of(view,people));}return t.vs[i];}
 export int pixel_shader(Gpu g,Set t,int kind,int mat){int m=mat;if(kind==0&&!holed(mat)){m=0;}int i=kind*32+m;if(t.fs[i]==0){string x="";if(kind==0){x=depth_of(m);}else{x=surface_of(m,kind==1);}t.fs[i]=shader(g,FRAGMENT,x);}return t.fs[i];}
-export void fleet_(Gpu g,Hold h,Set t,Stage s,List<Standing_at> at_,List<int> cam,List<List<int>> bones,int view,int kind,bool cut){
+export void fleet_(Gpu g,Loaded h,Set t,Stage s,List<Standing_at> at_,List<int> cam,List<List<int>> bones,int view,int kind,bool cut){
     int _l=model_layout(g);int vs=0;int fs=0;
     for(int d=0;d<s.draws;d+=1){int o=25+d*8;int pose=s.f[o+5]>>16;List<int> v=new List<int>();for(int i=0;i<cam.len();i+=1){v.push(cam[i]);}model_rows(v,at_[d]);if(pose>0){List<int> b=bones[pose-1];for(int i=0;i<39;i+=1){row_(v,b[i*4],b[i*4+1],b[i*4+2],b[i*4+3]*16384/1000,16384);}for(int i=0;i<MOST_MUSCLES;i+=1){row_(v,b[156+i],0,0,0,1024000);}}bool said=false;
         for(int i=0;i<h.all.len();i+=1){Batch b=h.all[i];if(b.model!=s.f[o]||holed(b.mat)!=cut){continue;}if(!said){constants(g,VERTEX,v);constants(g,FRAGMENT,cam);said=true;}

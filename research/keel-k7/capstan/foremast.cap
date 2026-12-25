@@ -1,0 +1,15 @@
+// Her foremast, and the topsail yard on it: down on the cap, where the sail is stowed, or hoisted.
+export Mast fore_mast(){return new Mast{x:-3950,base:1500,hounds:10900,top:17900,r:175,rake:22};}
+export Mast main_mast(){return new Mast{x:2000,base:1500,hounds:11500,top:18900,r:180,rake:45};}
+export P3 topsail_yard(bool down){int y=15900;if(down){y=11700;}return p_add(mast_at(fore_mast(),y),-420,0,0);}
+export const int BRACE_REACHING=290;             // how far her yards are braced round, 4096ths of a turn, as the voyage draws them
+export const int TOPSAIL_FOOTROPE=865;
+// How far out the booms are on the voyage, 4096ths of a turn, and how much further their gaffs. capstan/hoist.cap swings them there.
+export const int MAIN_OUT=340;export const int FORE_OUT=310;export const int PEAK_OUT=65;
+// The loose halyards, five to a mast, 0 the fore, 1 the main: each comes down beside the mast from a block under the crosstrees to a thimble, and from there, inside
+// the shrouds all the way, to a pin at the rail, to either side by turns. At the fore the odd ones go to port, so that each lies close along a shroud there and
+// leaves the way open between them for a fender.
+export int halyard_side(int mast,int k){int side=1-(k%2)*2;if(mast==0){side=-side;}return side;}
+export P3 halyard_head(int mast,int k,int below){Mast m=fore_mast();if(mast==1){m=main_mast();}return p_add(mast_at(m,m.hounds-below),60-k*30,0,halyard_side(mast,k)*(m.r+42));}
+export P3 halyard_foot(Hull h,int mast,int k){return pin_at(h,pin_x(mast*2),PINS,k,halyard_side(mast,k));}
+export const int THIMBLE=250;                    // how far under the hounds

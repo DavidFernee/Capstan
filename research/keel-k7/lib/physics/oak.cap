@@ -1,0 +1,19 @@
+// Keel library: physics/oak. Round shot against the side of a wooden ship.
+// The oak pushes back with a pressure a + b v2 on the face of the ball (Robins, Euler and later Poncelet), so the depth it goes to is
+// m/(2bA) ln(1 + b v2/a), and what speed it has left after so much oak follows from the same sum. a and b are fitted to two published
+// trials of a 32-pounder, 42 inches of solid oak at 100 yards and 31.5 at 400, with the speeds that fall_of_shot gives there.
+export const int OAK_A=62000000;                // pascals
+export const int OAK_B=108;                     // kg/m3
+// Natural logarithm and exponential, millionths in and out.
+export int ln_of(int x){int y=x;int n=0;while(y>1500000){y=y*1000/2718;n+=1;}while(y<550000){y=y*2718/1000;n-=1;}int z=(y-1000000)*1000000/(y+1000000);int q=z*z/1000000;return n*999896+2*(z+z*q/1000000/3+z*q/1000000*q/1000000/5+z*q/1000000*q/1000000*q/1000000/7);}
+export int exp_minus(int x){int k=0;int y=x;while(y>500000){y=y/2;k+=1;}int e=1000000-y+y*y/2000000-y*y/1000000*y/6000000+y*y/1000000*y/1000000*y/24000000;for(int i=0;i<k;i+=1){e=e*e/1000000;}return e;}
+int ball_face(int bore){return bore*bore*785/1000;}                                                                       // mm2
+// Depth in solid oak, mm, of a ball of so many grams and so many millimetres through, at so many metres a second.
+export int depth_in_oak(int grams,int bore,int speed){return grams*1000/(2*OAK_B)*1000/ball_face(bore)*(ln_of(1000000+OAK_B*speed*speed/(OAK_A/1000000))/100)/10000;}
+// Speed left, m/s, after so many millimetres of oak; nought if it stops there.
+export int speed_after(int grams,int bore,int speed,int oak){
+    int k=OAK_A/OAK_B;int e=exp_minus(2*OAK_B*ball_face(bore)*oak/m_max(grams,1));int v2=(speed*speed+k)/1000*e/1000-k;if(v2<=0){return 0;}return m_isqrt(v2);
+}
+// The hole left for water: oak closes behind a ball, so less than the ball's own size. A fraction assumed, thousandths of it.
+export const int LEFT_OPEN=450;
+export int hole_of(int bore){return ball_face(bore)*LEFT_OPEN/1000;}

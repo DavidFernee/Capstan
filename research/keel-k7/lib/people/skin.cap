@@ -4,7 +4,7 @@
 export const int BONES=13;
 export const int BICEPS=1;export const int TRICEPS=3;export const int FOREARM=5;export const int SHOULDER=7;export const int THIGH=9;export const int HAMSTRING=11;export const int CALF=13;export const int BREATH=15;   // left; one more for right
 struct BoneFrame { P3 x;P3 y;P3 z;P3 o;int len; }
-P3 fine_unit(P3 a){return p_unit(p3(a.x*256,a.y*256,a.z*256));}
+export P3 fine_unit(P3 a){return p_unit(p3(a.x*256,a.y*256,a.z*256));}
 export P3 joint_of(List<int> j,int o,int i){return p3(j[o+i*3],j[o+i*3+1],j[o+i*3+2]);}
 BoneFrame bone_frame(P3 a,P3 b,P3 ref){
     P3 d=p_sub(b,a);P3 y=fine_unit(d);if(m_len(d)<1){y=p3(0,16384,0);}P3 r=fine_unit(ref);int k=(r.x*y.x+r.y*y.y+r.z*y.z)/16384;P3 z=p3(r.x-y.x*k/16384,r.y-y.y*k/16384,r.z-y.z*k/16384);
@@ -47,7 +47,49 @@ export List<int> muscles_of(List<int> j,int o,int grip,int breath){
     f[BREATH]=m_clamp(breath,-1024,1024);return f;
 }
 // All the engine needs to carry a person's skin: bones, muscles, face.
-export List<int> carried_by(List<int> j,int o,int grip,int breath,List<int> face){List<int> m=bone_matrices(j,o);List<int> f=muscles_of(j,o,grip,breath);for(int i=0;i<MOST_MUSCLES;i+=1){m.push(f[i]);}for(int i=0;i<FACE_MUSCLES;i+=1){m.push(face[i]);}return m;}
+export List<int> carried_by(List<int> j,int o,int grip,int breath,List<int> face){List<int> m=bone_matrices(j,o);List<int> f=muscles_of(j,o,grip,breath);for(int i=0;i<MOST_MUSCLES;i+=1){m.push(f[i]);}for(int i=0;i<FACE_MUSCLES;i+=1){m.push(face[i]);}for(int i=0;i<26;i+=1){m.push(0);}return m;}
+// ---- hands that hold ----
+// A rope, a spar, a rail: a point on the middle of it, which way it runs (its thumb end), how thick it is, and the way the hand comes
+// at it, which is across it. hold: how much the hand is on it and how much it hangs from its forearm; closed: how far the fingers
+// have gone round. Lengths in millimetres, directions in 16384ths, the rest in 1024ths.
+export struct Grasp {
+    P3 on;P3 along;P3 into;int thick;int hold;int closed;
+    // Fingers close on what they have come to, and on nothing else: a wrist that is not where it was sent has an open hand.
+    Grasp if_reached(P3 sent,P3 got){int miss=m_max(m_len(p_sub(sent,got))-6,0);self.closed=m_max(self.closed-miss*12,m_min(self.closed,0));return self;}
+}
+// Hands come open to what they take hold of, shut on it, and let go of it before they leave it: how far the fingers are shut, and how much the hand is at it,
+// for so much of the hold.
+export const int OPEN_HAND=-900;const int LETS_LOOSE=560;
+export Grasp let_go_first(Grasp g,int hold){int k=m_clamp((hold-LETS_LOOSE)*1024/(1024-LETS_LOOSE),0,1024);g.closed=OPEN_HAND+(g.closed-OPEN_HAND)*k/1024;return g;}
+export int still_at(int hold){return m_min(hold*1024/LETS_LOOSE,1024);}
+P3 across_of(P3 d,P3 along){int k=(d.x*along.x+d.y*along.y+d.z*along.z)/16384;P3 r=p3(d.x-along.x*k/16384,d.y-along.y*k/16384,d.z-along.z*k/16384);if(m_len(r)<900){return fine_unit(p_cross_unit(along,p3(along.y,along.z,along.x)));}return fine_unit(r);}
+export Grasp grasp(P3 on,P3 along,P3 from,int thick,int closed){P3 a=fine_unit(along);return new Grasp{on:on,along:a,into:across_of(fine_unit(p_sub(on,from)),a),thick:thick,hold:1024,closed:closed};}
+// A hand that hangs: its wrist, and nothing in it.
+export Grasp free_(P3 wrist){return new Grasp{on:p3(wrist.x,wrist.y-78,wrist.z),along:p3(-16384,0,0),into:p3(0,-16384,0),thick:-9,hold:0,closed:0};}
+// A rope is held on a slant across the palm, so that the wrist need not bend to a right angle: how far the hand points along it, in
+// 4096ths of a turn.
+export Grasp slanted(Grasp g,int by){int c=m_cos(by);int s=m_sin(by);g.into=fine_unit(p3((g.into.x*c+g.along.x*s)/16384,(g.into.y*c+g.along.y*s)/16384,(g.into.z*c+g.along.z*s)/16384));return g;}
+// Out of the palm. side: 1 left, -1 right.
+P3 palm_of(Grasp g,int side){P3 m=fine_unit(p_cross_unit(g.into,g.along));return p3(m.x*side,m.y*side,m.z*side);}
+// Where the wrist is when the rope lies in the crook of the fingers.
+export P3 wrist_of(Grasp g,int side){P3 m=palm_of(g,side);P3 d=g.into;int far=g.thick+9;return p3(g.on.x-(d.x*78+m.x*far)/16384,g.on.y-(d.y*78+m.y*far)/16384,g.on.z-(d.z*78+m.z*far)/16384);}
+export Grasp grasp_between(Grasp a,Grasp b,int k){
+    P3 l=fine_unit(p_mix(a.along,b.along,k,1024));return new Grasp{on:p_mix(a.on,b.on,k,1024),along:l,into:fine_unit(p_mix(a.into,b.into,k,1024)),thick:a.thick+(b.thick-a.thick)*k/1024,hold:a.hold+(b.hold-a.hold)*k/1024,closed:a.closed+(b.closed-a.closed)*k/1024};
+}
+// Put two hands on what they hold, in a pose already made by carried_by. The joints say where the wrists have got to.
+export void take_hold(List<int> m,List<int> j,int o,Grasp left,Grasp right){
+    for(int i=0;i<2;i+=1){Grasp g=left;int side=1;if(i==1){g=right;side=-1;}int at_=185+i*12;if(g.hold<=0){continue;}
+        P3 rd=p3(0,-15605,4993*side);P3 ra=p3(-16145,850,2657*side);P3 rm=p3(-2789,-4921,-15377*side);int bone=(4+i*2)*12;
+        // Where the forearm alone would carry it, and from there towards the hold.
+        P3 d0=turned_(m,bone,rd);P3 a0=turned_(m,bone,ra);P3 d=fine_unit(p_mix(d0,g.into,g.hold,1024));P3 a=across_of(fine_unit(p_mix(a0,g.along,g.hold,1024)),d);P3 n=p_cross_unit(d,a);n=p3(n.x*side,n.y*side,n.z*side);
+        P3 w=joint_of(j,o,5+i*3);P3 rest=p3(0,920,370*side);
+        for(int k=0;k<3;k+=1){int x=d.x;int y=n.x;int z=a.x;int to=w.x;if(k==1){x=d.y;y=n.y;z=a.y;to=w.y;}if(k==2){x=d.z;y=n.z;z=a.z;to=w.z;}
+            int c0=(x*rd.x+y*rm.x+z*ra.x)/16384;int c1=(x*rd.y+y*rm.y+z*ra.y)/16384;int c2=(x*rd.z+y*rm.z+z*ra.z)/16384;m[at_+k*4]=c0;m[at_+k*4+1]=c1;m[at_+k*4+2]=c2;m[at_+k*4+3]=to-(c0*rest.x+c1*rest.y+c2*rest.z)/16384;}
+        int shut=m_clamp(g.closed*g.hold/1024,-1024,1024);if(shut==0){shut=1;}m[209+i]=shut;
+    }
+}
+P3 turned_(List<int> m,int b,P3 v){return fine_unit(p3((m[b]*v.x+m[b+1]*v.y+m[b+2]*v.z)/16384,(m[b+4]*v.x+m[b+5]*v.y+m[b+6]*v.z)/16384,(m[b+8]*v.x+m[b+9]*v.y+m[b+10]*v.z)/16384));}
+
 int row_of(int a,int b,int c,int ra,int rb,int rc,int s){return (a*ra+b*s/1024*rb+c*rc)/16384;}
 // Twelve numbers a bone: three rows of a 3x3 in 16384ths, each followed by its shift in millimetres.
 export List<int> bone_matrices(List<int> j,int o){
