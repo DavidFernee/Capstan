@@ -1,6 +1,6 @@
 # Egypt and Palestine, about 1917: what each piece rests on
 
-`lib/levant.cap`, `lib/stations.cap`, `lib/camp.cap` and `lib/horselines.cap` make fifty-six pieces for the houses, cafes, offices, camps and horse lines of the campaign. Each carries its own account in `piece().rests`, which begins with one of four words:
+`lib/levant.cap`, `lib/stations.cap`, `lib/camp.cap`, `lib/horselines.cap` and `lib/railway.cap` make sixty-five pieces for the houses, cafes, offices, camps, horse lines and a railway station of the campaign. Each carries its own account in `piece().rests`, which begins with one of four words:
 
 - **MEASURED**: the size is that recorded for a real object, of the time or earlier.
 - **PHOTOGRAPHED**: drawn from a photograph of the place and time, looked at closely. Its size is judged by eye from the people beside it.
@@ -85,6 +85,26 @@ A piece made to another size says `NOT AS RECORDED` first.
 
 The picture is supposed as a whole: no photograph shows these things together. The coals do not glow: they are only painted red.
 
+### The railway station
+
+![A small station](images/station.jpg)
+
+![The nine pieces](images/station-pieces.jpg)
+
+| Piece | Standing | Source |
+|---|---|---|
+| `ticket_window()` | Supposed. Its panelling follows two photographs of the hall of the Hejaz terminus at Damascus, of 1913: very dark wood, small square panels above tall narrow ones, round-headed openings. That is a far grander station, so here it is of stained deal | Dosseman, Wikimedia Commons: [7623](https://commons.wikimedia.org/wiki/File:Damascus_Hejaz_railway_station_7623.jpg), [7624](https://commons.wikimedia.org/wiki/File:Damascus_Hejaz_railway_station_7624.jpg) |
+| `ticket_rack()` | Supposed: tubes for card tickets of the common pattern. No ticket of this line was found | |
+| `ticket_dater()` | Measured: 205 x 145 x 150 mm, iron and brass, worked by a treadle, and drawn from its photographs. From Lord Street station, Southport | [Science Museum 1978-7273](https://collection.sciencemuseumgroup.org.uk/objects/co209901) |
+| `morse_receiver()` | Measured: an ink-writer by Siemens and Halske, 1901 to 1925, 22 x 27.5 x 25.5 cm, and drawn from its photograph. That Beersheba had one is supposed | [Deutsches Historisches Museum HI 75/26.1](https://www.deutsche-digitale-bibliothek.de/item/3D2KAH7RKLA3CSNVZXM2N7MWUWT2K7ZO) |
+| `telegraph_table()` | Supposed: a deal table with a drawer, and the cells that worked the line in jars beneath | |
+| `station_clock()` | Measured: 60 x 40 x 10 cm, about 1900. Drawn from the museum's words, not to a picture: an eight-sided top, a lower part ending in a pointed arch, Ottoman numerals, spear hands, two winding holes, a pendulum behind glass. The glass itself is left out | [Clock no. 9, Turkish State Railways' museum, Izmir](https://dergipark.org.tr/tr/download/article-file/581972) |
+| `station_bench()` | Supposed: slats on cast-iron ends. No picture of a bench on this line was found | |
+| `luggage_trolley()` | Measured: 755 x 780 x 1230 mm, a wooden-bodied barrow on four wheels, once red, of the North British Railway. No picture of it is published, so its make is supposed | [Science Museum 1981-7031](https://collection.sciencemuseumgroup.org.uk/objects/co210041) |
+| `platform_scales()` | Described: Avery scales in black cast iron, with a fluted column, two wheels in front, a graduated bar and a pear-shaped poise. Size supposed | [Victorian Collections](https://victoriancollections.net.au/items/521606c119403a17c4ba1056) |
+
+The picture is supposed as a whole: no photograph of the inside of Beersheba's station was found, and a real one would hardly keep its scales, its bench and its clerk in one room.
+
 **The camp picture is supposed as a whole.** The pit, the sheets, the case and the tank are each from a photograph, but not all from one; and White served at Gallipoli and in France, so his table and chair stand in for some other officer's.
 
 ## The piano in the Wazza
@@ -131,6 +151,7 @@ The piano is 206 pieces, 224 kg, held by 343 pins. Keel's own physics engine, un
 
 Still wanted:
 
+- any photograph of the inside of a small station on the Hejaz line or its branch to Beersheba, and any of its tickets;
 - any photograph of an Ottoman office, or of any furnished room in Beersheba, before or after October 1917: none was found;
 - the Army & Navy Stores catalogue of about 1914 with its sizes, and any measured bucket, dixie or fantassie;
 - S. Amiry and V. Tamari, *The Palestinian Village Home*, for stools, chests and storage;

@@ -27,11 +27,11 @@ void iron_frame_(Maker m){int g=m.stuff_(MATTER_PAINT,0xA8854A);int z=1975;int y
     int steel=m.stuff_(MATTER_METAL,0xB9BCBE);int copper=m.stuff_(MATTER_METAL,0xA8623A);int pin_=m.stuff_(MATTER_METAL,0x4C5358);
     for(int i=0;i<NOTES;i+=1){int each=3;if(i<10){each=1;}else if(i<26){each=2;}int x=note_x(i);bool bass=i<26;
         for(int k=0;k<each;k+=1){int dx=(k*2-each+1)*21;int top=y1-560-(k*210)-(i%2)*90;int long_=0;int fx=0;int zz=1735;int r=5;int part=steel;if(bass){long_=9400-i*52;fx=x-4300-i*25+dx;zz=1640;r=26-i*7/10;part=copper;}else{int j=i-26;long_=9600*(1000-j*30+j*j*26/100)/1000;fx=x+260-j*2+dx;}
-            int low=m_max(y1-1300-long_,y0+330);m.stick_in_(part,tenths_(x+dx,y1-1230,zz),tenths_(fx,low,zz+40),r);m.stick_in_(steel,tenths_(x+dx,y1-1230,zz),tenths_(x+dx+10,top,zz+20),5);
-            if(m.fine>0){m.spun(pin_,tenths_(x+dx+38,top,1700),tenths_(x+dx+38,top,1430),nums_("0 34 800 34 1000 24"),1);m.spun(pin_,tenths_(fx,low-20,zz+90),tenths_(fx,low-20,zz-50),nums_("0 22 800 22 1000 12"),1);}}}
+            int low=m_max(y1-1300-long_,y0+330);m.rod(part,x+dx,y1-1230,zz,fx,low,zz+40,r);m.rod(steel,x+dx,y1-1230,zz,x+dx+10,top,zz+20,5);
+            if(m.fine>0){m.lathed(pin_,x+dx+38,top,1700,x+dx+38,top,1430,"0 34 800 34 1000 24",1);m.lathed(pin_,fx,low-20,zz+90,fx,low-20,zz-50,"0 22 800 22 1000 12",1);}}}
     m.block(m.stuff_(MATTER_METAL,0x8E8A80),0,y1-1270,1700,6100,45,50,ALONG_X,20);m.block(m.stuff_(MATTER_CLOTH,0x7A2A2A),0,y1-1150,1760,6050,60,20,ALONG_X,6);}
 // One hammer at nought: butt, shank and felt, striking towards +z.
-void hammer_(Maker m,int x,int i){int wood_=m.timber();m.block(wood_,x,9080,980,45,190,130,ALONG_Y,12);m.stick_in_(wood_,tenths_(x,9200,960),tenths_(x,10480,1010),28);int thick=95-i*50/NOTES;m.block(wood_,x,10480,1130,44,60,190,ALONG_Z,8);int felt=m.stuff_(MATTER_CLOTH,0xE4DDCA);
+void hammer_(Maker m,int x,int i){int wood_=m.timber();m.block(wood_,x,9080,980,45,190,130,ALONG_Y,12);m.rod(wood_,x,9200,960,x,10480,1010,28);int thick=95-i*50/NOTES;m.block(wood_,x,10480,1130,44,60,190,ALONG_Z,8);int felt=m.stuff_(MATTER_CLOTH,0xE4DDCA);
     List<P3> l=new List<P3>();l.push(tenths_(x,10480-thick-20,1130));l.push(tenths_(x,10480-thick,1330));l.push(tenths_(x,10480,1440));l.push(tenths_(x,10480+thick,1330));l.push(tenths_(x,10480+thick+20,1130));m.bent_of(felt,l,same_all(45,5),same_all(thick*6/10,5),20,p3(WHOLE,0,0),10);}
 struct Box_ { string name;int x;int y;int z;int hx;int hy;int hz;int grams;int staves;int across;int grain_; }
 Box_ box_of_(string name,int x0,int x1,int y0,int y1,int z0,int z1,int grams,int staves,int across,int grain){return new Box_{name:name,x:(x0+x1)/2,y:(y0+y1)/2,z:(z0+z1)/2,hx:(x1-x0)/2,hy:(y1-y0)/2,hz:(z1-z0)/2,grams:grams,staves:staves,across:across,grain_:grain};}
@@ -58,7 +58,7 @@ export List<PianoPart> piano_parts(int fine){List<Box_> b=piano_boxes_();List<Pi
     Maker m=maker(walnut,fine);piano_(m,PIANO_X,PIANO_H,PIANO_Z,false);iron_frame_(m);m.wood=beech_wood();m.board(0,11600,2530,6140,700,370,ALONG_X);m.board(0,8740,955,6190,140,190,ALONG_X);m.wood=baltic_pine_wood();for(int i=0;i<4;i+=1){m.board(-5500+i*11000/3,5925,2805,450,4925,445,ALONG_Y);}m.board(0,650,1125,6200,120,2100,ALONG_X);m.board(0,6435,-45,6190,240,930,ALONG_X);
     m.wood=huon_pine_wood();m.board(0,5975,2245,6145,4870,45,ALONG_Y);m.wood=beech_wood();m.stick(tenths_(5200,2300,2140),tenths_(-2500,1900,2140),150,55,150,55,20,p3(0,0,WHOLE));
     // The stickers that carry a key's rise up to its hammer.
-    if(fine>=0){for(int i=0;i<NOTES;i+=1){m.wood=baltic_pine_wood();m.stick_in_(m.timber(),tenths_(note_x(i),7600,900),tenths_(note_x(i),8640,900),26);}}
+    if(fine>=0){for(int i=0;i<NOTES;i+=1){m.wood=baltic_pine_wood();m.rod(m.timber(),note_x(i),7600,900,note_x(i),8640,900,26);}}
     List<int> skin=skins_(m.f);int first=skin[skin.len()-1]+1;for(int i=0;i<b.len();i+=1){Box_ q=b[i];int st=0;while(st<q.staves){PianoPart p=new PianoPart{name:q.name,x:q.x,y:q.y,z:q.z,hx:q.hx,hy:q.hy,hz:q.hz,grams:q.grams/q.staves,f:carved(),stock:new Stock_{matter:MATTER_WOOD,which:walnut.which(),seed:i*7919+77,extra:0,flat:false},staves:q.staves,stave:st,across:q.across,grain_:q.grain_};
             if(q.name=="soundboard"){p.stock.which=huon_pine_wood().which();}
             if(q.staves>1){if(q.across==ALONG_X){int w=q.hx*2/q.staves;p.x=q.x-q.hx+w*st+w/2;p.hx=w/2;}if(q.across==ALONG_Y){int w=q.hy*2/q.staves;p.y=q.y-q.hy+w*st+w/2;p.hy=w/2;}if(q.across==ALONG_Z){int w=q.hz*2/q.staves;p.z=q.z-q.hz+w*st+w/2;p.hz=w/2;}}

@@ -1,8 +1,8 @@
-// Rooms of about 1917.     levant WHICH SAMPLES WIDE     writes room.png.     0: a sitting room in Beersheba. 1: a Cairo cafe. 2: an officer's quarters. 3: a piano by a window. 4: a government office. 5: a ward. 6: a schoolroom. 7: a shop. 8: a hotel terrace. 9: a Light Horse camp. 10: horse lines, with the smith and the signallers.
+// Rooms of about 1917.     levant WHICH SAMPLES WIDE     writes room.png.     0: a sitting room in Beersheba. 1: a Cairo cafe. 2: an officer's quarters. 3: a piano by a window. 4: a government office. 5: a ward. 6: a schoolroom. 7: a shop. 8: a hotel terrace. 9: a Light Horse camp. 10: horse lines, with the smith and the signallers. 11: a small station.
 int count_(Tainted a,int most){for(int i=0;i<=most;i+=1){if(a==$"{i}"){return i;}}return -1;}
 int put(Room r,Wanted w,int x,int z,int degrees){return furnish(r,w.cut(FOR_PHOTOS),x,z,degrees);}
 int main(){
-    List<Tainted> a=args(3,8,40);if(a.len()!=3){return 2;}int which=count_(a[0],10);int n=count_(a[1],1024);int wide=count_(a[2],2400);int tall=wide*2/3;if(which<0||n<1||wide<64||!png_raw_size_valid(wide,tall)){return 2;}
+    List<Tainted> a=args(3,8,40);if(a.len()!=3){return 2;}int which=count_(a[0],11);int n=count_(a[1],1024);int wide=count_(a[2],2400);int tall=wide*2/3;if(which<0||n<1||wide<64||!png_raw_size_valid(wide,tall)){return 2;}
     if(let c=host_clock()){if(let here=host_start_directory("write,create")){int t0=clock_now_ms(c);
         Room r=stone_room(dimensions(5200,3300,4600),FLOOR_FLAGS,0xE6DECD);Viewfinder eye=camera(p3(1750,1330,-2050),p3(60,560,900),25);
         if(which==0){
@@ -29,5 +29,11 @@ int main(){
         if(which==10){r=open_country(true);int x=9000;int z=3000;eye=camera(p3(x+330,1330,z-3900),p3(x+40,560,z),29);        // away from the pit
             put(r,field_forge(),x-1080,z-150,18);put(r,anvil(),x-180,z-620,-14);put(r,horse_trough(),x-200,z+2700,-7);put(r,troopers_saddle(),x+1060,z+250,-32);put(r,packing_case(),x+560,z-900,12);furnish_on(r,field_telephone().cut(FOR_PHOTOS),x+560,470,z-900,-16);put(r,heliograph(),x+2000,z+1050,20);
             put(r,canvas_bucket(),x-1720,z-620,40);put(r,camel_tank(),x+1720,z-350,-24);int g=put(r,grain_sack(),x-2150,z+850,20);r.again(g,x-2620,z+1250,75);r.again(g,x-1650,z+1350,-30);}
+        if(which==11){r=stone_room(dimensions(6400,3500,4800),FLOOR_FLAGS,0xDED3BC);eye=camera(p3(-1650,1600,-2300),p3(560,890,1500),25);
+            // The clerk's end: his table under the clock, with the ink-writer and the telephone on it.
+            int t=2360;put(r,telegraph_table(),-700,2010,0);furnish_on(r,morse_receiver().cut(FOR_PHOTOS),-480,765,1960,-8);furnish_on(r,field_telephone().cut(FOR_PHOTOS),-1010,765,1980,14);furnish_on(r,pile_of_books(2),-140,765,2080,20);furnish_on(r,station_clock().cut(FOR_PHOTOS),-240,1700,t-12,0);furnish_on(r,ticket_rack().cut(FOR_PHOTOS),-1010,1240,t-20,0);put(r,bentwood_chair(),-760,1180,168);
+            // The passenger's: the window, the scales, a barrow, the bench.
+            put(r,ticket_window(),1150,1500,0);furnish_on(r,ticket_dater().cut(FOR_PHOTOS),1480,1050,1490,-20);put(r,platform_scales(),2480,1500,-14);put(r,luggage_trolley(),880,-120,64);
+            put(r,station_bench(),2860,-150,90);}
         int t1=clock_now_ms(c);Pixmap p=r.photograph(eye,wide,tall,n);println($"{r.triangles_kept()} triangles kept, {r.triangles_seen()} in the room; made in {t1-t0} ms, {wide} x {tall} at {n} samples in {clock_now_ms(c)-t1} ms");if(!png_write(here,"room.png",p)){return 1;}}}
     return 0;}
