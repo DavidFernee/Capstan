@@ -59,7 +59,7 @@ const FS = HEAD + SHADE + Light.LEAVES + OUT + `
 in vec3 p,n,c,q,own; in vec2 card; flat in float stuff,picture,seed; in vec4 l0,l1; in float hold; out vec4 o; uniform vec4 tint; uniform float mud;
 float n3(vec3 a){ return mix(n2(a.xy+floor(a.z)*17.3),n2(a.xy+floor(a.z)*17.3+17.3),smoothstep(0.,1.,fract(a.z))); }
 void main(){ vec3 v=-normalize(p),w=normalize(n),a=pow(c*tint.rgb,vec3(2.2)); vec3 face=cross(dFdx(p),dFdy(p)); if(dot(face,v)<0.) face=-face; if(dot(w,face)<0.&&stuff!=2.) w=-w;
- float d=length(p),s=dot(w,sun),rough=.9,f0=.03,k=lit(l0,l1,max(s,0.)),metal=0.,hole=1.; vec3 e,m=normalize(own); int is=int(stuff+.5);
+ float d=length(p),s=dot(w,sun),rough=.9,f0=.03,k=lit(l0,l1,max(s,0.)),lake=0.,hole=1.; vec3 e,m=normalize(own); int is=int(stuff+.5);
  if(is==2){ float there=1.; if(picture>=0.){ vec2 t; there=leaf(card,picture,t); if(there<.03) discard; a*=t.r*1.55; a=mix(a,vec3(dot(a,vec3(.33)))*vec3(1.45,1.15,.62),t.g*.55); if(picture>2.) w=normalize(w+vec3(0.,.4,0.)); } a*=.80+.40*seed; float back=pow(max(dot(-v,sun),0.),3.); e=a*(sunlight*((.30+.70*max(s,0.))*mix(.12,1.,k)*.62+(back*.7+.12)*k*vec3(.95,1.05,.5))+sky_on(normalize(w+vec3(0.,.35,0.)))*.95+lamps_on(p,w,.6)); o=vec4(far(e,p),there); DEEP return; }
  if(is==10){ o=vec4(far(a*16.,p),1.); DEEP return; }
  if(is==3){ float t=n3(q*vec3(1.05,1.5,1.05)+4.)*.65+n3(q*2.7+9.)*.35; vec3 g=t<.42?vec3(.052,.060,.032):t<.55?vec3(.115,.112,.058):t<.64?vec3(.165,.128,.070):vec3(.082,.098,.048); a=mix(a,g,.80); Grain f=wrapped(q,m,1.6,4.,p,w,.35); a*=mix(vec3(1.),f.tint,.6); float dirt=down(.35,-.95,q.y+n3(q*3.)*.5+(f.high-.6))*.75+.10*n3(q*8.)+smoothstep(.7,1.,w.y)*.16; a=mix(a,vec3(.33,.135,.060)*f.tint,clamp(dirt,0.,1.)*mud); rough=.62; f0=.035; }
@@ -68,14 +68,17 @@ void main(){ vec3 v=-normalize(p),w=normalize(n),a=pow(c*tint.rgb,vec3(2.2)); ve
  else if(is==7){ a=mix(a,vec3(.27,.12,.058),.42*mud*n3(q*4.)*1.5); rough=.85; }
  else if(is==8){ Grain f=wrapped(q,m,1.2,5.,p,w,1.); a*=f.tint; float grime=n3(vec3(q.x*.9,q.y*.35,q.z*.9)); a=mix(a,vec3(.20,.092,.045)*f.tint,smoothstep(.55,.9,grime+max(.5-q.y*.8,0.)*.5)*.55); a*=.84+.3*n2(vec2((abs(m.x)>abs(m.z)?q.z:q.x)*3.,q.y*.4)); rough=f.rough; f0=.06; hole=f.hollow; }
  else if(is==9){ Grain f=wrapped(q,m,2.6,4.,p,w,m.y>.7?.35:.10); a*=mix(vec3(1.),f.tint,m.y>.7?.6:.22)*(.78+.38*n3(q*vec3(1.1,.6,1.1))); a*=mix(.62,1.,smoothstep(0.,.5,q.y-4.2+n3(q*3.)*.3+(m.y>.7?1.:0.))); rough=f.rough; hole=f.hollow; }
- else if(is==11){ Grain f=wrapped(q,m,3.4,4.,p,w,1.); a*=f.tint*(.74+.45*n3(q*vec3(.35,1.,.35))); rough=.55; f0=.04; hole=f.hollow; }
- else if(is==12){ Grain f=wrapped(q,m,.13,6.,p,w,.7*down(9.,3.,d)); a*=mix(vec3(1.),f.tint,down(9.,2.,d))*(.80+.34*n3(q*6.)); rough=.95; f0=.02; hole=f.hollow; }
+ else if(is==11){ Grain f=wrapped(q,m,3.4,4.,p,w,1.); a*=f.tint*(.74+.45*n3(q*vec3(.35,1.,.35))); rough=.55; f0=.04; hole=f.hollow; if(m.y>.7){ a=mix(a,vec3(.27,.095,.042)*f.tint,smoothstep(.45,.75,n3(vec3(q.x*.35,7.,q.z*.35))*.7+n3(vec3(q.x*1.9,3.,q.z*1.9))*.4)*.8); lake=smoothstep(.02,.16,smoothstep(.50,.72,n2(q.xz*.26)*.62+n2(q.xz*.9+5.)*.38)-f.high*.35)*rain; } }
+ else if(is==12){ Grain f=wrapped(q,m,.13,6.,p,w,.7*down(9.,3.,d)); a*=mix(vec3(1.),f.tint,down(9.,2.,d))*(.80+.34*n3(q*6.)); rough=.95; f0=.012; hole=f.hollow; }
  else if(is==13){ float pore=n3(q*420.)*down(1.6,.5,d); a*=.88+.16*n3(q*34.)+.12*pore; a=mix(a,a*vec3(1.16,.80,.72),n3(q*13.)*.7); a=mix(a,vec3(.20,.085,.045),smoothstep(.52,.85,n3(q*19.+5.))*.35*mud); w=normalize(w+(vec3(n3(q*150.),n3(q*150.+9.),n3(q*150.+21.))-.5)*.22*down(2.5,.6,d)); rough=.56-.12*pore; f0=.028; }
  else if(is==14){ Grain f=wrapped(q.yxz,m.yxz,.22,7.,p,w,.4); a*=mix(vec3(1.),f.tint,.7); rough=.42; f0=.05; }
+ else if(is==17){ float fine=n3(q*900.)*down(1.2,.4,d); a*=.86+.22*fine+.12*n3(q*30.); w=normalize(w+(vec3(n3(q*600.),n3(q*600.+9.),n3(q*600.+21.))-.5)*.18*down(1.2,.4,d)); rough=.58; f0=.035; }
+ else if(is==18){ Grain f=wrapped(m.y>.6||abs(m.z)<.5?q.yzx:q.yxz,m.y>.6||abs(m.z)<.5?m.yzx:m.yxz,1.15,7.,p,w,.45); float at=(m.y>.6?q.z:q.y)/.155,board=floor(at),gap=smoothstep(.02,.07,min(fract(at),1.-fract(at))); a*=mix(vec3(1.),f.tint,.8)*(.80+.45*r2(vec2(board,floor(q.x*.7)+floor(q.z*.7))))*mix(.35,1.,gap); hole=f.hollow*mix(.5,1.,gap); a=mix(a,vec3(.26,.19,.12)*f.tint,smoothstep(.60,.80,n3(q*3.1)+(f.high-.5)*.4)*.7); rough=.9; }
  else if(is==15){ Grain f=wrapped(q,vec3(m.x,0.,m.z),1.5,7.,p,w,1.); a*=f.tint; hole=f.hollow; rough=.95; }
  else if(is==16){ Grain f=wrapped(q,m,2.2,3.,p,w,1.); a*=f.tint; hole=f.hollow; rough=.9; }
  else { Grain f=wrapped(q,m,1.7,4.,p,w,.22); a*=mix(vec3(1.),f.tint,.5)*(.84+.32*n3(q*5.)); hole=f.hollow; }
- if(rain>0.&&is!=9){ float run=rain*clamp(w.y*.6+.55,0.,1.); a*=1.-.30*rain; rough=mix(rough,.26,(is==12?.18:is==13?.35:.62)*run); f0=max(f0,.032*rain+.008); }
+ if(rain>0.&&is!=9){ float run=rain*clamp(w.y*.6+.55,0.,1.); a*=1.-.30*rain; rough=mix(rough,.26,(is==12?.18:is==13?.35:.62)*run); f0=max(f0,is==12?.014:.032*rain+.008); }
+ if(lake>0.){ w=normalize(mix(w,vec3(0.,1.,0.)+vec3(n2(q.xz*5.+clock*1.3)-.5,0.,n2(q.xz*5.+30.-clock*1.1)-.5)*.05,lake)); a=mix(a,vec3(.05,.03,.02),lake*.7); rough=mix(rough,.04,lake); }
  s=max(dot(w,sun),0.); float fres=f0+(1.-f0)*pow(1.-max(dot(w,v),.10),5.)*(1.-rough*.85)*(is==12||is==13?.35:1.); vec3 r=reflect(-v,w); float shut=clamp(.80+.45*w.y,.35,1.)*hole; if(is==9){ shut=.30*hole; s=0.; } if(is==13) s=max((dot(w,sun)+.25)/1.25,0.);
  e=a*(sunlight*s*k+sky_on(w)*shut+lamps_on(p,w,is==13?.25:0.))+sunlight*shiny(w,v,rough)*fres*s*k*3.+mix(sky_light(r),sky_seen(r,rough*7.),smoothstep(-.06-.5*rough,.06+.5*rough,r.y))*fres*hole*(is==9?.08:1.); for(int i=0;i<lamps;i++){ vec3 l=lamp[i].xyz-p; float d2=dot(l,l),k3=max(1.-d2/(lamp[i].w*lamp[i].w),0.); e+=lampc[i]*k3*k3*pow(max(dot(r,l/sqrt(d2+.01)),0.),mix(120.,8.,rough))*fres*3.; }
  o=vec4(far(e,p),1.); DEEP }`;
@@ -187,7 +190,7 @@ async function start(set) {
   const place = (a, b, k, o) => [0, 1, 2].map(j => (a[o + j] + (b[o + j] - a[o + j]) * k) * FINE), axis = (a, b, k, o) => unit([0, 1, 2].map(j => (a[o + j] + (b[o + j] - a[o + j]) * k) * WAY)), leapt = (a, b, o) => Math.abs(a[o] - b[o]) + Math.abs(a[o + 1] - b[o + 1]) + Math.abs(a[o + 2] - b[o + 2]) > 160000;
 
   const common = (g, view, eye) => { gl.useProgram(g.p); const u = g.u; const f = (n, ...v) => u[n] && gl['uniform' + v.length + 'f'](u[n], ...v); f('sun', ...sun); const bolt = sky.flash; f('sunlight', ...sky.sunlight); f('bolt', bolt); f('wetair', sky.wetair); if (u.skymap) gl.uniform1i(u.skymap, 4); if (u.skysoft) gl.uniform1i(u.skysoft, 5); if (u.look) { gl.uniform1i(u.look, 6); gl.uniform1i(u.feel, 7); } if (u.leaves) gl.uniform1i(u.leaves, 8); f('rain', sky.rain); f('wind', ...sky.wind); if (u.lamps) { const n = Math.min(lit.length, 8); gl.uniform1i(u.lamps, n); if (n) { gl.uniform4fv(u.lamp, lit.slice(0, n).flatMap(q => q.at)); gl.uniform3fv(u.lampc, lit.slice(0, n).flatMap(q => q.c)); } } f('clock', time); f('thick', sky.thick); f('logz', 1 / Math.log2(1 + far)); f('tide', sky.tide); f('mud', sky.mud); f('sway', 1); f('shadowed', set.shadows === false ? 0 : 1); f('eye', ...eye); if (u.view) gl.uniformMatrix4fv(u.view, false, view); if (u.dark0) { gl.uniform1i(u.dark0, 0); gl.uniform1i(u.dark1, 1); } if (u.high_) { gl.uniform1i(u.high_, 2); gl.uniform1i(u.paint_, 3); gl.uniform1f(u.carpet, 0); } return u; };
-  let time = 0, drawn = 0, lit = []; const room = new Float32Array(16 * 32000);
+  let indoors = 0, eyed = 0, time = 0, drawn = 0, lit = []; const room = new Float32Array(16 * 32000);
   const aim = off => { for (let k = 0; k < 4; k++) gl.vertexAttribPointer(3 + k, 4, gl.FLOAT, false, 64, off + k * 16); };
   // Things that move, then copies that stand, for one eye or for one shadow. seen: whether a ball could be in it.
   // Bodies: thirteen matrices each, one draw each.
@@ -208,7 +211,9 @@ async function start(set) {
     const dpr = Math.min(window.devicePixelRatio || 1, set.dots || 1.5) * scale, w = Math.max(1, Math.round(canvas.clientWidth * dpr)), h = Math.max(1, Math.round(canvas.clientHeight * dpr)); if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
     drawn = 0; gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.disable(gl.CULL_FACE); film.open(w, h); gl.disable(gl.SCISSOR_TEST); gl.clearColor(0, 0, 0, 1); [[4, gl.TEXTURE_2D, heaven.map], [5, gl.TEXTURE_2D, heaven.soft], [6, gl.TEXTURE_2D_ARRAY, stuffs.look], [7, gl.TEXTURE_2D_ARRAY, stuffs.feel], [8, gl.TEXTURE_2D_ARRAY, cards]].forEach(([i, kind, t]) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(kind, t); }); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); const all = panes(now.views.length);
     const lens = now.views.map((v, i) => { const b = was.views[i] || v; return pane(all[i], leapt(b, v, 0) ? v : b, v, k, i); });
-    film.close(all.slice(0, lens.length).map((at, i) => ({ at, lens: lens[i] })), { exposure: sky.exposure, glow: sky.glow, contrast: sky.contrast, warm: sky.warm, front: .06, logs: LOG ? Math.log2(1 + far) : 0, grainy: time });
+    // Eyes open to the dark of a room, over a second or so.
+    const dim = set.dry ? now.views.filter((v, i) => set.dry(i)).length / now.views.length : 0, gone = time - eyed; indoors = gone < 0 || gone > 3 ? dim : indoors + (dim - indoors) * (1 - Math.exp(-gone * 1.8)); eyed = time;
+    film.close(all.slice(0, lens.length).map((at, i) => ({ at, lens: lens[i] })), { exposure: sky.exposure * (1 + .9 * indoors), glow: sky.glow, contrast: sky.contrast, warm: sky.warm, front: .06, logs: LOG ? Math.log2(1 + far) : 0, grainy: time });
   }
   function pane([X, Y, W, H], a, b, k, who) {
     const eye = place(a, b, k, 0), fwd = axis(a, b, k, 9), right = unit(cross(fwd, axis(a, b, k, 6))), up = cross(right, fwd), wide = (a[12] + (b[12] - a[12]) * k) / 1000, fx = wide / Math.max(1, 1), asp = W / H, fy = asp > 1.2 ? fx : fx * Math.max(asp, .62) / 1.2 * 1.25;
