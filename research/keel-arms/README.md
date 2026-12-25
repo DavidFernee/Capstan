@@ -6,7 +6,9 @@ The rifles, bayonets, revolver, machine guns and field guns of both sides at Bee
 
 ![Loading, firing, smoke and bursts](images/moments.jpg)
 
-Films: [a gun and its crew](films/crew.mp4), [light horsemen at a Vickers](films/vickers-crew.mp4), [the garrison's Maxim](films/maxim-crew.mp4), [13-pounder](films/13-pounder.mp4), [18-pounder](films/18-pounder.mp4), [Krupp](films/krupp.mp4), [shells bursting](films/bursts.mp4), [Lee-Enfield](films/lee-enfield.mp4), [Mauser](films/mauser.mp4), [Webley](films/webley.mp4), [Hotchkiss](films/hotchkiss.mp4), [Vickers](films/vickers.mp4), [Maxim](films/maxim.mp4).
+![Light horsemen at a Vickers, and the garrison's Maxim and Krupp](images/crews.jpg)
+
+Films: [a gun and its crew](films/crew.mp4), [light horsemen at a Vickers](films/vickers-crew.mp4), [the garrison's Maxim](films/maxim-crew.mp4), [the garrison's Krupp](films/krupp-crew.mp4), [13-pounder](films/13-pounder.mp4), [18-pounder](films/18-pounder.mp4), [Krupp](films/krupp.mp4), [shells bursting](films/bursts.mp4), [Lee-Enfield](films/lee-enfield.mp4), [Mauser](films/mauser.mp4), [Webley](films/webley.mp4), [Hotchkiss](films/hotchkiss.mp4), [Vickers](films/vickers.mp4), [Maxim](films/maxim.mp4).
 
 ![The crew of a 13-pounder, loading and firing](images/crew.jpg)
 ![A light horseman's arms](images/light-horse.jpg)
