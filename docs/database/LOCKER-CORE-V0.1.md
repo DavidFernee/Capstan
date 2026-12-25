@@ -17,8 +17,10 @@ a file today (section 5).
 ```java
 struct Account { int id; Tainted owner; int balance; }
 
-LockerDesign d = locker_design("bank");
-LockerTable<int, Account> accounts = locker_table<int, Account>(
+struct Bank {}          // this design's own type
+
+LockerDesign<Bank> d = locker_design<Bank>("bank");
+LockerTable<Bank, int, Account> accounts = locker_table<Bank, int, Account>(
     d, "accounts", 1,
     |Account a, LockerWriter w| -> void { w.number(a.id); w.text(a.owner); w.number(a.balance); },
     |LockerReader r| -> Account {
@@ -26,7 +28,7 @@ LockerTable<int, Account> accounts = locker_table<int, Account>(
     }
 );
 
-LockerTxn t = locker_begin(l);
+LockerTxn<Bank> t = locker_begin(l);
 t.put(accounts.entry(7, new Account{id: 7, owner: name, balance: 100}));
 match (locker_commit(t)) {
     case Applied(position) { ... }
@@ -57,10 +59,14 @@ program that tries does not compile, and `tests/bosun/reject/` holds one that tr
 | Weaker isolation, an unsealed log, a check turned off | There are no settings | No such interface |
 | Half a transaction | A refused operation stops the whole transaction, and commit gives `Refused` | Check at commit |
 | A row outside its columns' limits | Each row is read back before it is stored, and a row that fails or differs is refused | Check at `entry()` |
-| A row or table of another design | Each handle belongs to one design | Check at each operation |
+| Using one design's table, row or result with another design's database | Each design has its own type, and everything made from it carries that type | Compiler |
+| The same, for two designs made with one type | Each handle belongs to one design | Check at each operation |
+| Reading what one table found as a row of another table of the same design | Each result carries its table | Check at `row()` and `rows()` |
+| Adding a table after the database is made | The late table belongs to no database | Check at each operation |
 
-The last three are run-time checks. Making the last one a compile error needs a language change
-(section 5).
+Five of these are run-time checks. A row's values are only known when the program runs, and so is
+whether an operation reached a limit, so the first two stay. The last three are fixed by how the
+program is written, and could be compile errors with language changes (section 5).
 
 ## 3. Isolation
 
@@ -87,7 +93,16 @@ fails.
 
 A frame is `"BLK1"`, position, length, the previous frame's tag, then the commit sealed with
 Seachest's AES-256-GCM. The seal covers the whole head and a label naming the format. Frame 0 holds
-the design (its name, tables and versions) and a random identity.
+the design (its name, tables and versions), the database's random identity, and where the log
+starts: a position, and how many frames after it hold the rows as they stood there.
+
+**Shortening.** When a commit does not fit, the log is replaced by one that starts from the rows as
+they stand. `locker_shorten()` does it on request. Positions go on, and transactions under way are
+not affected. Rows take at most 8 MiB of the 16 MiB, so a shortened log always has room, and a
+commit that removes rows is never refused for lack of it. What was removed or replaced is no longer
+in the new log; copies of the old one still hold it. The new log is built whole before it takes
+over. A storage device must make that replacement one step, so a log whose starting rows are not
+all there is refused, and never opened as an unfinished write.
 
 `locker_open()` authenticates and checks every frame before any row can be reached. It gives:
 
@@ -101,7 +116,8 @@ unfinished write, and an old copy put back is a valid log. So `locker_open()` re
 the last position the caller knows was applied, and refuses a log that lacks it. Where that number
 is kept safely (a TPM counter, another machine) is still to be designed.
 
-The tests cut a log at every byte and flip two bits of every byte. The first version of the format
+The tests cut a log at every byte and flip two bits of every byte, and do the same with a shortened
+log (one bit). The first version of the format
 failed: damage to the seal of the last commit but one passed for an unfinished write and lost two
 commits. Frames now carry the tag they follow, which closes it.
 
@@ -109,20 +125,22 @@ commits. Frames now carry the tag they follow, which closes it.
 
 | Missing | Needs | Waits for |
 |---|---|---|
-| **Keeping data on disk** | A writer for this format: append, flush, and report failure. `Bytes` and computed text have no writer (SINK-TYPES-V0.1, S2). `lk_append()` is the one place it goes; the result is then `Durable` and not `Applied` | Compiler and runtime, after trains 4 and 5 |
+| **Keeping data on disk** | A writer for this format: append, flush, and report failure. `Bytes` and computed text have no writer (SINK-TYPES-V0.1, S2). It goes in `lk_append()` and `lk_shorten()`; the result is then `Durable` and not `Applied` | Compiler and runtime, after trains 4 and 5 |
 | **Several threads** | One actor that owns the Locker. An open Locker is for one thread | Concurrency (v0.7) |
-| **Mixing two designs refused by the compiler** | Methods with their own type parameters, or parameters that borrow a linear value | Language |
+| **Reading one table's result as another's, refused by the compiler** | Methods with their own type parameters, or parameters that borrow a linear value, so that `get` can say which row type it gives | Language |
+| **Two designs of one type, or a late table, refused by the compiler** | A way to say that a type is used for one value only, or to return a linear value together with another without a type written for each case | Language |
 | **Authority per table and per row** | Grants on tables. Today whoever holds the `Locker` and a table's handle may read and write it, and a `sensitive struct` has not been tried as a row | Design with the authorisation rules; partly possible as a library |
 | **Classification labels on rows** | The label rules (CLASSIFICATION-RFC) | Implicit-flow stack |
 
-Possible now, as a library, in this order: shortening the log (a checkpoint), secondary indexes and
+Possible now, as a library, in this order: secondary indexes and
 unique columns, changing a table's columns (migration), a way to ask whether a commit whose answer
 was lost took effect, and typed joins.
 
 ## 6. Limits
 
 - One transaction: 10,000 keys and rows, and 1 MiB of changes. One row: 64 KiB. One key: 255 bytes.
-  The log: 16 MiB, after which commits are refused, because it is not shortened yet.
+  All rows: 8 MiB, after which only commits that do not add to them are accepted. The log: 16 MiB.
+- Shortening writes every row again, inside the commit that needed the room, so that commit is slow.
 - The whole state is in memory. In one run on a cloud machine, 20,000 one-row commits took 1.3
   seconds, start-up included. That says nothing about a disk.
 - Opening one log twice gives two databases that then differ. Only one can be the real one, and

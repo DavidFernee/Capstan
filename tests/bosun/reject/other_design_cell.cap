@@ -1,0 +1,16 @@
+// expect: type mismatch
+// What was found in one design is not a row of a table of another.
+struct Other {}
+
+int main() {
+    Bank b = bank_open();
+    Locker<Books> l = bank_locker(b);
+    LockerDesign<Other> d = locker_design<Other>("other");
+    LockerTable<Other, int, int> t = locker_table<Other, int, int>(
+        d, "numbers", 1, |int n, LockerWriter w| -> void { w.number(n); }, |LockerReader r| -> int { return r.number(0, 9); }
+    );
+    match (t.row(locker_view(l).get(b.accounts.place(1)))) {
+        case Row(n) { return n; }
+        else { return 1; }
+    }
+}

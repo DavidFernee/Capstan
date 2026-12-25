@@ -16,7 +16,7 @@ ROOT = os.path.dirname(os.path.dirname(HERE))
 BASE = [os.path.join(ROOT, p) for p in ("lib/seachest/api.cap", "lib/bosun/locker.cap", "tests/bosun/bank.cap")]
 CHECKER = os.path.join(ROOT, "verification/bosuns_locker_history.cap")
 PROGRAMS = [("locker_tests.cap", []), ("locker_history_tests.cap", [CHECKER]), ("locker_recovery_tests.cap", [])]
-MIN_REJECTS = 18
+MIN_REJECTS = 22
 
 
 def run(cmd):
