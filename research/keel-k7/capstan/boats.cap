@@ -1,10 +1,10 @@
 // Everybody leaves Redoutable: a ship's longboat, ten at the oars and the rest where they can sit, and those who swim for it.
 // The oarsmen are one model, and there is one for every frame of a stroke, so that fifty men row for the cost of a few draws. The people
-// are the library's own, dressed as seamen of the time as near as jerseys and trousers allow; nobody is hurt, and nobody is anybody in particular.
+// are five of Enterprize's crew over again, dressed as seamen of the time as near as jerseys and trousers allow; nobody is hurt, and nobody is anybody in particular.
 export struct Mate { Soup skin;Build build;int crown; }     // plain enough for a distance, still in the pose they were made in
 const int MATES=10;
-Mate mate(int i){
-    int who=pick8(i%5,0,2,5,6,7,0,0,0);Person p=crew_member(who);p.wears.top=(i+1)%2;p.wears.legs=0;p.wears.vest=0;p.wears.back=new List<string>();p.wears.shirt=pick8(i%8,0x23406E,0xC9C2AE,0x7A2A24,0xD8D2C0,0x31506E,0xB8AE98,0x8A3A2C,0x26344C);p.wears.trousers=pick8(i%4,0xCFC6B0,0x5A4632,0xB9AE98,0x2C3648,0,0,0,0);
+Mate mate(Directory here,int i){
+    int who=pick8(i%5,0,2,5,6,7,0,0,0);Person p=crew_afar(here,who);p.wears.top=(i+1)%2;p.wears.legs=0;p.wears.vest=0;p.wears.back=new List<string>();p.wears.shirt=pick8(i%8,0x23406E,0xC9C2AE,0x7A2A24,0xD8D2C0,0x31506E,0xB8AE98,0x8A3A2C,0x26344C);p.wears.trousers=pick8(i%4,0xCFC6B0,0x5A4632,0xB9AE98,0x2C3648,0,0,0,0);
     p.wears.hat=0;int crown=p.hair.rgb;if(i%3!=1){crown=pick8(i%4,0x8C2218,0x1B2030,0x7A2018,0x4A3524,0,0,0,0);}
     return new Mate{skin:lighten(body_of(p),new Coarse{cell:1800,slender:1500,hair:40,leaves:1}).soup,build:p.build,crown:crown};
 }
@@ -13,8 +13,8 @@ int bone_at(List<int> b,int k,int row,int x,int y,int z){int o=k*12+row*4;return
 void set_down(Soup to,Mate m,Posture p,P3 at_,int turn_,int drop){
     List<int> j=new List<int>(54,0);p.solve(j,0,m.build);List<int> b=bone_matrices(j,0);int c=m_cos(turn_);int n=m_sin(turn_);int most=0;List<int> t=m.skin.t;
     for(int i=0;i<t.len()/18;i+=1){int o=i*18;int mat=t[o+1];if(mat!=CLOTH&&t[o+4]>76000){continue;}int g=t[o];       // parts of a face that the engine moves are kept aloft until they are wanted
-        if(g>0){most=m_max(most,g);g+=to.next;}int rgb=t[o+2];int as_=PAINT;if(mat==CLOTH){as_=CLOTH;}to.t.push(g);to.t.push(as_);to.t.push(rgb&0xFFFFFF);
-        for(int k=0;k<3;k+=1){int q=o+3+k*5;int x=t[q];int y=t[q+1];if(mat==CLOTH&&y>76000){y-=80000;}int z=t[q+2];int u=t[q+3];int w=t[q+4]/64;int a=m_min(u&15,12);int d=m_min((u>>8)&15,12);if(mat==HAIR){a=2;w=0;}if(mat==SKIN&&y>60200&&(u&3855)==514){w=0;}
+        if(g>0){most=m_max(most,g);g+=to.next;}int rgb=t[o+2];int as_=PAINT;if(mat==LIVING){rgb=m.skin.paint[rgb];}if(mat==CLOTH){as_=CLOTH;}to.t.push(g);to.t.push(as_);to.t.push(rgb&0xFFFFFF);
+        for(int k=0;k<3;k+=1){int q=o+3+k*5;int x=t[q];int y=t[q+1];if(mat==CLOTH&&y>76000){y-=80000;}int z=t[q+2];int u=t[q+3];int w=t[q+4]/64;int a=m_min(u&15,12);int d=m_min((u>>8)&15,12);if(mat==HAIR){a=2;w=0;}if((mat==SKIN||mat==LIVING)&&y>60200&&(u&3855)==514){w=0;}
             int px=(bone_at(b,a,0,x,y,z)*(1024-w)+bone_at(b,d,0,x,y,z)*w)/1024/40;int py=(bone_at(b,a,1,x,y,z)*(1024-w)+bone_at(b,d,1,x,y,z)*w)/1024/40;int pz=(bone_at(b,a,2,x,y,z)*(1024-w)+bone_at(b,d,2,x,y,z)*w)/1024/40;
             to.t.push(at_.x+(px*c+pz*n)/16384);to.t.push(at_.y+py-drop);to.t.push(at_.z+(pz*c-px*n)/16384);to.t.push(0);to.t.push(0);}}
     to.next=to.next+most+1;
@@ -48,7 +48,7 @@ void longboat(Soup s){
     // Bottom boards with gaps between, thwarts, stern sheets, and a stretcher for each man's feet.
     for(int j=-3;j<=3;j+=1){for(int i=0;i<14;i+=1){int a= -3700+i*550;if(m_abs(j)*150+80>m_min(boat_half(a,430),boat_half(a+540,430))-70){continue;}box(s,TIMBER,0x84643E,p3(a+270,SOLE-14,j*150),268,13,68);}}
     for(int i=0;i<6;i+=1){int x=thwart(i);int w=boat_half(x,720)-50;box(s,TIMBER,0x96723F,p3(x,SOLE+300,0),125,20,w);tube(s,TIMBER,0x7A5C38,p3(x,SOLE,0),p3(x,SOLE+285,0),34,34,8,true);if(i<5){box(s,TIMBER,0x7A5C38,p3(x+700,SOLE+45,0),24,42,boat_half(x+700,480)-90);}}
-    for(int side=-1;side<=1;side+=2){box(s,TIMBER,0x96723F,p3(3350,SOLE+300,side*770),900,20,190);}box(s,TIMBER,0x96723F,p3(4430,SOLE+300,0),230,20,870);
+    for(int side=-1;side<=1;side+=2){for(int i=0;i<6;i+=1){int x=2600+i*300;box(s,TIMBER,0x96723F,p3(x,SOLE+300,side*(m_min(boat_half(x-150,600),boat_half(x+150,600))-255)),150,20,190);}}box(s,TIMBER,0x96723F,p3(4430,SOLE+300,0),230,20,boat_half(4660,600)-60);
     // A breaker of water, a boathook, and the painter in a coil.
     tube(s,TIMBER,0x6E4C28,p3(-4050,SOLE+170,-210),p3(-4050,SOLE+170,210),165,165,14,true);for(int k=-1;k<=1;k+=1){tube(s,METAL,0x4A4642,p3(-4050,SOLE+170,k*150-14),p3(-4050,SOLE+170,k*150+14),170,170,14,false);}
     tube(s,TIMBER,0xA88350,p3(-2700,SOLE+345,-250),p3(1900,SOLE+345,-330),19,19,7,true);for(int k=0;k<14;k+=1){int a=k*4096/14;int b=(k+1)*4096/14;tube(s,LAID,0x9A8460,p3(-4600+130*m_cos(a)/16384,560,130*m_sin(a)/16384),p3(-4600+130*m_cos(b)/16384,560,130*m_sin(b)/16384),20,20,6,false);}
@@ -80,23 +80,23 @@ export Soup oar_wash(){
     Soup s=soup();for(int i=0;i<5;i+=1){for(int side=-1;side<=1;side+=2){P3 h=thole_at(i,side);for(int k=0;k<4;k+=1){int u=20;if(k==1){u=DRIVE-20;}if(k==2){u=DRIVE+40;}if(k==3){u=DRIVE+170;}Oar o=oar_at(u);int a=o.round*4096/360000+4096;P3 b=p3(h.x-2700*m_sin(a)/16384,0,h.z+side*2700*m_cos(a)/16384);puff(s,b,side,(i*8+k*3+side+1)&255,32+k,u*STROKE_FRAMES*100/24/1000+dice(i,side+3)*4/1023);}}}return s;
 }
 void sits(Soup s,Mate m,int x,int z,int turn_,int seed){int lean=dice(seed,1)*110/1023-90;int l=dice(seed,2)*70/1023;Posture p=posture(p3(0,420,0),p3(lean,866,dice(seed,3)*60/1023-30),dice(seed,4)*160/1023-80,p3(-330,560,150-l),p3(-350,555,-130+l),p3(-400,95,140),p3(-430,95,-120)).gaze(dice(seed,5)*500/1023-250,-10);set_down(s,m,p,p3(x,SOLE,z),turn_,0);}
-List<Mate> mates(){List<Mate> m=new List<Mate>();for(int i=0;i<MATES;i+=1){m.push(mate(i));}return m;}
+List<Mate> mates(Directory here){List<Mate> m=new List<Mate>();for(int i=0;i<MATES;i+=1){m.push(mate(here,i));}return m;}
 // The boat, and those in her who do not row: they stay as they are while the others work.
-export Soup boatload(){
-    Soup s=soup();longboat(s);List<Mate> m=mates();
+export Soup boatload(Directory here){
+    Soup s=soup();longboat(s);List<Mate> m=mates(here);
     for(int i=0;i<4;i+=1){sits(s,m[(i*3+1)%MATES],thwart(i)+620,0,(i%3)*300+1700,i+11);}                                         // on the bottom boards, between the oars
-    for(int i=0;i<6;i+=1){sits(s,m[(i*7+4)%MATES],2750+i/2*520,(i%2)*1400-700,1024*(i%2*2-1)+dice(i,91)*300/1023,i+31);}      // in the stern sheets
+    for(int i=0;i<6;i+=1){sits(s,m[(i*7+4)%MATES],2750+i/2*520,(i%2)*1400-700,1024*(1-i%2*2)+dice(i,91)*300/1023-150,i+31);}      // in the stern sheets, facing one another
     for(int i=0;i<3;i+=1){sits(s,m[(i*3+5)%MATES],-3650-i*330,(i%2)*420-210,2048*(i%2)+dice(i,95)*300/1023,i+51);}
     sits(s,m[2],4380,-420,0,77);Posture steer=posture(p3(20,905,0),p3(-20,1352,0),0,p3(-60,960,-90),p3(-250,890,-250),p3(30,90,130),p3(80,90,-130));set_down(s,m[8],steer,p3(3900,SOLE,150),0,0);return s;
 }
-export Soup rowers(int phase){Soup s=soup();List<Mate> m=mates();int u=phase*1000/STROKE_FRAMES;for(int i=0;i<5;i+=1){for(int side=-1;side<=1;side+=2){at_the_oar(s,m[(i*2+(side+1)/2)%MATES],i,side,u+dice(i,side+3)*16/1023-8);}}return s;}     // nobody is quite together
+export Soup rowers(Directory here,int phase){Soup s=soup();List<Mate> m=mates(here);int u=phase*1000/STROKE_FRAMES;for(int i=0;i<5;i+=1){for(int side=-1;side<=1;side+=2){at_the_oar(s,m[(i*2+(side+1)/2)%MATES],i,side,u+dice(i,side+3)*16/1023-8);}}return s;}     // nobody is quite together
 export const int ABOARD=25;                       // in each boat
 // ---- the swimmers: breaststroke, heads up ----
-export Soup swimmers(int phase){
+export Soup swimmers(Directory here,int phase){
     Soup s=soup();for(int i=0;i<SWIM_PARTY;i+=1){
         int u=(phase*1024/SWIM_PHASES+dice(i,7))%1024;int out_=0;int back=0;if(u<460){int k=ease(u*1024/460);out_=m_sin(k*2)*390/16384;back=k*470/1024;}else{back=470-ease((u-460)*1024/564)*470/1024;}
         int kick_=0;if(u>560&&u<860){kick_=m_sin((u-560)*2048/300);}int up=1000-150;P3 hip=p3(0,up-215,0);P3 chest=p3(-430,up-85,0);
         Posture p=posture(hip,chest,0,p3(-960+back,up-150,110+out_),p3(-960+back,up-150,-110-out_),p3(760-kick_*330/16384,up-300,90+kick_*230/16384),p3(760-kick_*330/16384,up-300,-90-kick_*230/16384));p.toe_l=120;p.toe_r=120;
-        int row=i%3;set_down(s,mate(i),p,p3((i/3)*3100-4200+dice(i,21)*2100/1023,30*m_sin(u*4)/16384,row*2700-2700+dice(i,22)*1500/1023),dice(i,23)*500/1023-250,1000);}
+        int row=i%3;set_down(s,mate(here,i),p,p3((i/3)*3100-4200+dice(i,21)*2100/1023,30*m_sin(u*4)/16384,row*2700-2700+dice(i,22)*1500/1023),dice(i,23)*500/1023-250,1000);}
     return s;
 }

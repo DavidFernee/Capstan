@@ -21,3 +21,5 @@
   with their own face, build, hair and hands, in evening clothes cut on those bodies.
 - Research prototype (`research/keel-k7/`): people are drawn by a program of their own (`capstan/crew_pack.cap`), and the trial that draws the voyage from
   Capstan alone builds again, with the new crew.
+- Research prototype (`research/keel-k7/`): the seamen in *Redoutable*'s boats and in the water are the new people too, in a plain make for the distance;
+  those in the stern sheets sit facing one another, no longer with their legs through the planking.
