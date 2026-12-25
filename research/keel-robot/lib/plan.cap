@@ -1,0 +1,261 @@
+// Keel robot: plan. Works out how this robot would do a movement, and goes through all of it before any motor turns.
+//
+//   match(rehearsed(m,limits,480)){case Ready(p){...}case Refused(why){...}}
+//
+// A HandPlan is closed and `rehearsed` is the only way to have one. Every step of the movement is worked out exactly as it will be asked of the
+// motors, and refused if at any step a joint would leave its range, go faster or change speed more sharply than nine tenths of its limit, a
+// finger could not reach, two fingers would touch, or a fingertip is asked to press too hard. So a movement that is too quick for the robot
+// is turned down with the reason, and not played badly.
+const int OVER=120;                     // how far above things a finger waits, tenths of a millimetre
+const int REACHES=60;const int STRETCHES=220;const int LETS=70;                  // how far more to the side than when it came down a finger will reach, to hold on while the hand moves away
+const int CLEAR=10;                     // least room between two fingers, or the two hands: a little more than the guard keeps
+const int UNDER=30;                     // how far above things the thumb travels when it passes under the hand
+const int BACK=140;                      // and how far short of its place it goes across, behind the lower part of the finger it passes
+const int FOLDS=600;const int THUMB_FOLDS=700;                     // but never so near its own root that it would be folded up
+const int LIFTED=80;                    // how much higher the others are held while a finger goes over the thumb
+const int ASIDE=100;                     // and those between it and the thumb towards the thumb
+const int HALF_KEY=115;const int BESIDE=15;       // half a white key's width; and how far the thumb's side is to be above the next one
+const int FURTHEST_CROSS=700;           // the furthest apart two keys may be for one finger to cross another
+const int PAST=1677722;                 // a fortieth of a radian
+const int RISES=95;const int RISES_CROSSED=160;const int CROSSES=110;    // ms to come up, by itself or from across another; and to go across
+const int DEEPENS=3;const int WIDENS=4;                      // ms more for each millimetre it must reach in or out; and open the hand, or close it
+const int ABOVE_FIRST=60;const int LIFTS=45;                     // ms from letting go until a fingertip is clear of the keys beside it; until then it may not go across
+const int SETTLES=45;                    // ms a hand stays over a crossing, or before one, for the finger to be down
+const int JOINED=10;                     // ms a finger stays after the one that crosses it is down
+const int TOGETHER=60;                  // ms by which two notes overlap before they count as held together, and not as joined
+export const int IN_FROM_FRONT=250;            // where a finger with nothing to do waits, in from the front edge
+export const int THUMB_IN=120;          // and a thumb, which is shorter and set further back
+export struct Goal { List<int> q;List<int> force;List<int> push;List<HandShape> shapes;List<int> aside; }          // where each joint is to be, the most its motor may use, and, once it is only pressing, how far past where it stands to aim
+struct Way { List<int> way;List<int> when;List<int> goes;List<int> over;List<List<int>> to;                 // when a hand is to be where, and when it leaves for there; and each of its first five joints then: the rail, the wrist and the thumb's turn
+    void hold(List<int> q,int o,int t){for(int j=0;j<LEADS;j+=1){q[o+j]=eased_path(self,j,t);}q[o+SLIDE_IN]=eased_path(self,INWARD,t);}
+}
+const int LEADS=5;const int HIGHER=5;    // and after those, how much higher than usual the fingers with nothing to do are held, to let one go by;
+const int SIDES=5;const int ALL_LEADS=10;const int INWARD=10;          // and from SIDES+1 how far each finger is held to the side for that; and last the slide in
+export opaque struct HandPlan { List<Contact> l;List<int> until;List<int> reach;List<int> leaves;List<bool> crossed;List<int> comes;List<int> leaves_at;List<int> rises;List<int> coming;List<int> going;List<Way> ways;int hz;int ticks;int peak_joint;int peak_rail;
+    int length(){return self.ticks;} int hands(){return self.ways.len();} int rate(){return self.hz;}
+    int most_used_joint(){return self.peak_joint;} int most_used_rail(){return self.peak_rail;}      // the nearest it comes to a speed limit, hundredths
+    int held_ms(int i){return self.until[i]-self.l[i].at;}
+    // Where everything is to be at a moment, ms x 1024. False if a finger cannot be there.
+    bool goal(int t,Goal g){for(int j=0;j<g.q.len();j+=1){g.force[j]=-1;g.push[j]=0;}bool ok=true;
+        for(int h=0;h<self.ways.len();h+=1){Way w=self.ways[h];int o=rail_of(h);w.hold(g.q,o,t);g.shapes[h].hold_palm(g.q,o);for(int f=0;f<FINGERS;f+=1){if(!self.finger(h*FINGERS+f,t,0,g)){ok=false;}}
+            // Then those with nothing to do make room for the ones that reach.
+            for(int f=0;f<FINGERS;f+=1){int room=room_for(g,h,f);if(room!=0&&!self.finger(h*FINGERS+f,t,room,g)){ok=false;}}}return ok;}
+    // Which finger that is.
+    string missed(int t,Goal g){int f=0;while(f+1<g.shapes.len()*FINGERS&&self.finger(f,t,0,g)){f+=1;}string who=$"finger {f%FINGERS+1}";if(g.shapes.len()>1){if(f<FINGERS){return "the left hand's "+who;}return "the right hand's "+who;}return who;}
+    bool finger(int f,int t,int room,Goal g){HandShape s=g.shapes[f/FINGERS];int n=f%FINGERS;int o_=rail_of(f/FINGERS);
+        int z=waits_at(f,g.q[o_+SLIDE_IN]);int home=straight(s,n,z);int off=0;int higher=0;if(n>0){Way w=self.ways[f/FINGERS];higher=eased_path(w,HIGHER,t);off=eased_path(w,SIDES+n,t);}off+=room;int aside=0;int stands=stands_over(n,z);int high=mm(OVER)+higher+stands;bool pressing=false;int mn=0;bool down_=false;int pressed_from=0;int on_key=0;int was_up=-LETS_GO;
+        for(int i=0;i<self.l.len();i+=1){Contact c=self.l[i];if(finger_for(c,self.ways.len())!=f){continue;}
+            int above=self.comes[i];int rises=self.rises[i]*self.going[i]/100;int down=way_down(c,above,self.crossed[i]||c.y>0)*(200+self.coming[i])/300;if(t>=self.until[i]*1024){above=self.leaves_at[i];}int start=c.at-down*72/100;int up=self.until[i];int wide=f_to(f_abs(self.reach[i]),1000)*WIDENS;int deeper=f_abs(c.z-waits_in(f))/10*DEEPENS;int crosses=(CROSSES+wide+deeper)*self.coming[i]/100;if(self.crossed[i]){int lead=lead_at(self.ways[f/FINGERS],c.at);crosses=f_most(f_least(crosses*comes_for(self.ways[f/FINGERS].way[lead]%WAYS)/100,f_least(start-self.ways[f/FINGERS].when[f_most(lead-1,0)],start-was_up-LIFTS)),40);}if(!self.crossed[i]){crosses=f_most(f_least(crosses,start-was_up-LIFTS),40);}was_up=up;          // not before it has let go of what it did last
+            int leaves=f_to(f_abs(self.leaves[i]),1000)*WIDENS;int lifts=LIFTS;int slower=leaves/2;if(self.leaves_at[i]<OVER){leaves+=LETS;slower=0;lifts=self.rises[i]*3/4;}
+            // From a white key to over the black ones it must be up before it goes in.
+            int later=0;if(c.y==0&&n>0){later=f_mul(rises*ABOVE_FIRST/100,f_div(stands_over(n,waits_at(f,eased_path(self.ways[f/FINGERS],INWARD,(up+150)*1024))),mm(STANDS_UP)));}int side=0;if(c.y==0&&n>0&&c.z>BESIDE_BLACK){side=rises*ABOVE_FIRST/100;later=f_most(later,side);}was_up=up+later;          // nor go to one side, when it was close in front of them
+            int from=(start-crosses)*1024;
+            if(t<from){break;}if(t>=(up+lifts+later+rises+(leaves+CROSSES+leaves+deeper)*self.going[i]/100)*1024){continue;}
+            int over=eased_f(t-from,crosses*1024);int low=0;int flat=over;int along=-1;          // how far it has gone across to the place, down on it, and to its height for going across
+            if(above<OVER){flat=eased_f(t-from,crosses*512);over=eased_f(t-from-crosses*256,crosses*768);}          // to pass under it goes low first
+            if(t>=start*1024){low=eased_f(t-start*1024,down*1024);}
+            if(t>=up*1024){low=f_mul(low,F_ONE-eased_f(t-up*1024,(rises+slower)*1024));int lets=(LETS+leaves+deeper)*self.going[i]*1024/100;over=F_ONE-eased_f(t-(up+lifts+side)*1024,lets);flat=over;along=F_ONE-eased_f(t-(up+lifts+later)*1024,lets);if(above<OVER){Way w=self.ways[f/FINGERS];lets=lets*comes_for(w.way[lead_at(w,up)]%WAYS)/100;over=F_ONE-eased_f(t-(up+lifts)*1024,lets*3/4);flat=F_ONE-eased_f(t-(up+lifts)*1024-lets/2,lets/2);}}
+            else if(low>F_ONE/2){pressing=true;mn=c.press;down_=low==F_ONE;pressed_from=eased_path(self.ways[f/FINGERS],INWARD,c.at*1024);}
+            on_key=f_most(on_key,low);
+            // Told a place while the hand slides or the thumb turns over, it is told one a little below the key, or it would only hold the key's spring down.
+            if(low>F_ONE/2){int moved=eased_f(f_abs(g.q[o_+SLIDE_IN]-eased_path(self.ways[f/FINGERS],INWARD,c.at*1024)),mm(100));if(n==0){moved=f_most(moved,eased_f(f_abs(g.q[o_+THUMB_TURN])-si(5,100),si(5,10)));}high-=f_mul(mm(SINKS),f_mul(f_mul(low*2-F_ONE,eased_f(t-c.at*1024,LEANS*1024)),moved));}          // once it has landed
+            // It opens as far as it must for the key, but does not stretch across its neighbours for something the hand is still far away from.
+            int to=mm(c.x)-home;int reach=self.reach[i];if(t>=up*1024){reach=self.leaves[i];}int more=to-reach;int near=reach+f_div(f_mul(more,mm(REACHES)),mm(REACHES)+f_abs(more));to=near+f_mul(to-near,low);off+=f_mul(to-off,over);if(self.crossed[i]||self.rises[i]==RISES_CROSSED){aside=f_mul(aside,F_ONE-over);}else{aside+=f_mul(to-aside,over);}
+            int on=mm(c.z);if(above<OVER){on-=f_mul(mm(BACK),F_ONE-eased_f(over*2-F_ONE,F_ONE));}if(along<0||above<OVER){along=flat;}z+=f_mul(on-z,along);high-=f_mul(mm(OVER-above-c.y)+higher+stands,flat)+f_mul(mm(above+c.deep),low);}
+        if(room==0){g.aside[f]=aside;}z+=f_mul(unfolds(s,n,home+off,high+mm(THICK),z),F_ONE-on_key);
+        int o=rail_of(f/FINGERS);if(!bends(g.q,o,s,n,home+off,high+mm(THICK),z)){return false;}s.hold_finger(g.q,o,n);
+        int first=s.sinks(6+3*n,n);int second=s.sinks(7+3*n,n);
+        // Down, no motor may use more than is needed to press so hard, the finger's own weight helping; and each then pushes from wherever its
+        // joint stands, the way that presses straight down. Aiming at a place instead, on a key that grips the fingertip, set the motors against
+        // each other and pressed half as hard again as was asked. A thumb turning over on its side, and
+        // a finger that is down while the hand slides in or out, are told places all the same: which joints press, and how, changes as they go.
+        if(pressing){int turned=f_least(f_abs(g.q[o+SLIDE_IN]-pressed_from)*200,F_ONE/10);if(n==0){turned=f_most(turned,f_least(f_most(g.q[o+THUMB_TURN]-si(5,100),0)*2,F_ONE));}          // from 0, flat, to 1, on its side: it is let use more by degrees
+            if(turned<F_ONE){int more=q_mul(q_int(1),f_to_q(turned))/4;g.force[knuckle_of(f)]=q_max(pulls(mn,first)-s.weighs(1,n),qn(1,1000))+more;g.force[middle_of(f)]=q_max(pulls(mn,q_max(second,0))-s.weighs(2,n),qn(1,1000))+more;}
+            if(down_&&turned==0){g.push[knuckle_of(f)]=PAST;g.push[middle_of(f)]=f_mul(PAST,f_least(f_most(second*100,-F_ONE),F_ONE));}}
+        return true;}
+    // Every step from a time on.
+    Fault goes_through(Limits lim,Goal g,List<string> why,int since){int hands=self.ways.len();int hz=self.hz;Fault bad=new Fault{ms:0,hand:0,a:-1,b:-1};int joints=hands*JOINTS;self.peak_joint=0;self.peak_rail=0;Nearness near=nearness();List<int> was=new List<int>(joints,0);List<int> speed=new List<int>(joints,0);
+    int first=since*hz/1000;for(int k=first;k<self.ticks;k+=1){int ms=k*1000/hz;
+        if(!self.goal(k*1024000/hz,g)){why.push($"at {ms} ms {self.missed(k*1024000/hz,g)} cannot reach");break;}
+        for(int h=0;h<hands;h+=1){if(room_in(g.shapes[h],near)<mm(CLEAR)){int two=too_near(g.shapes[h],near);bad.hand=h;bad.a=h*FINGERS+two/10%10;bad.b=h*FINGERS+two%10;string which=$"{two/10%10+1} and {two%10+1}";if(two>=100){which=$"the thumb and the palm behind finger {two%10+1}";bad.b=bad.a;}why.push($"at {ms} ms two fingers would touch: "+which);}}
+        if(hands==2&&-g.shapes[0].edge(1)-g.shapes[1].edge(-1)<mm(CLEAR)){why.push($"at {ms} ms the two hands would touch");}
+        for(int j=0;j<joints;j+=1){int q=g.q[j];string who=name_of(j);if(hands>1){if(j<JOINTS){who="the left hand, "+who;}else{who="the right hand, "+who;}}
+            if(q<lim.lo(j)||q>lim.hi(j)){why.push($"at {ms} ms {who} would leave its range");}
+            if(k>first){int v=(q-was[j])*hz;int used=f_abs(v)*100/lim.fast(j);if(j%JOINTS==0){self.peak_rail=f_most(self.peak_rail,used);}else{self.peak_joint=f_most(self.peak_joint,used);}
+                if(used>90){why.push($"at {ms} ms {who} would have to go at {used} percent of its greatest speed");}
+                if(k>first+1){int sharp=f_abs(v-speed[j])*hz/(lim.sharp(j)/100);if(sharp>90){why.push($"at {ms} ms {who} would have to change speed at {sharp} percent of its limit");}}
+                speed[j]=v;}
+            if(why.len()==1&&bad.ms==0){bad.ms=ms;bad.hand=j/JOINTS;}
+            if(why.len()>0&&bad.a<0&&j%JOINTS>=5&&j%JOINTS!=SLIDE_IN){bad.a=j/JOINTS*FINGERS+(j%JOINTS-5)/3;}
+            was[j]=q;}
+        if(why.len()>0){bad.ms=ms;return bad;}}
+    return bad;}
+    // How soon a finger may let go: not before the one that takes its key over is down.
+    int least_until(int i){if(i+1<self.l.len()&&shares_(self.l,i+1)){return self.l[i+1].at+JOINED;}return self.l[i].at+LEAST_HELD;}
+    // Puts right what it can of a fault. False if there is nothing left to try.
+    bool eases(Fault bad){int hands=self.ways.len();int ms=bad.ms;
+        // On the way into a crossing or out of one, the other ways of doing that.
+        Way w=self.ways[bad.hand];int k=lead_at(w,ms);if((bad.b>=0||w.way[k]>0)&&(w.over[k]>0||(k>0&&w.over[k-1]>0))&&w.way[k]<WAYS){w.way[k]=w.way[k]+1;if(w.way[k]<WAYS){return true;}}
+        if(bad.a<0){return false;}
+        // A finger that is down, or has just come up, when it is in the way, comes up sooner.
+        int late=-1;int next=-1;int last=-1;for(int i=0;i<self.l.len();i+=1){int f=finger_for(self.l[i],hands);if(f==bad.a||f==bad.b){if(self.l[i].at<=ms){if(ms<self.until[i]+LETS_GO&&(bad.b>=0||(ms<self.until[i]&&ms>self.least_until(i)))&&(late<0||(self.until[late]<=self.least_until(late)+SOONER)||self.l[i].at<self.l[late].at)){late=i;}last=i;}else if(next<0&&f==bad.a){next=i;}}}
+        if(late>=0&&ms<self.until[late]+LETS_GO){int until=f_least(self.until[late],ms)-SOONER;if(until>=self.least_until(late)){self.until[late]=until;return true;}if(bad.b<0){return false;}}
+        // Or it is squeezed between that one and another on the far side of it, which is still down.
+        if(bad.b>=0){int also=-1;int other=bad.b;int one=bad.a;for(int i=0;i<self.l.len();i+=1){int f=finger_for(self.l[i],hands);if(f/FINGERS!=bad.hand||(f!=one-1&&f!=other+1)||self.l[i].at>ms-LEAST_HELD||ms>=self.until[i]+LETS_GO){continue;}if(also<0||self.l[i].at<self.l[also].at){also=i;}}
+            if(also<0){return false;}int until=f_least(self.until[also],ms)-SOONER;if(until<self.least_until(also)){return false;}self.until[also]=until;return true;}
+        // One that has to be too quick takes longer over going to its place, or from it, whichever is nearer.
+        if(next>=0&&(last<0||self.l[next].at-ms<ms-self.until[last])){self.coming[next]=self.coming[next]*5/4;return self.coming[next]<=MOST_EASED;}
+        if(last<0){return false;}if(ms<=self.least_until(last)){self.coming[last]=self.coming[last]*5/4;return self.coming[last]<=MOST_EASED;}
+        self.going[last]=self.going[last]*5/4;if(self.going[last]<=MOST_EASED){return true;}
+        self.going[last]=100;self.until[last]=self.until[last]-SOONER;return self.until[last]>=self.least_until(last);}
+}
+export struct Fault { int ms;int hand;int a;int b; }      // when, by which hand, and which finger, or which two
+const int TRIES=600;const int LOOKS_BACK=1500;const int SOONER=20;const int LEAST_HELD=80;const int LETS_GO=300;const int MOST_EASED=300;      // how often to try; and ms, and hundredths
+export enum Rehearsed { Ready(HandPlan p), Refused(List<string> why) }
+export Goal goal_(int hands){int n=hands*JOINTS;List<HandShape> shapes=new List<HandShape>();for(int h=0;h<hands;h+=1){shapes.push(hand_shape(side_of_hand(h,hands)));}return new Goal{q:new List<int>(n,0),force:new List<int>(n,-1),push:new List<int>(n,0),shapes:shapes,aside:new List<int>(hands*FINGERS,0)};}
+// Which finger does it, the thumb of each hand first. A robot with one hand has a right hand.
+export int finger_for(Contact c,int hands){if(hands==1||c.hand==HAND_LEFT){return c.part-1;}return FINGERS+c.part-1;}
+export int waits_in(int f){if(f%FINGERS==0){return THUMB_IN;}return IN_FROM_FRONT;}
+// The same, with the hand so far in: with it, except that a thumb stops short of the black keys.
+int waits_at(int f,int slid){int z=mm(waits_in(f))+slid;if(f%FINGERS==0){int e=mm(STAYS_SHORT)-z;return mm(STAYS_SHORT)-(f_length(e,mm(50),0)+e)/2;}return z;}
+// How much higher it waits there, to be over the black keys as it was over the white.
+int stands_over(int f,int z){if(f%FINGERS==0){return 0;}return f_mul(mm(STANDS_UP),eased_f(z-mm(IN_FROM_FRONT),mm(200)));}
+const int BESIDE_BLACK=400;const int SINKS=3;const int LEANS=60;const int STAYS_SHORT=430;const int STANDS_UP=120;
+// How far in the hand goes for the contacts from one to another: as little as it can from where it was, if none is then so far off that its
+// finger would be nearly straight, or so near that it would be folded up.
+int goes_in(List<Contact> l,int from,int to,int was,int least,int most){int lo=least;int hi=most;for(int i=f_most(from,0);i<=to&&i<l.len();i+=1){int n=0;int far=FAR_OFF;if(l[i].y>0){far=FAR_OFF_UP;}if(l[i].part==1){n=THUMB_NEARER;}lo=f_most(lo,mm(l[i].z-far+n));if(n>0&&l[i].z<EDGE&&i+1<l.len()&&l[i+1].y>0){n+=THUMB_FOLLOWS;}hi=f_least(hi,mm(l[i].z-NEAR_BY+n));}
+    int at=f_least(f_most(was,lo),hi);if(hi<lo){at=(lo+hi)/2;}return f_least(f_most(at,least),most);}
+// The same for contacts i to k-1, with an eye to the one before and the one after.
+int goes_in_for(List<Contact> l,int i,int k,int was){int a=goes_in(l,i,k-1,0,0,mm(IN_STEP*IN_STEPS*10));int b=goes_in(l,i,k-1,mm(IN_STEP*IN_STEPS*10),0,mm(IN_STEP*IN_STEPS*10));int lo=f_least(a,b);int hi=f_most(a,b);
+    // Of those two the next matters more: its finger is on the way already.
+    int c=goes_in(l,i,k,0,lo,hi);int d=goes_in(l,i,k,mm(IN_STEP*IN_STEPS*10),lo,hi);return goes_in(l,i-1,k,was,f_least(c,d),f_most(c,d));}
+const int FAR_OFF=320;const int FAR_OFF_UP=410;const int NEAR_BY=150;const int THUMB_NEARER=150;
+const int EDGE=30;const int THUMB_FOLLOWS=50;            // a thumb at a key's very edge lets the hand go on in, for a black key straight after
+// How much further in finger n's tip must be, not to be so near its root that it would be folded up. It comes on by degrees.
+int unfolds(HandShape s,int n,int x,int y,int z){int j=5+3*n;int a=x-s.x(j);int b=y-s.y(j);int r=mm(FOLDS);int w=mm(40);if(n==0){r=mm(THUMB_FOLDS);w=mm(100);}int left=f_mul(r,r)-f_mul(a,a)-f_mul(b,b);int e=z-s.z(j);if(left>0){e-=f_root(left*F_ONE);}return (f_length(e,w,0)-e)/2;}
+// Where finger n's tip is along the rail, so far in, if it does not swing.
+int straight(HandShape s,int n,int z){int r=5+3*n;return s.x(r)+f_mul(z-s.z(r),f_div(s.palm.c1,s.palm.c3))*s.side;}
+// Three quarters of the way down it is going its fastest: so many ms to come down from where it waits. One that has crossed
+// another, and is bent further than usual, comes down more slowly than it is asked to.
+int way_down(Contact c,int above,bool crossed){if(crossed){return f_most((above+c.deep)*200/c.speed,20);}return f_most((above+c.deep)*150/c.speed,20);}
+// From 0 to 1, starting and stopping gently.
+int eased_f(int i,int n){if(i<=0){return 0;}if(i>=n){return F_ONE;}int u=i*F_ONE/n;return f_mul(f_mul(u,u),3*F_ONE-2*u);}
+const int PASSES_UNDER=1;const int PASSES_OVER=2;          // the thumb going under a finger, or a finger over the thumb, for which the hand must be ready sooner
+// The thumb turns over on its side before the hand goes into a crossing, and back only once it is coming out of one: in how much of the time,
+// and how much longer than usual the finger takes to come over or under, are tried several ways, until nothing touches on the way.
+const int WAYS=96;
+int turns_for(int way){int k=way%4;if(k==0){return 55;}if(k==1){return 80;}if(k==2){return 100;}return 40;}
+int comes_for(int way){int k=way/4%4;if(k==0){return 100;}if(k==1){return 140;}if(k==2){return 75;}return 190;}
+// And the rail goes all the time there is, or sets off late, or arrives early.
+int sets_off(int way){if(way/16%3==1){return 35;}return 0;} int arrives(int way){if(way/16%3==2){return 65;}return 100;}
+// And all the rest of the hand with the finger, or before it.
+int hand_in(int way){if(way/48==1){return 70;}return 100;}
+int eased_path(Way w,int j,int t){List<int> l=w.to[j];List<int> when=w.when;int n=when.len();if(t<=when[0]*1024){return l[0];}
+    for(int i=0;i+1<n;i+=1){if(t<when[i+1]*1024){int from=w.goes[i]*1024;int lasts=when[i+1]*1024-from;if(w.over[i+1]==PASSES_OVER&&j!=THUMB_TURN){lasts=lasts*3/4;}else if(j!=THUMB_TURN){lasts=lasts*hand_in(w.way[i+1]%WAYS)/100;}if(j==THUMB_TURN&&(w.over[i]>0)!=(w.over[i+1]>0)){int part=turns_for(w.way[i+1]%WAYS);if(w.over[i]>0){from+=lasts*(100-part)/100;}lasts=lasts*part/100;}if(j==0){int y=w.way[i+1]%WAYS;from+=lasts*sets_off(y)/100;lasts=lasts*(arrives(y)-sets_off(y))/100;}return l[i]+f_mul(l[i+1]-l[i],eased_f(t-from,lasts));}}return l[n-1];}
+export Rehearsed rehearsed(Movement m,Limits lim,int hz,int hands){
+    List<string> why=new List<string>();List<Contact> l=new List<Contact>();
+    for(int i=0;i<m.count();i+=1){Contact c=m.get(i);l.push(c);
+        if(hands==1&&c.hand!=HAND_RIGHT){why.push($"contact {i+1} is for the left hand, and this robot has only a right");}
+        if(c.part>FINGERS||c.kind!=PRESS||c.frame!=0||c.ny>-999){why.push($"contact {i+1} is not a fingertip pressing straight down on something that stands still, which is all this robot can do yet");}
+        if(c.press>lim.hardest()){why.push($"contact {i+1} asks for {c.press} mN at a fingertip, and {lim.hardest()} is the most");}}
+    if(why.len()>0){return Rehearsed.Refused(why);}
+    List<Way> ways=new List<Way>();for(int h=0;h<hands;h+=1){ways.push(way_of(l,lim,h,hands));}
+    HandPlan p=new HandPlan{l:l,until:new List<int>(),reach:new List<int>(),leaves:new List<int>(),crossed:new List<bool>(),comes:new List<int>(),leaves_at:new List<int>(),rises:new List<int>(),coming:new List<int>(l.len(),100),going:new List<int>(l.len(),100),ways:ways,hz:hz,ticks:(m.ends()+600)*hz/1000,peak_joint:0,peak_rail:0};
+    // A finger holds on until its time is up or the hand is about to go too far, as a pianist's does, and lifts clear before it goes across.
+    Goal g=goal_(hands);
+    // When another finger crosses it, though, it stays until that one is down; and one that has crossed stays while the hand comes round to it.
+    for(int k=0;k<l.len();k+=1){Contact c=l[k];int t=c.at;int f=finger_for(c,hands);int first=0;List<Way> ws=ways;int before=crosses_(l,k,-1);if(before>=0&&!goes_by(ws[f/FINGERS],c.at)){before=-1;}int after=crosses_(l,k,1);if(after>=0&&!goes_by(ws[f/FINGERS],l[after].at)){after=-1;}
+        while(true){int far=aside_(c,f,ways[f/FINGERS],g,(t+LIFTS)*1024);if(t==c.at){first=aside_(c,f,ways[f/FINGERS],g,t*1024);}
+            bool gone=f_abs(far-first)>mm(STRETCHES);if(before>=0&&f_abs(far)<f_abs(first)&&(far>0)==(first>0)){gone=false;}if(after>=0&&t<l[after].at+JOINED){gone=false;}if(k+1<l.len()&&shares_(l,k+1)){gone=false;}
+            if(t>=c.at+c.hold||gone){break;}t+=1;}
+        // Wanted again at once for something else, it lets go in time to get there.
+        for(int e=k+1;e<l.len();e+=1){if(finger_for(l[e],hands)==f){int away=l[e].at-way_down(l[e],OVER,false)*72/100-CROSSES-LIFTS;if(c.y==0&&c.part!=1&&c.z>BESIDE_BLACK){away-=RISES*ABOVE_FIRST/100;}if(t>away){t=f_most(away,c.at+LEAST_HELD);}break;}}
+        p.until.push(t);p.reach.push(first);p.leaves.push(aside_(c,f,ways[f/FINGERS],g,t*1024));if(after>=0){p.rises.push(RISES_CROSSED);}else{p.rises.push(RISES);}p.crossed.push(before>=0);p.comes.push(passes_(c,before));p.leaves_at.push(passes_(c,after));}
+    // Where a finger would have to be too quick it is given longer, and one that holds on until another runs into it lets go sooner; as often as that helps.
+    int since=0;for(int again=0;again<=TRIES;again+=1){List<string> said=new List<string>();Fault bad=p.goes_through(lim,g,said,since);if(said.len()==0&&since>0){since=0;bad=p.goes_through(lim,g,said,0);}if(said.len()==0){return Rehearsed.Ready(p);}why=said;since=f_most(bad.ms-LOOKS_BACK,0);if(!p.eases(bad)){break;}}
+    return Rehearsed.Refused(why);
+}
+// How awkward a reach is: how far it swings, and much more near the end of its range, or once the finger is nearly straight, where a small
+// move takes a large turn.
+int strain(HandShape s,Limits lim,int f,int turn,int off,int on,int up){int far=f_length(off,on,s.y(5+3*f)+mm(OVER/2)-up);int swing=f_angle(off*s.side+f_mul(on,f_div(sin_of(turn),cos_of(turn))),on)-turn;int over=f_most(swing-f_mul(lim.hi(5+3*f),F_ONE*9/10),f_mul(lim.lo(5+3*f),F_ONE*9/10)-swing);
+    int under=0;if(f==0){under=f_most(off*s.side-mm(THUMB_INWARD),0);}      // the thumb would come against the palm
+    return f_abs(swing)+400*under+40*f_most(over,0)+4*f_most(f_div(far,mm(upper_of(f)+lower_of(f)))-F_ONE*9/10,0);}
+// How far to the side of straight ahead a finger must reach at a moment.
+int aside_(Contact c,int f,Way w,Goal g,int t){int h=f/FINGERS;HandShape s=g.shapes[h];int o=rail_of(h);w.hold(g.q,o,t);s.hold_palm(g.q,o);return mm(c.x)-straight(s,f%FINGERS,mm(c.z));}
+export string name_of(int n){int j=n%JOINTS;if(j==0){return "the rail";}if(j==SLIDE_IN){return "the slide in";}if(j<THUMB_TURN){return "the wrist";}if(j==THUMB_TURN){return "the thumb's turn";}int f=(j-5)/3+1;int k=(j-5)%3;if(k==0){return $"finger {f}'s swing";}if(k==1){return $"finger {f}'s knuckle";}return $"finger {f}'s middle joint";}
+// Where one hand goes: over each contact as it is made, or over the middle of those it must have down together, its wrist turned so that the
+// thumb and the little finger share the reach. A hand with nothing to do waits at its own end.
+Way way_of(List<Contact> l,Limits lim,int h,int hands){Way w=new Way{way:new List<int>(),when:new List<int>(),goes:new List<int>(),over:new List<int>(),to:new List<List<int>>()};for(int j=0;j<=INWARD;j+=1){w.to.push(new List<int>());}List<int> over=w.over;
+    List<Contact> mine=new List<Contact>();for(int i=0;i<l.len();i+=1){if(finger_for(l[i],hands)/FINGERS==h){mine.push(l[i]);}}Goal g=goal_(hands);
+    List<int> early=new List<int>();          // when it may leave for a key two fingers share: once all the others are up
+    int slid=0;int i=0;while(i<mine.len()){int k=i+1;int until=mine[i].at+f_most(mine[i].hold-TOGETHER,30);while(k<mine.len()&&mine[k].at<until&&!shares_(mine,k)){until=f_most(until,mine[k].at+mine[k].hold-TOGETHER);k+=1;}
+        int o=rail_of(h);int m_from=i;int leave=-1;if(shares_(mine,i)){m_from=i-1;leave=mine[i-1].at+SETTLES;for(int m=0;m<i-1;m+=1){leave=f_most(leave,mine[m].at+mine[m].hold+SETTLES);}}early.push(leave);int deep_=goes_in_for(mine,m_from,k,slid);g.q[o+SLIDE_IN]=deep_;if(k==i+1&&i>0&&cross_(mine[i-1],mine[i])&&crossed_pose(mine[i-1],mine[i],lim,g,h)>-F_ONE){w.when.push(mine[i].at);slid=g.q[o+SLIDE_IN];w.to[INWARD].push(slid);for(int j=0;j<LEADS;j+=1){w.to[j].push(g.q[o+j]);}if(mine[i].part==1){over.push(PASSES_UNDER);for(int j=HIGHER;j<ALL_LEADS;j+=1){w.to[j].push(0);}}else{over.push(PASSES_OVER);w.to[HIGHER].push(mm(LIFTED));for(int n=1;n<FINGERS;n+=1){w.to[SIDES+n].push(steps_aside(n,mine[i].part-1,g.shapes[h]));}}i=k;continue;}
+        slid=deep_;g.q[o+SLIDE_IN]=deep_;w.to[INWARD].push(deep_);for(int j=0;j<LEADS;j+=1){g.q[o+j]=0;}int best=1<<40;int rail=0;int turn=0;for(int a=0;a<15;a+=1){int n=(a+1)/2*(1-a%2*2);int t=si(n*5,100);g.q[rail_of(h)]=0;g.q[rail_of(h)+TURN]=t;HandShape s=g.shapes[h];s.hold_palm(g.q,rail_of(h));int lo=1<<40;int hi=-(1<<40);
+            for(int m=m_from;m<k;m+=1){int off=mm(mine[m].x)-straight(s,mine[m].part-1,mm(mine[m].z));lo=f_least(lo,off);hi=f_most(hi,off);}
+            // The middle first, and then a share that leaves more of the reach to one end than to the other.
+            for(int e=0;e<7;e+=1){int most=f_abs(t);int mid=lo+(hi-lo)*(4+(e+1)/2*(1-e%2*2))/8;for(int m=m_from;m<k;m+=1){int p=mine[m].part-1;int on=mm(mine[m].z)-s.z(5+3*p);most=f_most(most,f_abs(t)+strain(s,lim,p,t,mm(mine[m].x)-straight(s,p,mm(mine[m].z))-mid,on,mm(mine[m].y)));}
+                if(most<best){best=most;rail=mid;turn=t;}}}
+        if(k>m_from+1){g.q[o]=rail;g.q[o+TURN]=turn;g.shapes[h].hold_palm(g.q,o);int more=0;for(int m=m_from;m<k;m+=1){more=f_most(more,too_straight(mine[m],g.shapes[h]));}slid=f_least(deep_+more,mm(IN_STEP*IN_STEPS*10));w.to[INWARD][w.to[INWARD].len()-1]=slid;}
+        w.when.push(mine[i].at);w.to[0].push(rail);w.to[ROLL].push(0);w.to[BEND].push(0);w.to[TURN].push(turn);for(int j=THUMB_TURN;j<ALL_LEADS;j+=1){w.to[j].push(0);}over.push(0);i=k;}
+    // After a crossing with nothing to follow, it comes round to where it would have been without.
+    int m_=w.when.len();if(m_>0&&over[m_-1]>0){Contact c=mine[mine.len()-1];int o=rail_of(h);for(int j=0;j<LEADS;j+=1){g.q[o+j]=0;}HandShape s=g.shapes[h];g.q[o+SLIDE_IN]=goes_in_for(mine,mine.len()-1,mine.len(),slid);s.hold_palm(g.q,o);w.when.push(c.at+c.hold);w.to[0].push(mm(c.x)-straight(s,c.part-1,mm(c.z)));for(int j=1;j<ALL_LEADS;j+=1){w.to[j].push(0);}w.to[INWARD].push(g.q[o+SLIDE_IN]);over.push(0);}
+    if(w.when.len()==0){w.when.push(0);w.to[INWARD].push(0);for(int j=1;j<ALL_LEADS;j+=1){w.to[j].push(0);}if(h==0&&hands==2){w.to[0].push(lim.lo(0));}else{w.to[0].push(lim.hi(0));}over.push(0);}
+    // It waits over each as long as it can and still be at the next in time, using eight tenths of what each joint may do; but it takes all the
+    // time there is to go into a crossing, or out of one, because the finger it goes by is on its key meanwhile.
+    for(int k=0;k<w.when.len();k+=1){w.way.push(0);int until=w.when[k];int need=0;if(k+1<w.when.len()){until=w.when[k+1];for(int j=0;j<=INWARD;j+=1){int m=j;if(j==INWARD){m=SLIDE_IN;}else if(j>=LEADS){continue;}int far=f_abs(w.to[j][k+1]-w.to[j][k]);
+                need=f_most(need,f_most(f_div(far*3/2,lim.fast(m)*8/10),f_root(f_div(far*6,lim.sharp(m)*8/10)*F_ONE)));}}
+        if(over[k]>0||(k+1<w.when.len()&&over[k+1]>0&&early[k+1]<0)){w.goes.push(f_least(w.when[k]+SETTLES,until));}else if(k+1<early.len()&&early[k+1]>=0){w.goes.push(f_most(f_least(early[k+1],until-f_to(need,1000)-1),w.when[k]));}else{w.goes.push(f_most(w.when[k],until-f_to(need,1000)-1));}}
+    return w;}
+// How far to the side finger f of a hand makes room: as far as the nearest of those that reach, on either side, less what there is between
+// fingers that hang straight. A finger on a key is not moved by it. Those that cross one another see to that themselves.
+int room_for(Goal g,int h,int f){int side=g.shapes[h].side;int lo=-F_ONE;int hi=F_ONE;for(int b=0;b<FINGERS;b+=1){int at=g.aside[h*FINGERS+b]*side;int spare=mm(SPARE)*f_abs(b-f);if(b<f){lo+=above_(at-spare-lo);}else if(b>f){hi-=above_(hi-at-spare);}}
+    int r=above_(lo)-above_(-hi);r-=above_(r-hi);return (r+above_(lo-r-mm(40))/2)*side;}
+const int SPARE=90;const int THUMB_INWARD=100;
+// So much above nought, coming to it by degrees.
+int above_(int a){int w=mm(40);if(a<=-w){return 0;}if(a>=w){return a;}return f_div(f_mul(a+w,a+w),4*w);}
+// How much further in the hand must be for a finger that reaches to one side not to be nearly straight there, when it could not stop softly.
+int too_straight(Contact c,HandShape s){int f=c.part-1;int j=5+3*f;int most=f_mul(mm(upper_of(f)+lower_of(f)),si(NOT_STRAIGHTER,100));int a=mm(c.x)-s.x(j);int down=s.y(j)-mm(c.y-c.deep+THICK);int left=f_mul(most,most)-f_mul(a,a)-f_mul(down,down);int on=0;if(left>0){on=f_root(left*F_ONE);}return f_most(mm(c.z)-s.z(j)-on,0);}
+const int NOT_STRAIGHTER=97;
+// How high a finger goes on its way to or from a crossing, or to or from anywhere else.
+int passes_(Contact c,int crossing){if(c.part==1&&crossing>=0){return UNDER;}return OVER;}
+// Whether one finger must cross another to go from the first contact to the next: the thumb passes under, or a finger over the thumb.
+bool cross_(Contact a,Contact b){if(a.part!=1&&b.part!=1){return false;}int way=b.x-a.x;if(a.hand==HAND_LEFT){way=-way;}return (way*(b.part-a.part)<0||(way==0&&b.y==a.y&&b.part!=a.part))&&f_abs(way)<=FURTHEST_CROSS&&b.at<=a.at+a.hold;}
+// Which of the places the hand goes to is the one it is to be at by then, or the last.
+int lead_at(Way w,int at){int i=0;while(i+1<w.when.len()&&w.when[i]<at){i+=1;}return i;}
+// Whether the hand has a way to do the crossing that ends at a time.
+bool goes_by(Way w,int at){for(int i=0;i<w.when.len();i+=1){if(w.when[i]==at){return w.over[i]>0;}}return false;}
+// The contact before (-1) or after (1) number k by the same hand, if there is a crossing between them, or -1.
+// Whether contact i takes over the key that the one before it still holds. The hand goes to where both can reach it, and not before then.
+export bool shares_(List<Contact> l,int i){if(i<1){return false;}Contact a=l[i-1];Contact b=l[i];return a.hand==b.hand&&a.part!=b.part&&a.x==b.x&&a.y==b.y&&b.at<a.at+a.hold;}
+int crosses_(List<Contact> l,int k,int way){int i=k+way;while(i>=0&&i<l.len()&&l[i].hand!=l[k].hand){i+=way;}if(i<0||i>=l.len()){return -1;}if(way<0&&cross_(l[i],l[k])){return i;}if(way>0&&cross_(l[k],l[i])){return i;}return -1;}
+// How far the thumb's side is from what lies next to the thing it presses, HALF_KEY from its middle: a key let go beside a thumb would come up
+// against it, and one that stands still is a wall once the thumb's own has gone down. It must be above that, or far enough out in front to miss
+// the corner.
+int over_beside(HandShape s){int far=f_abs(s.x(7)-s.x(TIP_AT));if(far<=mm(HALF_KEY)){return F_ONE;}int u=f_div(mm(HALF_KEY),far);int on=s.z(7)-s.z(TIP_AT);int above=s.y(TIP_AT)+f_mul(u,s.y(7)-s.y(TIP_AT))-mm(THICK);
+    int front=-f_mul(s.z(TIP_AT)+f_mul(u,on),f_div(far,f_length(far,on,0)))-mm(THICK);return f_most(above,front);}
+int steps_aside(int k,int f,HandShape s){if(k<f){return -mm(ASIDE)*s.side;}return 0;}
+int to_side(Contact b,int k,int f,HandShape s){if(b.part==1){return 0;}return steps_aside(k,f,s);}
+// How to hold the hand so that both can be down, the thumb under it: found by trying. The best is far from the ends of every joint's range
+// with room between the fingers, and the wrist level. The other fingers wait straight ahead, as they do.
+export int crossed_pose(Contact a,Contact b,Limits lim,Goal g,int h){Contact t=a;Contact c=b;if(b.part==1){t=b;c=a;}int f=c.part-1;int o=rail_of(h);HandShape s=g.shapes[h];List<int> q=g.q;Nearness n=nearness();List<int> kept=new List<int>(LEADS+1,0);int best=-F_ONE;int near_=q[o+SLIDE_IN];int down=mm(THICK);
+    for(int d=0;d<=IN_STEPS;d+=1){q[o+SLIDE_IN]=si(d*IN_STEP,1000);for(int turn=-8;turn<=8;turn+=1){for(int bend=-2;bend<=0;bend+=1){for(int roll=0;roll<=2;roll+=1){for(int r=-1;r<=11;r+=1){
+        q[o+TURN]=si(turn*5,100);q[o+BEND]=si(bend*8,100);q[o+ROLL]=si(roll*7,100);int costs=-q[o+BEND]/20+q[o+ROLL]/20+f_abs(q[o+SLIDE_IN]-near_);if(si(4,10)-costs<=best){continue;}
+        q[o]=0;s.hold_palm(q,o);q[o]=mm(c.x)-s.x(5+3*f)+mm(r*30)*s.side;s.hold_palm(q,o);
+        // The finger first, and not nearly straight, then the thumb each way round; and nothing that could not be better than the best so far.
+        if(!bends(q,o,s,f,mm(c.x),mm(c.y-c.deep)+down,mm(c.z))){continue;}int easy=F_ONE;for(int j=o+1;j<=o+7+3*f;j+=1){if(j>=o+THUMB_TURN&&j<o+5+3*f){continue;}easy=f_least(easy,spare_(lim,j,q[j]));}easy=f_least(easy,q[o+7+3*f]-si(25,100));if(easy<si(8,100)||easy-costs<=best){continue;}
+        int wait=mm(OVER)+down;if(b.part!=1){wait+=mm(LIFTED);}bool ok=true;for(int k=1;k<FINGERS;k+=1){int z=waits_at(k,q[o+SLIDE_IN]);if(k!=f&&!bends(q,o,s,k,straight(s,k,z)+to_side(b,k,f,s),wait+stands_over(k,z),z)){ok=false;}}if(!ok){continue;}
+        for(int tt=8;tt<=16;tt+=2){q[o+THUMB_TURN]=si(tt,10);if(!bends(q,o,s,f,mm(c.x),mm(c.y-c.deep)+down,mm(c.z))||!bends(q,o,s,0,mm(t.x),mm(t.y-t.deep)+down,mm(t.z))){continue;}
+        int spare=f_least(easy,q[o+7]-si(18,100));for(int j=o+THUMB_TURN;j<o+8;j+=1){spare=f_least(spare,spare_(lim,j,q[j]));}if(spare<si(8,100)||spare-costs<=best){continue;}
+        s.hold(q,o);int room=room_in(s,n);if(room<mm(3*CLEAR)){continue;}if(over_beside(s)<mm(BESIDE)){continue;}
+        // And with the thumb up, before it is down or after.
+        if(!bends(q,o,s,0,mm(t.x),mm(t.y+UNDER)+down,mm(t.z))){continue;}s.hold_finger(q,o,0);room=f_least(room,room_in(s,n)*2);if(room<mm(2*CLEAR+10)){continue;}if(!bends(q,o,s,0,mm(t.x),mm(t.y-t.deep)+down,mm(t.z))){continue;}s.hold_finger(q,o,0);
+        // And before it is down, if it is the finger that goes over.
+        if(b.part!=1){if(!bends(q,o,s,f,mm(c.x),mm(c.y+OVER)+down,mm(c.z))){continue;}s.hold_finger(q,o,f);room=f_least(room,room_in(s,n));if(room<mm(CLEAR+5)){continue;}}
+        int score=f_least(spare,f_least(room*30,si(4,10)))-costs;if(score>best){best=score;for(int j=0;j<LEADS;j+=1){kept[j]=q[o+j];}kept[LEADS]=q[o+SLIDE_IN];}}}}}}}
+    for(int j=0;j<LEADS;j+=1){q[o+j]=kept[j];}q[o+SLIDE_IN]=kept[LEADS];return best;}
+// How far from the nearer end of its range a joint is: 1 in the middle, 0 at the end.
+int spare_(Limits lim,int j,int at){return f_div(f_least(at-lim.lo(j),lim.hi(j)-at),(lim.hi(j)-lim.lo(j))/2);}
+const int IN_STEP=5;const int IN_STEPS=12;       // how far in to try, mm
+// Which two are too near, as tens and ones; and 100 more if it is the palm behind the second.
+int too_near(HandShape s,Nearness n){for(int a=0;a<FINGERS;a+=1){for(int b=a+1;b<FINGERS;b+=1){for(int i=0;i<2;i+=1){for(int k=-1;k<2;k+=1){if(k<0&&a>0){continue;}
+        n.of(s,part_from(a,i),part_to(a,i),part_from(b,k),part_to(b,k));int r=n.far-mm(2*THICK);if(k<0){r=n.far-mm(THICK+PALM_THICK);}if(r<mm(CLEAR)){if(k<0){return 100+b;}return a*10+b;}}}}}return 0;}

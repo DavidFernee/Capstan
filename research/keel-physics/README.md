@@ -118,7 +118,7 @@ Also: 9.90 N m holds up a rod that needs 9.81 and 9.72 N m does not; a rod falli
 **Still crude**
 
 - Joints that close a ring are not part of the tree: they are taken in turn with it, and will give a little under load.
-- A motor, a stop or a spring in the middle of a long chain feels only its own two bodies at first, and settles over the ten times round.
+- A stop or a spring in the middle of a long chain feels only its own two bodies at first, and settles over the ten times round. So does a motor, unless `w.firm=true;` is set: then motors are solved together with the joints, and one that is asked for more than it has gives all it has. A motor on a joint that closes a ring is still taken in turn. A light wrist told to hold a hand of four fingers still strayed 0.78 radians in two seconds without it, and 36 millionths with it. It is off unless asked for, because it changes a little how everything with a motor moves.
 - Bodies joined to each other do not touch each other.
 - Joints have no friction, play or strength: nothing breaks at a joint yet.
 - A spring swinging faster than about a fifth of the steps is not refused.
