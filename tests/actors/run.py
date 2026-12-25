@@ -5,9 +5,9 @@ Usage: tests/actors/run.py CAPSTANC [CASE.cap ...]
 
 Every case beside this file is one program. A `// expect:` line gives text its errors must
 contain, and then `build` and `test` must refuse it too. A case without one must be accepted with no
-output at all; the C backend builds it if it has a Main (running.py runs the ones named run_*), and
-the native backend refuses it, because it cannot build an actor yet. replay.cap is not a program on
-its own.
+output at all; both backends build it if it has a Main (running.py and tests/native/actors.py run the
+ones named run_*), and it is refused for the Helm kernel, which cannot run actors yet. replay.cap is
+not a program on its own.
 """
 
 import glob
@@ -38,16 +38,17 @@ def built(compiler, path, out):
     with open(path, encoding="utf-8") as f:
         has_main = "\nactor struct Main " in f.read()
     failures = []
-    status, text = run(compiler, ["build", path, "-o", out])
-    if has_main and (status != 0 or text or not os.path.exists(out)):
-        failures.append(f"{name}: does not build\n{text}")
-    if not has_main and (status != 1 or "program has no main() function" not in text):
-        failures.append(f"{name}: build did not ask for a Main\n{text}")
-    if os.path.exists(out):
-        os.remove(out)
-    status, text = run(compiler, ["native", "--rt", NATIVE_RUNTIME, path, "-o", out])
-    if status != 1 or os.path.exists(out) or "cannot be built by the native backend yet" not in text:
-        failures.append(f"{name}: the native backend did not refuse it\n{text}")
+    for how in (["build"], ["native", "--rt", NATIVE_RUNTIME]):
+        status, text = run(compiler, [*how, path, "-o", out])
+        if has_main and (status != 0 or text or not os.path.exists(out)):
+            failures.append(f"{name}: {how[0]} does not build it\n{text}")
+        if not has_main and (status != 1 or "program has no main() function" not in text):
+            failures.append(f"{name}: {how[0]} did not ask for a Main\n{text}")
+        if os.path.exists(out):
+            os.remove(out)
+    status, text = run(compiler, ["native", "--kernel", "--rt", NATIVE_RUNTIME, path, "-o", out])
+    if status != 1 or os.path.exists(out) or "cannot be built for the Helm kernel yet" not in text:
+        failures.append(f"{name}: it was not refused for the Helm kernel\n{text}")
     return failures
 
 

@@ -5,7 +5,7 @@
 actor declarations (step A9), links, credits and replies (A10), and budgets, spawns and what only
 actor Main may do (A11, A8). The C backend builds programs with actors
 (P4), with timers, standard input, files and the network (P5), and runs them on several threads (P6). The
-native backend (N3) is still to come. This document makes David's decisions D1 to D29 (plan §5.1 and §5.4) exact enough to implement and test.
+native backend builds them too, and runs them on one thread (N3). This document makes David's decisions D1 to D29 (plan §5.1 and §5.4) exact enough to implement and test.
 Where it goes beyond them, §10 says so. §11 records what David has decided since and what is still open.
 
 The rules in §§4 to 7 and 9 are run by a bounded reference machine,

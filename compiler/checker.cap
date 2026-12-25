@@ -15200,8 +15200,8 @@ export void blocks_as_actor(Checker c, List<Node> decls, string fn, bool main_ne
 // (A6) nor, outside actor Main, read a constant that is not Static (A5). The constructor sets
 // every field before anything reads one, since a field has no value until then.
 //
-// The C backend runs actors on runtime/capstan_actors.h (P4). The native backend cannot yet
-// (refuse_actors).
+// The C backend runs actors on runtime/capstan_actors.h (P4), the native backend on lib/native/rt.cap (N3),
+// but not yet for the Helm kernel (refuse_actors).
 
 export bool is_actor(Node d) { return d.k == N_STRUCT && d.n == 3; }
 
@@ -16238,11 +16238,11 @@ Node handled_by(Node f, string target, Type? answer) {
     return s;
 }
 
-// The native backend refuses a program with actors: it has no runtime for one yet.
+// The Helm kernel target refuses a program with actors: its one region of memory has no room for their heaps.
 export void refuse_actors(Ctx ctx, List<Node> decls) {
     for (int i = 0; i < decls.len(); i += 1) {
         if (is_actor(decls[i])) {
-            error_at(ctx, decls[i], "", "actor " + decls[i].s + " cannot be built by the native backend yet (concurrency plan, step N3); use the C backend");
+            error_at(ctx, decls[i], "", "actor " + decls[i].s + " cannot be built for the Helm kernel yet (concurrency plan, step N3)");
             return;
         }
     }

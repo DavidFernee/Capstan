@@ -3,7 +3,7 @@
 
 usage: checked_collector.py ROOT CAPSTANC WORKDIR
 
-1. Raw memory (rt_peek, rt_poke, rt_zero) is used only by the functions the section
+1. Raw memory (rt_peek, rt_poke, rt_zero, rt_actor_copy) is used only by the functions the section
    names: every other function in rt.cap reaches memory through a checked accessor.
 2. Fault injection: each mutation below plants one collector bug in a copy of rt.cap.
    The program built with it must stop with status 101 and the expected message,
@@ -27,6 +27,8 @@ RAW_USERS = {
     "rt_safepoint", "rt_sweep", "rt_clear_marks",
     # the actor runtime's own memory (concurrency step N2)
     "rt_area_word", "rt_actor_set", "rt_actor_start", "rt_actor_wipe", "rt_actor_heap_end",
+    # and a message on its way (step N3)
+    "rt_actor_copy", "rt_actor_pack_set", "rt_actor_pack_word", "rt_actor_pack_ref", "rt_actor_pack_drop", "rt_actor_pack_keep", "rt_actor_unpack",
 }
 
 PROGRAM = """
@@ -163,7 +165,7 @@ MUTATIONS = [
 ]
 
 FN = re.compile(r"^(?:export )?[A-Za-z][A-Za-z0-9_<>?]* +(rt_[a-z0-9_]+)\(")
-RAW = re.compile(r"\b(rt_peek|rt_poke|rt_zero|rt_atomic_\w+)\(")
+RAW = re.compile(r"\b(rt_peek|rt_poke|rt_zero|rt_actor_copy|rt_atomic_\w+)\(")
 
 
 def raw_users(text):

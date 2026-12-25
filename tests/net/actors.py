@@ -7,7 +7,10 @@ through the attacking relay of tests/net/sealed.py. Each runs on its own, and wi
 checks, a collection at every allocation, several scheduler seeds, and one and several workers. Then each of a few faults put
 into the runtime must be noticed (MUTANTS).
 
+With --native both are built without a C compiler, on the runtime in lib/native/rt.cap.
+
 Usage: actors.py capstanc capstanc-test cc [cflags...]
+       actors.py --native capstanc capstanc-test
 """
 import concurrent.futures, os, platform, socket, subprocess, sys, tempfile, time
 
@@ -29,6 +32,18 @@ MUTANTS = (
     ("a stream closed meanwhile is not noticed", "    int64_t st = cap_net_check(s, s->kind);\n    bool late", "    int64_t st = 0;\n    bool late", "revoke"),
     ("an actor stops and its operations stay", "    cap_net_cancel(a);\n    if (a->pending)", "    if (a->pending)", "stop"),
     ("a stream in use is not kept", "        cap_heap_root(a->heap, (void **)&k->host);\n", "", "alone"),
+)
+# The same for the native runtime.
+NATIVE_MUTANTS = (
+    ("poll() says that a stream is ready and nobody listens", ">>> 48) != 0) { j.ready = true; }", ">>> 48) != 0) { j.ready = false; }", "echo"),
+    ("a send starts again after a part of it", "        j.off += r;\n", "        if (r == data.len()) { j.off += r; }\n", "big"),
+    ("the last to send goes first", "    if (let last = n.last) { last.next = j; } else { n.first = j; }\n    n.last = j;\n",
+     "    if (let last = n.last) { if (kind == RT_ACT_N_SEND) { j.next = last.next; if (let f = n.first) { j.next = f.next; f.next = j; } return RT_ACT_STARTED; } last.next = j; } else { n.first = j; }\n    n.last = j;\n", "order"),
+    ("a deadline passes unnoticed", "    bool late = now >= j.due;\n", "    bool late = now < 0;\n", "noread"),
+    ("a deadline to receive passes unnoticed", "    if (size == 0 && now < j.due) { return false; }\n", "    if (size == 0) { return false; }\n", "silent"),
+    ("a stream closed meanwhile is not noticed", "    if (rt_net_check(s, s.kind) != 0) { size = -1; }\n", "", "revoke"),
+    ("an actor stops and its operations stay", "    rt_actor_net_cancel(w, a);\n", "", "stop"),
+    ("a stream in use is not kept", "    if (area != 0) { rt_mark_word(rt_area_word(area + RT_A_HELD), stack); }\n", "", "alone"),
 )
 
 
@@ -55,9 +70,11 @@ class Peer(tcp_client.Peer):
 
 
 def main():
-    if len(sys.argv) < 4:
+    native = sys.argv[1:2] == ["--native"]
+    args = sys.argv[2:] + ["cc"] if native else sys.argv[1:]
+    if len(args) < 3:
         sys.exit(__doc__)
-    capstanc, tester, cc, cflags = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4:]
+    capstanc, tester, cc, cflags = args[0], args[1], args[2], args[3:]
     if platform.system() != "Linux":
         print("net actors: Linux only; skipped")
         return
@@ -67,14 +84,21 @@ def main():
     cflags += [] if six else ["-DCAPSTAN_NET_IPV4=1"]
     four = tcp_client.ipv4_variant("actor_client", "host_tcp(given<NetAddress>(")
     with tempfile.TemporaryDirectory() as tmp:
-        client, source = tcp_client.build_c(tester, cc, cflags, tmp, tcp_client.LIBS + ["tests/net/actor_client.cap" if six else four], "actor_client", extra)
+        sources = tcp_client.LIBS + ["tests/net/actor_client.cap" if six else four]
+        if native:
+            client, source = tcp_client.build_native(tester, tmp, sources, "actor_client", extra)
+        else:
+            client, source = tcp_client.build_c(tester, cc, cflags, tmp, sources, "actor_client", extra)
         end, ends = os.path.join(tmp, "actor_sealed"), "tests/net/actor_sealed.cap"
         if not six:
             text = open(os.path.join(ROOT, ends)).read()
             ends = end + ".cap"
             open(ends, "w").write(text.replace("host_udp(", "host_udp4("))
         files = sealed.FILES + ["lib/net/sealed_actor.cap", ends]
-        for cmd in ([capstanc, "build", "--strict", *extra, "-o", end + ".c"] + files, [cc] + cflags + ["-I", os.path.join(ROOT, "runtime"), end + ".c", "-o", end]):
+        cmds = [[capstanc, "build", "--strict", *extra, "-o", end + ".c"] + files, [cc] + cflags + ["-I", os.path.join(ROOT, "runtime"), end + ".c", "-o", end]]
+        if native:
+            cmds = [[capstanc, "native", "--strict", *extra, "-o", end, "--rt", "lib/native/rt.cap"] + files, ["chmod", "700", end]]
+        for cmd in cmds:
             r = tcp_client.run(cmd)
             if r.returncode != 0:
                 sys.exit(f"actor_sealed does not compile:\n{r.stdout}{r.stderr}")
@@ -104,29 +128,37 @@ def main():
                     trace = go(name, dict(env, CAPSTAN_SCHED_TRACE="1"))
                     sys.exit(f"{name} {env}: exit {r.returncode}\n{r.stdout}{r.stderr}\n{trace.stderr[-3000:]}")
 
+        mutants = NATIVE_MUTANTS if native else MUTANTS
+        whole = ("lib", "native", "rt.cap") if native else ("runtime", "capstan_actors.h")
+
         def broken(k):
-            what, old, new, name = MUTANTS[k]
-            runtime = open(os.path.join(ROOT, "runtime", "capstan_actors.h")).read()
+            what, old, new, name = mutants[k]
+            runtime = open(os.path.join(ROOT, *whole)).read()
             if runtime.count(old) != 1:
                 sys.exit(f"the fault '{what}' no longer fits the runtime")
             d = os.path.join(tmp, f"m{k}")
             os.mkdir(d)
-            open(os.path.join(d, "capstan_actors.h"), "w").write(runtime.replace(old, new))
+            changed = os.path.join(d, whole[-1])
+            open(changed, "w").write(runtime.replace(old, new))
             exe = os.path.join(d, "client")
-            r = tcp_client.run([cc, "-I", d] + cflags + ["-I", os.path.join(ROOT, "runtime"), source, "-o", exe])
+            cmd = [cc, "-I", d] + cflags + ["-I", os.path.join(ROOT, "runtime"), source, "-o", exe]
+            if native:
+                cmd = [tester, "native", "--privileged-tests", *extra, "-o", exe, "--rt", changed] + sources
+            r = tcp_client.run(cmd)
             if r.returncode != 0:
-                sys.exit(f"the fault '{what}' does not compile:\n{r.stderr}")
+                sys.exit(f"the fault '{what}' does not compile:\n{r.stdout}{r.stderr}")
+            os.chmod(exe, 0o700)
             try:
                 return go(name, CHECKED, exe).returncode != 0
             except subprocess.TimeoutExpired:
                 return True
 
         with concurrent.futures.ThreadPoolExecutor(4) as pool:
-            for k, noticed in enumerate(pool.map(broken, range(len(MUTANTS)))):
+            for k, noticed in enumerate(pool.map(broken, range(len(mutants)))):
                 if not noticed:
-                    sys.exit(f"nothing noticed that {MUTANTS[k][0]}")
-    print(f"net actors: {len(SCENARIOS)} TCP scenarios over {'IPv6' if six else 'IPv4'} and authenticated datagrams through an attacking relay, {len(runs)} runs "
-          f"with law checks, collections and seeds; {len(MUTANTS)} faults in the runtime noticed")
+                    sys.exit(f"nothing noticed that {mutants[k][0]}")
+    print(f"net actors{' in native programs' if native else ''}: {len(SCENARIOS)} TCP scenarios over {'IPv6' if six else 'IPv4'} and authenticated datagrams through an attacking relay, {len(runs)} runs "
+          f"with law checks, collections and seeds; {len(mutants)} faults in the runtime noticed")
 
 
 if __name__ == "__main__":

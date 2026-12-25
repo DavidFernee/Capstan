@@ -28,7 +28,7 @@
   runs too long, an actor over its memory limit and a request never answered each stop the program with
   a report. An actor that nothing can reach any more is stopped and its memory reused.
   `CAPSTAN_SCHED_SEED` tries other orders of messages, and repeats them exactly. The runtime is tested
-  against the reference machine. The native backend refuses actors for now.
+  against the reference machine.
 - Concurrency: a message, a spawn or an answer may carry a `Secret` or a host handle when the compiler
   can see every name the sender has for it, and refuses any use of one after the send. The sender's
   copy of a secret is wiped, and its handle is left closed.
@@ -57,4 +57,7 @@
 - Concurrency N1: the native backend can write the atomic instructions its actor runtime will use, with their
   effect proved in HOL (`lib/hol/x64atomic.cap`). No program uses them yet.
 - Concurrency N2: the native runtime can give each actor a heap of its own, with its own limit, collected by
-  itself. No program uses it yet.
+  itself.
+- Concurrency N3: `capstanc native` builds programs with actors, timers, input, files and the network included,
+  and runs them on one thread. With the same `CAPSTAN_SCHED_SEED` they handle the same messages in the same
+  order as when built through C.

@@ -2298,8 +2298,11 @@ PYEOF
   else bad "native collector checked memory" "$out"; fi
   # Concurrency N1: the atomic operations of the actor runtime, which nothing uses yet.
   if out="$($PY "$ROOT/tests/native/atomic.py" "$ROOT" "$C" "$tmp/atomic" 2>&1)"; then ok "native $out"; else bad "native atomic operations" "$out"; fi
-  # Concurrency N2: a heap for each actor, which nothing uses yet either.
+  # Concurrency N2: a heap for each actor.
   if out="$($PY "$ROOT/tests/native/actor_heaps.py" "$ROOT" "$C" "$tmp/actor-heaps" 2>&1)"; then ok "native $out"; else bad "native actor heaps" "$out"; fi
+  # Concurrency N3: actors run natively, and do what they do in C (tests/net/actors.py has the network).
+  if out="$($PY "$ROOT/tests/native/actors.py" "$ROOT" "$C" "$tmp/native-actors" 2>&1)"; then ok "native $out"; else bad "native actors" "$out"; fi
+  if out="$($PY "$ROOT/tests/net/actors.py" --native "$C" "$CT" 2>&1)"; then ok "$out"; else bad "native net actors" "$out"; fi
   # Generational collection (docs/architecture/GENERATIONAL-GC.md): GC programs under the
   # verification mode, and one native barrier removed at a time must be stopped by it.
   ngenok=1

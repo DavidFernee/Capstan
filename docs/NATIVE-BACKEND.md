@@ -195,6 +195,20 @@ Last-level cache misses and peak RSS are within about 1% of before in each, and 
 misses too, except in `map_remove_all.cap` (−3%) and `churn.cap` (−4%). `tests/native/map_remove_after_peak.cap`, which took more
 than a minute before (each removal was linear in the map's past peak size), takes 7.18e9.
 
+## Actors
+
+A program with actors (`docs/architecture/CONCURRENCY-ACTORS-V1.md`) runs on the runtime's "actors" section,
+on one thread. Each actor has a heap of its own with its declared limit, which the collector above handles
+one at a time. The compiler writes a table for each actor: its limits, its handlers, and where in their
+arguments a link, credit, reply, budget, `Secret` or host handle can be. A message is a copy of its
+arguments with their aliases and cycles. The copier needs nothing from the compiler: every block's
+descriptor says where its references are. Function calls and loop turns count steps in a program with
+actors, and only there. Input, timers and the network are waited for with one `poll`, and a file operation is done
+when nothing else is due, so a slow disk holds up the other actors.
+
+The scheduler makes the same decisions as the C runtime's: with one `CAPSTAN_SCHED_SEED` both print the
+same `CAPSTAN_SCHED_TRACE`. A program without actors contains none of this.
+
 ## Secrets and cryptography
 
 `hash`, `hash_verify`, `hash_password`, `verify_password`, `needs_rehash`,

@@ -1654,7 +1654,7 @@ List<CChunk> generate_pass(Checker c, List<Node> decls, bool test_mode, Rg r) {
 //     spawns (add_link_types in checker.cap);
 //   - a charge of one step at each function entry and loop turn, and at each of those calls.
 
-bool has_actors(List<Node> decls) {
+export bool has_actors(List<Node> decls) {
     for (int i = 0; i < decls.len(); i += 1) {
         if (is_actor(decls[i])) { return true; }
     }
@@ -1662,24 +1662,24 @@ bool has_actors(List<Node> decls) {
 }
 
 // Names the checker gives, which are not C text: `$` ends the kind of a type or function it made.
-string name_kind(string name) {
+export string name_kind(string name) {
     for (int i = 1; i < name.len(); i += 1) {
         if (name.at(i) == '$') { return name.slice(0, i); }
     }
     return "";
 }
 
-string constructor_name(string actor) { return actor + "__new"; }
+export string constructor_name(string actor) { return actor + "__new"; }
 
-string main_constructor() { return "Main__new"; }
+export string main_constructor() { return "Main__new"; }
 
-string v_refused() { return "Refused"; }
+export string v_refused() { return "Refused"; }
 
-string v_value() { return "Value"; }
+export string v_value() { return "Value"; }
 
-string v_sent() { return "Sent"; }
+export string v_sent() { return "Sent"; }
 
-string v_spawned() { return "Spawned"; }
+export string v_spawned() { return "Spawned"; }
 
 // The keys of the shapes that are not a type's own name.
 string text_key() { return "text"; }
@@ -1688,7 +1688,7 @@ string held_key(string key) { return "held " + key; }
 
 string message_key(string handler) { return "message " + handler; }
 
-List<string> limit_names() {
+export List<string> limit_names() {
     List<string> names = new List<string>();
     names.push("mailbox");
     names.push("replies");
@@ -1715,7 +1715,7 @@ void close_loop(Gen g) {
 
 // These two are written where they are called: stop() leaves the handler, and a wrong exit status
 // is reported at its place in the program.
-bool inline_actor_fn(Node f) { return is_runtime(f) && (f.s == "stop" || f.s == "set_exit_status"); }
+export bool inline_actor_fn(Node f) { return is_runtime(f) && (f.s == "stop" || f.s == "set_exit_status"); }
 
 CSource gen_actor_call(Gen g, Node e) {
     Seq s = operands(g, e, 0);
@@ -1729,18 +1729,18 @@ CSource gen_actor_call(Gen g, Node e) {
 
 // The constructor of an actor, then its behaviours as declared: their places are the numbers the
 // runtime knows them by.
-List<Node> handlers_of(Gen g, List<Node> decls, string actor) {
+export List<Node> handlers_of(Checker c, List<Node> decls, string actor) {
     List<Node> out = new List<Node>();
-    if (let made = g.c.fns.get(constructor_name(actor))) { out.push(made); }
+    if (let made = c.fns.get(constructor_name(actor))) { out.push(made); }
     for (int i = 0; i < decls.len(); i += 1) {
-        if (decls[i].k == N_FN && decls[i].s3 == "behaviour" && actor_of_fn(g.c, decls[i]) == actor) { out.push(decls[i]); }
+        if (decls[i].k == N_FN && decls[i].s3 == "behaviour" && actor_of_fn(c, decls[i]) == actor) { out.push(decls[i]); }
     }
     return out;
 }
 
-int handler_number(Gen g, List<Node> decls, string name) {
-    if (let b = g.c.fns.get(name)) {
-        List<Node> all = handlers_of(g, decls, actor_of_fn(g.c, b));
+export int handler_number(Checker c, List<Node> decls, string name) {
+    if (let b = c.fns.get(name)) {
+        List<Node> all = handlers_of(c, decls, actor_of_fn(c, b));
         for (int i = 0; i < all.len(); i += 1) {
             if (all[i].s == name) { return i; }
         }
@@ -1766,9 +1766,9 @@ struct ShapeTable {
 }
 
 // The C name of the shape of a runtime value, which moves; none for any other type.
-CSource? move_shape(Gen g, Type t) {
+CSource? move_shape(Checker c, Type t) {
     if (t.k != TY_STRUCT || is_kept(t)) { return none; }
-    if (let st = g.c.structs.get(t.name)) {
+    if (let st = c.structs.get(t.name)) {
         if (!is_runtime(st)) { return none; }
         if (name_kind(t.name) == "Link") { return "CAP_MOVE_LINK"; }
         if (name_kind(t.name) == "Credit") { return "CAP_MOVE_CREDIT"; }
@@ -1779,28 +1779,28 @@ CSource? move_shape(Gen g, Type t) {
 }
 
 // A Secret or a host handle, which moves although it lies in its owner's heap.
-bool is_owned_shape(Type t) { return t.k == TY_SECRET || (t.k == TY_HOST && t.name != "NetAddress"); }
+export bool is_owned_shape(Type t) { return t.k == TY_SECRET || (t.k == TY_HOST && t.name != "NetAddress"); }
 
 // Does a value of type t hold a link, credit, reply, budget, Secret or host handle that the
 // runtime can reach by following values that are never shared? It does not look inside a plain
 // struct, which can be part of a cycle; the checker lets no message hold one with such a value.
-bool holds_move(Gen g, Type t, Map<int> seen) {
+export bool holds_move(Checker c, Type t, Map<int> seen) {
     if (is_owned_shape(t)) { return true; }
-    if (let _m = move_shape(g, t)) { return true; }
-    if (t.k == TY_OPT) { return holds_move(g, t.args[0], seen); }
+    if (let _m = move_shape(c, t)) { return true; }
+    if (t.k == TY_OPT) { return holds_move(c, t.args[0], seen); }
     if (t.k != TY_ENUM && t.k != TY_STRUCT) { return false; }
     if (seen.has(t.name)) { return false; }
     seen.set(t.name, 1);
-    if (let en = g.c.enums.get(t.name)) {
+    if (let en = c.enums.get(t.name)) {
         for (int v = 0; v < en.kids.len(); v += 1) {
             for (int f = 0; f < en.kids[v].kids.len(); f += 1) {
-                if (holds_move(g, ty_of(en.kids[v].kids[f]), seen)) { return true; }
+                if (holds_move(c, ty_of(en.kids[v].kids[f]), seen)) { return true; }
             }
         }
-    } else if (let st = g.c.structs.get(t.name)) {
+    } else if (let st = c.structs.get(t.name)) {
         if (st.n == 0) { return false; }
         for (int i = 0; i < st.kids.len(); i += 1) {
-            if (holds_move(g, ty_of(st.kids[i]), seen)) { return true; }
+            if (holds_move(c, ty_of(st.kids[i]), seen)) { return true; }
         }
     }
     return false;
@@ -1822,7 +1822,7 @@ int add_shape(ShapeTable t, string key, ShapeTodo todo) {
 // refused every message that could hold one.
 CSource shape_ref(Gen g, ShapeTable t, Type ty, bool whole) {
     if (ty.k == TY_OPT) { return shape_ref(g, t, ty.args[0], whole); }
-    if (let m = move_shape(g, ty)) { return m; }
+    if (let m = move_shape(g.c, ty)) { return m; }
     if (is_text_shape(ty)) { return "CAP_SHAPE_OF_TEXT"; }
     bool known = ty.k == TY_LIST || ty.k == TY_MAP || ty.k == TY_ENUM || ty.k == TY_STRUCT || ty.k == TY_HOST || ty.k == TY_SECRET;
     if (!known) { return "CAP_SHAPE_NONE"; }
@@ -1846,7 +1846,7 @@ CSource offset_c(CSource owner, CSource member) {
 // One field of a record that is a reference. `tag` is its variant's number in an enum, else -1.
 void shape_field(Gen g, ShapeTable t, CSource owner, CSource member, CSource tag, Type ty, bool whole) {
     if (is_scalar(ty) || is_scalar_opt(ty)) { return; }
-    if (!whole && !holds_move(g, ty, new Map<int>())) { return; }
+    if (!whole && !holds_move(g.c, ty, new Map<int>())) { return; }
     t.fields.push("{" + offset_c(owner, member) + ", " + tag + ", " + shape_ref(g, t, ty, whole) + "}");
 }
 
@@ -1858,7 +1858,7 @@ void shape_row(Gen g, ShapeTable t, ShapeTodo s) {
         owner = record_name(h);
         for (int p = 1; p < h.n; p += 1) {
             shape_field(g, t, owner, c_ident("cv_a_", int_to_str(p)), "-1", ty_of(h.kids[p]), true);
-            if (holds_move(g, ty_of(h.kids[p]), new Map<int>())) { moves = true; }
+            if (holds_move(g.c, ty_of(h.kids[p]), new Map<int>())) { moves = true; }
         }
     } else if (s.ty.k == TY_LIST) {
         CSource list = "{CAP_SHAPE_LIST, " + shape_ref_or_none(g, t, s.ty.args[0]) + ", 0, 0, 0, 0}";
@@ -1888,13 +1888,13 @@ void shape_row(Gen g, ShapeTable t, ShapeTodo s) {
                 shape_field(g, t, owner, variant_field(en.kids[v].s, f), c_digits(v), ty_of(en.kids[v].kids[f]), s.whole);
             }
         }
-        moves = holds_move(g, s.ty, new Map<int>());
+        moves = holds_move(g.c, s.ty, new Map<int>());
     } else if (let st = g.c.structs.get(s.ty.name)) {
         owner = c_ident("cv_St_", cn(s.ty.name));
         for (int i = 0; i < st.kids.len(); i += 1) {
             shape_field(g, t, owner, c_ident("cv_f_", st.kids[i].s), "-1", ty_of(st.kids[i]), s.whole);
         }
-        moves = holds_move(g, s.ty, new Map<int>());
+        moves = holds_move(g.c, s.ty, new Map<int>());
     }
     CSource moved = "0";
     if (moves) { moved = "1"; }
@@ -1909,7 +1909,7 @@ CSource shape_ref_or_none(Gen g, ShapeTable t, Type ty) {
 // ---- messages
 
 // The Answer that is a handler's one parameter, or none.
-Type? answer_of(Node h) {
+export Type? answer_of(Node h) {
     if (h.n != 2) { return none; }
     Type t = ty_of(h.kids[1]);
     if (t.k == TY_ENUM && name_kind(t.name) == "Answer") { return t; }
@@ -1941,7 +1941,7 @@ void gen_run(Gen g, Node h, string actor) {
     emit(g, "static void " + c_ident("cv_run_", cn(h.s)) + "(void *cv_self, void *cv_record) { (void)cv_record; " + c_ident("cv_fn_", cn(h.s)) + "(" + join(args, ", ") + "); }");
 }
 
-int variant_number(Node en, string name) {
+export int variant_number(Node en, string name) {
     for (int v = 0; v < en.kids.len(); v += 1) {
         if (en.kids[v].s == name) { return v; }
     }
@@ -1955,7 +1955,7 @@ void gen_actors(Gen g, List<Node> decls) {
     Map<int> made = new Map<int>();
     for (int i = 0; i < decls.len(); i += 1) {
         if (!is_actor(decls[i])) { continue; }
-        List<Node> all = handlers_of(g, decls, decls[i].s);
+        List<Node> all = handlers_of(g.c, decls, decls[i].s);
         for (int h = 0; h < all.len(); h += 1) {
             gen_record(g, all[h], made);
             gen_run(g, all[h], decls[i].s);
@@ -1997,7 +1997,7 @@ CSource file_answer(Gen g, Node handler, Node answer) {
 }
 
 void gen_actor_type(Gen g, List<Node> decls, ShapeTable t, Node actor) {
-    List<Node> all = handlers_of(g, decls, actor.s);
+    List<Node> all = handlers_of(g.c, decls, actor.s);
     List<CSource> rows = new List<CSource>();
     int told = -1;
     for (int h = 0; h < all.len(); h += 1) {
@@ -2094,10 +2094,10 @@ void gen_refused(Gen g, Node h, Node outcome, CSource what, CSource why) {
 }
 
 // The behaviour that Reply instance `reply` answers, by any reply_to() that makes one.
-Node? answered_by(Gen g, List<Node> decls, string reply) {
+export Node? answered_by(Checker c, List<Node> decls, string reply) {
     for (int i = 0; i < decls.len(); i += 1) {
         if (decls[i].k == N_FN && name_kind(decls[i].s) == "$reply" && ty_of(decls[i]).name == reply) {
-            return g.c.fns.get(decls[i].s.slice(7, decls[i].s.len()));
+            return c.fns.get(decls[i].s.slice(7, decls[i].s.len()));
         }
     }
     return none;
@@ -2113,7 +2113,7 @@ void gen_actor_fn(Gen g, List<Node> decls, ShapeTable t, Node f) {
 
 void gen_actor_body(Gen g, List<Node> decls, ShapeTable t, Node f) {
     if (name_kind(f.s) == "$reply") {
-        emit(g, "return cap_reply_to(" + c_digits(handler_number(g, decls, f.s.slice(7, f.s.len()))) + ");");
+        emit(g, "return cap_reply_to(" + c_digits(handler_number(g.c, decls, f.s.slice(7, f.s.len()))) + ");");
         return;
     }
     if (name_kind(f.s) == "$spawn") {
@@ -2175,7 +2175,7 @@ void gen_actor_body(Gen g, List<Node> decls, ShapeTable t, Node f) {
         }
         // Without a reply_to() for this type no such Reply exists.
         emit(g, "(void)cv_u_self;");
-        if (let b = answered_by(g, decls, self.name)) {
+        if (let b = answered_by(g.c, decls, self.name)) {
             if (let a = answer_of(b)) {
                 if (let en = g.c.enums.get(a.name)) {
                     CSource out = c_ident("cv_E_", cn(a.name));
@@ -2201,7 +2201,7 @@ void gen_actor_body(Gen g, List<Node> decls, ShapeTable t, Node f) {
                 gen_message(g, b, f, 1);
                 CSource record = "NULL";
                 if (b.n > 1) { record = "&cv_m"; }
-                emit(g, "int64_t cv_refusal = cap_send(cv_u_self, " + c_digits(handler_number(g, decls, name)) + ", " + record + ");");
+                emit(g, "int64_t cv_refusal = cap_send(cv_u_self, " + c_digits(handler_number(g.c, decls, name)) + ", " + record + ");");
                 CSource out = c_ident("cv_E_", cn(target));
                 emit(g, "if (!cv_refusal) { " + out + " * cv_r = (" + out + " *)cap_alloc(sizeof(" + out + ")); " + emit_fresh_init("cv_r", "tag", c_digits(variant_number(outcome, v_sent()))) + "return cv_r; }");
                 gen_refused(g, b, outcome, "cv_u_self", "cv_refusal");

@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """A heap for each actor in the native runtime (concurrency step N2).
 
-No program can use them until actors run natively (N3), so a runtime with a self-check is linked into
-a program. It fills and collects two actors' heaps and the program's own in turn, and every object
+The heaps are used here without the rest of the actor runtime (tests/native/actors.py runs that): a
+runtime with a self-check is linked into a program without actors. It fills and collects two actors' heaps and the program's own in turn, and every object
 must keep what it held. Then each of a few faults put into the runtime must be noticed (MUTANTS), and
 a program with the runtime as it is must contain none of this.
 
