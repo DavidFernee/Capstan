@@ -67,8 +67,8 @@ A `Stance` is written as one would describe it: how pelvis, chest and head are t
 
 ## Known limits
 
-- **Not yet indistinguishable from photographs.** At the size of a whole figure they can pass at a glance. Close to, hair gives it away first: tied-back hair looks moulded, and loose hair is too thick. Then skin that is too even, with little shine, and cloth without seams.
-- **The face is a copy.** `lib/putty` and `lib/visage` were taken from Keel's face library (#1289) and renamed. That library is built on the medical one, which is never built together with the game's files used here. An advance in either has to be carried across by hand.
+- **Not yet indistinguishable from photographs.** At the size of a whole figure they can pass at a glance. Close to, hair gives it away first: its shine lies in patches, and loose hair is too thick. Then skin with too little shine, and cloth without seams.
+- **The face and the ponytail are copies.** `lib/tail`, the ponytail equation of Goldstein, Warren and Ball (2012), is Keel's hair library's own file (#1279). `lib/putty` and `lib/visage` were taken from Keel's face library (#1289) and renamed. That library is built on the medical one, which is never built together with the game's files used here. An advance in either has to be carried across by hand.
 - **Slow.** On one processor core, through the C back end, with two running at once, a person takes two to three minutes to make, more than before the new face, and three to eight to photograph at 720 by 900 with 32 samples. The native compiler's code is slower. Not for live display.
 - **Stills.** The clothes are moved into the pose, but there are no films yet, and nothing here is animated from one moment to the next.
 - **Shapes and colours are judged by eye**, against ordinary anatomy. Weight, height and girths are what is measured. The muscles are placed for their effect on the skin and no anatomist has checked them.

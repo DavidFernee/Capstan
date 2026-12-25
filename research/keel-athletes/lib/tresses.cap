@@ -5,11 +5,11 @@
 // Every hair is a narrow ribbon that starts on the skin, runs the way that cut is combed, falls, and is kept off the skin by the
 // clay itself. nor holds the way the hair runs, for the camera's light.
 export const int CROP=0;export const int SHORT=1;export const int PONYTAIL=2;export const int BUN=3;export const int CURLS=4;export const int SHAVED=5;export const int BOB=6;
-export struct Barber { Carved f;Sculptor s;Felt c;int u;int part;int width;int seed;int n;int lock;         // lock: hairs that lie together share some of their colour; -1 for none
+export struct Barber { Carved f;Sculptor s;Felt c;int u;int part;int width;int seed;int n;int loose;int lock;         // loose: how unevenly hairs lie, and so how streaked their shine is; lock: hairs that lie together share some of their colour; -1 for none
     int d(int k){self.n+=1;return dice(self.n*13+k,self.seed);}
     int j(int k,int size){return (self.d(k)-512)*size/512;}
     // One hair: places in world units; off: which way its ribbon faces.
-    void lay(List<P3> l,P3 off,int wide){int m=l.len();if(m<2){return;}int own=self.d(3)*1000/1024;if(self.lock>=0){own=(own+self.lock*1000/1024*2)/3;}int base=self.f.pos.len()/3;for(int i=0;i<m;i+=1){P3 a=l[m_max(i-1,0)];P3 b=l[m_min(i+1,m-1)];P3 run=one_long(less(b,a));P3 side=one_long(across_both(run,off));int w=wide;if(i==m-1){w=wide/3;}
+    void lay(List<P3> l,P3 off,int wide){int m=l.len();if(m<2){return;}int own=self.d(3)*1000/1024;if(self.lock>=0){own=(own+self.lock*1000/1024*2)/3;}int base=self.f.pos.len()/3;for(int i=0;i<m;i+=1){P3 a=l[m_max(i-1,0)];P3 b=l[m_min(i+1,m-1)];P3 run=one_long(less(b,a));if(self.loose>0){run=one_long(along_by(run,off,(own-500)*self.loose));}P3 side=one_long(across_both(run,off));int w=wide;if(i==m-1){w=wide/3;}
             for(int q=-1;q<=1;q+=2){P3 p=along_by(l[i],side,q*w/2);self.f.pos.push(p.x);self.f.pos.push(p.y);self.f.pos.push(p.z);self.f.nor.push(run.x>>6);self.f.nor.push(run.y>>6);self.f.nor.push(run.z>>6);self.f.grain.push(own);self.f.grain.push(i*1000/(m-1));self.f.grain.push(self.grey);}}
         for(int i=0;i+1<m;i+=1){int a=base+i*2;self.f.tri.push(a);self.f.tri.push(a+1);self.f.tri.push(a+2);self.f.of_.push(self.part);self.f.tri.push(a+1);self.f.tri.push(a+3);self.f.tri.push(a+2);self.f.of_.push(self.part);}}
     int grey;
@@ -17,10 +17,10 @@ export struct Barber { Carved f;Sculptor s;Felt c;int u;int part;int width;int s
     P3 clear_of(P3 p,int over){Felt c=self.c;for(int t=0;t<2;t+=1){c.feel(p.x,p.y,p.z);if(c.d>=over){return p;}int l=m_max(root_of(c.gx*c.gx+c.gy*c.gy+c.gz*c.gz),64);int go=over-c.d;p=p3(p.x+c.gx*go/l,p.y+c.gy*go/l,p.z+c.gz*go/l);}return p;}
 }
 export Carved scalp_hair(Cast head,Sculptor s,Felt c,int cut,int rgb,int grey,int seed,P3 wind){
-    Carved f=carved();int part=f.part(OF_HAIR,rgb,seed);f.parts[part].seed=seed;Barber b=new Barber{f:f,s:s,c:c,u:s.u,part:part,width:s.u*24/100,seed:seed,n:0,lock:-1,grey:grey};int u=s.u;At_ h=s.f;
+    Carved f=carved();int part=f.part(OF_HAIR,rgb,seed);f.parts[part].seed=seed;Barber b=new Barber{f:f,s:s,c:c,u:s.u,part:part,width:s.u*24/100,seed:seed,n:0,loose:0,lock:-1,grey:grey};int u=s.u;At_ h=s.f;
     int kind=cut;if(kind==SHAVED){return f;}
     P3 down=one_long(p3(wind.x,-1000+wind.y,wind.z));P3 tie=h.put(0,250*u/10,-1120*u/10);if(kind==3){tie=h.put(0,420*u/10,-1060*u/10);}
-    int nt=head.f.of_.len();List<int> tri=head.f.tri;List<int> pos=head.f.pos;List<int> nor=head.f.nor;int want=1000;if(kind==0){want=1500;}if(kind==4){want=850;}if(kind==2||kind==3){want=1500;}
+    int nt=head.f.of_.len();List<int> tri=head.f.tri;List<int> pos=head.f.pos;List<int> nor=head.f.nor;int want=1000;if(kind==0){want=1500;}if(kind==4){want=850;}if(kind==2||kind==3){want=620;b.width=s.u*25/100;b.loose=420;}
     for(int t=0;t<nt;t+=1){int a=tri[t*3]*3;P3 p=p3(pos[a],pos[a+1],pos[a+2]);P3 q=h.back(p);int x=q.x*10/u;int y=q.y*10/u;int z=q.z*10/u;if(y< -650){continue;}int m=s.hairline(x+b.j(1,30),y+b.j(2,40),z);if(m<=0||m_abs(x)>950||(m_abs(x)>715&&y<290&&y> -330&&z<75&&z> -190)){continue;}if(kind==0&&m<900&&b.d(8)>m){continue;}
         int times=0;if(b.d(4)*1000/1024<want*m/1000%1000||want*m/1000>=1000){times=1;}if(want*m/1000>=1000&&b.d(5)*1000/1024<want*m/1000-1000){times+=1;}
         int bb=tri[t*3+1]*3;int cc=tri[t*3+2]*3;
@@ -28,21 +28,31 @@ export Carved scalp_hair(Cast head,Sculptor s,Felt c,int cut,int rgb,int grey,in
             int lock=mix_hash(mix_hash(seed,(x+2000)/90),mix_hash((z+2000)/90,(y+2000)/110))>>>20;int lx=(lock&63)-32;int lz=((lock>>6)&63)-32;
             if(kind==0){int long_=(70+m_clamp(y-150,0,600)*110/600+b.j(9,25))*u/10;P3 w=one_long(partly_to(n,h.way(-x*30+lx*200,-30000-y*20,40000+lz*200),560));l.push(along_by(o,w,long_/2));l.push(along_by(l[1],one_long(partly_to(w,h.way(0,-60000,30000),250)),long_/2));b.lay(l,n,b.width);continue;}
             if(kind==1){int top=m_clamp((y-250)*1000/500,0,1000);int long_=(110+top*300/1000+b.j(9,50))*u/10;int side=1;P3 comb=h.way(side*(26000+lx*500),6000-(1000-top)*50+lz*300,-9000+m_clamp(z,0,800)*24+lz*600);if(top<500){comb=h.way(x*4,-52000,-22000+lz*300);}P3 p1=o;P3 w=one_long(partly_to(n,comb,480+(1000-top)*250/1000));int steps=5;for(int k=1;k<=steps;k+=1){p1=b.clear_of(along_by(p1,w,long_/steps),(10+top*46*k/1000/steps+b.d(11)*14/1024)*u/10);l.push(p1);w=one_long(partly_to(w,partly_to(comb,down,320),330));}b.lay(l,n,b.width);continue;}
-            if(kind==2||kind==3){P3 p1=o;int over=(5+(lock&63)*42/64+b.d(10)*16/1024)*u/10;b.lock=lock&1023;int far=far_apart(o,tie);int steps=7;for(int k=1;k<=steps;k+=1){P3 aim=one_long(less(tie,p1));P3 flat=one_long(partly_to(aim,n,m_clamp(260-k*50,0,260)));p1=b.clear_of(along_by(p1,flat,far_apart(p1,tie)/(steps-k+2)),over);l.push(p1);if(far_apart(p1,tie)<110*u/10){break;}}l.push(p3(tie.x+b.j(12,60)*u/10,tie.y+b.j(13,60)*u/10,tie.z+b.j(14,40)*u/10));if(far>0){b.lay(l,n,b.width);}continue;}
+            if(kind==2||kind==3){ // drawn back flat to where it is tied, in the furrows that a comb leaves; a few get away
+                int comb=mix_hash(mix_hash(seed,(m_abs(x)+2000+b.j(20,10))/42),(y+2000)/64)>>>20;b.lock=comb&1023;P3 p1=o;int kind_=b.d(21);
+                if(m<720&&kind_<190){ // the short fine hairs along the edge, which no tie holds
+                    b.lock=-1;P3 w=one_long(partly_to(n,h.way(x*60+b.j(9,9000),9000+b.j(12,14000),-30000),620));int long_=(60+b.d(13)*150/1024)*u/10;for(int k=1;k<=4;k+=1){p1=b.clear_of(along_by(p1,w,long_/4),(4+k*5)*u/10);l.push(p1);w=one_long(partly_to(w,partly_to(h.way(0,-4000,-40000),down,300),300));}int was=b.width;b.width=was*7/10;b.lay(l,n,b.width);b.width=was;continue;}
+                int over=(5+(comb&63)*36/64+b.d(10)*14/1024)*u/10;bool away=kind_<6;if(away){over+=(20+b.d(22)*70/1024)*u/10;}int far=far_apart(o,tie);int steps=9;for(int k=1;k<=steps;k+=1){P3 aim=one_long(less(tie,p1));P3 flat=one_long(partly_to(aim,n,m_clamp(240-k*45,0,240)));int lift=over;if(away){lift=over*m_min(k,steps-k)/4;}p1=b.clear_of(along_by(p1,flat,far_apart(p1,tie)/(steps-k+2)),m_max(lift,6*u/10));l.push(p1);if(far_apart(p1,tie)<110*u/10){break;}}
+                l.push(p3(tie.x+b.j(12,60)*u/10,tie.y+b.j(13,60)*u/10,tie.z+b.j(14,40)*u/10));if(far>0){b.lay(l,n,b.width);}continue;}
             if(kind==4){P3 w=n;int r=(28+(lock&15))*u/10;int long_=(120+m_clamp(y,0,900)*170/900+b.j(9,50))*u/10;int turn=(lock*64+b.j(15,3000))&65535;P3 e1=one_long(across_both(n,p3(WHOLE/3,WHOLE*2/3,WHOLE/2)));P3 e2=across_both(n,e1);for(int k=1;k<=9;k+=1){int an=turn+k*9000;P3 mid=along_by(o,w,long_*k/9);P3 q2=along_by(along_by(mid,e1,((r*(fine_cos(an)>>10))>>10)-((r*(fine_cos(turn)>>10))>>10)),e2,((r*(fine_sin(an)>>10))>>10)-((r*(fine_sin(turn)>>10))>>10));l.push(q2);}b.lay(l,n,b.width);continue;}
             // loose, to the jaw
             P3 p1=o;P3 comb=h.way(x*60+lx*300,20000,-30000+lz*400);if(z<100){comb=h.way(x*40,-10000,-40000);}P3 w=one_long(partly_to(n,comb,820));int end=(-860+(lock&63)*3+b.j(19,60))*u/10;w=one_long(partly_to(w,h.way(lx*400,0,lz*400),160));for(int k=1;k<=16;k+=1){p1=b.clear_of(along_by(p1,w,170*u/10),(10+b.d(10)*46/1024)*u/10);l.push(p1);w=one_long(partly_to(w,down,330));if(h.back(p1).y<end){break;}}b.lay(l,n,b.width);
         }}
-    if(kind==2){ // the tail: from the tie, out, and down with the wind of running
-        for(int i=0;i<9000;i+=1){int an=b.d(16)*64;int r=root_of(b.d(17)*1024)*56/1024;P3 p1=h.put(((r*(fine_cos(an)>>10))>>10)*u/10,250*u/10+((r*(fine_sin(an)>>10))>>10)*u/10,-1130*u/10);int lk=(i%40);P3 w=one_long(p3(((-h.z.x)>>1)+((r*(fine_cos(an)>>10))>>10)*900+(dice(lk,3)-512)*110,((-h.z.y)>>1)+WHOLE/9+((r*(fine_sin(an)>>10))>>10)*900+(dice(lk,4)-512)*110,((-h.z.z)>>1)+(dice(lk,5)-512)*110));List<P3> l=new List<P3>();l.push(p1);int long_=2500+dice(lk,6)/3-((b.d(18)*b.d(18))>>10)*7/8;int steps=11;for(int k=1;k<=steps;k+=1){p1=along_by(p1,w,long_/steps*u/10);if(k>2){p1=b.clear_of(p1,40);}l.push(p1);w=one_long(partly_to(w,down,230));w=one_long(p3(w.x+(dice(lk*31+k,7)-512)*150,w.y,w.z+(dice(lk*31+k,8)-512)*150));}b.lay(l,p3(WHOLE,0,0),b.width);}
-        }
+    if(kind==2){ // the tail: its middle goes out from the tie and down with the wind of running, and it spreads about that as tails do
+        int long_=270;List<int> wide=tail_shape(5000,long_,1150,850);List<P3> mid=new List<P3>();P3 p1=h.put(0,250*u/10,-1120*u/10);P3 w=one_long(p3(-h.z.x,-h.z.y+WHOLE/5,-h.z.z));int parts=TAIL_PARTS;
+        for(int k=0;k<=parts;k+=1){mid.push(p1);p1=along_by(p1,w,long_*u/parts);if(k>4){p1=b.clear_of(p1,wide[k]*u/65536*7/10);}w=one_long(partly_to(w,down,72+m_abs(k%20-10)*3));}
+        b.loose=420;for(int i=0;i<9000;i+=1){int lk=b.d(23)%90;b.lock=(lk*379)&1023;int an=dice(lk,3)*64+b.j(16,3800);int rho=root_of(dice(lk,4)*1024)*88/100+b.j(17,130);int end=parts-((b.d(18)*b.d(18))>>10)*parts*42/100/1024-dice(lk,6)*4/1024;bool wild=b.d(19)<18;int bend=dice(lk,7)*64;List<P3> l=new List<P3>();
+            for(int k=0;k<=end;k+=3){P3 run=one_long(less(mid[m_min(k+1,parts)],mid[m_max(k-1,0)]));P3 e1=one_long(across_both(run,h.y));P3 e2=across_both(run,e1);int r_=wide[k]*u/65536*rho/1000;if(k>parts/2){r_=r_*(1000-(k-parts/2)*24)/1000;}int wave=(fine_sin((bend+k*2600)&65535)>>10)*k*u/1024/14;if(wild){r_=r_*(1000+k*28)/1000;}l.push(along_by(along_by(mid[k],e1,((r_*(fine_cos(an&65535)>>10))>>10)+wave),e2,((r_*(fine_sin(an&65535)>>10))>>10)+wave/2));}
+            b.lay(l,p3(WHOLE,0,0),s.u*22/100);}
+        // the band that ties it
+        int band=f.part(OF_HAIR,0x1E2430,seed);f.parts[band].seed=seed;int was=b.part;b.part=band;b.lock=-1;b.loose=0;P3 e1=h.x;P3 e2=h.y;for(int i=0;i<900;i+=1){P3 at_=along_by(mid[1],h.z,b.j(3,24)*u/10);int from=b.d(4)*64;int r_=(128+b.j(5,14))*u/10;List<P3> l=new List<P3>();for(int k=0;k<6;k+=1){int q=(from+k*3000)&65535;l.push(along_by(along_by(at_,e1,(r_*(fine_cos(q)>>10))>>10),e2,(r_*(fine_sin(q)>>10))>>10));}b.lay(l,h.z,s.u*30/100);}b.part=was;}
     if(kind==3){ // a knot of hair, wound round and round
         for(int i=0;i<9000;i+=1){P3 mid=along_by(tie,h.z,-190*u/10);int an=b.d(16)*64;int tilt=(b.d(17)-512)*20;int r=(300+b.j(18,34))*u/10;int across=((r*(fine_cos(tilt)>>10))>>10);int up=((r*(fine_sin(tilt)>>10))>>10);List<P3> l=new List<P3>();for(int k=0;k<7;k+=1){int q=an+k*3200;int wob=(dice(i%50,3)-512)*k*u/10/40;l.push(along_by(along_by(along_by(mid,h.x,((across*(fine_cos(q)>>10))>>10)),h.y,((across*(fine_sin(q)>>10))>>10)+wob),h.z,-up*8/10));}b.lay(l,less_(h.z),b.width);}}
     size_up(f);return f;}
 
 // Brows and lashes, and a beard if there is one: 0 none, 1 stubble, 2 short.
 export Carved face_hair(Cast head,Sculptor s,Clay c,int rgb,int grey,int seed,int beard){
-    Felt fc=felt(c,p3(s.f.o.x-6000,s.f.o.y-6000,s.f.o.z-6000),p3(s.f.o.x+6000,s.f.o.y+6000,s.f.o.z+6000),64);Carved f=carved();int part=f.part(OF_HAIR,rgb,seed);Barber b=new Barber{f:f,s:s,c:fc,u:s.u,part:part,width:s.u*18/100,seed:seed+5,n:0,lock:-1,grey:grey};int u=s.u;At_ h=s.f;c.choose(h.o.x,h.o.y,h.o.z,5000);
+    Felt fc=felt(c,p3(s.f.o.x-6000,s.f.o.y-6000,s.f.o.z-6000),p3(s.f.o.x+6000,s.f.o.y+6000,s.f.o.z+6000),64);Carved f=carved();int part=f.part(OF_HAIR,rgb,seed);Barber b=new Barber{f:f,s:s,c:fc,u:s.u,part:part,width:s.u*18/100,seed:seed+5,n:0,loose:0,lock:-1,grey:grey};int u=s.u;At_ h=s.f;c.choose(h.o.x,h.o.y,h.o.z,5000);
     Face_ fc_=s.face;Shaping sh=fc_.who.shape;int bh=sh.brow_high/2-slack(fc_.who)*14/100;
     for(int sd=-1;sd<=1;sd+=2){
         // Brows, as the face library grows them: short, sparse and upright at the inner end, then lying outwards, thinning to a point.
