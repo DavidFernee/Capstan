@@ -1,0 +1,8 @@
+// fitting WHO        fits figure-WHO.csv (programs/sitters.cap) to his own horse, bent forward for the gallop, and writes man-WHO.csv for programs/ground.cap. Both where it is started; WHO as 00 to 11
+int main(){
+    List<Tainted> a=args(1,2,2);if(a.len()!=1){return 2;}int who=-1;if(let v=validate_int(a[0])){who=v;}if(who<0||who>=TROOP){return 2;}
+    if(let dir=host_start_directory("read,write,create")){if(let from=validate_path($"figure-{who/10}{who%10}.csv")){if(let to=validate_path($"man-{who/10}{who%10}.csv")){Roots root=roots();
+        match(figure_in(dir,from)){case NoFigure(why){println(why);return 3;}case Seated(f){return said_(dir,to,man_for(trooper(who,root),root,f),who);}}}}}
+    return 1;
+}
+int said_(Directory dir,RelPath to,Figure f,int who){println($"{who}: {f.corners} corners, brought out of his horse by {f.moved} mm at most");if(dir_write_csv(dir,to,written(f))==0){return 0;}return 4;}

@@ -1,0 +1,21 @@
+// muster AWAY TICKS FILE FILES        a stretch of the front line, from when it is AWAY metres from the trench, for programs/ground.cap to draw: writes ride.csv where it is started
+//
+// The horses of #1230 and this battle use some of the same names, so they cannot be one program; and physics and drawing are better apart. What goes between them is a
+// table of whole numbers. First: ticks, files, ticks a second, bullets that struck the ground near by. Then for every tick, for every file: how far he has come and where
+// across he is, mm; his speed, mm/s; what has become of him (lib/battle). Then for each bullet: the tick, and where, mm. All measured from the middle of the line at the first tick.
+const int PER_SECOND=30;                          // lib/battle works at thirty ticks a second
+int number_(Tainted a,int most){if(let v=validate_int(a)){if(v>=0&&v<=most){return v;}}return -1;}
+int main(){
+    List<Tainted> a=args(4,8,48);if(a.len()!=4){return 2;}int away=number_(a[0],TRENCH);int ticks=number_(a[1],3000);int file=number_(a[2],FILES-1);int files=number_(a[3],FILES);if(away<1||ticks<1||file<0||files<1||file+files>FILES){return 2;}
+    Battle g=battle(1917,orders());while(!g.over()&&TRENCH-q_to(g.dress[0],1)>away){g.tick();}
+    int x0=g.dress[0];int z0=g.home[file];List<CsvText> rows=new List<CsvText>();List<CsvText> spurts=new List<CsvText>();List<bool> flew=new List<bool>(g.shots.len(),false);int hit=g.met_men+g.met_horses;
+    for(int t=0;t<ticks;t+=1){CsvText row="";
+        for(int f=file;f<file+files;f+=1){row+=$"{q_to(g.men[f].x-x0,1000)},{q_to(g.men[f].z-z0,1000)},{q_to(g.going[f],1000)},{g.state[f]}\n";}rows.push(row);
+        for(int m=0;m<flew.len();m+=1){flew[m]=g.shots[m].flying;}
+        g.tick();
+        for(int m=0;m<flew.len();m+=1){Missile s=g.shots[m];if(!flew[m]||s.flying||s.y>0){continue;}int x=q_to(s.x-x0,1000);int z=q_to(s.z-z0,1000);if(x>-60000&&x<ticks*400+120000&&z>-60000&&z<files*4572+60000){spurts.push($"{t},{x},{z}\n");}}}
+    CsvText all=$"{ticks},{files},{PER_SECOND},{spurts.len()}\n";for(int i=0;i<rows.len();i+=1){all+=rows[i];}for(int i=0;i<spurts.len();i+=1){all+=spurts[i];}
+    int out=0;int down=0;for(int f=file;f<file+files;f+=1){if(g.state[f]==OUT){out+=1;}if(g.state[f]==DOWN){down+=1;}}
+    println($"{TRENCH-q_to(g.dress[0],1)} m to go at the end; {spurts.len()} bullets struck the ground near by, {g.met_men+g.met_horses-hit} met somebody anywhere in the line; of these {files}, {out} riders out and {down} horses down");
+    if(let dir=host_start_directory("write,create")){if(dir_write_csv(dir,"ride.csv",all)==0){return 0;}}return 1;
+}

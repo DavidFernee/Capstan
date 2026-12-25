@@ -51,6 +51,25 @@ When to gallop, how far apart the lines ride, when the trench opens fire, how hi
 
 Assumed: the number of rifles, how often they fired, every pace, level bare ground, and when men in a trench give up. Left out: artillery, the guns and machine guns that helped the charge, dusk and dust, the reserve regiment, and the fighting in the trenches, where the Shrine of Remembrance says [most of the losses fell](https://www.shrine.org.au/light-horse-middle-east).
 
+## The charge from the ground
+
+![Part of the front line at the gallop](images/ground.jpg)
+
+The same battle, seen by somebody keeping pace with the line. Each rider is where `lib/battle` has him, on one of the twelve Walers of #1230, with the saddle and kit of #1233 and the uniform of #1225. Twelve different men were drawn by lot; they are nobody in particular. The light is #1230's, for half past four on 31 October 1917. The film shows the line 870 to 843 m from the trench. Nobody in this stretch is hit then.
+
+- `programs/muster.cap` writes down who was where, thirty times a second, and where bullets struck the earth.
+- `programs/sitters.cap` dresses the men; `programs/fitting.cap` fits each to his own horse, leaning 22 degrees forward (assumed).
+- `programs/ground.cap` draws. `ground.sh` runs all of it.
+
+A picture is refused if any part of a man near by is inside his horse, or if a hoof is more than 25 mm in the ground. Up to 14 mm of a hoof's toe dips as it rolls over; that is laid flat on the surface.
+
+**Crude:**
+
+- **The men sit too still.** Each is one stiff piece carried by the horse's back. He should rise in his irons and give with the stride, and his clothes should move.
+- **Falls are not drawn.** A horse that goes down is left out, and one that loses its rider runs on alone. So only stretches where neither happens near by are fit to be filmed.
+- **Changing pace is wrong.** From trot to gallop the feet jump to new places, and a hoof slid 691 mm. At a steady gallop it is 4 mm.
+- **Missing:** the bayonets they carried in their hands, the lines behind, the trench and the town. The same twelve men and horses come round again.
+
 ## What it does not do
 
 David allowed the flight of 1917 bullets and shells for this game on 24 December 2026. These stay out, whatever the source:
@@ -64,7 +83,7 @@ David allowed the flight of 1917 bullets and shells for this game on 24 December
 
 ## Checked
 
-`research/keel-1917/check.sh`, after `make native`: about four minutes, nearly all of it battles.
+`research/keel-1917/check.sh`, after `make native`: about five minutes, most of it battles and horses.
 
 | Check | Got | Known |
 |---|---|---|
@@ -73,6 +92,7 @@ David allowed the flight of 1917 bullets and shells for this game on 24 December
 | aside in a wind of 4 m/s | 0.859264 m | 0.859267 m, Didion's rule |
 | 240 steps a second against 3,840 | 754.88 m | 754.20 m |
 | hands set to wander 3 thousandths | 2.997 | 3 |
+| a hoof on the ground, 34 horses at the gallop | slides 4 mm at most | 0; #1230 allows 25 thousandths of the horse's height |
 
 It also checks that a bullet at 744 m/s steps over nobody, that the nearer of two is met, that the rules keep their odds, and that flying allocates nothing. **These show that the sums are right. The flights have not been compared with any real firing.**
 
@@ -93,5 +113,5 @@ Read in search extracts, not page by page. **Assumed:** how drag changes with sp
 - Spin, thinner air higher up and tumbling are left out.
 - The 13-pounder is missing: no figures for it were looked up.
 - Machine guns are a rifle's round fired often; the game must do the firing.
-- The battle is a board seen from above. The orders are given once, before it starts; you cannot change them as it runs, and there is no window to play it in yet. The Walers, saddles, town, weapons and sound of the other sessions are not joined to it.
+- The battle is a board seen from above. The orders are given once, before it starts; you cannot change them as it runs, and there is no window to play it in yet. The town, weapons and sound of the other sessions are not joined to it.
 - Riders know only their line and the fallen in front of them. They never turn back, bunch or lose heart.

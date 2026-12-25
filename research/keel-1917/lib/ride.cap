@@ -1,0 +1,131 @@
+// Keel 1917: ride. A stretch of the front line as the battle had it, put on #1230's horses with #1233's saddles and #1225's men, for a camera on the ground.
+//
+//   match(roll_in(dir)){case Called(r){Troop t=troop_of(dir,root); Ranks k=ranks(r,t); Scene s=k.at_(tick,eye,root,fine,files); k.raise(dust,tick);}case NoRoll(why){...}}
+//
+// Where every horse is, how fast it goes and what has become of its rider come from programs/muster.cap, tick by tick. Its stride is added up from its speed at every tick,
+// so that its feet keep pace with the ground. At a steady gallop a hoof slides 4 mm at most; at the moment a trot becomes a gallop, the feet jump to their new places
+// and one slid 691 mm. So this is for a steady gallop until that is mended. Millimetres; horses head towards -x, as #1230 has them.
+// The men were worked out sitting at attention on a horse that stands. Here each is fitted to his own horse, bent forward from the hips, and carried by its trunk as one piece.
+export const int SHUTTER=9;                              // ms the film is open
+const int STRIDE=4;const int LAST_FILE=11;
+export enum RollFile { Called(Roll r), NoRoll(string why) }
+export struct Roll { List<int> n;int ticks;int files;int rate;int spurts;int pace;int from_;       // pace: how fast the picture goes along with them, mm/s; from_: where it is at the first tick
+    int row(int t,int f){return 4+(t*self.files+f)*STRIDE;}
+    int along(int t,int f){return self.n[self.row(t,f)];}
+    int going(int t,int f){return self.n[self.row(t,f)+2];}
+    int state(int t,int f){return self.n[self.row(t,f)+3];}
+    // The battle's right hand is the picture's near side: file 0 of the picture is the last file of the table.
+    int across(int t,int f){return self.n[self.row(0,f)+1]*0+self.n[self.row(0,self.files-1)+1]-self.n[self.row(t,f)+1];}
+    int gone(int t){return self.pace*t/self.rate;}
+    int spurt(int i,int k){return self.n[4+self.ticks*self.files*STRIDE+i*3+k];}
+}
+export RollFile roll_in(Directory d){if(let t=dir_read(d,"ride.csv",1<<24)){return roll_from(t);}return RollFile.NoRoll("There is no ride.csv here. programs/muster.cap writes it.");}
+export RollFile roll_from(Tainted t){
+    List<int> n=new List<int>();int v=0;bool any=false;bool minus=false;int len=t.len();
+    for(int i=0;i<=len;i+=1){int c=10;if(i<len){c=t.at(i);}if(c>=48&&c<=57){v=m_min(v*10+c-48,1<<30);any=true;}else if(c==45&&!any){minus=true;}else if(c==44||c==10){if(any){if(minus){v=-v;}n.push(v);}v=0;any=false;minus=false;}else{return RollFile.NoRoll("There is something in ride.csv that is not a number.");}}
+    if(n.len()<4||n[0]<2||n[0]>10000||n[1]<1||n[1]>1000||n[2]<1||n[2]>1000||n[3]<0||n[3]>1000000||n.len()!=4+n[0]*n[1]*STRIDE+n[3]*3){return RollFile.NoRoll("ride.csv is cut short.");}
+    Roll r=new Roll{n:n,ticks:n[0],files:n[1],rate:n[2],spurts:n[3],pace:0,from_:0};
+    for(int k=0;k<r.ticks*r.files;k+=1){int o=4+k*STRIDE;if(m_abs(n[o])>4000000||m_abs(n[o+1])>4000000||n[o+2]<0||n[o+2]>20000||n[o+3]<0||n[o+3]>4){return RollFile.NoRoll("A rider in ride.csv is out of reach.");}}
+    int a=0;int b=0;int many=0;for(int f=0;f<r.files;f+=1){if(r.state(r.ticks-1,f)==0){a+=r.along(0,f);b+=r.along(r.ticks-1,f);many+=1;}}if(many>0){r.from_=a/many;r.pace=(b-a)/many*r.rate/(r.ticks-1);}
+    return RollFile.Called(r);
+}
+// ---- the men ----
+export struct Trooper { Horse h;bool manned;Kit kit;List<Figure> men;List<Scene> saddles; }       // men: the same man, each with fewer corners than the last, and saddles: his saddle and what is strapped to it, likewise, as they lie on a trunk that is neither lifted nor tipped
+export struct Troop { List<Trooper> l; }
+// Bent forward from the hips by so much, 65536ths of a turn, with the head held up again. The line up his middle is bent into a curve, and everything on him goes with the
+// place on that line which it was level with.
+export struct Bent { P3 seat;int most;List<int> x;List<int> y;
+    int angle(int up){return self.most*m_clamp(up-40,0,300)/300-self.most*7/10*m_clamp(up-560,0,120)/120;}
+    P3 bend(P3 p){int up=m_clamp(p.y-self.seat.y,0,1199);if(p.y<=self.seat.y){return p;}int a=self.angle(up);int u=p.x-self.seat.x;int over=p.y-self.seat.y-up;return p3(self.seat.x+(self.x[up]+u*cos_fine(a)-over*sin_fine(a))/16384,self.seat.y+(self.y[up]-(-u)*sin_fine(a)+over*cos_fine(a))/16384,p.z);}
+    P3 turn(P3 at_,P3 n){int a=self.angle(m_clamp(at_.y-self.seat.y,0,1199));return p3((n.x*cos_fine(a)-n.y*sin_fine(a))/16384,(n.y*cos_fine(a)+n.x*sin_fine(a))/16384,n.z);}
+}
+export Bent bent(P3 seat,int most){Bent b=new Bent{seat:seat,most:most,x:new List<int>(),y:new List<int>()};int x=0;int y=0;for(int i=0;i<1200;i+=1){b.x.push(x);b.y.push(y);int a=b.angle(i);x-=sin_fine(a);y+=cos_fine(a);}return b;}
+// The same figure with every corner in one cell of a grid made one: for a man far enough off that a cell is less than a dot.
+Figure fewer(Figure f,int cell){List<int> c=f.c;int lx=1<<30;int ly=1<<30;int lz=1<<30;int hx=-lx;int hy=-ly;int hz=-lz;for(int i=0;i<f.corners;i+=1){int o=i*7;lx=m_min(lx,c[o]);hx=m_max(hx,c[o]);ly=m_min(ly,c[o+1]);hy=m_max(hy,c[o+1]);lz=m_min(lz,c[o+2]);hz=m_max(hz,c[o+2]);}
+    int nx=(hx-lx)/cell+1;int ny=(hy-ly)/cell+1;int nz=(hz-lz)/cell+1;List<int> in_=new List<int>(nx*ny*nz,-1);List<int> now=new List<int>(f.corners,0);List<int> out=new List<int>();List<int> t=new List<int>();
+    for(int i=0;i<f.corners;i+=1){int o=i*7;int g=((c[o]-lx)/cell*ny+(c[o+1]-ly)/cell)*nz+(c[o+2]-lz)/cell;if(in_[g]<0){in_[g]=out.len()/7;for(int k=0;k<7;k+=1){out.push(c[o+k]);}}now[i]=in_[g];}
+    for(int i=0;i<f.triangles;i+=1){int a=now[f.tri[i*3]];int b=now[f.tri[i*3+1]];int e=now[f.tri[i*3+2]];if(a!=b&&b!=e&&e!=a){t.push(a);t.push(b);t.push(e);}}
+    return new Figure{n:f.n,c:out,tri:t,corners:out.len()/7,triangles:t.len()/3,gaps:new List<int>(),moved:f.moved};}
+const int LEAN=4000;                                     // 22 degrees: supposed
+// Fitted to his horse, and written down again as he lies on a trunk that is neither lifted nor tipped: programs/fitting.cap does this once for each man, and keeps no two corners
+// within the same 5 mm: a dot of the picture is that wide seven metres off.
+export Figure man_for(Horse h,Roots root,Figure f){
+    Bones b=h.posed(h.gaits(millimetres_a_second(0)),0);Kit kit=f.on_kit(marching_order());Flesh flesh=fleshed(h,b,root);Back back=felt_back(h,b,flesh);Bent w=bent(perch(back).seat,LEAN);List<int> c=f.c;
+    for(int i=0;i<f.corners;i+=1){int o=i*7;P3 p=p3(c[o],c[o+1],c[o+2]);P3 q=w.bend(p);P3 n=w.turn(p,p3(c[o+3],c[o+4],c[o+5]));c[o]=q.x;c[o+1]=q.y;c[o+2]=q.z;c[o+3]=n.x;c[o+4]=n.y;c[o+5]=n.z;}
+    if(f.clear_of(bulk_of(flesh,back,kit,root))<0){println(h.nature.name+": his man is still inside him");}P3 r=b.untipped(w.bend(kit.reins));f.n[3]=r.x;f.n[4]=r.y;f.n[5]=r.z;
+    for(int i=0;i<f.corners;i+=1){int o=i*7;P3 q=b.untipped(p3(c[o],c[o+1],c[o+2]));c[o]=q.x;c[o+1]=q.y;c[o+2]=q.z;}return fewer(f,5);}
+export CsvText written(Figure f){Pages g=new Pages{l:new List<CsvText>(),now_:"",n:0};g.now_+=$"{f.n[0]},{f.n[1]},{f.n[2]},{f.n[3]},{f.n[4]},{f.n[5]},{f.n[6]},{f.n[7]},{f.n[8]},{f.n[9]},{f.corners},{f.triangles}\n";
+    for(int i=0;i<f.corners;i+=1){int o=i*7;g.now_+=$"{f.c[o]},{f.c[o+1]},{f.c[o+2]},{f.c[o+3]},{f.c[o+4]},{f.c[o+5]},{f.c[o+6]}\n";g.turn_();}for(int i=0;i<f.triangles;i+=1){g.now_+=$"{f.tri[i*3]},{f.tri[i*3+1]},{f.tri[i*3+2]}\n";g.turn_();}return g.all();}
+// Text gathered a page at a time and the pages joined in pairs, so that a long table is not copied afresh for every row.
+struct Pages { List<CsvText> l;CsvText now_;int n; void turn_(){self.n+=1;if(self.n>=200){self.l.push(self.now_);self.now_="";self.n=0;}}
+    CsvText all(){List<CsvText> a=self.l;a.push(self.now_);while(a.len()>1){List<CsvText> b=new List<CsvText>();for(int i=0;i<a.len();i+=2){if(i+1<a.len()){b.push(a[i]+a[i+1]);}else{b.push(a[i]);}}a=b;}return a[0];} }
+Trooper mounted_(Horse h,Figure f,Roots root){Kit kit=f.on_kit(marching_order());List<Figure> men=new List<Figure>();men.push(f);men.push(fewer(f,11));men.push(fewer(f,30));return new Trooper{h:h,manned:true,kit:kit,men:men,saddles:saddles_(h,kit,root)};}
+// man-00.csv to man-11.csv, one for each horse of the troop, from programs/fitting.cap. A horse whose man is missing goes without.
+export Troop troop_of(Directory d,Roots root){Troop t=new Troop{l:new List<Trooper>()};for(int i=0;i<TROOP;i+=1){t.l.push(manned_(d,root,i));}return t;}
+Trooper manned_(Directory d,Roots root,int i){if(let name=validate_path($"man-{i/10}{i%10}.csv")){match(figure_in(d,name)){case NoFigure(_why){return alone(trooper(i,root),root);}case Seated(f){return mounted_(trooper(i,root),f,root);}}}return alone(trooper(i,root),root);}
+export Trooper alone(Horse h,Roots root){Kit k=marching_order();return new Trooper{h:h,manned:false,kit:k,men:new List<Figure>(),saddles:saddles_(h,k,root)};}
+// #1233 draws a saddle to its last stitch, which is right near by and lost beyond a dozen metres. It goes with the trunk as one piece, so for a horse further off it is made once.
+List<Scene> saddles_(Horse h,Kit kit,Roots root){Bones b=h.posed(h.gaits(millimetres_a_second(0)),0);Flesh f=fleshed(h,b,root);Scene s=empty_scene();saddle_(s,felt_back(h,b,f),kit);
+    for(int i=0;i<s.pos.len();i+=3){P3 q=b.untipped(p3(s.pos[i],s.pos[i+1],s.pos[i+2]));s.pos[i]=q.x;s.pos[i+1]=q.y;s.pos[i+2]=q.z;}List<Scene> l=new List<Scene>();l.push(thinned(s,8));l.push(thinned(s,26));return l;}
+Scene thinned(Scene s,int cell){bound(s);int nx=(s.hi.x-s.lo.x)/cell+1;int ny=(s.hi.y-s.lo.y)/cell+1;int nz=(s.hi.z-s.lo.z)/cell+1;List<int> in_=new List<int>(nx*ny*nz,-1);List<int> now=new List<int>();Scene o=empty_scene();
+    for(int i=0;i<s.pos.len();i+=3){int g=((s.pos[i]-s.lo.x)/cell*ny+(s.pos[i+1]-s.lo.y)/cell)*nz+(s.pos[i+2]-s.lo.z)/cell;if(in_[g]<0){in_[g]=o.pos.len()/3;for(int k=0;k<3;k+=1){o.pos.push(s.pos[i+k]);o.nor.push(s.nor[i+k]);}o.col.push(s.col[i/3]);o.tex.push(s.tex[i/3]);}now.push(in_[g]);}
+    for(int i=0;i<s.tri.len();i+=3){int a=now[s.tri[i]];int b=now[s.tri[i+1]];int e=now[s.tri[i+2]];if(a!=b&&b!=e&&e!=a){o.tri.push(a);o.tri.push(b);o.tri.push(e);}}return o;}
+Figure seated_now(Figure man,Bones b){List<int> c=new List<int>();for(int i=0;i<man.corners;i+=1){int o=i*7;P3 q=b.tipped(p3(man.c[o],man.c[o+1],man.c[o+2]));c.push(q.x);c.push(q.y);c.push(q.z);for(int e=3;e<7;e+=1){c.push(man.c[o+e]);}}
+    List<int> tri=new List<int>();for(int i=0;i<man.triangles*3;i+=1){tri.push(man.tri[i]);}return new Figure{n:man.n,c:c,tri:tri,corners:man.corners,triangles:man.triangles,gaps:new List<int>(),moved:0};}
+// ---- the ranks ----
+export struct Ranks { Roll r;Troop t;List<int> who;List<int> round_;List<int> frames;List<int> flow;List<int> stray;List<int> struck;int inside;int looked;int deep;      // round_: where each is in its stride at every tick; stray: how far a horse without a rider has run on by itself; struck: every time a foot comes down: the tick, whose and which, how far along and across, his speed; deep: how far below the ground a hoof would have gone, mm
+    Horse horse_(int f){return self.t.l[self.who[f]].h;}
+    int phase(int t,int f){return self.round_[t*self.r.files+f]&65535;}
+    int x_of(int t,int f){return self.r.from_+self.r.gone(t)-self.r.along(t,f)-self.stray[t*self.r.files+f];}
+    int z_of(int t,int f){return self.r.across(t,f);}
+    int speed(int t,int f){return self.r.going(t,f);}
+    bool ridden(int t,int f){return self.r.state(t,f)<2||self.r.state(t,f)==4;}
+    Bones bones(int t,int f,int later){Horse h=self.horse_(f);int v=self.speed(t,f);Gait g=h.gaits(millimetres_a_second(v));Manner m=h.nature.now(v,t*1000/self.r.rate+f*7919);return h.carried(g,(self.phase(t,f)+g.milli*(later*65536/1000)/1000)&65535,m);}
+    // The scene at a tick, the first files of the picture only. near: files nearer than this many mm have their men looked at against the horse as it is at that moment.
+    Scene at_(int t,P3 eye,Roots root,int fine,int files,int near){Scene all=empty_scene();self.frames=new List<int>();self.flow=new List<int>();self.inside=0;self.looked=0;self.deep=0;
+        for(int i=0;i<m_min(files,self.r.files);i+=1){int f=self.r.files-1-i;if(self.r.state(t,f)==3){continue;}
+            Trooper one=self.t.l[self.who[f]];int x=self.x_of(t,f);int z=self.z_of(t,f);int far=m_len(p3(x-eye.x,0,z-eye.z));Bones b=self.bones(t,f,0);Bones after=self.bones(t,f,SHUTTER);
+            Portrait p=bodied_moving(one.h,b,after,m_clamp(far*fine/9000,11,46),m_clamp(1500000/m_max(far,1),45,420),root);
+            Kit kit=one.kit;P3 held=kit.reins;bool man=one.manned&&self.ridden(t,f);if(man){kit.reins=b.tipped(held);}else{kit.held=false;}
+            int first=p.s.pos.len();if(far<12000){self.dress_near(p,one,man,b,kit,root,far<near);}else{self.dress_far(p,one,man,b,kit,root,far);}self.carried_on(p,first,b,after);kit.reins=held;kit.held=one.manned;
+            self.join(all,p,x,z,(self.r.pace-self.speed(t,f))*SHUTTER/1000);}
+        bound(all);return all;}
+    // Whatever was put on a horse after its first so many corners goes with its trunk while the shutter is open. That is not quite so of the bridle.
+    void carried_on(Portrait p,int first,Bones b,Bones after){while(p.flow.len()<p.s.pos.len()){p.flow.push(0);}for(int i=first;i<p.s.pos.len();i+=3){P3 q=p3(p.s.pos[i],p.s.pos[i+1],p.s.pos[i+2]);P3 to=after.tipped(b.untipped(q));p.flow[i]=to.x-q.x;p.flow[i+1]=to.y-q.y;p.flow[i+2]=to.z-q.z;}}
+    // Near by: everything #1233 draws, and the man looked at against the horse as it is at this moment.
+    void dress_near(Portrait p,Trooper one,bool man,Bones b,Kit kit,Roots root,bool look_){self.seat_near(p,one,man,b,tacked(p,one.h,b,b,root,kit),kit,root,look_);}
+    void seat_near(Portrait p,Trooper one,bool man,Bones b,Back back,Kit kit,Roots root,bool look_){Bulk whole=bulk_of(fleshed(b.h,b,root),back,kit,root);if(!man){return;}Figure now=seated_now(one.men[0],b);if(look_){self.looked+=1;if(now.clear_of(whole)<0){self.inside+=1;}}now.into(p);}
+    // Further off: the saddle and the man made beforehand, and a bridle where one could be seen.
+    void dress_far(Portrait p,Trooper one,bool man,Bones b,Kit kit,Roots root,int far){int k=0;if(far>24000){k=1;}Scene s=one.saddles[k];int first=p.s.pos.len()/3;
+        for(int i=0;i<s.pos.len();i+=3){P3 q=b.tipped(p3(s.pos[i],s.pos[i+1],s.pos[i+2]));for(int e=0;e<3;e+=1){p.s.nor.push(s.nor[i+e]);}p.s.pos.push(q.x);p.s.pos.push(q.y);p.s.pos.push(q.z);p.s.col.push(s.col[i/3]);p.s.tex.push(s.tex[i/3]);}
+        for(int i=0;i<s.tri.len();i+=1){p.s.tri.push(s.tri[i]+first);}
+        if(far<40000){Flesh f=fleshed(one.h,b,root);bridle_(p.s,b,f,felt_back(one.h,b,f),kit);}
+        if(man){Figure now=seated_now(one.men[k+1],b);now.into(p);}}
+    // Nothing is drawn below the ground. The skin of a hoof whose toe is rolling over dips a few mm into it (#1230 holds the bones to the ground, not the skin): what would, is laid on it.
+    void join(Scene all,Portrait p,int x,int z,int slip){Scene s=p.s;int first=all.pos.len()/3;
+        self.frames.push(all.tri.len()/3);for(int k=0;k<6;k+=1){self.frames.push(p.frame[k]);}self.frames.push(16384);self.frames.push(0);for(int k=6;k<6+WORKED;k+=1){self.frames.push(p.frame[k]);}
+        for(int k=0;k<s.pos.len();k+=3){all.pos.push(s.pos[k]+x);int y=s.pos[k+1];if(y<0){self.deep=m_max(self.deep,-y);y=0;}all.pos.push(y);all.pos.push(s.pos[k+2]+z);for(int e=0;e<3;e+=1){all.nor.push(s.nor[k+e]);}self.flow.push(p.flow[k]+slip);self.flow.push(p.flow[k+1]);self.flow.push(p.flow[k+2]);all.col.push(s.col[k/3]);all.tex.push(s.tex[k/3]);}
+        for(int k=0;k<s.tri.len();k+=1){all.tri.push(s.tri[k]+first);}}
+    void strikes(int i,int f,Horse h,Gait g,int v){int was=self.phase(i-1,f);int step_=(self.phase(i,f)-was)&65535;
+        for(int j=0;j<4;j+=1){int to=(g.lands[j]-was)&65535;if(to==0||to>step_){continue;}P3 p=h.posed(g,g.lands[j]).foot(j);self.struck.push(i);self.struck.push(f*4+j);self.struck.push(self.r.along(i,f)+self.stray[i*self.r.files+f]-p.x);self.struck.push(self.z_of(i,f)+p.z);self.struck.push(v);}}
+    // Every foot that struck in the last three seconds raised dust there, as #1230 has it; and every bullet that struck the ground in the last second threw some up.
+    void raise(Dust d,int t,P3 eye){int life=3000;Roll r=self.r;
+        for(int n=0;n<self.struck.len();n+=5){int k=self.struck[n];if(k>t||(t-k)*1000/r.rate>life){continue;}int f=self.struck[n+1]/4;int j=self.struck[n+1]%4;int x=r.from_+r.gone(t)-self.struck[n+2];int z=self.struck[n+3];int v=self.struck[n+4];
+            int away=m_len(p3(x-eye.x,0,z-eye.z));int many=7;if(away>20000){many=4;}if(away>45000){many=2;}int age=(t-k)*1000/r.rate+140;int seed=dice(k,f*7+j);int slow=m_min(age,900)*v/1000*12/100;
+            int wide=190+age*62/100+seed/8;int up=50+age*20/100-age*age/42000;int thick=1150*(life-age+140)/life*m_min(age,220)/220*1000/(700+age*6/10)*7/many;
+            for(int q=0;q<many;q+=1){int e=dice(seed+q*37,k+j);int o=dice(seed+q*53,f+q);d.puff(p3(x-slow+(e-511)*(700+age*3/2)/1500,m_max(up*(200+o*13/10)/1000,30),z+(o-511)*(240+age)/2200),wide*(420+e*5/10)/1000,m_max(thick,0)*46/100,(seed+q*19)%61);}}
+        for(int i=0;i<r.spurts;i+=1){int ms=(t-r.spurt(i,0))*1000/r.rate;if(ms<=0||ms>1300){continue;}int x=r.from_+r.gone(t)-r.spurt(i,1);int z=r.n[r.row(0,r.files-1)+1]-r.spurt(i,2);
+            for(int q=0;q<12;q+=1){int e=dice(i*31+q,3)-511;int o=dice(i*17+q,5);int high=(1500+o*3)*ms/1000-49*(ms/10)*(ms/10)/100/2;d.puff(p3(x+e*ms/2600+(o-511)*ms/3400,m_max(high*(300+q*60)/1000,40),z+e*ms/3400),60+ms*32/100+q*6,m_max(900*(1300-ms)/1300*1000/(700+ms),0),(i+q)%61);}}}
+}
+export Ranks ranks(Roll r,Troop t){return numbered(new Ranks{r:r,t:t,who:new List<int>(),round_:new List<int>(),frames:new List<int>(),flow:new List<int>(),stray:new List<int>(),struck:new List<int>(),inside:0,looked:0,deep:0});}
+Ranks numbered(Ranks k){Roll r=k.r;
+    // The troop's twelve, over and over, each dozen in another order.
+    for(int f=0;f<r.files;f+=1){int i=r.files-1-f;k.who.push((i*5+i/TROOP*7+3)%TROOP);}
+    for(int f=0;f<r.files;f+=1){k.round_.push(dice(f,9)*64);k.stray.push(0);}
+    for(int i=1;i<r.ticks;i+=1){for(int f=0;f<r.files;f+=1){int v=r.going(i-1,f);k.round_.push(k.round_[(i-1)*r.files+f]+strides(k.horse_(f),v)*65536/1000/r.rate);
+        // A horse that has lost its rider runs on with the rest. The battle no longer follows it.
+        int s=k.stray[(i-1)*r.files+f];if(r.state(i,f)==2){s+=v/r.rate;}k.stray.push(s);if(v>2000&&r.state(i,f)!=3){k.strikes(i,f,k.horse_(f),gait_at(k.horse_(f),v),v);}}}
+    return k;}
+export int strides(Horse h,int v){return milli_of(h.gaits(millimetres_a_second(v)));}
+int milli_of(Gait g){return g.milli;}
+export Gait gait_at(Horse h,int v){return h.gaits(millimetres_a_second(v));}

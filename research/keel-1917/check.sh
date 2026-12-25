@@ -1,10 +1,14 @@
 #!/bin/sh
-# Builds and runs the checks with the native Capstan compiler. After `make native`, from anywhere; about four minutes.
+# Builds and runs the checks with the native Capstan compiler. After `make native`, from anywhere; about five minutes.
 set -eu
 cd "$(dirname "$0")/../.."; D=research/keel-1917; N=research/keel-physics; mkdir -p "$D/build"; . "$N/sources.sh"
 build/capstanc-native native --strict --release --root . --rt lib/native/rt.cap -o "$D/build/flight_checks" $TESTS "$D/lib/flight.cap" "$D/lib/outline.cap" "$D/lib/rules.cap" "$D/programs/flight_checks.cap"; chmod 700 "$D/build/flight_checks"
 build/capstanc-native native --strict --release --root . --rt lib/native/rt.cap -o "$D/build/battle_checks" $TESTS "$D/lib/flight.cap" "$D/lib/outline.cap" "$D/lib/rules.cap" "$D/lib/battle.cap" "$D/programs/battle_checks.cap"; chmod 700 "$D/build/battle_checks"
-bad=0; "$D/build/flight_checks" || bad=1; "$D/build/battle_checks" || bad=1
+( T=research/keel-tack; . "$T/sources.sh"; for p in fitting ground ride_checks; do build/capstanc-native native --strict --release --root . --rt lib/native/rt.cap -o "$D/build/$p" $TACK "$D/lib/ride.cap" "$D/programs/$p.cap"; chmod 700 "$D/build/$p"; done )
+( N=research/keel-cloth; . "$N/sources.sh"; build/capstanc-native native --strict --release --root . --rt lib/native/rt.cap -o "$D/build/sitters" $DRAWING "$D/programs/sitters.cap"; chmod 700 "$D/build/sitters" )
+build/capstanc-native native --strict --release --root . --rt lib/native/rt.cap -o "$D/build/muster" $TESTS "$D/lib/flight.cap" "$D/lib/outline.cap" "$D/lib/rules.cap" "$D/lib/battle.cap" "$D/programs/muster.cap"; chmod 700 "$D/build/muster"
+bad=0; mkdir -p "$D/build/check"; ( cd "$D/build/check"; ../muster 900 90 120 34; ../ride_checks ) || bad=1
+"$D/build/flight_checks" || bad=1; "$D/build/battle_checks" || bad=1
 bytes() { CAPSTAN_GC_STATS=1 "$D/build/$1" "$2" 2>&1 | sed -n 's/.*total_allocated=\([0-9]*\).*/\1/p'; }
 short=$(bytes flight_checks short); long=$(bytes flight_checks long)
 if [ -n "$short" ] && [ "$short" = "$long" ]; then echo "PASS: 20 shots and 400: the same $short bytes allocated"; else echo "FAIL: 20 shots allocate '$short' bytes and 400 '$long'"; bad=1; fi
