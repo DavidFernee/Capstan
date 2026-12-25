@@ -13,9 +13,10 @@ import "trooper.cap";
 import "condition.cap";
 export const int HERD = 320; const int H_STILL = 0; const int H_GRAZE = 1; const int H_LOW = 2; const int H_BITE = 4; const int H_DRINK = 5; const int H_DUNG = 7; const int H_STAMP = 9; const int H_ROUND = 11; const int H_WEARY = 13; const int H_AFRAID = 14;
 const int LOOSE = 345;      // the same, with no saddle
-export const int OWN_ = 335; const int HEAP_ = 340; const int HALF_DOWN = 306;
+export const int OWN_ = 335; const int HEAP_ = 340; const int HALF_DOWN = 306; const int FLIES_ = 360;
 export string herd_name(int i) {
     if (i >= HALF_DOWN && i < HALF_DOWN + 12) { return $"of the twelve {i - HALF_DOWN} 2"; } if (i >= HEAP_ && i < HEAP_ + 3) { return $"dung {i - HEAP_}"; }
+    if (i >= FLIES_ && i < FLIES_ + 12) { return $"flies {i - FLIES_}"; }
     List<string> n = new List<string>(); n.push("still"); n.push("graze"); n.push("low 1"); n.push("low 2"); n.push("bite"); n.push("drink 0"); n.push("drink 1"); n.push("dung 0"); n.push("dung 1"); n.push("stamp 0"); n.push("stamp 1"); n.push("round 0"); n.push("round 1"); n.push("weary"); n.push("afraid");
     if (i >= HERD && i < HERD + 15) { return "herd " + n[i - HERD]; } if (i >= LOOSE && i < LOOSE + 15) { return "loose " + n[i - LOOSE]; } if (i >= OWN_ && i < OWN_ + 5) { return "own " + n[numbers("0 1 2 3 6")[i - OWN_]]; } return "";
 }
@@ -54,6 +55,12 @@ export void horse_lives(Ride r, int who, int x, int z, int angle, int coat, int 
     if (dungs && into <= 2300 || !dungs) { if (dice_(who + 77, k - 1) < 3 || dice_(who + 77, k - 2) < 3 || dice_(who + 77, k - 3) < 3) { r.show(HEAP_ + 2, x, 0, z, angle, 0, 0, 0); } }
     int model = HERD + pose; int hide = coat; if (coat >= 16 && coat < 32) { model = LOOSE + pose; hide = coat - 16; } if (own_model >= 0) { model = TWELVE + own_model * 2; if (down > 250) { model = HALF_DOWN + own_model; } if (down > 750) { model = TWELVE + own_model * 2 + 1; } low = (down - (int_min(2, (down + 250) / 500)) * 500) * NECK_GOES / 1000; if (frightened) { low = -2400 + sine(r.ms * 160) / 60; } }
     r.show(model, x, 0, z, angle, round_, 0, with_(hide, 0, low, tail));
+    if (flies > 300 && far < 9000) { flies_about(r, who, x, z, angle, down); }
+}
+// At his eyes, his withers and his flank, backwards and forwards through what was baked, so that they never jump.
+void flies_about(Ride r, int who, int x, int z, int angle, int down) {
+    for (int i = 0; i < 3; i += 1) { int along = numbers("1180 520 -450")[i]; int high = numbers("1640 1560 1230")[i]; if (i == 0) { high -= down * 1350 / 1000; along -= down * 100 / 1000; } int k = (r.ms / 50 + who * 5 + i * 7) % 22; if (k > 11) { k = 22 - k; } int side = 170; if (i == 1) { side = -190; }
+        r.show(FLIES_ + k, x - (along * cosine(angle) - side * sine(angle)) / 16384, high, z + (along * sine(angle) + side * cosine(angle)) / 16384, angle + i * 21000 + who * 7000, 0, 0, 0); }
 }
 
 // ---- my own ----
