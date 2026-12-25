@@ -17,7 +17,8 @@ export const int UNIT=65536;                     // units to the millimetre
 const int RUB=4;                                 // how much stiffer cloth is while its threads lie still on one another
 // Solved once a step, each square sees its neighbours before they have done their part, and gives by as much more as if it were softer by SHARED: measured on a
 // panel that sags by shear alone, and the same for every fabric, spacing and step. So it is taken off beforehand, as long as LEAST is left.
-const int SHARED=2950;const int LEAST=250;
+const int SHARED=2950;const int OWN_WEIGHT=9000;                       // the least push cloth is held to bear, units: the weight of about a dozen rows of itself. Less than that is lost in the working of the solver
+const int LEAST=250;const int GRIP_ROOM=1500;
 const int FINEST=3;                              // steps to the millisecond, for a light cloth that is stiff to go out of square
 const int STEPS=10;                              // milliseconds, and solver steps, in a hundredth of a second
 export opaque struct Cloth {
@@ -28,8 +29,10 @@ export opaque struct Cloth {
     List<int> along;List<int> across;List<int> skew1;List<int> skew2;   // lengths at rest: to the next row, the next column, and both corners
     List<int> bend_down;List<int> bend_round;    // how freely each point bends: (L/c)^3 L / g dt^2
     List<int> crease;List<int> crease_at;        // the bend each point has settled into, down and across, units of second difference; and the same turned to where the cloth faces now, three numbers each
+    List<int> pressed;                           // the bend each point was pressed to, down and across, for tailored things; empty for what is cut flat
+    bool smoothed;                               // while it is being put on, somebody smooths it down: nothing sticks
     int hem;                                     // how many times stiffer the last three rows are, where a hem is turned up and faced
-    int yields;                                  // how readily a square buckles inside itself when it is pushed together, 1024ths
+    int yields;                                  // the push at which a square buckles inside itself, units of movement in a step
     int grips;                                   // RUB for going out of square, 1024ths: less where the steps are too long for so stiff a thing
     int finer;                                   // steps to the millisecond, 1 as a rule
     bool outlined;                               // cut to an outline, so that some of its points are not there
@@ -73,6 +76,12 @@ export opaque struct Cloth {
     void undo(int which,bool undone){int o=which*3+2;int l=m_abs(self.tied[o]);if(undone){l=-l;}self.tied[o]=l;}
     // Shorter steps, for a stiff cloth divided finely: solved once each time, a bend is right only while it gives readily beside the weight it carries in a step.
     void in_finer_steps(int each){self.finer=m_clamp(each,1,8);}
+    // After cut(): cut and pressed to the shape it lies in now, as a tunic is made on a stand, and not flat like a curtain.
+    void pressed_so(){
+        int c=self.cols;int r=self.rows;List<int> x=self.x;self.pressed=new List<int>(c*r*2,0);
+        for(int i=0;i<r;i+=1){for(int j=0;j<c;j+=1){int m=i*c+j;P3 n=self.out_of(i,j);for(int way=0;way<2;way+=1){int a=m-c;int b=m+c;if(way==1){a=m-1;b=m+1;if(self.round){a=i*c+(j+c-1)%c;b=i*c+(j+1)%c;}else if(j==0||j==c-1){continue;}}else if(i==0||i==r-1){continue;}int o=m*3;
+            self.pressed[m*2+way]=((x[a*3]-2*x[o]+x[b*3])/16*n.x+(x[a*3+1]-2*x[o+1]+x[b*3+1])/16*n.y+(x[a*3+2]-2*x[o+2]+x[b*3+2])/16*n.z)/1024;}}}
+    }
     // Before cut(): a hem that is turned up, or faced with canvas as a tunic's is.
     void hemmed(int times){self.hem=m_clamp(times,1,40);}
     // The last few columns lie over the first: the front of a coat.
@@ -91,6 +100,7 @@ export opaque struct Cloth {
     void lets_things_past(){self.past_things=true;}
     // While it is first being hung: as if in thick air, so that it comes to the same rest sooner. 0 is ordinary.
     void in_thick_air(int k){self.thick_air=k;}
+    void smoothing(bool down){self.smoothed=down;}
     void never_above(int mm){self.lid=mm;}
     // One hundredth of a second after another.
     void live(Weather w,Shape s,int hundredths){for(int k=0;k<hundredths;k+=1){self.breathe(w,s);if(self.time%100==0){self.water_(w,s,100);}}}
@@ -130,7 +140,7 @@ export opaque struct Cloth {
     // wa wb: how lightly each end moves. A point at the edge of the cloth has half the cloth of one inside it, so it moves twice as readily.
     void pull(int a,int b,int rest,int soft_,int wa,int wb){
         int fa=self.free_[a]*wa;int fb=self.free_[b]*wb;int w=fa+fb;if(w==0||rest<=0){return;}List<int> x=self.x;int p=a*3;int q=b*3;int dx=x[q]-x[p];int dy=x[q+1]-x[p+1];int dz=x[q+2]-x[p+2];int dd=dx*dx+dy*dy+dz*dz;if(dd<=0){return;}
-        int l=(dd/rest+rest)/2;l=(dd/l+l)/2;int over=l-rest;if(over<0){over=over*1024/self.yields;}   // threads buckle where they cannot be pushed
+        int l=(dd/rest+rest)/2;l=(dd/l+l)/2;int over=l-rest;if(over<0){over=m_max(over,-self.yields*w);}   // pushed together it buckles, and then pushes back no harder
         int k=(over<<20)/m_max(l,1)*1024/(w*1024+soft_);dx=(dx*k)>>20;dy=(dy*k)>>20;dz=(dz*k)>>20;
         if(fa>0){x[p]+=dx*fa;x[p+1]=x[p+1]+dy*fa;x[p+2]=x[p+2]+dz*fa;}if(fb>0){x[q]-=dx*fb;x[q+1]=x[q+1]-dy*fb;x[q+2]=x[q+2]-dz*fb;}
     }
@@ -157,15 +167,15 @@ export opaque struct Cloth {
     // so a cloth does not begin to bend or to go out of square at a touch, and keeps some of every bend it is put in. Beside the elastic spring of each
     // is another, RUB times as stiff, that slips at the friction of this fabric. What it has slipped to is found a hundred times a second.
     void settle(){
-        // Euler: a strip as long as a square is folds up under a push of pi^2 B/L^2, and B is weight x bending length cubed. So stiff cloth, or a small square, can be pushed; limp cloth in a large one cannot.
-        Fabric f=self.of;int limp=(f.stiff+f.stiff_across)/2;self.yields=m_clamp(105472*self.mesh*self.mesh/m_max(limp*limp*limp,1),256,1<<16)*self.finer*self.finer;if(self.yields<1024){self.yields=1024;}
-        if(f.drags>0){self.grips=m_clamp(self.soft(f.skew)*1024/(SHARED+LEAST)-1024,0,RUB*1024);}if(self.grips<200){self.grips=0;}if(f.keeps<=0&&f.drags<=0){return;}int c=self.cols;int r=self.rows;List<int> x=self.x;
+        // Euler: a strip as long as a square is, pushed end on, bears pi^2 B/L^2 and then folds, and bears no more however far it goes. B is weight x bending length cubed.
+        Fabric f=self.of;int limp=(f.stiff+f.stiff_across)/2;self.yields=m_clamp(limp*limp*limp*6344/1000/m_max(self.mesh*m_isqrt(self.mesh),1),OWN_WEIGHT,UNIT)/(self.finer*self.finer);
+        if(f.drags>0){self.grips=m_clamp(self.soft(f.skew)*1024/(SHARED+GRIP_ROOM)-1024,0,RUB*1024);}if(self.grips<200){self.grips=0;}if(self.smoothed){self.grips=0;}bool shaped=self.pressed.len()>0;if(f.keeps<=0&&f.drags<=0&&!shaped){return;}int c=self.cols;int r=self.rows;List<int> x=self.x;
         for(int i=0;i<r;i+=1){for(int j=0;j<c;j+=1){int m=i*c+j;
-            if(f.keeps>0){P3 n=p3(0,0,0);bool known=false;for(int way=0;way<2;way+=1){int a=m-c;int b=m+c;int l=self.along[m];if(way==1){a=m-1;b=m+1;l=self.across[m];if(self.round){a=i*c+(j+c-1)%c;b=i*c+(j+1)%c;}else if(j==0||j==c-1){continue;}}else if(i==0||i==r-1){continue;}
+            if(f.keeps>0||shaped){P3 n=p3(0,0,0);bool known=false;for(int way=0;way<2;way+=1){int a=m-c;int b=m+c;int l=self.along[m];if(way==1){a=m-1;b=m+1;l=self.across[m];if(self.round){a=i*c+(j+c-1)%c;b=i*c+(j+1)%c;}else if(j==0||j==c-1){continue;}}else if(i==0||i==r-1){continue;}
                 if(l<=0){continue;}if(!known){n=self.out_of(i,j);known=true;}int o=m*3;int bend=((x[a*3]-2*x[o]+x[b*3])/16*n.x+(x[a*3+1]-2*x[o+1]+x[b*3+1])/16*n.y+(x[a*3+2]-2*x[o+2]+x[b*3+2])/16*n.z)/1024;
-                int mm=l/UNIT*10+l%UNIT*10/UNIT;int most=mm*mm*f.keeps/RUB*UNIT/1000000;int k=m*2+way;int s=m_clamp(self.crease[k],bend-most,bend+most);self.crease[k]=s;s=s*RUB/(RUB+1);
+                int mm=l/UNIT*10+l%UNIT*10/UNIT;int most=mm*mm*f.keeps/RUB*UNIT/1000000;int k=m*2+way;int rest=0;if(shaped){rest=self.pressed[k];}int s=0;if(self.smoothed){self.crease[k]=0;}else if(f.keeps>0){s=m_clamp(self.crease[k],bend-rest-most,bend-rest+most);self.crease[k]=s;}s=rest+s*RUB/(RUB+1);
                 int q=m*6+way*3;self.crease_at[q]=s*n.x/16384;self.crease_at[q+1]=s*n.y/16384;self.crease_at[q+2]=s*n.z/16384;}}
-            if(self.grips>0&&self.skew1[m]>0){int k=j+1;if(k==c){k=0;}int most=(self.along[m]+self.across[m])/2*f.drags/1000*1024/self.grips;int d=self.skewed(m,i*c+k,m+c,i*c+c+k);self.slew[m]=m_clamp(self.slew[m],d-most,d+most);}}}
+            if(self.smoothed){self.slew[m]=0;}else if(self.grips>0&&self.skew1[m]>0){int k=j+1;if(k==c){k=0;}int most=(self.along[m]+self.across[m])/2*f.drags/1000*1024/self.grips;int d=self.skewed(m,i*c+k,m+c,i*c+c+k);self.slew[m]=m_clamp(self.slew[m],d-most,d+most);}}}
     }
     // What the air does to each square, for five milliseconds. The part of the wind that meets the cloth square on pushes it; the
     // rest drags along it. Each push is worked out as if the cloth had already begun to give way, so that a light cloth in a gale
@@ -323,7 +333,7 @@ export opaque struct Cloth {
             if(i+1<r){self.along[m]=self.apart(m,m+c);}if(side){self.across[m]=self.apart(m,i*c+k);}if(side&&i+1<r){self.skew1[m]=self.apart(m,i*c+c+k);self.skew2[m]=self.apart(i*c+k,m+c);}}}
         // Nothing is cut shorter than a third of its neighbours: a thread of a millimetre among threads of fifteen would pull like a wire.
         for(int d=0;d<2;d+=1){List<int> t=self.along;if(d==1){t=self.across;}int sum=0;int n=0;for(int m=0;m<c*r;m+=1){if(t[m]>0){sum+=t[m]/16;n+=1;}}int least=sum/m_max(n,1)*16/3;for(int m=0;m<c*r;m+=1){if(t[m]>0){t[m]=m_max(t[m],least);}}}
-        int all=0;for(int m=0;m<c*(r-1);m+=1){int l=self.along[m]/UNIT;all+=l*l;}self.mesh=m_max(all/(c*(r-1)),1);while(self.finer<FINEST&&self.soft(self.of.skew)<(SHARED+LEAST)*2){self.finer+=1;}
+        int all=0;for(int m=0;m<c*(r-1);m+=1){int l=self.along[m]/UNIT;all+=l*l;}self.mesh=m_max(all/(c*(r-1)),1);while(self.finer<FINEST&&(self.finer<2||self.soft(self.of.skew)<(SHARED+LEAST)*2)){self.finer+=1;}
         for(int i=0;i<r;i+=1){for(int j=0;j<c;j+=1){int m=i*c+j;int l=self.along[m_min(i,r-2)*c+j]*10/UNIT;int k=j;if(!self.round){k=m_min(j,c-2);}int t=self.across[i*c+k]*10/UNIT;
             self.bend_down[m]=bends(l,self.of.stiff);self.bend_round[m]=bends(t,self.of.stiff_across);if(i>=r-3){self.bend_down[m]=self.bend_down[m]/self.hem;self.bend_round[m]=self.bend_round[m]/self.hem;}int up=self.along[m_max(i-1,0)*c+j]*10/UNIT;if(i==0){up=0;}if(i==r-1){l=0;}self.area[m]=m_max((l+up)/2*t/100,1);}}
     }
@@ -347,4 +357,4 @@ export Cloth sheet(Fabric f,int cols,int rows,int step_){
 }
 export Cloth blank(Fabric f,int c,int r,bool round){int n=c*r;
     return new Cloth{of:f,cols:c,rows:r,round:round,x:new List<int>(n*3,0),was:new List<int>(n*3,0),push:new List<int>(n*3,0),free_:new List<int>(n,1),from_:new List<int>(n*3,0),to_:new List<int>(n*3,0),along:new List<int>(n,0),across:new List<int>(n,0),skew1:new List<int>(n,0),skew2:new List<int>(n,0),
-        crease:new List<int>(n*2,0),crease_at:new List<int>(n*6,0),slew:new List<int>(n,0),outlined:false,finer:1,yields:3072,hem:1,grips:0,bend_down:new List<int>(n,0),bend_round:new List<int>(n,0),area:new List<int>(n,1),water:new List<int>(n,0),wet:new List<int>(n,0),past_things:false,above_legs:0,own_from:0,own_to:1<<40,past_arms:false,tied:new List<int>(),near:new List<int>(n*3,-1),ice:0,time:0,off:3*UNIT,lid:0,mesh:400,thick_air:0,on_the_arm:false,beside:new List<int>(),bucket:new List<int>(folds_grid(n),-1),chain:new List<int>(n,-1),laid:new List<int>(n*3,0),fold_gap:128,lapped:0,loose_folds:false,salt:new List<int>(n,0),soil:new List<int>(n,0),grease:new List<int>(n,0),crust:new List<int>(n,0),under_:0,caught:0,dripped:0,dried:0,shed:0};}
+        crease:new List<int>(n*2,0),crease_at:new List<int>(n*6,0),slew:new List<int>(n,0),outlined:false,finer:1,yields:3072,pressed:new List<int>(),hem:1,smoothed:false,grips:0,bend_down:new List<int>(n,0),bend_round:new List<int>(n,0),area:new List<int>(n,1),water:new List<int>(n,0),wet:new List<int>(n,0),past_things:false,above_legs:0,own_from:0,own_to:1<<40,past_arms:false,tied:new List<int>(),near:new List<int>(n*3,-1),ice:0,time:0,off:3*UNIT,lid:0,mesh:400,thick_air:0,on_the_arm:false,beside:new List<int>(),bucket:new List<int>(folds_grid(n),-1),chain:new List<int>(n,-1),laid:new List<int>(n*3,0),fold_gap:128,lapped:0,loose_folds:false,salt:new List<int>(n,0),soil:new List<int>(n,0),grease:new List<int>(n,0),crust:new List<int>(n,0),under_:0,caught:0,dripped:0,dried:0,shed:0};}

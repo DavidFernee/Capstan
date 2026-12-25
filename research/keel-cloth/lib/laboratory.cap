@@ -38,5 +38,18 @@ export int crease_left(Fabric f){
 // A panel held by both its sides sags in the middle only by going out of square: weight x width^2 / 8 G. Thousandths of a millimetre, as measured and as it should be.
 export P3 sag_of(Fabric f){
     Cloth c=blank(f,41,21,false);for(int i=0;i<21;i+=1){for(int j=0;j<41;j+=1){c.put(i*41+j,j*20*UNIT,-i*20*UNIT,0);}}c.cut();for(int i=0;i<21;i+=1){c.hold(i*41);c.hold(i*41+40);}c.in_thick_air(200);c.live(fine().windy(0,0).gusting(0),nobody(),200);
-    return p3(-(c.sixteenth(10*41+20).y+3200)*1000/16,f.grams*981*64/m_max(f.skew,1)/80,0);
+    int sum=0;for(int i=0;i<21;i+=1){sum-=(c.sixteenth(i*41+20).y+i*20*16);}
+    return p3(sum*1000/16/21,f.grams*981*64/m_max(f.skew,1)/80,0);
+}
+// A square of it let fall over a round stand 26 cm across, the way a shop shows a cloth. For pictures: stage_with() in lib/draw.
+export Piece over_a_stand(Fabric f){
+    int n=44;int step_=18;Cloth c=blank(f,n,n,false);for(int i=0;i<n;i+=1){for(int j=0;j<n;j+=1){c.put(i*n+j,(i*2-n+1)*step_/2*UNIT,1010*UNIT+(i*7919+j*104729)%97*UNIT/100,(j*2-n+1)*step_/2*UNIT);}}
+    c.hemmed(3);c.cut();c.lies_off(1);Shape s=nobody();s.rod(p3(0,100,0),p3(0,870,0),ROUND_STAND,ROUND_STAND);c.in_thick_air(900);c.live(fine().windy(0,0).gusting(0),s,170);c.in_thick_air(0);c.live(fine().windy(0,0).gusting(0),s,30);
+    return new Piece{cloth:c,of:f,at_:new List<Place>(),name:"swatch",order:1,from:0,to:0,give:0,marks:new List<Mark>(),lap:0,doors:new List<int>(),shut:new List<P3>()};
+}
+const int ROUND_STAND=130;
+// The bottom of a hanging, as it is held up to the light in a shop: a gentle wave, and a hem. Nothing moves it, so every cloth is seen from the same place.
+export Piece held_up(Fabric f){
+    int n=16;Cloth c=blank(f,n,n,false);for(int i=0;i<n;i+=1){for(int j=0;j<n;j+=1){c.put(i*n+j,(12*m_sin(j*380)/16384+i*i/12)*UNIT,(1000-i*10)*UNIT,(j*10-75)*UNIT);}}c.cut();
+    return new Piece{cloth:c,of:f,at_:new List<Place>(),name:"swatch",order:1,from:0,to:0,give:0,marks:new List<Mark>(),lap:0,doors:new List<int>(),shut:new List<P3>()};
 }

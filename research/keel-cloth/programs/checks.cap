@@ -38,7 +38,7 @@ void water(Tester t){
 }
 // The same strip pushed out over an edge: wet it droops further, frozen it stands out.
 int droop(Fabric f,int state){Cloth c=blank(f,6,4,false);for(int i=0;i<4;i+=1){for(int j=0;j<6;j+=1){c.put(i*6+j,j*12*UNIT,0,-i*12*UNIT);}}c.cut();for(int i=0;i<4;i+=1){c.hold(i*6);c.hold(i*6+1);}Weather w=still_air();if(state>0){c.drench(1000);}if(state==2){w=w.degrees(-10);c.weather(w,300);}c.live(w,nobody(),400);return -c.place(11).y;}
-void by_weather(Tester t){int d=droop(canvas_duck(),0);int w=droop(canvas_duck(),1);int i=droop(canvas_duck(),2);t.that(w>d+3&&i<d-3,$"a strip of cotton duck droops {d} mm dry, {w} mm wet and {i} mm frozen");}
+void by_weather(Tester t){int d=droop(denim(),0);int w=droop(denim(),1);int i=droop(denim(),2);t.that(w>d+3&&i<d-3,$"a strip of denim droops {d} mm dry, {w} mm wet and {i} mm frozen");}
 // On a rod it lies on the rod, and stays there.
 void on_a_rod(Tester t){Shape s=nobody();s.rod(p3(-200,500,190),p3(700,500,190),60,60);Cloth c=sheet(wool_serge(),20,20,20);for(int i=0;i<400;i+=1){P3 p=c.place(i);c.put(i,p.x*UNIT,580*UNIT,p.z*UNIT);}c.live(still_air(),s,300);
     int least=100000;int on=0;for(int i=0;i<400;i+=1){P3 p=c.place(i);int r=m_len(p3(0,p.y-500,p.z-190));least=m_min(least,r);if(p.y>540){on+=1;}}t.that(least>=62&&on>60,$"serge lies on a rod 60 mm in radius and no nearer than {least} mm to its middle");}
@@ -117,7 +117,8 @@ void complexions(Tester t){
 int folds_through(int which,bool loose){Order o=campaign_1917()[which];Outfit x=in_uniform(stand_in(o,42),o);int n=0;for(int i=0;i<x.worn().len();i+=1){if(loose){x.worn()[i].cloth.folds_may_pass();}}walk_for(x,gale(),130);for(int i=0;i<x.worn().len();i+=1){string m=x.worn()[i].name;if(m=="body"){n+=x.worn()[i].cloth.passes_through();}}return n;}
 void heads_and_folds(Tester t){
     // A strip let fall on its end lies in a heap, one fold on another, and not all in one plane.
-    for(int k=0;k<2;k+=1){Cloth c=blank(cotton_poplin(),16,50,false);for(int i=0;i<50;i+=1){for(int j=0;j<16;j+=1){c.put(i*16+j,j*15*UNIT,(780-i*15)*UNIT,(i%2)*UNIT);}}c.cut();if(k==0){c.folds_may_pass();}Shape s=nobody();s.floor_=0;c.live(still_air(),s,200);int y=0;for(int i=0;i<800;i+=1){y+=c.place(i).y;}
+    // Without friction inside, or a crease would hold some of it up whether folds may pass or not.
+    for(int k=0;k<2;k+=1){Cloth c=blank(rubbing(cotton_poplin(),0,0),16,50,false);for(int i=0;i<50;i+=1){for(int j=0;j<16;j+=1){c.put(i*16+j,j*15*UNIT,(780-i*15)*UNIT,(i%2)*UNIT);}}c.cut();if(k==0){c.folds_may_pass();}Shape s=nobody();s.floor_=0;c.live(still_air(),s,200);int y=0;for(int i=0;i<800;i+=1){y+=c.place(i).y;}
         if(k==0){t.that(y/800<3,$"folds that may pass through one another lie flat, {y/800} mm");}else{t.that(y/800>=8,$"folds that may not lie in a heap, {y/800} mm high in the mean, {c.passes_through()} threads through others");}}
     int robe=-1;int cloak=-1;List<Order> l=campaign_1917();for(int i=0;i<l.len();i+=1){if(l[i].code=="CTC"){robe=i;}if(l[i].code=="Arab irregular"){cloak=i;}}
     int a=folds_through(robe,false)+folds_through(cloak,false);int b=folds_through(robe,true)+folds_through(cloak,true);t.that(a*3<b,$"two robes in a gale: {a} threads through other folds, against {b} when they may pass");

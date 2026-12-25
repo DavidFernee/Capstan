@@ -124,7 +124,7 @@ export opaque struct Outfit {
     // Cut to this person and not to the usual one: laid on them as they stand with their arms a little out, and the lengths taken there.
     void fit(int first){
         List<int> j=new List<int>(54,0);self.upright(j);self.who.stand(j);
-        for(int i=first;i<self.pieces.len();i+=1){self.lay(self.pieces[i]);if(self.pieces[i].name=="headcloth"){continue;}self.pieces[i].cloth.cut();if(self.pieces[i].name=="sleeve"&&self.pieces[i].to>1400){self.pieces[i].cloth.let_out(self.pieces[i].give);}}for(int i=0;i<self.gathers.len();i+=2){if(self.gathers[i]>=first){self.pieces[self.gathers[i]].cloth.gather(self.gathers[i+1],22);}}
+        for(int i=first;i<self.pieces.len();i+=1){self.lay(self.pieces[i]);if(self.pieces[i].name=="headcloth"){continue;}self.pieces[i].cloth.cut();if(self.pieces[i].name=="tunic"||self.pieces[i].name=="coat"||self.pieces[i].name=="body"){self.pieces[i].cloth.pressed_so();}if(self.pieces[i].name=="sleeve"&&self.pieces[i].to>1400){self.pieces[i].cloth.let_out(self.pieces[i].give);}}for(int i=0;i<self.gathers.len();i+=2){if(self.gathers[i]>=first){self.pieces[self.gathers[i]].cloth.gather(self.gathers[i+1],22);}}
     }
     void upright(List<int> j){Build b=self.who.person().build;posture(p3(4,930,0),p3(-16,1384,0),0,p3(-70,890,330),p3(-70,890,-330),p3(-10,90,105),p3(-10,90,-105)).fit(b,false).solve(j,0,b);}
     void lay(Piece p){for(int k=0;k<p.at_.len();k+=1){Place q=p.at_[k];if(p.name=="sleeve"){self.who.carry_sleeve(q.p,q.bones,q.weight,self.tmp,0);}else{self.who.carry(q.p,q.bones,q.weight,self.tmp,0);}p.cloth.put(k,self.tmp[0],self.tmp[1],self.tmp[2]);}}
@@ -139,7 +139,7 @@ export opaque struct Outfit {
         for(int t=1;t<=200;t+=1){self.live(w,j);if(t>=least&&t%10==0){int now_=self.pace();if(now_*20>last*19){break;}last=now_;}}
         self.hung_in(0);for(int t=0;t<10;t+=1){self.live(w,j);}
     }
-    void hung_in(int air_){for(int i=0;i<self.pieces.len();i+=1){self.pieces[i].cloth.in_thick_air(air_);}
+    void hung_in(int air_){for(int i=0;i<self.pieces.len();i+=1){self.pieces[i].cloth.in_thick_air(air_);self.pieces[i].cloth.smoothing(air_>0);}
     }
     // How fast its points are going, mm/s, garment by garment. Cloth on a body never quite stops: what tells is that it no longer slows.
     int pace(){int n=0;for(int i=0;i<self.pieces.len();i+=1){n+=self.pieces[i].cloth.pace();}return n;}
