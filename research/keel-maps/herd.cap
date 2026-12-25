@@ -71,7 +71,7 @@ export void own_life(Ride r, int keys) {
     if (r.horse == NO_HORSE || r.state != 0 || (r.mounted == 0 && r.mode != 4)) { return; }
     if (r.fit[WASTE] == 0) { r.fit[WASTE] = 1400 + dice_(r.seed & 1023, 5) * 4 / 10; } if (r.ms % 5000 == 0) { r.fit[WASTE] = r.fit[WASTE] + 1; }
     bool still = r.mounted == 0 || r.speed < 200; if (still) { r.fit[STOOD] = r.fit[STOOD] + STEP_MS; } else { r.fit[STOOD] = 0; }
-    int want = 0; int p = at_plenty(r); if (still && r.fit[25] < 450 && r.fit[SQUAT] == 0) { if ((p & 1) == 1 && r.fit[28] == 0 && r.fit[20] > 0) { want = 640; } else if ((p & 2) == 2 && r.fit[H_FEED] < 990) { want = 1000; } }
+    int want = 0; int p = at_plenty(r); if (still && r.fit[25] < 450 && r.fit[SQUAT] == 0) { if ((p & 1) == 1 && r.fit[28] == 0 && r.fit[20] > 0) { want = 640; } else if ((p & 2) == 2 && (r.fit[H_FEED] < 990 || on_grass(r))) { want = 1000; } }
     if (r.fit[BOW] < want) { r.fit[BOW] = int_min(want, r.fit[BOW] + 5); } if (r.fit[BOW] > want) { int up = 4; if (!still) { up = 14; } r.fit[BOW] = int_max(want, r.fit[BOW] - up); }
     // He has to stand to it, and cannot be hurried. A frightened horse empties itself sooner.
     if (r.fit[SQUAT] > 0) { r.fit[SQUAT] = r.fit[SQUAT] - STEP_MS; if (r.mounted == 1) { r.speed = 0; } if (r.fit[SQUAT] <= 0) { r.fit[SQUAT] = 0; r.fit[WASTE] = 60; } return; }

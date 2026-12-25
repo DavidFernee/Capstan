@@ -3,6 +3,6 @@
 - Research: `research/keel-maps`, a game about the Australian Light Horse in 1917: a war game on a
   campaign atlas drawn with Shroud over Keel geometry, and, in the first person, the charge at
   Beersheba, that evening in the town, the remount depot at Moascar, Romani in August 1916,
-  Magdhaba in December 1916, and Good Friday 1915 in Cairo,
+  Magdhaba in December 1916, Rafa in January 1917, and Good Friday 1915 in Cairo,
   where a piano falls three floors and comes apart by Keel's physics.
   The ground at Beersheba is NASA's SRTM heights. Horse and rider tire, thirst and lose heart, and can be looked after. Rules and pictures are Capstan; the browser needs a small C and JavaScript bridge.
