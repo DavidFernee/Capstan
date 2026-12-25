@@ -426,6 +426,10 @@ This is a model of each kind. It is not yet a twin in the full sense, which foll
 
 ![Parliament House](images/parliament-house.jpg)
 
+![Melbourne Town Hall](images/melbourne-town-hall.jpg)
+
+![The General Post Office](images/general-post-office.jpg)
+
 **Something is invented in every one of these pictures.** [INVENTED.md](INVENTED.md) says what, building by building, and why.
 
 **The Victorian Heritage Register** has 2,431 entries. Sixty are touched, thirty-nine of them as outlines; [victoria/REGISTER.md](victoria/REGISTER.md) counts them. Nineteen were described one by one: St Patrick's Cathedral, St Paul's Cathedral, Parliament House (its outside only), Flinders Street Station, Melbourne Town Hall and the General Post Office (outlines, seen from outside), the domed reading room of the State Library, the Shrine of Remembrance, the Royal Exhibition Building, the shot tower at Clifton Hill, the lighthouse at Cape Otway, La Trobe's Cottage, the Scots' Church, the banking chamber of the Commercial Bank of Australia, Maryborough railway station, the Stick Shed at Murtoa, Anderson's Mill at Smeaton, Royal Terrace, and the court house from the Beechworth Justice Precinct. Royal Terrace is an outline: no size of it was found published. Nor was any of the court house, whose shape follows a photograph. Somebody can climb the 340 steps of the one tower and walk round the gallery of the other. [victoria/REGISTER.md](victoria/REGISTER.md) says what is done, how, and what it would take to do the rest.
@@ -578,6 +582,10 @@ Light that reaches a surface by way of a chance flash off glass or steel is now 
 ## Getting in
 
 Somebody opens the door and gets in, in `programs/boarding_film.cap`. `ffmpeg`, outside the product, joins the frames.
+
+![Into the Black Hawk by a step up, and by sitting on the edge first](images/black-hawk-both-ways.jpg)
+
+![Into the Hawkei](images/hawkei-getting-in.jpg)
 
 **Who they are.** Head, neck and hands are those of the people of [Keel's athletes](../keel-athletes/README.md), each with a face, skin and marks of their own. That library and this one are together too big for one program, so `people/written_down NUMBER FINE` makes somebody once and writes `person.csv`; put beside the film, it is read by `land/somebody` and carried by the boarding's bones. The rest is under the uniform, and there the body is still #1219's, which the cloth is hung on and the checks of reach and touching were made with. Not done yet: hair below a helmet, fingers that close on what they hold, and the figures seen in the other pictures of vehicles, aircraft and buildings.
 
