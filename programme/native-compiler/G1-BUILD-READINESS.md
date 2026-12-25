@@ -28,13 +28,23 @@ No build executed in this preparation pass. No new normative decision, fixture i
 The build-readiness matrix of the G1 close is integration train 4's full run on its exact head:
 `make` and `tests/run.sh --full` on Ubuntu GCC, Ubuntu Clang and macOS Clang, with CodeQL and the
 formal-verification jobs, through the full-run dispatch of `.github/workflows/ci.yml`. The candidate
-commit, tree, runner images, run identifier and each job's result are recorded here when that run is
-green; until then criterion 4 of `G1-ACTION-PLAN.md` §7 is not met. A green run supports build
+commit, run identifier and each job's result are recorded here. A green run supports build
 health; it approves no contract (§ "Execution recipe", item 5).
+
+The full run could not finish on train 4's head itself: the unsplit Ubuntu Clang job needs about
+seven hours, and GitHub stops a job after six. The run recorded below is on `e49ccc97`, which is
+train 4's head merged with the split of the full run into parallel parts (#1286, #1354). Beside
+train 4 it changes only the workflow, the test scripts, the merge-train tool and documents, not the
+compiler, the runtime or the libraries. Whether a run on that commit meets criterion 4 of
+`G1-ACTION-PLAN.md` §7, which asks for the exact head, is for the G1 sign-off to decide.
 
 | Field | Value |
 |---|---|
-| Candidate commit | *(train 4 head)* |
-| Full run | *(run identifier)* |
-| Ubuntu GCC / Ubuntu Clang / macOS Clang | *(results)* |
-| CodeQL / formal verification | *(results)* |
+| Candidate commit | `38c9e81456a0f38a1cc65215614e51f4655fb51a` (train 4, #1217; merged to `main` as `dfc764e2` on 25 December 2026, UTC, with the same tree) |
+| Commit the full run tested | `e49ccc97766e115e2637e07e90629c618b8f833a` (the candidate and the split of the full run) |
+| Full run | [51751776127](https://github.com/DavidFernee/Capstan/actions/runs/51751776127), attempt 1, 25 December 2026: success |
+| Ubuntu GCC | success: `linux1` to `linux5` |
+| Ubuntu Clang | success: `linux1` to `linux5` |
+| macOS Clang | success: `macos1` to `macos3` |
+| Unsplit full run on the candidate | [51664096184](https://github.com/DavidFernee/Capstan/actions/runs/51664096184): Ubuntu GCC and macOS Clang passed; Ubuntu Clang was stopped at GitHub's six-hour limit, so the run did not pass |
+| CodeQL / formal verification (on the candidate) | success: [51664011364](https://github.com/DavidFernee/Capstan/actions/runs/51664011364), [51664011270](https://github.com/DavidFernee/Capstan/actions/runs/51664011270) |
