@@ -8,8 +8,11 @@
 // it came from the other side of it, so all of them are followed as so many places further off, until they are too faint.
 //
 // Left out: the listener's head, and anything in the room but its walls.
-const int BOX_HZ=1100;const int BOX_RINGS=18;          // 0.4 litres behind 20 square centimetres of piercings, 12 mm deep with what the air outside adds: 54.6 root(A/VL). It rings hardly at all, 1.8, since the piercings let the sound out
-export void boxed(List<int> l){int w=qn(BOX_HZ,1)/(RATE_/1000)/1000;w=q_mul(w,qn(6283185,1000000));int y=0;int v=0;int drag=q_div(w,qn(BOX_RINGS,10));for(int i=0;i<l.len();i+=1){for(int k=0;k<2;k+=1){v+=(q_mul(w,l[i]-y)-q_mul(drag,v))/2;y+=q_mul(w,v)/2;}l[i]=y;}}
+// The box is followed as sound going up from the reeds' holes to the lid and down again, 18 mm each way. The lid lets out what its air can keep up
+// with: a third of it is pierced, and the air in the piercings counts as 5 mm deep, both assumed. What it sends on goes straight out.
+const int LID_UP=10;const int LID_AIR=85;                  // steps of a 192,000th of a second from the holes to the lid; a tenth of a step: the lid's air, 1.2 x 0.005 / 0.33 kilograms a square metre, over what the open air pushes back with, 412
+export void boxed(List<int> l){List<int> up=new List<int>(LID_UP,0);List<int> down=new List<int>(LID_UP,0);int v=0;int at_=0;int before=0;
+    for(int i=0;i<l.len();i+=1){int sum=0;for(int k=1;k<=4;k+=1){int in_=before+(l[i]-before)*k/4;int f=up[at_];int g=down[at_];up[at_]=in_+g*98/100;v+=(f-v)*20/(LID_AIR+20);down[at_]=f-v;at_=(at_+1)%LID_UP;sum+=v;}before=l[i];l[i]=sum/4;}}
 const List<int> WALLS=numbers_("62 48 27");const List<int> LEFT_EAR=numbers_("282 340 135");const List<int> RIGHT_EAR=numbers_("298 340 135");       // decimetres; centimetres
 const int BOUNCES=11;const int SPEED=343;
 // `direct`: whether the sound that comes straight is wanted too.

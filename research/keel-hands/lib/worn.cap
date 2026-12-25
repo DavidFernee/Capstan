@@ -1,0 +1,44 @@
+// Keel hands: worn. A hand for a body to wear, from the few numbers that a body's own pose has for it.
+//
+//   Wish w=wished(curl,fan,thumb);                              each 0 to 1000: shut, fingers apart, thumb across the palm
+//   Wish w=closed_on_bar(size,stout,middle_,along,thick);       round a bar, each bone stopping where it touches; thick in tenths of a millimetre
+//   Fleshed s=worn_on(clay,hand_posed(size,stout,w),wrist,side,person,group,tag,parent);          then mould, then
+//   worn_skin(s,m,tag);                                         or worn_creases, which leaves the three grain numbers of every corner alone
+//
+// A bar's middle and direction are in the hand's own frame, metres and Q_ONE: x out of the back, y towards the elbow, z to the thumb.
+// in_hand and way_in_hand bring them there from the scene. These are poses, for figures in a picture. A hand that must hold a weight is
+// closed by its muscles instead: lib/line.
+//
+// It needs lib/bones, sinews, living, will and skin, and keel-athletes' clay. Nothing here knows of the five deeds or of the piano.
+export Wish wished(int curl,int fan,int thumb){curl=m_clamp(curl,-150,1000);fan=m_clamp(fan,0,1000);thumb=m_clamp(thumb,0,1000);Wish w=at_rest().wrist(0,0);
+    for(int f=0;f<4;f+=1){int c=m_clamp(curl+(f-1)*30,-150,1000);int c2=m_max(c,20);w.finger(f,c*86/1000,(3-f*2)*fan*9/2000,c2*100/1000,c2*66/1000);}
+    int shut=m_clamp((curl-600)*5/2,0,1000);int a=thumb*46/1000-6;int l=14+thumb*16/1000;int m=4+thumb*28/1000;int e=4+thumb*34/1000;       // the last of a fist lays the thumb over the fingers
+    return w.thumb(a+(44-a)*shut/1000,l+(30-l)*shut/1000,m+(46-m)*shut/1000,e+(66-e)*shut/1000);}
+// How far a bone's skin is from the bar's, metres; below nought they overlap.
+int off_bar(Bones b,Laid l,int piece_,P3 a,P3 e,int r){Seat_ s=l.at_[piece_];int best=Q_ONE;P3 d=v_sub(e,a);int long_=q_max(v_dot(d,d),1);
+    for(int i=0;i<=6;i+=1){P3 p=v_on(s.o,s.y,-b.long_[piece_]*i/6);int t=q_clamp(q_div(v_dot(v_sub(p,a),d),long_),0,Q_ONE);best=q_min(best,v_len(v_sub(p,v_on(a,d,t)))-r-b.thick[piece_]);}return best;}
+Laid lying(Bones b,Wish w){Laid l=laid_out();List<int> q=new List<int>();for(int j=0;j<BENDS;j+=1){q.push(deg_(1)*w.n[j]/16);}b.lay(l,q);return l;}
+// Every joint of a finger bends until the bone beyond it touches, and those after it go on, as a hand closes on a thing it has not looked at.
+export Wish closed_on_bar(int size,int stout,P3 middle_,P3 along,int thick){Bones b=bones(size,stout);P3 u=v_unit(along);int half=mm_(1500);P3 a=v_on(middle_,u,-half);P3 e=v_on(middle_,u,half);int r=mm_(thick)/2;
+    Wish w=at_rest().wrist(0,0).thumb(-6,34,4,4);List<int> on=new List<int>(4,0);for(int f=0;f<4;f+=1){w.finger(f,-4,2-f*2,2,2);}
+    for(int step=0;step<120;step+=1){Laid l=lying(b,w);bool more=false;
+        for(int f=0;f<4;f+=1){for(int k=on[f];k<3;k+=1){if(off_bar(b,l,piece(f,k),a,e,r)<0){on[f]=k+1;}}
+            if(on[f]<1&&w.n[knuckle(f)]<90*16){w.n[knuckle(f)]=w.n[knuckle(f)]+15;more=true;}if(on[f]<2&&w.n[middle(f)]<104*16){w.n[middle(f)]=w.n[middle(f)]+17;more=true;}if(on[f]<3&&w.n[end_(f)]<70*16){w.n[end_(f)]=w.n[end_(f)]+11;more=true;}}
+        if(!more){break;}}
+    // The thumb comes round from the other side, held as far out from the palm as lets it come furthest across.
+    Wish best=w;int score=-1000;for(int lift=20;lift<=52;lift+=8){Wish t=w.again_();t.thumb(-10,lift,4,4);bool near=false;bool far=false;
+        for(int step=0;step<120;step+=1){Laid l=lying(b,t);if(off_bar(b,l,1,a,e,r)<0||off_bar(b,l,2,a,e,r)<0){near=true;}if(off_bar(b,l,3,a,e,r)<0||over_finger(b,l)){near=true;far=true;}
+            if(!near&&t.n[THUMB_SWING]<46*16){t.n[THUMB_SWING]=t.n[THUMB_SWING]+8;}if(!near&&t.n[THUMB_MID]<46*16){t.n[THUMB_MID]=t.n[THUMB_MID]+7;}if(!far&&t.n[THUMB_END]<66*16){t.n[THUMB_END]=t.n[THUMB_END]+9;}else{break;}}
+        int m=t.n[THUMB_SWING]/16*2+t.n[THUMB_MID]/16-lift/4;if(m>score){score=m;best=t;}}
+    w=best;
+    return w.firmly(1500);}
+// How near a wish brings each finger's bones to a bar, tenths of a millimetre, the nearest of each: the thumb first. Below nought they overlap.
+export List<int> nearest_bar(int size,int stout,Wish w,P3 middle_,P3 along,int thick){Bones b=bones(size,stout);P3 u=v_unit(along);P3 a=v_on(middle_,u,-mm_(1500));P3 e=v_on(middle_,u,mm_(1500));Laid l=lying(b,w);List<int> o=new List<int>();
+    for(int d=0;d<5;d+=1){int best=Q_ONE;for(int k=0;k<3;k+=1){int p=k+1;if(d>0){p=piece(d-1,k);}best=q_min(best,off_bar(b,l,p,a,e,mm_(thick)/2));}o.push(q_to(best,10000));}return o;}
+// Whether the thumb's last bone has come to rest on the first two fingers.
+bool over_finger(Bones b,Laid l){for(int f=0;f<2;f+=1){for(int k=0;k<3;k+=1){int p=piece(f,k);Seat_ s=l.at_[p];if(off_bar(b,l,3,s.o,v_on(s.o,s.y,-b.long_[p]),b.thick[p])<0){return true;}}}return false;}
+// From the scene to the hand's own frame: a place, and a direction.
+export P3 in_hand(At_ wrist,int side,P3 p){P3 v=wrist.back(p);int k=1-2*side;return p3(k*v.x*(Q_ONE/32000),v.y*(Q_ONE/32000),v.z*(Q_ONE/32000));}
+export P3 way_in_hand(At_ wrist,int side,P3 d){P3 v=wrist.back(p3(wrist.o.x+(d.x>>4),wrist.o.y+(d.y>>4),wrist.o.z+(d.z>>4)));return v_unit(p3((1-2*side)*v.x*4096,v.y*4096,v.z*4096));}
+// Creases and wrinkles pressed into a body's skin, and the colour numbers of every corner left as they were found.
+export void worn_creases(Fleshed s,Cast m,int tag){Carved f=m.f;List<int> was=new List<int>();for(int i=0;i<f.grain.len();i+=1){was.push(f.grain[i]);}worn_skin(s,m,tag);for(int i=0;i<was.len();i+=1){f.grain[i]=was[i];}}

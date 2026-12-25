@@ -2,7 +2,7 @@
 
 **Status:** research prototype, stacked on #1280 (athletes) and #1248 (furniture), whose clay, camera and piano it uses. Not a supported contract. Not medical.
 
-Hands that grasp a rope, pull a trigger, shake another hand, hold up a dancer, punch, haul on a ship's line hand over hand and make it fast, grip a golf club, play the opening of a Chopin étude, and play a shanty on an Anglo concertina. Each is moved by 41 muscles pulling on tendons. All Capstan: the muscles, the skin, the pictures and the instruments' sound. There is no C host, shader, graphics card, imported mesh, scan or recorded movement.
+Hands that grasp a rope, pull a trigger, shake another hand, hold up a dancer, punch, haul on a ship's line hand over hand and make it fast, grip a golf club, slice a cucumber, play the opening of a Chopin étude, and play a shanty on an Anglo concertina. Each is moved by 41 muscles pulling on tendons. All Capstan: the muscles, the skin, the pictures and the instruments' sound. There is no C host, shader, graphics card, imported mesh, scan or recorded movement.
 
 ![A hand on a rope](images/rope.jpg)
 
@@ -10,7 +10,7 @@ Hands that grasp a rope, pull a trigger, shake another hand, hold up a dancer, p
 
 ```java
 LivingHand h=living_hand(bones(1000,1000),1000,resting());   // size, thickness and strength, in thousandths
-Will k=will_();List<Solid_> things=new List<Solid_>();           // things: what is there to touch
+Will k=will_();List<Held_> things=new List<Held_>();           // things: what is there to touch
 for(int t=0;t<1000;t+=1){                                    // a thousand milliseconds
     if(t%4==0){k.order(h,fist().thumb(-10,40,5,5),4);}       // what is wished for becomes nerve signals
     h.live(things);}                                         // muscles, bones and touch, one millisecond
@@ -23,10 +23,13 @@ for(int t=0;t<1000;t+=1){                                    // a thousand milli
 | `programs/chopin_sound OUT.wav TEMPO BARS` | The étude as sound, made of the keys the fingers really pressed |
 | `programs/squeeze TEMPO WHEN SAMPLES WIDE VIEW` | A picture of the concertina being played: 0 from the front, 1 right hand, 2 left hand, 3 as the player sees it |
 | `programs/squeeze_film`, `film.sh` | The same as numbered pictures, and those joined to the sound as a film |
+| `programs/versuch STEP FIRST EVERY ROUNDS` | C. P. E. Bach's scales from the table in keel-movement (#1366), practised, and what went wrong in each |
+| `programs/scale_film HANDS FIRST LAST STEP SAMPLES WIDE VIEW ROUNDS`, `programs/scale_sound OUT.wav HANDS ROUNDS` | His C major as pictures, and its sound |
 | `programs/line TASK THICK LOAD PHASE SAMPLES WIDE VIEW` | A picture of two hands hauling (0) or easing (1) a line |
-| `programs/worn SIDE POSE SAMPLES WIDE` | A hand worn by a plain arm, to see that there is no seam |
+| `programs/worn SIDE POSE SAMPLES WIDE YAW` | A hand worn by a plain arm, to see that there is no seam |
 | `programs/belayed THICK LOAD HOW SAMPLES WIDE` | A picture of a line being made fast on bitts |
 | `programs/club THICK ACROSS SAMPLES WIDE VIEW` | A picture of golf's overlapping grip |
+| `programs/slice WHEN SAMPLES WIDE VIEW` | A picture of a cucumber being sliced |
 | `programs/line_learn THICK LOAD`, `line_table.sh` | Works a hand on a line by its muscles and writes `lib/line_table` |
 | `programs/shanty_sound OUT.wav TEMPO` | The shanty as sound, from the reeds |
 | `programs/record PIECE TEMPO EVERY` | What the hands did, as rows of text: 0 the shanty, 1 the étude |
@@ -52,13 +55,14 @@ A `LivingHand` is a closed type. The one way to bend a finger is `nerve(muscle, 
 |---|---|
 | `lib/bones`, `lib/sinews` | Lengths and joints; the muscles, their strength and their arms |
 | `lib/living`, `lib/will` | A millisecond of life; from wish to nerve |
-| `lib/deeds`, `lib/etude` | The five deeds; the Chopin, its notes, fingering and keys |
+| `lib/deeds`, `lib/etude`, `lib/scales` | The five deeds; the Chopin, its notes, fingering and keys; scales from a written fingering |
 | `lib/practice` | Plays a piece again and again and keeps the corrections that help |
 | `lib/skin`, `lib/studio` | Skin over those bones: creases, nails, veins, tendons that stand out when they pull, pallor where it is really pressed |
 | `lib/under` | Bones, tendons and muscles alone, redder as they work |
 | `lib/props`, `lib/scenes`, `lib/recital` | Rope, pistol, sleeves; the pictures; the piano |
 | `lib/bellows`, `lib/player`, `lib/squeezed` | The concertina: its buttons, air and moving ends; two hands playing it; how it looks |
 | `lib/reed`, `lib/wire`, `lib/strings`, `lib/room` | How a free reed sounds; how a piano's string, hammer and board sound; the concertina's wooden ends and the room |
+| `lib/knife`, `lib/sliced` | Slicing: the cut, the knife hand and the hand that holds; how it looks |
 | `lib/belay`, `lib/clip` | Turns round a post, making fast, coiling; clipping a hook on |
 | `lib/line`, `lib/heave`, `lib/roped` | A hand on a line or a handle, by its muscles; throwing a coil; how hauling looks |
 | `lib/line_table` | The same worked out beforehand, for a crew, a game or a robot. It needs nothing else here |
@@ -79,15 +83,20 @@ A `LivingHand` is a closed type. The one way to bend a finger is `nerve(muscle, 
 | Rope | Asked for 80 N, could hold 106; slips 18 mm as the hand closes, then stays |
 | Lift | 24 kg on one hand, fingers straight; the wrist is pushed back to 77 degrees |
 | Punch | Lands with 1263 N; the wrist gives 4 degrees |
+| A posed hand on bars 25 to 61 mm thick | Every finger touches, and the thumb too, except on the thinnest, where it meets the fingers first; none sinks in more than 1.7 mm |
 | Skin | 806 open edges in 960,642 triangles: nearly closed, not quite |
 | Étude, 8 bars at ♩ = 44, after practice | 140 of 140 notes, 9 other keys grazed. Without practice, 12 grazed, which fails the check |
 | Left hand's octaves | Down for 92 percent of their written time; the rest is the reach to the next |
 | Right thumb, going up | Strikes from under the hand 12 times of 12 |
+| C major, two octaves up and down, 300 ms a note, not practised | 29 of 29 notes in each hand; one other key in the left, none in the right |
+| Thumb in that scale, after the third or fourth finger | Strikes from beneath the index finger 3 times of 3 in each hand |
+| C. P. E. Bach's C major, figure I, right hand | 11 of 11 notes, no other key. Checked only where keel-movement (#1366) is present |
 | Étude at ♩ = 88, not practised | 115 of 140, 26 grazed. Not good enough to be a check |
 
 | The Drunken Sailor, verse and chorus, at ♩ = 100, after practice | 119 of 119 notes, no other button, 1 ms out on average. Before practice, 4 other buttons |
-| Its bellows | Going the right way for every note; the ends go from 58 to 107 mm apart |
-| Its 14 reeds | Within 5 cents of their notes at 600 Pa; the slowest takes 44 ms to speak. Blown from 300 to 800 Pa, the A goes 24 cents flat |
+| Its bellows | Going the right way for every note; the ends go from 55 to 222 mm apart, out of 250 |
+| Its 14 reeds | Within 1 cent of their notes at 600 Pa; the slowest takes 75 ms to speak. Blown from 300 to 800 Pa, the A goes 9 cents flat |
+| How bright it is | The octave round 4,000 Hz is 9 dB below the whole and that round 8,000 is 32 below. Sampled single notes of accordions and a harmonica are 11 to 15 and 19 to 30 below; they were only measured against, and nothing of them is in the sound |
 | With no strength in the hands' muscles | No notes |
 | A 38 mm bar pulled lengthways through one hand | Held to 360 N if skin rubs on it as on aluminium. People pulled 274 N on average, so this is a strong hand |
 | Hauling a 20 mm line at 100 N a hand | Does not slip; at 250 N it runs through the fingers |
@@ -95,11 +104,11 @@ A `LivingHand` is a closed type. The one way to bend a finger is `nerve(muscle, 
 | `lib/line_table` against the muscles | Within 1 degree |
 | A piano hammer on middle C | Off sooner the harder it strikes: 2.6, 2.1 and 1.9 ms at 0.5, 2.5 and 5 m/s |
 
-`programs/chopin_sound` and `programs/shanty_sound` are not built by `check.sh`: `lib/halyard/wave_write.cap` is in #1247, whose compiler trusts it and this branch's does not. It was built there.
+`programs/chopin_sound`, `programs/shanty_sound` and `programs/scale_sound` are not built by `check.sh`: `lib/halyard/wave_write.cap` is in #1247, whose compiler trusts it and this branch's does not. It was built there.
 
 ## The Chopin
 
-Étude in C, op. 10 no. 1, bars 1 to 8, from the first French edition as encoded by the Fryderyk Chopin Institute. That edition asks for ♩ = 176. **These hands play it at a quarter of that speed.** At half speed they miss a quarter of the notes, so this is a slow practice and not a performance.
+Étude in C, op. 10 no. 1, bars 1 to 8, from the first French edition as encoded by the Fryderyk Chopin Institute. That edition asks for ♩ = 176. **These hands play it at a quarter of that speed.** At half speed they miss about a fifth of the notes. Ninety rounds of practice at ♩ = 58 reached 127 of 140 with 17 wrong, so that was not kept. This is a slow practice and not a performance.
 
 The hands follow C.P.E. Bach's *Versuch*:
 
@@ -112,6 +121,10 @@ The hands follow C.P.E. Bach's *Versuch*:
 **Practice.** `lib/practice` changes only the wish: where each finger aims, how deep, how soon, how clear of the keys and how long. What it learnt at ♩ = 44 for all eight bars is kept in the library; other speeds and lengths are played unpractised.
 
 Fingering is the edition's own, and all 124 of the right hand's notes were compared with it.
+
+**Scales.** `lib/scales` plays any single line from its notes and a finger for each. The arm sweeps evenly, as far as each finger can reach; the playing finger comes first and idle ones make way without crossing it. At 240 ms a note the left hand misses two, and at 200 ms both hands miss about five.
+
+**C. P. E. Bach's own fingering.** His table, from the *Versuch*, is shared with the robot hand (#1366). All 134 fingerings of figures I to XXXIX were played at 300 ms a note, each practised for up to eight rounds and its best round counted: **1,331 of 1,364 notes, 88 other keys pressed, 64 fingerings with no fault.** C major is clean with both hands together, 22 notes of 22. The faults are mostly the third and fourth fingers, and mostly the right hand's. Small changes to how the hand is placed can lose a note or two, so these figures belong to this version of the code. Figures XL to LXVII are not in the table yet.
 
 ![The étude](images/etude.jpg)
 
@@ -132,7 +145,7 @@ The arms have no muscles here. They are given a force to push and draw with.
 |---|---|
 | ![Left hand](images/concertina-left.jpg) | ![Right hand](images/concertina-right.jpg) |
 
-- **The bellows** have five folds of black leather, with papers of gold stars, as catalogue entries for Lachenal Anglos at the Horniman Museum describe them. The pattern was drawn for this library and is no maker's.
+- **The bellows** have five folds of black leather, with papers of gold stars, as catalogue entries for Lachenal Anglos at the Horniman Museum describe them. The pattern was drawn for this library and is no maker's. They open as far as an old Lachenal or Crabb does, 250 mm, and are played in the middle of that. The card does not stretch, so the folds grow shallower as they open.
 - **For film, the skin is made once** and carried by the bones (`carried_on`). Creases then do not deepen, nor skin pale, as fingers bend and press; stills are made afresh and do both.
 
 ## A line in the hands
@@ -167,17 +180,29 @@ Making fast, coiling, taking a turn and clipping on are not here yet.
 
 `worn_on` puts the wrist and hand, with the pose it has, into somebody else's clay, melted into the arm with no seam; `worn_skin` then lays its creases, veins and colour on that skin. `hand_at_rest`, `hand_curled` and `hand_shut` give a pose at once, with no time run.
 
+`lib/worn` gives poses for figures in a picture. `wished(curl, fan, thumb)` takes three numbers from 0 to 1000. `closed_on_bar(size, stout, middle, along, thick)` closes each joint until the bone beyond it touches, and brings the thumb round from the other side. `worn_creases` presses in the lines of the skin and leaves its colour numbers alone. A body needs only the files listed as `WORN` in `sources.sh`.
+
 ## Sound
 
 Nothing is recorded, and no sound is looked up. The piano's strings are pushed by a felt hammer and push a spruce board, and what is heard is the air the board moves. Partials added up by formula, as the first version had, are gone.
 
 - **Not measured against a real instrument.** The reed's sizes are assumed. The piano's strings and hammers are from published measurements of three notes; the notes between are estimated.
 - **The hammer leaves the string too soon**: about 2.1 ms for middle C at 2.5 m/s, where about 3 was published.
-- **The board does not push back on the strings**, and there is no knock of keys or buttons, and a simple room: six flat walls, eleven bounces. The concertina's ends are one resonance, assumed, and not a worked-out box.
+- **The board does not push back on the strings**, and there is no knock of keys or buttons, and a simple room: six flat walls, eleven bounces. The concertina's ends are a small chamber, a hole and a pierced lid, with sizes that are assumed.
+
+## Slicing a vegetable
+
+![Slicing](images/slicing.jpg)
+
+- **The cut** costs what fracture tests on cucumber found, 125 joules a square metre inside and 450 in the skin (Jamdagni and Jia). Drawn along as it goes down, the knife needs about 3.5 N; pressed straight down it needs more. That is why cooks slide the knife.
+- **The knife hand** holds the handle by its muscles. What pushes back on the blade turns the hand at the wrist, and the wrist's muscles hold it. The arm's path is written down.
+- **The other hand** is curled into a claw. Its fingertips press on the food, and the flat of the blade rides on the knuckles, so a slice is as thick as the hand has stepped back. Flesh as low as the edge ever goes stays 3 mm or more behind the blade.
+- **Not here yet:** the food rolling or slipping, the pinch grip on the blade, chopping with a rocking knife, peeling. The slices are laid down by rule, not dropped by physics.
 
 ## For robots
 
 - **What is to be done:** `lib/asked` writes the shanty as a `Movement` ([keel-movement](https://github.com/DavidFernee/Capstan/pull/1366)): which fingertip touches which button, when, how fast and how hard, and how the moving end goes. It needs that pull request, and `check.sh` says so where it is missing.
+- **Hauling, as a movement:** `lib/asked_line` says the same for a line: where the palm and each fingertip lie on the moving rope, when they take hold and leave, and how hard they press to hold it by rubbing.
 - **What was done:** `lib/recording` writes joint angles and speeds, muscle pulls, contact forces and fingertip places, with the notes struck, missed and grazed.
 
 These come from a simulated hand. No robot has played the concertina yet.
@@ -191,7 +216,7 @@ These come from a simulated hand. No robot has played the concertina yet.
 
 ## Not right yet
 
-- Apart from the concertina's and the hauling, the pictures here were drawn before the fuller flesh, the new creases and veins, and the new posture at the piano. They need drawing again.
+- The pictures of the punch and the étude were drawn before the fuller flesh, the new creases and veins, and the new posture at the piano. They need drawing again.
 - Ten of the 41 muscle sizes are not confirmed one by one: five agree only as a group's total, and five are unchecked. The finger tendons' arms at the wrist, the softness of flesh and the speed at which a key sounds are assumed. [SOURCES.md](SOURCES.md) says which.
 - The concertina's button spacing, travel and springs are assumed: no maker's figures were found. The layout is from general knowledge and was not checked against a printed chart.
 - The dancer's sinews are given 10 percent more stretch than other people's. Without it her fingers curled as the wrist bent back. That figure is assumed.

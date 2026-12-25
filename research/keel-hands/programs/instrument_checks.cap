@@ -1,4 +1,4 @@
-// What can be measured of the instruments, of a line, and of the hands on them, measured.     instrument_checks PART          0 the shanty, 1 the reeds, 2 the piano's strings, 3 a line in the hands
+// What can be measured of the instruments, of a line, and of the hands on them, measured.     instrument_checks PART          0 the shanty, 1 the reeds, 2 the piano's strings, 3 a line in the hands, 4 making fast and clipping on, 5 slicing, 6 scales
 struct Tally_ { int good;int bad;
     void that(bool ok,string what){if(ok){self.good+=1;println("PASS: "+what);}else{self.bad+=1;println("FAIL: "+what);}}
 }
@@ -58,5 +58,18 @@ void ropes(Tally_ t){
     Overlap g=overlapped(22,35,1200);t.that(g.raised>=80&&g.raised<=200&&g.felt>0,$"golf's overlapping grip: the lower little finger lies on the upper hand's fingers, {g.raised} tenths of a millimetre further out than on the club, with the hands {g.apart/10} mm apart");
     t.that(g.into<=30,$"  and nowhere is one hand pressed more than {g.into} tenths of a millimetre into the other");
 }
-int main(){List<Tainted> a=args(1,4,8);if(a.len()!=1){return 2;}Tally_ t=new Tally_{good:0,bad:0};if(a[0]=="0"){playing(t);}else if(a[0]=="1"){reeds(t);}else if(a[0]=="2"){strings(t);}else if(a[0]=="3"){lines(t);}else if(a[0]=="4"){ropes(t);}else{return 2;}
+void slices(Tally_ t){
+    Slicing s=slicing(cucumber(),30,1000);int near=9999;for(int i=0;i<6900;i+=1){s.tick();if(s.t>900&&i%20==0){near=m_min(near,s.claw.low()-s.claw.front());}}
+    int thin=9999;int fat=0;int hard=0;for(int i=0;i<s.cuts.len();i+=1){Sliced_ c=s.cuts[i];thin=m_min(thin,c.slice);fat=m_max(fat,c.slice);hard=m_max(hard,c.peak);}
+    t.that(s.cuts.len()==6&&thin>=20&&fat<=40,$"slicing a cucumber: {s.cuts.len()} slices in six strokes, {thin} to {fat} tenths of a millimetre thick when 30 was wanted");
+    t.that(near>=30,$"  the holding hand's flesh that is as low as the edge ever is stays {near} tenths of a millimetre behind the blade, or more");
+    int straight=q_to(costs(cucumber(),210),1000);t.that(hard<straight,$"  drawn along as it goes down, the knife needs {hard} thousandths of a newton at most; straight down, half way through takes {straight}");
+    Slicing w=slicing(cucumber(),30,0);w.run(2900);int hold=q_to(w.claw.food.hold,1);t.that(hold<=1&&s.claw.food.hold>4*Q_ONE,$"  the fingertips could hold the food against {q_to(s.claw.food.hold,1)} N; with no strength, {hold}");
+}
+void scales_(Tally_ t){
+    for(int side=1;side>=0;side-=1){string who="right";string g="1 2 3 1 2 3 4 1 2 3 1 2 3 4 5";if(side==0){who="left";g="5 4 3 2 1 3 2 1 4 3 2 1 3 2 1";}
+        Scale_ s=scale(side,"60 62 64 65 67 69 71 72 74 76 77 79 81 83 84",g,300,1000);s.play();
+        t.that(s.p.struck==29&&s.p.wrong<=1,$"C major, two octaves up and down, {who} hand, 300 ms a note, not practised: {s.p.struck} of 29 notes, {s.p.wrong} other keys");
+        t.that(s.crossings==3&&s.under==3,$"  its thumb struck from beneath the index finger {s.under} times of {s.crossings}");}}
+int main(){List<Tainted> a=args(1,4,8);if(a.len()!=1){return 2;}Tally_ t=new Tally_{good:0,bad:0};if(a[0]=="0"){playing(t);}else if(a[0]=="1"){reeds(t);}else if(a[0]=="2"){strings(t);}else if(a[0]=="3"){lines(t);}else if(a[0]=="4"){ropes(t);}else if(a[0]=="5"){slices(t);}else if(a[0]=="6"){scales_(t);}else{return 2;}
     println($"{t.good} passed, {t.bad} failed");if(t.bad>0){return 1;}return 0;}
