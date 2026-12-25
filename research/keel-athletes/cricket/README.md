@@ -6,7 +6,9 @@ them do. The players are invented.
 
 - `lib/wicket.cap`: three stumps held up only by soil, two bails lying in grooves, and the ball. Nothing is told how to fall.
 - `lib/delivery.cap`: how the ball must leave the hand to reach a chosen place, and its flight and bounce (from `research/keel-ball`).
-- `lib/batting.cap`: the stance, forward and back defensive, with where each hand and elbow goes and how firmly each hand holds.
+- `lib/batting.cap`: the stance, forward and back defensive, with where each hand and elbow goes and how firmly each hand holds. The hold itself is `holding/`'s, the one every sport here shares.
+  `people_checks` measures every 20 ms that the bat goes through neither pads nor body, the arms not through each other, and no wrist past
+  what a wrist can do.
 - `lib/bowling.cap`: the run-up and action, both players in their places, and how near the ball comes to everything it passes.
 - `lib/drawn.cap`: the pitch, the wicket and the ball for the athletes' camera.
 
