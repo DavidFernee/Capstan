@@ -215,7 +215,7 @@ build/running_film 0 24 540 0 17           # a stride of one of them in 18 pictu
 build/shown 0 2060152 48 640               # one garment on one of them, standing: reads top.csv, writes shown.png
 ```
 
-`onto/athlete.cap` finds each stitch's place on the new body at rest, moves it with the bones and the breast under it, then sets it down at its own thickness off whatever skin is there; straps are pulled straight over the shoulder, and arms are opened as far as it takes to keep hands off hips of another width. `onto/drawn.cap` draws the person: close shorts unless a garment covers the hips, and a close top unless one covers the chest, both looked for from the body itself. There is no setting that leaves either out.
+`onto/athlete.cap` finds each stitch's place on the new body at rest, moves it with the bones and the breast under it, then sets it down at its own thickness off whatever skin is there; straps are pulled straight over the shoulder, cloth goes straight across the hollow beneath an arm, from the armpit down it is fitted to the trunk without its arms, and arms are opened as far as it takes to keep hands off hips of another width. `onto/drawn.cap` draws the person: close shorts unless a garment covers the hips, and a close top unless one covers the chest, both looked for from the body itself. There is no setting that leaves either out. Skin well inside the edges of a garment is not drawn, so none can poke through it.
 
 - `onto/build.sh` needs a tree that has all three folders. This branch has one, so `check.sh` does not build it.
 - The movement is worked out on one of #1219's women with about the same bust, not on the woman drawn.
