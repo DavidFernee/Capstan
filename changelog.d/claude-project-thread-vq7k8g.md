@@ -9,3 +9,5 @@
 - Research prototype (`research/keel-cloth/`): cloth drawn thread by thread and loop by loop close up; four more swimsuits
   and five more bras, three of them for sport; and how each holds, walking and running, in three directions, fitted to
   published measurements of women (`programs/support.cap`).
+- Research prototype (`research/keel-cloth/`): garments can be written down as numbers and put on the people of
+  `research/keel-athletes` (`onto/`); fabrics are set against scans of real cloth.

@@ -203,6 +203,22 @@ From end to end, ahead by outwards by up, in millimetres:
 
 **What becomes of it.** `o.swims(35)` puts it in the sea (0 for a pool): it darkens, shines, and water stands on it in beads. It stays opaque, being lined. It dries by the weather, and the salt stays. `after_use(f,pool,sea,sunned)` gives it hours of use: how much pull it has left follows two published studies; how far it fades is by eye, because neither measured colour.
 
+## On other people
+
+`onto/` puts these garments on the people of `research/keel-athletes` (#1367), with the hair of `research/keel-hair` (#1378): newer faces, bodies and skin than #1219's. The two libraries of people cannot be in one program, because some of their names are the same and together they pass the compiler's limit on size. So a garment travels as whole numbers.
+
+```
+build/pattern_book 0 18 250 > top0.csv     # a bra as it is cut: kind, style, bust in tenths of a millimetre
+build/pattern_book 3 18 250 > run0.csv     # a stride in it: joints, and how far each breast has moved
+onto/build.sh && build/runners 6 48 1280 3 # reads those files for each of three women, and writes runners.png
+```
+
+`onto/athlete.cap` finds each stitch's place on the new body at rest, moves it with the bones and the breast under it, then sets it down at its own thickness off whatever skin is there; straps are pulled straight over the shoulder, and arms are opened as far as it takes to keep hands off hips of another width. `onto/drawn.cap` draws the person: close shorts always, and a close top wherever the garment read does not cover the chest. There is no setting that leaves either out.
+
+- `onto/build.sh` needs a tree that has all three folders. This branch has one, so `check.sh` does not build it.
+- The movement is worked out on one of #1219's women with about the same bust, not on the woman drawn.
+- Only bras and leggings have been put on anybody so far. Still pictures only.
+
 ## Mounting a horse
 
 `lib/astride.cap` has a trooper mount, sit at attention and dismount by the drill of the Light Horse. Where the seat, irons and arches are comes from `programs/perch.cap` of `research/keel-tack` (#1233), and `programs/mounts.cap` writes the dressed rider, moment by moment, for that library to draw on its horse. The horse, its saddle and all that is strapped to it are solid to his legs (`lib/solid`): thigh, shin and boot are pushed out of it at every moment, and `programs/mounts.cap` stops rather than write a pose in which one is left inside. `research/keel-tack` then holds the legs against its own horse, separately, before it draws anything. The wind on his clothes goes with him in the file, and blows the mane, the tail, the grass and the dust too. The two are separate programs because #1219 and #1230 use some of the same names.
@@ -313,7 +329,7 @@ After `make native`: `research/keel-cloth/check.sh`.
 | A suit out of the sea | Holds 99 ml; 22 after eight minutes of sun and breeze, 1 after half an hour more |
 | The movement of five measured groups of women at a run, fitted; and walking, not fitted | Within 12 parts in a hundred of each published figure; 34 mm against 42, give or take 10 |
 | Running, D cup: how much less moves up and down than with nothing | Everyday 35 to 49 percent (measured, one bra: 43); for the studio 48; for sport 55 to 62 (measured: 56 in one study, 70 in another). Stretchier or narrower straps, softer cloth and a shallower band each hold less |
-| 1,932 women and bras: every size in the grid, heights, ages, shapes, uneven, after surgery, with child | Bands 8 to 42 and cups AA to M; none out of order. 14 flagged, all of them one case: the largest bust (cup M) on the slightest body, where a few places come inside and one row of cloth is pulled apart |
+| 2,622 women and bras: every size in the grid, heights, ages, shapes, uneven, after surgery, with child | Bands 8 to 42 and cups AA to M; none out of order. 20 wrong, where a few places come inside or a row of cloth is pulled apart: all on the largest bust (cup M), eighteen of them on the slightest body |
 
 81 checks in all. Tolerances were chosen here, not taken from a standard.
 
@@ -323,7 +339,7 @@ After `make native`: `research/keel-cloth/check.sh`.
 - **The drape figures were read through a tool that summarises a page,** not copied from the thesis by hand. Check a number against the thesis before relying on it.
 - **Stiff fabrics come out a little too stiff:** of 59 fabrics fourteen miss by 15 to 38 points, every one of them too stiff.
 - **Creases do not fall out with time, damp or ironing.** Published work says they do, sooner in wool and silk than in cotton.
-- **Plain light cloths are alike from a distance:** poplin, viscose and serge in one colour differ in how they fall and shine, and little else, until their threads can be seen. How uneven, cloudy or shiny each cloth is was set by eye.
+- **Plain light cloths are alike from a distance:** poplin, viscose and serge in one colour differ in how they fall and shine, and little else, until their threads can be seen. How uneven six of them look was set against scans of real cloth; how cloudy or shiny was set by eye. Denim has no fuzz yet and looks too regular.
 - **A headcloth worn over a thick cloak** bunches at the sides of the head; the fronts of one or two tunics still swing open below the belt; and a small dark speck shows at the knee of some breeches.
 - **A loose jumper tucked into a skirt makes the skirt stand out at the waist.**
 - **Slow.** On one processor core, through the C back end, a uniform is cut, hung and drawn in 3 to 5 seconds; it was about 14 before the wearer was measured once instead of at every stitch. The native compiler's code takes about twice as long. This is not for live display.
@@ -362,4 +378,5 @@ After `make native`: `research/keel-cloth/check.sh`.
 - Sweat: L. B. Baker, *Physiol. Rep.* 8 (2020) e14524; C. J. Smith and G. Havenith, *Eur. J. Appl. Physiol.* 111 (2011) 1391. Soiling of collars: S. Rajaganesh and others (2013), after M. J. Schick (1977).
 - Mounting drill: Australian Light Horse Association, sections 75 to 77 (lighthorse.org.au). Smooth paths through set places: F. N. Fritsch and R. E. Carlson (1980).
 - PNG: RFC 2083; DEFLATE: RFC 1951; JPEG: ITU-T T.81.
+- How uneven a cloth looks from close to (swim knit, jersey, satin, poplin, linen, denim) is set against scans of real cloth from Poly Haven (polyhaven.com), all CC0. None is in this repository, and none is drawn from: only the spread of light and dark was compared.
 - The brick photograph is scikit-image's `brick` sample, which that project lists as CC0. It is not in this repository.
