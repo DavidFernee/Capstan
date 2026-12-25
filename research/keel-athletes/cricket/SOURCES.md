@@ -104,3 +104,7 @@ leaves the stump standing at a lean. How high and how far the stump goes has not
 - **Assumed**, for no measured figures were found: rolling on the grass takes 0.9 m/s off the ball each second, besides the air (a football on artificial turf loses
   [0.40 and 0.17 of its speed](https://www.isss-sportsurfacescience.org/downloads/documents/ZPKPAJJUWY_Ball_Roll_BehaviorKS.pdf)); fielders see the ball after 0.3 s, take 0.9 s to gather and let go,
   and 0.4 s more to turn round; pads slow a runner by 45 parts in a thousand; a ball keeps a fifth of its pace off the gloves; and how well batters judge a run.
+- Blocking: the ball comes off slower if the bat is moving back as they meet: [Physics Stop](https://blog.waikato.ac.nz/physicsstop/?p=1449), a physicist's explanation. **Assumed**: how much it gives, 3 to 4 m/s;
+  no measured figure was found.
+- Running between the wickets is written by eye: the bat ahead in one hand, the reach for the crease over the last 2.3 m, where each batter runs (1.7 m and 2.5 m from the middle), and the walk of 3.4 m
+  down the pitch at the bowler's end. The speeds are each batter's own.

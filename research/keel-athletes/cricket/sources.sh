@@ -11,4 +11,5 @@ OVER_=""; for f in $PEOPLE $TRAINING $N/lib/laws.cap $N/lib/over.cap; do case "$
 FIELD_="$OVER_ $N/lib/field.cap $N/lib/game.cap"                                  # and with nine more, a field
 GROUND_="$PEOPLE research/keel-athletes/lib/carry.cap"                          # and written out for a stadium
 SEEN_="$WHO_ $MOVES_ $N/lib/drawn.cap"                       # and what it looks like: Keel's athletes and their camera
-PLAYED_="$PEOPLE $TRAINING $N/lib/laws.cap $N/lib/over.cap $N/lib/field.cap $N/lib/game.cap $N/lib/fielding.cap research/keel-athletes/lib/carry.cap"          # a ball of that game, written out for a stadium
+RUNS_="$OVER_ $N/lib/field.cap $N/lib/game.cap $N/lib/fielding.cap $N/lib/running.cap"          # and running between the wickets
+PLAYED_="$PEOPLE $TRAINING $N/lib/laws.cap $N/lib/over.cap $N/lib/field.cap $N/lib/game.cap $N/lib/fielding.cap $N/lib/running.cap research/keel-athletes/lib/carry.cap"          # a ball of that game, written out for a stadium

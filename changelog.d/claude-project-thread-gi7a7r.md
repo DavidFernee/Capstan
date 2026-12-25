@@ -9,3 +9,5 @@
   Two people can play an over, each as good as their training: a beginner bowls slower, sprays it wide and misses most.
   Batters who mean to score drive and pull, looking for the gaps. The ball runs over the outfield, eleven fielders chase, catch and throw at
   their own speed and skill, and the batters run what they judge is there.
+  A defended ball drops at the batter's feet, off a bat that gives. The batters can be seen running, bat in hand, and
+  grounding it over the crease, while the bowler goes after the ball.

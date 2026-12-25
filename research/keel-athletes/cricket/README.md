@@ -23,6 +23,7 @@ run what they can. The players are invented.
   hands close at the right moment in the right place; the throw goes to the nearer end. The batters guess how long they have, and can guess wrong.
 - `lib/game.cap`: two invented sides playing on, one ball at a time; ball number n is always the same ball.
 - `lib/fielding.cap`: what a fielder looks like: down and ready, up and running, and down again behind the ball.
+- `lib/running.cap`: the batters between the wickets: out of the stroke, the bat in the right hand, down at the far crease to ground it, and round again for another.
 - `lib/laws.cap`: what each ball means: runs, extras, overs, who faces, who may bowl, ways of being out, who won, and leg before, for which the ball's own
   flight is carried on to the stumps as if no pad had been there.
 - `lib/whites.cap`: the players dressed for a film: each made once and carried by their bones, their clothes worked out at every moment.
@@ -32,8 +33,9 @@ run what they can. The players are invented.
 
 `check.sh` builds and measures all of it; `film.sh` draws the films. Where the figures come from, and which are assumed, is in `SOURCES.md`.
 
-Not here yet: a bowler changing plan, the seam kicking off the pitch, soft hands (a defended ball can come back at 20 m/s, much too fast), a keeper who takes the ball that
-passes the bat, and other strokes than these four. The batters' running is worked out but not yet drawn. Nothing but the far stumps and the fielders who go for it is in the ball's way.
+A batter defends with soft hands: the bat gets there early and is already drawing back, so a fast ball drops at about 5 m/s off the front foot and 8 off the back.
+
+Not here yet: a bowler changing plan, the seam kicking off the pitch, a keeper who takes the ball that passes the bat, and other strokes than these four. Nothing but the far stumps and the fielders who go for it is in the ball's way.
 A batter's best bat speed comes from `training/`, and is about a third above what has been measured in good hitters, so these strokes are played at 65 parts in a hundred of the most they can do.
 Scoring leaves out retiring, five-run penalties, short runs, declaring and following on. In the clean-bowled film the ball's speed, 40 m/s, is set by hand; everywhere else it comes from the bowler.
 Grounds come from the stadiums' own work.
