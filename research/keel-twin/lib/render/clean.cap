@@ -47,7 +47,8 @@ List<int> share(List<int> l,List<int> g,int w){
 const int FINE=64;
 export List<int> clean_indoors(List<int> light,List<int> guide,int w){
     int n=light.len()/3;List<int> l=new List<int>();List<int> g=new List<int>();List<int> by=new List<int>();
-    for(int i=0;i<n;i+=1){int o=i*GUIDE;bool glass=guide[o+3]+guide[o+4]+guide[o+5]<30;int all=0;for(int c=0;c<3;c+=1){int k=1024;if(!glass){k=guide[o+3+c]+90;}by.push(k);all+=k;l.push(light[i*3+c]*1024*FINE/k);}
+    for(int i=0;i<n;i+=1){int o=i*GUIDE;bool glass=guide[o+3]+guide[o+4]+guide[o+5]<30;int all=0;for(int c=0;c<3;c+=1){int k=1024;if(!glass){k=m_max(guide[o+3+c],m_max(guide[o+3],m_max(guide[o+4],guide[o+5]))*30/100)+90;}      // yellow paint sends back hardly any blue, but its sheen does: divided by the paint alone, that sheen would spill on to what lies beside it as violet
+       by.push(k);all+=k;l.push(light[i*3+c]*1024*FINE/k);}
         for(int c=0;c<3;c+=1){g.push(guide[o+c]/2);}for(int c=0;c<3;c+=1){if(glass){g.push(0);}else{g.push(1365);}}g.push(guide[o+6]);g.push(guide[o+7]);int k=all/3;g.push(m_min(guide[o+8],1<<32)*FINE*FINE*1024/k*1024/k);}
     List<int> a=passes(share(l,g,w),g,w,true);
     // Where surfaces meet, a spot that is part one and part the other finds no fellow to be averaged with, and is left a dark or a bright speck. Its light is brought within that of
