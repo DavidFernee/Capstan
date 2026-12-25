@@ -15,3 +15,5 @@
 - Keel's medical library: the shoulder blade and collarbone go up with a lifted arm, as measured with pins in the bones of
   12 people; the upper arm, forearm and wrist turn, and the arm goes behind the body. The ballet's arm positions use them,
   so arms overhead make an oval where they had made a V. `on_the_blade()` says which muscles move the shoulder blade.
+- Keel's medical library: travelling on pointe in tiny steps, along any path and facing any way, with each foot staying
+  where it came down; and going down on to one knee and sitting back on the heel, as Fokine's *The Dying Swan* ends.

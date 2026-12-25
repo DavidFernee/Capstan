@@ -127,7 +127,7 @@ export opaque struct Patient {
         List<Solid> keep=new List<Solid>();
         for(int i=0;i<l.len();i+=1){
             List<Solid> one=self.posed_parts(what,l[i].pose);Spot by=l[i].by;
-            for(int k=0;k<one.len();k+=1){keep.push(moved_(one[k],spot(by.x+apart.x*i,by.y+apart.y*i,by.z+apart.z*i)));}
+            for(int k=0;k<one.len();k+=1){Solid o=one[k];if(l[i].facing!=0){o=turned_about(o,spot(0,0,0),l[i].facing,0,0);}keep.push(moved_(o,spot(by.x+apart.x*i,by.y+apart.y*i,by.z+apart.z*i)));}
         }
         if(keep.len()==0){return none;}
         return new Shot{stage:staged(self,keep),camera:facing_wide(bounds_(keep),turn,lean)};
@@ -135,7 +135,18 @@ export opaque struct Patient {
     // A walk that gets somewhere: one body at so many moments, each six tenths of a cycle after the last.
     Shot? show_travelling(string what,int many,int turn,int lean){
         bool woman=reads_female(self.plan);Path_ w=walked(self.parts,woman,self.looks.age);List<Moment_> l=new List<Moment_>();
-        for(int i=0;i<many;i+=1){l.push(new Moment_{pose:walking_at(i*TOE_OFF),by:w.at_(i*TOE_OFF)});}
+        for(int i=0;i<many;i+=1){l.push(new Moment_{pose:walking_at(i*TOE_OFF),by:w.at_(i*TOE_OFF),facing:0});}
+        return self.show_moments(what,l,spot(0,0,0),turn,lean);
+    }
+    // A body going along on pointe, sideways across the floor and then forward out of it, at so many moments.
+    Shot? show_gliding(string what,int many,int turn,int lean){
+        bool woman=reads_female(self.plan);Glide g=gliding(self.parts,across_the_floor(),named_in(ballet_forms(),"arms in second"),woman,self.looks.age);
+        List<Moment_> l=new List<Moment_>();l.push(g.at_(1000));for(int i=1;i<many;i+=1){l.push(g.at_(1000+i*1100));}
+        return self.show_moments(what,l,spot(0,0,0),turn,lean);
+    }
+    // The end of the swan's dance: down on to the knee, and folded over the other leg.
+    Shot? show_kneeling(string what,int down,int turn,int lean){
+        List<Moment_> l=new List<Moment_>();l.push(down_at(self.parts,down,last_at(down),way_(0,0,0,0),reads_female(self.plan),self.looks.age));
         return self.show_moments(what,l,spot(0,0,0),turn,lean);
     }
     // A jump at five moments: bent, leaving, at the top, landing, and bent again.

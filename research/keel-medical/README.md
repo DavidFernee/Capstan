@@ -529,7 +529,7 @@ each one, so the body stalled and slid back in the middle of a step; it is now a
 rigid piece and rolled over the tip of its toes; the toes now bend at the ball of the foot, by up to 70 degrees. And the
 hips stayed level with the feet when they should lead them. How high the passing foot clears the floor was set by eye.
 
-![a walk that travels, and a leap](moving.jpg)
+![a walk that travels, a leap, tiny steps on pointe, and down on to the knee](moving.jpg)
 
 `anatomy skeleton TURN LEAN W H S B BANDS travelling N` shows one body at N moments of it.
 
@@ -1357,6 +1357,26 @@ is left to muscles that only help.
 a V with the hands apart, and they are now the oval the position is. In second the palms face forward, in allonge the floor.
 The angles were found by asking for the shape, so they are a description of the position and not a measurement of a dancer.
 
+### On pointe, and down to the floor
+
+Fokine's dance of the swan is made of one step, the *pas de bourree suivi*: on pointe, in many tiny steps, while the body goes
+along as if it were carried. `motion/glide` makes it from the top down. It is told only the way the balance point goes along
+the floor and which way the dancer faces. Each foot comes down where the body will be half way through its time on the floor,
+stays exactly there, and is carried on; the legs are whatever reaches. So going sideways, coming forward, turning and standing
+on the spot are all one thing. The tips stay within 3 mm of their places, one is always down, and the body does not rise or fall.
+
+No study was found that measured this step. How many there are in a second (7), how long a foot is down, how high it is lifted
+and how far the knees are eased are **set by eye**, and the file says so at each.
+
+`motion/kneel` ends the dance: down on to the left knee, and then on to the heel with the other leg out in front. What is on
+the floor decides the joints. The front foot stays where it is while the back one goes from its ball to its toes to the
+kneecap, then the knee stays and the front leg slides out; the balance is between the two the whole way. A knee that is sat
+on folds further than one that is only bent: Zelle and others (2007) measured 156 degrees in ten people kneeling right down,
+against 138 to 142 here for a young body, so `sat_on()` allows it that and nothing else does. Skin and muscle are left out,
+so it is the kneecap itself that touches.
+
+`anatomy working TURN LEAN W H S B BANDS gliding N` and `kneeling N` draw them.
+
 ## In the air
 
 `motion/jump.cap` holds four jumps: a sauté in first, a changement, an échappé and a saut de chat. Once the feet leave the floor
@@ -1451,6 +1471,7 @@ name the repertoire actually holds — "yee jee kim yeung ma (the stance)", at 3
 - The jaw: V. Ferrario and others (2005), doi 10.1016/j.archoralbio.2004.10.002.
 - The walk: L. Lau and others (2020), doi 10.2147/CIA.S270407; R. Bohannon and A. Andrews (2011),
   doi 10.1016/j.physio.2010.12.004; M. Orendurff and others (2004), doi 10.1682/jrrd.2003.10.0150.
+- The knee sat on: J. Zelle and others (2007), doi 10.1016/j.clinbiomech.2007.03.009.
 - The shoulder: P. Ludewig and others (2009), *Motion of the shoulder complex during multiplanar humeral elevation*, doi 10.2106/JBJS.G.01483.
 - The pelvis's order of turns: R. Baker (2001), doi 10.1016/s0966-6362(00)00083-7. The arabesque: V. Feipel and others (2003),
   an abstract of the International Society of Biomechanics; M. Hagins and others (2021), doi 10.1016/j.gaitpost.2021.05.032.

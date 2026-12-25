@@ -23,7 +23,7 @@ export struct Leap {
     int across;                                                               // how fast the body goes forward, mm a second
     bool measured;                                                            // whether the rise was measured for this very jump
 }
-export struct Moment_ { Pose pose;Spot by; }                                   // a pose, and where the whole body is carried
+export struct Moment_ { Pose pose;Spot by;int facing; }                        // a pose, and where the whole body is carried and which way it is turned
 // A jump worked out for one body. Heights are of the balance point above the floor, in tenths of a mm; times in ms.
 export struct Flight {
     Leap leap;Atlas a;bool woman;GrownUp age;int from_;int off;int top;int down;int to_;
@@ -51,10 +51,10 @@ export struct Flight {
             for(int i=0;i<10;i+=1){int mid=(lo+hi)/2;if(balance_height(self.a,self.kept_down(h,k,mid,foot,far),self.woman,self.age)<want){lo=mid;}else{hi=mid;}}
             Pose p=self.kept_down(h,k,(lo+hi+1)/2,foot,far);
             Spot was=self.under(pose_of(k),foot);Spot now=self.under(p,foot);
-            return new Moment_{pose:p,by:spot(at_.x+was.x-now.x,floor_lift(self.a,p,self.woman,self.age),at_.z+was.z-now.z)};
+            return new Moment_{pose:p,by:spot(at_.x+was.x-now.x,floor_lift(self.a,p,self.woman,self.age),at_.z+was.z-now.z),facing:0};
         }
         Pose p=self.pose_in(t-self.push);Spot by=self.carried(t-self.push,p);
-        return new Moment_{pose:p,by:spot(by.x,want+floor_of_body(self.a)-balance_of(self.a,p,self.woman,self.age).y,by.z)};
+        return new Moment_{pose:p,by:spot(by.x,want+floor_of_body(self.a)-balance_of(self.a,p,self.woman,self.age).y,by.z),facing:0};
     }
     // The pose so many ms into the flight, and where along the floor the body is carried so that its balance point goes straight.
     Pose pose_in(int ms){
@@ -89,7 +89,7 @@ Pose pose_of(Hold h){return posed(h.left,h.right,h.back);}
 Hold part_way(Hold a,Hold b,int by){return in_jump(a.name,limb_tween(a.left,b.left,by),limb_tween(a.right,b.right,by));}
 Pose between_(Hold a,Hold b,int by){return pose_of(part_way(a,b,by));}
 // The same place on the sole of the other foot.
-Sole other_(Sole f){
+export Sole other_(Sole f){
     string b=$"right {f.bone.slice(5,f.bone.len())}";if(f.rest.z<0){b=$"left {f.bone.slice(6,f.bone.len())}";}
     return new Sole{bone:b,rest:spot(f.rest.x,f.rest.y,-f.rest.z)};
 }
@@ -98,7 +98,7 @@ bool on_both(Atlas a,Pose p,Sole foot,bool woman,GrownUp age){
     Sole o=other_(foot);return fx_abs(moved_with(a,p,woman,age,foot.rest,foot.bone).y-moved_with(a,p,woman,age,o.rest,o.bone).y)<100;
 }
 // Along a smooth curve from nought to far, in 1024ths of the way, that sets off at speed v0 and arrives at speed v1.
-int hermite_(int far,int v0,int v1,int u){
+export int hermite_(int far,int v0,int v1,int u){
     int uu=u*u/1024;int c=uu*u/1024;return (far*(3*uu-2*c)+v0*(c-2*uu+u)+v1*(c-uu))/1024;
 }
 int before_(Atlas a,Hold h,Sole f,bool woman,GrownUp age){

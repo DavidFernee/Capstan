@@ -2499,6 +2499,8 @@ List<Pose> every_way(Atlas a,bool woman,GrownUp g){
     l.push(pose_(on_toes(still_(),3000),still_()));l.push(pose_(on_edge(still_(),3000),on_edge(still_(),-3000)));l.push(mouth_open(upright(),3000));
     List<Hold> h=every_hold();for(int i=0;i<h.len();i+=1){l.push(posed(h[i].left,h[i].right,h[i].back));Hold u=settled(a,h[i],woman,g);l.push(posed(u.left,u.right,u.back));}
     for(int k=0;k<STEP_ONE;k+=100){l.push(walking_at(k));}
+    for(int k=0;k<=SAT;k+=250){Moment_ m=down_at(a,k,last_at(k),way_(0,0,0,0),woman,g);l.push(m.pose);}
+    Glide gl=gliding(a,across_the_floor(),last_kneel(),woman,g);assert(gl.a.many()>10);for(int k=1000;k<2000;k+=130){Moment_ m=gl.at_(k);l.push(m.pose);}
     List<Step_> ph=developpe_phrase();for(int k=50;k<PHRASE;k+=100){Hold d=danced_at(ph,k);l.push(posed(d.left,d.right,d.back));}
     List<Leap> j=leaps();for(int i=0;i<j.len();i+=1){Flight f=flown(a,j[i],woman,g);assert(f.a.many()>10);for(int k=0;k<=4;k+=1){Moment_ m=f.at_(f.lasts()*k/4);l.push(m.pose);}}
     return l;
@@ -2716,4 +2718,71 @@ test "the ballet's arms have the shape the school gives them" {
     assert(moved_with(a,s2,false,g,spot(40,8000,2300),hand_).x<moved_with(a,s2,false,g,spot(40,8000,2400),hand_).x-40);
     Hold al=held_hold(b,"arms in allonge");Pose s4=posed(al.left,al.right,al.back);
     assert(moved_with(a,s4,false,g,spot(40,8000,2300),hand_).y<moved_with(a,s4,false,g,spot(40,8000,2400),hand_).y-70);
+}
+// A place on the body, in the room: carried with its bone, and then with the whole body.
+Spot in_room(Atlas a,Moment_ m,bool woman,GrownUp g,Sole f){
+    Spot q=faced(moved_with(a,m.pose,woman,g,f.rest,f.bone),m.facing);return spot(q.x+m.by.x,q.y+m.by.y-f.rest.y,q.z+m.by.z);
+}
+test "a body on pointe goes along evenly over feet that do not slide" {
+    Patient p=grown_woman(1650);Atlas a=p.atlas_();assert(a.many()>10);GrownUp g=grown_up(26);
+    // To the side, forward, round a quarter turn and to a stop: the feet are told nothing but where the body is.
+    List<Way> w=new List<Way>();w.push(way_(0,0,0,0));w.push(way_(1000,0,4000,0));w.push(way_(2000,-5000,8000,300));w.push(way_(3000,-9000,8000,900));
+    Glide gl=gliding(a,w,named_in(ballet_forms(),"arms in second"),true,g);assert(gl.a.many()>10);
+    Sole tip=soles(a)[2];int high=gl.at_(0).by.y;int longest=0;int nearest=1<<29;
+    List<int> last_x=new List<int>(2,0);List<int> last_z=new List<int>(2,0);List<int> which=new List<int>(2,-1);
+    for(int t=0;t<=3000;t+=25){
+        Moment_ m=gl.at_(t);assert(m.by.y==high);                             // the body neither rises nor falls
+        Spot l=in_room(a,m,true,g,tip);Spot r=in_room(a,m,true,g,other_(tip));
+        nearest=fx_min(nearest,fx_sqrt((l.x-r.x)*(l.x-r.x)+(l.z-r.z)*(l.z-r.z)));
+        bool any=false;
+        for(int k=0;k<2;k+=1){
+            int side=1-2*k;Spot q=l;if(k==1){q=r;}Tread d=gl.tread(t,side);
+            // Reached for and got, by joints held to what this body has; and never under the floor.
+            assert(fx_abs(q.x-d.at_.x)<30&&fx_abs(q.z-d.at_.z)<30&&fx_abs(q.y-d.at_.y)<30);
+            assert(m.pose.asked(side).knee>20&&m.pose.asked(side).knee<400);   // eased always, and never far
+            if(!d.down){assert(d.at_.y>=0);continue;}
+            any=true;
+            if(which[k]==d.since){assert(fx_abs(q.x-last_x[k])<45&&fx_abs(q.z-last_z[k])<45);}
+            else if(which[k]>=0){int sx=q.x-last_x[k];int sz=q.z-last_z[k];longest=fx_max(longest,fx_sqrt(sx*sx+sz*sz));}
+            which[k]=d.since;last_x[k]=q.x;last_z[k]=q.z;
+        }
+        assert(any);                                                           // one foot is always down
+        // The balance point goes where the way goes, to a centimetre.
+        Spot c=faced(balance_of(a,m.pose,true,g),m.facing);Way at_=way_at(w,t);
+        assert(fx_abs(c.x+m.by.x-at_.x)<100&&fx_abs(c.z+m.by.z-at_.z)<100);
+    }
+    assert(nearest>350);                                                       // and the feet do not go through each other
+    assert(longest>1000&&longest<3500);                                        // tiny steps: each foot is moved on by less than its own length and a half
+}
+test "a body goes down on to its knee, and sits, with something always on the floor" {
+    Patient p=grown_woman(1650);Atlas a=p.atlas_();assert(a.many()>10);GrownUp g=grown_up(26);
+    Sole ball=other_(soles(a)[1]);Sole back_=soles(a)[2];int k=bone_i(a,"left kneecap");assert(k>=0);
+    List<int> b=span_(a.parts[k].shape);Sole cap=new Sole{bone:"left kneecap",rest:spot((b[0]+b[3])*5,b[1]*10,(b[2]+b[5])*5)};
+    int floor_=floor_of_body(a);int was=1<<29;int fell=0;Spot planted=spot(0,0,0);Spot knee=spot(0,0,0);
+    for(int d=0;d<=SAT;d+=100){
+        Moment_ m=down_at(a,d,last_at(d),way_(0,0,0,0),true,g);Hold h=hold_("","",m.pose.asked(1),m.pose.asked(-1),m.pose.back_(),true,0,0);
+        // Both legs reach the floor and neither goes through it.
+        for(int side=1;side>=-1;side-=2){assert(fx_abs(lowest_of(a,h,side,true,g)+m.by.y-floor_)<=20);}
+        // Down, evenly as far as the knee.
+        if(d>0&&d<=KNELT){assert(m.by.y<was);if(d>100){assert(fx_abs(was-m.by.y-fell)<60);}fell=was-m.by.y;}
+        if(d<=KNELT||m.by.y<was){was=m.by.y;}
+        Spot f=in_room(a,m,true,g,ball);Spot n=in_room(a,m,true,g,cap);
+        if(d==0){planted=f;}
+        if(d<=KNELT){assert(fx_abs(f.x-planted.x)<10&&fx_abs(f.z-planted.z)<10);}  // the front foot does not move
+        if(d==KNELT){knee=n;}
+        if(d>KNELT){assert(fx_abs(n.x-knee.x)<350);}                          // nor then the knee, but for rolling on its cap
+        // The balance is between what is before and what is behind.
+        int bal=balance_of(a,m.pose,true,g).x+m.by.x;
+        assert(bal>f.x&&bal<in_room(a,m,true,g,back_).x);
+    }
+    // Sitting folds the knee further than it folds unaided, by as much as was measured, and only when it is sat on.
+    Moment_ sat=down_at(a,SAT,last_sit(),way_(0,0,0,0),true,g);assert(sat.pose.asked(1).pressed);
+    List<int> closed=turns_of(sat.pose.asked(1),1,true,g,true,1);assert(fx_abs(closed[1])==PRESSED);
+    List<int> bent=turns_of(limbs(0,PRESSED,0,0,0),1,true,g,true,1);assert(fx_abs(bent[1])<1450);
+    // The hands lie over the front foot and not through the floor.
+    for(int side=1;side>=-1;side-=2){string n="left middle finger, last bone";if(side<0){n="right middle finger, last bone";}
+        List<Solid> hand_=stood_some(a,sat.pose,true,g,new List<int>(1,bone_i(a,n)));assert(span_(hand_[0])[1]*10+sat.by.y>=floor_);}
+    // Folded over the front leg, the head comes down to within a hand or two of the knee it is over.
+    Spot head=moved_with(a,sat.pose,true,g,spot(0,16500*a.tall/1750,0),"cranium");
+    assert(head.y+sat.by.y-floor_<5500&&head.x<joint_posed(a,sat.pose,true,g,0,1).x-3000);
 }
