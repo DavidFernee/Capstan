@@ -1,6 +1,6 @@
 #!/bin/sh
 # Draws Keel cricket's films, a few frames at a time side by side, and joins them if ffmpeg is there.
-#   research/keel-athletes/cricket/film.sh stumps|clean|ground OUT          after check.sh, and for `ground`, the Melbourne Cricket Ground, after research/keel-sport/check.sh. `stumps` takes about half an hour on four cores, the others some hours
+#   research/keel-athletes/cricket/film.sh stumps|clean|ground|drive OUT          after check.sh, and for `ground` and `drive`, on the Melbourne Cricket Ground, after research/keel-sport/check.sh. `stumps` takes about half an hour on four cores, the others some hours
 set -eu
 what=$1; mkdir -p "$2"; out=$(cd "$2" && pwd); cd "$(dirname "$0")"; b=$PWD/build; cd "$out"
 if [ "$what" = stumps ]; then
@@ -22,6 +22,22 @@ elif [ "$what" = ground ]; then
         n=4; if [ $0 = A ]; then view="-36000 2300 1700 4000 1150 0 8200"; who="A0 A2 A1"; [ $1 -lt 1030 ] || n=1; else view="14600 1150 -5600 9500 850 0 4600"; who="C0 C2"; [ $1 -lt 1088 ] || n=3; fi
         "$moments" 200 $view 960 540 24 60 705 10058 0 270 $1 $n -1 $who > $0_$1.raw'
     ! command -v ffmpeg >/dev/null || cat $(ls A_*.raw | sort -t_ -k2 -n) $(ls C_*.raw | sort -t_ -k2 -n) | ffmpeg -loglevel error -y -f rawvideo -pix_fmt rgb24 -s 960x540 -framerate 25 -i - -c:v libx264 -crf 17 -pix_fmt yuv420p ground.mp4
+elif [ "$what" = drive ]; then                                 # ball 102 of lib/game's match: driven to cover, in real time from behind square, then the stroke five times slower from the off side
+    export moments=$b/../../../keel-sport/build/moments CAPSTAN_MAX_HEAP=5000000000
+    number() { od -An -tu"$3" -j"$2" -N"$3" "$1" | tr -d ' '; }
+    posed() { stem=$1; "$b/game_ground" 102 "$2" "$3" "$4" "$5" "$6" "$7" > "$stem.all"; at=0; f=$3
+        while [ "$f" -le "$4" ]; do n=$(number "$stem.all" $((at+4)) 4); m=$(number "$stem.all" $((at+8)) 4); size=$((13+n*20+m*9)); size=$((size+$(number "$stem.all" $((at+size-1)) 1)*20))
+            tail -c +$((at+1)) "$stem.all" | head -c "$size" > "${stem}_$f.kfg"; at=$((at+size)); f=$((f+1)); done; rm "$stem.all"; }
+    cp "$b"/../../../keel-sport/build/figures/crowd_*.kfn .
+    posed A2 2 980 1052 40000 1000 0; posed C2 2 1048 1100 8000 1000 0
+    posed A0 0 980 1052 40000 2300 200 & posed C0 0 1048 1100 8000 1500 100 & posed A4 14 980 1052 40000 3500 400 & wait
+    posed A1 1 980 1052 40000 3000 350 & posed A3 3 980 980 40000 2300 128 & posed A5 15 980 980 40000 2300 128 & wait
+    f=981; while [ "$f" -le 1052 ]; do for s in A3 A5; do ln -f ${s}_980.kfg ${s}_$f.kfg; done; f=$((f+1)); done            # these two only wait
+    export CAPSTAN_MAX_HEAP=7000000000
+    printf '%s\n' 'C 1048 27' 'C 1075 26' 'A 980 37' 'A 1017 36' | xargs -P 2 -L 1 sh -c '
+        if [ $0 = A ]; then view="19058 2200 6000 2158 900 -4700 18700"; who="A0 A1 A2 A3 A4 A5"; else view="3058 1300 -6000 8858 950 -100 4300"; who="C0 C2"; fi
+        "$moments" 200 $view 960 540 18 60 705 10058 0 270 $1 $2 -1 $who > $0_$1.raw'
+    ! command -v ffmpeg >/dev/null || cat A_980.raw A_1017.raw C_1048.raw C_1075.raw | ffmpeg -loglevel error -y -f rawvideo -pix_fmt rgb24 -s 960x540 -framerate 25 -i - -c:v libx264 -crf 17 -pix_fmt yuv420p drive.mp4
 else                                                           # the bowler from the off side, then the batter and the wicket, at half speed
     { seq 960 4 1007 | sed 's/^/2 /'; seq 1010 4 1041 | sed 's/^/1 /'; } | xargs -P 4 -L 1 sh -c "'$b/clean' \$0 \$1 \$(( \$1 + 3 )) 20000 16 960 1000"
 fi
