@@ -13,7 +13,8 @@ YACHT_TEST = [f for f in PACK if f != "capstan/pack.cap"] + ["capstan/yacht_test
 ANATOMY = PEOPLE + ["capstan/anatomy_test.cap"]
 FILM = GAME[:-1] + ["capstan/film.cap"]
 # One frame of the voyage drawn from Capstan alone, through the graphics driver. A trial: see GPU-CAPABILITY.md.
-GPU = [f for f in PACK if f != "capstan/pack.cap"] + [f for f in GAME if f not in PACK and f != "capstan/trace.cap"] + ["lib/gpu/words.cap", "lib/gpu/device.cap", "lib/gpu/shade.cap", "lib/materials/paint.cap", "lib/materials/paint_land.cap", "lib/gpu/air_and_sea.cap", "capstan/gpu_frame.cap", "capstan/gpu_voyage.cap"]
+# Without the parts it has no use for: with them it is over the compiler's 250,000 nodes.
+GPU = [f for f in PACK if f not in ("capstan/pack.cap", "lib/core/lighten.cap", "lib/people/measured.cap", "lib/people/someone.cap")] + [f for f in GAME if f not in PACK and f != "capstan/trace.cap"] + ["lib/gpu/words.cap", "lib/gpu/device.cap", "lib/gpu/shade.cap", "lib/materials/paint.cap", "lib/materials/paint_land.cap", "lib/gpu/air_and_sea.cap", "capstan/gpu_frame.cap", "capstan/gpu_voyage.cap"]
 GPU_TEST = GPU[:-1] + ["capstan/gpu_test.cap"]
 MATERIALS = ["lib/materials/materials.cap", "capstan/materials_out.cap"]
 SOUND = GAME[:-1] + ["lib/sound/synth.cap", "capstan/film.cap", "capstan/soundtrack.cap"]
