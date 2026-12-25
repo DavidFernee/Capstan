@@ -19,11 +19,11 @@ crew=${CREW:-$part}; mkdir -p "$crew"; i=0; while [ "$i" -lt 7 ]; do echo "$i"; 
 others=; for i in 0 1 2 3 4 5 6; do [ "$crew/c$i.kfg" -ef "$players/c$i.kfg" ] || cp "$crew/c$i.kfg" "$players/"; others="$others c$i.kfg $("$build/crew" "$i")"; done
 # The crowd is Keel sport's twelve, made once and kept there; making them takes a quarter of an hour. CROWD names another folder to keep them in.
 seats=${CROWD:-$(cd "$(dirname "$0")/../../../keel-sport" && pwd)/build/figures}; "$(dirname "$0")/../../../keel-sport/programs/crowd.sh" "$seats"; cp "$seats"/crowd_*.kfn "$players/"
-free=$(awk '/^MemAvailable/{print int($2*80/100)}' /proc/meminfo 2>/dev/null || echo 8000000); CAPSTAN_MAX_HEAP=${CAPSTAN_MAX_HEAP:-$((free/workers*1024))}; export CAPSTAN_MAX_HEAP
-# Fifteen frames to a program: each has the whole arena to raise first, but one that fails loses only its own.
-i=0; while [ "$i" -lt "$many" ]; do echo "$i"; i=$((i+15)); done > "$part/starts"
+free=$(awk '/^MemAvailable/{print int($2*70/100)}' /proc/meminfo 2>/dev/null || echo 8000000); CAPSTAN_MAX_HEAP=${CAPSTAN_MAX_HEAP:-$((free/workers*1024))}; export CAPSTAN_MAX_HEAP
+# Thirty-six frames to a program: each has the whole arena to raise and draw once first.
+i=0; while [ "$i" -lt "$many" ]; do echo "$i"; i=$((i+36)); done > "$part/starts"
 export others build part players from many every camera w h samples thrift minutes
-xargs -P "$workers" -n 1 sh -c 'i=$1; end=$((i+15)); [ "$end" -le "$many" ] || end=$many; name=$(printf "strip%05d" "$i"); set --
+xargs -P "$workers" -n 1 sh -c 'i=$1; end=$((i+36)); [ "$end" -le "$many" ] || end=$many; name=$(printf "strip%05d" "$i"); set --
 while [ "$i" -lt "$end" ]; do ms=$((from+every*i/1000)); set -- "$@" "a.$i" $("$build/figure" 0 "$ms") "b.$i" $("$build/figure" 1 "$ms") $("$build/figure" "$ms"); i=$((i+1)); done
 cd "$players" && "$build/arena_film" "$camera" "$w" "$h" "$samples" "$thrift" "$minutes" 7 $others "$@" > "$part/$name"' film < "$part/starts"
 cat "$part"/strip* > "$out"; [ "$(wc -c < "$out")" -eq $((w*h*3*many)) ] || { echo "a frame is missing" >&2; exit 1; }
