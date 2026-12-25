@@ -39,6 +39,7 @@ A `Stance` is written as one would describe it: how pelvis, chest and head are t
 ```java
 Athlete a=anyone(12,p);                                  // a whole person from a number: build, age, face, skin, hair, eyes
 a.bare=true;                                             // a man in shorts, a woman in a sports bra and shorts
+Athlete d=david(p);                                      // the one real person here, who asked for it: a likeness by eye, from shape numbers alone
 Physique b=body_of(Grown.Man,1800,80,28,600,250,0,shares);   // or a body with the share of each muscle given
 ```
 

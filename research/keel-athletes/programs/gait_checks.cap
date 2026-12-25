@@ -34,5 +34,12 @@ int main(){Marks t=new Marks{good:0,bad:0};
     // ---- a jump
     Movement up=jump_up(b,400,100);v=seen(b,up);g=played(b,up);int off=0;int on=0;for(int ms=0;ms<up.lasts();ms+=10){if(up.on_at(ms)==IN_AIR){if(off==0){off=ms;}on=ms+10;}}t.near(on-off,550,590,"a jump of 0.4 m: time in the air, ms (571 by the earth's pull)");t.near(v.stand,90,112,"a jump: the most the knees bend, degrees");t.that(v.slid<=30&&v.low<=5,$"a jump: a planted foot moves {v.slid/10}.{v.slid%10} mm at most, and nothing sinks more than {v.low} mm");
     int give=0;for(int ms=on;ms<up.lasts();ms+=10){give=m_max(give,bent_at_(g.at(b,ms),0));}t.near(give,69,82,"landing: the most the knees give, degrees (69 to 80 measured)");t.near(bent_at_(g.at(b,on),0),15,28,"landing: how bent the knees are as the toes touch, degrees (19 to 22 measured)");
+    // ---- which muscles work when, against Dorn and others (2012)
+    int calf3=0;int calf9=0;int ham3=0;int ham9=0;int flex3=0;int flex9=0;for(int w=0;w<2;w+=1){int k=3500+w*5500;Movement m=run_at(b,k);Played q=played(b,m);int all_=stride_ms(k);int down=down_ms(k);List<int> top=new List<int>(PULLS_A_SIDE,0);List<int> when_=new List<int>(PULLS_A_SIDE,0);
+        for(int ms=40;ms<all_+40;ms+=10){List<int> p=pulls_at(b,q,ms);for(int i=0;i<PULLS_A_SIDE;i+=1){if(p[PULLS_A_SIDE+i]>top[i]){top[i]=p[PULLS_A_SIDE+i];when_[i]=ms%all_;}}}string what=$"running at {k/1000} m/s";
+        t.that(when_[PULL_CALVES]<=down,$"{what}: the calves pull hardest with the foot on the ground, {when_[PULL_CALVES]} ms after it lands");t.that(when_[PULL_QUADS]<=down+20,$"{what}: so do the quads, {when_[PULL_QUADS]} ms after");
+        t.that(when_[PULL_HAMS]>all_*3/4,$"{what}: the hamstrings pull hardest late in the swing, {all_-when_[PULL_HAMS]} ms before the foot lands");t.that(when_[PULL_HIP_FLEXORS]>=down*4/10&&when_[PULL_HIP_FLEXORS]<down+(all_-down)/2,$"{what}: the hip flexors pull hardest as the leg starts to come through, {when_[PULL_HIP_FLEXORS]} ms after the foot lands");
+        if(w==0){calf3=top[PULL_CALVES];ham3=top[PULL_HAMS];flex3=top[PULL_HIP_FLEXORS];}else{calf9=top[PULL_CALVES];ham9=top[PULL_HAMS];flex9=top[PULL_HIP_FLEXORS];}}
+    t.that(ham9*calf3>ham3*calf9&&flex9>flex3,$"from an easy run to a sprint the hamstrings go from {ham3} to {ham9} thousandths and the calves from {calf3} to {calf9}: a sprint is run from the hip");
     println($"{t.good} passed, {t.bad} failed");if(t.bad>0){return 1;}return 0;}
 Stance played_at_(Physique b,Movement m,int ms){return m.posed(ms);}
