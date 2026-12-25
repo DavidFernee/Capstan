@@ -212,11 +212,14 @@ export string model_name(int i) {
     if (i >= 174 && i < 190) { string far = ""; if (i % 2 == 1) { far = " far"; } if (i < 186) { return $"crowd {(i - 174) / 2}" + far; } if (i < 188) { return "picket" + far; } return "cairo officer" + far; }
     if (i >= 190 && i < 193) { return $"gang {i - 190}"; } if (i == 193) { return "hurt"; }
     if (i >= 200 && i < 208) { return $"lead walk {i - 200}"; } if (i == 208) { return "lead halt"; } if (i >= 209 && i < 212) { return $"lead beckon {i - 209}"; } if (i == 212) { return "lead stoop"; } if (i >= 215 && i < 219) { return $"school {i - 215}"; } if (i == 219) { return "well"; } if (i == 220) { return "trough"; } if (i == 221) { return "flag"; } if (i == 222) { return "things"; } if (i == 223) { return "iron bed"; } if (i == 224) { return "lantern"; } if (i >= 225 && i < 233) { return $"medic walk {i - 225}"; } if (i == 233) { return "medic halt"; } if (i >= 234 && i < 237) { return $"medic beckon {i - 234}"; } if (i >= 237 && i < 240) { return $"abed {i - 237}"; } if (i >= 240 && i < 242) { return $"residence {i - 240}"; } if (i == 242 || i == 243) { return $"household {i - 242}"; } if (i >= 244 && i < 252) { return $"mate walk {i - 244}"; } if (i == 252) { return "mate halt"; } if (i >= 253 && i < 256) { return $"mate beckon {i - 253}"; } if (i >= 256 && i < 264) { string far = ""; if (i % 2 == 1) { far = " far"; } return numbers_word(i / 2 - 128) + far; } if (i >= 264 && i < 266) { if (i == 264) { return "thirteen back"; } return "thirteen half"; } if (i >= 266 && i < 286) { string far = ""; if (i % 2 == 1) { far = " far"; } int k = i / 2 - 133; if (k < 8) { return $"advance {k}" + far; } if (k == 8) { return "advance halt" + far; } return "down" + far; } if (i >= CREW && i < CREW + 20) { string far = ""; if (i % 2 == 1) { far = " far"; } return crew_name((i - CREW) / 2) + far; }
-    if (i >= 454) { return jri_name(i); } if (i >= 431) { return jer_name(i); } if (i >= 418) { return ata_name(i); } if (i >= 393) { return gaza_name(i); } if (i >= 386) { return rafa_name(i); } if (i >= 377) { return magdhaba_name(i); } if (i >= 372) { return romani_name(i); } if (i >= 306) { return herd_name(i); }
+    if (i >= 464) { return relief_name(i); } if (i >= 454) { return jri_name(i); } if (i >= 431) { return jer_name(i); } if (i >= 418) { return ata_name(i); } if (i >= 393) { return gaza_name(i); } if (i >= 386) { return rafa_name(i); } if (i >= 377) { return magdhaba_name(i); } if (i >= 372) { return romani_name(i); } if (i >= 306) { return herd_name(i); }
     if (i == 213) { return "cairo stairs"; } if (i == 214) { return "cairo skyline"; }
     if (i >= 194 && i < 200) { string far = ""; if (i % 2 == 1) { far = " far"; } if (i < 196) { return "keeper" + far; } if (i < 198) { return "porter" + far; } return "woman" + far; }
     return "";
 }
+// More furniture (field/bake_relief.cap).
+export const int TENT_ = 464; export const int STRETCHERS = 465; export const int WATER_CART = 466; export const int DUG_TABLE = 467; export const int BIVOUAC = 468; export const int MESS = 469; export const int SIDING = 470; export const int WHEEL_ = 471;
+export string relief_name(int i) { if (i == TENT_) { return "dressing tent"; } if (i == STRETCHERS) { return "dressing stretchers"; } if (i == WATER_CART) { return "water cart"; } if (i == DUG_TABLE) { return "dug table"; } if (i == BIVOUAC) { return "bivouac"; } if (i == MESS) { return "mess table"; } if (i == SIDING) { return "siding"; } return "water wheel"; }
 export int horse_model(int pace, int f, bool far) {
     int k = 0; if (far) { k = 1; }
     if (pace == 1) { return H_WALK + f * 2 + k; } if (pace == 2) { return H_CANTER + f * 2 + k; } if (pace == 3) { return H_GALLOP + f * 2 + k; }
@@ -543,6 +546,8 @@ bool shut(Ride r, int x, int z) {
     for (int i = 0; i < 3; i += 1) { int tx = -24000 + i * 4200; if (in_box(x, z, tx - 450 - e, -29000 - e, tx + 450 + e, -20000 + e)) { return true; } }
     if (in_box(x, z, -6600 - e, -28600 - e, 3000 + e, -24000 + e) || in_box(x, z, 4900 - e, -29000 - e, 12600 + e, -26000 + e)) { return true; }
     if (size_(x - SERGEANT_X) + size_(z - SERGEANT_Z) < 500 + e) { return true; }
+    // The boards by the railway, and the table by the tents.
+    if (in_box(x, z, 4400 - e, -43000 - e, 12000 + e, -39900 + e) || in_box(x, z, 25500 - e, -18200 - e, 29000 + e, -14700 + e)) { return true; }
     // The Major's tent, and his table.
     if (near_rail(x, z, e, -31150, -4850, -26850, -4850) || near_rail(x, z, e, -31150, -1150, -26850, -1150) || near_rail(x, z, e, -31150, -4850, -31150, -1150) || (r.mounted == 1 && in_box(x, z, -31200, -4900, -26000, -1100)) || in_box(x, z, -28900 - e, -4400 - e, -27700 + e, -3600 + e)) { return true; }
     // The railed yard and its race, and the smith's fire and anvil.
@@ -807,6 +812,7 @@ export void scene_of(Ride r) {
             int a = r.ms / 7 + k * 10923; int q = 6500 + k * 520; int x = -3000 + q * cosine(a) / 16384; int z = -2000 + q * sine(a) / 16384; int f = step_of(r.ms * 45 + k * 9000, 8);
             r.show(horse_model(1, f, false), x, 0, z, -a + 16384 + 32768, 0, 0, numbers("1 0 2 3 0 6")[k] + 16);
         }
+        r.show(SIDING, 8200, 0, -41450, 0, 0, 0, 0); r.show(MESS, 27200, 0, -16500, 0, 0, 0, 0); r.show(WATER_CART, -11000, 0, -34200, 6000, 0, 0, 0);
         r.show(387, -26700, 0, 21900, 20000, 0, 0, 0); r.show(389, -21300, 0, 23600, 40000, 0, 0, 0); r.show(SENTRY, SERGEANT_X, 0, SERGEANT_Z, 47500, 0, 0, 0); r.show(MAJOR, -28950, 0, -3950, 32768, 0, 0, 0); r.show(FARRIER, -23500, 0, 21700, 16384, 0, 0, 0); r.show(SENTRY, -15700, 0, 1700, 0, 0, 0, 0); r.show(TROOPER, -22000, 0, -19400, 16384, 0, 0, 0); r.show(TROOPER, 29200, 0, -21900, 32768, 0, 0, 0); r.show(FARRIER, 4300, 0, -19600, 32768, 0, 0, 0); r.show(TROOPER, -15400, 0, 11600, 40000, 0, 0, 0);
     }
     if (r.mode == 1 && r.works > 0) { for (int l = 0; l < 2; l += 1) { int line = LINE_1; if (l == 1) { line = LINE_2; } if (size_(r.z - line) < 900000) { for (int i = 0; i < 20; i += 1) { int x = -95000 + i * 10000; r.show(CAMP + 8 + i % 2, x, rise(r, x, line), line, 0, 0, 0, 0); int far = size_(x - r.x) + size_(line - r.z); if (far < 220000) { int k = 0; if (far > 30000) { k = 1; } r.show(CREW + i % 2 * 2 + k, x, rise(r, x, line), line, 0, 0, 0, 0); } } } } }
