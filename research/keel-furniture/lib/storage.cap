@@ -1,0 +1,58 @@
+// Keel furniture: storage and beds. Bookcase, Drawers, Sideboard, Wardrobe, Bed.
+//
+//   bookcase()     bookcase().of_wood(jarrah_wood()).filled()     chest_of_drawers_of(dimensions(900,950,480),Style.Shaker,cherry_wood())
+export Furnishing make_shelves(Dimensions d,Style style,Wood wood,int fine,bool full){
+    Maker m=maker(wood,fine);int x=d.wide*5;int z=d.deep*5;int h=d.high*10;int t=110;int plinth=800;int top=h-220;if(style==Style.Modern){plinth=1500;}
+    for(int s=-1;s<2;s+=2){m.board(s*(x-150),(plinth+top)/2,0,t,(top-plinth)/2+100,z-60,ALONG_Y);}
+    m.top(0,h,0,x,z,220,30,60,70,0,ALONG_X);int bx=x-150-t;int back=m.timber();planked(m,back,1100);m.block(back,0,(plinth+top)/2,z-110,bx+20,(top-plinth)/2,45,ALONG_Y,8);
+    if(style==Style.Modern){m.board(0,plinth-60,0,x-150,110,z-60,ALONG_X);for(int a=-1;a<2;a+=2){for(int b=-1;b<2;b+=2){m.lathe(a*(x-260),0,b*(z-200),a*(x-420),plinth-150,b*(z-350),"0 95 400 135 1000 195");}}}else{m.board(0,plinth/2+30,-z+170,x-60,plinth/2+30,100,ALONG_X);for(int s=-1;s<2;s+=2){m.board(s*(x-150),plinth/2,0,t,plinth/2,z-70,ALONG_Z);}m.board(0,h-420,-z+130,bx+100,200,90,ALONG_X);
+        for(int s=-1;s<2;s+=2){m.board(s*(x-250),(plinth+top)/2,-z+100,200,(top-plinth)/2,90,ALONG_Y);}}
+    int n=m_clamp((top-plinth)/3400,2,8);int each=(top-plinth)/n;int books=0;
+    for(int i=0;i<n;i+=1){int y=plinth+each*i;m.board(0,y+t,-20,bx,t,z-150,ALONG_X);if(full){books+=row_of_books(m,-bx+130,bx-130,y+t*2,each-t*2-140,-z+260,2*z-560,i*17+3);}}m.books=books;m.bearer("shelf",bx*2/10,d.deep-30,22);
+    return m.done("bookcase",d,d.high);}
+// Books standing in a row, spines to the front: x0 to x1, on y, no taller than room. Returns how many.
+export int row_of_books(Maker m,int x0,int x1,int y,int room,int front,int deep,int seed){
+    List<int> inks=new List<int>();inks.push(0x6B2C2A);inks.push(0x2D4258);inks.push(0xB9A886);inks.push(0x3C5145);inks.push(0x8A6A3F);inks.push(0xD8D0BF);inks.push(0x39322E);inks.push(0x9A4B32);inks.push(0x54677A);inks.push(0xC1965A);
+    int x=x0;int n=0;int same=0;int ink=0;int tall=0;int broad=0;int thick=0;int stop=x1-dice(seed,99)*1700/1023;
+    while(x<stop&&n<200){int q=seed*1000+n;if(same==0){same=1;if(dice(q,1)<240){same=2+dice(q,2)*4/1023;}ink=inks[dice(q,3)*(inks.len()-1)/1023];tall=m_min(room,1850+dice(q,4)*950/1023);broad=m_min(deep,1300+dice(q,5)*600/1023);thick=130+dice(q,6)*280/1023;}same-=1;
+        if(x+thick>x1){break;}int hx=thick/2;int cy=y+tall/2;int z0=front+dice(q,8)*90/1023;
+        int cover=m.stuff_(MATTER_CLOTH,shade_by(ink,92+dice(q,7)*14/1023));if(dice(q,9)<330){m.f.parts[cover].matter=MATTER_PAPER;}
+        // The spine is rounded; the boards stand a little proud of the leaves.
+        m.block(cover,x+hx,cy,z0+30,hx-2,tall/2,34,ALONG_Y,30);m.block(cover,x+13,cy,z0+broad/2+20,11,tall/2,broad/2,ALONG_Y,8);m.block(cover,x+thick-13,cy,z0+broad/2+20,11,tall/2,broad/2,ALONG_Y,8);
+        m.block(m.stuff_(MATTER_PAPER,0xE6DDC8),x+hx,cy,z0+broad/2,m_max(hx-22,8),tall/2-34,broad/2-40,ALONG_Y,8);x+=thick+4;n+=1;}
+    return n;}
+
+// A case on feet. what: 0 drawers from top to bottom; 1 drawers between two doors; 2 two tall doors over a drawer.
+export Furnishing make_case(Dimensions d,Style style,Wood wood,int fine,int what,string name){
+    Maker m=maker(wood,fine);int x=d.wide*5;int z=d.deep*5;int h=d.high*10;int t=105;int foot=1100;if(style==Style.Modern){foot=1700;}if(style==Style.Farmhouse){foot=850;}int lip=150;if(style==Style.Modern){lip=0;}int top=h-240;int bx=x-lip;int bz=z-lip/2;int mid=(foot+top)/2;int half=(top-foot)/2;
+    m.top(0,h,0,x,z,240,30,60,0,0,ALONG_X);planked(m,m.f.parts.len()-1,1300);for(int s=-1;s<2;s+=2){int part=m.timber();planked(m,part,1500);m.block(part,s*(bx-t),mid,0,t,half,bz,ALONG_Y,14);}m.board(0,foot+t,0,bx-t*2,t,bz-20,ALONG_X);m.board(0,mid,bz-110,bx-t*2,half-20,50,ALONG_X);m.board(0,top-60,0,bx-t*2,55,bz-30,ALONG_X);
+    for(int a=-1;a<2;a+=2){for(int b=-1;b<2;b+=2){if(style==Style.Modern){m.lathe(a*(bx-330),0,b*(bz-330),a*(bx-620),foot+10,b*(bz-560),"0 95 300 125 900 190 1000 190");}else if(style==Style.Farmhouse){m.stick(tenths_(a*(bx-300),foot+10,b*(bz-300)),tenths_(a*(bx-300),0,b*(bz-300)),300,300,210,210,24,p3(0,0,WHOLE));}else{m.lathe(a*(bx-330),0,b*(bz-330),a*(bx-330),foot+10,b*(bz-330),"0 175 200 240 500 320 760 300 850 210 900 300 1000 300");}}}
+    int ix=bx-t*2;int y0=foot+t*2;int y1=top-115;int front=-bz+95;bool brass=style==Style.Farmhouse||style==Style.Windsor;
+    if(what==0){ // deeper as they go down
+        int n=m_clamp((y1-y0)/1700,2,7);int unit=(y1-y0)/(n*8+n*(n-1)/2);int y=y1;for(int i=0;i<n;i+=1){int tall=unit*(8+i);if(i==n-1){tall=y-y0;}drawer_(m,0,y-tall/2,front,ix,tall/2,style,brass,d.wide>700);y-=tall;if(i<n-1){m.board(0,y,40,ix,18,bz-150,ALONG_X);}}}
+    if(what==1){int w=ix*2*30/100;int n=3;int tall=(y1-y0)/n;for(int i=0;i<n;i+=1){drawer_(m,0,y0+tall*i+tall/2,front,ix-w,tall/2,style,brass,false);if(i>0){m.board(0,y0+tall*i,40,ix-w,18,bz-150,ALONG_X);}}for(int s=-1;s<2;s+=2){m.board(s*(ix-w),(y0+y1)/2,40,30,(y1-y0)/2,bz-150,ALONG_Y);door_(m,s*(ix-w/2+8),(y0+y1)/2,front,w/2-14,(y1-y0)/2,style,brass,-s);}}
+    if(what==2){int low=2300;drawer_(m,0,y0+low/2,front,ix,low/2,style,brass,true);m.board(0,y0+low,20,ix,40,bz-120,ALONG_X);for(int s=-1;s<2;s+=2){door_(m,s*ix/2,(y0+low+y1)/2+20,front,ix/2-4,(y1-y0-low)/2-20,style,brass,-s);}}
+    m.bearer("top",ix*2/10,d.deep,24);return m.done(name,d,d.high);}
+void drawer_(Maker m,int x,int y,int z,int hx,int hy,Style style,bool brass,bool two){m.eased(x,y,z,hx-20,hy-20,95,ALONG_X,14);if(style==Style.Modern){m.eased(x,y+hy-90,z-120,m_min(hx/3,700),26,70,ALONG_X,18);return;}if(two){for(int s=-1;s<2;s+=2){m.knob(x+s*hx*55/100,y,z-85,130,brass);}}else{m.knob(x,y,z-85,130,brass);}}
+// A frame round a panel that is free to move with the weather, or for Modern one flat board. hand: which side the pull is on.
+void door_(Maker m,int x,int y,int z,int hx,int hy,Style style,bool brass,int hand){if(style==Style.Modern){int part=m.timber();planked(m,part,1500);m.block(part,x,y,z,hx-12,hy-20,95,ALONG_Y,14);m.eased(x+hand*(hx-130),y+hy/6,z-120,26,m_min(hy/3,900),70,ALONG_Y,18);return;}
+    int w=300;int k=hx-12;int q=hy-20;for(int s=-1;s<2;s+=2){m.eased(x+s*(k-w),y,z,w,q,95,ALONG_Y,12);m.eased(x,y+s*(q-w),z+2,k-w*2+4,w,93,ALONG_X,12);}bool tall=hy>4500;if(tall){m.eased(x,y+hy/8,z+2,k-w*2+4,w,93,ALONG_X,12);int up=q-w*2;int c=hy/8;int a0=(up+c+w)/2;int part=m.timber();planked(m,part,1400);m.block(part,x,y+a0,z+45,k-w*2+20,(up-c-w)/2+20,40,ALONG_Y,20);int p2=m.timber();planked(m,p2,1400);m.block(p2,x,y+(c-w-up)/2,z+45,k-w*2+20,(up+c-w)/2+20,40,ALONG_Y,20);}
+    else{int part=m.timber();planked(m,part,1400);m.block(part,x,y,z+45,k-w*2+20,q-w*2+20,40,ALONG_Y,20);}m.knob(x+hand*(k-w),y+hy/9,z-85,130,brass);}
+
+// The head is towards +z.
+export Furnishing make_bed(Dimensions d,Style style,Wood wood,Covering cover,int fine){Maker m=maker(wood,fine);int x=d.wide*5;int z=d.deep*5;int h=d.high*10;int rail=2700;int low=5200;if(style==Style.Modern){low=3300;}int r=330;
+    for(int s=-1;s<2;s+=2){m.eased(s*(x-190),rail,0,125,700,z-r,ALONG_Z,24);
+        if(style==Style.Farmhouse){m.eased(s*(x-r),h/2,z-r,r,h/2,r,ALONG_Y,30);m.eased(s*(x-r),low/2,-z+r,r,low/2,r,ALONG_Y,30);}
+        else if(style==Style.Modern){m.lathe(s*(x-300),0,z-500,s*(x-420),rail-500,z-700,"0 140 1000 260");m.lathe(s*(x-300),0,-z+500,s*(x-420),rail-500,-z+700,"0 140 1000 260");}
+        else{string p="0 170 60 230 150 290 260 330 640 330 800 300 860 240 875 300 890 300 905 210 950 300 980 250 1000 60";m.lathe(s*(x-r),0,z-r,s*(x-r),h,z-r,p);m.lathe(s*(x-r),0,-z+r,s*(x-r),low,-z+r,p);}}
+    m.eased(0,rail,-z+r,x-r,700,130,ALONG_X,24);m.eased(0,rail,z-r,x-r,700,130,ALONG_X,24);
+    if(style==Style.Modern){int part=m.timber();planked(m,part,1500);m.block(part,0,(rail+h)/2,z-150,x,(h-rail)/2,130,ALONG_X,60);}
+    else{int t=h-1500;m.bent(points_(tenths_(-x+r,t,z-r),tenths_(0,t+260,z-r+20),tenths_(x-r,t,z-r)),nums_("110 115 110"),nums_("480 640 480"),40,p3(0,WHOLE,0));if(style==Style.Windsor){int n=d.wide/130;for(int i=1;i<n;i+=1){int xx=-x+r+(2*x-2*r)*i/n;m.lathe(xx,rail+500,z-r,xx,t-200,z-r,"0 90 400 130 500 145 600 130 1000 85");}}else{int part=m.timber();planked(m,part,1500);m.block(part,0,(rail+t)/2+100,z-r,x-r,(t-rail)/2,60,ALONG_Y,10);}m.eased(0,low-1150,-z+r,x-r,330,110,ALONG_X,30);}
+    int mx=x-360;int mz=z-r-180;m.pillow(linen_cover().coloured(0xE9E4DA),0,rail+1350,0,mx,mz,1050,60,true,0);
+    m.pillow(cover,0,rail+2270,-z*17/100,mx+190,mz*84/100,430,330,false,0);
+    int n=2;if(d.wide<1300){n=1;}for(int i=0;i<n;i+=1){int cx=(2*i+1-n)*mx/2;m.pillow(linen_cover().coloured(0xF0ECE3),cx,rail+3150,mz-2050,m_min(mx/n-150,3700),2250,520,820,false,5600);}
+    m.bearer("side rail",d.deep-130,25,140);return m.done("bed",d,(rail+2400)/10);}
+
+// Things to put on things: books in a pile, and a jar.
+export Furnishing pile_of_books(int many){many=m_clamp(many,1,12);Maker m=maker(ash_wood(),FOR_ROOMS);List<int> inks=new List<int>();inks.push(0x54677A);inks.push(0xC9BCA0);inks.push(0x7A3B30);inks.push(0x3C5145);int y=0;for(int i=0;i<many;i+=1){int t=180+dice(i,4)*200/1023;int hx=1250-i*70+dice(i,5)*120/1023;int hz=900-i*50;int dx=dice(i,6)*160/1023-80;int c=m.stuff_(MATTER_CLOTH,inks[i%4]);m.block(c,dx,y+13,0,hx,12,hz,ALONG_X,8);m.block(c,dx,y+t-13,0,hx,12,hz,ALONG_X,8);m.block(c,dx,y+t/2,-hz+30,hx,t/2-2,30,ALONG_X,28);m.block(m.stuff_(MATTER_PAPER,0xE6DDC8),dx,y+t/2,10,hx-35,t/2-24,hz-45,ALONG_X,8);y+=t;}return m.done("pile of books",dimensions(250,y/10,180),0);}
+export Furnishing jar(int high,int rgb){high=m_clamp(high,60,900);rgb=rgb&0xFFFFFF;Maker m=maker(ash_wood(),FOR_PHOTOS);List<int> s=nums_("0 200 40 240 200 340 420 400 620 370 780 250 880 150 950 140 1000 170");for(int i=1;i<s.len();i+=2){s[i]=s[i]*high/100;}m.spun(m.stuff_(MATTER_GLAZE,rgb),tenths_(0,0,0),tenths_(0,high*10,0),s,6);m.spun(m.stuff_(MATTER_PAINT,0x1A1714),tenths_(0,high*10-4,0),tenths_(0,high*10+1,0),scaled_(nums_("0 1200 1000 1200"),high),2);return m.done("jar",dimensions(high*8/10,high,high*8/10),0);}
