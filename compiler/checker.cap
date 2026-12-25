@@ -1088,6 +1088,7 @@ List<string> c_vocab_rows() {
     v.push("cap_refuse");                    // runtime function (capstan_actors.h): refuses a request
     v.push("cap_reply_to");                  // runtime function (capstan_actors.h): takes a reply slot
     v.push("cap_start_timer");               // runtime function (capstan_actors.h): starts a timer, or says why not
+    v.push("cap_start_read_line");           // runtime function (capstan_actors.h): asks for a line of standard input, or says why not
     v.push("cap_give_back");                 // runtime function (capstan_actors.h): gives a credit back
     v.push("cap_release");                   // runtime function (capstan_actors.h): releases a link
     v.push("cap_link_credit");               // runtime function (capstan_actors.h): takes a credit from a link
@@ -15331,24 +15332,27 @@ const string LINK_TYPES = "linear struct Link<A> { Credit<A>? credit() { } Link<
     "enum SpawnRefusal { HopsSpent, BudgetTooSmall, ArgumentsTooLarge } " +
     "void stop() { } void set_exit_status(int status) { }";
 
-// What asks for input from outside (P5). It is added only to a program that uses it: a program without
-// one has no code for it. StartOutcome lists its variants in the order of capstan_actors.h.
-const string START_TYPES = "enum StartOutcome { Started, NoReplySlot, NoIoSlot, BadTime, ClockFailed } " +
-    "StartOutcome start_timer(MonotonicClock clock, int ms, Reply<int> to) { }";
+// What asks for input from outside (P5). Each is added only to a program that calls it, so a program
+// without one has no code for it. StartOutcome lists its variants in the order of capstan_actors.h.
+const string START_OUTCOME = "enum StartOutcome { Started, NoReplySlot, NoIoSlot, OutOfRange, ClockFailed }";
+const string START_TIMER = "StartOutcome start_timer(MonotonicClock clock, int ms, Reply<int> to) { }";
+const string START_READ_LINE = "StartOutcome start_read_line(int max, Reply<Tainted?> to) { }";
 
 // A function that starts something and is answered later, by way of its last parameter.
-export bool is_start(string fn) { return fn == "start_timer"; }
+export bool is_start(string fn) { return fn == "start_timer" || fn == "start_read_line"; }
 
-bool calls_start(List<Node> decls) {
+// Every start function that the program calls.
+Map<int> starts_called(List<Node> decls) {
+    Map<int> found = new Map<int>();
     List<Node> pending = new List<Node>();
     for (int d = 0; d < decls.len(); d += 1) { pending.push(decls[d]); }
     while (pending.len() > 0) {
         Node n = pending[pending.len() - 1];
         pending.pop();
-        if (n.k == N_CALL && is_start(n.s)) { return true; }
+        if (n.k == N_CALL && is_start(n.s)) { found.set(n.s, 1); }
         for (int k = 0; k < n.kids.len(); k += 1) { pending.push(n.kids[k]); }
     }
-    return false;
+    return found;
 }
 
 bool link_takes(string fn) {
@@ -15370,10 +15374,13 @@ void add_link_types(Ctx ctx, List<Node> decls) {
     List<Node> added = parse_program(ctx, lex(ctx, taint(LINK_TYPES), -1));
     Map<int> names = new Map<int>();
     names.set("reply_to", 1);
-    if (calls_start(decls)) {
-        List<Node> starts = parse_program(ctx, lex(ctx, taint(START_TYPES), -1));
-        for (int s = 0; s < starts.len(); s += 1) { added.push(starts[s]); }
-    }
+    Map<int> starts = starts_called(decls);
+    string asks = "";
+    if (starts.keys().len() > 0) { asks = START_OUTCOME; }
+    if (starts.has("start_timer")) { asks += " " + START_TIMER; }
+    if (starts.has("start_read_line")) { asks += " " + START_READ_LINE; }
+    List<Node> asked = parse_program(ctx, lex(ctx, taint(asks), -1));
+    for (int s = 0; s < asked.len(); s += 1) { added.push(asked[s]); }
     for (int a = 0; a < added.len(); a += 1) {
         names.set(added[a].s, 1);
         if (added[a].k != N_ENUM) { added[a].s3 = "runtime"; }
@@ -15683,7 +15690,7 @@ void check_link_uses(Checker c, Node fn, string actor) {
                 }
             }
             if (starts_with(n.s, "$reply$")) {
-                error_at(c.ctx, n, "", "reply_to() can be written only as an argument of a send or of start_timer(), which reserves the slot its answer arrives in");
+                error_at(c.ctx, n, "", "reply_to() can be written only as an argument of a send or of a start_ function, which reserves the slot its answer arrives in");
             }
         }
         for (int k = n.kids.len() - 1; k >= 0; k -= 1) {

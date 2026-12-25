@@ -4,7 +4,7 @@
 [concurrency plan](../proposals/CONCURRENCY-IMPLEMENTATION-PLAN.md). The compiler checks
 actor declarations (step A9), links, credits and replies (A10), and budgets, spawns and what only
 actor Main may do (A11, A8). The C backend builds programs with actors and runs them on one thread
-(P4), with timers. Other I/O (P5), several workers (P6) and the native backend (N3) are still to come. This
+(P4), with timers and standard input. Network and files (P5), several workers (P6) and the native backend (N3) are still to come. This
 document makes David's decisions D1 to D29 (plan §5.1 and §5.4) exact enough to implement and test.
 Where it goes beyond them, §10 says so. §11 records what David has decided since and what is still open.
 
@@ -200,9 +200,12 @@ If that one has itself been used up, it goes to the one before it, and so on up 
 4. **Timers.** `start_timer(clock, ms, reply_to(b))` never waits. The timer takes one of the actor's I/O
    slots, and a reply slot for its answer. It runs for at least 1 millisecond and at most 366 days, so
    timers cannot renew hops faster than time passes (D28). If nothing was started, the outcome says why:
-   the first that applies of `NoReplySlot`, `NoIoSlot`, `BadTime` and `ClockFailed`. Timers fire in the
+   the first that applies of `NoReplySlot`, `NoIoSlot`, `OutOfRange` and `ClockFailed`. Timers fire in the
    order they are due, then in the order they were started.
-5. **Heap.** An actor that allocates past its own quota, after a collection, traps. A sender can only
+5. **Standard input.** `start_read_line(max, reply_to(b))` takes the same two slots. Lines go to those who
+   asked, in the order they asked. Each gets a whole line. If one stops while
+   part of its line has arrived, the next in order gets all of that line.
+6. **Heap.** An actor that allocates past its own quota, after a collection, traps. A sender can only
    ever cause a refusal.
 
 The starting values are those of D21, still to be measured on Aldis and Seachest. The minimum timer

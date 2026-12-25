@@ -35,3 +35,5 @@
 - Concurrency P5, first part: timers. `start_timer(clock, ms, reply_to(b))` never waits, and behaviour `b`
   gets the clock's reading when the time has passed. A timer uses a slot reserved before it starts, and
   stops with its actor. With `CAPSTAN_SCHED_SEED`, time moves only when a timer fires.
+- Concurrency P5, second part: `start_read_line(max, reply_to(b))` asks for a line of standard input without
+  waiting. Timers go on while a line is awaited.

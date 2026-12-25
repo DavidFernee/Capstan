@@ -3,8 +3,10 @@
 
 1. Every run_*.cap is built and run: on its own, under the runtime's own law checks with several
    scheduler seeds, and with a collection forced at every allocation and both heap checks on. The line
-   `// run: STATUS [TEXT]` gives the exit status and text the error must contain.
-2. The same seed gives the same trace; and not every seed gives the same one.
+   `// run: STATUS [TEXT]` gives the exit status and text the error must contain, and `// stdin: TEXT`
+   standard input, which `open` leaves open and empty.
+2. The same seed gives the same trace; and not every seed gives the same one. programs with timers
+   and input notice each runtime broken for them (OUTSIDE_MUTANTS).
 3. The runtime does random things (differential.c), and replay.cap checks every state it goes
    through against the reference machine, verification/actor_machine.cap. With one rule of the
    runtime broken (MUTANTS), it must find a state the machine does not allow.
@@ -16,6 +18,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -28,6 +31,7 @@ VERIFY = {"CAPSTAN_SCHED_VERIFY": "1"}
 STRESS = {"CAPSTAN_GC_STRESS": "1", "CAPSTAN_GC_GEN_VERIFY": "1"}
 # Freed memory is poisoned and never used again, so a program that depends on its heap limit fails.
 POISON = {"CAPSTAN_GC_VERIFY": "1"}
+OPEN = object()
 LIMITED = ("run_quota", "run_refusals")
 EPISODES = 60
 # One rule each, broken by one change to runtime/capstan_actors.h.
@@ -40,20 +44,58 @@ MUTANTS = (
     ("an actor nothing can reach stays", "            cap_actor_stop(a, 1);    /* and back on the list */\n", ""),
     ("an answer keeps its reply slot", "    if (m->slot) cap_slot_free(m->slot);\n    if (m->about)", "    if (m->about)"),
 )
-# The same for timers, which the machine does not have: run_timers.cap must notice.
-TIMER_MUTANTS = (
-    ("timers fire in the order they start", "return a->due < b->due || (a->due == b->due && a->order < b->order);", "return a->order < b->order;"),
-    ("of two timers due together the last fires first", "a->due == b->due && a->order < b->order", "a->due == b->due && a->order > b->order"),
-    ("a timer needs no I/O slot", "me->pending >= me->type->io", "0"),
-    ("a stopped actor's timers go on", "    cap_timers_cancel(a);\n", ""),
-    ("a timer fires at once", "CapTimer t = {now + ms,", "CapTimer t = {now,"),
-    ("a program ends with a timer running", "    if (!cap_ntimers) return cap_ready_first != NULL;\n", "    if (!cap_ready_first) return 0;\n"),
+# The same for what comes from outside, which the machine does not have: the named program must notice.
+OUTSIDE_MUTANTS = (
+    ("run_timers", "timers fire in the order they start", "return a->due < b->due || (a->due == b->due && a->order < b->order);", "return a->order < b->order;"),
+    ("run_timers", "of two timers due together the last fires first", "a->due == b->due && a->order < b->order", "a->due == b->due && a->order > b->order"),
+    ("run_timers", "a timer needs no I/O slot", "me->pending >= me->type->io", "0"),
+    ("run_timers", "a stopped actor's timers go on", "    cap_timers_cancel(a);\n", ""),
+    ("run_timers", "a timer fires at once", "CapTimer t = {now + ms,", "CapTimer t = {now,"),
+    ("run_timers", "a program ends with a timer running", "    if (!cap_ntimers && !cap_line_first) return cap_ready_first != NULL;\n", "    if (!cap_ready_first) return 0;\n"),
+    ("run_input", "part of a line is given as a line", "    if (!end && !cap_in.ended) return false;\n", ""),
+    ("run_input", "the last to ask gets the first line", "if (cap_line_last) cap_line_last->next = l; else cap_line_first = l;", "l->next = cap_line_first; cap_line_first = l;"),
+    ("run_input_late", "a stopped actor still waits for lines", "    cap_lines_cancel(a);\n", ""),
+    ("run_input_late", "a wait for input ignores the timers", "        if (cap_ntimers && cap_timers[0].due - now < left) left = cap_timers[0].due - now;\n", ""),
 )
 
 
-def run(args, env=None, stdin=None):
+def standard_input(path):
+    """What `// stdin:` gives the program: text, a line of N bytes, or OPEN for input that never comes."""
+    with open(path, encoding="utf-8") as f:
+        for line in f:
+            if line.startswith("// stdin: "):
+                text = line[len("// stdin: "):].rstrip("\n")
+                if text.startswith("long "):
+                    return "x" * int(text[len("long "):]) + "\n"
+                return OPEN if text == "open" else text.replace("\\n", "\n")
+    return ""
+
+
+def run_with(args, env, given, limit=300):
+    """Runs args with that input, which arrives in three parts."""
+    out, into = os.pipe()
+    with open(out, "rb") as end, open(into, "wb", buffering=0) as f:
+        if given is OPEN:
+            return run(args, env, end, limit)
+        data = given.encode()
+        f.write(data[:3])
+
+        def rest():
+            for part in (data[3:9], data[9:]):
+                time.sleep(0.01)
+                f.write(part)
+            f.close()
+        writer = threading.Thread(target=rest)
+        writer.start()
+        try:
+            return run(args, env, end, limit)
+        finally:
+            writer.join()
+
+
+def run(args, env=None, stdin=None, limit=300):
     p = subprocess.run(args, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, check=False,
-                       timeout=300, env={**os.environ, "CAPSTAN_TEST_TOKEN": "open sesame", **(env or {})}, stdin=stdin)
+                       timeout=limit, env={**os.environ, "CAPSTAN_TEST_TOKEN": "open sesame", **(env or {})}, stdin=stdin)
     return p.returncode, p.stdout
 
 
@@ -86,10 +128,13 @@ def check_program(compiler, path, tmp):
     if name not in LIMITED:
         stressed.update(POISON)
     ways = [{}, {**VERIFY, **stressed}]
-    ways += [{**VERIFY, "CAPSTAN_SCHED_SEED": str(seed)} for seed in SEEDS]
-    ways.append({**VERIFY, **stressed, "CAPSTAN_SCHED_SEED": "9"})
+    given = standard_input(path)
+    # A seeded run waits for its input when the seed says that it comes, so there it must come.
+    if given is not OPEN:
+        ways += [{**VERIFY, "CAPSTAN_SCHED_SEED": str(seed)} for seed in SEEDS]
+        ways.append({**VERIFY, **stressed, "CAPSTAN_SCHED_SEED": "9"})
     for env in ways:
-        status, out = run([exe], env)
+        status, out = run_with([exe], env, given)
         if status != want or text not in out:
             failures.append(f"{name} with {env}: status {status}, expected {want}\n{out}")
     return failures
@@ -141,33 +186,45 @@ def check_machine(compiler, tmp):
     return failures, f"{text.strip()}; {len(MUTANTS)} broken runtimes found"
 
 
-def check_timers(compiler, tmp):
-    """run_timers.cap notices every broken runtime, and without a seed it takes real time."""
-    out = os.path.join(tmp, "timers")
-    error = build(compiler, os.path.join(HERE, "run_timers.cap"), out)
-    if error:
-        return [f"run_timers.cap: does not build\n{error}"]
-    failures = []
+def check_outside(compiler, tmp):
+    """Each program notices the runtimes broken for it, and without a seed timers take real time."""
+    failures, sources = [], {}
+    for name in sorted({m[0] for m in OUTSIDE_MUTANTS}):
+        sources[name] = os.path.join(tmp, "outside_" + name)
+        error = build(compiler, os.path.join(HERE, name + ".cap"), sources[name])
+        if error:
+            return [f"{name}: does not build\n{error}"]
     start = time.monotonic()
-    status, text = run([out])
+    status, text = run([sources["run_timers"]])
     if status or time.monotonic() - start < 0.02:
-        failures.append(f"run_timers.cap: status {status}, or it did not wait for its timers\n{text}")
+        failures.append(f"run_timers: status {status}, or it did not wait for its timers\n{text}")
     with open(os.path.join(ROOT, "runtime", "capstan_actors.h"), encoding="utf-8") as f:
         whole = f.read()
-    for i, (what, old, new) in enumerate(TIMER_MUTANTS):
+    for i, (name, what, old, new) in enumerate(OUTSIDE_MUTANTS):
         if whole.count(old) != 1:
             failures.append(f"mutant '{what}': its text is in the runtime {whole.count(old)} times")
             continue
-        broken = os.path.join(tmp, f"broken_timers{i}")
-        os.mkdir(broken)
-        with open(os.path.join(broken, "capstan_actors.h"), "w", encoding="utf-8") as f:
+        include, exe = os.path.join(tmp, f"broken_outside{i}"), sources[name] + str(i)
+        os.mkdir(include)
+        with open(os.path.join(include, "capstan_actors.h"), "w", encoding="utf-8") as f:
             f.write(whole.replace(old, new))
-        status, text = run([CC, "-I" + broken, *FLAGS, out + ".c", "-o", out + str(i)])
+        status, text = run([CC, "-I" + include, *FLAGS, sources[name] + ".c", "-o", exe])
         if status:
             failures.append(f"mutant '{what}' does not build\n{text}")
-        elif not any(run([out + str(i)], {**VERIFY, "CAPSTAN_SCHED_SEED": str(seed)})[0] for seed in SEEDS):
-            failures.append(f"with '{what}', run_timers.cap still passes")
+            continue
+        given = standard_input(os.path.join(HERE, name + ".cap"))
+        ways = [{}] if given is OPEN else [{"CAPSTAN_SCHED_SEED": str(seed)} for seed in SEEDS] + [{}]
+        if not any(notices(exe, {**VERIFY, **way}, given) for way in ways):
+            failures.append(f"with '{what}', {name} still passes")
     return failures
+
+
+def notices(exe, env, given):
+    """Whether a broken runtime makes the program fail, or never end."""
+    try:
+        return run_with([exe], env, given, 5)[0] != 0
+    except subprocess.TimeoutExpired:
+        return True
 
 
 def run_against(replay, include, tmp, name):
@@ -193,10 +250,10 @@ def main():
     with tempfile.TemporaryDirectory() as tmp:
         with concurrent.futures.ThreadPoolExecutor(os.cpu_count()) as pool:
             machine = pool.submit(check_machine, compiler, tmp)
-            timers = pool.submit(check_timers, compiler, tmp)
+            outside = pool.submit(check_outside, compiler, tmp)
             failures = [f for found in pool.map(lambda p: check_program(compiler, p, tmp), programs) for f in found]
             different, compared = machine.result()
-        failures += different + timers.result()
+        failures += different + outside.result()
         if not failures:
             failures += check_seeds(tmp)
     if failures:

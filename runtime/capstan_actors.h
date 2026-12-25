@@ -480,6 +480,13 @@ typedef struct {
     CapReply *to;
 } CapTimer;
 
+/* A line of standard input that has been asked for (7.4). */
+typedef struct CapLineRead {
+    struct CapLineRead *next;
+    int64_t max;                     /* its longest, in bytes */
+    CapReply *to;
+} CapLineRead;
+
 typedef struct {
     const char *name;
     void (*run)(void *self, void *record);
@@ -521,7 +528,7 @@ typedef struct CapActor {
     CapBudget *budget;               /* what it was spawned with; NULL for Main */
     CapMessage *head, *tail;
     CapReply *slots; int64_t waiting;   /* reply slots; how many are in use */
-    int64_t pending;                 /* I/O slots in use: timers it has started that have not fired */
+    int64_t pending;                 /* I/O slots in use: what it has started that has no answer yet */
     int64_t links;                   /* CapLink records whose target it is */
     int64_t notices;                 /* notices it has asked for that are not queued yet */
     int64_t retired;                 /* credits for it that no longer exist (law 1) */
@@ -558,6 +565,9 @@ static uint64_t cap_sched_state = 0;
 static CapTimer *cap_timers = NULL;      /* a binary heap: the next to fire is the first */
 static size_t cap_ntimers = 0, cap_timers_cap = 0;
 static uint64_t cap_timer_order = 0;
+static CapLineRead *cap_line_first = NULL, *cap_line_last = NULL;   /* who waits for a line, in order */
+static char *cap_line = NULL;            /* the part of a line that has arrived, for the first of them */
+static size_t cap_line_len = 0, cap_line_cap = 0;
 static CapReply cap_reply_none;          /* what reply_to() gives when every slot is in use */
 
 /* Every loop turn, function entry and operation on an actor costs one step (7.1). Running out is
@@ -915,22 +925,32 @@ static CapReply *cap_timer_remove(size_t at) {
     return to;
 }
 
-/* What came of start_timer(), in the order StartOutcome lists them (compiler/checker.cap). */
-enum { CAP_STARTED, CAP_START_NO_REPLY_SLOT, CAP_START_NO_IO_SLOT, CAP_START_BAD_TIME, CAP_START_CLOCK_FAILED };
+/* What came of asking, in the order StartOutcome lists them (compiler/checker.cap). */
+enum { CAP_STARTED, CAP_START_NO_REPLY_SLOT, CAP_START_NO_IO_SLOT, CAP_START_OUT_OF_RANGE, CAP_START_CLOCK_FAILED };
 
-/* start_timer(clock, ms, reply_to(b)): in ms milliseconds, or a little later, b gets the clock's reading.
-   CAP_STARTED; or why not, with the reply slot free again. */
-static int64_t cap_start_timer(CapHost *clock, int64_t ms, void *reply) {
+/* The slots for something the acting actor asks of the outside, if its argument is in range and `now`,
+   a clock's reading, is one. CAP_STARTED; or why not, with the reply slot free again. */
+static int64_t cap_start(CapReply *r, int in_range, int64_t now, const char *what) {
     CapActor *me = cap_acting();
     cap_step(0);
-    CapReply *r = (CapReply *)reply;
     if (r == &cap_reply_none) return CAP_START_NO_REPLY_SLOT;
-    if (r->asker != me || !r->fresh) cap_panic("a timer was given a Reply that is not its own", "CWE-415", 0);
-    int64_t now = cap_clock_now_ms(clock), why = CAP_STARTED;
+    if (r->asker != me || !r->fresh) cap_panic("a request to the outside was given a Reply that is not its own", "CWE-415", 0);
+    int64_t why = CAP_STARTED;
     if (me->pending >= me->type->io) why = CAP_START_NO_IO_SLOT;
-    else if (ms < CAP_TIMER_MIN_MS || ms > CAP_TIMER_MAX_MS) why = CAP_START_BAD_TIME;
+    else if (!in_range) why = CAP_START_OUT_OF_RANGE;
     else if (now < 0) why = CAP_START_CLOCK_FAILED;
     if (why != CAP_STARTED) { cap_slot_free(r); return why; }
+    r->fresh = 0;
+    r->holder_name = what;
+    me->pending++;
+    return CAP_STARTED;
+}
+
+/* start_timer(clock, ms, reply_to(b)): in ms milliseconds, or a little later, b gets the clock's reading. */
+static int64_t cap_start_timer(CapHost *clock, int64_t ms, void *reply) {
+    int64_t now = cap_clock_now_ms(clock);
+    int64_t why = cap_start((CapReply *)reply, ms >= CAP_TIMER_MIN_MS && ms <= CAP_TIMER_MAX_MS, now, "a timer");
+    if (why != CAP_STARTED) return why;
     if (cap_ntimers == cap_timers_cap) {
         size_t nc = cap_timers_cap ? cap_gc_checked_mul(cap_timers_cap, 2) : 16;
         CapTimer *nt = (CapTimer *)cap_gc_meta_array(nc, sizeof(CapTimer));
@@ -939,10 +959,7 @@ static int64_t cap_start_timer(CapHost *clock, int64_t ms, void *reply) {
         cap_timers = nt;
         cap_timers_cap = nc;
     }
-    r->fresh = 0;
-    r->holder_name = "a timer";
-    me->pending++;
-    CapTimer t = {now + ms, cap_timer_order++, r};
+    CapTimer t = {now + ms, cap_timer_order++, (CapReply *)reply};
     cap_timer_place(cap_ntimers++, t);
     return CAP_STARTED;
 }
@@ -954,19 +971,118 @@ static void cap_timer_fire(int64_t now) {
     cap_answer_small(r, 0, now, CAP_HOPS);
 }
 
-/* Fires what is due. With `wait`, and nothing due, waits for the first; then there is one at least. */
-static void cap_timers_due(int wait) {
-    while (cap_ntimers) {
-        int64_t now = cap_io_now();
+/* ---- standard input (7.4) ---- */
+
+/* start_read_line(max, reply_to(b)): b gets the next line that nobody has asked for before. */
+static int64_t cap_start_read_line(int64_t max, void *reply) {
+    int64_t why = cap_start((CapReply *)reply, max >= 0 && max <= CAP_READ_LINE_MAX, 0, "standard input");
+    if (why != CAP_STARTED) return why;
+    CapLineRead *l = (CapLineRead *)cap_gc_meta(sizeof(CapLineRead));
+    l->max = max;
+    l->to = (CapReply *)reply;
+    if (cap_line_last) cap_line_last->next = l; else cap_line_first = l;
+    cap_line_last = l;
+    return CAP_STARTED;
+}
+
+/* Queues Value(text) of an Answer<Tainted?>: outside input. The actor may have no room for it. */
+static void cap_answer_text(CapReply *r, const char *text, size_t len) {
+    CapHeap *to = r->asker->heap;
+    size_t size = (cap_rt_checked_string_bytes((int64_t)len, 1, 1, 0) + 15) & ~(size_t)15;
+    if (cap_heap_promise(to, size) != CAP_FITS) {
+        cap_answer_small(r, 1, CAP_ANSWER_HEAP_FULL, CAP_HOPS);
+        return;
+    }
+    CapStr *s = (CapStr *)cap_gc_meta(size);
+    s->len = (int64_t)len;
+    if (len) memcpy(s->data, text, len);
+    CapActor *a = r->asker;
+    cap_answer_small(r, 0, (int64_t)(uintptr_t)s, CAP_HOPS);
+    /* The text is a block of its own beside the answer's: it holds no reference. */
+    CapParcel *p = &a->tail->parcel;
+    CapLarge *blocks = (CapLarge *)cap_gc_meta_array(2, sizeof(CapLarge));
+    blocks[0] = p->blocks[0];
+    blocks[1].base = (char *)s;
+    blocks[1].size = blocks[1].alloc_size = size;
+    blocks[1].atomic = 1;
+    free(p->blocks);
+    p->blocks = blocks;
+    p->nblocks = 2;
+    p->bytes += size;
+}
+
+/* Takes what has arrived, up to a line's end. True when that line, or the end of input, was given to
+   the first actor that waits. */
+static bool cap_line_take(void) {
+    CapLineRead *l = cap_line_first;
+    const char *from = cap_in.data + cap_in.at;
+    size_t n = cap_in.len - cap_in.at;
+    const char *end = n ? (const char *)memchr(from, '\n', n) : NULL;
+    if (end) n = (size_t)(end - from);
+    if (cap_line_len + n > (size_t)l->max) cap_panic("a line of standard input is longer than start_read_line() allows", "CWE-789", 0);
+    if (cap_line_len + n > cap_line_cap) {
+        size_t nc = cap_line_cap ? cap_line_cap : 256;
+        while (nc < cap_line_len + n) nc = cap_gc_checked_mul(nc, 2);
+        char *nl = (char *)cap_gc_meta(nc);
+        if (cap_line_len) memcpy(nl, cap_line, cap_line_len);
+        free(cap_line);
+        cap_line = nl;
+        cap_line_cap = nc;
+    }
+    if (n) memcpy(cap_line + cap_line_len, from, n);
+    cap_line_len += n;
+    cap_in.at += n + (end != NULL);
+    if (!end && !cap_in.ended) return false;
+    cap_line_first = l->next;
+    if (!cap_line_first) cap_line_last = NULL;
+    CapReply *to = l->to;
+    free(l);
+    to->asker->pending--;
+    CAP_TRACE("sched: standard input answers %s#%llu\n", to->asker->type->name, (unsigned long long)to->asker->id);
+    if (end || cap_line_len) cap_answer_text(to, cap_line, cap_line_len);
+    else cap_answer_small(to, 0, 0, CAP_HOPS);           /* none */
+    cap_line_len = 0;
+    return true;
+}
+
+/* Gives the first actor its line, waiting until there is one. */
+static void cap_line_wait(void) {
+    while (!cap_line_take()) (void)cap_in_fill();
+}
+
+/* An actor that stops waits for nothing. Part of a line may have arrived: the next to ask gets all of it. */
+static void cap_lines_cancel(CapActor *a) {
+    CapLineRead *last = NULL;
+    for (CapLineRead **at = &cap_line_first; *at;) {
+        CapLineRead *l = *at;
+        if (l->to->asker != a) { last = l; at = &l->next; continue; }
+        *at = l->next;
+        a->pending--;
+        cap_slot_free(l->to);
+        free(l);
+    }
+    cap_line_last = last;
+}
+
+/* ---- waiting for the outside ---- */
+
+/* Answers what is due and what has arrived. With `wait`, and nothing yet, waits until there is something. */
+static void cap_io_due(int wait) {
+    bool some = false;
+    while (cap_ntimers || cap_line_first) {
+        while (cap_line_first && (cap_in.at < cap_in.len || cap_in.ended)) some = cap_line_take() || some;
+        int64_t now = cap_ntimers ? cap_io_now() : 0;
         if (now < 0) cap_panic("the clock failed while a timer was running", "CWE-754", 0);
-        if (cap_timers[0].due <= now) {
-            while (cap_ntimers && cap_timers[0].due <= now) cap_timer_fire(now);
-            return;
-        }
-        if (!wait) return;
-        int64_t left = cap_timers[0].due - now;
-        int r = poll(NULL, 0, left > 60000 ? 60000 : (int)left);
-        if (r < 0 && errno != EINTR) cap_panic("cannot wait for a timer", "CWE-754", 0);
+        while (cap_ntimers && cap_timers[0].due <= now) { cap_timer_fire(now); some = true; }
+        int64_t left = !wait || some ? 0 : 60000;
+        if (cap_ntimers && cap_timers[0].due - now < left) left = cap_timers[0].due - now;
+        if (left) cap_out_drain();   /* what was printed is seen before the wait */
+        else if (!cap_line_first) return;
+        struct pollfd in = {STDIN_FILENO, POLLIN, 0};
+        int r = poll(&in, cap_line_first ? 1 : 0, (int)left);
+        if (r < 0 && errno != EINTR) cap_panic("cannot wait for a timer or for input", "CWE-754", 0);
+        if (r > 0) (void)cap_in_fill();
+        else if (!wait || some) return;
     }
 }
 
@@ -982,7 +1098,6 @@ static void cap_timers_cancel(CapActor *a) {
         cap_slot_free(cap_timer_remove(i));
         i = 0;                       /* the heap has moved */
     }
-    if (a->pending) cap_panic("a stopped actor's timer was lost", "CWE-416", 0);
 }
 
 /* ---- what a record holds that moves ---- */
@@ -1246,6 +1361,8 @@ static void cap_actor_stop(CapActor *a, int holds) {
     a->head = a->tail = NULL;
     a->status = CAP_ACTOR_STOPPED;
     cap_timers_cancel(a);
+    cap_lines_cancel(a);
+    if (a->pending) cap_panic("a stopped actor still waits for the outside", "CWE-416", 0);
     while (m) {
         CapMessage *next = m->next;
         if (m->about) { m->about->told = NULL; m->about->asker = NULL; }
@@ -1352,9 +1469,10 @@ static void cap_laws_check(void) {
         }
         for (int64_t i = 0; a->slots && i < a->type->replies; i++) { used += a->slots[i].used; promised += a->slots[i].room; }
         if (used != a->waiting || used > a->type->replies || answers > used) cap_panic("a reply was lost or duplicated", "CWE-682", 0);
-        int64_t timers = 0;
-        for (size_t i = 0; i < cap_ntimers; i++) timers += cap_timers[i].to->asker == a;
-        if (timers != a->pending || timers > a->type->io) cap_panic("an I/O slot was lost or used twice", "CWE-682", 0);
+        int64_t asked = 0;
+        for (size_t i = 0; i < cap_ntimers; i++) asked += cap_timers[i].to->asker == a;
+        for (CapLineRead *l = cap_line_first; l; l = l->next) asked += l->to->asker == a;
+        if (asked != a->pending || asked > a->type->io) cap_panic("an I/O slot was lost or used twice", "CWE-682", 0);
         if (calls > a->mailbox) cap_panic("a mailbox holds more messages than it has slots", "CWE-770", 0);
         if (a->status == CAP_ACTOR_STOPPED ? (a->head || a->heap) : (promised != a->heap->reserved || a->heap->heap + a->heap->reserved > a->heap->max_heap))
             cap_panic("an actor's heap does not match its messages", "CWE-682", 0);
@@ -1371,19 +1489,25 @@ static void cap_laws_check(void) {
     if (actors != CAP_MAIN_ACTORS) cap_panic("the spawn budget is not conserved", "CWE-682", 0);
 }
 
-/* Whether an actor is ready to run, after firing what is due. With nothing ready it waits for the next
-   timer, and without one the program is over. */
+/* Whether an actor is ready to run, after answering what is due. With nothing ready it waits for the
+   next timer or line, and when none is asked for the program is over. */
 static int cap_schedule_more(void) {
-    if (!cap_ntimers) return cap_ready_first != NULL;
+    if (!cap_ntimers && !cap_line_first) return cap_ready_first != NULL;
     if (!cap_sched_seeded) {
-        cap_timers_due(!cap_ready_first);
+        cap_io_due(!cap_ready_first);
         return 1;
     }
-    /* The next timer can fire before any of the actors that are ready, so the seed chooses. */
-    uint64_t n = 1;
+    /* The next timer can fire, or the next line arrive, before any of the actors that are ready, so the
+       seed chooses. */
+    uint64_t n = 0;
     for (CapActor *r = cap_ready_first; r; r = r->ready) n++;
-    while (!cap_ready_first || (cap_ntimers && cap_sched_next() % n == 0)) cap_timer_seeded();
-    return 1;
+    for (;;) {
+        uint64_t timer = cap_ntimers != 0, line = cap_line_first != NULL;
+        if (n + timer + line == 0) return cap_ready_first != NULL;
+        uint64_t k = cap_sched_next() % (n + timer + line);
+        if (k < n) return 1;
+        if (k == n && timer) cap_timer_seeded(); else cap_line_wait();
+    }
 }
 
 static void cap_schedule(void) {
@@ -1433,6 +1557,7 @@ static void cap_check_answered(void) {
 /* Runs the program: actor Main, and then every message until there is none (8). */
 static int cap_actors_run(const CapActorType *type, int takes_budget) {
     cap_gc_init();
+    cap_in.direct = 1;
     cap_sched_seeded = getenv("CAPSTAN_SCHED_SEED") != NULL;
     cap_sched_state = cap_sched_number("CAPSTAN_SCHED_SEED");
     if (cap_sched_seeded) cap_seeded_ms = CAP_SEEDED_START_MS;

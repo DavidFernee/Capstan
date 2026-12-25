@@ -208,6 +208,7 @@ cap_host_close | h->status | scalar | - | a host record's non-reference field (d
 cap_host_poison | h->fd | scalar | - | a host record's non-reference field (descriptor, status, sizes, socket address bytes)
 cap_host_poison | h->status | scalar | - | a host record's non-reference field (descriptor, status, sizes, socket address bytes)
 cap_host_clock | h->last_ms | scalar | - | a host record's non-reference field (descriptor, status, sizes, socket address bytes)
+cap_in_bytes | memcpy:to | stack | - | the caller's local chunk of bytes
 cap_clock_real_ms | h->last_ms | scalar | - | a host record's non-reference field (descriptor, status, sizes, socket address bytes)
 cap_host_boot_clock | h->last_ms | scalar | - | a host record's non-reference field (descriptor, status, sizes, socket address bytes)
 cap_boot_clock_now_ms | h->last_ms | scalar | - | a host record's non-reference field (descriptor, status, sizes, socket address bytes)
@@ -562,9 +563,25 @@ cap_answer_small | memset:&p | stack | - | the parcel or block record, a local
 cap_timer_place | cap_timers[] | nonheap | - | the table of timers: calloc storage
 cap_timer_place | cap_timers[] | nonheap | - | the table of timers: calloc storage
 cap_timer_place | cap_timers[] | nonheap | - | the table of timers: calloc storage
-cap_start_timer | r->fresh | nonheap | - | a reply slot: the runtime's own storage, in no heap
-cap_start_timer | r->holder_name | nonheap | - | a reply slot: the runtime's own storage, in no heap
+cap_start | r->fresh | nonheap | - | a reply slot: the runtime's own storage, in no heap
+cap_start | r->holder_name | nonheap | - | a reply slot: the runtime's own storage, in no heap
 cap_start_timer | memcpy:nt | nonheap | - | the table of timers: calloc storage
+cap_start_read_line | l->max | nonheap | - | a request for a line: calloc storage
+cap_start_read_line | l->to | nonheap | - | a request for a line: calloc storage
+cap_start_read_line | cap_line_last->next | nonheap | - | a request for a line: calloc storage
+cap_answer_text | s->len | nonheap | - | a message block: in no heap until cap_parcel_take
+cap_answer_text | memcpy:s->data | nonheap | - | a message block: in no heap until cap_parcel_take
+cap_answer_text | blocks[] | nonheap | - | the message's parcel, in the mailbox: not the collected heap
+cap_answer_text | blocks[].base | nonheap | - | the message's parcel, in the mailbox: not the collected heap
+cap_answer_text | blocks[].size | nonheap | - | the message's parcel, in the mailbox: not the collected heap
+cap_answer_text | blocks[].alloc_size | nonheap | - | the message's parcel, in the mailbox: not the collected heap
+cap_answer_text | blocks[].atomic | nonheap | - | the message's parcel, in the mailbox: not the collected heap
+cap_answer_text | p->blocks | nonheap | - | the message's parcel, in the mailbox: not the collected heap
+cap_answer_text | p->nblocks | nonheap | - | the message's parcel, in the mailbox: not the collected heap
+cap_answer_text | p->bytes | nonheap | - | the message's parcel, in the mailbox: not the collected heap
+cap_line_take | memcpy:nl | nonheap | - | the line that is arriving: calloc storage
+cap_line_take | memcpy:cap_line+cap_line_len | nonheap | - | the line that is arriving: calloc storage
+cap_lines_cancel | *at | nonheap | - | a request for a line: calloc storage
 cap_each_move | held[].p | nonheap | - | the walk's own list: calloc storage
 cap_each_move | held[].shape | nonheap | - | the walk's own list: calloc storage
 cap_each_move | held[].p | nonheap | - | the walk's own list: calloc storage

@@ -1650,6 +1650,36 @@ static CapStr *cap_read_pinned_fd(int fd, int64_t max) {
     return failed || too_long ? NULL : b.s;
 }
 
+/* Standard input of a program with actors. An actor may not wait for it, and stdio cannot say what
+   it holds already, so these programs read it here instead (cap_in.direct). */
+static struct { int direct, ended; size_t at, len; char data[65536]; } cap_in;
+
+/* Reads what there is, waiting for some; false at the end of input, which is final. */
+static bool cap_in_fill(void) {
+    if (cap_in.ended) return false;
+    ssize_t got;
+    do got = read(STDIN_FILENO, cap_in.data, sizeof cap_in.data); while (got < 0 && errno == EINTR);
+    cap_in.at = 0;
+    cap_in.len = got > 0 ? (size_t)got : 0;
+    cap_in.ended = got <= 0;
+    return got > 0;
+}
+
+static int cap_in_byte(void) {
+    if (!cap_in.direct) return getc(stdin);
+    if (cap_in.at == cap_in.len && !cap_in_fill()) return EOF;
+    return (unsigned char)cap_in.data[cap_in.at++];
+}
+
+static size_t cap_in_bytes(char *to, size_t want) {
+    if (!cap_in.direct) return fread(to, 1, want, stdin);
+    if (cap_in.at == cap_in.len && !cap_in_fill()) return 0;
+    size_t n = cap_in.len - cap_in.at < want ? cap_in.len - cap_in.at : want;
+    memcpy(to, cap_in.data + cap_in.at, n);
+    cap_in.at += n;
+    return n;
+}
+
 /* One line of standard input without its newline, or none at end of input.
    The caller supplies the payload limit; the implementation ceiling is explicit. */
 #define CAP_READ_LINE_MAX ((int64_t)1 << 20)
@@ -1659,7 +1689,7 @@ static CapStr *cap_read_line_max(int64_t max, int64_t loc) {
     CapBuf b = cap_buf_new(128);
     int c, got = 0;
     cap_out_before_input();
-    while ((c = getc(stdin)) != EOF) {
+    while ((c = cap_in_byte()) != EOF) {
         got = 1;
         if (c == '\n') break;
         if (b.s->len >= max)
@@ -1688,7 +1718,7 @@ static CapStr *cap_read_bytes(int64_t n, int64_t loc) {
     cap_out_before_input();
     while (left > 0) {
         size_t want = left < (int64_t)sizeof chunk ? (size_t)left : sizeof chunk;
-        size_t got = fread(chunk, 1, want, stdin);
+        size_t got = cap_in_bytes(chunk, want);
         if (got == 0) break;
         any = true;
         cap_buf_put(&b, chunk, (int64_t)got);

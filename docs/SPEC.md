@@ -866,22 +866,28 @@ actor struct Main {
   behaviour and no other constructor can reach it, nor can actor Main's constructor after its first spawn.
 - **`set_exit_status(int)`** sets the status, 0 to 255, that the program ends with (CWE-681). Only actor
   Main's code may call it.
-- **Timers.** `start_timer(clock, ms, reply_to(b))` starts a timer and does not wait. About `ms`
-  milliseconds later, and never sooner, behaviour `b`, whose one parameter is an `Answer<int>`, gets
-  `Value(now)`, the reading of the clock. The actor needs a `MonotonicClock` of its own. The result is a
-  `StartOutcome` that may not be ignored (CWE-252): `Started`, or why nothing was started,
-  `NoReplySlot`, `NoIoSlot`, `BadTime` (less than 1 millisecond or more than 366 days) or `ClockFailed`.
-  A timer in progress uses one of the actor's reply slots and one of its I/O slots (CWE-770). Timers
-  fire in the order they are due, and those due together in the order they were started. A timer
-  keeps its actor from being unreachable, and never fires once the actor has stopped. This wording is
-  provisional.
-- **Running.** Handlers run one at a time, each to its end. The program ends when no message is left and no timer runs. A trap
+- **Asking the outside.** An actor may not wait, so it asks and gets the answer in a behaviour of its
+  own. Both calls return a `StartOutcome` that may not be ignored (CWE-252): `Started`, or why nothing
+  was started, `NoReplySlot`, `NoIoSlot`, `OutOfRange` or `ClockFailed`. What is in progress uses one of
+  the actor's reply slots and one of its I/O slots (CWE-770). It keeps the actor from being
+  unreachable, and its answer never comes once the actor has stopped. This wording is provisional.
+  - `start_timer(clock, ms, reply_to(b))`: about `ms` milliseconds later, and never sooner, `b(Answer<int>)`
+    gets `Value(now)`, the reading of the clock. The actor needs a `MonotonicClock` of its own, and `ms`
+    is 1 to 366 days. Timers fire in the order they are due, and those due together in the order
+    they were started.
+  - `start_read_line(max, reply_to(b))`: `b(Answer<Tainted?>)` gets the next line of standard input that
+    nobody asked for before, without its newline, or `none` at the end of input. As with
+    `read_line(max)`, `max` is at most 1 MiB and a longer line stops the program (CWE-789). A line that
+    the actor's heap has no room for is lost, and the answer is `Refused(ReceiverHeapFull)`.
+- **Running.** Handlers run one at a time, each to its end. The program ends when no message is left and nothing asked of the outside is in
+  progress. A trap
   in any actor stops all of them. So does a handler that runs for more steps than its actor's `steps`
   (CWE-834), an actor that needs more memory than its `heap` (CWE-400), and a program that would end
   with a request unanswered (CWE-833). That last rule is provisional.
 - **For testing.** `CAPSTAN_SCHED_SEED=N` has the number N choose which actor runs next, and the same
   number gives the same run. Time then moves only when a timer fires, so `clock_now_ms()` shows that
-  time and no run waits for a timer. `CAPSTAN_SCHED_TRACE=1` prints each choice to standard error, and
+  time and no run waits for a timer. A line that an actor asked for may come at any point, and the run
+  waits for it there. `CAPSTAN_SCHED_TRACE=1` prints each choice to standard error, and
   `CAPSTAN_SCHED_VERIFY=1` checks the runtime's own accounts after every message.
 
 ## Statements

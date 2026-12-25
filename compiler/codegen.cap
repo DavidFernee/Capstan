@@ -2091,7 +2091,9 @@ void gen_actor_body(Gen g, List<Node> decls, ShapeTable t, Node f) {
     if (is_start(f.s)) {
         List<CSource> args = new List<CSource>();
         for (int p = 0; p < f.n; p += 1) { args.push(c_ident("cv_u_", cn(f.kids[p].s))); }
-        emit(g, "int64_t cv_refusal = cap_start_timer(" + join(args, ", ") + ") + 1;");
+        CSource start = "cap_start_timer";
+        if (f.s == "start_read_line") { start = "cap_start_read_line"; }
+        emit(g, "int64_t cv_refusal = " + start + "(" + join(args, ", ") + ") + 1;");
         gen_reason(g, "cv_r", c_ident("cv_E_", cn(ty_of(f).name)), "cv_refusal");
         emit(g, "return cv_r;");
         return;
