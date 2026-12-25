@@ -1,6 +1,6 @@
 # The Victorian Heritage Register
 
-**2,431 places and objects**, counted on 25 December 2026. The models touch **30 of its entries**. Ten are drawn whole or nearly, three in part (one building of several, or as first built), and seventeen are outlines: their shape and stuff are as published, but no size was found (ten of those seventeen are one row, Paterson Street). **What was invented, and why, is in [INVENTED.md](../INVENTED.md)**. David asked on 24 December 2026 for all the buildings on it.
+**2,431 places and objects**, counted on 25 December 2026. The models touch **33 of its entries**. Ten are drawn whole or nearly, four in part (one building of several, or as first built), and nineteen are outlines: their shape and stuff are as published, but no size was found (ten of those nineteen are one row, Paterson Street). **What was invented, and why, is in [INVENTED.md](../INVENTED.md)**. David asked on 24 December 2026 for all the buildings on it.
 
 | Done | Register | Checked against | Supposed |
 |---|---|---|---|
@@ -18,20 +18,23 @@
 
 ### From the types
 
-Each of these is a few lines in [churches.cap](churches.cap), [terraces.cap](terraces.cap), [schools.cap](schools.cap) or [hotels.cap](hotels.cap): what is unlike the others, and no more.
+Each of these is a few lines in [churches.cap](churches.cap), [terraces.cap](terraces.cap), [schools.cap](schools.cap), [hotels.cap](hotels.cap) or [homesteads.cap](homesteads.cap): what is unlike the others, and no more.
 
 | Done | Register | Checked against | Supposed |
 |---|---|---|---|
 | St Andrew's, Beechworth, H0347 | [places/117](https://vhd.heritagecouncil.vic.gov.au/places/117) | 65 by 37 ft; stone with a stuccoed front, square tower in the middle, crossing tracery, side buttresses, iron roof, boarded ceiling | That the sizes are outside the walls and leave out the tower; every height, the bays, thicknesses, fittings. The hall of 1883 is missing |
-| Black Lead church, Cambrian Hill, H2173, the church of 1913 only | [places/5642](https://vhd.heritagecouncil.vic.gov.au/places/5642) | About 12 by 8 m; weatherboards, lancets, narthex, iron roof, sloping floor, dado | Every height, the bays, the slope. The church of 1862 beside it is missing, and the pulpit is a plain one |
-| St Peter's, Carapooee, H2176, **outline** | [places/1716](https://vhd.heritagecouncil.vic.gov.au/places/1716) | Quartzite cobbles, brick dressings and corner buttresses, plain brick far wall, iron roof with no ceiling | Every size, the bays, where the door is. The floor is drawn as boards; it is now concrete |
-| 100 to 118 Paterson Street, Princes Hill, H0076 to H0085, **outline** | [places/230](https://vhd.heritagecouncil.vic.gov.au/places/230) to 239 | Ten houses, one storey, patterned brick, iron gallery and railing, rendered parapet, name plates | Every size, the pattern, windows, roof, chimneys, and all the rooms, which are invented on purpose |
+| Black Lead church, Cambrian Hill, H2173, the church of 1913 only | [places/5642](https://vhd.heritagecouncil.vic.gov.au/places/5642) | About 12 by 8 m; weatherboards, lancets, narthex, iron roof, sloping floor, dado, pressed metal inside | Every height, the bays, the slope. The church of 1862 beside it is missing, and the pulpit is a plain one |
+| St Peter's, Carapooee, H2176, **outline** | [places/1716](https://vhd.heritagecouncil.vic.gov.au/places/1716) | Quartzite cobbles, brick dressings and corner buttresses, plain brick far wall, iron roof with no ceiling, concrete floor | Every size, the bays, where the door is. |
+| 100 to 118 Paterson Street, Princes Hill, H0076 to H0085, **outline** | [places/230](https://vhd.heritagecouncil.vic.gov.au/places/230) to 239 | Ten houses, one storey, patterned brick, iron gallery and railing, rendered parapets that vary, name plates | Every size, how the parapets vary, the pattern, windows, roof, chimneys, and all the rooms, which are invented on purpose |
 | Deloraine Terrace, Parkville, H0098, **outline** | [places/902](https://vhd.heritagecouncil.vic.gov.au/places/902) | Five houses, two storeys, brown brick with cream and red, slate, iron verandahs, middle house wider and forward with its pediment | Every size, the pattern, windows, backs, and all the rooms, which are invented on purpose |
 | Lorne, Primary School No. 2162, H1716, **as first built in 1879** | [places/662](https://vhd.heritagecouncil.vic.gov.au/places/662) | One room 24 by 16 ft; freestone, hipped slate roof, bell tower | Height, windows, door, the tower's shape, desks. All built since 1908 is left out |
-| Faraday, Primary School No. 797, H1704, **outline** | [places/443](https://vhd.heritagecouncil.vic.gov.au/places/443) | One room and porch, granite, gabled iron roof, windows on one long side, fire opposite, boarded inside | Every size. The blackboard is on the wrong wall |
-| Mac's Hotel, Melbourne, H0051, **outline** | [places/759](https://vhd.heritagecouncil.vic.gov.au/places/759) | Two storeys, bluestone, keystones, dressed corners, plain parapet, four rooms about a passage | Every size, windows, uses of rooms. The passage upstairs runs the wrong way |
-| Steampacket Hotel, Portland, H0239, **outline** | [places/936](https://vhd.heritagecouncil.vic.gov.au/places/936) | Timber, two storeys, clipped gables, three dormers a side, two chimneys, six rooms about a passage, front verandah | Every size, windows, uses of rooms. Six rooms upstairs, not five; no attic |
+| Faraday, Primary School No. 797, H1704, **outline** | [places/443](https://vhd.heritagecouncil.vic.gov.au/places/443) | One room and porch, granite, gabled iron roof, windows on one long side, fire opposite with the blackboard beside it, boarded inside | Every size |
+| Mac's Hotel, Melbourne, H0051, **outline** | [places/759](https://vhd.heritagecouncil.vic.gov.au/places/759) | Two storeys, bluestone, keystones, dressed corners, plain parapet, four rooms about a passage; upstairs the passage runs along the street | Every size, windows, uses of rooms, the rooms upstairs |
+| Steampacket Hotel, Portland, H0239, **outline** | [places/936](https://vhd.heritagecouncil.vic.gov.au/places/936) | Timber, two storeys, clipped gables, three dormers a side, two chimneys, six rooms about a passage, front verandah | Every size, windows, uses of rooms, which five were upstairs. No attic |
 | Tanswell's Commercial Hotel, Beechworth, H0351, **outline** | [places/105](https://vhd.heritagecouncil.vic.gov.au/places/105) | Brick and stone, two storeys, door in the middle, flat arches, iron verandah of two storeys | Every size, windows, plan, uses of rooms. The stables are left out |
+| Ledcourt Homestead, near Stawell, H0339, **outline** | [places/1123](https://vhd.heritagecouncil.vic.gov.au/places/1123) | Sandstone, one storey, eight rooms on an axis, hipped roof, verandah all round of curved iron on plain posts, french doors in front | Every size, how the rooms lie, all their uses. The pavilions and courtyard of 1875 are left out |
+| Glenample Homestead, near Princetown, H0392, **outline** | [places/962](https://vhd.heritagecouncil.vic.gov.au/places/962) | Local stone, plain Georgian, verandahs on three sides | Every size, plan, roof, windows, rooms |
+| Tyntyndyer Homestead, H2353, the house of 1846 only | [places/2066](https://vhd.heritagecouncil.vic.gov.au/places/2066) | Two rooms of 15 by 12 and 12 by 12 feet, level pine logs between grooved posts, gabled shingle roof, verandah on the east | Heights, doors, windows, furniture; that the rooms lie end to end. The brick skin and all later work are missing |
 
 ### Drawn, but not on the Register
 

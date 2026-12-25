@@ -22,16 +22,27 @@ What was invented was chosen by Claude. No historian or architect has checked it
 
 These differ from what is published, and are not merely guessed.
 
-- **Mac's Hotel:** the passage upstairs runs along the street; here it runs from front to back (E).
-- **Steampacket Hotel:** five main rooms upstairs; here there are six (E). It has an attic; here there are dormers and no attic behind them, because how one climbs to it was not found (A).
-- **Tanswell's Hotel:** flat arches are published for the ground floor only; the upper windows have them here too (E).
-- **Faraday school:** the blackboard hung on the long wall, by the fire; here it is on the end wall (E).
-- **St Peter's, Carapooee:** the floor is now concrete; boards are drawn, as it first had.
+- **Steampacket Hotel:** it has an attic; here there are dormers and no attic behind them, because how one climbs to it was not found (A).
 - **Lorne school:** drawn as built in 1879. Most of it has since been built on or replaced.
-- **Black Lead church:** its fine Corinthian pulpit is replaced by a plain one (B). Its inside walls are pressed metal; plaster is drawn, for want of that surface (E).
-- **Paterson Street:** the parapets vary a little; here all ten are alike (E).
-- **Cape Otway lighthouse:** the last steps are really a metal ladder; all are stone here (E).
-- **Steampacket Hotel's roof** is of split shingles; slates of a wood's colour stand for them (E).
+- **Black Lead church:** its fine Corinthian pulpit is replaced by a plain one (B).
+- **Cape Otway lighthouse:** the last steps are really a metal ladder; all are stone here, because how many are of metal was not found (A).
+- **Ledcourt and Glenample:** Ledcourt's fanlight has rays; here it is a plain pane over the door (E). What was added in 1875 is missing. Glenample is restored; it is drawn without knowing how (A).
+- **Tyntyndyer:** the first house of 1846 is drawn. Bricks were put round it a few years later, so nobody can see it so today. It must have had a fireplace; none is described, so none is drawn (A).
+
+## Put right, and what that took
+
+On the afternoon of 25 December 2026 eight things on the list above were put right. Each needed a new guess.
+
+| Now as published | What was guessed to do it, and why |
+|---|---|
+| Mac's Hotel: the passage upstairs runs along the street | That there are two rooms in front and two behind, and a window at each end of the passage: the passage is described and the rooms are not (A) |
+| Steampacket: five rooms upstairs | Which two of the six were one. The two behind on the left, where no chimney stands between them (A) |
+| Tanswell's: flat arches below only | The heads of the upper windows. Square, the plainest (A) |
+| Paterson Street: the parapets vary | How they vary. Two shapes of name plate and two breadths, in an order of Claude's own (A) |
+| Faraday: the blackboard is by the fire | The desks turned to face it (B) |
+| St Peter's: concrete floor. Black Lead: pressed metal walls. Steampacket: split shingles | The pattern pressed in the metal, the size of the shingles, all colours (A) |
+
+A fault of Claude's own went with them: a bookcase in the hotels' sitting rooms stood in front of a window, and in a new house across a door.
 
 ## Place by place
 
@@ -59,6 +70,9 @@ Every size in the "published" column of [victoria/REGISTER.md](victoria/REGISTER
 | Lorne school | Height, windows, door, the bell tower's shape, forms and desks. The room's 24 by 16 feet are published | A, B |
 | Faraday school | **Every size**, furniture, the porch's shape | A |
 | Mac's, Steampacket and Tanswell's hotels | **Every size**; how many windows; which room was the bar, the dining room or the kitchen; furniture, stairs, colours | A, B |
+| Ledcourt | **Every size**; that the eight rooms lie four a side; how many windows (A). What each room is for and holds, because it may be somebody's home (C) | A, C |
+| Glenample | **Every size**, the plan, the roof, windows, every room; which of two published stones it is of | A, B |
+| Tyntyndyer, 1846 | That the two rooms lie end to end; heights, doors, windows, table and bed. The rooms' sizes, 15 by 12 and 12 by 12 feet, are published | A, B |
 | Beersheba, 1917 | All sizes but those in [SOURCES.md](SOURCES.md); that houses are of eight kinds; which stood where; every house's plan; how rooms were set out; which way the streets run; the ground beyond the town | A, B |
 
 ## In the experiments
