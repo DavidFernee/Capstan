@@ -96,6 +96,17 @@ private const string SEACHEST_AGREE_LABEL = "Seachest key agreement v1";
 // AES-256-GCM key derived from a Message secret.
 private const string SEACHEST_PART_LABEL = "Seachest secret v1";
 const int SEACHEST_AEAD_KEY_CODE = 6;
+// SFrame (RFC 9605) with its cipher suite 5, AES_256_GCM_SHA512_128: the labels its key and salt
+// are derived under, and the suite as the two bytes that follow each.
+private const string SEACHEST_FRAME_KEY_LABEL = "SFrame 1.0 Secret key ";
+private const string SEACHEST_FRAME_SALT_LABEL = "SFrame 1.0 Secret salt ";
+private const int SEACHEST_FRAME_SUITE = 5;
+// 16 MiB of media in one frame; sealed, with the longest header (13 bytes) and the tag (16).
+const int SEACHEST_MAX_FRAME = 16777216;
+const int SEACHEST_MAX_SEALED_FRAME = 16777245;
+const int SEACHEST_MAX_FRAME_METADATA = 1024;
+const int SEACHEST_FRAME_WINDOW = 1024;         // how far behind the newest a late frame may be
+const int SEACHEST_FRAME_KID_BYTES = 8;
 
 // --- Bounds ---------------------------------------------------------------------------
 
@@ -315,10 +326,12 @@ opaque struct SeachestWrapKey {
 //   Chain    the key of an HMAC chain step (seachest_hmac_secret)
 //   Header   an AES-256-GCM key, through seachest_aead_key_from_secret (exactly 32 bytes)
 //   Message  the input of seachest_aead_key_derive, one AES-256-GCM key per message
+//   Media    one direction of a call: the base key of seachest_frame_sender at one end and
+//            seachest_frame_receiver at the other
 //   Shared   key establishment's output (seachest_kem_encapsulate_secret,
 //            seachest_key_agree_secret): HKDF input only
 // Every secret is 32 or 48 bytes, a Header secret exactly 32.
-data enum SeachestUsage { Root, Chain, Header, Message, Shared }
+data enum SeachestUsage { Root, Chain, Header, Message, Shared, Media }
 
 // One output of a derivation: its usage and its length in bytes.
 struct SeachestPart {
@@ -363,6 +376,29 @@ opaque struct SeachestSecret {
     bool approved;
     SeachestSession session;
 }
+
+// One sender of media frames. The module numbers the frames and works each nonce out from the
+// number, so no caller can choose or repeat one.
+opaque struct SeachestFrameSender {
+    List<Tainted int> key;
+    List<Tainted int> salt;
+    List<Tainted int> kid;
+    int uses;                   // frames sealed, and the next frame's number
+    bool live;
+    SeachestModule owner;
+}
+
+// The other end: it takes frames from the first sender whose frame authenticates, each once.
+opaque struct SeachestFrameReceiver {
+    List<Tainted int> secret;   // HKDF-Extract's output, until a sender is known
+    List<Tainted int> key;
+    List<Tainted int> salt;
+    List<Tainted int> kid;      // the sender's key id, empty until a sender is known
+    Tainted int highest;        // the highest frame number accepted, or -1
+    List<Tainted int> seen;     // at n mod SEACHEST_FRAME_WINDOW, n + 1 for the last n accepted there
+    bool live;
+    SeachestModule owner;
+}
 opaque enum SeachestSessionResult { Ok(SeachestSession session, bool approved), Error(string reason) }
 
 opaque enum SeachestSecretResult { Ok(SeachestSecret secret, bool approved), Error(string reason) }
@@ -371,6 +407,8 @@ opaque enum SeachestSecretsResult { Ok(List<SeachestSecret> secrets, bool approv
 // leaves the module.
 opaque enum SeachestSharedEncapsulation { Ok(List<Tainted int> ciphertext, SeachestSecret shared, bool approved), Error(string reason) }
 
+opaque enum SeachestFrameSenderResult { Ok(SeachestFrameSender sender, bool approved), Error(string reason) }
+opaque enum SeachestFrameReceiverResult { Ok(SeachestFrameReceiver receiver, bool approved), Error(string reason) }
 opaque enum SeachestMacKeyResult { Ok(SeachestMacKey key, bool approved), Error(string reason) }
 opaque enum SeachestCmacKeyResult { Ok(SeachestCmacKey key, bool approved), Error(string reason) }
 opaque enum SeachestWrapKeyResult { Ok(SeachestWrapKey key, bool approved), Error(string reason) }
@@ -1388,7 +1426,7 @@ int seachest_session_live(SeachestSession session) { return session.live; }
 // HKDF (RFC 5869, SP 800-56C Rev. 2 two-step) with HMAC-SHA-256/384/512 whose input keying
 // material is the concatenation of inputs (1..8 Shared or Root secrets), with salt a Root
 // secret or, when none, HashLen zero bytes; info is public (at most 1024 bytes). Each of the
-// parts (1..8) is a new secret of its part's usage and length (Root, Chain, Header or Message;
+// parts (1..8) is a new secret of its part's usage and length (Root, Chain, Header, Message or Media;
 // Shared comes only from key establishment), from its own HKDF-Expand of the one PRK with
 // info || seachest_part_info's suffix, which binds its usage, length and index.
 SeachestSecretsResult seachest_hkdf_secrets(SeachestSession session, int alg, List<SeachestSecret> inputs, SeachestSecret? salt, List<Tainted int> info, List<SeachestPart> parts) {
@@ -1638,6 +1676,135 @@ SeachestSecretResult seachest_key_agree_secret(SeachestSession session, Seachest
     return SeachestSecretResult.Ok(seachest_secret_new(session, SeachestUsage.Shared, derived, false), false);
 }
 
+// --- Media frames (SFrame, RFC 9605) ---
+//
+// For calls: many small frames under one key, some lost, some late. Both ends derive the same
+// Media secret for each direction; one end makes a sender from it and the other a receiver. The
+// wire form is RFC 9605's, cipher suite AES_256_GCM_SHA512_128:
+//     header || ciphertext || tag, header = 0xF0 or 0xF8 bits || key id (8 bytes) || frame number
+//     key  = HKDF-Expand(HKDF-Extract("", base), "SFrame 1.0 Secret key "  || key id || 0x0005, 32)
+//     salt = HKDF-Expand(HKDF-Extract("", base), "SFrame 1.0 Secret salt " || key id || 0x0005, 12)
+//     nonce = salt XOR the frame number
+//
+// A nonce repeats only if a frame number does under one key. The number is the module's, and the
+// key id is 62 random bits the module draws for each sender and the key depends on it, so a
+// second sender made from the same secret, a copy of it or the same derivation again has a key
+// of its own. No order of calls reuses a nonce. Never approved, as every key made from a secret.
+
+SeachestFrameSenderResult seachest_frame_sender(SeachestModule m, SeachestSecret base) {
+    if (!seachest_ready(m, SEACHEST_CAST_HKDF | SEACHEST_CAST_HMAC | SEACHEST_CAST_SHA512 | SEACHEST_CAST_GCM | SEACHEST_CAST_DRBG)) { return SeachestFrameSenderResult.Error(m.reason); }
+    string refused = seachest_media_refusal(m, base);
+    if (refused != "") { return SeachestFrameSenderResult.Error(refused); }
+    List<Tainted int> kid = seachest_draw(m, SEACHEST_FRAME_KID_BYTES);
+    if (kid.len() != 8) { return SeachestFrameSenderResult.Error(seachest_draw_reason(m)); }
+    // The first byte is 64 to 127, so every key id is exactly 8 bytes in its shortest form.
+    kid[0] = (kid[0] & 0x3F) | 0x40;
+    List<Tainted int> secret = sc_hkdf_extract(SEACHEST_SHA512, new List<Tainted int>(), base.cell.bytes);
+    List<Tainted int> key = seachest_frame_part(secret, SEACHEST_FRAME_KEY_LABEL, kid, 32);
+    List<Tainted int> salt = seachest_frame_part(secret, SEACHEST_FRAME_SALT_LABEL, kid, 12);
+    sc_ct_wipe(secret);
+    return SeachestFrameSenderResult.Ok(new SeachestFrameSender{key: key, salt: salt, kid: kid, uses: 0, live: true, owner: m}, false);
+}
+
+// What follows a frame's header.
+private List<Tainted int> seachest_frame_body(List<Tainted int> frame, Tainted int start) {
+    List<Tainted int> body = new List<Tainted int>();
+    for (int i = 0; i < frame.len(); i += 1) {
+        if (i >= start) { body.push(frame[i]); }
+    }
+    return body;
+}
+
+// The next frame: plaintext (at most 16 MiB) sealed with metadata (at most 1024 bytes), which is
+// authenticated but not sent.
+SeachestBytes seachest_frame_seal(SeachestModule m, SeachestFrameSender sender, List<Tainted int> metadata, List<Tainted int> plaintext) {
+    if (!seachest_ready(m, SEACHEST_CAST_GCM)) { return SeachestBytes.Error(m.reason); }
+    string refused = seachest_key_refusal(m, sender.owner, sender.live);
+    if (refused != "") { return SeachestBytes.Error(refused); }
+    if (plaintext.len() > SEACHEST_MAX_FRAME) { return SeachestBytes.Error("frame longer than 16 MiB"); }
+    if (metadata.len() > SEACHEST_MAX_FRAME_METADATA) { return SeachestBytes.Error("frame metadata longer than 1024 bytes"); }
+    if (sender.uses >= SEACHEST_GCM_MAX_USES) { return SeachestBytes.Error("this sender has sealed 2^32 frames, its limit"); }
+    List<Tainted int> header = seachest_frame_header(sender.kid, sender.uses);
+    List<Tainted int> nonce = seachest_frame_nonce(sender.salt, sender.uses);
+    // Counted before sealing, so a number is never used again whatever happens next.
+    sender.uses = sender.uses + 1;
+    match (sc_gcm_seal(sender.key, nonce, seachest_concat(header, metadata), plaintext)) {
+        case Ok(sealed) { return SeachestBytes.Ok(seachest_concat(header, sealed), false); }
+        case Fail(why) { return SeachestBytes.Error(why); }
+    }
+}
+
+SeachestFrameReceiverResult seachest_frame_receiver(SeachestModule m, SeachestSecret base) {
+    if (!seachest_ready(m, SEACHEST_CAST_HKDF | SEACHEST_CAST_HMAC | SEACHEST_CAST_SHA512 | SEACHEST_CAST_GCM)) { return SeachestFrameReceiverResult.Error(m.reason); }
+    string refused = seachest_media_refusal(m, base);
+    if (refused != "") { return SeachestFrameReceiverResult.Error(refused); }
+    List<Tainted int> none_yet = new List<Tainted int>();
+    return SeachestFrameReceiverResult.Ok(new SeachestFrameReceiver{secret: sc_hkdf_extract(SEACHEST_SHA512, none_yet, base.cell.bytes), key: none_yet, salt: none_yet, kid: none_yet,
+        highest: -1, seen: new List<Tainted int>(SEACHEST_FRAME_WINDOW, 0), live: true, owner: m}, false);
+}
+
+// Open one frame, sealed with the same metadata. Frames may be lost or arrive out of order. It
+// refuses, changing nothing: a frame that does not authenticate, one already opened, one more
+// than 1024 behind the newest, one of another sender once a sender is known, and any header not
+// in the one form seachest_frame_seal writes.
+SeachestBytes seachest_frame_open(SeachestModule m, SeachestFrameReceiver receiver, List<Tainted int> metadata, List<Tainted int> frame) {
+    if (!seachest_ready(m, SEACHEST_CAST_HKDF | SEACHEST_CAST_HMAC | SEACHEST_CAST_SHA512 | SEACHEST_CAST_GCM)) { return SeachestBytes.Error(m.reason); }
+    string refused = seachest_key_refusal(m, receiver.owner, receiver.live);
+    if (refused != "") { return SeachestBytes.Error(refused); }
+    if (metadata.len() > SEACHEST_MAX_FRAME_METADATA) { return SeachestBytes.Error("frame metadata longer than 1024 bytes"); }
+    if (frame.len() > SEACHEST_MAX_SEALED_FRAME) { return SeachestBytes.Error("frame longer than 16 MiB"); }
+    if (!seachest_bytes_valid(frame)) { return SeachestBytes.Error("frame is not a list of bytes"); }
+    Tainted int number = seachest_frame_number(frame);
+    if (number < 0) { return SeachestBytes.Error("malformed frame"); }
+    List<Tainted int> kid = seachest_slice(frame, 1, 9);
+    List<Tainted int> header = seachest_frame_header(kid, number);
+    Tainted int slot = number % SEACHEST_FRAME_WINDOW;
+    Tainted bool known = receiver.kid.len() != 0;
+    List<Tainted int> key = receiver.key;
+    List<Tainted int> salt = receiver.salt;
+    if (known) {
+        if (!sc_same_bytes(kid, receiver.kid)) { return SeachestBytes.Error("the frame is from another sender"); }
+        if (number + SEACHEST_FRAME_WINDOW <= receiver.highest) { return SeachestBytes.Error("the frame is too old"); }
+        if (receiver.seen[slot] == number + 1) { return SeachestBytes.Error("the frame was already received"); }
+    } else {
+        key = seachest_frame_part(receiver.secret, SEACHEST_FRAME_KEY_LABEL, kid, 32);
+        salt = seachest_frame_part(receiver.secret, SEACHEST_FRAME_SALT_LABEL, kid, 12);
+    }
+    match (sc_gcm_open(key, seachest_frame_nonce(salt, number), seachest_concat(header, metadata), seachest_frame_body(frame, header.len()))) {
+        case Ok(plaintext) {
+            if (!known) {
+                receiver.key = key;
+                receiver.salt = salt;
+                receiver.kid = kid;
+                sc_ct_wipe(receiver.secret);
+            }
+            receiver.seen[slot] = number + 1;
+            if (number > receiver.highest) { receiver.highest = number; }
+            return SeachestBytes.Ok(plaintext, false);
+        }
+        case Fail(_why) {
+            if (!known) {
+                sc_ct_wipe(key);
+                sc_ct_wipe(salt);
+            }
+            return SeachestBytes.Error("the frame does not authenticate");
+        }
+    }
+}
+
+void seachest_frame_sender_zeroise(SeachestFrameSender sender) {
+    sc_ct_wipe(sender.key);
+    sc_ct_wipe(sender.salt);
+    sender.live = false;
+}
+
+void seachest_frame_receiver_zeroise(SeachestFrameReceiver receiver) {
+    sc_ct_wipe(receiver.secret);
+    sc_ct_wipe(receiver.key);
+    sc_ct_wipe(receiver.salt);
+    receiver.live = false;
+}
+
 // A second handle to a copy of the secret's bytes, with the same usage, on the same module:
 // zeroising one leaves the other. AES keys made from either count their seals on the module's
 // one count.
@@ -1743,6 +1910,7 @@ private int seachest_usage_code(SeachestUsage usage) {
         case Header { return 3; }
         case Message { return 4; }
         case Shared { return 5; }
+        case Media { return 7; }
     }
 }
 
@@ -1787,6 +1955,7 @@ private string seachest_usage_name(SeachestUsage usage) {
         case Header { return "Header"; }
         case Message { return "Message"; }
         case Shared { return "Shared"; }
+        case Media { return "Media"; }
     }
 }
 
@@ -2143,6 +2312,62 @@ private string seachest_kem_info_refusal(List<Tainted int> info) {
     if (info.len() > SEACHEST_MAX_INFO) { return "info longer than 1024 bytes"; }
     if (!seachest_bytes_valid(info)) { return "info is not a list of bytes"; }
     return "";
+}
+
+// Why a secret may not be the base key of a frame sender or receiver, or "".
+private string seachest_media_refusal(SeachestModule m, SeachestSecret base) {
+    string refused = seachest_secret_refusal(m, base);
+    if (refused != "") { return refused; }
+    if (base.usage != SeachestUsage.Media) { return "media frames are keyed by a Media secret, not " + seachest_usage_name(base.usage); }
+    return seachest_test_handle_refusal(m);
+}
+
+// One of RFC 9605 §4.4.2's two derivations: label || key id (8 bytes) || cipher suite (2 bytes).
+private List<Tainted int> seachest_frame_part(List<Tainted int> secret, string label, List<Tainted int> kid, int length) {
+    List<Tainted int> info = seachest_concat(seachest_text_bytes(label), kid);
+    info.push(0);
+    info.push(SEACHEST_FRAME_SUITE);
+    return sc_hkdf_expand(SEACHEST_SHA512, secret, info, length);
+}
+
+// The nonce: the 12-byte salt XOR the frame number, big-endian. A number is below 2^32.
+private List<Tainted int> seachest_frame_nonce(List<Tainted int> salt, Tainted int number) {
+    List<Tainted int> out = sc_ct_copy(salt);
+    for (int i = 0; i < 4; i += 1) { out[11 - i] = out[11 - i] ^ ((number >>> (8 * i)) & 0xFF); }
+    return out;
+}
+
+// RFC 9605 §4.3's header for an 8-byte key id: one byte 1 || 111 || Y || C, the key id, and the
+// number, in C itself when it is below 8 and otherwise in as few bytes as hold it.
+private List<Tainted int> seachest_frame_header(List<Tainted int> kid, Tainted int number) {
+    Tainted int n = 0;
+    if (number >= 8) { n = 1; }
+    if (number >= 256) { n = 2; }
+    if (number >= 65536) { n = 3; }
+    if (number >= 16777216) { n = 4; }
+    List<Tainted int> out = new List<Tainted int>();
+    if (n == 0) { out.push(0xF0 | number); } else { out.push(0xF8 | (n - 1)); }
+    for (int k = 0; k < kid.len(); k += 1) { out.push(kid[k]); }
+    for (int i = 3; i >= 0; i -= 1) {
+        if (i < n) { out.push((number >>> (8 * i)) & 0xFF); }
+    }
+    return out;
+}
+
+// The number in a frame's header, or -1 unless the header is exactly what seachest_frame_header
+// writes, with the tag's 16 bytes at least after it.
+private Tainted int seachest_frame_number(List<Tainted int> frame) {
+    if (frame.len() < 25 || (frame[0] & 0xF0) != 0xF0 || (frame[1] & 0xC0) != 0x40) { return -1; }
+    Tainted int c = frame[0] & 7;
+    if ((frame[0] & 8) == 0) { return c; }
+    if (c > 3 || frame.len() < 26 + c) { return -1; }
+    Tainted int number = 0;
+    for (int i = 0; i <= 3; i += 1) {
+        if (i <= c) { number = (number << 8) | frame[9 + i]; }
+    }
+    // The shortest form only: one frame has one encoding.
+    if (number < 8 || (c > 0 && frame[9] == 0)) { return -1; }
+    return number;
 }
 
 // The byte order of two public keys of one length: negative if a comes first, zero if they are

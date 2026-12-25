@@ -129,6 +129,72 @@ def agreed_key(own_public, seed, length):
     return parts(hashlib.sha384, b"", shared, b"agree", [("Header", 32)])[0]
 
 
+# Media frames, written again here from RFC 9605 (cipher suite 5, AES_256_GCM_SHA512_128).
+def frame_keys(base, kid):
+    """The key and salt of §4.4.2; hkdf() is an extract with an empty salt, then an expand."""
+    return [hkdf(hashlib.sha512, b"", base, b"SFrame 1.0 Secret " + what + b" " + kid.to_bytes(8, "big") + bytes([0, 5]), n)
+            for what, n in ((b"key", 32), (b"salt", 12))]
+
+
+def frame_header(kid, ctr):
+    """§4.3: one byte X || K || Y || C, then the key id and the counter where they are 8 or more."""
+    def field(n):
+        if n < 8:
+            return n, b""
+        b = n.to_bytes((n.bit_length() + 7) // 8, "big")
+        return 8 | (len(b) - 1), b
+    (k, kid_bytes), (c, ctr_bytes) = field(kid), field(ctr)
+    return bytes([k << 4 | c]) + kid_bytes + ctr_bytes
+
+
+def frame(base, kid, ctr, metadata, plaintext, header=None):
+    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+    key, salt = frame_keys(base, kid)
+    header = frame_header(kid, ctr) if header is None else header
+    nonce = (int.from_bytes(salt, "big") ^ ctr).to_bytes(12, "big")
+    return header + AESGCM(key).encrypt(nonce, plaintext, header + metadata)
+
+
+# RFC 9605 Appendix C.3's vector for cipher suite 5. It has a short base key and key id, which
+# Seachest does not take, so it checks this model, and the model checks Seachest.
+RFC_9605 = (bytes(range(16)), 0x123, 0x4567, bytes.fromhex("4945544620534672616d65205747"),
+            bytes.fromhex("64726166742d696574662d736672616d652d656e63"),
+            "990123456794f509d36e9beacb0e261d99c7d1e972f1fed787d4049f17ca21353c1cc24d56ceabced279")
+FRAME_BASE, FRAME_KID, FRAME_META, FRAME_TEXT = pattern(48, 23, 5), 0x4142434445464748, b"frame meta", b"from the model"
+
+
+def model_frames():
+    """The frames secrets.cap's frames() opens or refuses, which it holds as constants."""
+    def one(ctr, kid=FRAME_KID, header=None):
+        return frame(FRAME_BASE, kid, ctr, FRAME_META, FRAME_TEXT, header).hex()
+    kid = FRAME_KID.to_bytes(8, "big")
+    return {
+        "FRAME_5": one(5), "FRAME_8": one(8), "FRAME_300": one(300), "FRAME_70000": one(70000), "FRAME_LAST": one(2**32 - 1),
+        "FRAME_LONG_5": one(5, header=b"\xf8" + kid + b"\x05"),
+        "FRAME_LONG_300": one(300, header=b"\xfa" + kid + b"\x00\x01\x2c"),
+        "FRAME_NEXT": one(2**32), "FRAME_SHORT_KID": one(5, kid=0x123), "FRAME_OTHER_KID": one(5, kid=FRAME_KID + 1),
+    }
+
+
+def check_frames(lines):
+    """None if the frames secrets.cap sealed open under this model, numbered from zero, and its
+    two senders of one base key have different key ids; otherwise the failure."""
+    kids = {}
+    for sender in ("a", "b"):
+        sealed = [bytes.fromhex(x.split(" ")[2]) for x in lines if x.startswith("frame-%s " % sender)]
+        if len(sealed) != 260:
+            return "FAIL %d frames from sender %s, expected 260" % (len(sealed), sender)
+        kid = int.from_bytes(sealed[0][1:9], "big")
+        kids[sender] = kid
+        for ctr, blob in enumerate(sealed):
+            want = frame(FRAME_BASE, kid, ctr, FRAME_META, b"frame " + str(ctr).encode())
+            if blob != want:
+                return "FAIL frame %d of sender %s is not RFC 9605's: %s, expected %s" % (ctr, sender, blob.hex(), want.hex())
+    if kids["a"] == kids["b"]:
+        return "FAIL two frame senders made from one secret have the same key id, and so the same nonces"
+    return None
+
+
 SESSION_FULL = ("the session is at its limit of 8192 live secrets: zeroise those no longer needed "
                 "(seachest_secret_zeroise), or close the session (seachest_session_close)")
 HANDLE_FULL = ("the module handle is at its limit of 65536 live secrets over all its sessions: zeroise those no longer needed "
@@ -191,6 +257,33 @@ REFUSED = {
     "agree-other-module": "the key belongs to another module handle",
     "agree-zeroised": "key has been zeroised",
     "agree-closed": "the session is closed",
+    "frame-send-header-key": "media frames are keyed by a Media secret, not Header",
+    "frame-receive-root-key": "media frames are keyed by a Media secret, not Root",
+    "frame-aead-from-media": "an AES-256 key comes from a Header secret, not Media",
+    "frame-hmac-media-key": "an HMAC chain step is keyed by a Chain secret, not Media",
+    "frame-hkdf-media-input": "HKDF input keying material must be a Shared or Root secret, not Media",
+    "frame-to-media": "an HMAC chain step gives a Chain or Message secret, not Media",
+    "frame-long-meta": "frame metadata longer than 1024 bytes",
+    "frame-open-long-meta": "frame metadata longer than 1024 bytes",
+    "frame-too-long": "frame longer than 16 MiB",
+    "frame-other-module": "the key belongs to another module handle",
+    "frame-open-other-module": "the key belongs to another module handle",
+    "frame-sender-zeroised": "key has been zeroised",
+    "frame-receiver-zeroised": "key has been zeroised",
+    "frame-secret-zeroised": "key has been zeroised",
+    "frame-empty": "malformed frame",
+    "frame-truncated": "malformed frame",
+    "frame-not-bytes": "frame is not a list of bytes",
+    "frame-long-number-5": "malformed frame",
+    "frame-long-number-300": "malformed frame",
+    "frame-number-2-32": "malformed frame",
+    "frame-short-kid": "malformed frame",
+    "frame-tampered": "the frame does not authenticate",
+    "frame-other-meta": "the frame does not authenticate",
+    "frame-replayed": "the frame was already received",
+    "frame-replayed-later": "the frame was already received",
+    "frame-too-old": "the frame is too old",
+    "frame-other-sender": "the frame is from another sender",
     "wrap-secret-key": "a key made from a secret cannot be wrapped: it stays in the module, with its invocation count",
     "limit-over": "this module handle has sealed 2^32 times under keys made from secrets, the limit for any one of them",
     "limit-other-key": "this module handle has sealed 2^32 times under keys made from secrets, the limit for any one of them",
@@ -212,7 +305,9 @@ FIXED = ["session full after 8192 more: " + SESSION_FULL, "session live 8192", "
          "count decapsulated-twice 2", "count stepped-twice 2",
          "label ciphertexts-equal true",
          # Each side of one pair of keys reaches the same secret, and another info another one.
-         "agree both-sides true", "agree other-info false"]
+         "agree both-sides true", "agree other-info false",
+         # The model's frames, in the order sent to one receiver.
+         "frames opened 5", "frames own 260", "frames edge accepted"]
 
 PROLOGUE = ("SeachestModule m = seachest_open(); match (seachest_session_open(m)) { case Error(w) { println(w); } case Ok(on, _o) { match (seachest_kem_key_generate(m, SEACHEST_MLKEM_1024)) { case Ok(k, _a) { "
             "match (seachest_kem_encapsulate_secret(on, SEACHEST_MLKEM_1024, seachest_kem_public_key(k), new List<Tainted int>(), 32)) { case Ok(ct, a, _b) { "
@@ -292,6 +387,16 @@ def main():
     if len(set(distinct)) != len(distinct) or any(a != b and (a.startswith(b) or b.startswith(a)) for a in distinct for b in distinct):
         print("FAIL the model's outputs for different usages, lengths or positions are not all distinct")
         return 1
+    base, kid, ctr, metadata, plaintext, want = RFC_9605
+    if frame(base, kid, ctr, metadata, plaintext).hex() != want:
+        print("FAIL the frame model does not give RFC 9605's vector")
+        return 1
+    with open(prog) as f:
+        source = f.read()
+    for name, blob in model_frames().items():
+        if 'const string %s = "%s";' % (name, blob) not in source:
+            print("FAIL secrets.cap's %s is not the model's frame %s" % (name, blob))
+            return 1
     with tempfile.TemporaryDirectory() as d:
         c, exe = os.path.join(d, "s.c"), os.path.join(d, "s")
         r = subprocess.run([capstanc, "build", "--strict", "--seachest-tests", "-o", c, api, prog], capture_output=True, text=True)
@@ -356,7 +461,7 @@ def main():
                 return 1
             outputs.append((what, p.stdout.splitlines()))
     for what, lines in outputs:
-        bad = verify(what, lines, keys)
+        bad = verify(what, [x for x in lines if not x.startswith(("frame-a ", "frame-b "))], keys) or check_frames(lines)
         if bad:
             print(bad)
             return 1
@@ -365,7 +470,7 @@ def main():
           "HMAC-SHA-256/384 chain steps, header and message keys, a copy, five requests from one input that differ only "
           "in usage or position, all distinct); every AES key a handle makes from a secret, by any route, counts on one invocation count; the secret KEM "
           "service's key differs from the byte service's for the same ciphertext; %d refusals of usage, length, lifetime, "
-          "module and the registry bound; ML-KEM-1024 into Shared secrets agrees; ECDH P-384 agreement matches pyca/cryptography with the public keys in either order; %d programs that import a secret in "
+          "module and the registry bound; ML-KEM-1024 into Shared secrets agrees; ECDH P-384 agreement matches pyca/cryptography with the public keys in either order; media frames are RFC 9605's; %d programs that import a secret in "
           "production, compare, order, print, read or forge one are rejected; a program file named like a Seachest file "
           "may not drop a label; a production program's key schedule from a known-answer handle is refused" % (" and ".join(w for w, _ in outputs), sealed, len(REFUSED), len(MUST_FAIL)))
     return 0

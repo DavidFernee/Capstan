@@ -225,7 +225,6 @@ by each journalist; background proof of work with no invitation shortcut.
 **Open:**
 
 - ASD's answer on an approved VRF for key transparency (asked 7 December 2026).
-- Whether Seachest has ML-KEM-1024 and ML-DSA-87 yet.
 - Who runs the servers and relays, and in which jurisdiction.
 - Activation delay and history transfer for new devices; whether contacts see a new device.
 - Desktop clients at launch, or phones only.

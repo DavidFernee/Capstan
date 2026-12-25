@@ -40,6 +40,7 @@ const string ALDIS_LABEL_P5_AEAD = "Aldis-v1-P5-AEAD";
 const string ALDIS_LABEL_P5_KEM = "Aldis-v1-P5-KEM";
 export const string ALDIS_LABEL_P5_HKA = "Aldis-v1-P5-HKA";
 export const string ALDIS_LABEL_P5_NHKB = "Aldis-v1-P5-NHKB";
+const string ALDIS_LABEL_P5_EXPORT = "Aldis-v1-P5-export";
 
 // A message key kept for a message that has not arrived yet.
 export struct AldisSkipped {
@@ -54,6 +55,7 @@ export struct AldisSession {
     SeachestSession secrets;    // owns every secret below
     bool spent;                 // a newer session has replaced this one
     List<Tainted int> th;       // SHA-384(T) of the P4 handshake
+    AldisSecret? export_key;    // Root: what binds a call (P8) to this conversation; it never changes
     AldisSecret? rk;            // Root
     AldisSecret? cks;           // Chain
     AldisSecret? ckr;           // Chain
@@ -64,7 +66,7 @@ export struct AldisSession {
     int chain;                  // how many receiving chains there have been
     SeachestKemKey? dhs;        // own ratchet key pair
     List<Tainted int>? dhs_pub;
-    bool dhs_owned;             // false while DHs is Bob's SPK, which other sessions share
+    bool dhs_owned;                     // false while DHs is Bob's SPK, which other sessions share
     List<Tainted int>? dhr;             // the peer's ratchet public key
     int ns;
     Tainted int nr;
@@ -76,10 +78,10 @@ export struct AldisSession {
     SeachestKemKey? kem_prev;   // the previous one, until the peer is seen to use the current
     List<Tainted int>? kem_prev_pub;
     List<Tainted int>? peer_ek;         // the peer's latest ratchet encapsulation key
-    SeachestKemKey? ik_kem;     // Alice: her IKkem, until Bob's first reply has used it
+    SeachestKemKey? ik_kem;             // Alice: her IKkem, until Bob's first reply has used it
     List<Tainted int>? ik_kem_pub;
     List<Tainted int>? peer_ik_kem;     // Bob: Alice's IKkem, until his first reply has used it
-    bool announce_ek;           // Alice: her first chain carries her ratchet encapsulation key
+    bool announce_ek;                   // Alice: her first chain carries her ratchet encapsulation key
     List<Tainted int>? epoch_ct;        // the epoch fields the current sending chain carries
     List<Tainted int>? epoch_target;
     int epoch_count;            // messages sent and received since the last epoch opened
@@ -144,6 +146,20 @@ export AldisSecretResult aldis_initial_header_key(AldisWork w, AldisSecret sk, s
     List<SeachestPart> parts = new List<SeachestPart>();
     parts.push(new SeachestPart{usage: SeachestUsage.Header, length: ALDIS_HK_LEN});
     match (aldis_hkdf384(w, ikm, none, aldis_text(label), parts)) {
+        case Ok(out) { return AldisSecretResult.Ok(out[0]); }
+        case Error(why) { return AldisSecretResult.Error("P5: " + why); }
+    }
+}
+
+// The export key, from SK: both ends of the conversation hold it and nobody else, so a key
+// derived with it belongs to this conversation. It outlives the ratchet's steps, so it gives no
+// forward secrecy by itself: what uses it must add fresh keys of its own, as a call does.
+private AldisSecretResult aldis_export_key(AldisWork w, AldisSecret sk) {
+    List<SeachestSecret> ikm = new List<SeachestSecret>();
+    ikm.push(sk.secret);
+    List<SeachestPart> parts = new List<SeachestPart>();
+    parts.push(new SeachestPart{usage: SeachestUsage.Root, length: ALDIS_SK_LEN});
+    match (aldis_hkdf384(w, ikm, none, aldis_text(ALDIS_LABEL_P5_EXPORT), parts)) {
         case Ok(out) { return AldisSecretResult.Ok(out[0]); }
         case Error(why) { return AldisSecretResult.Error("P5: " + why); }
     }
@@ -246,7 +262,7 @@ const string ALDIS_SPENT = "P5: this session has been replaced by a newer one";
 AldisSession aldis_session_copy(AldisSession s) {
     List<AldisSkipped> skipped = new List<AldisSkipped>();
     for (int i = 0; i < s.skipped.len(); i += 1) { skipped.push(s.skipped[i]); }
-    return new AldisSession{secrets: s.secrets, spent: s.spent, th: s.th, rk: s.rk, cks: s.cks, ckr: s.ckr,
+    return new AldisSession{secrets: s.secrets, spent: s.spent, th: s.th, export_key: s.export_key, rk: s.rk, cks: s.cks, ckr: s.ckr,
         hks: s.hks, hkr: s.hkr, nhks: s.nhks, nhkr: s.nhkr, chain: s.chain,
         dhs: s.dhs, dhs_pub: s.dhs_pub, dhs_owned: s.dhs_owned, dhr: s.dhr,
         ns: s.ns, nr: s.nr, pn: s.pn, send_step: s.send_step,
@@ -263,6 +279,7 @@ private void aldis_hold(List<AldisSecret> held, AldisSecret? k) {
 // Every secret the session holds.
 private List<AldisSecret> aldis_held(AldisSession s) {
     List<AldisSecret> held = new List<AldisSecret>();
+    aldis_hold(held, s.export_key);
     aldis_hold(held, s.rk);
     aldis_hold(held, s.cks);
     aldis_hold(held, s.ckr);
@@ -362,7 +379,7 @@ private string aldis_skip(AldisWork w, AldisSession c, Tainted int until, int on
 // --- Creating sessions -------------------------------------------------------------------------
 
 private AldisSession aldis_session_new(AldisWork w, AldisSecret sk, List<Tainted int> th, SeachestKemKey kem, int now) {
-    return new AldisSession{secrets: w.session, spent: false, th: th, rk: sk, cks: none, ckr: none, hks: none, hkr: none, nhks: none, nhkr: none, chain: 0,
+    return new AldisSession{secrets: w.session, spent: false, th: th, export_key: none, rk: sk, cks: none, ckr: none, hks: none, hkr: none, nhks: none, nhkr: none, chain: 0,
         dhs: none, dhs_pub: none, dhs_owned: false, dhr: none, ns: 0, nr: 0, pn: 0, send_step: false,
         kem: kem, kem_pub: seachest_kem_public_key(kem), kem_prev: none, kem_prev_pub: none, peer_ek: none,
         ik_kem: none, ik_kem_pub: none, peer_ik_kem: none, announce_ek: false, epoch_ct: none, epoch_target: none,
@@ -405,6 +422,10 @@ private AldisInitiateSessionResult aldis_initiate_with(AldisP4Initiated init, Al
     s.ik_kem = alice.kem;
     s.ik_kem_pub = alice.pub.kem.key;
     s.announce_ek = true;
+    match (aldis_export_key(init.work, init.sk)) {
+        case Ok(exported) { s.export_key = exported; }
+        case Error(why) { return AldisInitiateSessionResult.Error(why); }
+    }
     match (aldis_initial_header_key(init.work, init.sk, ALDIS_LABEL_P5_HKA)) {
         case Ok(hka) { s.nhks = hka; }
         case Error(why) { return AldisInitiateSessionResult.Error(why); }
@@ -456,6 +477,10 @@ private AldisRespondResult aldis_respond_with(AldisP4Pending p, AldisPrekeyStore
     s.dhs_pub = store.spk.rec.key;
     s.dhs_owned = false;
     s.peer_ik_kem = p.pub.alice.kem.key;
+    match (aldis_export_key(p.work, p.sk)) {
+        case Ok(exported) { s.export_key = exported; }
+        case Error(why) { return AldisRespondResult.Error(why); }
+    }
     match (aldis_initial_header_key(p.work, p.sk, ALDIS_LABEL_P5_NHKB)) {
         case Ok(nhkb) { s.nhks = nhkb; }
         case Error(why) { return AldisRespondResult.Error(why); }

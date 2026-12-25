@@ -1,8 +1,9 @@
 # Aldis core library
 
 `lib/aldis/` is the cryptographic core of Aldis, the secure messenger written in Capstan. It
-implements P4, the hybrid handshake, and P5, the ratchet, following the design record in
-`research/aldis/` (`SPECIFICATION.md` and `drafts/p04-p05-session-setup-and-ratchet.md`), with
+implements P4, the hybrid handshake, P5, the ratchet, and P8, calls between two people, following the design record in
+`research/aldis/` (`SPECIFICATION.md` and `drafts/p04-p05-session-setup-and-ratchet.md`,
+`drafts/p02-p08-device-linking-and-calls.md`), with
 HOL4 models in `research/aldis/hol4/`.
 
 It is a pure library. There is no networking, no storage and no clock: every function maps state
@@ -22,7 +23,9 @@ ML-DSA-87, AES-256-GCM, and SHA-384 with HMAC-SHA-384 and HKDF-SHA-384.
 | `prekeys.cap` | Identities, signed key records, the prekey store, and bundles and their encoding |
 | `handshake.cap` | P4: `aldis_p4_initiate`, `aldis_p4_init_message`, `aldis_p4_receive`, `aldis_p4_accept` |
 | `ratchet.cap` | P5: sessions (`aldis_session_initiate`, `aldis_session_respond`), `aldis_encrypt`, `aldis_decrypt`, the root step, headers and the late-message window |
-| `agree.cap` | ECDH P-384 key agreement. It fails closed until Seachest offers it (see below) |
+| `agree.cap` | ECDH P-384 key agreement, through Seachest |
+| `call_state.cap` | P8: the call state machine, proved down to machine code |
+| `call.cap` | P8: placing, answering and ending a call, its keys, and sealing its media |
 
 Build a program with the files listed explicitly; Capstan imports cannot climb to
 `lib/seachest/`:
@@ -97,32 +100,62 @@ A message is `enc(P5_HEADER, sealed header) || enc(P5_BODY, sealed body)`. The h
 It is sealed under the header key with associated data th. The body is sealed under the
 message key with associated data `th || sealed header`.
 
-## Key agreement: what is missing from Seachest
+## Key agreement
 
-P4 needs ECDH P-384 in three patterns:
+P4 and P5 need ECDH P-384 between key pairs that are used more than once: static-static (`DH1`),
+one ephemeral key against three keys (`DH2` to `DH4`), and a ratchet key against each of the peer's
+(`DH(DHs, DHr)`). Seachest's KEM services cannot express these, because they make and wipe the
+ephemeral key themselves. `aldis_agree` calls `seachest_key_agree_secret`, which does ECDH between a
+key pair the module holds and a peer's public key, and puts the result straight through a KDF
+that binds both public keys into a `Shared` secret. It validates the peer's key fully and refuses
+the caller's own public key, which is what a reflected message carries.
 
-- **static-static:** `DH1 = DH(IKdh_A, SPK_B)`;
-- **one ephemeral against three keys:** `DH2`, `DH3` and `DH4` all use `EK_A`;
-- **ephemeral-ephemeral:** P5's ratchet step `DH(DHs, DHr)`.
+## How P8 runs
 
-Seachest offers ECDH only in KEM form. `seachest_kem_encapsulate` makes and wipes its own
-ephemeral key on every call. `seachest_kem_decapsulate` against a peer's public key computes
-ECDH, but it binds `own_pub || peer_pub` into its derivation, which is not symmetric, so the two
-sides get different bytes. None of the three patterns can therefore be expressed, and Seachest
-deliberately never releases a raw shared secret.
+```
+caller                                        callee
+aldis_call_place(m, session) -> placed, Offer
+                          Offer ------------> aldis_call_ring(m, session, offer) -> ringing
+                                              the user taps Accept:
+                          <----------- Accept aldis_call_accept(ringing) -> call, Accept
+aldis_call_answered(placed, accept) -> call
+aldis_call_connected(call)                    aldis_call_connected(call)       the relay path is up
+aldis_call_send_audio(call, media)  <-------> aldis_call_receive(call, packet)
+aldis_call_hang_up(call) -> End ------------> aldis_call_ended(call, end)      from either side
+```
 
-The Seachest lane has been asked on #25 for `seachest_key_agree(m, own, peer_public, info,
-length)`. It would compute ECDH between a held key and a validated peer public key, then HKDF-SHA-384
-with both public keys bound in canonical order. Until it exists:
+Offer, Accept and End are plaintexts of the conversation's P5 messages. P5 says who sent them,
+hides them from the server and accepts each once; they must never travel any other way. The app
+marks which of its plaintexts are signalling (`tests/net/aldis_phone.cap` puts one byte in front),
+so that a text can never be taken for an Offer.
 
-- `aldis_agree` in `agree.cap` returns `ALDIS_AGREE_MISSING`, so every handshake refuses.
-  `tests/aldis/p4_fail_closed.cap` checks this.
-- The other tests link `tests/aldis/agree_double.cap` in its place. **It is a test double, not
-  cryptography:** it hashes the two *public* keys, so anyone can compute it. It has exactly the
-  property the state machines rely on, the HOL4 models' `dh y (pub x) = dh x (pub y)`. Everything
-  else in those tests is real Seachest cryptography. The double lives only under `tests/`.
+Each stage of a call is its own opaque type, and only `call.cap` can make one. So these cannot be
+written:
 
-Wiring the service in will be a one-function change to `agree.cap`.
+- **Media before the user accepts.** A ringing call holds no keys, and no function that takes
+  media takes a ringing call (P8.1, P8.2).
+- **Two calls from one.** A placed or ringing call is used up by its answer, whatever the answer.
+- **Video with the camera off.** `aldis_call_send_video` refuses until `aldis_call_camera(call,
+  true)`, and every call starts with it off (P8.8).
+- **A repeated nonce.** Seachest numbers the frames and draws each sender's key id.
+
+The state of a call changes only through `call_next` in `call_state.cap`, whose machine code is
+proved to do what the model does ([ALDIS-CALL-E2E.md](../../docs/architecture/ALDIS-CALL-E2E.md)).
+`call.cap` itself is tested, not proved. What the types cannot see is the tap: the app must call
+`aldis_call_accept` only from the user's own action.
+
+| Step | Derivation |
+| --- | --- |
+| Export key | `xk = HKDF-SHA384(0^48, SK, "Aldis-v1-P5-export")`, 48 bytes, made when the conversation starts |
+| Call secrets | `dh = aldis_agree` of the two calls' fresh P-384 keys (`"Aldis-v1-P8-DH"`); `ss` from ML-KEM-1024 to the caller's fresh key (`"Aldis-v1-P8-KEM"`) |
+| Media keys | `(caller's, callee's) = HKDF-SHA384(0^48, dh || ss || xk, "Aldis-v1-P8-call" || SHA-384(Offer || Accept))`, 48 bytes each |
+| Media | SFrame (RFC 9605), AES_256_GCM_SHA512_128, one direction per key; metadata `enc("Aldis-v1-P8-media") || kind` |
+
+A packet is one byte of kind (1 audio, 2 video), then the SFrame frame. Frames may be lost, late or
+out of order. A frame that is changed, repeated, reflected, more than 1,024 behind the newest, or
+from another call is refused and changes nothing. A frame costs 25 to 29 bytes and the kind byte.
+Sealing or opening 1,200 bytes took about 0.13 ms in a C build and 0.35 ms in a native build, on one
+shared cloud machine.
 
 ## Decisions on points the specification leaves open
 
@@ -131,7 +164,8 @@ specification.
 
 - **A1. Elliptic-curve inputs to SK.** The specification writes the raw shared secrets,
   `DH1 || DH2 || DH3 || DH4 || ss`. Seachest never gives out a raw secret, so each `DH_i` here is
-  the 48-byte output of `aldis_agree`: HKDF-SHA-384 over that secret, with its own label
+  the 48-byte output of `aldis_agree`: Seachest's one-step KDF with SHA-384 over that secret and
+  both public keys, the lesser first, with its own label
   `Aldis-v1-P4-DH1` to `-DH4` (decision A5). In the HOL4 model `dh` is abstract, so `p4_sk` keeps
   its shape with `dh` read as "KDF of the ECDH secret". The DDH-based reductions need that KDF to
   be modelled. This is the one change to the formula itself.
@@ -232,6 +266,18 @@ specification.
 - **A20. A full allowance.** If Seachest refuses to make a secret because the conversation is at its
   allowance, the operation fails with nothing changed. The caller can expire late-message keys
   (`aldis_session_expire`) or close the conversation. It is never answered by dropping keys silently.
+- **A21. The export key.** The P8 draft says "an export key from the current P5 session" without
+  defining it. Here it is derived from SK when the conversation starts and does not change, so that
+  the two sides agree on it whatever messages are in flight. It ties a call to the conversation.
+  The call's secrecy, forward secrecy and post-quantum secrecy come from its own fresh keys.
+- **A22. Two media keys.** The draft names one call key. SFrame needs a key for each sender, so the
+  same derivation gives two, the caller's and the callee's. A frame reflected to its sender does
+  not open.
+- **A23. SFrame's key id.** Seachest draws a random 62-bit key id for each sender, and SFrame binds
+  it into the key. No two senders share a key, so no nonce repeats even if a call were set up twice
+  from one secret. The receiver takes frames from the first sender that authenticates.
+- **A24. Cancelling.** The state machine has no event for a caller who gives up while the phone
+  rings. `aldis_call_cancelled` treats it as a timeout, which ends the call without connecting.
 
 ## Tests
 
@@ -265,4 +311,33 @@ specification.
   - a conversation that fills its allowance refused by name, with no other conversation affected.
   P5 has its own known answers: the root step with and without an epoch, the message and header
   keys, the KEM target, and a header encoding.
-- **Fail closed:** with the library's own `agree.cap`, the handshake refuses.
+- **Key agreement:** both sides reach one secret, each label gives another, and an invalid key, the
+  key's own public key and a short key are refused.
+- **Calls** (`p8_call.cap`, `p8_kat.cap`):
+  - a call from offer to hang-up, and a second one with keys of its own;
+  - accepting only once and only while ringing; decline, cancel and timeout;
+  - a message for one call never affecting another;
+  - the camera off until turned on, and off again in the next call;
+  - lost, late, repeated, reflected and changed frames, every byte of a frame changed in turn;
+  - an offer moved to another conversation giving no shared key;
+  - malformed signalling and an invalid key;
+  - known answers: Aldis opens packets that the Python model sealed under each side's key.
+- **The call state machine:** `call_state_tests.cap`, and `call_state_corpus.py`, which compares it
+  with the bodies the proofs are about.
+
+`tests/net/aldis_phones.py` (also run by `tests/run.sh`) runs **two phones as separate processes**
+on production Seachest, with TCP for messages and UDP for media, through a server that drops,
+repeats, reorders and damages media. They meet, exchange texts, hold a call and hang up. The server
+sees nothing they say. In two more runs it changes the Accept and replays the Offer, and the phone
+that receives it refuses.
+
+## What is not here yet
+
+- **Group calls** (keys from the P6 epoch), and P6 itself.
+- **Relays, codecs, the microphone and the camera.** This library seals and opens bytes.
+- **Checking a contact's identity** against key transparency (P3). Until then a server that swaps a
+  bundle at the first contact is not detected.
+- **Refinement proofs** of `call.cap`, `handshake.cap` and `ratchet.cap` against the HOL4 models.
+- **Moving off HKDF and HMAC**, which Seachest is withdrawing
+  (`docs/architecture/CRYPTOGRAPHIC-ADMISSIBILITY.md`). SFrame's own derivation uses HKDF-SHA-512.
+- An independent cryptographic review.

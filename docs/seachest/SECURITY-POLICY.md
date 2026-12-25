@@ -198,7 +198,7 @@ integrity test, and always false in a C build. The registration covers PBKDF2 at
 | Open / pre-operational self-test | `seachest_open` | integrity test, DRBG instantiate | DRBG state: G; entropy input: G, Z |
 | Show status | `seachest_status`, `seachest_builtins_approved` | none | none |
 | Self-test on demand | `seachest_self_test` | all CASTs, integrity test | none |
-| Zeroise | `seachest_zeroise`, `seachest_*_key_zeroise` | none | DRBG state, keys: Z |
+| Zeroise | `seachest_zeroise`, `seachest_*_key_zeroise`, `seachest_secret_zeroise`, `seachest_frame_sender_zeroise`, `seachest_frame_receiver_zeroise` | none | DRBG state, keys: Z |
 | Digest | `seachest_digest`, `hash()`, `hash_verify()` (indicator: `seachest_builtins_approved()`) | SHA-2, SHA-3 | none |
 | Random bits | `seachest_random` | CTR_DRBG | DRBG state: E, W |
 | CMAC key generate/import | `seachest_cmac_key_generate`, `_import` | CTR_DRBG | CMAC key: G or W |
@@ -220,6 +220,9 @@ integrity test, and always false in a C build. The registration covers PBKDF2 at
 | Decapsulate | `seachest_kem_decapsulate` | KAS-ECC-SSC, ML-KEM, KDA one-step | private keys: E; Z, T: G, Z; derived key: G (output) |
 | Encapsulate to an AEAD key | `seachest_kem_encapsulate_aead` | KAS-ECC-SSC, ML-KEM, KDA one-step, CTR_DRBG | ephemeral key, Z, T: G, Z; AES key: G (stays in the module; seals) |
 | Decapsulate to an AEAD key | `seachest_kem_decapsulate_aead` | KAS-ECC-SSC, ML-KEM, KDA one-step | private keys: E; Z, T: G, Z; AES key: G (stays in the module; opens only) |
+| Agree a secret (never approved) | `seachest_key_agree_secret` | KAS-ECC-SSC, KDA one-step | private key: E; Z: G, Z; secret: G (stays in the module) |
+| Media frame sender/receiver (never approved) | `seachest_frame_sender`, `seachest_frame_receiver` | HKDF with SHA-512, CTR_DRBG (key id) | secret: E; AES key, salt: G (stay in the module) |
+| Media frame seal/open (never approved) | `seachest_frame_seal`, `seachest_frame_open` | AES-256-GCM (nonce: salt XOR the module's frame number, RFC 9605) | AES key, salt: E |
 
 ## 5. Software/firmware security
 

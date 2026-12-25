@@ -1255,6 +1255,77 @@
       ],
       "keyPurpose": "message-authentication"
     },
+    "media-frames": {
+      "algorithms": [
+        "AES-256-GCM",
+        "CTR_DRBG",
+        "ENTROPY",
+        "HKDF",
+        "HMAC-SHA2",
+        "SHA2-512"
+      ],
+      "bounds": {
+        "invocationsPerKeyMax": {
+          "limit": {
+            "constant": "SEACHEST_GCM_MAX_USES",
+            "value": 4294967296
+          },
+          "refuse": ">=",
+          "subject": "sender.uses",
+          "unit": "invocations"
+        },
+        "metadataBytesMax": {
+          "limit": {
+            "constant": "SEACHEST_MAX_FRAME_METADATA",
+            "value": 1024
+          },
+          "refuse": ">",
+          "subject": "metadata.len()",
+          "unit": "bytes"
+        },
+        "numberedSealedBytesMin": {
+          "limit": {
+            "expression": "26 + c"
+          },
+          "refuse": "<",
+          "subject": "frame.len()",
+          "unit": "bytes"
+        },
+        "plaintextBytesMax": {
+          "limit": {
+            "constant": "SEACHEST_MAX_FRAME",
+            "value": 16777216
+          },
+          "refuse": ">",
+          "subject": "plaintext.len()",
+          "unit": "bytes"
+        },
+        "sealedBytesMax": {
+          "limit": {
+            "constant": "SEACHEST_MAX_SEALED_FRAME",
+            "value": 16777245
+          },
+          "refuse": ">",
+          "subject": "frame.len()",
+          "unit": "bytes"
+        },
+        "sealedBytesMin": {
+          "limit": {
+            "literal": 25
+          },
+          "refuse": "<",
+          "subject": "frame.len()",
+          "unit": "bytes"
+        }
+      },
+      "functions": [
+        "seachest_frame_sender",
+        "seachest_frame_seal",
+        "seachest_frame_receiver",
+        "seachest_frame_open"
+      ],
+      "keyPurpose": "key-derivation"
+    },
     "open": {
       "algorithms": [
         "CTR_DRBG",
@@ -1958,7 +2029,9 @@
         "seachest_kem_key_zeroise",
         "seachest_wrap_key_zeroise",
         "seachest_cmac_key_zeroise",
-        "seachest_secret_zeroise"
+        "seachest_secret_zeroise",
+        "seachest_frame_sender_zeroise",
+        "seachest_frame_receiver_zeroise"
       ],
       "keyPurpose": null,
       "stateOnly": [
