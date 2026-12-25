@@ -101,6 +101,17 @@ Read on 24 December 2026, through search extracts and page summaries, not each p
 
 **Checked again, 25 December 2026:** every published speed, engine power, thrust and hover height that a military comparison rests on was looked up, and each has a public source, through page summaries. The U.S. Air Force's F-35A fact sheet would not open; its 43,000 lb and 18,498 lb were read in [the 388th Fighter Wing's copy](https://www.388fw.acc.af.mil/Portals/103/F35A_LightningII_ACC%20Fact%20Sheet.pdf).
 
+## Great places in Victoria
+
+- St Patrick's Cathedral: lengths, breadths and heights from [Wikipedia](https://en.wikipedia.org/wiki/St_Patrick%27s_Cathedral,_Melbourne), materials and plan from the Register and a [heritage impact statement](https://www.heritage.vic.gov.au/__data/assets/pdf_file/0024/761073/Heritage-Impact-Statement.pdf).
+- The domed reading room: 114 ft across and high and a ring of 16 ft, from the [State Library's guide](https://guides.slv.vic.gov.au/slvhistory/dome) and [Miles Lewis, La Trobe Journal 92](https://www.slv.vic.gov.au/sites/default/files/La-Trobe-Journal-92-Miles-Lewis.pdf); readers and the eye from Wikipedia.
+- The Shrine: over 30 m high and 123 m square, from [Cambridge University Press](https://assets.cambridge.org/97805211/29077/excerpt/9780521129077_excerpt.pdf); steps, columns and panels from its [conservation plan](http://images.heritage.vic.gov.au/attachment/64891).
+
+## People
+
+- How far joints bend: [normal joint range of motion](https://archive.cdc.gov/www_cdc_gov/ncbddd/jointrom/index.html), US Centers for Disease Control. At 20 to 44: hips 133.8 degrees in women and 130.4 in men, knees 141.9 and 137.7. How far a leg goes out to the side, 45 degrees, is from general knowledge.
+- Black Hawk cabin: door 68 in wide in [Lockheed Martin's brochure](https://lockheedmartin.com/content/dam/lockheed-martin/rms/documents/black-hawk/9221_S-70_Brochure_2026_web.pdf); floor to ceiling 57 in in [an open thesis](https://apps.dtic.mil/sti/pdfs/ADA276634.pdf). Neither says how people climb in. The floor's height is measured from our own drawing.
+
 ## Civil
 
 Looked up on 25 December 2026.

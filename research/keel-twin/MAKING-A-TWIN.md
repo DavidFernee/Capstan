@@ -36,3 +36,7 @@ Hours were not recorded for any of these. For the next ones, note them here: hou
 - **A program may hold 250,000 parts.** Keep data (`civil`, `road`, `navy`) apart from libraries, and list in `sources.sh` only what a program uses. When a program passes the limit, take out what it never asks for, as `DRESSED` does.
 - **Keep a library's pieces apart from its scenes.** The furniture's workshops could not be used beside a horse until their rooms, which need a camera and lights, had a file of their own.
 - **Join often.** Three lanes changed the renderer (flames, glass, dry ground), each passing its own checks. Only building them together showed the clashes above.
+- **Check that a body could do it.** Somebody got into the Black Hawk with every hand and foot where it was sent and nothing passed through, and it still could not be done: a hip bent 154 degrees. Run `lib/land/able` on any movement. Then try it on the tallest and the smallest; what fits one often fails the other.
+- **Give the solver a hint where a leg or an arm lies level.** A knee whose foot is held straight out in front has no "forwards" left to bend to, and falls out to the side.
+- **Great churches are one section used four times.** `buildings/aisled` makes nave, transepts and choir from five numbers; only the crossing, the spires and the chapels are new.
+- **Test with rays before looking.** Rain falling through a roof found hairline cracks at the reading room's corners that no picture showed.

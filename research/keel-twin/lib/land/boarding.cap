@@ -16,7 +16,8 @@ export struct Dial { List<int> l;bool lands;                                    
 export struct Posed { Posture p;P3 at_;int turned;int door;List<int> j;P3 palm_l;P3 palm_r;P3 want_l;P3 want_r;bool grips_l;bool grips_r;P3 hip;P3 head;P3 foot_l;P3 foot_r;bool down_l;bool down_r;
     P3 out_(P3 q){int c=m_cos(self.turned&4095);int s=m_sin(self.turned&4095);return p_add(self.at_,(q.x*c-q.z*s)/16384,q.y,(q.x*s+q.z*c)/16384);}
 }
-export struct Boarding { string into;Footing v;Flap f;P3 door_a;P3 door_b;P3 lintel;bool shuts;bool sits;Country g;Person who;Soup flesh;P3 at_;int long_;Track hip;Track chest;Track left;Track right;Track foot_l;Track foot_r;Dial turned;Dial door;Dial look;Dial nod;Dial toe_l;Dial toe_r;          // toe_l, toe_r: how far each toe points down, mm; minus for up, as on a slope
+export struct Boarding { string into;Footing v;Flap f;P3 door_a;P3 door_b;P3 lintel;bool shuts;bool sits;Country g;Person who;Soup flesh;P3 at_;int long_;Track hip;Track chest;Track left;Track right;Track foot_l;Track foot_r;Dial turned;Dial door;Dial look;Dial nod;Dial toe_l;Dial toe_r;Dial rests;Dial tucks;          // tucks: see tuck_
+            // rests: over 512 while a seat, or the edge of a floor, has her weight; toe_l, toe_r: how far each toe points down, mm; minus for up, as on a slope
     P3 local_(P3 w,int turned){int c=m_cos(turned&4095);int s=m_sin(turned&4095);P3 d=p_sub(w,self.at_);return p3((d.x*c+d.z*s)/16384,d.y,(d.z*c-d.x*s)/16384);}
     P3 place(Held m,int door,P3 chest,int turned){
         if(m.on==DOOR){return self.v.placed(self.f.swung(m.p,door));}if(m.on==EARTH){int x=m.p.x-self.v.half;return p3(x,self.g.height(x,m.p.z)+m.p.y,m.p.z);}
@@ -26,6 +27,8 @@ export struct Boarding { string into;Footing v;Flap f;P3 door_a;P3 door_b;P3 lin
     // Holding still between two marks at one place: the hand has hold, or the foot bears.
     bool still(Track k,int t){int i=self.leg(k,t);Held a=k.l[i];Held b=k.l[i+1];return t>=b.t||t<=a.t||(a.on==b.on&&a.p.x==b.p.x&&a.p.y==b.p.y&&a.p.z==b.p.z);}
     bool grips(Track k,int t){int i=self.leg(k,t);Held a=k.l[i];if(t>=k.l[i+1].t){a=k.l[i+1];}return self.still(k,t)&&a.on!=HANGS;}
+    // A boot bears while it stays where it is, though the heel come up off the ground for the last push.
+    bool bears(Track k,int t){if(self.still(k,t)){return true;}int i=self.leg(k,t);Held a=k.l[i];Held b=k.l[i+1];return a.on==EARTH&&b.on==EARTH&&m_abs(a.p.x-b.p.x)<20&&m_abs(a.p.z-b.p.z)<40&&a.p.y<200&&b.p.y<200;}
     // Has this hand nothing in it, nor will have or had within a quarter of a second?
     bool idle(Track k,int t){for(int d=-28;d<=28;d+=4){if(self.grips(k,m_clamp(t+d,0,self.long_))){return false;}}return true;}
     Posed at_time(int t){int d=self.door.at_(t);int r=self.turned.at_(t);P3 no=p3(0,0,0);P3 ch=self.follow(self.chest,t,d,no,r);P3 hi=self.follow(self.hip,t,d,no,r);
@@ -34,10 +37,16 @@ export struct Boarding { string into;Footing v;Flap f;P3 door_a;P3 door_b;P3 lin
         for(int n=0;n<20;n+=1){int over=0;P3 q=self.local_(hi,r);for(int side=-1;side<=1;side+=2){P3 a=fl;if(side<0){a=fr;}over=m_max(over,m_len(p_sub(self.local_(a,r),p3(q.x,q.y-20,q.z+95*side*b.hips/100)))-legs);}if(over<=0){break;}hi.y=hi.y-over*11/10-1;ch.y=ch.y-over*11/10-1;}
         P3 pl=self.follow(self.left,t,d,ch,r);P3 pr=self.follow(self.right,t,d,ch,r);P3 wl=self.local_(pl,r);P3 wr=self.local_(pr,r);P3 al=wl;P3 ar=wr;Posture p=posture(self.local_(hi,r),self.local_(ch,r),0,wl,wr,self.local_(fl,r),self.local_(fr,r));p.toe_l=self.toe_l.at_(t);p.toe_r=self.toe_r.at_(t);p.look=self.look.at_(t);p.nod=self.nod.at_(t);List<int> j=new List<int>(54,0);
         // A wrist lies a palm's length short of what the palm holds, along the forearm; where the forearm lies follows from that, so it is asked for a few times.
-        for(int n=0;n<4;n+=1){p.solve(j,0,self.who.build);al=palm_(j,3);ar=palm_(j,6);if(n<3){p.left=p_add(p.left,wl.x-al.x,wl.y-al.y,wl.z-al.z);p.right=p_add(p.right,wr.x-ar.x,wr.y-ar.y,wr.z-ar.z);}}
-        self.feet_follow_(j,t);
+        for(int n=0;n<4;n+=1){p.solve(j,0,self.who.build);self.tuck_(j,p,self.tucks.at_(t));al=palm_(j,3);ar=palm_(j,6);if(n<3){p.left=p_add(p.left,wl.x-al.x,wl.y-al.y,wl.z-al.z);p.right=p_add(p.right,wr.x-ar.x,wr.y-ar.y,wr.z-ar.z);}}
+        self.knees_up_(j);self.feet_follow_(j,t);
         Posed q=new Posed{p:p,at_:self.at_,turned:r,door:d,j:j,palm_l:no,palm_r:no,want_l:pl,want_r:pr,grips_l:self.grips(self.left,t),grips_r:self.grips(self.right,t),hip:hi,head:no,foot_l:fl,foot_r:fr,down_l:self.still(self.foot_l,t),down_r:self.still(self.foot_r,t)};
         q.palm_l=q.out_(al);q.palm_r=q.out_(ar);q.head=q.out_(p3(j[6],j[7],j[8]));return q;}
+    // An elbow kept down by the ribs instead of out behind, for where there is no room there: the right one for a number over nought, the left for one under, all the way at 1024.
+    void tuck_(List<int> j,Posture p,int right_){Build b=self.who.build;int up_=298*b.arms()/1000;int low_=262*b.arms()/1000;for(int side=-1;side<=1;side+=2){P3 h=p.left;int a=3;int by=-right_;if(side<0){h=p.right;a=6;by=right_;}if(by<=0){continue;}P3 was=p3(15000,-5000,side*1800);P3 sh=joint_at(j,a);
+        P3 to=p_sub(h,sh);int far=m_len(to);int most=(up_+low_)*987/1000;if(far>most){h=p_add(sh,to.x*most/far,to.y*most/far,to.z*most/far);}arm_to(j,0,a,chest_of(p.hip,p.chest,p.twist,side,b),sh,h,up_,low_,p_mix(was,p3(-1500,-16000,side*800),by,1024));}}
+    // A knee bends forwards under a standing body, but upwards once the leg is held out in front; left to the solver it would fall out to the side.
+    void knees_up_(List<int> j){int bone=421*self.who.build.legs()/1000;for(int side=-1;side<=1;side+=2){int f=9;if(side<0){f=13;}P3 h=joint_at(j,f);P3 a=joint_at(j,f+2);P3 u=p_unit(p_sub(a,h));if(u.x>=0){continue;}
+        P3 k=joint_between(h,a,bone,bone,p3(-16000,-u.x*2,side*2600));j[f*3+3]=k.x;j[f*3+4]=k.y;j[f*3+5]=k.z;}}
     // How far a foot is from standing, 0 to 1024: it takes a seventh of a second to leave the ground's angle and to come back to it.
     int off_the_ground(Track k,int t){int near_=14;for(int d=0;d<14;d+=1){if(self.still(k,m_clamp(t+d,0,self.long_))||self.still(k,m_clamp(t-d,0,self.long_))){near_=d;break;}}return ease(near_*1024/14);}
     // A foot in the air goes with its shin: an ankle gives some 25 degrees either way and no more, so past that the foot turns as the shin does.
@@ -69,6 +78,6 @@ export int walked(Track hip,Track chest,Track l,Track r,Track fl,Track fr,Dial d
         l.to(t+pace,-60+150*side,-485-12*side,245,HANGS,0);r.to(t+pace,-60-150*side,-485+12*side,-245,HANGS,0);t+=pace;}
     // bring the other foot up
     Track last=fr;int s2=-1;if(n%2==0){last=fl;s2=1;}int was=last.l[last.l.len()-1].p.x;Dial ld=dr;if(n%2==0){ld=dl;}ld.l.push(t+pace/10);ld.l.push(way.tilt(was));ld.l.push(t+pace);ld.l.push(way.tilt(to_x));last.to(t+pace/10,was,way.sole(was)+95,z+85*s2,FREE,0);last.to(t+pace,to_x,way.sole(to_x)+95,z+85*s2,FREE,50);hip.to(t+pace,to_x+4,way.at_(to_x)+945,z,FREE,0);chest.to(t+pace,to_x-10,way.at_(to_x)+1395,z,FREE,0);l.to(t+pace,-10,-470,240,HANGS,0);r.to(t+pace,-10,-470,-240,HANGS,0);return t+pace;}
-P3 joint_at(List<int> j,int i){return p3(j[i*3],j[i*3+1],j[i*3+2]);}
+export P3 joint_at(List<int> j,int i){return p3(j[i*3],j[i*3+1],j[i*3+2]);}
 // v turned by whatever turns one direction into another the shortest way.
 export P3 turned_as(P3 from,P3 to,P3 v){int c=m_max(16384+(from.x*to.x+from.y*to.y+from.z*to.z)/16384,900);P3 w=p3((from.y*to.z-from.z*to.y)/16384,(from.z*to.x-from.x*to.z)/16384,(from.x*to.y-from.y*to.x)/16384);P3 u=p3((w.y*v.z-w.z*v.y)/16384,(w.z*v.x-w.x*v.z)/16384,(w.x*v.y-w.y*v.x)/16384);P3 q=p3((w.y*u.z-w.z*u.y)/16384,(w.z*u.x-w.x*u.z)/16384,(w.x*u.y-w.y*u.x)/16384);return p3(v.x+u.x+q.x*16384/c,v.y+u.y+q.y*16384/c,v.z+u.z+q.z*16384/c);}
