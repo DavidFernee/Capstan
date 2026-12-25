@@ -1,0 +1,14 @@
+// Keel hands: scales. One hand plays a scale up and back, every note joined to the next, from its notes and the finger written for each.
+//
+//   Scale_ s=scale(1,"60 62 64 65 67 69 71 72","1 2 3 1 2 3 4 5",300,1000);  s.play();  s.p.struck  s.p.wrong  s.under
+//
+// Side 1 is the right hand. The notes and fingers are for the way up; coming down is the same backwards. Whether the thumb went beneath the
+// index finger is measured from where it was when it struck, and is not taken from the fingering. At rest it is 35 mm out to the side.
+export struct Scale_ { Pianist p;int ends;int under;int crossings;List<bool> seen;
+    void play(){while(self.p.t<self.ends){self.p.tick();self.look_();}}
+    void look_(){Part_ h=self.p.parts[0];for(int i=1;i<h.n.len();i+=1){Note_ o=h.n[i];if(!o.done||self.seen[i]||o.finger!=1){continue;}self.seen[i]=true;Note_ was=h.n[i-1];bool out=(o.midi>was.midi)==(h.side==1);if(was.finger<2||!out){continue;}
+            self.crossings+=1;if(h.h.tip(0).z<h.h.laid_().mid[knuckle(INDEX)].z+self.p.b.thick[piece(0,0)]){self.under+=1;}}}
+}
+export Scale_ scale(int side,string notes,string fingers,int step,int strength){List<int> k=numbers_(notes);List<int> g=numbers_(fingers);for(int i=k.len()-2;i>=0;i-=1){k.push(k[i]);g.push(g[i]);}
+    List<Note_> n=new List<Note_>();for(int i=0;i<k.len();i+=1){play_note(n,LEAD_IN+i*step,k[i],g[i],step+12);}List<Note_> nothing=new List<Note_>();Pianist p=run_of(nothing,n,step*2,strength);if(side==0){p=run_of(n,nothing,step*2,strength);}
+    return new Scale_{p:p,ends:LEAD_IN+k.len()*step+300,under:0,crossings:0,seen:new List<bool>(k.len(),false)};}

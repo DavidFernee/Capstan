@@ -2,7 +2,7 @@
 
 **Status:** research prototype, stacked on #1280 (athletes) and #1248 (furniture), whose clay, camera and piano it uses. Not a supported contract. Not medical.
 
-Hands that grasp a rope, pull a trigger, shake another hand, hold up a dancer, punch, haul on a ship's line hand over hand and make it fast, grip a golf club, play the opening of a Chopin étude, and play a shanty on an Anglo concertina. Each is moved by 41 muscles pulling on tendons. All Capstan: the muscles, the skin, the pictures and the instruments' sound. There is no C host, shader, graphics card, imported mesh, scan or recorded movement.
+Hands that grasp a rope, pull a trigger, shake another hand, hold up a dancer, punch, haul on a ship's line hand over hand and make it fast, grip a golf club, slice a cucumber, play the opening of a Chopin étude, and play a shanty on an Anglo concertina. Each is moved by 41 muscles pulling on tendons. All Capstan: the muscles, the skin, the pictures and the instruments' sound. There is no C host, shader, graphics card, imported mesh, scan or recorded movement.
 
 ![A hand on a rope](images/rope.jpg)
 
@@ -27,6 +27,7 @@ for(int t=0;t<1000;t+=1){                                    // a thousand milli
 | `programs/worn SIDE POSE SAMPLES WIDE` | A hand worn by a plain arm, to see that there is no seam |
 | `programs/belayed THICK LOAD HOW SAMPLES WIDE` | A picture of a line being made fast on bitts |
 | `programs/club THICK ACROSS SAMPLES WIDE VIEW` | A picture of golf's overlapping grip |
+| `programs/slice WHEN SAMPLES WIDE VIEW` | A picture of a cucumber being sliced |
 | `programs/line_learn THICK LOAD`, `line_table.sh` | Works a hand on a line by its muscles and writes `lib/line_table` |
 | `programs/shanty_sound OUT.wav TEMPO` | The shanty as sound, from the reeds |
 | `programs/record PIECE TEMPO EVERY` | What the hands did, as rows of text: 0 the shanty, 1 the étude |
@@ -52,13 +53,14 @@ A `LivingHand` is a closed type. The one way to bend a finger is `nerve(muscle, 
 |---|---|
 | `lib/bones`, `lib/sinews` | Lengths and joints; the muscles, their strength and their arms |
 | `lib/living`, `lib/will` | A millisecond of life; from wish to nerve |
-| `lib/deeds`, `lib/etude` | The five deeds; the Chopin, its notes, fingering and keys |
+| `lib/deeds`, `lib/etude`, `lib/scales` | The five deeds; the Chopin, its notes, fingering and keys; scales from a written fingering |
 | `lib/practice` | Plays a piece again and again and keeps the corrections that help |
 | `lib/skin`, `lib/studio` | Skin over those bones: creases, nails, veins, tendons that stand out when they pull, pallor where it is really pressed |
 | `lib/under` | Bones, tendons and muscles alone, redder as they work |
 | `lib/props`, `lib/scenes`, `lib/recital` | Rope, pistol, sleeves; the pictures; the piano |
 | `lib/bellows`, `lib/player`, `lib/squeezed` | The concertina: its buttons, air and moving ends; two hands playing it; how it looks |
 | `lib/reed`, `lib/wire`, `lib/strings`, `lib/room` | How a free reed sounds; how a piano's string, hammer and board sound; the concertina's wooden ends and the room |
+| `lib/knife`, `lib/sliced` | Slicing: the cut, the knife hand and the hand that holds; how it looks |
 | `lib/belay`, `lib/clip` | Turns round a post, making fast, coiling; clipping a hook on |
 | `lib/line`, `lib/heave`, `lib/roped` | A hand on a line or a handle, by its muscles; throwing a coil; how hauling looks |
 | `lib/line_table` | The same worked out beforehand, for a crew, a game or a robot. It needs nothing else here |
@@ -83,6 +85,8 @@ A `LivingHand` is a closed type. The one way to bend a finger is `nerve(muscle, 
 | Étude, 8 bars at ♩ = 44, after practice | 140 of 140 notes, 9 other keys grazed. Without practice, 12 grazed, which fails the check |
 | Left hand's octaves | Down for 92 percent of their written time; the rest is the reach to the next |
 | Right thumb, going up | Strikes from under the hand 12 times of 12 |
+| C major, two octaves up and down, 300 ms a note, not practised | 29 of 29 notes in each hand; one other key in the left, none in the right |
+| Thumb in that scale, after the third or fourth finger | Strikes from beneath the index finger 3 times of 3 in each hand |
 | Étude at ♩ = 88, not practised | 115 of 140, 26 grazed. Not good enough to be a check |
 
 | The Drunken Sailor, verse and chorus, at ♩ = 100, after practice | 119 of 119 notes, no other button, 1 ms out on average. Before practice, 4 other buttons |
@@ -112,6 +116,8 @@ The hands follow C.P.E. Bach's *Versuch*:
 **Practice.** `lib/practice` changes only the wish: where each finger aims, how deep, how soon, how clear of the keys and how long. What it learnt at ♩ = 44 for all eight bars is kept in the library; other speeds and lengths are played unpractised.
 
 Fingering is the edition's own, and all 124 of the right hand's notes were compared with it.
+
+**Scales.** `lib/scales` plays any single line from its notes and a finger for each. The arm sweeps evenly, as far as each finger can reach; the playing finger comes first and idle ones make way without crossing it. At 240 ms a note the left hand misses two, and at 200 ms both hands miss about five. Scales with black keys are not good yet: 23 to 26 of 29 in D, E flat and B. C. P. E. Bach's own scales will come from one table shared with the robot hand (#1366).
 
 ![The étude](images/etude.jpg)
 
@@ -174,6 +180,15 @@ Nothing is recorded, and no sound is looked up. The piano's strings are pushed b
 - **Not measured against a real instrument.** The reed's sizes are assumed. The piano's strings and hammers are from published measurements of three notes; the notes between are estimated.
 - **The hammer leaves the string too soon**: about 2.1 ms for middle C at 2.5 m/s, where about 3 was published.
 - **The board does not push back on the strings**, and there is no knock of keys or buttons, and a simple room: six flat walls, eleven bounces. The concertina's ends are one resonance, assumed, and not a worked-out box.
+
+## Slicing a vegetable
+
+![Slicing](images/slicing.jpg)
+
+- **The cut** costs what fracture tests on cucumber found, 125 joules a square metre inside and 450 in the skin (Jamdagni and Jia). Drawn along as it goes down, the knife needs about 3.5 N; pressed straight down it needs more. That is why cooks slide the knife.
+- **The knife hand** holds the handle by its muscles. What pushes back on the blade turns the hand at the wrist, and the wrist's muscles hold it. The arm's path is written down.
+- **The other hand** is curled into a claw. Its fingertips press on the food, and the flat of the blade rides on the knuckles, so a slice is as thick as the hand has stepped back. Flesh as low as the edge ever goes stays 3 mm or more behind the blade.
+- **Not here yet:** the food rolling or slipping, the pinch grip on the blade, chopping with a rocking knife, peeling. The slices are laid down by rule, not dropped by physics.
 
 ## For robots
 

@@ -25,6 +25,7 @@ Each source was opened for the figure it is cited for; where that was a later pa
 | How far a concertina opens: 380 mm end to end against 130 shut, 250 mm of travel, on a Lachenal/Crabb | Terry McGee's own instrument, in [a forum discussion on leakage testing](https://www.concertina.net/topic/16533-leakage-testing/). One instrument; how far players open it in a phrase was not found |
 | Five-fold black leather bellows with gold star papers | Horniman Museum's catalogue entries for Lachenal Anglos, in words: [M119a-1996](https://www.horniman.ac.uk/object/M119a-1996), [M126a-1996](https://horniman.ac.uk/object/M126a-1996). No photograph was used |
 | How a free reed swings, and the shape of its opening | A study of a harmonica's reed, [arXiv:2401.01606](https://arxiv.org/abs/2401.01606) |
+| What it costs to cut cucumber and potato, inside and through the skin | Jamdagni and Jia, *Robotic Cutting of Solids Based on Fracture Mechanics and FEM*, IROS 2019, Table I, [author's copy](https://par.nsf.gov/servlets/purl/10156409) |
 
 `lib/sinews` marks each muscle's size with `sure`: 2 read from a table (31 muscles), 1 only its group's total agrees (5), 0 unchecked (5: the index and ring parts of extensor digitorum, extensor indicis, extensor digiti minimi, flexor digiti minimi).
 
@@ -49,3 +50,4 @@ The shape of the force-length and force-velocity curves, 15 ms to wake and 50 ms
 - How the long straightener loses its hold on the end joints as the middle joint bends.
 - Sinews start to pull back at 1.1 of their best length; a dancer's at 1.2.
 - The pistol's kick, the trigger's weight, the bag, and a key sounding only if pressed faster than 50 mm a second.
+- Slicing: a cucumber 42 mm thick with a skin of 0.8 mm; one stroke a second, drawing the knife 50 mm; a handle 26 mm thick, crossing the palm at 50 degrees; the blade's middle 140 mm from the hand's; 18 N from the three fingertips together. The rule that drawing the blade along divides the push by one plus the square of the ratio is Atkins's; it was written from memory and his paper was not opened. Friction on the blade's sides is left out.
