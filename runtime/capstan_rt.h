@@ -259,8 +259,9 @@ __attribute__((cold, noinline)) static CapStr *cap_lit_make(CapStr **at, const c
     free(made);
     return first;
 }
+static inline CapStr *cap_lit_made(CapStr **at) { return __atomic_load_n(at, __ATOMIC_ACQUIRE); }
 #define CAP_LIT(s, n) ({ static CapStr *_cap_lit = NULL; \
-    CapStr *_cap_l = __atomic_load_n(&_cap_lit, __ATOMIC_ACQUIRE); \
+    CapStr *_cap_l = cap_lit_made(&_cap_lit); \
     _cap_l ? _cap_l : cap_lit_make(&_cap_lit, (s), (n)); })
 
 static CapStr *cap_str_concat(CapStr *a, CapStr *b, int64_t loc) {

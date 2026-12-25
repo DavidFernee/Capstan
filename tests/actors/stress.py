@@ -18,8 +18,9 @@ import subprocess
 import sys
 import tempfile
 
-import running
-from running import CC, FLAGS, HERE, HOST_CC, POISON, ROOT, STRESS, VERIFY
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))    # python3 -I leaves it out
+import running  # noqa: E402
+from running import CC, FLAGS, HERE, HOST_CC, POISON, ROOT, STRESS, VERIFY  # noqa: E402
 
 # Where something is set aside, and how it is refused.
 FAULTS = (
