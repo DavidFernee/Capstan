@@ -10,7 +10,7 @@ import "ground.cap";
 export const int STEP_MS = 20;
 export const int MATES = 39;
 export const int FOES = 44;
-export const int M = 11;              // x z angle speed phase state who coat wave clock high
+export const int M = 13;              // x z angle speed phase state who coat wave clock high shy push
 export const int F_ = 7;              // x z state clock who line high
 export const int SHELLS = 6;
 export const int PUFFS = 1100;
@@ -241,7 +241,7 @@ export void set_out(Ride r, int horse, int trust, int shod, int works, int mount
         int o = i * M; int line = i / 13; int across = (i % 13 - 6) * 4600; if (line == 1) { if (across >= 0) { across += 4600; } else { across -= 400; } } if (across == 0) { across = 1700; }
         r.mate[o] = across + r.roll_(900) - 450; r.mate[o + 1] = r.z + (line - 1) * 21000 + (line / 2) * 30000 + r.roll_(5200) - 2600; r.mate[o + 2] = 49152; r.mate[o + 3] = 0; r.mate[o + 4] = r.roll_(65536); r.mate[o + 5] = 0;
         r.mate[o + 6] = r.roll_(3); r.mate[o + 7] = numbers("0 0 1 2 0 1 3 0 2 1 0 6")[r.roll_(12)]; r.mate[o + 8] = line; r.mate[o + 9] = r.roll_(1000); r.mate[o + 10] = 0;
-        if (mounted == 0) { r.mate[o + 1] = r.z + (line - 1) * 12000 + r.roll_(2600) - 1300; }
+        if (mounted == 0) { r.mate[o + 1] = r.z + (line - 1) * 12000 + r.roll_(2600) - 1300; } r.mate[o + 11] = 0; r.mate[o + 12] = 0;
     }
     for (int i = 0; i < FOES; i += 1) {
         int o = i * F_; int second = 0; if (works > 0 && i >= 27) { second = 1; }
@@ -360,11 +360,26 @@ void their_fire(Ride r) {
             int x = r.shell[o + 1]; int z = r.shell[o + 2]; r.shell[o] = 0; r.hear(S_BURST, x, z);
             for (int k = 0; k < 16; k += 1) { r.smoke(x + r.roll_(5200) - 2600, 300 + r.roll_(3600), z + r.roll_(5200) - 2600, 1700 + r.roll_(2100), 2); }
             for (int k = 0; k < MATES; k += 1) { if (size_(r.mate[k * M] - x) + size_(r.mate[k * M + 1] - z) < 7000 && r.roll_(100) < 40) { mate_down(r, k); } }
-            int d = size_(r.x - x) + size_(r.z - z);
+            shy_of(r, x, z); int d = size_(r.x - x) + size_(r.z - z);
             if (d < 34000) { startle(r, 260 - d / 170); r.shaken = int_max(r.shaken, 700 - d / 60); if (r.mounted == 1 && r.state == 0 && r.roll_(100) > steady(r)) { r.angle = (r.angle + (r.roll_(2) * 2 - 1) * (1800 + r.roll_(3200))) & 65535; r.speed = r.speed * 7 / 10; r.hear(S_SNORT, r.x, r.z); r.tell(4, 2500); } }
             if (d < 7200 && r.state == 0) { if (r.mounted == 1 && r.roll_(100) < 70) { horse_hit(r); } else { me_hit(r); } }
         }
     }
+}
+
+// After research/keel-twin's animal/charge (#1340): a burst sends those near it away from it, the nervous further; each checks for a stride and then makes it up.
+const int SHIES = 3000;
+void shy_of(Ride r, int x, int z) {
+    if (r.mounted == 0 && r.unhorsed == 0) { return; }
+    for (int i = 0; i < MATES; i += 1) { int o = i * M; if (r.mate[o + 5] != 0) { continue; } int d = size_(r.mate[o] - x) + size_(r.mate[o + 1] - z); if (d > 24000 || r.mate[o + 3] < 600) { continue; }
+        int away = 1; if (r.mate[o] < x) { away = -1; } int nerve = 500 + (i * 379 + r.mate[o + 7] * 131) % 900; r.mate[o + 11] = SHIES; r.mate[o + 12] = away * nerve * (24000 - d) / 24000; }
+}
+// Up quickly and down slowly, thousandths, by how long it has been since.
+int start_of(int left) { int t = SHIES - left; if (left <= 0) { return 0; } if (t < 500) { return t * 2; } return hold((SHIES - t) * 1000 / 2500, 0, 1000); }
+// Room for each: whoever is pushed over pushes the next.
+void make_room(Ride r) {
+    if (r.mounted == 0 && r.unhorsed == 0) { return; }
+    for (int i = 0; i < MATES; i += 1) { int o = i * M; if (r.mate[o + 5] != 0) { continue; } for (int k = i + 1; k < MATES; k += 1) { int q = k * M; if (r.mate[q + 5] != 0) { continue; } int dz = size_(r.mate[o + 1] - r.mate[q + 1]); if (dz > 3300) { continue; } int dx = r.mate[q] - r.mate[o]; if (size_(dx) >= 2050) { continue; } int by = int_min((2050 - size_(dx)) / 8 + 2, 40); if (dx < 0) { by = 0 - by; } r.mate[o] = r.mate[o] - by; r.mate[q] = r.mate[q] + by; } }
 }
 
 int nearest_foe(Ride r, int x, int z, int within) {
@@ -375,7 +390,7 @@ int nearest_foe(Ride r, int x, int z, int within) {
 bool passes(int was, int now, int line) { return was > line && now <= line; }
 
 void our_men(Ride r) {
-    int far = r.z;
+    make_room(r); int far = r.z;
     for (int i = 0; i < MATES; i += 1) {
         int o = i * M; int s = r.mate[o + 5];
         r.mate[o + 9] = r.mate[o + 9] + STEP_MS;
@@ -394,11 +409,13 @@ void our_men(Ride r) {
             // On foot, by rushes: one section goes while the others lie and fire.
             if (r.ms > 4000 && ((r.ms / 4200 + i) % 3 != 0 || to_go < 45)) { want = 3500; } if (z < LINE_2 - 25000) { want = 0; }
         }
+        int started = start_of(r.mate[o + 11]); if (r.mate[o + 11] > 0) { r.mate[o + 11] = int_max(0, r.mate[o + 11] - STEP_MS); if (r.mate[o + 11] > SHIES - 900) { want = want * 7 / 10; } }
         int v = r.mate[o + 3]; int most = 90; if (r.mounted == 0 && r.unhorsed == 0) { most = 200; } v += hold(want - v, -most * 2, most); r.mate[o + 3] = v;
         if (r.mounted == 0 && r.unhorsed == 0) { r.mate[o + 4] = (r.mate[o + 4] + v * STEP_MS / 1000 * 65536 / 1950) & 65535; } else { r.mate[o + 4] = stride_on(r.mate[o + 4], v); }
         int go = v * STEP_MS / 1000; int next = z - go;
         // Not into each other, and not into me.
         int side = 0; if (size_(x - r.x) < 2300 && size_(z - r.z) < 4200) { side = 26; if (x < r.x) { side = -26; } }
+        side += r.mate[o + 12] * started / 1000 * int_min(v, 9000) / 9000 / 11; r.mate[o + 2] = (49152 - r.mate[o + 12] * started / 1000 * 2) & 65535;
         r.mate[o] = x + side + sine(r.ms * 5 + i * 9000) * v / 11000 / 2600; r.mate[o + 1] = next;
         if (r.mate[o + 10] > 0) { r.mate[o + 10] = int_max(0, r.mate[o + 10] - STEP_MS); }
         for (int l = 0; l < 2; l += 1) {
@@ -721,9 +738,11 @@ export int town_bears(Ride r) { if (r.mode != 1 || r.town == 0) { return -1; } r
 
 // ---- the picture --------------------------------------------------------------------------------------------------
 export int step_of(int phase, int frames) { return (phase & 65535) * frames / 65536; }
-export void mounted_man(Ride r, int x, int y, int z, int angle, int speed, int phase, int who, int coat, int charge, bool far) {
+export void mounted_man(Ride r, int x, int y, int z, int angle, int speed, int phase, int who, int coat, int charge, bool far) { mounted_high(r, x, y, z, angle, speed, phase, who, coat, charge, far, 0); }
+// high: how far his head is thrown up, thousandths.
+void mounted_high(Ride r, int x, int y, int z, int angle, int speed, int phase, int who, int coat, int charge, bool far, int high) {
     int p = pace_of(speed); int f = step_of(phase, frames_of(p)); int k = 0; if (far) { k = 1; }
-    int wet = 0; if (r.mode == 1) { wet = hold(r.ms / 50000, 0, 5); } r.show(horse_model(p, f, far), x, y, z, angle, 0, 0, with_(coat, wet, 0, 0));
+    int wet = 0; if (r.mode == 1) { wet = hold(r.ms / 50000, 0, 5); } r.show(horse_model(p, f, far), x, y, z, angle, 0, 0, with_(coat, wet, 0 - high * 5, 0));
     int sx = seat_x(p, f); int m = RIDER + who * 2 + k; if (charge == 1) { m = CHARGER + who * 2 + k; }
     r.show(m, x + sx * cosine(angle) / 16384, y + seat_y(p, f), z - sx * sine(angle) / 16384, angle, seat_tip(p, f) * 2 / 3, 0, 0);
 }
@@ -788,7 +807,7 @@ export void scene_of(Ride r) {
             if (s == 1) { int t = int_min(r.mate[o + 9], 700); r.show(H_HALT + 1, x, y + 330 * t / 700, z, r.mate[o + 2] + i * 700, 0, 16000 * t / 700, r.mate[o + 7]); r.show(RIDER + r.mate[o + 6] * 2 + 1, x + 1900, y + 260, z - 1700 * t / 700, r.mate[o + 2] + i * 3000, 15000 * t / 700, 0, 0); continue; }
             int h = 0; int a = r.mate[o + 10]; if (a > 0) { h = a * (740 - a) / 210; }
             int charge = 0; if (z < LINE_1 + 420000) { charge = 1; }
-            mounted_man(r, x, y + h, z, r.mate[o + 2], r.mate[o + 3], r.mate[o + 4], r.mate[o + 6], r.mate[o + 7], charge, f);
+            mounted_high(r, x, y + h, z, r.mate[o + 2], r.mate[o + 3], r.mate[o + 4], r.mate[o + 6], r.mate[o + 7], charge, f, start_of(r.mate[o + 11]) * size_(r.mate[o + 12]) / 1000);
         }
         for (int i = 0; i < FOES; i += 1) {
             int o = i * F_; int s = r.foe[o + 2]; int x = r.foe[o]; int z = r.foe[o + 1]; int far = size_(x - r.x) + size_(z - r.z);

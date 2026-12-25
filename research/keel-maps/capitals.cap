@@ -21,6 +21,8 @@ Path figure_(string d,int ox,int oy,int k){       // k: height of a capital in t
     return p;}
 export int inscribed_width(string s,int gap){int w=0;for(int i=0;i<s.len();i+=1){w+=letter(s.at(i)).wide+gap;}return w-gap;}
 export void inscribe(Canvas cv,string s,int x,int y,int high,int gap,int rgb){int k=high*1000/140;int at_=0;for(int i=0;i<s.len();i+=1){Letter l=letter(s.at(i));if(l.d.len()>0){cv.fill_path(figure_(l.d,x*256+at_*k*256/1000,y*256,k),solid(hex_rgb(rgb)),FILL_EVENODD);}at_+=l.wide+gap;}}
-export void title_(Pixmap pm,bool tall){Canvas cv=new_canvas(pm);int w=pm.w;int ink=0x2B1D12;
-    int big=inscribed_width("BEERSHEBA",16);int small=inscribed_width("THE ROAD TO",34);int span=w*43/100;int x=w*4/100;int y=pm.h*9/100;if(tall){span=w*86/100;x=w*7/100;y=pm.h*6/100;}
+// Twice: a dark edge a hair lower, so that it stands off a pale sky, and then the letters.
+export void title_(Pixmap pm,bool tall){titled_(pm,tall,m_max(pm.w/640,1),0x6A2E22);titled_(pm,tall,0,0xFFF6E2);}
+void titled_(Pixmap pm,bool tall,int off,int ink){Canvas cv=new_canvas(pm);int w=pm.w;
+    int big=inscribed_width("BEERSHEBA",16);int small=inscribed_width("THE ROAD TO",34);int span=w*43/100;int x=w*4/100;int y=pm.h*9/100;if(tall){span=w*86/100;x=w*7/100;y=pm.h*6/100;}x+=off;y+=off;
     int high=span*140/big;int less=span*40/100*140/small;inscribe(cv,"THE ROAD TO",x,y,less,34,ink);cv.fill_rect(rect_px(x+span*43/100,y+less/2,span*57/100,m_max(w/900,1)),solid(hex_rgb(ink)));inscribe(cv,"BEERSHEBA",x,y+less+high*32/100,high,16,ink);}

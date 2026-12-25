@@ -2,13 +2,13 @@
 import "ground.cap";
 import "forces.cap";
 
-export const int SEA = 0xB4BFAE;
-export const int LAND = 0xE2D0A2;
+export const int SEA = 0x2C6C8C;
+export const int LAND = 0xEBC68C;
 export const int INK = 0x2B2118;
-export const int NOW = 0x8E2A1C;
-export const int PAST = 0xA98F63;
-export const int FOE = 0x2C4650;
-const int WADI = 0x7E8F88;
+export const int NOW = 0xB02A16;
+export const int PAST = 0xB5803F;
+export const int FOE = 0x1C4766;
+const int WADI = 0x4F8AA0;
 
 export struct Chart {
     Canvas cv;
@@ -245,7 +245,7 @@ export struct Chart {
         List<KPoint2> s = self.put_all(shore());
         // Water-lining, as the engravers did it: fine lines that crowd towards the shore.
         List<int> lines = numbers("132 128 96 93 66 63 42 39 24 21 12 9");
-        for (int i = 0; i < lines.len(); i += 2) { self.stroke(s, lines[i] * FX, 0x8D9C95, 0); self.stroke(s, lines[i + 1] * FX, SEA, 0); }
+        for (int i = 0; i < lines.len(); i += 2) { self.stroke(s, lines[i] * FX, 0x5E9CB8, 0); self.stroke(s, lines[i + 1] * FX, SEA, 0); }
         List<KPoint2> l = self.put_all(land());
         Path p = new_path();
         for (int i = 0; i < l.len(); i += 1) { if (i == 0) { p.move_to(l[i].x, l[i].y); } else { p.line_to(l[i].x, l[i].y); } }
@@ -259,20 +259,14 @@ export struct Chart {
         self.stroke(self.put_all(points("3383000 3115000 3389000 3104000 3401500 3089000 3411000 3084000")), 3 * FX, WADI, 11 * FX);
     }
 
-    // Old paper: broad stains and four folds, kept to a few tones so that the picture stays small.
+    // The ground as it looks from a great height with the sun low in the west: soft folds, orange where they face it. Kept to a few tones so that the picture stays small.
     void aged() {
-        Pixmap m = self.cv.pm;
+        Pixmap m = self.cv.pm; int sand = hex_rgb(LAND);
         for (int y = 0; y < m.h; y += 1) {
             for (int x = 0; x < m.w; x += 1) {
-                int stain = (blot(x, y, 310) * 5 + blot(x + 900, y, 120) * 3 + blot(x, y + 700, 47) * 2) / 10;
-                int k = 1000 - (stain - 300) / 60 * 9;
-                int fx_ = int_min(int_abs(x - m.w / 3), int_abs(x - m.w * 2 / 3));
-                int fy_ = int_abs(y - m.h / 2);
-                if (fx_ < 2 || fy_ < 2) { k -= 40; } else if (fx_ < 5 || fy_ < 5) { k += 14; }
-                int edge = int_min(int_min(x, m.w - 1 - x), int_min(y, m.h - 1 - y));
-                if (edge < 60) { k -= (60 - edge) / 6 * 9; }
-                int c = m.px[y * m.w + x];
-                m.px[y * m.w + x] = (255 << 24) | (clamp(((c >> 16) & 255) * k / 1000, 0, 255) << 16) | (clamp(((c >> 8) & 255) * k / 1000, 0, 255) << 8) | clamp((c & 255) * k / 1000, 0, 255);
+                int c = m.px[y * m.w + x]; if (c != sand) { continue; }
+                int slope = (folds_(x + 5, y + 3) - folds_(x - 5, y - 3)) / 17; int k = 1000 - clamp(slope, -5, 5) * 17; int cool = clamp(slope, 0, 5) * 2;
+                m.px[y * m.w + x] = (255 << 24) | (clamp(((c >> 16) & 255) * k / 1000, 0, 255) << 16) | (clamp(((c >> 8) & 255) * (k - cool * 4) / 1000, 0, 255) << 8) | clamp((c & 255) * k / 1000, 0, 255);
             }
         }
     }
@@ -281,8 +275,8 @@ export struct Chart {
     void squares() {
         for (int i = 0; i <= 26; i += 1) {
             KPoint2 a = self.put(keel_point2(WEST + i * SQUARE * 100000 / 94846, NORTH - i * SQUARE * 100000 / 110880));
-            self.cv.fill_rect(rect(a.x, 0, FX, self.cv.pm.h * FX), solid(hex_rgb(0xA8946A)));
-            self.cv.fill_rect(rect(0, a.y, self.cv.pm.w * FX, FX), solid(hex_rgb(0xA8946A)));
+            self.cv.fill_rect(rect(a.x, 0, FX, self.cv.pm.h * FX), solid(hex_rgb(0xC79C5E)));
+            self.cv.fill_rect(rect(0, a.y, self.cv.pm.w * FX, FX), solid(hex_rgb(0xC79C5E)));
             int half = self.metres(SQUARE) / 2;
             if (i < 26 && a.x + half > 0 && a.x + half < (self.cv.pm.w - 20) * FX) { self.letters("ABCDEFGHIJKLMNOPQRSTUVWXYZ".slice(i, i + 1), self.plain, self.size * 3 / 5, a.x + half - 6 * FX, 20 * FX, 0x6B5A3A, -1); }
             if (a.y + half > 26 * FX && a.y + half < self.cv.pm.h * FX) { self.letters($"{i + 1}", self.plain, self.size * 3 / 5, 7 * FX, a.y + half + 6 * FX, 0x6B5A3A, -1); }
@@ -319,9 +313,9 @@ export struct Chart {
                 if (cost < least) { least = cost; best = r; }
             }
         }
-        int color = 0x8E2A1C;
-        if (u.group_ == AUSTRALIAN) { color = 0xA0701E; }
-        if (u.group_ == BRITISH) { color = 0x5F6138; }
+        int color = 0xB02A16;
+        if (u.group_ == AUSTRALIAN) { color = 0xC07F12; }
+        if (u.group_ == BRITISH) { color = 0x55702E; }
         if (u.group_ == OTTOMAN) { color = FOE; }
         List<KPoint2> tie = new List<KPoint2>();
         tie.push(q);
@@ -363,7 +357,7 @@ export struct Chart {
         List<int> t = text_codepoints("Mediterranean Sea");
         int size = self.size * 11 / 10;
         int wide = text_width(self.plain, size * FX, t, 0, t.len());
-        if (sea.x - wide / 2 > m && sea.y > 2 * m) { self.letters("Mediterranean Sea", self.plain, size, sea.x - wide / 2, sea.y, 0x4E6166, -1); }
+        if (sea.x - wide / 2 > m && sea.y > 2 * m) { self.letters("Mediterranean Sea", self.plain, size, sea.x - wide / 2, sea.y, 0xF2E7C6, -1); }
         // Scale: the longest round distance under a third of the width.
         int km = 20;
         while (km * 1000 * 3 > self.across) { km = km / 2; }
@@ -379,6 +373,7 @@ export struct Chart {
 }
 
 // Smooth random blotches, 0 to 1000, from a hash of the lattice.
+int folds_(int x, int y) { return blot(x + 400, y + 300, 230) * 5 / 4 + blot(x + 900, y + 300, 90) / 2 + blot(x + y / 2 + 400, y + 700, 34) / 7; }
 int lattice(int i, int j) { int h = (i * 374761 + j * 668265 + 1274126) & 0x3FFFFFFF; h = ((h ^ (h >> 13)) * 127413) & 0x3FFFFFFF; return ((h ^ (h >> 11)) & 1023) * 1000 / 1023; }
 int blot(int x, int y, int size) {
     int i = x / size; int j = y / size;
