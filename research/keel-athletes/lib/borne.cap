@@ -60,7 +60,7 @@ export struct Sharer { Rig r;List<int> at_;int per;int hu;int thick;int fat;List
 }
 // How far along the way from a to b a place is, from a; and how far from the line between them.
 int onward_(P3 p,P3 a,P3 b){P3 w=one_long(less(b,a));return dot_(less(p,a),w);}
-int off_line_(P3 p,P3 a,P3 b){int l=m_max(far_apart(a,b),1);int t=m_clamp(onward_(p,a,b)*1024/l,0,1024);return far_apart(p,partly_to(a,b,t));}
+export int off_line_(P3 p,P3 a,P3 b){int l=m_max(far_apart(a,b),1);int t=m_clamp(onward_(p,a,b)*1024/l,0,1024);return far_apart(p,partly_to(a,b,t));}
 // How far, in mm on somebody of 1750, the skin about each joint shares its two bones. Found by trying: `programs/borne_fit` moves one at a time and keeps what brings carried skin nearer the clay's.
 export List<int> reaches_(){List<int> l=new List<int>();
     l.push(118);l.push(30);l.push(66);l.push(38);l.push(120);      // shoulder: before it and past it along the arm; how thick the arm is taken to be, and the edge of that; more of what is above the arm than below, hundredths
@@ -101,8 +101,6 @@ export struct Borne { Physique b;Rig rest;List<Borne_> l;Rig rig;
     List<Carved> settled_at(Stance p){Rig r=self.rigged_in(p);self.rig=r;if(self.l[0].stood.len()==0){Felt q=trunk_felt_(self.b,self.rest);for(int i=0;i<self.l.len();i+=1){self.l[i].stands(q);}}Felt q=trunk_felt_(self.b,r);List<int> m=moves_between(self.rest,r);List<Carved> o=new List<Carved>();for(int i=0;i<self.l.len();i+=1){o.push(self.l[i].settled(m,q));}return o;}
 }
 export Felt trunk_felt_(Physique b,Rig r){P3 o=r.waist.o;return felt(body_clay_(b,r,false),p3(o.x-46000,o.y-46000,o.z-46000),p3(o.x+46000,o.y+46000,o.z+46000),200);}
-// A rig that body_clay has not been called with has no fingers yet.
-export void lay_fingers(Physique b,Rig r){if(r.rods.len()>0){return;}Clay c=clay();int per=PER_MM*(b.tall*1000/1750)/1000;for(int g=1;g<BODY_GROUPS;g+=1){c.start(g,0,p3(0,0,0),0,1);}for(int i=0;i<2;i+=1){handed_(c,b,r,i,per);}}
 bool same_shape_(Carved a,Carved b){if(a.pos.len()!=b.pos.len()||a.tri.len()!=b.tri.len()){return false;}for(int i=0;i<a.pos.len();i+=97){if(a.pos[i]!=b.pos[i]){return false;}}return true;}
 // The person as they are: dressed as they are dressed, looking as they look. They are put into the rest pose, and left in it.
 export Borne borne_of(Athlete a,Paints paints){a.pose=rest_pose();a.minded=none;Camera_ c=camera_at(p3(0,0,100000),p3(0,0,0),100,20,paints);a.enter(c);Rig r=a.rig;lay_fingers(a.b,r);Sharer s=sharer(a.b,r);Borne w=new Borne{b:a.b,rest:r,l:new List<Borne_>(),rig:r};

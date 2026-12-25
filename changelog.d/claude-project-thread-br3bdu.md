@@ -6,3 +6,4 @@
   The crowd is made of the same people as the players, with their own faces, hair and hats, and looks,
   claps, cheers and despairs as the game goes; the older figures are gone from the stadiums. A kick
   from one player to another, who runs in and marks it, can be filmed.
+  Players and spectators have the hands of Keel's hands library, joined without a gap at the wrist.
