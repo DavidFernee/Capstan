@@ -22,7 +22,15 @@ int ear_over_neck_(Physique b){Rig r=rigged(b,standing_pose());Clay q=with_head_
 void under_ears_(Tally t,Physique b){Rig r=rigged(b,standing_pose());Clay q=clay();headed(q,b,r,looks(5),plain_looks(27).mane);q.all_bars();P3 h=r.head.o;Cast s=q.mould(96,0,p3(h.x-5600,h.y-6400,h.z-5600),p3(h.x+5600,h.y+5000,h.z+5600));q.all_bars();int least=1000;
     for(int y=40;y<=120;y+=10){for(int x=-90;x<=90;x+=5){if(m_abs(x)<55){continue;}for(int z=-60;z<=0;z+=10){P3 p=r.head.put(x*PER_MM,-y*PER_MM,z*PER_MM);int far=q.look(p.x,p.y,p.z);if(far<=0){continue;}int d=1<<30;for(int k=0;k<s.near.len();k+=1){d=m_min(d,far_apart(p,p3(s.f.pos[k*3],s.f.pos[k*3+1],s.f.pos[k*3+2])));}if(d>12*PER_MM){least=m_min(least,far*1000/FINE_/d);}}}}
     t.that(least>650,$"under the ears the head is said to be no less than {least} thousandths as far off as it is");}
+// A chin is a chin when it stands clear of the neck: how far the front of its underside is from everything that is not the head, mm.
+int clear_by_(Physique b,int bow){Rig r=rigged(b,headed_(0,bow,0));Clay q=body_clay_(b,r,false);q.all_bars();int u=head_unit(b);P3 p=r.head.put(0,-113*u,80*u);return q.look(p.x,p.y,p.z)/FINE_/PER_MM;}
+void chins_(Tally t,string who,Physique b){Rig r=rigged(b,standing_pose());Outline o=outline_of(with_head_(b,r),r,head_unit(b));
+    t.that(m_abs(o.under*10-405)<=119,$"{who}: the underside of the chin runs back {o.under} mm to the throat; people measured average 40.5, spread 6.0");t.that(m_abs(o.angle*10-1217)<=278,$"  and meets it at {o.angle} degrees; average 121.7, spread 13.9");
+    int a=clear_by_(b,0);int c=clear_by_(b,40);int d=clear_by_(b,50);t.that(a>=25&&c>=10&&d>=1,$"  the chin stands {a} mm clear of the neck when level, {c} bowed 40 degrees and {d} bowed 50");}
+// From upright, how far the sternomastoid leans, from behind the ear forward and down to the breastbone. No published figure was found: the bounds are by eye, so that it does not go back to standing like a post.
+int strap_lean_(Physique b){Rig r=rigged(b,standing_pose());int per=PER_MM*(b.tall*1000/1750)/1000;P3 e=r.head.put(53*per,-32*per,-22*per);P3 q=breastbone_(b,r,1);int y=e.y-q.y;int z=q.z-e.z;return degrees_(y*(WHOLE>>4)/m_max(whole_root_(y*y+z*z),1)*16);}
 void necks_(Tally t,string who,Physique b){
+    int lean=strap_lean_(b);t.that(lean>=12&&lean<=30,$"{who}: the muscle from behind the ear to the breastbone leans forward by {lean} degrees; judged by eye");
     int a=ear_over_neck_(b);t.that(m_abs(a-50)*10<=104,$"{who}: from the root of the neck to the ear is {a} degrees up; adults standing average 50.0, spread 5.2");
     Rig level=rigged(b,standing_pose());int per=PER_MM*(b.tall*1000/1750)/1000;Cast still=with_head_(b,level).mould(192,0,p3(level.neck.o.x-9000,level.neck.o.y-6000,level.neck.o.z-7000),p3(level.neck.o.x+9000,level.neck.o.y+2000,level.neck.o.z+7000));int round_=bare_neck_(b,level,per);
     List<Stance> l=new List<Stance>();l.push(headed_(70,0,0));l.push(headed_(-70,0,0));l.push(headed_(0,50,0));l.push(headed_(0,-50,0));l.push(headed_(0,0,38));l.push(headed_(-50,-20,0));List<string> how=new List<string>();how.push("turned left");how.push("turned right");how.push("bowed");how.push("tipped back");how.push("leaned");how.push("turned and tipped");
@@ -47,6 +55,7 @@ int main(){
     taped_(t,"a woman's neck",woman.neck,324,10);
     necks_(t,"a man",weighed(adult_of(Grown.Man,1860,87,25).trained(880)));necks_(t,"a woman",weighed(adult_of(Grown.Woman,1690,62,25).trained(800)));
     under_ears_(t,weighed(adult_of(Grown.Man,1860,87,25).trained(880)));
+    chins_(t,"a man",weighed(adult_of(Grown.Man,1860,87,25).trained(880)));chins_(t,"a woman",weighed(adult_of(Grown.Woman,1690,62,25).trained(800)));
     // A head goes no further than a neck lets it, and one that is within its range is where it was put.
     Physique any=adult_of(Grown.Man,1800,80,30);Rig far=rigged(any,headed_(140,0,0));int turn=turned_by_(far.chest,far.head);t.that(m_abs(turn-71)<=1,$"asked to turn 140 degrees, a head turns {turn}");
     Rig bow=rigged(any,headed_(0,110,0));int down=degrees_(dot_(bow.chest.y,bow.head.y));t.that(m_abs(down-58)<=1,$"asked to bow 110, it bows {down}");Rig back=rigged(any,headed_(0,-110,0));int up=degrees_(dot_(back.chest.y,back.head.y));t.that(m_abs(up-59)<=1,$"asked to tip back 110, it tips {up}");Rig side=rigged(any,headed_(0,0,90));int over_=degrees_(dot_(side.chest.y,side.head.y));t.that(m_abs(over_-42)<=1,$"asked to lean 90, it leans {over_}");
