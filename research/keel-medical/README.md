@@ -510,7 +510,8 @@ to, and rather than invent one the backswing is left out. A walking person's arm
 
 ![the bones and the muscles that work them, at four moments of a step](working.jpg)
 
-`anatomy working TURN LEAN W H S B BANDS walking PHASE` draws the skeleton with the six muscles on each side that
+`anatomy WHAT TURN LEAN W H S B BANDS holds` lists the positions and `... holding N` poses the body in one of
+them. `anatomy working TURN LEAN W H S B BANDS walking PHASE` draws the skeleton with the six muscles on each side that
 cross a joint, each built again along its own attachments at that pose.
 
 A bone is rigid and a muscle is not, and `skeleton/pose` had been treating them alike: it turns a part about a joint
@@ -565,6 +566,74 @@ out as shapes in `organs/muscles.cap`, because they work the skull, the spine an
 none of those joints bends here yet. Within the limbs, a group is still one muscle where the body has several: the
 quadriceps is one belly and not four heads, the hamstrings one and not three. Each would attach where the group does,
 so splitting them is more declarations rather than new machinery.
+
+## Positions, and whether a body can take them
+
+`motion/form.cap` holds eighteen positions: the six of Wing Chun's Siu Nim Tao, its first form, and twelve from
+classical ballet, from first position to a held developpe. `can_do()` answers whether a given body can take one, and
+the answer is in two parts that can fail separately.
+
+**Flexibility** is whether the joints will go that far. Every angle is clamped against that body's own published range
+before anything moves, so the verdict names the joint that ran out and the degrees it ran out by.
+
+**Strength** is whether the muscles will hold it there once gravity is pulling. Until now a pose was only a set of
+angles and the body could hold any of them for nothing, because nothing pulled on it. `motion/weight.cap` adds the
+weight: segment masses from Dempster's eight cadavers as Winter tabulates them, each segment's centre of mass carried
+through the pose with the joints, and the turning force that leaves on every joint it hangs from. A leg lifted to the
+side is the same hip angle whether it is held or swung through, and only the first is a test of strength.
+
+### What this answers that a single number cannot
+
+Every position in the first form is within reach and within strength for an ordinary 39-year-old man. Nothing in it
+asks a joint for more than an ordinary person has: it is held, not stretched into, and what makes it hard is holding it
+for minutes, which is endurance and is not what a maximum torque measures.
+
+Every ballet position runs out at the hip, and the interesting part is *how*. First position wants ninety degrees of
+turnout on each side, a hundred and eighty in all. A hip does not do that and is not meant to. Measured in professional
+dancers, bilateral hip external rotation supplies about forty-nine degrees of turnout, roughly a third of it, and the
+rest comes from the knee, the shank and the foot. So the hip here is asked for everything it has and the leftover is
+reported as the share that must be found below it — which is the number the injury studies count, since dancers whose
+standing turnout exceeds their own passive hip rotation report more injury. Conflating the foot's turnout with the
+hip's is the commonest error about ballet, and keeping them apart is most of the value here.
+
+The others run out at the joint each is known for: pointe at the ankle, which is asked to point about thirty degrees
+further than an ordinary one goes; developpe a la seconde at the hip, forty-five degrees short at ninety and
+seventy-five short at a grand battement to a hundred and twenty; arabesque at the hip again, twenty-eight short, which
+in a dancer is found in the spine. None of these is a fault in the body or in the model. Each is a statement of where
+the degrees have to come from instead.
+
+A position can also pass one gate and fail the other, which is why they are kept apart: holding a leg out at
+forty-five degrees needs about 26 N.m at the hip against the 85 N.m an ordinary man of this weight can make, so it is
+comfortably within strength while ninety degrees is well beyond range.
+
+### Where the numbers come from, and which kind each is
+
+The eleven walking-plane ranges are Soucie and others (2011), measured in 674 healthy people, and differ by sex and
+age. The five that leave that plane — the hip opening, turning in and out, and the arm lifting sideways — have no study
+of that sort here, so they are the reference values the American Academy of Orthopaedic Surgeons publishes: conventional
+figures for a healthy adult, not the average of any population. They do not vary by sex or age and nobody should read a
+difference into their not doing so. `from_a_population()` says which kind a movement is so a report can mark it.
+
+Strengths are the same mixture, marked the same way. The knee is Neto and others (2021), pooling 411 studies and 13,893
+people, and the hip held out to the side is Thorborg's normative isometric values; both are newton-metres for each
+kilogram of body mass, so they follow this body's own weight. The shoulder and elbow are Danneskiold-Samsoe and others
+(2009), 178 healthy people, as that cohort's means in newton-metres, *not* scaled to this body — so a light person is
+credited with more than they have. The hip held behind and the ankle have no figure here at all, and asking for one
+returns nothing rather than a guess: arabesque and attitude accordingly report what holding them would take and say
+that no strength is on record, instead of passing or failing them on an invented number.
+
+### What this is not
+
+The demand is worked out at the position the body can actually reach, not the one that was asked for, so a battement
+to 45 degrees, a developpe to 90 and a grand battement to 120 all report the same load: the hip stopped at 45 in each.
+
+Only a limb hanging free is weighed. A leg holding the body up carries everything above it, which this does not reckon
+at all, so a standing leg is marked and no number is given for it rather than one that is far too small. That is why a
+plie, which is mostly a question of what the knee will hold, gets a verdict on range alone.
+
+The ranges are what an ordinary person has. A trained dancer exceeds them, though by less than the folklore suggests:
+professional dancers' passive hip external rotation averages about fifty degrees against the forty-five here. There is
+no trained body in the library yet, and adding one means a second range table, not a multiplier.
 
 ## The muscles driving the joint
 

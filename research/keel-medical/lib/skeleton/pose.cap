@@ -3,8 +3,18 @@
 // that age and sex before anything moves: a knee that bends 180 degrees is not a pose, it is an injury.
 // Angles are tenths of a degree, as skeleton/joints gives them. Joint heights are fractions of stature, after the table
 // of Drillis and Contini (1966) as Winter sets it out; they are where the joint is, not where a surgeon would cut.
-export struct Limbs { int hip;int knee;int ankle;int arm;int elbow; }
-export Limbs still_(){return new Limbs{hip:0,knee:0,ankle:0,arm:0,elbow:0};}
+// hip, knee, ankle, arm and elbow bend in the plane a person walks in. The last three leave it, and without them no
+// position of either art below can be stated at all: open_ swings the thigh out from the midline (abduction, negative
+// for the opposite, which is what a Wing Chun stance asks of it), turn_ turns the whole leg about its own length so
+// that the toes point outwards (external rotation, the ballet turnout; negative turns them in), and wing lifts the arm
+// sideways away from the ribs. A knee, an elbow and an ankle are left as hinges.
+export struct Limbs { int hip;int knee;int ankle;int arm;int elbow;int open_;int turn_;int wing; }
+export Limbs still_(){return limbs(0,0,0,0,0);}
+// The five in the walking plane, which is what most callers want; out_(l,open,turn,wing) adds the other three.
+export Limbs limbs(int hip,int knee,int ankle,int arm,int elbow){
+    return new Limbs{hip:hip,knee:knee,ankle:ankle,arm:arm,elbow:elbow,open_:0,turn_:0,wing:0};}
+export Limbs out_(Limbs l,int open_,int turn_,int wing){
+    return new Limbs{hip:l.hip,knee:l.knee,ankle:l.ankle,arm:l.arm,elbow:l.elbow,open_:open_,turn_:turn_,wing:wing};}
 export struct Pose { Limbs left;Limbs right; }
 export Pose upright(){return new Pose{left:still_(),right:still_()};}
 export int shoulder_high(int tall){return tall*818/1000;}
@@ -13,6 +23,7 @@ export int hip_high(int tall){return tall*530/1000;}
 export int knee_high(int tall){return tall*285/1000;}
 export int ankle_high(int tall){return tall*39/1000;}
 int arm_out(int tall){return tall*129/1000;}
+int out_at(int i,int tall){if(i>=3){return arm_out(tall);}return leg_out(tall);}
 int leg_out(int tall){return tall*50/1000;}
 // What the joint will take, of what was asked of it. A movement nobody of that age has is refused altogether.
 // An angle may be signed: forward, bent or lifted is positive and is held to that movement's range, and the other way
@@ -22,7 +33,7 @@ int allowed(Movement m,bool woman,GrownUp age,int asked){
     if(let most=usual_range(m,woman,age)){return fx_clamp(asked,0,most);}
     return 0;
 }
-int allowed_both(int i,bool woman,GrownUp age,int asked){
+export int allowed_both(int i,bool woman,GrownUp age,int asked){
     if(asked>=0){return allowed(which_(i),woman,age,asked);}
     if(let back=the_other_way(i)){return -allowed(back,woman,age,-asked);}
     return 0;                                                                  // no published range for going that way
@@ -36,30 +47,57 @@ Movement? the_other_way(int i){
     if(i==4){return Movement.ElbowPastStraight;}
     return none;
 }
-int held(Limbs l,int i){if(i==0){return l.hip;}if(i==1){return l.knee;}if(i==2){return l.ankle;}if(i==3){return l.arm;}return l.elbow;}
-Movement which_(int i){if(i==0){return Movement.HipForward;}if(i==1){return Movement.KneeBend;}if(i==2){return Movement.FootUp;}if(i==3){return Movement.ArmForward;}return Movement.ElbowBend;}
+// The three angles a joint is asked for, as turned_about takes them: yaw turns the limb about its own length, pitch
+// swings it in the walking plane, roll swings it out to the side. Each is clamped on its own against its own published
+// range before anything moves. Out of the plane, left and right are mirror images, so side flips those two; a hip
+// flexes the same way on both sides and the walking plane does not.
+export List<int> turns_of(Limbs l,int j,bool woman,GrownUp age,int side){
+    List<int> t=new List<int>();t.push(0);t.push(0);t.push(0);
+    t[1]=allowed_both(j,woman,age,held(l,j))*side_turn(j);
+    if(j==0){
+        // Negative: a yaw of +1 carries the front of the foot towards the midline, which is turning in, and turn_ is
+        // named for turning out. Measured, not assumed: at +45 the left great toe crossed to z -57 instead of z +700.
+        t[0]=-out_range(Movement.HipTurnOut,Movement.HipTurnIn,woman,age,l.turn_)*side;
+        t[2]=out_range(Movement.HipOut,Movement.HipIn,woman,age,l.open_)*side;
+    }
+    if(j==3){t[2]=out_range(Movement.ArmOut,Movement.ArmOut,woman,age,l.wing)*side;}
+    return t;
+}
+// A signed angle held to one range going one way and another coming back, like allowed_both but for the movements the
+// walking plane has no index for.
+export int out_range(Movement up,Movement down,bool woman,GrownUp age,int asked){
+    if(asked>=0){return allowed(up,woman,age,asked);}
+    return -allowed(down,woman,age,-asked);
+}
+export int held(Limbs l,int i){if(i==0){return l.hip;}if(i==1){return l.knee;}if(i==2){return l.ankle;}if(i==3){return l.arm;}return l.elbow;}
+export Movement which_(int i){if(i==0){return Movement.HipForward;}if(i==1){return Movement.KneeBend;}if(i==2){return Movement.FootUp;}if(i==3){return Movement.ArmForward;}return Movement.ElbowBend;}
 int high_(int i,int tall){if(i==0){return hip_high(tall);}if(i==1){return knee_high(tall);}if(i==2){return ankle_high(tall);}if(i==3){return shoulder_high(tall);}return elbow_high(tall);}
 int bone_i(Atlas a,string name){for(int i=0;i<a.many();i+=1){if(a.parts[i].name==name){return i;}}return -1;}
 // Where a joint is, from the bones themselves rather than from a fraction of stature. A hinge — the knee, the elbow,
 // the ankle — turns about the centre of the condyles at the lower end of the bone above it, which stands above the
 // line where the two bones meet by about the radius of those condyles: turning the limb about the joint line itself
 // would swing it about a point too low, and the bone below would part from the bone above. A ball — the hip, the
-// shoulder — turns about the centre of the head of the bone below it. Only the left bone is read: the right is its
-// mirror in z, and a turn in the plane a person walks in does not use z at all.
+// shoulder — turns about the centre of the head of the bone below it. Only the left bone is read; the right is its
+// mirror in z, which is what side gives. The joint's own z is carried: a turn in the walking plane does not use it, so
+// it was left at zero while every movement was in that plane, and that was invisibly wrong the moment one was not. A
+// limb swung out to the side turns in the y-z plane, and about z=0 the arm swings not from the shoulder but from the
+// spine, which lifts it over the head instead of out to the side.
 // The fractions of stature are kept as the fallback, for a frame built without these bones in it.
-export Spot joint_at(Atlas a,int i,int tall){
+export Spot joint_at(Atlas a,int i,int tall){return joint_side(a,i,tall,1);}
+export Spot joint_side(Atlas a,int i,int tall,int side){
     int k=-1;bool high=false;bool hinge=true;
     if(i==0){k=bone_i(a,"left femur");high=true;hinge=false;}
     if(i==1){k=bone_i(a,"left femur");high=false;hinge=true;}
     if(i==2){k=bone_i(a,"left tibia");high=false;hinge=true;}
     if(i==3){k=bone_i(a,"left humerus");high=true;hinge=false;}
     if(i==4){k=bone_i(a,"left humerus");high=false;hinge=true;}
-    if(k<0){return spot(0,high_(i,tall)*10,0);}
+    if(k<0){return spot(0,high_(i,tall)*10,side*out_at(i,tall)*10);}
     List<int> b=end_box(a.parts[k].shape,high,25);
-    if(b[3]<b[0]){return spot(0,high_(i,tall)*10,0);}
+    if(b[3]<b[0]){return spot(0,high_(i,tall)*10,side*out_at(i,tall)*10);}
     int x=(b[0]+b[3])/2;int y=(b[1]+b[4])/2;
     if(hinge){y=b[1]+(b[3]-b[0])/2;}                                          // the lowest point, raised by the condyle's radius
-    return spot(x*10,y*10,0);
+    int z=(b[2]+b[5])/2;
+    return spot(x*10,y*10,side*z*10);
 }
 // Which parts a joint carries: everything below it, on that side of the body, and for an arm, out beyond the trunk.
 bool moved_by(List<int> b,int i,int tall,int side,int cut){
@@ -76,17 +114,12 @@ export List<Solid> stood(Atlas a,Pose p,bool woman,GrownUp age){
     int tall=a.tall;
     for(int s=0;s<2;s+=1){
         int side=1;Limbs l=p.left;if(s==1){side=-1;l=p.right;}
-        for(int j=2;j>=0;j-=1){                                               // the ankle, then the knee, then the hip
-            int turn=allowed_both(j,woman,age,held(l,j))*side_turn(j);
-            if(turn==0){continue;}
-            Spot at_=joint_at(a,j,tall);
-            for(int k=0;k<out_.len();k+=1){if(moved_by(where_[k],j,tall,side,at_.y/10)){out_[k]=turned_about(out_[k],at_,0,turn,0);}}
-        }
-        for(int j=4;j>=3;j-=1){                                               // the elbow, then the shoulder
-            int turn=allowed_both(j,woman,age,held(l,j))*side_turn(j);
-            if(turn==0){continue;}
-            Spot at_=joint_at(a,j,tall);
-            for(int k=0;k<out_.len();k+=1){if(moved_by(where_[k],j,tall,side,at_.y/10)){out_[k]=turned_about(out_[k],at_,0,turn,0);}}
+        for(int n=0;n<5;n+=1){
+            int j=2-n;if(n>=3){j=7-n;}                                        // ankle, knee, hip, then elbow, shoulder
+            List<int> t=turns_of(l,j,woman,age,side);
+            if(t[0]==0&&t[1]==0&&t[2]==0){continue;}
+            Spot at_=joint_side(a,j,tall,side);
+            for(int k=0;k<out_.len();k+=1){if(moved_by(where_[k],j,tall,side,at_.y/10)){out_[k]=turned_about(out_[k],at_,t[0],t[1],t[2]);}}
         }
     }
     return out_;
@@ -107,12 +140,12 @@ export Spot moved_like(Atlas a,Pose p,bool woman,GrownUp age,Spot at_,List<int> 
         int side=1;Limbs l=p.left;if(s==1){side=-1;l=p.right;}
         for(int n=0;n<5;n+=1){
             int j=2-n;if(n>=3){j=7-n;}                                        // ankle, knee, hip, then elbow, shoulder
-            int turn=allowed_both(j,woman,age,held(l,j))*side_turn(j);
-            if(turn==0){continue;}
-            Spot where=joint_at(a,j,tall);
+            List<int> t=turns_of(l,j,woman,age,side);
+            if(t[0]==0&&t[1]==0&&t[2]==0){continue;}
+            Spot where=joint_side(a,j,tall,side);
             if(moved_by(bone,j,tall,side,where.y/10)){
                 Solid one=solid(1,MUSCLE);one.egg(spot(x,y,z),spot(1,1,1),0);one.build();
-                Solid got=turned_about(one,where,0,turn,0);
+                Solid got=turned_about(one,where,t[0],t[1],t[2]);
                 List<int> w=got.lumps;x=w[3]*10/MM;y=w[4]*10/MM;z=w[5]*10/MM;
             }
         }

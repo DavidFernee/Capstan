@@ -338,8 +338,8 @@ test "turning a solid by nothing leaves it where it was" {
 // A body that bends at its joints, and only as far as the joint goes.
 test "a joint takes only what it has: a knee asked for two hundred degrees bends as far as a knee bends" {
     Atlas a=skeleton_of(1750);GrownUp g=grown_up(40);
-    Pose far=new Pose{left:new Limbs{hip:0,knee:2000,ankle:0,arm:0,elbow:0},right:still_()};
-    Pose most=new Pose{left:new Limbs{hip:0,knee:0,ankle:0,arm:0,elbow:0},right:still_()};
+    Pose far=new Pose{left:limbs(0,2000,0,0,0),right:still_()};
+    Pose most=new Pose{left:limbs(0,0,0,0,0),right:still_()};
     if(let k=usual_range(Movement.KneeBend,false,g)){most.left.knee=k;}else{assert(false);}
     List<Solid> one=stood(a,far,false,g);List<Solid> two=stood(a,most,false,g);
     int apart=0;for(int i=0;i<one.len();i+=1){List<int> p=span_(one[i]);List<int> q=span_(two[i]);for(int k=0;k<6;k+=1){apart=fx_max(apart,fx_abs(p[k]-q[k]));}}
@@ -354,11 +354,11 @@ test "every joint carries its limb the way that joint goes" {
     // Each joint, the part that should move with it, and which way its middle must go: -1 forward, 1 back, 0 either.
     for(int j=0;j<5;j+=1){
         string watch="left femur";int want=-1;int lift=1;
-        Limbs l=new Limbs{hip:600,knee:0,ankle:0,arm:0,elbow:0};
-        if(j==1){watch="left tibia";want=1;l=new Limbs{hip:0,knee:600,ankle:0,arm:0,elbow:0};}
-        if(j==2){watch="left great toe, last bone";want=0;l=new Limbs{hip:0,knee:0,ankle:200,arm:0,elbow:0};}
-        if(j==3){watch="left humerus";want=-1;l=new Limbs{hip:0,knee:0,ankle:0,arm:600,elbow:0};}
-        if(j==4){watch="left ulna";want=-1;l=new Limbs{hip:0,knee:0,ankle:0,arm:0,elbow:600};}
+        Limbs l=limbs(600,0,0,0,0);
+        if(j==1){watch="left tibia";want=1;l=limbs(0,600,0,0,0);}
+        if(j==2){watch="left great toe, last bone";want=0;l=limbs(0,0,200,0,0);}
+        if(j==3){watch="left humerus";want=-1;l=limbs(0,0,0,600,0);}
+        if(j==4){watch="left ulna";want=-1;l=limbs(0,0,0,0,600);}
         int k=-1;for(int i=0;i<a.many();i+=1){if(a.parts[i].name==watch){k=i;}}
         assert(k>=0);
         List<Solid> b=stood(a,new Pose{left:l,right:still_()},false,g);
@@ -382,7 +382,7 @@ test "a bent limb stays on the bone above it, at every height" {
         }
         assert(fem>=0&&tib>=0);
         Pose up=new Pose{left:still_(),right:still_()};
-        Pose bent=new Pose{left:new Limbs{hip:0,knee:900,ankle:0,arm:0,elbow:0},right:still_()};
+        Pose bent=new Pose{left:limbs(0,900,0,0,0),right:still_()};
         List<Solid> r=stood(a,up,false,g);List<Solid> b=stood(a,bent,false,g);
         int held=nearest_lump(r[fem],r[tib]);
         int drift=lump_to(b[fem],b[tib],held)-lump_to(r[fem],r[tib],held);
@@ -409,7 +409,7 @@ int lump_to(Solid p,Solid q,int j){
 }
 test "a bent knee carries the shin and the foot and leaves the other leg alone" {
     Atlas a=skeleton_of(1750);GrownUp g=grown_up(40);
-    Pose p=new Pose{left:new Limbs{hip:0,knee:900,ankle:0,arm:0,elbow:0},right:still_()};
+    Pose p=new Pose{left:limbs(0,900,0,0,0),right:still_()};
     List<Solid> rest=new List<Solid>();for(int i=0;i<a.many();i+=1){rest.push(a.parts[i].shape);}
     List<Solid> bent=stood(a,p,false,g);int moved=0;int still=0;
     for(int i=0;i<a.many();i+=1){
@@ -943,7 +943,7 @@ test "the lines the crossing muscles are kept as agree with the muscles the atla
 }
 test "a muscle that crosses a joint shortens when the joint closes, and stays on both its bones" {
     Patient p=grown_man(1750);Atlas a=p.atlas_();GrownUp g=grown_up(30);
-    Pose bent=new Pose{left:new Limbs{hip:0,knee:900,ankle:0,arm:0,elbow:900},right:still_()};
+    Pose bent=new Pose{left:limbs(0,900,0,0,900),right:still_()};
     List<Pulled> now=pulled_muscles(a,bent,false,g);
     List<Solid> bones=stood(a,bent,false,g);
     int hamstring=-1;int biceps=-1;int quad=-1;
@@ -1036,4 +1036,109 @@ test "every muscle in the table ends on the bones it names, and spans something"
         if(len>worst){worst=len;}
     }
     assert(worst<8000);                                                        // and none of them absurdly long
+}
+test "the three movements out of the walking plane carry the limb where they say" {
+    Patient p=grown_man(1750);Atlas a=p.atlas_();assert(a.many()>10);GrownUp age=grown_up(39);
+    List<int> still_toe=where_of(a,upright(),"left great toe, last bone",age);
+    List<int> still_arm=where_of(a,upright(),"left humerus",age);
+    // Turning out carries the toes away from the midline, towards +z, which is the left. It used to carry them the
+    // other way: the yaw that turns_of asks for runs the opposite way to the name, and only a measurement showed it.
+    Pose out_t=new Pose{left:out_(limbs(0,0,0,0,0),0,450,0),right:still_()};
+    List<int> toe=where_of(a,out_t,"left great toe, last bone",age);
+    assert(toe[2]>still_toe[2]+100);                                           // at least 10 mm further out
+    Pose in_t=new Pose{left:out_(limbs(0,0,0,0,0),0,-450,0),right:still_()};
+    assert(where_of(a,in_t,"left great toe, last bone",age)[2]<still_toe[2]-100);
+    // Opening carries the whole leg out to the side and up.
+    Pose op=new Pose{left:out_(limbs(0,0,0,0,0),450,0,0),right:still_()};
+    List<int> toe2=where_of(a,op,"left great toe, last bone",age);
+    assert(toe2[2]>still_toe[2]+4000&&toe2[1]>still_toe[1]+1500);
+    // Lifting the arm sideways carries it out to the side, not up over the head. This is the one that caught the bug:
+    // every joint used to sit at z=0, so the arm swung about the spine and came up above the shoulder instead of out.
+    Pose wi=new Pose{left:out_(limbs(0,0,0,0,0),0,0,450),right:still_()};
+    List<int> arm=where_of(a,wi,"left humerus",age);
+    Spot sh=joint_side(a,3,a.tall,1);
+    // The middle of the bone, not its end: the head stays at the shoulder and only the far end swings, so the middle
+    // moves about half what the elbow does.
+    assert(arm[2]>still_arm[2]+700);                                           // out to the side
+    assert(arm[1]<sh.y+300);                                                   // and no higher than the shoulder (both in tenths of a mm)
+    assert(sh.z>500&&joint_side(a,3,a.tall,-1).z<-500);                        // the shoulder is not on the midline
+    assert(joint_side(a,0,a.tall,1).z>300);                                    // nor is the hip
+}
+test "a limb held out to the side asks more of the joint than the same limb hanging" {
+    Patient p=grown_man(1750);Atlas a=p.atlas_();assert(a.many()>10);GrownUp age=grown_up(39);int kg=p.weight();
+    int hanging=gravity_at(a,upright(),false,age,kg,0,1);
+    Pose out_=new Pose{left:out_(limbs(0,0,0,0,0),450,0,0),right:still_()};
+    int sideways=gravity_at(a,out_,false,age,kg,0,1);
+    // A hanging leg is not quite free of the hip: the thigh bone slants inwards from the hip to the knee, so the
+    // leg's weight hangs a few centimetres inside the joint and asks it for a couple of newton-metres even at rest.
+    // That is real and not an error, which is why this is a band and not a zero.
+    assert(hanging>1000&&hanging<6000);
+    assert(sideways>15000&&sideways<45000);                                    // and one held out, for tens of newton-metres
+    // Worked by hand: a leg is 162 thousandths of the body, so 10.7 kg or 105 N for this one, and its centre of mass
+    // sits about 43 per cent along the 890 mm from hip to floor. Opened 45 degrees that is 270 mm to the side, which
+    // is 28 N.m. Within a fifth of that is close enough for a check that the sums are the right size.
+    assert(fx_abs(sideways-28000)<6000);
+    // The arm is lighter and shorter, so the shoulder is asked for far less than the hip.
+    Pose wi=new Pose{left:out_(limbs(0,0,0,0,0),0,0,900),right:still_()};
+    int arm=gravity_at(a,wi,false,age,kg,3,1);
+    assert(arm>3000&&arm<arm_cap(kg));
+    int shares=0;List<Segment> ss=segments();
+    for(int i=0;i<ss.len();i+=1){shares+=ss[i].share;}
+    assert(shares*2>400&&shares*2<460);                                        // both limbs together, about 42 per cent
+}
+int arm_cap(int kg){if(let c=can_make(3,false,kg,true)){return c;}return 0;}
+List<int> where_of(Atlas a,Pose p,string name,GrownUp age){
+    List<Solid> ss=stood(a,p,false,age);
+    for(int i=0;i<a.many();i+=1){
+        if(a.parts[i].name==name){List<int> b=span_(ss[i]);
+            List<int> m=new List<int>();m.push((b[0]+b[3])*10/2);m.push((b[1]+b[4])*10/2);m.push((b[2]+b[5])*10/2);return m;}
+    }
+    assert(false);return new List<int>();
+}
+test "the two arts fail at different joints, and each for its own reason" {
+    Patient p=grown_man(1750);Atlas a=p.atlas_();assert(a.many()>10);GrownUp age=grown_up(39);int kg=p.weight();
+    List<Hold> wc=first_form();List<Hold> b=ballet_forms();
+    assert(wc.len()>=6&&b.len()>=10);
+    // Nothing in the first form asks a joint for more than an ordinary person has. It is held, not stretched into.
+    for(int i=0;i<wc.len();i+=1){
+        Verdict v=can_do(a,wc[i],false,age,kg);
+        assert(v.reach);assert(v.hold);
+        assert(wc[i].turnout==0);                                              // and none of it is a turnout
+    }
+    // Ballet asks the hip for a turnout no hip has. That is not a fault in the body or the model: measured in
+    // professional dancers, the hips supply about a third of the turnout and the rest comes from below them.
+    int short_=0;int reached=0;
+    for(int i=0;i<b.len();i+=1){
+        Verdict v=can_do(a,b[i],false,age,kg);
+        assert(b[i].turnout==900);
+        if(v.reach){reached+=1;}
+        for(int k=0;k<v.notes.len();k+=1){if(v.notes[k].what=="of the turnout wanted, this much must come from below the hip"){short_+=1;
+            assert(v.notes[k].by>300&&v.notes[k].by<600);}}                    // about half of the 90 degrees a side
+    }
+    assert(short_==b.len());                                                   // every one of them
+    assert(reached>=5&&reached<b.len());                                       // some within reach, some not
+}
+test "each ballet position runs out at the joint it is known for" {
+    Patient p=grown_man(1750);Atlas a=p.atlas_();assert(a.many()>10);GrownUp age=grown_up(39);int kg=p.weight();
+    List<Hold> b=ballet_forms();
+    for(int i=0;i<b.len();i+=1){
+        Verdict v=can_do(a,b[i],false,age,kg);
+        string at_="";int by=0;
+        for(int k=0;k<v.notes.len();k+=1){
+            Note n=v.notes[k];
+            if(n.what=="will not bend that far"||n.what=="will not open that far"){at_=n.joint+" "+n.what;by=fx_abs(n.by);}
+        }
+        // Pointe stands on an ankle pointed further than an ordinary one goes; the deep knee bends and the leg lifted
+        // to the side run out at the hip. Naming which joint, and by how many degrees, is the whole use of this.
+        if(b[i].name=="sur les pointes"){assert(at_=="ankle will not bend that far"&&by>250&&by<400);}
+        if(b[i].name=="developpe a la seconde, held at 90"){assert(at_=="hip will not open that far"&&by>400&&by<500);}
+        if(b[i].name=="grand battement a la seconde, 120"){assert(at_=="hip will not open that far"&&by>700&&by<800);}
+        if(b[i].name=="arabesque"){assert(at_=="hip will not bend that far"&&by>200&&by<350);}
+        if(b[i].name=="first position"){assert(at_=="");}                      // nothing but the turnout
+    }
+    // Holding a leg out at 45 degrees is within an ordinary person's strength even though 90 degrees is beyond their
+    // range: the two gates are separate, and this is a position that passes one and fails the other.
+    Pose at45=new Pose{left:out_(limbs(0,0,-300,0,0),450,900,0),right:still_()};
+    int need=gravity_at(a,at45,false,age,kg,0,1);
+    if(let can=can_make(0,false,kg,true)){assert(need<can*2/3);}else{assert(false);}
 }

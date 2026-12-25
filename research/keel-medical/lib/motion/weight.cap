@@ -1,0 +1,94 @@
+// Keel medical library: motion/weight. What gravity asks of a joint in a held position.
+// Until now a pose was only a set of angles: the body could hold any of them for nothing, because nothing pulled on it.
+// A position in either art is held, not passed through, and what makes one hard is usually not the angle but the weight
+// out at the end of the limb. A leg lifted to the side is the same hip angle whether it is held or swung through, and
+// only the first is a test of strength.
+// Segment masses are Dempster (1955), from eight dismembered cadavers, as Winter tabulates them: shares of the whole
+// body's mass, in thousandths. Dempster puts the centre of mass of the arm, forearm, thigh, leg and foot at about 43
+// per cent along the segment from the upper joint, and the separate figures below are Winter's for each segment.
+// Torques are in thousandths of a newton-metre, so that a thigh's 15.7 N.m is 15700 and nothing has to be a fraction.
+export struct Segment { string name;int share;int along;int from_;int to_; }   // share and along in thousandths
+// from_ and to_ are joint numbers: 0 hip, 1 knee, 2 ankle, 3 shoulder, 4 elbow, 5 toe end, 6 finger end.
+export List<Segment> segments(){
+    List<Segment> s=new List<Segment>();
+    s.push(new Segment{name:"thigh",share:100,along:433,from_:0,to_:1});
+    s.push(new Segment{name:"shank",share:47,along:433,from_:1,to_:2});
+    s.push(new Segment{name:"foot",share:15,along:500,from_:2,to_:5});
+    s.push(new Segment{name:"upper arm",share:28,along:436,from_:3,to_:4});
+    s.push(new Segment{name:"forearm and hand",share:22,along:682,from_:4,to_:6});
+    return s;
+}
+// Where a joint ends up once the body is posed. The joints above it carry it, exactly as they carry the bones, and in
+// the same order: from the far end inwards, each turning what is already turned.
+export Spot joint_posed(Atlas a,Pose p,bool woman,GrownUp age,int j,int side){
+    int tall=a.tall;Limbs l=p.left;if(side<0){l=p.right;}
+    Spot q=spot_of(a,j,tall,side);
+    int x=q.x;int y=q.y;int z=q.z;
+    for(int n=0;n<5;n+=1){
+        int k=2-n;if(n>=3){k=7-n;}                                            // ankle, knee, hip, then elbow, shoulder
+        if(!carries(k,j)){continue;}
+        List<int> t=turns_of(l,k,woman,age,side);
+        if(t[0]==0&&t[1]==0&&t[2]==0){continue;}
+        Spot where=joint_side(a,k,tall,side);
+        Solid one=solid(1,MUSCLE);one.egg(spot(x,y,z),spot(1,1,1),0);one.build();
+        Solid got=turned_about(one,where,t[0],t[1],t[2]);
+        List<int> w=got.lumps;x=w[3]*10/MM;y=w[4]*10/MM;z=w[5]*10/MM;
+    }
+    return spot(x,y,z);
+}
+// The two ends of the limbs are not joints and have no range of their own, but a foot and a hand have weight and must
+// be somewhere. The toe end is taken from the great toe, the finger end from the middle finger.
+Spot spot_of(Atlas a,int j,int tall,int side){
+    if(j<5){return joint_side(a,j,tall,side);}
+    string want="left great toe, last bone";if(j==6){want="left middle finger, last bone";}
+    for(int i=0;i<a.many();i+=1){
+        if(a.parts[i].name==want){
+            List<int> b=span_(a.parts[i].shape);
+            return spot((b[0]+b[3])*10/2,(b[1]+b[4])*10/2,side*(b[2]+b[5])*10/2);
+        }
+    }
+    if(j==6){return spot(0,tall*377/1000*10,side*tall*129/1000*10);}
+    return spot(-tall*120/1000*10,0,side*tall*50/1000*10);
+}
+// Whether joint k carries joint j: in a leg everything below the hip, in an arm everything below the shoulder.
+bool carries(int k,int j){
+    if(j<=2||j==5){if(k>2){return false;}int end=j;if(j==5){end=3;}return k<end;}
+    if(k<3){return false;}
+    int end=j;if(j==6){end=5;}
+    return k<end;
+}
+// The turning force gravity puts on one joint, in thousandths of a newton-metre: for every segment the joint carries,
+// that segment's weight times how far its centre of mass lies to one side of the joint. Gravity pulls straight down, so
+// only the sideways distance counts, which is why a leg held out to the side is hard and the same leg hanging is not.
+export int gravity_at(Atlas a,Pose p,bool woman,GrownUp age,int kilos,int j,int side){
+    List<Segment> ss=segments();
+    Spot at_=joint_posed(a,p,woman,age,j,side);
+    int sum=0;
+    for(int i=0;i<ss.len();i+=1){
+        Segment s=ss[i];
+        if(!carries(j,s.from_)&&j!=s.from_){continue;}                        // not below this joint
+        Spot up=joint_posed(a,p,woman,age,s.from_,side);
+        Spot down=joint_posed(a,p,woman,age,s.to_,side);
+        int cx=up.x+(down.x-up.x)*s.along/1000;int cz=up.z+(down.z-up.z)*s.along/1000;
+        int dx=(cx-at_.x)/10;int dz=(cz-at_.z)/10;                            // tenths of a mm to mm
+        int arm_=fx_sqrt(dx*dx+dz*dz);
+        int weigh=kilos*s.share*981/100;                                      // thousandths of a newton
+        sum+=weigh*arm_/1000;
+    }
+    return sum;
+}
+// What a healthy adult can make at that joint, in thousandths of a newton-metre, or none where no figure is recorded.
+// The knee is Neto and others (2021), who pooled 411 studies and 13,893 people, and the hip held out to the side is
+// Thorborg and others, who give normative isometric values by manual dynamometer: 1.29 newton-metres for each kilogram
+// of body mass in men and 1.13 in women. Both are given for each kilogram, so they follow this body's own weight. The shoulder and elbow are Danneskiold-Samsoe and others
+// (2009), who measured 178 healthy people: those are that cohort's means in newton-metres and are not scaled to this
+// body, so a light person is credited with more than they have. The hip and ankle have no figure here at all. Asking
+// for one returns none rather than a guess, and can_hold() then says the holding is not known instead of passing it.
+export bool strength_scales(int j){return j==0||j==1;}
+export int? can_make(int j,bool woman,int kilos,bool out_){
+    if(j==0){if(out_){if(woman){return kilos*1130;}return kilos*1290;}return none;}  // hip, out to the side
+    if(j==1){if(out_){return kilos*2460;}return kilos*1590;}                  // knee: 2.46 and 1.59 N.m for each kilo
+    if(j==3){if(woman){return 38000;}return 61000;}                           // shoulder, out to the side
+    if(j==4){if(woman){return 27800;}return 51000;}                           // elbow, bending
+    return none;
+}

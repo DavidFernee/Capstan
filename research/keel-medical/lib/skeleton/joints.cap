@@ -2,11 +2,27 @@
 // Tenths of a degree. The means of 11 movements in 674 healthy people, by J. M. Soucie and others, Haemophilia 17 (2011)
 // 500, a study by the CDC, for ages 20 to 44 and 45 to 69. Those of 18 and 19 are given the younger set; over 69 nothing
 // is known here and none is answered. A mean is not a limit: half of healthy people go further.
-export enum Movement { HipBack, HipForward, KneeBend, KneePastStraight, FootUp, FootDown, ArmForward, ElbowBend, ElbowPastStraight, PalmDown, PalmUp }
-export const int MOVEMENTS=11;
+export enum Movement { HipBack, HipForward, KneeBend, KneePastStraight, FootUp, FootDown, ArmForward, ElbowBend, ElbowPastStraight, PalmDown, PalmUp,
+    HipOut, HipIn, HipTurnOut, HipTurnIn, ArmOut }
+export const int MOVEMENTS=16;
+// The first eleven are Soucie and others (2011): measured in 674 healthy people, so they differ by sex and by age, and
+// the table above gives four numbers for each. The last five are not of that kind. No study of that sort covers them
+// here, so they are the reference values the American Academy of Orthopaedic Surgeons has long published, which are
+// conventional figures for a healthy adult and not the average of any population: they do not vary by sex or age, and
+// nobody should read a difference into their not doing so. from_a_population() says which kind a movement is, so that
+// a report can mark it.
+export bool from_a_population(Movement m){
+    match(m){
+        case HipOut{return false;}case HipIn{return false;}case HipTurnOut{return false;}case HipTurnIn{return false;}case ArmOut{return false;}
+        case HipBack{return true;}case HipForward{return true;}case KneeBend{return true;}case KneePastStraight{return true;}
+        case FootUp{return true;}case FootDown{return true;}case ArmForward{return true;}case ElbowBend{return true;}
+        case ElbowPastStraight{return true;}case PalmDown{return true;}case PalmUp{return true;}
+    }
+}
 export Movement movement(int i){
     if(i==0){return Movement.HipBack;}if(i==1){return Movement.HipForward;}if(i==2){return Movement.KneeBend;}if(i==3){return Movement.KneePastStraight;}if(i==4){return Movement.FootUp;}if(i==5){return Movement.FootDown;}
-    if(i==6){return Movement.ArmForward;}if(i==7){return Movement.ElbowBend;}if(i==8){return Movement.ElbowPastStraight;}if(i==9){return Movement.PalmDown;}return Movement.PalmUp;}
+    if(i==6){return Movement.ArmForward;}if(i==7){return Movement.ElbowBend;}if(i==8){return Movement.ElbowPastStraight;}if(i==9){return Movement.PalmDown;}if(i==10){return Movement.PalmUp;}
+    if(i==11){return Movement.HipOut;}if(i==12){return Movement.HipIn;}if(i==13){return Movement.HipTurnOut;}if(i==14){return Movement.HipTurnIn;}return Movement.ArmOut;}
 int of_four(bool woman,bool younger,int a,int b,int c,int d){if(woman){if(younger){return a;}return c;}if(younger){return b;}return d;}
 export int? usual_range(Movement m,bool woman,GrownUp age){
     int y=age.years();if(y>69){return none;}bool g=y<45;
@@ -16,5 +32,6 @@ export int? usual_range(Movement m,bool woman,GrownUp age){
         case FootUp{return of_four(woman,g,138,127,116,119);}case FootDown{return of_four(woman,g,621,546,565,494);}
         case ArmForward{return of_four(woman,g,1720,1688,1681,1640);}case ElbowBend{return of_four(woman,g,1500,1446,1483,1435);}
         case ElbowPastStraight{return of_four(woman,g,47,8,36,-7);}case PalmDown{return of_four(woman,g,820,769,808,777);}case PalmUp{return of_four(woman,g,906,850,872,824);}
+        case HipOut{return 450;}case HipIn{return 300;}case HipTurnOut{return 450;}case HipTurnIn{return 450;}case ArmOut{return 1800;}
     }
 }

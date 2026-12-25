@@ -18,7 +18,7 @@ assert not game.exists() or "keel-medical" not in game.read_text(); print("PASS:
 code = {p for p in HERE.rglob("*") if p.is_file() and "build" not in p.relative_to(HERE).parts and "__pycache__" not in p.parts}
 assert not [p for p in code if p.suffix in (".c", ".h", ".glsl", ".frag", ".vert", ".js", ".cpp", ".rs")]; print("PASS: nothing but Capstan is shipped (Python only builds and checks)")
 pictures = {p.name for p in code if p.suffix.lower() in (".png", ".jpg", ".jpeg", ".webp", ".heic", ".mov", ".mp4", ".dcm", ".nii")}
-assert pictures <= {"head.jpg", "blood.jpg", "skeleton.jpg", "heart.jpg", "organs.jpg", "systems.jpg", "skin.jpg", "face.jpg", "faces.jpg", "bodies.jpg", "scaling.png", "pair.jpg", "walk.jpg", "working.jpg"}, pictures; print("PASS: no photograph or scan of anybody is here; the pictures are of the invented man, and of bones and a heart that are nobody's")
+assert pictures <= {"head.jpg", "blood.jpg", "skeleton.jpg", "heart.jpg", "organs.jpg", "systems.jpg", "skin.jpg", "face.jpg", "faces.jpg", "bodies.jpg", "scaling.png", "pair.jpg", "walk.jpg", "working.jpg", "holds.jpg"}, pictures; print("PASS: no photograph or scan of anybody is here; the pictures are of the invented man, and of bones and a heart that are nobody's")
 # An age under eighteen cannot be made by going round the constructor.
 bad = OUT / "young.cap"; bad.write_text("int main(){GrownUp g=new GrownUp{held:12};return g.years();}\n")
 r = native("young", at(["lib/core/fixed.cap", "lib/human/adult.cap"]) + [str(bad.relative_to(ROOT))], ok=False); assert r.returncode and b"opaque" in r.stdout + r.stderr, r; print("PASS: the compiler refuses an age made by hand")
