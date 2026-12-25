@@ -1,0 +1,15 @@
+// Keel cricket: the outfield. A ball let go on by itself after the bat: through the air, off the ground, and rolling over the grass until it stops.
+//
+//   goes_on(b);        a millisecond of it, wherever on the ground it is
+//
+const int GRASS_SLOWS=qn(9,10);                                        // m/s lost in each second of rolling, before the air's share
+const int STRIP_HALF=qn(1525,1000);const int STRIP_ENDS=qn(13,10);      // the pitch is 3.05 m wide (Law 6), and is taken to go on 1.3 m past each wicket
+bool on_strip(P3 p){return q_abs(p.x)<STRIP_HALF&&p.z<STRIP_ENDS&&p.z> -PITCH-STRIP_ENDS;}
+export bool stopped(Ball b){return b.at_.y<b.round_+qn(8,1000)&&far_of(b.speed)<qn(5,100);}
+// Once it rolls without slipping it stays down, and grass, which bends and springs back late, and air slow it. Until then it is keel-ball's.
+export void goes_on(Ball b){int v=far_of(p3(b.speed.x,0,b.speed.z));
+    if(b.at_.y<b.round_+qn(8,1000)&&q_abs(b.speed.y)<qn(25,100)&&far_of(p3(b.speed.x+q_mul(b.spin.z,b.round_),0,b.speed.z-q_mul(b.spin.x,b.round_)))<qn(4,10)){if(v<qn(5,100)){b.speed=p3(0,0,0);b.spin=p3(0,0,0);return;}
+        int air=q_mul3(qn(60,100),q_mul3(b.round_,b.round_,qn(314159,100000)),q_div(b.drag,b.mass));int k=Q_ONE-q_div((GRASS_SLOWS+q_mul3(air,v,v))/1000,v);b.speed=p3(q_mul(b.speed.x,k),0,q_mul(b.speed.z,k));b.spin=p3(q_div(b.speed.z,b.round_),0,-q_div(b.speed.x,b.round_));b.at_=v_on(p3(b.at_.x,b.round_,b.at_.z),b.speed,qn(1,1000));return;}
+    Ground g=firm_turf();if(on_strip(b.at_)){g=cricket_pitch();}through_air(b,g,NEW_BALL);
+    // The stumps at the bowler's end stand in the way of a ball hit straight back.
+    if(b.speed.z<0&&b.at_.z< -PITCH&&b.at_.z> -PITCH-qn(12,100)&&q_abs(b.at_.x)<qn(15,100)&&b.at_.y<qn(74,100)){b.speed=v_by(b.speed,qn(3,10));}}

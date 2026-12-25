@@ -4,37 +4,58 @@
 //
 // The bowler means the ball for a place at the stumps. How fast it leaves, how far to a side and how early or late the hand lets go are that bowler's own. The batter reads where it will pitch, goes
 // forward or back, stands so that the bat is on its line as nearly as that batter can, and meets it nearly on time. Balls well wide or over the shoulder are let go.
-export const int MIDDLED=0;export const int EDGED=1;export const int ON_THE_PAD=2;export const int HIT_THE_STUMPS=3;export const int BEATEN=4;export const int LET_GO=5;export const int TOO_WIDE=6;
+export const int MIDDLED=0;export const int EDGED=1;export const int ON_THE_PAD=2;export const int HIT_THE_STUMPS=3;export const int BEATEN=4;export const int LET_GO=5;export const int TOO_WIDE=6;export const int NO_STROKE=-1;
 const int REACHES=qn(900,1000);                                    // past this from middle stump a batter standing as usual cannot reach it: a wide (22.1)
-export struct Ended { int way;int speed;P3 pitched;P3 left;bool forward;bool before;int across;           // speed: from the hand, mm/s; before: it was leg before; across: how far from the bat's middle line it came, mm
+export struct Ended { int way;int speed;P3 pitched;P3 left;bool forward;bool before;int across;int stroke;Ball off;           // stroke: which was played, or NO_STROKE; off: the ball as it leaves, for lib/field to follow; speed: from the hand, mm/s; before: it was leg before; across: how far from the bat's middle line it came, mm
     Happened score(){if(self.way==HIT_THE_STUMPS){return wicket_to(BOWLED);}if(self.before){return wicket_to(LBW);}Happened h=off_bat(0,false);if(self.way==TOO_WIDE){h.call=WIDE_BALL;}return h;}
-    string said(){string s=$"{self.speed*36/10000} km/h, pitched {q_to(-self.pitched.z,10)*10} cm out: ";if(self.way==MIDDLED){return s+"defended";}if(self.way==EDGED){return s+"off the edge";}if(self.way==HIT_THE_STUMPS){return s+"bowled";}if(self.way==TOO_WIDE){return s+"wide";}if(self.way==LET_GO){return s+"left alone";}if(self.way==BEATEN){return s+"past the bat";}if(self.before){return s+"on the pad, leg before";}return s+"on the pad, not out";}
+    string said(){string s=$"{self.speed*36/10000} km/h, pitched {q_to(-self.pitched.z,10)*10} cm out: ";if(self.way==MIDDLED){if(self.stroke==THE_DRIVE){return s+"driven";}if(self.stroke==THE_PULL){return s+"pulled";}return s+"defended";}if(self.way==EDGED){return s+"off the edge";}if(self.way==HIT_THE_STUMPS){return s+"bowled";}if(self.way==TOO_WIDE){return s+"wide";}if(self.way==LET_GO){return s+"left alone";}if(self.way==BEATEN){return s+"past the bat";}if(self.before){return s+"on the pad, leg before";}return s+"on the pad, not out";}
 }
 const int LENGTH_FORWARD=7500;                                    // mm from the stumps: fuller than this and the batter goes forward
 const int READS_FROM=5600;                                        // mm: what an error of so many thousandths of a radian is worth in the bat's line. Set so that a trained batter is out of control about one ball in six
+const int FULL_TO=5200;const int SHORT_FROM=7800;                            // mm from the stumps: pitched up to here a ball can be driven, and from here on pulled, if it comes up high enough
+const int HITS_AT=650;                                          // thousandths of the fastest they could swing: a stroke meant to score and not to clear the ground
+const int PULLED_ROUND=57;                                          // degrees to the leg side of straight that a pull goes when it is met just right
 const int HAND_MENDS=250;                                         // thousandths of a late release that show in where the ball goes, the wrist and fingers making up for the rest. Set so that length varies as a good bowler's does
 const int ARM_=800;                                               // mm from shoulder to ball
-export struct Crease_ { Able bowler;Able batter;Movement action;List<Ball_> strokes;Chance usual;int at_effort;         // usual: what the bowler does at that effort, kept because it takes some working out
+export struct Crease_ { Able bowler;Able batter;Movement action;List<Ball_> strokes;Batter level;Chance usual;int at_effort;int bold;List<P3> watched;         // watched: where the fielders stand, mm, once the batter has looked round; strokes: by their numbers, but for the third, which nobody means to play; level: the pull at its usual height; bold: how many balls in a thousand that ask to be hit the batter goes after; usual: what the bowler does at that effort, kept because it takes some working out
     // The ball that comes of meaning to hit the stumps' line at x, y.
     Aim sent(int x,int y,Effort e,int seed){if(self.at_effort!=e.thousandths()){self.usual=would(self.bowler,self.action,e);self.at_effort=e.thousandths();}Chance c=self.usual;P3 from=self.strokes[0].aim_.from;Aim a=aim_with(from,qn(c.speed,1000),x,y,seam_up(10,qn(100,1)),10,NEW_BALL);
         int side=bell_(seed,51)*c.wide/1000;int up=bell_(seed,52)*(c.late*(c.speed/ARM_)/1000)/1000*HAND_MENDS/1000;a.going=p3(a.going.x+a.going.z/1000*side,a.going.y+a.going.z/1000*up,a.going.z);return a;}
-    Ended sends(int x,int y,Effort e,int seed){Aim a=self.sent(x,y,e,seed);Ended r=new Ended{way:LET_GO,speed:q_to(far_of(a.going),1000),pitched:p3(0,0,0),left:p3(0,0,0),forward:true,before:false,across:0};
+    // How far round to step, within 14 degrees of `about`, so that a stroke that goes `goes` degrees to the off of straight finds the most room between fielders.
+    int gap(int about,int goes){int best=about;int room=-1;for(int by=0;by<=14;by+=2){for(int w=-1;w<=1;w+=2){int a=about+by*w;int least=180;for(int i=0;i<self.watched.len();i+=1){P3 q=self.watched[i];if(q.z>4000&&goes==0){continue;}P3 to=one_long(p3(q.x,0,-q.z-1200));P3 way=way_round(p3(0,0,WHOLE),-(a+goes));least=m_min(least,angle_of(to,way));}if(least>room){room=least;best=a;}}}return best;}
+    Ended sends(int x,int y,Effort e,int seed){Aim a=self.sent(x,y,e,seed);Ended r=new Ended{way:LET_GO,speed:q_to(far_of(a.going),1000),pitched:p3(0,0,0),left:p3(0,0,0),forward:true,before:false,across:0,stroke:NO_STROKE,off:cricket_ball()};
         Ground g=cricket_pitch();Ball b=ball_from(a.from,a.going,a.spin,a.slant);int high=0;while(b.at_.z<0&&b.speed.z>Q_ONE){through_air(b,g,a.wear);if(b.bounces==1&&b.down){r.pitched=b.struck;}if(b.at_.z<-CREASE){high=b.at_.y;}}
         r.forward=q_to(-r.pitched.z,1000)<LENGTH_FORWARD;bool on_=in_stumps(b);if(on_){r.way=HIT_THE_STUMPS;}
         if(!on_&&(high>qn(13,10)||b.at_.x>qn(45,100)||b.at_.x<-qn(45,100))){r.left=b.speed;if(q_abs(b.at_.x)>REACHES){r.way=TOO_WIDE;}return r;}
-        int k=1;if(r.forward){k=0;}Ball_ d=self.strokes[k];d.aim_=a;Effort calm=effort(500);int f=STRIKING;int miss=bell_(seed,53)*self.batter.wide_by(f,"a cover drive",calm)/1000*READS_FROM/1000;int late=bell_(seed,54)*self.batter.late_by(f,"a cover drive",calm)/1000000;
+        int k=BACK_DEFENCE;if(r.forward){k=FORWARD_DEFENCE;}int at_bat=q_to(b.at_.x,1000);int far=q_to(-r.pitched.z,1000);bool goes=dice(seed,55)*1000/1024<self.bold;
+        if(goes&&far>1500&&far<FULL_TO&&at_bat> -350){k=THE_DRIVE;}if(goes&&far>=SHORT_FROM&&high>qn(75,100)&&at_bat<300){k=THE_PULL;}
+        // Is it high enough for a pull, and not too high? The bat comes round level at the height of the chest, or lower if the batter gets down to it.
+        int down=0;if(k==THE_PULL){Ball_ q=self.strokes[k];q.aim_=a;q.bat_=self.level;bool there=on_time(q,0)&&line_up(q,0)&&on_time(q,0);down= -height_off(q);if(!there||down< -45||down>DOWN_TO+45){k=BACK_DEFENCE;}}r.stroke=k;
+        Ball_ d=self.strokes[k];d.aim_=a;d.turn=0;Effort calm=effort(500);if(k>=THE_DRIVE){calm=effort(HITS_AT);}string of_="a cover drive";if(k==THE_PULL){of_="a pull";}int f=STRIKING;int miss=bell_(seed,53)*self.batter.wide_by(f,of_,calm)/1000*READS_FROM/1000;int late=bell_(seed,54)*self.batter.late_by(f,of_,calm)/1000000;
+        // A drive goes where the ball asks for it: straight, or through the covers if it is wide of the off stump. From there both strokes are turned towards the nearest gap.
+        if(k==THE_DRIVE){d.turn=self.gap(m_clamp(at_bat/12+4,-6,30),0);}
+        if(k==THE_PULL){d.bat_=lowered(self.level,down+miss);d.turn=self.gap(0,-PULLED_ROUND);}
         if(!on_time(d,0)||!line_up(d,miss)||!on_time(d,0)||!line_up(d,miss)){r.way=BEATEN;r.across=9999;if(on_){r.way=HIT_THE_STUMPS;}return r;}d.lead-=late;r.across=miss;
         return self.meets_(d,r);}
     // The ball comes to somebody with a bat: the bat, the gloves, the pads and all else are where that person's own body has them.
     Ended meets_(Ball_ d,Ended r){Aim a=d.aim_;Ground g=cricket_pitch();Ball b=ball_from(a.from,a.going,a.spin,a.slant);List<string> what=new List<string>();r.way=BEATEN;for(int ms=1;ms<4000&&b.at_.z<0;ms+=1){P3 at_=b.at_;through_air(b,g,a.wear);if(b.speed.z<Q_ONE){return r;}if(b.at_.z<-qn(35,10)){continue;}
-            Blade_ was=blade_of(d.bat_at(ms-1));Blade_ is_=blade_of(d.bat_at(ms));Met_ m=met(was,is_,at_,b.at_,b.round_);if(m.touched){r.way=MIDDLED;if(m.edge){r.way=EDGED;}b.at_=v_on(is_.out_of(m.place),is_.way(m.push),b.round_);int _j=struck_by(b,m,was,is_);r.left=b.speed;return r;}
+            Blade_ was=blade_of(d.bat_at(ms-1));Blade_ is_=blade_of(d.bat_at(ms));Met_ m=met(was,is_,at_,b.at_,b.round_);if(m.touched){r.way=MIDDLED;if(m.edge){r.way=EDGED;}b.at_=v_on(is_.out_of(m.place),is_.way(m.push),b.round_);int _j=struck_by(b,m,was,is_);r.left=b.speed;r.off=b;return r;}
             int k=1000*PER_MM;P3 c=p3(q_to(b.at_.x,k),q_to(b.at_.y,k),q_to(b.at_.z,k));if(d.near(c,ms,what)>0||what[0]=="bat"){continue;}
             if(what[0]=="handle"||what[0]=="glove"){r.way=EDGED;r.left=b.speed;return r;}                     // the gloves holding it are the bat (5.6)
             r.way=ON_THE_PAD;On_the_leg h=new On_the_leg{pitched:b.bounces>0,pitched_x:r.pitched.x,at_x:b.at_.x,bat_first:false,playing:true,off_side:1};r.before=leg_before(h,goes_on_to_hit(b,g,a.wear),FAIR);return r;}
         if(in_stumps(b)){r.way=HIT_THE_STUMPS;}r.left=b.speed;return r;}
 }
 bool in_stumps(Ball b){return b.at_.z>=0&&hits_wicket(b);}
-// The bat comes to the ball's line when the stroke means it to.
-export bool on_time(Ball_ d,int late){Ground g=cricket_pitch();for(int go=0;go<3;go+=1){int hit_=d.bat_.m.strikes;d.lead=hit_;Blade_ q=blade_of(d.bat_at(0));int z=q_to(q.out_of(p3(0,qn(650,1000),0)).z,1000);Ball b=ball_from(d.aim_.from,d.aim_.going,d.aim_.spin,d.aim_.slant);int ms=0;while(ms<4000&&q_to(b.at_.z,1000)<z){if(b.speed.z<Q_ONE){return false;}through_air(b,g,d.aim_.wear);ms+=1;}d.lead=hit_-ms-late;}return true;}
 // Both people as they are now: their bodies come from their training.
-export Crease_ at_the_crease(Able bowler,Able batter){List<Ball_> l=new List<Ball_>();for(int w=0;w<2;w+=1){l.push(ball_bowled(bowler.body(),batter.body(),w,35,0,500,440,0));}return new Crease_{bowler:bowler,batter:batter,action:fast_action(),strokes:l,usual:new Chance{speed:0,late:0,wide:0},at_effort:-1};}
+export Crease_ at_the_crease(Able bowler,Able who){return at_the_crease_with(bowler,who,0);}
+// A batter who has practised the other strokes too, for as long as the drive.
+export Able bats_too(Able p){p.played_before("a pull",STRIKING,1800);return p;}
+// And a batter who means to score: `bold` balls in a thousand that ask to be hit are.
+export Crease_ at_the_crease_with(Able bowler,Able who,int bold){List<Ball_> l=new List<Ball_>();Physique w=bowler.body();Batter level=batter(who.body(),FORWARD_DEFENCE);for(int k=0;k<STROKES;k+=1){Batter t=level;if(k==BACK_DEFENCE){t=batter(who.body(),k);}if(k>=THE_DRIVE&&bold>0){t=batter_able(who,k,effort(HITS_AT));}if(k==THE_PULL){level=t;}l.push(ball_to(w,t,35,0,500,440,0));}
+    return new Crease_{bowler:bowler,batter:who,action:fast_action(),strokes:l,level:level,usual:new Chance{speed:0,late:0,wide:0},at_effort:-1,bold:bold,watched:new List<P3>()};}
+// The same stroke at the pace this batter can swing it, trying so hard: it is written for a good man, and slowed or quickened to each person's own strength and practice.
+export Batter batter_able(Able p,int which,Effort e){Physique b=p.body();return batter_with(b,does(p,stroke_of(which),e,0).movement());}
+// The pull, got down so many mm to a ball that comes lower.
+export Batter lowered(Batter t,int down){Movement m=retimed_(t.m,new List<int>(t.m.l.len(),1000));get_down(t.b,m,down);return batter_with(t.b,m);}
+// How far above the middle line of a bat held level the ball is as they meet, mm.
+int height_off(Ball_ d){Ground g=cricket_pitch();Ball b=ball_from(d.aim_.from,d.aim_.going,d.aim_.spin,d.aim_.slant);for(int ms=1;ms<4000&&b.at_.z<qn(3,10);ms+=1){through_air(b,g,d.aim_.wear);if(b.at_.z<-qn(35,10)){continue;}Blade_ q=blade_of(d.bat_at(ms));P3 l=q.into(b.at_);if(l.z<=b.round_&&l.y>0&&l.y<BAT_LONG*3/2){return q_to(q_div(l.x,q.w.y),1000);}}return 0;}
