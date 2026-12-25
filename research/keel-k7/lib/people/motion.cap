@@ -90,7 +90,7 @@ export struct Posture {
     // as far as the legs allow. most: how far the chest may be drawn, mm.
     Posture follow(Build b,int most){
         int half=185*b.broad/100;int arm=(298+262)*b.arms()/1000*970/1000;P3 was=self.chest;int leg=842*b.legs()/1000*985/1000;
-        for(int n=0;n<10;n+=1){P3 go=p3(0,0,0);for(int side=-1;side<=1;side+=2){P3 h=self.left;if(side<0){h=self.right;}int c=m_cos(self.twist);int s=m_sin(self.twist);P3 sh=p3(self.chest.x+half*side*s/16384,self.chest.y+42,self.chest.z+half*side*c/16384);P3 to=p_sub(h,sh);int far=m_len(to);if(far>arm){int k=far-arm;go=p_add(go,to.x*k/far,to.y*k/far,to.z*k/far);}}
+        for(int n=0;n<10;n+=1){P3 go=p3(0,0,0);for(int side=-1;side<=1;side+=2){P3 h=self.left;if(side<0){h=self.right;}int c=m_cos(self.twist);int s=m_sin(self.twist);P3 sh=p3(self.chest.x+half*side*s/16384,self.chest.y+42-b.drop,self.chest.z+half*side*c/16384);P3 to=p_sub(h,sh);int far=m_len(to);if(far>arm){int k=far-arm;go=p_add(go,to.x*k/far,to.y*k/far,to.z*k/far);}}
             self.chest=p_add(self.chest,go.x*7/10,go.y*7/10,go.z*7/10);P3 d=p_sub(self.chest,was);int far=m_len(d);if(far>most){self.chest=p_add(was,d.x*most/far,d.y*most/far,d.z*most/far);}}
         // The back is as long as it was, so the hips come after.
         P3 up=p_sub(self.chest,self.hip);int back=m_max(m_len(p_sub(was,self.hip)),1);int now=m_max(m_len(up),1);self.hip=p_add(self.chest,-up.x*back/now,-up.y*back/now,-up.z*back/now);
@@ -112,7 +112,7 @@ export struct Posture {
         for(int side=-1;side<=1;side+=2){
             P3 h=self.left;P3 an=self.foot_l;int toe=self.toe_l;int a=3;int f=9;if(side<0){h=self.right;an=self.foot_r;toe=self.toe_r;a=6;f=13;}
             // A hand that reaches up or forward takes its shoulder with it.
-            P3 sh=p3(chest.x+half*side*s/16384,chest.y+30,chest.z+half*side*c/16384);// The blade turns under it. An arm that hangs draws the joint down and out a little; the joint rises some 44 mm by the time the arm is overhead, and comes in towards the neck by as much.
+            P3 sh=p3(chest.x+half*side*s/16384,chest.y+30-b.drop,chest.z+half*side*c/16384);// The blade turns under it. An arm that hangs draws the joint down and out a little; the joint rises some 44 mm by the time the arm is overhead, and comes in towards the neck by as much.
             P3 far_=p_unit(p_sub(h,sh));int lift=ease(m_clamp((far_.y+3000)*1024/19000,0,1024))*44/1024-12;int fore=m_clamp((sh.x-h.x-250)/8,0,34);sh=p3(sh.x-fore,sh.y+lift,sh.z-side*(m_max(lift,0)*8/10+m_min(lift,0)/3));
             P3 to=p_sub(h,sh);int far=m_len(to);// Elbows point back while the hands hang, and drop down and out as the hands come up.
             P3 elbow=p_mix(p3(15000,-5000,side*1800),p3(4000,-13000,side*7000),m_clamp((h.y-chest.y+330)*5,0,1024),1024);int most=(up_+low_)*987/1000;if(far>most){h=p_add(sh,to.x*most/far,to.y*most/far,to.z*most/far);}

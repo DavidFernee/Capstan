@@ -7,3 +7,5 @@
 - Research prototype (`research/keel-k7/`): *Enterprize*'s crew hold the rope they haul, coil a line before they throw it, open their hands as they let go,
   and neither hop nor walk through one another; the eye of a mooring line moves as rope does; none of her sails or spars goes through her rigging, set or
   half way up (`tests/test_clips.py`). A page for telephones begins with a light copy of each model, and zooms with two fingers.
+- Research prototype (`research/keel-k7/`): *Enterprize*'s crew are made by Keel's one library of people (`research/keel-athletes`), each with their own
+  face, build and grown hair, in the same crew shirts; none of *Victory*'s sails, yards or spars goes through her rigging (`tests/test_victory_clips.py`).

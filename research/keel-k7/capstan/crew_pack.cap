@@ -1,7 +1,16 @@
-// The crew's packs by themselves: crew0 to crew7, and light for a telephone. The rest are capstan/pack.cap's. It is apart so that Keel's hair and cloth
-// libraries, which grow their hair, fit in one program with them: tools/groomed.sh.
+// The crew's packs, and the harnesses cut to two of them, from the tables that tools/crew_down.sh writes: the crew as Keel's athletes made them. A program of
+// its own beside capstan/pack.cap, which draws them as people/figure would: the two together are over the compiler's 250,000 nodes.
+//   crew-pack crew0..7|harness0|harness1 [light|first]
+Person crew_made(Directory here,int i){
+    Person k=crew_member(i);if(i==0){if(let t=dir_read(here,"build/people/crew0.csv",MADE_MOST)){k.build.made=made_from(t);}}if(i==1){if(let t=dir_read(here,"build/people/crew1.csv",MADE_MOST)){k.build.made=made_from(t);}}if(i==2){if(let t=dir_read(here,"build/people/crew2.csv",MADE_MOST)){k.build.made=made_from(t);}}if(i==3){if(let t=dir_read(here,"build/people/crew3.csv",MADE_MOST)){k.build.made=made_from(t);}}if(i==4){if(let t=dir_read(here,"build/people/crew4.csv",MADE_MOST)){k.build.made=made_from(t);}}if(i==5){if(let t=dir_read(here,"build/people/crew5.csv",MADE_MOST)){k.build.made=made_from(t);}}if(i==6){if(let t=dir_read(here,"build/people/crew6.csv",MADE_MOST)){k.build.made=made_from(t);}}if(i==7){if(let t=dir_read(here,"build/people/crew7.csv",MADE_MOST)){k.build.made=made_from(t);}}
+    return k;}
+
 int main(){
-    List<Tainted> a=args(2,32,64);if(a.len()<1||a.len()>2){return 1;}bool light=false;if(a.len()==2){if(a[1]!="light"){return 1;}light=true;}
-    for(int i=0;i<crew_size();i+=1){if(a[0]==$"crew{i}"){List<Soup> parts=new List<Soup>();parts.push(crew_body(i));List<View> views=new List<View>();game_view(views);Coarse c=new Coarse{cell:520,slender:400,hair:12,leaves:1};if(let out=host_stdout()){return send_pack(out,0,parts,views,c,c,light,true,4);}return 6;}}
-    return 2;
+    List<Tainted> a=args(2,32,64);if(a.len()<1||a.len()>2){return 1;}bool light=false;Coarse c=new Coarse{cell:520,slender:400,hair:12,leaves:1};
+    if(a.len()==2){light=true;if(a[1]=="first"){c=new Coarse{cell:900,slender:700,hair:40,leaves:1};}else if(a[1]!="light"){return 1;}}
+    if(let here=host_start_directory("read")){List<Soup> parts=new List<Soup>();List<View> views=new List<View>();game_view(views);
+        for(int i=0;i<crew_size();i+=1){if(a[0]==$"crew{i}"){parts.push(body_of(crew_made(here,i)));if(let out=host_stdout()){return send_pack(out,0,parts,views,c,c,light,true,4);}return 6;}}
+        for(int i=0;i<2;i+=1){if(a[0]==$"harness{i}"){parts.push(harness_of(crew_made(here,i+2)));c=new Coarse{cell:24,slender:14,hair:1,leaves:1};if(let out=host_stdout()){return send_pack(out,0,parts,views,c,c,light,false,1);}return 6;}}
+        return 2;}
+    return 5;
 }

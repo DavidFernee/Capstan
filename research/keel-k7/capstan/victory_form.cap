@@ -32,15 +32,23 @@ export Tall vic_mast(int i){
 export const int YARDS=12;
 export Spread vic_yard(int mast,int k){
     Tall m=vic_mast(mast);int y=0;int half=0;int r=0;int foot=0;int low=0;int hollow=900;int up=0;
-    if(mast==FORE){if(k==0){y=22000;half=13500;r=290;foot=10900;low=13300;up=5200;}if(k==1){y=37300;half=9600;r=200;foot=22000;low=13500;hollow=1600;up=2200;}if(k==2){y=47300;half=6300;r=125;foot=37300;low=9600;hollow=700;up=2400;}if(k==3){y=53400;half=4500;r=90;foot=47300;low=6300;hollow=300;up=1500;}}
-    if(mast==MAIN){if(k==0){y=24000;half=15300;r=320;foot=10900;low=15000;up=5700;}if(k==1){y=41100;half=11100;r=220;foot=24000;low=15300;hollow=1800;up=2200;}if(k==2){y=51800;half=7200;r=140;foot=41100;low=11100;hollow=800;up=2500;}if(k==3){y=58400;half=5100;r=100;foot=51800;low=7200;hollow=300;up=1600;}}
-    if(mast==MIZZEN){if(k==0){y=19600;half=10600;r=190;foot=0;low=0;up=4300;}if(k==1){y=32400;half=7400;r=150;foot=19600;low=10600;hollow=1300;up=1700;}if(k==2){y=40600;half=4800;r=95;foot=32400;low=7400;hollow=500;up=2000;}if(k==3){y=45800;half=3400;r=75;foot=40600;low=4800;hollow=200;up=1200;}}
-    return new Spread{y:y,half:half,r:r,ahead:tall_ahead(m,y)+m.r+r+60,foot_y:foot,foot_half:low,hollow:hollow,up:up};
+    if(mast==FORE){if(k==0){y=20900;half=13500;r=290;foot=10900;low=13300;up=6300;}if(k==1){y=37300;half=9600;r=200;foot=20900;low=13500;hollow=2700;up=2200;}if(k==2){y=47300;half=6300;r=125;foot=37300;low=9600;hollow=700;up=2400;}if(k==3){y=53400;half=4500;r=90;foot=47300;low=6300;hollow=1000;up=1500;}}
+    if(mast==MAIN){if(k==0){y=22800;half=15300;r=320;foot=10900;low=15000;up=6900;}if(k==1){y=41100;half=11100;r=220;foot=22800;low=15300;hollow=3000;up=2200;}if(k==2){y=51800;half=7200;r=140;foot=41100;low=11100;hollow=800;up=2500;}if(k==3){y=58400;half=5100;r=100;foot=51800;low=7200;hollow=1100;up=1600;}}
+    if(mast==MIZZEN){if(k==0){y=19600;half=10600;r=190;foot=0;low=0;up=4300;}if(k==1){y=32400;half=7400;r=150;foot=19600;low=10600;hollow=1300;up=1700;}if(k==2){y=40600;half=4800;r=95;foot=32400;low=7400;hollow=500;up=2000;}if(k==3){y=45800;half=3400;r=75;foot=40600;low=4800;hollow=900;up=1200;}}
+    int slack=0;if(k==0){slack=400;}   // a lower yard hangs in its slings well clear of the mast, or it would come against the shrouds as soon as it was braced
+    return new Spread{y:y,half:half,r:r,ahead:tall_ahead(m,y)+m.r+r+60+slack,foot_y:foot,foot_half:low,hollow:hollow,up:up};
 }
 // Where the axis of the mast is at the height of that yard: what the yard turns about.
 export int vic_axis(int mast,int k){Tall m=vic_mast(mast);return tall_at(m,vic_yard(mast,k).y).x;}
 // How far a yard comes down when its sail is taken in: topsail yards to the cap, those above them to the yard below.
-export int vic_lowered(int mast,int k){Tall m=vic_mast(mast);if(k==0){return 0;}int y=vic_yard(mast,k).y;if(k==1){return y-m.cap-900;}if(k==2){return y-m.trees-1500;}return m_min(y-m.head-1900,4200);}
+export int vic_lowered(int mast,int k){Tall m=vic_mast(mast);if(k==0){return 0;}int y=vic_yard(mast,k).y;if(k==1){return y-m.cap-900;}if(k==2){return y-m.trees-1500;}if(mast==MIZZEN){return 3300;}return m_min(y-m.head-1900,4200);}
+// Braced sharp up: as far round as her shrouds let the lower yards go (tests/test_victory_clips.py), ten-thousandths of a degree.
+export const int SHARP=400000;
+// A yard that has come down lies between the shrouds of the mast above, and is braced no further than they let it.
+export int vic_turned(int mast,int k,bool set,int brace){
+    int most=SHARP;if(!set){if(k==1){most=160000;if(mast==MIZZEN){most=100000;}}if(k==2){most=70000;if(mast==MIZZEN){most=30000;}}if(k==3){most=240000;}}
+    return m_clamp(brace,-most,most);
+}
 export const int SPRIT_X=-24500;export const int SPRIT_Y=8900;
 export P3 vic_sprit(int part,int f){P3 a=p3(SPRIT_X,SPRIT_Y,0);P3 b=p3(-41200,18200,0);if(part==0){return p_mix(a,b,f,1000);}P3 c=p3(-38600,17500,0);P3 d=p3(-52600,25700,0);return p_mix(c,d,f,1000);}   // the bowsprit, then the jibboom
 export const int VIC_CHANNEL=7330;

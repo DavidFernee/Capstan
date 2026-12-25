@@ -42,7 +42,7 @@ export P3 before(Voyage v,int who,int T,int ahead,int up,int left){
     int c=T-v.time*10;int a=voyage_hand(v,who,c,4)*4096/360000;int x=-ahead;return p3(voyage_hand(v,who,c,1)+(x*m_cos(a)-left*m_sin(a))/16384,voyage_hand(v,who,c,2)+up,voyage_hand(v,who,c,3)+(x*m_sin(a)+left*m_cos(a))/16384);
 }
 export int part_of(int T,int from,int to){return ease(m_clamp((T-from)*1024/m_max(to-from,1),0,1024));}
-const int EYE_HIGH=1215;const int EYE_AHEAD=355;                           // where a fender's eye is while it is carried, hugged to the chest
+const int EYE_HIGH=1580;const int EYE_AHEAD=375;                           // where a fender's eye is while it is carried, hugged to the chest: its foot clear of their knees
 int rail_out(Voyage v,int b,int along){return m_abs(v.side[b*3+1])+along*v.side[b*3+2]/57296;}
 // The eye at a fender's head. It hangs from there, upright until it is put out between the shrouds, foot first.
 export Held fender_held(Voyage v,int i,int T){
@@ -78,7 +78,7 @@ export Both hands_on(Voyage v,int who,int T){
     Both n=new Both{left:p3(0,0,0),right:p3(0,0,0),hold:0,line:0,eye:p3(0,0,0),clip:p3(0,0,0)};int r=rigging_from(v)*10;if(T<r||T>all_rigged(v)*10+100||who<2||who>5){return n;}
     for(int i=0;i<FENDERS;i+=1){int h=up_at(v,i)*10;int o=put_out(v,i)*10;int from=h-150;int to=h+60;if(who==carrier(i)){from=h-10;to=o+TO_RIG*10;}else if(who!=GOES_DOWN){continue;}
         if(T<from||T>to){continue;}n.hold=m_min(part_of(T,from,from+40),1024-part_of(T,to-40,to));P3 e=fender_held(v,i,T).at_;int b=1-i%2;
-        if(T<o+80){P3 body=before(v,who,T,0,0,0);P3 a=before(v,who,T,0,0,190);P3 c=before(v,who,T,0,0,-190);n.left=p3(e.x+a.x-body.x,e.y-70,e.z+a.z-body.z);n.right=p3(e.x+c.x-body.x,e.y-190,e.z+c.z-body.z);
+        if(T<o+80){P3 body=before(v,who,T,0,0,0);P3 a=before(v,who,T,0,0,190);P3 c=before(v,who,T,0,0,-190);n.left=p3(e.x+a.x-body.x,e.y-450,e.z+a.z-body.z);n.right=p3(e.x+c.x-body.x,e.y-640,e.z+c.z-body.z);
             int k=part_of(T,o-50,o);if(k>0){n.left=p_mix(n.left,p_add(e,50,170,-70),k,1024);n.right=p_mix(n.right,p_add(e,-80,165,-40),k,1024);}return n;}   // as it swings out, both on top, by the eye
 
         int rail=v.side[b*3];int along=fender_x(i)-board_x(b);P3 q=by_lanyard(e,rail,rail_out(v,b,along));int k=over_rail(e,rail);q.x+=BESIDE*k*55/102400;n.left=p_add(q,60-40*k/1024,60+60*k/1024,0);n.right=p_add(q,-60+40*k/1024,0,0);n.line=k;n.eye=e;n.clip=fender_clip(v,i);return n;}

@@ -36,8 +36,8 @@ void taut(Stage s,P3 a,P3 b){draw_(s,11,b.x,b.y,b.z,a.x,6,a.y,a.z);}
 // Sails and yards. set: a bit for every sail that is set, by mast*4+k; 1<<12 the jibs, 1<<13 the driver.
 void her_canvas(Stage s,int set,int brace,bool down){
     for(int i=0;i<YARDS;i+=1){int mast=i/4;int k=i%4;if(down&&k>1){continue;}                  // with the masts go their yards, down on deck
-        bool on=((set>>i)&1)==1;int drop=0;if(!on){drop=vic_lowered(mast,k);}int pack=own(11+i);if(on){pack+=YARDS;}draw_(s,pack,vic_axis(mast,k),-drop,0,brace/10,3,0,0);
-        if(k<2){for(int side=-1;side<=1;side+=2){taut(s,yardarm(mast,k,side,brace,drop),brace_lead(mast,k,side));}}}
+        bool on=((set>>i)&1)==1;int drop=0;if(!on){drop=vic_lowered(mast,k);}int turn=vic_turned(mast,k,on,brace);int pack=own(11+i);if(on){pack+=YARDS;}draw_(s,pack,vic_axis(mast,k),-drop,0,turn/10,3,0,0);
+        if(k<2){for(int side=-1;side<=1;side+=2){taut(s,yardarm(mast,k,side,turn,drop),brace_lead(mast,k,side));}}}
     if(((set>>12)&1)==1){draw_(s,own(3),0,0,0,0,3,0,0);}int driver=5;if(((set>>13)&1)==1){driver=4;}draw_(s,own(driver),0,0,0,0,3,0,0);
 }
 int canvas_bits(Passage p){int b=0;for(int i=0;i<YARDS;i+=1){if(sail_is_set(p,i/4,i%4)){b+=1<<i;}}if(sail_is_set(p,0,4)){b+=1<<12;}if(sail_is_set(p,0,5)){b+=1<<13;}return b;}
@@ -87,7 +87,7 @@ export void broadside_compose(Passage p,Stage s,int now){
     draw_(s,0,0,0,0,0,0,0,0);
     // Smoke and spouts stay where they were made; the ship sails on.
     if(now>=0&&now<9000){int fe=RANGE_E;int fn=RANGE_N;draw_(s,own(7),fe,0,-fn,s.yaw,7,now,0);draw_(s,own(8),fe,0,-fn,s.yaw,7,now,0);}
-    int bits=(1<<1)|(1<<5)|(1<<9)|(1<<12);her_canvas(s,bits,-455000,false);draw_(s,own(1),0,0,0,0,3,0,0);
+    int bits=(1<<1)|(1<<5)|(1<<9)|(1<<12);her_canvas(s,bits,0-SHARP,false);draw_(s,own(1),0,0,0,0,3,0,0);
     for(int d=0;d<DIVISIONS;d+=1){draw_(s,own(11+YARDS*2+d),0,0,-division_run_in(d,now),0,3,0,0);}
     for(int i=0;i<MUSTERED;i+=1){somebody(s,p,i,m_max(now+3000,0));}
     herself(s,s.yaw,roll,clock);
@@ -96,7 +96,7 @@ export void broadside_compose(Passage p,Stage s,int now){
 export void ports_compose(Passage p,Stage s,Gundecks g,int now){ports_at(p,s,g,now,now);}
 export void ports_at(Passage p,Stage s,Gundecks g,int now,int drilled){ // drilled: what time it is for the ports
     int hd=RANGE_HEADING;int run=RANGE_SPEED*(now/10)/100;s.x=RANGE_E+run*near_sin(hd)/16384;s.z=-(RANGE_N+run*near_cos(hd)/16384);s.yaw=(hd/10+90000)%360000;s.draws=0;s.poses=0;pointed(s,hd);int clock=now/10+60000;int roll=1500+rolls(clock);her_light(s,5000,33000,RANGE_SPEED,roll);
-    draw_(s,0,0,0,0,0,0,0,0);int bits=(1<<1)|(1<<5)|(1<<9)|(1<<12);her_canvas(s,bits,-455000,false);draw_(s,own(1),0,0,0,0,3,0,0);her_ports(s,g,drilled);for(int i=0;i<MUSTERED;i+=1){somebody(s,p,i,now/10);}her_hull(s,s.yaw,roll,clock);
+    draw_(s,0,0,0,0,0,0,0,0);int bits=(1<<1)|(1<<5)|(1<<9)|(1<<12);her_canvas(s,bits,0-SHARP,false);draw_(s,own(1),0,0,0,0,3,0,0);her_ports(s,g,drilled);for(int i=0;i<MUSTERED;i+=1){somebody(s,p,i,now/10);}her_hull(s,s.yaw,roll,clock);
 }
 // ---- the engagement ----
 // Victory and Redoutable lying to in Bass Strait, out of sight of land. now: hundredths of a second after the first gun of the first broadside.
@@ -123,7 +123,7 @@ export void battle_compose(Passage p,Affair a,Stage s,int now,int fast,int beat,
     if(since>=0&&since<6000&&round_<FILMED){draw_(s,RED_PACKS+3+STATES+round_,rx,0,rz,s.yaw,7,since,0);if(since<1100){if(near==2){pieces(s,a.near,since,rx,rz,false);}else if(round_==0){pieces(s,a.first,since,rx,rz,false);}else{pieces(s,a.second,since,rx,rz,false);}}}
     if(now>COLOURS-3000&&now<LEAVING+20000){draw_(s,BOAT_PACKS-1,rx,14*m_sin(beat*4096/520)/16384,rz,s.yaw,0,0,0);}
     leaving(s,a.pull,now,fast,beat);
-    if(near==0){int bits=(1<<1)|(1<<5)|(1<<9);her_canvas(s,bits,-455000,false);draw_(s,own(1),0,0,0,0,3,0,0);
+    if(near==0){int bits=(1<<1)|(1<<5)|(1<<9);her_canvas(s,bits,0-SHARP,false);draw_(s,own(1),0,0,0,0,3,0,0);
         if(since>4000){draw_(s,own(6),0,0,0,0,3,0,0);}else{for(int d=0;d<DIVISIONS;d+=1){draw_(s,own(11+YARDS*2+d),0,0,-division_run_in(d,since),0,3,0,0);}}
         for(int i=0;i<MUSTERED&&fast==1&&since>1100;i+=1){somebody(s,p,i,m_max(clock,0));}}
     herself(s,s.yaw,roll,clock);
@@ -198,7 +198,7 @@ export void disaster_compose(Affair a,Stage s,int ms){
     else{int px=FORE_PIVOT;a_wreck(s,LOST_PACKS,rx+px*c/16384,half_at(d.fore.sunk,ms)-300,rz+px*n/16384,half_at(d.fore.trim,ms),half_at(d.fore.lean,ms));px=AFT_PIVOT+ms*3/2*1000/(1000+ms/4);a_wreck(s,LOST_PACKS+1,rx+px*c/16384,half_at(d.aft.sunk,ms)-300,rz+px*n/16384,half_at(d.aft.trim,ms),half_at(d.aft.lean,ms));
         for(int i=0;i<2;i+=1){int x=spar_at(i,ms,0);int z=spar_at(i,ms,2);a_wreck(s,LOST_PACKS+2+i,rx+(x*c-z*n)/16384,spar_at(i,ms,1),rz+(x*n+z*c)/16384,spar_at(i,ms,3),spar_at(i,ms,4));}}
     if(ms>=0){draw_(s,LOST_PACKS+5,rx,0,rz,s.yaw,7,ms/10,0);}
-    int bits=(1<<1)|(1<<5)|(1<<9);her_canvas(s,bits,-455000,false);draw_(s,own(1),0,0,0,0,3,0,0);draw_(s,own(6),0,0,0,0,3,0,0);
+    int bits=(1<<1)|(1<<5)|(1<<9);her_canvas(s,bits,0-SHARP,false);draw_(s,own(1),0,0,0,0,3,0,0);draw_(s,own(6),0,0,0,0,3,0,0);
     if(ms>LANDS_FROM&&ms<LANDS_FROM+12000){draw_(s,SLAP_PACKS+1,rx,0,rz,s.yaw,7,(ms-LANDS_FROM)/10,0);}
     if(ms>0){pieces(s,d.beam,ms/10,rx,rz,true);}
     herself(s,s.yaw,roll,clock);
