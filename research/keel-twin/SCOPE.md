@@ -2,7 +2,7 @@
 
 Real warships and military aircraft are the subject and the repository is public, so the boundary is written down.
 
-**David's limit, 25 December 2026:** without a defence contract, military equipment gets in-game physics only, from public information. No genuine engineering test is made of it. Where the lists below allow more than this, this comes first. Comparisons with real performance written before that date are still here, waiting for his decision: the ships' foretold speeds, the F-35A's and F/A-18F's level flight, the Black Hawk's hover and power, and the Army vehicles' speed and load on their wheels. Add no more of them.
+**David's limit, 25 December 2026:** without a defence contract, military equipment gets in-game physics only, from public information. No genuine engineering test is made of it. Where the lists below allow more than this, this comes first. On the comparisons with real performance written before that date (the ships' foretold speeds, the F-35A's and F/A-18F's level flight, the Black Hawk's hover and power, the Army vehicles' speed and load on their wheels), he said the same evening: "Public information is fine". They stay, and each published figure they use must name a public source in [SOURCES.md](SOURCES.md). One that loses its source goes.
 
 **In scope:** published dimensions and history, buoyancy, resistance, propulsion, handling, upkeep, and what anybody can see from the shore.
 

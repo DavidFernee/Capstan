@@ -23,12 +23,13 @@ Read on 24 December 2026, through search extracts and page summaries, not each p
 | Airshow car parking and queues | Way in by Avalon Road to Gates 6 and 7 on Pousties Road, 2025: Public Transport Victoria. About 22,000 cars tried to park in 2023, and half that was the aim for 2025: asiapacificdefencereporter.com. Which paddock was used is supposed |
 | Avalon (YMAV) | Runway: Airservices Australia, ERSA FAC YMAV, 3 September 2026 (18/36, 45 m wide, lamps every 60 m, concrete ends); length 3,048 m and ends: skyvector.com. Flinders Peak: place from exploroz.com. Its height is printed as 319 to 347 m; 310 m above the field is used |
 | Other aircraft: length, span, height | airforce.gov.au, a page for each type; Hawk's length and span: defence.gov.au. MQ-4C: navy.mil |
-| Wing areas | C-17A: boeing.com. F/A-18F: usna.edu. Hawk: en.wikipedia.org/wiki/BAE_Systems_Hawk. C-130, C-27J, A330, G550, Falcon 7X: globalmilitary.net. 737, PC-21, MQ-4C: supposed from general knowledge, no source read |
+| Wing areas | C-17A: boeing.com. F/A-18F: [Wikipedia](https://en.wikipedia.org/wiki/F/A-18E), 500 sq ft. Hawk: en.wikipedia.org/wiki/BAE_Systems_Hawk. C-130, C-27J, A330, G550, Falcon 7X: globalmilitary.net. 737, PC-21, MQ-4C: supposed from general knowledge, no source read |
+| F/A-18F: speed and thrust | Mach 1.6, 22,000 lb each: [airforce.gov.au](https://www.airforce.gov.au/aircraft/18f-super-hornet). 13,000 lb each without afterburners: [Wikipedia](https://en.wikipedia.org/wiki/F414), from GE Aviation. The 18,500 kg she is flown at is chosen, not published |
 | Numbers in service | aerocorner.com and migflug.com (2026), en.wikipedia.org list of current RAAF aircraft |
-| Bushmaster | Size, weight 12,500 kg: army.gov.au. Wheelbase 3,900 mm, track 2,100 mm: Thales 2012 brochures (warwheels.net). 11,400 kg empty, 15,400 kg laden: Wikipedia. Engine power 224 kW is supposed |
-| Hawkei | Size: Thales brochure and Wikipedia. 7 t, 10 t laden, 200 kW: trucksales.com.au. 110 km/h: armyrecognition.com |
-| Boxer | 7.93 x 2.99 m: UK Ministry of Defence. Height over the turret 3.24 m: thinkdefence.co.uk. 38.5 t, 530 kW, 103 km/h: australiandefence.com.au, thinkdefence.co.uk |
-| Abrams | 9.7 x 3.7 x 3.09 m, 67 t, 1,500 shp: army.gov.au. 67 km/h: armyrecognition.com |
+| Bushmaster | Size, weight 12,500 kg: army.gov.au. 11,400 kg empty, 15,400 kg laden, 224 kW, governed to 100 km/h, wheelbase 3,900 mm, track 2,100 mm: [Thales brochure, 2012](https://warwheels.net/images/BushmasterTroop2012ThalesBrochure.pdf) |
+| Hawkei | Size, 200 kW, 115 km/h, "10-tonne": [Thales Australia brochure](https://warwheels.net/images/HawkeiPMVbrochureThalesAustralia.pdf). 7 t: [trucksales.com.au](https://www.trucksales.com.au/editorial/details/hawkei-deal-signed-54339/), which prints 10,400 kg laden; 10,000 is used |
+| Boxer | 7.93 x 2.99 m: UK Ministry of Defence. 530 kW, 103 km/h: [Australian Defence Magazine](https://www.australiandefence.com.au/news/boxer-crv-through-to-the-next-round). Height over the turret 3.24 m, up to 38.5 t laden: [Think Defence](https://www.thinkdefence.co.uk/docs/boxer-vehicle-details/). **35 t empty: supposed, no source found** |
+| Abrams | 9.7 x 3.7 x 3.09 m, 67 t, 1,500 shp, "more than 60 km/h": [army.gov.au](https://www.army.gov.au/equipment/vehicles-and-surveillance/m1a2-abrams-tank). 67 km/h is 42 miles an hour: [Military.com](https://365.military.com/equipment/m1a2-abrams-main-battle-tank) |
 | How many of each kind are on the road | Bureau of Infrastructure and Transport Research Economics, *Road vehicles Australia, January 2026*, table 1. Which cars sell: carsales.com.au and carexpert.com.au reports of VFACTS for November 2026 |
 | Road vehicles: size, weight, tyres, turning circle, power, fuel | carsales.com.au and carexpert.com.au specification pages for the Corolla hatch (2023), Camry (2025), Tiggo 4 Pro (2025), RAV4 (2026, 2027), Prado (2024 to 2026), HiLux (2026), Carnival (2025) and HiAce (2024); carsguide.com.au for the HiAce, NPR and Tiggo; tesla.com/en_au, carexpert.com.au, carsales.com.au and zecar.com for the Model Y. `road/fleet.cap` says who printed each figure |
 | Light truck | Isuzu Australia's NPR 45/55-155 specification sheets; size from carsguide.com.au |
@@ -43,7 +44,7 @@ Read on 24 December 2026, through search extracts and page summaries, not each p
 | Hawkei's bonnet and engine bay | One photograph on Wikimedia Commons from the 2016 ADFA Open Day, compared by eye. No photograph of the Bushmaster's was found, so hers does not open |
 | Doors, cabins, cockpits, ramp, undercarriage of the PC-21, and how people get in | Supposed from general knowledge, no source read |
 | Wind that lifts dry soil, 5 m/s; the shape of the outwash; places and amounts of wear | Supposed from general knowledge, no source read |
-| UH-60M | Rotor, body and overall length: lockheedmartin.com UH-60M brochure and migflug.com. Weight, engine power, wider chord: armyrecognition.com. Hover ceiling 1,890 m: Sikorsky S-70 brochure (2019) |
+| UH-60M | Rotor, body and overall length: lockheedmartin.com UH-60M brochure and migflug.com. Weight, engine power (1,994 shp each for ten minutes), wider chord: [Army Recognition](https://www.armyrecognition.com/military-products/air/helicopters/transport-helicopters/uh-60m-black-hawk). Hover ceiling 6,200 ft, 1,890 m, at 9,979 kg: [Sikorsky S-70 brochure, 2024](https://lockheedmartin.com/content/dam/lockheed-martin/rms/documents/black-hawk/9221_S-70_Brochure_2024_web.pdf) |
 | CH-47F | boeing.com (Block II figures); power and 22,680 kg: armyrecognition.com, mindef.gov.sg |
 | AH-64E | army.mod.uk and des.mod.uk, for the British AH-64E; height sps-aviation. Numbers on order: army.gov.au, defence.gov.au |
 | Hovering rotor test | Caradonna and Tung, NASA TM-81232 (1981), read through a page summary of a poor scan; the two values used agree with the thrust figures repeated across its tests |
@@ -61,6 +62,10 @@ Read on 24 December 2026, through search extracts and page summaries, not each p
 - The RAAF prints the C-130J's height as 10.1 m. Lockheed Martin gives 11.84 m, and Canada's air force 11.81 m for the same aircraft, so 11.84 m is used.
 - The RAAF gives the E-7A's span as 34.3 m and army-recognition sites 35.8 m, which is a 737's with winglets. She has none, so 34.3 m is used.
 - The Growler's thrust is printed by the RAAF as 44,000 lb each; that is both engines together.
+- The F/A-18F's speed is printed as Mach 1.6 by the RAAF, and 1.8 by the U.S. Naval Academy and Wikipedia. Mach 1.6 is used.
+- Sikorsky prints 2,916 kW for both of the Black Hawk's engines at take-off; 1,994 shp each makes 2,974, which is used.
+
+**Checked again, 25 December 2026:** every published speed, engine power, thrust and hover height that a military comparison rests on was looked up, and each has a public source, through page summaries. The U.S. Air Force's F-35A fact sheet would not open; its 43,000 lb and 18,498 lb were read in [the 388th Fighter Wing's copy](https://www.388fw.acc.af.mil/Portals/103/F35A_LightningII_ACC%20Fact%20Sheet.pdf).
 
 ## Civil
 

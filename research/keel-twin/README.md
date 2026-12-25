@@ -66,16 +66,16 @@ To add a twin of your own, start with [MAKING-A-TWIN.md](MAKING-A-TWIN.md): the 
 
 Speeds are foretold from published dimensions and power, with one efficiency (0.65) chosen for every ship before any comparison. None was fitted to the published speed.
 
-| Class | Published, knots | Foretold | |
-|---|---|---|---|
-| Hobart | 28+ | 28.7 | |
-| Anzac | 27 | 27.6 | |
-| Canberra | 20+ | 21.7 | Beam over draught just outside the method |
-| Evolved Cape | 26 | 24.2 | Outside the method: she is starting to plane |
-| Arafura | 20 | 22.3 | 11% high, not explained |
-| Huon | 14 | 15.9 | 13% high, not explained |
-| Choules | 18 | 19.2 | A ceiling: only total generating power is published |
-| Supply, Leeuwin | 20, 14 | none | No driving power published by the Navy |
+| Class | Published, knots | Foretold | | Published by: speed; power |
+|---|---|---|---|---|
+| Hobart | 28+ | 28.7 | | [Navy](https://www.navy.gov.au/node/195), both |
+| Anzac | 27 | 27.6 | | [Navy](https://navy.gov.au/node/182); [Seaforces](https://www.seaforces.org/marint/Australian-Navy/Frigate/Anzac-class.htm) |
+| Canberra | 20+ | 21.7 | Beam over draught just outside the method | [Navy](https://navy.gov.au/node/179); [GlobalSecurity](https://www.globalsecurity.org/military/world/australia/hmas-canberra-3-specs.htm) |
+| Evolved Cape | 26 | 24.2 | Outside the method: she is starting to plane | [Navy](https://navy.gov.au/node/168), both. Austal prints 25 knots for the boat it exports |
+| Arafura | 20 | 22.3 | 11% high, not explained | [Navy](https://www.navy.gov.au/capabilities/ships-boats-and-submarines/hmas-arafura), both |
+| Huon | 14 | 15.9 | 13% high, not explained | [Navy](https://navy.gov.au/node/192); [MaritimeQuest](https://maritimequest.com/warship_directory/australia/minesweepers/class_overviews/huon_class_minehunters_class_overview.htm) |
+| Choules | 18 | 19.2 | A ceiling: only total generating power is published | [Navy](https://www.navy.gov.au/node/189), both |
+| Supply, Leeuwin | 20, 14 | none | No driving power published by the Navy | Nothing is compared |
 
 The models also found published figures that do not agree. Hobart's draught is printed as 7.2 m and as 5.17 m; a hull of her weight, length and breadth cannot float at either, so 7.2 m must reach below the hull and 5.17 m belong to a lighter condition. The Cape class's 3.1 m has the same trouble.
 
@@ -127,12 +127,12 @@ Outward shape and ordinary level flight only, from published figures; [SCOPE.md]
 
 | | Published | Model | |
 |---|---|---|---|
-| Top speed at 11 km | Mach 1.6 | **1.13** (1.10 to 1.56) | **Does not agree.** See below |
-| Range on internal fuel | over 2,200 km | 4,270 km | A straight cruise with 10% of the fuel kept. The published figure is a minimum, for a military profile that is not described |
+| Top speed at 11 km | Mach 1.6 ([RAAF](https://www.airforce.gov.au/node/112)) | **1.13** (1.10 to 1.56) | **Does not agree.** See below |
+| Range on internal fuel | 2,200 km (RAAF) | 4,270 km | A straight cruise with 10% of the fuel kept. The published figure is a minimum, for a military profile that is not described |
 | Thrust with afterburner | 40,000 lb (RAAF, Lockheed Martin); 43,000 lb (U.S. Air Force) | both kept | Unexplained by either source |
 | Internal fuel | 8,278 kg (RAAF); 18,498 lb, 8,391 kg (U.S. Air Force) | both kept | |
 
-**The top speed is wrong, and has not been tuned to look right.** Skin friction comes from flight tests of three earlier fighters, and the wave drag allowance was fixed before the answer was seen. For Mach 1.6 to come out, waves would have to cost 1.5 times the ideal body's, where 1.8 to 2.6 was allowed. The same method was then tried on the F/A-18F, also published at Mach 1.6, and gave 1.85: too fast, not too slow. So the method is not simply harsh. The likelier fault is that the F-35A is drawn too stout: her girth, by eye, is 6.5 m2 against the Hornet's 4.9. Until a published supersonic example is reproduced, nothing this model says above Mach 1 should be relied on.
+**The top speed is wrong, and has not been tuned to look right.** Skin friction comes from flight tests of three earlier fighters, and the wave drag allowance was fixed before the answer was seen. For Mach 1.6 to come out, waves would have to cost 1.5 times the ideal body's, where 1.8 to 2.6 was allowed. The same method was then tried on the F/A-18F, also published at Mach 1.6 ([RAAF](https://www.airforce.gov.au/aircraft/18f-super-hornet)), and gave 1.85: too fast, not too slow. So the method is not simply harsh. The likelier fault is that the F-35A is drawn too stout: her girth, by eye, is 6.5 m2 against the Hornet's 4.9. Until a published supersonic example is reproduced, nothing this model says above Mach 1 should be relied on.
 
 ## Horses
 
@@ -186,7 +186,7 @@ Black Hawk, Chinook and Apache, at 55 m/s. Body length, rotor diameter and lengt
 |---|---|---|---|
 | NASA's model rotor, thrust at 8 degrees of pitch | 0.00459 | 0.00519 | 13% high |
 | The same at 12 degrees | 0.00796 | 0.00914 | 15% high |
-| Black Hawk, 9,979 kg, highest hover clear of the ground | 1,890 m (export version) | 1,900 m | Partly luck: what gears and tail rotor take was supposed |
+| Black Hawk, 9,979 kg, highest hover clear of the ground | 1,890 m (export version, [Sikorsky](https://lockheedmartin.com/content/dam/lockheed-martin/rms/documents/black-hawk/9221_S-70_Brochure_2024_web.pdf)). [Army Recognition](https://www.armyrecognition.com/military-products/air/helicopters/transport-helicopters/uh-60m-black-hawk) prints 1,832 m for the UH-60M | 1,900 m | Partly luck: what gears and tail rotor take was supposed |
 | Black Hawk, power at the rotor to hover there at sea level | | 1,939 kW of 2,974 in the engines | |
 | Speed of least power | | about 40 m/s, 939 kW | |
 
@@ -208,7 +208,7 @@ Bushmaster, Hawkei, Boxer and Abrams, fully laden, each standing on its own spri
 
 - **Size:** drawn length, width and height are within 1% and a centimetre of the published figures. Mirrors, aerials and gear that comes off are not counted.
 - **Weight:** on rough ground the wheels carry her weight to within a part in ten thousand, and it balances under her centre of gravity.
-- **Speed:** the engines have power for 114 to 128 km/h on a level road, more than the published 67 to 110 km/h. That proves little: governors, gears and transmissions, which are not modelled, hold real vehicles lower, and the Abrams' most of all.
+- **Speed:** the engines have power for 114 to 128 km/h on a level road, more than the published 67 to 115 km/h (makers and trade press, listed in [SOURCES.md](SOURCES.md)). That proves little: governors, gears and transmissions, which are not modelled, hold real vehicles lower, and the Abrams' most of all.
 - **Supposed, not published:** axle places except the Bushmaster's, wheel sizes, springs, drag, rolling resistance and the height and place of the centre of gravity.
 - **Outside only:** guns and turrets are plain shapes, with nothing inside and no performance. The camouflage has the colours and scale of the Army's, in shapes of its own.
 - **Rolling:** all four can be pictured moving at a steady 12 m/s. Each wheel turns by exactly the ground that passes under it, and a check requires that it does not slip. The Abrams' tracks run: each link goes straight along the runs and round the idler and sprocket, and stays within 25 mm of the true line of the track (31 mm is the most its length allows). The camera travels with her, so ground and grass blur. The springs do not move meanwhile.
