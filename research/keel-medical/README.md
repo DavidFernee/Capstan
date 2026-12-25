@@ -1386,12 +1386,19 @@ no dancer has judged them. The file says which is which.
 What joins the parts is `motion/placed`. At every moment it is said where the balance point is, how high the body is carried and
 where each foot is, and the legs are whatever does that. So a foot that is standing stays, and going from pointe down to the
 knee and up on to one leg is one thing and not three. Checked fifty times a second through the whole dance: something
-always holds the body up, no bone turns more than 9 degrees in that time, and the hips never move more than 22 mm.
+always holds the body up, no bone turns more than 14 degrees in that time, and the hips never move more than 20 mm.
+
+The first version passed every one of those checks and was still wrong. Working out the push of the floor showed a body that
+hung up to 32 cm outside its own feet on the way down to the knee, since the back foot was in the air. She now lunges: the
+foot goes down behind, slides back on its toes as the weight comes between the two, and lies flat only when the knee has the
+weight. Along the floor the feet follow the way she goes and the body follows that way averaged over what is coming and what
+has been, which is how a weight on top of a pole must be carried, so she leans into a circle and leads into a run. The worst
+is now 7 cm, for a moment, between one foot and the next.
 
 `motion/record` writes a movement down with no anatomy in it: 81 whole numbers a moment, saying which way each limb points and
 which foot is on the floor. The same standing body at 1650 mm and at 1850 mm gives the same numbers to within a few degrees, so a figure on
 a stage or a dance score can use it without knowing whose bones it came from. The ankle folds only 13 degrees here, so
-the heel of the front foot lifts by up to 2 cm in the deep lunge on the way down.
+the heel of the front foot lifts by several centimetres in the lunge, and the toes bend to stay down.
 
 `anatomy working TURN LEAN W H S B BANDS swan MS` draws a moment of it, and `gliding N` and `kneeling N` draw its two halves.
 

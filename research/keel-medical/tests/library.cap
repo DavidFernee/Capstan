@@ -2822,11 +2822,20 @@ test "the whole dance is danced: no foot slides, nothing jumps, and the floor is
             int one=u[k]*u[k]+u[k+1]*u[k+1]+u[k+2]*u[k+2];assert(one>985*985&&one<1015*1015);
         }
         // A foot that is down, and is still down, has stayed where it was: to a centimetre, since it may be just coming or going.
-        for(int f=73;f<79;f+=3){if(u[f]!=0&&u[f]==v[f]){assert(fx_abs(u[f+1]-v[f+1])<=13&&fx_abs(u[f+2]-v[f+2])<=13);}}
+        // The left one alone may slide, on its toes, and only with the body let down over the right: that is the lunge on the way to the knee.
+        for(int f=73;f<79;f+=3){
+            int most=13;if(f==73&&u[2]<1030&&u[f]==1&&u[76]>=2){most=40;}
+            if(u[f]!=0&&u[f]==v[f]){assert(fx_abs(u[f+1]-v[f+1])<=most&&fx_abs(u[f+2]-v[f+2])<=most);}
+        }
         for(int side=1;side>=-1;side-=2){for(int k=0;k<3;k+=1){Sole f=soles(a)[k];if(side<0){f=other_(f);}lowest=fx_min(lowest,in_room(a,m,true,g,f).y);}}
         highest=fx_max(highest,in_room(a,m,true,g,soles(a)[2]).y);if(u[79]==1){knelt+=1;}
     }
-    assert(lowest>-85);                                                        // a sole gives by 8 mm at the most, and that is the front of a foot she sits before
+    // Held on one foot, the balance is over that foot.
+    for(int k=0;k<2;k+=1){
+        int at_=39000;Sole f=soles(a)[2];if(k==1){at_=127500;f=other_(f);}Moment_ m=s.at_(at_);Spot c=faced(balance_of(a,m.pose,true,g),m.facing);Spot q=in_room(a,m,true,g,f);
+        assert(fx_abs(c.x+m.by.x-q.x)<100&&fx_abs(c.z+m.by.z-q.z)<100&&fx_abs(q.y)<20);
+    }
+    assert(lowest>-135);                                                        // 13 mm at the most, as the toes are bent under behind the knee, and a real toe is not one straight piece
     assert(highest>6000);                                                      // a leg is lifted high behind
     assert(knelt*430>40000&&knelt*430<80000);                                  // and three times she is down on the left knee
 }
