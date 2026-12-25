@@ -1,0 +1,1 @@
+- Research prototype: in Keel's materials library a mast's shrouds may be of rope, may snap, and may be shrunk by rain; stays are followed as the mast moves and shortens, which corrects the stayed mast's strength.

@@ -26,8 +26,9 @@ export const int PRESSED=64;                        // pressed metal in foot-squ
 export const int SHINGLES=65;                       // split timber, weathered grey
 export const int LOGS=66;                           // logs laid level between grooved posts
 export const int FLOATED=67;                        // concrete laid as a floor and floated smooth, with no marks of boards
-export const int LAMPLIGHT=68;                      // the bright face of a lamp: it gives light and is lit by nothing
-export const int STAINLESS=69;                      // bare stainless steel, brushed
+export const int DROP_SLABS=68;                     // thick planks laid level between grooved uprights, painted over
+export const int LAMPLIGHT=72;                      // the bright face of a lamp: it gives light and is lit by nothing
+export const int STAINLESS=73;                      // bare stainless steel, brushed
 export struct Fabric { Sea w;int r;int g;int b;int rough;int shine;int tu;int tv;
     void tone(int k){self.r=self.r*k/1000;self.g=self.g*k/1000;self.b=self.b*k/1000;}
     void to(int r,int g,int b,int k){self.r+=(r-self.r)*k/1000;self.g+=(g-self.g)*k/1000;self.b+=(b-self.b)*k/1000;}
@@ -85,6 +86,7 @@ export struct Fabric { Sea w;int r;int g;int b;int rough;int shine;int tu;int tv
             int vv=v+9000000;int n=vv/165;int dv=vv%165;self.tone(955+dice(n,lot+3)*70/1023);if(foot<60){int f=m_min(1000,(60-foot)*30);self.tv+=1700*f/1000;if(dv<9){self.tone(1000-560*f/1000);}else if(dv<26){self.tone(1000-(26-dv)*9*f/1000);}}
             int along=(u+9000000+dice(n,17)*4)%4100;if(along<4&&foot<10){self.tone(620);}self.weather(u+q,y,300,r,g,b);self.rough=700;self.shine=620;}
         else if(mat==FLOATED){self.tone(900+w.lumps(u+q,v,2300)*14/100);self.tone(930+w.lumps(u,v+q,420)*14/100);if(foot<20){self.tone(950+w.lumps(u*7,v*7,60)*10/100);}int crack=m_abs(w.lumps(u+4000,v,2600)-500);if(crack<3&&foot<12){self.tone(780);}self.rough=720;self.shine=620;}
+        else if(mat==DROP_SLABS){int uu=u+9000000;int vv=v+9000000;int at_=uu%1370;self.tone(955+w.lumps(u+q,v,900)*7/100);if(at_<228){if(foot<50){if(at_<7||at_>221){self.tone(560);self.tu+=6000;}}self.tone(1010);if(foot<16){self.tone(955+w.lumps(u*8,v/5,220)*8/100);}}else{int d=vv%228;if(foot<50&&d<7){self.tone(600);self.tv-=5200;}if(at_<250&&foot<40){self.tone(760);}if(foot<16){self.tone(955+w.lumps(u/5,v*8,220)*8/100);}}self.weather(u+q,y,240,r,g,b);self.rough=620;self.shine=700;}
         else if(mat==PRESSED){
             int x=(u+9000000)%305-152;int yy=(v+9000000)%305-152;int ax=m_abs(x);int ay=m_abs(yy);int d=m_max(ax,ay);int f=0;if(foot<60){f=m_min(1000,(60-foot)*30);}int k=0;if(d>128&&d<140){k=5200;}if(d>=140&&d<151){k=-5200;}int sx=1;if(x<0){sx=-1;}int sy=1;if(yy<0){sy=-1;}if(k!=0){if(ax>ay){self.tu-=sx*k*f/1000;}else{self.tv-=sy*k*f/1000;}}
             int q2=m_isqrt(x*x+yy*yy);if(q2>8&&q2<92){int petal=m_sin((ax*5+ay*3)*16)/16384;int h=(46-m_abs(q2-46))*60;if(q2>46){h=-h;}self.tu+=x*h/m_max(q2,1)*f/1000;self.tv+=yy*h/m_max(q2,1)*f/1000;self.tone(980+petal*20);}if(d>150&&foot<8){self.tone(800);}self.tone(950+w.lumps(u+q,v,1500)*10/100);self.rough=420;self.shine=900;}
@@ -115,5 +117,5 @@ export struct Fabric { Sea w;int r;int g;int b;int rough;int shine;int tu;int tv
         self.rough=45;self.shine=1300;self.tu=(dice(uu/480,vv/560+no)-512)*3/8;self.tv=(dice(uu/480+9,vv/560+no)-512)*3/8;}                 // old glass, no two panes set quite alike
 }
 export Fabric fabric(Sea w){return new Fabric{w:w,r:0,g:0,b:0,rough:0,shine:0,tu:0,tv:0,piece:0,joint:0};}
-export bool woven(int mat){return mat>=ASHLAR&&mat<=FLOATED&&mat!=CLEAR;}
+export bool woven(int mat){return mat>=ASHLAR&&mat<=DROP_SLABS&&mat!=CLEAR;}
 export bool worn_indoors(int mat){return mat>CLEAR&&mat<=SLATE;}
