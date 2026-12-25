@@ -49,6 +49,8 @@ Australia's twenty-four, by following light, in the order of the table above. No
 
 ![Australia's twenty-four](../images/tall-ships.jpg)
 
+![Britain's ten](../images/britain-ships.jpg)
+
 ## Sailing them live
 
 `build_web.sh` makes a page that sails all of them on Port Phillip Bay, in K7's renderer, into `build/web`. Serve that folder and open `tall-ships.html`, `historic-ships.html` (Polly Woodside, City of Adelaide, Falie, May Queen and Solway Lass) or `britain-ships.html`: one page with all of them is too large to put online. It needs Emscripten.
