@@ -271,6 +271,14 @@ rocks, are still decided by which of the two is in front. `tests/test_shore.py` 
 - **The way down the river:** *Enterprize* and four beacons whose places along the channel were already by eye have moved up to 125 m near the entrance, since the end of the training wall lies where she used to go. Beacons with published positions have not moved.
 - **Library:** `lib/buildings/dockside.cap` has stacks of containers that draw only the faces that show, ship-to-shore cranes, storage tanks and rows of new vehicles, jetties, pipelines, loading gear and works; `lib/ships/berthed.cap` a car carrier, a bulk carrier, a container ship, a barge and a harbour tug. The renderer in Capstan alone leaves the cargo berths and jetties out.
 
+## Road vehicles
+
+The places of the voyage only note where a vehicle stands, which way it points, what kind it is and its colour (`lib/land/vehicles.cap`). One pack, `street`, then draws them all: each kind is made once and set down wherever a note asks for it.
+
+- **By itself this folder** draws a plain car, van, lorry and bus (`lib/land/plain_vehicles.cap`).
+- **With `research/keel-twin`** (#1344) in the tree, `tools/driven.sh` builds `street` again from that library's own code (`capstan/twin_vehicles.cap`): sixteen of its eighteen kinds can be asked for, and those used are hatches, sedans, SUVs, utes, people movers, vans, light trucks, tippers and semi-trailers, about as many of each car as are registered. It is written for a camera a few steps away, at up to 325,000 triangles, so the tool copies its files with coarser nets, shuts the doors and leaves out the cabin. Four levels: about 12,000 triangles round the circle at Gem Pier, 2,800 in Syme Street, 1,000 in the other streets, fewer along the river and on Bolte Bridge.
+- **Not in it:** the rows of new cars at Webb Dock and the traffic on the West Gate Bridge, which are still plain blocks. Nothing on the roads moves.
+
 ## Spirit of Tasmania I
 
 `capstan/spirit.cap` draws the ferry laid up at Nelson Pier, Williamstown, where she went in October 2026 (Daily Cargo News, 23 October 2026) and was still reported on 19 December, heading 039 degrees. This is a demonstration of Capstan, not affiliated with her owners.
