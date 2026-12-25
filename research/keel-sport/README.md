@@ -10,11 +10,11 @@ Grounds, grandstands, balls and players for field sports, beginning with Austral
 
 ![Thirteen Australian grounds from the air, and two from the main camera](images/venues.png)
 
-![A goal: the crowd up, and Capstan's and Keel's marks on the boards and the screen](images/goal.png)
+![Two seconds after a goal, from the post: its supporters are up](images/goal.jpg)
 
 ![Dusk and night under floodlights](images/night.png)
 
-![Eighteen of the audience, close to](images/audience.png)
+![Eighteen of the audience, close to](images/audience.jpg)
 
 | Library | What it does |
 |---|---|
