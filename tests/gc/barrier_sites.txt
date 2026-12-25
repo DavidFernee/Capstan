@@ -263,12 +263,10 @@ cap_dir_sub | h->size | scalar | - | a host record's non-reference field (descri
 cap_dir_sub | h->live | scalar | - | a host record's non-reference field (descriptor, status, sizes, socket address bytes)
 cap_dir_sub | h->auth | fresh | cap_host_new( | the authority of a host record allocated just before
 cap_dir_sub | d->live | scalar | - | a host record's non-reference field (descriptor, status, sizes, socket address bytes)
-cap_dir_read | d->live | scalar | - | a host record's non-reference field (descriptor, status, sizes, socket address bytes)
 cap_dir_write | d->live | scalar | - | a host record's non-reference field (descriptor, status, sizes, socket address bytes)
 cap_dir_create | d->live | scalar | - | a host record's non-reference field (descriptor, status, sizes, socket address bytes)
 cap_dir_make | d->live | scalar | - | a host record's non-reference field (descriptor, status, sizes, socket address bytes)
 cap_dir_remove | d->live | scalar | - | a host record's non-reference field (descriptor, status, sizes, socket address bytes)
-cap_dir_list | d->live | scalar | - | a host record's non-reference field (descriptor, status, sizes, socket address bytes)
 cap_net_parse_ipv6 | g[] | stack | - | a local buffer or out-parameter
 cap_net_parse_ipv6 | full[] | stack | - | a local buffer or out-parameter
 cap_net_parse_ipv6 | full[] | stack | - | a local buffer or out-parameter
@@ -569,19 +567,68 @@ cap_start_timer | memcpy:nt | nonheap | - | the table of timers: calloc storage
 cap_start_read_line | l->max | nonheap | - | a request for a line: calloc storage
 cap_start_read_line | l->to | nonheap | - | a request for a line: calloc storage
 cap_start_read_line | cap_line_last->next | nonheap | - | a request for a line: calloc storage
+cap_answer_add | b->base | nonheap | - | the message's parcel, in the mailbox: not the collected heap
+cap_answer_add | b->size | nonheap | - | the message's parcel, in the mailbox: not the collected heap
+cap_answer_add | b->alloc_size | nonheap | - | the message's parcel, in the mailbox: not the collected heap
+cap_answer_add | b->atomic | nonheap | - | the message's parcel, in the mailbox: not the collected heap
+cap_answer_add | p->blocks | nonheap | - | the message's parcel, in the mailbox: not the collected heap
+cap_answer_add | p->bytes | nonheap | - | the message's parcel, in the mailbox: not the collected heap
+cap_answer_add | memcpy:blocks | nonheap | - | the message's parcel, in the mailbox: not the collected heap
 cap_answer_text | s->len | nonheap | - | a message block: in no heap until cap_parcel_take
 cap_answer_text | memcpy:s->data | nonheap | - | a message block: in no heap until cap_parcel_take
-cap_answer_text | blocks[] | nonheap | - | the message's parcel, in the mailbox: not the collected heap
-cap_answer_text | blocks[].base | nonheap | - | the message's parcel, in the mailbox: not the collected heap
-cap_answer_text | blocks[].size | nonheap | - | the message's parcel, in the mailbox: not the collected heap
-cap_answer_text | blocks[].alloc_size | nonheap | - | the message's parcel, in the mailbox: not the collected heap
-cap_answer_text | blocks[].atomic | nonheap | - | the message's parcel, in the mailbox: not the collected heap
-cap_answer_text | p->blocks | nonheap | - | the message's parcel, in the mailbox: not the collected heap
-cap_answer_text | p->nblocks | nonheap | - | the message's parcel, in the mailbox: not the collected heap
-cap_answer_text | p->bytes | nonheap | - | the message's parcel, in the mailbox: not the collected heap
 cap_line_take | memcpy:nl | nonheap | - | the line that is arriving: calloc storage
 cap_line_take | memcpy:cap_line+cap_line_len | nonheap | - | the line that is arriving: calloc storage
 cap_lines_cancel | *at | nonheap | - | a request for a line: calloc storage
+cap_file_text | copy->len | nonheap | - | a copy for a file operation: calloc storage
+cap_file_text | memcpy:copy->data | nonheap | - | a copy for a file operation: calloc storage
+cap_file_grow | f->got | nonheap | - | a file operation and its buffers: calloc or malloc storage, never a heap
+cap_file_grow | f->cap | nonheap | - | a file operation and its buffers: calloc or malloc storage, never a heap
+cap_file_pour | f->len | nonheap | - | a file operation and its buffers: calloc or malloc storage, never a heap
+cap_file_pour | f->len | nonheap | - | a file operation and its buffers: calloc or malloc storage, never a heap
+cap_file_pour | memcpy:f->got+f->len | nonheap | - | a file operation and its buffers: calloc or malloc storage, never a heap
+cap_file_name | f->names | nonheap | - | a file operation and its buffers: calloc or malloc storage, never a heap
+cap_file_name | f->names_cap | nonheap | - | a file operation and its buffers: calloc or malloc storage, never a heap
+cap_file_name | s->len | nonheap | - | a file operation and its buffers: calloc or malloc storage, never a heap
+cap_file_name | f->names[] | nonheap | - | a file operation and its buffers: calloc or malloc storage, never a heap
+cap_file_name | f->len | nonheap | - | a file operation and its buffers: calloc or malloc storage, never a heap
+cap_file_name | memset:s | nonheap | - | a file operation and its buffers: calloc or malloc storage, never a heap
+cap_file_name | memcpy:s->data | nonheap | - | a file operation and its buffers: calloc or malloc storage, never a heap
+cap_file_do | f->result | nonheap | - | a file operation and its buffers: calloc or malloc storage, never a heap
+cap_file_do | f->result | nonheap | - | a file operation and its buffers: calloc or malloc storage, never a heap
+cap_file_do | f->result | nonheap | - | a file operation and its buffers: calloc or malloc storage, never a heap
+cap_file_do | f->result | nonheap | - | a file operation and its buffers: calloc or malloc storage, never a heap
+cap_file_do | f->dir.fd | nonheap | - | a file operation and its buffers: calloc or malloc storage, never a heap
+cap_files_next | before->next | nonheap | - | a file operation and its buffers: calloc or malloc storage, never a heap
+cap_files_next | f->next | nonheap | - | a file operation and its buffers: calloc or malloc storage, never a heap
+cap_files_next | *out | stack | - | a local buffer or out-parameter
+cap_file_done | cap_filework.done_last->next | nonheap | - | the threads for files: static storage, and operations in calloc storage
+cap_file_thread | *busy | nonheap | - | the threads for files: static storage, and operations in calloc storage
+cap_file_thread | *busy | nonheap | - | the threads for files: static storage, and operations in calloc storage
+cap_files_pipe | cap_filework.wake[] | nonheap | - | the threads for files: static storage, and operations in calloc storage
+cap_files_pipe | cap_filework.wake[] | nonheap | - | the threads for files: static storage, and operations in calloc storage
+cap_file_queue | f->after | nonheap | - | a file operation and its buffers: calloc or malloc storage, never a heap
+cap_file_queue | f->after->before | nonheap | - | a file operation and its buffers: calloc or malloc storage, never a heap
+cap_file_queue | cap_filework.last->next | nonheap | - | the threads for files: static storage, and operations in calloc storage
+cap_file_start | *f | nonheap | - | a file operation and its buffers: calloc or malloc storage, never a heap
+cap_file_start | f->to | nonheap | - | a file operation and its buffers: calloc or malloc storage, never a heap
+cap_file_start | f->room | nonheap | - | a file operation and its buffers: calloc or malloc storage, never a heap
+cap_file_start | f->who | nonheap | - | a file operation and its buffers: calloc or malloc storage, never a heap
+cap_file_start | f->most | nonheap | - | a file operation and its buffers: calloc or malloc storage, never a heap
+cap_file_start | f->path | nonheap | - | a file operation and its buffers: calloc or malloc storage, never a heap
+cap_file_start | f->data | nonheap | - | a file operation and its buffers: calloc or malloc storage, never a heap
+cap_file_start | f->dir | nonheap | - | a file operation and its buffers: calloc or malloc storage, never a heap
+cap_file_start | f->dir.auth | nonheap | - | a file operation and its buffers: calloc or malloc storage, never a heap
+cap_file_start | f->dir.fd | nonheap | - | a file operation and its buffers: calloc or malloc storage, never a heap
+cap_file_answer | l->len | nonheap | - | a message block: in no heap until cap_parcel_take
+cap_file_answer | l->cap | nonheap | - | a message block: in no heap until cap_parcel_take
+cap_file_answer | l->items | nonheap | - | a message block: in no heap until cap_parcel_take
+cap_file_answer | l->items[] | nonheap | - | a message block: in no heap until cap_parcel_take
+cap_file_answer | f->got | nonheap | - | a file operation and its buffers: calloc or malloc storage, never a heap
+cap_file_answer | memset:got+f->len | nonheap | - | a message block: in no heap until cap_parcel_take
+cap_file_finish | f->before->after | nonheap | - | a file operation and its buffers: calloc or malloc storage, never a heap
+cap_file_finish | f->after->before | nonheap | - | a file operation and its buffers: calloc or malloc storage, never a heap
+cap_files_cancel | f->room | nonheap | - | a file operation and its buffers: calloc or malloc storage, never a heap
+cap_files_cancel | f->to | nonheap | - | a file operation and its buffers: calloc or malloc storage, never a heap
 cap_each_move | held[].p | nonheap | - | the walk's own list: calloc storage
 cap_each_move | held[].shape | nonheap | - | the walk's own list: calloc storage
 cap_each_move | held[].p | nonheap | - | the walk's own list: calloc storage

@@ -867,8 +867,8 @@ actor struct Main {
 - **`set_exit_status(int)`** sets the status, 0 to 255, that the program ends with (CWE-681). Only actor
   Main's code may call it.
 - **Asking the outside.** An actor may not wait, so it asks and gets the answer in a behaviour of its
-  own. Both calls return a `StartOutcome` that may not be ignored (CWE-252): `Started`, or why nothing
-  was started, `NoReplySlot`, `NoIoSlot`, `OutOfRange` or `ClockFailed`. What is in progress uses one of
+  own. Every call returns a `StartOutcome` that may not be ignored (CWE-252): `Started`, or why nothing
+  was started, `NoReplySlot`, `NoIoSlot`, `OutOfRange`, `ClockFailed` or `NoRoom`. What is in progress uses one of
   the actor's reply slots and one of its I/O slots (CWE-770). It keeps the actor from being
   unreachable, and its answer never comes once the actor has stopped. This wording is provisional.
   - `start_timer(clock, ms, reply_to(b))`: about `ms` milliseconds later, and never sooner, `b(Answer<int>)`
@@ -879,6 +879,16 @@ actor struct Main {
     nobody asked for before, without its newline, or `none` at the end of input. As with
     `read_line(max)`, `max` is at most 1 MiB and a longer line stops the program (CWE-789). A line that
     the actor's heap has no room for is lost, and the answer is `Refused(ReceiverHeapFull)`.
+  - Files: `start_` before `dir_read`, `dir_list`, `dir_create`, `dir_make`, `dir_remove`, `dir_remove_dir`,
+    `dir_write` or a typed `dir_write_...`, with the arguments that one takes and then `reply_to(b)`. The
+    arguments are checked as that one's are (CWE-20, CWE-22, CWE-434). For a read, `b(Answer<FileRead>)`
+    gets `Value(Text(t))` or `Value(Failed(error))`; for a list, `b(Answer<FileNames>)` gets
+    `Value(Names(l))` or `Value(Failed(error))`; for the others, `b(Answer<int>)` gets `Value` of what
+    the call would return. A limit out of the call's range is `OutOfRange` instead of a stop. One actor's
+    file operations are done one at a time, in the order it started them (CWE-362); those of different
+    actors in any order. What is written is copied first, in room taken from the actor's heap: `NoRoom` if it
+    has none. A file larger than the actor's heap is not read: `Refused(ReceiverHeapFull)`. What an actor
+    started is still done if it stops, and before the program ends.
 - **Running.** Handlers run one at a time, each to its end. The program ends when no message is left and nothing asked of the outside is in
   progress. A trap
   in any actor stops all of them. So does a handler that runs for more steps than its actor's `steps`

@@ -39,3 +39,8 @@
   waiting. Timers go on while a line is awaited.
 - Concurrency P6, first part: the C runtime's heaps can be used by several threads at once, each heap by one
   of them. ThreadSanitizer checks it. Programs still run on one thread.
+- Concurrency P5, third part: files. `start_dir_read`, `start_dir_write_log` and the like take what the call
+  without `start_` takes, checked in the same way, and `reply_to(b)`. Up to four threads do the work. One
+  actor's file operations are done in the order it started them, also if it stops.
+- An `Answer` of an unknown or refused type is reported where it is written. The compiler stopped with an
+  internal error.

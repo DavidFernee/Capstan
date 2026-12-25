@@ -1618,46 +1618,6 @@ static bool cap_workspace_components_ok(CapStr *path, bool absolute) {
 #define CAP_ST_CTIM st_ctim
 #endif
 
-/* The bytes of the open descriptor fd, which is closed on every path: none unless
-   it is a regular file with one link and at most max bytes, and the inode it pins
-   did not change while it was read. */
-static CapStr *cap_read_pinned_fd(int fd, int64_t max) {
-    struct stat before;
-    if (fstat(fd, &before) != 0 || !S_ISREG(before.st_mode) ||
-        before.st_nlink != 1 || before.st_size < 0 || before.st_size > max) {
-        close(fd);
-        return NULL;
-    }
-    int64_t hint = before.st_size > 0 ? (int64_t)before.st_size + 1 : 4096;
-    CapBuf b = cap_buf_new(hint);
-    char chunk[65536];
-    int64_t total = 0;
-    bool failed = false;
-    bool too_long = false;
-    for (;;) {
-        ssize_t got = read(fd, chunk, sizeof chunk);
-        if (got < 0 && errno == EINTR) continue;
-        if (got < 0) { failed = true; break; }
-        if (got == 0) break;
-        if ((int64_t)got > max - total) { too_long = true; break; }
-        cap_buf_put(&b, chunk, (int64_t)got);
-        total += (int64_t)got;
-    }
-    struct stat after;
-    if (fstat(fd, &after) != 0) {
-        failed = true;
-    } else if (before.st_dev != after.st_dev || before.st_ino != after.st_ino ||
-        before.st_nlink != after.st_nlink || before.st_size != after.st_size ||
-        before.CAP_ST_MTIM.tv_sec != after.CAP_ST_MTIM.tv_sec ||
-        before.CAP_ST_MTIM.tv_nsec != after.CAP_ST_MTIM.tv_nsec ||
-        before.CAP_ST_CTIM.tv_sec != after.CAP_ST_CTIM.tv_sec ||
-        before.CAP_ST_CTIM.tv_nsec != after.CAP_ST_CTIM.tv_nsec) {
-        failed = true;
-    }
-    close(fd);
-    return failed || too_long ? NULL : b.s;
-}
-
 /* Standard input of a program with actors. An actor may not wait for it, and stdio cannot say what
    it holds already, so these programs read it here instead (cap_in.direct). */
 static struct { int direct, ended; size_t at, len; char data[65536]; } cap_in;
@@ -3312,7 +3272,7 @@ static bool cap_fs_test_same(const char *a, const char *b) {
 #if CAP_FS_TEST_FOLD == 3
     return strcasecmp(a, b) == 0;
 #else
-    static int64_t ka[255 * 18], kb[255 * 18];
+    int64_t ka[255 * 18], kb[255 * 18];
     bool strip = CAP_FS_TEST_FOLD != 4;
     int64_t na = cap_fs_fold_key(a, (int64_t)strlen(a), strip, ka, 255 * 18);
     int64_t nb = cap_fs_fold_key(b, (int64_t)strlen(b), strip, kb, 255 * 18);
@@ -3578,8 +3538,13 @@ static int cap_dir_open_parent(CapHost *d, CapStr *rel, const char **name) {
     for (int64_t i = 0; i < rel->len; i++) if (rel->data[i] == '/') cut = i;
     *name = rel->data + cut + 1;
     if (cut < 0) return openat(d->fd, ".", O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
-    CapStr *dir = cap_str_new(rel->data, cut);
-    return cap_fs_walk(d->fd, dir->data, O_RDONLY | O_DIRECTORY, true);
+    char *dir = strndup(rel->data, (size_t)cut);     /* in no heap: a thread for files has none */
+    if (!dir) return -1;
+    int fd = cap_fs_walk(d->fd, dir, O_RDONLY | O_DIRECTORY, true);
+    int e = errno;
+    free(dir);
+    errno = e;
+    return fd;
 }
 
 /* The descriptor of the absolute directory root, which must hold no symlink,
@@ -3916,33 +3881,84 @@ static CapHost *cap_dir_sub(CapHost *d, CapStr *rel, CapStr *rights) {
 #endif
 }
 
+/* Who takes the bytes of a file. The first call has n == 0 and in `expected` the size the file seems to
+   have. 0, or an error, which ends the reading. */
+typedef int64_t (*CapPour)(void *to, const char *bytes, int64_t n, int64_t expected);
+
+/* Pours the bytes of the open descriptor fd, which is closed on every path. An error, which makes what
+   was poured worthless, unless it is a regular file with one link and at most max bytes, and the inode
+   it pins did not change while it was read. */
+static int64_t cap_pour_pinned_fd(int fd, int64_t max, CapPour pour, void *to) {
+    struct stat before;
+    if (fstat(fd, &before) != 0 || !S_ISREG(before.st_mode) ||
+        before.st_nlink != 1 || before.st_size < 0 || before.st_size > max) {
+        close(fd);
+        return CAP_HE_PLATFORM_FAILURE;
+    }
+    int64_t err = pour(to, NULL, 0, (int64_t)before.st_size);
+    if (err) { close(fd); return err; }
+    char chunk[65536];
+    int64_t total = 0;
+    bool failed = false;
+    bool too_long = false;
+    for (;;) {
+        ssize_t got = read(fd, chunk, sizeof chunk);
+        if (got < 0 && errno == EINTR) continue;
+        if (got < 0) { failed = true; break; }
+        if (got == 0) break;
+        if ((int64_t)got > max - total) { too_long = true; break; }
+        err = pour(to, chunk, (int64_t)got, 0);
+        if (err) { close(fd); return err; }
+        total += (int64_t)got;
+    }
+    struct stat after;
+    if (fstat(fd, &after) != 0) {
+        failed = true;
+    } else if (before.st_dev != after.st_dev || before.st_ino != after.st_ino ||
+        before.st_nlink != after.st_nlink || before.st_size != after.st_size ||
+        before.CAP_ST_MTIM.tv_sec != after.CAP_ST_MTIM.tv_sec ||
+        before.CAP_ST_MTIM.tv_nsec != after.CAP_ST_MTIM.tv_nsec ||
+        before.CAP_ST_CTIM.tv_sec != after.CAP_ST_CTIM.tv_sec ||
+        before.CAP_ST_CTIM.tv_nsec != after.CAP_ST_CTIM.tv_nsec) {
+        failed = true;
+    }
+    close(fd);
+    return failed || too_long ? CAP_HE_PLATFORM_FAILURE : 0;
+}
+static int64_t cap_buf_pour(void *to, const char *bytes, int64_t n, int64_t expected) {
+    CapBuf *b = (CapBuf *)to;
+    if (n) cap_buf_put(b, bytes, n); else *b = cap_buf_new(expected > 0 ? expected + 1 : 4096);
+    return 0;
+}
+
 /* The bytes of the regular file rel beneath d, at most max of them, or none
    (dir_error says why). FIFOs, devices, sockets, directories, symlinks and
    files with more than one link are refused, never read, so a read cannot
    block on a writer (STDLIB-V06 finding 11). */
+static int64_t cap_dir_pour(CapHost *d, CapStr *rel, int64_t max, CapPour pour, void *to) {
+    if (cap_dir_live(d)) return cap_dir_fail(d, CAP_HE_INVALID_CAPABILITY);
+    if (!(d->size & CAP_FS_READ)) return cap_dir_fail(d, CAP_HE_FS_DENIED);
+    if (!cap_workspace_components_ok(rel, false)) return cap_dir_fail(d, CAP_HE_INVALID_ARGUMENT);
+#if defined(CAP_FS_SUPPORTED)
+    int fd = cap_dir_open_beneath(d, rel, O_RDONLY | O_NONBLOCK | O_NOCTTY | O_CLOEXEC | O_NOFOLLOW);
+    if (fd < 0) return cap_dir_fail(d, cap_dir_errno(errno));
+    struct stat st;
+    if (fstat(fd, &st) != 0) { close(fd); return cap_dir_fail(d, CAP_HE_PLATFORM_FAILURE); }
+    /* The descriptor the walk opened is the one that is read: nothing is
+       resolved a second time. */
+    if (!S_ISREG(st.st_mode) || st.st_nlink != 1) { close(fd); return cap_dir_fail(d, CAP_HE_FS_NOT_REGULAR); }
+    if (st.st_size > max) { close(fd); return cap_dir_fail(d, CAP_HE_LIMIT_EXCEEDED); }
+    return cap_dir_fail(d, cap_pour_pinned_fd(fd, max, pour, to));    /* 0: it is read */
+#else
+    (void)max; (void)pour; (void)to;
+    return cap_dir_fail(d, CAP_HE_UNSUPPORTED);
+#endif
+}
 static CapStr *cap_dir_read(CapHost *d, CapStr *rel, int64_t max, int64_t loc) {
     if (CAP_UNLIKELY(max < 0 || max > CAP_READ_FILE_MAX_BYTES))
         cap_panic("dir_read() limit outside 0..2^30", "CWE-789", loc);
-    if (cap_dir_live(d)) { cap_dir_fail(d, CAP_HE_INVALID_CAPABILITY); return NULL; }
-    if (!(d->size & CAP_FS_READ)) { cap_dir_fail(d, CAP_HE_FS_DENIED); return NULL; }
-    if (!cap_workspace_components_ok(rel, false)) { cap_dir_fail(d, CAP_HE_INVALID_ARGUMENT); return NULL; }
-#if defined(CAP_FS_SUPPORTED)
-    int fd = cap_dir_open_beneath(d, rel, O_RDONLY | O_NONBLOCK | O_NOCTTY | O_CLOEXEC | O_NOFOLLOW);
-    if (fd < 0) { cap_dir_fail(d, cap_dir_errno(errno)); return NULL; }
-    struct stat st;
-    if (fstat(fd, &st) != 0) { close(fd); cap_dir_fail(d, CAP_HE_PLATFORM_FAILURE); return NULL; }
-    /* The descriptor the walk opened is the one that is read: nothing is
-       resolved a second time. */
-    if (!S_ISREG(st.st_mode) || st.st_nlink != 1) { close(fd); cap_dir_fail(d, CAP_HE_FS_NOT_REGULAR); return NULL; }
-    if (st.st_size > max) { close(fd); cap_dir_fail(d, CAP_HE_LIMIT_EXCEEDED); return NULL; }
-    CapStr *got = cap_read_pinned_fd(fd, max);
-    if (!got) { cap_dir_fail(d, CAP_HE_PLATFORM_FAILURE); return NULL; }
-    d->live = 0;
-    return got;
-#else
-    cap_dir_fail(d, CAP_HE_UNSUPPORTED);
-    return NULL;
-#endif
+    CapBuf b = {NULL, 0};
+    return cap_dir_pour(d, rel, max, cap_buf_pour, &b) ? NULL : b.s;
 }
 
 #if defined(CAP_FS_SUPPORTED)
@@ -4309,38 +4325,46 @@ static int cap_dir_name_cmp(const void *a, const void *b) {
 /* The names in the directory rel beneath d ("" for d itself), sorted by bytes,
    without "." and "..", as untrusted text; none if there are more than max
    (1..2^20) or the listing fails (dir_error says why). */
-static CapList *cap_dir_list(CapHost *d, CapStr *rel, int64_t max, int64_t loc) {
-    if (CAP_UNLIKELY(max < 1 || max > CAP_FS_MAX_LIST))
-        cap_panic("dir_list() limit outside 1..2^20", "CWE-789", loc);
-    if (cap_dir_live(d)) { cap_dir_fail(d, CAP_HE_INVALID_CAPABILITY); return NULL; }
-    if (!(d->size & CAP_FS_LIST)) { cap_dir_fail(d, CAP_HE_FS_DENIED); return NULL; }
-    if (rel->len > 0 && !cap_workspace_components_ok(rel, false)) { cap_dir_fail(d, CAP_HE_INVALID_ARGUMENT); return NULL; }
+typedef int64_t (*CapEachName)(void *to, const char *name, size_t n);
+static int64_t cap_dir_each(CapHost *d, CapStr *rel, int64_t max, CapEachName each, void *to) {
+    if (cap_dir_live(d)) return cap_dir_fail(d, CAP_HE_INVALID_CAPABILITY);
+    if (!(d->size & CAP_FS_LIST)) return cap_dir_fail(d, CAP_HE_FS_DENIED);
+    if (rel->len > 0 && !cap_workspace_components_ok(rel, false)) return cap_dir_fail(d, CAP_HE_INVALID_ARGUMENT);
 #if defined(CAP_FS_SUPPORTED)
     int fd = cap_dir_open_beneath(d, rel, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
-    if (fd < 0) { cap_dir_fail(d, cap_dir_errno(errno)); return NULL; }
+    if (fd < 0) return cap_dir_fail(d, cap_dir_errno(errno));
     DIR *dir = fdopendir(fd);
-    if (!dir) { int e = errno; close(fd); cap_dir_fail(d, cap_dir_errno(e)); return NULL; }
-    /* Names go straight into the managed list, which the collector sees (a
-       malloc'd array of managed strings would not keep them alive). */
-    CapList *l = cap_list_new();
+    if (!dir) { int e = errno; close(fd); return cap_dir_fail(d, cap_dir_errno(e)); }
     struct dirent *ent;
+    int64_t n = 0;
     errno = 0;
     while ((ent = readdir(dir)) != NULL) {
         if (strcmp(ent->d_name, ".") == 0 || strcmp(ent->d_name, "..") == 0) { errno = 0; continue; }
-        if (l->len == max) { closedir(dir); cap_dir_fail(d, CAP_HE_LIMIT_EXCEEDED); return NULL; }
-        cap_list_push(l, cap_vp(cap_str_new(ent->d_name, (int64_t)strlen(ent->d_name))));
+        int64_t err = n++ == max ? CAP_HE_LIMIT_EXCEEDED : each(to, ent->d_name, strlen(ent->d_name));
+        if (err) { closedir(dir); return cap_dir_fail(d, err); }
         errno = 0;
     }
     int e = errno;
     closedir(dir);
-    if (e) { cap_dir_fail(d, cap_dir_errno(e)); return NULL; }
-    if (l->len > 1) qsort(l->items, (size_t)l->len, sizeof *l->items, cap_dir_name_cmp);
-    d->live = 0;
-    return l;
+    return cap_dir_fail(d, e ? cap_dir_errno(e) : 0);
 #else
-    cap_dir_fail(d, CAP_HE_UNSUPPORTED);
-    return NULL;
+    (void)max; (void)each; (void)to;
+    return cap_dir_fail(d, CAP_HE_UNSUPPORTED);
 #endif
+}
+/* Names go straight into the managed list, which the collector sees (a
+   malloc'd array of managed strings would not keep them alive). */
+static int64_t cap_list_name(void *to, const char *name, size_t n) {
+    cap_list_push((CapList *)to, cap_vp(cap_str_new(name, (int64_t)n)));
+    return 0;
+}
+static CapList *cap_dir_list(CapHost *d, CapStr *rel, int64_t max, int64_t loc) {
+    if (CAP_UNLIKELY(max < 1 || max > CAP_FS_MAX_LIST))
+        cap_panic("dir_list() limit outside 1..2^20", "CWE-789", loc);
+    CapList *l = cap_list_new();
+    if (cap_dir_each(d, rel, max, cap_list_name, l)) return NULL;
+    if (l->len > 1) qsort(l->items, (size_t)l->len, sizeof *l->items, cap_dir_name_cmp);
+    return l;
 }
 
 /* ------------------------------------------------------------------ */

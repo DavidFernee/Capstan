@@ -392,6 +392,15 @@ export List<string> type_names(Checker c) {
     return out;
 }
 
+// Where to report what is wrong with `part` of declaration d: there, or, when d is an instance of a type or
+// function of the actor runtime, which no file holds, at the program text that first made it.
+Node written_at(Checker c, Node d, Node part) {
+    if (part.file < 0) {
+        if (let site = c.inst_site.get(d.s)) { return site; }
+    }
+    return part;
+}
+
 void check_type(Checker c, Node at, Type t, bool allow_void) {
     normalise(c, t);
     csource_privilege(c, at, t);
@@ -1089,6 +1098,24 @@ List<string> c_vocab_rows() {
     v.push("cap_reply_to");                  // runtime function (capstan_actors.h): takes a reply slot
     v.push("cap_start_timer");               // runtime function (capstan_actors.h): starts a timer, or says why not
     v.push("cap_start_read_line");           // runtime function (capstan_actors.h): asks for a line of standard input, or says why not
+    v.push("CapFileAnswer");                 // runtime type (capstan_actors.h): how FileRead or FileNames is laid out
+    v.push("cap_start_dir_read");            // runtime function (capstan_actors.h): starts dir_read() on a thread for files, or says why not
+    v.push("cap_start_dir_list");            // runtime function (capstan_actors.h): starts dir_list() on a thread for files, or says why not
+    v.push("cap_start_dir_make");            // runtime function (capstan_actors.h): starts dir_make() on a thread for files, or says why not
+    v.push("cap_start_dir_remove");          // runtime function (capstan_actors.h): starts dir_remove() on a thread for files, or says why not
+    v.push("cap_start_dir_remove_dir");      // runtime function (capstan_actors.h): starts dir_remove_dir() on a thread for files, or says why not
+    v.push("cap_start_dir_write");           // runtime function (capstan_actors.h): starts dir_write() on a thread for files, or says why not
+    v.push("cap_start_dir_create");          // runtime function (capstan_actors.h): starts dir_create() on a thread for files, or says why not
+    v.push("cap_start_dir_write_html");      // runtime function (capstan_actors.h): starts dir_write_html() on a thread for files, or says why not
+    v.push("cap_start_dir_write_csv");       // runtime function (capstan_actors.h): starts dir_write_csv() on a thread for files, or says why not
+    v.push("cap_start_dir_write_log");       // runtime function (capstan_actors.h): starts dir_write_log() on a thread for files, or says why not
+    v.push("cap_start_dir_write_json");      // runtime function (capstan_actors.h): starts dir_write_json() on a thread for files, or says why not
+    v.push("cap_start_dir_write_c");         // runtime function (capstan_actors.h): starts dir_write_c() on a thread for files, or says why not
+    v.push("cap_start_dir_write_png");       // runtime function (capstan_actors.h): starts dir_write_png() on a thread for files, or says why not
+    v.push("cap_start_dir_write_bin");       // runtime function (capstan_actors.h): starts dir_write_bin() on a thread for files, or says why not
+    v.push("cap_start_dir_write_asm");       // runtime function (capstan_actors.h): starts dir_write_asm() on a thread for files, or says why not
+    v.push("cap_start_dir_write_cap");       // runtime function (capstan_actors.h): starts dir_write_cap() on a thread for files, or says why not
+    v.push("cap_start_dir_write_exec");      // runtime function (capstan_actors.h): starts dir_write_exec() on a thread for files, or says why not
     v.push("cap_give_back");                 // runtime function (capstan_actors.h): gives a credit back
     v.push("cap_release");                   // runtime function (capstan_actors.h): releases a link
     v.push("cap_link_credit");               // runtime function (capstan_actors.h): takes a credit from a link
@@ -5145,6 +5172,121 @@ void sink_string(Checker c, Node arg, string what, bool allow_tainted) {
     if (!is_texty(t)) { expect_type(c, arg, t, mk_type(TY_STR), what); }
 }
 
+// The operations on a directory: `f` is a builtin, whose result this gives, and `shown` what the program
+// calls it, which may also be start_ and that name.
+Type? check_dir_op(Checker c, Node e, string f, string shown) {
+    int n = e.kids.len();
+    if (f == "dir_read" || f == "dir_list") {
+        // dir_list(d, max) lists d itself: the runtime's "" (SINK-TYPES-PATHS-V0.1, section 2).
+        bool self_form = n == 3 && e.kids[1].k == N_STR && e.kids[1].s3 == "$dir-self";
+        if (self_form) {
+            expect_type(c, e, ty_of(e.kids[0]), mk_named(TY_HOST, "Directory"), shown + "() directory");
+            expect_type(c, e, ty_of(e.kids[2]), mk_type(TY_INT), shown + "() limit");
+            e.kids[1].ty = rel_path_type();
+            return mk_wrap(TY_OPT, mk_wrap(TY_LIST, mk_type(TY_TAINT)));
+        }
+        if (f == "dir_list" && n == 2) {
+            expect_type(c, e, ty_of(e.kids[0]), mk_named(TY_HOST, "Directory"), shown + "() directory");
+            expect_type(c, e, ty_of(e.kids[1]), mk_type(TY_INT), shown + "() limit");
+            Node self = mk_node_s(N_STR, "", e.file, e.line);
+            self.col = e.col;
+            self.s3 = "$dir-self";
+            self.ty = rel_path_type();
+            Node lim = e.kids[1];
+            e.kids[1] = self;
+            e.kids.push(lim);
+            return mk_wrap(TY_OPT, mk_wrap(TY_LIST, mk_type(TY_TAINT)));
+        }
+        want_args(c, e, 0, 3, shown);
+        if (n == 3) {
+            expect_type(c, e, ty_of(e.kids[0]), mk_named(TY_HOST, "Directory"), shown + "() directory");
+            expect_path(c, e.kids[1], shown + "() relative path");
+            expect_type(c, e, ty_of(e.kids[2]), mk_type(TY_INT), shown + "() limit");
+        }
+        if (f == "dir_list") { return mk_wrap(TY_OPT, mk_wrap(TY_LIST, mk_type(TY_TAINT))); }
+        return mk_wrap(TY_OPT, mk_type(TY_TAINT));
+    }
+    // The file sinks (S2 of SINK-TYPES-V0.1): no format-agnostic write. dir_write and dir_create
+    // take fixed text (the program's own) or Bytes; every text format has its own sink, bound to
+    // the extensions of its format (fmt_extensions), so that whoever chooses a file's name cannot
+    // also choose what format the program's text is read as (CWE-434): dir_write_html takes Html
+    // (a typed fragment only as a whole document), dir_write_csv CsvText, dir_write_log LogText,
+    // dir_write_json JsonText and dir_write_c CSource. A name that is fixed text is checked here;
+    // a validated name is checked by the runtime (HOST_FS_FORMAT_MISMATCH, -25).
+    // Bytes (binary data) is written only by the writer of its maker's format, bound to that
+    // format's extension (an allow-list, rv27): dir_write_png (.png), dir_write_bin (.bin),
+    // dir_write_asm (.s), dir_write_cap (.cap), dir_write_exec (a name with no '.') or
+    // arg_write (the file the operator named). dir_write and dir_create of Bytes are refused.
+    if (f == "dir_write" || f == "dir_create" || f == "dir_write_html" || f == "dir_write_log" || f == "dir_write_csv"
+        || f == "dir_write_json" || f == "dir_write_c" || f == "dir_write_png" || f == "dir_write_bin" || f == "dir_write_asm"
+        || f == "dir_write_cap" || f == "dir_write_exec") {
+        if (f == "dir_write_c" && !file_privileged(c, e.file, PRIV_CSOURCE)) { refuse_unprivileged(c, e, "CWE-94", "writing C source (" + shown + "())"); }
+        want_args(c, e, 0, 3, shown);
+        if (n == 3) {
+            expect_type(c, e, ty_of(e.kids[0]), mk_named(TY_HOST, "Directory"), shown + "() directory");
+            expect_path(c, e.kids[1], shown + "() relative path");
+            Type wt = ty_of(e.kids[2]);
+            Type expected = mk_type(TY_STR);
+            if (f == "dir_write_html") {
+                expected = mk_type(TY_HTML);
+                if (wt.k == TY_HTML && wt.name != "") { expected = mk_named(TY_HTML, "Document"); }
+            }
+            if (f == "dir_write_log") { expected = mk_type(TY_LOG); }
+            if (f == "dir_write_csv") { expected = mk_type(TY_CSV); }
+            if (f == "dir_write_json") { expected = fmt_type("JsonText"); }
+            if (f == "dir_write_c") { expected = mk_type(TY_CSRC); }
+            if (f == "dir_write_png" || f == "dir_write_bin" || f == "dir_write_asm" || f == "dir_write_cap" || f == "dir_write_exec") { expected = fmt_type("FileBytes"); }
+            bool generic = f == "dir_write" || f == "dir_create";
+            if (mentions_deep(e.kids[2], 2)) {
+                error_at(c.ctx, e.kids[2], "CWE-256", "passwords must never be written out; store hash_password() of it instead");
+            } else if (generic && is_contextual_text(wt)) {
+                error_at(c.ctx, e.kids[2], "CWE-116", "context-encoded " + type_str(wt) + " cannot pass through format-agnostic " + shown + "(); use the matching typed sink (dir_write_html, dir_write_log, dir_write_csv, dir_write_json, dir_write_c)");
+            } else if (wt.k == TY_TAINT) {
+                error_at(c.ctx, e.kids[2], "CWE-20", "untrusted input written to a file unchanged; use escape_csv() with dir_write_csv(), escape_html() with dir_write_html(), or the matching context escaper");
+            } else if (wt.k == TY_SECRET) {
+                error_at(c.ctx, e.kids[2], "CWE-532", "a Secret cannot be written by " + shown + "()");
+            } else if (generic && wt.k == TY_STR && !const_text(c, e.kids[2], 0)) {
+                error_at(c.ctx, e.kids[2], "CWE-434", shown + "() writes fixed text or Bytes; text computed at run time names no format, so whoever chooses the file's name chooses how it is read (escape_c() of input, written as evil.html, is a script). Write it with the sink of its format: dir_write_html, dir_write_csv, dir_write_log, dir_write_json or dir_write_c (SINK-TYPES-V0.1, S2)");
+            } else if (generic && wt.k == TY_FMT && wt.name == "FileBytes") {
+                error_at(c.ctx, e.kids[2], "CWE-434", shown + "() does not write FileBytes: binary data is written by the writer of its format, bound to that format's extension (dir_write_png, dir_write_bin, dir_write_asm, dir_write_cap, dir_write_exec, or arg_write for the file the operator named), so no name can make a browser or an interpreter read it (SINK-TYPES-V0.1, S2)");
+            } else if (generic && !(wt.k == TY_STR || wt.k == TY_ERR)) {
+                expect_type(c, e.kids[2], wt, mk_type(TY_STR), shown + "() data");
+            } else if (!generic) {
+                expect_type(c, e.kids[2], wt, expected, shown + "() data");
+                fmt_check_literal_name(c, f, e.kids[1]);
+            }
+        }
+        return mk_type(TY_INT);
+    }
+    if (f == "dir_make" || f == "dir_remove" || f == "dir_remove_dir") {
+        want_args(c, e, 0, 2, shown);
+        if (n == 2) {
+            expect_type(c, e, ty_of(e.kids[0]), mk_named(TY_HOST, "Directory"), shown + "() directory");
+            expect_path(c, e.kids[1], shown + "() relative path");
+        }
+        return mk_type(TY_INT);
+    }
+    return none;
+}
+
+// A start_dir_ function takes what its builtin takes and is checked like it, and then reply_to(b).
+Type check_start_dir(Checker c, Node e, Node start) {
+    for (int i = 0; i < e.kids.len(); i += 1) { check_expr(c, e.kids[i]); }
+    string op = e.s.slice(START.len(), e.s.len());
+    int all = start.n;
+    bool itself = op == "dir_list" && e.kids.len() == all - 1;   // dir_list(d, max) lists d
+    if (e.kids.len() != all && !itself) {
+        error_at(c.ctx, e, "", e.s + "() expects " + int_to_str(all) + " argument(s), found " + int_to_str(e.kids.len()));
+        return ty_of(start);
+    }
+    Node to = e.kids[e.kids.len() - 1];
+    expect_type(c, to, ty_of(to), ty_of(start.kids[all - 1]), "argument " + int_to_str(e.kids.len()) + " of " + e.s + "()");
+    e.kids.pop();
+    if (let _result = check_dir_op(c, e, op, e.s)) {}
+    e.kids.push(to);
+    return ty_of(start);
+}
+
 Type check_call(Checker c, Node e) {
     string f = e.s;
     if (f == "html\"") { return check_html_literal(c, e); }
@@ -5162,6 +5304,7 @@ Type check_call(Checker c, Node e) {
                 return ty_of(fnode);
             }
         }
+        if (fnode.s3 == "runtime" && starts_with(f, "start_dir_")) { return check_start_dir(c, e, fnode); }
         check_args(c, e, fnode, 0, f + "()");
         return ty_of(fnode);
     }
@@ -5371,88 +5514,7 @@ Type check_call(Checker c, Node e) {
         }
         return mk_wrap(TY_OPT, mk_named(TY_HOST, "Directory"));
     }
-    if (f == "dir_read" || f == "dir_list") {
-        // dir_list(d, max) lists d itself: the runtime's "" (SINK-TYPES-PATHS-V0.1, section 2).
-        bool self_form = n == 3 && e.kids[1].k == N_STR && e.kids[1].s3 == "$dir-self";
-        if (self_form) {
-            expect_type(c, e, ty_of(e.kids[0]), mk_named(TY_HOST, "Directory"), f + "() directory");
-            expect_type(c, e, ty_of(e.kids[2]), mk_type(TY_INT), f + "() limit");
-            e.kids[1].ty = rel_path_type();
-            return mk_wrap(TY_OPT, mk_wrap(TY_LIST, mk_type(TY_TAINT)));
-        }
-        if (f == "dir_list" && n == 2) {
-            expect_type(c, e, ty_of(e.kids[0]), mk_named(TY_HOST, "Directory"), f + "() directory");
-            expect_type(c, e, ty_of(e.kids[1]), mk_type(TY_INT), f + "() limit");
-            Node self = mk_node_s(N_STR, "", e.file, e.line);
-            self.col = e.col;
-            self.s3 = "$dir-self";
-            self.ty = rel_path_type();
-            Node lim = e.kids[1];
-            e.kids[1] = self;
-            e.kids.push(lim);
-            return mk_wrap(TY_OPT, mk_wrap(TY_LIST, mk_type(TY_TAINT)));
-        }
-        want_args(c, e, 0, 3, f);
-        if (n == 3) {
-            expect_type(c, e, ty_of(e.kids[0]), mk_named(TY_HOST, "Directory"), f + "() directory");
-            expect_path(c, e.kids[1], f + "() relative path");
-            expect_type(c, e, ty_of(e.kids[2]), mk_type(TY_INT), f + "() limit");
-        }
-        if (f == "dir_list") { return mk_wrap(TY_OPT, mk_wrap(TY_LIST, mk_type(TY_TAINT))); }
-        return mk_wrap(TY_OPT, mk_type(TY_TAINT));
-    }
-    // The file sinks (S2 of SINK-TYPES-V0.1): no format-agnostic write. dir_write and dir_create
-    // take fixed text (the program's own) or Bytes; every text format has its own sink, bound to
-    // the extensions of its format (fmt_extensions), so that whoever chooses a file's name cannot
-    // also choose what format the program's text is read as (CWE-434): dir_write_html takes Html
-    // (a typed fragment only as a whole document), dir_write_csv CsvText, dir_write_log LogText,
-    // dir_write_json JsonText and dir_write_c CSource. A name that is fixed text is checked here;
-    // a validated name is checked by the runtime (HOST_FS_FORMAT_MISMATCH, -25).
-    // Bytes (binary data) is written only by the writer of its maker's format, bound to that
-    // format's extension (an allow-list, rv27): dir_write_png (.png), dir_write_bin (.bin),
-    // dir_write_asm (.s), dir_write_cap (.cap), dir_write_exec (a name with no '.') or
-    // arg_write (the file the operator named). dir_write and dir_create of Bytes are refused.
-    if (f == "dir_write" || f == "dir_create" || f == "dir_write_html" || f == "dir_write_log" || f == "dir_write_csv"
-        || f == "dir_write_json" || f == "dir_write_c" || f == "dir_write_png" || f == "dir_write_bin" || f == "dir_write_asm"
-        || f == "dir_write_cap" || f == "dir_write_exec") {
-        if (f == "dir_write_c" && !file_privileged(c, e.file, PRIV_CSOURCE)) { refuse_unprivileged(c, e, "CWE-94", "writing C source (dir_write_c())"); }
-        want_args(c, e, 0, 3, f);
-        if (n == 3) {
-            expect_type(c, e, ty_of(e.kids[0]), mk_named(TY_HOST, "Directory"), f + "() directory");
-            expect_path(c, e.kids[1], f + "() relative path");
-            Type wt = ty_of(e.kids[2]);
-            Type expected = mk_type(TY_STR);
-            if (f == "dir_write_html") {
-                expected = mk_type(TY_HTML);
-                if (wt.k == TY_HTML && wt.name != "") { expected = mk_named(TY_HTML, "Document"); }
-            }
-            if (f == "dir_write_log") { expected = mk_type(TY_LOG); }
-            if (f == "dir_write_csv") { expected = mk_type(TY_CSV); }
-            if (f == "dir_write_json") { expected = fmt_type("JsonText"); }
-            if (f == "dir_write_c") { expected = mk_type(TY_CSRC); }
-            if (f == "dir_write_png" || f == "dir_write_bin" || f == "dir_write_asm" || f == "dir_write_cap" || f == "dir_write_exec") { expected = fmt_type("FileBytes"); }
-            bool generic = f == "dir_write" || f == "dir_create";
-            if (mentions_deep(e.kids[2], 2)) {
-                error_at(c.ctx, e.kids[2], "CWE-256", "passwords must never be written out; store hash_password() of it instead");
-            } else if (generic && is_contextual_text(wt)) {
-                error_at(c.ctx, e.kids[2], "CWE-116", "context-encoded " + type_str(wt) + " cannot pass through format-agnostic " + f + "(); use the matching typed sink (dir_write_html, dir_write_log, dir_write_csv, dir_write_json, dir_write_c)");
-            } else if (wt.k == TY_TAINT) {
-                error_at(c.ctx, e.kids[2], "CWE-20", "untrusted input written to a file unchanged; use escape_csv() with dir_write_csv(), escape_html() with dir_write_html(), or the matching context escaper");
-            } else if (wt.k == TY_SECRET) {
-                error_at(c.ctx, e.kids[2], "CWE-532", "a Secret cannot be written by " + f + "()");
-            } else if (generic && wt.k == TY_STR && !const_text(c, e.kids[2], 0)) {
-                error_at(c.ctx, e.kids[2], "CWE-434", f + "() writes fixed text or Bytes; text computed at run time names no format, so whoever chooses the file's name chooses how it is read (escape_c() of input, written as evil.html, is a script). Write it with the sink of its format: dir_write_html, dir_write_csv, dir_write_log, dir_write_json or dir_write_c (SINK-TYPES-V0.1, S2)");
-            } else if (generic && wt.k == TY_FMT && wt.name == "FileBytes") {
-                error_at(c.ctx, e.kids[2], "CWE-434", f + "() does not write FileBytes: binary data is written by the writer of its format, bound to that format's extension (dir_write_png, dir_write_bin, dir_write_asm, dir_write_cap, dir_write_exec, or arg_write for the file the operator named), so no name can make a browser or an interpreter read it (SINK-TYPES-V0.1, S2)");
-            } else if (generic && !(wt.k == TY_STR || wt.k == TY_ERR)) {
-                expect_type(c, e.kids[2], wt, mk_type(TY_STR), f + "() data");
-            } else if (!generic) {
-                expect_type(c, e.kids[2], wt, expected, f + "() data");
-                fmt_check_literal_name(c, f, e.kids[1]);
-            }
-        }
-        return mk_type(TY_INT);
-    }
+    if (let done = check_dir_op(c, e, f, f)) { return done; }
     // The constructors of the file formats S2 adds (SINK-TYPES-V0.1 section 5: a value reaching a
     // sink was made by a literal or by the module that defines its type). Each is an encoder, a
     // privilege of the modules the compiler's build pins by content (option A; PRIV_FILE_BYTES,
@@ -5477,14 +5539,6 @@ Type check_call(Checker c, Node e) {
         }
         if (f == "json_text") { return fmt_type("JsonText"); }
         return fmt_type("FileBytes");
-    }
-    if (f == "dir_make" || f == "dir_remove" || f == "dir_remove_dir") {
-        want_args(c, e, 0, 2, f);
-        if (n == 2) {
-            expect_type(c, e, ty_of(e.kids[0]), mk_named(TY_HOST, "Directory"), f + "() directory");
-            expect_path(c, e.kids[1], f + "() relative path");
-        }
-        return mk_type(TY_INT);
     }
     // Paths (SINK-TYPES-PATHS-V0.1): a RelPath is made by a validator, by fixed text the compiler
     // has validated, or by path_join() of RelPaths; nothing else has the type.
@@ -7851,7 +7905,7 @@ void check_params(Checker c, Node f) {
     Map<int> seen = new Map<int>();
     for (int i = 0; i < f.n; i += 1) {
         Node prm = f.kids[i];
-        check_type(c, prm, ty_of(prm), false);
+        check_type(c, written_at(c, f, prm), ty_of(prm), false);
         if (prm.s3 == "const") {
             if (f.k != N_FN) {
                 error_at(c.ctx, prm, "CAP-CONST", "only a function or a method can have a constant parameter");
@@ -10298,7 +10352,7 @@ export struct Mono {
     Map<string> inst_generic;    // instance name -> its generic declaration's name
     Map<List<Type>> inst_args;   // instance name -> its type arguments
     Map<string> display;         // instance name -> how diagnostics write it (`Box<int>`, `Box<int>.get`)
-    Map<Node> sites;             // function instance -> the call or type that first made it
+    Map<Node> sites;             // function instance, or instance of a runtime type -> the call or type that first made it
     Map<int> temp;               // placeholder types and instances made from them: checked, then dropped
     Map<Node> ifaces;            // interface name -> declaration
     Map<int> impls;              // impl key ($impl$I$A$for$X) -> 1
@@ -10530,6 +10584,7 @@ string instantiate_struct(Mono m, Node at, string name, List<Type> args) {
             m.work.push(copy);
             m.decl_of.set(inst, copy);
             m.inst_generic.set(inst, name);
+            if (d.file < 0 && at.file >= 0) { m.sites.set(inst, at); }   // for written_at
             m.inst_args.set(inst, args);
             m.display.set(inst, generic_display(name, args));
             // Its methods: Box__get becomes Box$int__get.
@@ -12783,15 +12838,16 @@ Wit check_concrete(Checker c, List<Node> decls, bool need_main) {
                 vseen.set(vn.s, 1);
                 for (int f = 0; f < vn.kids.len(); f += 1) {
                     Type ft = ty_of(vn.kids[f]);
-                    check_type(c, vn.kids[f], ft, false);
-                    if (contains_grant(ft)) { error_at(c.ctx, vn.kids[f], "CWE-613", "grants cannot be stored in enum values"); }
+                    Node at = written_at(c, en, vn.kids[f]);
+                    check_type(c, at, ft, false);
+                    if (contains_grant(ft)) { error_at(c.ctx, at, "CWE-613", "grants cannot be stored in enum values"); }
                     // A2: a payload may hold a linear value; the enum is then itself linear (holds_linear).
                     // A closure's environment is a payload of its function type's enum, and a closure
                     // may run many times, so it never holds one.
                     if (is_fn_enum(en.s) && contains_linear(c, ft)) {
-                        error_at(c.ctx, vn.kids[f], "CWE-772", "a closure cannot capture a linear value (" + type_str(ft) + "): it must be released exactly once, which a closure that may run many times cannot promise");
+                        error_at(c.ctx, at, "CWE-772", "a closure cannot capture a linear value (" + type_str(ft) + "): it must be released exactly once, which a closure that may run many times cannot promise");
                     } else if (linear_misplaced(c, ft)) {
-                        error_at(c.ctx, vn.kids[f], "CWE-772", "linear values cannot be kept in " + type_str(ft) + "; carry each one as its own payload");
+                        error_at(c.ctx, at, "CWE-772", "linear values cannot be kept in " + type_str(ft) + "; carry each one as its own payload");
                     }
                 }
             }
@@ -15334,12 +15390,28 @@ const string LINK_TYPES = "linear struct Link<A> { Credit<A>? credit() { } Link<
 
 // What asks for input from outside (P5). Each is added only to a program that calls it, so a program
 // without one has no code for it. StartOutcome lists its variants in the order of capstan_actors.h.
-const string START_OUTCOME = "enum StartOutcome { Started, NoReplySlot, NoIoSlot, OutOfRange, ClockFailed }";
-const string START_TIMER = "StartOutcome start_timer(MonotonicClock clock, int ms, Reply<int> to) { }";
-const string START_READ_LINE = "StartOutcome start_read_line(int max, Reply<Tainted?> to) { }";
+const string START_OUTCOME = "enum StartOutcome { Started, NoReplySlot, NoIoSlot, OutOfRange, ClockFailed, NoRoom }";
+const string FILE_READ = "enum FileRead { Text(Tainted text), Failed(int error) }";
+const string FILE_NAMES = "enum FileNames { Names(List<Tainted> names), Failed(int error) }";
+const string START = "start_";
+
+// The parameters of the start function `fn`, or "" if it is not one. Those for files take what the
+// builtin of the same name takes, and check_start_dir checks the arguments as that one's. All text has
+// one C type, so `data` stands for the text of any format.
+string start_parameters(string fn) {
+    if (fn == "start_timer") { return "MonotonicClock clock, int ms, Reply<int> to"; }
+    if (fn == "start_read_line") { return "int max, Reply<Tainted?> to"; }
+    if (!starts_with(fn, START)) { return ""; }
+    string op = fn.slice(START.len(), fn.len());
+    if (op == "dir_read") { return "Directory d, RelPath path, int max, Reply<FileRead> to"; }
+    if (op == "dir_list") { return "Directory d, RelPath path, int max, Reply<FileNames> to"; }
+    if (op == "dir_make" || op == "dir_remove" || op == "dir_remove_dir") { return "Directory d, RelPath path, Reply<int> to"; }
+    if (op == "dir_write" || op == "dir_create" || fmt_extensions(op) != "") { return "Directory d, RelPath path, string data, Reply<int> to"; }
+    return "";
+}
 
 // A function that starts something and is answered later, by way of its last parameter.
-export bool is_start(string fn) { return fn == "start_timer" || fn == "start_read_line"; }
+export bool is_start(string fn) { return start_parameters(fn) != ""; }
 
 // Every start function that the program calls.
 Map<int> starts_called(List<Node> decls) {
@@ -15377,8 +15449,12 @@ void add_link_types(Ctx ctx, List<Node> decls) {
     Map<int> starts = starts_called(decls);
     string asks = "";
     if (starts.keys().len() > 0) { asks = START_OUTCOME; }
-    if (starts.has("start_timer")) { asks += " " + START_TIMER; }
-    if (starts.has("start_read_line")) { asks += " " + START_READ_LINE; }
+    if (starts.has("start_dir_read")) { asks += " " + FILE_READ; }
+    if (starts.has("start_dir_list")) { asks += " " + FILE_NAMES; }
+    List<string> called = starts.keys();
+    for (int c = 0; c < called.len(); c += 1) {
+        asks += " StartOutcome " + called[c] + "(" + start_parameters(called[c]) + ") { }";
+    }
     List<Node> asked = parse_program(ctx, lex(ctx, taint(asks), -1));
     for (int s = 0; s < asked.len(); s += 1) { added.push(asked[s]); }
     for (int a = 0; a < added.len(); a += 1) {

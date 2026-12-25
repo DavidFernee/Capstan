@@ -283,10 +283,12 @@ export void print_diags(Ctx c) {
         if (d.error) { sev = "error"; }
         string code = "";
         if (d.code != "") { code = "[" + d.code + "]"; }
-        string where = c.files[d.file] + ":" + int_to_str(d.line);
+        // What the compiler wrote itself (the actor runtime's types) is in no file.
+        string where = "the actor runtime";
+        if (d.file >= 0) { where = c.files[d.file] + ":" + int_to_str(d.line); }
         if (d.col > 0) { where = where + ":" + int_to_str(d.col); }
         println(display_text(taint(where + ": " + sev + code + ": " + d.msg)));
-        if (d.file < c.sources.len()) {
+        if (d.file >= 0 && d.file < c.sources.len()) {
             if (let ex = source_excerpt_at(c, d, starts, base[d.file], count[d.file])) { println(ex); }
         }
     }

@@ -470,8 +470,16 @@ typedef struct CapBudget {
     size_t heap;
 } CapBudget;
 
+/* FileRead or FileNames: its size, where the text or the names go, and where Failed(error) keeps the error. */
+typedef struct { size_t size; int64_t got; size_t at; int64_t failed; size_t error; } CapFileAnswer;
+
 /* Answer<T>: its size, where Refused(why) keeps its reason, and where Value(value) keeps its value. */
-typedef struct { size_t size; int64_t refused; size_t why; int64_t value; size_t at; } CapAnswer;
+typedef struct {
+    size_t size;
+    int64_t refused; size_t why;
+    int64_t value; size_t at;
+    const CapFileAnswer *file;       /* the T of an answer about a file, or NULL */
+} CapAnswer;
 
 /* A timer that has been started (7.4). When it fires, the answer goes to the slot. */
 typedef struct {
@@ -486,6 +494,28 @@ typedef struct CapLineRead {
     int64_t max;                     /* its longest, in bytes */
     CapReply *to;
 } CapLineRead;
+
+/* A file operation that has been started (7.4). A thread for files works on it and touches nothing else, so
+   it holds copies of all it needs, in no actor's heap. */
+typedef struct CapFileJob {
+    struct CapFileJob *next;         /* in the queue, or among those that are done */
+    struct CapFileJob *after, *before;   /* every one there is: the scheduler's, like `to` and `room` */
+    CapReply *to;                    /* NULL once the actor has stopped */
+    size_t room;                     /* promised in its heap for `data` */
+    uint64_t who;                    /* its id: an actor's operations are done one at a time, in order */
+    int64_t max;                     /* the most bytes or names wanted */
+    size_t most;                     /* the most bytes its heap could ever hold */
+    int64_t (*write)(CapHost *, CapStr *, CapStr *);   /* what to do: one of these two, or a read or a list */
+    int64_t (*name)(CapHost *, CapStr *);
+    int list;
+    CapHost dir;
+    CapStr *path, *data;
+    int64_t result;                  /* 0, an error, or CAP_FILE_TOO_LARGE */
+    char *got; size_t len, cap;      /* what was read, as a CapStr; or the names, each as a CapStr */
+    size_t *names; size_t nnames, names_cap;   /* where in `got` each begins */
+} CapFileJob;
+#define CAP_FILE_TOO_LARGE 1
+#define CAP_FILE_THREADS 4
 
 typedef struct {
     const char *name;
@@ -568,6 +598,19 @@ static uint64_t cap_timer_order = 0;
 static CapLineRead *cap_line_first = NULL, *cap_line_last = NULL;   /* who waits for a line, in order */
 static char *cap_line = NULL;            /* the part of a line that has arrived, for the first of them */
 static size_t cap_line_len = 0, cap_line_cap = 0;
+static struct {
+    CapFileJob *all;                 /* the scheduler's own, like `started` */
+    int started;                     /* threads that run */
+    int wake[2];                     /* a pipe: a byte arrives when `done` is no longer empty */
+    pthread_t thread[CAP_FILE_THREADS];
+    /* The rest is read and written only with the lock. */
+    pthread_mutex_t lock;
+    pthread_cond_t work;
+    CapFileJob *first, *last;        /* the queue */
+    CapFileJob *done, *done_last;
+    uint64_t busy[CAP_FILE_THREADS]; /* whose operation each thread works on: its id and one, or 0 */
+    int idle, ending;
+} cap_filework = {.wake = {-1, -1}, .lock = PTHREAD_MUTEX_INITIALIZER, .work = PTHREAD_COND_INITIALIZER};
 static CapReply cap_reply_none;          /* what reply_to() gives when every slot is in use */
 
 /* Every loop turn, function entry and operation on an actor costs one step (7.1). Running out is
@@ -926,7 +969,8 @@ static CapReply *cap_timer_remove(size_t at) {
 }
 
 /* What came of asking, in the order StartOutcome lists them (compiler/checker.cap). */
-enum { CAP_STARTED, CAP_START_NO_REPLY_SLOT, CAP_START_NO_IO_SLOT, CAP_START_OUT_OF_RANGE, CAP_START_CLOCK_FAILED };
+enum { CAP_STARTED, CAP_START_NO_REPLY_SLOT, CAP_START_NO_IO_SLOT, CAP_START_OUT_OF_RANGE, CAP_START_CLOCK_FAILED,
+       CAP_START_NO_ROOM };
 
 /* The slots for something the acting actor asks of the outside, if its argument is in range and `now`,
    a clock's reading, is one. CAP_STARTED; or why not, with the reply slot free again. */
@@ -985,6 +1029,22 @@ static int64_t cap_start_read_line(int64_t max, void *reply) {
     return CAP_STARTED;
 }
 
+/* Adds a block of what the runtime made to the message that was queued last, which refers to it. Its room
+   is promised. */
+static void cap_answer_add(CapActor *a, void *base, size_t size, int atomic) {
+    CapParcel *p = &a->tail->parcel;
+    CapLarge *blocks = (CapLarge *)cap_gc_meta_array(p->nblocks + 1, sizeof(CapLarge));
+    memcpy(blocks, p->blocks, p->nblocks * sizeof(CapLarge));
+    CapLarge *b = &blocks[p->nblocks];
+    b->base = (char *)base;
+    b->size = b->alloc_size = size;
+    b->atomic = atomic;
+    free(p->blocks);
+    p->blocks = blocks;
+    p->nblocks++;
+    p->bytes += size;
+}
+
 /* Queues Value(text) of an Answer<Tainted?>: outside input. The actor may have no room for it. */
 static void cap_answer_text(CapReply *r, const char *text, size_t len) {
     CapHeap *to = r->asker->heap;
@@ -998,17 +1058,7 @@ static void cap_answer_text(CapReply *r, const char *text, size_t len) {
     if (len) memcpy(s->data, text, len);
     CapActor *a = r->asker;
     cap_answer_small(r, 0, (int64_t)(uintptr_t)s, CAP_HOPS);
-    /* The text is a block of its own beside the answer's: it holds no reference. */
-    CapParcel *p = &a->tail->parcel;
-    CapLarge *blocks = (CapLarge *)cap_gc_meta_array(2, sizeof(CapLarge));
-    blocks[0] = p->blocks[0];
-    blocks[1].base = (char *)s;
-    blocks[1].size = blocks[1].alloc_size = size;
-    blocks[1].atomic = 1;
-    free(p->blocks);
-    p->blocks = blocks;
-    p->nblocks = 2;
-    p->bytes += size;
+    cap_answer_add(a, s, size, 1);
 }
 
 /* Takes what has arrived, up to a line's end. True when that line, or the end of input, was given to
@@ -1064,12 +1114,358 @@ static void cap_lines_cancel(CapActor *a) {
     cap_line_last = last;
 }
 
+/* ---- files (7.4) ---- */
+/* File work has no form that never waits, so up to CAP_FILE_THREADS threads do it and nothing else. They
+   call the operations that sequential programs use, on copies, and never stop the program: whatever goes
+   wrong is the operation's result. In a seeded run there are no such threads, and the seed says when
+   each operation is done. */
+
+static CapStr *cap_file_text(CapStr *s) {
+    size_t size = cap_rt_checked_string_bytes(s->len, 1, 1, 0);
+    CapStr *copy = (CapStr *)cap_gc_meta(size);
+    copy->len = s->len;
+    if (s->len) memcpy(copy->data, s->data, (size_t)s->len);
+    return copy;
+}
+
+static void cap_file_free(CapFileJob *f) {
+    free(f->path);
+    free(f->data);
+    free(f->got);
+    free(f->names);
+    free(f);
+}
+
+/* Room in f->got for `more` bytes after f->len. */
+static int64_t cap_file_grow(CapFileJob *f, size_t more) {
+    if (more > f->most || f->len > f->most - more) return CAP_FILE_TOO_LARGE;
+    size_t need = f->len + more;
+    if (need <= f->cap) return 0;
+    size_t nc = f->cap > need / 2 ? 2 * f->cap : need;
+    char *ng = (char *)realloc(f->got, nc);
+    if (!ng) return CAP_HE_RESOURCE_EXHAUSTED;
+    f->got = ng;
+    f->cap = nc;
+    return 0;
+}
+
+/* f->got is a CapStr and its text: f->len counts both. */
+static int64_t cap_file_pour(void *to, const char *bytes, int64_t n, int64_t expected) {
+    CapFileJob *f = (CapFileJob *)to;
+    if (!n) f->len = sizeof(CapStr);
+    int64_t err = cap_file_grow(f, (size_t)(n ? n : expected) + 16);     /* the zero byte, and to 16 */
+    if (err || !n) return err;
+    memcpy(f->got + f->len, bytes, (size_t)n);
+    f->len += (size_t)n;
+    return 0;
+}
+
+static int64_t cap_file_name(void *to, const char *name, size_t n) {
+    CapFileJob *f = (CapFileJob *)to;
+    size_t size = (sizeof(CapStr) + n + 16) & ~(size_t)15;
+    int64_t err = cap_file_grow(f, size);
+    if (err) return err;
+    if (f->nnames == f->names_cap) {
+        size_t nc = f->names_cap ? 2 * f->names_cap : 64;
+        size_t *nn = (size_t *)realloc(f->names, nc * sizeof(size_t));   /* at most 2^20 names */
+        if (!nn) return CAP_HE_RESOURCE_EXHAUSTED;
+        f->names = nn;
+        f->names_cap = nc;
+    }
+    CapStr *s = (CapStr *)(f->got + f->len);
+    memset(s, 0, size);
+    s->len = (int64_t)n;
+    memcpy(s->data, name, n);
+    f->names[f->nnames++] = f->len;
+    f->len += size;
+    return 0;
+}
+
+/* Does the operation, on whichever thread this is. */
+static void cap_file_do(CapFileJob *f) {
+    if (f->write) f->result = f->write(&f->dir, f->path, f->data);
+    else if (f->name) f->result = f->name(&f->dir, f->path);
+    else if (f->list) f->result = cap_dir_each(&f->dir, f->path, f->max, cap_file_name, f);
+    else f->result = cap_dir_pour(&f->dir, f->path, f->max, cap_file_pour, f);
+    if (f->dir.fd >= 0) close(f->dir.fd);
+    f->dir.fd = -1;
+}
+
+/* The k-th operation that may be next, taken out of the queue: the first of its actor's, if none of its
+   actor's is being done. With no `out`, how many there are. */
+static size_t cap_files_next(size_t k, CapFileJob **out) {
+    size_t n = 0;
+    for (CapFileJob *f = cap_filework.first, *before = NULL; f; before = f, f = f->next) {
+        bool waits = false;
+        for (int t = 0; t < CAP_FILE_THREADS; t++) waits = waits || cap_filework.busy[t] == f->who + 1;
+        for (CapFileJob *e = cap_filework.first; e != f && !waits; e = e->next) waits = e->who == f->who;
+        if (waits || n++ < k || !out) continue;
+        if (before) before->next = f->next; else cap_filework.first = f->next;
+        if (cap_filework.last == f) cap_filework.last = before;
+        f->next = NULL;
+        *out = f;
+        return n;
+    }
+    return n;
+}
+
+static void cap_file_done(CapFileJob *f) {
+    bool first = cap_filework.done == NULL;
+    if (first) cap_filework.done = f; else cap_filework.done_last->next = f;
+    cap_filework.done_last = f;
+    /* The pipe never holds more than a few bytes: one is written only after the last was taken. */
+    if (first) while (write(cap_filework.wake[1], "", 1) < 0 && errno == EINTR) {}
+}
+
+/* A thread for files: takes operations until there is none left and the program ends. */
+static void *cap_file_thread(void *arg) {
+    uint64_t *busy = (uint64_t *)arg;
+    cap_worker_start();
+    cap_heap = NULL;                 /* it has no heap, so it cannot touch an actor's */
+    pthread_mutex_lock(&cap_filework.lock);
+    for (;;) {
+        CapFileJob *f = NULL;
+        cap_files_next(0, &f);
+        if (f) {
+            *busy = f->who + 1;
+            pthread_mutex_unlock(&cap_filework.lock);
+            cap_file_do(f);
+            pthread_mutex_lock(&cap_filework.lock);
+            *busy = 0;
+            cap_file_done(f);
+            continue;
+        }
+        if (cap_filework.ending) break;
+        cap_filework.idle++;
+        pthread_cond_wait(&cap_filework.work, &cap_filework.lock);
+        cap_filework.idle--;
+    }
+    pthread_mutex_unlock(&cap_filework.lock);
+    cap_worker_end();
+    return NULL;
+}
+
+static void cap_files_lock(void) {
+    if (pthread_mutex_lock(&cap_filework.lock) != 0) cap_panic("cannot lock the queue for files", "CWE-667", 0);
+}
+static void cap_files_unlock(void) {
+    if (pthread_mutex_unlock(&cap_filework.lock) != 0) cap_panic("cannot unlock the queue for files", "CWE-667", 0);
+}
+
+/* The pipe that a thread for files wakes the scheduler with. */
+static bool cap_files_pipe(void) {
+    if (cap_filework.wake[0] >= 0) return true;
+    int p[2];
+    if (pipe(p) != 0) return false;
+    for (int i = 0; i < 2; i++) {
+        if (fcntl(p[i], F_SETFD, FD_CLOEXEC) != 0 || fcntl(p[i], F_SETFL, O_NONBLOCK) != 0) {
+            close(p[0]);
+            close(p[1]);
+            return false;
+        }
+    }
+    cap_filework.wake[0] = p[0];
+    cap_filework.wake[1] = p[1];
+    return true;
+}
+
+/* Hands f to the threads for files, with one more of them if all are busy. */
+static void cap_file_queue(CapFileJob *f) {
+    f->after = cap_filework.all;
+    if (f->after) f->after->before = f;
+    cap_filework.all = f;
+    cap_files_lock();
+    if (cap_filework.last) cap_filework.last->next = f; else cap_filework.first = f;
+    cap_filework.last = f;
+    bool more = cap_filework.idle == 0 && cap_filework.started < CAP_FILE_THREADS;
+    pthread_cond_signal(&cap_filework.work);
+    cap_files_unlock();
+    if (cap_sched_seeded) return;
+    if (more && cap_files_pipe() &&
+        cap_worker_create(&cap_filework.thread[cap_filework.started], (size_t)1 << 20, cap_file_thread, &cap_filework.busy[cap_filework.started]) == 0)
+        cap_filework.started++;
+    if (cap_filework.started) return;
+    /* No thread can be had: the scheduler does it. */
+    CapFileJob *own = NULL;
+    cap_files_next(0, &own);
+    cap_file_do(own);
+    cap_file_done(own);
+}
+
+/* What the start_dir_ functions have in common. The operation has its own descriptor for the directory, so
+   closing the Directory afterwards does not change where it works. */
+static int64_t cap_file_start(CapHost *d, CapStr *path, CapStr *data, CapFileJob what, int in_range, void *reply) {
+    int64_t closed = cap_dir_live(d);
+    int64_t why = cap_start((CapReply *)reply, in_range, 0, "a file operation");
+    if (why != CAP_STARTED) return why;
+    CapActor *me = cap_acting();
+    size_t room = data ? cap_rt_checked_string_bytes(data->len, 1, 1, 0) : 0;
+    if (room && cap_heap_promise(me->heap, room) != CAP_FITS) {
+        me->pending--;               /* its heap is collected after this handler */
+        cap_slot_free((CapReply *)reply);
+        return CAP_START_NO_ROOM;
+    }
+    CapFileJob *f = (CapFileJob *)cap_gc_meta(sizeof(CapFileJob));
+    *f = what;
+    f->to = (CapReply *)reply;
+    f->room = room;
+    f->who = me->id;
+    f->most = me->heap->max_heap ? me->heap->max_heap : CAP_MAX_LEN;
+    f->path = cap_file_text(path);
+    f->data = data ? cap_file_text(data) : NULL;
+    f->dir = *d;
+    f->dir.auth = NULL;
+    f->dir.fd = closed ? -1 : fcntl(d->fd, F_DUPFD_CLOEXEC, 3);
+    cap_file_queue(f);
+    return CAP_STARTED;
+}
+
+static int64_t cap_file_write(CapHost *d, CapStr *path, CapStr *data, int64_t (*write)(CapHost *, CapStr *, CapStr *), void *reply) {
+    return cap_file_start(d, path, data, (CapFileJob){.write = write}, 1, reply);
+}
+static int64_t cap_file_change(CapHost *d, CapStr *path, int64_t (*name)(CapHost *, CapStr *), void *reply) {
+    return cap_file_start(d, path, NULL, (CapFileJob){.name = name}, 1, reply);
+}
+
+static int64_t cap_start_dir_read(CapHost *d, CapStr *path, int64_t max, void *reply) {
+    return cap_file_start(d, path, NULL, (CapFileJob){.max = max}, max >= 0 && max <= CAP_READ_FILE_MAX_BYTES, reply);
+}
+static int64_t cap_start_dir_list(CapHost *d, CapStr *path, int64_t max, void *reply) {
+    return cap_file_start(d, path, NULL, (CapFileJob){.max = max, .list = 1}, max >= 1 && max <= CAP_FS_MAX_LIST, reply);
+}
+static int64_t cap_start_dir_make(CapHost *d, CapStr *path, void *reply) { return cap_file_change(d, path, cap_dir_make, reply); }
+static int64_t cap_start_dir_remove(CapHost *d, CapStr *path, void *reply) { return cap_file_change(d, path, cap_dir_remove, reply); }
+static int64_t cap_start_dir_remove_dir(CapHost *d, CapStr *path, void *reply) { return cap_file_change(d, path, cap_dir_remove_dir, reply); }
+#define CAP_START_DIR_WRITE(op) \
+    static int64_t cap_start_dir_##op(CapHost *d, CapStr *path, CapStr *data, void *reply) { return cap_file_write(d, path, data, cap_dir_##op, reply); }
+CAP_START_DIR_WRITE(write)
+CAP_START_DIR_WRITE(create)
+CAP_START_DIR_WRITE(write_html)
+CAP_START_DIR_WRITE(write_csv)
+CAP_START_DIR_WRITE(write_log)
+CAP_START_DIR_WRITE(write_json)
+CAP_START_DIR_WRITE(write_c)
+CAP_START_DIR_WRITE(write_png)
+CAP_START_DIR_WRITE(write_bin)
+CAP_START_DIR_WRITE(write_asm)
+CAP_START_DIR_WRITE(write_cap)
+CAP_START_DIR_WRITE(write_exec)
+
+
+/* Queues Value(FileRead or FileNames): outside input. The actor may have no room for it. */
+static void cap_file_answer(CapReply *r, CapFileJob *f) {
+    CapActor *a = r->asker;
+    const CapFileAnswer *s = a->type->behaviours[r->behaviour].answer->file;
+    if (!s) cap_panic("an answer about a file has nowhere to go", "CWE-843", 0);
+    bool ok = f->result == 0;
+    size_t size = (s->size + 15) & ~(size_t)15, list = (sizeof(CapList) + 15) & ~(size_t)15;
+    size_t text = ok ? (f->list ? f->len : (f->len + 16) & ~(size_t)15) : 0;
+    size_t own = size + (ok && f->list ? list + ((f->nnames * sizeof(CapVal) + 15) & ~(size_t)15) : 0);
+    if (f->result == CAP_FILE_TOO_LARGE || cap_heap_promise(a->heap, own + text) != CAP_FITS) {
+        cap_answer_small(r, 1, CAP_ANSWER_HEAP_FULL, CAP_HOPS);
+        return;
+    }
+    char *v = (char *)cap_gc_meta(own), *got = f->got;
+    *(int64_t *)v = ok ? s->got : s->failed;
+    if (!ok) {
+        *(int64_t *)(v + s->error) = f->result;
+    } else if (f->list) {
+        CapList *l = (CapList *)(v + size);
+        *(void **)(v + s->at) = l;
+        l->len = l->cap = (int64_t)f->nnames;
+        if (f->nnames) l->items = (CapVal *)(v + size + list);
+        for (size_t i = 0; i < f->nnames; i++) l->items[i] = cap_vp(got + f->names[i]);
+        if (f->nnames > 1) qsort(l->items, f->nnames, sizeof(CapVal), cap_dir_name_cmp);
+    } else {
+        ((CapStr *)got)->len = (int64_t)(f->len - sizeof(CapStr));
+        memset(got + f->len, 0, text - f->len);
+        *(void **)(v + s->at) = got;
+    }
+    cap_answer_small(r, 0, (int64_t)(uintptr_t)v, CAP_HOPS);
+    cap_answer_add(a, v, own, 0);
+    if (text) {
+        cap_answer_add(a, got, text, 1);
+        f->got = NULL;
+    }
+}
+
+/* The operation is done: its actor, if it has not stopped, gets the answer. */
+static void cap_file_finish(CapFileJob *f) {
+    if (f->before) f->before->after = f->after; else cap_filework.all = f->after;
+    if (f->after) f->after->before = f->before;
+    CapReply *r = f->to;
+    if (r) {
+        CapActor *a = r->asker;
+        a->pending--;
+        if (f->room) cap_heap_unpromise(a->heap, f->room);
+        CAP_TRACE("sched: a file operation answers %s#%llu\n", a->type->name, (unsigned long long)a->id);
+        if (f->write || f->name) cap_answer_small(r, 0, f->result, CAP_HOPS);
+        else cap_file_answer(r, f);
+    }
+    cap_file_free(f);
+}
+
+/* Answers what the threads have done. */
+static bool cap_files_take(void) {
+    if (!cap_filework.all) return false;
+    /* The pipe first: what is done after this writes to it again. */
+    char bytes[16];
+    while (cap_filework.wake[0] >= 0 && read(cap_filework.wake[0], bytes, sizeof bytes) > 0) {}
+    cap_files_lock();
+    CapFileJob *f = cap_filework.done;
+    cap_filework.done = cap_filework.done_last = NULL;
+    cap_files_unlock();
+    bool some = f != NULL;
+    while (f) {
+        CapFileJob *next = f->next;
+        cap_file_finish(f);
+        f = next;
+    }
+    return some;
+}
+
+/* In a seeded run the scheduler does the k-th of the operations that may be next. */
+static void cap_file_seeded(uint64_t k) {
+    CapFileJob *f = NULL;
+    cap_files_next((size_t)k, &f);
+    if (!f) cap_panic("a file operation was lost", "CWE-682", 0);
+    cap_file_do(f);
+    cap_file_finish(f);
+}
+
+/* An actor that stops waits for nothing. What it started is still done, before the program ends. */
+static void cap_files_cancel(CapActor *a) {
+    for (CapFileJob *f = cap_filework.all; f && a->pending; f = f->after) {
+        if (!f->to || f->to->asker != a) continue;
+        if (f->room) cap_heap_unpromise(a->heap, f->room);
+        f->room = 0;
+        a->pending--;
+        cap_slot_free(f->to);
+        f->to = NULL;
+    }
+}
+
+/* At the end no operation is left, so the threads end too. */
+static void cap_files_end(void) {
+    if (cap_filework.all) cap_panic("the program ends with a file operation left", "CWE-404", 0);
+    cap_files_lock();
+    cap_filework.ending = 1;
+    pthread_cond_broadcast(&cap_filework.work);
+    cap_files_unlock();
+    for (int i = 0; i < cap_filework.started; i++) {
+        if (pthread_join(cap_filework.thread[i], NULL) != 0) cap_panic("a thread for files did not end", "CWE-404", 0);
+    }
+    cap_filework.started = 0;
+}
+
 /* ---- waiting for the outside ---- */
 
 /* Answers what is due and what has arrived. With `wait`, and nothing yet, waits until there is something. */
 static void cap_io_due(int wait) {
     bool some = false;
-    while (cap_ntimers || cap_line_first) {
+    for (;;) {
+        some = cap_files_take() || some;
+        if (!cap_ntimers && !cap_line_first && !cap_filework.all) return;
         while (cap_line_first && (cap_in.at < cap_in.len || cap_in.ended)) some = cap_line_take() || some;
         int64_t now = cap_ntimers ? cap_io_now() : 0;
         if (now < 0) cap_panic("the clock failed while a timer was running", "CWE-754", 0);
@@ -1078,11 +1474,12 @@ static void cap_io_due(int wait) {
         if (cap_ntimers && cap_timers[0].due - now < left) left = cap_timers[0].due - now;
         if (left) cap_out_drain();   /* what was printed is seen before the wait */
         else if (!cap_line_first) return;
-        struct pollfd in = {STDIN_FILENO, POLLIN, 0};
-        int r = poll(&in, cap_line_first ? 1 : 0, (int)left);
-        if (r < 0 && errno != EINTR) cap_panic("cannot wait for a timer or for input", "CWE-754", 0);
-        if (r > 0) (void)cap_in_fill();
-        else if (!wait || some) return;
+        /* poll() passes over a descriptor of -1. */
+        struct pollfd from[2] = {{cap_line_first ? STDIN_FILENO : -1, POLLIN, 0}, {cap_filework.all ? cap_filework.wake[0] : -1, POLLIN, 0}};
+        int r = poll(from, 2, (int)left);
+        if (r < 0 && errno != EINTR) cap_panic("cannot wait for a timer, input or a file", "CWE-754", 0);
+        if (r > 0 && from[0].revents) (void)cap_in_fill();
+        if (r <= 0 && (!wait || some)) return;
     }
 }
 
@@ -1362,6 +1759,7 @@ static void cap_actor_stop(CapActor *a, int holds) {
     a->status = CAP_ACTOR_STOPPED;
     cap_timers_cancel(a);
     cap_lines_cancel(a);
+    cap_files_cancel(a);
     if (a->pending) cap_panic("a stopped actor still waits for the outside", "CWE-416", 0);
     while (m) {
         CapMessage *next = m->next;
@@ -1472,6 +1870,11 @@ static void cap_laws_check(void) {
         int64_t asked = 0;
         for (size_t i = 0; i < cap_ntimers; i++) asked += cap_timers[i].to->asker == a;
         for (CapLineRead *l = cap_line_first; l; l = l->next) asked += l->to->asker == a;
+        for (CapFileJob *f = cap_filework.all; f; f = f->after) {
+            if (!f->to || f->to->asker != a) continue;
+            asked++;
+            promised += f->room;
+        }
         if (asked != a->pending || asked > a->type->io) cap_panic("an I/O slot was lost or used twice", "CWE-682", 0);
         if (calls > a->mailbox) cap_panic("a mailbox holds more messages than it has slots", "CWE-770", 0);
         if (a->status == CAP_ACTOR_STOPPED ? (a->head || a->heap) : (promised != a->heap->reserved || a->heap->heap + a->heap->reserved > a->heap->max_heap))
@@ -1490,24 +1893,26 @@ static void cap_laws_check(void) {
 }
 
 /* Whether an actor is ready to run, after answering what is due. With nothing ready it waits for the
-   next timer or line, and when none is asked for the program is over. */
+   next timer, line or file, and when none is asked for the program is over. */
 static int cap_schedule_more(void) {
-    if (!cap_ntimers && !cap_line_first) return cap_ready_first != NULL;
-    if (!cap_sched_seeded) {
-        cap_io_due(!cap_ready_first);
-        return 1;
-    }
-    /* The next timer can fire, or the next line arrive, before any of the actors that are ready, so the
-       seed chooses. */
-    uint64_t n = 0;
-    for (CapActor *r = cap_ready_first; r; r = r->ready) n++;
-    for (;;) {
-        uint64_t timer = cap_ntimers != 0, line = cap_line_first != NULL;
-        if (n + timer + line == 0) return cap_ready_first != NULL;
-        uint64_t k = cap_sched_next() % (n + timer + line);
+    while (cap_ntimers || cap_line_first || cap_filework.all) {
+        if (!cap_sched_seeded) {
+            cap_io_due(!cap_ready_first);
+            if (cap_ready_first) return 1;
+            continue;                /* an operation of an actor that has stopped is done */
+        }
+        /* The next timer can fire, the next line arrive or a file operation be done before any of the actors
+           that are ready runs, so the seed chooses. */
+        uint64_t n = 0, timer = cap_ntimers != 0, line = cap_line_first != NULL;
+        for (CapActor *r = cap_ready_first; r; r = r->ready) n++;
+        uint64_t k = cap_sched_next() % (n + timer + line + cap_files_next(0, NULL));
         if (k < n) return 1;
-        if (k == n && timer) cap_timer_seeded(); else cap_line_wait();
+        k -= n;
+        if (k < timer) cap_timer_seeded();
+        else if (k < timer + line) cap_line_wait();
+        else cap_file_seeded(k - timer - line);
     }
+    return cap_ready_first != NULL;
 }
 
 static void cap_schedule(void) {
@@ -1582,6 +1987,7 @@ static int cap_actors_run(const CapActorType *type, int takes_budget) {
     }
     cap_mailbox_put(a, m);
     cap_schedule();
+    cap_files_end();
     cap_check_answered();
     CAP_TRACE("sched: nothing is left to do\n");
     return (int)cap_program_status;

@@ -44,6 +44,7 @@ SCOPE = {
     "cv_A_": FILE,              # the record of an answer
     "cv_run_": FILE,            # calls a handler with a message's record
     "cv_answer_": FILE,         # where a refused answer's reason goes
+    "cv_file_": FILE,           # how the answer about a file is laid out
     "cv_handlers_": FILE,       # an actor's handlers
     "cv_actor_": FILE,          # an actor's type
     "cv_f_": MEMBER,            # fields

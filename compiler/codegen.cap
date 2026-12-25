@@ -1978,6 +1978,23 @@ void gen_actors(Gen g, List<Node> decls) {
     emit(g, "static const CapShapes cv_shapes = {cv_shape_rows, cv_shape_fields, " + c_digits(t.rows.len()) + ", " + c_digits(t.fields.len()) + "};");
 }
 
+// The runtime makes the answers about files itself, so it has to know how FileRead and FileNames are laid
+// out: what came first, then Failed(error). NULL for any other Answer.
+CSource file_answer(Gen g, Node handler, Node answer) {
+    int value = variant_number(answer, v_value());
+    if (value < 0 || answer.kids[value].kids.len() != 1) { return "NULL"; }
+    string name = ty_of(answer.kids[value].kids[0]).name;
+    bool read = name == "FileRead" && g.c.fns.has("start_dir_read");
+    if (!read && !(name == "FileNames" && g.c.fns.has("start_dir_list"))) { return "NULL"; }
+    if (let en = g.c.enums.get(name)) {
+        CSource shown = c_ident("cv_E_", cn(name));
+        CSource row = c_ident("cv_file_", cn(handler.s));
+        emit(g, "static const CapFileAnswer " + row + " = {sizeof(" + shown + "), 0, " + offset_c(shown, variant_field(en.kids[0].s, 0)) + ", 1, " + offset_c(shown, variant_field(en.kids[1].s, 0)) + "};");
+        return "&" + c_ident("cv_file_", cn(handler.s));
+    }
+    return "NULL";
+}
+
 void gen_actor_type(Gen g, List<Node> decls, ShapeTable t, Node actor) {
     List<Node> all = handlers_of(g, decls, actor.s);
     List<CSource> rows = new List<CSource>();
@@ -1987,7 +2004,7 @@ void gen_actor_type(Gen g, List<Node> decls, ShapeTable t, Node actor) {
         if (let at = answer_of(all[h])) {
             if (let en = g.c.enums.get(at.name)) {
                 CSource shown = c_ident("cv_E_", cn(at.name));
-                emit(g, "static const CapAnswer " + c_ident("cv_answer_", cn(all[h].s)) + " = {sizeof(" + shown + "), " + c_digits(variant_number(en, v_refused())) + ", " + offset_c(shown, variant_field(v_refused(), 0)) + ", " + c_digits(variant_number(en, v_value())) + ", " + offset_c(shown, variant_field(v_value(), 0)) + "};");
+                emit(g, "static const CapAnswer " + c_ident("cv_answer_", cn(all[h].s)) + " = {sizeof(" + shown + "), " + c_digits(variant_number(en, v_refused())) + ", " + offset_c(shown, variant_field(v_refused(), 0)) + ", " + c_digits(variant_number(en, v_value())) + ", " + offset_c(shown, variant_field(v_value(), 0)) + ", " + file_answer(g, all[h], en) + "};");
                 answer = "&" + c_ident("cv_answer_", cn(all[h].s));
             }
         }
@@ -2012,6 +2029,29 @@ void gen_actor_type(Gen g, List<Node> decls, ShapeTable t, Node actor) {
 // A value of a payload-free enum of the runtime, from a number that is one more than its place.
 void gen_reason(Gen g, CSource to, CSource name, CSource number) {
     emit(g, name + " * " + to + " = (" + name + " *)cap_alloc(sizeof(" + name + ")); " + emit_fresh_init(to, "tag", number + " - 1"));
+}
+
+// The runtime function that a start function calls.
+CSource start_c(string f) {
+    if (f == "start_timer") { return "cap_start_timer"; }
+    if (f == "start_read_line") { return "cap_start_read_line"; }
+    if (f == "start_dir_list") { return "cap_start_dir_list"; }
+    if (f == "start_dir_make") { return "cap_start_dir_make"; }
+    if (f == "start_dir_remove") { return "cap_start_dir_remove"; }
+    if (f == "start_dir_remove_dir") { return "cap_start_dir_remove_dir"; }
+    if (f == "start_dir_write") { return "cap_start_dir_write"; }
+    if (f == "start_dir_create") { return "cap_start_dir_create"; }
+    if (f == "start_dir_write_html") { return "cap_start_dir_write_html"; }
+    if (f == "start_dir_write_csv") { return "cap_start_dir_write_csv"; }
+    if (f == "start_dir_write_log") { return "cap_start_dir_write_log"; }
+    if (f == "start_dir_write_json") { return "cap_start_dir_write_json"; }
+    if (f == "start_dir_write_c") { return "cap_start_dir_write_c"; }
+    if (f == "start_dir_write_png") { return "cap_start_dir_write_png"; }
+    if (f == "start_dir_write_bin") { return "cap_start_dir_write_bin"; }
+    if (f == "start_dir_write_asm") { return "cap_start_dir_write_asm"; }
+    if (f == "start_dir_write_cap") { return "cap_start_dir_write_cap"; }
+    if (f == "start_dir_write_exec") { return "cap_start_dir_write_exec"; }
+    return "cap_start_dir_read";
 }
 
 // The arguments of a send or a spawn, as the record of handler `h`. Its name is cv_m.
@@ -2091,9 +2131,7 @@ void gen_actor_body(Gen g, List<Node> decls, ShapeTable t, Node f) {
     if (is_start(f.s)) {
         List<CSource> args = new List<CSource>();
         for (int p = 0; p < f.n; p += 1) { args.push(c_ident("cv_u_", cn(f.kids[p].s))); }
-        CSource start = "cap_start_timer";
-        if (f.s == "start_read_line") { start = "cap_start_read_line"; }
-        emit(g, "int64_t cv_refusal = " + start + "(" + join(args, ", ") + ") + 1;");
+        emit(g, "int64_t cv_refusal = " + start_c(f.s) + "(" + join(args, ", ") + ") + 1;");
         gen_reason(g, "cv_r", c_ident("cv_E_", cn(ty_of(f).name)), "cv_refusal");
         emit(g, "return cv_r;");
         return;

@@ -200,12 +200,16 @@ If that one has itself been used up, it goes to the one before it, and so on up 
 4. **Timers.** `start_timer(clock, ms, reply_to(b))` never waits. The timer takes one of the actor's I/O
    slots, and a reply slot for its answer. It runs for at least 1 millisecond and at most 366 days, so
    timers cannot renew hops faster than time passes (D28). If nothing was started, the outcome says why:
-   the first that applies of `NoReplySlot`, `NoIoSlot`, `OutOfRange` and `ClockFailed`. Timers fire in the
+   the first that applies of `NoReplySlot`, `NoIoSlot`, `OutOfRange`, `ClockFailed` and `NoRoom` (only for files). Timers fire in the
    order they are due, then in the order they were started.
 5. **Standard input.** `start_read_line(max, reply_to(b))` takes the same two slots. Lines go to those who
    asked, in the order they asked. Each gets a whole line. If one stops while
    part of its line has arrived, the next in order gets all of that line.
-6. **Heap.** An actor that allocates past its own quota, after a collection, traps. A sender can only
+6. **Files.** `start_dir_read(d, path, max, reply_to(b))` and the others take the same two slots, and room in
+   the actor's heap for what they write. A few threads do the work, on copies: they share nothing with an
+   actor. One actor's operations are done in the order it started them. If it stops, they are still done,
+   and nobody is answered. The program ends when none is left.
+7. **Heap.** An actor that allocates past its own quota, after a collection, traps. A sender can only
    ever cause a refusal.
 
 The starting values are those of D21, still to be measured on Aldis and Seachest. The minimum timer
