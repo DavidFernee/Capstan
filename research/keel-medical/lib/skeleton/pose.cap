@@ -15,8 +15,103 @@ export Limbs limbs(int hip,int knee,int ankle,int arm,int elbow){
     return new Limbs{hip:hip,knee:knee,ankle:ankle,arm:arm,elbow:elbow,open_:0,turn_:0,wing:0};}
 export Limbs out_(Limbs l,int open_,int turn_,int wing){
     return new Limbs{hip:l.hip,knee:l.knee,ankle:l.ankle,arm:l.arm,elbow:l.elbow,open_:open_,turn_:turn_,wing:wing};}
-export struct Pose { Limbs left;Limbs right; }
-export Pose upright(){return new Pose{left:still_(),right:still_()};}
+// The spine bends in three places and in three ways at each: bend is forward and, negative, back into an arch;
+// side_ leans to the left; turn_ turns the chest to the left. Without these no position of the standard repertoire
+// can be stated, because an arabesque, a cambre, a penche and every epaulement are the back and not the legs.
+export struct Spine { int bend;int side_;int turn_; }
+export Spine straight_(){return new Spine{bend:0,side_:0,turn_:0};}
+export Spine spine(int bend,int side_,int turn_){return new Spine{bend:bend,side_:side_,turn_:turn_};}
+export struct Back { Spine low;Spine mid;Spine neck; }
+export Back tall_(){return new Back{low:straight_(),mid:straight_(),neck:straight_()};}
+export struct Pose { Limbs left;Limbs right;Back back; }
+export Pose pose_(Limbs l,Limbs r){return new Pose{left:l,right:r,back:tall_()};}
+export Pose posed(Limbs l,Limbs r,Back b){return new Pose{left:l,right:r,back:b};}
+export Pose upright(){return pose_(still_(),still_());}
+// Where each region of the spine bends, as a share of stature, and how far up it reaches. A region does not hinge at
+// one point: the bend is shared among its own joints, so the back curves instead of folding. Three steps a region is
+// enough to show the curve and cheap enough to render.
+export const int SPINE_STEPS=3;
+// Where each region of the spine begins and ends, read off the vertebrae themselves rather than from a share of
+// stature. The shares were guessed first and put the lower back's joint at 525 mm, which is mid-thigh: the bend took
+// the sacrum and the pelvis with it. The lower back runs from the top of the sacrum to the lowest rib-bearing
+// vertebra, the chest from there to the lowest of the neck, and the neck from there to the skull.
+int bone_low(Atlas a,string name,bool top){
+    for(int i=0;i<a.many();i+=1){
+        if(a.parts[i].name==name){List<int> b=span_(a.parts[i].shape);if(top){return b[4];}return b[1];}
+    }
+    return -1;
+}
+int back_base(Atlas a,int region,int tall){
+    int y=-1;
+    if(region==0){y=bone_low(a,"sacrum",true);}
+    else if(region==1){y=bone_low(a,"thoracic vertebra 12",false);}
+    else {y=bone_low(a,"cervical vertebra 7",false);}
+    if(y>0){return y;}
+    if(region==0){return tall*570/1000;}
+    if(region==1){return tall*665/1000;}
+    return tall*842/1000;
+}
+int back_top(Atlas a,int region,int tall){
+    int y=-1;
+    if(region==0){y=bone_low(a,"thoracic vertebra 12",false);}
+    else if(region==1){y=bone_low(a,"cervical vertebra 7",false);}
+    else {y=bone_low(a,"cervical vertebra 1",true);}
+    if(y>0){return y;}
+    if(region==0){return tall*665/1000;}
+    if(region==1){return tall*842/1000;}
+    return tall*910/1000;
+}
+Movement spine_move(int region,int axis,bool forward){
+    if(region==0){if(axis==1){if(forward){return Movement.BackBend;}return Movement.BackArch;}
+        if(axis==2){return Movement.BackSide;}return Movement.BackTurn;}
+    if(region==1){if(axis==1){if(forward){return Movement.ChestBend;}return Movement.ChestArch;}
+        if(axis==2){return Movement.ChestSide;}return Movement.ChestTurn;}
+    if(axis==1){if(forward){return Movement.NeckBend;}return Movement.NeckArch;}
+    if(axis==2){return Movement.NeckSide;}return Movement.NeckTurn;
+}
+Spine region_of(Back b,int region){if(region==0){return b.low;}if(region==1){return b.mid;}return b.neck;}
+// The three angles one region is allowed, each clamped on its own against its own published range.
+export List<int> spine_turns(Back b,int region,bool woman,GrownUp age){
+    Spine sp=region_of(b,region);
+    List<int> t=new List<int>();t.push(0);t.push(0);t.push(0);
+    // Negated, both of them. A limb swings the part below its joint; a bend of the spine carries everything above it,
+    // so the same turn reads the opposite way round. Measured: a forward bend of 40 degrees sent the breastbone to
+    // x +463, which is behind the body, and a lean of 18 to the left sent it to z -320, which is to the right.
+    t[1]=-out_range(spine_move(region,1,true),spine_move(region,1,false),woman,age,sp.bend);
+    t[2]=-out_range(spine_move(region,2,true),spine_move(region,2,true),woman,age,sp.side_);
+    // And the turn with them: measured, a positive yaw brought the left shoulder blade forward to x -48 and sent the
+    // right back to x +101, which is the chest turning to the right, while turn_ is named for turning to the left.
+    t[0]=-out_range(spine_move(region,0,true),spine_move(region,0,true),woman,age,sp.turn_);
+    return t;
+}
+// Which parts a bend of the spine carries: everything above where it bends, and, for the lower back and the chest,
+// both arms as well, wherever they happen to hang. An arm hangs from the chest, so a cambre takes it along even when
+// the hand is down by the hip and well below the joint that moved. This is the hip-and-hand fault read the other way
+// round: there a height test took too much, here it would take too little.
+bool moved_by_spine(List<int> b,int cut,int tall,bool arms,bool rides){
+    int my=(b[1]+b[4])/2;int mz=(b[2]+b[5])/2;
+    if(my>cut){return true;}
+    if(rides){return true;}
+    return arms&&fx_abs(mz)>arm_out(tall)*2/3;
+}
+// The parts the chest carries whole, whatever height their middle happens to sit at. A rib is held by the vertebra it
+// joins, not by where its own middle hangs, and a rib slopes down and forward far enough that the lowest ones have
+// their middles below the joints of the chest entirely. Judged by height they stayed behind while the vertebrae above
+// them turned, and the muscles of the belly, which run from the pelvis to those ribs, came out unable to turn the
+// trunk at all. The breastbone, the collarbone and the shoulder blade ride the same way.
+export bool rides_the_chest(string name){
+    return within(name,"rib ")||within(name,"costal cartilage")||name=="breastbone"
+        ||within(name,"collarbone")||within(name,"shoulder blade");
+}
+bool within(string hay,string need){
+    if(need.len()>hay.len()){return false;}
+    for(int i=0;i+need.len()<=hay.len();i+=1){
+        bool same=true;
+        for(int k=0;k<need.len();k+=1){if(hay.at(i+k)!=need.at(k)){same=false;}}
+        if(same){return true;}
+    }
+    return false;
+}
 export int shoulder_high(int tall){return tall*818/1000;}
 export int elbow_high(int tall){return tall*630/1000;}
 export int hip_high(int tall){return tall*530/1000;}
@@ -128,6 +223,27 @@ export List<Solid> stood(Atlas a,Pose p,bool woman,GrownUp age){
             for(int k=0;k<out_.len();k+=1){if(moved_by(where_[k],j,tall,side,at_.y/10)){out_[k]=turned_about(out_[k],at_,t[0],t[1],t[2]);}}
         }
     }
+    // The spine last, and over everything. The limbs are posed first, each about its own joint in the body's resting
+    // frame, and the spine then carries the whole upper body - posed arms and all - as one rigid turn. Bending the
+    // spine first and the limbs afterwards mixes two frames: the limb pivots are resting positions, so an arm already
+    // carried forward by a fold would then be swung about a shoulder that is no longer there.
+    // Which parts each region carries is decided from the resting body too, because belonging to the chest or to an
+    // arm is a fact of anatomy and not of the pose. Deciding it from the moved boxes was the same mistake again: after
+    // the lower back had bent, the shoulder blade had dropped below the topmost joint of the chest and so took two of
+    // its three turns while the hand, carried as part of the arm, took all three. The arm grew by three centimetres.
+    for(int region=0;region<3;region+=1){
+        List<int> t=spine_turns(p.back,region,woman,age);
+        if(t[0]==0&&t[1]==0&&t[2]==0){continue;}
+        int lo=back_base(a,region,tall);int hi=back_top(a,region,tall);
+        for(int step=0;step<SPINE_STEPS;step+=1){
+            int at_=lo+(hi-lo)*step/SPINE_STEPS;
+            Spot where=spot(0,at_*10,0);
+            for(int k=0;k<out_.len();k+=1){
+                if(!moved_by_spine(where_[k],at_,tall,region<2,region<2&&rides_the_chest(a.parts[k].name))){continue;}
+                out_[k]=turned_about(out_[k],where,t[0]/SPINE_STEPS,t[1]/SPINE_STEPS,t[2]/SPINE_STEPS);
+            }
+        }
+    }
     return out_;
 }
 // Which way round each joint goes. A knee bends backwards, carrying the heel towards the buttock. An elbow bends the
@@ -140,7 +256,8 @@ int side_turn(int i){if(i==1){return -1;}if(i==2){return 1;}return 1;}
 // whether it moves is that bone and nothing else. Deciding by the point's own height, as a part is decided, gets it
 // wrong wherever the two differ: the biceps lies above the elbow and its insertion is just above it too, so a height
 // test moved neither, and the muscle stood still while the forearm swung away from it.
-export Spot moved_like(Atlas a,Pose p,bool woman,GrownUp age,Spot at_,List<int> bone){
+export Spot moved_like(Atlas a,Pose p,bool woman,GrownUp age,Spot at_,List<int> bone){return moved_on(a,p,woman,age,at_,bone,false);}
+export Spot moved_on(Atlas a,Pose p,bool woman,GrownUp age,Spot at_,List<int> bone,bool rides){
     int tall=a.tall;int x=at_.x;int y=at_.y;int z=at_.z;
     for(int s=0;s<2;s+=1){
         int side=1;Limbs l=p.left;if(s==1){side=-1;l=p.right;}
@@ -154,6 +271,22 @@ export Spot moved_like(Atlas a,Pose p,bool woman,GrownUp age,Spot at_,List<int> 
                 Solid got=turned_about(one,where,t[0],t[1],t[2]);
                 List<int> w=got.lumps;x=w[3]*10/MM;y=w[4]*10/MM;z=w[5]*10/MM;
             }
+        }
+    }
+    // And then the spine, over the top of all of it, exactly as stood() does and in the same order: a muscle fixed to
+    // a rib or a vertebra is carried by the back, and one fixed to the arm is carried by the chest the arm hangs on.
+    // Without this every muscle of the trunk measured the same length however the back was bent, so each came out
+    // with no action at all and the spine looked as though nothing worked it.
+    for(int region=0;region<3;region+=1){
+        List<int> t=spine_turns(p.back,region,woman,age);
+        if(t[0]==0&&t[1]==0&&t[2]==0){continue;}
+        int lo=back_base(a,region,tall);int hi=back_top(a,region,tall);
+        for(int step=0;step<SPINE_STEPS;step+=1){
+            int cut=lo+(hi-lo)*step/SPINE_STEPS;
+            if(!moved_by_spine(bone,cut,tall,region<2,region<2&&rides)){continue;}
+            Solid one=solid(1,MUSCLE);one.egg(spot(x,y,z),spot(1,1,1),0);one.build();
+            Solid got=turned_about(one,spot(0,cut*10,0),t[0]/SPINE_STEPS,t[1]/SPINE_STEPS,t[2]/SPINE_STEPS);
+            List<int> w=got.lumps;x=w[3]*10/MM;y=w[4]*10/MM;z=w[5]*10/MM;
         }
     }
     return spot(x,y,z);

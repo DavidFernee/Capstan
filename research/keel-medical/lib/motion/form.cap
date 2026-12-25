@@ -5,7 +5,14 @@
 // Wing Chun's first form are a question of strength, since the arms are held out for minutes at angles anyone can
 // reach; most of the hard positions in classical ballet are a question of flexibility, since the hip is asked for more
 // than its published range allows. The two arts were not chosen for variety. They stress different gates.
-export struct Hold { string name;string art;Limbs left;Limbs right;bool standing;int turnout; }
+export struct Hold { string name;string art;Limbs left;Limbs right;Back back;bool standing;int turnout;int facing; }
+// facing is where the body is turned relative to whoever is watching, in tenths of a degree: 0 square on, 450 for a
+// corner. It is not a joint and nothing in the body does it - the dancer stands differently on the floor - so it is
+// carried here and handed to the camera rather than to the skeleton. Without it croise and efface cannot be told
+// apart at all, since they differ in nothing but which way the whole dancer faces.
+export Hold hold_(string name,string art,Limbs l,Limbs r,Back b,bool standing,int turnout,int facing){
+    return new Hold{name:name,art:art,left:l,right:r,back:b,standing:standing,turnout:turnout,facing:facing};
+}
 // turnout is the angle the position wants each foot turned out from straight ahead, which is not the same as the angle
 // it wants of the hip, and conflating the two is the commonest error about ballet. First position wants 90 degrees a
 // side, 180 in all. A hip does not do that and is not meant to: measured in professional dancers, bilateral hip
@@ -26,43 +33,22 @@ export struct Verdict { string name;string art;bool reach;bool hold;List<Note> n
 export List<Hold> first_form(){
     List<Hold> h=new List<Hold>();
     Limbs stance=out_(limbs(100,250,0,0,0),-50,-150,0);                       // knees bent 25, thighs turned in 15
-    h.push(new Hold{name:"yee jee kim yeung ma (the stance)",art:"Wing Chun",left:stance,right:stance,standing:true,turnout:0});
+    h.push(hold_("yee jee kim yeung ma (the stance)","Wing Chun",stance,stance,tall_(),true,0,0));
     Limbs tan=out_(limbs(150,250,0,150,1150),-50,-150,0);                     // elbow 115, forearm on the centre line
-    h.push(new Hold{name:"tan sau (dispersing hand)",art:"Wing Chun",left:tan,right:stance,standing:true,turnout:0});
+    h.push(hold_("tan sau (dispersing hand)","Wing Chun",tan,stance,tall_(),true,0,0));
     Limbs fook=out_(limbs(150,250,0,100,1250),-50,-150,0);
-    h.push(new Hold{name:"fook sau (bridge-on hand)",art:"Wing Chun",left:fook,right:stance,standing:true,turnout:0});
+    h.push(hold_("fook sau (bridge-on hand)","Wing Chun",fook,stance,tall_(),true,0,0));
     Limbs wu=out_(limbs(150,250,0,200,1350),-50,-150,0);                      // hand up at the face, elbow 135
-    h.push(new Hold{name:"wu sau (protecting hand)",art:"Wing Chun",left:wu,right:stance,standing:true,turnout:0});
+    h.push(hold_("wu sau (protecting hand)","Wing Chun",wu,stance,tall_(),true,0,0));
     Limbs bong=out_(limbs(150,250,0,100,1200),-50,-150,550);                  // the elbow lifted out to 55
-    h.push(new Hold{name:"bong sau (wing arm)",art:"Wing Chun",left:bong,right:stance,standing:true,turnout:0});
+    h.push(hold_("bong sau (wing arm)","Wing Chun",bong,stance,tall_(),true,0,0));
     Limbs punch=out_(limbs(150,250,0,700,100),-50,-150,0);                    // arm forward 70, elbow all but straight
-    h.push(new Hold{name:"chung kuen (straight punch)",art:"Wing Chun",left:punch,right:stance,standing:true,turnout:0});
+    h.push(hold_("chung kuen (straight punch)","Wing Chun",punch,stance,tall_(),true,0,0));
     return h;
 }
 // Classical ballet. Turnout is asked of the hip alone here, which is the whole point of asking: in a dancer the rest
 // comes from the knee, the shank and the foot, and this body has only the hip to give.
-export List<Hold> ballet_forms(){
-    List<Hold> h=new List<Hold>();
-    Limbs one=out_(limbs(0,0,0,0,0),0,900,0);                                 // first position: 90 a side, 180 in all
-    h.push(new Hold{name:"first position",art:"ballet",left:one,right:one,standing:true,turnout:900});
-    Limbs two=out_(limbs(0,0,0,0,0),200,900,0);
-    h.push(new Hold{name:"second position",art:"ballet",left:two,right:two,standing:true,turnout:900});
-    Limbs demi=out_(limbs(300,450,250,0,0),100,900,0);
-    h.push(new Hold{name:"demi-plie in first",art:"ballet",left:demi,right:demi,standing:true,turnout:900});
-    Limbs grand=out_(limbs(700,1150,-500,0,0),200,900,0);                     // heels lift: the ankle points down
-    h.push(new Hold{name:"grand plie in first",art:"ballet",left:grand,right:grand,standing:true,turnout:900});
-    Limbs releve=out_(limbs(0,0,-450,0,0),0,900,0);
-    h.push(new Hold{name:"releve (demi-pointe)",art:"ballet",left:releve,right:releve,standing:true,turnout:900});
-    h.push(new Hold{name:"sur les pointes",art:"ballet",left:out_(limbs(0,0,-850,0,0),0,900,0),right:out_(limbs(0,0,-850,0,0),0,900,0),standing:true,turnout:900});
-    Limbs tendu=out_(limbs(0,0,-300,0,0),250,900,0);
-    h.push(new Hold{name:"tendu a la seconde",art:"ballet",left:tendu,right:one,standing:false,turnout:900});
-    h.push(new Hold{name:"battement a la seconde, 45 degrees",art:"ballet",left:out_(limbs(0,0,-300,0,0),450,900,0),right:one,standing:false,turnout:900});
-    h.push(new Hold{name:"developpe a la seconde, held at 90",art:"ballet",left:out_(limbs(0,0,-300,0,0),900,900,0),right:one,standing:false,turnout:900});
-    h.push(new Hold{name:"grand battement a la seconde, 120",art:"ballet",left:out_(limbs(0,0,-300,0,0),1200,900,0),right:one,standing:false,turnout:900});
-    h.push(new Hold{name:"arabesque",art:"ballet",left:out_(limbs(-450,0,-300,900,0),0,900,0),right:one,standing:false,turnout:900});
-    h.push(new Hold{name:"attitude derriere",art:"ballet",left:out_(limbs(-250,900,-300,900,0),200,900,0),right:one,standing:false,turnout:900});
-    return h;
-}
+export List<Hold> ballet_forms(){return repertoire();}
 export List<Hold> every_hold(){
     List<Hold> h=first_form();List<Hold> b=ballet_forms();
     for(int i=0;i<b.len();i+=1){h.push(b[i]);}
@@ -100,7 +86,7 @@ export Verdict can_do(Atlas a,Hold h,bool woman,GrownUp age,int kilos){
         if(hip_<h.turnout){notes.push(new Note{joint:"hip",what:"of the turnout wanted, this much must come from below the hip",by:h.turnout-hip_});}
     }
     bool hold=true;
-    Pose p=new Pose{left:h.left,right:h.right};
+    Pose p=posed(h.left,h.right,h.back);
     // Only a limb hanging free is weighed. A leg holding the body up carries what is above it, which this does not
     // reckon, so nothing is claimed about it either way.
     for(int j=0;j<5;j+=1){

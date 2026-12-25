@@ -338,8 +338,8 @@ test "turning a solid by nothing leaves it where it was" {
 // A body that bends at its joints, and only as far as the joint goes.
 test "a joint takes only what it has: a knee asked for two hundred degrees bends as far as a knee bends" {
     Atlas a=skeleton_of(1750);GrownUp g=grown_up(40);
-    Pose far=new Pose{left:limbs(0,2000,0,0,0),right:still_()};
-    Pose most=new Pose{left:limbs(0,0,0,0,0),right:still_()};
+    Pose far=pose_(limbs(0,2000,0,0,0),still_());
+    Pose most=pose_(limbs(0,0,0,0,0),still_());
     if(let k=usual_range(Movement.KneeBend,false,g)){most.left.knee=k;}else{assert(false);}
     List<Solid> one=stood(a,far,false,g);List<Solid> two=stood(a,most,false,g);
     int apart=0;for(int i=0;i<one.len();i+=1){List<int> p=span_(one[i]);List<int> q=span_(two[i]);for(int k=0;k<6;k+=1){apart=fx_max(apart,fx_abs(p[k]-q[k]));}}
@@ -361,7 +361,7 @@ test "every joint carries its limb the way that joint goes" {
         if(j==4){watch="left ulna";want=-1;l=limbs(0,0,0,0,600);}
         int k=-1;for(int i=0;i<a.many();i+=1){if(a.parts[i].name==watch){k=i;}}
         assert(k>=0);
-        List<Solid> b=stood(a,new Pose{left:l,right:still_()},false,g);
+        List<Solid> b=stood(a,pose_(l,still_()),false,g);
         List<int> r0=span_(r[k]);List<int> b0=span_(b[k]);
         int dx=(b0[0]+b0[3])/2-(r0[0]+r0[3])/2;int dy=(b0[1]+b0[4])/2-(r0[1]+r0[4])/2;
         // The elbow is not a knee turned over: the forearm comes up in front, which carries the olecranon out of its
@@ -381,8 +381,8 @@ test "a bent limb stays on the bone above it, at every height" {
             if(a.parts[i].name=="left tibia"){tib=i;}
         }
         assert(fem>=0&&tib>=0);
-        Pose up=new Pose{left:still_(),right:still_()};
-        Pose bent=new Pose{left:limbs(0,900,0,0,0),right:still_()};
+        Pose up=pose_(still_(),still_());
+        Pose bent=pose_(limbs(0,900,0,0,0),still_());
         List<Solid> r=stood(a,up,false,g);List<Solid> b=stood(a,bent,false,g);
         int held=nearest_lump(r[fem],r[tib]);
         int drift=lump_to(b[fem],b[tib],held)-lump_to(r[fem],r[tib],held);
@@ -409,7 +409,7 @@ int lump_to(Solid p,Solid q,int j){
 }
 test "a bent knee carries the shin and the foot and leaves the other leg alone" {
     Atlas a=skeleton_of(1750);GrownUp g=grown_up(40);
-    Pose p=new Pose{left:limbs(0,900,0,0,0),right:still_()};
+    Pose p=pose_(limbs(0,900,0,0,0),still_());
     List<Solid> rest=new List<Solid>();for(int i=0;i<a.many();i+=1){rest.push(a.parts[i].shape);}
     List<Solid> bent=stood(a,p,false,g);int moved=0;int still=0;
     for(int i=0;i<a.many();i+=1){
@@ -943,7 +943,7 @@ test "the lines the crossing muscles are kept as agree with the muscles the atla
 }
 test "a muscle that crosses a joint shortens when the joint closes, and stays on both its bones" {
     Patient p=grown_man(1750);Atlas a=p.atlas_();GrownUp g=grown_up(30);
-    Pose bent=new Pose{left:limbs(0,900,0,0,900),right:still_()};
+    Pose bent=pose_(limbs(0,900,0,0,900),still_());
     List<Pulled> now=pulled_muscles(a,bent,false,g);
     List<Solid> bones=stood(a,bent,false,g);
     int hamstring=-1;int biceps=-1;int quad=-1;
@@ -1043,18 +1043,18 @@ test "the three movements out of the walking plane carry the limb where they say
     List<int> still_arm=where_of(a,upright(),"left humerus",age);
     // Turning out carries the toes away from the midline, towards +z, which is the left. It used to carry them the
     // other way: the yaw that turns_of asks for runs the opposite way to the name, and only a measurement showed it.
-    Pose out_t=new Pose{left:out_(limbs(0,0,0,0,0),0,450,0),right:still_()};
+    Pose out_t=pose_(out_(limbs(0,0,0,0,0),0,450,0),still_());
     List<int> toe=where_of(a,out_t,"left great toe, last bone",age);
     assert(toe[2]>still_toe[2]+100);                                           // at least 10 mm further out
-    Pose in_t=new Pose{left:out_(limbs(0,0,0,0,0),0,-450,0),right:still_()};
+    Pose in_t=pose_(out_(limbs(0,0,0,0,0),0,-450,0),still_());
     assert(where_of(a,in_t,"left great toe, last bone",age)[2]<still_toe[2]-100);
     // Opening carries the whole leg out to the side and up.
-    Pose op=new Pose{left:out_(limbs(0,0,0,0,0),450,0,0),right:still_()};
+    Pose op=pose_(out_(limbs(0,0,0,0,0),450,0,0),still_());
     List<int> toe2=where_of(a,op,"left great toe, last bone",age);
     assert(toe2[2]>still_toe[2]+4000&&toe2[1]>still_toe[1]+1500);
     // Lifting the arm sideways carries it out to the side, not up over the head. This is the one that caught the bug:
     // every joint used to sit at z=0, so the arm swung about the spine and came up above the shoulder instead of out.
-    Pose wi=new Pose{left:out_(limbs(0,0,0,0,0),0,0,450),right:still_()};
+    Pose wi=pose_(out_(limbs(0,0,0,0,0),0,0,450),still_());
     List<int> arm=where_of(a,wi,"left humerus",age);
     Spot sh=joint_side(a,3,a.tall,1);
     // The middle of the bone, not its end: the head stays at the shoulder and only the far end swings, so the middle
@@ -1067,7 +1067,7 @@ test "the three movements out of the walking plane carry the limb where they say
 test "a limb held out to the side asks more of the joint than the same limb hanging" {
     Patient p=grown_man(1750);Atlas a=p.atlas_();assert(a.many()>10);GrownUp age=grown_up(39);int kg=p.weight();
     int hanging=gravity_at(a,upright(),false,age,kg,0,1);
-    Pose out_=new Pose{left:out_(limbs(0,0,0,0,0),450,0,0),right:still_()};
+    Pose out_=pose_(out_(limbs(0,0,0,0,0),450,0,0),still_());
     int sideways=gravity_at(a,out_,false,age,kg,0,1);
     // A hanging leg is not quite free of the hip: the thigh bone slants inwards from the hip to the knee, so the
     // leg's weight hangs a few centimetres inside the joint and asks it for a couple of newton-metres even at rest.
@@ -1079,7 +1079,7 @@ test "a limb held out to the side asks more of the joint than the same limb hang
     // is 28 N.m. Within a fifth of that is close enough for a check that the sums are the right size.
     assert(fx_abs(sideways-28000)<6000);
     // The arm is lighter and shorter, so the shoulder is asked for far less than the hip.
-    Pose wi=new Pose{left:out_(limbs(0,0,0,0,0),0,0,900),right:still_()};
+    Pose wi=pose_(out_(limbs(0,0,0,0,0),0,0,900),still_());
     int arm=gravity_at(a,wi,false,age,kg,3,1);
     assert(arm>3000&&arm<arm_cap(kg));
     int shares=0;List<Segment> ss=segments();
@@ -1119,27 +1119,42 @@ test "the two arts fail at different joints, and each for its own reason" {
     assert(reached>=5&&reached<b.len());                                       // some within reach, some not
 }
 test "each ballet position runs out at the joint it is known for" {
-    Patient p=grown_man(1750);Atlas a=p.atlas_();assert(a.many()>10);GrownUp age=grown_up(39);int kg=p.weight();
+    Patient p=grown_man(1750);Atlas a=p.atlas_();assert(a.many()>10);GrownUp g=grown_up(39);int kg=p.weight();
     List<Hold> b=ballet_forms();
-    for(int i=0;i<b.len();i+=1){
-        Verdict v=can_do(a,b[i],false,age,kg);
-        string at_="";int by=0;
-        for(int k=0;k<v.notes.len();k+=1){
-            Note n=v.notes[k];
-            if(n.what=="will not bend that far"||n.what=="will not open that far"){at_=n.joint+" "+n.what;by=fx_abs(n.by);}
+    // Looked up by name, and every name must be found. A test that fetches positions by name and quietly matches
+    // none of them passes while checking nothing, which is what happened when these were renamed: the names below
+    // are asserted present so a rename breaks the test instead of emptying it.
+    List<string> want=new List<string>();List<string> at_=new List<string>();
+    List<int> least=new List<int>();List<int> most=new List<int>();
+    want.push("sur les pointes");at_.push("ankle will not bend that far");least.push(250);most.push(400);
+    want.push("developpe a la seconde");at_.push("hip will not open that far");least.push(400);most.push(500);
+    want.push("grand battement a la seconde");at_.push("hip will not open that far");least.push(700);most.push(800);
+    want.push("first arabesque");at_.push("hip will not bend that far");least.push(200);most.push(350);
+    want.push("fourth arabesque");at_.push("hip will not bend that far");least.push(200);most.push(350);
+    want.push("demi-plie in first");at_.push("ankle will not bend that far");least.push(80);most.push(200);
+    want.push("first position of the feet");at_.push("");least.push(0);most.push(0);
+    want.push("retire (passe)");at_.push("");least.push(0);most.push(0);
+    want.push("cambre back");at_.push("");least.push(0);most.push(0);
+    for(int w=0;w<want.len();w+=1){
+        bool found=false;
+        for(int i=0;i<b.len();i+=1){
+            if(b[i].name!=want[w]){continue;}
+            found=true;
+            Verdict v=can_do(a,b[i],false,g,kg);
+            string worst="";int by=0;
+            for(int k=0;k<v.notes.len();k+=1){
+                Note n=v.notes[k];
+                if(n.what=="will not bend that far"||n.what=="will not open that far"){worst=n.joint+" "+n.what;by=fx_abs(n.by);}
+            }
+            assert(worst==at_[w]);
+            if(at_[w]!=""){assert(by>=least[w]&&by<=most[w]);}
         }
-        // Pointe stands on an ankle pointed further than an ordinary one goes; the deep knee bends and the leg lifted
-        // to the side run out at the hip. Naming which joint, and by how many degrees, is the whole use of this.
-        if(b[i].name=="sur les pointes"){assert(at_=="ankle will not bend that far"&&by>250&&by<400);}
-        if(b[i].name=="developpe a la seconde, held at 90"){assert(at_=="hip will not open that far"&&by>400&&by<500);}
-        if(b[i].name=="grand battement a la seconde, 120"){assert(at_=="hip will not open that far"&&by>700&&by<800);}
-        if(b[i].name=="arabesque"){assert(at_=="hip will not bend that far"&&by>200&&by<350);}
-        if(b[i].name=="first position"){assert(at_=="");}                      // nothing but the turnout
+        assert(found);
     }
-    // Holding a leg out at 45 degrees is within an ordinary person's strength even though 90 degrees is beyond their
-    // range: the two gates are separate, and this is a position that passes one and fails the other.
-    Pose at45=new Pose{left:out_(limbs(0,0,-300,0,0),450,900,0),right:still_()};
-    int need=gravity_at(a,at45,false,age,kg,0,1);
+    // Holding a leg out at 45 degrees is within an ordinary person's strength even though 90 is beyond their range:
+    // the two gates are separate, and this is a position that passes one and fails the other.
+    Pose at45=pose_(out_(limbs(0,0,-300,0,0),450,900,0),still_());
+    int need=gravity_at(a,at45,false,g,kg,0,1);
     if(let can=can_make(0,false,kg,true)){assert(need<can*2/3);}else{assert(false);}
 }
 test "every muscle on the right is the exact mirror of the one on the left" {
@@ -1179,7 +1194,7 @@ test "a leg joint carries the leg and not the hand that hangs beside it" {
     // arm. It used to be the whole test, and the hip swung the hand with the thigh: every wrist bone and every finger
     // went with the leg, in the walk as well as in a pose. Opening the hip is the plainest way to see it, because the
     // leg goes a long way and the hand should not move at all.
-    Pose op=new Pose{left:out_(limbs(0,0,0,0,0),450,0,0),right:still_()};
+    Pose op=pose_(out_(limbs(0,0,0,0,0),450,0,0),still_());
     List<Solid> ss=stood(a,op,false,g);
     int moved=0;int checked=0;
     for(int i=0;i<a.many();i+=1){
@@ -1259,10 +1274,15 @@ test "what each muscle does falls out of where it is fixed, and agrees with the 
         int r=moment_on(a,false,g,n,2,1,100);
         assert(r<-25&&r>-45);                                                  // negative: it points the foot
     }
-    // The three that work the shoulder blade turn no joint this body moves, and say so rather than looking idle.
+    // Two of the three that work the shoulder blade turn no joint this body moves, and say so rather than looking
+    // idle: the blade does not yet move on the ribs. The third is different, and the measurement found it. The
+    // levator scapulae runs from the neck to the blade, so with the blade held it leans and arches the neck, which
+    // is what it is described as doing, and the spine bending is what let it show.
     assert(what_it_does(a,false,g,"left rhomboids",4).len()==0);
-    assert(what_it_does(a,false,g,"left levator scapulae",4).len()==0);
     assert(what_it_does(a,false,g,"left serratus anterior",4).len()==0);
+    List<Action> lev=what_it_does(a,false,g,"left levator scapulae",4);
+    assert(lev.len()==3);
+    for(int i=0;i<lev.len();i+=1){assert(lev[i].joint==7);}                    // all of it at the neck
     // And a muscle that crosses two joints is found at both: the rectus femoris alone of the four lifts the thigh.
     assert(what_it_does(a,false,g,"left rectus femoris",20).len()>=2);
     assert(what_it_does(a,false,g,"left vastus lateralis",20).len()==1);
@@ -1279,3 +1299,246 @@ bool named_among(List<Action> m,string name){
     for(int i=0;i<m.len();i+=1){if(m[i].name==name){return true;}}
     return false;
 }
+test "the spine bends the way each of its three movements is named" {
+    Patient p=grown_man(1750);Atlas a=p.atlas_();assert(a.many()>10);GrownUp g=grown_up(39);
+    List<int> up=middle_of(a,upright(),"breastbone",g);
+    List<int> head=middle_of(a,upright(),"cranium",g);
+    // Forward is -x. A bend of the back carries everything above it, so the same turn that swings a limb forward
+    // would send the chest backwards: both the bend and the lean are negated for that, and these say so.
+    Back fold=new Back{low:spine(400,0,0),mid:spine(270,0,0),neck:straight_()};
+    List<int> f=middle_of(a,posed(still_(),still_(),fold),"breastbone",g);
+    assert(f[0]<up[0]-80);                                                     // well forward
+    assert(f[1]<up[1]-150);                                                    // and a long way down
+    Back arch=new Back{low:spine(-250,0,0),mid:spine(-140,0,0),neck:spine(-500,0,0)};
+    List<int> b=middle_of(a,posed(still_(),still_(),arch),"breastbone",g);
+    // The arch is the smaller movement of the two, as the ranges have it: forty degrees of extension against seventy
+    // of flexion, so the chest travels about half as far back as it does forward.
+    assert(b[0]>up[0]+100);                                                    // the cambre goes the other way
+    assert(middle_of(a,posed(still_(),still_(),arch),"cranium",g)[0]>head[0]+200);
+    // Leaning to the left carries the chest to +z, and tips the left shoulder down and the right one up.
+    Back lean=new Back{low:spine(0,180,0),mid:spine(0,180,0),neck:straight_()};
+    Pose lp=posed(still_(),still_(),lean);
+    assert(middle_of(a,lp,"breastbone",g)[2]>up[2]+80);
+    assert(middle_of(a,lp,"left shoulder blade",g)[1]<middle_of(a,lp,"right shoulder blade",g)[1]-80);
+    // Turning to the left brings the right shoulder forward and carries the left one back.
+    Back turn=new Back{low:spine(0,0,130),mid:spine(0,0,250),neck:straight_()};
+    Pose tp=posed(still_(),still_(),turn);
+    assert(middle_of(a,tp,"right shoulder blade",g)[0]<middle_of(a,tp,"left shoulder blade",g)[0]-80);
+    // Nothing of the legs stirs for any of it: the spine starts above the sacrum.
+    for(int i=0;i<3;i+=1){
+        Pose q=lp;if(i==1){q=tp;}if(i==2){q=posed(still_(),still_(),fold);}
+        assert(fx_abs(middle_of(a,q,"left tibia",g)[2]-middle_of(a,upright(),"left tibia",g)[2])<5);
+        assert(fx_abs(middle_of(a,q,"sacrum",g)[0]-middle_of(a,upright(),"sacrum",g)[0])<5);
+    }
+    // An arm is carried by the chest, so a bend of the back takes the hand with it wherever the hand happens to be -
+    // even down by the hip, below the joint that moved, where a height test alone would have left it behind. It is
+    // carried as held and not as hanging: the arm keeps its shape against the chest, which is what a position of
+    // either art means by an arm, so in a deep fold the hand ends up behind the body and not under it. A hanging arm
+    // would need gravity, which is not here.
+    List<int> hand=middle_of(a,upright(),"left capitate",g);
+    List<int> hand2=middle_of(a,posed(still_(),still_(),fold),"left capitate",g);
+    int moved=fx_abs(hand2[0]-hand[0])+fx_abs(hand2[1]-hand[1]);
+    assert(moved>150);                                                         // it is carried, not left behind
+    assert(fx_abs(reach_(a,upright(),g)-reach_(a,posed(still_(),still_(),fold),g))<12);
+    // And the back curves rather than folding at one point: the chest leans less than the head does.
+    List<int> h3=middle_of(a,posed(still_(),still_(),fold),"cranium",g);
+    assert(h3[0]<f[0]);
+}
+List<int> middle_of(Atlas a,Pose p,string name,GrownUp age){
+    List<Solid> ss=stood(a,p,false,age);
+    for(int i=0;i<a.many();i+=1){
+        if(a.parts[i].name==name){List<int> q=span_(ss[i]);List<int> m=new List<int>();
+            m.push((q[0]+q[3])/2);m.push((q[1]+q[4])/2);m.push((q[2]+q[5])/2);return m;}
+    }
+    assert(false);return new List<int>();
+}
+test "the spine is held to its published range in every plane" {
+    Patient p=grown_man(1750);Atlas a=p.atlas_();assert(a.many()>10);GrownUp g=grown_up(39);
+    // The neck is as Celik and others measured it in 300 healthy adults; the trunk's totals are theirs and the share
+    // each region takes follows the anatomy, because a goniometer on the skin cannot separate the two.
+    assert(range_or(Movement.NeckBend,g)==577&&range_or(Movement.NeckArch,g)==591);
+    assert(range_or(Movement.NeckSide,g)==421&&range_or(Movement.NeckTurn,g)==711);
+    assert(range_or(Movement.BackBend,g)+range_or(Movement.ChestBend,g)==699);
+    assert(range_or(Movement.BackArch,g)+range_or(Movement.ChestArch,g)==400);
+    assert(range_or(Movement.BackTurn,g)+range_or(Movement.ChestTurn,g)==385);
+    assert(range_or(Movement.ChestTurn,g)>range_or(Movement.BackTurn,g));      // the chest turns, the low back little
+    assert(range_or(Movement.BackBend,g)>range_or(Movement.ChestBend,g));      // the low back bends, the chest little
+    // Asking for more than the body has gets the body's own limit and not the asking.
+    Back far=new Back{low:spine(3000,0,0),mid:spine(3000,0,0),neck:straight_()};
+    Back most=new Back{low:spine(420,0,0),mid:spine(279,0,0),neck:straight_()};
+    List<int> x=middle_of(a,posed(still_(),still_(),far),"breastbone",g);
+    List<int> y=middle_of(a,posed(still_(),still_(),most),"breastbone",g);
+    for(int k=0;k<3;k+=1){assert(fx_abs(x[k]-y[k])<5);}
+    assert(from_a_population(Movement.NeckBend));
+}
+// How far the hand lies from the shoulder: unchanged by any bend of the back, since the arm is carried whole.
+int reach_(Atlas a,Pose p,GrownUp g){
+    List<int> h=middle_of(a,p,"left capitate",g);List<int> s=middle_of(a,p,"left shoulder blade",g);
+    int dx=h[0]-s[0];int dy=h[1]-s[1];int dz=h[2]-s[2];
+    return fx_sqrt(dx*dx+dy*dy+dz*dz);
+}
+int range_or(Movement m,GrownUp age){if(let r=usual_range(m,false,age)){return r;}return -1;}
+test "the muscles of the trunk and the neck work the spine, and work it the way they are described" {
+    Patient p=grown_man(1750);Atlas a=p.atlas_();assert(a.many()>10);GrownUp g=grown_up(39);
+    // Nothing here is declared either. These muscles were shapes until the spine bent, so none of them did anything
+    // at all; now each is a line between bones like the rest and its action is measured off the skeleton.
+    // The three columns of the erector spinae arch the back, and the straight muscle of the belly bends it forward.
+    List<Action> arch=movers(a,false,g,5,1,-1,20);
+    assert(named_among(arch,"left iliocostalis"));
+    assert(named_among(arch,"left longissimus"));
+    assert(named_among(arch,"left multifidus"));
+    assert(!named_among(arch,"left rectus abdominis"));                        // which does the opposite
+    List<Action> fold=movers(a,false,g,5,1,1,20);
+    assert(fold.len()==1&&fold[0].name=="left rectus abdominis");
+    assert(fold[0].arm_>50);
+    // The two oblique muscles are a pair that turn the trunk opposite ways, which is the whole point of their having
+    // fibres running opposite ways. The inner one turns it to its own side and the outer one to the other.
+    assert(moment_on(a,false,g,"left internal oblique",6,0,100)>5);
+    assert(moment_on(a,false,g,"left external oblique",6,0,100)<-5);
+    // Both lean the trunk to their own side, and strongly: that is what they share.
+    assert(moment_on(a,false,g,"left internal oblique",5,2,100)>60);
+    assert(moment_on(a,false,g,"left external oblique",5,2,100)>60);
+    // The sternocleidomastoid turns the head to the other side, which is the fact everyone is taught about it.
+    assert(moment_on(a,false,g,"left sternocleidomastoid",7,0,100)<-5);
+    // The splenius arches the neck back, and is the strongest thing that does.
+    List<Action> neck=movers(a,false,g,7,1,-1,10);
+    assert(neck.len()>=2&&neck[0].name=="left splenius");
+    // The deep muscle in front of the neck bends it forward and nothing else of consequence.
+    assert(moment_on(a,false,g,"left longus colli",7,1,100)>=3);
+    // The muscle that wraps the waist without working the spine says so: it has leverage to lean the trunk, because
+    // it passes to one side of it, but next to none to bend or arch it.
+    assert(fx_abs(moment_on(a,false,g,"left transversus abdominis",5,1,100))<20);
+    // And the whole trunk set really is declared by bones now, not laid out as shapes.
+    List<Pull> ps=every_pull(a);
+    int trunk=0;
+    for(int i=0;i<ps.len();i+=1){
+        if(ps[i].name=="left iliocostalis"||ps[i].name=="left rectus abdominis"||ps[i].name=="left splenius"
+          ||ps[i].name=="left trapezius, upper part"||ps[i].name=="left sternocleidomastoid"){trunk+=1;}
+    }
+    assert(trunk==5);
+    assert(ps.len()>=130&&ps.len()%2==0);
+}
+test "the standard repertoire is there, and the back is what makes most of it" {
+    Patient p=grown_man(1750);Atlas a=p.atlas_();assert(a.many()>10);GrownUp _g=grown_up(39);
+    List<Hold> b=ballet_forms();
+    assert(b.len()>=40);
+    // The five positions of the feet and the four of the arms after Vaganova, with her preparatory position.
+    for(int i=0;i<5;i+=1){assert(named_hold(b,$"{foot_name(i)} position of the feet"));}
+    for(int i=0;i<4;i+=1){assert(named_hold(b,$"arms in {arm_name(i)}"));}
+    // The four arabesques of the Russian school, and the five that Cecchetti counts are not claimed.
+    for(int i=0;i<4;i+=1){
+        string n="first arabesque";if(i==1){n="second arabesque";}if(i==2){n="third arabesque";}if(i==3){n="fourth arabesque";}
+        assert(named_hold(b,n));
+    }
+    // The legs of all four arabesques are the same. What names them is the arms and the shoulders, which is a thing
+    // a library of angles can say plainly and a photograph cannot.
+    Limbs first_=held_hold(b,"first arabesque").left;
+    for(int i=1;i<4;i+=1){
+        string n="second arabesque";if(i==2){n="third arabesque";}if(i==3){n="fourth arabesque";}
+        Limbs l=held_hold(b,n).left;
+        assert(l.hip==first_.hip&&l.knee==first_.knee&&l.open_==first_.open_&&l.turn_==first_.turn_);
+        assert(held_hold(b,n).right.arm!=held_hold(b,"first arabesque").right.arm
+             ||held_hold(b,n).back.mid.turn_!=held_hold(b,"first arabesque").back.mid.turn_);
+    }
+    // Croise and efface are the same shape turned to a different corner. Nothing in the body tells them apart, so
+    // the facing is carried beside the angles and handed to the camera.
+    assert(held_hold(b,"croise devant").facing>0);
+    assert(held_hold(b,"efface devant").facing<0);
+    // And the back really is doing the work: an arabesque is arched, a penchee is folded forward, a cambre is the
+    // back alone with the legs at rest.
+    // An arabesque's back does two things at once, and both must be there: the trunk tipped forward over the
+    // supporting leg low down, and the chest arched back above it. Arched alone the body just leans backwards.
+    Hold ar=held_hold(b,"first arabesque");
+    assert(ar.back.low.bend>50&&ar.back.mid.bend<-100&&ar.back.neck.bend<0);
+    // A penchee is the same leg with the trunk folded much further forward and no arch left in it.
+    Hold pe=held_hold(b,"arabesque penchee");
+    assert(pe.back.low.bend>ar.back.low.bend+80&&pe.back.mid.bend>0);
+    Hold c=held_hold(b,"cambre back");
+    assert(c.back.low.bend<-150&&c.left.hip==0&&c.left.knee==0);
+    Hold s=held_hold(b,"cambre to the side");
+    assert(s.back.low.side_>100&&s.back.low.bend==0);
+    // Epaulement turns the shoulders on the hips: the chest turns and the lower back does not.
+    Hold e=held_hold(b,"port de bras, head turned");
+    assert(e.back.mid.turn_!=0&&e.back.low.turn_==0);
+}
+bool named_hold(List<Hold> b,string n){for(int i=0;i<b.len();i+=1){if(b[i].name==n){return true;}}return false;}
+Hold held_hold(List<Hold> b,string n){
+    for(int i=0;i<b.len();i+=1){if(b[i].name==n){return b[i];}}
+    assert(false);return b[0];
+}
+test "each position puts the working foot where its name says, measured on the body" {
+    Patient p=grown_man(1750);Atlas a=p.atlas_();assert(a.many()>10);GrownUp g=grown_up(39);
+    List<Hold> b=ballet_forms();
+    // The angles are one thing and the shape they make is another. A position can be typed correctly and still put
+    // the foot in the wrong place, so this asks the body where the foot ended up. Front is -x, up is +y, the left
+    // is +z, and the working leg here is always the left.
+    List<int> rest=foot_at(a,held_hold(b,"first position of the feet"),g);
+    // Devant: the foot goes in front. Derriere and the arabesques: behind. A la seconde: out to the side.
+    List<int> dev=foot_at(a,held_hold(b,"developpe devant"),g);
+    assert(dev[0]<rest[0]-300&&dev[1]>rest[1]+300);                            // forward and well up
+    // Derriere carries the foot behind - but not up, and that is the finding rather than a fault. A hip has about
+    // seventeen degrees of extension, and a leg swung back seventeen degrees from the hip, with the foot pointed,
+    // ends a little lower than it started. Every degree of an arabesque above that comes from the pelvis tilting and
+    // the back arching over it, and this body tilts no pelvis. So the verdict must say the hip ran out.
+    List<int> der=foot_at(a,held_hold(b,"developpe derriere"),g);
+    assert(der[0]>rest[0]+100);                                                // behind
+    assert(ran_out(a,held_hold(b,"developpe derriere"),g,p.weight(),"hip"));
+    List<int> sec=foot_at(a,held_hold(b,"developpe a la seconde"),g);
+    assert(sec[2]>rest[2]+300&&sec[1]>rest[1]+200);                            // out to its own side, and up
+    assert(fx_abs(sec[0]-rest[0])<250);                                        // and neither forward nor back
+    // A grand battement goes higher than a developpe to the same side, because it is asked for more even though the
+    // hip runs out at the same place: what rises further is the rest of the line, not the hip.
+    assert(foot_at(a,held_hold(b,"grand battement devant"),g)[1]>dev[1]);
+    // Retire gathers the foot to the supporting knee: up, but not away.
+    List<int> ret=foot_at(a,held_hold(b,"retire (passe)"),g);
+    int knee=part_mid(a,upright(),"left kneecap",g)[1];
+    assert(ret[1]>rest[1]+250&&fx_abs(ret[0]-rest[0])<350);
+    assert(ret[1]<knee+200);                                                   // at the knee, not above the hip
+    // Tendu keeps the toe on the floor; a degage lifts it off. That is the whole difference between the two.
+    List<int> ten=foot_at(a,held_hold(b,"tendu a la seconde"),g);
+    List<int> deg=foot_at(a,held_hold(b,"degage a la seconde"),g);
+    assert(ten[1]<rest[1]+120);                                                // still down
+    assert(deg[1]>ten[1]+80);                                                  // and off the ground
+    assert(deg[2]>ten[2]);                                                     // further out as it rises
+    // Second position stands wider than first, and fifth no wider than first.
+    assert(foot_at(a,held_hold(b,"second position of the feet"),g)[2]>rest[2]+80);
+    assert(foot_at(a,held_hold(b,"fifth position of the feet"),g)[2]<=rest[2]+20);
+    // A releve lifts the heel off the floor and on pointe it lifts further - measured as the heel above the toe,
+    // because this body stands on nothing. It is rooted at the pelvis and there is no floor under it, so a releve
+    // turns the foot about the ankle in place instead of carrying the body up, and the toe goes below where the
+    // floor would be. What is true either way is the angle of the foot, and that is what this asks for.
+    int flat=heel_at(a,held_hold(b,"first position of the feet"),g)-foot_at(a,held_hold(b,"first position of the feet"),g)[1];
+    int up_=heel_at(a,held_hold(b,"releve (demi-pointe)"),g)-foot_at(a,held_hold(b,"releve (demi-pointe)"),g)[1];
+    int pt=heel_at(a,held_hold(b,"sur les pointes"),g)-foot_at(a,held_hold(b,"sur les pointes"),g)[1];
+    assert(up_>flat+80);
+    assert(pt>up_);
+    // And the back: a cambre back carries the head behind the hips, a cambre forward well in front of them, and a
+    // cambre to the side carries it off the midline without doing either.
+    int hip=part_mid(a,upright(),"sacrum",g)[0];
+    assert(head_at(a,held_hold(b,"cambre back"),g)[0]>hip+150);
+    assert(head_at(a,held_hold(b,"cambre forward"),g)[0]<hip-250);
+    List<int> sidew=head_at(a,held_hold(b,"cambre to the side"),g);
+    assert(fx_abs(sidew[2])>200&&fx_abs(sidew[0]-hip)<200);
+}
+// Whether the verdict on a position names a joint that ran out of range.
+bool ran_out(Atlas a,Hold h,GrownUp g,int kg,string joint){
+    Verdict v=can_do(a,h,false,g,kg);
+    for(int i=0;i<v.notes.len();i+=1){
+        Note n=v.notes[i];
+        if(n.joint!=joint){continue;}
+        if(n.what=="will not bend that far"||n.what=="will not open that far"){return true;}
+    }
+    return false;
+}
+List<int> part_mid(Atlas a,Pose p,string n,GrownUp g){
+    List<Solid> ss=stood(a,p,false,g);
+    for(int i=0;i<a.many();i+=1){
+        if(a.parts[i].name!=n){continue;}
+        List<int> q=span_(ss[i]);List<int> m=new List<int>();
+        m.push((q[0]+q[3])/2);m.push((q[1]+q[4])/2);m.push((q[2]+q[5])/2);return m;
+    }
+    assert(false);return new List<int>();
+}
+List<int> foot_at(Atlas a,Hold h,GrownUp g){return part_mid(a,posed(h.left,h.right,h.back),"left great toe, last bone",g);}
+int heel_at(Atlas a,Hold h,GrownUp g){return part_mid(a,posed(h.left,h.right,h.back),"left heel bone",g)[1];}
+List<int> head_at(Atlas a,Hold h,GrownUp g){return part_mid(a,posed(h.left,h.right,h.back),"cranium",g);}

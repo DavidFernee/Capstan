@@ -1,0 +1,124 @@
+// Keel medical library: motion/ballet. The standard repertoire of positions, as angles of the joints.
+//
+// Schools differ, and where they do this follows the Russian school after Vaganova, which has a preparatory position
+// of the arms and three more, and four arabesques; the Cecchetti method counts five arabesques and eight directions
+// of the body, and the French school two arabesques. The positions of the feet are the five, and those are the same
+// in every school. Where a name below belongs to one school and not another, the comment says so.
+//
+// A position is three things here and they are kept apart, because they fail apart. The legs and arms are angles of
+// the joints. The back is its own three bends, and without it no arabesque, cambre, penche or epaulement can be
+// stated at all, which is why this file could not exist until the spine did. And the facing is neither: croise and
+// efface are the same body turned to a different corner of the room, so the facing goes to the camera.
+
+// ---- the arms ----
+// Vaganova's preparatory position and three. Each is the shoulder lifted forward, lifted out to the side, and the
+// elbow rounded; a ballet arm is never straight, which is what the elbow figures are for.
+export Limbs arms_(int which,Limbs l){
+    // A ballet arm is never straight and never square. Each of these is the shoulder carried a little forward of the
+    // body's plane as well as lifted out from it, with the elbow kept soft: an arm lifted straight out to the side
+    // with a straight elbow is the one shape the school never uses, and it was what the first figures here drew.
+    if(which==0){return out_(limbs(l.hip,l.knee,l.ankle,250,420),l.open_,l.turn_,150);}   // bras bas, low and rounded
+    if(which==1){return out_(limbs(l.hip,l.knee,l.ankle,550,560),l.open_,l.turn_,250);}   // first, rounded in front
+    if(which==2){return out_(limbs(l.hip,l.knee,l.ankle,220,300),l.open_,l.turn_,700);}   // second, out and a little down
+    if(which==3){return out_(limbs(l.hip,l.knee,l.ankle,350,460),l.open_,l.turn_,1380);}  // third, above the head
+    return out_(limbs(l.hip,l.knee,l.ankle,600,180),l.open_,l.turn_,350);                 // allonge, reaching forward
+}
+export string arm_name(int which){
+    if(which==0){return "bras bas";}if(which==1){return "first";}if(which==2){return "second";}
+    if(which==3){return "third";}return "allonge";
+}
+// ---- the feet ----
+// The five, each with the turnout asked of the hip in full. Third and fifth cross one foot over the other, which is
+// an offset along the floor rather than an angle, so what is kept here is what the joints do: the drawing in of the
+// thigh that puts one heel against the other foot.
+export Limbs foot_(int which){
+    if(which==0){return out_(limbs(0,0,0,0,0),0,900,0);}                                  // first, heels together
+    if(which==1){return out_(limbs(0,0,0,0,0),250,900,0);}                                // second, a foot apart
+    if(which==2){return out_(limbs(0,0,0,0,0),60,900,0);}                                 // third, heel to the instep
+    if(which==3){return out_(limbs(250,0,0,0,0),80,900,0);}                               // fourth, one foot forward
+    return out_(limbs(0,0,0,0,0),-40,900,0);                                              // fifth, one foot crossed
+}
+export string foot_name(int which){
+    if(which==0){return "first";}if(which==1){return "second";}if(which==2){return "third";}
+    if(which==3){return "fourth";}return "fifth";
+}
+// ---- the back ----
+// An arabesque is not a leg lifted behind: it is a leg lifted behind with the back arched over it, and the arch is
+// most of what makes the line. A cambre is the back alone.
+export Back arched(int by){return new Back{low:spine(-by*6/10,0,0),mid:spine(-by*4/10,0,0),neck:spine(-by*3/10,0,0)};}
+export Back tipped(int by){return new Back{low:spine(by*6/10,0,0),mid:spine(by*4/10,0,0),neck:straight_()};}
+// Epaulement: the shoulders turned on the hips, which is what makes a position look spoken rather than stood in.
+export Back shouldered(Back b,int turn){
+    return new Back{low:b.low,mid:spine(b.mid.bend,b.mid.side_,turn),neck:spine(b.neck.bend,b.neck.side_,-turn/3)};
+}
+// An arabesque's back: arched, and tipped a little forward over the supporting leg as the working leg rises.
+// An arabesque's back is two things at once and it does not read as an arabesque unless both are there: the whole
+// trunk tipped forward over the supporting leg, which happens low down, and the chest and neck arched back above it,
+// which is what carries the head up and makes the line. Arched alone, with the trunk upright, the body simply leans
+// backwards and throws the arms over the head, which is what the first figures here did.
+Back arabesque_back(int lift){
+    int tip=150+lift/5;int arch=200+lift/6;
+    return new Back{low:spine(tip,0,0),mid:spine(-arch,0,0),neck:spine(-arch*7/10,0,0)};
+}
+Limbs plain(){return limbs(0,0,0,0,0);}
+Limbs leg_(int hip,int knee,int ankle,int open_){return out_(limbs(hip,knee,ankle,0,0),open_,900,0);}
+Limbs with_arm(Limbs l,int which){return arms_(which,l);}
+// ---- the repertoire ----
+export List<Hold> repertoire(){
+    List<Hold> h=new List<Hold>();
+    for(int i=0;i<5;i+=1){
+        Limbs f=foot_(i);
+        h.push(hold_($"{foot_name(i)} position of the feet","ballet",with_arm(f,2),with_arm(foot_(i),2),tall_(),true,900,0));
+    }
+    for(int i=0;i<5;i+=1){
+        Limbs f=foot_(0);
+        h.push(hold_($"arms in {arm_name(i)}","ballet",with_arm(f,i),with_arm(foot_(0),i),tall_(),true,900,0));
+    }
+    // The eight directions of the body, Cecchetti's count. Four of them differ from another four in nothing but the
+    // corner the dancer faces, which is why the facing is carried and not thrown away.
+    h.push(hold_("croise devant","ballet",with_arm(leg_(300,0,-300,100),3),with_arm(foot_(4),2),shouldered(tall_(),150),false,900,450));
+    h.push(hold_("a la quatrieme devant","ballet",with_arm(leg_(450,0,-300,0),2),with_arm(foot_(4),2),tall_(),false,900,0));
+    h.push(hold_("efface devant","ballet",with_arm(leg_(400,0,-300,150),3),with_arm(foot_(4),2),shouldered(tall_(),-150),false,900,-450));
+    h.push(hold_("a la seconde","ballet",with_arm(leg_(0,0,-300,450),2),with_arm(foot_(4),2),tall_(),false,900,0));
+    h.push(hold_("croise derriere","ballet",with_arm(leg_(-300,0,-300,100),2),with_arm(foot_(4),2),shouldered(arched(150),150),false,900,450));
+    h.push(hold_("ecarte","ballet",with_arm(leg_(0,0,-300,450),3),with_arm(foot_(4),2),shouldered(new Back{low:spine(0,-120,0),mid:spine(0,-100,0),neck:straight_()},150),false,900,450));
+    h.push(hold_("efface derriere","ballet",with_arm(leg_(-350,0,-300,150),2),with_arm(foot_(4),2),shouldered(arched(150),-150),false,900,-450));
+    h.push(hold_("a la quatrieme derriere","ballet",with_arm(leg_(-400,0,-300,0),2),with_arm(foot_(4),2),arched(200),false,900,0));
+    // The four arabesques of the Russian school. The legs are the same in all four and the arms and the shoulders
+    // are what name them, which is exactly the kind of thing a library of angles can say and a picture cannot.
+    h.push(hold_("first arabesque","ballet",with_arm(leg_(-450,0,-300,0),4),out_(limbs(0,0,0,600,120),0,900,250),shouldered(arabesque_back(450),-120),false,900,-450));
+    h.push(hold_("second arabesque","ballet",with_arm(leg_(-450,0,-300,0),4),out_(limbs(0,0,0,-150,120),0,900,300),shouldered(arabesque_back(450),-180),false,900,-450));
+    h.push(hold_("third arabesque","ballet",with_arm(leg_(-450,0,-300,0),4),out_(limbs(0,0,0,650,100),0,900,200),shouldered(arabesque_back(450),150),false,900,450));
+    h.push(hold_("fourth arabesque","ballet",with_arm(leg_(-450,0,-300,0),4),out_(limbs(0,0,0,700,80),0,900,120),shouldered(arabesque_back(450),250),false,900,450));
+    h.push(hold_("arabesque penchee","ballet",with_arm(leg_(-450,0,-300,0),4),out_(limbs(0,0,0,700,100),0,900,200),tipped(600),false,900,-450));
+    // Attitudes: the working leg bent, in front or behind, which is what tells an attitude from an arabesque.
+    h.push(hold_("attitude derriere","ballet",with_arm(leg_(-300,900,-300,150),3),with_arm(foot_(4),2),shouldered(arched(250),150),false,900,450));
+    h.push(hold_("attitude devant","ballet",with_arm(leg_(800,900,-200,250),3),with_arm(foot_(4),2),tall_(),false,900,450));
+    // The working leg gathered, opened and carried: the steps every class is built of.
+    h.push(hold_("retire (passe)","ballet",with_arm(leg_(450,1300,-200,450),1),with_arm(foot_(4),2),tall_(),false,900,0));
+    h.push(hold_("sur le cou-de-pied","ballet",with_arm(leg_(100,400,-250,350),1),with_arm(foot_(4),2),tall_(),false,900,0));
+    h.push(hold_("developpe devant","ballet",with_arm(leg_(900,0,-300,200),2),with_arm(foot_(4),2),tall_(),false,900,0));
+    h.push(hold_("developpe a la seconde","ballet",with_arm(leg_(0,0,-300,900),2),with_arm(foot_(4),2),tall_(),false,900,0));
+    h.push(hold_("developpe derriere","ballet",with_arm(leg_(-450,0,-300,100),2),with_arm(foot_(4),2),arched(250),false,900,0));
+    h.push(hold_("grand battement a la seconde","ballet",with_arm(leg_(0,0,-300,1200),2),with_arm(foot_(4),2),tall_(),false,900,0));
+    h.push(hold_("grand battement devant","ballet",with_arm(leg_(1100,0,-300,150),2),with_arm(foot_(4),2),tall_(),false,900,0));
+            // A tendu keeps the toe on the floor and a degage lifts it off, which is the whole difference between them.
+        // Both were first written at the same angle and so were the same position twice, and both were written at an
+        // angle the hip could not reach, so the clamp made them the same position again.
+h.push(hold_("tendu a la seconde","ballet",with_arm(leg_(0,0,-300,120),2),with_arm(foot_(0),2),tall_(),false,900,0));
+    h.push(hold_("tendu devant","ballet",with_arm(leg_(200,0,-350,80),2),with_arm(foot_(0),2),tall_(),false,900,0));
+    h.push(hold_("degage a la seconde","ballet",with_arm(leg_(0,0,-300,350),2),with_arm(foot_(0),2),tall_(),false,900,0));
+    // Bending: of the knees, and of the back.
+    h.push(hold_("demi-plie in first","ballet",with_arm(out_(limbs(300,450,250,0,0),100,900,0),2),with_arm(out_(limbs(300,450,250,0,0),100,900,0),2),tall_(),true,900,0));
+    h.push(hold_("grand plie in first","ballet",with_arm(out_(limbs(700,1150,-500,0,0),200,900,0),2),with_arm(out_(limbs(700,1150,-500,0,0),200,900,0),2),tall_(),true,900,0));
+    h.push(hold_("demi-plie in second","ballet",with_arm(out_(limbs(300,500,250,0,0),300,900,0),2),with_arm(out_(limbs(300,500,250,0,0),300,900,0),2),tall_(),true,900,0));
+    h.push(hold_("releve (demi-pointe)","ballet",with_arm(out_(limbs(0,0,-450,0,0),0,900,0),2),with_arm(out_(limbs(0,0,-450,0,0),0,900,0),2),tall_(),true,900,0));
+    h.push(hold_("sur les pointes","ballet",with_arm(out_(limbs(0,0,-850,0,0),0,900,0),2),with_arm(out_(limbs(0,0,-850,0,0),0,900,0),2),tall_(),true,900,0));
+    h.push(hold_("sous-sus","ballet",with_arm(out_(limbs(0,0,-800,0,0),-60,900,0),3),with_arm(out_(limbs(0,0,-800,0,0),-60,900,0),3),tall_(),true,900,0));
+    h.push(hold_("echappe to second","ballet",with_arm(out_(limbs(0,0,-750,0,0),300,900,0),2),with_arm(out_(limbs(0,0,-750,0,0),300,900,0),2),tall_(),true,900,0));
+    h.push(hold_("cambre forward","ballet",with_arm(foot_(0),0),with_arm(foot_(0),0),tipped(650),true,900,0));
+    h.push(hold_("cambre back","ballet",with_arm(foot_(0),3),with_arm(foot_(0),3),arched(400),true,900,0));
+    h.push(hold_("cambre to the side","ballet",with_arm(foot_(0),3),with_arm(foot_(0),2),new Back{low:spine(0,180,0),mid:spine(0,180,0),neck:spine(0,120,0)},true,900,0));
+    h.push(hold_("port de bras, head turned","ballet",with_arm(foot_(4),2),with_arm(foot_(4),1),shouldered(tall_(),200),true,900,450));
+    return h;
+}

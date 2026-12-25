@@ -24,7 +24,7 @@ int length_at(Atlas a,bool woman,GrownUp age,string name,int joint,int deg){
     if(joint==1){l=limbs(0,deg,0,0,0);}
     if(joint==2){l=limbs(0,0,deg,0,0);}
     if(joint==4){l=limbs(0,0,0,0,deg);}
-    Pose p=new Pose{left:l,right:still_()};
+    Pose p=pose_(l,still_());
     List<Pull> ps=crossing_pulls(a);
     for(int i=0;i<ps.len();i+=1){
         if(ps[i].name==name){return laid_length(pull_moved(a,p,woman,age,ps[i].way,ps[i].on,ps[i].built));}
@@ -115,6 +115,7 @@ export Limbs settled_limbs(Atlas a,bool woman,GrownUp age,Effort e,int hip,int a
 // come out as the muscles that turn the thigh out, they have been put in the wrong place.
 // axis 0 turns the limb about its own length, 1 swings it in the walking plane, 2 swings it out to the side.
 int length_on(Atlas a,bool woman,GrownUp age,string name,int joint,int axis,int deg){
+    if(joint>=5){return length_back(a,woman,age,name,joint-5,axis,deg);}
     Limbs l=still_();
     if(axis==1){
         if(joint==0){l=limbs(deg,0,0,0,0);}else if(joint==1){l=limbs(0,deg,0,0,0);}
@@ -122,7 +123,23 @@ int length_on(Atlas a,bool woman,GrownUp age,string name,int joint,int axis,int 
         else{l=limbs(0,0,0,0,deg);}
     } else if(axis==0){l=out_(still_(),0,deg,0);}                             // only the hip turns about its length
     else {if(joint==0){l=out_(still_(),deg,0,0);}else{l=out_(still_(),0,0,deg);}}
-    Pose p=new Pose{left:l,right:still_()};
+    Pose p=pose_(l,still_());
+    List<Pull> ps=crossing_pulls(a);
+    for(int i=0;i<ps.len();i+=1){
+        if(ps[i].name==name){return laid_length(pull_moved(a,p,woman,age,ps[i].way,ps[i].on,ps[i].built));}
+    }
+    return 0;
+}
+// The same for a region of the spine: 5 is the lower back, 6 the chest, 7 the neck, and at each axis 1 bends it
+// forward, 2 leans it to the left and 0 turns it to the left.
+int length_back(Atlas a,bool woman,GrownUp age,string name,int region,int axis,int deg){
+    Spine sp=straight_();
+    if(axis==1){sp=spine(deg,0,0);}else if(axis==2){sp=spine(0,deg,0);}else{sp=spine(0,0,deg);}
+    Back b=tall_();
+    if(region==0){b=new Back{low:sp,mid:straight_(),neck:straight_()};}
+    else if(region==1){b=new Back{low:straight_(),mid:sp,neck:straight_()};}
+    else{b=new Back{low:straight_(),mid:straight_(),neck:sp};}
+    Pose p=posed(still_(),still_(),b);
     List<Pull> ps=crossing_pulls(a);
     for(int i=0;i<ps.len();i+=1){
         if(ps[i].name==name){return laid_length(pull_moved(a,p,woman,age,ps[i].way,ps[i].on,ps[i].built));}
@@ -163,10 +180,10 @@ bool on_the_left(string n){
 // shoulder blade does not yet move on the ribs here.
 export List<Action> what_it_does(Atlas a,bool woman,GrownUp age,string name,int least){
     List<Action> out_=new List<Action>();
-    for(int j=0;j<5;j+=1){
+    for(int j=0;j<8;j+=1){
         for(int ax=0;ax<3;ax+=1){
-            if(ax==0&&j!=0){continue;}                                        // only the hip turns about its length
-            if(ax==2&&j!=0&&j!=3){continue;}                                  // only the hip and the shoulder open
+            if(ax==0&&j!=0&&j<5){continue;}                                   // of the limbs only the hip turns
+            if(ax==2&&j!=0&&j!=3&&j<5){continue;}                             // and only the hip and shoulder open
             int r=moment_on(a,woman,age,name,j,ax,100);
             if(fx_abs(r)<least){continue;}
             out_.push(new Action{name:name,joint:j,axis:ax,arm_:r});
@@ -176,6 +193,12 @@ export List<Action> what_it_does(Atlas a,bool woman,GrownUp age,string name,int 
 }
 // The name of a movement, for a report: which joint, which way.
 export string movement_name(int joint,int axis,int toward){
+    if(joint>=5){
+        string where="the lower back";if(joint==6){where="the chest";}if(joint==7){where="the neck";}
+        if(axis==1){if(toward>0){return "bends "+where+" forward";}return "arches "+where+" back";}
+        if(axis==2){if(toward>0){return "leans "+where+" to its own side";}return "leans "+where+" to the other side";}
+        if(toward>0){return "turns "+where+" to its own side";}return "turns "+where+" to the other side";
+    }
     if(axis==0){if(toward>0){return "turns the thigh out";}return "turns the thigh in";}
     if(axis==2){
         if(joint==0){if(toward>0){return "opens the thigh out to the side";}return "draws the thigh in";}

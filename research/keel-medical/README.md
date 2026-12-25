@@ -510,8 +510,8 @@ to, and rather than invent one the backswing is left out. A walking person's arm
 
 ![the bones and the muscles that work them, at four moments of a step](working.jpg)
 
-`anatomy WHAT TURN LEAN W H S B BANDS holds` lists the positions and `... holding N` poses the body in one of
-them. `anatomy working TURN LEAN W H S B BANDS walking PHASE` draws the skeleton with the six muscles on each side that
+`anatomy WHAT TURN LEAN W H S B BANDS holds` lists the fifty-two positions and `... holding N` poses the body in
+one of them, turning it to that position's own facing. `anatomy working TURN LEAN W H S B BANDS walking PHASE` draws the skeleton with the six muscles on each side that
 cross a joint, each built again along its own attachments at that pose.
 
 A bone is rigid and a muscle is not, and `skeleton/pose` had been treating them alike: it turns a part about a joint
@@ -614,6 +614,80 @@ out as shapes in `organs/muscles.cap`, because they work the skull, the spine an
 none of those joints bends here yet. That is the next piece, and it is the one the arabesque wants: the degrees the
 hip has not got are found in the spine, and until the spine bends the library can say where they must come from but
 not what finds them.
+
+## The spine, and the standard repertoire
+
+Everything above was legs and arms. Every posture of classical ballet's standard repertoire is the back as much as
+the legs - an arabesque, a cambre, a penche, and every epaulement - so none of them could be stated at all until the
+spine bent. `skeleton/pose.cap` now bends it in three regions and three ways at each: forward and back, leaning to
+either side, and turning. A region does not hinge at a point; the bend is shared among its own joints so the back
+curves instead of folding.
+
+The ranges are Celik and others (2023), who measured 300 healthy adults in three planes with a digital goniometer
+under the same AAOS criteria as the rest of the table. The neck is theirs as measured. The trunk is not, quite: a
+goniometer on the skin cannot tell the lower back from the chest above it, so what they report as lumbar is the whole
+trunk's. The totals here are theirs exactly and the share each region takes is the one the anatomy gives - the lower
+back does most of the bending, the chest most of the turning - so no number is invented and none is claimed to be
+measured region by region.
+
+`motion/ballet.cap` holds forty-six positions. The five positions of the feet, which are the same in every school.
+The preparatory position of the arms and three more, after Vaganova. The eight directions of the body that Cecchetti
+counts. The four arabesques of the Russian school - Cecchetti counts five and the French school two, and neither is
+claimed here. Attitudes, retire, sur le cou-de-pied, developpes, grands battements, tendus and degages, plies,
+releves, pointe, sous-sus, echappe, the three cambres, and a port de bras with the head turned.
+
+A position is three things, kept apart because they fail apart. The limbs are angles of the joints. The back is its
+own three bends. And the facing is neither: croise and efface are the same body turned to a different corner of the
+room, and nothing in the body tells them apart, so the facing is carried beside the angles and handed to the camera.
+That is also what lets a library of angles say something a photograph cannot - the legs of all four arabesques are
+identical, and what names them is the arms and the shoulders.
+
+### Sixty-nine muscles a side
+
+The trunk and neck muscles are declared by their bones like the rest: the three columns of the erector spinae and the
+multifidus under them, the four layers of the belly wall, the three parts of the trapezius, the sternocleidomastoid,
+the splenius, the scalenes and the longus colli. They were shapes before, and did nothing, because there was no spine
+for them to work. Their actions are measured, not declared, and the test holds them to the anatomy: the erector
+spinae arch the back and the rectus abdominis alone bends it forward; the two oblique muscles turn the trunk opposite
+ways, the inner to its own side and the outer to the other, which is the whole point of their fibres running opposite
+ways; the sternocleidomastoid turns the head to the other side; the splenius is the strongest thing that arches the
+neck. The muscle that wraps the waist without working the spine reports exactly that.
+
+The measurement also corrected something. The levator scapulae was expected to do nothing, like the rhomboids and the
+serratus, since this body does not move the shoulder blade on the ribs. It turned out to lean and arch the neck,
+which is what it is described as doing when the blade is held - the spine bending is what let it show.
+
+### Three faults the spine turned up
+
+**Ribs are carried by the vertebra they join, not by where they hang.** A rib slopes down and forward far enough that
+the lowest ones have their middles below the joints of the chest entirely, so judged by height they stayed behind
+while the vertebrae above them turned. The muscles of the belly run from the pelvis to those ribs, so every one of
+them came out unable to turn the trunk at all. The breastbone, collarbone and shoulder blade ride the same way.
+
+**The limbs must be posed before the spine, not after.** Bending the spine first mixes two frames: the limb pivots are
+resting positions, so an arm already carried forward by a fold would then be swung about a shoulder no longer there.
+
+**And which parts a bend carries is decided from the resting body**, because belonging to the chest or to an arm is a
+fact of anatomy and not of the pose. Deciding it from the moved boxes was the same mistake again - after the lower
+back had bent, the shoulder blade had dropped below the topmost joint of the chest and took two of its three turns
+while the hand, carried as part of the arm, took all three. The arm grew by three centimetres.
+
+### What the repertoire is not
+
+The positions are tested by where they put the body, not by the angles typed into them, because a position can be
+typed correctly and still put the foot in the wrong place. That test found three: a tendu and a degage written at the
+same angle, so they were one position twice; both written past what the hip can reach, so the clamp made them one
+position again; and an arabesque arched without being tipped forward, which simply leans the body backwards and
+throws the arms over the head.
+
+The body is rooted at the pelvis and there is no floor under it. So a releve turns the foot about the ankle in place
+instead of carrying the body up, and the toe goes below where the floor would be. What is true either way is the
+angle of the foot, and that is what the test asks for.
+
+And the arabesques are shallow, honestly so. A hip has about seventeen degrees of extension; a leg swung back that
+far with the foot pointed ends a little lower than it started. Every degree above that comes from the pelvis tilting
+and the back arching over it. The back arches here. The pelvis does not tilt, and until it does the library can say
+how far short the hip falls - twenty-seven degrees - and show the back taking up part of it, but not the rest.
 
 ## Positions, and whether a body can take them
 
