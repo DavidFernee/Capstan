@@ -1037,10 +1037,44 @@ A `Mixed` is one plank crossing one frame, held by so many bolts and so many peg
 
 - **A bolt and a peg do not share fairly.** By the European rule a tight bolt is nearly five times as stiff as the peg, so it takes most of every wave and goes first; the peg then has it all. If the bolt is a millimetre loose it is the other way about.
 - **They share best when they are about as stiff as each other.** Tests of bolts found them a third to a quarter as stiff as the rule (stage 4v), which is close to the peg: so the middle column may be the likeliest.
-- **For this load two of a kind outlast one of each,** at every wave here. That is no reason to leave out bolts: this is only a push along the plank, and a peg holds poorly when the plank is pulled off the frame, which is a bolt's work.
+- **For this load two of a kind outlast one of each,** at every wave here. That is no reason to leave out bolts: this is only a push along the plank, and a peg holds poorly when the plank is pulled off the frame, which is a bolt's work (stage 4zd).
 - **ASSUMED:** the peg is always tight; a peg's stiffness goes as its thickness; the hole does not grow. A bolt that works its hole larger would start as the fourth column and end as the fifth.
 - **ASSUMED:** the load on the crossing is the same whatever holds it. In a ship a crossing that gives passes its load to its neighbours (stage 4v).
 - **Left out:** pulling off the frame; caulking; the plank splitting between fastenings set close, and the wood lost to more holes, which counts against pegs.
+- **Not for deciding how to fasten a real ship.**
+
+## Stage 4zd: a plank pulled off its frame (`lib/drawn.cap`)
+
+`springs_off` is the pull at each fastening of a plank that has been bent round a hull and wants to be straight. `peg_draws` is what draws a wooden peg out, by how much it has swollen (`peg_grip`), and `washer_holds` what a clenched bolt bears before its ring sinks into the wood. For a bolt driven tight and not clenched there is `drift_draws` in `lib/fasten.cap`.
+
+**What pulls,** kN, on a green jarrah plank, 200 mm by 50, on frames half a metre apart:
+
+| Bent round | At the end fastening | The next | The third | The fifth |
+|---|---|---|---|---|
+| 8 m | 6.6 | presses on | 2.2 | 0.2 |
+| 12 m | 4.4 | presses on | 1.5 | 0.1 |
+| 20 m | 2.6 | presses on | 0.9 | 0.1 |
+| 30 m | 1.8 | presses on | 0.6 | none to speak of |
+
+**What holds,** kN, one fastening in that plank:
+
+| | As the tests were | If denser wood grips a peg as it does a bolt, 4 times |
+|---|---|---|
+| 32 mm peg that has dried and shrunk 1% | 0.4 | 1.8 |
+| Swollen 1.5% | 1.1 | 4.4 |
+| Swollen 5.5% | 1.6 | 6.6 |
+| Swollen 5.5% in a hole a sixth too small | 3.6 | 14 |
+| 20 mm bolt driven 150 mm into the frame | 73; 18 if wetting and drying loosens it as it does a nail | |
+| 20 mm bolt right through, clenched on a 50 mm ring | 36 | |
+
+**So a bent plank needs bolts at its ends, and a few frames in pegs will do.** That is what was done. A [treatise of about 1620](https://sites.google.com/site/shipwrightsfaq/smf-researchnotes/smf-RN-Fastenings) has the ends of planks commonly bolted with iron for fear of starting, and the rest fastened with trenails. [Lloyd's rules of 1891](http://www.bruzelius.info/Nautica/Shipbuilding/Fastening/Lloyds(1891).html) want two bolts in every butt, one right through and clenched. Nothing here was set by either.
+
+- **The pegs are from one small set of tests:** [54 pegs of 6 mm](https://unbscholar.dspace.lib.unb.ca/server/api/core/bitstreams/f02c8a1e-6ff8-4cef-a3d1-086a117bd9d4/content), maple in spruce and the like, six of each kind, not glued. The three kinds in holes that fitted set the rule, so the rule has not been held against others.
+- **ASSUMED:** a thick peg swollen as much grips as hard as a thin one. **Not known:** how much harder it grips in dense wood; the two columns are the least and a guess at the most.
+- **Wedged pegs are left out,** and ships' pegs were wedged. A wedge holds by its shape and not by swelling, and no test of one was found. It would hold much better than this says.
+- **The spring is a fresh plank's.** Steaming takes much of it out, and so do years: half as stiff a plank pulls half as hard. A plank 50 mm thick pulls eight times as hard as one of 25.
+- **ASSUMED,** from memory of the European code: a ring sinks in at three times the strength of wood crushed across the grain, and that strength for jarrah is itself a guess.
+- **Left out:** the working of the sea to and fro on a pull; caulking, which drives planks apart; cupping as a plank dries; the bolt rusting (stage 4s); rot.
 - **Not for deciding how to fasten a real ship.**
 
 ## Stage 5: marks to be drawn (`lib/marks.cap`), and a demonstration
