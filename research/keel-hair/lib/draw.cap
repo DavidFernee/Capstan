@@ -7,7 +7,7 @@
 // of those small dots wide, hide what all of them would. How deep each lies in the others, towards the sun and towards eight parts of the sky, comes
 // from a grid of how much hair there is in each half-centimetre of space. Light that gets there straight is scattered by lib/fibre_light;
 // light that has been through other hairs on the way goes on taking their colour.
-const int FINE=3;const int VOX=80;const int SKIES=8;const int FAR_=1125899906842624;const int ONE_=1048576;
+const int BROW_=62;const int FINE=3;const int VOX=80;const int SKIES=8;const int FAR_=1125899906842624;const int ONE_=1048576;
 export struct Frame_ { P3 eye;P3 right;P3 up;P3 ahead;int w;int h;int focal; }
 P3 long1(P3 a){int l=m_max(m_len(a),1);return p3(a.x*ONE_/l,a.y*ONE_/l,a.z*ONE_/l);}
 P3 cross1(P3 a,P3 b){return p3((a.y*b.z-a.z*b.y)/ONE_,(a.z*b.x-a.x*b.z)/ONE_,(a.x*b.y-a.y*b.x)/ONE_);}
@@ -73,7 +73,7 @@ Folk folk_of(Skull k,Shine brow){
     for(int i=0;i<all;i+=1){if(k.own_hair(i)){continue;}int q=i*18;if(m_max(b.t[q+4],m_max(b.t[q+9],b.t[q+14]))<30000){continue;}corners(k,b,i,t);int g=b.t[q];if(g==0){g=-1-i;}int m=f.tri.len();
         for(int c=0;c<3;c+=1){int e=q+3+c*5;int code=b.t[e+3];int own=g;if(b.t[q+1]==SKIN&&(code&15)>=3){own=7;}int h=stir(stir(stir(stir(b.t[e],b.t[e+1]),b.t[e+2]),own),code)&(size-1);while(slot[h]>=0&&(f.rest[slot[h]*3]!=b.t[e]||f.rest[slot[h]*3+1]!=b.t[e+1]||f.rest[slot[h]*3+2]!=b.t[e+2]||grp[slot[h]]!=own||f.code[slot[h]]!=code)){h=(h+1)&(size-1);}
             if(slot[h]<0){slot[h]=grp.len();grp.push(own);for(int s=0;s<3;s+=1){f.rest.push(b.t[e+s]);f.pos.push(t[c*3+s]);f.nor.push(0);}f.code.push(code);f.v.push(b.t[e+4]);}f.tri.push(slot[h]);}
-        f.mat.push(b.t[q+1]);if(b.t[q+1]==HAIR){f.rgb.push((root_of(brow.bulk[0]*7+500)<<16)|(root_of(brow.bulk[1]*7+400)<<8)|root_of(brow.bulk[2]*7+350));}else{f.rgb.push(b.t[q+2]&0xFFFFFF);}P3 n=p_cross(p3(t[3]-t[0],t[4]-t[1],t[5]-t[2]),p3(t[6]-t[0],t[7]-t[1],t[8]-t[2]));for(int c=0;c<3;c+=1){int o=f.tri[m+c]*3;f.nor[o]=f.nor[o]+n.x;f.nor[o+1]=f.nor[o+1]+n.y;f.nor[o+2]=f.nor[o+2]+n.z;}}
+        f.mat.push(b.t[q+1]);bool brow_=b.t[q+1]==SKIN&&((b.t[q+6]>>4)&15)==10&&(b.t[q+6]&3855)==514&&b.t[q+4]>60200;if(b.t[q+1]==HAIR||brow_){int part=700;if(brow_){part=1100;}f.rgb.push((m_min(root_of(brow.bulk[0]*part/1000*16),255)<<16)|(m_min(root_of(brow.bulk[1]*part/1000*16),255)<<8)|m_min(root_of(brow.bulk[2]*part/1000*16),255));}else{f.rgb.push(b.t[q+2]&0xFFFFFF);}P3 n=p_cross(p3(t[3]-t[0],t[4]-t[1],t[5]-t[2]),p3(t[6]-t[0],t[7]-t[1],t[8]-t[2]));for(int c=0;c<3;c+=1){int o=f.tri[m+c]*3;f.nor[o]=f.nor[o]+n.x;f.nor[o+1]=f.nor[o+1]+n.y;f.nor[o+2]=f.nor[o+2]+n.z;}}
     for(int i=0;i<grp.len();i+=1){P3 n=p_unit(p3(f.nor[i*3],f.nor[i*3+1],f.nor[i*3+2]));f.nor[i*3]=n.x;f.nor[i*3+1]=n.y;f.nor[i*3+2]=n.z;}return f;
 }
 void cover(Folk f,Frame_ l,List<int> deep,List<int> which){
@@ -83,18 +83,22 @@ void cover(Folk f,Frame_ l,List<int> deep,List<int> which){
         int r0=m_max((m_min(ay,m_min(by,cy))+7)>>4,0);int r1=m_min((m_max(ay,m_max(by,cy))-8)>>4,hh-1);int c0=m_max((m_min(ax,m_min(bx,cx))+7)>>4,0);int c1=m_min((m_max(ax,m_max(bx,cx))-8)>>4,w-1);if(r0>r1||c0>c1){continue;}
         bool fuzz=f.mat[t]==HAIR;int dzx=((zb-za)*(cy-ay)-(zc-za)*(by-ay))/area*16;int dzy=((zc-za)*(bx-ax)-(zb-za)*(cx-ax))/area*16;
         for(int y=r0;y<=r1;y+=1){int py=y*16+8;int px=c0*16+8;int e0=(cx-bx)*(py-by)-(cy-by)*(px-bx);int e1=(ax-cx)*(py-cy)-(ay-cy)*(px-cx);int e2=(bx-ax)*(py-ay)-(by-ay)*(px-ax);int z=za+dzx*(px-ax)/16+dzy*(py-ay)/16;int o=y*w+c0;int i0=(by-cy)*16;int i1=(cy-ay)*16;int i2=(ay-by)*16;
-            for(int x=c0;x<=c1;x+=1){if(e0>=0&&e1>=0&&e2>=0&&z>deep[o]&&(!fuzz||stir(x*31+7,y)%100<38)){deep[o]=z;which[o]=t;}e0+=i0;e1+=i1;e2+=i2;z+=dzx;o+=1;}}}
+            for(int x=c0;x<=c1;x+=1){if(e0>=0&&e1>=0&&e2>=0&&z>deep[o]&&(!fuzz||stir(x*31+7,y)%100<BROW_)){deep[o]=z;which[o]=t;}e0+=i0;e1+=i1;e2+=i2;z+=dzx;o+=1;}}}
 }
-int shown(int v){int x=m_clamp(v,0,65535);x=x*6000/(4096+x*46/100);x=m_min(x,4096);int s=0;if(x<13){s=x*12920/1000;}else{int r=root_of(x*4096);int q=root_of(r*4096);s=(r*55+q*62)/100-(4096*17/100);s=m_max(s,x*3);if(x>300){s=(r*55+q*62)/100-697;}}return m_clamp(s*255/4096,0,255);}
+// Light to a number in the picture: bright light eased off, then sRGB's own curve, 1.055 x^(1/2.4) - 0.055, by square roots: 1/4+1/8+1/32+1/128+1/512.
+int shown(int v){int x=m_clamp(v,0,65535);x=m_min(x*6000*256/(4096+x*46/100),1048576);if(x<3283){return x*1292/100*255/1048576;}int s=1048576;int e=x;for(int i=1;i<=9;i+=1){e=root_of(e*1048576);if(i==2||i==3||i==5||i==7||i==9){s=s*e/1048576;}}return m_clamp((s*1055/1000-57672)*255/1048576,0,255);}
 export Pixmap portrait_of(Hairdo d,Weather air_,Frame_ l){
     return portrait_in(d,air_,l,lamps_of(air_));
 }
 // The same, by the light of your own lamps: portrait_in(d,fine(),f,studio(330)), the 330 as given to head_view.
 export Pixmap portrait_in(Hairdo d,Weather air_,Frame_ l,Lamps q){int apart=apart_for(l,d);Strands_ s=d.grown(apart,900);return painted(d,s,air_,l,apart,q);}
-Pixmap painted(Hairdo d,Strands_ s,Weather air_,Frame_ l,int apart,Lamps q){
+Pixmap painted(Hairdo d,Strands_ s,Weather air_,Frame_ l,int apart,Lamps q){Sight_ v=sight_of(d,s,l,apart,q);return developed(d.skull_(),v.f,v.g,q,v.deep,v.which,v.dye_,l,air_);}
+// What is seen, small dot by small dot, before it is made a picture: how near, which triangle (-2: hair), and the light of the hair, red, green and blue in 16 bits each, 4096 for white.
+struct Sight_ { Folk f;Air_grid g;List<int> deep;List<int> which;List<int> dye_; }
+Sight_ sight_of(Hairdo d,Strands_ s,Frame_ l,int apart,Lamps q){
     int w=l.w*FINE;int hh=l.h*FINE;Skull k=d.skull_();Head_ h=d.water();Fibre fb=d.each_hair();Folk f=folk_of(k,shine(h.of.brown,h.of.red,0));List<int> deep=new List<int>(w*hh,0);List<int> which=new List<int>(w*hh,-1);cover(f,l,deep,which);
     int stands_for=h.of.many*apart*apart/10000*fb.thick/100;                                       // hairs to each one drawn, hundredths, by thickness in thousandths of a mm ( /10 )
-    Air_grid g=grid_of(s,k,m_max(stands_for/10,1));g.suns=q.sun.len();for(int i=0;i<g.suns;i+=1){g.way.push(q.sun[i]);g.deep.push(g.swept(q.sun[i]));}for(int i=0;i<SKIES;i+=1){P3 v=sky_way(i);g.way.push(v);g.deep.push(g.swept(v));}
+    Air_grid g=grid_of(s,k,m_max(stands_for/10,1));g.suns=q.sun.len();for(int i=0;i<g.suns;i+=1){g.way.push(q.sun[i]);g.deep.push(g.swept(q.sun[i]));}for(int i=0;i<SKIES;i+=1){P3 v=sky_way(i);g.way.push(v);g.deep.push(g.swept(v));}P3 seen_from=p3(-l.ahead.x/64,-l.ahead.y/64,-l.ahead.z/64);g.way.push(seen_from);g.deep.push(g.swept(seen_from));
     // Colours: most hairs, and the grey ones; the sun takes some pigment; wet hair is darker and shinier, rime whitens it.
     int wet=m_min((h.film+h.ice)/m_max(h.dry,1)*1000/350,1000);int fade_=1000-m_min(h.faded/2160000,650);Shine a=shine(h.of.brown*fade_/1000,h.of.red*(1000+fade_)/2000,wet);Shine grey=shine(5,4,wet);Shine lighter=shine(h.of.brown*fade_/1300,h.of.red*fade_/1100,wet);int rime=m_min(h.rimed*1000/m_max(h.dry*90,1),1000)*8/10;
     // First which hairs can be seen, dot by dot: the piece of hair that is nearest, and how far along it. Then only those are lit.
@@ -110,13 +114,25 @@ Pixmap painted(Hairdo d,Strands_ s,Weather air_,Frame_ l,int apart,Lamps q){
             else{int tx=s.p[n1*3]-s.p[n0*3];int ty=s.p[n1*3+1]-s.p[n0*3+1];int tz=s.p[n1*3+2]-s.p[n0*3+2];int tl=m_max(root_of(tx*tx+ty*ty+tz*tz),1);tx=tx*16384/tl;ty=ty*16384/tl;tz=tz*16384/tl;
                 // Hair is oldest at its tip, and palest: hair by hair, sooner or later.
                 Shine c=a;if(grey_){c=grey;}else if((e-from)*1024/m_max(to-from,1)>(tint*677)%1500){c=lighter;}if(since>=3){afresh=true;}if(afresh){since=0;}since+=1;
-                lit_hair(o,g,q,c,tx,ty,tz,x/16,y/16,z/16,l.eye.x-x/16,l.eye.y-y/16,l.eye.z-z/16,afresh,wet);afresh=false;o.r=o.r*tone/1000;o.g=o.g*tone/1000;o.b=o.b*tone/1000;
+                lit_hair(o,g,q,c,tx,ty,tz,x/16,y/16,z/16,l.eye.x-x/16,l.eye.y-y/16,l.eye.z-z/16,afresh,wet,200+(tint*389+e/6*0)%824);afresh=false;o.r=o.r*tone/1000;o.g=o.g*tone/1000;o.b=o.b*tone/1000;
                 if(rime>0){int open=g.gone(g.reach(g.deep[g.suns],x/16,y/16,z/16)*7/10)/64;int part=rime*(200+(tint*7+e*131)%800)/1000*(60+open*964/1024)/1024;int white=(q.zr+q.hr)*(500+open*600/1024)/1000;o.r+=(white-o.r)*part/1000;o.g+=(white*102/100-o.g)*part/1000;o.b+=(white*106/100-o.b)*part/1000;}}
             lit[e]=(m_clamp(o.r,0,65535)<<32)|(m_clamp(o.g,0,65535)<<16)|m_clamp(o.b,0,65535);}}
     for(int i=0;i<w*hh;i+=1){if(which[i]==-2){int e=dye_[i]>>10;int m=dye_[i]&1023;int u=lit[e];int v=lit[e+1];int cr=((u>>32)*(1024-m)+(v>>32)*m)/1024;int cg=(((u>>16)&65535)*(1024-m)+((v>>16)&65535)*m)/1024;int cb=((u&65535)*(1024-m)+(v&65535)*m)/1024;dye_[i]=(cr<<32)|(cg<<16)|cb;}}
     if(h.snow>40||h.film_of()>330){beads(d,s,g,q,deep,which,dye_,l,h);}
-    return developed(k,f,g,q,deep,which,dye_,l,air_);
+    return new Sight_{f:f,g:g,deep:deep,which:which,dye_:dye_};
 }
+// A colour meter held to the hair at the back of the head, as such meters are: lit from all round alike, and read from straight before it. How much
+// of the light comes back, 4096ths of what a perfect white sends: red, green, blue. Follow it with lab_of.
+export List<int> metered(Hairdo d,bool lamps){       // lamps: the same amount of light, but from sixteen lamps about it instead of a sky
+    Skull k=d.skull_();int x=k.middle_x()/16;int y=k.middle_y()/16;Frame_ f=framed(p3(x+1700,y+90,0),p3(x+80,y+10,0),24,40,40);int apart=apart_for(f,d);Lamps q=no_lamps(4096,4096,4096,4096,4096,4096,4096,4096,4096);if(lamps){q=no_lamps(0,0,0,0,0,0,0,0,0);for(int i=0;i<16;i+=1){P3 l=p_unit(p3(9500,m_sin(i*256)*(6+i%2*5)/10,m_cos(i*256)*(6+i%2*5)/10));int e=4096*16384/l.x/16;q.sun.push(l);q.sr.push(e);q.sg.push(e);q.sb.push(e);}}Sight_ v=sight_of(d,d.grown(apart,900),f,apart,q);
+    int r=0;int g=0;int b=0;int n=0;for(int i=0;i<v.which.len();i+=1){if(v.which[i]!=-2){continue;}n+=1;r+=(v.dye_[i]>>32)&65535;g+=(v.dye_[i]>>16)&65535;b+=v.dye_[i]&65535;}n=m_max(n,1);List<int> o=new List<int>();o.push(r/n);o.push(g/n);o.push(b/n);return o;
+}
+// L*, a*, b* of light in red, green and blue (sRGB's, 4096 for white), hundredths, against daylight white D65: CIE 1976.
+export List<int> lab_of(List<int> c){
+    int x=(c[0]*4124+c[1]*3576+c[2]*1805)*10000/9505;int y=c[0]*2126+c[1]*7152+c[2]*722;int z=(c[0]*193+c[1]*1192+c[2]*9505)*10000/10891;                   // 40960000 for white
+    int fx=lab_root(x);int fy=lab_root(y);int fz=lab_root(z);List<int> o=new List<int>();o.push((116*fy-160000)/100);o.push(500*(fx-fy)/100);o.push(200*(fy-fz)/100);return o;
+}
+int lab_root(int v){if(v<362766){return v*77870/40960000+1379;}int lo=0;int hi=20000;while(lo+1<hi){int m=(lo+hi)/2;if(m*m*m<=v*24414){lo=m;}else{hi=m;}}return lo;}                              // cube root, ten-thousandths
 // One piece of a hair, a small dot wide: which piece it is and how far along, wherever it is the nearest thing. left: how much of its width is
 // left near the tip, 1024ths; the rest of its dots are let through.
 void stroke(List<int> deep,List<int> which,List<int> dye_,int w,int hh,int x0,int y0,int z0,int x1,int y1,int z1,int piece,int left){
@@ -124,20 +140,30 @@ void stroke(List<int> deep,List<int> which,List<int> dye_,int w,int hh,int x0,in
     int n=m_max(m_abs(x1-x0),m_abs(y1-y0))/16+1;if(n>4000){return;}int dx=(x1-x0)*4096/n;int dy=(y1-y0)*4096/n;int dz=(z1-z0)/n;int x=x0*4096;int y=y0*4096;int z=z0;
     for(int i=0;i<n;i+=1){int a=x>>16;int b=y>>16;if(a>=0&&b>=0&&a<w&&b<hh){int o=b*w+a;if(z>deep[o]&&(left>=1024||(stir(piece,i)&1023)<left)){deep[o]=z;which[o]=-2;dye_[o]=(piece<<10)|(i*1023/n);}}x+=dx;y+=dy;z+=dz;}
 }
-void lit_hair(Look_ o,Air_grid g,Lamps q,Shine c,int tx,int ty,int tz,int x,int y,int z,int vx0,int vy0,int vz0,bool afresh,int wet){
-    int vl=m_max(root_of(vx0*vx0+vy0*vy0+vz0*vz0),1);int vx=vx0*16384/vl;int vy=vy0*16384/vl;int vz=vz0*16384/vl;int sr=(tx*vx+ty*vy+tz*vz)/16384;int cr=root_of(m_max(268435456-sr*sr,1));int r=0;int gg=0;int b=0;
-    for(int k=0;k<g.suns;k+=1){P3 l=q.sun[k];int un=g.reach(g.deep[k],x,y,z);if(un>12000){continue;}int si=(tx*l.x+ty*l.y+tz*l.z)/16384;int ci=root_of(m_max(268435456-si*si,1));int straight=g.gone(un);
+// The grid is too coarse to know the outermost hairs from those just under them, so it would shade every hair with its own neighbours. But a hair
+// that is seen has next to nothing between it and the eye: whatever the grid says is there is its own blur, and is taken off what it says lies
+// towards each light. How deep a hair lies among its near neighbours is dealt out instead, hair by hair (outer: 1024 for the outermost).
+const int NEAR_=130;
+// Even so, light that comes straight off a hair is still counted short; set, with ROUGH_, by the colour meter against measured heads. Not for light that
+// comes through a hair from behind, which such a meter does not see.
+const int GAIN_=240;
+// Light that comes at a slant goes through more of the blur.
+int slant(int blur,P3 l,P3 e){int c=(l.x*e.x+l.y*e.y+l.z*e.z)/16384;if(c<=0){return blur;}return blur*16384/m_max(c,4000);}
+void lit_hair(Look_ o,Air_grid g,Lamps q,Shine c,int tx,int ty,int tz,int x,int y,int z,int vx0,int vy0,int vz0,bool afresh,int wet,int outer){
+    int vl=m_max(root_of(vx0*vx0+vy0*vy0+vz0*vz0),1);int vx=vx0*16384/vl;int vy=vy0*16384/vl;int vz=vz0*16384/vl;int sr=(tx*vx+ty*vy+tz*vz)/16384;int cr=root_of(m_max(268435456-sr*sr,1));int r=0;int gg=0;int b=0;P3 e_=g.way[g.suns+SKIES];int blur=g.reach(g.deep[g.suns+SKIES],x+e_.x*NEAR_/16384,y+e_.y*NEAR_/16384,z+e_.z*NEAR_/16384)*5/4;
+    for(int k=0;k<g.suns;k+=1){P3 l=q.sun[k];int un=m_max(g.reach(g.deep[k],x+l.x*NEAR_/16384,y+l.y*NEAR_/16384,z+l.z*NEAR_/16384)-slant(blur,l,e_),0);if(un>12000){continue;}int si=(tx*l.x+ty*l.y+tz*l.z)/16384;int ci=root_of(m_max(268435456-si*si,1));int far_=g.gone(un);int straight=far_/1024*outer;
         if(straight>300){int lv=(l.x*vx+l.y*vy+l.z*vz)/16384;int cp=m_clamp((lv-si*sr/16384)*16384/m_max(ci*cr/16384,400),-16384,16384);int i=(cp+16384)/512;int f=(cp+16384)%512;int j=m_min(i+1,64);int both=si+sr;
             int m1=bell_(both+1700,c.tight*2)*3270/m_max(c.tight,1);int m2=bell_(both-860,2300)*5700/2300;int m3=bell_(both-2600,6500)*5700*88/100/6500;                 // spread along the hair: 65536 * 0.4 / width in radians
-            int nr=(c.r[i]*(512-f)+c.r[j]*f)/512;int up=ci*(straight/64)/16384*32/10;
-            for(int ch=0;ch<3;ch+=1){int nt=(c.tt[i*3+ch]*(512-f)+c.tt[j*3+ch]*f)/512;int nu=(c.trt[i*3+ch]*(512-f)+c.trt[j*3+ch]*f)/512;int v=(m1/64*nr+m2/64*nt+m3/64*nu)/1024*up/1024;if(ch==0){r+=v*q.sr[k]/4096;}else if(ch==1){gg+=v*q.sg[k]/4096;}else{b+=v*q.sb[k]/4096;}}}
-        // What comes by way of other hairs, taking their colour as it comes.
-        int d2=ci/4;int part=22000+(65536-straight)*6/10;r+=c.bulk[0]*q.sr[k]/4096*d2/4096*(g.passes(un,c.on_[0])/64)/1024*(part/64)/1024;gg+=c.bulk[1]*q.sg[k]/4096*d2/4096*(g.passes(un,c.on_[1])/64)/1024*(part/64)/1024;b+=c.bulk[2]*q.sb[k]/4096*d2/4096*(g.passes(un,c.on_[2])/64)/1024*(part/64)/1024;}
-    if(afresh){int ar=0;int ag=0;int ab=0;for(int i=0;i<SKIES;i+=1){P3 l=g.way[g.suns+i];int un=g.reach(g.deep[g.suns+i],x,y,z);int si=(tx*l.x+ty*l.y+tz*l.z)/16384;int ci=root_of(m_max(268435456-si*si,1));int kr=q.hr;int kg=q.hg;int kb=q.hb;if(i==0){kr=q.zr;kg=q.zg;kb=q.zb;}if(i>5){kr=q.gr;kg=q.gg;kb=q.gb;}
-            int straight=g.gone(un)/64;int both=si+sr;int gl=bell_(both+1700,5200)/64*(straight)/1024*(72+wet*40/1000)/100;int d2=ci/4;
-            ar+=kr*(c.bulk[0]*d2/4096*(g.passes(un,c.on_[0])/64)/1024*13/10+gl*14/10)/4096;ag+=kg*(c.bulk[1]*d2/4096*(g.passes(un,c.on_[1])/64)/1024*13/10+gl*14/10)/4096;ab+=kb*(c.bulk[2]*d2/4096*(g.passes(un,c.on_[2])/64)/1024*13/10+gl*14/10)/4096;}
-        o.ar=ar/3;o.ag=ag/3;o.ab=ab/3;}
-    o.r=(r+o.ar)*30/10;o.g=(gg+o.ag)*30/10;o.b=(b+o.ab)*30/10;
+            int nr=(c.r[i]*(512-f)+c.r[j]*f)/64;int up=ci*(straight/64)/16384*314/100*GAIN_/100;                                                                       // 3.14: a white wall sends back a pi-th of what falls on it to each radian squared
+            for(int ch=0;ch<3;ch+=1){int nt=(c.tt[i*3+ch]*(512-f)+c.tt[j*3+ch]*f)/64;int nu=(c.trt[i*3+ch]*(512-f)+c.trt[j*3+ch]*f)/64;int v=(m1/64*nr+m2/64*nt/GAIN_*100+m3/64*nu)/1024*up/1024;if(ch==0){r+=v*q.sr[k]/32768;}else if(ch==1){gg+=v*q.sg[k]/32768;}else{b+=v*q.sb[k]/32768;}}}
+        // What comes by way of other hairs, taking their colour as it comes. What a deep mass sends back has the way in and out counted in it already, so only part of the depth is counted here.
+        int d2=ci/4*8/10;r+=c.bulk[0]*q.sr[k]/4096*d2/4096*(g.passes(un*6/10,c.on_[0])/64)/1024;gg+=c.bulk[1]*q.sg[k]/4096*d2/4096*(g.passes(un*6/10,c.on_[1])/64)/1024;b+=c.bulk[2]*q.sb[k]/4096*d2/4096*(g.passes(un*6/10,c.on_[2])/64)/1024;}
+    if(afresh){int ar=0;int ag=0;int ab=0;for(int i=0;i<SKIES;i+=1){P3 l=g.way[g.suns+i];int un=m_max(g.reach(g.deep[g.suns+i],x+l.x*NEAR_/16384,y+l.y*NEAR_/16384,z+l.z*NEAR_/16384)-slant(blur,l,e_),0);int si=(tx*l.x+ty*l.y+tz*l.z)/16384;int ci=root_of(m_max(268435456-si*si,1));int kr=q.hr;int kg=q.hg;int kb=q.hb;if(i==0){kr=q.zr;kg=q.zg;kb=q.zb;}if(i>5){kr=q.gr;kg=q.gg;kb=q.gb;}
+            // Each of the eight stands for an eighth of all directions, half pi radians squared, of which hair on a head sees about half.
+            int gl=bell_(si+sr+1700,9000)*73/100/1024*c.glint[0]*157/100/1024*(ci/64)/256*(g.gone(un)/64)/1024*outer/1024*GAIN_/100;
+            ar+=kr*(c.bulk[0]*(g.passes(un*6/10,c.on_[0])/64)/4096+gl)/4096;ag+=kg*(c.bulk[1]*(g.passes(un*6/10,c.on_[1])/64)/4096+gl)/4096;ab+=kb*(c.bulk[2]*(g.passes(un*6/10,c.on_[2])/64)/4096+gl)/4096;}
+        o.ar=ar;o.ag=ag;o.ab=ab;}
+    o.r=r+o.ar;o.g=gg+o.ag;o.b=b+o.ab;
 }
 // Drops that hang on wet hair, and flakes that lie on it, where the sky can see them.
 void beads(Hairdo d,Strands_ s,Air_grid g,Lamps q,List<int> deep,List<int> which,List<int> dye_,Frame_ l,Head_ h){
@@ -168,7 +194,7 @@ void of_body(Painted p,Person who,Folk f,Air_grid g,Lamps q,Frame_ l,int t,int s
     int r=0;int gg=0;int bl=0;int open=1024;int gloss=40;bool scalp_=false;int rgb=f.rgb[t];bool flesh_=f.mat[t]==SKIN;if(flesh_){int x4=(f.rest[a*3]*wa+f.rest[b*3]*wb+f.rest[c*3]*wc)/4096;int y4=(f.rest[a*3+1]*wa+f.rest[b*3+1]*wb+f.rest[c*3+1]*wc)/4096;int z4=(f.rest[a*3+2]*wa+f.rest[b*3+2]*wb+f.rest[c*3+2]*wc)/4096;int code=f.code[a];int vv=(f.v[a]*wa+f.v[b]*wb+f.v[c]*wc)/4096;
         if((code&4095)==514&&code>=4096){vv=0;scalp_=y4/4>edge_of(who,turn_of(-x4,z4))+70;}p.n=p3(0,0,0);paint_skin(p,skin,rgb,x4,y4,z4,code,vv,m_max(d*dots*5/2/l.focal,1));r=p.r;gg=p.g;bl=p.b;open=p.open;gloss=p.gloss;n=p_unit(p_add(n,p.n.x,p.n.y,p.n.z));}
     if(scalp_){r=r*62/100;gg=gg*55/100;bl=bl*52/100;}
-    if(!flesh_){r=((rgb>>16)&255)*((rgb>>16)&255)/16;gg=((rgb>>8)&255)*((rgb>>8)&255)/16;bl=(rgb&255)*(rgb&255)/16;if(!flesh_&&f.mat[t]!=HAIR){r=290;gg=330;bl=400;gloss=10;}if(f.mat[t]==HAIR){r=r/5;gg=gg/5;bl=bl/5;}}
+    if(!flesh_){r=((rgb>>16)&255)*((rgb>>16)&255)/16;gg=((rgb>>8)&255)*((rgb>>8)&255)/16;bl=(rgb&255)*(rgb&255)/16;if(!flesh_&&f.mat[t]!=HAIR){r=290;gg=330;bl=400;gloss=10;}}
     P3 out_=p_add(at_,n.x*170/16384,n.y*170/16384,n.z*170/16384);int lr=0;int lg=0;int lb=0;int gr=0;int gg2=0;int gb=0;
     for(int k=0;k<g.suns;k+=1){P3 e=q.sun[k];int nl=dot_(n,e);int let_=g.gone(g.reach(g.deep[k],out_.x,out_.y,out_.z)*9/10)/64;int soft=m_max(nl,0);int red_=soft;int warm=soft;if(flesh_){red_=(soft*3+m_max(nl+3400,0)*16384/19784)/4;warm=(soft*7+m_max(nl+1700,0)*16384/18084)/8;}      // light goes some way under skin, red the furthest
         lr+=q.sr[k]*red_/16384*let_/1024;lg+=q.sg[k]*warm/16384*let_/1024;lb+=q.sb[k]*soft/16384*let_/1024;

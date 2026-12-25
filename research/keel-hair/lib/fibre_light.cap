@@ -6,7 +6,8 @@
 // figures renderers use for them (d'Eon and others 2011, as given by Chiang and others and pbrt). Index 1.55.
 export struct Shine {
     List<int> r;List<int> tt;List<int> trt;      // by the cosine between light and eye round the hair, 65 places; tt and trt for red, green, blue; 4096ths, to the radian
-    List<int> bulk;                              // the colour of light that has been through many hairs, 4096ths
+    List<int> bulk;                              // what a deep mass of such hair sends back, besides what comes straight off its outer hairs, 4096ths
+    List<int> glint;                             // the first glint alone, averaged round the hair, 65536ths to the radian
     List<int> on_;                               // how much of the light goes on past each hair it meets, 4096ths
     int tight;                                   // spread of the first glint along the hair, 16384ths of its sine
 }
@@ -15,8 +16,7 @@ export int bell_(int d,int wide){int q=m_abs(d);if(q>wide*4){return 0;}int z=q*1
 export List<int> pigment(int brown,int red){List<int> l=new List<int>();l.push((brown*419+red*187)/1000);l.push((brown*697+red*400)/1000);l.push((brown*1370+red*1050)/1000);return l;}     // to the radius, thousandths
 int through_(int sigma){return dies_away(sigma*65536/1000);}                                                                 // e^-sigma, 65536ths
 export Shine shine(int brown,int red,int wet){
-    Shine s=new Shine{r:new List<int>(),tt:new List<int>(),trt:new List<int>(),bulk:new List<int>(),on_:new List<int>(),tight:2300-wet*12/10};List<int> a=pigment(brown,red);
-    for(int c=0;c<3;c+=1){int q=root_of(a[c]*1000);int path=4300;s.bulk.push(through_(q*path/1000)*(1000-wet*15/100)/1000/16);}
+    Shine s=new Shine{r:new List<int>(),tt:new List<int>(),trt:new List<int>(),bulk:new List<int>(),glint:new List<int>(),on_:new List<int>(),tight:2300-wet*12/10};List<int> a=pigment(brown,red);
     for(int i=0;i<=64;i+=1){
         int cc=m_clamp(i*512-16384,-16384,16384);int phi=turn_of(cc,root_of(268435456-cc*cc));int r=0;List<int> t=new List<int>(3,0);List<int> u=new List<int>(3,0);
         for(int k=0;k<64;k+=1){int h=(k*2+1)*256-16384;int gi=asin_(h);int ht=h*100/155;int gt=asin_(ht);int ci=root_of(268435456-h*h);int ct=root_of(268435456-ht*ht);
@@ -25,9 +25,18 @@ export Shine shine(int brown,int red,int wet){
             for(int c=0;c<3;c+=1){int p=through_(a[c]*2*ct/16384);t[c]=t[c]+g*g/1024*(p/64)/1024*wt;u[c]=u[c]+g*g/1024*f/1024*(p/64)/1024*(p/64)/1024*wu;}}
         s.r.push(r/64/1024/4);for(int c=0;c<3;c+=1){s.tt.push(t[c]/64/1024/4);s.trt.push(u[c]/64/1024/4);}
     }
-    for(int c=0;c<3;c+=1){int p=0;for(int i=0;i<=20;i+=1){p+=s.tt[i*3+c];}s.on_.push(m_min(1400+p*2600/m_max(p+9000,1)+s.bulk[c]*4/10,3900));}
+    // How fast many-times-scattered light dies away in such a mass, to each hair crossed: root of 3 (1-a)(1-ga).
+    for(int c=0;c<3;c+=1){int a1=m_min(leaves(s,c),995);s.on_.push(4096-m_min(root_of(3*(1000-a1)*(1000-a1*35/100)),1000)*4096/1000);}
+    int g=0;for(int i=0;i<=64;i+=1){g+=s.r[i];}s.glint.push(g*16/65);
+    for(int c=0;c<3;c+=1){int back=0;for(int e=0;e<1024;e+=16){int i=(m_cos(e)+16384)/512;back+=s.r[i]+s.tt[i*3+c]+s.trt[i*3+c];}
+        int single=back*2*16*6283/4096/1000/2;s.bulk.push((m_max(deep_mass(leaves(s,c))-single,0)+ROUGH_-c*c*2)*(1000-wet*15/100)/1000);}                  // half: hairs that are seen lie on average one hair deep, and their light has come as far in
     return s;
 }
+// How much light a deep mass of hairs sends back in all, 4096ths, when each sends on so many thousandths of what meets it. H. C. van de Hulst's
+// approximation for a deep layer (Multiple Light Scattering, 1980), with hairs that send light on forwards more than back (mean cosine 0.35, judged).
+// The scales and flaws of real hair scatter a little light without colouring it. Set so that black hair reads as light as the darkest heads measured.
+const int ROUGH_=36;
+export int deep_mass(int sent){int a=m_min(sent,995);int s=root_of((1000-a)*1000000/(1000-a*35/100)*1000/1000);return 4096*(1000-s)/1000*(1000-s*139/1000)/(1000+s*117/100);}
 // A bell round an angle, both ways round the hair, to the radian: 16384ths. wide in 4096ths of a turn.
 int near_(int phi,int at_,int wide){int o=0;for(int side=0;side<2;side+=1){int p=phi;if(side==1){p=-phi;}int d=(((p-at_)%4096)+4096+2048)%4096-2048;if(d< -2048){d+=4096;}o+=bell_(d,wide)/4*652/wide*399/1000;}return o/2;}
 // All of it, round the hair, for the checks: what part of the light that meets a hair leaves it, thousandths.

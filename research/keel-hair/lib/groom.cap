@@ -6,7 +6,7 @@
 //
 // A few hundred locks are elastic rods (lib/rod). Each hair follows the three nearest on its own side of a parting, is drawn towards
 // its neighbours as far as wet, wax or salt draw it, and turns round its lock as its curl does under the pull there (lib/curl).
-export struct Strands_ { List<int> from;List<int> p;List<int> tint;List<int> kind; int many(){return self.from.len()-1;} }   // p: x y z, 1/256 mm; tint: a number for each hair; kind: 0 hair, 1 a tie
+export struct Strands_ { int ended;List<int> from;List<int> p;List<int> tint;List<int> kind; int many(){return self.from.len()-1;} }   // p: x y z, 1/256 mm; tint: a number for each hair; kind: 0 hair, 1 a tie; ended: how many were cut short, having no way round the body
 export struct Tie { P3 at_;P3 way;Rod? rope;List<P3> line;int wide;int hairs;int round_;int along; }                   // line: a rope's middle, 1/16 mm, from where it is joined
 export opaque struct Hairdo {
     Skull on;Style as_;Head_ is_;List<Root> root;List<Rod> lock_;List<Tie> tie;int gap;Fibre f;Curl curl;Air_ air_;Bench k;int time;
@@ -25,7 +25,9 @@ export opaque struct Hairdo {
     int shape_left(){int s=self.is_.product*7/10;if(self.is_.shape!=AS_GROWN){s=m_max(s,self.is_.set_*6/10);}s=m_max(s,320);if(self.is_.stands()>200){s=1000;}return s;}
     // How open the curls are, from the pull along each lock.
     void open_curls(){int dt=self.k.step;int k2=self.f.spring();for(int i=0;i<self.lock_.len();i+=1){Rod r=self.lock_[i];for(int j=0;j<r.n-1;j+=1){int pull=pull_at(r,j,dt,self.f.heavy)/k2;int to=self.curl.look(self.curl.u,pull);r.keeps[j]=r.keeps[j]+(to-r.keeps[j])/4;}}}
-    void settle(int steps){self.on.keep_off_face(true);self.k.step=100;self.pulls(25,4);self.k.thick_air=900;Weather w=fine().windy(0,0).gusting(0);self.calm();for(int i=0;i<self.lock_.len();i+=1){self.hang_free(self.lock_[i]);}for(int i=0;i<steps;i+=1){self.step_all(w);}for(int i=0;i<self.lock_.len();i+=1){self.hang_free(self.lock_[i]);}self.on.keep_off_face(false);self.k.thick_air=0;self.k.step=40;self.pulls(4,25);self.calm();}
+    void settle(int steps){self.on.keep_off_face(true);self.k.step=100;self.pulls(25,4);self.k.thick_air=900;self.calm();for(int i=0;i<self.lock_.len();i+=1){self.hang_free(self.lock_[i]);}P3 no_wind=p3(0,0,0);for(int i=0;i<self.lock_.len()+self.tie.len();i+=1){if(i<self.lock_.len()){self.at_rest(self.lock_[i],steps,no_wind);}else if(let r=self.tie[i-self.lock_.len()].rope){self.at_rest(r,steps,no_wind);}}self.time+=steps*self.k.step;for(int i=0;i<self.lock_.len();i+=1){self.hang_free(self.lock_[i]);}self.on.keep_off_face(false);self.k.thick_air=0;self.k.step=40;self.pulls(4,25);self.calm();}
+    // In still air no lock minds another, so each is followed by itself, until it goes slower than 2 mm a second or its steps are up.
+    void at_rest(Rod r,int steps,P3 no_wind){for(int i=0;i<steps;i+=1){step_rod(r,self.k,self.air_,no_wind,no_wind,self.on);if(i%4==3&&i>10&&fastest(r)<2*MM){return;}}}
     // A pull is kept as how far it moves a joint in one step, so it goes with the square of the step.
     void pulls(int a,int b){for(int i=0;i<self.lock_.len()+self.tie.len();i+=1){if(i<self.lock_.len()){rescaled(self.lock_[i],a,b);}else if(let r=self.tie[i-self.lock_.len()].rope){rescaled(r,a,b);}}}
     void calm(){for(int i=0;i<self.lock_.len();i+=1){still(self.lock_[i]);}for(int i=0;i<self.tie.len();i+=1){if(let r=self.tie[i].rope){still(r);}}}
@@ -91,14 +93,17 @@ P3 combing(Style s,Root r,P3 p,Skull k,int side){
     if(s.part==NONE_){int bx=p.x-k.middle_x()-380;return p3(bx*12,-5000-(16384-up)/2,p.z*12);}
     int back=m_clamp((r.back-250)*20,0,9000);if(f<900){back=m_max(back,(900-f)*9);}return p3(back+900,-9500-(16384-up)/3,side*up*(16384-back)/16384);
 }
+// Tight coils that bear their own weight stand out all round, whichever way they were combed: so many thousandths of the way.
+P3 sprung_out(P3 way,P3 p,Skull k,int part){if(part<100){return way;}P3 a=p_unit(way);P3 b=p_unit(p3(p.x-k.middle_x(),p.y-k.middle_y()+200,p.z));return p3((a.x*(1000-part)+b.x*part)/1000,(a.y*(1000-part)+b.y*part)/1000,(a.z*(1000-part)+b.z*part)/1000);}
 // How a lock lies when it has just been combed: laid along the head as far as the head goes, then down.
 Rod first_lie(Hairdo d,Root r,int tenths,int n){
     Style s=d.as_;int side=1;if(s.part!=NONE_){if(r.side<s.part*10){side=-1;}}else if(r.side<0){side=-1;}
-    P3 way=combing(s,r,r.at_,d.on,side);P3 o=r.out_;int in_=dot_(way,o);P3 along=p_unit(p3(way.x-o.x*in_/16384,way.y-o.y*in_/16384,way.z-o.z*in_/16384));int lift=s.lift*4096/360;if(s.comb==OUTWARD){lift=1000;}if(s.comb==UP){lift=700;}if(s.finish==BLOWN){lift+=170;}if(s.finish==SLEEK){lift=lift/2;}if(tenths<120){lift=m_max(lift,430);}
+    int load=d.f.heavy*(tenths/10)*10/1000*1000/d.f.spring();int springs=950*22500/(22500+load*load)*45/100;if(s.comb!=FALLS){springs=0;}
+    P3 way=sprung_out(combing(s,r,r.at_,d.on,side),r.at_,d.on,springs);P3 o=r.out_;int in_=dot_(way,o);P3 along=p_unit(p3(way.x-o.x*in_/16384,way.y-o.y*in_/16384,way.z-o.z*in_/16384));int lift=s.lift*4096/360;if(s.comb==OUTWARD){lift=1000;}if(s.comb==UP){lift=700;}if(s.finish==BLOWN){lift+=170;}if(s.finish==SLEEK){lift=lift/2;}if(tenths<120){lift=m_max(lift,430);}
     P3 dir=p_unit(p3((along.x*m_cos(lift)+o.x*m_sin(lift))/16384,(along.y*m_cos(lift)+o.y*m_sin(lift))/16384,(along.z*m_cos(lift)+o.z*m_sin(lift))/16384));if(s.comb==OUTWARD){dir=o;}
     int joints=m_clamp(tenths/110+4,6,MOST_JOINTS-6);int each=tenths*(MM/10)/(joints-1);Rod q=rod(r.at_.x*4096,r.at_.y*4096,r.at_.z*4096,dir,joints,m_max(each,64));q.phase=n;q.zone=side;if(s.part==NONE_&&!(in_front(r)&&s.fringe!=NO_FRINGE)){q.zone=0;}if(in_front(r)&&s.fringe!=NO_FRINGE){q.zone=5;if(s.fringe==CURTAIN){if(r.side<0){q.zone=4;}else{q.zone=6;}}}
     int lies=d.curl.look(d.curl.u,m_min(d.f.heavy*tenths/2/d.f.spring(),4000));for(int i=0;i<joints;i+=1){q.keeps[i]=lies;}P3 at_=p3(0,0,0);P3 go_=dir;int walk=q.each/4096*lies/4096;
-    for(int i=1;i<joints;i+=1){P3 p=p3(r.at_.x+at_.x/256,r.at_.y+at_.y/256,r.at_.z+at_.z/256);P3 w=p_unit(combing(s,r,p,d.on,side));int more=300;if(s.comb==OUTWARD||s.comb==UP){more=60;}go_=p_unit(p3((go_.x*(1000-more)+w.x*more)/100,(go_.y*(1000-more)+w.y*more)/100,(go_.z*(1000-more)+w.z*more)/100));
+    for(int i=1;i<joints;i+=1){P3 p=p3(r.at_.x+at_.x/256,r.at_.y+at_.y/256,r.at_.z+at_.z/256);P3 w=p_unit(sprung_out(combing(s,r,p,d.on,side),p,d.on,springs));int more=300;if(s.comb==OUTWARD||s.comb==UP){more=60;}go_=p_unit(p3((go_.x*(1000-more)+w.x*more)/100,(go_.y*(1000-more)+w.y*more)/100,(go_.z*(1000-more)+w.z*more)/100));
         P3 was=at_;at_=p3(at_.x+go_.x*walk/64,at_.y+go_.y*walk/64,at_.z+go_.z*walk/64);d.on.meets(r.at_.x+at_.x/256,r.at_.y+at_.y/256,r.at_.z+at_.z/256,24,i*q.each/MM<28,d.k.m);Meet m=d.k.m;if(m.deep>0){at_=p3(at_.x+m.nx*m.deep/64,at_.y+m.ny*m.deep/64,at_.z+m.nz*m.deep/64);go_=p_unit(p3((at_.x-was.x)/4,(at_.y-was.y)/4,(at_.z-was.z)/4));if(go_.x==0&&go_.y==0&&go_.z==0){go_=w;}at_=p3(was.x+go_.x*walk/64,was.y+go_.y*walk/64,was.z+go_.z*walk/64);}
         q.x[i*3]=at_.x*16;q.x[i*3+1]=at_.y*16;q.x[i*3+2]=at_.z*16;}
     take_shape(q);int used=80;if(m_abs(((r.turn_+2048)&4095)-2048)<900){used=130;}for(int i=0;i<joints;i+=1){q.grows[i]=950*m_min(m_max(used-i*q.each/MM,0)*2,used)/used;}return q;
@@ -131,13 +136,15 @@ Rod let_hang(P3 from,P3 way,int mm,int wide,int n_){int n=m_clamp(mm/16+4,6,MOST
 // A coil round an axis: starts wide and close to the head and winds inwards and out from it, or along the axis for a roll.
 List<P3> coil(P3 middle,P3 axis,int wide,int rope,int along,int turns4){P3 u=p_unit(p_cross(axis,p3(300,16000,2000)));if(u.x==0&&u.y==0&&u.z==0){u=p3(16384,0,0);}P3 w=p_unit(p_cross(axis,u));List<P3> l=new List<P3>();int m=turns4*7;for(int i=0;i<=m;i+=1){int a=i*4096/28;int r=m_max(wide-rope-(wide-rope)*i*62/(m*100),rope/2);if(along>0){r=wide-rope;}int up=rope*7/10+i*rope*9/(m*10);if(along>0){up=along*(i*2-m)/(m*2);}
         l.push(p3(middle.x+(u.x*m_cos(a)/16384*r+w.x*m_sin(a)/16384*r+axis.x*up)/16384,middle.y+(u.y*m_cos(a)/16384*r+w.y*m_sin(a)/16384*r+axis.y*up)/16384,middle.z+(u.z*m_cos(a)/16384*r+w.z*m_sin(a)/16384*r+axis.z*up)/16384));}return l;}
+// Where something so wide can be tied without being partly in the body, as behind an ear. All 1/16 mm.
+P3 set_clear(Skull k,P3 at_,int wide){P3 p=at_;Solid_ s=k.solid_();for(int i=0;i<12;i+=1){if(!s.feel(p.x*16,p.y*16,p.z*16)||s.far>=wide*16){break;}int by=m_min(wide*16-s.far,640)/16+1;p=off_by(p,p3(s.nx,s.ny,s.nz),by);}return p;}
 void make_ties(Hairdo d){
     Style s=d.as_;Skull k=d.on;if(s.gather==NOT_GATHERED){return;}int per=d.is_.of.many;
     int on_=0;List<Root> every=roots(k,1000,5);for(int j=0;j<every.len();j+=1){if(s.gathers(every[j].y)){on_+=per;}}                    // hairs gathered
     if(s.gather==IN_TAILS||s.gather==COILED||s.gather==ROLLED){
         for(int t=0;t<s.many;t+=1){int turn_=s.tie_turn;int y=s.tie_y;if(s.many==2&&t==1){turn_=4096-turn_;}if(s.many>2){y=s.tie_y-t*1300/s.many;turn_=2048;if(y>17300){turn_=2048;}if(s.narrow>0){P3 q=seen_at(k,p3(-m_cos(260+t*1650/s.many),m_sin(260+t*1650/s.many),0),0);int g=bundle(d,on_/s.many,450);Tie e=tie_at(q,p_unit(p3((q.x-k.middle_x())*4,(q.y-k.middle_y())*4+800,0)),g,on_/s.many);e.at_=off_by(q,e.way,g);e.rope=some_(let_hang(e.at_,e.way,m_max(s.tail,30),g,t));d.tie.push(e);continue;}}
             Root r=root_at(k,m_min(y,17755),turn_);int packed=620;if(s.rope==FREE){packed=700;}int g=bundle(d,on_/s.many,packed);
-            if(s.gather==IN_TAILS){P3 way=p_unit(p3(r.out_.x,r.out_.y-3000,r.out_.z));if(y>17000){way=r.out_;}Tie e=tie_at(off_by(r.at_,r.out_,g),way,g,on_/s.many);if(s.rope!=FREE&&s.rope!=BUBBLES){e.wide=g*125/100;}e.rope=some_(let_hang(e.at_,way,s.tail,e.wide,t));d.tie.push(e);}
+            if(s.gather==IN_TAILS){P3 way=p_unit(p3(r.out_.x,r.out_.y-3000,r.out_.z));if(y>17000){way=r.out_;}Tie e=tie_at(set_clear(k,off_by(r.at_,r.out_,g),g),way,g,on_/s.many);if(s.rope!=FREE&&s.rope!=BUBBLES){e.wide=g*125/100;}e.rope=some_(let_hang(e.at_,way,s.tail,e.wide,t));d.tie.push(e);}
             else{int w=m_max(s.wide*16/10,g*2);P3 axis=r.out_;int along=0;int rope=m_min(g*8/10,w*5/10);if(s.gather==ROLLED){if(s.many==2){axis=p_unit(p3(15000,3000,0));}else{axis=p_unit(p3(1500,16000,0));}along=w*26/10;rope=w*38/100;}Tie e=tie_at(r.at_,r.out_,rope,on_/s.many);P3 c=r.at_;if(s.gather==ROLLED){c=off_by(r.at_,r.out_,w*7/10);}e.line=coil(c,axis,w,rope,along,10);e.round_=1;d.tie.push(e);}}
         return;}
     if(s.gather==ROUND_THE_HEAD){int g=bundle(d,on_*45/100,600);Tie e=tie_at(p3(0,0,0),p3(0,0,0),g,on_);for(int i=0;i<=84;i+=1){int a=2048+i*4096/72;P3 q=seen_at(k,p3(-m_cos(a),(s.tie_y-16620)*18+m_cos(a)*22/100,m_sin(a)),g*8/10);e.line.push(q);}e.round_=2;d.tie.push(e);return;}
@@ -155,19 +162,25 @@ Rod? some_(Rod r){return r;}
 // ---- each hair ----
 int catmull(int z,int a,int b,int c,int f){int g=f*f/1024;int h=g*f/1024;return a+((b-z)*f+(2*z-5*a+4*b-c)*g+(3*a-z-3*b+c)*h)/2048;}
 int on_lock(List<int> x,int n,int s,int j,int f){int a=x[j*3+s];int b=x[m_min(j+1,n-1)*3+s];int z=x[m_max(j-1,0)*3+s];if(j==0){z=2*a-b;}int c=x[m_min(j+2,n-1)*3+s];if(j+2>n-1){c=2*b-a;}return catmull(z/256,a/256,b/256,c/256,f);}        // 1/256 mm
+// Whether two locks, further on, have some of the body between them, as when one falls before a shoulder and the other behind it. Nothing is to be
+// drawn half way between those.
+bool parted_ways(Rod a,Rod b,Solid_ s){for(int e=2;e<=6;e+=1){P3 p=a.at_((a.n-1)*e/6);P3 q=b.at_((b.n-1)*e/6);int dx=p.x-q.x;int dy=p.y-q.y;int dz=p.z-q.z;if(dx*dx+dy*dy+dz*dz<480*480){continue;}for(int c=1;c<4;c+=1){if(s.feel(p.x*16-dx*4*c,p.y*16-dy*4*c,p.z*16-dz*4*c)&&s.far<0){return true;}}}return false;}
+// Without a parting, hair over the face still goes to one side or the other: what grows on one side of the brow does not follow what grows on the other.
+bool across_face(Root a,Root b){return (a.side<0)!=(b.side<0)&&ahead_(a)&&ahead_(b);}
+bool ahead_(Root r){int f=r.turn_;if(f>2048){f=4096-f;}return f<900;}
 // The locks as they are drawn: each evened with those round it on its own side, for the few hundred that are worked out are not to be seen as
 // pleats. Hair that is short, or stands up, is left as it is.
 List<Rod> blended(Hairdo d){
     List<Rod> l=d.locks();List<Rod> o=new List<Rod>();for(int i=0;i<l.len();i+=1){Rod r=l[i];if(r.long_()<50*MM||d.style().comb==UP||r.zone>=4){o.push(r);continue;}
         int m=1;List<int> x=new List<int>();for(int e=0;e<r.x.len();e+=1){x.push(r.x[e]/256);}
-        for(int j=0;j<l.len();j+=1){Rod q=l[j];if(j==i||q.zone!=r.zone){continue;}int dx=(q.rx-r.rx)/4096;int dy=(q.ry-r.ry)/4096;int dz=(q.rz-r.rz)/4096;if(dx*dx+dy*dy+dz*dz>160000||q.long_()<r.long_()/2){continue;}m+=1;int part=r.long_()/256*256/m_max(q.long_()/256,1);
+        for(int j=0;j<l.len();j+=1){Rod q=l[j];if(j==i||q.zone!=r.zone||(r.zone==0&&across_face(d.root[i],d.root[j]))){continue;}int dx=(q.rx-r.rx)/4096;int dy=(q.ry-r.ry)/4096;int dz=(q.rz-r.rz)/4096;if(dx*dx+dy*dy+dz*dz>160000||q.long_()<r.long_()/2||parted_ways(r,q,d.on.solid_())){continue;}m+=1;int part=r.long_()/256*256/m_max(q.long_()/256,1);
             for(int e=1;e<r.n;e+=1){int g=e*65536*(q.n-1)/(r.n-1);int c=m_min(g/65536,q.n-2);int f=(g-c*65536)/64;for(int s=0;s<3;s+=1){x[e*3+s]=x[e*3+s]+on_lock(q.x,q.n,s,c,f)*part/256;}}}
         Rod w=rod(r.rx,r.ry,r.rz,r.out_,r.n,r.each);w.zone=r.zone;w.clear_=r.clear_;for(int e=0;e<x.len();e+=1){w.x[e]=x[e]/m*256;}o.push(w);}
     return o;
 }
 struct Turning { List<int> nx;List<int> ny;List<int> nz;List<int> bx;List<int> by;List<int> bz;List<int> phase;List<int> wide; }      // by lock and joint
 Strands_ grow_out(Hairdo d,int apart,int seed){
-    Skull k=d.on;Style s=d.as_;Head_ h=d.is_;Fibre f=d.f;Curl curl=d.curl;Strands_ o=new Strands_{from:new List<int>(),p:new List<int>(),tint:new List<int>(),kind:new List<int>()};o.from.push(0);
+    Skull k=d.on;Style s=d.as_;Head_ h=d.is_;Fibre f=d.f;Curl curl=d.curl;Strands_ o=new Strands_{ended:0,from:new List<int>(),p:new List<int>(),tint:new List<int>(),kind:new List<int>()};o.from.push(0);
     List<Root> l=roots(k,apart,seed);int dt=d.k.step;int k2=f.spring();int frizz=h.frizzed();int charge=h.charged();int wax=h.clumped();int type_=h.of.curl;
     // Frames that do not twist, and the turning of the curl, down every lock.
     int M=MOST_JOINTS;int nl=d.lock_.len();Turning t=new Turning{nx:zeros(nl*M),ny:zeros(nl*M),nz:zeros(nl*M),bx:zeros(nl*M),by:zeros(nl*M),bz:zeros(nl*M),phase:zeros(nl*M),wide:zeros(nl*M)};
@@ -179,15 +192,17 @@ Strands_ grow_out(Hairdo d,int apart,int seed){
     int fine_=m_clamp(628*16/m_max(f.bend,1),18,72);                       // the length drawn as one straight piece, 1/16 mm: ten to a turn
     List<List<int>> lines=new List<List<int>>();List<List<int>> frames=new List<List<int>>();List<List<int>> tails=new List<List<int>>();
     for(int i=0;i<d.tie.len();i+=1){List<int> line=line_of(d.tie[i]);lines.push(line);frames.push(frames_of(line));int mm=line.len()/3*3;if(s.rope==FREE&&d.tie[i].round_==0){tails.push(tail_shape(f.droops(),m_max(mm,30),d.tie[i].wide*100/16*6/10,m_clamp(850*(f.bend+frizz/20)/39,150,2600)));}else{tails.push(new List<int>());}}
-    List<Rod> drawn=blended(d);List<List<int>> bands=new List<List<int>>();for(int b=0;b<24;b+=1){List<int> here=new List<int>();for(int j=0;j<nl;j+=1){if(m_abs((d.root[j].y-15700)/100-b)<=3){here.push(j);}}bands.push(here);}
+    List<Rod> drawn=blended(d);List<int> apart_=new List<int>(nl*nl,0);for(int i=0;i<nl;i+=1){for(int j=0;j<nl;j+=1){Rod g1=drawn[i];Rod g2=drawn[j];if(i!=j&&m_abs(g1.rx-g2.rx)<1600*4096&&m_abs(g1.ry-g2.ry)<1600*4096&&m_abs(g1.rz-g2.rz)<1600*4096&&parted_ways(g1,g2,k.solid_())){apart_[i*nl+j]=1;}}}
+    List<List<int>> bands=new List<List<int>>();for(int b=0;b<24;b+=1){List<int> here=new List<int>();for(int j=0;j<nl;j+=1){if(m_abs((d.root[j].y-15700)/100-b)<=3){here.push(j);}}bands.push(here);}
     int near1=0;int near2=0;int near3=0;
     for(int i=0;i<l.len();i+=1){
         Root r=l[i];int tint=dice(seed+61,i);if(dice(seed+67,i)*100/1024<h.of.greyed){tint=2000+tint;}
         if(crest_away(s,r)){if(s.clipped>0){stubble(o,r,s.clipped,tint,i,seed);}continue;}
         if(s.gathers(r.y)){gathered(o,d,r,i,seed,tint,lines,frames,tails);continue;}
         if(nl==0){continue;}
-        int zone=zone_of(s,r);int b1=1<<60;int b2=b1;int b3=b1;near1=-1;near2=-1;near3=-1;List<int> here=bands[m_clamp((r.y-15700)/100,0,23)];for(int c=0;c<here.len();c+=1){int j=here[c];Rod q=drawn[j];if(q.zone!=zone){continue;}int dx=q.rx/4096-r.at_.x;int dy=q.ry/4096-r.at_.y;int dz=q.rz/4096-r.at_.z;int e=dx*dx+dy*dy+dz*dz;if(e<b1){b3=b2;near3=near2;b2=b1;near2=near1;b1=e;near1=j;}else if(e<b2){b3=b2;near3=near2;b2=e;near2=j;}else if(e<b3){b3=e;near3=j;}}
+        int zone=zone_of(s,r);int b1=1<<60;int b2=b1;int b3=b1;near1=-1;near2=-1;near3=-1;List<int> here=bands[m_clamp((r.y-15700)/100,0,23)];for(int c=0;c<here.len();c+=1){int j=here[c];Rod q=drawn[j];if(q.zone!=zone||(zone==0&&across_face(r,d.root[j]))){continue;}int dx=q.rx/4096-r.at_.x;int dy=q.ry/4096-r.at_.y;int dz=q.rz/4096-r.at_.z;int e=dx*dx+dy*dy+dz*dz;if(e<b1){b3=b2;near3=near2;b2=b1;near2=near1;b1=e;near1=j;}else if(e<b2){b3=b2;near3=near2;b2=e;near2=j;}else if(e<b3){b3=e;near3=j;}}
         if(near1<0){continue;}if(near2<0||b2>640000){near2=near1;b2=b1*4+4;}if(near3<0||b3>640000){near3=near2;b3=b2*2+4;}
+        if(near2!=near1&&apart_[near1*nl+near2]==1){near2=near1;b2=b1*4+4;}if(near3!=near1&&apart_[near1*nl+near3]==1){near3=near1;b3=b1*4+4;}
         int wa=1000000000/(b1+16000);int wb=1000000000/(b2+16000);int wc=1000000000/(b3+16000);int all=wa+wb+wc;wa=wa*1024/all;wb=wb*1024/all;wc=1024-wa-wb;Rod q1=drawn[near1];Rod q2=drawn[near2];Rod q3=drawn[near3];
         while(from<w.len()&&w[from].y<r.y-near_){from+=1;}int best=1<<60;int mine=from;for(int j=from;j<w.len();j+=1){if(w[j].y>r.y+near_){break;}int dx=w[j].at_.x-r.at_.x;int dy=w[j].at_.y-r.at_.y;int dz=w[j].at_.z-r.at_.z;int e=dx*dx+dy*dy+dz*dz;if(e<best){best=e;mine=j;}}
         P3 to=p3(0,0,0);if(best<160000){to=p3((w[mine].at_.x-r.at_.x)*16,(w[mine].at_.y-r.at_.y)*16,(w[mine].at_.z-r.at_.z)*16);}
@@ -207,7 +222,7 @@ Strands_ grow_out(Hairdo d,int apart,int seed){
         o.from.push(o.p.len()/3);o.tint.push(tint);o.kind.push(0);
     }
     for(int i=0;i<d.tie.len();i+=1){if(s.gather==IN_TAILS&&d.tie[i].round_==0&&s.tail>0&&lines[i].len()>30){band(o,lines[i],frames[i],d.tie[i].wide,i);if(s.rope==BUBBLES){int all=lines[i].len()/3;for(int q=1;q<all*3/60;q+=1){band_at(o,lines[i],frames[i],d.tie[i].wide*62/100,q*20,i);}}}}
-    return o;
+    o.ended=kept_out(k.solid_(),o.from,o.p);return o;
 }
 int zone_of(Style s,Root r){if(in_front(r)&&s.fringe!=NO_FRINGE){if(s.fringe==CURTAIN){if(r.side<0){return 4;}return 6;}return 5;}if(s.part==NONE_){return 0;}if(r.side<s.part*10){return -1;}return 1;}
 // Onto the list, 1/256 mm; never inside the head.
@@ -234,8 +249,11 @@ void gathered(Strands_ o,Hairdo d,Root r,int i,int seed,int tint,List<List<int>>
     // Its own place in the bundle.
     int turn_=dice(seed+31,i)*4;int out_=root_of(dice(seed+37,i)*1024);int hx=m_cos(turn_)*out_/16384;int hy=m_sin(turn_)*out_/16384;int part=dice(seed+43,i);bool own=t.round_==0&&s.gather!=IN_ROWS&&s.rope!=LOC;if(own){run_=m_max(run_-(dice(seed+47,i)*(n/9))/1024,at_+2);}
     P3 first=in_rope(d,t,s.rope,c,g,tails[mine],at_,n,hx,hy,part);int goes=m_len(p_sub(p3(first.x/16,first.y/16,first.z/16),r.at_));int m=m_clamp(goes/70,2,60);int high=m_clamp(height_over(k,p3(first.x/16,first.y/16,first.z/16)),4,900);int lift=5+dice(seed+53,i)*(6+m_min(goes/60,22))/1024;if(s.finish==TOUSLED||s.finish==BLOWN){lift=lift*3;}
+    // The straight way from the brow to a tie at the nape runs through the middle of the head. Hair goes over it: up, and to its own side, or round the back if the tie is on the other.
+    int mx=(r.at_.x+first.x/16)/2-k.middle_x();int my=(r.at_.y+first.y/16)/2-k.middle_y();int mz=(r.at_.z+first.z/16)/2;int near_mid=root_of(mx*mx+my*my+mz*mz);int own_side=1;if(r.side<0){own_side=-1;}int far_side=0;if((r.side<0)!=(first.z<0)&&m_abs(first.z)>5000){far_side=1;own_side=0;}P3 over_=p_unit(p3((mx+100+far_side*700)*4,(m_max(my,0)+350)*4,(mz+own_side*(150+m_abs(r.side)/2))*4));int more=0;if(near_mid<1300){more=1300-near_mid;}
+    if(more>0){m=m_clamp((goes+more)/70,2,60);}
     int beat=dice(seed+59,i)*4;int rad=m_min(d.curl.look(d.curl.wide,2500)*256/1000,700)*m_max(d.f.bend,1)/500;
-    for(int e=0;e<m;e+=1){int f=e*1024/m;int ff=f*f/1024*(3072-2*f)/1024;P3 p=p3(r.at_.x+(first.x/16-r.at_.x)*f/1024,r.at_.y+(first.y/16-r.at_.y)*f/1024,r.at_.z+(first.z/16-r.at_.z)*f/1024);int off=lift*m_min(f*6,1024)/1024;off=off+m_max(high-off,0)*(ff*ff/1024)/1024;
+    for(int e=0;e<m;e+=1){int f=e*1024/m;int ff=f*f/1024*(3072-2*f)/1024;P3 p=p3(r.at_.x+(first.x/16-r.at_.x)*f/1024,r.at_.y+(first.y/16-r.at_.y)*f/1024,r.at_.z+(first.z/16-r.at_.z)*f/1024);if(more>0){int up_=more*(f*(1024-f)/256)/1024;p=off_by(p,over_,up_);}int off=lift*m_min(f*6,1024)/1024;off=off+m_max(high-off,0)*(ff*ff/1024)/1024;
         P3 q=laid(k,p,off,false);if(goes>900&&p.y<k.middle_y()-1300){q=p;}int wob=m_min(f*4,m_min((1024-f)*4,1024));o.p.push(q.x*16+m_cos(beat+e*900)*rad/16384*wob/1024);o.p.push(q.y*16+m_sin(beat+e*900)*rad/16384*wob/1024);o.p.push(q.z*16+m_sin(beat*3+e*700)*rad/16384*wob/1024);}
     for(int e=at_;e<=run_;e+=1){P3 a=in_rope(d,t,s.rope,c,g,tails[mine],e,n,hx,hy,part);o.p.push(a.x);o.p.push(a.y);o.p.push(a.z);}
     o.from.push(o.p.len()/3);o.tint.push(tint);o.kind.push(0);

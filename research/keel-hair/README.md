@@ -69,6 +69,7 @@ The names are in common use. The cuts are ours, from general knowledge of what e
 | `lib/weathered` | Water in the hair and on it, ice, rime, snow, salt, sunshine; how long a set lasts |
 | `lib/rod` | A lock as an elastic rod that keeps its length, solved for all its joints at once |
 | `lib/scalp` | Where hair grows, and the head, neck, shoulders and clothes that it lies on |
+| `lib/solid` | The body and what is worn, as a solid thing that no hair goes through |
 | `lib/tail` | How a ponytail spreads: the equation of Goldstein, Warren and Ball |
 | `lib/style`, `lib/catalogue` | What a style is; all of them |
 | `lib/groom` | Makes a style on a head, moves it, and grows the single hairs |
@@ -76,6 +77,8 @@ The names are in common use. The cuts are ours, from general knowledge of what e
 | `lib/draw` | The picture |
 
 A few hundred locks are worked out as rods. Between them grow the hairs: about 20,000 to 35,000 are drawn at 400 dots across, each standing for a few, so that they hide what 100,000 would.
+
+**No hair goes through the body.** `lib/solid` makes one solid of the very triangles that are drawn: head, ears, neck, trunk, arms and clothes. A place is free only if a small ball fits there without touching any (7 mm across at the head, 14 mm below it), so a hair cannot slip behind an ear or down a collar, nor in by the holes that #1219's meshes have. Locks lie on it. Then every hair drawn is felt along its length, eased over whatever it meets, and, in the last resort, ended there.
 
 A picture first finds which piece of which hair is nearest at each small dot, and lights only those. While hair is dressed it is kept off the face, each lock to its own side of the parting; in the wind it is not.
 
@@ -87,9 +90,13 @@ A picture first finds which piece of which hair is nearest at each small dot, an
 - Stiffness in twisting at five humidities: *J. Soc. Cosmet. Chem.* 18 (1967), Table I. Stretching stiffness dry over wet, 2.7: *ibid.* 38 (1987). About 4 GPa in a room; weight of about 65 µg/cm; the ponytail equation and its constants: Goldstein, Warren and Ball, *Phys. Rev. Lett.* 108, 078101 (2012).
 - That there are eight types of curl: Loussouarn and others (2007). That types VII and VIII curl within 0.98 cm and V and VI do not: *PLoS ONE* 12(6) e0172834 (2017).
 - Hair density and cross-section by population (161 to 226 to the square centimetre): the review at PMC7187942. They guided the figures for each type, which are not a table from any paper.
-- How light scatters: Marschner and others (2003). Pigment: d'Eon and others (2011), by way of pbrt.
+- How light scatters: Marschner and others (2003). How much a deep mass of hairs sends back: van de Hulst's approximation (1980), from general knowledge. Pigment: d'Eon and others (2011), by way of pbrt.
 
 These were read as abstracts, single pages or extracts, not whole papers.
+
+**Set by measurement**
+
+- How light hair is, and of what colour. `metered(d,false)` is a colour meter: it lights the hair evenly from all round and reads what comes back; `lab_of` gives it as L\*, a\* and b\*. Nine natural colours were set to lie among those of 107 heads measured in Edinburgh: Mengel-From and others, *BMC Genetics* 10:88 (2009), [doi:10.1186/1471-2156-10-88](https://doi.org/10.1186/1471-2156-10-88). Where each named colour lies in that range is judged.
 
 **Judged here, with no source for the number**
 
@@ -100,11 +107,12 @@ These were read as abstracts, single pages or extracts, not whole papers.
 - How much hairs in a curl hold one another's curl: a lock is taken to open as though each hair were twice (loose curls) to five times (coils) as stiff.
 - How far tight coils hold one another up; how much air hair keeps between hairs; how hairs gather in wisps.
 - Swelling by a seventh when wet, and White's law for the drag of a cylinder, are general knowledge and were not looked up.
-- All the colours' pigment.
+- How much light the scales scatter without colouring it, and how much more light comes straight off a hair than the shadow grid allows (`ROUGH_`, `GAIN_`): set so that the colour meter reads right, not measured singly.
+- How far long, tight coils start out from the head.
 
 ## Checked
 
-`programs/checks.cap`, 69 checks:
+`programs/checks.cap`, 91 checks:
 
 | What | Result |
 |---|---|
@@ -117,30 +125,38 @@ These were read as abstracts, single pages or extracts, not whole papers.
 | Water, through seven weathers and then drying and freezing | Every milligram accounted for |
 | Curls put in with heat, after two hours | 99% left at 30% humidity, 69% at 72%, 6% at 86%, none at 100%. This follows from our own times above; it is not evidence for them |
 | The catalogue | No two styles alike, no two described alike |
-| Eight types in eleven weathers | No lock stretched by more than 4%; no joint more than 3 mm inside the head |
+| Eight types in eleven weathers | No lock stretched by more than 4%; fewer than one joint in 500 more than 3 mm inside the smoothed head of `lib/scalp`, which the solid then puts right |
+| Nine natural colours, by the colour meter | Within 2 of the range measured on real heads: L\* 17 to 52 here, 16.4 to 53.2 there. White is not in that study |
+| Ten colours lit by a sky, then by lamps | As light either way, to 4 of L\*. None sends back more light than it gets |
+| Hair through the body, each piece of each hair against each triangle: eight styles, types and people, still and in a gale | None of 113,894. The first 1.5 mm is let off, where a hair leaves the skin |
 | The same hair in the same wind | The same to the last place |
 
-`programs/sweep.cap` made **all 12,461 styles** on one head, the types of hair taken in turn: **none at fault**. In the first draft 114 were, waist- and hip-length hair pressed into the head; the limits are the same. It
-looks for locks past their own length, more than one joint in 200 over 3 mm inside the head, and styles with almost no hair. It does not look at whether a style looks like its name. `check.sh` makes one in a hundred of them; `check.sh all`, every one.
+`programs/sweep.cap` made **all 12,461 styles** on one head, the types of hair taken in turn: **none at fault**. It looks for a hair through the body, locks past their own length, more than one joint in 200 over 3 mm inside the head, and styles with almost no hair. It does not look at whether a style looks like its name.
 
-`hello_hair`, one 400 by 500 picture after an hour of rain, takes 10 seconds with the native compiler's code (20 to 21 in this library's first draft, on the same machine) and 4 with the C back end's. The two back ends' pictures of it are the same to the last byte.
+`programs/through.cap` put the 187 named styles on 94 people, still, then in weather, then after half an hour of it: **none of 5,315,939 hairs went through the body or what is worn**; 1,353, one in four thousand, were ended to keep it so. Before `lib/solid`, one hair in five went through somebody's shoulders or chest in long layers.
+
+`check.sh` makes one style in a hundred; `check.sh all`, every one, and runs `through`.
+
+`hello_hair`, one 400 by 500 picture after an hour of rain, takes 15 seconds with the native compiler's code and 7 with the C back end's. Keeping hair out of the body is what costs: it was 10 and 4 without. The two back ends' pictures of it are the same to the last byte.
 
 None of this says that the pictures look like real hair. That has only been judged by eye, by the session that wrote it.
 
 ## What is wrong with it
 
-- **No comparison with photographs or film of real hair**, in any weather.
+- **No comparison with photographs or film of real hair**, in any weather. Only its colour, dry, has been set beside measurements.
+- **Red hair is not red enough.** It reads a\* 8; the reddest heads measured reach 12.7. Red pigment as renderers have it, in three bands, goes no further.
 - **Hair does not feel hair.** Locks are kept apart by adding up the room hair takes, not by touching. They can pass through one another, and hair does not tangle, knot or mat.
 - **Loose curls are held up by a judged figure**, not by hairs that touch.
-- **Nobody tucks hair behind an ear.** With some fringes, a thin veil of long hair still hangs across the face.
-- **Long coils** (types VII and VIII) stand out in odd clumps where a parting pushes them aside.
-- **Brows do not take the hair's colour.** They are painted on the skin in #1219's.
+- **Nobody tucks hair behind an ear.**
+- **Long coils** (types VII and VIII) flare in wings either side of a parting.
+- **Brows look like stubble.** They take the hair's colour, but are too fine for the picture's dots.
 - **Weather changes the hair, then it is settled anew.** Drying, curling up and frizzing are not yet seen happening. Water does not run down hair, and rain does not know what is sheltered.
-- **Braids, buns and knots are one rope each.** They do not come loose, and weather hardly changes their look. They do not touch one another or the shoulders well.
+- **Braids, buns and knots are one rope each.** They do not come loose, and weather hardly changes their look. They do not touch one another.
 - **Beards are not done.** They are left to #1219, and `p.hair.beard=0` must be set, because this library removes #1219's hair and beard together.
-- **No hats, helmets, scarves or hands.** The head and body do not move, though the hair can be told that they did.
-- **Wind can lay thin strands across the brow**, most visibly in tight coils (type VII in sea spray, above).
-- **Black hair loses its strands** in dull light, and reads as a flat shape.
+- **No hats, helmets, scarves or hands.** 
+- **Wind can still lay thin strands across the face.**
+- **The body does not move.** It is made solid once, as it stands.
+- **The solid is a little larger than the body:** hair lies about a millimetre off it, more at ears, neck and hands.
 - **Coarse near the root.** A lock of 9 joints sags a fifth too much.
 - **Far from live speed.** See the times under Checked.
 - The head, eyes and brows are #1219's and #1225's; the jagged edge under the jaw is theirs too.

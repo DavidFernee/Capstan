@@ -8,8 +8,9 @@
 // direction and by height. Sixteenths of a millimetre. -X is ahead.
 const int COLS=128;const int DOME=32;const int DOWN=96;const int STEP_=80;                   // 5 mm to a row below the middle of the head
 export opaque struct Skull {
-    Person who;Wearer bones;List<int> bare;List<int> eared;int cx;int cy;Soup body;int first_hair;int hairs_;int guard;        // guard: hair is being put in order, and kept off the face, 1024ths
+    Person who;Wearer bones;List<int> bare;List<int> eared;int cx;int cy;Soup body;int first_hair;int hairs_;int guard;Solid_ hard;        // hard: all of them and what they wear, as a solid thing; guard: hair is being put in order, and kept off the face, 1024ths
     void keep_off_face(bool yes){self.guard=0;if(yes){self.guard=1024;}}
+    Solid_ solid_(){return self.hard;}
     Person person(){return self.who;} int middle_x(){return self.cx;} int middle_y(){return self.cy;}
     Soup skin_and_clothes(){return self.body;} bool own_hair(int i){return i>=self.first_hair&&i<self.first_hair+self.hairs_;}       // triangles that #1219 drew as hair, which this library draws instead
     // Row and column of a place, 256ths, and how far off the middle it is.
@@ -37,12 +38,17 @@ export Skull skull_for(Outfit o){
     Wearer w=o.wearer_();Person p=w.person();Soup b=o.beneath();int n=COLS*(DOME+DOWN);
     // Where #1219's own hair is in the list of triangles: it is left out, and brows and lashes, which come after it, are kept.
     Clothes c=p.wears;Person same=new Person{name:p.name,build:p.build,face:p.face,hair:p.hair,wears:new Clothes{top:c.top,legs:c.legs,shirt:c.shirt,trousers:c.trousers,boots:c.boots,vest:0,hat:0,hat_rgb:0},feels:p.feels};Soup h=soup();hair(h,same);int first=0;int all=b.t.len()/18;while(first<all&&b.t[first*18+1]!=HAIR){first+=1;}
-    P3 mid=on_the_head(w,p3(-20,16620,0));Skull k=new Skull{who:p,bones:w,bare:new List<int>(n,0),eared:new List<int>(n,0),cx:mid.x,cy:mid.y,body:b,first_hair:first,hairs_:h.t.len()/18,guard:0};
+    P3 mid=on_the_head(w,p3(-20,16620,0));Skull k=new Skull{who:p,bones:w,bare:new List<int>(n,0),eared:new List<int>(n,0),cx:mid.x,cy:mid.y,body:b,first_hair:first,hairs_:h.t.len()/18,guard:0,hard:no_solid()};
     List<int> t=new List<int>(9,0);
     for(int i=0;i<all;i+=1){if(i>=first&&i<first+k.hairs_){continue;}int q=i*18;int mat=b.t[q+1];if(mat==HAIR){continue;}int high=m_max(b.t[q+4],m_max(b.t[q+9],b.t[q+14]));if(high<52000){continue;}bool ear=(b.t[q+6]&4095)==514&&b.t[q+6]<4096&&m_abs(b.t[q+5])>2200&&b.t[q+4]>62000;
         corners(k,b,i,t);int wide=m_max(m_abs(t[0]-t[3])+m_abs(t[1]-t[4])+m_abs(t[2]-t[5]),m_abs(t[0]-t[6])+m_abs(t[1]-t[7])+m_abs(t[2]-t[8]));int m=m_clamp(wide/40+1,1,24);
         for(int e=0;e<=m;e+=1){for(int f=0;f<=m-e;f+=1){int g=m-e-f;int x=(t[0]*e+t[3]*f+t[6]*g)/m;int y=(t[1]*e+t[4]*f+t[7]*g)/m;int z=(t[2]*e+t[5]*f+t[8]*g)/m;felt(k,k.eared,x,y,z);if(!ear){felt(k,k.bare,x,y,z);}}}}
-    fill_in(k.bare);fill_in(k.eared);for(int i=0;i<n;i+=1){k.eared[i]=k.bare[i]+m_max(k.eared[i]-k.bare[i],0)*6/10;}return k;
+    List<int> l=new List<int>();List<int> fat=new List<int>();for(int i=0;i<all;i+=1){if(i>=first&&i<first+k.hairs_){continue;}int q=i*18;if(b.t[q+1]==HAIR||m_max(b.t[q+4],m_max(b.t[q+9],b.t[q+14]))<19000){continue;}int part=(b.t[q+6]>>4)&15;if(b.t[q+4]>60200&&(b.t[q+6]&3855)==514&&(part==2||part==10)){continue;}corners(k,b,i,t);for(int e=0;e<9;e+=1){l.push(t[e]);}int thin=0;if(b.t[q+1]==SKIN&&b.t[q+4]<40000&&(b.t[q+6]&15)>=4){thin=560;}if((b.t[q+6]&4095)==514&&b.t[q+6]<4096&&m_abs(b.t[q+5])>2200&&b.t[q+4]>62000){thin=300;}if((b.t[q+6]&4095)==513){thin=300;}fat.push(thin);}      // all but lashes and brows
+    fill_in(k.bare);fill_in(k.eared);
+    // #1219's skull is open at the very top, where hair covered it: a lid of 12 mm.
+    int top=k.cy+k.bare[0];for(int e=0;e<8;e+=1){int a=e*512;int a2=a+512;l.push(k.cx);l.push(top);l.push(0);l.push(k.cx+m_cos(a)*192/16384);l.push(top-14);l.push(m_sin(a)*192/16384);l.push(k.cx+m_cos(a2)*192/16384);l.push(top-14);l.push(m_sin(a2)*192/16384);fat.push(0);}
+    k.hard=solid_of(k,l,fat,mid.x,mid.y);
+    for(int i=0;i<n;i+=1){k.eared[i]=k.bare[i]+m_max(k.eared[i]-k.bare[i],0)*6/10;}return k;
 }
 P3 on_the_head(Wearer w,P3 tenths){List<int> t=new List<int>(3,0);int y=feature_raised(tenths.y);w.carry_fine(p3(tenths.x*4,y*4,tenths.z*4),514,0,t,0);return p3(t[0]/4096,t[1]/4096,t[2]/4096);}
 export void corners(Skull k,Soup b,int i,List<int> t){List<int> o=new List<int>(3,0);for(int c=0;c<3;c+=1){int e=i*18+3+c*5;int bones=b.t[e+3]&0xF0F;int by=m_clamp(b.t[e+4],0,65535);if((bones&15)==2&&b.t[e+1]>60200){by=0;}k.bones.carry_fine(p3(b.t[e],b.t[e+1],b.t[e+2]),bones,by,o,0);t[c*3]=o[0]/4096;t[c*3+1]=o[1]/4096;t[c*3+2]=o[2]/4096;}}
