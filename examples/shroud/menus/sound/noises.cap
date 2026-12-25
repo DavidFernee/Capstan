@@ -1,0 +1,641 @@
+// What the menus sound like, worked out from what the things are made of. Nothing is recorded.
+//
+// struck.cap (the physics library's) gives a free bar's pitches and a hammer's push. Here are
+// the pitches of a flat plate, and the pushes that menus need: rough things dragged, a hinge that
+// sticks and slips, raindrops, flames, bubbles in puddles, a lightning channel, a propeller.
+//
+//   List<int> s = noise(NOISE_BOLT, 1);     s[0] samples a second, s[1] whether it goes round, then
+//                                           the samples, the loudest 32000
+//
+// Pushes are in thousandths of a newton, one a sample. Steel, aluminium, wood and paper have textbook
+// stiffness and weight. Damping, sizes and speeds are chosen by us, and so is how loud each sound is
+// beside the others. No sound has been compared with a measurement of the real thing.
+
+const int RATE = 32000;
+const int PI = 843314857;                 // 1/2^28
+
+struct Dice {
+    int s;
+
+    int next(int n) {
+        self.s = (self.s * 1103515245 + 12345) & 0x7fffffff;
+        return ((self.s >> 8) * n) >> 23;
+    }
+
+    // Gaps between things that happen by chance: 1/2^28 of their mean.
+    int gap() { return -q_ln(qn(self.next(1000000) + 1, 1000001)); }
+}
+
+Dice dice(int seed) { return new Dice{s: seed * 7919 + 17}; }
+
+Ringing no_rings() { return new Ringing{hz: new List<int>(), dies: new List<int>(), loud: new List<int>()}; }
+
+// ---- plates ----------------------------------------------------------------------------
+
+// A flat plate held at its edges, by Kirchhoff: hz = pi/2 root(D / (density thick)) ((m/a)^2 + (n/b)^2),
+// D = E thick^3 / 12 (1 - poisson^2). Struck at (px, py) and heard from over (ex, ey), as shares of
+// its sides. A big plate has thousands of pitches; `most` of them are kept, spread evenly.
+export Ringing plate_rings(int stiff, int poisson, int density, int damping, int long_, int wide, int thick, int px, int py, int ex, int ey, int most, int rate) {
+    // Root(E / 12 density (1 - poisson^2)) thick, m2/s; stiffness is in MPa, so its root is 1000 short.
+    int bend = q_mul(q_sqrt(q_div(stiff, q_mul(q_mul(q_int(12), density), Q_ONE - q_mul(poisson, poisson)))) * 1000, thick);
+    int kg = q_mul(q_mul(density, long_), q_mul(wide, thick));
+    int top = q_int(rate) * 2 / 5;
+    List<int> ms = new List<int>();
+    List<int> hz = new List<int>();
+    for (int m = 1; m < 200; m += 1) {
+        int along = q_div(q_int(m), long_);
+        for (int n = 1; n < 200; n += 1) {
+            int across = q_div(q_int(n), wide);
+            int f = q_mul(q_mul(PI / 2, bend), q_mul(along, along) + q_mul(across, across));
+            if (f >= top) { break; }
+            ms.push(m * 1000 + n);
+            hz.push(f);
+        }
+    }
+    Ringing r = no_rings();
+    int kept = q_min(most, hz.len());
+    for (int k = 0; k < kept; k += 1) {
+        int i = k * hz.len() / kept;
+        int m = ms[i] / 1000;
+        int n = ms[i] % 1000;
+        int struck = q_mul(q_sin(q_mul(PI * m, px)), q_sin(q_mul(PI * n, py)));
+        int seen = q_mul(q_sin(q_mul(PI * m, ex)), q_sin(q_mul(PI * n, ey)));
+        // As struck.cap has it: heard badly where the sound is long beside the plate.
+        int size = q_div(q_mul(q_mul(PI, hz[i]), wide), q_int(343));
+        r.hz.push(hz[i]);
+        r.dies.push(damping);
+        r.loud.push(q_div(q_mul(q_mul(struck, seen) * 4, q_div(size, Q_ONE + size)), kg));
+    }
+    return r;
+}
+
+Ringing steel_plate(int damping, int long_, int wide, int thick, int most, int rate) { return plate_rings(q_int(200000), qn(3, 10), q_int(7850), damping, long_, wide, thick, qn(37, 100), qn(29, 100), qn(43, 100), qn(61, 100), most, rate); }
+
+Ringing panel_plate(int px, int py) { return plate_rings(q_int(69000), qn(33, 100), q_int(2700), qn(22, 1000), qn(9, 10), qn(4, 10), qn(2, 1000), px, py, qn(43, 100), qn(61, 100), 70, RATE); }
+
+// The same as Ringing.sounds but quick: one multiplication each, 26 bits, and added to `out`. Told to
+// go round, it is run once first, so that what is still ringing at the end is there at the start.
+export void ring_into(List<int> out, Ringing r, List<int> push, int rate, int times, bool round) {
+    int n = out.len();
+    for (int k = 0; k < r.hz.len(); k += 1) {
+        if (r.hz[k] >= q_int(rate) * 2 / 5) { continue; }
+        int w = q_mul(2 * PI, r.hz[k]) / rate;
+        int left = q_exp(-q_mul(w, r.dies[k]));
+        int c = q_mul(left, q_cos(w)) / 2;
+        int l2 = q_mul(left, left) / 4;
+        int s = q_sin(w) / 4;
+        int loud = r.loud[k] / 4096 * times;
+        int a = 0;
+        int b = 0;
+        int from = 0;
+        if (round) { from = -n; }
+        for (int i = from; i < n; i += 1) {
+            int at = i;
+            if (i < 0) { at = i + n; }
+            int f = 0;
+            if (at < push.len()) { f = push[at]; }
+            int now = ((c * a - l2 * b) >> 26) + ((f * s) >> 18);
+            if (i >= 0) { out[i] = out[i] + (((now - a) * (loud / 64)) >> 14); }
+            b = a;
+            a = now;
+        }
+    }
+}
+
+// ---- pushes ----------------------------------------------------------------------------
+
+List<int> quiet(int n) { return new List<int>(n, 0); }
+
+// A round-nosed thing of so many milligrams lands at so many mm/s on something as stiff as `stiff`.
+void lands(List<int> push, int at, int mg, int mm_s, int radius_um, int stiff, int rate) {
+    Blow b = blow_(qn(mg, 1000000), qn(mm_s, 1000), qn(radius_um, 1000000), stiff, rate);
+    for (int i = 0; i < b.push.len() && at + i < push.len(); i += 1) { push[at + i] = push[at + i] + ((b.push[i] / 65536 * 1000) >> 12); }
+}
+
+int steel_on_steel() { return stiff_of(q_int(200000), qn(3, 10), q_int(200000), qn(3, 10)); }
+
+int plastic_on_metal() { return stiff_of(q_int(3000), qn(35, 100), q_int(69000), qn(33, 100)); }
+
+// A rough thing dragged: it lands on so many points a second, each by chance, for a time that rises
+// and falls as a hand does. `most` is a usual hit, in thousandths of a newton.
+void drags(List<int> push, Dice d, int from, int n, int hits, int most, int rate) {
+    int i = 0;
+    while (i < n && from + i < push.len()) {
+        int hand = i * 4 * (n - i) / n * 256 / n;                   // 0, 256 half way, 0
+        // Faster over the points is more of them, and harder.
+        int gap = q_to(d.gap(), 1024) * rate / int_max(1, hits * int_max(hand, 24) / 256);
+        i += int_max(1, gap / 1024);
+        if (i < n && from + i < push.len()) { push[from + i] = push[from + i] + most * hand / 256 * (40 + d.next(216)) / 256; }
+    }
+}
+
+// ---- rain ------------------------------------------------------------------------------
+
+export struct Drop {
+    int mm;         // across, 1/2^28
+    int speed;      // m/s
+}
+
+// How fast a drop falls in the end: 9.65 - 10.3 e^(-0.6 mm) (Atlas and others, after Gunn and Kinzer).
+export int drop_speed(int mm) { return qn(965, 100) - q_mul(qn(103, 10), q_exp(-q_mul(qn(6, 10), mm))); }
+
+// Sizes in heavy rain, 50 mm an hour, by Marshall and Palmer: e^(-1.80 mm). Under 1 mm they are not
+// heard. More of the fast ones arrive than there are in the air.
+Drop drop(Dice d) {
+    while (true) {
+        int mm = Q_ONE + q_div(d.gap(), qn(180, 100));
+        if (mm > q_int(6)) { continue; }
+        int v = drop_speed(mm);
+        if (d.next(1000) < q_to(q_div(v, qn(965, 100)), 1000)) { return new Drop{mm: mm, speed: v}; }
+    }
+}
+
+// Drops on a square metre, or a share of one: each stops in the time it takes to fall its own width.
+List<int> rain(Dice d, int n, int a_second, int rate) {
+    List<int> push = quiet(n);
+    int count = a_second * n / rate;
+    for (int k = 0; k < count; k += 1) {
+        Drop p = drop(d);
+        // Milligrams: 0.5236 mm^3. A push of m v / t for t = mm / v thousandths of a second.
+        int mg = q_mul(qn(5236, 10000), q_mul(p.mm, q_mul(p.mm, p.mm)));
+        int most = q_to(q_div(q_mul(mg, q_mul(p.speed, p.speed)), p.mm), 1);
+        int lasts = int_max(1, q_to(q_mul(q_div(p.mm, p.speed), q_int(rate) / 1000), 1));
+        int at = d.next(n);
+        for (int i = 0; i < lasts; i += 1) { push[(at + i) % n] = push[(at + i) % n] + most * (lasts - i) * 2 / (lasts + 1); }
+    }
+    return push;
+}
+
+// ---- the sounds ------------------------------------------------------------------------
+
+export bool noise_goes_round(int which) { return which >= NOISE_FLAME && which < NOISE_CELL; }
+
+export List<int> noise(int which, int seed) {
+    int rate = RATE;
+    if (which == NOISE_THUNDER) { rate = 8000; }
+    if (which == NOISE_HINGE || which == NOISE_BOLT) { rate = 24000; }
+    if (which == NOISE_ROOF) { rate = 16000; }
+    List<int> s = noise_of(which, dice(seed * 101 + which));
+    int most = 1;
+    for (int i = 0; i < s.len(); i += 1) { most = int_max(most, int_abs(s[i])); }
+    List<int> o = new List<int>();
+    o.push(rate);
+    if (noise_goes_round(which)) { o.push(1); } else { o.push(0); }
+    for (int i = 0; i < s.len(); i += 1) { o.push(s[i] * 32000 / most); }
+    return o;
+}
+
+List<int> noise_of(int which, Dice d) {
+    if (which == NOISE_MATCH) { return match_struck(d); }
+    if (which == NOISE_BOLT) { return bolt(d); }
+    if (which == NOISE_HINGE) { return hinge(d); }
+    if (which == NOISE_NAIL) { return nail(d); }
+    if (which == NOISE_SWITCH) { return toggle(d); }
+    if (which == NOISE_CLICK) { return notch(); }
+    if (which == NOISE_COVER) { return cover(); }
+    if (which == NOISE_SPARK) { return spark(); }
+    if (which == NOISE_PENCIL) { return pencil(d); }
+    if (which == NOISE_THUNDER) { return thunder(d); }
+    if (which == NOISE_FLAME) { return flame_burns(d, RATE * 2, 0, true); }
+    if (which == NOISE_ROOF) { return roof(d); }
+    if (which == NOISE_PUDDLE) { return puddle(d); }
+    if (which == NOISE_BONNET) { return bonnet(d); }
+    if (which == NOISE_GYRO) { return gyro(d); }
+    if (which == NOISE_BLADES) { return blades(d); }
+    if (which == NOISE_TURBINE) { return turbine(d); }
+    if (which == NOISE_CELL) { return cell(d); }
+    return quiet(1);
+}
+
+// A flame is heard as its heat comes and goes: the air feels how fast that changes. A small ragged
+// one wanders below some 250 times a second and much less above, which two filters and a difference
+// give. `rise` over 0: it catches, flares and settles, as a match head does.
+List<int> flame_burns(Dice d, int n, int rise, bool round) {
+    List<int> out = quiet(n);
+    int keep = q_exp(-q_mul(2 * PI, q_int(250)) / RATE) / 4096;       // of 65536
+    int a = 0;
+    int b = 0;
+    int from = 0;
+    if (round) { from = -4000; }
+    int seed = d.s;
+    for (int i = from; i < n; i += 1) {
+        // Round: the last eighth of a second runs into the first with the same chances.
+        if (i == n - 4000 && round) { d.s = seed; }
+        int much = 256;
+        if (rise > 0) { much = int_min(256, i * 256 / rise) * (60 + 196 * int_max(0, n - i) / n) / 256; }
+        int u = (d.next(65536) - 32768) * much;
+        int na = u + (((a - u) * keep) >> 16);
+        int nb = na + (((b - na) * keep) >> 16);
+        if (i >= 0) { out[i] = (nb - b) / 16; }
+        a = na;
+        b = nb;
+    }
+    // Damp in the wood boils and bursts.
+    for (int k = 0; k < n / 5000; k += 1) {
+        int at = d.next(n - 200);
+        int big = (300 + d.next(1500)) * 256;
+        for (int i = 0; i < 30; i += 1) { out[at + i] = out[at + i] + big * (15 - i) / 15 * (30 - i) / 30 / 16; }
+    }
+    return out;
+}
+
+List<int> match_struck(Dice d) {
+    int n = RATE * 9 / 10;
+    // The box: card, 50 by 35 by 0.5 mm. The match: 45 mm of aspen, 2.2 mm square.
+    List<int> push = quiet(n);
+    drags(push, d, 0, RATE * 17 / 100, 5200, 60, RATE);
+    List<int> out = quiet(n);
+    ring_into(out, plate_rings(q_int(3000), qn(3, 10), q_int(750), qn(45, 1000), qn(50, 1000), qn(35, 1000), qn(5, 10000), qn(37, 100), qn(29, 100), qn(43, 100), qn(61, 100), 24, RATE), push, RATE, 1, false);
+    ring_into(out, bar_rings(q_int(9000), q_int(450), qn(12, 1000), qn(45, 1000), qn(22, 10000), qn(22, 10000), Q_ONE / 20, Q_ONE), push, RATE, 1, false);
+    // It catches before the hand has stopped.
+    int most = 1;
+    for (int i = 0; i < n; i += 1) { most = int_max(most, int_abs(out[i])); }
+    int from = RATE * 12 / 100;
+    List<int> burn = flame_burns(d, n - from, RATE / 14, false);
+    int top = 1;
+    for (int i = 0; i < burn.len(); i += 1) { top = int_max(top, int_abs(burn[i])); }
+    for (int i = 0; i < n; i += 1) {
+        out[i] = out[i] * 20000 / most;
+        if (i >= from) { out[i] = out[i] + burn[i - from] * 32000 / top * int_min(n - i, 6000) / 6000; }
+    }
+    return out;
+}
+
+// The door is 2 m by 0.9 m of 4 mm steel, stiffened; the bolt 350 by 22 mm. Held things lose more
+// than free ones, so both are given ten times and more the damping of steel by itself.
+Ringing door_plate(int rate) { return steel_plate(qn(8, 1000), Q_ONE * 2, qn(9, 10), qn(4, 1000), 80, rate); }
+
+List<int> bolt(Dice d) {
+    int rate = 24000;
+    List<int> push = quiet(rate * 19 / 10);
+    int steel = steel_on_steel();
+    // It chatters in the staples as it goes, then all of it stops at once and bounces a little.
+    for (int k = 0; k < 15; k += 1) { lands(push, k * rate / 54 + d.next(rate / 70), 120000 + d.next(200000), 160 + d.next(340), 6000, steel, rate); }
+    int stop = rate * 30 / 100;
+    lands(push, stop, 1050000, 1300, 9000, steel, rate);
+    lands(push, stop + rate * 34 / 1000, 1050000, 330, 9000, steel, rate);
+    lands(push, stop + rate * 47 / 1000, 1050000, 110, 9000, steel, rate);
+    List<int> out = quiet(push.len());
+    ring_into(out, door_plate(rate), push, rate, 1, false);
+    ring_into(out, bar_rings(q_int(200000), q_int(7850), qn(6, 1000), qn(35, 100), qn(22, 1000), qn(22, 1000), Q_ONE / 20, Q_ONE), push, rate, 1, false);
+    return out;
+}
+
+// Dry hinges stick until the door has wound them up, then slip. The load drops in a moment and builds
+// again until the next slip; the door is the drum. It swings as the picture does, in 2.1 seconds.
+List<int> hinge(Dice d) {
+    int rate = 24000;
+    int n = rate * 27 / 10;
+    int swing = rate * 21 / 10;
+    List<int> push = quiet(n);
+    int load = 0;
+    int grip = 60000;
+    int stiff = 0;
+    for (int i = 0; i < swing; i += 1) {
+        int hand = i * 4 * (swing - i) / swing * 256 / swing;
+        // At full speed some 130 slips a second; a slower door slips as far each time, and so less often.
+        load += grip_rate(hand);
+        if (load > grip) {
+            load = load * 3 / 10;
+            grip = 45000 + d.next(30000);
+            stiff = 6;
+        }
+        if (stiff > 0) { stiff -= 1; }
+        push[i] = load * (6 - stiff) / 6;
+    }
+    // Then it knocks on the wall, softly, the hinges having taken most of its way off.
+    lands(push, swing, 900000, 60, 20000, stiff_of(q_int(200000), qn(3, 10), q_int(30000), qn(2, 10)), rate);
+    List<int> out = quiet(n);
+    ring_into(out, door_plate(rate), push, rate, 1, false);
+    return out;
+}
+
+int grip_rate(int hand) { return 250 * hand / 256; }
+
+List<int> nail(Dice d) {
+    int n = RATE * 3 / 10;
+    List<int> push = quiet(n);
+    drags(push, d, 0, RATE * 20 / 100, 9000, 220, RATE);
+    List<int> out = quiet(n);
+    // 75 by 3 mm of steel, held in the fingers, and a skin of paint letting go.
+    ring_into(out, bar_rings(q_int(200000), q_int(7850), qn(30, 1000), qn(75, 1000), qn(3, 1000), qn(3, 1000), Q_ONE / 20, Q_ONE), push, RATE, 1, false);
+    int most = 1;
+    for (int i = 0; i < n; i += 1) { most = int_max(most, int_abs(out[i])); }
+    int was = 0;
+    for (int i = 0; i < n; i += 1) {
+        out[i] = out[i] * 12000 / most + (push[i] - was) * 60;
+        was = push[i];
+    }
+    return out;
+}
+
+List<int> toggle(Dice d) {
+    List<int> push = quiet(RATE * 35 / 100);
+    int steel = steel_on_steel();
+    // The spring goes over its middle: the contact shuts and bounces, then the lever meets its stop.
+    lands(push, 20, 400, 1500, 1500, steel, RATE);
+    lands(push, 20 + RATE * 21 / 10000, 400, 600, 1500, steel, RATE);
+    lands(push, 20 + RATE * 31 / 10000, 400, 220, 1500, steel, RATE);
+    lands(push, 20 + RATE * 9 / 1000, 5000, 1100, 2500, steel, RATE);
+    lands(push, 20 + RATE * 17 / 1000, 5000, 240, 2500, steel, RATE);
+    return on_panel(push, qn(18, 100), qn(70, 100));
+}
+
+// The panel sounds, and so does the little block of plastic the part is made in, 30 by 15 by 12 mm.
+List<int> on_panel(List<int> push, int px, int py) {
+    List<int> out = quiet(push.len());
+    ring_into(out, panel_plate(px, py), push, RATE, 1, false);
+    ring_into(out, bar_rings(q_int(8000), q_int(1400), qn(25, 1000), qn(30, 1000), qn(15, 1000), qn(12, 1000), Q_ONE / 20, Q_ONE), push, RATE, 1, false);
+    return out;
+}
+
+List<int> notch() {
+    List<int> push = quiet(RATE * 20 / 100);
+    lands(push, 10, 300, 2600, 1500, steel_on_steel(), RATE);
+    lands(push, 10 + RATE * 4 / 1000, 300, 700, 1500, steel_on_steel(), RATE);
+    return on_panel(push, qn(41, 100), qn(66, 100));
+}
+
+List<int> cover() {
+    List<int> push = quiet(RATE * 40 / 100);
+    lands(push, 10, 14000, 1400, 3000, plastic_on_metal(), RATE);
+    lands(push, 10 + RATE * 38 / 1000, 14000, 480, 3000, plastic_on_metal(), RATE);
+    lands(push, 10 + RATE * 52 / 1000, 14000, 160, 3000, plastic_on_metal(), RATE);
+    return on_panel(push, qn(83, 100), qn(38, 100));
+}
+
+// The air is pushed out in some 60 millionths of a second and comes back; the cowling hears it too.
+List<int> spark() {
+    List<int> push = quiet(RATE * 12 / 100);
+    push[8] = 30000;
+    push[9] = 4000;
+    push[10] = -22000;
+    push[11] = -9000;
+    List<int> out = quiet(push.len());
+    ring_into(out, panel_plate(qn(31, 100), qn(23, 100)), push, RATE, 1, false);
+    int most = 1;
+    for (int i = 0; i < out.len(); i += 1) { most = int_max(most, int_abs(out[i])); }
+    for (int i = 0; i < out.len(); i += 1) { out[i] = out[i] * 14000 / most + push[i]; }
+    return out;
+}
+
+// Paper on a wet bonnet has nothing to ring with: it is the points of the paper that are heard.
+List<int> pencil(Dice d) {
+    int n = RATE * 62 / 100;
+    List<int> push = quiet(n);
+    // Round a place on the map, once and a bit.
+    drags(push, d, 0, n * 6 / 10, 7000, 30, RATE);
+    drags(push, d, n * 55 / 100, n * 4 / 10, 7000, 24, RATE);
+    List<int> out = quiet(n);
+    ring_into(out, plate_rings(q_int(3000), qn(3, 10), q_int(800), qn(140, 1000), qn(90, 1000), qn(60, 1000), qn(3, 10000), qn(37, 100), qn(29, 100), qn(43, 100), qn(61, 100), 40, RATE), push, RATE, 1, false);
+    return out;
+}
+
+// After Ribner and Roy: a crooked channel is many short lengths, all heated at once. Each sends one
+// push and pull of air, and the near ones are heard first. A length seen end on arrives drawn out and
+// weak, one seen from the side sharp and loud: that is what makes thunder clap and roll.
+List<int> thunder(Dice d) {
+    int rate = 8000;
+    List<int> out = quiet(rate * 11);
+    int near = 0;
+    // The main channel, and three that left it on the way down and came to nothing.
+    for (int c = 0; c < 4; c += 1) {
+        int x = 700000 + c * 120000;                             // millimetres from the ear
+        int y = c * 90000;
+        int up = c * 500000;
+        int was = far_mm(x, y, up);
+        if (c == 0) { near = was; }
+        int lean_x = 0;
+        int lean_y = 0;
+        int steps = 260 - 40 * c;
+        if (c == 0) { steps = 800; }
+        for (int k = 0; k < steps; k += 1) {
+            // Some eight metres at a time, wandering; above the cloud's foot it runs off sideways.
+            lean_x = clamp(lean_x + d.next(16001) - 8000, -14000, 14000);
+            lean_y = clamp(lean_y + d.next(16001) - 8000, -14000, 14000);
+            x += lean_x;
+            y += lean_y;
+            if (up < 2300000) { up += 4500; } else { x += 5000; }
+            int now = far_mm(x, y, up);
+            int spread = int_abs(now - was) * rate / 343000;
+            int wide = 60 + spread;                              // some 8 thousandths of a second at the least
+            int at = (int_min(now, was) - near) * rate / 343000 + 400;
+            int loud = 900000000 / (now / 1000) * 60 / wide / (1 + c / 2);
+            for (int i = 0; i < wide; i += 1) { if (at >= 0 && at + i < out.len()) { out[at + i] = out[at + i] + loud / 256 * (wide - 2 * i) / wide; } }
+            was = now;
+        }
+    }
+    // It fades rather than being cut off.
+    for (int i = 0; i < out.len(); i += 1) { out[i] = out[i] * int_min(out.len() - i, rate * 2) / (rate * 2); }
+    return out;
+}
+
+int far_mm(int x, int y, int up) { return isqrt(x * x + y * y + up * up); }
+
+// Sheet steel, 1.2 by 0.8 m and 0.8 mm thick, with a pad glued under it.
+List<int> bonnet(Dice d) {
+    List<int> push = rain(d, RATE * 3, 2600, RATE);
+    List<int> out = quiet(push.len());
+    ring_into(out, steel_plate(qn(30, 1000), qn(12, 10), qn(8, 10), qn(8, 10000), 40, RATE), push, RATE, 1, true);
+    return out;
+}
+
+// A wall passes half as much for every doubling of pitch, which is what a one-step filter does.
+List<int> roof(Dice d) {
+    int rate = 16000;
+    List<int> push = rain(d, rate * 4, 4200, rate);
+    List<int> out = quiet(push.len());
+    ring_into(out, steel_plate(qn(12, 1000), Q_ONE * 2, qn(8, 10), qn(5, 10000), 36, rate), push, rate, 1, true);
+    int a = 0;
+    for (int i = -4000; i < out.len(); i += 1) {
+        int at = i;
+        if (i < 0) { at = i + out.len(); }
+        a += (out[at] * 16 - a) / 14;
+        if (i >= 0) { push[i] = a; }
+    }
+    return push;
+}
+
+// A drop shuts a bubble in the puddle, and the bubble rings: 3.26 m/s over its radius (Minnaert).
+// Small ones die within a few hundred turns, from the water and the sound itself.
+export int bubble_hz(int radius_um) { return 3260000 / radius_um; }
+
+List<int> puddle(Dice d) {
+    int n = RATE * 3;
+    List<int> push = rain(d, n, 4200, RATE);
+    List<int> out = quiet(n);
+    int was = 0;
+    for (int i = 0; i < n; i += 1) {
+        out[i] = (push[i] - was) * 3;
+        was = push[i];
+    }
+    for (int k = 0; k < 2700; k += 1) {
+        // Many small, few large.
+        int um = 270 + q_to(q_mul(d.gap(), q_int(260)), 1);
+        if (um > 1800) { continue; }
+        int hz = bubble_hz(um);
+        int w = q_mul(2 * PI, q_int(hz)) / RATE;
+        // Lost in each turn, over 2 pi: 0.014 and 11 more for each million in pitch.
+        int left = q_exp(-q_mul(w, qn(14000 + 11 * hz, 2000000)));
+        int c = q_mul(left, q_cos(w)) / 2;
+        int l2 = q_mul(left, left) / 4;
+        int a = (q_sin(w) / 65536) * um * 4;
+        int b = 0;
+        int at = d.next(n);
+        for (int i = 0; i < 2400 && int_abs(a) + int_abs(b) > 60; i += 1) {
+            out[(at + i) % n] = out[(at + i) % n] + a / 256;
+            int now = (c * a - l2 * b) >> 26;
+            b = a;
+            a = now;
+        }
+    }
+    return out;
+}
+
+// ---- things that turn ------------------------------------------------------------------
+
+// A whole number of turns of so many pitches, each `loud` and starting anywhere.
+void hums(List<int> out, int turns, int loud, int phase) {
+    int n = out.len();
+    int w = q_div(q_int(turns), q_int(n));
+    int c = q_cos(q_mul(2 * PI, w));
+    int p = q_mul(2 * PI, qn(phase, 1000));
+    int a = q_sin(p);
+    int b = q_sin(p - q_mul(2 * PI, w));
+    for (int i = 0; i < n; i += 1) {
+        out[i] = out[i] + (a >> 14) * loud / 1024;
+        int now = ((2 * (c >> 2) * (a >> 2)) >> 24) - b;
+        b = a;
+        a = now;
+    }
+}
+
+// Balls roll round between a still ring and a turning one. With 8 of them, 0.3 of the way across, the
+// still ring feels one go by 8 / 2 (1 - 0.3) = 2.8 times a turn. 200 turns a second; one second.
+List<int> gyro(Dice d) {
+    List<int> out = quiet(RATE);
+    hums(out, 200, 420, 0);
+    hums(out, 400, 300, 310);
+    for (int k = 1; k < 9; k += 1) { hums(out, 560 * k, 520 / k, d.next(1000)); }
+    hums(out, 6000, 130, 200);
+    hums(out, 6200, 60, 700);
+    return out;
+}
+
+// The loading on a blade goes round with it, and an ear off to the side hears it come and go. Gutin:
+// the m-th tone of B blades goes as m B J(mB, 0.8 m B M sin), M the tips' share of the speed of sound.
+export int bessel(int n, int x) {
+    int half = x / 2;
+    int t = Q_ONE;
+    for (int k = 1; k <= n; k += 1) { t = q_mul(t, half) / k; }
+    int sum = t;
+    int q = q_mul(half, half);
+    for (int k = 1; k < 30; k += 1) {
+        t = -q_mul(t, q) / (k * (n + k));
+        sum += t;
+    }
+    return sum;
+}
+
+// Four blades, 25 turns a second, tips at 0.62 of the speed of sound. Air torn off them hisses as they go by.
+List<int> blades(Dice d) {
+    int n = RATE;
+    List<int> out = quiet(n);
+    for (int m = 1; m <= 7; m += 1) {
+        int mb = m * 4;
+        int j = bessel(mb, q_mul(q_int(mb), qn(496, 1000)));
+        hums(out, 100 * m, q_to(q_abs(j) * mb, 40000), m * 137 % 1000);
+    }
+    // One blade never sits quite as the others do.
+    hums(out, 25, 150, 0);
+    hums(out, 75, 90, 400);
+    int a = 0;
+    int b = 0;
+    int seed = d.s;
+    // Twice with the same chances, the first only so that the end runs into the start.
+    for (int k = 0; k < n * 2; k += 1) {
+        if (k == n) { d.s = seed; }
+        int i = k % n;
+        int by = i * 100 % n * 256 / n;
+        int near = int_abs(by - 128) + 40;
+        a += (d.next(65536) - 32768 - a) / 5;
+        b += (a - b) / 60;
+        if (k >= n) { out[i] = out[i] + (a - b) * near * near / 24000; }
+    }
+    return out;
+}
+
+// Rows of small blades pass one another: 23 and 31 to a turn, 130 turns a second.
+List<int> turbine(Dice d) {
+    List<int> out = quiet(RATE);
+    hums(out, 130 * 23, 420, 0);
+    hums(out, 130 * 31, 260, 300);
+    hums(out, 130 * 46, 90, 500);
+    for (int k = 22; k < 25; k += 1) { hums(out, 130 * k + 65, 50, k * 41 % 1000); }
+    hums(out, 130, 300, 0);
+    int a = 0;
+    int seed = d.s;
+    int n = out.len();
+    for (int k = 0; k < n * 2; k += 1) {
+        if (k == n) { d.s = seed; }
+        a += (d.next(65536) - 32768 - a) / 3;
+        if (k >= n) { out[k - n] = out[k - n] + a / 14; }
+    }
+    return out;
+}
+
+// ---- the cell --------------------------------------------------------------------------
+
+// 2.4 by 3.6 by 2.7 m. A sound comes back from each wall as from another cell beyond it. After the
+// first few there are too many to count, and they die as Sabine has it: seconds = 0.161 V / A, where A
+// is 0.02 of every wall and 0.8 square metres of person and bedding.
+export int cell_seconds() {
+    int volume = q_mul(q_mul(qn(24, 10), qn(36, 10)), qn(27, 10));
+    int walls = 2 * (q_mul(qn(24, 10), qn(36, 10)) + q_mul(qn(24, 10), qn(27, 10)) + q_mul(qn(36, 10), qn(27, 10)));
+    return q_div(q_mul(qn(161, 1000), volume), q_mul(walls, qn(2, 100)) + qn(8, 10));
+}
+
+List<int> cell(Dice d) {
+    int seconds = cell_seconds();
+    int n = q_to(seconds, RATE);
+    List<int> out = quiet(n);
+    // Sixty decibels, a thousandth, in that time.
+    int left = q_exp(-q_div(qn(69078, 10000), q_mul(seconds, q_int(RATE))));
+    int much = Q_ONE;
+    int early = RATE * 45 / 1000;
+    int a = 0;
+    int b = 0;
+    for (int i = 0; i < n; i += 1) {
+        much = q_mul(much, left);
+        if (i > RATE / 100) {
+            int u = d.next(65536) - 32768;
+            // The air and the rough walls take the top first.
+            a += (u - a) * int_max(20, 200 - i / 180) / 256;
+            b = a;
+            int in_ = int_min(256, (i - RATE / 100) * 256 / early);
+            out[i] = b * in_ / 256 * (much >> 12) / 65536 * 5 / 16;
+        }
+    }
+    // The hand is 0.7 m from the wall it is scratching; the ear a little further.
+    for (int x = -4; x <= 4; x += 1) {
+        for (int y = -3; y <= 3; y += 1) {
+            for (int z = -4; z <= 4; z += 1) {
+                if (x == 0 && y == 0 && z == 0) { continue; }
+                int px = image(x, 2400, 900) - 1500;
+                int py = image(y, 3600, 700) - 1400;
+                int pz = image(z, 2700, 1500) - 1600;
+                int far = isqrt(px * px + py * py + pz * pz);
+                int at = far * RATE / 343000;
+                int hits = int_abs(x) + int_abs(y) + int_abs(z);
+                if (at < early * 2 && at < n) { out[at] = out[at] + 26000 * 600 / int_max(600, far) * (100 - 3 * hits) / 100; }
+            }
+        }
+    }
+    return out;
+}
+
+// Where the k-th cell along has the thing that is `at` in this one: every other one is a mirror.
+int image(int k, int size, int at) {
+    if (k % 2 == 0) { return k * size + at; }
+    return k * size + size - at;
+}
