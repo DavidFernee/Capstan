@@ -175,3 +175,9 @@ export bool net_there(Finish k,int u,int v,int foot,int px,int py){
     int c=36;int tall=c*87/100;int row=down_to_cell(v,tall);int one=1<<40;int two=1<<40;for(int i=0;i<2;i+=1){int r=row+i;int shift=0;if((r&1)!=0){shift=c/2;}int col=down_to_cell(u-shift,c);for(int j=0;j<2;j+=1){int x=u-shift-(col+j)*c;int y=v-r*tall;int e=x*x+y*y;if(e<one){two=one;one=e;}else if(e<two){two=e;}}}
     return m_isqrt(two)-m_isqrt(one)<c*k.net/1600;
 }
+// The small creases of being worn and handled, as a mesh that is cut fine needs them: how far cloth leans at a place, across it (x) and down it (y), 16384 for straight up. u, v: sixteenths of a millimetre.
+// Cloth creases in lines and not in lumps: long soft ones that fall a little off the thread, some that cross them, and short sharp ones only here and there. How high they stand was judged by eye beside photographs of satin gowns.
+export P3 crease_at(int u,int v,int rumple){int d=40;return p3(-(crease_high(u+d,v)-crease_high(u-d,v))*rumple/1000,-(crease_high(u,v+d)-crease_high(u,v-d))*rumple/1000,0);}
+int crease_high(int u,int v){int here_=m_clamp(smooth_lump(u+300000,v,2600)-330,0,400);int there_=m_clamp(smooth_lump(u,v+500000,1500)-520,0,300);return one_crease(u,v,220,900,4)*20*(200+here_)/600+one_crease(u+90000,v,-420,640,3)*17*here_/400+one_crease(u,v+90000,900,330,3)*13*there_/300;}
+// Lines so far apart, so many times as long as that, at a slant (4096 to a turn): 0 at the bottom of one to 1000 halfway to the next.
+int one_crease(int u,int v,int slant,int apart,int long_){int c=m_cos(slant);int s=m_sin(slant);int n=smooth_lump((u*c+v*s)/16384,(v*c-u*s)/16384/long_,apart);return m_min(m_abs(n*2-1000)*17/10,1000);}
