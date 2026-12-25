@@ -66,14 +66,14 @@ void raise_(Soup s,Tallship q,Stick m){int rgb=q.dress.spar;int _deck=0;P3 foot=
         int r=m.r*48/10;P3 c=p_add(hounds,-m.r/2,0,0);tube(s,TIMBER,TOPS,p_add(c,0,-60,0),c,r*82/100,r,20,true);for(int i=0;i<20;i+=1){P3 a0=p3(c.x+r*m_cos(i*205)/16384,c.y+520,r*m_sin(i*205)/16384);P3 b0=p3(c.x+r*m_cos((i+1)%20*205)/16384,c.y+520,r*m_sin((i+1)%20*205)/16384);tube(s,TIMBER,TOPS,a0,b0,34,34,6,false);tube(s,TIMBER,TOPS,p_add(a0,0,-520,0),a0,26,26,6,false);}}
     P3 truck=mast_top(m,m.top+40);if(!m.pole){truck.x-=m.r*15/10;}if(m.gallant>0){truck=p_add(mast_top(m,m.gallant+40),-m.r*24/10,0,0);}ball(s,TIMBER,0xB08A3A,truck,m.r*40/100,m.r*34/100,m.r*40/100);
     for(int y=3200;y<m.hounds-500;y+=1250){for(int k=0;k<4;k+=1){tube(s,LAID,0x2B211A,mast_top(m,y+k*38),mast_top(m,y+k*38+34),m.r+14,m.r+14,14,false);}}}
-// Where rigging is made fast at x: on the rail, or on top of a castle where one is carried up there.
-P3 foot_at(Tallship q,Hull h,int x,int side,int out_){for(int i=0;i<q.castles.len();i+=1){Castle c=q.castles[i];if(x>=c.from&&x<=c.to){return wall_(h,c,x,5,5,side,-out_);}}return rail_at(h,x,side,out_);}
+// Under a castle the shelf that spreads the shrouds is wider, so that they pass clear outside it.
+int spread_out(Tallship q,int x){for(int i=0;i<q.castles.len();i+=1){Castle c=q.castles[i];if(x>=c.from&&x<=c.to){return 360;}}return 0;}
 // Standing rigging: shrouds with ratlines to deadeyes on a channel, by the smooth side of the ship.
-void stand(Soup s,Tallship q,Hull h,Stick m){int gap=430;
-    for(int side=-1;side<=1;side+=2){P3 top=p_add(mast_top(m,m.hounds-80),0,0,side*m.r*8/10);List<P3> foot=new List<P3>();int n=m.shrouds;P3 mid=foot_at(q,h,m.x+n*gap/2,side,200);
-        for(int i=0;i<n;i+=1){P3 r=foot_at(q,h,m.x+120+i*gap,side,230);P3 dead=p_add(r,0,170,0);P3 upper=p_mix(dead,top,1,14);foot.push(upper);rope(s,top,upper,19,0,TAR);ball(s,TIMBER,0x1C1512,dead,85,85,45);ball(s,TIMBER,0x1C1512,upper,85,85,45);for(int k=-1;k<=1;k+=1){rope(s,p_add(dead,k*42,0,0),p_add(upper,k*42,0,0),8,0,TARRED_LINE);}
-            P3 low=planking_at(h,r.x,m_min(r.y,rail_y(h,t_of_x(h,r.x)))-1150,side,50);rope(s,p_add(dead,0,-60,0),low,13,0,0x17181A);}
-        P3 a=foot_at(q,h,m.x-150,side,130);P3 b=foot_at(q,h,m.x+120+n*gap,side,130);List<P3> p=new List<P3>();p.push(p_add(a,0,30,0));p.push(p_add(mid,0,30,-side*60));p.push(p_add(b,0,30,0));sweep(s,TIMBER,q.dress.wale,p,170,45);
+void stand(Soup s,Tallship q,Hull h,Stick m){int gap=430;int far=m_max(spread_out(q,m.x),spread_out(q,m.x+m.shrouds*gap));
+    for(int side=-1;side<=1;side+=2){P3 top=p_add(mast_top(m,m.hounds-80),0,0,side*m.r*8/10);List<P3> foot=new List<P3>();int n=m.shrouds;P3 mid=rail_at(h,m.x+n*gap/2,side,200+far/2);
+        for(int i=0;i<n;i+=1){P3 r=rail_at(h,m.x+120+i*gap,side,230+far);P3 dead=p_add(r,0,170,0);P3 upper=p_mix(dead,top,1,14);foot.push(upper);rope(s,top,upper,19,0,TAR);ball(s,TIMBER,0x1C1512,dead,85,85,45);ball(s,TIMBER,0x1C1512,upper,85,85,45);for(int k=-1;k<=1;k+=1){rope(s,p_add(dead,k*42,0,0),p_add(upper,k*42,0,0),8,0,TARRED_LINE);}
+            P3 low=planking_at(h,r.x,r.y-1150,side,50);rope(s,p_add(dead,0,-60,0),low,13,0,0x17181A);}
+        P3 a=rail_at(h,m.x-150,side,130+far/2);P3 b=rail_at(h,m.x+120+n*gap,side,130+far/2);List<P3> p=new List<P3>();p.push(p_add(a,0,30,0));p.push(p_add(mid,0,30,-side*60));p.push(p_add(b,0,30,0));sweep(s,TIMBER,q.dress.wale,p,170+far/2,45);
         int steps=(m.hounds-foot[0].y)/400;for(int i=1;i<steps-1;i+=1){for(int k=0;k+1<n;k+=1){rope(s,p_mix(foot[k],top,i,steps),p_mix(foot[k+1],top,i,steps),7,18,TAR);}}
         if(!m.pole){P3 head=p_add(mast_top(m,m.top-1300),-m.r*15/10,0,0);for(int k=0;k<3;k+=1){P3 e=p_add(mast_top(m,m.hounds),(k-1)*m.r*2,30,side*m.r*42/10);rope(s,head,e,11,0,TAR);}rope(s,head,rail_at(h,m.x+300+n*gap,side,120),13,0,TAR);}}}
 // A sail in cloths: narrow widths sewn edge to edge, no two quite alike, with a rope round the edge. seen from both sides.

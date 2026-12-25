@@ -1,0 +1,53 @@
+# Tall ship replicas
+
+Wooden sailing ships drawn, weighed and sailed from their published figures. One yard (`../lib/sail/`) builds them all; a ship is one short file here.
+
+| Ship | Where | Length, beam, draught, weight printed | Timber weight worked out | Before a 10 m/s wind |
+|---|---|---|---|---|
+| Duyfken, 1999 | Sydney | 25.2 m, 6.01 m, 2.45 m, 110 t | 34 t | 7.9 kn |
+| Endeavour, 1993 | Sydney | 33.3 m, 8.89 m, 3.60 m, 550 t | 119 t | 7.9 kn |
+| Lady Nelson, 1988 | Hobart | 16.7 m, 5.4 m, none, 60 t | 15 t | 7.6 kn |
+| Notorious, 2011 | Victoria | 17.5 m, 5.5 m, 2.1 m, 58 t | 15 t | 6.3 kn |
+
+`check.sh` builds the programs and checks them. `build/tallship_photo 0` prints everything known of the first ship: what is printed and by whom, what is
+supposed and why, and what is missing. `build/tallship_photo 0 1` draws her from view 1 in about four seconds; a sample count and strip numbers after that make
+a photograph by following light.
+
+![Duyfken](../images/duyfken.jpg)
+
+All four, as `tallship_photo` draws them quickly: Duyfken, Endeavour, Lady Nelson and Notorious.
+
+![The first four](../images/tall-ships.jpg)
+
+## How a ship is made
+
+1. **Find the figures.** Length between stem and sternpost, length of keel, beam, draught, displacement, and whatever is given of masts, yards, sail area and
+   timbers. Each goes in as `Published`, with the page it came from.
+2. **Say what is supposed.** Rails, decks, colours and most spars are printed nowhere. They go in by eye, and `supposed` says so.
+3. **Fit the hull.** `lines_for` mixes a lean hull and a full one until the drawn surface displaces her printed weight. It refuses a weight no such hull can have.
+4. **Name the timbers.** Weight comes from the `Stuff` records in `research/keel-materials`. No weight or strength of a material is written here.
+5. **Rig her.** Masts are sticks with a height and a rake; sails are square, lateen, gaff, stay or sprit. Shrouds, ratlines, stays, braces and sheets follow.
+6. **Run the checks and look at her.** Every ship in `fleet.cap` is held to her printed figures automatically.
+
+## What each one taught
+
+- **Duyfken** needed the yard itself: about ten minutes by a Claude session from an empty file to the first picture. Her printed sail area, 2,902, has no unit that makes
+  sense; the rig drawn from her printed mast and yard comes to 251 m2, so it is read as square feet (270 m2).
+- **Endeavour** needed masts in three pieces. Her main and fore courses are held to their printed areas, within 5%.
+- **Lady Nelson** and **Notorious** needed no new parts. The three ships after Duyfken took about five minutes together, reading included.
+- The weight check found a real mistake: some timbers have a soaked weight on record and some only a dry one, and mixing them made Huon pine heavier than oak.
+  All are now taken dry.
+
+## What not to trust yet
+
+- **Timber weights are probably low.** Frames are taken as printed or as usual, with no knees, riders, ceiling or fastenings, and dry. Notorious has 12 t of ballast printed: that and
+  15 t of timber leave 31 t of her 58 unexplained.
+- **Stiffness is probably high**, since everything unexplained is put low in the hold.
+- **Speeds are outside the drag model's range.** Holtrop's method was made for longer, narrower ships, and the program says so each time. One published
+  [photo caption](https://southernwoodenboatsailing.com/news/duyfken-the-little-dove) has Duyfken at 8 knots, with no wind given.
+- **Colours are from memory** and need checking against photographs.
+- Standing in until `keel-materials` has them: European oak, celery top pine, Monterey cypress, flax canvas and Duradon.
+
+Sources: [Duyfken](https://sea.museum/duyfken), [Endeavour](https://sea.museum/whats-on/our-fleet/hmb-endeavour/ship-specifications),
+[Lady Nelson](https://ladynelson.org.au/ship/todays-lady-nelson), [Notorious](https://www.tradeaboat.com.au/news-reviews/5273-notorious-replica-of-a-15th-century-caravel).
+The museums and owners have not seen this work.
