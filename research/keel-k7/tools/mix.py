@@ -88,7 +88,7 @@ def bed(name, n, seed, dull):
     r = np.random.default_rng(seed); x = clip(name); y = np.zeros(n + 6 * RATE); m = int(2.6 * RATE); w = np.sin(np.linspace(0, np.pi, m)) ** 2
     for at in range(0, n + 2 * RATE, m // 2): a = int(r.integers(0, len(x) - m)); y[at:at + m] += x[a:a + m] * w
     y = filt(filt(y[:n], "low", dull), "high", 45); return y / np.sqrt(np.mean(y * y))
-LEVEL = {"gun": .58, "oak": .50, "splash": .19, "oar": .25, "thole": .28, "powder": .62, "mast": .85, "gush": .15, "boil": .17, "groan": .15, "blow": .15, "rush": .07, "lid": .21, "trucks": .22}      # how loud each is at its loudest twentieth of a second, for a gain of one: as the recordings were
+LEVEL = {"gun": .58, "oak": .50, "splash": .30, "oar": .25, "thole": .28, "powder": .62, "mast": .85, "gush": .15, "boil": .17, "groan": .15, "blow": .15, "rush": .07, "lid": .21, "trucks": .22}      # how loud each is at its loudest twentieth of a second, for a gain of one: as the recordings were
 def pieces(path):
     """What capstan/victory_waves.cap worked out: a sound for each line of the score that it can make one for, by the line's number among the sounds."""
     out = {}

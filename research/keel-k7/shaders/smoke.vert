@@ -30,11 +30,15 @@ void main(){
     }else if(kind==1.){
       // A shot raises a column as it goes in: a thin jet, thrown straight up and falling back into itself, a skirt of water round its foot, and spray that hangs and blows away.
       float big=.75+.5*(own.x+.5);
-      if(k>11.5){ // a ship going down. 12: a port as the sea finds it; 16: air driven out of her; 20: what comes up after her; 24: her rail going under
+      if(k>11.5){ // a ship going down. 12: a port as the sea finds it; 16: air driven out of her; 20: what comes up after her; 24: her rail going under; 28: a mast slapping down
         float a=id*2.4+r.x,j=mod(k,4.);c=m;axis=vec3(0.,1.,0.);
         if(k<15.5){if(j<.5){float g=1.-exp(-t*3.);R=(.5+2.1*g+.3*t)*big;s=.42;c+=vec3(cos(a)*g*1.3,.15+.5*g*exp(-t),sin(a)*g*1.3);deep=1.5*exp(-t*1.5);}
           else if(j<1.5){float y=max((3.6+2.6*own.y)*t-4.905*t*t,0.);R=.28+.75*t;s=1.5;c+=vec3(cos(a)*(.5+1.7*t),y,sin(a)*(.5+1.7*t));deep=1.2*exp(-t*2.1);}
           else{R=(.8+1.9*(1.-exp(-t*.9)))*big;s=.05;c+=vec3(cos(a),.05,sin(a))*vec3(1.4,1.,1.4);deep=.85*exp(-t*.8)*smoothstep(0.,.2,t);}}
+        else if(k>27.5){ // a spar slapping down along its length: a sheet thrown up to either side, spray over it, and the white it leaves
+          float up=6.2+3.2*own.y;if(k<28.5){float y=max(up*t-4.905*t*t,0.);float lean=(r.z<0.?-1.:1.)*(1.2+2.6*abs(r.x));R=(.34+1.25*t)*(.7+.9*abs(r.y+own.x));s=1.25;axis=normalize(vec3(r.x*.9,1.,lean*.35));c+=vec3(r.x*3.4*t,y*(.45+.5*(r.y+.5)),lean*t+r.z*.5);deep=(1.0+1.3*(own.z+.5))*exp(-t*1.35)*smoothstep(0.,.05,t);}
+          else if(k<29.5){float y=max((up+1.6)*t-4.905*t*t,0.);R=(.16+.95*t)*(.6+.8*(r.y+.5));s=1.1;c+=vec3(r.x*5.*t,y*(.7+.5*own.x),r.z*6.*t)+wind*.10*t;deep=.95*exp(-t*1.6)*smoothstep(0.,.06,t);}
+          else{R=(1.0+1.7*(1.-exp(-t*1.1)))*big;s=.05;c+=vec3(0.,.05,0.);deep=.8*exp(-t*.45)*smoothstep(0.,.25,t);}}
         else if(k<19.5){float v=(8.5-j*1.8)*sqrt(big),y=max(v*t-4.905*t*t*.62,0.);if(j<1.5){R=(.34+1.05*t)*big;s=1.7;c+=vec3(r.x*(.8+2.2*t),y+.2,r.z*(.8+2.2*t))+wind*.25*t;deep=1.35*exp(-t*1.25)*smoothstep(0.,.08,t);}
           else{R=(.9+1.5*t)*big;s=1.2;c+=vec3(r.x*3.,1.+2.4*(1.-exp(-t*1.4)),r.z*3.)+wind*.55*t;deep=.60*exp(-t*1.05)*smoothstep(0.,.25,t);}}
         else if(k<23.5){float g=1.-exp(-t*1.1);if(j<.5){R=(1.2+3.6*g)*big;s=.36;c+=vec3(r.x*3.,-.25+.75*sin(min(t*2.2,3.14159)),r.z*2.);deep=1.1*exp(-t*1.5)*smoothstep(0.,.12,t);}

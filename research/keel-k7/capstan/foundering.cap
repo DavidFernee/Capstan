@@ -118,3 +118,22 @@ export List<Spurt> spurts(Rig g){
 export Soup surge(int kind){Soup s=soup();P3 c=p3(0,0,0);if(kind==CRACK){for(int i=0;i<4;i+=1){for(int k=0;k<46;k+=1){puff(s,c,1-i%2*2,i*37+k,64+k,0);}puff(s,c,1-i%2*2,i*9,110,0);}return s;}int n=9;if(kind==BOIL){n=12;}for(int i=0;i<n;i+=1){int k=140+kind*4;if(i%3==1){k+=1;}if(i%3==2){k+=2;}puff(s,c,1,i*23+kind*5,k,(i%4)*8);}return s;}
 export struct Going { Moves m;Rig rig;List<Loose> gear;List<Drift> way;List<Spurt> up; }
 export Going going(Log_ g){Moves m=her_moves(g);List<Loose> l=her_gear();Rig r=her_rig(m);return new Going{m:m,rig:r,gear:l,way:her_drifts(l,m),up:spurts(r)};}
+
+// ---- what the sea makes of it ----
+// Every eighth of each topmast, broken or whole, as the sea takes it: its share of the mast's weight, and how fast it meets the water. The sides of the ship herself as they go down, and the sea closes over
+// them: as deep as the head of water that their speed is worth. And the great bubbles, which heave it up from below. In the level world about her middle, mm; when: ms of her last minute.
+export struct Met { int ms;P3 at_;int speed;int kilos;int a; }
+export List<Met> mast_meets(Rig g){
+    List<Met> l=new List<Met>();Moves m=g.m;for(int i=0;i<3;i+=1){Topmast q=g.top[i];for(int k=1;k<=8;k+=1){int far=q.long_*(2*k-1)/16;P3 was=p3(0,0,0);bool in_=false;for(int t=0;t<GOING&&!in_;t+=1){P3 c=to_level(q.cap,m.y[t],m.roll[t],m.pitch[t]);P3 u=to_level(p3(0,far,0),0,q.roll[t],q.pitch[t]);if(q.broke<0||t<=q.broke){u=to_level(p3(q.way.x*far/16384,q.way.y*far/16384,q.way.z*far/16384),0,m.roll[t],m.pitch[t]);}
+        P3 p=p_add(c,u.x,u.y,u.z);if(t>0&&was.y>0&&p.y<=0){in_=true;int v=m_len(p_sub(p,was))*24;int a=q.long_/16;if(k==4){a=a*3/2;}if(v>500){l.push(new Met{ms:t*1000/24,at_:p,speed:v,kilos:mass_at(k)*q.long_/26000,a:a});}}was=p;}}}
+    return l;}
+// The water they throw up: shaders/smoke.vert. from: ms, for no more than five seconds are held in one.
+export Soup slaps(List<Met> l,int from){Soup s=soup();for(int i=0;i<l.len();i+=1){Met q=l[i];int when=(q.ms-from)/10;if(q.speed<2500||when<0||when>510){continue;}
+    for(int j=0;j<12;j+=1){int k=157;if(j<6){k=156;}if(j==11){k=158;}puff(s,p3(q.at_.x+(dice(i,j)-512)*q.a/512,0,q.at_.z+(dice(i,j+9)-512)*q.a/700),1,(i*7+j)&255,k,when);}if(q.speed>14000){for(int j=0;j<3;j+=1){puff(s,p3(q.at_.x,0,q.at_.z),1,(i*11+j)&255,128+j,when);}}}return s;}
+export Swell goes_in(Going g){
+    Swell w=swell();Moves m=g.m;FirstRate f=hull_redoutable();List<Met> l=mast_meets(g.rig);for(int i=0;i<l.len();i+=1){dent(w,l[i].at_.x,l[i].at_.z,l[i].ms,l[i].a,digs(l[i].kilos,l[i].speed,l[i].a));}
+    for(int i=0;i<9;i+=1){int x=-25000+i*6400;for(int side=-1;side<=1;side+=2){P3 e=fr_side(f,x,7000,side,250);P3 was=p3(0,0,0);bool in_=false;for(int t=0;t<GOING&&!in_;t+=1){P3 p=to_level(e,m.y[t],m.roll[t],m.pitch[t]);if(t>0&&was.y>0&&p.y<=0){in_=true;int v=m_len(p_sub(p,was))*24;dent(w,p.x,p.z,t*1000/24,3200,m_min(v*v/19620*3/2,1400));}was=p;}}}
+    int n=0;for(int i=0;i<g.up.len();i+=1){if(g.up[i].kind==BOIL){n+=1;if(n%4==0){dent(w,g.up[i].at_.x,g.up[i].at_.z,g.up[i].when*1000/24,1300,-(120+dice(i,77)*200/1023));}}}
+    return w;
+}
+export const int SLAPS_FROM=46200;export const int LANDS_FROM=6880;          // ms: when the water the masts throw up begins, in each of the two

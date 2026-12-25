@@ -209,6 +209,17 @@ A ship's waves are far too slow to hear. What is heard of a wake is the air in i
 - **Assumed:** how thick and how long the sheet is, how much air it takes, how far a new bubble is squeezed, the shares of her sides and stern, and the seas. They set how loud she is and how large her largest bubbles are.
 - **Left out:** clouds of bubbles ringing together, the slap of water on her side, spray, and her hull standing in the way of the sound. It is used only for her passage.
 
+### The sea's answer
+
+What falls into the sea moves it (`lib/physics/swell.cap`).
+
+- **A hollow:** each eighth of a mast, each length of her side and each great beam digs one, with a rim as high as it is deep. How deep comes from its weight and speed: the deepest that her topmasts dig, under a topsail yard, is 0.9 m.
+- **Rings:** the hollow fills, heaps up and goes out as waves, the long ones ahead, by Cauchy and Poisson's solution for deep water. The sea is the sum of them all: 57 in *Redoutable*'s last minute. `tests/test_swell.py` works the solution out again by itself and agrees to one part in a hundred.
+- **What they do:** the picture's sea is raised by them and is white where it broke, and the casks and chests ride them. A mast that slaps down throws up a sheet of water along its length, and each length is heard as it strikes.
+- **The renderer** takes the heights as a map (`k7_dev_swell`), 192 by 192 over 124 m, or 186 m for the magazine. The browser build does not send one, so there the sea is as it was.
+- **Assumed:** a quarter of what a body brings goes into the hollow, none is deeper than half its breadth, and the masts the magazine throws up weigh 19 t each.
+- **Left out:** *Victory* does not rock to the rings, which are far shorter than she is. The magazine's own blast does not press on the sea, and its floating beams do not ride the waves. The two halves of the hull make none as they sink.
+
 ### Her gunports, to orders
 
 `lib/physics/portlid.cap` opens and shuts the ports of the three gun decks, each deck and side by itself. `capstan/gunports.cap` takes the orders from the keyboard: `close all`, `open lower`, `close starboard`, `open port upper`.
@@ -242,6 +253,7 @@ build/capstanc build --strict --release --root . -o /tmp/gunports.c $S && cc -O2
 ```sh
 python3 research/keel-k7/build_packs.py                # add names to build only some
 python3 research/keel-k7/tests/test_victory.py         # her size, passage and broadside, in both back ends
+python3 research/keel-k7/tests/test_swell.py           # rings from what falls in, against the solution of 1815, in both back ends
 python3 research/keel-k7/tests/test_ports.py           # her gunports, and orders to them, in both back ends
 python3 research/keel-k7/tests/test_sounds.py          # guns, oak and splashes against their formulas, in both back ends
 python3 research/keel-k7/tests/test_wake.py            # the note of a bubble, and how loud she is by her speed

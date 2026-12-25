@@ -7,6 +7,7 @@
 #include "../host/k7.h"
 #include <EGL/egl.h>
 #include <EGL/eglext.h>
+#define SEA_N 192   /* SWELL_SIDE, lib/physics/swell.cap */
 #define SCRATCH(x) size_t keep=cap_used;x;cap_used=keep
 static int load(int s,int i,uint32_t*h){char f[256];size_t keep=cap_used;CapStr nm=cv_fn_victory_stage_name(i);snprintf(f,sizeof f,"build/%s.k7",nm);cap_used=keep;FILE*q=fopen(f,"rb");if(!q){printf("no %s\n",f);return 5;}fseek(q,0,2);long m=ftell(q);rewind(q);uint8_t*b=malloc(m);if(fread(b,1,m,q)!=(size_t)m)return 6;fclose(q);int r=k7_pack_create(s,b,m,h);free(b);if(r){printf("%s refused %d\n",f,r);return 1;}return 0;}
 int main(int c,char**v){
@@ -25,7 +26,7 @@ int main(int c,char**v){
             SCRATCH(if(panel)cv_fn_panel_compose(P,ST,f);else cv_fn_reel_compose(P,LG,ST,centi%10,i,f));for(int k=0;k<7355+K7_MAX_PRESS*12;k++)out[k]=(int32_t)cv_fn_reel_read(ST,k);
             int32_t*o=out;memset(&F,0,sizeof F);memcpy(F.view,o,96);F.ndraw=o[24];memcpy(F.draw,o+25,sizeof F.draw);F.npose=o[601];memcpy(F.pose,o+602,sizeof F.pose);F.npress=o[7354];memcpy(F.press,o+7355,sizeof F.press);tock++;for(uint32_t j=0;j<F.ndraw;j++){uint32_t q=F.draw[j].pack;used[q]=tock;}
             for(uint32_t j=0;j<F.ndraw;j++){uint32_t q=F.draw[j].pack;if(!pk[q]){if(held>100){int old=-1;for(int z=0;z<n;z++)if(pk[z]&&used[z]!=tock&&(old<0||used[z]<used[old]))old=z;if(old<0)return 4;k7_release(s,pk[old]);pk[old]=0;held--;}if(load(s,(int)q,&pk[q]))return 5;held++;}F.draw[j].pack=pk[q];}
-            F.target=t;F.time_ms=panel?600000:(kind?600000+(tick%100000)*10:tick*100)+f*1000/24;uint64_t e;k7_timing m;r=k7_submit(s,&F,&e,&m);if(r){printf("take %d frame %d: submit %d %s\n",i,f,r,k7_dev_error());return 1;}k7_poll(s,e,60000000000ull);r=k7_read(s,t,e,px,(size_t)w*h*4);if(r)return 7;
+            if(!panel){static int32_t sea[SEA_N*SEA_N*2+3];size_t keep=cap_used;void*l=(void*)cv_fn_sea_new();int on=(int)cv_fn_reel_sea(LG,ST,i,f,l);if(on)for(int k=0;k<SEA_N*SEA_N*2+3;k++)sea[k]=(int32_t)cv_fn_sea_read(l,k);cap_used=keep;k7_dev_swell(on?sea:NULL,SEA_N,sea[SEA_N*SEA_N*2],sea[SEA_N*SEA_N*2+1],sea[SEA_N*SEA_N*2+2]);}F.target=t;F.time_ms=panel?600000:(kind?600000+(tick%100000)*10:tick*100)+f*1000/24;uint64_t e;k7_timing m;r=k7_submit(s,&F,&e,&m);if(r){printf("take %d frame %d: submit %d %s\n",i,f,r,k7_dev_error());return 1;}k7_poll(s,e,60000000000ull);r=k7_read(s,t,e,px,(size_t)w*h*4);if(r)return 7;
             for(int j=0;j<w*h;j++){rgb[j*3]=px[j*4];rgb[j*3+1]=px[j*4+1];rgb[j*3+2]=px[j*4+2];}
             if(p){if(fwrite(rgb,3,(size_t)w*h,p)!=(size_t)w*h)return 8;}else{char g_[700];snprintf(g_,sizeof g_,"%s/s%02d_%03d.ppm",v[1],i,f);FILE*q=fopen(g_,"wb");fprintf(q,"P6 %d %d 255\n",w,h);fwrite(rgb,3,(size_t)w*h,q);fclose(q);}
             if(f%24==0||step)printf("take %d frame %d of %d, %u draws, %u triangles, %.0f ms\n",i,f,frames,m.draws,m.tris,m.cpu_ms);}

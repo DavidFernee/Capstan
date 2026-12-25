@@ -14,8 +14,10 @@ export List<int> falls_in(int grams,int speed,int seed,int rate_){
     int able=grams*(speed/10)/100*(speed/10)/2/9810*100*2/10/m_max(size,1)*1000;                                 // mm3: what a fifth of its force could press down to its own depth
     int air=m_max(m_min(hole*1000,able),200);int up=speed*35/100;int back=m_clamp(up*2000/9810,60,1700);int long_=m_clamp(root*4+back+500,300,2600);
     Plunge p=plunge_new(seed,rate_,long_);int n=p.y.len();int most=m_clamp(size*250,1500,43000);
-    int us=m_clamp(size*1000/m_max(speed/1000,1),400,30000);List<int> f=new List<int>(n,0);blow_on(f,20,1<<20,us,rate_);int hits=size*speed/1000*speed/1000*3/2;                  // the blow itself: size times speed squared, sixteenths of a micropascal by the hundred
-    for(int i=1;i<n/2;i+=1){p.y[i]=p.y[i]+(f[i]-f[i-1])*m_min(hits,400000)/1000*us/200;}
+    // The slap: what it strikes must get out of its way at once, and the air over it feels that. The push is a tenth of the air's density by the size and the square of the speed, a metre off;
+    // up in the time sound takes to run across it in the water, and down as it goes under. A fifth of it is let through, for the sea gives. Assumed.
+    int metres=speed/100;int slap=size*metres/100*metres*320;int sharp=m_max(size*rate_/1480000,2);int down=m_clamp(size*rate_/m_max(speed,1),rate_/500,rate_/12);
+    for(int i=0;i<down*6&&i+20<n;i+=1){int x=i*1000000/down;int e=exp_minus(x);int v=slap/1000*((1000000-x)/100)/100*(e/100)/1000;if(i<sharp){v=v*i/sharp;}p.y[i+20]=p.y[i+20]+v;}
     int close=root*17/10;int wide_=m_max(root*3,40);
     for(int t=0;t*AT_ONCE<n;t+=1){
         int main_=hump(t,close,wide_);int first=hump(t,0,m_max(close,20));int rain=hump(t,back*6/10,back);

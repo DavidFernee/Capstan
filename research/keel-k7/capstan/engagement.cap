@@ -173,7 +173,7 @@ export Disaster disaster(){
     return new Disaster{m:m,fore:half_of(true),aft:half_of(false),beam:l,heel:blast_heel(m,STOOD_OFF/1000,1500,13000,3556,GYRATION,ROLL_PERIOD)};
 }
 // Her main and mizzen masts go up with all their yards, turn over, and come down. which 0 main, 1 mizzen; what: x, y, z mm, then pitch and roll, thousandths of a degree.
-export const int MAST_MID=27000;
+export const int MAST_MID=27000;const int MAST_TONS=19;                                          // with its yards. Assumed
 export int spar_at(int which,int ms,int what){
     int vy=31000;int vx=-4500;int vz=-3500;int turn_=9500;int lean=3500;int x=3200;if(which==1){vy=47000;vx=9000;vz=5000;turn_= -17000;lean=-6000;x=18300;}
     int land=(vy+m_isqrt(vy*vy+2*9810*(MAST_MID-1500)))*1000/9810;int t=m_min(ms,land);int y=MAST_MID+vy*t/1000-4905*t/1000*t/1000;
@@ -190,3 +190,13 @@ export Soup blast_puffs(){
 // The fire before it: out of her after ports and up through her hatches.
 export Soup fire_puffs(){Soup s=soup();FirstRate f=hull_redoutable();for(int i=0;i<7;i+=1){P3 p=fr_side(f,4000+i*2500,LOWER_36+(i%2)*2200,-1,200);for(int k=0;k<3;k+=1){puff(s,p,-1,i*9+k,188,0);}puff(s,p,-1,i*13,189,0);}
     for(int i=0;i<4;i+=1){for(int k=0;k<4;k+=1){puff(s,p3(5000+i*4200,7600,60),1,i*17+k*3,188,0);puff(s,p3(5000+i*4200,8200,60),1,i*19+k*5,189,0);}}return s;}
+
+// Where the masts come down, by eighths of their length, and the greater beams: hollows in the sea about her middle, and when, ms after the powder went.
+export List<Met> masts_land(){
+    List<Met> l=new List<Met>();for(int i=0;i<2;i+=1){for(int k=0;k<8;k+=1){int far=(2*k-7)*MAST_MID/8;P3 was=p3(0,0,0);bool in_=false;for(int t=0;t<16000&&!in_;t+=40){P3 u=to_level(p3(0,far,0),0,spar_at(i,t,4)*17453/1000,spar_at(i,t,3)*17453/1000);P3 p=p3(spar_at(i,t,0)+u.x,spar_at(i,t,1)+u.y,spar_at(i,t,2)+u.z);
+        if(t>2000&&was.y>300&&p.y<=300){in_=true;l.push(new Met{ms:t,at_:p,speed:m_clamp(m_len(p_sub(p,was))*25,8000,34000),kilos:MAST_TONS*1000/8,a:MAST_MID/8*3/4});}was=p;}}}return l;}
+export Swell comes_down(Disaster d){
+    Swell w=swell();List<Met> l=masts_land();for(int i=0;i<l.len();i+=1){dent(w,l[i].at_.x,l[i].at_.z,l[i].ms,l[i].a,digs(l[i].kilos,l[i].speed,l[i].a));}
+    for(int k=0;k<d.beam.len();k+=3){Shard s=d.beam[k].s;Lying y=shard_at(s,2400);int kilos=shard_grams(s)/1000;if(y.struck<0||kilos<140){continue;}int fall=s.go.y-9810*y.struck/100;int a=m_max(s.long_/4,700);dent(w,y.at_.x,y.at_.z,y.struck*10,a,digs(kilos,m_clamp(m_abs(fall),4000,28000),a));}
+    return w;
+}

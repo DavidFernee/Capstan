@@ -78,6 +78,8 @@ void k7_dev_close(void);
 void k7_dev_forget(void);          /* context is gone: drop names without GL calls */
 int  k7_dev_lost(void);            /* mark lost; every handle dies at once */
 const char *k7_dev_error(void);
+/* Where the sea is not as the wind has it: n by n pairs of height, mm, and whiteness, 0 to 255, about a middle and half a side in mm. NULL: nowhere. */
+int  k7_dev_swell(const int32_t *map, int n, int32_t x, int32_t z, int32_t half);
 void k7_dev_profile(int on);       /* finish between passes, for per-pass timing */
 
 int  k7_session_open(uint32_t rights, uint64_t budget);

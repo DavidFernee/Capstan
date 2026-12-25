@@ -3,7 +3,7 @@
 export struct Take { int kind;int tick;int frames;int water;int wind;int far;int fast;int slow; }   // water, wind: how loud, percent; far: metres from the guns to the ear; fast: how many times quicker than life; slow: how many times slower
 export const int REEL_RATE=24;
 export const int LAPSE_FROM=600000;export const int LAPSE=2360;
-export int take_count(){return 27;}
+export int take_count(){return 28;}
 export Take take(int i){
     if(i==0){return new Take{kind:0,tick:1500,frames:84,water:45,wind:45,far:0,fast:1,slow:1};}        // cast off in Victoria Harbour
     if(i==1){return new Take{kind:0,tick:10300,frames:84,water:75,wind:60,far:0,fast:1,slow:1};}       // all plain sail, Enterprize ahead
@@ -33,6 +33,7 @@ export Take take(int i){
     // Her gunports, to orders: all of them, and then a deck of them near to.
     if(i==25){return new Take{kind:4,tick:0,frames:432,water:60,wind:0,far:44,fast:1,slow:1};}
     if(i==26){return new Take{kind:4,tick:0,frames:168,water:70,wind:0,far:12,fast:1,slow:1};}
+    if(i==27){return new Take{kind:2,tick:GOING_FROM+4640,frames:240,water:80,wind:55,far:22,fast:1,slow:1};}            // close by, where her topmasts come down
     return new Take{kind:3,tick:950,frames:288,water:70,wind:0,far:95,fast:2,slow:1};                                 // what comes down, and what goes down
 }
 int near_(int i){if(i<12||i==20){return 0;}if(i==13){return 2;}return 1;}
@@ -78,7 +79,13 @@ export void reel_compose(Passage p,Affair g,Stage s,int centi,int i,int frame){
     if(i==23){look(s,between(112000,106000,u),-352000,5200+b,2000,-478000,between(26000,58000,u),1120);}
     if(i==25){look(s,between(-30000,-12000,u),between(-43000,-47000,u)+a,5200+b,between(-5000,-1000,u),-6000,between(5200,5600,u),820);}
     if(i==26){look(s,between(-6200,-4800,u),between(-19500,-18800,u)+a/2,3000+b/2,between(1000,2200,u),-7500,between(3600,3500,u),760);}
+    if(i==27){look(s,between(-5000,-3000,u),between(-147000,-149000,u)+a,3400+b,between(17000,15000,u),-125000,between(5200,2600,u),900);}
     if(i==24){look(s,between(74000,62000,u),between(-398000,-408000,u)+a,6500+b,between(8000,2000,u),-480000,between(15000,4000,u),900);}
 }
+// The map of the sea for one frame, or false if the sea is as the wind has it.
+export List<int> sea_new(){return new List<int>(SWELL_SIDE*SWELL_SIDE*2+3,0);}
+export bool reel_sea(Affair g,Stage s,int i,int frame,List<int> out_){Take h=take(i);if(h.kind==3){int ms=h.tick*10+frame*1000*h.fast/REEL_RATE/h.slow;if(ms<1500){return false;}sea_about(g,s,true,ms,out_);return true;}
+    int now=take_time(i,frame);if(h.kind!=2||h.fast!=1||now<GOING_FROM){return false;}sea_about(g,s,false,(now-GOING_FROM)*10,out_);return true;}
+export int sea_read(List<int> l,int i){return l[i];}
 export int take_read(int i,int what){Take h=take(i);if(what==0){return h.kind;}if(what==1){return h.tick;}return h.frames;}
 export int reel_read(Stage s,int i){return s.f[i];}
