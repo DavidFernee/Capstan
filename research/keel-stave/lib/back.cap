@@ -1,0 +1,112 @@
+// Keel stave: back. From movement to signs: the position that a body is in, written down as a line of a score.
+//
+// It is how a notator works, and it is also how the rest is checked: a score that is danced and written down again says the same
+// thing. A sign is rounded to a tenth of a space, so what comes back is as near as a pen would have it and no nearer.
+//
+// A movement file made elsewhere can be read too, which is why nothing here asks how the movement was made.
+string height_name(int up){
+    int k=w_clamp((up+5)/10,0,4);int by=up-k*10;string s="floor";if(k==1){s="knee";}if(k==2){s="waist";}if(k==3){s="shoulder";}if(k==4){s="head";}
+    if(by>0){return s+$"+{by}";}if(by<0){return s+$"-{-by}";}return s;}
+int near_(int a,int by){if(a<0){return -((-a+by/2)/by);}return (a+by/2)/by;}
+string across_name(int s,int x){int n=near_(sided(s)*x,2500);if(n==0){return "centre";}if(n<0){return $"in {-n}";}return $"out {w_min(n,27)}";}
+string depth_name(int z,int near){if(z>near){return "front";}if(z<-near){return "behind";}return "level";}
+string sign_name(int s,V p,int from,string depth){return depth+" "+across_name(s,p.x)+" "+height_name(w_clamp(stave_height(p.y+from),-5,50));}
+// A bone from a joint, or bones in line: level when it is seen at its full length.
+string bone_depth(V a,int long_){int far=w_sqrt(a.x*a.x+a.y*a.y);if(far>long_-2600){return "level";}return depth_name(a.z,0);}
+string hand_back(int s,V u,V f){
+    V joint=v(sided(s)*SHOULDER_OUT,0,0);V a=along(u,UPPER);V elbow=add(joint,a);V hand=add(elbow,along(f,FORE));
+    if(between(u,f)<120){V b=sub(hand,joint);return sign_name(s,hand,SHOULDER,bone_depth(b,ARM));}
+    return sign_name(s,hand,SHOULDER,depth_name(hand.z,2500))+" bend "+sign_name(s,elbow,SHOULDER,bone_depth(a,UPPER));
+}
+string leg_back(int s,V t,V f){
+    V joint=v(sided(s)*HIP_OUT,0,0);V a=along(t,THIGH);V knee=add(joint,a);V tip=add(knee,along(f,SHIN+POINT));
+    if(between(t,f)<120){return sign_name(s,tip,HIP,bone_depth(sub(tip,joint),LEG+POINT));}
+    return sign_name(s,tip,HIP,depth_name(tip.z,3000))+" bend "+sign_name(s,knee,HIP,bone_depth(a,THIGH));
+}
+string lean_back(string who,int turn,int lean,int tilt,int most_turn,int most_tilt,int fore,int back){
+    int a=w_clamp(near_(turn,10),-most_turn,most_turn);int b=w_clamp(near_(lean,10),-back,fore);int c=w_clamp(near_(tilt,10),-most_tilt,most_tilt);string s=who;
+    if(w_abs(a)<3&&w_abs(b)<3&&w_abs(c)<3){return s+" straight";}
+    if(a>0){s+=$" turn left {a}";}if(a<0){s+=$" turn right {-a}";}if(c>0){s+=$" tilt left {c}";}if(c<0){s+=$" tilt right {-c}";}if(b>0){s+=$" bend forward {b}";}if(b<0){s+=$" bend back {-b}";}return s;
+}
+export int facing_near(int yaw){int f=((yaw%3600)+3600)%3600;return ((f+225)/450)%8*450;}
+// The way the dancer faces, without what a high leg behind turns the hips by.
+int facing_of(Moment m){
+    int face=facing_near(m.turn[0]);for(int go=0;go<2;go+=1){List<int> own=new List<int>(9,0);Turned to=turned(face,0,0);for(int s=0;s<2;s+=1){if(m.side(s).contact==0){carried(own,s,to.in_(m.side(s).thigh));}}face=facing_near(m.turn[0]-own[0]);}
+    return face;}
+string facing_name(int f){
+    if(f==0){return "audience";}if(f==450){return "audience-left";}if(f==900){return "left";}if(f==1350){return "back-left";}
+    if(f==1800){return "back";}if(f==2250){return "back-right";}if(f==2700){return "right";}return "audience-right";}
+string foot_name(int c){if(c==1){return "pointe";}if(c==2){return "demi";}return "flat";}
+// Of two feet that were on the floor and still are, the one that has moved less: the dancer went from there. Otherwise -1.
+int stayed(Moment m,Moment? before){
+    if(let b=before){
+        List<int> far=new List<int>();
+        for(int s=0;s<2;s+=1){Side p=b.side(s);Side q=m.side(s);if(p.contact==0||q.contact==0||p.kneels||q.kneels||(p.contact==1&&q.contact==1)){return -1;}far.push(size(sub(q.at,p.at)));}
+        if(w_max(far[0],far[1])<1000){return -1;}if(far[0]<far[1]){return 0;}return 1;
+    }
+    return -1;
+}
+// The signs of one moment. The facing is one of the eight, and what is over is a turn of the hips.
+export string written(Moment m,Moment? before){
+    int face=facing_of(m);Turned to=turned(face,0,0);Turned ch=chest_(m.turn);List<string> l=new List<string>();
+    // The floor's middle: the foot that bears, or half way between two.
+    List<V> ankle=new List<V>();List<V> knee=new List<V>();List<V> tip=new List<V>();Turned pel=hips_(m.turn);
+    for(int s=0;s<2;s+=1){Side q=m.side(s);V hip=add(m.hips,pel.out_(v(sided(s)*HIP_OUT,0,0)));V k=add(hip,along(q.thigh,THIGH));V a=add(k,along(q.shin,SHIN));if(q.contact==1){a=v(q.at.x,a.y,q.at.z);}else if(q.contact>0){a=v(a.x,a.y,a.z);}ankle.push(a);knee.push(k);tip.push(q.at);}
+    bool kneels=m.left.kneels||m.right.kneels;bool soles=m.left.contact>1||m.right.contact>1;List<bool> bears=new List<bool>();V mid=v(0,0,0);int n=0;
+    for(int s=0;s<2;s+=1){Side q=m.side(s);bool b=q.kneels||(!kneels&&q.contact>0&&(q.contact>1||!soles));bears.push(b);if(b){V p=ankle[s];if(q.kneels){p=knee[s];}mid=add(mid,p);n+=1;}}
+    if(n>0){mid=v(mid.x/n,0,mid.z/n);}else{mid=v(m.hips.x,0,m.hips.z);}
+    int still=stayed(m,before);
+    for(int s=0;s<2;s+=1){
+        Side q=m.side(s);string who="lf ";if(s==1){who="rf ";}if(still==s){who+="stays ";}
+        if(q.kneels){string how="kneel ";if(m.hips.y<20000){how="sit ";}l.push(who+how+across_name(s,to.in_(sub(knee[s],mid)).x));continue;}
+        if(q.contact==0){l.push(who+leg_back(s,to.in_(q.thigh),to.in_(q.shin)));continue;}
+        V p=to.in_(sub(ankle[s],mid));int by=near_(p.z,2500);bool bent=between(q.thigh,q.shin)>=150;
+        if(!bears[s]&&q.contact==1&&!bent){V r=to.in_(sub(q.at,m.hips));string d=depth_name(r.z,6500);l.push(who+"pointe "+d+" "+across_name(s,p.x));continue;}
+        string t=who+foot_name(q.contact)+" "+depth_name(by,0)+" "+across_name(s,p.x);if(by!=0){t+=$" by {w_clamp(w_abs(by),1,24)}";}
+        if(bent){V k=to.in_(sub(knee[s],mid));V a=sub(k,p);string d=depth_name(k.z-p.z,0);if(w_abs(k.z-p.z)<5000){d="level";}l.push(t+" bend "+sign_name(s,v(k.x,knee[s].y,a.z),0,d));}else{l.push(t);}
+    }
+    for(int s=0;s<2;s+=1){Side q=m.side(s);string who="lh ";if(s==1){who="rh ";}l.push(who+hand_back(s,ch.in_(q.upper),ch.in_(q.fore)));}
+    // What a high leg does to the hips by itself is not written.
+    List<int> own=new List<int>(9,0);for(int s=0;s<2;s+=1){if(m.side(s).contact==0){carried(own,s,to.in_(m.side(s).thigh));}}
+    int over_=((m.turn[0]-face+1800)%3600+3600)%3600-1800;
+    l.push(lean_back("hips",over_-own[0],m.turn[1]-own[1],m.turn[2]-own[2],45,30,100,20));
+    l.push(lean_back("chest",m.turn[3]-m.turn[0]-own[3]+own[0],m.turn[4]-m.turn[1]-own[4]+own[1],m.turn[5]-m.turn[2]-own[5]+own[2],45,35,70,45));
+    l.push(lean_back("head",m.turn[6]-m.turn[3],m.turn[7]-m.turn[4],m.turn[8]-m.turn[5],80,40,55,55));
+    if(let b=before){
+        int was=facing_of(b);if(was!=face){string f="face "+facing_name(face);if(m.turn[0]>b.turn[0]){f+=" by left";}else{f+=" by right";}l.push(f);}
+        bool toes=true;for(int s=0;s<2;s+=1){if(m.side(s).contact!=1||b.side(s).contact!=1||m.side(s).kneels||b.side(s).kneels){toes=false;}}
+        V go=turned(was,0,0).in_(sub(m.hips,b.hips));int far=size(v(go.x,0,go.z));
+        string way_="";int gz=near_(go.z,2500);int gx=near_(go.x,2500);if(gz>0){way_+=$" forward {gz}";}if(gz<0){way_+=$" back {-gz}";}if(gx>0){way_+=$" left {gx}";}if(gx<0){way_+=$" right {-gx}";}
+        if(toes&&far>2500){l.push("couru");l.push("travel"+way_);}
+        else if((m.left.contact==0&&m.right.contact==0&&!kneels)||(b.left.contact==0&&b.right.contact==0&&!b.left.kneels&&!b.right.kneels)){l.push("jump");if(way_!=""){l.push("travel"+way_);}}
+    }else if(face!=0){l.push("face "+facing_name(face));}
+    return join(l,", ");
+}
+// ---- a movement file, read ----
+export struct Film { List<Moment> l; Moment at(int ms){int i=0;int j=self.l.len()-1;while(i<j){int k=(i+j)/2;if(self.l[k].ms<ms){i=k+1;}else{j=k;}}return self.l[i];} int ends(){return self.l[self.l.len()-1].ms;} }
+export const int COLUMNS=81;
+V unit3(List<int> n,int i){return way(v(n[i]*UNIT/1000,n[i+1]*UNIT/1000,n[i+2]*UNIT/1000));}
+// One line of it, or nothing where it is not 81 whole numbers within what a stage could hold.
+export Moment? moment_of(Tainted t){
+    List<int> n=new List<int>();int i=0;
+    while(i<t.len()){
+        while(i<t.len()&&white(t.at(i))){i+=1;}int a=i;while(i<t.len()&&!white(t.at(i))){i+=1;}
+        if(i>a){if(n.len()>=COLUMNS){return none;}if(let v_=validate_range(t.slice(a,i),-10000000,10000000)){n.push(v_);}else{return none;}}
+    }
+    if(n.len()!=COLUMNS){return none;}
+    for(int c=1;c<COLUMNS;c+=1){if(w_abs(n[c])>1000000){return none;}}
+    List<int> turn=new List<int>();for(int c=4;c<13;c+=1){turn.push(n[c]);}V hips=v(n[1]*LEG/1000,n[2]*LEG/1000,n[3]*LEG/1000);List<Side> l=new List<Side>();
+    for(int s=0;s<2;s+=1){
+        int o=13+s*27;int c=73+s*3;if(n[c]<0||n[c]>3){return none;}
+        l.push(new Side{upper:unit3(n,o),fore:unit3(n,o+3),hand:unit3(n,o+6),palm:unit3(n,o+9),thigh:unit3(n,o+12),shin:unit3(n,o+15),foot:unit3(n,o+18),toes:unit3(n,o+21),knee:unit3(n,o+24),
+            curl:n[67+s*3],contact:n[c],at:v(n[c+1]*LEG/1000,0,n[c+2]*LEG/1000),kneels:n[79+s]==1});
+    }
+    V chest=add(add(hips,hips_(turn).out_(v(0,WAIST_UP,0))),chest_(turn).out_(v(0,CHEST_UP,0)));
+    return new Moment{ms:n[0],hips:hips,turn:turn,left:l[0],right:l[1],chest:chest};
+}
+// A film as a score: the position on every count.
+export void write_back(string name,Film f,int beats,int tempo){
+    println("score "+name);println($"beats {beats}");println($"tempo {tempo}");Moment? before=none;int count=0;
+    while(count*60000/tempo<=f.ends()){
+        if(count%beats==0){println($"bar {count/beats+1}");}Moment m=f.at(count*60000/tempo);println($"{count%beats+1}   "+written(m,before));before=m;count+=1;}
+}

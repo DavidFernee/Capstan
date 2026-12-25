@@ -1,0 +1,224 @@
+// Keel stave: body. What one position of a score asks of a body, worked out from its signs, or why no body can do it.
+//
+// A sign is where a hand or a foot is seen from behind. It says front, level or behind, and not how far. That is worked out:
+// a limb's bones do not change length, so one that looks short is pointing towards us or away. It is also why a wrong sign can
+// be told from a right one. A straight arm level with the body has to look its full length, and no arm looks longer than it is.
+//
+// The hands are read from the shoulders and go with the chest when it leans. A leg in the air is read from the hips. A foot on
+// the floor is where it is drawn, and a knee over it is as high as it is drawn, so the bend of a plie is what the sign says.
+//
+// Lengths are parts of the dancer's height after R. Drillis and R. Contini (1966), as D. A. Winter prints them. Where the
+// weight of each part lies is from Winter too. The leg's own share of the pelvis, the palms and the curve of the fingers are
+// set by eye, and so are the limits marked so below.
+export const int HIP=53000;export const int SHOULDER=81800;export const int THIGH=24500;export const int SHIN=24600;export const int LEG=49100;
+export const int UPPER=18800;export const int FORE=19900;export const int ARM=38700;           // the forearm to the middle of the hand
+export const int HIP_OUT=5000;export const int SHOULDER_OUT=12900;export const int ANKLE=3900;export const int INSTEP=7000;export const int POINT=11500;
+export const int WAIST_UP=10000;export const int CHEST_UP=18800;const int KNEE_THICK=3000;const int KNEELS=27450;const int SITS=14000;const int SITS_BACK=21890;
+const int STEP_=2500;                                                          // a tenth of a space across
+const int ROUGH=3400;                                                          // how far a sign may be from where the bones put it: a pen's width and a half
+// How high a height on the stave is on a body standing. The lines are evenly spaced and the joints are not.
+export int body_height(int up){
+    List<int> l=stops();int k=w_clamp(up/10,0,4);return l[k]+(l[k+1]-l[k])*(up-k*10)/10;
+}
+List<int> stops(){List<int> l=new List<int>();l.push(0);l.push(28500);l.push(61000);l.push(SHOULDER);l.push(TALL);l.push(120500);return l;}
+// And back: the nearest tenth of a space.
+export int stave_height(int y){List<int> l=stops();int k=0;while(k<4&&y>l[k+1]){k+=1;}int d=l[k+1]-l[k];int n=(y-l[k])*20/d;if(n>=0){n=(n+1)/2;}else{n=(n-1)/2;}return k*10+n;}
+export struct Held { V upper;V fore;V hand;V palm;int curl; }                  // ways, as the chest faces
+export struct Stood { Footing on;bool bears;V at;V ankle;V pole;V foot; }      // at: the point on the floor. ankle: from the middle of the floor, or of the hips for a leg in the air
+export struct Posed { V hips;List<int> turn;Held left;Held right;Stood lead;Stood follow;bool knees;bool up;
+    Held arm(int s){if(s==0){return self.left;}return self.right;}
+    Stood leg(int s){if(s==0){return self.lead;}return self.follow;}
+}                                                                              // turn: hips, chest, head, each turned, leaned forward, rolled to the left. up: nothing bears
+export int sided(int s){return 1-2*s;}
+struct Doubt { List<LogText> why; void no(LogText w){self.why.push(w);} bool any(){return self.why.len()>0;} }
+LogText which(int s){if(s==0){return "left";}return "right";}
+// How near the end of a limb is to where it should be, in hundredths.
+int share(int a,int b){return (a*100+b/2)/b;}
+V seen(int s,Sign g,int from){return v(sided(s)*g.across*STEP_,body_height(g.up)-from,0);}
+// From a joint to the sign, for bones laid end to end `long_` long: which way they point.
+V reaching(Doubt o,LogText what,V joint,V to,int long_,Depth d){
+    int x=to.x-joint.x;int y=to.y-joint.y;int far=w_sqrt(x*x+y*y);
+    if(far>long_+ROUGH){o.no(what+$" is only as long as it is, and the sign is {share(far,long_)} hundredths of that away");return v(0,-UNIT,0);}
+    if(d.is(level())){
+        if(far<long_-ROUGH){o.no(what+$" lies level with the body, so it must be seen at its full length, and the sign is at {share(far,long_)} hundredths of it: write front or behind, or a bend");}
+        return way(v(x,y,0));
+    }
+    return way(v(x,y,d.n_()*w_sqrt(w_max(long_*long_-far*far,0))));
+}
+// The far bone of a bent limb. There are two places the end can be, one before the joint and one behind it, and the sign has to be true of one.
+V? bent_on(Doubt o,LogText what,V joint,V to,int long_,Depth d,int near){
+    int x=to.x-joint.x;int y=to.y-joint.y;int far=w_sqrt(x*x+y*y);
+    if(far>long_+ROUGH){o.no(what+$" is only as long as it is, and the two signs are {share(far,long_)} hundredths of that apart");return none;}
+    int z=w_sqrt(w_max(long_*long_-far*far,0));int a=joint.z+z;int b=joint.z-z;int n=d.n_();
+    if(n==0){if(w_abs(b)<w_abs(a)){a=b;}if(w_abs(a)>near){o.no(what+" cannot end level with the body from that bend: the sign should be further off, or be front or behind");return none;}return way(v(x,y,a-joint.z));}
+    if(n<0){a=-a;b=-b;}int best=w_max(a,b);
+    if(best<=0){o.no(what+" from that bend ends level with the body or past it, not on the side that is written");return none;}
+    return way(v(x,y,n*best-joint.z));
+}
+// Whether a place, taken from between the shoulders as the chest faces, is inside the trunk or the head.
+export int within(V p){
+    if(p.y<0&&p.y>-27000&&w_abs(p.x)<9500&&w_abs(p.z)<5000){return 1;}
+    if(size(sub(p,v(0,11500,1000)))<5500){return 2;}return 0;
+}
+Held arm_of(Doubt o,int s,Arm a){
+    int e=sided(s);V joint=v(e*SHOULDER_OUT,0,0);V to=seen(s,a.hand,SHOULDER);LogText who="the "+which(s)+" ";V u=v(0,-UNIT,0);V f=u;V in_=v(-e*UNIT*3/10,-UNIT,0);int curl=120;
+    if(let b=a.bend){
+        curl=240;V k=seen(s,b,SHOULDER);u=reaching(o,who+"upper arm",joint,k,UPPER,b.depth);V elbow=add(joint,along(u,UPPER));
+        if(let g=bent_on(o,who+"forearm",elbow,to,FORE,a.hand.depth,5000)){f=g;}
+        in_=sub(v(0,-10000,22000),add(elbow,along(f,FORE)));
+        if(!o.any()&&between(u,f)>1500){o.no("the "+which(s)+" elbow would be shut past 150 degrees");}
+    }else{u=reaching(o,who+"arm",joint,to,ARM,a.hand.depth);f=u;}
+    V elbow=add(joint,along(u,UPPER));V hand=add(elbow,along(f,FORE));
+    if(!o.any()){
+        int w=within(hand);if(w==1){o.no("the "+which(s)+" hand would be inside the chest");}if(w==2){o.no("the "+which(s)+" hand would be inside the head");}
+        // By eye: an arm goes some 60 degrees back when it hangs, and 30 when it is lifted to the side.
+        if(u.z<-57000||(u.y>-20000&&u.z<-33000)){o.no("the "+which(s)+" shoulder does not let the arm go that far behind");}
+    }
+    V palm=way(square_to(way(in_),f));V fingers=way(add(f,along(palm,UNIT/6)));
+    return new Held{upper:u,fore:f,hand:fingers,palm:way(square_to(palm,fingers)),curl:curl};
+}
+// Which way a knee faces when its leg points along d: turned out, and carried round with the leg.
+export V knee_way(int s,int turnout,V d){return way(square_to(swung(v(sided(s)*w_sin(turnout),0,w_cos(turnout)),d),d));}
+// The knee between a hip and an ankle: the way of the thigh and of the shin.
+export struct Folded { V thigh;V shin;bool far; }
+export Folded folded(V hip,V ankle,V pole){
+    V d=sub(ankle,hip);int l=size(d);V n=way(d);bool far=l>LEG+60;l=w_clamp(l,w_abs(THIGH-SHIN)+3000,LEG-20);
+    int a=(THIGH*THIGH-SHIN*SHIN+l*l)/(2*l);int h=w_sqrt(w_max(THIGH*THIGH-a*a,0));V p=way(square_to(pole,n));
+    V t=way(add(along(n,a),along(p,h)));V k=along(t,THIGH);return new Folded{thigh:t,shin:way(sub(along(n,l),k)),far:far};
+}
+// A leg in the air: its ankle from the middle of the hips.
+Stood lifted(Doubt o,int s,Leg g,int turnout){
+    int e=sided(s);V joint=v(e*HIP_OUT,0,0);V to=seen(s,g.foot,HIP);LogText who="the "+which(s)+" ";V t=v(0,-UNIT,0);V f=t;V pole=v(0,0,UNIT);V ankle=v(0,-LEG,0);
+    if(let b=g.bend){
+        V k=seen(s,b,HIP);t=reaching(o,who+"thigh",joint,k,THIGH,b.depth);V knee=add(joint,along(t,THIGH));
+        if(let w=bent_on(o,who+"shin and foot",knee,to,SHIN+POINT,g.foot.depth,7000)){f=w;}
+        ankle=add(knee,along(f,SHIN));V d=way(sub(ankle,joint));V off=square_to(along(t,THIGH),d);
+        if(!o.any()){
+            if(between(t,f)>1500){o.no("the "+which(s)+" knee would be shut past 150 degrees");}
+            else if(size(off)>2500){
+                // A knee faces from some 25 degrees in to some 100 out, for this leg.
+                V p=way(off);if(dot(p,knee_way(s,0,d))<-14000||dot(p,knee_way(s,900,d))<-30000){o.no("the "+which(s)+" knee would have to bend the wrong way");}
+            }
+        }
+        pole=knee_way(s,turnout,d);if(size(off)>1500){pole=way(off);}
+    }else{t=reaching(o,who+"leg",joint,to,LEG+POINT,g.foot.depth);f=t;ankle=add(joint,along(t,LEG));pole=knee_way(s,turnout,t);}
+    int up=between(v(0,-UNIT,0),t);
+    // By eye, from what dancers show: 110 degrees behind and 145 to the front or side, standing up.
+    if(t.z<-20000&&w_abs(t.z)>w_abs(t.x)&&up>1100){o.no("the "+which(s)+$" leg would be {up/10} degrees behind, and 110 is the most");}
+    if(up>1450){o.no("the "+which(s)+$" leg would be {up/10} degrees up, and 145 is the most");}
+    return new Stood{on:g.on,bears:false,at:v(0,0,0),ankle:ankle,pole:pole,foot:f};
+}
+// A foot on the floor, before the hips are known: where its point and its ankle are, and how high it puts the hips.
+struct Set_ { Stood on;int high;bool bent; }
+Set_ put_down(Doubt o,int s,Leg g,bool bears,int turnout){
+    int e=sided(s);int x=e*g.foot.across*STEP_;int z=g.by*STEP_;V t=v(e*w_sin(turnout),0,w_cos(turnout));V at=v(x,0,z);V ankle=v(x,ANKLE,z);V foot=t;
+    if(g.on.is(demi())){at=add(at,along(t,INSTEP));ankle=add(sub(at,along(t,4000)),v(0,6900,0));foot=way(add(along(t,UNIT/2),v(0,-56756,0)));}
+    else if(g.on.is(pointe())){ankle=add(sub(at,along(t,1000)),v(0,11450,0));foot=way(sub(at,ankle));}
+    else if(g.on.knee()){ankle=v(x,KNEE_THICK,-SHIN);at=v(x,0,-SHIN-POINT);foot=v(0,-6000,-65000);
+        int h=KNEELS;if(g.on.is(sit())){h=SITS;}return new Set_{on:new Stood{on:g.on,bears:true,at:at,ankle:ankle,pole:way(v(0,-UNIT,UNIT)),foot:foot},high:h,bent:true};}
+    else{at=add(at,along(t,INSTEP));}
+    V pole=t;int high=0;bool bent=false;int out_=x-e*HIP_OUT;
+    if(let b=g.bend){
+        bent=true;int kx=e*b.across*STEP_-ankle.x;int ky=body_height(b.up)-ankle.y;int far=w_sqrt(kx*kx+ky*ky);
+        if(far>SHIN+ROUGH||ky<0){o.no("the "+which(s)+$" shin is only as long as it is, and the knee's sign is {share(far,SHIN)} hundredths of that from the ankle");}
+        int off=w_sqrt(w_max(SHIN*SHIN-far*far,0));int kz=ankle.z+off;
+        if(b.depth.is(behind())){kz=ankle.z-off;}
+        if(b.depth.is(level())){if(off>9500){int want=w_sqrt(w_max(SHIN*SHIN-ky*ky,0));o.no("the "+which(s)+$" knee is level with the body at that height only when it is {(w_abs(ankle.x)+want+STEP_/2)/STEP_} out: move it, or write front");}kz=ankle.z;}
+        V k=way(v(kx,ky,kz-ankle.z));V knee=add(ankle,along(k,SHIN));int dx=knee.x-e*HIP_OUT;int left=THIGH*THIGH-dx*dx-knee.z*knee.z;
+        if(left<0){o.no("the "+which(s)+" thigh cannot reach from the hips to that knee");left=0;}
+        high=knee.y+w_sqrt(left);V d=way(sub(ankle,v(e*HIP_OUT,high,0)));V off_=square_to(sub(knee,ankle),d);if(size(off_)>600){pole=way(off_);}
+        if(pole.z<-30000){o.no("the "+which(s)+" knee would have to bend the wrong way");}
+    }else{
+        int left=(LEG-40)*(LEG-40)-out_*out_-ankle.z*ankle.z;
+        if(left<0){o.no("the "+which(s)+" foot is further off than the leg is long");left=0;}high=ankle.y+w_sqrt(left);
+    }
+    return new Set_{on:new Stood{on:g.on,bears:bears,at:at,ankle:ankle,pole:pole,foot:foot},high:high,bent:bent};
+}
+// A straight leg pointed along the floor without weight: the tip is where the leg comes down.
+Stood pointed(Doubt o,int s,Leg g,V hips,int turnout){
+    int e=sided(s);V joint=add(hips,v(e*HIP_OUT,0,0));int r=LEG+POINT;int x=e*g.foot.across*STEP_-joint.x;int flat_=w_sqrt(w_max(r*r-joint.y*joint.y,0));int z=0;
+    if(g.foot.depth.is(level())){
+        if(w_abs(w_abs(x)-flat_)>ROUGH+1000){o.no("the "+which(s)+$" foot, pointed to the side with a straight leg, comes down {(w_abs(joint.x)+flat_+STEP_/2)/STEP_} out");}
+        z=-joint.z/2;int more=w_sqrt(w_max(flat_*flat_-z*z,0));if(x<0){x=-more;}else{x=more;}
+    }else{
+        if(w_abs(x)>flat_+ROUGH){o.no("the "+which(s)+" foot is further off than the leg is long");}z=g.foot.depth.n_()*w_sqrt(w_max(flat_*flat_-x*x,0));
+    }
+    V d=way(v(x,-joint.y,z));V tip=v(joint.x+x,0,joint.z+z);
+    return new Stood{on:g.on,bears:false,at:tip,ankle:sub(tip,along(d,POINT)),pole:knee_way(s,turnout,d),foot:d};
+}
+// Where the weight of the whole body comes, from the middle of the floor. The share of each part and where along it its own middle lies are Winter's.
+export V weighed(V hips,Turned pel,Turned ch,Turned hd,List<Held> arm,List<Folded> leg,List<V> foot){
+    V c=v(0,0,0);V mid=add(hips,pel.out_(v(0,WAIST_UP,0)));V sh=add(mid,ch.out_(v(0,CHEST_UP,0)));
+    c=add(c,along(sub(add(hips,sh),v(0,0,0)),497*UNIT/2000));c=add(c,along(add(sh,hd.out_(v(0,11500,1000))),81*UNIT/1000));
+    for(int s=0;s<2;s+=1){
+        V joint=add(sh,ch.out_(v(sided(s)*SHOULDER_OUT,0,0)));V u=ch.out_(arm[s].upper);V f=ch.out_(arm[s].fore);V el=add(joint,along(u,UPPER));
+        c=add(c,along(add(joint,along(u,UPPER*436/1000)),28*UNIT/1000));c=add(c,along(add(el,along(f,FORE*55/100)),22*UNIT/1000));
+        V hip=add(hips,pel.out_(v(sided(s)*HIP_OUT,0,0)));V k=add(hip,along(leg[s].thigh,THIGH));V a=add(k,along(leg[s].shin,SHIN));
+        c=add(c,along(add(hip,along(leg[s].thigh,THIGH*433/1000)),100*UNIT/1000));c=add(c,along(add(k,along(leg[s].shin,SHIN*433/1000)),46*UNIT/1000));c=add(c,along(add(a,along(foot[s],POINT/2)),15*UNIT/1000));
+    }
+    return c;
+}
+export Turned hips_(List<int> t){return turned(t[0],t[1],t[2]);}
+export Turned chest_(List<int> t){return turned(t[3],t[4],t[5]);}
+export Turned head_(List<int> t){return turned(t[6],t[7],t[8]);}
+// What a high leg does to the hips and the chest. Behind, the hips tip forward, open and rise on that side, and the chest comes a little way
+// forward over the standing foot. To the side or the front they rise a little. S. Bronner and S. Ojofeitimi (2011) measured how far
+// in a kick: 26 forward, 64 up and 71 round, as laboratories count it. These are less than half the last two, by eye, for a held leg.
+export void carried(List<int> t,int s,V thigh){
+    int up=between(v(0,-UNIT,0),thigh);int e=sided(s);int by=w_clamp(up-200,0,700);int back=w_clamp(-thigh.z*1000/UNIT,0,1000);int side=w_clamp(w_abs(thigh.x)*1000/UNIT,0,1000);int fore=w_clamp(thigh.z*1000/UNIT,0,1000);
+    int tip=(260*back-100*fore)/1000*by/700;int roll=-e*(280*back+170*side+60*fore)/1000*by/700;int open_=e*300*back/1000*by/700;
+    t[0]+=open_;t[1]+=tip;t[2]+=roll;t[3]+=open_/4;t[4]+=160*back/1000*by/700;
+}
+export enum Worked { Can(Posed p), Cannot(List<LogText> why) }
+export Worked posed_for(Frame f,int turnout){
+    Doubt o=new Doubt{why:new List<LogText>()};List<Held> arm=new List<Held>();for(int s=0;s<2;s+=1){arm.push(arm_of(o,s,f.arm[s]));}
+    List<int> t=new List<int>();
+    t.push(f.hips.turn);t.push(f.hips.bend);t.push(f.hips.tilt);t.push(t[0]+f.chest.turn);t.push(t[1]+f.chest.bend);t.push(t[2]+f.chest.tilt);
+    if(t[4]>1400){o.no("the hips and the chest together bend past 140 degrees");}
+    bool knees=f.leg[0].on.knee()||f.leg[1].on.knee();bool soles=false;
+    for(int s=0;s<2;s+=1){if(f.leg[s].on.is(flat())||f.leg[s].on.is(demi())){soles=true;}}
+    if(f.leg[0].on.is(sit())!=f.leg[1].on.is(sit())&&f.leg[0].on.knee()&&f.leg[1].on.knee()){o.no("one knee cannot be knelt on while the other is sat on");}
+    List<Stood> leg=new List<Stood>();List<int> high=new List<int>();List<bool> bent=new List<bool>();int least=1<<40;int most=0;
+    for(int s=0;s<2;s+=1){
+        Leg g=f.leg[s];
+        if(!g.on.floor()){Stood l=lifted(o,s,g,turnout);leg.push(l);high.push(0);bent.push(false);if(!o.any()){carried(t,s,folded(v(sided(s)*HIP_OUT,0,0),l.ankle,l.pole).thigh);}continue;}
+        bool bears=g.on.knee()||(!knees&&(!g.on.is(pointe())||!soles));
+        bool tip=!bears&&g.on.is(pointe());bool open_=false;if(let _b=g.bend){open_=true;}
+        // A foot that only touches, on a straight leg, is found when the hips are.
+        if(tip&&!open_){leg.push(new Stood{on:g.on,bears:false,at:v(0,0,0),ankle:v(0,0,0),pole:v(0,0,UNIT),foot:v(0,-UNIT,0)});high.push(-1);bent.push(false);continue;}
+        // Beside a knee on the floor, the hips are where the knee puts them, and a straight leg is only a wish.
+        Set_ w=put_down(o,s,g,bears,turnout);leg.push(w.on);high.push(w.high);bent.push(w.bent);
+        if(bears){least=w_min(least,w.high);most=w_max(most,w.high);}
+    }
+    t.push(t[3]+f.head.turn);t.push(t[4]+f.head.bend);t.push(t[5]+f.head.tilt);
+    bool up=most==0;if(up){least=HIP;most=HIP;}
+    if(!o.any()&&most-least>4500){o.no($"the two legs hold the hips at different heights, {(most-least)/1000} hundredths of the dancer's height apart: bend the longer one, or bend it more");}
+    if(leg[0].on.foot()&&leg[1].on.foot()&&high[0]>0&&high[1]>0&&size(sub(leg[0].ankle,leg[1].ankle))<2500){o.no("both feet would be in the same place");}
+    V hips=v(0,least,0);if(f.leg[0].on.is(sit())||f.leg[1].on.is(sit())){hips.z=-SITS_BACK;}
+    if(!o.any()){
+        Turned pel=hips_(t);Turned ch=chest_(t);Turned hd=head_(t);
+        for(int go=0;go<8;go+=1){
+            // The legs from hips that are here, and then the hips to where the weight is over what bears it.
+            List<Folded> bone=new List<Folded>();List<V> foot=new List<V>();V base=v(0,0,0);int n=0;int reach=1<<40;
+            for(int s=0;s<2;s+=1){
+                V j=pel.out_(v(sided(s)*HIP_OUT,0,0));if(!leg[s].on.floor()||high[s]<0){continue;}
+                int dx=leg[s].ankle.x-hips.x-j.x;int dz=leg[s].ankle.z-hips.z-j.z;reach=w_min(reach,leg[s].ankle.y-j.y+w_sqrt(w_max((LEG-40)*(LEG-40)-dx*dx-dz*dz,0)));
+            }
+            if(!knees&&!up){if(bent[0]||bent[1]){hips.y=w_min(least,reach);}else{hips.y=reach;}}
+            for(int s=0;s<2;s+=1){
+                V j=pel.out_(v(sided(s)*HIP_OUT,0,0));
+                if(high[s]<0){leg[s]=pointed(o,s,f.leg[s],hips,turnout);}
+                V a=leg[s].ankle;if(!leg[s].on.floor()){a=add(sub(a,v(sided(s)*HIP_OUT,0,0)),add(hips,j));}
+                Folded b=folded(add(hips,j),a,leg[s].pole);bone.push(b);foot.push(leg[s].foot);
+                if(b.far&&leg[s].on.floor()&&high[s]>=0&&size(sub(a,add(hips,j)))>LEG+2500&&go==0){o.no("the "+which(s)+" foot is further from the hips than the leg is long");}
+                if(leg[s].bears){V p=leg[s].at;if(leg[s].on.is(flat())){p=add(leg[s].ankle,along(leg[s].foot,INSTEP/2));}base=add(base,p);n+=1;}
+            }
+            if(up||knees||o.any()){break;}
+            V c=weighed(hips,pel,ch,hd,arm,bone,foot);hips.x+=(base.x/n-c.x)*9/10;hips.z+=(base.z/n-c.z)*9/10;
+            // How far a standing leg can lean over a foot, by eye: further forward or back, where the ankle bends, than to a side.
+            if(w_abs(hips.x-base.x/n)>13000||w_abs(hips.z-base.z/n)>19000){o.no("nobody could stand up in this: the weight is too far from the foot that bears it");break;}
+        }
+    }
+    if(o.any()){return Worked.Cannot(o.why);}
+    return Worked.Can(new Posed{hips:hips,turn:t,left:arm[0],right:arm[1],lead:leg[0],follow:leg[1],knees:knees,up:up});
+}

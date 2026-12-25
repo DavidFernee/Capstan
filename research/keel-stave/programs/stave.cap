@@ -1,0 +1,33 @@
+// stave check|move|draw|figures|back < SCORE
+//   check     says whether the score can be danced, and if not, which lines cannot and why
+//   move      writes the dance as Keel's movement file: 50 lines a second, for any body (README.md)
+//   draw      draws the score on five lines, as a picture (SVG)
+//   back      takes a movement file instead, and writes the position on every count as a score, 60 counts a minute
+//   figures   draws a plain figure in every position, as a picture (SVG)
+const int MOST_LINES=4096;const int MOST_MOMENTS=60000;
+void told(List<Fault> l){for(int i=0;i<l.len();i+=1){println($"line {l[i].line}: "+l[i].why);}}
+int back(List<Tainted> l){
+    Film f=new Film{l:new List<Moment>()};int last=-1;
+    for(int i=1;i<l.len();i+=1){if(let m=moment_of(l[i])){if(m.ms<=last){println($"line {i+1}: this is not later than the line before it");return 1;}last=m.ms;f.l.push(m);}else{println($"line {i+1}: this is not a line of a movement file");return 1;}}
+    if(f.l.len()==0){println("there is no movement here");return 1;}
+    write_back("Written down from movement",f,4,60);return 0;
+}
+int main(){
+    List<Tainted> a=args(1,16,16);if(a.len()!=1){println("stave check|move|draw|figures|back < SCORE");return 2;}
+    int most=MOST_LINES;if(a[0]=="back"){most=MOST_MOMENTS;}List<Tainted> l=new List<Tainted>();
+    while(true){if(let t=read_line(LONGEST_LINE)){if(l.len()>=most){println($"{most} lines is the most");return 1;}l.push(t);}else{break;}}
+    if(a[0]=="back"){return back(l);}
+    match(read_score(l)){
+        case Refused(w){told(w);return 1;}
+        case Fine(s){match(perform(s)){
+            case Refused(w){told(w);return 1;}
+            case Fine(d){
+                if(a[0]=="check"){println("can be danced: "+s.name()+$", {s.count()} positions, {d.ends()} ms");}
+                else if(a[0]=="move"){write_moves(d);}
+                else if(a[0]=="draw"){draw_stave(s,d);}
+                else if(a[0]=="figures"){draw_figures(s,d);}
+                else{println("stave check|move|draw|figures|back < SCORE");return 2;}
+                return 0;
+            }}}
+    }
+}

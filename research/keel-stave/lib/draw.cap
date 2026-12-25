@@ -1,0 +1,122 @@
+// Keel stave: draw. A score on its five lines, and a plain figure of each of its positions, as SVG.
+//
+// What is drawn as the notation draws it, from the accounts named in README.md: the five lines and the frames seen from behind; an upright
+// stroke for in front, a flat one for level and a dot for behind; the same with a stroke across them for a bent joint in front or level,
+// and a slanted cross for one behind; a foot under the floor's line when flat, on it on the ball of the foot, and standing on it on pointe;
+// two feet close together as one long stroke; a fine stroke through a sign that has crossed the middle, or a hand below the waist, or a
+// foot above it; nothing where nothing has changed; the line a hand or a foot takes, joined to where it ends, with a tick or a dot at
+// its furthest forward or back; the lean of the head, chest and hips in the top three spaces; and a curve below for a jump.
+//
+// What is ours, because no open account of the sign was found: the arrow for the way the dancer faces, the arrow and number for how far
+// tiny steps go, a tent for a knee on the floor, and the counts written as numbers.
+const int GAP=20;const int HALF=62;const int ROW=6;const int HIGH=240;          // between lines; half a frame across; frames in a row; from row to row
+void line_(int x1,int y1,int x2,int y2,int wide){println($"<path d='M{x1} {y1}L{x2} {y2}' stroke-width='{wide/10}.{wide%10}'/>");}
+void dot_(int x,int y,int r){println($"<circle cx='{x}' cy='{y}' r='{r/10}.{r%10}' fill='#111' stroke='none'/>");}
+void sign_at(Depth d,bool bent,int x,int y){
+    if(bent){
+        if(d.is(front())){line_(x,y-6,x,y+6,18);line_(x-3,y,x+3,y,14);}else if(d.is(level())){line_(x-6,y,x+6,y,18);line_(x,y-3,x,y+3,14);}else{line_(x-4,y-4,x+4,y+4,16);line_(x-4,y+4,x+4,y-4,16);}
+    }else if(d.is(front())){line_(x,y-6,x,y+6,22);}else if(d.is(level())){line_(x-6,y,x+6,y,22);}else{dot_(x,y,26);}
+}
+int over(int s,int across){return sided(s)*across*GAP/8;}                      // seen from behind, the left is on the left: the caller takes it from the middle
+// Two frames are the same sign for sign.
+bool same_sign(Sign a,Sign b){return a.depth.is(b.depth)&&a.across==b.across&&a.up==b.up;}
+bool same_bend(Sign? a,Sign? b){if(let x=a){if(let y=b){return same_sign(x,y);}return false;}if(let _y=b){return false;}return true;}
+bool same_lean(Lean a,Lean b){return a.turn==b.turn&&a.tilt==b.tilt&&a.bend==b.bend;}
+// The head, chest or hips in its own space, from the line below it: a long stroke that tilts, and a short one across it whose length is the
+// turn and whose height is the bend, higher for back.
+void lean_at(Lean l,int x,int foot){
+    int dx=-w_sin(l.tilt)*(GAP-3)/UNIT;int dy=w_cos(l.tilt)*(GAP-3)/UNIT;line_(x,foot-1,x+dx,foot-1-dy,16);int up=w_clamp(500-l.bend*400/700,120,880);
+    int cx=x+dx*up/1000;int cy=foot-1-dy*up/1000;if(l.turn!=0){int w=5+w_abs(l.turn)*9/800;if(l.turn>0){w=-w;}line_(cx,cy,cx+w*dy/(GAP-3),cy+w*dx/(GAP-3),16);}
+    else if(l.bend!=0){line_(cx-3,cy,cx+3,cy,16);}
+}
+// Where a place in the room is on the stave, for a dancer who faces `to`: how far across to the right, and up.
+struct Dot { int x;int y;int z; }
+Dot on_stave(V p,V hips,Turned to,int from){V a=to.in_(sub(p,hips));int up=w_clamp(a.y+from,-6000,125000);return new Dot{x:-a.x*GAP/20000,y:stave_fine(up),z:a.z};}
+int stave_fine(int y){if(y<0){return y*GAP/28500;}int k=stave_height(y);int a=body_height(w_clamp(k,0,49));int b=body_height(w_clamp(k,0,49)+1);return (k*(b-a)+(y-a))*GAP/(10*(b-a));}
+// The line that a hand or a foot takes to where it comes, drawn in the frame it comes to.
+void path_of(Dance d,int a,int b,int s,bool hand,int x,int floor){
+    string p="";int fore=0;int back=0;Dot f=new Dot{x:0,y:0,z:0};Dot g=f;Dot first=f;Dot last=f;int far=0;
+    for(int i=0;i<=12;i+=1){
+        Moment m=d.at(a+(b-a)*i/12);Turned to=turned(m.turn[0],0,0);Side q=m.side(s);V at_=q.at;int from=HIP;V o=m.hips;
+        if(hand){Turned ch=chest_(m.turn);V j=ch.out_(v(sided(s)*SHOULDER_OUT,0,0));V e=add(add(j,along(q.upper,UPPER)),along(q.fore,FORE));V c=ch.in_(e);at_=add(m.chest,turned(m.turn[0],0,0).out_(c));o=m.chest;from=SHOULDER;}
+        else{Turned pel=hips_(m.turn);at_=add(add(add(add(m.hips,pel.out_(v(sided(s)*HIP_OUT,0,0))),along(q.thigh,THIGH)),along(q.shin,SHIN)),along(q.foot,POINT));}
+        Dot c=on_stave(at_,o,to,from);if(i==0){first=c;fore=c.z;back=c.z;p=$"M{x+c.x} {floor-c.y}";}else{p+=$"L{x+c.x} {floor-c.y}";}
+        if(i>1&&i<11){if(c.z>fore+2500){fore=c.z;f=c;}if(c.z<back-2500){back=c.z;g=c;}}
+        far=w_max(far,w_abs(c.x-first.x)+w_abs(c.y-first.y));last=c;
+    }
+    if(far<9){return;}println("<path d='"+p+"' stroke-width='0.8' stroke='#345'/>");
+    if(fore>w_max(first.z,last.z)+2500){line_(x+f.x-3,floor-f.y-3,x+f.x+3,floor-f.y+3,9);}
+    if(back<w_min(first.z,last.z)-2500){dot_(x+g.x,floor-g.y,14);}
+}
+void arrow(int x,int y,int facing,int long_){int c=w_cos(facing)/64;int s=w_sin(facing)/64;       // the audience is up the page, since we stand behind the dancer
+    int tx=x-s*long_/1024;int ty=y-c*long_/1024;line_(x+s*long_/1024,y+c*long_/1024,tx,ty,12);
+    line_(tx,ty,tx+(s*3+c*3)/1024,ty+(c*3-s*3)/1024,12);line_(tx,ty,tx+(s*3-c*3)/1024,ty+(c*3+s*3)/1024,12);}
+string part_name(int p){if(p==6){return " 1/4";}if(p==8){return " 1/3";}if(p==12){return " 1/2";}if(p==16){return " 2/3";}if(p==18){return " 3/4";}return "";}
+export void draw_stave(Score q,Dance d){
+    int rows=(q.count()+ROW-1)/ROW;int wide=ROW*HALF*2+60;int high=rows*HIGH+50;int beats=q.beats_();
+    println($"<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 {wide} {high}' width='{wide}' height='{high}' fill='none' stroke='#111' stroke-linecap='round' font-family='sans-serif'>");
+    println($"<rect width='{wide}' height='{high}' fill='#fff' stroke='none'/>");print("<text x='30' y='26' font-size='16' fill='#111' stroke='none'>");print(q.name());println("</text>");
+    for(int i=0;i<q.count();i+=1){
+        Frame f=q.frame(i);int row=i/ROW;int x=30+HALF+(i%ROW)*HALF*2;int floor=row*HIGH+50+GAP*6+14;bool first=i==0;Frame b=f;if(!first){b=q.frame(i-1);}
+        if(i%ROW==0){int to=30+HALF*2*w_min(ROW,q.count()-i);for(int k=0;k<5;k+=1){println($"<path d='M30 {floor-k*GAP}H{to}' stroke='#999' stroke-width='0.7'/>");}}
+        int bar=f.at/(PART*beats);if(first||bar!=b.at/(PART*beats)){line_(x-HALF,floor,x-HALF,floor-4*GAP,10);println($"<text x='{x-HALF+3}' y='{floor-5*GAP-22}' font-size='10' fill='#a33' stroke='none'>bar {bar+1}</text>");}
+        int beat=f.at%(PART*beats);println($"<text x='{x}' y='{floor-5*GAP-22}' font-size='11' text-anchor='middle' fill='#111' stroke='none'>{beat/PART+1}{part_name(beat%PART)}</text>");
+        for(int s=0;s<2;s+=1){
+            Arm a=f.arm[s];
+            if(first||!same_sign(a.hand,b.arm[s].hand)||!same_bend(a.bend,b.arm[s].bend)){
+                if(!first){path_of(d,d.key_ms(i-1),d.key_ms(i),s,true,x,floor);}
+                int ax=x-over(s,a.hand.across);int ay=floor-a.hand.up*GAP/10;sign_at(a.hand.depth,false,ax,ay);if(a.hand.across<0){line_(ax-4,ay+5,ax+4,ay-5,8);}if(a.hand.up<20){line_(ax-4,ay-4,ax+4,ay+4,8);}
+                if(let e=a.bend){sign_at(e.depth,true,x-over(s,e.across),floor-e.up*GAP/10);}
+            }
+            Leg l=f.leg[s];Leg m=b.leg[s];
+            if(first||!l.on.is(m.on)||!same_sign(l.foot,m.foot)||l.by!=m.by||!same_bend(l.bend,m.bend)){
+                int ax=x-over(s,l.foot.across);int ay=floor-l.foot.up*GAP/10;
+                if(l.on.is(flat())){ay=floor+7;}else if(l.on.is(pointe())){ay=floor-7;}
+                if(l.on.knee()){line_(ax-5,floor,ax,floor-8,16);line_(ax,floor-8,ax+5,floor,16);if(l.on.is(sit())){line_(ax-5,floor-11,ax+5,floor-11,16);}}
+                else{
+                    if(!first&&!(l.on.floor()&&m.on.floor())){path_of(d,d.key_ms(i-1),d.key_ms(i),s,false,x,floor);}
+                    Leg r=f.leg[1-s];bool close_=l.on.floor()&&r.on.is(l.on)&&w_abs(l.foot.across)<=1&&w_abs(r.foot.across)<=1&&l.foot.depth.is(level())&&r.foot.depth.is(level());
+                    if(close_){if(s==0){line_(x-9,ay,x+9,ay,22);}}else{sign_at(l.foot.depth,false,ax,ay);}
+                    if(l.foot.across<0){line_(ax-4,ay+5,ax+4,ay-5,8);}if(l.foot.up>20){line_(ax-4,ay-4,ax+4,ay+4,8);}
+                    if(let e=l.bend){sign_at(e.depth,true,x-over(s,e.across),floor-e.up*GAP/10);}
+                }
+            }
+        }
+        if((first&&(f.head.turn!=0||f.head.tilt!=0||f.head.bend!=0))||!same_lean(f.head,b.head)){lean_at(f.head,x,floor-3*GAP);}
+        if((first&&(f.chest.turn!=0||f.chest.tilt!=0||f.chest.bend!=0))||!same_lean(f.chest,b.chest)){lean_at(f.chest,x,floor-2*GAP);}
+        if((first&&(f.hips.turn!=0||f.hips.tilt!=0||f.hips.bend!=0))||!same_lean(f.hips,b.hips)){lean_at(f.hips,x,floor-GAP);}
+        if(first||f.facing!=b.facing){arrow(x,floor+30,f.facing,9);}
+        if(f.go_x!=0||f.go_z!=0){println($"<text x='{x-HALF+8}' y='{floor+48}' font-size='9' fill='#345' stroke='none'>"+go_name(f)+"</text>");}
+        if(f.couru){println($"<path d='M{x-HALF+8} {floor+26}q4 -5 8 0t8 0t8 0t8 0' stroke-width='1.1'/>");}
+        if(f.jump){println($"<path d='M{x-HALF*2+8} {floor+16}Q{x-HALF} {floor+44} {x-8} {floor+16}' stroke-width='1.1'/>");}
+    }
+    println("</svg>");
+}
+string go_name(Frame f){
+    string s="";if(f.go_z>0){s+=$"forward {f.go_z} ";}if(f.go_z<0){s+=$"back {-f.go_z} ";}if(f.go_x>0){s+=$"left {f.go_x}";}if(f.go_x<0){s+=$"right {-f.go_x}";}return s;}
+// ---- a plain figure, to look at. Seen from the front as an audience does, and beside it from the dancer's own left when `side` ----
+struct Eye { int x;int floor;bool side;int cx;int cz;int size;
+    int px(V p){if(self.side){return self.x-(p.z-self.cz)*self.size/TALL;}return self.x+(p.x-self.cx)*self.size/TALL;}
+    int py(V p){return self.floor-p.y*self.size/TALL;}
+    void bone(V a,V b,int wide,string ink){println($"<path d='M{self.px(a)} {self.py(a)}L{self.px(b)} {self.py(b)}' stroke-width='{wide}' stroke='{ink}'/>");}
+}
+void figure(Moment m,Eye e){
+    e.cx=m.hips.x;e.cz=m.hips.z;Turned pel=hips_(m.turn);Turned ch=chest_(m.turn);Turned hd=head_(m.turn);
+    V waist=add(m.hips,pel.out_(v(0,WAIST_UP,0)));V top=add(m.chest,hd.out_(v(0,11500,1000)));
+    for(int s=1;s>=0;s-=1){
+        Side q=m.side(s);string ink="#26648e";if(s==1){ink="#b5482f";}
+        V hip=add(m.hips,pel.out_(v(sided(s)*HIP_OUT,0,0)));V knee=add(hip,along(q.thigh,THIGH));V ankle=add(knee,along(q.shin,SHIN));e.bone(m.hips,hip,6,"#444");e.bone(hip,knee,7,ink);e.bone(knee,ankle,5,ink);
+        if(q.contact>0){e.bone(ankle,q.at,4,ink);}else{e.bone(ankle,add(ankle,along(q.foot,POINT)),4,ink);}
+        V sh=add(m.chest,ch.out_(v(sided(s)*SHOULDER_OUT,0,0)));V el=add(sh,along(q.upper,UPPER));V wr=add(el,along(q.fore,14500));e.bone(m.chest,sh,6,"#444");e.bone(sh,el,5,ink);e.bone(el,wr,4,ink);e.bone(wr,add(wr,along(q.hand,9000)),3,ink);
+    }
+    e.bone(m.hips,waist,10,"#444");e.bone(waist,m.chest,10,"#444");println($"<circle cx='{e.px(top)}' cy='{e.py(top)}' r='{e.size*55/1000}' fill='#444' stroke='none'/>");V nose=add(top,hd.out_(v(0,0,8000)));e.bone(top,nose,3,"#444");
+}
+export void draw_figures(Score q,Dance d){int n=d.keys();
+    int across=6;int rows=(n+across-1)/across;int w=across*250+20;int h=rows*230+10;
+    println($"<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 {w} {h}' width='{w}' height='{h}' fill='none' stroke-linecap='round' font-family='sans-serif'>");println($"<rect width='{w}' height='{h}' fill='#fff'/>");
+    for(int i=0;i<n;i+=1){
+        int x=10+(i%across)*250;int y=(i/across)*230+200;println($"<path d='M{x+5} {y}H{x+240}' stroke='#bbb'/>");Moment m=d.at(d.key_ms(i));
+        figure(m,new Eye{x:x+75,floor:y,side:false,cx:0,cz:0,size:140});figure(m,new Eye{x:x+185,floor:y,side:true,cx:0,cz:0,size:140});println($"<text x='{x+8}' y='{y+16}' font-size='11' fill='#111'>line {q.frame(i).line}</text>");
+    }
+    println("</svg>");
+}
