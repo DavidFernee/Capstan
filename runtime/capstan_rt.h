@@ -2730,7 +2730,12 @@ static CapHost *cap_host_clock(void) {
 #endif
 }
 
-static int64_t cap_clock_now_ms(CapHost *h) {
+/* The time that a program with actors sees when CAPSTAN_SCHED_SEED replays it, or -1: it moves only when
+   a timer fires (capstan_actors.h), so that the same seed gives the same run. */
+static int64_t cap_seeded_ms = -1;
+
+/* What the machine's clock says, for a wait on the machine. */
+static int64_t cap_clock_real_ms(CapHost *h) {
     cap_host_kind(h, CAP_HK_CLOCK);
     if (h->status) return h->status;
     int64_t now = cap_host_mono_ms();
@@ -2738,6 +2743,12 @@ static int64_t cap_clock_now_ms(CapHost *h) {
     if (now < h->last_ms) { cap_host_poison(h, CAP_HE_PLATFORM_FAILURE); return h->status; }
     h->last_ms = now;
     return now;
+}
+
+static int64_t cap_clock_now_ms(CapHost *h) {
+    cap_host_kind(h, CAP_HK_CLOCK);
+    if (cap_seeded_ms < 0 || h->status) return cap_clock_real_ms(h);
+    return cap_seeded_ms;
 }
 
 #if defined(__linux__)
@@ -4419,7 +4430,7 @@ static CapHost *cap_deadline_after(CapHost *clock, int64_t ms) {
     CapHost *d = cap_host_new(CAP_HK_DEADLINE);
     d->auth = clock;
     if (ms < 0 || ms > CAP_DEADLINE_MAX_MS) { d->status = CAP_HE_INVALID_ARGUMENT; return d; }
-    int64_t now = cap_clock_now_ms(clock);
+    int64_t now = cap_clock_real_ms(clock);
     if (now < 0) { d->status = now; return d; }
     d->last_ms = now + ms;
     return d;
@@ -4429,7 +4440,7 @@ static CapHost *cap_deadline_after(CapHost *clock, int64_t ms) {
 static int64_t cap_deadline_now(CapHost *d) {
     cap_host_kind(d, CAP_HK_DEADLINE);
     if (d->status) return d->status;
-    return cap_clock_now_ms(d->auth);
+    return cap_clock_real_ms(d->auth);
 }
 
 static int64_t cap_deadline_left_ms(CapHost *d) {

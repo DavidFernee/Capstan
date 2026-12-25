@@ -1087,6 +1087,7 @@ List<string> c_vocab_rows() {
     v.push("cap_answer");                    // runtime function (capstan_actors.h): answers a request
     v.push("cap_refuse");                    // runtime function (capstan_actors.h): refuses a request
     v.push("cap_reply_to");                  // runtime function (capstan_actors.h): takes a reply slot
+    v.push("cap_start_timer");               // runtime function (capstan_actors.h): starts a timer, or says why not
     v.push("cap_give_back");                 // runtime function (capstan_actors.h): gives a credit back
     v.push("cap_release");                   // runtime function (capstan_actors.h): releases a link
     v.push("cap_link_credit");               // runtime function (capstan_actors.h): takes a credit from a link
@@ -15330,6 +15331,26 @@ const string LINK_TYPES = "linear struct Link<A> { Credit<A>? credit() { } Link<
     "enum SpawnRefusal { HopsSpent, BudgetTooSmall, ArgumentsTooLarge } " +
     "void stop() { } void set_exit_status(int status) { }";
 
+// What asks for input from outside (P5). It is added only to a program that uses it: a program without
+// one has no code for it. StartOutcome lists its variants in the order of capstan_actors.h.
+const string START_TYPES = "enum StartOutcome { Started, NoReplySlot, NoIoSlot, BadTime, ClockFailed } " +
+    "StartOutcome start_timer(MonotonicClock clock, int ms, Reply<int> to) { }";
+
+// A function that starts something and is answered later, by way of its last parameter.
+export bool is_start(string fn) { return fn == "start_timer"; }
+
+bool calls_start(List<Node> decls) {
+    List<Node> pending = new List<Node>();
+    for (int d = 0; d < decls.len(); d += 1) { pending.push(decls[d]); }
+    while (pending.len() > 0) {
+        Node n = pending[pending.len() - 1];
+        pending.pop();
+        if (n.k == N_CALL && is_start(n.s)) { return true; }
+        for (int k = 0; k < n.kids.len(); k += 1) { pending.push(n.kids[k]); }
+    }
+    return false;
+}
+
 bool link_takes(string fn) {
     return fn == "Link__release" || fn == "Credit__give_back" || fn == "Budget__give_back" || fn == "Reply__answer" || fn == "Reply__refuse";
 }
@@ -15349,6 +15370,10 @@ void add_link_types(Ctx ctx, List<Node> decls) {
     List<Node> added = parse_program(ctx, lex(ctx, taint(LINK_TYPES), -1));
     Map<int> names = new Map<int>();
     names.set("reply_to", 1);
+    if (calls_start(decls)) {
+        List<Node> starts = parse_program(ctx, lex(ctx, taint(START_TYPES), -1));
+        for (int s = 0; s < starts.len(); s += 1) { added.push(starts[s]); }
+    }
     for (int a = 0; a < added.len(); a += 1) {
         names.set(added[a].s, 1);
         if (added[a].k != N_ENUM) { added[a].s3 = "runtime"; }
@@ -15648,11 +15673,17 @@ void check_link_uses(Checker c, Node fn, string actor) {
             if (let f = c.fns.get(n.s)) {
                 if (f.s3 == "runtime") {
                     check_link_call(c, fn, actor, n, f);
-                    sends = starts_with(ty_of(f).name, "$sent$");
+                    sends = starts_with(ty_of(f).name, "$sent$") || is_start(f.s);
+                    if (is_start(f.s) && n.kids.len() == f.n) {
+                        Node to = n.kids[f.n - 1];
+                        if (to.k != N_CALL || !starts_with(to.s, "$reply$")) {
+                            error_at(c.ctx, to, "", f.s + "() answers the actor that calls it, so its last argument is written reply_to(behaviour)");
+                        }
+                    }
                 }
             }
             if (starts_with(n.s, "$reply$")) {
-                error_at(c.ctx, n, "", "reply_to() can be written only as an argument of a send, which reserves the slot its answer arrives in");
+                error_at(c.ctx, n, "", "reply_to() can be written only as an argument of a send or of start_timer(), which reserves the slot its answer arrives in");
             }
         }
         for (int k = n.kids.len() - 1; k >= 0; k -= 1) {
@@ -15742,7 +15773,7 @@ bool giving_issuer(Checker c, Node e) {
 Node? giving_send(Checker c, Node n) {
     if (n.k != N_CALL) { return none; }
     if (let f = c.fns.get(n.s)) {
-        if (f.s3 == "runtime") { return f; }
+        if (f.s3 == "runtime" && !is_start(f.s)) { return f; }
     }
     return none;
 }
@@ -15987,7 +16018,7 @@ void check_giving(Checker c, List<Node> decls) {
     bool any = false;
     for (int i = 0; i < decls.len(); i += 1) {
         Node d = decls[i];
-        if (d.k != N_FN || d.s3 != "runtime") { continue; }
+        if (d.k != N_FN || d.s3 != "runtime" || is_start(d.s)) { continue; }
         for (int p = 0; p < d.n; p += 1) { any = any || unlinear_move(c, ty_of(d.kids[p]), new Map<int>()) != ""; }
     }
     if (!any) { return; }

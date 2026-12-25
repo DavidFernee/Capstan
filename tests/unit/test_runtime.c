@@ -3911,6 +3911,52 @@ static void test_moved_values(void) {
     msg_close();
 }
 
+/* Timers fire in the order they are due, and of two due together the first started; taking any out of
+   the middle, as stopping an actor does, leaves the rest in order. Checked against a plain search. */
+static void test_timers(void) {
+    enum { N = 200 };
+    static CapReply reply[N];
+    static CapTimer t[N];
+    static CapActor a;
+    CapTimer *table = cap_timers;
+    size_t room = cap_timers_cap;
+    CHECK(cap_ntimers == 0);
+    cap_timers = (CapTimer *)calloc(N, sizeof(CapTimer));
+    CHECK(cap_timers != NULL);
+    uint64_t x = 1;
+    int wrong = 0, live = 0;
+    for (int step = 0; step < 20000; step++) {
+        x = x * 6364136223846793005ULL + 1442695040888963407ULL;
+        int i = (int)((x >> 33) % N);
+        if (!reply[i].used) {
+            reply[i].used = 1;
+            reply[i].asker = &a;
+            t[i].due = (int64_t)((x >> 45) % 50);
+            t[i].order = (uint64_t)step;
+            t[i].to = &reply[i];
+            a.pending++;
+            cap_timer_place(cap_ntimers++, t[i]);
+            live++;
+        } else if ((x >> 60) & 1) {
+            size_t at = 0;
+            while (cap_timers[at].to != &reply[i]) at++;
+            wrong += cap_timer_remove(at) != &reply[i];
+            reply[i].used = 0;
+            live--;
+        }
+        int first = -1;
+        for (int k = 0; k < N; k++)
+            if (reply[k].used && (first < 0 || cap_timer_before(&t[k], &t[first]))) first = k;
+        wrong += cap_ntimers != (size_t)live || a.pending != live || (first >= 0 && cap_timers[0].to != &reply[first]);
+    }
+    CHECK(wrong == 0);
+    while (cap_ntimers) (void)cap_timer_remove(0);
+    CHECK(a.pending == 0);
+    free(cap_timers);
+    cap_timers = table;
+    cap_timers_cap = room;
+}
+
 static void test_messages(void) {
     size_t limit = cap_gc.max_heap;
     CHECK(cap_heap_reserve((size_t)1 << 30));
@@ -3947,6 +3993,7 @@ static void test_messages(void) {
     }
     test_many_messages();
     test_moved_values();
+    test_timers();
     /* Long chains, and the three answers a sender can get. */
     msg_heaps((size_t)256 << 20, (size_t)128 << 20);
     int64_t n = 1000000;

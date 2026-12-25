@@ -470,8 +470,15 @@ typedef struct CapBudget {
     size_t heap;
 } CapBudget;
 
-/* Answer<T>: its size, and where Refused(why) keeps its reason. */
-typedef struct { size_t size; int64_t refused; size_t why; } CapAnswer;
+/* Answer<T>: its size, where Refused(why) keeps its reason, and where Value(value) keeps its value. */
+typedef struct { size_t size; int64_t refused; size_t why; int64_t value; size_t at; } CapAnswer;
+
+/* A timer that has been started (7.4). When it fires, the answer goes to the slot. */
+typedef struct {
+    int64_t due;                     /* in the milliseconds of cap_io_now */
+    uint64_t order;                  /* of two due together, the one started first fires first */
+    CapReply *to;
+} CapTimer;
 
 typedef struct {
     const char *name;
@@ -514,6 +521,7 @@ typedef struct CapActor {
     CapBudget *budget;               /* what it was spawned with; NULL for Main */
     CapMessage *head, *tail;
     CapReply *slots; int64_t waiting;   /* reply slots; how many are in use */
+    int64_t pending;                 /* I/O slots in use: timers it has started that have not fired */
     int64_t links;                   /* CapLink records whose target it is */
     int64_t notices;                 /* notices it has asked for that are not queued yet */
     int64_t retired;                 /* credits for it that no longer exist (law 1) */
@@ -528,6 +536,9 @@ typedef struct CapActor {
 #define CAP_BATCH 100
 #define CAP_MAIN_ACTORS 1024
 #define CAP_MAIN_SLOTS 65536
+#define CAP_TIMER_MIN_MS 1           /* D28: a timer cannot renew hops faster than time passes */
+#define CAP_TIMER_MAX_MS INT64_C(31622400000)    /* 366 days */
+#define CAP_SEEDED_START_MS 1000000  /* what the clock says when a seeded run starts */
 
 /* The steps left to the handler that runs. Code that runs before any actor does is not limited. */
 static _Thread_local int64_t cap_steps = INT64_MAX;
@@ -544,6 +555,9 @@ static CapBudget cap_budget_program;     /* where every budget ends up (6.4) */
 static int64_t cap_program_status = 0;
 static int cap_sched_seeded = 0, cap_sched_trace = 0, cap_sched_verify = 0;
 static uint64_t cap_sched_state = 0;
+static CapTimer *cap_timers = NULL;      /* a binary heap: the next to fire is the first */
+static size_t cap_ntimers = 0, cap_timers_cap = 0;
+static uint64_t cap_timer_order = 0;
 static CapReply cap_reply_none;          /* what reply_to() gives when every slot is in use */
 
 /* Every loop turn, function entry and operation on an actor costs one step (7.1). Running out is
@@ -835,9 +849,9 @@ static void cap_answer_queue(CapReply *r, int64_t hops, const CapParcel *p) {
 /* Why a request was not answered, in the order AnswerRefusal lists them (compiler/checker.cap). */
 enum { CAP_DECLINED, CAP_ANSWER_STOPPED, CAP_ANSWER_HEAP_FULL };
 
-/* Queues Refused(why) in the slot. Its record is built here, in the room promised for it when the
-   request was made, so it needs nothing that could be missing. */
-static void cap_reply_refuse(CapReply *r, int64_t why, int64_t hops) {
+/* Queues an answer that is built here, in the room promised for it when the request was made, so it needs
+   nothing that could be missing: Refused(why), or Value(n) of an Answer<int>. */
+static void cap_answer_small(CapReply *r, int refused, int64_t n, int64_t hops) {
     CapActor *to = r->asker;
     if (!to || !r->used || r->fresh) cap_panic("a request was answered twice", "CWE-415", 0);
     if (to->status == CAP_ACTOR_STOPPED) { cap_slot_free(r); return; }
@@ -853,11 +867,122 @@ static void cap_reply_refuse(CapReply *r, int64_t why, int64_t hops) {
     p.root = base;
     char *answer = base + 16, *reason = base + p.bytes - 16;
     *(void **)base = answer;
-    *(int64_t *)answer = a->refused;
-    *(void **)(answer + a->why) = reason;
-    *(int64_t *)reason = why;
+    if (refused) {
+        *(int64_t *)answer = a->refused;
+        *(void **)(answer + a->why) = reason;
+        *(int64_t *)reason = n;
+    } else {
+        *(int64_t *)answer = a->value;
+        *(int64_t *)(answer + a->at) = n;
+    }
     r->room = 0;                     /* the promise is the message's now */
     cap_answer_queue(r, hops, &p);
+}
+
+static void cap_reply_refuse(CapReply *r, int64_t why, int64_t hops) { cap_answer_small(r, 1, why, hops); }
+
+/* ---- timers (7.4) ---- */
+
+/* The time that timers go by: the machine's, or in a seeded run the time that moves only when one fires. */
+static int64_t cap_io_now(void) { return cap_seeded_ms >= 0 ? cap_seeded_ms : cap_host_mono_ms(); }
+
+static int cap_timer_before(const CapTimer *a, const CapTimer *b) {
+    return a->due < b->due || (a->due == b->due && a->order < b->order);
+}
+
+/* Puts t in the place `at`, or where its due time belongs above or below that. */
+static void cap_timer_place(size_t at, CapTimer t) {
+    while (at > 0 && cap_timer_before(&t, &cap_timers[(at - 1) / 2])) {
+        cap_timers[at] = cap_timers[(at - 1) / 2];
+        at = (at - 1) / 2;
+    }
+    for (;;) {
+        size_t child = 2 * at + 1;
+        if (child >= cap_ntimers) break;
+        if (child + 1 < cap_ntimers && cap_timer_before(&cap_timers[child + 1], &cap_timers[child])) child++;
+        if (!cap_timer_before(&cap_timers[child], &t)) break;
+        cap_timers[at] = cap_timers[child];
+        at = child;
+    }
+    cap_timers[at] = t;
+}
+
+static CapReply *cap_timer_remove(size_t at) {
+    CapReply *to = cap_timers[at].to;
+    CapTimer last = cap_timers[--cap_ntimers];
+    if (at < cap_ntimers) cap_timer_place(at, last);
+    to->asker->pending--;
+    return to;
+}
+
+/* What came of start_timer(), in the order StartOutcome lists them (compiler/checker.cap). */
+enum { CAP_STARTED, CAP_START_NO_REPLY_SLOT, CAP_START_NO_IO_SLOT, CAP_START_BAD_TIME, CAP_START_CLOCK_FAILED };
+
+/* start_timer(clock, ms, reply_to(b)): in ms milliseconds, or a little later, b gets the clock's reading.
+   CAP_STARTED; or why not, with the reply slot free again. */
+static int64_t cap_start_timer(CapHost *clock, int64_t ms, void *reply) {
+    CapActor *me = cap_acting();
+    cap_step(0);
+    CapReply *r = (CapReply *)reply;
+    if (r == &cap_reply_none) return CAP_START_NO_REPLY_SLOT;
+    if (r->asker != me || !r->fresh) cap_panic("a timer was given a Reply that is not its own", "CWE-415", 0);
+    int64_t now = cap_clock_now_ms(clock), why = CAP_STARTED;
+    if (me->pending >= me->type->io) why = CAP_START_NO_IO_SLOT;
+    else if (ms < CAP_TIMER_MIN_MS || ms > CAP_TIMER_MAX_MS) why = CAP_START_BAD_TIME;
+    else if (now < 0) why = CAP_START_CLOCK_FAILED;
+    if (why != CAP_STARTED) { cap_slot_free(r); return why; }
+    if (cap_ntimers == cap_timers_cap) {
+        size_t nc = cap_timers_cap ? cap_gc_checked_mul(cap_timers_cap, 2) : 16;
+        CapTimer *nt = (CapTimer *)cap_gc_meta_array(nc, sizeof(CapTimer));
+        if (cap_ntimers) memcpy(nt, cap_timers, cap_ntimers * sizeof(CapTimer));
+        free(cap_timers);
+        cap_timers = nt;
+        cap_timers_cap = nc;
+    }
+    r->fresh = 0;
+    r->holder_name = "a timer";
+    me->pending++;
+    CapTimer t = {now + ms, cap_timer_order++, r};
+    cap_timer_place(cap_ntimers++, t);
+    return CAP_STARTED;
+}
+
+/* The first timer fires: outside input, so its message has a full budget of hops (7.2). */
+static void cap_timer_fire(int64_t now) {
+    CapReply *r = cap_timer_remove(0);
+    CAP_TRACE("sched: a timer of %s#%llu fires\n", r->asker->type->name, (unsigned long long)r->asker->id);
+    cap_answer_small(r, 0, now, CAP_HOPS);
+}
+
+/* Fires what is due. With `wait`, and nothing due, waits for the first; then there is one at least. */
+static void cap_timers_due(int wait) {
+    while (cap_ntimers) {
+        int64_t now = cap_io_now();
+        if (now < 0) cap_panic("the clock failed while a timer was running", "CWE-754", 0);
+        if (cap_timers[0].due <= now) {
+            while (cap_ntimers && cap_timers[0].due <= now) cap_timer_fire(now);
+            return;
+        }
+        if (!wait) return;
+        int64_t left = cap_timers[0].due - now;
+        int r = poll(NULL, 0, left > 60000 ? 60000 : (int)left);
+        if (r < 0 && errno != EINTR) cap_panic("cannot wait for a timer", "CWE-754", 0);
+    }
+}
+
+/* In a seeded run time is what the seed makes it: the next timer fires now. */
+static void cap_timer_seeded(void) {
+    if (cap_timers[0].due > cap_seeded_ms) cap_seeded_ms = cap_timers[0].due;
+    cap_timer_fire(cap_seeded_ms);
+}
+
+static void cap_timers_cancel(CapActor *a) {
+    for (size_t i = 0; a->pending && i < cap_ntimers;) {
+        if (cap_timers[i].to->asker != a) { i++; continue; }
+        cap_slot_free(cap_timer_remove(i));
+        i = 0;                       /* the heap has moved */
+    }
+    if (a->pending) cap_panic("a stopped actor's timer was lost", "CWE-416", 0);
 }
 
 /* ---- what a record holds that moves ---- */
@@ -1120,6 +1245,7 @@ static void cap_actor_stop(CapActor *a, int holds) {
     CapMessage *m = a->head;
     a->head = a->tail = NULL;
     a->status = CAP_ACTOR_STOPPED;
+    cap_timers_cancel(a);
     while (m) {
         CapMessage *next = m->next;
         if (m->about) { m->about->told = NULL; m->about->asker = NULL; }
@@ -1219,13 +1345,16 @@ static void cap_laws_check(void) {
         }
         if (credits != a->mailbox || links != a->links) cap_panic("credits are not conserved", "CWE-682", 0);
         for (CapMessage *m = a->head; m; m = m->next) {
-            if (m->hops < 0 || m->hops >= CAP_HOPS + (a == cap_actor_main)) cap_panic("a message's hops are out of range", "CWE-682", 0);
+            if (m->hops < 0 || m->hops >= CAP_HOPS + (a == cap_actor_main || m->slot != NULL)) cap_panic("a message's hops are out of range", "CWE-682", 0);
             if (m->credit) calls++;
             if (m->slot) answers++;
             promised += m->parcel.bytes;
         }
         for (int64_t i = 0; a->slots && i < a->type->replies; i++) { used += a->slots[i].used; promised += a->slots[i].room; }
         if (used != a->waiting || used > a->type->replies || answers > used) cap_panic("a reply was lost or duplicated", "CWE-682", 0);
+        int64_t timers = 0;
+        for (size_t i = 0; i < cap_ntimers; i++) timers += cap_timers[i].to->asker == a;
+        if (timers != a->pending || timers > a->type->io) cap_panic("an I/O slot was lost or used twice", "CWE-682", 0);
         if (calls > a->mailbox) cap_panic("a mailbox holds more messages than it has slots", "CWE-770", 0);
         if (a->status == CAP_ACTOR_STOPPED ? (a->head || a->heap) : (promised != a->heap->reserved || a->heap->heap + a->heap->reserved > a->heap->max_heap))
             cap_panic("an actor's heap does not match its messages", "CWE-682", 0);
@@ -1242,9 +1371,24 @@ static void cap_laws_check(void) {
     if (actors != CAP_MAIN_ACTORS) cap_panic("the spawn budget is not conserved", "CWE-682", 0);
 }
 
+/* Whether an actor is ready to run, after firing what is due. With nothing ready it waits for the next
+   timer, and without one the program is over. */
+static int cap_schedule_more(void) {
+    if (!cap_ntimers) return cap_ready_first != NULL;
+    if (!cap_sched_seeded) {
+        cap_timers_due(!cap_ready_first);
+        return 1;
+    }
+    /* The next timer can fire before any of the actors that are ready, so the seed chooses. */
+    uint64_t n = 1;
+    for (CapActor *r = cap_ready_first; r; r = r->ready) n++;
+    while (!cap_ready_first || (cap_ntimers && cap_sched_next() % n == 0)) cap_timer_seeded();
+    return 1;
+}
+
 static void cap_schedule(void) {
     cap_heap = NULL;                 /* nothing allocates between handlers */
-    while (cap_ready_first) {
+    while (cap_schedule_more()) {
         CapActor *a = cap_ready_take();
         /* With a seed a batch is one message, so that every order of handlers can be chosen. */
         for (int n = cap_sched_seeded ? 1 : CAP_BATCH; n; n--) {
@@ -1291,6 +1435,7 @@ static int cap_actors_run(const CapActorType *type, int takes_budget) {
     cap_gc_init();
     cap_sched_seeded = getenv("CAPSTAN_SCHED_SEED") != NULL;
     cap_sched_state = cap_sched_number("CAPSTAN_SCHED_SEED");
+    if (cap_sched_seeded) cap_seeded_ms = CAP_SEEDED_START_MS;
     cap_sched_trace = cap_sched_number("CAPSTAN_SCHED_TRACE") != 0;
     cap_sched_verify = cap_sched_number("CAPSTAN_SCHED_VERIFY") != 0;
     /* Main uses the program's heap, where the constants are. It keeps what they use and its own

@@ -1987,7 +1987,7 @@ void gen_actor_type(Gen g, List<Node> decls, ShapeTable t, Node actor) {
         if (let at = answer_of(all[h])) {
             if (let en = g.c.enums.get(at.name)) {
                 CSource shown = c_ident("cv_E_", cn(at.name));
-                emit(g, "static const CapAnswer " + c_ident("cv_answer_", cn(all[h].s)) + " = {sizeof(" + shown + "), " + c_digits(variant_number(en, v_refused())) + ", " + offset_c(shown, variant_field(v_refused(), 0)) + "};");
+                emit(g, "static const CapAnswer " + c_ident("cv_answer_", cn(all[h].s)) + " = {sizeof(" + shown + "), " + c_digits(variant_number(en, v_refused())) + ", " + offset_c(shown, variant_field(v_refused(), 0)) + ", " + c_digits(variant_number(en, v_value())) + ", " + offset_c(shown, variant_field(v_value(), 0)) + "};");
                 answer = "&" + c_ident("cv_answer_", cn(all[h].s));
             }
         }
@@ -2086,6 +2086,14 @@ void gen_actor_body(Gen g, List<Node> decls, ShapeTable t, Node f) {
                 gen_refused(g, h, outcome, budget, "cv_refusal");
             }
         }
+        return;
+    }
+    if (is_start(f.s)) {
+        List<CSource> args = new List<CSource>();
+        for (int p = 0; p < f.n; p += 1) { args.push(c_ident("cv_u_", cn(f.kids[p].s))); }
+        emit(g, "int64_t cv_refusal = cap_start_timer(" + join(args, ", ") + ") + 1;");
+        gen_reason(g, "cv_r", c_ident("cv_E_", cn(ty_of(f).name)), "cv_refusal");
+        emit(g, "return cv_r;");
         return;
     }
     Type self = ty_of(f.kids[0]);

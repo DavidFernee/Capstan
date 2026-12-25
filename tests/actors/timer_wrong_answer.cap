@@ -1,0 +1,13 @@
+// expect: type mismatch in argument 3 of start_timer(): expected Reply<int>, found Reply<string>
+actor struct A {
+    MonotonicClock clock;
+    int n;
+    new (MonotonicClock clock) {
+        self.clock = clock;
+        self.n = 0;
+    }
+    behaviour go() {
+        if (start_timer(self.clock, 10, reply_to(tick)) != StartOutcome.Started) { self.n = 1; }
+    }
+    behaviour tick(Answer<string> _a) {}
+}

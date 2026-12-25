@@ -32,3 +32,6 @@
 - Concurrency: a message, a spawn or an answer may carry a `Secret` or a host handle when the compiler
   can see every name the sender has for it, and refuses any use of one after the send. The sender's
   copy of a secret is wiped, and its handle is left closed.
+- Concurrency P5, first part: timers. `start_timer(clock, ms, reply_to(b))` never waits, and behaviour `b`
+  gets the clock's reading when the time has passed. A timer uses a slot reserved before it starts, and
+  stops with its actor. With `CAPSTAN_SCHED_SEED`, time moves only when a timer fires.

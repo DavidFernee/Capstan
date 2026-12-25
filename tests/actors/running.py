@@ -16,6 +16,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
@@ -38,6 +39,15 @@ MUTANTS = (
     ("a stopped actor's budget is lost", "        a->budget->actors++;         /* itself */\n", ""),
     ("an actor nothing can reach stays", "            cap_actor_stop(a, 1);    /* and back on the list */\n", ""),
     ("an answer keeps its reply slot", "    if (m->slot) cap_slot_free(m->slot);\n    if (m->about)", "    if (m->about)"),
+)
+# The same for timers, which the machine does not have: run_timers.cap must notice.
+TIMER_MUTANTS = (
+    ("timers fire in the order they start", "return a->due < b->due || (a->due == b->due && a->order < b->order);", "return a->order < b->order;"),
+    ("of two timers due together the last fires first", "a->due == b->due && a->order < b->order", "a->due == b->due && a->order > b->order"),
+    ("a timer needs no I/O slot", "me->pending >= me->type->io", "0"),
+    ("a stopped actor's timers go on", "    cap_timers_cancel(a);\n", ""),
+    ("a timer fires at once", "CapTimer t = {now + ms,", "CapTimer t = {now,"),
+    ("a program ends with a timer running", "    if (!cap_ntimers) return cap_ready_first != NULL;\n", "    if (!cap_ready_first) return 0;\n"),
 )
 
 
@@ -131,6 +141,35 @@ def check_machine(compiler, tmp):
     return failures, f"{text.strip()}; {len(MUTANTS)} broken runtimes found"
 
 
+def check_timers(compiler, tmp):
+    """run_timers.cap notices every broken runtime, and without a seed it takes real time."""
+    out = os.path.join(tmp, "timers")
+    error = build(compiler, os.path.join(HERE, "run_timers.cap"), out)
+    if error:
+        return [f"run_timers.cap: does not build\n{error}"]
+    failures = []
+    start = time.monotonic()
+    status, text = run([out])
+    if status or time.monotonic() - start < 0.02:
+        failures.append(f"run_timers.cap: status {status}, or it did not wait for its timers\n{text}")
+    with open(os.path.join(ROOT, "runtime", "capstan_actors.h"), encoding="utf-8") as f:
+        whole = f.read()
+    for i, (what, old, new) in enumerate(TIMER_MUTANTS):
+        if whole.count(old) != 1:
+            failures.append(f"mutant '{what}': its text is in the runtime {whole.count(old)} times")
+            continue
+        broken = os.path.join(tmp, f"broken_timers{i}")
+        os.mkdir(broken)
+        with open(os.path.join(broken, "capstan_actors.h"), "w", encoding="utf-8") as f:
+            f.write(whole.replace(old, new))
+        status, text = run([CC, "-I" + broken, *FLAGS, out + ".c", "-o", out + str(i)])
+        if status:
+            failures.append(f"mutant '{what}' does not build\n{text}")
+        elif not any(run([out + str(i)], {**VERIFY, "CAPSTAN_SCHED_SEED": str(seed)})[0] for seed in SEEDS):
+            failures.append(f"with '{what}', run_timers.cap still passes")
+    return failures
+
+
 def run_against(replay, include, tmp, name):
     """The machine's word on every state of the random programs, with the runtime in `include`."""
     driver, states = os.path.join(tmp, name), os.path.join(tmp, name + ".states")
@@ -154,9 +193,10 @@ def main():
     with tempfile.TemporaryDirectory() as tmp:
         with concurrent.futures.ThreadPoolExecutor(os.cpu_count()) as pool:
             machine = pool.submit(check_machine, compiler, tmp)
+            timers = pool.submit(check_timers, compiler, tmp)
             failures = [f for found in pool.map(lambda p: check_program(compiler, p, tmp), programs) for f in found]
             different, compared = machine.result()
-        failures += different
+        failures += different + timers.result()
         if not failures:
             failures += check_seeds(tmp)
     if failures:

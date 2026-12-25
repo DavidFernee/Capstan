@@ -4,7 +4,7 @@
 [concurrency plan](../proposals/CONCURRENCY-IMPLEMENTATION-PLAN.md). The compiler checks
 actor declarations (step A9), links, credits and replies (A10), and budgets, spawns and what only
 actor Main may do (A11, A8). The C backend builds programs with actors and runs them on one thread
-(P4). Timers and I/O (P5), several workers (P6) and the native backend (N3) are still to come. This
+(P4), with timers. Other I/O (P5), several workers (P6) and the native backend (N3) are still to come. This
 document makes David's decisions D1 to D29 (plan §5.1 and §5.4) exact enough to implement and test.
 Where it goes beyond them, §10 says so. §11 records what David has decided since and what is still open.
 
@@ -197,8 +197,11 @@ If that one has itself been used up, it goes to the one before it, and so on up 
    zero. So without outside input, all work ends.
 3. **Scheduling.** At most one worker runs an actor at a time. A worker handles at most one batch of
    messages from an actor before it moves on.
-4. **Timers.** A timer takes one of the actor's I/O slots. It has a minimum period, so timers cannot
-   renew hops faster than time passes (D28).
+4. **Timers.** `start_timer(clock, ms, reply_to(b))` never waits. The timer takes one of the actor's I/O
+   slots, and a reply slot for its answer. It runs for at least 1 millisecond and at most 366 days, so
+   timers cannot renew hops faster than time passes (D28). If nothing was started, the outcome says why:
+   the first that applies of `NoReplySlot`, `NoIoSlot`, `BadTime` and `ClockFailed`. Timers fire in the
+   order they are due, then in the order they were started.
 5. **Heap.** An actor that allocates past its own quota, after a collection, traps. A sender can only
    ever cause a refusal.
 
@@ -220,7 +223,8 @@ period is proposed as 1 millisecond, on the same terms.
 5. With `CAPSTAN_SCHED_SEED` set, one worker runs, and the seed chooses the next actor and the order of
    completions. A batch is then one message, so every order the rules allow can happen. The same
    program, inputs and seed give the same run. Without a seed, actors take turns in the order they
-   became ready. `CAPSTAN_SCHED_TRACE=1` prints what the scheduler does, naming actors and behaviours
+   became ready. With a seed, time moves only when a timer fires, and the seed chooses how many handlers
+   run first. `CAPSTAN_SCHED_TRACE=1` prints what the scheduler does, naming actors and behaviours
    but no values, and `CAPSTAN_SCHED_VERIFY=1` checks the laws of §9 after every message.
 
 ## 9. Laws
@@ -268,6 +272,9 @@ break one of its own promises. Each is filled here in the way the governing rule
    it in a field for ever. The reference machine reaches such states, so the class can be expressed.
    The proposal makes it a safe stop at the end of the program. A server that never becomes quiet would
    not notice.
+
+3. **How an actor asks for a timer or input: provisional, not yet confirmed by David.** The plan leaves the
+   wording open. The other form considered was a link to a built-in actor, asked by messages.
 
 A refusal also tells a sender whether a receiver is full or stopped. That is a channel between actors,
 and noninterference is not claimed (plan §4.7).
