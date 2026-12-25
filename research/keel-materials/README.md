@@ -766,7 +766,7 @@ In fresh water it is mostly the wood that fails. After 30 years under the leak t
 
 - **ASSUMED:** rot takes 7.5% of the wood's weight for each step of the test fields' scale; jarrah holds out 3.5 times as long as spruce and Oregon as long, from CSIRO's classes; the plank lies face down on the frame and the frame's end is under the bolt; both get the same leak.
 - **All that the parts leave out is left out here.** Above all, spruce in Hannover rotted nearly ten times as fast as stage 4q says; what salt does to iron is a guess at its worst; and how fast a shut space dries is a what-if.
-- **One bolt, not a ship.** A plank has many, and when one goes the rest take its share (stage 4v). Trenails, clenched nails, the hole working loose, and the pull of caulking are left out.
+- **One bolt, not a ship.** A plank has many, and when one goes the rest take its share (stage 4v). Trenails are in stage 4z. Clenched nails, the hole working loose, and the pull of caulking are left out.
 - **Second hand:** the 5% test, the nailed joints and the ratio for bolted ones were seen only in search extracts. All were on softwood with brown rot, not jarrah.
 - **To compare one way of keeping a ship with another, not for dates,** and not for deciding whether a real joint is sound.
 
@@ -902,6 +902,47 @@ Give a bolt a coat with `f.bolt.zinc=BOLT_ZINC`, and it does not rust until that
 - **ASSUMED:** the coat goes evenly, and the iron is safe until the last of it is gone. A scratch or a bare thread is not followed, nor the way zinc near by goes on guarding bare iron.
 - **Left out:** sea water, which was not found measured for zinc in timber; what dipping itself does to a bolt's life under repeated loads, [6% of the strength](https://www.sintef.no/en/publications/publication/2195040) in one set of bolted plates; treated timber.
 - **Not for deciding whether a real fastening is sound.**
+
+## Stage 4z: wooden pegs, or trenails (`lib/pegs.cap`)
+
+`peg_bears` is what a peg bears where one timber slides on another, and `peg_gives` how many pulls to and fro it stands. A `Pegged` is one peg through a plank into a frame, growing old in the weather as the `Fastened` of stage 4u does, and worked by the waves as in stage 4w. It rots with the wood round it and does not rust.
+
+**What it bears** is a rule from the [University of Wyoming](https://ftet.com/sites/default/files/2018-07/miller_report.pdf), made for one-inch oak pegs. **How many times** is the [European bridge code's](https://www.phd.eng.br/wp-content/uploads/2015/02/en.1995.2.2004.pdf) rule for wood that shears or bends.
+
+| Held against | Measured | This says |
+|---|---|---|
+| 22 full-size joints, two pegs each, pulled until they began to give | 5,861 pounds on average | 5,516; 14 within a quarter |
+
+The rule comes from the same report, so this is not a wholly separate test. Single joints run from two thirds of what it says to twice.
+
+**A jarrah peg in jarrah** bears new 10.4 kN if 26 mm thick, 15.7 if 32, and 22.1 if 38. The 20 mm iron bolt of stage 4u bears 22.9.
+
+**The same joint, the same waves,** at sea a third of the year, Melbourne. Years until it fails; the bolt rusts, as in stage 4x:
+
+| Worst wave, kN | Dry: 20 mm iron bolt | 26 mm peg | 32 mm | 38 mm | Under a leaking seam: iron bolt | 26 mm peg | 32 mm | 38 mm |
+|---|---|---|---|---|---|---|---|---|
+| 2.3 | over 100 | over 100 | over 100 | over 100 | 57 | 43 | 52 | 61 |
+| 4.6 | over 100 | over 100 | over 100 | over 100 | 39 | 31 | 39 | 44 |
+| 6.9 | 41 | 29 | over 100 | over 100 | 22 | 21 | 31 | 38 |
+| 9.1 | 23 | 7 | 42 | over 100 | 11 | 7 | 25 | 32 |
+| 11.4 | 14 | fails at once | 18 | 70 | 7 | fails at once | 17 | 28 |
+
+**How far that hangs on small waves.** The code says that wood is not tired at all by swings under 0.15 of its strength in shear and 0.2 in bending, and most waves are smaller. For the 32 mm peg, if that limit were half as high, or there were none:
+
+| Worst wave, kN | Dry: iron bolt | peg, as the code | half the limit | none | Leaking: iron bolt | peg, as the code | half | none |
+|---|---|---|---|---|---|---|---|---|
+| 6.9 | 41 | over 100 | 45 | 20 | 22 | 31 | 29 | 20 |
+| 9.1 | 23 | 42 | 28 | 16 | 11 | 25 | 22 | 15 |
+| 11.4 | 14 | 18 | 14 | 11 | 7 | 17 | 14 | 11 |
+
+So under a leak in the two heavier seas the 32 mm peg outlasts the 20 mm bolt whichever is right. In the dry it need not.
+
+- **ASSUMED: a peg in a joint tires as plain wood does.** No test of a pegged joint worked more than 912 times was found. It is the weakest link here.
+- **ASSUMED:** the rule holds for pegs thicker than an inch, and for jarrah. It asks for a peg denser than the timber; here they are equal. Tests with thicker pegs exist and could not be read.
+- **ASSUMED:** the peg gets as wet, and lasts as long, as the worse of the two timbers. A peg cut from poorer wood goes sooner.
+- **The two are not of a size.** A thicker iron bolt would do better: this compares sizes each might have been, and is no verdict on iron.
+- **Left out:** how a peg swells and grips when wet; wedges in its ends; its poor hold against being pulled straight out, which is why ships had metal bolts as well; worm; the wood lost to the bigger hole.
+- **Not for deciding whether a real ship is fit for sea.**
 
 ## Stage 5: marks to be drawn (`lib/marks.cap`), and a demonstration
 
