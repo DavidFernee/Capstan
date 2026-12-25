@@ -1,0 +1,12 @@
+// The sound of a violin as Keel's hands play it.     rows_sound ROWS.txt [MS]     writes every sample, 48,000 a second, in millionths of a pascal at a metre
+//
+// ROWS.txt: one heading line, then a row a thousandth of a second: ms, string, stop, firm, speed, force, bridge, other, other_stop, other_firm, other_force. All but the first two and `other` are SI x 2^28.
+int main(){List<Tainted> a=args(2,4096,8192);if(a.len()<1){println("rows_sound ROWS.txt");return 2;}int most=100000000;if(a.len()>1){int n=0;for(int i=0;i<1000000;i+=1000){if(a[1]==$"{i}"){n=i;}}most=n;}
+    Tainted? file=none;if(let d=host_arg_parent(0,"read")){if(let n=arg_name(0)){file=dir_read(d,n,16777216);}}
+    if(let s=file){Fiddle f=violin();List<int> row=new List<int>();int n=0;int sign=1;bool some=false;int line=0;int last=-1;int also=-1;int ms=0;
+        for(int i=0;i<s.len()&&ms<most;i+=1){int c=s.at(i);if(c==45){sign=-1;continue;}if(c>=48&&c<=57){n=n*10+c-48;some=true;continue;}if(some){row.push(sign*n);n=0;some=false;}sign=1;if(c!=10){continue;}line+=1;if(row.len()!=11||row[1]<0||row[1]>3){row=new List<int>();continue;}
+            int on=row[1];if(last>=0&&last!=on&&last!=row[7]){f.bows(last,0,0,row[6]);}if(also>=0&&also!=on&&also!=row[7]){f.bows(also,0,0,row[6]);}
+            f.stops(on,row[2],row[3]);f.bows(on,row[4],row[5],row[6]);if(row[7]>=0&&row[7]<4){f.stops(row[7],row[8],row[9]);f.bows(row[7],row[4],row[10],row[6]);}last=on;also=row[7];row=new List<int>();
+            List<int> out=new List<int>();f.run(out);string o="";for(int k=0;k<out.len();k+=1){o=o+$"{q_to(out[k],1000000)} ";}println(o);ms+=1;}
+        return 0;}
+    println("no such file");return 1;}
