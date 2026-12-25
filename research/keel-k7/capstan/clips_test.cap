@@ -8,7 +8,6 @@ P3 part_way(P3 p,Rise r){
     if(r.down<=0&&r.droop<=0){return p;}int foot=r.foot*100;int head=r.head*100;int off=0;if(r.steep>0){int x=p.x-r.pivot-r.slope*p.y/1000;off=m_isqrt(x*x+p.z*p.z);}int run=m_max(off-450,0);
     int top=head+r.steep*run/1000;int k=m_clamp((p.y-foot)*1000/m_max(top-foot,1),0,1000);P3 q=p;
     if(r.droop>0){int now=r.steep-r.droop;int a=m_isqrt((1000000+r.steep*r.steep)*100);int b=m_isqrt((1000000+now*now)*100);q.y-=r.droop*run/1000*k/1000;q.x+=(p.x-r.pivot-r.slope*p.y/1000)*(a-b)/b*k/1000;q.z+=p.z*(a-b)/b*k/1000;}
-    if(r.foot==109){int ahead=((-3815-p.x-(10700-p.y)*31/1000-560)*14791+p.z*7050)/16384;if(ahead>150){int in_=(ahead-150)*r.down/4200*3/4;q.x+=in_*14791/16384;q.z-=in_*7050/16384;}}   // the topsail, slack, does not belly
     q.x-=r.slope*r.down/1000*k/1000;q.y-=r.down*k/1000;return q;
 }
 P3 swung(P3 p,Rise r){int a=r.swing*4096/360000;int u=r.pivot;if(r.steep>0){u+=r.slope*p.y/1000;}int x=p.x-u;return p3(u+(x*m_cos(a)-p.z*m_sin(a))/16384,p.y,(p.z*m_cos(a)+x*m_sin(a))/16384);}
@@ -24,7 +23,7 @@ int main(){
     List<Tainted> a=args(3,8,24);bool only=a.len()>0;Soup rig=enterprize_set(1,1,-1).rig;int bad=0;
     if(!only||a[0]=="set"){for(int cut=0;cut<3;cut+=1){for(int k=0;k<10;k+=1){if(a.len()>1&&a[1]!=$"{cut}"){continue;}int n=told($"cut {cut} set {k}",enterprize_set(1,cut,k).canvas,rig,true);println($"set {cut} {k} {n}");bad+=n;}}}
     if(!only||a[0]=="hoist"){Voyage v=voyage_new();List<int> was=new List<int>(8,-1);
-        for(int i=TOPSAIL;i<=FORESAIL;i+=1){Soup up=enterprize_parts(1,1,6,i+HOISTS).canvas;int most=0;int looks=0;
+        for(int i=TOPSAIL;i<=HIGHSAIL;i+=1){Soup up=enterprize_parts(1,1,6,i+HOISTS).canvas;int most=0;int looks=0;
             for(int t=v.set_at;t<v.hand_at+2600;t+=10){v.time=t;int h=hoisted(v,i,0);if(h==0||h==1000||m_abs(h-was[i])<25){continue;}was[i]=h;Rise r=rise(v,i,0);int n=told($"part {i} at {h}, tick {t}",risen(up,r,1),rig,true);looks+=1;most=m_max(most,n);bad+=n;}
             println($"hoist {i} {looks} {most}");}}
     println($"total {bad}");if(bad>0){return 1;}println("PASS: nothing of hers goes through anything of hers");return 0;

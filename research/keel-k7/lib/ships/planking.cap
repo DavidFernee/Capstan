@@ -21,11 +21,13 @@ export void plank_piece(Soup s,int g,int rgb,P3 a,P3 b,P3 c,P3 d,P3 e,P3 f,P3 k,
 }
 // Topsides and bottom: 24 strakes a side, each of planks about five metres long whose butts are shifted
 // clear of their neighbours'. Edges and ends are eased 9 mm, and no two planks stand quite equally proud.
+// Enterprize's side between the wale and the water is Huon pine under varnish, golden; her bulwarks are cypress pine painted red-brown.
+export const int HUON_PINE=0x9E5226;
 export void strakes(Soup s,Hull h,int side){
     // A painted hull shows hardly any difference from plank to plank; a varnished one shows a good deal.
     bool painted=h.id==2;int rows=24;int run=2600;int lay=165;int low=86;int vary=28;if(painted){rows=30;run=1750;lay=346;low=97;vary=4;}
     for(int j=0;j<rows;j+=1){
-        int l0=j*7168/rows;int l1=(j+1)*7168/rows;int e=(l1-l0)/11;int rgb=h.paint_top;if(l0>=4*1024-300){rgb=h.paint_low;}
+        int l0=j*7168/rows;int l1=(j+1)*7168/rows;int e=(l1-l0)/11;int rgb=h.paint_top;if(h.id==1&&l0>=1100){rgb=HUON_PINE;}if(l0>=4*1024-300){rgb=h.paint_low;}
         int at_=0;int n=0;
         while(at_<10240){
             int to=at_+run+dice(j*7+side*3+40,n)*900/1023;if(n==0){to=700+((j*3)%5)*560+dice(j,90)/6;}if(to>10240-900){to=10240;}
@@ -139,11 +141,11 @@ export void hull_mesh(Soup s,Hull h){
         for(int i=0;i<=36;i+=1){
             int t=8+i*(10240-8)/36;
             P3 p=hull_at(h,0,t,side,45);p.y+=35;cap.push(p);
-            wale.push(hull_at(h,1024+140,t,side,-25));strake.push(hull_at(h,2048+500,t,side,-18));
+            wale.push(hull_at(h,1024+140,t,side,-25));int low=2048+500;if(h.id==1){low=2048+230;}strake.push(hull_at(h,low,t,side,-18));
         }
         sweep(s,TIMBER,h.paint_wale,cap,95,38);
-        sweep(s,PLANKED,h.paint_wale,wale,45,75);if(h.id==2){scuppers(s,h,side);}
-        if(h.id==1){sweep(s,PLANKED,h.paint_wale,strake,35,60);}
+        int deep=75;if(h.id==1){deep=42;}sweep(s,PLANKED,h.paint_wale,wale,45,deep);if(h.id==2){scuppers(s,h,side);}
+        if(h.id==1){sweep(s,PLANKED,h.paint_wale,strake,35,40);}
         // Bulwark stanchions.
         for(int i=2;i<22;i+=1){
             P3 q=hull_at(h,512,i*10240/22,side,150);

@@ -93,7 +93,6 @@ void main(){
     vec2 off=vec2(p.x-uGaff.z-uDrop.w*p.y,p.z);float s_=uGaff.y>0.?length(off):0.,top=uDrop.z+uGaff.y*max(s_-.45,0.);
     float k=clamp((p.y-uDrop.y)/(top-uDrop.y),0.,1.),slack=uDrop.x/(uDrop.z-uDrop.y);
     if(uGaff.x>0.){float now=uGaff.y-uGaff.x;p.y-=uGaff.x*max(s_-.45,0.)*k;p.xz+=off*(sqrt((1.+uGaff.y*uGaff.y)/(1.+now*now))-1.)*k;}
-    if(abs(uDrop.y-10.9)<.05){float ahead=dot(vec2(-4.375-p.x-(10.7-p.y)*.031,p.z),vec2(.9028,.4303));p.xz+=vec2(.9028,-.4303)*max(ahead-.15,0.)*uDrop.x/4.2*.75;} // a topsail with no wind in it does not belly
     p-=vec3(uDrop.w,1.,0.)*uDrop.x*k;
     if(m==1){float w=k*34.+aUV.x*5.;p+=n*slack*slack*4.*k*(1.-k)*(.16*sin(w)+.07*sin(w*2.3+aUV.x*9.));n=normalize(n+vec3(0.,1.,0.)*slack*slack*.9*cos(w)*4.*k*(1.-k));}}
   if(m==1&&abs(n.y)<.98){ // hatch tarpaulins lie flat and do not fly

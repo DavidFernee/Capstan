@@ -361,11 +361,12 @@ int k7_submit(int s,const k7_frame*f,uint64_t*fence,k7_timing*tm){
     float cl=v[9]*.001f,hz=v[10]*.001f,st=v[23]*.001f,wind=fmaxf(v[11]*.01f,.5f),waz=v[12]*.001f*PI/180;v3 sc=sun_light(L,hz);float dim=1-.45f*st;
     SET(u.eye,eye.x,eye.y,eye.z,time);SET(u.fwd,F.x,F.y,F.z,th);SET(u.right,R.x,R.y,R.z,as);SET(u.up,Up.x,Up.y,Up.z,tx);SET(u.sun,L.x,L.y,L.z,u.sun[3]);
     SET(u.suncol,sc.x*dim,sc.y*dim,sc.z*dim,v[13]*.001f*.52f);SET(u.water,v[14]*.001f,v[15]*.001f,v[16]*.001f,wind);
-    float hd=f->ndraw?f->draw[f->ndraw-1].heading*.001f*PI/180:0;SET(u.ship,f->ndraw?f->draw[f->ndraw-1].x*.001f:0,f->ndraw?f->draw[f->ndraw-1].z*.001f:0,cosf(hd),sinf(hd));
+    float hd=f->ndraw?f->draw[f->ndraw-1].heading*.001f*PI/180:0;float aft=(v[22]>>1)*.001f; /* how far the middle of her hull is abaft the point she is placed by */
+    SET(u.ship,f->ndraw?f->draw[f->ndraw-1].x*.001f+aft*cosf(hd):0,f->ndraw?f->draw[f->ndraw-1].z*.001f+aft*sinf(hd):0,cosf(hd),sinf(hd));
     /* The other vessel under way (kind 4) that looms largest from here has a wake too: her size from her pack, her speed from pitch. */
     {float best=0;for(uint32_t i=0;i<f->ndraw;i++)if((f->draw[i].sway&0xFFFFu)==4){const k7_draw*d=&f->draw[i];const k7_pack*k=&in[i].p->pk;float hl=0,hb=0;for(uint32_t j=0;j<k->nmesh;j++){float a=(k->mesh[j].hi[0]-k->mesh[j].lo[0])*.0005f,b=(k->mesh[j].hi[2]-k->mesh[j].lo[2])*.0005f;if(a>hl)hl=a;if(b>hb)hb=b;}
         float ex=v[0]-(float)d->x,ez=v[2]-(float)d->z,near=sqrtf(hl)/(1+sqrtf(ex*ex+ez*ez)*.001f);if(near>best){best=near;float y=d->heading*.001f*PI/180;SET(u.ship2,d->x*.001f,d->z*.001f,cosf(y),sinf(y));SET(u.hull2,hl,hb,d->pitch*.001f,0);}}}
-    SET(u.hull,v[19]*.0005f,v[20]*.0005f,v[17]*.01f,st);SET(u.cfg,cl,hz,(float)v[22],waz);SET(u.res,(float)t->w,(float)t->h,1.f/t->w,1.f/t->h);SET(u.casc,CASC[0],CASC[1],CASC[2],CASC[3]);memcpy(u.swell,D.swellat,sizeof u.swell);if(D.swellat[2]>0)tex(14,GL_TEXTURE_2D,D.swell);
+    SET(u.hull,v[19]*.0005f,v[20]*.0005f,v[17]*.01f,st);SET(u.cfg,cl,hz,(float)(v[22]&1),waz);SET(u.res,(float)t->w,(float)t->h,1.f/t->w,1.f/t->h);SET(u.casc,CASC[0],CASC[1],CASC[2],CASC[3]);memcpy(u.swell,D.swellat,sizeof u.swell);if(D.swellat[2]>0)tex(14,GL_TEXTURE_2D,D.swell);
     glBindBuffer(GL_UNIFORM_BUFFER,D.ubo);glBindBufferBase(GL_UNIFORM_BUFFER,0,D.ubo);glBufferData(GL_UNIFORM_BUFFER,sizeof u,&u,GL_DYNAMIC_DRAW);
     glDisable(GL_BLEND);glDisable(GL_CULL_FACE);glDisable(GL_SCISSOR_TEST);glDisable(GL_DEPTH_TEST);glDepthMask(1);glColorMask(1,1,1,1);
     sight seen={1,eye,t->h/(2*th),.7f,.6f,0},glass={1,eye,t->rh/(2*th),2.f,2.f,0},near_={0,eye,1/tx,1.f,1.f,t->h/(2*th)},far_={0,eye,1/u.sun[3],1.f,1.5f,t->h/(2*th)};

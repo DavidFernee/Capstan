@@ -21,7 +21,7 @@ InHand led_through(P3 a,P3 one,P3 two,P3 b,Grasp left,Grasp right){List<P3> r=ne
 export InHand rope_work(Voyage v,Task q,int t,P3 at_,int face,P3 tiller_){
     int a=face*4096/360000;int c=m_cos(a);int s=m_sin(a);int side=1;if(at_.z<0){side=-1;}InHand n=empty_handed();
     if(q.kind==HAUL||q.kind==HEAVE){
-        P3 top=p3(-3560,11100,side*140);if(q.x>400){top=p3(2650,11700,side*140);}P3 pin=pin_for(v,q);P3 up=own_(top,at_,c,s);P3 low=own_(pin,at_,c,s);
+        Mast m=fore_mast();if(q.x>400){m=main_mast();}P3 top=p_add(mast_at(m,m.hounds+200),180,0,side*140);P3 pin=pin_for(v,q);P3 up=own_(top,at_,c,s);P3 low=own_(pin,at_,c,s);
         if(q.kind==HAUL){
             P3 l=hauling_hand(t,0);P3 r=hauling_hand(t,1);int mid=1400;P3 al=p3(-350+up.x*(l.y-mid)/up.y,l.y,up.z*(l.y-mid)/up.y);P3 ar=p3(-350+up.x*(r.y-mid)/up.y,r.y,up.z*(r.y-mid)/up.y);
             Grasp gl=on_upright(p_add(al,-l.x,0,l.x/2),up,1,l.z*1624/1024-600);Grasp gr=on_upright(p_add(ar,-r.x,0,-r.x/2),up,-1,r.z*1624/1024-600);
@@ -42,7 +42,7 @@ export InHand rope_work(Voyage v,Task q,int t,P3 at_,int face,P3 tiller_){
         int y=v.side[6];int z=v.side[7];P3 rail_=p3(LOOSE_X,y+60,z+20);P3 on=loose_fender(v,0);on.y-=450;P3 l=own_(rail_,at_,c,s);l=p3(-470,l.y+130,70);P3 r=p3(-440,l.y-70,-60);
         n=led_through(on,from_own(l,at_,c,s),from_own(r,at_,c,s),planks_at(v,LOOSE_X,60,(m_abs(z)-500)*side),on_upright(l,p3(l.x-200,l.y+200,l.z),1,1024),on_upright(r,l,-1,1024));
     }else if(q.kind==HELM){
-        P3 d=own_(planks_at(v,7730,830,0),at_,c,s);P3 r=p3(tiller_.x,tiller_.y,tiller_.z);d=p_unit(p_sub(d,r));P3 l=p3(r.x-d.x*170/16384,r.y-d.y*170/16384,r.z-d.z*170/16384);P3 fore=p3(-d.x,-d.y,-d.z);
+        P3 d=own_(planks_at(v,8730,830,0),at_,c,s);P3 r=p3(tiller_.x,tiller_.y,tiller_.z);d=p_unit(p_sub(d,r));P3 l=p3(r.x-d.x*170/16384,r.y-d.y*170/16384,r.z-d.z*170/16384);P3 fore=p3(-d.x,-d.y,-d.z);
         n=new InHand{left:grasp(l,fore,p_add(l,60,120,150),28,900),right:grasp(r,fore,p_add(r,60,120,110),28,900),hold:1024,rope:new List<P3>()};
     }
     return n;
