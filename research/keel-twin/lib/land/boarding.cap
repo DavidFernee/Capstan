@@ -41,9 +41,9 @@ export struct Boarding { string into;Footing v;Flap f;P3 door_a;P3 door_b;P3 lin
         self.knees_up_(j);self.feet_follow_(j,t);
         Posed q=new Posed{p:p,at_:self.at_,turned:r,door:d,j:j,palm_l:no,palm_r:no,want_l:pl,want_r:pr,grips_l:self.grips(self.left,t),grips_r:self.grips(self.right,t),hip:hi,head:no,foot_l:fl,foot_r:fr,down_l:self.still(self.foot_l,t),down_r:self.still(self.foot_r,t)};
         q.palm_l=q.out_(al);q.palm_r=q.out_(ar);q.head=q.out_(p3(j[6],j[7],j[8]));return q;}
-    // An elbow kept down by the ribs instead of out behind, for where there is no room there: the right one for a number over nought, the left for one under, all the way at 1024.
-    void tuck_(List<int> j,Posture p,int right_){Build b=self.who.build;int up_=298*b.arms()/1000;int low_=262*b.arms()/1000;for(int side=-1;side<=1;side+=2){P3 h=p.left;int a=3;int by=-right_;if(side<0){h=p.right;a=6;by=right_;}if(by<=0){continue;}P3 was=p3(15000,-5000,side*1800);P3 sh=joint_at(j,a);
-        P3 to=p_sub(h,sh);int far=m_len(to);int most=(up_+low_)*987/1000;if(far>most){h=p_add(sh,to.x*most/far,to.y*most/far,to.z*most/far);}arm_to(j,0,a,chest_of(p.hip,p.chest,p.twist,side,b),sh,h,up_,low_,p_mix(was,p3(-1500,-16000,side*800),by,1024));}}
+    // An elbow kept down by the ribs instead of out behind, for where there is no room there: the right one for a number over nought, the left for one under, all the way at 1024; both from 4096 up, all the way at 5120.
+    void tuck_(List<int> j,Posture p,int right_){Build b=self.who.build;int up_=298*b.arms()/1000;int low_=262*b.arms()/1000;for(int side=-1;side<=1;side+=2){P3 h=p.left;int a=3;int by=-right_;int in_=800;if(side<0){h=p.right;a=6;by=right_;}if(right_>=4096){by=right_-4096;in_=-3500;}if(by<=0){continue;}P3 was=p3(15000,-5000,side*1800);P3 sh=joint_at(j,a);
+        P3 to=p_sub(h,sh);int far=m_len(to);int most=(up_+low_)*987/1000;if(far>most){h=p_add(sh,to.x*most/far,to.y*most/far,to.z*most/far);}arm_to(j,0,a,chest_of(p.hip,p.chest,p.twist,side,b),sh,h,up_,low_,p_mix(was,p3(-1500,-16000,side*in_),by,1024));}}
     // A knee bends forwards under a standing body, but upwards once the leg is held out in front; left to the solver it would fall out to the side.
     void knees_up_(List<int> j){int bone=421*self.who.build.legs()/1000;for(int side=-1;side<=1;side+=2){int f=9;if(side<0){f=13;}P3 h=joint_at(j,f);P3 a=joint_at(j,f+2);P3 u=p_unit(p_sub(a,h));if(u.x>=0){continue;}
         P3 k=joint_between(h,a,bone,bone,p3(-16000,-u.x*2,side*2600));j[f*3+3]=k.x;j[f*3+4]=k.y;j[f*3+5]=k.z;}}

@@ -6,5 +6,5 @@
   Cathedrals, the State Library's domed reading room, the Shrine of Remembrance and the front of Parliament House are held to
   their published sizes. Flinders Street Station, Melbourne Town Hall
   and the General Post Office are outlines: almost no size of them was found published.
-  People boarding are now checked against how far real hips and knees bend. The Hawkei
-  passes too. The PC-21 does not yet, and its checks say so.
+  People boarding are now checked against how far real hips and knees bend. The Hawkei,
+  the Chinook and the PC-21 pass too. Whoever gets in has the head, neck, hands and hair of Keel's newer people.

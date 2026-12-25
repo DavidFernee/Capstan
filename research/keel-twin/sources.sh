@@ -22,8 +22,8 @@ O=research/keel-cloth/lib
 UNIFORMS="$O/fabric.cap $O/weather.cap $O/shape.cap $O/cloth.cap $O/wearer.cap $O/outfit.cap $O/photo.cap $O/uniform.cap $O/uniform_1917.cap $O/complexion.cap $O/draw.cap"
 CREWS="$AIRCRAFT $N/lib/land/dust.cap $N/lib/land/ride.cap $N/lib/land/running.cap $N/lib/land/plates.cap $N/army/vehicles.cap $N/lib/land/boarding.cap $N/lib/land/touching.cap $N/lib/land/able.cap $N/army/boarding.cap $N/airforce/boarding.cap"
 DRESSED="$CREWS $UNIFORMS $N/lib/land/somebody.cap $N/lib/land/dressed.cap $N/army/dress.cap"
-# The compiler takes 250,000 parts to a program, so what somebody getting in never needs is left out: the ships, the F-35A and take-offs, and photographs of cloth. The uniforms of 1914 to 1918 are swapped for an empty list.
-for f in navy/ships airforce/lightning airforce/built lib/air/takeoff lib/photo lib/render/indoors lib/render/estate; do DRESSED=$(printf '%s' "$DRESSED" | sed "s| [^ ]*/$f\.cap||g"); done
+# The compiler takes 250,000 parts to a program, so what somebody getting in never needs is left out: the ships, the F-35A and take-offs, photographs of cloth, and the measuring of joints. The uniforms of 1914 to 1918 are swapped for an empty list.
+for f in navy/ships lib/land/able airforce/lightning airforce/built lib/air/takeoff lib/photo lib/render/indoors lib/render/estate; do DRESSED=$(printf '%s' "$DRESSED" | sed "s| [^ ]*/$f\.cap||g"); done
 DRESSED=$(printf '%s' "$DRESSED" | sed "s|[^ ]*/uniform_1917\.cap|$N/army/no_campaign.cap|")
 DRESSED=$(printf '%s' "$DRESSED" | sed "s|[^ ]*/buildings/fabric\.cap|$N/lib/buildings/no_buildings.cap|")          # and it draws no buildings
 DRESSED=$(printf '%s' "$DRESSED" | sed "s|[^ ]*/land/airfield\.cap|$N/lib/land/no_airfield.cap|;s| [^ ]*/land/groundplan\.cap||")          # nor an airfield
