@@ -78,7 +78,7 @@ STRICT = [
 def build(capstanc, cc, cflags, tmp):
     c = os.path.join(tmp, "cbor.c")
     exe = os.path.join(tmp, "cbor")
-    r = subprocess.run([capstanc, "build", "--strict", "-o", c] + LIB + ["tests/shackle/cbor_dump.cap"], cwd=ROOT, capture_output=True, text=True)
+    r = subprocess.run([capstanc, "build", "--strict", "-o", c] + LIB + ["lib/std/text.cap", "tests/shackle/cbor_dump.cap"], cwd=ROOT, capture_output=True, text=True)
     if r.returncode != 0:
         sys.exit(f"cbor: capstanc failed:\n{r.stdout}{r.stderr}")
     r = subprocess.run([cc] + cflags + ["-I", os.path.join(ROOT, "runtime"), c, "-o", exe, "-lm"], capture_output=True, text=True)

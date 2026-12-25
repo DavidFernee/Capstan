@@ -1,11 +1,33 @@
-"""Known-answer requests as program text, for the Seachest test programs.
+"""Known-answer requests for the Seachest test programs.
 
 Seachest's functions take ordinary bytes, and a byte read from input is labelled (IMPLICIT-FLOW-V0.1
-decision 19), so the test vectors are compiled into the test program instead of arriving on
-standard input: write_kat() writes a file that defines kat_lines(), the requests in order, which
-the harness builds together with the test program. The requests are program text the harness
-chose, like the patterns of tests/std/regex_diff.py.
+decision 19). The test programs that reach Seachest's internals are pinned, with everything they
+use, so their requests arrive on standard input in the form kat_input() writes, and
+tests/seachest/kat.cap (KAT, pinned with them) validates each piece. A program that uses only
+Seachest's services needs no pin: write_kat() writes a file that defines the same kat_lines(), the
+requests as program text the harness chose, like the patterns of tests/std/regex_diff.py.
 """
+import os, re
+
+KAT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "kat.cap")
+
+
+def kat_input(lines):
+    """The requests as the standard input tests/seachest/kat.cap reads."""
+    out = []
+    for line in lines:
+        for word in re.findall(r"[A-Za-z0-9_]+|.", line, re.S):
+            if word == " ":
+                out.append("s")
+            elif word == "-":
+                out.append("m")
+            elif re.fullmatch(r"[A-Za-z0-9_]+", word):
+                out.extend("k" + word[i:i + 254] for i in range(0, len(word), 254))
+            else:
+                raise ValueError("known-answer request with a character kat.cap does not take: %r" % word)
+        out.append("e")
+    return "\n".join(out) + "\n"
+
 
 def _literal(s):
     out = []

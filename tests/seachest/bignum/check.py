@@ -22,7 +22,7 @@ import os, platform, random, subprocess, sys, tempfile, time
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
 sys.path.insert(0, os.path.dirname(HERE))
-from katfile import write_kat  # requests as program text (IMPLICIT-FLOW-V0.1 decision 19)
+from katfile import KAT, kat_input  # requests on standard input (IMPLICIT-FLOW-V0.1 decision 19)
 
 
 def h(v, n):
@@ -94,7 +94,7 @@ def cases():
 
 def run(exe, reqs, label):
     start = time.monotonic()
-    p = subprocess.run([exe], capture_output=True, text=True, timeout=1500)
+    p = subprocess.run([exe], input=kat_input([r for r, _ in reqs]), capture_output=True, text=True, timeout=1500)
     took = time.monotonic() - start
     got = p.stdout.splitlines()
     if p.returncode != 0 or len(got) != len(reqs):
@@ -114,8 +114,7 @@ def main():
     srcs = [os.path.join(ROOT, "lib", "seachest", "bignum.cap"), os.path.join(HERE, "bignum.cap")]
     native = platform.system() == "Linux" and platform.machine() in ("x86_64", "AMD64")
     with tempfile.TemporaryDirectory() as d:
-        srcs.append(os.path.join(d, "kat.cap"))
-        write_kat(srcs[-1], [r for r, _ in reqs])
+        srcs.append(KAT)
         c, exe = os.path.join(d, "bn.c"), os.path.join(d, "bn")
         r = subprocess.run([capstanc, "build", "--strict", "--seachest-tests", "-o", c] + srcs, capture_output=True, text=True)
         if r.returncode != 0:

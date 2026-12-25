@@ -7,6 +7,10 @@ struct Vessel {
     List<int> groups;
 }
 
+// A coordinate of the pointer or a picture's size, as a plain number: both come from outside the
+// program, so they are validated before the game's own state may depend on them.
+int own(Tainted int v){if(let n=validate_int(int_to_str(v))){return n;}return 0;}
+
 KPoint3 xyz(int x, int y, int z) { return keel_point3(10*x,10*y,10*z); }
 KPoint3 delta3(KPoint3 a, int x, int y, int z) {
     return keel_point3(a.x+x,a.y+y,a.z+z);
@@ -37,6 +41,10 @@ void rod(Vessel v, KPoint3 a, KPoint3 b, int r, int col) {
     if (dz <= dx || dz <= dy) {
         panel(v,delta3(a,0,0,r),delta3(b,0,0,r),delta3(b,0,0,-r),delta3(a,0,0,-r),col);
     }
+}
+
+Tainted int tint3_in(int color, Tainted int light) {
+    return ((color>>16)*light/255)*65536 + (((color>>8)&255)*light/255)*256 + (color&255)*light/255;
 }
 
 int tint3(int color, int light) {
@@ -231,9 +239,10 @@ void triangle3(Pixmap pm,List<int> depth,KPoint3 a,KPoint3 b,KPoint3 c,int col) 
     int sign=1;
     if (area<0) { sign=-1; area=-area; }
     int l=int_max(0,int_min(a.x,int_min(b.x,c.x))/8);
-    int r=int_min(pm.w-1,int_max(a.x,int_max(b.x,c.x))/8);
+    int wide=own(pm.w);
+    int r=int_min(wide-1,int_max(a.x,int_max(b.x,c.x))/8);
     int top=int_max(0,int_min(a.y,int_min(b.y,c.y))/8);
-    int bot=int_min(pm.h-1,int_max(a.y,int_max(b.y,c.y))/8);
+    int bot=int_min(own(pm.h)-1,int_max(a.y,int_max(b.y,c.y))/8);
     int dp=(b.y-c.y)*8*sign;
     int dq=(c.y-a.y)*8*sign;
     for (int y=top;y<=bot;y+=1) {
@@ -242,7 +251,7 @@ void triangle3(Pixmap pm,List<int> depth,KPoint3 a,KPoint3 b,KPoint3 c,int col) 
         for (int x=l;x<=r;x+=1) {
             if (p>=0 && q>=0 && p+q<=area) {
                 int z=(p*a.z+q*b.z+(area-p-q)*c.z)/area;
-                int idx=y*pm.w+x;
+                int idx=y*wide+x;
                 if (z>depth[idx]) {
                     pm.px[idx]=col;
                     depth[idx]=z;
@@ -336,7 +345,7 @@ void evening(Pixmap pm) {
                     int idx=(y-t)*1440+x+j;
                     int color=hex_rgb(0x493F68);
                     if (t==0) { color=hex_rgb(0xFFBC94); }
-                    pm.px[idx]=mix(pm.px[idx],color,49);
+                    pm.px[idx]=mix_in(pm.px[idx],color,49);
                 }
             }
         }
@@ -398,10 +407,10 @@ Pixmap ship_sprite(Vessel v) {
     Pixmap out=new_pixmap(152,224);
     for (int y=0;y<224;y+=1) {
         for (int x=0;x<152;x+=1) {
-            int a=0; int red=0; int green=0; int blue=0;
+            Tainted int a=0; Tainted int red=0; Tainted int green=0; Tainted int blue=0;
             for (int i=0;i<4;i+=1) {
                 for (int j=0;j<4;j+=1) {
-                    int col=pm.px[(y*4+i)*608+x*4+j];
+                    Tainted int col=pm.px[(y*4+i)*608+x*4+j];
                     a+=ch_a(col); red+=ch_r(col); green+=ch_g(col); blue+=ch_b(col);
                 }
             }
@@ -418,8 +427,8 @@ Pixmap harbour() {
         int sy=616+(y-224)*383/376;
         if (y<224) { sy=280+y*336/224; }
         for (int x=0;x<960;x+=1) {
-            int col=sky.px[sy*1440+x*3/2];
-            if (y<130) { col=mix(col,hex_rgb(0x071429),175*(130-y)/130); }
+            Tainted int col=sky.px[sy*1440+x*3/2];
+            if (y<130) { col=mix_in(col,hex_rgb(0x071429),175*(130-y)/130); }
             pm.px[y*960+x]=col;
         }
     }
@@ -469,23 +478,23 @@ Vessel beacon(bool red) {
 void patina(Pixmap mark,int variation) {
     for (int y=120;y<207;y+=1) {
         for (int x=36;x<116;x+=1) {
-            int idx=y*mark.w+x;
-            int col=mark.px[idx];
+            Tainted int idx=y*mark.w+x;
+            Tainted int col=mark.px[idx];
             if (ch_a(col)!=255) { continue; }
             int u=x+variation*149;
             int grain=chop_hash(u/2,y/2);
             int salt=chop(u*44,y*52);
             int rim=y-(x-76)*(x-76)/165;
             int wear=clamp((salt-92)/4+grain/19,0,51);
-            if (rim>191) { col=mix(col,hex_rgb(0x263C30),24+salt/4); }
+            if (rim>191) { col=mix_in(col,hex_rgb(0x263C30),24+salt/4); }
             else {
                 if ((int_abs(rim-174)<=1 || int_abs(rim-181)<=1 || int_abs(rim-147)<=1) && grain>138) {
                     wear+=48;
                 }
                 if (grain>240 && salt>121) { wear+=35; }
-                col=mix(col,hex_rgb(0xE4D6B5),wear);
+                col=mix_in(col,hex_rgb(0xE4D6B5),wear);
                 if (chop_hash(u/2,42)>215 && rim>174 && rim<184) {
-                    col=mix(col,hex_rgb(0x6D3522),60-(rim-174)*5);
+                    col=mix_in(col,hex_rgb(0x6D3522),60-(rim-174)*5);
                 }
             }
             mark.px[idx]=col;
@@ -596,9 +605,9 @@ void step_race(Race r) {
 }
 
 void label3(Canvas c,Font f,int size,int x,int y,string msg,int color) {
-    List<int> cp=text_codepoints(msg);
-    int w=text_width(f,fx(size),cp,0,cp.len());
-    int _end=draw_glyphs(c,f,fx(size),cp,0,cp.len(),fx(x)-w/2,fx(y),hex_rgb(color));
+    List<Tainted int> cp=text_codepoints(msg);
+    Tainted int w=text_width(f,fx(size),cp,0,cp.len());
+    Tainted int _end=draw_glyphs(c,f,fx(size),cp,0,cp.len(),fx(x)-w/2,fx(y),hex_rgb(color));
 }
 void pill(Canvas c,int x,int y,int w,int h,int rad,int col) {
     c.fill_round_rect(rect_px(x,y,w,h),fx(rad),solid(hex_rgb(col)));
@@ -622,7 +631,7 @@ void water_frame(Pixmap pm,Pixmap sea,int time) {
         if (offset<0) { sign=-1; }
         for (int x=0;x<960;x+=1) {
             int k=y*960+clamp(x+delta,1,958);
-            pm.px[y*960+x]=mix(sea.px[k],sea.px[k+sign],part);
+            pm.px[y*960+x]=mix_in(sea.px[k],sea.px[k+sign],part);
         }
     }
 }
@@ -631,7 +640,7 @@ void wash(Pixmap pm,int x,int y,int width,int ink,int strength) {
     for (int j=-width;j<=width;j+=1) {
         if (x+j>=0 && x+j<960) {
             int at=y*960+x+j;
-            pm.px[at]=mix(pm.px[at],hex_rgb(ink),strength*(width+1-int_abs(j))/(width+1));
+            pm.px[at]=mix_in(pm.px[at],hex_rgb(ink),strength*(width+1-int_abs(j))/(width+1));
         }
     }
 }
@@ -658,11 +667,11 @@ void buoy(Canvas c,Pixmap pm,Pixmap mark,int x,int y,int s,int color,int time) {
     int w=s*3;
     int h=w*144/80;
     for (int j=0;j<h;j+=1) {
-        int row=(64+j*144/h)*mark.w;
+        Tainted int row=(64+j*144/h)*mark.w;
         for (int i=0;i<w;i+=1) {
-            int pixel=mark.px[row+36+i*80/w];
+            Tainted int pixel=mark.px[row+36+i*80/w];
             if (pixel!=0) {
-                int at=(y+6-h+j)*pm.w+x-w/2+i;
+                Tainted int at=(y+6-h+j)*pm.w+x-w/2+i;
                 pm.px[at]=over(pixel,pm.px[at]);
             }
         }
@@ -687,12 +696,12 @@ void overlay_ship(Pixmap pm,Pixmap boat,int x,int y,int dye,int lean,int time) {
             int py=y+row; int d=row-line;
             int sy=line-d*3/2+wave/135;
             if (d>=0 && d<150 && sy>=0 && sy<224) {
-                int pixel=boat.px[sy*152+i];
+                Tainted int pixel=boat.px[sy*152+i];
                 if (pixel!=0) {
                     int at=py*960+x+i+shift;
                     int alpha=(150-d)*(158+wave/12)/255;
-                    int ink=tint3(dye,ch_g(pixel));
-                    pm.px[at]=mix(pm.px[at],hex_rgb(ink),alpha*ch_a(pixel)/255);
+                    Tainted int ink=tint3_in(dye,ch_g(pixel));
+                    pm.px[at]=mix_in(pm.px[at],0xFF000000|ink,alpha*ch_a(pixel)/255);
                 }
             }
         }
@@ -700,9 +709,9 @@ void overlay_ship(Pixmap pm,Pixmap boat,int x,int y,int dye,int lean,int time) {
 
     for (int j=0;j<boat.h;j+=1) {
         for (int i=0;i<boat.w;i+=1) {
-            int col=boat.px[j*boat.w+i];
+            Tainted int col=boat.px[j*boat.w+i];
             if (col!=0) {
-                int idx=(y+j)*pm.w+x+i+lean*(200-j)/20;
+                Tainted int idx=(y+j)*pm.w+x+i+lean*(200-j)/20;
                 col=(ch_a(col)<<24)|((ch_r(col)*((dye>>16)&255)/255)<<16)|((ch_g(col)*((dye>>8)&255)/255)<<8)|(ch_b(col)*(dye&255)/255);
                 pm.px[idx]=over(col,pm.px[idx]);
             }
@@ -869,16 +878,16 @@ void paint_race(Pixmap pm,Pixmap sea,List<Pixmap> boats,Font f,Font b,Race r) {
 Race control(Race r,Event e,List<Pixmap> boats) {
     if (e.kind==EV_FOCUS_LOST && r.state==1) { r.state=2; return r; }
     if (e.kind==EV_POINTER_UP || e.kind==EV_POINTER_CANCEL || e.kind==EV_POINTER_LEAVE || e.kind==EV_FOCUS_LOST) { r.dragging=false; }
-    bool tap=e.kind==EV_POINTER_DOWN;
-    bool key=e.kind==EV_KEY;
-    bool go=tap || (key && (e.key==KEY_ENTER || e.key==KEY_SPACE));
+    Tainted bool tap=e.kind==EV_POINTER_DOWN;
+    Tainted bool key=e.kind==EV_KEY;
+    Tainted bool go=tap || (key && (e.key==KEY_ENTER || e.key==KEY_SPACE));
     if (r.state==0 || r.state==3) {
         if (go) { Race fresh=new_race(); fresh.state=1; return fresh; }
         return r;
     }
     if (r.state==2) { if (go) { r.state=1; } return r; }
-    int x=fx_floor(e.x);
-    int y=fx_floor(e.y);
+    int x=own(fx_floor(e.x));
+    int y=own(fx_floor(e.y));
     if ((key && (e.key==KEY_SPACE || e.key==KEY_ESCAPE)) || (tap && x>=802 && y<70)) {
         r.state=2;
         r.dragging=false;

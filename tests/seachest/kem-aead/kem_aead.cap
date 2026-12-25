@@ -5,8 +5,8 @@
 // opens them and never seals. One line per case, "<kind>-<case> <value>"; check.py holds the
 // expected values (native build) and rewrites them for a C build.
 
-List<int> filled(int n, int v) {
-    List<int> out = new List<int>();
+List<Tainted int> filled(Tainted int n, int v) {
+    List<Tainted int> out = new List<Tainted int>();
     for (int i = 0; i < n; i += 1) { out.push((v + 7 * i) & 0xFF); }
     return out;
 }
@@ -16,7 +16,7 @@ string tf(bool b) {
     return "false";
 }
 
-bool same(List<int> a, List<int> b) {
+bool same(List<Tainted int> a, List<Tainted int> b) {
     if (a.len() != b.len()) { return false; }
     for (int i = 0; i < a.len(); i += 1) { if (a[i] != b[i]) { return false; } }
     return true;
@@ -24,7 +24,7 @@ bool same(List<int> a, List<int> b) {
 
 // "refused" when the key cannot open sealed (an Error), "OPENED" if it can: a case that
 // must fail prints the second only if the module is wrong.
-string opens(SeachestModule m, SeachestAeadKey k, List<int> aad, List<int> sealed) {
+string opens(SeachestModule m, SeachestAeadKey k, List<Tainted int> aad, List<Tainted int> sealed) {
     match (seachest_aead_open(m, k, aad, sealed)) {
         case Ok(_pt, _a) { return "OPENED"; }
         case Error(_why) { return "refused"; }
@@ -32,12 +32,12 @@ string opens(SeachestModule m, SeachestAeadKey k, List<int> aad, List<int> seale
 }
 
 void kind_cases(SeachestModule m, string name, int kind) {
-    List<int> info = filled(12, 1);
-    List<int> aad = filled(9, 2);
-    List<int> msg = filled(100, 3);
+    List<Tainted int> info = filled(12, 1);
+    List<Tainted int> aad = filled(9, 2);
+    List<Tainted int> msg = filled(100, 3);
     match (seachest_kem_key_generate(m, kind)) {
         case Ok(recipient, _ka) {
-            List<int> pk = seachest_kem_public_key(recipient);
+            List<Tainted int> pk = seachest_kem_public_key(recipient);
             match (seachest_kem_encapsulate_aead(m, kind, pk, info)) {
                 case Ok(ct, skey, ea) {
                     println(name + "-encapsulate " + tf(ea));
@@ -80,7 +80,7 @@ void kind_cases(SeachestModule m, string name, int kind) {
                             // A changed last byte of the ciphertext (the ML-KEM part where
                             // there is one, the ECDH point's y otherwise) gives no key that
                             // opens the message.
-                            List<int> bad = new List<int>();
+                            List<Tainted int> bad = new List<Tainted int>();
                             for (int i = 0; i < ct.len(); i += 1) { bad.push(ct[i]); }
                             bad[bad.len() - 1] = bad[bad.len() - 1] ^ 1;
                             match (seachest_kem_decapsulate_aead(m, recipient, bad, info)) {

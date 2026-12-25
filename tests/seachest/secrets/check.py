@@ -111,6 +111,12 @@ def known_keys():
     }
 
 
+SESSION_FULL = ("the session is at its limit of 8192 live secrets: zeroise those no longer needed "
+                "(seachest_secret_zeroise), or close the session (seachest_session_close)")
+HANDLE_FULL = ("the module handle is at its limit of 65536 live secrets over all its sessions: zeroise those no longer needed "
+               "(seachest_secret_zeroise), or close sessions (seachest_session_close)")
+OPEN_FULL = ("the module handle is at its limit of 65536 live secrets over all its sessions, of which each open session has 32 "
+             "set aside: close sessions no longer needed (seachest_session_close)")
 REFUSED = {
     "hmac-header-key": "an HMAC chain step is keyed by a Chain secret, not Header",
     "hmac-root-key": "an HMAC chain step is keyed by a Chain secret, not Root",
@@ -138,7 +144,17 @@ REFUSED = {
     "header-after-zeroise": "key has been zeroised",
     "copy-after-zeroise": "key has been zeroised",
     "other-module": "the key belongs to another module handle",
-    "registry-full-again": "too many live secrets on this module handle: zeroise those no longer needed",
+    "full-session-hmac-room": SESSION_FULL,
+    "session-full-again": SESSION_FULL,
+    "hkdf-without-room": SESSION_FULL,
+    "open-while-full": OPEN_FULL,
+    "hmac-other-session": "the secret belongs to another session",
+    "hkdf-input-other-session": "the secret belongs to another session",
+    "hkdf-salt-other-session": "the secret belongs to another session",
+    "copy-other-session": "the secret belongs to another session",
+    "copy-after-session-close": "key has been zeroised",
+    "import-after-session-close": "the session is closed",
+    "header-after-session-close": "key has been zeroised",
     "after-module-zeroise": "zeroised",
     "copy-after-module-zeroise": "zeroised",
     "other-after-module-zeroise": "the key belongs to another module handle",
@@ -149,9 +165,14 @@ REFUSED = {
     "limit-over": "this module handle has sealed 2^32 times under keys made from secrets, the limit for any one of them",
     "limit-other-key": "this module handle has sealed 2^32 times under keys made from secrets, the limit for any one of them",
 }
-ACCEPTED = ["limit-last-seal", "registry-after-one-zeroised", "registry-after-all-zeroised"]
-# 13 secrets are live when the registry test starts; the bound is 65,536 per handle.
-FIXED = ["registry full after 65523 more: too many live secrets on this module handle: zeroise those no longer needed",
+ACCEPTED = ["limit-last-seal", "other-session-while-full", "session-after-one-zeroised", "hkdf-with-room",
+            "quiet-after-one-closed", "open-after-close"]
+# The limits: 8,192 live secrets in a session; 65,536 on a handle, 32 of them set aside for each
+# open session. When the handle fills up, sessions "on" and "quiet" are charged their 32 each
+# and "first" holds 8,185, so 57,287 are left: seven sessions, six of 8,192 and one of 8,135.
+FIXED = ["session full after 8192 more: " + SESSION_FULL, "session live 8192", "handle full in session 7",
+         "quiet full after 32 more: " + HANDLE_FULL, "quiet live 32", "closed live 0",
+         "sessions full after 2048: " + OPEN_FULL, "last full after 32 more: " + HANDLE_FULL,
          "kem agree " + b"both sides".hex(), "done",
          # Every AES key a handle makes from a secret counts on one count, whatever the route
          # to its bytes: the same secret and a copy (3 + 2 + 1 seals); HKDF derived twice (the
@@ -161,29 +182,30 @@ FIXED = ["registry full after 65523 more: too many live secrets on this module h
          "count decapsulated-twice 2", "count stepped-twice 2",
          "label ciphertexts-equal true"]
 
-PROLOGUE = ("SeachestModule m = seachest_open(); match (seachest_kem_key_generate(m, SEACHEST_MLKEM_1024)) { case Ok(k, _a) { "
-            "match (seachest_kem_encapsulate_secret(m, SEACHEST_MLKEM_1024, seachest_kem_public_key(k), new List<int>(), 32)) { case Ok(ct, a, _b) { "
-            "match (seachest_kem_decapsulate_secret(m, k, ct, new List<int>(), 32)) { case Ok(b, _c) { BODY } case Error(w) { println(w); } } } "
-            "case Error(w) { println(w); } } } case Error(w) { println(w); } }")
+PROLOGUE = ("SeachestModule m = seachest_open(); match (seachest_session_open(m)) { case Error(w) { println(w); } case Ok(on, _o) { match (seachest_kem_key_generate(m, SEACHEST_MLKEM_1024)) { case Ok(k, _a) { "
+            "match (seachest_kem_encapsulate_secret(on, SEACHEST_MLKEM_1024, seachest_kem_public_key(k), new List<Tainted int>(), 32)) { case Ok(ct, a, _b) { "
+            "match (seachest_kem_decapsulate_secret(on, k, ct, new List<Tainted int>(), 32)) { case Ok(b, _c) { BODY } case Error(w) { println(w); } } } "
+            "case Error(w) { println(w); } } } case Error(w) { println(w); } } } }")
 
 
 TEST_HANDLE_REFUSAL = ("a known-answer test handle serves the secret services only in Seachest's tests (--seachest-tests): "
                        "its keys would be constants of the program")
 CONSTANT_SCHEDULE = """void main() {
-    SeachestModule m = seachest_open_known_answer_test(new List<int>(32, 7), new List<int>(16, 7));
+    SeachestModule m = seachest_open_known_answer_test(new List<Tainted int>(32, 7), new List<Tainted int>(16, 7));
+    match (seachest_session_open(m)) { case Error(w) { println("open refused " + w); } case Ok(on, _o) {
     match (seachest_kem_key_generate(m, SEACHEST_MLKEM_1024)) {
         case Ok(kp, _a) {
-            match (seachest_kem_encapsulate_secret(m, SEACHEST_MLKEM_1024, seachest_kem_public_key(kp), new List<int>(), 32)) {
+            match (seachest_kem_encapsulate_secret(on, SEACHEST_MLKEM_1024, seachest_kem_public_key(kp), new List<Tainted int>(), 32)) {
                 case Ok(_ct, s, _b) {
                     List<SeachestSecret> ikm = new List<SeachestSecret>();
                     ikm.push(s);
                     List<SeachestPart> hp = new List<SeachestPart>();
                     hp.push(new SeachestPart{usage: SeachestUsage.Header, length: 32});
-                    match (seachest_hkdf_secrets(m, SEACHEST_SHA384, ikm, none, new List<Tainted int>(), hp)) {
+                    match (seachest_hkdf_secrets(on, SEACHEST_SHA384, ikm, none, new List<Tainted int>(), hp)) {
                         case Ok(hs, _c) {
                             match (seachest_aead_key_from_secret(m, hs[0])) {
                                 case Ok(k, _d) {
-                                    match (seachest_aead_seal(m, k, new List<int>(), new List<int>(4, 1))) {
+                                    match (seachest_aead_seal(m, k, new List<Tainted int>(), new List<Tainted int>(4, 1))) {
                                         case Ok(_x, _e) { println("constant key schedule completed"); }
                                         case Error(w) { println("seal refused " + w); }
                                     }
@@ -196,13 +218,14 @@ CONSTANT_SCHEDULE = """void main() {
                 }
                 case Error(w) { println("encapsulate refused " + w); }
             }
-            match (seachest_kem_decapsulate_secret(m, kp, new List<int>(1568, 0), new List<int>(), 32)) {
+            match (seachest_kem_decapsulate_secret(on, kp, new List<Tainted int>(1568, 0), new List<Tainted int>(), 32)) {
                 case Ok(_s2, _f) { println("decapsulate completed"); }
                 case Error(w) { println("decapsulate refused " + w); }
             }
         }
         case Error(w) { println("generate refused " + w); }
     }
+    } }
 }
 """
 
@@ -212,8 +235,8 @@ def two(body):
 
 
 MUST_FAIL = {
-    "import-in-production": ("void main() { SeachestModule m = seachest_open(); match (seachest_secret_import_for_test(m, SeachestUsage.Root, new List<int>())) "
-                             "{ case Ok(s, _a) { seachest_secret_zeroise(s); } case Error(w) { println(w); } } }",
+    "import-in-production": ("void main() { SeachestModule m = seachest_open(); match (seachest_session_open(m)) { case Error(w) { println(w); } case Ok(on, _o) { match (seachest_secret_import_for_test(on, SeachestUsage.Root, new List<Tainted int>())) "
+                             "{ case Ok(s, _a) { seachest_secret_zeroise(s); } case Error(w) { println(w); } } } } }",
                              "error[CWE-489]: seachest_secret_import_for_test() is for Seachest's own tests"),
     "preset-count-in-production": ("void main() { SeachestModule m = seachest_open(); seachest_preset_derived_seals_for_test(m, 0); }",
                                    "error[CWE-489]: seachest_preset_derived_seals_for_test() is for Seachest's own tests"),
@@ -222,9 +245,9 @@ MUST_FAIL = {
     "order": (two("if (a < b) { println(\"less\"); }"), "error: '<' needs int operands"),
     "print": (two("println(to_text(a)); seachest_secret_zeroise(b);"), "error: SeachestSecret cannot be interpolated into text"),
     "interpolate": (two("println($\"{a}\"); seachest_secret_zeroise(b);"), "error: SeachestSecret cannot be interpolated into text"),
-    "read-bytes": (two("List<int> x = a.cell.bytes; println(to_text(x.len())); seachest_secret_zeroise(b);"), "error[CAP-PRIVATE]: private field 'cell'"),
+    "read-bytes": (two("List<Tainted int> x = a.cell.bytes; println(to_text(x.len())); seachest_secret_zeroise(b);"), "error[CAP-PRIVATE]: private field 'cell'"),
     "read-usage": (two("if (a.usage == SeachestUsage.Root) { println(\"root\"); } seachest_secret_zeroise(b);"), "error[CAP-PRIVATE]: private field 'usage'"),
-    "forge": ("void main() { SeachestModule m = seachest_open(); SeachestSecret s = new SeachestSecret{usage: SeachestUsage.Root, cell: none, approved: true, owner: m}; seachest_secret_zeroise(s); }",
+    "forge": ("void main() { SeachestModule m = seachest_open(); SeachestSecret s = new SeachestSecret{usage: SeachestUsage.Root, cell: none, approved: true, session: none}; seachest_secret_zeroise(s); }",
               "error[CAP-PRIVATE]: opaque struct SeachestSecret may be constructed only within its defining module"),
 }
 
@@ -252,8 +275,8 @@ def main():
             if p.returncode == 0 or want not in p.stdout + p.stderr:
                 print("FAIL %s: must be rejected with %r:\n%s" % (name, want, (p.stdout + p.stderr)[-800:]))
                 return 1
-        # The transitional list names Seachest's files, but only a file that is Seachest's by
-        # pinned identity may drop a label: a program file of the same name may not.
+        # No file may drop a label, Seachest's own included, so a program file named like one of
+        # them gains nothing by its name.
         for base in ("api.cap", "kdf.cap"):
             sub = os.path.join(d, "named-" + base[:-4])
             os.mkdir(sub)
@@ -261,7 +284,7 @@ def main():
                 f.write("int drop(Tainted int x) {\n    int y = x;\n    return y;\n}\n\nint main() {\n    return drop(1);\n}\n")
             p = subprocess.run([capstanc, "build", "--strict", "-o", os.path.join(sub, "x.c"), os.path.join(sub, base)], capture_output=True, text=True)
             if p.returncode == 0 or "expected int, found Tainted int" not in p.stdout + p.stderr:
-                print("FAIL a program file named %s dropped a label: only Seachest's own files are on the transitional list:\n%s" % (base, (p.stdout + p.stderr)[-800:]))
+                print("FAIL a program file named %s dropped a label:\n%s" % (base, (p.stdout + p.stderr)[-800:]))
                 return 1
         # The independent review's program: a known-answer handle from constant bytes, then a
         # KEM key, a Shared secret, a header key and a seal, built without --seachest-tests.

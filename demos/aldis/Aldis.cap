@@ -13,8 +13,8 @@ void slab(Studio a,int x,int y,int w,int h,int radius,int col){
 }
 void label_at(Studio a,int x,int y,int size,string msg,int col,bool bold){
  Font f=a.regular;if(bold){f=a.bold;}
- List<int> cp=text_codepoints(msg);
- int _w=draw_glyphs(a.c,f,fx(size),cp,0,cp.len(),fx(x),fx(y),hex_rgb(col));
+ List<Tainted int> cp=text_codepoints(msg);
+ Tainted int _w=draw_glyphs(a.c,f,fx(size),cp,0,cp.len(),fx(x),fx(y),hex_rgb(col));
 }
 void hit(Studio a,int x,int y,int w,int h,int dest,string msg){
  a.actions.push(new Target{x:x,y:y,w:w,h:h,dest:dest,label:msg});
@@ -25,9 +25,9 @@ void action(Studio a,int x,int y,int w,string msg,int dest,int bg){
  label_at(a,x+17,y+29,16,msg,ink,true);
  hit(a,x,y,w,46,dest,msg);
 }
-int sample_art(Studio a,int x,int y){
+Tainted int sample_art(Studio a,int x,int y){
  int idx=(y*1672+x)*3;
- return hex_rgb(a.art.at(idx)*65536+a.art.at(idx+1)*256+a.art.at(idx+2));
+ return argb(255,byte_at(a.art,idx),byte_at(a.art,idx+1),byte_at(a.art,idx+2));
 }
 // Reference regions use a 1200-unit design grid. Linear filtering for stills.
 void art_region(Studio a,int x,int y,int w,int h,int u,int v,int sw,int sh,bool round){
@@ -38,14 +38,14 @@ void art_region(Studio a,int x,int y,int w,int h,int u,int v,int sw,int sh,bool 
    if(round && dx*dx+dy*dy>w*w){continue;}
    int sx=(u*w+i*sw)*1672*256/(1200*w);
    int p=sx/256;int q=sy/256;
-   int top=mix(sample_art(a,p,q),sample_art(a,p+1,q),sx%256);
-   int bot=mix(sample_art(a,p,q+1),sample_art(a,p+1,q+1),sx%256);
-   int pixel=mix(top,bot,sy%256);
+   Tainted int top=mix_in(sample_art(a,p,q),sample_art(a,p+1,q),sx%256);
+   Tainted int bot=mix_in(sample_art(a,p,q+1),sample_art(a,p+1,q+1),sx%256);
+   Tainted int pixel=mix_in(top,bot,sy%256);
    int pos=(y+j)*1200+x+i;
    if(x<60){
-    int opacity=clamp((ch_r(pixel)-36)*255/204,0,255);
+    Tainted int opacity=clamp_in((ch_r(pixel)-36)*255/204,0,255);
     int tint=PAPER;if(x==23 && i>13 && i<31 && j>12 && j<25){tint=0xFFBE48;}
-    pixel=mix(a.pm.px[pos],hex_rgb(tint),opacity);
+    pixel=mix_in(a.pm.px[pos],hex_rgb(tint),opacity);
    }
    a.pm.px[pos]=pixel;
   }
@@ -194,7 +194,7 @@ void show_page(Studio a,int page){
  slab(a,278,309,877,130,14,PAPER);label_at(a,310,359,20,"Notification previews",INK,true);label_at(a,310,397,16,"Message contents hidden",FAINT,false);
  action(a,278,479,197,"View identity",10,TEAL);
 }
-int destination_at(Studio a,int x,int y){
+int destination_at(Studio a,Tainted int x,Tainted int y){
  for(int i=0;i<a.actions.len();i+=1){
   Target t=a.actions[i];if(x>=t.x && x<t.x+t.w && y>=t.y && y<t.y+t.h){return t.dest;}
  }

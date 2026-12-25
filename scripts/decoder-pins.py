@@ -5,7 +5,7 @@ An audited decoder is a file whose text's SHA-256 is pinned in compiler/seachest
 (decoder_pins). Only such a file may call unmark(), which turns a Tainted int or Tainted bool
 into an int or bool. This script checks, fail closed:
 
-  1. every pin names a file under lib/std/, lib/net/, lib/shackle/, lib/shroud/ or compiler/,
+  1. every pin names a file under lib/std/, lib/net/, lib/shackle/, lib/shroud/, compiler/ or tools/,
      and that file's text has exactly the pinned SHA-256 (a decoder edited without a reviewed
      re-pin is reported here, and the compiler stops granting it unmark());
   2. the number of unmark() call sites outside tests/ equals tests/unmark_ceiling.txt, so the
@@ -25,7 +25,7 @@ import sys
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 PINS = ROOT / "compiler" / "seachest_pin.cap"
 CEILING = ROOT / "tests" / "unmark_ceiling.txt"
-ALLOWED = ("lib/std/", "lib/net/", "lib/shackle/", "lib/shroud/", "compiler/")
+ALLOWED = ("lib/std/", "lib/net/", "lib/shackle/", "lib/shroud/", "compiler/", "tools/")
 PIN_RE = re.compile(r'pins\.push\("([0-9a-f]{64}) ([^"]+)"\);')
 STRING_RE = re.compile(r'"(?:\\.|[^"\\])*"')
 CALL_RE = re.compile(r'(?<![A-Za-z0-9_])unmark\s*\(')

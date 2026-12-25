@@ -30,7 +30,7 @@
 // counter); the secret is the timing. Raw samples are wiped once conditioned.
 
 opaque struct ScJitter {
-    List<int> mem;  // the 64 MiB working set (8,388,608 words)
+    List<Tainted int> mem;  // the 64 MiB working set (8,388,608 words)
     int x;          // the walk's state
     int prev;       // the clock at the end of the previous sample
     int quantum;    // the clock's unit in ns (1 unless it counts in a coarser fixed unit)
@@ -110,8 +110,8 @@ private int sc_jitter_sample(ScJitter j) {
 // True when j's samples at its current step count are spread enough: no value more than
 // SC_JITTER_CAL_MCV times in SC_JITTER_CAL_SAMPLES, and no run of SC_JITTER_CAL_RUN identical
 // values. The samples are discarded.
-private bool sc_jitter_spread(ScJitter j) {
-    List<int> count = new List<int>();
+private Tainted bool sc_jitter_spread(ScJitter j) {
+    List<Tainted int> count = new List<Tainted int>();
     for (int i = 0; i < 256; i += 1) { count.push(0); }
     j.prev = seachest_clock_ns();
     int last = -1;
@@ -124,7 +124,7 @@ private bool sc_jitter_spread(ScJitter j) {
         last = v;
         if (run > longest) { longest = run; }
     }
-    int most = 0;
+    Tainted int most = 0;
     for (int i = 0; i < 256; i += 1) {
         if (count[i] > most) { most = count[i]; }
         count[i] = 0;
@@ -142,7 +142,7 @@ private bool sc_jitter_spread(ScJitter j) {
 // in range is enough (a timer too coarse for this source), the source refuses: steps is 0
 // and it gives no samples. There is no fallback to any other source.
 private ScJitter sc_jitter_new() {
-    List<int> mem = new List<int>();
+    List<Tainted int> mem = new List<Tainted int>();
     for (int i = 0; i < SC_JITTER_WORDS; i += 1) { mem.push((i * 2654435761) & 0xFFFF); }
     ScJitter j = new ScJitter{mem: mem, x: 1, prev: 0, quantum: sc_jitter_quantum(), steps: 0};
     if (j.quantum <= 0) {
@@ -181,7 +181,7 @@ ScJitter sc_jitter_open() {
 // A source that never gives samples, for a handle that does not use the noise source
 // (the test handles). No clock is read.
 ScJitter sc_jitter_none() {
-    return new ScJitter{mem: new List<int>(), x: 1, prev: 0, quantum: 1, steps: 0};
+    return new ScJitter{mem: new List<Tainted int>(), x: 1, prev: 0, quantum: 1, steps: 0};
 }
 
 // True if the source refused to start (the clock is too coarse or does not move).
@@ -193,8 +193,8 @@ bool sc_jitter_refused(ScJitter j) {
 // fails with the reason). The clock is read afresh and one sample is discarded first, so no
 // sample includes time spent outside this call: no caller can time its own code with the
 // source (CWE-208).
-List<int> sc_jitter_take(ScJitter j, int n) {
-    List<int> out = new List<int>();
+List<Tainted int> sc_jitter_take(ScJitter j, int n) {
+    List<Tainted int> out = new List<Tainted int>();
     if (j.steps == 0) { return out; }
     j.prev = seachest_clock_ns();
     sc_jitter_sample(j);
@@ -203,15 +203,15 @@ List<int> sc_jitter_take(ScJitter j, int n) {
 }
 
 // n raw samples from a fresh source (for the assessment's capture tool).
-List<int> sc_jitter_samples(int n) {
+List<Tainted int> sc_jitter_samples(int n) {
     return sc_jitter_take(sc_jitter_open(), n);
 }
 
 // The calibration source j chose on this machine: [quantum in ns, steps per sample],
 // steps 0 if it refused. For the assessment record (tests/seachest/jitter/); it reveals the
 // machine's clock unit and speed class, never a timing of caller code.
-List<int> sc_jitter_profile(ScJitter j) {
-    List<int> out = new List<int>();
+List<Tainted int> sc_jitter_profile(ScJitter j) {
+    List<Tainted int> out = new List<Tainted int>();
     out.push(j.quantum);
     out.push(j.steps);
     return out;

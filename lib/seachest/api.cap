@@ -116,9 +116,18 @@ const int SEACHEST_MAX_APPROVED_KDF_INPUT = 8192;
 // CAVP testing (KDA HKDF, "l").
 const int SEACHEST_MAX_APPROVED_KDF_OUTPUT = 256;
 const int SEACHEST_MAX_INFO = 1024;
-// Secret handles (SeachestSecret): at most this many live at once on one module handle, and
-// at most this many inputs or outputs in one derivation.
+// Secret handles (SeachestSecret) belong to a session (SeachestSession). The limits are fixed,
+// and no program can change one:
+//   - a session holds at most SEACHEST_MAX_SESSION_SECRETS live secrets;
+//   - a module handle holds at most SEACHEST_MAX_LIVE_SECRETS, over all its sessions;
+//   - every open session has SEACHEST_SESSION_FLOOR of them set aside, so however many the
+//     others hold, a session can always hold that many. A handle therefore has at most
+//     SEACHEST_MAX_LIVE_SECRETS / SEACHEST_SESSION_FLOOR = 2,048 sessions open at once.
+// Reaching a limit is refused, before anything is derived: no secret is dropped to make room.
 const int SEACHEST_MAX_LIVE_SECRETS = 65536;
+const int SEACHEST_MAX_SESSION_SECRETS = 8192;
+const int SEACHEST_SESSION_FLOOR = 32;
+// At most this many inputs or outputs in one derivation.
 const int SEACHEST_MAX_SECRET_PARTS = 8;
 // Every secret is one of these lengths, a Header secret (an AES-256 key) the first.
 const int SEACHEST_SECRET_BYTES = 32;
@@ -203,11 +212,12 @@ opaque struct SeachestModule {
     ScEntropy entropy;
     ScJitter noise;   // the calibrated noise source (jitter.cap); refused in test handles
     string integrity;
-    List<int> id;
-    // Every SeachestSecret this handle made that has not been zeroised (some entries may be
-    // dead and are pruned): seachest_zeroise wipes them all.
-    List<SeachestSecretCell> secrets;
-    int secrets_prune_at;
+    List<Tainted int> id;
+    // The sessions opened on this handle that are not closed: seachest_zeroise wipes the
+    // secrets of them all.
+    List<SeachestSession> sessions;
+    int charged;                      // secrets held or set aside, over all open sessions
+    int next_session;
     SeachestUseCount derived_seals;   // seals under every AES key made from a secret
 }
 
@@ -223,14 +233,14 @@ struct SeachestStatus {
 
 // Every result enum is opaque: only this module constructs its values, so no caller can forge a
 // result or its approved-service indicator (SeachestDigest.Ok(d, true) is refused outside api.cap).
-opaque enum SeachestDigest { Ok(List<int> digest, bool approved), Error(string reason) }
-opaque enum SeachestBytes { Ok(List<int> bytes, bool approved), Error(string reason) }
+opaque enum SeachestDigest { Ok(List<Tainted int> digest, bool approved), Error(string reason) }
+opaque enum SeachestBytes { Ok(List<Tainted int> bytes, bool approved), Error(string reason) }
 opaque enum SeachestCheck { Ok(bool valid, bool approved), Error(string reason) }
 
 // An AES-256 key for CMAC (SP 800-38B). For AES-GMAC, use an AEAD key
 // (seachest_gmac): GMAC is GCM with no plaintext, and shares the AEAD key's IV count.
 opaque struct SeachestCmacKey {
-    List<int> key;
+    List<Tainted int> key;
     bool live;
     bool approved;
     SeachestModule owner;
@@ -239,14 +249,14 @@ opaque struct SeachestCmacKey {
 opaque struct SeachestMacKey {
     int alg;
     int tag_len;
-    List<int> key;
+    List<Tainted int> key;
     bool live;
     bool approved;
     SeachestModule owner;
 }
 
 opaque struct SeachestAeadKey {
-    List<int> key;
+    List<Tainted int> key;
     int uses;
     bool live;
     bool approved;
@@ -264,10 +274,10 @@ opaque struct SeachestAeadKey {
 
 opaque struct SeachestSigningKey {
     int kind;
-    List<int> ec_d;
-    List<int> ec_pub;
-    List<int> pq_sk;
-    List<int> pq_pk;
+    List<Tainted int> ec_d;
+    List<Tainted int> ec_pub;
+    List<Tainted int> pq_sk;
+    List<Tainted int> pq_pk;
     bool live;
     bool approved;
     SeachestModule owner;
@@ -275,10 +285,10 @@ opaque struct SeachestSigningKey {
 
 opaque struct SeachestKemKey {
     int kind;
-    List<int> ec_d;
-    List<int> ec_pub;
-    List<int> pq_dk;
-    List<int> pq_ek;
+    List<Tainted int> ec_d;
+    List<Tainted int> ec_pub;
+    List<Tainted int> pq_dk;
+    List<Tainted int> pq_ek;
     bool live;
     bool approved;
     SeachestModule owner;
@@ -287,7 +297,7 @@ opaque struct SeachestKemKey {
 // An AES-256 key-wrapping key (SP 800-38F KW): it wraps and unwraps the module's own keys,
 // never caller bytes, so a wrapped key comes back only as an opaque key.
 opaque struct SeachestWrapKey {
-    List<int> key;
+    List<Tainted int> key;
     bool live;
     bool approved;
     SeachestModule owner;
@@ -304,7 +314,7 @@ opaque struct SeachestWrapKey {
 //   Message  the input of seachest_aead_key_derive, one AES-256-GCM key per message
 //   Shared   key establishment's output (seachest_kem_encapsulate_secret): HKDF input only
 // Every secret is 32 or 48 bytes, a Header secret exactly 32.
-enum SeachestUsage { Root, Chain, Header, Message, Shared }
+data enum SeachestUsage { Root, Chain, Header, Message, Shared }
 
 // One output of a derivation: its usage and its length in bytes.
 struct SeachestPart {
@@ -312,10 +322,10 @@ struct SeachestPart {
     int length;
 }
 
-// A secret's bytes, shared between the secret and its module's registry, so that zeroising
-// the module wipes them.
+// A secret's bytes, shared between the secret and its session's registry, so that closing the
+// session or zeroising the module wipes them.
 opaque struct SeachestSecretCell {
-    List<int> bytes;
+    List<Tainted int> bytes;
     bool live;
 }
 
@@ -330,18 +340,32 @@ opaque struct SeachestUseCount {
     int uses;
 }
 
+// One protocol session's secrets (one conversation of a messenger, one connection), with an
+// allowance of its own: a peer who makes one session keep many secrets can fill that session and
+// no other. A secret is used only in the session that made it.
+opaque struct SeachestSession {
+    SeachestModule module;
+    int id;                            // which of the module's sessions this is
+    bool open;
+    int live;                          // live secrets
+    // Every secret the session made that has not been zeroised (some entries may be dead and
+    // are pruned): seachest_session_close wipes them all.
+    List<SeachestSecretCell> secrets;
+    int prune_at;
+}
 opaque struct SeachestSecret {
     SeachestUsage usage;
     SeachestSecretCell cell;
     bool approved;
-    SeachestModule owner;
+    SeachestSession session;
 }
+opaque enum SeachestSessionResult { Ok(SeachestSession session, bool approved), Error(string reason) }
 
-enum SeachestSecretResult { Ok(SeachestSecret secret, bool approved), Error(string reason) }
-enum SeachestSecretsResult { Ok(List<SeachestSecret> secrets, bool approved), Error(string reason) }
+opaque enum SeachestSecretResult { Ok(SeachestSecret secret, bool approved), Error(string reason) }
+opaque enum SeachestSecretsResult { Ok(List<SeachestSecret> secrets, bool approved), Error(string reason) }
 // ciphertext goes to the holder of the private key; shared is a Shared secret that never
 // leaves the module.
-enum SeachestSharedEncapsulation { Ok(List<int> ciphertext, SeachestSecret shared, bool approved), Error(string reason) }
+opaque enum SeachestSharedEncapsulation { Ok(List<Tainted int> ciphertext, SeachestSecret shared, bool approved), Error(string reason) }
 
 opaque enum SeachestMacKeyResult { Ok(SeachestMacKey key, bool approved), Error(string reason) }
 opaque enum SeachestCmacKeyResult { Ok(SeachestCmacKey key, bool approved), Error(string reason) }
@@ -350,10 +374,10 @@ opaque enum SeachestAeadKeyResult { Ok(SeachestAeadKey key, bool approved), Erro
 opaque enum SeachestSigningKeyResult { Ok(SeachestSigningKey key, bool approved), Error(string reason) }
 opaque enum SeachestKemKeyResult { Ok(SeachestKemKey key, bool approved), Error(string reason) }
 // ciphertext goes to the holder of the private key; shared_key is the derived key.
-opaque enum SeachestEncapsulation { Ok(List<int> ciphertext, List<int> shared_key, bool approved), Error(string reason) }
+opaque enum SeachestEncapsulation { Ok(List<Tainted int> ciphertext, List<Tainted int> shared_key, bool approved), Error(string reason) }
 // ciphertext goes to the holder of the private key; key is an AES-256-GCM key for sealing
 // that never leaves the module.
-opaque enum SeachestAeadEncapsulation { Ok(List<int> ciphertext, SeachestAeadKey key, bool approved), Error(string reason) }
+opaque enum SeachestAeadEncapsulation { Ok(List<Tainted int> ciphertext, SeachestAeadKey key, bool approved), Error(string reason) }
 
 // --- The module -------------------------------------------------------------------------
 
@@ -362,7 +386,7 @@ opaque enum SeachestAeadEncapsulation { Ok(List<int> ciphertext, SeachestAeadKey
 // 1,024 samples, then conditioned entropy input and nonce. Any failure leaves the handle
 // in the error state.
 SeachestModule seachest_open() {
-    SeachestModule m = new SeachestModule{failed: false, zeroised: false, test_mode: false, reason: "", passed: 0, corrupt: 0, drbg: sc_unseeded_drbg(), entropy: sc_entropy_new(sc_entropy_h()), noise: sc_jitter_none(), integrity: "not run (test handle)", id: os_random_bytes(16), secrets: new List<SeachestSecretCell>(), secrets_prune_at: 64, derived_seals: new SeachestUseCount{uses: 0}};
+    SeachestModule m = new SeachestModule{failed: false, zeroised: false, test_mode: false, reason: "", passed: 0, corrupt: 0, drbg: sc_unseeded_drbg(), entropy: sc_entropy_new(sc_entropy_h()), noise: sc_jitter_none(), integrity: "not run (test handle)", id: os_random_bytes(16), sessions: new List<SeachestSession>(), charged: 0, next_session: 0, derived_seals: new SeachestUseCount{uses: 0}};
     m.integrity = "not run";
     if ((seachest_process_flags(0) & SEACHEST_PROCESS_FAILED) != 0) {
         seachest_fail(m, "the module is in the error state for this process");
@@ -380,7 +404,7 @@ SeachestModule seachest_open() {
 // SHA-256 self-test; a mismatch enters the error state for the process. A C build has no
 // sealed block, so the test is not applicable there.
 private bool seachest_integrity_test(SeachestModule m, bool again) {
-    List<int> sealed = seachest_code_digest();
+    List<Tainted int> sealed = seachest_code_digest();
     if (sealed.len() == 0) {
         m.integrity = SEACHEST_INTEGRITY_NOT_APPLICABLE;
         return true;
@@ -402,7 +426,7 @@ private bool seachest_integrity_test(SeachestModule m, bool again) {
 
 // Start the entropy source with startup (its start-up test samples) and instantiate the
 // DRBG from conditioned entropy; a health-test failure enters the error state.
-private void seachest_seed(SeachestModule m, List<int> startup) {
+private void seachest_seed(SeachestModule m, List<Tainted int> startup) {
     if (!seachest_ready(m, SEACHEST_CAST_DRBG | SEACHEST_CAST_SHA512)) { return; }
     bool started = sc_entropy_startup(m.entropy, startup);
     sc_ct_wipe(startup);
@@ -416,11 +440,11 @@ private void seachest_seed(SeachestModule m, List<int> startup) {
 
 // 64 bytes of full-entropy input for a reseed. An empty list after a health-test
 // failure, which enters the error state.
-private List<int> seachest_conditioned(SeachestModule m) {
-    List<int> out = sc_noise_conditioned(m.entropy, m.noise);
+private List<Tainted int> seachest_conditioned(SeachestModule m) {
+    List<Tainted int> out = sc_noise_conditioned(m.entropy, m.noise);
     if (out.len() != 64) {
         seachest_fail_from(m, "entropy source failed a health test: " + sc_entropy_reason(m.entropy), SEACHEST_FAIL_ENTROPY);
-        return new List<int>();
+        return new List<Tainted int>();
     }
     return out;
 }
@@ -429,8 +453,8 @@ private List<int> seachest_conditioned(SeachestModule m) {
 // input, 16..4096 bytes of nonce), so that tests can reproduce keys. It is NOT an
 // approved module: its status says so, and every result carries approved = false.
 // Never use it for real keys: the caller's bytes are the keys' only entropy.
-SeachestModule seachest_open_known_answer_test(List<int> entropy, List<int> nonce) {
-    SeachestModule m = new SeachestModule{failed: false, zeroised: false, test_mode: true, reason: "", passed: 0, corrupt: 0, drbg: sc_unseeded_drbg(), entropy: sc_entropy_new(sc_entropy_h()), noise: sc_jitter_none(), integrity: "not run (test handle)", id: os_random_bytes(16), secrets: new List<SeachestSecretCell>(), secrets_prune_at: 64, derived_seals: new SeachestUseCount{uses: 0}};
+SeachestModule seachest_open_known_answer_test(List<Tainted int> entropy, List<Tainted int> nonce) {
+    SeachestModule m = new SeachestModule{failed: false, zeroised: false, test_mode: true, reason: "", passed: 0, corrupt: 0, drbg: sc_unseeded_drbg(), entropy: sc_entropy_new(sc_entropy_h()), noise: sc_jitter_none(), integrity: "not run (test handle)", id: os_random_bytes(16), sessions: new List<SeachestSession>(), charged: 0, next_session: 0, derived_seals: new SeachestUseCount{uses: 0}};
     if (entropy.len() < 32 || entropy.len() > 4096 || nonce.len() < 16 || nonce.len() > 4096) {
         seachest_fail_from(m, "known-answer handle: entropy must be 32..4096 bytes and nonce 16..4096 bytes", SEACHEST_FAIL_LOCAL);
         return m;
@@ -449,13 +473,13 @@ SeachestModule seachest_open_known_answer_test(List<int> entropy, List<int> nonc
 // only make a module fail, never pass. Its DRBG is seeded from fixed bytes so that the
 // PCT path can be reached; it is a test handle and never approved.
 SeachestModule seachest_open_for_failure_test(int casts) {
-    List<int> e = new List<int>();
+    List<Tainted int> e = new List<Tainted int>();
     for (int i = 0; i < 48; i += 1) { e.push(i); }
     SeachestModule m = seachest_open_known_answer_test(e, sc_ct_copy(e));
     m.corrupt = casts & (SEACHEST_CAST_ALL | SEACHEST_FAIL_PCT | SEACHEST_FAIL_ENTROPY | SEACHEST_FAIL_PROCESS);
     if ((casts & SEACHEST_FAIL_ENTROPY) != 0) {
         // A stuck noise source: 1,024 equal samples must fail the start-up test.
-        List<int> stuck = new List<int>();
+        List<Tainted int> stuck = new List<Tainted int>();
         for (int i = 0; i < 1024; i += 1) { stuck.push(7); }
         seachest_seed(m, stuck);
     }
@@ -509,7 +533,7 @@ private bool seachest_builtins_approved_core() {
     if ((flags & SEACHEST_PROCESS_FAILED) != 0) { return false; }
     if ((flags & SEACHEST_PROCESS_UNREGISTERED) != 0) { return false; }
     if ((flags & SEACHEST_PROCESS_INTEGRITY) == 0) { return false; }
-    return seachest_code_digest().len() == 32;
+    return sc_yes(seachest_code_digest().len() == 32);
 }
 
 // For Seachest's own tests (a --seachest-tests build only, CWE-489): whether m's results
@@ -536,11 +560,10 @@ SeachestStatus seachest_self_test(SeachestModule m) {
 void seachest_zeroise(SeachestModule m) {
     sc_drbg_uninstantiate(m.drbg);
     // Every secret handle the module made, whoever still holds it.
-    for (int i = 0; i < m.secrets.len(); i += 1) {
-        sc_ct_wipe(m.secrets[i].bytes);
-        m.secrets[i].live = false;
-    }
-    m.secrets = new List<SeachestSecretCell>();
+    List<SeachestSession> sessions = m.sessions;
+    m.sessions = new List<SeachestSession>();
+    for (int i = 0; i < sessions.len(); i += 1) { seachest_session_wipe(sessions[i]); }
+    m.charged = 0;
     // Release the noise source's 16 MiB working set (it holds no secret, only memory).
     m.noise = sc_jitter_none();
     m.passed = 0;
@@ -551,7 +574,7 @@ void seachest_zeroise(SeachestModule m) {
 // --- Digests ----------------------------------------------------------------------------
 
 // The SHA-256 digest of msg (kept from stage L1a; seachest_digest covers every hash).
-SeachestDigest seachest_sha256(SeachestModule m, List<int> msg) {
+SeachestDigest seachest_sha256(SeachestModule m, List<Tainted int> msg) {
     if (!seachest_ready(m, SEACHEST_CAST_SHA256)) { return SeachestDigest.Error(m.reason); }
     if (msg.len() > SEACHEST_MAX_DIGEST_INPUT) { return SeachestDigest.Error("input longer than 64 MiB"); }
     if (!seachest_bytes_valid(msg)) { return SeachestDigest.Error("input is not a list of bytes"); }
@@ -560,7 +583,7 @@ SeachestDigest seachest_sha256(SeachestModule m, List<int> msg) {
 
 // The digest of msg (at most 64 MiB) under SEACHEST_SHA256, _SHA384, _SHA512,
 // _SHA3_256 or _SHA3_512.
-SeachestBytes seachest_digest(SeachestModule m, int alg, List<int> msg) {
+SeachestBytes seachest_digest(SeachestModule m, int alg, List<Tainted int> msg) {
     int need = 0;
     if (alg == SEACHEST_SHA256) { need = SEACHEST_CAST_SHA256; }
     if (alg == SEACHEST_SHA384 || alg == SEACHEST_SHA512) { need = SEACHEST_CAST_SHA512; }
@@ -578,7 +601,7 @@ SeachestBytes seachest_digest(SeachestModule m, int alg, List<int> msg) {
 SeachestBytes seachest_random(SeachestModule m, int n) {
     if (!seachest_ready(m, SEACHEST_CAST_DRBG)) { return SeachestBytes.Error(m.reason); }
     if (n < 1 || n > SEACHEST_MAX_RANDOM) { return SeachestBytes.Error("length must be 1..65536 bytes"); }
-    List<int> out = seachest_draw(m, n);
+    List<Tainted int> out = seachest_draw(m, n);
     if (out.len() != n) { return SeachestBytes.Error(seachest_draw_reason(m)); }
     return SeachestBytes.Ok(out, seachest_approved(m));
 }
@@ -586,7 +609,7 @@ SeachestBytes seachest_random(SeachestModule m, int n) {
 // --- MAC (HMAC-SHA-256/384/512) -----------------------------------------------------------
 
 // Import an HMAC key of 14..1024 bytes (at least 112 bits, design §4).
-SeachestMacKeyResult seachest_mac_key_import(SeachestModule m, int alg, List<int> key) {
+SeachestMacKeyResult seachest_mac_key_import(SeachestModule m, int alg, List<Tainted int> key) {
     if (!seachest_sha2_alg(alg)) { return SeachestMacKeyResult.Error("HMAC hash must be SHA-256, SHA-384 or SHA-512"); }
     if (!seachest_ready(m, SEACHEST_CAST_HMAC | seachest_sha2_cast(alg))) { return SeachestMacKeyResult.Error(m.reason); }
     if (key.len() < SEACHEST_MIN_MAC_KEY || key.len() > SEACHEST_MAX_MAC_KEY) { return SeachestMacKeyResult.Error("HMAC key must be 14..1024 bytes"); }
@@ -597,7 +620,7 @@ SeachestMacKeyResult seachest_mac_key_import(SeachestModule m, int alg, List<int
 // Import an HMAC key whose tags are truncated to tag_len bytes (16 up to the hash's
 // output length; SP 800-107 §5.3.3). The length is fixed for the key: verification
 // accepts only tags of exactly this length, so a forger cannot choose a shorter one.
-SeachestMacKeyResult seachest_mac_key_import_truncated(SeachestModule m, int alg, List<int> key, int tag_len) {
+SeachestMacKeyResult seachest_mac_key_import_truncated(SeachestModule m, int alg, List<Tainted int> key, int tag_len) {
     if (!seachest_sha2_alg(alg)) { return SeachestMacKeyResult.Error("HMAC hash must be SHA-256, SHA-384 or SHA-512"); }
     if (tag_len < SEACHEST_MIN_MAC_TAG || tag_len > alg / 8) { return SeachestMacKeyResult.Error("tag length must be 16 bytes up to the hash's output length"); }
     match (seachest_mac_key_import(m, alg, key)) {
@@ -613,20 +636,20 @@ SeachestMacKeyResult seachest_mac_key_import_truncated(SeachestModule m, int alg
 SeachestMacKeyResult seachest_mac_key_generate(SeachestModule m, int alg) {
     if (!seachest_sha2_alg(alg)) { return SeachestMacKeyResult.Error("HMAC hash must be SHA-256, SHA-384 or SHA-512"); }
     if (!seachest_ready(m, SEACHEST_CAST_HMAC | SEACHEST_CAST_DRBG | seachest_sha2_cast(alg))) { return SeachestMacKeyResult.Error(m.reason); }
-    List<int> key = seachest_draw(m, alg / 8);
+    List<Tainted int> key = seachest_draw(m, alg / 8);
     if (key.len() != alg / 8) { return SeachestMacKeyResult.Error(seachest_draw_reason(m)); }
     return SeachestMacKeyResult.Ok(new SeachestMacKey{alg: alg, tag_len: alg / 8, key: key, live: true, approved: seachest_approved(m), owner: m}, seachest_approved(m));
 }
 
 // The HMAC tag of msg (at most 64 MiB) under key.
-SeachestBytes seachest_mac(SeachestModule m, SeachestMacKey key, List<int> msg) {
+SeachestBytes seachest_mac(SeachestModule m, SeachestMacKey key, List<Tainted int> msg) {
     if (!seachest_ready(m, SEACHEST_CAST_HMAC | seachest_sha2_cast(key.alg))) { return SeachestBytes.Error(m.reason); }
     string refused = seachest_key_refusal(m, key.owner, key.live);
     if (refused != "") { return SeachestBytes.Error(refused); }
     if (msg.len() > SEACHEST_MAX_MESSAGE) { return SeachestBytes.Error("message longer than 64 MiB"); }
     if (!seachest_bytes_valid(msg)) { return SeachestBytes.Error("message is not a list of bytes"); }
-    List<int> full = sc_hmac(key.alg, key.key, msg);
-    List<int> tag = seachest_slice(full, 0, key.tag_len);
+    List<Tainted int> full = sc_hmac(key.alg, key.key, msg);
+    List<Tainted int> tag = seachest_slice(full, 0, key.tag_len);
     sc_ct_wipe(full);
     return SeachestBytes.Ok(tag, key.approved && seachest_approved(m));
 }
@@ -634,14 +657,14 @@ SeachestBytes seachest_mac(SeachestModule m, SeachestMacKey key, List<int> msg) 
 // Whether tag is the HMAC of msg under key, compared in constant time. The tag must be
 // exactly the key's tag length (the full output unless the key was imported with
 // seachest_mac_key_import_truncated).
-SeachestCheck seachest_mac_verify(SeachestModule m, SeachestMacKey key, List<int> msg, List<int> tag) {
+SeachestCheck seachest_mac_verify(SeachestModule m, SeachestMacKey key, List<Tainted int> msg, List<Tainted int> tag) {
     if (!seachest_ready(m, SEACHEST_CAST_HMAC | seachest_sha2_cast(key.alg))) { return SeachestCheck.Error(m.reason); }
     string refused = seachest_key_refusal(m, key.owner, key.live);
     if (refused != "") { return SeachestCheck.Error(refused); }
     if (msg.len() > SEACHEST_MAX_MESSAGE) { return SeachestCheck.Error("message longer than 64 MiB"); }
     if (tag.len() != key.tag_len) { return SeachestCheck.Error("tag is not the key's tag length"); }
     if (!seachest_bytes_valid(msg) || !seachest_bytes_valid(tag)) { return SeachestCheck.Error("input is not a list of bytes"); }
-    return SeachestCheck.Ok(sc_hmac_verify(key.alg, key.key, msg, tag), key.approved && seachest_approved(m));
+    return SeachestCheck.Ok(sc_yes(sc_hmac_verify(key.alg, key.key, msg, tag)), key.approved && seachest_approved(m));
 }
 
 void seachest_mac_key_zeroise(SeachestMacKey key) {
@@ -657,13 +680,13 @@ void seachest_mac_key_zeroise(SeachestMacKey key) {
 // Generate a 32-byte CMAC key from the DRBG.
 SeachestCmacKeyResult seachest_cmac_key_generate(SeachestModule m) {
     if (!seachest_ready(m, SEACHEST_CAST_CMAC | SEACHEST_CAST_DRBG)) { return SeachestCmacKeyResult.Error(m.reason); }
-    List<int> key = seachest_draw(m, SC_CMAC_KEY_BYTES);
+    List<Tainted int> key = seachest_draw(m, SC_CMAC_KEY_BYTES);
     if (key.len() != SC_CMAC_KEY_BYTES) { return SeachestCmacKeyResult.Error(seachest_draw_reason(m)); }
     return SeachestCmacKeyResult.Ok(new SeachestCmacKey{key: key, live: true, approved: seachest_approved(m), owner: m}, seachest_approved(m));
 }
 
 // Import a 32-byte CMAC key.
-SeachestCmacKeyResult seachest_cmac_key_import(SeachestModule m, List<int> key) {
+SeachestCmacKeyResult seachest_cmac_key_import(SeachestModule m, List<Tainted int> key) {
     if (!seachest_ready(m, SEACHEST_CAST_CMAC)) { return SeachestCmacKeyResult.Error(m.reason); }
     if (key.len() != SC_CMAC_KEY_BYTES) { return SeachestCmacKeyResult.Error("CMAC key must be 32 bytes"); }
     if (!seachest_bytes_valid(key)) { return SeachestCmacKeyResult.Error("key is not a list of bytes"); }
@@ -671,26 +694,26 @@ SeachestCmacKeyResult seachest_cmac_key_import(SeachestModule m, List<int> key) 
 }
 
 // The 16-byte AES-256-CMAC tag of msg (at most 64 MiB) under key.
-SeachestBytes seachest_cmac(SeachestModule m, SeachestCmacKey key, List<int> msg) {
+SeachestBytes seachest_cmac(SeachestModule m, SeachestCmacKey key, List<Tainted int> msg) {
     if (!seachest_ready(m, SEACHEST_CAST_CMAC)) { return SeachestBytes.Error(m.reason); }
     string refused = seachest_key_refusal(m, key.owner, key.live);
     if (refused != "") { return SeachestBytes.Error(refused); }
     if (msg.len() > SEACHEST_MAX_MESSAGE) { return SeachestBytes.Error("message longer than 64 MiB"); }
     if (!seachest_bytes_valid(msg)) { return SeachestBytes.Error("message is not a list of bytes"); }
-    List<int> tag = sc_cmac(key.key, msg);
+    List<Tainted int> tag = sc_cmac(key.key, msg);
     if (tag.len() != SC_CMAC_TAG_BYTES) { return SeachestBytes.Error("CMAC refused its parameters"); }
     return SeachestBytes.Ok(tag, key.approved && seachest_approved(m));
 }
 
 // Whether tag (16 bytes) is the AES-256-CMAC of msg under key, compared in constant time.
-SeachestCheck seachest_cmac_verify(SeachestModule m, SeachestCmacKey key, List<int> msg, List<int> tag) {
+SeachestCheck seachest_cmac_verify(SeachestModule m, SeachestCmacKey key, List<Tainted int> msg, List<Tainted int> tag) {
     if (!seachest_ready(m, SEACHEST_CAST_CMAC)) { return SeachestCheck.Error(m.reason); }
     string refused = seachest_key_refusal(m, key.owner, key.live);
     if (refused != "") { return SeachestCheck.Error(refused); }
     if (msg.len() > SEACHEST_MAX_MESSAGE) { return SeachestCheck.Error("message longer than 64 MiB"); }
     if (tag.len() != SC_CMAC_TAG_BYTES) { return SeachestCheck.Error("CMAC tag must be 16 bytes"); }
     if (!seachest_bytes_valid(msg) || !seachest_bytes_valid(tag)) { return SeachestCheck.Error("input is not a list of bytes"); }
-    return SeachestCheck.Ok(sc_cmac_verify(key.key, msg, tag), key.approved && seachest_approved(m));
+    return SeachestCheck.Ok(sc_yes(sc_cmac_verify(key.key, msg, tag)), key.approved && seachest_approved(m));
 }
 
 void seachest_cmac_key_zeroise(SeachestCmacKey key) {
@@ -723,7 +746,7 @@ private int seachest_rsa_hash_of(int scheme) {
 // must be exactly as long as the modulus. The result is approved for moduli of 2048, 3072
 // and 4096 bits, the sizes CAVP validates. Callers handling SECRET or TOP SECRET must
 // themselves require at least 3072 bits (ISM-1765). RSA leaves Seachest at the end of 2030.
-SeachestCheck seachest_rsa_verify(SeachestModule m, int scheme, List<int> n, List<int> e, List<int> msg, List<int> sig) {
+SeachestCheck seachest_rsa_verify(SeachestModule m, int scheme, List<Tainted int> n, List<Tainted int> e, List<Tainted int> msg, List<Tainted int> sig) {
     int alg = seachest_rsa_hash_of(scheme);
     if (alg == 0) { return SeachestCheck.Error("unknown RSA signature scheme"); }
     int hash_cast = SEACHEST_CAST_SHA512;
@@ -742,8 +765,8 @@ SeachestCheck seachest_rsa_verify(SeachestModule m, int scheme, List<int> n, Lis
     } else {
         valid = sc_rsa_verify_pkcs1(alg, n, e, msg, sig);
     }
-    int bits = sc_bn_bit_length(n);
-    bool sized = bits == 2048 || bits == 3072 || bits == 4096;
+    Tainted int bits = sc_bn_bit_length(n);
+    bool sized = sc_yes(bits == 2048 || bits == 3072 || bits == 4096);
     return SeachestCheck.Ok(valid, sized && seachest_approved(m));
 }
 
@@ -755,27 +778,27 @@ SeachestCheck seachest_rsa_verify(SeachestModule m, int scheme, List<int> n, Lis
 // parties' identities and the purpose). K(i) = SHA-384(i || secret || fixed_info), i a
 // 32-bit big-endian counter from 1. This is Capstan's key-derivation function
 // (CRYPTOGRAPHIC-ADMISSIBILITY §1.2): it uses only SHA-2.
-SeachestBytes seachest_kdf(SeachestModule m, List<int> secret, List<int> fixed_info, int length) {
+SeachestBytes seachest_kdf(SeachestModule m, List<Tainted int> secret, List<Tainted int> fixed_info, int length) {
     if (!seachest_ready(m, SEACHEST_CAST_KDA | SEACHEST_CAST_SHA512)) { return SeachestBytes.Error(m.reason); }
     if (secret.len() < 1 || secret.len() > SEACHEST_MAX_KDF_INPUT || fixed_info.len() > SEACHEST_MAX_KDF_INPUT) {
         return SeachestBytes.Error("KDF input out of range");
     }
     if (length < SEACHEST_MIN_DERIVED || length > SEACHEST_MAX_DERIVED) { return SeachestBytes.Error("KDF output length out of range"); }
     if (!seachest_bytes_valid(secret) || !seachest_bytes_valid(fixed_info)) { return SeachestBytes.Error("input is not a list of bytes"); }
-    List<int> out = sc_kda_onestep(SC_KDA_SHA384, secret, fixed_info, length);
+    List<Tainted int> out = sc_kda_onestep(SC_KDA_SHA384, secret, fixed_info, length);
     if (out.len() != length) { return SeachestBytes.Error("KDF refused its parameters"); }
     // Approved only within the parameters registered for CAVP testing
     // (tools/seachest/acvp/registration.json, KDA OneStep): a shared secret of 224 to 65,536
     // bits and at most 2,048 bits of output. Outside them the KDF still derives, but the
     // result is not approved.
-    bool registered = secret.len() >= SEACHEST_MIN_APPROVED_KDF_INPUT && secret.len() <= SEACHEST_MAX_APPROVED_KDF_INPUT && length <= SEACHEST_MAX_APPROVED_KDF_OUTPUT;
+    bool registered = sc_yes(secret.len() >= SEACHEST_MIN_APPROVED_KDF_INPUT && secret.len() <= SEACHEST_MAX_APPROVED_KDF_INPUT && length <= SEACHEST_MAX_APPROVED_KDF_OUTPUT);
     return SeachestBytes.Ok(out, seachest_approved(m) && registered);
 }
 
 // HKDF (SP 800-56C Rev. 2 two-step, RFC 5869) with HMAC-SHA-256/384/512: length bytes
 // (16..1024) from the input keying material ikm (1..65536 bytes), salt and info (each at
 // most 65536 bytes).
-SeachestBytes seachest_hkdf(SeachestModule m, int alg, List<int> ikm, List<int> salt, List<int> info, int length) {
+SeachestBytes seachest_hkdf(SeachestModule m, int alg, List<Tainted int> ikm, List<Tainted int> salt, List<Tainted int> info, int length) {
     if (!seachest_sha2_alg(alg)) { return SeachestBytes.Error("HKDF hash must be SHA-256, SHA-384 or SHA-512"); }
     if (!seachest_ready(m, SEACHEST_CAST_HKDF | SEACHEST_CAST_HMAC | seachest_sha2_cast(alg))) { return SeachestBytes.Error(m.reason); }
     if (ikm.len() < 1 || ikm.len() > SEACHEST_MAX_KDF_INPUT || salt.len() > SEACHEST_MAX_KDF_INPUT || info.len() > SEACHEST_MAX_KDF_INPUT) {
@@ -783,25 +806,25 @@ SeachestBytes seachest_hkdf(SeachestModule m, int alg, List<int> ikm, List<int> 
     }
     if (length < SEACHEST_MIN_DERIVED || length > SEACHEST_MAX_DERIVED || length > 255 * (alg / 8)) { return SeachestBytes.Error("HKDF output length out of range"); }
     if (!seachest_bytes_valid(ikm) || !seachest_bytes_valid(salt) || !seachest_bytes_valid(info)) { return SeachestBytes.Error("input is not a list of bytes"); }
-    List<int> out = sc_hkdf(alg, salt, ikm, info, length);
+    List<Tainted int> out = sc_hkdf(alg, salt, ikm, info, length);
     if (out.len() != length) { return SeachestBytes.Error("HKDF refused its parameters"); }
     // Approved only within the parameters registered for CAVP testing
     // (tools/seachest/acvp/registration.json, KDA HKDF): a shared secret of 224 to 65,536
     // bits and at most 2,048 bits of output. Outside them HKDF still derives, but the result
     // is not approved.
-    bool registered = ikm.len() >= SEACHEST_MIN_APPROVED_KDF_INPUT && ikm.len() <= SEACHEST_MAX_APPROVED_KDF_INPUT && length <= SEACHEST_MAX_APPROVED_KDF_OUTPUT;
+    bool registered = sc_yes(ikm.len() >= SEACHEST_MIN_APPROVED_KDF_INPUT && ikm.len() <= SEACHEST_MAX_APPROVED_KDF_INPUT && length <= SEACHEST_MAX_APPROVED_KDF_OUTPUT);
     return SeachestBytes.Ok(out, seachest_approved(m) && registered);
 }
 
 // PBKDF2-HMAC-SHA-256/512 (SP 800-132): password at most 256 bytes, salt 16..1024 bytes,
 // at least 1,000 iterations, output 14..1024 bytes, iterations x blocks at most 600,000.
-SeachestBytes seachest_pbkdf2(SeachestModule m, int alg, List<int> password, List<int> salt, int iterations, int length) {
+SeachestBytes seachest_pbkdf2(SeachestModule m, int alg, List<Tainted int> password, List<Tainted int> salt, int iterations, int length) {
     if (alg != SEACHEST_SHA256 && alg != SEACHEST_SHA512) { return SeachestBytes.Error("PBKDF2 hash must be SHA-256 or SHA-512"); }
     if (!seachest_ready(m, SEACHEST_CAST_PBKDF2 | SEACHEST_CAST_HMAC | seachest_sha2_cast(alg))) { return SeachestBytes.Error(m.reason); }
     if (iterations < SEACHEST_MIN_PBKDF2_ITERATIONS) { return SeachestBytes.Error("PBKDF2 needs at least 1000 iterations"); }
     if (length < SEACHEST_MIN_MAC_KEY) { return SeachestBytes.Error("PBKDF2 output must be at least 14 bytes"); }
     if (!seachest_bytes_valid(password) || !seachest_bytes_valid(salt)) { return SeachestBytes.Error("input is not a list of bytes"); }
-    List<int> out = sc_pbkdf2(alg, password, salt, iterations, length);
+    List<Tainted int> out = sc_pbkdf2(alg, password, salt, iterations, length);
     if (out.len() != length) { return SeachestBytes.Error("PBKDF2 parameters out of range"); }
     // Approved only within the parameters registered for CAVP testing
     // (tools/seachest/acvp/registration.json, PBKDF): a password of 8..128 bytes, a salt of
@@ -811,7 +834,7 @@ SeachestBytes seachest_pbkdf2(SeachestModule m, int alg, List<int> password, Lis
     // 600,000 iterations): the derivation works, but the result is not approved.
     int registered_iterations = SEACHEST_PBKDF2_REG_LONG_ITERATIONS;
     if (length <= SEACHEST_PBKDF2_REG_SHORT_OUTPUT) { registered_iterations = SEACHEST_PBKDF2_REG_SHORT_ITERATIONS; }
-    bool registered = password.len() >= 8 && password.len() <= 128 && salt.len() >= 16 && salt.len() <= 512
+    bool registered = sc_yes(password.len() >= 8 && password.len() <= 128 && salt.len() >= 16 && salt.len() <= 512)
         && length <= SEACHEST_PBKDF2_REG_MAX_OUTPUT && iterations <= registered_iterations;
     return SeachestBytes.Ok(out, seachest_approved(m) && registered);
 }
@@ -820,13 +843,13 @@ SeachestBytes seachest_pbkdf2(SeachestModule m, int alg, List<int> password, Lis
 
 SeachestAeadKeyResult seachest_aead_key_generate(SeachestModule m) {
     if (!seachest_ready(m, SEACHEST_CAST_GCM | SEACHEST_CAST_DRBG)) { return SeachestAeadKeyResult.Error(m.reason); }
-    List<int> key = seachest_draw(m, 32);
+    List<Tainted int> key = seachest_draw(m, 32);
     if (key.len() != 32) { return SeachestAeadKeyResult.Error(seachest_draw_reason(m)); }
     return SeachestAeadKeyResult.Ok(new SeachestAeadKey{key: key, uses: 0, live: true, approved: seachest_approved(m), generated: true, open_only: false, owner: m, count: none}, seachest_approved(m));
 }
 
 // Import a 32-byte AES-256 key, for example a key from seachest_kem_encapsulate.
-SeachestAeadKeyResult seachest_aead_key_import(SeachestModule m, List<int> key) {
+SeachestAeadKeyResult seachest_aead_key_import(SeachestModule m, List<Tainted int> key) {
     if (!seachest_ready(m, SEACHEST_CAST_GCM)) { return SeachestAeadKeyResult.Error(m.reason); }
     if (key.len() != 32) { return SeachestAeadKeyResult.Error("AES-256 key must be 32 bytes"); }
     if (!seachest_bytes_valid(key)) { return SeachestAeadKeyResult.Error("key is not a list of bytes"); }
@@ -838,7 +861,7 @@ SeachestAeadKeyResult seachest_aead_key_import(SeachestModule m, List<int> key) 
 // ciphertext || tag (16 bytes). A key handle is refused after 2^32 uses. The count
 // belongs to the handle: importing the same key bytes again starts a new count, so a
 // caller must import each key once and keep the handle.
-SeachestBytes seachest_aead_seal(SeachestModule m, SeachestAeadKey key, List<int> aad, List<int> plaintext) {
+SeachestBytes seachest_aead_seal(SeachestModule m, SeachestAeadKey key, List<Tainted int> aad, List<Tainted int> plaintext) {
     if (!seachest_ready(m, SEACHEST_CAST_GCM | SEACHEST_CAST_DRBG)) { return SeachestBytes.Error(m.reason); }
     string refused = seachest_key_refusal(m, key.owner, key.live);
     if (refused != "") { return SeachestBytes.Error(refused); }
@@ -847,7 +870,7 @@ SeachestBytes seachest_aead_seal(SeachestModule m, SeachestAeadKey key, List<int
     if (let shared = key.count) {
         if (shared.uses >= SEACHEST_GCM_MAX_USES) { return SeachestBytes.Error("this module handle has sealed 2^32 times under keys made from secrets, the limit for any one of them"); }
     }
-    List<int> iv = seachest_draw(m, 12);
+    List<Tainted int> iv = seachest_draw(m, 12);
     if (iv.len() != 12) { return SeachestBytes.Error(seachest_draw_reason(m)); }
     key.uses = key.uses + 1;
     if (let counted = key.count) { counted.uses = counted.uses + 1; }
@@ -864,12 +887,12 @@ SeachestBytes seachest_aead_seal(SeachestModule m, SeachestAeadKey key, List<int
 
 // Decrypt sealed = IV || ciphertext || tag from seachest_aead_seal. Gives the plaintext
 // only if the tag verifies.
-SeachestBytes seachest_aead_open(SeachestModule m, SeachestAeadKey key, List<int> aad, List<int> sealed) {
+SeachestBytes seachest_aead_open(SeachestModule m, SeachestAeadKey key, List<Tainted int> aad, List<Tainted int> sealed) {
     if (!seachest_ready(m, SEACHEST_CAST_GCM)) { return SeachestBytes.Error(m.reason); }
     string refused = seachest_key_refusal(m, key.owner, key.live);
     if (refused != "") { return SeachestBytes.Error(refused); }
     if (sealed.len() < 28) { return SeachestBytes.Error("sealed text shorter than IV and tag"); }
-    List<int> iv = seachest_slice(sealed, 0, 12);
+    List<Tainted int> iv = seachest_slice(sealed, 0, 12);
     match (sc_gcm_open(key.key, iv, aad, seachest_slice(sealed, 12, sealed.len()))) {
         case Ok(pt) { return SeachestBytes.Ok(pt, key.approved && seachest_approved(m)); }
         case Fail(why) { return SeachestBytes.Error(why); }
@@ -881,18 +904,18 @@ SeachestBytes seachest_aead_open(SeachestModule m, SeachestAeadKey key, List<int
 // one of the key's invocations, counted with its seals against the 2^32 limit for random IVs,
 // and approved on the same terms as sealing: only under a key the module made. A key that
 // opens only (seachest_kem_decapsulate_aead) cannot make a GMAC either.
-SeachestBytes seachest_gmac(SeachestModule m, SeachestAeadKey key, List<int> msg) {
-    return seachest_aead_seal(m, key, msg, new List<int>());
+SeachestBytes seachest_gmac(SeachestModule m, SeachestAeadKey key, List<Tainted int> msg) {
+    return seachest_aead_seal(m, key, msg, new List<Tainted int>());
 }
 
 // Whether mac (IV || tag, 28 bytes, from seachest_gmac) authenticates msg under key. Any
 // AEAD key may verify, an open-only one included.
-SeachestCheck seachest_gmac_verify(SeachestModule m, SeachestAeadKey key, List<int> msg, List<int> mac) {
+SeachestCheck seachest_gmac_verify(SeachestModule m, SeachestAeadKey key, List<Tainted int> msg, List<Tainted int> mac) {
     if (!seachest_ready(m, SEACHEST_CAST_GCM)) { return SeachestCheck.Error(m.reason); }
     string refused = seachest_key_refusal(m, key.owner, key.live);
     if (refused != "") { return SeachestCheck.Error(refused); }
     if (mac.len() != 28) { return SeachestCheck.Error("GMAC must be 28 bytes: IV and tag"); }
-    List<int> iv = seachest_slice(mac, 0, 12);
+    List<Tainted int> iv = seachest_slice(mac, 0, 12);
     string bad = sc_gcm_refusal(key.key, iv, msg, 0);
     if (bad != "") { return SeachestCheck.Error(bad); }
     if (!seachest_bytes_valid(mac)) { return SeachestCheck.Error("input is not a list of bytes"); }
@@ -921,13 +944,13 @@ void seachest_aead_key_zeroise(SeachestAeadKey key) {
 // Generate a 32-byte key-wrapping key from the DRBG.
 SeachestWrapKeyResult seachest_wrap_key_generate(SeachestModule m) {
     if (!seachest_ready(m, SEACHEST_CAST_KW | SEACHEST_CAST_DRBG)) { return SeachestWrapKeyResult.Error(m.reason); }
-    List<int> key = seachest_draw(m, 32);
+    List<Tainted int> key = seachest_draw(m, 32);
     if (key.len() != 32) { return SeachestWrapKeyResult.Error(seachest_draw_reason(m)); }
     return SeachestWrapKeyResult.Ok(new SeachestWrapKey{key: key, live: true, approved: seachest_approved(m), owner: m}, seachest_approved(m));
 }
 
 // Import a 32-byte key-wrapping key, for example one released by a hardware key store.
-SeachestWrapKeyResult seachest_wrap_key_import(SeachestModule m, List<int> key) {
+SeachestWrapKeyResult seachest_wrap_key_import(SeachestModule m, List<Tainted int> key) {
     if (!seachest_ready(m, SEACHEST_CAST_KW)) { return SeachestWrapKeyResult.Error(m.reason); }
     if (key.len() != 32) { return SeachestWrapKeyResult.Error("key-wrapping key must be 32 bytes"); }
     if (!seachest_bytes_valid(key)) { return SeachestWrapKeyResult.Error("key is not a list of bytes"); }
@@ -954,7 +977,7 @@ SeachestBytes seachest_aead_key_wrap(SeachestModule m, SeachestWrapKey kek, Seac
 // as an imported key: it opens with approval, and seals, but its seals are not approved,
 // because the module cannot count invocations a key made before it was wrapped (as for
 // seachest_aead_key_import). A key wrapped open-only comes back open-only.
-SeachestAeadKeyResult seachest_aead_key_unwrap(SeachestModule m, SeachestWrapKey kek, List<int> wrapped) {
+SeachestAeadKeyResult seachest_aead_key_unwrap(SeachestModule m, SeachestWrapKey kek, List<Tainted int> wrapped) {
     if (!seachest_ready(m, SEACHEST_CAST_KW | SEACHEST_CAST_GCM)) { return SeachestAeadKeyResult.Error(m.reason); }
     string refused = seachest_key_refusal(m, kek.owner, kek.live);
     if (refused != "") { return SeachestAeadKeyResult.Error(refused); }
@@ -962,15 +985,15 @@ SeachestAeadKeyResult seachest_aead_key_unwrap(SeachestModule m, SeachestWrapKey
     if (!seachest_bytes_valid(wrapped)) { return SeachestAeadKeyResult.Error("wrapped key is not a list of bytes"); }
     match (sc_kw_unwrap(kek.key, false, wrapped)) {
         case Ok(payload) {
-            int kind = seachest_wrap_header_type(payload);
+            Tainted int kind = seachest_wrap_header_type(payload);
             if (kind != SEACHEST_WRAP_TYPE_AEAD && kind != SEACHEST_WRAP_TYPE_AEAD_OPEN_ONLY) {
                 sc_ct_wipe(payload);
                 return SeachestAeadKeyResult.Error("wrapped key is not an AES-256-GCM key");
             }
-            List<int> key = seachest_slice(payload, SEACHEST_WRAP_HEADER_BYTES, payload.len());
+            List<Tainted int> key = seachest_slice(payload, SEACHEST_WRAP_HEADER_BYTES, payload.len());
             sc_ct_wipe(payload);
             bool approved = kek.approved && seachest_approved(m);
-            return SeachestAeadKeyResult.Ok(new SeachestAeadKey{key: key, uses: 0, live: true, approved: approved, generated: false, open_only: kind == SEACHEST_WRAP_TYPE_AEAD_OPEN_ONLY, owner: m, count: none}, approved);
+            return SeachestAeadKeyResult.Ok(new SeachestAeadKey{key: key, uses: 0, live: true, approved: approved, generated: false, open_only: sc_yes(kind == SEACHEST_WRAP_TYPE_AEAD_OPEN_ONLY), owner: m, count: none}, approved);
         }
         case Fail(why) { return SeachestAeadKeyResult.Error(why); }
     }
@@ -988,7 +1011,7 @@ SeachestBytes seachest_wrap_key_wrap(SeachestModule m, SeachestWrapKey kek, Seac
 }
 
 // Unwrap a key-wrapping key that seachest_wrap_key_wrap wrapped under kek.
-SeachestWrapKeyResult seachest_wrap_key_unwrap(SeachestModule m, SeachestWrapKey kek, List<int> wrapped) {
+SeachestWrapKeyResult seachest_wrap_key_unwrap(SeachestModule m, SeachestWrapKey kek, List<Tainted int> wrapped) {
     if (!seachest_ready(m, SEACHEST_CAST_KW)) { return SeachestWrapKeyResult.Error(m.reason); }
     string refused = seachest_key_refusal(m, kek.owner, kek.live);
     if (refused != "") { return SeachestWrapKeyResult.Error(refused); }
@@ -1000,7 +1023,7 @@ SeachestWrapKeyResult seachest_wrap_key_unwrap(SeachestModule m, SeachestWrapKey
                 sc_ct_wipe(payload);
                 return SeachestWrapKeyResult.Error("wrapped key is not a key-wrapping key");
             }
-            List<int> key = seachest_slice(payload, SEACHEST_WRAP_HEADER_BYTES, payload.len());
+            List<Tainted int> key = seachest_slice(payload, SEACHEST_WRAP_HEADER_BYTES, payload.len());
             sc_ct_wipe(payload);
             bool approved = kek.approved && seachest_approved(m);
             return SeachestWrapKeyResult.Ok(new SeachestWrapKey{key: key, live: true, approved: approved, owner: m}, approved);
@@ -1022,7 +1045,7 @@ SeachestSigningKeyResult seachest_signing_key_generate(SeachestModule m, int kin
     int need = seachest_sig_casts(kind);
     if (need == 0) { return SeachestSigningKeyResult.Error("unknown signature kind"); }
     if (!seachest_ready(m, need | SEACHEST_CAST_DRBG)) { return SeachestSigningKeyResult.Error(m.reason); }
-    SeachestSigningKey key = new SeachestSigningKey{kind: kind, ec_d: new List<int>(), ec_pub: new List<int>(), pq_sk: new List<int>(), pq_pk: new List<int>(), live: true, approved: seachest_approved(m), owner: m};
+    SeachestSigningKey key = new SeachestSigningKey{kind: kind, ec_d: new List<Tainted int>(), ec_pub: new List<Tainted int>(), pq_sk: new List<Tainted int>(), pq_pk: new List<Tainted int>(), live: true, approved: seachest_approved(m), owner: m};
     if (kind != SEACHEST_MLDSA_87) {
         ScEcCurve c = seachest_sig_curve(kind);
         ScEcKeyPair pair = seachest_ec_keypair(m, c);
@@ -1031,7 +1054,7 @@ SeachestSigningKeyResult seachest_signing_key_generate(SeachestModule m, int kin
         key.ec_pub = seachest_concat(pair.qx, pair.qy);
     }
     if (kind == SEACHEST_MLDSA_87 || kind == SEACHEST_SIG_HYBRID) {
-        List<int> xi = seachest_draw(m, 32);
+        List<Tainted int> xi = seachest_draw(m, 32);
         if (xi.len() != 32) {
             seachest_signing_key_zeroise(key);
             return SeachestSigningKeyResult.Error(seachest_draw_reason(m));
@@ -1042,10 +1065,10 @@ SeachestSigningKeyResult seachest_signing_key_generate(SeachestModule m, int kin
         key.pq_pk = keys.pk;
     }
     // Pairwise consistency test (§6.2): sign a fixed message and verify it.
-    List<int> probe = seachest_text_bytes("Seachest pairwise consistency test");
-    bool consistent = false;
-    match (seachest_sign_raw(m, key, probe, new List<int>())) {
-        case Ok(sig, _approved) { consistent = seachest_verify_raw(kind, seachest_signing_public_key(key), probe, new List<int>(), sig); }
+    List<Tainted int> probe = seachest_text_bytes("Seachest pairwise consistency test");
+    Tainted bool consistent = false;
+    match (seachest_sign_raw(m, key, probe, new List<Tainted int>())) {
+        case Ok(sig, _approved) { consistent = seachest_verify_raw(kind, seachest_signing_public_key(key), probe, new List<Tainted int>(), sig); }
         case Error(why) {
             seachest_signing_key_zeroise(key);
             return SeachestSigningKeyResult.Error(why);
@@ -1062,7 +1085,7 @@ SeachestSigningKeyResult seachest_signing_key_generate(SeachestModule m, int kin
 
 // The public key, to give to verifiers: x || y for ECDSA (64 or 96 bytes), the ML-DSA-87
 // public key (2592 bytes), or both for the hybrid (96 + 2592 bytes).
-List<int> seachest_signing_public_key(SeachestSigningKey key) {
+List<Tainted int> seachest_signing_public_key(SeachestSigningKey key) {
     return seachest_concat(key.ec_pub, key.pq_pk);
 }
 
@@ -1074,14 +1097,14 @@ int seachest_signing_key_kind(SeachestSigningKey key) {
 // must be empty for ECDSA. ECDSA signs SHA-256(msg) on P-256 and SHA-384(msg) on P-384
 // and gives r || s. ML-DSA is hedged (fresh randomness from the DRBG). The hybrid binds
 // both signatures to the whole hybrid public key and the context, and gives ECDSA (96 bytes) || ML-DSA.
-SeachestBytes seachest_sign(SeachestModule m, SeachestSigningKey key, List<int> msg, List<int> context) {
+SeachestBytes seachest_sign(SeachestModule m, SeachestSigningKey key, List<Tainted int> msg, List<Tainted int> context) {
     if (!seachest_ready(m, seachest_sig_casts(key.kind) | SEACHEST_CAST_DRBG)) { return SeachestBytes.Error(m.reason); }
     return seachest_sign_raw(m, key, msg, context);
 }
 
 // Whether sig is a valid signature of msg under public_key of the given kind. For the
 // hybrid both signatures must verify.
-SeachestCheck seachest_verify(SeachestModule m, int kind, List<int> public_key, List<int> msg, List<int> context, List<int> sig) {
+SeachestCheck seachest_verify(SeachestModule m, int kind, List<Tainted int> public_key, List<Tainted int> msg, List<Tainted int> context, List<Tainted int> sig) {
     int need = seachest_sig_casts(kind);
     if (need == 0) { return SeachestCheck.Error("unknown signature kind"); }
     if (!seachest_ready(m, need)) { return SeachestCheck.Error(m.reason); }
@@ -1091,7 +1114,7 @@ SeachestCheck seachest_verify(SeachestModule m, int kind, List<int> public_key, 
     if (!seachest_bytes_valid(public_key) || !seachest_bytes_valid(msg) || !seachest_bytes_valid(context) || !seachest_bytes_valid(sig)) {
         return SeachestCheck.Error("input is not a list of bytes");
     }
-    return SeachestCheck.Ok(seachest_verify_raw(kind, public_key, msg, context, sig), seachest_approved(m));
+    return SeachestCheck.Ok(sc_yes(seachest_verify_raw(kind, public_key, msg, context, sig)), seachest_approved(m));
 }
 
 void seachest_signing_key_zeroise(SeachestSigningKey key) {
@@ -1108,8 +1131,8 @@ SeachestKemKeyResult seachest_kem_key_generate(SeachestModule m, int kind) {
     int need = seachest_kem_casts(kind);
     if (need == 0) { return SeachestKemKeyResult.Error("unknown key-establishment kind"); }
     if (!seachest_ready(m, need | SEACHEST_CAST_DRBG)) { return SeachestKemKeyResult.Error(m.reason); }
-    SeachestKemKey key = new SeachestKemKey{kind: kind, ec_d: new List<int>(), ec_pub: new List<int>(), pq_dk: new List<int>(), pq_ek: new List<int>(), live: true, approved: seachest_approved(m), owner: m};
-    bool consistent = true;
+    SeachestKemKey key = new SeachestKemKey{kind: kind, ec_d: new List<Tainted int>(), ec_pub: new List<Tainted int>(), pq_dk: new List<Tainted int>(), pq_ek: new List<Tainted int>(), live: true, approved: seachest_approved(m), owner: m};
+    Tainted bool consistent = true;
     if (kind != SEACHEST_MLKEM_1024) {
         ScEcCurve c = seachest_kem_curve(kind);
         ScEcKeyPair pair = seachest_ec_keypair(m, c);
@@ -1119,13 +1142,13 @@ SeachestKemKeyResult seachest_kem_key_generate(SeachestModule m, int kind) {
         consistent = sc_ec_keypair_consistent(c, pair.d, pair.qx, pair.qy);
     }
     if (kind == SEACHEST_MLKEM_1024 || kind == SEACHEST_KEM_HYBRID) {
-        List<int> seed = seachest_draw(m, 64);
+        List<Tainted int> seed = seachest_draw(m, 64);
         if (seed.len() != 64) {
             seachest_kem_key_zeroise(key);
             return SeachestKemKeyResult.Error(seachest_draw_reason(m));
         }
-        List<int> d = seachest_slice(seed, 0, 32);
-        List<int> z = seachest_slice(seed, 32, 64);
+        List<Tainted int> d = seachest_slice(seed, 0, 32);
+        List<Tainted int> z = seachest_slice(seed, 32, 64);
         ScMlkemKeys keys = sc_mlkem_keygen(sc_mlkem_1024(), d, z);
         sc_ct_wipe(seed);
         sc_ct_wipe(d);
@@ -1133,7 +1156,7 @@ SeachestKemKeyResult seachest_kem_key_generate(SeachestModule m, int kind) {
         key.pq_dk = keys.dk;
         key.pq_ek = keys.ek;
         // Pairwise consistency test for ML-KEM: encapsulate, then decapsulate.
-        List<int> probe = seachest_draw(m, 32);
+        List<Tainted int> probe = seachest_draw(m, 32);
         if (probe.len() != 32) {
             seachest_kem_key_zeroise(key);
             return SeachestKemKeyResult.Error(seachest_draw_reason(m));
@@ -1156,7 +1179,7 @@ SeachestKemKeyResult seachest_kem_key_generate(SeachestModule m, int kind) {
 
 // The public key, to give to senders: x || y for ECDH (64 or 96 bytes), the ML-KEM-1024
 // encapsulation key (1568 bytes), or both for the hybrid (96 + 1568 bytes).
-List<int> seachest_kem_public_key(SeachestKemKey key) {
+List<Tainted int> seachest_kem_public_key(SeachestKemKey key) {
     return seachest_concat(key.ec_pub, key.pq_ek);
 }
 
@@ -1170,7 +1193,7 @@ int seachest_kem_key_kind(SeachestKemKey key) {
 // never leave the module: they go through the one-step KDF of SP 800-56C Rev. 2 with
 // SHA-384, with Z (ECDH) and then K (ML-KEM) as the shared secret Z' = Z || T, the form
 // with an auxiliary shared secret.
-SeachestEncapsulation seachest_kem_encapsulate(SeachestModule m, int kind, List<int> public_key, List<int> info, int length) {
+SeachestEncapsulation seachest_kem_encapsulate(SeachestModule m, int kind, List<Tainted int> public_key, List<Tainted int> info, int length) {
     int need = seachest_kem_casts(kind);
     if (need == 0) { return SeachestEncapsulation.Error("unknown key-establishment kind"); }
     if (!seachest_ready(m, need | SEACHEST_CAST_DRBG)) { return SeachestEncapsulation.Error(m.reason); }
@@ -1179,7 +1202,7 @@ SeachestEncapsulation seachest_kem_encapsulate(SeachestModule m, int kind, List<
     if (public_key.len() != seachest_kem_public_len(kind) || !seachest_bytes_valid(public_key)) { return SeachestEncapsulation.Error("public key has the wrong length for its kind"); }
     match (seachest_kem_encaps_raw(m, kind, public_key)) {
         case Ok(ct, secret, _ok) {
-            List<int> derived = seachest_kem_kdf(kind, SEACHEST_KEM_LABEL, secret, public_key, ct, info, length);
+            List<Tainted int> derived = seachest_kem_kdf(kind, SEACHEST_KEM_LABEL, secret, public_key, ct, info, length);
             sc_ct_wipe(secret);
             return SeachestEncapsulation.Ok(ct, derived, seachest_approved(m) && length <= SEACHEST_MAX_APPROVED_KDF_OUTPUT);
         }
@@ -1190,10 +1213,10 @@ SeachestEncapsulation seachest_kem_encapsulate(SeachestModule m, int kind, List<
 // The KEM's raw shared secret for public_key (Z, Z || K, or K) and the ciphertext, as
 // Ok(ciphertext, secret, true). Inside the module only: every caller derives from the secret
 // and wipes it.
-private SeachestEncapsulation seachest_kem_encaps_raw(SeachestModule m, int kind, List<int> public_key) {
+private SeachestEncapsulation seachest_kem_encaps_raw(SeachestModule m, int kind, List<Tainted int> public_key) {
     int eb = seachest_kem_ec_pub_len(kind);
-    List<int> ct = new List<int>();
-    List<int> secret = new List<int>();
+    List<Tainted int> ct = new List<Tainted int>();
+    List<Tainted int> secret = new List<Tainted int>();
     if (kind != SEACHEST_MLKEM_1024) {
         ScEcCurve c = seachest_kem_curve(kind);
         ScEcKeyPair eph = seachest_ec_keypair(m, c);
@@ -1205,13 +1228,13 @@ private SeachestEncapsulation seachest_kem_encaps_raw(SeachestModule m, int kind
         secret = z.z;
     }
     if (kind == SEACHEST_MLKEM_1024 || kind == SEACHEST_KEM_HYBRID) {
-        List<int> msg = seachest_draw(m, 32);
+        List<Tainted int> msg = seachest_draw(m, 32);
         if (msg.len() != 32) { sc_ct_wipe(secret); return SeachestEncapsulation.Error(seachest_draw_reason(m)); }
         ScMlkemEncaps enc = sc_mlkem_encaps(sc_mlkem_1024(), seachest_slice(public_key, eb, public_key.len()), msg);
         sc_ct_wipe(msg);
         if (!enc.ok) { sc_ct_wipe(secret); return SeachestEncapsulation.Error("invalid ML-KEM encapsulation key"); }
         ct = seachest_concat(ct, enc.c);
-        List<int> both = seachest_concat(secret, enc.k);
+        List<Tainted int> both = seachest_concat(secret, enc.k);
         sc_ct_wipe(secret);
         sc_ct_wipe(enc.k);
         secret = both;
@@ -1222,7 +1245,7 @@ private SeachestEncapsulation seachest_kem_encaps_raw(SeachestModule m, int kind
 // The derived key for a ciphertext from seachest_kem_encapsulate, with the same info and
 // length. An ML-KEM ciphertext that fails decryption gives an unrelated key (implicit
 // rejection), never an error that would tell a sender why.
-SeachestBytes seachest_kem_decapsulate(SeachestModule m, SeachestKemKey key, List<int> ciphertext, List<int> info, int length) {
+SeachestBytes seachest_kem_decapsulate(SeachestModule m, SeachestKemKey key, List<Tainted int> ciphertext, List<Tainted int> info, int length) {
     int kind = key.kind;
     if (!seachest_ready(m, seachest_kem_casts(kind))) { return SeachestBytes.Error(m.reason); }
     string refused = seachest_key_refusal(m, key.owner, key.live);
@@ -1232,7 +1255,7 @@ SeachestBytes seachest_kem_decapsulate(SeachestModule m, SeachestKemKey key, Lis
     if (ciphertext.len() != seachest_kem_ct_len(kind) || !seachest_bytes_valid(ciphertext)) { return SeachestBytes.Error("ciphertext has the wrong length for its kind"); }
     match (seachest_kem_decaps_raw(key, ciphertext)) {
         case Ok(secret, _ok) {
-            List<int> derived = seachest_kem_kdf(kind, SEACHEST_KEM_LABEL, secret, seachest_kem_public_key(key), ciphertext, info, length);
+            List<Tainted int> derived = seachest_kem_kdf(kind, SEACHEST_KEM_LABEL, secret, seachest_kem_public_key(key), ciphertext, info, length);
             sc_ct_wipe(secret);
             return SeachestBytes.Ok(derived, key.approved && seachest_approved(m) && length <= SEACHEST_MAX_APPROVED_KDF_OUTPUT);
         }
@@ -1242,10 +1265,10 @@ SeachestBytes seachest_kem_decapsulate(SeachestModule m, SeachestKemKey key, Lis
 
 // The KEM's raw shared secret for a ciphertext under key, as Ok(secret, true). Inside the
 // module only, like seachest_kem_encaps_raw.
-private SeachestBytes seachest_kem_decaps_raw(SeachestKemKey key, List<int> ciphertext) {
+private SeachestBytes seachest_kem_decaps_raw(SeachestKemKey key, List<Tainted int> ciphertext) {
     int kind = key.kind;
     int eb = seachest_kem_ec_pub_len(kind);
-    List<int> secret = new List<int>();
+    List<Tainted int> secret = new List<Tainted int>();
     if (kind != SEACHEST_MLKEM_1024) {
         ScEcCurve c = seachest_kem_curve(kind);
         ScEcdhResult z = sc_ecdh_shared_secret(c, key.ec_d, seachest_slice(ciphertext, 0, eb / 2), seachest_slice(ciphertext, eb / 2, eb));
@@ -1255,7 +1278,7 @@ private SeachestBytes seachest_kem_decaps_raw(SeachestKemKey key, List<int> ciph
     if (kind == SEACHEST_MLKEM_1024 || kind == SEACHEST_KEM_HYBRID) {
         ScMlkemDecaps dec = sc_mlkem_decaps(sc_mlkem_1024(), key.pq_dk, seachest_slice(ciphertext, eb, ciphertext.len()));
         if (!dec.ok) { sc_ct_wipe(secret); return SeachestBytes.Error("ML-KEM decapsulation refused its input"); }
-        List<int> both = seachest_concat(secret, dec.k);
+        List<Tainted int> both = seachest_concat(secret, dec.k);
         sc_ct_wipe(secret);
         sc_ct_wipe(dec.k);
         secret = both;
@@ -1269,7 +1292,7 @@ private SeachestBytes seachest_kem_decaps_raw(SeachestKemKey key, List<int> ciph
 // under its own algorithm identifier ("Seachest AEAD key establishment v2"), so no other
 // service can give the same key as bytes. The module made it and counts every seal under it, so sealing under it is approved
 // (IG C.H), as with seachest_aead_key_generate. info (at most 1024 bytes) is bound in.
-SeachestAeadEncapsulation seachest_kem_encapsulate_aead(SeachestModule m, int kind, List<int> public_key, List<int> info) {
+SeachestAeadEncapsulation seachest_kem_encapsulate_aead(SeachestModule m, int kind, List<Tainted int> public_key, List<Tainted int> info) {
     int need = seachest_kem_casts(kind);
     if (need == 0) { return SeachestAeadEncapsulation.Error("unknown key-establishment kind"); }
     if (!seachest_ready(m, need | SEACHEST_CAST_DRBG | SEACHEST_CAST_GCM)) { return SeachestAeadEncapsulation.Error(m.reason); }
@@ -1278,7 +1301,7 @@ SeachestAeadEncapsulation seachest_kem_encapsulate_aead(SeachestModule m, int ki
     if (public_key.len() != seachest_kem_public_len(kind) || !seachest_bytes_valid(public_key)) { return SeachestAeadEncapsulation.Error("public key has the wrong length for its kind"); }
     match (seachest_kem_encaps_raw(m, kind, public_key)) {
         case Ok(ct, secret, _ok) {
-            List<int> derived = seachest_kem_kdf(kind, SEACHEST_KEM_AEAD_LABEL, secret, public_key, ct, info, 32);
+            List<Tainted int> derived = seachest_kem_kdf(kind, SEACHEST_KEM_AEAD_LABEL, secret, public_key, ct, info, 32);
             sc_ct_wipe(secret);
             SeachestAeadKey aead = new SeachestAeadKey{key: derived, uses: 0, live: true, approved: seachest_approved(m), generated: true, open_only: false, owner: m, count: none};
             return SeachestAeadEncapsulation.Ok(ct, aead, seachest_approved(m));
@@ -1292,7 +1315,7 @@ SeachestAeadEncapsulation seachest_kem_encapsulate_aead(SeachestModule m, int ki
 // sender holds the same key, and only one party's seals can be counted. To reply, encapsulate
 // to the sender's own public key. A tampered ML-KEM ciphertext gives an unrelated key
 // (implicit rejection), so opening fails rather than the decapsulation.
-SeachestAeadKeyResult seachest_kem_decapsulate_aead(SeachestModule m, SeachestKemKey key, List<int> ciphertext, List<int> info) {
+SeachestAeadKeyResult seachest_kem_decapsulate_aead(SeachestModule m, SeachestKemKey key, List<Tainted int> ciphertext, List<Tainted int> info) {
     int kind = key.kind;
     if (!seachest_ready(m, seachest_kem_casts(kind) | SEACHEST_CAST_GCM)) { return SeachestAeadKeyResult.Error(m.reason); }
     string refused = seachest_key_refusal(m, key.owner, key.live);
@@ -1302,7 +1325,7 @@ SeachestAeadKeyResult seachest_kem_decapsulate_aead(SeachestModule m, SeachestKe
     if (ciphertext.len() != seachest_kem_ct_len(kind) || !seachest_bytes_valid(ciphertext)) { return SeachestAeadKeyResult.Error("ciphertext has the wrong length for its kind"); }
     match (seachest_kem_decaps_raw(key, ciphertext)) {
         case Ok(secret, _ok) {
-            List<int> derived = seachest_kem_kdf(kind, SEACHEST_KEM_AEAD_LABEL, secret, seachest_kem_public_key(key), ciphertext, info, 32);
+            List<Tainted int> derived = seachest_kem_kdf(kind, SEACHEST_KEM_AEAD_LABEL, secret, seachest_kem_public_key(key), ciphertext, info, 32);
             sc_ct_wipe(secret);
             bool approved = key.approved && seachest_approved(m);
             SeachestAeadKey aead = new SeachestAeadKey{key: derived, uses: 0, live: true, approved: approved, generated: false, open_only: true, owner: m, count: none};
@@ -1326,13 +1349,46 @@ void seachest_kem_key_zeroise(SeachestKemKey key) {
 // refused after its own seachest_secret_zeroise or its module's seachest_zeroise, and is
 // wiped by both. Lengths are exact: nothing is truncated or padded.
 
+// A new session on m. Open one for each conversation or connection, and close it when that ends:
+// the secrets it makes are counted against its own allowance of 8,192, so nothing a peer does in
+// one session can stop another (the limits are listed at SEACHEST_MAX_SESSION_SECRETS).
+SeachestSessionResult seachest_session_open(SeachestModule m) {
+    if (!seachest_ready(m, 0)) { return SeachestSessionResult.Error(m.reason); }
+    if (m.charged + SEACHEST_SESSION_FLOOR > SEACHEST_MAX_LIVE_SECRETS) {
+        return SeachestSessionResult.Error("the module handle is at its limit of 65536 live secrets over all its sessions, of which each open session has 32 set aside: close sessions no longer needed (seachest_session_close)");
+    }
+    m.next_session += 1;
+    SeachestSession session = new SeachestSession{module: m, id: m.next_session, open: true, live: 0, secrets: new List<SeachestSecretCell>(), prune_at: 64};
+    m.sessions.push(session);
+    m.charged += SEACHEST_SESSION_FLOOR;
+    return SeachestSessionResult.Ok(session, seachest_approved(m));
+}
+
+// Zeroise every secret the session made, and refuse it from then on. AES keys made from its
+// secrets are separate (seachest_aead_key_zeroise).
+void seachest_session_close(SeachestSession session) {
+    if (!session.open) { return; }
+    SeachestModule m = session.module;
+    m.charged -= seachest_session_charge(session.live);
+    seachest_session_wipe(session);
+    List<SeachestSession> kept = new List<SeachestSession>();
+    for (int i = 0; i < m.sessions.len(); i += 1) {
+        if (m.sessions[i].open) { kept.push(m.sessions[i]); }
+    }
+    m.sessions = kept;
+}
+
+// How many live secrets the session holds, of the 8,192 it may.
+int seachest_session_live(SeachestSession session) { return session.live; }
+
 // HKDF (RFC 5869, SP 800-56C Rev. 2 two-step) with HMAC-SHA-256/384/512 whose input keying
 // material is the concatenation of inputs (1..8 Shared or Root secrets), with salt a Root
 // secret or, when none, HashLen zero bytes; info is public (at most 1024 bytes). Each of the
 // parts (1..8) is a new secret of its part's usage and length (Root, Chain, Header or Message;
 // Shared comes only from key establishment), from its own HKDF-Expand of the one PRK with
 // info || seachest_part_info's suffix, which binds its usage, length and index.
-SeachestSecretsResult seachest_hkdf_secrets(SeachestModule m, int alg, List<SeachestSecret> inputs, SeachestSecret? salt, List<Tainted int> info, List<SeachestPart> parts) {
+SeachestSecretsResult seachest_hkdf_secrets(SeachestSession session, int alg, List<SeachestSecret> inputs, SeachestSecret? salt, List<Tainted int> info, List<SeachestPart> parts) {
+    SeachestModule m = session.module;
     if (!seachest_sha2_alg(alg)) { return SeachestSecretsResult.Error("HKDF hash must be SHA-256, SHA-384 or SHA-512"); }
     if (!seachest_ready(m, SEACHEST_CAST_HKDF | SEACHEST_CAST_HMAC | seachest_sha2_cast(alg))) { return SeachestSecretsResult.Error(m.reason); }
     if (inputs.len() < 1 || inputs.len() > SEACHEST_MAX_SECRET_PARTS) { return SeachestSecretsResult.Error("HKDF takes 1..8 input secrets"); }
@@ -1342,9 +1398,9 @@ SeachestSecretsResult seachest_hkdf_secrets(SeachestModule m, int alg, List<Seac
     string test_only = seachest_test_handle_refusal(m);
     if (test_only != "") { return SeachestSecretsResult.Error(test_only); }
     bool approved = seachest_approved(m);
-    int input_len = 0;
+    Tainted int input_len = 0;
     for (int i = 0; i < inputs.len(); i += 1) {
-        string refused = seachest_secret_refusal(m, inputs[i]);
+        string refused = seachest_session_refusal(session, inputs[i]);
         if (refused != "") { return SeachestSecretsResult.Error(refused); }
         if (inputs[i].usage != SeachestUsage.Shared && inputs[i].usage != SeachestUsage.Root) {
             return SeachestSecretsResult.Error("HKDF input keying material must be a Shared or Root secret, not " + seachest_usage_name(inputs[i].usage));
@@ -1352,9 +1408,9 @@ SeachestSecretsResult seachest_hkdf_secrets(SeachestModule m, int alg, List<Seac
         approved = approved && inputs[i].approved;
         input_len = input_len + inputs[i].cell.bytes.len();
     }
-    List<int> salt_bytes = new List<int>();
+    List<Tainted int> salt_bytes = new List<Tainted int>();
     if (let s = salt) {
-        string refused = seachest_secret_refusal(m, s);
+        string refused = seachest_session_refusal(session, s);
         if (refused != "") { return SeachestSecretsResult.Error(refused); }
         if (s.usage != SeachestUsage.Root) { return SeachestSecretsResult.Error("an HKDF salt secret must be a Root secret, not " + seachest_usage_name(s.usage)); }
         approved = approved && s.approved;
@@ -1368,24 +1424,25 @@ SeachestSecretsResult seachest_hkdf_secrets(SeachestModule m, int alg, List<Seac
         total = total + parts[j].length;
     }
     if (total > 255 * (alg / 8)) { return SeachestSecretsResult.Error("HKDF output longer than 255 x the hash length"); }
-    if (!seachest_secret_room(m, SEACHEST_MAX_SECRET_PARTS)) { return SeachestSecretsResult.Error("too many live secrets on this module handle: zeroise those no longer needed"); }
-    List<int> input = new List<int>();
+    string full = seachest_secret_room(session, SEACHEST_MAX_SECRET_PARTS);
+    if (full != "") { return SeachestSecretsResult.Error(full); }
+    List<Tainted int> input = new List<Tainted int>();
     for (int k = 0; k < inputs.len(); k += 1) {
-        List<int> b = inputs[k].cell.bytes;
+        List<Tainted int> b = inputs[k].cell.bytes;
         for (int q = 0; q < b.len(); q += 1) { input.push(b[q]); }
     }
     // One extract, then one expand per part whose info binds the part's usage, length and
     // position (seachest_part_info): two requests that differ in any of them never give the
     // same bytes, and no part is a prefix of another.
-    List<int> prk = sc_hkdf_extract(alg, salt_bytes, input);
+    List<Tainted int> prk = sc_hkdf_extract(alg, salt_bytes, input);
     sc_ct_wipe(input);
     if (prk.len() != alg / 8) {
         sc_ct_wipe(prk);
         return SeachestSecretsResult.Error("HKDF refused its parameters");
     }
-    List<List<int>> outs = new List<List<int>>();
+    List<List<Tainted int>> outs = new List<List<Tainted int>>();
     for (int p = 0; p < parts.len(); p += 1) {
-        List<int> one = sc_hkdf_expand(alg, prk, seachest_part_info(info, seachest_usage_code(parts[p].usage), parts[p].length, p), parts[p].length);
+        List<Tainted int> one = sc_hkdf_expand(alg, prk, seachest_part_info(info, seachest_usage_code(parts[p].usage), parts[p].length, p), parts[p].length);
         if (one.len() != parts[p].length) {
             sc_ct_wipe(one);
             for (int w = 0; w < outs.len(); w += 1) { sc_ct_wipe(outs[w]); }
@@ -1396,10 +1453,10 @@ SeachestSecretsResult seachest_hkdf_secrets(SeachestModule m, int alg, List<Seac
     }
     sc_ct_wipe(prk);
     // Approved within the parameters registered for CAVP testing, as seachest_hkdf.
-    approved = approved && input_len >= SEACHEST_MIN_APPROVED_KDF_INPUT && input_len <= SEACHEST_MAX_APPROVED_KDF_INPUT && total <= SEACHEST_MAX_APPROVED_KDF_OUTPUT;
+    approved = approved && sc_yes(input_len >= SEACHEST_MIN_APPROVED_KDF_INPUT && input_len <= SEACHEST_MAX_APPROVED_KDF_INPUT) && total <= SEACHEST_MAX_APPROVED_KDF_OUTPUT;
     List<SeachestSecret> made = new List<SeachestSecret>();
     for (int q = 0; q < outs.len(); q += 1) {
-        made.push(seachest_secret_new(m, parts[q].usage, outs[q], approved));
+        made.push(seachest_secret_new(session, parts[q].usage, outs[q], approved));
     }
     return SeachestSecretsResult.Ok(made, approved);
 }
@@ -1408,10 +1465,11 @@ SeachestSecretsResult seachest_hkdf_secrets(SeachestModule m, int alg, List<Seac
 // public msg (at most 65536 bytes) followed by seachest_part_info's suffix for out, giving a
 // new Chain or Message secret of the hash's full length (32 or 48 bytes: out.length must say
 // so; an HMAC output is never truncated).
-SeachestSecretResult seachest_hmac_secret(SeachestModule m, int alg, SeachestSecret key, List<Tainted int> msg, SeachestPart out) {
+SeachestSecretResult seachest_hmac_secret(SeachestSession session, int alg, SeachestSecret key, List<Tainted int> msg, SeachestPart out) {
+    SeachestModule m = session.module;
     if (alg != SEACHEST_SHA256 && alg != SEACHEST_SHA384) { return SeachestSecretResult.Error("an HMAC chain step uses SHA-256 or SHA-384, whose outputs are 32 and 48 bytes"); }
     if (!seachest_ready(m, SEACHEST_CAST_HMAC | seachest_sha2_cast(alg))) { return SeachestSecretResult.Error(m.reason); }
-    string refused = seachest_secret_refusal(m, key);
+    string refused = seachest_session_refusal(session, key);
     if (refused != "") { return SeachestSecretResult.Error(refused); }
     if (key.usage != SeachestUsage.Chain) { return SeachestSecretResult.Error("an HMAC chain step is keyed by a Chain secret, not " + seachest_usage_name(key.usage)); }
     if (out.usage != SeachestUsage.Chain && out.usage != SeachestUsage.Message) { return SeachestSecretResult.Error("an HMAC chain step gives a Chain or Message secret, not " + seachest_usage_name(out.usage)); }
@@ -1420,16 +1478,17 @@ SeachestSecretResult seachest_hmac_secret(SeachestModule m, int alg, SeachestSec
     if (!seachest_bytes_valid(msg)) { return SeachestSecretResult.Error("message is not a list of bytes"); }
     string test_only = seachest_test_handle_refusal(m);
     if (test_only != "") { return SeachestSecretResult.Error(test_only); }
-    if (!seachest_secret_room(m, 1)) { return SeachestSecretResult.Error("too many live secrets on this module handle: zeroise those no longer needed"); }
+    string full = seachest_secret_room(session, 1);
+    if (full != "") { return SeachestSecretResult.Error(full); }
     // The output's usage and length are bound into the message (seachest_part_info, index 0),
     // so a Chain and a Message output of the same step are never the same bytes.
-    List<int> tag = sc_hmac(alg, key.cell.bytes, seachest_part_info(msg, seachest_usage_code(out.usage), out.length, 0));
+    List<Tainted int> tag = sc_hmac(alg, key.cell.bytes, seachest_part_info(msg, seachest_usage_code(out.usage), out.length, 0));
     if (tag.len() != out.length) {
         sc_ct_wipe(tag);
         return SeachestSecretResult.Error("HMAC refused its parameters");
     }
     bool approved = key.approved && seachest_approved(m);
-    return SeachestSecretResult.Ok(seachest_secret_new(m, out.usage, tag, approved), approved);
+    return SeachestSecretResult.Ok(seachest_secret_new(session, out.usage, tag, approved), approved);
 }
 
 // An AES-256-GCM key from a Header secret (exactly 32 bytes), for sealing and opening
@@ -1464,19 +1523,20 @@ SeachestAeadKeyResult seachest_aead_key_derive(SeachestModule m, int alg, Seache
     if (!seachest_bytes_valid(info)) { return SeachestAeadKeyResult.Error("info is not a list of bytes"); }
     string test_only = seachest_test_handle_refusal(m);
     if (test_only != "") { return SeachestAeadKeyResult.Error(test_only); }
-    List<int> key = sc_hkdf(alg, new List<int>(), mk.cell.bytes, seachest_part_info(info, SEACHEST_AEAD_KEY_CODE, 32, 0), 32);
+    List<Tainted int> key = sc_hkdf(alg, new List<Tainted int>(), mk.cell.bytes, seachest_part_info(info, SEACHEST_AEAD_KEY_CODE, 32, 0), 32);
     if (key.len() != 32) {
         sc_ct_wipe(key);
         return SeachestAeadKeyResult.Error("HKDF refused its parameters");
     }
-    bool approved = mk.approved && seachest_approved(m) && mk.cell.bytes.len() >= SEACHEST_MIN_APPROVED_KDF_INPUT;
+    bool approved = mk.approved && seachest_approved(m) && sc_yes(mk.cell.bytes.len() >= SEACHEST_MIN_APPROVED_KDF_INPUT);
     return SeachestAeadKeyResult.Ok(new SeachestAeadKey{key: key, uses: 0, live: true, approved: approved, generated: false, open_only: false, owner: m, count: m.derived_seals}, approved);
 }
 
 // Key establishment that gives a Shared secret (32 or 48 bytes) instead of bytes: the same
 // KEMs and one-step KDF as seachest_kem_encapsulate, under the algorithm identifier
 // "Seachest shared secret v1", so no service that gives bytes derives the same key.
-SeachestSharedEncapsulation seachest_kem_encapsulate_secret(SeachestModule m, int kind, List<int> public_key, List<int> info, int length) {
+SeachestSharedEncapsulation seachest_kem_encapsulate_secret(SeachestSession session, int kind, List<Tainted int> public_key, List<Tainted int> info, int length) {
+    SeachestModule m = session.module;
     int need = seachest_kem_casts(kind);
     if (need == 0) { return SeachestSharedEncapsulation.Error("unknown key-establishment kind"); }
     if (!seachest_ready(m, need | SEACHEST_CAST_DRBG)) { return SeachestSharedEncapsulation.Error(m.reason); }
@@ -1487,13 +1547,14 @@ SeachestSharedEncapsulation seachest_kem_encapsulate_secret(SeachestModule m, in
     if (public_key.len() != seachest_kem_public_len(kind) || !seachest_bytes_valid(public_key)) { return SeachestSharedEncapsulation.Error("public key has the wrong length for its kind"); }
     string test_only = seachest_test_handle_refusal(m);
     if (test_only != "") { return SeachestSharedEncapsulation.Error(test_only); }
-    if (!seachest_secret_room(m, 1)) { return SeachestSharedEncapsulation.Error("too many live secrets on this module handle: zeroise those no longer needed"); }
+    string full = seachest_secret_room(session, 1);
+    if (full != "") { return SeachestSharedEncapsulation.Error(full); }
     match (seachest_kem_encaps_raw(m, kind, public_key)) {
         case Ok(ct, secret, _ok) {
-            List<int> derived = seachest_kem_kdf(kind, SEACHEST_KEM_SHARED_LABEL, secret, public_key, ct, info, length);
+            List<Tainted int> derived = seachest_kem_kdf(kind, SEACHEST_KEM_SHARED_LABEL, secret, public_key, ct, info, length);
             sc_ct_wipe(secret);
             bool approved = seachest_approved(m);
-            return SeachestSharedEncapsulation.Ok(ct, seachest_secret_new(m, SeachestUsage.Shared, derived, approved), approved);
+            return SeachestSharedEncapsulation.Ok(ct, seachest_secret_new(session, SeachestUsage.Shared, derived, approved), approved);
         }
         case Error(why) { return SeachestSharedEncapsulation.Error(why); }
     }
@@ -1501,7 +1562,8 @@ SeachestSharedEncapsulation seachest_kem_encapsulate_secret(SeachestModule m, in
 
 // The receiver's side of seachest_kem_encapsulate_secret, with the same info and length. A
 // tampered ML-KEM ciphertext gives an unrelated secret (implicit rejection).
-SeachestSecretResult seachest_kem_decapsulate_secret(SeachestModule m, SeachestKemKey key, List<int> ciphertext, List<int> info, int length) {
+SeachestSecretResult seachest_kem_decapsulate_secret(SeachestSession session, SeachestKemKey key, List<Tainted int> ciphertext, List<Tainted int> info, int length) {
+    SeachestModule m = session.module;
     int kind = key.kind;
     if (!seachest_ready(m, seachest_kem_casts(kind))) { return SeachestSecretResult.Error(m.reason); }
     string refused = seachest_key_refusal(m, key.owner, key.live);
@@ -1513,13 +1575,14 @@ SeachestSecretResult seachest_kem_decapsulate_secret(SeachestModule m, SeachestK
     if (ciphertext.len() != seachest_kem_ct_len(kind) || !seachest_bytes_valid(ciphertext)) { return SeachestSecretResult.Error("ciphertext has the wrong length for its kind"); }
     string test_only = seachest_test_handle_refusal(m);
     if (test_only != "") { return SeachestSecretResult.Error(test_only); }
-    if (!seachest_secret_room(m, 1)) { return SeachestSecretResult.Error("too many live secrets on this module handle: zeroise those no longer needed"); }
+    string full = seachest_secret_room(session, 1);
+    if (full != "") { return SeachestSecretResult.Error(full); }
     match (seachest_kem_decaps_raw(key, ciphertext)) {
         case Ok(secret, _ok) {
-            List<int> derived = seachest_kem_kdf(kind, SEACHEST_KEM_SHARED_LABEL, secret, seachest_kem_public_key(key), ciphertext, info, length);
+            List<Tainted int> derived = seachest_kem_kdf(kind, SEACHEST_KEM_SHARED_LABEL, secret, seachest_kem_public_key(key), ciphertext, info, length);
             sc_ct_wipe(secret);
             bool approved = key.approved && seachest_approved(m);
-            return SeachestSecretResult.Ok(seachest_secret_new(m, SeachestUsage.Shared, derived, approved), approved);
+            return SeachestSecretResult.Ok(seachest_secret_new(session, SeachestUsage.Shared, derived, approved), approved);
         }
         case Error(why) { return SeachestSecretResult.Error(why); }
     }
@@ -1528,14 +1591,16 @@ SeachestSecretResult seachest_kem_decapsulate_secret(SeachestModule m, SeachestK
 // A second handle to a copy of the secret's bytes, with the same usage, on the same module:
 // zeroising one leaves the other. AES keys made from either count their seals on the module's
 // one count.
-SeachestSecretResult seachest_secret_copy(SeachestModule m, SeachestSecret secret) {
+SeachestSecretResult seachest_secret_copy(SeachestSession session, SeachestSecret secret) {
+    SeachestModule m = session.module;
     if (!seachest_ready(m, 0)) { return SeachestSecretResult.Error(m.reason); }
-    string refused = seachest_secret_refusal(m, secret);
+    string refused = seachest_session_refusal(session, secret);
     if (refused != "") { return SeachestSecretResult.Error(refused); }
     string test_only = seachest_test_handle_refusal(m);
     if (test_only != "") { return SeachestSecretResult.Error(test_only); }
-    if (!seachest_secret_room(m, 1)) { return SeachestSecretResult.Error("too many live secrets on this module handle: zeroise those no longer needed"); }
-    return SeachestSecretResult.Ok(seachest_secret_new(m, secret.usage, sc_ct_copy(secret.cell.bytes), secret.approved), secret.approved && seachest_approved(m));
+    string full = seachest_secret_room(session, 1);
+    if (full != "") { return SeachestSecretResult.Error(full); }
+    return SeachestSecretResult.Ok(seachest_secret_new(session, secret.usage, sc_ct_copy(secret.cell.bytes), secret.approved), secret.approved && seachest_approved(m));
 }
 
 // Set m's count of seals under keys made from secrets, for Seachest's tests only: so a test
@@ -1550,20 +1615,27 @@ int seachest_derived_seals_for_test(SeachestModule m) {
 }
 
 void seachest_secret_zeroise(SeachestSecret secret) {
+    if (!secret.cell.live) { return; }
     sc_ct_wipe(secret.cell.bytes);
     secret.cell.live = false;
+    SeachestSession session = secret.session;
+    int before = seachest_session_charge(session.live);
+    session.live -= 1;
+    session.module.charged -= before - seachest_session_charge(session.live);
 }
 
 // A secret from the caller's own bytes, for Seachest's tests only (known-answer tests and
 // test doubles): a production build may not call it (CWE-489), so no program can turn a
 // hard-coded key into a secret (CWE-321). Never approved.
-SeachestSecretResult seachest_secret_import_for_test(SeachestModule m, SeachestUsage usage, List<int> bytes) {
+SeachestSecretResult seachest_secret_import_for_test(SeachestSession session, SeachestUsage usage, List<Tainted int> bytes) {
+    SeachestModule m = session.module;
     if (!seachest_ready(m, 0)) { return SeachestSecretResult.Error(m.reason); }
     string wrong = seachest_secret_length_refusal(usage, bytes.len());
     if (wrong != "") { return SeachestSecretResult.Error(wrong); }
     if (!seachest_bytes_valid(bytes)) { return SeachestSecretResult.Error("secret is not a list of bytes"); }
-    if (!seachest_secret_room(m, 1)) { return SeachestSecretResult.Error("too many live secrets on this module handle: zeroise those no longer needed"); }
-    return SeachestSecretResult.Ok(seachest_secret_new(m, usage, sc_ct_copy(bytes), false), false);
+    string full = seachest_secret_room(session, 1);
+    if (full != "") { return SeachestSecretResult.Error(full); }
+    return SeachestSecretResult.Ok(seachest_secret_new(session, usage, sc_ct_copy(bytes), false), false);
 }
 
 // --- Inside the module only -------------------------------------------------------------
@@ -1583,7 +1655,7 @@ private bool seachest_approved_core(SeachestModule m) {
 
 // Whether a and b hold the same bytes (lengths public; contents compared without an
 // early exit).
-private bool seachest_same_bytes(List<int> a, List<int> b) {
+private Tainted bool seachest_same_bytes(List<Tainted int> a, List<Tainted int> b) {
     return sc_same_bytes(a, b);
 }
 
@@ -1603,9 +1675,9 @@ private string seachest_key_refusal(SeachestModule m, SeachestModule owner, bool
 // one derived secret. The suffix has a fixed length (22 bytes), so it is read unambiguously
 // from the end, and it binds what the output is for (code: seachest_usage_code, or
 // SEACHEST_AEAD_KEY_CODE for an AES key), how long it is and where it stands in its request.
-private List<int> seachest_part_info(List<int> info, int code, int length, int index) {
-    List<int> out = sc_ct_copy(info);
-    List<int> label = seachest_text_bytes(SEACHEST_PART_LABEL);
+private List<Tainted int> seachest_part_info(List<Tainted int> info, int code, int length, int index) {
+    List<Tainted int> out = sc_ct_copy(info);
+    List<Tainted int> label = seachest_text_bytes(SEACHEST_PART_LABEL);
     for (int i = 0; i < label.len(); i += 1) { out.push(label[i]); }
     out.push(code);
     out.push((length >>> 8) & 0xFF);
@@ -1635,12 +1707,21 @@ private string seachest_test_handle_refusal(SeachestModule m) {
 // Why a secret may not be used on m, or "" if it may: as seachest_key_refusal, and refused
 // once zeroised, by seachest_secret_zeroise or by its module's seachest_zeroise.
 private string seachest_secret_refusal(SeachestModule m, SeachestSecret s) {
-    return seachest_key_refusal(m, s.owner, s.cell.live);
+    return seachest_key_refusal(m, s.session.module, s.cell.live);
+}
+
+// Why a secret may not be used to make another in session, or "": as seachest_secret_refusal,
+// and it must be the session's own, so two conversations' secrets are never mixed.
+private string seachest_session_refusal(SeachestSession session, SeachestSecret s) {
+    string refused = seachest_secret_refusal(session.module, s);
+    if (refused != "") { return refused; }
+    if (s.session.id != session.id) { return "the secret belongs to another session"; }
+    return "";
 }
 
 // Why a secret of this usage may not have this length, or "": every secret is 32 or 48
 // bytes, a Header secret (an AES-256 key) exactly 32.
-private string seachest_secret_length_refusal(SeachestUsage usage, int length) {
+private string seachest_secret_length_refusal(SeachestUsage usage, Tainted int length) {
     if (usage == SeachestUsage.Header) {
         if (length != SEACHEST_SECRET_BYTES) { return "a Header secret is an AES-256 key: exactly 32 bytes"; }
         return "";
@@ -1659,40 +1740,63 @@ private string seachest_usage_name(SeachestUsage usage) {
     }
 }
 
-// Whether m may hold n more live secrets (SEACHEST_MAX_LIVE_SECRETS), pruning the registry
-// of zeroised ones when it has doubled since the last pruning, so it never grows beyond twice
-// the live secrets. Every caller passes a constant: 1, or SEACHEST_MAX_SECRET_PARTS for HKDF,
-// which asks for room for the most outputs it can make.
-private bool seachest_secret_room(SeachestModule m, int n) {
-    if (m.secrets.len() + n > m.secrets_prune_at) {
-        List<SeachestSecretCell> kept = new List<SeachestSecretCell>();
-        for (int i = 0; i < m.secrets.len(); i += 1) {
-            if (m.secrets[i].live) { kept.push(m.secrets[i]); }
-        }
-        m.secrets = kept;
-        int next = 2 * (kept.len() + n);
-        if (next < 64) { next = 64; }
-        m.secrets_prune_at = next;
-    }
-    int live = 0;
-    if (m.secrets.len() + n <= SEACHEST_MAX_LIVE_SECRETS) { return true; }
-    for (int j = 0; j < m.secrets.len(); j += 1) {
-        if (m.secrets[j].live) { live += 1; }
-    }
-    return live + n <= SEACHEST_MAX_LIVE_SECRETS;
+// The count of the module's limit a session with this many live secrets takes: at least the
+// SEACHEST_SESSION_FLOOR set aside for it.
+private int seachest_session_charge(int live) {
+    int charge = SEACHEST_SESSION_FLOOR;
+    if (live > SEACHEST_SESSION_FLOOR) { charge = live; }
+    return charge;
 }
 
-// A new live secret owning bytes, registered with m (the caller has checked
-// seachest_secret_room).
-private SeachestSecret seachest_secret_new(SeachestModule m, SeachestUsage usage, List<int> bytes, bool approved) {
+// Why session may not hold n more live secrets, or "" if it may. Every caller passes a
+// constant: 1, or SEACHEST_MAX_SECRET_PARTS for HKDF, which asks for room for the most outputs
+// it can make.
+private string seachest_secret_room(SeachestSession session, int n) {
+    if (!session.open) { return "the session is closed"; }
+    if (session.live + n > SEACHEST_MAX_SESSION_SECRETS) {
+        return "the session is at its limit of 8192 live secrets: zeroise those no longer needed (seachest_secret_zeroise), or close the session (seachest_session_close)";
+    }
+    int more = seachest_session_charge(session.live + n) - seachest_session_charge(session.live);
+    if (session.module.charged + more > SEACHEST_MAX_LIVE_SECRETS) {
+        return "the module handle is at its limit of 65536 live secrets over all its sessions: zeroise those no longer needed (seachest_secret_zeroise), or close sessions (seachest_session_close)";
+    }
+    return "";
+}
+
+// A new live secret owning bytes, registered with its session (the caller has checked
+// seachest_secret_room). The registry is pruned of zeroised secrets when it has doubled since
+// the last pruning, so it never grows beyond twice the live secrets.
+private SeachestSecret seachest_secret_new(SeachestSession session, SeachestUsage usage, List<Tainted int> bytes, bool approved) {
+    if (session.secrets.len() >= session.prune_at) {
+        List<SeachestSecretCell> kept = new List<SeachestSecretCell>();
+        for (int i = 0; i < session.secrets.len(); i += 1) {
+            if (session.secrets[i].live) { kept.push(session.secrets[i]); }
+        }
+        session.secrets = kept;
+        session.prune_at = 2 * kept.len() + 64;
+    }
     SeachestSecretCell cell = new SeachestSecretCell{bytes: bytes, live: true};
-    m.secrets.push(cell);
-    return new SeachestSecret{usage: usage, cell: cell, approved: approved, owner: m};
+    session.secrets.push(cell);
+    int before = seachest_session_charge(session.live);
+    session.live += 1;
+    session.module.charged += seachest_session_charge(session.live) - before;
+    return new SeachestSecret{usage: usage, cell: cell, approved: approved, session: session};
+}
+
+// Wipe every secret of session and close it. The caller keeps the module's count.
+private void seachest_session_wipe(SeachestSession session) {
+    for (int i = 0; i < session.secrets.len(); i += 1) {
+        sc_ct_wipe(session.secrets[i].bytes);
+        session.secrets[i].live = false;
+    }
+    session.secrets = new List<SeachestSecretCell>();
+    session.live = 0;
+    session.open = false;
 }
 
 // KW of header || key under kek (the caller has checked the module state and both keys).
-private SeachestBytes seachest_wrap_raw(SeachestModule m, SeachestWrapKey kek, int kind, List<int> key, bool key_approved) {
-    List<int> payload = new List<int>();
+private SeachestBytes seachest_wrap_raw(SeachestModule m, SeachestWrapKey kek, int kind, List<Tainted int> key, bool key_approved) {
+    List<Tainted int> payload = new List<Tainted int>();
     payload.push(83);
     payload.push(67);
     payload.push(SEACHEST_WRAP_FORMAT);
@@ -1711,33 +1815,33 @@ private SeachestBytes seachest_wrap_raw(SeachestModule m, SeachestWrapKey kek, i
 // release writes (the payload has passed KW's integrity check, so its contents are public
 // to this decision: a wrong type is the caller's mistake, not an attack on the key). The
 // payload is always 40 bytes: the callers refuse any wrapped text but 48 bytes.
-private int seachest_wrap_header_type(List<int> payload) {
+private Tainted int seachest_wrap_header_type(List<Tainted int> payload) {
     if (payload[0] != 83 || payload[1] != 67 || payload[2] != SEACHEST_WRAP_FORMAT) { return 0; }
     if ((payload[4] | payload[5] | payload[6] | payload[7]) != 0) { return 0; }
     return payload[3];
 }
 
-private bool seachest_bytes_valid(List<int> bytes) {
-    int bad = 0;
+private Tainted bool seachest_bytes_valid(List<Tainted int> bytes) {
+    Tainted int bad = 0;
     for (int i = 0; i < bytes.len(); i += 1) { bad = bad | (bytes[i] & ~0xFF); }
     return bad == 0;
 }
 
-private List<int> seachest_text_bytes(string s) {
-    List<int> out = new List<int>();
+private List<Tainted int> seachest_text_bytes(string s) {
+    List<Tainted int> out = new List<Tainted int>();
     for (int i = 0; i < s.len(); i += 1) { out.push(s.at(i)); }
     return out;
 }
 
-private List<int> seachest_concat(List<int> a, List<int> b) {
-    List<int> out = new List<int>();
+private List<Tainted int> seachest_concat(List<Tainted int> a, List<Tainted int> b) {
+    List<Tainted int> out = new List<Tainted int>();
     for (int i = 0; i < a.len(); i += 1) { out.push(a[i]); }
     for (int j = 0; j < b.len(); j += 1) { out.push(b[j]); }
     return out;
 }
 
-private List<int> seachest_slice(List<int> a, int from, int to) {
-    List<int> out = new List<int>();
+private List<Tainted int> seachest_slice(List<Tainted int> a, int from, Tainted int to) {
+    List<Tainted int> out = new List<Tainted int>();
     for (int i = from; i < to; i += 1) { out.push(a[i]); }
     return out;
 }
@@ -1751,7 +1855,7 @@ private int seachest_sha2_cast(int alg) {
     return SEACHEST_CAST_SHA512;
 }
 
-private List<int> seachest_hash(int alg, List<int> msg) {
+private List<Tainted int> seachest_hash(int alg, List<Tainted int> msg) {
     if (alg == SEACHEST_SHA256) { return sc_sha256(msg); }
     if (alg == SEACHEST_SHA384) { return sc_sha384(msg); }
     if (alg == SEACHEST_SHA512) { return sc_sha512(msg); }
@@ -1783,29 +1887,29 @@ private void seachest_fail_from(SeachestModule m, string why, int cause) {
 // n bytes from the DRBG, or an empty list (see seachest_draw_reason). When the reseed
 // interval has run out, the DRBG is reseeded from the entropy source first. A DRBG or
 // entropy-source error puts the module in the error state.
-private List<int> seachest_draw(SeachestModule m, int n) {
+private List<Tainted int> seachest_draw(SeachestModule m, int n) {
     for (int attempt = 0; attempt < 2; attempt += 1) {
-        if (m.failed || m.zeroised || !sc_drbg_live(m.drbg)) { return new List<int>(); }
-        match (sc_drbg_generate(m.drbg, n, new List<int>(), false, new List<int>())) {
+        if (m.failed || m.zeroised || !sc_drbg_live(m.drbg)) { return new List<Tainted int>(); }
+        match (sc_drbg_generate(m.drbg, n, new List<Tainted int>(), false, new List<Tainted int>())) {
             case Ok(bytes) { return bytes; }
             case ReseedRequired {
-                if (m.test_mode) { return new List<int>(); }
-                List<int> input = seachest_conditioned(m);
-                if (input.len() != 64) { return new List<int>(); }
-                bool reseeded = sc_drbg_reseed(m.drbg, input, new List<int>());
+                if (m.test_mode) { return new List<Tainted int>(); }
+                List<Tainted int> input = seachest_conditioned(m);
+                if (input.len() != 64) { return new List<Tainted int>(); }
+                bool reseeded = sc_drbg_reseed(m.drbg, input, new List<Tainted int>());
                 sc_ct_wipe(input);
                 if (!reseeded) {
                     seachest_fail(m, "DRBG reseed failed");
-                    return new List<int>();
+                    return new List<Tainted int>();
                 }
             }
             case Error(why) {
                 seachest_fail(m, "DRBG: " + why);
-                return new List<int>();
+                return new List<Tainted int>();
             }
         }
     }
-    return new List<int>();
+    return new List<Tainted int>();
 }
 
 private string seachest_draw_reason(SeachestModule m) {
@@ -1819,13 +1923,13 @@ private string seachest_draw_reason(SeachestModule m) {
 // every try was rejected.
 private ScEcKeyPair seachest_ec_keypair(SeachestModule m, ScEcCurve c) {
     for (int t = 0; t < SEACHEST_KEYGEN_TRIES; t += 1) {
-        List<int> cand = seachest_draw(m, c.bytes);
+        List<Tainted int> cand = seachest_draw(m, c.bytes);
         if (cand.len() != c.bytes) { break; }
         ScEcKeyPair pair = sc_ec_keypair_from_candidate(c, cand);
         sc_ct_wipe(cand);
         if (pair.accepted) { return pair; }
     }
-    return new ScEcKeyPair{accepted: false, d: new List<int>(), qx: new List<int>(), qy: new List<int>()};
+    return new ScEcKeyPair{accepted: false, d: new List<Tainted int>(), qx: new List<Tainted int>(), qy: new List<Tainted int>()};
 }
 
 // --- Signature internals ---
@@ -1856,7 +1960,7 @@ private int seachest_sig_public_len(int kind) {
 }
 
 // The label that binds the hybrid's two signatures to each other and to the key.
-private List<int> seachest_hybrid_sig_label() {
+private List<Tainted int> seachest_hybrid_sig_label() {
     return seachest_text_bytes("Seachest hybrid signature v2: ECDSA P-384 + ML-DSA-87");
 }
 
@@ -1864,14 +1968,14 @@ private List<int> seachest_hybrid_sig_label() {
 // label || SHA-384(public key) || len(context) (1 byte) || context || msg. Binding the
 // context into the ECDSA half too means a signature under one context cannot be turned
 // into one under another by forging only the ML-DSA half.
-private List<int> seachest_hybrid_sig_message(List<int> public_key, List<int> context, List<int> msg) {
-    List<int> head = seachest_concat(seachest_hybrid_sig_label(), sc_sha384(public_key));
+private List<Tainted int> seachest_hybrid_sig_message(List<Tainted int> public_key, List<Tainted int> context, List<Tainted int> msg) {
+    List<Tainted int> head = seachest_concat(seachest_hybrid_sig_label(), sc_sha384(public_key));
     head.push(context.len());
     return seachest_concat(seachest_concat(head, context), msg);
 }
 
 // ECDSA over digest with a fresh k from the DRBG, retried on r = 0 or s = 0.
-private SeachestBytes seachest_ecdsa_sign(SeachestModule m, ScEcCurve c, List<int> d, List<int> digest) {
+private SeachestBytes seachest_ecdsa_sign(SeachestModule m, ScEcCurve c, List<Tainted int> d, List<Tainted int> digest) {
     for (int t = 0; t < SEACHEST_KEYGEN_TRIES; t += 1) {
         ScEcKeyPair k = seachest_ec_keypair(m, c);
         if (!k.accepted) { return SeachestBytes.Error(seachest_draw_reason(m)); }
@@ -1882,7 +1986,7 @@ private SeachestBytes seachest_ecdsa_sign(SeachestModule m, ScEcCurve c, List<in
     return SeachestBytes.Error("ECDSA signing failed");
 }
 
-private SeachestBytes seachest_sign_raw(SeachestModule m, SeachestSigningKey key, List<int> msg, List<int> context) {
+private SeachestBytes seachest_sign_raw(SeachestModule m, SeachestSigningKey key, List<Tainted int> msg, List<Tainted int> context) {
     int kind = key.kind;
     string refused = seachest_key_refusal(m, key.owner, key.live);
     if (refused != "") { return SeachestBytes.Error(refused); }
@@ -1892,14 +1996,14 @@ private SeachestBytes seachest_sign_raw(SeachestModule m, SeachestSigningKey key
     if (!seachest_bytes_valid(msg) || !seachest_bytes_valid(context)) { return SeachestBytes.Error("input is not a list of bytes"); }
     bool approved = key.approved && seachest_approved(m);
     if (kind == SEACHEST_ECDSA_P256 || kind == SEACHEST_ECDSA_P384) {
-        List<int> digest = sc_sha384(msg);
+        List<Tainted int> digest = sc_sha384(msg);
         if (kind == SEACHEST_ECDSA_P256) { digest = sc_sha256(msg); }
         match (seachest_ecdsa_sign(m, seachest_sig_curve(kind), key.ec_d, digest)) {
             case Ok(sig, _a) { return SeachestBytes.Ok(sig, approved); }
             case Error(why) { return SeachestBytes.Error(why); }
         }
     }
-    List<int> rnd = seachest_draw(m, 32);
+    List<Tainted int> rnd = seachest_draw(m, 32);
     if (rnd.len() != 32) { return SeachestBytes.Error(seachest_draw_reason(m)); }
     if (kind == SEACHEST_MLDSA_87) {
         ScMldsaSig sig = sc_mldsa_sign_pure(sc_mldsa_87(), key.pq_sk, msg, context, rnd);
@@ -1908,8 +2012,8 @@ private SeachestBytes seachest_sign_raw(SeachestModule m, SeachestSigningKey key
         return SeachestBytes.Ok(sig.sig, approved);
     }
     // Hybrid: both halves sign the bound message; ML-DSA also takes the caller's context.
-    List<int> bound = seachest_hybrid_sig_message(seachest_signing_public_key(key), context, msg);
-    List<int> ec_sig = new List<int>();
+    List<Tainted int> bound = seachest_hybrid_sig_message(seachest_signing_public_key(key), context, msg);
+    List<Tainted int> ec_sig = new List<Tainted int>();
     match (seachest_ecdsa_sign(m, sc_p384_curve(), key.ec_d, sc_sha384(bound))) {
         case Ok(sig, _a) { ec_sig = sig; }
         case Error(why) {
@@ -1923,13 +2027,13 @@ private SeachestBytes seachest_sign_raw(SeachestModule m, SeachestSigningKey key
     return SeachestBytes.Ok(seachest_concat(ec_sig, pq.sig), approved);
 }
 
-private bool seachest_verify_raw(int kind, List<int> public_key, List<int> msg, List<int> context, List<int> sig) {
+private Tainted bool seachest_verify_raw(int kind, List<Tainted int> public_key, List<Tainted int> msg, List<Tainted int> context, List<Tainted int> sig) {
     if (public_key.len() != seachest_sig_public_len(kind)) { return false; }
     int eb = seachest_sig_ec_pub_len(kind);
     if (kind == SEACHEST_ECDSA_P256 || kind == SEACHEST_ECDSA_P384) {
         if (sig.len() != eb) { return false; }
         ScEcCurve c = seachest_sig_curve(kind);
-        List<int> digest = sc_sha384(msg);
+        List<Tainted int> digest = sc_sha384(msg);
         if (kind == SEACHEST_ECDSA_P256) { digest = sc_sha256(msg); }
         return sc_ecdsa_verify(c, seachest_slice(public_key, 0, eb / 2), seachest_slice(public_key, eb / 2, eb), digest, seachest_slice(sig, 0, eb / 2), seachest_slice(sig, eb / 2, eb));
     }
@@ -1938,9 +2042,9 @@ private bool seachest_verify_raw(int kind, List<int> public_key, List<int> msg, 
     }
     // Hybrid: ECDSA P-384 (96 bytes) then ML-DSA-87; both must verify.
     if (sig.len() <= 96) { return false; }
-    List<int> bound = seachest_hybrid_sig_message(public_key, context, msg);
-    bool ec_ok = sc_ecdsa_verify(sc_p384_curve(), seachest_slice(public_key, 0, 48), seachest_slice(public_key, 48, 96), sc_sha384(bound), seachest_slice(sig, 0, 48), seachest_slice(sig, 48, 96));
-    bool pq_ok = sc_mldsa_verify_pure(sc_mldsa_87(), seachest_slice(public_key, 96, public_key.len()), bound, context, seachest_slice(sig, 96, sig.len()));
+    List<Tainted int> bound = seachest_hybrid_sig_message(public_key, context, msg);
+    Tainted bool ec_ok = sc_ecdsa_verify(sc_p384_curve(), seachest_slice(public_key, 0, 48), seachest_slice(public_key, 48, 96), sc_sha384(bound), seachest_slice(sig, 0, 48), seachest_slice(sig, 48, 96));
+    Tainted bool pq_ok = sc_mldsa_verify_pure(sc_mldsa_87(), seachest_slice(public_key, 96, public_key.len()), bound, context, seachest_slice(sig, 96, sig.len()));
     return ec_ok && pq_ok;
 }
 
@@ -1976,7 +2080,7 @@ private int seachest_kem_ct_len(int kind) {
     return seachest_kem_public_len(kind);
 }
 
-private string seachest_kem_params_refusal(List<int> info, int length) {
+private string seachest_kem_params_refusal(List<Tainted int> info, int length) {
     if (info.len() > SEACHEST_MAX_INFO) { return "info longer than 1024 bytes"; }
     if (length < SEACHEST_MIN_DERIVED || length > SEACHEST_MAX_DERIVED) { return "derived key length must be 16..1024 bytes"; }
     if (!seachest_bytes_valid(info)) { return "info is not a list of bytes"; }
@@ -1985,19 +2089,19 @@ private string seachest_kem_params_refusal(List<int> info, int length) {
 
 // The AEAD key-establishment services take no length: they always derive a 32-byte AES-256
 // key. Only their info is the caller's, so only info is checked here.
-private string seachest_kem_info_refusal(List<int> info) {
+private string seachest_kem_info_refusal(List<Tainted int> info) {
     if (info.len() > SEACHEST_MAX_INFO) { return "info longer than 1024 bytes"; }
     if (!seachest_bytes_valid(info)) { return "info is not a list of bytes"; }
     return "";
 }
 
-private List<int> seachest_kem_kdf(int kind, string label, List<int> secret, List<int> public_key, List<int> ct, List<int> info, int length) {
+private List<Tainted int> seachest_kem_kdf(int kind, string label, List<Tainted int> secret, List<Tainted int> public_key, List<Tainted int> ct, List<Tainted int> info, int length) {
     // The one-step KDF of SP 800-56C Rev. 2 with SHA-384, for every kind. Z is the shared
     // secret (for the hybrid, Z' = Z || T: the ECDH secret, then ML-KEM's). FixedInfo is
     // AlgorithmID || L || recipient's public key || ciphertext || info, where AlgorithmID
     // is the label (a different one for each service that derives keys, so their keys are
     // independent) and the kind, and L is the length in bytes (16 bits, big-endian).
-    List<int> fixed = seachest_text_bytes(label);
+    List<Tainted int> fixed = seachest_text_bytes(label);
     fixed.push(kind);
     fixed.push((length >>> 8) & 0xFF);
     fixed.push(length & 0xFF);
@@ -2049,43 +2153,43 @@ private string seachest_cast_name(int bit) {
 }
 
 private bool seachest_run_cast(int bit, bool corrupt) {
-    if (bit == SEACHEST_CAST_SHA256) { return sc_cast_sha256(corrupt); }
-    if (bit == SEACHEST_CAST_SHA512) { return sc_cast_sha512(corrupt); }
-    if (bit == SEACHEST_CAST_SHA3) { return seachest_cast_sha3(corrupt); }
-    if (bit == SEACHEST_CAST_HMAC) { return sc_cast_hmac(corrupt); }
-    if (bit == SEACHEST_CAST_HKDF) { return sc_cast_hkdf(corrupt); }
-    if (bit == SEACHEST_CAST_PBKDF2) { return sc_cast_pbkdf2(corrupt); }
-    if (bit == SEACHEST_CAST_GCM) { return seachest_cast_gcm(corrupt); }
-    if (bit == SEACHEST_CAST_DRBG) { return sc_cast_drbg(corrupt); }
-    if (bit == SEACHEST_CAST_ECDSA) { return seachest_cast_ecdsa(corrupt); }
-    if (bit == SEACHEST_CAST_ECDH) { return seachest_cast_ecdh(corrupt); }
-    if (bit == SEACHEST_CAST_MLKEM) { return seachest_cast_mlkem(corrupt); }
-    if (bit == SEACHEST_CAST_MLDSA) { return seachest_cast_mldsa(corrupt); }
-    if (bit == SEACHEST_CAST_KW) { return seachest_cast_kw(corrupt); }
-    if (bit == SEACHEST_CAST_KDA) { return sc_cast_kda(corrupt); }
-    if (bit == SEACHEST_CAST_CMAC) { return seachest_cast_cmac(corrupt); }
-    if (bit == SEACHEST_CAST_RSA) { return seachest_cast_rsa(corrupt); }
+    if (bit == SEACHEST_CAST_SHA256) { return sc_yes(sc_cast_sha256(corrupt)); }
+    if (bit == SEACHEST_CAST_SHA512) { return sc_yes(sc_cast_sha512(corrupt)); }
+    if (bit == SEACHEST_CAST_SHA3) { return sc_yes(seachest_cast_sha3(corrupt)); }
+    if (bit == SEACHEST_CAST_HMAC) { return sc_yes(sc_cast_hmac(corrupt)); }
+    if (bit == SEACHEST_CAST_HKDF) { return sc_yes(sc_cast_hkdf(corrupt)); }
+    if (bit == SEACHEST_CAST_PBKDF2) { return sc_yes(sc_cast_pbkdf2(corrupt)); }
+    if (bit == SEACHEST_CAST_GCM) { return sc_yes(seachest_cast_gcm(corrupt)); }
+    if (bit == SEACHEST_CAST_DRBG) { return sc_yes(sc_cast_drbg(corrupt)); }
+    if (bit == SEACHEST_CAST_ECDSA) { return sc_yes(seachest_cast_ecdsa(corrupt)); }
+    if (bit == SEACHEST_CAST_ECDH) { return sc_yes(seachest_cast_ecdh(corrupt)); }
+    if (bit == SEACHEST_CAST_MLKEM) { return sc_yes(seachest_cast_mlkem(corrupt)); }
+    if (bit == SEACHEST_CAST_MLDSA) { return sc_yes(seachest_cast_mldsa(corrupt)); }
+    if (bit == SEACHEST_CAST_KW) { return sc_yes(seachest_cast_kw(corrupt)); }
+    if (bit == SEACHEST_CAST_KDA) { return sc_yes(sc_cast_kda(corrupt)); }
+    if (bit == SEACHEST_CAST_CMAC) { return sc_yes(seachest_cast_cmac(corrupt)); }
+    if (bit == SEACHEST_CAST_RSA) { return sc_yes(seachest_cast_rsa(corrupt)); }
     return false;
 }
 
-private bool seachest_cast_sha3(bool corrupt) {
-    List<int> abc = seachest_text_bytes("abc");
+private Tainted bool seachest_cast_sha3(bool corrupt) {
+    List<Tainted int> abc = seachest_text_bytes("abc");
     return seachest_same_bytes(sc_sha3_256(abc), sc_kat(sc_kat_sha3_256_abc(), corrupt))
         && seachest_same_bytes(sc_sha3_512(abc), sc_kat(sc_kat_sha3_512_abc(), false));
 }
 
-private bool seachest_cast_gcm(bool corrupt) {
-    List<int> key = sc_hex_bytes(sc_kat_gcm_key());
-    List<int> iv = sc_hex_bytes(sc_kat_gcm_iv());
-    List<int> aad = sc_hex_bytes(sc_kat_gcm_aad());
-    List<int> pt = sc_hex_bytes(sc_kat_gcm_pt());
-    List<int> want = sc_kat(sc_kat_gcm_sealed(), corrupt);
-    bool sealed_ok = false;
+private Tainted bool seachest_cast_gcm(bool corrupt) {
+    List<Tainted int> key = sc_hex_bytes(sc_kat_gcm_key());
+    List<Tainted int> iv = sc_hex_bytes(sc_kat_gcm_iv());
+    List<Tainted int> aad = sc_hex_bytes(sc_kat_gcm_aad());
+    List<Tainted int> pt = sc_hex_bytes(sc_kat_gcm_pt());
+    List<Tainted int> want = sc_kat(sc_kat_gcm_sealed(), corrupt);
+    Tainted bool sealed_ok = false;
     match (sc_gcm_seal(key, iv, aad, pt)) {
         case Ok(got) { sealed_ok = seachest_same_bytes(got, want); }
         case Fail(_why) { sealed_ok = false; }
     }
-    bool opened_ok = false;
+    Tainted bool opened_ok = false;
     match (sc_gcm_open(key, iv, aad, sc_hex_bytes(sc_kat_gcm_sealed()))) {
         case Ok(got) { opened_ok = seachest_same_bytes(got, pt); }
         case Fail(_why) { opened_ok = false; }
@@ -2099,12 +2203,12 @@ private bool seachest_cast_gcm(bool corrupt) {
 // the inverse cipher, so this is also its known-answer test.
 // AES-256-CMAC: NIST's sample (several blocks, an incomplete last block, so K2) and a
 // one-block message (K1); and verification refuses a changed tag.
-private bool seachest_cast_cmac(bool corrupt) {
-    List<int> key = sc_hex_bytes(sc_kat_cmac_key());
-    List<int> tag = sc_cmac(key, sc_hex_bytes(sc_kat_cmac_msg()));
-    bool ok = seachest_same_bytes(tag, sc_kat(sc_kat_cmac_tag(), corrupt))
+private Tainted bool seachest_cast_cmac(bool corrupt) {
+    List<Tainted int> key = sc_hex_bytes(sc_kat_cmac_key());
+    List<Tainted int> tag = sc_cmac(key, sc_hex_bytes(sc_kat_cmac_msg()));
+    Tainted bool ok = seachest_same_bytes(tag, sc_kat(sc_kat_cmac_tag(), corrupt))
         && seachest_same_bytes(sc_cmac(key, sc_hex_bytes(sc_kat_cmac_block())), sc_hex_bytes(sc_kat_cmac_block_tag()));
-    List<int> bad = sc_hex_bytes(sc_kat_cmac_tag());
+    List<Tainted int> bad = sc_hex_bytes(sc_kat_cmac_tag());
     bad[0] = bad[0] ^ 1;
     return ok && sc_cmac_verify(key, sc_hex_bytes(sc_kat_cmac_msg()), sc_hex_bytes(sc_kat_cmac_tag()))
         && !sc_cmac_verify(key, sc_hex_bytes(sc_kat_cmac_msg()), bad);
@@ -2114,37 +2218,37 @@ private bool seachest_cast_cmac(bool corrupt) {
 // SigVer sample verifies, and with one bit of the signature changed it does not. (FIPS 140-3
 // IG 10.3.A: a verification known-answer test is the self-test for a verify-only service.)
 private bool seachest_cast_rsa(bool corrupt) {
-    List<int> n = sc_hex_bytes(sc_kat_rsa_n());
-    List<int> e = sc_hex_bytes(sc_kat_rsa_e());
-    List<int> msg = sc_hex_bytes(sc_kat_rsa_msg());
-    List<int> sig = sc_kat(sc_kat_rsa_sig(), corrupt);
-    List<int> bad = sc_hex_bytes(sc_kat_rsa_sig());
+    List<Tainted int> n = sc_hex_bytes(sc_kat_rsa_n());
+    List<Tainted int> e = sc_hex_bytes(sc_kat_rsa_e());
+    List<Tainted int> msg = sc_hex_bytes(sc_kat_rsa_msg());
+    List<Tainted int> sig = sc_kat(sc_kat_rsa_sig(), corrupt);
+    List<Tainted int> bad = sc_hex_bytes(sc_kat_rsa_sig());
     bad[bad.len() - 1] = bad[bad.len() - 1] ^ 1;
     return sc_rsa_key_problem(n, e) == ""
         && sc_rsa_verify_pkcs1(SC_RSA_SHA256, n, e, msg, sig)
         && !sc_rsa_verify_pkcs1(SC_RSA_SHA256, n, e, msg, bad);
 }
 
-private bool seachest_cast_kw(bool corrupt) {
-    List<int> key = sc_hex_bytes(sc_kat_kw_key());
-    List<int> payload = sc_hex_bytes(sc_kat_kw_payload());
-    bool wrapped_ok = false;
+private Tainted bool seachest_cast_kw(bool corrupt) {
+    List<Tainted int> key = sc_hex_bytes(sc_kat_kw_key());
+    List<Tainted int> payload = sc_hex_bytes(sc_kat_kw_payload());
+    Tainted bool wrapped_ok = false;
     match (sc_kw_wrap(key, false, payload)) {
         case Ok(got) { wrapped_ok = seachest_same_bytes(got, sc_kat(sc_kat_kw_wrapped(), corrupt)); }
         case Fail(_why) { wrapped_ok = false; }
     }
-    bool unwrapped_ok = false;
+    Tainted bool unwrapped_ok = false;
     match (sc_kw_unwrap(key, false, sc_hex_bytes(sc_kat_kw_wrapped()))) {
         case Ok(got) { unwrapped_ok = seachest_same_bytes(got, payload); }
         case Fail(_why) { unwrapped_ok = false; }
     }
-    List<int> short_payload = sc_hex_bytes(sc_kat_kwp_payload());
-    bool padded_ok = false;
+    List<Tainted int> short_payload = sc_hex_bytes(sc_kat_kwp_payload());
+    Tainted bool padded_ok = false;
     match (sc_kw_wrap(key, true, short_payload)) {
         case Ok(got) { padded_ok = seachest_same_bytes(got, sc_hex_bytes(sc_kat_kwp_wrapped())); }
         case Fail(_why) { padded_ok = false; }
     }
-    bool unpadded_ok = false;
+    Tainted bool unpadded_ok = false;
     match (sc_kw_unwrap(key, true, sc_hex_bytes(sc_kat_kwp_wrapped()))) {
         case Ok(got) { unpadded_ok = seachest_same_bytes(got, short_payload); }
         case Fail(_why) { unpadded_ok = false; }
@@ -2155,59 +2259,59 @@ private bool seachest_cast_kw(bool corrupt) {
 
 // ECDSA: sign with a fixed k and compare r and s, then verify, on both curves the module
 // offers (P-384 with SHA-384, P-256 with SHA-256; ACVP SigGen known answers).
-private bool seachest_cast_ecdsa(bool corrupt) {
-    bool p384 = seachest_cast_ecdsa_one(sc_p384_curve(), sc_sha384(sc_hex_bytes(sc_kat_ecdsa_msg())), sc_kat_ecdsa_d(),
+private Tainted bool seachest_cast_ecdsa(bool corrupt) {
+    Tainted bool p384 = seachest_cast_ecdsa_one(sc_p384_curve(), sc_sha384(sc_hex_bytes(sc_kat_ecdsa_msg())), sc_kat_ecdsa_d(),
         sc_kat_ecdsa_qx(), sc_kat_ecdsa_qy(), sc_kat_ecdsa_k(), sc_kat_ecdsa_r(), sc_kat_ecdsa_s(), corrupt);
-    bool p256 = seachest_cast_ecdsa_one(sc_p256_curve(), sc_sha256(sc_hex_bytes(sc_kat_ecdsa256_msg())), sc_kat_ecdsa256_d(),
+    Tainted bool p256 = seachest_cast_ecdsa_one(sc_p256_curve(), sc_sha256(sc_hex_bytes(sc_kat_ecdsa256_msg())), sc_kat_ecdsa256_d(),
         sc_kat_ecdsa256_qx(), sc_kat_ecdsa256_qy(), sc_kat_ecdsa256_k(), sc_kat_ecdsa256_r(), sc_kat_ecdsa256_s(), corrupt);
     return p384 && p256;
 }
 
-private bool seachest_cast_ecdsa_one(ScEcCurve c, List<int> digest, string d, string qx, string qy, string k, string r, string s, bool corrupt) {
+private Tainted bool seachest_cast_ecdsa_one(ScEcCurve c, List<Tainted int> digest, string d, string qx, string qy, string k, string r, string s, bool corrupt) {
     ScEcdsaSig sig = sc_ecdsa_sign(c, sc_hex_bytes(d), digest, sc_hex_bytes(k));
     if (!sig.ok) { return false; }
-    List<int> want_r = sc_kat(r, corrupt);
-    List<int> want_s = sc_hex_bytes(s);
-    bool signed_ok = seachest_same_bytes(sig.r, want_r) && seachest_same_bytes(sig.s, want_s);
-    bool verified = sc_ecdsa_verify(c, sc_hex_bytes(qx), sc_hex_bytes(qy), digest, sc_hex_bytes(r), want_s);
+    List<Tainted int> want_r = sc_kat(r, corrupt);
+    List<Tainted int> want_s = sc_hex_bytes(s);
+    Tainted bool signed_ok = seachest_same_bytes(sig.r, want_r) && seachest_same_bytes(sig.s, want_s);
+    Tainted bool verified = sc_ecdsa_verify(c, sc_hex_bytes(qx), sc_hex_bytes(qy), digest, sc_hex_bytes(r), want_s);
     return signed_ok && verified;
 }
 
 // ECDH: the shared secret Z = x(d * Q) on P-384 and P-256 (known answers from the
 // cryptography package).
-private bool seachest_cast_ecdh(bool corrupt) {
+private Tainted bool seachest_cast_ecdh(bool corrupt) {
     ScEcdhResult z = sc_ecdh_shared_secret(sc_p384_curve(), sc_hex_bytes(sc_kat_ecdh_d()), sc_hex_bytes(sc_kat_ecdh_qx()), sc_hex_bytes(sc_kat_ecdh_qy()));
-    bool ok = z.ok && seachest_same_bytes(z.z, sc_kat(sc_kat_ecdh_z(), corrupt));
+    Tainted bool ok = z.ok && seachest_same_bytes(z.z, sc_kat(sc_kat_ecdh_z(), corrupt));
     sc_ct_wipe(z.z);
     ScEcdhResult z2 = sc_ecdh_shared_secret(sc_p256_curve(), sc_hex_bytes(sc_kat_ecdh256_d()), sc_hex_bytes(sc_kat_ecdh256_qx()), sc_hex_bytes(sc_kat_ecdh256_qy()));
-    bool ok2 = z2.ok && seachest_same_bytes(z2.z, sc_kat(sc_kat_ecdh256_z(), corrupt));
+    Tainted bool ok2 = z2.ok && seachest_same_bytes(z2.z, sc_kat(sc_kat_ecdh256_z(), corrupt));
     sc_ct_wipe(z2.z);
     return ok && ok2;
 }
 
-private bool seachest_cast_mlkem(bool corrupt) {
+private Tainted bool seachest_cast_mlkem(bool corrupt) {
     ScMlkemParams p = sc_mlkem_1024();
     ScMlkemKeys keys = sc_mlkem_keygen(p, sc_hex_bytes(sc_kat_mlkem_d()), sc_hex_bytes(sc_kat_mlkem_z()));
-    bool keygen_ok = seachest_same_bytes(sc_sha256(seachest_concat(keys.ek, keys.dk)), sc_kat(sc_kat_mlkem_keygen_sha256(), corrupt));
+    Tainted bool keygen_ok = seachest_same_bytes(sc_sha256(seachest_concat(keys.ek, keys.dk)), sc_kat(sc_kat_mlkem_keygen_sha256(), corrupt));
     ScMlkemEncaps enc = sc_mlkem_encaps(p, sc_hex_bytes(sc_kat_mlkem_ek()), sc_hex_bytes(sc_kat_mlkem_m()));
-    bool encaps_ok = enc.ok && seachest_same_bytes(sc_sha256(seachest_concat(enc.c, enc.k)), sc_hex_bytes(sc_kat_mlkem_encaps_sha256()));
+    Tainted bool encaps_ok = enc.ok && seachest_same_bytes(sc_sha256(seachest_concat(enc.c, enc.k)), sc_hex_bytes(sc_kat_mlkem_encaps_sha256()));
     ScMlkemDecaps dec = sc_mlkem_decaps(p, sc_hex_bytes(sc_kat_mlkem_dk()), enc.c);
-    bool decaps_ok = dec.ok && seachest_same_bytes(dec.k, sc_hex_bytes(sc_kat_mlkem_k()));
+    Tainted bool decaps_ok = dec.ok && seachest_same_bytes(dec.k, sc_hex_bytes(sc_kat_mlkem_k()));
     sc_ct_wipe(keys.dk);
     return keygen_ok && encaps_ok && decaps_ok;
 }
 
-private bool seachest_cast_mldsa(bool corrupt) {
+private Tainted bool seachest_cast_mldsa(bool corrupt) {
     ScMldsaParams p = sc_mldsa_87();
     ScMldsaKeys keys = sc_mldsa_keygen(p, sc_hex_bytes(sc_kat_mldsa_xi()));
-    bool keygen_ok = seachest_same_bytes(sc_sha256(seachest_concat(keys.pk, keys.sk)), sc_kat(sc_kat_mldsa_keygen_sha256(), corrupt));
+    Tainted bool keygen_ok = seachest_same_bytes(sc_sha256(seachest_concat(keys.pk, keys.sk)), sc_kat(sc_kat_mldsa_keygen_sha256(), corrupt));
     sc_ct_wipe(keys.sk);
-    List<int> msg = sc_hex_bytes(sc_kat_mldsa_msg());
-    List<int> ctx = sc_hex_bytes(sc_kat_mldsa_ctx());
-    List<int> zeros = new List<int>();
+    List<Tainted int> msg = sc_hex_bytes(sc_kat_mldsa_msg());
+    List<Tainted int> ctx = sc_hex_bytes(sc_kat_mldsa_ctx());
+    List<Tainted int> zeros = new List<Tainted int>();
     for (int i = 0; i < 32; i += 1) { zeros.push(0); }
     ScMldsaSig sig = sc_mldsa_sign_pure(p, sc_hex_bytes(sc_kat_mldsa_sk()), msg, ctx, zeros);
-    bool sign_ok = sig.ok && seachest_same_bytes(sc_sha256(sig.sig), sc_hex_bytes(sc_kat_mldsa_sig_sha256()));
-    bool verify_ok = sig.ok && sc_mldsa_verify_pure(p, sc_hex_bytes(sc_kat_mldsa_pk()), msg, ctx, sig.sig);
+    Tainted bool sign_ok = sig.ok && seachest_same_bytes(sc_sha256(sig.sig), sc_hex_bytes(sc_kat_mldsa_sig_sha256()));
+    Tainted bool verify_ok = sig.ok && sc_mldsa_verify_pure(p, sc_hex_bytes(sc_kat_mldsa_pk()), msg, ctx, sig.sig);
     return keygen_ok && sign_ok && verify_ok;
 }

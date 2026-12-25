@@ -6,7 +6,13 @@
 // Makefile's PRIV_NET_RECEIVE), never because of its directory (CSOURCE-V0.2 section 12).
 struct Count { int n; }
 
-void check(Count c, bool ok, string what) {
+// A number of input for the output, which takes plain text: validated as a number.
+string num(Tainted int n) {
+    if (let v = validate_int(int_to_str(n))) { return int_to_str(v); }
+    return "?";
+}
+
+void check(Count c, Tainted bool ok, string what) {
     if (!ok) {
         println("FAIL " + what);
         exit(1);
@@ -27,11 +33,11 @@ void echo(Count c, MonotonicClock clock, UdpAuthority auth) {
     UdpChannel ch = udp_open(auth);
     check(c, net_status(ch) == 0, "opened: " + status_name(net_status(ch)));
     NetDeadline d = net_deadline_after(clock, 5000);
-    check(c, udp_send(ch, "ping", d) == 0, "sent ping");
+    check(c, udp_send(ch, bytes("ping"), d) == 0, "sent ping");
     check(c, next(c, ch, d) == "pong", "reply is pong");
     host_close(ch);
     check(c, net_status(ch) == HOST_INVALID_CAPABILITY, "closed channel is refused");
-    check(c, udp_send(ch, "ping", d) == HOST_INVALID_CAPABILITY, "send on a closed channel is refused");
+    check(c, udp_send(ch, bytes("ping"), d) == HOST_INVALID_CAPABILITY, "send on a closed channel is refused");
 }
 
 void dropped(Count c, MonotonicClock clock, UdpAuthority auth) {
@@ -39,7 +45,7 @@ void dropped(Count c, MonotonicClock clock, UdpAuthority auth) {
     // 64-byte bound, and the others are dropped whole, never cut short.
     UdpChannel ch = udp_open(auth);
     NetDeadline d = net_deadline_after(clock, 5000);
-    check(c, udp_send(ch, "go", d) == 0, "sent go");
+    check(c, udp_send(ch, bytes("go"), d) == 0, "sent go");
     check(c, next(c, ch, d) == "ok", "the long and the empty datagrams were dropped whole");
     check(c, net_status(ch) == 0, "dropping leaves the channel intact");
 }
@@ -57,12 +63,12 @@ void refused(Count c, MonotonicClock clock, UdpAuthority auth) {
     // Nothing listens: the kernel's port-unreachable report poisons the channel.
     UdpChannel ch = udp_open(auth);
     NetDeadline d = net_deadline_after(clock, 2000);
-    check(c, udp_send(ch, "anyone?", d) == 0, "the first datagram leaves");
+    check(c, udp_send(ch, bytes("anyone?"), d) == 0, "the first datagram leaves");
     if (let got = udp_receive(ch, 64, d)) {
-        check(c, false, "expected the channel to be refused, got " + int_to_str(got.len()) + " bytes");
+        check(c, false, "expected the channel to be refused, got " + num(got.len()) + " bytes");
     }
     check(c, net_status(ch) == NET_REFUSED, "refused, not " + status_name(net_status(ch)));
-    check(c, udp_send(ch, "again", d) == NET_REFUSED, "a refused channel stays refused");
+    check(c, udp_send(ch, bytes("again"), d) == NET_REFUSED, "a refused channel stays refused");
     UdpChannel ch2 = udp_open(auth);
     check(c, net_status(ch2) == 0, "poisoning released the reservation");
 }
@@ -73,10 +79,10 @@ void budget(Count c, MonotonicClock clock, UdpAuthority auth) {
     UdpChannel ch = udp_open(auth);
     UdpChannel ch2 = udp_open(auth);
     check(c, net_status(ch2) == HOST_LIMIT_EXCEEDED, "second live channel refused");
-    check(c, udp_send(ch, "0123456789a", d) == HOST_LIMIT_EXCEEDED, "11 bytes exceed the byte budget");
-    check(c, udp_send(ch, "", d) == HOST_LIMIT_EXCEEDED, "an empty datagram is refused");
+    check(c, udp_send(ch, bytes("0123456789a"), d) == HOST_LIMIT_EXCEEDED, "11 bytes exceed the byte budget");
+    check(c, udp_send(ch, bytes(""), d) == HOST_LIMIT_EXCEEDED, "an empty datagram is refused");
     check(c, net_status(ch) == 0, "refused sends leave the channel intact");
-    check(c, udp_send(ch, "012345", d) == 0, "6 bytes sent");
+    check(c, udp_send(ch, bytes("012345"), d) == 0, "6 bytes sent");
     if (let _got = udp_receive(ch, 64, d)) { check(c, false, "the 6-byte echo exceeds the 4 bytes left"); }
     check(c, net_status(ch) == HOST_LIMIT_EXCEEDED, "over budget, not " + status_name(net_status(ch)));
     UdpChannel ch3 = udp_open(auth);
@@ -87,7 +93,7 @@ void revoke(Count c, MonotonicClock clock, UdpAuthority auth) {
     NetDeadline d = net_deadline_after(clock, 2000);
     UdpChannel ch = udp_open(auth);
     host_close(auth);
-    check(c, udp_send(ch, "x", d) == HOST_INVALID_CAPABILITY, "closing the authority revokes its channels");
+    check(c, udp_send(ch, bytes("x"), d) == HOST_INVALID_CAPABILITY, "closing the authority revokes its channels");
     check(c, net_status(udp_open(auth)) == HOST_INVALID_CAPABILITY, "a closed authority opens nothing");
 }
 
@@ -95,7 +101,7 @@ void unsupported(Count c, MonotonicClock clock, UdpAuthority auth) {
     UdpChannel ch = udp_open(auth);
     check(c, net_status(ch) == HOST_UNSUPPORTED, "fails closed as unsupported, not " + status_name(net_status(ch)));
     check(c, net_status(udp_open(auth)) == HOST_UNSUPPORTED, "no reservation leaked");
-    check(c, udp_send(ch, "x", net_deadline_after(clock, 100)) == HOST_UNSUPPORTED, "stays failed");
+    check(c, udp_send(ch, bytes("x"), net_deadline_after(clock, 100)) == HOST_UNSUPPORTED, "stays failed");
 }
 
 int main() {

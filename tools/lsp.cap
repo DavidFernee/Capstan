@@ -60,10 +60,10 @@ const int S_SHUTDOWN = 2;
 // ---- bytes ------------------------------------------------------------------------
 
 // Join many pieces without quadratic copying.
-Tainted lsp_concat(List<Tainted> parts, int from, int to) {
+Tainted lsp_concat(List<Tainted> parts, Tainted int from, Tainted int to) {
     if (to <= from) { return taint(""); }
     if (to - from == 1) { return parts[from]; }
-    int mid = from + (to - from) / 2;
+    Tainted int mid = from + (to - from) / 2;
     return lsp_concat(parts, from, mid) + lsp_concat(parts, mid, to);
 }
 
@@ -71,15 +71,15 @@ Tainted lsp_join(List<Tainted> parts) {
     return lsp_concat(parts, 0, parts.len());
 }
 
-int lsp_ch(Tainted s, int i) {
+Tainted int lsp_ch(Tainted s, Tainted int i) {
     if (i < 0 || i >= s.len()) { return -1; }
     return s.at(i);
 }
 
 // Length of the valid UTF-8 sequence at i (1-4), or 0 if the bytes there are not
 // valid UTF-8 (overlong forms, surrogates and values above U+10FFFF are invalid).
-int lsp_utf8_len(Tainted s, int i) {
-    int c = lsp_ch(s, i);
+int lsp_utf8_len(Tainted s, Tainted int i) {
+    Tainted int c = lsp_ch(s, i);
     if (c < 0) { return 0; }
     if (c < 128) { return 1; }
     int n = 0;
@@ -98,16 +98,16 @@ int lsp_utf8_len(Tainted s, int i) {
     } else {
         return 0;
     }
-    int c1 = lsp_ch(s, i + 1);
+    Tainted int c1 = lsp_ch(s, i + 1);
     if (c1 < lo || c1 > hi) { return 0; }
     for (int k = 2; k < n; k += 1) {
-        int ck = lsp_ch(s, i + k);
+        Tainted int ck = lsp_ch(s, i + k);
         if (ck < 128 || ck > 191) { return 0; }
     }
     return n;
 }
 
-void lsp_put_utf8(List<Tainted> out, int cp) {
+void lsp_put_utf8(List<Tainted> out, Tainted int cp) {
     if (cp < 128) {
         out.push(taint_char(cp));
     } else if (cp < 2048) {
@@ -125,7 +125,7 @@ void lsp_put_utf8(List<Tainted> out, int cp) {
     }
 }
 
-int lsp_hex_val(int c) {
+Tainted int lsp_hex_val(Tainted int c) {
     if (c >= '0' && c <= '9') { return c - '0'; }
     if (c >= 'a' && c <= 'f') { return c - 'a' + 10; }
     if (c >= 'A' && c <= 'F') { return c - 'A' + 10; }
@@ -134,14 +134,14 @@ int lsp_hex_val(int c) {
 
 // Does s contain needle starting at i?
 // Comparing input with a computed string is input (IMPLICIT-FLOW-V0.1 R2).
-Tainted bool lsp_has_at(Tainted s, int i, string needle) {
+Tainted bool lsp_has_at(Tainted s, Tainted int i, string needle) {
     if (i < 0 || i + needle.len() > s.len()) { return false; }
     return s.slice(i, i + needle.len()) == needle;
 }
 
 // The last position of needle in s, or -1.
-int lsp_find_last(Tainted s, string needle) {
-    int i = s.len() - needle.len();
+Tainted int lsp_find_last(Tainted s, string needle) {
+    Tainted int i = s.len() - needle.len();
     while (i >= 0) {
         if (lsp_has_at(s, i, needle)) { return i; }
         i -= 1;
@@ -177,7 +177,7 @@ Tainted rd_tail(List<Tainted> parts) {
 
 HLine rd_header_line(Reader r) {
     List<Tainted> parts = new List<Tainted>();
-    int kept = 0;
+    Tainted int kept = 0;
     int total = 0;
     while (!r.eof) {
         if (let b = read_bytes(1)) {
@@ -252,10 +252,10 @@ struct Json {
 
 struct JParse {
     Tainted s;
-    int pos;
+    Tainted int pos;
     string err;
     int values;
-    int string_bytes;
+    Tainted int string_bytes;
     int string_parts;
 }
 
@@ -263,8 +263,14 @@ Json j_new(int k) {
     return new Json{k: k, b: false, text: taint(""), items: new List<Json>(), keys: new List<Tainted>()};
 }
 
+// A number read from the input, as text for a reply: read back as a number first.
+private string number_text(Tainted int n) {
+    if (let plain = validate_int(int_to_str(n))) { return int_to_str(plain); }
+    return "0";
+}
+
 void j_fail(JParse p, string msg) {
-    if (p.err == "") { p.err = msg + " at byte " + int_to_str(p.pos); }
+    if (p.err == "") { p.err = msg + " at byte " + number_text(p.pos); }
     p.pos = p.s.len();
 }
 
@@ -280,7 +286,7 @@ bool j_string_add(JParse p, List<Tainted> parts, Tainted part) {
 
 void j_ws(JParse p) {
     while (true) {
-        int c = lsp_ch(p.s, p.pos);
+        Tainted int c = lsp_ch(p.s, p.pos);
         if (c == ' ' || c == '\t' || c == '\n' || c == '\r') {
             p.pos += 1;
         } else {
@@ -289,10 +295,10 @@ void j_ws(JParse p) {
     }
 }
 
-int j_hex4(JParse p) {
-    int v = 0;
+Tainted int j_hex4(JParse p) {
+    Tainted int v = 0;
     for (int k = 0; k < 4; k += 1) {
-        int d = lsp_hex_val(lsp_ch(p.s, p.pos + k));
+        Tainted int d = lsp_hex_val(lsp_ch(p.s, p.pos + k));
         if (d < 0) {
             j_fail(p, "invalid \\u escape");
             return -1;
@@ -305,21 +311,21 @@ int j_hex4(JParse p) {
 
 // At a '"'. Returns the decoded text; on error p.err is set.
 Tainted j_string(JParse p) {
-    int start = p.pos + 1;
+    Tainted int start = p.pos + 1;
     p.pos += 1;
     List<Tainted> parts = new List<Tainted>();
-    int run = p.pos;
+    Tainted int run = p.pos;
     while (p.err == "") {
-        int raw = p.pos - start;
+        Tainted int raw = p.pos - start;
         if (raw > MAX_JSON_STRING_BYTES || raw > MAX_JSON_TOTAL_STRING_BYTES - p.string_bytes) {
             j_fail(p, "JSON string byte budget exceeded [CWE-400]");
             break;
         }
-        int c = lsp_ch(p.s, p.pos);
+        Tainted int c = lsp_ch(p.s, p.pos);
         if (c < 0) {
             j_fail(p, "unterminated string");
         } else if (c == '"') {
-            int raw_end = p.pos - start;
+            Tainted int raw_end = p.pos - start;
             if (raw_end > MAX_JSON_STRING_BYTES || raw_end > MAX_JSON_TOTAL_STRING_BYTES - p.string_bytes) {
                 j_fail(p, "JSON string byte budget exceeded [CWE-400]");
                 break;
@@ -332,7 +338,7 @@ Tainted j_string(JParse p) {
             j_fail(p, "control character in string");
         } else if (c == '\\') {
             if (!j_string_add(p, parts, p.s.slice(run, p.pos))) { break; }
-            int e = lsp_ch(p.s, p.pos + 1);
+            Tainted int e = lsp_ch(p.s, p.pos + 1);
             p.pos += 2;
             if (e == '"' || e == '\\' || e == '/') {
                 if (!j_string_add(p, parts, p.s.slice(p.pos - 1, p.pos))) { break; }
@@ -347,11 +353,11 @@ Tainted j_string(JParse p) {
             } else if (e == 'f') {
                 if (!j_string_add(p, parts, taint_char(12))) { break; }
             } else if (e == 'u') {
-                int cp = j_hex4(p);
+                Tainted int cp = j_hex4(p);
                 if (cp >= 55296 && cp <= 56319 && lsp_has_at(p.s, p.pos, "\\u")) {
-                    int save = p.pos;
+                    Tainted int save = p.pos;
                     p.pos += 2;
-                    int lo = j_hex4(p);
+                    Tainted int lo = j_hex4(p);
                     if (lo >= 56320 && lo <= 57343) {
                         cp = 65536 + (cp - 55296) * 1024 + (lo - 56320);
                     } else {
@@ -387,12 +393,12 @@ Tainted j_string(JParse p) {
     return taint("");
 }
 
-bool j_digit(int c) {
+Tainted bool j_digit(Tainted int c) {
     return c >= '0' && c <= '9';
 }
 
 Json j_number(JParse p) {
-    int start = p.pos;
+    Tainted int start = p.pos;
     if (lsp_ch(p.s, p.pos) == '-') { p.pos += 1; }
     if (lsp_ch(p.s, p.pos) == '0') {
         p.pos += 1;
@@ -406,10 +412,10 @@ Json j_number(JParse p) {
         if (!j_digit(lsp_ch(p.s, p.pos))) { j_fail(p, "invalid number"); }
         while (j_digit(lsp_ch(p.s, p.pos))) { p.pos += 1; }
     }
-    int e = lsp_ch(p.s, p.pos);
+    Tainted int e = lsp_ch(p.s, p.pos);
     if (e == 'e' || e == 'E') {
         p.pos += 1;
-        int sign = lsp_ch(p.s, p.pos);
+        Tainted int sign = lsp_ch(p.s, p.pos);
         if (sign == '+' || sign == '-') { p.pos += 1; }
         if (!j_digit(lsp_ch(p.s, p.pos))) { j_fail(p, "invalid number"); }
         while (j_digit(lsp_ch(p.s, p.pos))) { p.pos += 1; }
@@ -439,7 +445,7 @@ Json j_value(JParse p, int depth) {
         return j_new(J_NULL);
     }
     p.values += 1;
-    int c = lsp_ch(p.s, p.pos);
+    Tainted int c = lsp_ch(p.s, p.pos);
     if (c == '{') {
         Json o = j_new(J_OBJ);
         p.pos += 1;
@@ -475,7 +481,7 @@ Json j_value(JParse p, int depth) {
             o.keys.push(key);
             o.items.push(item);
             j_ws(p);
-            int d = lsp_ch(p.s, p.pos);
+            Tainted int d = lsp_ch(p.s, p.pos);
             p.pos += 1;
             if (d == '}') { return o; }
             if (d != ',') {
@@ -500,7 +506,7 @@ Json j_value(JParse p, int depth) {
             }
             a.items.push(j_value(p, depth + 1));
             j_ws(p);
-            int d2 = lsp_ch(p.s, p.pos);
+            Tainted int d2 = lsp_ch(p.s, p.pos);
             p.pos += 1;
             if (d2 == ']') { return a; }
             if (d2 != ',') {
@@ -548,7 +554,7 @@ Json j_parse(Tainted s, JParse p) {
 // The value of key in object o (the last one if repeated), or none.
 Json? j_get(Json o, string key) {
     if (o.k != J_OBJ) { return none; }
-    int i = o.keys.len() - 1;
+    int i = o.items.len() - 1; // one key for each item
     while (i >= 0) {
         if (o.keys[i] == key) { return o.items[i]; }
         i -= 1;
@@ -604,8 +610,8 @@ void w_lit(List<string> out, string s) {
     out.push(s);
 }
 
-void w_int(List<string> out, int v) {
-    out.push(int_to_str(v));
+void w_int(List<string> out, Tainted int v) {
+    out.push(number_text(v));
 }
 
 // Write a parsed value back (used for request ids).
@@ -666,7 +672,7 @@ export void send(StandardOutput so, List<string> body) {
     string text = join(body, "");
     // The JSON-RPC stream is data for the client, not text for a terminal: it goes through the
     // standard-output channel, which writes it as given and flushes.
-    if (stdout_write(so, "Content-Length: " + int_to_str(text.len()) + "\r\n\r\n" + text) < 0) { exit(1); }
+    if (stdout_write(so, "Content-Length: " + int_to_str(text.len()) + "\r\n\r\n" + json_text(text)) < 0) { exit(1); }
 }
 
 void reply_head(List<string> out, Json id) {
@@ -732,7 +738,7 @@ List<int> line_starts(Tainted text) {
     return starts;
 }
 
-int line_end(Tainted text, List<int> starts, int line) {
+Tainted int line_end(Tainted text, List<int> starts, int line) {
     if (line + 1 < starts.len()) {
         int e = starts[line + 1] - 1;
         if (e > starts[line] && text.at(e - 1) == '\r') { e -= 1; }
@@ -742,11 +748,11 @@ int line_end(Tainted text, List<int> starts, int line) {
 }
 
 // Position units (UTF-16 code units, or bytes) between two byte offsets on a line.
-int units(Server srv, Tainted text, int from, int to) {
+Tainted int units(Server srv, Tainted text, int from, Tainted int to) {
     if (srv.utf8) { return to - from; }
     int n = 0;
     for (int i = from; i < to; i += 1) {
-        int c = text.at(i);
+        Tainted int c = text.at(i);
         if (c < 128 || c >= 192) { n += 1; }
         if (c >= 240) { n += 1; }   // four-byte sequences are two UTF-16 units
     }
@@ -754,11 +760,11 @@ int units(Server srv, Tainted text, int from, int to) {
 }
 
 // The byte offset of a protocol position, clamped to the document.
-int offset_of(Server srv, Tainted text, List<int> starts, int line, int character) {
+Tainted int offset_of(Server srv, Tainted text, List<int> starts, int line, int character) {
     if (line < 0) { return 0; }
     if (line >= starts.len()) { return text.len(); }
     int at = starts[line];
-    int end = line_end(text, starts, line);
+    Tainted int end = line_end(text, starts, line);
     int left = character;
     while (at < end && left > 0) {
         int n = lsp_utf8_len(text, at);
@@ -774,11 +780,11 @@ int offset_of(Server srv, Tainted text, List<int> starts, int line, int characte
     return at;
 }
 
-bool ident_byte(int c) {
+Tainted bool ident_byte(Tainted int c) {
     return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_';
 }
 
-void w_pos(List<string> out, int line, int character) {
+void w_pos(List<string> out, int line, Tainted int character) {
     w_lit(out, "{\"line\":");
     w_int(out, line);
     w_lit(out, ",\"character\":");
@@ -793,9 +799,9 @@ void w_range(List<string> out, Server srv, Tainted text, List<int> starts, int l
     if (line < 0) { line = 0; }
     if (line >= starts.len()) { line = starts.len() - 1; }
     int ls = starts[line];
-    int le = line_end(text, starts, line);
-    int a = ls;
-    int b = le;
+    Tainted int le = line_end(text, starts, line);
+    Tainted int a = ls;
+    Tainted int b = le;
     if (col1 > 0) {
         a = ls + col1 - 1;
         if (a > le) { a = le; }
@@ -889,8 +895,8 @@ Tainted? uri_decode(Tainted s) {
     int i = 0;
     while (i < s.len()) {
         if (s.at(i) == '%') {
-            int h = lsp_hex_val(lsp_ch(s, i + 1));
-            int l = lsp_hex_val(lsp_ch(s, i + 2));
+            Tainted int h = lsp_hex_val(lsp_ch(s, i + 1));
+            Tainted int l = lsp_hex_val(lsp_ch(s, i + 2));
             if (h < 0 || l < 0) { return none; }
             parts.push(s.slice(run, i));
             parts.push(taint_char(h * 16 + l));
@@ -1206,8 +1212,8 @@ void on_initialize(Server srv, Json id, Json params) {
 
 // Would the open documents stay within MAX_TOTAL_TEXT if document i (-1: a new
 // one) had n bytes?
-bool room_for(Server srv, int i, int n) {
-    int total = n;
+Tainted bool room_for(Server srv, int i, Tainted int n) {
+    Tainted int total = n;
     for (int k = 0; k < srv.docs.len(); k += 1) {
         if (k != i) { total += srv.docs[k].text.len(); }
     }
@@ -1256,8 +1262,8 @@ Tainted apply_change(Server srv, Tainted text, Json change) {
             if (let v3 = j_int(e, "line")) { el = v3; }
             if (let v4 = j_int(e, "character")) { ec = v4; }
             List<int> starts = line_starts(text);
-            int a = offset_of(srv, text, starts, sl, sc);
-            int b = offset_of(srv, text, starts, el, ec);
+            Tainted int a = offset_of(srv, text, starts, sl, sc);
+            Tainted int b = offset_of(srv, text, starts, el, ec);
             if (b < a) { b = a; }
             return text.slice(0, a) + repl + text.slice(b, text.len());
         }
@@ -1278,7 +1284,7 @@ void on_did_change(Server srv, Json params) {
         if (let changes = j_get(params, "contentChanges")) {
             if (changes.k == J_ARR) {
                 // Each change copies the text: bound the total work (CWE-400).
-                int work = 0;
+                Tainted int work = 0;
                 Tainted text = doc.text;
                 for (int k = 0; k < changes.items.len(); k += 1) {
                     work += text.len() + MAX_HEADER_LINE;
@@ -1411,7 +1417,7 @@ export struct Frame {
     int lines;
 }
 
-bool lsp_space(int c) {
+Tainted bool lsp_space(Tainted int c) {
     return c == ' ' || c == '\t';
 }
 
@@ -1423,7 +1429,7 @@ export void header(Frame f, Tainted line) {
     string name = "Content-Length:";
     if (lsp_has_at(line, 0, name)) {
         int a = name.len();
-        int b = line.len();
+        Tainted int b = line.len();
         while (a < b && lsp_space(line.at(a))) { a += 1; }
         while (b > a && lsp_space(line.at(b - 1))) { b -= 1; }
         if (let n = validate_int(line.slice(a, b))) {
@@ -1441,7 +1447,7 @@ export void header(Frame f, Tainted line) {
     }
     if (colon <= 0) { f.bad = true; }
     for (int j = 0; j < colon; j += 1) {
-        int c = line.at(j);
+        Tainted int c = line.at(j);
         if (c <= 32 || c >= 127) { f.bad = true; }
     }
 }
@@ -1471,7 +1477,7 @@ int serve(StandardOutput so, Directory? work, Directory? std) {
         // A Content-Length in the middle of a line, or after a bad header or another
         // Content-Length with no blank line between, starts a new message: report what
         // came before it and resynchronise there.
-        int cl = lsp_find_last(line, "Content-Length:");
+        Tainted int cl = lsp_find_last(line, "Content-Length:");
         if (cl > 0 || (cl == 0 && (f.bad || f.length >= 0)) || (h.overlong && cl >= 0)) {
             framing_error(srv.so, "data before a Content-Length header");
             f = new Frame{length: -1, bad: false, lines: 0};

@@ -31,9 +31,7 @@ export bool seachest_text_pinned(string name, Tainted src) {
     if (let want = seachest_embedded(name)) {
         if (src != taint(want)) { return false; }
     }
-    List<int> bytes = new List<int>();
-    for (int i = 0; i < src.len(); i += 1) { bytes.push(src.at(i)); }
-    return seachest_hex(sc_sha256(bytes)) == pin;
+    return text_sha256(src) == pin;
 }
 
 // True when the file at path, whose text is src, is part of Seachest (see above).
@@ -88,14 +86,24 @@ export void seachest_refuse_unpinned(Ctx ctx, List<bool> members, List<string> r
     }
 }
 
-string seachest_hex(List<int> b) {
-    string digits = "0123456789abcdef";
-    List<string> parts = new List<string>();
-    for (int i = 0; i < b.len(); i += 1) {
-        parts.push(digits.slice(b[i] >>> 4, (b[i] >>> 4) + 1));
-        parts.push(digits.slice(b[i] & 15, (b[i] & 15) + 1));
+// The SHA-256 of bytes, in lower-case hexadecimal, to compare with a pin.
+export string bytes_sha256(List<Tainted int> bytes) {
+    List<Tainted int> digest = sc_sha256(bytes);
+    List<Tainted> parts = new List<Tainted>();
+    for (int i = 0; i < digest.len(); i += 1) {
+        for (int k = 4; k >= 0; k -= 4) {
+            Tainted int d = (digest[i] >>> k) & 15;
+            if (d > 9) { d = d + 39; }
+            parts.push(taint_char(48 + d));
+        }
     }
-    return join(parts, "");
+    return escape_json(join(parts, ""));   // hexadecimal digits, which it leaves as they are
+}
+
+export string text_sha256(Tainted text) {
+    List<Tainted int> bytes = new List<Tainted int>();
+    for (int i = 0; i < text.len(); i += 1) { bytes.push(text.at(i)); }
+    return bytes_sha256(bytes);
 }
 
 // ---- audited decoders (decision 10 of 13 December 2026; IMPLICIT-FLOW-V0.1 R7) ---------------
@@ -106,7 +114,7 @@ string seachest_hex(List<int> b) {
 // the pins below, whatever its path or name. So a copy of a decoder elsewhere is the same audited
 // code, and a decoder changed by one byte, or a file claiming a decoder's name or directory, is an
 // ordinary file. Each entry is "sha256 path", the path saying where the audited text lives (only
-// under lib/std/, lib/net/, lib/shackle/, lib/shroud/ or compiler/). tests/run.sh checks that each
+// under lib/std/, lib/net/, lib/shackle/, lib/shroud/, compiler/ or tools/). tests/run.sh checks that each
 // pin matches its file, that every path is in those directories, and that the number of unmark()
 // sites in the repository stays under tests/unmark_ceiling.txt; scripts/decoder-pins.py prints
 // the current pins for a reviewed change. A decoder edited without a new pin loses the right to
@@ -114,25 +122,37 @@ string seachest_hex(List<int> b) {
 export List<string> decoder_pins() {
     List<string> pins = new List<string>();
     pins.push("0ec326fb5d193c1db4fe0a917be8db63f44ed42676c9156fb7439a53337710a2 compiler/lexer.cap");
-    pins.push("23550129f8118767778b7d2672b4ef1e5a8ebdcc4c591856c0b6a4d20f1cec1a compiler/ast.cap");
-    pins.push("ff3389665b0de722d6519be9bf4309c2225d578e156c88897da5b8a6517ad0c6 lib/std/utf8.cap");
+    pins.push("3aa32f6124b59f5d0c232932f15f9278d3ce647ec3c248568cdd8d3ea6bd0db7 compiler/ast.cap");
+    pins.push("8d328af4c77814e956e6e511a3d3516fd3d2e2b9c7a910665bac24e80cabfb64 lib/std/utf8.cap");
     pins.push("09e594f484db0e1e301bfc098e2c4ea4b066e209a8ac0fbc10f8e4023b4c632d lib/std/encoding.cap");
-    pins.push("049cc178e132cbd2176557cdbe74e9604cd7493181f2f30823dd62e27cb67805 lib/std/text.cap");
+    pins.push("21c46bcf8a60d94d7de99517358cccfc29b309ec7d8f988476059525ac211b19 lib/std/text.cap");
     pins.push("c25828714922955fee9db1f7c20df732278c1e3502756511c3f4df19ef71c647 lib/std/num.cap");
     pins.push("38f392667ab86fb85dbacc51705aa88f1597e07c39e9e88ada9f74d863a9d787 lib/std/core.cap");
     pins.push("07b2d422b62dfb7347ca74c686db42b0011f72069a70cc51f18f51656852b883 lib/std/collections.cap");
-    pins.push("ee481f0ba221cf765ff4e2241cae26b649544664bbb6e554e80b0f34fce8729d lib/std/json.cap");
+    pins.push("bc653f54d462fead3352db9f80a90c93969f1974731d516b7ea9909b23c85382 lib/std/json.cap");
     pins.push("727bb64bcd0ad6b8fcf6c3f1e3dc2f9e1fc6c11f19425ddf7a951ad2aad586c9 lib/std/regex.cap");
-    pins.push("9f8508d6cbecd37a40e9bbda81a9c48956e593eb6753f81feb83ca8ca257598d lib/shackle/cbor.cap");
-    pins.push("f72d2bb9d381152fb11e238410333f629e2ff12da5be98451e3d1c177374fda2 lib/shroud/wayland_wire.cap");
+    pins.push("eba6033b0c67673ba3c45e76d9e8f7732176b90e58932078ec9572a825a8afd6 lib/std/csv.cap");
+    pins.push("beeff0b6b3f39859b2221ec63e39f5dd25219bde9b959f6f94c6823250c32cc9 lib/shackle/cbor.cap");
+    pins.push("dae4d37221fddf8f931c09d15d19fd01dad6776014df64a299659480481ec26c lib/shroud/wayland_wire.cap");
+    pins.push("06ef55ce199a7f9a3f748cac58d395dcf69a09138172cb3a1481eaf7400c6053 lib/shackle/authdata.cap");
+    pins.push("6764fee7ba14d24dba9e11ebafd56ac29e9c461f7f88fbbee36ddce12a79f2b8 lib/shackle/clientdata.cap");
+    pins.push("62f9dbf181e5978df0291c3ba920a5e902dbcdf7898796781e6b6739404b286f lib/shackle/cose.cap");
+    pins.push("cb150b0b0a1aade1b2d2948309d356de70faa1420d626274e2e170390d757610 lib/shackle/json.cap");
+    pins.push("89cd20009649d520f145dbdb8f9243d4238b26c3d77cd3025b5e2f61bf3f00a0 lib/shackle/seachest_port.cap");
+    pins.push("abc39cf22f7cc33f4470d735d36b900117914c7ea8f055a26e5894bfaf49e609 lib/shroud/geom.cap");
+    pins.push("22b9680b7ae67a64c223e89c913d51723c4695f92ed24c8b1f8bb18c3abe5537 lib/shroud/wayland_wire_registry.cap");
+    pins.push("03e7450ee98820fd74ebc6efc3a6d2bfb109f6b37f600c161eac419f0f8074fd lib/shroud/xkb.cap");
+    pins.push("31aa05e839beef309f0f4e2a54a1a604cba802472076ab987fb4314108be9262 lib/net/sealed.cap");
+    pins.push("b15fb6e9a6f5c6a34b0b259fbb72854dabf62575a7e19493eba0a8d60e23f886 tools/fmt.cap");
+    pins.push("c16573086f37367e5f83fd9f88b91f8877d093f31d4880421909a4f18348c490 tools/lsp.cap");
+    pins.push("636786fe9378a4ddc08bb843cbe08916f3af326ee456077ce941f5273c4781fa tools/native_check.cap");
+    pins.push("aab2c7d222b7b7df6bf49b3ff9ecb6bda15a00ffa079f28569f390556fd3d155 tools/inventory.cap");
     return pins;
 }
 
 // True when src is the text of an audited decoder (see above).
 export bool decoder_text_pinned(Tainted src) {
-    List<int> bytes = new List<int>();
-    for (int i = 0; i < src.len(); i += 1) { bytes.push(src.at(i)); }
-    string got = seachest_hex(sc_sha256(bytes));
+    string got = text_sha256(src);
     List<string> pins = decoder_pins();
     for (int k = 0; k < pins.len(); k += 1) {
         if (pins[k].len() > 64 && pins[k].slice(0, 64) == got) { return true; }
@@ -158,9 +178,7 @@ export List<bool> decoder_members(List<Tainted> sources) {
 export string source_pins(List<Tainted> sources) {
     List<string> hs = new List<string>();
     for (int i = 0; i < sources.len(); i += 1) {
-        List<int> bytes = new List<int>();
-        for (int j = 0; j < sources[i].len(); j += 1) { bytes.push(sources[i].at(j)); }
-        string h = seachest_hex(sc_sha256(bytes));
+        string h = text_sha256(sources[i]);
         int k = hs.len();
         hs.push(h);
         while (k > 0 && pin_before(h, hs[k - 1])) {

@@ -11,7 +11,7 @@
 // Hex "-" is the empty byte string. The requests come from committed ACVP vectors and
 // check.py; this file holds no algorithm constants.
 
-int digit(int c) {
+Tainted int digit(Tainted int c) {
     if (c >= 48 && c <= 57) { return c - 48; }
     if (c >= 97 && c <= 102) { return c - 87; }
     if (c >= 65 && c <= 70) { return c - 55; }
@@ -19,12 +19,12 @@ int digit(int c) {
 }
 
 struct Fields {
-    List<int> start;
-    List<int> end;
+    List<Tainted int> start;
+    List<Tainted int> end;
 }
 
 Fields split(string line) {
-    Fields f = new Fields{start: new List<int>(), end: new List<int>()};
+    Fields f = new Fields{start: new List<Tainted int>(), end: new List<Tainted int>()};
     int s = 0;
     for (int i = 0; i <= line.len(); i += 1) {
         if (i == line.len() || line.at(i) == 32) {
@@ -38,28 +38,36 @@ Fields split(string line) {
     return f;
 }
 
-int dec(string line, Fields f, int k) {
-    int v = 0;
-    for (int i = f.start[k]; i < f.end[k]; i += 1) { v = v * 10 + digit(line.at(i)); }
+Tainted int dec(string line, Fields f, int k) {
+    Tainted int v = 0;
+    for (Tainted int i = f.start[k]; i < f.end[k]; i += 1) { v = v * 10 + digit(line.at(i)); }
     return v;
 }
 
-List<int> hexb(string line, Fields f, int k) {
-    List<int> out = new List<int>();
-    for (int i = f.start[k]; i + 1 < f.end[k]; i += 2) { out.push(digit(line.at(i)) * 16 + digit(line.at(i + 1))); }
+List<Tainted int> hexb(string line, Fields f, int k) {
+    List<Tainted int> out = new List<Tainted int>();
+    for (Tainted int i = f.start[k]; i + 1 < f.end[k]; i += 2) { out.push(digit(line.at(i)) * 16 + digit(line.at(i + 1))); }
     return out;
 }
 
-string hex(List<int> bytes) {
-    string digits = "0123456789abcdef";
+// One hexadecimal digit. Seachest's bytes are labelled as input, so the digit passes a validator
+// on its way to the output, which takes plain text.
+string hex_nibble(Tainted int d) {
+    Tainted int c = 48 + d;
+    if (d > 9) { c = 87 + d; }
+    if (let digit = validate_ident("x" + taint_char(c))) { return digit.slice(1, 2); }
+    return "?";
+}
+
+string hex(List<Tainted int> bytes) {
     string out = "";
     for (int i = 0; i < bytes.len(); i += 1) {
-        out = out + digits.slice(bytes[i] >>> 4, (bytes[i] >>> 4) + 1) + digits.slice(bytes[i] & 15, (bytes[i] & 15) + 1);
+        out = out + hex_nibble(bytes[i] >>> 4) + hex_nibble(bytes[i] & 15);
     }
     return out;
 }
 
-ScMlkemParams params(int p) {
+ScMlkemParams params(Tainted int p) {
     if (p == 512) { return sc_mlkem_512(); }
     if (p == 768) { return sc_mlkem_768(); }
     return sc_mlkem_1024();
@@ -73,9 +81,9 @@ void main() {
         string line = requests[r];
         {
             Fields f = split(line);
-            int op = dec(line, f, 0);
+            Tainted int op = dec(line, f, 0);
             ScMlkemParams p = params(dec(line, f, 1));
-            List<int> x = hexb(line, f, 2);
+            List<Tainted int> x = hexb(line, f, 2);
             if (op == 1) {
                 ScMlkemKeys keys = sc_mlkem_keygen(p, x, hexb(line, f, 3));
                 println(hex(keys.ek) + " " + hex(keys.dk));

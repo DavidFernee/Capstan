@@ -22,26 +22,40 @@ int hex_digit(int c) {
     return 0;
 }
 
-string hex(List<int> bytes) {
-    string digits = "0123456789abcdef";
+// A number of input as a plain one: validated, as the services take plain lengths.
+int plain(Tainted int n) {
+    if (let v = validate_int(int_to_str(n))) { return v; }
+    return -1;
+}
+
+// One hexadecimal digit. Seachest's bytes are labelled as input, so the digit passes a validator
+// on its way to the output, which takes plain text.
+string hex_nibble(Tainted int d) {
+    Tainted int c = 48 + d;
+    if (d > 9) { c = 87 + d; }
+    if (let digit = validate_ident("x" + taint_char(c))) { return digit.slice(1, 2); }
+    return "?";
+}
+
+string hex(List<Tainted int> bytes) {
     List<string> parts = new List<string>();
     for (int i = 0; i < bytes.len(); i += 1) {
-        parts.push(digits.slice(bytes[i] >>> 4, (bytes[i] >>> 4) + 1));
-        parts.push(digits.slice(bytes[i] & 15, (bytes[i] & 15) + 1));
+        parts.push(hex_nibble(bytes[i] >>> 4));
+        parts.push(hex_nibble(bytes[i] & 15));
     }
     return join(parts, "");
 }
 
 // The space-separated fields after the request letter, each decoded from hex.
-List<List<int>> fields(string line) {
-    List<List<int>> out = new List<List<int>>();
+List<List<Tainted int>> fields(string line) {
+    List<List<Tainted int>> out = new List<List<Tainted int>>();
     int i = 1;
     while (i < line.len()) {
         while (i < line.len() && line.at(i) == 32) { i += 1; }
         if (i < line.len()) {
             int start = i;
             while (i < line.len() && line.at(i) != 32) { i += 1; }
-            List<int> f = new List<int>();
+            List<Tainted int> f = new List<Tainted int>();
             for (int j = start; j + 1 < i; j += 2) { f.push(hex_digit(line.at(j)) * 16 + hex_digit(line.at(j + 1))); }
             out.push(f);
         }
@@ -56,16 +70,16 @@ string kw_result(ScKwResult r) {
     }
 }
 
-List<int> zeros(int n) {
-    List<int> out = new List<int>();
+List<Tainted int> zeros(Tainted int n) {
+    List<Tainted int> out = new List<Tainted int>();
     for (int i = 0; i < n; i += 1) { out.push(0); }
     return out;
 }
 
-string blocks(List<int> key, List<int> data, bool decrypt) {
+string blocks(List<Tainted int> key, List<Tainted int> data, bool decrypt) {
     ScAes256 ctx = sc_aes256_init(key);
-    List<int> out = zeros(data.len());
-    int count = data.len() / 16;
+    List<Tainted int> out = zeros(data.len());
+    int count = plain(data.len()) / 16;
     bool ok = true;
     for (int b = 0; b < count; b += 4) {
         int n = count - b;
@@ -83,8 +97,8 @@ string blocks(List<int> key, List<int> data, bool decrypt) {
 
 // The inverse S-box on every byte value: lane i of a 64-lane plane set holds value base + i.
 void inv_sbox() {
-    List<int> out = new List<int>();
-    List<int> q = zeros(8);
+    List<Tainted int> out = new List<Tainted int>();
+    List<Tainted int> q = zeros(8);
     for (int base = 0; base < 256; base += 64) {
         for (int b = 0; b < 8; b += 1) {
             int p = 0;
@@ -93,7 +107,7 @@ void inv_sbox() {
         }
         sc_aes_inv_sbox_planes(q);
         for (int i2 = 0; i2 < 64; i2 += 1) {
-            int v = 0;
+            Tainted int v = 0;
             for (int b2 = 0; b2 < 8; b2 += 1) { v = v | (((q[b2] >>> i2) & 1) << b2); }
             out.push(v);
         }
@@ -102,7 +116,7 @@ void inv_sbox() {
 }
 
 void wiped() {
-    List<int> block = zeros(16);
+    List<Tainted int> block = zeros(16);
     ScAes256 ctx = sc_aes256_init(zeros(32));
     bool before = sc_aes256_decrypt_blocks(ctx, block, 0, block, 0, 1);
     bool five = sc_aes256_decrypt_blocks(ctx, zeros(80), 0, zeros(80), 0, 5);
@@ -114,14 +128,14 @@ void wiped() {
     println("wipe " + to_text(before) + " " + to_text(five) + " " + to_text(none0) + " " + to_text(after) + " " + to_text(short_ok));
 }
 
-List<int> with_value(int n, int v) {
-    List<int> out = zeros(n);
+List<Tainted int> with_value(int n, int v) {
+    List<Tainted int> out = zeros(n);
     out[n - 1] = v;
     return out;
 }
 
 void bad_bytes() {
-    List<int> k = zeros(32);
+    List<Tainted int> k = zeros(32);
     println("bad-key " + kw_result(sc_kw_wrap(with_value(32, 256), false, zeros(16))));
     println("bad-payload " + kw_result(sc_kw_wrap(k, false, with_value(16, -1))));
     println("bad-kwp-payload " + kw_result(sc_kw_wrap(k, true, with_value(3, 0x100))));
@@ -137,7 +151,7 @@ void main() {
         {
             if (line.len() > 0) {
                 int op = line.at(0);
-                List<List<int>> f = fields(line);
+                List<List<Tainted int>> f = fields(line);
                 if (op == 68) { println(blocks(f[0], f[1], true)); }
                 if (op == 69) { println(blocks(f[0], f[1], false)); }
                 if (op == 75) { println(kw_result(sc_kw_wrap(f[0], false, f[1]))); }

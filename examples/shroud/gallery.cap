@@ -12,10 +12,10 @@
 struct Model {
     Tainted name;
     Tainted password;
-    bool subscribe;
-    bool notifications;
-    int plan;
-    int volume;
+    Tainted bool subscribe;
+    Tainted bool notifications;
+    Tainted int plan;
+    Tainted int volume;
     int saved;
     string status;
 }
@@ -36,7 +36,7 @@ View view_of(Model m) {
     form.add(row().spacing(12)
         .add(text("Volume"))
         .add(slider(m.volume, 0, 100, "volume").key("volume").label("Volume").grow(1))
-        .add(text($"{m.volume}%").min_width(40)));
+        .add(user_text($"{m.volume}%").min_width(40)));
     form.add(progress_bar(m.volume, 0, 100).label("Profile completeness"));
     form.add(divider());
     if (m.status != "") { form.add(text(m.status)); }
@@ -119,8 +119,8 @@ void run(Ui ui, Directory dir, string tag) {
         if (let p = validate_name(tag + "-a11y.json")) { wrote = dir_write_json(dir, p, a11y_json_text(tree) + "\n"); }
         if (wrote != 0) { println("could not write the accessibility tree"); }
     }
-    List<string> problems = a11y_problems(ui);
-    for (int i = 0; i < problems.len(); i += 1) { println("accessibility: " + problems[i]); }
+    List<Tainted> problems = a11y_problems(ui);
+    for (int i = 0; i < problems.len(); i += 1) { println("accessibility: " + escape_log(problems[i])); }
     println(tag + ": " + m.status);
 }
 

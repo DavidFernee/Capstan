@@ -30,7 +30,7 @@ import json, os, subprocess, sys, tempfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
 sys.path.insert(0, os.path.dirname(HERE))
-from katfile import write_kat
+from katfile import KAT, kat_input
 AUTH = "fail authentication failed"
 
 
@@ -144,14 +144,13 @@ def cases():
 
 
 def run(capstanc, cc, flags, srcs, d, todo, tag):
-    # The requests are compiled in as program text (tests/seachest/katfile.py).
-    kat, c, exe = os.path.join(d, tag + "_kat.cap"), os.path.join(d, tag + ".c"), os.path.join(d, tag)
-    write_kat(kat, [req for req, _, _ in todo])
-    built = subprocess.run([capstanc, "build", "--strict", "--seachest-tests", "-o", c] + srcs + [kat], capture_output=True, text=True)
+    # The requests arrive on standard input (tests/seachest/katfile.py).
+    c, exe = os.path.join(d, tag + ".c"), os.path.join(d, tag)
+    built = subprocess.run([capstanc, "build", "--strict", "--seachest-tests", "-o", c] + srcs + [KAT], capture_output=True, text=True)
     if built.returncode != 0:
         return built
     subprocess.run([cc] + flags + [c, "-o", exe, "-lm"], check=True)
-    return subprocess.run([exe], capture_output=True, text=True, timeout=900)
+    return subprocess.run([exe], input=kat_input([req for req, _, _ in todo]), capture_output=True, text=True, timeout=900)
 
 
 def main():

@@ -125,10 +125,10 @@ port closed) and `NET_UNREACHABLE` (-19, no route).
 | `host_udp(...)`, `host_udp4(...)` | `UdpAuthority?` | the same, for UDP |
 | `net_deadline_after(clock, ms)`, `net_deadline_left_ms(d)` | `NetDeadline`, `int` | §4 |
 | `tcp_connect(auth, deadline)` | `TcpStream` | a connected stream, or a poisoned one whose `net_status` says why (holding no reservation) |
-| `tcp_send(s, bytes, deadline)` | `int` | sends all of 1..2^20 bytes: 0; budget exceeded or invalid deadline: an error, nothing sent, stream intact; any other failure poisons the stream |
+| `tcp_send(s, bytes, deadline)` | `int` | `bytes` is `Bytes`, never text. Sends all of 1..2^20 bytes: 0; budget exceeded or invalid deadline: an error, nothing sent, stream intact; any other failure poisons the stream |
 | `tcp_receive(s, max, deadline)` | `Tainted?` | `lib/net/` only (CWE-20). 1..`max` bytes; `""` if the deadline passed first (stream intact); `none` once the peer closed (`HOST_PEER_CLOSED`) or the stream is poisoned. `max` is 1..2^20, a literal or named constant (CWE-789). Bytes that would exceed the budget poison the stream (`HOST_LIMIT_EXCEEDED`) and are discarded |
 | `udp_open(auth)` | `UdpChannel` | a connected UDP channel; no packet is sent |
-| `udp_send(ch, bytes, deadline)` | `int` | one datagram of 1..65,507 bytes, whole or not at all |
+| `udp_send(ch, bytes, deadline)` | `int` | `bytes` is `Bytes`, never text: one datagram of 1..65,507 bytes, whole or not at all |
 | `udp_receive(ch, max, deadline)` | `Tainted?` | `lib/net/` only (CWE-20). One datagram; `""` if none arrived in time; `none` if poisoned. Datagrams longer than `max` (seen with `MSG_TRUNC`) and empty datagrams are dropped whole, never partly delivered |
 | `net_status(x)` | `int` | 0 or the error that poisoned a `TcpStream` or `UdpChannel` |
 | `host_close(x)` | | closes any of these exactly once and releases a connection's reservation |

@@ -24,6 +24,26 @@ export Tainted bool text_is_ascii_space(Tainted int c) {
     return c == 9 || c == 10 || c == 12 || c == 13 || c == 32;
 }
 
+// The byte of t at i (0..255), or -1 where i is outside t. The byte of untrusted text is
+// untrusted, wherever it is taken from, so a program that reads input byte by byte with this
+// keeps the mark on every byte and on everything it decides from one.
+export Tainted int text_byte(Tainted t, Tainted int i) {
+    if (i < 0 || i >= t.len()) { return -1; }
+    return t.at(i);
+}
+
+// The bytes [from, to) of t, with both positions clamped to 0..t.len() and nothing where to is
+// not after from. The part of an untrusted text is untrusted.
+export Tainted text_part(Tainted t, Tainted int from, Tainted int to) {
+    Tainted int n = t.len();
+    Tainted int a = from;
+    Tainted int b = to;
+    if (a < 0) { a = 0; }
+    if (b > n) { b = n; }
+    if (b <= a) { return taint(""); }
+    return t.slice(a, b);
+}
+
 // The KMP failure table of needle: entry k is the length of the longest proper prefix of
 // needle[0..k] that is also a suffix of it.
 private List<int> text_kmp_table(Tainted needle) {

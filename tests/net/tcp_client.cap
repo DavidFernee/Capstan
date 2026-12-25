@@ -6,7 +6,13 @@
 // Makefile's PRIV_NET_RECEIVE), never because of its directory (CSOURCE-V0.2 section 12).
 struct Count { int n; }
 
-void check(Count c, bool ok, string what) {
+// A number of input for the output, which takes plain text: validated as a number.
+string num(Tainted int n) {
+    if (let v = validate_int(int_to_str(n))) { return int_to_str(v); }
+    return "?";
+}
+
+void check(Count c, Tainted bool ok, string what) {
     if (!ok) {
         println("FAIL " + what);
         exit(1);
@@ -33,7 +39,7 @@ void echo(Count c, MonotonicClock clock, TcpAuthority auth) {
     NetDeadline d = net_deadline_after(clock, 5000);
     TcpStream s = tcp_connect(auth, d);
     check(c, net_status(s) == 0, "connected: " + status_name(net_status(s)));
-    check(c, tcp_send(s, "ping", d) == 0, "sent ping");
+    check(c, tcp_send(s, bytes("ping"), d) == 0, "sent ping");
     Tainted got = taint("");
     while (got.len() < 4) {
         if (let part = tcp_receive(s, 64, d)) {
@@ -47,7 +53,7 @@ void echo(Count c, MonotonicClock clock, TcpAuthority auth) {
     check(c, net_deadline_left_ms(d) > 0, "time left on the deadline");
     host_close(s);
     check(c, net_status(s) == HOST_INVALID_CAPABILITY, "closed stream is refused");
-    check(c, tcp_send(s, "x", d) == HOST_INVALID_CAPABILITY, "send on a closed stream is refused");
+    check(c, tcp_send(s, bytes("x"), d) == HOST_INVALID_CAPABILITY, "send on a closed stream is refused");
 }
 
 void refused(Count c, MonotonicClock clock, TcpAuthority auth) {
@@ -81,7 +87,7 @@ void slow(Count c, MonotonicClock clock, TcpAuthority auth) {
     NetDeadline d = net_deadline_after(clock, 700);
     Tainted got = drain(s, d);
     int waited = clock_now_ms(clock) - t0;
-    check(c, got.len() >= 2 && got.len() <= 12, "a few bytes trickled in: " + int_to_str(got.len()));
+    check(c, got.len() >= 2 && got.len() <= 12, "a few bytes trickled in: " + num(got.len()));
     check(c, waited >= 690 && waited < 2500, "the deadline was not extended by progress: " + int_to_str(waited) + " ms");
     check(c, net_deadline_left_ms(d) == 0, "deadline passed");
 }
@@ -96,12 +102,12 @@ void noread(Count c, MonotonicClock clock, TcpAuthority auth) {
     int r = 0;
     int sent = 0;
     while (r == 0 && sent < 512) {
-        r = tcp_send(s, chunk, d);
+        r = tcp_send(s, bytes_of_text(chunk), d);
         sent += 1;
     }
     check(c, r == HOST_TIMED_OUT, "send timed out, not " + status_name(r));
     check(c, net_status(s) == HOST_TIMED_OUT, "and poisoned the stream");
-    check(c, tcp_send(s, "x", net_deadline_after(clock, 500)) == HOST_TIMED_OUT, "a poisoned stream stays poisoned");
+    check(c, tcp_send(s, bytes("x"), net_deadline_after(clock, 500)) == HOST_TIMED_OUT, "a poisoned stream stays poisoned");
 }
 
 void oversized(Count c, MonotonicClock clock, TcpAuthority auth) {
@@ -109,7 +115,7 @@ void oversized(Count c, MonotonicClock clock, TcpAuthority auth) {
     TcpStream s = tcp_connect(auth, net_deadline_after(clock, 2000));
     check(c, net_status(s) == 0, "connected");
     Tainted got = drain(s, net_deadline_after(clock, 2000));
-    check(c, got.len() <= 100, "no byte beyond the budget delivered: " + int_to_str(got.len()));
+    check(c, got.len() <= 100, "no byte beyond the budget delivered: " + num(got.len()));
     check(c, net_status(s) == HOST_LIMIT_EXCEEDED, "refused as over budget, not " + status_name(net_status(s)));
 }
 
@@ -128,11 +134,11 @@ void budget(Count c, MonotonicClock clock, TcpAuthority auth) {
     check(c, net_status(s1) == 0, "first connection");
     TcpStream s2 = tcp_connect(auth, d);
     check(c, net_status(s2) == HOST_LIMIT_EXCEEDED, "second live connection refused, not " + status_name(net_status(s2)));
-    check(c, tcp_send(s1, "0123456789a", d) == HOST_LIMIT_EXCEEDED, "11 bytes exceed the byte budget");
+    check(c, tcp_send(s1, bytes("0123456789a"), d) == HOST_LIMIT_EXCEEDED, "11 bytes exceed the byte budget");
     check(c, net_status(s1) == 0, "a refused send leaves the stream intact");
-    check(c, tcp_send(s1, "0123456789", d) == 0, "exactly the budget is sent");
-    check(c, tcp_send(s1, "x", d) == HOST_LIMIT_EXCEEDED, "the budget is spent");
-    check(c, tcp_send(s1, "", d) == HOST_LIMIT_EXCEEDED, "an empty send is refused");
+    check(c, tcp_send(s1, bytes("0123456789"), d) == 0, "exactly the budget is sent");
+    check(c, tcp_send(s1, bytes("x"), d) == HOST_LIMIT_EXCEEDED, "the budget is spent");
+    check(c, tcp_send(s1, bytes(""), d) == HOST_LIMIT_EXCEEDED, "an empty send is refused");
     host_close(s1);
     host_close(s1);
     TcpStream s3 = tcp_connect(auth, d);
@@ -146,7 +152,7 @@ void revoke(Count c, MonotonicClock clock, TcpAuthority auth) {
     TcpStream s = tcp_connect(auth, d);
     check(c, net_status(s) == 0, "connected");
     host_close(auth);
-    check(c, tcp_send(s, "x", d) == HOST_INVALID_CAPABILITY, "closing the authority revokes its streams");
+    check(c, tcp_send(s, bytes("x"), d) == HOST_INVALID_CAPABILITY, "closing the authority revokes its streams");
     check(c, net_status(s) == HOST_INVALID_CAPABILITY, "revoked stream stays revoked");
     TcpStream s2 = tcp_connect(auth, d);
     check(c, net_status(s2) == HOST_INVALID_CAPABILITY, "a closed authority connects nowhere");

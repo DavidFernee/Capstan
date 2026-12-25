@@ -10,8 +10,8 @@
 const int NOW = 1800000000;
 const int LATER = 1900000000;
 
-List<int> pat(int n, int v) {
-    List<int> out = new List<int>();
+List<Tainted int> pat(int n, int v) {
+    List<Tainted int> out = new List<Tainted int>();
     for (int i = 0; i < n; i += 1) { out.push((v + 7 * i) & 0xFF); }
     return out;
 }
@@ -64,36 +64,29 @@ AldisP4Initiated initiate(SeachestModule m, AldisIdentity alice, AldisBundle b) 
     return initiate(m, alice, b);
 }
 
-// The stand-in for the first P5 message: AES-256-GCM under HKDF(SK), associated data th.
-SeachestAeadKey first_key(SeachestModule m, List<int> sk) {
-    match (aldis_hkdf384(m, sk, aldis_zeros(48), aldis_text("Aldis-test-first-message"), 32)) {
-        case Ok(k) {
-            match (seachest_aead_key_import(m, k)) {
-                case Ok(key, _a) { return key; }
-                case Error(_why) { fail("unexpected refusal"); }
-            }
-        }
-        case Error(_why) { fail("unexpected refusal"); }
-    }
-    return first_key(m, sk);
+// The stand-in for the first P5 message: AES-256-GCM under a header key from SK, associated data th.
+SeachestAeadKey first_key(AldisWork w, AldisSecret sk) {
+    return test_key(header_key(w, test_got(aldis_initial_header_key(w, sk, "Aldis-test-first-message"))));
 }
 
-List<int> seal_first(SeachestModule m, AldisP4Initiated s, string text) {
-    match (seachest_aead_seal(m, first_key(m, s.sk), s.th, aldis_text(text))) {
+bool same_sk(AldisWork wa, AldisSecret a, AldisWork wb, AldisSecret b) { return same_key(wa.m, first_key(wa, a), first_key(wb, b)); }
+
+List<Tainted int> seal_first(SeachestModule m, AldisP4Initiated s, string text) {
+    match (seachest_aead_seal(m, first_key(s.work, s.sk), s.th, aldis_text(text))) {
         case Ok(sealed, _a) { return sealed; }
         case Error(_why) { fail("unexpected refusal"); }
     }
-    return new List<int>();
+    return new List<Tainted int>();
 }
 
 bool opens_first(SeachestModule m, AldisP4Pending p, string text) {
-    match (seachest_aead_open(m, first_key(m, p.sk), p.th, p.first)) {
+    match (seachest_aead_open(m, first_key(p.work, p.sk), p.th, p.first)) {
         case Ok(pt, _a) { return aldis_same(pt, aldis_text(text)); }
         case Error(_why) { return false; }
     }
 }
 
-AldisP4Pending receive(SeachestModule m, AldisPrekeyStore s, List<int> msg) {
+AldisP4Pending receive(SeachestModule m, AldisPrekeyStore s, List<Tainted int> msg) {
     match (aldis_p4_receive(m, s, msg, NOW)) {
         case Ok(p) { return p; }
         case Error(why) {
@@ -104,31 +97,31 @@ AldisP4Pending receive(SeachestModule m, AldisPrekeyStore s, List<int> msg) {
 }
 
 // The refusal's reason, or "ACCEPTED" if Bob derived a pending session.
-string refusal(SeachestModule m, AldisPrekeyStore s, List<int> msg) {
+string refusal(SeachestModule m, AldisPrekeyStore s, List<Tainted int> msg) {
     match (aldis_p4_receive(m, s, msg, NOW)) {
         case Ok(_p) { return "ACCEPTED"; }
         case Error(why) { return why; }
     }
 }
 
-List<int> flip(List<int> a, int at) {
-    List<int> out = aldis_copy(a);
+List<Tainted int> flip(List<Tainted int> a, Tainted int at) {
+    List<Tainted int> out = aldis_copy(a);
     out[at] = out[at] ^ 1;
     return out;
 }
 
 // The offset of the first byte of the n-th field with the given tag, found by walking the
 // encoding (inside containers too). -1 if there is none.
-int field_at(List<int> msg, int tag, int n) {
+Tainted int field_at(List<Tainted int> msg, int tag, int n) {
     int seen = 0;
-    int i = 0;
+    Tainted int i = 0;
     while (i + 5 <= msg.len()) {
-        int len = (msg[i + 1] << 24) | (msg[i + 2] << 16) | (msg[i + 3] << 8) | msg[i + 4];
+        Tainted int len = (msg[i + 1] << 24) | (msg[i + 2] << 16) | (msg[i + 3] << 8) | msg[i + 4];
         if (msg[i] == tag) {
             if (seen == n) { return i + 5; }
             seen += 1;
         }
-        bool container = msg[i] == ALDIS_TAG_P4_INIT || msg[i] == ALDIS_TAG_IDENTITY || msg[i] == ALDIS_TAG_RECORD || msg[i] == ALDIS_TAG_BUNDLE;
+        Tainted bool container = msg[i] == ALDIS_TAG_P4_INIT || msg[i] == ALDIS_TAG_IDENTITY || msg[i] == ALDIS_TAG_RECORD || msg[i] == ALDIS_TAG_BUNDLE;
         if (container) {
             i = i + 5;
         } else {
@@ -143,11 +136,12 @@ test "round trip with OPK and PQOPK: equal SK and transcript; the keys used are 
     AldisIdentity alice = identity(m, 1);
     AldisPrekeyStore bob = store(m, identity(m, 50));
     AldisP4Initiated a = initiate(m, alice, bundle(bob, 0, 1));
-    List<int> msg = aldis_p4_init_message(a.pub, seal_first(m, a, "hello Bob"));
+    List<Tainted int> msg = aldis_p4_init_message(a.pub, seal_first(m, a, "hello Bob"));
     AldisP4Pending p = receive(m, bob, msg);
-    assert(aldis_same(p.sk, a.sk));
+    assert(same_sk(p.work, p.sk, a.work, a.sk));
     assert(aldis_same(p.th, a.th));
-    assert(p.sk.len() == 48);
+    // The work kept only SK (and the header keys this test made): each DH secret and ss is gone.
+    assert(seachest_session_live(p.work.session) <= 4);
     assert(aldis_same(p.pub.alice.sig_pub, alice.pub.sig_pub));
     assert(opens_first(m, p, "hello Bob"));
     AldisPrekeyStore after = aldis_p4_accept(bob, p);
@@ -164,9 +158,9 @@ test "round trip without OPK, under PQLR: accepted once, then refused as a repla
     AldisIdentity alice = identity(m, 1);
     AldisPrekeyStore bob = store(m, identity(m, 50));
     AldisP4Initiated a = initiate(m, alice, bundle(bob, -1, -1));
-    List<int> msg = aldis_p4_init_message(a.pub, seal_first(m, a, "last resort"));
+    List<Tainted int> msg = aldis_p4_init_message(a.pub, seal_first(m, a, "last resort"));
     AldisP4Pending p = receive(m, bob, msg);
-    assert(aldis_same(p.sk, a.sk));
+    assert(same_sk(p.work, p.sk, a.work, a.sk));
     assert(opens_first(m, p, "last resort"));
     AldisPrekeyStore after = aldis_p4_accept(bob, p);
     assert(after.pqlr_seen.len() == 1);
@@ -175,8 +169,8 @@ test "round trip without OPK, under PQLR: accepted once, then refused as a repla
     // A fresh handshake under the same PQLR is a different message and is accepted.
     AldisP4Initiated a2 = initiate(m, alice, bundle(after, -1, -1));
     AldisP4Pending p2 = receive(m, after, aldis_p4_init_message(a2.pub, seal_first(m, a2, "again")));
-    assert(aldis_same(p2.sk, a2.sk));
-    assert(!aldis_same(p2.sk, a.sk));
+    assert(same_sk(p2.work, p2.sk, a2.work, a2.sk));
+    assert(!same_sk(p2.work, p2.sk, a.work, a.sk));
     assert(!aldis_same(p2.th, a.th));
 }
 
@@ -185,17 +179,17 @@ test "a session exists only after its first message authenticates: forgeries bur
     AldisIdentity alice = identity(m, 1);
     AldisPrekeyStore bob = store(m, identity(m, 50));
     AldisP4Initiated a = initiate(m, alice, bundle(bob, 0, 0));
-    List<int> genuine = aldis_p4_init_message(a.pub, seal_first(m, a, "genuine"));
+    List<Tainted int> genuine = aldis_p4_init_message(a.pub, seal_first(m, a, "genuine"));
     // A changed ML-KEM ciphertext: decapsulation gives an unrelated secret (implicit rejection),
     // so Bob's SK differs and the first message does not open.
-    List<int> forged_ct = flip(genuine, field_at(genuine, ALDIS_TAG_KEM_CT, 0) + 100);
+    List<Tainted int> forged_ct = flip(genuine, field_at(genuine, ALDIS_TAG_KEM_CT, 0) + 100);
     AldisP4Pending pf = receive(m, bob, forged_ct);
-    assert(!aldis_same(pf.sk, a.sk));
+    assert(!same_sk(pf.work, pf.sk, a.work, a.sk));
     assert(!opens_first(m, pf, "genuine"));
     // A changed first message: the right SK, but the seal does not open.
-    List<int> forged_body = flip(genuine, genuine.len() - 3);
+    List<Tainted int> forged_body = flip(genuine, genuine.len() - 3);
     AldisP4Pending pb = receive(m, bob, forged_body);
-    assert(aldis_same(pb.sk, a.sk));
+    assert(same_sk(pb.work, pb.sk, a.work, a.sk));
     assert(!opens_first(m, pb, "genuine"));
     // Neither was accepted, so the store is as it was and the genuine message still works.
     assert(bob.opks.len() == 2 && bob.pqopks.len() == 2);
@@ -209,7 +203,7 @@ test "transcript binding: every public value changes the transcript hash (P4.5)"
     AldisPrekeyStore bob = store(m, identity(m, 50));
     AldisP4Initiated a = initiate(m, alice, bundle(bob, 0, 0));
     AldisP4Public p = a.pub;
-    List<List<int>> hashes = new List<List<int>>();
+    List<List<Tainted int>> hashes = new List<List<Tainted int>>();
     hashes.push(a.th);
     List<AldisP4Public> variants = new List<AldisP4Public>();
     variants.push(new AldisP4Public{alice: bob.owner.pub, bob: p.bob, spk: p.spk, opk: p.opk, pq: p.pq, ek: p.ek, ct: p.ct});
@@ -247,9 +241,9 @@ test "a first message sealed for one session does not open in another from the s
     AldisP4Initiated a2 = initiate(m, alice, bundle(bob, -1, -1));
     // Session 2's prefix with session 1's first message: Bob derives session 2's key and
     // transcript, under which session 1's message does not open.
-    List<int> spliced = aldis_p4_init_message(a2.pub, seal_first(m, a1, "for session 1"));
+    List<Tainted int> spliced = aldis_p4_init_message(a2.pub, seal_first(m, a1, "for session 1"));
     AldisP4Pending p = receive(m, bob, spliced);
-    assert(aldis_same(p.sk, a2.sk));
+    assert(same_sk(p.work, p.sk, a2.work, a2.sk));
     assert(!opens_first(m, p, "for session 1"));
 }
 
@@ -258,12 +252,12 @@ test "Bob refuses malformed, tampered and unknown-key initial messages, and chan
     AldisIdentity alice = identity(m, 1);
     AldisPrekeyStore bob = store(m, identity(m, 50));
     AldisP4Initiated a = initiate(m, alice, bundle(bob, 0, 0));
-    List<int> msg = aldis_p4_init_message(a.pub, seal_first(m, a, "x"));
+    List<Tainted int> msg = aldis_p4_init_message(a.pub, seal_first(m, a, "x"));
     assert(refusal(m, bob, aldis_slice(msg, 0, msg.len() - 1)) == "P4: malformed initial message");
-    List<int> trailing = aldis_copy(msg);
+    List<Tainted int> trailing = aldis_copy(msg);
     trailing.push(0);
     assert(refusal(m, bob, trailing) == "P4: malformed initial message");
-    assert(refusal(m, bob, new List<int>()) == "P4: malformed initial message");
+    assert(refusal(m, bob, new List<Tainted int>()) == "P4: malformed initial message");
     // Alice's IKdh record signature, changed.
     assert(refusal(m, bob, flip(msg, field_at(msg, ALDIS_TAG_HYBRID_SIG, 0) + 200)) == "P4: a key's signature does not verify");
     // Alice's IKdh key, changed: no longer a valid point (or, if it is, no longer signed).
@@ -276,7 +270,7 @@ test "Bob refuses malformed, tampered and unknown-key initial messages, and chan
     assert(refusal(m, bob, flip(msg, field_at(msg, ALDIS_TAG_OPK_ID, 0) + 7)) == "P4: unknown or already-used one-time prekey");
     assert(refusal(m, bob, flip(msg, field_at(msg, ALDIS_TAG_PQOPK_ID, 0) + 7)) == "P4: unknown or already-used one-time KEM prekey");
     // A key id with its top bit set is not a key id.
-    List<int> top_bit = aldis_copy(msg);
+    List<Tainted int> top_bit = aldis_copy(msg);
     top_bit[field_at(msg, ALDIS_TAG_SPK_ID, 0)] = 0x80;
     assert(refusal(m, bob, top_bit) == "P4: malformed initial message");
     assert(bob.opks.len() == 2 && bob.pqopks.len() == 2 && bob.pqlr_seen.len() == 0);
@@ -321,17 +315,27 @@ test "no ML-KEM contribution, no session (P4.8)" {
     AldisPrekeyStore bob = store(m, identity(m, 50));
     AldisBundle b = bundle(bob, 0, 0);
     // The key schedule itself refuses without ss.
-    match (aldis_p4_kdf(m, pat(48, 1), pat(48, 2), pat(48, 3), none, none, pat(48, 6))) {
+    AldisWork w = test_work(m);
+    AldisSecret d1 = test_got(test_secret(w, SeachestUsage.Shared, pat(48, 1)));
+    AldisSecret d2 = test_got(test_secret(w, SeachestUsage.Shared, pat(48, 2)));
+    AldisSecret d3 = test_got(test_secret(w, SeachestUsage.Shared, pat(48, 3)));
+    match (aldis_p4_kdf(w, d1, d2, d3, none, none, pat(48, 6))) {
         case Ok(_sk) { assert(false); }
         case Error(why) { assert(why == "P4: no ML-KEM contribution; there is no elliptic-curve-only session"); }
     }
-    List<int>? short_ss = pat(31, 5);
-    match (aldis_p4_kdf(m, pat(48, 1), pat(48, 2), pat(48, 3), none, short_ss, pat(48, 6))) {
+    // A contribution of another length cannot be made at all.
+    match (test_secret(w, SeachestUsage.Shared, pat(31, 5))) {
+        case Ok(_s) { assert(false); }
+        case Error(why) { assert(why == "a Shared secret is 32 or 48 bytes"); }
+    }
+    // Nor can a secret of another conversation contribute.
+    AldisSecret foreign = test_got(test_secret(test_work(m), SeachestUsage.Shared, pat(32, 5)));
+    match (aldis_p4_kdf(w, d1, d2, d3, none, foreign, pat(48, 6))) {
         case Ok(_sk) { assert(false); }
-        case Error(_why) { assert(true); }
+        case Error(why) { assert(why == "P4: HKDF-SHA-384 refused: the secret belongs to another session"); }
     }
     // A bundle on the wire without its ML-KEM prekey is refused outright.
-    List<int> full = aldis_bundle_encode(b);
+    List<Tainted int> full = aldis_bundle_encode(b);
     match (aldis_bundle_decode(full)) {
         case Ok(back) {
             assert(aldis_same(aldis_bundle_encode(back), full));
@@ -339,15 +343,15 @@ test "no ML-KEM contribution, no session (P4.8)" {
         }
         case Error(_why) { assert(false); }
     }
-    List<int> body = aldis_slice(full, 5, full.len());
-    List<int> pq_rec = aldis_enc_record(b.pq);
-    List<int> cut = aldis_enc(ALDIS_TAG_BUNDLE, aldis_slice(body, 0, body.len() - pq_rec.len()));
+    List<Tainted int> body = aldis_slice(full, 5, full.len());
+    List<Tainted int> pq_rec = aldis_enc_record(b.pq);
+    List<Tainted int> cut = aldis_enc(ALDIS_TAG_BUNDLE, aldis_slice(body, 0, body.len() - pq_rec.len()));
     match (aldis_bundle_decode(cut)) {
         case Ok(_back) { assert(false); }
         case Error(why) { assert(why == "P4: the bundle has no ML-KEM prekey; refused"); }
     }
     // An elliptic-curve prekey in the ML-KEM slot.
-    List<int> ec_in_pq = aldis_concat(aldis_slice(body, 0, body.len() - pq_rec.len()), aldis_enc_record(bob.opks[1].rec));
+    List<Tainted int> ec_in_pq = aldis_concat(aldis_slice(body, 0, body.len() - pq_rec.len()), aldis_enc_record(bob.opks[1].rec));
     match (aldis_bundle_decode(aldis_enc(ALDIS_TAG_BUNDLE, ec_in_pq))) {
         case Ok(_back) { assert(false); }
         case Error(why) { assert(why == "P4: the bundle has no valid ML-KEM prekey; refused"); }
@@ -355,7 +359,7 @@ test "no ML-KEM contribution, no session (P4.8)" {
     // And in a bundle built directly.
     assert(aldis_bundle_check(m, new AldisBundle{owner: b.owner, spk: b.spk, opk: b.opk, pq: bob.opks[1].rec}, NOW) == "P4: the bundle has no ML-KEM prekey; refused");
     // An ML-KEM key that fails the FIPS 203 input check.
-    List<int> bad_ek = aldis_copy(b.pq.key);
+    List<Tainted int> bad_ek = aldis_copy(b.pq.key);
     bad_ek[0] = 0xFF;
     bad_ek[1] = 0xFF;
     assert(!aldis_check_mlkem(m, bad_ek));
@@ -366,7 +370,7 @@ test "bundle encoding: a bundle without OPK round-trips, and garbage is refused"
     SeachestModule m = module();
     AldisPrekeyStore bob = store(m, identity(m, 50));
     AldisBundle b = bundle(bob, -1, -1);
-    List<int> enc = aldis_bundle_encode(b);
+    List<Tainted int> enc = aldis_bundle_encode(b);
     match (aldis_bundle_decode(enc)) {
         case Ok(back) {
             assert(aldis_same(aldis_bundle_encode(back), enc));

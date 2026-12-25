@@ -68,27 +68,27 @@ export const int XKB_KEY_NOSYMBOL = 0;
 // ---- keysyms ---------------------------------------------------------------------------
 
 export struct XkbKeysymTable {
-    Map<int> by_name;   // keysym name -> keysym
-    Map<int> ucs_of;    // legacy keysym (decimal) -> Unicode code point
-    Map<int> sym_of;    // Unicode code point (decimal) -> first legacy keysym
+    Map<Tainted int> by_name;   // keysym name -> keysym
+    Map<Tainted int> ucs_of;    // legacy keysym (decimal) -> Unicode code point
+    Map<Tainted int> sym_of;    // Unicode code point (decimal) -> first legacy keysym
 }
 
-export int xkb_hex_digit(int c) {
+export Tainted int xkb_hex_digit(Tainted int c) {
     if (c >= 48 && c <= 57) { return c - 48; }
     if (c >= 97 && c <= 102) { return c - 87; }
     if (c >= 65 && c <= 70) { return c - 55; }
     return -1;
 }
 
-int xkb_trusted_hex(string s, int a, int b) {
-    int v = 0;
+Tainted int xkb_trusted_hex(string s, int a, int b) {
+    Tainted int v = 0;
     for (int i = a; i < b; i += 1) { v = v * 16 + xkb_hex_digit(s.at(i)); }
     return v;
 }
 
 // Builds the name table from the generated list in xkb_keysyms.cap (trusted).
 export XkbKeysymTable xkb_keysym_table() {
-    XkbKeysymTable t = new XkbKeysymTable{by_name: new Map<int>(), ucs_of: new Map<int>(), sym_of: new Map<int>()};
+    XkbKeysymTable t = new XkbKeysymTable{by_name: new Map<Tainted int>(), ucs_of: new Map<Tainted int>(), sym_of: new Map<Tainted int>()};
     string text = xkb_keysym_table_text();
     int n = text.len();
     int i = 0;
@@ -99,17 +99,17 @@ export XkbKeysymTable xkb_keysym_table() {
         i += 1;
         int b = i;
         while (text.at(i) != 32) { i += 1; }
-        int sym = xkb_trusted_hex(text, b, i);
+        Tainted int sym = xkb_trusted_hex(text, b, i);
         i += 1;
         int c = i;
         while (text.at(i) != 10) { i += 1; }
-        int ucs = xkb_trusted_hex(text, c, i);
+        Tainted int ucs = xkb_trusted_hex(text, c, i);
         i += 1;
         if (!t.by_name.has(name)) { t.by_name.set(name, sym); }
         if (ucs != 0) {
-            string sk = int_to_str(sym);
+            string sk = number_key($"k{sym}");
             if (!t.ucs_of.has(sk)) { t.ucs_of.set(sk, ucs); }
-            string uk = int_to_str(ucs);
+            string uk = number_key($"k{ucs}");
             if (!t.sym_of.has(uk)) { t.sym_of.set(uk, sym); }
         }
     }
@@ -119,7 +119,7 @@ export XkbKeysymTable xkb_keysym_table() {
 // The Unicode code point a keysym stands for, or 0 if none. Control keys
 // (BackSpace, Tab, Return, Escape, Delete) have none here: Shroud reports them as
 // keys, not text.
-export int xkb_keysym_to_ucs(XkbKeysymTable t, int sym) {
+export Tainted int xkb_keysym_to_ucs(XkbKeysymTable t, Tainted int sym) {
     if ((sym >= 0x20 && sym <= 0x7E) || (sym >= 0xA0 && sym <= 0xFF)) { return sym; }
     if (sym >= 0x01000100 && sym <= 0x0110FFFF) { return sym - 0x01000000; }
     if (sym == 0xFF80) { return 0x20; }           // KP_Space
@@ -134,19 +134,19 @@ export int xkb_keysym_to_ucs(XkbKeysymTable t, int sym) {
         return 0;
     }
     if (sym == 0xFFBD) { return 0x3D; }           // KP_Equal
-    if (let u = t.ucs_of.get(int_to_str(sym))) { return u; }
+    if (let u = t.ucs_of.get(number_key($"k{sym}"))) { return u; }
     return 0;
 }
 
-int xkb_ucs_to_keysym(XkbKeysymTable t, int ucs) {
+Tainted int xkb_ucs_to_keysym(XkbKeysymTable t, Tainted int ucs) {
     if ((ucs >= 0x20 && ucs <= 0x7E) || (ucs >= 0xA0 && ucs <= 0xFF)) { return ucs; }
-    if (let s = t.sym_of.get(int_to_str(ucs))) { return s; }
+    if (let s = t.sym_of.get(number_key($"k{ucs}"))) { return s; }
     if (ucs >= 0x100 && ucs <= 0x10FFFF) { return ucs + 0x01000000; }
     return XKB_KEY_NOSYMBOL;
 }
 
 // Simple one-to-one case mappings for the scripts keyboards commonly type.
-int xkb_ucs_upper(int c) {
+Tainted int xkb_ucs_upper(Tainted int c) {
     if (c >= 0x61 && c <= 0x7A) { return c - 0x20; }
     if (c >= 0xE0 && c <= 0xFE && c != 0xF7) { return c - 0x20; }
     if (c == 0xFF) { return 0x178; }
@@ -181,7 +181,7 @@ int xkb_ucs_upper(int c) {
     return c;
 }
 
-int xkb_ucs_lower(int c) {
+Tainted int xkb_ucs_lower(Tainted int c) {
     if (c >= 0x41 && c <= 0x5A) { return c + 0x20; }
     if (c >= 0xC0 && c <= 0xDE && c != 0xD7) { return c + 0x20; }
     if (c == 0x178) { return 0xFF; }
@@ -213,77 +213,77 @@ int xkb_ucs_lower(int c) {
     return c;
 }
 
-int xkb_keysym_upper(XkbKeysymTable t, int sym) {
-    int u = xkb_keysym_to_ucs(t, sym);
+Tainted int xkb_keysym_upper(XkbKeysymTable t, Tainted int sym) {
+    Tainted int u = xkb_keysym_to_ucs(t, sym);
     if (u == 0 || (sym >= 0xFF00 && sym <= 0xFFFF)) { return sym; }
-    int up = xkb_ucs_upper(u);
+    Tainted int up = xkb_ucs_upper(u);
     if (up == u) { return sym; }
     return xkb_ucs_to_keysym(t, up);
 }
 
-int xkb_keysym_lower(XkbKeysymTable t, int sym) {
-    int u = xkb_keysym_to_ucs(t, sym);
+Tainted int xkb_keysym_lower(XkbKeysymTable t, Tainted int sym) {
+    Tainted int u = xkb_keysym_to_ucs(t, sym);
     if (u == 0 || (sym >= 0xFF00 && sym <= 0xFFFF)) { return sym; }
-    int lo = xkb_ucs_lower(u);
+    Tainted int lo = xkb_ucs_lower(u);
     if (lo == u) { return sym; }
     return xkb_ucs_to_keysym(t, lo);
 }
 
-bool xkb_keysym_is_lower(XkbKeysymTable t, int sym) {
+Tainted bool xkb_keysym_is_lower(XkbKeysymTable t, Tainted int sym) {
     return xkb_keysym_upper(t, sym) != sym;
 }
 
-bool xkb_keysym_is_upper(XkbKeysymTable t, int sym) {
+Tainted bool xkb_keysym_is_upper(XkbKeysymTable t, Tainted int sym) {
     return xkb_keysym_lower(t, sym) != sym;
 }
 
-bool xkb_keysym_is_keypad(int sym) { return sym >= 0xFF80 && sym <= 0xFFBD; }
+Tainted bool xkb_keysym_is_keypad(Tainted int sym) { return sym >= 0xFF80 && sym <= 0xFFBD; }
 
 // ---- data model ------------------------------------------------------------------------
 
 export struct XkbType {
-    int name_start;     // span of the type name in the keymap source
-    int name_end;
-    int mods;           // declared modifiers (real bits 0..7, virtual bits 8..)
-    List<int> entry_mods;
-    List<int> entry_level;     // 0-based
-    List<int> entry_preserve;
-    int num_levels;
+    Tainted int name_start;     // span of the type name in the keymap source
+    Tainted int name_end;
+    Tainted int mods;           // declared modifiers (real bits 0..7, virtual bits 8..)
+    List<Tainted int> entry_mods;
+    List<Tainted int> entry_level;     // 0-based
+    List<Tainted int> entry_preserve;
+    Tainted int num_levels;
     // resolved to real modifiers once the virtual modifier mapping is known
-    int mask;
-    List<int> entry_mask;
-    List<int> entry_preserve_mask;
-    List<bool> entry_active;
+    Tainted int mask;
+    List<Tainted int> entry_mask;
+    List<Tainted int> entry_preserve_mask;
+    List<Tainted bool> entry_active;
 }
 
 export struct XkbGroup {
     bool defined;
-    int type_start;     // explicit type name span, or -1
-    int type_end;
-    List<int> syms;
+    Tainted int type_start;     // explicit type name span, or -1
+    Tainted int type_end;
+    List<Tainted int> syms;
     int type_index;     // resolved; -1 means a single level
 }
 
 export struct XkbKey {
-    int keycode;
+    Tainted int keycode;
     List<XkbGroup> groups;
-    int type_start;     // explicit type for every group, or -1
-    int type_end;
-    int explicit_vmods;  // -1 if not given
+    Tainted int type_start;     // explicit type for every group, or -1
+    Tainted int type_end;
+    Tainted int explicit_vmods;  // -1 if not given
     int explicit_repeat; // -1 if not given, else 0 or 1
-    int modmap;          // real modifiers from modifier_map
-    int vmodmap;         // virtual modifier bits (bit 8 + index)
-    bool repeats;
+    Tainted int modmap;          // real modifiers from modifier_map
+    Tainted int vmodmap;         // virtual modifier bits (bit 8 + index)
+    Tainted bool repeats;
 }
 
 export struct XkbInterp {
     bool any_sym;
-    int sym;
+    Tainted int sym;
     int op;
-    int mods;
-    int vmod;           // index, or -1
+    Tainted int mods;
+    Tainted int vmod;           // index, or -1
     bool level_one;
-    bool repeat;
+    Tainted bool repeat;
 }
 
 export struct XkbKeymap {
@@ -292,36 +292,36 @@ export struct XkbKeymap {
     XkbKeysymTable table;
     // tokens (released after parsing)
     Tainted src;
-    List<int> kinds;
-    List<int> starts;
-    List<int> ends;
-    List<int> vals;
+    List<Tainted int> kinds;
+    List<Tainted int> starts;
+    List<Tainted int> ends;
+    List<Tainted int> vals;
     int p;
     // keycodes
-    Map<int> keycodes;
+    Map<Tainted int> keycodes;
     Map<string> aliases;
     int name_count;
     int alias_count;
     // modifiers
-    Map<int> vmod_index;
-    List<int> vmod_explicit;
-    List<int> vmod_mask;
+    Map<Tainted int> vmod_index;
+    List<Tainted int> vmod_explicit;
+    List<Tainted int> vmod_mask;
     // types, compat, symbols
     List<XkbType> types;
     List<XkbInterp> interps;
     bool interp_level_one_default;
-    bool interp_repeat_default;
+    Tainted bool interp_repeat_default;
     List<XkbKey> keys;
     Map<int> key_index;
-    List<int> modmap_keycode;
-    List<int> modmap_keycode_bit;
-    List<int> modmap_sym;
-    List<int> modmap_sym_bit;
+    List<Tainted int> modmap_keycode;
+    List<Tainted int> modmap_keycode_bit;
+    List<Tainted int> modmap_sym;
+    List<Tainted int> modmap_sym_bit;
     // derived real masks for well-known virtual modifiers
-    int alt_mask;
-    int super_mask;
-    int level3_mask;
-    int num_lock_mask;
+    Tainted int alt_mask;
+    Tainted int super_mask;
+    Tainted int level3_mask;
+    Tainted int num_lock_mask;
 }
 
 bool xkb_fail(XkbKeymap k, string why) {
@@ -333,16 +333,16 @@ bool xkb_fail(XkbKeymap k, string why) {
 
 // ---- lexer -----------------------------------------------------------------------------
 
-bool xkb_is_alpha(int c) { return (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c == 95; }
+Tainted bool xkb_is_alpha(Tainted int c) { return (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c == 95; }
 
-bool xkb_is_digit(int c) { return c >= 48 && c <= 57; }
+Tainted bool xkb_is_digit(Tainted int c) { return c >= 48 && c <= 57; }
 
-int xkb_lower_byte(int c) {
+Tainted int xkb_lower_byte(Tainted int c) {
     if (c >= 65 && c <= 90) { return c + 32; }
     return c;
 }
 
-bool xkb_push_token(XkbKeymap k, int kind, int start, int end, int value) {
+bool xkb_push_token(XkbKeymap k, int kind, Tainted int start, Tainted int end, Tainted int value) {
     if (k.kinds.len() >= XKB_MAX_TOKENS) { return xkb_fail(k, "keymap has too many tokens"); }
     k.kinds.push(kind);
     k.starts.push(start);
@@ -353,10 +353,10 @@ bool xkb_push_token(XkbKeymap k, int kind, int start, int end, int value) {
 
 bool xkb_lex(XkbKeymap k) {
     Tainted s = k.src;
-    int n = s.len();
+    Tainted int n = s.len();
     int i = 0;
     while (i < n) {
-        int c = s.at(i);
+        Tainted int c = s.at(i);
         if (c == 32 || c == 9 || c == 10 || c == 13 || c == 11 || c == 12) {
             i += 1;
             continue;
@@ -385,7 +385,7 @@ bool xkb_lex(XkbKeymap k) {
             continue;
         }
         if (xkb_is_digit(c)) {
-            int v = 0;
+            Tainted int v = 0;
             if (c == 48 && i + 1 < n && (s.at(i + 1) == 120 || s.at(i + 1) == 88)) {
                 i += 2;
                 int digits = 0;
@@ -421,7 +421,7 @@ bool xkb_lex(XkbKeymap k) {
         if (c == 60) {
             i += 1;
             while (i < n && s.at(i) != 62) {
-                int d = s.at(i);
+                Tainted int d = s.at(i);
                 if (d <= 32 || d >= 127) { return xkb_fail(k, "malformed key name"); }
                 i += 1;
                 if (i - start > 65) { return xkb_fail(k, "key name too long"); }
@@ -443,7 +443,7 @@ bool xkb_lex(XkbKeymap k) {
 
 // ---- token helpers ---------------------------------------------------------------------
 
-int xkb_kind(XkbKeymap k) { return k.kinds[k.p]; }
+Tainted int xkb_kind(XkbKeymap k) { return k.kinds[k.p]; }
 
 void xkb_next(XkbKeymap k) {
     if (k.kinds[k.p] != XKB_T_EOF) {
@@ -451,7 +451,7 @@ void xkb_next(XkbKeymap k) {
     }
 }
 
-bool xkb_is_punct(XkbKeymap k, int c) { return k.kinds[k.p] == XKB_T_PUNCT && k.vals[k.p] == c; }
+Tainted bool xkb_is_punct(XkbKeymap k, int c) { return k.kinds[k.p] == XKB_T_PUNCT && k.vals[k.p] == c; }
 
 bool xkb_accept(XkbKeymap k, int c) {
     if (xkb_is_punct(k, c)) {
@@ -467,7 +467,7 @@ bool xkb_expect(XkbKeymap k, int c, string what) {
 }
 
 // Case-insensitive comparison of a source span with a trusted ASCII word.
-bool xkb_span_word(Tainted s, int a, int b, string w) {
+bool xkb_span_word(Tainted s, Tainted int a, Tainted int b, string w) {
     if (b - a != w.len()) { return false; }
     for (int i = 0; i < w.len(); i += 1) {
         if (xkb_lower_byte(s.at(a + i)) != xkb_lower_byte(w.at(i))) { return false; }
@@ -475,7 +475,7 @@ bool xkb_span_word(Tainted s, int a, int b, string w) {
     return true;
 }
 
-bool xkb_span_exact(Tainted s, int a, int b, string w) {
+bool xkb_span_exact(Tainted s, Tainted int a, Tainted int b, string w) {
     if (b - a != w.len()) { return false; }
     for (int i = 0; i < w.len(); i += 1) {
         if (s.at(a + i) != w.at(i)) { return false; }
@@ -483,7 +483,7 @@ bool xkb_span_exact(Tainted s, int a, int b, string w) {
     return true;
 }
 
-bool xkb_span_eq(Tainted s, int a, int b, int c, int d) {
+bool xkb_span_eq(Tainted s, Tainted int a, Tainted int b, Tainted int c, Tainted int d) {
     if (b - a != d - c) { return false; }
     for (int i = 0; i < b - a; i += 1) {
         if (s.at(a + i) != s.at(c + i)) { return false; }
@@ -491,7 +491,7 @@ bool xkb_span_eq(Tainted s, int a, int b, int c, int d) {
     return true;
 }
 
-bool xkb_is_kw(XkbKeymap k, string w) {
+Tainted bool xkb_is_kw(XkbKeymap k, string w) {
     return k.kinds[k.p] == XKB_T_IDENT && xkb_span_word(k.src, k.starts[k.p], k.ends[k.p], w);
 }
 
@@ -503,12 +503,12 @@ string? xkb_tok_ident(XkbKeymap k) {
 // Skips one balanced value or statement remainder without consuming the
 // terminator: ';' (or also ',', '}' and ']' when in_list) at depth zero.
 bool xkb_skip(XkbKeymap k, bool in_list) {
-    List<int> open = new List<int>();
+    List<Tainted int> open = new List<Tainted int>();
     while (true) {
-        int kind = k.kinds[k.p];
+        Tainted int kind = k.kinds[k.p];
         if (kind == XKB_T_EOF) { return xkb_fail(k, "unexpected end of keymap"); }
         if (kind == XKB_T_PUNCT) {
-            int c = k.vals[k.p];
+            Tainted int c = k.vals[k.p];
             if (open.len() == 0) {
                 if (c == 59) { return true; }
                 if (in_list && (c == 44 || c == 125 || c == 93)) { return true; }
@@ -522,7 +522,7 @@ bool xkb_skip(XkbKeymap k, bool in_list) {
                 if (c == 93) { want = 91; }
                 if (c == 41) { want = 40; }
                 if (open[open.len() - 1] != want) { return xkb_fail(k, "unbalanced brackets"); }
-                List<int> rest = new List<int>();
+                List<Tainted int> rest = new List<Tainted int>();
                 for (int i = 0; i + 1 < open.len(); i += 1) { rest.push(open[i]); }
                 open = rest;
             }
@@ -546,7 +546,7 @@ bool xkb_skip_merge_mode(XkbKeymap k) {
 
 // ---- modifiers -------------------------------------------------------------------------
 
-int xkb_real_mod_bit(Tainted s, int a, int b) {
+int xkb_real_mod_bit(Tainted s, Tainted int a, Tainted int b) {
     if (xkb_span_word(s, a, b, "shift")) { return XKB_MOD_SHIFT; }
     if (xkb_span_word(s, a, b, "lock")) { return XKB_MOD_LOCK; }
     if (xkb_span_word(s, a, b, "control") || xkb_span_word(s, a, b, "ctrl")) { return XKB_MOD_CONTROL; }
@@ -564,7 +564,7 @@ int xkb_all_mods(XkbKeymap k) {
     return m;
 }
 
-int xkb_vmod_lookup(XkbKeymap k) {
+Tainted int xkb_vmod_lookup(XkbKeymap k) {
     if (let name = xkb_tok_ident(k)) {
         if (let i = k.vmod_index.get(name)) { return i; }
     }
@@ -572,10 +572,10 @@ int xkb_vmod_lookup(XkbKeymap k) {
 }
 
 // One modifier name or number; -1 (with an error) if unknown.
-int xkb_mod_term(XkbKeymap k) {
-    int kind = xkb_kind(k);
+Tainted int xkb_mod_term(XkbKeymap k) {
+    Tainted int kind = xkb_kind(k);
     if (kind == XKB_T_NUM) {
-        int v = k.vals[k.p];
+        Tainted int v = k.vals[k.p];
         xkb_next(k);
         if (v > XKB_REAL_MODS) {
             xkb_fail(k, "modifier mask out of range");
@@ -587,8 +587,8 @@ int xkb_mod_term(XkbKeymap k) {
         xkb_fail(k, "expected a modifier");
         return -1;
     }
-    int a = k.starts[k.p];
-    int b = k.ends[k.p];
+    Tainted int a = k.starts[k.p];
+    Tainted int b = k.ends[k.p];
     int real = xkb_real_mod_bit(k.src, a, b);
     if (real != 0) {
         xkb_next(k);
@@ -602,7 +602,7 @@ int xkb_mod_term(XkbKeymap k) {
         xkb_next(k);
         return xkb_all_mods(k);
     }
-    int v = xkb_vmod_lookup(k);
+    Tainted int v = xkb_vmod_lookup(k);
     if (v < 0) {
         xkb_fail(k, "unknown modifier");
         return -1;
@@ -611,11 +611,11 @@ int xkb_mod_term(XkbKeymap k) {
     return 1 << (8 + v);
 }
 
-int xkb_mod_expr(XkbKeymap k) {
-    int m = xkb_mod_term(k);
+Tainted int xkb_mod_expr(XkbKeymap k) {
+    Tainted int m = xkb_mod_term(k);
     if (m < 0) { return -1; }
     while (xkb_accept(k, 43) || xkb_accept(k, 124)) {
-        int t = xkb_mod_term(k);
+        Tainted int t = xkb_mod_term(k);
         if (t < 0) { return -1; }
         m = m | t;
     }
@@ -627,7 +627,7 @@ bool xkb_virtual_modifiers(XkbKeymap k) {
     xkb_next(k);
     while (true) {
         if (xkb_kind(k) != XKB_T_IDENT) { return xkb_fail(k, "expected a virtual modifier name"); }
-        int index = -1;
+        Tainted int index = -1;
         if (let name = xkb_tok_ident(k)) {
             if (xkb_real_mod_bit(k.src, k.starts[k.p], k.ends[k.p]) != 0) { return xkb_fail(k, "a real modifier cannot be virtual"); }
             if (let i = k.vmod_index.get(name)) {
@@ -643,7 +643,7 @@ bool xkb_virtual_modifiers(XkbKeymap k) {
         }
         xkb_next(k);
         if (xkb_accept(k, 61)) {
-            int m = xkb_mod_expr(k);
+            Tainted int m = xkb_mod_expr(k);
             if (m < 0) { return false; }
             k.vmod_explicit[index] = k.vmod_explicit[index] | (m & XKB_REAL_MODS);
         }
@@ -665,7 +665,7 @@ bool xkb_keycodes_statement(XkbKeymap k) {
         xkb_next(k);
         if (!xkb_expect(k, 61, "'='")) { return false; }
         if (xkb_kind(k) != XKB_T_NUM) { return xkb_fail(k, "expected a key code"); }
-        int code = k.vals[k.p];
+        Tainted int code = k.vals[k.p];
         xkb_next(k);
         if (code > XKB_MAX_KEYCODE) { return xkb_fail(k, "key code out of range"); }
         if (let nm = name) {
@@ -700,7 +700,7 @@ bool xkb_keycodes_statement(XkbKeymap k) {
     return xkb_skip_statement(k);
 }
 
-int xkb_resolve_keyname(XkbKeymap k, string name) {
+Tainted int xkb_resolve_keyname(XkbKeymap k, string name) {
     if (let c = k.keycodes.get(name)) { return c; }
     if (let target = k.aliases.get(name)) {
         if (let c2 = k.keycodes.get(target)) { return c2; }
@@ -710,9 +710,9 @@ int xkb_resolve_keyname(XkbKeymap k, string name) {
 
 // ---- xkb_types -------------------------------------------------------------------------
 
-int xkb_level(XkbKeymap k) {
+Tainted int xkb_level(XkbKeymap k) {
     if (xkb_kind(k) == XKB_T_NUM) {
-        int v = k.vals[k.p];
+        Tainted int v = k.vals[k.p];
         xkb_next(k);
         if (v < 1 || v > XKB_MAX_LEVELS) {
             xkb_fail(k, "level out of range");
@@ -721,12 +721,12 @@ int xkb_level(XkbKeymap k) {
         return v - 1;
     }
     if (xkb_kind(k) == XKB_T_IDENT) {
-        int a = k.starts[k.p];
-        int b = k.ends[k.p];
+        Tainted int a = k.starts[k.p];
+        Tainted int b = k.ends[k.p];
         if (b - a >= 6 && b - a <= 7 && xkb_span_word(k.src, a, a + 5, "level")) {
-            int v = 0;
-            for (int i = a + 5; i < b; i += 1) {
-                int d = k.src.at(i);
+            Tainted int v = 0;
+            for (Tainted int i = a + 5; i < b; i += 1) {
+                Tainted int d = k.src.at(i);
                 if (!xkb_is_digit(d)) {
                     xkb_fail(k, "malformed level");
                     return -1;
@@ -745,7 +745,7 @@ int xkb_level(XkbKeymap k) {
     return -1;
 }
 
-int xkb_type_entry(XkbType t, int mods) {
+int xkb_type_entry(XkbType t, Tainted int mods) {
     for (int i = 0; i < t.entry_mods.len(); i += 1) {
         if (t.entry_mods[i] == mods) { return i; }
     }
@@ -757,20 +757,20 @@ bool xkb_type_statement(XkbKeymap k, XkbType t) {
     if (xkb_is_kw(k, "modifiers")) {
         xkb_next(k);
         if (!xkb_expect(k, 61, "'='")) { return false; }
-        int m = xkb_mod_expr(k);
+        Tainted int m = xkb_mod_expr(k);
         if (m < 0) { return false; }
         t.mods = m;
         return xkb_expect(k, 59, "';'");
     }
     if (xkb_is_kw(k, "map") || xkb_is_kw(k, "preserve")) {
-        bool is_map = xkb_is_kw(k, "map");
+        Tainted bool is_map = xkb_is_kw(k, "map");
         xkb_next(k);
         if (!xkb_expect(k, 91, "'['")) { return false; }
-        int m = xkb_mod_expr(k);
+        Tainted int m = xkb_mod_expr(k);
         if (m < 0) { return false; }
         if (!xkb_expect(k, 93, "']'")) { return false; }
         if (!xkb_expect(k, 61, "'='")) { return false; }
-        int e = xkb_type_entry(t, m);
+        Tainted int e = xkb_type_entry(t, m);
         if (e < 0) {
             if (t.entry_mods.len() >= XKB_MAX_TYPE_ENTRIES) { return xkb_fail(k, "too many entries in a key type"); }
             t.entry_mods.push(m);
@@ -779,11 +779,11 @@ bool xkb_type_statement(XkbKeymap k, XkbType t) {
             e = t.entry_mods.len() - 1;
         }
         if (is_map) {
-            int level = xkb_level(k);
+            Tainted int level = xkb_level(k);
             if (level < 0) { return false; }
             t.entry_level[e] = level;
         } else {
-            int pm = xkb_mod_expr(k);
+            Tainted int pm = xkb_mod_expr(k);
             if (pm < 0) { return false; }
             t.entry_preserve[e] = pm;
         }
@@ -796,11 +796,11 @@ bool xkb_types_statement(XkbKeymap k) {
     if (xkb_is_kw(k, "virtual_modifiers")) { return xkb_virtual_modifiers(k); }
     if (xkb_is_kw(k, "type") && k.kinds[k.p + 1] == XKB_T_STR) {
         xkb_next(k);
-        int a = k.starts[k.p];
-        int b = k.ends[k.p];
+        Tainted int a = k.starts[k.p];
+        Tainted int b = k.ends[k.p];
         xkb_next(k);
         if (!xkb_expect(k, 123, "'{'")) { return false; }
-        XkbType t = new XkbType{name_start: a, name_end: b, mods: 0, entry_mods: new List<int>(), entry_level: new List<int>(), entry_preserve: new List<int>(), num_levels: 1, mask: 0, entry_mask: new List<int>(), entry_preserve_mask: new List<int>(), entry_active: new List<bool>()};
+        XkbType t = new XkbType{name_start: a, name_end: b, mods: 0, entry_mods: new List<Tainted int>(), entry_level: new List<Tainted int>(), entry_preserve: new List<Tainted int>(), num_levels: 1, mask: 0, entry_mask: new List<Tainted int>(), entry_preserve_mask: new List<Tainted int>(), entry_active: new List<Tainted bool>()};
         while (!xkb_is_punct(k, 125)) {
             if (xkb_kind(k) == XKB_T_EOF) { return xkb_fail(k, "unexpected end of keymap"); }
             if (!xkb_type_statement(k, t)) { return false; }
@@ -827,27 +827,27 @@ bool xkb_types_statement(XkbKeymap k) {
 // ---- xkb_compat ------------------------------------------------------------------------
 
 // A keysym name or number at the current token; -1 (no error) if it is unknown.
-int xkb_keysym_token(XkbKeymap k) {
-    int kind = xkb_kind(k);
+Tainted int xkb_keysym_token(XkbKeymap k) {
+    Tainted int kind = xkb_kind(k);
     if (kind == XKB_T_NUM) {
-        int v = k.vals[k.p];
+        Tainted int v = k.vals[k.p];
         if (v <= 9) { return 0x30 + v; }
         if (v > 0x1FFFFFFF) { return -1; }
         return v;
     }
     if (kind != XKB_T_IDENT) { return -1; }
-    int a = k.starts[k.p];
-    int b = k.ends[k.p];
+    Tainted int a = k.starts[k.p];
+    Tainted int b = k.ends[k.p];
     if (xkb_span_exact(k.src, a, b, "NoSymbol")) { return XKB_KEY_NOSYMBOL; }
     if (let name = xkb_tok_ident(k)) {
         if (let sym = k.table.by_name.get(name)) { return sym; }
     }
     // Unicode form: U followed by 4 to 6 hex digits.
-    int c0 = k.src.at(a);
+    Tainted int c0 = k.src.at(a);
     if ((c0 == 85 || c0 == 117) && b - a >= 5 && b - a <= 7) {
-        int v = 0;
-        for (int i = a + 1; i < b; i += 1) {
-            int d = xkb_hex_digit(k.src.at(i));
+        Tainted int v = 0;
+        for (Tainted int i = a + 1; i < b; i += 1) {
+            Tainted int d = xkb_hex_digit(k.src.at(i));
             if (d < 0) { return -1; }
             v = v * 16 + d;
         }
@@ -858,11 +858,11 @@ int xkb_keysym_token(XkbKeymap k) {
     return -1;
 }
 
-bool xkb_bool_value(XkbKeymap k) {
+Tainted bool xkb_bool_value(XkbKeymap k) {
     return xkb_is_kw(k, "true") || xkb_is_kw(k, "yes") || xkb_is_kw(k, "on");
 }
 
-bool xkb_is_bool(XkbKeymap k) {
+Tainted bool xkb_is_bool(XkbKeymap k) {
     return xkb_bool_value(k) || xkb_is_kw(k, "false") || xkb_is_kw(k, "no") || xkb_is_kw(k, "off");
 }
 
@@ -886,7 +886,7 @@ bool xkb_interp_field(XkbKeymap k, XkbInterp it) {
     if (xkb_is_kw(k, "virtualmodifier") || xkb_is_kw(k, "virtualmod")) {
         xkb_next(k);
         if (!xkb_expect(k, 61, "'='")) { return false; }
-        int v = xkb_vmod_lookup(k);
+        Tainted int v = xkb_vmod_lookup(k);
         if (v < 0) { return xkb_fail(k, "unknown virtual modifier"); }
         xkb_next(k);
         it.vmod = v;
@@ -940,7 +940,7 @@ bool xkb_interpret(XkbKeymap k) {
     if (xkb_is_kw(k, "any")) {
         it.any_sym = true;
     } else {
-        int sym = xkb_keysym_token(k);
+        Tainted int sym = xkb_keysym_token(k);
         if (xkb_kind(k) != XKB_T_IDENT && xkb_kind(k) != XKB_T_NUM) { return xkb_fail(k, "expected a keysym"); }
         if (sym <= 0) {
             known = false;
@@ -953,13 +953,13 @@ bool xkb_interpret(XkbKeymap k) {
         if (op >= 0 && k.kinds[k.p + 1] == XKB_T_PUNCT && k.vals[k.p + 1] == 40) {
             xkb_next(k);
             xkb_next(k);
-            int m = xkb_mod_expr(k);
+            Tainted int m = xkb_mod_expr(k);
             if (m < 0) { return false; }
             if (!xkb_expect(k, 41, "')'")) { return false; }
             it.op = op;
             it.mods = m & XKB_REAL_MODS;
         } else {
-            int m2 = xkb_mod_expr(k);
+            Tainted int m2 = xkb_mod_expr(k);
             if (m2 < 0) { return false; }
             it.op = XKB_MATCH_EXACTLY;
             it.mods = m2 & XKB_REAL_MODS;
@@ -988,26 +988,33 @@ bool xkb_compat_statement(XkbKeymap k) {
 
 // ---- xkb_symbols -----------------------------------------------------------------------
 
-XkbKey xkb_new_key(int keycode) {
+XkbKey xkb_new_key(Tainted int keycode) {
     return new XkbKey{keycode: keycode, groups: new List<XkbGroup>(), type_start: -1, type_end: -1, explicit_vmods: -1, explicit_repeat: -1, modmap: 0, vmodmap: 0, repeats: true};
 }
 
-XkbGroup xkb_group_of(XkbKey key, int gi) {
+XkbGroup xkb_group_of(XkbKey key, Tainted int gi) {
     while (key.groups.len() <= gi) {
-        key.groups.push(new XkbGroup{defined: false, type_start: -1, type_end: -1, syms: new List<int>(), type_index: -1});
+        key.groups.push(new XkbGroup{defined: false, type_start: -1, type_end: -1, syms: new List<Tainted int>(), type_index: -1});
     }
-    return key.groups[gi];
+    return xkb_group_at(key, gi);
+}
+
+// Group gi of key, which has it: a choice among the few groups (XKB_MAX_GROUPS) a key declares.
+XkbGroup xkb_group_at(XkbKey key, Tainted int gi) {
+    int at = 0;
+    while (at < gi) { at += 1; }
+    return key.groups[at];
 }
 
 // [Group2] or [2]: returns the 0-based group index, or -1 with an error.
-int xkb_group_index(XkbKeymap k) {
+Tainted int xkb_group_index(XkbKeymap k) {
     if (!xkb_expect(k, 91, "'['")) { return -1; }
-    int g = -1;
+    Tainted int g = -1;
     if (xkb_kind(k) == XKB_T_NUM) {
         g = k.vals[k.p];
     } else if (xkb_kind(k) == XKB_T_IDENT) {
-        int a = k.starts[k.p];
-        int b = k.ends[k.p];
+        Tainted int a = k.starts[k.p];
+        Tainted int b = k.ends[k.p];
         if (b - a == 6 && xkb_span_word(k.src, a, a + 5, "group") && xkb_is_digit(k.src.at(a + 5))) {
             g = k.src.at(a + 5) - 48;
         }
@@ -1022,16 +1029,16 @@ int xkb_group_index(XkbKeymap k) {
 }
 
 // [ sym, sym, { sym, sym }, ... ]
-bool xkb_symbol_list(XkbKeymap k, List<int> out) {
+bool xkb_symbol_list(XkbKeymap k, List<Tainted int> out) {
     if (!xkb_expect(k, 91, "'['")) { return false; }
     if (xkb_accept(k, 93)) { return true; }
     while (true) {
         if (out.len() >= XKB_MAX_LEVELS) { return xkb_fail(k, "too many levels"); }
         if (xkb_accept(k, 123)) {
             int count = 0;
-            int first = 0;
+            Tainted int first = 0;
             while (!xkb_is_punct(k, 125)) {
-                int s = xkb_keysym_token(k);
+                Tainted int s = xkb_keysym_token(k);
                 if (xkb_kind(k) != XKB_T_IDENT && xkb_kind(k) != XKB_T_NUM) { return xkb_fail(k, "expected a keysym"); }
                 xkb_next(k);
                 if (count == 0 && s > 0) {
@@ -1048,7 +1055,7 @@ bool xkb_symbol_list(XkbKeymap k, List<int> out) {
                 out.push(XKB_KEY_NOSYMBOL);
             }
         } else {
-            int s2 = xkb_keysym_token(k);
+            Tainted int s2 = xkb_keysym_token(k);
             if (xkb_kind(k) != XKB_T_IDENT && xkb_kind(k) != XKB_T_NUM) { return xkb_fail(k, "expected a keysym"); }
             xkb_next(k);
             if (s2 < 0) { s2 = XKB_KEY_NOSYMBOL; }
@@ -1059,13 +1066,13 @@ bool xkb_symbol_list(XkbKeymap k, List<int> out) {
     return xkb_expect(k, 93, "']'");
 }
 
-bool xkb_key_body_item(XkbKeymap k, XkbKey key, List<int> implicit_group) {
+bool xkb_key_body_item(XkbKeymap k, XkbKey key, List<Tainted int> implicit_group) {
     if (xkb_is_punct(k, 91)) {
-        int gi = implicit_group[0];
+        Tainted int gi = implicit_group[0];
         if (gi >= XKB_MAX_GROUPS) { return xkb_fail(k, "too many groups"); }
         implicit_group[0] = gi + 1;
         XkbGroup g = xkb_group_of(key, gi);
-        List<int> syms = new List<int>();
+        List<Tainted int> syms = new List<Tainted int>();
         if (!xkb_symbol_list(k, syms)) { return false; }
         g.syms = syms;
         g.defined = true;
@@ -1073,11 +1080,11 @@ bool xkb_key_body_item(XkbKeymap k, XkbKey key, List<int> implicit_group) {
     }
     if (xkb_is_kw(k, "symbols")) {
         xkb_next(k);
-        int gi = xkb_group_index(k);
+        Tainted int gi = xkb_group_index(k);
         if (gi < 0) { return false; }
         if (!xkb_expect(k, 61, "'='")) { return false; }
         XkbGroup g = xkb_group_of(key, gi);
-        List<int> syms = new List<int>();
+        List<Tainted int> syms = new List<Tainted int>();
         if (!xkb_symbol_list(k, syms)) { return false; }
         g.syms = syms;
         g.defined = true;
@@ -1086,15 +1093,15 @@ bool xkb_key_body_item(XkbKeymap k, XkbKey key, List<int> implicit_group) {
     }
     if (xkb_is_kw(k, "type")) {
         xkb_next(k);
-        int gi = -1;
+        Tainted int gi = -1;
         if (xkb_is_punct(k, 91)) {
             gi = xkb_group_index(k);
             if (gi < 0) { return false; }
         }
         if (!xkb_expect(k, 61, "'='")) { return false; }
         if (xkb_kind(k) != XKB_T_STR) { return xkb_fail(k, "expected a type name"); }
-        int a = k.starts[k.p];
-        int b = k.ends[k.p];
+        Tainted int a = k.starts[k.p];
+        Tainted int b = k.ends[k.p];
         xkb_next(k);
         if (gi < 0) {
             key.type_start = a;
@@ -1109,7 +1116,7 @@ bool xkb_key_body_item(XkbKeymap k, XkbKey key, List<int> implicit_group) {
     if (xkb_is_kw(k, "virtualmods") || xkb_is_kw(k, "virtualmodifiers") || xkb_is_kw(k, "vmods")) {
         xkb_next(k);
         if (!xkb_expect(k, 61, "'='")) { return false; }
-        int m = xkb_mod_expr(k);
+        Tainted int m = xkb_mod_expr(k);
         if (m < 0) { return false; }
         key.explicit_vmods = m & ~XKB_REAL_MODS;
         return true;
@@ -1134,21 +1141,21 @@ bool xkb_key_body_item(XkbKeymap k, XkbKey key, List<int> implicit_group) {
 bool xkb_key_statement(XkbKeymap k) {
     xkb_next(k);
     if (xkb_kind(k) != XKB_T_KEYNAME) { return xkb_fail(k, "expected a key name"); }
-    int code = -1;
+    Tainted int code = -1;
     if (let name = xkb_keyname(k)) { code = xkb_resolve_keyname(k, name); }
     xkb_next(k);
     XkbKey key = xkb_new_key(code);
     if (code >= 0) {
-        if (let idx = k.key_index.get(int_to_str(code))) {
+        if (let idx = k.key_index.get(number_key($"k{code}"))) {
             key = k.keys[idx];
         } else {
             if (k.keys.len() >= XKB_MAX_KEYS) { return xkb_fail(k, "too many keys"); }
-            k.key_index.set(int_to_str(code), k.keys.len());
+            k.key_index.set(number_key($"k{code}"), k.keys.len());
             k.keys.push(key);
         }
     }
     if (!xkb_expect(k, 123, "'{'")) { return false; }
-    List<int> implicit_group = new List<int>();
+    List<Tainted int> implicit_group = new List<Tainted int>();
     implicit_group.push(0);
     while (!xkb_is_punct(k, 125)) {
         if (xkb_kind(k) == XKB_T_EOF) { return xkb_fail(k, "unexpected end of keymap"); }
@@ -1163,7 +1170,7 @@ bool xkb_modifier_map(XkbKeymap k) {
     xkb_next(k);
     if (xkb_kind(k) != XKB_T_IDENT) { return xkb_fail(k, "expected a modifier"); }
     int bit = xkb_real_mod_bit(k.src, k.starts[k.p], k.ends[k.p]);
-    bool none_mod = xkb_is_kw(k, "none");
+    Tainted bool none_mod = xkb_is_kw(k, "none");
     if (bit == 0 && !none_mod) { return xkb_fail(k, "modifier_map needs a real modifier"); }
     xkb_next(k);
     if (!xkb_expect(k, 123, "'{'")) { return false; }
@@ -1171,14 +1178,14 @@ bool xkb_modifier_map(XkbKeymap k) {
         if (k.modmap_keycode.len() + k.modmap_sym.len() >= XKB_MAX_MODMAP_ENTRIES) { return xkb_fail(k, "too many modifier_map entries"); }
         if (xkb_kind(k) == XKB_T_KEYNAME) {
             if (let name = xkb_keyname(k)) {
-                int code = xkb_resolve_keyname(k, name);
+                Tainted int code = xkb_resolve_keyname(k, name);
                 if (code >= 0) {
                     k.modmap_keycode.push(code);
                     k.modmap_keycode_bit.push(bit);
                 }
             }
         } else if (xkb_kind(k) == XKB_T_IDENT || xkb_kind(k) == XKB_T_NUM) {
-            int sym = xkb_keysym_token(k);
+            Tainted int sym = xkb_keysym_token(k);
             if (sym > 0) {
                 k.modmap_sym.push(sym);
                 k.modmap_sym_bit.push(bit);
@@ -1253,10 +1260,10 @@ bool xkb_skip_block(XkbKeymap k) {
     List<int> depth = new List<int>();
     depth.push(0);
     while (true) {
-        int kind = xkb_kind(k);
+        Tainted int kind = xkb_kind(k);
         if (kind == XKB_T_EOF) { return xkb_fail(k, "unexpected end of keymap"); }
         if (kind == XKB_T_PUNCT) {
-            int c = k.vals[k.p];
+            Tainted int c = k.vals[k.p];
             if (c == 123) {
                 depth[0] = depth[0] + 1;
                 if (depth[0] > XKB_MAX_DEPTH) { return xkb_fail(k, "keymap nested too deeply"); }
@@ -1314,33 +1321,33 @@ int xkb_type_named(XkbKeymap k, string name) {
     return -1;
 }
 
-int xkb_type_by_span(XkbKeymap k, int a, int b) {
+int xkb_type_by_span(XkbKeymap k, Tainted int a, Tainted int b) {
     for (int i = 0; i < k.types.len(); i += 1) {
         if (xkb_span_eq(k.src, k.types[i].name_start, k.types[i].name_end, a, b)) { return i; }
     }
     return -1;
 }
 
-int xkb_sym_at(List<int> syms, int i) {
+Tainted int xkb_sym_at(List<Tainted int> syms, Tainted int i) {
     if (i < syms.len()) { return syms[i]; }
     return XKB_KEY_NOSYMBOL;
 }
 
 // libxkbcommon's automatic key type for a group without an explicit type.
-string xkb_auto_type(XkbKeymap k, List<int> syms) {
-    int width = syms.len();
+string xkb_auto_type(XkbKeymap k, List<Tainted int> syms) {
+    Tainted int width = syms.len();
     if (width <= 1) { return "ONE_LEVEL"; }
-    int s0 = xkb_sym_at(syms, 0);
-    int s1 = xkb_sym_at(syms, 1);
-    bool alpha = xkb_keysym_is_lower(k.table, s0) && xkb_keysym_is_upper(k.table, s1);
+    Tainted int s0 = xkb_sym_at(syms, 0);
+    Tainted int s1 = xkb_sym_at(syms, 1);
+    Tainted bool alpha = xkb_keysym_is_lower(k.table, s0) && xkb_keysym_is_upper(k.table, s1);
     if (width == 2) {
         if (alpha) { return "ALPHABETIC"; }
         if (xkb_keysym_is_keypad(s0) || xkb_keysym_is_keypad(s1)) { return "KEYPAD"; }
         return "TWO_LEVEL";
     }
     if (width <= 4) {
-        int s2 = xkb_sym_at(syms, 2);
-        int s3 = xkb_sym_at(syms, 3);
+        Tainted int s2 = xkb_sym_at(syms, 2);
+        Tainted int s3 = xkb_sym_at(syms, 3);
         if (alpha) {
             if (xkb_keysym_is_lower(k.table, s2) && xkb_keysym_is_upper(k.table, s3)) { return "FOUR_LEVEL_ALPHABETIC"; }
             return "FOUR_LEVEL_SEMIALPHABETIC";
@@ -1351,8 +1358,8 @@ string xkb_auto_type(XkbKeymap k, List<int> syms) {
     return "";
 }
 
-int xkb_resolve_mask(XkbKeymap k, int mods) {
-    int m = mods & XKB_REAL_MODS;
+Tainted int xkb_resolve_mask(XkbKeymap k, Tainted int mods) {
+    Tainted int m = mods & XKB_REAL_MODS;
     for (int i = 0; i < k.vmod_mask.len(); i += 1) {
         if ((mods & (1 << (8 + i))) != 0) {
             m = m | k.vmod_mask[i];
@@ -1361,20 +1368,20 @@ int xkb_resolve_mask(XkbKeymap k, int mods) {
     return m;
 }
 
-int xkb_vmod_mask_named(XkbKeymap k, string name) {
+Tainted int xkb_vmod_mask_named(XkbKeymap k, string name) {
     if (let i = k.vmod_index.get(name)) { return k.vmod_mask[i]; }
     return 0;
 }
 
 // The first interpretation that matches the keysym at (group, level) of a key.
-int xkb_find_interp(XkbKeymap k, XkbKey key, int sym, int level, List<int> order) {
+int xkb_find_interp(XkbKeymap k, XkbKey key, Tainted int sym, int level, List<int> order) {
     if (sym == XKB_KEY_NOSYMBOL) { return -1; }
     for (int oi = 0; oi < order.len(); oi += 1) {
         XkbInterp it = k.interps[order[oi]];
         if (!it.any_sym && it.sym != sym) { continue; }
-        int mods = key.modmap;
+        Tainted int mods = key.modmap;
         if (it.level_one && level != 0) { mods = 0; }
-        bool hit = false;
+        Tainted bool hit = false;
         if (it.op == XKB_MATCH_NONE) { hit = (it.mods & mods) == 0; }
         if (it.op == XKB_MATCH_ANY_OR_NONE) { hit = mods == 0 || (it.mods & mods) != 0; }
         if (it.op == XKB_MATCH_ANY) { hit = (it.mods & mods) != 0; }
@@ -1407,7 +1414,7 @@ bool xkb_resolve(XkbKeymap k) {
     // Real modifier map, by key name and then by keysym (the lowest key code
     // carrying the keysym).
     for (int i = 0; i < k.modmap_keycode.len(); i += 1) {
-        if (let idx = k.key_index.get(int_to_str(k.modmap_keycode[i]))) {
+        if (let idx = k.key_index.get(number_key($"k{k.modmap_keycode[i]}"))) {
             k.keys[idx].modmap = k.keys[idx].modmap | k.modmap_keycode_bit[i];
         }
     }
@@ -1417,8 +1424,8 @@ bool xkb_resolve(XkbKeymap k) {
             XkbKey key = k.keys[ki];
             bool has = false;
             for (int gi = 0; gi < key.groups.len(); gi += 1) {
-                for (int li = 0; li < key.groups[gi].syms.len(); li += 1) {
-                    if (key.groups[gi].syms[li] == k.modmap_sym[i]) {
+                for (int li = 0; li < xkb_group_at(key, gi).syms.len(); li += 1) {
+                    if (xkb_group_at(key, gi).syms[li] == k.modmap_sym[i]) {
                         has = true;
                     }
                 }
@@ -1446,11 +1453,11 @@ bool xkb_resolve(XkbKeymap k) {
     }
     for (int ki = 0; ki < k.keys.len(); ki += 1) {
         XkbKey key = k.keys[ki];
-        int vmodmap = 0;
-        bool repeats = true;
+        Tainted int vmodmap = 0;
+        Tainted bool repeats = true;
         bool decided = false;
         for (int gi = 0; gi < key.groups.len(); gi += 1) {
-            List<int> syms = key.groups[gi].syms;
+            List<Tainted int> syms = xkb_group_at(key, gi).syms;
             for (int li = 0; li < syms.len(); li += 1) {
                 int ii = xkb_find_interp(k, key, syms[li], li, order);
                 if (ii >= 0) {
@@ -1480,9 +1487,9 @@ bool xkb_resolve(XkbKeymap k) {
     }
     // Virtual modifier mapping: the explicit mapping plus the real modifiers of
     // every key that carries the virtual modifier.
-    k.vmod_mask = new List<int>();
+    k.vmod_mask = new List<Tainted int>();
     for (int vi = 0; vi < k.vmod_explicit.len(); vi += 1) {
-        int m = k.vmod_explicit[vi];
+        Tainted int m = k.vmod_explicit[vi];
         for (int ki = 0; ki < k.keys.len(); ki += 1) {
             if ((k.keys[ki].vmodmap & (1 << (8 + vi))) != 0) { m = m | k.keys[ki].modmap; }
         }
@@ -1491,11 +1498,11 @@ bool xkb_resolve(XkbKeymap k) {
     for (int ti = 0; ti < k.types.len(); ti += 1) {
         XkbType t = k.types[ti];
         t.mask = xkb_resolve_mask(k, t.mods);
-        t.entry_mask = new List<int>();
-        t.entry_preserve_mask = new List<int>();
-        t.entry_active = new List<bool>();
+        t.entry_mask = new List<Tainted int>();
+        t.entry_preserve_mask = new List<Tainted int>();
+        t.entry_active = new List<Tainted bool>();
         for (int e = 0; e < t.entry_mods.len(); e += 1) {
-            int em = xkb_resolve_mask(k, t.entry_mods[e]);
+            Tainted int em = xkb_resolve_mask(k, t.entry_mods[e]);
             t.entry_mask.push(em);
             t.entry_preserve_mask.push(xkb_resolve_mask(k, t.entry_preserve[e]));
             t.entry_active.push(t.entry_mods[e] == 0 || em != 0);
@@ -1511,7 +1518,7 @@ bool xkb_resolve(XkbKeymap k) {
 // ---- entry points ----------------------------------------------------------------------
 
 export XkbKeymap xkb_empty_keymap(XkbKeysymTable table, Tainted src) {
-    return new XkbKeymap{ok: false, error: "", table: table, src: src, kinds: new List<int>(), starts: new List<int>(), ends: new List<int>(), vals: new List<int>(), p: 0, keycodes: new Map<int>(), aliases: new Map<string>(), name_count: 0, alias_count: 0, vmod_index: new Map<int>(), vmod_explicit: new List<int>(), vmod_mask: new List<int>(), types: new List<XkbType>(), interps: new List<XkbInterp>(), interp_level_one_default: false, interp_repeat_default: true, keys: new List<XkbKey>(), key_index: new Map<int>(), modmap_keycode: new List<int>(), modmap_keycode_bit: new List<int>(), modmap_sym: new List<int>(), modmap_sym_bit: new List<int>(), alt_mask: 0, super_mask: 0, level3_mask: 0, num_lock_mask: 0};
+    return new XkbKeymap{ok: false, error: "", table: table, src: src, kinds: new List<Tainted int>(), starts: new List<Tainted int>(), ends: new List<Tainted int>(), vals: new List<Tainted int>(), p: 0, keycodes: new Map<Tainted int>(), aliases: new Map<string>(), name_count: 0, alias_count: 0, vmod_index: new Map<Tainted int>(), vmod_explicit: new List<Tainted int>(), vmod_mask: new List<Tainted int>(), types: new List<XkbType>(), interps: new List<XkbInterp>(), interp_level_one_default: false, interp_repeat_default: true, keys: new List<XkbKey>(), key_index: new Map<int>(), modmap_keycode: new List<Tainted int>(), modmap_keycode_bit: new List<Tainted int>(), modmap_sym: new List<Tainted int>(), modmap_sym_bit: new List<Tainted int>(), alt_mask: 0, super_mask: 0, level3_mask: 0, num_lock_mask: 0};
 }
 
 // Parses a keymap. The result's ok is false, with a reason in error, if the
@@ -1527,10 +1534,10 @@ export XkbKeymap xkb_parse_keymap(XkbKeysymTable table, Tainted text) {
         return k;
     }
     bool ok = xkb_lex(k) && xkb_keymap_body(k) && xkb_resolve(k);
-    k.kinds = new List<int>();
-    k.starts = new List<int>();
-    k.ends = new List<int>();
-    k.vals = new List<int>();
+    k.kinds = new List<Tainted int>();
+    k.starts = new List<Tainted int>();
+    k.ends = new List<Tainted int>();
+    k.vals = new List<Tainted int>();
     k.p = 0;
     if (!ok) {
         xkb_fail(k, "malformed keymap");
@@ -1544,19 +1551,19 @@ export XkbKeymap xkb_parse_keymap(XkbKeysymTable table, Tainted text) {
 
 // Resolves a modifier mask as sent in wl_keyboard.modifiers (real modifier
 // bits, plus virtual modifier bits from newer compositors) to real modifiers.
-export int xkb_effective_mods(XkbKeymap k, int mask) {
+export Tainted int xkb_effective_mods(XkbKeymap k, Tainted int mask) {
     return xkb_resolve_mask(k, mask & 0xFFFFFFFF);
 }
 
-export XkbKey? xkb_find_key(XkbKeymap k, int keycode) {
-    if (let idx = k.key_index.get(int_to_str(keycode))) { return k.keys[idx]; }
+export XkbKey? xkb_find_key(XkbKeymap k, Tainted int keycode) {
+    if (let idx = k.key_index.get(number_key($"k{keycode}"))) { return k.keys[idx]; }
     return none;
 }
 
 int xkb_key_groups(XkbKey key) { return key.groups.len(); }
 
 // The group a layout index selects, wrapping as libxkbcommon does by default.
-int xkb_key_group(XkbKey key, int layout) {
+Tainted int xkb_key_group(XkbKey key, Tainted int layout) {
     int n = key.groups.len();
     if (n == 0) { return -1; }
     if (layout < 0) { return 0; }
@@ -1564,15 +1571,15 @@ int xkb_key_group(XkbKey key, int layout) {
 }
 
 // The matching type entry for real modifiers, or -1 (level 1, nothing preserved).
-int xkb_type_match(XkbType t, int mods) {
+int xkb_type_match(XkbType t, Tainted int mods) {
     for (int e = 0; e < t.entry_mask.len(); e += 1) {
         if (t.entry_active[e] && (mods & t.mask) == t.entry_mask[e]) { return e; }
     }
     return -1;
 }
 
-int xkb_key_level(XkbKeymap k, XkbKey key, int gi, int mods) {
-    int ti = key.groups[gi].type_index;
+Tainted int xkb_key_level(XkbKeymap k, XkbKey key, Tainted int gi, Tainted int mods) {
+    int ti = xkb_group_at(key, gi).type_index;
     if (ti < 0) { return 0; }
     XkbType t = k.types[ti];
     int e = xkb_type_match(t, mods);
@@ -1581,12 +1588,12 @@ int xkb_key_level(XkbKeymap k, XkbKey key, int gi, int mods) {
 }
 
 // Real modifiers the key's type uses to choose the level (less any preserved).
-int xkb_key_consumed(XkbKeymap k, XkbKey key, int gi, int mods) {
-    int ti = key.groups[gi].type_index;
+Tainted int xkb_key_consumed(XkbKeymap k, XkbKey key, Tainted int gi, Tainted int mods) {
+    int ti = xkb_group_at(key, gi).type_index;
     if (ti < 0) { return 0; }
     XkbType t = k.types[ti];
     int e = xkb_type_match(t, mods);
-    int preserve = 0;
+    Tainted int preserve = 0;
     if (e >= 0) { preserve = t.entry_preserve_mask[e]; }
     return t.mask & ~preserve;
 }
@@ -1594,14 +1601,14 @@ int xkb_key_consumed(XkbKeymap k, XkbKey key, int gi, int mods) {
 // The keysym for an XKB key code (evdev code + 8) under a modifier mask and
 // layout index, as libxkbcommon's xkb_state_key_get_one_sym gives it, including
 // the Caps Lock transformation.
-export int xkb_keysym_for(XkbKeymap k, int keycode, int mask, int layout) {
+export Tainted int xkb_keysym_for(XkbKeymap k, Tainted int keycode, Tainted int mask, Tainted int layout) {
     if (!k.ok) { return XKB_KEY_NOSYMBOL; }
     if (let key = xkb_find_key(k, keycode)) {
-        int gi = xkb_key_group(key, layout);
+        Tainted int gi = xkb_key_group(key, layout);
         if (gi < 0) { return XKB_KEY_NOSYMBOL; }
-        int mods = xkb_effective_mods(k, mask);
-        int level = xkb_key_level(k, key, gi, mods);
-        int sym = xkb_sym_at(key.groups[gi].syms, level);
+        Tainted int mods = xkb_effective_mods(k, mask);
+        Tainted int level = xkb_key_level(k, key, gi, mods);
+        Tainted int sym = xkb_sym_at(xkb_group_at(key, gi).syms, level);
         if ((mods & XKB_MOD_LOCK) != 0 && (xkb_key_consumed(k, key, gi, mods) & XKB_MOD_LOCK) == 0) {
             sym = xkb_keysym_upper(k.table, sym);
         }
@@ -1610,7 +1617,7 @@ export int xkb_keysym_for(XkbKeymap k, int keycode, int mask, int layout) {
     return XKB_KEY_NOSYMBOL;
 }
 
-export bool xkb_key_repeats(XkbKeymap k, int keycode) {
+export Tainted bool xkb_key_repeats(XkbKeymap k, Tainted int keycode) {
     if (let key = xkb_find_key(k, keycode)) { return key.repeats; }
     return false;
 }

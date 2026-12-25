@@ -267,9 +267,13 @@ if out="$($PY "$ROOT/tests/spec_signatures.py" "$C" 2>&1)"; then ok "$out"; else
 # Audited decoders (decision 10 of 13 December 2026): every pin matches its file, and the number of
 # unmark() sites equals the reviewed ceiling (tests/unmark_ceiling.txt), so it cannot rise unseen.
 if out="$($PY "$ROOT/scripts/decoder-pins.py" 2>&1)"; then ok "$out"; else bad "decoder pins" "$out"; fi
-# The implicit-flow transitional lists (unmigrated files; Seachest files that may still drop
-# labels, decision 1 of 14 December 2026) only shrink.
-if out="$($PY "$ROOT/tests/implicit_flow/shrink.py" "$ROOT" 2>&1)"; then ok "$out"; else bad "implicit-flow transitional lists" "$out"; fi
+# No file is exempt from the labelled-values rules by its name or path, Seachest included.
+if out="$($PY "$ROOT/tests/implicit_flow/exemptions.py" "$ROOT" 2>&1)"; then ok "$out"; else bad "implicit-flow exemptions" "$out"; fi
+# Input rebuilt into a string is closed at the sinks (SINK-TYPES-V0.1, S6): every builtin that
+# reaches outside refuses a computed string, or encodes it.
+if out="$($PY "$ROOT/tests/implicit_flow/sinks.py" "$C" "$CT" "$ROOT" 2>&1)"; then ok "$out"; else bad "sinks take no computed string" "$out"; fi
+# An audited decoder gives what it reads with its label (I6).
+if out="$($PY "$ROOT/tests/implicit_flow/decoders.py" "$ROOT" 2>&1)"; then ok "$out"; else bad "decoders keep labels" "$out"; fi
 # Whole-program pins (decisions 10 and 16): the compiler carries the pins of its own sources and
 # allows unmark(), and the decoder exemption, only in exactly that program. Programs that contain
 # some or all of its files verbatim, plus anything else, get nothing.
@@ -782,8 +786,8 @@ else
   bad "CCAM v0.2-M module identities" "$out"
 fi
 out2=""
-if out="$( "$ROOT/tests/ccam_m.sh" test "$ROOT/compiler/ast.cap" "$ROOT/compiler/lexer.cap" "$ROOT/compiler/parser.cap" "$ROOT/compiler/checker.cap" "$ROOT/verification/ccam_lowering_m.cap" "$ROOT/build/ccam_modules.cap" 2>&1)" &&
-   out2="$( "$ROOT/tests/ccam_m.sh" test "$ROOT/compiler/ast.cap" "$ROOT/compiler/lexer.cap" "$ROOT/compiler/parser.cap" "$ROOT/compiler/checker.cap" "$ROOT/verification/ccam_lowering_m.cap" "$ROOT/verification/ccam_lowering_m_reserved_tests.cap" "$ROOT/verification/fixtures/ccam_modules_fixture.cap" 2>&1)"; then
+if out="$( "$ROOT/tests/ccam_m.sh" test "$ROOT/compiler/ast.cap" "$ROOT/compiler/lexer.cap" "$ROOT/compiler/parser.cap" "$ROOT/compiler/checker.cap" "$ROOT/compiler/seachest_embed.cap" "$ROOT/lib/seachest/sha256.cap" "$ROOT/compiler/seachest_pin.cap" "$ROOT/verification/ccam_lowering_m.cap" "$ROOT/build/ccam_modules.cap" 2>&1)" &&
+   out2="$( "$ROOT/tests/ccam_m.sh" test "$ROOT/compiler/ast.cap" "$ROOT/compiler/lexer.cap" "$ROOT/compiler/parser.cap" "$ROOT/compiler/checker.cap" "$ROOT/compiler/seachest_embed.cap" "$ROOT/lib/seachest/sha256.cap" "$ROOT/compiler/seachest_pin.cap" "$ROOT/verification/ccam_lowering_m.cap" "$ROOT/verification/ccam_lowering_m_reserved_tests.cap" "$ROOT/verification/fixtures/ccam_modules_fixture.cap" 2>&1)"; then
   ok "v0.2-M lowering (steps 2.1, 2.3): modules by text (a reserved one refused without its pin), exports, the v0.2-M validator, scalar programs lowered to v0.1's instructions and run as under v0.1 (M-SUB-01), strings and their diagnostics, gated builtins refused"
 else
   bad "CCAM v0.2-M lowering" "$out${out2:-}"
@@ -2154,7 +2158,7 @@ if [[ "$(uname -s)" == Linux && "$(uname -m)" == x86_64 ]]; then
   else bad "native frame bound" "$(head -2 "$tmp/frame_big.err")"; fi
   # Secrets and the crypto builtins: hashes identical, records made by either build verify
   # in the other, and both agree on malformed records.
-  if native_pair cry "$ROOT/tests/native/crypto.cap"; then
+  if native_pair cry "$ROOT/lib/std/text.cap" "$ROOT/tests/native/crypto.cap"; then
     (head -c 2000 /dev/urandom; cat "$ROOT/compiler/lexer.cap") >"$tmp/cry.in"
     cfail=0
     native_same cry -- hash "$tmp/cry.in" || { bad "native hash" "differs from the C build"; cfail=1; }
@@ -2812,8 +2816,8 @@ else bad "test runner" "exit $code: $out"; fi
 section "fmt"
 F="$ROOT/build/capstanfmt"
 if "$C" build -o "$tmp/fmt.c" "$ROOT/tools/fmt.cap" >"$tmp/log" 2>&1 && "$CC" $WFLAGS "$tmp/fmt.c" -o "$F.bin" 2>>"$tmp/log"; then
-  if [[ "$(grep -c 'warning\[' "$tmp/log")" == 1 ]] && grep -q 'warning\[AUDIT\]' "$tmp/log"; then ok "formatter builds warning-free C; its single trust() is reported as AUDIT"
-  else bad "fmt build" "expected exactly one AUDIT warning: $(head -3 "$tmp/log")"; fi
+  if [[ ! -s "$tmp/log" ]]; then ok "formatter builds with no warnings; warning-free C"
+  else bad "fmt build" "$(head -3 "$tmp/log")"; fi
 else bad "fmt build" "$(head -3 "$tmp/log")"; fi
 for f in "$ROOT"/tests/fmt/*.cap; do
   n="fmt/$(basename "$f")"; cp "$f" "$tmp/f.cap"

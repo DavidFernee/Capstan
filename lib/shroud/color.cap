@@ -6,56 +6,57 @@
 // Blending happens in sRGB space, as in Flutter, WinUI, Qt and the web, so colours
 // match the designs they were picked from.
 
-int argb(int a, int r, int g, int b) {
-    return (clamp(a, 0, 255) << 24) | (clamp(r, 0, 255) << 16) | (clamp(g, 0, 255) << 8) | clamp(b, 0, 255);
+export Tainted int argb(Tainted int a, Tainted int r, Tainted int g, Tainted int b) {
+    return (clamp_in(a, 0, 255) << 24) | (clamp_in(r, 0, 255) << 16) | (clamp_in(g, 0, 255) << 8) | clamp_in(b, 0, 255);
 }
 
-int rgb(int r, int g, int b) { return argb(255, r, g, b); }
+export Tainted int rgb(int r, int g, int b) { return argb(255, r, g, b); }
 
 // 0xRRGGBB, opaque.
-export int hex_rgb(int v) { return argb(255, (v >> 16) & 0xFF, (v >> 8) & 0xFF, v & 0xFF); }
+// Of the program's own number: a colour from an image or a file is made with argb().
+export int hex_rgb(int v) { return 0xFF000000 | (v & 0xFFFFFF); }
 
-export int ch_a(int c) { return (c >> 24) & 0xFF; }
-export int ch_r(int c) { return (c >> 16) & 0xFF; }
-export int ch_g(int c) { return (c >> 8) & 0xFF; }
-export int ch_b(int c) { return c & 0xFF; }
+export Tainted int ch_a(Tainted int c) { return (c >> 24) & 0xFF; }
+export Tainted int ch_r(Tainted int c) { return (c >> 16) & 0xFF; }
+export Tainted int ch_g(Tainted int c) { return (c >> 8) & 0xFF; }
+export Tainted int ch_b(Tainted int c) { return c & 0xFF; }
 
 // The same colour with its alpha multiplied by a / 255.
-export int with_alpha(int c, int a) {
-    return argb(div255(ch_a(c) * clamp(a, 0, 255)), ch_r(c), ch_g(c), ch_b(c));
+export Tainted int with_alpha(Tainted int c, Tainted int a) {
+    return argb(div255(ch_a(c) * clamp_in(a, 0, 255)), ch_r(c), ch_g(c), ch_b(c));
 }
 
 // x / 255 rounded to nearest, exact for 0 <= x <= 255 * 255.
-export int div255(int x) {
-    int t = x + 128;
+export Tainted int div255(Tainted int x) {
+    Tainted int t = x + 128;
     return (t + (t >> 8)) >> 8;
 }
 
-export int premultiply(int c) {
-    int a = ch_a(c);
+export Tainted int premultiply(Tainted int c) {
+    Tainted int a = ch_a(c);
     return (a << 24) | (div255(ch_r(c) * a) << 16) | (div255(ch_g(c) * a) << 8) | div255(ch_b(c) * a);
 }
 
-export int unpremultiply(int p) {
-    int a = ch_a(p);
+export Tainted int unpremultiply(Tainted int p) {
+    Tainted int a = ch_a(p);
     if (a == 0) { return 0; }
     return argb(a, (ch_r(p) * 255 + a / 2) / a, (ch_g(p) * 255 + a / 2) / a, (ch_b(p) * 255 + a / 2) / a);
 }
 
 // Source-over compositing of premultiplied src onto premultiplied dst.
-export int over(int src, int dst) {
-    int ia = 255 - ch_a(src);
+export Tainted int over(Tainted int src, Tainted int dst) {
+    Tainted int ia = 255 - ch_a(src);
     if (ia == 0) { return src; }
     if (ia == 255) { return dst; }
-    int a = ch_a(src) + div255(ch_a(dst) * ia);
-    int r = ch_r(src) + div255(ch_r(dst) * ia);
-    int g = ch_g(src) + div255(ch_g(dst) * ia);
-    int b = ch_b(src) + div255(ch_b(dst) * ia);
+    Tainted int a = ch_a(src) + div255(ch_a(dst) * ia);
+    Tainted int r = ch_r(src) + div255(ch_r(dst) * ia);
+    Tainted int g = ch_g(src) + div255(ch_g(dst) * ia);
+    Tainted int b = ch_b(src) + div255(ch_b(dst) * ia);
     return (a << 24) | (r << 16) | (g << 8) | b;
 }
 
 // A premultiplied colour scaled by coverage / 255.
-export int scale_px(int p, int coverage) {
+export Tainted int scale_px(Tainted int p, Tainted int coverage) {
     if (coverage >= 255) { return p; }
     if (coverage <= 0) { return 0; }
     return (div255(ch_a(p) * coverage) << 24) | (div255(ch_r(p) * coverage) << 16) | (div255(ch_g(p) * coverage) << 8) | div255(ch_b(p) * coverage);
@@ -63,8 +64,19 @@ export int scale_px(int p, int coverage) {
 
 // Straight colours a and b mixed: t = 0 gives a, t = 255 gives b.
 export int mix(int a, int b, int t) {
-    int u = 255 - clamp(t, 0, 255);
     int v = clamp(t, 0, 255);
+    return mix_channel(a, b, v, 24) | mix_channel(a, b, v, 16) | mix_channel(a, b, v, 8) | mix_channel(a, b, v, 0);
+}
+
+int mix_channel(int a, int b, int v, int shift) {
+    int x = ((a >> shift) & 0xFF) * (255 - v) + ((b >> shift) & 0xFF) * v + 128;
+    return ((x + (x >> 8)) >> 8) << shift;
+}
+
+// The same, of colours that may come from input, such as a picture's.
+export Tainted int mix_in(Tainted int a, Tainted int b, Tainted int t) {
+    Tainted int u = 255 - clamp_in(t, 0, 255);
+    Tainted int v = clamp_in(t, 0, 255);
     return argb(div255(ch_a(a) * u + ch_a(b) * v), div255(ch_r(a) * u + ch_r(b) * v), div255(ch_g(a) * u + ch_g(b) * v), div255(ch_b(a) * u + ch_b(b) * v));
 }
 
@@ -114,15 +126,15 @@ List<int> srgb_linear_table() {
 }
 
 // Relative luminance of an opaque colour, in millionths.
-int luminance(List<int> lin, int c) {
+Tainted int luminance(List<int> lin, Tainted int c) {
     return (2126 * lin[ch_r(c)] + 7152 * lin[ch_g(c)] + 722 * lin[ch_b(c)]) / 10000;
 }
 
 // The contrast ratio of two opaque colours, times 100 (450 means 4.5:1).
-export int contrast_x100(int fg, int bg) {
+export Tainted int contrast_x100(Tainted int fg, Tainted int bg) {
     List<int> lin = srgb_linear_table();
-    int la = luminance(lin, fg) + 50000;
-    int lb = luminance(lin, bg) + 50000;
+    Tainted int la = luminance(lin, fg) + 50000;
+    Tainted int lb = luminance(lin, bg) + 50000;
     if (la < lb) { return (lb * 100) / la; }
     return (la * 100) / lb;
 }

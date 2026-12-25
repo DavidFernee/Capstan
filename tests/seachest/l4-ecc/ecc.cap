@@ -28,8 +28,8 @@ int hex_value(int c) {
 }
 
 // Big-endian bytes of a hex word (an odd length gets a leading zero nibble).
-List<int> hex_bytes(string t) {
-    List<int> out = new List<int>();
+List<Tainted int> hex_bytes(string t) {
+    List<Tainted int> out = new List<Tainted int>();
     int n = t.len();
     int i = 0;
     if ((n % 2) == 1) {
@@ -44,20 +44,36 @@ List<int> hex_bytes(string t) {
 }
 
 // The bytes, left-padded with zeros (or cut from the left) to exactly n bytes.
-List<int> fit(List<int> b, int n) {
-    List<int> out = new List<int>();
+List<Tainted int> fit(List<Tainted int> b, int n) {
+    List<Tainted int> out = new List<Tainted int>();
     for (int i = 0; i < n; i += 1) {
-        int j = b.len() - n + i;
+        Tainted int j = b.len() - n + i;
         if (j >= 0) { out.push(b[j]); } else { out.push(0); }
     }
     return out;
 }
 
-string hex(List<int> bytes) {
-    string digits = "0123456789abcdef";
+// A labelled answer (true or false) in the output, as a number that passes a validator.
+string yes_no(Tainted bool b) {
+    Tainted int v = 0;
+    if (b) { v = 1; }
+    if (let n = validate_int(int_to_str(v))) { return to_text(n == 1); }
+    return "?";
+}
+
+// One hexadecimal digit. Seachest's bytes are labelled as input, so the digit passes a validator
+// on its way to the output, which takes plain text.
+string hex_nibble(Tainted int d) {
+    Tainted int c = 48 + d;
+    if (d > 9) { c = 87 + d; }
+    if (let digit = validate_ident("x" + taint_char(c))) { return digit.slice(1, 2); }
+    return "?";
+}
+
+string hex(List<Tainted int> bytes) {
     string out = "";
     for (int i = 0; i < bytes.len(); i += 1) {
-        out = out + digits.slice(bytes[i] >>> 4, (bytes[i] >>> 4) + 1) + digits.slice(bytes[i] & 15, (bytes[i] & 15) + 1);
+        out = out + hex_nibble(bytes[i] >>> 4) + hex_nibble(bytes[i] & 15);
     }
     return out;
 }
@@ -76,8 +92,8 @@ List<string> words(string line) {
 
 string point_text(ScEcCurve c, ScEcPoint pt) {
     if (sc_ec_point_is_identity(pt) == -1) { return "identity"; }
-    List<int> x = sc_ec_zero(c.p.k);
-    List<int> y = sc_ec_zero(c.p.k);
+    List<Tainted int> x = sc_ec_zero(c.p.k);
+    List<Tainted int> y = sc_ec_zero(c.p.k);
     sc_ec_point_affine(c, x, y, pt);
     return hex(sc_ec_limbs_bytes(x, c.bytes)) + " " + hex(sc_ec_limbs_bytes(y, c.bytes));
 }
@@ -85,13 +101,13 @@ string point_text(ScEcCurve c, ScEcPoint pt) {
 string field_op(ScEcCurve c, string op, string which, List<string> w) {
     ScEcMod md = c.p;
     if (which.len() == 1 && which.at(0) == 110) { md = c.n; }
-    List<int> a = sc_ec_zero(md.k);
+    List<Tainted int> a = sc_ec_zero(md.k);
     sc_ec_mod_to_mont(md, a, sc_ec_bytes_limbs(fit(hex_bytes(w[3]), md.bytes), md.k));
-    List<int> r = sc_ec_zero(md.k);
+    List<Tainted int> r = sc_ec_zero(md.k);
     if (op.at(1) == 105) {
         sc_ec_mod_inv(md, r, a);
     } else {
-        List<int> b = sc_ec_zero(md.k);
+        List<Tainted int> b = sc_ec_zero(md.k);
         sc_ec_mod_to_mont(md, b, sc_ec_bytes_limbs(fit(hex_bytes(w[4]), md.bytes), md.k));
         if (op.at(1) == 97) { sc_ec_mod_add(md, r, a, b); }
         if (op.at(1) == 115) { sc_ec_mod_sub(md, r, a, b); }
@@ -113,17 +129,17 @@ string request(ScEcCurve p256, ScEcCurve p384, List<string> w) {
         return point_text(c, r);
     }
     if (o == 109) {
-        List<int> qx = fit(hex_bytes(w[3]), c.bytes);
-        List<int> qy = fit(hex_bytes(w[4]), c.bytes);
+        List<Tainted int> qx = fit(hex_bytes(w[3]), c.bytes);
+        List<Tainted int> qy = fit(hex_bytes(w[4]), c.bytes);
         if (!sc_ec_public_key_valid(c, qx, qy)) { return "invalid"; }
         ScEcPoint q = sc_ec_point_from_affine(c, sc_ec_bytes_limbs(qx, c.p.k), sc_ec_bytes_limbs(qy, c.p.k));
         sc_ec_scalar_mul(c, q, q, fit(hex_bytes(w[2]), c.bytes));
         return point_text(c, q);
     }
     if (o == 118 && op.at(1) == 97) {
-        List<int> vx = hex_bytes(w[2]);
-        List<int> vy = hex_bytes(w[3]);
-        return to_text(sc_ec_public_key_valid(c, vx, vy));
+        List<Tainted int> vx = hex_bytes(w[2]);
+        List<Tainted int> vy = hex_bytes(w[3]);
+        return yes_no(sc_ec_public_key_valid(c, vx, vy));
     }
     if (o == 100) {
         ScEcPoint g = sc_ec_point_base(c);
@@ -139,7 +155,7 @@ string request(ScEcCurve p256, ScEcCurve p384, List<string> w) {
         if (!kp.accepted) { return "rejected"; }
         return hex(kp.d) + " " + hex(kp.qx) + " " + hex(kp.qy);
     }
-    if (o == 112 && op.at(1) == 97) { return to_text(sc_ec_keypair_consistent(c, hex_bytes(w[2]), hex_bytes(w[3]), hex_bytes(w[4]))); }
+    if (o == 112 && op.at(1) == 97) { return yes_no(sc_ec_keypair_consistent(c, hex_bytes(w[2]), hex_bytes(w[3]), hex_bytes(w[4]))); }
     if (o == 101) {
         ScEcdhResult r2 = sc_ecdh_shared_secret(c, hex_bytes(w[2]), hex_bytes(w[3]), hex_bytes(w[4]));
         if (!r2.ok) { return "error " + r2.reason; }
@@ -158,10 +174,10 @@ string request(ScEcCurve p256, ScEcCurve p384, List<string> w) {
         return hex(sig.r) + " " + hex(sig.s);
     }
     if (o == 118 && op.at(1) == 101) {
-        return to_text(sc_ecdsa_verify(c, hex_bytes(w[2]), hex_bytes(w[3]), hex_bytes(w[4]), hex_bytes(w[5]), hex_bytes(w[6])));
+        return yes_no(sc_ecdsa_verify(c, hex_bytes(w[2]), hex_bytes(w[3]), hex_bytes(w[4]), hex_bytes(w[5]), hex_bytes(w[6])));
     }
     if (o == 112 && op.at(1) == 99) {
-        return to_text(sc_ecdsa_pct(c, hex_bytes(w[2]), hex_bytes(w[3]), hex_bytes(w[4]), hex_bytes(w[5])));
+        return yes_no(sc_ecdsa_pct(c, hex_bytes(w[2]), hex_bytes(w[3]), hex_bytes(w[4]), hex_bytes(w[5])));
     }
     return "unknown request";
 }

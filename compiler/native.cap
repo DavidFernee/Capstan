@@ -2824,7 +2824,7 @@ void nx_call(NGen g, Node e) {
         tcall(g, fn_label(g, f), e.kids.len());
         return;
     }
-    if (f == "trust" || f == "taint" || f == "unmark" || f == "json_text" || f == "file_bytes") {
+    if (f == "taint" || f == "unmark" || f == "json_text" || f == "file_bytes") {
         nx_expr(g, e.kids[0]);
         return;
     }
@@ -4462,7 +4462,9 @@ void nx_seal_seachest(NGen g, int data_start, int entry) {
     d_set64(g, NX_DATA_BASE + ND_SEACHEST_CODE + 8, NX_TEXT_BASE + NX_HDR + g.code.len());
     d_set64(g, NX_DATA_BASE + ND_SEACHEST_DATA, NX_DATA_BASE + data_start);
     d_set64(g, NX_DATA_BASE + ND_SEACHEST_DATA + 8, NX_DATA_BASE + data_end);
-    List<int> image = elf_header(g, entry);
+    List<int> header = elf_header(g, entry);
+    List<Tainted int> image = new List<Tainted int>();
+    for (int h = 0; h < header.len(); h += 1) { image.push(header[h]); }
     for (int i = 0; i < g.code.len(); i += 1) { image.push(g.code[i]); }
     for (int c = ND_CHARS; c < ND_CHARS + 4096; c += 1) { image.push(g.data[c]); }
     int pre_start = d_get64(g, ND_SEACHEST_PRE) - NX_DATA_BASE;
@@ -4473,8 +4475,14 @@ void nx_seal_seachest(NGen g, int data_start, int entry) {
     for (int k = 0; k < words.len(); k += 1) {
         for (int b = 0; b < 8; b += 1) { image.push(g.data[words[k] + b]); }
     }
-    List<int> digest = sc_sha256(image);
-    for (int k2 = 0; k2 < 32; k2 += 1) { g.data[ND_SEACHEST_DIGEST + k2] = digest[k2]; }
+    string digest = bytes_sha256(image);
+    for (int k2 = 0; k2 < 32; k2 += 1) { g.data[ND_SEACHEST_DIGEST + k2] = nx_hex_digit(digest.at(2 * k2)) * 16 + nx_hex_digit(digest.at(2 * k2 + 1)); }
+}
+
+// The value of a lower-case hexadecimal digit.
+int nx_hex_digit(int c) {
+    if (c >= 'a') { return c - 'a' + 10; }
+    return c - '0';
 }
 
 // The executable for a checked program, or none if it uses something this backend

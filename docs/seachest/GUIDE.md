@@ -28,11 +28,14 @@ void main() {
 - **Keys are opaque.** You can hold a key, pass it to services and zeroise it, but you can
   never read its bytes.
 
-Seachest works with bytes as `List<int>` (each element 0..255). The examples use this helper:
+Seachest works with bytes as `List<Tainted int>` (each element 0..255). A byte of a message, a
+key or a ciphertext is input or a secret, so it stays labelled all the way through: a decision
+made on it is labelled too, and only a verification's own answer is not. A list of the program's
+own numbers is labelled as it is built. The examples use this helper:
 
 ```capstan
-List<int> text_bytes(string s) {
-    List<int> out = new List<int>();
+List<Tainted int> text_bytes(string s) {
+    List<Tainted int> out = new List<Tainted int>();
     for (int i = 0; i < s.len(); i += 1) { out.push(s.at(i)); }
     return out;
 }
@@ -200,8 +203,8 @@ can count only the seals it sees:
 void sign_example(SeachestModule m) {
     match (seachest_signing_key_generate(m, SEACHEST_SIG_HYBRID)) {
         case Ok(key, _approved) {
-            List<int> public_key = seachest_signing_public_key(key);
-            List<int> context = text_bytes("invoice v1");
+            List<Tainted int> public_key = seachest_signing_public_key(key);
+            List<Tainted int> context = text_bytes("invoice v1");
             match (seachest_sign(m, key, text_bytes("pay 10"), context)) {
                 case Ok(sig, _a) {
                     match (seachest_verify(m, SEACHEST_SIG_HYBRID, public_key, text_bytes("pay 10"), context, sig)) {
@@ -234,7 +237,7 @@ void sign_example(SeachestModule m) {
 void kem_example(SeachestModule m) {
     match (seachest_kem_key_generate(m, SEACHEST_KEM_HYBRID)) {
         case Ok(recipient, _approved) {
-            List<int> public_key = seachest_kem_public_key(recipient);
+            List<Tainted int> public_key = seachest_kem_public_key(recipient);
             // The sender: a ciphertext for the recipient, and a 32-byte key.
             match (seachest_kem_encapsulate(m, SEACHEST_KEM_HYBRID, public_key, text_bytes("session"), 32)) {
                 case Ok(ciphertext, sender_key, _a) {
@@ -273,7 +276,7 @@ seals are not approved.
 void kem_seal_example(SeachestModule m) {
     match (seachest_kem_key_generate(m, SEACHEST_KEM_HYBRID)) {
         case Ok(recipient, _approved) {
-            List<int> public_key = seachest_kem_public_key(recipient);
+            List<Tainted int> public_key = seachest_kem_public_key(recipient);
             // The sender: a ciphertext for the recipient, and a key that seals.
             match (seachest_kem_encapsulate_aead(m, SEACHEST_KEM_HYBRID, public_key, text_bytes("mail v1"))) {
                 case Ok(ciphertext, sender_key, _a) {
@@ -433,8 +436,18 @@ unambiguously from the end. A protocol that specifies its own HKDF or HMAC input
 gets different bytes from these services than from a plain HKDF or HMAC: its specification
 must say so (Aldis's does). Every secret is 32 or 48 bytes, a `Header` secret exactly
 32; an HMAC step's output is the hash's full length (SHA-256 or SHA-384), and an HKDF output
-at most 255 times it. Nothing is truncated or padded: a wrong length is refused. A module
-handle holds at most 65,536 live secrets; zeroise those you no longer need.
+at most 255 times it. Nothing is truncated or padded: a wrong length is refused. 
+
+Secrets belong to a **session**, opened with `seachest_session_open(m)`. Open one for each
+conversation or connection and give it to every service that makes a secret; a secret is
+refused in any other session. A session holds at most 8,192 live secrets, and a session that
+is full refuses the next one by name and changes nothing else, so a peer that makes one
+conversation use many secrets cannot stop another. All the sessions of a module handle hold at
+most 65,536 between them, and each open session has 32 of those set aside for it whether or
+not it uses them, so an open session can always make its first 32 secrets, and one handle has
+at most 2,048 sessions open. `seachest_session_live(session)` says how many a session holds.
+Zeroise the secrets you no longer need, and call `seachest_session_close(session)` when the
+conversation ends: it wipes every secret the session still holds.
 
 Every AES-256-GCM key a module handle makes from a secret counts its seals on one count for
 the whole handle, against the 2^32 limit for random IVs. Derivation is deterministic, so the
@@ -452,8 +465,8 @@ Such a key cannot be wrapped. A known-answer test handle serves none of these se
 Seachest's own tests (`--seachest-tests`): its DRBG is seeded from the caller's bytes, so
 every key would be a constant of the program.
 
-`info`, salts and HMAC messages are public (`List<Tainted int>`). A secret is refused on any
-other module handle, after `seachest_secret_zeroise`, and after its module is zeroised;
+`info`, salts and HMAC messages are public (`List<Tainted int>`). A secret is refused in any
+other session, on any other module handle, after `seachest_secret_zeroise`, after its session is closed, and after its module is zeroised;
 `seachest_secret_copy` gives an independent second handle. There is no way to import bytes
 as a secret in a program: `seachest_secret_import_for_test` exists for Seachest's own
 known-answer tests and is refused without `--seachest-tests` (CWE-489), so a hard-coded key
@@ -485,7 +498,7 @@ can never become a secret (CWE-321).
 | One-step KDF secret and fixed info | up to 64 KiB each; output 16–1024 bytes |
 | HKDF input, salt, info (withdrawn) | up to 64 KiB each; output 16–1024 bytes |
 | KEM `info` | up to 1024 bytes; derived key 16–1024 bytes |
-| `SeachestSecret` | 32 or 48 bytes (`Header` exactly 32); 1–8 inputs and 1–8 outputs per HKDF call, info up to 1024 bytes; 65,536 live per handle |
+| `SeachestSecret` | 32 or 48 bytes (`Header` exactly 32); 1–8 inputs and 1–8 outputs per HKDF call, info up to 1024 bytes; 8,192 live per session, 65,536 per handle, 32 of them set aside for each open session |
 | Signature context | up to 255 bytes |
 | RSA public key | modulus 2048–4096 bits, odd; exponent odd, 2^16 < e < 2^256; signature exactly as long as the modulus |
 | Random bytes | up to 65,536 per call |

@@ -1,0 +1,36 @@
+// Known-answer requests for Seachest's own test programs, read from standard input.
+//
+// Those programs are pinned (Makefile, PRIV_SEACHEST_TESTS), and a pinned file keeps its
+// authority only while everything it reaches is pinned, so the requests cannot be a file written
+// for each run. They arrive as input, and each piece is checked by a validator before it is used.
+// tests/seachest/katfile.py, kat_input(), writes the lines:
+//   k<text>   more of the current word (<text> is letters, digits and "_", up to 254 bytes)
+//   s         a space
+//   m         a minus sign
+//   e         the end of the request
+
+export List<string> kat_lines() {
+    List<string> requests = new List<string>();
+    List<string> parts = new List<string>();
+    while (true) {
+        Tainted? line = read_line(256);
+        if (let text = line) {
+            string? piece = validate_ident(text);
+            if (let p = piece) {
+                if (p == "s") { parts.push(" "); }
+                else if (p == "m") { parts.push("-"); }
+                else if (p == "e") {
+                    requests.push(join(parts, ""));
+                    parts = new List<string>();
+                } else {
+                    parts.push(p.slice(1, p.len()));
+                }
+            } else {
+                // The harness writes nothing else. No requests: its count of answers then fails.
+                return new List<string>();
+            }
+        } else {
+            return requests;
+        }
+    }
+}

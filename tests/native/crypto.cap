@@ -1,7 +1,7 @@
 // Native backend differential test: the crypto builtins. tests/run.sh builds this with
 // both backends: hashes must match, a password record made by either build must verify
 // in the other, and both must agree on every malformed record.
-//   crypto hash FILE        hash of each line of FILE
+//   crypto hash FILE        hash of each line of FILE, escaped as escape_json() does
 //   crypto make PASSWORD    a new password record
 //   crypto verify PASSWORD RECORD
 //   crypto records          verify_password and needs_rehash on malformed records
@@ -11,11 +11,11 @@ int main() {
         Tainted? arg_file_1 = none;
         if (let arg_dir_1 = host_arg_parent(1, "read")) { if (let arg_name_1 = arg_name(1)) { arg_file_1 = dir_read(arg_dir_1, arg_name_1, 1048576); } }
         if (let src = arg_file_1) {
-            string text = trust(src, "test input: arbitrary bytes, never a password");
-            int start = 0;
-            for (int i = 0; i <= text.len(); i += 1) {
-                if (i == text.len() || text.at(i) == 10) {
-                    string line = text.slice(start, i);
+            Tainted int start = 0;
+            Tainted int size = src.len();
+            for (Tainted int i = 0; i <= size; i += 1) {
+                if (i == size || text_byte(src, i) == 10) {
+                    string line = escape_json(text_part(src, start, i));
                     println(hash(line) + " " + to_text(hash_verify(line, hash(line))) + " " + to_text(hash_verify(line + "x", hash(line))));
                     start = i + 1;
                 }

@@ -56,41 +56,41 @@ export const int MAX_FIELD_BYTES = 65536;
 // One input event. Positions are in FX device pixels; text is what the platform's
 // input method produced, untrusted like any input.
 export struct Event {
-    int kind;
-    int x;
-    int y;
-    int key;
-    int mods;
-    int delta;
+    Tainted int kind;
+    Tainted int x;
+    Tainted int y;
+    Tainted int key;
+    Tainted int mods;
+    Tainted int delta;
     Tainted text;
-    int time_ms; // monotonic time from the trusted platform adapter
+    Tainted int time_ms; // monotonic time from the trusted platform adapter
 }
 
-export Event new_event(int kind, int time_ms) {
+export Event new_event(Tainted int kind, Tainted int time_ms) {
     return new Event{kind: kind, x: 0, y: 0, key: 0, mods: 0, delta: 0, text: taint(""), time_ms: time_ms};
 }
 
-export Event pointer_event(int kind, int x, int y, int time_ms) {
+export Event pointer_event(Tainted int kind, Tainted int x, Tainted int y, Tainted int time_ms) {
     Event e = new_event(kind, time_ms);
     e.x = x;
     e.y = y;
     return e;
 }
 
-export Event key_event(int key, int mods, int time_ms) {
+export Event key_event(Tainted int key, Tainted int mods, Tainted int time_ms) {
     Event e = new_event(EV_KEY, time_ms);
     e.key = key;
     e.mods = mods;
     return e;
 }
 
-export Event text_event(Tainted s, int time_ms) {
+export Event text_event(Tainted s, Tainted int time_ms) {
     Event e = new_event(EV_TEXT, time_ms);
     e.text = s;
     return e;
 }
 
-export Event wheel_event(int x, int y, int delta, int time_ms) {
+export Event wheel_event(Tainted int x, Tainted int y, Tainted int delta, Tainted int time_ms) {
     Event e = pointer_event(EV_WHEEL, x, y, time_ms);
     e.delta = delta;
     return e;
@@ -100,7 +100,7 @@ export struct Ui {
     Font font;
     Font bold_font;
     Theme theme;
-    int scale;              // FX per dp: 256 at 100%, 384 at 150%
+    Tainted int scale;              // FX per dp: 256 at 100%, 384 at 150%
     Pixmap pixmap;
     Laid? root;
     string hover;
@@ -108,20 +108,20 @@ export struct Ui {
     string focus;
     bool focus_visible;
     bool host_focused;
-    Map<int> scroll;        // scroll offsets by id
-    Map<int> caret;         // text field carets (byte offsets) by id
-    Map<int> shown_at;      // guarded controls: when each appeared or changed
-    Map<string> shown_where;
+    Map<Tainted int> scroll;        // scroll offsets by id
+    Map<Tainted int> caret;         // text field carets (byte offsets) by id
+    Map<Tainted int> shown_at;      // guarded controls: when each appeared or changed
+    Map<Tainted> shown_where;
     Map<int> guard_generation; // last render in which each guarded control appeared
     int render_generation;
-    List<string> problems;  // accessibility problems found while drawing
+    List<Tainted> problems;  // accessibility problems found while drawing
     int view_count;
-    int now_ms;
+    Tainted int now_ms;
 
     // Resize the software surface without reconstructing the Ui. Invalid
     // dimensions or scale leave every field untouched. A successful resize
     // invalidates the old hit-test tree until the host renders a fresh frame.
-    bool resize(int width_px, int height_px, int next_scale) {
+    bool resize(Tainted int width_px, Tainted int height_px, Tainted int next_scale) {
         if (!pixmap_size_valid(width_px, height_px) || next_scale < 64 || next_scale > 1024) {
             return false;
         }
@@ -135,10 +135,10 @@ export struct Ui {
     }
 
     // Lays out and draws `root`, the whole interface, at time `time_ms`.
-    void render(View root, int time_ms) {
+    void render(View root, Tainted int time_ms) {
         self.render_generation += 1;
         self.now_ms = time_ms;
-        self.problems = new List<string>();
+        self.problems = new List<Tainted>();
         Laid l = layout_root(self, root, self.pixmap.w * FX, self.pixmap.h * FX);
         self.root = l;
         List<Laid> all = new List<Laid>();
@@ -155,10 +155,10 @@ export struct Ui {
             if (n.v.kind == K_TEXT_FIELD) { live_caret_ids.set(n.id, 1); }
             if (n.id == self.focus && n.v.focusable()) { focus_alive = true; }
             if (n.v.guard) {
-                string where = $"{n.frame.x},{n.frame.y},{n.frame.w},{n.frame.h}|{n.v.kind}|{n.v.style}|{n.v.action}|{n.v.text}|{n.v.label}|{n.v.hint}|{n.v.disabled}|{self.scale}|{n.v.num}|{n.v.font_size}|{n.v.bold}|{n.v.secure}";
+                Tainted where = $"{n.frame.x},{n.frame.y},{n.frame.w},{n.frame.h}|{n.v.kind}|{n.v.style}|{n.v.action}|{n.v.text}|{n.v.label}|{n.v.hint}|{n.v.disabled}|{self.scale}|{n.v.num}|{n.v.font_size}|{n.v.bold}|{n.v.secure}";
                 int last_generation = 0;
                 if (let g = self.guard_generation.get(n.id)) { last_generation = g; }
-                bool same = false;
+                Tainted bool same = false;
                 if (let w = self.shown_where.get(n.id)) {
                     same = w == where && last_generation == self.render_generation - 1;
                 }
@@ -258,9 +258,9 @@ export struct Ui {
                 self.pressed = "";
             } else if (e.kind == EV_WHEEL) {
                 if (let n4 = scroll_target(l, e.x, e.y)) {
-                    int top = 0;
+                    Tainted int top = 0;
                     if (let s = self.scroll.get(n4.id)) { top = s; }
-                    self.scroll.set(n4.id, clamp(top + e.delta, 0, int_max(0, n4.content_h - n4.frame.h)));
+                    self.scroll.set(n4.id, clamp_in(top + e.delta, 0, max_in(0, n4.content_h - n4.frame.h)));
                 }
             } else if (e.kind == EV_KEY) {
                 self.key(l, e, out);
@@ -277,7 +277,7 @@ export struct Ui {
         View v = n.v;
         if (v.disabled || v.action == "") { return; }
         if (v.guard) {
-            int since = 0;
+            Tainted int since = 0;
             if (let t = self.shown_at.get(n.id)) { since = t; }
             // Only the clock advanced by render() can satisfy the delay. An input
             // event's timestamp is adapter-supplied and must never authorise itself.
@@ -308,15 +308,15 @@ export struct Ui {
                 return;
             }
             if (k == K_SLIDER && !v.disabled) {
-                int step = int_max(1, v.step);
-                int nv = v.num;
+                Tainted int step = max_in(1, v.step);
+                Tainted int nv = v.num;
                 if (e.key == KEY_LEFT || e.key == KEY_DOWN) { nv -= step; }
                 if (e.key == KEY_RIGHT || e.key == KEY_UP) { nv += step; }
                 if (e.key == KEY_PAGE_DOWN) { nv -= step * 10; }
                 if (e.key == KEY_PAGE_UP) { nv += step * 10; }
                 if (e.key == KEY_HOME) { nv = v.lo; }
                 if (e.key == KEY_END) { nv = v.hi; }
-                nv = clamp(nv, v.lo, v.hi);
+                nv = clamp_in(nv, v.lo, v.hi);
                 if (nv != v.num) { out.push(msg(v.action, nv)); }
                 self.focus_visible = true;
             }
@@ -325,20 +325,20 @@ export struct Ui {
 
     // ---- text editing ----
 
-    void place_caret(Laid n, int x) {
+    void place_caret(Laid n, Tainted int x) {
         Font f = font_of(self, n.v);
-        int size = text_size_of(self, n.v);
-        int left = n.frame.x + dp(self, n.v.pad.left);
+        Tainted int size = text_size_of(self, n.v);
+        Tainted int left = n.frame.x + dp(self, n.v.pad.left);
         // The boundary nearest to x.
         Tainted val = n.v.value;
-        List<int> cps = codepoints_of_slice(n.v, val.len());
+        List<Tainted int> cps = codepoints_of_slice(n.v, val.len());
         List<int> ends = utf8_decode_with_ends(tainted_bytes(val)).byte_ends;
         int best = 0;
-        int best_d = UNBOUNDED;
-        int width = 0;
+        Tainted int best_d = UNBOUNDED;
+        Tainted int width = 0;
         int bytes = 0;
         for (int i = 0; i <= cps.len(); i += 1) {
-            int d = int_abs(left + width - x);
+            Tainted int d = abs_in(left + width - x);
             if (d < best_d) {
                 best_d = d;
                 best = bytes;
@@ -354,19 +354,19 @@ export struct Ui {
     void edit(Laid n, Event e, List<Msg> out) {
         View v = n.v;
         Tainted val = v.value;
-        int c = field_caret(self, n.id, val);
+        Tainted int c = field_caret(self, n.id, val);
         if (e.key == KEY_LEFT) { self.caret.set(n.id, prev_boundary(val, c)); }
         if (e.key == KEY_RIGHT) { self.caret.set(n.id, next_boundary(val, c)); }
         if (e.key == KEY_HOME) { self.caret.set(n.id, 0); }
         if (e.key == KEY_END) { self.caret.set(n.id, val.len()); }
         if (v.disabled) { return; }
         if (e.key == KEY_BACKSPACE && c > 0) {
-            int p = prev_boundary(val, c);
+            Tainted int p = prev_boundary(val, c);
             self.caret.set(n.id, p);
-            out.push(msg_text(v.action, 0, val.slice(0, p) + val.slice(c, val.len())));
+            out.push(msg_text(v.action, 0, part_of(val, 0, p) + part_of(val, c, val.len())));
         }
         if (e.key == KEY_DELETE && c < val.len()) {
-            out.push(msg_text(v.action, 0, val.slice(0, c) + val.slice(next_boundary(val, c), val.len())));
+            out.push(msg_text(v.action, 0, part_of(val, 0, c) + part_of(val, next_boundary(val, c), val.len())));
         }
         if (e.key == KEY_ENTER) { out.push(msg_text(v.action, 1, val)); }
     }
@@ -374,17 +374,17 @@ export struct Ui {
     void insert(Laid n, Tainted s, List<Msg> out) {
         Tainted val = n.v.value;
         if (s.len() == 0 || val.len() + s.len() > MAX_FIELD_BYTES) { return; }
-        int c = field_caret(self, n.id, val);
+        Tainted int c = field_caret(self, n.id, val);
         self.caret.set(n.id, c + s.len());
-        out.push(msg_text(n.v.action, 0, val.slice(0, c) + s + val.slice(c, val.len())));
+        out.push(msg_text(n.v.action, 0, part_of(val, 0, c) + s + part_of(val, c, val.len())));
     }
 }
 
-export Ui new_ui(Font font, Font bold, Theme theme, int width_px, int height_px, int scale) {
-    return new Ui{font: font, bold_font: bold, theme: theme, scale: clamp(scale, 64, 1024), pixmap: new_pixmap(width_px, height_px), root: none, hover: "", pressed: "", focus: "", focus_visible: false, host_focused: true, scroll: new Map<int>(), caret: new Map<int>(), shown_at: new Map<int>(), shown_where: new Map<string>(), guard_generation: new Map<int>(), render_generation: 0, problems: new List<string>(), view_count: 0, now_ms: 0};
+export Ui new_ui(Font font, Font bold, Theme theme, Tainted int width_px, Tainted int height_px, Tainted int scale) {
+    return new Ui{font: font, bold_font: bold, theme: theme, scale: clamp_in(scale, 64, 1024), pixmap: new_pixmap(width_px, height_px), root: none, hover: "", pressed: "", focus: "", focus_visible: false, host_focused: true, scroll: new Map<Tainted int>(), caret: new Map<Tainted int>(), shown_at: new Map<Tainted int>(), shown_where: new Map<Tainted>(), guard_generation: new Map<int>(), render_generation: 0, problems: new List<Tainted>(), view_count: 0, now_ms: 0};
 }
 
-export Msg msg(string action, int value) { return new Msg{action: action, value: value, text: taint("")}; }
+export Msg msg(string action, Tainted int value) { return new Msg{action: action, value: value, text: taint("")}; }
 
 Msg msg_text(string action, int value, Tainted t) { return new Msg{action: action, value: value, text: t}; }
 
@@ -413,7 +413,7 @@ bool hit_target(View v) {
 
 // The innermost interactive view under (x, y), or "". Children of a scroll view
 // count only inside its visible frame; later siblings are on top of earlier ones.
-string hit_id(Laid l, int x, int y) {
+string hit_id(Laid l, Tainted int x, Tainted int y) {
     if (!l.frame.contains(x, y)) {
         if (l.v.kind == K_SCROLL || l.v.kind == K_TEXT_FIELD) { return ""; }
         // Children may still extend outside a container that is smaller than them.
@@ -426,7 +426,7 @@ string hit_id(Laid l, int x, int y) {
     return "";
 }
 
-Laid? scroll_target(Laid l, int x, int y) {
+Laid? scroll_target(Laid l, Tainted int x, Tainted int y) {
     if (!l.frame.contains(x, y)) { return none; }
     for (int i = l.kids.len() - 1; i >= 0; i -= 1) {
         if (let s = scroll_target(l.kids[i], x, y)) { return s; }
@@ -436,7 +436,7 @@ Laid? scroll_target(Laid l, int x, int y) {
 }
 
 // The focusable view after (or before) `current` in reading order, wrapping around.
-string next_focus(Laid root, string current, bool backwards) {
+string next_focus(Laid root, string current, Tainted bool backwards) {
     List<Laid> all = new List<Laid>();
     collect(root, all);
     List<string> order = new List<string>();
@@ -456,50 +456,50 @@ string next_focus(Laid root, string current, bool backwards) {
     return order[(at + 1) % order.len()];
 }
 
-void slide_to(Laid n, int x, int scale, List<Msg> out) {
+void slide_to(Laid n, Tainted int x, Tainted int scale, List<Msg> out) {
     View v = n.v;
     if (v.disabled) { return; }
-    int thumb = 20 * scale;
-    int x0 = n.frame.x + v.pad.left * scale + thumb / 2;
-    int x1 = n.frame.right() - v.pad.right * scale - thumb / 2;
+    Tainted int thumb = 20 * scale;
+    Tainted int x0 = n.frame.x + v.pad.left * scale + thumb / 2;
+    Tainted int x1 = n.frame.right() - v.pad.right * scale - thumb / 2;
     if (x1 <= x0) { return; }
-    int raw = v.lo + mul_div(clamp(x, x0, x1) - x0, v.hi - v.lo, x1 - x0);
-    int step = int_max(1, v.step);
-    int snapped = clamp(v.lo + mul_div(raw - v.lo, 1, step) * step, v.lo, v.hi);
+    Tainted int raw = v.lo + mul_div(clamp_in(x, x0, x1) - x0, v.hi - v.lo, x1 - x0);
+    Tainted int step = max_in(1, v.step);
+    Tainted int snapped = clamp_in(v.lo + mul_div(raw - v.lo, 1, step) * step, v.lo, v.hi);
     if (snapped != v.num) { out.push(msg(v.action, snapped)); }
 }
 
 // ---- carets in untrusted UTF-8 -------------------------------------------------------------
 
-export int field_caret(Ui ui, string id, Tainted val) {
-    int c = val.len();
-    if (let s = ui.caret.get(id)) { c = clamp(s, 0, val.len()); }
+export Tainted int field_caret(Ui ui, string id, Tainted val) {
+    Tainted int c = val.len();
+    if (let s = ui.caret.get(id)) { c = clamp_in(s, 0, val.len()); }
     // Never inside a character.
-    while (c > 0 && c < val.len() && is_cont(val.at(c))) { c -= 1; }
+    while (c > 0 && c < val.len() && is_cont(byte_at(val, c))) { c -= 1; }
     return c;
 }
 
-int next_boundary(Tainted s, int at) {
-    int i = at + 1;
-    while (i < s.len() && is_cont(s.at(i))) { i += 1; }
-    return int_min(i, s.len());
+Tainted int next_boundary(Tainted s, Tainted int at) {
+    Tainted int i = at + 1;
+    while (i < s.len() && is_cont(byte_at(s, i))) { i += 1; }
+    return min_in(i, s.len());
 }
 
-int prev_boundary(Tainted s, int at) {
-    int i = at - 1;
-    while (i > 0 && is_cont(s.at(i))) { i -= 1; }
-    return int_max(i, 0);
+Tainted int prev_boundary(Tainted s, Tainted int at) {
+    Tainted int i = at - 1;
+    while (i > 0 && is_cont(byte_at(s, i))) { i -= 1; }
+    return max_in(i, 0);
 }
 
-List<int> codepoints_of_slice(View v, int bytes) {
-    List<int> cps = untrusted_codepoints(v.value.slice(0, bytes));
+List<Tainted int> codepoints_of_slice(View v, Tainted int bytes) {
+    List<Tainted int> cps = untrusted_codepoints(v.value.slice(0, bytes));
     if (v.secure) {
         for (int i = 0; i < cps.len(); i += 1) { cps[i] = 0x2022; }
     }
     return cps;
 }
 
-bool is_single_line_control(int cp) {
+Tainted bool is_single_line_control(Tainted int cp) {
     return cp < 0x20 || (cp >= 0x7F && cp <= 0x9F) || cp == 0x2028 || cp == 0x2029;
 }
 
@@ -518,13 +518,13 @@ export Tainted single_line(Tainted s) {
     for (int i = 0; i < decoded.codepoints.len(); i += 1) {
         int end = decoded.byte_ends[i];
         if (is_single_line_control(decoded.codepoints[i])) {
-            if (before > start) { parts.push(s.slice(start, before)); }
+            if (before > start) { parts.push(part_of(s, start, before)); }
             start = end;
             removed = true;
         }
         before = end;
     }
     if (!removed) { return s; }
-    if (start < s.len()) { parts.push(s.slice(start, s.len())); }
+    if (start < s.len()) { parts.push(part_of(s, start, s.len())); }
     return join(parts, "");
 }

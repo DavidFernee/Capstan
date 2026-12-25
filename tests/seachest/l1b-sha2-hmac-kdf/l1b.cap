@@ -18,14 +18,14 @@
 // A function that refuses its parameters returns an empty list, printed as "-".
 
 // The line's space-separated fields, each as its list of byte values.
-List<List<int>> fields(string line) {
-    List<List<int>> out = new List<List<int>>();
-    List<int> cur = new List<int>();
+List<List<Tainted int>> fields(string line) {
+    List<List<Tainted int>> out = new List<List<Tainted int>>();
+    List<Tainted int> cur = new List<Tainted int>();
     for (int i = 0; i < line.len(); i += 1) {
         int c = line.at(i);
         if (c == 32) {
             out.push(cur);
-            cur = new List<int>();
+            cur = new List<Tainted int>();
         } else {
             cur.push(c);
         }
@@ -35,7 +35,7 @@ List<List<int>> fields(string line) {
 }
 
 // True when field f spells word.
-bool is(List<int> f, string word) {
+bool is(List<Tainted int> f, string word) {
     if (f.len() != word.len()) { return false; }
     for (int i = 0; i < f.len(); i += 1) {
         if (f[i] != word.at(i)) { return false; }
@@ -43,55 +43,65 @@ bool is(List<int> f, string word) {
     return true;
 }
 
-int digit(int c) {
+Tainted int digit(Tainted int c) {
     if (c >= 48 && c <= 57) { return c - 48; }
     if (c >= 97 && c <= 102) { return c - 87; }
     return 0;
 }
 
-List<int> unhex(List<int> s) {
-    List<int> out = new List<int>();
+List<Tainted int> unhex(List<Tainted int> s) {
+    List<Tainted int> out = new List<Tainted int>();
     for (int i = 0; i + 1 < s.len(); i += 2) { out.push(digit(s[i]) * 16 + digit(s[i + 1])); }
     return out;
 }
 
-int num(List<int> s) {
-    int v = 0;
+int num(List<Tainted int> s) {
+    Tainted int v = 0;
     for (int i = 0; i < s.len(); i += 1) { v = v * 10 + digit(s[i]); }
-    return v;
+    // The request is input; the service takes a plain number, so it is validated here.
+    if (let n = validate_int(int_to_str(v))) { return n; }
+    return -1;
 }
 
-string hex(List<int> bytes) {
+// One hexadecimal digit. Seachest's bytes are labelled as input, so the digit passes a validator
+// on its way to the output, which takes plain text.
+string hex_nibble(Tainted int d) {
+    Tainted int c = 48 + d;
+    if (d > 9) { c = 87 + d; }
+    if (let digit = validate_ident("x" + taint_char(c))) { return digit.slice(1, 2); }
+    return "?";
+}
+
+string hex(List<Tainted int> bytes) {
     if (bytes.len() == 0) { return "-"; }
-    string digits = "0123456789abcdef";
     List<string> parts = new List<string>();
     for (int i = 0; i < bytes.len(); i += 1) {
-        parts.push(digits.slice(bytes[i] >>> 4, (bytes[i] >>> 4) + 1) + digits.slice(bytes[i] & 15, (bytes[i] & 15) + 1));
+        parts.push(hex_nibble(bytes[i] >>> 4) + hex_nibble(bytes[i] & 15));
     }
     return join(parts, "");
 }
 
-List<int> digest(int alg, List<int> msg) {
+List<Tainted int> digest(int alg, List<Tainted int> msg) {
     if (alg == 384) { return sc_sha384(msg); }
     return sc_sha512(msg);
 }
 
 // ACVP SHA-2 Monte Carlo test; the alternate version fixes every message at the seed's
 // length, truncating or zero-padding A || B || C.
-void mct(int alg, bool alternate, int initLen, List<int> seed) {
-    List<int> s = seed;
+void mct(int alg, bool alternate, int initLen, List<Tainted int> seed) {
+    List<Tainted int> s = seed;
     for (int j = 0; j < 100; j += 1) {
-        List<int> a = s;
-        List<int> b = s;
-        List<int> c = s;
-        List<int> md = s;
+        List<Tainted int> a = s;
+        List<Tainted int> b = s;
+        List<Tainted int> c = s;
+        List<Tainted int> md = s;
         for (int i = 0; i < 1000; i += 1) {
-            List<int> msg = new List<int>();
+            List<Tainted int> msg = new List<Tainted int>();
             for (int x = 0; x < a.len(); x += 1) { msg.push(a[x]); }
             for (int y = 0; y < b.len(); y += 1) { msg.push(b[y]); }
             for (int z = 0; z < c.len(); z += 1) { msg.push(c[z]); }
             if (alternate) {
-                List<int> fixed = new List<int>();
+                List<Tainted int> fixed = new List<Tainted int>();
                 for (int q = 0; q < initLen; q += 1) {
                     if (q < msg.len()) { fixed.push(msg[q]); } else { fixed.push(0); }
                 }
@@ -107,14 +117,14 @@ void mct(int alg, bool alternate, int initLen, List<int> seed) {
     }
 }
 
-List<int> prefix(List<int> xs, int n) {
-    List<int> out = new List<int>();
+List<Tainted int> prefix(List<Tainted int> xs, int n) {
+    List<Tainted int> out = new List<Tainted int>();
     for (int i = 0; i < n && i < xs.len(); i += 1) { out.push(xs[i]); }
     return out;
 }
 
-void run(List<List<int>> f) {
-    List<int> op = f[0];
+void run(List<List<Tainted int>> f) {
+    List<Tainted int> op = f[0];
     if (is(op, "sha")) {
         println(hex(digest(num(f[1]), unhex(f[2]))));
     } else if (is(op, "mct")) {

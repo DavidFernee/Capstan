@@ -11,15 +11,15 @@ const int DEADEYE_MP4_MAX_DEPTH = 8;
 export const int DEADEYE_MP4_MAX_TRACKS = 16;
 
 export struct DeadeyeMp4Box {
-    int start;
-    int size;
+    Tainted int start;
+    Tainted int size;
     int header_size;
-    int payload_start;
-    int end;
-    int type_a;
-    int type_b;
-    int type_c;
-    int type_d;
+    Tainted int payload_start;
+    Tainted int end;
+    Tainted int type_a;
+    Tainted int type_b;
+    Tainted int type_c;
+    Tainted int type_d;
 }
 
 export struct DeadeyeMp4BoxResult {
@@ -37,14 +37,14 @@ export struct DeadeyeMp4ScanState {
 
 struct DeadeyeMp4Summary {
     bool ok;
-    int major_brand_a;
-    int major_brand_b;
-    int major_brand_c;
-    int major_brand_d;
+    Tainted int major_brand_a;
+    Tainted int major_brand_b;
+    Tainted int major_brand_c;
+    Tainted int major_brand_d;
     int track_count;
     int box_count;
     int mdat_count;
-    int mdat_payload_bytes;
+    Tainted int mdat_payload_bytes;
     string error;
 }
 
@@ -54,7 +54,7 @@ struct DeadeyeMp4SummaryResult {
     string error;
 }
 
-export int deadeye_mp4_u32_be(List<int> bytes, int at) {
+export Tainted int deadeye_mp4_u32_be(List<Tainted int> bytes, Tainted int at) {
     if (at < 0 || bytes.len() < 4 || at > bytes.len() - 4) { return -1; }
     for (int i = 0; i < 4; i += 1) {
         if (bytes[at + i] < 0 || bytes[at + i] > 255) { return -1; }
@@ -63,8 +63,8 @@ export int deadeye_mp4_u32_be(List<int> bytes, int at) {
         (bytes[at + 2] << 8) | bytes[at + 3];
 }
 
-bool deadeye_mp4_fourcc(
-    List<int> bytes, int at, int a, int b, int c, int d
+Tainted bool deadeye_mp4_fourcc(
+    List<Tainted int> bytes, Tainted int at, int a, int b, int c, int d
 ) {
     if (at < 0 || bytes.len() < 4 || at > bytes.len() - 4) { return false; }
     for (int i = 0; i < 4; i += 1) {
@@ -74,7 +74,7 @@ bool deadeye_mp4_fourcc(
         bytes[at + 2] == c && bytes[at + 3] == d;
 }
 
-export bool deadeye_mp4_box_type(
+export Tainted bool deadeye_mp4_box_type(
     DeadeyeMp4Box box, int a, int b, int c, int d
 ) {
     return box.type_a == a && box.type_b == b &&
@@ -82,7 +82,7 @@ export bool deadeye_mp4_box_type(
 }
 
 export DeadeyeMp4BoxResult deadeye_mp4_box_read(
-    List<int> bytes, int offset, int parent_end
+    List<Tainted int> bytes, Tainted int offset, Tainted int parent_end
 ) {
     if (bytes.len() > DEADEYE_MP4_MAX_INPUT_BYTES ||
         offset < 0 || parent_end < offset || parent_end > bytes.len()) {
@@ -102,9 +102,9 @@ export DeadeyeMp4BoxResult deadeye_mp4_box_read(
             };
         }
     }
-    int size32 = deadeye_mp4_u32_be(bytes, offset);
+    Tainted int size32 = deadeye_mp4_u32_be(bytes, offset);
     int header_size = 8;
-    int box_size = size32;
+    Tainted int box_size = size32;
     if (size32 == 1) {
         if (parent_end - offset < 16) {
             return new DeadeyeMp4BoxResult{
@@ -150,7 +150,7 @@ export DeadeyeMp4BoxResult deadeye_mp4_box_read(
     return new DeadeyeMp4BoxResult{ok: true, box: box, error: ""};
 }
 
-bool deadeye_mp4_is_container(DeadeyeMp4Box box) {
+Tainted bool deadeye_mp4_is_container(DeadeyeMp4Box box) {
     return deadeye_mp4_box_type(box, 'm', 'o', 'o', 'v') ||
         deadeye_mp4_box_type(box, 't', 'r', 'a', 'k') ||
         deadeye_mp4_box_type(box, 'm', 'd', 'i', 'a') ||
@@ -165,7 +165,7 @@ bool deadeye_mp4_is_container(DeadeyeMp4Box box) {
         deadeye_mp4_box_type(box, 'i', 'p', 'r', 'o');
 }
 
-export bool deadeye_mp4_is_encryption_marker(DeadeyeMp4Box box) {
+export Tainted bool deadeye_mp4_is_encryption_marker(DeadeyeMp4Box box) {
     return deadeye_mp4_box_type(box, 's', 'i', 'n', 'f') ||
         deadeye_mp4_box_type(box, 's', 'c', 'h', 'm') ||
         deadeye_mp4_box_type(box, 't', 'e', 'n', 'c') ||
@@ -179,13 +179,13 @@ export bool deadeye_mp4_is_encryption_marker(DeadeyeMp4Box box) {
 
 // Walk only explicitly recognised child-box containers. Depth and total boxes
 // are global limits, so nesting and sibling-count attacks fail closed.
-export bool deadeye_mp4_scan_children(
-    List<int> bytes, int start, int end, int depth,
+export Tainted bool deadeye_mp4_scan_children(
+    List<Tainted int> bytes, Tainted int start, Tainted int end, int depth,
     bool direct_moov_child, DeadeyeMp4ScanState state
 ) {
     if (depth > DEADEYE_MP4_MAX_DEPTH || start < 0 ||
         end < start || end > bytes.len()) { return false; }
-    int at = start;
+    Tainted int at = start;
     while (at < end) {
         DeadeyeMp4BoxResult parsed = deadeye_mp4_box_read(bytes, at, end);
         if (!parsed.ok) { return false; }
@@ -203,10 +203,10 @@ export bool deadeye_mp4_scan_children(
         }
         if (deadeye_mp4_box_type(box, 'm', 'v', 'h', 'd')) {
             if (!direct_moov_child || state.has_mvhd) { return false; }
-            int payload_bytes = box.end - box.payload_start;
+            Tainted int payload_bytes = box.end - box.payload_start;
             if (payload_bytes < 20) { return false; }
-            int version = bytes[box.payload_start];
-            int timescale_at = box.payload_start + 12;
+            Tainted int version = bytes[box.payload_start];
+            Tainted int timescale_at = box.payload_start + 12;
             if (version == 1) {
                 if (payload_bytes < 32) { return false; }
                 timescale_at = box.payload_start + 20;
@@ -217,7 +217,7 @@ export bool deadeye_mp4_scan_children(
             state.has_mvhd = true;
         }
         if (deadeye_mp4_is_container(box)) {
-            int child_start = box.payload_start;
+            Tainted int child_start = box.payload_start;
             // ISO BMFF meta boxes begin with version/flags before children.
             if (deadeye_mp4_box_type(box, 'm', 'e', 't', 'a')) {
                 if (box.end - child_start < 4) { return false; }
@@ -232,7 +232,7 @@ export bool deadeye_mp4_scan_children(
     return at == end;
 }
 
-export bool deadeye_mp4_brand_supported(List<int> bytes, int at) {
+export Tainted bool deadeye_mp4_brand_supported(List<Tainted int> bytes, Tainted int at) {
     return deadeye_mp4_fourcc(bytes, at, 'i', 's', 'o', 'm') ||
         deadeye_mp4_fourcc(bytes, at, 'i', 's', 'o', '2') ||
         deadeye_mp4_fourcc(bytes, at, 'm', 'p', '4', '1') ||
@@ -253,7 +253,7 @@ DeadeyeMp4SummaryResult deadeye_mp4_inspect_internal(
     HalyardByteSource source, HalyardConsumptionBudget? budget
 ) {
     if (!halyard_source_shape_valid(source)) { return deadeye_mp4_error("invalid_source"); }
-    int source_length = halyard_source_length(source);
+    Tainted int source_length = halyard_source_length(source);
     if (source_length < 24) { return deadeye_mp4_error("input_too_short"); }
     if (source_length > DEADEYE_MP4_MAX_INPUT_BYTES) {
         return deadeye_mp4_error("input_limit");
@@ -281,13 +281,13 @@ DeadeyeMp4SummaryResult deadeye_mp4_inspect_internal(
 
     HalyardBytesResult copied = halyard_read_exact(source, source_length);
     if (!copied.ok) { return deadeye_mp4_error("truncated_input"); }
-    List<int> bytes = copied.bytes;
-    int at = 0;
+    List<Tainted int> bytes = copied.bytes;
+    Tainted int at = 0;
     bool has_ftyp = false;
     bool has_moov = false;
     int mdat_count = 0;
-    int mdat_bytes = 0;
-    int brand_a = 0; int brand_b = 0; int brand_c = 0; int brand_d = 0;
+    Tainted int mdat_bytes = 0;
+    Tainted int brand_a = 0; Tainted int brand_b = 0; Tainted int brand_c = 0; Tainted int brand_d = 0;
     DeadeyeMp4ScanState state = new DeadeyeMp4ScanState{
         box_count: 0, track_count: 0, has_mvhd: false,
         has_encryption_marker: false
@@ -313,8 +313,8 @@ DeadeyeMp4SummaryResult deadeye_mp4_inspect_internal(
             brand_b = bytes[box.payload_start + 1];
             brand_c = bytes[box.payload_start + 2];
             brand_d = bytes[box.payload_start + 3];
-            bool supported = deadeye_mp4_brand_supported(bytes, box.payload_start);
-            int compatible = box.payload_start + 8;
+            Tainted bool supported = deadeye_mp4_brand_supported(bytes, box.payload_start);
+            Tainted int compatible = box.payload_start + 8;
             while (compatible < box.end) {
                 if (deadeye_mp4_brand_supported(bytes, compatible)) {
                     supported = true;
@@ -337,7 +337,7 @@ DeadeyeMp4SummaryResult deadeye_mp4_inspect_internal(
         } else if (deadeye_mp4_box_type(box, 'm', 'd', 'a', 't')) {
             mdat_count += 1;
             if (mdat_count > 256) { return deadeye_mp4_error("mdat_count_limit"); }
-            int payload_bytes = box.end - box.payload_start;
+            Tainted int payload_bytes = box.end - box.payload_start;
             if (payload_bytes > DEADEYE_MP4_MAX_INPUT_BYTES - mdat_bytes) {
                 return deadeye_mp4_error("mdat_size_limit");
             }
@@ -375,46 +375,46 @@ DeadeyeMp4SummaryResult deadeye_mp4_inspect_budgeted(
     return deadeye_mp4_inspect_internal(source, budget);
 }
 
-void deadeye_mp4_test_push_u32(List<int> bytes, int value) {
+void deadeye_mp4_test_push_u32(List<Tainted int> bytes, Tainted int value) {
     bytes.push((value >>> 24) & 255); bytes.push((value >>> 16) & 255);
     bytes.push((value >>> 8) & 255); bytes.push(value & 255);
 }
 
 export void deadeye_mp4_test_push_box(
-    List<int> bytes, int a, int b, int c, int d, List<int> payload
+    List<Tainted int> bytes, int a, int b, int c, int d, List<Tainted int> payload
 ) {
     deadeye_mp4_test_push_u32(bytes, payload.len() + 8);
     bytes.push(a); bytes.push(b); bytes.push(c); bytes.push(d);
     for (int i = 0; i < payload.len(); i += 1) { bytes.push(payload[i]); }
 }
 
-export List<int> deadeye_mp4_test_minimal_file() {
-    List<int> file = new List<int>();
-    List<int> ftyp = new List<int>();
+export List<Tainted int> deadeye_mp4_test_minimal_file() {
+    List<Tainted int> file = new List<Tainted int>();
+    List<Tainted int> ftyp = new List<Tainted int>();
     ftyp.push('i'); ftyp.push('s'); ftyp.push('o'); ftyp.push('m');
     deadeye_mp4_test_push_u32(ftyp, 0);
     ftyp.push('i'); ftyp.push('s'); ftyp.push('o'); ftyp.push('m');
     deadeye_mp4_test_push_box(file, 'f', 't', 'y', 'p', ftyp);
 
-    List<int> mvhd_payload = new List<int>();
+    List<Tainted int> mvhd_payload = new List<Tainted int>();
     for (int i = 0; i < 20; i += 1) { mvhd_payload.push(0); }
     mvhd_payload[14] = 3; mvhd_payload[15] = 232; // timescale = 1000, big-endian at payload offset 12
-    List<int> mvhd = new List<int>();
+    List<Tainted int> mvhd = new List<Tainted int>();
     deadeye_mp4_test_push_box(mvhd, 'm', 'v', 'h', 'd', mvhd_payload);
-    List<int> trak_payload = new List<int>();
-    deadeye_mp4_test_push_box(trak_payload, 't', 'k', 'h', 'd', new List<int>());
-    List<int> trak = new List<int>();
+    List<Tainted int> trak_payload = new List<Tainted int>();
+    deadeye_mp4_test_push_box(trak_payload, 't', 'k', 'h', 'd', new List<Tainted int>());
+    List<Tainted int> trak = new List<Tainted int>();
     deadeye_mp4_test_push_box(trak, 't', 'r', 'a', 'k', trak_payload);
-    List<int> moov_payload = new List<int>();
+    List<Tainted int> moov_payload = new List<Tainted int>();
     for (int i = 0; i < mvhd.len(); i += 1) { moov_payload.push(mvhd[i]); }
     for (int i = 0; i < trak.len(); i += 1) { moov_payload.push(trak[i]); }
     deadeye_mp4_test_push_box(file, 'm', 'o', 'o', 'v', moov_payload);
-    deadeye_mp4_test_push_box(file, 'm', 'd', 'a', 't', new List<int>());
+    deadeye_mp4_test_push_box(file, 'm', 'd', 'a', 't', new List<Tainted int>());
     return file;
 }
 
 test "Deadeye MP4 enforces the 16-track ceiling at the boundary" {
-    List<int> base = deadeye_mp4_test_minimal_file();
+    List<Tainted int> base = deadeye_mp4_test_minimal_file();
     DeadeyeMp4BoxResult ftyp = deadeye_mp4_box_read(base,0,base.len());
     DeadeyeMp4BoxResult moov = deadeye_mp4_box_read(
         base,ftyp.box.end,base.len()
@@ -429,16 +429,16 @@ test "Deadeye MP4 enforces the 16-track ceiling at the boundary" {
 
     for (int requested_tracks = 16; requested_tracks <= 17;
          requested_tracks += 1) {
-        List<int> payload = new List<int>();
-        for (int i = mvhd.box.start; i < mvhd.box.end; i += 1) {
+        List<Tainted int> payload = new List<Tainted int>();
+        for (Tainted int i = mvhd.box.start; i < mvhd.box.end; i += 1) {
             payload.push(base[i]);
         }
         for (int track = 0; track < requested_tracks; track += 1) {
-            for (int i = trak.box.start; i < trak.box.end; i += 1) {
+            for (Tainted int i = trak.box.start; i < trak.box.end; i += 1) {
                 payload.push(base[i]);
             }
         }
-        List<int> candidate = new List<int>();
+        List<Tainted int> candidate = new List<Tainted int>();
         deadeye_mp4_test_push_box(
             candidate,'m','o','o','v',payload
         );
@@ -446,7 +446,7 @@ test "Deadeye MP4 enforces the 16-track ceiling at the boundary" {
             box_count: 0, track_count: 0, has_mvhd: false,
             has_encryption_marker: false
         };
-        bool accepted = deadeye_mp4_scan_children(
+        Tainted bool accepted = deadeye_mp4_scan_children(
             candidate,8,candidate.len(),1,true,scan
         );
         if (requested_tracks == DEADEYE_MP4_MAX_TRACKS) {
@@ -458,7 +458,7 @@ test "Deadeye MP4 enforces the 16-track ceiling at the boundary" {
 }
 
 test "Deadeye MP4 accepts a minimal bounded unencrypted ISO BMFF layout" {
-    List<int> bytes = deadeye_mp4_test_minimal_file();
+    List<Tainted int> bytes = deadeye_mp4_test_minimal_file();
     HalyardByteSourceResult source_result = halyard_source_from_list(
         bytes, DEADEYE_MP4_MAX_INPUT_BYTES
     );
@@ -489,7 +489,7 @@ test "Deadeye MP4 accepts a minimal bounded unencrypted ISO BMFF layout" {
 }
 
 test "Deadeye MP4 rejects truncated, undersized and out-of-parent boxes" {
-    List<int> bytes = deadeye_mp4_test_minimal_file();
+    List<Tainted int> bytes = deadeye_mp4_test_minimal_file();
     bytes[0] = 0; bytes[1] = 0; bytes[2] = 0; bytes[3] = 7;
     HalyardByteSourceResult source_result = halyard_source_from_list(bytes, 1024);
     assert(source_result.ok);
@@ -500,7 +500,7 @@ test "Deadeye MP4 rejects truncated, undersized and out-of-parent boxes" {
 }
 
 test "Deadeye MP4 rejects unsupported and encrypted profiles" {
-    List<int> unsupported = deadeye_mp4_test_minimal_file();
+    List<Tainted int> unsupported = deadeye_mp4_test_minimal_file();
     unsupported[8] = 'q';
     unsupported[9] = 't';
     unsupported[10] = ' ';
@@ -516,7 +516,7 @@ test "Deadeye MP4 rejects unsupported and encrypted profiles" {
         assert(!result.ok && result.error == "unsupported_brand");
     } else { assert(false); }
 
-    List<int> encrypted = deadeye_mp4_test_minimal_file();
+    List<Tainted int> encrypted = deadeye_mp4_test_minimal_file();
     // Replace the trak's tkhd type with sinf; the walker must fail closed.
     int tkhd_type_at = 68;
     encrypted[tkhd_type_at] = 's'; encrypted[tkhd_type_at + 1] = 'i';
@@ -530,7 +530,7 @@ test "Deadeye MP4 rejects unsupported and encrypted profiles" {
 }
 
 test "Deadeye MP4 rejects missing metadata and fragmented layouts" {
-    List<int> missing = deadeye_mp4_test_minimal_file();
+    List<Tainted int> missing = deadeye_mp4_test_minimal_file();
     // The moov box type becomes a free box, leaving no movie metadata.
     int moov_type_at = 24;
     missing[moov_type_at] = 'f'; missing[moov_type_at + 1] = 'r';
@@ -542,9 +542,9 @@ test "Deadeye MP4 rejects missing metadata and fragmented layouts" {
         assert(!result.ok && result.error == "incomplete_movie_metadata");
     } else { assert(false); }
 
-    List<int> fragmented = deadeye_mp4_test_minimal_file();
+    List<Tainted int> fragmented = deadeye_mp4_test_minimal_file();
     // Replace mdat with moof.
-    int mdat_at = fragmented.len() - 8;
+    Tainted int mdat_at = fragmented.len() - 8;
     fragmented[mdat_at + 4] = 'm'; fragmented[mdat_at + 5] = 'o';
     fragmented[mdat_at + 6] = 'o'; fragmented[mdat_at + 7] = 'f';
     HalyardByteSourceResult second = halyard_source_from_list(fragmented, 1024);
@@ -556,20 +556,20 @@ test "Deadeye MP4 rejects missing metadata and fragmented layouts" {
 }
 
 
-List<int> deadeye_mp4_test_file_with_moov(List<int> moov_payload) {
-    List<int> file = new List<int>();
-    List<int> ftyp = new List<int>();
+List<Tainted int> deadeye_mp4_test_file_with_moov(List<Tainted int> moov_payload) {
+    List<Tainted int> file = new List<Tainted int>();
+    List<Tainted int> ftyp = new List<Tainted int>();
     ftyp.push('i'); ftyp.push('s'); ftyp.push('o'); ftyp.push('m');
     deadeye_mp4_test_push_u32(ftyp, 0);
     ftyp.push('i'); ftyp.push('s'); ftyp.push('o'); ftyp.push('m');
     deadeye_mp4_test_push_box(file, 'f', 't', 'y', 'p', ftyp);
     deadeye_mp4_test_push_box(file, 'm', 'o', 'o', 'v', moov_payload);
-    deadeye_mp4_test_push_box(file, 'm', 'd', 'a', 't', new List<int>());
+    deadeye_mp4_test_push_box(file, 'm', 'd', 'a', 't', new List<Tainted int>());
     return file;
 }
 
 test "Deadeye MP4 box reader validates extended sizes and size-to-parent boxes" {
-    List<int> extended = new List<int>();
+    List<Tainted int> extended = new List<Tainted int>();
     deadeye_mp4_test_push_u32(extended, 1);
     extended.push('f'); extended.push('r'); extended.push('e'); extended.push('e');
     deadeye_mp4_test_push_u32(extended, 0);
@@ -577,7 +577,7 @@ test "Deadeye MP4 box reader validates extended sizes and size-to-parent boxes" 
     DeadeyeMp4BoxResult parsed = deadeye_mp4_box_read(extended, 0, 16);
     assert(parsed.ok && parsed.box.size == 16 && parsed.box.header_size == 16);
 
-    List<int> oversized = new List<int>();
+    List<Tainted int> oversized = new List<Tainted int>();
     deadeye_mp4_test_push_u32(oversized, 1);
     oversized.push('f'); oversized.push('r'); oversized.push('e'); oversized.push('e');
     deadeye_mp4_test_push_u32(oversized, 1);
@@ -585,7 +585,7 @@ test "Deadeye MP4 box reader validates extended sizes and size-to-parent boxes" 
     DeadeyeMp4BoxResult rejected = deadeye_mp4_box_read(oversized, 0, 16);
     assert(!rejected.ok && rejected.error == "box_size_limit");
 
-    List<int> to_end = new List<int>();
+    List<Tainted int> to_end = new List<Tainted int>();
     deadeye_mp4_test_push_u32(to_end, 0);
     to_end.push('f'); to_end.push('r'); to_end.push('e'); to_end.push('e');
     to_end.push(1); to_end.push(2); to_end.push(3);
@@ -594,12 +594,12 @@ test "Deadeye MP4 box reader validates extended sizes and size-to-parent boxes" 
 }
 
 test "Deadeye MP4 size-zero child cannot consume bytes beyond its parent" {
-    List<int> file = new List<int>();
-    List<int> child = new List<int>();
+    List<Tainted int> file = new List<Tainted int>();
+    List<Tainted int> child = new List<Tainted int>();
     deadeye_mp4_test_push_u32(child, 0);
     child.push('f'); child.push('r'); child.push('e'); child.push('e');
     deadeye_mp4_test_push_box(file, 'm', 'o', 'o', 'v', child);
-    deadeye_mp4_test_push_box(file, 'm', 'd', 'a', 't', new List<int>());
+    deadeye_mp4_test_push_box(file, 'm', 'd', 'a', 't', new List<Tainted int>());
     DeadeyeMp4BoxResult parent = deadeye_mp4_box_read(file, 0, file.len());
     assert(parent.ok);
     DeadeyeMp4BoxResult nested = deadeye_mp4_box_read(file, parent.box.payload_start, parent.box.end);
@@ -607,19 +607,19 @@ test "Deadeye MP4 size-zero child cannot consume bytes beyond its parent" {
 }
 
 test "Deadeye MP4 rejects movie and track metadata hidden in nested boxes" {
-    List<int> mvhd_payload = new List<int>();
+    List<Tainted int> mvhd_payload = new List<Tainted int>();
     for (int i = 0; i < 20; i += 1) { mvhd_payload.push(0); }
     mvhd_payload[14] = 3; mvhd_payload[15] = 232;
-    List<int> mvhd = new List<int>();
+    List<Tainted int> mvhd = new List<Tainted int>();
     deadeye_mp4_test_push_box(mvhd, 'm', 'v', 'h', 'd', mvhd_payload);
-    List<int> nested_mvhd = new List<int>();
+    List<Tainted int> nested_mvhd = new List<Tainted int>();
     deadeye_mp4_test_push_box(nested_mvhd, 'u', 'd', 't', 'a', mvhd);
-    List<int> direct_trak = new List<int>();
-    deadeye_mp4_test_push_box(direct_trak, 't', 'r', 'a', 'k', new List<int>());
-    List<int> moov_without_direct_mvhd = new List<int>();
+    List<Tainted int> direct_trak = new List<Tainted int>();
+    deadeye_mp4_test_push_box(direct_trak, 't', 'r', 'a', 'k', new List<Tainted int>());
+    List<Tainted int> moov_without_direct_mvhd = new List<Tainted int>();
     for (int i = 0; i < direct_trak.len(); i += 1) { moov_without_direct_mvhd.push(direct_trak[i]); }
     for (int i = 0; i < nested_mvhd.len(); i += 1) { moov_without_direct_mvhd.push(nested_mvhd[i]); }
-    List<int> first_file = deadeye_mp4_test_file_with_moov(moov_without_direct_mvhd);
+    List<Tainted int> first_file = deadeye_mp4_test_file_with_moov(moov_without_direct_mvhd);
     HalyardByteSourceResult first_source = halyard_source_from_list(first_file, 1024);
     assert(first_source.ok);
     if (let first_value = first_source.source) {
@@ -627,16 +627,16 @@ test "Deadeye MP4 rejects movie and track metadata hidden in nested boxes" {
         assert(!first_result.ok && first_result.error == "invalid_moov_children");
     } else { assert(false); }
 
-    List<int> nested_trak = new List<int>();
-    deadeye_mp4_test_push_box(nested_trak, 't', 'r', 'a', 'k', new List<int>());
-    List<int> nested_trak_container = new List<int>();
+    List<Tainted int> nested_trak = new List<Tainted int>();
+    deadeye_mp4_test_push_box(nested_trak, 't', 'r', 'a', 'k', new List<Tainted int>());
+    List<Tainted int> nested_trak_container = new List<Tainted int>();
     deadeye_mp4_test_push_box(nested_trak_container, 'u', 'd', 't', 'a', nested_trak);
-    List<int> direct_mvhd = new List<int>();
+    List<Tainted int> direct_mvhd = new List<Tainted int>();
     deadeye_mp4_test_push_box(direct_mvhd, 'm', 'v', 'h', 'd', mvhd_payload);
-    List<int> moov_without_direct_trak = new List<int>();
+    List<Tainted int> moov_without_direct_trak = new List<Tainted int>();
     for (int i = 0; i < direct_mvhd.len(); i += 1) { moov_without_direct_trak.push(direct_mvhd[i]); }
     for (int i = 0; i < nested_trak_container.len(); i += 1) { moov_without_direct_trak.push(nested_trak_container[i]); }
-    List<int> second_file = deadeye_mp4_test_file_with_moov(moov_without_direct_trak);
+    List<Tainted int> second_file = deadeye_mp4_test_file_with_moov(moov_without_direct_trak);
     HalyardByteSourceResult second_source = halyard_source_from_list(second_file, 1024);
     assert(second_source.ok);
     if (let second_value = second_source.source) {
@@ -646,8 +646,8 @@ test "Deadeye MP4 rejects movie and track metadata hidden in nested boxes" {
 }
 
 test "Deadeye MP4 enforces the global box-count limit" {
-    List<int> bytes = new List<int>();
-    List<int> empty = new List<int>();
+    List<Tainted int> bytes = new List<Tainted int>();
+    List<Tainted int> empty = new List<Tainted int>();
     for (int i = 0; i < DEADEYE_MP4_MAX_BOXES + 1; i += 1) {
         deadeye_mp4_test_push_box(bytes, 'f', 'r', 'e', 'e', empty);
     }
@@ -662,7 +662,7 @@ test "Deadeye MP4 enforces the global box-count limit" {
 }
 
 test "Deadeye MP4 charges input and defensive snapshot before parsing" {
-    List<int> bytes = deadeye_mp4_test_minimal_file();
+    List<Tainted int> bytes = deadeye_mp4_test_minimal_file();
     HalyardByteSourceResult source_result = halyard_source_from_list(bytes, 1024);
     HalyardConsumptionBudgetResult budget_result =
         halyard_consumption_budget_create(1024, bytes.len() - 1, 0, 8192);

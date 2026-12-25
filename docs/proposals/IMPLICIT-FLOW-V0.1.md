@@ -3,7 +3,7 @@
 **Status:** accepted by David, 13 December 2026 (12:43): option D, with decisions I1 to I9 as
 recommended except I7 (a cap on decision-table size), which is not adopted for now. Recorded as
 decision 9 in `docs/architecture/DECISIONS-2026-12-13.md` (#1094). The rules of section 6 are
-normative from that date; section 8 is the order of work, on `lane/language/implicit-flow-*`.
+normative from that date, as amended and as built (the two sections before section 7); section 8 is the order of work, on `lane/language/implicit-flow-*`.
 Written against `main` at `f7aa1473` on branch `lane/language/implicit-flow-design`. Coordination issue:
 [#1033](https://github.com/DavidFernee/Capstan/issues/1033).
 **Direction it answers:** David, 13 December 2026, on the implicit flow that decision S6 accepts:
@@ -449,6 +449,70 @@ Recorded in `docs/architecture/DECISIONS-2026-12-13.md` (#1094), after the adver
     explicit `--compiler-exemption` option. The option is refused with `--release`, and refused
     by the production compiler and the native drivers. If the LSP ships, its own whole program
     is pinned as a second production set.
+
+## As built, 25 December 2026
+
+What the compiler does, where it differs from or completes sections 6 and 8. Everything here is
+**recorded for David's review** in the pull request that carries it; decisions he made earlier are
+named. Where this section and section 6 differ, this section describes the code.
+
+**The rules in the types.**
+
+- A number, truth value or byte that comes from input has a labelled type (`Tainted int`,
+  `Tainted bool`, `ByteInt`), and arithmetic and comparison keep the label. A plain value converts to
+  a labelled one, never back. A `ByteInt` is always labelled: comparing one gives `Tainted bool`. A
+  `Tainted int` converts to a `ByteInt`; a `ByteInt` converts to neither kind of `int`.
+- A validator is how a labelled value becomes a plain one: `validate_int(int_to_str(n))` for a number.
+- The size of a `List` or `Map` made of labelled values, and of `Bytes`, is labelled. A collection is
+  not created with a labelled size. A write at a labelled position needs a collection of labelled
+  values, and a labelled position selects only numbers, truth values and untrusted text (decision 19).
+- An exported result may be the labelled form of an interface's `int` or `bool`. `main` returns a plain
+  `int`, so input never chooses the exit status without a decision in the program's text.
+- `at()` and `slice()` on `Tainted` need a pinned decoder (R1). Other programs use `text_byte()` and
+  `text_part()` of `lib/std/text.cap`, which give a `Tainted int` and `Tainted`.
+
+**Regions and repetition (R3 to R6, decision 15).** `check_choices()` in `compiler/checker.cap`
+replaces `check_laundering()`. Where control repeats (in a loop, in a function called from one, in a
+recursive function), a literal that the sink's encoder would have changed is not written, returned,
+stored or joined into a text type under a choice that input made. "Input made the choice" is the
+origin mark of decision 15: it is on every value of an input type and on everything computed from one,
+through validators, escapers, fields, collections and results, and on what is written under such a
+choice. The analysis covers the whole program and keeps one mark for each variable, field, result and
+collection, so it may refuse more than it must and never less. It is not a second type: a marked
+`string` still has type `string`, so decision 15's note "a marked value never converts to an unmarked
+one" holds in the analysis and not in the types.
+
+**A rebuilt plain `string` gains nothing (S6).** `if (part == "<") { s = s + "<"; }` is accepted, because
+no builtin that reaches outside takes a computed `string` as anything but data to encode.
+`print`, `println` and `dir_write_log` encode it; every other one refuses it, `stdout_write` included,
+which takes fixed text, a text type, `FileBytes`, or JSON assembled with `escape_json()`.
+`tcp_send`, `udp_send` and `display_send` take `Bytes`, never text.
+`tests/implicit_flow/sinks.py` lists every builtin and fails when a new one is not classified.
+
+**No exemption by name or path.** The two transitional lists, of unmigrated files and of Seachest's
+files, are deleted with the functions that held them. The compiler's own whole pinned program
+(decision 16) is the only code that drops a label by value flow. The `unmark` ceiling is 0.
+`tests/implicit_flow/exemptions.py` keeps all three so.
+
+**Decoders (I6).** A pinned decoder is allowed `at()` and `slice()` on untrusted text and nothing else.
+The pinned set now includes the parsers of Shackle, Shroud and `lib/net/`, and four tools (the
+formatter, the language server, the native-image checker and the inventory). A decoder's exports give
+what they read with its label; `tests/implicit_flow/decoders.py` lists the exceptions, four in all, with
+the reason for each.
+
+**Seachest (decision 1 of 14 December, taken further).** Every byte list in Seachest is
+`List<Tainted int>`, in its internals as in its services, so it needs no exemption. A decision loses its
+label in one function, `sc_yes()`, which gives a verification's declared yes or no.
+**This departs from the decision's wording in one respect:** it said that key imports and the plaintexts
+and associated data of a seal stay program-owned, that is, plain lists. They take labelled lists here. A
+plain-only import would accept a key only from the program's own text, a hard-coded key (CWE-321), and
+refuse one read from a file.
+
+**`trust()` is gone (S0).** No declaration makes input trusted. The name stays reserved, and using it is an
+error in every build that says what to do instead.
+
+**Still open after this.** What section 6.4 lists, and the native runtime's own numbers. The CCAM mirror
+(I8) and the HOL statement of step 6 are separate work.
 
 ## 7. Decisions (accepted 13 December 2026 as recommended, I7 not adopted for now; decision 9)
 
