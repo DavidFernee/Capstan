@@ -16,7 +16,7 @@ export struct OwnSkin { int seed;int melanin;int age;
     int veins;int lean;                 // how far veins stand up; how little lies over them
     int oily;
     List<At_> now;List<At_> rest;       // every bone where it is, and where it is when standing
-    List<P3> teat;List<P3> vein_at;List<int> vein_r;List<bool> vein_new;
+    List<P3> teat;List<P3> vein_at;List<int> vein_r;List<int> vein_in;List<bool> vein_new;
     int by(int k,int most){return dice(self.seed*13+5,k)*most/1024;}
     // A place on the skin, carried to where it would be if its bone were at rest.
     P3 at_rest(int bone,P3 p){P3 v=self.now[bone].back(p);return self.rest[bone].put(v.x,v.y,v.z);}
@@ -25,7 +25,7 @@ List<At_> bones_of_(Rig r){List<At_> l=new List<At_>();l.push(r.chest);l.push(r.
 export int bone_under(int tag){if(tag>=200){return H_HEAD;}if(tag>=110){return H_NECK;}if(tag>=100||tag<30){return H_CHEST;}int i=tag%2;if(tag<40){return H_UPPER+i;}if(tag<46){return H_FORE+i;}if(tag<50){return H_HAND+i;}if(tag<60){return H_THIGH+i;}if(tag<70){return H_SHIN+i;}return H_FOOT+i;}
 int bone_above_(int bone){if(bone==H_CHEST){return -1;}if(bone==H_NECK||bone==H_UPPER||bone==H_UPPER+1||bone==H_THIGH||bone==H_THIGH+1){return H_CHEST;}if(bone==H_HEAD){return H_NECK;}return bone-2;}
 export OwnSkin hide_of(Physique b,int seed,Rig r){
-    OwnSkin h=new OwnSkin{seed:seed,melanin:b.melanin,age:b.age.years(),gold:0,pink:0,mottle:0,ruddy:0,freckled:0,moles:0,sun:0,veins:0,lean:m_clamp(1000-b.fat,0,1000),oily:0,now:bones_of_(r),rest:bones_of_(rigged(b,standing_pose())),teat:new List<P3>(),vein_at:new List<P3>(),vein_r:new List<int>(),vein_new:new List<bool>()};
+    OwnSkin h=new OwnSkin{seed:seed,melanin:b.melanin,age:b.age.years(),gold:0,pink:0,mottle:0,ruddy:0,freckled:0,moles:0,sun:0,veins:0,lean:m_clamp(1000-b.fat,0,1000),oily:0,now:bones_of_(r),rest:bones_of_(rigged(b,standing_pose())),teat:new List<P3>(),vein_at:new List<P3>(),vein_r:new List<int>(),vein_in:new List<int>(),vein_new:new List<bool>()};
     h.gold=(h.by(1,1000)+h.by(2,1000))-1000;h.pink=h.by(3,1000);h.mottle=500+h.by(4,1000);h.ruddy=300+h.by(5,900);h.moles=h.by(6,1000)*h.by(7,1000)/1000;h.oily=h.by(8,1000);
     // Freckles are for pale skin, and for few of those who have it to be thick with them; sun shows most between pale and brown.
     int pale=m_clamp((420-b.melanin)*4,0,1000);int f=h.by(9,1000);h.freckled=(120+f*f/1000*f/1000*880/1000)*(250+pale*750/1000)/1000;h.sun=(20+h.by(10,110))*(1000-m_min(b.melanin,900))/1000;
@@ -44,8 +44,9 @@ struct Laying_ { OwnSkin h;Clay c;Rig r;int i;int per;int group;int seed;
         return out_(side_,front,deg);}
     void begin(){self.h.vein_new.push(true);}
     // Puts one place of a vein down: from outside, inwards along `out` until the flesh is met.
-    void down(P3 axis,P3 out,int from,int r){P3 at_=met_(self.c,self.group,axis,out,from);if(far_apart(at_,axis)<5*self.per){return;}
-        int in_=(r*10/10+(22-self.h.lean*16/1000-self.h.veins*5/1000)*self.per/10);self.h.vein_at.push(along_by(at_,out,-in_));self.h.vein_r.push(r);if(self.h.vein_new.len()<self.h.vein_at.len()){self.h.vein_new.push(false);}}
+    void down(P3 axis,P3 out,int from,int r){int g=self.group;P3 at_=met_(self.c,g,axis,out,from);if(g>=HAND_L){P3 on=met_(self.c,ARM_L+self.i,axis,out,from);if(far_apart(on,axis)>far_apart(at_,axis)){at_=on;g=ARM_L+self.i;}}      // over the wrist it lies on whichever stands higher
+        if(far_apart(at_,axis)<5*self.per){return;}
+        int in_=(r*10/10+(22-self.h.lean*16/1000-self.h.veins*5/1000)*self.per/10);self.h.vein_at.push(along_by(at_,out,-in_));self.h.vein_r.push(r);self.h.vein_in.push(g);if(self.h.vein_new.len()<self.h.vein_at.len()){self.h.vein_new.push(false);}}
     // From one place to another along an arm, wandering. Along is counted on from the shoulder: 0 to 1000 the upper arm, 1000 to 2000 the forearm.
     void run(int t0,int a0,int t1,int a1,int r0,int r1,int stray,int k){int far=m_abs(t1-t0)+m_abs(a1-a0)*3;int n=m_max(far/52,3);self.begin();for(int i=0;i<=n;i+=1){int t=t0+(t1-t0)*i/n;int e=i*1024/n;int bow=e*(1024-e)/262;int a=a0+(a1-a0)*i/n+(soft(t*9+dice(self.seed,k)*4000+90000,k*70000+90000,1300)-512)*stray*2/512*m_min(bow,1000)/1000;bool fore=t>=1000;int u=t;if(fore){u=t-1000;}int thick=(r0+(r1-r0)*i/n)*(88+dice(self.seed,k*31+i/3)*24/1024)/100;self.down(self.axis(fore,u),self.out(fore,u,a),70*self.per,thick);}}
 }
@@ -69,7 +70,7 @@ export void veins_under(OwnSkin h,Clay c,Physique b,Rig r){
         // up the back of the forearm, from the arch of the hand
         if(dice(d,214)>330){int a=262+swing_(d,215,22);l.run(1950,a,1420,a+swing_(d,216,30),w*7/10,w*9/10,22,41);l.run(1420,a+swing_(d,216,30),1130,c2+346,w*9/10,w,18,42);}
         back_of_hand_(h,c,b,r,i,d,l);
-        int n=h.vein_at.len();c.k=30*per/10;for(int j=from+1;j<n;j+=1){if(h.vein_new[j]){continue;}int y=r.hand[i].back(h.vein_at[j]).y;int g=ARM_L+i;c.tag=40+i;if(far_apart(h.vein_at[j],r.hand[i].put(0,-55*per,0))<56*per&&y<0){g=HAND_L+i*6;c.tag=46+i;}else if(r.fore[i].back(h.vein_at[j]).y>0){c.tag=30+i;}c.again(g);c.bar(h.vein_at[j-1],h.vein_at[j],h.vein_r[j-1],h.vein_r[j],0);}
+        int n=h.vein_at.len();c.k=30*per/10;for(int j=from+1;j<n;j+=1){if(h.vein_new[j]){continue;}int g=h.vein_in[j];c.tag=40+i;if(g>=HAND_L){c.tag=46+i;}else if(off_line_(h.vein_at[j],r.upper[i].o,r.fore[i].o)<off_line_(h.vein_at[j],r.fore[i].o,r.hand[i].o)){c.tag=30+i;}c.again(g);c.bar(h.vein_at[j-1],h.vein_at[j],h.vein_r[j-1],h.vein_r[j],0);}
         from=n;}
     c.stout=stout;c.again(0);}
 // The back of the hand, after Keel's hands: up from between the knuckles, an arch that gathers them, and two that leave by the wrist. The same
@@ -78,7 +79,7 @@ struct Spot2_ { int y;int z; }
 Spot2_ s2_(int y,int z){return new Spot2_{y:y,z:z};}
 Spot2_ part2_(Spot2_ a,Spot2_ b,int e){return s2_(a.y+(b.y-a.y)*e/1024,a.z+(b.z-a.z)*e/1024);}
 void back_of_hand_(OwnSkin h,Clay c,Physique b,Rig r,int i,int d,Laying_ l){
-    int size=1000;if(b.woman){size=915;}int u=l.per*size/1000;At_ at_=r.hand[i];l.group=HAND_L+i*6;int s=1-2*i;int v=8+h.veins*7/1000;P3 up=p3(at_.x.x*s,at_.x.y*s,at_.x.z*s);
+    int size=1000;if(b.woman){size=915;}int u=l.per*size/1000;At_ at_=r.hand[i];l.group=HAND_L+i*6;int s=1-2*i;int v=7+h.veins*5/1000;P3 up=p3(at_.x.x*s,at_.x.y*s,at_.x.z*s);
     int arch=-400-dice(d,1)*110/1024;int lay=dice(d,2)%4;List<Spot2_> top=new List<Spot2_>();for(int k=0;k<3;k+=1){int z=130-k*168;top.push(s2_(arch-60+m_abs(k-1)*70+swing_(d,k+30,38),z*82/100+swing_(d,k+33,30)));}
     Spot2_ left_=s2_(arch+110+swing_(d,40,40),178+swing_(d,41,18));Spot2_ right_=s2_(arch+95+swing_(d,42,40),-212+swing_(d,43,16));
     for(int k=0;k<3;k+=1){int z=130-k*168;Spot2_ to=top[k];Spot2_ from=s2_(-775+m_abs(k-1)*24+swing_(d,k+44,20),z+swing_(d,k+47,16));if(lay==k+1){int o=k+1;if(k==2){o=1;}to=s2_((top[o].y*2-775)/3,(top[o].z*2+130-o*168)/3);}hand_vein_(l,at_,up,u,v*(62+dice(d,k+50)*40/1024)/100,from,to,30,d+k*100);}
@@ -104,7 +105,7 @@ export int noise_at_(OwnSkin h,P3 q,int which,int cell){int o=3000000+(h.seed*79
 // What each corner carries: 0 how much blood shows, 1 how much browner than the rest (below nothing), or, above it, how far round to the palm,
 // 2 how dark. A head has been painted already, and this is laid over that.
 export void own_colours(Cast m,OwnSkin h,Physique b,Rig r,int flush,bool head){
-    Carved f=m.f;int per=PER_MM*(b.tall*1000/1750)/1000;List<int> vein=new List<int>();if(!head){vein=over_veins_(h,m,per);}int deep=m_min(h.melanin,900);
+    Carved f=m.f;int per=PER_MM*(b.tall*1000/1750)/1000;List<int> vein=new List<int>();if(!head){vein=over_veins_(h,m,per);}int deep=m_min(h.melanin,900);List<P3> on=new List<P3>();for(int i=0;i<2;i+=1){on.push(wrist_way_(r,i));}
     for(int v=0;v<m.near.len();v+=1){int o=v*3;int tag=m.near[v];P3 p=p3(f.pos[o],f.pos[o+1],f.pos[o+2]);int bone=bone_under(tag);P3 q=h.now[bone].back(p);
         int big=field_(h,bone,p,1,1100);int small=field_(h,bone,p,2,260);int red=(big*60+field_(h,bone,p,3,420)*80)/512*h.mottle/1000+small*46/512;int brown=(big*26+field_(h,bone,p,4,560)*18)/512*h.mottle/1000;int dark=0;int palm=0;
         if(!head&&h.teat.len()>0){for(int k=0;k<h.teat.len();k+=1){int far=far_apart(p,h.teat[k])-(soft3(p.x+90000,p.y+90000,p.z+90000,150)-512)*2*per/512;int e=m_clamp((12*per-far)*1000/(4*per),0,1000);if(e>0){brown+=e*(110+m_min(deep,500)/4)/1000;red+=e*170/1000;}}}
@@ -115,7 +116,7 @@ export void own_colours(Cast m,OwnSkin h,Physique b,Rig r,int flush,bool head){
         int rub=0;if(tag>=30&&tag<46){P3 e=h.now[H_FORE+side_].back(p);rub=m_max(1000-far_apart(e,p3(0,-4*per,-34*per))*1000/(46*per),0);}if(tag>=50&&tag<70){P3 e=h.now[H_SHIN+side_].back(p);rub=m_max(1000-far_apart(e,p3(0,0,44*per))*1000/(58*per),0);}
         if(tag>=46&&tag<50){
             // The palm, and the front of the fingers, which face a place just off the middle of it.
-            At_ d=h.now[bone];P3 c=d.put(-s*44*per,-84*per,0);P3 w=one_long(less(c,p));int face_=(f.nor[o]*(w.x>>6)+f.nor[o+1]*(w.y>>6)+f.nor[o+2]*(w.z>>6))>>14;palm=m_clamp((face_-1200)/8,0,1000);palm=palm*m_clamp((-q.y+4*per)*1000/(16*per),0,1000)/1000;red+=palm*110/1000;
+            At_ d=h.now[bone];P3 c=d.put(-s*44*per,-84*per,0);P3 w=one_long(less(c,p));int face_=(f.nor[o]*(w.x>>6)+f.nor[o+1]*(w.y>>6)+f.nor[o+2]*(w.z>>6))>>14;palm=m_clamp((face_-1200)/8,0,1000);palm=palm*m_clamp((dot_(less(p,r.hand[side_].o),on[side_])+4*per)*1000/(20*per),0,1000)/1000;red+=palm*110/1000;
             int k=0;while(k<r.joints.len()){if(r.joint_of[k]==side_){int far=far_apart(p,r.joints[k]);int wide=13*per;if(k%3!=0){wide=9*per;}rub=m_max(rub,(1000-far*1000/wide)*(1000-palm)/1000);}k+=1;}
             if(q.y< -110*per){red+=60;}if(tag>=48){red+=260;palm=700;}}
         red+=rub*h.ruddy/1000*(1100-deep)/1000*26/100;brown+=rub*deep/1000*150/1000;if(tag==60||tag==61){red+=40;}
