@@ -18,12 +18,13 @@ export int class_lasts(int class_){if(class_==1){return qn(44,10);}if(class_==2)
 export struct Fastened { Nook plank;Nook frame;Rust bolt;                        // the plank where it lies on the frame; the end or side of the frame round the bolt; the bolt, which rusts by the wetter of the two
     int lasts_;int beyond;                                                      // how many times longer than spruce the timber holds out; rust beyond what fresh water does, thousandths of a millimetre a year on days when it is wet, for salt: nought unless told
     int g_plank;int g_frame;int wide_plank;int wide_frame;int thick;int yields;bool square;     // specific gravities; how much of each the bolt goes through; the bolt
+    int spoiled;                                                                // what lye has left of the wood's hold on the bolt, a share: all of it unless told, by lye_leaves in lye.cap
     int salted;int fresh;                                                       // rust from beyond, so far; what it bore new
     void lasts(int times){self.lasts_=q_clamp(times,Q_ONE/100,q_int(1000));}
     void day(int rain,int humidity,int celsius){self.plank.day(rain,humidity,celsius);self.frame.day(rain,humidity,celsius);int u=q_max(self.plank.moist,self.frame.moist);self.bolt.day(u);if(u>=q_int(15)&&self.bolt.bare()){self.salted=q_min(self.salted+q_clamp(self.beyond,0,q_int(1000000))/365,FULL/2);}}
     int rusted(){return q_min(self.bolt.deep(),FULL/2)+self.salted;}
-    int plank_grips(){return rot_grips(rot_loses(q_div(self.plank.dose,self.lasts_)));}
-    int frame_grips(){return rot_grips(rot_loses(q_div(self.frame.dose,self.lasts_)));}
+    int plank_grips(){return q_mul(rot_grips(rot_loses(q_div(self.plank.dose,self.lasts_))),q_clamp(self.spoiled,0,Q_ONE));}
+    int frame_grips(){return q_mul(rot_grips(rot_loses(q_div(self.frame.dose,self.lasts_))),q_clamp(self.spoiled,0,Q_ONE));}
     // Pushed sideways, with so much of the plank's bearing and the frame's left, and so much of the bolt.
     int bears_with(int plank_,int frame_,int left){int f=bolt_along(self.g_frame);if(self.square){f=q_min(bolt_across(self.g_frame,self.thick),f);}return pin_bears(q_mul(bolt_along(self.g_plank),plank_),q_mul(f,frame_),self.wide_plank,self.wide_frame,left,self.yields);}
     int bears(){return self.bears_with(self.plank_grips(),self.frame_grips(),pin_left(self.thick,self.rusted()));}
@@ -32,4 +33,4 @@ export struct Fastened { Nook plank;Nook frame;Rust bolt;                       
     int if_only_rust(){return self.bears_with(Q_ONE,Q_ONE,pin_left(self.thick,self.rusted()));}
 }
 export Fastened new_fastened(int plank_density,int frame_density,int plank,int frame,int thick,int yields,bool square){int gp=q_min(gravity_of(plank_density),qn(15,10));int gf=q_min(gravity_of(frame_density),qn(15,10));
-    Fastened f=new Fastened{plank:new_nook(FLAT_JOINT,JOINT_DRIES,gp),frame:new_nook(END_JOINT,JOINT_DRIES,gf),bolt:new_rust(qn(45,10),true,STEADY),lasts_:Q_ONE,beyond:0,g_plank:gp,g_frame:gf,wide_plank:plank,wide_frame:frame,thick:thick,yields:yields,square:square,salted:0,fresh:0};f.fresh=f.bears_with(Q_ONE,Q_ONE,thick);return f;}
+    Fastened f=new Fastened{plank:new_nook(FLAT_JOINT,JOINT_DRIES,gp),frame:new_nook(END_JOINT,JOINT_DRIES,gf),bolt:new_rust(qn(45,10),true,STEADY),lasts_:Q_ONE,beyond:0,g_plank:gp,g_frame:gf,wide_plank:plank,wide_frame:frame,thick:thick,yields:yields,square:square,spoiled:Q_ONE,salted:0,fresh:0};f.fresh=f.bears_with(Q_ONE,Q_ONE,thick);return f;}

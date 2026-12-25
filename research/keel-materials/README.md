@@ -976,9 +976,43 @@ Give a `Fastened` of stage 4u the strength `HARD_COPPER` or `SILICON_BRONZE` in 
 - **ASSUMED:** a copper or bronze bolt in a joint tires beside an iron one as bars of the metals do, whatever the number of waves; no test of such a joint was found. Silicon bronze half hard is given the share that was read for spring-hard.
 - **ASSUMED:** sea water makes copper and bronze tire three times sooner, as it does steel. For two other copper alloys a year in the sea cost [up to three times](https://findscholars.unh.edu/display/publication375475).
 - **Iron is flattered in sea water.** That it rusts faster there is not in the table, as in stage 4x.
-- **Left out, and it matters: the wood beside the bolt.** In salt-wet timber, joined metals of different kinds, or zinc fitted to guard them, make lye at the bronze or copper, and that [destroys the wood round it](https://waitematawoodys.com/2018/11/20/what-does-electrochemical-deterioration-in-a-wooden-boat-look-like/). No measured rate was found.
+- **Left out, and it matters: the wood beside the bolt.** In salt-wet timber, joined metals of different kinds, or zinc fitted to guard them, make lye at the bronze or copper, and that [destroys the wood round it](https://waitematawoodys.com/2018/11/20/what-does-electrochemical-deterioration-in-a-wooden-boat-look-like/). No measured rate was found. Stage 4zb reckons it from the current.
 - **Left out:** copper touching iron, which saves the copper and eats the iron (stage 4t); how copper bolts, driven and riveted over, hold when pulled along their length; brass, which loses its zinc in the sea.
 - **Not for deciding whether a real ship is fit for sea.**
+
+## Stage 4zb: lye, which spoils the wood beside a guarded bolt (`lib/lye.cap`)
+
+Join bronze or copper to iron or zinc in wood wet with salt water, and a current runs. It saves the bronze and makes lye there, which softens the wood. `lye_deep` is how far the wood is spoiled round a bolt, `lye_leaves` what hold that leaves, to be put into a `Fastened` as `f.spoiled`, and `zinc_spoils` how much timber the lye from so much zinc could spoil. Joints not told of it are as before.
+
+**How it is reckoned.** The current fixes how much lye is made, by Faraday's law. [Hardwood takes up](https://pmc.ncbi.nlm.nih.gov/articles/PMC3335421/) some 1.1 moles in a kilogram and [softwood](https://bioresources.cnr.ncsu.edu/resources/the-limits-of-delignification-in-kraft-cooking/) 0.35, and the lye goes in [as a front](https://www.researchgate.net/publication/274895612), as was seen in poplar. Steeped in lye, [few of 13 hardwoods](https://ir.library.oregonstate.edu/downloads/bz60cx71b) kept half their wet strength; a half is used, the most.
+
+**Jarrah spoiled round a 20 mm bolt,** mm:
+
+| Milliamps on each square metre of the bolt | 2 years | 5 | 10 | 20 |
+|---|---|---|---|---|
+| 1 | 0.8 | 1.9 | 3.5 | 6.2 |
+| 2 | 1.5 | 3.5 | 6.2 | 11 |
+| 5 | 3.5 | 7.4 | 12 | 20 |
+| 20 | 11 | 20 | 32 | 48 |
+| 161, what guards [bare bronze in the open sea](https://repository.library.noaa.gov/view/noaa/39130/noaa_39130_DS1.pdf) | 42 | 72 | 105 | 152 |
+
+**The bronze-bolted jarrah joint of stage 4za,** leaking sea water, at sea a third of the year, years until it fails. In brackets, if spoiled wood keeps a tenth of its hold and not a half:
+
+| Worst wave, kN | No current | 1 milliamp a square metre | 5 | 20 |
+|---|---|---|---|---|
+| 4.6 | 45 | 33 (25) | 26 (7) | 25 (2) |
+| 6.9 | 29 | 20 (16) | 11 (7) | 8 (2) |
+| 9.1 | 14 | 11 (9) | 7 (5) | 4 (2) |
+| 11.4 | 6 | 6 (5) | 4 (4) | 3 (2) |
+
+- **The current is the great unknown, and everything hangs on it.** None was found measured on a bolt in a ship's timber. Nor was any depth of spoiled wood found with its current, so **the reckoning has not been held against a real case.**
+- What is told fits currents of a milliamp or a few, and no more can be said. A government laboratory held that it probably takes more than 10 years to cost the wood some strength, and a boatbuilder [writes of kauri](https://waitematawoodys.com/2018/11/20/what-does-electrochemical-deterioration-in-a-wooden-boat-look-like/) stained in two years, soft in ten and past mending in twenty.
+- **Zinc is a way to reckon it on a real ship.** A kilogram eaten sends out lye enough to spoil at most 28 kg of jarrah, or 87 of softwood. Most of it goes to the outside of the metal, and the sea carries it off; how much stays in the wood is not known.
+- **ASSUMED:** all the lye made at the bolt stays, goes evenly round and along it, and is taken up a mole for a mole; the bolt presses on wood to half its own thickness deep. Lye goes on to take up more, which would make the ring thinner.
+- **What spoiled wood keeps is a guess either way,** hence the brackets: the tests were of wood steeped in strong lye, and in ships it has been found soft enough to dig out.
+- **Iron spoils wood too, by rust.** Oak steeped in iron salts lost [17% of its strength in tension in a month and 35% in a year](https://pub.epsilon.slu.se/11071/1/norbakhsh_s_140319.pdf), as in the *Vasa*. But wood against rusting iron was found to keep its strength in [compression](https://ir.library.oregonstate.edu/downloads/bz60cx71b), which is what holds a bolt pushed sideways, so it is not in the joint. It would make timber split sooner.
+- **Second hand:** what wood takes up, the front in poplar and the current for bronze were seen only in search extracts, and the laboratory's paper likewise.
+- **Not for deciding whether a real ship is fit for sea, nor whether to fit or take off a zinc.**
 
 ## Stage 5: marks to be drawn (`lib/marks.cap`), and a demonstration
 
