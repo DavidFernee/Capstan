@@ -10,6 +10,8 @@ part=$(mktemp -d); trap 'rm -rf "$part"' EXIT INT TERM
 "$build/figure" 1 "$ms" 0 2000 10 > "$part/b.kfg" & two=$!
 # The umpire and the ball crew keep still, so they are made once; CREW is a folder to keep them in and to use again.
 crew=${CREW:-$part}; mkdir -p "$crew"; i=0; while [ "$i" -lt 7 ]; do echo "$i"; i=$((i+1)); done | build=$build crew=$crew xargs -P 2 -n 1 sh -c '[ -s "$crew/c$1.kfg" ] || { "$build/crew" "$1" 2500 12 > "$crew/c$1.new" && mv "$crew/c$1.new" "$crew/c$1.kfg"; }' crew
+# The crowd is Keel sport's twelve, made once and kept there; making them takes a quarter of an hour. CROWD names another folder to keep them in.
+seats=${CROWD:-$(cd "$(dirname "$0")/../../../keel-sport" && pwd)/build/figures}; "$(dirname "$0")/../../../keel-sport/programs/crowd.sh" "$seats"; cp "$seats"/crowd_*.kfn "$part/"
 wait "$one"; wait "$two"; a=$("$build/figure" 0 "$ms"); b=$("$build/figure" 1 "$ms")
 others=; for i in 0 1 2 3 4 5 6; do [ "$crew" = "$part" ] || cp "$crew/c$i.kfg" "$part/"; others="$others c$i.kfg $("$build/crew" "$i")"; done
 # Each worker is told how much it may use before it tidies up, or a fine picture outgrows the computer.

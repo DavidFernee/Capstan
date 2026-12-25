@@ -17,6 +17,8 @@ fi
 # The umpire and the ball crew keep still, so they are made once; CREW is a folder to keep them in and to use again.
 crew=${CREW:-$part}; mkdir -p "$crew"; i=0; while [ "$i" -lt 7 ]; do echo "$i"; i=$((i+1)); done | build=$build crew=$crew xargs -P 2 -n 1 sh -c '[ -s "$crew/c$1.kfg" ] || { "$build/crew" "$1" 2500 12 > "$crew/c$1.new" && mv "$crew/c$1.new" "$crew/c$1.kfg"; }' crew
 others=; for i in 0 1 2 3 4 5 6; do [ "$crew/c$i.kfg" -ef "$players/c$i.kfg" ] || cp "$crew/c$i.kfg" "$players/"; others="$others c$i.kfg $("$build/crew" "$i")"; done
+# The crowd is Keel sport's twelve, made once and kept there; making them takes a quarter of an hour. CROWD names another folder to keep them in.
+seats=${CROWD:-$(cd "$(dirname "$0")/../../../keel-sport" && pwd)/build/figures}; "$(dirname "$0")/../../../keel-sport/programs/crowd.sh" "$seats"; cp "$seats"/crowd_*.kfn "$players/"
 free=$(awk '/^MemAvailable/{print int($2*80/100)}' /proc/meminfo 2>/dev/null || echo 8000000); CAPSTAN_MAX_HEAP=${CAPSTAN_MAX_HEAP:-$((free/workers*1024))}; export CAPSTAN_MAX_HEAP
 # Fifteen frames to a program: each has the whole arena to raise first, but one that fails loses only its own.
 i=0; while [ "$i" -lt "$many" ]; do echo "$i"; i=$((i+15)); done > "$part/starts"
