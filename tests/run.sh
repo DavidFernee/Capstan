@@ -1949,7 +1949,17 @@ if [[ "$(uname -s)" == Linux && "$(uname -m)" == x86_64 ]]; then
     (cd "$tmp" && env ${envs[@]+"${envs[@]}"} timeout 60 "${LAUNCH[@]}" "./$name.n" "$@" >"$name.no" 2>"$name.ne" </dev/null; echo "status $?" >>"$name.ne")
     cmp -s "$tmp/$name.co" "$tmp/$name.no" && cmp -s "$tmp/$name.ce" "$tmp/$name.ne"
   }
-  nall=0; nnat=0; nfail=0; nrefused=0
+  # native_counted name [env...] -- : the instrumented build $tmp/name.ic (--count-instructions)
+  # behaves exactly as $tmp/name.n did in native_same (output, standard error, status), and adds
+  # one line to standard error, the last: `count: instructions=N` (docs/NATIVE-BACKEND.md).
+  native_counted() {
+    local name="$1"; shift; local envs=(); while [[ $# -gt 0 && "$1" != "--" ]]; do envs+=("$1"); shift; done; [[ $# -gt 0 ]] && shift
+    (cd "$tmp" && env ${envs[@]+"${envs[@]}"} timeout 120 "${LAUNCH[@]}" "./$name.ic" "$@" >"$name.io" 2>"$name.ie" </dev/null; echo "status $?" >>"$name.ie")
+    [[ "$(tail -n 2 "$tmp/$name.ie" | head -n 1)" =~ ^count:\ instructions=[0-9]+$ ]] &&
+      [[ "$(grep -c '^count: instructions=' "$tmp/$name.ie")" == 1 ]] &&
+      cmp -s "$tmp/$name.no" "$tmp/$name.io" && cmp -s <(head -n -2 "$tmp/$name.ie"; tail -n 1 "$tmp/$name.ie") "$tmp/$name.ne"
+  }
+  nall=0; nnat=0; nfail=0; nrefused=0; ncounted=0
   for f in "$ROOT"/tests/accept/*.cap "$ROOT"/tests/runtime/*.cap "$ROOT"/tests/gc/*.cap "$ROOT"/examples/*.cap; do
     "$(cfor "$f")" check $(tflags "$f") "$f" >/dev/null 2>&1 || continue
     nall=$((nall+1))
@@ -1960,8 +1970,16 @@ if [[ "$(uname -s)" == Linux && "$(uname -m)" == x86_64 ]]; then
     nnat=$((nnat+1))
     envs="$(sed -n 's|^// env: ||p' "$f" | head -1)"
     native_same conf $envs -- || { bad "native ${f#$ROOT/}" "differs from the C build"; nfail=1; }
+    # The same program counting its instructions behaves identically.
+    rm -f "$tmp/conf.ic"
+    if "$(cfor "$f")" native -o "$tmp/conf.ic" --rt "$NRT" --count-instructions $(tflags "$f") "$f" >"$tmp/conf.icerr" 2>&1 && chmod +x "$tmp/conf.ic" &&
+       native_counted conf $envs --; then
+      ncounted=$((ncounted+1))
+    else
+      bad "native --count-instructions ${f#$ROOT/}" "the instrumented build differs from the plain one: $(head -2 "$tmp/conf.icerr")"; nfail=1
+    fi
   done
-  (( nfail )) || ok "$nnat of $nall conformance programs and examples compile natively and behave identically ($nrefused refused with a diagnostic)"
+  (( nfail )) || ok "$nnat of $nall conformance programs and examples compile natively and behave identically ($nrefused refused with a diagnostic); $ncounted also counting their instructions, identically but for the count line"
   (( nrefused == 0 )) || bad "N6" "$nrefused conformance programs are still refused natively"
   if native_pair feat "$ROOT/tests/native/features.cap" && native_same feat --; then ok "language features identical"; else bad "native features" "differs"; fi
   if native_pair maps "$ROOT/tests/native/maps.cap" && native_same maps --; then ok "maps, list insert/remove/sort/clear and write_file identical"; else bad "native maps" "differs"; fi
@@ -2206,6 +2224,9 @@ PYEOF
   if out="$($PY "$ROOT/tests/native/alloc_min_block.py" "$ROOT" 2>&1)"; then ok "$out"; else bad "native allocator minimum block" "$out"; fi
   # share_types (compiler/ast.cap) is sound only while nothing after checking writes a Type.
   if out="$($PY "$ROOT/tests/unit/types_after_check.py" "$ROOT" "$CT" 2>&1)"; then ok "$out"; else bad "types after checking" "$out"; fi
+  # Exact instruction counting (--count-instructions): the figure equals single-stepping the
+  # plain image with ptrace (ASLR on), a loop is c + k*n, runs agree, refusals hold.
+  if out="$($PY "$ROOT/tests/native/icount.py" "$ROOT" "$C" "$CC" 2>&1)"; then ok "$out"; else bad "native exact instruction counts" "$out"; fi
   # Run-time state starts zero whatever the executable file holds (review of #821).
   if out="$($PY "$ROOT/tests/native/runtime_words.py" "$ROOT" "$C" 2>&1)"; then
     ok "$out"

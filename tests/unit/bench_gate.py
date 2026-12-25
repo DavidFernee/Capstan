@@ -12,7 +12,11 @@ statistics and the fixed heap limit, and the timing statistics and noise toleran
 bench/gate.py states. A refusal for varying counters names each counter and both values, and the
 gate's extra untimed runs of a C-backend program (agree) refuse any variation. The native code size is read from the executable segments of an ELF file
 (and refused for anything else), and a C-backend executable's compiler family from its
-.comment section.
+.comment section. An instruction-counting run (native --count-instructions) gives its figure only
+if its standard error is exactly one `count: instructions=N` line and every run agrees: a gc: line
+beside it, a forged line before it or run into it, no line, no final newline, a malformed figure,
+wrong output, a non-zero status and figures that vary are refused; its environment is the heap
+limit and nothing else.
 
   python3 -I tests/unit/bench_gate.py ROOT
 """
@@ -147,6 +151,43 @@ def main() -> int:
                     got = gate.c_family_of(out, "unknown-cc")
                     if got != family:
                         failures.append(f"c_family_of a {compiler} executable: {got}")
+        # Instruction counts (native --count-instructions): exactness of standard error.
+        good = "gc: collections=3 minor=2 full=1 total_allocated=4096 live=10 heap=20 peak_heap=30"
+        counts = {
+            "correct": "import sys\nprint('1')\nsys.stderr.write('count: instructions=1234\\n')\n",
+            "a gc: line beside it": f"import sys\nprint('1')\nsys.stderr.write({good!r} + '\\ncount: instructions=1\\n')\n",
+            "a forged line first": "import sys\nprint('1')\nsys.stderr.write('count: instructions=1\\ncount: instructions=2\\n')\n",
+            "a forged line run into it": "import sys\nprint('1')\nsys.stderr.write('x count: instructions=2\\n')\n",
+            "no count line": "print('1')\n",
+            "no final newline": "import sys\nprint('1')\nsys.stderr.write('count: instructions=5')\n",
+            "a malformed figure": "import sys\nprint('1')\nsys.stderr.write('count: instructions=05\\n')\n",
+            "wrong output": "import sys\nprint('2')\nsys.stderr.write('count: instructions=5\\n')\n",
+            "non-zero status": "import sys\nprint('1')\nsys.stderr.write('count: instructions=5\\n')\nsys.exit(101)\n",
+            # Python itself may add LC_CTYPE (PEP 538), so that one is set aside.
+            "an environment beyond the heap limit": ("import os, sys\nprint('1')\n"
+                                                     "names = sorted(k for k in os.environ if k != 'LC_CTYPE')\n"
+                                                     "sys.stderr.write('count: instructions=%d\\n' % (len(names) * 1000 + (os.environ.get('CAPSTAN_MAX_HEAP') != '1G')))\n"),
+            "figures that vary": ("import sys, pathlib\np = pathlib.Path(sys.argv[0]).with_suffix('.n')\n"
+                                  "n = int(p.read_text()) if p.exists() else 0\np.write_text(str(n + 1))\n"
+                                  "print('1')\nsys.stderr.write('count: instructions=%d\\n' % (10 + n))\n"),
+        }
+        for name, body in counts.items():
+            exe = tmp / ("count_" + "".join(c if c.isalnum() else "_" for c in name))
+            exe.write_text(f"#!{sys.executable} -I\n" + body)
+            exe.chmod(0o755)
+            try:
+                got_n = gate.measure_instructions(exe, b"1\n", 3)
+            except gate.Refused as e:
+                if name == "correct":
+                    failures.append(f"a correct instruction count was refused: {e}")
+                continue
+            if name == "an environment beyond the heap limit":
+                if got_n != 1000:
+                    failures.append(f"an instruction-counting run had an environment beyond CAPSTAN_MAX_HEAP=1G (figure {got_n})")
+            elif name != "correct":
+                failures.append(f"instruction count, {name}: gave {got_n}")
+            elif got_n != 1234:
+                failures.append(f"a correct instruction count gave {got_n}")
 
     saved = dict(os.environ)
     try:
@@ -168,7 +209,7 @@ def main() -> int:
     if failures:
         print("\n".join(failures))
         return 1
-    print(f"benchmark gate: counters taken only from correct runs that agree; {sum(not k.startswith("correct") for k in stand_ins)} kinds of bad run refused; code size and compiler family read from the executable")
+    print(f"benchmark gate: counters taken only from correct runs that agree; {sum(not k.startswith("correct") for k in stand_ins) + len(counts) - 2} kinds of bad run refused; code size and compiler family read from the executable")
     return 0
 
 

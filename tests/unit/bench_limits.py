@@ -6,8 +6,9 @@ then changed. The check must accept an unchanged ledger and a ledger with a tigh
 appended, and refuse: a row edited in place (its figure rewritten, so its own limit still
 agrees), a tighter later row deleted, a looser row appended, a limit that does not follow from
 its figure (including a collection count given the 5% rounding of a byte count), a missing
-counter, an unknown backend, a counter its backend does not have (code_bytes for the C
-backend), and an unreadable base. The two rounding rules are checked at their edges.
+counter, an unknown backend, a counter its backend does not have (code_bytes or instructions for
+the C backend), and an unreadable base. The two rounding rules are checked at their edges; the
+executed-instruction count (native only) has the collection counts' rule, n + n // 20.
 
   python3 -I tests/unit/bench_limits.py ROOT
 """
@@ -23,7 +24,7 @@ from pathlib import Path
 ROOT = Path(sys.argv[1] if len(sys.argv) > 1 else Path(__file__).resolve().parents[2])
 HEADER = "date\tcommit\tbenchmark\tbackend\tcounter\tvalue\tlimit"
 COMMON = ("allocated_bytes", "minor", "full", "peak_heap")
-COUNTERS = {"native": COMMON + ("code_bytes",), "c-gcc": COMMON, "c-clang": COMMON}
+COUNTERS = {"native": COMMON + ("code_bytes", "instructions"), "c-gcc": COMMON, "c-clang": COMMON}
 
 
 def row(date: str, bench: str, backend: str, counter: str, value: int, limit: int | None = None) -> str:
@@ -52,6 +53,10 @@ def main() -> int:
         "code_bytes for the C backend": (base_rows + [row("2026-12-15", "a", "c-gcc", "code_bytes", 900)], False),
         "a full count given the byte rounding": (base_rows + [row("2026-12-15", "a", "c-gcc", "full", 5, 6)], False),
         "a full count with its own rule": (base_rows + [row("2026-12-15", "a", "c-gcc", "full", 5)], True),
+        "instructions for the C backend": (base_rows + [row("2026-12-15", "a", "c-clang", "instructions", 900)], False),
+        "an instruction count given the byte rounding (1001: 1052, not 1051)": (base_rows + [row("2026-12-15", "a", "native", "instructions", 1001, 1052)], False),
+        "a looser instruction count appended": (base_rows + [row("2026-12-15", "a", "native", "instructions", 1001)], False),
+        "a tighter instruction count appended": (base_rows + [row("2026-12-15", "a", "native", "instructions", 999)], True),
     }
     failures = []
     sys.path.insert(0, str(ROOT / "bench"))
@@ -59,7 +64,8 @@ def main() -> int:
     for counter, value, want in (("minor", 0, 0), ("full", 1, 1), ("full", 5, 5), ("minor", 19, 19),
                                  ("minor", 20, 21), ("minor", 39, 40), ("minor", 40, 42),
                                  ("allocated_bytes", 0, 0), ("allocated_bytes", 1, 2), ("peak_heap", 20, 21),
-                                 ("code_bytes", 348, 366), ("allocated_bytes", 100, 105)):
+                                 ("code_bytes", 348, 366), ("allocated_bytes", 100, 105),
+                                 ("instructions", 19, 19), ("instructions", 1001, 1051), ("instructions", 1015279273, 1066043236)):
         if limits.limit_of(counter, value) != want:
             failures.append(f"limit_of({counter}, {value}) = {limits.limit_of(counter, value)}, expected {want}")
     env = {k: v for k, v in os.environ.items() if not k.startswith("GITHUB_") and k != "CAPSTAN_LIMITS_BASE"}

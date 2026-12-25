@@ -160,7 +160,7 @@ string dir_of(string path) {
 export void usage() {
     println("Capstan " + VERSION);
     println("usage: capstanc (check|build|test) [-o out.c] [--sendable] [--strict] [--release] [--keep-checks] [--stdlib DIR] [--root DIR] [--net-ipv4] file.cap...");
-    println("       capstanc native -o program --rt lib/native/rt.cap [--map symbols.txt] [--root DIR] [--kernel] [--strict] [--release] [--net-ipv4] file.cap...");
+    println("       capstanc native -o program --rt lib/native/rt.cap [--map symbols.txt] [--root DIR] [--kernel | --count-instructions] [--strict] [--release] [--net-ipv4] file.cap...");
     println("       capstanc check (--blocks | --blocks-as-actor FUNCTION | --blocks-as-main-new FUNCTION) file.cap...");
     println("       capstanc check (--const-reads | --const-reads-as-actor FUNCTION) file.cap...");
 }
@@ -197,6 +197,7 @@ int main() {
     int root_at = -1;
     List<int> path_at = new List<int>();
     bool kernel = false;
+    bool count = false;
     bool net_ipv4 = false;
     bool privileged_tests = false;
     string query = "";
@@ -223,6 +224,10 @@ int main() {
             net_ipv4 = true;
         } else if (arg == "--kernel") {
             kernel = true;
+        } else if (arg == "--count-instructions") {
+            // An instrumented native image that reports the instructions it executed
+            // (docs/NATIVE-BACKEND.md); a compile-time choice, never a run-time switch.
+            count = true;
         } else if (arg == "--const-reads" || arg == "--const-reads-as-actor") {
             // Concurrency A5: report which constants are confined and which functions read them,
             // or apply A9's rule to one function as if it were an actor's behaviour (check only).
@@ -346,6 +351,10 @@ int main() {
         println("capstanc: --kernel applies to native only");
         return 2;
     }
+    if (cmd != "native" && count) {
+        println("capstanc: --count-instructions applies to native only");
+        return 2;
+    }
     int operands = paths.len();
     if (cmd == "native") {
         if (rt_path == "") {
@@ -397,7 +406,7 @@ int main() {
     Emitted em = new Emitted{c_source: new List<CChunk>(), image: "", map: new List<string>()};
     int privileged_named = 0;
     if (privileged_tests) { privileged_named = operands; }
-    int status = compile(ctx, cmd, sources, rt_path, map_file, kernel, stdlib, std_dir, net_ipv4, privileged_named, query, em);
+    int status = compile(ctx, cmd, sources, rt_path, map_file, kernel, count, stdlib, std_dir, net_ipv4, privileged_named, query, em);
     if (status != 0 || cmd == "check") { return status; }
     // The symbol map (--map) and a native executable are the code generator's FileBytes, written
     // to the files the operator named (arg_write); C is its CSource, from the emitter to the file
@@ -449,7 +458,7 @@ string recorded_name(Source s) {
 // goes into em, for main to write. 0 on success.
 // privileged_named: under --privileged-tests, the number of leading sources (the files the operator
 // named, not --rt) that have every privilege; 0 otherwise.
-export int compile(Ctx ctx, string cmd, List<Source> paths, string rt_path, Source map_file, bool kernel, string stdlib, Directory? std_dir, bool net_ipv4, int privileged_named, string query, Emitted em) {
+export int compile(Ctx ctx, string cmd, List<Source> paths, string rt_path, Source map_file, bool kernel, bool count, string stdlib, Directory? std_dir, bool net_ipv4, int privileged_named, string query, Emitted em) {
     CompileBudget budget = new_compile_budget();
     List<Node> decls = new List<Node>();
     Map<int> loaded = new Map<int>();
@@ -671,7 +680,7 @@ export int compile(Ctx ctx, string cmd, List<Source> paths, string rt_path, Sour
         for (int f = 0; f < ctx.files.len(); f += 1) {
             if (ctx.files[f] == rt_path) { rt_file = f; }
         }
-        if (let image = native_generate(c, decls, rt_file, map_file.name, em.map, names, kernel)) {
+        if (let image = native_generate(c, decls, rt_file, map_file.name, em.map, names, kernel, count)) {
             em.image = image;
             if (test_toolchain() && types_fingerprint(decls) != fingerprint) { return types_changed(); }
             return 0;

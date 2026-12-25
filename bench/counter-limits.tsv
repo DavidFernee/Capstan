@@ -1,10 +1,12 @@
 # Benchmark counter limits (bench/gate.py, bench/limits.py). Append-only: the limit in force for a
 # benchmark, backend and counter is its last row. A byte count's limit (allocated_bytes, peak_heap,
-# code_bytes) is 5% above the figure, rounded up; a collection count's (minor, full) is
-# n + n // 20, exact below 20. Limits may only go down: add a row when a change lowers a figure,
-# never edit or remove one, and never raise a limit. The collector figures are from Capstan's own
-# statistics (CAPSTAN_GC_STATS, with CAPSTAN_MAX_HEAP=1G); code_bytes is the native executable's
-# code less the empty program's (bench/base/empty.cap). None depends on the machine or its load.
+# code_bytes) is 5% above the figure, rounded up; a collection count's (minor, full) and the
+# instruction count's are n + n // 20, exact below 20. Limits may only go down: add a row when a
+# change lowers a figure, never edit or remove one, and never raise a limit. The collector figures
+# are from Capstan's own statistics (CAPSTAN_GC_STATS, with CAPSTAN_MAX_HEAP=1G); code_bytes is the
+# native executable's code less the empty program's (bench/base/empty.cap); instructions is the
+# exact count of `capstan native --x64 --count-instructions`, run with exactly CAPSTAN_MAX_HEAP=1G
+# as its environment. None depends on the machine or its load.
 # Measured on Ubuntu 24.04 x86-64: gcc 13.3.0, clang 18.1.3.
 date	commit	benchmark	backend	counter	value	limit
 2026-12-15	4620d025	alloc	native	allocated_bytes	167770912	176159458
@@ -85,3 +87,19 @@ date	commit	benchmark	backend	counter	value	limit
 2026-12-15	4620d025	strings	c-clang	minor	2	2
 2026-12-15	4620d025	strings	c-clang	full	1	1
 2026-12-15	4620d025	strings	c-clang	peak_heap	10534912	11061658
+2026-12-15	3ceb0ac1	alloc	native	instructions	8273483108	8687157263
+2026-12-15	3ceb0ac1	arrays	native	instructions	606194888	636504632
+2026-12-15	3ceb0ac1	arrays_push	native	instructions	1051192264	1103751877
+2026-12-15	3ceb0ac1	calls	native	instructions	2248162278	2360570391
+2026-12-15	3ceb0ac1	fib	native	instructions	1015279273	1066043236
+2026-12-15	3ceb0ac1	strings	native	instructions	18266211069	19179521622
+2026-12-20	ff4373a3	strings	native	allocated_bytes	128451560	134874138
+2026-12-20	ff4373a3	strings	native	minor	26	27
+2026-12-20	ff4373a3	strings	native	full	4	4
+2026-12-20	ff4373a3	strings	native	peak_heap	4421120	4642176
+2026-12-20	ff4373a3	strings	native	code_bytes	973	1022
+2026-12-20	ff4373a3	strings	native	instructions	5850226652	6142737984
+2026-12-20	ff4373a3	strings	c-gcc	allocated_bytes	27756012	29143813
+2026-12-20	ff4373a3	strings	c-gcc	peak_heap	10219520	10730496
+2026-12-20	ff4373a3	strings	c-clang	allocated_bytes	27756012	29143813
+2026-12-20	ff4373a3	strings	c-clang	peak_heap	10219520	10730496

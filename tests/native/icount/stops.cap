@@ -1,0 +1,16 @@
+// Exact instruction counting at every way out: main's result, exit(), a failed run-time check
+// (CWE-129) and an exit status outside 0..255 (CWE-681). The way is chosen by an argument.
+int main() {
+    List<Tainted> a = args(2, 16, 64);
+    int which = 0;
+    if (a.len() > 0) {
+        if (let w = validate_int(a[0])) { which = w; }
+    }
+    List<int> xs = new List<int>();
+    xs.push(1);
+    println("before");
+    if (which == 1) { exit(3); }
+    if (which == 2) { println(int_to_str(xs[which])); }
+    if (which == 3) { exit(253 + which); }
+    return 0;
+}

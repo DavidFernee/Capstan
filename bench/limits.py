@@ -4,11 +4,13 @@
 bench/counter-limits.tsv records, for each benchmark, backend (`native`, or the C backend built by
 a C compiler family: `c-gcc`, `c-clang`) and counter (bench/gate.py), the figure measured and the
 limit set from it. The counters are allocated_bytes, minor, full and peak_heap for every backend,
-and code_bytes for `native` only. The limit is:
+and code_bytes and instructions (executed, counted exactly by `capstan native --x64
+--count-instructions`) for `native` only. The limit is:
 
   - for a byte count (allocated_bytes, peak_heap, code_bytes): 5% above the figure, rounded up;
-  - for a collection count (minor, full): n + n // 20, so exact below 20 (one more full
-    collection than measured is a regression, not noise: the counts are deterministic).
+  - for a collection count (minor, full) and the instruction count: n + n // 20, so exact below 20
+    (one more full collection than measured is a regression, not noise: the counts are
+    deterministic).
 
 The limit in force is the last row for that benchmark, backend and counter. A new row is added
 when a change lowers a figure; a row is never edited or removed, and a limit is never raised.
@@ -44,9 +46,9 @@ ROOT = LEDGER.parent.parent
 REL = "bench/counter-limits.tsv"
 COLUMNS = ["date", "commit", "benchmark", "backend", "counter", "value", "limit"]
 _COMMON = ("allocated_bytes", "minor", "full", "peak_heap")
-COUNTERS = {"native": _COMMON + ("code_bytes",), "c-gcc": _COMMON, "c-clang": _COMMON}
+COUNTERS = {"native": _COMMON + ("code_bytes", "instructions"), "c-gcc": _COMMON, "c-clang": _COMMON}
 BACKENDS = tuple(COUNTERS)
-EXACT_BELOW_20 = ("minor", "full")
+EXACT_BELOW_20 = ("minor", "full", "instructions")
 
 
 def limit_of(counter: str, value: int) -> int:

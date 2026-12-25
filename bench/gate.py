@@ -25,7 +25,17 @@ For each bench/NAME.cap and its hand-written C equivalent bench/NAME.c:
   - Native code size, gated: `code_bytes`, the executable segment's bytes in the benchmark's
     native executable less those in an empty program's (bench/base/empty.cap), so the runtime
     they share cancels out. Native executables are reproducible byte for byte, so it is exact.
-    It stands in, statically, for the executed-instruction count the cachegrind gate measured.
+  - Executed instructions, gated (native only): `instructions`. The benchmark is built again with
+    `bin/capstan native --x64 --count-instructions`, an instrumented image that reports exactly
+    the instructions it executed in its own image, the runtime and the collector included
+    (docs/NATIVE-BACKEND.md, "Counting executed instructions"; ASLR and DEP on, no writable and
+    executable memory; decision 13 of 15 December 2026). Each run has exactly the environment
+    CAPSTAN_MAX_HEAP=1G and nothing else (the start-up code reads the environment, so its size
+    would change the figure) and the executable's own directory as its working directory, and its
+    standard error must be exactly the one line `count: instructions=N`, so a program cannot add
+    or forge one. Every run must give the same N. It depends only on the program, the compiler
+    and the runtime, never on the machine, its load, the C compiler or ASLR. It replaces the
+    executed-instruction count the cachegrind gate measured.
   - Each counter is compared with its limit in bench/counter-limits.tsv (bench/limits.py), per
     benchmark and backend: `native`, or `c-gcc`/`c-clang`, the family of the compiler that built
     the C-backend executable (read from its .comment section, so a driver that compiles with its
@@ -89,6 +99,7 @@ GC_FORMATS = (
 # The `gc:` fields gated, by their name in the ledger. An allocation count would join them once
 # the runtimes print one.
 GATED = {"allocated_bytes": "total_allocated", "minor": "minor", "full": "full", "peak_heap": "peak_heap"}
+COUNT_LINE = re.compile(r"count: instructions=(0|[1-9][0-9]{0,19})\n")
 NOISE_FLOOR = 0.10
 NOISE_MADS = 3.0
 
@@ -176,12 +187,42 @@ def c_family_of(path: Path, cc: str) -> str | None:
     return None
 
 
-def run_once(cmd: list[str], expected: bytes, env: dict[str, str] | None, timeout: float = 600) -> tuple[float, str]:
+def count_env() -> dict[str, str]:
+    """The whole environment of an instruction-counting run: the fixed heap limit, nothing else."""
+    return {"CAPSTAN_MAX_HEAP": HEAP_LIMIT}
+
+
+def parse_count(stderr: str) -> int:
+    """The figure of an instrumented run, whose standard error must be exactly its count line:
+    anything else there, or a second count line, is refused, so a program cannot print a figure
+    of its own."""
+    m = COUNT_LINE.fullmatch(stderr)
+    if not m:
+        shown = stderr if len(stderr) <= 120 else stderr[:120] + "..."
+        raise Refused(f"standard error is not exactly one count: instructions= line: {shown!r}")
+    return int(m.group(1))
+
+
+def measure_instructions(exe: Path, expected: bytes, runs: int) -> int:
+    """The instructions an instrumented image executes, the same in each of RUNS runs."""
+    figure: int | None = None
+    for i in range(runs):
+        _, err = run_once(["./" + exe.name], expected, count_env(), cwd=exe.parent)
+        n = parse_count(err)
+        if figure is not None and n != figure:
+            raise Refused(f"instructions differ between runs 1 and {i + 1} ({figure} then {n}): not deterministic")
+        figure = n
+    assert figure is not None
+    return figure
+
+
+def run_once(cmd: list[str], expected: bytes, env: dict[str, str] | None, timeout: float = 600,
+             cwd: Path | None = None) -> tuple[float, str]:
     """Run cmd once; its wall time and standard error. Refused unless it exits with status 0
     and prints exactly `expected`."""
     start = time.perf_counter()
     try:
-        r = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env, timeout=timeout)
+        r = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env, timeout=timeout, cwd=cwd)
     except subprocess.TimeoutExpired:
         raise Refused(f"did not finish within {timeout:.0f} s") from None
     elapsed = time.perf_counter() - start
@@ -301,7 +342,7 @@ def main() -> int:
     capstan = str(ROOT / "bin" / "capstan")
     results: list[list[str]] = []
     status = 0
-    columns = list(GATED) + ["code_bytes"]
+    columns = list(GATED) + ["code_bytes", "instructions"]
     print(f"counters {'gated against bench/counter-limits.tsv' if gate_counters else 'reported, not gated (the limits are measured on Linux)'} "
           f"(CAPSTAN_MAX_HEAP={HEAP_LIMIT}); wall times are the median of {runs} runs, with the MAD as a share of it")
     print(f"{'benchmark':<12} {'backend':<8} {'ms':>9} {'MAD':>6} {'x C':>6} " + " ".join(f"{k:>15}" for k in columns))
@@ -366,6 +407,14 @@ def main() -> int:
                         if empty_text is None:
                             raise Refused(f"no code size: {EMPTY} was not measured")
                         counters["code_bytes"] = native_text_bytes(exe) - empty_text
+                        # The same program, instrumented: its executed instructions, exactly.
+                        ic = t / f"{n}.native.ic"
+                        b = subprocess.run([capstan, "native", "--x64", "--count-instructions", "-o", str(ic),
+                                            str(src.relative_to(ROOT))],
+                                           cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+                        if b.returncode != 0:
+                            raise Refused("instrumented build failed: " + (b.stdout.strip().splitlines() or ["(no message)"])[0])
+                        counters["instructions"] = measure_instructions(ic, expected, runs)
                 except Refused as e:
                     print(f"{n:<12} {backend:<8} not measured: {e}")
                     status = 1

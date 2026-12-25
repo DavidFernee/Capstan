@@ -1,13 +1,19 @@
-// Word frequency: string building, hashing and map updates.
+// Word frequency: string building and comparison. Each word is built as text and compared with
+// its entry in a table indexed by number. Capstan's Map is not used: it hashes with a random
+// per-process key (CWE-407), so its probe sequences, and with them the exact instruction count
+// the gate takes, would differ from run to run.
 int main() {
-    Map<int> freq = new Map<int>();
-    for (int i = 0; i < 2000000; i += 1) {
-        string w = "w" + int_to_str(i % 5003);
-        if (let c = freq.get(w)) { freq.set(w, c + 1); } else { freq.set(w, 1); }
-    }
+    List<string> words = new List<string>();
+    for (int k = 0; k < 5003; k += 1) { words.push("w" + int_to_str(k)); }
+    int distinct = 0;
     int total = 0;
-    List<string> ks = freq.keys();
-    for (int j = 0; j < ks.len(); j += 1) { if (let v = freq.get(ks[j])) { total += v; } }
-    println(int_to_str(ks.len()) + " " + int_to_str(total));
+    for (int i = 0; i < 2000000; i += 1) {
+        int k = i % 5003;
+        if ("w" + int_to_str(k) == words[k]) {
+            total += 1;
+            if (i == k) { distinct += 1; }
+        }
+    }
+    println(int_to_str(distinct) + " " + int_to_str(total));
     return 0;
 }

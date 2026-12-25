@@ -188,6 +188,23 @@ export struct NGen {
     int k_note;              // code offset of the PVH note
     int k_entry;             // code offset of the 32-bit entry
     int k_rx_at;             // code offset of the entry's "end of executable pages" immediate
+    // Exact instruction counting (--count-instructions, NATIVE-BACKEND.md): every basic block
+    // starts with an increment of its own counter, and the image reports at exit the sum of
+    // each block's count times its number of instructions. Off in every other build, whose
+    // bytes these fields never change.
+    bool ic;                 // an instrumented build
+    bool ic_on;              // false while the report routine is emitted (not counted)
+    List<int> ic_inc;        // per block: code offset of its counter increment
+    List<int> ic_body;       // ... and of its first instruction
+    List<int> ic_skip_s;     // instrumentation inside the code (increments, rep accounting,
+    List<int> ic_skip_e;     //   the report call): start and end offsets, never counted
+    List<int> ic_field;      // RIP-relative displacement fields to patch: code offset,
+    List<int> ic_index;      //   and the counter (block index; -1 the rep counter; -2 the weights)
+    List<int> ic_rep;        // offsets of the accounted rep-prefixed string instructions
+    List<bool> ic_rep_cond;  // ... true where the count is also corrected after it (repe cmps)
+    int ic_report;           // label of the report routine
+    int ic_count_at;         // code offset of the report's block-count immediate
+    int ic_bss;              // bytes of zeroed memory after the data segment's file bytes: the counters
 }
 
 // ---- bytes -------------------------------------------------------------------
@@ -313,7 +330,15 @@ int new_label(NGen g) {
     return g.lab_pos.len() - 1;
 }
 
-void bind(NGen g, int lab) { g.lab_pos[lab] = g.code.len(); }
+void bind(NGen g, int lab) {
+    if (ic_live(g)) {
+        // A label starts a block: control that arrives here runs the block's increment.
+        ic_cut(g);
+        g.lab_pos[lab] = ic_here(g);
+        return;
+    }
+    g.lab_pos[lab] = g.code.len();
+}
 
 void rel32_to(NGen g, int lab) {
     g.fix_at.push(g.code.len());
@@ -333,6 +358,506 @@ int fn_label(NGen g, string name) {
     int l2 = new_label(g);
     g.fn_lab.set(name, l2);
     return l2;
+}
+
+// ---- exact instruction counting (--count-instructions) -------------------------------------
+//
+// An instrumented build (NATIVE-BACKEND.md, "Counting executed instructions") gives every basic
+// block of the image a counter in the data segment and starts the block with an increment of
+// it. The increment changes no flag and no register (push rax; mov rax, [rip + c]; lea rax,
+// [rax + 1]; mov [rip + c], rax; pop rax), so it can stand where flags are live. A block ends
+// after every jump, conditional jump, call, return, system call and ud2, and before every label,
+// so control enters a block only at its increment. After the code is complete, ic_finish decodes
+// it, counts each block's instructions (the increments and the rep accounting are not counted),
+// and checks that every branch ends a block and every branch target is an increment. At exit the
+// report routine prints the sum of count x instructions over the blocks, plus the extra
+// iterations of rep-prefixed string instructions, which a single-stepping debugger counts one by
+// one. Nothing here emits a byte unless g.ic is set.
+
+bool ic_live(NGen g) { return g.ic && g.ic_on; }
+
+// The current block has no instruction yet.
+bool ic_empty(NGen g) {
+    int n = g.ic_body.len();
+    return n > 0 && g.ic_body[n - 1] == g.code.len();
+}
+
+// A RIP-relative displacement field naming counter `index` (or the weights, -2), patched by
+// ic_finish once the data segment's layout is known.
+void ic_field(NGen g, int index) {
+    g.ic_field.push(g.code.len());
+    g.ic_index.push(index);
+    nb32(g, 0);
+}
+
+// Start a new block here.
+void ic_begin(NGen g) {
+    int s = g.code.len();
+    int b = g.ic_inc.len();
+    g.ic_inc.push(s);
+    nb(g, 80);                  // push rax
+    nb(g, 72);                  // mov rax, [rip + counter]
+    nb(g, 139);
+    nb(g, 5);
+    ic_field(g, b);
+    nb(g, 72);                  // lea rax, [rax + 1]
+    nb(g, 141);
+    nb(g, 64);
+    nb(g, 1);
+    nb(g, 72);                  // mov [rip + counter], rax
+    nb(g, 137);
+    nb(g, 5);
+    ic_field(g, b);
+    nb(g, 88);                  // pop rax
+    g.ic_body.push(g.code.len());
+    g.ic_skip_s.push(s);
+    g.ic_skip_e.push(g.code.len());
+}
+
+// After a branch (or where control may enter): the next instruction starts a block.
+void ic_cut(NGen g) {
+    if (ic_live(g) && !ic_empty(g)) { ic_begin(g); }
+}
+
+// Where control that enters at the current position must land: the current block's increment
+// if it has no instruction yet, else here.
+int ic_here(NGen g) {
+    if (ic_live(g) && ic_empty(g)) { return g.ic_inc[g.ic_inc.len() - 1]; }
+    return g.code.len();
+}
+
+// Before a rep-prefixed string instruction, with rcx its count: a single-stepping debugger
+// counts one step per iteration (at least one), and the block counts the instruction once, so
+// the rep counter gains rcx - 1 when rcx is not 0 (jrcxz skips it; nothing here changes a flag).
+void ic_rep_pre(NGen g) {
+    if (!ic_live(g)) { return; }
+    int s = g.code.len();
+    nb(g, 227);                 // jrcxz past the accounting
+    nb(g, 21);
+    nb(g, 80);                  // push rax
+    nb(g, 72);                  // mov rax, [rip + rep counter]
+    nb(g, 139);
+    nb(g, 5);
+    ic_field(g, -1);
+    nb(g, 72);                  // lea rax, [rax + rcx - 1]
+    nb(g, 141);
+    nb(g, 68);
+    nb(g, 8);
+    nb(g, 255);
+    nb(g, 72);                  // mov [rip + rep counter], rax
+    nb(g, 137);
+    nb(g, 5);
+    ic_field(g, -1);
+    nb(g, 88);                  // pop rax
+    g.ic_skip_s.push(s);
+    g.ic_skip_e.push(g.code.len());
+    g.ic_rep.push(g.code.len());
+    g.ic_rep_cond.push(false);
+}
+
+// After repe cmps, which can stop early: the iterations not run (rcx left) come off the rep
+// counter (rax - rcx as rax + not rcx + 1: not changes no flag, and cmps's flags are live).
+void ic_rep_post(NGen g) {
+    if (!ic_live(g)) { return; }
+    int s = g.code.len();
+    g.ic_rep_cond[g.ic_rep_cond.len() - 1] = true;
+    nb(g, 80);                  // push rax
+    nb(g, 81);                  // push rcx
+    nb(g, 72);                  // not rcx
+    nb(g, 247);
+    nb(g, 209);
+    nb(g, 72);                  // mov rax, [rip + rep counter]
+    nb(g, 139);
+    nb(g, 5);
+    ic_field(g, -1);
+    nb(g, 72);                  // lea rax, [rax + rcx + 1]
+    nb(g, 141);
+    nb(g, 68);
+    nb(g, 8);
+    nb(g, 1);
+    nb(g, 72);                  // mov [rip + rep counter], rax
+    nb(g, 137);
+    nb(g, 5);
+    ic_field(g, -1);
+    nb(g, 89);                  // pop rcx
+    nb(g, 88);                  // pop rax
+    g.ic_skip_s.push(s);
+    g.ic_skip_e.push(g.code.len());
+}
+
+// The report: called (not counted) just before exit_group, with every register but the flags
+// kept. It prints "count: instructions=N" on standard error, from a buffer on the stack: it
+// allocates nothing, so it works at every exit, a full heap's included.
+void emit_ic_report(NGen g) {
+    g.ic_on = false;
+    int s = g.code.len();
+    bind(g, g.ic_report);
+    push_r(g, RAX);
+    push_r(g, RCX);
+    push_r(g, RDX);
+    push_r(g, RSI);
+    push_r(g, RDI);
+    push_r(g, R8);
+    push_r(g, R9);
+    push_r(g, R10);
+    push_r(g, R11);
+    nb(g, 72);                  // lea rsi, [rip + counters]
+    nb(g, 141);
+    nb(g, 53);
+    ic_field(g, 0);
+    nb(g, 72);                  // lea rdx, [rip + weights]
+    nb(g, 141);
+    nb(g, 21);
+    ic_field(g, -2);
+    nb(g, 185);                 // mov ecx, number of blocks
+    g.ic_count_at = g.code.len();
+    nb32(g, 0);
+    nb(g, 72);                  // mov rax, [rip + rep counter]
+    nb(g, 139);
+    nb(g, 5);
+    ic_field(g, -1);
+    int sum = new_label(g);
+    int done = new_label(g);
+    bind(g, sum);
+    op_rr(g, 133, RCX, RCX);
+    jcc_l(g, CC_E, done);
+    load(g, R8, RSI, 0);
+    load(g, R9, RDX, 0);
+    imul_rr(g, R8, R9);
+    op_rr(g, 1, RAX, R8);
+    alu_ri(g, 0, RSI, 8);
+    alu_ri(g, 0, RDX, 8);
+    alu_ri(g, 5, RCX, 1);
+    jmp_l(g, sum);
+    bind(g, done);
+    // The line, built backwards from the end of a 64-byte buffer.
+    alu_ri(g, 5, RSP, 64);
+    mov_rr(g, RDI, RSP);
+    alu_ri(g, 0, RDI, 64);
+    alu_ri(g, 5, RDI, 1);
+    mov_ri(g, RCX, 10);
+    storeb(g, RDI, 0, RCX);     // heap-copy: stack (the report's buffer)
+    mov_ri(g, R9, 10);
+    int digit = new_label(g);
+    bind(g, digit);
+    mov_ri(g, RDX, 0);
+    unary(g, 6, R9);            // div r9 (unsigned)
+    alu_ri(g, 0, RDX, 48);
+    alu_ri(g, 5, RDI, 1);
+    storeb(g, RDI, 0, RDX);     // heap-copy: stack (the report's buffer)
+    op_rr(g, 133, RAX, RAX);
+    jcc_l(g, CC_NE, digit);
+    string prefix = "count: instructions=";
+    for (int i = prefix.len() - 1; i >= 0; i -= 1) {
+        mov_ri(g, RCX, prefix.at(i));
+        alu_ri(g, 5, RDI, 1);
+        storeb(g, RDI, 0, RCX); // heap-copy: stack (the report's buffer)
+    }
+    mov_rr(g, RSI, RDI);
+    mov_rr(g, RDX, RSP);
+    alu_ri(g, 0, RDX, 64);
+    op_rr(g, 41, RDX, RDI);
+    int write_l = new_label(g);
+    int written = new_label(g);
+    bind(g, write_l);
+    mov_ri(g, RAX, 1);
+    mov_ri(g, RDI, 2);
+    syscall_i(g);
+    op_rr(g, 133, RAX, RAX);
+    jcc_l(g, CC_LE, written);   // an error: nothing more is written
+    op_rr(g, 1, RSI, RAX);
+    op_rr(g, 41, RDX, RAX);
+    jcc_l(g, CC_NE, write_l);
+    bind(g, written);
+    alu_ri(g, 0, RSP, 64);
+    pop_r(g, R11);
+    pop_r(g, R10);
+    pop_r(g, R9);
+    pop_r(g, R8);
+    pop_r(g, RDI);
+    pop_r(g, RSI);
+    pop_r(g, RDX);
+    pop_r(g, RCX);
+    pop_r(g, RAX);
+    ret_i(g);
+    g.ic_skip_s.push(s);
+    g.ic_skip_e.push(g.code.len());
+    g.ic_on = true;
+}
+
+// ---- decoding the emitted code, for the counts -------------------------------------------
+//
+// A length decoder for the instructions this backend emits in a Linux image. Anything else is
+// reported (len 0), so an instruction the counts do not know about fails the build instead of
+// being miscounted. An instruction's kind: 0 straight-line; 1 ends a block (ret, syscall, ud2,
+// hlt, int3, an indirect call or jump); 2 a direct branch or call to target, ending a block; 3 a
+// rep-prefixed string instruction; 4 one that can stop early (repe or repne cmps, scas).
+
+export struct IcInsn {
+    int len;        // 0: not decoded
+    int kind;
+    int target;     // kind 2: the code offset it goes to
+}
+
+int ic_rel(List<int> code, int at, int n) {
+    int v = 0;
+    for (int i = n - 1; i >= 0; i -= 1) { v = v * 256 + code[at + i]; }
+    if (n == 1 && v >= 128) { v -= 256; }
+    if (n == 4 && v >= 2147483648) { v -= 4294967296; }
+    return v;
+}
+
+// The bytes of a ModRM operand (ModRM, SIB, displacement) at p, or 0 past the end.
+int ic_modrm_len(List<int> code, int p) {
+    if (p >= code.len()) { return 0; }
+    int m = code[p];
+    int mod = m / 64;
+    int rm = m % 8;
+    if (mod == 3) { return 1; }
+    int n = 1;
+    if (rm == 4) {
+        if (p + 1 >= code.len()) { return 0; }
+        n = 2;
+        if (mod == 0 && code[p + 1] % 8 == 5) { return n + 4; }
+    }
+    if (mod == 0 && rm == 5) { return n + 4; }
+    if (mod == 1) { return n + 1; }
+    if (mod == 2) { return n + 4; }
+    return n;
+}
+
+export IcInsn ic_decode(List<int> code, int at) {
+    IcInsn bad = new IcInsn{len: 0, kind: 0, target: 0};
+    int p = at;
+    bool opsize = false;
+    bool rep = false;
+    while (p < code.len() && (code[p] == 102 || code[p] == 243 || code[p] == 242 || code[p] == 240)) {
+        if (code[p] == 102) { opsize = true; } else if (code[p] != 240) { rep = true; }
+        p += 1;
+    }
+    bool w = false;
+    if (p < code.len() && code[p] >= 64 && code[p] <= 79) {
+        w = code[p] >= 72;
+        p += 1;
+    }
+    if (p >= code.len()) { return bad; }
+    int op = code[p];
+    p += 1;
+    int imm_v = 4;
+    if (opsize) { imm_v = 2; }
+    int kind = 0;
+    int target = 0;
+    int extra = -1;             // bytes after the opcode; -1 not decoded
+    if (op == 15) {
+        if (p >= code.len()) { return bad; }
+        int op2 = code[p];
+        p += 1;
+        if (op2 == 5 || op2 == 11) {
+            extra = 0;
+            kind = 1;           // syscall, ud2
+        } else if (op2 >= 128 && op2 <= 143) {
+            extra = 4;
+            kind = 2;
+            target = p + 4 + ic_rel(code, p, 4);
+        } else if ((op2 >= 64 && op2 <= 79) || (op2 >= 144 && op2 <= 159) || op2 == 31 || op2 == 163 || op2 == 171
+            || op2 == 175 || op2 == 182 || op2 == 183 || op2 == 190 || op2 == 191 || op2 == 199 || op2 == 174) {
+            int ml = ic_modrm_len(code, p);
+            if (ml == 0) { return bad; }
+            extra = ml;
+        } else if (op2 == 186) {
+            int ml2 = ic_modrm_len(code, p);
+            if (ml2 == 0) { return bad; }
+            extra = ml2 + 1;
+        } else if (op2 == 162 || op2 == 49 || (op2 >= 200 && op2 <= 207)) {
+            extra = 0;          // cpuid, rdtsc, bswap
+        }
+    } else if (op < 64 && op % 8 < 4 && op != 15) {
+        int ml3 = ic_modrm_len(code, p);
+        if (ml3 == 0) { return bad; }
+        extra = ml3;            // add, or, adc, sbb, and, sub, xor, cmp: r/m forms
+    } else if (op < 64 && op % 8 == 4) {
+        extra = 1;
+    } else if (op < 64 && op % 8 == 5) {
+        extra = imm_v;
+    } else if (op >= 80 && op <= 95) {
+        extra = 0;              // push, pop
+    } else if (op == 99 || (op >= 132 && op <= 139) || op == 141 || op == 143 || (op >= 208 && op <= 211) || op == 254) {
+        int ml4 = ic_modrm_len(code, p);
+        if (ml4 == 0) { return bad; }
+        extra = ml4;
+    } else if (op == 255) {
+        int ml5 = ic_modrm_len(code, p);
+        if (ml5 == 0) { return bad; }
+        extra = ml5;
+        int reg = (code[p] / 8) % 8;
+        if (reg >= 2 && reg <= 5) { kind = 1; } // indirect call or jump
+    } else if (op == 104 || op == 105) {
+        int ml6 = 0;
+        if (op == 105) {
+            ml6 = ic_modrm_len(code, p);
+            if (ml6 == 0) { return bad; }
+        }
+        extra = ml6 + imm_v;
+    } else if (op == 106 || op == 107) {
+        int ml7 = 0;
+        if (op == 107) {
+            ml7 = ic_modrm_len(code, p);
+            if (ml7 == 0) { return bad; }
+        }
+        extra = ml7 + 1;
+    } else if (op >= 112 && op <= 127) {
+        extra = 1;
+        kind = 2;
+        target = p + 1 + ic_rel(code, p, 1);
+    } else if (op == 128 || op == 131 || op == 192 || op == 193 || op == 198) {
+        int ml8 = ic_modrm_len(code, p);
+        if (ml8 == 0) { return bad; }
+        extra = ml8 + 1;
+    } else if (op == 129 || op == 199) {
+        int ml9 = ic_modrm_len(code, p);
+        if (ml9 == 0) { return bad; }
+        extra = ml9 + imm_v;
+    } else if (op == 246 || op == 247) {
+        int ml10 = ic_modrm_len(code, p);
+        if (ml10 == 0) { return bad; }
+        extra = ml10;
+        int reg2 = (code[p] / 8) % 8;
+        if (reg2 <= 1) {
+            if (op == 246) { extra += 1; } else { extra += imm_v; }
+        }
+    } else if (op >= 144 && op <= 159) {
+        extra = 0;              // nop, xchg, cbw, cqo, pushf, popf, sahf, lahf
+    } else if (op >= 164 && op <= 175 && op != 168 && op != 169) {
+        extra = 0;              // movs, cmps, stos, lods, scas
+        if (rep) {
+            kind = 3;
+            if (op == 166 || op == 167 || op == 174 || op == 175) { kind = 4; }
+        }
+    } else if (op == 168) {
+        extra = 1;
+    } else if (op == 169) {
+        extra = imm_v;
+    } else if (op >= 176 && op <= 183) {
+        extra = 1;
+    } else if (op >= 184 && op <= 191) {
+        extra = imm_v;
+        if (w) { extra = 8; }
+    } else if (op == 195 || op == 204 || op == 244) {
+        extra = 0;
+        kind = 1;               // ret, int3, hlt
+    } else if (op == 194) {
+        extra = 2;
+        kind = 1;
+    } else if (op == 201 || (op >= 245 && op <= 253 && op != 246 && op != 247)) {
+        extra = 0;              // leave, cmc, clc, stc, cli, sti, cld, std
+    } else if (op == 232 || op == 233) {
+        extra = 4;
+        kind = 2;
+        target = p + 4 + ic_rel(code, p, 4);
+    } else if (op == 235 || op == 227) {
+        extra = 1;
+        kind = 2;
+        target = p + 1 + ic_rel(code, p, 1);
+    }
+    if (extra < 0 || p + extra > code.len()) { return bad; }
+    return new IcInsn{len: p + extra - at, kind: kind, target: target};
+}
+
+// The instruction count of every block, checking the block structure; none (reported) if the
+// code is not as the counts need it.
+List<int>? ic_weights(NGen g) {
+    int n = g.ic_inc.len();
+    int size = g.code.len();
+    List<bool> entry = new List<bool>();
+    for (int i = 0; i <= size; i += 1) { entry.push(false); }
+    for (int b = 0; b < n; b += 1) { entry[g.ic_inc[b]] = true; }
+    entry[size] = true;
+    entry[g.lab_pos[g.ic_report]] = true;
+    List<bool> rep_at = new List<bool>();
+    List<bool> rep_cond = new List<bool>();
+    for (int i2 = 0; i2 <= size; i2 += 1) {
+        rep_at.push(false);
+        rep_cond.push(false);
+    }
+    for (int r2 = 0; r2 < g.ic_rep.len(); r2 += 1) {
+        rep_at[g.ic_rep[r2]] = true;
+        rep_cond[g.ic_rep[r2]] = g.ic_rep_cond[r2];
+    }
+    List<int> weights = new List<int>();
+    for (int b2 = 0; b2 < n; b2 += 1) { weights.push(0); }
+    int p = 0;
+    int k = 0;
+    int cur = -1;
+    while (p < size) {
+        if (k < g.ic_skip_s.len() && g.ic_skip_s[k] < p) {
+            report(g.c.ctx, 0, 0, true, "", "--count-instructions: instrumentation overlaps an instruction at code offset " + int_to_str(p) + " (internal error)");
+            return none;
+        }
+        if (k < g.ic_skip_s.len() && g.ic_skip_s[k] == p) {
+            p = g.ic_skip_e[k];
+            k += 1;
+        } else {
+            while (cur + 1 < n && g.ic_body[cur + 1] <= p) { cur += 1; }
+            IcInsn ins = ic_decode(g.code, p);
+            if (cur < 0 || ins.len == 0) {
+                report(g.c.ctx, 0, 0, true, "", "--count-instructions: cannot count the instruction at code offset " + int_to_str(p) + " (byte " + int_to_str(g.code[p]) + "; internal error)");
+                return none;
+            }
+            weights[cur] += 1;
+            int next = p + ins.len;
+            if (ins.kind == 3 || ins.kind == 4) {
+                if (!rep_at[p] || (ins.kind == 4 && !rep_cond[p])) {
+                    report(g.c.ctx, 0, 0, true, "", "--count-instructions: a rep-prefixed instruction at code offset " + int_to_str(p) + " has no iteration accounting (internal error)");
+                    return none;
+                }
+            }
+            if (ins.kind == 2 && (ins.target < 0 || ins.target > size || !entry[ins.target])) {
+                report(g.c.ctx, 0, 0, true, "", "--count-instructions: the branch at code offset " + int_to_str(p) + " enters a block other than at its start (internal error)");
+                return none;
+            }
+            if ((ins.kind == 1 || ins.kind == 2) && !entry[next]) {
+                report(g.c.ctx, 0, 0, true, "", "--count-instructions: the branch at code offset " + int_to_str(p) + " does not end its block (internal error)");
+                return none;
+            }
+            p = next;
+        }
+    }
+    // Return addresses recorded for the collector are where the calls return: block starts.
+    for (int s = 0; s < g.sp_at.len(); s += 1) {
+        if (!entry[g.sp_at[s]]) {
+            report(g.c.ctx, 0, 0, true, "", "--count-instructions: a safepoint is not at a block start (internal error)");
+            return none;
+        }
+    }
+    return weights;
+}
+
+// After the code is complete and its labels patched: the weights table (sealed with the other
+// build-time data), then the counters' addresses in every increment.
+bool ic_finish(NGen g) {
+    if (let weights = ic_weights(g)) {
+        int n = weights.len();
+        d_align8(g);
+        int wat = d_here(g);
+        for (int i = 0; i < n; i += 1) { d64(g, weights[i]); }
+        d_align8(g);
+        int cat = d_here(g);
+        for (int f = 0; f < g.ic_field.len(); f += 1) {
+            int idx = g.ic_index[f];
+            int addr = cat + 8 * idx;
+            if (idx == -1) { addr = cat + 8 * n; }
+            if (idx == -2) { addr = wat; }
+            int field = g.ic_field[f];
+            patch32(g.code, field, addr - (NX_TEXT_BASE + NX_HDR + field + 4));
+        }
+        patch32(g.code, g.ic_count_at, n);
+        // The counters (one word per block, then the rep counter) follow the file's bytes as
+        // zeroed memory: outside every sealed range, since they change at run time, and already
+        // in the program header that the seal covers.
+        g.ic_bss = 8 * (n + 1);
+        return true;
+    }
+    return false;
 }
 
 // ---- x86-64 encoding -----------------------------------------------------------
@@ -477,20 +1002,26 @@ void setcc_rax(NGen g, int cc) {
 void jmp_l(NGen g, int lab) {
     nb(g, 233);
     rel32_to(g, lab);
+    ic_cut(g);
 }
 
 void jcc_l(NGen g, int cc, int lab) {
     nb(g, 15);
     nb(g, 128 + cc);
     rel32_to(g, lab);
+    ic_cut(g);
 }
 
 void call_l(NGen g, int lab) {
     nb(g, 232);
     rel32_to(g, lab);
+    ic_cut(g);
 }
 
-void ret_i(NGen g) { nb(g, 195); }
+void ret_i(NGen g) {
+    nb(g, 195);
+    ic_cut(g);
+}
 
 void syscall_i(NGen g) {
     if (g.kernel) {
@@ -500,17 +1031,35 @@ void syscall_i(NGen g) {
     }
     nb(g, 15);
     nb(g, 5);
+    ic_cut(g);
+}
+
+// exit_group(rdi). In an instrumented build the instruction count is reported first; the
+// two instructions here are counted with the block that ends with them.
+void exit_group_i(NGen g) {
+    if (ic_live(g)) {
+        int s = g.code.len();
+        nb(g, 232);
+        rel32_to(g, g.ic_report);
+        g.ic_skip_s.push(s);
+        g.ic_skip_e.push(g.code.len());
+    }
+    mov_ri(g, RAX, 231);
+    syscall_i(g);
 }
 
 void rep_movsb(NGen g) {
     nb(g, 252); // cld: copy toward increasing addresses
+    ic_rep_pre(g);
     nb(g, 243);
     nb(g, 164);
 }
 
 void repe_cmpsb(NGen g) {
+    ic_rep_pre(g);
     nb(g, 243);
     nb(g, 166);
+    ic_rep_post(g);
 }
 
 // Every frame keeps its layout descriptor at [rbp - 8]: the collector reads it to find
@@ -564,6 +1113,7 @@ void panic_with(NGen g, string what, string cwe, int loc, int loc_disp) {
     // A returning panic handler must never reach the success continuation.
     nb(g, 15);
     nb(g, 11); // ud2
+    ic_cut(g);
 }
 
 // Jump to a panic if condition cc holds.
@@ -661,7 +1211,7 @@ void safepoint(NGen g) {
         if (g.tstack[k]) { refs.push(n - 1 - k); }
     }
     if (refs.len() > 0) {
-        g.sp_at.push(g.code.len());
+        g.sp_at.push(ic_here(g));     // the return address: the next block's increment, if counting
         g.sp_refs.push(refs);
     }
 }
@@ -765,6 +1315,7 @@ void emit_alloc(NGen g) {
     mov_rr(g, RDI, RAX);
     alu_ri(g, 0, RDI, 16);
     mov_ri(g, RAX, 0);
+    ic_rep_pre(g);
     nb(g, 243);
     nb(g, 170);                                 // rep stosb: zero the payload
     mov_rr(g, RAX, RDX);
@@ -799,8 +1350,7 @@ void emit_stack_overflow(NGen g) {
     call_l(g, rt_label(g, "write_all"));
     call_l(g, rt_label(g, "flush"));
     mov_ri(g, RDI, 101);
-    mov_ri(g, RAX, 231);
-    syscall_i(g);
+    exit_group_i(g);
 }
 
 // stralloc: rdi = length -> rax = string of that length, all bytes zero.
@@ -1248,6 +1798,7 @@ void emit_lists(NGen g) {
     shift_ri(g, 4, RCX, 3);
     load(g, RDI, R8, 16);
     mov_ri(g, RAX, 0);
+    ic_rep_pre(g);
     nb(g, 243);                                 // heap-copy: null (zeroes the elements)
     nb(g, 170);                                 // rep stosb
     store(g, R8, 0, RAX);                       // heap-store: scalar (length)
@@ -1385,8 +1936,7 @@ void emit_intrinsic(NGen g, string name) {
     } else if (name == "rt_sys_exit") {
         call_l(g, rt_label(g, "flush"));
         load(g, RDI, RBP, arg_disp(0, 1));
-        mov_ri(g, RAX, 231);
-        syscall_i(g);
+        exit_group_i(g);
     } else if (name == "rt_argc") {
         mov_ri(g, RDX, NX_DATA_BASE);
         load(g, RAX, RDX, ND_ARGC);
@@ -1567,8 +2117,7 @@ void emit_intrinsic(NGen g, string name) {
         call_l(g, rt_label(g, "write_all"));
         call_l(g, rt_label(g, "flush"));
         mov_ri(g, RDI, 103);
-        mov_ri(g, RAX, 231);
-        syscall_i(g);
+        exit_group_i(g);
         bind(g, got);
         mov_ri(g, RDX, NX_DATA_BASE);
         mov_ri(g, RAX, 1);
@@ -1715,6 +2264,7 @@ void emit_intrinsic(NGen g, string name) {
         load(g, RDI, RBP, arg_disp(0, 2));
         load(g, RCX, RBP, arg_disp(1, 2));
         mov_ri(g, RAX, 0);
+        ic_rep_pre(g);
         nb(g, 243);                             // heap-copy: collector (rt_zero, which only the collector calls)
         nb(g, 170);                             // rep stosb
     } else if (name == "rt_data_base") {
@@ -1759,6 +2309,7 @@ void emit_intrinsic(NGen g, string name) {
         mov_rr(g, RDI, RAX);
         mov_rr(g, RAX, RDX);
         nb(g, 252);                             // cld
+        ic_rep_pre(g);
         nb(g, 243);                             // heap-copy: fresh (rep stosq: rcx words of rax at rdi, into storage allocated just before; barriered below)
         nb(g, 72);
         nb(g, 171);
@@ -1816,8 +2367,7 @@ void emit_intrinsic(NGen g, string name) {
         call_l(g, rt_label(g, "write_all"));
         call_l(g, rt_label(g, "flush"));
         mov_ri(g, RDI, 103);
-        mov_ri(g, RAX, 231);
-        syscall_i(g);
+        exit_group_i(g);
         bind(g, got);
         pop_r(g, RAX);
     } else if (name == "rt_flush") {
@@ -3374,7 +3924,8 @@ List<int> frame_enter(NGen g) {
     nb(g, 233);
     at.push(g.code.len());
     nb32(g, 0);
-    at.push(g.code.len());
+    ic_cut(g);
+    at.push(ic_here(g));
     return at;
 }
 
@@ -4322,7 +4873,7 @@ List<int> elf_header(NGen g, int entry) {
     elf_u16(o, 0);
     elf_u16(o, 0);
     elf_phdr(o, 1, 5, 0, NX_TEXT_BASE, code_end, code_end);
-    elf_phdr(o, 1, 6, data_off, NX_DATA_BASE, g.data.len(), g.data.len());
+    elf_phdr(o, 1, 6, data_off, NX_DATA_BASE, g.data.len(), g.data.len() + g.ic_bss);
     if (g.kernel) {
         // The kernel has no process stack to describe: the third header is the PVH note.
         elf_u32(o, 4);
@@ -4469,7 +5020,7 @@ bool nx_omitted(NGen g, Node d) {
     return d.k == N_FN && d.file == g.rt_file && !g.c.net_ipv4 && d.s.len() > 8 && d.s.slice(0, 8) == "rt_net4_";
 }
 
-export string? native_generate(Checker c, List<Node> decls, int rt_file, string map_path, List<string> map_out, List<string> file_names, bool kernel) {
+export string? native_generate(Checker c, List<Node> decls, int rt_file, string map_path, List<string> map_out, List<string> file_names, bool kernel, bool count) {
     NGen g = new NGen{c: c, rt_file: rt_file, code: new List<int>(), data: new List<int>(),
         lab_pos: new List<int>(), fix_at: new List<int>(), fix_lab: new List<int>(),
         fn_lab: new Map<int>(), rt_lab: new Map<int>(), lits: new Map<int>(), globals: new Map<int>(),
@@ -4477,7 +5028,15 @@ export string? native_generate(Checker c, List<Node> decls, int rt_file, string 
         brk: new List<int>(), cont: new List<int>(), ret: mk_type(TY_VOID), failed: false, nfiles: 0,
         track: false, tstack: new List<bool>(), tmax: 0, sp_at: new List<int>(), sp_refs: new List<List<int>>(),
         slot_refs: new List<int>(), descs: new Map<int>(), roots: new List<int>(), const_ints: new Map<int>(),
-        kernel: kernel, k_note: 0, k_entry: 0, k_rx_at: 0};
+        kernel: kernel, k_note: 0, k_entry: 0, k_rx_at: 0,
+        ic: count, ic_on: count, ic_inc: new List<int>(), ic_body: new List<int>(), ic_skip_s: new List<int>(),
+        ic_skip_e: new List<int>(), ic_field: new List<int>(), ic_index: new List<int>(), ic_rep: new List<int>(),
+        ic_rep_cond: new List<bool>(), ic_report: -1, ic_count_at: 0, ic_bss: 0};
+    if (count && kernel) {
+        report(c.ctx, 0, 0, true, "", "--count-instructions applies to Linux images, not to --kernel");
+        return none;
+    }
+    if (count) { g.ic_report = new_label(g); }
     // Fixed words, then the 256 one-byte strings.
     for (int i = 0; i < ND_CHARS; i += 1) { db(g, 0); }
     for (int ch = 0; ch < 256; ch += 1) {
@@ -4564,9 +5123,11 @@ export string? native_generate(Checker c, List<Node> decls, int rt_file, string 
     emit_wb(g);
     emit_output(g);
     if (g.kernel) { emit_kernel_syscalls(g); }
+    if (g.ic) { emit_ic_report(g); }
     emit_gc_tables(g);
     if (!nx_patch_code_fixups(c.ctx, g.code, g.fix_at, g.fix_lab, g.lab_pos)) { return none; }
     if (g.failed) { return none; }
+    if (g.ic && !ic_finish(g)) { return none; }
     int entry = 0;
     if (let s = g.rt_lab.get("_start")) { entry = g.lab_pos[s]; }
     if (g.kernel) {
