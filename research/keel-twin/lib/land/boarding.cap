@@ -5,9 +5,9 @@
 // Nothing is carried along by hand: a palm is sent to the handle wherever the door has taken it, a foot to a step, and #1219's solver finds the rest.
 export const int FREE=0;export const int DOOR=1;export const int HANGS=2;export const int EARTH=3;                // where a key's place is measured: on the vehicle, on the shut door, from the chest, along the ground
 export const int PALM=88;                                                          // from the wrist to the middle of the palm, mm
-export struct Mark { int t;P3 p;int on;int over; }                                          // over: how high the way there arches, for feet
-export struct Track { List<Mark> l;
-    void to(int t,int x,int y,int z,int on,int over){self.l.push(new Mark{t:t,p:p3(x,y,z),on:on,over:over});}
+export struct Held { int t;P3 p;int on;int over; }                                          // over: how high the way there arches, for feet
+export struct Track { List<Held> l;
+    void to(int t,int x,int y,int z,int on,int over){self.l.push(new Held{t:t,p:p3(x,y,z),on:on,over:over});}
 }
 export struct Dial { List<int> l;bool lands;                                                           // t and value, t and value
     // lands: gathers way and keeps it, to stop only when it strikes.
@@ -18,14 +18,14 @@ export struct Posed { Posture p;P3 at_;int turned;int door;List<int> j;P3 palm_l
 }
 export struct Boarding { string into;Footing v;Flap f;P3 door_a;P3 door_b;P3 lintel;bool shuts;bool sits;Country g;Person who;Soup flesh;P3 at_;int long_;Track hip;Track chest;Track left;Track right;Track foot_l;Track foot_r;Dial turned;Dial door;Dial look;Dial nod;Dial toe_l;Dial toe_r;          // toe_l, toe_r: how far each toe points down, mm; minus for up, as on a slope
     P3 local_(P3 w,int turned){int c=m_cos(turned&4095);int s=m_sin(turned&4095);P3 d=p_sub(w,self.at_);return p3((d.x*c+d.z*s)/16384,d.y,(d.z*c-d.x*s)/16384);}
-    P3 place(Mark m,int door,P3 chest,int turned){
+    P3 place(Held m,int door,P3 chest,int turned){
         if(m.on==DOOR){return self.v.placed(self.f.swung(m.p,door));}if(m.on==EARTH){int x=m.p.x-self.v.half;return p3(x,self.g.height(x,m.p.z)+m.p.y,m.p.z);}
         if(m.on==HANGS){int c=m_cos(turned&4095);int s=m_sin(turned&4095);return p_add(chest,(m.p.x*c-m.p.z*s)/16384,m.p.y,(m.p.x*s+m.p.z*c)/16384);}return self.v.placed(m.p);}
     int leg(Track k,int t){int i=0;while(i+2<k.l.len()&&k.l[i+1].t<=t){i+=1;}return i;}
-    P3 follow(Track k,int t,int door,P3 chest,int turned){int i=self.leg(k,t);Mark a=k.l[i];Mark b=k.l[i+1];P3 p=self.place(a,door,chest,turned);P3 q=self.place(b,door,chest,turned);int u=m_clamp((t-a.t)*1024/m_max(b.t-a.t,1),0,1024);P3 r=p_mix(p,q,ease(u),1024);r.y=r.y+b.over*m_sin(u*2)/16384;return r;}
+    P3 follow(Track k,int t,int door,P3 chest,int turned){int i=self.leg(k,t);Held a=k.l[i];Held b=k.l[i+1];P3 p=self.place(a,door,chest,turned);P3 q=self.place(b,door,chest,turned);int u=m_clamp((t-a.t)*1024/m_max(b.t-a.t,1),0,1024);P3 r=p_mix(p,q,ease(u),1024);r.y=r.y+b.over*m_sin(u*2)/16384;return r;}
     // Holding still between two marks at one place: the hand has hold, or the foot bears.
-    bool still(Track k,int t){int i=self.leg(k,t);Mark a=k.l[i];Mark b=k.l[i+1];return t>=b.t||t<=a.t||(a.on==b.on&&a.p.x==b.p.x&&a.p.y==b.p.y&&a.p.z==b.p.z);}
-    bool grips(Track k,int t){int i=self.leg(k,t);Mark a=k.l[i];if(t>=k.l[i+1].t){a=k.l[i+1];}return self.still(k,t)&&a.on!=HANGS;}
+    bool still(Track k,int t){int i=self.leg(k,t);Held a=k.l[i];Held b=k.l[i+1];return t>=b.t||t<=a.t||(a.on==b.on&&a.p.x==b.p.x&&a.p.y==b.p.y&&a.p.z==b.p.z);}
+    bool grips(Track k,int t){int i=self.leg(k,t);Held a=k.l[i];if(t>=k.l[i+1].t){a=k.l[i+1];}return self.still(k,t)&&a.on!=HANGS;}
     // Has this hand nothing in it, nor will have or had within a quarter of a second?
     bool idle(Track k,int t){for(int d=-28;d<=28;d+=4){if(self.grips(k,m_clamp(t+d,0,self.long_))){return false;}}return true;}
     Posed at_time(int t){int d=self.door.at_(t);int r=self.turned.at_(t);P3 no=p3(0,0,0);P3 ch=self.follow(self.chest,t,d,no,r);P3 hi=self.follow(self.hip,t,d,no,r);
@@ -38,11 +38,11 @@ export struct Boarding { string into;Footing v;Flap f;P3 door_a;P3 door_b;P3 lin
         Posed q=new Posed{p:p,at_:self.at_,turned:r,door:d,j:j,palm_l:no,palm_r:no,want_l:pl,want_r:pr,grips_l:self.grips(self.left,t),grips_r:self.grips(self.right,t),hip:hi,head:no,foot_l:fl,foot_r:fr,down_l:self.still(self.foot_l,t),down_r:self.still(self.foot_r,t)};
         q.palm_l=q.out_(al);q.palm_r=q.out_(ar);q.head=q.out_(p3(j[6],j[7],j[8]));return q;}
     // Dust that a boot has raised in the last few seconds: where a foot came down on soil, and when.
-    void scuffs(List<Puff> l,int t){List<Track> two=new List<Track>();two.push(self.foot_l);two.push(self.foot_r);for(int k=0;k<2;k+=1){Track f=two[k];for(int i=1;i<f.l.len();i+=1){Mark a=f.l[i-1];Mark b=f.l[i];if(b.t>t||(a.p.x==b.p.x&&a.p.z==b.p.z)){continue;}P3 p=self.place(b,0,p3(0,0,0),0);int soil=self.g.height(p.x,p.z);if(m_abs(p.y-90-soil)<45){scuffed(l,p3(p.x,soil,p.z),t-b.t);}}}}
+    void scuffs(List<Puff> l,int t){List<Track> two=new List<Track>();two.push(self.foot_l);two.push(self.foot_r);for(int k=0;k<2;k+=1){Track f=two[k];for(int i=1;i<f.l.len();i+=1){Held a=f.l[i-1];Held b=f.l[i];if(b.t>t||(a.p.x==b.p.x&&a.p.z==b.p.z)){continue;}P3 p=self.place(b,0,p3(0,0,0),0);int soil=self.g.height(p.x,p.z);if(m_abs(p.y-90-soil)<45){scuffed(l,p3(p.x,soil,p.z),t-b.t);}}}}
     void lay(Soup s,Posed q){if(self.flesh.t.len()==0){self.flesh=scalped(body_of(self.who),self.who);}posed(s,self.flesh,q.j,q.at_,q.turned,1);}
 }
 P3 palm_(List<int> j,int a){P3 e=p3(j[a*3+3],j[a*3+4],j[a*3+5]);P3 w=p3(j[a*3+6],j[a*3+7],j[a*3+8]);P3 u=p_unit(p_sub(w,e));return p_add(w,u.x*PALM/16384,u.y*PALM/16384,u.z*PALM/16384);}
-export Track track_(){return new Track{l:new List<Mark>()};}
+export Track track_(){return new Track{l:new List<Held>()};}
 export Dial dial_(string l){return new Dial{l:nums(l),lands:false};}
 // Walking: so many steps along x at one z, from t onwards, each foot planted where the surface is. under gives its height at a distance along the way.
 // Arms swing against the legs. Everything is left ready for the next thing at the time returned.

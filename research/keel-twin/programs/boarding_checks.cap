@@ -50,6 +50,9 @@ int main(){
     int wind=pushed_down(97862,8180);bad+=failed_($"a rotor's wind: {wind} mm/s against 13,784 by hand",m_abs(wind-13784)<=20,"not so");n+=1;
     // Nothing is raised by a wind too weak to raise it, and a cloud thins as it ages.
     List<Puff> calm=new List<Puff>();blown(calm,g,0,0,8180,2500,100);List<P3> one=new List<P3>();one.push(p3(0,0,0));List<P3> out_=new List<P3>();out_.push(p3(16384,0,0));List<Puff> young=new List<Puff>();settled(young,one,out_,9000,60);List<Puff> old=new List<Puff>();settled(old,one,out_,9000,600);bad+=failed_("a weak wind raises nothing, and dust thins with time",calm.len()==0&&young.len()>0&&old[0].deep<young[0].deep&&old[0].size>young[0].size,"not so");n+=1;
+    // A loaded tyre: flat on the ground for as long as the chord of its circle there, 2*sqrt(327^2-276^2) = 351 mm; as high as its radius above the axle; and round when it hangs. Read at its corners, 21 mm apart, so to one of those at each end.
+    Soup w1=soup();tyre(327,276,247,279).fit(w1,p3(0,0,0),1,true,0x808080);Soup w2=soup();tyre(327,276,247,279).fit(w2,p3(0,0,0),1,false,0x808080);int low=9999;int top=0;int fore=0;for(int k=3;k<w1.t.len();k+=18){for(int c=0;c<3;c+=1){int y=w1.t[k+c*5+1];low=m_min(low,y);top=m_max(top,y);if(y<=1){fore=m_max(fore,m_abs(w1.t[k+c*5]));}}}int hangs=9999;for(int k=3;k<w2.t.len();k+=18){for(int c=0;c<3;c+=1){hangs=m_min(hangs,w2.t[k+c*5+1]);}}
+    bad+=failed_($"a tyre that bears weight: lowest point at {low} mm, flat for {fore*2} mm of 351, top at {top} mm; hanging free, lowest at {hangs}",low==0&&m_abs(fore*2-351)<=2*2*3142*327/1000/96&&m_abs(top-603)<=2&&hangs>=0&&hangs<=2,"not so");n+=1;
     println($"{n-bad} passed, {bad} failed");if(bad>0){return 1;}return 0;
 }
 int area_(Soup s,int mat){int a=0;List<int> t=s.t;for(int k=0;k<t.len();k+=18){if(t[k+1]==mat){P3 o=p3(t[k+3],t[k+4],t[k+5]);a+=m_len(p_cross(p_sub(p3(t[k+8],t[k+9],t[k+10]),o),p_sub(p3(t[k+13],t[k+14],t[k+15]),o)))/2;}}return a/100;}
