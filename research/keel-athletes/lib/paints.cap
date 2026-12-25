@@ -39,6 +39,8 @@ export void blade_look(Paints p,Look_ k,int px,int py,int pz,int high,int own,in
 export void ground_look(Paints p,Look_ k,int field,int px,int pz,int foot){
     k.shine=400;k.rough=900;
     if(field==ON_GRASS){k.r=270;k.g=380;k.b=140;int v=(soft(px+9000000,pz+9000000,600)-512)*300/512;times_(k,900+v,900+v,900+v);return;}
+    if(field==ON_ROAD){ // stones in bitumen, polished a little where wheels run
+        k.r=560;k.g=555;k.b=540;int s=(soft(px+9000000,pz+9000000,150)-512)*420/512+(soft(px+5000000,pz+9000000,60)-512)*260/512;int w=(soft(px+7000000,pz+9000000,24000)-512)*130/512;if(foot>90){s=s*90/foot;}times_(k,1000+s+w,1000+s+w,1000+s+w);k.rough=820;k.shine=480;return;}
     // A court: rolled acrylic over asphalt, with sand in it, worn, and two inch lines.
     int x=px/PER_MM;int z=pz/PER_MM;p.rgb(k,p.court_a);bool key=x>-2450&&x<2450&&z>-1500&&z<4300;if(key){p.rgb(k,p.court_b);}int r=whole_root_(x*x+(z+1500)*(z+1500));
     bool line=(m_abs(m_abs(x)-2450)<26&&z>-1500&&z<4326)||(m_abs(z-4300)<26&&m_abs(x)<2476)||(m_abs(r-6750)<26&&z>-1500)||(z< -1450&&z> -1500)||(m_abs(whole_root_(x*x+(z-4300)*(z-4300))-1800)<26);
@@ -57,6 +59,8 @@ export void seen_as(Paints p,Look_ k,Stock_ s,int g0,int g1,int g2,int ax,int ay
     if(m==OF_SOCK){Strip_ c=p.kits[s.which];int down=-(g1+s.seed)/PER_MM;p.rgb(k,c.a);if(c.style==1&&down>14&&down<70&&(down/14)%2==1){p.rgb(k,c.b);}if(c.style==2&&down<46){p.rgb(k,c.b);}if(near&&foot<60){int u=(g0*3/2+g2+400000)%96;if(u<34){times_(k,760,760,760);}}k.rough=850;k.shine=420;k.sheen=2200;k.bump=500;return;}
     if(m==OF_BALL){ball_look(p,k,s,g0,g1,g2);return;}
     if(m==OF_TIMBER){p.rgb(k,s.which);int v=(soft(g0/14,g1+g2/2,34)-512)*330/512+(soft(g0/5,g1+g2/3,150)-512)*200/512;times_(k,1000+v,1000+v*11/10,1000+v*12/10);k.rough=600;k.shine=560;k.bump=500;return;}
+    if(m==OF_LACQUER){p.rgb(k,s.which);k.rough=s.extra;k.shine=760;return;}
+    if(m==OF_METAL){p.rgb(k,s.which);k.shine=2200+(k.r+k.g+k.b)*7/6;times_(k,240,240,240);k.rough=s.extra;return;}         // what a metal gives back is nearly all gleam: about as much as its colour says
     if(m==OF_STEEL){p.rgb(k,s.which);k.rough=350;k.shine=9000;return;}
     p.rgb(k,s.which);k.rough=s.extra;k.shine=600;int v=(soft3(px,py,pz,400)-512)*60/512;times_(k,1000+v,1000+v,1000+v);if(m==OF_RUBBER){k.bump=400;}if(m==OF_PLAIN&&near&&s.extra<700&&foot<70){int u=(px+pz+8000000)%70;int w=(py+800000)%70;if(u<30&&w<30){times_(k,800,800,800);}}
 }

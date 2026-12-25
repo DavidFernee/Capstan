@@ -1,0 +1,81 @@
+// Keel cycle: chain. Every link where it lies, both derailleurs where the gear has put them, and a whole bicycle placed as it rides.
+//
+//   Riding r=riding();  r.lean=...;  r.g=gears_now(d);          d: a Drive (lib/drive); gears_set(z,ring,cog,crank) without one
+//   List<Carved> l=m.stands(r);                                    all of it, ready for a camera
+//
+// The links are laid along the way the chain runs (`ChainPath`), one pin to each hollow of the ring as the cranks have turned it. The ring leads and the
+// sprockets are drawn where the chain has them: on a freewheel nobody can see the difference, and no tooth ever stands in a roller.
+export struct Gearing { int cog;int cog_was;int ring;int ring_was;int fed;int need;int fed_ring;int need_ring;int guide_x;int cage_x;int crank;int run;int cassette; }
+export Gearing gears_now(Drive d){return new Gearing{cog:d.cog,cog_was:d.cog_was,ring:d.ring,ring_was:d.ring_was,fed:d.fed,need:d.need,fed_ring:d.fed_ring,need_ring:d.need_ring,guide_x:d.guide_x,cage_x:d.cage_x,crank:d.crank,run:d.run,cassette:d.cassette};}
+export Gearing gears_set(int ring,int cog,int crank){return new Gearing{cog:cog,cog_was:cog,ring:ring,ring_was:ring,fed:UNTIED,need:0,fed_ring:UNTIED,need_ring:0,guide_x:q_int(cog),cage_x:q_int(ring),crank:crank,run:0,cassette:0};}
+// How it stands: `on` is the ground under it and which way it heads; angles are science/real's radians, right above nought; a pedal's from level, toe up.
+export struct Riding { At_ on;int lean;int steer;int rear;int front;int pedal_l;int pedal_r;Gearing g; }
+export At_ level_ground(){return new At_{o:p3(0,0,0),x:p3(WHOLE,0,0),y:p3(0,WHOLE,0),z:p3(0,0,WHOLE)};}
+export Riding riding(){return new Riding{on:level_ground(),lean:0,steer:0,rear:0,front:0,pedal_l:0,pedal_r:0,g:gears_set(1,5,0)};}
+// Turned by an angle about a line through the frame's own place.
+export At_ turned_about(At_ a,P3 line,int angle){return new At_{o:a.o,x:about_(a.x,line,angle),y:about_(a.y,line,angle),z:about_(a.z,line,angle)};}
+P3 about_(P3 v,P3 k,int angle){int c=q_cos(angle)>>8;int s=q_sin(angle)>>8;P3 w=across_both(k,v);int d=dot_(k,v);int e=WHOLE-c;int m=(d*e)>>20;return one_long(p3(((v.x*c+w.x*s)>>20)+((k.x*m)>>20),((v.y*c+w.y*s)>>20)+((k.y*m)>>20),((v.z*c+w.z*s)>>20)+((k.z*m)>>20)));}
+export At_ stood_in(At_ on,At_ a){return new At_{o:on.put(a.o.x,a.o.y,a.o.z),x:on.way(a.x.x,a.x.y,a.x.z),y:on.way(a.y.x,a.y.y,a.y.z),z:on.way(a.z.x,a.z.y,a.z.z)};}
+export At_ square_at(P3 o){return new At_{o:o,x:p3(WHOLE,0,0),y:p3(0,WHOLE,0),z:p3(0,0,WHOLE)};}
+
+// ---- the way the links go
+int softly_(int t){t=q_clamp(t,0,Q_ONE);return q_mul(q_mul(t,t),3*Q_ONE-2*t);}
+// Where a place on one loop is, with its x: tenths of a millimetre times 2^28 there; metres along and up from the rear axle.
+struct Spot_ { int x;int y;int z; }
+Spot_ spot_on(Sizes z,ChainPath p,int cog,int ring,int guide,int along){int part=p.place(along);int c=cog_x(z,q_int(cog));int r=ring_x(z,q_int(ring));int x=guide;
+    if(part==0){x=c;}else if(part==1){x=r;}else if(part>3){int i=part-4;int n=q_mul(p.turns[i],p.teeth[i]*Q_TURN_1);int t=q_clamp(q_div(along-p.start(i)-n,q_max(q_div(p.long_[i],PITCH),1)),0,Q_ONE);int a=guide;int b=guide;if(i==0){a=c;b=r;}if(i==1){a=r;}if(i==3){b=c;}x=a+q_mul(b-a,t);}
+    return new Spot_{x:x,y:p.hy_,z:p.hz_};}
+// The angle of a wheel's hollows, from the top and forwards, that fits the pins now on it.
+int hollows_(ChainPath p,int wheel,int base){int from=p.start(wheel);int along=from+((base-from)&(Q_ONE-1));p.place(along);return q_angle(p.hz_-p.cz[wheel],p.hy_-p.cy[wheel]);}
+export struct LaidChain { List<P3> pins;ChainPath path;int base;int cassette;int guide; }           // pins: from the rear axle, 1/1280 mm; cassette: how far round it is drawn, radians
+export LaidChain laid_chain(Sizes z,Gearing g){
+    ChainPath now=path_of(z,z.cogs[g.cog],z.rings[g.ring]);ChainPath was=now;bool cogs=g.fed!=UNTIED;bool rings=g.fed_ring!=UNTIED;if(cogs||rings){was=path_of(z,z.cogs[g.cog_was],z.rings[g.ring_was]);}
+    // A pin lies in each hollow of the ring, and the ring has turned as the cranks have.
+    int s1=now.start(1);int step=Q_TURN/z.rings[g.ring];int beta=q_angle(-now.ty[0],now.tz[0]);int base=s1+q_div(g.crank-beta,step);base=base+((g.run-base+Q_ONE/2)>>28)*Q_ONE;
+    int guide=cog_x(z,g.guide_x);List<P3> pins=new List<P3>();int all_=q_int(z.links);int old1=was.start(1);int old2=was.start(2);
+    for(int k=0;k<z.links;k+=1){int along=q_int(k)+base;along=along%all_;if(along<0){along+=all_;}Spot_ a=spot_on(z,now,g.cog,g.ring,guide,along);int w=Q_ONE;
+        if(cogs){if(along<old1){w=softly_((g.fed-along)/3);}else if(along>=old2){w=softly_(g.fed/3);}else{w=0;}}
+        else if(rings){if(along<old1){w=softly_(g.fed_ring/3);}else if(along<old2){w=softly_((g.fed_ring-along+old1)/3+Q_ONE/3);}else{w=softly_(q_div(g.fed_ring,q_max(g.need_ring,1)));}}
+        if(w<Q_ONE){Spot_ b=spot_on(z,was,g.cog_was,g.ring_was,guide,along);a.x=b.x+q_mul(a.x-b.x,w);a.y=b.y+q_mul(a.y-b.y,w);a.z=b.z+q_mul(a.z-b.z,w);}
+        pins.push(p3(q_to(a.x,TENTH),q_to(a.y,1280000),q_to(a.z,1280000)));}
+    int fits=hollows_(now,0,base);int each=Q_TURN/z.cogs[g.cog];int turn=fits+((g.cassette-fits+each/2)/each)*each;return new LaidChain{pins:pins,path:now,base:base,cassette:turn,guide:guide};}
+P3 thirty_seconds(P3 a){return p3((a.x+20)/40,(a.y+20)/40,(a.z+20)/40);}
+// One side plate, cut from sheet: round about each pin and waisted between. n: the way out of the sheet.
+const List<int> PLATE_S=nums("-41 -29 0 34 63 93 127 156 168 156 127 93 63 34 0 -29");const List<int> PLATE_V=nums("0 29 42 33 28 33 42 29 0 -29 -42 -33 -28 -33 -42 -29");
+void link_plate(Carved f,int part,P3 a,P3 d,P3 u,P3 n,int x,int half){int m=PLATE_S.len();for(int e=0;e<2;e+=1){int h=half;P3 o=n;if(e==1){h=-half;o=less_(n);}int base=0;for(int i=0;i<m;i+=1){P3 q=along_by(along_by(along_by(a,d,PLATE_S[i]*TENTH),u,PLATE_V[i]*TENTH),n,(x+h)*TENTH/10);int k=corner_(f,thirty_seconds(q),o);if(i==0){base=k;}}for(int i=1;i+1<m;i+=1){f.face_(part,base,base+i,base+i+1,false);}}
+    int base=0;for(int i=0;i<m;i+=1){P3 q=along_by(along_by(a,d,PLATE_S[i]*TENTH),u,PLATE_V[i]*TENTH);P3 o=one_long(plus(along_by(p3(0,0,0),d,(PLATE_S[i]-63)*300),along_by(p3(0,0,0),u,PLATE_V[i]*900)));int k=corner_(f,thirty_seconds(along_by(q,n,(x+half)*TENTH/10)),o);corner_(f,thirty_seconds(along_by(q,n,(x-half)*TENTH/10)),o);if(i==0){base=k;}}
+    for(int i=0;i<m;i+=1){int j=(i+1)%m;f.face_(part,base+i*2,base+j*2,base+i*2+1,false);f.face_(part,base+j*2,base+j*2+1,base+i*2+1,false);}}
+// All the links, from the rear axle.
+export Carved chain_of(LaidChain l){Carved f=carved();int outer=made_of(f,stock_of(OF_METAL,0xA3A6A9,3,260));int inner=made_of(f,stock_of(OF_METAL,0x86898C,4,300));int roller=made_of(f,stock_of(OF_METAL,0x77797B,5,240));int n=l.pins.len();
+    for(int k=0;k<n;k+=1){P3 a=l.pins[k];P3 b=l.pins[(k+1)%n];P3 d=one_long(less(b,a));P3 u=one_long(across_both(d,LEFTWARD));P3 across=across_both(u,d);int x=155;int half=42;int p=inner;if(k%2==0){x=245;half=40;p=outer;}
+        for(int s=-1;s<=1;s+=2){link_plate(f,p,a,d,u,across,s*x,half);}P3 o=thirty_seconds(a);lathe_(f,roller,o,across,nums("-11 11"),nums("38 38"),12);lathe_(f,outer,o,across,nums("-29 -29 29 29"),nums("0 17 17 0"),8);}
+    size_up(f);return f;}
+// Both derailleurs, from the rear axle. The body behind is a pair of arms from the hanger to a knuckle by the upper pulley; the cage swings on that.
+export Carved derailleurs(Sizes z,Gearing g,LaidChain l,Livery v){
+    Carved f=carved();int black=made_of(f,lacquer_(0x1A1B1F,260));int metal=made_of(f,stock_of(OF_METAL,v.metal,3,260));int plastic=made_of(f,lacquer_(0x26272B,480));ChainPath p=l.path;int gx=q_to(l.guide,1);
+    P3 up=p3(gx,q_to(p.cy[3],10000),q_to(p.cz[3],10000));P3 low=p3(gx,q_to(p.cy[2],10000),q_to(p.cz[2],10000));
+    for(int i=2;i<4;i+=1){P3 c=up;if(i==2){c=low;}int a=q_to(q_mul(hollows_(p,i,l.base),Q_TURN_1),WHOLE_TURN);P3 o=kept_at(c.x,c.y,c.z);toothed_(f,plastic,o,z.guide,a,even_(38*PER_MM/10),0,9*PER_MM/10);turned_part(f,metal,o,"-48 -48 48 48","0 42 42 0",16);}
+    P3 d=one_long(less(low,up));P3 side=across_both(d,LEFTWARD);for(int s=-1;s<=1;s+=2){List<P3> c=new List<P3>();c.push(shift_by(along_by(up,d,-130),s*46,0,0));c.push(shift_by(along_by(along_by(up,d,200),side,20),s*46,0,0));c.push(shift_by(along_by(along_by(up,d,520),side,-15),s*46,0,0));c.push(shift_by(along_by(low,d,110),s*46,0,0));tube_(f,black,c,"9 9 9 9","95 120 85 60",LEFTWARD,4,900);}
+    P3 h=p3(-770,-280,30);P3 k=shift_by(up,-150,60,-70);tube_(f,black,through_(shift_by(h,0,60,-20),shift_by(h,-30,-150,10)),"95 90","95 100",LEFTWARD,4,800);
+    for(int e=-1;e<=1;e+=2){tube_(f,black,through_(shift_by(h,-30,-110,e*62),shift_by(k,0,0,e*62)),"34 34","52 48",p3(0,0,WHOLE),4,700);}
+    tube_(f,black,through_(shift_by(k,-60,10,0),shift_by(k,92,-20,30)),"125 115","120 112",p3(0,0,WHOLE),4,900);turned_part(f,metal,kept_at(h.x-95,h.y,h.z),"-14 -14 0 0","0 62 62 0",18);turned_part(f,metal,kept_at(k.x-70,k.y,k.z),"-14 -14 0 0","0 60 60 0",18);
+    // in front: two plates either side of the chain, just behind the top of the large ring
+    int bz=z.stay_level();int by=-z.drop;int r=q_to(pitch_radius(z.rings[z.rings.len()-1]),10000);int cx=q_to(ring_x(z,g.cage_x),1);
+    for(int s=-1;s<=1;s+=2){List<P3> c=new List<P3>();int x=cx+s*56;c.push(p3(x+s*18,by+r-250,bz-820));c.push(p3(x+s*8,by+r-60,bz-420));c.push(p3(x,by+r+35,bz-60));c.push(p3(x,by+r-20,bz+260));tube_(f,metal,c,"6 6 6 6","62 118 82 38",LEFTWARD,5,900);}
+    tube_(f,metal,through_(p3(cx-64,by+r+118,bz-250),p3(cx+64,by+r+118,bz-250)),"70 70","7 7",p3(0,0,WHOLE),2,700);
+    tube_(f,black,through_(p3(-235,by+r+180,bz-370),p3(cx+40,by+r+150,bz-300)),"120 100","95 60",p3(0,0,WHOLE),4,800);tube_(f,black,through_(p3(-215,by+r+60,bz-360),p3(-215,by+r+330,bz-440)),"70 65","120 110",LEFTWARD,4,800);
+    size_up(f);return f;}
+// ---- all of it
+export At_ bike_frame(Riding r){return turned_about(r.on,r.on.z,r.lean);}
+// The frame of what turns with the bars, and of a pedal, in the bicycle's own.
+export At_ bars_frame(Machine m,Riding r){return turned_about(square_at(m.steers_at),m.steers_by,-r.steer);}
+export At_ pedal_frame(Machine m,Riding r,int i){P3 at_=m.pedals_at[i];At_ c=turned_about(square_at(m.cranks_at),LEFTWARD,r.g.crank);At_ p=square_at(c.put(at_.x-m.cranks_at.x,at_.y-m.cranks_at.y,at_.z-m.cranks_at.z));int a=r.pedal_l;if(i==1){a=r.pedal_r;}return turned_about(p,LEFTWARD,-a);}
+export List<Carved> bicycle(Machine m,Riding r,Livery v){
+    At_ b=bike_frame(r);At_ home=square_at(p3(0,0,0));List<Carved> l=new List<Carved>();l.push(carried_(m.frame,home,b));
+    At_ s=bars_frame(m,r);l.push(carried_(m.fork,square_at(m.steers_at),stood_in(b,s)));
+    P3 e=less(m.front_at,m.steers_at);At_ w=new At_{o:s.put(e.x,e.y,e.z),x:s.x,y:s.y,z:s.z};l.push(carried_(m.front,square_at(m.front_at),stood_in(b,turned_about(w,w.x,r.front))));
+    l.push(carried_(m.rear,square_at(m.rear_at),stood_in(b,turned_about(square_at(m.rear_at),LEFTWARD,r.rear))));
+    LaidChain c=laid_chain(m.z,r.g);l.push(carried_(m.cassette,square_at(m.rear_at),stood_in(b,turned_about(square_at(m.rear_at),LEFTWARD,c.cassette))));
+    l.push(carried_(m.cranks,square_at(m.cranks_at),stood_in(b,turned_about(square_at(m.cranks_at),LEFTWARD,r.g.crank))));
+    for(int i=0;i<2;i+=1){l.push(carried_(m.pedals[i],square_at(m.pedals_at[i]),stood_in(b,pedal_frame(m,r,i))));}
+    l.push(carried_(chain_of(c),home,stood_in(b,square_at(m.rear_at))));l.push(carried_(derailleurs(m.z,r.g,c,v),home,stood_in(b,square_at(m.rear_at))));return l;}

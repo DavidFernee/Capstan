@@ -1,0 +1,31 @@
+// The gears, the chain and the freewheel, against what must be so and what was measured.
+const int HZ=2000;
+Drive in_gear(int ring,int cog,int wheel){Sizes z=road_bike();Drive d=drive(z);d.ring=ring;d.ring_was=ring;d.want_ring=ring;d.cog=cog;d.cog_was=cog;d.want_cog=cog;d.guide_x=q_int(cog);d.cage_x=q_int(ring);d.spin=q_div(wheel*z.cogs[cog],q_int(z.rings[ring]));return d;}
+void loops(Tester t){Sizes z=road_bike();int bad=0;int most=0;int lo=1<<40;int hi=-lo;int near=1<<40;
+    for(int r=0;r<z.rings.len();r+=1){for(int c=0;c<z.cogs.len();c+=1){Path p=path_of(z,z.cogs[c],z.rings[r]);if(!p.taut){bad+=1;}most=q_max(most,q_abs(p.all_()-q_int(z.links)));lo=q_min(lo,p.swing);hi=q_max(hi,p.swing);
+            // The chain's own evenness: every link the same length from the last wherever it lies on a straight, and on a wheel no longer.
+            p.place(0);int hz=p.hz_;int hy=p.hy_;for(int k=1;k<=z.links;k+=1){p.place(q_int(k));int dz=p.hz_-hz;int dy=p.hy_-hy;near=q_min(near,q_sqrt(q_mul(dz,dz)+q_mul(dy,dy)));hz=p.hz_;hy=p.hy_;}}}
+    t.that(bad==0,$"one loop of {z.links} links reaches round all 24 pairs of sprockets, with the cage between {q_to(lo*360,1000)/6283} and {q_to(hi*360,1000)/6283} degrees");
+    t.that(most<qn(1,10000),$"and is never more than {q_to(most,1000000)} millionths of a link too long or too short");
+    t.that(q_to(PITCH-near,100000)<30,$"links keep their 12.7 mm: the shortest step from pin to pin is {q_to(near,100000)} hundredths of a mm");}
+void ratios(Tester t){Sizes z=road_bike();int worst=0;for(int r=0;r<2;r+=1){for(int c=0;c<12;c+=1){int wheel=q_int(20);Drive d=in_gear(r,c,wheel);int out=0;int from=0;int to=0;for(int i=0;i<HZ*3;i+=1){int _a=d.turn(q_int(30),wheel,HZ);if(i==HZ){from=d.run;}if(i>=HZ){out+=d.spin/HZ;}}int want=q_div(wheel*2*z.cogs[c],q_int(z.rings[r]));worst=q_max(worst,q_abs(q_div(out-want,want)));to=from;if(to<0){return;}}}
+    t.that(q_to(worst,10000)<=20,$"in every gear the cranks turn as the teeth say, within {q_to(worst,10000)} parts in 10,000 (allowed 20)");
+    t.that(z.rolls_out(52,11)>100000&&z.rolls_out(52,11)<102000,$"52 by 11 rolls {z.rolls_out(52,11)/10} mm for a turn, 36 by 30 rolls {z.rolls_out(36,30)/10} mm");}
+void shifts(Tester t){Drive d=in_gear(1,5,q_int(25));
+    d.spin=0;bool ok=d.click(1);for(int i=0;i<HZ*5;i+=1){int _a=d.turn(0,q_int(25),HZ);}t.that(ok&&d.cog==5&&q_abs(d.spin)<Q_ONE/10,"a click while coasting moves the derailleur but not the chain");
+    int n=0;while(!d.settled()&&n<HZ*5){int _a=d.turn(q_int(25),q_int(25),HZ);n+=1;}t.that(d.cog==6&&d.settled(),$"and when the rider pedals again the chain goes across, done in {n*1000/HZ} ms");
+    // Up and down the whole block and both rings, a click at a time. How much of a turn each change takes.
+    d=in_gear(1,0,q_int(30));for(int i=0;i<HZ;i+=1){int _a=d.turn(q_int(20),q_int(30),HZ);}int slow=0;int quick=1<<40;int missed=0;int hold=0;
+    for(int k=0;k<22;k+=1){int by=1;if(k>=11){by=-1;}int was=d.cog;bool _c=d.click(by);int turned=0;int m=0;while(!d.settled()&&m<HZ*4){int _a=d.turn(q_int(20),q_int(30),HZ);turned+=q_int(30)/HZ;m+=1;}if(d.cog!=was+by){missed+=1;}slow=q_max(slow,m*1000/HZ);quick=q_min(quick,m*1000/HZ);hold=q_max(hold,turned);}
+    t.that(missed==0,$"22 changes of sprocket, up the block and down it, each to the next one: {quick} to {slow} ms at 286 turns of the wheel a minute");
+    t.that(hold<Q_TURN*3/2,$"none needs more than a turn and a half of the wheel: at most {q_to(q_div(hold,Q_TURN),100)} hundredths of a turn");
+    d=in_gear(1,6,q_int(25));bool _d=d.click_ring(-1);int m2=0;while(!d.settled()&&m2<HZ*4){int _a=d.turn(q_int(20),q_int(25),HZ);m2+=1;}bool down=d.driving()==36;bool _e=d.click_ring(1);int m3=0;while(!d.settled()&&m3<HZ*4){int _a=d.turn(q_int(20),q_int(25),HZ);m3+=1;}t.that(down&&d.driving()==52,$"from the large ring to the small and back: {m2*1000/HZ} and {m3*1000/HZ} ms");
+    t.that(!in_gear(1,11,Q_ONE).click(1)&&!in_gear(0,0,Q_ONE).click(-1),"there is no sprocket past the last, and asking for one does nothing");}
+void coasting(Tester t){Drive d=in_gear(1,5,q_int(30));d.spin=0;int pulled=0;for(int i=0;i<HZ*10;i+=1){pulled+=d.turn(0,q_int(30),HZ);}t.that(pulled==0&&d.spin==0,"coasting, the wheel turns and the cranks do not");
+    t.near(q_int(d.clicks),q_div(q_int(300*36),Q_TURN),2,"the freewheel's clicks in ten seconds at 30 radians a second");
+    int back=0;for(int i=0;i<HZ;i+=1){back+=d.turn(-q_int(3),q_int(30),HZ);}t.that(back==0&&d.spin<0,"pedalling backwards does not brake the wheel");
+    d=in_gear(1,5,0);d.spin=0;d.lag=Q_TURN/36-Q_ONE/1000;int m=0;int from=d.crank;while(d.pull<q_int(20)&&m<HZ*4){int _a=d.turn(q_int(5),0,HZ);m+=1;}int gone=q_div((d.crank-from)*360,Q_TURN);t.that(gone>0&&gone<q_int(5),$"at a standstill the cranks go {q_to(gone,10)} tenths of a degree at most before the freewheel bites (10 degrees at the wheel)");}
+int kept(int cog,int watts,int cadence){int c=0;Sizes z=road_bike();for(int i=0;i<12;i+=1){if(z.cogs[i]==cog){c=i;}}int spin=q_mul(q_int(cadence),Q_TURN/60);int wheel=q_div(spin*52,q_int(cog));Drive d=in_gear(1,c,wheel);int out=0;int in_=0;for(int i=0;i<HZ*6;i+=1){int x=d.turn(q_div(q_int(watts),d.spin),wheel,HZ);if(i>=HZ*4){out+=q_mul(x,wheel)/HZ;}if(i==HZ*4){in_=d.put_in;}}return q_div(out,d.put_in-in_);}
+void losses(Tester t){println("  Set by the first two; the others follow. Measured figures: Wilson, Bicycling Science, as given by D. Connelly (README).");
+    t.near(kept(13,200,75)*100,qn(969,10),5,"kept of 200 W on 13 teeth, per cent");t.near(kept(13,50,75)*100,qn(921,10),10,"kept of 50 W on 13 teeth, per cent");t.near(kept(19,200,75)*100,qn(976,10),5,"kept of 200 W on 19 teeth, per cent");t.near(kept(24,200,75)*100,qn(974,10),5,"kept of 200 W on 24 teeth, per cent");}
+int main(){Tester t=tester();loops(t);ratios(t);shifts(t);coasting(t);losses(t);return t.done();}

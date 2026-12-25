@@ -1,0 +1,110 @@
+// Keel cycle: saddled. Somebody on the bicycle: feet on the pedals, hands on the hoods, wherever the cranks and the bars have got to.
+//
+//   Sizes z=fitted(road_bike(),b);                     the saddle put where this body needs it, before the bicycle is drawn
+//   Rider w=rider_of(a,z,paints,colours);              once: a minute or two
+//   List<Carved> l=w.rides(m,r);                       again and again: r says how the bicycle stands (lib/chain)
+//
+// Nothing here is a drawing of a pose. The hips rest on the saddle, each ankle is where the pedal and the shoe put it, each wrist is where the hood puts it, and the
+// two bones between find the one way they fit: so if the bicycle does not suit the body, the knee or the elbow shows it, and `knee_bent` says by how much.
+export const int SITS=88;                            // hip joints above the top of the saddle, mm on somebody of 1750
+export const int SITS_BACK=14;                       // and behind the middle of it
+export const int KNEE_WANTED=30;                     // degrees bent with the pedal furthest away: 25 to 35 is what fitters look for (PMC9219349)
+export const int ELBOW_WANTED=24;                    // degrees
+const int SHOE_UNDER=7;                              // from the foot's own sole to the outside of the shoe's, mm
+const int BALL_ON=66;                                // from the ankle forward to the ball of the foot, thousandths of height
+// Two bones from a to `to`, bending towards `knee`. The ways they point, 1/2^20.
+export struct Bent { P3 first;P3 second;int degrees; }
+export Bent two_bones(P3 a,P3 to,int l1,int l2,P3 knee){P3 d=less(to,a);int far=m_clamp(far_apart(a,to),m_abs(l1-l2)+64,l1+l2-8);P3 w=one_long(d);int k=dot_(knee,w);P3 side=one_long(p3(knee.x-((w.x*k)>>20),knee.y-((w.y*k)>>20),knee.z-((w.z*k)>>20)));
+    int x=(l1*l1-l2*l2+far*far)/(2*far);int h=whole_root_(m_max(l1*l1-x*x,0));P3 mid=along_by(along_by(a,w,x),side,h);P3 end=along_by(a,w,far);P3 f=one_long(less(mid,a));P3 s=one_long(less(end,mid));return new Bent{first:f,second:s,degrees:angle_between(f,s)};}
+export int angle_between(P3 a,P3 b){P3 d=less(a,b);int half=whole_root_(d.x*d.x+d.y*d.y+d.z*d.z)/2;return q_to(q_div(2*q_asin_(q_div(q_int(half),q_int(WHOLE)))*360,Q_TURN),1);}
+int q_asin_(int s){return q_angle(s,q_sqrt(q_max(Q_ONE-q_mul(s,s),0)));}
+// How far down the toes point as the pedal goes round: least a little after it is level in front, most a little after it is level behind, 9 to 27 degrees. Judged from riders on film.
+export int toes_down(int crank){return q_mul(degrees_q(1800)+q_mul(degrees_q(900),q_cos(crank-degrees_q(28500))),Q_ONE);}
+export struct Fit { Physique b;Sizes z;int chest;int pelvis; }                 // how far the trunk leans to bring the hands to the hoods, degrees
+export P3 saddle_top(Sizes z){return kept_at(0,z.bracket_up()+sin_of(z.seat,z.saddle),z.bracket_z()-cos_of(z.seat,z.saddle));}
+export P3 hips_at(Physique b,Sizes z){P3 t=saddle_top(z);int per=PER_MM*(b.tall*1000/1750)/1000;return shift_by(t,0,SITS*per,-SITS_BACK*per);}
+// Where an ankle is, and which way the foot points, for a pedal's axle.
+export P3 foot_way(int crank){int a=toes_down(crank);return p3(0,-(q_sin(a)>>8),q_cos(a)>>8);}
+export P3 ankle_over(Physique b,P3 axle,P3 way){P3 up=p3(0,way.z,-way.y);int h=b.tall*PER_MM;P3 a=along_by(axle,up,h*46/1000+SHOE_UNDER*PER_MM+CLEAT_UP*PER_MM/10);return along_by(a,way,-h*BALL_ON/1000);}
+export int knee_bent(Physique b,Sizes z){int least=180;int leg=b.tall*PER_MM*b.legs/1000;P3 h=hips_at(b,z);for(int k=150;k<=200;k+=10){int c=degrees_q(k*100);P3 p=kept_at(0,z.bracket_up()+q_to(q_mul(q_int(z.crank),q_cos(c)),1),z.bracket_z()+q_to(q_mul(q_int(z.crank),q_sin(c)),1));Bent w=two_bones(h,ankle_over(b,p,foot_way(c)),leg*462/1000,leg*464/1000,p3(0,0,WHOLE));least=m_min(least,w.degrees);}return least;}
+// The saddle at the height where the knee is bent as it should be, and the bars brought nearer for shorter arms.
+export Sizes fitted(Sizes z,Physique b){int lo=5700;int hi=8600;while(hi-lo>4){int mid=(lo+hi)/2;z.saddle=mid;if(knee_bent(b,z)>KNEE_WANTED){lo=mid;}else{hi=mid;}}z.saddle=lo;z.stem=m_clamp(1000+(b.tall-1800)*3,700,1300);return z;}
+// Where a wrist goes for the left (1) or right (-1) hood, in the frame of the bicycle with its bars straight; and the ways of the hand and palm.
+export P3 wrist_on(Physique b,Sizes z,int s){P3 e=hood_at(z,s);int per=PER_MM*(b.tall*1000/1750)/1000;P3 p=palm_way(s);return along_by(along_by(e,p,-(17*PER_MM+17*per)),hand_way(s),-78*per);}
+P3 hand_way(int s){return one_long(p3(-s*140,-120,1000));}
+P3 palm_way(int s){P3 h=hand_way(s);P3 p=one_long(p3(-s*560,-830,0));int k=dot_(h,p);return one_long(p3(p.x-((h.x*k)>>20),p.y-((h.y*k)>>20),p.z-((h.z*k)>>20)));}
+export P3 bars_middle(Sizes z){int hs=sin_of(z.head,1000);int hc=cos_of(z.head,1000);P3 st=shift_by(p3(0,z.bracket_up()+z.stack,z.bracket_z()+z.reach),0,370*hs/1000,-370*hc/1000);int rise=9000-z.head-600;return shift_by(st,0,sin_of(rise,z.stem),cos_of(rise,z.stem));}
+export P3 hood_at(Sizes z,int s){P3 b=bars_middle(z);return kept_at(s*(z.bars/2-15),b.y+5,b.z+1010);}
+// The whole of a body on the bicycle, in the bicycle's own frame. `bars` turns the hands with the bars.
+export Rig seated_rig(Physique b,Sizes z,int chest,Riding r,At_ bars,P3 pivot,List<P3> pedals){
+    Stance p=standing_pose();p.pelvis(0,chest*72/100,0);p.chest(0,chest,0);p.head(0,m_max(chest-44,4),0);P3 h=hips_at(b,z);int tall=b.tall*PER_MM;int leg=tall*b.legs/1000;At_ straight=square_at(pivot);
+    for(int s=0;s<2;s+=1){int a=1-2*s;int c=r.g.crank;if(s==0){c+=Q_TURN/2;}P3 way=foot_way(c);P3 hip=shift_by(h,a*b.hip*tall/2000,0,0);Bent w=two_bones(hip,ankle_over(b,pedals[s],way),leg*462/1000,leg*464/1000,one_long(p3(a*60,200,1000)));p.thigh(s,w.first.x,w.first.y,w.first.z);p.shin(s,w.second.x,w.second.y,w.second.z);p.foot(s,way.x,way.y,way.z);p.knee(s,0,0,WHOLE);
+        P3 hd=hand_way(a);P3 pm=palm_way(a);hd=bars.way(hd.x,hd.y,hd.z);pm=bars.way(pm.x,pm.y,pm.z);p.hand(s,hd.x,hd.y,hd.z);p.palm(s,pm.x,pm.y,pm.z);p.upper_arm(s,a*10,-70,70);p.forearm(s,0,-20,98);p.fingers(s,420,80,350);}
+    Rig g=rigged(b,p);for(int k=0;k<3;k+=1){for(int s=0;s<2;s+=1){int a=1-2*s;P3 d=less(h,g.pelvis.o);P3 so=plus(g.upper[s].o,d);P3 l=straight.back(wrist_on(b,z,a));Bent w=two_bones(so,bars.put(l.x,l.y,l.z),g.arm,g.forearm,one_long(p3(a*620,-780,-100)));p.upper_arm(s,w.first.x,w.first.y,w.first.z);p.forearm(s,w.second.x,w.second.y,w.second.z);}g=rigged(b,p);}
+    P3 d=less(h,g.pelvis.o);g.shift(d.x,d.y,d.z);return g;}
+export P3 steering_pivot(Sizes z){return kept_at(0,z.bracket_up()+z.stack,z.bracket_z()+z.reach);}
+export List<P3> pedal_axles(Sizes z,int crank){List<P3> l=new List<P3>();for(int i=0;i<2;i+=1){int a=crank;if(i==0){a+=Q_TURN/2;}int s=1-2*i;l.push(kept_at(s*(z.tread/2+PEDAL_OUT),z.bracket_up()+q_to(q_mul(q_int(z.crank),q_cos(a)),1),z.bracket_z()+q_to(q_mul(q_int(z.crank),q_sin(a)),1)));}return l;}
+// How far the trunk must lean for the elbows to be bent as wanted.
+export Fit fit_of(Physique b,Sizes z){int best=48;int miss=1000;Riding r=riding();for(int c=36;c<=66;c+=2){Rig g=seated_rig(b,z,c,r,square_at(steering_pivot(z)),steering_pivot(z),pedal_axles(z,0));int e=angle_between(less_(g.upper[0].y),less_(g.fore[0].y));if(m_abs(e-ELBOW_WANTED)<miss){miss=m_abs(e-ELBOW_WANTED);best=c;}}return new Fit{b:b,z:z,chest:best,pelvis:best*72/100};}
+// ---- what is worn
+export struct Colours { int jersey;int sleeves;int shorts;int shoes;int helmet;int socks; }
+export Colours plain_colours(){return new Colours{jersey:0xD9542B,sleeves:0xD9542B,shorts:0x14161B,shoes:0xECEAE4,helmet:0xECEAE4,socks:0xECEAE4};}
+// A road shoe: close, low, with a stiff flat sole and a dial, and the cleat under the ball of the foot.
+Carved road_shoe(Physique b,Rig r,int i,int rgb){Clay c=clay();c.stout=1000+(b.stout-1000)*8/10;int s=1-2*i;At_ d=r.foot[i];int per=PER_MM*(b.tall*1000/1750)/1000;int fl=b.tall*152/1000*per*1750/b.tall;Carved o=carved();int floor=-46*b.tall*PER_MM/1000;c.k=24*per;c.tag=1;
+    c.bar(d.put(0,-6*per,-34*per),d.put(0,-20*per,-38*per),31*per,31*per,0);c.flatten(d.y,820);c.bar(d.put(0,-2*per,-6*per),d.put(-s*3*per,-20*per,fl*46/100),37*per,33*per,2*per);c.bar(d.put(-s*7*per,-26*per,fl*46/100),d.put(-s*7*per,-32*per,fl*61/100),30*per,21*per,0);c.bar(d.put(s*13*per,-28*per,fl*36/100),d.put(s*8*per,-32*per,fl*54/100),24*per,19*per,0);c.round_();
+    At_ f=r.shin[i];c.k=20*per;c.bar(d.put(0,0,-12*per),partly_to(d.put(0,24*per,-14*per),f.put(0,-r.shank+24*per,-6*per),700),37*per,38*per,0);int whole=c.stout;c.stout=1000;c.cut=true;c.k=5*per;c.bar(d.put(0,floor-396*per,-100*per),d.put(0,floor-396*per,fl),400*per,400*per,0);c.cut=false;c.stout=whole;
+    P3 at_=d.o;P3 lo=p3(at_.x-9000,at_.y-9000,at_.z-9000);P3 hi=p3(at_.x+9000,at_.y+9000,at_.z+9000);Cast u=c.mould(64,0,lo,hi);List<int> g=new List<int>();for(int k=0;k<u.near.len();k+=1){P3 q=d.back(p3(u.f.pos[k*3],u.f.pos[k*3+1],u.f.pos[k*3+2]));g.push(q.y-22*per+m_clamp(q.z+30*per,0,60*per)/5);}Cast v=cut_along(u,g);v.f.parts[0]=lacquer_(rgb,420);o.take(v.f,0,0,0);
+    // the sole, 7 mm of stiff fibre
+    Clay q=clay();q.stout=c.stout;q.k=20*per;q.flatten(d.y,1000);q.bar(d.put(0,floor,-34*per),d.put(0,floor,-34*per),30*per,30*per,0);q.bar(d.put(-s*2*per,floor,-10*per),d.put(-s*5*per,floor,fl*48/100),24*per,33*per,-2*per);q.bar(d.put(-s*6*per,floor,fl*48/100),d.put(-s*7*per,floor,fl*63/100),32*per,20*per,0);q.stout=1000;q.cut=true;q.k=2*per;int top=floor+3*per;int under=floor-SHOE_UNDER*PER_MM;q.bar(d.put(0,top+400*per,-120*per),d.put(0,top+400*per,fl),400*per,400*per,0);q.bar(d.put(0,under-400*per,-120*per),d.put(0,under-400*per,fl),400*per,400*per,0);q.cut=false;
+    Cast so=q.mould(56,0,lo,hi);so.f.parts[0]=lacquer_(0x17181B,240);o.take(so.f,0,0,0);
+    // the cleat, down to the pedal's body
+    int ball=b.tall*PER_MM*BALL_ON/1000;int half=(CLEAT_UP-90)*PER_MM/20;Carved w=carved();int red=made_of(w,lacquer_(0xB3261E,520));P3 m=d.put(0,under-half,ball);P3 a=along_by(m,d.z,-24*PER_MM);P3 e=along_by(m,d.z,30*PER_MM);w.loft(red,closed(two_ribs(a,e,d,30*PER_MM,half),PER_MM*KEPT_UNIT,1),2);o.take(w,0,0,0);
+    // a dial on the outside of the tongue, and the cord it pulls
+    c.all_bars();P3 k=d.put(s*26*per,60*per,20*per);for(int j=0;j<20;j+=1){int h=c.look(k.x,k.y,k.z)/FINE_;k=along_by(k,one_long(plus(d.y,p3(d.x.x*s/2,d.x.y*s/2,d.x.z*s/2))),-h*8/10);}int dial=o.part(OF_PLAIN,0x22242A,5);o.parts[dial].extra=720;lathe_(o,dial,k,one_long(plus(d.y,p3(d.x.x*s/2,d.x.y*s/2,d.x.z*s/2))),nums("-20 0 50 62 62"),nums("85 85 82 70 0"),20);
+    size_up(o);return o;}
+List<Cut> two_ribs(P3 a,P3 e,At_ d,int wide,int high){List<Cut> l=new List<Cut>();int u=KEPT_UNIT;l.push(rib_at(p3(a.x*u,a.y*u,a.z*u),d.x,d.y,wide*u,high*u,high*u/2,0));l.push(rib_at(p3(e.x*u,e.y*u,e.z*u),d.x,d.y,wide*u*8/10,high*u,high*u/2,1000));return l;}
+// A helmet over whatever hair there is: an oval shell with eleven openings from front to back, and its straps. `need`: half breadth, height and length it must clear.
+const int SHELL_U=120;const int SHELL_V=72;
+Carved helmet_over(Rig r,int per,P3 mid,P3 need,int rgb){Carved f=carved();int shell=made_of(f,lacquer_(rgb,180));int foam=f.part(OF_PLAIN,0x1B1C20,4);f.parts[foam].extra=900;int strap=f.part(OF_PLAIN,0x202126,5);f.parts[strap].extra=900;At_ h=r.head;
+    int n=SHELL_U+1;int row=SHELL_V+1;List<P3> out=new List<P3>();List<bool> open=new List<bool>();
+    for(int i=0;i<n;i+=1){for(int j=0;j<row;j+=1){
+            // u from the brow over the top to the nape; v from the left side to the right
+            int u=(i*200/SHELL_U-94);int v=(j*180/SHELL_V-90);int cu=turn_cosine_(u*WHOLE_TURN/360);int su=turn_sine_(u*WHOLE_TURN/360);int cv=turn_cosine_(v*WHOLE_TURN/360);int sv=turn_sine_(v*WHOLE_TURN/360);
+            int thick=24*per;int behind=0;if(u>30){behind=(u-30)*per/7;}int x=((need.x+thick*7/10)*(sv>>4))>>16;int y=((((need.y+thick)*(cu>>4))>>16)*(cv>>4))>>16;int z=-((((need.z+thick+behind)*(su>>4))>>16)*(cv>>4))>>16;
+            // openings: long, narrow and in rows, deeper towards the middle of each
+            int lane=(j*11+SHELL_V/22)/SHELL_V;int off=m_abs(j*1100/SHELL_V-lane*100);int len_=0;int a=u;if(m_abs(lane-5)%2==0){len_=m_min(a+66,14-a);if(a>22){len_=m_min(a-24,72-a);}}else{len_=m_min(a+44,42-a);if(a>50){len_=m_min(a-52,84-a);}}int deep=m_min(30-off,len_*2);bool hole=deep>0&&lane>0&&lane<11&&m_abs(v)<66;if(hole){int d=m_min(deep*5,100);x=x*(1000-d)/1000;y=y*(1000-d)/1000;z=z*(1000-d)/1000;}
+            out.push(p3(x,y,z));open.push(hole&&deep>3);}}
+    List<int> idx=new List<int>();for(int i=0;i<n;i+=1){for(int j=0;j<row;j+=1){P3 p=out[i*row+j];P3 a=less(out[m_min(i+1,n-1)*row+j],out[m_max(i-1,0)*row+j]);P3 b=less(out[i*row+m_min(j+1,row-1)],out[i*row+m_max(j-1,0)]);P3 o=one_long(across_both(a,b));if(dot_(o,p)<0){o=less_(o);}idx.push(corner_(f,h.put(mid.x+p.x,mid.y+p.y,mid.z+p.z),h.way(o.x,o.y,o.z)));}}
+    // Its edge: low over the brow, up over the ears, down to the nape.
+    for(int i=0;i+1<n;i+=1){for(int j=0;j+1<row;j+=1){int a=i*row+j;P3 p=out[a];int t=p.z*1000/m_max(need.z,1);int rim=-need.y*4/100;if(t>300){rim+=(t-300)*need.y/3600;}if(t< -200){rim-=(-t-200)*need.y/2200;}if(p.y<rim){continue;}int part=shell;if(open[a]&&open[a+1]&&open[a+row]&&open[a+row+1]){part=foam;}f.face_(part,idx[a],idx[a+row],idx[a+1],false);f.face_(part,idx[a+1],idx[a+row],idx[a+row+1],false);}}
+    size_up(f);return f;}
+export struct Rider { Borne w;Fit fit;Colours colours;List<P3> rods;Rig rest;
+    // Everything the rider is, on a bicycle that stands so; placed where the bicycle is.
+    Rig rig_on(Machine m,Riding r){List<P3> pd=pedal_axles(self.fit.z,r.g.crank);Rig g=seated_rig(self.fit.b,self.fit.z,self.fit.chest,r,bars_frame(m,r),m.steers_at,pd);for(int s=0;s<2;s+=1){for(int i=0;i<30;i+=1){P3 q=self.rods[s*30+i];g.rods.push(g.hand[s].put(q.x,q.y,q.z));}}return g;}
+    List<Carved> rides(Machine m,Riding r){List<Carved> l=self.w.at_rig(self.rig_on(m,r));At_ home=square_at(p3(0,0,0));At_ to=bike_frame(r);for(int i=0;i<l.len();i+=1){l[i]=carried_(l[i],home,to);}return l;}
+}
+// The angle a pedal lies at under this rider's foot, for `Riding`.
+export int pedal_lies(int crank,int side){int c=crank;if(side==0){c+=Q_TURN/2;}return -toes_down(c);}
+// The fingers closed round the hood, worked out once: a grip does not change while it holds.
+List<P3> gripping(Physique b,Sizes z,int chest){Riding r=riding();List<P3> l=new List<P3>();for(int s=0;s<2;s+=1){Rig g=seated_rig(b,z,chest,r,square_at(steering_pivot(z)),steering_pivot(z),pedal_axles(z,0));int a=1-2*s;P3 e=hood_at(z,a);g.held.push(new Held{mid:e,along:one_long(p3(0,150,1000)),rad:16*PER_MM,half:90*PER_MM});lay_fingers(b,g);for(int i=0;i<30;i+=1){l.push(g.hand[s].back(g.rods[s*30+i]));}}return l;}
+// Somebody dressed to ride. Shorts and jersey are cut from the body itself and lie close; the skin beneath them is taken away.
+export Rider rider_of(Athlete a,Sizes z,Paints paints,Colours k){
+    a.pose=rest_pose();a.minded=none;a.bare=true;a.cut=CROP;a.hairdo=none;if(a.b.woman){a.cut=BUN;}a.socks=kit_(paints,0,k.socks,k.socks,k.socks,0,0);a.sock_top=170;a.under=kit_(paints,0,k.shorts,k.shorts,k.shorts,0,0);a.bottoms=kit_(paints,0,0x101010,0x101010,0x101010,0,0);
+    Camera_ c=camera_at(p3(0,0,100000),p3(0,0,0),100,20,paints);a.enter(c);Rig r=a.rig;Physique b=a.b;lay_fingers(b,r);int per=PER_MM*(b.tall*1000/1750)/1000;Clay q=body_clay(b,r);At_ h=r.pelvis;At_ t=r.chest;
+    List<Edge_> l=new List<Edge_>();l.push(new Edge_{kind:0,f:h,g:h,a:150*per,b:0,c:0,d:0,r:0});for(int i=0;i<2;i+=1){l.push(new Edge_{kind:3,f:r.thigh[i],g:h,a:-(r.leg-95*per),b:0,c:8,d:1-2*i,r:0});}
+    Cast sh=largest_(worn_tight(q,48,72,p3(h.o.x-12000,h.o.y-18000,h.o.z-12000),p3(h.o.x+12000,h.o.y+9000,h.o.z+12000),l));sh.f.parts[0]=stock_of(OF_CLOTH,kit_(paints,0,k.shorts,k.shorts,k.shorts,0,0),0,0);
+    int sy=b.tall*(1000-b.legs)/1000*PER_MM*340/1000;int out=b.shoulder*b.tall/2000*PER_MM-16*per;List<Edge_> u=new List<Edge_>();u.push(new Edge_{kind:1,f:h,g:h,a:18*per,b:0,c:0,d:0,r:0});u.push(new Edge_{kind:2,f:t,g:t,a:58*per,b:sy+44*per,c:0,d:-40*per,r:0});for(int i=0;i<2;i+=1){u.push(new Edge_{kind:3,f:r.upper[i],g:t,a:-r.arm*72/100,b:out,c:3,d:1-2*i,r:0});}
+    Cast je=largest_(worn_tight(q,86,72,p3(t.o.x-20000,t.o.y-11000,t.o.z-9000),p3(t.o.x+20000,t.o.y+14000,t.o.z+9000),u));je.f.parts[0]=stock_of(OF_CLOTH,kit_(paints,0,k.jersey,k.jersey,k.jersey,0,2),0,0);
+    List<Glade> worn=new List<Glade>();worn.push(glade(sh.f));worn.push(glade(je.f));bool dressed=sh.f.of_.len()>1000&&je.f.of_.len()>1000;Sharer s=sharer(b,r);Borne w=new Borne{b:b,rest:r,l:new List<Borne_>(),rig:r};
+    P3 need=p3(0,0,0);P3 low=p3(1<<40,0,1<<40);P3 top=p3(-(1<<40),0,-(1<<40));
+    for(int i=0;i<c.l.len();i+=1){Carved f=c.l[i].f;int bone=-1;bool shoe=false;for(int n=0;n<a.kept.len();n+=1){if(same_kept(a.kept[n].f,f)){int what=a.kept[n].what;bone=OF_HEAD_;if(what<2){shoe=true;}}}
+        if(shoe){continue;}if(f.parts.len()==0||f.of_.len()==0){continue;}int m=f.parts[0].matter;if(m==OF_EYEBALL){bone=OF_HEAD_;}
+        if(m==OF_CLOTH&&dressed){continue;}             // what was worn under these in the fitting room
+        if(m==OF_SKIN&&dressed){f=uncovered(f,worn);}
+        // how far the head and its hair reach above the ears
+        if(m==OF_SKIN||m==OF_HAIR){for(int v=0;v<f.pos.len();v+=3){P3 e=r.head.back(p3(f.pos[v],f.pos[v+1],f.pos[v+2]));if(e.y>45*per&&e.y<200*per&&m_abs(e.x)<130*per){low=p3(m_min(low.x,e.x),0,m_min(low.z,e.z));top=p3(m_max(top.x,e.x),m_max(top.y,e.y),m_max(top.z,e.z));}}}
+        if(bone>=0){w.l.push(borne_whole(f,bone));}else{w.l.push(borne_by(s,f));}}
+    w.l.push(borne_by(s,sh.f));w.l.push(borne_by(s,je.f));for(int i=0;i<2;i+=1){w.l.push(borne_whole(road_shoe(b,r,i,k.shoes),FIRST_SIDE+i*SIDE_BONES+IN_FOOT));}
+    P3 mid=p3(0,38*per,(low.z+top.z)/2);need=p3(m_max(-low.x,top.x),top.y-mid.y,(top.z-low.z)/2);println($"head {need.x/PER_MM} {need.y/PER_MM} {need.z/PER_MM} mid {mid.z/PER_MM}");w.l.push(borne_whole(helmet_over(r,per,mid,need,k.helmet),OF_HEAD_));
+    Fit fit=fit_of(b,z);return new Rider{w:w,fit:fit,colours:k,rods:gripping(b,z,fit.chest),rest:r};}
+bool same_kept(Carved a,Carved b){if(a.pos.len()!=b.pos.len()||a.tri.len()!=b.tri.len()){return false;}for(int i=0;i<a.pos.len();i+=97){if(a.pos[i]!=b.pos[i]){return false;}}return true;}

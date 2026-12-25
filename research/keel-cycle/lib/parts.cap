@@ -1,0 +1,136 @@
+// Keel cycle: parts. The solid pieces of a road bicycle, drawn from lib/sizes, each once, about where it turns.
+//
+//   Machine m=machine_of(road_bike(),plain_livery());   m.frame  m.fork  m.front  m.rear  m.cassette  m.cranks  m.pedals
+//
+// Places in the text are tenths of a millimetre: x to the rider's left, y up, z forward, from the ground midway between the tyres. Nobody's make: there is no
+// maker's mark on it, and its shapes are the usual ones for a racing bicycle with disc brakes and wheels 45 mm deep. The chain and both derailleurs
+// move with the gear, so they are in lib/chain.
+export struct Livery { int main_;int second;int tape;int saddle;int bottle;int metal; }
+export Livery plain_livery(){return new Livery{main_:0x0E4A57,second:0xE9E4D6,tape:0x15161A,saddle:0x15161A,bottle:0xE6E3DA,metal:0xA9ADB2};}
+export struct Machine { Sizes z;Carved frame;Carved fork;Carved front;Carved rear;Carved cassette;Carved cranks;List<Carved> pedals;
+    P3 steers_at;P3 steers_by;P3 front_at;P3 rear_at;P3 cranks_at;List<P3> pedals_at; }             // 1/32 mm; steers_by: up the steering axis, 1/2^20
+// ---- small tools
+export P3 kept_at(int x,int y,int z){return p3(x*PER_MM/10,y*PER_MM/10,z*PER_MM/10);}
+export int cos_of(int hundredths,int long_){return q_to(q_mul(q_int(long_),q_cos(degrees_q(hundredths))),1);}
+export int sin_of(int hundredths,int long_){return q_to(q_mul(q_int(long_),q_sin(degrees_q(hundredths))),1);}
+export P3 shift_by(P3 a,int x,int y,int z){return p3(a.x+x,a.y+y,a.z+z);}
+export List<P3> through_(P3 a,P3 b){List<P3> l=new List<P3>();l.push(a);l.push(b);return l;}
+P3 other_side(P3 a,int s){return p3(a.x*s,a.y,a.z);}
+// A tube along a smooth line: half breadths across (towards `side`) and the other way, at each point. soft: how round its corners are, thousandths.
+export void tube_(Carved f,int part,List<P3> c,string wide,string high,P3 side,int steps,int soft_){
+    List<P3> l=eased_line(c,steps);List<int> w=eased_through(nums(wide),steps);List<int> h=eased_through(nums(high),steps);List<Cut> r=new List<Cut>();int go=0;
+    for(int i=0;i<l.len();i+=1){P3 a=p3(l[i].x*TENTH,l[i].y*TENTH,l[i].z*TENTH);if(i>0){go+=far_apart(l[i],l[i-1])*TENTH;}P3 d=one_long(less(l[m_min(i+1,l.len()-1)],l[m_max(i-1,0)]));int k=dot_(side,d);P3 x=one_long(p3(side.x-((d.x*k)>>20),side.y-((d.y*k)>>20),side.z-((d.z*k)>>20)));P3 u=across_both(d,x);int q=w[i]*TENTH;int v=h[i]*TENTH;r.push(rib_at(a,x,u,q,v,m_min(q,v)*soft_/1000,go));}
+    f.loft(part,closed(r,8*TENTH,2),5);}
+export const P3 LEFTWARD=p3(WHOLE,0,0);
+export void turned_part(Carved f,int part,P3 at_,string far,string thick,int sides){lathe_(f,part,at_,LEFTWARD,nums(far),nums(thick),sides);}
+export void rod_(Carved f,int part,P3 a,P3 b,int thick,int sides){List<int> far=new List<int>();List<int> t=new List<int>();int l=far_apart(a,b)*10/PER_MM;far.push(0);far.push(0);far.push(l);far.push(l);t.push(0);t.push(thick);t.push(thick);t.push(0);lathe_(f,part,a,one_long(less(b,a)),far,t,sides);}
+export int corner_(Carved f,P3 p,P3 n){f.pos.push(p.x);f.pos.push(p.y);f.pos.push(p.z);f.nor.push(n.x>>6);f.nor.push(n.y>>6);f.nor.push(n.z>>6);f.grain.push(p.x);f.grain.push(p.y);f.grain.push(p.z);return f.pos.len()/3-1;}
+void four_(Carved f,int part,P3 a,P3 b,P3 c,P3 d,P3 n){int i=corner_(f,a,n);int j=corner_(f,b,n);int k=corner_(f,c,n);int l=corner_(f,d,n);f.face_(part,i,j,k,false);f.face_(part,i,k,l,false);}
+// A place on a wheel seen from the bike's right: `a` of 65536 round from the top, forwards; r and x in 1/32 mm.
+export P3 round_at(P3 o,int a,int r,int x){return p3(o.x+x,o.y+((turn_cosine_(a)*r)>>20),o.z+((turn_sine_(a)*r)>>20));}
+// A flat ring whose two edges may be any shape. a, out, in_: a place round it, and how far out it goes and comes in there.
+export void flat_ring(Carved f,int part,P3 o,List<int> a,List<int> out,List<int> in_,int x,int half){int n=a.len();P3 back=p3(-WHOLE,0,0);
+    for(int i=0;i<n;i+=1){int j=(i+1)%n;P3 p=round_at(o,a[i],out[i],x+half);P3 q=round_at(o,a[j],out[j],x+half);P3 r=round_at(o,a[j],in_[j],x+half);P3 s=round_at(o,a[i],in_[i],x+half);int t=2*half;P3 p1=shift_by(p,-t,0,0);P3 q1=shift_by(q,-t,0,0);P3 r1=shift_by(r,-t,0,0);P3 s1=shift_by(s,-t,0,0);
+        four_(f,part,p,q,r,s,LEFTWARD);four_(f,part,p1,q1,r1,s1,back);P3 e=one_long(across_both(LEFTWARD,one_long(less(q,p))));four_(f,part,p,q,q1,p1,less_(e));P3 g=one_long(across_both(LEFTWARD,one_long(less(r,s))));four_(f,part,s,r,r1,s1,g);}}
+// Teeth, as chains need them: a hollow the size of a roller at each pitch, and a tooth between that rises 2.6 mm past the pins. The first hollow is at `from`.
+const List<int> TOOTH_S=nums("0 20 32 39 47 57");
+export void toothed_(Carved f,int part,P3 o,int teeth,int from,List<int> in_,int x,int half){
+    int r=q_to(pitch_radius(teeth),1000000);List<int> a=new List<int>();List<int> out=new List<int>();List<int> inn=new List<int>();int each=WHOLE_TURN/teeth;
+    for(int t=0;t<teeth;t+=1){for(int k=-5;k<=5;k+=1){int s=TOOTH_S[m_abs(k)];int up=0;if(s<40){up=-whole_root_((1560-s*s)*100)/10;}else if(s<50){up=13;}else{up=26;}int sign=1;if(k<0){sign=-1;}int an=from+t*WHOLE_TURN/teeth+sign*s*each/127;a.push(an);out.push((r+up*100)*PER_MM/1000);inn.push(in_[((an&65535)*in_.len())>>16]);}}
+    flat_ring(f,part,o,a,out,inn,x,half);}
+export List<int> even_(int r){return new List<int>(1,r);}
+export Stock_ lacquer_(int rgb,int rough){return stock_of(OF_LACQUER,rgb,3,rough);}
+export int made_of(Carved f,Stock_ s){f.parts.push(s);return f.parts.len()-1;}
+// ---- the frame
+Carved frame_of(Sizes z,Livery v){
+    Carved f=carved();int paint=made_of(f,lacquer_(v.main_,110));int pale=made_of(f,lacquer_(v.second,130));int black=made_of(f,lacquer_(0x17181B,330));int metal=made_of(f,stock_of(OF_METAL,v.metal,3,260));int skin=made_of(f,stock_of(OF_RUBBER,v.saddle,3,560));int plastic=made_of(f,stock_of(OF_RUBBER,v.bottle,3,420));
+    P3 b=p3(0,z.bracket_up(),z.bracket_z());P3 axle=p3(0,z.radius,z.rear());int hs=sin_of(z.head,1000);int hc=cos_of(z.head,1000);P3 ht=shift_by(b,0,z.stack,z.reach);P3 hb=shift_by(ht,0,-z.neck*hs/1000,z.neck*hc/1000);
+    int ss=sin_of(z.seat,1000);int sc=cos_of(z.seat,1000);P3 cluster=shift_by(b,0,5000*ss/1000,-5000*sc/1000);
+    // main tubes
+    tube_(f,paint,through_(shift_by(hb,0,330,-90),shift_by(b,0,60,60)),"215 290","275 300",LEFTWARD,8,900);tube_(f,paint,through_(shift_by(ht,0,-330,60),cluster),"185 125","200 130",LEFTWARD,8,900);tube_(f,paint,through_(b,shift_by(cluster,0,150*ss/1000,-150*sc/1000)),"215 140","240 200",LEFTWARD,8,950);
+    List<P3> head=through_(shift_by(hb,0,20,-6),shift_by(hb,0,(z.neck/2)*hs/1000,-(z.neck/2)*hc/1000));head.push(ht);tube_(f,pale,head,"262 215 212","290 265 240",LEFTWARD,6,1000);
+    turned_part(f,paint,kept_at(b.x,b.y,b.z),"-432 -432 -405 405 432 432","0 225 240 240 225 0",40);
+    for(int s=-1;s<=1;s+=2){
+        // stays: outside the sprockets on one side and the disc on the other, and clear of the tyre
+        List<P3> c=new List<P3>();List<int> far=nums("0 260 450 700 1500 2600 3650 4036");List<int> out=nums("742 736 640 505 385 300 285 270");if(s==1){out=nums("742 740 736 690 430 300 285 270");}int low=z.stay_level();for(int i=0;i<far.len();i+=1){c.push(p3(s*out[i],axle.y-z.drop*far[i]/low,axle.z+far[i]*low/4036));}
+        tube_(f,paint,c,"34 36 44 48 62 70 75 90","110 105 100 95 100 115 130 150",LEFTWARD,4,900);
+        P3 top=shift_by(b,0,3350*ss/1000,-3350*sc/1000);List<P3> u=new List<P3>();List<int> t=nums("0 100 330 640 850 1000");List<int> xs=nums("125 220 320 540 715 742");for(int i=0;i<t.len();i+=1){u.push(p3(s*xs[i],top.y+(axle.y-top.y)*t[i]/1000,top.z+(axle.z-top.z)*t[i]/1000));}
+        tube_(f,paint,u,"60 60 50 42 34 34","85 80 70 65 75 100",LEFTWARD,4,900);
+        turned_part(f,black,kept_at(s*742,axle.y,axle.z),"-36 -36 36 36","0 128 128 0",28);turned_part(f,metal,kept_at(s*782,axle.y,axle.z),"-10 -10 10 10","0 85 85 0",24);}
+    // the hanger the rear derailleur is bolted to
+    tube_(f,black,through_(p3(-742,axle.y-60,axle.z),p3(-742,axle.y-290,axle.z+30)),"30 30","90 62",LEFTWARD,3,700);
+    // the rear brake, on the left chainstay with its pads over the disc
+    P3 q=p3(575,axle.y+105,axle.z+470);tube_(f,black,through_(shift_by(q,0,60,-300),shift_by(q,0,-50,330)),"130 120","150 120",LEFTWARD,5,650);
+    // seat: post, clamp, rails, shell
+    P3 top=shift_by(b,0,z.saddle*ss/1000,-z.saddle*sc/1000);P3 mid=shift_by(top,0,-70,0);tube_(f,black,through_(shift_by(b,0,4500*ss/1000,-4500*sc/1000),shift_by(top,0,-430*ss/1000,430*sc/1000)),"118 118","185 180",LEFTWARD,4,1000);
+    tube_(f,metal,through_(shift_by(top,-300,-430,120),shift_by(top,300,-430,120)),"60 60","70 70",p3(0,WHOLE,0),2,900);
+    List<P3> sad=new List<P3>();List<int> sz=nums("-1330 -1180 -800 -350 100 600 1000 1230");List<int> sy=nums("30 40 15 -15 -12 0 -5 -60");for(int i=0;i<sz.len();i+=1){sad.push(shift_by(mid,0,sy[i],sz[i]));}tube_(f,skin,sad,"560 690 700 480 270 200 185 130","45 85 90 85 75 70 70 45",LEFTWARD,5,850);
+    for(int s=-1;s<=1;s+=2){List<P3> r=new List<P3>();r.push(shift_by(top,s*240,-150,-1050));r.push(shift_by(top,s*225,-380,-500));r.push(shift_by(top,s*220,-390,500));r.push(shift_by(top,s*110,-130,1030));tube_(f,metal,r,"35 35 35 35","35 35 35 35",LEFTWARD,5,1000);}
+    // two bottles in their cages
+    for(int i=0;i<2;i+=1){P3 from=shift_by(b,0,1350*ss/1000,-1350*sc/1000);P3 way=one_long(p3(0,ss,-sc));if(i==0){P3 d=less(hb,b);way=one_long(d);from=along_by(b,way,1450);}P3 out=across_both(way,LEFTWARD);bool inward=out.y>0;if(i==1){inward=out.z>0;}if(!inward){out=less_(out);}          // both inside the frame
+        P3 at_=along_by(from,out,690);P3 o=kept_at(at_.x,at_.y,at_.z);
+        lathe_(f,plastic,o,way,nums("0 0 40 560 700 860 1000 1420 1480 1560 1580 1760"),nums("0 320 362 366 345 345 366 366 340 300 230 215"),36);lathe_(f,black,o,way,nums("1560 1570 1760 1770 1800 1900 1910"),nums("260 312 312 140 135 110 0"),30);
+        for(int s=-1;s<=1;s+=2){List<P3> r=new List<P3>();P3 e=along_by(along_by(from,out,300),way,0);r.push(p3(s*60,e.y,e.z));P3 g=along_by(along_by(from,out,520),way,120);r.push(p3(s*340,g.y,g.z));g=along_by(along_by(from,out,900),way,520);r.push(p3(s*355,g.y,g.z));g=along_by(along_by(from,out,1085),way,820);r.push(p3(s*60,g.y,g.z));tube_(f,black,r,"26 26 26 26","26 26 26 30",way,6,1000);}
+        P3 e=along_by(along_by(from,out,290),way,-60);P3 g=along_by(along_by(from,out,290),way,1100);tube_(f,black,through_(e,g),"70 60","22 22",LEFTWARD,2,600);}
+    size_up(f);return f;}
+// ---- the fork, stem and bars, all of which steer
+Carved fork_of(Sizes z,Livery v){
+    Carved f=carved();int paint=made_of(f,lacquer_(v.main_,110));int black=made_of(f,lacquer_(0x17181B,330));int metal=made_of(f,stock_of(OF_METAL,v.metal,3,260));int tape=made_of(f,stock_of(OF_RUBBER,v.tape,3,760));int hood=made_of(f,stock_of(OF_RUBBER,0x1B1C1F,4,640));
+    int hs=sin_of(z.head,1000);int hc=cos_of(z.head,1000);P3 ht=p3(0,z.bracket_up()+z.stack,z.bracket_z()+z.reach);P3 hb=shift_by(ht,0,-z.neck*hs/1000,z.neck*hc/1000);P3 axle=p3(0,z.radius,z.front());
+    // `down` the axis from the bottom of the head tube, and `forth` of it
+    int whole_=(hb.y-axle.y)*hs/1000+(axle.z-hb.z)*hc/1000;List<int> down=nums("90 900 2300 3000 1000");down[4]=whole_;List<int> forth=nums("0 25 170 300 0");forth[4]=z.rake;
+    for(int s=-1;s<=1;s+=2){List<P3> c=new List<P3>();List<int> xs=nums("225 285 345 440 545");for(int i=0;i<5;i+=1){c.push(p3(s*xs[i],hb.y-down[i]*hs/1000+forth[i]*hc/1000,hb.z+down[i]*hc/1000+forth[i]*hs/1000));}tube_(f,paint,c,"85 68 55 42 36","190 175 120 90 95",LEFTWARD,6,950);
+        turned_part(f,black,kept_at(s*545,axle.y,axle.z),"-38 -38 38 38","0 118 118 0",28);turned_part(f,metal,kept_at(s*586,axle.y,axle.z),"-8 -8 8 8","0 80 80 0",24);}
+    P3 crown=shift_by(hb,0,-75*hs/1000,75*hc/1000);tube_(f,paint,through_(shift_by(crown,-250,0,0),shift_by(crown,250,0,0)),"70 70","190 190",p3(0,hs*WHOLE/1000,-hc*WHOLE/1000),4,900);
+    // the brake, behind the left blade
+    P3 q=p3(350,axle.y+560,axle.z-330);tube_(f,black,through_(shift_by(q,30,-250,70),shift_by(q,30,330,-90)),"130 125","130 150",LEFTWARD,5,650);
+    // spacers, stem and bars
+    P3 axis=one_long(p3(0,hs,-hc));P3 low=shift_by(ht,0,20,-6);lathe_(f,black,kept_at(low.x,low.y,low.z),axis,nums("0 0 150 150 540 540 570 575"),nums("0 200 180 170 170 165 150 0"),32);
+    P3 st=along_by(ht,axis,370);int rise=9000-z.head-600;P3 b=shift_by(st,0,sin_of(rise,z.stem),cos_of(rise,z.stem));tube_(f,black,through_(shift_by(st,0,-40,-170),b),"185 165","195 175",LEFTWARD,5,800);turned_part(f,black,kept_at(b.x,b.y,b.z),"-215 -215 215 215","0 205 205 0",32);
+    int half=z.bars/2;List<P3> all_=new List<P3>();for(int s=-1;s<=1;s+=2){List<P3> c=bar_line_(b,half,s);if(s<0){for(int i=c.len()-1;i>=0;i-=1){all_.push(c[i]);}}else{for(int i=0;i<c.len();i+=1){all_.push(c[i]);}}
+        List<P3> t=new List<P3>();for(int i=1;i<c.len();i+=1){t.push(c[i]);}tube_(f,tape,t,"146 150 150 150 150 150 150 150 150","146 150 150 150 150 150 150 150 150",p3(0,WHOLE/3,WHOLE*94/100),6,1000);
+        P3 h=p3(s*half,b.y,b.z);List<P3> g=new List<P3>();g.push(shift_by(h,-s*5,-100,560));g.push(shift_by(h,-s*15,-15,900));g.push(shift_by(h,-s*30,45,1280));g.push(shift_by(h,-s*45,200,1530));g.push(shift_by(h,-s*50,390,1610));tube_(f,hood,g,"150 158 150 135 80","170 205 190 165 90",LEFTWARD,6,850);
+        List<P3> l=new List<P3>();l.push(shift_by(h,-s*35,-90,1470));l.push(shift_by(h,-s*25,-380,1610));l.push(shift_by(h,s*5,-760,1530));l.push(shift_by(h,s*45,-1080,1330));tube_(f,black,l,"70 60 58 45","50 42 34 28",LEFTWARD,6,800);
+        List<P3> m=new List<P3>();m.push(shift_by(h,-s*30,-150,1380));m.push(shift_by(h,-s*20,-420,1480));m.push(shift_by(h,-s*5,-640,1430));tube_(f,metal,m,"55 62 40","18 18 18",LEFTWARD,5,800);}
+    tube_(f,black,all_,"119 119 119 119 119 119 119 119 119 119 159 159 119 119 119 119 119 119 119 119 119 119","119 119 119 119 119 119 119 119 119 119 159 159 119 119 119 119 119 119 119 119 119 119",p3(0,WHOLE/3,WHOLE*94/100),5,1000);
+    size_up(f);return f;}
+// One side of the bars from the clamp out: along the top, forward to the hood, and round into the drop. 78 mm of reach, 125 of drop.
+List<P3> bar_line_(P3 b,int half,int s){List<P3> l=new List<P3>();List<int> x=nums("-1700 -1350 -600 -120 -15 0 5 20 35 50 65");List<int> y=nums("0 0 0 -12 -45 -110 -330 -760 -1080 -1240 -1260");List<int> z=nums("0 0 20 130 430 760 890 800 520 120 -330");for(int i=0;i<x.len();i+=1){if(i==1){continue;}l.push(p3(s*(half+x[i]),b.y+y[i],b.z+z[i]));}List<P3> o=new List<P3>();o.push(p3(s*200,b.y,b.z));for(int i=0;i<l.len();i+=1){if(i>0){o.push(l[i]);}}return o;}
+// ---- wheels
+const int SPOKES=12;                                 // on each side
+void rolling_(Carved f,Sizes z,P3 o){int tyre=made_of(f,stock_of(OF_RUBBER,0x1A1A1B,3,820));int rim=made_of(f,lacquer_(0x141517,240));int mid=z.radius-z.tyre/2;int r=z.tyre/2;List<int> far=new List<int>();List<int> t=new List<int>();for(int i=-10;i<=10;i+=1){int a=i*12600/10*WHOLE_TURN/36000;far.push((turn_sine_(a)*r)>>20);t.push(mid+((turn_cosine_(a)*r)>>20));}lathe_(f,tyre,o,LEFTWARD,far,t,144);
+    turned_part(f,rim,o,"0 -35 -92 -130 -141 -136 -116 116 136 141 130 92 35 0","2660 2664 2702 2850 3000 3120 3168 3168 3120 3000 2850 2702 2664 2660",144);
+    int metal=made_of(f,stock_of(OF_METAL,0x8E9296,3,300));rod_(f,metal,shift_by(o,0,-2670*PER_MM/10,0),shift_by(o,0,-2360*PER_MM/10,0),28,10);}
+// Laced crossing two others, half of them each way.
+void laced_(Carved f,P3 o,int left_,int left_r,int right_,int right_r){int steel=made_of(f,stock_of(OF_METAL,0x2C2E31,3,380));for(int s=0;s<2;s+=1){for(int i=0;i<SPOKES;i+=1){int a=(i*2+s)*WHOLE_TURN/(SPOKES*2)+WHOLE_TURN/96;int way=1;if(i%2==1){way=-1;}int x=left_;int r=left_r;int e=12;if(s==1){x=right_;r=right_r;e=-12;}int in_=0;if(i%2==1){in_=e;}
+        rod_(f,steel,round_at(o,a+way*WHOLE_TURN*62/360,r*PER_MM/10,(x-in_)*PER_MM/10),round_at(o,a,2675*PER_MM/10,e*PER_MM/10),10,6);}}}
+void disc_(Carved f,P3 o,int r,int x){int steel=made_of(f,stock_of(OF_METAL,0xB4B7BA,3,240));int black=made_of(f,lacquer_(0x1A1B1E,360));int per=PER_MM;List<int> a=new List<int>();List<int> o1=new List<int>();List<int> i1=new List<int>();List<int> o2=new List<int>();List<int> i2=new List<int>();for(int i=0;i<96;i+=1){a.push(i*WHOLE_TURN/96);int w=(turn_sine_(i*WHOLE_TURN/16)*6)>>20;o1.push((r+w)*per/10);i1.push((r-55)*per/10);o2.push((r-95)*per/10);i2.push((r-140-w)*per/10);}
+    int at_=x*per/10;flat_ring(f,steel,o,a,o1,i1,at_,9*per/10);flat_ring(f,steel,o,a,o2,i2,at_,9*per/10);for(int i=0;i<36;i+=1){int b=i*WHOLE_TURN/36;rod_(f,steel,round_at(o,b,(r-105)*per/10,at_),round_at(o,b+WHOLE_TURN/90,(r-45)*per/10,at_),9,6);}
+    for(int i=0;i<6;i+=1){int b=i*WHOLE_TURN/6;List<P3> l=new List<P3>();for(int k=0;k<3;k+=1){P3 q=round_at(p3(0,0,0),b+k*WHOLE_TURN/40,170+k*(r-300)/2,x);l.push(p3(q.x+o.x*10/per,q.y+o.y*10/per,q.z+o.z*10/per));}tube_(f,black,l,"14 14 12","45 32 26",LEFTWARD,3,700);}turned_part(f,black,o,at_far_(x),"0 215 215 0",30);}
+string at_far_(int x){return $"{x-16} {x-16} {x+16} {x+16}";}
+Carved front_wheel(Sizes z){Carved f=carved();P3 o=kept_at(0,z.radius,z.front());rolling_(f,z,o);laced_(f,o,215,200,-350,190);int black=made_of(f,lacquer_(0x1A1B1E,300));turned_part(f,black,o,"-500 -500 -470 -385 -372 -330 -318 -200 0 140 182 196 236 248 330 335 480 505 505","0 95 125 130 222 222 140 125 122 130 145 236 236 150 160 175 130 100 0",36);disc_(f,o,800,345);size_up(f);return f;}
+Carved rear_wheel(Sizes z){Carved f=carved();P3 o=kept_at(0,z.radius,z.rear());rolling_(f,z,o);laced_(f,o,345,215,-190,250);int black=made_of(f,lacquer_(0x1A1B1E,300));turned_part(f,black,o,"-700 -700 -660 -245 -240 -214 -210 -168 -156 0 290 322 328 364 372 540 545 700 705 705","0 100 165 165 200 230 282 282 200 170 165 175 248 248 175 175 170 130 100 0",36);disc_(f,o,700,555);size_up(f);return f;}
+export int cog_x(Sizes z,int i){return -(z.line+225)*Q_ONE+i*z.apart;}         // tenths of a mm times 2^28, for a place counted in sprockets, 1/2^28; the smallest is outermost
+export int ring_x(Sizes z,int i){return -(z.line-z.rings_apart/2)*Q_ONE-i*z.rings_apart;}
+Carved cassette_of(Sizes z){Carved f=carved();P3 o=kept_at(0,z.radius,z.rear());for(int i=0;i<z.cogs.len();i+=1){int steel=made_of(f,stock_of(OF_METAL,0x9A9DA0,3,300));int r=q_to(pitch_radius(z.cogs[i]),100000);int x=q_to(cog_x(z,q_int(i)),PER_MM)/10;toothed_(f,steel,o,z.cogs[i],0,even_(m_max(165,r/10-135)*PER_MM/10),x,8*PER_MM/10);
+        // spacers, and the arms that carry the larger ones
+        if(i>4){for(int k=0;k<6;k+=1){int a=k*WHOLE_TURN/6+i*500;rod_(f,steel,round_at(o,a,150*PER_MM/10,x),round_at(o,a+900,(r/10-125)*PER_MM/10,x),12,6);}}}
+    int dark=made_of(f,lacquer_(0x1A1B1E,400));turned_part(f,dark,o,"-700 -700 -690 -250 -250","0 150 175 175 0",30);size_up(f);return f;}
+// ---- cranks and pedals. The right crank is drawn straight up.
+int lobed_(int a,int plain,int deep){int least=WHOLE_TURN;for(int k=0;k<4;k+=1){int d=m_abs(((a-ARMS_[k]+98304)&65535)-32768);least=m_min(least,d);}int w=m_max(4200-least,0)*1024/4200;w=(w*w*(3072-2*w))>>20;return plain-(plain-deep)*w/1024;}
+const List<int> ARMS_=nums("5800 26900 38600 59700");
+Carved cranks_of(Sizes z,Livery v){
+    Carved f=carved();P3 b=p3(0,z.bracket_up(),z.bracket_z());P3 o=kept_at(b.x,b.y,b.z);int black=made_of(f,lacquer_(0x1C1D21,200));int metal=made_of(f,stock_of(OF_METAL,v.metal,3,240));
+    for(int i=0;i<z.rings.len();i+=1){int steel=made_of(f,stock_of(OF_METAL,0x5A5D61,3,330));int r=q_to(pitch_radius(z.rings[i]),10000);List<int> in_=new List<int>();for(int k=0;k<256;k+=1){in_.push(lobed_(k*256,(r-110)*PER_MM/10,495*PER_MM/10));}toothed_(f,steel,o,z.rings[i],0,in_,q_to(ring_x(z,q_int(i)),PER_MM)/10,10*PER_MM/10);}
+    int inside=-q_to(ring_x(z,0),1);int outside=-q_to(ring_x(z,Q_ONE),1);int mid=(inside+outside)/2;
+    for(int k=0;k<4;k+=1){P3 q=round_at(p3(0,0,0),ARMS_[k],560,0);tube_(f,black,through_(shift_by(b,-mid-40,q.y/5,q.z/5),shift_by(b,-mid,q.y,q.z)),"60 26","170 62",LEFTWARD,4,800);turned_part(f,metal,shift_by(o,0,q.y*PER_MM/10,q.z*PER_MM/10),$"{-outside-24} {-outside-24} {-inside+20} {-inside+20}","0 40 40 0",14);}
+    int face_=z.tread/2;for(int s=-1;s<=1;s+=2){int up=-s;List<P3> l=new List<P3>();l.push(shift_by(b,s*(face_-150),-up*90,0));l.push(shift_by(b,s*(face_-140),up*300,0));l.push(shift_by(b,s*(face_-85),up*1100,0));l.push(shift_by(b,s*(face_-66),up*(z.crank+110),0));tube_(f,black,l,"85 80 62 62","205 195 140 118",LEFTWARD,6,800);
+        turned_part(f,black,o,$"{s*(face_-160)-90} {s*(face_-160)-90} {s*(face_-160)+90} {s*(face_-160)+90}","0 205 205 0",32);turned_part(f,metal,shift_by(o,0,up*z.crank*PER_MM/10,0),$"{s*(face_-5)-8} {s*(face_-5)-8} {s*(face_-5)+8} {s*(face_-5)+8}","0 78 78 0",24);}
+    turned_part(f,black,o,"-600 -600 600 600","0 120 120 0",24);size_up(f);return f;}
+export const int PEDAL_OUT=530;                        // from the crank's outer face to the middle of the pedal, tenths of a mm
+export const int CLEAT_UP=165;                        // from a pedal's axle to the sole of the shoe above it: body, cleat and plate
+Carved pedal_of(Sizes z,Livery v,int s,P3 at_){Carved f=carved();int black=made_of(f,lacquer_(0x1D1E22,340));int metal=made_of(f,stock_of(OF_METAL,v.metal,3,240));P3 o=kept_at(at_.x,at_.y,at_.z);int in_=-s*PEDAL_OUT;int out=s*330;int a=m_min(in_,out);int b=m_max(in_,out);turned_part(f,metal,o,$"{a} {a} {b} {b}","0 62 62 0",20);
+    List<P3> l=new List<P3>();l.push(shift_by(at_,0,25,-370));l.push(shift_by(at_,0,20,-200));l.push(shift_by(at_,0,10,50));l.push(shift_by(at_,0,20,330));l.push(shift_by(at_,0,45,470));tube_(f,black,l,"210 300 330 270 120","55 80 88 62 35",LEFTWARD,5,650);tube_(f,metal,through_(shift_by(at_,-s*20,96,-150),shift_by(at_,-s*20,96,170)),"200 200","6 6",LEFTWARD,2,500);if(z.crank<0){return f;}size_up(f);return f;}
+export Machine machine_of(Sizes z,Livery v){
+    int hs=sin_of(z.head,1000);int hc=cos_of(z.head,1000);P3 b=p3(0,z.bracket_up(),z.bracket_z());List<Carved> pedals=new List<Carved>();List<P3> where=new List<P3>();for(int i=0;i<2;i+=1){int s=1-2*i;P3 q=shift_by(b,s*(z.tread/2+PEDAL_OUT),-s*z.crank,0);pedals.push(pedal_of(z,v,s,q));where.push(kept_at(q.x,q.y,q.z));}
+    return new Machine{z:z,frame:frame_of(z,v),fork:fork_of(z,v),front:front_wheel(z),rear:rear_wheel(z),cassette:cassette_of(z),cranks:cranks_of(z,v),pedals:pedals,steers_at:kept_at(0,b.y+z.stack,b.z+z.reach),steers_by:one_long(p3(0,hs,-hc)),front_at:kept_at(0,z.radius,z.front()),rear_at:kept_at(0,z.radius,z.rear()),cranks_at:kept_at(b.x,b.y,b.z),pedals_at:where};}
