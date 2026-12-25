@@ -6,8 +6,9 @@ The rifles, bayonets, revolver, machine guns and field guns of both sides at Bee
 
 ![Loading, firing, smoke and bursts](images/moments.jpg)
 
-Films: [13-pounder](films/13-pounder.mp4), [18-pounder](films/18-pounder.mp4), [Krupp](films/krupp.mp4), [shells bursting](films/bursts.mp4), [Lee-Enfield](films/lee-enfield.mp4), [Mauser](films/mauser.mp4), [Webley](films/webley.mp4), [Hotchkiss](films/hotchkiss.mp4), [Vickers](films/vickers.mp4), [Maxim](films/maxim.mp4).
+Films: [a gun and its crew](films/crew.mp4), [13-pounder](films/13-pounder.mp4), [18-pounder](films/18-pounder.mp4), [Krupp](films/krupp.mp4), [shells bursting](films/bursts.mp4), [Lee-Enfield](films/lee-enfield.mp4), [Mauser](films/mauser.mp4), [Webley](films/webley.mp4), [Hotchkiss](films/hotchkiss.mp4), [Vickers](films/vickers.mp4), [Maxim](films/maxim.mp4).
 
+![The crew of a 13-pounder, loading and firing](images/crew.jpg)
 ![A light horseman's arms](images/light-horse.jpg)
 ![The Ottoman infantryman's](images/ottoman.jpg)
 ![The Webley](images/webley.jpg)
@@ -36,6 +37,10 @@ Smoke k=smoke(wind);  k.from_field_gun(muzzle,way,ms-m.shots[0],seed);  k.shrapn
 - Every moment is worked out from the time alone, so any frame can be drawn without the ones before.
 - `programs/firing.cap WHAT MS SAMPLES WIDE` draws a moment, `firing length` prints each drill's length and shots, and `programs/plate.cap VIEW SAMPLES WIDE` draws a still.
 
+## The crew
+
+`lib/crew.cap` says where each of the four men who serve a 13- or 18-pounder is at any moment of its drill. They are dressed and bent to it by `dressed/muster.cap`, built with #1225's clothes, and come back as files that `programs/firing.cap` draws beside the gun. `dressed/crew.sh` does it all. Nobody is in the way of the barrel as it runs back: the checks hold every hand and chest clear of it, and every drawn point of the men was measured against it while they were posed.
+
 ## How the smoke works
 
 Smoke is a cloud of puffs with noise in them, and light is followed through it, so it is shaded, casts shadows and is lit by the flash. A puff keeps its smoke, thinning as it widens. Thrown, its distance goes as the fourth root of time; warm, its height goes as the square root. The checks hold it to all three. Its billows are three sizes of noise belonging to the whole cloud, which the wind carries and which turn over as it climbs.
@@ -47,17 +52,18 @@ Smoke is a cloud of puffs with noise in them, and light is followed through it, 
 ## For other sessions
 
 - **Sound (#1247):** `firing length` prints when each shot is, in ms. The burst scene's shells are at 0.4, 1.5, 2.3 and 3.4 s.
-- **Cloth (#1225) and tack (#1233):** `p.hold` and `p.fore` are for hands. The rifle hangs across the back in `programs/together.cap`.
+- **Cloth (#1225):** thank you; the crew are yours, unchanged.
+- **Cloth and tack (#1233):** `p.hold` and `p.fore` are for hands. The rifle hangs across the back in `programs/together.cap`.
 - **Buildings (#1240):** only this library's own renderer draws the smoke. `Smoke.l` is a plain list of puffs that another could read.
 
 ## Checked
 
-`research/keel-arms/check.sh`: 116 checks, and one that it builds and lies right with #1230's horses. Overall lengths against published ones, recoil and rates of fire against published ones, breeches shut while a barrel moves, every part back where it began, the smoke's laws, and the filter against a long exposure.
+`research/keel-arms/check.sh`: 123 checks, and one that it builds and lies right with #1230's horses. Overall lengths against published ones, recoil and rates of fire against published ones, breeches shut while a barrel moves, every part back where it began, the smoke's laws, the crew's reach, speed and distance from the gun, and the filter against a long exposure.
 
 ## Known limits
 
 - **No armourer, gunner or historian has looked at it**, and nothing was compared with photographs of a particular piece. Most shapes are by eye: [SOURCES.md](SOURCES.md).
-- No hands or crew. Guns load themselves.
+- Only the 13- and 18-pounder have a crew, of four; the men who bring up shell are not drawn. The other pieces load themselves. Hands close but do not wrap round what they hold, and a shell can cut into a sleeve.
 - Smoke billows but is not a simulation of moving air. There is no blast wave, crater or heat shimmer.
 - That the garrison's machine guns were MG 08s is supposed.
 - The 18-pounder is the 13-pounder with a longer, thicker barrel and springs. Its carriage differed in ways not drawn.

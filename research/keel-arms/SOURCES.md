@@ -54,6 +54,16 @@ Everything else is by eye: stocks' curves, sights, guards, tripods and sledge, s
 
 That a rifle or gun of 1917 shows little smoke is because cordite was nearly smokeless. The great white clouds of film and ceremony are blank charges.
 
+## The crew
+
+| | From |
+|---|---|
+| Where each number is in action: 1 kneeling on the right of the trail before its handles, 2 astride the right-hand seat, 3 on the left-hand seat, 4 kneeling behind 3 | The 18-pounder's drill, copied from the drill book by a member of the [Great War Forum](https://www.greatwarforum.org/topic/213455-rfa-jobs-of-the-10-men-of-a-1318-pounder-in-1914) |
+| 2 works the breech, 3 lays and fires, 4 loads, 5 and 6 bring ammunition | The same, and another [thread quoting it](https://www.greatwarforum.org/topic/14350-13-pounder-gun-crew/) |
+| The men, their faces and their clothes | `research/keel-cloth` (#1225), its orders `Yeomanry` and `Hussars`, the second in shirt sleeves. **That horse gunners dressed alike is supposed** |
+
+**By eye:** how each man moves and holds himself, that No. 1 signals with his arm, and that the 13-pounder's drill was the 18-pounder's. The forum's thread copies a drill book for the 13-pounder too, which was not compared line by line.
+
 ## Drawing
 
 | | From |

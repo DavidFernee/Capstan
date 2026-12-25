@@ -4,6 +4,8 @@ int nearest_(Soup s,P3 p){int best=1<<40;for(int i=0;i<s.t.len();i+=18){for(int 
 string mm_(int tenths){return $"{tenths/10}.{m_abs(tenths)%10}";}
 // The film as it is, with nothing done to it: green, as a screen shows it.
 List<int> bare_(Bench b,Negative f){List<int> o=new List<int>();for(int i=0;i<f.w*f.h;i+=1){int q=i*FILM;o.push(b.shown(f.z[q+1]/f.n));}return o;}
+// How far from the barrel's line a hand is; one lower than the breech is out of the way.
+int clear_of_gun(P3 h){if(h.y<880||h.x<300){return 1000;}int y=h.y-1030;return m_isqrt(y*y+h.z*h.z);}
 int main(){Proof t=new Proof{good:0,bad:0};
     for(int i=0;i<PIECES;i+=1){Weapon p=piece_no(i);Extent e=arms_extent(p.s);println($"{p.name}: {p.s.t.len()/18} triangles, {mm_(e.along(0))} by {mm_(e.along(1))} by {mm_(e.along(2))} mm");
         for(int k=0;k<p.told.len();k+=1){Told q=p.told[k];int got=p.measured(q);t.that(m_abs(got-q.size)<=q.slack,$"{p.name}, {q.what}: drawn {mm_(got)} mm, told {q.size/10} within {q.slack/10} ({q.by})");}
@@ -32,6 +34,14 @@ int main(){Proof t=new Proof{good:0,bad:0};
     int h1=climbed(5000,400,70000);int h2=climbed(20000,400,70000);t.that(h2*100/h1>=190&&h2*100/h1<=210,$"warm smoke: four times as long lifts it {h2*100/h1} hundredths as high; the law says 200");
     Smoke k=smoke(p3(0,0,0));k.from_rifle(p3(0,16000,0),p3(-16384,0,0),1000,3);int thick=0;for(int i=0;i<k.l.len();i+=PUFF){thick+=k.l[i+4];}t.that(thick<=120&&k.strength==0,$"a second after a rifle's shot its haze stops at most {thick/10}.{thick%10}% of the light: cordite is nearly smokeless");
     Smoke w=smoke(p3(0,0,0));w.shrapnel(p3(0,90000,0),p3(16384,0,0),30,3);Smoke e=smoke(p3(0,0,0));e.high_explosive(p3(0,0,0),30,3);t.that(w.strength>0&&e.strength>w.strength/2,"both kinds of burst begin with a flash");Smoke late=smoke(p3(0,0,0));late.shrapnel(p3(0,90000,0),p3(16384,0,0),200,3);t.that(late.strength==0,"and it is over in a fifth of a second");
+    // ---- the crew ----
+    // The gun runs back a metre between two seated men, with a kneeling one behind it. From just before the shot until it has run out again no hand, hip or chest may be in its way.
+    for(int g=THIRTEEN;g<=EIGHTEEN;g+=EIGHTEEN-THIRTEEN){int near_=1<<30;int far_=0;int jump=0;for(int who=0;who<crew_of(g);who+=1){List<int> was=stance_of(g,who,0);for(int ms=0;ms<=6000;ms+=10){List<int> s=stance_of(g,who,ms);
+        P3 hip=p3(s[1],s[2],s[3]);P3 chest=p3(hip.x+s[4],hip.y+m_isqrt(m_max(453*453-s[4]*s[4]-s[5]*s[5],1)),hip.z+s[5]);P3 l=p3(s[6],s[7],s[8]);P3 r=p3(s[9],s[10],s[11]);
+        if(ms>=2600&&ms<=3550&&who!=COMMANDS){near_=m_min(near_,m_min(m_abs(chest.z)-190,m_min(clear_of_gun(l),clear_of_gun(r))));}
+        far_=m_max(far_,m_max(m_len(p_sub(l,chest)),m_len(p_sub(r,chest))));for(int nth=1;nth<18;nth+=1){jump=m_max(jump,m_abs(s[nth]-was[nth]));}was=s;}}
+        t.that(near_>=98,$"crew of gun {g}: nobody is nearer than {near_} mm to the line of the barrel as it runs back; the breech is 98");t.that(far_<=790,$"and nobody reaches further than an arm goes: {far_} mm from the breastbone");t.that(jump<=40,$"or moves faster than a man can: {jump} mm in a hundredth of a second");}
+    P3 knob_=breech_knob(THIRTEEN,1000);t.that(knob_.z<= -120&&breech_knob(THIRTEEN,3000).z<= -120,$"the breech lever stays outside the breech, open ({knob_.z} mm to the right) and shut");
     // ---- the picture ----
     // The filter that takes the grain out must not make light or lose it, and must come nearer to a long exposure than the bare film does.
     Weapon g_=webley();Soup lit=soup();laid_down(lit,g_.s,standing_at(p3(0,3000,0),0));List<Soup> l_=new List<Soup>();l_.push(lit);if(let sc=scene(l_)){Bench n=light_bench(sc,by_day());Lens q=lens(p3(3300,4300,-4300),p3(1000,2900,0),560,96,54);P3 at_=p3(1700,3000,-250);

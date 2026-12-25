@@ -21,6 +21,8 @@ export const int WHEELWOOD=68;    // painted ash and oak
 export const int TYRED=69;        // iron that runs on the ground
 export const int ROPED=70;        // cord wound round and round
 export const int SACKING=72;      // jute, coarsely woven
+// What men are dressed in and made of. Their colours come ready, from #1225.
+export const int WOVEN=73;export const int SKINNED=74;export const int LEATHERY=75;export const int HAIRY=76;
 export const int BAIZE=71;       // the cloth a piece lies on
 export struct Frame { P3 o;P3 a;P3 u;P3 w;       // where from; along, up and out, 1/16384
     P3 at_(int x,int y,int z){return p3(self.o.x+(self.a.x*x+self.u.x*y+self.w.x*z)/16384,self.o.y+(self.a.y*x+self.u.y*y+self.w.y*z)/16384,self.o.z+(self.a.z*x+self.u.z*y+self.w.z*z)/16384);} }
@@ -81,10 +83,10 @@ export void bar_stock(Soup s,int mat,int rgb,P3 a,P3 b,int ra,int rb){List<P3> p
 // A flat strap: half wide across `across`, thick through.
 export void strapped(Soup s,int mat,int rgb,List<P3> p,P3 across,int half,int thick){List<List<P3>> rings=new List<List<P3>>();for(int i=0;i<p.len();i+=1){P3 d=going_to(p,i);P3 n=p_unit(p_cross(d,across));List<P3> l=new List<P3>();for(int k=0;k<4;k+=1){int c=half;if(k==1||k==2){c=-half;}int t=thick;if(k>1){t=-thick;}l.push(p3(p[i].x+(across.x*c+n.x*t)/16384,p[i].y+(across.y*c+n.y*t)/16384,p[i].z+(across.z*c+n.z*t)/16384));}rings.push(l);}hide_over(s,mat,rgb,rings,true,true);}
 // A ring standing round z: a tyre, a rim, a swivel.
-export void hoop(Soup s,Frame f,int mat,int rgb,int in_,int out_,int z0,int z1,int sides){int b=m_min((out_-in_)/5,(z1-z0)/5);List<int> r=new List<int>();List<int> z=new List<int>();r.push(in_);z.push(z0+b);r.push(in_+b);z.push(z0);r.push(out_-b);z.push(z0);r.push(out_);z.push(z0+b);r.push(out_);z.push(z1-b);r.push(out_-b);z.push(z1);r.push(in_+b);z.push(z1);r.push(in_);z.push(z1-b);
+export void gun_hoop(Soup s,Frame f,int mat,int rgb,int in_,int out_,int z0,int z1,int sides){int b=m_min((out_-in_)/5,(z1-z0)/5);List<int> r=new List<int>();List<int> z=new List<int>();r.push(in_);z.push(z0+b);r.push(in_+b);z.push(z0);r.push(out_-b);z.push(z0);r.push(out_);z.push(z0+b);r.push(out_);z.push(z1-b);r.push(out_-b);z.push(z1);r.push(in_+b);z.push(z1);r.push(in_);z.push(z1-b);
     for(int e=0;e<8;e+=1){int q=(e+1)%8;int g=group(s);int run=0;for(int k=0;k<sides;k+=1){int a=k*4096/sides;int c=(k+1)*4096/sides;int l=out_*6434/1024/sides;P3 p0=f.at_(r[e]*m_cos(a)/16384,r[e]*m_sin(a)/16384,z[e]);P3 p1=f.at_(r[q]*m_cos(a)/16384,r[q]*m_sin(a)/16384,z[q]);P3 p2=f.at_(r[q]*m_cos(c)/16384,r[q]*m_sin(c)/16384,z[q]);P3 p3_=f.at_(r[e]*m_cos(c)/16384,r[e]*m_sin(c)/16384,z[e]);quad(s,g,mat,rgb,p0,p1,p2,p3_,m_min(run,65535),0,m_min(run+l,65535),m_len(p_sub(p1,p0)));run+=l;}}}
 // Turning on z, centre c. Dished: the spokes lean out to the rim, as a wheelwright sets them. out_: +1 or -1, which face is outboard.
-export void gun_wheel(Soup s,P3 c,int radius,int broad,int spokes,int out_,int wood,int iron){Frame f=from_(c);int h=broad/2;int tyre=radius-140;int rim=tyre-720;hoop(s,f,TYRED,0x5A5148,tyre,radius,-h,h,84);hoop(s,f,WHEELWOOD,wood,rim,tyre+4,-h*9/10,h*9/10,84);
+export void gun_wheel(Soup s,P3 c,int radius,int broad,int spokes,int out_,int wood,int iron){Frame f=from_(c);int h=broad/2;int tyre=radius-140;int rim=tyre-720;gun_hoop(s,f,TYRED,0x5A5148,tyre,radius,-h,h,84);gun_hoop(s,f,WHEELWOOD,wood,rim,tyre+4,-h*9/10,h*9/10,84);
     Frame n=new Frame{o:p3(c.x,c.y,c.z),a:p3(0,0,16384*out_),u:skyward(),w:p3(16384,0,0)};lathed(s,n,ENAMELLED,iron,"-1150 620 -1080 760 -420 820 -400 1250 -260 1330 330 1330 420 1250 440 800 1250 700 1330 560 1500 540 1560 430",30);
     for(int i=0;i<spokes;i+=1){int a=i*4096/spokes;P3 i0=p3(c.x+1200*m_cos(a)/16384,c.y+1200*m_sin(a)/16384,c.z);Frame g=new Frame{o:i0,a:p3(m_cos(a),m_sin(a),0),u:p3(0,0,16384),w:p3(-m_sin(a),m_cos(a),0)};int l=rim-1140;lath(s,g,WHEELWOOD,wood,$"0 300 -300 330 500 {l/4} 290 -290 230 200 {l*3/4} 260 -260 200 100 {l} 250 -250 220 200",1);
         for(int e=-1;e<2;e+=2){if(i%2==0){knob(s,ENAMELLED,iron,p3(c.x+930*m_cos(a+80)/16384,c.y+930*m_sin(a+80)/16384,c.z+e*360),95);}}

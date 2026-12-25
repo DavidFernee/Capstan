@@ -6,6 +6,8 @@
 
 Also in scope, asked for by David the same day: how they look being loaded and fired, as a film would show it. That is the movement of parts seen from outside, cases thrown out, flash, smoke, dust, and what a shell burst looks like from a distance.
 
+And, asked for by him later that day: the men who serve a gun, where they sit and kneel and what their hands do, as a film would show it. They are nobody in particular, grown and dressed, and nothing happens to them.
+
 **Out of scope, whatever the source:**
 
 - anything inside: locks, bolts' working parts, chambers, rifling, springs, fuzes, fillings, charges;
