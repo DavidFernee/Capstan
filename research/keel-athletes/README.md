@@ -132,7 +132,7 @@ Girths alone do not say what is between them. After the tapes agree and before a
 - **Two sorts of people are missing.** Those under 1400 mm, among them most people with dwarfism, whose proportions the survey does not hold; and those over 60 kg/m².
 - **The survey is of American soldiers,** 1.41 to 1.99 m, 36 to 144 kg and 18 to 58 years. Beyond that its rules are carried on, and nobody has checked them there. Their fat was not measured: it is worked out from a tape by the US Navy's formula, and a woman's then lowered by 4.5, a figure chosen here because her waist was taped at a different place.
 - **Shoulders of the very heavy and very thin** can miss the survey's breadth by several centimetres, and lines show at the crotch and the back of the elbow.
-- **Neck muscles** are placed by height; a neck long or short for its height is not carried through them.
+- **Neck muscles** are placed by height; a neck long or short for its height is not carried through them. #1341, which moves the head by them, is not merged in here yet.
 - **Slow.** On one processor core, through the C back end, with two running at once, a person takes three to four minutes to make and one to six to photograph at 880 by 1100 with 32 samples. That is slower than before the new face and hair. The native compiler's code is slower. Not for live display.
 - **Stills.** The clothes are moved into the pose, but there are no films yet, and nothing here is animated from one moment to the next.
 - **Shapes and colours are judged by eye**, against ordinary anatomy. Weight, height and girths are what is measured. The muscles are placed for their effect on the skin and no anatomist has checked them.
