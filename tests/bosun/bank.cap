@@ -1,0 +1,112 @@
+// What the Bosun's Locker tests share: a small bank, and a Seachest module and key to run it.
+
+export struct Account {
+    int id;
+    Tainted owner;
+    int balance;
+    bool closed;
+}
+
+export struct Bank {
+    SeachestModule crypto;
+    SeachestAeadKey key;
+    LockerDesign design;
+    LockerTable<int, Account> accounts;
+    LockerTable<Tainted, Account> by_owner;
+}
+
+LockerTable<K, Account> bank_table<K: LockerKeyed<K>>(LockerDesign d, const string name) {
+    return locker_table<K, Account>(
+        d, name, 1,
+        |Account a, LockerWriter w| -> void {
+        w.number(a.id);
+        w.text(a.owner);
+        w.number(a.balance);
+        w.flag(a.closed);
+        },
+        |LockerReader r| -> Account {
+        return new Account{
+            id: r.number(-1000000, 1000000), owner: r.text(40), balance: r.number(0, 1000000), closed: r.flag()
+        };
+        }
+    );
+}
+
+export SeachestAeadKey bank_key(SeachestModule m) {
+    match (seachest_aead_key_generate(m)) {
+        case Ok(k, _approved) { return k; }
+        case Error(why) {
+            println("no key: " + why);
+            exit(1);
+        }
+    }
+}
+
+export Bank bank_open() {
+    SeachestModule m = seachest_open();
+    LockerDesign d = locker_design("bank");
+    LockerTable<int, Account> accounts = bank_table<int>(d, "accounts");
+    LockerTable<Tainted, Account> by_owner = bank_table<Tainted>(d, "by owner");
+    return new Bank{crypto: m, key: bank_key(m), design: d, accounts: accounts, by_owner: by_owner};
+}
+
+export Locker bank_locker(Bank b) {
+    match (locker_create(b.crypto, b.key, b.design)) {
+        case Ready(l) { return l; }
+        case Refused(why) {
+            println("no locker: " + why);
+            exit(1);
+        }
+    }
+}
+
+export LockerEntry bank_entry(Bank b, int id, int balance) {
+    return b.accounts.entry(id, new Account{id: id, owner: taint("Ada"), balance: balance, closed: false});
+}
+
+// The balance in a cell, -1 if there is no row, -2 if the cell is refused.
+export int bank_balance(Bank b, LockerCell cell) {
+    match (b.accounts.row(cell)) {
+        case Row(a) { return a.balance; }
+        case Absent { return -1; }
+        case Refused(_why) { return -2; }
+    }
+}
+
+// The rows of a range as "id=balance;" each, then "+" if there are more, or the refusal.
+export string bank_list(Bank b, LockerCells cells) {
+    match (b.accounts.rows(cells)) {
+        case Rows(rows, more) {
+            string out = "";
+            for (int i = 0; i < rows.len(); i += 1) { out += $"{rows[i].id}={rows[i].balance};"; }
+            if (more) { out += "+"; }
+            return out;
+        }
+        case Refused(why) { return why; }
+    }
+}
+
+export string bank_all(Bank b, Locker l) { return bank_list(b, locker_view(l).scan(b.accounts.all(), 1000)); }
+
+// The position a commit was applied at, -1 for a conflict, -2 for a refusal.
+export int bank_commit(LockerTxn t) {
+    match (locker_commit(t)) {
+        case Applied(position) { return position; }
+        case Conflict { return -1; }
+        case Refused(_why) { return -2; }
+    }
+}
+
+export int bank_put(Bank b, Locker l, int id, int balance) {
+    LockerTxn t = locker_begin(l);
+    t.put(bank_entry(b, id, balance));
+    return bank_commit(t);
+}
+
+// A check in a function that tests share, where assert() is not allowed.
+export void need(bool holds, const string what) {
+    if (!holds) {
+        println("failed: " + what);
+        exit(1);
+    }
+}

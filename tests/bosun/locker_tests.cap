@@ -1,0 +1,274 @@
+// Bosun's Locker: tables, rows, transactions, conflicts and limits.
+
+test "rows: a transaction sees its own changes, and others see them only once it commits" {
+    Bank b = bank_open();
+    Locker l = bank_locker(b);
+    LockerTxn t = locker_begin(l);
+    t.put(bank_entry(b, 7, 70));
+    t.put(bank_entry(b, 7, 71));
+    assert(bank_balance(b, t.get(b.accounts.place(7))) == 71);
+    assert(bank_all(b, l) == "");
+    LockerView before = locker_view(l);
+    assert(bank_commit(t) == 1);
+    assert(bank_all(b, l) == "7=71;");
+    assert(bank_list(b, before.scan(b.accounts.all(), 10)) == "");
+    LockerTxn u = locker_begin(l);
+    u.remove(b.accounts.place(7));
+    assert(bank_balance(b, u.get(b.accounts.place(7))) == -1);
+    assert(bank_all(b, l) == "7=71;");
+    locker_abandon(u);
+    assert(bank_all(b, l) == "7=71;" && locker_position(l) == 1);
+}
+
+test "ranges: keys are in the order of their numbers, negative ones first, and stay in their table" {
+    Bank b = bank_open();
+    Locker l = bank_locker(b);
+    LockerTxn t = locker_begin(l);
+    t.put(bank_entry(b, 300, 3));
+    t.put(bank_entry(b, -5, 1));
+    t.put(bank_entry(b, 2, 2));
+    t.put(b.by_owner.entry(taint("Ada"), new Account{id: 9, owner: taint("Ada"), balance: 9, closed: true}));
+    assert(bank_commit(t) == 1);
+    assert(bank_all(b, l) == "-5=1;2=2;300=3;");
+    LockerView v = locker_view(l);
+    assert(bank_list(b, v.scan(b.accounts.between(-5, 300), 10)) == "-5=1;2=2;");
+    assert(bank_list(b, v.scan(b.accounts.between(-4, 301), 1)) == "2=2;+");
+    assert(bank_list(b, v.scan(b.accounts.between(5, 2), 10)) == "");
+    match (b.by_owner.row(v.get(b.by_owner.place(taint("Ada"))))) {
+        case Row(a) { assert(a.id == 9 && a.closed); }
+        else { assert(false); }
+    }
+}
+
+test "the tree: 600 keys added and removed out of order agree with a plain list" {
+    Bank b = bank_open();
+    Locker l = bank_locker(b);
+    List<int> plain = new List<int>(600, -1);
+    LockerTxn t = locker_begin(l);
+    int k = 0;
+    for (int i = 0; i < 1500; i += 1) {
+        k = (k * 421 + 17 * i + 5) % 600;
+        if (i % 3 == 2) {
+            t.remove(b.accounts.place(k));
+            plain[k] = -1;
+        } else {
+            t.put(bank_entry(b, k, i));
+            plain[k] = i;
+        }
+    }
+    string want = "";
+    for (int i = 0; i < 600; i += 1) {
+        assert(bank_balance(b, t.get(b.accounts.place(i))) == plain[i]);
+        if (plain[i] >= 0) { want += $"{i}={plain[i]};"; }
+    }
+    assert(bank_commit(t) == 1);
+    assert(bank_all(b, l) == want);
+}
+
+test "isolation: lost update, write skew and a new row in a range that was read are conflicts" {
+    Bank b = bank_open();
+    Locker l = bank_locker(b);
+    assert(bank_put(b, l, 1, 50) == 1);
+    assert(bank_put(b, l, 2, 50) == 2);
+
+    LockerTxn t1 = locker_begin(l);
+    LockerTxn t2 = locker_begin(l);
+    t1.put(bank_entry(b, 1, bank_balance(b, t1.get(b.accounts.place(1))) + 1));
+    t2.put(bank_entry(b, 1, bank_balance(b, t2.get(b.accounts.place(1))) + 1));
+    assert(bank_commit(t1) == 3);
+    assert(bank_commit(t2) == -1);
+
+    // Each reads both and empties one.
+    LockerTxn s1 = locker_begin(l);
+    LockerTxn s2 = locker_begin(l);
+    assert(bank_balance(b, s1.get(b.accounts.place(1))) + bank_balance(b, s1.get(b.accounts.place(2))) == 101);
+    assert(bank_balance(b, s2.get(b.accounts.place(1))) + bank_balance(b, s2.get(b.accounts.place(2))) == 101);
+    s1.put(bank_entry(b, 1, 0));
+    s2.put(bank_entry(b, 2, 0));
+    assert(bank_commit(s1) == 4);
+    assert(bank_commit(s2) == -1);
+
+    LockerTxn p = locker_begin(l);
+    assert(bank_list(b, p.scan(b.accounts.between(1, 100), 10)) == "1=0;2=50;");
+    p.put(bank_entry(b, 200, 2));
+    assert(bank_put(b, l, 50, 5) == 5);
+    assert(bank_commit(p) == -1);
+    assert(bank_all(b, l) == "1=0;2=50;50=5;");
+}
+
+test "isolation: a row removed and put back, equal in every column, is still a change" {
+    Bank b = bank_open();
+    Locker l = bank_locker(b);
+    assert(bank_put(b, l, 1, 50) == 1);
+    LockerTxn t = locker_begin(l);
+    assert(bank_balance(b, t.get(b.accounts.place(1))) == 50);
+    t.put(bank_entry(b, 2, 1));
+    LockerTxn r = locker_begin(l);
+    r.remove(b.accounts.place(1));
+    assert(bank_commit(r) == 2);
+    assert(bank_put(b, l, 1, 50) == 3);
+    assert(bank_commit(t) == -1);
+}
+
+test "isolation: changes outside what was read are no conflict, and a scan depends on what it saw" {
+    Bank b = bank_open();
+    Locker l = bank_locker(b);
+    assert(bank_put(b, l, 1, 1) == 1);
+    assert(bank_put(b, l, 2, 2) == 2);
+    assert(bank_put(b, l, 3, 3) == 3);
+    // One row and "more": it depends on keys up to 2, not on 3 or 4.
+    LockerTxn t = locker_begin(l);
+    assert(bank_list(b, t.scan(b.accounts.all(), 1)) == "1=1;+");
+    t.put(bank_entry(b, 10, 1));
+    LockerTxn u = locker_begin(l);
+    assert(bank_list(b, u.scan(b.accounts.all(), 1)) == "1=1;+");
+    u.put(bank_entry(b, 11, 1));
+    assert(bank_put(b, l, 4, 4) == 4);
+    assert(bank_commit(t) == 5);
+    LockerTxn r = locker_begin(l);
+    r.remove(b.accounts.place(2));
+    assert(bank_commit(r) == 6);
+    assert(bank_commit(u) == -1);
+}
+
+test "add stores a row only under a free key, and two that add the same one conflict" {
+    Bank b = bank_open();
+    Locker l = bank_locker(b);
+    LockerTxn t = locker_begin(l);
+    LockerTxn u = locker_begin(l);
+    assert(t.add(bank_entry(b, 1, 1)));
+    assert(!t.add(bank_entry(b, 1, 2)));
+    assert(u.add(bank_entry(b, 1, 3)));
+    assert(bank_commit(t) == 1);
+    assert(bank_commit(u) == -1);
+    assert(bank_all(b, l) == "1=1;");
+}
+
+test "a row outside its columns' limits is refused, and takes the whole transaction with it" {
+    Bank b = bank_open();
+    Locker l = bank_locker(b);
+    LockerTxn t = locker_begin(l);
+    t.put(bank_entry(b, 1, 1));
+    t.put(bank_entry(b, 2, -1));
+    t.put(bank_entry(b, 3, 3));
+    assert(bank_balance(b, t.get(b.accounts.place(1))) == -2);
+    match (locker_commit(t)) {
+        case Refused(why) { assert(why == "a number is outside its column's range"); }
+        else { assert(false); }
+    }
+    assert(bank_all(b, l) == "" && locker_position(l) == 0);
+
+    Tainted long = taint("a name that is longer than its column's forty bytes");
+    LockerTxn u = locker_begin(l);
+    u.put(b.accounts.entry(1, new Account{id: 1, owner: long, balance: 1, closed: false}));
+    assert(bank_commit(u) == -2);
+    LockerTxn v = locker_begin(l);
+    v.put(b.by_owner.entry(taint(""), new Account{id: 1, owner: taint("x"), balance: 1, closed: false}));
+    assert(bank_commit(v) == -2);
+}
+
+test "a row that would not read back as it was written is refused" {
+    Bank b = bank_open();
+    LockerDesign d = locker_design("bad");
+    LockerTable<int, Account> swapped = locker_table<int, Account>(
+        d, "swapped", 1,
+        |Account a, LockerWriter w| -> void {
+        w.number(a.id);
+        w.number(a.balance);
+        },
+        |LockerReader r| -> Account {
+        int balance = r.number(0, 100);
+        return new Account{id: r.number(0, 100), owner: taint(""), balance: balance, closed: false};
+        }
+    );
+    LockerTable<int, Account> short = locker_table<int, Account>(
+        d, "short", 1,
+        |Account a, LockerWriter w| -> void {
+        w.number(a.id);
+        w.flag(a.closed);
+        },
+        |LockerReader r| -> Account {
+        return new Account{id: r.number(0, 100), owner: taint(""), balance: 0, closed: false};
+        }
+    );
+    match (locker_create(b.crypto, b.key, d)) {
+        case Ready(l) {
+            Account a = new Account{id: 1, owner: taint(""), balance: 2, closed: false};
+            LockerTxn t = locker_begin(l);
+            t.put(swapped.entry(1, a));
+            assert(bank_commit(t) == -2);
+            LockerTxn u = locker_begin(l);
+            u.put(short.entry(1, a));
+            assert(bank_commit(u) == -2);
+        }
+        case Refused(_why) { assert(false); }
+    }
+}
+
+test "a table of another design reaches nothing, even one that looks the same" {
+    Bank b = bank_open();
+    Bank other = bank_open();
+    Locker l = bank_locker(b);
+    assert(bank_put(b, l, 1, 1) == 1);
+    assert(bank_balance(other, locker_view(l).get(other.accounts.place(1))) == -2);
+    assert(bank_balance(other, locker_view(l).get(b.accounts.place(1))) == -2);
+    LockerTxn t = locker_begin(l);
+    t.put(bank_entry(other, 1, 5));
+    assert(bank_commit(t) == -2);
+    LockerTxn u = locker_begin(l);
+    u.remove(other.accounts.place(1));
+    assert(bank_commit(u) == -2);
+    // A cell of one table is not a row of another.
+    match (b.by_owner.row(locker_view(l).get(b.accounts.place(1)))) {
+        case Refused(_why) {}
+        else { assert(false); }
+    }
+}
+
+test "a design is fixed once a database is made with it, and a faulty one makes none" {
+    Bank b = bank_open();
+    Locker l = bank_locker(b);
+    LockerTable<int, Account> late = locker_table<int, Account>(
+        b.design, "late", 1, |Account a, LockerWriter w| -> void { w.number(a.id); },
+        |LockerReader r| -> Account {
+        return new Account{id: r.number(0, 9), owner: taint(""), balance: 0, closed: false};
+        }
+    );
+    LockerTxn t = locker_begin(l);
+    t.put(late.entry(1, new Account{id: 1, owner: taint(""), balance: 0, closed: false}));
+    assert(bank_commit(t) == -2);
+    match (locker_create(b.crypto, b.key, locker_design("empty"))) {
+        case Refused(why) { assert(why == "the design has no tables"); }
+        case Ready(_l) { assert(false); }
+    }
+}
+
+test "limits: a transaction that touches too much, or writes too much, has no effect" {
+    Bank b = bank_open();
+    Locker l = bank_locker(b);
+    LockerTxn t = locker_begin(l);
+    t.put(bank_entry(b, 1, 1));
+    for (int i = 0; i < LOCKER_MAX_WORK; i += 1) { t.remove(b.accounts.place(2)); }
+    assert(bank_commit(t) == -2);
+
+    LockerDesign d = locker_design("blobs");
+    LockerTable<int, Tainted> blobs = locker_table<int, Tainted>(
+        d, "blobs", 1, |Tainted x, LockerWriter w| -> void { w.text(x); },
+        |LockerReader r| -> Tainted { return r.text(LOCKER_MAX_ROW); }
+    );
+    Tainted big = taint("0123456789abcdef");
+    while (big.len() < 32768) { big = big + big; }
+    match (locker_create(b.crypto, b.key, d)) {
+        case Ready(store) {
+            LockerTxn u = locker_begin(store);
+            for (int i = 0; i < 33; i += 1) { u.put(blobs.entry(i, big)); }
+            assert(bank_commit(u) == -2);
+            LockerTxn v = locker_begin(store);
+            v.put(blobs.entry(1, big + big));
+            assert(bank_commit(v) == -2);
+            assert(locker_position(store) == 0);
+        }
+        case Refused(_why) { assert(false); }
+    }
+    assert(bank_all(b, l) == "" && locker_position(l) == 0);
+}

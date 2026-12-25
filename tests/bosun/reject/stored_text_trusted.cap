@@ -1,0 +1,11 @@
+// expect: CWE-20
+// Text that comes back from a table is untrusted.
+struct Note { string text; }
+int main() {
+    LockerDesign d = locker_design("notes");
+    LockerTable<int, Note> t = locker_table<int, Note>(
+        d, "notes", 1, |Note n, LockerWriter w| -> void { w.text(taint(n.text)); },
+        |LockerReader r| -> Note { return new Note{text: r.text(80)}; }
+    );
+    return 0;
+}
