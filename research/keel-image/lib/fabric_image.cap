@@ -1,0 +1,19 @@
+// Keel image: a Fabric from a picture of cloth.
+//
+//   from_file(silk_satin(),here,"brocade.jpg",told().across(165))        the piece of cloth is 165 mm wide
+//
+// The cloth may fill the picture or lie on a plain ground; a label beside it or on its edge is left out as far as the largest clean rectangle allows.
+// Colour, pattern and its repeat are SEEN. Relief is JUDGED from shading. How wide it is must be TOLD, or 300 mm is taken and said so.
+// Weight, stiffness, friction, how it takes water, whether a yellow thread is silk or gold: a picture cannot say. They stay as the usual cloth's.
+impl FromImage<Fabric> for Fabric { string? take_from(Fabric self,Photo whole,Told k,Notes n){
+    Photo p=looked_at(whole,k);if(p.w<48||p.h<48){return "There is too little of the picture to see a cloth in: 48 pixels each way is the least.";}int across=p.w;
+    if(let found=outline_of(p)){Outline o=whole_of(found);if(o.filled>850&&(o.right-o.left)*(o.bottom-o.top)<p.w*p.h*97/100){across=o.right-o.left;List<int> r=largest_inside(o);int in_x=(r[2]-r[0])/50;int in_y=(r[3]-r[1])/50;if(r[2]-r[0]>=48&&r[3]-r[1]>=48){p=within_box(p,r[0]+in_x,r[1]+in_y,r[2]-in_x,r[3]-in_y);n.seen("cloth",$"found on a plain ground; {p.w} by {p.h} pixels of it used");}}else{n.judged("cloth","taken to fill the picture");}}else{n.judged("cloth","taken to fill the picture");}
+    int mm=k.wide;if(mm>0){n.told("size",$"{mm} mm across");}else if(k.tall>0){mm=k.tall*across/m_max(whole.h*(k.bottom-k.top)/1000,1);n.told("size",$"{k.tall} mm high");}else{mm=300;n.judged("size","taken to be 300 mm across: say how wide it is with across()");}
+    Swatch s=swatch(p,m_max(mm*p.w/m_max(across,1),5));
+    // Threads show as shading only in a picture taken close: at a quarter of a millimetre to the pixel. At a whole one, what is dark is dyed or printed, and is flat.
+    int fine_=m_clamp(1333-s.across*1000/16*4/3/m_max(s.w,1),0,1000);for(int i=0;i<s.high.len();i+=1){s.high[i]=s.high[i]*fine_/1000;}
+    int shine=self.gloss;self.dyed(colour_of(s)).faced(s);self.gloss=shine;
+    n.seen("colour and pattern",$"repeats every {s.across/16} by {s.across*s.h/s.w/16} mm, as nearly as it does");if(fine_==0){n.judged("relief","none: taken from too far off for threads to show, so what is dark is taken to be dyed");}else{n.judged("relief","darker is taken to be deeper, which is right for threads and wrong for print");}
+    said_of(self,n);return none;
+} }
+export void said_of(Fabric f,Notes n){n.usual("weight",$"{f.grams} g to the square metre, as {f.name}: change with weighing()");n.usual("stiffness and friction",$"as {f.name}: choose a nearer cloth, or from_kawabata()");n.usual("shine",$"{f.gloss} of 1000: a picture cannot tell metal from yellow silk");}

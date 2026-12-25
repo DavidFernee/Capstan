@@ -1,0 +1,150 @@
+// Keel image: a skirt, or a whole gown, from one picture of it on a stand.
+//
+//   match(from_file(whole_gown(cotton_poplin()),here,"dress.jpg",told())){
+//       case Built(c,notes){Outfit o=dress(person_from(12));c.put_on(o);o.stand(joints);...}
+//       case NotBuilt(why){println(why);}
+//   }
+//
+// The front is SEEN: its outline gives the cut, and the picture itself is laid over the cloth as it was seen from in front. What the picture
+// cannot show is made up, and the notes say so: the back is the front again, it is as deep as it is wide, the sleeves are cut from the same cloth.
+// Unless its length is told, its size comes from whoever wears it: waist to waist.
+//
+// It takes clothes. It does not look for a person, and what is above the neck of a gown is never used.
+struct Row { int left;int right; }                                                                                  // of the middle of the thing: columns of the picture
+const int LOW=700;                                                                                                   // the lowest hem trunk_tube() is asked for in outfit.cap
+export struct Costume { Fabric of;bool bodice;Photo? from_;Outline? out_;int waist;int middle;int hem;int tall;List<int> left;List<int> right;Swatch? bolt;
+    bool put_on(Outfit o){
+        if(let p=self.from_){if(let l=self.out_){
+            Tape k=o.wearer_().tape();int unit=self.unit_for(k,l);int drop=m_min((self.hem-self.waist)*unit/1024,10650-LOW);if(drop<600){return false;}
+            Fabric cloth=self.of.also_in(self.of.rgb);if(let b=self.bolt){cloth.faced(b);cloth.gloss=self.of.gloss;}
+            if(self.bodice){int first=o.worn().len();o.wear(fuller(longer(jumper(cloth),60),40));for(int i=first;i<o.worn().len();i+=1){Piece q=o.worn()[i];if(q.name=="body"){self.fit_(q,k,unit);self.paint(q,p,l,unit);}}}
+            int first=o.worn().len();o.wear(down_to(fuller(skirt(cloth),165),(10650-drop)/10));
+            for(int i=first;i<o.worn().len();i+=1){Piece q=o.worn()[i];if(q.name=="skirt"){self.shape_(q,k,unit);}if(q.name=="band"&&self.bodice){self.join_(q,k,unit);}self.paint(q,p,l,unit);}
+            return true;}}
+        return false;
+    }
+    // Tenths of a millimetre to 1024 pixels. Made to fit, a garment hangs from the waist no lower than a skirt can: 70 mm from the ground.
+    int unit_for(Tape k,Outline l){
+        if(self.tall>0){return self.tall*10240/m_max(l.bottom-l.top,1);}
+        int floor=(10650-LOW)*1024/m_max(self.hem-self.waist,1);
+        if(self.bodice){return m_min(4000*1024/m_max(self.waist-l.top,1),floor);}                                      // from the waist, 1065 mm up, to where the shoulders leave the neck, 1465
+        int wide=k.girth(10650,1024)+k.girth(10650,3072+2048+1024);return m_min(wide*1024/m_max(self.right[self.waist]-self.left[self.waist],1),floor);
+    }
+    // Set the cut to the outline: how far out it is on each side at each height, and as deep as it is wide.
+    void shape_(Piece q,Tape k,int unit){
+        Cloth c=q.cloth;int cols=c.cols_();int rows=c.rows_();
+        for(int i=0;i<rows;i+=1){int y=q.from-(q.from-q.to)*i/(rows-1);int at_=m_clamp(self.waist+(q.from-y)*1024/m_max(unit,1),0,self.left.len()-1);int l=(self.middle-self.left[at_])*unit/1024;int r=(self.right[at_]-self.middle)*unit/1024;int deep=(l+r)/2;
+            for(int j=0;j<cols;j+=1){int a=j*4096/cols;Place e=q.at_[i*cols+j];int side=r;if(a>2048){side=l;}int b=k.girth(m_max(y,9200),3072+a)+60;int ca=m_cos(a);int sa=m_sin(a);
+                int x=deep*ca/16384;int z=side*sa/16384;int far=m_isqrt(x*x+z*z);if(far<b){x=b*ca/16384;z=b*sa/16384;}e.p=p3(spine_x(m_max(y,8600))-x,y,z);c.put(i*cols+j,e.p.x*UNIT/10,e.p.y*UNIT/10,e.p.z*UNIT/10);}}
+        c.cut();for(int i=0;i<rows;i+=1){for(int j=0;j<cols;j+=1){c.hold(i*cols+j);}}
+    }
+    // The band the skirt hangs from goes round the outside of a gown, over the seam, as wide as the gown is there.
+    void join_(Piece q,Tape k,int unit){
+        Cloth c=q.cloth;int cols=c.cols_();int l=self.left_of(self.waist)*unit/1024;int r=self.right_of(self.waist)*unit/1024;
+        for(int i=0;i<c.rows_()*cols;i+=1){Place e=q.at_[i];int a=(i%cols)*4096/cols;int side=r;if(a>2048){side=l;}int x=(l+r)/2*m_cos(a)/16384;int z=side*m_sin(a)/16384;int far=m_max(m_isqrt(x*x+z*z),1);int to=m_max(far,k.girth(10650,3072+a)+60)+15;
+            e.p=p3(spine_x(10650)-x*to/far,e.p.y,z*to/far);c.put(i,e.p.x*UNIT/10,e.p.y*UNIT/10,e.p.z*UNIT/10);}
+        c.cut();for(int i=0;i<c.rows_()*cols;i+=1){c.hold(i);}
+    }
+    // A bodice is drawn in to the waist, where the skirt is sewn to it, and is fast there.
+    void fit_(Piece q,Tape k,int unit){
+        Cloth c=q.cloth;int cols=c.cols_();int rows=c.rows_();for(int i=0;i<rows;i+=1){int y=q.from-(q.from-q.to)*i/(rows-1);int by=m_clamp((13000-y)*1024/1800,0,1024);if(by==0){continue;}
+            for(int j=0;j<cols;j+=1){Place e=q.at_[i*cols+j];int x0=spine_x(m_max(y,8600));int b=3072+j*4096/cols;int far=m_isqrt((e.p.x-x0)*(e.p.x-x0)+e.p.z*e.p.z);int want=k.girth(m_max(y,9200),b)+50;int seen=self.round_(j*4096/cols);want=m_max(want,seen*unit/1024-40);if(y<10650){want=m_max(k.girth(10650,b)+40,seen*unit/1024-60);}int to=far+(want-far)*by/1024;e.p=p3(x0+(e.p.x-x0)*to/m_max(far,1),y,e.p.z*to/m_max(far,1));}}
+        for(int i=0;i<rows*cols;i+=1){P3 e=q.at_[i].p;c.put(i,e.x*UNIT/10,e.y*UNIT/10,e.z*UNIT/10);}c.cut();for(int i=0;i<rows*cols;i+=1){c.hold(i);}
+    }
+    // Lay the picture over a tube of cloth: every place on it takes the colour of the place in the picture that it would have been seen at. The tile is the whole of the cloth.
+    void paint(Piece q,Photo p,Outline l,int unit){
+        Cloth c=q.cloth;int cols=c.cols_();int rows=c.rows_();int across=c.spacing(false)*cols;int down=c.spacing(true)*(rows-1)+16;int w=2048;int h=m_clamp((down*w+across-1)/across+1,8,2400);if(h==2400){w=h*across/down;}
+        List<int> shade=self.falls_off(p,l);List<int> f=new List<int>();int sag=l.bottom-self.hem;
+        for(int v=0;v<h;v+=1){int s=v*(rows-1)*1024/h;int i=m_min(s/1024,rows-2);int y=q.from-(q.from-q.to)*s/((rows-1)*1024);int level_=self.waist*256+(10650-y)*1024/m_max(unit/256,1);
+            // Above the waist it is laid from the waist to the shoulders of whoever wears it, or the seams would miss them.
+            if(self.bodice&&y>10650){level_=self.waist*256-(y-10650)*256*(self.waist-l.top)/4000;}
+            // How far out the cloth is to each side here, which is where the outline of the picture is.
+            int out_r=1;int out_l=1;for(int j=0;j<cols;j+=1){int z=q.at_[i*cols+j].p.z;out_r=m_max(out_r,z);out_l=m_max(out_l,-z);}
+            // On a bodice a sleeve may lie beside it, so there it is as wide as the wearer is, measured from the waist, or less.
+            int reach_r=self.right_of(level_/256);int reach_l=self.left_of(level_/256);if(self.bodice&&level_/256<self.waist){reach_r=m_min(reach_r,out_r*1024/unit);reach_l=m_min(reach_l,out_l*1024/unit);}
+            for(int u=0;u<w;u+=1){int a=u*4096/w;int side=a;int out_=reach_r;if(a>2048){side=4096-a;out_=-reach_l;}int ahead=m_abs(m_cos(side));int e=across_at(side);
+                // Seen from above its hem, the near side of a round thing comes lower in the picture than its sides do, more so lower down.
+                int py=level_;if(level_>self.waist*256){py+=sag*256*((level_/256-self.waist)*1024/m_max(self.hem-self.waist,1))/1024*ahead/16384;}
+                int row=m_clamp(py/256,l.top+3,l.bottom-3);if(row!=py/256){py=row*256;}int px=self.middle*256+out_*(e/16)*96/100/4;int half=m_clamp(32+(px-self.middle*256)/m_max(m_abs(out_),1)/8,0,63);
+                f.push(brighter(seen_between(p,px,py),shade[half]));}}
+        Fabric g=q.of.also_in(q.of.rgb);Swatch s=new Swatch{w:w,h:h,across:across,face:f,high:relief_of(f,w,h),gloss:g.gloss};g.photo=s;q.of=g;
+    }
+    // How far out the waist is, in pixels, so far round from the front: an oval as deep as it is wide, a half for each side, as the skirt is.
+    int round_(int a){int l=self.left_of(self.waist);int r=self.right_of(self.waist);int deep=(l+r)/2;int side=r;if(a>2048){side=l;}int x=side*m_cos(a)/16384;int z=deep*m_sin(a)/16384;return deep*side/m_max(m_isqrt(x*x+z*z),1);}
+    int right_of(int row){int y=m_clamp(row,0,self.right.len()-1);return m_max(self.right[y]-self.middle,2);}
+    int left_of(int row){int y=m_clamp(row,0,self.left.len()-1);return m_max(self.middle-self.left[y],2);}
+    // How the light falls off towards the sides, because the thing is round: worked out over all its rows at once, so that pattern averages out, and most of it taken back.
+    List<int> falls_off(Photo p,Outline l){
+        List<int> s=new List<int>(64,0);List<int> n=new List<int>(64,0);for(int y=self.waist;y<self.hem;y+=2){int a=self.left[y];int b=self.right[y];for(int x=a;x<b;x+=2){int e=(x-a)*64/m_max(b-a,1);s[e]=s[e]+light_of(p.light[y*p.w+x]);n[e]=n[e]+1;}}
+        int all=0;List<int> v=new List<int>();for(int i=0;i<64;i+=1){v.push(s[i]/m_max(n[i],1));all+=v[i];}all=m_max(all/64,1);List<int> o=new List<int>();
+        for(int i=0;i<64;i+=1){int t=0;int k=0;for(int d=-4;d<=4;d+=1){if(i+d>=0&&i+d<64){t+=v[i+d];k+=1;}}int by=all*4096/m_max(t/k,1);o.push(m_clamp(4096+(by-4096)*75/100,2400,8192));}return o;
+    }
+}
+// How far across the picture, of 16384, a place is that is turned so far from the front, of 2048 at the back. Past sixty degrees a picture has next to nothing
+// of a round thing: its last few pixels would be drawn out into streaks. From there the cloth goes back over what was just seen, at its true size. The back is the front.
+int across_at(int turn_){int a=turn_;if(a>1024){a=2048-a;}if(a<=660){return m_sin(a);}return m_sin(660)-(a-660)*25;}
+export int brighter(int c,int k){return (m_min((c>>32)*k/4096,4095)<<32)|(m_min(((c>>16)&65535)*k/4096,4095)<<16)|m_min((c&65535)*k/4096,4095);}
+// Between four pixels; places in 256ths.
+int seen_between(Photo p,int px,int py){
+    int x=m_clamp(px/256,0,p.w-2);int y=m_clamp(py/256,0,p.h-2);int u=m_clamp(px-x*256,0,256);int v=m_clamp(py-y*256,0,256);int a=p.light[y*p.w+x];int b=p.light[y*p.w+x+1];int c=p.light[(y+1)*p.w+x];int d=p.light[(y+1)*p.w+x+1];int o=0;
+    for(int s=0;s<=32;s+=16){int e=((a>>s)&65535)*(256-u)+((b>>s)&65535)*u;int g=((c>>s)&65535)*(256-u)+((d>>s)&65535)*u;o=o|(((e*(256-v)+g*v)/65536)<<s);}return o;
+}
+// Folds and quilting from their shading: how much lighter each place is than what is round it.
+List<int> relief_of(List<int> f,int w,int h){
+    List<int> l=new List<int>();int all=0;for(int i=0;i<f.len();i+=1){int v=light_of(f[i]);l.push(v);all+=v;}int mean=m_max(all/m_max(f.len(),1),1);List<int> near=blurred(l,w,h,3);List<int> wide=blurred(l,w,h,m_max(w/50,5));List<int> o=new List<int>();for(int i=0;i<f.len();i+=1){o.push(m_clamp((near[i]-wide[i])*350/mean,-450,450));}return o;
+}
+List<int> blurred(List<int> l,int w,int h,int r){
+    List<int> t=new List<int>();for(int y=0;y<h;y+=1){int s=0;for(int i=-r;i<=r;i+=1){s+=l[y*w+(i+w)%w];}for(int x=0;x<w;x+=1){t.push(s/(2*r+1));s+=l[y*w+(x+r+1)%w]-l[y*w+(x-r+w)%w];}}
+    List<int> o=new List<int>(w*h,0);for(int x=0;x<w;x+=1){int s=0;for(int i=-r;i<=r;i+=1){s+=t[m_clamp(i,0,h-1)*w+x];}for(int y=0;y<h;y+=1){o[y*w+x]=s/(2*r+1);s+=t[m_min(y+r+1,h-1)*w+x]-t[m_max(y-r,0)*w+x];}}return o;
+}
+Costume costume(Fabric f,bool bodice){return new Costume{of:f,bodice:bodice,from_:none,out_:none,waist:0,middle:0,hem:0,tall:0,left:new List<int>(),right:new List<int>(),bolt:none};}
+// The cloth is what it would usually be made of: it gives the weight, the shine and whatever else no picture shows.
+export Costume whole_gown(Fabric f){return costume(f,true);}
+export Costume petticoat(Fabric f){return costume(f,false);}
+// The run of the thing across a row that has the middle in it, over gaps of a hundredth of the picture.
+Row run_at(Outline o,int y,int middle){
+    int gap=m_max(o.w/100,2);int a=middle;int miss=0;for(int x=middle;x>=0&&miss<=gap;x-=1){if(o.in_[y*o.w+x]==1){a=x;miss=0;}else{miss+=1;}}int b=middle;miss=0;for(int x=middle;x<o.w&&miss<=gap;x+=1){if(o.in_[y*o.w+x]==1){b=x;miss=0;}else{miss+=1;}}return new Row{left:a,right:b+1};
+}
+impl FromImage<Costume> for Costume { string? take_from(Costume self,Photo whole,Told k,Notes n){
+    Photo p=looked_at(whole,k);if(p.w<96||p.h<96){return "There is too little of the picture to see a garment in: 96 pixels each way is the least.";}
+    Outline o=nowhere();if(let first=outline_of(p)){if(let own=own_colours(p,first)){o=own;}}
+    if(o.w==0){return "No garment could be told from its ground. Take it against a plain ground of another colour, or say where to look with within().";}
+    if(o.left<=1&&o.right>=p.w-1){return "The garment runs off both sides of the picture, or the ground is not plain.";}
+    n.seen("outline",$"{o.right-o.left} by {o.bottom-o.top} pixels, told from a plain ground");
+    // Its middle is that of its lower half, where no arm hangs beside it.
+    int s=0;int m=0;for(int y=(o.top+o.bottom)/2;y<o.bottom;y+=1){for(int x=o.left;x<o.right;x+=1){if(o.in_[y*o.w+x]==1){s+=x;m+=1;}}}self.middle=s/m_max(m,1);
+    List<int> l=new List<int>();List<int> r=new List<int>();for(int y=0;y<p.h;y+=1){Row e=run_at(o,y,self.middle);l.push(e.left);r.push(e.right);}
+    // The neck of the form it stands on is often as pale as the cloth. The gown begins where it is first a good part as wide as its shoulders.
+    if(self.bodice){int most=0;int upto=o.top+(o.bottom-o.top)/4;for(int y=o.top;y<upto;y+=1){most=m_max(most,r[y]-l[y]);}int y=o.top;while(y<upto&&(r[y]-l[y])*100<most*42){y+=1;}o.top=y;}
+    o.bottom-=(o.bottom-o.top)/70;int tall=o.bottom-o.top;self.waist=o.top+tall/40;
+    if(self.bodice){int least=1<<30;for(int y=o.top+tall*18/100;y<o.top+tall*45/100;y+=1){int w=r[y]-l[y];if(w<=least&&w>4){least=w;self.waist=y;}}
+        if(k.waist>0){self.waist=m_clamp(k.waist*whole.h/1000-whole.h*k.top/1000,o.top+tall/10,o.bottom-tall/4);n.told("waist",$"{k.waist} thousandths of the way down");}else if(self.waist<=o.top+tall*19/100){
+            // Narrowest where the search began, so it only widens: it is cut in one from the shoulders, and has no waist. The wearer's is taken.
+            self.waist=o.top+tall*27/100;n.judged("waist","none to be seen, it is cut in one from the shoulders: put where the wearer's is. Say otherwise with waist_at()");
+        }else{n.seen("waist",$"its narrowest place, {(self.waist-o.top)*100/tall} percent of the way down");}}
+    // The skirt's sides. A hem seen from above curves: below the row where it is widest the outline closes in, and that row is the hem's own height at its sides.
+    self.left=evened_(l,m_max(tall/80,1));self.right=evened_(r,m_max(tall/80,1));int wide=0;for(int y=self.waist;y<o.bottom;y+=1){wide=m_max(wide,self.right[y]-self.left[y]);}
+    self.hem=o.bottom-1;for(int y=o.bottom-1;y>self.waist+tall/2;y-=1){if(self.right[y]-self.left[y]>=wide*93/100){self.hem=y;break;}}
+    // Pale cloth on a pale ground can lose a bite from its edge. A bite with the edge further out both above and below it is filled in.
+    if(self.bodice){self.left=unbitten(self.left,self.waist+tall/4,self.hem,tall/10,-1);self.right=unbitten(self.right,self.waist+tall/4,self.hem,tall/10,1);}
+    // From the hem up it never widens again: a hand held out beside it is not the skirt.
+    for(int y=self.hem+1;y<p.h;y+=1){self.left[y]=self.left[self.hem];self.right[y]=self.right[self.hem];}if(self.bodice){for(int y=self.hem-tall/8;y>=self.waist;y-=1){self.left[y]=m_max(self.left[y],self.left[y+1]);self.right[y]=m_min(self.right[y],self.right[y+1]);}
+        // Its sides run nearly straight from there down, so where they would come to higher up is as far out as it can be; what is further out is a sleeve.
+        int d0=self.waist+(self.hem-self.waist)*62/100;int d1=self.waist+(self.hem-self.waist)*92/100;for(int y=self.waist;y<d0;y+=1){int e=d0-y;self.right[y]=m_min(self.right[y],self.right[d0]-(self.right[d1]-self.right[d0])*e/m_max(d1-d0,1)+tall/70);self.left[y]=m_max(self.left[y],self.left[d0]+(self.left[d0]-self.left[d1])*e/m_max(d1-d0,1)-tall/70);}
+        // Nor does it leap out from the waist: it swells to that over a third of its length.
+        int over_=m_max((self.hem-self.waist)*34/100,1);int w0=self.right[self.waist];int w1=self.left[self.waist];for(int y=self.waist+1;y<self.waist+over_;y+=1){int t=1024-(y-self.waist)*1024/over_;int by=1024-t*t/1024;self.right[y]=m_min(self.right[y],w0+(m_max(self.right[y],self.right[self.waist+over_])-w0)*by/1024);self.left[y]=m_max(self.left[y],w1-(w1-m_min(self.left[y],self.left[self.waist+over_]))*by/1024);}}
+    int narrow=self.right[self.waist]-self.left[self.waist];n.seen("cut",$"{wide*100/m_max(narrow,1)} percent as wide at its widest as at the waist");
+    // Its cloth, for whatever the picture does not reach: the largest clean piece of the skirt.
+    Outline low=o;for(int y=0;y<self.waist+tall/12;y+=1){for(int x=0;x<o.w;x+=1){low.in_[y*o.w+x]=0;}}List<int> q=largest_inside(low);int cx=(q[2]-q[0])/6;if(q[2]-q[0]>=48&&q[3]-q[1]>=48){Photo cut=within_box(p,q[0]+cx,q[1],q[2]-cx,q[3]);int mm=(q[2]-q[0]-2*cx)*1000/m_max(o.bottom-self.waist,1);if(k.tall>0){mm=(q[2]-q[0]-2*cx)*k.tall/tall;}Swatch b=swatch(cut,m_max(mm,20));self.bolt=b;self.of.dyed(colour_of(b));}
+    if(k.tall>0){self.tall=k.tall;n.told("size",$"{k.tall} mm from top to hem");}else if(k.wide>0){self.tall=k.wide*tall/m_max(o.right-o.left,1);n.told("size",$"{k.wide} mm at its widest");}else{n.judged("size","made to fit whoever wears it, waist to waist: say how long it is with high()");}
+    n.seen("front","the picture itself, with most of the falling off of light at its sides taken out; folds keep the light they were taken in");
+    n.judged("back","the front again: one picture cannot show it");n.judged("depth","as deep as it is wide");if(self.bodice){n.judged("sleeves","long, of the same cloth, whatever they really are");}
+    n.judged("how it stands","held out as it was on its stand, over whatever was beneath it; it does not swing");
+    said_of(self.of,n);self.from_=p;self.out_=o;return none;
+} }
+export Outline nowhere(){return new Outline{w:0,h:0,in_:new List<int>(),left:0,top:0,right:0,bottom:0,filled:0};}
+List<int> evened_(List<int> l,int r){List<int> o=new List<int>();for(int i=0;i<l.len();i+=1){int s=0;int n=0;for(int d=-r;d<=r;d+=1){if(i+d>=0&&i+d<l.len()){s+=l[i+d];n+=1;}}o.push(s/n);}return o;}
+// Between two rows, no place is further in than the edge reaches both within r rows above it and within r rows below.
+List<int> unbitten(List<int> l,int from,int to,int r,int way){
+    List<int> o=new List<int>();for(int i=0;i<l.len();i+=1){int v=l[i]*way;if(i>=from&&i<=to){int up=v;int down=v;for(int d=1;d<=r;d+=1){if(i-d>=from){up=m_max(up,l[i-d]*way);}if(i+d<=to){down=m_max(down,l[i+d]*way);}}v=m_min(up,down);}o.push(v*way);}return o;
+}

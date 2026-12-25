@@ -13,7 +13,7 @@
 //
 // PNG (eight bits, not interlaced) and ordinary JPEG (baseline Huffman) are read here, in Capstan. Every length in the file is checked
 // before it is used, a broken or hostile file is refused, and only a reduced picture is ever held, however large the original.
-const int MOST_FILE=33554432;const int MOST_SIDE=16384;const int KEPT=900;
+const int MOST_FILE=33554432;const int MOST_SIDE=16384;const int KEPT=900;const int MOST_ALL=100000000;
 export struct Photo { int w;int h;List<int> light; }             // red, green and blue in light, 16 bits each
 export enum Taking { Taken(Photo p), NotTaken(string why) }
 // Where pixels go as they are read: summed into a picture no more than KEPT on a side.
@@ -21,17 +21,21 @@ struct Easel { int w;int h;int by;int ew;int eh;List<int> r;List<int> g;List<int
     void dab(int x,int y,int r,int g,int b){int i=(y/self.by)*self.ew+x/self.by;self.r[i]=self.r[i]+self.lin[m_clamp(r,0,255)];self.g[i]=self.g[i]+self.lin[m_clamp(g,0,255)];self.b[i]=self.b[i]+self.lin[m_clamp(b,0,255)];self.n[i]=self.n[i]+1;}
     Photo done(){Photo p=new Photo{w:self.ew,h:self.eh,light:new List<int>()};for(int i=0;i<self.ew*self.eh;i+=1){int k=m_max(self.n[i],1);p.light.push(((self.r[i]/k)<<32)|((self.g[i]/k)<<16)|(self.b[i]/k));}return p;}
 }
-Easel easel(int w,int h){int by=(m_max(w,h)+KEPT-1)/KEPT;int ew=(w+by-1)/by;int eh=(h+by-1)/by;Easel e=new Easel{w:w,h:h,by:by,ew:ew,eh:eh,r:new List<int>(ew*eh,0),g:new List<int>(ew*eh,0),b:new List<int>(ew*eh,0),n:new List<int>(ew*eh,0),lin:new List<int>()};for(int i=0;i<256;i+=1){e.lin.push(i*i/16);}return e;}
+Easel easel(int w,int h,int kept){int by=(m_max(w,h)+kept-1)/kept;int ew=(w+by-1)/by;int eh=(h+by-1)/by;Easel e=new Easel{w:w,h:h,by:by,ew:ew,eh:eh,r:new List<int>(ew*eh,0),g:new List<int>(ew*eh,0),b:new List<int>(ew*eh,0),n:new List<int>(ew*eh,0),lin:new List<int>()};for(int i=0;i<256;i+=1){e.lin.push(i*i/16);}return e;}
 // The bytes of the file. Past the end there is nothing, and the file is marked as bad.
-struct Reel { Tainted t;int at_;bool bad;int bits;int have;
+struct Reel { Tainted t;int at_;bool bad;int bits;int have;int kept;int most;
     int byte_(int i){if(i<0||i>=self.t.len()){self.bad=true;return 0;}return self.t.at(i);}
     int next(){int v=self.byte_(self.at_);self.at_+=1;return v;}
     int two(int i){return self.byte_(i)*256+self.byte_(i+1);}
     int four(int i){return self.two(i)*65536+self.two(i+2);}
 }
 export Taking photograph(Directory d,RelPath file){if(let t=dir_read(d,file,MOST_FILE)){return develop(t);}return Taking.NotTaken("There is no such file here, or it is over 32 MB.");}
-export Taking develop(Tainted t){
-    Reel r=new Reel{t:t,at_:0,bad:false,bits:0,have:0};if(t.len()<32){return Taking.NotTaken("That file is too short to be a picture.");}
+export Taking develop(Tainted t){return developed(t,KEPT,MOST_SIDE*MOST_SIDE);}
+// The same, keeping up to so many pixels on the longer side: for a picture of a whole garment, where a cloth needs fewer. No more than a hundred million pixels in all.
+export Taking photograph_to(Directory d,RelPath file,int kept){if(let t=dir_read(d,file,MOST_FILE)){return develop_to(t,kept);}return Taking.NotTaken("There is no such file here, or it is over 32 MB.");}
+export Taking develop_to(Tainted t,int kept){return developed(t,kept,MOST_ALL);}
+Taking developed(Tainted t,int kept,int most){
+    Reel r=new Reel{t:t,at_:0,bad:false,bits:0,have:0,kept:m_clamp(kept,64,2400),most:most};if(t.len()<32){return Taking.NotTaken("That file is too short to be a picture.");}
     if(r.two(0)==0x8950&&r.two(2)==0x4E47&&r.four(4)==0x0D0A1A0A){return png(r);}if(r.two(0)==0xFFD8){return jpeg(r);}
     return Taking.NotTaken("That is neither a PNG nor a JPEG. A telephone may have saved it as HEIC: export it as JPEG.");
 }
@@ -55,12 +59,12 @@ struct Png { Reel r;Easel e;int chunk;int kind;int bytes;int wide;List<int> row;
     }
 }
 Taking png(Reel r){
-    int w=r.four(16);int h=r.four(20);int deep=r.byte_(24);int kind=r.byte_(25);if(w<8||h<8||w>MOST_SIDE||h>MOST_SIDE){return Taking.NotTaken("The picture is smaller than 8 or larger than 16,384 pixels on a side.");}
+    int w=r.four(16);int h=r.four(20);int deep=r.byte_(24);int kind=r.byte_(25);if(w<8||h<8||w>MOST_SIDE||h>MOST_SIDE){return Taking.NotTaken("The picture is smaller than 8 or larger than 16,384 pixels on a side.");}if(w*h>r.most){return Taking.NotTaken("The picture has more than a hundred million pixels: make it smaller.");}
     if(deep!=8||r.byte_(28)!=0||kind>6||kind==1||kind==5){return Taking.NotTaken("Only PNG files of eight bits a channel, not interlaced, are read.");}
     int n=1;if(kind==2){n=3;}if(kind==4){n=2;}if(kind==6){n=4;}List<int> ink=new List<int>(768,0);int o=8;bool found=false;
     for(int k=0;k<4096&&!found&&!r.bad;k+=1){int len=r.four(o);int name=r.four(o+4);if(len>MOST_FILE){r.bad=true;}else if(name==0x49444154){found=true;}else{if(name==0x504C5445){for(int i=0;i<m_min(len,768);i+=1){ink[i]=r.byte_(o+8+i);}}o+=len+12;}}
     if(!found||r.bad){return Taking.NotTaken("The PNG file is damaged.");}
-    r.at_=o+8;Png p=new Png{r:r,e:easel(w,h),chunk:r.four(o),kind:kind,bytes:n,wide:w*n,row:new List<int>(w*n,0),last:new List<int>(w*n,0),got:0,filter:-1,y:0,window:new List<int>(32768,0),at_:0,ink:ink};p.take(16);bool more=true;
+    r.at_=o+8;Png p=new Png{r:r,e:easel(w,h,r.kept),chunk:r.four(o),kind:kind,bytes:n,wide:w*n,row:new List<int>(w*n,0),last:new List<int>(w*n,0),got:0,filter:-1,y:0,window:new List<int>(32768,0),at_:0,ink:ink};p.take(16);bool more=true;
     List<int> base=new List<int>();List<int> extra=new List<int>();List<int> dbase=new List<int>();List<int> dextra=new List<int>();int v=3;for(int i=0;i<28;i+=1){int e=0;if(i>=8){e=i/4-1;}base.push(v);extra.push(e);v+=1<<e;}base.push(258);extra.push(0);v=1;for(int i=0;i<30;i+=1){int e=0;if(i>=4){e=i/2-1;}dbase.push(v);dextra.push(e);v+=1<<e;}
     while(more&&!r.bad){
         if(p.take(1)==1){more=false;}int type=p.take(2);if(type==3){r.bad=true;break;}
@@ -99,7 +103,7 @@ Taking jpeg(Reel r){
         if(r.byte_(o)!=255){r.bad=true;break;}int m=r.byte_(o+1);if(m==255){o+=1;continue;}int len=r.two(o+2);if(len<2){r.bad=true;break;}int p=o+4;int end=o+2+len;
         if(m==0xDB){while(p<end&&!r.bad){int c=r.byte_(p);p+=1;if((c&15)>3){r.bad=true;break;}for(int i=0;i<64;i+=1){int v=0;if(c>15){v=r.two(p);p+=2;}else{v=r.byte_(p);p+=1;}List<int> t=j.scale[c&15];t[i]=v;}}}
         else if(m==0xC4){while(p<end&&!r.bad){int c=r.byte_(p);p+=1;if((c&15)>3||c>31){r.bad=true;break;}List<int> n=new List<int>(17,0);int all=0;for(int i=1;i<17;i+=1){n[i]=r.byte_(p);p+=1;all+=n[i];}if(all>256){r.bad=true;break;}List<int> s=new List<int>(m_max(all,1),0);for(int i=0;i<all;i+=1){s[i]=r.byte_(p);p+=1;}Codes t=new Codes{count:n,symbol:s};if(c>15){j.ac[c&15]=t;}else{j.dc[c&15]=t;}}}
-        else if(m==0xC0||m==0xC1){if(r.byte_(p)!=8){return Taking.NotTaken("Only JPEG files of eight bits a channel are read.");}h=r.two(p+1);w=r.two(p+3);int n=r.byte_(p+5);if(w<8||h<8||w>MOST_SIDE||h>MOST_SIDE||parts.len()>0){return Taking.NotTaken("The picture is smaller than 8 or larger than 16,384 pixels on a side.");}if(n!=1&&n!=3){return Taking.NotTaken("Only grey and colour JPEG files are read.");}
+        else if(m==0xC0||m==0xC1){if(r.byte_(p)!=8){return Taking.NotTaken("Only JPEG files of eight bits a channel are read.");}h=r.two(p+1);w=r.two(p+3);int n=r.byte_(p+5);if(w<8||h<8||w>MOST_SIDE||h>MOST_SIDE||parts.len()>0){return Taking.NotTaken("The picture is smaller than 8 or larger than 16,384 pixels on a side.");}if(w*h>r.most){return Taking.NotTaken("The picture has more than a hundred million pixels: make it smaller.");}if(n!=1&&n!=3){return Taking.NotTaken("Only grey and colour JPEG files are read.");}
             for(int i=0;i<n;i+=1){int s=r.byte_(p+7+i*3);int c=s>>4;int d=s&15;int q=r.byte_(p+8+i*3);if(c<1||c>4||d<1||d>4||q>3||c==3||d==3){r.bad=true;break;}if(n==1){c=1;d=1;}parts.push(new Part{id:r.byte_(p+6+i*3),across:c,down:d,table:q,dc:0,ac:0,last:0,block:new List<int>(c*d*64,0)});}}
         else if(m==0xC2){return Taking.NotTaken("That is a progressive JPEG, which is not read yet. Save it as an ordinary JPEG, or as PNG.");}
         else if(m==0xDD){every=r.two(p);}
@@ -107,7 +111,7 @@ Taking jpeg(Reel r){
         o=end;
     }
     if(r.bad||parts.len()==0||r.at_==0){return Taking.NotTaken("The JPEG file is damaged.");}
-    int mx=1;int my=1;for(int i=0;i<parts.len();i+=1){mx=m_max(mx,parts[i].across);my=m_max(my,parts[i].down);}Easel e=easel(w,h);int nx=(w+mx*8-1)/(mx*8);int ny=(h+my*8-1)/(my*8);int since=0;
+    int mx=1;int my=1;for(int i=0;i<parts.len();i+=1){mx=m_max(mx,parts[i].across);my=m_max(my,parts[i].down);}Easel e=easel(w,h,r.kept);int nx=(w+mx*8-1)/(mx*8);int ny=(h+my*8-1)/(my*8);int since=0;
     for(int y=0;y<ny&&!r.bad;y+=1){for(int x=0;x<nx&&!r.bad;x+=1){
         if(every>0&&since==every){since=0;r.have=0;if(r.byte_(r.at_)!=255||(r.byte_(r.at_+1)&0xF8)!=0xD0){r.bad=true;break;}r.at_+=2;for(int i=0;i<parts.len();i+=1){parts[i].last=0;}}since+=1;
         for(int i=0;i<parts.len();i+=1){Part p=parts[i];for(int v=0;v<p.down;v+=1){for(int u=0;u<p.across;u+=1){j.block(p,v*8*p.across*8+u*8,p.across*8);}}}

@@ -1,0 +1,47 @@
+// Keel image: from_image. The one way every Keel library makes a thing from a picture of it.
+//
+//   match(from_file(wool_coating(),here,"tweed.jpg",told().across(120))){
+//       case Built(f,notes){notes.print_();}         a Fabric, and what is known of it and how
+//       case NotBuilt(why){println(why);}
+//   }
+//
+// The first argument is the thing as it usually is. The picture changes what the picture shows and nothing else, so there is an answer for
+// all that no picture can show: weight, stiffness, the back. Anything can be set again afterwards in the ordinary way: f.weighing(520).
+//
+// A library joins with one impl:   impl FromImage<Coat> for Coat { string? take_from(Coat self,Photo p,Told k,Notes n){...} }
+// which returns none, or why it could not be done, and writes down every property it settled, and how.
+//
+// A PERSON IS DIFFERENT. Nothing that is, or is part of, somebody who could be recognised may have FromImage. It has FromLikeness, which cannot
+// be asked without saying whose agreement there is (research/keel-k7/ACCEPTABLE-USE.md). The compiler refuses the other way: refused/.
+//
+// A picture is untrusted. It is named by a RelPath beneath a Directory the program was given, read by lib/photo's readers, which check
+// every length, and arrives here as nothing but a bounded grid of colours. No text from the file is kept, so none can reach a note.
+const int FINE=1800;                             // pixels kept on the longer side of a picture, however large it was
+export enum How { Seen, Judged, Told_, Usual }
+export struct Note { string what;How how;string says; }
+export struct Notes { List<Note> all;
+    void seen(string what,string says){self.all.push(new Note{what:what,how:How.Seen,says:says});}            // measured in the picture
+    void judged(string what,string says){self.all.push(new Note{what:what,how:How.Judged,says:says});}        // worked out from it with a guess, which is given
+    void told(string what,string says){self.all.push(new Note{what:what,how:How.Told_,says:says});}           // the caller said so
+    void usual(string what,string says){self.all.push(new Note{what:what,how:How.Usual,says:says});}          // not in the picture: as the thing usually is
+    int count(How h){int n=0;for(int i=0;i<self.all.len();i+=1){if(self.all[i].how==h){n+=1;}}return n;}
+    List<string> lines(){List<string> l=new List<string>();for(int i=0;i<self.all.len();i+=1){Note o=self.all[i];l.push($"{how_name(o.how)}  {o.what}: {o.says}");}return l;}
+    void print_(){List<string> l=self.lines();for(int i=0;i<l.len();i+=1){println(l[i]);}}
+}
+export string how_name(How h){if(h==How.Seen){return "SEEN  ";}if(h==How.Judged){return "JUDGED";}if(h==How.Told_){return "TOLD  ";}return "USUAL ";}
+// What the caller knows and the picture does not say. 0 is not known. Lengths in millimetres; places in thousandths of the picture.
+export struct Told { int wide;int tall;int left;int top;int right;int bottom;int waist;
+    Told across(int mm){self.wide=m_clamp(mm,1,100000);return self;}                                             // how wide the thing itself is
+    Told high(int mm){self.tall=m_clamp(mm,1,100000);return self;}                                               // how tall it is
+    Told within(int left,int top,int right,int bottom){self.left=m_clamp(left,0,990);self.top=m_clamp(top,0,990);self.right=m_clamp(right,self.left+10,1000);self.bottom=m_clamp(bottom,self.top+10,1000);return self;}   // look only here
+    Told waist_at(int thousandths){self.waist=m_clamp(thousandths,1,999);return self;}                           // how far down the picture its waist is
+}
+export Told told(){return new Told{wide:0,tall:0,left:0,top:0,right:1000,bottom:1000,waist:0};}
+export enum Built<T> { Built(T it,Notes notes), NotBuilt(string why) }
+export interface FromImage<T> { string? take_from(T self,Photo p,Told k,Notes n); }
+export Built<T> from_image<T: FromImage<T>>(T usual,Photo p,Told k){Notes n=new Notes{all:new List<Note>()};if(let why=usual.take_from(p,k,n)){return Built.NotBuilt(why);}return Built.Built(usual,n);}
+export Built<T> from_file<T: FromImage<T>>(T usual,Directory d,RelPath file,Told k){match(photograph_to(d,file,FINE)){case Taken(p){return from_image(usual,p,k);}case NotTaken(why){return Built.NotBuilt(why);}}}
+// The same for a likeness. Whose agreement there is, is a statement by whoever asks: nothing here can check it. Never a child; never a sexual likeness.
+export enum Agreement { MyselfAnAdult, AnAdultWhoAgreed }
+export interface FromLikeness<T> { string? take_after(T self,Photo p,Told k,Agreement whose,Notes n); }
+export Built<T> from_likeness<T: FromLikeness<T>>(T usual,Photo p,Told k,Agreement whose){Notes n=new Notes{all:new List<Note>()};if(let why=usual.take_after(p,k,whose,n)){return Built.NotBuilt(why);}return Built.Built(usual,n);}
