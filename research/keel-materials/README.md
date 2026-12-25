@@ -744,6 +744,32 @@ How far off copper still counts was not found measured, and everything hangs on 
 - **Left out:** paper, tar or lead between the two, which saved some of *Alarm*'s nails: set the copper to nought for a bolt well parted from it. Also fresh water, warmth, how fast the ship moves, and bronze or brass.
 - **Not for deciding whether a real fastening is sound.**
 
+## Stage 4u: one joint growing old (`lib/ageing.cap`)
+
+A `Fastened` is one iron bolt through a plank into a frame. Give it each day's rain, damp and warmth: the wood gets wet (stage 4q), rots (4o) and may hold salt (4r), and the bolt rusts (4s). `bears` is what it bears pushed sideways, against `fresh`, what it bore new. `if_only_rot` and `if_only_rust` say which is to blame.
+
+**What rot does to the wood round a bolt** is set by two tests. With [5% of its weight gone](https://link.springer.com/article/10.1007/s00107-026-02460-y) it bears 0.85 of what it did, and [past 20%](https://eprints.lib.hokudai.ac.jp/repo/huscap/all/76234/Manuscript20180511%20Table2018%20Figure1-11%20.pdf) only 0.07.
+
+**Against rotten joints.** Nailed joints with 20% of the weight gone kept [about 0.6](https://link.springer.com/article/10.1007/s10086-016-1600-5) of the most they would carry. This gives 0.50, and nothing was set by it. The load at which the joint begins to give, which is what `bears` tells, is down to 0.35. The 0.50 is worked from that by the ratio that [bolted joints showed](https://link.springer.com/article/10.1007/s10086-008-0963-7). So it is on the weak side.
+
+**A 50 mm plank on the 150 mm head of a frame, one 20 mm bolt, Melbourne.** Years until the joint bears half of what it did new, on average over eight lots of made weather:
+
+| How it is kept | Jarrah | Oregon |
+|---|---|---|
+| Dry | over 100 | over 100 |
+| Under a leaking deck seam | 34 | 10 |
+| Half as much leaking in | over 100 | 64 |
+| The leak, shut in and drying half as fast | 16 | 5 |
+| The leak, and the bolt eaten as fast as in the open sea | 21 | 9 |
+
+In fresh water it is mostly the wood that fails. After 30 years under the leak the jarrah joint bears 65% of new; had the wood only rotted it would bear 80%, and had the bolt only rusted, 82%. After 50 it bears 28%, against 41% and 70%. Only with salt at its worst does the bolt go first.
+
+- **ASSUMED:** rot takes 7.5% of the wood's weight for each step of the test fields' scale; jarrah holds out 3.5 times as long as spruce and Oregon as long, from CSIRO's classes; the plank lies face down on the frame and the frame's end is under the bolt; both get the same leak.
+- **All that the parts leave out is left out here.** Above all, spruce in Hannover rotted nearly ten times as fast as stage 4q says; what salt does to iron is a guess at its worst; and how fast a shut space dries is a what-if.
+- **One bolt, not a ship.** A plank has many, and when one goes the rest take its share. Trenails, clenched nails, the hole working loose, and the pull of caulking are left out.
+- **Second hand:** the 5% test, the nailed joints and the ratio for bolted ones were seen only in search extracts. All were on softwood with brown rot, not jarrah.
+- **To compare one way of keeping a ship with another, not for dates,** and not for deciding whether a real joint is sound.
+
 ## Stage 5: marks to be drawn (`lib/marks.cap`), and a demonstration
 
 A `Blemish` is what a renderer needs: what kind it is, how deep, wide and long, how high and broad the metal or fibre stands along its edges, the angle to the grain, whether the paint is cut through and how broad the bare strip is. Numbers only. Kinds: groove, flakes, dent, rubbed, crack, broken through, tear. Filling one in allocates nothing.

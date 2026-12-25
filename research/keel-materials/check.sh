@@ -87,6 +87,10 @@ make_ copper_checks $MORE $PROOF "$N/programs/copper_checks.cap"
 "$N/build/copper_checks" || bad=1
 short=$(bytes copper_checks short); long=$(bytes copper_checks long)
 if [ -n "$short" ] && [ "$short" = "$long" ]; then echo "PASS: every formula of copper.cap called 1,000 times and 100,000: the same $short bytes allocated"; else echo "FAIL: 1,000 rounds allocate '$short' bytes and 100,000 '$long'"; bad=1; fi
+make_ ageing_checks $MORE $PROOF "$N/programs/ageing_checks.cap"
+"$N/build/ageing_checks" || bad=1
+short=$(bytes ageing_checks short); long=$(bytes ageing_checks long)
+if [ -n "$short" ] && [ "$short" = "$long" ]; then echo "PASS: a joint aged 1,000 days and 100,000: the same $short bytes allocated"; else echo "FAIL: 1,000 days allocate '$short' bytes and 100,000 '$long'"; bad=1; fi
 make_ marks_checks $MARKS $PROOF "$N/programs/marks_checks.cap"
 "$N/build/marks_checks" || bad=1
 short=$(bytes marks_checks short); long=$(bytes marks_checks long)
