@@ -1,0 +1,17 @@
+// Where a rider is to go on a horse of the troop, saddled and standing.   perch WHO KIT     writes perch.csv, which programs/mounts.cap of keel-cloth reads
+// Whole millimetres: the seat, the near iron, the off iron, the neck before the withers, the front arch, the rear arch, the loin; then how many round bars stand in for the horse and
+// saddle where clothes lie on them, and for each its two ends and its two radii.
+int number_(Tainted a,int most){for(int i=0;i<=most;i+=1){if(a==$"{i}"){return i;}}return -1;}
+struct Said { CsvText t; void say(P3 p){self.t+=$"{p.x},{p.y},{p.z}\n";} void bar(P3 a,P3 b,int r){self.t+=$"{a.x},{a.y},{a.z},{b.x},{b.y},{b.z},{r},{r}\n";} }
+int main(){
+    List<Tainted> a=args(2,4,8);if(a.len()!=2){return 2;}int who=number_(a[0],TROOP-1);int kit=number_(a[1],1);if(who<0||kit<0){return 2;}Roots root=roots();Horse h=trooper(who,root);Bones b=h.posed(h.gaits(millimetres_a_second(0)),0);Back k=felt_back(h,b,fleshed(h,b,root));Perch p=perch(k);
+    Said s=new Said{t:""};s.say(p.seat);s.say(p.near_iron);s.say(p.off_iron);s.say(whole_place(laid(k,-190,15,0,1).at_));s.say(whole_place(laid(k,seat_back(0,0),0,seat_high(0,0),1).at_));s.say(whole_place(laid(k,seat_back(1000,0),0,seat_high(1000,0),1).at_));s.say(whole_place(laid(k,600,0,0,1).at_));
+    Said r=new Said{t:""};int n=0;for(int side=-1;side<=1;side+=2){for(int d=0;d<=840;d+=105){if(d==0&&side<0){continue;}for(int e=0;e<2;e+=1){int off=-30;if(e==0&&d>=105){off=8;if(d>315){off=-12;}}r.bar(whole_place(laid(k,-40+e*300,d,off*FINE,side).at_),whole_place(laid(k,260+e*320,d,off*FINE,side).at_),45);n+=1;}}}
+    for(int u=0;u<=1000;u+=200){r.bar(whole_place(laid(k,seat_back(u,500),seat_wide(u)/2,seat_high(u,500)-18*FINE,1).at_),whole_place(laid(k,seat_back(u,500),seat_wide(u)/2,seat_high(u,500)-18*FINE,-1).at_),18);n+=1;}
+    // And all of the horse and its kit as one solid thing: how far out it comes from a line through the barrel, every 40 mm along and 64 ways round, looked for from outside and never less than it is.
+    Kit whole_kit=riding_only();if(kit==1){whole_kit=marching_order();}Bulk whole=bulk_of(fleshed(h,b,root),k,whole_kit,root);CsvText o=$"{SOLID_RINGS},{SOLID_WAYS},{SOLID_FROM},40,{SOLID_AXIS}\n";
+    for(int i=0;i<SOLID_RINGS;i+=1){for(int j=0;j<SOLID_WAYS;j+=1){int out_=0;for(int c=0;c<9;c+=1){int x=SOLID_FROM+i*40+(c%3-1)*18;int q=j*3+c/3-1;int e=q;int side=1;if(q>SOLID_WAYS*3/4){e=SOLID_WAYS*3/2-q;side=-1;}if(e<-SOLID_WAYS*3/4){e=-SOLID_WAYS*3/2-e;side=1;}int z=(SOLID_WAYS*3/4-m_abs(e))*side;int l=m_max(m_isqrt((e*e+z*z)*65536),1);
+        int far=SOLID_REACH;while(far>out_&&whole.clear_at(x*16,SOLID_AXIS*16+e*far*4096/l,z*far*4096/l)>=0){far-=4;}out_=m_max(out_,far);}o+=$"{out_}";if(j+1<SOLID_WAYS){o+=",";}else{o+="\n";}}}
+    if(let dir=host_start_directory("write,create")){if(dir_write_csv(dir,"perch.csv",s.t+$"{n}\n"+r.t+o)==0){return 0;}}return 1;
+}
+const int SOLID_RINGS=48;const int SOLID_WAYS=64;const int SOLID_FROM=-1000;const int SOLID_AXIS=1230;const int SOLID_REACH=760;
