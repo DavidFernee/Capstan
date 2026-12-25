@@ -57,9 +57,9 @@ It does not hold for ground whose waves are as quick as sound in air (343 m/s) o
 | Rolled gravel | 0.19 mm | 0.57 Pa | **supposed** |
 | Stony ground | 0.08 mm | 0.26 Pa | **supposed** |
 
-What matters most is how fast a shake goes through the ground, and it was found for firm loess only. The rest are round guesses and `supposed` says so in the code. Nine checks in `programs/trodden_checks.cap` compare the arithmetic with the formulas worked out apart from it. **No real footfall on soft ground has been compared.**
+What matters most is how fast a shake goes through the ground, and it was found for firm loess only. The rest are round guesses and `supposed` says so in the code. Ten checks in `programs/trodden_checks.cap` compare the arithmetic with the formulas worked out apart from it. **No real footfall on soft ground has been compared.**
 
-Only the thud is here: no crunch of stones, hiss of sand, clink of a shoe or echo (for stones and echoes see below). A foot that digs in loses energy that this does not count, so the loud soft grounds are probably too loud.
+Only the thud is here: no crunch of stones, hiss of sand, clink of a shoe or echo (for stones and echoes see below). A foot that digs in loses energy that this does not count, so the loud soft grounds are probably too loud. What it does make is a hole that air must fill, and `hole_left` gives that sound: for a galloping hoof it is several times the thud.
 
 # Forces at touches
 
