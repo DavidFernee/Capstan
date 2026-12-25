@@ -3,3 +3,5 @@
   are sealed, and an effort is a share of a person's own best, so a move beyond the athlete cannot be written. A foot carried clear
   of the ground no longer jumps, which had made kicks measure faster than they were.
   Golf clubs, baseball bats and hockey sticks are gripped, and stood ready with, as published measurements and coaching have it.
+  Running, sprinting, stopping, turning and jumping are worked out step by step from each body and its speed
+  (`lib/gait.cap`), held to published measurements of real runners, and `lib/pulls.cap` says which muscles are pulling when.
