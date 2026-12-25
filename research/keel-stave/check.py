@@ -23,18 +23,20 @@ run("build/capstanc", "build", "--strict", "--release", "--root", ".", "-o", OUT
 LIMIT = 20
 def rows(text): return [list(map(int, l.split())) for l in text.split("\n")[1:] if l]
 def one(p):
-    s = p.read_text(); m = stave("move", s).stdout; assert m == stave("move", s, "stave-c").stdout, p; R = rows(m); before = None
+    s = p.read_text(); m = stave("move", s).stdout; assert m == stave("move", s, "stave-c").stdout, p; R = rows(m); before = None; went = None
     for r in R:
         assert len(r) == 81
         for a in range(18): assert abs(math.hypot(*r[13 + 3 * a:16 + 3 * a]) - 1000) < 6, (p.name, r[0], a)
         if before:
-            # Nothing jumps: no bone but a palm turns more than 15 degrees in a fiftieth of a second, and the hips go no faster than a good leap.
-            for a in range(18): assert a in (3, 12) or math.dist(r[13 + 3 * a:16 + 3 * a], before[13 + 3 * a:16 + 3 * a]) < 261, (p.name, r[0], a)
+            # Nothing goes faster than the 1300 degrees a second that the library allows, and nothing jolts: from one fiftieth of a second to the
+            # next no bone but a palm turns 10 degrees more or less than it just did. The hips go no faster than a good leap.
+            go = [2 * math.degrees(math.asin(min(1, math.dist(r[13 + 3 * a:16 + 3 * a], before[13 + 3 * a:16 + 3 * a]) / 2000))) for a in range(18) if a not in (3, 12)]
+            assert max(go) < 26.5, (p.name, r[0], go); assert went is None or max(abs(x - y) for x, y in zip(go, went)) < 10, (p.name, r[0]); went = go
             assert math.dist(r[1:4], before[1:4]) < 80, (p.name, r[0])
         before = r
     for what in ("draw", "figures"): xml.dom.minidom.parseString(stave(what, s).stdout)
     return R
-scores = sorted((HERE / "scores").glob("*.txt"))
+scores = sorted((HERE / "scores").rglob("*.txt"))
 with ThreadPoolExecutor(4) as pool: danced = dict(zip([p.stem for p in scores], pool.map(one, scores)))
 print(f"PASS: {len(scores)} scores are danced without a jolt, the same from the native and the C build, and drawn")
 # Danced, written down from the movement, and danced again, at one count to a second. On each count that the score writes a position

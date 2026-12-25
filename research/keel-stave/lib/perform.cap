@@ -176,7 +176,7 @@ export Performed perform(Score q){
                 for(int s=0;s<2;s+=1){
                     Stood a=p[i-1].leg(s);Stood b=p[i].leg(s);if(!a.on.floor()||!b.on.floor()||a.on.knee()!=b.on.knee()){far.push(-1);continue;}
                     int d=size(sub(b.at,a.at));far.push(d);if(!a.bears){d+=TALL;}if(!b.bears){d+=TALL;}
-                    if(f[i].stays==s){d=0;}else if(f[i].stays<0&&a.bears&&a.on.n_()>b.on.n_()){d=d*8/10;}if(d<least){least=d;best=s;}
+                    if(f[i].stays==s){d=-1;}else if(f[i].stays<0&&a.bears&&a.on.n_()>b.on.n_()){d=d*8/10;}if(d<least){least=d;best=s;}
                 }
                 if(f[i].stays>=0&&best!=f[i].stays){o.no(line,"a foot stays only where it is on the floor in both positions");}
                 if(f[i].stays<0&&far[0]>9000&&far[1]>9000&&w_abs(far[0]-far[1])<2000&&p[i-1].lead.bears&&p[i-1].follow.bears&&p[i-1].lead.on.n_()-p[i].lead.on.n_()==p[i-1].follow.on.n_()-p[i].follow.on.n_()){
@@ -209,6 +209,8 @@ void judged(Judge o,Score q,List<Key> k,List<int> how){
             int by=w_abs(k[i].n[3+j]-k[i-1].n[3+j])/10;int most=600;if(j%3==0){most=800;}LogText what="the hips";if(j>2){what="the chest";}if(j>5){what="the head";}
             if(by*1000/t>most){o.no(line,what+$" would have to turn {by} degrees in {t} ms, and nobody is that quick");break;}
         }
+        int gone=size(sub(v(k[i].n[0],0,k[i].n[2]),v(k[i-1].n[0],0,k[i-1].n[2])))*q.height()/TALL*10;
+        if(gone*1000/t>4500){o.no(line,$"the body would go {gone} millimetres along the floor in {t} ms, faster than a dancer runs");}
         between_them(o,line,k,how,i,q.height());
         if(how[i]==2&&(i+1==how.len()||how[i+1]!=2||!k[i].up)){
             int from=run_from(how,i-1);int air_=k[i].ms-k[from].ms;int up=rise(air_,q.height())*q.height()/TALL;
