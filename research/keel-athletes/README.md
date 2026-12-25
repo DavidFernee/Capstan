@@ -38,6 +38,7 @@ A `Stance` is written as one would describe it: how pelvis, chest and head are t
 | `lib/clay` | One continuous surface melted together from bars, with groups that melt only at the joint they share, so a hand on a hip does not weld |
 | `lib/flesh` | About 200 muscles, bones and pads of fat, joints crossed where they cross them; fingers that close until they touch what is held |
 | `lib/putty`, `lib/visage`, `lib/head` | The face: skull, flesh, lids, lips, ears and folds, moved by muscles and worn by years. `head` draws its measures by number and sets it on the neck |
+| `lib/tape` | A tailor's tape, for holding a body against published girths |
 | `lib/felt`, `lib/tailor`, `lib/shod` | Clothes cut round the body in a fitting room, then carried on it into the pose by extended position-based dynamics; shoes and socks |
 | `lib/tresses`, `lib/person_parts` | Hair by the strand, brows, lashes, beards; the colouring of skin and eyes |
 | `lib/camera`, `lib/paints`, `lib/oval` | Paths of light from a sun and sky, light spreading under skin, hair lit along its length, a lawn of real blades, balls and a bench |
@@ -56,12 +57,13 @@ A `Stance` is written as one would describe it: how pelvis, chest and head are t
 
 | What | Result, native compiler |
 |---|---|
-| Six bodies, 1610 to 1980 mm and 55 to 104 kg | Each takes up, in litres, its weight in kilograms to within 3 percent, and stands within 3.5 percent of its height (within 1 percent in these six) |
+| Six bodies, 1610 to 1980 mm and 55 to 104 kg | Each takes up the room its weight should, to within 3 percent, allowing for muscle being denser than water, and stands within 3.5 percent of its height (within 1 percent in these six) |
+| A man of 1860 mm and 87 kg and a woman of 1690 mm and 62 kg, taped as players are | Twelve girths, each within two standard deviations of a published mean: neck, chest, waist, hip, flexed arm, thigh and calf |
 | One body in ten poses | Keeps 98 to 101 percent of its volume and the length of its bones; 8 to 24 open edges in some 87,000 triangles, so the skin is very nearly but not quite closed |
 | Shorts and a singlet carried into a drop punt | No point more than 2 mm inside the body; under 2 percent of threads stretched by more than a quarter |
 | Programs the compiler must refuse | 2 of 2 |
 
-47 measurements in all. The limits were chosen here, not taken from a standard. The first limit tried for cloth, 5 percent of threads stretched by more than an eighth, was not met: 6 to 10 percent were. It was replaced by the one above and the waistband's elastic was left out of the count.
+59 measurements in all. The girths are held to published means; the other limits were chosen here, not taken from a standard. The girths come from different sports (rugby backs, basketball and soccer professionals), because no full table for Australian football was found. The first limit tried for cloth, 5 percent of threads stretched by more than an eighth, was not met: 6 to 10 percent were. It was replaced by the one above and the waistband's elastic was left out of the count.
 
 ## Known limits
 
@@ -69,7 +71,7 @@ A `Stance` is written as one would describe it: how pelvis, chest and head are t
 - **The face is a copy.** `lib/putty` and `lib/visage` were taken from Keel's face library (#1289) and renamed. That library is built on the medical one, which is never built together with the game's files used here. An advance in either has to be carried across by hand.
 - **Slow.** On one processor core, through the C back end, with two running at once, a person takes two to three minutes to make, more than before the new face, and three to eight to photograph at 720 by 900 with 32 samples. The native compiler's code is slower. Not for live display.
 - **Stills.** The clothes are moved into the pose, but there are no films yet, and nothing here is animated from one moment to the next.
-- **Shapes and colours are judged by eye**, against ordinary anatomy and no survey. Weight and height are the only things about a body that are measured. The muscles are placed for their effect on the skin and no anatomist has checked them.
+- **Shapes and colours are judged by eye**, against ordinary anatomy. Weight, height and girths are what is measured. The muscles are placed for their effect on the skin and no anatomist has checked them.
 - Poses are written by hand from general knowledge of each game. No coach or player has looked at them.
 - Cloth does not feel itself, and shoes do not crease. Numbers on jumpers are plain block figures.
 - `lib/camera` repeats methods of keel-furniture's `darkroom` and #1222's renderer. They should become one library.
@@ -80,4 +82,5 @@ A `Stance` is written as one would describe it: how pelvis, chest and head are t
 - Faces: Keel's face library, #1289, and the sources it names, among them P. Ekman and W. Friesen, *Facial Action Coding System* (1978).
 - S. F. F. Gibson, *Constrained elastic surface nets* (1998). M. Macklin, M. Müller and N. Chentanez, *XPBD* (2016). G. M. Chaikin, *An algorithm for high speed curve generation* (1974).
 - J. T. Kajiya and T. L. Kay, *Rendering fur with three dimensional textures* (1989). S. R. Marschner and others, *Light scattering from human hair fibers* (2003). H. W. Jensen and others, *A practical model for subsurface light transport* (2001).
+- Girths: D. F. Hamilton and D. Gatherer, 27 rugby union professionals ([PMC4130114](https://pmc.ncbi.nlm.nih.gov/articles/PMC4130114)); K. Gryko and others, 35 basketball professionals ([PMC5969204](https://pmc.ncbi.nlm.nih.gov/articles/PMC5969204)); ISAK standards for 184 male and 173 female soccer players ([PMC10975034](https://pmc.ncbi.nlm.nih.gov/articles/PMC10975034)). Heights and weights in the football pictures are near those of McCaskie and others for AFL and AFLW squads ([doi 10.1186/s13102-022-00561-8](https://doi.org/10.1186/s13102-022-00561-8)). Density after W. E. Siri (1961).
 - Lengths of limbs as shares of height follow R. Drillis and R. Contini, *Body segment parameters* (1966), rounded.
