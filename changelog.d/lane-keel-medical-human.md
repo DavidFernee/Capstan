@@ -24,3 +24,7 @@
   once all three were asked for. The reader every posed-joint measurement goes through did not apply the pelvic
   rotation at all, so the figure this library reported for an arabesque was partly the standing leg swinging forward;
   corrected, and the spine-load finding that rested on the old pelvis corrected with it.
+- The muscles that move the pelvis are now derived like every other action, from where they are attached: the hip
+  abductors of the standing leg hitch the opposite hip up, the adductors drop it, the hip flexors tip the pelvis
+  forward and the hamstrings tuck it under. These are kept in a sweep of their own, because a muscle moving the pelvis
+  is the same action at the same joint with the other end held still and not a second action of that muscle.

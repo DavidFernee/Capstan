@@ -1141,6 +1141,57 @@ this paragraph is the loan note. They are not quietly scaled down to make the dr
 in photographs, because a number fitted to a picture has stopped being a measurement of anything.
 
 
+## The muscles that move the pelvis
+
+The pelvis now moves the whole body, and until it was handed to the derived-action machinery as a joint, no muscle
+in this library was credited with moving it at all. It is joint 8: tip, hitch and turn on its three axes, measured
+by the same tendon-excursion method as everything else. Nothing is declared. These are the strongest lists:
+
+    hitches the free hip up     tensor fasciae latae 41 mm · gluteus medius, front 40 · gluteus minimus 39
+                                gluteus medius, back 31 · gluteus maximus, upper 28
+    drops the free hip down     gracilis 123 mm · adductor longus 93 · semimembranosus 85
+    tips the pelvis forward     rectus femoris 45 mm · sartorius 41 · adductor longus 37 · psoas major 28 · iliacus 27
+    tucks the pelvis under      semimembranosus 86 mm · semitendinosus 77 · biceps femoris, long head 68
+
+The first is the one a clinic tests by name: the hip abductors of the standing leg are what hold the opposite hip
+up, and a weak gluteus medius letting it drop is Trendelenburg's sign. The third and fourth are the pair every
+account of posture is built on — hip flexors tip the pelvis forward, hamstrings tuck it under, which is why a tight
+hamstring flattens the lower back. None of that is written down anywhere in this library. It falls out of where the
+muscles are attached, and it is therefore a check on the attachments rather than a fact about the body.
+
+### An empty list was worth more than a plausible one
+
+The first run of this sweep returned **nothing at all** — not small numbers, no rows. The pelvis turns about the
+standing hip and leaves that leg alone, so a muscle running from the pelvis to the standing femur has one end
+moving and one fixed and changes length, while on the free side both ends move together and nothing changes. The
+muscles that move the pelvis are the standing leg's, which is a prediction of the geometry and not a decision taken
+anywhere.
+
+But `movers()` examines only the left-hand muscles, because for every limb joint the right is the mirror of the left
+and looking at both would say the same thing twice. **Standing on one leg is not mirror-symmetric.** With the right
+leg standing, the one side being examined was the side that does not move. A sweep that returns nothing is worth
+more than one that returns something plausible: an empty list cannot be read past.
+
+### Two questions, two sweeps
+
+Folding the pelvis into the general what-does-this-muscle-do sweep made `chief_of` report a pelvic movement as the
+chief action of the deep six hip rotators, because the pelvis swings on a long lever and the arms come out large.
+That is not wrong arithmetic; it is a wrong question. A muscle that moves the pelvis is not doing a second thing —
+it is doing the same thing at the same joint with the other end held still. The gluteus medius that opens the thigh
+out to the side when the foot is free is the gluteus medius that holds the opposite hip up when the foot is on the
+floor, and which of the two a textbook calls its action depends only on which end is moving. Asked what the
+piriformis does, the answer wanted is what it does to the thigh. Asked what holds the pelvis level while a person
+stands on one leg, the answer wanted is the other list. So there are two sweeps.
+
+### Still open
+
+The arabesque reaches 52° between the thighs against a dancer's measured 90°, with the pelvis now at its measured
+maxima and the hip supplying 17°. The remaining 38° has to be at the hip, whose extension here is the untrained
+18.1° because **no study I can find reports dancers' hip extension in degrees** — the dancer hip literature measures
+turnout, rotation and abduction. Until one turns up, that gap stays named and unfilled rather than closed with a
+number chosen to make the sum come out.
+
+
 ## Sources
 
 - Breathing: the alveolar ventilation equation and round textbook stores and drives. Sugar: R. Bergman and others' minimal model (1979). Warmth: the two-node model of A. P. Gagge and others (1971), with 5.28 W/K through the flesh and 1.163 W/K for each litre an hour of skin blood.

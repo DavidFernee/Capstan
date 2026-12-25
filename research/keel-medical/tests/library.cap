@@ -2120,3 +2120,65 @@ test "what a range of movement allows" {
     assert(movement_called(el.what)=="bend the elbow");
     assert(el.short_==196);        // and the clinic's own figure, which says none of the above
 }
+
+// The muscles that move the pelvis. The pelvis now moves the whole body, and until it was given to this machinery as
+// a joint no muscle in the library was credited with moving it at all. Nothing below is declared: every figure is a
+// moment arm measured from where the muscle is attached, by the same tendon-excursion method as every other action,
+// and the names that come out are the check on the attachments.
+test "the pelvis is moved by muscles, and the ones anatomy names" {
+    Atlas a=skeleton_of(1750);GrownUp g=grown_up(25);assert(a.many()>10);
+    // The left leg stands. Hitching the free hip up is the single most important thing the hip abductors do and the
+    // one a clinic tests for by name: a weak gluteus medius lets the opposite hip drop, which is Trendelenburg's
+    // sign. If the abductors do not come out at the top of this list the muscles are attached in the wrong places.
+    List<Action> up=movers(a,false,g,8,2,1,10);
+    assert(up.len()>=4);
+    assert(named_among(up,"left gluteus medius, front part"));
+    assert(named_among(up,"left gluteus medius, back part"));
+    assert(named_among(up,"left gluteus minimus"));
+    assert(named_among(up,"left tensor fasciae latae"));
+    // And the other way is the adductors, which is the same fact read from the other side.
+    List<Action> down=movers(a,false,g,8,2,-1,10);
+    assert(down.len()>=3);
+    assert(named_among(down,"left gracilis"));
+    assert(named_among(down,"left adductor longus"));
+    assert(!named_among(down,"left gluteus medius, front part"));
+    // Tipping the pelvis forward is the hip flexors and tucking it under is the hamstrings. That pair is the one
+    // every account of posture is built on, and here it is a consequence of the attachments rather than a claim.
+    List<Action> tip=movers(a,false,g,8,1,1,10);
+    assert(named_among(tip,"left rectus femoris"));
+    assert(named_among(tip,"left psoas major"));
+    assert(named_among(tip,"left iliacus"));
+    List<Action> tuck=movers(a,false,g,8,1,-1,10);
+    assert(named_among(tuck,"left semimembranosus"));
+    assert(named_among(tuck,"left semitendinosus"));
+    assert(named_among(tuck,"left biceps femoris, long head"));
+    assert(!named_among(tuck,"left psoas major"));
+    // The hamstrings are the stronger of the two at this, which is why a tight hamstring flattens the lower back.
+    assert(moment_on(a,false,g,"left semimembranosus",8,1,200)<-70);
+    assert(moment_on(a,false,g,"left rectus femoris",8,1,200)>40);
+    // And here is the part that is geometry and not anatomy. The pelvis turns about the standing hip, so the standing
+    // leg does not move: a muscle from the pelvis to that femur has one end moving and one end fixed, and its length
+    // changes. On the free side both ends move together and nothing changes at all. So the muscles that move the
+    // pelvis are the standing leg's, and the free leg's have no action on it whatever - which is not a rule anybody
+    // wrote down here, and is what the measurement says.
+    assert(fx_abs(moment_on(a,false,g,"right gluteus medius, front part",8,2,200))<2);
+    assert(fx_abs(moment_on(a,false,g,"right semimembranosus",8,1,200))<2);
+    assert(fx_abs(moment_on(a,false,g,"left gluteus medius, front part",8,2,200))>30);
+    // That broke an assumption that holds everywhere else in this file. movers() looks only at the left-hand muscles
+    // because for every limb joint the right is the mirror of the left. Standing on one leg is not mirror-symmetric,
+    // so with the right leg standing this sweep returned an empty list rather than a wrong one, and the emptiness is
+    // what showed it up. A sweep that returns nothing is worth more than one that returns something plausible.
+    // The pelvic sweep is its own, and not folded into what_it_does(). A muscle that moves the pelvis is not doing a
+    // second thing: it is doing the same thing at the same joint with the other end held still. Folded together, a
+    // pelvic movement came out as the chief action of the deep six, because the pelvis swings on a long lever - not
+    // wrong arithmetic but a wrong question, since what the piriformis does to the thigh is what was being asked.
+    List<Action> all_=on_the_pelvis(a,false,g,"left gluteus medius, front part",10);
+    bool pelvic=false;
+    for(int i=0;i<all_.len();i+=1){if(all_[i].joint==8){pelvic=true;}}
+    assert(pelvic);
+    assert(chief_of(a,g,"left piriformis")=="turns the thigh out");
+    List<Action> limb=what_it_does(a,false,g,"left gluteus medius, front part",10);
+    for(int i=0;i<limb.len();i+=1){assert(limb[i].joint!=8);}
+    assert(movement_name(8,2,1)=="hitches the free hip up");
+    assert(movement_name(8,1,-1)=="tucks the pelvis under");
+}
