@@ -7,6 +7,7 @@
 //   s.settle(q_int(12),0,Q_ONE)                            as it would hang, still, so leaned; to begin from
 //   s.goes()  s.pulls(1)  s.used()                         how far the mast's hounds have gone, metres; what the second stay pulls, newtons; and the most of its strength that the mast uses
 //   s.past                                                 it has gone further than the greatest pull it was worked out for: take a greater
+//   s.loses=ROPE_LOSES                                     its rope gives back less than it takes, by this share of the work, which softens the jerk; nought unless told
 //   s.rolled(q_int(10),q_int(20),q_int(4),3)               she lies over 10 degrees and rolls 20 each way in 4 seconds, three times over: the most used
 //   s.most_pull(0)   s.still                               the most that stay pulled in that; and the most the mast would have used had it gone no faster than it must, which is what tossed.cap has: the rest is the jerk
 //
@@ -16,14 +17,19 @@
 // Its weight is found from its own time to sway about upright. The height at which the ship's swing tells is that of what sways, by how far each part goes. In steps of a four hundred and eightieth of a second or less.
 // The wind counts as one of those pulls, and presses less as she leans (leaning_keeps in heel.cap): nearly so, for it presses higher or lower than the mast weighs. If it is to change, give the greatest.
 // ASSUMED: damping is given, not known. Of a logging spar held by wire guys, with its cableway, about a tenth was MEASURED, and never twice alike (https://journals.lib.unb.ca/index.php/IJFE/article/view/30144 , its abstract); a ship's mast alone may have less.
-// LEFT OUT: the weight of the shrouds, which whip when they come taut; the mast's quicker ways of shaking; how rope gives back less than it takes, which would soften the jerk.
-const int SWUNG_PULLS=41;const int SWUNG_WIDE=11;const int SWUNG_LN_G=612854447;
-export struct Swung { List<int> gone;List<int> table;List<int> most;int side;int mark;int weighs;int stills;int high;int own;bool ready;int y;int v;int still;int stays;bool past;int blown;
+// ROPE GIVES BACK LESS THAN IT TAKES. Braids of manila pulled ten times over to a fifth of their strength lost about 50% of the work put into them, all ten together, and about 40% at the tenth (a paper of 2025 as read by a tool, https://www.sciencedirect.com/science/article/pii/S2214509525000154); ROPE_LOSES is the tenth.
+// How much of the push is the rigging's is what is left when the bare mast's is taken away. While the rigging brings the mast back, it pushes with so much less. ASSUMED: tarred hemp, laid and not braided, loses as much, at any pull and any quickness; that it is the same for a rope that stays taut throughout as for one let go; pulls is as it was going out.
+// LEFT OUT: the weight of the shrouds, which whip when they come taut; the mast's quicker ways of shaking.
+const int SWUNG_PULLS=41;const int SWUNG_WIDE=11;const int SWUNG_LN_G=612854447;export const int ROPE_LOSES=107374182;
+export struct Swung { List<int> gone;List<int> table;List<int> most;int side;int mark;int weighs;int stills;int high;int own;bool ready;int y;int v;int still;int stays;bool past;int blown;int loses;int bare;int upright;
     int at_(int a){return -self.side+self.side/20*a;}
     int row_(int y){int lo=0;int hi=SWUNG_PULLS-2;while(lo<hi){int m=(lo+hi+1)/2;if(self.gone[m]<=y){lo=m;}else{hi=m-1;}}return lo;}
     // How far between two of the rows, more than one past the ends.
     int part_(int i,int y){return q_clamp(q_div(y-self.gone[i],q_max(self.gone[i+1]-self.gone[i],1)),-q_int(20),q_int(20));}
     int spring_(int y){int i=self.row_(y);return self.at_(i)+q_mul(self.side/20,self.part_(i,y));}
+    // The part of the push that is the rigging's; and what goes missing from it on the way back, brought in over the first 50 mm a second so that a mast at rest does not shiver.
+    int ropes_(int y,int spring){return spring+self.blown-q_mul(self.bare,y-self.upright);}
+    int missing_(int spring){int r=self.ropes_(self.y,spring);if((r>0)==(self.v>0)){return 0;}return q_mul(r,q_mul(q_clamp(self.loses,0,Q_ONE),q_min(q_abs(self.v)*20,Q_ONE)));}
     int read_(int y,int c){int i=self.row_(y);int a=self.table[i*SWUNG_WIDE+c];int b=self.table[(i+1)*SWUNG_WIDE+c];return q_max(a+q_mul(b-a,self.part_(i,y)),0);}
     int goes(){return self.y;}
     int pulls(int k){if(k<0||k>=self.stays||!self.ready){return 0;}return self.read_(self.y,1+k);}
@@ -34,16 +40,19 @@ export struct Swung { List<int> gone;List<int> table;List<int> most;int side;int
     int rests_(int f){int i=q_clamp((q_clamp(f,-self.side,self.side)+self.side)/q_max(self.side/20,1),0,SWUNG_PULLS-2);return self.gone[i]+q_mul(self.gone[i+1]-self.gone[i],q_div(f-self.at_(i),self.side/20));}
     void settle(int lean,int swung,int wind){if(self.ready){self.y=self.rests_(self.felt_(lean,swung,wind));self.v=0;}}
     void step(int lean,int swung,int wind,int seconds){if(!self.ready){return;}int d=q_clamp(seconds,0,Q_ONE/4);int n=1+d/(Q_ONE/480);int h=d/n;int f=self.felt_(lean,swung,wind);
-        for(int i=0;i<n;i+=1){int a=q_mul(f-self.spring_(self.y),self.weighs)-q_mul(self.stills,self.v);self.v=q_clamp(self.v+q_mul(a,h),-q_int(1000),q_int(1000));self.y=q_clamp(self.y+q_mul(self.v,h),-q_int(1000),q_int(1000));}if(self.y<self.gone[0]||self.y>self.gone[SWUNG_PULLS-1]){self.past=true;}}
+        for(int i=0;i<n;i+=1){int p=self.spring_(self.y);if(self.loses>0){p-=self.missing_(p);}int a=q_mul(f-p,self.weighs)-q_mul(self.stills,self.v);self.v=q_clamp(self.v+q_mul(a,h),-q_int(1000),q_int(1000));self.y=q_clamp(self.y+q_mul(self.v,h),-q_int(1000),q_int(1000));}if(self.y<self.gone[0]||self.y>self.gone[SWUNG_PULLS-1]){self.past=true;}}
     int rolled(int lies,int reach,int period,int times){for(int i=0;i<SWUNG_WIDE;i+=1){self.most[i]=0;}self.still=0;self.past=false;if(!self.ready){return FULL;}int p=q_clamp(period,Q_ONE,q_int(60));int a=q_clamp(reach,0,q_int(60));int l=q_clamp(lies,-q_int(60),q_int(60));int w=up(LN_2+LN_PI-lg(p));int w2=q_mul(w,w);self.settle(l,0,Q_ONE);int dt=Q_ONE/60;int n=q_div(p,dt)/Q_ONE*q_clamp(times,1,20);int c=0;
         for(int i=0;i<n;i+=1){int s=dt*i;int grown=q_min(q_div(s,p),Q_ONE);int turn=q_mul(w,s);int o=q_mul(a,q_mul(grown,quick_sine(turn)));int swung=q_mul(w2,radians_(o));if(s<p){swung-=2*q_mul(q_div(w,p),q_mul(radians_(a),quick_cosine(turn)));}
             self.step(l+o,swung,Q_ONE,dt);for(int k=0;k<=self.stays;k+=1){c=self.read_(self.y,k);if(c>self.most[k]){self.most[k]=c;}}c=self.read_(self.rests_(self.felt_(l+o,swung,Q_ONE)),0);if(c>self.still){self.still=c;}}
         return self.most[0];}
 }
-export Swung new_swung(Tossed t,int wind,int most,int stills){Guyed g=t.g;Swung s=new Swung{gone:new List<int>(SWUNG_PULLS,0),table:new List<int>(SWUNG_PULLS*SWUNG_WIDE,0),most:new List<int>(SWUNG_WIDE,0),side:q_clamp(most,Q_ONE/10,q_int(100)),mark:0,weighs:0,stills:0,high:0,own:0,ready:false,y:0,v:0,still:0,stays:g.stays,past:false,blown:0};
+export Swung new_swung(Tossed t,int wind,int most,int stills){Guyed g=t.g;Swung s=new Swung{gone:new List<int>(SWUNG_PULLS,0),table:new List<int>(SWUNG_PULLS*SWUNG_WIDE,0),most:new List<int>(SWUNG_WIDE,0),side:q_clamp(most,Q_ONE/10,q_int(100)),mark:0,weighs:0,stills:0,high:0,own:0,ready:false,y:0,v:0,still:0,stays:g.stays,past:false,blown:0,loses:0,bare:0,upright:0};
     s.mark=g.p.long_;if(g.stays>0){s.mark=q_min(g.high_[0],g.p.long_);}int own=t.shakes_in(0,wind);if(own>=FULL||own<=0){return s;}s.own=own;s.high=t.tells;
     for(int i=0;i<SWUNG_PULLS;i+=1){int u=t.sent(s.at_(i),wind);if(u>=FULL){return s;}s.gone[i]=g.leans(s.mark,1);if(i>0&&s.gone[i]<=s.gone[i-1]){return s;}s.table[i*SWUNG_WIDE]=u;for(int k=0;k<g.stays;k+=1){s.table[i*SWUNG_WIDE+1+k]=g.pulls(k);}}
     // How quick the spring makes it: its own time, about upright, and how far it goes there for each metre a second squared.
     int w=up(LN_2+LN_PI-lg(own));int soft=q_div(t.marked,Q_ONE/4);if(soft<=0){return s;}s.weighs=q_mul(q_mul(w,w),soft);s.stills=2*q_mul(q_clamp(stills,0,Q_ONE),w);
     // The wind as if it were a pull like the rest: what it takes to bring the mast back to where it would stand in none.
-    if(wind>0){if(t.sent(0,0)>=FULL){return s;}s.blown=-s.spring_(g.leans(s.mark,1));}s.ready=true;s.settle(0,0,Q_ONE);return s;}
+    if(wind>0){if(t.sent(0,0)>=FULL){return s;}s.blown=-s.spring_(g.leans(s.mark,1));}
+    // The bare mast, its rigging let go: how hard it pushes back for each metre. One that would not stand alone is all rigging.
+    for(int k=0;k<g.stays;k+=1){s.most[k]=g.short_[k];g.shrinks(k,-Q_ONE/2);}int a=t.sent(0,0);int y0=g.leans(s.mark,1);int b=t.sent(Q_ONE/4,0);int y1=g.leans(s.mark,1);if(a<FULL&&b<FULL&&y1>y0){s.bare=q_min(q_div(Q_ONE/4,y1-y0),q_int(1000));s.upright=y0;}for(int k=0;k<g.stays;k+=1){g.shrinks(k,s.most[k]);s.most[k]=0;}
+    s.ready=true;s.settle(0,0,Q_ONE);return s;}

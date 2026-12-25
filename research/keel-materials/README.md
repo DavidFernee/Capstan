@@ -1989,8 +1989,57 @@ The schooner's mast of stage 4zz4 (**thicknesses, rigging and yard weight ASSUME
 So it is a rougher tool than the stages before, and errs towards using too much. Left to hang, it stays where it should; let go, it sways in its own time to 0.6%.
 
 - **ASSUMED:** the whole mast sways in one shape, as one weight; a damping of 0.05 of what would just stop it swaying. [About 0.10 was measured](https://journals.lib.unb.ca/index.php/IJFE/article/view/30144) for a logging spar on wire guys with its cableway, and never twice alike; a ship's mast by itself may have less.
-- **Left out:** the shrouds' own weight, which whips when they come taut; the mast's quicker shaking; how rope gives back less than it takes, which would soften the jerk; the ship's heaving and pitching; blocks and lanyards.
+- **Left out:** the shrouds' own weight, which whips when they come taut; the mast's quicker shaking; how rope gives back less than it takes, which stage 4zz6 adds; the ship's heaving and pitching; blocks and lanyards.
 - **Not for deciding whether a real mast is safe.**
+
+## Stage 4zz6: hemp that gives slowly, and gives back less than it takes (`lib/eased.cap`, `lib/snatch.cap`)
+
+Two things that stage 4zz5 left out. **Hemp goes on stretching under load for hours and months**, so shrouds let themselves out; `eased.cap` follows one rope through that, and tells `guyed.cap` how much longer it has grown. **And a rope does not give back all the work put into it**; `snatch.cap` can now take that off, if told to (`loses`).
+
+**A new shroud left alone.** Hemp 150 mm round, set up to 3 kN, held fast at both ends:
+
+| Air | After an hour | A day | A week | A month | A year |
+|---|---|---|---|---|---|
+| 50 per cent damp | 1.5 kN | 1.2 | 1.1 | 1.0 | 0.8 |
+| 60 | 1.3 | 1.0 | 0.8 | 0.7 | 0.6 |
+| 80 | 1.0 | 0.8 | 0.7 | 0.6 | 0.5 |
+
+**The same shroud at sea for a day**, pulled steadily, and then left:
+
+| Pull all day | Let out on coming in, in a hundred | After a night | After a week in harbour |
+|---|---|---|---|
+| 5 kN | 0.33 | 0.10 | 0.09 |
+| 10 kN | 0.66 | 0.11 | 0.09 |
+| 20 kN | 1.33 | 0.17 | 0.09 |
+| 30 kN | 1.99 | 0.25 | 0.10 |
+
+- **It is the day's sailing that slackens a shroud, not the setting up.** One in a hundred is 10 cm in a shroud of 9.9 m, which stage 4zz5 found more than triples what the mast uses rolling in no wind.
+- **Much of it comes back in the night**, so a shroud that hangs slack on coming in may be taut by morning. How much really does is the least sure thing here: see below.
+- **Setting up every morning helps, slowly.** Out 12 hours at 20 kN and in for 12, it is let out by 1.23 in a hundred on the first day, 1.13 on the third, 1.04 on the seventh and 1.01 on the thirtieth. Stretched first for a day at a fifth of its strength, 1.20 on the first.
+
+**The jerk is hardly softened.** The schooner's mast of stage 4zz5, rolling 20 degrees each way in 4 seconds, its hemp keeping none and then 40% of the work:
+
+| Let out by, in a hundred | No wind: strength used | With 40% kept | A lower shroud's greatest pull | With 40% kept | 12 kN of wind: strength used | With 40% kept |
+|---|---|---|---|---|---|---|
+| 0 | 10% | 11% | 13.4 kN | 13.7 kN | 27% | 26% |
+| 0.5 | 19% | 21% | 12.6 | 16.7 | 33% | 31% |
+| 1 | 33% | 32% | 20.8 | 19.6 | 39% | 38% |
+| 1.5 | 35% | 34% | 12.1 | 12.0 | 45% | 45% |
+| 2.5 | 40% | 40% | 0 | 0 | 61% | 58% |
+
+A rope keeps back work only as it is let go, after the jerk; it makes the next swing smaller, not this one. With a little slack it even makes matters worse, by changing how the swing falls in with the ship's roll. Stage 4zz5 said that it would soften the jerk: where it does so at all, it is by some 3 to 6 in a hundred.
+
+**Sources**
+
+- **Giving slowly:** single hemp fibres, by Cisse, Placet and others, 2015, two papers read through a tool and not by eye ([25 fibres](https://publiweb.femto-st.fr/tntnet/entries/9778/documents/author/data), [pull and damp](https://publiweb.femto-st.fr/tntnet/entries/9773/documents/author/data)). In an hour 25 fibres gave 0.91 of what they had given at once, four fifths of that either way from fibre to fibre; one gave 0.41 for each tenfold of time, and four others, pulled harder, 0.52 to 0.75. Damp: three fibres, one at each.
+- **Keeping work back:** [manila braids, 2025](https://www.sciencedirect.com/science/article/pii/S2214509525000154), read the same way: about half of the work over ten pulls to a fifth of their strength, and about 40% at the tenth.
+- **Riggers do stretch rope first:** the *Endeavour* replica's manila for [24 hours](https://www.sea.museum/aboard-endeavour/rigging-project) before tarring, and [its shrouds still need seizing afresh at the deadeyes](https://stg.cms.seamuseum.net/2011/03/02/rerigging-endeavour-part-1). Neither page says by how much it stretched, so nothing here could be compared with it.
+
+**Checks:** `eased.cap` agrees with the same nine parts followed in finer steps in Python to 0.13%, over an hour to a year, dry and damp, evenly and unevenly stretching, set up four times over. Followed at every sixtieth of a second it agrees with one long step to 0.3%. A mast let go swings to the far side as far as the work left to it allows, to 0.02%. These test the arithmetic, **not the hemp**.
+
+- **ASSUMED:** a rope gives slowly in the same share of its own quick stretch as its fibres do of theirs, and at pulls far lighter than those tested; it goes on by the logarithm of time for years, though the tests lasted hours; laid, tarred hemp keeps back as much work as a braid of manila.
+- **Left out: what never comes back.** New rope beds down for good when first stretched; no figure was found. So stretching first and setting up again do more good than this says, and new rope that was not stretched lets itself out by more. Also working to and fro, which made one fibre give faster, and lanyards and seizings that slip.
+- **Not for deciding how often a real ship's rigging needs setting up.** Her riggers know; what they have measured would be the best thing to put here.
 
 ## Stage 5: marks to be drawn (`lib/marks.cap`), and a demonstration
 
