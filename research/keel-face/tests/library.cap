@@ -135,3 +135,12 @@ test "there is skin wherever there is ear" { // looked at from the side, between
             int sides=0;for(int e=i-1;e>=0;e-=1){if(ear[j*54+e]){sides+=1;break;}}for(int e=i+1;e<54;e+=1){if(ear[j*54+e]){sides+=1;break;}}for(int e=j-1;e>=0;e-=1){if(ear[e*54+i]){sides+=1;break;}}for(int e=j+1;e<54;e+=1){if(ear[e*54+i]){sides+=1;break;}}
             if(sides==4){bad+=1;}}}
         println("        " + int_to_str(k) + ": " + int_to_str(found) + " of ear, " + int_to_str(bad) + " gaps");assert(bad==0);}}
+test "nothing can be seen through an ear from in front" { // as a camera sees it, the way beyond may show round an ear and never within one
+    for(int k=0;k<48;k+=1){Looks_ w=anybody(k);if(k==0){w=somebody(3);}w.mane.style=SHAVEN;Face_ h=new Face_{who:w,p:at_rest_(),skin:clay(SKIN_)};Bricks b=bricks_of(whole_head(h),spot(-50,-60,30),spot(60,60,140),9);
+        int n=72;List<int> seen=new List<int>(n*n,0);
+        for(int j=0;j<n;j+=1){for(int i=0;i<n;i+=1){int u=(i-n/2)*MM*5/4;int v=(j-n/2)*MM*5/4;   // 1: something is there; 2: the way beyond, reached from the edge
+            if(reach_to(b,8*MM+u*2715/10000-63100*120/64,-4*MM+v,76*MM+u*9625/10000+17800*120/64,63100,0,-17800,240*MM)>=0){seen[j*n+i]=1;}}}
+        for(int i=0;i<n;i+=1){for(int e=0;e<4;e+=1){int at=i;if(e==1){at=(n-1)*n+i;}if(e==2){at=i*n;}if(e==3){at=i*n+n-1;}if(seen[at]==0){seen[at]=2;}}}
+        bool more=true;while(more){more=false;for(int j=1;j<n-1;j+=1){for(int i=1;i<n-1;i+=1){int at=j*n+i;if(seen[at]==0&&(seen[at-1]==2||seen[at+1]==2||seen[at-n]==2||seen[at+n]==2)){seen[at]=2;more=true;}}}}
+        int inside=0;int there=0;for(int at=0;at<n*n;at+=1){int u=(at%n-n/2)*5/4;int v=(at/n-n/2)*5/4;if(seen[at]==0&&u> -8&&v> -20&&v<24){inside+=1;}if(seen[at]==1){there+=1;}}
+        if(inside>0){println("        " + int_to_str(k) + ": " + int_to_str(inside) + " of " + int_to_str(there));}assert(there>400&&there<n*n);assert(inside==0);}}

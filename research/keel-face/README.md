@@ -61,7 +61,7 @@ What is not asked for is left to chance, and asking for one thing changes that a
 
 *Twenty-four people's left ears. Nobody shares one.*
 
-**Ears.** Whoever is made is given two ears of their own, from their number: 22 numbers to each, for the rim, the fold inside it and its fork, the bowl, the two flaps and the notch between them, and a lobe that hangs free or joins the cheek. The left and right are kin, not copies. They stay the same whatever else is asked for, but for growing a little with age. A test sets the 6,000 ears of 3,000 people against each other and fails if any two people's come close; another looks for gaps in the skin. They are for making people up, not for telling real people apart.
+**Ears.** Whoever is made is given two ears of their own, from their number: 22 numbers to each, for the rim, the fold inside it and its fork, the bowl, the two flaps and the notch between them, and a lobe that hangs free or joins the cheek. The left and right are kin, not copies. They stay the same whatever else is asked for, but for growing a little with age. A test sets the 6,000 ears of 3,000 people against each other and fails if any two people's come close; two more look for gaps in the skin, from the side and from in front. They are for making people up, not for telling real people apart.
 
 ```java
 Looks_ a=person(4711).ears(JOINED_LOBES).done();          // their own ears still, with the lobes joined
