@@ -1,8 +1,9 @@
 // Aldis P5: the ratchet (research/aldis/drafts/p04-p05-session-setup-and-ratchet.md, "P5").
 //
 // A Double Ratchet over P-384 with SHA-384, with encrypted headers, plus a sparse ML-KEM-1024
-// ratchet whose epochs open at the first change of speaker after 50 messages or 24 hours, and
-// whose first epoch, Bob's first reply, encapsulates to Alice's identity KEM key.
+// ratchet. Each side opens an epoch, which also replaces its own ML-KEM key, when it next starts to
+// speak after 50 messages or 24 hours with the same key. The first epoch, Bob's first reply,
+// encapsulates to Alice's identity KEM key.
 //
 //   root step   (RK', CK, NHK) = HKDF-SHA384(salt = RK, DH(DHs, DHr) || ss_pq, "Aldis-v1-P5-RK")
 //   chain step  MK = HMAC(CK, 0x01 || "Aldis-v1-P5-MK"), CK' = HMAC(CK, 0x02 || "Aldis-v1-P5-CK")
@@ -29,6 +30,9 @@ const int ALDIS_MAX_SKIP = 1000;                    // keys skipped in one chain
 const int ALDIS_MAX_STORED = 2000;                  // skipped keys kept per session
 export const int ALDIS_WINDOW_DEFAULT = 2592000;    // 30 days of online time, in seconds
 const int ALDIS_WINDOW_FIELD_MAX = 15552000;        // field mode: at most 180 days
+// Each stored chain's header key may be tried on every message that arrives, so this bounds the work a
+// message can cause.
+const int ALDIS_MAX_STORED_CHAINS = 200;
 const int ALDIS_EPOCH_MESSAGES = 50;
 const int ALDIS_EPOCH_SECONDS = 86400;
 const int ALDIS_MAX_PLAINTEXT = 16000000;
@@ -91,8 +95,8 @@ export struct AldisSession {
     bool announce_ek;                   // Alice: her first chain carries her ratchet encapsulation key
     List<Tainted int>? epoch_ct;        // the epoch fields the current sending chain carries
     List<Tainted int>? epoch_target;
-    int epoch_count;            // messages sent and received since the last epoch opened
-    int epoch_start;            // when it opened
+    int epoch_count;            // messages sent and received since kem was made: at the start, or when
+    int epoch_start;            // this side last opened an epoch; and when that was
     List<AldisSkipped> skipped;
     int window;                 // seconds of online time a skipped key is kept
 }
@@ -370,6 +374,24 @@ private void aldis_make_room(AldisWork w, AldisSession s, AldisSession c) {
     }
 }
 
+// Drop the stored keys of the oldest chains beyond ALDIS_MAX_STORED_CHAINS. They are in the order of
+// their chains.
+private void aldis_limit_chains(AldisSession c) {
+    int chains = 0;
+    int from = c.skipped.len();
+    while (from > 0) {
+        if (from == c.skipped.len() || c.skipped[from - 1].chain != c.skipped[from].chain) {
+            if (chains == ALDIS_MAX_STORED_CHAINS) { break; }
+            chains += 1;
+        }
+        from -= 1;
+    }
+    if (from == 0) { return; }
+    List<AldisSkipped> rest = new List<AldisSkipped>();
+    for (int i = from; i < c.skipped.len(); i += 1) { rest.push(c.skipped[i]); }
+    c.skipped = rest;
+}
+
 // Store the keys of messages nr .. until-1 of the receiving chain, under its header key, and
 // advance the chain past them. Refuses a gap over ALDIS_MAX_SKIP. Drops the oldest stored keys
 // beyond ALDIS_MAX_STORED, or sooner if there is no room (aldis_make_room).
@@ -397,6 +419,7 @@ private string aldis_skip(AldisWork w, AldisSession s, AldisSession c, Tainted i
             for (int i = c.skipped.len() - ALDIS_MAX_STORED; i < c.skipped.len(); i += 1) { rest.push(c.skipped[i]); }
             c.skipped = rest;
         }
+        aldis_limit_chains(c);
         aldis_make_room(w, s, c);
         return "";
     }
@@ -529,7 +552,9 @@ private AldisRespondResult aldis_respond_with(AldisP4Pending p, AldisPrekeyStore
 
 // --- Sending ---------------------------------------------------------------------------------
 
-// Whether this send step opens a KEM epoch, and to which key.
+// Whether this send step opens a KEM epoch, and to which key. It is this side's own key whose age
+// counts, not the time since either side opened an epoch: otherwise the side whose peer always opens
+// them would keep one ML-KEM key for the whole conversation, and never heal from its theft.
 private bool aldis_epoch_due(AldisSession c, int now) {
     if (let _ik = c.peer_ik_kem) { return true; }
     if (let _ek = c.peer_ek) {
@@ -711,7 +736,7 @@ private AldisBytes aldis_open_in_chain(AldisWork w, AldisSession s, AldisSession
 
 // The receiving half of an elliptic-curve step, with the KEM epoch the header opens if any.
 // Changes c; the work collects the KEM key pairs to zeroise once the message commits.
-private string aldis_receive_step(AldisWork w, AldisSession c, AldisHeader h, int now) {
+private string aldis_receive_step(AldisWork w, AldisSession c, AldisHeader h) {
     SeachestModule m = w.m;
     if (!aldis_check_p384(m, h.dh)) { return "P5: the peer's ratchet key is not a valid P-384 point"; }
     AldisSecret? ss = none;
@@ -778,8 +803,6 @@ private string aldis_receive_step(AldisWork w, AldisSession c, AldisHeader h, in
             c.kem_prev = none;
             c.kem_prev_pub = none;
         }
-        c.epoch_count = 0;
-        c.epoch_start = now;
     } else {
         if (awaiting_ik) { return "P5: the first reply does not encapsulate to the identity KEM key"; }
         // Only Alice's first chain announces a key without an epoch; once known it is not replaced.
@@ -918,7 +941,7 @@ private AldisReceiveMsgResult aldis_decrypt_parts(SeachestModule m, AldisSession
                 string skipped = aldis_skip(w, s, c, h.pn, online);
                 if (skipped != "") { return aldis_reject(w, s, skipped); }
             }
-            string bad = aldis_receive_step(w, c, h, now);
+            string bad = aldis_receive_step(w, c, h);
             if (bad != "") { return aldis_reject(w, s, bad); }
             if (first && !aldis_present(c.peer_ek)) {
                 return aldis_reject(w, s, "P5: the initial message does not announce a ratchet encapsulation key");

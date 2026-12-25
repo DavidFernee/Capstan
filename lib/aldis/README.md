@@ -176,14 +176,15 @@ specification.
   `Aldis-v1-P4-DH1` to `-DH4` (decision A5). In the HOL4 model `dh` is abstract, so `p4_sk` keeps
   its shape with `dh` read as "KDF of the ECDH secret". The DDH-based reductions need that KDF to
   be modelled. This is the one change to the formula itself.
-- **A2. The ML-KEM input `ss`.** `ss` is the 32 bytes `seachest_kem_encapsulate` derives:
+- **A2. The ML-KEM input `ss`.** `ss` is the 32-byte secret `seachest_kem_encapsulate_secret` derives:
   HKDF-SHA-384 over ML-KEM's shared secret K, with the encapsulation key, the ciphertext and the
   label `Aldis-v1-P4-KEM` bound in. Seachest does not release K itself. Binding the key and the
   ciphertext again is harmless, and T binds them anyway.
 - **A3. No one-time prekey.** When the bundle had no OPK, `DH4` is left out of the input to HKDF,
   as in PQXDH. T records the absence explicitly with the `ABSENT` tag in both the key position and
   the key-id position, and each `DH_i` has a fixed length, so the shorter input cannot be confused
-  with another.
+  with another. The same holds for the root step's input, 48 bytes without an epoch and 80 with
+  one, so the number and lengths of the inputs are not written into HKDF's info as well.
 - **A4. What T contains.** T is
   `enc("Aldis-v1-P4") || IK_A || IK_B || enc(SPK) || enc(OPK) or ABSENT || enc(PQ) || enc(EK) || enc(ct) || key ids`.
   - Each `IK` is the three identity public keys (IKsig, IKdh, IKkem).
@@ -211,7 +212,9 @@ specification.
   Alice's identity records. Bob does not check the expiry of his own prekeys, because retiring
   them is done by rotation.
 - **A8. Replay under PQLR.** The specification records SHA-384(EK_A || ct). This library hashes
-  the typed encodings, `SHA-384(enc(EK) || enc(ct))`, which carry the same information.
+  the typed encodings, `SHA-384(enc(EK) || enc(ct))`, which carry the same information. A PQLR
+  accepts at most 10,000 initial messages and must then be rotated: a tag is never forgotten to
+  make room.
 - **A9. "The first P5 message encrypted under SK."** This library reads it as the first message
   of a ratchet initialised from SK (RK = SK), with SHA-384(T) in its associated data, as the P5
   section describes. P4 carries that message as opaque bytes.
@@ -243,7 +246,12 @@ specification.
   computed changes.
 - **A15. KEM epochs.**
   - An epoch opens at a sending step when Bob's first reply is due (always, to Alice's IKkem), or
-    when 50 messages, sent and received, have passed since the last epoch, or 24 hours.
+    when the sender has had the same ratchet KEM key for 50 messages, sent and received, or for
+    24 hours. Each side counts for its own key. With one count since the last epoch, whoever opened
+    it, a side whose peer always opens the epochs would never replace its key, and would never heal
+    from its theft (P5.5).
+  - Healing needs both sides to speak. A side that never replies replaces no key, elliptic-curve or
+    ML-KEM, and no rule for the sender can change that; an app could send an empty reply for it.
   - The header names the key it encapsulated to by SHA-384 of its typed encoding, and carries the
     ciphertext and the sender's new ratchet encapsulation key.
   - The epoch fields go in **every** message of that sending chain, so the epoch survives the loss
@@ -258,7 +266,8 @@ specification.
   Every key pair the ratchet generates is zeroised when it is replaced.
 - **A18. Late messages.**
   - At most 1,000 keys are skipped in one chain; a larger gap is refused.
-  - At most 2,000 are kept per session; the oldest is erased first.
+  - At most 2,000 are kept per session, from at most 200 chains; the oldest are erased first. Every
+    stored chain's header key may be tried on each message, so the second limit bounds that work.
   - Each key is kept for a window of online time: 30 days by default, or up to 180 days through
     `aldis_session_set_window` (field mode). Working out the window from a return date is the
     caller's job, as is ending field mode.

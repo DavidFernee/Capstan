@@ -370,6 +370,7 @@ be assessed again on each tested platform ([ENTROPY.md](ENTROPY.md)):
 **Error state.** Any failure enters the error state, which is process-wide:
 
 - every service on every handle returns `Error`;
+- the handle that found the failure wipes its DRBG state and every secret in its sessions;
 - the `hash()` and password builtins stop the program;
 - nothing leaves the error state except a new process, which repeats the pre-operational
   test.

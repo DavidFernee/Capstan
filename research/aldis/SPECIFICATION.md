@@ -98,7 +98,7 @@ Bob deletes one-time keys only after a message decrypts, so forged messages cann
 rejects replays. A bundle without a valid ML-KEM prekey is refused outright.
 
 **P5, the ratchet.** A Double Ratchet over P-384 with SHA-384, plus a sparse ML-KEM-1024 ratchet
-that opens a new epoch at the first change of speaker after 50 messages or 24 hours. Two
+in which each side opens a new epoch when it next speaks after 50 messages or 24 hours with one key. Two
 improvements over Signal:
 
 - **Post-quantum authentication of the initiator.** Bob's first reply encapsulates to Alice's

@@ -210,6 +210,23 @@ test "round trip without OPK, under PQLR: accepted once, then refused as a repla
     assert(!aldis_same(p2.th, a.th));
 }
 
+test "a last-resort prekey accepts 10,000 initial messages, then must be rotated" {
+    SeachestModule m = module();
+    AldisIdentity alice = identity(m, 1);
+    AldisPrekeyStore bob = store(m, identity(m, 50));
+    AldisP4Initiated a = initiate(m, alice, bundle(bob, -1, -1));
+    List<Tainted int> msg = aldis_p4_init_message(a.pub, seal_first(m, a, "last resort"));
+    AldisP4Pending p = receive(m, bob, msg);
+    for (int i = 0; i < 10000; i += 1) { bob.pqlr_seen.push(pat(48, i)); }
+    string full = "P4: the last-resort KEM prekey has been used too often and must be rotated";
+    assert(refusal(m, bob, msg) == full);
+    assert(accept_refusal(bob, p) == full);
+    // One-time prekeys still work.
+    AldisP4Initiated b = initiate(m, alice, bundle(bob, 0, 0));
+    AldisPrekeyStore after = accept(bob, receive(m, bob, aldis_p4_init_message(b.pub, seal_first(m, b, "one-time"))));
+    assert(after.pqlr_seen.len() == 10000);
+}
+
 test "a session exists only after its first message authenticates: forgeries burn nothing" {
     SeachestModule m = module();
     AldisIdentity alice = identity(m, 1);

@@ -213,6 +213,11 @@ private int aldis_find(List<AldisPrekey> keys, Tainted int id) {
     return -1;
 }
 
+// The initial messages accepted under one last-resort key. Forgetting one would let it be replayed, so
+// at the limit the key accepts no more, and must be rotated.
+const int ALDIS_MAX_SEEN = 10000;
+const string ALDIS_SEEN_FULL = "P4: the last-resort KEM prekey has been used too often and must be rotated";
+
 private bool aldis_seen(List<List<Tainted int>> seen, List<Tainted int> tag) {
     for (int i = 0; i < seen.len(); i += 1) {
         if (aldis_same(seen[i], tag)) { return true; }
@@ -281,6 +286,7 @@ export AldisReceiveResult aldis_p4_receive(SeachestModule m, AldisPrekeyStore st
     if (last_resort && aldis_seen(store.pqlr_seen, replay_tag)) {
         return AldisReceiveResult.Error("P4: replayed initial message");
     }
+    if (last_resort && store.pqlr_seen.len() >= ALDIS_MAX_SEEN) { return AldisReceiveResult.Error(ALDIS_SEEN_FULL); }
     AldisP4Public pub = new AldisP4Public{alice: alice, bob: store.owner.pub, spk: store.spk.rec, opk: opk_rec, pq: pq.rec, ek: ek, ct: ct};
     return aldis_p4_receive_derive(m, store, pub, opk_key, pq.key, first, replay_tag);
 }
@@ -360,6 +366,7 @@ export AldisAcceptResult aldis_p4_accept(AldisPrekeyStore store, AldisP4Pending 
     if (pending.pub.pq.role == ALDIS_TAG_PQLR && aldis_seen(store.pqlr_seen, pending.replay_tag)) {
         return AldisAcceptResult.Error("P4: this initial message has been accepted already");
     }
+    if (pending.pub.pq.role == ALDIS_TAG_PQLR && store.pqlr_seen.len() >= ALDIS_MAX_SEEN) { return AldisAcceptResult.Error(ALDIS_SEEN_FULL); }
     List<AldisPrekey> opks = new List<AldisPrekey>();
     for (int i = 0; i < store.opks.len(); i += 1) {
         Tainted bool used = false;
