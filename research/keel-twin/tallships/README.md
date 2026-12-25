@@ -4,10 +4,10 @@ Wooden sailing ships drawn, weighed and sailed from their published figures. One
 
 | Ship | Where | Length, beam, draught, weight printed | Timber weight worked out | Before a 10 m/s wind |
 |---|---|---|---|---|
-| Duyfken, 1999 | Sydney | 25.2 m, 6.01 m, 2.45 m, 110 t | 34 t | 7.9 kn |
+| Duyfken, 1999 | Sydney | 25.2 m, 6.01 m, 2.45 m, 110 t | 33 t | 7.9 kn |
 | Endeavour, 1993 | Sydney | 33.3 m, 8.89 m, 3.60 m, 550 t | 119 t | 7.9 kn |
-| Lady Nelson, 1988 | Hobart | 16.7 m, 5.4 m, none, 60 t | 15 t | 7.6 kn |
-| Notorious, 2011 | Victoria | 17.5 m, 5.5 m, 2.1 m, 58 t | 15 t | 6.3 kn |
+| Lady Nelson, 1988 | Hobart | 16.7 m, 5.4 m, none, 60 t | 16 t | 7.5 kn |
+| Notorious, 2011 | Victoria | 17.5 m, 5.5 m, 2.1 m, 58 t | 12 t | 6.3 kn |
 
 `check.sh` builds the programs and checks them. `build/tallship_photo 0` prints everything known of the first ship: what is printed and by whom, what is
 supposed and why, and what is missing. `build/tallship_photo 0 1` draws her from view 1 in about a minute, most of it the crew (view 11 leaves them ashore and is much quicker); a sample count and strip numbers after that make
@@ -58,17 +58,17 @@ Two programs hold every ship to it, in all six sets, and `check.sh` runs both: `
 ## What not to trust yet
 
 - **Timber weights are probably low.** Frames are taken as printed or as usual, with no knees, riders, ceiling or fastenings, and dry. Notorious has 12 t of ballast printed: that and
-  15 t of timber leave 31 t of her 58 unexplained.
+  12 t of timber leave 34 t of her 58 unexplained.
 - **Stiffness is probably high**, since everything unexplained is put low in the hold.
 - **Speeds are outside the drag model's range.** Holtrop's method was made for longer, narrower ships, and the program says so each time. One published
   [photo caption](https://southernwoodenboatsailing.com/news/duyfken-the-little-dove) has Duyfken at 8 knots, with no wind given.
-- **Colours are only partly sourced.** Duyfken's follow the painting guide of a kit of the replica. Notorious is finished in oil and tar, as printed. Endeavour's
-  and Lady Nelson's are from memory and need checking against photographs.
+- **Colours are only partly sourced.** Duyfken's follow the painting guide of a kit of the replica. Notorious is finished in oil and tar, as printed. Endeavour's varnish,
+  blue and gold follow a [kit of the original ship](https://www.astramodel.cz/manualy/K/kr-800774_endeavour_man.pdf); her bottom and red inside, and all of Lady Nelson's, are from memory.
 - **Deck layouts are by eye.** What each ship carries is partly printed; where it stands is not.
 - **How hard the sails pull at each angle to the wind is by eye**, and so is how fast each ship turns. Weight, drag and stiffness are worked out. The wind on the bay is made up.
 - **The live page has been tried only in Chromium, without a graphics card.** Speed on a real computer or telephone is not known.
 - Running lines are not held clear of the shrouds or each other, and yards change from one trim to the next at a step. The tiller and wheel do not turn.
-- Standing in until `keel-materials` has them: European oak, celery top pine, Monterey cypress, flax canvas and Duradon.
+- Cotton canvas stands in for Duradon, whose makers publish weights but no strength. Duyfken's flax is taken from lighter cloths.
 
 Sources: [Duyfken](https://sea.museum/duyfken), [Endeavour](https://sea.museum/whats-on/our-fleet/hmb-endeavour/ship-specifications),
 [Lady Nelson](https://ladynelson.org.au/ship/todays-lady-nelson), [Notorious](https://www.tradeaboat.com.au/news-reviews/5273-notorious-replica-of-a-15th-century-caravel).
