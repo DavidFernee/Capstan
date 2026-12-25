@@ -39,6 +39,8 @@ The shape of the force-length and force-velocity curves, 15 ms to wake and 50 ms
 
 - The concertina: 15.5 mm between buttons and 13.5 between rows, 3 mm of travel, 0.45 N to start a button and 0.09 N a millimetre, 0.018 square metres of bellows, 620 Pa when played, the length, width, thickness and loss of its reeds, and its wooden ends as one resonance at 1100 Hz. No maker's figures were found.
 - The line: how much skin rubs on rope, taken as 0.5; that a slipping line is felt a tenth of a second late; a round of two seconds. The heaving line: a coil of 600 g, a straight arm, 12 m/s, 40 degrees and the arm's timing.
+- Making fast: rope rubbing on a post, 0.25; bitts 220 mm thick and 600 mm apart, a pin 38 mm; when a line counts as fast (less than 5 N left). The loop of a coil, 1.3 m of line. The clip: a gate that opens 22 mm against a spring.
+- The golf grip: a club 22 mm thick at 35 degrees across the palm.
 - The piano: a hammer goes five times as fast as the front of its key; a damper stops a string in about a thirtieth of a second; strings of one note are up to 2.4 cents apart; the string is struck an eighth of the way along.
 
 - Arms of the finger tendons at the wrist, and small straightening arms at the thumb's end joint for two muscles.

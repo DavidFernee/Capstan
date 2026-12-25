@@ -14,6 +14,8 @@ make_ chopin $PIANO "$N/programs/chopin.cap"
 make_ squeeze $HELD "$N/programs/squeeze.cap"
 make_ squeeze_film $HELD "$N/programs/squeeze_film.cap"
 make_ line $ON_LINE "$N/programs/line.cap"
+make_ belayed $ON_LINE "$N/programs/belayed.cap"
+make_ club $ON_LINE "$N/programs/club.cap"
 make_ worn $SEEN "$N/programs/worn.cap"
 make_ line_learn $LINE "$N/programs/line_learn.cap"
 make_ rehearse $MOVING $SQUEEZED "$N/programs/rehearse.cap"
@@ -24,9 +26,10 @@ make_ record $RECORDED "$N/programs/record.cap"
 "$N/build/instrument_checks" 1 >"$N/build/said-1" & c=$!
 "$N/build/instrument_checks" 2 >"$N/build/said-2" & d=$!
 "$N/build/instrument_checks" 3 >"$N/build/said-3" & e=$!
+"$N/build/instrument_checks" 4 >"$N/build/said-4" & f4=$!
 if [ -f research/keel-movement/lib/movement.cap ]; then make_ asked $ASKED "$N/programs/asked.cap"; "$N/build/asked" || bad=1; else echo "NOT CHECKED: the shanty as a movement for robots, because research/keel-movement (#1366) is not here"; fi
-for p in $a $b $c $d $e; do wait "$p" || bad=1; done
-cat "$N/build/said-hands" "$N/build/said-0" "$N/build/said-1" "$N/build/said-2" "$N/build/said-3"
+for p in $a $b $c $d $e $f4; do wait "$p" || bad=1; done
+cat "$N/build/said-hands" "$N/build/said-0" "$N/build/said-1" "$N/build/said-2" "$N/build/said-3" "$N/build/said-4"
 for f in "$N"/refused/*.cap; do
     want=$(sed -n '1s|^// REFUSED: ||p' "$f")
     if said=$(build/capstanc-native native --strict --release --root . --rt lib/native/rt.cap -o "$N/build/refused" $MOVING "$f" 2>&1); then echo "FAIL: accepted: $f"; bad=1

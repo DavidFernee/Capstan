@@ -2,7 +2,7 @@
 
 **Status:** research prototype, stacked on #1280 (athletes) and #1248 (furniture), whose clay, camera and piano it uses. Not a supported contract. Not medical.
 
-Hands that grasp a rope, pull a trigger, shake another hand, hold up a dancer, punch, haul on a ship's line hand over hand, play the opening of a Chopin étude, and play a shanty on an Anglo concertina. Each is moved by 41 muscles pulling on tendons. All Capstan: the muscles, the skin, the pictures and the instruments' sound. There is no C host, shader, graphics card, imported mesh, scan or recorded movement.
+Hands that grasp a rope, pull a trigger, shake another hand, hold up a dancer, punch, haul on a ship's line hand over hand and make it fast, grip a golf club, play the opening of a Chopin étude, and play a shanty on an Anglo concertina. Each is moved by 41 muscles pulling on tendons. All Capstan: the muscles, the skin, the pictures and the instruments' sound. There is no C host, shader, graphics card, imported mesh, scan or recorded movement.
 
 ![A hand on a rope](images/rope.jpg)
 
@@ -25,6 +25,8 @@ for(int t=0;t<1000;t+=1){                                    // a thousand milli
 | `programs/squeeze_film`, `film.sh` | The same as numbered pictures, and those joined to the sound as a film |
 | `programs/line TASK THICK LOAD PHASE SAMPLES WIDE VIEW` | A picture of two hands hauling (0) or easing (1) a line |
 | `programs/worn SIDE POSE SAMPLES WIDE` | A hand worn by a plain arm, to see that there is no seam |
+| `programs/belayed THICK LOAD HOW SAMPLES WIDE` | A picture of a line being made fast on bitts |
+| `programs/club THICK ACROSS SAMPLES WIDE VIEW` | A picture of golf's overlapping grip |
 | `programs/line_learn THICK LOAD`, `line_table.sh` | Works a hand on a line by its muscles and writes `lib/line_table` |
 | `programs/shanty_sound OUT.wav TEMPO` | The shanty as sound, from the reeds |
 | `programs/record PIECE TEMPO EVERY` | What the hands did, as rows of text: 0 the shanty, 1 the étude |
@@ -57,6 +59,7 @@ A `LivingHand` is a closed type. The one way to bend a finger is `nerve(muscle, 
 | `lib/props`, `lib/scenes`, `lib/recital` | Rope, pistol, sleeves; the pictures; the piano |
 | `lib/bellows`, `lib/player`, `lib/squeezed` | The concertina: its buttons, air and moving ends; two hands playing it; how it looks |
 | `lib/reed`, `lib/wire`, `lib/strings`, `lib/room` | How a free reed sounds; how a piano's string, hammer and board sound; the concertina's wooden ends and the room |
+| `lib/belay`, `lib/clip` | Turns round a post, making fast, coiling; clipping a hook on |
 | `lib/line`, `lib/heave`, `lib/roped` | A hand on a line or a handle, by its muscles; throwing a coil; how hauling looks |
 | `lib/line_table` | The same worked out beforehand, for a crew, a game or a robot. It needs nothing else here |
 | `lib/recording`, `lib/asked` | What the hands did, row by row; what they were to do, in the form a robot reads |
@@ -141,6 +144,20 @@ A hand holds a line by squeezing it and by rubbing, and nothing else. Pulled har
 By squeezing alone one hand holds about 70 N on a 9 mm line, 141 N on 20 mm and 228 N on 32 mm. That takes rubbing as 0.5, between a bare hand and a cotton glove on aluminium; no measurement on rope was found. A crew that must hold more takes a turn round something.
 
 **Throwing a heaving line.** A coil of 600 g hangs in the curled fingers and is swung underarm. It pulls outwards with up to 127 N, and only the fingers stop it. When the hand is told to open, the muscles take their time, and the coil goes when nothing holds it any longer. The thrower learns how early to open: after six throws the coil leaves at 11.8 m/s, 40 degrees up. The arm's swing and the line's flight are not muscle or rope physics here.
+
+**Making fast.** ![Making fast](images/making-fast.jpg)
+
+Each turn round a post takes up part of the load by rubbing (Euler and Eytelwein's rule, with 0.25 for rope on a post, assumed). `belay` takes turns on the first post until one hand can hold what is left, then lays figures of eight until less than 5 N is. On bitts, 5200 N comes down to 42 N after three turns, and to 1 N after four crossings. It says where the line lies, where the hand leads it, and what the hand must still hold. The arm's way round the posts is not muscle here.
+
+**Coiling.** One hand keeps the coil and the other brings in 1.3 m at a time. This is a written path, not muscle; the fingers are the line table's.
+
+**Clipping on.** The thumb pushes a sprung gate in by its muscles. The hook goes over a 14 mm lanyard only if the gate is open wide enough, so a weak thumb never gets it on, and neither does a thick line.
+
+## A golf club
+
+![The overlapping grip](images/overlapping-grip.jpg)
+
+`overlapped` closes the upper hand on the club, puts that hand's thumb and first two fingers in the lower hand's way, and lets the lower hand's muscles shut on club and fingers together. The little finger comes to rest on them. How far the club crosses the palm, 35 degrees here, is for the caller to choose; it is not from a source.
 
 **Any handle.** `round_a_handle(thick, across, firm)` closes the same hand round a racquet, a bat or a spade, slanting across the palm as asked.
 
