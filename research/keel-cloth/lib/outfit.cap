@@ -9,7 +9,7 @@
 //
 // A Garment is a list of pieces: tubes and strips of cloth, each held to the body along a seam (a waistband, a shoulder, a collar)
 // and free below it. To cut a new kind, follow skirt().
-export const int AS_SKIRT=0;export const int AS_SHIRT=1;export const int AS_COAT=2;export const int AS_TROUSERS=3;export const int AS_CAPE=4;export const int AS_SCARF=5;export const int AS_JUMPER=6;export const int AS_SUNDRESS=7;export const int AS_TUNIC=8;export const int AS_BELT=9;export const int AS_BRA=12;
+export const int AS_SKIRT=0;export const int AS_SHIRT=1;export const int AS_COAT=2;export const int AS_TROUSERS=3;export const int AS_CAPE=4;export const int AS_SCARF=5;export const int AS_JUMPER=6;export const int AS_SUNDRESS=7;export const int AS_TUNIC=8;export const int AS_BELT=9;export const int AS_BRA=12;export const int AS_SWIM=13;export const int AS_BRIEF=14;
 // Something seen on the face of a garment: a pocket, a lapel, the shirt in an opening, a sash, a button. Millimetres, y a height in the rest pose
 // and x from the middle of the front; both sides alike unless side says 1, the wearer's left, or -1; 5 measures from the side seam, 2 from the front with its sign, 3 so from the back, and 4 both ways from the back. rgb -1: only its edge is drawn.
 //   PANEL  from x=a to b, y=c to d        GORE  between a line from x=a to b and one from c to d, y=e to f        SASH  a band 2c wide from x=a to b, y=e to f        BUTTON  a button at x=a, y=e, c tenths of a millimetre across
@@ -41,7 +41,12 @@ const int SLEEVELESS=150;
 export Garment sleeveless(Garment g){g.cuff=SLEEVELESS;return g;}                    // for a shirt
 // A bra: lib/bra says which there are. rgb: its panels, and its band and edges; -1 for a little darker than the rest.
 export Garment bra(int style,Fabric f){Garment g=garment(AS_BRA,f);g.neck=style;g.off=2;return g;}
+// Pants: lib/lower says which there are, and which goes with which bra.
+export Garment briefs(int style,Fabric f){Garment g=garment(AS_BRIEF,f);g.neck=style;g.off=2;return g;}
+export Garment to_match(int bra_kind,Fabric f){return briefs(goes_with(bra_kind),f);}
 export Garment in_two_colours(Garment g,int panels,int edges){g.collar=panels;g.patch=edges;return g;}
+// Swimwear: lib/swim says which there are. It is lined and worn like a bra, in place of one.
+export Garment swimsuit(int style,Fabric f){Garment g=garment(AS_SWIM,f);g.neck=style;g.off=2;return g;}
 // A belt, a cummerbund or a waist sash: a band round the waist between two heights, mm.
 export Garment belt(Fabric f,int from,int to){Garment g=garment(AS_BELT,f);g.low=to*10;g.stand=from*10;return g;}
 // A tie at its throat: 1 a long one, 2 a bow.
@@ -104,7 +109,7 @@ export opaque struct Outfit {
     int still_moving(){return self.held_.at_;}
     void wear(Garment g){
         // One bra at a time; the layer under it stays.
-        if(g.cut==AS_BRA){if(self.who.person().build.bust<=0){return;}if(self.look.bra>=0){self.look.bra=-1;self.under=under_layer(self.who,self.look);}Bra b=bra_style(g.neck);self.held_=support_of(self.who,b,g.of,tape_for(b,g.of.rgb));}
+        if(g.cut==AS_BRA||g.cut==AS_SWIM){if(self.who.person().build.bust<=0){return;}if(self.look.bra>=0){self.look.bra=-1;self.under=under_layer(self.who,self.look);}Bra b=bra_style(g.neck);bool forms=g.neck==POCKETED;if(g.cut==AS_SWIM){b=suit_of(g.neck).top;forms=suit_of(g.neck).forms;}if(forms){Build e=evened(self.who.person().build);self.who.filled_out(measured(skin_of(e),e));}self.held_=support_of(self.who,b,g.of,tape_for(b,g.of.rgb));}
         if(g.undone>0&&g.inside>=0&&g.cut==AS_TUNIC){Garment u=tucked(shirt(cotton_poplin().dyed(g.inside)));u.full=450;u.cuff=SLEEVELESS;u.stand=3;self.wear(u);}
         self.count+=1;int first=self.pieces.len();cut_out(self,g);self.fit(first);if(g.undone>0){self.unbutton(self.count,g.undone);}}
     // Undo so many buttons of a garment from the top, and do up the rest: which counts what was put on, from 1; 0 is the outermost that has buttons.
@@ -171,6 +176,8 @@ export opaque struct Outfit {
     void soak(Weather w,int seconds){for(int i=0;i<self.pieces.len();i+=1){self.pieces[i].cloth.weather(w,seconds);}}
     // The same in steps of up to a quarter of an hour, for long times.
     void soak_for(Weather w,int seconds){for(int i=0;i<self.pieces.len();i+=1){self.pieces[i].cloth.stands_in(w,seconds);}}
+    // In for a swim: 35 grams of salt to the litre for the sea, none for a pool.
+    void swims(int salt_a_litre){for(int i=0;i<self.pieces.len();i+=1){self.pieces[i].cloth.dipped(salt_a_litre);}}
     void drench(int thousandths){for(int i=0;i<self.pieces.len();i+=1){self.pieces[i].cloth.drench(thousandths);}}
     int litres_held(){int n=0;for(int i=0;i<self.pieces.len();i+=1){n+=self.pieces[i].cloth.held_water();}return n/1000000;}   // millilitres
 }
@@ -181,6 +188,8 @@ export Outfit dressed(Person p,Look l){Wearer w=wearer(p);Soup u=under_layer(w,l
 export Outfit on_a_form(Person p){Wearer w=wearer(p);Look l=plain_look();l.bra=-1;return new Outfit{who:w,look:l,pieces:new List<Piece>(),under:form_layer(w),count:0,held_:support_of(w,bra_style(m_max(l.bra,0)),microfibre(),strap_tape()),gathers:new List<int>(),tmp:new List<int>(3,0)};}
 // What its straps are of: soft elastic for every day, firm and padded for sport.
 export Fabric tape_for(Bra b,int rgb){if(b.impact>1){return firm_tape().dyed(rgb);}return strap_tape().dyed(rgb);}
+// The same down to the thighs, for swimwear.
+export Outfit on_a_long_form(Person p){Outfit o=on_a_form(p);o.under=form_down_to(o.who,8600);return o;}
 // ---- cutting ----
 void lay_out(Cloth c,List<Place> at_){for(int i=0;i<at_.len();i+=1){P3 p=at_[i].p;c.put(i,p.x*UNIT/10,p.y*UNIT/10,p.z*UNIT/10);}c.cut();}
 Place on_trunk(Tape k,int y,int bearing,int far){int x=spine_x(m_max(y,8600));int d=m_sin(bearing);int c=m_cos(bearing);int b=0;int w=0;if(y>=11000){int q=k.binding(y,bearing);b=q>>16;w=q&65535;}return new Place{p:p3(x+far*d/16384,y,far*c/16384),bones:b,weight:w};}
@@ -252,7 +261,11 @@ void cut_out(Outfit o,Garment g){cut_pieces(o,g);if(g.knot>0){sew(o,knot(o.who.t
 void cut_pieces(Outfit o,Garment g){
     Tape k=o.who.tape();Fabric f=g.of;int off=g.off+(o.count-1)*5;             // each thing goes on over the last
     int c=g.cut;int cuff=g.cuff;
-    if(c==AS_BRA){List<BraPart> l=bra_parts(k,o.who.person().build,bra_style(g.neck),off*10);for(int q=0;q<l.len();q+=1){BraPart p=l[q];Fabric f2=f;if(p.in_colour==BRA_SECOND){f2=f.also_in(or_darker(g.collar,f.rgb,84));}if(p.in_colour==BRA_EDGE){f2=f.also_in(or_darker(g.patch,f.rgb,68));f2.nap=m_max(f2.nap,24);}      // the band and bindings are ribbed, the rest is smooth
+    if(c==AS_SWIM){List<BraPart> l=suit_parts(k,o.who.person().build,suit_of(g.neck),off*10,f.tired);for(int q=0;q<l.len();q+=1){BraPart p=l[q];Fabric f2=f;if(p.in_colour==BRA_SECOND){f2=f.also_in(or_darker(g.collar,f.rgb,84));f2.apart=0;}if(p.in_colour==BRA_EDGE){f2=f.also_in(or_darker(g.patch,f.rgb,72));f2.weave=KNITTED;f2.pitch=45;}if(p.in_colour==BRA_STRAP){f2=f.also_in(f.rgb);if(f.print>0){f2=f.also_in(f.ink);}f2.weave=KNITTED;f2.pitch=45;}
+        Cloth cl=blank(f2,p.cols,p.rows,p.closed);lay_out(cl,p.at_);for(int i=0;i<p.at_.len();i+=1){cl.hold(i);}sew(o,new Piece{cloth:cl,of:f2,at_:p.at_,name:"swim",order:0,from:p.at_[0].p.y,to:p.at_[p.at_.len()-1].p.y,give:11,marks:new List<Mark>(),lap:0,doors:new List<int>(),shut:new List<P3>()},off);}
+        if(suit_of(g.neck).skirted){sew(o,trunk_tube(k,f,"skirt",10650,8300,92,20,off+3,10,330,0,10400),off+3);}}
+    if(c==AS_BRIEF){List<BraPart> l=brief_parts(k,o.who.person().build,brief_style(g.neck),off*10);for(int q=0;q<l.len();q+=1){BraPart p=l[q];Fabric f2=f;if(p.in_colour==BRA_EDGE){f2=f.also_in(or_darker(g.patch,f.rgb,68));f2.weave=RIBBED;f2.pitch=170;}Cloth cl=blank(f2,p.cols,p.rows,p.closed);lay_out(cl,p.at_);for(int i=0;i<p.at_.len();i+=1){cl.hold(i);}sew(o,new Piece{cloth:cl,of:f2,at_:p.at_,name:"swim",order:0,from:p.at_[0].p.y,to:p.at_[p.at_.len()-1].p.y,give:11,marks:new List<Mark>(),lap:0,doors:new List<int>(),shut:new List<P3>()},off);}}
+    if(c==AS_BRA){List<BraPart> l=bra_parts(k,o.who.person().build,bra_style(g.neck),off*10);for(int q=0;q<l.len();q+=1){BraPart p=l[q];Fabric f2=f;if(p.in_colour==BRA_SECOND){f2=f.also_in(or_darker(g.collar,f.rgb,84));}if(p.in_colour==BRA_EDGE){f2=f.also_in(or_darker(g.patch,f.rgb,68));f2.weave=RIBBED;f2.pitch=170;}      // the band and bindings are ribbed, the rest is smooth
         if(p.in_colour==BRA_STRAP){f2=tape_for(bra_style(g.neck),f.rgb);}if(p.in_colour==BRA_SECOND&&bra_style(g.neck).impact>1){int rgb=f2.rgb;f2=power_mesh().dyed(rgb).spotted(or_darker(-1,rgb,62),4);}if(p.in_colour==BRA_METAL){f2=strap_tape().dyed(0xB9A77C);f2.gloss=900;if(bra_style(g.neck).impact>1){f2=strap_tape().dyed(0x2B2D31);f2.gloss=350;}}
         Cloth cl=blank(f2,p.cols,p.rows,p.closed);lay_out(cl,p.at_);for(int i=0;i<p.at_.len();i+=1){cl.hold(i);}sew(o,new Piece{cloth:cl,of:f2,at_:p.at_,name:"bra",order:0,from:p.at_[0].p.y,to:p.at_[p.at_.len()-1].p.y,give:11,marks:new List<Mark>(),lap:0,doors:new List<int>(),shut:new List<P3>()},off);}}
     if(c==AS_SKIRT){int low=10650-(10650-3200)*g.long_/1000;if(g.low>0){low=g.low;}sew(o,with_marks(trunk_tube(k,f,"skirt",10650,m_max(low,700),m_clamp(92*g.full/1000,64,150),38,off,10,290*g.full/1000,0,10400),g),off);waistband(o,k,f,off);}

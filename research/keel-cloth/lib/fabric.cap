@@ -28,10 +28,10 @@ export struct Fabric {
     int rgb;int weft;                            // colour of the threads along it and across it
     int slub;int cloud;                          // how uneven it is, thousandths of its light: thick and thin places along the threads, and soft patches as wide as a thumb
     int gloss;int nap;                           // thousandths: shine of the thread, and fine hairs that catch light from behind
-    List<int> sett;int spot;int apart;int camo;Swatch? photo;               // stripes of a check: colour, then width in millimetres, over and over; and the face of a real cloth
+    List<int> sett;int spot;int apart;int camo;int print;int ink;int ink2;int motif;int drag;bool lustre;int tired;Swatch? photo;               // stripes of a check: colour, then width in millimetres, over and over; and the face of a real cloth
     Fabric dyed(int rgb){self.rgb=rgb;self.weft=rgb;self.sett=new List<int>();return self;}
     // The same cloth in another colour, leaving this one as it is.
-    Fabric also_in(int rgb){return new Fabric{name:self.name,grams:self.grams,stiff:self.stiff,stiff_across:self.stiff_across,firm:self.firm,firm_across:self.firm_across,skew:self.skew,keeps:self.keeps,drags:self.drags,thick:self.thick,open:self.open,holds:self.holds,sheds:self.sheds,wicks:self.wicks,grip:self.grip,weave:self.weave,pitch:self.pitch,rgb:rgb,weft:rgb,slub:self.slub,cloud:self.cloud,gloss:self.gloss,nap:self.nap,sett:new List<int>(),spot:0,apart:0,camo:0,photo:none};}
+    Fabric also_in(int rgb){return new Fabric{name:self.name,grams:self.grams,stiff:self.stiff,stiff_across:self.stiff_across,firm:self.firm,firm_across:self.firm_across,skew:self.skew,keeps:self.keeps,drags:self.drags,thick:self.thick,open:self.open,holds:self.holds,sheds:self.sheds,wicks:self.wicks,grip:self.grip,weave:self.weave,pitch:self.pitch,rgb:rgb,weft:rgb,slub:self.slub,cloud:self.cloud,gloss:self.gloss,nap:self.nap,sett:new List<int>(),spot:0,apart:0,camo:0,print:0,ink:0,ink2:0,motif:0,drag:self.drag,lustre:self.lustre,tired:self.tired,photo:none};}
     Fabric camouflaged(int which){self.camo=which;return self;}
     Fabric spotted(int rgb,int mm){self.spot=rgb;self.apart=m_clamp(mm,4,400);return self;}                                  // spots so far apart, every other row moved half way along
     Fabric checked(List<int> sett){self.sett=sett;return self;}
@@ -40,7 +40,7 @@ export struct Fabric {
     int full(){return self.grams*self.holds*10;}  // the most water it holds, mg to the square metre
 }
 export Fabric make_fabric(string name,int grams,int stiff,int stiff_across,int firm,int firm_across,int skew,int thick,int open){
-    return new Fabric{name:name,grams:grams,stiff:stiff,stiff_across:stiff_across,firm:firm,firm_across:firm_across,skew:skew,keeps:0,drags:0,thick:thick,open:open,holds:100,sheds:0,wicks:100,grip:300,weave:PLAIN,pitch:40,rgb:0x8A8A84,weft:0x8A8A84,slub:60,cloud:20,gloss:60,nap:100,sett:new List<int>(),spot:0,apart:0,camo:0,photo:none};
+    return new Fabric{name:name,grams:grams,stiff:stiff,stiff_across:stiff_across,firm:firm,firm_across:firm_across,skew:skew,keeps:0,drags:0,thick:thick,open:open,holds:100,sheds:0,wicks:100,grip:300,weave:PLAIN,pitch:40,rgb:0x8A8A84,weft:0x8A8A84,slub:60,cloud:20,gloss:60,nap:100,sett:new List<int>(),spot:0,apart:0,camo:0,print:0,ink:0,ink2:0,motif:0,drag:0,lustre:false,tired:0,photo:none};
 }
 export Fabric rubbing(Fabric f,int keeps,int drags){f.keeps=keeps;f.drags=drags;return f;}
 Fabric in_water(Fabric f,int holds,int sheds,int wicks,int grip){f.holds=holds;f.sheds=sheds;f.wicks=wicks;f.grip=grip;return f;}
@@ -51,15 +51,53 @@ export Fabric viscose(){return uneven(to_look_at(in_water(rubbing(make_fabric("v
 export Fabric linen(){return uneven(to_look_at(in_water(rubbing(make_fabric("linen",175,210,190,12000,9000,24,40,200),275,10),140,0,350,280),PLAIN,65,0xCDBE9E,0xC6B692,130,40),330,30);}
 export Fabric jersey(){return uneven(to_look_at(in_water(rubbing(make_fabric("cotton jersey",165,130,110,350,140,30,60,160),500,20),220,0,300,380),KNITTED,75,0x4A5A6A,0x4A5A6A,30,220),130,60);}
 // Nylon and elastane, knitted to push back: sportswear. Its weight and thickness are usual ones; the rest is estimated, not measured.
-export Fabric power_knit(){return uneven(to_look_at(in_water(rubbing(make_fabric("power knit",250,120,120,600,600,85,60,90),420,18),60,120,900,340),KNITTED,12,0x27334A,0x27334A,110,10),8,8);}
+export Fabric power_knit(){return with_a_face(uneven(to_look_at(in_water(rubbing(make_fabric("power knit",250,120,120,600,600,85,60,90),420,18),60,120,900,340),KNITTED,45,0x27334A,0x27334A,110,10),0,14),"power knit",KNITTED,45,70,95,130);}
 // Woven elastic, for straps.
 export Fabric strap_tape(){return uneven(to_look_at(in_water(rubbing(make_fabric("strap tape",330,260,260,900,2600,120,120,80),450,18),60,60,700,340),PLAIN,10,0xC9A892,0xC9A892,140,10),6,6);}
 // The same for sport: padded, and it gives a third as much.
 export Fabric firm_tape(){return uneven(to_look_at(in_water(rubbing(make_fabric("firm tape",420,420,420,2600,2800,220,280,60),350,14),70,80,900,360),PLAIN,12,0x27334A,0x27334A,90,30),6,6);}
 // An open warp knit that lets air and sweat through: the panels of a sports bra. It hardly stretches, which is what they are for.
-export Fabric power_mesh(){return uneven(to_look_at(in_water(rubbing(make_fabric("power mesh",150,130,130,1100,1100,140,45,420),380,16),40,60,900,320),KNITTED,14,0x27334A,0x27334A,120,10),10,10);}
+export Fabric power_mesh(){return uneven(to_look_at(in_water(rubbing(make_fabric("power mesh",150,130,130,1100,1100,140,45,420),380,16),40,60,900,320),KNITTED,60,0x27334A,0x27334A,60,60),0,10);}
+// Swimwear: nylon and elastane, tight and quick to dry, lined so that it stays opaque wet. Usual weight and thickness; the rest estimated.
+export Fabric swim_knit(){return with_a_face(uneven(to_look_at(in_water(rubbing(make_fabric("swim knit",340,130,130,520,520,70,80,30),420,16),62,120,500,300),KNITTED,45,0x1F5C74,0x1F5C74,95,95),0,14),"swim knit",KNITTED,45,80,95,140);}
+// ---- cloths for swimming and sport ----
+// Each is the last with another face. drag: how plainly it shows where it is pulled, thousandths; lustre: the soft shine of elastane, that runs across the stitches and is no mirror.
+export const int RIBBED=8;export const int CRINKLED=9;export const int HONEYCOMB=10;export const int MARL=11;      // more weaves
+Fabric with_a_face(Fabric f,string name,int weave,int pitch,int gloss,int nap,int drag){f.name=name;f.weave=weave;f.pitch=pitch;f.gloss=gloss;f.nap=nap;f.drag=drag;f.lustre=true;return f;}
+export Fabric ribbed_swim(){return with_a_face(swim_knit(),"ribbed swim knit",RIBBED,260,90,90,120);}                  // ribs two and a half millimetres apart
+export Fabric crinkle_swim(){return with_a_face(swim_knit(),"crinkle",CRINKLED,620,70,110,0);}                       // drawn up by elastic into rows of little puffs
+export Fabric honeycomb_swim(){return with_a_face(swim_knit(),"honeycomb",HONEYCOMB,340,80,100,60);}                 // a raised lattice
+export Fabric marl_knit(){Fabric f=with_a_face(power_knit(),"marl",MARL,70,40,150,110);f.weft=0xC9CED6;return f;}     // two yarns, one pale, never quite even
+export Fabric fluted_knit(){return with_a_face(power_knit(),"fluted knit",RIBBED,190,60,110,110);}
+// ---- prints ----
+// All drawn here; nobody's pattern. on: the size of a motif, mm. Its ground is the cloth's own colour.
+export const int OF_LEAVES=1;export const int OF_FLOWERS=2;export const int OF_BANDS=3;export const int OF_BRUSH=4;export const int OF_WAVES=5;
+export Fabric printed(Fabric f,int which,int mm,int ink,int ink2){f.print=which;f.motif=m_clamp(mm,6,300);f.ink=ink;f.ink2=ink2;return f;}
+// ---- a season of use ----
+// Hours in a pool and in the sea, and whether it was dried in the sun. What a swim fabric has left of its strength is from two studies of nine of them by the Adriatic (Polymers, 2024 and
+// 2025): in a pool it loses 12 percent in 200 hours and 66 in 300; in the sea 16 in 200, or 21 with the sun on it; and it thickens by two or three. Elastane goes first, so the pull goes with the strength.
+// Those studies measured no colour. How far it fades here is judged by eye.
+export Fabric after_use(Fabric f0,int pool,int sea,bool sunned){
+    int lost=0;if(pool<=200){lost=pool*62/1000;}else{lost=12+(m_min(pool,300)-200)*54/100;}int more=sea*82/1000;if(sunned){more=sea*105/1000;}lost=m_min(lost+more,85);
+    Fabric f=f0;f.tired=lost*10;f.firm=f.firm*(100-lost)/100;f.firm_across=f.firm_across*(100-lost)/100;f.thick=f.thick*(1000+m_min(pool+sea,300)/10)/1000;f.nap=f.nap+lost*3/2;f.drag=f.drag*(100-lost/2)/100;f.cloud=f.cloud+lost/2;
+    int fade=m_min(pool*7/100+sea*4/100,26);if(sunned){fade=fade*17/10;}f.rgb=blend_rgb(f.rgb,0xD6D0C4,fade);f.weft=blend_rgb(f.weft,0xD6D0C4,fade);f.ink=blend_rgb(f.ink,0xD6D0C4,fade);f.ink2=blend_rgb(f.ink2,0xD6D0C4,fade);return f;
+}
+int egg_in(int x,int y,int turn_,int long_,int wide){int c=m_cos(turn_);int d=m_sin(turn_);int a=(x*c+y*d)/16384;int b=(y*c-x*d)/16384;int e=a*1024/m_max(long_,1);int g=b*1024/m_max(wide,1);return e*e/1024+g*g/1024;}
+// The colour at a place on the cloth, sixteenths of a millimetre.
+export int print_at(Fabric f,int u0,int v0){
+    int m=f.motif*16;int u=u0+3000000;int v=v0+3000000;
+    if(f.print==OF_BANDS){int e=(v+smooth_lump(u,v/9,900)/60)%m;if(e<m*42/100){return f.ink;}if(e>m*66/100&&e<m*76/100){return f.ink2;}return f.rgb;}
+    if(f.print==OF_WAVES){int e=(v+m_sin((u*4096/(m*2))%4096)*m/16384/4+smooth_lump(u,v,m*2)*m/3000)%(m*3/2);if(e<m*30/100){return f.ink;}if(e>m*55/100&&e<m*80/100){return f.ink2;}return f.rgb;}
+    if(f.print==OF_BRUSH){int a=smooth_lump(u,v*3,m*2)*6/10+smooth_lump(u,v*9,m)*4/10;int b=smooth_lump(u+700000,v*3,m*3/2)*6/10+smooth_lump(u+90000,v*10,m)*4/10;if(a>610){return f.ink;}if(b>640){return f.ink2;}return f.rgb;}
+    int iu=u/m;int iv=v/m;int got=f.rgb;
+    for(int i=-1;i<=1;i+=1){for(int j=-1;j<=1;j+=1){int gu=iu+i;int gv=iv+j;int d=jumble(gu*3+1,gv);int x=u-gu*m-m/2-(jumble(gu,gv)-500)*m/1800;int y=v-gv*m-m/2-(jumble(gu+50,gv+9)-500)*m/1800;int ink=f.ink;if(d%3==0){ink=f.ink2;}int turn_=jumble(gu+7,gv+3)*4;
+        if(f.print==OF_LEAVES){int e=egg_in(x,y,turn_,m*62/100,m*20/100);if(e<1024){int c=m_cos(turn_);int s_=m_sin(turn_);int b=m_abs((y*c-x*s_)/16384);int a=(x*c+y*s_)/16384;int vein=(a+b*8/10+m*4)%(m*15/100);if(b<m/90+2||(vein<m/60+1&&e<800)){got=blend_rgb(ink,f.rgb,45);}else{got=ink;}}}
+        else{int big=m*(26+d%9)/100;if(egg_in(x,y,0,big/3,big/3)<1024){got=f.ink2;if(ink==f.ink2){got=f.ink;}}else{for(int k=0;k<5;k+=1){int a=turn_+k*819;int px=x-m_cos(a)*big*7/10/16384;int py=y-m_sin(a)*big*7/10/16384;int e=egg_in(px,py,a,big*62/100,big*42/100);if(e<1024){got=ink;if(e>800){got=blend_rgb(ink,f.rgb,28);}}}}}}}
+    return got;
+}
+int blend_rgb(int a,int b,int percent){int o=0;for(int k=0;k<=16;k+=8){int x=(a>>k)&255;int y=(b>>k)&255;o=o|((x+(y-x)*percent/100)<<k);}return o;}
 // The smooth face of a moulded cup.
-export Fabric microfibre(){return uneven(to_look_at(in_water(rubbing(make_fabric("microfibre",190,140,140,260,260,40,90,110),350,12),70,80,800,300),KNITTED,9,0xC9A892,0xC9A892,160,10),5,8);}
+export Fabric microfibre(){return with_a_face(uneven(to_look_at(in_water(rubbing(make_fabric("microfibre",190,140,140,260,260,40,90,110),350,12),70,80,800,300),KNITTED,30,0xC9A892,0xC9A892,160,10),0,10),"microfibre",KNITTED,30,60,130,70);}
 export Fabric cotton_drill(){return uneven(to_look_at(in_water(rubbing(make_fabric("cotton drill",250,230,195,12000,8000,58,50,70),485,26),130,0,250,380),TWILL,48,0xB49A6C,0xB49A6C,40,110),105,30);}
 export Fabric denim(){return uneven(to_look_at(in_water(rubbing(make_fabric("denim",420,390,300,16000,9000,103,80,50),485,18),110,0,200,420),TWILL,62,0x2B3E60,0xB9BDBE,50,90),300,40);}
 export Fabric wool_coating(){return uneven(to_look_at(in_water(rubbing(make_fabric("wool coating",520,300,280,3500,3000,55,240,120),250,8),180,450,80,450),FELTED,120,0x23304A,0x23304A,12,560),20,300);}

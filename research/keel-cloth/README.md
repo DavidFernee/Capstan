@@ -106,7 +106,7 @@ Sweat comes out where people sweat most, soaks through, and dries by the weather
 
 ## Under women's clothes
 
-![Twelve bras on dress forms, before and behind](images/bras.jpg)
+![Bras on dress forms, before and behind](images/bras.jpg)
 
 **Every garment hangs over a bra.** A woman has one on from the start, and every garment is measured, hung and moved over it, so cloth goes straight across from the fullest part of one side to the other and falls from there. It is never drawn in round each breast, dry or soaked. This is in the measurements themselves (`over_a_bra` in `lib/wearer`), so somebody cutting a new garment need not think of it. The layer under everything goes straight across too.
 
@@ -118,17 +118,35 @@ BraSize s=bra_size(o.wearer_());              // s.label() is "12C"
 Outfit f=on_a_form(person_from(12));          // a dress form with her measurements
 ```
 
-`lib/bra.cap` cuts twelve, to whoever is to wear them: moulded, full cup, balconette, wire-free, longline, strapless and front-closing for every day; studio, compression, high impact, zip-front and high-neck for sport. `programs/bras.cap` draws them on dress forms and on four athletes. They are general shapes that many makers use, copied from no maker, with no name or mark. They go on over the layer that is under everything, which stays where it is.
+`lib/bra.cap` cuts fourteen, to whoever is to wear them: moulded, full cup, balconette, wire-free, longline, strapless and front-closing for every day; studio, compression, high impact, zip-front and high-neck for sport; a nursing one, and one pocketed to hold a form after a mastectomy. `programs/bras.cap` draws them on dress forms and on four athletes. They are general shapes that many makers use, copied from no maker, with no name or mark. They go on over the layer that is under everything, which stays where it is.
 
 ![Each of the twelve on six sizes](images/bra-sizes.jpg)
 
 *Each kind on six sizes, smallest at the left; every other one is turned to the side (`programs/sizes.cap`).*
+
+**Any woman.** `programs/sizes.cap` puts every kind on bands 8 to 42 and cups AA to past K, heights from 1.40 to 1.95 m, ages from eighteen to ninety, every pairing of wide or close, high or low, round or long, uneven sides, after a mastectomy on one side or both, and with child: 1,932 in all. `shaped()`, `uneven_bust()` and `expecting()` in `people/build` say which. Before this a stout woman's bust was set inside her ribs, and the skin was measured no further than 36 cm from the spine.
 
 **Straps are in tension.** Each finds its way over the shoulder as a string would, lying on what stands out and going straight across hollows. Everyday ones have a slider and a ring; those for sport are padded and bound. The sports ones have mesh at the throat, under the cups and between the shoulder blades; a full cup, a balconette, a longline and a strapless one are seamed or boned where such things are.
 
 **Some movement is left, as in life.** A weight on a spring and a damper follows the movement of the chest. The figures for the body alone are published ones; what a bra adds is worked out from its cloth, the width and stretch of its straps, the depth of its band and its cut. The bra, what is under it and what is over it go together. `goes_by()` measures it.
 
 **The bodies under all this were put right as well,** in `lib/people/anatomy` of #1219: the upper back was a ledge five centimetres deep and is now an even slope from the nape over the shoulder blades, the chest slopes down from the collarbone, and the hip runs into the thigh. `tests/test_anatomy.py` still passes on three hundred bodies.
+
+## For swimming
+
+> **Unfinished.** The cut of the lower half was changed after the checks, the pictures and the figures below were last made. The two checks of how it passes between the legs are written for the earlier cut.
+
+![Twelve swimsuits](images/swimwear.jpg)
+
+`lib/swim.cap` has twelve, from a triangle tied at the hips to a racing suit, with one pocketed for a form and one to go over a bump: `o.wear(swimsuit(ONE_PIECE,ribbed_swim()))`. The front runs down and right under in one piece, lined and flat, and the only seam across is behind the lowest place. They are shown on shop forms (`on_a_long_form`). On people they go on over the layer that is under everything, which stays: that is Keel's rule, not a style.
+
+**The cloths** (`lib/fabric`): swim knit, ribbed, crinkle, honeycomb, marl and fluted, and five prints drawn here (`printed(f,OF_LEAVES,...)`). Elastane cloth has a soft shine that runs across the stitches, pales a little where it is stretched, and shows long shallow lines the way it is pulled.
+
+![New, wet, drying and worn out](images/swim-conditions.jpg)
+
+*New; fresh from the sea; eight minutes later; after 300 hours in a pool and 40 in the sea. Below, the same close to.*
+
+**What becomes of it.** `o.swims(35)` puts it in the sea (0 for a pool): it darkens, shines, and water stands on it in beads. It stays opaque, being lined. It dries by the weather, and the salt stays. `after_use(f,pool,sea,sunned)` gives it hours of use: how much pull it has left follows two published studies; how far it fades is by eye, because neither measured colour.
 
 ## Mounting a horse
 
@@ -234,11 +252,13 @@ After `make native`: `research/keel-cloth/check.sh`.
 | Twelve riders mounting | The ball of each foot within 12 mm of its iron; their legs go round the horse, at most 1 mm further in than flesh gives (22 mm at the thigh, 10 at the shin, 6 at the boot) at any of 32,664 moments; no joint moves more than 66 mm in a hundredth of a second |
 | 1,493 legs thrown at a horse and saddle | 1,492 pushed out, 1 reported as stuck; none left inside unreported |
 | Shirts, jumpers, tunics, tees and dresses on eight women, dry, and soaked in a gale | The front never goes in between the breasts: it stands out by 3 mm or more on the average. A loose coat has folds of up to 6 mm |
-| Twelve bras on twelve women | No cloth inside anybody; straps and a size on each |
+| Fourteen bras on fourteen women | No cloth inside anybody; straps and a size on each |
+| Twelve swimsuits on twelve women, slight to very full | No cloth inside anybody by more than about a millimetre; each passes between the legs without a break; the layer beneath is whole |
+| A suit out of the sea | Holds 97 ml; 20 after eight minutes of sun and breeze, 1 after half an hour more |
 | Running at 10 km/h: how much less moves than with nothing | Everyday 34 to 50 percent; for the gym 62; for running 70 and 71. Stretchier or narrower straps, softer cloth and a shallower band each hold less |
-| Nine busts, four frames, twelve bras: 432, by `programs/sizes.cap` | 426 right. Five on the largest bust of the slightest frame have coarse places where the cloth turns under, and one size label comes out a letter low |
+| 1,932 women and bras: every size in the grid, heights, ages, shapes, uneven, after surgery, with child | Bands 8 to 42 and cups AA to M; none out of order. 64 flagged: nearly all a cup beyond K on the smallest band, or a place under a millimetre inside at bands 40 and 42 |
 
-77 checks in all. Tolerances were chosen here, not taken from a standard.
+81 checks in all. Tolerances were chosen here, not taken from a standard.
 
 ## Known limits
 
@@ -258,6 +278,7 @@ After `make native`: `research/keel-cloth/check.sh`.
 - **Freezing stiffens a cloth but does not keep its shape.**
 - **Lapelled coats** open only below the lapels, and the shirt front they show is painted on.
 - **Only cloth gets dirty.** Faces, hands, hats, boots and leggings stay clean.
+- **Swimwear:** water, stretch, thickness and weight of the swim cloths are usual ones, not measured; fading is judged by eye; crinkle does not flatten when wet; a print breaks at the join down the back.
 - **Bras:** how much a cloth shares in holding is one number set by hand, so that the kinds fall in the range that published measurements give; nobody has worn these. Movement is up and down only. A sports bra does not press the figure flatter, as a real one does. The cup on the label is worked out from what the bust itself adds, because #1219's ribs widen more towards the shoulders than a size chart expects.
 - **Mounting:** hands close on what they hold by the clock, not by touch, and the horse does not feel the weight. The drill has the right hand on the rear arch before he springs; here it gets there on the way up, because with the iron so high his arm is not long enough.
 - **Not photorealistic.** Hands are stiff, hair looks cut in locks from close to, and seams, darts and zips are drawn on, not sewn.
@@ -272,6 +293,7 @@ After `make native`: `research/keel-cloth/check.sh`.
 
 - S. Haake and J. Scurr, *A dynamic model of the breast during exercise* (Sports Engineering, 2010), and Y. Cai and others, *A piecewise mass-spring-damper model of the human breast* (J. Biomechanics, 2018): the spring and damper. Abstracts only.
 - M. Norris and others (2020), accepted manuscript at the University of Portsmouth: how much 98 sports bras take off, and what in their making does it. J. Zhou and others, *Identifying effective design features of commercial sports bras* (2013): neckline, strap width and side depth. An excerpt and an abstract.
+- *The Impact of Chlorinated Water and Sun Exposure on the Durability and Performance of Swimwear Materials* (PMC11548456, 2024) and *Seawater and Sunlight as Critical Ageing Factors Affecting the Mechanical Performance of Knitted Swimwear Fabrics* (PMC12692783, 2025): strength and thickness of nine swim fabrics after 200 and 300 hours. Read through a tool that summarises a page.
 - Triumph's and Bonds's Australian size charts: bands and cups.
 - M. Macklin, M. Müller and N. Chentanez, *XPBD* (2016); M. Macklin and others, *Small Steps in Physics Simulation* (2019).
 - M. Bergou and others, *A Quadratic Bending Model for Inextensible Surfaces* (2006).

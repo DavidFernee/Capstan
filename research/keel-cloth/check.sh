@@ -10,7 +10,7 @@ for p in checks hello_cloth pictures film; do make_ $p $DRAWING "$N/programs/$p.
 make_ march $DRAWING "$N/programs/march.cap"
 make_ portrait $DRAWING "$N/programs/portrait.cap"
 make_ undone $DRAWING "$N/programs/undone.cap"
-make_ bras $DRAWING "$N/programs/bras.cap"
+make_ bras $DRAWING "$N/programs/bras.cap"; make_ swim $DRAWING "$N/programs/swim.cap"; make_ sizes $DRAWING "$N/programs/sizes.cap"
 make_ swatches $DRAWING "$N/programs/swatches.cap"
 make_ worn $DRAWING "$N/programs/worn.cap"
 make_ mounts $DRAWING "$N/programs/mounts.cap"

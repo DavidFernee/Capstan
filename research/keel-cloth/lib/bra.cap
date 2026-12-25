@@ -1,4 +1,4 @@
-// Keel cloth: bra. What is worn under women's clothes, in twelve kinds, cut to whoever is to wear it.
+// Keel cloth: bra. What is worn under women's clothes, in fourteen kinds, cut to whoever is to wear it.
 //
 //   Outfit o=dress(person_from(12));             a woman has one on already, plain, under whatever comes next
 //   o.wear(bra(HIGH_IMPACT,power_knit()));       or choose: this takes its place
@@ -14,8 +14,9 @@
 //
 // Lengths are tenths of a millimetre; heights are in the rest pose. A turn is 4096ths, 0 in the middle of the front here and 2048 in the middle of the back.
 export const int MOULDED=0;export const int FULL_CUP=1;export const int BALCONETTE=2;export const int WIRE_FREE=3;export const int LONGLINE=4;export const int STRAPLESS=5;export const int FRONT_CLOSING=6;
-export const int STUDIO=7;export const int COMPRESSION=8;export const int HIGH_IMPACT=9;export const int ZIP_FRONT=10;export const int HIGH_NECK=11;export const int BRAS=12;
-const int STRAIGHT_BACK=0;const int RACER_BACK=1;const int CROSSED_BACK=2;const int NO_STRAPS=3;
+export const int STUDIO=7;export const int COMPRESSION=8;export const int HIGH_IMPACT=9;export const int ZIP_FRONT=10;export const int HIGH_NECK=11;
+export const int NURSING=12;export const int POCKETED=13;export const int BRAS=14;
+export const int STRAIGHT_BACK=0;export const int RACER_BACK=1;export const int CROSSED_BACK=2;export const int NO_STRAPS=3;export const int HALTER_BACK=4;
 export struct Bra {
     string name;string what_for;
     int impact;                                  // 0 every day, 1 yoga and walking, 2 gym and cycling, 3 running and jumping
@@ -27,7 +28,7 @@ export struct Bra {
     int cradle;int yoke;                         // a panel under the cups, and one above, thousandths of the way; 0 none
     bool zip;
 }
-Bra cut_as(string name,string what_for,int impact,int centre,int apex,int side,int behind,int apex_at,int base,int band,int strap,int back,int across,int cradle,int yoke,bool zip){return new Bra{name:name,what_for:what_for,impact:impact,centre:centre,apex:apex,side:side,behind:behind,apex_at:apex_at,base:base,band:band,strap:strap,back:back,across:across,cradle:cradle,yoke:yoke,zip:zip};}
+export Bra cut_as(string name,string what_for,int impact,int centre,int apex,int side,int behind,int apex_at,int base,int band,int strap,int back,int across,int cradle,int yoke,bool zip){return new Bra{name:name,what_for:what_for,impact:impact,centre:centre,apex:apex,side:side,behind:behind,apex_at:apex_at,base:base,band:band,strap:strap,back:back,across:across,cradle:cradle,yoke:yoke,zip:zip};}
 export Bra bra_style(int i){
     if(i==FULL_CUP){return cut_as("full cup","every day, fuller busts",0,600,1050,12850,12750,500,11780,240,200,STRAIGHT_BACK,600,560,0,false);}
     if(i==BALCONETTE){return cut_as("balconette","under a wide neckline",0,240,560,12780,12480,610,11850,130,110,STRAIGHT_BACK,500,430,0,false);}
@@ -40,12 +41,15 @@ export Bra bra_style(int i){
     if(i==HIGH_IMPACT){return cut_as("high impact","running, netball; fuller busts",3,950,1300,12820,12850,510,11700,340,330,STRAIGHT_BACK,850,620,500,false);}
     if(i==ZIP_FRONT){return cut_as("zip-front high impact","running; easy to take off when wet",3,1000,1300,12820,12800,500,11700,340,320,RACER_BACK,950,500,0,true);}
     if(i==HIGH_NECK){return cut_as("high-neck crop","athletics, rowing",2,1300,1450,12800,12700,480,11400,260,280,RACER_BACK,1000,0,450,false);}
+    if(i==NURSING){return cut_as("nursing","feeding a baby: each cup unclips and folds down",0,480,980,12900,12650,500,11780,230,190,STRAIGHT_BACK,800,0,0,false);}
+    // After a breast has been taken off, or both. It is pocketed to hold a form, so that both sides are even and clothes hang as they did; high in front and at the side, over the scar.
+    if(i==POCKETED){return cut_as("pocketed","after a mastectomy; holds a form",0,820,1120,12950,12750,480,11720,280,240,STRAIGHT_BACK,850,0,300,true);}
     return cut_as("moulded","every day",0,280,830,12820,12520,510,11820,150,140,STRAIGHT_BACK,550,0,0,false);
 }
 // ---- the size of it ----
 // Australian bands go by the girth under the bust, five centimetres to a size, and cups by how much more it is over the fullest part, two centimetres to a letter.
 export struct BraSize { int under;int over;int band;int cup;string label(){return $"{self.band}{cup_letter(self.cup)}";} }   // under, over: millimetres
-string cup_letter(int i){if(i<=0){return "AA";}if(i==1){return "A";}if(i==2){return "B";}if(i==3){return "C";}if(i==4){return "D";}if(i==5){return "DD";}if(i==6){return "E";}if(i==7){return "F";}if(i==8){return "G";}if(i==9){return "H";}if(i==10){return "I";}if(i==11){return "J";}return "K";}
+export string cup_letter(int i){if(i<=0){return "AA";}if(i==1){return "A";}if(i==2){return "B";}if(i==3){return "C";}if(i==4){return "D";}if(i==5){return "DD";}if(i==6){return "E";}if(i==7){return "F";}if(i==8){return "G";}if(i==9){return "H";}if(i==10){return "I";}if(i==11){return "J";}if(i==12){return "K";}if(i==13){return "L";}return "M";}
 int girth_round(Tape k,int y,bool bare){int all=0;P3 was=p3(0,0,0);for(int i=0;i<=96;i+=1){int b=i*4096/96;int e=k.girth(y,b);if(bare){e=k.own_girth(y,b);}if(y>12600){e=m_min(e,k.girth(12600,b)+m_max(m_sin(b+2048),0)*600/16384);}P3 p=p3(e*m_sin(b)/16384,0,e*m_cos(b)/16384);if(i>0){all+=m_len(p_sub(p,was));}was=p;}return all/10;}
 // Round the ribs under the bust, as a tape held firmly there goes: in front it is the ribs that are measured, not what may hang over them.
 int rib_girth(Tape k){int all=0;P3 was=p3(0,0,0);for(int i=0;i<=96;i+=1){int b=i*4096/96;int e=k.own_girth(12050,b);int ahead=m_max(-m_sin(b),0);if(ahead>4000){e=m_min(e,k.own_girth(11700,b)*103/100);}P3 p=p3(e*m_sin(b)/16384,0,e*m_cos(b)/16384);if(i>0){all+=m_len(p_sub(p,was));}was=p;}return all/10;}
@@ -53,29 +57,33 @@ int round_there(Tape k,int full){int best=0;for(int y=full-240;y<=full+240;y+=80
 export int fullest(Tape k){int best=0;int at_=12700;for(int y=12250;y<=13350;y+=40){int e=m_max(k.own_girth(y,3072-430),k.own_girth(y,3072+430));if(e>best){best=e;at_=y;}}return at_;}
 // The chart's letters begin ten centimetres over the ribs, because ribs widen towards the shoulders in anybody. Keel's widen by more than that, so what the bust itself adds is found by measuring the
 // same woman with next to none.
-export BraSize bra_size(Wearer w){Tape k=w.tape();int full=fullest(k);int under=rib_girth(k);Build b=w.person().build;Build least=build_(b.tall,b.leg,b.arm,b.broad,b.hips,b.fat,b.muscle,1,b.belly,b.uneven,b.thigh,b.calf,b.bow,b.frame,b.neck,b.age.years());int over=round_there(k,full);int gain=m_max(over-round_there(measured(skin_of(least),least),full),0);int band=8+m_max((under-630)/50,-1)*2;int cup=m_clamp(gain/20,0,12);return new BraSize{under:under,over:over,band:band,cup:cup};}
+// A bra is fitted to the larger side; and one that holds a form to the size she was, or wishes to be.
+export Build evened(Build b){Build e=build_(b.tall,b.leg,b.arm,b.broad,b.hips,b.fat,b.muscle,b.bust,b.belly,b.uneven,b.thigh,b.calf,b.bow,b.frame,b.neck,b.age.years());int side=m_max(b.shape.left,b.shape.right);if(side==0){side=100;}return expecting(uneven_bust(shaped(e,b.shape.set_,b.shape.high,b.shape.round_),side,side),b.shape.months);}
+export BraSize bra_size(Wearer w){Tape k=w.tape();if(w.person().build.shape.left!=w.person().build.shape.right||w.person().build.shape.left==0){Build e=evened(w.person().build);k=measured(skin_of(e),e);}int full=fullest(k);Build b=w.person().build;Build least=build_(b.tall,b.leg,b.arm,b.broad,b.hips,b.fat,b.muscle,1,b.belly,b.uneven,b.thigh,b.calf,b.bow,b.frame,b.neck,b.age.years());least=expecting(least,b.shape.months);Tape ribs=measured(skin_of(least),least);int under=rib_girth(ribs);int over=round_there(k,full);int gain=m_max(over-round_there(ribs,full),0);int band=8+m_max((under-630)/50,-1)*2;int cup=m_clamp(gain/20,0,14);return new BraSize{under:under,over:over,band:band,cup:cup};}
 // ---- the cut of it ----
 export const int BRA_CLOTH=0;export const int BRA_SECOND=1;export const int BRA_EDGE=2;export const int BRA_STRAP=3;export const int BRA_METAL=4;
+// The bearing of a place about the middle, by halves.
+export int bearing_by_16(int x,int z){int best=0;int most=-(1<<40);for(int a=0;a<4096;a+=16){int e=x*m_sin(a)+z*m_cos(a);if(e>most){most=e;best=a;}}return best;}
 // The greater of two, going over from one to the other without a corner.
 int soft_most(int a,int b,int round_){int d=a-b;return (a+b+m_isqrt(d*d+round_*round_))/2;}
 export struct BraPart { List<Place> at_;int cols;int rows;bool closed;int in_colour; }
-struct Cutting { Tape k;Bra b;int full;bool padded_;      // padded_: worn as a garment, its cups have a thickness of their own; the one that is only under clothes lies closer
+export struct Cutting { Tape k;Bra b;int full;int broad_;bool padded_;      // padded_: worn as a garment, its cups have a thickness of their own; the one that is only under clothes lies closer
     // How high the cloth comes, so far round from the middle of the front.
     int top(int round_){Bra b=self.b;int d=round_&4095;if(d>2048){d=4096-d;}int c=m_min(self.full+b.centre,13950);int a=m_min(self.full+b.apex,14050);int wide=b.apex_at-b.strap/3;if(d<wide){int u=d*1024/wide;return c+(a-c)*(u*u/1024+ease(u))/2048;}int out_=b.apex_at+b.strap/3;if(d<out_){return a;}
         // Cut away for the arm: down quickly from the strap, then level beneath it.
         if(d<1024){int u=1024-(d-out_)*1024/(1024-out_);return b.side+(a-b.side)*(u*u/1024*u/1024+u*u/1024*2)/3072;}int low=b.side+(b.behind-b.side)*ease(m_min((d-1024)*1024/560,1024))/1024;if(b.back!=RACER_BACK||d<1440){return low;}return low+(RACER_TOP-low)*ease(m_clamp((d-1440)*1024/(608-b.strap*60/100),0,1024))/1024;}
     // What it goes over: the body, with the hollow in the middle taken out. A full bust hangs over its own lower edge, so the cloth goes down past that, straight across, before it turns in to the ribs.
-    int under_it(int y,int b){int best=0;int n=0;if(y<self.full&&m_sin(b)<0){n=2;}for(int u=0;u<=n;u+=1){int h=m_min(y+u*110,m_max(self.full,y));int own=self.k.own_girth(h,b);int part=self.b.across;if(y<self.full&&part<900){part+=(900-part)*m_min(self.full-y,500)/500;}best=m_max(best,own+(self.k.girth(h,b)-own)*part/1000);}return best;}
+    int under_it(int y,int b){int best=0;int n=0;if(y<self.full&&m_sin(b)<0){n=4;}for(int u=0;u<=n;u+=1){int h=m_min(y+u*110,m_max(self.full,y));int own=self.k.own_girth(h,b);int part=self.b.across;if(y<self.full&&part<900){part+=(900-part)*m_min(self.full-y,500)/500;}int turning=m_max(u-2,0)*500;best=m_max(best,own+(self.k.girth(h,b)-own)*part/1000-turning);}return best;}
     int out_at(int y,int round_){int b=round_+3072;int e=self.under_it(y,b);if(y<12300||m_sin(b)>=0){e=m_max(e-4,(self.under_it(y,b-120)+self.under_it(y,b-60)+e+self.under_it(y,b+60)+self.under_it(y,b+120))/5+3);}
         // A moulded cup is smooth, whatever is under it: the mean of what is about it, where that is further out.
         if(y>11900&&y<13900&&m_sin(b)<0){int all=0;for(int u=-2;u<=2;u+=1){for(int v=-2;v<=2;v+=1){int q=b+u*105;int h=y+v*150;all+=self.under_it(h,q);}}int by=m_min(m_min(y-11900,(13900-y)/2),200)*5;by=m_min(by,-m_sin(b)/4);int more=10;int round__=30;if(self.padded_){more=45;round__=120;}e+=(soft_most(e,all/25+more,round__)-e)*by/1000;}
-        int s=m_abs(m_cos(b));if(y>12700&&s>9000){int e2=self.k.girth(12700,b)+(y-12700)/6;e+=(m_min(e2,e)-e)*m_min((s-9000)/3,1024)/1024*m_min((y-12700)*3,1024)/1024;}return e;}
+        int s=m_abs(m_cos(b));if(y>13200&&s>9000){int e2=self.k.girth(13200,b)+(y-13200)/6;e+=(m_min(e2,e)-e)*m_min((s-9000)/3,1024)/1024*m_min((y-13200)*3,1024)/1024;}return e;}
     Place on(int y,int round_,int off){int b=(round_+3072)&4095;int far=self.out_at(y,round_)+off;int x=spine_x(m_max(y,8600));int d=m_sin(b);int c=m_cos(b);int bones=0;int w=0;if(y>=11000){int q=self.k.binding(y,b);bones=q>>16;w=q&65535;}if((bones>>8)>=3||(bones&15)>=3){bones=257;w=0;}return new Place{p:p3(x+far*d/16384,y,far*c/16384),bones:bones,weight:w};}
-    BraPart strip(int from,int to,int cols,int rows,int off,int in_colour,int kind){bool closed=to-from>=4096;List<Place> l=new List<Place>();for(int i=0;i<rows;i+=1){for(int j=0;j<cols;j+=1){int r=from+(to-from)*j/(cols-1);if(closed){r=from+j*4096/cols;}int hi=self.top(r);int lo=self.b.base;
+    BraPart strip(int from,int to,int cols,int rows,int off,int in_colour,int kind){bool closed=to-from>=4096;List<Place> l=new List<Place>();for(int i=0;i<rows;i+=1){for(int j=0;j<cols;j+=1){int r=from+(to-from)*j/(cols-1);if(closed){r=from+2048+j*4096/cols;}int hi=self.top(r);int lo=self.b.base;
             if(kind==AT_BAND){hi=lo+self.b.band;}if(kind==AT_EDGE){lo=hi-55;hi=hi+12;}if(kind==AT_CRADLE){hi=self.cradle(r);lo=lo+self.b.band-20;}if(kind==AT_YOKE){int t=hi;int w=m_max(to,1);int u=m_min(m_abs(r)*1024/w,1024);lo=t-30-(t-self.full)*self.b.yoke/1000*(1024-u*u/1024*u/1024)/1024;hi=t-20;}if(kind==AT_SEAM){int c=self.cradle(r);hi=c+16;lo=c-16;}
             l.push(self.on(hi-(hi-lo)*i/(rows-1),r,off));}}return new BraPart{at_:l,cols:cols,rows:rows,closed:closed,in_colour:in_colour};}
     // Where it is sewn or boned from top to bottom, so far round on each side. A full cup is made of parts, a balconette is lifted by two seams, and what stands up without straps is boned.
-    void seams(List<BraPart> l,int off){int style=0;if(self.b.name=="full cup"){style=1;}if(self.b.name=="balconette"){style=2;}if(self.b.name=="longline"){style=3;}if(self.b.name=="strapless"){style=4;}if(style==0){return;}
+    void seams(List<BraPart> l,int off){int style=0;if(self.b.name=="full cup"||self.b.name=="pocketed"){style=1;}if(self.b.name=="balconette"){style=2;}if(self.b.name=="longline"){style=3;}if(self.b.name=="strapless"){style=4;}if(style==0){return;}
         List<int> at_=new List<int>();if(style==1){at_.push(self.b.apex_at-20);}if(style==2){at_.push(330);at_.push(610);}if(style==3){at_.push(520);at_.push(830);at_.push(1300);}if(style==4){at_.push(420);at_.push(760);at_.push(1100);}
         for(int i=0;i<at_.len();i+=1){for(int q=0;q<2;q+=1){int r=at_[i]*(1-q*2);l.push(self.strip(r-9,r+9,3,30,off+9,BRA_EDGE,AT_BODY));}}}
     // A window of mesh between the shoulder blades, where most of the sweat is: a drop, widest below the middle.
@@ -85,9 +93,9 @@ struct Cutting { Tape k;Bra b;int full;bool padded_;      // padded_: worn as a 
     // A STRAP IS IN TENSION. Its way over the shoulder is found as a string's would be: from where it is sewn to the cup, over the top, to where it is sewn behind, lying on whatever
     // stands out and going straight across whatever does not. It is then given its width square to that way, and laid flat on the shoulder, a millimetre and a half clear of it.
     List<P3> way_over(Body trunk,int side){Bra b=self.b;int n=STRAP_ROWS;int ya=self.top(b.apex_at)-90;ya+=50;P3 a=self.on(ya,b.apex_at,30).p;int za=m_abs(a.z);int behind_=430;int yb=self.top(2048-behind_)-90;
-        if(b.back==RACER_BACK){behind_=b.strap*31/100;yb=RACER_TOP-60;}if(b.back==CROSSED_BACK){behind_=-430;}P3 z=self.on(yb,2048-behind_,30).p;int zb=z.z;if(m_abs(a.z-zb)>m_abs(a.z+zb)&&b.back!=CROSSED_BACK){zb=-zb;}if(b.back==CROSSED_BACK){zb=-m_abs(zb);if(a.z<0){zb=-zb;}}if(a.z<0){za=-za;}
-        int top_z=960;if(za<0){top_z=-960;}List<P3> c=new List<P3>();List<P3> d=new List<P3>();List<int> skin_=new List<int>();List<int> e=new List<int>();
-        for(int i=0;i<n;i+=1){int t=i*1024/(n-1);int zz=za+(top_z-za)*ease(m_min(t*1024/470,1024))/1024;if(t>520){zz=zz+(zb-zz)*ease((t-520)*1024/504)/1024;}int high=ya+(13620-ya)*ease(m_min(t*3,1024))/1024;high=high+(yb-high)*ease(m_clamp((t-512)*2,0,1024))/1024;
+        if(b.back==RACER_BACK){behind_=b.strap*31/100;yb=RACER_TOP-60;}if(b.back==CROSSED_BACK){behind_=-430;}P3 z=self.on(m_min(yb,14200),2048-behind_,30).p;if(b.back==HALTER_BACK){z=p3(40,15000,0);z.x=40+skin_along(trunk,40,15000,0,16384,0,0,2600)+20;}int zb=z.z;if(m_abs(a.z-zb)>m_abs(a.z+zb)&&b.back!=CROSSED_BACK){zb=-zb;}if(b.back==CROSSED_BACK){zb=-m_abs(zb);if(a.z<0){zb=-zb;}}if(a.z<0){za=-za;}int top_y=13620;if(b.back==HALTER_BACK){zb=0;yb=15000;top_y=14700;}
+        int top_z=960+self.broad_*3;if(b.back==HALTER_BACK){top_z=620;}if(za<0){top_z=-top_z;}List<P3> c=new List<P3>();List<P3> d=new List<P3>();List<int> skin_=new List<int>();List<int> e=new List<int>();
+        for(int i=0;i<n;i+=1){int t=i*1024/(n-1);int zz=za+(top_z-za)*ease(m_min(t*1024/470,1024))/1024;if(t>520){zz=zz+(zb-zz)*ease((t-520)*1024/504)/1024;}int high=ya+(top_y-ya)*ease(m_min(t*3,1024))/1024;high=high+(yb-high)*ease(m_clamp((t-512)*2,0,1024))/1024;
             P3 o=p3(40,high,zz);P3 w=p3(-m_cos(t*2),m_sin(t*2),0);int far=skin_along(trunk,o.x,o.y,o.z,w.x,w.y,0,2600)+16;c.push(o);d.push(w);skin_.push(far);e.push(far);}
         e[0]=m_abs(a.x-40);e[n-1]=m_abs(z.x-40);for(int turn_=0;turn_<240;turn_+=1){for(int i=1;i<n-1;i+=1){P3 l=p_add(c[i-1],d[i-1].x*e[i-1]/16384,d[i-1].y*e[i-1]/16384,0);P3 r=p_add(c[i+1],d[i+1].x*e[i+1]/16384,d[i+1].y*e[i+1]/16384,0);int q=(((l.x+r.x)/2-c[i].x)*d[i].x+((l.y+r.y)/2-c[i].y)*d[i].y)/16384;e[i]=m_max(q,skin_[i]);}}
         List<P3> l=new List<P3>();for(int i=0;i<n;i+=1){P3 p=p_add(c[i],d[i].x*e[i]/16384,d[i].y*e[i]/16384,0);if(side<0){p.z=-p.z;}l.push(p);}return l;}
@@ -96,21 +104,24 @@ struct Cutting { Tape k;Bra b;int full;bool padded_;      // padded_: worn as a 
         List<Place> l=new List<Place>();int n=way.len();for(int i=from;i<=to;i+=1){P3 c=way[i];P3 along_way=p_unit(p_sub(way[m_min(i+1,n-1)],way[m_max(i-1,0)]));int t=i*1024/(n-1);P3 out_=p3(-m_cos(t*2),m_sin(t*2),0);P3 w=p_unit(p_cross(along_way,out_));P3 up=p_unit(p_cross(w,along_way));if(side<0){w=p3(-w.x,-w.y,-w.z);}
             // It broadens into the cup, and a little where it is sewn behind.
             int half=wide/2;if(self.b.impact>0){half+=half*ease(m_max(12-i,0)*1024/12)*16/102400;}else{half+=half*ease(m_max(16-i,0)*1024/16)*45/102400;}int gap=m_max(outside(trunk,c.x,c.y,c.z),16);
-            for(int j=0;j<cols;j+=1){int u=from_u+(to_u-from_u)*j/(cols-1);P3 p=p_add(c,w.x*(half*u/1000)/16384,w.y*(half*u/1000)/16384,w.z*(half*u/1000)/16384);for(int k=0;k<3;k+=1){int more=m_clamp(gap-outside(trunk,p.x,p.y,p.z),-90,160);p=p_add(p,up.x*more/16384,up.y*more/16384,up.z*more/16384);}
-                int proud=off+(1000-m_abs(u))*(5+self.b.impact*5)/1000;p=p_add(p,up.x*proud/16384,up.y*proud/16384,up.z*proud/16384);l.push(new Place{p:p,bones:257,weight:0});}}
+            for(int j=0;j<cols;j+=1){int u=from_u+(to_u-from_u)*j/(cols-1);P3 p=p_add(c,w.x*(half*u/1000)/16384,w.y*(half*u/1000)/16384,w.z*(half*u/1000)/16384);for(int k=0;k<8;k+=1){int more=m_clamp(gap-outside(trunk,p.x,p.y,p.z),-90,160);p=p_add(p,up.x*more/16384,up.y*more/16384,up.z*more/16384);}
+                int proud=off+(1000-m_abs(u))*(5+self.b.impact*5)/1000;p=p_add(p,up.x*proud/16384,up.y*proud/16384,up.z*proud/16384);// Its foot lies on the cup itself, and it rises from there.
+                if(i<9){int r0=m_max(m_isqrt((c.x-spine_x(c.y))*(c.x-spine_x(c.y))+c.z*c.z),400);int at_=bearing_by_16(c.x-spine_x(c.y),c.z)-3072;int turn_=half*u/1000*652/r0;if(w.x*m_cos(at_+3072)-w.z*m_sin(at_+3072)<0){turn_=-turn_;}P3 f=self.on(c.y,at_+turn_,off+14+(1000-m_abs(u))*5/1000).p;int by=ease(i*1024/9);p=p3(f.x+(p.x-f.x)*by/1024,f.y+(p.y-f.y)*by/1024,f.z+(p.z-f.z)*by/1024);}
+                l.push(new Place{p:p,bones:257,weight:0});}}
         return new BraPart{at_:l,cols:cols,rows:to-from+1,closed:false,in_colour:in_colour};}
     void straps(List<BraPart> l,Build of_,int off){Body trunk=flesh(of_,TRUNK);int w=self.b.strap;int n=STRAP_ROWS;
         for(int q=0;q<2;q+=1){int s=1-q*2;List<P3> way=self.way_over(trunk,s);l.push(self.strap(trunk,way,s,0,n-1,-1000,1000,STRAP_COLS,off,w,BRA_STRAP));
             // Bound along both edges if it is a wide one; a slider and a ring to let it out by if it is not a racer's.
             if(w>=180){l.push(self.strap(trunk,way,s,0,n-1,-1060,-760,4,off+9,w,BRA_EDGE));l.push(self.strap(trunk,way,s,0,n-1,760,1060,4,off+9,w,BRA_EDGE));}
+            if(self.b.name=="nursing"){l.push(self.strap(trunk,way,s,3,6,-1150,1150,6,off+18,w,BRA_METAL));}
             if(self.b.back==STRAIGHT_BACK){l.push(self.strap(trunk,way,s,n*70/100,n*70/100+2,-1250,1250,6,off+16,w,BRA_METAL));l.push(self.strap(trunk,way,s,n-6,n-4,-1250,1250,6,off+16,w,BRA_METAL));}}}
 }
 const int STRAP_ROWS=72;export const int STRAP_COLS=9;
-const int RACER_TOP=13900;const int AT_BODY=0;const int AT_BAND=1;const int AT_EDGE=2;const int AT_CRADLE=3;const int AT_YOKE=4;const int AT_SEAM=5;
-export List<BraPart> bra_parts(Tape k,Build of_,Bra b,int off){
+const int RACER_TOP=13900;export const int AT_BODY=0;const int AT_BAND=1;export const int AT_EDGE=2;export const int AT_CRADLE=3;export const int AT_YOKE=4;const int AT_SEAM=5;
+export Cutting cutting_of(Tape k,Build of_,Bra b,bool padded_){int low=fullest(k)-(440+of_.bust*42/100)-b.band+20;b.base=m_max(m_min(b.base,low),10900);return new Cutting{k:k,b:b,full:fullest(k),broad_:m_max(of_.trunk()-105,0),padded_:padded_};}
+export List<BraPart> bra_parts(Tape worn_by,Build of_,Bra b,int off){Tape k=worn_by;if(b.name=="pocketed"&&of_.bust>0){Build e=evened(of_);k=measured(skin_of(e),e);}
     // The band goes on the ribs, beneath the fullest woman's bust as well as the slightest's.
-    int low=fullest(k)-(440+of_.bust*42/100)-b.band+20;b.base=m_max(m_min(b.base,low),10900);
-    Cutting c=new Cutting{k:k,b:b,full:fullest(k),padded_:off>0};List<BraPart> l=new List<BraPart>();l.push(c.strip(0,4096,144,36,off,BRA_CLOTH,AT_BODY));
+    Cutting c=cutting_of(k,of_,b,off>0);List<BraPart> l=new List<BraPart>();l.push(c.strip(0,4096,144,36,off,BRA_CLOTH,AT_BODY));
     if(b.cradle>0){l.push(c.strip(-1000,1000,110,14,off+12,BRA_SECOND,AT_CRADLE));}if(b.impact>1&&b.back==RACER_BACK){l.push(c.window(off+12));}if(b.cradle>0){l.push(c.strip(-960,960,110,3,off+20,BRA_EDGE,AT_SEAM));}if(b.yoke>0){int w=b.apex_at-b.strap/4;l.push(c.strip(-w,w,70,14,off+14,BRA_SECOND,AT_YOKE));}
     l.push(c.strip(0,4096,96,4,off+18,BRA_EDGE,AT_BAND));l.push(c.strip(0,4096,144,3,off+20,BRA_EDGE,AT_EDGE));if(b.back==STRAIGHT_BACK||b.back==NO_STRAPS){l.push(c.strip(2048-64,2048+64,8,24,off+20,BRA_EDGE,AT_BODY));}if(b.zip){l.push(c.strip(-26,26,4,24,off+24,BRA_EDGE,AT_BODY));}
     c.seams(l,off);if(b.back!=NO_STRAPS){c.straps(l,of_,off);}return l;
@@ -165,10 +176,13 @@ void padded(Soup s,Skin k,int from,int to){
     for(int pass=0;pass<3;pass+=1){List<P3> q=new List<P3>();for(int i=0;i<=rows;i+=1){for(int j=0;j<cols;j+=1){P3 a=p[m_max(i-1,0)*cols+j];P3 b=p[m_min(i+1,rows)*cols+j];P3 c=p[i*cols+(j+1)%cols];P3 d=p[i*cols+(j+cols-1)%cols];P3 e=p[i*cols+j];q.push(p3((a.x+b.x+c.x+d.x+e.x*4+4)/8,e.y,(a.z+b.z+c.z+d.z+e.z*4+4)/8));}}p=q;}
     for(int i=0;i<rows;i+=1){for(int j=0;j<cols;j+=1){int n=(j+1)%cols;Place a=new Place{p:p[i*cols+j],bones:257,weight:0};Place b=new Place{p:p[i*cols+n],bones:257,weight:0};Place c=new Place{p:p[(i+1)*cols+n],bones:257,weight:0};Place d=new Place{p:p[(i+1)*cols+j],bones:257,weight:0};patch(s,g,CLOTH,0xCFC4AE,a,b,c);patch(s,g,CLOTH,0xCFC4AE,a,c,d);}}
 }
-export Soup form_layer(Wearer w){
+export Soup form_layer(Wearer w){return form_down_to(w,9250);}
+// To a height, tenths of a millimetre: below the hips it has the tops of two thighs, for swimwear.
+export Soup form_down_to(Wearer w,int low_){
+    if(low_<9000){Soup s=form_down_to(w,9249);int from=s.t.len();padded(s,w.skin_(),8650,9400);for(int q=0;q<2;q+=1){sheath(s,w.skin_(),ON_THIGH_L+q*4,0,330,16,64,-20,CLOTH,0xCFC4AE);}for(int i=from;i<s.t.len();i+=18){for(int c=0;c<3;c+=1){int q=i+3+c*5;s.t[q]=s.t[q]*4;s.t[q+1]=s.t[q+1]*4;s.t[q+2]=s.t[q+2]*4;s.t[q+3]=0;s.t[q+4]=0;}}return s;}
     Soup s=soup();padded(s,w.skin_(),9250,15350);List<int> t=new List<int>();P3 n=w.skin_().at(ON_TRUNK,15350,1024,0).p;int nx=spine_x(15350)/10;int r=m_max(m_abs(n.x-spine_x(15350))/10,40);
     ring(t,nx,1500,0,r,r,257,0);ring(t,nx,1541,0,r+4,r+4,257,0);ring(t,nx,1552,0,r-8,r-8,257,0);ring(t,nx,1566,0,10,10,257,0);ring(t,nx,1580,0,13,13,257,0);ring(t,nx,1592,0,4,4,257,0);loft(s,PAINT,0x4A2F1E,t,30,true,3,0,0);
     int wide=0;int deep=0;for(int i=0;i<16;i+=1){P3 p=w.skin_().at(ON_TRUNK,9300,i*256,0).p;wide=m_max(wide,m_abs(p.z)/10);deep=m_max(deep,m_abs(p.x)/10);}
-    t=new List<int>();ring(t,0,934,0,wide-6,deep-6,0,0);ring(t,0,922,0,wide-8,deep-8,0,0);ring(t,0,916,0,30,30,0,0);ring(t,0,880,0,18,18,0,0);ring(t,0,400,0,15,15,0,0);ring(t,0,120,0,19,19,0,0);ring(t,0,60,0,40,40,0,0);ring(t,0,34,0,150,150,0,0);ring(t,0,6,0,165,165,0,0);loft(s,PAINT,0x4A2F1E,t,36,true,3,0,0);
+    t=new List<int>();if(low_==9250){ring(t,0,934,0,wide-6,deep-6,0,0);ring(t,0,922,0,wide-8,deep-8,0,0);ring(t,0,916,0,30,30,0,0);}ring(t,0,860,0,18,18,0,0);ring(t,0,400,0,15,15,0,0);ring(t,0,120,0,19,19,0,0);ring(t,0,60,0,40,40,0,0);ring(t,0,34,0,150,150,0,0);ring(t,0,6,0,165,165,0,0);loft(s,PAINT,0x4A2F1E,t,36,true,3,0,0);
     for(int i=0;i<s.t.len();i+=18){for(int c=0;c<3;c+=1){int q=i+3+c*5;s.t[q]=s.t[q]*4;s.t[q+1]=s.t[q+1]*4;s.t[q+2]=s.t[q+2]*4;s.t[q+3]=257;s.t[q+4]=0;}}return s;   // it is all one piece, and stiff
 }
