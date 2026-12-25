@@ -1,8 +1,9 @@
 # RFC: Schooner for Robots, and Schooner's Editions
 
-**Status:** draft for David's review; of the decisions in §9, he has approved the restart rule in RB-D3. The processor schedule (§4) and the motion gate (§5) are written
-and tested, and run in kernel mode in QEMU on a simulated clock and arm (§7). Nothing here is proved,
-isolated by hardware or run on a robot.
+**Status:** draft; David settled the decisions in §10 on 25 December 2026. The processor schedule (§4),
+the motion gate (§5), the checked plan a system starts from (§6) and the kernel's objects and messages
+(§9, RB-1) are written and tested, and run in kernel mode in QEMU on a simulated clock and arm (§8).
+Nothing here is proved, isolated by hardware or run on a robot.
 **Date:** 2026-12-25
 **Programme:** Schooner / Helm
 **Builds on:** [kernel core](RFC-schooner-kernel-core.md) (domains, scheduling contexts, badges),
@@ -20,11 +21,12 @@ as well as devices and smart televisions:
 This RFC proposes one kernel with three **editions** (§2), and designs the robot edition. Its central
 idea is that **no program that thinks can reach a motor**. Planning, balance, vision and AI programs
 send requests to one small program, the motion gate, which moves a joint only while every safety rule
-holds, and otherwise stops the robot.
+holds, and otherwise stops the robot. A second idea applies to every edition: **an insecure
+configuration cannot be started** (§6).
 
 ## 2. One kernel, three editions
 
-An edition is a signed configuration: which services are present, the domain schedule, and the budgets.
+An edition is a signed plan (§6): which services are present, the domain schedule, and the budgets.
 It is not a fork. Every edition runs the same Helm kernel, so a proof about the kernel holds for all.
 
 | | Devices | Television | Robot |
@@ -86,7 +88,7 @@ model (S0 D3).
 
 **Memory.** A thread with a deadline must not wait for Capstan's garbage collector. `sched_pick` and
 `sched_charge` create no objects. The motion gate still does, for its answers, so it is not yet fit for
-a hard deadline. That needs either answers without objects or a bound on collection (§8, RB-4).
+a hard deadline. That needs either answers without objects or a bound on collection (§9, RB-4).
 
 ## 5. The motion gate
 
@@ -113,9 +115,13 @@ safety domain. A joint moves only while all of these hold:
   that closes when power goes.
 - **Stopping.** Any program may be given the right to stop the robot, and nothing can refuse it. Joints
   halt for a fixed time, then lose power. Every lease ends. Only a person's reset starts it again.
+- **Lowering a robot that balances.** Without power it would fall. So during its controlled stop, and
+  only then, one stop controller in the safety domain may take over every joint and lower it, within
+  the limits for a person being near. If it goes quiet, or a sensor reports trouble, the joints halt.
+  Power goes when the stop time ends, at most ten seconds after the stop began, whatever it is doing.
 
-**Separate rights.** Commanding, granting, sensing, stopping and resetting are separate rights on the
-gate's endpoint. The reset belongs only to a control a person touches. The network domain holds none
+**Separate rights.** Commanding, sensing, stopping, resetting and lowering are separate endpoints of the
+gate, and it grants leases itself. The reset belongs only to a control a person touches. The network domain holds none
 of them except, where wanted, stop. The Unitree attack in §3 would then reach a domain with no
 capability to any motor.
 
@@ -123,48 +129,119 @@ capability to any motor.
 gentle, permitted movement can still knock over a kettle. It also depends on its sensors: it can tell
 that the people sensor is silent, not that it is wrong.
 
-## 6. The robot library
+## 6. No insecure configuration
+
+David, 25 December 2026:
+
+> There's no way Schooner should be able to get into an insecure configuration. And we can work out
+> proofs for that.
+
+> And ASLR and DEP cannot be turned off.
+
+This applies to every edition. `kernel/helm/plan.cap` is the only way from a description of a system to
+a running one, and it works in four steps.
+
+1. **There are no words for an insecure choice.** A plan names an edition, its programs by role, which
+   service each one talks to, and how much time each gets. It has no field for rights, DEP, ASLR or a
+   safety rule, so none can be weakened or turned off. The only yes-or-no answer in it says whether the
+   robot balances.
+2. **Who may reach what is part of the system, not of the plan.** `may_use` lists, for every service, the
+   roles that may use it. A plan that links the network, an AI agent or the planner to the motors is
+   refused with a reason. So is one that leaves out the motion gate, the joint sensors, the reset or
+   the stop control, or whose programs could miss a deadline.
+3. **The result is checked, not only the request.** Before anything runs, `within_role` reads the
+   kernel's own records and refuses to start if any program holds more than its role allows.
+4. **Nothing can grow afterwards.** No program receives the right to pass a capability on, memory to
+   make objects from, or a capability to any table. The thread that set the system up withdraws
+   itself. From then on authority can only shrink.
+
+### 6.1 What must be proved
+
+Tests cover these on random runs. The proofs belong with the kernel model (KC-2, S0):
+
+| ID | Statement |
+|---|---|
+| PC-1 | If a plan starts, then in every state the kernel can reach from there, each program's working capabilities are within its role. |
+| PC-2 | So in every such state only the motion gate can send to the motor driver, only the reset control can reach the gate's reset, and only the motor driver holds the motors' registers. |
+| PC-3 | Every plan is either refused or satisfies PC-1. There is no third outcome, and a refusal leaves nothing running. |
+| PC-4 | While the gate is off, no joint is powered. While it is stopping, a joint halts or is lowered within the near-person limits, for at most the stop time, which is at most ten seconds. |
+| PC-5 | Whatever a program does, every page it can write is not executable, and this holds from its first instruction to its last. |
+| PC-6 | No operation of the kernel turns off DEP or ASLR, for itself or for a program. |
+
+PC-1 needs one invariant: no capability with the right to grant, retype or fill a table works
+anywhere. Every kernel operation then either copies a program's own capability with the same or fewer
+rights, or removes one. PC-5 and PC-6 need the page tables of gate H1.
+
+### 6.2 Where a vulnerability can still be expressed
+
+The aim is that none can. These are the places where that is not yet true.
+
+| Gap | Closed by |
+|---|---|
+| Programs are functions in one address space, so a faulty one could ignore the kernel. | RB-2, RB-5 |
+| The kernel is loaded at a fixed address, so it has no ASLR. The [closure RFC](RFC-schooner-attack-class-closure.md) (C-INFO) says kernel ASLR is not needed as a secret. David's rule has no such exception, so this RFC treats it as a gap. | RB-9 |
+| Programs have no ASLR in Schooner, because they have no address spaces yet. DEP is enforced for the kernel: it refuses to start on a processor without it, and has no page that is both writable and executable. | RB-2 |
+| A plan is not yet signed, and is compiled in. The role a program's code really deserves is taken on trust. | signed images (kernel core and update RFCs) |
+| `may_use` could itself be written wrongly. It is short, a test repeats it independently, and PC-2 would check its meaning. | PC-2 |
+| The gate's joint limits come from the robot's maker. Impossible ones are refused, but merely dangerous ones are not. | a signed robot description, checked against the robot library |
+| Whether a robot balances is stated, not discovered. If that is stated wrongly, the robot falls when it stops. | the same description |
+| Sensors can be wrong. The gate notices silence and impossible readings, not a plausible lie. | independent sensors |
+| A started system cannot restart a failed program. Allowing that must not reopen step 4. | a supervisor with fixed powers |
+| Programs that may talk can still be fooled by what they are told, for example an AI agent given a hostile instruction. It can then do only what its role allows. | labels on data (classification RFC) |
+
+## 7. The robot library
 
 The robot library ([Keel](../KEEL.md)) owns movements, planning, balance, a robot's shape and the
 values of its limits. The operating system owns the gate, timing and stop. The two agreed on 25
 December that the library will run this same gate in its simulation, so a movement refused by a real
 robot is refused in rehearsal too.
 
-## 7. Evidence
+## 8. Evidence
 
 | Claim | Evidence | Not shown |
 |---|---|---|
 | Admitted threads meet their bound | 300 random systems: every job within the bound it was admitted with (`kernel/helm/sched_tests.cap`) | a proof; the cost of a context switch inside a domain |
 | A domain's timing does not depend on another | the same trace with a quiet and a greedy neighbour | caches, buses and other hardware sharing |
-| The gate's rules hold | a case that breaks each rule, and 60 random runs of 1,500 requests, some hostile (`kernel/robot/motion_gate_tests.cap`) | a proof; unforgeable badges, which need the kernel |
-| They work together in kernel mode | `kernel/robot_image.cap` boots in QEMU: the controller keeps its timing while a planner overruns and an intruder sends commands; when the controller crashes, the arm halts about 5 ms later and loses power 200 ms after that (`tests/helm/boot.sh`) | a real clock, a real motor, isolation between the four programs |
+| The gate's rules hold | a case that breaks each rule, and 60 random runs of 1,500 requests, some hostile, half of them with a stop controller (`kernel/robot/motion_gate_tests.cap`) | a proof |
+| Authority only moves as the kernel's rules say | long random runs compared with an independent model after every request (`kernel/helm/objects_tests.cap`) | a proof; address spaces, mappings and faults |
+| An insecure plan does not start | all 77 forbidden pairs of role and service refused, each missing safety part refused, and 40 runs in which every program sends random requests and none reaches beyond its role (`kernel/helm/plan_tests.cap`) | PC-1 to PC-6 |
+| They work together in kernel mode | `kernel/robot_image.cap` boots in QEMU from a checked plan, after refusing one that links the network to the motors. Its eight programs talk only by kernel messages. The controller keeps its timing while a planner overruns and a network program tries every capability it has. When the controller crashes, the arm stops about 6 ms later, is lowered to rest and loses power (`tests/helm/boot.sh`) | a real clock, a real motor, isolation between the programs |
 
-## 8. Finishing the microkernel, and what follows
+## 9. Finishing the microkernel, and what follows
 
 The kernel boots (gate H0-C) but has no user mode, interrupts or timer. In order:
 
 | ID | Work | Needs |
 |---|---|---|
-| RB-1 | Kernel objects as tested Capstan code: capability tables, typed memory, messages and replies, revocation (KC-1) | nothing |
+| RB-1 | Kernel objects as tested Capstan code: capability tables, typed memory, messages and replies, revocation (KC-1). **Written and tested, except address spaces, mappings and faults**, which need RB-2 | nothing |
 | RB-2 | Gate H1: a timer interrupt and a separate address space for each program | changes to `compiler/native.cap`, so after merge trains 4 and 5 |
 | RB-3 | The schedule driven by the real timer, with measured switch costs and worst delays | RB-2 |
 | RB-4 | Bounded or no garbage collection in threads with deadlines | RB-2 |
-| RB-5 | The four programs of the robot image isolated, with the gate reached only by message | RB-1, RB-2 |
+| RB-5 | The programs of the robot image isolated, with the gate reached only by message | RB-1, RB-2 |
 | RB-6 | Helm on ARM64. Menlo's robot in §3 has an ARM processor | RB-2; ARM64 in the native backend |
 | RB-7 | A motor bus driver (CAN first, then EtherCAT) and a real joint on a bench | RB-5, RB-6 |
-| RB-8 | Proofs: admitted threads meet deadlines; no output breaks the gate's rules | the HOL model of KC-2 |
+| RB-8 | Proofs: admitted threads meet deadlines; no output breaks the gate's rules; PC-1 to PC-6 (§6.1) | the HOL model of KC-2 |
+| RB-9 | Load the kernel at a random address, with no way to turn that off | changes to `compiler/native.cap`, so with RB-2 |
+
+**Two choices in RB-1 differ from the [kernel core RFC](RFC-schooner-kernel-core.md)** and need its
+owner's agreement. KC-D3 has a resumable walk that withdraws a capability's descendants. Here a
+capability works only while all its ancestors do (at most 16), so withdrawing them needs no walk, and
+deleting a capability also withdraws what was derived from it. And there is no separate reply object:
+the thread that takes a call owes one answer, and cannot take another call until it has given it.
 
 Robots rely on a large body of existing Linux software, mostly around ROS 2. How much of it to
 support, and whether to run it in a sandbox (SF1), is left open.
 
-## 9. Decisions for David
+## 10. Decisions (David, 25 December 2026)
 
-| ID | Proposal |
+| ID | Decision |
 |---|---|
-| RB-D1 | One Helm kernel with three editions (devices, television, robot), each a signed configuration and none a fork. |
-| RB-D2 | Only the motion gate can reach a motor. Planning, AI and network programs never can. |
+| RB-D1 | One Helm kernel with three editions (devices, television, robot), each a signed configuration and none a fork. **David confirmed one microkernel for televisions, robots and other devices on 25 December 2026.** |
+| RB-D2 | Only the motion gate can reach a motor. Planning, AI and network programs never can. **Approved by David on 25 December 2026.** |
 | RB-D3 | Any program may be given the right to stop the robot; only a person may start it again. **The restart rule was approved by David on 25 December 2026**, as the rule to start with. |
-| RB-D4 | A robot that must balance may hold or lower itself with a small stop controller inside the safety domain before power goes, for at most a fixed time (10 s in the code). Without one, such a robot falls when it stops. The gate can only halt joints today. |
+| RB-D4 | A robot that must balance may hold or lower itself with a small stop controller inside the safety domain before power goes, for at most ten seconds. Without one, such a robot falls when it stops, so a plan for a robot that balances is refused without it. **Approved by David on 25 December 2026, with ten seconds as the limit.** |
+| RB-D5 | No version of Schooner can be put into an insecure configuration, and proofs of that are to be worked out (§6). **Stated by David on 25 December 2026.** |
+| RB-D6 | ASLR and DEP cannot be turned off. **Stated by David on 25 December 2026.** |
 
 [menlo]: https://developer.arm.com/community/arm-community-blogs/b/internet-of-things-blog/posts/rethinking-humanoid-control-how-menlo-research-built-asimov-s-real-time-motion-stack-on-arm
 [redhat]: https://www.redhat.com/en/blog/research-lab-factory-floor-why-humanoid-robots-need-enterprise-grade-foundation

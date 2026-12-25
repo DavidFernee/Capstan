@@ -992,9 +992,23 @@ else
   bad "Helm processor schedule" "$out"
 fi
 
+section "Helm: kernel objects, capabilities and messages"
+if out="$( "$ROOT/bin/capstan" test "$ROOT/kernel/helm/objects_tests.cap" 2>&1)"; then
+  ok "memory, derived and withdrawn authority, messages, and long runs against an independent model"
+else
+  bad "Helm kernel objects" "$out"
+fi
+
+section "Schooner: a system starts only from a secure plan"
+if out="$( "$ROOT/bin/capstan" test "$ROOT/kernel/helm/plan_tests.cap" 2>&1)"; then
+  ok "every forbidden link refused, and no program reaches beyond its role"
+else
+  bad "Schooner start plan" "$out"
+fi
+
 section "Schooner for robots: the motion gate"
 if out="$( "$ROOT/bin/capstan" test "$ROOT/kernel/robot/motion_gate_tests.cap" 2>&1)"; then
-  ok "leases, limits, emergency stop, sensor silence and long hostile runs"
+  ok "leases, limits, emergency stop, safe lowering, sensor silence and long hostile runs"
 else
   bad "Schooner motion gate" "$out"
 fi

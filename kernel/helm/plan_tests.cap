@@ -1,0 +1,237 @@
+// Tests of the plan: insecure ones are refused, and in the ones that start, no program ever
+// reaches anything its role does not allow, whatever it asks the kernel for.
+import "objects.cap";
+import "plan.cap";
+
+Role role_at(int n) {
+    if (n == 0) { return Role.MotionGate; }
+    if (n == 1) { return Role.MotorDriver; }
+    if (n == 2) { return Role.JointSensors; }
+    if (n == 3) { return Role.ResetControl; }
+    if (n == 4) { return Role.Controller; }
+    if (n == 5) { return Role.Planner; }
+    if (n == 6) { return Role.Agent; }
+    if (n == 7) { return Role.Network; }
+    if (n == 8) { return Role.Screen; }
+    return Role.StopController;
+}
+
+const int ROLES = 10;
+
+Plan empty_plan(Edition e) {
+    return new Plan{
+        edition: e, balances: false, programs: new List<PlanProgram>(), links: new List<PlanLink>(),
+        safety_time: 200, control_time: 300, planning_time: 350, network_time: 150
+    };
+}
+
+void link(Plan p, int program, Door d) { p.links.push(new PlanLink{program: program, door: d}); }
+
+// A robot with one program in each role, numbered as in `role_at`.
+Plan robot() { return robot_in(Edition.Robot); }
+
+Plan robot_in(Edition e) {
+    Plan p = empty_plan(e);
+    for (int i = 0; i < ROLES; i += 1) { p.programs.push(new PlanProgram{role: role_at(i), budget: 40, period: 2000}); }
+    link(p, 0, Door.Motors);
+    link(p, 2, Door.Sense);
+    link(p, 3, Door.Reset);
+    link(p, 3, Door.Stop);
+    link(p, 4, Door.Command);
+    link(p, 5, Door.Goals);
+    link(p, 6, Door.Ask);
+    link(p, 6, Door.Stop);
+    link(p, 7, Door.Ask);
+    link(p, 9, Door.Lower);
+    p.balances = true;
+    return p;
+}
+
+string started(Plan p) {
+    match (plan_start(p)) {
+        case Running(s) {
+            if (can_run(s.kernel, 2)) { return "the root still runs"; }
+            for (int i = 0; i < p.programs.len(); i += 1) { if (!within_role(s, p, i)) { return "more than its role"; } }
+            return "";
+        }
+        case Refused(reason) { return reason; }
+    }
+}
+
+test "a sound robot starts, and so do a television and a device" {
+    assert(started(robot()) == "");
+    Plan tv = empty_plan(Edition.Television);
+    tv.programs.push(new PlanProgram{role: Role.Screen, budget: 40, period: 2000});
+    tv.programs.push(new PlanProgram{role: Role.Network, budget: 40, period: 2000});
+    link(tv, 0, Door.Internet);
+    assert(started(tv) == "");
+    tv.edition = Edition.Devices;
+    assert(started(tv) == "");
+}
+
+test "only the listed programs may use each door" {
+    // Written out here on its own, so that a change to the rule has to be made twice. Rows are
+    // doors in the order of `door_at`; columns are roles in the order of `role_at`.
+    string table = "1000000000" + "0000100000" + "0010000000" + "0111111111" + "0001000000" +
+        "0000010000" + "0000001110" + "0000011010" + "0000011000" + "0000000001";
+    for (int d = 0; d < PLAN_DOORS; d += 1) {
+        assert(door_number(door_at(d)) == d);
+        for (int r = 0; r < ROLES; r += 1) {
+            assert(may_use(role_at(r), door_at(d)) == (table.at(d * ROLES + r) == '1'));
+        }
+    }
+}
+
+test "a plan that joins what must be kept apart is refused, for every role and door" {
+    int refused = 0;
+    for (int r = 0; r < ROLES; r += 1) {
+        for (int d = 0; d < PLAN_DOORS; d += 1) {
+            Plan p = robot();
+            link(p, r, door_at(d));
+            string why = started(p);
+            if (!may_use(role_at(r), door_at(d))) {
+                assert(why == "a program is linked to a door its role may not use");
+                refused += 1;
+            } else { assert(why == "" || why == "a link is given twice"); }
+        }
+    }
+    assert(refused == 77);
+}
+
+test "a robot without any one of its safety parts is refused" {
+    for (int gone = 0; gone < 4; gone += 1) {
+        Plan p = robot();
+        PlanLink _link = p.links.remove_at(gone);
+        assert(started(p) != "");
+    }
+    Plan falls = robot();
+    PlanLink _lower = falls.links.remove_at(9);
+    assert(started(falls) == "a robot that balances needs a stop controller to lower it");
+    falls.balances = false;
+    assert(started(falls) == "");
+    Plan twice = robot();
+    twice.programs[8].role = Role.MotionGate;
+    assert(started(twice) == "a role is filled twice");
+    Plan missing = robot();
+    missing.programs[1].role = Role.Agent;
+    assert(started(missing) == "a link leads to a service that is not there");
+    assert(started(robot_in(Edition.Television)) == "only a robot has this role");
+}
+
+test "a plan that is malformed or cannot keep time is refused" {
+    assert(started(empty_plan(Edition.Devices)) == "wrong number of programs");
+    Plan p = robot();
+    while (p.programs.len() <= PLAN_MAX_PROGRAMS) { p.programs.push(new PlanProgram{role: Role.Agent, budget: 1, period: 2000}); }
+    assert(started(p) == "wrong number of programs");
+    PlanProgram _extra = p.programs.remove_at(PLAN_MAX_PROGRAMS);
+    assert(started(p) == "");
+    p = robot();
+    link(p, 10, Door.Stop);
+    assert(started(p) == "a link names no program");
+    p = robot();
+    link(p, -1, Door.Stop);
+    assert(started(p) == "a link names no program");
+    p = robot();
+    p.programs[0].budget = 1900;
+    assert(started(p) == "a program could miss its deadline");
+    p = robot();
+    p.network_time = 0;
+    assert(started(p) == "a program could miss its deadline");
+}
+
+struct Random { int state; }
+
+int below(Random r, int n) {
+    r.state = (r.state * 48271) % 2147483647;
+    return r.state % n;
+}
+
+ObjKind any_kind(Random r) {
+    int n = below(r, 4);
+    if (n == 0) { return ObjKind.Endpoint; }
+    if (n == 1) { return ObjKind.CNode; }
+    if (n == 2) { return ObjKind.Frame; }
+    return ObjKind.Untyped;
+}
+
+// A slot the thread holds something in, most of the time.
+int held(Random r, Kernel k, int me) {
+    int slot = below(r, 13);
+    for (int i = 0; i < 12; i += 1) {
+        int at = own_slot(k, me, slot);
+        if (at != OBJ_NONE && slot_works(k, at)) { return slot; }
+        slot = below(r, 13);
+    }
+    return slot;
+}
+
+bool sender_waits(Kernel k, int me, int slot) {
+    int at = own_slot(k, me, slot);
+    if (at == OBJ_NONE || !slot_works(k, at)) { return false; }
+    int first = k.pages[k.slots[at].object].first;
+    return first != OBJ_NONE && k.pages[first].status == ThreadStatus.Sending;
+}
+
+test "whatever the programs of a running robot ask for, none reaches beyond its role" {
+    Random r = new Random{state: 2512};
+    int delivered = 0;
+    int minted = 0;
+    for (int run = 0; run < 40; run += 1) {
+        match (plan_start(robot())) {
+            case Refused(_reason) { assert(false); }
+            case Running(s) {
+                Kernel k = s.kernel;
+                for (int step = 0; step < 1200; step += 1) {
+                    int i = below(r, ROLES);
+                    int me = s.threads[i];
+                    if (!runnable(k, me)) { continue; }
+                    int a = held(r, k, me);
+                    int b = below(r, 13);
+                    int act = below(r, 24);
+                    KResult got = KResult.Done;
+                    if (act < 6) {
+                        // Wait mostly where somebody is waiting to send, or everyone soon waits for ever.
+                        if (!sender_waits(k, me, a) && below(r, 12) != 0) { continue; }
+                        got = k_receive(k, me, a, b, true);
+                    } else if (act < 12) {
+                        List<int> caps = new List<int>();
+                        if (below(r, 2) == 0) { caps.push(b); }
+                        bool call = below(r, 8) == 0;
+                        got = k_send(k, me, a, new List<int>(1, step), caps, call, call || below(r, 4) == 0);
+                        if (got == KResult.Done || (got == KResult.Blocked && k.pages[me].status == ThreadStatus.AwaitingReply)) { delivered += 1; }
+                    } else if (act < 16) {
+                        got = k_reply(k, me, new List<int>());
+                    } else if (act < 19) {
+                        int table = OBJ_NONE;
+                        if (below(r, 3) == 0) { table = below(r, 12); }
+                        int badge = below(r, 12);
+                        if (below(r, 2) == 0) { badge = i + 1; }
+                        int rights = 1 + below(r, 8191);
+                        if (below(r, 2) == 0) { rights = MAY_SEND; }
+                        got = k_mint(k, me, a, rights, badge, table, b);
+                        if (got == KResult.Done) { minted += 1; }
+                    } else if (act == 19) {
+                        got = k_retype(k, me, a, any_kind(r), 1 + below(r, 3), b);
+                        assert(got != KResult.Done);
+                    } else if (act == 20) {
+                        got = k_reclaim(k, me, a);
+                        assert(got != KResult.Done && got != KResult.More);
+                    } else if (act == 21) {
+                        got = k_start(k, me, a, b);
+                        assert(got != KResult.Done);
+                    } else if (act == 22) {
+                        got = k_revoke(k, me, a);
+                        assert(got != KResult.Done);
+                    } else {
+                        got = k_move(k, me, a, b);
+                    }
+                    if (got != KResult.Done && got != KResult.Blocked) { continue; }
+                    for (int j = 0; j < ROLES; j += 1) { assert(within_role(s, robot(), j)); }
+                }
+                assert(!runnable(k, 2));
+            }
+        }
+    }
+    // The runs did something: messages arrived, and programs copied what they held.
+    assert(delivered > 50 && minted > 100);
+}

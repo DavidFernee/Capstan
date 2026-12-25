@@ -167,13 +167,16 @@ PYEOF
 )"; then pass; else fail "page permissions: $out"; fi
 fi
 
-# 11. The robot image: Helm's schedule and the motion gate keep a simulated arm on time while a
-#     planner overruns and an intruder sends commands, and stop it when its controller crashes.
+# 11. The robot image starts from a checked plan and refuses an insecure one. Its programs reach each
+#     other only through the kernel's messages. A planner overruns, a network program tries every
+#     capability it has, and the controller crashes: the arm stays on time, is lowered and stops.
 build robot "$ROOT/kernel/robot_image.cap" && {
     st="$(boot robot max)"
-    expect robot "$st" 1 "Robot: controller sent 500 commands, 0 refused" \
-        "Robot: planner cut off 1000 times; intruder moved the arm 0 times" \
-        "Robot: self-test passed (timing kept, intruder refused, stopped safely)"
+    expect robot "$st" 1 \
+        "Robot: a plan was refused: a program is linked to a door its role may not use" \
+        "Robot: controller had 498 commands accepted, 0 refused" \
+        "Robot: planner cut off 1000 times; network program reached the arm 0 times" \
+        "Robot: self-test passed (timing kept, intruder contained, lowered and stopped safely)"
 }
 
 if (( fails > 0 )); then
