@@ -18,6 +18,8 @@ make_ faces $PHOTO "$N/programs/faces.cap"
 make_ crowd $PHOTO "$N/programs/crowd.cap"
 make_ play $PHOTO "$N/programs/play.cap"
 make_ match $PHOTO "$N/programs/match.cap"
+make_ figure $MATCH_ "$N/football/match/figure.cap"
+make_ squad_checks $MATCH_ "$N/football/match/checks.cap"; "$N/build/squad_checks" || bad=1
 for f in "$N"/refused/*.cap; do
     want=$(sed -n '1s|^// REFUSED: ||p' "$f")
     if said=$(build/capstanc-native native --strict --release --root . --rt lib/native/rt.cap -o "$N/build/refused" $PHOTO "$f" 2>&1); then echo "FAIL: accepted: $f"; bad=1

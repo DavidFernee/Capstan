@@ -1,0 +1,34 @@
+// Keel sport: figure. Somebody from Keel's athletes, already dressed and posed, stood on this ground, and nobody inside anybody else.
+//
+//   List<Figured> l=...;  if(let f=figure(dir_read(here,file,FIGURE_MOST))){f.stand(x,z,turned_to_face(dx,dz));l.push(f);}
+//   int left=kept_apart(l);   and then, for each,   shoot.on_the_field(f,seed);
+//
+// The file is written by research/keel-athletes/football/match/figure.cap, and lib/carry there gives its form. It is a shape and its colours, in 1/32 mm, facing +z, so that shadows, grass
+// and floodlights fall on it as on anything else here. What a file says is not trusted: a corner that is not there, or a length that does not agree, and there is no figure.
+export const int FIGURE_MOST=134217728;export const int FIGURE_FINE=32;
+// room: the pills she fills, seven numbers each, mm from her own middle: two ends and a radius.
+export struct Figured { Scene shape;List<int> room;int x;int z;int turn;
+    void stand(int x,int z,int turn){self.x=x;self.z=z;self.turn=turn&4095;}
+    P3 end_(int k){List<int> l=self.room;int c=m_cos(self.turn);int s=m_sin(self.turn);return p3(self.x+(l[k]*c-l[k+2]*s)/16384,l[k+1],self.z+(l[k+2]*c+l[k]*s)/16384);}
+}
+int byte_of_(Tainted t,int i){return t.at(i);}
+int least_first_(Tainted t,int i,int n){int v=0;for(int k=0;k<n;k+=1){v=v|(byte_of_(t,i+k)<<(k*8));}return v;}
+export Figured? figure(Tainted t){int size=t.len();if(size<12||least_first_(t,0,4)!=0x3247464B){return none;}int n=least_first_(t,4,4);int m=least_first_(t,8,4);if(n<3||m<1||size<13+n*20+m*9){return none;}int many=least_first_(t,12+n*20+m*9,1);if(size!=13+n*20+m*9+many*20){return none;}
+    Scene s=no_scene_();s.lo=p3(1<<40,1<<40,1<<40);s.hi=p3(-(1<<40),-(1<<40),-(1<<40));int o=12;
+    for(int i=0;i<n;i+=1){int x=least_first_(t,o,3)-8388608;int y=least_first_(t,o+3,3)-8388608;int z=least_first_(t,o+6,3)-8388608;s.pos.push(x);s.pos.push(y);s.pos.push(z);s.lo=p3(m_min(s.lo.x,x),m_min(s.lo.y,y),m_min(s.lo.z,z));s.hi=p3(m_max(s.hi.x,x),m_max(s.hi.y,y),m_max(s.hi.z,z));
+        for(int k=0;k<3;k+=1){s.nor.push(least_first_(t,o+9+k*2,2)-32768);}int ink=least_first_(t,o+15,4)&1073741823;s.col.push((FLESH<<24)|((ink&1023)<<32)|(((ink>>10)&1023)<<42)|((ink>>20)<<52)|least_first_(t,o+19,1));s.tex.push(0);o+=20;}
+    for(int i=0;i<m*3;i+=1){int c=least_first_(t,o,3);if(c>=n){return none;}s.tri.push(c);o+=3;}
+    List<int> room=new List<int>();o+=1;for(int i=0;i<many;i+=1){for(int k=0;k<6;k+=1){room.push((least_first_(t,o+k*3,3)-8388608)/FIGURE_FINE);}room.push(least_first_(t,o+18,2)/FIGURE_FINE);o+=20;}
+    return new Figured{shape:s,room:room,x:0,z:0,turn:0};}
+// How far two pills are into each other, mm; nought or less if they are not. The nearest places of two lengths: Ericson, Real-Time Collision Detection, 5.1.9.
+int pills_in_(P3 a,P3 b,int ra,P3 c,P3 d,int rc){P3 u=p_sub(b,a);P3 v=p_sub(d,c);P3 w=p_sub(a,c);int uu=m_max(u.x*u.x+u.y*u.y+u.z*u.z,1);int vv=m_max(v.x*v.x+v.y*v.y+v.z*v.z,1);int uv=u.x*v.x+u.y*v.y+u.z*v.z;int uw=u.x*w.x+u.y*w.y+u.z*w.z;int vw=v.x*w.x+v.y*w.y+v.z*w.z;
+    int den=uu*vv-uv*uv;int s=0;if(den>0){s=m_clamp((uv*vw-uw*vv)*1024/den,0,1024);}int t=(uv*s/1024+vw)*1024/vv;if(t<0){t=0;s=m_clamp(-uw*1024/uu,0,1024);}else if(t>1024){t=1024;s=m_clamp((uv-uw)*1024/uu,0,1024);}
+    return ra+rc-m_len(p3(w.x+u.x*s/1024-v.x*t/1024,w.y+u.y*s/1024-v.y*t/1024,w.z+u.z*s/1024-v.z*t/1024));}
+// How far two people are into each other at the worst place, mm.
+export int into_each_other(Figured a,Figured b){int most=-100000;if(m_abs(a.x-b.x)+m_abs(a.z-b.z)>5000){return most;}for(int i=0;i<a.room.len();i+=7){P3 p=a.end_(i);P3 q=a.end_(i+3);for(int k=0;k<b.room.len();k+=7){most=m_max(most,pills_in_(p,q,a.room[i+6],b.end_(k),b.end_(k+3),b.room[k+6]));}}return most;}
+// The rule that nothing goes through anything, for people who are each in a pose already: they are moved over the ground, both alike, until they only touch. Gives what could not be mended, mm.
+// Limbs do not give way to each other here; when players are bodies in keel-physics, whose step has the same rule, they will.
+export const int TOUCHING=2;
+export int kept_apart(List<Figured> l){int worst=0;for(int turn=0;turn<200;turn+=1){worst=0;for(int i=0;i<l.len();i+=1){for(int k=i+1;k<l.len();k+=1){Figured a=l[i];Figured b=l[k];int in_=into_each_other(a,b);if(in_<=TOUCHING){continue;}worst=m_max(worst,in_);int dx=b.x-a.x;int dz=b.z-a.z;int d=m_isqrt(dx*dx+dz*dz);if(d<1){dx=1;dz=0;d=1;}int go=in_/2+1;a.x-=dx*go/d;a.z-=dz*go/d;b.x+=dx*go/d;b.z+=dz*go/d;}}if(worst==0){return 0;}}return worst;}
+// How far round somebody is turned who faces this way, 1/4096 of a turn, for put_at.
+export int turned_to_face(int dx,int dz){int best=0;int most=-(1<<60);for(int step=256;step>0;step=step/4){int from=best;for(int k=-8;k<=8;k+=1){int a=(from+k*step)&4095;int d=dz*m_cos(a)-dx*m_sin(a);if(d>most){most=d;best=a;}}}return best;}
