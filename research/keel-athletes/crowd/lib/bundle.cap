@@ -1,0 +1,37 @@
+// Keel crowd: bundle. Somebody at rest gathered into one shape whose corners know the bones they follow, thinned for how far off they will be seen, and written out.
+//
+//   Flock_ f=flock_();  gather_in_(f,borne.l[i],camera,head,top,legs,hat);     each thing they are made of; top, legs and hat: the kits whose colours a seat gives, or -1
+//   f=thinned(f,cell);  send_moves_(o,moves_between(rest,rig));  send_flock_(o,f);
+//
+// lib/flock gives the form of the file.
+const int PLAIN_=0;const int HATTED_=3;const int SKINNED_=4;
+export struct Flock_ { List<int> pos;List<int> nor;List<int> ink;List<int> of_;List<int> bone;List<int> share;List<int> tri;List<bool> hair; }
+export Flock_ flock_(){return new Flock_{pos:new List<int>(),nor:new List<int>(),ink:new List<int>(),of_:new List<int>(),bone:new List<int>(),share:new List<int>(),tri:new List<int>(),hair:new List<bool>()};}
+// One thing they are made of, its colours worked out as the camera would. top, legs: the kits that wait for a seat's colours.
+export void gather_in_(Flock_ o,Borne_ w,Camera_ c,P3 head,int top,int legs,int hat){Carved f=w.f;Look_ k=c.k;int base=o.of_.len();int n=f.pos.len()/3;List<int> part=new List<int>(n,0);for(int t=0;t<f.of_.len();t+=1){for(int q=0;q<3;q+=1){part[f.tri[t*3+q]]=f.of_[t];}}
+    for(int i=0;i<n;i+=1){Stock_ s=f.parts[part[i]];P3 p=p3(f.pos[i*3],f.pos[i*3+1],f.pos[i*3+2]);P3 m=p3(f.nor[i*3],f.nor[i*3+1],f.nor[i*3+2]);k.sheen=0;k.through=0;k.bump=0;int kind=PLAIN_;bool hairy=s.matter==OF_HAIR;
+        if(hairy){hair_look(k,s,f.grain[i*3],f.grain[i*3+1],f.grain[i*3+2]);k.r=k.r*13/16;k.g=k.g*13/16;k.b=k.b*13/16;P3 u=one_long(less(p,head));m=p3(u.x>>6,u.y>>6,u.z>>6);}
+        else if(s.matter==OF_CLOTH&&s.which==top){kind=1;}else if(s.matter==OF_CLOTH&&s.which==legs){kind=2;}else if(s.matter==OF_CLOTH&&s.which==hat){kind=HATTED_;}
+        else{if(s.matter==OF_SKIN){kind=SKINNED_;}seen_as(c.paints,k,s,f.grain[i*3],f.grain[i*3+1],f.grain[i*3+2],p.x,p.y,p.z,p.x,p.y,p.z,110,true);}
+        o.pos.push(p.x);o.pos.push(p.y);o.pos.push(p.z);o.nor.push(m.x);o.nor.push(m.y);o.nor.push(m.z);o.of_.push(kind);o.hair.push(hairy);if(kind>=1&&kind<=HATTED_){o.ink.push(0);}else{o.ink.push(m_clamp(k.r/4,0,1023)|(m_clamp(k.g/4,0,1023)<<10)|(m_clamp(k.b/4,0,1023)<<20));}
+        for(int e=0;e<4;e+=1){o.bone.push(w.bone[i*4+e]);o.share.push(w.share[i*4+e]);}}
+    for(int i=0;i<f.tri.len();i+=1){o.tri.push(base+f.tri[i]);}}
+// Arms, legs, head and trunk are kept apart, or where they lie side by side they would be joined.
+int limb_of_(int bone,bool hair){if(hair){return 6;}if(bone==OF_HEAD_){return 5;}if(bone<FIRST_SIDE){return 0;}int k=bone-FIRST_SIDE;int s=k/SIDE_BONES;if(k%SIDE_BONES>=IN_HIP&&k%SIDE_BONES<IN_FINGERS){return 3+s;}return 1+s;}
+// The same with fewer corners: those in one cube `cell` wide, of one limb and one stuff, and turned the same way while there are enough of them to tell, become one at their middle.
+export Flock_ thinned(Flock_ f,int cell){return thinned_as_(f,cell,true);}
+// And with every hair kept, for somebody nearer.
+export Flock_ thinned_but_hair(Flock_ f,int cell){return thinned_as_(f,cell,false);}
+Flock_ thinned_as_(Flock_ f,int cell,bool hair_too){
+    Flock_ o=flock_();int n=f.of_.len();List<int> to=new List<int>();Table_ seen=pairs_(n+16);List<int> sum=new List<int>();bool ways=cell<16*PER_MM;
+    for(int v=0;v<n;v+=1){int x=f.nor[v*3];int y=f.nor[v*3+1];int z=f.nor[v*3+2];int way_=0;if(ways&&!f.hair[v]){int most=m_abs(x);if(m_abs(y)>most){most=m_abs(y);way_=1;}if(m_abs(z)>most){way_=2;}if(f.nor[v*3+way_]<0){way_+=3;}}
+        int a=((f.pos[v*3]+131072)/cell)*4096+(f.pos[v*3+1]+131072)/cell;int b=((f.pos[v*3+2]+131072)/cell)*448+limb_of_(f.bone[v*4],f.hair[v])*64+f.of_[v]*8+way_;int k=-1;bool lone=f.hair[v]&&!hair_too;if(!lone){k=seen.find(a,b);}
+        if(k<0){k=sum.len()/10;if(!lone){seen.put(a,b,k);}for(int q=0;q<10;q+=1){sum.push(0);}for(int e=0;e<4;e+=1){o.bone.push(f.bone[v*4+e]);o.share.push(f.share[v*4+e]);}o.of_.push(f.of_[v]);o.hair.push(f.hair[v]);}
+        to.push(k);int w=k*10;for(int q=0;q<3;q+=1){sum[w+q]=sum[w+q]+f.pos[v*3+q];sum[w+3+q]=sum[w+3+q]+f.nor[v*3+q];sum[w+6+q]=sum[w+6+q]+((f.ink[v]>>(q*10))&1023);}sum[w+9]=sum[w+9]+1;}
+    for(int w=0;w<sum.len();w+=10){int m=sum[w+9];for(int q=0;q<3;q+=1){o.pos.push(sum[w+q]/m);}int l=m_max(whole_root_(sum[w+3]*sum[w+3]+sum[w+4]*sum[w+4]+sum[w+5]*sum[w+5]),1);for(int q=3;q<6;q+=1){o.nor.push(sum[w+q]*16384/l);}o.ink.push((sum[w+6]/m)|((sum[w+7]/m)<<10)|((sum[w+8]/m)<<20));}
+    // Two pieces that have become the same are kept once.
+    List<int> nth=new List<int>();int solid=0;for(int i=0;i<o.of_.len();i+=1){nth.push(solid);if(hair_too||!o.hair[i]){solid+=1;}}Table_ had=pairs_(f.tri.len()/3+16);for(int t=0;t+2<f.tri.len();t+=3){int a=to[f.tri[t]];int b=to[f.tri[t+1]];int d=to[f.tri[t+2]];if(a==b||b==d||a==d){continue;}if(o.hair[a]&&!hair_too){o.tri.push(a);o.tri.push(b);o.tri.push(d);continue;}int na=nth[a];int nb=nth[b];int nd=nth[d];int lo=m_min(na,m_min(nb,nd));int hi=m_max(na,m_max(nb,nd));int mid=na+nb+nd-lo-hi;if(had.find(lo*2097152+mid,hi)>=0){continue;}had.put(lo*2097152+mid,hi,1);o.tri.push(a);o.tri.push(b);o.tri.push(d);}
+    return o;}
+export void send_place_(Sender o,P3 p){o.bytes(m_clamp(p.x+8388608,0,16777215),3);o.bytes(m_clamp(p.y+8388608,0,16777215),3);o.bytes(m_clamp(p.z+8388608,0,16777215),3);}
+export void send_moves_(Sender o,List<int> m){for(int b=0;b<BORNE_BONES;b+=1){for(int k=0;k<9;k+=1){o.bytes(m[b*12+k]+2147483648,4);}for(int k=9;k<12;k+=1){o.bytes((m[b*12+k]>>12)+2147483648,4);}}}
+export void send_flock_(Sender o,Flock_ f){int n=f.of_.len();o.bytes(n,4);o.bytes(f.tri.len()/3,4);for(int i=0;i<n;i+=1){send_place_(o,p3(f.pos[i*3],f.pos[i*3+1],f.pos[i*3+2]));for(int q=0;q<3;q+=1){o.bytes(m_clamp(f.nor[i*3+q]+32768,0,65535),2);}int ink=f.ink[i];if(f.hair[i]){ink=ink|(1<<30);}o.bytes(ink,4);o.byte_(f.of_[i]);int rest=255;List<int> w=new List<int>();for(int e=1;e<4;e+=1){int s=f.share[i*4+e]*255/1024;w.push(s);rest-=s;}for(int e=0;e<4;e+=1){o.byte_(f.bone[i*4+e]);}o.byte_(rest);for(int e=0;e<3;e+=1){o.byte_(w[e]);}}for(int i=0;i<f.tri.len();i+=1){o.bytes(f.tri[i],3);}}

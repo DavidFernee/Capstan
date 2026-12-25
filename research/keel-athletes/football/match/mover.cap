@@ -1,0 +1,27 @@
+// A player from the start of a move to its end, written out once for a stadium to film (read by research/keel-sport/lib/moving).      mover SIDE WHO MOVE STEP COARSE FEW BEFORE AFTER > FILE
+//   SIDE, WHO, COARSE and FEW as match/figure has them. MOVE: from moves/footy.cap. STEP: ms from one moment to the next, by the clock: she does it in her own time, as fast as she is able.
+//   BEFORE, AFTER: ms from when the ball is met that are wanted. A move that begins or ends at a run is run into and out of, with the ball if she has it; any other is waited for and after.
+//
+// THE FILE. The least byte comes first; places are 1/32 mm. "KFM1"; how many moments, two bytes, and how many of them come before the ball is met; ms between them, two bytes. For each: what crowd/lib/flock
+// has for a pose, 64 bones of twelve numbers; a byte, 1 if the ball is in sight; its middle, three bytes each with 2^23 added, and the way its long axis lies, four bytes each with 2^31 added, of 2^20.
+// Her place on the ground when the ball is met is the origin, and she faces +z. Then the room she takes up on the ground: how far from the origin she comes, mm, two bytes. Then her body, as flock has one.
+// A stride of a run over and over, with the ball in hand or without.
+struct Strides_ { Footy f;Played g;int long_;P3 gone;bool ball; }
+Strides_ strides_(Able p,Physique b,bool ball){Footy f=footy(FOOTY_CARRY);Played g=played(b,f.m);if(ball){Go o=goes(p,FOOTY_CARRY,effort(850),1);f=o.f;g=o.g;}else{Movement m=does(p,sport(RUN_CYCLE),effort(850),1).movement();f.m=m;g=played(b,m);}int long_=f.m.lasts();return new Strides_{f:f,g:g,long_:long_,gone:less(g.hip_at(long_),g.hip_at(0)),ball:ball};}
+struct Now_ { Stance s;P3 ball;P3 along;bool shown; }
+// ms into a run that is at its start, or its end, when her hips are at `from`.
+Now_ runs_on_(Strides_ r,Physique b,P3 from,int ms){int k=ms/r.long_;if(ms<0&&ms%r.long_!=0){k-=1;}int t=ms-k*r.long_;P3 h=r.g.hip_at(0);P3 off=p3(h.x-from.x-r.gone.x*k,0,h.z-from.z-r.gone.z*k);
+    if(!r.ball){return new Now_{s:set_back_(r.g.at(b,t),off),ball:p3(0,0,0),along:p3(0,WHOLE,0),shown:false};}BallAt o=footy_ball(b,r.f,r.g,t);return new Now_{s:set_back_(footy_at(b,r.f,r.g,t),off),ball:p3(o.place.x-off.x,o.place.y,o.place.z-off.z),along:one_long(o.along),shown:o.shown};}
+bool in_hand_now_(BallAt o){return o.shown&&o.how>=BALL_BOTH&&o.how<=BALL_RIGHT;}
+int main(){
+    List<Tainted> l=args(8,6,60);if(l.len()!=8){return 2;}List<int> n=new List<int>();for(int i=0;i<l.len();i+=1){if(let v=validate_int(l[i])){n.push(v);}}if(n.len()!=8||n[0]<0||n[0]>2||n[1]<0||n[1]>15||n[2]<0||n[2]>=FOOTY_MOVES||n[3]<10||n[3]>200||n[6]<0||n[6]>10000||n[7]<0||n[7]>10000){return 2;}
+    if(let to=host_stdout()){Paints p=paints();Athlete a=footballer(p,n[0],n[1]);a.coarse=m_clamp(n[4],1000,6000);a.few=m_clamp(n[5],1,60);Borne w=borne_of(a,p);Sender o=sender(to);
+        Go go=goes(able_of(n[0],n[1]),n[2],flat_out(),1);Footy f=go.f;Played g=go.g;int met_=f.m.strikes;P3 home=g.hip_at(met_);int before=n[6]/n[3];int after=n[7]/n[3];int far=0;int last=f.m.lasts();P3 start=less(g.hip_at(0),home);P3 end=less(g.hip_at(last),home);
+        Strides_ in_=strides_(go.p,w.b,in_hand_now_(footy_ball(w.b,f,g,0)));Strides_ out_=strides_(go.p,w.b,in_hand_now_(footy_ball(w.b,f,g,last)));
+        o.bytes(0x314D464B,4);o.bytes(before+after+1,2);o.bytes(before,2);o.bytes(n[3],2);
+        for(int i=-before;i<=after;i+=1){int ms=met_+i*n[3];int in_move=m_clamp(ms,0,last);BallAt q=footy_ball(w.b,f,g,in_move);Now_ b=new Now_{s:set_back_(footy_at(w.b,f,g,in_move),home),ball:p3(q.place.x-home.x,q.place.y,q.place.z-home.z),along:one_long(q.along),shown:q.shown};
+            if(ms<0&&f.sets_out==FROM_RUN){b=runs_on_(in_,w.b,start,ms);}if(ms>last&&f.ends==FROM_RUN){b=runs_on_(out_,w.b,end,ms-last);}Rig r=w.rigged_in(b.s);send_moves_(o,moves_between(w.rest,r));far=m_max(far,(m_abs(r.pelvis.o.x)+m_abs(r.pelvis.o.z))/PER_MM);
+            if(b.shown){o.byte_(1);}else{o.byte_(0);}send_place_(o,b.ball);P3 u=b.along;o.bytes(u.x+2147483648,4);o.bytes(u.y+2147483648,4);o.bytes(u.z+2147483648,4);}
+        o.bytes(m_clamp(far,0,65535),2);Camera_ c=camera_at(p3(0,0,100000),p3(0,0,0),100,20,p);Flock_ all_=flock_();for(int i=0;i<w.l.len();i+=1){if(w.l[i].f.of_.len()>0){gather_in_(all_,w.l[i],c,w.rest.head.o,-1,-1,-1);}}
+        if(a.few>1){all_=thinned_but_hair(all_,a.coarse*48/1000);}send_flock_(o,all_);o.flush_();return o.bad*3;}
+    return 5;}

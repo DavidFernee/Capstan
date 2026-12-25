@@ -13,7 +13,7 @@ free=$(awk '/^MemAvailable/{print int($2*85/100)}' /proc/meminfo 2>/dev/null || 
 room=$((free/5500000)); [ "$room" -ge 1 ] || room=1; [ "$room" -le "$cpus" ] || room=$cpus
 workers=${7:-$room}; heap=$((free/workers*1024))
 figure=${FIGURE:-$here/../keel-athletes/build/figure}; photo=${MATCH_PHOTO:-$here/build/match_photo}
-mkdir -p "$here/build/figures"; part=$(mktemp -d); trap 'rm -rf "$part"' EXIT INT TERM
+"$here/programs/crowd.sh"; part=$(mktemp -d); trap 'rm -rf "$part"' EXIT INT TERM
 export takes=$here/../keel-athletes/football/takes
 stamp=$(cat "$figure" "$takes"/*.csv | cksum | cut -d' ' -f1)
 sed 's/#.*//' "$list" | grep -v '^ *$' > "$part/list"

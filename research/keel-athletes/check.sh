@@ -31,6 +31,10 @@ make_ people $PHOTO "$N/programs/people.cap"
 make_ play $PHOTO "$N/programs/play.cap"
 make_ match $PHOTO "$N/programs/match.cap"
 make_ figure $MATCH_ "$N/football/match/figure.cap"
+make_ mover $MOVER_ "$N/football/match/mover.cap"
+make_ write_fan $PHOTO $CROWD "$N/crowd/programs/write.cap"
+make_ look_fan $PHOTO $CROWD "$N/crowd/programs/look.cap"
+make_ crowd_checks $PHOTO $CROWD "$N/crowd/programs/checks.cap"; "$N/build/crowd_checks" || bad=1
 make_ squad_checks $MATCH_ "$N/football/match/checks.cap"; "$N/build/squad_checks" || bad=1
 for f in "$N"/refused/*.cap "$N"/training/refused/*.cap; do
     want=$(sed -n '1s|^// REFUSED: ||p' "$f")
