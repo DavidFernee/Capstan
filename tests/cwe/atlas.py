@@ -274,9 +274,9 @@ add(20, "Laundering untrusted bytes through a list", "reject",
     "Collections and structs that hold bytes of untrusted input are tracked too.")
 add(20, "Laundering untrusted bytes through a struct field", "reject",
     'struct Box { int b; }\nstring launder(Tainted t) { Box x = new Box{b: 0}; x.b = t.at(0); return char_str(x.b); }' + MAIN, "CWE-20")
-add(20, "Laundering untrusted bytes through control flow", "logic",
-    'string launder(Tainted t) { string out = ""; for (int i = 0; i < t.len(); i += 1) { if (t.at(i) == 60) { out += "<"; } else { out += "a"; } } return out; }' + MAIN,
-    note="Building output by branching on each input byte is exactly how a validator is written (the compiler's own lexer works this way). Which branches are safe is the programmer's decision.")
+add(20, "Laundering untrusted bytes through control flow", "reject",
+    'string launder(Tainted t) { string out = ""; for (int i = 0; i < t.len(); i += 1) { if (t.at(i) == 60) { out += "<"; } else { out += "a"; } } return out; }' + MAIN, "CWE-20",
+    "IMPLICIT-FLOW-V0.1 (decisions 9 and 19): byte access to input is reserved for audited decoders (R1), and the bytes and length of input are labelled, so text chosen by them is input (R4).")
 # Terminal output is a LogText sink; Html and CsvText require explicit escape_log() re-encoding.
 # The remaining reference-identity and allocator proofs are research models, not output-sink proofs.
 # The aggregate CCAM bridge is separately scoped and does not change these output-context verdicts.
@@ -540,7 +540,7 @@ add(306, "Missing authentication for critical function (an operation only the lo
 add(307, "Improper restriction of excessive authentication attempts", "logic",
     'bool try_login(Tainted pw) { return verify_password(pw, "cap1$pbkdf2-sha256$600000$00$00"); }' + MAIN, note="Rate limiting is a design decision (the slow password hash already limits guessing speed).")
 add(308, "Use of single-factor authentication", "na", note="Design concern.")
-add(521, "Weak password requirements", "logic", "bool acceptable(Tainted pw) { return pw.len() >= 1; }" + MAIN, note="Password rules are policy.")
+add(521, "Weak password requirements", "logic", "Tainted bool acceptable(Tainted pw) { return pw.len() >= 1; }" + MAIN, note="Password rules are policy.")
 add(522, "Insufficiently protected credentials", "reject",
     'int main() { if (let token = secret_env("TOKEN", 65536)) { println("token loaded: " + token); } return 0; }', "CWE-200")
 add(620, "Unverified password change", "logic",

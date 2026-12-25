@@ -66,7 +66,7 @@ export struct Source { Directory? root; RelPath? rel; string name; bool std; }
 
 // The source text of s: a file, or a file of the compiler's built-in copy of Seachest
 // (compiler/seachest_embed.cap) when its name is in SEACHEST_EMBED_DIR.
-Tainted? read_source(Source s, int limit) {
+Tainted? read_source(Source s, Tainted int limit) {
     string path = s.name;
     int pre = SEACHEST_EMBED_DIR.len();
     if (path.len() > pre && path.slice(0, pre) == SEACHEST_EMBED_DIR) {
@@ -530,8 +530,8 @@ export int compile(Ctx ctx, string cmd, List<Source> paths, string rt_path, Sour
             break;
         }
         budget.files += 1;
-        int remaining = MAX_TOTAL_SOURCE_BYTES - budget.source_bytes;
-        int file_limit = MAX_SOURCE_BYTES;
+        Tainted int remaining = MAX_TOTAL_SOURCE_BYTES - budget.source_bytes;
+        Tainted int file_limit = MAX_SOURCE_BYTES;
         if (remaining < file_limit) { file_limit = remaining; }
         if (let src = read_source(here, file_limit)) {
             budget.source_bytes += src.len();
@@ -607,6 +607,15 @@ export int compile(Ctx ctx, string cmd, List<Source> paths, string rt_path, Sour
 
     Checker c = new_checker(ctx);
     c.seachest_files = members;
+    c.decoder_files = decoder_members(ctx.sources);
+    // The native runtime given with --rt is linked into every native program, so it is not one
+    // of the program's own files: the pins compare the program's sources without it.
+    List<Tainted> own = new List<Tainted>();
+    for (int si = 0; si < ctx.sources.len() && si < ctx.files.len(); si += 1) {
+        if (rt_path == "" || ctx.files[si] != rt_path) { own.push(ctx.sources[si]); }
+    }
+    c.build_pins = source_pins(own);
+    c.whole_pinned = c.build_pins == build_source_pins();
     c.privileged_files = privileges;
     c.privileged_named = named_privileges;
     c.net_ipv4 = net_ipv4;

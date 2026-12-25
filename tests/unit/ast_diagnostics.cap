@@ -1,5 +1,7 @@
 // Unit tests of compiler/ast.cap's diagnostic helpers, run by tests/run.sh and measured by
 // tests/coverage.py: `capstan test compiler/ast.cap tests/unit/ast_diagnostics.cap`.
+import std "text";
+
 test "source_excerpt gives the diagnostic's line, made safe for a terminal" {
     Ctx c = new Ctx{files: new List<string>(), sources: new List<Tainted>(), diags: new List<Diag>(), release: false, strict: true, keep_checks: false, seachest_tests: false};
     c.files.push("input.cap");
@@ -23,10 +25,8 @@ test "source_excerpt gives the diagnostic's line, made safe for a terminal" {
             if (dir_write_log(t, "excerpt.log", x) == 0) {
                 if (let back = dir_read(t, "excerpt.log", 4096)) {
                     raw_escape = false;
-                    for (int i = 0; i < back.len(); i += 1) {
-                        if (back.at(i) == 27) { raw_escape = true; }
-                        if (i + 1 < back.len() && back.at(i) == 92 && back.at(i + 1) == 'x') { quoted_escape = true; }
-                    }
+                    if (text_contains(back, taint(char_str(27)))) { raw_escape = true; }
+                    if (text_contains(back, taint("\\x"))) { quoted_escape = true; }
                 }
                 assert(dir_remove(t, "excerpt.log") == 0);
             }

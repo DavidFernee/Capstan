@@ -27,6 +27,8 @@ import json, os, subprocess, sys, tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
+sys.path.insert(0, os.path.dirname(HERE))
+from katfile import write_kat  # requests as program text (IMPLICIT-FLOW-V0.1 decision 19)
 AUTH = "fail authentication failed"
 
 
@@ -132,13 +134,14 @@ def main():
     todo = cases()
     with tempfile.TemporaryDirectory() as d:
         c, exe = os.path.join(d, "p.c"), os.path.join(d, "p")
+        srcs.append(os.path.join(d, "kat.cap"))
+        write_kat(srcs[-1], [req for req, _, _ in todo])
         built = subprocess.run([capstanc, "build", "--strict", "--seachest-tests", "-o", c] + srcs, capture_output=True, text=True)
         if built.returncode != 0:
             print("FAIL l3-aes-gcm does not compile with --strict:\n" + (built.stdout + built.stderr)[-2000:])
             return 1
         subprocess.run([cc] + flags + [c, "-o", exe, "-lm"], check=True)
-        stdin = "".join(req + "\n" for req, _, _ in todo)
-        p = subprocess.run([exe], input=stdin, capture_output=True, text=True, timeout=900)
+        p = subprocess.run([exe], capture_output=True, text=True, timeout=900)
     got = p.stdout.splitlines()
     want = [line for _, lines, _ in todo for line in lines]
     if p.returncode != 0 or got != want:

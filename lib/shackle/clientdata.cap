@@ -291,7 +291,8 @@ ClientData clientdata_bad(string why) {
     return new ClientData{ok: false, error: why, type: taint(""), challenge: taint(""), origin: taint(""), cross_origin: -1, has_top_origin: false, top_origin: taint("")};
 }
 
-bool clientdata_name_is(Tainted name, string want) { return name == want; }
+// `want` is fixed text, so the comparison is a decision (IMPLICIT-FLOW-V0.1 R6), not a Tainted bool.
+bool clientdata_name_is(Tainted name, const string want) { return name == want; }
 
 export ClientData clientdata_parse(Tainted json) {
     if (json.len() > CLIENTDATA_MAX_BYTES) { return clientdata_bad("client data too long"); }

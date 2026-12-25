@@ -75,13 +75,9 @@ bool leaky_equal(List<int> a, List<int> b) {
 
 void main() {
     int samples = 2000;
+    // The count is validated rather than decoded byte by byte (IMPLICIT-FLOW-V0.1 R1).
     if (let line = read_line(16)) {
-        int v = 0;
-        for (int i = 0; i < line.len(); i += 1) {
-            int dg = line.at(i) - '0';
-            if (dg >= 0 && dg <= 9) { v = v * 10 + dg; }
-        }
-        if (v > 0 && v <= 1000000) { samples = v; }
+        if (let v = validate_range(line, 1, 1000000)) { samples = v; }
     }
     ScDrbg d = sc_drbg_instantiate(fill(32, 7), fill(16, 9), new List<int>());
     int check = 0;

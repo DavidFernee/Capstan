@@ -18,7 +18,7 @@ CAPSTAN_LINK = os.environ.get("CAPSTAN_TEST_LINK") or os.path.join(os.path.dirna
 WS = b" \t\n\x0c\r"
 
 def show(b):
-    return ",".join(str(x) for x in b)
+    return b.hex()
 
 def lower(b):
     return bytes(c + 32 if 65 <= c <= 90 else c for c in b)
@@ -33,9 +33,10 @@ def expected(h, n):
     parts = h.split(b",")
     split = "none" if len(parts) > 8 else "".join("[" + show(p) + "]" for p in parts)
     count = 0 if not n else h.count(n)
-    eqic = int(len(h) == len(n) and lower(h) == lower(n))
-    return "%d %d %d %d %d %d | %s | %s | %s | %s" % (
-        find(h, n, 0), find(h, n, 3), count, int(h.startswith(n)), int(h.endswith(n)), eqic,
+    eqic = len(h) == len(n) and lower(h) == lower(n)
+    tf = lambda b: "true" if b else "false"
+    return "%d %d %d %s %s %s | %s | %s | %s | %s" % (
+        find(h, n, 0), find(h, n, 3), count, tf(h.startswith(n)), tf(h.endswith(n)), tf(eqic),
         split, show(h.strip(WS)), show(lower(h)), show(upper(h)))
 
 def records(n, seed):
@@ -69,13 +70,14 @@ def main():
     n = int(argv[argv.index("--records") + 1]) if "--records" in argv else 20000
     seed = int(argv[argv.index("--seed") + 1]) if "--seed" in argv else 20261208
     capstanc = os.path.join(root, "build", "capstanc")
-    srcs = [os.path.join(root, "lib", "std", "text.cap"), os.path.join(root, "tests", "std", "text_diff.cap")]
+    srcs = [os.path.join(root, "lib", "std", "text.cap"), os.path.join(root, "lib", "std", "encoding.cap"),
+            os.path.join(root, "tests", "std", "text_diff.cap")]
     recs = records(n, seed)
     with tempfile.TemporaryDirectory() as tmp:
         data = os.path.join(tmp, "in.bin")
         with open(data, "wb") as f:
             for h, nd in recs:
-                f.write(bytes([len(h)]) + h + bytes([len(nd)]) + nd)
+                f.write((h.hex() + " " + nd.hex() + "\n").encode())
         builds = []
         c = os.path.join(tmp, "d.c"); exe = os.path.join(tmp, "d")
         subprocess.run([capstanc, "build", "--strict", "-o", c] + srcs, check=True)

@@ -2,7 +2,8 @@
 """Seachest zeroisation, observed in the process's memory.
 
 zeroise.cap opens a known-answer handle (so its DRBG state is computable), imports an HMAC
-key and an AES-256 key and uses each, then pauses twice, blocked reading standard input.
+key, an AES-256 key and a secret handle, derives a second secret from it, uses each, then
+pauses twice, blocked reading standard input.
 While it is blocked, this test reads every writable mapping of the process through
 /proc/<pid>/mem and looks for each target, both as the program holds bytes (one 64-bit word
 per byte) and packed:
@@ -12,7 +13,8 @@ per byte) and packed:
   only by the caller's lists, which are garbage by then, must not be, because the runtime
   wipes every block it frees;
 - at the second pause, after seachest_mac_key_zeroise, seachest_aead_key_zeroise and
-  seachest_zeroise and one collection, none of them may be found anywhere, nor values
+  seachest_zeroise and one collection (the two secret handles, one imported and one derived
+  from it inside the module, are wiped by seachest_zeroise alone), none of them may be found anywhere, nor values
   derived from the HMAC key that would let a holder compute tags: K0 XOR ipad and opad (as
   bytes and as SHA-256's big-endian message words) and the inner and outer chaining values.
   A control HMAC context held by the program shows at the first pause that the search finds
@@ -51,6 +53,10 @@ def pattern(n, mul, add):
 
 MAC_BYTES = pattern(32, 73, 41)
 AEAD_BYTES = pattern(32, 101, 13)
+SECRET_BYTES = pattern(48, 97, 19)
+# seachest_hmac_secret binds the output's usage and length (docs/seachest/GUIDE.md): message
+# 0x02, then "Seachest secret v1", Chain (2), 48 as two bytes, index 0.
+CHAIN_BYTES = hmac.new(SECRET_BYTES, b"\x02" + b"Seachest secret v1" + bytes([2, 0, 48, 0]), hashlib.sha384).digest()
 ENTROPY = pattern(48, 29, 7)
 NONCE = pattern(16, 53, 3)
 PERSO = b"Seachest known-answer test handle"
@@ -137,7 +143,8 @@ MAC_IPAD = bytes(b ^ 0x36 for b in MAC_BYTES.ljust(64, b"\0"))
 MAC_OPAD = bytes(b ^ 0x5C for b in MAC_BYTES.ljust(64, b"\0"))
 
 
-MODULE_HELD = {"the HMAC key": MAC_BYTES, "the AES-256 key": AEAD_BYTES, "the DRBG's Key": DRBG_KB, "the DRBG's V": DRBG_VB}
+MODULE_HELD = {"the HMAC key": MAC_BYTES, "the AES-256 key": AEAD_BYTES, "the DRBG's Key": DRBG_KB, "the DRBG's V": DRBG_VB,
+               "a secret handle's bytes": SECRET_BYTES, "a secret derived into a handle": CHAIN_BYTES}
 CALLER_ONLY = {"the entropy input": ENTROPY, "the nonce": NONCE}
 # Key-equivalent values derived from the HMAC key: K0 XOR ipad and opad, as bytes and as the
 # big-endian 32-bit message words SHA-256 reads, and the inner and outer chaining values
@@ -360,7 +367,7 @@ def main():
         if res.startswith("FAIL"):
             print(res)
             return 1
-    print("seachest zeroise: the HMAC key, AES-256 key and DRBG Key and V are in memory while in use; after the zeroise "
+    print("seachest zeroise: the HMAC key, AES-256 key, DRBG Key and V and two secret handles are in memory while in use; after the zeroise "
           "services and a collection, none of them, nor the HMAC key's padded forms and chaining values, is in memory in "
           "the forms searched; freed entropy and nonce lists are wiped (" + "; ".join(results) + ")")
     return 0

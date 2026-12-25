@@ -133,7 +133,8 @@ int lsp_hex_val(int c) {
 }
 
 // Does s contain needle starting at i?
-bool lsp_has_at(Tainted s, int i, string needle) {
+// Comparing input with a computed string is input (IMPLICIT-FLOW-V0.1 R2).
+Tainted bool lsp_has_at(Tainted s, int i, string needle) {
     if (i < 0 || i + needle.len() > s.len()) { return false; }
     return s.slice(i, i + needle.len()) == needle;
 }
@@ -925,7 +926,7 @@ string name_dir(string name) {
 // The text of an imported file: an open document with that URI, or the file on
 // disk if the URI is inside the workspace root. Disk paths are relative to the
 // server's working directory, which editors set to the workspace root.
-Tainted? import_text(Server srv, Tainted uri, int max_bytes) {
+Tainted? import_text(Server srv, Tainted uri, Tainted int max_bytes) {
     int di = doc_index(srv, uri);
     if (di >= 0) { return srv.docs[di].text; }
     // A standard-library file: "capstan-std:/" + a validated relative path below --stdlib.
@@ -1028,8 +1029,8 @@ Ctx check_doc(Server srv, Doc doc, List<string> names, List<int> at_line, List<i
             at_line.push(at_line[ofile]);
             at_col.push(at_col[ofile]);
         }
-        int remaining = MAX_TOTAL_SOURCE_BYTES - budget.source_bytes;
-        int source_limit = MAX_SOURCE_BYTES;
+        Tainted int remaining = MAX_TOTAL_SOURCE_BYTES - budget.source_bytes;
+        Tainted int source_limit = MAX_SOURCE_BYTES;
         if (remaining < source_limit) { source_limit = remaining; }
         Tainted? found = none;
         if (index == 0) { found = doc.text; } else { found = import_text(srv, uri, source_limit); }
@@ -1097,6 +1098,9 @@ Ctx check_doc(Server srv, Doc doc, List<string> names, List<int> at_line, List<i
             if (decls[m].k == N_FN && decls[m].s == "main") { has_main = true; }
         }
         Checker c = new_checker(ctx);
+        c.decoder_files = decoder_members(ctx.sources);
+        c.build_pins = source_pins(ctx.sources);
+        c.whole_pinned = c.build_pins == build_source_pins();
         // Which files are Seachest, as the compiler decides it: by the text pinned for the
         // file's name, never by its path (compiler/seachest_pin.cap).
         List<bool> members = new List<bool>();

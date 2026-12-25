@@ -1,7 +1,7 @@
 // spec: builtins.crypto
-// Built with lib/seachest/api.cap and lib/seachest/kw.cap (which imports aes.cap) and run by
-// tests/seachest/kw/check.py, which writes one request per line on standard input and checks
-// one answer line per request. Requests are a letter and fields of hex bytes separated by
+// Built with lib/seachest/api.cap and lib/seachest/kw.cap (which imports aes.cap) and a file of
+// requests that tests/seachest/kw/check.py generates (kat_lines(), tests/seachest/katfile.py), and
+// run by it, which checks one answer line per request. Requests are a letter and fields of hex bytes separated by
 // spaces ("-" is empty):
 //
 //   D key data            the AES-256 inverse cipher on each 16-byte block, four at a time
@@ -12,7 +12,8 @@
 //   W                     wiped and wrongly-sized keys refuse to decipher
 //   B                     lists holding values outside 0..255 are refused
 //
-// No primitive constant lives here: vectors arrive as hex on standard input.
+// No primitive constant lives here: vectors arrive as hex in the generated file. They are program
+// text there, not input, because Seachest takes ordinary bytes (IMPLICIT-FLOW-V0.1 decision 19).
 
 int hex_digit(int c) {
     if (c >= 48 && c <= 57) { return c - 48; }
@@ -32,7 +33,7 @@ string hex(List<int> bytes) {
 }
 
 // The space-separated fields after the request letter, each decoded from hex.
-List<List<int>> fields(Tainted line) {
+List<List<int>> fields(string line) {
     List<List<int>> out = new List<List<int>>();
     int i = 1;
     while (i < line.len()) {
@@ -130,9 +131,10 @@ void bad_bytes() {
 }
 
 void main() {
-    bool more = true;
-    while (more) {
-        if (let line = read_line(1048576)) {
+    List<string> requests = kat_lines();
+    for (int r = 0; r < requests.len(); r += 1) {
+        string line = requests[r];
+        {
             if (line.len() > 0) {
                 int op = line.at(0);
                 List<List<int>> f = fields(line);
@@ -146,8 +148,6 @@ void main() {
                 if (op == 87) { wiped(); }
                 if (op == 66) { bad_bytes(); }
             }
-        } else {
-            more = false;
         }
     }
 }

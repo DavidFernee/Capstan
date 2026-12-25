@@ -97,3 +97,85 @@ string seachest_hex(List<int> b) {
     }
     return join(parts, "");
 }
+
+// ---- audited decoders (decision 10 of 13 December 2026; IMPLICIT-FLOW-V0.1 R7) ---------------
+//
+// A decoder on the audited list may unmark a number it has decoded: unmark() turns a Tainted int
+// or Tainted bool into an int or bool, and nothing else ever does. Membership is pinned identity,
+// as for Seachest: a file is an audited decoder exactly when the SHA-256 of its text is one of
+// the pins below, whatever its path or name. So a copy of a decoder elsewhere is the same audited
+// code, and a decoder changed by one byte, or a file claiming a decoder's name or directory, is an
+// ordinary file. Each entry is "sha256 path", the path saying where the audited text lives (only
+// under lib/std/, lib/net/, lib/shackle/, lib/shroud/ or compiler/). tests/run.sh checks that each
+// pin matches its file, that every path is in those directories, and that the number of unmark()
+// sites in the repository stays under tests/unmark_ceiling.txt; scripts/decoder-pins.py prints
+// the current pins for a reviewed change. A decoder edited without a new pin loses the right to
+// unmark, and the compiler then refuses its unmark() sites: the rule fails closed.
+export List<string> decoder_pins() {
+    List<string> pins = new List<string>();
+    pins.push("0ec326fb5d193c1db4fe0a917be8db63f44ed42676c9156fb7439a53337710a2 compiler/lexer.cap");
+    pins.push("23550129f8118767778b7d2672b4ef1e5a8ebdcc4c591856c0b6a4d20f1cec1a compiler/ast.cap");
+    pins.push("ff3389665b0de722d6519be9bf4309c2225d578e156c88897da5b8a6517ad0c6 lib/std/utf8.cap");
+    pins.push("09e594f484db0e1e301bfc098e2c4ea4b066e209a8ac0fbc10f8e4023b4c632d lib/std/encoding.cap");
+    pins.push("049cc178e132cbd2176557cdbe74e9604cd7493181f2f30823dd62e27cb67805 lib/std/text.cap");
+    pins.push("c25828714922955fee9db1f7c20df732278c1e3502756511c3f4df19ef71c647 lib/std/num.cap");
+    pins.push("38f392667ab86fb85dbacc51705aa88f1597e07c39e9e88ada9f74d863a9d787 lib/std/core.cap");
+    pins.push("07b2d422b62dfb7347ca74c686db42b0011f72069a70cc51f18f51656852b883 lib/std/collections.cap");
+    pins.push("ee481f0ba221cf765ff4e2241cae26b649544664bbb6e554e80b0f34fce8729d lib/std/json.cap");
+    pins.push("727bb64bcd0ad6b8fcf6c3f1e3dc2f9e1fc6c11f19425ddf7a951ad2aad586c9 lib/std/regex.cap");
+    pins.push("9f8508d6cbecd37a40e9bbda81a9c48956e593eb6753f81feb83ca8ca257598d lib/shackle/cbor.cap");
+    pins.push("f72d2bb9d381152fb11e238410333f629e2ff12da5be98451e3d1c177374fda2 lib/shroud/wayland_wire.cap");
+    return pins;
+}
+
+// True when src is the text of an audited decoder (see above).
+export bool decoder_text_pinned(Tainted src) {
+    List<int> bytes = new List<int>();
+    for (int i = 0; i < src.len(); i += 1) { bytes.push(src.at(i)); }
+    string got = seachest_hex(sc_sha256(bytes));
+    List<string> pins = decoder_pins();
+    for (int k = 0; k < pins.len(); k += 1) {
+        if (pins[k].len() > 64 && pins[k].slice(0, 64) == got) { return true; }
+    }
+    return false;
+}
+
+// Per file of a loaded program (ctx.files, ctx.sources): is it an audited decoder?
+export List<bool> decoder_members(List<Tainted> sources) {
+    List<bool> out = new List<bool>();
+    for (int i = 0; i < sources.len(); i += 1) { out.push(decoder_text_pinned(sources[i])); }
+    return out;
+}
+
+// ---- whole-program pins (decisions 10 and 16; recorded for review on #1094) ---------------
+//
+// The SHA-256 of each file of a program, sorted and joined by ",". build_source_pins() is this
+// string for the program being compiled, written into it as a literal when it is built, so a
+// compiler carries the pins of its own sources. The program it is compiling is its own whole
+// pinned program exactly when its pins equal the compiler's: then, and only then, unmark() is
+// allowed and every file counts as an audited decoder (decision 16). A copy of some or all of
+// the compiler's files inside any other program has other pins and gets nothing.
+export string source_pins(List<Tainted> sources) {
+    List<string> hs = new List<string>();
+    for (int i = 0; i < sources.len(); i += 1) {
+        List<int> bytes = new List<int>();
+        for (int j = 0; j < sources[i].len(); j += 1) { bytes.push(sources[i].at(j)); }
+        string h = seachest_hex(sc_sha256(bytes));
+        int k = hs.len();
+        hs.push(h);
+        while (k > 0 && pin_before(h, hs[k - 1])) {
+            hs[k] = hs[k - 1];
+            k -= 1;
+        }
+        hs[k] = h;
+    }
+    return join(hs, ",");
+}
+
+// Byte order of two hex digests.
+bool pin_before(string a, string b) {
+    for (int i = 0; i < a.len() && i < b.len(); i += 1) {
+        if (a.at(i) != b.at(i)) { return a.at(i) < b.at(i); }
+    }
+    return a.len() < b.len();
+}

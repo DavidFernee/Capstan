@@ -1,4 +1,5 @@
 // Purser | shipboard stores, single operator edition
+import std "text";
 struct Stock {string title; string unit; string room; int qty; int floor; int target; int due; int refno; bool counted;}
 struct Entry {int item; int kind; int qty; int prior; int after;int refno;int pending;}
 struct Book {List<Stock> items; List<Entry> entries; string journal;}
@@ -50,8 +51,7 @@ int pending_after(Stock s,int kind,int q){
 // Detect sequential stale edits. Still requires one writer per folder.
 bool journal_matches(Directory dir,string expected){
  if(let raw=dir_read(dir,"purser.log",16005)){
-  if(raw.len()!=expected.len()){return false;}
-  for(int j=0;j<raw.len();j+=1){if(raw.at(j)!=expected.at(j)){return false;}}
+  if(raw!=expected){return false;}
   return true;
  }
  return expected.len()==4 && dir_error(dir)==-21;
@@ -72,21 +72,34 @@ bool post(Book b,Directory store,int id,int kind,int q,bool save){
  s.qty=after;b.journal=b.journal+rec;
  return true;
 }
+// The seven digits of a record, leading zeros and all: with the prefix put in front they are one
+// number from base to base+9999999, so the range check is also the check on the length.
+int? record_number(Tainted prefix,Tainted part,int base){
+ if(let v=validate_range(prefix+part,base,base+9999999)){return v-base;}
+ return none;
+}
+// The journal is "PS01", then records of seven digits, each ended by "|".
 bool replay(Book b,Directory dir,Tainted raw){
- if(raw.len()<4 || raw.len()>16004 || (raw.len()-4)%8!=0){return false;}
- if(raw.at(0)!=80 || raw.at(1)!=83 || raw.at(2)!=48 || raw.at(3)!=49){return false;}
- for(int p=4;p<raw.len();p+=8){
-  int num=0;
-  for(int j=0;j<7;j+=1){
-   int digit=raw.at(p+j)-48;
-   if(digit<0 || digit>9){return false;}
-   num=num*10+digit;
+ if(let halves=text_split(raw,83,2)){
+  if(halves.len()!=2){return false;}
+  if(halves[0]!="P"){return false;}
+  if(let parts=text_split(halves[1],124,2001)){
+   if(parts.len()==1){return parts[0]=="01";}
+   if(parts[parts.len()-1]!=""){return false;}
+   for(int j=0;j<parts.len()-1;j+=1){
+    int num=-1;
+    if(j==0){
+     if(let v=record_number(taint("1"),parts[j],1010000000)){num=v;}
+    }else if(let v=record_number(taint("1"),parts[j],10000000)){num=v;}
+    if(num<0){return false;}
+    int id=num/1000000;int kind=num/100000%10;int q=num/10%10000;
+    if(check_digit(id,kind,q,b.entries.len())!=num%10){return false;}
+    if(!post(b,dir,id,kind,q,false)){return false;}
+   }
+   return true;
   }
-  int id=num/1000000;int kind=num/100000%10;int q=num/10%10000;
-  if(raw.at(p+7)!=124 || check_digit(id,kind,q,b.entries.len())!=num%10){return false;}
-  if(!post(b,dir,id,kind,q,false)){return false;}
  }
- return true;
+ return false;
 }
 bool restore(Book b,Directory dir){
  if(let raw=dir_read(dir,"purser.log",16005)){return replay(b,dir,raw);}

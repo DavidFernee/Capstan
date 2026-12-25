@@ -1,0 +1,17 @@
+// expect: unmark() is reserved for the audited decoder modules
+// spec: types.tainted
+// Decision 10 attack: rebuild input character by character from unmarked bytes and send it to a
+// data channel. Refused at unmark(): no ordinary file may remove a label. (Inside an audited
+// decoder, char_str() of an unmarked number is refused too: the laundering analysis treats every
+// unmarked number as input.)
+int main() {
+    if (let t = read_line(64)) {
+        string out = "";
+        for (int i = 0; i < t.len(); i += 1) {
+            Tainted int b = t.at(i) + 0;
+            out = out + char_str(unmark(b));
+        }
+        println(out);
+    }
+    return 0;
+}
