@@ -10,9 +10,9 @@
 // no triangle, so the solid is never smaller than the body. The head has a finer grid (2.5 mm) than the rest (6 mm).
 const int UNKNOWN=1000000;
 export struct Block_ { int ox;int oy;int oz;int cell;int nx;int ny;int nz;int ball;List<int> d; }          // ox.. cell: 1/16 mm; ball and d: 1/256 mm
-export struct Solid_ { int care;Skull? on;List<int> fat;List<int> made_of;List<int> first;List<int> next;List<int> which;Block_ head;Block_ body;int cx;int cy;int far;int nx;int ny;int nz;
+export struct Solid_ { int high;int care;Skull? on;List<int> fat;List<int> made_of;List<int> first;List<int> next;List<int> which;Block_ head;Block_ body;int cx;int cy;int far;int nx;int ny;int nz;                 // high: how high up shoulders come beside the head's own grid, 1/16 mm
     // The trunk and arms are only made solid when some hair first comes down to them; and below 60 cm under the head, when one comes down to that.
-    bool feel(int x,int y,int z){if(self.felt_in(self.head,x,y,z)){return true;}if(y>=self.head.oy*16){return false;}if(self.body.nx==0||(y<self.body.oy*16+1536&&self.body.ny<200)){int rows=122;if(y<(self.cy-9576)*16+1536){rows=216;}if(let k=self.on){self.body=block_of(k,self.made_of,self.fat,self.cx-3600,self.cy-18600+(216-rows)*96,-7200,96,76,rows,151,1800);}else{return false;}}self.care=self.care+240;bool in_=self.felt_in(self.body,x,y,z);self.care=self.care-240;if(!in_){return false;}self.far=self.far-240;return true;}       // taken a millimetre thicker where the grid is coarse, for the edge of a collar
+    bool feel(int x,int y,int z){if(self.felt_in(self.head,x,y,z)){return true;}if(y>=self.high*16){return false;}if(self.body.nx==0||(y<self.body.oy*16+1536&&self.body.ny<200)){int rows=122;if(y<(self.cy-9576)*16+1536){rows=216;}if(let k=self.on){self.body=block_of(k,self.made_of,self.fat,self.cx-3600,self.cy-18600+(216-rows)*96,-7200,96,76,rows,151,1800);}else{return false;}}self.care=self.care+240;bool in_=self.felt_in(self.body,x,y,z);self.care=self.care-240;if(!in_){return false;}self.far=self.far-240;return true;}       // taken a millimetre thicker where the grid is coarse, for the edge of a collar
     // How far on along a hair nothing can be met, from the place last felt: nearly as far as the body is off. Out beyond the grid, 2 mm at a time.
     int spare(){if(self.far>=UNKNOWN-1000){return 512;}return m_max(self.far-360,0);}
     // Between eight places of the grid, and how it slopes there.
@@ -24,10 +24,10 @@ export struct Solid_ { int care;Skull? on;List<int> fat;List<int> made_of;List<i
         int gx=(((d[o+1]-d0)*(1024-g)+(d[p+1]-d[p])*g)*(1024-h)+((d[q+1]-d[q])*(1024-g)+(d[r+1]-d[r])*g)*h)/1048576;int gy=((a1-a0)*(1024-h)+(a3-a2)*h)/1048576;int gz=(b1-b0)/1024;
         int l=m_max(root_of(gx*gx+gy*gy+gz*gz),1);self.nx=gx*16384/l;self.ny=gy*16384/l;self.nz=gz*16384/l;return true;}
 }
-export Solid_ solid_of(Skull k,List<int> t,List<int> fat,int cx,int cy){Skull? on_whom=some_skull(k);List<int> thick_=fat;return new Solid_{care:1000,on:on_whom,fat:thick_,made_of:t,first:new List<int>(),next:new List<int>(),which:new List<int>(),head:block_of(k,t,fat,cx-2200,cy-2400,-1800,40,112,108,91,900),body:no_block(),cx:cx,cy:cy,far:0,nx:0,ny:0,nz:0};}
+export Solid_ solid_of(Skull k,List<int> t,List<int> fat,int cx,int cy){Skull? on_whom=some_skull(k);List<int> thick_=fat;return new Solid_{high:cy-2400,care:1000,on:on_whom,fat:thick_,made_of:t,first:new List<int>(),next:new List<int>(),which:new List<int>(),head:block_of(k,t,fat,cx-2200,cy-2400,-1800,40,112,108,91,900),body:no_block(),cx:cx,cy:cy,far:0,nx:0,ny:0,nz:0};}
 Block_ no_block(){return new Block_{ox:0,oy:0,oz:0,cell:1,nx:0,ny:0,nz:0,ball:1,d:new List<int>()};}
 Skull? some_skull(Skull k){return k;}
-export Solid_ no_solid(){Skull? on_whom=none;List<int> thick_=new List<int>();Block_ b=no_block();return new Solid_{care:1000,on:on_whom,fat:thick_,made_of:new List<int>(),first:new List<int>(),next:new List<int>(),which:new List<int>(),head:b,body:b,cx:0,cy:0,far:0,nx:0,ny:0,nz:0};}
+export Solid_ no_solid(){Skull? on_whom=none;List<int> thick_=new List<int>();Block_ b=no_block();return new Solid_{high:0,care:1000,on:on_whom,fat:thick_,made_of:new List<int>(),first:new List<int>(),next:new List<int>(),which:new List<int>(),head:b,body:b,cx:0,cy:0,far:0,nx:0,ny:0,nz:0};}
 Block_ block_of(Skull k,List<int> t,List<int> fat,int ox,int oy,int oz,int cell,int nx,int ny,int nz,int ball){
     Block_ b=new Block_{ox:ox,oy:oy,oz:oz,cell:cell,nx:nx,ny:ny,nz:nz,ball:ball,d:new List<int>(nx*ny*nz,UNKNOWN)};int reach=ball/16+cell*5/4;
     // Each place next to a triangle learns how far it is; then the places beyond ask only after the triangles that their neighbours found nearest.

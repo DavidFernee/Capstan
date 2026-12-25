@@ -26,17 +26,17 @@ int open_to(Sculpt_ s,int x,int y,int z,Spot l){int open=1024;for(int i=0;i<3;i+
 struct Fall_ { int r;int g;int b;int gr;int gg;int gb;int air; }                 // what falls there; what shines off it; how open it lies, 1024ths
 void falls_on(Fall_ o,Sculpt_ s,Air_grid g,Lamps q,Spot c,Spot cn,P3 n,P3 v,P3 at_,int rough,int shine,bool eye){
     P3 out_=p_add(at_,(n.x*60+v.x*90)/16384,(n.y*60+v.y*90)/16384,(n.z*60+v.z*90)/16384);P3 eye_way=g.way[g.suns+SKIES];int blur=g.reach(g.deep[g.suns+SKIES],out_.x,out_.y,out_.z);
-    int x=c.x+((cn.x*700)>>16);int y=c.y+((cn.y*700)>>16);int z=c.z+((cn.z*700)>>16);int r=0;int gg=0;int b=0;int sr=0;int sg=0;int sb=0;int nv=fx_max(dot_(n,v),400);
+    int x=c.x+((cn.x*700)>>16);int y=c.y+((cn.y*700)>>16);int z=c.z+((cn.z*700)>>16);int r=0;int gg=0;int b=0;int sr=0;int sg=0;int sb=0;int nv=fx_max(dot14(n,v),400);
     int m=(rough*rough)>>16;int mm=fx_max((m*m)>>16,40);int k=m/2;int ey=((nv*4*(ONE-k))>>16)+k;
-    for(int i=0;i<g.suns;i+=1){P3 e=q.sun[i];int nl=dot_(n,e);if(nl<=0){continue;}int narrow=5;if(g.suns==1){narrow=26;}int seen=past_head(s,x,y,z,s.way_in(e),narrow);if(seen==0){continue;}
+    for(int i=0;i<g.suns;i+=1){P3 e=q.sun[i];int nl=dot14(n,e);if(nl<=0){continue;}int narrow=5;if(g.suns==1){narrow=26;}int seen=past_head(s,x,y,z,s.way_in(e),narrow);if(seen==0){continue;}
         int by_hair=m_max(g.reach(g.deep[i],out_.x,out_.y,out_.z)-slant(blur,e,eye_way),0);int let_=g.gone(by_hair*9/10)/64;int lr=m_max(let_,g.sifted(by_hair,0));int lg=m_max(let_,g.sifted(by_hair,1));int lb=m_max(let_,g.sifted(by_hair,2));
         int w=nl*seen/16384;r+=q.sr[i]*w/1024*lr/1024;gg+=q.sg[i]*w/1024*lg/1024;b+=q.sb[i]*w/1024*lb/1024;
-        P3 h=one_long(p3(e.x+v.x,e.y+v.y,e.z+v.z));int nh=m_clamp(dot_(n,h),0,16384);int vh=m_clamp(dot_(v,h),0,16384);int f=ONE-vh*4;int f2=(f*f)>>16;f=1835+((((63701*((f2*f2)>>16))>>16)*f)>>16);f=f*shine/1000;int e3=0;
+        P3 h=unit14(p3(e.x+v.x,e.y+v.y,e.z+v.z));int nh=m_clamp(dot14(n,h),0,16384);int vh=m_clamp(dot14(v,h),0,16384);int f=ONE-vh*4;int f2=(f*f)>>16;f=1835+((((63701*((f2*f2)>>16))>>16)*f)>>16);f=f*shine/1000;int e3=0;
         if(eye){int in_=fx_step(nh,16250,16345);e3=(((f*in_)>>16)*70);}       // a wet ball shows the lamp itself
         else{for(int lobe=0;lobe<2;lobe+=1){int a2=mm;int part=42000;if(lobe==1){a2=fx_max(mm*30/100,24);part=23500;}int h2=((nh*4)*(nh*4))>>16;int d=fx_max(ONE-((h2*(ONE-a2))>>16),a2);int big=(a2<<32)/(d*d);int ex=((nl*4*(ONE-k))>>16)+k;int vis=(1<<46)/(ex*ey);int one=(((big*nl*4)>>16)*vis)>>16;e3+=(((one*f)>>16)*part)>>16;}}
         e3=fx_min(e3,1<<21);if(!eye){e3=fx_min(e3,90000);}int dim=let_*seen/1024;sr+=((q.sr[i]*e3)>>16)*dim/1024;sg+=((q.sg[i]*e3)>>16)*dim/1024;sb+=((q.sb[i]*e3)>>16)*dim/1024;}
     int kr=0;int kg=0;int kb=0;int all=1;int air=0;
-    for(int i=0;i<SKIES;i+=1){P3 e=g.way[g.suns+i];int w=dot_(n,e);if(w<=0){continue;}all+=w;int open=open_to(s,x,y,z,s.way_in(e));air+=open*w/1024;int thick_=m_max(g.reach(g.deep[g.suns+i],out_.x,out_.y,out_.z)-slant(blur,e,eye_way),0);int u=g.gone(thick_*8/10)/64;int ar=q.hr;int ag=q.hg;int ab=q.hb;if(i==0){ar=q.zr;ag=q.zg;ab=q.zb;}if(i>5){ar=q.gr;ag=q.gg;ab=q.gb;}
+    for(int i=0;i<SKIES;i+=1){P3 e=g.way[g.suns+i];int w=dot14(n,e);if(w<=0){continue;}all+=w;int open=open_to(s,x,y,z,s.way_in(e));air+=open*w/1024;int thick_=m_max(g.reach(g.deep[g.suns+i],out_.x,out_.y,out_.z)-slant(blur,e,eye_way),0);int u=g.gone(thick_*8/10)/64;int ar=q.hr;int ag=q.hg;int ab=q.hb;if(i==0){ar=q.zr;ag=q.zg;ab=q.zb;}if(i>5){ar=q.gr;ag=q.gg;ab=q.gb;}
         // Where the head itself stands in the way there is skin, which sends some back, and redder.
         int skin=1024-open;kr+=ar*w/1024*(m_max(u,g.sifted(thick_,0))+40)/1024*(open+skin*30/100)/1024;kg+=ag*w/1024*(m_max(u,g.sifted(thick_,1))+40)/1024*(open+skin*23/100)/1024;kb+=ab*w/1024*(m_max(u,g.sifted(thick_,2))+40)/1024*(open+skin*20/100)/1024;}
     kr=kr*1024/all*12/10;kg=kg*1024/all*12/10;kb=kb*1024/all*12/10;o.air=air*1024/all;int g1=ONE-nv*4;int g2=(g1*g1)>>16;int f1=1835+((((40000*((g2*g2)>>16))>>16)*g1)>>16);f1=f1*shine/1000*6/10;if(eye){f1=f1*2;}
@@ -45,21 +45,21 @@ void falls_on(Fall_ o,Sculpt_ s,Air_grid g,Lamps q,Spot c,Spot cn,P3 n,P3 v,P3 a
 // One dot of the sculpture. deep_: how near the mesh is there; dots: how many small dots across this stands for.
 export void of_sculpt(Skin_dot o,Skull k,Folk f,Air_grid g,Lamps q,Frame_ l,int t,int sx,int sy,int deep_,Dye_ dye_,Painted p,int dots){
     Sculpt_ s=k.sculpt_();int w=l.w*FINE;int hh=l.h*FINE;int d=FAR_/m_max(deep_,1);int aa=(sx*2+1-w)*ONE_/2/l.focal;int bb=(hh-1-sy*2)*ONE_/2/l.focal;int rx=l.ahead.x+(l.right.x*aa+l.up.x*bb)/ONE_;int ry=l.ahead.y+(l.right.y*aa+l.up.y*bb)/ONE_;int rz=l.ahead.z+(l.right.z*aa+l.up.z*bb)/ONE_;
-    P3 v=one_long(p3(-rx/16,-ry/16,-rz/16));Spot c=s.from_world(l.eye.x*16+rx*d/65536,l.eye.y*16+ry*d/65536,l.eye.z*16+rz*d/65536);Spot into=s.way_in(p3(-v.x,-v.y,-v.z));int foot=d*64*dots/m_max(l.focal,1);
+    P3 v=unit14(p3(-rx/16,-ry/16,-rz/16));Spot c=s.from_world(l.eye.x*16+rx*d/65536,l.eye.y*16+ry*d/65536,l.eye.z*16+rz*d/65536);Spot into=s.way_in(p3(-v.x,-v.y,-v.z));int foot=d*64*dots/m_max(l.focal,1);
     int a=f.tri[t*3];int b_=f.tri[t*3+1];int c_=f.tri[t*3+2];bool low=f.code[a]!=CLAY_||f.code[b_]!=CLAY_||f.code[c_]!=CLAY_;P3 n=p3(0,0,0);Spot cn=spot(0,0,0);
     if(!low){int x=c.x-((into.x*3000)>>16);int y=c.y-((into.y*3000)>>16);int z=c.z-((into.z*3000)>>16);int far_=0;bool met=false;if(s.far(x,y,z)<0){x=c.x;y=c.y;z=c.z;}
         for(int i=0;i<44;i+=1){int e=s.far(x+((into.x*far_)>>16),y+((into.y*far_)>>16),z+((into.z*far_)>>16));if(e<10){met=true;break;}far_+=fx_max(e*7/8,12);if(far_>12000){break;}}
         if(met){c=spot(x+((into.x*far_)>>16),y+((into.y*far_)>>16),z+((into.z*far_)>>16));}
         int wide=1300;if(s.which(c.x+s.leans(c.y),c.y,c.z)>0){wide=fx_clamp(foot,520,900);}cn=s.faces_(c.x,c.y,c.z,wide);n=s.way_out_(cn.x,cn.y,cn.z);}
     else{int da=f.nor[a*3]+f.nor[b_*3]+f.nor[c_*3];int db=f.nor[a*3+1]+f.nor[b_*3+1]+f.nor[c_*3+1];int dc=f.nor[a*3+2]+f.nor[b_*3+2]+f.nor[c_*3+2];smooth_way(f,a,b_,c_,l,rx,ry,rz,d,p);n=p.n;if(da*n.x+db*n.y+dc*n.z<0){n=p3(-n.x,-n.y,-n.z);}cn=s.way_in(n);}
-    P3 at_=s.to_world(c.x,c.y,c.z);at_=p3(at_.x/16,at_.y/16,at_.z/16);if(low){c=spot(p.r,p.g,p.b);int e=2600-s.far(c.x,c.y,c.z);if(e>0){c=spot(c.x+((cn.x*e)>>16),c.y+((cn.y*e)>>16),c.z+((cn.z*e)>>16));}}if(dot_(n,v)<0&&low){n=p3(-n.x,-n.y,-n.z);}
+    P3 at_=s.to_world(c.x,c.y,c.z);at_=p3(at_.x/16,at_.y/16,at_.z/16);if(low){c=spot(p.r,p.g,p.b);int e=2600-s.far(c.x,c.y,c.z);if(e>0){c=spot(c.x+((cn.x*e)>>16),c.y+((cn.y*e)>>16),c.z+((cn.z*e)>>16));}}if(dot14(n,v)<0&&low){n=p3(-n.x,-n.y,-n.z);}
     o.flesh=false;Fall_ e=new Fall_{r:0,g:0,b:0,gr:0,gg:0,gb:0,air:0};int tissue=SKIN_;if(!low){tissue=s.tissue(c.x,c.y,c.z);}
     if(tissue==EYEBALL_){eye_lit(o,e,s,g,q,c,into,v,at_,foot);return;}
     if(tissue==TOOTH_){falls_on(e,s,g,q,c,cn,n,v,at_,15000,900,false);int dim=fx_min(e.air*2+160,1024);o.or_=e.r*2600/4096*dim/1024+e.gr;o.og=e.g*2330/4096*dim/1024+e.gg;o.ob=e.b*1840/4096*dim/1024+e.gb;return;}
     if(tissue!=SKIN_){falls_on(e,s,g,q,c,cn,n,v,at_,18000,1000,false);dye_.at_(420,430);o.or_=dye_.r*e.r/4096+e.gr;o.og=dye_.g*e.g/4096+e.gg;o.ob=dye_.b*e.b/4096+e.gb;return;}
     Complexion m=s.skin;m.look(c.x+s.leans(c.y),c.y,c.z);
     // Pores and the small unevenness between them, where they are not lost in the size of a dot.
-    if(foot<900){int e1=170;int h0=grain_(c.x,c.y,c.z);int hx=grain_(c.x+e1,c.y,c.z)-h0;int hy=grain_(c.x,c.y+e1,c.z)-h0;int hz=grain_(c.x,c.y,c.z+e1)-h0;int much=m.coarse*(900-foot)/900/64;if(m.lip>0){much=much*(ONE-m.lip*6/10)/ONE;}n=one_long(p_add(n,-m_clamp(hx*much/22000,-2400,2400),-m_clamp(hy*much/22000,-2400,2400),-m_clamp(hz*much/22000,-2400,2400)));}
+    if(foot<900){int e1=170;int h0=grain_(c.x,c.y,c.z);int hx=grain_(c.x+e1,c.y,c.z)-h0;int hy=grain_(c.x,c.y+e1,c.z)-h0;int hz=grain_(c.x,c.y,c.z+e1)-h0;int much=m.coarse*(900-foot)/900/64;if(m.lip>0){much=much*(ONE-m.lip*6/10)/ONE;}n=unit14(p_add(n,-m_clamp(hx*much/22000,-2400,2400),-m_clamp(hy*much/22000,-2400,2400),-m_clamp(hz*much/22000,-2400,2400)));}
     falls_on(e,s,g,q,c,cn,n,v,at_,m.rough,m.shine,false);
     int melanin=1000+(m.melanin*1000/ONE-1000)*75/100;int blood=70+(m.blood*70/ONE-70)*125/100;
     dye_.at_(melanin,blood);int r=dye_.r;int gg=dye_.g;int b=dye_.b;
@@ -75,7 +75,7 @@ void smooth_way(Folk f,int a,int b,int c,Frame_ l,int rx,int ry,int rz,int d,Pai
     P3 A=p3(f.pos[a*3],f.pos[a*3+1],f.pos[a*3+2]);P3 h=p3(l.eye.x+rx*d/ONE_-A.x,l.eye.y+ry*d/ONE_-A.y,l.eye.z+rz*d/ONE_-A.z);P3 e1=p3(f.pos[b*3]-A.x,f.pos[b*3+1]-A.y,f.pos[b*3+2]-A.z);P3 e2=p3(f.pos[c*3]-A.x,f.pos[c*3+1]-A.y,f.pos[c*3+2]-A.z);
     int d11=e1.x*e1.x+e1.y*e1.y+e1.z*e1.z;int d12=e1.x*e2.x+e1.y*e2.y+e1.z*e2.z;int d22=e2.x*e2.x+e2.y*e2.y+e2.z*e2.z;int h1=h.x*e1.x+h.y*e1.y+h.z*e1.z;int h2=h.x*e2.x+h.y*e2.y+h.z*e2.z;int det=d11*d22-d12*d12;int wb=0;int wc=0;if(det>0){wb=m_clamp((h1*d22-h2*d12)*4096/det,0,4096);wc=m_clamp((h2*d11-h1*d12)*4096/det,0,4096-wb);}int wa=4096-wb-wc;
     p.r=(f.rest[a*3]*wa+f.rest[b*3]*wb+f.rest[c*3]*wc)/4096;p.g=(f.rest[a*3+1]*wa+f.rest[b*3+1]*wb+f.rest[c*3+1]*wc)/4096;p.b=(f.rest[a*3+2]*wa+f.rest[b*3+2]*wb+f.rest[c*3+2]*wc)/4096;
-    p.n=one_long(p3((f.nor[a*3]*wa+f.nor[b*3]*wb+f.nor[c*3]*wc)/4096,(f.nor[a*3+1]*wa+f.nor[b*3+1]*wb+f.nor[c*3+1]*wc)/4096,(f.nor[a*3+2]*wa+f.nor[b*3+2]*wb+f.nor[c*3+2]*wc)/4096));
+    p.n=unit14(p3((f.nor[a*3]*wa+f.nor[b*3]*wb+f.nor[c*3]*wc)/4096,(f.nor[a*3+1]*wa+f.nor[b*3+1]*wb+f.nor[c*3+1]*wc)/4096,(f.nor[a*3+2]*wa+f.nor[b*3+2]*wb+f.nor[c*3+2]*wc)/4096));
 }
 // ---- the eye ----
 // People look at whoever is before them: each eye turns to the picture's eye, as far as is easy. The iris is #1289's: fibres out from the pupil, a frill, a dark rim.

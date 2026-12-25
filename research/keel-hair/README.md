@@ -56,6 +56,23 @@ Until now the weave of every plait and twist in the library was drawn sixteen ti
 
 Nothing in those is changed. This library draws the hair in place of #1219's when it is asked to; the guide-hair idea is the one #1230 uses.
 
+## On other heads
+
+![Eight people of keel-athletes in this library's hair](images/shared-heads.jpg)
+
+*`onto/heads.cap`, by the light tracer of `research/keel-athletes`: long layers, an afro with a fade, a bob, a quiff, a curly bob, shoulder-length locs, two plaits and a crew cut.*
+
+The hair does not need #1219's people. `onto/any_head` takes any head and body as triangles, with the heights of its chin, mouth, nose and crown, and where its hairline runs. `onto/athlete` does that for the people of `research/keel-athletes`, whose head is Keel's shared one (`research/keel-visage`, #1367):
+
+```
+Skull k=skull_on(clay,sculptor,worn);                                                   // worn: their clothes, for long hair to lie on
+camera.stand(hair_on(k,sculptor,find_style("Long layers"),dry_hair(hair_type(2)),natural(8),seed,p3(0,0,0)));
+```
+
+It keeps the hairline that their own face has, and hangs as it should from a head that is turned, bowed or leaned. All 187 named styles can be asked for; brows, lashes and beards are still theirs. `sources.sh` lists the files as `ONTO`, to go after their `PHOTO`.
+
+**These files are not built by `check.sh` here,** because the people they need are on #1367's branch and not on this one. They were built and run against that branch at `afca97150`. `onto/fits.cap` put 28 people in 28 styles, some with heads turned, bowed or leaned: **none of 257,081 hairs went through** head, body or shirt, 542 were ended or left out, and at least 98 roots in 100 were within a millimetre of the skin. A few roots, by the ears, are up to 7 mm off it. Not yet tried: hair moving from one picture of a film to the next, helmets and caps, and any style but those drawn or run by `fits`. The colours of `natural` are matched by eye.
+
 ## Use it
 
 ```
@@ -68,7 +85,7 @@ png_write(here,"hello_hair.png",portrait_of(d,downpour(),head_view(d,330,440,400
 
 | To choose | Write |
 |---|---|
-| A style | `find_style("Box braids")`; `style_number(4211)`, one of 12,461; or your own: `cut("Mine",LOOSE,120,300,320,300,260).parted(-30).fringed(CURTAIN)` |
+| A style | `find_style("Box braids")`; `style_number(4211)`, one of 12,461; or your own: `cut("Mine",WORN_LOOSE,120,300,320,300,260).parted(-30).fringed(CURTAIN)` |
 | Hair | `hair_type(1)` to `hair_type(8)`; then `.coarse()` `.fine_()` `.thickly(130)` `.coloured_as(dye(7))` `.grey(40)` `.worn(600)` |
 | A beard | `d.bearded(find_beard("Full beard"))`, or `beard_number(37)`, one of 230; or your own: `whiskers("Mine").lips(150,310,98,LIP_DOWN).chins(260,150)`. Brows fuller or thinner: `d.browed(130)` |
 | Weather | Keel cloth's: `fine` `breeze` `gale` `downpour` `hard_frost`. Here: `snowfall` `sea_spray` `sticky_heat` `dry_heat` `sea_fog` `drizzle` |
@@ -106,7 +123,9 @@ Brows and lashes grow where and how #1289 grows them, each drawn as the one thin
 | `lib/rod` | A lock as an elastic rod that keeps its length, solved for all its joints at once |
 | `face/`, `lib/sculpt` | #1289's sculpture, a copy; and how it is set on a body, with its neck |
 | `lib/flesh_light` | Skin, eyes and mouth in the light that the hair lets through |
-| `lib/scalp` | Where hair grows, and the head, neck, shoulders and clothes that it lies on |
+| `lib/skull` | The shape of a head, neck and shoulders, whoever's they are |
+| `lib/scalp` | #1219's people as such a shape, and where their hair grows |
+| `onto/` | The same for any other head, and for the people of `research/keel-athletes` |
 | `lib/solid` | The body and what is worn, as a solid thing that no hair goes through |
 | `lib/tail` | How a ponytail spreads: the equation of Goldstein, Warren and Ball |
 | `lib/style`, `lib/catalogue` | What a style is; all of them |
