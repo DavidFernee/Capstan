@@ -39,6 +39,7 @@ A `Stance` is written as one would describe it: how pelvis, chest and head are t
 | `lib/flesh` | About 200 muscles, bones and pads of fat, joints crossed where they cross them; fingers that close until they touch what is held |
 | `lib/putty`, `lib/visage`, `lib/head` | The face: skull, flesh, lids, lips, ears and folds, moved by muscles and worn by years. `head` draws its measures by number and sets it on the neck |
 | `lib/thews`, `lib/neck` | The 26 muscles of a neck and which way each turns it; a head that only they can move, and somebody minding where it looks |
+| `lib/outline`, `lib/easel` | The line of chin and throat, measured; and plain clay, for looking at a shape |
 | `lib/tape` | A tailor's tape, for holding a body against published girths |
 | `lib/felt`, `lib/tailor`, `lib/shod` | Clothes cut round the body in a fitting room, then carried on it into the pose by extended position-based dynamics; shoes and socks |
 | `lib/tresses`, `lib/person_parts` | Hair by the strand, brows, lashes, beards; the colouring of skin and eyes |
@@ -53,6 +54,12 @@ A `Stance` is written as one would describe it: how pelvis, chest and head are t
 - **It stops.** A head asked to go further than 58 degrees down, 59 back, 42 to a side or 71 round goes that far and no further.
 - **Its muscles hold on to bones.** Sternomastoid runs from behind the ear to breastbone and collarbone, splenius from the skull to between the blades, and trapezius from the neck to the point of the shoulder. The first two thicken as they shorten. The shoulders stay where they are when the head moves.
 - **The head stands forward,** over the front of the shoulders and not behind them.
+
+### Chin and throat
+
+![Before above, after below: a man, a heavier man and a woman](images/chins.jpg)
+
+The jaw keeps its edge from the chin back to the ear. Behind the chin hangs the hyoid, seated against the neck, with the floor of the mouth running back to it as one broad mass; heavier and older people have more there. As a head bows, voice box and windpipe give way, so a chin comes down in front of the neck and not into it. `programs/chins 0` to `3` draws a man, a woman, a heavy man and an older woman in five positions from four sides, and `lib/outline` measures the line of a throat as an orthodontist would.
 
 ### Moved by its muscles
 
@@ -90,6 +97,7 @@ a.looks_to(60,5,0,400);                                  // or all of it at once
 | Six bodies, 1610 to 1980 mm and 55 to 104 kg | Each takes up the room its weight should, to within 3 percent, allowing for muscle being denser than water, and stands within 3.5 percent of its height (within 1 percent in these six) |
 | A man of 1860 mm and 87 kg and a woman of 1690 mm and 62 kg, taped as players are | Thirteen girths, each within two standard deviations of a published mean: neck, chest, waist, hip, flexed arm, thigh and calf |
 | A man's and a woman's neck, the head level and in six positions | From the root of the neck to the ear is 58 and 60 degrees up (published 50.0, spread 5.2), on the upright side. The shoulders move by less than 2 mm, the neck keeps its girth to within 8 percent, and head, neck and shoulders stay one piece |
+| A man's and a woman's chin | Its underside runs back 41 and 42 mm to the throat (published 40.5, spread 6.0) and meets it at 100 and 107 degrees (121.7, spread 13.9). It stands 33 and 35 mm clear of the neck when level, 15 and 14 bowed 40 degrees, 4 and 1 bowed 50 |
 | Heads asked to go too far | Stop within a degree of the published range |
 | One body in ten poses | Keeps 98 to 101 percent of its volume and the length of its bones; 8 to 24 open edges in some 87,000 triangles, so the skin is very nearly but not quite closed |
 | Shorts and a singlet carried into a drop punt | No point more than 2 mm inside the body; under 2 percent of threads stretched by more than a quarter |
@@ -100,13 +108,13 @@ a.looks_to(60,5,0,400);                                  // or all of it at once
 | What | Result |
 |---|---|
 | Strength bowing, tipping back, leaning and turning, a man and a woman | All eight within two standard deviations of people measured. A man tips back with 36 newton metres where the mean is 52; a woman bows with 22 where it is 15 |
-| A head flung from side to side | Reaches 733 degrees a second; people shaking theirs as hard as they can reach a median of 780 |
+| A head flung from side to side | Reaches 720 degrees a second; people shaking theirs as hard as they can reach a median of 780 |
 | Nobody minding it | Falls forward and hangs 54 degrees down; pulled about at random it never goes more than 8 degrees past its range |
-| Jolted as a runner is | Nods through 4 degrees if minded, 57 if not |
+| Jolted as a runner is | Nods through 4 degrees if minded, 58 if not |
 
 The strengths are partly a fit: how hard a square centimetre of muscle pulls, and where the muscles at the back are fastened, were settled with them in view. The directions, the speed and the wry neck were not.
 
-132 measurements in all. The girths are held to published means; the other limits were chosen here, not taken from a standard. The girths come from different sports (rugby backs, basketball and soccer professionals), because no full table for Australian football was found. The first limit tried for cloth, 5 percent of threads stretched by more than an eighth, was not met: 6 to 10 percent were. It was replaced by the one above and the waistband's elastic was left out of the count.
+138 measurements in all. The girths are held to published means; the other limits were chosen here, not taken from a standard. The girths come from different sports (rugby backs, basketball and soccer professionals), because no full table for Australian football was found. The first limit tried for cloth, 5 percent of threads stretched by more than an eighth, was not met: 6 to 10 percent were. It was replaced by the one above and the waistband's elastic was left out of the count.
 
 ## Known limits
 
@@ -128,5 +136,6 @@ The strengths are partly a fit: how hard a square centimetre of muscle pulls, an
 - J. T. Kajiya and T. L. Kay, *Rendering fur with three dimensional textures* (1989). S. R. Marschner and others, *Light scattering from human hair fibers* (2003). H. W. Jensen and others, *A practical model for subsurface light transport* (2001).
 - Girths: D. F. Hamilton and D. Gatherer, 27 rugby union professionals ([PMC4130114](https://pmc.ncbi.nlm.nih.gov/articles/PMC4130114)); K. Gryko and others, 35 basketball professionals ([PMC5969204](https://pmc.ncbi.nlm.nih.gov/articles/PMC5969204)); ISAK standards for 184 male and 173 female soccer players ([PMC10975034](https://pmc.ncbi.nlm.nih.gov/articles/PMC10975034)). Heights and weights in the football pictures are near those of McCaskie and others for AFL and AFLW squads ([doi 10.1186/s13102-022-00561-8](https://doi.org/10.1186/s13102-022-00561-8)). Density after W. E. Siri (1961).
 - Necks: girth of 8 women who play university football ([PMC5349392](https://pmc.ncbi.nlm.nih.gov/articles/PMC5349392)); the angle from neck to ear, 98 young adults standing ([PMC11042887](https://pmc.ncbi.nlm.nih.gov/articles/PMC11042887)); the upper neck's share of a turn ([PMC6467451](https://pmc.ncbi.nlm.nih.gov/articles/PMC6467451)); how far a neck goes, Celik and others (2023), as given in Keel's medical library (#1223), not read again here.
+- Chins: 3 measures of Nepalese adults ([Orthodontic Journal of Nepal](https://nepjol.info/index.php/OJN/article/view/51048/40642)); how a bend is shared, a review ([doi 10.1007/s10439-022-03088-8](https://link.springer.com/article/10.1007/s10439-022-03088-8)).
 - Neck muscles: sizes are means of three dissections, a thesis at [TU Delft](https://repository.tudelft.nl/file/File_4a728663-2c15-4f98-9f68-65579c3d7fe5) which also gives Kamibayashi and Richmond's (1998), and the men of [PMC10273350](https://pmc.ncbi.nlm.nih.gov/articles/PMC10273350); fibre lengths are the thesis's; women's volume against men's, [PMC3648672](https://pmc.ncbi.nlm.nih.gov/articles/PMC3648672). Strength: Vasavada, Li and Delp, *Spine* 26 (2001). A head's inertia: 21 heads ([TRID 185516](https://trid.trb.org/View/185516)). Its speed: 20 people ([doi 10.1007/BF00247595](https://link.springer.com/doi/10.1007/BF00247595)). Sharing effort: Crowninshield and Brand (1981); the smoothest path: Flash and Hogan (1985); both from general knowledge, not read again here.
 - Lengths of limbs as shares of height follow R. Drillis and R. Contini, *Body segment parameters* (1966), rounded.
