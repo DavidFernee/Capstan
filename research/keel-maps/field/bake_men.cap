@@ -1,0 +1,134 @@
+// The men, dressed by research/keel-cloth and set in the attitudes the game needs. Nobody here is a portrait of anybody.
+// Origin: for riders the seat of the saddle, for the rest the ground between their feet. They face -x.
+Lump of_bare(Bare b,int dx,int dy,int dz){Lump l=lump();for(int i=0;i<b.tri.len()/3;i+=1){for(int k=0;k<3;k+=1){int v=b.tri[i*3+k]*3;l.tri.push(l.corner_(p3(b.pos[v]/16+dx,b.pos[v+1]/16+dy,b.pos[v+2]/16+dz),p3(b.nor[v],b.nor[v+1],b.nor[v+2]),b.rgb[i],b.mat[i]));}}return l;}
+P3 to_(P3 a,P3 u,int f){return p3(a.x+u.x*f/16384,a.y+u.y*f/16384,a.z+u.z*f/16384);}
+// The weapons are research/keel-arms' own, by way of bake_arms.cap: tenths of a millimetre, the muzzle along -x, the top up, three corners and a colour to a triangle.
+List<int> digits_(string s){List<int> o=new List<int>();int v=0;bool minus=false;bool any=false;for(int i=0;i<s.len();i+=1){int c=s.at(i);if(c==45){minus=true;}else if(c>=48&&c<=57){v=v*10+c-48;any=true;}else{if(any){if(minus){v=-v;}o.push(v);}v=0;minus=false;any=false;}}return o;}
+// grip: where the hand closes on it, which is hold in the weapon's own measure; u: the way the muzzle points.
+void armed_(Lump l,string weapon,P3 hold,P3 grip,P3 u){List<int> t=digits_(weapon);P3 side=p_unit(p_cross(p3(-u.x,-u.y,-u.z),p3(0,16384,0)));P3 up=p_unit(p_cross(side,p3(-u.x,-u.y,-u.z)));Soup s=soup();
+    for(int i=0;i+9<t.len();i+=10){List<P3> c=new List<P3>();for(int k=0;k<3;k+=1){int x=hold.x-t[i+k*3];int y=t[i+k*3+1]-hold.y;int z=t[i+k*3+2]-hold.z;c.push(p3(grip.x+(u.x*x+up.x*y+side.x*z)/163840,grip.y+(u.y*x+up.y*y+side.y*z)/163840,grip.z+(u.z*x+up.z*y+side.z*z)/163840));}tri(s,0,62,t[i+9],c[0],0,0,c[1],0,0,c[2],0,0);}l.soup_(s);}
+void rifle_(Lump l,P3 grip,P3 u,bool ours,bool mine){if(ours){string w=lee_enfield_small_();if(mine){w=lee_enfield_();}armed_(l,w,p3(8900,-240,0),grip,u);}else{armed_(l,mauser_(),p3(10000,-260,0),grip,u);}}
+void bayonet_(Lump l,P3 hand,P3 u,bool _mine){armed_(l,sword_bayonet_(),p3(4880,0,0),hand,u);}
+void fixed_(Lump l,P3 grip,P3 u,bool mine){rifle_(l,grip,u,true,mine);armed_(l,sword_bayonet_(),p3(8900+4380,-240+492,0),grip,u);}
+// Somebody who will be looked at from arm's length: his head is kept finer.
+void close_to(Set_ q,int near,int far){q.face=1520;if(q.name=="hurt"){q.face=620;}if(q.name=="layer"||q.name=="mg gunner"||q.name=="mg loader"){q.face=1040;}if(q.name=="server"||q.name=="their server"){q.face=1330;}if(q.name=="lead stoop"){q.face=1330;}bake(q,near,far);}
+// Dress the 1917 list does not have, made from what it does.
+Order called(string code){if(code=="ALH bare"){Order o=called("ALH");o.look.plume=0;return o;}
+    if(code=="abed"){Order o=called("Ottoman");o.look.hat=0;return o;}
+    if(code=="CTC white"){Order o=called("CTC");hat(o,TURBAN,0xE8E2D0,0xE8E2D0);o.on_.pop();o.on_.push(down_to(fuller(shirt(viscose().dyed(0xCFC4A6).weighing(420)),150),230));return o;}
+    if(code=="woman"){Order o=order("1914-18","AANS","a woman of the street","a woman");o.look.bare_legs=true;o.look.shoe=FLATS;o.look.shoe_rgb=0x3A2A20;o.on_.push(down_to(fuller(shirt(viscose().dyed(0x4A3440).weighing(520)),120),190));Garment c=fuller(cape(wool_coating().dyed(0x2A2830).weighing(300)),55);c.long_=900;o.on_.push(c);return o;}
+List<Order> l=campaign_1917();for(int i=0;i<l.len();i+=1){if(l[i].code==code){return l[i];}}return l[0];}
+// Whose head he has, of those in bake_heads.cap. The sergeant's is his own; -1 leaves him the plain one.
+int head_of_(Set_ q,bool hat){int w=q.who;int h=1+w%4;if(q.code=="ALH bare"&&w==30){h=3;}if(w==52){h=0;}if(w==17){h=3;}if(w==12&&q.code=="ALH officer"){h=5;}if(w==33){h=9;}if(w==37&&q.code=="ALH"){h=4;}
+    if(q.code=="Ottoman"||q.code=="Ottoman gunner"||q.code=="Ottoman MG"||q.code=="abed"){h=6+w%2;}if(q.code=="CTC"||q.code=="CTC white"){h=8;}if(q.mine){return -1;}if(q.code=="woman"){return 30;}if(!hat){h+=20;}return h;}
+// A place on the head of a figure at rest, tenths of a millimetre, where it is now: hundredths.
+P3 on_head_(Outfit x,int a,int b,int c){return with_the_head(x,p3(a,b,c));}
+// All but the skin and hair of the old head and neck, which a carved head takes the place of.
+Lump without_head_(Lump l,P3 o,P3 up){Lump r=lump();for(int i=0;i+2<l.tri.len();i+=3){bool out_=false;int m=l.mat[l.tri[i]];if(m==SKIN||m==HAIR){int v=l.tri[i]*3;int x=l.pos[v]-o.x/100;int y=l.pos[v+1]-o.y/100;int z=l.pos[v+2]-o.z/100;int h=(x*up.x+y*up.y+z*up.z)/10000;int far=x*x+y*y+z*z-h*h;if(h> -178&&(far<150*150||(m==HAIR&&far<260*260))){out_=true;}}else if((m==17||m==36)&&l.rgb[l.tri[i]]==0x1E2A55){int v=l.tri[i]*3;int x=l.pos[v]-o.x/100;int y=l.pos[v+1]-o.y/100;int z=l.pos[v+2]-o.z/100;if((x*up.x+y*up.y+z*up.z)/10000> -128){out_=true;}}
+    if(!out_){for(int k=0;k<3;k+=1){int v=l.tri[i+k];r.tri.push(r.corner_(p3(l.pos[v*3],l.pos[v*3+1],l.pos[v*3+2]),p3(l.nor[v*3],l.nor[v*3+1],l.nor[v*3+2]),l.rgb[v],l.mat[v]));}}}return r;}
+// A hat goes on the head and turns with it, so it is a model of its own, kept fine, in the head's own directions: one for each sort of dress.
+Lump hat_of_(Lump l,P3 o,P3 x,P3 y,P3 z,bool take){Lump r=lump();x=p_unit(x);y=p_unit(y);z=p_unit(z);for(int i=0;i+2<l.tri.len();i+=3){int m=l.mat[l.tri[i]];bool on=m!=SKIN&&m!=HAIR&&m!=62;for(int k=0;k<3&&on;k+=1){int v=l.tri[i+k]*3;int a=l.pos[v]-o.x/100;int b=l.pos[v+1]-o.y/100;int c=l.pos[v+2]-o.z/100;int p=(a*x.x+b*x.y+c*x.z)/16384;int q=(a*y.x+b*y.y+c*y.z)/16384;int s=(a*z.x+b*z.y+c*z.z)/16384;if(q<22&&!(l.rgb[l.tri[i]]==0x4A2E1E&&q> -140)){on=false;}if(p*p+s*s>232*232||q>330){on=false;}}
+    if(on!=take){continue;}for(int k=0;k<3;k+=1){int v=l.tri[i+k];P3 p=p3(l.pos[v*3],l.pos[v*3+1],l.pos[v*3+2]);P3 n=p3(l.nor[v*3],l.nor[v*3+1],l.nor[v*3+2]);int stuff=l.mat[v];if(take){p=p3(p.x*100-o.x,p.y*100-o.y,p.z*100-o.z);p=p3((p.x*x.x+p.y*x.y+p.z*x.z)/1638400,(p.x*y.x+p.y*y.y+p.z*y.z)/1638400,(p.x*z.x+p.y*z.y+p.z*z.z)/1638400);n=p3((n.x*x.x+n.y*x.y+n.z*x.z)/16384,(n.x*y.x+n.y*y.y+n.z*y.z)/16384,(n.x*z.x+n.y*z.y+n.z*z.z)/16384);if(stuff==CLOTH){stuff=58;}}r.tri.push(r.corner_(p,n,l.rgb[v],stuff));}}return r;}
+// His hands are bake_hands.cap's: 0 hanging, 1 closed, 2 open. Each is put at the wrist, along the forearm, and turned so that what it holds lies across the palm.
+int hand_of_(Set_ q,int side){if(q.arms==2||q.arms==4||q.arms==5){return 1;}if(q.arms==1||(q.seated&&q.arms!=6)){return 1;}string n=q.name;if(n=="surrender"||n=="crowd 5"||n.len()>5&&n.at(0)==103&&n.at(1)==97){return 2;}if(side==1&&(n=="crowd 1"||n.len()>9&&(n.at(5)==98||n.at(6)==98||n.at(6)==119||n.at(7)==98))){return 2;}return 0;}
+int tone_of_(int which){int i=which%20;if(i==6){return 1;}if(i==7){return 2;}if(i==8){return 3;}return 0;}
+P3 square_to_(P3 u,P3 y){int d=(u.x*y.x+u.y*y.y+u.z*y.z)/16384;P3 v=p3(u.x-y.x*d/16384,u.y-y.y*d/16384,u.z-y.z*d/16384);if(m_len(v)<1500){return p3(-16384,0,0);}return p_unit(v);}
+Lump without_hands_(Lump l,P3 wl,P3 yl,P3 wr,P3 yr){Lump r=lump();for(int i=0;i+2<l.tri.len();i+=3){bool out_=false;if(l.mat[l.tri[i]]==SKIN){int v=l.tri[i]*3;for(int s=0;s<2;s+=1){P3 w=wl;P3 y=yl;if(s==1){w=wr;y=yr;}int a=l.pos[v]-w.x;int b=l.pos[v+1]-w.y;int c=l.pos[v+2]-w.z;int h=(a*y.x+b*y.y+c*y.z)/16384;if(a*a+b*b+c*c<260*260&&h<6){out_=true;}}}
+    if(!out_){for(int k=0;k<3;k+=1){int v=l.tri[i+k];r.tri.push(r.corner_(p3(l.pos[v*3],l.pos[v*3+1],l.pos[v*3+2]),p3(l.nor[v*3],l.nor[v*3+1],l.nor[v*3+2]),l.rgb[v],l.mat[v]));}}}return r;}
+// What is sewn to this man's coat (bake_sewn.cap). Which dress has what is from research/keel-cloth's own list; none of it is a badge.
+void sewn_up_(Lump l,Set_ q,Outfit x,P3 by,int rgb,P3 neck){string c=q.code;bool coat=c=="ALH"||c=="ALH bare"||c=="NZMR"||c=="Infantry KD"||c=="ALH officer";bool turk=c=="Ottoman"||c=="Ottoman gunner"||c=="Ottoman MG";bool shirt=c=="ALH shirt";if(!coat&&!turk&&!shirt){return;}
+    P3 o=with_the_trunk(x,p3(0,14000,0));P3 f=p_sub(with_the_trunk(x,p3(-1000,14000,0)),o);P3 u=p_sub(with_the_trunk(x,p3(0,15000,0)),o);P3 s=p_sub(with_the_trunk(x,p3(0,14000,1000)),o);Trunk t=trunk_of(l,p3(o.x/100+by.x,o.y/100+by.y,o.z/100+by.z),f,u,s);
+    int dark=0x3A3024;int stuff=SEWN_BRASS;if(c=="NZMR"||c=="Infantry KD"||c=="ALH officer"){dark=0x8A6A34;}if(shirt){dark=0x6A6456;}
+    if(shirt){collar_on(l,t,rgb,neck,0);laid_on(l,t,SEWN,rgb,false,-5,0,82,17,0,2,0);for(int i=0;i<3;i+=1){button_on(l,t,stuff,dark,false,50-i*52,0,58,3);}}
+    else{if(c!="ALH officer"){if(c!="Ottoman gunner"){collar_on(l,t,shaded_(rgb,96),neck,43);}laid_on(l,t,SEWN,rgb,false,-120,-4,172,19,0,2,0);for(int i=0;i<5;i+=1){button_on(l,t,stuff,dark,false,45-i*82,-4,95,3);}}
+        for(int k=-1;k<=1;k+=2){if(coat){laid_on(l,t,SEWN,rgb,false,-128,k*84,68,56,0,4,0);laid_on(l,t,SEWN,rgb,false,-134,k*84,60,14,0,7,0);laid_on(l,t,SEWN,shaded_(rgb,103),false,-82,k*84,25,59,0,8,12);button_on(l,t,stuff,dark,false,-98,k*84,75,11);
+            if(!q.seated&&u.y>9500){laid_on(l,t,SEWN,rgb,false,-452,k*92,78,70,0,8,0);laid_on(l,t,SEWN,shaded_(rgb,103),false,-392,k*92,27,73,0,12,0);button_on(l,t,stuff,dark,false,-408,k*92,75,14);}}
+            laid_on(l,t,SEWN,rgb,true,-2,k*112,24,42,k*0,4,0);button_on(l,t,stuff,dark,true,-2,k*79,70,6);}}
+    if(c=="ALH"||c=="ALH shirt"||c=="NZMR"){pouches_on(l,t,0x6E4629);}}
+struct Set_ { string name;string code;int who;Posture p;int arms;bool seated;bool mine;int face; }     // arms: 0 none, 1 bayonet in hand, 2 rifle at the shoulder, 3 rifle on the back, 4 rifle carried
+void bake(Set_ q,int near0,int far){int near=near0;if(!q.mine){near=near0*56/100;if(near0>40){near=near0*70/100;}}Order o=called(q.code);Person p=stand_in(o,q.who);Outfit x=in_uniform(p,o);List<int> j=new List<int>(54,0);q.p.fit(p.build,true).solve(j,0,p.build);x.stand(j);int dx=0;int dy=0;int dz=0;if(q.seated){dx=-j[0];dy=95-j[1];dz=-j[2];}
+    Lump l=of_bare(given_out(x),dx,dy,dz);
+    // What he wears underneath stays on, dyed like what is over it, so that it is not seen where the two are cut too close.
+    int shirt_=0x9A927E;int best=1<<28;for(int i=0;i<l.rgb.len();i+=1){if(l.mat[i]==CLOTH||l.mat[i]==SKIN||l.mat[i]==62){continue;}int d=m_abs(l.pos[i*3]-j[12]-dx)+m_abs(l.pos[i*3+1]-j[13]-dy)+m_abs(l.pos[i*3+2]-j[14]-dz);if(d<best){best=d;shirt_=l.rgb[i];}}
+    for(int i=0;i<l.rgb.len();i+=1){if(l.mat[i]==CLOTH&&l.rgb[i]==0x23262B){l.rgb[i]=shirt_;}}
+    P3 right=p3(j[24]+dx,j[25]+dy,j[26]+dz);P3 left=p3(j[15]+dx,j[16]+dy,j[17]+dz);// The weapon lies in the palm, which is this far beyond the wrist and a little under it.
+    if(q.arms>0&&q.arms!=1&&q.arms!=3){P3 e=p_unit(p3(j[24]-j[21],j[25]-j[22],j[26]-j[23]));right=p3(right.x+e.x*78/16384,right.y+e.y*78/16384-12,right.z+e.z*78/16384);e=p_unit(p3(j[15]-j[12],j[16]-j[13],j[17]-j[14]));left=p3(left.x+e.x*78/16384,left.y+e.y*78/16384+22,left.z+e.z*78/16384);}
+    P3 chest=p3(j[3]+dx,j[4]+dy,j[5]+dz);
+    if(q.arms==1){bayonet_(l,p_add(right,-60,20,0),p_unit(p3(-16000,2600,1200)),q.mine);}
+    if(q.arms==2||q.arms==4){P3 u=p_unit(p_sub(left,right));rifle_(l,right,u,false,false);}
+    if(q.arms==5){P3 u=p_unit(p_sub(left,right));fixed_(l,right,u,q.mine);}
+    // A blanket, drawn up to the chest: he stands here as if on his feet, and the page lays him down.
+    if(q.arms==6){Soup s=soup();ball(s,CLOTH,0x5E6470,p3(-30,760,0),215,650,370);ball(s,CLOTH,0x5E6470,p3(-40,190,0),225,330,300);l.soup_(s);}
+    if(q.arms==3){rifle_(l,p3(chest.x+165,chest.y-160,chest.z-60),p_unit(p3(1200,14500,6500)),true,false);}
+    // Mine: no head, no hat, no shoulders, since that is where I look from.
+    if(q.mine){P3 c=chest;l=l.seen_by_me(c);
+        // Where the collar would be the shirt is closed, or he would look down into himself.
+        Soup s=soup();ball(s,CLOTH,shirt_,p3(c.x-15,c.y-40,c.z),140,50,190);l.soup_(s);}
+    int which=head_of_(q,o.look.hat>0);// Under a robe nothing else is to be seen.
+    if(q.code=="CTC"||q.code=="CTC white"){int robe=shirt_;int near_=1<<28;for(int i=0;i<l.mat.len();i+=1){if(l.mat[i]!=36){continue;}int d=m_abs(l.pos[i*3+1]-1380)+m_abs(l.pos[i*3+2])/2;if(d<near_&&l.pos[i*3]<-60){near_=d;robe=l.rgb[i];}}Lump over=lump();for(int i=0;i+2<l.tri.len();i+=3){int a=l.tri[i];if((l.mat[a]==CLOTH||l.mat[a]==36)&&l.rgb[a]!=robe&&l.pos[a*3+1]<1420){continue;}for(int k=0;k<3;k+=1){int v=l.tri[i+k];over.tri.push(over.corner_(p3(l.pos[v*3],l.pos[v*3+1],l.pos[v*3+2]),p3(l.nor[v*3],l.nor[v*3+1],l.nor[v*3+2]),l.rgb[v],l.mat[v]));}}l=over;}
+    Lump whole=l;P3 by=p3(dx,dy,dz);string has="";
+    if(which>=0){P3 c=on_head_(x,-120,16590,0);P3 ux=p_sub(on_head_(x,880,16590,0),c);P3 uy=p_sub(on_head_(x,-120,17590,0),c);P3 uz=p_sub(on_head_(x,-120,16590,1000),c);c=p3(c.x+dx*100,c.y+dy*100,c.z+dz*100);l=without_head_(l,c,uy);if(o.look.hat>0&&q.arms!=6){has="hat "+q.code;Lump h=hat_of_(l,c,ux,uy,uz,true);h.fine=1;h.write(has,5,1,false);l=hat_of_(l,c,ux,uy,uz,false);}
+        println("[\"@heads\",0,0,1,\""+q.name+$",{which},{c.x},{c.y},{c.z},{ux.x},{ux.y},{ux.z},{uy.x},{uy.y},{uy.z},{uz.x},{uz.y},{uz.z},"+has+"\"],");}
+    if(which>=0){int skin=skin_of_(which);for(int i=0;i<l.mat.len();i+=1){if(l.mat[i]==SKIN){l.rgb[i]=skin;}}for(int i=0;i<whole.mat.len();i+=1){if(whole.mat[i]==SKIN){whole.rgb[i]=skin;}}}
+    if(!q.mine){Lump more=lump();for(int i=0;i<l.tri.len();i+=1){int v=l.tri[i];more.tri.push(more.corner_(p3(l.pos[v*3],l.pos[v*3+1],l.pos[v*3+2]),p3(l.nor[v*3],l.nor[v*3+1],l.nor[v*3+2]),l.rgb[v],l.mat[v]));}l=more;P3 nk=with_the_trunk(x,p3(150,14950,0));sewn_up_(l,q,x,by,shirt_,p3(nk.x/100+dx,nk.y/100+dy,nk.z/100+dz));}
+    if(q.arms!=6&&q.code!="woman"){P3 wl=p3(j[15]+dx,j[16]+dy,j[17]+dz);P3 wr=p3(j[24]+dx,j[25]+dy,j[26]+dz);P3 yl=p_unit(p3(j[12]-j[15],j[13]-j[16],j[14]-j[17]));P3 yr=p_unit(p3(j[21]-j[24],j[22]-j[25],j[23]-j[26]));l=without_hands_(l,wl,yl,wr,yr);string told="";
+        for(int side=0;side<2;side+=1){P3 w=wl;P3 y=yl;if(side==1){w=wr;y=yr;}P3 u=p_sub(with_bone(x,p3(-1000,11000,0),4+side*2),with_bone(x,p3(0,11000,0),4+side*2));if(q.arms==2||q.arms==4||q.arms==5){u=p_sub(left,right);}else if(q.arms==1&&side==1){u=p3(-16000,2600,1200);}else if(q.seated){u=p3(-3000,16000,0);}
+            P3 t=square_to_(p_unit(u),y);P3 b=p_unit(p_cross(p3(-t.x,-t.y,-t.z),y));told=told+$",{hand_of_(q,side)},{w.x*100},{w.y*100},{w.z*100},{0-t.x},{0-t.y},{0-t.z},{y.x},{y.y},{y.z},{b.x},{b.y},{b.z}";}
+        int tone=0;if(which>=0){tone=tone_of_(which);}println("[\"@hands\",0,0,1,\""+q.name+$",{tone}"+told+"\"],");}
+    l.head=q.face;l.fine=near/3;if(q.code=="ALH"&&q.name.at(0)==103){l.fine=1;}if(q.arms==5||q.arms==1){l.fine=1;}if(q.mine){l.fine=1;}
+    l.write(q.name,near,1,false);l=whole;l.head=0;l.fine=far/3;if(far>0){l.write(q.name+" far",far,1,false);}println($"// {q.name}: {l.tri.len()/3} before, sleeve {shirt_} at {best}");}
+// The colour of his hands, which is his face's: how much pigment each of bake_heads.cap's people has, and what that came to when they were painted.
+int skin_of_(int which){int m=250;int i=which%20;if(i==0){m=285;}if(i==2){m=300;}if(i==3||i==10){m=235;}if(i==6){m=330;}if(i==7){m=370;}if(i==8){m=520;}if(i==9){m=265;}return ((163-(m-200)*112/1000)<<16)|((116-(m-200)*112/1000)<<8)|(95-(m-200)*120/1000);}
+Set_ set_(string name,string code,int who,Posture p,int arms,bool seated){return new Set_{name:name,code:code,who:who,p:p,arms:arms,seated:seated,mine:false,face:0};}
+Set_ mine_(Set_ s){s.mine=true;return s;}
+Posture riding(int lean){return posture(p3(0,930,0),p3(-40-lean,1384-lean*lean/900,0),0,p3(-350-lean/2,1150,70),p3(-330-lean/2,1140,-70),p3(-165,195,285),p3(-165,195,-285));}
+Posture charging(int reach){Posture p=riding(170);p.right=p3(-560,1420+reach,-330);return p;}
+Posture aiming(){Posture p=posture(p3(20,915,0),p3(-30,1365,-10),-600,p3(-560,1395,-40),p3(-215,1385,-150),p3(-230,90,130),p3(170,90,-130));return p;}
+Posture at_ease(){return posture(p3(4,930,0),p3(-10,1384,0),0,p3(-60,800,250),p3(-60,800,-250),p3(-20,90,120),p3(-10,90,-120));}
+Posture at_the_port(){Posture p=at_ease();p.left=p3(-400,1200,90);p.right=p3(-190,1030,-190);return p;}
+Posture kneels(){return posture(p3(0,470,0),p3(-90,905,0),0,p3(-420,880,110),p3(-420,870,-110),p3(-200,90,140),p3(350,110,-130));}
+Posture kneels_to_fire(){return posture(p3(0,470,0),p3(-70,915,-10),-600,p3(-600,945,-40),p3(-255,935,-150),p3(-200,90,140),p3(350,110,-130));}
+Posture walks(int f,int n){int a=f*4096/n;P3 l=p3(-20-m_cos(a)*290/16384,90+m_max(m_sin(a),0)*110/16384,100);P3 r=p3(-20+m_cos(a)*290/16384,90+m_max(-m_sin(a),0)*110/16384,-100);return posture(p3(0,922-m_abs(m_cos(a))*22/16384,0),p3(-30,1372,0),m_cos(a)*90/16384,p3(-70+m_cos(a)*170/16384,840,250),p3(-70-m_cos(a)*170/16384,840,-250),l,r);}
+Posture beckons(int f){Posture p=at_ease();p.right=p3(-430,1330,-190);if(f==1){p.right=p3(-330,1520,-210);}if(f==2){p.right=p3(-170,1590,-250);}return p;}
+Posture stooped(){return posture(p3(80,800,0),p3(-190,1210,0),0,p3(-480,800,190),p3(-480,800,-190),p3(-90,90,130),p3(170,100,-130));}
+Posture cheering(bool both){Posture p=at_ease();p.right=p3(-170,1890,-300);if(both){p.left=p3(-120,1860,320);}return p;}
+Posture pushing(int low){return posture(p3(40,870,0),p3(-190,1300-low/3,0),0,p3(-540,1190-low/2,170),p3(-540,1190-low/2,-170),p3(-150,90,110),p3(300,100,-115));}
+Posture runs(int f,int n){int a=f*4096/n;P3 l=p3(-60-m_cos(a)*330/16384,90+m_max(m_sin(a),0)*230/16384,85);P3 r=p3(-60+m_cos(a)*330/16384,90+m_max(-m_sin(a),0)*230/16384,-85);return posture(p3(0,900-m_abs(m_cos(a))*40/16384,0),p3(-130,1340,0),m_cos(a)*160/16384,p3(-430,1130,60),p3(-150,1040,-190),l,r);}
+int main(){List<Tainted> a=args(1,8,16);if(a.len()!=1){return 2;}
+    if(a[0]=="look"){close_to(set_("guard 0","ALH",52,at_ease(),0,false),24,85);close_to(set_("guard 1","ALH shirt",27,at_ease(),0,false),24,85);return 0;}
+    if(a[0]=="ours"){bake(set_("rider 0","ALH",3,riding(0),3,true),42,95);bake(set_("rider 1","ALH shirt",14,riding(25),3,true),42,95);bake(set_("rider 2","ALH",27,riding(12),3,true),42,95);
+        bake(set_("charge 0","ALH",3,charging(80),1,true),42,95);bake(set_("charge 1","ALH shirt",14,charging(190),1,true),42,95);bake(set_("charge 2","ALH",27,charging(-40),1,true),42,95);return 0;}
+    if(a[0]=="afoot"){ // Going in on foot: the rifle across him and the bayonet fixed.
+        for(int f=0;f<8;f+=1){string code="ALH";int who=3;Set_ q=set_($"advance {f}",code,who,runs(f,8),5,false);q.face=1380;bake(q,33,95);}close_to(set_("advance halt","ALH",3,at_the_port(),5,false),33,95);bake(set_("down","ALH",3,at_ease(),0,false),36,95);return 0;}
+    if(a[0]=="crew"){ // The gunners of both sides. Ours wear the drill of British infantry, since the list has no horse artillery.
+        Posture k=kneels();Posture w=at_ease();w.left=p3(-330,1060,120);w.right=p3(-310,1000,-120);Posture up=at_ease();up.left=p3(-60,1790,290);up.right=p3(-60,1800,-290);
+        close_to(set_("server","Infantry KD",61,stooped(),0,false),34,95);close_to(set_("layer","Infantry KD",19,k,0,false),34,95);close_to(set_("loader","Infantry KD",47,w,0,false),34,95);
+        close_to(set_("mg gunner","Ottoman MG",23,k,0,false),34,95);close_to(set_("mg loader","Ottoman MG",31,k,0,false),34,95);close_to(set_("their server","Ottoman gunner",12,stooped(),0,false),34,95);close_to(set_("their loader","Ottoman gunner",38,w,0,false),34,95);close_to(set_("surrender","Ottoman gunner",5,up,0,false),34,95);return 0;}
+    if(a[0]=="mine"){bake(mine_(set_("my seat","ALH shirt",14,riding(0),0,true)),14,0);Posture c=charging(-90);c.right=p3(-520,1330,-300);bake(mine_(set_("my stroke","ALH shirt",14,c,1,true)),14,0);
+        Posture f=at_ease();f.left=p3(-560,1240,30);f.right=p3(-190,1110,-170);bake(mine_(set_("my rifle","ALH shirt",14,f,5,false)),14,0);f=at_ease();f.chest=p3(-120,1350,0);f.left=p3(-740,1290,10);f.right=p3(-400,1210,-150);bake(mine_(set_("my thrust","ALH shirt",14,f,5,false)),14,0);return 0;}
+    if(a[0]=="camp"){bake(set_("trooper","ALH shirt",41,at_ease(),0,false),30,80);Posture s=at_ease();s.left=p3(-330,1090,110);s.right=p3(-330,1080,-110);bake(set_("farrier","ALH shirt",22,s,0,false),30,80);bake(set_("sentry","ALH",9,at_ease(),3,false),30,80);
+        Posture m=posture(p3(0,520,0),p3(-55,968,0),0,p3(-395,790,170),p3(-405,790,-120),p3(-440,90,150),p3(-420,90,-150));bake(set_("major seated","ALH officer",33,m,0,false),22,80);bake(set_("major","ALH officer",33,at_ease(),0,false),22,80);return 0;}
+    if(a[0]=="cairo"){ // Good Friday, 1915: no plume or colour patch, since what each unit wore that night was not looked up.
+        close_to(set_("crowd 0","ALH bare",3,at_ease(),0,false),31,85);close_to(set_("crowd 1","ALH bare",44,cheering(false),0,false),31,85);close_to(set_("crowd 2","ALH shirt",27,at_ease(),0,false),31,85);close_to(set_("crowd 3","NZMR",8,at_ease(),0,false),31,85);close_to(set_("crowd 4","Infantry KD",19,at_ease(),0,false),31,85);close_to(set_("crowd 5","ALH shirt",51,cheering(true),0,false),31,85);
+        close_to(set_("picket","ALH bare",9,at_ease(),3,false),30,80);close_to(set_("cairo officer","ALH officer",12,at_ease(),0,false),28,80);
+        close_to(set_("gang 0","ALH shirt",60,pushing(0),0,false),29,0);close_to(set_("gang 1","ALH shirt",73,pushing(130),0,false),29,0);close_to(set_("gang 2","ALH bare",88,pushing(60),0,false),29,0);
+        Posture h=posture(p3(0,130,0),p3(120,570,-20),0,p3(-110,230,230),p3(-150,300,-90),p3(-860,70,150),p3(-560,60,-190));close_to(set_("hurt","ALH shirt",35,h,0,false),29,0);
+        // The corporal who goes ahead: walking, standing, and calling you on with one arm.
+        for(int f=0;f<8;f+=1){close_to(set_($"lead walk {f}","ALH bare",30,walks(f,8),3,false),30,0);}close_to(set_("lead halt","ALH bare",30,at_ease(),3,false),27,0);for(int f=0;f<3;f+=1){close_to(set_($"lead beckon {f}","ALH bare",30,beckons(f),3,false),27,0);}close_to(set_("lead stoop","ALH bare",30,stooped(),3,false),30,0);
+        close_to(set_("keeper","CTC white",5,at_ease(),0,false),30,80);close_to(set_("porter","CTC",16,at_ease(),0,false),30,80);Posture w=at_ease();w.left=p3(-200,1090,80);w.right=p3(-200,1080,-80);close_to(set_("woman","woman",6,w,0,false),30,80);return 0;}
+    if(a[0]=="romani"){ // An outpost line in the sand: one knee down and the rifle up, and the same seen from behind his own eyes.
+        for(int k=0;k<2;k+=1){string c="ALH shirt";int who=14;if(k==1){c="ALH";who=52;}Set_ q=set_($"line {k}",c,who,kneels_to_fire(),2,false);q.face=930;bake(q,33,95);}
+        Posture m=aiming();m.right=p3(-230,1300,-150);m.left=p3(-575,1310,-60);bake(mine_(set_("my aim","ALH shirt",14,m,2,true)),14,0);return 0;}
+    if(a[0]=="gaza"){ // The infantry met in the street, in the drill and helmets of British infantry, and New Zealanders about a gun. No badges or flashes.
+        close_to(set_("welsh 0","Infantry KD",24,at_ease(),3,false),30,85);close_to(set_("welsh 1","Infantry KD",37,at_the_port(),5,false),30,85);for(int f=0;f<3;f+=1){close_to(set_($"welsh wave {f}","Infantry KD",24,beckons(f),3,false),30,0);}
+        {Set_ q=set_("kiwi 0","NZMR",46,at_ease(),0,false);q.face=1380;bake(q,30,85);}{Set_ q=set_("kiwi 1","NZMR",29,stooped(),0,false);q.face=900;bake(q,30,85);}{Set_ q=set_("kiwi 2","NZMR",46,pushing(60),0,false);q.face=1050;bake(q,30,85);}return 0;}
+    if(a[0]=="summer"){ // At Shellal: volunteers with brushes, and a chaplain in an officer's plain drill. He is nobody in particular.
+        {Set_ q=set_("digger 0","ALH shirt",17,stooped(),0,false);q.face=900;bake(q,30,85);}{Posture k=kneels_to_fire();k.right=p3(-520,480,-110);k.left=p3(-380,560,150);Set_ q=set_("digger 1","ALH shirt",46,k,0,false);q.face=900;bake(q,30,85);}close_to(set_("padre","ALH",37,at_ease(),0,false),30,85);return 0;}
+    if(a[0]=="guard"){ // The staff who walk in behind the general, all one officer and nobody in particular, and an Australian standing in the guard.
+        for(int f=0;f<8;f+=1){close_to(set_($"staff walk {f}","ALH officer",12,walks(f,8),0,false),33,0);}close_to(set_("guard 0","ALH",41,at_ease(),0,false),21,85);close_to(set_("guard 1","ALH",22,at_ease(),0,false),21,85);return 0;}
+    if(a[0]=="ward"){ // An ambulance sergeant with nothing on his back, and men in bed.
+        for(int f=0;f<8;f+=1){close_to(set_($"medic walk {f}","ALH shirt",17,walks(f,8),0,false),30,0);}close_to(set_("medic halt","ALH shirt",17,at_ease(),0,false),27,0);for(int f=0;f<3;f+=1){close_to(set_($"medic beckon {f}","ALH shirt",17,beckons(f),0,false),27,0);}
+        for(int f=0;f<8;f+=1){close_to(set_($"mate walk {f}","ALH",52,walks(f,8),0,false),30,0);}close_to(set_("mate halt","ALH",52,at_ease(),0,false),27,0);for(int f=0;f<3;f+=1){close_to(set_($"mate beckon {f}","ALH",52,beckons(f),0,false),27,0);}
+        for(int k=0;k<3;k+=1){close_to(set_($"abed {k}","abed",40+k*9,at_ease(),6,false),30,0);}return 0;}
+    if(a[0]=="theirs"){bake(set_("aim 0","Ottoman",5,aiming(),2,false),42,95);bake(set_("aim 1","Ottoman",18,aiming(),2,false),42,95);for(int f=0;f<6;f+=1){bake(set_($"run {f}","Ottoman",5,runs(f,6),4,false),46,0);}return 0;}
+    return 2;}

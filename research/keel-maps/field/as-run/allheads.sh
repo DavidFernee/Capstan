@@ -1,0 +1,1 @@
+cd /home/claude/w-ath; mkdir -p /tmp/heads; seq 0 9 | cat - <(echo 26; echo 27; echo 30) | xargs -P 2 -I{} sh -c 'python3 -I -S bin/capstan-launch build/bh {} > /tmp/heads/{}.txt'; echo done > /tmp/heads/done

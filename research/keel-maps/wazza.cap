@@ -1,0 +1,342 @@
+// Good Friday, 2 April 1915: a street in the Wazza, the brothel quarter of Cairo, on the night Australian and New Zealand soldiers wrecked it.
+// The trooper is one of the town picket. He cannot stop it. He can get a hurt man out from under a window, and see a piano come out of it.
+//
+//   to_cairo(r,seed);  city_tick(r,keys);  city_scene(r);  city_word(r);
+//
+// There is nothing to press. He walks where he likes, people speak as he comes up to them, and what he does he does by going there and stopping:
+// beside a hurt man, he takes his shoulders; at the keys of a piano, he plays. A corporal goes ahead, waits, turns round and beckons.
+//
+// WHAT IS TAKEN FROM THE RECORD. Private John Jensen, 1st Battalion, on guard that day: a chair fell from a window three storeys up and nearly
+// killed a man; they carried him away; minutes later a piano came out of the same window and went off like a cannon; later the South Australian
+// Light Horse came, and their horses would not face the fire. That the town picket was the 9th Light Horse is from the Australian Light Horse
+// Studies Centre. Eric Susman's diary puts some light horsemen among the rioters. Two New Zealand papers of May 1915 have the piano fall from a
+// second and from a third floor, and one says that a fire engine's hose was cut. WHAT IS MADE UP: every word spoken, the house, the room, the
+// people in the street, and who pushed. The times between things are drawn together.
+import "trooper.cap";
+
+const int WINDOW_X = -2000; const int THIRD = 11400; const int FRONT = -3500;
+const int FIRE_X = -8200; const int FIRE_Z = 900;
+export const int CROWD = 64;
+
+const int WHO_OFFICER = 41; const int WHO_HURT = 42; const int WHO_GANG = 44; const int WHO_PIANO = 45; 
+const int WHO_KEEPER = 47; const int WHO_WOMAN = 48; const int WHO_NZ = 49; const int WHO_TERRIER = 50; const int WHO_WRECK = 51; const int WHO_SILL = 52; const int WHO_MATE = 53;
+
+const int S_SHOT = 3; const int S_THUD = 22; const int S_CRASH = 23; const int S_ROAR = 24; const int S_HYMN = 25; const int S_HORSES = 26; const int S_SHY = 16;
+const int HYMN_MS = 14500;
+
+// r.act: 0 just come, 1 told what to do, 2 the chair is falling, 3 a man is down, 4 he is out of it, 5 the piano is going, 6 it has gone.
+// r.upstairs: 1 in the room. r.played: when the hymn began, or 0. The rest is in r.city, by these numbers.
+const int LEVEL = 0; const int SAID = 1; export const int LX = 2; const int LY = 3; export const int LZ = 4; const int WAY = 5; const int LSPEED = 6; const int LPHASE = 7; const int LANGLE = 8; const int CALLS = 9; const int CARRY = 10; const int LAY_X = 11; const int STILL = 12; const int ROOM_AT = 13; const int BACK = 14; const int ENDS = 15;
+export void to_cairo(Ride r, int seed) {
+    to_camp(r, NO_HORSE, 0, seed);
+    r.mode = 3; r.x = 25500; r.z = 300; r.angle = 0; r.act = 0; r.act_at = 0; r.upstairs = 0; r.played = 0; r.tell(41, 7000);
+    for (int i = 0; i < 16; i += 1) { r.city[i] = 0; } r.city[LX] = 19800; r.city[LZ] = -250; r.city[LANGLE] = 32768; r.city[LAY_X] = -600;
+}
+export void go_to(Ride r, int act) { r.act = act; r.act_at = r.ms; }
+int since_(Ride r) { return r.ms - r.act_at; }
+int within(int v, int lo, int hi) { if (v < lo) { return lo; } if (v > hi) { return hi; } return v; }
+int abs_(int v) { if (v < 0) { return -v; } return v; }
+export int between(int a, int b, int t, int n) { return a + (b - a) * within(t, 0, n) / n; }
+// Which way to look from one place to another. Good to a degree or so.
+int eighth(int q) { return q * (8192 + (1024 - q) * 2847 / 1024) / 1024; }
+export int facing_to(int dx, int dz) {
+    int c = -dx; int s = dz; int x = abs_(c); int y = abs_(s); if (x + y == 0) { return 0; }
+    int a = 0; if (y <= x) { int q = y * 1024 / x; a = eighth(q); } else { int q = x * 1024 / y; a = 16384 - eighth(q); }
+    if (c < 0) { a = 32768 - a; } if (s < 0) { a = -a; } return a & 65535;
+}
+int luck_(int i, int k) { int h = (i * 7919 + k * 104729 + 12345) & 0xFFFFFF; h = (h * 1103 + 7919 * k + 77) & 0xFFFFFF; h = (h ^ (h >> 9)) & 0xFFFFFF; return ((h * 613) >> 7) & 1023; }
+
+// ---- the crowd ----
+// Everybody has a place of his own, clear of the fire, of the pavement under the window and of the way through.
+int crowd_x(int i) { int x = -21500 + i * 660 + luck_(i, 1) * 500 / 1023; int z = crowd_z(i); if (abs_(x - FIRE_X) + abs_(z - FIRE_Z) < 3300) { if (x < FIRE_X) { x -= 2000; } else { x += 2100; } } if (x > -2700 && x < 1500) { x += 4300; } return x; }
+int crowd_z(int i) {
+    int x = -21500 + i * 660; int z = 500 + luck_(i, 2) * 1900 / 1023; if (x > -2700 && x < 1500) { return 900 + luck_(i, 4) * 1500 / 1023; } if (i % 2 == 1) { z = -z; }
+    if (x > 6000) { if (z < 0) { z = -1250 - luck_(i, 3) * 1300 / 1023; } else { z = 1250 + luck_(i, 3) * 1300 / 1023; } }
+    if (x > -5600 && x < 1800 && z < 900) { z = 900 + luck_(i, 4) * 1300 / 1023; }
+    return z;
+}
+// How long the street holds its breath after the piano lands, and how long it shouts.
+bool hushed(Ride r) { return r.act == 6 && since_(r) < 2100; }
+bool roaring(Ride r) { return r.act == 6 && since_(r) >= 2100 && since_(r) < 8500; }
+
+// ---- where there is floor ----
+int nearer(int best, int y, int h) { if (abs_(h - y) > 430) { return best; } if (best == NOWHERE || abs_(h - y) < abs_(best - y)) { return h; } return best; }
+const int NOWHERE = -99999;
+// The floor at a place, for somebody standing about as high as y: the street, the passage, three storeys of stairs and the room are over one
+// another, and only the one underfoot counts.
+export int floor_at(Ride r, int x, int z, int y) {
+    int f = NOWHERE;
+    if (z >= FRONT && z <= -FRONT && x > -23800 && x < 27800) { f = nearer(f, y, 0); }
+    if (x > -5475 && x < -4125 && z > -9060 && z <= FRONT) { f = nearer(f, y, 0); }
+    if (z < -9050 && z > -11600) {
+        if (x > -5500 && x <= -4100) { f = nearer(f, y, 0); f = nearer(f, y, 4200); f = nearer(f, y, 7800); f = nearer(f, y, THIRD); }
+        for (int i = 0; i < 3; i += 1) {
+            int b = 0; int h = 2100; if (i > 0) { b = 4200 + 3600 * (i - 1); h = 1800; }
+            if (x > -4100 && x < -740) { if (z > -10325) { f = nearer(f, y, b + h * (x + 4100) / 3360); } else { f = nearer(f, y, b + h + h * (-740 - x) / 3360); } }
+            if (x >= -740 && x < 600) { f = nearer(f, y, b + h); }
+        }
+        if (x > -4110 && x < -1900 && z > -10300) { f = nearer(f, y, THIRD); }
+    }
+    if (x > -3200 && x < -2150 && z >= -9060 && z < -8340) { f = nearer(f, y, THIRD); }
+    if (x > -4690 && x < 690 && z >= -8350 && z < -3810) { f = nearer(f, y, THIRD); }
+    if (r.act == 6 && abs_(x - WINDOW_X) < 850 && z >= -3810 && z < -3230 && y > 9000) { f = nearer(f, y, THIRD); }
+    return f;
+}
+const int GIRTH = 230;
+bool stands(Ride r, int x, int z) {
+    int y = r.city[LEVEL]; if (floor_at(r, x + GIRTH, z, y) == NOWHERE || floor_at(r, x - GIRTH, z, y) == NOWHERE || floor_at(r, x, z + GIRTH, y) == NOWHERE || floor_at(r, x, z - GIRTH, y) == NOWHERE) { return false; }
+    if (y > 9000 && z > -9000) {
+        if (r.act < 6) { int pz = piano_z(r); if (abs_(x - WINDOW_X) < 1000 && z > pz - 680 && z < pz + 650) { return false; } }
+        return !(x > -1000 && x < -260 && z > -7250 && z < -6550);
+    }
+    // The rail between one half flight and the next.
+    if (z < -9050 && x > -4100 && x < -740 && abs_(z + 10325) < 250) { return false; }
+    if (z < FRONT) { return true; }
+    int dx = x - FIRE_X; int dz = z - FIRE_Z; if (dx * dx + dz * dz < 2500 * 2500) { return false; }
+    if (r.act >= 6) { dx = x - WINDOW_X; dz = z + 1700; if (dx * dx + dz * dz < 1350 * 1350) { return false; } }
+    return true;
+}
+// Men give way a little and no more: he slides round them.
+void round_men(Ride r) {
+    if (r.city[LEVEL] > 500 || r.z < FRONT) { return; }
+    for (int i = 0; i < CROWD; i += 1) { int dx = r.x - crowd_x(i); int dz = r.z - crowd_z(i); if (abs_(dx) < 400 && abs_(dz) < 400) { int d = isqrt_(dx * dx + dz * dz); if (d < 400 && d > 0) { int x = r.x + dx * (400 - d) / d; int z = r.z + dz * (400 - d) / d; if (stands(r, x, z)) { r.x = x; r.z = z; } } } }
+}
+int isqrt_(int n) { if (n <= 0) { return 0; } int q = 512; for (int i = 0; i < 12; i += 1) { q = (q + n / q) / 2; if (q == 0) { return 0; } } return q; }
+void walk_(Ride r, int keys) {
+    int most = 1900; if ((keys & K_STRETCH) != 0) { most = 3900; } if (r.city[CARRY] == 1) { most = 1050; } int bx = r.x; int bz = r.z;
+    int fore = 0; int side = 0; if ((keys & K_ON) != 0) { fore += 1; } if ((keys & K_BACK) != 0) { fore -= 1; } if ((keys & K_LEFT) != 0) { side += 1; } if ((keys & K_RIGHT) != 0) { side -= 1; }
+    int want = 0; if (fore != 0 || side != 0) { want = most; } r.speed += within(want - r.speed, -400, 260);
+    int a = r.angle; if (side != 0 && fore != 0) { a += side * fore * 8192; if (fore < 0) { a += 32768; } } else if (side != 0) { a += side * 16384; } else if (fore < 0) { a += 32768; }
+    if (want > 0) { r.x -= cosine(a) * (r.speed * STEP_MS / 1000) / 16384; r.z += sine(a) * (r.speed * STEP_MS / 1000) / 16384; } else { r.speed = int_max(0, r.speed - 400); }
+    r.phase = (r.phase + r.speed * STEP_MS / 1000 * 65536 / 2600) & 65535;
+    if (!stands(r, r.x, r.z)) { if (stands(r, r.x, bz)) { r.z = bz; } else if (stands(r, bx, r.z)) { r.x = bx; } else { r.x = bx; r.z = bz; r.speed = 0; } }
+    round_men(r); int f = floor_at(r, r.x, r.z, r.city[LEVEL]); if (f != NOWHERE) { r.city[LEVEL] = f; }
+    r.upstairs = 0; if (r.city[LEVEL] > 9000 && r.z > -8350) { r.upstairs = 1; }
+}
+
+// ---- the corporal ----
+// Where he goes, place by place, and where he will not go on until he is sure of being followed.
+const int AT_WINDOW_ = 2; const int AT_ROOM = 20; const int LAST = 21;
+List<int> way_up() { return numbers("19800 -250 5600 -250 2300 200 1200 900 -4600 300 -4800 -2900 -4800 -9675 -300 -9675 -300 -10975 -4800 -10975 -4800 -9675 -300 -9675 -300 -10975 -4800 -10975 -4800 -9675 -300 -9675 -300 -10975 -4800 -10975 -4800 -9675 -2675 -9675 -2675 -7050 -3900 -7350"); }
+void lead_(Ride r) {
+    int way = r.city[WAY]; int d = isqrt_((r.x - r.city[LX]) * (r.x - r.city[LX]) + (r.z - r.city[LZ]) * (r.z - r.city[LZ])); int up = abs_(r.city[LEVEL] - r.city[LY]);
+    if (r.city[CARRY] == 1) { // He has the knees, and walks backwards.
+        int fx = -cosine(r.angle); int fz = sine(r.angle); r.city[LX] = r.x + fx * 2450 / 16384; r.city[LZ] = r.z + fz * 2450 / 16384; r.city[LANGLE] = (r.angle + 32768) & 65535; r.city[LSPEED] = 0; r.city[CALLS] = 0; return;
+    }
+    if (r.act == 0) { return; }
+    bool wait = d > 4300 || up > 1500; if (r.city[CALLS] == 1) { wait = d > 2900 || up > 1100; }
+    if (r.city[BACK] == 0 && way > AT_WINDOW_ && way <= AT_WINDOW_ + 1 && r.act < 4) { wait = true; }
+    if (r.city[BACK] == 0 && r.act >= 2 && r.act < 4 && way == AT_WINDOW_) { wait = d > 1500; }
+    if (r.city[BACK] == 0 && way == LAST && r.upstairs == 0) { wait = true; }
+    // On the stairs he goes no further than he can be seen: he waits at each turn until he is joined there.
+    if (way >= 6 && way < 20 && r.city[LZ] < -9000) {
+        if (r.city[BACK] == 1 && at_corner(r, -2675) && !(r.z < -8750 && up < 500)) { wait = true; }
+        // Loosely at the first of a landing's two corners, and strictly at the second, or he would be followed into the rail.
+        bool near_side = r.city[LZ] > -10325; bool second = near_side; if (r.city[BACK] == 1) { second = !second; }
+        if (at_corner(r, -4800)) { int edge = -3700; if (second) { edge = -4090; } if (!(r.x < edge && r.z < -8400 && up < 500)) { wait = true; } }
+        second = !second; if (at_corner(r, -300)) { int edge = -1350; if (second) { edge = -750; } if (!(r.x > edge && up < 500)) { wait = true; } }
+    }
+    List<int> l = way_up(); bool done = way > LAST || way < 0;
+    if (wait || done) {
+        if (r.city[CALLS] == 0 && wait) { r.city[CALLS] = 1; if (way == LAST) { hail(r, 56); } else if (way == 6 && r.city[BACK] == 0) { hail(r, 57); } }
+        if (done && !wait) { r.city[CALLS] = 0; } r.city[LSPEED] = 0;
+        int to = facing_to(r.x - r.city[LX], r.z - r.city[LZ]); if (done && r.act < 6 && r.act > 3 && d > 1800) { to = facing_to(WINDOW_X - r.city[LX], PIANO_Z - r.city[LZ]); } turn_him(r, to); return;
+    }
+    r.city[CALLS] = 0; int tx = l[way * 2]; int tz = l[way * 2 + 1]; int dx = tx - r.city[LX]; int dz = tz - r.city[LZ]; int far = isqrt_(dx * dx + dz * dz);
+    if (far < 60) { if (r.city[BACK] == 0) { r.city[WAY] = way + 1; } else { r.city[WAY] = way - 1; } return; }
+    int v = 1650; if (d < 2300) { v = 2150; } if (d < 1500) { v = 2700; } if (r.city[LSPEED] < v) { r.city[LSPEED] = r.city[LSPEED] + 60; } else { r.city[LSPEED] = r.city[LSPEED] - 40; } int go = int_min(r.city[LSPEED] * STEP_MS / 1000, far);
+    r.city[LX] = r.city[LX] + dx * go / far; r.city[LZ] = r.city[LZ] + dz * go / far; int f = floor_at(r, r.city[LX], r.city[LZ], r.city[LY]); if (f != NOWHERE) { r.city[LY] = f; }
+    r.city[LPHASE] = (r.city[LPHASE] + go * 65536 / 1420) & 65535; turn_him(r, facing_to(dx, dz));
+}
+bool at_corner(Ride r, int x) { return abs_(r.city[LX] - x) < 120 && (abs_(r.city[LZ] + 9675) < 120 || abs_(r.city[LZ] + 10975) < 120); }
+void turn_him(Ride r, int to) { int d = ((to - r.city[LANGLE] + 98304) & 65535) - 32768; r.city[LANGLE] = (r.city[LANGLE] + within(d, -900, 900)) & 65535; }
+void hail(Ride r, int w) { if (r.ms > r.until) { r.tell(w, 3500); } }
+
+// ---- the piano ----
+const int SHOVE = 3600; const int LIFT = 6900; const int TIP = 8600; const int FALL = 1525;
+const int PIANO_Z = -5500;
+int piano_z(Ride r) {
+    if (r.act < 5) { return PIANO_Z; } int t = since_(r);
+    if (t < SHOVE) { return between(PIANO_Z, -4450, t, SHOVE); } if (t < LIFT) { return between(-4450, -3700, t - SHOVE, LIFT - SHOVE); } if (t < TIP) { return between(-3700, -3050, t - LIFT, TIP - LIFT); }
+    return -3050 + (t - TIP) * 870 / 1000;
+}
+int piano_y(Ride r) {
+    int y = THIRD + 645; if (r.act < 5) { return y; } int t = since_(r); if (t > SHOVE) { y += between(0, 330, t - SHOVE, 1900); }
+    if (t > LIFT) { y += between(0, 90, t - LIFT, TIP - LIFT); } if (t > TIP) { int f = t - TIP; y -= f * f * 49 / 10000; } return int_max(y, 420);
+}
+int piano_tip(Ride r) { if (r.act < 5) { return 0; } int t = since_(r); if (t < LIFT) { return 0; } if (t < TIP) { return between(0, 7600, t - LIFT, TIP - LIFT); } return 7600 + (t - TIP) * 8; }
+bool under_it(Ride r) { return r.city[LEVEL] < 500 && r.z > FRONT && abs_(r.x - WINDOW_X) < 2600 && r.z < 300; }
+
+export void city_tick(Ride r, int keys) {
+    r.ms += STEP_MS; if (r.shaken > 0) { r.shaken = int_max(0, r.shaken - STEP_MS); }
+    if (r.state == 0) { walk_(r, keys); }
+    // The fire.
+    if (r.ms % 40 == 0) { int a = r.roll_(65536); int q = r.roll_(1300); r.smoke(FIRE_X + q * cosine(a) / 16384, 500 + r.roll_(900), FIRE_Z + q * sine(a) / 16384, 620 + r.roll_(700), 3); }
+    if (r.ms % 180 == 0) { r.smoke(FIRE_X + r.roll_(1600) - 800, 2200, FIRE_Z + r.roll_(1600) - 800, 1300 + r.roll_(1300), 2); }
+    if (r.ms % 900 == 0 && r.roll_(3) == 0) { r.smoke(-4800 + r.roll_(5600), 13300, FRONT + 200, 700, 2); }
+    if (!hushed(r)) { if (r.roll_(170) == 0) { int i = r.roll_(CROWD); r.hear(15, crowd_x(i), crowd_z(i)); } if (r.act > 0 && r.roll_(900) == 0) { for (int i = 0; i < 1 + r.roll_(3); i += 1) { r.hear(S_SHOT, -60000 - r.roll_(30000), 9000); } } }
+    int t = since_(r); lead_(r); speak_(r);
+    if (r.act == 1 && (r.x < 5200 || t > 60000)) { go_to(r, 2); }
+    if (r.act == 2 && t >= 1580) { go_to(r, 3); r.hear(S_THUD, WINDOW_X, -1500); r.smoke(WINDOW_X, 200, -1500, 800, 0); r.tell(42, 7000); }
+    if (r.act == 3 && r.city[CARRY] == 0) {
+        if (away_from(r, WINDOW_X, -1500) < 2300) { r.city[STILL] = r.city[STILL] + STEP_MS; if (r.city[STILL] > 900) { r.city[CARRY] = 1; r.city[STILL] = 0; r.tell(43, 5000); } } else { r.city[STILL] = 0; }
+        if (t > 80000) { r.tell(45, 5000); go_to(r, 4); }
+    }
+    if (r.act == 3 && r.city[CARRY] == 1 && r.z > 1150) { r.city[CARRY] = 0; r.city[LAY_X] = within(r.x - cosine(r.angle) * 900 / 16384, -2700, 1300); go_to(r, 4); r.tell(58, 5000); r.city[WAY] = AT_WINDOW_ + 1; }
+    if (r.act == 4) {
+        if (r.upstairs == 1) {
+            if (r.city[ROOM_AT] == 0) { r.city[ROOM_AT] = r.ms; }
+            // Stopping at the keys is enough.
+            bool at_keys = abs_(r.x - WINDOW_X) < 750 && r.z > PIANO_Z - 1500 && r.z < PIANO_Z; int e = r.ms - r.city[ROOM_AT];
+            if (at_keys && r.played == 0) { r.city[ROOM_AT] = r.city[ROOM_AT] + STEP_MS; if (r.speed < 150) { r.city[STILL] = r.city[STILL] + STEP_MS; } else { r.city[STILL] = 0; } if (r.city[STILL] > 2200) { r.played = r.ms; r.hear(S_HYMN, WINDOW_X, PIANO_Z); r.tell(52, 9000); } }
+            else if (playing(r)) { r.city[ROOM_AT] = r.ms; }
+            else if (r.played > 0) { if (e == 1800) { r.tell(54, 5000); } if (e > 4200) { go_to(r, 5); } }
+            else { if (e >= 13000 && e < 13000 + STEP_MS) { r.tell(53, 3400); } if (e >= 16600) { go_to(r, 5); r.tell(44, 4500); } }
+        } else { int wait = 200000; if (r.city[LEVEL] < 500 && r.z > FRONT) { wait = 80000; } if (t > wait) { go_to(r, 5); r.tell(46, 5000); } }
+    }
+    t = since_(r);          // something may have begun a moment ago
+    if (r.act == 5) {
+        if (t >= LIFT && t < LIFT + STEP_MS && r.city[LEVEL] < 500) { r.tell(47, 3500); }
+        // Nobody lets go while there is a man beneath.
+        if (t >= TIP - 400 && t < TIP && under_it(r)) { r.act_at += STEP_MS; if (r.ms % 2000 == 0) { r.tell(48, 2000); } }
+        if (t >= TIP + FALL) {
+            go_to(r, 6); r.hear(S_CRASH, WINDOW_X, -1700); for (int i = 0; i < 26; i += 1) { r.smoke(WINDOW_X + r.roll_(3000) - 1500, 100 + r.roll_(700), -1700 + r.roll_(2400) - 1200, 700 + r.roll_(900), 0); }
+            int far = abs_(r.x - WINDOW_X) + abs_(r.z + 1700); if (r.city[LEVEL] > 500) { far = 9000; } r.shaken = within(1300 - far / 12, 0, 1000);
+        }
+    }
+    if (r.act == 6) {
+        if (t == 2100) { r.hear(S_ROAR, WINDOW_X, 1500); } if (t == 7000) { r.tell(49, 7000); }
+        if (t == 9000) { r.city[BACK] = 1; r.city[WAY] = int_min(r.city[WAY], LAST) - 1; if (r.upstairs == 1) { r.tell(55, 5000); } }
+        if (r.city[ENDS] > 0 && r.ms - r.city[ENDS] > 5200 && r.state == 0) { r.state = 2; r.since = r.ms; r.end_ = 6; }
+        if (t == 16000) { r.hear(S_HORSES, 26000, 0); r.tell(50, 6000); } if (t == 27600 || t == 28600) { r.hear(S_SHY, horse_x(r), 0); } if (t == 28000) { r.tell(51, 7000); }
+    }
+}
+export bool playing(Ride r) { return r.played > 0 && r.ms - r.played < HYMN_MS; }
+
+// ---- who is there ----
+int away_from(Ride r, int x, int z) { return abs_(r.x - x) + abs_(r.z - z); }
+int near_man(Ride r) {
+    int best = 0; int least = 3000; int d = 0;
+    if (r.upstairs == 1) {
+        if (r.act < 5) { d = away_from(r, WINDOW_X, PIANO_Z - 1000); if (d < 1700) { return WHO_PIANO; } if (away_from(r, WINDOW_X, -5600) < 3000) { return WHO_GANG; } }
+        if (r.act == 6) { if (away_from(r, WINDOW_X, -3700) < 1000) { return WHO_SILL; } if (away_from(r, WINDOW_X, -5700) < 1700) { return WHO_GANG; } }
+        return 0;
+    }
+    if (r.city[LEVEL] > 500 || r.z < FRONT) { return 0; }
+    if (r.act == 0 || (r.act == 6 && since_(r) > 31000)) { d = away_from(r, 21500, 1250); if (d < 5600) { return WHO_OFFICER; } }
+    if (r.city[CARRY] == 1) { return 0; }
+    d = away_from(r, 22600, -1200); if (d < 2300) { least = d; best = WHO_MATE; }
+    if (r.act >= 4) { d = away_from(r, r.city[LAY_X], 2950); if (d < least) { least = d; best = WHO_HURT; } }
+    d = away_from(r, 8800, 2850); if (d < least) { least = d; best = WHO_KEEPER; }
+    d = away_from(r, 2700, 2950); if (d < least) { least = d; best = WHO_WOMAN; }
+    d = away_from(r, 13200, -2700); if (d < least) { least = d; best = WHO_NZ; }
+    d = away_from(r, 5200, -2800); if (d < least) { least = d; best = WHO_TERRIER; }
+    if (r.act >= 6) { d = away_from(r, WINDOW_X, -1700); if (d < 2700 && d < least) { least = d; best = WHO_WRECK; } }
+    return best;
+}
+// Whoever he comes up to speaks, once before the piano goes and once after, if nobody else is speaking.
+void speak_(Ride r) {
+    if (r.ms <= r.until || hushed(r)) { return; } int who = near_man(r); if (who == 0) { return; }
+    int bit = who - WHO_OFFICER; if (r.act == 6) { bit += 13; } if (((r.city[SAID] >> bit) & 1) == 1) { return; }
+    r.city[SAID] = r.city[SAID] | (1 << bit); int n = 6000; if (who == WHO_OFFICER && r.act == 0) { n = 10500; } r.tell(100 + who, n);
+    if (who == WHO_OFFICER) { if (r.act == 0) { go_to(r, 1); } else { r.city[ENDS] = r.ms; } }
+}
+string city_spoken(Ride r, int who) {
+    bool gone = r.act == 6;
+    if (who == WHO_OFFICER) {
+        if (r.act < 2) { return "“There are twenty of us and about two thousand of them. Halfway down on the right, somebody is throwing the furniture out of a house. Clear the men out of it if you can, and keep everybody off the pavement underneath. The corporal will take you.”"; }
+        if (gone) { return "“A piano,” he says. “I shall have to put that in writing.”"; }
+        return "";
+    }
+    if (who == WHO_MATE) { if (gone) { return "“You can hear it all the way up here. I thought it was a gun.”"; } return "“Some of ours are in there, you know. I have seen two hats I could put names to.”"; }
+    if (who == WHO_HURT) { if (r.act == 3) { return "A chair has come down on him from three floors up. He is breathing. There will be something else after it."; } if (gone) { return "He looks at the place where he had been lying, and then he looks at you."; } return "“A chair,” he says. “All that way in a ship, all that drill, and a chair.”"; }
+    if (who == WHO_GANG) { if (gone) { return "They have all gone quiet. “Three floors,” one of them says, to nobody."; } if (playing(r)) { return "They wait. One of them takes off his hat, remembers where he is, and puts it back on."; } return "“Mind your back, picket. She is heavier than she looks.”"; }
+    if (who == WHO_PIANO) { if (r.played > 0) { if (playing(r)) { return "Good Friday. Nobody in the room says anything."; } return "The lid is still up."; } return "An upright, eighty-five keys, two brass sconces with the candles still in them. It is nearly in tune. Somebody has looked after it."; }
+    if (who == WHO_KEEPER) { if (gone) { return "“Who pays for this? You go to your ship. I live here.”"; } return "“That was my neighbour’s table. That was my brother’s door. You are the police? No. You are with them.”"; }
+    if (who == WHO_WOMAN) { if (gone) { return "“That was mine,” she says. “I paid for it. It took me three years.”"; } return "She got out with a bundle and nothing else. She is not looking at you. She is looking at a window on the third floor."; }
+    if (who == WHO_NZ) { if (gone) { return "“You would not read about it,” he says."; } return "“Don’t look at me. It was your lot started it.”"; }
+    if (who == WHO_TERRIER) { if (gone) { return "“And what had the piano done?” he says."; } return "“They say a Manchester lad found his sister in one of those houses. Everybody here knows a man who knows him.”"; }
+    if (who == WHO_WRECK) { return "Keys as far as the gutter. The iron has cracked across. One string is still humming."; }
+    if (who == WHO_SILL) { return "It is a long way down. Two thousand faces are looking up, and for once not one of them is shouting."; }
+    return "";
+}
+export string city_word(Ride r) {
+    if (r.ms > r.until) { return ""; } int w = r.word; if (w > 100) { return city_spoken(r, w - 100); }
+    if (w == 41) { return "Cairo, Good Friday, 2 April 1915. You are with the town picket, 9th Light Horse. There is smoke at the end of the street."; }
+    if (w == 42) { return "A chair, from the third floor. It has hit somebody. Get him out from under that window."; }
+    if (w == 43) { return "“Take his shoulders,” says the corporal. “I have his knees. Over to the far wall.”"; }
+    if (w == 44) { return "“We are putting it down,” says one of them. “That is the idea.”"; }
+    if (w == 45) { return "Two of the picket carry him clear."; }
+    if (w == 46) { return "Something is being dragged across the floor up there."; }
+    if (w == 47) { return "“Stand from under!”"; }
+    if (w == 48) { return "“Get out from under it, you bloody fool!”"; }
+    if (w == 49) { return "Sparks go up. They have started putting the pieces on the fire."; }
+    if (w == 50) { return "Horses. The South Australian Light Horse, coming down the street."; }
+    if (w == 51) { return "The horses have seen the fire. They will not face it. The lieutenant is calling the picket in."; }
+    if (w == 53) { return "“Put it down, the lot of you,” says the corporal."; }
+    if (w == 54) { return "Nobody looks at anybody. Then they put their shoulders to it."; }
+    if (w == 55) { return "“Come away,” says the corporal. “There is nothing left here to stop.”"; }
+    if (w == 56) { return "“In here.”"; }
+    if (w == 57) { return "“This one. Come on. Mind the glass.”"; }
+    if (w == 58) { return "You set him down with his back to the wall. The corporal is looking up at the window."; }
+    if (w == 52) { return "Abide with me."; }
+    return "";
+}
+export string city_end(int what) {
+    if (what == 0) { return "The picket falls in"; }
+    if (what == 1) { return "It goes on for hours yet. There will be an inquiry, and the Australians and the New Zealanders will each say that it was the other. The people who live in this street will sweep it in the morning."; }
+    return "Soldiers’ letters agree about the piano. They do not agree on which floor it fell from, who pushed it, or how many men were hurt that night. Twenty-three days later the first of them landed at Gallipoli.";
+}
+
+// ---- the picture ----
+export const int STREET = 164; const int ROOM = 168; const int HEAP = 169; const int LITTER = 170; const int PIANO = 171; const int WRECK = 172; const int CHAIR = 173; const int CROWD_ = 174; const int PICKET = 186; const int OFFICER_ = 188; const int GANG_ = 190; const int HURT_ = 193; const int KEEPER_ = 194; const int PORTER_ = 196; const int WOMAN_ = 198; export const int LEAD = 200; const int LEAD_HALT = 208; const int LEAD_CALL = 209; const int LEAD_STOOP = 212; const int STAIRS = 213; const int SKYLINE = 214;
+int horse_x(Ride r) { int t = since_(r) - 16000; if (t < 11600) { return 28500 - t * 17 / 10; } if (t < 14500) { return 28500 - 11600 * 17 / 10; } return 28500 - 11600 * 17 / 10 + (t - 14500) * 23 / 10; }
+void man_(Ride r, int model, int x, int y, int z, int angle, int near_) { int k = 0; if (abs_(x - r.x) + abs_(z - r.z) + abs_(y - r.city[LEVEL]) > near_) { k = 1; } r.show(model + k, x, y, z, angle, 0, 0, 0); }
+export void city_scene(Ride r) {
+    r.view[0] = 0; int t = since_(r);
+    for (int i = 0; i < 4; i += 1) { r.show(STREET + i, 0, 0, 0, 0, 0, 0, 0); }
+    r.show(ROOM, 0, 0, 0, 0, 0, 0, 0); r.show(HEAP, FIRE_X, 0, FIRE_Z, 0, 0, 0, 0); r.show(LITTER, 0, 0, 0, 0, 0, 0, 0); r.show(STAIRS, 0, 0, 0, 0, 0, 0, 0); r.show(SKYLINE, 0, 0, 0, 0, 0, 0, 0);
+    for (int i = 0; i < CROWD; i += 1) {
+        int x = crowd_x(i); int z = crowd_z(i); int k = numbers("0 2 3 0 4 2 0 3")[i % 8]; int tx = FIRE_X; int tz = FIRE_Z; if (x > 1500 || (r.act >= 5 && x > -7000)) { tx = WINDOW_X; tz = -2600; }
+        bool up = (r.ms / 1300 + i * 7) % 11 == 0 && r.act != 5; if (roaring(r)) { up = (r.ms / 700 + i * 5) % 3 != 0; } if (hushed(r)) { up = false; } if (up && k != 3 && k != 4) { k = 1; if (i % 3 == 0) { k = 5; } }
+        int sway = sine(r.ms * (6 + i % 5) + i * 9000) / 60; if (hushed(r)) { sway = 0; }
+        man_(r, CROWD_ + k * 2, x, 0, z, facing_to(tx - x, tz - z) + sway * 6 + luck_(i, 6) * 4 - 2048, 5200);
+    }
+    man_(r, OFFICER_, 21500, 0, 1250, facing_to(r.x - 21500, r.z - 1250), 20000);
+    for (int i = 0; i < 6; i += 1) { int x = 22600 + i * 850; int z = -1200 - (i % 2) * 500; if (i > 2) { z = 1900 + (i % 2) * 400; } man_(r, PICKET, x, 0, z, luck_(i, 8) * 5 - 2500, 5200); }
+    man_(r, KEEPER_, 8800, 0, 2850, 49152 + 4000, 16000); man_(r, PORTER_, 9900, 0, 3000, 49152 - 5000, 16000); man_(r, PORTER_, -12400, 0, -2950, 14000, 16000); man_(r, WOMAN_, 2700, 0, 2950, facing_to(WINDOW_X - 2700, -4500), 16000); man_(r, CROWD_ + 6, 13200, 0, -2700, 14000, 12000); man_(r, CROWD_ + 8, 5200, 0, -2800, 20000, 12000);
+    // The chair, and the man beneath it.
+    if (r.act == 2) { r.show(CHAIR, WINDOW_X, int_max(THIRD + 1000 - t * t * 49 / 10000, 460), -3300 + t * 1130 / 1000, t * 9, t * 23, t * 7, 0); }
+    if (r.act < 3) { man_(r, CROWD_ + 4, WINDOW_X, 0, -1500, 32768 + 7000, 12000); }
+    if (r.act == 3 && r.city[CARRY] == 0) { r.show(CROWD_ + 4, WINDOW_X - 800, 190, -1500, 0, 16000, 0, 0); }
+    if (r.city[CARRY] == 1) { r.show(CROWD_ + 4, r.x - cosine(r.angle) * 2150 / 16384, 760 + abs_(sine(r.phase)) / 900, r.z + sine(r.angle) * 2150 / 16384, r.angle, 15600, 0, 0); }
+    if (r.act >= 3) { r.show(CHAIR, WINDOW_X - 700, 230, -400, 9000, 15000, 3000, 0); }
+    if (r.act >= 4) { r.show(HURT_, r.city[LAY_X], 0, 2950, 49152, 0, 0, 0); }
+    // The corporal: walking, waiting, or calling him on with one arm, over and back.
+    if (r.city[CARRY] == 1) { r.show(LEAD_STOOP, r.city[LX], 0, r.city[LZ], r.city[LANGLE], 0, 0, 0); }
+    else if (r.city[LSPEED] > 200) { r.show(LEAD + r.city[LPHASE] * 8 / 65536, r.city[LX], r.city[LY], r.city[LZ], r.city[LANGLE], 0, 0, 0); }
+    else if (r.city[CALLS] == 1) { int k = r.ms / 130 % 12; int f = numbers("0 1 2 2 1 0 1 2 2 1 0 0")[k]; r.show(LEAD_CALL + f, r.city[LX], r.city[LY], r.city[LZ], r.city[LANGLE], 0, 0, 0); }
+    else { r.show(LEAD_HALT, r.city[LX], r.city[LY], r.city[LZ], r.city[LANGLE], 0, 0, 0); }
+    // The room: four men and a piano.
+    // Once it goes, every piece of it is where Keel's physics put it (field/bake_fall.cap), and there it lies.
+    if (r.act < 5 || (r.act == 5 && t < TIP)) { r.show(PIANO, WINDOW_X, piano_y(r), piano_z(r), 0, 0, piano_tip(r), 0); } else { int gone = t - TIP; if (r.act == 6) { gone = t + FALL; } r.show(WRECK, WINDOW_X, 0, 0, 0, 0, 0, int_min(gone / STEP_MS, 9999)); }
+    if (r.act == 5 && t < TIP) {
+        int z = piano_z(r) - 330; if (t > SHOVE) { z = int_min(z, -4400); } int push = size__(sine(r.ms * 40)) / 500;
+        r.show(GANG_, WINDOW_X - 420, THIRD, z - 700 + push, 16384, 0, 0, 0); r.show(GANG_ + 1, WINDOW_X + 420, THIRD, z - 690 - push, 16384, 0, 0, 0); r.show(GANG_ + 2, WINDOW_X - 1230, THIRD, z - 60, 16384 - 11000, 0, 0, 0); r.show(GANG_ + 1, WINDOW_X + 1230, THIRD, z - 40, 16384 + 11000, 0, 0, 0);
+    } else if (r.act == 6 || r.act == 5) {
+        r.show(CROWD_ + 4, WINDOW_X - 500, THIRD, -4600, 16384 - 1500, 0, 0, 0); r.show(CROWD_ + 4, WINDOW_X + 1250, THIRD, -4750, 16384 + 3000, 0, 0, 0); r.show(CROWD_, WINDOW_X - 1500, THIRD, -4850, 16384 - 4000, 0, 0, 0); r.show(CROWD_ + 4, WINDOW_X + 400, THIRD, -5700, 16384, 0, 0, 0);
+    } else {
+        for (int i = 0; i < 4; i += 1) { int x = WINDOW_X + numbers("0 0 0 0")[i] + (i % 2 * 2 - 1) * (1350 + i * 90); int z = -4900 - i / 2 * 900; int tx = WINDOW_X; int tz = PIANO_Z; if (r.upstairs == 1) { tx = r.x; tz = r.z; } r.show(CROWD_ + numbers("4 4 0 4")[i], x, THIRD, z, facing_to(tx - x, tz - z), 0, 0, 0); }
+    }
+    // The South Australians, two by two. They come to within sight of the flames and go round.
+    if (r.act == 6 && t > 16000 && t < 40000) {
+        int q = t - 16000; int x0 = horse_x(r); int a = 0; int v = 1700; if (q > 11600) { v = 0; a = between(0, 32768, q - 12000, 2400); } if (q > 14500) { v = 2300; a = 32768; }
+        for (int i = 0; i < 6; i += 1) { int x = x0 + (i / 2) * 3300; if (q > 14500) { x = x0 + (2 - i / 2) * 3300 - 6600 + 6600; } int shy = 0; if (q > 11300 && q < 14500) { shy = -abs_(sine(r.ms * 25 + i * 9000)) / 9; }
+            rider_on(r, x, -520 + (i % 2) * 1050, a + shy / 3, v, r.ms * 24 + i * 11000, i); }
+    }
+}
+int size__(int v) { return abs_(v); }
+export int city_eye(Ride r, int what) {
+    if (what == 0) { return r.x; } if (what == 2) { return r.z; } if (what == 3) { return r.angle; } int jolt = 0; if (r.shaken > 0) { jolt = sine(r.ms * 420) * r.shaken / 30000; }
+    if (what == 1) { return r.city[LEVEL] + 1640 + abs_(sine(r.phase)) / 420; } if (what == 4) { return r.tip + jolt; } return jolt / 2;
+}

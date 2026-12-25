@@ -1,0 +1,23 @@
+// The ground at Beersheba, from the Shuttle radar's heights (NASA SRTM, one second of arc, tile N31E034, measured in February 2000; public domain).
+//   gzip -dc N31E034.hgt.gz | bake_ground > ../beersheba_ground.cap
+// The game's own frame is laid on it: nought at the mosque (31.2404 N, 34.7880 E), z towards where the 4th Light Horse Brigade formed up, "one mile
+// north of Pt 1280" (12th Regiment's report); x to the north of that line. Point 1280 is taken to be the hill at 31.210 N, 34.883 E, whose top
+// the radar puts at 394 m, 1,292 ft. Heights are from the ground at the mosque.
+// The town of 2000 was far larger than that of 1917. Bumps narrower than about 150 m are taken off (the lowest of what is near, then the highest of
+// those), which removes most of its buildings and leaves the hills, and the rest is smoothed over about 80 m. The steep banks of the wadi, 50 to 60 ft
+// by the histories, are too narrow for the radar and are not put back.
+const int N_=3601;const int R0=1900;const int R1=3560;const int C0=1700;const int C1=3601;
+struct Tile { List<int> h;int w;int n; int at_(int r,int c){return self.h[m_clip(r-R0,0,self.n-1)*self.w+m_clip(c-C0,0,self.w-1)];} }
+int m_clip(int v,int a,int b){if(v<a){return a;}if(v>b){return b;}return v;}
+Tile tile_(){int w=C1-C0;Tile t=new Tile{h:new List<int>(),w:w,n:R1-R0};for(int r=0;r<R1;r+=1){if(let l=read_bytes(N_*2)){if(r<R0||l.len()<N_*2){continue;}for(int c=C0;c<C1;c+=1){int v=l.at(c*2)*256+l.at(c*2+1);if(v>32767){v-=65536;}t.h.push(m_clip(v,-500,4000)*100);}}else{return t;}}return t;}
+// One pass along rows or down columns. what: 0 the lowest of five, 1 the highest, 2 smoothed.
+void pass_(Tile t,int step,int what){List<int> k=nums_("12 27 56 98 149 197 226 235 226 197 149 98 56 27 12");List<int> o=new List<int>();int n=t.h.len();for(int i=0;i<n;i+=1){int c=i%t.w;int r=i/t.w;int v=t.h[i];if(what<2){for(int d=-2;d<3;d+=1){int j=near_(t,r,c,d,step);if(what==0){if(t.h[j]<v){v=t.h[j];}}else{if(t.h[j]>v){v=t.h[j];}}}}else{int s=0;int m=0;for(int d=-7;d<8;d+=1){s+=t.h[near_(t,r,c,d,step)]*k[d+7];m+=k[d+7];}v=s/m;}o.push(v);}t.h=o;}
+int near_(Tile t,int r,int c,int d,int step){if(step==1){return r*t.w+m_clip(c+d,0,t.w-1);}return m_clip(r+d,0,t.n-1)*t.w+c;}
+List<int> nums_(string s){List<int> o=new List<int>();int v=0;for(int i=0;i<=s.len();i+=1){int c=32;if(i<s.len()){c=s.at(i);}if(c==32){o.push(v);v=0;}else{v=v*10+c-48;}}return o;}
+// Hundredths of a metre at x, z metres in the game's frame. A thousandth of a cell: 30.805 m down, 26.440 m across.
+int height_(Tile t,int x,int z){int east=(982224*z+187714*x)/1000;int north=(982224*x-187714*z)/1000;int r=2734560-north*1000/30805;int c=2836800+east*1000/26440;int i=r/1000;int j=c/1000;int fr=r%1000;int fc=c%1000;return ((t.at_(i,j)*(1000-fc)+t.at_(i,j+1)*fc)/1000*(1000-fr)+(t.at_(i+1,j)*(1000-fc)+t.at_(i+1,j+1)*fc)/1000*fr)/1000;}
+void table_(Tile t,string name,int x0,int nx,int z0,int nz,int step,int low,int unit){string abc="0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz-_";int base=height_(t,0,0);List<string> l=new List<string>();int a=1<<30;int b=-a;for(int k=0;k<nz;k+=1){for(int i=0;i<nx;i+=1){int h=height_(t,x0+i*step,z0+k*step)-base;if(h<a){a=h;}if(h>b){b=h;}int v=m_clip((h-low)/unit,0,4095);l.push(char_str(abc.at(v>>6)));l.push(char_str(abc.at(v&63)));}}
+    println($"// {nx} across from {x0} m, {nz} along from {z0} m, every {step} m: two letters each, {unit} cm to a step from {low} cm. Lowest {a}, highest {b}.");println("export string "+name+"() { return \""+join(l,"")+"\"; }");}
+int main(){Tile t=tile_();if(t.h.len()!=t.w*t.n){println("not the tile");return 1;}println("// Written by field/bake_ground.cap. Do not edit. The real ground at Beersheba, from NASA's SRTM tile N31E034; see there for how.");
+    for(int s=0;s<2;s+=1){pass_(t,1,s);pass_(t,2,s);}pass_(t,1,2);pass_(t,2,2);
+    table_(t,"near_ground",-1600,65,-1000,233,50,-6000,5);table_(t,"far_ground",-24000,121,-20000,111,400,-25000,25);return 0;}

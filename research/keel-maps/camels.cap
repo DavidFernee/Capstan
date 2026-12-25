@@ -1,0 +1,33 @@
+// The camels of the Imperial Camel Corps, as a trooper of the Light Horse saw them: in rows, going down on their knees or lying loaded, with one man to a dozen.
+//
+//   camel_rows(r,x,z,rows,who,told);      rows of twelve, facing the way the column faces; told: how many ms ago they were told to lie down
+//
+// The camels are research/keel-twin's (#1349), saddled with its lib/camel/saddle.cap and baked by field/bake_camels.cap: two of them, a sand-coloured one and
+// a darker, each at eight stages from its feet to its knees and seven ways of holding its head.
+//
+// FROM THE RECORD (nzhistory.govt.nz, "How the cameliers fought"): they rode to the action and fought on foot; at first one man in four stayed behind with the
+// camels, but once made to kneel they were so easily kept that one man soon looked after twelve or even sixteen; and they minded gunfire less than horses.
+// SUPPOSED: rows of twelve and how far apart, how long one takes to go down, and that they look about as those in camel/string do. Nobody is seen
+// riding one: Keel has no rider for a camel yet.
+import "trooper.cap";
+import "herd.cap";
+export const int CAMELS = 472; const int STAGES = 8; const int LOOKS = 7; const int NEAR_ = 15; const int EACH_ = 23; const int ROW_ = 12; const int ABREAST_ = 2900; const int DEEP_ = 6400; const int GOES_DOWN = 5600; const int STOOD_FOR = 9000;
+// For each of the two: fifteen near, stages 0 to 7 and then heads -3 to 3 turned ten degrees at a time; and eight far, the stages alone.
+export string camel_name(int i) { int k = i - CAMELS; if (k < 0 || k >= EACH_ * 2) { return ""; } int who = k / EACH_; int p = k % EACH_; if (p < STAGES) { return $"camel {who} down {p}"; } if (p < NEAR_) { return $"camel {who} looks {p - STAGES}"; } return $"camel {who} down {p - NEAR_} far"; }
+// Each goes down in its own time, and does not begin until it is told.
+int stage_of(int who, int told) { int t = told - dice_(who, 41) * STOOD_FOR / 1000; if (t <= 0) { return 0; } return int_min(t * (STAGES - 1) / GOES_DOWN + 1, STAGES - 1); }
+// The head comes round slowly, stays, and goes back.
+int look_of(int who, int ms) { int t = ms + who * 1931; int turn = t / 11000; int into = t % 11000; if (dice_(who, turn) >= 550) { return 3; } int side = 1; if (dice_(who + 9, turn) < 500) { side = -1; } int far = 1 + dice_(who + 5, turn) % 3; int go = int_min(far, int_min(into / 420, (11000 - into) / 420)); return 3 + side * go; }
+void camel_at(Ride r, int who, int x, int z, int angle, int told) {
+    int far = size_(x - r.x) + size_(z - r.z); if (far > 420000) { return; } int m = CAMELS + dice_(who, 7) % 2 * EACH_; int s = stage_of(who, told);
+    if (far > 34000) { m += NEAR_ + s; } else if (s == STAGES - 1) { m += STAGES + look_of(who, r.ms); } else { m += s; }
+    r.show(m, x, rise(r, x, z), z, angle, 0, 0, 0);
+}
+int place_x(int x, int who, int k) { return x - k * ABREAST_ - dice_(who + k, 3) * 6 / 10; }
+int place_z(int z, int who, int k, int row) { return z + row * DEEP_ + dice_(who + k, 4); }
+// x, z: the right-hand end of the front row. The man of each row stands before the middle of it.
+export void camel_rows(Ride r, int x, int z, int rows, int who, int told) {
+    for (int row = 0; row < rows; row += 1) { int first = who + row * ROW_; for (int k = 0; k < ROW_; k += 1) { camel_at(r, first + k, place_x(x, first, k), place_z(z, first, k, row), 49152 + dice_(first + k, 5) * 2 - 1000, told); }
+        man_with(r, x - 5 * ABREAST_ - 900, z + row * DEEP_ - 2700, 16384 + dice_(first, 6) * 6 - 3000); }
+}
+void man_with(Ride r, int x, int z, int angle) { int k = 0; if (size_(x - r.x) + size_(z - r.z) > 20000) { k = 1; } r.show(TROOPER + k, x, rise(r, x, z), z, angle, 0, 0, 0); }

@@ -1,0 +1,11 @@
+// The camels of the Imperial Camel Corps, saddled and loaded for five days: two of them, at eight stages from their feet to their knees, and lying down with the
+// head turned seven ways. Models for camels.cap.
+//   bake_camels > camels.txt
+// 45 to 48 are the stuffs that web/field.js paints as a horse of the troop; a camel's colour is its own, so its hide goes in as 49.
+Lump of_scene(Scene s){Lump l=lump();for(int i=0;i<s.col.len();i+=1){int c=s.col[i];l.pos.push(s.pos[i*3]);l.pos.push(s.pos[i*3+1]);l.pos.push(s.pos[i*3+2]);l.nor.push(s.nor[i*3]);l.nor.push(s.nor[i*3+1]);l.nor.push(s.nor[i*3+2]);l.rgb.push(((c&255)<<16)|(c&0xFF00)|((c>>16)&255));int m=(c>>24)&63;if(m>=45&&m<=48){m=49;}l.mat.push(m);}for(int i=0;i<s.tri.len();i+=1){l.tri.push(s.tri[i]);}return l;}
+void one_(Camel c,int down,Bearing b,string name,bool far,Roots root){Stance s=c.barracked_as(down,b);CamelPortrait p=camel_bodied(c,s,26,120,root);
+    match(camel_saddled(p,c,s,full_load(),root)){case NoFit(why){println("// "+name+": "+why);return;}case Fitted(t){println("// "+name+$": seat {t.seat.x} {t.seat.y} {t.seat.z}");}}
+    Lump l=of_scene(p.s);l.write(name,42,1,false);if(far){l.write(name+" far",125,1,false);}}
+int main(){Roots root=roots();for(int w=0;w<2;w+=1){int kind=1-w;int high=1790+w*50;match(camel(camel_number(kind),years(8+w*3),millimetres(high))){case Unfit(why){println(why);return 1;}case Calved(c){if(w==0){c.coated(0);}else{c.coated(2);}c.seed=17+w*12;
+        for(int i=0;i<8;i+=1){one_(c,i*1000/7,at_ease(),$"camel {w} down {i}",true,root);}
+        for(int i=0;i<7;i+=1){Bearing b=at_ease();b.turn=(i-3)*10*182;one_(c,1000,b,$"camel {w} looks {i}",false,root);}}}}return 0;}

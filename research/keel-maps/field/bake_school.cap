@@ -1,0 +1,16 @@
+// The boarding school at Beersheba, whole, inside and out, from research/keel-twin/history/beersheba.cap; and a map of where its walls are, so
+// that the page's trooper cannot walk through them.   bake_school models   bake_school plan
+const int CELL=100;
+Soup bare_school(){Made m=school();return m.s;}
+// Marks every cell a triangle passes through between two heights.
+string plan_of(Soup s,int y0,int y1,int px,int pz,int pw,int pd){List<int> g=new List<int>(pw*pd,0);for(int i=0;i+17<s.t.len();i+=18){P3 a=p3(s.t[i+3],s.t[i+4],s.t[i+5]);P3 b=p3(s.t[i+8],s.t[i+9],s.t[i+10]);P3 c=p3(s.t[i+13],s.t[i+14],s.t[i+15]);int lo=m_min(a.y,m_min(b.y,c.y));int hi=m_max(a.y,m_max(b.y,c.y));if(hi<y0||lo>y1){continue;}
+        int n=m_max(m_len(p_sub(a,b)),m_max(m_len(p_sub(b,c)),m_len(p_sub(c,a))))/60+1;for(int u=0;u<=n;u+=1){for(int v=0;v<=n-u;v+=1){int w=n-u-v;int y=(a.y*u+b.y*v+c.y*w)/n;if(y<y0||y>y1){continue;}int x=((a.x*u+b.x*v+c.x*w)/n-px)/CELL;int z=((a.z*u+b.z*v+c.z*w)/n-pz)/CELL;if(x>=0&&x<pw&&z>=0&&z<pd){g[z*pw+x]=1;}}}}
+    List<string> l=new List<string>();string hex="0123456789abcdef";for(int i=0;i+3<g.len();i+=4){l.push(char_str(hex.at(g[i]*8+g[i+1]*4+g[i+2]*2+g[i+3])));}return join(l,"");}
+int main(){List<Tainted> a=args(1,8,16);if(a.len()!=1){return 2;}Soup s=bare_school();
+    if(a[0]=="house"){ // The governor's, the same way, with the town's own furniture left out.
+        Made m=governor();Lump l=lump();for(int k=0;k<2;k+=1){Soup o=soup();for(int i=0;i+17<m.s.t.len();i+=18){int q=0;if(m.s.t[i+4]+m.s.t[i+9]+m.s.t[i+14]>14400){q=1;}if(q==k){for(int j=0;j<18;j+=1){o.t.push(m.s.t[i+j]);}}}l=lump();l.soup_(o);l.write($"residence {k}",14,2,true);}for(int i=0;i<m.rooms.len();i+=1){println($"// room {i}: {m.rooms[i].x} {m.rooms[i].y} {m.rooms[i].z}");}return 0;}
+    if(a[0]=="hplan"){println(plan_of(governor().s,600,1750,-7400,-9200,148,184));println(plan_of(governor().s,5350,6500,-7400,-9200,148,184));return 0;}
+    if(a[0]=="plan"){println(plan_of(s,450,1700,-20600,-12000,412,196));println(plan_of(s,5250,6500,-20600,-12000,412,196));return 0;}
+    // In four, so that none has too many corners.
+    for(int k=0;k<4;k+=1){Soup o=soup();for(int i=0;i+17<s.t.len();i+=18){int x=s.t[i+3]+s.t[i+8]+s.t[i+13];int y=s.t[i+4]+s.t[i+9]+s.t[i+14];int q=0;if(x>0){q=1;}if(y>14550){q+=2;}if(q==k){for(int j=0;j<18;j+=1){o.t.push(s.t[i+j]);}}}Lump l=lump();l.soup_(o);l.write($"school {k}",14,2,true);println($"// {o.t.len()/18}");}
+    Made m=school();for(int i=0;i<m.rooms.len();i+=1){println($"// room {i}: {m.rooms[i].x} {m.rooms[i].y} {m.rooms[i].z}");}return 0;}

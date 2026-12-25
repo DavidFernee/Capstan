@@ -1,0 +1,144 @@
+// The ground of the campaign: coast, wadis, railways and named places, in KPoint2 where x is
+// longitude and y is latitude, both in hundred-thousandths of a degree.
+
+// "3487322 3243033 -5 ..." as integers.
+export List<int> numbers(string s) {
+    List<int> out = new List<int>();
+    int v = 0;
+    bool any = false;
+    bool minus = false;
+    for (int i = 0; i <= s.len(); i += 1) {
+        int c = 32;
+        if (i < s.len()) { c = s.at(i); }
+        if (c >= 48 && c <= 57) { v = v * 10 + c - 48; any = true; }
+        else if (c == 45) { minus = true; }
+        else if (any) {
+            if (minus) { v = -v; }
+            out.push(v);
+            v = 0; any = false; minus = false;
+        }
+    }
+    return out;
+}
+
+export List<KPoint2> points(string s) {
+    List<int> n = numbers(s);
+    List<KPoint2> out = new List<KPoint2>();
+    for (int i = 0; i + 1 < n.len(); i += 2) { out.push(keel_point2(n[i], n[i + 1])); }
+    return out;
+}
+
+// The shore from north to south, then west: Natural Earth 1:10m, public domain.
+export List<KPoint2> shore() {
+    return points("3487322 3243033 3483766 3228071 3475701 3206660 3471192 3195161 3469321 3192646 3466594 3187389 3460963 3176553 3460271 3175776 3451393 3162714 3448951 3160041 3448121 3158316 3447877 3157827 3444337 3153457 3436818 3146817 3434840 3143765 3430161 3140770 3428142 3137670 3423666 3134235 3422267 3132665 3420029 3131428 3419850 3131330 3404705 3122919 3385434 3116348 3364796 3111726 3361476 3111538 3357252 3112157 3349952 3112808 3341725 3115078 3250000 3110000");
+}
+
+// The land: the shore closed far to the south and east.
+export List<KPoint2> land() {
+    List<KPoint2> p = shore();
+    p.push(keel_point2(3250000, 2950000));
+    p.push(keel_point2(3650000, 2950000));
+    p.push(keel_point2(3650000, 3243033));
+    return p;
+}
+
+export const int SURE = 0;      // a published position
+export const int NEAR = 1;      // placed from distances and bearings in the histories
+export const int BEND = 2;      // only shapes a line
+
+export struct Spot {
+    string id;
+    string name;
+    KPoint2 at_;
+    int trust_;
+}
+
+void add(List<Spot> s, string id, string name, int lon, int lat, int t) {
+    s.push(new Spot{id: id, name: name, at_: keel_point2(lon, lat), trust_: t});
+}
+
+export List<Spot> spots() {
+    List<Spot> s = new List<Spot>();
+    add(s, "arish", "El Arish", 3380300, 3113200, SURE);
+    add(s, "magd", "Magdhaba", 3402000, 3089000, SURE);
+    add(s, "zow", "Sheikh Zowaiid", 3411000, 3121600, SURE);
+    add(s, "rafa", "Rafa", 3423500, 3126500, SURE);
+    add(s, "khan", "Khan Yunis", 3430600, 3134600, SURE);
+    add(s, "abasan", "Abasan el Kebir", 3434500, 3132400, SURE);
+    add(s, "marakeb", "Tel el Marakeb", 3424000, 3133000, NEAR);
+    add(s, "belah", "Deir el Belah", 3435600, 3141700, SURE);
+    add(s, "gaza", "Gaza", 3446000, 3150200, SURE);
+    add(s, "jerrar", "Um Jerrar", 3443000, 3141000, NEAR);
+    add(s, "durdis", "Beit Durdis", 3451200, 3149300, NEAR);
+    add(s, "jebal", "Jebaliye", 3448300, 3152800, SURE);
+    add(s, "jemmi", "Tel el Jemmi", 3444500, 3138700, SURE);
+    add(s, "shellal", "Shellal", 3449600, 3130700, NEAR);
+    add(s, "fara", "Tel el Fara", 3448300, 3128200, SURE);
+    add(s, "gamli", "El Gamli", 3451200, 3125400, NEAR);
+    add(s, "sana", "Baiket es Sana", 3453500, 3135500, NEAR);
+    add(s, "ata", "Atawineh", 3453000, 3142200, NEAR);
+    add(s, "har", "Hareira", 3460700, 3138200, SURE);
+    add(s, "sheria", "Tel esh Sheria", 3468000, 3139200, SURE);
+    add(s, "buqqar", "El Buqqar", 3461000, 3125800, NEAR);
+    add(s, "esani", "Esani", 3458000, 3119200, SURE);
+    add(s, "khal", "Khalasa", 3465200, 3109700, SURE);
+    add(s, "asluj", "Asluj", 3476300, 3101600, SURE);
+    add(s, "auja", "Hafir el Auja", 3439000, 3088000, NEAR);
+    add(s, "thaffha", "Thaffha crossroads", 3490500, 3107000, NEAR);
+    add(s, "arara", "Bir Arara", 3498200, 3115000, NEAR);
+    add(s, "hamman", "Bir el Hamman", 3491500, 3120600, NEAR);
+    add(s, "iswai", "Iswaiwin", 3487500, 3115500, NEAR);
+    add(s, "zanna", "Khashim Zanna", 3485200, 3120200, NEAR);
+    add(s, "saba", "Tel el Saba", 3484100, 3124500, SURE);
+    add(s, "sakati", "Sakati", 3486500, 3130500, NEAR);
+    add(s, "beer", "Beersheba", 3479100, 3124300, SURE);
+    add(s, "hill", "Hill 1070", 3471400, 3122300, NEAR);
+    add(s, "huj", "Huj", 3463500, 3149600, NEAR);
+    // bends
+    add(s, "b1", "", 3389000, 3103500, BEND);
+    add(s, "b2", "", 3447500, 3145500, BEND);
+    add(s, "b3", "", 3440500, 3134500, BEND);
+    add(s, "b4", "", 3482500, 3103500, BEND);
+    add(s, "b5", "", 3488800, 3111500, BEND);
+    add(s, "b6", "", 3451500, 3145500, BEND);
+    add(s, "b7", "", 3453500, 3152200, BEND);
+    add(s, "b8", "", 3434500, 3137000, BEND);
+    add(s, "ap", "", 3433000, 3130000, BEND);
+    add(s, "k1", "", 3484500, 3121800, BEND);
+    add(s, "k2", "", 3490000, 3125500, BEND);
+    return s;
+}
+
+export Spot spot(List<Spot> all, string id) {
+    for (int i = 0; i < all.len(); i += 1) { if (all[i].id == id) { return all[i]; } }
+    println("no such place: " + id);
+    exit(3);
+}
+
+// "fara esani khal" as points.
+export List<KPoint2> way(List<Spot> all, string ids) {
+    List<KPoint2> out = new List<KPoint2>();
+    int from = 0;
+    for (int i = 0; i <= ids.len(); i += 1) {
+        if (i == ids.len() || ids.at(i) == 32) {
+            if (i > from) { out.push(spot(all, ids.slice(from, i)).at_); }
+            from = i + 1;
+        }
+    }
+    return out;
+}
+
+// Keel's exact predicates check the ground before any of it is drawn: the land is one simple
+// polygon, and every place stands on it. Returns the number of faults.
+export int ground_faults(List<Spot> all) {
+    int bad = 0;
+    List<KPoint2> l = land();
+    if (let ok = keel_polygon2_valid(l)) { if (!ok) { println("the land crosses itself"); bad += 1; } }
+    else { println("the land is outside Keel's domain"); bad += 1; }
+    for (int i = 0; i < all.len(); i += 1) {
+        bool dry = false;
+        if (let side = keel_point_in_polygon2d(l, all[i].at_)) { dry = side == 1; }
+        if (!dry) { println("not on land: " + all[i].id); bad += 1; }
+    }
+    return bad;
+}

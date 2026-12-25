@@ -1,0 +1,2 @@
+cd /home/claude/saddle/research/keel-maps; B=../../build/campaign; P="python3 field/pack.py"
+$P $B/riders.json /tmp/mob.new /tmp/own.new /tmp/men2-ours.txt /tmp/men2-mine.txt; $P $B/depot.json /tmp/camp.txt /tmp/men2-camp.txt; $P $B/twelve.json /tmp/twelve.new; $P $B/town.json /tmp/town.txt /tmp/men2-theirs.txt; $P $B/cairo.json /tmp/cairo.txt /tmp/men2-cairo.txt; $P $B/school.json /tmp/school.txt /tmp/wells.txt /tmp/men2-ward.txt /tmp/house.txt; $P $B/arms.json /tmp/arms2.txt /tmp/men2-afoot.txt /tmp/men2-crew.txt

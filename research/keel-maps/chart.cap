@@ -1,0 +1,387 @@
+// A chart: the window onto the ground, strokes, arrowheads and lettering, on a Shroud canvas.
+import "ground.cap";
+import "forces.cap";
+
+export const int SEA = 0x2C6C8C;
+export const int LAND = 0xEBC68C;
+export const int INK = 0x2B2118;
+export const int NOW = 0xB02A16;
+export const int PAST = 0xB5803F;
+export const int FOE = 0x1C4766;
+const int WADI = 0x4F8AA0;
+
+export struct Chart {
+    Canvas cv;
+    Font plain;
+    Font bold;
+    KPoint2 centre;
+    int across;             // metres from the left edge to the right
+    int size;               // lettering, in pixels
+    List<Rect> taken;       // where lettering already stands
+    List<KPoint2> dots;     // where the places themselves stand
+    List<KPoint2> busy;     // points along the routes, for lettering to keep off
+
+    int metres(int m) { return m * self.cv.pm.w * FX / self.across; }
+
+    // Equirectangular about 31.2 degrees north; a hundred-thousandth of a degree is 1.1088 m of latitude.
+    KPoint2 put(KPoint2 g) {
+        int east = (g.x - self.centre.x) * 94846 / 100000;
+        int north = (g.y - self.centre.y) * 110880 / 100000;
+        return keel_point2(self.cv.pm.w * FX_HALF + self.metres(east), self.cv.pm.h * FX_HALF - self.metres(north));
+    }
+
+    // Three or four corners, always wound the same way (Keel's exact orientation), so that the
+    // pieces of one stroke add up under the non-zero rule.
+    void corner_piece(Path p, List<KPoint2> c) {
+        int turn = 1;
+        if (let s = keel_orient2d_sign(c[0], c[1], c[2])) { turn = s; }
+        int n = c.len();
+        for (int i = 0; i < n; i += 1) {
+            KPoint2 q = c[i];
+            if (turn < 0) { q = c[n - 1 - i]; }
+            if (i == 0) { p.move_to(q.x, q.y); } else { p.line_to(q.x, q.y); }
+        }
+        p.close();
+    }
+
+    void dot(Path p, KPoint2 at_, int r) {
+        List<KPoint2> c = new List<KPoint2>();
+        List<int> u = numbers("256 0 237 98 181 181 98 237 0 256 -98 237 -181 181 -237 98 -256 0 -237 -98 -181 -181 -98 -237 0 -256 98 -237 181 -181 237 -98");
+        for (int i = 0; i < u.len(); i += 2) { c.push(keel_point2(at_.x + u[i] * r / 256, at_.y + u[i + 1] * r / 256)); }
+        self.corner_piece(p, c);
+    }
+
+    // A line of the given width in FX, on the paper; dash 0 is unbroken.
+    void stroke(List<KPoint2> w, int width, int color, int dash) {
+        Path p = new_path();
+        int half = width / 2;
+        int left = dash;
+        bool on = true;
+        for (int i = 0; i + 1 < w.len(); i += 1) {
+            KPoint2 a = w[i];
+            KPoint2 b = w[i + 1];
+            int dx = b.x - a.x;
+            int dy = b.y - a.y;
+            int long_ = isqrt(dx * dx + dy * dy);
+            if (long_ > 0) {
+                int nx = -dy * half / long_;
+                int ny = dx * half / long_;
+                int at_ = 0;
+                while (at_ < long_) {
+                    int step = long_ - at_;
+                    if (dash > 0) { step = int_min(step, left); }
+                    if (on) {
+                        KPoint2 s = keel_point2(a.x + dx * at_ / long_, a.y + dy * at_ / long_);
+                        KPoint2 e = keel_point2(a.x + dx * (at_ + step) / long_, a.y + dy * (at_ + step) / long_);
+                        if (self.near(s) || self.near(e) || dash == 0) {
+                            List<KPoint2> c = new List<KPoint2>();
+                            c.push(keel_point2(s.x + nx, s.y + ny)); c.push(keel_point2(e.x + nx, e.y + ny));
+                            c.push(keel_point2(e.x - nx, e.y - ny)); c.push(keel_point2(s.x - nx, s.y - ny));
+                            self.corner_piece(p, c);
+                        }
+                    }
+                    at_ += step;
+                    left -= step;
+                    if (dash > 0 && left <= 0) { left = dash; on = !on; }
+                }
+                if (dash == 0) { self.dot(p, a, half); self.dot(p, b, half); }
+            }
+        }
+        if (p.verbs.len() > 0) { self.cv.fill_path(p, solid(hex_rgb(color)), FILL_NONZERO); }
+    }
+
+    bool near(KPoint2 q) {
+        return q.x > -20 * FX && q.y > -20 * FX && q.x < (self.cv.pm.w + 20) * FX && q.y < (self.cv.pm.h + 20) * FX;
+    }
+
+    List<KPoint2> put_all(List<KPoint2> g) {
+        List<KPoint2> out = new List<KPoint2>();
+        for (int i = 0; i < g.len(); i += 1) { out.push(self.put(g[i])); }
+        return out;
+    }
+
+    // A smooth line through every point (Catmull-Rom): a march passes through the places it names.
+    List<KPoint2> eased(List<KPoint2> w) {
+        if (w.len() < 3) { return w; }
+        List<KPoint2> out = new List<KPoint2>();
+        for (int i = 0; i + 1 < w.len(); i += 1) {
+            KPoint2 a = w[int_max(0, i - 1)];
+            KPoint2 b = w[i];
+            KPoint2 c = w[i + 1];
+            KPoint2 d = w[int_min(w.len() - 1, i + 2)];
+            for (int t = 0; t < 10; t += 1) {
+                int x = 2000 * b.x + (c.x - a.x) * t * 100 + (2 * a.x - 5 * b.x + 4 * c.x - d.x) * t * t * 10 + (3 * b.x - a.x - 3 * c.x + d.x) * t * t * t;
+                int y = 2000 * b.y + (c.y - a.y) * t * 100 + (2 * a.y - 5 * b.y + 4 * c.y - d.y) * t * t * 10 + (3 * b.y - a.y - 3 * c.y + d.y) * t * t * t;
+                out.push(keel_point2(x / 2000, y / 2000));
+            }
+        }
+        out.push(w[w.len() - 1]);
+        return out;
+    }
+
+    void head(KPoint2 from, KPoint2 tip, int long_, int color) {
+        int dx = tip.x - from.x;
+        int dy = tip.y - from.y;
+        int d = isqrt(dx * dx + dy * dy);
+        if (d == 0) { return; }
+        int ux = dx * long_ / d;
+        int uy = dy * long_ / d;
+        List<KPoint2> c = new List<KPoint2>();
+        c.push(tip);
+        c.push(keel_point2(tip.x - ux - uy * 6 / 10, tip.y - uy + ux * 6 / 10));
+        c.push(keel_point2(tip.x - ux * 3 / 4, tip.y - uy * 3 / 4));
+        c.push(keel_point2(tip.x - ux + uy * 6 / 10, tip.y - uy - ux * 6 / 10));
+        Path p = new_path();
+        for (int i = 0; i < 4; i += 1) { if (i == 0) { p.move_to(c[i].x, c[i].y); } else { p.line_to(c[i].x, c[i].y); } }
+        p.close();
+        self.cv.fill_path(p, solid(hex_rgb(color)), FILL_NONZERO);
+    }
+
+    // A march: cased line and an arrowhead that stops short of the place it reaches.
+    void march(List<KPoint2> ground, bool fresh) {
+        List<KPoint2> w = self.eased(self.put_all(ground));
+        int thick = self.size * FX * 9 / 40;
+        if (!fresh) { self.stroke(w, thick * 3 / 5, PAST, 0); return; }
+        KPoint2 end = w[w.len() - 1];
+        int gap = self.size * FX * 2 / 5;
+        int long_ = self.size * FX * 9 / 10;
+        // Drop the points under the arrowhead, so that it follows the line it ends.
+        KPoint2 prior = w[w.len() - 2];
+        int d = isqrt((end.x - prior.x) * (end.x - prior.x) + (end.y - prior.y) * (end.y - prior.y));
+        while (w.len() > 2 && d <= gap + long_) {
+            if (let _under = w.pop()) {}
+            prior = w[w.len() - 2];
+            d = isqrt((end.x - prior.x) * (end.x - prior.x) + (end.y - prior.y) * (end.y - prior.y));
+        }
+        KPoint2 tip = end;
+        KPoint2 stop = end;
+        if (d > gap + long_) {
+            tip = keel_point2(end.x - (end.x - prior.x) * gap / d, end.y - (end.y - prior.y) * gap / d);
+            stop = keel_point2(end.x - (end.x - prior.x) * (gap + long_ * 7 / 10) / d, end.y - (end.y - prior.y) * (gap + long_ * 7 / 10) / d);
+        }
+        w[w.len() - 1] = stop;
+        self.stroke(w, thick * 9 / 5, 0xF2E7C6, 0);
+        self.stroke(w, thick, NOW, 0);
+        self.head(prior, tip, long_, NOW);
+        for (int i = 0; i + 1 < w.len(); i += 1) {
+            for (int t = 0; t < 12; t += 1) { self.busy.push(keel_point2(w[i].x + (w[i + 1].x - w[i].x) * t / 12, w[i].y + (w[i + 1].y - w[i].y) * t / 12)); }
+        }
+        self.busy.push(tip);
+    }
+
+    void letters(string s, Font f, int size, int x, int base, int color, int halo) {
+        List<int> t = text_codepoints(s);
+        if (halo >= 0) {
+            List<int> o = numbers("-3 0 3 0 0 -3 0 3 -2 -2 2 -2 -2 2 2 2");
+            for (int i = 0; i < o.len(); i += 2) { draw_glyphs(self.cv, f, size * FX, t, 0, t.len(), x + o[i] * FX, base + o[i + 1] * FX, hex_rgb(halo)); }
+        }
+        draw_glyphs(self.cv, f, size * FX, t, 0, t.len(), x, base, hex_rgb(color));
+    }
+
+    // Names one place, on whichever side has the most room. A main place is always named;
+    // any other only where nothing is in the way.
+    void name(Spot s, bool main_) {
+        KPoint2 q = self.put(s.at_);
+        int margin = self.size * FX;
+        if (q.x < margin || q.y < margin || q.x > self.cv.pm.w * FX - margin || q.y > self.cv.pm.h * FX - margin) { return; }
+        Font f = self.plain;
+        int size = self.size * 5 / 6;
+        if (main_) { f = self.bold; size = self.size; }
+        List<int> t = text_codepoints(s.name);
+        int wide = text_width(f, size * FX, t, 0, t.len());
+        int tall = size * FX;
+        int gap = self.size * FX * 5 / 8;
+        int best = -1;
+        int least = 1 << 40;
+        Rect place = rect(0, 0, 0, 0);
+        for (int k = 0; k < 8; k += 1) {
+            int x = q.x + gap;
+            int y = q.y - tall / 2;
+            if (k == 1) { x = q.x - gap - wide; }
+            if (k == 2) { x = q.x - wide / 2; y = q.y - gap - tall; }
+            if (k == 3) { x = q.x - wide / 2; y = q.y + gap; }
+            if (k == 4) { y = q.y - gap - tall / 2; }
+            if (k == 5) { y = q.y + gap - tall / 2; }
+            if (k == 6) { x = q.x - gap - wide; y = q.y - gap - tall / 2; }
+            if (k == 7) { x = q.x - gap - wide; y = q.y + gap - tall / 2; }
+            Rect r = rect(x, y, wide, tall);
+            int cost = k;
+            if (x < 6 * FX || y < 6 * FX || x + wide > (self.cv.pm.w - 6) * FX || y + tall > (self.cv.pm.h - 6) * FX) { cost += 100000; }
+            for (int i = 0; i < self.taken.len(); i += 1) {
+                Rect o = self.taken[i].intersect(r);
+                if (o.w > 0 && o.h > 0) { cost += 2000; }
+            }
+            for (int i = 0; i < self.dots.len(); i += 1) {
+                KPoint2 o = self.dots[i];
+                if (o.x != q.x && o.x > x - 8 * FX && o.x < x + wide + 8 * FX && o.y > y - 6 * FX && o.y < y + tall + 6 * FX) { cost += 900; }
+            }
+            for (int i = 0; i < self.busy.len(); i += 1) {
+                KPoint2 b = self.busy[i];
+                if (b.x > x - 4 * FX && b.x < x + wide + 4 * FX && b.y > y && b.y < y + tall) { cost += 40; }
+            }
+            if (cost < least) { least = cost; best = k; place = r; }
+        }
+        int r = self.size * FX / 4;
+        if (!main_) { r = r * 3 / 4; }
+        Path outer = new_path();
+        self.dot(outer, q, r + FX * 2);
+        self.cv.fill_path(outer, solid(hex_rgb(0xF2E7C6)), FILL_NONZERO);
+        Path p = new_path();
+        self.dot(p, q, r);
+        self.cv.fill_path(p, solid(hex_rgb(INK)), FILL_NONZERO);
+        if (s.trust_ == NEAR) {
+            Path hole = new_path();
+            self.dot(hole, q, r / 2);
+            self.cv.fill_path(hole, solid(hex_rgb(0xF2E7C6)), FILL_NONZERO);
+        }
+        if (!main_ && least >= 40) { return; }      // no room: the dot alone
+        self.letters(s.name, f, size, place.x, place.y + tall * 7 / 8, INK, LAND);
+        self.taken.push(place);
+        self.taken.push(rect(q.x - r, q.y - r, 2 * r, 2 * r));
+    }
+
+    void base() {
+        self.cv.pm.clear(hex_rgb(SEA));
+        List<KPoint2> s = self.put_all(shore());
+        // Water-lining, as the engravers did it: fine lines that crowd towards the shore.
+        List<int> lines = numbers("132 128 96 93 66 63 42 39 24 21 12 9");
+        for (int i = 0; i < lines.len(); i += 2) { self.stroke(s, lines[i] * FX, 0x5E9CB8, 0); self.stroke(s, lines[i + 1] * FX, SEA, 0); }
+        List<KPoint2> l = self.put_all(land());
+        Path p = new_path();
+        for (int i = 0; i < l.len(); i += 1) { if (i == 0) { p.move_to(l[i].x, l[i].y); } else { p.line_to(l[i].x, l[i].y); } }
+        p.close();
+        self.cv.fill_path(p, solid(hex_rgb(LAND)), FILL_NONZERO);
+        self.stroke(s, 3 * FX, INK, 0);
+        self.aged();
+        // The wadis, dry most of the year. Their courses are approximate, so they are dashed.
+        self.stroke(self.put_all(points("3437600 3146500 3440500 3144000 3443000 3141000 3444300 3138700 3447000 3135000 3449300 3130500 3448000 3128200 3451000 3125000 3457500 3119000 3466000 3121000 3479000 3123500 3484500 3124000 3493000 3125500")), 3 * FX, WADI, 11 * FX);
+        self.stroke(self.put_all(points("3457500 3119000 3464500 3110000 3468500 3105000 3476000 3101300 3490000 3106500")), 3 * FX, WADI, 11 * FX);
+        self.stroke(self.put_all(points("3383000 3115000 3389000 3104000 3401500 3089000 3411000 3084000")), 3 * FX, WADI, 11 * FX);
+    }
+
+    // The ground as it looks from a great height with the sun low in the west: soft folds, orange where they face it. Kept to a few tones so that the picture stays small.
+    void aged() {
+        Pixmap m = self.cv.pm; int sand = hex_rgb(LAND);
+        for (int y = 0; y < m.h; y += 1) {
+            for (int x = 0; x < m.w; x += 1) {
+                int c = m.px[y * m.w + x]; if (c != sand) { continue; }
+                int slope = (folds_(x + 5, y + 3) - folds_(x - 5, y - 3)) / 17; int k = 1000 - clamp(slope, -5, 5) * 17; int cool = clamp(slope, 0, 5) * 2;
+                m.px[y * m.w + x] = (255 << 24) | (clamp(((c >> 16) & 255) * k / 1000, 0, 255) << 16) | (clamp(((c >> 8) & 255) * (k - cool * 4) / 1000, 0, 255) << 8) | clamp((c & 255) * k / 1000, 0, 255);
+            }
+        }
+    }
+
+    // Map squares, lettered and numbered along the edges.
+    void squares() {
+        for (int i = 0; i <= 26; i += 1) {
+            KPoint2 a = self.put(keel_point2(WEST + i * SQUARE * 100000 / 94846, NORTH - i * SQUARE * 100000 / 110880));
+            self.cv.fill_rect(rect(a.x, 0, FX, self.cv.pm.h * FX), solid(hex_rgb(0xC79C5E)));
+            self.cv.fill_rect(rect(0, a.y, self.cv.pm.w * FX, FX), solid(hex_rgb(0xC79C5E)));
+            int half = self.metres(SQUARE) / 2;
+            if (i < 26 && a.x + half > 0 && a.x + half < (self.cv.pm.w - 20) * FX) { self.letters("ABCDEFGHIJKLMNOPQRSTUVWXYZ".slice(i, i + 1), self.plain, self.size * 3 / 5, a.x + half - 6 * FX, 20 * FX, 0x6B5A3A, -1); }
+            if (a.y + half > 26 * FX && a.y + half < self.cv.pm.h * FX) { self.letters($"{i + 1}", self.plain, self.size * 3 / 5, 7 * FX, a.y + half + 6 * FX, 0x6B5A3A, -1); }
+        }
+        self.taken.push(rect(0, 0, self.cv.pm.w * FX, 24 * FX));
+        self.taken.push(rect(0, 0, 26 * FX, self.cv.pm.h * FX));
+    }
+
+    // A unit's tag: a paper slip with its division's colour at the end, a slash for mounted troops,
+    // a cross for foot and a bar for headquarters. It stands near its post, tied to it by a line.
+    void tag(Unit u, KPoint2 ground) {
+        KPoint2 q = self.put(ground);
+        if (q.x < 0 || q.y < 0 || q.x > self.cv.pm.w * FX || q.y > self.cv.pm.h * FX) { return; }
+        int size = self.size * 7 / 10;
+        List<int> t = text_codepoints(u.tag);
+        int field = size * FX * 3 / 2;
+        int wide = field + text_width(self.bold, size * FX, t, 0, t.len()) + size * FX * 9 / 10;
+        int tall = size * FX * 8 / 5;
+        Rect best = rect(q.x, q.y, wide, tall);
+        int least = 1 << 40;
+        List<int> way = numbers("0 -100 100 0 -100 0 0 100 71 -71 -71 -71 71 71 -71 71 38 -92 -38 -92 38 92 -38 92 92 -38 -92 -38 92 38 -92 38");
+        for (int ring = 0; ring < 6; ring += 1) {
+            int out_ = self.size * FX * (12 + ring * 13) / 10;
+            for (int k = 0; k < way.len(); k += 2) {
+                int cx = q.x + way[k] * (out_ + wide / 2) / 100;
+                int cy = q.y + way[k + 1] * (out_ + tall / 2) / 100;
+                Rect r = rect(cx - wide / 2, cy - tall / 2, wide, tall);
+                int cost = ring * 260 + k * 3;
+                if (r.x < 8 * FX || r.y < 8 * FX || r.right() > (self.cv.pm.w - 8) * FX || r.bottom() > (self.cv.pm.h - 8) * FX) { cost += 100000; }
+                Rect room = r.grow(5 * FX);
+                for (int i = 0; i < self.taken.len(); i += 1) { Rect o = self.taken[i].intersect(room); if (o.w > 0 && o.h > 0) { cost += 2500; } }
+                for (int i = 0; i < self.dots.len(); i += 1) { KPoint2 o = self.dots[i]; if (o.x > r.x && o.x < r.right() && o.y > r.y && o.y < r.bottom()) { cost += 700; } }
+                for (int i = 0; i < self.busy.len(); i += 1) { KPoint2 o = self.busy[i]; if (o.x > r.x && o.x < r.right() && o.y > r.y && o.y < r.bottom()) { cost += 45; } }
+                if (cost < least) { least = cost; best = r; }
+            }
+        }
+        int color = 0xB02A16;
+        if (u.group_ == AUSTRALIAN) { color = 0xC07F12; }
+        if (u.group_ == BRITISH) { color = 0x55702E; }
+        if (u.group_ == OTTOMAN) { color = FOE; }
+        List<KPoint2> tie = new List<KPoint2>();
+        tie.push(q);
+        tie.push(keel_point2(clamp(q.x, best.x, best.right()), clamp(q.y, best.y, best.bottom())));
+        self.stroke(tie, 2 * FX, INK, 0);
+        Path p = new_path();
+        self.dot(p, q, self.size * FX / 5);
+        self.cv.fill_path(p, solid(hex_rgb(color)), FILL_NONZERO);
+        self.cv.fill_rect(best.grow(2 * FX).offset(2 * FX, 3 * FX), solid(with_alpha(hex_rgb(INK), 70)));
+        self.cv.fill_rect(best.grow(2 * FX), solid(hex_rgb(INK)));
+        self.cv.fill_rect(best, solid(hex_rgb(0xF4EACB)));
+        self.cv.fill_rect(rect(best.x, best.y, field, tall), solid(hex_rgb(color)));
+        List<KPoint2> a = new List<KPoint2>();
+        a.push(keel_point2(best.x + 5 * FX, best.bottom() - 5 * FX));
+        a.push(keel_point2(best.x + field - 5 * FX, best.y + 5 * FX));
+        if (u.arm != STAFF) { self.stroke(a, 5 * FX / 2, 0xF4EACB, 0); }
+        if (u.arm == FOOT) {
+            a = new List<KPoint2>();
+            a.push(keel_point2(best.x + 5 * FX, best.y + 5 * FX));
+            a.push(keel_point2(best.x + field - 5 * FX, best.bottom() - 5 * FX));
+            self.stroke(a, 5 * FX / 2, 0xF4EACB, 0);
+        }
+        if (u.arm == STAFF) { self.cv.fill_rect(rect(best.x + 5 * FX, best.y + tall / 2 - 3 * FX, field - 10 * FX, 6 * FX), solid(hex_rgb(0xF4EACB))); }
+        self.letters(u.tag, self.bold, size, best.x + field + size * FX * 45 / 100, best.y + tall * 73 / 100, INK, -1);
+        self.taken.push(best);
+        self.taken.push(rect(q.x - 6 * FX, q.y - 6 * FX, 12 * FX, 12 * FX));
+    }
+
+    // A railway: a line with cross ties.
+    void railway(string ground, int color) {
+        List<KPoint2> w = self.put_all(points(ground));
+        self.stroke(w, FX * 2, color, 0);
+        self.stroke(w, FX * 8, color, FX * 3);
+    }
+
+    void furniture() {
+        int m = self.size * FX;
+        KPoint2 sea = self.put(keel_point2(3398000, 3142500));
+        List<int> t = text_codepoints("Mediterranean Sea");
+        int size = self.size * 11 / 10;
+        int wide = text_width(self.plain, size * FX, t, 0, t.len());
+        if (sea.x - wide / 2 > m && sea.y > 2 * m) { self.letters("Mediterranean Sea", self.plain, size, sea.x - wide / 2, sea.y, 0xF2E7C6, -1); }
+        // Scale: the longest round distance under a third of the width.
+        int km = 20;
+        while (km * 1000 * 3 > self.across) { km = km / 2; }
+        int long_ = self.metres(km * 1000);
+        int y = self.cv.pm.h * FX - m;
+        int x = self.cv.pm.w * FX - m - long_;
+        self.cv.fill_rect(rect(x, y - 3 * FX, long_, 4 * FX), solid(hex_rgb(INK)));
+        self.cv.fill_rect(rect(x, y - 12 * FX, 3 * FX, 13 * FX), solid(hex_rgb(INK)));
+        self.cv.fill_rect(rect(x + long_ - 3 * FX, y - 12 * FX, 3 * FX, 13 * FX), solid(hex_rgb(INK)));
+        self.letters($"{km} km", self.plain, self.size * 5 / 6, x + 8 * FX, y - 10 * FX, INK, LAND);
+        self.taken.push(rect(x, y - 2 * m, long_, 2 * m));
+    }
+}
+
+// Smooth random blotches, 0 to 1000, from a hash of the lattice.
+int folds_(int x, int y) { return blot(x + 400, y + 300, 230) * 5 / 4 + blot(x + 900, y + 300, 90) / 2 + blot(x + y / 2 + 400, y + 700, 34) / 7; }
+int lattice(int i, int j) { int h = (i * 374761 + j * 668265 + 1274126) & 0x3FFFFFFF; h = ((h ^ (h >> 13)) * 127413) & 0x3FFFFFFF; return ((h ^ (h >> 11)) & 1023) * 1000 / 1023; }
+int blot(int x, int y, int size) {
+    int i = x / size; int j = y / size;
+    int f = (x % size) * 256 / size; int g = (y % size) * 256 / size;
+    f = f * f * (768 - 2 * f) / 65536; g = g * g * (768 - 2 * g) / 65536;
+    return ((lattice(i, j) * (256 - f) + lattice(i + 1, j) * f) * (256 - g) + (lattice(i, j + 1) * (256 - f) + lattice(i + 1, j + 1) * f) * g) / 65536;
+}
+
+export Chart chart(Font plain, Font bold, int w, int h, int lon, int lat, int across, int size) {
+    return new Chart{cv: new_canvas(new_pixmap(w, h)), plain: plain, bold: bold, centre: keel_point2(lon, lat), across: across, size: size, taken: new List<Rect>(), dots: new List<KPoint2>(), busy: new List<KPoint2>()};
+}

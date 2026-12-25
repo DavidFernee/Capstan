@@ -1,0 +1,189 @@
+// Jerusalem, November and December 1917, with the 10th Light Horse Regiment: leading a horse over the hills to Bittir, a day in the rain between two divisions,
+// the first mounted men into the city, and the guard at the Jaffa Gate.
+//
+//   to_jerusalem(r,horse,seed);  jer_tick(r,keys);  jer_scene(r);  jer_word(r);  jer_eye(r,what);  jer_by(r);  jer_mist(r);  jer_rain(r);
+//
+// Nothing is pressed. On the track, the horse stops at every ledge, and comes down it when you go back and stand by him.
+//
+// WHAT IS TAKEN FROM THE RECORD. The 3rd Light Horse Brigade's account of the 10th Regiment on its own (State Library of New South Wales): the only regiment kept in the hills,
+// since rations could not be got up to more; country so steep that the horses had to be led; on 24 November out of Soba at seven and at Bittir station at noon,
+// shelled without loss, the middle span of the railway bridge blown away, very cold but no rain; on 8 December, in rain and squalls of wind, linking the 53rd Division on
+// the right with the 60th on the left; on the 9th into Jerusalem, the first mounted troops there; on the 11th at noon, Captain H. V. Throssell, V.C., and
+// thirty men at the Jaffa Gate; on the 13th, back to the brigade, and the horses sent away. The gate, from W. T. Massey's report: British troops on one hand and
+// fifty Australians and New Zealanders on foot on the other, French and Italians within; the general in on foot, not by the breach made in 1898; right-handed to the citadel, and a
+// proclamation read from its steps, with guns to be heard and aeroplanes over; the guards falling in behind.
+// WORKED OUT: the sun at each hour.
+// SUPPOSED: the ground, every distance, the fight at the wall, the plan of the gate, who was in the crowd, and every word. The officers who walk in are nobody in particular: the
+// general is not drawn as a likeness, and nothing is put in his mouth or in Captain Throssell's.
+import "second_gaza.cap";
+
+export const int JERUSALEM = 10; export const int CREST = -235000; export const int GATE_Z = -600000; const int BRIDGE_X = 20000; const int BRIDGE_Z = -352000; export const int LAST_WALL = 3; export const int GOT_DOWN = 24; const int BY_HORSE = 25; const int BESIDE = 26; const int FIDGET = 27; const int STAFF_Z = 28; const int PLANE_AT = 29;
+const int IN_RANK_X = -4600; const int IN_RANK_Z = -583500; const int STEPS_X = 17500; const int STEPS_Z = -626000;
+
+// ---- the ground ----
+export int track_x(int z) { return sine(z / 4) * 9 / 16 + sine(z / 2 + 11000) * 3 / 16; }
+export int ledge_z(int k) { return -46000 - k * 44000; }
+export int hills_at(Ride r, int x, int z) {
+    int a = r.act; if (a >= 2) { int h = sine(x / 5 + z / 7) / 40 + sine(z / 9) / 34; return (h + swell(z + 380000, 160000, 7000)) * hold(z + 540000, 0, 40000) / 40000; }
+    int rough = sine(x / 4 - z / 5) / 60 + sine(x * 2 + z * 3) / 230;
+    if (a == 1) { return rough + swell(z + 250000 + sine(x / 8) * 2, 250000, 32000); }
+    int d = size_(x - track_x(z)); int up = swell(z - CREST, 235000, 25000); int open = hold(z - CREST, 0, 70000); int side = hold(d - 4500, 0, 70000); int step = 0; for (int k = 0; k < 4; k += 1) { step += hold(z - ledge_z(k) + 500, 0, 1000) * 380 / 1000; }
+    if (z < CREST) { up = swell(z - CREST, 100000, 38000) - 13000; } return rough + up + (side * 23 / 100 + sine(side * 7) * hold(side, 0, 6000) / 6000 / 58) * open / 70000 + step;
+}
+export int wall_z(int k) { return -42000 - k * 31000; }
+export int gap_at(int k) { return numbers("3000 -5000 2500 -3000 4000 0")[k]; }
+export int jer_mist(Ride r) { if (r.act == 0) { return 3; } if (r.act == 1) { return 15; } if (r.act == 2) { return 3; } return 0; }
+export int jer_rain(Ride r) { if (r.act == 1) { return 1000; } return 0; }
+
+export void to_jerusalem(Ride r, int horse, int seed) {
+    to_romani(r, horse, seed); r.mode = JERUSALEM; r.act = 0; r.mounted = 0; r.x = track_x(0); r.z = 0; r.angle = 49152; r.tip = 0; r.dark = 1000; for (int i = 0; i < 32; i += 1) { r.city[i] = 0; } in_fours(r, 0); r.city[SGT_X] = track_x(-6000); r.city[SGT_Z] = -6000; r.city[LA] = 49152; r.city[HX] = r.x + 900; r.city[HZ] = 1800; r.tell(232, 9500);
+}
+
+// ---- the four parts of it ----
+export void jer_tick(Ride r, int keys) {
+    r.ms += STEP_MS; if (r.shaken > 0) { r.shaken = int_max(0, r.shaken - STEP_MS); } int t = r.ms - r.act_at; bool frozen = r.dark > 900 && r.act != 0; int z0 = r.z;
+    if (r.state == 0 && !frozen) { my_way(r, keys); if (r.mounted == 1 && r.speed > 3900) { r.speed = r.speed - 140; } if (r.mounted == 0 && r.act != 1 && r.speed > 2000) { r.speed = 2000; } if (r.act == 1) { over_the_wall(r, z0); } }
+    fit_tick(r, keys); own_life(r, keys); if (r.state != 0) { return; }
+    if (r.act == 0) { the_track(r, t); } else if (r.act == 1) { between_two(r, t); } else if (r.act == 2) { into_the_city(r, t); } else if (r.act == 3) { the_guard(r, t); }
+}
+// He comes on behind at the end of his rein, and at a ledge he stops, until somebody stands by him.
+void led_down(Ride r) {
+    int bx = r.x + 1500 * cosine(r.angle) / 16384 - 950 * sine(r.angle) / 16384; int bz = r.z - 1500 * sine(r.angle) / 16384 - 950 * cosine(r.angle) / 16384; int k = r.city[GOT_DOWN]; int far = far_off(r, r.city[HX], r.city[HZ]);
+    if (k < 4 && r.city[HZ] < ledge_z(k) + 2200) {
+        r.city[RODE] = 0; if (bz > r.city[HZ] + 200) { bz = r.city[HZ] + 200; } if (far > 5200 && r.city[BESIDE] >= 0) { r.city[FIDGET] = r.city[FIDGET] + STEP_MS; if (r.city[FIDGET] % 7000 == 1000) { r.hear(S_SNORT, r.city[HX], r.city[HZ]); if (r.ms > r.until) { r.tell(234, 5500); } } }
+        if (far < 3300 && r.speed < 300) { r.city[BESIDE] = r.city[BESIDE] + STEP_MS; if (r.city[BESIDE] > 1500) { r.city[GOT_DOWN] = k + 1; r.city[BESIDE] = 0; r.city[FIDGET] = 0; r.hear(S_STRIKE, r.city[HX], r.city[HZ]); fit_add(r, H_MOOD, 30); if (r.ms > r.until) { r.tell(numbers("235 236 237 238")[k], 6000); } } } else { r.city[BESIDE] = 0; } return; }
+    int dx = bx - r.city[HX]; int dz = bz - r.city[HZ]; int step = 44; if (size_(dx) + size_(dz) < 260) { step = 0; } r.city[RODE] = stride_on(r.city[RODE], step * 42); int go = size_(dx) + size_(dz); if (step > 0 && go > 0) { r.city[HX] = r.city[HX] + dx * int_min(step, go) / go; r.city[HZ] = r.city[HZ] + dz * int_min(step, go) / go; } if (step == 0) { r.city[BY_HORSE] = 0; } else { r.city[BY_HORSE] = 1; }
+}
+void the_track(Ride r, int t) {
+    int s = r.city[STAGE]; if (s < 3) { lighten(r); } int m = track_x(r.z); r.x = hold(r.x, m - 9000, m + 9000); r.z = hold(r.z, CREST - 15000, 4000); led_down(r); int left = far_off(r, r.city[HX], r.city[HZ]);
+    // He waits for a man who has left his horse behind him.
+    if (left > 8000) { looks_at_me(r); r.city[LV] = 0; r.city[LCALL] = 1; } else if (s == 0) { int z = int_max(r.city[SGT_Z] - 4000, CREST - 11000); if (he_goes(r, track_x(z), z, 1550) && r.city[SGT_Z] < CREST - 9000 && r.z < CREST - 4000) { r.city[STAGE] = 1; r.city[HELD] = 0; r.tell(239, 9500); } }
+    for (int i = 0; i < 9; i += 1) { int o = i * M; int z = int_min(r.city[SGT_Z] + 13000 + i * 5200, 60000); r.mate[o + 1] = r.mate[o + 1] + hold(z - r.mate[o + 1], -31, 31); if (t < 200) { r.mate[o + 1] = z; } int go = size_(z - r.mate[o + 1]); r.mate[o] = track_x(r.mate[o + 1]) + 1400; r.mate[o + 3] = 0; if (go > 40) { r.mate[o + 3] = 1500; r.mate[o + 4] = (r.mate[o + 4] + 31 * 65536 / 1420) & 65535; } }
+    if (t == 11000) { r.tell(233, 8500); }
+    if (s >= 1) { r.city[HELD] = r.city[HELD] + STEP_MS; int e = r.city[HELD]; looks_at_me(r); r.city[LV] = 0; if (e == 11000) { r.tell(240, 7500); } if (e > 9000 && e % 2600 == 200 && e < 26000) { int x = r.x + r.roll_(80000) - 30000; int z = r.z - 26000 - r.roll_(50000); r.hear(S_BURST, x, z); r.smoke(x, 900, z, 2600, 4); r.shaken = 260; for (int k = 0; k < 9; k += 1) { r.smoke(x + r.roll_(4000) - 2000, 300 + r.roll_(3600), z + r.roll_(3000), 2600 + r.roll_(1500), k % 2 * 2); } } if (e == 20000) { r.tell(241, 8000); } if (e > 30000) { r.city[STAGE] = 3; } }
+    if (s == 3) { r.dark = int_min(1000, r.dark + 12); if (r.dark >= 1000) { in_the_rain(r); } }
+}
+void over_the_wall(Ride r, int z0) { r.x = hold(r.x, -40000, 40000); for (int k = 0; k < 6; k += 1) { int w = wall_z(k); if (size_(r.x - gap_at(k)) < 1700) { continue; } if (z0 > w && r.z < w + 700) { r.z = w + 700; } if (z0 <= w && r.z > w - 700) { r.z = w - 700; } } }
+void in_the_rain(Ride r) {
+    act_(r, 1); r.x = 0; r.z = -4000; r.angle = 49152; r.tip = 0; r.speed = 0; r.city[STAGE] = 0; r.city[HELD] = 0; r.city[KNEEL] = 0; r.city[LV] = 0; r.city[LCALL] = 0; r.city[SEEN_UP] = 0; r.city[SGT_X] = 1600; r.city[SGT_Z] = -8500; fit_add(r, M_REST, -260); fit_add(r, M_MOOD, -140); fit_add(r, H_FEED, -260); r.tell(242, 9500);
+    for (int i = 0; i < MATES; i += 1) { int o = i * M; if (r.mate[o + 5] != 0) { continue; } r.mate[o] = (i % 12 - 6) * 4200 + 2100 + r.roll_(900); r.mate[o + 1] = 2000 + i / 12 * 5000 + r.roll_(2000); r.mate[o + 2] = 49152; r.mate[o + 3] = 0; if (i > 11) { r.mate[o + 1] = 500000; } }
+    for (int i = 0; i < FOES; i += 1) { int o = i * F_; r.foe[o + 2] = 3; if (i < 14) { r.foe[o + 2] = 5; r.foe[o] = (i - 7) * 4300 + r.roll_(1500); r.foe[o + 1] = wall_z(4) - 900; r.foe[o + 3] = r.roll_(3500); r.foe[o + 4] = r.roll_(2); r.foe[o + 6] = 0; } }
+}
+void between_two(Ride r, int t) {
+    int s = r.city[STAGE]; if (s < 9) { lighten(r); } r.z = hold(r.z, wall_z(3) + 700, 6000); int w = r.city[TOLD] & 3; if (s < 3) { w = s; } if (s >= 3) { w = 2; }
+    // Through the gap in each wall, and down behind the next.
+    int gx = gap_at(int_max(w - 1, 0)); int to_x = gap_at(w) + 1900; int to_z = wall_z(w) + 1700; if (w > 0 && r.city[SGT_Z] > wall_z(w - 1) - 1500) { to_x = gx; to_z = wall_z(w - 1) - 2600; } bool there = he_goes(r, to_x, to_z, 2300) && size_(r.city[SGT_Z] - wall_z(w) - 1700) < 1500;
+    for (int i = 0; i < 12; i += 1) { int o = i * M; if (r.mate[o + 5] != 0) { continue; } int wx = (i % 12 - 6) * 3300 + 1700; int wz = wall_z(w) + 1500 + i * 311 % 900; if (!there && r.city[LV] < 300) { wz = r.mate[o + 1]; wx = r.mate[o]; } if (w > 0 && r.mate[o + 1] > wall_z(w - 1) - 1200) { wx = gx + i % 3 * 500 - 500; wz = wall_z(w - 1) - 2400; if (size_(r.mate[o] - wx) > 700 && r.mate[o + 1] < wall_z(w - 1) + 2300) { wz = r.mate[o + 1]; } }
+        int dx = wx - r.mate[o]; int dz = wz - r.mate[o + 1]; int far = size_(dx) + size_(dz); if (far > 500) { r.mate[o] = r.mate[o] + hold(dx, -48, 48); r.mate[o + 1] = r.mate[o + 1] + hold(dz, -48, 48); r.mate[o + 3] = 2400; r.mate[o + 2] = facing_to(dx, dz); r.mate[o + 4] = (r.mate[o + 4] + 48 * 65536 / 1950) & 65535; } else { r.mate[o + 3] = 0; r.mate[o + 2] = 49152; } }
+    if (s < 3) { if (there && r.z < wall_z(s) + 9000) { r.city[HELD] = r.city[HELD] + STEP_MS; if (r.city[HELD] == STEP_MS) { r.tell(243 + s, 8000); } if (r.city[HELD] > 10000) { r.city[STAGE] = s + 1; r.city[HELD] = 0; if (s == 2) { r.tell(246, 7000); } } } i_answer(r, false); return; }
+    r.city[HELD] = r.city[HELD] + STEP_MS; int e = r.city[HELD]; bool on_ = s == 3; i_answer(r, on_); if (on_) { we_answer(r, 0, 12); } int left = 0; for (int i = 0; i < 14; i += 1) { int o = i * F_; r.foe[o + 3] = r.foe[o + 3] + STEP_MS; if (r.foe[o + 2] == 1 && r.foe[o + 3] > 13000 && e < 34000) { r.foe[o + 2] = 5; } if (r.foe[o + 2] != 5) { continue; } left += 1; if (!on_ || r.foe[o + 3] < 3700) { continue; } r.foe[o + 3] = r.roll_(1500); flash(r, r.foe[o], r.foe[o + 1], 1, 1050); if (r.roll_(4) == 0) { at_us(r, r.foe[o], r.foe[o + 1]); } }
+    if (on_) { if (e > 4000) { seen_up(r); } if (e == 16000) { r.tell(247, 7500); } if (e > 52000 || (e > 36000 && left == 0)) { r.city[STAGE] = 4; r.city[HELD] = 0; for (int i = 0; i < FOES; i += 1) { r.foe[i * F_ + 2] = 3; } r.tell(248, 9000); } }
+    if (s == 4) { if (e == 11000) { r.tell(249, 8500); fit_add(r, M_MOOD, 50); } if (e > 21000) { r.city[STAGE] = 9; } } if (s == 9) { r.dark = int_min(1000, r.dark + 9); if (r.dark >= 1000) { mount_up(r); } }
+}
+void mount_up(Ride r) { act_(r, 2); in_fours(r, -330000); r.mounted = 1; r.x = 0; r.z = -330000; r.angle = 49152; r.look = 0; r.tip = -400; r.speed = 0; r.city[STAGE] = 0; r.city[HELD] = 0; r.city[KNEEL] = 0; r.city[LCALL] = 0; r.city[LV] = 0; r.city[SGT_X] = -3200; r.city[SGT_Z] = -340000; r.city[LA] = 49152; fit_add(r, H_REST, 200); fit_add(r, H_FEED, 200); stores_(r); r.tell(250, 9500); }
+void into_the_city(Ride r, int t) {
+    int s = r.city[STAGE]; if (s < 3) { lighten(r); } int wide = 9000; if (r.z < GATE_Z + 26000) { wide = 9000 - hold(GATE_Z + 26000 - r.z, 0, 14000) * 7 / 16; } r.x = hold(r.x, 0 - wide, wide); r.z = hold(r.z, GATE_Z + 9000, -322000);
+    int stop = GATE_Z + 21000; int off = r.city[SGT_Z] - (r.z - 9000); int want = hold(r.speed + off / 4, 0, 5000); if (r.city[SGT_Z] < GATE_Z + 12000) { want = 0; } r.city[LV] = r.city[LV] + hold(want - r.city[LV], -200, 90); r.city[SGT_Z] = r.city[SGT_Z] - r.city[LV] * STEP_MS / 1000; r.city[LP] = stride_on(r.city[LP], r.city[LV]);
+    if (r.z > stop + 9000) { they_ride(r, 4700, 0); } else { for (int i = 0; i < MATES; i += 1) { int o = i * M; int v = 1500; if (r.mate[o + 1] < stop + i / 4 * 3000 - 6000 || i > 19) { v = 0; } r.mate[o + 3] = v; r.mate[o + 1] = r.mate[o + 1] - v * STEP_MS / 1000; r.mate[o + 4] = stride_on(r.mate[o + 4], v); } }
+    if (s == 0 && r.z < -430000) { r.city[STAGE] = 1; r.tell(251, 8500); } if (s == 1 && r.z < -505000) { r.city[STAGE] = 2; r.city[HELD] = 0; r.tell(252, 9000); fit_add(r, M_MOOD, 200); }
+    if (s >= 1 && r.roll_(210) == 0) { r.hear(S_SHOUT, r.roll_(24000) - 12000, r.z - 9000); }
+    if (s == 2) { if (r.city[HELD] == 0 && r.z < stop + 8000) { r.tell(253, 9500); } if (r.z < stop + 8000) { r.city[HELD] = r.city[HELD] + STEP_MS; if (r.city[HELD] == 11000) { r.tell(254, 9000); } if (r.city[HELD] > 22000) { r.city[STAGE] = 3; } } } if (s == 3) { r.dark = int_min(1000, r.dark + 12); if (r.dark >= 1000) { fall_in(r); } }
+}
+void fall_in(Ride r) { act_(r, 3); r.mounted = 0; r.x = IN_RANK_X; r.z = IN_RANK_Z; r.angle = 32768; r.look = 0; r.tip = 0; r.speed = 0; r.city[STAGE] = 0; r.city[HELD] = 0; r.city[LV] = 0; r.city[LCALL] = 0; r.city[SGT_X] = -3000; r.city[SGT_Z] = IN_RANK_Z - 4200; r.city[LA] = 16384; r.city[STAFF_Z] = -520000; r.city[FIDGET] = 0; r.city[PLANE_AT] = 0; fit_add(r, M_REST, 300); fit_add(r, M_WATER, 300); fit_add(r, M_MOOD, 80); r.tell(255, 9500); }
+export int staff_x(Ride r, int i) { int z = r.city[STAFF_Z] + i / 3 * 1700; int x = (i % 3 - 1) * 1300; int in_ = GATE_Z - 26000 - z; if (in_ > 0) { x += int_min(in_, STEPS_X - 3000); } return x; }
+export int staff_z(Ride r, int i) { int z = r.city[STAFF_Z] + i / 3 * 1700; if (z < GATE_Z - 26000) { z = GATE_Z - 26000 + (i % 3 - 1) * 1300; } return z; }
+void the_guard(Ride r, int t) {
+    int s = r.city[STAGE]; if (s < 5) { lighten(r); }
+    // Walls.
+    if (r.z > GATE_Z - 4600 && r.z < GATE_Z + 3400) { r.x = hold(r.x, -1600, 1600); } r.x = hold(r.x, -12000, 26000); r.z = hold(r.z, GATE_Z - 34000, IN_RANK_Z + 12000);
+    if (s < 3) { // In the ranks: a man may look about him, and that is all.
+        int off = size_(r.x - IN_RANK_X) + size_(r.z - IN_RANK_Z); r.x = hold(r.x, IN_RANK_X - 500, IN_RANK_X + 900); r.z = hold(r.z, IN_RANK_Z - 350, IN_RANK_Z + 350); if (r.speed > 500) { r.speed = 500; } if (off > 700 && r.ms > r.until && r.city[FIDGET] < 2) { r.city[FIDGET] = r.city[FIDGET] + 1; r.tell(256, 4000); } }
+    if (s == 0 && t > 11000) { r.city[STAGE] = 1; r.tell(257, 8000); }
+    if (s >= 1) { int far = GATE_Z - 26000 - (STEPS_X - 6000); if (r.city[STAFF_Z] > far) { r.city[STAFF_Z] = r.city[STAFF_Z] - 1350 * STEP_MS / 1000; } }
+    if (s == 1 && r.city[STAFF_Z] < IN_RANK_Z + 16000) { r.city[STAGE] = 2; r.tell(258, 9500); fit_add(r, M_MOOD, 100); } if (s == 2 && r.city[STAFF_Z] < GATE_Z - 6000) { r.city[STAGE] = 3; r.tell(259, 6000); }
+    if (s == 3) { bool in_ = false; if (r.city[SGT_Z] > GATE_Z + 7000) { he_goes(r, 0, GATE_Z + 5500, 1500); } else if (r.city[SGT_Z] > GATE_Z - 20000 && r.city[SGT_X] < 2500) { he_goes(r, 0, GATE_Z - 21000, 1500); } else { in_ = he_goes(r, STEPS_X - 9500, STEPS_Z + 7000, 1500); } if (in_ && away_(r) < 4500) { r.city[STAGE] = 4; r.city[HELD] = 0; r.tell(260, 10000); } }
+    if (s >= 4) { looks_at_me(r); r.city[HELD] = r.city[HELD] + STEP_MS; int e = r.city[HELD]; if (e > 6000) { r.city[PLANE_AT] = e - 6000; } if (e % 5000 == 1000) { r.hear(S_BURST, 90000, -900000); } if (e == 12000) { r.tell(261, 9500); } if (e == 24000) { r.tell(262, 9500); } if (e > 35000) { r.city[STAGE] = 5; } }
+    if (s == 5) { r.dark = int_min(1000, r.dark + 9); if (r.dark >= 1000) { fit_add(r, H_FEED, -120); stores_(r); r.state = 2; r.since = r.ms; r.end_ = 13; } }
+}
+
+// ---- what is said ----
+export string jer_word(Ride r) {
+    if (r.ms > r.until) { return ""; } int w = r.word; string h = horse_name(r.horse); string him_ = him(r.horse); string his = fill(r.horse); string he_ = "he"; string He_ = "He"; if (his == "her") { he_ = "she"; He_ = "She"; }
+    if (w == 232) { return $"24 November 1917, in the Judean hills. Seven in the morning, and bitterly cold. Nobody rides here. You go in front, and {h} comes after you on the rein."; }
+    if (w == 233) { return "The rest of the brigade has gone back to the plain, because there is nothing to feed it on. The Tenth has been kept. You have not decided whether that is a compliment."; }
+    if (w == 234) { return $"{h} has stopped at a ledge and will not come. Go back and stand with {him_}."; }
+    if (w == 235) { return $"{He_} looks at it, and looks at you, and comes down it like an old lady getting off a tram."; }
+    if (w == 236) { return $"“Come on, then.” Down {he_} comes, all at once, and very nearly on top of you."; }
+    if (w == 237) { return $"{He_} was bred on a plain a thousand miles across. You tell {him_} that you do not think much of it either."; }
+    if (w == 238) { return $"This time {he_} hardly stops. {He_} has got the idea of it."; }
+    if (w == 239) { return "Noon. That is Bittir, and the railway, and the line goes up to Jerusalem. The middle of the bridge has gone. They did that yesterday."; }
+    if (w == 240) { return $"“They’ve seen us.” Hold {him_} hard."; }
+    if (w == 241) { return "Nobody is touched. The sergeant writes something in his book. It took you five hours to come here, and it will take you six to go back."; }
+    if (w == 242) { return "8 December. It has rained all night and it is still raining. The Londoners are on your left, and the Welsh are somewhere on your right. There is a hole between them, and it is you."; }
+    if (w == 243) { return "Every hill is all walls, one above another, as far up as you can see, which is not far. Go through the gap, and get down behind the next."; }
+    if (w == 244) { return "You can hear the Londoners’ guns. From the right you cannot hear anything. “They ought to be there,” says the sergeant."; }
+    if (w == 245) { return "The rain is running down inside your shirt and out at your boots. Somebody up ahead has coughed. He is not one of yours."; }
+    if (w == 246) { return "“There! Behind the next wall!” Stop, and get down, and look at the flashes."; }
+    if (w == 247) { return "Your fingers will not work the bolt. You do it with the flat of your hand."; }
+    if (w == 248) { return "It has stopped. You wait for it to begin again, and it does not. It gets dark, and it goes on raining."; }
+    if (w == 249) { return "A long way off on the right somebody shows a lamp, twice. “That’ll be the Welsh,” says the sergeant. All night you hear carts, on the other side of the hill, going away."; }
+    if (w == 250) { return $"9 December. They have gone. The rain has gone too. You are let ride, and {h} thinks as well of that as you do."; }
+    if (w == 251) { return "There are people at the side of the road. Some of them have no shoes, and they have all come out."; }
+    if (w == 252) { return "There it is. You had thought it would be bigger, and you had not thought it would be so much like the picture in the front of the Bible at home."; }
+    if (w == 253) { return "An old man has hold of your stirrup, and is walking along beside you, and crying. You do not know what to say to him, so you take off your hat."; }
+    if (w == 254) { return "They say that nobody has come here on a horse before you: not the Yeomanry, not anybody. Four hundred years the Turks had it. It is a Sunday."; }
+    if (w == 255) { return "11 December, nearly noon. Thirty of the Tenth, with Captain Throssell, on foot at the Jaffa Gate. You have borrowed a clean hat. British on that side, and you and the New Zealanders on this."; }
+    if (w == 256) { return "“Stand still,” says somebody, without moving his mouth."; }
+    if (w == 257) { return "It has gone quiet, from the back of the crowd to the front. He has got off his horse, up the road. He is going to walk."; }
+    if (w == 258) { return "That is him, in the middle. There is no band, and no flags. The Kaiser had them knock down a piece of the wall so that he could ride in. This one goes in at the door, on his feet."; }
+    if (w == 259) { return "“Guard, fall in behind.” Go with the sergeant."; }
+    if (w == 260) { return "The steps of the citadel. Somebody reads out a paper, in English, and then again in one language after another. Every sacred place is to be kept as it is, for those to whom it is sacred."; }
+    if (w == 261) { return "You can hear the guns, over to the north and the east. There are aeroplanes about. It is not finished, whatever anybody is reading."; }
+    if (w == 262) { return "A quarter of an hour, and he has gone back out by the same gate. You think of the ones who ought to have been standing here, and you get as far as eleven, and stop."; }
+    if (w >= 40) { return fit_word(r, w); } if (w == 7) { return "You are hit. You can still go on."; } return "";
+}
+export string jer_end(Ride r, int what) {
+    if (what == 0) { if (r.end_ == 3) { return "You are hit"; } return "Jerusalem"; }
+    if (what == 1) { if (r.end_ == 3) { return "They carry you down through all those walls, in the rain, four men and a blanket."; } return $"On the thirteenth you go back to the brigade. {horse_name(r.horse)} is sent down to the plain with the rest, one man to four horses, and you go up into the hills again without {him(r.horse)}."; }
+    return "The 10th Light Horse Regiment was the first mounted regiment into Jerusalem, on 9 December 1917, and Captain Hugo Throssell and thirty of its men stood for Australia at the Jaffa Gate two days later. Some units slept in houses that winter for the first time in three years. Most did not. On Christmas Eve it blew and rained all night.";
+}
+
+// ---- the picture ----
+const int CITY = 431; const int TERRACE = 437; const int BRIDGE_ = 441; const int STAFF_ = 442; const int GUARD_ = 450; const int CITADEL = 434;
+export string jer_name(int i) { if (i < 433) { return $"city wall {i - 431}"; } if (i == 433) { return "jaffa gate"; } if (i == 434) { return "citadel"; } if (i == 435) { return "round tower"; } if (i == 436) { return "stairs"; } if (i < 441) { string far = ""; if (i % 2 == 0) { far = " far"; } return $"terrace {(i - 437) / 2}" + far; } if (i == 441) { return "bridge"; } if (i < 450) { return $"staff walk {i - 442}"; } if (i < 454) { string far = ""; if (i % 2 == 1) { far = " far"; } return $"guard {(i - 450) / 2}" + far; } return ""; }
+void terrace_at(Ride r, int x, int z, int angle, int k) { int far = size_(x - r.x) + size_(z - r.z); if (far > 170000) { return; } int m = 0; if (far > 34000) { m = 1; } r.show(TERRACE + k % 2 * 2 + m, x, rise(r, x, z), z, angle, 0, 0, 0); }
+void townsman(Ride r, int k, int x, int z) { int far = size_(x - r.x) + size_(z - r.z); if (far > 200000) { return; } int m = 0; if (far > 24000) { m = 1; } r.show(194 + numbers("0 2 4 2 0 4 2 2")[k % 8] + m, x, rise(r, x, z), z, facing_to(r.x - x, r.z - z) + k * 911 % 5000 - 2500 + sine(r.ms * 6 + k * 9000) / 20, 0, 0, 0); }
+export void jer_scene(Ride r) {
+    r.view[0] = 0; int s = r.city[STAGE]; int sx = r.city[SGT_X]; int sz = r.city[SGT_Z]; myself_(r); if (r.act == 0) { the_way_over(r); } else if (r.act == 1) { the_walls(r); } else { the_city(r, s); }
+    if (r.act == 2) { for (int i = 0; i < MATES; i += 1) { int o = i * M; if (r.mate[o + 5] == 0) { mate_rides(r, o, i, 49152 + sine(r.ms / 2 + i * 7000) / 60); } } mounted_man(r, sx, rise(r, sx, sz), sz, r.city[LA], r.city[LV], r.city[LP], 1, 2, 0, false); return; }
+    int c = S_MATE + 8; if (r.city[LV] > 300) { c = S_MATE + r.city[LP] * 8 / 65536; } else if (r.city[LCALL] == 1) { c = S_MATE + 9 + numbers("0 1 2 2 1 0 1 2 2 1 0 0")[r.ms / 130 % 12]; } if (r.act == 1 && s == 3) { man_at(r, LINE_, sx, sz, 49152 - 700, 0, 90); } else { r.show(c, sx, rise(r, sx, sz), sz, r.city[LA], 0, 0, 0); }
+    if (r.act == 1 && r.state != 2) { int m = MY_RIFLE; int y = rise(r, r.x, r.z); if (r.city[KNEEL] > 700) { m = MY_AIM; y = y + 215 - 620 * r.city[KNEEL] / 1000; } else { y += size_(sine(r.phase * 2)) / 450 - 620 * r.city[KNEEL] / 1000; } int back = r.city[KICK] / 5; r.show(m, r.x + back * cosine(r.angle) / 16384, y + back / 3, r.z - back * sine(r.angle) / 16384, r.angle, 0 - back * 6 - r.tip * 3 / 4, 0, 0); }
+}
+void led_horse(Ride r, int who, int x, int z, int angle, int phase, bool goes, int coat) { if (goes) { bool far = size_(x - r.x) + size_(z - r.z) > 26000; r.show(horse_model(1, step_of(phase, frames_of(1)), far), x, rise(r, x, z), z, angle, 0, 0, with_(coat, 0, 0, 0)); } else { horse_lives(r, who, x, z, angle, coat, 0, 0); } }
+void the_way_over(Ride r) {
+    int hx = r.city[HX]; int hz = r.city[HZ]; int a = facing_to(r.x - hx, r.z - hz); if (r.city[BY_HORSE] == 1 && r.city[RODE] != 0) { r.show(O_WALK + step_of(r.city[RODE], frames_of(1)), hx, rise(r, hx, hz), hz, a, 0, 0, with_(coat_no(r.horse), 0, 0, 0)); } else { mine_stands(r, hx, hz, a, coat_no(r.horse)); }
+    for (int i = 0; i < 9; i += 1) { int o = i * M; int z = r.mate[o + 1]; int x = r.mate[o]; if (size_(x - r.x) < 1500 && size_(z - r.z) < 1500) { continue; } int to = facing_to(track_x(z - 3000) - track_x(z), -3000); int m = S_MATE + 8; if (r.mate[o + 3] > 0) { m = S_MATE + r.mate[o + 4] * 8 / 65536; } r.show(m, x, rise(r, x, z), z, to, 0, 0, 0); led_horse(r, 330 + i, track_x(z + 2600) + 1500, z + 2600, to, r.mate[o + 4], r.mate[o + 3] > 0, i * 3 % 7); }
+    for (int k = 0; k < 4; k += 1) { int z = ledge_z(k); for (int i = -2; i < 3; i += 1) { r.show(TERRACE + (i + 2) % 2 * 2, track_x(z) + i * 3900, rise(r, track_x(z), z - 700) - 560, z - 250, 0, 0, 0, 0); } }
+    for (int side = -1; side < 2; side += 2) { for (int row = 0; row < 5; row += 1) { for (int i = 0; i < 66; i += 1) { int z = 40000 - i * 4100; int d = 9500 + row * 9400; if (size_(z - r.z) > 120000 || (i * 7 + row * 5 + side) % 9 == 0 || z < CREST + 26000) { continue; } int x = track_x(z) + side * d; int turn = facing_to(track_x(z - 2000) - track_x(z + 2000), -4000) - 49152; terrace_at(r, x, z, 16384 + turn, i + row); } for (int i = 0; i < 12; i += 1) { int z = 20000 - i * 19000 - row * 4000; if (z > CREST + 20000) { olive_at(r, track_x(z) + side * (14000 + row * 9400), z, i + row * 7); } } } }
+    r.show(BRIDGE_, BRIDGE_X, rise(r, BRIDGE_X, BRIDGE_Z) + 8700, BRIDGE_Z, 2600, 0, 0, 0); for (int i = 0; i < 4; i += 1) { int x = BRIDGE_X - 64000 + i * 9000; int z = BRIDGE_Z - 9000 - i * 911 % 8000; r.show(HOUSE_ + i * 3 % 8, x, rise(r, x, z), z, i * 16384, 0, 0, 0); }
+}
+void the_walls(Ride r) {
+    for (int k = 0; k < 6; k += 1) { int z = wall_z(k); if (size_(z - r.z) > 105000) { continue; } for (int i = -14; i < 15; i += 1) { int x = i * 4000; if (size_(x - gap_at(k)) < 3600) { int by = 3850; if (x < gap_at(k)) { by = -3850; } x = gap_at(k) + by; } terrace_at(r, x, z, 0, i + k + 20); } } for (int i = 0; i < 22; i += 1) { int x = (i * 7919 % 90 - 45) * 1000; int z = -8000 - i * 9000; if (size_(x) > 7000) { olive_at(r, x, z, i); } }
+    for (int i = 0; i < 12; i += 1) { int o = i * M; int x = r.mate[o]; int z = r.mate[o + 1]; if (r.mate[o + 5] != 0) { man_at(r, DOWN_, x, z, 49152 + i * 700, 15600, -160); continue; } if (r.mate[o + 3] > 200) { man_at(r, GO_IN + r.mate[o + 4] * 8 / 65536 * 2, x, z, r.mate[o + 2], 0, 0); } else if (r.city[STAGE] == 3 || r.city[STAGE] == 0) { man_at(r, LINE_ + r.mate[o + 6] * 2, x, z, 49152 + i * 911 % 1500 - 750, 0, 90); } else { man_at(r, GO_IN + 16, x, z, 49152, 0, 0); } }
+    for (int i = 0; i < 14; i += 1) { int o = i * F_; if (r.foe[o + 2] == 5 && r.city[STAGE] > 1) { man_at(r, AIM + r.foe[o + 4] * 2, r.foe[o], r.foe[o + 1], facing_to(r.x - r.foe[o], r.z - r.foe[o + 1]), 0, 420); } }
+    if (r.act == 1 && r.z > -30000) { for (int i = 0; i < 6; i += 1) { stands_(r, WELSH + i % 2 * 2, -11000 - i * 2100, -5000 + i * 733 % 3000, 49152 + i * 900); } }
+}
+void the_city(Ride r, int s) {
+    for (int i = -11; i < 9; i += 1) { if (i == 0 || i == 1) { continue; } int at = i * 10000 + 2000; if (i < 0) { at = i * 10000 - 2000; } if (size_(at - r.x) < 160000) { r.show(CITY + (i + 20) % 2, at, 0, GATE_Z, 0, 0, 0, 0); } } r.show(CITY + 2, 0, 0, GATE_Z, 0, 0, 0, 0);
+    r.show(CITADEL, 39000, 0, GATE_Z - 18000, 0, 0, 0, 0); r.show(CITADEL, 58000, -3000, GATE_Z - 42000, 0, 0, 0, 0); r.show(CITADEL + 1, 66000, 0, GATE_Z - 16000, 0, 0, 0, 0); r.show(CITADEL + 2, STEPS_X + 7000, 0, STEPS_Z, 16384, 0, 0, 0);
+    // Roofs over the wall, and round the square inside it.
+    for (int i = 0; i < 16; i += 1) { int x = (i - 9) * 13000 + i * 911 % 5000; int z = GATE_Z - 47000 - i * 7919 % 16000; r.show(HOUSE_ + i * 5 % 8, x, 0, z, i % 4 * 16384, 0, 0, 0); } for (int i = 0; i < 13; i += 1) { r.show(HOUSE_ + (i * 3 + 2) % 8, (i - 6) * 15000, 0, GATE_Z - 76000 - i * 911 % 14000, 16384 + i % 2 * 32768, 0, 0, 0); } for (int i = 0; i < 4; i += 1) { r.show(HOUSE_ + (i * 3 + 1) % 8, -24000, 0, GATE_Z - 12000 - i * 13000, 32768, 0, 0, 0); }
+    if (r.act == 2) { for (int i = 0; i < 14; i += 1) { int side = i % 2 * 2 - 1; int x = side * (23000 + i * 911 % 9000); int z = -400000 - i * 12500; r.show(HOUSE_ + (i * 3 + 2) % 8, x, rise(r, x, z), z, 16384 - side * 16384, 0, 0, 0); olive_at(r, side * (15000 + i * 377 % 4000), z + 7000, i); } for (int i = 0; i < 70; i += 1) { int side = i % 2 * 2 - 1; int z = -420000 - i * 2200 + i * 733 % 1500; int x = side * (8600 + i * 377 % 3300); if (z < GATE_Z + 26000) { x = side * (5200 + i * 377 % 3300); } townsman(r, i, x, z); } return; }
+    // The guard: Australians and New Zealanders on the left hand, British on the right.
+    for (int i = 0; i < 25; i += 1) { int z = IN_RANK_Z + (i - 12) * 1050; int far = 0; if (size_(z - r.z) > 24000) { far = 1; } if (i != 12) { r.show(GUARD_ + i % 2 * 2 + far, IN_RANK_X, 0, z, 32768, 0, 0, 0); } r.show(GUARD_ + (i + 1) % 2 * 2 + far, IN_RANK_X - 1300, 0, z + 300, 32768, 0, 0, 0); stands_(r, WELSH + i % 2 * 2, 4600, z, 0); stands_(r, WELSH + (i + 1) % 2 * 2, 5900, z + 300, 0); }
+    for (int i = 0; i < 64; i += 1) { int side = i % 2 * 2 - 1; townsman(r, i, side * (8300 + i * 377 % 3600), IN_RANK_Z - 9000 + i * 1100 + i * 733 % 900); } for (int i = 0; i < 26; i += 1) { townsman(r, i + 3, -11000 + i * 911 % 5200, GATE_Z - 11000 - i * 900); }
+    bool still = r.city[STAFF_Z] <= GATE_Z - 26000 - (STEPS_X - 6000) + 60 || s < 1; for (int i = 0; i < 12; i += 1) { int x = staff_x(r, i); int z = staff_z(r, i); int a = 49152; if (r.city[STAFF_Z] + i / 3 * 1700 < GATE_Z - 26000) { a = 32768; } if (still) { r.show(188, x, 0, z, a, 0, 0, 0); } else { r.show(STAFF_ + step_of(r.ms * 60 + i % 3 * 900, 8), x, 0, z, a, 0, 0, 0); } }
+    if (r.city[PLANE_AT] > 0) { for (int i = 0; i < 2; i += 1) { int z = -300000 - r.city[PLANE_AT] * 26 + i * 40000; r.show(377, 40000 + i * 30000, 150000, z, 49152, 0, sine(r.ms / 3 + i * 9000) / 12, 0); } }
+}
+export int jer_eye(Ride r, int what) { int v = eye_of(r, what); if (what == 1 && r.mounted == 0) { return v - 620 * r.city[KNEEL] / 1000; } return v; }
+export int jer_by(Ride r) { return 30 + r.act; }
