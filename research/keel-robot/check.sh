@@ -1,13 +1,13 @@
 #!/bin/sh
 # Builds Keel's robot hand with the native Capstan compiler (no C compiler, no other language), runs its checks side by side, and requires
 # the compiler to refuse each program in refused/ for the reason on its first line.
-#   research/keel-robot/check.sh          after `make native`, from anywhere; about a minute on four cores
+#   research/keel-robot/check.sh          after `make native`, from anywhere; about a minute and a half on four cores
 set -eu
 cd "$(dirname "$0")/../.."; N=research/keel-robot; mkdir -p "$N/build"
 . "$N/sources.sh"
 native() { build/capstanc-native native --strict --release --root . --rt lib/native/rt.cap "$@"; }
 native -o "$N/build/checks" $ROBOT "$N/programs/checks.cap"; chmod 700 "$N/build/checks"
-bad=0; parts="0 1 2 3 4 5 6 7"
+bad=0; parts="0 1 2 3 4 5 6 7 8"
 for i in $parts; do ( if "$N/build/checks" "$i" > "$N/build/part$i" 2>&1; then echo 0; else echo 1; fi > "$N/build/end$i" ) & done; wait
 for i in $parts; do cat "$N/build/part$i"; [ "$(cat "$N/build/end$i")" = 0 ] || { echo "FAIL: part $i"; bad=1; }; done
 for f in "$N"/refused/*.cap; do

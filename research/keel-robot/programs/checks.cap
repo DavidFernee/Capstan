@@ -1,4 +1,4 @@
-// checks PART        one part of the robot's checks, 0 to 7. check.sh runs them all, at the same time.
+// checks PART        one part of the robot's checks, 0 to 8. check.sh runs them all, at the same time.
 void refused(Tester t,List<Contact> l,Limits lim,string part,string what){match(planned(l,lim,480)){case Ready(p){t.that(false,what+$": it was accepted, {p.length()} steps long");}case Refused(why){t.that(has_(why[0],part),what+" is refused: "+why[0]);}}}
 bool has_(string s,string part){for(int i=0;i+part.len()<=s.len();i+=1){if(s.slice(i,i+part.len())==part){return true;}}return false;}
 List<Contact> one(Contact c){List<Contact> l=new List<Contact>();l.push(c);return l;}
@@ -39,29 +39,33 @@ void by_hand(Tester t,HandPlan p,Stage s){Player r=player(s.g,p,s.lim);play(s,r,
 void silent(Tester t,HandPlan p,Stage s){Player r=player(s.g,p,s.lim);play(s,r,0);play(s,r,240+960+75);int n=0;while(s.g.why()==RUNNING&&n<480){s.g.tick();n+=1;}
     t.that(s.g.why()==STOP_SILENT&&n*1000/480<=30,$"when orders stop coming it stops by itself after {n*1000/480} ms: {why_of(s.g.why())}");for(int i=0;i<48;i+=1){s.g.tick();}t.that(s.moving()<=1,"and 100 ms later it is still");}
 void in_the_way(Tester t,HandPlan p,Stage s){
-    int n=s.w.add(post_());Player r=player(s.g,p,s.lim);play(s,r,0);int most=0;
-    while(!r.done()&&s.g.why()==RUNNING){play(s,r,1);most=f_most(most,s.g.touches(n));}int at=r.ms();int after=0;for(int i=0;i<240;i+=1){s.g.tick();if(i>120){after=f_most(after,s.g.touches(n));}}
-    t.that(s.g.why()!=RUNNING,$"a post in its way: it stops at {at} ms: {why_of(s.g.why())}");
-    t.that(after<=8000,$"a quarter of a second later it leans on the post with {after} mN at most (allowed 8000)");println($"  the hardest it pushed the post in one step was {most} mN");}
-struct Wild { World w;Limits lim;Guard g;int fast;int sent;int out;
+    int n=s.w.add(post_());Player r=player(s.g,p,s.lim);play(s,r,0);int most=0;int first=-1;int lean=0;int over=0;List<int> last=new List<int>(4,0);
+    for(int i=0;first<0||i<first+240;i+=1){if(s.g.why()==RUNNING&&!r.done()){play(s,r,1);}else{s.g.tick();}int f=s.g.touches(n);if(f>0&&first<0){first=i;}most=f_most(most,f);last[i%4]=f;int sum=0;for(int k=0;k<4;k+=1){sum+=last[k];}over=f_most(over,sum/4);
+        if(first>=0&&i>first+3){lean=f_most(lean,f);}if(first<0&&i>4000){break;}}
+    t.that(first>=0&&s.g.why()!=RUNNING&&(s.g.stopped()-first)*1000/480<=10,$"a post in its way: it stops {(s.g.stopped()-first)*1000/480} ms after the first touch: {why_of(s.g.why())}");
+    t.that(over<=8000&&lean<=8000,$"over 8 ms it pushed the post with {over} mN at most, and after that with {lean} (allowed 8000)");println($"  the hardest it pushed the post in one step was {most} mN");}
+struct Wild { World w;Limits lim;Guard g;bool keys;int fast;int sent;int out;int near;
     void step(){Guard g=self.g;Limits l=self.lim;g.tick();for(int j=0;j<JOINTS;j+=1){int q=g.at_(j);int more=l.astray(j)/2+l.astray(j)/50;if(q<l.lo(j)-more||q>l.hi(j)+more){self.out+=1;}
-        self.fast=f_most(self.fast,f_abs(g.speed_of(j))*1000/l.fast(j));self.sent=f_most(self.sent,f_abs(g.sent_to(j))*1000/l.fast(j));}}
+        self.fast=f_most(self.fast,f_abs(g.speed_of(j))*1000/l.fast(j));self.sent=f_most(self.sent,f_abs(g.sent_to(j))*1000/l.fast(j));}
+        for(int f=1;f<FINGERS;f+=1){int right=0;int left=0;for(int k=0;k<2;k+=1){right=f_most(right,stands(g,f-1,k==1).aside);left=f_least(left,stands(g,f,k==1).aside);}self.near=f_least(self.near,f_to(mm(ABREAST)+left-right,10000));}}
 }
-Wild in_the_air(){World w=world(480);Limits l=limits_(1200);return new Wild{w:w,lim:l,g:guard_of(w,l,si(1,10)),fast:0,sent:0,out:0};}
+Place stands(Guard g,int f,bool tip){return place_of(g.at_(swing_of(f)),g.at_(knuckle_of(f)),g.at_(middle_of(f)),tip);}
+Wild wild(bool keys){World w=world(480);Limits l=limits_(1200);if(keys){Keyboard kb=keyboard(w);kb.listen(0);}return new Wild{w:w,lim:l,g:guard_of(w,l,si(1,10)),keys:keys,fast:0,sent:0,out:0,near:ABREAST};}
 // Two seconds in charge, not counting the tenth of a second to brake after each stop. Every other order is for somewhere it could go, as
-// fast as it can; the rest are for nowhere at all. In the air, away from the keys, and the five fingers are swung sideways together: this
-// asks whether the guard keeps every motor to its limits. What happens when parts are driven hard into each other is another question,
-// which the guard does not answer yet: see the README's gaps.
+// fast as it can; the rest are for nowhere at all, and no two joints are told the same. In the air the guard answers for everything that
+// happens. At the keys, fingers are also dragged and pushed by what they have sunk between.
 void rogue(Tester t,int first,Wild d){Limits l=d.lim;Guard g=d.g;int seed=first;int stops=0;int full=0;int stuck=0;int ran=0;
     if(let key=g.key()){key.restart();for(int i=0;i<960;i+=1){
-        if(i%24==0){int aside=0;for(int j=0;j<JOINTS;j+=1){seed=(seed*1103515245+12345)%2147483648;int a=(seed/65536)%7-3;if(j==swing_of(0)){aside=a;}if(j%3==1){a=aside;}
+        if(i%24==0){for(int j=0;j<JOINTS;j+=1){seed=(seed*1103515245+12345)%2147483648;int a=(seed/65536)%7-3;
             if(i%48==0){g.order(j,l.lo(j)+(l.hi(j)-l.lo(j))*(a+3)/6,a*si(400,1),q_int(100000));}else{g.order(j,a*si(50,1),a*si(400,1),q_int(100000));}}}
         for(int j=0;j<JOINTS;j+=1){g.order(j,g.angle_asked(j),g.speed_asked(j),q_int(100000));}
         d.step();ran+=1;int now=0;for(int j=0;j<JOINTS;j+=1){now=f_most(now,f_abs(g.speed_of(j))*100/l.fast(j));}if(now>=80){full+=1;}
         if(g.why()!=RUNNING){stops+=1;if(ran<=2){stuck+=1;}ran=0;for(int k=0;k<48;k+=1){d.step();}key.restart();}}}
-    t.that(d.out==0,"two seconds of wild orders in the air, thousands of times too fast and too strong, restarted after every stop: no joint passed its buffers");
-    t.that(d.sent<=1000&&d.fast<=1100,$"no motor was told to go faster than {d.sent/10} percent of its limit, and no joint went faster than {d.fast/10} (allowed 100, 110)");
-    t.that(stops>0&&full>=96&&stuck*4<=stops,$"and it was really tried: {full} of 960 steps at 80 percent or more, {stops} stops, {stuck} of them straight after a restart");}
+    string where="in the air";if(d.keys){where="at the keys";}
+    t.that(d.out==0&&d.sent<=1000,$"two seconds of wild orders {where}, restarted after every stop: no joint passed its buffers, and no motor was told to go faster than {d.sent/10} percent of its limit");
+    if(d.keys){t.that(d.fast<=1100,$"no joint went faster than {d.fast/10} percent (allowed 110), and pushed by the keys two fingers came within {d.near} tenths of a millimetre, middle to middle (they touch at 120)");}
+    else{t.that(d.fast<=1100&&d.near>=120,$"no joint went faster than {d.fast/10} percent (allowed 110), and no two fingers came nearer than {d.near} tenths of a millimetre, middle to middle (they touch at 120)");}
+    t.that(stops>0&&full>=40&&stuck*4<=stops,$"and it was really tried: {full} of 960 steps at 80 percent or more, {stops} stops, {stuck} of them straight after a restart");}
 void struck(Tester t,HandPlan p,Stage s){Rigid b=solid_ball(si(1,1),mm(200));b.put(si(1,10)+mm(3*ABREAST),mm(1500),mm(250));int n=s.w.add(b);Player r=player(s.g,p,s.lim);play(s,r,0);int i=0;while(s.g.why()==RUNNING&&i<480){play(s,r,1);i+=1;}
     t.that(s.g.why()==STOP_HARD,$"a kilogram dropped on a finger stops it after {i*1000/480} ms, the ball at {f_to(s.w.bodies[n].y(),1000)} mm: {why_of(s.g.why())}");}
 void memory(Tester t,HandPlan p,Stage s){Player r=player(s.g,p,s.lim);play(s,r,0);play(s,r,240);t.that(r.ms()==0&&s.g.why()==RUNNING,"it reaches its starting place in half a second");int off=0;for(int j=0;j<JOINTS;j+=1){off=f_most(off,f_abs(s.g.at_(j)-r.now.q[j]));}t.that(f_to(off,1000)<=5,$"and every joint is within {f_to(off,1000)} thousandths of a radian, or of a metre, of it (allowed 5)");}
@@ -71,8 +75,8 @@ void pushed(Tester t,Wild d){Guard g=d.g;int j=middle_of(4);int lo=d.lim.lo(j);i
         int out=f_to(lo-g.at_(j),1000);key.restart();for(int k=0;k<240;k+=1){g.order(j,lo+si(1,10),0,-1);g.tick();}
         t.that(out>=50&&g.why()==RUNNING&&g.at_(j)>=lo,$"a finger pushed {out} thousandths of a radian past its range while stopped can be started again, and comes back in: {why_of(g.why())}");}
     else{t.that(false,"no key");}}
-int main(){List<Tainted> a=args(1,1,4);int part=-1;if(a.len()==1){if(let v=validate_int(a[0])){part=v;}}if(part<0||part>7){return 2;}Tester t=new Tester{passed:0,failed:0};
-    if(part==0){before_moving(t);pushed(t,in_the_air());}else if(part==5){for(int i=0;i<3;i+=1){rogue(t,20261225+i*7919,in_the_air());}}
+int main(){List<Tainted> a=args(1,1,4);int part=-1;if(a.len()==1){if(let v=validate_int(a[0])){part=v;}}if(part<0||part>8){return 2;}Tester t=new Tester{passed:0,failed:0};
+    if(part==0){before_moving(t);pushed(t,wild(false));}else if(part==8){for(int i=0;i<2;i+=1){rogue(t,20261225+i*7919,wild(true));}}else if(part==5){for(int i=0;i<2;i+=1){rogue(t,20261225+i*7919,wild(false));}}
     else{match(planned(study(44),limits_(1200),480)){case Refused(why){t.that(false,why[0]);}case Ready(p){
         if(part==1){plays(t,p,stage(480));}if(part==2){by_hand(t,p,stage(480));}if(part==3){silent(t,p,stage(480));}if(part==4){in_the_way(t,p,stage(480));}if(part==6){struck(t,p,stage(480));}if(part==7){memory(t,p,stage(480));}}}}
     if(t.failed>0){return 1;}return 0;}

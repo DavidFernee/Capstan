@@ -11,6 +11,7 @@ const int REACHES=60;const int LETS=70;                  // how far aside of its
 const int CLEAR=125;                    // least from fingertip to fingertip
 const int PAST=1677722;                 // a fortieth of a radian
 const int RISES=95;const int CROSSES=110;    // ms to come up, and to go across
+const int LIFTS=45;                     // ms from letting go until a fingertip is clear of the keys beside it; until then it may not go across
 const int IN_FROM_FRONT=250;            // where a finger with nothing to do waits, in from the front edge
 export struct Goal { List<int> q;List<int> force;List<int> push; }          // where each joint is to be, the most its motor may use, and, once it is only pressing, how far past where it stands to aim
 export opaque struct HandPlan { List<Contact> l;List<int> until;List<int> when;List<int> goes;List<int> rail;int hz;int ticks;int peak_joint;int peak_rail;
@@ -27,7 +28,7 @@ export opaque struct HandPlan { List<Contact> l;List<int> until;List<int> when;L
             if(t<from){break;}if(t>=(up+RISES+CROSSES)*1024){continue;}
             int over=eased_f(t-from,CROSSES*1024);int low=0;
             if(t>=start*1024){low=eased_f(t-start*1024,down*1024);}
-            if(t>=up*1024){low=f_mul(low,F_ONE-eased_f(t-up*1024,RISES*1024));over=F_ONE-eased_f(t-up*1024,LETS*1024);}
+            if(t>=up*1024){low=f_mul(low,F_ONE-eased_f(t-up*1024,RISES*1024));over=F_ONE-eased_f(t-(up+LIFTS)*1024,LETS*1024);}
             else if(low>F_ONE/2){pressing=true;mn=c.press;down_=low==F_ONE;}
             int to=mm(c.x)-home;int near=f_div(f_mul(to,mm(REACHES)),mm(REACHES)+f_abs(to));to=near+f_mul(to-near,low);off+=f_mul(to-off,over);          // it does not stretch across its neighbours for something still far away
             z+=f_mul(mm(c.z)-z,over);high-=f_mul(mm(OVER+c.deep)-mm(c.y),low);}
@@ -60,8 +61,8 @@ export Rehearsed rehearsed(Movement m,Limits lim,int hz){
     List<int> goes=new List<int>();for(int k=0;k<when.len();k+=1){int far=0;int until=when[k];if(k+1<when.len()){far=f_abs(rail[k+1]-rail[k]);until=when[k+1];}
         int by_speed=f_div(far*3/2,lim.fast(0)*8/10);int by_change=f_root(f_div(far*6,lim.sharp(0)*8/10)*F_ONE);goes.push(f_most(when[k],until-f_to(f_most(by_speed,by_change),1000)-1));}
     HandPlan p=new HandPlan{l:l,until:new List<int>(),when:when,goes:goes,rail:rail,hz:hz,ticks:(m.ends()+600)*hz/1000,peak_joint:0,peak_rail:0};
-    // A finger holds on until its time is up or the hand has gone too far, as a pianist's does.
-    for(int k=0;k<l.len();k+=1){Contact c=l[k];int t=c.at;int place=mm(c.x-(c.part-1)*ABREAST);while(t<c.at+c.hold&&f_abs(place-eased_path(when,goes,rail,t*1024))<=mm(REACHES)){t+=1;}p.until.push(t);}
+    // A finger holds on until its time is up or the hand is about to go too far, as a pianist's does, and lifts clear before it goes across.
+    for(int k=0;k<l.len();k+=1){Contact c=l[k];int t=c.at;int place=mm(c.x-(c.part-1)*ABREAST);while(t<c.at+c.hold&&f_abs(place-eased_path(when,goes,rail,(t+LIFTS)*1024))<=mm(REACHES)){t+=1;}p.until.push(t);}
     Goal g=goal_();List<int> was=new List<int>(JOINTS,0);List<int> speed=new List<int>(JOINTS,0);
     for(int k=0;k<p.ticks;k+=1){int ms=k*1000/hz;
         if(!p.goal(k*1024000/hz,g)){why.push($"at {ms} ms a finger cannot reach");break;}

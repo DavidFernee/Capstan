@@ -28,31 +28,32 @@ The aim is that an unsafe program cannot be written, not that it is caught. Thes
 
 The guard gives its key out once, to whoever sets the robot up, and a stop stays until that key is used.
 
-While it runs, the guard stops the robot for: a stop asked for by anybody, no order for 25 ms, a joint too fast, a joint out of range, a joint not where it was told to be for 30 ms, or more than 8 N on a fingertip. Stopped, it brakes and then goes slack enough to be pushed away.
+While it runs, the guard stops the robot for: a stop asked for by anybody, no order for 25 ms, a joint too fast, a joint out of range, a joint not where it was told to be for 30 ms, more than 8 N on a fingertip, or more than 1 N against the side of a finger. It also slows a finger, along its own path, whenever it could not otherwise stop short of its neighbour or of the bed under the keys. Stopped, it brakes and then goes slack enough to be pushed away.
 
 **Gaps still open.**
 
-- **The guard does not keep the fingers off each other, or off the keys' solid bed.** A plan is checked for it, but wild orders are not. Fingers driven into each other at full speed knocked a joint to 466 percent of its limit, and in two of three such runs the physics engine stopped with an overflow. In one more, striking the bed, a joint passed its buffers. This comes before a second hand.
+- **A knock can still peak above 8 N for an instant.** The hand now stops at the first touch, but these fingertips are rigid and the engine has no soft contact. A soft cover would spread the blow.
+- Fingers that have sunk between the keys can be pushed together by them, though not by an order.
 - Whoever builds the simulated world can still reach the motors through it; on a robot that is the kernel's to prevent.
 - Handing the operator's key to the driving program is still possible.
 - The guard is a program, and a real robot also needs a stop and limits in hardware.
 
 ## Checked
 
-`research/keel-robot/check.sh`, after `make native`, about a minute on four cores:
+`research/keel-robot/check.sh`, after `make native`, about a minute and a half on four cores:
 
 | What | Result |
 |---|---|
 | Bars 1 and 2 at 44 beats a minute | 31 of 31 notes, no others, none more than 2 ms out |
-| Asked to hold keys with 1.5 N | 1.50 N on average; 1.49 to 1.50 |
-| Most felt by a fingertip while playing | 4.7 N |
+| Asked to hold keys with 1.5 N | 1.50 N |
+| Most felt by a fingertip while playing | 2.2 N |
 | The same at 88 and at 176 beats a minute | Refused before moving: the rail would have to change speed at 138 and 279 percent of its limit |
 | 9 N, a key out of reach, the left hand's part, the palm, a sideways push | Refused before moving |
-| Stopped by hand at 70 percent of a joint's top speed | Still in 41 ms, after 9 mm, though orders kept coming |
+| Stopped by hand at 70 percent of a joint's top speed | Still in 20 ms, after 4 mm, though orders kept coming |
 | Orders stop coming | Stops after 27 ms |
-| A post in the way | Stops. **One 2 ms step reached 15 N**, above the 8 N limit, which is on an 8 ms average |
+| A post in the way | Stops 2 ms after the first touch. It pushed with 3.7 N over 8 ms, **but one 2 ms step reached 9.9 N** |
 | A kilogram dropped on a finger | Stops |
-| Wild orders for two seconds, in the air, three times over | No motor was told to pass its limit; the fastest joint reached 101 percent of it; no joint passed its buffers |
+| Two seconds of wild orders to every joint, twice in the air and twice at the keys | No joint passed 101 percent of its limit or its buffers. In the air no two fingers touched; at the keys, in one run, two were pushed together |
 | A finger pushed past its range while stopped | The operator can start it again, and it comes back in |
 | The same run twice | The same to the last bit |
 
@@ -60,9 +61,9 @@ While it runs, the guard stops the robot for: a stop asked for by anybody, no or
 
 - **Carried over:** the notes, fingering and timing; the hand travelling between notes and never leaping; a finger holding on until its reach runs out.
 - **Did not:** joint angles, muscles and the thumb passing under. This robot has no thumb: its first finger is a finger like the others.
-- **Worse than the hands:** it has one hand, no wrist and no forearm. It holds each key 219 ms of 340, so it does not play legato. The study has no black keys in these bars, and the keyboard here has none.
+- **Worse than the hands:** it has one hand, no wrist and no forearm. It holds each key 176 ms of 340, so it does not play legato. The study has no black keys in these bars, and the keyboard here has none.
 
-**Mistakes on the way.** A held key was first pressed with 2.3 N when 1.5 was asked: aiming at a place below a key that grips the fingertip set the finger's two motors against each other. The knuckles were first so light that the engine's motors shook; the motors now sit behind them, as they would. And a joint pushed just past its range could never be started again, which a check of wild orders had been hiding: it was stopped nearly all the time it claimed to be running.
+**Mistakes on the way.** A held key was first pressed with 2.3 N when 1.5 was asked: aiming at a place below a key that grips the fingertip set the finger's two motors against each other. The knuckles were first so light that the engine's motors shook; the motors now sit behind them, as they would. And a joint pushed just past its range could never be started again, which a check of wild orders had been hiding: it was stopped nearly all the time it claimed to be running. A finger letting go was swept against the side of the next key with nearly 8 N, unnoticed until the guard could feel a push from the side; now it lifts clear first.
 
 ## What comes next
 
@@ -70,7 +71,7 @@ A skill is finished only when both the animated hands and the robot hands can do
 
 | Order | Skill | What it needs that is not here |
 |---|---|---|
-| 1 | Two hands on one instrument | A guard that keeps fingers off each other, a second hand, one stop for both, and a rule that keeps them apart. This hand spans about 11 cm, so the left hand's octaves need a wider one |
+| 1 | Two hands on one instrument | A second hand, one stop for both, and a rule that keeps them apart. This hand spans about 11 cm, so the left hand's octaves need a wider one |
 | 2 | Concertina | A wrist and forearm; moving tracks; holding as well as pressing |
 | 3 | Ropes: grip, haul, tie | An opposed thumb, a palm, friction by material, and a limit on pull. `keel-k7`'s rope hangs and pulls but does not wrap or knot |
 | 4 | Cooking and preparing vegetables | Tools. See knives, below |
