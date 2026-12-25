@@ -37,6 +37,7 @@ Two things are being built here: **libraries** that make each new twin quicker t
 | `land/ride` | How a vehicle settles on its springs on uneven ground, and how fast her engine can push her |
 | `land/running` | Tyres with their lugs, wheels, and tracks laid link by link round their rollers |
 | `land/plates` | Bodies of flat welded plate, with windows, doors, bolts, lamps, stowage and tools |
+| `rail/stock`, `rail/way`, `rail/halt` | Electric trains with real windows, their track and wires, and stations from one line of a table |
 | `render/spin` | Things that turn while the shutter is open, each set to where it was at the instant of each sample. The blur and its shadow are recorded, not painted |
 | `render/clean` | Takes the grain out of a picture traced with few samples, keeping edges, paint and waves |
 | `render/heaven` | #1219's atmosphere and lit clouds, carried from its shaders into Capstan |
@@ -370,6 +371,62 @@ These are answers about the shapes drawn here, whose thicknesses are mostly supp
 - Interiors need many samples: with 24 rays a point plain walls are faintly mottled, and thin dark lines at edges are dotted.
 - Trees are gums with leaves too large close to. Nobody is about, and no glass is broken.
 - The ground beyond the town is invented; the wadi and Tel el Saba are not there. A pale strip shows on the horizon at the left of the view from the plain.
+
+## Trains and stations of Melbourne
+
+![X'Trapolis 2.0](images/rail-xt2.jpg)
+
+![Through the platform screens at Town Hall](images/rail-townhall.jpg)
+
+**The five types of electric train in service in December 2026, and all 227 stations** of the metropolitan railway. The two are not equally true, so read this before believing a picture.
+
+**The trains** are drawn to published figures and checked by rays against the finished shape: length from coupler to coupler, width, height, floor, the order of carriages and the number of seats. Their fronts and colours were matched by eye to photographs.
+
+| | Set, mm | Carriages | Seats | Sets |
+|---|---|---|---|---|
+| X'Trapolis 100 | 71,680 | 3 | 216 | 211 |
+| X'Trapolis 2.0 | 144,350 | 6 | 443 | 50 ordered, few in service |
+| High Capacity Metro Train | 160,196 | 7 | 502 | 70 |
+| Siemens Nexas | 71,910 | 3 | 216 | 72 |
+| Comeng | 71,200 | 3 | 210 | 96 |
+
+**Every window is a hole with clear glass in it.** Behind it are the lining, seats, poles, straps, ceiling lamps and the driver's desk. A check looks through every pane of one side and requires that the ray comes out at the other with nothing but glass in its way.
+
+![Through the windows of an X'Trapolis 100](images/rail-glass.jpg)
+
+![Inside a High Capacity Metro Train](images/rail-inside.jpg)
+
+![Flinders Street from the corner of Swanston Street](images/rail-flinders-corner.jpg)
+
+![Under the clocks](images/rail-flinders-clocks.jpg)
+
+![The clock tower at Elizabeth Street](images/rail-flinders-tower.jpg)
+
+![From the second platform](images/rail-flinders-platform.jpg)
+
+**Flinders Street is the first station drawn as itself.** Its composition follows photographs of 1927 and 2017 and the published descriptions: the arch at 45 degrees to both streets, nine indicator clocks, loggia, pediment, copper domes, the long front, the tower, one platform along the building and five islands. The tower is scaled by its dials, published as 3.35 m across. The rest is good to a tenth at best, and the front's length is supposed; [INVENTED.md](INVENTED.md) says what else is.
+
+**The other 226 stations are types, not surveys.** Each has its own name on its boards, its own level and number of platforms, and one of nine kinds of building. [metro/REGISTER.md](metro/REGISTER.md) lists them all and says which facts were read and which supposed: 127 levels and 185 opening years were read; platforms and buildings were not.
+
+![Flagstaff](images/rail-flagstaff.jpg)
+
+![Hawkstowe](images/rail-hawkstowe.jpg)
+
+![Yarraville](images/rail-yarraville.jpg)
+
+A train's outline is run along all 525 tracks beside platforms and touches nothing. The same outline set 200 mm too wide touches on all of them, which shows that the test can fail; its first version could not, and passed.
+
+**New in the libraries:** `rail/stock` makes a carriage from a table, `rail/way` lays track and wires, `rail/halt` makes a station from one line. In the renderer, a lamp now gives light, stainless steel is a material, rays are aimed at lamps underground, and the grain is taken out of what lies *behind* clear glass. Before that last change a whole pane was smoothed as one surface, and a train behind the screens at Town Hall could not be seen.
+
+![The X'Trapolis 100 at Flinders Street](images/rail-flinders-xt100.jpg)
+
+![The same, from the track](images/rail-flinders-evening.jpg)
+
+**The X'Trapolis 100 is the one train redrawn from a photograph.** Its lacquer mirrors what stands about it and its panels are not quite flat; brake dust lies on it, thickest low down; its glass is tinted; and it stands on ballast laid stone by stone. The other four have the new paint only.
+
+**The film.** `programs/reel.cap` traces a picture every 0.6 to 1.5 seconds of ten shots, with how far off everything in it is. `programs/reel.c` makes the frames between by carrying those points to where the camera and the train have gone; so reflections are slightly out of place in between, and only the traced pictures are exact. `film.sh` does the whole.
+
+**Not here:** Stony Point's diesel railcars (its nine stations are, without wires); signals, points and curves; the City Loop's second level; motion but for one arrival in the film; operators' emblems; any live or recorded data. So this is the shape of a twin and not yet a twin.
 
 ## The twin on trial
 

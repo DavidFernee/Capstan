@@ -78,3 +78,26 @@ Read on 24 December 2026, through search extracts and page summaries, not each p
 - The RAAF prints the C-130J's height as 10.1 m. Lockheed Martin gives 11.84 m, and Canada's air force 11.81 m for the same aircraft, so 11.84 m is used.
 - The RAAF gives the E-7A's span as 34.3 m and army-recognition sites 35.8 m, which is a 737's with winglets. She has none, so 34.3 m is used.
 - The Growler's thrust is printed by the RAAF as 44,000 lb each; that is both engines together.
+
+## Melbourne's trains and stations
+
+All read on 25 December 2026. Wikipedia's pages were read through a page summary; VICSIG's pages and photographs were looked at directly.
+
+| Subject | Source |
+|---|---|
+| X'Trapolis 100 | Wikipedia; vicsig.net/suburban/train/X'Trapolis: bogie centres 16.15 m, wheelbase 2.2 m, new wheel 840 mm. Photograph vicsig.net/photo/11507 for the front. Redrawn from railtram.com.au's photograph of 32M at Clifton Hill, 6 March 2026: livery, places of doors and windows, windscreen, lamps, sign, coupler. The same page puts the pantograph on the trailer |
+| X'Trapolis 2.0 | Wikipedia; VICSIG for numbers and sets. Photographs 28810 and 28900 for the front, sides and cab |
+| High Capacity Metro Train | Wikipedia; VICSIG for the order of carriages and which carry pantographs. Photograph 24950, which is also the pattern for the City Loop's vault |
+| Siemens Nexas | Wikipedia; VICSIG. Photograph 6232, in an earlier operator's colours |
+| Comeng | Wikipedia; VICSIG. Photographs 28900, 30243 and, inside, 18341 |
+| Stations: number, years, levels | Wikipedia: *Railways in Melbourne* (227 stations) and the pages of the Pakenham, Frankston, Mernda, Hurstbridge, Lilydale, Glen Waverley, Sunbury, Upfield, Craigieburn and Werribee lines. Not read: Belgrave, Alamein, Cranbourne, Sandringham, Stony Point, Williamstown |
+| Flinders Street | Wikipedia, the Victorian Heritage Database (places/752, H1083) and eMelbourne, through page summaries and search extracts: materials, storeys, dome, tower, concourses, five islands, main platform 708 m. Lovell Chen, conservation architects, through a search extract: four dials of 3.35 m, zinc to the tracks. railtram.com.au, read directly: 13 platforms, 1 to 10 and 12 to 14, and its photographs of 1927 and 2017. melbournetourism.org for a photograph of the corner |
+
+**Doubts to settle**
+
+- Flinders Street's dome is given as 75 m high and its tower as 64 m by a travel site. The photographs do not allow it, and neither figure is used. The dome's 19 m breadth on the same page agrees with the photograph of 1927.
+- The X'Trapolis 100's wheel is 890 to 820 mm by Wikipedia and 840 mm new by VICSIG. 840 is used. Its height is 4,214 or 4,210 mm; 4,214 is used.
+- Seats differ by refit: 264 in an X'Trapolis 100 or Nexas set as built, 216 since seats were taken out, and 268 or 278 in a Comeng against 210. The lower, later figures are used.
+- Comeng sets in service: 96 by VICSIG in November 2026, 100 in one copy of Wikipedia. 96 is used.
+- X'Trapolis 2.0 in service: Wikipedia counts three sets; VICSIG dates three, and its own total says otherwise.
+- Collingwood is *elevated* on one line's page and *ground level* on another's. Elevated is used. Auburn is given as ground level, which looks wrong. Parkdale is given as ground level, though the line there is thought to have been raised since: it has a raised station's roof here and stands on the ground.

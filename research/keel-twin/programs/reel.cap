@@ -1,0 +1,45 @@
+// The film's camera. Pictures at chosen moments of each shot, how far off everything in them is, and where the camera stood in every frame between.
+//      reel SHOT KEY SAMPLES STRIP STRIPS ACROSS        KEY from 0; STRIP = STRIPS: no picture, only the table of the camera's places, one line a frame
+// The frames between the pictures are made by carrying each picture's points to where the camera has gone (programs/reel.c), so what is mirrored in glass or paint is a little out of place between them.
+const int SHOTS=10;const int FRAMES=30;
+int count_(Tainted a,int most){for(int i=0;i<=most;i+=1){if(a==$"{i}"){return i;}}return -1;}
+struct Shot { int station;int keys;int apart;P3 e0;P3 e1;P3 t0;P3 t1;int fov;int kind;int track;int at_;int run;int sets;int stones;bool under;bool indoors;P3 sun; }        // apart: frames from one picture to the next; run: how far the train still has to come at the start, mm; at_: where it stands at last
+Shot plain_shot(int station,int keys,P3 e0,P3 e1,P3 t0,P3 t1,int fov){return new Shot{station:station,keys:keys,apart:40,e0:e0,e1:e1,t0:t0,t1:t1,fov:fov,kind:XT_100,track:0,at_:70000,run:0,sets:1,stones:0,under:false,indoors:false,sun:p3(-7600,5200,-9000)};}
+int number_of(List<Station> all,string name){for(int i=0;i<all.len();i+=1){if(all[i].name==name){return i;}}return 0;}
+Shot shot(int i,List<Station> all,Halt f){int p=f.rail+1085;int e1=f.decks[1].z0;int zt=f.tracks[1];List<P3> q=f.sights;
+    if(i==0){Shot s=plain_shot(0,4,p_add(q[2],-6500,-2600,2500),p_add(q[2],2500,0,-5000),p_add(q[3],0,-2500,0),q[3],880);return s;}
+    if(i==1){return plain_shot(0,4,p_add(q[4],-1500,-100,1500),p_add(q[4],-3800,900,-5200),p_add(q[5],0,-600,0),p_add(q[5],0,900,0),880);}
+    if(i==2){return plain_shot(0,4,p_add(q[6],0,0,0),p_add(q[6],7500,500,6000),q[7],p_add(q[7],1200,1200,0),820);}
+    // From the first island, looking west along the platform by the building: a train of two sets comes in from the east.
+    if(i==3){Shot s=plain_shot(0,9,p3(60500,p+1650,e1+900),p3(59300,p+1620,e1+1050),p3(92000,p+1100,zt-300),p3(84000,p+900,zt-200),900);s.apart=18;s.sun=EVENING();s.at_=68000;s.run=52000;s.track=1;s.sets=2;s.stones=1;return s;}
+    if(i==4){Shot s=plain_shot(0,4,p3(62600,p+1250,e1+700),p3(63900,p+850,e1+350),p3(69900,p+800,zt+100),p3(69500,p+780,zt+100),980);s.sun=EVENING();s.track=1;s.at_=68000;s.sets=2;s.stones=1;return s;}
+    if(i==5){Shot s=plain_shot(0,5,p3(70600,p+1500,e1+2100),p3(74200,p+1450,e1+1900),p3(77500,p+1150,zt),p3(82000,p+1150,zt),980);s.apart=30;s.sun=EVENING();s.track=1;s.at_=68000;s.sets=2;s.stones=1;return s;}
+    if(i==6){Shot s=plain_shot(0,4,p3(87500,p+1600,zt+120),p3(86300,p+1540,zt+90),p3(72000,p+1050,zt-60),p3(71000,p+1050,zt-50),950);s.track=1;s.at_=68000;s.sets=2;s.indoors=true;s.sun=EVENING();return s;}
+    if(i==7){Halt h=halt(all[number_of(all,"Town Hall")]);int o=h.rail+1085;Deck d=h.decks[0];int m=(d.z0+d.z1)/2;Shot s=plain_shot(number_of(all,"Town Hall"),4,p3(35000,o+1750,m-600),p3(39500,o+1800,m-300),p3(70000,o+1900,m+900),p3(74000,o+1900,m+900),900);s.under=true;s.kind=HCMT;s.track=-1;s.at_=(h.long_-stock(HCMT).whole)/2;return s;}
+    if(i==8){int k=number_of(all,"Yarraville");Halt h=halt(all[k]);int o=h.rail+1085;Deck d=h.decks[0];int m=(d.z0+d.z1)/2;Shot s=plain_shot(k,4,p3(25000,o+1700,m+500),p3(28500,o+1650,m+700),p3(56000,o+1500,m+1500),p3(58000,o+1500,m+1700),900);s.kind=NEXAS;s.track=-1;s.at_=(h.long_-stock(NEXAS).whole)/2;return s;}
+    Shot s=plain_shot(0,4,p3(61800,f.rail+900,zt-1900),p3(62700,f.rail+620,zt-1500),p3(69200,f.rail+2000,zt+250),p3(69200,f.rail+2150,zt+150),1000);s.apart=45;s.track=1;s.at_=68000;s.sets=2;s.stones=1;s.sun=EVENING();return s;}
+// Late on a summer's day: the sun is low and nearly in line with Flinders Street, whose western end points a little south of west, and it shines along the platforms.
+P3 EVENING(){return p3(-9300,3300,1300);}
+// How far through a shot the camera is, 1/16384. And how far the train still has to come: it slows evenly to a stand.
+int share_of(int f,int n){int t=f*16384/n;return t;}
+int still_to_come(Shot s,int f,int n){int left=m_max(n*92/100-f,0)*1000/(n*92/100);return s.run*left/1000*left/1000;}
+P3 on_way(P3 a,P3 b,int t){return p3(a.x+(b.x-a.x)*t/16384,a.y+(b.y-a.y)*t/16384,a.z+(b.z-a.z)*t/16384);}
+int main(){
+    List<Tainted> a=args(6,8,48);if(a.len()<6){return 2;}int which=count_(a[0],SHOTS-1);int key=count_(a[1],40);int n=count_(a[2],1024);int strip=count_(a[3],3);int of_=count_(a[4],3);int wide=count_(a[5],1360);if(which<0||key<0||n<1||strip<0||of_<1||wide<340){return 2;}
+    List<Station> all=stations();Halt f=halt(all[0]);Shot s=shot(which,all,f);int whole=(s.keys-1)*s.apart;int tall=wide*9/16/8*8;Halt h=f;if(s.station!=0){h=halt(all[s.station]);}int z=h.tracks[0];if(s.track>=0){z=h.tracks[s.track];}else{for(int i=0;i<h.tracks.len();i+=1){if(m_abs(h.tracks[i]-h.decks[0].z1)<1700){z=h.tracks[i];}}}
+    Stock k=stock(s.kind);
+    if(strip==of_){println($"{wide} {tall} {s.keys} {s.apart} {s.at_} {s.at_+k.whole*s.sets} {z-1560} {z+1560} {h.rail+30} {h.rail+4600}");for(int i=0;i<=whole;i+=1){int t=share_of(i,whole);Lens l=lens(on_way(s.e0,s.e1,t),on_way(s.t0,s.t1,t),s.fov,wide,tall);println($"{l.eye.x} {l.eye.y} {l.eye.z} {l.right.x} {l.right.y} {l.right.z} {l.up.x} {l.up.y} {l.up.z} {l.ahead.x} {l.ahead.y} {l.ahead.z} {l.focal} {still_to_come(s,i,whole)}");}return 0;}
+    if(key>=s.keys){return 2;}
+    if(let c=host_clock()){if(let dir=host_start_directory("write,create")){
+        int t0=clock_now_ms(c);Country g=loess(sea(300,300),0,160000,160000,75000);g.lawn=true;List<Soup> l=new List<Soup>();l.push(h.s);
+        if(let q=scene(l)){Eye y=ashore(q,heaven(p_unit(s.sun),330,330),g);y.indoors=s.under||s.indoors;y.lamplit=s.under;int wire=WIRE_UP;if(s.under){wire=4640;}int now=s.at_+still_to_come(s,key*s.apart,whole);
+            // Away from Flinders Street's own train, others stand at two more of its platforms.
+            for(int i=0;i<s.sets;i+=1){if(!stand(y.estate,k,now+i*k.whole,h.rail,z,wire)){return 5;}}if(s.station==0&&s.stones==1){if(!stand(y.estate,stock(COMENG),86000,h.rail,h.tracks[4],wire)){return 5;}}
+            if(s.stones==1){List<int> zs=new List<int>();zs.push(h.tracks[0]);zs.push(h.tracks[1]);if(!lay_stones(y.estate,50000,118000,-60000,h.rail,zs)){return 6;}}y.estate.ready();
+            Lens l0=lens(s.e0,s.t0,s.fov,wide,tall);Lens l1=lens(s.e1,s.t1,s.fov,wide,tall);int ex=0;if(s.under){ex=(y.meter_lamps(l0)+y.meter_lamps(l1))/2;}else{ex=(y.meter(l0)+y.meter(l1))/2;}
+            if(s.under){ex=ex*55/100;}if(s.indoors){ex=ex*38/100;}if(s.sun.y<4000&&!s.under&&!s.indoors){y.warm_r=1030;y.warm_b=850;}     // white balance, as a camera set for daylight in shade would have it
+            int t=share_of(key*s.apart,whole);Lens v=lens(on_way(s.e0,s.e1,t),on_way(s.t0,s.t1,t),s.fov,wide,tall);int from=tall*strip/of_;int until=tall*(strip+1)/of_;int a0=m_max(from-REACH,0);int a1=m_min(until+REACH,tall);List<int> light=y.gather(v,n,a0,a1);if(which<3){light=clean(light,y.guide,wide);}else{light=clean_indoors(light,y.guide,wide);}
+            List<int> kept=new List<int>();for(int i=(from-a0)*wide*3;i<(until-a0)*wide*3;i+=1){kept.push(light[i]);}Pixmap x=y.develop(v,kept,ex,from);Pixmap deep=new_pixmap(wide,until-from);for(int j=from;j<until;j+=1){for(int i=0;i<wide;i+=1){deep.px[(j-from)*wide+i]=(255<<24)|m_min(y.range(v,i,j),16777215);}}
+            println($"shot {which} key {key}: {y.estate.triangles_drawn()+q.tri.len()/3} triangles, exposure {ex}, {clock_now_ms(c)-t0} ms");bool ok=false;if(strip==0){ok=png_write(dir,"a0.png",x)&&png_write(dir,"d0.png",deep);}else{ok=png_write(dir,"a1.png",x)&&png_write(dir,"d1.png",deep);}if(!ok){return 4;}}else{return 3;}}}
+    return 0;
+}

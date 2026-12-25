@@ -110,3 +110,20 @@ Every size in the "published" column of [victoria/REGISTER.md](victoria/REGISTER
 ## In the experiments
 
 Strengths and weights come from [the materials library](../keel-materials), which marks its own assumptions, and each answer prints what it rests on. Invented for the experiments themselves (A): thicknesses of walls, arch rings and beams; the wind's grip on a tower (0.7) and the air's weight; the weight of church roofs. In [the experiments on age](programs/old_age.cap): how hard each wall draws damp and how fast it dries, how much of its joints has washed out, how many frosts, and that sealing a wall leaves it drying a twentieth as fast. Those last are "what if" and are not claims about any building's condition, which nobody here has seen. In [the experiments on roofs](programs/roofs.cap): the iron's thickness, how it was nailed, how hard wind lifts, that Gordon's iron has no timbers under it, and the size of the truss's timbers and bolt.
+
+## In Melbourne's trains and stations
+
+| | Invented | Why |
+|---|---|---|
+| Trains | Where doors, windows, seats, poles and lamps come along a carriage; the size of windows; how long cabs are; all that is under the floor and on the roof, except its height; the X'Trapolis 2.0's overall height; bogie centres but for the X'Trapolis 100; the exact curve of each front and every colour, by eye from photographs | A |
+| Trains | That seats are two and two across an aisle throughout. Some sets have seats along the walls | A |
+| Stations | **Nearly everything.** The number and lie of platforms are from general knowledge; platforms' length, breadth and height, roofs, buildings, lifts, stairs, benches and lamps belong to the type | A |
+| Stations | Which station has which type of building | A |
+| Southern Cross, Richmond and other great stations | Drawn by the same types as the small ones. **Known to be wrong** | E |
+| The X'Trapolis 100 as redrawn | Scaled by the published breadth from one photograph taken at an angle, so heights on the front are good to about 50 mm and places along the side to about 200. The tint of the glass, how dirty it is, the cab's fittings and what hangs beside the coupler are by eye. The facets on its blue ends, the operator's name and the government's mark are left out because they belong to others. 32M is a real carriage's number; the sign's words and the platform are not a real service | A |
+| Ballast | Crushed stones of 30 to 65 mm in four patterns of 1.37 m laid in no order, loose on a flat bed | A |
+| Flinders Street, its size | The front is 184 m from the tower to the corner, by eye from the city's grid; 23 bays, uncounted; the arch's 11 m, from which the dome, pediment and corner are scaled; heights of storeys; the fall of the street | A |
+| Flinders Street, its detail | Mouldings, shopfronts and what is in the shops; every room upstairs, which is painted glass and cannot be entered; the steps are straight and should curve; colours, since it is said to have gone back to muted stone and red | A, B |
+| Flinders Street, left out | The porches at Degraves and Elizabeth Streets, the subways, the ballroom's own roof, the milk dock, escalators, and platforms 12 to 14 as separate places. The main platform is 244 m here; 708 m is published. Swanston Street has no traffic and the city round about is missing. **Known to be wrong** | E |
+| Metro Tunnel stations | One hall serves for all five, which are really unlike each other. **Known to be wrong** | E |
+| City Loop stations | One of two levels, and one vault for all three stations. **Known to be wrong** | E |
