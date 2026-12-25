@@ -2515,6 +2515,10 @@ if [[ "$(uname -s)" == Linux && "$(uname -m)" == x86_64 ]]; then
   if out="$($PY "$ROOT/tests/native/e2e_tv.py" "$ROOT" "$C" "$ROOT/lib/native/rt.cap" "$tmp/e2e" 2>&1)"; then
     ok "native code for the end-to-end corpus equals the proved model compiler's ($(grep -c 'bytes equal' <<<"$out") functions, byte for byte)"
   else bad "end-to-end translation validation" "$(grep -v 'bytes equal' <<<"$out" | head -5)"; fi
+  # The three programs for Aldis's call machine hold the library's own bodies, and the proved trees.
+  if out="$($PY "$ROOT/tests/aldis/call_state_corpus.py" "$ROOT" 2>&1)"; then
+    ok "the end-to-end corpus holds lib/aldis/call_state.cap's bodies, whose trees are the ones lib/hol/aldis_call.cap proves things about"
+  else bad "aldis call corpus" "$out"; fi
 fi
 
 section "native concurrency challenge: Watch inventory workload against an independent FIFO model (tests/concurrency_challenge/)"

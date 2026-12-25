@@ -16,7 +16,7 @@ def literal(text):
 def run_model(root, tmp, trees):
     """trees: (name, nv, tree) triples. Returns {name: the model's line for it}."""
     prog = os.path.join(tmp, "e2e_trees_main.cap")
-    calls = ["    status |= e2e_model(s, %s, %s, %s);" % tuple(literal(x) for x in t) for t in trees]
+    calls = ["    status = status | e2e_model(s, %s, %s, %s);" % tuple(literal(x) for x in t) for t in trees]
     with open(prog, "w", encoding="ascii") as fh:
         fh.write("int main() {\n    E2E s = e2e_setup();\n    int status = 0;\n" + "\n".join(calls) + "\n    return status;\n}\n")
     r = subprocess.run([os.path.join(root, "bin", "capstan"), "run", os.path.join(root, "lib", "hol", "e2e_model.cap"), prog],
