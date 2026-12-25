@@ -1,0 +1,31 @@
+// expect: error[CWE-252]: 'p' has, added by .push(), the Saved that save() returned
+// spec: types.enum types.list types.struct decl.function
+// No stage-0 marker: stage 0 leaves results held in names to the checker, and accepts this (docs/SPEC.md).
+// Passing a parameter on inside a new value (new LBag{xs: p}) does not read what the function
+// stored in it either (B5 of #1188).
+enum Saved { Written, Unchanged }
+Saved save(int n) {
+    if (n < 0) { return Saved.Unchanged; }
+    return Saved.Written;
+}
+int count_written(List<Saved> xs) {
+    int w = 0;
+    for (int i = 0; i < xs.len(); i += 1) {
+        if (xs[i] == Saved.Written) { w += 1; }
+    }
+    return w;
+}
+struct LBag {
+    List<Saved> xs;
+}
+void ignore_bag(LBag b) {
+}
+void fill(List<Saved> p) {
+    p.push(save(-1));
+    ignore_bag(new LBag{xs: p});
+}
+int main() {
+    List<Saved> xs = new List<Saved>();
+    fill(xs);
+    return count_written(xs);
+}

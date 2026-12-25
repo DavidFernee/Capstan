@@ -8216,7 +8216,37 @@ void collect_reads(ResFlow f, Node e, bool whole, List<string> out) {
         collect_reads(f, e.kids[0], whole && is_container_type(ty_of(e)), out);
         return;
     }
+    if (e.k == N_CALL) {
+        for (int a = 0; a < e.kids.len(); a += 1) { arg_reads(f, e.kids[a], out); }
+        return;
+    }
     for (int j = 0; j < e.kids.len(); j += 1) { collect_reads(f, e.kids[j], true, out); }
+}
+
+// What passing x to a function reads. Passing a parameter's object on (a closure's capture
+// included) does not read what this function stored in it: only iterating over it, reading its
+// fields or returning it does (review of #1143, follow-up). That holds through every name that
+// may share the object (a copy, `List<Saved> q = p;`), through a new value holding it
+// (`new Bag{xs: p}`, `Result.Ok(p)`), and through a closure that captured it (B5 of #1188).
+void arg_reads(ResFlow f, Node x, List<string> out) {
+    Type t = ty_of(x);
+    while (t.k == TY_OPT && t.args.len() == 1) { t = t.args[0]; }
+    if ((x.k == N_VAR || x.k == N_GETF) && (is_container_type(t) || is_fn_enum(t.name)) && param_object(f, path_root(x))) { return; }
+    if (x.k == N_NEW || x.k == N_INIT || x.k == N_NEWLIST || x.k == N_ENUMVAL) {
+        for (int i = 0; i < x.kids.len(); i += 1) { arg_reads(f, x.kids[i], out); }
+        return;
+    }
+    collect_reads(f, x, true, out);
+}
+
+// Is name a parameter, or may it share an object with one (aliases_of)?
+bool param_object(ResFlow f, string name) {
+    if (f.params.has(name)) { return true; }
+    List<string> al = aliases_of(f, name);
+    for (int i = 0; i < al.len(); i += 1) {
+        if (f.params.has(al[i])) { return true; }
+    }
+    return false;
 }
 
 // The path of a field access over the element a canonical loop takes (`$elem.s` for `bs[i].s`),
@@ -8241,7 +8271,17 @@ List<string> keys_of(ResFlow f, string name) {
     return new List<string>();
 }
 
-void struct_keys(Checker c, Type t, string prefix, int depth, List<string> out) {
+// The nesting is bounded by the dots in the path (four levels), not by an integer parameter that
+// grows with the recursion, which would cost the range analysis extra passes.
+int dots(string s) {
+    int n = 0;
+    for (int i = 0; i < s.len(); i += 1) {
+        if (s.at(i) == '.') { n += 1; }
+    }
+    return n;
+}
+
+void struct_keys(Checker c, Type t, string prefix, List<string> out) {
     if (t.k != TY_STRUCT) { return; }
     if (let sd = c.structs.get(t.name)) {
         for (int i = 0; i < sd.kids.len(); i += 1) {
@@ -8249,7 +8289,7 @@ void struct_keys(Checker c, Type t, string prefix, int depth, List<string> out) 
             if (fd.k != N_FIELD || !discards_enum(c, ty_of(fd))) { continue; }
             string path = prefix + "." + fd.s;
             int before = out.len();
-            if (ty_of(fd).k == TY_STRUCT && depth < 4) { struct_keys(c, ty_of(fd), path, depth + 1, out); }
+            if (ty_of(fd).k == TY_STRUCT && dots(prefix) < 4) { struct_keys(c, ty_of(fd), path, out); }
             if (out.len() == before) { out.push(path); }
         }
     }
@@ -8258,7 +8298,7 @@ void struct_keys(Checker c, Type t, string prefix, int depth, List<string> out) 
 void note_keys(ResFlow f, string name, Type t) {
     if (t.k != TY_STRUCT || !discards_enum(f.c, t)) { return; }
     List<string> ks = new List<string>();
-    struct_keys(f.c, t, name, 0, ks);
+    struct_keys(f.c, t, name, ks);
     if (ks.len() > 0) { f.keys.set(name, ks); }
 }
 
@@ -8977,29 +9017,29 @@ Map<int> give_root(ResFlow f, Map<int> q, Node at, string root, string path, Nod
 
 // ---- aliases (review of #1143, round 8) ----
 // A list, map or struct that can hold an obligation is an object that several names can share:
-// `ys = xs`, `List<T> ys = b.xs`, `b.xs = xs`, `new Bag{xs: xs}`, `outer.push(xs)`. Each such
+// `ys = xs`, `List<T> ys = b.xs`, `b.xs = xs`, `new Bag{xs: xs}`, `outer.push(xs)`, and a
+// function value whose closure captured one, or that copies such a function value. Each such
 // statement is recorded, and an obligation stored through one name is held by every name that
 // shares the object by then: through the statements before the store, or through any of them
 // when the store is inside a loop (a sound over-approximation of the order).
 void alias_sources(ResFlow f, Node e, List<string> out) {
     if (e.k == N_VAR || e.k == N_GETF || e.k == N_INDEX) {
         Type t = ty_of(e);
-        if (is_container_type(t) && discards_enum(f.c, t)) {
+        while (t.k == TY_OPT && t.args.len() == 1) { t = t.args[0]; }
+        // A function value too: its closure may have captured such an object (B4 of #1188).
+        if ((is_container_type(t) && discards_enum(f.c, t)) || is_fn_enum(t.name)) {
             if (let rv = root_var(e)) { out.push(rv.s); }
         }
         return;
     }
-    if (e.k == N_NEW || e.k == N_INIT || e.k == N_NEWLIST || e.k == N_ENUMVAL) {
+    // A call whose value can hold a function value may return a closure that captured what it
+    // was given (`storer(xs)`, review of #1155).
+    if (e.k == N_NEW || e.k == N_INIT || e.k == N_NEWLIST || e.k == N_ENUMVAL || (e.k == N_CALL && holds_fn_value(ty_of(e)))) {
         for (int i = 0; i < e.kids.len(); i += 1) { alias_sources(f, e.kids[i], out); }
     }
 }
 
 void collect_aliases(ResFlow f, Node n) {
-    bool maker = (n.k == N_DECL && n.kids.len() > 0) || (n.k == N_ASSIGN && n.s == "=") || adds_to_receiver(n);
-    if (!maker) {
-        for (int k0 = 0; k0 < n.kids.len(); k0 += 1) { collect_aliases(f, n.kids[k0]); }
-        return;
-    }
     List<string> src = new List<string>();
     string dst = "";
     if (n.k == N_DECL && n.kids.len() > 0) {
@@ -9013,6 +9053,11 @@ void collect_aliases(ResFlow f, Node n) {
     if (adds_to_receiver(n)) {
         dst = path_root(n.kids[0]);
         for (int a = 1; a < n.kids.len(); a += 1) { alias_sources(f, n.kids[a], src); }
+    }
+    if (n.k == N_IF) {
+        // What `if (let l = o)` unwraps is o's object (a plain if names no binding).
+        dst = n.s2;
+        alias_sources(f, n.kids[0], src);
     }
     for (int i = 0; i < src.len(); i += 1) {
         if (dst != "" && src[i] != dst) {
@@ -9028,15 +9073,15 @@ void collect_aliases(ResFlow f, Node n) {
 // contain stands for it. Unknown on one line counts as before (the sound side).
 bool before(Node a, Node b) {
     if (a.file != b.file || a.line != b.line) { return a.file != b.file || a.line < b.line; }
-    int ca = first_col(a, 0);
-    int cb = first_col(b, 0);
+    int ca = first_col(a);
+    int cb = first_col(b);
     return ca == 0 || cb == 0 || ca < cb;
 }
 
-int first_col(Node n, int depth) {
-    if (n.col > 0 || depth > 64) { return n.col; }
+int first_col(Node n) {
+    if (n.col > 0) { return n.col; }
     for (int i = 0; i < n.kids.len(); i += 1) {
-        int c = first_col(n.kids[i], depth + 1);
+        int c = first_col(n.kids[i]);
         if (c > 0) { return c; }
     }
     return 0;
@@ -9112,7 +9157,6 @@ Map<int> pend_clear(ResFlow f, Map<int> q, string name) {
 // the caller's, so for these operations it counts as holding one (round 8).
 void check_drops(ResFlow f, Node s, Map<int> p) {
     int k = s.k;
-    if (k != N_ASSIGN && !has_drop_method(s, 0)) { return; }
     if (k == N_EXPR && s.kids[0].k == N_METHOD) {
         Node m = s.kids[0];
         if (m.kids.len() > 0 && (m.s == "pop" || m.s == "remove_at")) {
@@ -9131,17 +9175,6 @@ void check_drops(ResFlow f, Node s, Map<int> p) {
     for (int i = 0; i < own.len(); i += 1) { drops_in(f, s, p, own[i]); }
 }
 
-// Does n call a method that can drop an element (a quick test before the full check)?
-bool has_drop_method(Node n, int depth) {
-    if (n.k == N_METHOD && (n.s == "pop" || n.s == "remove_at" || n.s == "set" || n.s == "clear" || n.s == "remove")) { return true; }
-    if (depth > 0 && (n.k == N_BLOCK || n.k == N_CLOSURE)) { return false; }
-    for (int i = 0; i < n.kids.len(); i += 1) {
-        if (has_drop_method(n.kids[i], depth + 1)) { return true; }
-    }
-    return false;
-}
-
-// The expressions a statement evaluates itself (not those of the blocks it contains).
 List<Node> own_exprs(Node s) {
     List<Node> out = new List<Node>();
     int k = s.k;
@@ -9364,11 +9397,260 @@ bool taken_first(ResFlow f, Node s, Node container, Node op) {
     return false;
 }
 
+// ---- results passed to a function with a container (review of #1143, follow-up; #1188) ----
+// A call given a result (or a value holding one) together with a container that can take it may
+// store the result there (`store(xs, save(1))`, `setb(b, r)`, a helper through a helper): the
+// caller does not look inside the callee, so the result goes to that container, which must then
+// be read whole by the usual rules. The same for a closure created with both captured.
+// - Can take it: the container can hold, at any depth, an obligation type that the argument can
+//   hold at any depth (oblig_leaves). So a callee that stores only a part of the argument
+//   (`q.push(b.s)`, a payload taken out by a match, `b.s = ys[0]`), or wraps it first, is
+//   covered. A value of a function type holds what the closures of that type capture (they are
+//   the payloads of its enum's variants, and the program is complete).
+// - The container: a list, map or struct argument, or an optional one, written as a path from a
+//   name (`xs`, `b.items`, `o`), whose root is given the result; a function value written as a
+//   path (a closure called or passed), which is given it with the names it shares an object
+//   with (aliases_at: what its closure captured, or what a call that made it was given), unless
+//   it is a local given only closures written here that captured no such name; or a closure
+//   literal, whose captures are given it. Any other expression (`same(xs)`, `copy_of(xs)`,
+//   `fresh()`) may be new or a copy, so the call is refused: bind it to a name.
+// - One argument alone: a value with a list or map inside it that can take an obligation held
+//   elsewhere in the same value (struct Bag { Saved s; List<Saved> xs; }) may have it moved
+//   inside (`p.xs.push(p.s)`) rather than read, so its root is given it back (self_store). A list of results alone is read by passing it on, as before.
+// In a statement of its own the container is given the result after the statement; in a
+// condition, a match subject or a returned value, where no later statement of the same block can
+// read the container first, the call is refused: make it a statement of its own.
+// (No depth counters: each type is looked into once, which ends recursive types. An integer
+// parameter that grows with the recursion would cost the range analysis extra passes.)
+
+// The obligation types (by type_str) that a value of type t can hold at any depth, through
+// lists, maps, optionals, struct fields and enum payloads (a closure's captures are the payload
+// of its variant of the function type's enum). Every type that holds one is listed as well as
+// the enums inside it; that changes no answer of meets, since its parts are listed too.
+void oblig_leaves(Checker c, Type t, Map<int> seen, Map<int> out) {
+    string key = type_str(t);
+    if (seen.has(key)) { return; }
+    seen.set(key, 1);
+    if (discards_enum(c, t)) { out.set(key, 1); }
+    List<Type> parts = type_parts(c, t);
+    for (int i = 0; i < parts.len(); i += 1) { oblig_leaves(c, parts[i], seen, out); }
+}
+
+// The same, but only what a callee can add to a value of type t without replacing anything: the
+// obligation types the lists and maps inside it can hold (through a function value: those its
+// closure captured).
+void grow_leaves(Checker c, Type t, Map<int> seen, Map<int> out) {
+    string key = type_str(t);
+    if (seen.has(key)) { return; }
+    seen.set(key, 1);
+    if (t.k == TY_LIST || t.k == TY_MAP) {
+        oblig_leaves(c, t, new Map<int>(), out);
+        return;
+    }
+    List<Type> parts = type_parts(c, t);
+    for (int i = 0; i < parts.len(); i += 1) { grow_leaves(c, parts[i], seen, out); }
+}
+
+// The types of the values directly inside a value of type t: a struct's fields, every variant's
+// payload fields, or a list's, map's or optional's type arguments.
+List<Type> type_parts(Checker c, Type t) {
+    List<Type> out = new List<Type>();
+    if (t.k == TY_STRUCT) {
+        if (let sd = c.structs.get(t.name)) {
+            for (int f = 0; f < sd.kids.len(); f += 1) {
+                if (sd.kids[f].k == N_FIELD) { out.push(ty_of(sd.kids[f])); }
+            }
+        }
+        return out;
+    }
+    if (t.k == TY_ENUM) {
+        if (let ed = c.enums.get(t.name)) {
+            for (int i = 0; i < ed.kids.len(); i += 1) {
+                Node v = ed.kids[i];
+                for (int j = 0; v.k == N_VARIANT && j < v.kids.len(); j += 1) { out.push(ty_of(v.kids[j])); }
+            }
+        }
+        return out;
+    }
+    for (int a = 0; a < t.args.len(); a += 1) { out.push(t.args[a]); }
+    return out;
+}
+
+// Can a place holding the obligation types have take one of want?
+bool meets(Map<int> have, Map<int> want) {
+    List<string> ks = want.keys();
+    for (int i = 0; i < ks.len(); i += 1) {
+        if (have.has(ks[i])) { return true; }
+    }
+    return false;
+}
+
+// Can a callee given a value of type t store in it an obligation of one of the types want? A
+// struct can be given one in any field that can hold it, at any depth; any other value only in
+// the lists and maps inside it.
+bool can_take(Checker c, Type t, Map<int> want) {
+    Type u = t;
+    while (u.k == TY_OPT && u.args.len() == 1) { u = u.args[0]; }
+    Map<int> have = new Map<int>();
+    if (u.k == TY_STRUCT) { oblig_leaves(c, u, new Map<int>(), have); } else { grow_leaves(c, u, new Map<int>(), have); }
+    return meets(have, want);
+}
+
+// Can a callee move an obligation held in one part of a value of type t into a list or map in
+// another part of it (B6 of #1188)? Two fields of one struct, or of one variant, at any depth;
+// not two elements of one list, which stay in the list. Not a closure's captures: calling it is
+// not giving it a value, and a closure created with both captured is routed where it is made.
+bool self_store(Checker c, Type t, Map<int> seen) {
+    string key = type_str(t);
+    if (seen.has(key) || is_fn_enum(t.name)) { return false; }
+    seen.set(key, 1);
+    List<List<Type>> groups = new List<List<Type>>();
+    if (t.k == TY_STRUCT) { groups.push(type_parts(c, t)); }
+    if (let ed = c.enums.get(t.name)) {
+        for (int i = 0; i < ed.kids.len(); i += 1) {
+            List<Type> g = new List<Type>();
+            Node v = ed.kids[i];
+            for (int j = 0; j < v.kids.len(); j += 1) { g.push(ty_of(v.kids[j])); }
+            if (v.k == N_VARIANT) { groups.push(g); }
+        }
+    }
+    for (int gi = 0; gi < groups.len(); gi += 1) {
+        if (pair_store(c, groups[gi])) { return true; }
+    }
+    List<Type> parts = type_parts(c, t);
+    for (int p = 0; p < parts.len(); p += 1) {
+        if (self_store(c, parts[p], seen)) { return true; }
+    }
+    return false;
+}
+
+// Of the fields ts of one value, can one add to itself an obligation another holds?
+bool pair_store(Checker c, List<Type> ts) {
+    for (int j = 0; j < ts.len(); j += 1) {
+        Map<int> have = new Map<int>();
+        grow_leaves(c, ts[j], new Map<int>(), have);
+        for (int i = 0; i < ts.len(); i += 1) {
+            Map<int> want = new Map<int>();
+            if (i != j) { oblig_leaves(c, ts[i], new Map<int>(), want); }
+            if (meets(have, want)) { return true; }
+        }
+    }
+    return false;
+}
+
+bool routes_call(ResFlow f, Node e) {
+    return e.k == N_CALL || (e.k == N_ENUMVAL && is_fn_enum(ty_of(e).name));
+}
+
+// Through the calls in e (evaluated by statement s, with p pending before it): give each result
+// passed with a container to the container (refuse: report instead).
+Map<int> route_expr(ResFlow f, Node s, Node e, Map<int> p, Map<int> q, bool refuse) {
+    if (routes_call(f, e)) { q = route_one(f, s, e, p, q, refuse); }
+    for (int i = 0; i < e.kids.len(); i += 1) { q = route_expr(f, s, e.kids[i], p, q, refuse); }
+    return q;
+}
+
+Map<int> route_one(ResFlow f, Node s, Node e, Map<int> p, Map<int> q, bool refuse) {
+    for (int i = 0; i < e.kids.len(); i += 1) {
+        Node a = e.kids[i];
+        if (let o = carried(f, a, p)) {
+            Map<int> want = new Map<int>();
+            oblig_leaves(f.c, ty_of(a), new Map<int>(), want);
+            for (int j = 0; j < e.kids.len(); j += 1) {
+                Node c = e.kids[j];
+                if (j == i && self_store(f.c, ty_of(a), new Map<int>())) {
+                    q = route_to(f, s, e, c, o, a, want, q, refuse, true);
+                } else if (j != i && !(a.k == N_VAR && path_root(c) == a.s) && can_take(f.c, ty_of(c), want)) {
+                    q = route_to(f, s, e, c, o, a, want, q, refuse, false);
+                }
+            }
+        }
+    }
+    return q;
+}
+
+// Give the obligation o (passed as a to the call e in statement s) to what the argument c may
+// store it in (alone: c is a itself).
+Map<int> route_to(ResFlow f, Node s, Node e, Node c, Node o, Node a, Map<int> want, Map<int> q, bool refuse, bool alone) {
+    string root = path_root(c);
+    Type ct = ty_of(c);
+    if (name_path(c)) {
+        // A function value shares an object with the containers its closure captured, which
+        // give_root gives the result too. Only one known to hold closures written in this body,
+        // none of which captured such a container, stores it nowhere: a parameter, or a name
+        // given a call's value or a copy, may hold any closure, so it is given the result itself.
+        if (is_fn_enum(ct.name) && !f.params.has(root) && closures_only(f.body, root) && aliases_at(f, root, s).len() == 0) { return q; }
+        return route_give(f, s, e, root, store_path_text(c), o, a, q, refuse, alone);
+    }
+    if (is_closure_literal(c)) {
+        // A closure written in the call: its captures, which are names.
+        for (int i = 0; i < c.kids.len(); i += 1) {
+            Node x = c.kids[i];
+            if (name_path(x) && can_take(f.c, ty_of(x), want)) { q = route_to(f, s, e, x, o, a, want, q, refuse, alone); }
+        }
+        return q;
+    }
+    // Any other expression may be a new value or a copy (`store(copy_of(xs), r)`): no name can be
+    // relied on to read what it is given, so the call is refused (B3 of #1188, review).
+    if (f.report) {
+        string with = "together with a " + type_str(ct) + " that is not held in a name, which may then hold it";
+        if (alone) { with = "inside a " + type_str(ct) + " that is not held in a name, which may then still hold it (" + call_text(e) + " may move it within the value rather than read it)"; }
+        error_252(f.c, s, "this gives " + origin_text(o) + " to " + call_text(e) + " " + with + "; that value may be new or a copy, so no name can be relied on to read it after the call; bind it to a name, pass the name, and read the name after the call");
+    }
+    return q;
+}
+
+// A path from a name: `xs`, `b.items`, `xs[0]` (not `make().items`).
+bool name_path(Node x) {
+    return (x.k == N_VAR || x.k == N_GETF || x.k == N_INDEX) && path_root(x) != "";
+}
+
+bool is_closure_literal(Node e) {
+    return e.k == N_ENUMVAL && is_fn_enum(ty_of(e).name);
+}
+
+// Is every value that name is given in n a closure written there? (A name reused in sibling
+// blocks counts once for all of them, which can only answer no more often.)
+bool closures_only(Node n, string name) {
+    // (A declaration always has its initialiser, CWE-457.)
+    if (n.k == N_DECL && n.s == name && !is_closure_literal(n.kids[0])) { return false; }
+    if (n.k == N_ASSIGN && n.kids[0].k == N_VAR && n.kids[0].s == name && !is_closure_literal(n.kids[1])) { return false; }
+    for (int i = 0; i < n.kids.len(); i += 1) {
+        if (!closures_only(n.kids[i], name)) { return false; }
+    }
+    return true;
+}
+
+Map<int> route_give(ResFlow f, Node s, Node e, string root, string path, Node o, Node a, Map<int> q, bool refuse, bool alone) {
+    if (refuse) {
+        if (f.report) {
+            string with = "together with '" + path + "', which may then hold it";
+            if (alone) { with = "inside '" + path + "', which may then still hold it (" + call_text(e) + " may move it within '" + path + "' rather than read it)"; }
+            error_252(f.c, s, "this gives " + origin_text(o) + " to " + call_text(e) + " " + with + "; in a condition, a match subject or a returned value the compiler does not follow '" + path + "' after the call, so such a call is refused there; make the call a statement of its own and read '" + path + "' after it");
+        }
+        return q;
+    }
+    string how = "may hold, passed with it to " + call_text(e) + ",";
+    if (e.k == N_ENUMVAL) { how = "may hold, captured with it by a closure,"; }
+    if (alone) { how = "may still hold, after " + call_text(e) + " (which may move it within '" + path + "' rather than read it),"; }
+    return give_root(f, q, s, root, path, o, a, how);
+}
+
 // Forward through statement s with p pending before it; returns what is pending after it.
 Map<int> fw_stmt(ResFlow f, Node s, Map<int> p) {
     if (p.has("$dead")) { return p; }
     int k = s.k;
     if (f.report && (p.has("$any") || f.param_drops)) { check_drops(f, s, p); }
+    Map<int> q0 = fw_stmt_core(f, s, p);
+    // A return, break or continue ends the path ($dead); a compound statement's own calls are
+    // routed where it evaluates them, and its blocks statement by statement.
+    bool compound = k == N_IF || k == N_WHILE || k == N_FOR || k == N_MATCH || k == N_LOCKING || k == N_BLOCK;
+    if (compound || q0.has("$dead")) { return q0; }
+    return route_expr(f, s, s, p, q0, false);
+}
+
+Map<int> fw_stmt_core(ResFlow f, Node s, Map<int> p) {
+    int k = s.k;
     if (k == N_DECL) {
         Node? o = carried(f, s.kids[0], p);
         Map<int> q = pend_clear(f, pf_reads(f, p, s.kids[0]), s.s);
@@ -9417,7 +9699,10 @@ Map<int> fw_stmt(ResFlow f, Node s, Map<int> p) {
         if (let ob2 = ao) { q2 = give_root(f, q2, s, path_root(m.kids[0]), store_path_text(m.kids[0]), ob2, ob2, "has, added by ." + m.s + "(),"); }
         return q2;
     }
-    if (k == N_RETURN) { return pf_dead(); }
+    if (k == N_RETURN) {
+        if (s.kids.len() > 0) { Map<int> _r = route_expr(f, s, s.kids[0], p, p, true); }
+        return pf_dead();
+    }
     if (k == N_BREAK) {
         if (f.brk.len() > 0) { f.brk[f.brk.len() - 1] = pf_join(f.brk[f.brk.len() - 1], p); }
         return pf_dead();
@@ -9430,7 +9715,7 @@ Map<int> fw_stmt(ResFlow f, Node s, Map<int> p) {
     if (k == N_IF) {
         Node? o = none;
         if (s.n == 1) { o = carried(f, s.kids[0], p); }
-        Map<int> q = pf_reads(f, p, s.kids[0]);
+        Map<int> q = route_expr(f, s, s.kids[0], p, pf_reads(f, p, s.kids[0]), true);
         List<Node> binds = new List<Node>();
         List<string> ends = new List<string>();
         if (s.n == 1) {
@@ -9449,7 +9734,7 @@ Map<int> fw_stmt(ResFlow f, Node s, Map<int> p) {
     if (k == N_WHILE || k == N_FOR) { return fw_loop(f, s, p); }
     if (k == N_MATCH) {
         Node? o = carried(f, s.kids[0], p);
-        Map<int> q = pf_reads(f, p, s.kids[0]);
+        Map<int> q = route_expr(f, s, s.kids[0], p, pf_reads(f, p, s.kids[0]), true);
         Map<int> out = pf_dead();
         Type mt = ty_of(s.kids[0]);
         for (int i = 1; i < s.kids.len(); i += 1) {
@@ -9477,6 +9762,7 @@ Map<int> fw_stmt(ResFlow f, Node s, Map<int> p) {
         return out;
     }
     if (k == N_LOCKING) {
+        // Its subject is a variable or field path (CWE-667), so it makes no call to route.
         return fw_block(f, s.kids[1], pf_reads(f, p, s.kids[0]), new List<Node>(), none, new List<string>());
     }
     return pf_reads(f, p, s);
@@ -9549,7 +9835,7 @@ LoopPass fw_loop_pass(ResFlow f, Node s, Map<int> q, Map<int> head) {
         body = s.kids[3];
         kind = FR_STEP;
     }
-    Map<int> pc = pf_reads(f, head, cond);
+    Map<int> pc = route_expr(f, s, cond, head, pf_reads(f, head, cond), true);
     f.brk.push(pf_dead());
     f.cont.push(pf_dead());
     push_frame(f, kind, s, 0);

@@ -1,0 +1,29 @@
+// expect: error[CWE-252]: 'q' holds the unread result held in 'p'
+// spec: types.enum types.list decl.function
+// No stage-0 marker: stage 0 leaves results held in names to the checker, and accepts this (docs/SPEC.md).
+// Passing a parameter on does not read what the function stored in it, and neither does passing
+// a copy of it (B5 of #1188): q shares p's object, so passing q to ignore_list() does not read it.
+enum Saved { Written, Unchanged }
+Saved save(int n) {
+    if (n < 0) { return Saved.Unchanged; }
+    return Saved.Written;
+}
+int count_written(List<Saved> xs) {
+    int w = 0;
+    for (int i = 0; i < xs.len(); i += 1) {
+        if (xs[i] == Saved.Written) { w += 1; }
+    }
+    return w;
+}
+void ignore_list(List<Saved> q) {
+}
+void fill(List<Saved> p) {
+    p.push(save(-1));
+    List<Saved> q = p;
+    ignore_list(q);
+}
+int main() {
+    List<Saved> xs = new List<Saved>();
+    fill(xs);
+    return count_written(xs);
+}
