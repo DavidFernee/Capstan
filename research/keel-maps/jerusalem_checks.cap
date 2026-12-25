@@ -1,0 +1,21 @@
+// Goes to Jerusalem as five kinds of trooper: with the sergeant; one who leaves his horse at every ledge until he is called; one who walks at the walls; one who never looks for anybody to shoot at; and one who fidgets in the ranks.
+import "jerusalem.cap";
+export bool jer_checks() {
+    bool good = true; Ride g = ride_(); to_jerusalem(g, 3, 9); for (int a = 0; a < 4; a += 1) { g.act = a; for (int z = -640000; z < 60000; z += 3000) { for (int x = -60000; x < 60000; x += 6000) { int h = size_(hills_at(g, x, z) - hills_at(g, x, z + 1000)); if (h > 700) { good = false; println($"FAIL: too steep {a} {x} {z} {h}"); z = 400000; x = 400000; } } } }
+    for (int v = 0; v < 15; v += 1) {
+        int kind = v % 5; Ride r = ride_(); to_jerusalem(r, v % 12, 50 + v * 17); fit_fresh(r); int t = 0; int saw = 0; int most = 0; int through = 0; int left = 0;
+        while (r.state == 0 && t < 60000) {
+            int k = 0; int s = r.city[STAGE]; int z0 = r.z; int act = r.act;
+            if (r.act == 0) { int far = far_off(r, r.city[HX], r.city[HZ]); int patience = 3000; if (kind == 1) { patience = 7600; } if (r.city[GOT_DOWN] < 4 && r.city[HZ] < ledge_z(r.city[GOT_DOWN]) + 2200) { left = int_max(left, far); if (far > patience || r.city[27] > 0) { k = rides_to(r, r.city[HX], r.city[HZ], 2400); } else if (kind == 1 || far > 3300) { k = rides_to(r, r.city[SGT_X], r.city[SGT_Z], 2400); } } else if (away_(r) > 3000) { k = rides_to(r, r.city[SGT_X], r.city[SGT_Z], 2400); } }
+            else if (r.act == 1) { int w = int_min(s, 2); if (kind == 2 && t % 400 < 60) { k = rides_to(r, r.x + (t % 3 - 1) * 5000, r.z - 9000, 100); } else if (w > 0 && r.z > wall_z(w - 1) - 1500) { if (size_(r.x - gap_at(w - 1)) > 900) { k = rides_to(r, gap_at(w - 1), int_max(r.z, wall_z(w - 1) + 1600), 500); } else { k = rides_to(r, gap_at(w - 1), wall_z(w - 1) - 3500, 500); } } else if (away_(r) > 3400) { k = rides_to(r, r.city[SGT_X], r.city[SGT_Z], 2600); } else if (kind != 3) { k = look_at_one(r); } }
+            else if (r.act == 2) { k = rides_to(r, 0, r.z - 30000, 900); }
+            else if (s < 3) { if (kind == 4) { k = rides_to(r, r.x + (t / 50 % 2 * 2 - 1) * 5000, r.z, 100); } } else if (away_(r) > 3000) { k = rides_to(r, r.city[SGT_X], r.city[SGT_Z], 2600); }
+            jer_tick(r, k); r.heard[0] = 0; t += 1; saw = saw | (1 << r.act);
+            if (r.act == 1 && act == 1) { for (int q = 0; q < 6; q += 1) { int h = wall_z(q); if (z0 > h && r.z < h && size_(r.x - gap_at(q)) > 1800) { through += 1; } } }
+            if (t % 25 == 0) { jer_scene(r); most = int_max(most, r.view[0]); for (int i = 0; i < r.view[0]; i += 1) { if (model_name(r.view[1 + i * V_]) == "") { good = false; println($"FAIL: no model {r.view[1 + i * V_]}"); r.state = 9; } } for (int i = 0; i < FIT; i += 1) { if (r.fit[i] < 0 || r.fit[i] > 1000) { good = false; } } }
+        }
+        if (v < 5 || t >= 60000) { println($"Jerusalem {kind}: {t / 50} s, ends {r.end_}, act {r.act}, I hit {r.downed}, hurt {r.hurt}, left him {left / 1000} m behind, {most} things drawn"); }
+        if (t >= 60000 || (r.end_ == 13 && saw != 15) || (r.end_ != 13 && r.end_ != 3) || most >= VIEWS || through > 0) { good = false; println($"FAIL: Jerusalem {v}: parts {saw}, stopped at {r.x} {r.z}, act {r.act}, stage {r.city[STAGE]}, held {r.city[HELD]}, ledges {r.city[GOT_DOWN]}, horse {r.city[HX]} {r.city[HZ]}, through {through}, him {r.city[SGT_X]} {r.city[SGT_Z]}, end {r.end_}"); }
+    }
+    if (good) { println("PASS: Jerusalem, over the hills and in at the gate"); } return good;
+}
