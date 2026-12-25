@@ -62,6 +62,8 @@ Nothing in those is changed. This library draws the hair in place of #1219's whe
 
 *`onto/heads.cap`, by the light tracer of `research/keel-athletes`: twelve people from their numbers alone, aged 20 to 65. Nobody chose their styles.*
 
+A drawn ribbon stands for several hairs, so a white one is not all white, and a braid or loc has one tone all through. That needs a camera that mixes grey into a hair's colour by its share. The one at `05c7d479` picks white or not afresh along each hair, which makes braids sparkle; `hair_look` in its `lib/paints.cap` has to mix instead, and did for this picture.
+
 The hair does not need #1219's people. `onto/any_head` takes any head and body as triangles, with the heights of its chin, mouth, nose and crown, and where its hairline runs. `onto/athlete` does that for the people of `research/keel-athletes`, whose head is Keel's shared one (`research/keel-visage`, #1367):
 
 ```
@@ -78,9 +80,9 @@ camera.stand(hair_on(k,sculptor,h.cut_,h.is_,h.rgb,seed,p3(0,0,0)));
 
 `onto/picker.cap` gives a style, one of the eight types of hair, a colour, and how much of it is grey. How often each comes up is judged, not taken from a survey. Skin leans the odds and settles nothing: over 4,000 people (`onto/picks.cap`) every type of hair turns up on the fairest and the darkest skin, there are 89 cuts and 2,300 different heads of hair, the commonest cut is on 142 people, and nobody is grey before 27.
 
-It keeps the hairline that their own face has, and hangs as it should from a head that is turned, bowed or leaned. All 187 named styles can be asked for; brows, lashes and beards are still theirs. `sources.sh` lists the files as `ONTO`, to go after their `PHOTO`.
+It keeps the hairline that their own face has, and hangs as it should from a head that is turned, bowed or leaned. All 187 named styles can be asked for; brows, lashes and beards are still theirs. `sources.sh` lists the files as `ONTO`, to go after their `PHOTO`; `MORE` has what only `fits` and the catalogue's numbers need.
 
-**These files are not built by `check.sh` here,** because the people they need are on #1367's branch and not on this one. They were built and run against that branch at `dc44c769`. `onto/fits.cap` put 28 people in 28 styles, some with heads turned, bowed or leaned: **none of 255,957 hairs went through** head, body or shirt, 454 were ended or left out, and at least 98 roots in 100 were within a millimetre of the skin. A few roots, by the ears, are up to 7 mm off it. It also checks that hair is pulled down at 9.81 m/s²: an earlier version pulled sixteen times too hard on these heads, which flattened afros. Not yet tried: hair moving from one picture of a film to the next, helmets and caps, and any style but those drawn or run by `fits`. The colours of `natural` are matched by eye.
+**These files are not built by `check.sh` here,** because the people they need are on #1367's branch and not on this one. They were built and run against that branch at `05c7d479`, with one change to its camera (below). `onto/fits.cap` put 28 people in 28 styles, some with heads turned, bowed or leaned: **none of 256,023 hairs went through** head, body or shirt, 450 were ended or left out, and at least 98 roots in 100 were within a millimetre of the skin. A few roots, by the ears, are up to 7 mm off it. It also checks that hair is pulled down at 9.81 m/s²: an earlier version pulled sixteen times too hard on these heads, which flattened afros. Not yet tried: hair moving from one picture of a film to the next, helmets and caps, and any style but those drawn or run by `fits`. The colours of `natural` are matched by eye.
 
 ## Use it
 
@@ -135,10 +137,10 @@ Brows and lashes grow where and how #1289 grows them, each drawn as the one thin
 | `lib/skull` | The shape of a head, neck and shoulders, whoever's they are |
 | `lib/scalp` | #1219's people as such a shape, and where their hair grows |
 | `onto/` | The same for any other head, and for the people of `research/keel-athletes` |
-| `lib/solid` | The body and what is worn, as a solid thing that no hair goes through |
+| `lib/solid`, `lib/proof` | The body and what is worn, as a solid thing that no hair goes through; and the check that none does |
 | `lib/tail` | How a ponytail spreads: the equation of Goldstein, Warren and Ball |
-| `lib/style`, `lib/catalogue` | What a style is; all of them |
-| `lib/beard` | Beards, moustaches, whiskers, brows and lashes |
+| `lib/style`, `lib/catalogue`, `lib/ways` | What a style is; the named ones; every way to wear each |
+| `lib/beard`, `lib/beards` | How beards, moustaches, whiskers, brows and lashes grow; the named beards |
 | `lib/groom` | Makes a style on a head, moves it, and grows the single hairs |
 | `lib/fibre_light` | Light on one hair: glancing off, going through, and coming back coloured |
 | `lib/draw` | The picture |
@@ -214,7 +216,7 @@ Also before them, `programs/through.cap` put the 187 named styles on 94 people, 
 
 **On these heads**, the same run: **none of 5,990,377 hairs went through**; 3,970, one in 1,500, were ended or left out. A first run had found seven, all of long beards, through the thin rim of the collar, which is now taken thicker. `sweep` has not been run on them in full.
 
-**Since locks, soft hairlines and the finer light** (C back end), only samples have been run: `sweep 7 100` made 125 styles, none at fault; in `through 3 12`, 48 looks, none of 521,905 hairs went through, and 371, one in 1,400, were ended or left out. The full runs above are of the code before. `checks` passes with both back ends, 105 of 105.
+**Since locks, soft hairlines and the finer light** (C back end), only samples have been run: `sweep 7 100` made 125 styles, none at fault; in `through 3 12`, 48 looks, none of 521,905 hairs went through, and 374, one in 1,400, were ended or left out. The full runs above are of the code before. `checks` passes with both back ends, 105 of 105.
 
 `check.sh` makes one style in a hundred; `check.sh all`, every one, and runs `through`.
 

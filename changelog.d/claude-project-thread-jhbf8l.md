@@ -5,4 +5,4 @@
   `research/keel-athletes` with their own hairlines (`onto/`). Tried against that library's own branch; not yet joined to it.
 - Research prototype (`research/keel-hair/`): a person's style, curl, colour and grey can be picked from their number (`onto/picker.cap`), so a
   crowd does not share one head of hair. Quiffs lie down behind, an afro with faded sides has no ledge, and short grey hair is no
-  longer patchy.
+  longer patchy. Long braids, twists and locs hang close to the head and thicker, and each goes grey as one.
