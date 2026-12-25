@@ -56,3 +56,5 @@
   a used-up link, credit, budget or reply never becomes part of an actor's heap.
 - Concurrency N1: the native backend can write the atomic instructions its actor runtime will use, with their
   effect proved in HOL (`lib/hol/x64atomic.cap`). No program uses them yet.
+- Concurrency N2: the native runtime can give each actor a heap of its own, with its own limit, collected by
+  itself. No program uses it yet.

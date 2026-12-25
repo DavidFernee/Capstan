@@ -716,6 +716,10 @@ void rt_heap_exhausted() {
     rt_set_word(RT_D_INGC, 1);
     // The reserve mapped beyond the limit (NX_PANIC_RESERVE): room for the message.
     rt_set_word(RT_D_HEAP_END, rt_word(RT_D_HEAP_END) + 65536);
+    int area = rt_word(RT_D_ACTORS);
+    if (area != 0 && rt_area_word(area + RT_A_CURRENT) != rt_area_word(area + RT_A_PROGRAM)) {
+        rt_panic("an actor needs more memory than its heap limit", "CWE-400", 0);
+    }
     rt_panic("memory limit exceeded (raise it with CAPSTAN_MAX_HEAP)", "CWE-400", 0);
 }
 
@@ -828,8 +832,10 @@ const int RT_D_PREOPENS = 5040;     // nonzero: CAPSTAN_PREOPENS was accepted at
 // (rt_take_free), so the merged blocks are used before the heap grows. A word of its own,
 // outside the free-list heads the fast path indexes by block size. Every sweep sets it.
 const int RT_D_MERGED = 5048;
-const int RT_D_FIXED_END = 5056;
+const int RT_D_ACTORS = 5056;       // the actor runtime's own memory, or 0 (concurrency step N2)
+const int RT_D_FIXED_END = 5064;
 const int RT_BOOT_HEAP = 1048576;
+const int RT_PANIC_RESERVE = 65536;  // NX_PANIC_RESERVE of native.cap
 
 // A failed check. No allocation: the heap may be what is wrong.
 void rt_mem_fault(string what, string cwe) {
@@ -1328,6 +1334,9 @@ void rt_mark_roots(int frame, int ret, int sp, int stack) {
         top = f + 16;
         f = rt_stack_word(f);
     }
+    // An actor's fields are in its own heap, and only the actor runtime's record refers to them.
+    int area = rt_word(RT_D_ACTORS);
+    if (area != 0) { rt_mark_word(rt_area_word(area + RT_A_ROOT), stack); }
     int block = rt_mark_pop(stack);
     if (block != 0) { rt_trace(block, stack); }
 }
@@ -1663,6 +1672,205 @@ void rt_sweep_quarantine(bool clear_marks) {
     int room = live;
     if (room < RT_MIN_TRIGGER) { room = RT_MIN_TRIGGER; }
     rt_set_word(RT_D_TRIGGER, rt_word(RT_D_ALLOCATED) + room);
+}
+
+// ---- a heap for each actor (concurrency step N2) -------------------------------
+//
+// The collector works on the heap its fixed words describe. Each actor has words of its own
+// (RT_HEAP_WORDS), kept in a record while another heap is in use, and rt_actor_heap_use puts them
+// in their place. So nothing that allocates, stores or collects knows of more than one heap, and
+// what the collector promises for one heap holds for each: it is never entered while it runs, and
+// nobody changes the heap it works on. One thread runs. A reference out of the heap in use, to a
+// constant, is left alone as it always was (rt_mark_word), and actors have no references into
+// each other's heaps.
+//
+// An actor's heap is one mapping: the blocks up to its limit, RT_PANIC_RESERVE bytes for the
+// message when it is exhausted, the start bitmap and the mark stack, as the program's own.
+//
+// Records are in the area: memory of the actor runtime's own, in no heap, from which nothing is
+// given back to the system. A freed record is used again only for a record (a word left over in a
+// heap never refers to program data). [its size class][the record]; RT_D_ACTORS is its start:
+const int RT_A_END = 0;              // the area's end, the next free byte
+const int RT_A_NEXT = 8;
+const int RT_A_CURRENT = 16;         // the record of the heap in use
+const int RT_A_ROOT = 24;            // the one reference that keeps an actor's fields: a root
+const int RT_A_PROGRAM = 32;         // the record of the program's own heap
+const int RT_A_FREE = 40;            // lists of freed records: [k] holds those of 2^k bytes
+const int RT_A_FIRST = 552;
+const int RT_AREA_BYTES = 68719476736;       // reserved, not used
+const int RT_AREA_LEAST = 16777216;
+
+// A heap's record: its fixed words, then these.
+const int RT_HEAP_WORDS = 82;
+const int RT_H_MAP = 656;            // the mapping and its size; 0 for the program's own heap
+const int RT_H_BYTES = 664;
+const int RT_H_ROOT = 672;
+const int RT_H_SINCE = 680;          // RT_D_ALLOCATED at the last collection between handlers
+const int RT_H_RECORD = 688;
+
+// INTRINSIC: n bytes of new memory, zero, or a negative number.
+int rt_actor_map(int n) { return n; }
+
+// INTRINSIC: gives [a, a + n), from rt_actor_map, back; 0, or a negative number.
+int rt_actor_unmap(int a, int n) { return a + n; }
+
+// A word of the area.
+int rt_area_word(int a) {
+    int area = rt_word(RT_D_ACTORS);
+    if (area == 0 || (a & 7) != 0 || a < area || a > rt_peek(area + RT_A_NEXT) - 8) { rt_mem_fault("a read outside the actors' records", "CWE-125"); }
+    return rt_peek(a);
+}
+
+void rt_actor_set(int a, int v) {
+    int area = rt_word(RT_D_ACTORS);
+    if (area == 0 || (a & 7) != 0 || a < area || a > rt_peek(area + RT_A_NEXT) - 8) { rt_mem_fault("a write outside the actors' records", "CWE-787"); }
+    rt_poke(a, v);
+}
+
+// Before the first actor: the area, and a record for the program's own heap, which is in use.
+void rt_actor_start() {
+    int n = RT_AREA_BYTES;
+    int area = rt_actor_map(n);
+    while (area < 0 && n > RT_AREA_LEAST) {
+        n = n / 2;
+        area = rt_actor_map(n);
+    }
+    if (area < 0) { rt_oom(); }
+    rt_poke(area + RT_A_END, area + n);
+    rt_poke(area + RT_A_NEXT, area + RT_A_FIRST);
+    rt_set_word(RT_D_ACTORS, area);
+    int heap = rt_actor_record(RT_H_RECORD);
+    rt_actor_set(area + RT_A_PROGRAM, heap);
+    rt_actor_set(area + RT_A_CURRENT, heap);
+}
+
+// A new record of at least n bytes, all zero.
+int rt_actor_record(int n) {
+    if (n <= 0 || n > 4294967296) { rt_mem_fault("a record of no possible size", "CWE-789"); }
+    int k = 5;
+    while (wrapping_shl(1, k) < n) { k += 1; }
+    int size = wrapping_shl(1, k);
+    int area = rt_word(RT_D_ACTORS);
+    int head = area + RT_A_FREE + 8 * k;
+    int r = rt_area_word(head);
+    if (r != 0) {
+        rt_actor_set(head, rt_area_word(r));
+        rt_actor_wipe(r, size);
+        return r;
+    }
+    int at = rt_area_word(area + RT_A_NEXT);
+    if (at > rt_area_word(area + RT_A_END) - size - 8) { rt_oom(); }
+    rt_actor_set(area + RT_A_NEXT, at + size + 8);
+    rt_actor_set(at, k);
+    return at + 8;
+}
+
+void rt_actor_wipe(int a, int n) {
+    rt_area_word(a);
+    rt_area_word(a + n - 8);
+    rt_zero(a, n);
+}
+
+void rt_actor_forget(int r) {
+    int k = rt_area_word(r - 8);
+    if (k < 5 || k > 32) { rt_mem_fault("a record with a corrupted header", "CWE-787"); }
+    rt_actor_wipe(r, wrapping_shl(1, k));
+    int head = rt_word(RT_D_ACTORS) + RT_A_FREE + 8 * k;
+    rt_actor_set(r, rt_area_word(head));
+    rt_actor_set(head, r);
+}
+
+// The fixed word a heap's record keeps at place i.
+int rt_actor_heap_word(int i) {
+    if (i < 2) { return RT_D_HEAP + 8 * i; }
+    if (i < 71) { return RT_D_HEAP_BASE + 8 * (i - 2); }   // to RT_D_MARKSTACK
+    if (i == 71) { return RT_D_LIVE; }
+    if (i < 75) { return RT_D_COLLECTIONS + 8 * (i - 72); }   // and RT_D_ALLOCATED, RT_D_PEAK
+    if (i == 75) { return RT_D_HEAP_SHORT; }
+    if (i < 80) { return RT_D_MINORS + 8 * (i - 76); }   // to RT_D_FULL_TOTAL
+    if (i == 80) { return RT_D_MERGED; }
+    return RT_D_STRESS_COUNT;
+}
+
+// Makes h the heap in use.
+void rt_actor_heap_use(int h) {
+    int area = rt_word(RT_D_ACTORS);
+    int was = rt_area_word(area + RT_A_CURRENT);
+    if (h == was) { return; }
+    if (rt_word(RT_D_INGC) != 0) { rt_mem_fault("another heap taken into use during a collection", "CWE-362"); }
+    if (rt_area_word(h + 8) == 0) { rt_mem_fault("a heap that has ended taken into use", "CWE-416"); }
+    for (int i = 0; i < RT_HEAP_WORDS; i += 1) {
+        int at = rt_actor_heap_word(i);
+        rt_actor_set(was + 8 * i, rt_word(at));
+        rt_set_word(at, rt_area_word(h + 8 * i));
+    }
+    rt_actor_set(was + RT_H_ROOT, rt_area_word(area + RT_A_ROOT));
+    rt_actor_set(area + RT_A_ROOT, rt_area_word(h + RT_H_ROOT));
+    rt_actor_set(area + RT_A_CURRENT, h);
+}
+
+// A heap of at most `limit` bytes, not in use, or 0 if there is no memory for it.
+int rt_actor_heap_new(int limit) {
+    if (limit < 0 || limit > 281474976710656) { return 0; }
+    int size = (limit + 4095) & ~4095;
+    int bits = ((size + RT_PANIC_RESERVE) / 64 + 4103) & ~4095;
+    int stack = (size / 2 + 4103) & ~4095;
+    int bytes = size + RT_PANIC_RESERVE + bits + stack;
+    int base = rt_actor_map(bytes);
+    if (base < 0) { return 0; }
+    int h = rt_actor_record(RT_H_RECORD);
+    rt_actor_set(h, base);
+    rt_actor_set(h + 8, base + limit / 8 * 8);
+    for (int i = 2; i < RT_HEAP_WORDS; i += 1) {
+        int at = rt_actor_heap_word(i);
+        int v = 0;
+        if (at == RT_D_HEAP_BASE) { v = base; }
+        if (at == RT_D_TRIGGER) { v = RT_MIN_TRIGGER; }
+        if (at == RT_D_BITMAP) { v = base + size + RT_PANIC_RESERVE; }
+        if (at == RT_D_MARKSTACK) { v = base + size + RT_PANIC_RESERVE + bits; }
+        rt_actor_set(h + 8 * i, v);
+    }
+    rt_actor_set(h + RT_H_MAP, base);
+    rt_actor_set(h + RT_H_BYTES, bytes);
+    return h;
+}
+
+// After a handler of the actor whose heap is in use, with no frame of it left on the stack: collect
+// if half of what may be allocated between collections is used, at every handler under
+// CAPSTAN_GC_STRESS, and in full if a message found no room (`pressed`). `root` keeps the fields.
+void rt_actor_heap_rest(int root, bool pressed) {
+    int area = rt_word(RT_D_ACTORS);
+    int h = rt_area_word(area + RT_A_CURRENT);
+    if (h == rt_area_word(area + RT_A_PROGRAM) && root == 0) { return; }
+    rt_actor_set(area + RT_A_ROOT, root);
+    int since = rt_word(RT_D_ALLOCATED) - rt_area_word(h + RT_H_SINCE);
+    int most = rt_word(RT_D_HEAP_END) - rt_word(RT_D_HEAP_BASE);
+    if (most > RT_MIN_TRIGGER) { most = RT_MIN_TRIGGER; }
+    if (!pressed && rt_word(RT_D_STRESS) == 0 && since <= most / 2) { return; }
+    rt_gc_collect(0, 0, 0, pressed);
+    rt_actor_set(h + RT_H_SINCE, rt_word(RT_D_ALLOCATED));
+}
+
+// Ends a heap that is not in use: what it held is wiped (a Secret among it, CWE-226) and its memory
+// given back. Its counts are added to the program's, for CAPSTAN_GC_STATS.
+void rt_actor_heap_end(int h) {
+    int area = rt_word(RT_D_ACTORS);
+    int program = rt_area_word(area + RT_A_PROGRAM);
+    if (h == program || h == rt_area_word(area + RT_A_CURRENT)) { rt_mem_fault("a heap in use has ended", "CWE-416"); }
+    int base = rt_area_word(h + RT_H_MAP);
+    int used = rt_area_word(h) - base;
+    if (base == 0 || used < 0 || used > rt_area_word(h + RT_H_BYTES)) { rt_mem_fault("a heap that has ended has ended again", "CWE-415"); }
+    rt_zero(base, used);
+    if (rt_actor_unmap(base, rt_area_word(h + RT_H_BYTES)) != 0) { rt_mem_fault("a heap's memory was not given back", "CWE-404"); }
+    for (int i = 72; i < 80; i += 1) {
+        int at = rt_actor_heap_word(i);
+        if (at == RT_D_COLLECTIONS || at == RT_D_ALLOCATED || at == RT_D_MINOR_TOTAL || at == RT_D_FULL_TOTAL) {
+            int ended = rt_area_word(h + 8 * i);
+            if (rt_area_word(area + RT_A_CURRENT) == program) { rt_set_word(at, rt_word(at) + ended); }
+            else { rt_actor_set(program + 8 * i, rt_area_word(program + 8 * i) + ended); }
+        }
+    }
+    rt_actor_forget(h);
 }
 
 // ---- validators: the only ways out of Tainted (CWE-20) -----------------------

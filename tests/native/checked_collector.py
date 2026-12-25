@@ -25,6 +25,8 @@ RAW_USERS = {
     # hot paths, checked inline
     "rt_init_block", "rt_set_start", "rt_is_start", "rt_mark_word", "rt_trace",
     "rt_safepoint", "rt_sweep", "rt_clear_marks",
+    # the actor runtime's own memory (concurrency step N2)
+    "rt_area_word", "rt_actor_set", "rt_actor_start", "rt_actor_wipe", "rt_actor_heap_end",
 }
 
 PROGRAM = """

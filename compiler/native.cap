@@ -101,7 +101,8 @@ const int ND_MINOR_TOTAL = 5024;           // statistics
 const int ND_FULL_TOTAL = 5032;
 const int ND_PREOPENS = 5040;              // rt.cap RT_D_PREOPENS: CAPSTAN_PREOPENS accepted (decision 18)
 const int ND_MERGED = 5048;                // rt.cap RT_D_MERGED: the last sweep merged runs into small blocks
-const int ND_FIXED_END = 5056;
+const int ND_ACTORS = 5056;                // rt.cap RT_D_ACTORS: the actor runtime's own memory, or 0
+const int ND_FIXED_END = 5064;
 const int NX_MIN_BLOCK = 24;               // rt.cap RT_MIN_BLOCK: a header and one payload word
 const int NX_SMALL_BLOCK = 512;
 const int NX_PANIC_RESERVE = 65536;        // beyond the heap limit, for the CWE-400 message            // blocks up to this size have exact-size free lists
@@ -188,6 +189,7 @@ export struct NGen {
     int k_note;              // code offset of the PVH note
     int k_entry;             // code offset of the 32-bit entry
     int k_rx_at;             // code offset of the entry's "end of executable pages" immediate
+    bool actors;             // the actor runtime is part of the program (nx_needs_actors)
 }
 
 // ---- bytes -------------------------------------------------------------------
@@ -2208,6 +2210,14 @@ void emit_intrinsic(NGen g, string name) {
         load(g, RSI, RBP, arg_disp(1, 2));
         mov_ri(g, RAX, 77);
         syscall_i(g);
+    } else if (name == "rt_actor_map") {
+        load(g, RSI, RBP, arg_disp(0, 1));
+        emit_mmap(g);
+    } else if (name == "rt_actor_unmap") {
+        load(g, RDI, RBP, arg_disp(0, 2));
+        load(g, RSI, RBP, arg_disp(1, 2));
+        mov_ri(g, RAX, 11);
+        syscall_i(g);
     } else if (name == "rt_sys_pwrite") {
         // (fd, data, off, len, file_off): pwrite64 of data[off, off+len).
         load(g, RDI, RBP, arg_disp(0, 5));
@@ -2286,7 +2296,8 @@ bool is_intrinsic(string name) {
         || name == "rt_sys_personality" || name == "rt_sys_ftruncate" || name == "rt_sys_pwrite" || name == "rt_pack_px"
         || name == "rt_sys_openat2" || name == "rt_sys_openat" || name == "rt_sys_at1" || name == "rt_sys_at2"
         || name == "rt_sys_stat" || name == "rt_sys_fsync" || name == "rt_sys_getdents" || name == "rt_sys_fstatfs" || name == "rt_sys_getflags" || name == "rt_sys_xfsgeom"
-        || name == "rt_sys_socket" || name == "rt_sys_connect" || name == "rt_sys_so_error";
+        || name == "rt_sys_socket" || name == "rt_sys_connect" || name == "rt_sys_so_error"
+        || name == "rt_actor_map" || name == "rt_actor_unmap";
 }
 
 // ---- code generation ----------------------------------------------------------
@@ -4546,10 +4557,22 @@ void nx_seal_seachest(NGen g, int data_start, int entry) {
 // The runtime's IPv4 network family (lib/native/rt.cap, functions named rt_net4_...) is
 // emitted only in a build that asks for it (capstanc --net-ipv4): otherwise it is not in
 // the executable at all, and the checker refuses host_tcp4 and host_udp4, its only callers.
-// The declarations of the atomic operations have no code of their own: nx_atomic writes it at each use.
+// So it is with the actor runtime (functions named rt_actor_...), in a program without actors. The
+// declarations of the atomic operations never have code of their own: nx_atomic writes it at each use.
 bool nx_omitted(NGen g, Node d) {
     if (d.k != N_FN || d.file != g.rt_file) { return false; }
-    return nx_is_atomic(d.s) || !g.c.net_ipv4 && d.s.len() > 8 && d.s.slice(0, 8) == "rt_net4_";
+    if (nx_is_atomic(d.s)) { return true; }
+    if (d.s.len() > 9 && d.s.slice(0, 9) == "rt_actor_") { return !g.actors; }
+    return !g.c.net_ipv4 && d.s.len() > 8 && d.s.slice(0, 8) == "rt_net4_";
+}
+
+// Whether the actor runtime is needed. Until actors run natively (concurrency step N3) only the
+// runtime with a self-check that tests/native/actor_heaps.py builds needs it.
+bool nx_needs_actors(NGen g, List<Node> decls) {
+    for (int i = 0; i < decls.len(); i += 1) {
+        if (decls[i].k == N_FN && decls[i].file == g.rt_file && decls[i].s == "rt_actor_check") { return true; }
+    }
+    return false;
 }
 
 export string? native_generate(Checker c, List<Node> decls, int rt_file, string map_path, List<string> map_out, List<string> file_names, bool kernel) {
@@ -4560,7 +4583,8 @@ export string? native_generate(Checker c, List<Node> decls, int rt_file, string 
         brk: new List<int>(), cont: new List<int>(), ret: mk_type(TY_VOID), failed: false, nfiles: 0,
         track: false, tstack: new List<bool>(), tmax: 0, sp_at: new List<int>(), sp_refs: new List<List<int>>(),
         slot_refs: new List<int>(), descs: new Map<int>(), roots: new List<int>(), const_ints: new Map<int>(),
-        kernel: kernel, k_note: 0, k_entry: 0, k_rx_at: 0};
+        kernel: kernel, k_note: 0, k_entry: 0, k_rx_at: 0, actors: false};
+    g.actors = nx_needs_actors(g, decls);
     // Fixed words, then the 256 one-byte strings.
     for (int i = 0; i < ND_CHARS; i += 1) { db(g, 0); }
     for (int ch = 0; ch < 256; ch += 1) {
