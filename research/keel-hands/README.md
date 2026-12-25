@@ -21,6 +21,8 @@ for(int t=0;t<1000;t+=1){                                    // a thousand milli
 | `programs/hands DEED WHEN SAMPLES WIDE YAW` | A picture: 0 rope, 1 trigger, 2 handshake, 3 lift, 4 strike; add 10 to see beneath the skin |
 | `programs/chopin TEMPO BARS WHEN SAMPLES WIDE VIEW` | A picture of the étude at one moment |
 | `programs/chopin_sound OUT.wav TEMPO BARS` | The étude as sound, made of the keys the fingers really pressed |
+| `programs/practise ROUNDS TEMPO` | Practises the étude and prints what was learnt |
+| `programs/portrait PERSON SIDE POSE YAW SAMPLES WIDE` | One hand alone, to look at its skin; each PERSON's creases and veins differ |
 
 ## Only muscle moves a finger
 
@@ -41,6 +43,7 @@ A `LivingHand` is a closed type. The one way to bend a finger is `nerve(muscle, 
 | `lib/bones`, `lib/sinews` | Lengths and joints; the muscles, their strength and their arms |
 | `lib/living`, `lib/will` | A millisecond of life; from wish to nerve |
 | `lib/deeds`, `lib/etude` | The five deeds; the Chopin, its notes, fingering and keys |
+| `lib/practice` | Plays a piece again and again and keeps the corrections that help |
 | `lib/skin`, `lib/studio` | Skin over those bones: creases, nails, veins, tendons that stand out when they pull, pallor where it is really pressed |
 | `lib/under` | Bones, tendons and muscles alone, redder as they work |
 | `lib/props`, `lib/scenes`, `lib/recital`, `lib/strings` | Rope, pistol, sleeves; the pictures; the piano; its voice |
@@ -60,11 +63,11 @@ A `LivingHand` is a closed type. The one way to bend a finger is `nerve(muscle, 
 | Rope | Asked for 80 N, could hold 106; slips 18 mm as the hand closes, then stays |
 | Lift | 24 kg on one hand, fingers straight; the wrist is pushed back to 77 degrees |
 | Punch | Lands with 1263 N; the wrist gives 4 degrees |
-| Skin | 754 open edges in 961,730 triangles: nearly closed, not quite |
-| Étude, 8 bars at ♩ = 44 | 136 of 140 notes, 7 other keys grazed |
+| Skin | 806 open edges in 960,642 triangles: nearly closed, not quite |
+| Étude, 8 bars at ♩ = 44, after practice | 140 of 140 notes, 9 other keys grazed. Without practice, 12 grazed, which fails the check |
 | Left hand's octaves | Down for 92 percent of their written time; the rest is the reach to the next |
 | Right thumb, going up | Strikes from under the hand 12 times of 12 |
-| Étude at ♩ = 88 | 104 of 140, 21 grazed. Not good enough to be a check |
+| Étude at ♩ = 88, not practised | 115 of 140, 26 grazed. Not good enough to be a check |
 
 `programs/chopin_sound` is not built by `check.sh`: `lib/halyard/wave_write.cap` is in #1247, whose compiler trusts it and this branch's does not. It was built there.
 
@@ -80,6 +83,8 @@ The hands follow C.P.E. Bach's *Versuch*:
 - **The left hand holds its octaves** and does not strike the tied ones again. In bar 1 both hands have the same C: the left thumb lends the key for one semiquaver, then takes it back without a sound.
 - **The sound follows the fingers.** A string rings while its key is down or the pedal holds it.
 
+**Practice.** `lib/practice` changes only the wish: where each finger aims, how deep, how soon, how clear of the keys and how long. What it learnt at ♩ = 44 for all eight bars is kept in the library; other speeds and lengths are played unpractised.
+
 Fingering is the edition's own, and all 124 of the right hand's notes were compared with it.
 
 ![The étude](images/etude.jpg)
@@ -93,6 +98,7 @@ Fingering is the edition's own, and all 124 of the right hand's notes were compa
 
 ## Not right yet
 
+- The pictures here were drawn before the fuller flesh, the new creases and veins, and the new posture at the piano. They need drawing again.
 - Ten of the 41 muscle sizes are not confirmed one by one: five agree only as a group's total, and five are unchecked. The finger tendons' arms at the wrist, the softness of flesh and the speed at which a key sounds are assumed. [SOURCES.md](SOURCES.md) says which.
 - The dancer's sinews are given 10 percent more stretch than other people's. Without it her fingers curled as the wrist bent back. That figure is assumed.
 - The body held in the lift is a padded cylinder, and the punch lands on a bag. There is no partner and no opponent.

@@ -16,6 +16,7 @@ Each source was opened for the figure it is cited for; where that was a later pa
 | How far joints go | Mirakhorlo et al. 2018, [10.1080/10255842.2018.1490952](https://doi.org/10.1080/10255842.2018.1490952) |
 | The Chopin | First French edition (Paris: M. Schlesinger, 1833), encoded by the Fryderyk Chopin Institute, [humdrum-chopin-first-editions](https://github.com/pl-wnifc/humdrum-chopin-first-editions), CC BY 4.0. Where it prints no finger, its own pattern is carried on |
 | How the hands play it | C.P.E. Bach, *Versuch über die wahre Art das Clavier zu spielen* (1753, second edition 1759): part 1, chapter 1, § 12 to 14, in the [Packard Humanities Institute's edition](https://versuch.cpebach.org/), and chapter 3, § 18, at [Wikisource](https://de.wikisource.org/wiki/Versuch_%C3%BCber_die_wahre_Art_das_Clavier_zu_spielen/T1H3_Vortrag). Read in summary, not in full |
+| How a pianist's hands look playing it | [1211piano's slow performance](https://www.youtube.com/watch?v=UmsDPmpsQbA), watched for posture: low wrist, raised knuckles, lift from the knuckle. Judged by eye; nothing was measured or copied from it |
 | The piano, and the way its strings are voiced | #1248 `keel-furniture`; #1285 `field/bake_piano` |
 
 `lib/sinews` marks each muscle's size with `sure`: 2 read from a table (31 muscles), 1 only its group's total agrees (5), 0 unchecked (5: the index and ring parts of extensor digitorum, extensor indicis, extensor digiti minimi, flexor digiti minimi).

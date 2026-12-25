@@ -16,7 +16,7 @@ List<int> signed_(string s){List<int> l=new List<int>();int n=0;bool minus=false
 export string written_(Lesson l){string s="";for(int i=0;i<l.good.len();i+=1){if(i>0){s=s+" ";}s=s+$"{l.good[i]}";}return s;}
 export void taught(Pianist p,Lesson l){int o=0;for(int s=0;s<p.parts.len();s+=1){List<Note_> n=p.parts[s].n;for(int i=0;i<n.len();i+=1){if(o+FACTS>l.n.len()){return;}Note_ a=n[i];a.aim=l.n[o];a.deep=l.n[o+1];a.ahead+=l.n[o+2];a.hover=l.n[o+3];a.long_=m_max(a.long_-l.n[o+4],90);o+=FACTS;}}}
 // What was seen of every note, in the order of the lesson.
-List<int> seen_(Pianist p){List<int> l=new List<int>();for(int s=0;s<p.parts.len();s+=1){List<Note_> n=p.parts[s].n;int c=n.len();List<int> on_way=new List<int>(c,0);List<int> leaving=new List<int>(c,0);
+List<int> noticed_(Pianist p){List<int> l=new List<int>();for(int s=0;s<p.parts.len();s+=1){List<Note_> n=p.parts[s].n;int c=n.len();List<int> on_way=new List<int>(c,0);List<int> leaving=new List<int>(c,0);
         for(int b=0;b<p.blows.len();b+=1){Blow w=p.blows[b];if(w.meant||w.side!=s){continue;}int best=-1;int near=400;bool after=false;
             for(int i=0;i<c;i+=1){if(n[i].finger!=w.finger){continue;}int before=n[i].at_-w.at_;int since=w.at_-n[i].at_-n[i].long_;if(before> -20&&before<near){near=before;best=i;after=false;}if(since> -80&&m_abs(since)<near){near=m_abs(since);best=i;after=true;}}
             if(best<0){continue;}if(after){leaving[best]=leaving[best]+1;}else{on_way[best]=on_way[best]+1;}}
@@ -26,7 +26,7 @@ List<int> seen_(Pianist p){List<int> l=new List<int>();for(int s=0;s<p.parts.len
             else if(!a.quiet){bad+=1000;if(a.want>=TUNE_){bad+=600;}}
             l.push(bad);l.push(a.off_);l.push(a.hit);if(a.done||a.quiet){l.push(late);}else{l.push(999);}l.push(on_way[i]);l.push(leaving[i]);l.push(cut);}}return l;}
 // Judge the round just played, keep what helped, and propose the next. Give it the same lesson each time and the number of the round.
-export void learn(Pianist p,Lesson l,int round){List<int> now=seen_(p);List<int> when=new List<int>();int last=0;for(int s=0;s<p.parts.len();s+=1){List<Note_> n=p.parts[s].n;for(int i=0;i<n.len();i+=1){int w=n[i].at_/PASSAGE_;when.push(w);last=m_max(last,w);}}
+export void learn(Pianist p,Lesson l,int round){List<int> now=noticed_(p);List<int> when=new List<int>();int last=0;for(int s=0;s<p.parts.len();s+=1){List<Note_> n=p.parts[s].n;for(int i=0;i<n.len();i+=1){int w=n[i].at_/PASSAGE_;when.push(w);last=m_max(last,w);}}
     if(l.saw.len()==0){l.saw=now;}
     else{List<int> was=new List<int>(last+3,0);List<int> is_=new List<int>(last+3,0);for(int k=0;k<when.len();k+=1){was[when[k]]=was[when[k]]+l.saw[k*SAW];is_[when[k]]=is_[when[k]]+now[k*SAW];}
         for(int k=0;k<when.len();k+=1){int w=when[k];int lead=w;if(w%3==round%3+1||(round%3==2&&w%3==0)){lead=w-1;}bool better=lead<0||(lead%3!=round%3)||is_[lead]+is_[lead+1]<=was[lead]+was[lead+1];
