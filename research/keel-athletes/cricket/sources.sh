@@ -5,6 +5,6 @@ LAWS="$S_ $HAPPENS $N/lib/laws.cap"                             # and what it me
 WICKET="$S_ $HAPPENS"                                          # what happens: the balls of keel-ball, and the wicket
 KEEP_=$N; N=research/keel-athletes; . "$N/sources.sh"; N=$KEEP_
 PEOPLE="$PHOTO $HAPPENS $N/lib/drawn.cap $N/lib/batting.cap $N/lib/bowling.cap $N/lib/contact.cap $N/lib/whites.cap"
-OVER_="$PEOPLE $TRAINING $N/lib/laws.cap $N/lib/over.cap"               # two people with their own abilities, playing
+OVER_=""; for f in $PEOPLE $TRAINING $N/lib/laws.cap $N/lib/over.cap; do case "$f" in */keel-athletes/lib/scenes.cap|*/keel-athletes/lib/matches.cap|*/lib/easel.cap|*/lib/outline.cap|*/lib/anyone.cap|*/cricket/lib/whites.cap) ;; *) OVER_="$OVER_ $f";; esac; done      # two people with their own abilities, playing; without what only pictures need, since all of it together is more than the compiler takes
 GROUND_="$PEOPLE research/keel-athletes/lib/carry.cap"                          # and written out for a stadium
 SEEN_="$PHOTO $HAPPENS $N/lib/drawn.cap"                       # and what it looks like: Keel's athletes and their camera
