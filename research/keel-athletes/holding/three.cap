@@ -1,0 +1,43 @@
+// Keel athletes: golf club, baseball bat and hockey stick. How each is held, how a right-handed player stands to use it, and one stroke with it.
+//
+// The ranges are what players were measured doing, or what coaches ask for where nobody seems to have measured it; each says which.
+export const string KIM="11 professional golfers, address: Kim and others 2018, J Sports Sci Med 17(4):589-598";
+export Holding golf_hold(){Holding h=holding_of("a golf drive",GOLF_CLUB,LEFT_SIDE,0,740);
+    // Two knuckles of the left hand to be seen and both Vs towards the right shoulder, so both palms are turned the same way round and face each other; the handle runs slantwise across the fingers; 12 to 25 mm of it is past the left hand (Golf Monthly;
+    // Tappers Golf). The right little finger lies over the left hand, which brings the hands nearer than their widths. Held at four or five out of ten.
+    h.held_by(new Grip{turn:155,slant:30,up:58,firm:450},new Grip{turn:25,slant:30,up:124,firm:400});
+    h.wants(FRONT_KNEE,AT_READY,14,29,KIM);h.wants(BACK_KNEE,AT_READY,19,30,KIM);h.wants(FRONT_HIP,AT_READY,26,42,KIM);h.wants(BACK_HIP,AT_READY,29,46,KIM);h.wants(TRUNK_LEAN,AT_READY,38,45,KIM);h.wants(FRONT_WEIGHT,AT_READY,485,601,KIM);
+    h.wants(FEET_APART,AT_READY,206,249,"13 professional golfers, heels 403 mm apart, spread 38: Kim and others 2022, doi 10.1038/s41598-022-27160-4");return h;}
+export Holding bat_hold(){Holding h=holding_of("a swing at a pitch",ROUND_BAT,LEFT_SIDE,0,270);
+    // In the fingers and not the palm, hands touching, the knuckles one knocks on a door with in one line: that puts the palms parallel, half under and half behind (Little League; Batting Fundamentals). Loose until the swing.
+    h.held_by(new Grip{turn:130,slant:20,up:62,firm:350},new Grip{turn:50,slant:20,up:150,firm:350});
+    string coach="coaching: Batting Fundamentals, a softball programme's handbook";h.wants(FRONT_KNEE,AT_READY,10,40,coach);h.wants(BACK_KNEE,AT_READY,10,40,coach);h.wants(FEET_APART,AT_READY,250,380,coach);h.wants(OVER_FEET,AT_READY,450,850,coach);h.wants(HANDS_HIGH,AT_READY,790,930,coach);
+    h.wants(BACK_ELBOW,AT_BALL,63,93,"46 professional batters, mean 78, spread not seen so 15 allowed: Dowling and Fleisig 2016, doi 10.1080/14763141.2016.1159320");
+    h.wants(FEET_APART,AT_BALL,400,530,"7 professional batters, front foot down 850 mm ahead: Welch and others 1995, doi 10.2519/jospt.1995.22.5.193");return h;}
+export Holding hockey_hold(){Holding h=holding_of("a hockey hit",HOCKEY_STICK,LEFT_SIDE,0,330);
+    // Left hand at the very top and the right just under it, touching; both Vs run down the edge of the stick, so each palm lies flat to the face (England Hockey core skills; Field Hockey BC).
+    h.held_by(new Grip{turn:180,slant:20,up:52,firm:600},new Grip{turn:0,slant:20,up:138,firm:600});
+    h.wants(FEET_APART,AT_READY,210,330,"coaching: feet as far apart as the shoulders or a little more, fieldhockeystar.com");h.wants(FRONT_KNEE,AT_BALL,25,55,"30 in Chivers and Elliott 1987, as López de Subijana 2010 gives it; 45 to 51 in Feeley and others 2019, PMC6863666");
+    h.wants(HANDS_HIGH,AT_BALL,340,420,"right wrist at 0.38 of height, spread 0.02: Bretigny and others 2008, PubMed 18843151");h.wants(FRONT_ELBOW,AT_BALL,0,35,"coaching: arms nearly straight at the ball, fieldhockeystar.com");return h;}
+export Holding hold_of(int which){if(which==GOLF_DRIVE){return golf_hold();}if(which==BAT_SWING){return bat_hold();}return hockey_hold();}
+export Movement hockey_hit(){Movement m=movement("a hockey hit",BY_GEAR,RIGHT_SIDE,560);m.hands=2;m.meets=820;hockey_hold().takes(m);
+    Stance a=standing_pose();trunk_(a,-74,30,0,-84,46,0,-30,34);legs_(a,LEFT_SIDE,-36,-80,46,10,-96,-6,-66,0,74);legs_(a,RIGHT_SIDE,-50,-82,-26,14,-94,-24,-98,0,10);m.beat(0,a,BOTH_FEET);
+    Stance b=standing_pose();trunk_(b,-88,30,0,-118,44,0,-46,36);legs_(b,LEFT_SIDE,-34,-66,66,6,-97,10,-60,10,78);legs_(b,RIGHT_SIDE,-52,-82,-22,14,-94,-26,-98,0,10);m.beat(330,b,RIGHT_SIDE);
+    Stance c=standing_pose();trunk_(c,-50,30,2,-74,50,2,-20,46);legs_(c,LEFT_SIDE,-30,-58,76,2,-98,-8,-50,0,86);legs_(c,RIGHT_SIDE,-44,-84,-32,4,-78,-62,-84,-40,20);m.beat(560,c,LEFT_SIDE);
+    Stance d=standing_pose();trunk_(d,-10,24,2,0,34,2,0,20);legs_(d,LEFT_SIDE,-22,-66,72,2,-97,-18,-40,0,90);legs_(d,RIGHT_SIDE,-30,-86,-40,0,-66,-74,-50,-76,30);m.beat(740,d,LEFT_SIDE);m.beat(940,d,LEFT_SIDE);
+    m.lead(0,v3(-330,-470,20),w3_(-40,-88,-20),w3_(0,0,99));m.lead(330,v3(-330,-200,-400),w3_(-30,30,-90),w3_(-10,90,30));m.lead(470,v3(-360,-440,-200),w3_(-40,-50,-76),w3_(-10,-76,60));m.lead(560,v3(-370,-520,70),w3_(-42,-90,-4),w3_(0,-4,99));m.lead(640,v3(-280,-420,360),w3_(-30,-40,86),w3_(0,86,40));m.lead(740,v3(-60,-160,500),w3_(10,40,90),w3_(-20,90,-40));m.lead(940,v3(80,0,460),w3_(40,80,40),w3_(-40,40,-70));return m;}
+export Movement bat_swing(){Movement m=movement("a swing at a pitch",BY_GEAR,RIGHT_SIDE,560);m.hands=2;m.meets=640;bat_hold().takes(m);
+    Stance a=standing_pose();trunk_(a,-90,16,0,-98,16,0,-28,4);legs_(a,LEFT_SIDE,-34,-84,44,16,-98,10,-98,0,14);legs_(a,RIGHT_SIDE,-40,-82,-40,14,-98,-14,-99,0,-6);m.beat(0,a,BOTH_FEET);
+    Stance b=standing_pose();trunk_(b,-94,16,-2,-112,14,-2,-40,4);legs_(b,LEFT_SIDE,-34,-66,68,10,-94,20,-90,-10,40);legs_(b,RIGHT_SIDE,-42,-86,-26,14,-97,-18,-99,0,-6);m.beat(270,b,RIGHT_SIDE);
+    Stance c=standing_pose();trunk_(c,-54,12,-4,-96,12,-4,-26,8);legs_(c,LEFT_SIDE,-14,-76,64,2,-93,36,-70,0,70);legs_(c,RIGHT_SIDE,-34,-84,-42,0,-80,-60,-86,-40,30);m.beat(440,c,BOTH_FEET);
+    Stance d=standing_pose();trunk_(d,-10,0,-6,-24,4,-6,-6,20);legs_(d,LEFT_SIDE,0,-88,48,2,-93,36,-50,0,86);legs_(d,RIGHT_SIDE,-18,-94,-20,-6,-66,-74,-30,-90,34);m.beat(560,d,LEFT_SIDE);
+    Stance e=standing_pose();trunk_(e,14,-6,-4,60,-4,-2,8,4);legs_(e,LEFT_SIDE,2,-90,44,2,-94,32,-40,0,90);legs_(e,RIGHT_SIDE,-10,-96,-20,-6,-66,-74,-10,-94,32);m.beat(740,e,LEFT_SIDE);m.beat(940,e,LEFT_SIDE);
+    m.lead(0,v3(-230,10,-220),w3_(16,86,-46),w3_(0,40,90));m.lead(270,v3(-170,20,-330),w3_(30,86,-36),w3_(0,40,90));m.lead(440,v3(-250,-60,-250),w3_(-6,40,-90),w3_(-90,0,20));m.lead(505,v3(-300,-230,40),w3_(-74,-10,-66),w3_(-60,0,74));m.lead(560,v3(-210,-290,330),w3_(-94,-18,20),w3_(20,0,96));m.lead(620,v3(20,-220,440),w3_(-20,0,97),w3_(97,0,20));m.lead(700,v3(230,-40,240),w3_(80,30,20),w3_(20,0,-90));m.lead(800,v3(230,60,-20),w3_(20,10,-96),w3_(-90,0,-20));m.lead(940,v3(220,80,-60),w3_(-20,-20,-94),w3_(-90,0,20));return m;}
+export Movement golf_drive(){Movement m=movement("a golf drive",BY_GEAR,RIGHT_SIDE,1000);m.hands=2;m.meets=980;golf_hold().takes(m);
+    Stance a=standing_pose();trunk_(a,-90,22,0,-90,36,2,-88,40);legs_(a,LEFT_SIDE,-28,-92,24,14,-98,8,-94,0,30);legs_(a,RIGHT_SIDE,-28,-92,-24,14,-98,-8,-98,0,-8);m.beat(0,a,BOTH_FEET);
+    Stance b=standing_pose();trunk_(b,-132,18,0,-178,28,0,-108,34);legs_(b,LEFT_SIDE,-46,-86,2,6,-94,32,-90,-10,30);legs_(b,RIGHT_SIDE,-28,-93,-20,12,-98,-14,-98,0,-8);m.beat(740,b,BOTH_FEET);
+    Stance c=standing_pose();trunk_(c,-84,20,-2,-120,32,-2,-90,42);legs_(c,LEFT_SIDE,-30,-88,36,14,-96,14,-92,0,30);legs_(c,RIGHT_SIDE,-38,-90,-12,8,-94,-32,-96,0,0);m.beat(910,c,BOTH_FEET);
+    Stance d=standing_pose();trunk_(d,-46,14,-4,-78,34,-6,-84,42);legs_(d,LEFT_SIDE,-16,-97,16,10,-98,14,-90,0,34);legs_(d,RIGHT_SIDE,-34,-92,-8,4,-86,-50,-80,-30,30);m.beat(1000,d,BOTH_FEET);
+    Stance e=standing_pose();trunk_(e,-10,0,-2,-14,8,-6,-30,20);legs_(e,LEFT_SIDE,-4,-99,6,4,-99,8,-80,0,50);legs_(e,RIGHT_SIDE,-22,-94,0,-2,-76,-64,-40,-86,34);m.beat(1180,e,LEFT_SIDE);
+    Stance f=standing_pose();trunk_(f,4,-6,0,28,-6,0,4,-2);legs_(f,LEFT_SIDE,0,-99,4,2,-99,4,-70,0,60);legs_(f,RIGHT_SIDE,-14,-97,2,-4,-80,-60,-10,-96,20);m.beat(1420,f,LEFT_SIDE);m.beat(1600,f,LEFT_SIDE);
+    m.lead(0,v3(-300,-560,30),w3_(-56,-82,0),w3_(0,10,99));m.lead(300,v3(-330,-400,-320),w3_(-50,-10,-85),w3_(0,90,20));m.lead(560,v3(-190,40,-420),w3_(20,88,-40),w3_(-20,30,90));m.lead(740,v3(-40,200,-330),w3_(6,0,99),w3_(-20,90,0));m.lead(850,v3(-230,-90,-380),w3_(-20,70,-66),w3_(-60,50,50));m.lead(930,v3(-330,-430,-180),w3_(-50,-10,-85),w3_(-40,80,20));m.lead(1000,v3(-320,-560,70),w3_(-56,-82,-4),w3_(0,10,99));m.lead(1060,v3(-250,-420,360),w3_(-46,-24,85),w3_(80,0,40));m.lead(1180,v3(-20,60,470),w3_(20,80,50),w3_(60,-40,40));m.lead(1300,v3(170,190,200),w3_(30,40,-80),w3_(60,0,30));m.lead(1420,v3(200,170,40),w3_(-20,-30,-92),w3_(50,0,-10));m.lead(1600,v3(200,150,20),w3_(-30,-40,-86),w3_(50,0,-10));return m;}
