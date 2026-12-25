@@ -1,13 +1,12 @@
-// One ground of venues/ from one of its cameras:   venue_photo VENUE CAMERA W H SAMPLES [THRIFT]      raw bytes, red green blue. The sun is Melbourne's, whichever ground it is.
-// THRIFT: leave a pixel once its light is known to so many thousandths; 60 is a good one.
+// One ground of venues/ from one of its cameras:   venue_photo VENUE CAMERA W H SAMPLES [THRIFT [FROM TO]]      raw bytes, red green blue
+// At half past two by the sun, 24 October 2026, wherever the ground is. THRIFT: leave a pixel once its light is known to so many thousandths; 60 is a good one. FROM TO: those rows only.
 struct Sent { StandardOutput to;string part;List<string> code;int bad; }
 void send(Sent o,Pixmap p){for(int i=0;i<p.px.len();i+=1){int c=p.px[i];o.part+=o.code[(c>>16)&255]+o.code[(c>>8)&255]+o.code[c&255];if(o.part.len()>3000){if(stdout_write(o.to,o.part)!=0){o.bad=1;}o.part="";}}if(o.part.len()>0){if(stdout_write(o.to,o.part)!=0){o.bad=1;}o.part="";}}
 int main(){
-    List<Tainted> a=args(6,5,24);if(a.len()<5){return 2;}List<int> n=new List<int>();for(int i=0;i<a.len();i+=1){if(let v=validate_int(a[i])){n.push(v);}}if(n.len()!=a.len()||n[0]<0||n[0]>=VENUES){return 2;}int w=m_clamp(n[2],64,1920);int h=m_clamp(n[3],64,1088);int many=m_clamp(n[4],1,512);
+    List<Tainted> a=args(8,5,40);if(a.len()<5){return 2;}List<int> n=new List<int>();for(int i=0;i<a.len();i+=1){if(let v=validate_int(a[i])){n.push(v);}}if(n.len()!=a.len()||n[0]<0||n[0]>=VENUES){return 2;}int w=m_clamp(n[2],64,3840);int h=m_clamp(n[3],64,2160);int many=m_clamp(n[4],1,4096);int from=0;int to=h;if(n.len()>7){from=m_clamp(n[6],0,h-1);to=m_clamp(n[7],from+1,h);}
     Stadium v=venue(n[0]);List<Station> l=v.cameras();if(n[1]<0||n[1]>=l.len()){return 2;}
-    if(let out_=host_stdout()){Sent to=new Sent{to:out_,part:"",code:new List<string>(),bad:0};for(int i=0;i<256;i+=1){to.code.push(char_str(i));}
-        Sunlight u=sun_over(-37820,144983,days_to(2026,10,24)*1440+245-720);P3 sun=p_unit(p3(-u.east/64,u.up/64,u.north/64));
-        if(let still=scene(v.raise())){Eye y=ashore(still,heaven(sun,300,300),field(sea(300,300),v.t));Estate e=y.estate;v.fill(e,620);sow(y.sward,v.t,30);y.sward.ready();park(e,v.b,400,v.t.verge+12000,330000);Station q=l[n[1]];List<int> rigs=stand_cameras(e,l);if(rigs[n[1]]>=0){e.lots[rigs[n[1]]].at_=p3(0,-90000,0);}e.ready();
-            if(n.len()>5){y.thrift=n[5];}y.iris=q.iris;y.focus=q.reach();y.high=q.kind==FLYING;Lens c=q.still(w,h);int ex=y.meter(c);send(to,y.develop(c,clean(calmed(y.gather(c,many,0,h),w),y.guide,w),ex,0));return to.bad*3;}}
+    if(let out_=host_stdout()){Sent sent=new Sent{to:out_,part:"",code:new List<string>(),bad:0};for(int i=0;i<256;i+=1){sent.code.push(char_str(i));}
+        if(let still=scene(v.raise())){Eye y=ashore(still,heaven(v.sun(2026,10,24,870),300,300),field(sea(300,300),v.t));Estate e=y.estate;v.fill(e,620);sow(y.sward,v.t,30);y.sward.ready();park(e,v.b,400,v.t.verge+12000,330000);Station q=l[n[1]];List<int> rigs=stand_cameras(e,l);if(rigs[n[1]]>=0){e.lots[rigs[n[1]]].at_=p3(0,-90000,0);}e.ready();
+            y.recall=true;if(n.len()>5){y.thrift=n[5];}y.iris=q.iris;y.focus=q.reach();y.high=q.kind==FLYING;Lens c=q.still(w,h);send(sent,strip(y,c,many,y.meter(c),from,to));return sent.bad*3;}}
     return 5;
 }

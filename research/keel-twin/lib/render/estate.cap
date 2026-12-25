@@ -30,11 +30,14 @@ export struct Estate { List<Scene> kinds;List<Tree> trees;List<Lot> lots;Tree to
     int triangles_kept(){int n=0;for(int i=0;i<self.kinds.len();i+=1){n+=self.kinds[i].tri.len()/3;}return n;}
     int triangles_drawn(){int n=0;for(int i=0;i<self.lots.len();i+=1){n+=self.kinds[self.lots[i].kind].tri.len()/3;}return n;}
     void nearest(int ox,int oy,int oz,int dx,int dy,int dz,int far){
-        self.lot=-1;self.hit=-1;self.at_=far;if(self.lots.len()==0){return;}Tree t=self.top;List<int> n=t.node;List<int> todo=t.todo;List<int> when=t.when;int ix=t.inv(dx);int iy=t.inv(dy);int iz=t.inv(dz);int top=0;int k=0;if(t.enter(0,ox,oy,oz,ix,iy,iz,far)<0){return;}
-        while(true){int o=k*8;int c=n[o+7];
-            if(c>0){int a=n[o+6];for(int i=a;i<a+c;i+=1){int id=t.own[i];if(self.into_(id,ox,oy,oz,dx,dz)){Tree q=self.trees[self.about[id*8]];int f=self.about[id*8+5];q.nearest(self.qx,self.qy,self.qz,self.px,dy,self.pz,self.at_*f);if(q.hit>=0){self.lot=id;self.hit=q.own[q.hit];self.at_=q.at_/f;self.wb=q.wb;self.wc=q.wc;}}}}
-            else{int l=n[o+6];int a=t.enter(l,ox,oy,oz,ix,iy,iz,self.at_);int b=t.enter(l+1,ox,oy,oz,ix,iy,iz,self.at_);if(a>=0&&b>=0){if(a<=b){todo[top]=l+1;when[top]=b;k=l;}else{todo[top]=l;when[top]=a;k=l+1;}top+=1;continue;}if(a>=0){k=l;continue;}if(b>=0){k=l+1;continue;}}
-            bool found=false;while(top>0&&!found){top-=1;k=todo[top];found=when[top]<=self.at_;}if(!found){return;}}
+        self.lot=-1;self.hit=-1;self.at_=far;if(self.lots.len()==0){return;}Tree t=self.top;List<int> n=t.node;List<int> todo=t.todo;List<int> when=t.when;int ix=t.inv(dx);int iy=t.inv(dy);int iz=t.inv(dz);int fx=32;int fy=32;int fz=32;if(ix<0){fx=0;}if(iy<0){fy=0;}if(iz<0){fz=0;}int bx=ox+HALF;int by=oy+HALF;int bz=oz+HALF;int k=0;
+        int top=t.begun(bx,by,bz,ix,iy,iz,fx,fy,fz,far<<16);
+        while(true){
+            bool found=false;while(top>0&&!found){top-=1;k=todo[top];found=when[top]<=(self.at_<<16);}if(!found){return;}
+            bool down=true;while(down){down=false;int e=n[k*4+3];int c=e&MANY;
+                if(c>0){int a=e>>24;for(int i=a;i<a+c;i+=1){int id=t.own[i];if(self.into_(id,ox,oy,oz,dx,dz)){Tree q=self.trees[self.about[id*8]];int f=self.about[id*8+5];q.nearest(self.qx,self.qy,self.qz,self.px,dy,self.pz,self.at_*f);if(q.hit>=0){self.lot=id;self.hit=q.own[q.hit];self.at_=q.at_/f;self.wb=q.wb;self.wc=q.wc;}}}}
+                else{int l=e>>24;int most=self.at_<<16;int a=t.enter(n,l*4,bx,by,bz,ix,iy,iz,fx,fy,fz,most);int b=t.enter(n,l*4+4,bx,by,bz,ix,iy,iz,fx,fy,fz,most);
+                    if(a>=0&&b>=0){if(a<=b){todo[top]=l+1;when[top]=b;k=l;}else{todo[top]=l;when[top]=a;k=l+1;}top+=1;down=true;}else if(a>=0){k=l;down=true;}else if(b>=0){k=l+1;down=true;}}}}
     }
     // Carries a ray into a lot's frame: its start to qx qy qz, its level direction to px pz.
     bool into_(int id,int ox,int oy,int oz,int dx,int dz){List<int> b=self.about;int o=id*8;int f=b[o+5];int turn=b[o+4];self.in_((ox-b[o+1])*f,(oz-b[o+3])*f,turn);self.qx=self.px;self.qz=self.pz;self.qy=(oy-b[o+2])*f;self.in_(dx,dz,turn);return true;}
@@ -42,9 +45,10 @@ export struct Estate { List<Scene> kinds;List<Tree> trees;List<Lot> lots;Tree to
     // near: a building to try first, or -1. Most of what shades a wall is the building it belongs to. After it, whatever stopped the last ray.
     bool blocked(int ox,int oy,int oz,int dx,int dy,int dz,int far,int near){
         if(self.lots.len()==0){return false;}if(near>=0&&self.stops_(near,ox,oy,oz,dx,dy,dz,far)){return true;}int last=self.last;if(last>=0&&last!=near&&self.stops_(last,ox,oy,oz,dx,dy,dz,far)){return true;}
-        Tree t=self.top;List<int> n=t.node;List<int> todo=t.todo;int ix=t.inv(dx);int iy=t.inv(dy);int iz=t.inv(dz);int top=1;todo[0]=0;
-        while(top>0){top-=1;int k=todo[top];if(t.enter(k,ox,oy,oz,ix,iy,iz,far)<0){continue;}int o=k*8;int c=n[o+7];
-            if(c>0){int a=n[o+6];for(int i=a;i<a+c;i+=1){int id=t.own[i];if(id==near||id==last){continue;}if(self.stops_(id,ox,oy,oz,dx,dy,dz,far)){self.last=id;return true;}}}else{todo[top]=n[o+6];todo[top+1]=n[o+6]+1;top+=2;}}
+        Tree t=self.top;List<int> n=t.node;List<int> todo=t.todo;int ix=t.inv(dx);int iy=t.inv(dy);int iz=t.inv(dz);int fx=32;int fy=32;int fz=32;if(ix<0){fx=0;}if(iy<0){fy=0;}if(iz<0){fz=0;}int bx=ox+HALF;int by=oy+HALF;int bz=oz+HALF;int most=far<<16;int top=t.begun(bx,by,bz,ix,iy,iz,fx,fy,fz,most);
+        while(top>0){top-=1;int k=todo[top];int e=n[k*4+3];int c=e&MANY;
+            if(c>0){int a=e>>24;for(int i=a;i<a+c;i+=1){int id=t.own[i];if(id==near||id==last){continue;}if(self.stops_(id,ox,oy,oz,dx,dy,dz,far)){self.last=id;return true;}}}
+            else{int l=e>>24;if(t.enter(n,l*4,bx,by,bz,ix,iy,iz,fx,fy,fz,most)>=0){todo[top]=l;top+=1;}if(t.enter(n,l*4+4,bx,by,bz,ix,iy,iz,fx,fy,fz,most)>=0){todo[top]=l+1;top+=1;}}}
         return false;
     }
     // Every triangle written out where it stands, as a renderer without this would need it. For the checks.

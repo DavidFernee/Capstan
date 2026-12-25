@@ -114,11 +114,23 @@ export void light_tower(Soup s,P3 foot,P3 d,int high,int head,int wide,int r0,in
     for(int i=0;i<=4;i+=1){int x=wide*i/4-wide/2;P3 a=p_add(o,(t.x*x-u.x*head/8)/16384,-u.y*(head/8)/16384,(t.z*x-u.z*head/8)/16384);P3 b=p_add(o,(t.x*x+u.x*(head*7/8))/16384,u.y*(head*7/8)/16384,(t.z*x+u.z*(head*7/8))/16384);tube(s,METAL,0x9BA2A6,a,b,90,90,6,true);}
     for(int i=0;i<rows;i+=1){for(int k=0;k<cols;k+=1){int y=head*(i*2+1)/(rows*2)-head/8;int x=wide*(k*2+1)/(cols*2)-wide/2;P3 m=p_add(o,(t.x*x+u.x*y+f.x*160)/16384,(u.y*y+f.y*160)/16384,(t.z*x+u.z*y+f.z*160)/16384);int h=300;P3 a=p3(t.x*h/16384,0,t.z*h/16384);P3 b=p3(u.x*h/16384,u.y*h/16384,u.z*h/16384);
         quad(s,0,PAINT,0xE9EDF0,p3(m.x-a.x-b.x,m.y-b.y,m.z-a.z-b.z),p3(m.x+a.x-b.x,m.y-b.y,m.z+a.z-b.z),p3(m.x+a.x+b.x,m.y+b.y,m.z+a.z+b.z),p3(m.x-a.x+b.x,m.y+b.y,m.z-a.z+b.z),0,0,9,9);}}}
-// Letters in lamps: text on an upright board. o: its middle; t: the way it reads; cell: from lamp to lamp, mm.
+// LETTERING. Each letter is a few strokes of a round pen, on a field eight wide and twelve high: a digit for how far along, then a letter for how far up, a at the foot and m at the head; a capital
+// there turns that corner into a curve, from halfway along the stroke before it to halfway along the one after. A space lifts the pen. An alphabet of Keel's own, of plain shapes.
+string strokes_(int c){if(c>=48&&c<=57){return pick_("4m8M8A0A0M4m|2k4m4a|0j0M8M8F0a8a|0k0M8M8G3g 3g8G8A0A0c|6a6m0d8d|8m1m1g8G8A0A0c|8k8M0M0A8A8G0G0e|0m8m3a|4g8G8M0M0G4g 4g8G8A0A0G4g|0c0A8A8M0M0F8F8i",c-48);}
+    if(c>=65&&c<=90){return pick_("0a4m8a 1e7e|0a0m 0m8M8G0g 0g8G8A0a|8k8M0M0A8A8c|0a0m8M8A0a|8m0m0a8a 0g7g|8m0m0a 0g7g|8k8M0M0A8A8f5f|0a0m 8a8m 0g8g|4a4m|7m7A0A0d|0a0m 8m0e 3h8a|0m0a8a|0a0m4d8m8a|0a0m8a8m|4m8M8A0A0M4m|0a0m8M8F0f|4m8M8A0A0M4m 5d8a|0a0m8M8F0f 4f8a|8k8M0M0G8G8A0A0c|0m8m 4m4a|0m0A8A8m|0m4a8m|0m2a4j6a8m|0a8m 0m8a|0m4g8m 4g4a|0m8m0a8a",c-65);}return "";}
+string pick_(string all,int i){int a=0;int n=all.len();while(i>0&&a<n){if(all.at(a)==124){i-=1;}a+=1;}int b=a;while(b<n&&all.at(b)!=124){b+=1;}return all.slice(a,b);}
+// The places a pen goes through, 1/64 of the field's unit, x and y by turns; -1 -1 where it is lifted.
+export List<int> penned(int c){string t=strokes_(c);List<int> l=new List<int>();int i=0;while(i<t.len()){int e=i;while(e<t.len()&&t.at(e)!=32){e+=2;}
+        for(int k=i;k<e;k+=2){int x=(t.at(k)-48)*64;int h=t.at(k+1);bool curved=h<97;if(curved){h+=32;}int y=(h-97)*64;
+            if(!curved||k==i||k+2>=e){l.push(x);l.push(y);continue;}int x0=(t.at(k-2)-48)*64;int y0=((t.at(k-1)|32)-97)*64;int x1=(t.at(k+2)-48)*64;int y1=((t.at(k+3)|32)-97)*64;x0=(x+x0)/2;y0=(y+y0)/2;x1=(x+x1)/2;y1=(y+y1)/2;
+            for(int q=0;q<=6;q+=1){int p=6-q;l.push((x0*p*p+x*2*p*q+x1*q*q)/36);l.push((y0*p*p+y*2*p*q+y1*q*q)/36);}}
+        l.push(-1);l.push(-1);i=e+1;}return l;}
+// Lit words on an upright board. o: their middle; t: the way they read; n: the way they face; cell: a seventh of the height of a letter, mm.
 export void lamps(Soup s,P3 o,P3 t,P3 n,string words,int cell,int rgb){
-    int long_=words.len();int half=(long_*6-1)*cell/2;for(int i=0;i<long_;i+=1){int c=words.at(i);int g=-1;if(c>=48&&c<=57){g=c-48;}if(c>=65&&c<=90){g=c-55;}int bits=glyph(g);
-        for(int x=0;x<5;x+=1){for(int y=0;y<7;y+=1){if(((bits>>((4-x)*8+y))&1)==0){continue;}int u=(i*6+x)*cell+cell/2-half;int v=(3-y)*cell;int h=cell*45/100;P3 m=p_add(o,(t.x*u+n.x*60)/16384,v,(t.z*u+n.z*60)/16384);P3 a=p3(t.x*h/16384,0,t.z*h/16384);
-            quad(s,0,GLOWING,rgb,p3(m.x-a.x,m.y-h,m.z-a.z),p3(m.x+a.x,m.y-h,m.z+a.z),p3(m.x+a.x,m.y+h,m.z+a.z),p3(m.x-a.x,m.y+h,m.z-a.z),0,0,9,9);}}}}
+    int long_=words.len();int half=(long_*6-1)*cell/2;int pen=cell*58/100;for(int i=0;i<long_;i+=1){List<int> l=penned(words.at(i));int left=i*6*cell-half+cell/2;
+        for(int k=0;k+3<l.len();k+=2){if(l[k]<0||l[k+2]<0){continue;}int u0=left+l[k]*cell/128;int v0=(l[k+1]-384)*cell/120;int u1=left+l[k+2]*cell/128;int v1=(l[k+3]-384)*cell/120;int du=u1-u0;int dv=v1-v0;int d=m_isqrt(du*du+dv*dv);if(d<1){continue;}int more=pen*30/100;if(k==0||l[k-2]<0){more=pen*60/100;}int less=pen*30/100;if(k+4>=l.len()||l[k+4]<0){less=pen*60/100;}
+            int a0=u0-du*more/d;int b0=v0-dv*more/d;int a1=u1+du*less/d;int b1=v1+dv*less/d;int pu=-dv*pen/d;int pv=du*pen/d;quad(s,0,GLOWING,rgb,on_board_(o,t,n,a0-pu,b0-pv),on_board_(o,t,n,a1-pu,b1-pv),on_board_(o,t,n,a1+pu,b1+pv),on_board_(o,t,n,a0+pu,b0+pv),0,0,9,9);}}}
+P3 on_board_(P3 o,P3 t,P3 n,int u,int v){return p_add(o,(t.x*u+n.x*60)/16384,v,(t.z*u+n.z*60)/16384);}
 // A board for a score: a dark face in a frame, lit words on it. n: the level way it looks.
 export void board(Soup s,P3 o,P3 n,int wide,int high,List<string> lines,List<int> rgb){
     P3 t=p3(n.z,0,-n.x);int w=wide/2;int h=high/2;P3 a=p_add(o,-t.x*w/16384,-h,-t.z*w/16384);P3 b=p_add(o,t.x*w/16384,-h,t.z*w/16384);P3 up=p3(0,high,0);quad(s,0,GLOWING,0x05070B,a,b,p_add(b,0,up.y,0),p_add(a,0,up.y,0),0,0,9,9);

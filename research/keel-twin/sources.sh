@@ -19,7 +19,7 @@ STUFFS_="$M_/record.cap $M_/origins.cap $M_/stuffs.cap $M_/timbers.cap $M_/makin
 # What stands in the rooms of Beersheba, from the furniture library.
 F_=research/keel-furniture/lib
 FURNITURE_="$F_/carved.cap $F_/wood.cap $F_/maker.cap $F_/seats.cap $F_/tables.cap $F_/storage.cap $F_/levant.cap $F_/stations.cap $F_/wanted.cap $F_/suites.cap"
-BUILDING="$DRAWING $N/lib/science/sun.cap $N/lib/buildings/builder.cap $N/lib/buildings/rooms.cap $N/lib/buildings/kit.cap $N/lib/buildings/round.cap $N/lib/buildings/walk.cap $N/lib/buildings/statics.cap $STUFFS_ $N/lib/buildings/strength.cap $FURNITURE_"
-# The town and the Victorian buildings are kept apart: together with the grass they are more than the compiler takes in one program.
-TOWN="$BUILDING $N/history/furnished.cap $N/history/beersheba.cap"
+BUILDING="$DRAWING $N/lib/science/sun.cap $N/lib/buildings/builder.cap $N/lib/buildings/rooms.cap $N/lib/buildings/kit.cap $N/lib/buildings/round.cap $N/lib/buildings/walk.cap $N/lib/buildings/statics.cap $STUFFS_ $N/lib/buildings/strength.cap"
+# The town and the Victorian buildings are kept apart: together with the grass they are more than the compiler takes in one program. Only the town is furnished.
+TOWN="$BUILDING $FURNITURE_ $N/history/furnished.cap $N/history/beersheba.cap"
 VICTORIA="$BUILDING $N/victoria/exhibition.cap $N/victoria/shot_tower.cap $N/victoria/lighthouse.cap $N/victoria/cottage.cap $N/victoria/scots.cap $N/victoria/terrace.cap $N/victoria/bank.cap $N/victoria/station.cap $N/victoria/stick_shed.cap $N/victoria/mill.cap $N/lib/buildings/civic.cap $N/victoria/beechworth.cap $N/victoria/port_town_hall.cap"

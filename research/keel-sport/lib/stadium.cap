@@ -11,7 +11,13 @@
 export const int HUNG=0;export const int TRUSSED=1;export const int SHELL=2;export const int HALO=3;export const int SLUNG=4;   // roofs: by cables from masts; under trusses; one curved shell; a sheet on a lattice, which may wave or have a square opening; slung from a great arch
 const int ROOMS=10;const int OUTER=11;const int BANK=12;const int SCREENS=13;const int LIGHTS=14;const int WALL=15;const int BAND=16;const int PAVILION=17;
 export struct Part { int kind;int from;int to;int in_;int back;int y0;int y1;int size;int rgb;int waves;int rim;int open_x;int open_z; }
-export struct Stadium { string name;Ground g;Turf t;Bowl b;List<Part> parts;List<string> say;List<int> ink;int concrete;int front;int fence;int rail;int pad;int band;int goal_high;int behind_high;int seats;int people;List<Station> cams;List<P3> hooks;
+export struct Stadium { string name;Ground g;Turf t;Bowl b;List<Part> parts;List<string> say;List<int> ink;int concrete;int front;int fence;int rail;int pad;int band;int goal_high;int behind_high;int seats;int people;List<Station> cams;int north;int east;int faces;List<P3> hooks;
+    // Where on the earth it is, thousandths of a degree north and east, and which way +z lies from the middle, degrees round from north.
+    void stands_at(int north,int east,int faces){self.north=north;self.east=east;self.faces=faces;}
+    // Which way the sun is on a date, so many minutes after midnight by local mean time: noon is 720, wherever it is, and no zone or summer time comes into it. (A sundial may be a quarter of an hour out from that.)
+    P3 sun(int year,int month,int day,int minutes){Sunlight u=sun_over(self.north,self.east,days_to(year,month,day)*1440+minutes-720-self.east/250);int c=m_cos(self.faces*4096/360);int s=m_sin(self.faces*4096/360);
+        // From above, +x lies a quarter turn back from +z: where +z is north, +x is west.
+        return p_unit(p3((u.north*s-u.east*c)/1048576,u.up/64,(u.north*c+u.east*s)/1048576));}
     void part(int kind,int from,int to,int in_,int back,int y0,int y1,int size,int rgb){self.parts.push(new Part{kind:kind,from:from,to:to,in_:in_,back:back,y0:y0,y1:y1,size:size,rgb:rgb,waves:0,rim:-1,open_x:0,open_z:0});}
     // Gives which tier it is. entry: the row people come in at, or -1.
     int tier_up(int from,int to,int back,int up,int rows,int run,int c,int entry){int near=self.near_(from,to);Tier t=tier(back,up,rows,run,turn_of(from),turn_of(to),near,c);self.b.add(t);int q=self.b.tiers.len()-1;if(entry>=0){self.b.gated(q,entry);}return q;}
@@ -67,4 +73,4 @@ export struct Stadium { string name;Ground g;Turf t;Bowl b;List<Part> parts;List
 int turn_of(int piece){if(piece==WAY){return 4096;}return ((piece%WAY)+WAY)%WAY*4096/WAY;}
 int piece_of(int turn){return (turn*WAY+4095)/4096;}
 int stretch_(int from,int to){int n=((to-from)%WAY+WAY)%WAY;if(n==0){return WAY;}return n;}
-export Stadium stadium(string name,Ground g,Turf t,Bowl b){return new Stadium{name:name,g:g,t:t,b:b,parts:new List<Part>(),say:new List<string>(),ink:new List<int>(),concrete:0xB4B2AC,front:0x8D969C,fence:0x24457E,rail:0xE9ECEE,pad:0x24457E,band:0x0A1634,goal_high:12000,behind_high:8000,seats:0,people:0,cams:new List<Station>(),hooks:new List<P3>()};}
+export Stadium stadium(string name,Ground g,Turf t,Bowl b){return new Stadium{name:name,g:g,t:t,b:b,parts:new List<Part>(),say:new List<string>(),ink:new List<int>(),concrete:0xB4B2AC,front:0x8D969C,fence:0x24457E,rail:0xE9ECEE,pad:0x24457E,band:0x0A1634,goal_high:12000,behind_high:8000,seats:0,people:0,cams:new List<Station>(),north:-37820,east:144983,faces:0,hooks:new List<P3>()};}

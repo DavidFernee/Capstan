@@ -22,6 +22,7 @@ Grounds, grandstands, balls and players for field sports, beginning with Austral
 | `lib/pitch` | A rectangular pitch and its goals, from Law 1 of the IFAB's Laws of the Game |
 | `lib/showground` | An invented ground, to show how one is described |
 | `venues/australia` | **Thirteen Australian grounds**, each described from published figures |
+| `lib/frame` | A picture, or one strip of it, so that several programs can share the work |
 | `lib/ball` | A football from its two circumferences, and its flight with drag |
 | `lib/play`, `lib/player` | What a footballer's body does (ready, run, drop punt, mark), and somebody in close-fitting kit doing it |
 | `lib/drill` | Kick to kick, for as long as you like, at any moment asked for |
@@ -44,17 +45,24 @@ List<string> wrong=a.faults();   a.count();   a.covered();   a.cameras();   a.ra
 
 **They are likenesses, not surveys.** The field, the number of seats and the kind of roof come from published figures; how the tiers divide, their depths and heights, and all the detail of the outside are supposed, and chosen so that the seats come out right. They are known by their places and not by a sponsor's name, and the only words on their screens and ribbons are KEEL and CAPSTAN. Nothing here should be used for an evacuation, a seating plan or a structure.
 
+Each ground knows its latitude and longitude and which way it faces, so the sun and the shadows of its stands and trusses are where they would be on the day (`a.sun(2026,10,24,870)`). Which way it faces is to the nearest quarter of the compass, going by what its ends are called; that the main cameras are on the west side is supposed.
+
 ## Speed
 
-One thread, C back end, 320 by 180, in millionths of a second for each sample:
+`programs/frame.sh OUT.ppm VENUE CAMERA W H SAMPLES` makes a picture with every processor: each traces a strip of it.
 
-| Camera | Before | Now |
+One thread, C back end, 320 by 180, Stadium Australia, in millionths of a second for each sample. The machine is shared and its speed wanders by a third, so these are the least of two runs:
+
+| Camera | Without beams, small boxes and remembered light | With them |
 |---|---|---|
-| Main | 9.5 | 4.4 |
-| From the air | 5.6 | 4.5 |
-| Forward pocket | 9.3 | 6.9 |
+| Main | 10.2 | 5.6 |
+| From the air | 5.0 | 4.3 |
 
-Most of it is grass. A blade less than a pixel wide is not looked for: at the start real blades are traced from 25 heights and all round, and what they look like is kept in a table and used from then on. That adds about 2.5 s to the start. `Eye.thrift` leaves a pixel early once its light is known well enough: at 60, about 28 in a hundred less time for slightly more grain.
+- **Distant grass from a table.** A blade less than a pixel wide is not looked for: at the start real blades are traced from 25 heights and all round, and what they look like is used from then on. By itself this halved the time of the main camera, and it is in both columns.
+- **Beams.** All of a pixel's rays start from the few branches of the search tree that its pixel can see, and all rays to the sun from those that shade their patch of the world. Half as many boxes are tried (297 to 148 a sample at the main camera) and the rays meet just what they met before, which is checked.
+- **Smaller trees.** A box takes 32 bytes and not 64.
+- **Bounced light remembered** (`Eye.recall`, off unless asked for). Where the sun is full on, one ray in four goes on to look for bounced light and carries the others' share; and what each patch 3 m across sends back is worked out once. For the same error against a picture of 768 samples it is between 1.2 and 2 times as fast.
+- **`Eye.thrift`** leaves a pixel early once its light seems known. Measured the same way it gains little and makes the picture slightly dark, about 1 step in 256, so nothing here uses it unless told to.
 
 **Added to the digital twins' libraries, for everybody:**
 
@@ -65,10 +73,10 @@ Most of it is grass. A blade less than a pixel wide is not looked for: at the st
 | `render/kit` | Colours by rule: kits with numbers, seats, crowds, blades, leather, and lit screens that show a picture |
 | `render/estate` | Things turned by any angle, kept as fine as a sixteenth of a millimetre, and moved from frame to frame |
 | `render/tree` | `refit`: something that moves or bends keeps its search tree; one thing to a leaf where each is costly to try |
-| `render/path` | Light through a blade of grass from behind; distant grass from a table measured off the real blades; pixels left early (`thrift`); lit things in the still scene as well as in what is stood in it; a lens with a width and a focus; level ground found by one division; a window of a picture |
+| `render/path` | Light through a blade of grass from behind; distant grass from a table measured off the real blades; beams, and bounced light remembered (`recall`); lit things in the still scene as well as in what is stood in it; a lens with a width and a focus; level ground found by one division; a window of a picture |
 | `science/roots` | Moved out of `render/light`, so that a program can have it without the quick renderer |
 
-The struct `Fabric` in `buildings/fabric` is now `Facing`: Keel cloth has a `Fabric` too, and the two could not be in one program. The buildings' list of sources is now two, `TOWN` and `VICTORIA`: with the grass, both together are more than the compiler takes in one program (250,000 nodes).
+The struct `Fabric` in `buildings/fabric` is now `Facing`: Keel cloth has a `Fabric` too, and the two could not be in one program. The buildings' list of sources is now two, `TOWN` and `VICTORIA`, and only the first has the furniture: with the grass, both together are more than the compiler takes in one program (250,000 nodes).
 
 ## People, clubs and places
 
@@ -77,7 +85,7 @@ The struct `Fabric` in `buildings/fabric` is now `Facing`: Keel cloth has a `Fab
 
 ## Checked
 
-`research/keel-sport/check.sh`: 65 checks, all passing on native x86-64. `research/keel-twin/check.sh` also passes with the changes above. Among them: chalk where the Laws put it; unlawful starts refused; flight without air against the textbook answer; boot and hands at the ball when it is kicked and caught; every seat counted against the length of its row; rays on turned things against the same triangles written out; no fault in any of the thirteen grounds, and their seats near what is published; and distant grass within 9 in a hundred of the brightness of the blades it stands for, from twelve directions (most are within 5).
+`research/keel-sport/check.sh`: 69 checks, all passing on native x86-64. `research/keel-twin/check.sh` also passes with the changes above. Among them: chalk where the Laws put it; unlawful starts refused; flight without air against the textbook answer; boot and hands at the ball when it is kicked and caught; every seat counted against the length of its row; rays on turned things against the same triangles written out; no fault in any of the thirteen grounds, and their seats near what is published; and distant grass within 9 in a hundred of the brightness of the blades it stands for, from twelve directions (most are within 5); rays begun from a beam's branches against the same rays begun from the root; bounced light remembered against bounced light traced; and the sun due north at noon at every ground.
 
 Faults they found, now mended: lines faded twice too fast from far off, a marked ball hung in the air for most of a second, upper tiers whose people could not see over one another, grass twice as thick along every seam, a camera whose zoom missed by one part in twenty, a penalty spot with a hole in it, and a bay of seats lost wherever two stands met.
 
@@ -88,6 +96,6 @@ Faults they found, now mended: lines faded twice too fast from far off, a marked
 - **Not live.** A frame takes seconds to minutes. Through the C back end it is about three times as fast as native code.
 - Hands stay half closed. Hair is in solid locks. Spectators are plain, sit still, and are meant to be seen from 50 m or more.
 - **Cameras:** OP-33 gives heights for the main deck, the reverse and those behind the goals. Where the others stand, and how wide every lens is, are supposed.
-- **Stadiums:** daylight only: the light towers are not lit. The sun comes through a glass roof undimmed. A roof that opens is drawn open. Every ground has Melbourne's sun and the same park round it.
+- **Stadiums:** daylight only: the light towers are not lit. The sun comes through a glass roof undimmed. A roof that opens is drawn open. Every ground has the same park round it.
 - Players do not tackle, contest or think: this is a drill, not a match.
 - Nothing is proved in HOL, none of this is in CI, and the repository's full suite was not run.
