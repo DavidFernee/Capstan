@@ -10,6 +10,8 @@ Two things are being built here: **libraries** that make each new twin quicker t
 
 ## Libraries
 
+To add a twin of your own, start with [MAKING-A-TWIN.md](MAKING-A-TWIN.md): the steps, what to reuse, and what earlier ones taught.
+
 | Library | What it does |
 |---|---|
 | `science/real` | Real numbers without floating point: the same answer on every machine |

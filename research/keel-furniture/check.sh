@@ -24,6 +24,7 @@ done
 one_() { printf "%s\n" "$@" | awk "!seen[\$0]++"; }
 OURS="$PICTURES"; HERE=$N; N=research/keel-physics; . "$N/sources.sh"; drawing; N=$HERE; MANNED='/(people|motion|yard|twin|navy)/'
 PLAIN=$(one_ $PICTURES | grep -Ev "$MANNED"); MOVING="$DEMOS $ABOARD"
+PLAIN="$PLAIN research/keel-twin/lib/yard/loft.cap"          # it stands by itself, and the airfield and the letters on aircraft are set out with it
 if [ "$(one_ $PICTURES | grep -Ec "$MANNED")" -eq 0 ] || one_ $MOVING $OURS | grep -Eq "$MANNED"; then echo "FAIL: Keel's folders have moved, so the three programs no longer pair every file"; bad=1; fi
 meets_() { said=$1; prog=$2; shift 2; if make_ "$prog" $(one_ "$@") "$N/programs/$prog.cap" && "$N/build/$prog"; then echo "PASS: $said"; else echo "FAIL: does not build: $said"; bad=1; fi; }
 meets_ "builds in one program with the ships, the people and the materials" together $PICTURES $OURS

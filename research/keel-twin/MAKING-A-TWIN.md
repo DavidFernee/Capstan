@@ -1,0 +1,38 @@
+# Making a twin quickly
+
+Each twin should make the next one cheaper. This page says which part to reuse for each step, what earlier twins taught, and how to record what a new one cost. Add to it whenever a twin goes in.
+
+## The steps
+
+| Step | Reuse | Write yourself |
+|---|---|---|
+| 1. Say what it may not hold | `SCOPE.md` | A line there, if this kind of thing is new |
+| 2. Gather figures | `lib/science/evidence`: `Published`, `Assumed`, `Estimated`, `Simulated`. The compiler refuses a guess passed off as published | One entry a type, each figure with who printed it, and the page in `SOURCES.md` |
+| 3. Draw the shape | Ships: `lib/yard`. Aircraft: `lib/air/hangar` and `airframe`. Road vehicles: `lib/land/coachwork`, `wheels`, `cabin`, `motorcar`. Army vehicles: `lib/land/plates`, `running` | One short description a type |
+| 4. Stand it on the ground | `lib/air/undercarriage` and `standing`, `lib/land/ride`; places: `lib/land/airfield`, `airport`, `ground` | Wheel places and loads |
+| 5. Foretell something published | `lib/air/flight`, `lib/ship/resistance`, `lib/land/duty` | Nothing tuned: fix the constants first, then look at the answer |
+| 6. Check it | A `*_checks` program: size against the published figures, wheels on the ground, nothing inside out | The published figures to hold it to |
+| 7. Picture it | `lib/render/path`, `clean`, `coats`, `decals` | A small `*_photo` program |
+
+Materials with their sources are in `research/keel-materials`, and a rigid-body engine in `research/keel-physics`. Aircraft and road vehicles here do not take their strengths from the first yet: a coat of paint in `lib/render/coats` is a look, not a material.
+
+## What each kind costs
+
+| Kind | One more of its kind needs |
+|---|---|
+| Airliner | One line of published figures and one row of 43 numbers in `civil/airliners` |
+| Airport | A short list in `civil/airports`: runway ends, taxiways, aprons, buildings, water |
+| Car, ute or van | One entry in `road/fleet` and about 1,400 characters in `road/shapes` |
+| Ship | See `PROGRAMME.md`, *Libraries first* |
+
+Hours were not recorded for any of these. For the next ones, note them here: hours to gather figures, hours to draw, and which library had to grow.
+
+## What went wrong, and what to do instead
+
+- **A family needs a generator, not a drawing.** Twenty-five airliners came from one description filled in 25 times. Draw the second of a kind by hand only if there will not be a third.
+- **Foretell before you tune.** The airliners' range came out 18% long, 19% long and 5% short. Left as they were, those errors point at what is missing (drag near the speed of sound); tuned away, they would have hidden it.
+- **Sources disagree.** Say so in `SOURCES.md` and give both figures; do not average them.
+- **Names are shared by the whole program**, private ones too. `outline`, `TOWN`, `Weather`, `Room` and `furnish` have each been used twice by different work. Begin a new library's names with its own word (`liner_`, `coach_`).
+- **A program may hold 250,000 parts.** Keep data (`civil`, `road`, `navy`) apart from libraries, and list in `sources.sh` only what a program uses. When a program passes the limit, take out what it never asks for, as `DRESSED` does.
+- **Keep a library's pieces apart from its scenes.** The furniture's workshops could not be used beside a horse until their rooms, which need a camera and lights, had a file of their own.
+- **Join often.** Three lanes changed the renderer (flames, glass, dry ground), each passing its own checks. Only building them together showed the clashes above.

@@ -46,7 +46,7 @@ export struct Airfield { List<Strip> strips;List<int> lines;int long_;int half_;
         else{for(int i=0;i<self.strips.len();i+=1){Strip s=self.strips[i];int dx=x-s.mid.x;int dz=z-s.mid.z;int u=(dx*s.ex+dz*s.ez)/16384;int v=(dz*s.ex-dx*s.ez)/16384;if(m_abs(v)<s.wide/2+7500&&m_abs(u)<s.long_/2){self.long_=s.long_;self.half_=s.wide/2;self.south=s.ahead;self.north=s.behind;self.runway_(u,v,foot);return;}}}
         // The plan's squares have soft and wandering edges, or they would show.
         int sway=(w.lumps(x,z,7000)-500)*6/10+(w.lumps(z,x,900)-500)*7/10;int k=self.near.at(x+sway,z+(w.lumps(z,x,7000)-500)*6/10+(w.lumps(x,z,900)-500)*7/10);if(k<0){k=self.far.at(x+sway*12,z+(w.lumps(x+40000,z,60000)-500)*24);}
-        if(k==BAY||k==CREEK){self.water_(x,z,k);return;}
+        if(k==CORIO_BAY||k==CREEK){self.water_(x,z,k);return;}
         int fine=(w.lumps(x,z,2900)-500)*20/100;if(foot<1500){fine+=(w.lumps(x,z,380)-500)*30/100;}if(foot<200){fine+=(w.lumps(x,z,60)-500)*50/100;}
         if(k==ASPHALT||k==NEW_ASPHALT){int t=880+w.lumps(x,z/4,5000)*18/100+w.lumps(x/3,z,31000)*16/100+fine/2;self.r=470*t/1000;self.g=465*t/1000;self.b=450*t/1000;if(k==NEW_ASPHALT){self.r=self.r*62/100;self.g=self.g*62/100;self.b=self.b*64/100;}int patch=dice((x+9000000)/9000,(z+9000000)/14000);if(patch<120){self.r=self.r*80/100;self.g=self.g*80/100;self.b=self.b*82/100;}
             self.lines_(x,z,foot);self.patina_(x,z,foot,1);return;}
@@ -77,7 +77,7 @@ export struct Airfield { List<Strip> strips;List<int> lines;int long_;int half_;
             self.mix_(470,410,205,in_*62/100);self.mix_(1050,840,530,rim*55/100);}
         self.r=self.r*t/1000;self.g=self.g*t/1000;self.b=self.b*t/1000;}
     // The bay: green over sand near the shore, darker as it deepens.
-    void water_(int x,int z,int k){self.wet=true;if(k==CREEK){self.r=60;self.g=80;self.b=60;return;}int deep=0;for(int i=0;i<8;i+=1){int a=i*512;int far=350000+i%2*500000;int q=self.far.at(x+far*m_cos(a)/16384,z+far*m_sin(a)/16384);if(q==BAY||q<0){deep+=125;}}deep=ramp_(250,1000,deep);int s=self.w.lumps(x,z,900000)-500;self.r=170-130*deep/1000+s/9;self.g=330-190*deep/1000+s/5;self.b=300-120*deep/1000+s/6;self.r=m_max(self.r,15);self.g=m_max(self.g,40);self.b=m_max(self.b,40);}
+    void water_(int x,int z,int k){self.wet=true;if(k==CREEK){self.r=60;self.g=80;self.b=60;return;}int deep=0;for(int i=0;i<8;i+=1){int a=i*512;int far=350000+i%2*500000;int q=self.far.at(x+far*m_cos(a)/16384,z+far*m_sin(a)/16384);if(q==CORIO_BAY||q<0){deep+=125;}}deep=ramp_(250,1000,deep);int s=self.w.lumps(x,z,900000)-500;self.r=170-130*deep/1000+s/9;self.g=330-190*deep/1000+s/5;self.b=300-120*deep/1000+s/6;self.r=m_max(self.r,15);self.g=m_max(self.g,40);self.b=m_max(self.b,40);}
     // What years do to a hard surface. kind: 0 the runway, 1 old asphalt, 2 concrete. Colour, and how far use has polished it.
     // Rubber laid down in pairs of streaks; cracks, some wandering and some square across, and the bitumen run into them; patches with sealed edges; oil that dripped where
     // aircraft stood; rain marks towards the edges; stones showing where the binder has gone; grass and grit creeping in from the sides.
@@ -123,7 +123,7 @@ export struct Airfield { List<Strip> strips;List<int> lines;int long_;int half_;
     // Shelter belts, a thicket, and what stands about on the farms; two or three trees deep along a line, close enough to make a wall.
     List<Soup> planted(){List<Soup> l=new List<Soup>();Soup s=soup();List<string> rows=new List<string>();rows.push(TREES_W1);rows.push(TREES_W2);rows.push(TREES_E);rows.push(TREES_S);rows.push(TREES_M);rows.push(TREES_E2);List<int> deep=nums("5 2 2 2 2 2");int id=0;
         for(int k=0;k<rows.len();k+=1){List<int> p=nums(rows[k]);for(int a=0;a+3<p.len();a+=2){int dx=(p[a+2]-p[a])*1000;int dz=(p[a+3]-p[a+1])*1000;int long_=m_max(m_isqrt(dx*dx+dz*dz),1);for(int t=0;t<long_;t+=6400){for(int r=0;r<deep[k];r+=1){id+=1;if(dice(id,20)<70||self.w.lumps(p[a]*1000+t,r,90000)<330){continue;}int off=(r*2-deep[k]+1)*4100+(dice(id,21)-512)*3;int u=t+(dice(id,22)-512)*5;tree_(s,p3(p[a]*1000+dx/1000*(u/100)/(long_/100000)-dz/1000*(off/100)/(long_/100000),0,p[a+1]*1000+dz/1000*(u/100)/(long_/100000)+dx/1000*(off/100)/(long_/100000)),id,8200);if(s.t.len()>18*9000){l.push(s);s=soup();}}}}}
-        for(int i=0;i<2600;i+=1){id+=1;int x=(dice(i,23)-512)*9000+(dice(i,24)-512)*17-900000;int z=1750000+dice(i,25)*dice(i,26)/1023*3600;if(i%3==0){z=-1780000-dice(i,25)*2300;}if(self.w.lumps(x,z,700000)<470||self.far.at(x,z)==BAY){continue;}tree_(s,p3(x,0,z),id,6200);if(s.t.len()>18*9000){l.push(s);s=soup();}}
+        for(int i=0;i<2600;i+=1){id+=1;int x=(dice(i,23)-512)*9000+(dice(i,24)-512)*17-900000;int z=1750000+dice(i,25)*dice(i,26)/1023*3600;if(i%3==0){z=-1780000-dice(i,25)*2300;}if(self.w.lumps(x,z,700000)<470||self.far.at(x,z)==CORIO_BAY){continue;}tree_(s,p3(x,0,z),id,6200);if(s.t.len()>18*9000){l.push(s);s=soup();}}
         for(int i=0;i<900;i+=1){id+=1;int x=-300000+dice(i,27)*950;int z=1090000+dice(i,28)*480;if(self.near.at(x,z)!=BENEATH_TREES){continue;}tree_(s,p3(x,0,z),id,7000);if(s.t.len()>18*9000){l.push(s);s=soup();}}
         l.push(s);return l;}
     // Furniture as the ray tracer wants it: in one piece that is slid as the field is. Set it again after stand().

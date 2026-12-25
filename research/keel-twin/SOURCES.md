@@ -77,7 +77,14 @@ Looked up on 25 December 2026.
 | The same: 737-700, 737-800, 737-8 | Boeing product pages |
 | The same: A220-300, E190, E190-E2, Fokker 100 and 70, Dash 8-400, Saab 340B | flyingfuel.com, Wikipedia, aeropedia.com.au, flyradius.com and Skybrary, Saab |
 | Wing area: A380, 747-400, A220, E190, E190-E2, Fokkers, Dash 8, Saab | The same secondary sources, and aerospaceweb.org |
-| **From general knowledge, not looked up:** length, span and height of the A330-200 and -200F and the 787s to the second decimal; the older A320s' span of 34.10 m and that they have tip fences; wing areas of the A320s, A330s, A350, 787s and 737-8 | To be checked |
+| Length, span and height: A330-200 | [Airbus product page](https://www.aircraft.airbus.com/en/aircraft/a330/a330-200) |
+| Length and span: A330-200F | [Airbus product page](https://www.aircraft.airbus.com/en/aircraft/freighters/a330-200f). **It prints her height as 17.39 m, the same as the A330-200's; 16.90 m is drawn, from general knowledge.** Not settled |
+| Length, span and height: 787-8, 787-9 | [Boeing](https://www.boeing.com/commercial/787), to the decimetre. The second decimal: [aerospaceweb.org](https://aerospaceweb.org/aircraft/jetliner/b787) for the 787-8 and the 787-9's length, [aircraftinvestigation.info](https://aircraftinvestigation.info/airplanes/Boeing_787-9.html) for the rest of the 787-9 |
+| Wing area: 787-9 (377 m2) | [aircraftinvestigation.info](https://aircraftinvestigation.info/airplanes/Boeing_787-9.html), which calls its figures an indication only. Taken for the 787-8 too |
+| Wing area: 737-700 and -800 (124.6 m2) | [Wikipedia](https://en.wikipedia.org/wiki/B738), from Jenkinson and others, *Civil Jet Aircraft Design* |
+| Wing area: A350-1000 (464.3 m2) | [Wikipedia](https://en.wikipedia.org/wiki/A350): 442 m2 for the A350-900 and 22.3 m2 more |
+| Wing area: A320s (122.6 m2 drawn), A330s (361.6 m2 drawn) | Sources differ by up to 4 in 100. [*Civil Jet Aircraft Design*'s data](https://booksite.elsevier.com/9780340741528/appendices/data%2Da/table-1/table.htm) has 122.4 and 363.1; [aerospaceweb.org](https://aerospaceweb.org/aircraft/jetliner/a330/) has 361.6, on its A330 page but labelled A340-200; [Wikipedia](https://en.wikipedia.org/wiki/A320) has 124 for the A319 and 128 for the A321 |
+| **From general knowledge, no source found yet:** the older A320s' span of 34.10 m, and that all of them have tip fences; wing area of the 737-8 (127 m2) | To be checked. Airbus now prints only the span with sharklets, 35.80 m |
 | Wheelbase and track: A320 family (track 7.59 m), A350-1000 (32.48 m, 10.73 m) | Airbus. The rest are supposed |
 | Runway ends, lengths and widths | OurAirports, public domain. Western Sydney's ends were read off the map |
 | Taxiways, aprons, buildings, shore, woods | Read by eye off OpenStreetMap, c OpenStreetMap contributors, [ODbL](https://opendatacommons.org/licenses/odbl/) |
