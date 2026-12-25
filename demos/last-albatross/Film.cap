@@ -1,0 +1,258 @@
+// The Last Albatross. 12 drawings per second. Coordinates in 1280 by 720.
+int limit(int x,int a,int b) { if (x<a) { return a; } if (x>b) { return b; } return x; }
+int ease(int t,int n,int a,int b) { int u=limit(t,0,n)*1000/n; return a+(b-a)*(u*u*(3000-2*u)/100000)/10000; }
+int wave(int i,int n,int amp) {
+    int x=(i%n)*400/n;
+    if (x<100) { return amp*x*(200-x)/10000; }
+    if (x<200) { return amp*(200-x)*x/10000; }
+    return amp*(x-400)*(x-200)/10000;
+}
+string at(int x,int y,int s,int rot) { return $"<g transform='translate({x} {y}) rotate({rot}) scale({s}) scale(.001)'>"; }
+string alpha(int a) { int v=limit(a,0,100); if(v>=100){return "<g>";} if(v<10){return $"<g opacity='0.0{v}'>";} return $"<g opacity='0.{v}'>"; }
+string defs() {
+ return "<svg xmlns='http://www.w3.org/2000/svg' width='1280' height='720'><defs>"+
+ "<linearGradient id='sky' x2='0' y2='1'><stop stop-color='#273961'/><stop offset='.35' stop-color='#ac6580'/><stop offset='.65' stop-color='#ff9e63'/><stop offset='1' stop-color='#ffeeb1'/></linearGradient>"+
+ "<linearGradient id='dawn' x2='0' y2='1'><stop stop-color='#498cb3'/><stop offset='.6' stop-color='#ffb39b'/><stop offset='1' stop-color='#fff2c2'/></linearGradient>"+
+ "<linearGradient id='storm' x2='.22' y2='1'><stop stop-color='#080e28'/><stop offset='.68' stop-color='#304867'/><stop offset='1' stop-color='#7facad'/></linearGradient>"+
+ "<linearGradient id='ocean' x2='0' y2='1'><stop stop-color='#dd8870'/><stop offset='.24' stop-color='#675379'/><stop offset='.6' stop-color='#204362'/><stop offset='1' stop-color='#0a233c'/></linearGradient>"+
+ "<linearGradient id='cold' x2='0' y2='1'><stop stop-color='#527993'/><stop offset='1' stop-color='#06132a'/></linearGradient>"+
+ "<radialGradient id='halo'><stop stop-color='#fff7b9'/><stop offset='.23' stop-color='#ffbb56' stop-opacity='.75'/><stop offset='1' stop-color='#ff903d' stop-opacity='0'/></radialGradient>"+
+ "<radialGradient id='v' r='.74'><stop offset='.53' stop-color='#0a1232' stop-opacity='0'/><stop offset='1' stop-color='#070d2a' stop-opacity='.53'/></radialGradient>"+
+ "<linearGradient id='stone'><stop stop-color='#ffce8a'/><stop offset='.21' stop-color='#de8e62'/><stop offset='.47' stop-color='#85516a'/><stop offset='.8' stop-color='#382f51'/><stop offset='1' stop-color='#292741'/></linearGradient>"+
+ "<linearGradient id='ivory' x2='.3' y2='1'><stop stop-color='#fffde5'/><stop offset='.45' stop-color='#fff0cf'/><stop offset='1' stop-color='#ad94ac'/></linearGradient>"+
+ "<linearGradient id='amber' x2='.8' y2='.4'><stop stop-color='#ffe58b'/><stop offset='.35' stop-color='#eb892a'/><stop offset='1' stop-color='#843538'/></linearGradient>"+
+ "<radialGradient id='skin' cx='.25' cy='.45' r='.76'><stop stop-color='#ffcc8a'/><stop offset='.67' stop-color='#d36a4f'/><stop offset='1' stop-color='#77384a'/></radialGradient>"+
+ "<linearGradient id='beam'><stop stop-color='#fff5af' stop-opacity='0'/><stop offset='1' stop-color='#fff2aa' stop-opacity='.8'/></linearGradient>"+
+ "<path id='cloud' d='M0 0 Q40 -10 90 -10 Q120 -37 160 -26 Q204 -91 270 -40 Q304 -48 330 -18 Q360 -23 410 -6 L480 0 Q246 8 0 0'/></defs>";
+}
+string shine(int x,int y,int rad) {return $"<circle cx='{x}' cy='{y}' r='{rad}' fill='url(#halo)'/>";}
+string sky(int f,int mode) {
+ string paint="sky";
+ if(mode==1) { paint="storm"; }
+ if(mode==2) { paint="dawn"; }
+ int sun=354+wave(f+100,1800,45);
+ string s=$"<rect width='1280' height='720' fill='url(#{paint})'/>";
+ if(mode!=1) { s+=shine(336,sun,395)+$"<circle cx='336' cy='{sun}' r='70' fill='#fff8c6'/>"; }
+ for(int i=0;i<12;i+=1){
+    int x=(i*617+f/3)%2100-760;
+    int y=65+(i*113)%331;
+    string color="#723e62";
+    if(i%2==0){color="#ffdb94";}
+    int size=420+i*94;
+    if(mode==1){color="#060c25";size+=700;x=(i*679+f*2)%2380-1050;}
+    s+=at(x,y,size,0)+$"<use xmlns:xlink='http://www.w3.org/1999/xlink' xlink:href='#cloud' fill='{color}' opacity='.26'/></g>";
+ }
+ return s+"<path fill='#422f52' opacity='.5' d='M0 408L94 428 143 424 230 448 400 451 556 431 591 437 705 403 755 417 835 391 885 396 1083 361 1280 389V490H0Z'/><path fill='#2a2e4e' opacity='.7' d='M0 426L161 455 276 449 399 463 500 448 615 453 765 420 825 430 1280 364V480H0Z'/>";
+}
+string sea(int f,int mode) {
+ string paint="ocean"; if(mode==1){paint="cold";}
+ string s=$"<rect y='463' width='1280' height='260' fill='url(#{paint})'/>";
+ for(int i=0;i<110;i+=1){
+    int x=(i*971+f*(1+i%3))%1540-230;
+    int d=i*i*252/12000;
+    int y=465+d+wave(f+i*31,57,2+d/30);
+    int w=24+(i*71)%112+d/3;
+    int h=2+d/25;
+    string ink="#9dcbcf"; if(i%3==0){ink="#111c3c";}
+    s+=$"<path d='M{x} {y}q{w} -{h} {w} 0t{w} 0q-{w} {h} -{w} 1Z' fill='{ink}' opacity='.23'/>";
+ }
+ if(mode!=1){
+  for(int i=0;i<42;i+=1){
+    int y=464+i*i/7;
+    int x=336+wave(f+i*43,87,12+i*2);
+    int w=13+(i*51)%71+wave(f+i*7,50,10);
+    s+=$"<ellipse cx='{x}' cy='{y}' rx='{w}' ry='2' fill='#ffe79f' opacity='.68'/>";
+  }
+ }
+ return s;
+}
+string tower(int f,int light) {
+ string s="<path fill='#151e38' d='M-376 90L-310 30 -270 23 -239 -10 -169 -26 -121 -65 -20 -77 83 -68 178 -49 267 -100 420 -58V300H-360Z'/><path fill='#734457' d='M-310 30L-239 -10 -169 -26 -121 -65 60 -68 -115 -43 -169 -17 -220 -1 -254 26Z'/><path fill='url(#stone)' d='M-68 -57L-39 -335H39L68 -57Q0 -40 -68 -57'/><path fill='#251e3a' d='M-76 -45V-67Q0 -55 76 -67V-45Z M-49 -65V-128Q-35 -147 -22 -128V-60 M-24 -194V-224Q-17 -234 -10 -224V-194 M-20 -260V-288Q-14 -297 -8 -288V-260'/><path fill='#ffc558' d='M-22 -197v-23h7v23 M-18 -264v-22h6v22'/><path fill='#552939' d='M-46 -276Q0 -264 46 -276L51 -239Q0 -227 -51 -239Z'/><path fill='#141a31' d='M-69 -348H69V-337L42 -320H-42L-69 -337Z M-54 -412Q-43 -443 -7 -448L0 -470 7 -448Q43 -443 54 -412Z'/><path fill='#b75c43' d='M-51 -416Q-34 -445 -5 -446Q-26 -437 -29 -416Z'/><rect x='-40' y='-412' width='80' height='64' fill='#614358'/>";
+ if(light>0){
+  int b=wave(f,157,17);
+  s+=at(0,-381,1000,b)+"<path fill='url(#beam)' d='M0 -9L-1500 -193V193L0 9Z'/></g>"+shine(0,-381,174)+"<circle cy='-381' r='24' fill='#fff9c3'/>";
+ }
+ s+="<g fill='none' stroke='#15172a' stroke-width='5'><path d='M-42 -346V-409H42V-346 M-19 -412V-348 M19 -412V-348 M-51 -410H51 M-64 -345V-369H64V-345'/></g>";
+ if(light>0){s+=shine(0,-381,68);}
+ return s;
+}
+string ship(int f,int x,int y,int size,int roll) {
+ return at(x,y,size,roll)+"<path fill='#182033' d='M-171 -55Q-65 -33 169 -49L131 0H-103Z'/><path stroke='#ffa859' fill='none' stroke-width='4' d='M-157 -45Q-40 -24 157 -40'/><path stroke='#231c34' stroke-width='5' d='M-45 -32V-269 M49 -33V-232 M133 -41L202 -92 M6 -209H94 M8 -148H100'/><path fill='none' stroke='#45304a' stroke-width='2' d='M-163 -50L-45 -267 49 -231 202 -92 M-17 -38L-45 -226 -87 -43 M28 -44L49 -197 78 -40'/><g fill='url(#ivory)'><path d='M-50 -190L-132 -231Q-120 -120 -167 -67L-50 -60Z M-49 -255L-52 -199 -121 -234Z M44 -149L-31 -182Q-17 -99 -34 -62L44 -58Z M54 -195Q93 -121 177 -93L88 -72Z'/><path d='M9 -205H91Q94 -166 109 -151Q45 -163 1 -151Q19 -181 9 -205Z'/></g><path fill='#dd452b' d='M-45 -268l-62 12 62 5Z'/><path stroke='#eab063' stroke-width='5' stroke-dasharray='5 12' d='M-97 -23H97'/><path fill='#a8dad4' opacity='.7' d='M-230 3Q-80 -6 63 -2Q125 -14 152 -9Q120 8 -230 3'/></g>";
+}
+string flight(int x,int y,int size,int bank,int flap) {
+ int m=12+flap/3;
+ int tip=16+flap;
+ string s=at(x,y,size,bank);
+ for(int i=0;i<2;i+=1) {
+   if(i==1){s+="<g transform='scale(-1 1)'>";}else{s+="<g>";}
+   s+=$"<path d='M0 -9 Q61 -{m} 105 -{m} L234 -{tip} Q200 -{m} 177 0 L73 12 0 14Z' fill='#182338'/><path d='M0 -8Q60 -{m} 99 -{m}L178 -{tip}L151 1 79 6 0 13Z' fill='url(#ivory)'/></g>";
+ }
+ return s+"<ellipse rx='24' ry='17' cy='6' fill='#888099'/><ellipse rx='21' ry='18' cy='-3' fill='url(#ivory)'/><circle cx='-13' cy='-6' r='4' fill='#171731'/><circle cx='13' cy='-6' r='4' fill='#171731'/><path fill='#f2a53f' d='M-8 0Q0 -9 8 0L2 17Q-6 15 -8 0'/></g>";
+}
+string friend_bird(int f,int nod,bool chick) {
+ string plum="url(#ivory)"; if(chick){plum="#b1a2a2";}
+ string s="<path d='M-30 0l6 -42 M20 0l-5 -41' stroke='#d47a48' stroke-width='11'/><path d='M-54 1L-27 -12 -18 0 M-2 1L20 -13 32 1' fill='#f3a04c'/>"+
+ $"<path fill='{plum}' d='M-42 -31Q-100 -108 -39 -185Q24 -197 54 -137L132 -41 78 -54Q25 4 -42 -31'/><path d='M123 -33Q96 -56 64 -128Q22 -170 -2 -126Q-21 -67 123 -33' fill='#252844'/><path d='M2 -104Q37 -85 76 -74 M1 -86Q28 -68 56 -62' stroke='#535474' fill='none' stroke-width='5'/>"+
+ at(-31,-144,1000,nod)+$"<path fill='{plum}' d='M-37 42Q-87 -69 -31 -96Q51 -137 53 6L41 42Z'/><path fill='#e78732' d='M-54 -52Q-141 -57 -124 -4Q-116 -21 -61 -16L-43 -29Z'/><path fill='#ffce72' d='M-59 -49Q-107 -53 -121 -28Q-96 -37 -57 -34'/>";
+ if(f%74>3){s+="<circle cx='-22' cy='-53' r='14' fill='#141934'/><circle cx='-26' cy='-59' r='5' fill='white'/>";}else{s+="<path stroke='#171b31' stroke-width='6' d='M-34 -50q12 7 22 0' fill='none'/>";}
+ return s+"</g>";
+}
+string keeper(int f,int gaze,int brow) {
+ string s="<path fill='url(#amber)' d='M-211 89Q-206 -155 -108 -196Q-37 -230 80 -189Q168 -146 181 95Z'/><path fill='#763336' d='M-119 -175L-9 -58 122 -182 87 -192 -7 -110Z'/><path fill='none' stroke='#ffd280' stroke-width='6' d='M-170 -119Q-128 -200 -87 -179L-29 -123'/><path stroke='#592738' stroke-width='5' d='M-68 -108L-63 70'/><circle cx='-45' cy='-30' r='8' fill='#53303b'/>"+
+ at(0,-213,1000,gaze)+"<path fill='url(#ivory)' d='M-126 -155C-151 -119 -153 -68 -148 -21C-146 51 -91 121 -36 131C28 142 104 89 129 21C146 -25 151 -108 108 -155Z'/><rect x='-117' y='-184' rx='82' width='217' height='193' fill='url(#skin)'/><circle cx='-110' cy='-54' r='32' fill='#c56952'/><path fill='#fce8bf' d='M-132 -132C-104 -143 -84 -128 -87 -86Q-88 -56 -99 -43C-102 -69 -116 -80 -137 -74Q-146 -99 -132 -132Z'/><path fill='#322940' d='M19 19Q43 30 70 7Q48 56 19 19'/>";
+ for(int i=0;i<2;i+=1){
+   int x=-31+i*102;
+   s+=at(x,-68,1000,0);
+   if(f%69>3){s+="<ellipse rx='26' ry='31' fill='#fff3d9'/><ellipse cx='9' rx='14' ry='20' fill='#33283c'/><circle cx='14' cy='-8' r='5' fill='white'/>";}
+   else{s+="<path stroke='#522e3c' stroke-width='7' fill='none' d='M-22 2Q0 -11 22 2'/>";}
+   int tilt=brow; if(i==1){tilt=-tilt;}
+   s+=at(0,-42,1000,tilt)+"<path fill='#ffe7c1' d='M-31 1Q-19 -20 24 -9L31 5Q-4 -3 -31 10'/></g></g>";
+ }
+ if(brow<0){s+="<ellipse cx='44' cy='28' rx='33' ry='19' fill='#e4c5ae'/><path d='M22 36Q42 11 69 30' fill='none' stroke='#603044' stroke-width='6' stroke-linecap='round'/>";}
+ return s+"<path fill='url(#ivory)' d='M25 -23Q-43 -41 -80 19Q-27 33 25 0Q67 27 112 9Q92 -32 25 -23'/><ellipse cx='25' cy='-27' rx='39' ry='26' fill='url(#skin)'/><ellipse cx='19' cy='-38' rx='12' ry='4' fill='#ffb079'/><path fill='#8b3033' d='M-147 -151Q-159 -281 -20 -285Q115 -290 117 -144Z'/><path fill='#d65130' d='M-134 -166Q-130 -263 -34 -276Q-76 -236 -65 -163Z'/><rect x='-157' y='-185' width='287' height='57' rx='23' fill='url(#amber)'/><path stroke='#79323c' opacity='.45' stroke-width='30' stroke-dasharray='4 9' d='M-143 -157H115'/></g>";
+}
+string rail() {
+ return "<path stroke='#151e32' stroke-width='23' d='M43 561H1280 M148 560V730 M590 560V730 M1100 560V730'/><path stroke='#e9a466' stroke-width='4' d='M0 549H1280'/>";
+}
+string rain(int f) {
+ string s="<g fill='none' stroke='#b4d9ea' stroke-width='2' opacity='.42'>";
+ for(int i=0;i<93;i+=1){
+ int y=(f*37+i*167)%850-95;
+ int x=(i*i*157+f*13)%1340-62;
+ s+=$"<path d='M{x} {y}l18 51'/>";
+ }
+ return s+"</g>";
+}
+string textline(string msg,int y,int size,int spacing) {
+ return $"<text text-anchor='middle' font-family='DejaVu Serif' font-size='{size}' letter-spacing='{spacing}' x='640' y='{y}' fill='#fff4ce'>{msg}</text>";
+}
+string draw(int f){
+ int shot=f/120;
+ int t=f%120;
+ int mode=0;
+ if(shot>=6 && shot<=13){mode=1;}
+ if(shot>=14){mode=2;}
+ int bob=wave(f,47,6);
+ int roll=wave(f,64,4);
+ int nod=wave(f,72,7);
+ string s=defs()+sky(f,mode)+sea(f,mode);
+ if(shot==0 || shot==1 || shot==4 || shot==6 || shot==12 || shot==14 || shot==17) {
+   int x=1030;
+   int size=900;
+   int light=1;
+   if(shot==0){size=820+t; x=1010+t/3;}
+   if(shot==1 || shot==17){size=610;x=1110;}
+   if(shot==4){light=t/58;}
+   if(shot==14){light=0;}
+   if(shot==0 || shot==12 || shot==17){
+     int sx=470+t*2;
+     int scale=405;
+     if(shot==12){sx=-130+t*9;scale=950;}
+     if(shot==17){sx=173+t*2;scale=290;}
+     s+=ship(f,sx,512+bob,scale,roll);
+   }
+   s+=at(x,530,size,0)+tower(f,light)+"</g>";
+   if(shot==0){s+=flight(648-t*t*t/1530,225+t/2+wave(t,103,39),88+t*t/9,wave(t,160,17),wave(t,62,12)+13);}
+   if(shot==1 || shot==17){
+     s+="<rect width='1280' height='720' fill='#11132d' opacity='.48'/>";
+     if(shot==1){s+=textline("T H E   L A S T",254,31,7)+textline("ALBATROSS",370,100,12);}
+     else {s+=textline("THE  LAST  ALBATROSS",258,45,6)+textline("A  CAPSTAN  SHORT",345,23,6)+textline("David Fernée",407,32,2);}
+   }
+   if(shot==4){
+      s+=alpha(t/2)+"<rect width='1280' height='720' fill='#08112e'/></g>";
+      if(t>57){s+=shine(1030,187,100);}
+   }
+   if(shot==6){s+="<rect width='1280' height='720' fill='#09102c' opacity='.30'/>";}
+   if(shot==14){s+=flight(1270-t*6,269+bob,160+t*2,10,5); if(t>53){s+=flight(1450-t*5,320-bob,156,-7,20+wave(t,23,20));}}
+ }
+ if(shot==2 || shot==3 || shot==5 || shot==7 || shot==9 || shot==13 || shot==15 || shot==16){
+    int zoom=1000;
+    if(shot==3){zoom=1110+ease(t,119,0,230);}
+    if(shot==7 || shot==9){zoom=1000+t*2;}
+    if(shot==5 || shot==13){zoom=1000+ease(t,119,0,210);}
+    if(shot==16){zoom=1090-ease(t,119,0,90);}
+    s+=at((1000-zoom)*584/1000,(1000-zoom)*379/1000,zoom,0);
+    int angle=6+roll;
+    int mood=1;
+    if(shot==5 || shot==7 || shot==9 || shot==13){mood=-22;angle=roll-5;}
+    if(shot==5){angle=ease(t,100,-11,16);}
+    if(shot==15){angle=ease(t,90,-13,9);}
+    if(shot==16){angle=ease(t,70,3,19);}
+    s+="<path fill='url(#stone)' d='M0 0H208L274 720H0Z'/><path fill='#24203a' d='M0 0H55V720H0Z'/>";
+    // Fixed shoulder, two 132-unit bones. Solve the elbow on the lower side.
+    if(shot==2 || shot==3){
+       int age=f-342;
+       int u=ease(age,71,0,1000)-ease(age-90,47,0,1000);
+       int wx=466+151*u/1000+u*(1000-u)/5300;
+       int wy=744-284*u/1000;
+       int dx=wx-455;
+       int dy=wy-493;
+       int d2=dx*dx+dy*dy;
+       int ratio=0;
+       while((ratio+1)*(ratio+1)*d2<10000*(69696-d2)){ratio+=1;}
+       int ex=455+dx/2-dy*ratio/200;
+       int ey=493+dy/2+dx*ratio/200;
+       string bones=$"M455 493 L{ex} {ey} L{wx} {wy}";
+       s+=$"<g fill='none' stroke-linejoin='round' stroke-linecap='round'><path d='{bones}' stroke='#783535' stroke-width='92'/><path d='{bones}' stroke='url(#amber)' stroke-width='84'/></g>";
+       int tilt=-6;
+       s+=at(wx,wy,1000,tilt)+"<rect x='-26' y='-32' width='50' height='75' rx='14' fill='#843337'/><path d='M-15 -27V38' stroke='#ec8e39' stroke-width='6'/><path fill='url(#skin)' d='M-6 -25Q13 -43 38 -31L79 -34Q103 -32 87 -12Q55 22 -6 21Z'/><path d='M6 -20Q16 -46 46 -36Q56 -26 30 -20' fill='#ffc184'/></g>";
+       if(age<81){s+=at(wx+64,wy-48,1000,0)+"<circle r='11' fill='#ffd786'/></g>";}
+    }
+    if(shot==7){
+      int lift=ease(t,53,121,0);
+      int wrist=394+lift;
+      int ex=607+lift/5;
+      int ey=543+lift/2;
+      string arm=$"M455 493 Q501 540 {ex} {ey} L585 {wrist}";
+      s+=$"<g fill='none' stroke-linecap='round' stroke-linejoin='round'><path d='{arm}' stroke='#71313a' stroke-width='96'/><path d='{arm}' stroke='url(#amber)' stroke-width='88'/></g>";
+      s+=at(591,wrist+40,1000,-13-lift/9)+"<rect x='-45' y='-15' width='90' height='33' rx='9' fill='#763036'/><path d='M-40 7H40' stroke='#e99b46' stroke-width='5'/></g>";
+    }
+    s+=at(358,639,1130,angle/4)+keeper(f,angle,mood)+"</g>";
+    if(shot==7){
+      int lift=ease(t,53,121,0);
+      s+=at(422,317+lift,1000,12)+"<rect y='-28' width='297' height='56' fill='#27253a'/><rect x='76' y='-39' width='210' height='78' rx='6' fill='url(#amber)'/><rect x='267' y='-51' width='49' height='102' rx='11' fill='#222139'/><ellipse cx='316' rx='14' ry='44' fill='#6498a5'/><ellipse cx='177' cy='49' rx='47' ry='42' fill='url(#skin)'/><g fill='url(#skin)' stroke='#a34c39' stroke-width='1.5'><rect x='144' y='7' width='22' height='46' rx='11'/><rect x='166' y='3' width='23' height='50' rx='11'/><rect x='189' y='10' width='21' height='43' rx='10'/></g></g>";
+    }
+    if(shot==9){
+      int power=ease(t,65,0,560);
+      s+=at(908,343,1300,0)+"<rect x='-100' y='-177' width='200' height='354' rx='30' fill='#2b344c'/><rect x='-80' y='-130' width='160' height='260' fill='#fba443'/><path d='M-99 -110H99M-99 -70H99M-99 -30H99M-99 10H99M-99 50H99M-99 90H99' stroke='#783634' stroke-width='7'/></g>"+shine(908,343,power+1);
+    }
+    s+=rail();
+    if(shot==2 || shot==15){
+       if(t<44){s+=flight(1420-t*12,201+t*4,530+t*3,14-t/5,33+wave(t,23,32));}
+       else if(t<58){s+=at(ease(t-44,14,891,852),ease(t-44,14,469,548),ease(t-44,14,826,1220),roll)+friend_bird(f,nod,false)+"</g>";}
+       else {s+=at(852,548,1220,nod/3)+friend_bird(f,nod+ease(t-58,15,27,0),false)+"</g>";}
+    }
+    if(shot==3 || shot==16){
+       int bend=ease(t,53,0,-32)+ease(t-62,40,0,32);
+       s+=at(845,548,1230,0)+friend_bird(f,nod+bend,false)+"</g>";
+       if(shot==16){s+=at(ease(t,57,1380,1086),548-int_abs_f(wave(t,18,9)),720,roll)+friend_bird(f+19,nod,true)+"</g>";}
+    }
+    s+="</g>";
+ }
+ if(shot==8 || shot==10 || shot==11){
+   int x=520+t*2;int size=1710;
+   if(shot==10){size=568;x=247+t;}
+   if(shot==11){size=1020;x=140+t*4;}
+   s+=ship(f,x,571+wave(f,58,34),size,wave(f,57,12));
+   if(shot==8){s+="<path fill='#030b20' fill-rule='evenodd' d='M0 0H1280V720H0Z M640 7a353 353 0 1 0 1 0Z'/>";}
+   if(shot==10){s+=flight(887-t*t/24,215+bob+t,110+t*t/8,12+nod,20+wave(f,43,18));}
+   if(shot==11){s+=flight(531+t*5,285+wave(f,88,63),1100-6*t,-10+nod,12+wave(f,64,11));}
+ }
+ if(mode==1 && shot!=9 && shot!=13) {s+=rain(f);}
+ if((shot==6 || shot==8) && (t==53 || t==56)){s+="<rect width='1280' height='720' fill='#e8faff' opacity='.34'/>";}
+ s+="<rect width='1280' height='720' fill='url(#v)'/>";
+ if(shot==1 || shot==17){
+   int fade_title=limit(80-t*5,0,80);
+   if(shot==1 && t>100){fade_title=(t-100)*4;}
+   s+=alpha(fade_title)+"<rect width='1280' height='720' fill='#090c23'/></g>";
+ }
+ if(f<20 || f>2120 || (f>=1660 && f<1700)){
+   int fade=limit(100-f*5,0,100);
+   if(f>2120){fade=limit((f-2120)*3,0,100);}
+   if(f>=1660 && f<1700){fade=100-int_abs_f(f-1680)*5;}
+   s+=alpha(fade)+"<rect width='1280' height='720' fill='#060b1d'/></g>";
+ }
+ return s+"</svg>";
+}
+int int_abs_f(int x){if(x<0){return -x;}return x;}
+int main(){for(int f=0;f<2160;f+=1){println(draw(f));}return 0;}

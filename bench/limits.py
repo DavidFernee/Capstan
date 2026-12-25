@@ -1,55 +1,59 @@
 #!/usr/bin/env python3
-"""The native backend's benchmark limits: an append-only ledger that may only go down.
+"""The benchmark gate's counter limits: an append-only ledger whose limits may only go down.
 
-bench/native-limits.tsv records, for each benchmark and each C compiler family (gcc, clang), the
-ratio of the native program's instruction count (cachegrind Ir) to the hand-written C program's,
-and the limit set from it: 5% above the measured ratio, rounded up to a hundredth. The limit in
-force is the last row for that benchmark and compiler. A new row is added when an optimisation
-stage (docs/architecture/NATIVE-OPTIMISATION-TRACK.md) makes the native backend faster; a row is
-never edited or removed, and a limit is never raised. `check` refuses a ledger that breaks
-these rules, so a raised limit fails the test suite on every pull request:
+bench/counter-limits.tsv records, for each benchmark, backend (`native`, or the C backend built by
+a C compiler family: `c-gcc`, `c-clang`) and counter (bench/gate.py), the figure measured and the
+limit set from it. The counters are allocated_bytes, minor, full and peak_heap for every backend,
+and code_bytes for `native` only. The limit is:
+
+  - for a byte count (allocated_bytes, peak_heap, code_bytes): 5% above the figure, rounded up;
+  - for a collection count (minor, full): n + n // 20, so exact below 20 (one more full
+    collection than measured is a regression, not noise: the counts are deterministic).
+
+The limit in force is the last row for that benchmark, backend and counter. A new row is added
+when a change lowers a figure; a row is never edited or removed, and a limit is never raised.
+`check` refuses a ledger that breaks these rules, so a raised limit fails the test suite on every
+pull request:
 
   - the base ledger's rows (header included, comments ignored) must be an exact prefix of this
     one, so a row cannot be edited or removed;
-  - no row may raise the limit in force for its benchmark and compiler;
-  - each row's ratio and limit must follow from its own counts.
+  - no row may raise the limit in force for its benchmark, backend and counter;
+  - each row's limit must follow from its own figure, by the rule for its counter;
+  - every benchmark has a limit for every counter of every backend, and no other.
 
 The base is the ledger at the merge base of HEAD and origin/main, or at CAPSTAN_LIMITS_BASE (a
 revision) when that is set. In GitHub Actions, whose checkouts are shallow: on a pull request,
 the first parent of the tested merge commit (fetched if absent); on main and on release tags,
 the file itself; otherwise the tip of main, fetched. If no base can be read, the check fails.
 
-  python3 -I bench/limits.py get BENCHMARK CC_FAMILY     prints the limit in force, or 0
-  python3 -I bench/limits.py check                        validates the ledger
-  python3 -I bench/limits.py row DATE COMMIT BENCHMARK CC_FAMILY NATIVE_IR C_IR
-                                                          prints a new row for the ledger
+  python3 -I bench/limits.py get BENCHMARK BACKEND COUNTER   prints the limit in force, or 0
+  python3 -I bench/limits.py check                            validates the ledger
+  python3 -I bench/limits.py row DATE COMMIT BENCHMARK BACKEND COUNTER VALUE
+                                                              prints a new row for the ledger
 """
 from __future__ import annotations
 
-import math
 import os
 import re
 import subprocess
 import sys
 from pathlib import Path
 
-LEDGER = Path(__file__).resolve().parent / "native-limits.tsv"
+LEDGER = Path(__file__).resolve().parent / "counter-limits.tsv"
 ROOT = LEDGER.parent.parent
-REL = "bench/native-limits.tsv"
-COLUMNS = ["date", "commit", "benchmark", "cc", "native_ir", "c_ir", "ratio", "limit"]
-FAMILIES = ("gcc", "clang")
-MARGIN = 1.05
+REL = "bench/counter-limits.tsv"
+COLUMNS = ["date", "commit", "benchmark", "backend", "counter", "value", "limit"]
+_COMMON = ("allocated_bytes", "minor", "full", "peak_heap")
+COUNTERS = {"native": _COMMON + ("code_bytes",), "c-gcc": _COMMON, "c-clang": _COMMON}
+BACKENDS = tuple(COUNTERS)
+EXACT_BELOW_20 = ("minor", "full")
 
 
-def ratio_of(native_ir: int, c_ir: int) -> str:
-    return "%.3f" % (native_ir / c_ir)
-
-
-def limit_of(ratio: str) -> str:
-    # 5% above the ratio, rounded up to a hundredth. Integer arithmetic on thousandths keeps the
-    # rounding exact: limit_hundredths = ceil(ratio_thousandths * 105 / 1000).
-    thousandths = int(round(float(ratio) * 1000))
-    return "%.2f" % (math.ceil(thousandths * 105 / 1000) / 100)
+def limit_of(counter: str, value: int) -> int:
+    if counter in EXACT_BELOW_20:
+        return value + value // 20
+    # 5% above the figure, rounded up to a whole number, in integer arithmetic.
+    return -(-value * 105 // 100)
 
 
 def git(*args: str) -> subprocess.CompletedProcess:
@@ -148,10 +152,10 @@ def check() -> list[str]:
             errors.append(f"the ledger is append-only: row {k + 1} of the base ledger (the header is row 1) "
                           f"is changed or removed ({old[k]!r} -> {new[k] if k < len(new) else 'missing'!r})")
     rows = read(errors, text)
-    last: dict[tuple[str, str], dict[str, str]] = {}
+    last: dict[tuple[str, str, str], dict[str, str]] = {}
     last_date = ""
     for row in rows:
-        at = f"line {row['line']} ({row['benchmark']}, {row['cc']})"
+        at = f"line {row['line']} ({row['benchmark']}, {row['backend']}, {row['counter']})"
         if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", row["date"]):
             errors.append(f"{at}: date {row['date']!r} is not YYYY-MM-DD")
         elif row["date"] < last_date:
@@ -162,37 +166,35 @@ def check() -> list[str]:
             errors.append(f"{at}: commit {row['commit']!r} is not a commit hash")
         if not re.fullmatch(r"[a-z_0-9]+", row["benchmark"]) or not (LEDGER.parent / (row["benchmark"] + ".cap")).is_file():
             errors.append(f"{at}: no benchmark bench/{row['benchmark']}.cap")
-        if row["cc"] not in FAMILIES:
-            errors.append(f"{at}: compiler family {row['cc']!r} is not one of {', '.join(FAMILIES)}")
-        try:
-            native_ir, c_ir = int(row["native_ir"]), int(row["c_ir"])
-        except ValueError:
-            errors.append(f"{at}: instruction counts must be whole numbers")
+        if row["backend"] not in BACKENDS:
+            errors.append(f"{at}: backend {row['backend']!r} is not one of {', '.join(BACKENDS)}")
+        if row["backend"] in COUNTERS and row["counter"] not in COUNTERS[row["backend"]]:
+            errors.append(f"{at}: counter {row['counter']!r} is not one of {', '.join(COUNTERS[row['backend']])}")
+        if not re.fullmatch(r"0|[1-9][0-9]*", row["value"]) or not re.fullmatch(r"0|[1-9][0-9]*", row["limit"]):
+            errors.append(f"{at}: the figure and the limit must be whole numbers")
             continue
-        if native_ir <= 0 or c_ir <= 0:
-            errors.append(f"{at}: instruction counts must be positive")
-            continue
-        if row["ratio"] != ratio_of(native_ir, c_ir):
-            errors.append(f"{at}: ratio {row['ratio']} is not native_ir / c_ir = {ratio_of(native_ir, c_ir)}")
-        if row["limit"] != limit_of(row["ratio"]):
-            errors.append(f"{at}: limit {row['limit']} is not 5% above the ratio, rounded up to a hundredth ({limit_of(row['ratio'])})")
-        key = (row["benchmark"], row["cc"])
+        want = limit_of(row["counter"], int(row["value"]))
+        if int(row["limit"]) != want:
+            rule = "n + n // 20" if row["counter"] in EXACT_BELOW_20 else "5% above the figure, rounded up"
+            errors.append(f"{at}: limit {row['limit']} is not {rule} ({want})")
+        key = (row["benchmark"], row["backend"], row["counter"])
         prev = last.get(key)
-        if prev is not None and float(row["limit"]) > float(prev["limit"]):
-            errors.append(f"{at}: limit {row['limit']} is above the earlier {prev['limit']} (line {prev['line']}); native limits may only go down")
+        if prev is not None and int(row["limit"]) > int(prev["limit"]):
+            errors.append(f"{at}: limit {row['limit']} is above the earlier {prev['limit']} (line {prev['line']}); limits may only go down")
         last[key] = row
     for cap in sorted(LEDGER.parent.glob("*.cap")):
-        for fam in FAMILIES:
-            if (cap.stem, fam) not in last:
-                errors.append(f"bench/{cap.name}: no native limit for {fam}; measure one and add a row")
+        for backend in BACKENDS:
+            for counter in COUNTERS[backend]:
+                if (cap.stem, backend, counter) not in last:
+                    errors.append(f"bench/{cap.name}: no {counter} limit for {backend}; measure one and add a row")
     return errors
 
 
-def get(benchmark: str, family: str) -> str | None:
+def get(benchmark: str, backend: str, counter: str) -> str | None:
     errors: list[str] = []
     limit = "0"
     for row in read(errors):
-        if row["benchmark"] == benchmark and row["cc"] == family:
+        if (row["benchmark"], row["backend"], row["counter"]) == (benchmark, backend, counter):
             limit = row["limit"]
     if errors:
         print("\n".join(errors), file=sys.stderr)
@@ -201,8 +203,8 @@ def get(benchmark: str, family: str) -> str | None:
 
 
 def main(argv: list[str]) -> int:
-    if len(argv) == 3 and argv[0] == "get":
-        limit = get(argv[1], argv[2])
+    if len(argv) == 4 and argv[0] == "get":
+        limit = get(argv[1], argv[2], argv[3])
         if limit is None:
             return 1
         print(limit)
@@ -213,12 +215,11 @@ def main(argv: list[str]) -> int:
             print("\n".join(errors))
             return 1
         rows = read([])
-        print(f"native benchmark limits: {len(rows)} ledger rows, each limit 5% above its measured Ir ratio and none raised")
+        print(f"benchmark counter limits: {len(rows)} ledger rows, each limit following from its figure and none raised")
         return 0
     if len(argv) == 7 and argv[0] == "row":
-        date, commit, benchmark, family, native_ir, c_ir = argv[1:]
-        ratio = ratio_of(int(native_ir), int(c_ir))
-        print("\t".join([date, commit, benchmark, family, native_ir, c_ir, ratio, limit_of(ratio)]))
+        date, commit, benchmark, backend, counter, value = argv[1:]
+        print("\t".join([date, commit, benchmark, backend, counter, str(int(value)), str(limit_of(counter, int(value)))]))
         return 0
     print(__doc__, file=sys.stderr)
     return 2

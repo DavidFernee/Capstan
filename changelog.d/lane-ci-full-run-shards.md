@@ -1,9 +1,9 @@
 - The full CI run (the nightly, merge trains, and `ci` dispatched with `full: true`) now runs as
   parallel shards, as pull requests already do, and no longer as one job per platform. On each
-  Linux platform it runs `linux1` to `linux5`, which recent runs' timings put at about an hour each
-  (the native-backend section alone, `linux1`, takes 55 to 80 minutes). On macOS it runs `macos1`
+  Linux platform it runs `linux1` to `linux5`, about one to one and three quarter hours each by the
+  section timings of train 4's full run (the longest is the native-backend section, `linux1`). On macOS it runs `macos1`
   to `macos3`, about 1¼ hours each, so that it never needs more than three macOS runners at once.
-  The unsharded jobs took 4 to 5½ hours on Linux and 3½ on macOS. Each block of `tests/run.sh` now
+  The unsharded jobs took 4 to 6 hours on Linux, and clang's reached GitHub's 6-hour job limit, and 3½ on macOS. Each block of `tests/run.sh` now
   belongs to a part, and each shard (`shard_parts`) is a set of parts. The pull-request shards run
   exactly the sections they did before.
   `tests/unit/run_shards.py` now checks that each family (pull requests, full runs on Linux, full

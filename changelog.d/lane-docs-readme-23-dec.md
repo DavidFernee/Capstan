@@ -1,0 +1,1 @@
+- README brought up to date for 23 December 2026: generational collection on both backends, the ASLR/DEP requirement and the native backend's recorded deviation, the language changes since v0.5 (ignored results, `data enum`, untrusted arguments and files, exit status), CCAM v0.2-M, and the snapshot and mutation-testing suites.

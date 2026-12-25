@@ -61,7 +61,8 @@ jobs:
           - {target: {os: ubuntu-latest, cc: clang}, shard: macos2}
           - {target: {os: ubuntu-latest, cc: clang}, shard: macos3}
     # A full run's Linux jobs run on ubuntu-24.04, pinned, so that a new runner toolchain cannot
-    # move the C side of the native benchmark gate's instruction counts unnoticed.
+    # move the benchmark gate's C-backend counters (bench/gate.py) unnoticed: the C backend's
+    # collector scans the stack conservatively, so its collections can depend on the C compiler.
     runs-on: ${{ ((github.event_name == 'schedule' || (github.event_name == 'pull_request' && startsWith(github.head_ref, 'train/')) || (github.event_name == 'workflow_dispatch' && inputs.full)) && matrix.target.os == 'ubuntu-latest') && 'ubuntu-24.04' || matrix.target.os }}
     env:
       CC: ${{ matrix.target.cc }}
@@ -78,6 +79,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: musl, for static-pie Capstan programs (decision 9 of 15 December 2026)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends musl-tools
       # tools/unicode/gen_names.py and tests/unit/path_names_agree.py check the path-name tables
       # against Python's own Unicode data, which must be the pinned UCD 15.1.0: Python 3.13. Only
       # that check runs with it (CAPSTAN_UCD_PY, tests/run.sh); every other test keeps the
@@ -118,6 +124,14 @@ jobs:
             ${{ runner.temp }}/g0-tree.txt
             ${{ runner.temp }}/g0-digests.txt
           if-no-files-found: error
+      - name: gdb for the capstan debug tests (Linux; shards rest2 and linux5, which run part rest5)
+        # tests/tools/debug_profile.py runs programs under gdb (`capstan debug --batch`); with CI
+        # set, a missing gdb on Linux fails it rather than skipping. From the runner's signed
+        # Ubuntu archive.
+        if: runner.os == 'Linux' && (matrix.shard == 'rest2' || matrix.shard == 'linux5')
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends gdb
       - name: Merge-train test dependency (PyYAML, pinned by hash)
         # tools/merge_train reads workflow triggers with PyYAML, which macOS runners lack; its
         # tests run with this interpreter (tests/run.sh, CAPSTAN_MERGE_TRAIN_PY).
@@ -125,16 +139,17 @@ jobs:
           python3 -m venv "${RUNNER_TEMP}/merge-train-venv"
           "${RUNNER_TEMP}/merge-train-venv/bin/pip" install --quiet --require-hashes --only-binary :all: -r tools/merge_train/requirements.txt
           echo "CAPSTAN_MERGE_TRAIN_PY=${RUNNER_TEMP}/merge-train-venv/bin/python" >> "${GITHUB_ENV}"
-      - name: Valgrind for the native benchmark gate (nightly, Linux)
-        # bench/run.sh (tests/run.sh --full) gates the native backend on cachegrind instruction
-        # counts; the runner image has no valgrind.
-        if: env.FULL == 'true' && runner.os == 'Linux'
-        run: |
-          sudo apt-get update -q
-          sudo apt-get install -y -q --no-install-recommends valgrind
       - name: Test suite
         run: |
           if [ "${FULL}" = true ]; then bash tests/run.sh --full; else bash tests/run.sh; fi
+      - name: Retain benchmark results (counters and median wall times, for trend tracking)
+        # bench/gate.py writes them; compare two nights with BENCH_BASELINE (timing is not gated).
+        if: always() && env.FULL == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: bench-results-${{ matrix.target.os }}-${{ matrix.target.cc }}-${{ matrix.shard }}
+          path: build/bench-results.tsv
+          if-no-files-found: ignore
       - name: Retain full-run coverage evidence
         # From the Linux shard that runs the coverage section (tests/unit/run_shards.py checks which).
         if: success() && env.FULL == 'true' && runner.os == 'Linux' && matrix.shard == 'linux5'
@@ -190,6 +205,11 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
+      - name: musl, for static-pie Capstan programs (decision 9 of 15 December 2026)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends musl-tools
       - name: Lint the workflows (actionlint, with shellcheck on every run step)
         # The release binary, pinned by its SHA-256 (from the release's checksums file).
         env:

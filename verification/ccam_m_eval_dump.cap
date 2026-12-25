@@ -1,0 +1,49 @@
+// Step 2.2 of the CCAM v0.2-M migration plan: a canonical text of everything a finished run of
+// the evaluator shows, for the differential test of tests/ccam_m_eval_speed.py. That test builds
+// the same programs against verification/ccam_m_eval.cap and against the evaluator as it was
+// before step 2.2 (tests/ccam/eval-base/), and requires the two texts to be identical. Test
+// support only: it reads the machine through its exported accessors, and nothing here is part
+// of the machine.
+import "ccam_m.cap";
+import "ccam_m_eval.cap";
+
+// A byte string as its length, a checksum of every byte and its first 24 bytes.
+string dump_bytes(List<int> b) {
+    int sum = 0;
+    for (int i = 0; i < b.len(); i += 1) { sum = (sum * 257 + b[i] + 1) % 1000000007; }
+    string s = "len " + int_to_str(b.len()) + " sum " + int_to_str(sum) + ":";
+    for (int i = 0; i < b.len() && i < 24; i += 1) { s = s + " " + int_to_str(b[i]); }
+    return s;
+}
+
+string dump_bool(bool b) {
+    if (b) { return "1"; }
+    return "0";
+}
+
+// The outcome, step count, peak reachable size, heap, collector log, exit wiping, status and
+// trace of machine m, one fact to a line, each line starting with tag.
+export void ccam_m_dump(string tag, CCAMMMachine m) {
+    CCAMMOutcome o = ccam_m_outcome(m);
+    println(tag + " outcome " + int_to_str(o.kind) + " " + int_to_str(o.value) + " " + dump_bool(o.bool_value) +
+        " [" + o.trap + "] [" + o.function + "] " + int_to_str(o.pc) + " [" + o.detail + "]");
+    println(tag + " steps " + int_to_str(ccam_m_steps(m)) + " halted " + dump_bool(ccam_m_halted(m)) +
+        " peak " + int_to_str(ccam_m_peak_reachable(m)) + " objects " + int_to_str(ccam_m_heap_objects(m)) +
+        " defect " + dump_bool(ccam_m_collector_defect(m)) + " exit_wipes " + int_to_str(ccam_m_exit_wipes(m)) +
+        " input_wiped " + dump_bool(ccam_m_input_wiped(m)));
+    CCAMMStatus st = ccam_m_status(m);
+    println(tag + " status " + dump_bool(st.mapped) + " " + int_to_str(st.status) + " [" + st.stderr + "]");
+    List<CCAMMEvent> t = ccam_m_trace(m);
+    for (int i = 0; i < t.len(); i += 1) {
+        println(tag + " event " + int_to_str(i) + " " + int_to_str(t[i].kind) + " " + dump_bytes(t[i].bytes));
+    }
+    List<CCAMMReclaim> r = ccam_m_reclaimed(m);
+    for (int i = 0; i < r.len(); i += 1) {
+        println(tag + " reclaim " + int_to_str(r[i].object) + " " + int_to_str(r[i].kind) + " " + int_to_str(r[i].label) +
+            " " + int_to_str(r[i].length) + " " + dump_bool(r[i].wiped));
+    }
+    for (int i = 0; i < ccam_m_heap_objects(m); i += 1) {
+        println(tag + " object " + int_to_str(i) + " " + dump_bool(ccam_m_object_live(m, i)) + " " +
+            int_to_str(ccam_m_object_bytes(m, i)) + " " + dump_bool(ccam_m_object_zeroed(m, i)));
+    }
+}

@@ -43,7 +43,11 @@ export struct Checker {
     Map<string> display;        // generated instance name -> as written (Pair$int$bool -> Pair<int, bool>)
     Map<Node> inst_site;        // generic instance -> the call or type that first made it (CWE-252 reports)
     Map<int> seen252;           // CWE-252 reports already made (each is made once)
-    Map<int> oblig_types;       // type -> 1 if it is or contains an obligation type (discards_enum)
+    // oblig_types: type -> 1 if it is or contains an obligation type, 0 if not, depth + 2 while it
+    // is being decided (discards_enum).
+    Map<int> oblig_types;
+    int oblig_walk;             // how many types discards_enum is deciding, one inside another
+    int oblig_low;              // the shallowest undecided type the current walk has met
 }
 
 // True when file (an index into ctx.files) is part of Seachest, Capstan's cryptographic module.
@@ -1021,6 +1025,7 @@ List<string> c_vocab_rows() {
     v.push("stdout");                        // <stdio.h> stream the emitted main flushes; expansion checked
     v.push("fflush");                        // <stdio.h> function; takes a stream, no format
     v.push("main");                          // the C entry point (the runtime wraps it with a fixed _Pragma; expansion checked)
+    v.push("CAP_PROGRAM_ENTRY");             // runtime macro (capstan_platform.h): the program entry, the ASLR and DEP start-up constructor, once after the include; expansion checked
     v.push("CAP_LIT");                       // runtime macro: a string literal and its length become a CapStr; expansion checked
     v.push("CAP_UNSUPPORTED_OPERATOR");      // written for an operator the emitter does not lower; nothing declares it, so C refuses the program
     v.push("CapStr");                        // runtime type: string
@@ -7732,7 +7737,8 @@ export Checker new_checker(Ctx ctx) {
         held: new List<Node>(), fn_names: new Map<Node>(), seachest_files: new List<bool>(),
         privileged_files: new List<int>(), priv_seen: new Map<int>(), privileged_named: new List<int>(), priv_why: new List<string>(),
         cvocab: new Map<int>(), cvocab_ready: false, cvocab_seen: new Map<int>(), display: new Map<string>(),
-        inst_site: new Map<Node>(), seen252: new Map<int>(), oblig_types: new Map<int>()
+        inst_site: new Map<Node>(), seen252: new Map<int>(), oblig_types: new Map<int>(),
+        oblig_walk: 0, oblig_low: 0
     };
 }
 
@@ -7917,21 +7923,62 @@ bool is_fn_enum(string name) {
 // an optional of either. A list of Results a call returns is as much an outcome as one Result.
 bool discards_enum(Checker c, Type t) {
     if (t.k == TY_OPT && t.args.len() == 1) { return discards_enum(c, t.args[0]); }
-    if (t.k == TY_ENUM) { return !is_fn_enum(t.name) && !contains_linear(c, t); }
-    if (t.k != TY_LIST && t.k != TY_MAP && t.k != TY_STRUCT) { return false; }
+    if (t.k == TY_ENUM && (is_fn_enum(t.name) || contains_linear(c, t))) { return false; }
+    // A `data enum` (decision of 23 December 2026) is data, not an outcome: it is an obligation
+    // type only if a variant's payload holds one, as a struct is by its fields.
+    bool data_enum = false;
+    if (t.k == TY_ENUM) {
+        if (let ed = c.enums.get(t.name)) { data_enum = ed.n == 1; }
+        if (!data_enum) { return true; }
+    }
+    if (t.k != TY_LIST && t.k != TY_MAP && t.k != TY_STRUCT && !data_enum) { return false; }
     if (contains_linear(c, t)) { return false; }
+    // The cache is a depth-first walk over the types a type contains (review of #1205): a type
+    // still being decided counts as no obligation for now, so a recursive type is decided by its
+    // other parts. A "no" that leaned on an outer type still being decided is provisional: that
+    // type may yet turn out to hold an obligation (data enum J { Arr(List<J> xs), Leaf(Saved s) }
+    // makes List<J> one), so it is not kept. A "yes" always is.
     string key = type_str(t);
-    if (let known = c.oblig_types.get(key)) { return known == 1; }
-    c.oblig_types.set(key, 0);   // a recursive type is decided by its other parts
+    if (let known = c.oblig_types.get(key)) {
+        if (known >= 2) {
+            if (known - 2 < c.oblig_low) { c.oblig_low = known - 2; }
+            return false;
+        }
+        return known == 1;
+    }
+    int depth = c.oblig_walk;
+    int outer_low = c.oblig_low;
+    c.oblig_low = depth + 1;
+    c.oblig_walk = depth + 1;
+    c.oblig_types.set(key, depth + 2);
     bool holds = false;
     if (t.k == TY_LIST || t.k == TY_MAP) {
         if (t.args.len() > 0) { holds = discards_enum(c, t.args[0]); }
+    } else if (data_enum) {
+        if (let ed = c.enums.get(t.name)) {
+            for (int i = 0; i < ed.kids.len() && !holds; i += 1) {
+                Node v = ed.kids[i];
+                for (int f = 0; v.k == N_VARIANT && f < v.kids.len() && !holds; f += 1) {
+                    if (discards_enum(c, ty_of(v.kids[f]))) { holds = true; }
+                }
+            }
+        }
     } else if (let sd = c.structs.get(t.name)) {
         for (int i = 0; i < sd.kids.len() && !holds; i += 1) {
             if (sd.kids[i].k == N_FIELD && discards_enum(c, ty_of(sd.kids[i]))) { holds = true; }
         }
     }
-    if (holds) { c.oblig_types.set(key, 1); }
+    c.oblig_walk = depth;
+    int low = c.oblig_low;
+    if (holds) {
+        c.oblig_types.set(key, 1);
+    } else if (low >= depth) {
+        c.oblig_types.set(key, 0);   // it leaned on nothing outside itself: no is final
+    } else {
+        c.oblig_types.remove(key);   // provisional: decided again when next asked
+    }
+    c.oblig_low = outer_low;
+    if (low < c.oblig_low) { c.oblig_low = low; }
     return holds;
 }
 

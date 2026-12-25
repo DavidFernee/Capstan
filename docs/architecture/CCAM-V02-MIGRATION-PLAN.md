@@ -252,6 +252,53 @@ question.
 Sizes are new or changed lines of Capstan, from the size of comparable code in the repository.
 Each step is a stack of small pull requests with vectors, as in step 1.
 
+**Step 2.1, first part (23 December 2026).** `verification/ccam_lowering_m.cap` lowers checked
+source to a v0.2-M document in memory: the instructions are `ccam_lowering.cap`'s, carried over by
+`ccam_m_v01.cap` (renaming only), and the v0.2-M validator has the last word. Each function's module
+is its file's by the file's *text*: `tools/ccam_modules.py` writes `build/ccam_modules.cap`, which maps
+the SHA-256 of every library file and pinned compiler module to its path; any other text is the
+ordinary module `user:` plus its path, which no path can make reserved. Exports come from `export`.
+Scalar parity is checked through the lowering (M-SUB-01: same outcome and step count). Still open in
+2.1: the fragment pins of the reserved modules, which need those modules to lower (they use strings,
+records and enums, steps 2.3 to 2.6), so until then every reserved module fails validation (fail
+closed); and naming Seachest's files `seachest:`, which the validator reserves but the lowering does
+not yet produce (they are named by their `lib/` paths, also reserved). Before step 3 takes the
+lowering into the compiler (review of #1206): the identity uses Seachest's `hash()`, which on a text
+over 8 KB marks the process as having used an unregistered service, so a production lowering needs
+a digest that is not a security service; `ctx.files` holds paths as spelt on the command line, so
+ordinary module names (and documents) depend on the working directory, and a path with a space or
+other character outside the name alphabet fails the lowering; and a pinned text's imports are
+resolved by location, so its fragment pin must cover its import closure.
+
+**Step 2.2 (23 December 2026).** `verification/ccam_m_eval.cap` dispatches on integer opcodes,
+decoded once from the instruction names when the machine is built (a name it does not know is 0,
+which reaches the same `invalid_instruction` trap); computes the reachable size at an allocation
+by marking from the roots with an epoch stamp and summing the sizes of the objects marked, so an
+allocation costs time in the roots and the reachable heap instead of in every object ever
+allocated; and stores a value it has just made without copying it a second time (no value is
+changed after it is made). The reference behaviour is the only behaviour, and it is unchanged:
+`tests/ccam_m_eval_speed.py` builds the generated programs of `verification/ccam_m_eval_diff.cap`
+(1,000 programs, five configurations, allocating in callees with live references below, with
+globals, boxes, variant groups and secrets) and the vectors of three vector files against this
+evaluator and against the one before the change (kept byte for byte in `tests/ccam/eval-base/`),
+requires the same outcomes, step counts, peak reachable sizes, heaps, wiping logs and traces, and
+requires eight deliberately wrong evaluators (an admission or a peak skipped, reclaimed bytes not
+wiped, a wrong opcode, frames below the top or the globals not marked, a peak off by one at depth
+above 1, exit wiping miscounted) to be told apart. Measured on fixed workloads (-O2, x86-64, 2 cores): 24 to 31 million steps
+a second on a scalar loop (1.5 to 2 times as fast as before), 16 to 22 million with a call an
+iteration (1.4 to 1.5 times), and 1.3 to 3.8 million where nearly every iteration allocates (5 to
+12 times); `tests/run.sh` fails below a floor set from these numbers. The driver
+`tools/ccam_m_eval.cap` checks a program of one or more files, lowers it with
+`ccam_lowering_m.cap`, validates and runs it, with an empty input record until step 2.10 gives
+the lowering effects; on `tests/runtime` it ends as the v0.1 driver does
+(`tests/test_ccam_m_eval_driver.py`). Not done, and still needed before 2.13 can run the compiler:
+the amortised envelope of §3.3. As written there it does not keep `peak_reachable` exact, which
+the charge comparison needs, and it skips markings that also detect collector defects, so it
+needs its own mode alongside the exact one, which is not decided. (The opt-in "fast heap" path
+of the external handoff this step consolidates was a narrower, exact form of it, off by default
+and called by nothing; it is not taken.) Collection still sweeps every object ever allocated,
+since the heap is never compacted.
+
 | # | Work | Waits on | Size |
 |---|---|---|---|
 | 2.0 | Owner's answers to the blocking questions (§6, first group) | — | — |
