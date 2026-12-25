@@ -17,6 +17,7 @@ The game opens on the wall of a cell and pauses on a wet map: both are `examples
 | File | What it is |
 |---|---|
 | `valley.cap` | The land: heights, the track, the creek, colours |
+| `land.py`, `country.cap`, `land-near.jpg`, `land-far.jpg` | A real piece of the Kimberley: its heights and its colours from above, and what made them |
 | `truck.cap` | The Bushmaster as a vehicle on `research/keel-physics` |
 | `shapes.cap` | Boabs, gums, spinifex, rocks, termite mounds, a shed |
 | `camp.cap` | Camp Freedom: walls, floors, doors, what stops a shot, and the way round it all |
@@ -36,7 +37,10 @@ The game opens on the wall of a cell and pauses on a wet map: both are `examples
 
 ## What is real and what is not
 
-- **The valley is invented**, in the manner of the Kimberley in the wet. It stands for no place, and no site or art of Aboriginal people is in it.
+- **The land is a real piece of the Kimberley**, turned, and smoothed where the base and the track lie. The base, the track, the creek, every tree and the
+  sandstone beside the track are invented, and no site or art of Aboriginal people is shown or named. Heights are made with Copernicus DEM, © DLR e.V.
+  2010-2014 and © Airbus Defence and Space GmbH 2014-2018, provided under COPERNICUS by the European Union and ESA; all rights reserved. Colours contain
+  modified Copernicus Sentinel data 2026. The page gives the same credits.
 - **The Bushmaster's outside** is `research/keel-twin/army/vehicles.cap`, from published pictures and sizes.
 - **How she drives is invented to make a game**: weight, springs, engine, brakes, steering and grip. It says nothing about the real vehicle, and nothing
   here may be read as a test of it (`research/keel-twin/SCOPE.md`). No armour, weapon, sensor or damage is described.
@@ -68,4 +72,4 @@ they press. That connection is not built.
 ## What is not done
 
 Everybody's words are on the screen only. The simple hand that plays the mission for the check says it can be finished, not whether
-it is a good fight; people have to say that. The land does not yet follow real satellite and height data.
+it is a good fight; people have to say that. Trees do not yet stand where the real ones do.

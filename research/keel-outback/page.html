@@ -47,7 +47,7 @@ dl{display:grid;grid-template-columns:max-content 1fr;gap:3px 18px;margin:0 0 1.
 <h1>The Big Wet</h1>
 <p id="intro">Camp Freedom is lost. The radar went dark, the Holy Brotherhood came ashore under a cyclone, and you woke up behind a locked door. Somebody has just killed the guard outside it.</p>
 <div class="go"><button class="main" id="one" disabled>Building the camp</button><button id="two" hidden>Two players</button><button id="drive" hidden>Just drive</button><button id="right" hidden>Back on the road</button><button id="again" hidden>Start over</button></div>
-<div id="how" hidden><dl><dt>Move, look</dt><dd>W A S D and the mouse</dd><dt>Use, take down</dt><dd>E</dd><dt>Fire, aim</dt><dd>Left and right mouse button</dd><dt>Stay low, run</dt><dd>C, Shift</dd><dt>Reload, swap</dt><dd>R, Q</dd><dt>Sound on or off</dt><dd>M</dd><dt>In the truck</dt><dd>W A S D, Space to brake, V for the view, R if she rolls</dd><dt>Gamepad</dt><dd>Sticks and triggers; X to use, B to stay low, Y to swap</dd><dt>On a phone</dt><dd>The pads on the screen; drag anywhere else to look</dd><dt>Two players</dt><dd>The second plays Zahra. A gamepad each is best. On the keys: arrows to walk and turn, Enter to fire, Right Shift to use, / to stay low.</dd></dl></div>
+<div id="how" hidden><dl><dt>Move, look</dt><dd>W A S D and the mouse</dd><dt>Use, take down</dt><dd>E</dd><dt>Fire, aim</dt><dd>Left and right mouse button</dd><dt>Stay low, run</dt><dd>C, Shift</dd><dt>Reload, swap</dt><dd>R, Q</dd><dt>Sound on or off</dt><dd>M</dd><dt>In the truck</dt><dd>W A S D, Space to brake, V for the view, R if she rolls</dd><dt>Gamepad</dt><dd>Sticks and triggers; X to use, B to stay low, Y to swap</dd><dt>On a phone</dt><dd>The pads on the screen; drag anywhere else to look</dd><dt>Two players</dt><dd>The second plays Zahra. A gamepad each is best. On the keys: arrows to walk and turn, Enter to fire, Right Shift to use, / to stay low.</dd></dl><p>The land is a real piece of the Kimberley, turned and fitted round an invented base. Its colours contain modified Copernicus Sentinel data 2026. Its shape is made with Copernicus DEM, © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018, provided under COPERNICUS by the European Union and ESA; all rights reserved.</p></div>
 <small>Everyone in it is invented, and so are the group, the base and its layout, and how anything shoots, drives or breaks. It says nothing about real equipment. Not connected with, or approved by, the Australian Defence Force.</small>
 </div></div>
 <script>
@@ -59,6 +59,7 @@ const SOUNDS={
 /*SOUNDS*/
 };
 /*NOISE*/
+const LAND={near:'/*NEAR*/',far:'/*FAR*/',half:[1000,6000]};
 </script>
 <script>
 (async()=>{const $=i=>document.getElementById(i),raw=Uint8Array.from(atob(GAME_WASM),c=>c.charCodeAt(0));
@@ -78,7 +79,7 @@ const told=g=>{heard.tick(g,camp);if(camp){if(--next_<0){next_=300+Math.random()
    put(q('.goal'),g.say(p,1)+(g.get(p,8)>6?' in '+clock(g.ticks/6):''));put(q('.dial b'),seat===1?String(g.get(p,0)):!gun?'':load?'…':String(g.get(p,10)));put(q('.dial span'),seat===1?(g.get(p,7)?'km/h, reversing':'km/h'):!gun?'':load?'Reloading':`${GUNS[gun]}, ${Math.min(g.get(p,12),999)} spare`)}}
   if(slow){put(q('.words'),g.say(p,0));if(!camp){is(h,'foot',0);is(h,'told',0);put(q('.do'),'');put(q('.dial b'),String(g.get(p,0)));put(q('.dial span'),g.get(p,7)?'km/h, reversing':'km/h');const m=g.get(p,1);put(q('.goal'),g.get(p,2)?`Strip Nine in ${clock(g.get(p,3))}`:`Strip Nine ${far_(m>=1000?m:Math.round(m/10)*10)}`)}}}
  if(camp&&g.ticks%6===0){is($('pads'),'foot',g.get(0,13)!==1);}};
-try{live=await Live.start({canvas:$('see'),wasm:raw,baked:BAKED,told,dry:p=>camp&&live&&live.get(p,31),failed:fail,far:7000,near:.07,grass:152,plain:matchMedia('(pointer:coarse)').matches,sky:STORM,
+try{live=await Live.start({canvas:$('see'),wasm:raw,baked:BAKED,told,dry:p=>camp&&live&&live.get(p,31),failed:fail,far:7000,near:.07,grass:152,plain:matchMedia('(pointer:coarse)').matches,sky:STORM,land:LAND,
  hands:{channels:16,keys:[{KeyW:W,KeyS:S,KeyA:A,KeyD:D,Space:[4,1000],KeyE:[8,1000],KeyF:[8,1000],KeyR:[[9,1000],[5,1000]],KeyV:[6,1000],KeyC:[10,1000],ControlLeft:[10,1000],ShiftLeft:[14,1000],KeyQ:[[15,1000],[4,1000]]},
   {ArrowUp:[1,1000],ArrowDown:[1,-1000],ArrowLeft:[[0,1000],[12,-62]],ArrowRight:[[0,-1000],[12,62]],Enter:[7,1000],ShiftRight:[8,1000],Slash:[[10,1000],[4,1000]],Period:[9,1000],Comma:[15,1000],Backspace:[5,1000],Quote:[11,1000]}],
   pad:{axes:[[0,0,-1000],[1,1,-1000],[2,12,76],[3,13,-52],[2,2,1000],[3,3,1000]],buttons:[[7,7,1000],[6,11,1000],[2,8,1000],[1,10,1000],[3,15,1000],[0,9,1000],[10,14,1000],[7,1,1000,1],[6,1,-1000,1],[5,4,1000],[8,5,1000],[11,6,1000]]}}})}catch(e){return fail(e)}

@@ -16,5 +16,5 @@ python3 -m ziglang cc -target wasm32-wasi -mexec-model=reactor -O2 -w -I $L -I b
 wait $baking
 for m in cell map; do sh examples/shroud/menus/build.sh $m; done
 python3 -I $L/page.py $G/page.html $L/live.js build/outback-models.txt build/outback.wasm build/outback.html \
-  SOUNDS=build/outback-sounds.txt NOISE=$G/noise.js examples/shroud/menus/web build cell map
+  SOUNDS=build/outback-sounds.txt NOISE=$G/noise.js NEAR=$G/land-near.jpg FAR=$G/land-far.jpg examples/shroud/menus/web build cell map
 ls -l build/outback.html

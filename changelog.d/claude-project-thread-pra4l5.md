@@ -10,3 +10,8 @@
   game is drawn with it.
 - Keel, research: the outback game has sound. Rain, a tin roof, wind, thunder, footsteps, shots, a siren and an engine are worked
   out from published physics by `research/keel-outback/sounds.cap`; nothing is recorded, and nothing describes a real weapon.
+- Keel, research: the outback game's land is a real piece of the Kimberley from open Copernicus height and satellite data
+  (`research/keel-outback/land.py`), turned and fitted round the invented base. `research/keel-live` can lay two pictures
+  from above over any game's ground.
+- Keel, research: in the outback game nobody stands inside a wall, the truck or another person, and its check measures it on
+  every tick. The game opens on the cell menu and pauses to the map menu.

@@ -8,7 +8,7 @@ text = open(page, encoding='utf-8').read()
 parts = {'/*LIVE*/': open(os.path.join(os.path.dirname(live), 'light.js'), encoding='utf-8').read() + open(live, encoding='utf-8').read(), '/*MODELS*/': 'const BAKED=[\n' + open(models, encoding='utf-8').read() + '];',
          '/*WASM*/': 'const GAME_WASM="' + base64.b64encode(open(wasm, 'rb').read()).decode() + '";'}
 for more in sys.argv[6:]:
-    if '=' in more: mark, name = more.split('=', 1); parts[f'/*{mark}*/'] = open(name, encoding='utf-8').read()
+    if '=' in more: mark, name = more.split('=', 1); parts[f'/*{mark}*/'] = open(name, encoding='utf-8').read() if not name.endswith('.jpg') else 'data:image/jpeg;base64,' + base64.b64encode(open(name, 'rb').read()).decode()
 if menus:
     # Menus from examples/shroud/menus, and their sounds: MENUS.cell, MENUS.sounds and so on, in base 64.
     web, build, names = menus[0], menus[1], menus[2:] + ['sounds']
