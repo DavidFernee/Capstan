@@ -1,6 +1,6 @@
 # Egypt and Palestine, about 1917: what each piece rests on
 
-`lib/levant.cap`, `lib/stations.cap`, `lib/camp.cap`, `lib/horselines.cap` and `lib/railway.cap` make sixty-five pieces for the houses, cafes, offices, camps, horse lines and a railway station of the campaign. Each carries its own account in `piece().rests`, which begins with one of four words:
+`lib/levant.cap`, `lib/stations.cap`, `lib/camp.cap`, `lib/horselines.cap`, `lib/railway.cap` and `lib/wells.cap` make sixty-nine pieces for the houses, cafes, offices, camps, horse lines, a railway station and the wells of the campaign. Each carries its own account in `piece().rests`, which begins with one of four words:
 
 - **MEASURED**: the size is that recorded for a real object, of the time or earlier.
 - **PHOTOGRAPHED**: drawn from a photograph of the place and time, looked at closely. Its size is judged by eye from the people beside it.
@@ -84,6 +84,19 @@ A piece made to another size says `NOT AS RECORDED` first.
 | `troopers_saddle()` | Photographed: the 1912 Universal Pattern saddle with its wallets. No size is recorded: judged by eye. The stand is supposed. For a saddle fitted to a horse, see `research/keel-tack` (#1233) | [AWM REL30045.004](https://www.awm.gov.au/collection/C991152) |
 
 The picture is supposed as a whole: no photograph shows these things together. The coals do not glow: they are only painted red.
+
+### The wells of Beersheba
+
+![At the wells](images/wells.jpg)
+
+| Piece | Standing | Source |
+|---|---|---|
+| `sakiya()` | Photographed at Beersheba, undated: two rough stone piers, a beam between them, a flat wheel under it with pegs round its rim, a smaller upright wheel geared into it behind, and a curved bar that a camel pulls. Sizes judged by eye from the camel. The rope ladder with earthen pots is described, for Egypt. The frames that carry the upright wheel, the pot wheel and the kerb cannot be made out in the photograph and are supposed | [Keystone-Mast KU24871](https://calisphere.org/item/ark:/13030/kt8779r5cm/), UCR/California Museum of Photography; [Fowler's lecture on Egypt, 1880, p. 48](https://digi.ub.uni-heidelberg.de/diglit/fowler1880/0076) |
+| `water_cart()` | Photographed: a captured Turkish one near Beersheba, about 1917: a barrel lying along a two-wheeled cart, straight shafts. Sizes judged by eye from the horse. Its seat, straps, tap and prop are supposed | [AWM P05109.003](https://www.awm.gov.au/collection/C1137960) |
+| `well_bucket()` | Photographed at a deep well near Beersheba: a dark bucket with a high round handle, and rope in coils. That it is leather is supposed | [AWM J03165](https://www.awm.gov.au/collection/C3453) |
+| `round_jar()` | Photographed at the same well: a big belly and a narrow neck. The handles are supposed | The same |
+
+The picture is supposed as a whole, and it has no camel. The Turks blew up the town's pumping plant before the charge reached it ([AWM P02268.008](https://www.awm.gov.au/collection/C304008)); that is not built. The wheel does not turn, and the pots stop at the mouth of the well.
 
 ### The railway station
 
