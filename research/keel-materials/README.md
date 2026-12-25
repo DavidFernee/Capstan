@@ -1956,6 +1956,42 @@ The schooner's mast of stage 4zz3, **its thicknesses and rigging ASSUMED,** with
 - **Left out:** her heaving and being thrown sideways, which can add as much again; pitching, which works the mast fore and aft; sails that fill and flog as the mast swings; the shock of a slack shroud that comes taut; rot and damp, which tire wood sooner.
 - **Not for deciding whether a real mast is safe.**
 
+## Stage 4zz5: the jerk of a slack shroud (`lib/snatch.cap`)
+
+Stage 4zz4 had only the two ends of a roll. This follows the mast from moment to moment, as the ship rolls and the wind gusts, so a shroud that hangs slack and comes taut stops a mast that is already moving, and pulls harder for it.
+
+**It is made for a moving ship.** What the mast does under 41 sideways pulls is worked out once, some tenths of a second's work; after that a step costs between one and two millionths of a second, and allocates nothing. The wind may change at every step.
+
+The schooner's mast of stage 4zz4 (**thicknesses, rigging and yard weight ASSUMED**), rolling 20 degrees each way in 4 seconds. Its lower shrouds are of hemp 150 mm round, 9.9 m long, so one in a hundred is 10 cm:
+
+| Shrouds and stays let out by | No wind: strength used | If it went gently | A lower shroud's greatest pull | If it went gently | 12 kN of wind: strength used | The weather shroud |
+|---|---|---|---|---|---|---|
+| Nothing: set up to 3 kN, the topmast's to 1 | 10% | 9% | 13 kN | 12 kN | 27% | 32 kN |
+| 0.14 in a hundred: just slack | 12% | 11% | 13 kN | 11 kN | 28% | 31 kN |
+| 0.5 | 19% | 15% | 13 kN | 10 kN | 33% | 30 kN |
+| 1 | 33% | 21% | 21 kN | 6 kN | 39% | 27 kN |
+| 1.5 | 35% | 26% | 12 kN | 3 kN | 45% | 25 kN |
+| 2.5 | 40% | 30% | nothing | nothing | 61% | 22 kN |
+
+- **The jerk is worst rolling in no wind,** when the mast falls from side to side: with 10 cm of slack a shroud pulls more than three times what it would if the mast went gently.
+- **With wind to hold it to one side** the mast does not fall about, the weather shroud stays taut, and the jerk adds only a tenth, until the shrouds are let out by more than 1.5 in a hundred: at 2.5 it adds a half.
+- **Slack costs the mast more than it costs the shrouds.** The mast bears what they do not: 10 cm more than triples what it uses in no wind.
+- **Even so these shrouds are far from breaking,** at some 147 kN as `rigging.cap` has new hemp; old hemp, and what the shrouds are made fast to, may be another matter.
+
+**Checks,** against finite elements followed the same way in Python for two rolls, with every stay seen as it lies at each moment:
+
+| | A shroud's greatest pull | Strength used, at the most |
+|---|---|---|
+| Let out by 1 in a hundred, no wind | 4% over on one side, 3% under on the other | 16% over |
+| By 2, no wind | 4% over | 8% over |
+| By 1, in 12 kN of wind | 2% over | 5% over |
+
+So it is a rougher tool than the stages before, and errs towards using too much. Left to hang, it stays where it should; let go, it sways in its own time to 0.6%.
+
+- **ASSUMED:** the whole mast sways in one shape, as one weight; a damping of 0.05 of what would just stop it swaying. [About 0.10 was measured](https://journals.lib.unb.ca/index.php/IJFE/article/view/30144) for a logging spar on wire guys with its cableway, and never twice alike; a ship's mast by itself may have less.
+- **Left out:** the shrouds' own weight, which whips when they come taut; the mast's quicker shaking; how rope gives back less than it takes, which would soften the jerk; the ship's heaving and pitching; blocks and lanyards.
+- **Not for deciding whether a real mast is safe.**
+
 ## Stage 5: marks to be drawn (`lib/marks.cap`), and a demonstration
 
 A `Blemish` is what a renderer needs: what kind it is, how deep, wide and long, how high and broad the metal or fibre stands along its edges, the angle to the grain, whether the paint is cut through and how broad the bare strip is. Numbers only. Kinds: groove, flakes, dent, rubbed, crack, broken through, tear. Filling one in allocates nothing.
