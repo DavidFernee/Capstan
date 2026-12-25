@@ -1038,7 +1038,7 @@ A `Mixed` is one plank crossing one frame, held by so many bolts and so many peg
 - **A bolt and a peg do not share fairly.** By the European rule a tight bolt is nearly five times as stiff as the peg, so it takes most of every wave and goes first; the peg then has it all. If the bolt is a millimetre loose it is the other way about.
 - **They share best when they are about as stiff as each other.** Tests of bolts found them a third to a quarter as stiff as the rule (stage 4v), which is close to the peg: so the middle column may be the likeliest.
 - **For this load two of a kind outlast one of each,** at every wave here. That is no reason to leave out bolts: this is only a push along the plank, and a peg holds poorly when the plank is pulled off the frame, which is a bolt's work (stage 4zd).
-- **ASSUMED:** the peg is always tight; a peg's stiffness goes as its thickness; the hole does not grow. A bolt that works its hole larger would start as the fourth column and end as the fifth.
+- **ASSUMED:** the peg is always tight; a peg's stiffness goes as its thickness; the hole does not grow (stage 4zh lets it). A bolt that works its hole larger would start as the fourth column and end as the fifth.
 - **ASSUMED:** the load on the crossing is the same whatever holds it. In a ship a crossing that gives passes its load to its neighbours (stage 4v).
 - **Left out:** pulling off the frame; caulking; the plank splitting between fastenings set close, and the wood lost to more holes, which counts against pegs.
 - **Not for deciding how to fasten a real ship.**
@@ -1172,12 +1172,41 @@ A clenched bolt clamps plank and frame together, and the rub between them takes 
 - **Drawn up every year it lasts 3 times as long or more.** From the second year on the rub in dry timber is then about 2 kN at the end of summer and 2.7 at the end of winter. A small part of each wave counts for much, because steel tires as the fourth power of its load.
 - **One drawing up, once the timbers have dried, at least doubles its life.** The exception is a leaking joint in the heaviest sea, where the bolt has failed before then.
 - **How much rests on guesses.** With the friction halved, as if worn, a bolt drawn up yearly lasts 6 to over 90 years dry against 12 to over 100. With jarrah half or twice as stiff across the grain, drawn up in July and not December, or only half as hard, it still lasts at least twice as long as one never clenched.
-- **Drying does not make the bolt loose from side to side.** A hole in timber shrinks with the timber round it. The play that `loose` stands for in stage 4zc must come from the hole's being worn or bored large.
+- **Drying does not make the bolt loose from side to side.** A hole in timber shrinks with the timber round it. The play that `loose` stands for in stage 4zc must come from the hole's being worn or bored large, or the bolt rusting (stage 4zh).
 - **Where it comes from.** The friction is the European bridge code's, as in stage 4ze. That it goes in step with the bolt's pull [was measured](https://www.researchgate.net/publication/225736768_Load-carrying_capacity_of_steel-to-timber_joints_with_a_pretensioned_bolt), steel on timber, at 0.37 of the pull; seen in a search extract.
 - **Never compared with a real bolted timber joint worked to breaking,** clamped and not: none was found.
 - **ASSUMED:** the rub does not wear off, however often the joint slides; each timber's damp follows the mean of what its two sides call for, at the pace of a place a quarter of its thickness in; the clamp adds nothing to what the joint bears once.
 - **Left out:** the ring rusting or sinking in; waves shaking the clamp loose; the frame cracking as it dries round the bolt. A bolt clenched by hammer has to be hammered again; one with a nut can be turned.
 - **More exact, too:** the share of the rarest waves was being rounded in `Working`, `Pegged` and `Mixed`. One year's sum was out by 3,900 parts in a million and is now out by 2. No year in these tables changed.
+- **Not for deciding how to fasten a real ship.**
+
+## Stage 4zh: a bolt loose in its hole (`lib/play.cap`)
+
+A `Play` says how far a plank slides each way before its bolt takes hold, for the `loose` of a `Mixed` or the slack of a `Row`. Three things add up: a hole bored larger than the bolt, wood crushed by the greatest wave so far (`hole_sets`), and rust eaten off the bolt and washed out.
+
+**The wood settles; it does not go on wearing, as far as tests show.** A 12 mm dowel loaded to 0.4 of what it bears [leaves its hole about 0.2 mm longer](https://www.repository.cam.ac.uk/bitstreams/9d0980e6-156c-4102-8292-088529c6b044/download), and joints worked at such loads [were steady within 1,000 times](https://www.researchgate.net/publication/260395316_Stiffness_of_dowel-type_timber_connections_under_pre-yield_oscillating_loads). So a hole opens to suit the greatest wave it has met, and only a greater one opens it more.
+
+**One 20 mm iron bolt and one 32 mm peg in a jarrah plank,** Melbourne, at sea a third of the year. Years until all has failed, and in brackets which goes first and when:
+
+| Worst wave, kN | The bolt always tight | The wood crushed | And all the rust washed out | In a hole bored 1 mm large as well | As the third, but clenched every year |
+|---|---|---|---|---|---|
+| Dry: 9.1 | 74 (bolt 33) | 60 (peg 49) | 57 (peg 47) | 52 (peg 42) | over 100 |
+| 13.7 | 21 (bolt 14) | 18 (peg 13) | 18 (peg 13) | 15 (peg 9) | over 100 |
+| 18.3 | 6 | 7 (peg 5) | 7 (peg 5) | 5 (peg 3) | 36 (peg 27) |
+| Leaking: 9.1 | 27 (bolt 18) | 32 (peg 29) | 29 (peg 25) | 29 (peg 24) | 42 (peg 40) |
+| 13.7 | 13 (bolt 6) | 15 (peg 13) | 13 (peg 10) | 11 (peg 8) | 33 (peg 28) |
+| 18.3 | 3 | 6 (peg 5) | 6 (peg 4) | 4 (peg 3) | 22 (peg 17) |
+
+- **In a leaking joint, rust comes to matter as much as the crushing.** With a worst wave of 13.7 kN the bolt is 0.82 mm loose in its first year, all of it wood crushed; in its tenth, 0.86 mm if dry and 1.57 if leaking, for rust has taken 0.75.
+- **As the bolt loosens the peg takes over, and goes first.** In that leaking joint the bolt takes 11.3 kN of the wave in its first year and 5.6 in its tenth.
+- **Boring the hole a millimetre large costs years in nearly every row,** and mends nothing.
+- **Clenching every year still helps most, though it cannot close the hole.** The rub of stage 4zg takes the first of each wave, so neither bolt nor peg feels it.
+- **How much rests on guesses.** With half as much wood crushed, with half the friction, or with a peg a third as stiff, clenching every year still beats leaving the same joint alone in every row. Whether crushing alone is better or worse than a bolt always tight is not settled: it goes either way.
+- **Checks, neither used to set it.** By this, a bolt loaded with all that it bears crushes each hole by 4.2% of its thickness; tests [define that load](https://www.fpl.fs.usda.gov/documnts/fplgtr/fplgtr190/chapter_08.pdf) by 5%. [Another test](https://api.repository.cam.ac.uk/server/api/core/bitstreams/f676e821-6379-4ed9-a3f7-787da4522ee8/content) at the same university found 0.13 mm each way where this has 0.2.
+- **ASSUMED:** the crushing goes in proportion to the load and to the bolt's thickness, and is the same in jarrah as in softwood; both timbers' holes give alike; holes stay steady for the millions of waves of a ship's life, where the tests stopped at 1,000; all the rust is washed out, or none.
+- **Left out:** the peg's own hole crushing, which would send some load back to the bolt; a loose bolt knocking, which strikes harder than a steady push; the crushed wood being stiffer when pushed again; wood softened by rot or lye.
+- **Second hand:** the tests were seen only in search extracts and summaries.
+- The first column differs a little from stage 4zc, which has each year's waves all at once; here they come every 30 days.
 - **Not for deciding how to fasten a real ship.**
 
 ## Stage 5: marks to be drawn (`lib/marks.cap`), and a demonstration

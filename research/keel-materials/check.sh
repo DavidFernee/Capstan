@@ -138,6 +138,10 @@ make_ clamped_checks $MORE $PROOF "$N/programs/clamped_checks.cap"
 "$N/build/clamped_checks" || bad=1
 short=$(bytes clamped_checks short); long=$(bytes clamped_checks long)
 if [ -n "$short" ] && [ "$short" = "$long" ]; then echo "PASS: a clamp followed for 1,000 days and 20,000: the same $short bytes allocated"; else echo "FAIL: 1,000 days allocate '$short' bytes and 20,000 '$long'"; bad=1; fi
+make_ play_checks $MORE $PROOF "$N/programs/play_checks.cap"
+"$N/build/play_checks" || bad=1
+short=$(bytes play_checks short); long=$(bytes play_checks long)
+if [ -n "$short" ] && [ "$short" = "$long" ]; then echo "PASS: a bolt met by 1,000 waves and 100,000: the same $short bytes allocated"; else echo "FAIL: 1,000 waves allocate '$short' bytes and 100,000 '$long'"; bad=1; fi
 make_ marks_checks $MARKS $PROOF "$N/programs/marks_checks.cap"
 "$N/build/marks_checks" || bad=1
 short=$(bytes marks_checks short); long=$(bytes marks_checks long)
