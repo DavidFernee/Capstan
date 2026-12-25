@@ -1,0 +1,24 @@
+// The damp inside a plank or a frame, layer by layer from one face to the other, where follows_air in trapped.cap has one figure for the whole.
+//
+//   Sliced p=new_sliced(qn(50,1000),q_int(24),JARRAH_DAMP);        a plank 50 mm thick, 24% damp right through
+//   p.day(q_int(14),q_int(18));                                a day with one face at 14% and the other at 18
+//   p.middling()   p.layer(0)                                  the mean, which is what its width and thickness follow; and the layer next the first face, of LAYERS
+//
+// Lengths metres, moisture per cent, speeds in millionths of mm2/s as in seams.cap. Any argument from -1,000,000 to 1,000,000 is safe; a day allocates nothing. Needs real.cap and load.cap.
+//
+// Fick's law in twelve layers, each day solved all at once, so that it is steady for any thickness. Against three hundred layers, worked separately, a frame's mean is out by a quarter of a point of moisture a month after a sudden change, and by a tenth after three.
+// JARRAH_DAMP is 2.5 x 10^-11 m2/s: five jarrah boards 27 to 30 mm thick, dried in a laboratory, 7 to 12 x 10^-8 m2 an hour and 9 on average (Queensland's hardwood drying project PN01.1302, 2005, table 2.8.1, https://era.dpi.qld.gov.au/id/eprint/3139/1/PN01.1302_Improved_drying_schedules_2005.pdf , read in a summary). They were green, and perhaps
+// warmer than a ship; and near the face it went four times as fast. That it is the same in seasoned jarrah, at any depth and in any season is ASSUMED. IN_AIR of seams.cap, for oak, is 1.8 times as fast.
+export const int JARRAH_DAMP=6710886400;export const int LAYERS=12;
+const int LN_DAYS_=3051236828;const int LN_MOST_=3708572876;
+export struct Sliced { List<int> damp;List<int> up_;List<int> now_;int goes;
+    void day(int one,int other){int a=q_clamp(one,0,q_int(30));int b=q_clamp(other,0,q_int(30));int q=self.goes;
+        for(int i=0;i<LAYERS;i+=1){int left=q;int right=q;int knows=self.damp[i];if(i==0){left=2*q;knows+=q_mul(left,a);}if(i==LAYERS-1){right=2*q;knows+=q_mul(right,b);}int all=Q_ONE+left+right;
+            if(i>0){all-=q_mul(left,self.up_[i-1]);knows+=q_mul(left,self.now_[i-1]);}self.up_[i]=q_div(right,all);self.now_[i]=q_div(knows,all);}
+        self.damp[LAYERS-1]=self.now_[LAYERS-1];for(int i=LAYERS-2;i>=0;i-=1){self.damp[i]=self.now_[i]+q_mul(self.up_[i],self.damp[i+1]);}}
+    int middling(){int s=0;for(int i=0;i<LAYERS;i+=1){s+=self.damp[i];}return s/LAYERS;}
+    int layer(int i){return self.damp[q_clamp(i,0,LAYERS-1)];}
+    void soak(int moisture){int m=q_clamp(moisture,0,q_int(30));for(int i=0;i<LAYERS;i+=1){self.damp[i]=m;}}
+    void quickens(int thick,int speed){int t=q_clamp(thick,Q_ONE/1000,q_int(1000));self.goes=0;if(speed>0){self.goes=q_min(up(q_min(lg(speed)-2*LN_MOST_+LN_DAYS_-2*lg(t/LAYERS),LN_MOST_)),q_int(1000));}}
+}
+export Sliced new_sliced(int thick,int moisture,int speed){Sliced s=new Sliced{damp:new List<int>(LAYERS,0),up_:new List<int>(LAYERS,0),now_:new List<int>(LAYERS,0),goes:0};s.soak(moisture);s.quickens(thick,speed);return s;}

@@ -3,6 +3,7 @@
 //   Clamped c=new_clamped(q_int(400),qn(72,10),q_int(5),q_int(24),qn(50,1000),qn(20,1000),qn(50,1000),qn(150,1000));      400 MPa across the grain, crushes at 7.2, shrinks 5% to 12%, at 24% now; a 50 mm ring, a 20 mm iron bolt, a 50 mm plank, 150 of frame
 //   c.clench(qn(72,10));                                                                  drawn up to so many MPa under the ring; again whenever you like
 //   c.day(f.plank.moist,s.humidity,s.celsius);                                            a day: how wet the joint is, from a Fastened of ageing.cap, and the air
+//   c.by_layers(JARRAH_DAMP);                                                             its timbers' damp layer by layer, at that speed. Not unless told
 //   c.rubs()                                                                              newtons that the plank must be pushed with before it slides
 //   w.rubs=q_div(c.rubs(),f.bears());m.rubs=c.rubs();                                     and so into a Working of waves.cap or a Mixed of mixed.cap
 //
@@ -10,17 +11,19 @@
 //
 // THE RUB is the clamp's pull times the friction of planed timber on timber, by the European bridge code as wedged.cap has it: 0.17 at 12% or drier, 0.30 at 16% or damper, evenly between. That it goes in proportion to the bolt's pull was measured, on steel against timber, at 0.37 of the pull
 // (Awaludin and others, by https://www.researchgate.net/publication/225736768_Load-carrying_capacity_of_steel-to-timber_joints_with_a_pretensioned_bolt , a search extract). That it keeps up however often the joint has slid is ASSUMED: it will wear.
-// HOW DAMP THE TIMBERS ARE right through, which is what makes them shrink: each is ASSUMED to follow the mean of what its two sides call for, the joint on one and on the other the air, or the sea if the plank is under water; as fast as a place a quarter of its thickness in, by follows_air in trapped.cap.
+// HOW DAMP THE TIMBERS ARE right through, which is what makes them shrink: each is ASSUMED to follow the mean of what its two sides call for, the joint on one and on the other the air, or the sea if the plank is under water; as fast as a place a quarter of its thickness in, by follows_air in trapped.cap. Told by_layers, each is worked out layer by layer instead, by layers.cap, which is nearer the truth.
 // WHAT DRYING DOES NOT DO: open the hole. A hole in timber shrinks with the timber round it. So this is no source for loose in mixed.cap, which is the bolt's play from side to side.
 export struct Clamped { Tight ring;int area;int plank;int frame;                 // the squeeze; the ring less the bolt, a logarithm, m2; the thickness of each
-    int plank_goes;int frame_goes;int plank_damp;int frame_damp;bool under_water;                                                  // how much of the way each goes in a day; how damp each is right through
+    int plank_goes;int frame_goes;int plank_damp;int frame_damp;bool under_water;bool layered;Sliced plank_in;Sliced frame_in;                                                  // how much of the way each goes in a day; how damp each is right through
     void clench(int stress){self.ring.tighten(stress);}
+    void by_layers(int speed){self.layered=true;self.plank_in.quickens(self.plank,speed);self.frame_in.quickens(self.frame,speed);self.plank_in.soak(self.plank_damp);self.frame_in.soak(self.frame_damp);}
     int damp(){return up(lg(self.plank_damp)+lg(self.plank)-lg(self.plank+self.frame))+up(lg(self.frame_damp)+lg(self.frame)-lg(self.plank+self.frame));}
     void day(int joint,int humidity,int celsius){int air=air_damp(humidity,celsius);int j=q_clamp(joint,0,q_int(30));int out=air;if(self.under_water){out=q_int(30);}
+        if(self.layered){self.plank_in.day(out,j);self.frame_in.day(air,j);self.plank_damp=q_clamp(self.plank_in.middling(),0,q_int(30));self.frame_damp=q_clamp(self.frame_in.middling(),0,q_int(30));self.ring.passes(1,self.damp(),UNDER_COVER);return;}
         self.plank_damp=q_clamp(self.plank_damp+q_mul((out+j)/2-self.plank_damp,self.plank_goes),0,q_int(30));self.frame_damp=q_clamp(self.frame_damp+q_mul((air+j)/2-self.frame_damp,self.frame_goes),0,q_int(30));self.ring.passes(1,self.damp(),UNDER_COVER);}
     int rubs(){int p=self.ring.presses();if(p<=0){return 0;}return up(q_min(MILLION+lg(p)+self.area+lg(damp_slip(q_min(self.plank_damp,self.frame_damp))),LN_FULL-LN_8));}
 }
 export int damp_slip(int moisture){int k=q_clamp((moisture-q_int(12))/4,0,Q_ONE);return DRY_SLIP+q_mul(DAMP_SLIP-DRY_SLIP,k);}
 // The bolt goes through both timbers and is of iron, 200,000 MPa.
 export Clamped new_clamped(int stiff_across,int crush_across,int shrinks,int moisture,int ring,int thick,int plank,int frame){int r=q_clamp(ring,0,q_int(1000));int t=q_clamp(thick,0,q_int(1000));int p=q_clamp(plank,Q_ONE/1000,q_int(1000));int f=q_clamp(frame,Q_ONE/1000,q_int(1000));int m=q_clamp(moisture,0,q_int(30));
-    int a=NOWT;if(r>t){a=LN_PI-LN_4+lg(r-t)+lg(r+t);}return new Clamped{ring:new_tight(stiff_across,crush_across,shrinks,m,bolt_follows(stiff_across,q_int(200000),r,t,p+f,p+f)),area:a,plank:p,frame:f,plank_goes:follows_air(p/4),frame_goes:follows_air(f/4),plank_damp:m,frame_damp:m,under_water:false};}
+    int a=NOWT;if(r>t){a=LN_PI-LN_4+lg(r-t)+lg(r+t);}return new Clamped{ring:new_tight(stiff_across,crush_across,shrinks,m,bolt_follows(stiff_across,q_int(200000),r,t,p+f,p+f)),area:a,plank:p,frame:f,plank_goes:follows_air(p/4),frame_goes:follows_air(f/4),plank_damp:m,frame_damp:m,under_water:false,layered:false,plank_in:new_sliced(p,m,0),frame_in:new_sliced(f,m,0)};}

@@ -1155,6 +1155,8 @@ A bolt's ring, a wedge and a swollen plank all hold by squeezing timber across i
 
 ## Stage 4zg: a clamp that loosens, in a sea (`lib/clamped.cap`)
 
+**Stage 4zs has since worked out the damp layer by layer.** The years here are for timber that damp goes through about four times as fast as jarrah was measured, so they are on the gloomy side for clenching, and make too much of July.
+
 A clenched bolt clamps plank and frame together, and the rub between them takes the first of every wave; only what is over reaches the bolt. A `Clamped` follows that clamp day by day as the timbers grow damp and dry (stage 4zf), and `rubs` is what it takes, in newtons. `Working` and `Mixed` now have a `rubs` of their own to put it in: nought unless told, so nothing from before changes.
 
 **A 20 mm iron bolt in jarrah,** a 50 mm ring, a 50 mm plank on 150 mm of frame, clenched to 7.2 MPa, or as hard as the wood can bear if that is less. Melbourne's weather, at sea a third of the year. The bolt itself bears 22.9 kN when new, and the clamp at first rubs off 3.3. Years until the bolt fails:
@@ -1382,6 +1384,8 @@ What timber bears across the grain before it begins to crush falls as it wets: `
 
 ## Stage 4zo: timber under a ring (`lib/washer.cap`)
 
+**Stage 4zs has since worked out the damp layer by layer.** The years here are for timber that damp goes through about four times as fast as jarrah was measured, so they are on the gloomy side for clenching, and make too much of July.
+
 Stage 4zn left the bolts' tables hanging on whether wood under a ring bears more than wood squeezed all over. It does bear more, for the squeeze spreads along the grain on either side; but by the same spreading it is stiffer, and so lets go sooner as it dries. `ring_holds` and `ring_stiffer` are how much of each: under a 50 mm ring, with 100 mm of timber to spread through, 2.24 times and 2.49.
 
 The strength is [van der Put's rule](https://pure.tue.nl/ws/portalfiles/portal/105168231/A_strength_and_stiffness_model_FINAL_Simon_Aicher.pdf), which was held against 449 tests of six hardwoods and came out 1.05 times what was measured, with a wide scatter. The stiffness is ours, from the same spreading.
@@ -1525,6 +1529,35 @@ A band holds only while the spar is as fat as when the band went on. A `Banded` 
 - **Redwood has its shrinkage on the general list now,** from the Wood Handbook.
 - **Read in summaries and search extracts,** not in the papers.
 - **Not for deciding whether a real fitting is safe aloft.**
+
+## Stage 4zs: damp through planks and frames, layer by layer (`lib/layers.cap`)
+
+The clamp of stage 4zg took each timber's damp as one figure, which moved as fast as a place a quarter of its thickness in. A `Sliced` works it out in twelve layers from face to face, as stage 4zr does for a round spar, and `by_layers` has a `Clamped` use it. Not unless told, so nothing from before changes.
+
+**One figure was far too quick.** From 24%, with faces kept at 12 and 16%, at oak's speed: a 150 mm frame's mean a year on is 18.4% by layers, and was 14.8. Of a year's rise and fall in the air a 50 mm plank keeps 0.68 in its thickness, not 0.96, and a frame 0.20, not 0.37.
+
+**Jarrah is slower still.** [Five boards dried in Queensland's drying project](https://era.dpi.qld.gov.au/id/eprint/3139/1/PN01.1302_Improved_drying_schedules_2005.pdf) gave 1.9 to 3.3 x 10^-11 m2/s, 2.5 on average (`JARRAH_DAMP`), where these stages had oak's 4.5.
+
+**What it does to the bolt of stage 4zo,** clenched as hard as the wood bears. Years until it fails, clenched each midsummer / each July / every month:
+
+| How fast damp moves, 10^-11 m2/s | Dry, worst wave 13.7 kN | Dry, 18.3 kN | Leaking, 13.7 kN |
+|---|---|---|---|
+| One figure, as before | 37 / 15 / over 100 | 13 / 5 / over 100 | 25 / 7 / 33 |
+| 1.9, the slowest jarrah board | over 100 / over 100 / over 100 | over 100 / 63 / over 100 | 33 / 33 / 33 |
+| 2.5, jarrah's average | over 100 / over 100 / over 100 | over 100 / 29 / over 100 | 33 / 33 / 33 |
+| 4.5, oak | over 100 / 76 / over 100 | 55 / 8 / over 100 | 33 / 11 / 33 |
+| 10, jarrah near its face | 36 / 16 / over 100 | 13 / 5 / over 100 | 22 / 7 / 33 |
+| 29, spruce | 21 / 12 / over 100 | 7 / 4 / over 100 | 11 / 6 / 33 |
+
+- **In jarrah, clenching once a year may be enough.** Its middle hardly notices the seasons, so the squeeze is not lost each spring. At jarrah's average the leaking bolt lasts till rust ends it, at 33 years, whenever in the year it is clenched.
+- **Midsummer is never worse than July,** and is far better in the heaviest sea or in quicker wood. Clenching every month is best or as good in every row.
+- **The tables of the stages before stand for quick wood.** One figure comes out nearly as layers do at 10, which is what the same study needed near the face of a jarrah board. So those tables are kept, as the gloomy case.
+- **A bolt clenched into damp timber is still lost,** and for longer: jarrah framed at 24% is still at 17% after a thousand days, and goes on shrinking all that while. Clench it every year at first.
+- **ASSUMED:** that seasoned jarrah lets damp through as green jarrah does in a kiln, which may well be warmer than a ship; one speed at any depth, dampness and season; no splits, which let damp in.
+- **Checked** against the same layers worked separately, and three hundred: within a quarter of a point of moisture a month after a sudden change.
+- **Never compared with a real ship's timbers.** Moisture readings taken at two depths, summer and winter, would settle which row to use.
+- **Read in a summary,** not in the report itself.
+- **Not for deciding how to look after a real ship.**
 
 ## Stage 5: marks to be drawn (`lib/marks.cap`), and a demonstration
 
