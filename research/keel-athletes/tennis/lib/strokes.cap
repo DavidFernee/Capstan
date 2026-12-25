@@ -1,0 +1,134 @@
+// Keel tennis: strokes. The movements of the game, each an athletes' `Movement` (lib/moves): technique only, for somebody right-handed. `left_handed` makes one the other way about.
+//
+//   Movement m=stroke(FOREHAND_DRIVE);                     as it is played to an ordinary ball
+//   Movement q=to_send(b,m,p3(0,11600,17600),face);        the same, its strings going just so at the moment they meet the ball, for body b
+//
+// The body and the way to and from the ball are written by eye, after the usual account of each stroke. The thirtieth of a second about the ball is not: it is worked out from
+// how fast the strings must be going and how they must look (lib/strings), so that what a racquet does and where a ball goes are one thing.
+export const int READY=0;export const int SPLIT_STEP=1;export const int FLAT_SERVE=2;export const int FOREHAND_DRIVE=3;export const int BACKHAND_DRIVE=4;export const int BACKHAND_SLICE=5;export const int FOREHAND_VOLLEY=6;export const int BACKHAND_VOLLEY=7;export const int SMASH=8;export const int STROKES=9;
+export const int TO_STRINGS=458;                                                     // from the middle of the hand to the middle of the strings, mm: lib/gear's racquet is 685 mm long
+export string stroke_name(int i){if(i==READY){return "ready";}if(i==SPLIT_STEP){return "a split step";}if(i==FLAT_SERVE){return "a serve";}if(i==FOREHAND_DRIVE){return "a forehand";}if(i==BACKHAND_DRIVE){return "a two-handed backhand";}if(i==BACKHAND_SLICE){return "a backhand slice";}if(i==FOREHAND_VOLLEY){return "a forehand volley";}if(i==BACKHAND_VOLLEY){return "a backhand volley";}return "a smash";}
+export Movement stroke(int i){Movement m=stroke_(i);m.grips=gripped_for_(i);planted_(m);return m;}
+// A foot said to be down is down. The poses were drawn by eye, and where one left a foot over the ground that leg is straightened and the other bent, by turns, until it is not.
+export int lowest(Physique b,Rig r,int s){int h=b.tall*PER_MM;return m_min(r.foot[s].put(0,-h*46/1000,-h*152/1000*26/100).y,r.foot[s].put(0,-h*46/1000,h*152/1000*70/100).y);}      // heel or ball of a foot, whichever is lower
+void knee_by_(Stance p,int s,int by){P3 t=p.w(s,4);P3 h=p.w(s,5);p.thigh(s,(t.x-h.x*by/100)*4,(t.y-h.y*by/100)*4,(t.z-h.z*by/100)*4);p.shin(s,(h.x-t.x*by/100)*4,(h.y-t.y*by/100)*4,(h.z-t.z*by/100)*4);}
+void planted_(Movement m){Physique b=adult_of(Grown.Woman,1750,66,25);for(int i=0;i<m.l.len();i+=1){Beat q=m.l[i];if(q.on==IN_AIR){continue;}
+    for(int n=0;n<60;n+=1){Rig r=boned(b,q.s);int l=lowest(b,r,0);int k=lowest(b,r,1);int s=0;if(k>l){s=1;}if(q.on<2){s=q.on;}int over=l-k;if(s==1){over=-over;}if(over<=3*PER_MM){break;}
+        bool straight=dot_(one_long(q.s.w(s,4)),one_long(q.s.w(s,5)))>WHOLE*96/100;if((n&1)==0&&!straight){knee_by_(q.s,s,-3);}else{knee_by_(q.s,1-s,3);}}}}
+Movement stroke_(int i){if(i==READY){return ready_();}if(i==SPLIT_STEP){return split_();}if(i==FLAT_SERVE){return serve_();}if(i==FOREHAND_DRIVE){return forehand_();}if(i==BACKHAND_DRIVE){return backhand_();}if(i==BACKHAND_SLICE){return slice_();}if(i==FOREHAND_VOLLEY){return volley_(false);}if(i==BACKHAND_VOLLEY){return volley_(true);}return smash_();}
+// Where the free hand is not told to go, it goes with the other arm's half of the body.
+void both_legs_(Stance p,int wide,int bend,int heel){                                // standing with both feet down, feet apart: wide and bend in hundredths, heel: how far the heels are up
+    for(int s=0;s<2;s+=1){int a=1-2*s;p.thigh(s,a*wide,-100+bend/3,bend);p.shin(s,a*wide/2,-98,-bend*8/10);p.foot(s,a*30,-heel,95);p.knee(s,a*30,0,95);}}
+// Knees soft, weight on the balls of the feet, racquet out in front, the other hand at its throat.
+Stance waiting_(){Stance p=standing_pose();p.pelvis(0,20,0);p.chest(0,28,0);p.head(0,6,0);both_legs_(p,30,56,14);p.upper_arm(LEFT_SIDE,24,-78,56);p.forearm(LEFT_SIDE,-34,8,93);p.hand(LEFT_SIDE,-40,20,88);p.palm(LEFT_SIDE,-70,-40,-20);p.fingers(LEFT_SIDE,420,120,260);return p;}
+Lead at_ready_(int at){return new Lead{at:at,grip:v3(-70,-330,390),along:w3_(26,46,84),face:w3_(90,0,-28)};}
+void ready_lead_(Movement m,int at){Lead l=at_ready_(at);m.lead(at,l.grip,l.along,l.face);}
+// THE GRIPS. A racquet's handle has eight sides, 45 degrees each; with the strings upright the top one is the first, and for a right hand they are counted clockwise from behind. What names a grip is the side the
+// knuckle at the root of the first finger and the heel of the hand lie on: the second for the continental, the third for the eastern forehand, the fourth for the semi-western (Wikipedia, 'Grip (tennis)', and
+// Tennis magazine's 'A Grip on Your Game'). The third side is flat behind the forehand's strings, which is 0 here.
+export const int CONTINENTAL=-45;export const int EASTERN=0;export const int SEMI_WESTERN=45;
+const int ACROSS_PALM=40;                                                            // how far from square the handle lies across a palm, degrees: SUPPOSED, for no figure was found; it goes from the root of the first finger to the heel of the hand
+// Serve, smash, slice and volleys: continental. Forehand: semi-western, the usual one on the tours. Two-handed backhand: continental below, and the upper hand as for a semi-western forehand of its own.
+export List<Grip> gripped_for_(int i){List<Grip> l=new List<Grip>();int turn=CONTINENTAL;if(i==FOREHAND_DRIVE){turn=SEMI_WESTERN;}
+    // In a backhand the strings hit with their other face, half way round from the palm's side.
+    if(i==BACKHAND_DRIVE||i==BACKHAND_SLICE||i==BACKHAND_VOLLEY){turn+=180;}l.push(new Grip{turn:SEMI_WESTERN,slant:ACROSS_PALM,up:162,firm:600});l.push(new Grip{turn:turn,slant:ACROSS_PALM,up:57,firm:600});return l;}
+export string grip_name(int turn){if(turn==CONTINENTAL){return "continental";}if(turn==EASTERN){return "eastern";}if(turn==SEMI_WESTERN){return "semi-western";}return "other";}
+Movement racquet_(string name,int strikes,int hands){Movement m=movement(name,BY_GEAR,RIGHT_SIDE,strikes);m.hands=hands;m.meets=TO_STRINGS;if(hands==2){m.limb=LEFT_SIDE;m.gap=95;}return m;}
+Movement ready_(){Movement m=racquet_("ready",0,1);Stance a=waiting_();Stance b=waiting_();both_legs_(b,30,50,18);b.pelvis(0,18,2);m.beat(0,a,BOTH_FEET);m.beat(400,b,BOTH_FEET);m.beat(800,a,BOTH_FEET);
+    m.lead(0,v3(-50,-397,403),w3_(-96,41,994),w3_(-986,-133,-90));m.lead(800,v3(-51,-333,364),w3_(67,639,765),w3_(-274,749,-602)); return m;}
+// The hop everybody makes as the other strikes, so as to land ready to go either way.
+Movement split_(){Movement m=racquet_("a split step",0,1);Stance a=waiting_();m.beat(0,a,BOTH_FEET);Stance u=waiting_();both_legs_(u,22,26,50);u.pelvis(0,14,0);u.chest(0,20,0);m.beat(130,u,IN_AIR);Stance d=waiting_();both_legs_(d,40,60,20);m.beat(330,d,BOTH_FEET);Stance e=waiting_();both_legs_(e,44,72,10);e.pelvis(0,24,0);m.beat(450,e,BOTH_FEET);m.beat(620,d,BOTH_FEET);ready_lead_(m,0);ready_lead_(m,620);return m;}
+// A platform serve: weight back, then up through both legs as the racquet drops behind, off the ground, and down on the front foot inside the court.
+Movement serve_(){Movement m=racquet_("a serve",1240,1);
+    Stance a=standing_pose();trunk_(a,-62,4,0,-66,8,0,-18,4);legs_(a,LEFT_SIDE,0,-98,16,-2,-99,-4,-46,0,88);legs_(a,RIGHT_SIDE,-22,-96,-16,-8,-99,-8,-98,0,-6);arm_(a,LEFT_SIDE,14,-78,56,-26,-20,93,300);m.beat(0,a,BOTH_FEET);
+    Stance b=standing_pose();trunk_(b,-68,0,-2,-76,2,-4,-20,-8);legs_(b,LEFT_SIDE,-6,-96,26,-4,-98,-14,-46,0,88);legs_(b,RIGHT_SIDE,-26,-95,-12,-6,-98,-14,-98,0,-6);arm_(b,LEFT_SIDE,20,10,97,10,40,90,120);m.beat(480,b,BOTH_FEET);
+    // the trophy: knees bent, hips out over the front foot, the tossing arm up, the shoulders tilted
+    Stance c=standing_pose();trunk_(c,-62,-14,-10,-84,-14,-22,-24,-34);legs_(c,LEFT_SIDE,-18,-80,56,0,-88,-48,-46,-10,86);legs_(c,RIGHT_SIDE,-34,-86,34,2,-84,-52,-80,-30,46);arm_(c,LEFT_SIDE,10,92,36,-2,98,14,100);m.beat(850,c,BOTH_FEET);
+    Stance d=standing_pose();trunk_(d,-44,-10,-8,-62,-16,-16,-14,-36);legs_(d,LEFT_SIDE,-10,-92,34,0,-96,-26,-40,-54,72);legs_(d,RIGHT_SIDE,-24,-95,12,-2,-94,-34,-56,-74,34);arm_(d,LEFT_SIDE,40,60,70,0,74,66,200);m.beat(1060,d,LEFT_SIDE);
+    Stance e=standing_pose();trunk_(e,-16,6,2,-18,6,14,-2,-32);legs_(e,LEFT_SIDE,-2,-99,2,0,-98,-16,-14,-90,42);legs_(e,RIGHT_SIDE,-18,-96,-8,-6,-92,-38,-20,-92,-20);arm_(e,LEFT_SIDE,46,-46,74,-60,10,78,360);m.beat(1160,e,IN_AIR);
+    Stance f=standing_pose();trunk_(f,2,14,8,4,16,26,2,-26);legs_(f,LEFT_SIDE,2,-98,-14,0,-96,-26,-8,-88,46);legs_(f,RIGHT_SIDE,-14,-93,-32,-8,-76,-64,-12,-92,-36);arm_(f,LEFT_SIDE,34,-80,40,-74,-16,64,420);m.beat(1240,f,IN_AIR);
+    Stance g=standing_pose();trunk_(g,18,32,8,34,48,12,4,8);legs_(g,LEFT_SIDE,0,-86,50,0,-98,-14,-6,-6,99);legs_(g,RIGHT_SIDE,-10,-84,-52,-4,-12,-98,-6,-84,-52);arm_(g,LEFT_SIDE,40,-88,4,-50,-50,66,420);m.beat(1410,g,LEFT_SIDE);
+    Stance h=standing_pose();trunk_(h,22,30,2,34,42,4,2,2);legs_(h,LEFT_SIDE,0,-88,46,0,-90,-42,-6,0,99);legs_(h,RIGHT_SIDE,-8,-98,8,-4,-40,-91,-6,-84,-50);arm_(h,LEFT_SIDE,40,-88,-6,-34,-50,74,400);m.beat(1580,h,LEFT_SIDE);
+    Stance k=waiting_();trunk_(k,8,24,0,8,32,0,0,4);legs_(k,RIGHT_SIDE,-16,-62,76,-6,-96,-24,-16,0,98);legs_(k,LEFT_SIDE,6,-98,-12,4,-80,-58,6,-60,78);m.beat(1840,k,RIGHT_SIDE);
+    m.lead(0,v3(-100,-290,364),w3_(-146,366,919),w3_(466,844,-262));m.lead(330,v3(-277,-584,2),w3_(-829,-478,-289),w3_(-474,875,-87));m.lead(620,v3(-418,-236,-325),w3_(-363,46,-930),w3_(729,634,-253));m.lead(850,v3(-390,98,-293),w3_(52,998,-11),w3_(755,-32,654));
+    m.lead(1010,v3(-346,174,-241),w3_(223,148,-963),w3_(876,-463,131));m.lead(1100,v3(-327,257,-237),w3_(-212,-665,-715),w3_(816,-523,244));m.lead(1175,v3(-359,443,-94),w3_(-294,-559,-774),w3_(953,-111,-281));m.lead(1240,v3(-369,628,191),w3_(513,853,86),w3_(0,-100,994));
+    m.lead(1330,v3(-101,180,642),w3_(-170,-611,772),w3_(-980,179,-73));m.lead(1410,v3(67,-232,500),w3_(260,-965,-26),w3_(-891,-250,376));m.lead(1540,v3(254,-421,236),w3_(610,-271,-744),w3_(-634,-730,-253));m.lead(1840,v3(-72,-332,389),w3_(312,545,777),w3_(395,669,-628)); return m;}
+// Shoulders right round, the racquet head dropped below the ball, and up the back of it. The finish is over the other shoulder.
+Movement forehand_(){Movement m=racquet_("a forehand",640,1);m.beat(0,waiting_(),BOTH_FEET);
+    Stance b=waiting_();trunk_(b,-46,14,0,-74,16,2,-16,8);legs_(b,LEFT_SIDE,16,-88,44,2,-92,-40,-10,-50,86);legs_(b,RIGHT_SIDE,-42,-84,32,-10,-92,-38,-84,0,54);arm_(b,LEFT_SIDE,-44,-50,74,-84,14,50,260);m.beat(230,b,BOTH_FEET);
+    Stance c=waiting_();trunk_(c,-62,12,-2,-104,12,4,-28,8);legs_(c,LEFT_SIDE,-4,-84,54,-4,-90,-42,-20,-56,80);legs_(c,RIGHT_SIDE,-50,-80,30,-10,-92,-38,-88,0,46);arm_(c,LEFT_SIDE,-74,-20,64,-94,6,32,160);m.beat(430,c,BOTH_FEET);
+    Stance d=waiting_();trunk_(d,-34,12,-2,-70,14,6,-18,12);legs_(d,LEFT_SIDE,10,-82,56,2,-96,-26,-4,-20,98);legs_(d,RIGHT_SIDE,-46,-86,16,-12,-90,-42,-76,-24,60);arm_(d,LEFT_SIDE,-10,-40,90,-84,10,52,220);m.beat(560,d,BOTH_FEET);
+    Stance e=waiting_();trunk_(e,2,8,0,-8,10,6,-10,14);legs_(e,LEFT_SIDE,16,-84,50,4,-96,-26,4,0,99);legs_(e,RIGHT_SIDE,-34,-93,-8,-12,-88,-46,-44,-50,74);arm_(e,LEFT_SIDE,62,-66,40,-46,30,82,380);m.beat(640,e,LEFT_SIDE);
+    Stance f=waiting_();trunk_(f,34,8,0,58,10,0,2,8);legs_(f,LEFT_SIDE,16,-90,40,6,-95,-28,12,0,99);legs_(f,RIGHT_SIDE,-22,-92,-30,-10,-74,-66,-20,-86,44);arm_(f,LEFT_SIDE,72,-64,10,10,56,80,300);m.beat(820,f,LEFT_SIDE);
+    Stance g=waiting_();trunk_(g,16,16,0,26,20,0,2,6);legs_(g,LEFT_SIDE,22,-90,38,6,-92,-38,20,0,98);legs_(g,RIGHT_SIDE,-34,-88,34,-14,-90,-40,-30,-20,94);m.beat(1080,g,BOTH_FEET);
+    m.lead(0,v3(-68,-327,392),w3_(234,503,831),w3_(930,-364,-41));m.lead(230,v3(-330,-95,121),w3_(55,994,88),w3_(269,-99,957));m.lead(430,v3(-424,39,-402),w3_(-168,592,-787),w3_(-685,503,525));
+    m.lead(540,v3(-465,-250,-379),w3_(-322,-142,-935),w3_(-779,601,176));m.lead(592,v3(-509,-379,-119),w3_(-613,-318,-722),w3_(-783,134,606));m.lead(640,v3(-452,-300,340),w3_(-998,-48,-2),w3_(0,-49,998));
+    m.lead(735,v3(-61,62,540),w3_(86,792,604),w3_(963,-220,151));m.lead(850,v3(238,130,333),w3_(702,229,-673),w3_(343,-938,38));m.lead(940,v3(162,-76,401),w3_(831,542,-122),w3_(438,-775,-453));
+    m.lead(1080,v3(-75,-330,388),w3_(242,509,825),w3_(959,-249,-128)); return m;}
+// Two hands. The lower hand is the right; the left does more of it.
+Movement backhand_(){Movement m=racquet_("a two-handed backhand",640,2);m.beat(0,waiting_(),BOTH_FEET);
+    Stance b=waiting_();trunk_(b,48,14,0,70,18,-2,16,8);legs_(b,RIGHT_SIDE,-14,-88,44,-2,-92,-40,10,-40,90);legs_(b,LEFT_SIDE,40,-86,30,10,-92,-38,84,0,54);m.beat(230,b,BOTH_FEET);
+    Stance c=waiting_();trunk_(c,68,16,2,96,20,-4,26,8);legs_(c,RIGHT_SIDE,16,-74,66,8,-94,-30,60,0,80);legs_(c,LEFT_SIDE,42,-88,14,10,-90,-42,90,0,44);m.beat(430,c,BOTH_FEET);
+    Stance d=waiting_();trunk_(d,46,16,2,66,18,-6,18,12);legs_(d,RIGHT_SIDE,10,-76,64,4,-97,-22,50,0,86);legs_(d,LEFT_SIDE,34,-92,-8,8,-86,-50,76,-30,56);m.beat(560,d,RIGHT_SIDE);
+    Stance e=waiting_();trunk_(e,22,12,0,22,14,-6,8,14);legs_(e,RIGHT_SIDE,-2,-84,54,0,-97,-20,40,0,90);legs_(e,LEFT_SIDE,24,-94,-20,8,-78,-62,50,-66,54);m.beat(640,e,RIGHT_SIDE);
+    Stance f=waiting_();trunk_(f,-16,8,0,-42,10,0,-2,8);legs_(f,RIGHT_SIDE,-10,-92,36,-4,-96,-26,20,0,98);legs_(f,LEFT_SIDE,16,-95,-20,8,-70,-70,24,-86,44);m.beat(820,f,RIGHT_SIDE);
+    Stance g=waiting_();trunk_(g,-10,16,0,-18,20,0,0,6);legs_(g,RIGHT_SIDE,-24,-90,36,-6,-92,-38,-14,0,98);legs_(g,LEFT_SIDE,34,-88,32,14,-90,-40,30,-20,94);m.beat(1080,g,BOTH_FEET);
+    m.lead(0,v3(-13,-357,396),w3_(210,755,620),w3_(-780,-252,572));m.lead(230,v3(212,-205,330),w3_(428,887,-170),w3_(-361,340,868));m.lead(430,v3(392,-150,8),w3_(136,423,-895),w3_(351,824,443));
+    m.lead(540,v3(372,-367,-24),w3_(352,-222,-908),w3_(661,746,73));m.lead(592,v3(329,-417,149),w3_(652,-401,-642),w3_(757,353,548));m.lead(640,v3(212,-321,430),w3_(999,-15,0),w3_(0,-19,999));
+    m.lead(735,v3(-242,-31,491),w3_(-398,814,420),w3_(-300,-549,779));m.lead(850,v3(-339,152,204),w3_(-666,355,-655),w3_(-702,-4,711));m.lead(940,v3(-242,29,376),w3_(-828,539,-149),w3_(-393,-371,840));
+    m.lead(1080,v3(-46,-390,448),w3_(104,561,820),w3_(-581,-634,508)); return m;}
+// One hand, high to low, the face open, the other arm thrown back to keep the shoulders from turning.
+Movement slice_(){Movement m=racquet_("a backhand slice",620,1);m.beat(0,waiting_(),BOTH_FEET);
+    Stance b=waiting_();trunk_(b,50,14,0,76,16,-2,20,8);legs_(b,RIGHT_SIDE,-10,-88,44,-2,-92,-40,20,-40,88);legs_(b,LEFT_SIDE,40,-86,30,10,-92,-38,86,0,50);arm_(b,LEFT_SIDE,64,-40,60,20,60,76,500);m.beat(220,b,BOTH_FEET);
+    Stance c=waiting_();trunk_(c,70,18,2,98,20,-6,30,8);legs_(c,RIGHT_SIDE,18,-68,72,8,-96,-24,60,0,80);legs_(c,LEFT_SIDE,40,-90,6,10,-88,-46,90,0,44);arm_(c,LEFT_SIDE,80,-20,40,10,66,70,560);m.beat(430,c,BOTH_FEET);
+    Stance e=waiting_();trunk_(e,56,20,2,66,22,-6,22,14);legs_(e,RIGHT_SIDE,8,-72,68,2,-99,-10,50,0,86);legs_(e,LEFT_SIDE,30,-90,-32,8,-74,-66,66,-60,44);arm_(e,LEFT_SIDE,72,-50,-50,50,-40,-76,340);m.beat(620,e,RIGHT_SIDE);
+    Stance f=waiting_();trunk_(f,46,16,2,44,18,-2,12,8);legs_(f,RIGHT_SIDE,4,-84,54,0,-96,-26,46,0,88);legs_(f,LEFT_SIDE,28,-86,-42,8,-70,-70,56,-74,34);arm_(f,LEFT_SIDE,68,-40,-62,44,-30,-84,300);m.beat(800,f,RIGHT_SIDE);
+    Stance g=waiting_();trunk_(g,16,18,0,18,24,0,4,6);legs_(g,RIGHT_SIDE,-22,-90,36,-6,-92,-38,-10,0,98);legs_(g,LEFT_SIDE,34,-88,32,14,-90,-40,34,-20,92);m.beat(1060,g,BOTH_FEET);
+    m.lead(0,v3(-62,-329,390),w3_(258,483,836),w3_(-342,-763,547));m.lead(220,v3(123,-62,328),w3_(537,842,-12),w3_(627,-390,674));m.lead(430,v3(252,115,119),w3_(202,639,-741),w3_(979,-142,145));
+    m.lead(560,v3(235,-40,247),w3_(699,595,-395),w3_(711,-526,465));m.lead(620,v3(179,-260,652),w3_(988,151,-21),w3_(0,140,990));m.lead(720,v3(-180,-418,559),w3_(521,88,848),w3_(-799,-296,522));
+    m.lead(800,v3(-329,-271,570),w3_(98,499,860),w3_(-826,-440,350));m.lead(1060,v3(-67,-334,392),w3_(251,495,831),w3_(-232,-802,549)); return m;}
+// A volley is a short push from the shoulder with a firm wrist, the far foot stepping across to it.
+Movement volley_(bool back){string n="a forehand volley";if(back){n="a backhand volley";}Movement m=racquet_(n,380,1);m.beat(0,waiting_(),BOTH_FEET);int a=1;int near=RIGHT_SIDE;int off=LEFT_SIDE;if(back){a=-1;near=LEFT_SIDE;off=RIGHT_SIDE;}
+    Stance b=waiting_();trunk_(b,-34*a,18,0,-56*a,20,2*a,-10*a,4);legs_(b,near,-a*36,-86,36,-a*10,-92,-38,-a*70,0,70);legs_(b,off,a*14,-84,50,a*2,-84,-52,-a*10,-40,90);if(back){arm_(b,LEFT_SIDE,44,-60,60,-20,40,88,480);}else{arm_(b,LEFT_SIDE,24,-60,74,-20,30,92,300);}m.beat(220,b,BOTH_FEET);
+    Stance c=waiting_();trunk_(c,-34*a,20,2*a,-46*a,22,4*a,-6*a,4);legs_(c,off,-a*10,-66,74,-a*2,-98,8,-a*20,10,97);legs_(c,near,-a*26,-94,-22,-a*10,-80,-60,-a*50,-60,60);if(back){arm_(c,LEFT_SIDE,70,-60,-30,60,-30,-70,320);}else{arm_(c,LEFT_SIDE,44,-60,60,20,40,88,260);}m.beat(380,c,off);
+    Stance d=waiting_();trunk_(d,-18*a,20,0,-18*a,22,0,-2*a,4);legs_(d,off,-a*8,-72,68,-a*2,-96,-20,-a*16,0,98);legs_(d,near,-a*22,-92,-32,-a*8,-74,-66,-a*36,-70,60);if(back){arm_(d,LEFT_SIDE,66,-64,-20,40,-30,-70,300);}m.beat(560,d,off);m.beat(860,waiting_(),BOTH_FEET);
+    if(back){m.lead(0,v3(-72,-329,389),w3_(232,504,831),w3_(-344,-756,555));m.lead(220,v3(139,-123,375),w3_(562,814,-142),w3_(468,-172,866));m.lead(320,v3(159,-133,418),w3_(713,700,9),w3_(313,-331,889));m.lead(380,v3(161,-186,622),w3_(800,599,-29),w3_(0,49,998));m.lead(470,v3(55,-244,592),w3_(833,489,256),w3_(-339,86,936));m.lead(560,v3(20,-265,581),w3_(679,631,372),w3_(-432,-65,899));m.lead(860,v3(-67,-332,391),w3_(181,525,830),w3_(-297,-776,556));}
+    else{m.lead(0,v3(-65,-330,394),w3_(187,598,779),w3_(397,679,-616));m.lead(220,v3(-327,-85,295),w3_(-360,930,-60),w3_(906,335,-255));m.lead(320,v3(-384,-102,328),w3_(-622,756,-200),w3_(566,612,550));m.lead(380,v3(-628,-191,136),w3_(-806,590,-29),w3_(0,49,998));m.lead(470,v3(-505,-294,408),w3_(-672,607,423),w3_(731,630,259));m.lead(560,v3(-258,-247,489),w3_(-449,740,499),w3_(796,585,-149));m.lead(860,v3(-67,-328,389),w3_(188,588,786),w3_(361,702,-612));}
+    return m;}
+// Overhead, out of the air: a serve with half the wind-up, the other hand pointing at the ball.
+Movement smash_(){Movement m=racquet_("a smash",760,1);m.beat(0,waiting_(),BOTH_FEET);
+    Stance b=standing_pose();trunk_(b,-60,4,-2,-80,2,-8,-20,-26);legs_(b,LEFT_SIDE,0,-90,42,-2,-94,-32,-40,-20,88);legs_(b,RIGHT_SIDE,-40,-88,20,-6,-92,-38,-92,0,20);arm_(b,LEFT_SIDE,16,70,68,4,96,24,120);m.beat(320,b,BOTH_FEET);
+    Stance c=standing_pose();trunk_(c,-54,-4,-6,-76,-8,-16,-18,-32);legs_(c,LEFT_SIDE,-4,-90,42,0,-92,-38,-36,-30,86);legs_(c,RIGHT_SIDE,-34,-90,18,-2,-86,-50,-80,-40,34);arm_(c,LEFT_SIDE,18,90,40,4,96,24,120);m.beat(520,c,BOTH_FEET);
+    Stance e=standing_pose();trunk_(e,-20,2,2,-24,2,10,-4,-30);legs_(e,LEFT_SIDE,-2,-97,20,0,-97,-20,-20,-70,66);legs_(e,RIGHT_SIDE,-18,-97,-6,-6,-92,-36,-30,-86,20);arm_(e,LEFT_SIDE,50,-20,80,-30,40,84,320);m.beat(680,e,LEFT_SIDE);
+    Stance f=standing_pose();trunk_(f,2,12,6,4,14,22,2,-22);legs_(f,LEFT_SIDE,2,-98,16,0,-98,-16,-8,-50,84);legs_(f,RIGHT_SIDE,-14,-95,-24,-8,-84,-52,-12,-90,-20);arm_(f,LEFT_SIDE,36,-80,40,-70,-10,68,420);m.beat(760,f,LEFT_SIDE);
+    Stance g=standing_pose();trunk_(g,18,24,4,32,34,8,4,6);legs_(g,LEFT_SIDE,2,-94,32,0,-96,-26,-6,0,99);legs_(g,RIGHT_SIDE,-12,-94,-28,-6,-44,-88,-8,-86,-44);arm_(g,LEFT_SIDE,40,-88,4,-46,-46,70,420);m.beat(930,g,LEFT_SIDE);
+    // the free arm waits, tucked in, until the racquet has come back past it
+    Stance o=standing_pose();trunk_(o,22,30,2,34,42,4,2,2);legs_(o,LEFT_SIDE,0,-88,46,0,-90,-42,-6,0,99);legs_(o,RIGHT_SIDE,-8,-98,8,-4,-40,-91,-6,-84,-50);arm_(o,LEFT_SIDE,40,-88,-6,-34,-50,74,400);m.beat(1100,o,LEFT_SIDE);
+    Stance h=waiting_();legs_(h,RIGHT_SIDE,-18,-72,66,-6,-96,-22,-16,0,98);legs_(h,LEFT_SIDE,8,-97,-8,4,-82,-56,8,-60,78);m.beat(1360,h,RIGHT_SIDE);
+    m.lead(0,v3(-76,-334,384),w3_(180,610,770),w3_(265,724,-636));m.lead(320,v3(-389,94,-293),w3_(25,998,38),w3_(862,-41,504));m.lead(530,v3(-335,180,-247),w3_(228,222,-947),w3_(919,-369,135));m.lead(620,v3(-337,250,-233),w3_(-183,-659,-729),w3_(946,-319,50));
+    m.lead(695,v3(-358,423,-95),w3_(-320,-587,-743),w3_(802,249,-542));m.lead(760,v3(-353,603,280),w3_(329,916,226),w3_(0,-240,970));m.lead(850,v3(-99,159,609),w3_(-131,-805,577),w3_(-991,100,-84));m.lead(930,v3(68,-241,490),w3_(220,-972,-68),w3_(-881,-229,413));
+    m.lead(1060,v3(256,-421,239),w3_(555,-335,-761),w3_(-653,-742,-149));m.lead(1360,v3(-83,-330,404),w3_(382,584,715),w3_(441,563,-697)); return m;}
+export Movement left_handed(Movement a){Movement m=movement(a.name,a.with_,1-a.limb,a.strikes);m.hands=a.hands;m.gap=a.gap;m.meets=a.meets;for(int i=a.grips.len()-1;i>=0;i-=1){m.grips.push(a.grips[i]);}
+    for(int i=0;i<a.l.len();i+=1){Beat t=a.l[i];int on=t.on;if(on<2){on=1-on;}m.beat(t.at,mirrored(t.s),on);}for(int i=0;i<a.led.len();i+=1){Lead l=a.led[i];m.lead(l.at,p3(-l.grip.x,l.grip.y,l.grip.z),p3(-l.along.x,l.along.y,l.along.z),p3(-l.face.x,l.face.y,l.face.z));}return m;}
+// The same stroke to a ball `up` mm higher, or lower: the hand's path about the ball is moved, and the arm and the lean of the racquet see to the rest. Good for a quarter of a metre either way.
+export Movement raised(Movement a,int up){up=m_clamp(up,-260,260);Movement m=movement(a.name,a.with_,a.limb,a.strikes);m.l=a.l;m.hands=a.hands;m.gap=a.gap;m.meets=a.meets;m.grips=a.grips;
+    for(int i=0;i<a.led.len();i+=1){Lead l=a.led[i];int far=m_abs(l.at-a.strikes);int k=m_clamp(1000-m_max(far-60,0)*1000/160,0,1000);m.lead(l.at,p3(l.grip.x,l.grip.y+up*k/1000,l.grip.z),l.along,l.face);}return m;}
+// ---- about the ball
+const int NEAR_BALL=28;                                                              // ms each side of the ball that are worked out
+P3 turned_by_(P3 a,P3 b,int angle){return spun_(a,b,turn_sine_(angle),turn_cosine_(angle));}                       // a turned towards b, which is square to it
+// The movement with its strings going at v (mm a second) and looking along `face` (2^20) as they meet the ball. The hand makes some of that speed and turning about it makes the rest.
+export Movement through_ball_(Movement a,P3 v,P3 face){
+    Lead c=a.led_at(a.strikes);for(int i=0;i<a.led.len();i+=1){if(a.led[i].at==a.strikes){c=a.led[i];}}
+    int w=dot_(c.along,face);P3 along=one_long(p3((c.along.x-((face.x*w)>>20))*16,(c.along.y-((face.y*w)>>20))*16,(c.along.z-((face.z*w)>>20))*16));
+    int down=(v.x*along.x+v.y*along.y+v.z*along.z)>>20;P3 square=p3(v.x-((along.x*down)>>20),v.y-((along.y*down)>>20),v.z-((along.z*down)>>20));int l=m_max(whole_root_(square.x*square.x+square.y*square.y+square.z*square.z),1);P3 to=one_long(p3(square.x*1000,square.y*1000,square.z*1000));
+    int hand=m_min(l*42/100,9000);P3 vg=p3(((to.x*hand)>>20)+((along.x*down)>>20),((to.y*hand)>>20)+((along.y*down)>>20),((to.z*hand)>>20)+((along.z*down)>>20));int turning=(l-hand)*1000/TO_STRINGS;     // thousandths of a radian a second
+    Movement m=movement(a.name,a.with_,a.limb,a.strikes);m.l=a.l;m.hands=a.hands;m.gap=a.gap;m.meets=a.meets;m.grips=a.grips;bool done=false;
+    for(int i=0;i<a.led.len();i+=1){Lead q=a.led[i];if(q.at<a.strikes-NEAR_BALL-8||q.at>a.strikes+NEAR_BALL+8){if(q.at>a.strikes&&!done){done=true;round_ball_(m,c,along,face,to,vg,turning);}m.led.push(q);}}return m;}
+void round_ball_(Movement m,Lead c,P3 along,P3 face,P3 to,P3 vg,int turning){for(int k=-2;k<=2;k+=1){int dt=k*NEAR_BALL/2;int an=turning*dt/1000*WHOLE_TURN/6283;
+        P3 y=turned_by_(along,to,an);P3 f=face;int fa=dot_(face,to);int side=dot_(face,across_both(along,to));P3 t2=turned_by_(to,less_(along),an);P3 s=across_both(along,to);f=one_long(p3(((t2.x>>4)*(fa>>4)+(s.x>>4)*(side>>4)),((t2.y>>4)*(fa>>4)+(s.y>>4)*(side>>4)),((t2.z>>4)*(fa>>4)+(s.z>>4)*(side>>4))));
+        m.lead(c.at+dt,p3(c.grip.x+vg.x*dt/1000,c.grip.y+vg.y*dt/1000,c.grip.z+vg.z*dt/1000),y,f);}}
+// What the shoulders are doing is allowed for: the strings' real speed is measured on this body and what it lacks is added, four times over.
+export Movement to_send(Physique b,Movement a,P3 v,P3 face){P3 ask=v;Movement m=through_ball_(a,ask,face);for(int i=0;i<4;i+=1){Hit h=played(b,m).hit(b);ask=p3(ask.x+(v.x-h.going.x)*9/10,ask.y+(v.y-h.going.y)*9/10,ask.z+(v.z-h.going.z)*9/10);m=through_ball_(a,ask,face);}return m;}
+// The usual ball for each stroke: how fast the strings go through it, mm a second, and how they look. What lib/strings asks for, for a rally ball come to that place.
+export P3 usual_speed(int i){if(i==FLAT_SERVE){return p3(0,400,37400);}if(i==FOREHAND_DRIVE){return p3(0,11600,17600);}if(i==BACKHAND_DRIVE){return p3(0,8900,15900);}if(i==BACKHAND_SLICE){return p3(0,-4400,12100);}if(i==SMASH){return p3(0,-3000,28000);}return p3(0,-2500,6700);}
+export P3 usual_face(int i){if(i==FLAT_SERVE){return w3_(0,-10,99);}if(i==FOREHAND_DRIVE){return w3_(0,-5,100);}if(i==BACKHAND_DRIVE){return w3_(0,-2,100);}if(i==BACKHAND_SLICE){return w3_(0,14,99);}if(i==SMASH){return w3_(0,-24,97);}return w3_(0,5,100);}

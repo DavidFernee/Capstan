@@ -1,0 +1,29 @@
+// Keel tennis: score. A match, kept as Rules 5 to 7, 10 and 14 of the ITF Rules of Tennis 2026 have it, with a last set settled by a tie-break to ten.
+//
+//   Match_ m=match_of(3);   m.point(0);   m.said()   m.server()   m.deuce_side()   m.ends_changed()   m.won_by()
+//
+// Players are 0 and 1, and 0 serves first. A tie-break is to seven, two ahead, at six games all; in the last set, to ten.
+export struct Match_ { int best;List<int> points;List<int> games;List<int> sets;List<int> past;int first;int played;int swaps;bool tie;int winner;       // past: games of each finished set, 0's and 1's; first: who served first in this game or tie-break; played: points in this game
+    bool last_set(){return self.sets[0]+self.sets[1]==self.best-1;}
+    int to_win_(){if(!self.tie){return 4;}if(self.last_set()){return 10;}return 7;}
+    int won_by(){return self.winner;}
+    // In a tie-break the first serves one point, and then each serves two.
+    int server(){if(!self.tie){return self.first;}if(((self.played+1)/2)%2==0){return self.first;}return 1-self.first;}
+    // Serving from the right on the first point of a game, and turn about.
+    bool deuce_side(){return self.played%2==0;}
+    int ends_changed(){return self.swaps;}
+    void point(int who){
+        if(self.winner>=0){return;}self.points[who]+=1;self.played+=1;int a=self.points[who];int b=self.points[1-who];
+        if(a>=self.to_win_()&&a-b>=2){self.game_(who);return;}if(self.tie&&self.played%6==0){self.swaps+=1;}}
+    void game_(int who){
+        bool was=self.tie;self.games[who]+=1;self.points[0]=0;self.points[1]=0;self.played=0;self.first=1-self.first;self.tie=false;int a=self.games[who];int b=self.games[1-who];int all_=a+b;
+        if(was||(a>=6&&a-b>=2)){self.past.push(self.games[0]);self.past.push(self.games[1]);self.games[0]=0;self.games[1]=0;self.sets[who]+=1;if(self.sets[who]>self.best/2){self.winner=who;return;}
+            if(all_%2==1){self.swaps+=1;}else{self.due=true;}return;}                      // an even number of games: they change after the first of the next set, as they would have anyway
+        if(a==6&&b==6){self.tie=true;}if(all_%2==1){self.swaps+=1;}self.due=false;}
+    bool due;
+    // As an umpire calls it: the server's points first.
+    string said(){if(self.winner>=0){return $"game, set and match, {self.sets[self.winner]} sets to {self.sets[1-self.winner]}";}int s=self.server();int a=self.points[s];int b=self.points[1-s];if(self.tie){return $"{a} {b}";}
+        if(a>=3&&b>=3){if(a==b){return "deuce";}if(a>b){return "advantage server";}return "advantage receiver";}if(a==b){return called_(a)+" all";}return called_(a)+" "+called_(b);}
+}
+string called_(int n){if(n==0){return "love";}if(n==1){return "15";}if(n==2){return "30";}return "40";}
+export Match_ match_of(int best){return new Match_{best:best,points:new List<int>(2,0),games:new List<int>(2,0),sets:new List<int>(2,0),past:new List<int>(),first:0,played:0,swaps:0,tie:false,winner:-1,due:false};}
