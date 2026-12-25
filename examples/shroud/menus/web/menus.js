@@ -63,9 +63,11 @@ const open = async o => {
 
   // What the menu gives to be heard. The page may bring its own player, which is then left open.
   const ear = o.sounds && typeof Sound !== 'undefined' ? o.sound || Sound.open() : null, craft = ear && await Sound.maker(o.sounds), hums = [];
-  const ready = () => { if (!ear) return; for (const k of ints(w.noises()).slice()) { const n = 'menu' + k; if (ear.has(n)) continue; const m = craft(k); if (k === 32) { hall = m; ear.room(m.rate, m.samples, 0); } else ear.add(n, m.rate, m.round, m.samples); } }; let hall = null, vol = -1, echo = -1;
+  // One sound at a time with a breath between, since the longest take a third of a second to work out and the picture must not wait for all of them.
+  const wanted = [], asked = new Set(), next = () => { if (gone || !wanted.length) return; const k = wanted.shift(), m = craft(k); if (k === 32) { hall = m; ear.room(m.rate, m.samples, 0); } else ear.add('menu' + k, m.rate, m.round, m.samples); setTimeout(next, 30); };
+  const ready = () => { if (!ear) return; const idle = !wanted.length; for (const k of ints(w.noises()).slice()) if (!asked.has(k) && !ear.has('menu' + k)) { asked.add(k); wanted.push(k); } if (idle) setTimeout(next, 30); }; let hall = null, vol = -1, echo = -1;
   const hear = () => { if (!ear) return; const l = ints(w.heard()); let i = 0; const v = l[i++], e = l[i++]; if (v !== vol) ear.loudness(vol = v); if (hall && Math.abs(e - echo) > 5) ear.room(0, null, (echo = e) / 256);
-    for (let n = l[i++], k = 0; k < n; k++) { const which = l[i++], loud = l[i++], fast = l[i++], h = hums[k] ||= { l: null, loud: 0, fast: 0 }; if (!which || !loud && !h.l) continue; h.l ||= ear.loop('menu' + which); if (Math.abs(loud - h.loud) > 2 || loud !== h.loud && !loud || Math.abs(fast - h.fast) > 1) h.l.set({ loud: (h.loud = loud) / 256, rate: (h.fast = fast) / 256, over: .1 }); }
+    for (let n = l[i++], k = 0; k < n; k++) { const which = l[i++], loud = l[i++], fast = l[i++], h = hums[k] ||= { l: null, loud: 0, fast: 0 }; if (!which || !loud && !h.l || !ear.has('menu' + which)) continue; h.l ||= ear.loop('menu' + which); if (Math.abs(loud - h.loud) > 2 || loud !== h.loud && !loud || Math.abs(fast - h.fast) > 1) h.l.set({ loud: (h.loud = loud) / 256, rate: (h.fast = fast) / 256, over: .1 }); }
     for (let n = l[i++]; n--;) { const which = l[i++], loud = l[i++], side = l[i++], wait = l[i++]; ear.play('menu' + which, { loud: loud / 256, pan: side / 256, delay: wait / 1000 }); } };
 
   // The menu is laid out for the shape of the window, 900 high or 700 wide, and made again when that changes much.
