@@ -1,0 +1,28 @@
+// Iron rusting inside timber: a nail or bolt in wood that is damp or wet, how deep the rust has gone, and how much of the iron is left to bear.
+//
+//   Rust r=new_rust(timber_sour("jarrah"),true,SLOWING);r.day(n.moist);        a bolt in jarrah, on a day when the wood is so wet: a Nook of trapped.cap says how wet
+//   r.deep()                                                                    thousandths of a millimetre gone from its face so far
+//   pin_left(qn(20,1000),r.deep())                                              what is left of a 20 mm bolt, m, for bolt_bears in fasten.cap
+//
+// Moisture is per cent of the dry wood; depths of rust are thousandths of a millimetre, as in change.cap; thickness metres. Any argument from 0 to 1,000,000 is safe; nothing is allocated once made. Needs real.cap and load.cap.
+//
+// CSIRO's Manual 6, Embedded corrosion of fasteners: https://www.fwpa.com.au/wp-content/uploads/2013/04/ManualNo6-EmbeddedCorrosion.pdf . None in wood under 15% moisture; from there it grows evenly to its most at 20%; and that is the greater the sourer the wood. For plain steel, fresh water and timber not treated with copper.
+// How sour a timber is, its pH: from that manual for the timbers it was read for. Others go by its rule for those not tested: 3.5 for a eucalypt, 4.5 for any other.
+export int timber_sour(string name){if(name=="jarrah"){return qn(33,10);}if(name=="grey ironbark"){return q_int(4);}if(name=="spotted gum"){return qn(45,10);}if(name=="Oregon"){return qn(35,10);}if(name=="hoop pine"){return qn(52,10);}if(name=="Huon pine"){return qn(45,10);}if(name=="river red gum"){return qn(35,10);}return qn(45,10);}
+// How deep in its first 120 days.
+export int iron_eats(int moisture,int sour,bool hardwood){int s=q_int(7)-q_clamp(sour,q_int(2),q_int(7));int most=4*s-q_int(4);if(hardwood){most=6*s-q_int(7);}return q_mul(q_max(most,0),q_clamp((moisture-q_int(15))/5,0,Q_ONE));}
+// HOW IT GOES ON, and here the sources differ. The manual has it slow down as rust builds up, by the power 0.6 of the time; American tests of 17 years found it steady (https://cdn.intechopen.com/pdfs/46241.pdf). Twenty years at 20% moisture took 120, 6 a year (GTR-FPL-220, https://research.fs.usda.gov/download/treesearch/43848.pdf,
+// seen in a search extract): between the two here. Take SLOWING for the least it is likely to be and STEADY for the most, in fresh water.
+export const int SLOWING=161061274;export const int STEADY=268435456;           // 0.6; 1
+export struct Rust { int sour;bool hardwood;int slows;int sum;int days;         // sum: the depth so far to the power of one over slows, so that wet and dry days can follow in any order
+    void day(int moisture){int e=iron_eats(moisture,self.sour,self.hardwood);self.days+=1;if(e>0){self.sum=q_min(self.sum+up(q_div(lg(e),q_clamp(self.slows,Q_ONE/4,Q_ONE)))/120,FULL);}}
+    int deep(){if(self.sum<=0){return 0;}return up(q_mul(lg(self.sum),q_clamp(self.slows,Q_ONE/4,Q_ONE)));}}
+export Rust new_rust(int sour,bool hardwood,int slows){return new Rust{sour:sour,hardwood:hardwood,slows:slows,sum:0,days:0};}
+// The same for wood that stays as wet as it is, after so many years. The most it says is 1,000,000, a metre.
+export int rust_deep(int moisture,int sour,bool hardwood,int slows,int years){int e=iron_eats(moisture,sour,hardwood);if(e<=0||years<=0){return 0;}return q_min(up(lg(e)+q_mul(lg(years)+LN_120THS,q_clamp(slows,Q_ONE/4,Q_ONE))),q_int(1000000));}
+const int LN_120THS=298609107;                                                  // 365 over 120
+// SALT is the great unknown. How fast iron goes in salty timber was not found measured. Iron lying open to the sea loses a tenth of a millimetre a year over the long run, by old wrecks (https://www.frontiersin.org/journals/marine-science/articles/10.3389/fmars.2016.00038/full, seen in a search extract): take it as a ceiling, ASSUMED.
+export const int SEA_IRON=26843545600;                                          // 100 a year
+// What is left of a round pin that rust has eaten to such a depth on every side, m; and of its strength in tension or shear, a share, which goes as its area. In bending it goes as the cube of what is left.
+export int pin_left(int thick,int rust){return q_max(thick-q_min(q_max(rust,0),q_int(1000000))/500000,0);}
+export int pin_share(int thick,int rust){if(thick<=0){return 0;}int k=q_div(pin_left(thick,rust),thick);return q_mul(k,k);}

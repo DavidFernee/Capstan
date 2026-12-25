@@ -664,10 +664,47 @@ So what counts is keeping the salt there, not how much there was at first. Sea w
 
 **The price.** In air damper than 0.753, salt draws water: 5% of it adds 21 points of moisture at 0.85 and 57 at 0.95. That brine will not feed rot, but it lies against the iron.
 
+**A real boat.** Five pieces of wood round the nails of an old one, *Peggy* on the Isle of Man, [held 0.29 to 0.93% of chloride](https://manxnationalheritage.im/wp-content/uploads/2021/04/Peggy-Analaytical-Report.pdf), which is 0.5 to 1.5% if it was all table salt. By this, even the saltiest is protected only up to about 24% moisture, where rot hardly starts anyway: above that it is slowed, and less the wetter it gets.
+
 - **ASSUMED:** all the salt is dissolved in all the water, evenly through the wood; rot goes as the fungus grows; every rot fungus is like the one measured. Twelve others stopped at much the same point, 0.968 (seen in a search extract).
 - **Not known:** how fast rain washes salt out of a joint. The shares above are what-ifs. Rock salt packed between frames is made good as it dissolves, which is as if none were washed out.
-- **Left out:** the harm salt does to wood itself as it dries to crystals, how fast it rusts bolts, and other salts. Crude lake salt [did not protect bamboo](https://www.sciencedirect.com/science/article/pii/S2773139124000375).
+- **Left out:** the harm salt does to wood itself as it dries to crystals, how fast it rusts bolts (stage 4s), and other salts. Crude lake salt [did not protect bamboo](https://www.sciencedirect.com/science/article/pii/S2773139124000375).
 - **Not for deciding how to treat a real ship.**
+
+## Stage 4s: iron rusting in timber (`lib/rust.cap`)
+
+A `Rust` follows a nail or bolt day by day: give it how wet the wood is (`moist`, from a `Nook` of stage 4q) and `deep` is how far the rust has gone, in thousandths of a millimetre. `rust_deep` does it at one go for wood that stays as wet as it is. `pin_left` is what is left of the bolt, for `bolt_bears` of `lib/fasten.cap`, and `pin_share` its strength when pulled. `timber_sour` is how sour a timber is, which is what eats iron.
+
+The rule is [CSIRO's](https://www.fwpa.com.au/wp-content/uploads/2013/04/ManualNo6-EmbeddedCorrosion.pdf): no rust in wood under 15% moisture, the most at 20%, and more the sourer the timber. Jarrah is among the sourest.
+
+**How it goes on is disputed.** CSIRO has rust slow down with the years (`SLOWING`). An American [test of 17 years](https://cdn.intechopen.com/pdfs/46241.pdf) found it steady (`STEADY`). Take them as the least and the most, in fresh water.
+
+| Held against | Measured | This says |
+|---|---|---|
+| 11 laboratory tests in wet timber, 120 days, which the rule was fitted to | | 8 within twice; 29% high on average |
+| 20 years in timber at 20% moisture | 120 | 71 slowing, 365 steady |
+| 26 nails under eaves and floors at five places, in a year | 2.3 on average | 6.9 |
+
+(Thousandths of a millimetre.) So for nails out of the rain it says three times too much, and 19 of the 26 rusted less than half what it says; none rusted twice what it says. CSIRO's manual cuts its figures to match those nails, but cut so they would give 11 for the twenty years, where 120 was measured. They are left uncut.
+
+**A 20 mm bolt** holding a jarrah plank to the head of a jarrah frame, Melbourne:
+
+| How it lies | Years | Bolt left | Pulled, share of its strength | Pushed sideways |
+|---|---|---|---|---|
+| Dry, below deck | 50 | 19.8 mm | 98% | 99% |
+| Under a leaking seam, fresh water | 10 | 19.2 | 92% | 94% |
+| | 30 | 17.5 | 77% | 84% |
+| | 50 | 15.9 | 63% | 73% |
+| As if open to the sea: a ceiling | 30 | 14 | 49% | 58% |
+| | 50 | 10 | 25% | 31% |
+
+The first four rows are at the steady rate, the most it is likely to be. Slowing, the leaking seam takes only 0.29 mm off each side in 50 years.
+
+- **Not known: what salt does.** No measurement was found of iron in salty timber. The ceiling is iron lying in the open sea, a tenth of a millimetre a year on [old wrecks](https://www.frontiersin.org/journals/marine-science/articles/10.3389/fmars.2016.00038/full), and that a bolt in timber never goes faster is ASSUMED.
+- **ASSUMED:** rust eats evenly all round and along. Real bolts waste most in places, often where two timbers meet, and that is where they break.
+- **Second hand:** the twenty years at 20% moisture, and the figure for wrecks, were seen only in search extracts. How sour river red gum is goes by CSIRO's rule for eucalypts not tested; white oak, redwood and Baltic pine by its rule for other timbers.
+- **Left out:** the wood that rusting iron spoils round it; copper or bronze touching iron, which eats it far faster; zinc coats; treated timber; stainless steel.
+- **Not for deciding whether a real fastening is sound.**
 
 ## Stage 5: marks to be drawn (`lib/marks.cap`), and a demonstration
 
