@@ -41,7 +41,7 @@ Physique b=body_of(Grown.Man,1800,80,28,600,250,0,shares);   // or a body with t
 ```
 
 - **Skin** (`lib/hide`): colour, undertone, mottling, freckles, moles and sun of one's own. The veins of an arm run on from the pattern Keel's hand library gives the same number.
-- **Hair** comes from Keel's hair, `research/keel-hair` (#1378): `anyone` gets a cut, a curl and a colour of their own from `hair_of`, and an old `cut` and `hair` still work (`lib/barber`). The files are copies of that branch at `5519c156`, unchanged and in the same places, so that the two meet cleanly.
+- **Hair** comes from Keel's hair, `research/keel-hair` (#1378): `anyone` gets a cut, a curl and a colour of their own from `hair_of`, and an old `cut` and `hair` still work (`lib/barber`). The files are copies of that branch at `e9976450`, unchanged and in the same places, so that the two meet cleanly.
 - **Shoulders and chests.** A shoulder hangs at 818 thousandths of height (Drillis and Contini, 1966), where it used to stand at 854, as if everybody were shrugging. A man's chest reaches down to a rounded fold below the nipple, about 17 cm under the notch of the breastbone; it used to end 5 cm higher. The proportions of a lean chest and middle follow one consenting adult's, judged by eye.
 - **Middles** (`lib/belly`): abs in two to four rows, never quite level; the teeth of the serratus; flat bellies; round ones; and navels of three kinds.
 - **Muscle** (`share_of`): each of eleven muscles has its own share, so nobody's shoulders, chest, back, arms, glutes and legs are all in proportion. `shares` lets training change them.
