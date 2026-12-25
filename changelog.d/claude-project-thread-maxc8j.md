@@ -17,3 +17,7 @@
   so arms overhead make an oval where they had made a V. `on_the_blade()` says which muscles move the shoulder blade.
 - Keel's medical library: travelling on pointe in tiny steps, along any path and facing any way, with each foot staying
   where it came down; and going down on to one knee and sitting back on the heel, as Fokine's *The Dying Swan* ends.
+- Keel's medical library: the whole of Fokine's *The Dying Swan*, his 53 movements set to the 28 bars of Saint-Saens'
+  *Le Cygne*, danced by the bones and muscles without a foot sliding or a joint jumping (`motion/swan`); a body put with
+  its balance and its feet where they are wanted (`motion/placed`); and a way of writing a movement down that any other
+  body can use (`motion/record`). The knees are eased less on pointe, and the legs turned out less.

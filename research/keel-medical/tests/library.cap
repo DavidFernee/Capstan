@@ -2786,3 +2786,61 @@ test "a body goes down on to its knee, and sits, with something always on the fl
     Spot head=moved_with(a,sat.pose,true,g,spot(0,16500*a.tall/1750,0),"cranium");
     assert(head.y+sat.by.y-floor_<5500&&head.x<joint_posed(a,sat.pose,true,g,0,1).x-3000);
 }
+test "a foot is put where it is wanted, whatever the body does over it" {
+    Patient p=grown_woman(1650);Atlas a=p.atlas_();assert(a.many()>10);GrownUp g=grown_up(26);
+    // The angle whose tangent it is, all the way round.
+    for(int i=-17;i<=18;i+=1){int t=i*100+7;int back_=angle_of(fx_sin(t*ONE/3600)/8,fx_cos(t*ONE/3600)/8);assert(fx_abs(back_-t)<=2||fx_abs(back_-t)>=3598);}
+    Hold like=named_in(ballet_forms(),"arms in second");Sole tip=soles(a)[2];
+    // The feet apart, one flat and one up on its toes, while the body turns over them, sinks, and moves from one to the other.
+    Foothold l=foothold(spot(-1200,0,1500),0,0,200);Foothold r=foothold(spot(900,0,-1300),400,400,300);
+    for(int i=0;i<=8;i+=1){
+        Stand s=new Stand{over:spot(-600+i*100,0,600-i*150),high:-900-i*60,facing:i*20-80,left:l,right:r};Moment_ m=stood_at(a,s,like,true,g);
+        assert(m.facing==s.facing);
+        Spot q=in_room(a,m,true,g,tip);Spot n=in_room(a,m,true,g,other_(tip));
+        assert(length_(q,l.tip)<30&&length_(n,r.tip)<30);
+        Spot c=faced(balance_of(a,m.pose,true,g),m.facing);assert(fx_abs(c.x+m.by.x-s.over.x)<60&&fx_abs(c.z+m.by.z-s.over.z)<60);
+    }
+}
+test "the swan's 53 movements come in order, inside the music" {
+    List<Named_> l=swan_movements();assert(l.len()==53);assert(l[0].at_==0);
+    for(int i=0;i<53;i+=1){assert(l[i].number==i+1);assert(l[i].what.len()>=4);if(i>0){assert(l[i].at_>l[i-1].at_);}}
+    assert(l[52].at_<swan_lasts());assert(swan_lasts()==swan_ms(BARS+1,0));assert(swan_lasts()>170000&&swan_lasts()<180000);
+    for(int b=1;b<=BARS;b+=1){assert(swan_ms(b+1,0)-swan_ms(b,0)>=BEAT*6);}   // it slows and never hurries
+}
+test "the whole dance is danced: no foot slides, nothing jumps, and the floor is under it" {
+    Patient p=grown_woman(1650);Atlas a=p.atlas_();assert(a.many()>10);GrownUp g=grown_up(26);
+    Swan s=the_swan(a,true,g);assert(s.parts_()>10);Recorder r=recorder(a,true,g);assert(r.leg>6500&&r.leg<8500);assert(r.a.many()>10);
+    int knelt=0;int lowest=0;int highest=0;
+    // Pairs of moments a fiftieth of a second apart, all the way through.
+    for(int t=0;t<swan_lasts()-20;t+=430){
+        Moment_ m=s.at_(t);Moment_ n=s.at_(t+20);List<int> u=r.line(m,t);List<int> v=r.line(n,t+20);
+        assert(u.len()==COLUMNS&&v.len()==COLUMNS);assert(u[0]==t);
+        assert(u[73]+u[76]+u[79]+u[80]>0);                                     // something holds the body up
+        for(int k=1;k<4;k+=1){assert(fx_abs(u[k]-v[k])<45);}                   // the hips go less than 35 mm in the time
+        for(int k=13;k<67;k+=3){
+            int far=(u[k]-v[k])*(u[k]-v[k])+(u[k+1]-v[k+1])*(u[k+1]-v[k+1])+(u[k+2]-v[k+2])*(u[k+2]-v[k+2]);assert(far<200*200);   // no bone turns 12 degrees
+            int one=u[k]*u[k]+u[k+1]*u[k+1]+u[k+2]*u[k+2];assert(one>985*985&&one<1015*1015);
+        }
+        // A foot that is down, and is still down, has stayed where it was: to a centimetre, since it may be just coming or going.
+        for(int f=73;f<79;f+=3){if(u[f]!=0&&u[f]==v[f]){assert(fx_abs(u[f+1]-v[f+1])<=13&&fx_abs(u[f+2]-v[f+2])<=13);}}
+        for(int side=1;side>=-1;side-=2){for(int k=0;k<3;k+=1){Sole f=soles(a)[k];if(side<0){f=other_(f);}lowest=fx_min(lowest,in_room(a,m,true,g,f).y);}}
+        highest=fx_max(highest,in_room(a,m,true,g,soles(a)[2]).y);if(u[79]==1){knelt+=1;}
+    }
+    assert(lowest>-85);                                                        // a sole gives by 8 mm at the most, and that is the front of a foot she sits before
+    assert(highest>6000);                                                      // a leg is lifted high behind
+    assert(knelt*430>40000&&knelt*430<80000);                                  // and three times she is down on the left knee
+}
+test "a record of a movement has nothing of the body in it but where it points" {
+    Patient p=grown_woman(1650);Atlas a=p.atlas_();assert(a.many()>10);Patient q=grown_man(1850);Atlas b=q.atlas_();assert(b.many()>10);GrownUp g=grown_up(26);
+    // Two bodies of different sizes, standing the same: the same directions, and the hips as high for the leg.
+    Moment_ m=new Moment_{pose:upright(),by:spot(0,floor_of_body(a),0),facing:0};Moment_ n=new Moment_{pose:upright(),by:spot(0,floor_of_body(b),0),facing:0};
+    Recorder r=recorder(a,true,g);assert(r.a.many()>10);Recorder o=recorder(b,false,g);assert(o.a.many()>10);
+    List<int> u=r.line(m,0);List<int> v=o.line(n,0);assert(u.len()==81&&v.len()==81);
+    for(int i=1;i<67;i+=1){assert(fx_abs(u[i]-v[i])<=60);}
+    assert(u[2]>1000&&u[2]<1250);assert(u[73]==3&&u[76]==3);assert(u[79]==0&&u[80]==0);
+    // The arms hang down; the left foot is on the +x side; the toes point to the audience.
+    assert(u[14]< -950&&u[41]< -950);assert(u[74]>u[77]);assert(u[33]>800);
+    // Turned to the right, she faces -x.
+    m.facing=900;List<int> w=r.line(m,0);assert(w.len()==81);assert(w[31]< -800);assert(fx_abs(w[4]+900)<5);
+    List<int> few=new List<int>();few.push(7);few.push(-3);assert(written(few)=="7 -3");
+}

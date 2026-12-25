@@ -100,7 +100,7 @@ The last two numbers are a band and how many bands, so that a picture can be sha
 
 ## Checked
 
-- A hundred and thirty tests in Capstan (`tests/library.cap`): arithmetic, absorption and scattering against the published figures, shapes, hairs, the age rule, the shirt covering everything below its neck, the skin record, the circulation, finding a made-up head again from marks, the skeleton's bones and symmetry, the joints' ranges, the body map's placing of every site on both sides, the mark that never shrinks out of sight, the width and pigment of a patch, and the heart's volumes and arteries, and the whole body at rest, holding its breath, in thin air, after a meal, after losing blood, after drinking, in heat, cold and work; and that every part has its own name and lies where it belongs.
+- A hundred and forty tests in Capstan (`tests/library.cap`): arithmetic, absorption and scattering against the published figures, shapes, hairs, the age rule, the shirt covering everything below its neck, the skin record, the circulation, finding a made-up head again from marks, the skeleton's bones and symmetry, the joints' ranges, the body map's placing of every site on both sides, the mark that never shrinks out of sight, the width and pigment of a patch, and the heart's volumes and arteries, and the whole body at rest, holding its breath, in thin air, after a meal, after losing blood, after drinking, in heat, cold and work; and that every part has its own name and lies where it belongs.
 - At rest the body settles at 93 mmHg of oxygen and 39 of carbon dioxide, 13 breaths a minute of 480 ml, glucose at 5.0 mmol/l, a core of 36.8 °C and a skin of 31.9 °C; 75 g of sugar peaks at 9.3 mmol/l after half an hour and is back under 5 by two hours; at 500 W of work the core reaches 37.5 °C with the skin at 36.5 and 260 g of sweat an hour. The circulation settles at 111/74 mmHg, 68 beats and 5.3 litres a minute, inside the ordinary ranges the test sets. After losing 900 ml it settles at 86/71 and 109 beats. Its strengths were chosen to give a normal rest, so that is not evidence that it is right about anything else.
 - Blood is neither made nor lost, to the last bit.
 - The C-free native build and the C build draw the same picture to the byte.
@@ -1375,7 +1375,25 @@ on folds further than one that is only bent: Zelle and others (2007) measured 15
 against 138 to 142 here for a young body, so `sat_on()` allows it that and nothing else does. Skin and muscle are left out,
 so it is the kneecap itself that touches.
 
-`anatomy working TURN LEAN W H S B BANDS gliding N` and `kneeling N` draw them.
+### The Dying Swan, whole
+
+`motion/swan` is the dance those two were made for: the 53 movements Mikhail Fokine published in 1925, in his order, set to all
+28 bars of Saint-Saens' *Le Cygne*. `the_swan()` works it out for a body and `at_(ms)` gives any moment of the 173.5 seconds.
+Fokine says what is done and hardly ever how long it takes, where on the floor, or at what angle. Which bar each movement
+starts in, the size of the floor pattern, the shapes of the arms and how fast the hands tremble are **ours, set by eye**, and
+no dancer has judged them. The file says which is which.
+
+What joins the parts is `motion/placed`. At every moment it is said where the balance point is, how high the body is carried and
+where each foot is, and the legs are whatever does that. So a foot that is standing stays, and going from pointe down to the
+knee and up on to one leg is one thing and not three. Checked fifty times a second through the whole dance: something
+always holds the body up, no bone turns more than 9 degrees in that time, and the hips never move more than 22 mm.
+
+`motion/record` writes a movement down with no anatomy in it: 81 whole numbers a moment, saying which way each limb points and
+which foot is on the floor. The same standing body at 1650 mm and at 1850 mm gives the same numbers to within a few degrees, so a figure on
+a stage or a dance score can use it without knowing whose bones it came from. The ankle folds only 13 degrees here, so
+the heel of the front foot lifts by up to 2 cm in the deep lunge on the way down.
+
+`anatomy working TURN LEAN W H S B BANDS swan MS` draws a moment of it, and `gliding N` and `kneeling N` draw its two halves.
 
 ## In the air
 

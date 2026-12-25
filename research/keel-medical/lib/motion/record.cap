@@ -1,0 +1,90 @@
+// Keel medical library: motion/record. A movement written down with nothing of this body in it.
+//
+// A dance made here ought to be of use to another body: a figure on a stage, a score, a robot. What carries across is where
+// the parts of a body point, and not how these bones are shaped or what each joint is asked for. So a moment is written as directions in the
+// room, as three pieces of work that use it agreed: whoever reads it turns its own limbs the same ways and bends its own legs until its feet are
+// where the record says.
+//
+// The room is not the library's own. Up is y; +z is towards the audience, which is the way a body faces at nought; +x is to
+// that body's left. Places are in thousandths of the length from the hip to the ankle, directions in thousandths, and the turns of
+// the trunk in tenths of a degree: yaw to the body's left, then lean forward, then roll to its left.
+//
+// One line is one moment, whole numbers with a space between:
+//   ms, the middle of the hips x y z, then yaw lean roll of the pelvis, the chest and the head;
+//   for the left side and then the right, x y z of: the upper arm, the forearm, the hand, which way the palm faces, the thigh, the
+//   shin, the foot from heel to ball, the toes, and which way the knee faces;
+//   for each hand, how far the fingers are curled, how far spread, and the thumb;
+//   for the left foot and then the right: 0 in the air, 1 on its tip, 2 on its ball, 3 flat; and x z of that place;
+//   and for the left knee and then the right: 1 if it is on the floor.
+export const int COLUMNS=81;
+const int ONCE=3000;                                                          // how far along a bone two places are taken to see which way it points
+const int CURLED=180;const int SPREAD=120;const int THUMB=250;                // the hands of this library do not close: a dancer's hand, by eye
+const int TOUCHES=15;                                                         // tenths of a mm: near enough to the floor to be on it
+const int KNEELS=900;                                                         // and a kneecap is this near when the shin below it is on the floor
+// How long the body's own leg is, hip to ankle, which is what its places are measured by.
+export int leg_long(Atlas a){return joint_side(a,0,a.tall,1).y-joint_side(a,2,a.tall,1).y;}
+export struct Recorder {
+    Atlas a;bool woman;GrownUp age;int leg;
+    Spot place(Moment_ m,Spot at_,string bone){
+        Spot q=faced(moved_with(self.a,m.pose,self.woman,self.age,at_,bone),m.facing);
+        return spot(q.x+m.by.x,q.y+m.by.y-floor_of_body(self.a),q.z+m.by.z);
+    }
+    // One place in the room, and another after it, as the way from the one to the other.
+    void way(List<int> n,Spot from_,Spot to){
+        int l=fx_max(length_(from_,to),1);n.push(nearest((to.z-from_.z)*1000,l));n.push(nearest((to.y-from_.y)*1000,l));n.push(nearest((from_.x-to.x)*1000,l));
+    }
+    // How a bone of the trunk is turned from where it is when the body stands: from three places fixed to it.
+    void turned(List<int> n,Moment_ m,Spot at_,string bone){
+        Spot o=self.place(m,at_,bone);
+        Spot f=self.place(m,spot(at_.x-ONCE,at_.y,at_.z),bone);Spot u=self.place(m,spot(at_.x,at_.y+ONCE,at_.z),bone);Spot l=self.place(m,spot(at_.x,at_.y,at_.z+ONCE),bone);
+        int level=fx_sqrt((f.x-o.x)*(f.x-o.x)+(f.z-o.z)*(f.z-o.z));
+        // A head hung right over looks back under itself, and there the same way of turning goes on past a right angle.
+        if(u.y<o.y&&o.y>f.y){n.push(angle_of(o.z-f.z,f.x-o.x));n.push(1800-angle_of(o.y-f.y,level));n.push(angle_of(l.y-o.y,o.y-u.y));}
+        else{n.push(angle_of(f.z-o.z,o.x-f.x));n.push(angle_of(o.y-f.y,level));n.push(angle_of(o.y-l.y,u.y-o.y));}
+    }
+    List<int> line(Moment_ m,int ms){
+        List<int> n=new List<int>();n.push(ms);Atlas a=self.a;
+        Spot hip=joint_side(a,0,a.tall,1);Spot c=self.place(m,spot(hip.x,hip.y,0),"sacrum");
+        n.push(nearest(c.z*1000,self.leg));n.push(nearest(c.y*1000,self.leg));n.push(nearest(-c.x*1000,self.leg));
+        self.turned(n,m,spot(hip.x,hip.y,0),"sacrum");self.turned(n,m,spot(0,12500,0),"breastbone");self.turned(n,m,spot(0,15500,0),"cranium");
+        List<int> foot=new List<int>();List<int> knees=new List<int>();
+        for(int side=1;side>=-1;side-=2){
+            string s="left";if(side<0){s="right";}
+            Spot shoulder=joint_side(a,3,a.tall,side);Spot elbow=joint_side(a,4,a.tall,side);Spot wrist=hand_at(a,"left radius",false,side);Spot knuckle=hand_at(a,"left metacarpal of the middle finger",false,side);
+            Spot sh=self.place(m,shoulder,$"{s} humerus");Spot el=self.place(m,elbow,$"{s} humerus");Spot wr=self.place(m,wrist,$"{s} radius");
+            // A hand points the way it hangs at rest, straight down, and not the way that one bone of it happens to slant.
+            Spot base=self.place(m,spot(knuckle.x,wrist.y,knuckle.z),$"{s} metacarpal of the middle finger");Spot kn=self.place(m,knuckle,$"{s} metacarpal of the middle finger");
+            // At rest the thumb is to the front and the palm to the thigh.
+            Spot faces=self.place(m,spot(wrist.x,wrist.y,wrist.z-side*ONCE),$"{s} metacarpal of the middle finger");
+            self.way(n,sh,el);self.way(n,el,wr);self.way(n,base,kn);self.way(n,base,faces);
+            Spot h=self.place(m,joint_side(a,0,a.tall,side),$"{s} femur");Spot k0=joint_side(a,1,a.tall,side);Spot k=self.place(m,k0,$"{s} femur");Spot an=self.place(m,joint_side(a,2,a.tall,side),$"{s} tibia");
+            Spot looks=self.place(m,spot(k0.x-ONCE,k0.y,k0.z),$"{s} femur");
+            List<Sole> under=soles(a);List<Spot> at_=new List<Spot>();
+            for(int i=0;i<3;i+=1){Sole f=under[i];if(side<0){f=other_(f);}at_.push(self.place(m,f.rest,f.bone));}
+            self.way(n,h,k);self.way(n,k,an);self.way(n,at_[0],at_[1]);self.way(n,at_[1],at_[2]);self.way(n,k,looks);
+            int cap=bone_i(a,"left kneecap");List<int> b=span_(a.parts[cap].shape);
+            Spot front=self.place(m,spot(b[0]*10,(b[1]+b[4])*5,side*(b[2]+b[5])*5),$"{s} kneecap");
+            // A knee on the floor takes the weight, and the foot behind it lies along the floor on its back and holds nothing.
+            Spot under_=self.place(m,spot((b[0]+b[3])*5,b[1]*10,side*(b[2]+b[5])*5),$"{s} kneecap");Spot over_=self.place(m,spot((b[0]+b[3])*5,b[4]*10,side*(b[2]+b[5])*5),$"{s} kneecap");
+            bool down=fx_min(front.y,fx_min(under_.y,over_.y))<KNEELS;int on_=0;Spot p=at_[2];
+            if(!down){
+                if(at_[0].y<TOUCHES&&at_[1].y<TOUCHES){on_=3;p=at_[1];}
+                else if(at_[1].y<TOUCHES){on_=2;p=at_[1];}
+                else if(at_[2].y<TOUCHES){on_=1;}
+            }
+            foot.push(on_);foot.push(nearest(p.z*1000,self.leg));foot.push(nearest(-p.x*1000,self.leg));
+            if(down){knees.push(1);}else{knees.push(0);}
+        }
+        for(int side=0;side<2;side+=1){n.push(CURLED);n.push(SPREAD);n.push(THUMB);}
+        for(int i=0;i<foot.len();i+=1){n.push(foot[i]);}for(int i=0;i<knees.len();i+=1){n.push(knees[i]);}
+        return n;
+    }
+}
+export Recorder recorder(Atlas a,bool woman,GrownUp age){return new Recorder{a:a,woman:woman,age:age,leg:leg_long(a)};}
+int nearest(int a,int b){if(a<0){return -((-a+b/2)/b);}return (a+b/2)/b;}
+// The far end of a bone of the arm, on either side.
+Spot hand_at(Atlas a,string bone,bool high,int side){
+    int k=bone_i(a,bone);if(k<0){return spot(0,0,0);}
+    List<int> b=end_box(a.parts[k].shape,high,25);return spot((b[0]+b[3])*5,(b[1]+b[4])*5,side*(b[2]+b[5])*5);
+}
+export string written(List<int> n){string s="";for(int i=0;i<n.len();i+=1){if(i>0){s+=" ";}s+=$"{n[i]}";}return s;}
