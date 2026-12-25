@@ -7,12 +7,14 @@ evaluator) and the v0.1 driver tools/ccam_eval.cap, and checks:
 1. tests/runtime/*.cap: every program the v0.2-M driver runs ends as under the v0.1 driver, the
    same outcome line and status (M-SUB-01 through real files), except that a main returning a
    status outside 0..255 is the failed run-time check of G2-17 (the message, "@@ccam trap
-   exit_status", status 101) where v0.1 reports the value; every other program is refused as
+   exit_status", status 101) where v0.1 reports the value; a program outside v0.1 that the v0.2-M
+   lowering runs (strings, step 2.3) ends as its build does, the run-time check's message
+   included; every other program is refused as
    unsupported (status 3), or by the front end of both drivers (status 1, a program that needs
    a test-toolchain option), never run some other way. At least MIN_RUN of them must run.
 2. Small programs written here: a result, several files as modules (an exported function called
    across files; a private one refused by the checker), a void main, the exit-status check, a
-   program outside the lowering refused, and a bool main refused by the checker (so the entry's
+   program outside the lowering (a gated builtin) refused, and a bool main refused by the checker (so the entry's
    Halt is always int or void: G1-C3 reading (ii), the driver being a process-status route).
 
 Run: python3 -I tests/test_ccam_m_eval_driver.py (after make; it needs build/capstanc,
@@ -55,8 +57,9 @@ PROGRAMS = [
      ["void.cap"], 0, "@@ccam exit 0\n"),
     ("main's status outside 0..255", {"big.cap": "int main() { int x = 300; return x; }\n"},
      ["big.cap"], 101, STATUS_MESSAGE + "\n@@ccam trap exit_status\n"),
-    ("outside the lowering", {"text.cap": "int main() { string s = \"abc\"; return s.len(); }\n"},
-     ["text.cap"], 3, "ccam: unsupported: "),
+    # Step 2.3 lowers strings, so the program outside the lowering is one that is still gated.
+    ("outside the lowering", {"text.cap": "int main() { string s = int_to_str(123); return s.len(); }\n"},
+     ["text.cap"], 3, "ccam: unsupported: gated: int_to_str (step 2.14)"),
     # G1-C3 reading (ii): the entry's Halt is int or void; the checker refuses a bool main, so
     # the driver never has a Halt value it cannot turn into a status.
     ("a bool main is refused by the checker", {"flag.cap": "bool main() { return true; }\n"},
@@ -88,6 +91,19 @@ def run(binary, cwd, files):
     return r.returncode, r.stdout
 
 
+def run_build(path, top):
+    """A build of path (bin/capstan build), run as bin/capstan run runs it: status, stdout, stderr."""
+    d, f = os.path.dirname(path), os.path.basename(path)
+    prog = os.path.join(tempfile.mkdtemp(dir=top), "prog")
+    r = subprocess.run([os.path.join(ROOT, "bin", "capstan"), "build", f, "-o", prog], cwd=d, stdout=subprocess.PIPE,
+                       stderr=subprocess.STDOUT, text=True, check=False)
+    if r.returncode != 0:
+        fail("building " + path + ": " + r.stdout[-2000:])
+    r = subprocess.run(LAUNCH + [prog], cwd=d, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                       text=True, check=False)
+    return r.returncode, r.stdout, r.stderr
+
+
 def outcome_line(text):
     lines = [x for x in text.splitlines() if x.startswith("@@ccam ")]
     return lines[-1] if lines else ""
@@ -103,7 +119,7 @@ def main():
                 fail("building the " + k + " driver: " + err)
         m, v01 = built["m"][0], built["v01"][0]
 
-        ran, refused, rejected = 0, 0, 0
+        ran, refused, rejected, beyond = 0, 0, 0, 0
         for path in sorted(glob.glob(os.path.join(ROOT, "tests", "runtime", "*.cap"))):
             d, f = os.path.dirname(path), os.path.basename(path)
             ms, mo = run(m, d, [f])
@@ -123,6 +139,16 @@ def main():
             ran += 1
             vs, vo = run(v01, d, [f])
             vline = outcome_line(vo)
+            if not vline and vs == 3 and "ccam: unsupported" in vo:
+                # Outside v0.1 (strings, step 2.3): M-SUB-01 has nothing to say, so the program
+                # must end as its build does, the run-time check's message included
+                # (tests/test_ccam_m_strings.py compares these and generated programs in full).
+                bs, bo, be = run_build(path, top)
+                if not (ms == bs and mo == bo + "\n" + be + line + "\n"):
+                    fail("tests/runtime/" + f + ": outside v0.1; v0.2-M driver %r (status %d), build stdout %r, stderr %r"
+                         " (status %d)" % (mo, ms, bo, be, bs))
+                beyond += 1
+                continue
             if line == "@@ccam trap exit_status":
                 value = vline[len("@@ccam exit "):] if vline.startswith("@@ccam exit ") else ""
                 ok = (ms == 101 and STATUS_MESSAGE in mo and value.lstrip("-").isdigit() and
@@ -132,11 +158,11 @@ def main():
             if not ok:
                 fail("tests/runtime/" + f + ": v0.2-M driver '%s' (status %d), v0.1 driver '%s' (status %d)"
                      % (line, ms, vline, vs))
-        if ran < MIN_RUN:
-            fail("only %d programs of tests/runtime ran under the v0.2-M driver (at least %d expected)" % (ran, MIN_RUN))
+        if ran - beyond < MIN_RUN:
+            fail("only %d programs of tests/runtime ran under both drivers (at least %d expected)" % (ran - beyond, MIN_RUN))
         print("pass  v0.2-M driver (tools/ccam_m_eval.cap): %d programs of tests/runtime end as under the v0.1 driver"
-              " (main's status outside 0..255 a failed check, G2-17), %d refused as outside the lowering, %d refused by"
-              " both front ends" % (ran, refused, rejected))
+              " (main's status outside 0..255 a failed check, G2-17), %d outside v0.1 (strings) as their build does,"
+              " %d refused as outside the lowering, %d refused by both front ends" % (ran - beyond, beyond, refused, rejected))
 
         work = os.path.join(top, "programs")
         os.makedirs(work)
