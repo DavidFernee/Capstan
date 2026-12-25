@@ -4,7 +4,7 @@ page.py page.html live.js models.txt game.wasm out.html [MARK=file ...] [name:fi
 
 out.html is one file with nothing to fetch. beside=folder also writes the page as a small index.html with everything heavy in files of its own next to it, which
 the page asks for once its menu is up: for a server, and for phones. Each MARK=file puts that file where the page says /*MARK*/. The page finds the heavy parts in
-PARTS: game.wasm, models.bin (small shapes), more.bin (the big ones, wanted later), each name:file, and the menus after the first. A part is base 64 in the one
+PARTS: game.wasm, models.json (small shapes), more.json (the big ones, wanted later), each name:file, and the menus after the first. A part is base 64 in the one
 file and its length in bytes in the other."""
 import base64, json, os, struct, sys
 page, live, models, wasm, out = sys.argv[1:6]
@@ -24,7 +24,7 @@ def packed(some):
 
 
 BIG = 300_000
-parts = {'game.wasm': read(wasm), 'models.bin': packed([r for r in rows if len(r[4]) < BIG]), 'more.bin': packed([r for r in rows if len(r[4]) >= BIG])}
+parts = {'game.wasm': read(wasm), 'models.json': packed([r for r in rows if len(r[4]) < BIG]), 'more.json': packed([r for r in rows if len(r[4]) >= BIG])}
 for more in sys.argv[6:]:
     if more.startswith('beside='): continue
     if '=' in more: mark, name = more.split('=', 1); marks[f'/*{mark}*/'] = open(name, encoding='utf-8').read()
@@ -44,5 +44,7 @@ whole = 'const PARTS={' + ','.join(f'"{n}":"{base64.b64encode(b).decode()}"' for
 open(out, 'w', encoding='utf-8').write(text.replace('/*PARTS*/', whole))
 if folder:
     os.makedirs(folder, exist_ok=True)
+    # Shapes go as one string of base 64 in JSON: some servers hand plain binary files only to people who are signed in.
+    parts = {n: json.dumps(base64.b64encode(b).decode()).encode() if n in ('models.json', 'more.json') else b for n, b in parts.items()}
     for n, b in parts.items(): open(os.path.join(folder, n), 'wb').write(b)
     open(os.path.join(folder, 'index.html'), 'w', encoding='utf-8').write(text.replace('/*PARTS*/', 'const PARTS=' + json.dumps({n: len(b) for n, b in parts.items()}) + ';'))

@@ -57,7 +57,7 @@ dl{display:grid;grid-template-columns:max-content 1fr;gap:3px 18px;margin:0 0 1.
 /*PARTS*/
 // A heavy part, whichever way it comes: inside the page, or from a file beside it. told: how many bytes have come so far.
 const part=async(name,told=()=>{})=>{const p=PARTS[name];if(typeof p==='string')return Uint8Array.from(atob(p),c=>c.charCodeAt(0));const r=await fetch(name);if(!r.ok)throw Error(name+' did not arrive ('+r.status+').');if(!r.body)return new Uint8Array(await r.arrayBuffer());
- const o=[],from=r.body.getReader();let n=0;for(;;){const{done,value}=await from.read();if(done)break;o.push(value);n+=value.length;told(n)}const all=new Uint8Array(n);n=0;for(const b of o){all.set(b,n);n+=b.length}return all};
+ const o=[],from=r.body.getReader();let n=0;for(;;){const{done,value}=await from.read();if(done)break;o.push(value);n+=value.length;told(n)}const all=new Uint8Array(n);n=0;for(const b of o){all.set(b,n);n+=b.length}return all[0]===34?Uint8Array.from(atob(new TextDecoder().decode(all.subarray(1,-1))),c=>c.charCodeAt(0)):all};
 // Shapes as page.py packs them, in the rows Live takes.
 const shapes=b=>{const n=new DataView(b.buffer).getUint32(0,true),l=JSON.parse(new TextDecoder().decode(b.subarray(4,4+n)));let at=4+n;return l.map(r=>{const d=b.subarray(at,at+=r[4]);return[r[0],r[1],r[2],r[3],d,r[5]]})};
 </script>
@@ -97,7 +97,7 @@ const menu=async which=>{shut();const mine=opening,pause=which==='map',at=pause?
 const plain=paused=>{front=null;$('front').hidden=false;if(paused)words()};
 const rest=on=>{live.pause(on);if(on)heard.still();if(!on)shut();$('menu').classList.toggle('on',!on);$('pads').classList.toggle('on',!on&&live.players===1);lay(live.players);if(!on){$('front').hidden=true;lay(live.players);grab()}else{if(document.pointerLockElement)document.exitPointerLock();menu('map')}};
 // ---- What has to come, in the order it is wanted: the game and its small shapes; then sound, the land's colours, and people and the truck close up.
-let wanted=null;const FIRST=['game.wasm','models.bin'],come={},size=n=>typeof PARTS[n]==='string'?1:PARTS[n],far_on=(n,b)=>{come[n]=b;let a=0,o=0;for(const f of FIRST){a+=Math.min(come[f]||0,size(f));o+=size(f)}$('one').textContent=a<o?'Loading '+Math.round(a/o*100)+'%':'Building the camp'};
+let wanted=null;const FIRST=['game.wasm','models.json'],come={},size=n=>typeof PARTS[n]==='string'?1:PARTS[n],far_on=(n,b)=>{come[n]=b;let a=0,o=0;for(const f of FIRST){a+=Math.min(come[f]||0,size(f));o+=size(f)}$('one').textContent=a<o?'Loading '+Math.round(a/o*100)+'%':'Building the camp'};
 const loaded=async()=>{try{const[wasm,small]=await Promise.all(FIRST.map(n=>part(n,b=>far_on(n,b))));$('one').textContent='Building the camp';await new Promise(r=>setTimeout(r,60));
 live=await Live.start({canvas:$('see'),wasm,baked:shapes(small),told,dry:p=>camp&&live&&live.get(p,31),failed:fail,far:7000,near:.07,grass:152,plain:matchMedia('(pointer:coarse)').matches,sky:STORM,land:{half:[1000,6000]},
  hands:{channels:16,keys:[{KeyW:W,KeyS:S,KeyA:A,KeyD:D,Space:[4,1000],KeyE:[8,1000],KeyF:[8,1000],KeyR:[[9,1000],[5,1000]],KeyV:[6,1000],KeyC:[10,1000],ControlLeft:[10,1000],ShiftLeft:[14,1000],KeyQ:[[15,1000],[4,1000]]},
@@ -107,7 +107,7 @@ live=await Live.start({canvas:$('see'),wasm,baked:shapes(small),told,dry:p=>camp
  // None of these stops the game if it does not come.
  const later=async(n,f)=>{try{await f(await part(n))}catch(e){console.error(e)}await new Promise(r=>setTimeout(r,30))},seen=(b,k)=>{const u=URL.createObjectURL(new Blob([b],{type:'image/jpeg'}));return live.ground(k,u).finally(()=>URL.revokeObjectURL(u))};
  await later('sounds.json',b=>{heard=Noise.open(JSON.parse(new TextDecoder().decode(b)),sound)});await later('near.jpg',b=>seen(b,0));await later('far.jpg',b=>seen(b,1));await later('menu-map.wasm',b=>{unpacked.set('map',b)});
- await later('more.bin',async b=>{for(const one of shapes(b)){live.bake([one]);await new Promise(r=>setTimeout(r,30))}});window.whole=true};
+ await later('more.json',async b=>{for(const one of shapes(b)){live.bake([one]);await new Promise(r=>setTimeout(r,30))}});window.whole=true};
 const words=()=>{$('intro').textContent='Paused.';$('one').textContent='Carry on';$('again').hidden=false;$('right').hidden=!live.driving(0);$('two').textContent=live.players>1?'One player':'Two players';$('drive').textContent=camp?'Just drive':'Mission one';$('one').focus()};
 let begun=false;const see=$('see');const STORY=$('intro').textContent;$('drive').onclick=()=>{camp=begun?!camp:false;begun=true;go(1)};$('how').hidden=false;
 $('one').onclick=()=>{if(begun)rest(false);else{begun=true;go(1)}};$('two').onclick=()=>{const n=begun&&live.players>1?1:2;begun=true;go(n)};$('right').onclick=()=>{rest(false);live.touch.set(5,1000);setTimeout(()=>live.touch.delete(5),150)};$('again').onclick=()=>go(live.players);$('menu').onclick=()=>rest(true);
