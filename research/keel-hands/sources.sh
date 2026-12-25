@@ -10,7 +10,7 @@ PIXELS="lib/shroud/geom.cap lib/shroud/color.cap lib/shroud/path.cap lib/shroud/
 SEEN="$MOVING $LIGHT $PIXELS research/keel-athletes/lib/camera.cap $N/lib/studio.cap $N/lib/skin.cap $N/lib/props.cap $N/lib/under.cap $N/lib/scenes.cap"
 ON_LINE="$SEEN $N/lib/line.cap $N/lib/heave.cap $N/lib/line_table.cap $N/lib/belay.cap $N/lib/roped.cap"
 RECORDED="$MOVING $SQUEEZED $N/lib/recording.cap"
-ASKED="$RECORDED research/keel-movement/lib/movement.cap $N/lib/asked.cap"          # the movement is in #1366
+ASKED="$RECORDED $N/lib/line.cap research/keel-movement/lib/movement.cap $N/lib/asked.cap $N/lib/asked_line.cap"          # the movement is in #1366
 HELD="$SEEN $SQUEEZED $N/lib/squeezed.cap"
 REEDS="$MOVING $SQUEEZED research/keel-furniture/lib/carved.cap $N/lib/strings.cap $N/lib/room.cap $N/lib/reed.cap lib/halyard/wave_write.cap"          # as SOUND below
 HERE_=$N; N=research/keel-furniture; . "$N/sources.sh"; N=$HERE_                # the piano, and what it is made of

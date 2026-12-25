@@ -178,6 +178,7 @@ Nothing is recorded, and no sound is looked up. The piano's strings are pushed b
 ## For robots
 
 - **What is to be done:** `lib/asked` writes the shanty as a `Movement` ([keel-movement](https://github.com/DavidFernee/Capstan/pull/1366)): which fingertip touches which button, when, how fast and how hard, and how the moving end goes. It needs that pull request, and `check.sh` says so where it is missing.
+- **Hauling, as a movement:** `lib/asked_line` says the same for a line: where the palm and each fingertip lie on the moving rope, when they take hold and leave, and how hard they press to hold it by rubbing.
 - **What was done:** `lib/recording` writes joint angles and speeds, muscle pulls, contact forces and fingertip places, with the notes struck, missed and grazed.
 
 These come from a simulated hand. No robot has played the concertina yet.
@@ -191,7 +192,7 @@ These come from a simulated hand. No robot has played the concertina yet.
 
 ## Not right yet
 
-- Apart from the concertina's and the hauling, the pictures here were drawn before the fuller flesh, the new creases and veins, and the new posture at the piano. They need drawing again.
+- The pictures of the punch and the étude were drawn before the fuller flesh, the new creases and veins, and the new posture at the piano. They need drawing again.
 - Ten of the 41 muscle sizes are not confirmed one by one: five agree only as a group's total, and five are unchecked. The finger tendons' arms at the wrist, the softness of flesh and the speed at which a key sounds are assumed. [SOURCES.md](SOURCES.md) says which.
 - The concertina's button spacing, travel and springs are assumed: no maker's figures were found. The layout is from general knowledge and was not checked against a printed chart.
 - The dancer's sinews are given 10 percent more stretch than other people's. Without it her fingers curled as the wrist bent back. That figure is assumed.
