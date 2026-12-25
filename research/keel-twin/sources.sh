@@ -22,3 +22,6 @@ CREWS="$AIRCRAFT $N/lib/land/dust.cap $N/lib/land/ride.cap $N/lib/land/running.c
 DRESSED="$CREWS $UNIFORMS $N/lib/land/dressed.cap $N/army/dress.cap"
 # The compiler takes 250,000 parts to a program, so what somebody getting in never needs is left out: the ships, the F-35A and take-offs, and photographs of cloth.
 for f in navy/ships airforce/lightning airforce/built lib/air/takeoff lib/photo; do DRESSED=$(printf '%s' "$DRESSED" | sed "s| [^ ]*/$f\.cap||g"); done
+# The civil side: airliners and the airports they use. Without the ships' tables, the Air Force and the Army, which it does not need.
+CIVIL="$DRAWING $N/lib/air/flight.cap $N/lib/air/rotor.cap $N/lib/air/whirl.cap $N/lib/air/airframe.cap $N/lib/air/undercarriage.cap $N/lib/air/hangar.cap $N/civil/airliners.cap $N/lib/land/airport.cap $N/civil/airports.cap $N/civil/cruise.cap"
+CIVIL_SHEET="$CIVIL $TEXT"

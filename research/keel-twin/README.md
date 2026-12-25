@@ -29,6 +29,7 @@ Two things are being built here: **libraries** that make each new twin quicker t
 | `yard/loft` | Smooth bodies through a few ribs, for anything faired: curves that never overshoot, blended skins, wings and fins from their taper, swellings |
 | `render/coats` | Paint laid out on plan, side and underside drawings, that stays on the skin as she turns; clear shells that light goes through; hot metal |
 | `air/airframe` | An aircraft from lofted shells, set at any attitude; and its surface, volume and girth measured from what was drawn |
+| `land/airport` | Any airport from a list of what lies where, with stands that fill themselves and a check that every aircraft can taxi out |
 | `air/hangar` | An aircraft described in a few lines: body, wings from their published area, fan engines, propellers, fins, winglets, cabin windows, windscreens, canopies with their crew |
 | `air/rotor` | What a rotor does, by blade elements: thrust, power, coning, and the pitch and tilt it needs to carry a weight at a speed |
 | `air/whirl` | Rotors and propellers shaped by that physics |
@@ -126,6 +127,40 @@ Outward shape and ordinary level flight only, from published figures; [SCOPE.md]
 | Internal fuel | 8,278 kg (RAAF); 18,498 lb, 8,391 kg (U.S. Air Force) | both kept | |
 
 **The top speed is wrong, and has not been tuned to look right.** Skin friction comes from flight tests of three earlier fighters, and the wave drag allowance was fixed before the answer was seen. For Mach 1.6 to come out, waves would have to cost 1.5 times the ideal body's, where 1.8 to 2.6 was allowed. The same method was then tried on the F/A-18F, also published at Mach 1.6, and gave 1.85: too fast, not too slow. So the method is not simply harsh. The likelier fault is that the F-35A is drawn too stout: her girth, by eye, is 6.5 m2 against the Hornet's 4.9. Until a published supersonic example is reproduced, nothing this model says above Mach 1 should be relied on.
+
+## The airlines and their airports
+
+![Every airliner, to one scale](images/liners.jpg)
+
+**Twenty-five types, 592 aircraft** (`civil/airliners`): what Qantas, QantasLink, Jetstar, Virgin Australia, Alliance and Rex fly, freighters included, and the A350-1000ULR that Qantas has on order. The count is of fleets, not of what is flying: only 30 of Rex's 57 Saabs were active in September. Each type is one line of published figures and one row of 43 numbers. The body, wing, tail and wheels follow from those, so another type is a few minutes' work. Every one stands on her own wheels, with as many as the real one has.
+
+![A 787-9](images/787.jpg)
+
+![A Dash 8-400](images/dash-8.jpg)
+
+![An A380 from below](images/a380.jpg)
+
+**No airline's name, colours, badge or registration is drawn.** The tail colours are this library's own.
+
+**Eleven airports** (`civil/airports`): Sydney, Melbourne, Brisbane, Perth, Adelaide, Gold Coast, Cairns, Canberra, Hobart, Darwin and Western Sydney.
+
+![Sydney, the international terminal](images/sydney-apron.jpg)
+
+![Melbourne](images/melbourne.jpg)
+
+- **`land/airport`** makes an airport from a short list: runways by their ends, then taxiways, aprons, buildings, water and woods. It draws them with Avalon's paint, rubber, cracks and patches, at any heading, and puts out the lamps.
+- **Stands find themselves.** Aircraft park nose in along the glass wherever the whole of one fits on the apron, clear of walls and of one another.
+- **Runway ends** are surveyed positions (OurAirports). **Taxiways, aprons, buildings and shore were read by eye** off OpenStreetMap, good to about ten to twenty metres. Heights of buildings are supposed, as is everything about how they look.
+
+| | Published | Foretold | |
+|---|---|---|---|
+| 737-8 MAX | 6,480 km | 7,660 | 18% long |
+| A220-300 | 6,300 km | 7,508 | 19% long |
+| A350-1000 | 16,700 km | 15,819 | 5% short |
+
+`civil/cruise` foretells range on a full tank from the drawn surface and published weights. Its constants were fixed before the answers were seen and have not been changed. It leaves out the rise of drag near the speed of sound, climbing, and what passengers do to the fuel that can be carried; that all three would shorten the first two is likely, and not shown. Only these three types have been tried.
+
+**Not done:** cabins, flight decks, doors that open, flaps and other moving surfaces, aerobridges, control towers, terminals' real architecture, slopes and hills, taxiway names, stands' real places and numbers. The wide bodies share the 737's nose, scaled. Darwin and Canberra are shown without their military sides, on purpose.
 
 ## Helicopters of the Army
 
@@ -277,6 +312,7 @@ One processor core, 1360 x 768, four samples where an edge passes. An Anzac, 46,
 | Visibility, sea, yard, rays and air (`programs/draw_checks.cap`) | 29 pass. The ray tree and the rasteriser, which share no code, differ on 129 of about 53,000 samples. The bow wave has no step above 60 mm in 50; before it was corrected this check found 620. Mean square slope of the sea is 5 to 22% above Cox and Munk's measurements at 5, 7.5 and 10 m/s |
 | Vehicles: springs, tracks, size, standing on rough ground (`programs/land_checks.cap`) | 19 pass |
 | Aircraft and helicopters: standard atmosphere, curves, measuring, the shapes as drawn, rotors (`programs/air_checks.cap`) | 83 pass, including the length, span and height of all fifteen types, three helicopters, and NASA's hovering rotor (Caradonna and Tung, 1981). A spheroid's surface is measured to 1.5% and its volume to 0.7%. This check found the surface 19% too large before it was corrected |
+| Airliners and airports (`programs/civil_checks.cap`, run by `civil_check.sh`) | 160 pass. Every type: published length, span and height within 1 in 100, a wing as deep as her area says, all wheels on the ground and nothing below it. The fleet adds up to the airlines' own totals. Every runway: surveyed ends as far apart as the published length, within 1 in 100, and pointing as numbered, but for Perth's 03/21. Every stand: no two aircraft touch, and each can roll to every runway end without leaving hard ground |
 | Getting in: eight people into a vehicle, two helicopters and a trainer; doors cut and hung; a loaded tyre (`programs/boarding_checks.cap`) | 295 pass |
 | Programs the compiler must refuse (`refused/`) | 8 of 8, each for the reason given |
 

@@ -51,3 +51,29 @@ Read on 24 December 2026, through search extracts and page summaries, not each p
 - The RAAF prints the C-130J's height as 10.1 m. Lockheed Martin gives 11.84 m, and Canada's air force 11.81 m for the same aircraft, so 11.84 m is used.
 - The RAAF gives the E-7A's span as 34.3 m and army-recognition sites 35.8 m, which is a 737's with winglets. She has none, so 34.3 m is used.
 - The Growler's thrust is printed by the RAAF as 44,000 lb each; that is both engines together.
+
+## Civil
+
+Looked up on 25 December 2026.
+
+| What | From |
+|---|---|
+| Qantas, QantasLink, Jetstar and Qantas Freight fleets at 30 June 2026 | Qantas Airways Limited, annual report for 2025/26 |
+| Virgin Australia's 737s, October 2026; Alliance's fleet, 30 June 2026 | Wikipedia |
+| Virgin Australia's four E190-E2s | Australian Aviation and Investing.com, reporting her results for 2025/26 |
+| Rex's 57 Saab 340Bs, 30 of them active at 30 September 2026 | Air T's quarterly report, through ch-aviation and Smart Aviation Asia-Pacific |
+| Length, span and height: A319, A320, A321, A330-300, A350-1000 | Airbus product pages |
+| The same: A380 | Airbus facts and figures, and globalspec for the second decimal |
+| The same: 737-700, 737-800, 737-8 | Boeing product pages |
+| The same: A220-300, E190, E190-E2, Fokker 100 and 70, Dash 8-400, Saab 340B | flyingfuel.com, Wikipedia, aeropedia.com.au, flyradius.com and Skybrary, Saab |
+| Wing area: A380, 747-400, A220, E190, E190-E2, Fokkers, Dash 8, Saab | The same secondary sources, and aerospaceweb.org |
+| **From general knowledge, not looked up:** length, span and height of the A330-200 and -200F and the 787s to the second decimal; the older A320s' span of 34.10 m and that they have tip fences; wing areas of the A320s, A330s, A350, 787s and 737-8 | To be checked |
+| Wheelbase and track: A320 family (track 7.59 m), A350-1000 (32.48 m, 10.73 m) | Airbus. The rest are supposed |
+| Runway ends, lengths and widths | OurAirports, public domain. Western Sydney's ends were read off the map |
+| Taxiways, aprons, buildings, shore, woods | Read by eye off OpenStreetMap, c OpenStreetMap contributors, [ODbL](https://opendatacommons.org/licenses/odbl/) |
+| Compass variation, to the degree | General knowledge; used only to compare a runway's number with its bearing |
+
+**Doubts to settle**
+
+- Many of the older A320s and A321s have been given sharklets. All are drawn with fences.
+- Published heights differ between sources by up to 20 cm for the same type, because they depend on loading.

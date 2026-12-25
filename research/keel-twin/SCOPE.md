@@ -21,3 +21,9 @@ A model may work out something that is not published, such as fuel for a given d
 A real ship's data needs her owner's written agreement, and stays out of this repository.
 
 Names and pennant numbers identify the ships. No badge or crest is drawn, with one exception: an aircraft may wear Australia's national marking, the kangaroo roundel, drawn here freehand (at David's request, 25 December 2026). Squadron badges stay out, and a serial must be one no real aircraft has. Nothing may suggest that the Navy made or approved this.
+
+## Airliners and airports
+
+**In scope:** published dimensions, what anybody can see from a terminal window, level flight from published figures, and the layout of civil airports as public maps show it.
+
+**Out of scope:** airlines' names, liveries, badges and registrations; security arrangements, fences, gates and anything behind them; the military sides of shared airports; where any real aircraft is; accidents and how to cause one. Nothing here is for navigation, flight planning or training, and nothing may suggest that an airline, maker or airport made or approved it.
