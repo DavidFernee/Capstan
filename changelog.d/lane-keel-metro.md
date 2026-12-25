@@ -1,0 +1,5 @@
+- Research prototype, `research/keel-twin`: Melbourne's metropolitan railway. The five types of electric train in service, drawn to
+  published sizes, with real openings, clear glass and fitted interiors; and all 227 stations, made from nine types of building. The
+  stations are types and not surveys; `metro/REGISTER.md` says what was read and what supposed. Not a supported contract.
+- `research/keel-twin`: the renderer has lamps that give light and stainless steel, aims rays at lamps underground, and no longer
+  smooths away what lies behind clear glass.

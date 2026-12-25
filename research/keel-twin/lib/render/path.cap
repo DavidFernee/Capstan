@@ -9,12 +9,13 @@
 //
 // Air, cloud, painted steel, foam, water colour and film response are #1219's, carried over. The tracing is new.
 // Light in 1/1024 of #1219's unit; colours of surfaces 1/4096; directions 1/2^20 for tracing and 1/16384 for shading.
+const int LAMP_LIT=3;                              // light of a white lamp's face, against that of the sky
 export struct Eye {
     Scene s;Tree t;Heaven sky;Sea sea;Roots root;Livery coat;int speed;int half;int beam;int bow_high;
     List<int> lin;List<int> gauss;List<int> web;List<int> film;List<int> cosine;
     int seed;int turn;int dim;                    // pixel, sample, and which choice of the sample this is
     int nx;int ny;int nz;int ar;int ag;int ab;int rough;int f0;   // the surface at hand
-    int r;int g;int b;int px_r;int px_g;int px_b;bool have;bool through;bool plain_glass;bool indoors;int warm_r;int warm_b;bool high;bool dry;Country land;int pattern;int run;           // dry: she stands on land, and there is no sea
+    int r;int g;int b;int px_r;int px_g;int px_b;bool have;bool through;bool glow;bool plain_glass;bool indoors;bool lamplit;int warm_r;int warm_b;bool high;bool dry;Country land;int pattern;int run;           // dry: she stands on land, and there is no sea
     List<int> panes;List<int> pane_sum;int panes_all;int asked;int aimed;List<int> win;List<int> reach_;int reach_all;List<int> pane_of;int ax;int ay;int az;int slope_;      // indoors: every triangle of clear glass, and their areas added up, cm2; asked: 1 if this ray might have been aimed at a window, 2 if it was; aimed: at which pane; win: each window's middle, facing, area and first pane; reach_: what each is worth to the place at hand; pane_of: the window each triangle belongs to, or -1
     Estate estate;Fabric cloth;int lot;                       // buildings stood about, what they are made of, and which one the ray met last, or -1
     List<Spin> spins;int now;int hit;int at_;int wb;int wc;                          // turning things; which one the ray met last, or -1 for the still scene
@@ -85,6 +86,8 @@ export struct Eye {
             int k=self.coat.d.k;u=u*k;v=v*k;Livery coat=self.coat;int tone=coat.tone(mat,u,v);if(coat.frame>0){tone=tone*self.plating(coat,a,b,c,u,v,dist)/1000;}int cloud=self.fall(u,v+mat*9000,1300)-500;int streak=self.fall(u/7,v+mat*7000,120)-500;tone=tone*(1000+cloud*9/100+streak*6/100)/1000;r=r*tone/1000;g=g*tone/1000;bl=bl*tone/1000;self.rough=400+coat.matt*26/100+cloud/14-m_clamp((tone-1000)/9,-60,60);self.f0=900-coat.matt*35/100;
             // Dirt: thin everywhere, thicker below and in the lee of things, washed aft.
             int foul=ramp_(430,800,self.fall(u/4+3000,v+mat*5000,900))*coat.wear/1000;if(mat==FAIR_UNDER){foul=foul*3/2+coat.wear/6;}foul=m_clamp(foul,0,1000)*30/100;r+=(150-r)*foul/1000;g+=(140-g)*foul/1000;bl+=(115-bl)*foul/1000;self.rough+=foul/3;}
+        else if(mat==LAMPLIGHT){self.glow=true;self.rough=900;self.f0=0;}
+        else if(mat==STAINLESS){int f=930+self.fall(x/6,y*9,90)*14/100;r=r*f/1000;g=g*f/1000;bl=bl*f/1000;self.rough=330;self.f0=7600;}
         else if(mat==CLEAR){r=0;g=0;bl=0;self.rough=45;self.f0=1300;self.through=true;self.plain_glass=true;}
         else if(mat==TINTED){r=0;g=0;bl=0;self.plain_glass=false;self.rough=95;self.f0=1250;self.through=true;}
         else if(mat==HOT_METAL){int f=760+self.fall(x*3,y*3+z*3,260)*48/100;r=r*f/1000;g=g*f/1000;bl=bl*f/1000;self.rough=430;self.f0=3600;}
@@ -133,9 +136,10 @@ export struct Eye {
     // surfaces some of the rays are aimed at a window instead, and each ray is then weighed by how likely it was to be sent that way, by either road (Veach's balance). The average is
     // the same and the grain less, and no more rays are traced. Panes in one wall and near each other are taken as one window; which window is aimed at goes by its size, how squarely
     // it and the surface face each other, and its distance, all from its middle. A ray aimed at a window that something else hides is lost.
-    void find_windows(){if(self.panes_all>=0){return;}self.panes_all=0;if(!self.indoors||!self.dry||self.estate.lots.len()>0||self.spins.len()>0){return;}Scene s=self.s;List<int> key=new List<int>();List<int> of_=new List<int>();List<int> size_=new List<int>();List<int> tri_=new List<int>();
-        for(int i=0;i<s.tri.len()/3;i+=1){int a=s.tri[i*3]*3;if(((s.col[a/3]>>24)&255)!=CLEAR){continue;}int b=s.tri[i*3+1]*3;int c=s.tri[i*3+2]*3;int ux=s.pos[b]-s.pos[a];int uy=s.pos[b+1]-s.pos[a+1];int uz=s.pos[b+2]-s.pos[a+2];int vx=s.pos[c]-s.pos[a];int vy=s.pos[c+1]-s.pos[a+1];int vz=s.pos[c+2]-s.pos[a+2];
-            int nx=(uy*vz-uz*vy)/16;int ny=(uz*vx-ux*vz)/16;int nz=(ux*vy-uy*vx)/16;int l=m_isqrt(nx*nx+ny*ny+nz*nz);int area=l*16/200;if(area<1){continue;}nx=nx*16384/l;ny=ny*16384/l;nz=nz*16384/l;if(nx<0||(nx==0&&(ny<0||(ny==0&&nz<0)))){nx=-nx;ny=-ny;nz=-nz;}
+    void find_windows(){if(self.panes_all>=0){return;}self.panes_all=0;if(!self.indoors||!self.dry||(self.estate.lots.len()>0&&!self.lamplit)||self.spins.len()>0){return;}int sought=CLEAR;if(self.lamplit){sought=LAMPLIGHT;}      // lit by lamps: it is they that are aimed at, those of a fair size, and none in what stands about
+        Scene s=self.s;List<int> key=new List<int>();List<int> of_=new List<int>();List<int> size_=new List<int>();List<int> tri_=new List<int>();
+        for(int i=0;i<s.tri.len()/3;i+=1){int a=s.tri[i*3]*3;if(((s.col[a/3]>>24)&255)!=sought){continue;}int b=s.tri[i*3+1]*3;int c=s.tri[i*3+2]*3;int ux=s.pos[b]-s.pos[a];int uy=s.pos[b+1]-s.pos[a+1];int uz=s.pos[b+2]-s.pos[a+2];int vx=s.pos[c]-s.pos[a];int vy=s.pos[c+1]-s.pos[a+1];int vz=s.pos[c+2]-s.pos[a+2];
+            int nx=(uy*vz-uz*vy)/16;int ny=(uz*vx-ux*vz)/16;int nz=(ux*vy-uy*vx)/16;int l=m_isqrt(nx*nx+ny*ny+nz*nz);int area=l*16/200;if(area<1||(self.lamplit&&area<1200)){continue;}nx=nx*16384/l;ny=ny*16384/l;nz=nz*16384/l;if(nx<0||(nx==0&&(ny<0||(ny==0&&nz<0)))){nx=-nx;ny=-ny;nz=-nz;}
             int mx=(s.pos[a]+s.pos[b]+s.pos[c])/3;int my=(s.pos[a+1]+s.pos[b+1]+s.pos[c+1])/3;int mz=(s.pos[a+2]+s.pos[b+2]+s.pos[c+2])/3;int off=(nx*mx+ny*my+nz*mz)/16384;int k=((((nx+16384)/600*64+(ny+16384)/600)*64+(nz+16384)/600)*4096+(((off+1000000)/500)&4095))*65536+((((mx+1000000)/9000)&31)*1024+(((mz+1000000)/9000)&31)*32+(((my+1000000)/9000)&31));
             int g=0;while(g<key.len()&&key[g]!=k){g+=1;}if(g==key.len()){key.push(k);for(int q=0;q<8;q+=1){self.win.push(0);}self.win[g*8+3]=nx;self.win[g*8+4]=ny;self.win[g*8+5]=nz;self.reach_.push(0);}
             self.win[g*8]=self.win[g*8]+mx*area;self.win[g*8+1]=self.win[g*8+1]+my*area;self.win[g*8+2]=self.win[g*8+2]+mz*area;self.win[g*8+6]=self.win[g*8+6]+area;self.panes_all+=area;of_.push(g);size_.push(area);tri_.push(i);}
@@ -154,20 +158,21 @@ export struct Eye {
         int ratio=m_min(3217*(far/10*(far/10))/self.win[g*8+6]*16384/m_max(self.slope_,30)*16384/slant,1<<40)*(self.reach_[g]*1048576/m_max(self.reach_all,1))/1048576;return 131072*1024/(1024+ratio);}
     // Follow one ray to its end and add up the light it brings.
     void follow(int ox,int oy,int oz,int dx,int dy,int dz,int focal){
-        int tr=65536;int tg=65536;int tb=65536;self.r=0;self.g=0;self.b=0;self.g0=0;self.g1=0;self.g2=0;self.g3=0;self.g4=0;self.g5=0;self.g6=0;self.g7=0;P3 sun=self.sky.sun;bool first=true;self.asked=0;
-        int most_=7;if(self.indoors){most_=16;}for(int depth=0;depth<most_;depth+=1){self.through=false;
+        int tr=65536;int tg=65536;int tb=65536;self.r=0;self.g=0;self.b=0;self.g0=0;self.g1=0;self.g2=0;self.g3=0;self.g4=0;self.g5=0;self.g6=0;self.g7=0;P3 sun=self.sky.sun;bool first=true;bool peer=false;self.asked=0;      // peer: only clear glass has been met so far, so that what lies behind it is what the guide should tell of
+        int most_=7;if(self.indoors){most_=16;}for(int depth=0;depth<most_;depth+=1){self.through=false;bool passed=false;
             self.seek(ox,oy,oz,dx,dy,dz);int hit=self.hit;int d=self.at_;int wb=self.wb;int wc=self.wc;int m=0;if(self.dry){m=self.meet_land(ox,oy,oz,dx,dy,dz,d,first);}else{m=self.meet_sea(ox,oy,oz,dx,dy,dz,d);}int vx=dx>>6;int vy=dy>>6;int vz=dz>>6;
-            if(self.asked>0){int met=hit;if(m>=0){met=-1;}int k=self.weigh(met,d,dx,dy,dz);self.asked=0;if(k==0){return;}tr=tr*k/65536;tg=tg*k/65536;tb=tb*k/65536;}
-            if(m<0&&hit<0){if(first){if(!self.have){self.have=true;int a=0;int b=0;int c=0;for(int i=0;i<3;i+=1){self.sky.air(vx,m_max(vy,0),vz);self.sky.cloud(vx,vy,vz,56,this_(self.seed,i));a+=self.sky.r;b+=self.sky.g;c+=self.sky.b;}self.px_r=a/3;self.px_g=b/3;self.px_b=c/3;}self.r=self.px_r;self.g=self.px_g;self.b=self.px_b;return;}
+            if(self.asked>0){int met=hit;if(m>=0||self.lot>=0){met=-1;}int k=self.weigh(met,d,dx,dy,dz);self.asked=0;if(k==0){return;}tr=tr*k/65536;tg=tg*k/65536;tb=tb*k/65536;}
+            if(m<0&&hit<0){if(peer){self.g0=0;self.g1=0;self.g2=0;self.g3=0;self.g4=0;self.g5=0;self.g6=0;self.g7=0;}if(first){if(!self.have){self.have=true;int a=0;int b=0;int c=0;for(int i=0;i<3;i+=1){self.sky.air(vx,m_max(vy,0),vz);self.sky.cloud(vx,vy,vz,56,this_(self.seed,i));a+=self.sky.r;b+=self.sky.g;c+=self.sky.b;}self.px_r=a/3;self.px_g=b/3;self.px_b=c/3;}self.r=self.px_r;self.g=self.px_g;self.b=self.px_b;return;}
                 self.sky.dome(vx,vy,vz);int cap=(self.sky.mean_r+self.sky.mean_g+self.sky.mean_b)*2;self.r+=m_min(self.sky.r,cap)*tr/65536;self.g+=m_min(self.sky.g,cap)*tg/65536;self.b+=m_min(self.sky.b,cap)*tb/65536;return;}   // the sun itself has been asked for at every surface already
             bool sea=m>=0;if(sea){d=m;}int far=d;int x=ox+dx*d/EYE;int y=oy+dy*d/EYE;int z=oz+dz*d/EYE;bool wet=false;int foot=20;
             if(sea&&self.dry){int wide=200;if(first){wide=d/focal+1;}self.ground_at(x,z,wide);}
             else if(sea){int wide=60;if(first){wide=d/focal+1;self.g6=1000;}foot=self.root.of(wide*(wide*16384/m_max(-vy,60)));if(!first){foot=m_max(foot,400);}int c=self.froth(x,z,foot);
                 if(c>0&&self.chance()*1000/65536<c){self.water(x,z,foot,vx,vy,vz);int k=self.fall(x,z,330)-480;int q=self.fall(x+30,z,330)-480;int j=self.fall(x,z+30,330)-480;self.face(self.nx-(q-k)*30,self.ny,self.nz-(j-k)*30);self.ar=3350;self.ag=3450;self.ab=3480;self.rough=900;self.f0=330;}
                 else{wet=true;self.water(x,z,foot,vx,vy,vz);self.rough=0;self.f0=330;}}
-            else{self.skin(hit,wb,wc,x,y,z,vx,vy,vz,d);}
-            if(first){if(sea&&!self.dry){self.g3=0;self.g4=0;self.g5=0;if(!wet){self.g3=3350;self.g4=3450;self.g5=3480;}}else{self.g0=self.nx;self.g1=self.ny;self.g2=self.nz;self.g3=self.ar;self.g4=self.ag;self.g5=self.ab;self.g6=2000;}if(sea&&self.dry){self.g0=self.nx/3;self.g1=16384;self.g2=self.nz/3;self.g3=700+self.ar/3;self.g4=500+self.ag/3;self.g5=300+self.ab/3;self.g6=2600;}   // soil: its own mottling counts for a third, or no grain would ever leave it
+            else{self.glow=false;self.skin(hit,wb,wc,x,y,z,vx,vy,vz,d);}
+            if(first||peer){if(sea&&!self.dry){self.g3=0;self.g4=0;self.g5=0;if(!wet){self.g3=3350;self.g4=3450;self.g5=3480;}}else{self.g0=self.nx;self.g1=self.ny;self.g2=self.nz;self.g3=self.ar;self.g4=self.ag;self.g5=self.ab;self.g6=2000;}if(sea&&self.dry){self.g0=self.nx/3;self.g1=16384;self.g2=self.nz/3;self.g3=700+self.ar/3;self.g4=500+self.ag/3;self.g5=300+self.ab/3;self.g6=2600;}   // soil: its own mottling counts for a third, or no grain would ever leave it
             self.g7=d;}
+            if(!sea&&self.glow){self.r+=self.ar*LAMP_LIT*tr/65536;self.g+=self.ag*LAMP_LIT*tg/65536;self.b+=self.ab*LAMP_LIT*tb/65536;return;}      // a lamp: the ray has found light
             int nx=self.nx;int ny=self.ny;int nz=self.nz;int nv=m_max(-(nx*vx+ny*vy+nz*vz)/16384,160);
             // Air between here and there takes some light away and puts in its own: from a wide stretch of sky, or each cloud would stand on the sea as a pillar.
             if(first&&d>20000){int murk=21;if(self.high){murk=48;}int f=65536-self.sky.ex(d/1000*self.sky.m/300*murk/10000);self.sky.dome(vx+(self.chance()-32768)/5,700,vz+(self.chance()-32768)/5);self.r+=self.sky.r*f/65536;self.g+=self.sky.g*f/65536;self.b+=self.sky.b*f/65536;tr=tr*(65536-f)/65536;tg=tg*(65536-f)/65536;tb=tb*(65536-f)/65536;}
@@ -186,7 +191,7 @@ export struct Eye {
                 int keep=m_max(fr,1000);if(self.chance()/4>keep){return;}tr=tr*fr/keep;tg=tg*fr/keep;tb=tb*fr/keep;int k=2*nv;dx=(vx+k*nx/16384)*64;dy=m_abs(vy+k*ny/16384)*64+2000;dz=(vz+k*nz/16384)*64;if(self.high){int stray=m_clamp(far/600000,2,12);dx+=(self.chance()-32768)*stray;dz+=(self.chance()-32768)*stray;}}
             else if(self.through){ // a clear shell: some is mirrored, the rest goes straight on, coloured by what it passed
                 int keep=m_clamp(fr,2000,14000);if(self.chance()/4<keep){tr=tr*fr/keep;tg=tg*fr/keep;tb=tb*fr/keep;if(!self.plain_glass){tg=tg*96/100;tb=tb*82/100;}int k=2*nv;dx=(vx+k*nx/16384)*64;dy=(vy+k*ny/16384)*64;dz=(vz+k*nz/16384)*64;}
-                else{int rest=16384-keep;int pass=(16384-fr)*880/1000;tr=tr*pass/rest;tg=tg*pass/rest;tb=tb*pass/rest;if(self.plain_glass){tg=tg*99/100;tb=tb*97/100;}else{tg=tg*94/100;tb=tb*78/100;}ox=x-nx*12/16384;oy=y-ny*12/16384;oz=z-nz*12/16384;}}
+                else{int rest=16384-keep;int pass=(16384-fr)*880/1000;tr=tr*pass/rest;tg=tg*pass/rest;tb=tb*pass/rest;if(self.plain_glass){tg=tg*99/100;tb=tb*97/100;}else{tg=tg*94/100;tb=tb*78/100;}ox=x-nx*12/16384;oy=y-ny*12/16384;oz=z-nz*12/16384;passed=self.plain_glass&&(first||peer);}}
             else{
                 int keep=m_clamp(fr,1200,14000);int pick=self.chance()/4;
                 if(pick<keep){ // off the surface of the paint, spread by its roughness
@@ -195,7 +200,7 @@ export struct Eye {
                     int k=-2*(vx*self.nx+vy*self.ny+vz*self.nz)/16384;int ex=vx+k*self.nx/16384;int ey=vy+k*self.ny/16384;int ez=vz+k*self.nz/16384;if(ex*nx+ey*ny+ez*nz<=0){return;}dx=ex*64;dy=ey*64;dz=ez*64;}
                 else{int rest=16384-keep;tr=tr*self.ar/4096*(16384-fr)/rest;tg=tg*self.ag/4096*(16384-fr)/rest;tb=tb*self.ab/4096*(16384-fr)/rest;int u=self.chance()/2-16384;int w=self.root.of(m_max(268435456-u*u,0));int a=self.chance()>>4;self.face(nx+w*self.co(a)/16384,ny+u*16300/16384,nz+w*self.co(a-1024)/16384);dx=self.nx*64;dy=self.ny*64;dz=self.nz*64;
                     if(self.panes_all>0&&depth<5&&!sea){self.survey(ox,oy,oz,nx,ny,nz);}if(self.panes_all>0&&depth<5&&!sea&&self.reach_all>0){self.asked=1;self.slope_=(nx*self.nx+ny*self.ny+nz*self.nz)/16384;if(self.chance()<32768){if(!self.aim(ox,oy,oz,nx,ny,nz)){return;}self.asked=2;dx=self.ax;dy=self.ay;dz=self.az;}}}}
-            first=false;if(tr+tg+tb<960){return;}
+            first=false;peer=passed;if(tr+tg+tb<960){return;}
             // Indoors light goes from wall to wall many times: after the third, some rays are stopped by chance and the rest carry their share.
             if(self.indoors&&depth>2){int live=m_clamp(m_max(tr,m_max(tg,tb)),6000,62000);if(self.chance()>live){return;}tr=tr*65536/live;tg=tg*65536/live;tb=tb*65536/live;}
         }
@@ -216,6 +221,9 @@ export struct Eye {
     int meter(Lens l){Lens q=new Lens{eye:l.eye,right:l.right,up:l.up,ahead:l.ahead,w:l.w/16,h:l.h/16,focal:l.focal/16,flat:false,wide:0,mirror:false};List<int> a=self.gather(q,4,0,q.h);int s=0;int n=a.len()/3;if(self.indoors){int mr=1;int mg=1;int mb=1;for(int i=0;i<n;i+=1){mr+=m_min(a[i*3],8000);mg+=m_min(a[i*3+1],8000);mb+=m_min(a[i*3+2],8000);}self.warm_r=q_to(q_exp(q_mul(q_ln(q_div(mg,mr)),qn(62,100))),1000);self.warm_b=q_to(q_exp(q_mul(q_ln(q_div(mg,mb)),qn(62,100))),1000);}   // the eye, or a photographer, allows for most of the colour of the light
         for(int i=0;i<n;i+=1){s+=q_to(q_ln(qn((a[i*3]*213+a[i*3+1]*715+a[i*3+2]*72)/1000*52/100+1,1024)),1000);}
         int ev=m_clamp((-2050-s*1443/1000/n)*55/100,-900,1000);if(self.indoors){ev=m_clamp((-2050-s*1443/1000/n)*82/100,-900,5000);}return 520*q_to(q_exp(q_mul(qn(ev,1000),qn(6931,10000))),1000)/1000;}
+    // The same where lamps are the only light: a few rays would mostly miss them and call it dark, so more are sent, and the mean is taken and not the mean of logarithms.
+    int meter_lamps(Lens l){Lens q=new Lens{eye:l.eye,right:l.right,up:l.up,ahead:l.ahead,w:l.w/16,h:l.h/16,focal:l.focal/16,flat:false,wide:0,mirror:false};List<int> a=self.gather(q,32,0,q.h);int n=a.len()/3;int sr=1;int sg=1;int sb=1;for(int i=0;i<n;i+=1){sr+=m_min(a[i*3],3000);sg+=m_min(a[i*3+1],3000);sb+=m_min(a[i*3+2],3000);}
+        self.warm_r=m_clamp((sg*1000/sr+1000)/2,600,1500);self.warm_b=m_clamp((sg*1000/sb+1000)/2,600,1700);return 1500*1000/m_max((sr*213+sg*715+sb*72)/1000/n,1);}
     Pixmap develop(Lens l,List<int> light,int exposure,int from){
         int rows=light.len()/3/l.w;Pixmap p=new_pixmap(l.w,rows);for(int y=0;y<rows;y+=1){for(int x=0;x<l.w;x+=1){int o=(y*l.w+x)*3;int u=(x*2-l.w)*1000/l.h;int v=((y+from)*2-l.h)*1000/l.h;int dim=1000-(u*u+v*v)/1000*35/1000;int e=exposure*dim/1000;
             int r=light[o]*e/1000*self.warm_r/1000;int g=light[o+1]*e/1000;int b=light[o+2]*e/1000*self.warm_b/1000;int m=(r*213+g*715+b*72)/1000;int k=30+ramp_(1024,9216,m)*35/100;r+=(m-r)*k/1000;g+=(m-g)*k/1000;b+=(m-b)*k/1000;
@@ -238,5 +246,5 @@ Eye eye_(Scene s,int half,int beam,int speed,Livery coat,Heaven sky,Sea sea){
     // #1219's film: middle grey stays put, highlights roll off over six stops; then the screen's own curve. By the square root of the light.
     List<int> film=new List<int>();for(int i=0;i<4096;i+=1){int x=q_max(qn(i*i,524288),qn(1,1000000));int e=q_div(q_ln(q_div(x,qn(18,100))),qn(6931472,10000000));int k=qn(150,1000);if(e>0){k=qn(215,1000);}int t=q_div(e,Q_ONE+q_pow(q_mul(q_abs(e),k)+1,qn(155,100)));int y=q_mul(qn(18,100),q_exp(q_mul(q_mul(t,qn(11,10)),qn(6931472,10000000))));y=q_clamp(y,0,Q_ONE);if(y<qn(31308,10000000)){y=q_mul(y,qn(1292,100));}else{y=q_mul(qn(1055,1000),q_pow(y,qn(4167,10000)))-qn(55,1000);}film.push(q_to(y,255));}
     List<int> cosine=new List<int>();for(int i=0;i<4096;i+=1){cosine.push(m_cos(i));}
-    return new Eye{s:s,t:tree(s),sky:sky,sea:sea,root:roots(),coat:coat,speed:speed,half:half,beam:beam,bow_high:speed/100*speed/100*10000/19620*26/100,lin:lin,gauss:gauss,web:web,film:film,cosine:cosine,seed:0,turn:0,dim:0,nx:0,ny:0,nz:0,ar:0,ag:0,ab:0,rough:0,f0:0,r:0,g:0,b:0,px_r:0,px_g:0,px_b:0,have:false,through:false,plain_glass:false,indoors:false,warm_r:1000,warm_b:1000,high:false,dry:false,pattern:0,run:0,land:land(sea,1000,300),panes:new List<int>(),pane_sum:new List<int>(),panes_all:-1,asked:0,aimed:-1,win:new List<int>(),reach_:new List<int>(),reach_all:0,pane_of:new List<int>(),ax:0,ay:0,az:0,slope_:0,estate:estate(),cloth:fabric(sea),lot:-1,spins:new List<Spin>(),now:-1,hit:-1,at_:0,wb:0,wc:0,guide:new List<int>(),g0:0,g1:0,g2:0,g3:0,g4:0,g5:0,g6:0,g7:0};
+    return new Eye{s:s,t:tree(s),sky:sky,sea:sea,root:roots(),coat:coat,speed:speed,half:half,beam:beam,bow_high:speed/100*speed/100*10000/19620*26/100,lin:lin,gauss:gauss,web:web,film:film,cosine:cosine,seed:0,turn:0,dim:0,nx:0,ny:0,nz:0,ar:0,ag:0,ab:0,rough:0,f0:0,r:0,g:0,b:0,px_r:0,px_g:0,px_b:0,have:false,through:false,glow:false,plain_glass:false,indoors:false,lamplit:false,warm_r:1000,warm_b:1000,high:false,dry:false,pattern:0,run:0,land:land(sea,1000,300),panes:new List<int>(),pane_sum:new List<int>(),panes_all:-1,asked:0,aimed:-1,win:new List<int>(),reach_:new List<int>(),reach_all:0,pane_of:new List<int>(),ax:0,ay:0,az:0,slope_:0,estate:estate(),cloth:fabric(sea),lot:-1,spins:new List<Spin>(),now:-1,hit:-1,at_:0,wb:0,wc:0,guide:new List<int>(),g0:0,g1:0,g2:0,g3:0,g4:0,g5:0,g6:0,g7:0};
 }

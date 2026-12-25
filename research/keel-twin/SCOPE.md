@@ -31,3 +31,9 @@ Names and pennant numbers identify the ships. No badge or crest is drawn, and no
 **Beersheba, 31 October 1917:** the town only. Soldiers, horses, uniforms, weapons and the fight itself belong to other work, whose own rules apply. The mosque is a place of worship; draw it with care.
 
 **Victorian Heritage Register:** private houses are drawn from the street and from published plans. Leave out who lives there, and invent interiors only where they are marked as invented.
+
+## The metropolitan railway
+
+**In scope:** trains and stations as any passenger sees them, from published figures and photographs.
+
+**Out of scope:** the railway's power supply, signalling and control; how doors, brakes or alarms can be overridden; cameras, plant and staff rooms; ways not open to the public; tunnels beyond the platforms' ends, which are closed off. Operators' and government emblems, and the artwork on some trains, belong to others and are not drawn. Nothing here suggests that Metro Trains, Transport Victoria or a builder made or approved it.

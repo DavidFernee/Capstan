@@ -1,0 +1,28 @@
+// The five types of electric train that carry passengers on Melbourne's metropolitan railway, December 2026.
+//
+// PUBLISHED, and drawn to: lengths of carriages and of sets, breadth, floor height, wheels and wheelbase where given, the order of carriages, seats in a set, doors in a side, the
+// pantographs' number. Sources: Wikipedia's page for each type and VICSIG's (vicsig.net), both read on 25 December 2026. SOURCES.md has what each said.
+// SUPPOSED: the height of the bare shell under its air conditioners except the X'Trapolis 2.0's; bogie centres except the X'Trapolis 100's; the X'Trapolis 2.0's overall height and wheels;
+// the Comeng's floor; the HCMT's wheels; where doors, windows and seats come along a carriage; length of cabs; everything under the floor; every colour, matched by eye to photographs.
+// LEFT OUT: operators' and government emblems, the faceted pattern on cab sides, and any special artwork. They belong to other people.
+export const int SHUT=-1;
+Look look_(int low,int lm,int band,int bm,int high,int hm,int cab,int door,int edge,int seat){return new Look{low:low,low_mat:lm,band:band,band_mat:bm,high:high,high_mat:hm,cab:cab,door:door,edge:edge,skirt:0x2C2E30,seat:seat,pole:0xF2C413};}
+export Stock stock(int i){
+    if(i==XT_2){return new Stock{name:"X'Trapolis 2.0",short_:"xt2",from:"Wikipedia; VICSIG",numbers:"8101 to 8650",kind:i,sets:50,make_up:nums("0 1 1 1 1 0"),pans:nums("1 4"),lead_long:24935,mid_long:23620,whole:144350,wide:3030,high:4150,shell:3700,floor:1170,wheel:850,base_:2300,centres:16300,seats:443,doors:3,cab:2700,pane:640,nose:420,corner:380,raked:900,open_ends:true,fluted:false,
+        look:look_(0xE4E7E8,PAINT,0xE4E7E8,PAINT,0x1B8FD6,PAINT,0x1B8FD6,0x1B8FD6,0xF2C413,0x23508E)};}
+    if(i==HCMT){return new Stock{name:"High Capacity Metro Train",short_:"hcmt",from:"Wikipedia; VICSIG",numbers:"9001 to 9970",kind:i,sets:70,make_up:nums("0 1 1 1 1 1 0"),pans:nums("1 2 4 5"),lead_long:24648,mid_long:22180,whole:160196,wide:3040,high:4186,shell:3760,floor:1170,wheel:850,base_:2500,centres:15700,seats:502,doors:3,cab:2700,pane:1500,nose:560,corner:420,raked:700,open_ends:true,fluted:false,
+        look:look_(0x93999E,PAINT,0x93999E,PAINT,0x8A9095,PAINT,0x93999E,0x8A9095,0xF2C413,0x2C5E9E)};}
+    if(i==NEXAS){return new Stock{name:"Siemens Nexas",short_:"nexas",from:"Wikipedia; VICSIG",numbers:"701M to 844M, 2501T to 2572T",kind:i,sets:72,make_up:nums("0 1 0"),pans:nums("0 2"),lead_long:24070,mid_long:23770,whole:71910,wide:2950,high:4141,shell:3680,floor:1230,wheel:850,base_:2600,centres:16000,seats:216,doors:2,cab:1900,pane:1050,nose:520,corner:360,raked:300,open_ends:true,fluted:false,
+        look:look_(0x7E8284,STAINLESS,0x7E8284,STAINLESS,0x7E8284,STAINLESS,0x85898B,0x767A7C,0xF2C413,0x2A5A98)};}
+    if(i==COMENG){return new Stock{name:"Comeng",short_:"comeng",from:"Wikipedia; VICSIG",numbers:"301M to 698M, 1001T to 1199T",kind:i,sets:96,make_up:nums("0 1 0"),pans:nums("0 2"),lead_long:24000,mid_long:23200,whole:71200,wide:3050,high:3835,shell:3640,floor:1170,wheel:890,base_:2500,centres:16000,seats:210,doors:3,cab:1750,pane:1350,nose:480,corner:160,raked:60,open_ends:false,fluted:true,
+        look:look_(0x7E8284,STAINLESS,0x2F86C8,PAINT,0x2F86C8,PAINT,0x2F86C8,0x787C7E,SHUT,0x22406E)};}
+    return new Stock{name:"X'Trapolis 100",short_:"xt100",from:"Wikipedia; VICSIG",numbers:"1M to 288M, 851M to 986M, 1301T to 1693T",kind:XT_100,sets:211,make_up:nums("0 1 0"),pans:nums("0"),lead_long:24460,mid_long:22760,whole:71680,wide:3046,high:4214,shell:3720,floor:1185,wheel:840,base_:2200,centres:16150,seats:216,doors:3,cab:1950,pane:760,nose:560,corner:240,raked:260,open_ends:false,fluted:false,
+        look:look_(0xC4C8CA,PAINT,0x22303C,PAINT,0x2A76BA,PAINT,0x2A76BA,0x3C4A56,0xF2C413,0x23508E)};
+}
+// A set coupled up: where each carriage's end stands, and which way round it is.
+export struct Placed { int i;int at_;bool turned; }
+export List<Placed> coupled(Stock t){List<Placed> l=new List<Placed>();int x=0;int n=t.make_up.len();for(int i=0;i<n;i+=1){int long_=t.mid_long;if(t.make_up[i]==LEAD){long_=t.lead_long;}bool turn=i==n-1;if(turn){l.push(new Placed{i:i,at_:x+long_,turned:true});}else{l.push(new Placed{i:i,at_:x,turned:false});}x+=long_;}return l;}
+export int length_of(Stock t){int x=0;for(int i=0;i<t.make_up.len();i+=1){if(t.make_up[i]==LEAD){x+=t.lead_long;}else{x+=t.mid_long;}}return x;}
+export bool has_pan(Stock t,int i){for(int k=0;k<t.pans.len();k+=1){if(t.pans[k]==i){return true;}}return false;}
+// Stands a set of the train at a place, its first cab towards -x. Each kind of carriage is kept once.
+export bool stand(Estate e,Stock t,int x,int y,int z,int wire){List<Placed> l=coupled(t);for(int i=0;i<l.len();i+=1){Car c=car(t,t.make_up[i],seats_in(t,i),has_pan(t,i),wire,i+1);List<Soup> q=new List<Soup>();q.push(c.s);if(let s=scene(q)){int turn=0;if(l[i].turned){turn=2;}e.put(e.kind(s),p3(x+l[i].at_,y,z),turn);}else{return false;}}return true;}
