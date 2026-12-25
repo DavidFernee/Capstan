@@ -29,7 +29,7 @@ A finger with nothing to do moves out of the way of one that reaches, and the ha
 
 ### Changing fingers on a key that stays down
 
-The new finger comes down on the same key behind the first, or in front of it if it is the thumb, and only then does the first let go. The hand sets off for a place where both can reach as soon as every other finger is up. The animated hands (#1312) found that the new finger should be early and make no sound; here it lands about halfway through its own time instead, because it often has another key to leave first.
+The new finger comes down on the same key behind the first, or in front of it if it is the thumb, and only then does the first let go. The hand sets off for a place where both can reach as soon as every other finger is up. It lands about halfway through its own time, because it often has another key to leave first. The planner may not let the first go sooner, whatever else is in the way, and the checks measure the key itself.
 
 ## Safety is part of the types
 
@@ -123,10 +123,13 @@ A skill is finished only when both the animated hands and the robot hands can do
 | Order | Skill | What it needs that is not here |
 |---|---|---|
 | 1 | Concertina | An arm that can place the wrist anywhere; presses in any direction; moving tracks. #1312 has a tune ready as a checked movement (`shanty_asked`) |
+| 1 | Tin whistle | The same arm, and a grip. See below |
 | 2 | Ropes: grip, haul, tie | A grip, tried on something first; friction by material; a limit on pull. `keel-k7`'s rope hangs and pulls but does not wrap or knot |
 | 3 | Cooking and preparing vegetables | Tools. See knives, below |
 | 4 | Construction work | Arms, heavy loads, impact and vibration |
 | - | Ball skills, in `keel-ball` | A fast arm, whose figures #1373 has; a palm that may be pressed on purpose; contact sensed within a millisecond |
+
+**Tin whistle.** #1312 has Amazing Grace as a checked movement (`pipe_asked`, 47 touches). As it stands the plan refuses all 47: they rest on a thing with a frame of its own, and this robot only presses straight down on what stands still. The fingers themselves are not the difficulty. Tried once by hand, planned and not played, with the tube lying flat before the robot, no thumbs, and one hand at a time, either hand can cover and open its three holes for the whole tune, 21 and 24 touches, none let go early, if a finger comes down at 300 mm/s at most. At the speeds the animated fingers reach, up to 627 mm/s, a knuckle would pass 125 percent of its limit. Both hands cannot do it from one side, as they hang from one rail: on a whistle they come from opposite sides of the tube, with the thumbs beneath to bear it. So it needs the arm first.
 
 **Knives.** A blade's force and speed limits cannot be the hand's. A knife should be a tool with its own lower limits, a zone it may not leave, and a rule that the holding hand stays out of its path. A stop must keep hold of it: a robot that goes limp would drop it.
 
