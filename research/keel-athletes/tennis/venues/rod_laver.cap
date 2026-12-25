@@ -26,13 +26,15 @@ export Stadium rod_laver(){
 List<Station> arena_cameras(Bowl b,Tier low,Tier high){List<Station> l=new List<Station>();
     l.push(station_("1 MAIN, BEHIND THE SOUTH END",IN_STAND,p3(39000,14800,0),p3(-1200,0,0),400,0,0));
     l.push(station_("2 LOW, BEHIND THE SOUTH END",LOW,p3(19300,1500,2600),p3(-4000,1300,-700),620,0,0));
-    l.push(station_("3 BY THE NET",LOW,p3(-900,1250,8600),p3(9500,1100,-1500),560,0,180));
+    l.push(station_("3 BY THE NET",LOW,p3(2400,1250,7900),p3(10700,1000,-2300),400,0,180));
     l.push(station_("4 THE WEST SIDE, HALF WAY UP",IN_STAND,p3(9000,8800,24500),p3(-1000,0,0),760,0,180));
     l.push(station_("5 HIGH IN THE NORTH-WEST CORNER",IN_STAND,p3(-37000,20800,27000),p3(3000,1500,-2500),1000,0,300));
     l.push(station_("6 FROM THE AIR",FLYING,p3(120000,125000,105000),p3(0,6000,0),470,0,0));
+    l.push(station_("7 BEHIND THE PLAYER, SOUTH END",LOW,p3(20500,1700,-2200),p3(0,900,-2900),640,0,0));
     b.leave_bare(p3(39000,11600,0),1300);return l;}
 Station station_(string name,int kind,P3 eye,P3 aim,int fov,int iris,int i){return new Station{name:name,kind:kind,eye:eye,aim:aim,fov:fov,iris:iris,round_:i};}
-void flat_(Soup s,int rgb,int x0,int z0,int x1,int z1,int y){quad(s,0,FLOATED,rgb,p3(x0,y,z0),p3(x1,y,z0),p3(x1,y,z1),p3(x0,y,z1),0,0,x1-x0,z1-z0);}
+// Acrylic paint, flat and dull, and all of a colour: the fabric that has no pattern of its own. The floated floors have cracks in them.
+void flat_(Soup s,int rgb,int x0,int z0,int x1,int z1,int y){quad(s,0,CLOTH,rgb,p3(x0,y,z0),p3(x1,y,z0),p3(x1,y,z1),p3(x0,y,z1),0,0,x1-x0,z1-z0);}
 // The court itself: acrylic over concrete, and its lines, each to its outer edge as Rule 1 has it.
 export void court_laid(Soup s){int x=COURT_LONG/2;int d=DOUBLES_WIDE/2;int w=SINGLES_WIDE/2;int k=LINE_WIDE;int e=BASELINE_WIDE;
     flat_(s,ROUND_PLAY,-FLOOR_LONG/2-1200,-FLOOR_WIDE/2-1200,FLOOR_LONG/2+1200,FLOOR_WIDE/2+1200,10);flat_(s,IN_PLAY,-x,-d,x,d,12);
@@ -73,7 +75,7 @@ export List<Soup> arena_raised(Stadium a){Soup s=soup();Soup o=soup();Soup f=sou
     court_laid(f);net_stood(f);courtside(f);List<Soup> l=new List<Soup>();l.push(s);l.push(o);l.push(f);return l;}
 // The lamps for a night session: two rows hung just inside the long edges of the opening and one at each end, all turned on the court. SUPPOSED: how many, how big and where. lib/floods of keel-twin has
 // how bright: what an international match is lit to for television.
-const int LAMPS_ON=1140;                                                             // minutes past midnight by the sun: a little after it has set in January
+export const int LAMPS_ON=1140;                                                             // minutes past midnight by the sun: a little after it has set in January
 struct Lamp_ { P3 at_;P3 in_;int wide;int high; }
 List<Lamp_> lamps_(){List<Lamp_> l=new List<Lamp_>();for(int e=-1;e<=1;e+=2){for(int k=0;k<6;k+=1){l.push(new Lamp_{at_:p3(-OPEN_LONG/2+OPEN_LONG*(2*k+1)/12,EAVES-1900,e*(OPEN_WIDE/2-500)),in_:p3(0,0,-e*16384),wide:3600,high:900});}
         for(int k=-1;k<=1;k+=2){l.push(new Lamp_{at_:p3(e*(OPEN_LONG/2-500),EAVES-1900,k*7000),in_:p3(-e*16384,0,0),wide:3600,high:900});}}return l;}
@@ -84,3 +86,5 @@ void lamps_hung(Soup s){List<Lamp_> l=lamps_();for(int i=0;i<l.len();i+=1){Lamp_
 export Eye arena_eye(Stadium a,Scene still,int minutes){P3 sun=a.sun(2027,1,24,minutes);Eye y=ashore(still,heaven(sun,300,300),field(sea(300,300),a.t));park(y.estate,a.b,260,64000,300000);y.recall=true;y.kits.show_film(marks_picture(768,402),768,402);
     if(minutes>=LAMPS_ON){Floods f=floods(COURT_LONG/2+5000,DOUBLES_WIDE/2+4000,true);List<Lamp_> l=lamps_();for(int i=0;i<l.len();i+=1){f.bank(l[i].at_,l[i].in_,l[i].wide,l[i].high);}y.lit_by(f,altitude_lux(sun.y*573/164));}return y;}
 export Lens arena_filled(Eye y,Stadium a,Station q,int w,int h,int minutes){Lens c=q.still(w,h);Audience who=audience();who.sunlit(y.t,a.sun(2027,1,24,minutes));if(minutes>=LAMPS_ON){who.open=false;}who.at_time(0);who.watches(p3(0,1000,0));who.seen_from(q.eye,c.focal);a.fill_with(y.estate,860,who);y.estate.ready();y.iris=q.iris;y.focus=q.reach();y.high=q.kind==FLYING;return c;}
+// Somebody brought over from the athletes, stood on the court. Before arena_filled.
+export void on_court(Eye y,Figured f,int seed){y.estate.lots.push(new Lot{kind:y.estate.kind(f.shape),at_:p3(f.x,0,f.z),turn:f.turn,seed:seed,fine:FIGURE_FINE});}

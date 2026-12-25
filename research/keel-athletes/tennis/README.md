@@ -8,7 +8,9 @@ A court, a ball that flies and bounces, strings, eight strokes with the hand on 
 
 ![The hand on the racquet for a forehand](images/grip.jpg)
 
-![Rod Laver Arena at night](images/arena.jpg)
+![A rally in Rod Laver Arena at night, from behind the player](images/rally.jpg)
+
+![The same moment from the main camera](images/rally-from-the-main-camera.jpg)
 
 ## How each stroke is held
 
@@ -39,14 +41,15 @@ Act x=player_at(FOREHAND_DRIVE,paints());   // a player on a blue court, for the
 
 - `programs/player_photo STROKE LATER SAMPLES WIDE [TURN]` photographs a player, or the hand on the racquet from close by. It takes minutes and up to 2 GB.
 - `programs/run_photo STROKE PART SAMPLES WIDE` photographs a player on the way to a stroke of the rally.
-- `programs/arena_photo CAMERA W H SAMPLES THRIFT [FROM TO [MINUTES]]` takes the arena from one of six places. MINUTES 1140 and later is a night session under lamps. It takes 3 to 6 GB, so share a picture out between two at most on a 16 GB computer.
+- `programs/arena_photo CAMERA W H SAMPLES THRIFT [FROM TO [MINUTES [PLAYERS]]]` takes the arena from one of seven places. MINUTES 1140 and later is a night session under lamps. It takes 3 to 6 GB, so share a picture out between two at most on a 16 GB computer.
+- `programs/moment.sh OUT.ppm MS CAMERA W H SAMPLES` takes the rally at a moment, both players and the ball on the court. It writes each player to a file with the athletes (`programs/figure`), then stands them in the arena.
 - `programs/settle STROKE ROUNDS` moves a racquet's path until the wrist and elbow are easy with its grip.
 - `check.sh` builds everything natively, needs no pictures, and runs the checks.
 
 ## What it does not do
 
 - **One foot is always down.** Players run in quick steps, so nobody sprints flat out, slides or splits, and there is no split step in a rally. How quick the steps are and how the arms swing is supposed, not measured.
-- **No players in the arena.** The arena is drawn by Keel sport's renderer and the players by the athletes'. They share names, so they cannot be one program yet.
+- **Players in the arena are stills.** Each is a file of about 15 MB for one moment, so a film of a rally would take one of those for each player in each frame. Their cloth is a little coarser there than in the athletes' own pictures. There is no umpire, no line judge and no ball children, and players are kept apart from each other but not checked against the net or the chairs.
 - **The wrist on the forehand volley** is bent 63° from straight as the ball is met; published volleys have 16 to 23. It is no check, because it would fail.
 - The racquet's shaft and whole frame are checked against the head, trunk, legs and the arms, each taken as a round bar. They are not in Keel's physics engine yet, which now holds that nothing goes through anything; clothes are not checked.
 - Strokes are technique only. Nothing here says how good a player is or how fast they are able to swing.

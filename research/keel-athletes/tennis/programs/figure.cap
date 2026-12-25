@@ -1,0 +1,13 @@
+// One of the rally's two players at a moment of the point, written out for the arena to stand on its court (the athletes' lib/carry has the file's form).
+//   figure WHO MS BALL COARSE FEW > FILE        WHO 0 or 1; MS from the first movement of the serve; BALL 1 to put the ball in too; COARSE in thousandths and FEW, hairs drawn as one: 1000 1 is finest
+//   figure WHO MS                               only says where: X Z in mm on the arena's floor, and which way they face, DX DZ
+int main(){List<Tainted> l=args(5,6,30);List<int> n=new List<int>();for(int i=0;i<l.len();i+=1){if(let v=validate_int(l[i])){n.push(v);}}if((n.len()!=2&&n.len()!=5)||n.len()!=l.len()||n[0]<0||n[0]>1){return 2;}
+    Rally r=first_point();Player who=r.who[n[0]];int ms=m_clamp(n[1],0,r.lasts());Moment m=r.stance(n[0],ms);P3 place=about(p3(m.p.n[0],0,m.p.n[2]),who.end);
+    if(n.len()==2){println($"{place.z} {-place.x} {-who.end} 0");return 0;}
+    if(let to=host_stdout()){Paints p=paints();int like=FLAT_SERVE;if(n[0]==1){like=BACKHAND_DRIVE;}Act x=player_at(like,p);Athlete a=x.a;int tone=a.b.melanin;a.b=who.b;a.b.melanin=tone;a.coarse=m_clamp(n[3],1000,6000);a.few=m_clamp(n[4],1,60);
+        // How she is held, wherever in the point it is: by her own hand.
+        int s=RIGHT_SIDE;if(who.left){s=LEFT_SIDE;}Stance pose=stance_between(m.p,m.p,0,1);pose.on=-1;pose.up=m.p.up;pose.n[0]=0;pose.n[2]=0;a.pose=pose;Rig g=boned(a.b,pose);int per=PER_MM*(a.b.tall*1000/1750)/1000;P3 h=g.hand[s].put((2*s-1)*(15*per+16*PER_MM),-80*per,0);Lead w=new Lead{at:0,grip:h,along:m.l.along,face:m.l.face};a.holds(w.grip,w.along,15*PER_MM,1500*PER_MM);
+        Camera_ c=view_(p,mm3(0,900,0),-50,9000,1000,165,6);a.enter(c);c.stand(gear_of(RACQUET,w));
+        if(n[2]==1){P3 q=about(from_q(r.ball(ms).at),who.end);c.stand(ball_of(4,p3((q.x-m.p.n[0])*PER_MM,q.y*PER_MM,(q.z-m.p.n[2])*PER_MM),one_long(p3(WHOLE/3,WHOLE,WHOLE/4)),p3(3000,WHOLE/2,WHOLE*8/10)));}
+        Sender o=sender(to);int cell=0;if(a.few>1){cell=a.coarse*48/1000;}carry(o,c,a.rig,0,cell,no_ball());return o.bad*3;}
+    return 5;}
