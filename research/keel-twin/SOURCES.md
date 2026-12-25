@@ -89,9 +89,11 @@ All read on 25 December 2026. Wikipedia's pages were read through a page summary
 | Siemens Nexas | Wikipedia; VICSIG. Photograph 6232, in an earlier operator's colours |
 | Comeng | Wikipedia; VICSIG. Photographs 28900, 30243 and, inside, 18341 |
 | Stations: number, years, levels | Wikipedia: *Railways in Melbourne* (227 stations) and the pages of the Pakenham, Frankston, Mernda, Hurstbridge, Lilydale, Glen Waverley, Sunbury, Upfield, Craigieburn and Werribee lines. Not read: Belgrave, Alamein, Cranbourne, Sandringham, Stony Point, Williamstown |
+| Flinders Street | Wikipedia, the Victorian Heritage Database (places/752, H1083) and eMelbourne, through page summaries and search extracts: materials, storeys, dome, tower, concourses, five islands, main platform 708 m. Lovell Chen, conservation architects, through a search extract: four dials of 3.35 m, zinc to the tracks. railtram.com.au, read directly: 13 platforms, 1 to 10 and 12 to 14, and its photographs of 1927 and 2017. melbournetourism.org for a photograph of the corner |
 
 **Doubts to settle**
 
+- Flinders Street's dome is given as 75 m high and its tower as 64 m by a travel site. The photographs do not allow it, and neither figure is used. The dome's 19 m breadth on the same page agrees with the photograph of 1927.
 - The X'Trapolis 100's wheel is 890 to 820 mm by Wikipedia and 840 mm new by VICSIG. 840 is used. Its height is 4,214 or 4,210 mm; 4,214 is used.
 - Seats differ by refit: 264 in an X'Trapolis 100 or Nexas set as built, 216 since seats were taken out, and 268 or 278 in a Comeng against 210. The lower, later figures are used.
 - Comeng sets in service: 96 by VICSIG in November 2026, 100 in one copy of Wikipedia. 96 is used.

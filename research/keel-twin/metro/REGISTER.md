@@ -8,7 +8,7 @@ Of 227 stations, 127 have their level from a page and 185 their year.
 
 | No. | Station | Corridor | Opened | Level | | Platforms | Type of building |
 |---|---|---|---|---|---|---|---|
-| 0 | Flinders Street | City | 1854 | sunk | read | 12 | old brick |
+| 0 | Flinders Street | City | 1854 | sunk | read | 11 | its own |
 | 1 | Southern Cross | City | 1859 | ground | read | 14 | great wave roof |
 | 2 | Flagstaff | City | 1985 | underground | read | 4 | City Loop vault |
 | 3 | Melbourne Central | City | 1981 | underground | read | 4 | City Loop vault |

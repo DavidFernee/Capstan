@@ -101,6 +101,9 @@ Strengths and weights come from [the materials library](../keel-materials), whic
 | Trains | That seats are two and two across an aisle throughout. Some sets have seats along the walls | A |
 | Stations | **Nearly everything.** The number and lie of platforms are from general knowledge; platforms' length, breadth and height, roofs, buildings, lifts, stairs, benches and lamps belong to the type | A |
 | Stations | Which station has which type of building | A |
-| Flinders Street, Southern Cross, Richmond and other great stations | Drawn by the same types as the small ones. Flinders Street has no dome and no front to the street. **Known to be wrong** | E |
+| Southern Cross, Richmond and other great stations | Drawn by the same types as the small ones. **Known to be wrong** | E |
+| Flinders Street, its size | The front is 184 m from the tower to the corner, by eye from the city's grid; 23 bays, uncounted; the arch's 11 m, from which the dome, pediment and corner are scaled; heights of storeys; the fall of the street | A |
+| Flinders Street, its detail | Mouldings, shopfronts and what is in the shops; every room upstairs, which is painted glass and cannot be entered; the steps are straight and should curve; colours, since it is said to have gone back to muted stone and red | A, B |
+| Flinders Street, left out | The porches at Degraves and Elizabeth Streets, the subways, the ballroom's own roof, the milk dock, escalators, and platforms 12 to 14 as separate places. The main platform is 244 m here; 708 m is published. Swanston Street has no traffic and the city round about is missing. **Known to be wrong** | E |
 | Metro Tunnel stations | One hall serves for all five, which are really unlike each other. **Known to be wrong** | E |
 | City Loop stations | One of two levels, and one vault for all three stations. **Known to be wrong** | E |

@@ -355,7 +355,17 @@ These are answers about the shapes drawn here, whose thicknesses are mostly supp
 
 ![Inside a High Capacity Metro Train](images/rail-inside.jpg)
 
-**The stations are types, not surveys.** Each of the 227 has its own name on its boards, its own level and number of platforms, and one of nine kinds of building. Nobody would find their way about the real Flinders Street by the one here. [metro/REGISTER.md](metro/REGISTER.md) lists them all and says which facts were read and which supposed: 127 levels and 185 opening years were read; platforms and buildings were not.
+![Flinders Street from the corner of Swanston Street](images/rail-flinders-corner.jpg)
+
+![Under the clocks](images/rail-flinders-clocks.jpg)
+
+![The clock tower at Elizabeth Street](images/rail-flinders-tower.jpg)
+
+![From the second platform](images/rail-flinders-platform.jpg)
+
+**Flinders Street is the first station drawn as itself.** Its composition follows photographs of 1927 and 2017 and the published descriptions: the arch at 45 degrees to both streets, nine indicator clocks, loggia, pediment, copper domes, the long front, the tower, one platform along the building and five islands. The tower is scaled by its dials, published as 3.35 m across. The rest is good to a tenth at best, and the front's length is supposed; [INVENTED.md](INVENTED.md) says what else is.
+
+**The other 226 stations are types, not surveys.** Each has its own name on its boards, its own level and number of platforms, and one of nine kinds of building. [metro/REGISTER.md](metro/REGISTER.md) lists them all and says which facts were read and which supposed: 127 levels and 185 opening years were read; platforms and buildings were not.
 
 ![Flagstaff](images/rail-flagstaff.jpg)
 
@@ -363,7 +373,7 @@ These are answers about the shapes drawn here, whose thicknesses are mostly supp
 
 ![Yarraville](images/rail-yarraville.jpg)
 
-A train's outline is run along all 526 tracks beside platforms and touches nothing. The same outline set 200 mm too wide touches on all of them, which shows that the test can fail; its first version could not, and passed.
+A train's outline is run along all 525 tracks beside platforms and touches nothing. The same outline set 200 mm too wide touches on all of them, which shows that the test can fail; its first version could not, and passed.
 
 **New in the libraries:** `rail/stock` makes a carriage from a table, `rail/way` lays track and wires, `rail/halt` makes a station from one line. In the renderer, a lamp now gives light, stainless steel is a material, rays are aimed at lamps underground, and the grain is taken out of what lies *behind* clear glass. Before that last change a whole pane was smoothed as one surface, and a train behind the screens at Town Hall could not be seen.
 

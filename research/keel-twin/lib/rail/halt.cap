@@ -6,10 +6,10 @@
 // Underground and sunken stations are built upwards from level ground with their own walls and banks, so the ground never has to be dug.
 // Left out on purpose: staff rooms, plant, cameras, barriers' workings and ways not open to the public.
 export struct Deck { int z0;int z1;bool near_;bool far_; }                 // a platform; whether a train stands at its z0 side, and at its z1 side
-export struct Halt { Soup s;int long_;int rail;List<int> tracks;List<Deck> decks;int lo;int hi;int boards;int panes;List<P3> places; }
+export struct Halt { Soup s;int long_;int rail;List<int> tracks;List<Deck> decks;int lo;int hi;int boards;int panes;List<P3> places;List<P3> sights; }          // sights: places to look from and at, in pairs, where a station has its own
 const int CLEARS=1605;const int STEP_UP=1085;const int TRACKS_APART=4000;           // platform's edge from the track's middle; its height over the rail; SUPPOSED
 // Letters without serifs, as strokes on a grid four wide and six high.
-string glyph_(string c){
+export string glyph_(string c){
     if(c=="A"||c=="a"){return "0 0 2 6 2 6 4 0 1 2 3 2";}if(c=="B"||c=="b"){return "0 0 0 6 0 6 3 6 3 6 3 3 0 3 4 3 4 3 4 0 4 0 0 0";}if(c=="C"||c=="c"){return "4 6 0 6 0 6 0 0 0 0 4 0";}if(c=="D"||c=="d"){return "0 0 0 6 0 6 3 6 3 6 4 5 4 5 4 1 4 1 3 0 3 0 0 0";}if(c=="E"||c=="e"){return "4 6 0 6 0 6 0 0 0 0 4 0 0 3 3 3";}if(c=="F"||c=="f"){return "4 6 0 6 0 6 0 0 0 3 3 3";}
     if(c=="G"||c=="g"){return "4 6 0 6 0 6 0 0 0 0 4 0 4 0 4 3 4 3 2 3";}if(c=="H"||c=="h"){return "0 0 0 6 4 0 4 6 0 3 4 3";}if(c=="I"||c=="i"){return "2 0 2 6";}if(c=="J"||c=="j"){return "3 6 3 0 3 0 0 0 0 0 0 2";}if(c=="K"||c=="k"){return "0 0 0 6 4 6 0 3 0 3 4 0";}if(c=="L"||c=="l"){return "0 6 0 0 0 0 4 0";}
     if(c=="M"||c=="m"){return "0 0 0 6 0 6 2 3 2 3 4 6 4 6 4 0";}if(c=="N"||c=="n"){return "0 0 0 6 0 6 4 0 4 0 4 6";}if(c=="O"||c=="o"){return "0 0 0 6 0 6 4 6 4 6 4 0 4 0 0 0";}if(c=="P"||c=="p"){return "0 0 0 6 0 6 4 6 4 6 4 3 4 3 0 3";}if(c=="Q"||c=="q"){return "0 0 0 6 0 6 4 6 4 6 4 0 4 0 0 0 2 2 4 0";}if(c=="R"||c=="r"){return "0 0 0 6 0 6 4 6 4 6 4 3 4 3 0 3 2 3 4 0";}
@@ -18,8 +18,8 @@ string glyph_(string c){
 export void lettered(Soup s,int mat,int rgb,P3 mid,int right,int k,string words){int n=words.len();int w=(n*6-2)*k;int thick=k*42/100;for(int i=0;i<n;i+=1){List<int> g=nums(glyph_(words.slice(i,i+1)));for(int j=0;j+3<g.len();j+=4){int ax=(i*6+g[j])*k-w/2;int ay=(g[j+1]-3)*k;int bx=(i*6+g[j+2])*k-w/2;int by=(g[j+3]-3)*k;int l=m_max(m_isqrt((bx-ax)*(bx-ax)+(by-ay)*(by-ay)),1);int ux=(bx-ax)*thick/l;int uy=(by-ay)*thick/l;ax-=ux;ay-=uy;bx+=ux;by+=uy;int nx=-uy;int ny=ux;
         quad(s,0,mat,rgb,p3(mid.x+right*(ax-nx),mid.y+ay-ny,mid.z),p3(mid.x+right*(bx-nx),mid.y+by-ny,mid.z),p3(mid.x+right*(bx+nx),mid.y+by+ny,mid.z),p3(mid.x+right*(ax+nx),mid.y+ay+ny,mid.z),0,0,9,9);}}}
 // A lamp's face, looking down.
-void face_of_lamp(Soup s,int rgb,int x0,int z0,int x1,int z1,int y){quad(s,0,LAMPLIGHT,rgb,p3(x0,y,z0),p3(x1,y,z0),p3(x1,y,z1),p3(x0,y,z1),0,0,9,9);}
-struct Site { Station t;Halt h;Soup s;int y;int p;
+export void face_of_lamp(Soup s,int rgb,int x0,int z0,int x1,int z1,int y){quad(s,0,LAMPLIGHT,rgb,p3(x0,y,z0),p3(x1,y,z0),p3(x1,y,z1),p3(x0,y,z1),0,0,9,9);}
+export struct Site { Station t;Halt h;Soup s;int y;int p;
     // A pane of clear glass between two places on plan, framed in steel.
     void glass(int xa,int za,int xb,int zb,int y0,int y1){Soup s=self.s;quad(s,0,CLEAR,0xFFFFFF,p3(xa,y0,za),p3(xb,y0,zb),p3(xb,y1,zb),p3(xa,y1,za),0,0,9,9);self.h.panes+=1;for(int k=0;k<2;k+=1){int y=y0;if(k==1){y=y1;}tube(s,METAL,0x5C6266,p3(xa,y,za),p3(xb,y,zb),24,24,6,true);}tube(s,METAL,0x5C6266,p3(xa,y0,za),p3(xa,y1,za),24,24,6,true);tube(s,METAL,0x5C6266,p3(xb,y0,zb),p3(xb,y1,zb),24,24,6,true);}
     // Name board, both faces.
@@ -90,19 +90,20 @@ void lay_out_(Halt h,int faces,bool islands,int side_){List<int> k=new List<int>
     int z=0;int last=0;for(int i=0;i<k.len();i+=1){if(k[i]==1){if(last==1){z+=TRACKS_APART;}else if(last>1){z+=CLEARS;}h.tracks.push(z);}else{int w=9000;if(k[i]>2){w=side_;}if(last==1){z+=CLEARS;}h.decks.push(new Deck{z0:z,z1:z+w,near_:k[i]!=3,far_:k[i]!=4});z+=w;}last=k[i];}
     int lo=0;if(k[0]==1){lo=-2400;}int hi=z;if(last==1){hi=z+2400;}int m=(lo+hi)/2;h.lo=lo-m;h.hi=hi-m;for(int i=0;i<h.tracks.len();i+=1){h.tracks[i]=h.tracks[i]-m;}for(int i=0;i<h.decks.len();i+=1){h.decks[i].z0=h.decks[i].z0-m;h.decks[i].z1=h.decks[i].z1-m;}}
 export Halt halt(Station t){
-    int rail=RAIL_ON_LEVEL;if(t.level==RAISED){rail+=7000;}int long_=160000;int kind=stock_on(t.on);if(kind==HCMT){long_=175000;}if(t.on==STONY){long_=90000;}Halt h=new Halt{s:soup(),long_:long_,rail:rail,tracks:new List<int>(),decks:new List<Deck>(),lo:0,hi:0,boards:0,panes:0,places:new List<P3>()};
+    int rail=RAIL_ON_LEVEL;if(t.level==RAISED){rail+=7000;}int long_=160000;int kind=stock_on(t.on);if(kind==HCMT){long_=175000;}if(t.on==STONY){long_=90000;}bool grand=t.style==GRAND_;if(grand){long_=GRAND_LONG;}Halt h=new Halt{s:soup(),long_:long_,rail:rail,tracks:new List<int>(),decks:new List<Deck>(),lo:0,hi:0,boards:0,panes:0,places:new List<P3>(),sights:new List<P3>()};
     // The City Loop's four platforms lie two above two: one level is drawn, with its two.
-    int faces=t.faces;if(t.style==LOOP_){faces=2;}int side_=4600;if(t.style==TIMBER_||t.style==BRICKS_){side_=6200;}lay_out_(h,faces,t.islands,side_);Site w=new Site{t:t,h:h,s:h.s,y:rail,p:rail+STEP_UP};Soup s=h.s;bool under=t.level==BELOW;int x0=-60000;int x1=long_+60000;if(under){x0=-9000;x1=long_+9000;}
+    int faces=t.faces;if(t.style==LOOP_){faces=2;}int side_=4600;if(t.style==TIMBER_||t.style==BRICKS_||grand){side_=6200;}lay_out_(h,faces,t.islands,side_);Site w=new Site{t:t,h:h,s:h.s,y:rail,p:rail+STEP_UP};Soup s=h.s;bool under=t.level==BELOW;int x0=-60000;int x1=long_+60000;if(under){x0=-9000;x1=long_+9000;}
     for(int i=0;i<h.tracks.len();i+=1){plain_track(s,x0,x1,rail,h.tracks[i]);}
     if(under){if(t.style==CAVERN_){w.vault(0xD9D6CD,4600,7000);}else if(t.style==LOOP_){w.vault(0xCDBE96,3600,0);}else{w.vault(0xC9C7C0,2600,0);}for(int i=0;i<h.tracks.len();i+=1){tube(s,METAL,0x5A4636,p3(x0,rail+4700,h.tracks[i]),p3(x1,rail+4700,h.tracks[i]),30,30,6,false);}}
+    else if(grand){flinders(w);}
     else if(t.on!=STONY){overhead(s,-59000,long_+59000,rail,h.tracks,h.lo-160,h.hi+160,46000);}
-    if(t.level==RAISED){w.raised_on();w.ends_down();}if(t.level==SUNK){w.sunk_in();}if(t.style==SKY_){w.ribs();}if(t.style==WAVE_){w.wave();}
+    if(t.level==RAISED){w.raised_on();w.ends_down();}if(t.level==SUNK&&!grand){w.sunk_in();}if(t.style==SKY_){w.ribs();}if(t.style==WAVE_){w.wave();}
     for(int i=0;i<h.decks.len();i+=1){Deck d=h.decks[i];int m=w.middle(d);w.platform(d);if(t.level!=BELOW&&t.level!=SUNK){w.fence(d);}if(t.level==LEVEL_){w.ramp(d);}
         if(t.style==TIMBER_||t.style==BRICKS_){w.old(d,long_*36/100,t.style==BRICKS_);}
         if(t.style==MODERN_){w.modern_roof(d,long_*20/100,long_*54/100,0x3E4A54);w.shelter(long_*30/100,m,5200,1700);}
         if(t.style==PLAIN_){w.modern_roof(d,long_*30/100,long_*44/100,0x8E9496);w.shelter(long_*37/100,m,4200,1600);}
         if(t.style==SKY_){w.shelter(long_*36/100,m,5200,1900);w.shelter(long_*62/100,m,5200,1900);}
         if(t.style==CAVERN_&&kind>=0){w.screens(d,stock(kind));}
-        for(int k=0;k<6;k+=1){int x=long_*(2*k+1)/12;bool roofed=x>long_*19/100&&x<long_*55/100;if(under||roofed||t.style==WAVE_){w.board(x,m,w.p+2560);for(int e=-1;e<=1;e+=2){tube(s,METAL,0x50565A,p3(x+e*400,w.p+2750,m),p3(x+e*400,w.p+3300,m),14,14,6,true);}}else{w.posted(x,m);}w.bench(x+4200,m);if(!under&&!roofed&&t.style!=WAVE_){w.lamp(x-5000,m,1500);}}
+        for(int k=0;k<6;k+=1){int x=long_*(2*k+1)/12;bool roofed=x>long_*19/100&&x<long_*55/100;if(under||roofed||t.style==WAVE_||grand){w.board(x,m,w.p+2560);for(int e=-1;e<=1;e+=2){tube(s,METAL,0x50565A,p3(x+e*400,w.p+2750,m),p3(x+e*400,w.p+3300,m),14,14,6,true);}}else{w.posted(x,m);}w.bench(x+4200,m);if(!under&&!roofed&&t.style!=WAVE_&&!grand){w.lamp(x-5000,m,1500);}}
         w.screen(long_*28/100,m,w.p+2350);w.screen(long_*48/100,m,w.p+2350);h.places.push(p3(long_*25/100,w.p,m+1200));}
     return h;}
