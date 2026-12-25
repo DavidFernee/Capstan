@@ -14,7 +14,7 @@ make native
 pip install ziglang==0.13.0 numpy pillow rasterio pyproj pyarrow shapely scipy opencv-python-headless mercantile mgrs
 research/keel-flight/web/bake.sh      # shapes from the twins, and the land from open data: about 400 MB and five minutes the first time
 research/keel-flight/web/build.sh     # the rules, and the page: build/page
-python3 research/keel-flight/web/one_file.py research/keel-flight/build/page first-solo.html      # the same in one file
+python3 research/keel-flight/web/one_file.py research/keel-flight/build/page first-solo.html      # the same in one file, for keeping: slow to open on a phone, so put `build/page` itself on the web
 ```
 
 Serve `build/page` as plain files, or open the single file. `check.sh` builds and checks everything; the page's own check needs Node and
@@ -39,6 +39,7 @@ Playwright and is left out, saying so, without them.
 
 ## Limits
 
+- On a simulated 10 Mbit phone connection the menu shows in about 2 seconds, and about 4 MB is fetched before flying; the rest comes as it is needed.
 - Speed on a real phone or graphics card has not been measured; the page was tried in Chromium with software drawing. A slow machine gets a coarser picture.
 - No wind; the bumps in the air near the ground are invented. Hitting a tree or a building does nothing.
 - The land is what a satellite saw in December 2026, at 10 m to the pixel. Detail finer than that, and how each building looks, is worked out and not seen.

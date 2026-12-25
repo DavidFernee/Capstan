@@ -6,5 +6,5 @@ cd "$(dirname "$0")/../../.."; . research/keel-flight/sources.sh; baking; mkdir 
 ./build/capstanc-native native --strict --release --root . --rt lib/native/rt.cap -o $F/build/bake $BAKING $F/programs/bake.cap; chmod +x $F/build/bake; cd $F/build
 ./bake solid - > solid.txt
 for k in 0 1 2 3; do echo runway $k; done | xargs -P 4 -L 1 ./bake
-python3 ../web/pack.py . page
 cd ../web/land; if [ ! -f ../../build/page/land.bin ]; then python3 land.py fetch avalon.json ../../build/land; python3 land.py cut avalon.json ../../build/land ../../build/page; fi
+cd ../../build; python3 ../web/pack.py . page

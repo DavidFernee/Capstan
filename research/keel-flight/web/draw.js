@@ -67,7 +67,7 @@ async function unpack(bytes) {
 }
 class Painter {
   constructor(canvas, pack, land, pictures, got, small) {
-    const gl = this.gl = canvas.getContext('webgl2', { antialias: false, alpha: false, depth: false, powerPreference: 'high-performance' }); if (!gl) throw new Error('no WebGL 2');
+    const gl = this.gl = Painter.context(canvas); if (!gl) throw new Error('no WebGL 2');
     this.canvas = canvas; this.pack = pack; this.shapes = {}; this.scale = 1;
     this.solid = this.program(VERT, FRAG); this.sky = this.program(SKY_V, SKY_F); this.glass = this.program(GLASS_V, GLASS_F); this.gate = this.program(VERT, GATE_F); this.disc = this.program(VERT, DISC_F); this.none = this.program(VERT, NONE_F);
     this.card = Light.card(gl); this.small = small; this.air = Light.sky(gl, this.card, small ? 1024 : 2048); this.air.paint({ sun: SUN, sunlight: [3.05, 2.72, 2.25], cover: .30, storm: .04, dust: .30, ground: [.17, .145, .10] }); this.grain = Light.grain(gl, this.card, small ? 256 : 512); this.film = Light.finish(gl, this.card, { low: small, samples: 4 });
@@ -81,9 +81,18 @@ class Painter {
     this.sheet = gl.createVertexArray(); gl.bindVertexArray(this.sheet); this.sheet_ = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, this.sheet_); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 12, 0); gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 4, gl.UNSIGNED_BYTE, true, 12, 8); gl.bindVertexArray(null);
   }
   program(v, f) {
-    const gl = this.gl, p = gl.createProgram(); for (const [k, s] of [[gl.VERTEX_SHADER, v], [gl.FRAGMENT_SHADER, f]]) { const h = gl.createShader(k); gl.shaderSource(h, s); gl.compileShader(h); if (!gl.getShaderParameter(h, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(h)); gl.attachShader(p, h); }
-    gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p)); const u = {}; for (let i = 0; i < gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i++) { const n = gl.getActiveUniform(p, i).name; u[n.replace('[0]', '')] = gl.getUniformLocation(p, n); } return { p, u };
+    const gl = this.gl, { p, l } = Painter.made(gl, v, f); if (!gl.getProgramParameter(p, gl.LINK_STATUS) && !gl.isContextLost()) throw new Error(l.map(h => gl.getShaderInfoLog(h)).join('') || gl.getProgramInfoLog(p));
+    const u = {}; for (let i = 0; i < gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i++) { const n = gl.getActiveUniform(p, i).name; u[n.replace('[0]', '')] = gl.getUniformLocation(p, n); } return { p, u };
   }
+  // Asking how a program came out makes the page wait for it, so all of them are set going first, while the land is still on its way, and asked later.
+  static made(gl, v, f) {
+    const all = gl.made_ ||= new Map(), was = all.get(v + f); if (was) return was; const p = gl.createProgram(), l = [[gl.VERTEX_SHADER, v], [gl.FRAGMENT_SHADER, f]].map(([k, s]) => { const h = gl.createShader(k); gl.shaderSource(h, s); gl.compileShader(h); gl.attachShader(p, h); return h; }); gl.linkProgram(p); const m = { p, l }; all.set(v + f, m); return m;
+  }
+  static async warm(canvas) {
+    const gl = Painter.context(canvas); if (!gl) return; const by = gl.getExtension('KHR_parallel_shader_compile'), l = [[VERT, FRAG], [SKY_V, SKY_F], [GLASS_V, GLASS_F], [VERT, GATE_F], [VERT, DISC_F], [VERT, NONE_F], [LAND_V, LAND_F], [TREE_V, TREE_F], [NEAR_V, NEAR_F], [HOUSE_V, HOUSE_F], [TUFT_V, TUFT_F]].map(([v, f]) => Painter.made(gl, v, f).p);
+    if (by) for (let i = 0; i < 400 && !l.every(p => gl.getProgramParameter(p, by.COMPLETION_STATUS_KHR)); i++) await new Promise(r => setTimeout(r, 25));
+  }
+  static context(canvas) { return canvas.getContext('webgl2', { antialias: false, alpha: false, depth: false, powerPreference: 'high-performance' }); }
   list(n) { const [, many, size, at] = this.pack.index[n]; const T = size === 2 ? Int16Array : Int32Array; const o = this.pack.base + at; return new T(this.pack.buffer.slice(o, o + many * size)); }
   shape([, corners, n, size, wide, at, look, paint, index]) {
     const gl = this.gl, b = this.pack.base, d = this.pack.buffer, vao = gl.createVertexArray(); gl.bindVertexArray(vao);

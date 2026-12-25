@@ -13,18 +13,25 @@ async function panel() {
   if (front) return; cabin ||= Sound.open(); const d = new Date();
   try {
     front = await Front.show({ wasm: await got('menu-panel.wasm'), sounds: await got('menu-sounds.wasm'), sound: cabin, note: SMALL, name: 'First Solo, the cockpit', more: [['Credits', () => front && front.sheet($('credits'))]], tell: [[3, noise], [4, choice], [10, d.getHours() * 60 + d.getMinutes()], [11, best]], failed: () => { front = null; },
-      on: (id, v) => { if (id === 2) choice = v; if (id === 3) { noise = v; sound.level(); } if (id === 4) front.sheet($(finger ? 'thumbs' : 'keys')); if (id === 105) { const f = front; front = null; show(FLIGHTS[v]); f.close(); } } });
+      on: (id, v) => { if (id === 2) choice = v; if (id === 3) { noise = v; sound.level(); } if (id === 4) front.sheet($(finger ? 'thumbs' : 'keys')); if (id === 105) { const f = front; front = null; if (painter) show(FLIGHTS[v]); else { waiting = FLIGHTS[v]; sound.start(); $('go').hidden = true; } f.close(); } } });
   } catch (e) { console.error(e); front = null; }
 }
 
 // What the page needs, from beside it, or from inside it when it has been made into one file.
 async function got(name) { const inside = window.INSIDE && window.INSIDE[name]; if (inside) return Uint8Array.from(atob(inside), c => c.charCodeAt(0)); const r = await fetch(name); if (!r.ok) throw new Error(`${name}: ${r.status}`); return new Uint8Array(await r.arrayBuffer()); }
 const ints = (at, n) => new Int32Array(rules.memory.buffer, at, n);
+// The menu comes first, by itself; then what the first picture needs, small copies of the land with it; then, except on a phone, the land in full.
+let waiting = null, come = 0; const NEEDS = ['flight.wasm', 'shapes.bin', 'land.bin', 'far', 'wide', 'field', 'runway.jpg', 'water.png'], full = !!window.INSIDE;
+const picture = (b, png) => createImageBitmap(new Blob([b], { type: png ? 'image/png' : 'image/jpeg' }), { colorSpaceConversion: 'none' });
+function getting() { const w = $('wait'); if (w) w.textContent = come < NEEDS.length ? `Getting the aircraft ready: ${come} of ${NEEDS.length}` : 'Getting the aircraft ready: starting her up'; }
 async function open() {
-  const kinds = { far: 'far.jpg', wide: 'wide.jpg', field: 'field.jpg', runway: 'runway.jpg', water: 'water.png' }, [wasm, shapes, land, ...maps] = await Promise.all(['flight.wasm', 'shapes.bin', 'land.bin', ...Object.values(kinds)].map(got));
+  getting(); const warm = Painter.warm($('view')), seen = panel(); await Promise.race([seen, new Promise(r => setTimeout(r, 4000))]);
+  const [wasm, shapes, land, ...maps] = await Promise.all(NEEDS.map(async n => { const b = await got(n.includes('.') ? n : n + (full ? '.jpg' : '_s.jpg')); come++; getting(); return b; }));
   const none = () => { throw new Error('the game asked for something a page has not got'); }, module = await WebAssembly.compile(wasm), needs = {}; for (const i of WebAssembly.Module.imports(module)) (needs[i.module] ||= {})[i.name] = none;
-  rules = (await WebAssembly.instantiate(module, needs)).exports; const pictures = {}; await Promise.all(Object.keys(kinds).map(async (n, i) => { pictures[n] = await createImageBitmap(new Blob([maps[i]], { type: n === 'water' ? 'image/png' : 'image/jpeg' }), { colorSpaceConversion: 'none' }); }));
-  painter = new Painter($('view'), await unpack(shapes), await unpack(land), pictures, got, finger); painter.scale = Math.min(devicePixelRatio || 1, finger ? 1.25 : 1.5); const [x0, z0, cell, wide] = painter.country.grid; const at_ = rules.g_hills(x0, z0, cell, wide, painter.country.nz); new Int16Array(rules.memory.buffer, at_, painter.country.high.length).set(painter.country.high); begin(SHOWN); playing = false; $('wait').remove(); $('go').inert = false; requestAnimationFrame(turn); panel();
+  rules = (await WebAssembly.instantiate(module, needs)).exports; const [far, wide_, field, runway, water] = await Promise.all(maps.map((b, i) => picture(b, i === 4))), solid = await unpack(shapes), country = await unpack(land); await warm;
+  painter = new Painter($('view'), solid, country, { far, wide: wide_, field, runway, water }, got, finger); painter.scale = Math.min(devicePixelRatio || 1, finger ? 1.25 : 1.5); const [x0, z0, cell, wide] = painter.country.grid; const at_ = rules.g_hills(x0, z0, cell, wide, painter.country.nz); new Int16Array(rules.memory.buffer, at_, painter.country.high.length).set(painter.country.high); begin(SHOWN); playing = false; $('wait').remove(); $('go').inert = false; requestAnimationFrame(turn);
+  if (waiting !== null) show(waiting); if (full || finger) return;
+  for (const [n, map] of [['field', 'uField'], ['far', 'uFarMap'], ['wide', 'uWideMap']]) try { const b = await picture(await got(n + '.jpg')); painter.country.better(map, b); } catch (e) { console.error(e); }
 }
 function begin(m) {
   mode = m; rules.g_new(m); const s = state(); gates = []; const l = ints(rules.g_gates(), s.of * 3); for (let i = 0; i < s.of; i++) gates.push([l[i * 3], l[i * 3 + 2], l[i * 3 + 1]]);
@@ -52,8 +59,18 @@ function grip(dt) {
   if (direct) { hands.roll = curve(roll) * 1000; hands.pull = curve(pull) * 1000; } else { hands.roll = ease(hands.roll, roll * (mode === EASY ? 850 : 700), quick); hands.pull = ease(hands.pull, pull * (mode === EASY ? 700 : 520), quick); } hands.push = ease(hands.push, push * 700, quick); hands.brake = brake * 900;
 }
 // Looking round with a mouse or a finger, and thumbs on the stick and the lever.
-let drag = null; const canvas = $('view'); canvas.addEventListener('pointerdown', e => { drag = { x: e.clientX, y: e.clientY }; canvas.setPointerCapture(e.pointerId); }); canvas.addEventListener('pointermove', e => { if (!drag) return; look.x = clamp(look.x + (e.clientX - drag.x) * .0045, -2.5, 2.5); look.y = clamp(look.y + (e.clientY - drag.y) * .0045, -1.1, 1.2); drag = { x: e.clientX, y: e.clientY }; }); for (const n of ['pointerup', 'pointercancel']) canvas.addEventListener(n, () => { drag = null; });
-canvas.addEventListener('dblclick', () => { look.x = look.y = 0; });
+// Two fingers, or a wheel, bring her nearer or put her further off from outside, and narrow or widen the view from the seat.
+let drag = null; const canvas = $('view'), zoom = { out: 1, seat: 1 }, touching = new Map();
+function nearer(k) { if (outside) zoom.out = clamp(zoom.out / k, .5, 5); else zoom.seat = clamp(zoom.seat * k, .8, 4); }
+const apart = () => { const [a, b] = [...touching.values()]; return Math.max(Math.hypot(a.x - b.x, a.y - b.y), 10); };
+canvas.addEventListener('pointerdown', e => { touching.set(e.pointerId, { x: e.clientX, y: e.clientY }); drag = touching.size === 1 ? { x: e.clientX, y: e.clientY } : null; canvas.setPointerCapture(e.pointerId); });
+canvas.addEventListener('pointermove', e => {
+  if (!touching.has(e.pointerId)) return; const was_ = touching.size === 2 ? apart() : 0; touching.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (was_) { nearer(apart() / was_); return; }
+  if (!drag) return; const k = outside ? 1 : 1 / zoom.seat; look.x = clamp(look.x + (e.clientX - drag.x) * .0045 * k, -2.5, 2.5); look.y = clamp(look.y + (e.clientY - drag.y) * .0045 * k, -1.1, 1.2); drag = { x: e.clientX, y: e.clientY };
+});
+for (const n of ['pointerup', 'pointercancel']) canvas.addEventListener(n, e => { touching.delete(e.pointerId); const l = [...touching.values()]; drag = l.length === 1 ? { ...l[0] } : null; });
+canvas.addEventListener('wheel', e => { e.preventDefault(); if (playing) nearer(Math.exp(-clamp(e.deltaY, -120, 120) * (e.ctrlKey ? .01 : .0016))); }, { passive: false }); for (const n of ['gesturestart', 'gesturechange']) addEventListener(n, e => e.preventDefault());
+canvas.addEventListener('dblclick', () => { look.x = look.y = 0; zoom.out = zoom.seat = 1; });
 function hold(el, move, off) { let id = null; el.addEventListener('pointerdown', e => { id = e.pointerId; el.setPointerCapture(id); move(e); e.preventDefault(); }); el.addEventListener('pointermove', e => { if (e.pointerId === id) move(e); }); for (const n of ['pointerup', 'pointercancel']) el.addEventListener(n, e => { if (e.pointerId === id) { id = null; if (off) off(); } }); }
 hold($('stick'), e => { const r = $('stick').getBoundingClientRect(); let x = (e.clientX - r.left) / r.width * 2 - 1, y = (e.clientY - r.top) / r.height * 2 - 1; const l = Math.max(1, Math.hypot(x, y)); thumb.x = x / l || .0001; thumb.y = y / l; $('knob').style.transform = `translate(${thumb.x * 48}px, ${thumb.y * 48}px)`; }, () => { thumb.x = thumb.y = 0; hands.roll = hands.pull = 0; $('knob').style.transform = ''; });
 hold($('power'), e => { const r = $('power').getBoundingClientRect(); hands.throttle = clamp((r.bottom - 8 - e.clientY) / (r.height - 34), 0, 1) * 1000; });
@@ -83,7 +100,7 @@ function finish(s, p) {
   const rows = [['Rings through the middle', `${s.clean} of ${s.of}`], ['Rings passed close by', s.close]]; if (good && s.of > s.clean + s.close) rows.push(['Rings missed', s.of - s.clean - s.close]); if (good && home) rows.push(['Sinking at touchdown', `${p.sank.toFixed(1)} m/s`], ['From the middle line', `${(s.aside / 10).toFixed(1)} m`], ['For the landing', s.landing]); rows.push(['Time', `${Math.floor(s.seconds / 60)}:${String(s.seconds % 60).padStart(2, '0')}`], ['Points', s.points]);
   $('sums').replaceChildren(...rows.map(r => { const t = document.createElement('tr'); for (const c of r) { const d = document.createElement('td'); d.textContent = c; t.append(d); } return t; })); $('end').hidden = false; $('again').focus(); for (const i of ['said', 'corner', 'touch', 'tally']) $(i).hidden = true;
 }
-function show(m) { sound.start(); begin(m); $('start').hidden = $('end').hidden = true; for (const i of ['said', 'corner', 'tally']) $(i).hidden = false; $('touch').hidden = !finger || m === SHOWN; outside = false; if (document.activeElement) document.activeElement.blur(); }
+function show(m) { waiting = null; $('go').hidden = false; sound.start(); begin(m); $('start').hidden = $('end').hidden = true; for (const i of ['said', 'corner', 'tally']) $(i).hidden = false; $('touch').hidden = !finger || m === SHOWN; outside = false; if (document.activeElement) document.activeElement.blur(); }
 $('go').addEventListener('click', e => { const m = e.target.dataset.mode; if (m !== undefined) show(+m); }); $('again').onclick = () => show(mode); $('menu').onclick = () => { $('end').hidden = true; $('start').hidden = false; begin(SHOWN); playing = false; sound.quiet(true); panel(); }; if (finger) $('keys').hidden = true;
 
 let words = ''; function tell(s) { let t = paused ? `Paused. ${K('P', 'Go on')} to go on` : (ADVICE[s.advice] || (() => ''))(s); if (mode === SHOWN && !paused) t = `Watching. ${s.gate < s.of ? `Ring ${s.gate + 1} of ${s.of}` : 'Coming in to land'}`; if (t !== words) { words = t; $('said').innerHTML = t; $('said').style.visibility = t ? '' : 'hidden'; } $('points').textContent = s.points; $('gates').textContent = `${s.clean + s.close} of ${s.of} rings`; $('power').firstElementChild.style.height = `${hands.throttle / 1000 * 138}px`; }
@@ -94,10 +111,10 @@ function step(dt) {
 function paint(dt) {
   if (front && covered++ % 30) return; // the panel covers it; now and then is enough to go on fetching the land
   const s = state(), p = pose(), v = V; let eye, way, over_ = p.up, field; const wide = canvas.clientWidth / Math.max(canvas.clientHeight, 1);
-  const outer = outside || !playing && !$('start').hidden; field = outer ? .80 : 1.12; if (wide < 1.35) field = 2 * Math.atan(Math.tan(field / 2) * Math.min(1.35 / wide, 1.7)); if (look.x && !drag && !outer && playing && Math.abs(look.x) < .12) look.x *= .9;
+  const outer = outside || !playing && !$('start').hidden; field = outer ? .80 : 2 * Math.atan(Math.tan(.56) / zoom.seat); if (wide < 1.35) field = 2 * Math.atan(Math.tan(field / 2) * Math.min(1.35 / wide, 1.7)); if (look.x && !drag && !outer && playing && Math.abs(look.x) < .12) look.x *= .9;
   if (!outer) { const e = painter.eye, k = clamp(p.felt - 1, -2, 6); const shake = (s.stalled ? .010 : 0) + (s.touching && p.air > 4 ? Math.min(p.air, 60) * 3e-5 : 0) + Math.max(k - 3, 0) * .0012; eye = v.add(v.add(v.add(p.place, p.back, (e[0] - PIVOT[0]) / 1000), p.up, (e[1] - PIVOT[1]) / 1000 - k * .006 + Math.sin(clock * 71) * shake), p.left, Math.sin(clock * 53) * shake * .6); const a = look.x, b = look.y - .19, f = v.add([0, 0, 0], p.back, -Math.cos(a) * Math.cos(b)); way = v.unit(v.add(v.add(f, p.left, Math.sin(a) * Math.cos(b)), p.up, Math.sin(b))); }
   else if (!playing) { const a = clock * .06 + .5; eye = v.add(p.place, [Math.cos(a) * 13, 1.6 + Math.sin(clock * .11) * .8, Math.sin(a) * 13]); way = v.unit(v.add(v.add(p.place, eye, -1), v.cross([0, 1, 0], v.unit(v.add(p.place, eye, -1))), 3.4)); over_ = [0, 1, 0]; }
-  else { const f = v.add([0, 0, 0], p.back, -1); chase.way = chase.way ? v.unit(v.add(chase.way, f, 1 - Math.exp(-dt * 3.2))) : f; const a = look.x, c = Math.cos(a), n = Math.sin(a), w = v.unit([chase.way[0] * c + chase.way[2] * n, chase.way[1] * .85 + look.y, chase.way[2] * c - chase.way[0] * n]); eye = v.add(v.add(p.place, w, -15.5), [0, 1, 0], 3.1); eye[1] = Math.max(eye[1], painter.country.height(eye[0], eye[2]) + 1.2); way = v.unit(v.add(v.add(p.place, w, 26), eye, -1)); over_ = v.unit(v.add([0, 1, 0], p.up, .25)); }
+  else { const f = v.add([0, 0, 0], p.back, -1); chase.way = chase.way ? v.unit(v.add(chase.way, f, 1 - Math.exp(-dt * 3.2))) : f; const a = look.x, c = Math.cos(a), n = Math.sin(a), w = v.unit([chase.way[0] * c + chase.way[2] * n, chase.way[1] * .85 + look.y, chase.way[2] * c - chase.way[0] * n]); eye = v.add(v.add(p.place, w, -15.5 * zoom.out), [0, 1, 0], 3.1 * zoom.out); eye[1] = Math.max(eye[1], painter.country.height(eye[0], eye[2]) + 1.2); way = v.unit(v.add(v.add(p.place, w, 26), eye, -1)); over_ = v.unit(v.add([0, 1, 0], p.up, .25)); }
   painter.frame({ ...p, stick: [s.pull / 1000, s.roll / 1000], push: s.push / 1000, throttle: s.throttle / 1000, lever_flaps: s.flaps / 1000, wheels: s.wheels, seconds: clock, outside: outer, eye, way, over: over_, field, gates, gate: playing ? s.gate : 99, hoop: s.hoop, map: 24000, glass: i => { const at = rules.g_glass(i, 24000), n = ints(at, 1)[0]; return ints(at, n + 1); } }, dt); if (playing) { sound.run(p, s); tell(s); }
 }
 // A slow machine gets a coarser picture rather than a slower flight.

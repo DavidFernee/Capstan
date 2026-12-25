@@ -37,3 +37,8 @@ def picture(name, w, h, across, down, q):
     o.save(f'{out}/{name}.jpg', quality=q, subsampling=0)
 picture('runway', 2000, 250, 1, 4, 84)
 print(len(index), 'shapes and lists,', at, 'bytes in', len(z))
+# Small copies of the big pictures: what is drawn first, and all that a phone fetches. The land's own pictures are there after its first cutting.
+import pathlib
+for n, w in (('far', 2048), ('wide', 1024), ('field', 2048)):
+    f = pathlib.Path(out) / f'{n}.jpg'
+    if f.exists(): i = Image.open(f); i.resize((w, w * i.height // i.width), Image.LANCZOS).save(pathlib.Path(out) / f'{n}_s.jpg', quality=78)
