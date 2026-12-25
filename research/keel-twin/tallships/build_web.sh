@@ -15,10 +15,12 @@ cmp "$B/sail-native.txt" "$B/sail-c.txt"; cmp "$B/sail-native.txt" "$B/sail-wasm
 python3 $H/tools/embed.py
 emcc -O3 -w -I$H/web/shim -I"$B" -o "$W/k7web.js" $H/web/k7_web.c "$N/tallships/web/tallship_web.c" $H/host/k7_core.c $H/host/k7_admit.c -s MIN_WEBGL_VERSION=2 -s MAX_WEBGL_VERSION=2 -s SINGLE_FILE=1 -s MODULARIZE=1 -s EXPORT_NAME=K7 -s INITIAL_MEMORY=67108864 -s ALLOW_MEMORY_GROWTH=1 -s ENVIRONMENT=web -s EXPORTED_FUNCTIONS=_malloc,_free,_main -s EXPORTED_RUNTIME_METHODS=GL,UTF8ToString 2>/dev/null
 { for n in bay westgate gem; do echo "$n k7-pack $n light"; done; for n in strand dolphin albatross; do echo "$n k7-pack $n"; done; for i in 0 1 2 3 4 5 6 7; do echo "crew$i tallship_pack crew$i light"; done
-  for i in 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23; do for p in hull port0 port1 port2 star0 star1 star2; do echo "f$i-$p tallship_pack $i $p"; echo "s$i-$p tallship_pack $i $p light"; done; done; } |
+  for i in 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32 33; do for p in hull port0 port1 port2 star0 star1 star2; do echo "f$i-$p tallship_pack $i $p"; echo "s$i-$p tallship_pack $i $p light"; done; done; } |
   B="$B" xargs -P4 -L1 sh -c 'o=$0; p=$1; shift; "$B/$p" "$@" > "$B/packs/$o.k7" || { echo "$o was not packed" >&2; exit 255; }; python3 '$H'/tools/shrink.py "$B/packs/$o.k7" | gzip -9n | base64 -w 120 > "$B/web/$o.k7.txt"'
-for i in 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23; do "$B/tallship_pack" $i figures; done > "$B/figures.txt"
-# Two pages, since a page with all of them is over 256 MB: MORE and BACK may hold the address of each, for a link from the other.
-python3 "$N/tallships/web/fill.py" "$N/tallships/web/tall-ships.html" 0 19 "Tall Ships" ${MORE:+"$MORE" "Historic tall ships"} < "$B/figures.txt" > "$W/tall-ships.html"
-python3 "$N/tallships/web/fill.py" "$N/tallships/web/tall-ships.html" 19 24 "Historic Tall Ships" ${BACK:+"$BACK" "More tall ships"} < "$B/figures.txt" > "$W/historic-ships.html"
+for i in 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32 33; do "$B/tallship_pack" $i figures; done > "$B/figures.txt"
+# Three pages, since a page with all of them is over 256 MB: AUSTRALIA, HISTORIC and BRITAIN may hold the address of each, for links from the others.
+page_() { python3 "$N/tallships/web/fill.py" "$N/tallships/web/tall-ships.html" "$@" < "$B/figures.txt"; }
+page_ 0 19 "Tall Ships" ${HISTORIC:+"$HISTORIC" "Historic tall ships"} ${BRITAIN:+"$BRITAIN" "Britain's tall ships"} > "$W/tall-ships.html"
+page_ 19 24 "Historic Tall Ships" ${AUSTRALIA:+"$AUSTRALIA" "More tall ships"} ${BRITAIN:+"$BRITAIN" "Britain's tall ships"} > "$W/historic-ships.html"
+page_ 24 34 "Britain's Tall Ships" ${AUSTRALIA:+"$AUSTRALIA" "Australia's tall ships"} ${HISTORIC:+"$HISTORIC" "Historic tall ships"} > "$W/britain-ships.html"
 cp $H/web/coast.json "$W/"; ls "$W" | wc -l

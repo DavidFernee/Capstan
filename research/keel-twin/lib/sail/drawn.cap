@@ -123,11 +123,22 @@ P3 flown(P3 o,int w,int h,int u,int v){int x=w*u/1000;int f=x*m_sin(u*4608/1000+
 void sewn_on(Soup s,P3 o,int w,int h,int rgb,int lift,List<int> c){int n=8;int g=group(s);for(int side=-1;side<=1;side+=2){for(int i=0;i<n;i+=1){List<P3> q=new List<P3>();for(int k=0;k<4;k+=1){int e=i;if(k==1||k==2){e=i+1;}int a=0;int b=2;if(k>=2){a=6;b=4;}q.push(p_add(flown(o,w,h,c[a]+(c[b]-c[a])*e/n,c[a+1]+(c[b+1]-c[a+1])*e/n),side*lift*52/100,0,side*lift*82/100));}
     if(side<0){quad(s,g,CLOTH,rgb,q[0],q[1],q[2],q[3],0,0,9,9);}else{quad(s,g,CLOTH,rgb,q[3],q[2],q[1],q[0],0,0,9,9);}}}}
 void star(Soup s,P3 o,int w,int h,int u,int v,int r,int points){int g=0;for(int side=-1;side<=1;side+=2){P3 c=p_add(flown(o,w,h,u,v),side*3,0,side*5);for(int i=0;i<points*2;i+=1){int ra=r;int rb=r*45/100;if(i%2==1){ra=rb;rb=r;}int a=i*2048/points+1024;int b=(i+1)*2048/points+1024;P3 p=p_add(flown(o,w,h,u+ra*m_cos(a)/16384*h/w,v-ra*m_sin(a)/16384),side*3,0,side*5);P3 q=p_add(flown(o,w,h,u+rb*m_cos(b)/16384*h/w,v-rb*m_sin(b)/16384),side*3,0,side*5);if(side>0){tri(s,g,CLOTH,0xF0EFEA,c,0,0,p,9,0,q,0,9);}else{tri(s,g,CLOTH,0xF0EFEA,c,0,0,q,9,0,p,0,9);}}}}
-// The Australian red ensign, which ships registered in Australia fly. The diagonals of its union are drawn plain, without their offsets.
-export void red_ensign(Soup s,P3 o,int w,int h){int red=0x9E1420;int blue=0x14205C;int white=0xF0EFEA;for(int i=0;i<6;i+=1){List<int> c=nums("0 0 0 0 0 0 0 0");c[0]=i*1000/6;c[2]=(i+1)*1000/6;c[4]=c[2];c[5]=1000;c[6]=c[0];c[7]=1000;sewn_on(s,o,w,h,red,1,c);}
-    sewn_on(s,o,w,h,blue,3,nums("0 0 500 0 500 500 0 500"));sewn_on(s,o,w,h,white,5,nums("0 0 56 0 500 500 444 500"));sewn_on(s,o,w,h,white,5,nums("444 0 500 0 56 500 0 500"));sewn_on(s,o,w,h,red,6,nums("0 0 20 0 500 500 480 500"));sewn_on(s,o,w,h,red,6,nums("480 0 500 0 20 500 0 500"));
-    sewn_on(s,o,w,h,white,8,nums("208 0 292 0 292 500 208 500"));sewn_on(s,o,w,h,white,8,nums("0 166 500 166 500 334 0 334"));sewn_on(s,o,w,h,red,10,nums("225 0 275 0 275 500 225 500"));sewn_on(s,o,w,h,red,10,nums("0 200 500 200 500 300 0 300"));
+const int FLAG_RED=0x9E1420;const int FLAG_BLUE=0x14205C;const int FLAG_WHITE=0xF0EFEA;
+void field(Soup s,P3 o,int w,int h,int rgb){for(int i=0;i<6;i+=1){List<int> c=nums("0 0 0 0 0 0 0 0");c[0]=i*1000/6;c[2]=(i+1)*1000/6;c[4]=c[2];c[5]=1000;c[6]=c[0];c[7]=1000;sewn_on(s,o,w,h,rgb,1,c);}}
+// The union in the corner of an ensign. Its diagonals are drawn plain, without their offsets.
+void union_(Soup s,P3 o,int w,int h){
+    sewn_on(s,o,w,h,FLAG_BLUE,3,nums("0 0 500 0 500 500 0 500"));sewn_on(s,o,w,h,FLAG_WHITE,5,nums("0 0 56 0 500 500 444 500"));sewn_on(s,o,w,h,FLAG_WHITE,5,nums("444 0 500 0 56 500 0 500"));sewn_on(s,o,w,h,FLAG_RED,6,nums("0 0 20 0 500 500 480 500"));sewn_on(s,o,w,h,FLAG_RED,6,nums("480 0 500 0 20 500 0 500"));
+    sewn_on(s,o,w,h,FLAG_WHITE,8,nums("208 0 292 0 292 500 208 500"));sewn_on(s,o,w,h,FLAG_WHITE,8,nums("0 166 500 166 500 334 0 334"));sewn_on(s,o,w,h,FLAG_RED,10,nums("225 0 275 0 275 500 225 500"));sewn_on(s,o,w,h,FLAG_RED,10,nums("0 200 500 200 500 300 0 300"));}
+// The Australian red ensign, which ships registered in Australia fly.
+export void red_ensign(Soup s,P3 o,int w,int h){field(s,o,w,h,FLAG_RED);union_(s,o,w,h);
     star(s,o,w,h,250,750,150,7);star(s,o,w,h,750,833,71,7);star(s,o,w,h,625,437,71,7);star(s,o,w,h,750,167,71,7);star(s,o,w,h,861,370,71,7);star(s,o,w,h,800,542,42,5);}
+// What a British ship flies: a red ensign in trade, a white one with Saint George's cross in the Navy, a blue one for some others, and before 1606 the cross alone.
+export enum British { Red_ensign, White_ensign, Blue_ensign, Saint_george }
+export void british_flag(Soup s,P3 o,int w,int h,British which){
+    int ground=FLAG_WHITE;bool cross=true;bool corner=true;
+    match(which){case Red_ensign{ground=FLAG_RED;cross=false;}case White_ensign{}case Blue_ensign{ground=FLAG_BLUE;cross=false;}case Saint_george{corner=false;}}
+    field(s,o,w,h,ground);if(corner){union_(s,o,w,h);}
+    if(cross){sewn_on(s,o,w,h,FLAG_RED,12,nums("467 0 533 0 533 1000 467 1000"));sewn_on(s,o,w,h,FLAG_RED,12,nums("0 433 1000 433 1000 567 0 567"));}}
 // crewed: with her people, who take some ten seconds each to grow and clothe.
 export Vessel drawn(Tallship q,Hull h,bool crewed){
     Vessel v=new Vessel{wood:soup(),rig:soup(),yards:soup(),cloth:soup(),gear:soup(),folk:soup(),flags:soup()};Soup s=v.wood;if(q.plated){plates(s,q,h,-1);plates(s,q,h,1);round_stern(s,q,h);}else{skin(s,q,h,-1);skin(s,q,h,1);stern_board(s,q,h);}spine(s,q,h);head_(s,q,h);
