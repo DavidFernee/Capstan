@@ -72,7 +72,7 @@ a.left.knob=70;                                           // and, by hand, a mar
 
 **What is measured.** The breadth of face, jaw, nose and mouth, and the length of the head, for women and men, and how much each varies, are set by a survey of 3,997 people at work in the United States. A test measures forty of the invented and fails if their averages stray. The survey also gives noses 7.6 mm broader and 2.3 mm shallower, and mouths 3.7 mm wider, in African American than in white workers, and that is used. **All else about places is by eye.**
 
-`programs/survey` measures any number of them; `programs/list` says who they are.
+Any whole number from 0 to a thousand million should do: a test makes six hundred, near and far, each feeling something. `programs/survey` measures any number of them; `programs/list` says who they are.
 
 ## What makes one face another
 

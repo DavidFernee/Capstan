@@ -78,9 +78,10 @@ int off_(List<int> l,int o,int x,int y,int z){
         int a=fx_abs(u)-l[o+7]+e;int b=fx_abs(v)-l[o+8]+e;int c=fx_abs(w)-((l[o+9]*k)>>12)+e;int in_=fx_min(fx_max(a,fx_max(b,c)),0);a=fx_max(a,0);b=fx_max(b,0);c=fx_max(c,0);return root_(a*a+b*b+c*c)+in_-e;
     }
     if(kind==EGG_){
-        int px=x-l[o+4];int py=y-l[o+5];int pz=z-l[o+6];int rx=l[o+7];int ry=l[o+8];int rz=l[o+9];
+        int px=x-l[o+4];int py=y-l[o+5];int pz=z-l[o+6];int rx=fx_max(l[o+7],200);int ry=fx_max(l[o+8],200);int rz=fx_max(l[o+9],200);
         int a=((px*l[o+10]+py*l[o+11]+pz*l[o+12])<<2)/rx;int b=((px*l[o+13]+py*l[o+14]+pz*l[o+15])<<2)/ry;int c=((px*l[o+16]+py*l[o+17]+pz*l[o+18])<<2)/rz;
         int k0=root_(a*a+b*b+c*c);if(l[o]==LIFTS){return k0>>4;}
+        if(k0>(1<<24)){return ((k0-ONE)*fx_min(rx,fx_min(ry,rz)))>>16;}   // hundreds of its own breadths away: no nearer than this, and what follows would not fit
         a=(a<<12)/rx;b=(b<<12)/ry;c=(c<<12)/rz;int k1=root_(a*a+b*b+c*c);
         if(k1<1){return -fx_min(rx,fx_min(ry,rz));}
         return (k0*(k0-ONE)/k1)>>4;
