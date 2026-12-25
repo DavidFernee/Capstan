@@ -43,13 +43,14 @@ mkdir unlink rename ftruncate fcntl ioctl isatty dup dup2 pipe poll select socke
 listen accept accept4 connect send recv sendto recvfrom sendmsg recvmsg shutdown
 setsockopt getsockopt getsockname getpeername getaddrinfo freeaddrinfo inet_pton inet_ntop
 htons htonl ntohs ntohl clock_gettime gettimeofday time nanosleep usleep sleep sysconf
-syscall mmap munmap mprotect madvise malloc calloc realloc free posix_memalign exit _exit
+pause sched_yield syscall mmap munmap mprotect madvise malloc calloc realloc free posix_memalign exit _exit
 abort atexit raise signal sigaction sigemptyset sigaltstack setjmp longjmp
 pthread_self pthread_getattr_np pthread_attr_getstack pthread_attr_destroy
 pthread_get_stackaddr_np pthread_get_stacksize_np strtol strtoll strtoull qsort
 getrandom arc4random_buf errno waitpid fork execve posix_spawn kill getpid getppid
 memfd_create opendir readdir closedir fsync fdatasync realpath getcwd chdir umask
 CMSG_FIRSTHDR CMSG_NXTHDR CMSG_DATA CMSG_LEN CMSG_SPACE sizeof offsetof
+__atomic_load_n __atomic_store_n __atomic_compare_exchange_n
 __builtin_expect __builtin_unwind_init __builtin_add_overflow __builtin_mul_overflow
 __builtin_sub_overflow __builtin_clzll __builtin_ctzll __builtin_popcountll
 va_start va_end va_arg isalpha isdigit isspace tolower toupper

@@ -1,0 +1,193 @@
+// spec: concurrency.actors
+// run: 0
+// Concurrency P6: several senders give one actor long messages, and one of them tells it to stop, in many
+// rounds. Whatever the workers do at the same time, each request is answered or refused once, and all that
+// an actor was given comes back.
+actor struct Hub limits { mailbox: 64, heap: 1 << 21 } {
+    int got;
+    new () { self.got = 0; }
+    behaviour add(List<string> l, Reply<int> r) {
+        self.got += 1;
+        r.answer(l.len());
+    }
+    behaviour halt() { stop(); }
+}
+
+// Sends as many requests as it may and answers with the number of those that were lost.
+actor struct Sender limits { replies: 9, heap: 1 << 22 } {
+    Reply<int>? done;
+    int open;
+    int wrong;
+    new () {
+        self.done = none;
+        self.open = 0;
+        self.wrong = 0;
+    }
+    behaviour go(Link<Hub> hub, int n, bool halts, Reply<int> done) {
+        if (let old = self.done) {
+            old.refuse();
+            self.wrong += 1;
+        }
+        List<string> l = new List<string>();
+        for (int i = 0; i < n; i += 1) { l.push("line {i} of a message that is long enough to take a while"); }
+        self.open = 0;
+        for (int i = 0; i < 8; i += 1) {
+            if (halts && i == 5) { tell_to_stop(hub.credit()); }
+            if (let c = hub.credit()) {
+                match (c.add(l, reply_to(added))) {
+                    case Sent { self.open += 1; }
+                    case Refused(credit, kept, why) {
+                        kept.release();
+                        credit.give_back();
+                        if (why != SendRefusal.Stopped && why != SendRefusal.ReceiverHeapFull) { self.wrong += 1; }
+                    }
+                }
+            }
+        }
+        hub.release();
+        if (self.open == 0) {
+            done.answer(self.wrong);
+            self.done = none;
+        } else {
+            self.done = done;
+        }
+    }
+    behaviour added(Answer<int> a) {
+        match (a) {
+            case Value(n) { if (n < 1) { self.wrong += 1; } }
+            case Refused(why) { if (why != AnswerRefusal.Stopped) { self.wrong += 1; } }
+        }
+        self.open -= 1;
+        if (self.open == 0) {
+            if (let r = self.done) { r.answer(self.wrong); } else { self.wrong += 1; }
+            self.done = none;
+        }
+    }
+}
+
+void tell_to_stop(Credit<Hub>? given) {
+    if (let c = given) {
+        match (c.halt()) {
+            case Sent {}
+            case Refused(credit, _kept, _why) { credit.give_back(); }
+        }
+    }
+}
+
+actor struct Main limits { replies: 8 } {
+    Budget budget;
+    Link<Sender>? a;
+    Link<Sender>? b;
+    Link<Sender>? c;
+    MonotonicClock? clock;
+    int rounds;
+    int open;
+    int wrong;
+    int tries;
+
+    new (Budget budget) {
+        self.rounds = 0;
+        self.open = 0;
+        self.wrong = 0;
+        self.tries = 0;
+        self.clock = host_clock();
+        self.a = start_sender(budget.take_for(Sender));
+        self.b = start_sender(budget.take_for(Sender));
+        self.c = start_sender(budget.take_for(Sender));
+        self.budget = budget;
+        set_exit_status(99);
+        self.round();
+    }
+
+    // A round begins with an actor of its own, when what the last ones had is back.
+    void round() {
+        if (self.rounds == 25) {
+            if (self.wrong == 0 && refused(self.budget.take(1021, 0, 0))) { self.later(); return; }
+            set_exit_status(self.wrong);
+            if (let l = self.a) { l.release(); }
+            if (let l = self.b) { l.release(); }
+            if (let l = self.c) { l.release(); }
+            self.a = none;
+            self.b = none;
+            self.c = none;
+            return;
+        }
+        if (let b = self.budget.take_for(Hub)) {
+            match (spawn Hub() with b) {
+                case Spawned(link) {
+                    self.a = self.give(self.a, link.split(16), 200, false);
+                    self.b = self.give(self.b, link.split(16), 4000, false);
+                    self.c = self.give(self.c, link.split(16), 1 + self.rounds * 40, true);
+                    link.release();
+                }
+                case Refused(back, _kept, _why) {
+                    back.give_back();
+                    self.wrong += 1;
+                }
+            }
+            self.rounds += 1;
+        }
+        if (self.open == 0) { self.later(); }
+    }
+
+    Link<Sender>? give(Link<Sender>? to, Link<Hub>? hub, int n, bool halts) {
+        if (let l = to) {
+            if (let h = hub) {
+                if (let credit = l.credit()) {
+                    match (credit.go(h, n, halts, reply_to(done))) {
+                        case Sent { self.open += 1; }
+                        case Refused(back, kept, _why) {
+                            back.give_back();
+                            kept.release();
+                            self.wrong += 1;
+                        }
+                    }
+                } else {
+                    h.release();
+                    self.wrong += 1;
+                }
+            }
+            return l;
+        }
+        if (let h = hub) { h.release(); }
+        return none;
+    }
+
+    // The next round comes from a timer, so it has all its hops.
+    void later() {
+        self.tries += 1;
+        if (self.tries > 5000) { return; }
+        if (let mine = self.clock) {
+            if (start_timer(mine, 1, reply_to(again)) != StartOutcome.Started) { self.wrong += 1; }
+        }
+    }
+
+    behaviour done(Answer<int> a) {
+        self.open -= 1;
+        match (a) {
+            case Value(n) { self.wrong += n; }
+            case Refused(_why) { self.wrong += 1; }
+        }
+        if (self.open == 0) { self.later(); }
+    }
+
+    behaviour again(Answer<int> _now) { self.round(); }
+}
+
+bool refused(Budget? b) {
+    if (let got = b) {
+        got.give_back();
+        return false;
+    }
+    return true;
+}
+
+Link<Sender>? start_sender(Budget? given) {
+    if (let b = given) {
+        match (spawn Sender() with b) {
+            case Spawned(link) { return link; }
+            case Refused(back, _kept, _why) { back.give_back(); }
+        }
+    }
+    return none;
+}

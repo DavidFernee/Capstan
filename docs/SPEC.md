@@ -719,7 +719,7 @@ accepted at a time.
 
 **Status:** not yet stable. Part A9 of the concurrency plan; the rules are those of section 2 of
 [CONCURRENCY-ACTORS-V1.md](architecture/CONCURRENCY-ACTORS-V1.md). The C backend builds a program with
-actors, and its runtime runs them on one thread (part P4). `capstanc native` refuses one until part N3,
+actors, and its runtime runs them on several threads (parts P4 to P6). `capstanc native` refuses one until part N3,
 and stage 0 refuses actors (D11).
 
 ```capstan
@@ -902,7 +902,7 @@ actor struct Main {
     (`net_bytes(b)`, CWE-20), and it cannot be sent to another actor. A program gives it to
     `sealed_arrived()` (`lib/net/sealed_actor.cap`), which gives back an authenticated message, or says that the
     datagram was dropped. `sealed_seal()` makes the datagram to send.
-- **Running.** Handlers run one at a time, each to its end. The program ends when no message is left and nothing asked of the outside is in
+- **Running.** The handlers of an actor run one at a time, each to its end. The program ends when no message is left and nothing asked of the outside is in
   progress. A trap
   in any actor stops all of them. So does a handler that runs for more steps than its actor's `steps`
   (CWE-834), an actor that needs more memory than its `heap` (CWE-400), and a program that would end
@@ -913,6 +913,9 @@ actor struct Main {
   waits for it there. What the network does no number can choose: it is answered when it comes, by the real
   clock. `CAPSTAN_SCHED_TRACE=1` prints each choice to standard error, and
   `CAPSTAN_SCHED_VERIFY=1` checks the runtime's own accounts after every message.
+- **Workers.** Without a seed, as many threads run actors as the machine has cores, or as
+  `CAPSTAN_WORKERS=N` says (at most 64). An actor is never run by two at a time. Nothing is promised about
+  the order in which different actors run.
 
 ## Statements
 

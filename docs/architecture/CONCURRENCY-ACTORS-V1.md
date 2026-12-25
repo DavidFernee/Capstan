@@ -3,9 +3,9 @@
 **Status:** step S1 of the
 [concurrency plan](../proposals/CONCURRENCY-IMPLEMENTATION-PLAN.md). The compiler checks
 actor declarations (step A9), links, credits and replies (A10), and budgets, spawns and what only
-actor Main may do (A11, A8). The C backend builds programs with actors and runs them on one thread
-(P4), with timers and standard input. Network and files (P5), several workers (P6) and the native backend (N3) are still to come. This
-document makes David's decisions D1 to D29 (plan §5.1 and §5.4) exact enough to implement and test.
+actor Main may do (A11, A8). The C backend builds programs with actors
+(P4), with timers, standard input, files and the network (P5), and runs them on several threads (P6). The
+native backend (N3) is still to come. This document makes David's decisions D1 to D29 (plan §5.1 and §5.4) exact enough to implement and test.
 Where it goes beyond them, §10 says so. §11 records what David has decided since and what is still open.
 
 The rules in §§4 to 7 and 9 are run by a bounded reference machine,
@@ -196,7 +196,10 @@ If that one has itself been used up, it goes to the one before it, and so on up 
    send, a spawn and a notice carry one fewer than the handler that caused them, and are refused at
    zero. So without outside input, all work ends.
 3. **Scheduling.** At most one worker runs an actor at a time. A worker handles at most one batch of
-   messages from an actor before it moves on.
+   messages from an actor before it moves on. There are as many workers as processor cores, or as
+   `CAPSTAN_WORKERS` says, and at most 64. What other actors do may change what a handler sees of them
+   while it runs: a receiver may take a message or stop, a credit may come back, and an I/O slot may
+   become free.
 4. **Timers.** `start_timer(clock, ms, reply_to(b))` never waits. The timer takes one of the actor's I/O
    slots, and a reply slot for its answer. It runs for at least 1 millisecond and at most 366 days, so
    timers cannot renew hops faster than time passes (D28). If nothing was started, the outcome says why:
@@ -229,17 +232,18 @@ period is proposed as 1 millisecond, on the same terms.
    may wait only before its first spawn. The program's `Budget` is 1,024 actors, 65,536 mailbox slots
    and all of `CAPSTAN_MAX_HEAP` but what Main keeps: the memory the constants use, and Main's own
    declared `heap`.
-2. **A trap in any actor stops the whole program** (D3).
+2. **A trap in any actor stops the whole program** (D3). It is reported once, for the first worker that
+   traps, and no other worker prints anything after that.
 3. The program ends when it is quiet and no timer or I/O is pending. Its status is the one Main set
    with `set_exit_status(n)`, or 0. Only actor Main's code may call it.
 4. If the program would end while a request is still unanswered, it stops with an error (CWE-833) that
    names the requester and the holder of the `Reply`. *This is provisional (§11).*
 5. With `CAPSTAN_SCHED_SEED` set, one worker runs, and the seed chooses the next actor and the order of
    completions. A batch is then one message, so every order the rules allow can happen. The same
-   program, inputs and seed give the same run. Without a seed, actors take turns in the order they
-   became ready. With a seed, time moves only when a timer fires, and the seed chooses how many handlers
+   program, inputs and seed give the same run. Without a seed but with one worker, actors take turns in the order they
+   became ready; with several workers, no order is promised beyond that of messages from one actor to another. With a seed, time moves only when a timer fires, and the seed chooses how many handlers
    run first. `CAPSTAN_SCHED_TRACE=1` prints what the scheduler does, naming actors and behaviours
-   but no values, and `CAPSTAN_SCHED_VERIFY=1` checks the laws of §9 after every message.
+   but no values, and `CAPSTAN_SCHED_VERIFY=1` checks the laws of §9 after every message, or with several workers whenever only one of them has an actor.
 
 ## 9. Laws
 

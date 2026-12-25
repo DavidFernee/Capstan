@@ -48,3 +48,6 @@
   `start_udp_send` and `start_udp_receive` never wait. `tcp_open()` makes a stream to connect. What arrives is
   `NetBytes`, which only the network library can look into: `sealed_arrived()` (`lib/net/sealed_actor.cap`)
   gives the authenticated message. `udp_open()` and closing a stream no longer count as waiting.
+- Concurrency P6: actors run on several threads, as many as the machine has cores or as `CAPSTAN_WORKERS`
+  says. One actor is never run by two at a time, and actors share no memory. When several fail a check at
+  once, one is reported. With `CAPSTAN_SCHED_SEED` one thread runs, as before. ThreadSanitizer checks it.

@@ -112,6 +112,7 @@
 #define CAP_GC_OLD_GROWTH 4  /* ... or once the old generation has grown by a quarter of max(L, CAP_MIN_THRESHOLD) */
 
 __attribute__((noreturn, cold, noinline)) static void cap_panic(const char *what, const char *cwe, int64_t loc);
+static void cap_last_word(void);
 
 /* Collector metadata and accounting are part of the trusted allocator. Never
    let a wrapped capacity or byte counter become an undersized allocation or
@@ -232,6 +233,7 @@ typedef struct CapHeap {
     uintptr_t wb_log[CAP_WB_LOG];
     size_t reserved;               /* bytes promised to messages on their way here (cap_heap_promise) */
     int pressed;                   /* a message did not fit: collect in full at the next rest */
+    int quota_busy;                /* with several workers: one of them reads or changes `heap` and `reserved` */
     struct CapHeap *next;          /* the next heap of the list that starts at cap_gc */
     int closed;                    /* CAPSTAN_GC_VERIFY: the actor is gone, its quarantine is still checked */
 } CapHeap;
@@ -290,13 +292,43 @@ static void cap_heaps_unlock(void) {
    checks that one heap does not refer into another are left to runs with one worker. */
 static int cap_many_workers = 0;
 
-static int cap_gc_heap_would_exceed(CapHeap *h, size_t amount) {
+/* What a heap holds and what is promised to messages for it share its quota. The one is changed by the
+   worker that runs the actor and the other by whoever sends to it, so each check of the sum, with the
+   change that follows from it, is made alone. Nothing that can stop the program is called meanwhile. */
+static void cap_quota_lock(CapHeap *h) {
+    if (cap_many_workers) while (__atomic_exchange_n(&h->quota_busy, 1, __ATOMIC_ACQUIRE)) sched_yield();
+}
+static void cap_quota_unlock(CapHeap *h) {
+    if (cap_many_workers) __atomic_store_n(&h->quota_busy, 0, __ATOMIC_RELEASE);
+}
+
+/* If the quota has room for `amount` more, adds `held` to what the heap holds and `promised` to what is
+   promised, and returns 1. Otherwise 0, with nothing changed. */
+static int cap_quota_add(CapHeap *h, size_t amount, size_t held, size_t promised) {
+    cap_quota_lock(h);
     /* Zero is an uncapped sentinel for direct helper use. Initialization
        normalizes an explicit CAPSTAN_MAX_HEAP=0 to the hard CAP_MAX_LEN ceiling. */
-    if (h->max_heap == 0) return 0;
-    if (h->heap > h->max_heap || h->reserved > h->max_heap - h->heap)
-        cap_panic("garbage collector heap accounting invariant violated", "CWE-682", 0);
-    return amount > h->max_heap - h->heap - h->reserved;
+    int sound = h->max_heap == 0 || (h->heap <= h->max_heap && h->reserved <= h->max_heap - h->heap);
+    int fits = sound && (h->max_heap == 0 || amount <= h->max_heap - h->heap - h->reserved);
+    if (fits && held > SIZE_MAX - h->heap) sound = 0;
+    /* A sender leaves `heap` alone, which its owner reads without this lock. */
+    if (fits && sound && held) h->heap += held;
+    if (fits && sound && promised) h->reserved += promised;
+    cap_quota_unlock(h);
+    if (!sound) cap_panic("garbage collector heap accounting invariant violated", "CWE-682", 0);
+    return fits;
+}
+
+static int cap_gc_heap_would_exceed(CapHeap *h, size_t amount) { return !cap_quota_add(h, amount, 0, 0); }
+static int cap_gc_charge(CapHeap *h, size_t amount) { return cap_quota_add(h, amount, amount, 0); }
+
+/* Returns 0, with nothing changed, if the heap does not hold that much. */
+static int cap_gc_uncharge(CapHeap *h, size_t amount) {
+    cap_quota_lock(h);
+    int fits = amount <= h->heap;
+    if (fits) h->heap -= amount;
+    cap_quota_unlock(h);
+    return fits;
 }
 
 /* Set once part of the program's limit is set aside for actors (cap_heap_reserve): from then on every
@@ -309,6 +341,7 @@ __attribute__((noreturn, cold, noinline)) static void cap_gc_over_limit(void) {
 }
 
 static void cap_gc_oom(void) {
+    cap_last_word();
     fprintf(stderr, "capstan: out of memory\n");
     exit(102);
 }
@@ -450,6 +483,16 @@ static void cap_out_write(const char *data, size_t n) {
     cap_out_give(took);
 }
 
+/* Before a worker ends the program. From here on only it prints: it keeps the buffer, and every other
+   worker that comes to its own end, or has something to print, waits until the program is gone. */
+static void cap_last_word(void) {
+    static uintptr_t who = 0;
+    uintptr_t me = (uintptr_t)&cap_worker, none = 0;
+    if (!__atomic_compare_exchange_n(&who, &none, me, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE) && none != me)
+        for (;;) pause();
+    (void)cap_out_take();
+}
+
 /* Before reading standard input: a prompt on a terminal is shown first. */
 static void cap_out_before_input(void) {
     if (cap_out_mode == 2) cap_out_drain();
@@ -583,6 +626,7 @@ static void cap_gc_quarantine_check(CapHeap *h) {
 }
 
 static void cap_gc_quarantine_exit(void) {
+    if (cap_many_workers) return;    /* stopped by one worker while others still use their heaps */
     for (CapHeap *h = &cap_gc; h; h = h->next) cap_gc_quarantine_check(h);
 }
 
@@ -924,10 +968,9 @@ static void cap_gc_range(CapHeap *h, uintptr_t a, uintptr_t b) {
    Keeping this separate makes failed advice and repeated release deterministic to test. */
 static void cap_gc_account_release(CapHeap *h, CapPage *pg, int advice_succeeded) {
     if (pg->released || !advice_succeeded) return;
-    if (h->heap < CAP_PAGE_SIZE)
+    if (!cap_gc_uncharge(h, CAP_PAGE_SIZE))
         cap_panic("page release would underflow heap accounting", "CWE-682", 0);
     pg->released = 1;
-    h->heap -= CAP_PAGE_SIZE;
     h->released_total = cap_gc_saturating_add(h->released_total, 1);
 }
 
@@ -1042,18 +1085,20 @@ static void cap_pages_give(CapPage *pg) {
     cap_heaps_unlock();
 }
 
-static void cap_gc_new_page(CapHeap *h, int atomic, int cls) {
+/* What the next page costs: nothing if it is a spare one that is still in memory, and so still counted. */
+static size_t cap_gc_page_charge(CapHeap *h) {
     if (h->nspare > h->capspare ||
         (h->nspare > 0 && !h->spare))
         cap_panic("spare-page storage invariant violated", "CWE-682", 0);
+    return h->nspare && !h->spare[h->nspare - 1]->released ? 0 : (size_t)CAP_PAGE_SIZE;
+}
+
+/* A page for one size class. Its cost is charged already. */
+static void cap_gc_new_page(CapHeap *h, int atomic, int cls) {
+    (void)cap_gc_page_charge(h);
     if (h->nspare) {
         CapPage *pg = h->spare[--h->nspare];
-        if (pg->released) {
-            if (cap_gc_heap_would_exceed(h, CAP_PAGE_SIZE))
-                cap_panic("memory limit exceeded while reusing a page", "CWE-400", 0);
-            h->heap = cap_gc_checked_add(h->heap, CAP_PAGE_SIZE);
-            h->reused_total = cap_gc_saturating_add(h->reused_total, 1);
-        }
+        if (pg->released) h->reused_total = cap_gc_saturating_add(h->reused_total, 1);
         cap_gc_format_page(h, pg, atomic, cls);
         return;
     }
@@ -1081,9 +1126,6 @@ static void cap_gc_new_page(CapHeap *h, int atomic, int cls) {
     }
     cap_gc_ptab_insert(h, pg);
     h->pages[h->npages++] = pg;
-    if (cap_gc_heap_would_exceed(h, CAP_PAGE_SIZE))
-        cap_panic("memory limit exceeded while allocating a page", "CWE-400", 0);
-    h->heap = cap_gc_checked_add(h->heap, CAP_PAGE_SIZE);
     cap_gc_range(h, (uintptr_t)pg->base, (uintptr_t)pg->base + CAP_PAGE_SIZE);
 }
 
@@ -1706,7 +1748,7 @@ CAP_NO_SANITIZE static void cap_gc_collect_kind(CapHeap *h, int request_full) {
             live = cap_gc_checked_add(live, l.alloc_size);
             h->large[keep++] = l;
         } else {
-            if (h->heap < l.alloc_size)
+            if (h->heap < l.alloc_size)          /* only this worker changes it */
                 cap_panic("large-object release would underflow heap accounting", "CWE-682", 0);
             if (l.atomic == 2) {
                 cap_gc_wipe(l.base, l.alloc_size);
@@ -1734,7 +1776,7 @@ CAP_NO_SANITIZE static void cap_gc_collect_kind(CapHeap *h, int request_full) {
                 cap_gc_clear(l.base, l.alloc_size);
                 free(l.base);
             }
-            h->heap -= l.alloc_size;
+            (void)cap_gc_uncharge(h, l.alloc_size);
         }
     }
     h->nlarge = keep;
@@ -1891,10 +1933,10 @@ static inline void *cap_gc_alloc_body(CapHeap *h, size_t n, int atomic) {
             size_t rounded = cap_gc_checked_add(n, (size_t)CAP_PAGE_SIZE - 1);
             alloc_size = rounded & ~((size_t)CAP_PAGE_SIZE - 1);
         }
-        if (cap_gc_heap_would_exceed(h, alloc_size)) {
+        if (!cap_gc_charge(h, alloc_size)) {
             cap_gc_collect_kind(h, 1);
             cap_gc_release_spares_for(h, alloc_size);
-            if (cap_gc_heap_would_exceed(h, alloc_size))
+            if (!cap_gc_charge(h, alloc_size))
                 cap_gc_over_limit();
         }
         void *p;
@@ -1910,32 +1952,27 @@ static inline void *cap_gc_alloc_body(CapHeap *h, size_t n, int atomic) {
         CapLarge l = {(char *)p, n, alloc_size, atomic, 0, 0};
         h->large[h->nlarge++] = l;
         cap_gc_large_added(h, 1);
-        h->heap = cap_gc_checked_add(h->heap, alloc_size);
         if (h->heap > h->peak_heap) h->peak_heap = h->heap;
         cap_gc_range(h, (uintptr_t)p, (uintptr_t)p + n);
         return p;
     }
     int cls = cap_class_of[(n + 15) >> 4];
-    if (h->nspare > h->capspare ||
-        (h->nspare > 0 && !h->spare))
-        cap_panic("spare-page storage invariant violated", "CWE-682", 0);
+    size_t page_charge = cap_gc_page_charge(h);
     if (!cap_gc_has_free(h, atomic, cls)) {
-        size_t page_charge = h->nspare && !h->spare[h->nspare - 1]->released
-                           ? 0 : (size_t)CAP_PAGE_SIZE;
-        if (cap_gc_heap_would_exceed(h, page_charge)) {
+        int charged = cap_gc_charge(h, page_charge);
+        if (!charged) {
             cap_gc_collect_kind(h, 1);
             if (!cap_gc_has_free(h, atomic, cls)) {
                 cap_gc_release_spares_for(h, CAP_PAGE_SIZE);
-                page_charge = h->nspare && !h->spare[h->nspare - 1]->released
-                            ? 0 : (size_t)CAP_PAGE_SIZE;
-                if (cap_gc_heap_would_exceed(h, page_charge))
+                if (!cap_gc_charge(h, cap_gc_page_charge(h)))
                     cap_gc_over_limit();
+                charged = 1;
             }
         }
-    }
-    if (!cap_gc_has_free(h, atomic, cls)) {
-        cap_gc_new_page(h, atomic, cls);
-        if (h->heap > h->peak_heap) h->peak_heap = h->heap;
+        if (charged) {
+            cap_gc_new_page(h, atomic, cls);
+            if (h->heap > h->peak_heap) h->peak_heap = h->heap;
+        }
     }
     if (atomic == 2) {
         CapPage *pg = cap_gc_find_secret_page(h, cls);
@@ -2068,8 +2105,7 @@ static void cap_heap_collect_at_rest(CapHeap *h, int full) {
    less here than in the middle of the next handler, and no stack word can keep garbage alive.
    If a message was refused for want of room, collect in full and keep no empty page. */
 static void cap_heap_rest(CapHeap *h) {
-    if (h->pressed) {
-        h->pressed = 0;
+    if (__atomic_exchange_n(&h->pressed, 0, __ATOMIC_RELAXED)) {
         cap_heap_collect_at_rest(h, 1);
         for (size_t i = 0; i < h->nspare; i++) cap_gc_release(h, h->spare[i]);
         if (h->heap < h->heap_at_full) h->heap_at_full = h->heap;
@@ -2108,20 +2144,27 @@ enum { CAP_FITS = 0, CAP_TOO_LARGE = 1, CAP_HEAP_FULL = 2 };
 /* Promises `bytes` of h's quota to a message, or says why not. */
 static int cap_heap_promise(CapHeap *h, size_t bytes) {
     if (bytes > h->max_heap) return CAP_TOO_LARGE;
-    if (cap_gc_heap_would_exceed(h, bytes)) { h->pressed = 1; return CAP_HEAP_FULL; }
-    h->reserved += bytes;
-    return CAP_FITS;
+    if (cap_quota_add(h, bytes, 0, bytes)) return CAP_FITS;
+    __atomic_store_n(&h->pressed, 1, __ATOMIC_RELAXED);
+    return CAP_HEAP_FULL;
 }
 
 /* Gives back a promise whose message will not arrive. */
 static void cap_heap_unpromise(CapHeap *h, size_t bytes) {
-    if (bytes > h->reserved) cap_panic("more was given back than was promised to messages", "CWE-682", 0);
-    h->reserved -= bytes;
+    cap_quota_lock(h);
+    int fits = bytes <= h->reserved;
+    if (fits) h->reserved -= bytes;
+    cap_quota_unlock(h);
+    if (!fits) cap_panic("more was given back than was promised to messages", "CWE-682", 0);
 }
 
 /* The blocks of a message (in any order, `bytes` in all, promised before) join h as large objects. */
 static void cap_heap_adopt(CapHeap *h, CapLarge *blocks, size_t n, size_t bytes) {
-    cap_heap_unpromise(h, bytes);
+    cap_quota_lock(h);
+    int fits = bytes <= h->reserved;
+    if (fits) { h->reserved -= bytes; h->heap += bytes; }
+    cap_quota_unlock(h);
+    if (!fits) cap_panic("a message was not promised its room", "CWE-682", 0);
     if (!n) return;
     size_t sum = 0;
     cap_gc_large_room(h, n);
@@ -2134,7 +2177,6 @@ static void cap_heap_adopt(CapHeap *h, CapLarge *blocks, size_t n, size_t bytes)
         cap_gc_range(h, (uintptr_t)blocks[i].base, (uintptr_t)blocks[i].base + blocks[i].size);
     }
     if (sum != bytes) cap_panic("a message is not the size promised for it", "CWE-682", 0);
-    h->heap = cap_gc_checked_add(h->heap, bytes);
     if (h->heap > h->peak_heap) h->peak_heap = h->heap;
     h->since = cap_gc_saturating_add(h->since, bytes);
     h->total = cap_gc_saturating_add(h->total, bytes);

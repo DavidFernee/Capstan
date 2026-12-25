@@ -4,7 +4,7 @@
 tests/net/actor_client.cap connects, sends and receives over TCP without ever waiting, against the
 peers of tests/net/tcp_client.py, and tests/net/actor_sealed.cap exchanges authenticated datagrams
 through the attacking relay of tests/net/sealed.py. Each runs on its own, and with the runtime's law
-checks, a collection at every allocation and several scheduler seeds. Then each of a few faults put
+checks, a collection at every allocation, several scheduler seeds, and one and several workers. Then each of a few faults put
 into the runtime must be noticed (MUTANTS).
 
 Usage: actors.py capstanc capstanc-test cc [cflags...]
@@ -78,7 +78,7 @@ def main():
             r = tcp_client.run(cmd)
             if r.returncode != 0:
                 sys.exit(f"actor_sealed does not compile:\n{r.stdout}{r.stderr}")
-        runs = [(name, env) for name in SCENARIOS + ["sealed"] for env in [{}] + [CHECKED] + [dict(CHECKED, CAPSTAN_SCHED_SEED=str(s)) for s in SEEDS]
+        runs = [(name, env) for name in SCENARIOS + ["sealed"] for env in [{}, {"CAPSTAN_WORKERS": "1"}, CHECKED, dict(CHECKED, CAPSTAN_WORKERS="8")] + [dict(CHECKED, CAPSTAN_SCHED_SEED=str(s)) for s in SEEDS]
                 # In a seeded run timers go by a clock of their own, which does not wait for the peer.
                 if not (name == "silent" and "CAPSTAN_SCHED_SEED" in env)]
 

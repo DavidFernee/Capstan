@@ -472,22 +472,28 @@ cap_walk_give_up | h->held_fd | scalar | - | a descriptor number of a handle bei
 cap_walk_give_up | h->tmp_parent | scalar | - | a descriptor number of a handle being closed
 cap_walk_give_up | h->expect_fd | scalar | - | a flag of a handle being closed
 cap_walk_give_up | h->status | scalar | - | an error number of a handle being closed
-cap_parcel_make | w.blocks[].base | nonheap | - | the walk's table of blocks: calloc storage
-cap_parcel_make | w.blocks[].base | nonheap | - | the walk's table of blocks: calloc storage
-cap_parcel_make | w.blocks[].alloc_size | nonheap | - | the walk's table of blocks: calloc storage
-cap_parcel_make | out->root | nonheap | - | the parcel record, in the mailbox: not the collected heap
-cap_parcel_make | out->bytes | nonheap | - | the parcel record, in the mailbox: not the collected heap
-cap_parcel_make | out->blocks | nonheap | - | the parcel record, in the mailbox: not the collected heap
-cap_parcel_make | out->nblocks | nonheap | - | the parcel record, in the mailbox: not the collected heap
-cap_parcel_make | memset:&w | stack | - | the walk's own record
-cap_parcel_make | memset:out | nonheap | - | the parcel record, in the mailbox: not the collected heap
+cap_parcel_plan | memset:w | stack | - | the walk's own record
+cap_parcel_plan | w->table | stack | - | the walk's own record
+cap_parcel_plan | w->from | stack | - | the walk's own record
+cap_parcel_plan | w->limit | stack | - | the walk's own record
+cap_parcel_copy | w->blocks[].base | nonheap | - | the walk's table of blocks: calloc storage
+cap_parcel_copy | w->blocks[].base | nonheap | - | the walk's table of blocks: calloc storage
+cap_parcel_copy | w->blocks[].alloc_size | nonheap | - | the walk's table of blocks: calloc storage
+cap_parcel_done | memset:out | nonheap | - | the parcel record, in the mailbox: not the collected heap
+cap_parcel_done | out->root | nonheap | - | the parcel record, in the mailbox: not the collected heap
+cap_parcel_done | out->bytes | nonheap | - | the parcel record, in the mailbox: not the collected heap
+cap_parcel_done | out->blocks | nonheap | - | the parcel record, in the mailbox: not the collected heap
+cap_parcel_done | out->nblocks | nonheap | - | the parcel record, in the mailbox: not the collected heap
 cap_parcel_take | memset:p | nonheap | - | the parcel record, in the mailbox: not the collected heap
 cap_parcel_drop | cap_gc_wipe:p->blocks[].base | nonheap | - | wipes a message's secret pages, which joined no heap
 cap_parcel_drop | cap_gc_clear:p->blocks[].base | nonheap | - | clears a message block that joined no heap
 cap_parcel_drop | memset:p | nonheap | - | the parcel record, in the mailbox: not the collected heap
 cap_ready_add | a->status | nonheap | - | an actor's record: the runtime's own storage, in no heap
 cap_ready_add | a->ready | nonheap | - | an actor's record: the runtime's own storage, in no heap
-cap_ready_add | cap_ready_last->ready | nonheap | - | an actor's record: the runtime's own storage, in no heap
+cap_ready_add | last->ready | nonheap | - | an actor's record: the runtime's own storage, in no heap
+cap_ready_add | cap_workers.ready[].first | nonheap | - | a queue of actors that are ready: static storage
+cap_ready_add | cap_workers.ready[].last | nonheap | - | a queue of actors that are ready: static storage
+cap_actor_heap_end | a->heap | nonheap | - | an actor's record: the runtime's own storage, in no heap
 cap_message | m->kind | nonheap | - | a message in a mailbox: the runtime's own storage, in no heap
 cap_message | m->behaviour | nonheap | - | a message in a mailbox: the runtime's own storage, in no heap
 cap_message | m->hops | nonheap | - | a message in a mailbox: the runtime's own storage, in no heap
@@ -609,16 +615,16 @@ cap_files_pipe | cap_filework.wake[] | nonheap | - | the threads for files: stat
 cap_file_queue | f->after | nonheap | - | a file operation and its buffers: calloc or malloc storage, never a heap
 cap_file_queue | f->after->before | nonheap | - | a file operation and its buffers: calloc or malloc storage, never a heap
 cap_file_queue | cap_filework.last->next | nonheap | - | the threads for files: static storage, and operations in calloc storage
-cap_file_start | *f | nonheap | - | a file operation and its buffers: calloc or malloc storage, never a heap
-cap_file_start | f->to | nonheap | - | a file operation and its buffers: calloc or malloc storage, never a heap
-cap_file_start | f->room | nonheap | - | a file operation and its buffers: calloc or malloc storage, never a heap
-cap_file_start | f->who | nonheap | - | a file operation and its buffers: calloc or malloc storage, never a heap
-cap_file_start | f->most | nonheap | - | a file operation and its buffers: calloc or malloc storage, never a heap
-cap_file_start | f->path | nonheap | - | a file operation and its buffers: calloc or malloc storage, never a heap
-cap_file_start | f->data | nonheap | - | a file operation and its buffers: calloc or malloc storage, never a heap
-cap_file_start | f->dir | nonheap | - | a file operation and its buffers: calloc or malloc storage, never a heap
-cap_file_start | f->dir.auth | nonheap | - | a file operation and its buffers: calloc or malloc storage, never a heap
-cap_file_start | f->dir.fd | nonheap | - | a file operation and its buffers: calloc or malloc storage, never a heap
+cap_file_begin | *f | nonheap | - | a file operation and its buffers: calloc or malloc storage, never a heap
+cap_file_begin | f->to | nonheap | - | a file operation and its buffers: calloc or malloc storage, never a heap
+cap_file_begin | f->room | nonheap | - | a file operation and its buffers: calloc or malloc storage, never a heap
+cap_file_begin | f->who | nonheap | - | a file operation and its buffers: calloc or malloc storage, never a heap
+cap_file_begin | f->most | nonheap | - | a file operation and its buffers: calloc or malloc storage, never a heap
+cap_file_begin | f->path | nonheap | - | a file operation and its buffers: calloc or malloc storage, never a heap
+cap_file_begin | f->data | nonheap | - | a file operation and its buffers: calloc or malloc storage, never a heap
+cap_file_begin | f->dir | nonheap | - | a file operation and its buffers: calloc or malloc storage, never a heap
+cap_file_begin | f->dir.auth | nonheap | - | a file operation and its buffers: calloc or malloc storage, never a heap
+cap_file_begin | f->dir.fd | nonheap | - | a file operation and its buffers: calloc or malloc storage, never a heap
 cap_file_answer | l->len | nonheap | - | a message block: in no heap until cap_parcel_take
 cap_file_answer | l->cap | nonheap | - | a message block: in no heap until cap_parcel_take
 cap_file_answer | l->items | nonheap | - | a message block: in no heap until cap_parcel_take
@@ -632,17 +638,17 @@ cap_files_cancel | f->to | nonheap | - | a file operation and its buffers: callo
 cap_hold | k->next | nonheap | - | a network operation, its stream or what poll() is asked: calloc storage
 cap_hold | a->held | nonheap | - | a network operation, its stream or what poll() is asked: calloc storage
 cap_hold | k->host | nonheap | - | a network operation, its stream or what poll() is asked: calloc storage
-cap_net_start | n->held | nonheap | - | a network operation, its stream or what poll() is asked: calloc storage
-cap_net_start | n->next | nonheap | - | a network operation, its stream or what poll() is asked: calloc storage
-cap_net_start | *j | nonheap | - | a network operation, its stream or what poll() is asked: calloc storage
-cap_net_start | j->to | nonheap | - | a network operation, its stream or what poll() is asked: calloc storage
-cap_net_start | j->ready | nonheap | - | a network operation, its stream or what poll() is asked: calloc storage
-cap_net_start | j->due | nonheap | - | a network operation, its stream or what poll() is asked: calloc storage
-cap_net_start | j->room | nonheap | - | a network operation, its stream or what poll() is asked: calloc storage
-cap_net_start | j->data | nonheap | - | a network operation, its stream or what poll() is asked: calloc storage
-cap_net_start | n->last->next | nonheap | - | a network operation, its stream or what poll() is asked: calloc storage
-cap_net_start | n->first | nonheap | - | a network operation, its stream or what poll() is asked: calloc storage
-cap_net_start | n->last | nonheap | - | a network operation, its stream or what poll() is asked: calloc storage
+cap_net_begin | n->held | nonheap | - | a network operation, its stream or what poll() is asked: calloc storage
+cap_net_begin | n->next | nonheap | - | a network operation, its stream or what poll() is asked: calloc storage
+cap_net_begin | *j | nonheap | - | a network operation, its stream or what poll() is asked: calloc storage
+cap_net_begin | j->to | nonheap | - | a network operation, its stream or what poll() is asked: calloc storage
+cap_net_begin | j->ready | nonheap | - | a network operation, its stream or what poll() is asked: calloc storage
+cap_net_begin | j->due | nonheap | - | a network operation, its stream or what poll() is asked: calloc storage
+cap_net_begin | j->room | nonheap | - | a network operation, its stream or what poll() is asked: calloc storage
+cap_net_begin | j->data | nonheap | - | a network operation, its stream or what poll() is asked: calloc storage
+cap_net_begin | n->last->next | nonheap | - | a network operation, its stream or what poll() is asked: calloc storage
+cap_net_begin | n->first | nonheap | - | a network operation, its stream or what poll() is asked: calloc storage
+cap_net_begin | n->last | nonheap | - | a network operation, its stream or what poll() is asked: calloc storage
 cap_net_answer | text->len | nonheap | - | a message block: in no heap until cap_parcel_take
 cap_net_answer | h->env_names | nonheap | - | a message block: in no heap until cap_parcel_take
 cap_net_answer | memcpy:text->data | nonheap | - | a message block: in no heap until cap_parcel_take
@@ -672,6 +678,7 @@ cap_net_due | n->held->host | nonheap | - | a network operation, its stream or w
 cap_net_due | *at | nonheap | - | a network operation, its stream or what poll() is asked: calloc storage
 cap_net_polls | j->polled | nonheap | - | a network operation, its stream or what poll() is asked: calloc storage
 cap_net_polls | j->polled | nonheap | - | a network operation, its stream or what poll() is asked: calloc storage
+cap_net_polls | j->polled | nonheap | - | a network operation, its stream or what poll() is asked: calloc storage
 cap_net_polls | to[] | nonheap | - | a network operation, its stream or what poll() is asked: calloc storage
 cap_net_polled | j->ready | nonheap | - | a network operation, its stream or what poll() is asked: calloc storage
 cap_net_polled | j->polled | nonheap | - | a network operation, its stream or what poll() is asked: calloc storage
@@ -691,21 +698,23 @@ cap_send | *r | stack | - | a local buffer or out-parameter
 cap_send | m->credit | nonheap | - | a message in a mailbox: the runtime's own storage, in no heap
 cap_send | m->parcel | nonheap | - | a message in a mailbox: the runtime's own storage, in no heap
 cap_send | memset:&p | stack | - | the parcel or block record, a local
+cap_send | memset:&w | stack | - | the walk's own record
 cap_actor_make | a->type | nonheap | - | an actor's record: the runtime's own storage, in no heap
 cap_actor_make | a->heap | nonheap | - | an actor's record: the runtime's own storage, in no heap
 cap_actor_make | a->id | nonheap | - | an actor's record: the runtime's own storage, in no heap
 cap_actor_make | a->next | nonheap | - | an actor's record: the runtime's own storage, in no heap
 cap_actor_make | a->next->prev | nonheap | - | an actor's record: the runtime's own storage, in no heap
+cap_actor_make | a->limit | nonheap | - | an actor's record: the runtime's own storage, in no heap
 cap_actor_fields | a->self | nonheap | - | the actor's record, in no heap; its fields are a root of the actor's heap
 cap_actor_fields | memset:&block | stack | - | the parcel or block record, a local
-cap_spawn | *why | stack | - | a local buffer or out-parameter
-cap_spawn | *why | stack | - | a local buffer or out-parameter
-cap_spawn | *why | stack | - | a local buffer or out-parameter
-cap_spawn | *why | stack | - | a local buffer or out-parameter
-cap_spawn | a->budget | nonheap | - | an actor's record: the runtime's own storage, in no heap
-cap_spawn | a->mailbox | nonheap | - | an actor's record: the runtime's own storage, in no heap
-cap_spawn | m->parcel | nonheap | - | a message in a mailbox: the runtime's own storage, in no heap
-cap_spawn | memset:&p | stack | - | the parcel or block record, a local
+cap_spawn_now | *why | stack | - | a local buffer or out-parameter
+cap_spawn_now | *why | stack | - | a local buffer or out-parameter
+cap_spawn_now | *why | stack | - | a local buffer or out-parameter
+cap_spawn_now | *why | stack | - | a local buffer or out-parameter
+cap_spawn_now | a->budget | nonheap | - | an actor's record: the runtime's own storage, in no heap
+cap_spawn_now | a->mailbox | nonheap | - | an actor's record: the runtime's own storage, in no heap
+cap_spawn_now | m->parcel | nonheap | - | a message in a mailbox: the runtime's own storage, in no heap
+cap_spawn_now | memset:&p | stack | - | the parcel or block record, a local
 cap_answer | r->room | nonheap | - | a reply slot: the runtime's own storage, in no heap
 cap_answer | r->room | nonheap | - | a reply slot: the runtime's own storage, in no heap
 cap_actor_stop | a->head | nonheap | - | an actor's record: the runtime's own storage, in no heap
@@ -715,7 +724,6 @@ cap_actor_stop | m->about->told | nonheap | - | a link's record: the runtime's o
 cap_actor_stop | m->about->asker | nonheap | - | a link's record: the runtime's own storage, in no heap
 cap_actor_stop | a->slots[].room | nonheap | - | a reply slot: the runtime's own storage, in no heap
 cap_actor_stop | a->self | nonheap | - | the actor's record, in no heap; its fields are a root of the actor's heap
-cap_actor_stop | a->heap | nonheap | - | an actor's record: the runtime's own storage, in no heap
 cap_turn | m->about->told | nonheap | - | a link's record: the runtime's own storage, in no heap
 cap_turn | m->about->asker | nonheap | - | a link's record: the runtime's own storage, in no heap
 cap_turn | a->status | nonheap | - | an actor's record: the runtime's own storage, in no heap
@@ -725,3 +733,5 @@ cap_turn | a->status | nonheap | - | an actor's record: the runtime's own storag
 cap_turn | a->status | nonheap | - | an actor's record: the runtime's own storage, in no heap
 cap_ready_take | before->ready | nonheap | - | an actor's record: the runtime's own storage, in no heap
 cap_ready_take | a->ready | nonheap | - | an actor's record: the runtime's own storage, in no heap
+cap_ready_take | cap_workers.ready[].first | nonheap | - | a queue of actors that are ready: static storage
+cap_ready_take | cap_workers.ready[].last | nonheap | - | a queue of actors that are ready: static storage

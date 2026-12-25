@@ -79,6 +79,7 @@ static char **cap_argv = NULL;
 
 __attribute__((noreturn, cold, noinline)) static void cap_panic(const char *what, const char *cwe, int64_t loc) {
     const char *file = cap_files ? cap_files[CAP_LOC_FILE(loc)] : "?";
+    if (!cap_worker.test_mode) cap_last_word();
     fprintf(stderr, "%s:%lld: runtime check failed: %s [%s prevented]\n",
             file, CAP_LOC_LINE(loc), what, cwe);
     /* A failed check inside an allocation leaves the allocator by longjmp: its entry frame is
@@ -1371,6 +1372,7 @@ static void cap_out_int(long long v) {
 #define CAP_STATUS_OK(code) ((code) >= 0 && (code) <= 255)
 __attribute__((noreturn)) static void cap_exit(int64_t code, int64_t loc) {
     if (CAP_UNLIKELY(!CAP_STATUS_OK(code))) cap_panic("exit status outside 0..255", "CWE-681", loc);
+    cap_last_word();
     exit((int)code);
 }
 static int cap_main_status(int64_t code, int64_t loc) {

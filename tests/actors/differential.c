@@ -292,7 +292,8 @@ static void episode(uint64_t seed) {
     if (cap_parcel_make(type_main.table, 1, &record, a->heap, a->heap, &m->parcel) != CAP_FITS) cap_gc_oom();
     cap_mailbox_put(a, m);
     cap_heap = NULL;
-    while (cap_ready_first) {
+    cap_lock();                      /* cap_turn gives it up while the handler runs */
+    while (cap_nready) {
         a = cap_ready_take();
         places(0);
         running_credit = a->head->credit;
@@ -304,6 +305,7 @@ static void episode(uint64_t seed) {
         if (more) cap_ready_add(a);
         show(0);
     }
+    cap_unlock();
     cap_heap = &cap_gc;
 }
 

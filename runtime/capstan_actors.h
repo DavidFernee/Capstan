@@ -359,44 +359,67 @@ static void cap_walk_give_up(const CapWalk *w, const CapCopy *c) {
     h->status = CAP_HE_INVALID_CAPABILITY;
 }
 
-/* Copies the message whose record is at `record` (of the given shape; the record itself need not be
-   in a heap) out of `from`, for the actor whose heap is `to`. CAP_FITS, with the room promised in
-   `to` and what moves given up in `from`; or why there is none, with nothing promised, changed or
-   left behind. */
-static int cap_parcel_make(const CapShapes *table, int shape, const void *record, CapHeap *from, CapHeap *to, CapParcel *out) {
-    CapWalk w;
-    memset(&w, 0, sizeof w);
-    w.table = table;
-    w.from = from;
-    w.limit = to->max_heap;
+/* A parcel is made in three parts, so that the copying, which may take long, can be done while other
+   workers go on. First what the message refers to is listed: the record is at `record`, of the given shape,
+   and need not be in a heap itself. Nothing is changed or allocated in `from`, the sender's heap. If the
+   copy would be larger than `limit`, w->too_large is set. */
+static void cap_parcel_plan(CapWalk *w, const CapShapes *table, int shape, const void *record, CapHeap *from, size_t limit) {
+    memset(w, 0, sizeof *w);
+    w->table = table;
+    w->from = from;
+    w->limit = limit;
     const CapShape *s = cap_shape(table, shape);
     if (s->kind != CAP_SHAPE_RECORD || cap_shape(table, CAP_SHAPE_OF_TEXT)->kind != CAP_SHAPE_TEXT)
         cap_panic("a message is not a record", "CWE-843", 0);
-    cap_walk_add(&w, record, s->size, CAP_COPY_OBJECT, shape, 0);
-    for (size_t i = 0; i < w.n && !w.too_large; i++) cap_walk_children(&w, i);
-    int fits = w.too_large ? CAP_TOO_LARGE : cap_heap_promise(to, w.bytes);
-    memset(out, 0, sizeof *out);
-    if (fits == CAP_FITS) {
-        for (size_t b = 0; b < w.nblocks; b++) {
-            if (w.blocks[b].atomic == 2) {
-                w.blocks[b].base = (char *)mmap(NULL, w.blocks[b].size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
-                if (w.blocks[b].base == MAP_FAILED) cap_gc_oom();
-            } else {
-                w.blocks[b].base = (char *)cap_gc_meta(w.blocks[b].size);
-            }
-            w.blocks[b].alloc_size = w.blocks[b].size;
+    cap_walk_add(w, record, s->size, CAP_COPY_OBJECT, shape, 0);
+    for (size_t i = 0; i < w->n && !w->too_large; i++) cap_walk_children(w, i);
+}
+
+/* Then, with w->bytes promised by the receiver's heap, the copy. */
+static void cap_parcel_copy(const CapWalk *w) {
+    for (size_t b = 0; b < w->nblocks; b++) {
+        if (w->blocks[b].atomic == 2) {
+            w->blocks[b].base = (char *)mmap(NULL, w->blocks[b].size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+            if (w->blocks[b].base == MAP_FAILED) cap_gc_oom();
+        } else {
+            w->blocks[b].base = (char *)cap_gc_meta(w->blocks[b].size);
         }
-        for (size_t i = 0; i < w.n; i++) cap_walk_copy(&w, &w.copies[i]);
-        for (size_t i = 0; i < w.n; i++) cap_walk_give_up(&w, &w.copies[i]);
-        out->root = w.blocks[w.copies[0].block].base + w.copies[0].at;
-        out->bytes = w.bytes;
-        out->blocks = w.blocks;
-        out->nblocks = w.nblocks;
-    } else {
-        free(w.blocks);
+        w->blocks[b].alloc_size = w->blocks[b].size;
     }
-    free(w.copies);
-    free(w.memo);
+    for (size_t i = 0; i < w->n; i++) cap_walk_copy(w, &w->copies[i]);
+}
+
+/* Last, when nothing can stop the message any more, the sender gives up what moves. */
+static void cap_parcel_give_up(const CapWalk *w) {
+    for (size_t i = 0; i < w->n; i++) cap_walk_give_up(w, &w->copies[i]);
+}
+
+/* The parcel, if the copy was made; and the end of the walk. */
+static void cap_parcel_done(CapWalk *w, bool made, CapParcel *out) {
+    memset(out, 0, sizeof *out);
+    if (made) {
+        out->root = w->blocks[w->copies[0].block].base + w->copies[0].at;
+        out->bytes = w->bytes;
+        out->blocks = w->blocks;
+        out->nblocks = w->nblocks;
+    } else {
+        free(w->blocks);
+    }
+    free(w->copies);
+    free(w->memo);
+}
+
+/* All of it at once, for a heap that no other worker closes meanwhile. CAP_FITS; or why there is no parcel,
+   with nothing promised, changed or left behind. */
+static int cap_parcel_make(const CapShapes *table, int shape, const void *record, CapHeap *from, CapHeap *to, CapParcel *out) {
+    CapWalk w;
+    cap_parcel_plan(&w, table, shape, record, from, to->max_heap);
+    int fits = w.too_large ? CAP_TOO_LARGE : cap_heap_promise(to, w.bytes);
+    if (fits == CAP_FITS) {
+        cap_parcel_copy(&w);
+        cap_parcel_give_up(&w);
+    }
+    cap_parcel_done(&w, fits == CAP_FITS, out);
     return fits;
 }
 
@@ -429,8 +452,14 @@ static void cap_parcel_drop(CapParcel *p, CapHeap *to) {
 /* ------------------------------------------------------------------ */
 /* Actors (step P4)                                                   */
 /* ------------------------------------------------------------------ */
-/* The rules are those of CONCURRENCY-ACTORS-V1.md, whose sections the comments name. One worker, the
- * main thread, runs every handler, so nothing here takes a lock (that is step P6).
+/* The rules are those of CONCURRENCY-ACTORS-V1.md, whose sections the comments name.
+ *
+ * Several workers run handlers, each a thread with a stack of its own (step P6). What an actor's handler
+ * does with its own fields and heap needs no lock, because at most one worker runs an actor at a time.
+ * Everything else here, the records below and the list of what is ready to run, belongs to whoever holds
+ * one lock, cap_world. A handler runs without it, and the functions that generated code calls take it for
+ * the short time they need it; copying a message is done without it. A function whose comment says
+ * nothing about the lock is called by a worker that holds it.
  *
  * The records below are the runtime's own: they are in no actor's heap, and a program holds only
  * their addresses, as Link, Credit, Reply and Budget values. The compiler lets it use each such value
@@ -581,6 +610,8 @@ typedef struct CapActor {
     uint64_t id;                     /* 0 is Main; then in the order they were spawned */
     int status;
     CapHeap *heap;
+    size_t limit;                    /* its heap's quota, which never changes */
+    int64_t arriving;                /* messages being copied for it: its heap stays until they are done */
     void *self;                      /* its fields, in its heap; the heap's one root */
     CapBudget *budget;               /* what it was spawned with; NULL for Main */
     CapMessage *head, *tail;
@@ -599,6 +630,9 @@ typedef struct CapActor {
 
 #define CAP_HOPS 64                  /* D21 */
 #define CAP_BATCH 100
+#define CAP_WORKERS_MAX 64
+#define CAP_LOCK_TRIES 200
+#define CAP_WORKER_STACK_MAX ((size_t)64 << 20)
 #define CAP_IO_ROUNDS 16             /* how often the scheduler looks again for more input before actors run */
 #define CAP_MAIN_ACTORS 1024
 #define CAP_MAIN_SLOTS 65536
@@ -613,7 +647,8 @@ static _Thread_local int cap_actor_stopping = 0;
 
 static CapActor *cap_actors = NULL, *cap_actor_main = NULL;
 static CapLink *cap_links = NULL;
-static CapActor *cap_ready_first = NULL, *cap_ready_last = NULL;
+static size_t cap_nready = 0;            /* actors that are ready to run, in all queues */
+static _Thread_local int cap_worker_at = 0;      /* which worker this thread is: the main thread is 0 */
 static CapActor *cap_check_first = NULL;
 static int cap_settling = 0;
 static uint64_t cap_actor_ids = 0;
@@ -642,6 +677,20 @@ static struct {
     uint64_t busy[CAP_FILE_THREADS]; /* whose operation each thread works on: its id and one, or 0 */
     int idle, ending;
 } cap_filework = {.wake = {-1, -1}, .lock = PTHREAD_MUTEX_INITIALIZER, .work = PTHREAD_COND_INITIALIZER};
+static struct {
+    pthread_mutex_t world;           /* see the start of this part */
+    pthread_cond_t work;             /* there may be something for a worker that waits */
+    pthread_t thread[CAP_WORKERS_MAX];
+    /* The actors that each worker made ready, which it runs in that order. One with none of its own takes
+       the first of another's. So actors that talk to each other tend to stay on one worker. */
+    struct { CapActor *first, *last; } ready[CAP_WORKERS_MAX];
+    size_t stack;                    /* of a worker other than the main thread */
+    int most, started;               /* workers besides the main thread: allowed, and there */
+    int waiting;                     /* workers that wait for `work` */
+    int running;                     /* workers that have an actor */
+    int polling, asleep;             /* one worker looks after the outside; it waits in poll() */
+    int over;                        /* the program is done */
+} cap_workers = {.world = PTHREAD_MUTEX_INITIALIZER, .work = PTHREAD_COND_INITIALIZER};
 static CapReply cap_reply_none;          /* what reply_to() gives when every slot is in use */
 
 /* Every loop turn, function entry and operation on an actor costs one step (7.1). Running out is
@@ -665,13 +714,60 @@ static int64_t cap_hops_after(const CapActor *a) { return a->hops > 0 ? a->hops 
    order things happen in. */
 #define CAP_TRACE(...) do { if (CAP_UNLIKELY(cap_sched_trace)) fprintf(stderr, __VA_ARGS__); } while (0)
 
+/* ---- workers ---- */
+
+/* It is held for less time than it takes to sleep and be woken, so a worker first asks for it a few times. */
+static void cap_lock(void) {
+    for (int i = 0; i < CAP_LOCK_TRIES; i++) {
+        if (pthread_mutex_trylock(&cap_workers.world) == 0) return;
+        for (int k = 0; k < 32; k++) __asm__ __volatile__("" ::: "memory");
+    }
+    if (pthread_mutex_lock(&cap_workers.world) != 0) cap_panic("cannot lock the scheduler", "CWE-667", 0);
+}
+static void cap_unlock(void) {
+    if (pthread_mutex_unlock(&cap_workers.world) != 0) cap_panic("cannot unlock the scheduler", "CWE-667", 0);
+}
+
+/* The worker that waits for the outside looks again at what it waits for. */
+static void cap_poll_again(void) {
+    if (!cap_workers.asleep) return;
+    cap_workers.asleep = 0;
+    /* The pipe never holds more than a few bytes: one is written only while its reader waits for it. */
+    while (write(cap_filework.wake[1], "", 1) < 0 && errno == EINTR) {}
+}
+
+static void *cap_worker_thread(void *arg);
+
+/* An actor is ready and this worker has another one: some other worker should run it. */
+static void cap_worker_wake(void) {
+    if (cap_workers.waiting) {
+        (void)pthread_cond_signal(&cap_workers.work);
+    } else if (cap_workers.asleep) {
+        cap_poll_again();
+    } else if (cap_workers.started < cap_workers.most) {
+        /* If no thread can be had, the workers there are do everything. */
+        if (cap_worker_create(&cap_workers.thread[cap_workers.started], cap_workers.stack, cap_worker_thread, &cap_workers.ready[cap_workers.started + 1]) == 0) cap_workers.started++;
+        else cap_workers.most = cap_workers.started;
+    }
+}
+
+/* What the outside is asked for has changed. */
+static void cap_outside_changed(void) {
+    if (cap_workers.asleep) cap_poll_again();
+    else if (cap_workers.waiting && !cap_workers.polling) (void)pthread_cond_signal(&cap_workers.work);
+}
+
 /* ---- mailboxes ---- */
 
 static void cap_ready_add(CapActor *a) {
     a->status = CAP_ACTOR_READY;
     a->ready = NULL;
-    if (cap_ready_last) cap_ready_last->ready = a; else cap_ready_first = a;
-    cap_ready_last = a;
+    CapActor *last = cap_workers.ready[cap_worker_at].last;
+    if (last) last->ready = a; else cap_workers.ready[cap_worker_at].first = a;
+    cap_workers.ready[cap_worker_at].last = a;
+    cap_nready++;
+    /* A worker outside every handler looks at the queue itself before long. */
+    if (cap_actor_now) cap_worker_wake();
 }
 
 static CapMessage *cap_message(int kind, int behaviour, int64_t hops) {
@@ -700,6 +796,13 @@ static void cap_mailbox_remove(CapActor *a, CapMessage *m) {
 /* ---- the end of an actor ---- */
 
 static void cap_actor_stop(CapActor *a, int holds);
+
+/* The heap of an actor that has stopped, once no message is being copied for it. */
+static void cap_actor_heap_end(CapActor *a) {
+    if (a->heap == &cap_gc) cap_heap_collect_at_rest(a->heap, 1);   /* Main's also holds the constants */
+    else cap_heap_close(a->heap);
+    a->heap = NULL;
+}
 
 /* Something that kept `a` alive is gone: cap_settle looks whether it was the last. */
 static void cap_check(CapActor *a) {
@@ -781,8 +884,12 @@ static CapBudget *cap_budget_part(CapBudget *b, int64_t actors, size_t heap, int
 static void *cap_budget_take(void *budget, int64_t actors, int64_t heap, int64_t slots) {
     CapBudget *b = (CapBudget *)budget;
     if (actors < 1 || heap < 0 || slots < 0) return NULL;
-    if (actors > b->actors || (uint64_t)heap > b->heap || slots > b->slots) return NULL;
-    return cap_budget_part(b, actors, (size_t)heap, slots);
+    CapBudget *part = NULL;
+    cap_lock();
+    if (actors <= b->actors && (uint64_t)heap <= b->heap && slots <= b->slots)
+        part = cap_budget_part(b, actors, (size_t)heap, slots);
+    cap_unlock();
+    return part;
 }
 
 static void cap_budget_give_back(CapBudget *b) {
@@ -820,17 +927,23 @@ static void cap_link_done(CapLink *l) {
 
 static void *cap_link_credit(void *link) {
     CapLink *l = (CapLink *)link;
-    if (l->free < 1) return NULL;
-    l->free--;
-    l->out++;
-    return l;
+    cap_lock();
+    bool some = l->free > 0;
+    if (some) { l->free--; l->out++; }
+    cap_unlock();
+    return some ? l : NULL;
 }
 
 static void *cap_link_split(void *link, int64_t credits) {
     CapLink *l = (CapLink *)link;
-    if (credits < 1 || credits > l->free) return NULL;
-    l->free -= credits;
-    return cap_link_new(l->target, credits);
+    CapLink *part = NULL;
+    cap_lock();
+    if (credits >= 1 && credits <= l->free) {
+        l->free -= credits;
+        part = cap_link_new(l->target, credits);
+    }
+    cap_unlock();
+    return part;
 }
 
 /* The notice l's holder asked for is not wanted any more. */
@@ -864,11 +977,13 @@ static int64_t cap_link_notify(void *link) {
     CapActor *me = cap_acting();
     if (me->hops < 1) return 1;
     if (me->type->told < 0) cap_panic("an actor without credit_returned asked for a notice", "CWE-691", 0);
+    cap_lock();
     cap_notice_cancel(l);
     l->asker = me;
     l->asked_hops = me->hops - 1;
     me->notices++;
     if (l->free > 0) cap_notice_queue(l);
+    cap_unlock();
     return 0;
 }
 
@@ -906,9 +1021,12 @@ static void *cap_reply_to(int behaviour) {
     CapActor *me = cap_acting();
     const CapAnswer *answer = me->type->behaviours[behaviour].answer;
     if (!answer) cap_panic("a reply was asked for at a behaviour that takes none", "CWE-843", 0);
-    if (me->waiting >= me->type->replies) return &cap_reply_none;
     size_t room = cap_refusal_bytes(answer);
-    if (cap_heap_promise(me->heap, room) != CAP_FITS) return &cap_reply_none;
+    cap_lock();
+    if (me->waiting >= me->type->replies || cap_heap_promise(me->heap, room) != CAP_FITS) {
+        cap_unlock();
+        return &cap_reply_none;
+    }
     if (!me->slots) me->slots = (CapReply *)cap_gc_meta_array((size_t)me->type->replies, sizeof(CapReply));
     CapReply *r = me->slots;
     while (r->used) r++;
@@ -917,6 +1035,7 @@ static void *cap_reply_to(int behaviour) {
     r->used = r->fresh = 1;
     r->room = room;
     me->waiting++;
+    cap_unlock();
     return r;
 }
 
@@ -1024,14 +1143,16 @@ static int64_t cap_start(CapReply *r, int in_range, int64_t now, const char *wha
     r->fresh = 0;
     r->holder_name = what;
     me->pending++;
+    cap_outside_changed();           /* it sees what was added once this worker gives up the lock */
     return CAP_STARTED;
 }
 
 /* start_timer(clock, ms, reply_to(b)): in ms milliseconds, or a little later, b gets the clock's reading. */
 static int64_t cap_start_timer(CapHost *clock, int64_t ms, void *reply) {
     int64_t now = cap_clock_now_ms(clock);
+    cap_lock();
     int64_t why = cap_start((CapReply *)reply, ms >= CAP_TIMER_MIN_MS && ms <= CAP_TIMER_MAX_MS, now, "a timer");
-    if (why != CAP_STARTED) return why;
+    if (why != CAP_STARTED) { cap_unlock(); return why; }
     if (cap_ntimers == cap_timers_cap) {
         size_t nc = cap_timers_cap ? cap_gc_checked_mul(cap_timers_cap, 2) : 16;
         CapTimer *nt = (CapTimer *)cap_gc_meta_array(nc, sizeof(CapTimer));
@@ -1042,6 +1163,7 @@ static int64_t cap_start_timer(CapHost *clock, int64_t ms, void *reply) {
     }
     CapTimer t = {now + ms, cap_timer_order++, (CapReply *)reply};
     cap_timer_place(cap_ntimers++, t);
+    cap_unlock();
     return CAP_STARTED;
 }
 
@@ -1056,13 +1178,15 @@ static void cap_timer_fire(int64_t now) {
 
 /* start_read_line(max, reply_to(b)): b gets the next line that nobody has asked for before. */
 static int64_t cap_start_read_line(int64_t max, void *reply) {
+    cap_lock();
     int64_t why = cap_start((CapReply *)reply, max >= 0 && max <= CAP_READ_LINE_MAX, 0, "standard input");
-    if (why != CAP_STARTED) return why;
+    if (why != CAP_STARTED) { cap_unlock(); return why; }
     CapLineRead *l = (CapLineRead *)cap_gc_meta(sizeof(CapLineRead));
     l->max = max;
     l->to = (CapReply *)reply;
     if (cap_line_last) cap_line_last->next = l; else cap_line_first = l;
     cap_line_last = l;
+    cap_unlock();
     return CAP_STARTED;
 }
 
@@ -1250,7 +1374,7 @@ static void cap_file_done(CapFileJob *f) {
     bool first = cap_filework.done == NULL;
     if (first) cap_filework.done = f; else cap_filework.done_last->next = f;
     cap_filework.done_last = f;
-    /* The pipe never holds more than a few bytes: one is written only after the last was taken. */
+    /* The pipe never holds more than a few bytes: this one is written only after the last was taken. */
     if (first) while (write(cap_filework.wake[1], "", 1) < 0 && errno == EINTR) {}
 }
 
@@ -1331,7 +1455,7 @@ static void cap_file_queue(CapFileJob *f) {
 
 /* What the start_dir_ functions have in common. The operation has its own descriptor for the directory, so
    closing the Directory afterwards does not change where it works. */
-static int64_t cap_file_start(CapHost *d, CapStr *path, CapStr *data, CapFileJob what, int in_range, void *reply) {
+static int64_t cap_file_begin(CapHost *d, CapStr *path, CapStr *data, CapFileJob what, int in_range, void *reply) {
     int64_t closed = cap_dir_live(d);
     int64_t why = cap_start((CapReply *)reply, in_range, 0, "a file operation");
     if (why != CAP_STARTED) return why;
@@ -1355,6 +1479,12 @@ static int64_t cap_file_start(CapHost *d, CapStr *path, CapStr *data, CapFileJob
     f->dir.fd = closed ? -1 : fcntl(d->fd, F_DUPFD_CLOEXEC, 3);
     cap_file_queue(f);
     return CAP_STARTED;
+}
+static int64_t cap_file_start(CapHost *d, CapStr *path, CapStr *data, CapFileJob what, int in_range, void *reply) {
+    cap_lock();
+    int64_t why = cap_file_begin(d, path, data, what, in_range, reply);
+    cap_unlock();
+    return why;
 }
 
 static int64_t cap_file_write(CapHost *d, CapStr *path, CapStr *data, int64_t (*write)(CapHost *, CapStr *, CapStr *), void *reply) {
@@ -1444,10 +1574,10 @@ static void cap_file_finish(CapFileJob *f) {
 
 /* Answers what the threads have done. */
 static bool cap_files_take(void) {
-    if (!cap_filework.all) return false;
     /* The pipe first: what is done after this writes to it again. */
     char bytes[16];
     while (cap_filework.wake[0] >= 0 && read(cap_filework.wake[0], bytes, sizeof bytes) > 0) {}
+    if (!cap_filework.all) return false;
     cap_files_lock();
     CapFileJob *f = cap_filework.done;
     cap_filework.done = cap_filework.done_last = NULL;
@@ -1498,7 +1628,11 @@ static void cap_files_end(void) {
 /* ---- the network (7.4) ---- */
 /* The scheduler does all of it, with sockets that never wait. On one stream the operations that send are done
    in order and so are those that receive, each kind without waiting for the other; both wait for one that
-   connects. */
+   connects.
+
+   A stream belongs to its actor, whose handler may close it or ask for its status. So while the actor runs,
+   its operations rest. */
+static bool cap_net_rests(const CapNetStream *n) { return n->first->to->asker->status == CAP_ACTOR_RUNNING; }
 
 static CapInUse *cap_hold(CapActor *a, CapHost *h) {
     CapInUse *k = a->held;
@@ -1514,7 +1648,7 @@ static CapInUse *cap_hold(CapActor *a, CapHost *h) {
 }
 
 /* What the start_tcp_ and start_udp_ functions have in common. */
-static int64_t cap_net_start(CapHost *s, int kind, CapHost *d, CapNetJob what, CapStr *data, size_t room, int in_range, void *reply) {
+static int64_t cap_net_begin(CapHost *s, int kind, CapHost *d, CapNetJob what, CapStr *data, size_t room, int in_range, void *reply) {
     cap_host_kind(s, kind);
     int64_t clock = cap_deadline_now(d), now = cap_host_mono_ms();
     int64_t why = cap_start((CapReply *)reply, in_range && d->status != CAP_HE_INVALID_ARGUMENT, clock < 0 ? clock : now, "a network operation");
@@ -1544,6 +1678,12 @@ static int64_t cap_net_start(CapHost *s, int kind, CapHost *d, CapNetJob what, C
     n->last = j;
     cap_nnets++;
     return CAP_STARTED;
+}
+static int64_t cap_net_start(CapHost *s, int kind, CapHost *d, CapNetJob what, CapStr *data, size_t room, int in_range, void *reply) {
+    cap_lock();
+    int64_t why = cap_net_begin(s, kind, d, what, data, room, in_range, reply);
+    cap_unlock();
+    return why;
 }
 
 static int64_t cap_net_start_send(CapHost *s, int kind, CapStr *data, int64_t most, CapHost *d, void *reply) {
@@ -1670,6 +1810,7 @@ static bool cap_net_due(int64_t *left) {
     if (now < 0) cap_panic("the clock failed while a network operation was running", "CWE-754", 0);
     for (CapNetStream **at = &cap_nets; *at;) {
         CapNetStream *n = *at;
+        if (cap_net_rests(n)) { at = &n->next; continue; }
         CapHost *s = n->held->host;
         bool sends = false, receives = false;       /* one of these is in progress already */
         for (CapNetJob *j = n->first, *before = NULL; j && !(sends && receives);) {
@@ -1710,6 +1851,10 @@ static bool cap_net_due(int64_t *left) {
 static size_t cap_net_polls(struct pollfd *to) {
     size_t k = 0;
     for (CapNetStream *n = cap_nets; n; n = n->next) {
+        if (cap_net_rests(n)) {
+            for (CapNetJob *j = n->first; j; j = j->next) j->polled = NULL;
+            continue;
+        }
         int asked = 0;
         for (CapNetJob *j = n->first; j; j = j->next) {
             short events = j->kind == CAP_NET_JOB_RECEIVE ? POLLIN : POLLOUT;
@@ -1751,7 +1896,8 @@ static void cap_net_cancel(CapActor *a) {
 /* ---- waiting for the outside ---- */
 
 /* Answers what is due and what has arrived. With `wait`, and nothing yet, waits until there is something.
-   In a seeded run this is for the network alone: the seed chooses when the rest is answered. */
+   In a seeded run this is for the network alone: the seed chooses when the rest is answered. One worker does
+   this at a time, and it gives up the lock while it waits. */
 static void cap_io_due(int wait) {
     static struct pollfd *from = NULL;
     static size_t room = 0;
@@ -1768,8 +1914,7 @@ static void cap_io_due(int wait) {
         some = cap_net_due(&left) || some;
         if (!wait || some) left = 0;
         if (rest && cap_ntimers && cap_timers[0].due - now < left) left = cap_timers[0].due - now;
-        if (left) cap_out_drain();   /* what was printed is seen before the wait */
-        else if (!(rest && cap_line_first) && !cap_nets) return;
+        if (!left && !(rest && cap_line_first) && !cap_nets) return;
         /* Something else must have its turn, however much arrives. */
         if ((!wait || some) && rounds == CAP_IO_ROUNDS) return;
         if (room < cap_nnets + 2) {
@@ -1779,14 +1924,21 @@ static void cap_io_due(int wait) {
         }
         /* poll() passes over a descriptor of -1. */
         from[0] = (struct pollfd){rest && cap_line_first ? STDIN_FILENO : -1, POLLIN, 0};
-        from[1] = (struct pollfd){rest && cap_filework.all ? cap_filework.wake[0] : -1, POLLIN, 0};
-        int r = poll(from, (nfds_t)(2 + cap_net_polls(from + 2)), (int)left);
-        if (r < 0 && errno != EINTR) cap_panic("cannot wait for a timer, input, a file or the network", "CWE-754", 0);
+        from[1] = (struct pollfd){rest ? cap_filework.wake[0] : -1, POLLIN, 0};
+        nfds_t n = (nfds_t)(2 + cap_net_polls(from + 2));
+        cap_workers.asleep = left && cap_workers.most;
+        cap_unlock();
+        if (left) cap_out_drain();   /* what was printed is seen before the wait */
+        int r = poll(from, n, (int)left), failed = errno;
+        cap_lock();
+        cap_workers.asleep = 0;
+        if (r < 0 && failed != EINTR) cap_panic("cannot wait for a timer, input, a file or the network", "CWE-754", 0);
         if (r > 0) {
             if (from[0].revents) (void)cap_in_fill();
             cap_net_polled();
         }
         if (r <= 0 && (!wait || some)) return;
+        if (wait && cap_nready) return;     /* another worker's handler made it ready */
     }
 }
 
@@ -1888,12 +2040,29 @@ static void cap_use_up(const CapShapes *t, int shape, const void *record, int64_
    tested in this order, so the same state always gives the same answer (5.1). */
 enum { CAP_SENT, CAP_NO_REPLY_SLOT, CAP_RECEIVER_STOPPED, CAP_HOPS_SPENT, CAP_MESSAGE_TOO_LARGE, CAP_RECEIVER_FULL };
 
+/* Copies a message for `to`, which has promised it room, without the lock. `to` may stop meanwhile: then its
+   heap waits for the copy, which is dropped here, and the result is 0. */
+static bool cap_parcel_deliver(CapWalk *w, CapActor *to, CapParcel *p) {
+    to->arriving++;
+    cap_unlock();
+    cap_parcel_copy(w);
+    cap_lock();
+    to->arriving--;
+    bool there = to->status != CAP_ACTOR_STOPPED;
+    if (there) cap_parcel_give_up(w);
+    cap_parcel_done(w, true, p);
+    if (there) return true;
+    cap_parcel_drop(p, to->heap);
+    if (!to->arriving) cap_actor_heap_end(to);
+    return false;
+}
+
 /* Sends the record to a behaviour of the credit's actor. CAP_SENT, and the credit is used up; or the
    reason it was refused, with nothing changed but that replies made for this send are given back
    and their fields in the record cleared. */
 static int64_t cap_send(void *credit, int behaviour, void *record) {
     CapLink *l = (CapLink *)credit;
-    CapActor *me = cap_acting(), *to = l->target;
+    CapActor *me = cap_acting(), *to = l->target;    /* the credit keeps its record */
     const CapShapes *t = to->type->table;
     int shape = to->type->behaviours[behaviour].shape;
     int moves = shape >= 0 && cap_shape(t, shape)->moves;
@@ -1902,14 +2071,23 @@ static int64_t cap_send(void *credit, int behaviour, void *record) {
         const CapShapeField *f = cap_shape_field(t, cap_shape(t, shape), k);
         if (f->shape == CAP_MOVE_REPLY && *(void **)((char *)record + f->at) == &cap_reply_none) why = CAP_NO_REPLY_SLOT;
     }
+    CapWalk w;
+    CapParcel p;
+    memset(&w, 0, sizeof w);
+    memset(&p, 0, sizeof p);
+    bool planned = why == CAP_SENT && me->hops > 0 && shape >= 0;
+    if (planned) cap_parcel_plan(&w, t, shape, record, me->heap, to->limit);
+    cap_lock();
     if (why == CAP_SENT && to->status == CAP_ACTOR_STOPPED) why = CAP_RECEIVER_STOPPED;
     if (why == CAP_SENT && me->hops < 1) why = CAP_HOPS_SPENT;
-    CapParcel p;
-    memset(&p, 0, sizeof p);
-    if (why == CAP_SENT && shape >= 0) {
-        int fits = cap_parcel_make(t, shape, record, me->heap, to->heap, &p);
+    if (why == CAP_SENT && planned) {
+        int fits = w.too_large ? CAP_TOO_LARGE : cap_heap_promise(to->heap, w.bytes);
         if (fits != CAP_FITS) why = fits == CAP_TOO_LARGE ? CAP_MESSAGE_TOO_LARGE : CAP_RECEIVER_FULL;
+        else if (!cap_parcel_deliver(&w, to, &p)) why = CAP_RECEIVER_STOPPED;
+        else planned = false;
+        if (why == CAP_RECEIVER_STOPPED) planned = false;
     }
+    if (planned) cap_parcel_done(&w, false, &p);
     const char *name = to->type->behaviours[behaviour].name;
     if (why != CAP_SENT) {
         for (int k = 0; moves && k < cap_shape(t, shape)->count; k++) {
@@ -1922,6 +2100,7 @@ static int64_t cap_send(void *credit, int behaviour, void *record) {
         }
         CAP_TRACE("sched:   %s.%s is refused (%lld)\n", to->type->name, name, (long long)why);
         cap_settle();
+        cap_unlock();
         return why;
     }
     if (moves) cap_each_move(t, shape, record, cap_moved_one, to);
@@ -1931,6 +2110,7 @@ static int64_t cap_send(void *credit, int behaviour, void *record) {
     cap_mailbox_put(to, m);
     CAP_TRACE("sched:   sends %s#%llu.%s\n", to->type->name, (unsigned long long)to->id, name);
     cap_settle();
+    cap_unlock();
     return CAP_SENT;
 }
 
@@ -1938,6 +2118,7 @@ static CapActor *cap_actor_make(const CapActorType *type, CapHeap *heap) {
     CapActor *a = (CapActor *)cap_gc_meta(sizeof(CapActor));
     a->type = type;
     a->heap = heap;
+    a->limit = heap->max_heap;
     a->id = cap_actor_ids++;
     a->next = cap_actors;
     if (a->next) a->next->prev = a;
@@ -1965,7 +2146,7 @@ enum { CAP_SPAWN_HOPS_SPENT = 1, CAP_SPAWN_BUDGET_TOO_SMALL, CAP_SPAWN_TOO_LARGE
 
 /* A new actor with everything in the budget, which is used up, and the one link to it. NULL, with *why
    set and nothing changed, if it is refused. */
-static void *cap_spawn(const CapActorType *type, void *budget, const void *record, int64_t *why) {
+static CapLink *cap_spawn_now(const CapActorType *type, void *budget, const void *record, int64_t *why) {
     CapActor *me = cap_acting();
     CapBudget *b = (CapBudget *)budget;
     size_t state = cap_state_bytes(type);
@@ -2001,52 +2182,86 @@ static void *cap_spawn(const CapActorType *type, void *budget, const void *recor
     CAP_TRACE("sched:   spawns %s#%llu\n", type->name, (unsigned long long)a->id);
     return l;
 }
+static void *cap_spawn(const CapActorType *type, void *budget, const void *record, int64_t *why) {
+    cap_lock();
+    CapLink *l = cap_spawn_now(type, budget, record, why);
+    cap_unlock();
+    return l;
+}
 
 /* reply.answer(value): the record holds the Answer, Value(value). */
 static void cap_answer(void *reply, const void *record) {
     CapReply *r = (CapReply *)reply;
-    CapActor *me = cap_acting(), *to = r->asker;
+    CapActor *me = cap_acting(), *to = r->asker;     /* the slot keeps its record */
     if (!to || !r->used || r->fresh) cap_panic("a request was answered twice", "CWE-415", 0);
     const CapShapes *t = to->type->table;
     int shape = to->type->behaviours[r->behaviour].shape;
     const char *name = to->type->behaviours[r->behaviour].name;
-    if (to->status == CAP_ACTOR_STOPPED) {
+    CapWalk w;
+    CapParcel p;
+    cap_parcel_plan(&w, t, shape, record, me->heap, to->limit);
+    cap_lock();
+    bool there = to->status != CAP_ACTOR_STOPPED, fits = false;
+    if (there) {
+        /* The answer may use the room kept for a refusal, which takes it back if the answer does not fit. */
+        size_t room = r->room;
+        cap_heap_unpromise(to->heap, room);
+        r->room = 0;
+        fits = !w.too_large && cap_heap_promise(to->heap, w.bytes) == CAP_FITS;
+        if (fits) {
+            there = cap_parcel_deliver(&w, to, &p);
+        } else {
+            if (cap_heap_promise(to->heap, room) != CAP_FITS) cap_panic("no room for a refusal that was promised it", "CWE-682", 0);
+            r->room = room;
+        }
+    }
+    if (!fits) cap_parcel_done(&w, false, &p);
+    if (!there) {
         cap_use_up(t, shape, record, CAP_ANSWER_STOPPED, cap_hops_after(me));
         cap_slot_free(r);
-        cap_settle();
-        return;
-    }
-    /* The answer may use the room kept for a refusal, which takes it back if the answer does not fit. */
-    size_t room = r->room;
-    cap_heap_unpromise(to->heap, room);
-    r->room = 0;
-    CapParcel p;
-    if (cap_parcel_make(t, shape, record, me->heap, to->heap, &p) == CAP_FITS) {
+    } else if (fits) {
         cap_each_move(t, shape, record, cap_moved_one, to);
         cap_answer_queue(r, cap_hops_after(me), &p);
     } else {
-        if (cap_heap_promise(to->heap, room) != CAP_FITS) cap_panic("no room for a refusal that was promised it", "CWE-682", 0);
-        r->room = room;
         cap_use_up(t, shape, record, CAP_ANSWER_HEAP_FULL, cap_hops_after(me));
         cap_reply_refuse(r, CAP_ANSWER_HEAP_FULL, cap_hops_after(me));
     }
-    CAP_TRACE("sched:   answers %s#%llu.%s\n", to->type->name, (unsigned long long)to->id, name);
+    if (there) CAP_TRACE("sched:   answers %s#%llu.%s\n", to->type->name, (unsigned long long)to->id, name);
     cap_settle();
+    cap_unlock();
 }
 
 static void cap_refuse(void *reply) {
+    cap_lock();
     cap_reply_refuse((CapReply *)reply, CAP_DECLINED, cap_hops_after(cap_acting()));
     cap_settle();
+    cap_unlock();
 }
 
-static void cap_give_back(void *credit) { cap_credit_return((CapLink *)credit); cap_settle(); }
-static void cap_release(void *link) { cap_link_release((CapLink *)link); cap_settle(); }
-static void cap_return_budget(void *budget) { cap_budget_give_back((CapBudget *)budget); }
+static void cap_give_back(void *credit) {
+    cap_lock();
+    cap_credit_return((CapLink *)credit);
+    cap_settle();
+    cap_unlock();
+}
+static void cap_release(void *link) {
+    cap_lock();
+    cap_link_release((CapLink *)link);
+    cap_settle();
+    cap_unlock();
+}
+static void cap_return_budget(void *budget) {
+    cap_lock();
+    cap_budget_give_back((CapBudget *)budget);
+    cap_unlock();
+}
 
 /* kept.release(): what a refused send or spawn handed back is used up. */
 static void cap_kept_release(const CapShapes *t, int shape, const void *kept) {
+    cap_lock();
     cap_use_up(t, shape, kept, CAP_DECLINED, cap_hops_after(cap_acting()));
     cap_settle();
+    cap_unlock();
 }
 
 static void cap_set_exit_status(int64_t status, int64_t loc) {
@@ -2090,9 +2305,8 @@ static void cap_actor_stop(CapActor *a, int holds) {
         a->slots[i].room = 0;
     }
     a->self = NULL;
-    if (a->heap == &cap_gc) cap_heap_collect_at_rest(a->heap, 1);   /* Main's also holds the constants */
-    else cap_heap_close(a->heap);
-    a->heap = NULL;
+    if (!a->arriving) cap_actor_heap_end(a);
+    cap_outside_changed();
     cap_check(a);
 }
 
@@ -2102,33 +2316,37 @@ static void cap_turn_run(void *arg) {
     t->run(t->self, t->record);
 }
 
-/* Handles the message at the head of the actor's mailbox. */
+/* Handles the message at the head of the actor's mailbox. While the handler runs, and what it leaves is
+   collected, the actor is this worker's and the lock is free. */
 static void cap_turn(CapActor *a) {
     CapMessage *m = a->head;
     const CapBehaviour *b = &a->type->behaviours[m->behaviour];
     cap_mailbox_remove(a, m);
-    CapTurn t = {b->run, a->self, m->parcel.nblocks ? cap_parcel_take(&m->parcel, a->heap) : NULL};
     if (m->slot) cap_slot_free(m->slot);
     if (m->about) { m->about->told = NULL; m->about->asker = NULL; }
     CAP_TRACE("sched: %s#%llu.%s, %lld hops\n", a->type->name, (unsigned long long)a->id, b->name, (long long)m->hops);
     a->status = CAP_ACTOR_RUNNING;
     a->hops = m->hops;
+    cap_unlock();
+    CapTurn t = {b->run, a->self, m->parcel.nblocks ? cap_parcel_take(&m->parcel, a->heap) : NULL};
     cap_actor_now = a;
     cap_actor_stopping = 0;
     cap_steps = a->type->steps;
     cap_heap_run(a->heap, cap_turn_run, &t);
     cap_steps = INT64_MAX;
     cap_actor_now = NULL;
+    if (!cap_actor_stopping) cap_heap_rest(a->heap);
+    cap_lock();
     a->hops = 0;
     if (m->credit) cap_credit_return(m->credit);
     free(m);
     a->status = CAP_ACTOR_IDLE;
     if (cap_actor_stopping) {
         cap_actor_stop(a, 0);
+    } else if (a->head) {
+        a->status = CAP_ACTOR_RUNNING;       /* until cap_work decides its place */
     } else {
-        cap_heap_rest(a->heap);
-        if (a->head) a->status = CAP_ACTOR_RUNNING;      /* until cap_schedule decides its place */
-        else cap_check(a);
+        cap_check(a);
     }
 }
 
@@ -2140,21 +2358,20 @@ static uint64_t cap_sched_next(void) {
     return z ^ (z >> 31);
 }
 
-/* Takes the next actor to run out of the queue: the first, or the one the seed chooses. */
+/* Takes the next actor to run out of its queue: the first, or in a seeded run the one the seed chooses. */
 static CapActor *cap_ready_take(void) {
-    CapActor *before = NULL, *a = cap_ready_first;
-    if (cap_sched_seeded) {
-        uint64_t n = 0;
-        for (CapActor *r = cap_ready_first; r; r = r->ready) n++;
-        for (uint64_t k = cap_sched_next() % n; k; k--) { before = a; a = a->ready; }
-    }
-    if (before) before->ready = a->ready; else cap_ready_first = a->ready;
-    if (cap_ready_last == a) cap_ready_last = before;
+    int at = cap_worker_at;
+    while (!cap_workers.ready[at].first) at = (at + 1) % CAP_WORKERS_MAX;
+    CapActor *before = NULL, *a = cap_workers.ready[at].first;
+    if (cap_sched_seeded) for (uint64_t k = cap_sched_next() % cap_nready; k; k--) { before = a; a = a->ready; }
+    if (before) before->ready = a->ready; else cap_workers.ready[at].first = a->ready;
+    if (cap_workers.ready[at].last == a) cap_workers.ready[at].last = before;
     a->ready = NULL;
+    cap_nready--;
     return a;
 }
 
-/* CAPSTAN_SCHED_VERIFY: the laws of section 9, between two handlers. */
+/* CAPSTAN_SCHED_VERIFY: the laws of section 9, between two handlers, when no other worker has an actor. */
 static void cap_laws_check(void) {
     int64_t actors = 0;
     for (CapActor *a = cap_actors; a; a = a->next) {
@@ -2207,21 +2424,17 @@ static void cap_laws_check(void) {
     if (actors != CAP_MAIN_ACTORS) cap_panic("the spawn budget is not conserved", "CWE-682", 0);
 }
 
-/* Whether an actor is ready to run, after answering what is due. With nothing ready it waits for the
-   next timer, line, file or network operation, and when none is asked for the program is over. */
-static int cap_schedule_more(void) {
-    while (cap_ntimers || cap_line_first || cap_filework.all || cap_nets) {
-        if (!cap_sched_seeded) {
-            cap_io_due(!cap_ready_first);
-            if (cap_ready_first) return 1;
-            continue;                /* an operation of an actor that has stopped is done */
-        }
+/* Whether anything is asked of the outside that has not been answered. */
+static bool cap_outside(void) { return cap_ntimers || cap_line_first || cap_filework.all || cap_nets; }
+
+/* The same as cap_schedule_more for a seeded run, which has one worker. */
+static int cap_schedule_seeded(void) {
+    while (cap_outside()) {
         /* What the network does no seed can decide: it is answered when it comes. */
         cap_io_due(0);
         /* The next timer can fire, the next line arrive or a file operation be done before any of the actors
            that are ready runs, so the seed chooses. */
-        uint64_t n = 0, timer = cap_ntimers != 0, line = cap_line_first != NULL;
-        for (CapActor *r = cap_ready_first; r; r = r->ready) n++;
+        uint64_t n = cap_nready, timer = cap_ntimers != 0, line = cap_line_first != NULL;
         uint64_t all = n + timer + line + cap_files_next(0, NULL);
         if (!all) { cap_io_due(1); continue; }
         uint64_t k = cap_sched_next() % all;
@@ -2231,23 +2444,85 @@ static int cap_schedule_more(void) {
         else if (k < timer + line) cap_line_wait();
         else cap_file_seeded(k - timer - line);
     }
-    return cap_ready_first != NULL;
+    return cap_nready > 0;
+}
+
+/* Whether an actor is ready to run, after answering what is due. With nothing ready, one worker waits for
+   the next timer, line, file or network operation and the others for something to do. When there is
+   neither, and no worker has an actor that could still ask for more, the program is over. */
+static int cap_schedule_more(void) {
+    if (cap_sched_seeded) return cap_schedule_seeded();
+    while (!cap_workers.over) {
+        if (cap_outside() && !cap_workers.polling) {
+            cap_workers.polling = 1;
+            cap_io_due(!cap_nready);
+            cap_workers.polling = 0;
+            if (cap_nready) return 1;
+            continue;                /* an operation of an actor that has stopped is done */
+        }
+        if (cap_nready) return 1;
+        if (!cap_workers.running && !cap_outside()) {
+            cap_workers.over = 1;
+            cap_poll_again();
+            (void)pthread_cond_broadcast(&cap_workers.work);
+            break;
+        }
+        cap_workers.waiting++;
+        if (pthread_cond_wait(&cap_workers.work, &cap_workers.world) != 0) cap_panic("a worker cannot wait", "CWE-667", 0);
+        cap_workers.waiting--;
+    }
+    return 0;
+}
+
+/* What every worker does until the program is over. */
+static void cap_work(void) {
+    cap_heap = NULL;                 /* nothing allocates between handlers */
+    cap_lock();
+    while (cap_schedule_more()) {
+        CapActor *a = cap_ready_take();
+        cap_workers.running++;
+        if (cap_workers.waiting && cap_outside() && !cap_workers.polling) (void)pthread_cond_signal(&cap_workers.work);
+        /* With a seed a batch is one message, so that every order of handlers can be chosen. */
+        for (int n = cap_sched_seeded ? 1 : CAP_BATCH; n; n--) {
+            if (cap_nready && cap_workers.most) cap_worker_wake();
+            cap_turn(a);
+            int more = a->status == CAP_ACTOR_RUNNING;
+            if (n == 1 && more) cap_ready_add(a);
+            if ((!more || n == 1) && a->held) cap_outside_changed();     /* its streams have rested */
+            cap_settle();            /* a may be gone */
+            if (CAP_UNLIKELY(cap_sched_verify) && cap_workers.running == 1) cap_laws_check();
+            if (!more) break;
+        }
+        cap_workers.running--;
+    }
+    cap_unlock();
+}
+
+static void *cap_worker_thread(void *arg) {
+    int at = 0;
+    while (arg != &cap_workers.ready[at]) at++;
+    cap_worker_at = at;
+    cap_worker_start();
+    cap_work();
+    cap_worker_end();
+    return NULL;
 }
 
 static void cap_schedule(void) {
-    cap_heap = NULL;                 /* nothing allocates between handlers */
-    while (cap_schedule_more()) {
-        CapActor *a = cap_ready_take();
-        /* With a seed a batch is one message, so that every order of handlers can be chosen. */
-        for (int n = cap_sched_seeded ? 1 : CAP_BATCH; n; n--) {
-            cap_turn(a);
-            int more = a->status == CAP_ACTOR_RUNNING;
-            cap_settle();            /* a may be gone */
-            if (CAP_UNLIKELY(cap_sched_verify)) cap_laws_check();
-            if (!more) break;
-            if (n == 1) cap_ready_add(a);
-        }
+    if (cap_workers.most > 0 && cap_files_pipe()) {
+        /* Another worker has the same room for recursion as the main thread, unless that has no limit. */
+        size_t stack = (size_t)(cap_worker.stack_top - cap_worker.stack_low);
+        cap_workers.stack = stack < CAP_WORKER_STACK_MAX ? stack & ~((size_t)65535) : CAP_WORKER_STACK_MAX;
+        cap_workers_prepare();
+        cap_many_workers = 1;
+    } else {
+        cap_workers.most = 0;
     }
+    cap_work();
+    for (int i = 0; i < cap_workers.started; i++) {
+        if (pthread_join(cap_workers.thread[i], NULL) != 0) cap_panic("a worker did not end", "CWE-404", 0);
+    }
+    cap_many_workers = 0;
     cap_heap = &cap_gc;
 }
 
@@ -2287,6 +2562,13 @@ static int cap_actors_run(const CapActorType *type, int takes_budget) {
     if (cap_sched_seeded) cap_seeded_ms = CAP_SEEDED_START_MS;
     cap_sched_trace = cap_sched_number("CAPSTAN_SCHED_TRACE") != 0;
     cap_sched_verify = cap_sched_number("CAPSTAN_SCHED_VERIFY") != 0;
+    uint64_t workers = cap_sched_number("CAPSTAN_WORKERS");
+    if (!workers) {
+        long cores = sysconf(_SC_NPROCESSORS_ONLN);
+        workers = cores > 0 ? (uint64_t)cores : 1;
+    }
+    if (cap_sched_seeded) workers = 1;
+    cap_workers.most = workers < CAP_WORKERS_MAX ? (int)workers - 1 : CAP_WORKERS_MAX - 1;
     /* Main uses the program's heap, where the constants are. It keeps what they use and its own
        declared quota; the rest is for the actors it spawns. */
     size_t own = cap_gc_checked_add(cap_gc.heap, (size_t)type->heap);
