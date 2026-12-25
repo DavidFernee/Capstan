@@ -80,7 +80,7 @@ Garment g=evening_gown(a_gown().trained(700).belled(800).necked(13050,13550,1330
 
 ![The 1887 gown beside the real one](images/gown-beside-photograph.jpg)
 
-*Left: the Metropolitan Museum of Art's own photograph of [155770](https://www.metmuseum.org/art/collection/search/155770), public domain. Right: ours. Not yet photorealistic: the real silk has finer creases, richer weaving and far more handwork, and embroidery here lies flat.*
+*Left: the Metropolitan Museum of Art's own photograph of [155770](https://www.metmuseum.org/art/collection/search/155770), public domain. Right: ours. Not yet photorealistic: the real silk has finer creases, richer weaving and far more handwork. The leaves and cords stand up to a millimetre and a half off the cloth on the newer people, and lie flat in this folder's own renderer.*
 
 ## Uniforms
 

@@ -119,8 +119,8 @@ export int inside_figure(int which,int u,int v,int m,int h){
 }
 // ---- the face at one place ----
 // What the renderer asks: which cloth is seen there, and anything about it that the cloth's own weave does not say.
-export struct Face_ { Fabric of;int metal;int rgb;int rgb2;int tu;int tv;int dark;int rough;bool sewn; }
-export Face_ no_face(){return new Face_{of:viscose(),metal:0,rgb:0,rgb2:0,tu:0,tv:0,dark:1024,rough:0,sewn:false};}
+export struct Face_ { Fabric of;int metal;int rgb;int rgb2;int tu;int tv;int dark;int rough;bool sewn;int high; }      // high: how far what is sewn on stands off the cloth, sixteenths of a millimetre
+export Face_ no_face(){return new Face_{of:viscose(),metal:0,rgb:0,rgb2:0,tu:0,tv:0,dark:1024,rough:0,sewn:false,high:0};}
 // tu and tv: how the surface leans, 16384ths; u, v and foot in sixteenths of a millimetre; foot is how much one sample covers.
 // Leaves in pairs on a stem that sways, across a band m wide: how far inside, as inside_figure has it.
 int on_a_vine(int x,int y,int m){
@@ -131,18 +131,18 @@ int on_a_vine(int x,int y,int m){
 // The hem of a cloth with swags: 1 if a cord is there, 2 if a pleat, 0 above them both. The cords are tied together where a row of leaves ends and spread as they hang, seven of them.
 export int swag_face(Finish k,int u,int v,int h,int wide,int foot,Face_ o){int c=k.every*16;int x=u;int first=c/2;if(wide<0){first=0;if(u*2>-wide){x=-wide-u;}}x=x-down_to_cell(x-first+c/2,c)*c-first;int up=h-v;int part=m_abs(x)*2048/c;int sag=1024-(1024-part)*(1024-part)/1024;int thick=(9+sag*34/1024)*16;int mid=k.swag*16-sag*k.swag*16*42/100/1024;int e=up-mid+thick/2;
     int tail=0;int half=(4+(k.swag*16-up)*9/m_max(k.swag*8,1))*16;if(m_abs(x)<half&&up<k.swag*16&&up>k.swag*16*52/100){tail=1;e=(x+half)*(thick-1)/(half*2);}
-    if(e>=0&&e<thick){int each=m_max(thick/7,1);int at_=e%each*2048/each;int id=e/each;o.sewn=true;o.metal=700;o.rough=4600;o.rgb=k.vine_rgb;o.rgb2=k.vine_rgb;int coil=0;if(foot<12){coil=m_sin((x*4096/30)&4095)/6;}int lean=m_cos(at_)*7/10;if(tail==1){o.tu=lean;o.tv=coil;}else{o.tv=-lean;o.tu=coil+jumble(id,3)*2-1000;}o.dark=520+m_sin(at_)*500/16384;return 1;}
+    if(e>=0&&e<thick){int each=m_max(thick/7,1);int at_=e%each*2048/each;int id=e/each;o.sewn=true;o.metal=700;o.rough=4600;o.rgb=k.vine_rgb;o.rgb2=k.vine_rgb;int coil=0;if(foot<12){coil=m_sin((x*4096/30)&4095)/6;}int lean=m_cos(at_)*7/10;if(tail==1){o.tu=lean;o.tv=coil;}else{o.tv=-lean;o.tu=coil+jumble(id,3)*2-1000;}o.dark=520+m_sin(at_)*500/16384;o.high=16+m_sin(at_)*18/16384;return 1;}
     if(up<mid){int wave=(u*4096/(13*16))&4095;o.tu+=m_sin(wave)*55/100;o.dark=o.dark*(840+m_cos(wave)*170/16384)/1000;return 2;}return 0;}
 // wide: how wide the cloth is, or, for one joined into a ring, that taken from nothing: its rows of leaves are then laid out alike to left and right of its front.
 export void face_at(Fabric f,Finish k,int u,int v,int h,int wide,int foot,Face_ o){
     cloth_face(f,k,u,v,h,foot,o);if(k.vine<=0){return;}
     int m=k.vine*16;int gap=m*7/10;int d=-m;if(k.every>0){int c=k.every*16;int x=u;int first=c/2;if(wide<0){first=0;if(u*2>-wide){x=-wide-u;}}d=on_a_vine(x-down_to_cell(x-first+c/2,c)*c-first,v,m);}else{if(wide>0){d=m_max(on_a_vine(u-gap,v,m),on_a_vine(wide-u-gap,v,m));}if(h-v<gap*2){d=on_a_vine(h-v-gap,u,m);}}
     if(k.swag>0&&k.every>0&&h-v<k.swag*16+m){int hung=swag_face(k,u,v,h,wide,foot,o);if(hung!=0){return;}if(h-v<k.swag*16){d=-m;}}
-    if(d>0){int coil=m_sin(((u*3+v*5)*4096/40)&4095);if(foot>12){coil=0;}int glint=jumble(u/22,v/22)-500;o.sewn=true;o.metal=760;o.rough=4200;o.rgb=k.vine_rgb;o.rgb2=k.vine_rgb;o.tu=coil/5+glint*10;o.tv=glint*8-coil/6;o.dark=760+m_min(d*264/(m/14+1),264);}
+    if(d>0){int coil=m_sin(((u*3+v*5)*4096/40)&4095);if(foot>12){coil=0;}int glint=jumble(u/22,v/22)-500;o.sewn=true;o.metal=760;o.rough=4200;o.rgb=k.vine_rgb;o.rgb2=k.vine_rgb;o.tu=coil/5+glint*10;o.tv=glint*8-coil/6;o.dark=760+m_min(d*264/(m/14+1),264);o.high=m_min(d,m/16)*24/(m/16+1)+4;}
     else if(d>-m*4/100){o.dark=o.dark*72/100;}
 }
 void cloth_face(Fabric f,Finish k,int u,int v,int h,int foot,Face_ o){
-    o.of=f;o.metal=k.metal;o.sewn=false;o.tu=0;o.tv=0;o.dark=1024;o.rough=0;
+    o.of=f;o.metal=k.metal;o.sewn=false;o.high=0;o.tu=0;o.tv=0;o.dark=1024;o.rough=0;
     if(let g=k.other){int m=k.across*16;int d=inside_figure(k.pattern,u,v,m,h);if(k.border>0&&v>h-k.border*16){d=k.border;}if(d>0){o.of=g;if(let z=g.finish){o.metal=z.metal;}if(k.fade>0){int w=smooth_lump(u,v,m*9/10)*7/10+smooth_lump(u+9000,v,m/4)*3/10;int rub=smooth_lump(u*2,v*2,22);o.metal=m_clamp(o.metal*(1000-m_clamp((w-330)*k.fade/420,0,k.fade))/1000*(620+rub*6/10)/1000,0,1000);}}
         // Where one stands above the other its edge throws a thin shade on the lower and rolls over.
         if(k.lift>0&&foot<k.lift*6&&d>-k.lift*2&&d<k.lift){int du=m_clamp(inside_figure(k.pattern,u+8,v,m,h)-d,-8,8);int dv=m_clamp(inside_figure(k.pattern,u,v+8,m,h)-d,-8,8);int lean=5200;if(d<=0){lean=0;o.dark=620+m_abs(d)*404/(k.lift*2);}o.tu=-du*lean/8;o.tv=-dv*lean/8;}
@@ -184,6 +184,8 @@ export bool net_there(Finish k,int u,int v,int foot,int px,int py){
     int c=36;int tall=c*87/100;int row=down_to_cell(v,tall);int one=1<<40;int two=1<<40;for(int i=0;i<2;i+=1){int r=row+i;int shift=0;if((r&1)!=0){shift=c/2;}int col=down_to_cell(u-shift,c);for(int j=0;j<2;j+=1){int x=u-shift-(col+j)*c;int y=v-r*tall;int e=x*x+y*y;if(e<one){two=one;one=e;}else if(e<two){two=e;}}}
     return m_isqrt(two)-m_isqrt(one)<c*k.net/1600;
 }
+// How the face of what is sewn on leans at a place, as crease_at has it, and in z how far it stands up there. Leaves are padded beneath, as raised work in metal thread is, and cords are round.
+export P3 raised_at(Fabric f,Finish k,int u,int v,int h,int wide,Face_ o){int d=20;face_at(f,k,u,v,h,wide,8,o);int z=o.high;face_at(f,k,u+d,v,h,wide,8,o);int a=o.high;face_at(f,k,u-d,v,h,wide,8,o);a=o.high-a;face_at(f,k,u,v+d,h,wide,8,o);int b=o.high;face_at(f,k,u,v-d,h,wide,8,o);b=o.high-b;return p3(m_clamp(a*16384/(d*2),-14000,14000),m_clamp(b*16384/(d*2),-14000,14000),z);}
 // The small creases of being worn and handled, as a mesh that is cut fine needs them: how far cloth leans at a place, across it (x) and down it (y), 16384 for straight up. u, v: sixteenths of a millimetre.
 // Cloth creases in lines and not in lumps: long soft ones that fall a little off the thread, some that cross them, and short sharp ones only here and there. How high they stand was judged by eye beside photographs of satin gowns.
 export P3 crease_at(int u,int v,int rumple){int d=40;return p3(-(crease_high(u+d,v)-crease_high(u-d,v))*rumple/1000,-(crease_high(u,v+d)-crease_high(u,v-d))*rumple/1000,0);}

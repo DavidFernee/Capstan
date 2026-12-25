@@ -102,6 +102,8 @@ Piece gown_frill(Tape k,Fabric f,Gown w,int off){
     lay_out(c,l);for(int i=0;i<rows*cols;i+=1){c.hold(i);}
     return new Piece{cloth:c,of:f,at_:l,name:"strap",order:0,from:0,to:0,give:11,marks:new List<Mark>(),lap:0,doors:new List<int>(),shut:new List<P3>()};
 }
+// How far out a skirt's own shape is at a height near its waist, before its folds: a pointed bodice lies over that.
+int skirt_at(Tape k,Gown w,int y,int b){int t=m_clamp((w.waist-y)*1024/m_max(w.waist-w.hem,1),0,1024);int near_=k.girth(m_max(w.waist,9200),b)+20;int far=three_ways(b,w.front,w.side,w.back)*10;int bell_=t*t/1024*t/1024;int go_=t+(bell_-t)*w.bell/1000;if(w.dome>0){int early=m_sin(t)*1024/16384;early=(early+m_isqrt(early*1024))/2;go_+=(early-go_)*w.dome/1000;}return near_+(far-near_)*go_/1024;}
 // A boned bodice, cut to its own line at the top and to a point in front. It is held all over, as whalebone holds it.
 Piece gown_bodice(Tape k,Fabric f,Gown w,int off){
     int cols=128;int rows=30;Cloth c=blank(f,cols,rows,true);List<Place> l=new List<Place>();int high=14500;int low=w.waist-w.point*10-60;int steps=72;List<int> far=new List<int>();
@@ -109,7 +111,7 @@ Piece gown_bodice(Tape k,Fabric f,Gown w,int off){
     spanned(far,cols,steps,true,high,low,true);
     for(int i=0;i<rows;i+=1){for(int j=0;j<cols;j+=1){int b=3072+j*4096/cols;int top=neck_at(w,b);
         int front_=m_max(m_cos(b-3072),0);int down=front_*front_/16384;down=down*down/16384;down=down*down/16384;int bottom=w.waist-60-w.point*10*down/16384;int y=top-(top-bottom)*i/(rows-1);
-        int v=(high-y)*(steps-1)*16/(high-low);int r=m_clamp(v/16,0,steps-2);int part=m_clamp(v-r*16,0,16);int e=(far[r*cols+j]*(16-part)+far[(r+1)*cols+j]*part)/16+off*10+8;
+        int v=(high-y)*(steps-1)*16/(high-low);int r=m_clamp(v/16,0,steps-2);int part=m_clamp(v-r*16,0,16);int e=(far[r*cols+j]*(16-part)+far[(r+1)*cols+j]*part)/16+off*10+8;if(y<w.waist-60){e=m_max(e,skirt_at(k,w,y,b)+off*10+50);}
         Place at_=on_trunk(k,y,b,e);if((at_.bones>>8)>=3){at_.bones=257;at_.weight=0;}l.push(at_);}}
     lay_out(c,l);for(int i=0;i<rows*cols;i+=1){c.hold(i);}
     return new Piece{cloth:c,of:f,at_:l,name:"bodice",order:0,from:high,to:low,give:11,marks:new List<Mark>(),lap:0,doors:new List<int>(),shut:new List<P3>()};
