@@ -25,6 +25,8 @@ The menu lists the keys. A gamepad or a touch screen will do. Two can play on on
 | `cast.cap`, `figures.cap` | Who they are, on Keel's own people, and how they stand and hold things |
 | `props.cap` | Outside shapes of three weapons and two doors |
 | `game.cap` | The game, as `research/keel-live` asks for it |
+| `heard.cap`, `noise.js` | What makes a noise, when and where; and how loud, from which side and how late it arrives |
+| `sounds.cap` | Every sound, worked out once from what makes it: raindrops by size, plates, bubbles, broken air, a crooked lightning channel |
 | `page.html` | The words round the picture, and which key does what |
 | `programs/` | The checks, and the program that draws the Bushmaster and the people once |
 
@@ -44,6 +46,12 @@ The menu lists the keys. A gamepad or a touch screen will do. Two can play on on
   and spread are made-up numbers. Taking a man down is an animation, not instruction.
 - Not connected with, or approved by, the Australian Defence Force.
 
+## Sound
+
+Nothing is recorded. `sounds.cap` says which published formula each sound follows and which numbers are guesses. The door and the roof are flat plates that
+stand in for real ones, the engine is a six-cylinder diesel in general, and the shots are plain pressure pulses with invented lengths that say nothing about
+a real weapon. They have been checked by their pitches and loudness, and not yet by many ears. The player is `examples/shroud/menus/web/sound.js`.
+
 ## Playing together
 
 Everything is whole numbers and the game advances in equal steps, so the same presses make the same game anywhere. `check.sh` drives the whole track
@@ -53,6 +61,5 @@ they press. That connection is not built.
 
 ## What is not done
 
-There is no sound, and everybody's words are on the screen only. The simple hand that plays the mission for the check says it can be finished, not whether
-it is a good fight; people have to say that. Keel's sounds are to be worked out from physics, with no recordings, and an engine has not been done yet. The land does not yet follow
-real satellite and height data.
+Everybody's words are on the screen only. The simple hand that plays the mission for the check says it can be finished, not whether
+it is a good fight; people have to say that. The land does not yet follow real satellite and height data.

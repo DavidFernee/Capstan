@@ -8,3 +8,5 @@
 - Keel, research: `research/keel-live/light.js`, light for any WebGL 2 page: a sky of scattered light and cloud that also lights
   the ground and shows in puddles, close-up surfaces and leaves made on the graphics card, and a film finish. The outback
   game is drawn with it.
+- Keel, research: the outback game has sound. Rain, a tin roof, wind, thunder, footsteps, shots, a siren and an engine are worked
+  out from published physics by `research/keel-outback/sounds.cap`; nothing is recorded, and nothing describes a real weapon.

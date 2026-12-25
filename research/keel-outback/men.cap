@@ -31,7 +31,7 @@ export int ahead_x(int face){return -cos_fine(face);}export int ahead_z(int face
 int far_(int dx,int dz){return m_isqrt(dx*dx+dz*dz);}
 // ---- the field they are on, and what has just happened on it for the page to show
 export struct Field { Camp c;List<Man> men;int seed;int ticks;int players;bool loud;int stage;int heard;                // loud: they know
-    List<int> trail;int trails;List<int> flash;int flashes;                                    // shots in the air: from, to, age; flashes and knocks: place, age, kind
+    List<int> trail;int trails;List<int> flash;int flashes;List<int> guns;                                    // shots in the air: from, to, age; flashes and knocks: place, age, kind, and which weapon
     List<int> marks;List<int> pains;List<int> shots;List<int> last_foe; }                       // for each player: a hit just made; a hit just taken, and from where
 export const int TRAILS=48;export const int FLASHES=64;
 export int dice_(Field f,int i,int k){return toss(f.ticks,i*31+k,f.seed);}
@@ -62,7 +62,7 @@ export bool shoot_(Field f,int i,int dx,int dy,int dz,int loose){Man m=f.men[i];
     int far=f.c.shot(x,y,z,ux,uy,uz,240000);int hit=-1;bool head=false;
     for(int j=0;j<MEN;j+=1){Man o=f.men[j];if(j==i||!o.up()||o.side==m.side||o.state==CAGED){continue;}int mx=o.x-x;int mz=o.z-z;int flat=m_max((ux*ux+uz*uz)/16384,1);int t=(mx*ux+mz*uz)/flat;if(t<200||t>far){continue;}int px=ux*t/16384-mx;int pz=uz*t/16384-mz;int off=far_(px,pz);int h=y+uy*t/16384-o.y;int tall=1790;if(o.low){tall=1250;}if(off>270||h<0||h>tall){continue;}far=t;hit=j;head=h>tall-270&&off<150;}
     // Out of the weapon and not out of his eyes.
-    int rx=sin_fine(m.face);int rz= -cos_fine(m.face);int sx=x+ux*700/16384+rx*130/16384;int sy=y+uy*700/16384-130;int sz=z+uz*700/16384+rz*130/16384;int tx=x+ux*far/16384;int ty=y+uy*far/16384;int tz=z+uz*far/16384;if(far>900){trail_(f,sx,sy,sz,tx,ty,tz,m.side);}flash_(f,sx,sy,sz,0);
+    int rx=sin_fine(m.face);int rz= -cos_fine(m.face);int sx=x+ux*700/16384+rx*130/16384;int sy=y+uy*700/16384-130;int sz=z+uz*700/16384+rz*130/16384;int tx=x+ux*far/16384;int ty=y+uy*far/16384;int tz=z+uz*far/16384;if(far>900){trail_(f,sx,sy,sz,tx,ty,tz,m.side);}f.guns[f.flashes%FLASHES]=m.gun;flash_(f,sx,sy,sz,0);
     if(hit>=0){int d=damage_(m.gun);if(head){d=d*5/2;}if(hit<HEROES){d=8;if(f.men[hit].seated){d=2;}}else if(hit<HEROES+SQUAD){d=m_min(d,30);}else if(i>=1&&(i>=HEROES||f.players<2)){d=d*6/10;}strike_(f,hit,i,d,m.x,m.z);flash_(f,tx,ty,tz,2);}else if(far<240000){flash_(f,tx,ty,tz,1);}
     if(m.side==OURS){f.heard=60;alarm_(f,m.x,m.z,75000);
         // One that cracks past close makes a man keep his head down.
