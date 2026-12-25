@@ -1,10 +1,16 @@
 // Keel robot: keyboard. White piano keys to press, and the opening of a study to press them with.
 //
 // The keys are as research/keel-hands has them (#1312): 23 mm apart, 10 mm deep, 80 g, half a newton to start and 15 N/m, sounding when
-// they pass 6 mm at more than 50 mm a second. There are no black keys: bars 1 and 2 of the study use none.
-export const int LOWEST=36;const int WHITES=38;const int WIDE=230;const int SOUNDS=60;const int GENTLEST=50;
-export int white_at(int midi){int n=0;for(int i=LOWEST;i<midi;i+=1){if(!black(i)){n+=1;}}return n*WIDE;}          // how far along, tenths of a millimetre
+// they pass 6 mm at more than 50 mm a second. A black key is 95 mm long, stands 12 mm higher, starts 50 mm in from the
+// front, and is as heavy to press. A hand plays the white ones in front of the black. All sizes are assumed, near a real piano's.
+export const int LOWEST=36;const int WHITES=38;export const int RAISED=120;const int BLACK_FROM=500;const int BLACK_LONG=950;const int BLACK_WIDE=110;export const int ON_BLACK=590;const int WIDE=230;const int SOUNDS=60;const int GENTLEST=50;
+export int white_at(int midi){          // of a black key, the edge between the white ones either side; key_at has its middle
+    int n=0;for(int i=LOWEST;i<midi;i+=1){if(!black(i)){n+=1;}}return n*WIDE;}          // how far along, tenths of a millimetre
 export bool black(int midi){int k=midi%12;return k==1||k==3||k==6||k==8||k==10;}
+// The middle of a key, along the keyboard. The black ones in each group stand a little apart from one another, as they do on a piano.
+export int key_at(int midi){int x=white_at(midi);if(!black(midi)){return x;}x-=WIDE/2;int k=midi%12;if(k==1||k==6){return x-20;}if(k==3||k==10){return x+20;}return x;}
+// A fingertip on a key, at the usual place along it.
+export Contact key_press(int at,int hold,int hand,int part,int midi,int speed){Contact c=press_at(at,hold,hand,part,key_at(midi),in_for(part),speed);if(black(midi)){c.y=RAISED;c.z=ON_BLACK;}return c;}
 export struct Heard { int ms;int midi;int hard; }                       // when a key sounded, which, and how fast it was going, mm/s
 export struct Keyboard { World w;List<Joint> keys;List<int> midis;List<int> bodies;List<int> was;List<Heard> heard;
     // After each step of the world.
@@ -14,6 +20,9 @@ export Keyboard keyboard(World w){Keyboard k=new Keyboard{w:w,keys:new List<Join
     for(int i=0;i<WHITES;i+=1){while(black(midi)){midi+=1;}
         Rigid b=solid_block(si(8,100),mm(100),mm(100),mm(700));b.put(mm(i*WIDE),-mm(100),mm(700));b.grip=si(6,10);int n=w.add(b);Joint j=w.slider(0,n,mm(i*WIDE),-mm(100),mm(700),0,F_ONE,0);j.limits(-mm(100),0);j.spring(q_int(15),q_int(2),si(1285,15000));
         k.keys.push(j);k.midis.push(midi);k.bodies.push(n);k.was.push(0);midi+=1;}
+    for(int i=LOWEST;i<midi;i+=1){if(!black(i)){continue;}Rigid b=solid_block(si(8,100),mm(BLACK_WIDE/2),mm(RAISED/2),mm(BLACK_LONG/2));int x=mm(key_at(i));int y=mm(RAISED/2);int z=mm(BLACK_FROM+BLACK_LONG/2);b.put(x,y,z);b.grip=si(6,10);int n=w.add(b);
+        Joint j=w.slider(0,n,x,y,z,0,F_ONE,0);j.limits(-mm(100),0);j.spring(q_int(15),q_int(2),si(1285,15000));k.keys.push(j);k.midis.push(i);k.bodies.push(n);k.was.push(0);}
+    for(int i=1;i<k.bodies.len();i+=1){w.bodies[k.bodies[i]].crew=k.bodies[0];}w.bodies[k.bodies[0]].crew=k.bodies[0];          // keys pass each other without touching
     return k;}
 // Chopin, Etude in C, op. 10 no. 1, bars 1 and 2, right hand: the notes and fingers of the first French edition (Paris: M. Schlesinger, 1833) as
 // encoded by the Fryderyk Chopin Institute (github.com/pl-wnifc/humdrum-chopin-first-editions, CC BY 4.0), copied from #1312's etude.cap.
@@ -22,6 +31,25 @@ export List<Contact> study(int tempo){List<Contact> l=new List<Contact>();int ea
     for(int i=0;i<notes.len();i+=1){l.push(press_at(600+i*each,each+12,HAND_RIGHT,fingers[i],white_at(notes[i]),in_for(fingers[i]),250));}return l;}
 // How far in from the front a finger plays: the thumb nearer the edge, as a pianist's does.
 export int in_for(int part){return waits_in(part-1);}
+// Notes one after another for one hand, so many ms each and joined, played by the fingers given: a scale, for one. A thumb that passes under
+// plays nearer the front edge than otherwise, and nearer still under finger 4.
+export List<Contact> line_of(List<int> notes,List<int> fingers,int hand,int at,int each){List<Contact> l=new List<Contact>();List<int> ins=new List<int>();
+    for(int i=0;i<notes.len();i+=1){Contact c=key_press(at+i*each,each+12,hand,fingers[i],notes[i],250);l.push(c);ins.push(among(notes,i));}
+    for(int i=0;i<notes.len();i+=1){if(fingers[i]!=1||black(notes[i])){continue;}for(int k=i-1;k<=i+1;k+=2){if(k<0||k>=notes.len()){continue;}int way=(notes[k]-notes[i])*(fingers[k]-1);if(hand==HAND_LEFT){way=-way;}if(way>=0){continue;}
+        bool far=fingers[k]>3;l[i].z=f_least(l[i].z,THUMB_UNDER);if(far){l[i].z=f_least(l[i].z,THUMB_FAR_UNDER);}
+        // Both on white keys: as far in as each other, and with finger 4, which reaches least, no further than usual. From a black key to the next white but one, right at the edge.
+        if(!black(notes[k])){int in_=f_least(ins[i],ins[k]);if(far){in_=0;}ins[i]=in_;ins[k]=in_;}else if(far&&f_abs(notes[k]-notes[i])>1){l[i].z=THUMB_LAST_EDGE;ins[i]=0;int on=2*i-k;if(on>=0&&on<notes.len()&&black(notes[on])){l[on].z=BLACK_NEAR_FRONT;}}}}
+    for(int i=0;i<notes.len();i+=1){if(!black(notes[i])){l[i].z+=ins[i];}}return l;}
+// Among black keys the hand is further in, and plays the white ones there too: how much further in, coming to it by degrees.
+int among(List<int> notes,int i){int far=4;for(int k=0;k<notes.len();k+=1){if(black(notes[k])){far=f_least(far,f_abs(k-i));}}return WITH_BLACK*(4-f_most(far,1))/3;}
+const int WITH_BLACK=180;const int THUMB_UNDER=80;const int THUMB_FAR_UNDER=40;const int THUMB_LAST_EDGE=20;const int BLACK_NEAR_FRONT=550;   // the last: a black key next after that edge, so the finger can reach it
+// C major, two octaves up and down, as it is taught now: the right hand from middle C, the left from two octaves below it.
+export List<Contact> c_major(int hand,int each){List<int> up=numbers_("60 62 64 65 67 69 71 72 74 76 77 79 81 83 84");List<int> f=numbers_("1 2 3 1 2 3 4 1 2 3 1 2 3 4 5");List<int> notes=new List<int>();List<int> fingers=new List<int>();
+    for(int i=0;i<29;i+=1){int k=i;if(i>14){k=28-i;}if(hand==HAND_LEFT){notes.push(up[k]-24);fingers.push(f[14-k]);}else{notes.push(up[k]);fingers.push(f[k]);}}return line_of(notes,fingers,hand,600,each);}
+// One of C. P. E. Bach's fingerings of 1753 as contacts. The left hand plays it an octave lower, where a hand alone on the rail stands more freely.
+export List<Contact> bach_line(Fingering f,int each){int down=0;if(f.hand==HAND_LEFT){down=12;}List<int> notes=new List<int>();for(int i=0;i<f.notes.len();i+=1){notes.push(f.notes[i]-down);}return line_of(notes,f.fingers,f.hand,600,each);}
+// Both hands together, two octaves apart.
+export List<Contact> c_major_for_two(int each){List<Contact> l=new List<Contact>();List<Contact> a=c_major(HAND_LEFT,each);List<Contact> b=c_major(HAND_RIGHT,each);for(int i=0;i<a.len();i+=1){l.push(a[i]);l.push(b[i]);}return l;}
 List<int> numbers_(string s){List<int> l=new List<int>();int n=0;for(int i=0;i<s.len();i+=1){if(s.at(i)==32){l.push(n);n=0;}else{n=n*10+s.at(i)-48;}}l.push(n);return l;}
 // The same for two hands: the left plays the right's part an octave lower. That is not what Chopin wrote. His left hand holds octaves, and
 // this robot's hand cannot span one.

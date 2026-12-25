@@ -1,8 +1,8 @@
-// checks PART        one part of the robot's checks, 0 to 13. check.sh runs them all, at the same time.
+// checks PART        one part of the robot's checks, 0 to 21. check.sh runs them all, at the same time.
 void refused(Tester t,List<Contact> l,Limits lim,string part,string what){match(planned(l,lim,480)){case Ready(p){t.that(false,what+$": it was accepted, {p.length()} steps long");}case Refused(why){t.that(has_(why[0],part),what+" is refused: "+why[0]);}}}
 bool has_(string s,string part){for(int i=0;i+part.len()<=s.len();i+=1){if(s.slice(i,i+part.len())==part){return true;}}return false;}
 List<Contact> one(Contact c){List<Contact> l=new List<Contact>();l.push(c);return l;}
-Contact c4(){return press_at(600,300,HAND_RIGHT,2,white_at(60),250,250);}
+Contact c4(){return press_at(600,300,HAND_RIGHT,2,white_at(60),in_for(2),250);}
 void before_moving(Tester t){Limits l=limits_(1200);
     match(planned(study(44),l,480)){case Ready(p){t.that(true,$"the study at 44 beats a minute can be done: at most {p.most_used_rail()} percent of the rail's speed, {p.most_used_joint()} of a finger joint's");}case Refused(why){t.that(false,"the study at 44: "+why[0]);}}
     refused(t,study(88),l,"percent","the study at 88 beats a minute");refused(t,study(176),l,"percent","at 176, as Chopin asks");
@@ -94,7 +94,7 @@ void rogue(Tester t,int first,Wild d){Limits l=d.lim;Guard g=d.g;int seed=first;
     if(d.keys){t.that(d.fast<=1100,$"no joint went faster than {d.fast/10} percent (allowed 110), and pushed by the keys two fingers had {d.near} tenths of a millimetre between them");}
     else{t.that(d.fast<=1100&&d.near>=0,$"no joint went faster than {d.fast/10} percent (allowed 110), and no two fingers, nor the thumb and the palm, came nearer than {d.near} tenths of a millimetre");}
     t.that(stops>0&&full>=40&&stuck*4<=stops,$"and it was really tried: {full} of {many} steps at 80 percent or more, {stops} stops, {stuck} of them straight after a restart");}
-void struck(Tester t,HandPlan p,Stage s){Player r=player(s.g,p,s.lim);play(s,r,0);Rigid b=solid_ball(si(1,1),mm(200));b.put(r.now.q[0]+mm(root_along(3)),mm(1500),mm(250));int n=s.w.add(b);          // over where its fourth finger will be
+void struck(Tester t,HandPlan p,Stage s){Player r=player(s.g,p,s.lim);play(s,r,0);Rigid b=solid_ball(si(1,1),mm(200));b.put(r.now.q[0]+mm(root_along(3)),mm(1500),mm(IN_FROM_FRONT));int n=s.w.add(b);          // over where its fourth finger will be
     int i=0;while(s.g.why()==RUNNING&&i<480){play(s,r,1);i+=1;}
     t.that(s.g.why()==STOP_HARD||s.g.why()==STOP_PUSHED,$"a kilogram dropped on a finger stops it after {i*1000/480} ms, the ball at {f_to(s.w.bodies[n].y(),1000)} mm: {why_of(s.g.why())}");}
 void memory(Tester t,HandPlan p,Stage s){Player r=player(s.g,p,s.lim);play(s,r,0);play(s,r,r.approach);t.that(r.ms()==0&&s.g.why()==RUNNING,$"it reaches its starting place in {r.approach*1000/480} ms");int off=0;for(int j=0;j<JOINTS;j+=1){off=f_most(off,f_abs(s.g.at_(j)-r.now.q[j]));}t.that(f_to(off,1000)<=5,$"and every joint is within {f_to(off,1000)} thousandths of a radian, or of a metre, of it (allowed 5)");}
@@ -119,11 +119,21 @@ void meets(Tester t,World w,Limits l,Guard g){int met=0;string how="";for(int f=
         List<int> open=opened(q);List<int> flat=copied(open);flat[THUMB_TURN]=0;flat[knuckle_of(0)]=0;go_to(g,flat,360);go_to(g,open,360);go_to(g,q,480);go_to(g,q,48);
         s=g.stands(0);int far=f_length(s.x(TIP_AT)-s.x(TIP_AT+f),s.y(TIP_AT)-s.y(TIP_AT+f),s.z(TIP_AT)-s.z(TIP_AT+f))-mm(2*THICK);if(g.why()==RUNNING&&far<mm(15)){met+=1;}how=how+$" finger {f+1} {f_to(far,10000)},";go_to(g,open,480);}
     t.that(met==4&&w.ticks>0,$"the thumb comes round to meet {met} of 4 fingertips, stopping short of touching by, in tenths of a millimetre:{how} {why_of(g.why())}");}
-int main(){List<Tainted> a=args(1,2,4);int part=-1;if(a.len()==1){if(let v=validate_int(a[0])){part=v;}}if(part<0||part>14){return 2;}Tester t=new Tester{passed:0,failed:0};
+// How many notes are held until the next is down. The rest let go early, where a hand cannot reach both.
+void legato(Tester t,HandPlan p,List<Contact> l,string what){int n=0;for(int i=0;i<l.len();i+=1){if(p.held_ms(i)>=l[i].hold-12){n+=1;}}t.that(n*4>=l.len()*3,$"{what}: {n} of {l.len()} notes held until the next is down");}
+void bach(Tester t,int row,string what){Fingering f=bach_scales()[row];int hands=1;if(f.hand==HAND_LEFT){hands=2;}List<Contact> l=bach_line(f,500);match(planned_for(l,limits_(1200),480,hands)){case Refused(why){t.that(false,why[0]);}case Ready(p){legato(t,p,l,what);if(hands==2){plays(t,p,stage_for_two(480),l,what);}else{plays(t,p,stage(480),l,what);}}}}
+// A quarter of the table, planned and not played.
+void every_bach(Tester t,int quarter){List<Fingering> all=bach_scales();int n=0;int of=0;int notes=0;int early=0;for(int i=quarter;i<all.len();i+=4){of+=1;List<Contact> l=bach_line(all[i],500);int hands=1;if(all[i].hand==HAND_LEFT){hands=2;}
+    match(planned_for(l,limits_(1200),480,hands)){case Refused(why){println($"row {i}, figure {all[i].figure}: {why[0]}");}case Ready(p){n+=1;notes+=l.len();for(int k=0;k<l.len();k+=1){if(p.held_ms(k)<l[k].hold-12){early+=1;}}}}}
+    t.that(n==of,$"{n} of {of} of Bach's fingerings can be done at two notes a second; {early} of {notes} notes let go before the next is down");}
+int main(){List<Tainted> a=args(1,2,4);int part=-1;if(a.len()==1){if(let v=validate_int(a[0])){part=v;}}if(part<0||part>21){return 2;}Tester t=new Tester{passed:0,failed:0};
     if(part==0){before_moving(t);pushed(t,wild(false));}else if(part==8){for(int i=0;i<2;i+=1){rogue(t,20261225+i*7919,wild(true));}}else if(part==10){at_each_other(t);}else if(part==12){widest(t);World w=world(480);Limits l=limits_(1200);wrist(t,w,l,guard_of(w,l,si(5,10)));World o=world(480);meets(t,o,l,guard_of(o,l,si(5,10)));}
     else if(part==13){match(planned_for(study_as_written(44),limits_(1200),480,2)){case Refused(why){t.that(false,why[0]);}case Ready(p){plays(t,p,stage_for_two(480),study_as_written(44),"both hands as Chopin wrote them, the left holding its octave");}}}
     else if(part==9||part==11){match(planned_for(study_for_two(44),limits_(1200),480,2)){case Refused(why){t.that(false,why[0]);}case Ready(p){
         if(part==9){plays(t,p,stage_for_two(480),study_for_two(44),"both hands, the left an octave lower");}else{one_stop(t,p,stage_for_two(480));}}}}
+    else if(part==15){match(planned_for(c_major_for_two(500),limits_(1200),480,2)){case Refused(why){t.that(false,why[0]);}case Ready(p){legato(t,p,c_major_for_two(500),"C major");plays(t,p,stage_for_two(480),c_major_for_two(500),"C major, both hands, two octaves up and down, the thumb passing under");}}}
+    else if(part==16){bach(t,36,"Bach's G major, right hand, two octaves up");}else if(part==17){bach(t,47,"Bach's G major, left hand, going down");}
+    else if(part>17){every_bach(t,part-18);}
     else if(part==14){surprised(t,3);surprised(t,4);surprised(t,8);}
     else if(part==5){for(int i=0;i<2;i+=1){rogue(t,20261225+i*7919,wild(false));}}
     else{match(planned(study(44),limits_(1200),480)){case Refused(why){t.that(false,why[0]);}case Ready(p){

@@ -59,9 +59,10 @@ export opaque struct Guard { World w;Limits lim;List<Joint> motors;List<int> tip
     int touches(int body){int sum=0;World w=self.w;for(int k=0;k<w.met;k+=1){Meeting m=w.pool[w.now_[k]];if(m.a!=body&&m.b!=body){continue;}int light=w.bodies[m.a].mass;if(!w.bodies[m.b].held){light=f_least(light,w.bodies[m.b].mass);}
             for(int i=0;i<m.count;i+=1){sum+=f_to(f_mul(light,m.t[i].n1+m.t[i].n2)*self.hz,1000);}}return sum;}
     // What pushes a part along the line its finger's joints bend about, which no fingertip pressing on something does to itself: a skin that
-    // feels all along the finger. Rubbing is not counted.
+    // feels all along the finger. Rubbing is not counted. Nor is being held up from below: that is what a thumb turned on its side feels when it
+    // presses a key, and the limit on every fingertip and finger part has it already.
     int sideways(int body,int f){HandShape h=self.shapes[f/FINGERS];int j=3*(6+3*(f%FINGERS));int x=h.axis[j];int y=h.axis[j+1];int z=h.axis[j+2];int sum=0;World w=self.w;for(int k=0;k<w.met;k+=1){Meeting m=w.pool[w.now_[k]];if(m.a!=body&&m.b!=body){continue;}int light=w.bodies[m.a].mass;if(!w.bodies[m.b].held){light=f_least(light,w.bodies[m.b].mass);}
-            for(int i=0;i<m.count;i+=1){int n=f_to(f_mul(f_mul(light,m.t[i].n1+m.t[i].n2),f_dot(m.t[i].nx,m.t[i].ny,m.t[i].nz,x,y,z))*self.hz,1000);if(m.a==body){sum+=n;}else{sum-=n;}}}return sum;}
+            for(int i=0;i<m.count;i+=1){int way=1;if(m.b==body){way=-1;}int up=m.t[i].ny*way;if(up>0){up=0;}sum+=f_to(f_mul(f_mul(light,m.t[i].n1+m.t[i].n2),f_dot(m.t[i].nx*way,up,m.t[i].nz*way,x,y,z))*self.hz,1000);}}return sum;}
 }
 // These are not methods, because another file could call a method, and so move a motor that has been stopped.
 // It starts from where it stands, asked to stay there, so nothing leaps. A joint pushed out of its range while it was stopped may come back
@@ -139,15 +140,15 @@ void land_(Guard g,List<int> v,int h){HandShape s=g.shapes[h];
 // Nor may a fingertip that is down among the keys, or will be before it can brake, sweep across them faster than it may land, whether its
 // finger carries it, the wrist or the rail: it would meet the side of a key. Whatever carries it that way is slowed.
 void cross_bed_(Guard g,List<int> v,int h,int f){HandShape s=g.shapes[h];int p=TIP_AT+f;int x=s.x(p);int y=s.y(p);int z=s.z(p);int tx=0;int tz=0;int down=0;
-        for(int e=0;e<3;e+=1){int k=among_(e,f);tx+=carries_(g,v,h,k,x,y,z,F_ONE,0,0);tz+=carries_(g,v,h,k,x,y,z,0,0,F_ONE);down+=carries_(g,v,h,k,x,y,z,0,-F_ONE,0);}
+        for(int e=0;e<4;e+=1){int k=among_(e,f);tx+=carries_(g,v,h,k,x,y,z,F_ONE,0,0);tz+=carries_(g,v,h,k,x,y,z,0,0,F_ONE);down+=carries_(g,v,h,k,x,y,z,0,-F_ONE,0);}
         int all=f_length(tx,tz,0);if(all<=g.lim.lands()){return;}tx=f_div(tx,all);tz=f_div(tz,all);int with_=0;int brake=0;
-        for(int e=0;e<3;e+=1){int k=among_(e,f);int u=carries_(g,v,h,k,x,y,z,tx,0,tz);if(u>0){with_+=u;brake=f_most(brake,brakes_(g,v,h,k,0));}}
+        for(int e=0;e<4;e+=1){int k=among_(e,f);int u=carries_(g,v,h,k,x,y,z,tx,0,tz);if(u>0){with_+=u;brake=f_most(brake,brakes_(g,v,h,k,0));}}
         int high=y-mm(THICK+10);if(high>0&&(down<=0||f_mul(brake,down)+2*down/g.hz<=high*3/5)){return;}
-        int less=f_div(f_most(g.lim.lands()+with_-all,0),with_);for(int e=0;e<3;e+=1){int k=among_(e,f);if(carries_(g,v,h,k,x,y,z,tx,0,tz)>0){ease_(g,v,h,k,less);}}}
+        int less=f_div(f_most(g.lim.lands()+with_-all,0),with_);for(int e=0;e<4;e+=1){int k=among_(e,f);if(carries_(g,v,h,k,x,y,z,tx,0,tz)>0){ease_(g,v,h,k,less);}}}
 // Slows a group, but no harder than it can brake, and then as one, so that the rules after this one reckon with what it will really do.
 void ease_(Guard g,List<int> v,int h,int group,int s){bool hard=false;for(int k=0;k<many_in(group);k+=1){int j=h*JOINTS+first_in(group)+k;if(f_abs(f_mul(v[j],s)-g.sent[j])>g.lim.sharp(j)/g.hz){hard=true;}}
         if(hard){brakes_on_(g,v,h,group);}else{slow_(v,h,group,s);}}
-int among_(int e,int f){if(e<2){return e;}return 2+f;}
+int among_(int e,int f){if(e<2){return e;}if(e==3){return 7;}return 2+f;}
 // How fast a group carries a place in a direction, m/s, either way.
 int carries_(Guard g,List<int> v,int h,int group,int x,int y,int z,int nx,int ny,int nz){HandShape s=g.shapes[h];int u=0;for(int k=0;k<many_in(group);k+=1){int j=first_in(group)+k;int w=v[h*JOINTS+j];if(w!=0){u+=f_mul(s.goes(j,x,y,z,nx,ny,nz),w);}}return u;}
 // By how much to slow what would run so far, for it to stop within three fifths of the room.
@@ -164,7 +165,9 @@ export Guard guard_of_two(World w,Limits lim,int left,int right){List<int> l=new
 Guard built_(World w,Limits lim,List<int> along){
     w.firm=true;List<Joint> m=new List<Joint>();List<int> tips=new List<int>();List<int> parts=new List<int>();List<int> palms=new List<int>();List<Joint> soft=new List<Joint>();List<HandShape> shapes=new List<HandShape>();int y=mm(KNUCKLES_UP);int z=mm(KNUCKLES_IN-WRIST_TO_KNUCKLES);List<int> starts=new List<int>();
     for(int h=0;h<along.len();h+=1){int side=side_of_hand(h,along.len());shapes.push(hand_shape(side));int s=side*F_ONE;
-        Rigid c=solid_block(si(CARRIAGE_G,1000),mm(CARRIAGE_WIDE),mm(150),mm(250));c.put(0,y,z-mm(550));int hand=w.add(c);Joint rail=stopped(w.slider(0,hand,0,y,z,F_ONE,0,0),lim,0);m.push(rail);
+        Rigid c=solid_block(si(CARRIAGE_G,1000),mm(CARRIAGE_WIDE),mm(150),mm(250));c.put(0,y,z-mm(550));int wagon=w.add(c);Joint rail=stopped(w.slider(0,wagon,0,y,z,F_ONE,0,0),lim,0);m.push(rail);
+        c=solid_block(si(SLIDE_G,1000),mm(120),mm(100),mm(350));c.put(0,y,z-mm(500));c.ghost=true;int hand=w.add(c);Joint slide=stopped(w.slider(wagon,hand,0,y,z,0,0,F_ONE),lim,IN);          // it runs through the carriage
+
         Rigid r=solid_block(si(WRIST_G,1000),mm(200),mm(150),mm(60));r.put(0,y,z-mm(120));int a=w.add(r);m.push(stopped(w.hinge(hand,a,0,y,z,0,0,s),lim,ROLL));
         r=solid_block(si(WRIST_G,1000),mm(200),mm(150),mm(40));r.put(0,y,z);int b=w.add(r);m.push(stopped(w.hinge(a,b,0,y,z,F_ONE,0,0),lim,BEND));
         r=solid_block(si(PALM_G,1000),mm(410),mm(100),mm(325));r.put(0,y,z+mm(475));int palm=w.add(r);m.push(stopped(w.hinge(b,palm,0,y,z,0,s,0),lim,TURN));palms.push(palm);
@@ -174,8 +177,8 @@ Guard built_(World w,Limits lim,List<int> along){
             Rigid k=solid_block(si(KNUCKLE_G,1000),mm(55),mm(90),mm(90));k.put(x,fy,fz-mm(20));int d=w.add(k);m.push(stopped(w.hinge(from,d,x,fy,fz,0,s,0),lim,swing_of(f)));
             Rigid u=solid_pill(si(upper_g(f)-SLEEVE_G,1000),mm(THICK),mm(up)/2);u.put(x,fy,fz+mm(up)/2);u.ghost=true;int e=w.add(u);m.push(stopped(w.hinge(d,e,x,fy,fz,F_ONE,0,0),lim,knuckle_of(f)));
             Rigid o=solid_pill(si(lower_g(f)-SLEEVE_G,1000),mm(THICK),mm(low)/2);o.put(x,fy,fz+mm(up)+mm(low)/2);o.ghost=true;int i=w.add(o);m.push(stopped(w.hinge(e,i,x,fy,fz+mm(up),F_ONE,0,0),lim,middle_of(f)));parts.push(d);parts.push(e);parts.push(i);}
-        for(int f=0;f<FINGERS;f+=1){int p=(h*FINGERS+f)*3;w.bodies[parts[p]].crew=parts[p];for(int k=1;k<3;k+=1){parts[p+k]=sleeve_(w,parts[p+k],parts[p],soft);}tips.push(parts[p+2]);}
-        int far=f_least(f_most(along[h],lim.lo(0)),lim.hi(0));for(int i=hand;i<w.bodies.len();i+=1){w.bodies[i].px+=far*FINE_PER_F;}rail.q=far;starts.push(far);}
+        m.push(slide);for(int f=0;f<FINGERS;f+=1){int p=(h*FINGERS+f)*3;w.bodies[parts[p]].crew=parts[p];for(int k=1;k<3;k+=1){parts[p+k]=sleeve_(w,parts[p+k],parts[p],soft);}tips.push(parts[p+2]);}
+        int far=f_least(f_most(along[h],lim.lo(0)),lim.hi(0));for(int i=wagon;i<w.bodies.len();i+=1){w.bodies[i].px+=far*FINE_PER_F;}rail.q=far;starts.push(far);}
     int n=m.len();Guard g=new Guard{w:w,lim:lim,motors:m,tips:tips,parts:parts,palms:palms,soft:soft,shapes:shapes,ahead:hand_shape(1),n:nearness(),borne:zeros_(tips.len()+palms.len()),hz:w.hz,state:RUNNING,given:false,angle:zeros_(n),speed:zeros_(n),force:new List<int>(n,-1),fresh:0,was:zeros_(n),going:zeros_(n),sent:zeros_(n),astray:zeros_(n),outside:zeros_(n),felt_:zeros_(tips.len()),pushed:zeros_(tips.len()),stopped_at:-1,clipped_:0,quiet:0};
     List<int> q=g.at_all();for(int h=0;h<starts.len();h+=1){g.shapes[h].hold(q,h*JOINTS);}for(int j=0;j<n;j+=1){g.outside[j]=slack_(g,j);}for(int h=0;h<starts.len();h+=1){int j=rail_of(h);g.angle[j]=starts[h];g.was[j]=starts[h];}return g;}
 // What touches things is not the bone of a finger's part, which here touches nothing, but a light sleeve round it, that can give a few
