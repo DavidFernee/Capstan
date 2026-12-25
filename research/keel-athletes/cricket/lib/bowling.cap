@@ -45,14 +45,14 @@ export struct Ball_ { Physique bowler;Played bowls;Played runs;Batter bat_;Aim a
 export int boxed_(int x,int y,int z,int a,int b,int c){int u=m_abs(x)-a;int v=m_abs(y)-b;int w=m_abs(z)-c;int in_=m_max(u,m_max(v,w));if(in_<0){return in_;}int p=m_max(u,0);int q=m_max(v,0);int r=m_max(w,0);return whole_root_(p*p+q*q+r*r);}
 export int rod_off(P3 c,P3 a,P3 b,int rad){P3 w=one_long(less(b,a));int t=m_clamp(dot_(less(c,a),w),0,far_apart(a,b));return far_apart(c,along_by(a,w,t))-rad;}
 // The ball held by the first two fingers, a hand's length down.
-export P3 held_at(Physique b,Rig r){int per=PER_MM*(b.tall*1000/1750)/1000;return r.hand[RIGHT_SIDE].put(50*per,-114*per,6*per);}
+export P3 ball_in_hand(Physique b,Rig r){int per=PER_MM*(b.tall*1000/1750)/1000;return r.hand[RIGHT_SIDE].put(50*per,-114*per,6*per);}
 // speed: m/s from the hand; to_x, to_y: where it is meant to reach the stumps, mm from the foot of middle; step_x: where the bowler's hips are at the crease, mm from middle on the off side
 export Ball_ ball_bowled(Physique bowler,Physique batter_,int stroke,int speed,int to_x,int to_y,int step_x,int gate){
     Played bowls=played(bowler,fast_action());Played runs=played(bowler,sport(RUN_CYCLE));Batter t=batter(batter_,stroke);
     // The front heel lands behind the popping crease.
     int let_go=bowls.m.strikes;Rig r=boned(bowler,bowls.at(bowler,let_go));P3 heel=r.foot[LEFT_SIDE].put(0,-80*PER_MM,-70*PER_MM);int bz=-PITCH_MM+CREASE_MM-120-heel.z/PER_MM;int bx=step_x-r.pelvis.o.x/PER_MM;
     P3 j=runs.hip_at(410);P3 a0=runs.hip_at(0);P3 a1=runs.hip_at(640);P3 k=bowls.hip_at(0);
-    P3 h=held_at(bowler,r);P3 from=in_metres(p3(h.x+bx*PER_MM,h.y,h.z+bz*PER_MM));Aim a=aim(from,q_int(speed),qn(to_x,1000),qn(to_y,1000),p3(qn(-107,1),0,0));
+    P3 h=ball_in_hand(bowler,r);P3 from=in_metres(p3(h.x+bx*PER_MM,h.y,h.z+bz*PER_MM));Aim a=aim(from,q_int(speed),qn(to_x,1000),qn(to_y,1000),p3(qn(-107,1),0,0));
     // The batter takes guard with a foot either side of the crease, and moves so that bat meets the line of the ball as it comes.
     Ball_ d=new Ball_{bowler:bowler,bowls:bowls,runs:runs,bat_:t,aim_:a,bx:bx,bz:bz,tx:0,tz:0,lead:0,stride:(a1.z-a0.z)/PER_MM,joined_x:(k.x-j.x)/PER_MM,joined_z:(k.z-j.z)/PER_MM};
     int hit_=t.m.strikes;Rig g=boned(batter_,t.at(0));d.tz=-CREASE_MM+(g.foot[0].o.z+g.foot[1].o.z)/2/PER_MM;Rig q=boned(batter_,t.at(hit_));d.tx=gate+q.shin[LEFT_SIDE].put(0,-q.shank/2,60*PER_MM).x/PER_MM;

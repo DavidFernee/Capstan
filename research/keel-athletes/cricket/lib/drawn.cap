@@ -4,7 +4,7 @@
 //
 // Places are the camera's 1/32 mm, the foot of middle stump at nought and the bowler at -z, as in lib/wicket.
 export const int PAD=16;                                                           // the rolled pitch stands this many mm over the soil the grass grows in, so that no blade comes through it
-export P3 seen_at(P3 p){return p3(q_to(p.x,1000*PER_MM),q_to(p.y,1000*PER_MM)+PAD*PER_MM,q_to(p.z,1000*PER_MM));}
+export P3 in_picture(P3 p){return p3(q_to(p.x,1000*PER_MM),q_to(p.y,1000*PER_MM)+PAD*PER_MM,q_to(p.z,1000*PER_MM));}
 export P3 seen_way(P3 u){return p3(u.x/256,u.y/256,u.z/256);}
 // A box, in mm.
 export void slab_(Carved f,int part,int x0,int y0,int z0,int x1,int y1,int z1){
@@ -18,7 +18,7 @@ export void strip_laid(Camera_ c){
         slab_(f,chalk,-1320,PAD-2,m_min(o,o+w*50),1320,t,m_max(o,o+w*50));slab_(f,chalk,-1830,PAD-2,m_min(o-w*1220,o-w*1170),1830,t,m_max(o-w*1220,o-w*1170));
         for(int s=-1;s<=1;s+=2){slab_(f,chalk,m_min(s*1320,s*1370),PAD-2,m_min(o-w*1220,o+w*1220),m_max(s*1320,s*1370),t,m_max(o-w*1220,o+w*1220));}}
     size_up(f);c.stand(f);}
-export void wood_(Carved f,Loose_ s,int from,List<int> far,List<int> thick,int rgb,int seed,int sides){int part=f.part(OF_TIMBER,rgb,seed);lathe_(f,part,seen_at(s.place(0,from,0)),seen_way(s.axis.y),far,thick,sides);}
+export void wood_(Carved f,Loose_ s,int from,List<int> far,List<int> thick,int rgb,int seed,int sides){int part=f.part(OF_TIMBER,rgb,seed);lathe_(f,part,in_picture(s.place(0,from,0)),seen_way(s.axis.y),far,thick,sides);}
 // How far something goes while the shutter is open, `us` millionths of a second.
 P3 streak(P3 v,int us){return p3(q_to(q_mul(v.x,qn(us,1000000)),1000*PER_MM),q_to(q_mul(v.y,qn(us,1000000)),1000*PER_MM),q_to(q_mul(v.z,qn(us,1000000)),1000*PER_MM));}
 export void shown(Camera_ c,Wicket w,int shutter_us){
@@ -26,4 +26,4 @@ export void shown(Camera_ c,Wicket w,int shutter_us){
     for(int i=0;i<2;i+=1){Carved f=carved();Loose_ b=w.bails[i];int a=349;int d=206;if(i==1){a=206;d=349;}List<int> far=new List<int>();List<int> t=new List<int>();far.push(0);t.push(0);far.push(3);t.push(38);far.push(12);t.push(45);far.push(a-16);t.push(45);far.push(a-8);t.push(70);far.push(a);t.push(98);far.push(a+60);t.push(110);int m=(a+1095-d)/2;far.push(m-22);t.push(110);far.push(m-14);t.push(94);far.push(m+14);t.push(94);far.push(m+22);t.push(110);far.push(1095-d-60);t.push(110);far.push(1095-d);t.push(98);far.push(1095-d+8);t.push(70);far.push(1095-d+16);t.push(45);far.push(1083);t.push(45);far.push(1092);t.push(38);far.push(1095);t.push(0);
         wood_(f,b,w.ends[i]-BAIL_HALF,far,t,0xCFA468,9+i,20);size_up(f);c.moving(f,streak(b.speed,shutter_us));}
     if(w.on_){shown_ball(c,w.ball.at_,w.ball.axis,w.ball.speed,shutter_us);}}
-export void shown_ball(Camera_ c,P3 at_,Seat_ s,P3 speed,int shutter_us){c.moving(ball_of(2,seen_at(at_),seen_way(s.y),seen_way(s.x)),streak(speed,shutter_us));}
+export void shown_ball(Camera_ c,P3 at_,Seat_ s,P3 speed,int shutter_us){c.moving(ball_of(2,in_picture(at_),seen_way(s.y),seen_way(s.x)),streak(speed,shutter_us));}

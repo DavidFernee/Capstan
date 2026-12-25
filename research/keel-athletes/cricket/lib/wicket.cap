@@ -14,7 +14,7 @@ export const int STUMP_HIGH=190857610;                                          
 export const int STUMP_HALF=5113695;                                               // 19.05 mm: the stoutest the Laws allow
 export const int APART=25568477;                                                   // 95.25 mm from one stump's middle to the next, so that the wicket is 228.6 mm wide
 export const int BAIL_HALF=14696841;                                               // half of 109.5 mm
-export const int BARREL=qn(11,1000);export const int SPIGOT=qn(45,10000);
+export const int BAIL_BARREL=qn(11,1000);export const int SPIGOT=qn(45,10000);
 const int GROOVE=qn(6,1000);const int GROOVE_DEEP=qn(5,1000);
 // Something solid and round about its own y. at_: its middle of mass. turning: its angular momentum for each kilogram.
 export struct Loose_ { string name;int mass;int ease;int about;int along_;P3 at_;P3 speed;P3 turning;Seat_ axis;P3 push;P3 twist;P3 spin;bool out;bool clear;int held;         // ease: DT over mass; about, along_: one over the square of the radius of gyration, across y and round it; clear: a stump that has left its hole behind; held: what the springs pressing on it have stored
@@ -83,17 +83,17 @@ export struct Wicket { List<Loose_> stumps;List<Loose_> bails;List<Hole> holes;L
         int up=self.low+deep+qn(40,1000);while(up<self.top-qn(5,1000)){self.side_(s,up,q_mul(STUMP_HALF,lie));up+=qn(100,1000);}self.side_(s,self.top-qn(5,1000),q_mul(STUMP_HALF,lie));}
     void side_(Loose_ s,int up,int r){self.floor_(s,s.place(0,up,0),r,30);}
     void on(){
-        List<Loose_> st=self.stumps;for(int i=0;i<3;i+=1){st[i].held=0;}for(int i=0;i<2;i+=1){self.bails[i].held=0;}self.ball.held=0;Loose_ c=self.ball;int r=ROUND_;
+        List<Loose_> st=self.stumps;for(int i=0;i<3;i+=1){st[i].held=0;}for(int i=0;i<2;i+=1){self.bails[i].held=0;}self.ball.held=0;Loose_ c=self.ball;int r=BALL_ROUND_;
         for(int i=0;i<3;i+=1){Loose_ s=st[i];if(!s.out){self.holes[i].holds(s,self.low);if(s.place(0,self.low,0).y>0){s.out=true;self.tell(20+i,s.name+" stump is out of the ground",Q_ONE);}}
             self.lies_(s,self.holes[i].deep);
             if(self.on_){P3 q=self.on_rod(s,self.low,self.top-qn(2,1000),c.at_);int f=self.balls_(c,c.at_,r,s,q,STUMP_HALF,self.hard_ball,self.waste_ball,qn(35,100));self.tell(i,"ball on "+s.name+" stump",f);self.hardest=q_max(self.hardest,f);}}
         for(int i=0;i<2;i+=1){int _f=self.rods_(st[i],self.low,self.top-STUMP_HALF,STUMP_HALF,st[i+1],self.low,self.top-STUMP_HALF,STUMP_HALF,1500000*Q_ONE);self.tell(5+i,st[i].name+" stump on "+st[i+1].name,_f);}
-        for(int i=0;i<2;i+=1){Loose_ b=self.bails[i];int lo=self.reach0[i]+BARREL;int hi=self.reach1[i]-BARREL;bool lies=false;
-            for(int k=0;k<2;k+=1){Loose_ s=st[i+k];int e0=self.ends[i]-BAIL_HALF;int e1=self.reach0[i];if(k==1){e0=self.reach1[i];e1=self.ends[i]+BAIL_HALF;}for(int j=0;j<3;j+=1){if(self.seated_(s,b,e0+(e1-e0)*(2*j+1)/6)){lies=true;}}int _f=self.rods_(s,self.low,self.top-qn(10,1000),STUMP_HALF,b,lo,hi,BARREL,200000*Q_ONE);}
+        for(int i=0;i<2;i+=1){Loose_ b=self.bails[i];int lo=self.reach0[i]+BAIL_BARREL;int hi=self.reach1[i]-BAIL_BARREL;bool lies=false;
+            for(int k=0;k<2;k+=1){Loose_ s=st[i+k];int e0=self.ends[i]-BAIL_HALF;int e1=self.reach0[i];if(k==1){e0=self.reach1[i];e1=self.ends[i]+BAIL_HALF;}for(int j=0;j<3;j+=1){if(self.seated_(s,b,e0+(e1-e0)*(2*j+1)/6)){lies=true;}}int _f=self.rods_(s,self.low,self.top-qn(10,1000),STUMP_HALF,b,lo,hi,BAIL_BARREL,200000*Q_ONE);}
             if(!lies&&b.at_.y>STUMP_HIGH+qn(8,1000)){self.tell(10+i,b.name+" bail is off",Q_ONE);}
-            if(self.on_){P3 q=self.on_rod(b,lo,hi,c.at_);int f=self.balls_(c,c.at_,r,b,q,BARREL,200000*Q_ONE,self.waste_ball,qn(35,100));self.tell(15+i,"ball on "+b.name+" bail",f);}
-            self.floor_(b,b.place(0,lo,0),BARREL,35);self.floor_(b,b.place(0,hi,0),BARREL,35);self.floor_(b,b.place(0,self.ends[i]-BAIL_HALF,0),SPIGOT,35);self.floor_(b,b.place(0,self.ends[i]+BAIL_HALF,0),SPIGOT,35);}
-        int _k=self.rods_(self.bails[0],self.reach0[0]+BARREL,self.reach1[0]-BARREL,BARREL,self.bails[1],self.reach0[1]+BARREL,self.reach1[1]-BARREL,BARREL,200000*Q_ONE);
+            if(self.on_){P3 q=self.on_rod(b,lo,hi,c.at_);int f=self.balls_(c,c.at_,r,b,q,BAIL_BARREL,200000*Q_ONE,self.waste_ball,qn(35,100));self.tell(15+i,"ball on "+b.name+" bail",f);}
+            self.floor_(b,b.place(0,lo,0),BAIL_BARREL,35);self.floor_(b,b.place(0,hi,0),BAIL_BARREL,35);self.floor_(b,b.place(0,self.ends[i]-BAIL_HALF,0),SPIGOT,35);self.floor_(b,b.place(0,self.ends[i]+BAIL_HALF,0),SPIGOT,35);}
+        int _k=self.rods_(self.bails[0],self.reach0[0]+BAIL_BARREL,self.reach1[0]-BAIL_BARREL,BAIL_BARREL,self.bails[1],self.reach0[1]+BAIL_BARREL,self.reach1[1]-BAIL_BARREL,BAIL_BARREL,200000*Q_ONE);
         if(self.on_){self.floor_(c,c.at_,r,35);c.on();}
         for(int i=0;i<3;i+=1){st[i].on();}for(int i=0;i<2;i+=1){self.bails[i].on();}self.t+=1;}
     void run(int ms){for(int i=0;i<ms*(BEATS/1000);i+=1){self.on();}}
@@ -102,7 +102,7 @@ export struct Wicket { List<Loose_> stumps;List<Loose_> bails;List<Hole> holes;L
     bool broken(){return self.told[10]||self.told[11]||self.told[20]||self.told[21]||self.told[22];}
     int lean(int i){P3 y=self.stumps[i].axis.y;return q_to(q_div(q_atan_(v_len(p3(y.x,0,y.z)),y.y),deg_(1)),1);}
 }
-const int ROUND_=9676684;                                                          // 36.05 mm
+const int BALL_ROUND_=9676684;                                                          // 36.05 mm
 // The angle whose tangent is a over b, both not both nought; a not under nought.
 export int q_atan_(int a,int b){int lo=0;int hi=deg_(180);for(int i=0;i<28;i+=1){int m=(lo+hi)/2;if(q_mul(q_cos(m),a)-q_mul(q_sin(m),b)>0){lo=m;}else{hi=m;}}return lo;}
 export Wicket wicket(int soil_kpa,Make_ k){
@@ -112,7 +112,7 @@ export Wicket wicket(int soil_kpa,Make_ k){
     List<Loose_> st=new List<Loose_>();List<Hole> h=new List<Hole>();for(int i=0;i<3;i+=1){string name="middle";if(i==0){name="leg";}if(i==2){name="off";}Loose_ s=loose_(name,grams,q_to(across,1000000),q_to(round_,1000000));s.at_=p3((i-1)*APART,mid-deep,0);st.push(s);h.push(new Hole{foot:p3((i-1)*APART,0,0),deep:deep,soil:soil_kpa*1000*Q_ONE,gone:new List<int>(LAYERS*4,0),stick:soil_kpa*100*Q_ONE});}
     // The bails: a barrel between two spigots, the longer of them on the outside stump (Law 8). Made one end first, then turned about for the other side.
     List<Loose_> ba=new List<Loose_>();List<int> r0=new List<int>();List<int> r1=new List<int>();List<int> en=new List<int>();int long_=qn(349,10000);int short_=qn(206,10000);
-    for(int i=0;i<2;i+=1){int a=long_;int c=short_;if(i==1){a=short_;c=long_;}int lo=-BAIL_HALF+a;int hi=BAIL_HALF-c;int bm=0;int bz=0;int bzz=0;int br=0;for(int j=0;j<200;j+=1){int z=-BAIL_HALF+BAIL_HALF*(2*j+1)/200;int r=SPIGOT;if(z>lo&&z<hi){r=BARREL;}int w=q_mul(r,r);bm+=w;bz+=q_mul(w,z);bzz+=q_mul3(w,z,z);br+=q_mul(w,w);}
+    for(int i=0;i<2;i+=1){int a=long_;int c=short_;if(i==1){a=short_;c=long_;}int lo=-BAIL_HALF+a;int hi=BAIL_HALF-c;int bm=0;int bz=0;int bzz=0;int br=0;for(int j=0;j<200;j+=1){int z=-BAIL_HALF+BAIL_HALF*(2*j+1)/200;int r=SPIGOT;if(z>lo&&z<hi){r=BAIL_BARREL;}int w=q_mul(r,r);bm+=w;bz+=q_mul(w,z);bzz+=q_mul3(w,z,z);br+=q_mul(w,w);}
         int off=q_div(bz,bm);string name="leg";if(i==1){name="off";}Loose_ b=loose_(name,m_max(q_to(q_mul3(q_mul(bm/200,qn(314159,100000)),2*BAIL_HALF,k.bail_timber*Q_ONE),1000),1),q_to(q_div(bzz,bm)-q_mul(off,off)+q_div(br,bm)/4,1000000),q_to(q_div(br,bm)/2,1000000));
         // y along the bail, which lies along x
         b.axis=new Seat_{o:p3(0,0,0),x:p3(0,-Q_ONE,0),y:p3(Q_ONE,0,0),z:p3(0,0,Q_ONE)};int side=2*i-1;b.at_=p3(side*(BAIL_HALF+qn(5,10000))+off,STUMP_HIGH-GROOVE_DEEP+SPIGOT,0);ba.push(b);r0.push(lo-off);r1.push(hi-off);en.push(-off);}

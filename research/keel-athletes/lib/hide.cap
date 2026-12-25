@@ -34,13 +34,13 @@ export OwnSkin hide_of(Physique b,int seed,Rig r){
 export int swing_(int seed,int k,int most){return (dice(seed,k)-512)*most/512;}
 // The way out of a limb at an angle: 0 to the thumb's side, 90 to the front, which is the palm's, 180 to the little finger's side, 270 the back.
 P3 out_(P3 side_,P3 front,int deg){int a=deg*WHOLE_TURN/360;int c=turn_cosine_(a)>>10;int s=turn_sine_(a)>>10;return one_long(p3((side_.x>>10)*c+(front.x>>10)*s,(side_.y>>10)*c+(front.y>>10)*s,(side_.z>>10)*c+(front.z>>10)*s));}
-P3 between_(P3 a,P3 b,int w){int e=1024-w;return one_long(p3((a.x*e+b.x*w)>>10,(a.y*e+b.y*w)>>10,(a.z*e+b.z*w)>>10));}
+P3 amid_(P3 a,P3 b,int w){int e=1024-w;return one_long(p3((a.x*e+b.x*w)>>10,(a.y*e+b.y*w)>>10,(a.z*e+b.z*w)>>10));}
 // One vein is let down on to the finished flesh and pressed in until only its top stands out. l: along (thousandths of the limb), angle; pairs.
 struct Laying_ { OwnSkin h;Clay c;Rig r;int i;int per;int group;int seed;
     // Where on the forearm or upper arm: along from the upper end, thousandths, and round it.
     P3 axis(bool fore,int t){if(fore){return self.r.fore[self.i].put(0,-self.r.forearm*t/1000,0);}return self.r.upper[self.i].put(0,-self.r.arm*t/1000,0);}
-    P3 out(bool fore,int t,int deg){int s=1-2*self.i;At_ f=self.r.upper[self.i];P3 side_=p3(f.x.x*s,f.x.y*s,f.x.z*s);P3 front=f.z;if(fore){f=self.r.fore[self.i];side_=p3(f.x.x*s,f.x.y*s,f.x.z*s);front=f.z;At_ d=self.r.hand[self.i];P3 w=d.z;P3 half=between_(side_,w,512);P3 g=p3(-d.x.x*s,-d.x.y*s,-d.x.z*s);P3 half2=between_(front,g,512);     // the skin of the forearm turns with the wrist, more the nearer to it
-            if(t<500){side_=between_(side_,half,t*1024/500);front=between_(front,half2,t*1024/500);}else{side_=between_(half,w,(t-500)*1024/500);front=between_(half2,g,(t-500)*1024/500);}}
+    P3 out(bool fore,int t,int deg){int s=1-2*self.i;At_ f=self.r.upper[self.i];P3 side_=p3(f.x.x*s,f.x.y*s,f.x.z*s);P3 front=f.z;if(fore){f=self.r.fore[self.i];side_=p3(f.x.x*s,f.x.y*s,f.x.z*s);front=f.z;At_ d=self.r.hand[self.i];P3 w=d.z;P3 half=amid_(side_,w,512);P3 g=p3(-d.x.x*s,-d.x.y*s,-d.x.z*s);P3 half2=amid_(front,g,512);     // the skin of the forearm turns with the wrist, more the nearer to it
+            if(t<500){side_=amid_(side_,half,t*1024/500);front=amid_(front,half2,t*1024/500);}else{side_=amid_(half,w,(t-500)*1024/500);front=amid_(half2,g,(t-500)*1024/500);}}
         return out_(side_,front,deg);}
     void begin(){self.h.vein_new.push(true);}
     // Puts one place of a vein down: from outside, inwards along `out` until the flesh is met.

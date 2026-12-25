@@ -1,0 +1,138 @@
+// Keel hair: rod. A lock of hair as an elastic rod that keeps its length: it bends, swings, blows and lies on what it meets.
+//
+// Each step solves, exactly and for all joints at once, for bending, weight, pull and the drag of the air together (a band matrix five wide), then
+// takes out what stretch is left (three wide) and remembers the pull for the next step. So a stiff short hair is as safe as a long limp one,
+// and nothing depends on a count of iterations. It is held in programs/checks to the bending of a beam, the swing of a chain and the lean
+// of a hair in a steady wind.
+//
+// Places are in 65536ths of a millimetre from the root; time in ten-thousandths of a second.
+export const int MM=65536;
+export const int MOST_JOINTS=40;
+export struct Rod { List<int> wait_;
+    int n;int each;                          // joints, the root the first; hair between one and the next, places
+    int rx;int ry;int rz;                    // the root
+    P3 out_;                                 // the way it leaves the scalp
+    List<int> x;List<int> v;                 // three to a joint: place from the root; speed, places to the step's second (places/s)
+    List<int> pull;                          // to each piece: how far a joint would be moved in a step by the pull there, places
+    List<int> keeps;                         // to each piece: how much of its length it hangs to, 4096ths (see lib/curl)
+    List<int> set3;List<int> set_way;        // the bend it was given at each joint, and the way it ran there when it was given; places, 16384ths
+    List<int> grows;                         // the same, by joint, for what never goes: hair leaves the scalp the way it grows, and is used to lying as it is combed
+    int set_part;                            // how much of that bend is left, thousandths
+    List<int> clear_;                        // how far off the head each joint must stay, sixteenths of a millimetre
+    int rank;                                // 0 underneath to 1000 on top
+    int stiff;                               // bending stiffness over mass to the length, mm4/s2
+    int drag;                                // of its own thickness and weight: thousandths, see Air_
+    int phase;int zone;int carry;            // its own number; which side of a parting, or which tie; support from the hair beneath, thousandths
+    int long_(){return self.each*(self.n-1);}
+    P3 at_(int i){return p3((self.rx+self.x[i*3])/4096,(self.ry+self.x[i*3+1])/4096,(self.rz+self.x[i*3+2])/4096);}        // sixteenths of a millimetre
+}
+export Rod rod(int rx,int ry,int rz,P3 out_,int n,int each){
+    Rod r=new Rod{n:n,each:each,rx:rx,ry:ry,rz:rz,out_:out_,x:new List<int>(n*3,0),v:new List<int>(n*3,0),pull:new List<int>(n,0),keeps:new List<int>(n,4096),set3:new List<int>(n*3,0),set_way:new List<int>(n*3,0),grows:new List<int>(n,0),set_part:0,clear_:new List<int>(n,24),rank:500,stiff:1370000000,drag:1000,phase:0,zone:0,carry:0,wait_:new List<int>(n*3+2,0)};
+    for(int i=0;i<n;i+=1){r.x[i*3]=out_.x*(each/64)/256*i;r.x[i*3+1]=out_.y*(each/64)/256*i;r.x[i*3+2]=out_.z*(each/64)/256*i;}return r;
+}
+// The bend that a rod has now is the bend that it was given.
+export void take_shape(Rod r){
+    for(int i=0;i<r.n-1;i+=1){for(int a=0;a<3;a+=1){int before=0;int o=r.out_.x;if(a==1){o=r.out_.y;}if(a==2){o=r.out_.z;}if(i==0){before=-o*(r.each/64)/256;}else{before=r.x[i*3-3+a];}
+        r.set3[i*3+a]=before-2*r.x[i*3+a]+r.x[i*3+3+a];r.set_way[i*3+a]=(r.x[i*3+3+a]-before)/2;}}
+    for(int i=0;i<r.n-1;i+=1){int l=m_max(root_of((r.set_way[i*3]/16)*(r.set_way[i*3]/16)+(r.set_way[i*3+1]/16)*(r.set_way[i*3+1]/16)+(r.set_way[i*3+2]/16)*(r.set_way[i*3+2]/16)),1);for(int a=0;a<3;a+=1){r.set_way[i*3+a]=r.set_way[i*3+a]/16*16384/l;}}
+}
+// Drag of the air on one hair, against its weight. White's law for a cylinder: coefficient 1 + 10 over the Reynolds number to two thirds.
+export struct Air_ { List<int> by; int of(int mm_s){int q=m_clamp(mm_s,0,59999);int i=q/250;return self.by[i]+(self.by[i+1]-self.by[i])*(q%250)/250;} }      // speed lost to the second, hundredths, by speed through the air
+export Air_ air_on(Fibre f){
+    Air_ a=new Air_{by:new List<int>()};for(int i=0;i<=240;i+=1){int v=m_max(i*250,60);int re=m_max(v*f.thick/1500,1);                        // hundredths
+        int cube=1;while(cube*cube*cube<re*10000){cube+=cube/128+1;}int cd=1000+100000000/m_max(cube*cube,1);                          // thousandths
+        // 1/2 1.2 cd d v / weight
+        a.by.push(6*cd*f.thick*v/1000/m_max(f.heavy,1));}
+    return a;
+}
+// Room to work in, so that nothing is made afresh for each rod.
+export struct Bench { List<int> a;List<int> b;List<int> c;List<int> l1;List<int> l2;List<int> d;List<int> y;List<int> was;List<int> t;List<int> g;List<int> turned;P3 wind_;Meet m;
+    int step;                                // ten-thousandths of a second
+    int lx;int lz;int gx;int gy;int gz;                    // weight, and what the head's own movement adds, mm/s2
+    int spin;                                // turning about the head's own upright, ten-thousandths of a radian a second
+    int thick_air;                           // more drag than there is, while hair settles: hundredths to the second
+    int rub;                                 // friction, hundredths
+}
+export Bench rod_bench(){return new Bench{a:zeros(MOST_JOINTS+2),b:zeros(MOST_JOINTS+2),c:zeros(MOST_JOINTS+2),l1:zeros(MOST_JOINTS+2),l2:zeros(MOST_JOINTS+2),d:zeros(MOST_JOINTS+2),y:zeros(MOST_JOINTS*3+6),was:zeros(MOST_JOINTS*3+6),t:zeros(MOST_JOINTS*3+6),g:zeros(MOST_JOINTS+2),turned:zeros(MOST_JOINTS*3+6),wind_:p3(0,0,0),m:meet(),step:40,lx:0,lz:0,gx:0,gy:-9810,gz:0,spin:0,thick_air:0,rub:70};}
+export List<int> zeros(int n){return new List<int>(n,0);}
+// What a joint has run into: how far in, 1/16 mm, and the way out.
+export struct Meet { int gap;int deep;int nx;int ny;int nz;bool free_;int side; }              // free_: it may lie over the face; side: which side of the face it is put to, 0 for the nearer
+export Meet meet(){return new Meet{gap:0,deep:0,nx:0,ny:0,nz:0,free_:false,side:0};}
+
+// One step of one rod. blow: the wind at its middle and at its tip, mm/s, as it reaches this rod.
+export void step_rod(Rod r,Bench k,Air_ air_,P3 mid_wind,P3 tip_wind,Skull? on){
+    int n=r.n;int dt=k.step;List<int> x=r.x;List<int> v=r.v;int per=10000/dt;
+    // How stiff it is for this step: stiffness over mass, by the step squared, over the fourth power of a piece. 1024ths.
+    int h=m_max(r.each/655,1);int beta=m_min(m_min(r.stiff/10000*(dt*dt)/10000,50000000)*102400000000/m_max(h*h*(h*h),1),200000*1024);
+    // Where it would go alone.
+    int drag_mid=air_.of(0);for(int i=1;i<n;i+=1){int o=i*3;int f=i*1024/(n-1);
+        int wx=mid_wind.x+(tip_wind.x-mid_wind.x)*(f*2-1024)/1024;int wy=mid_wind.y+(tip_wind.y-mid_wind.y)*(f*2-1024)/1024;int wz=mid_wind.z+(tip_wind.z-mid_wind.z)*(f*2-1024)/1024;if(f<512){wx=mid_wind.x*f/512;wy=mid_wind.y*f/512;wz=mid_wind.z*f/512;}
+        int vx=v[o]/MM;int vy=v[o+1]/MM;int vz=v[o+2]/MM;int sx=wx-vx;int sy=wy-vy;int sz=wz-vz;int speed=root_of(sx*sx+sy*sy+sz*sz);drag_mid=air_.of(speed)*r.drag/1000;
+        int kk=drag_mid*dt/100;int kt=k.thick_air*dt/100;int low=10000+kk+kt;                                                // ten-thousandths
+        int hold=1000-r.carry;int ax=k.gx+k.lx*hold/1000;int ay=k.gy*hold/1000;int az=k.gz+k.lz*hold/1000;
+        if(k.spin!=0){int px=(r.rx+x[o])/MM;int pz=(r.rz+x[o+2])/MM;int q=k.spin;ax+=q*q/10000*px/10000+2*q*vz/10000;az+=q*q/10000*pz/10000-2*q*vx/10000;}
+        v[o]=(v[o]*10000+ax*MM*dt+wx*MM/16*kk*16)/low;v[o+1]=(v[o+1]*10000+ay*MM*dt+wy*MM/16*kk*16)/low;v[o+2]=(v[o+2]*10000+az*MM*dt+wz*MM/16*kk*16)/low;
+        k.was[o]=x[o];k.was[o+1]=x[o+1];k.was[o+2]=x[o+2];}
+    // The band matrix: itself, one along, two along. Bending at each joint but the last, the one before the root standing off along the way out.
+    List<int> a=k.a;List<int> b=k.b;List<int> c=k.c;for(int i=0;i<n;i+=1){a[i]=1024;b[i]=0;c[i]=0;}
+    for(int i=0;i<n-1;i+=1){a[i]=a[i]+4*beta;a[i+1]=a[i+1]+beta;b[i]=b[i]-2*beta;if(i>0){a[i-1]=a[i-1]+beta;b[i-1]=b[i-1]-2*beta;c[i-1]=c[i-1]+beta;}}
+    for(int j=0;j<n-1;j+=1){int len=m_max(r.each/64*r.keeps[j]/64,64);int q=m_max(r.pull[j],0)*1024/len;a[j]=a[j]+q;a[j+1]=a[j+1]+q;b[j]=b[j]-q;}
+    // The root is held at nothing, so row 1 onward is solved. L D L', in 2^20ths.
+    List<int> d=k.d;List<int> l1=k.l1;List<int> l2=k.l2;
+    for(int i=1;i<n;i+=1){int e=a[i];int g=0;int m=0;if(i>1){g=b[i-1];if(i>2){m=c[i-2];g-=l1[i-1]*(m)/1048576;e-=l2[i]*m/1048576;l1[i]=g*1048576/d[i-1];e-=l1[i]*g/1048576;}else{l1[i]=g*1048576/d[i-1];e-=l1[i]*g/1048576;}}
+        d[i]=m_max(e,1);if(i+2<n){l2[i+2]=c[i]*1048576/d[i];}}
+    if(r.set_part>0||r.grows[0]>0){turn_shape(r,k);}
+    for(int s=0;s<3;s+=1){
+        int o0=r.out_.x;if(s==1){o0=r.out_.y;}if(s==2){o0=r.out_.z;}int ghost=-o0*(r.each/64)/256;List<int> y=k.y;
+        for(int i=1;i<n;i+=1){y[i]=(x[i*3+s]+v[i*3+s]/per)*64;}
+        if(n>1){y[1]=y[1]-beta*ghost/16;}
+        // The bend it was given turns with it.
+        if(r.set_part>0||r.grows[0]>0){for(int i=0;i<n-1;i+=1){int w=k.turned[i*3+s];int g=beta*(w/16)/1000*m_max(r.set_part,r.grows[i]);if(i>1){y[i-1]=y[i-1]+g;}if(i>0){y[i]=y[i]-2*g;}y[i+1]=y[i+1]+g;}}
+        for(int i=2;i<n;i+=1){int t=y[i]-l1[i]*(y[i-1]/1024)/1024;if(i>2){t-=l2[i]*(y[i-2]/1024)/1024;}y[i]=t;}
+        for(int i=n-1;i>0;i-=1){int t=y[i]*1024/d[i];if(i+1<n){t-=l1[i+1]*(y[i+1]/1024)/1024;}if(i+2<n){t-=l2[i+2]*(y[i+2]/1024)/1024;}y[i]=t;}
+        for(int i=1;i<n;i+=1){x[i*3+s]=y[i]/64;}
+    }
+    // Twice, always: once leaves hair that has caught on a shoulder to buckle into a loop.
+    for(int again=0;again<2;again+=1){int _off=keep_length(r,k);}
+    // Out of the head, and back to its length, turn about, until it is both. A curtain fringe (zones 4 and 6) parts round the eyes, each half to its own side.
+    if(let sk=on){k.m.free_=r.zone==5||r.zone==7;k.m.side=r.zone;if(m_abs(r.zone)>1){k.m.side=0;}if(r.zone==4){k.m.side=-1;}if(r.zone==6){k.m.side=1;}for(int again=0;again<6;again+=1){int deep=off_head(r,k,sk,again==0);int long1=0;for(int more=0;more<12;more+=1){long1=keep_length(r,k);if(long1<r.each/60){break;}}if(deep<12){break;}}}
+    int top=30000*MM;for(int i=1;i<n;i+=1){for(int s=0;s<3;s+=1){int o=i*3+s;v[o]=m_clamp((x[o]-k.was[o])*per,-top,top);}}
+}
+// How fast its fastest joint goes, by the most of its three ways: 1/4096 of 1/16 mm to the second.
+export int fastest(Rod r){int most=0;for(int i=3;i<r.v.len();i+=1){most=m_max(most,m_abs(r.v[i]));}return most;}
+// Puts out what is in the head, or nearer to it than the hair beneath allows; what lies there is held by rubbing, up to so much of the push. Answers with the deepest.
+int off_head(Rod r,Bench k,Skull sk,bool first){
+    int n=r.n;List<int> x=r.x;Meet m=k.m;int goes=fastest(r)/256*k.step/5000+80;int worst=off_body(r,k,sk.solid_(),first,goes);List<int> wait_=r.wait_;for(int i=1;i<n;i+=1){int o=i*3;if(wait_[i]>0){if(first){wait_[i]=wait_[i]-1;}continue;}sk.meets((r.rx+x[o])/4096,(r.ry+x[o+1])/4096,(r.rz+x[o+2])/4096,r.clear_[i],i*r.each/MM<28,m);if(m.deep<=0){if(m.gap>40){wait_[i]=m_min((m.gap-20)*16/goes,12);}continue;}worst=m_max(worst,m.deep);
+        int by=m.deep*4096;x[o]=x[o]+m.nx*(by/64)/256;x[o+1]=x[o+1]+m.ny*(by/64)/256;x[o+2]=x[o+2]+m.nz*(by/64)/256;
+        int mx=x[o]-k.was[o];int my=x[o+1]-k.was[o+1];int mz=x[o+2]-k.was[o+2];int up=(mx*(m.nx/4)+my*(m.ny/4)+mz*(m.nz/4))/4096;mx-=up/64*m.nx/256;my-=up/64*m.ny/256;mz-=up/64*m.nz/256;int slid=root_of((mx/16)*(mx/16)+(my/16)*(my/16)+(mz/16)*(mz/16))*16;int most=by*k.rub/100;
+        if(slid>0){int f=1024;if(slid>most){f=most*1024/slid;}x[o]=x[o]-mx*f/1024;x[o+1]=x[o+1]-my*f/1024;x[o+2]=x[o+2]-mz*f/1024;}}
+    return worst;
+}
+// The same against the body itself, at each joint and half way to the next. What is well off is left alone for as many steps as it
+// would take, at twice the speed of the lock's fastest joint, to get there. A lock is some millimetres thick, so it stays that much off.
+int off_body(Rod r,Bench k,Solid_ s,bool first,int goes){
+    int n=r.n;List<int> x=r.x;List<int> wait_=r.wait_;int worst=0;int half=r.each/MM;s.care=700;for(int c=2;c<n*2-1;c+=1){if(wait_[n+c]>0){if(first){wait_[n+c]=wait_[n+c]-1;}continue;}int i=c/2;int o=i*3;int ax=x[o];int ay=x[o+1];int az=x[o+2];if(c%2==1){ax=(ax+x[o+3])/2;ay=(ay+x[o+4])/2;az=(az+x[o+5])/2;}
+        if(!s.feel((r.rx+ax)/256,(r.ry+ay)/256,(r.rz+az)/256)){wait_[n+c]=m_min(1500/goes,12);continue;}int off=m_min(c*half*256/2/5,700);if(s.far>off+300){wait_[n+c]=m_min((s.far-off-200)/goes,12);continue;}if(s.far>=off){continue;}int by=m_min(off-s.far,4000);worst=m_max(worst,by/16);
+        for(int e=0;e<=c%2;e+=1){int q=o+e*3;x[q]=x[q]+s.nx*by/64;x[q+1]=x[q+1]+s.ny*by/64;x[q+2]=x[q+2]+s.nz*by/64;
+            int mx=x[q]-k.was[q];int my=x[q+1]-k.was[q+1];int mz=x[q+2]-k.was[q+2];int up=(mx*(s.nx/4)+my*(s.ny/4)+mz*(s.nz/4))/4096;mx-=up/64*s.nx/256;my-=up/64*s.ny/256;mz-=up/64*s.nz/256;int slid=root_of((mx/16)*(mx/16)+(my/16)*(my/16)+(mz/16)*(mz/16))*16;int most=by*256*k.rub/100;if(slid>0){int f=1024;if(slid>most){f=most*1024/slid;}x[q]=x[q]-mx*f/1024;x[q+1]=x[q+1]-my*f/1024;x[q+2]=x[q+2]-mz*f/1024;}}}
+    return worst;
+}
+// The bend at each joint, turned as the hair there has turned since: by the shortest way from how it ran to how it runs.
+void turn_shape(Rod r,Bench k){
+    int h=r.each/64;for(int i=0;i<r.n-1;i+=1){int o=i*3;int bx=-r.out_.x*h/256;int by=-r.out_.y*h/256;int bz=-r.out_.z*h/256;if(i>0){bx=r.x[o-3];by=r.x[o-2];bz=r.x[o-1];}
+        int tx=(r.x[o+3]-bx)/64;int ty=(r.x[o+4]-by)/64;int tz=(r.x[o+5]-bz)/64;int l=m_max(root_of(tx*tx+ty*ty+tz*tz),1);tx=tx*16384/l;ty=ty*16384/l;tz=tz*16384/l;int ux=r.set_way[o];int uy=r.set_way[o+1];int uz=r.set_way[o+2];
+        int ax=(uy*tz-uz*ty)/16384;int ay=(uz*tx-ux*tz)/16384;int az=(ux*ty-uy*tx)/16384;int c=(ux*tx+uy*ty+uz*tz)/16384;int e=m_max(16384+c,1600);int wx=r.set3[o];int wy=r.set3[o+1];int wz=r.set3[o+2];
+        int cx=(ay*wz-az*wy)/16384;int cy=(az*wx-ax*wz)/16384;int cz=(ax*wy-ay*wx)/16384;k.turned[o]=wx+cx+(ay*cz-az*cy)/e;k.turned[o+1]=wy+cy+(az*cx-ax*cz)/e;k.turned[o+2]=wz+cz+(ax*cy-ay*cx)/e;}
+}
+// Newton's step on the lengths of all the pieces at once; what it takes is added to the pull. Answers with how far out the worst was, before.
+int keep_length(Rod r,Bench k){
+    int n=r.n;int worst=0;List<int> x=r.x;List<int> t=k.t;List<int> g=k.g;List<int> d=k.d;List<int> l=k.l1;
+    for(int j=0;j<n-1;j+=1){int o=j*3;int ax=x[o+3]-x[o];int ay=x[o+4]-x[o+1];int az=x[o+5]-x[o+2];int want=r.each/64*r.keeps[j]/64;int len=m_max(root_near(ax*ax+ay*ay+az*az,want),1);t[o]=ax*4096/len;t[o+1]=ay*4096/len;t[o+2]=az*4096/len;g[j]=len-want;worst=m_max(worst,m_abs(g[j]));}
+    if(worst<r.each/1000){return worst;}
+    for(int j=0;j<n-1;j+=1){int own=2*65536;if(j==0){own=65536;}if(j>0){int o=j*3;int e=-(t[o]*t[o-3]+t[o+1]*t[o-2]+t[o+2]*t[o-1])/256;l[j]=e*65536/d[j-1];own-=l[j]*e/65536;g[j]=g[j]-l[j]*g[j-1]/65536;}d[j]=m_max(own,600);}
+    for(int j=n-2;j>=0;j-=1){int s=g[j]*65536/d[j];if(j+1<n-1){s-=l[j+1]*g[j+1]/65536;}g[j]=s;}
+    for(int j=0;j<n-1;j+=1){int o=j*3;int q=g[j];r.pull[j]=m_max(r.pull[j]+q,0);for(int s=0;s<3;s+=1){int by=q*t[o+s]/4096;if(j>0){x[o+s]=x[o+s]+by;}x[o+3+s]=x[o+3+s]-by;}}
+    return worst;
+}
+// The pull in newtons, 1e-12, at a piece, of one hair: mass of a joint by how far it would be moved by it in a step.
+export int pull_at(Rod r,int j,int dt,int heavy){int m=heavy*(r.each/656)/100;return m*(r.pull[j]/66)/10*1000/dt*10/dt*10;}

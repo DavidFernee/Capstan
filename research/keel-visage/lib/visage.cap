@@ -80,8 +80,8 @@ export struct Mouth { Spot left;Spot right;Spot upper;Spot lower;int top;int und
 int step_of(List<int> l,int a){int i=fx_min(a*10/1024,9);int f=a*10-i*1024;return l[i]+(l[i+1]-l[i])*f/1024;}
 export struct Lipline { List<int> up;List<int> low; }
 export Lipline lipline(int bow){
-    List<int> u=new List<int>();int dip=fx_clamp(150*bow/100,0,420);u.push(1000-dip);u.push(1010-dip*45/100);u.push(1024);u.push(955);u.push(850);u.push(735);u.push(608);u.push(470);u.push(322);u.push(168);u.push(0);
-    List<int> l=new List<int>();l.push(985);l.push(1008);l.push(1024);l.push(1010);l.push(962);l.push(880);l.push(760);l.push(602);l.push(410);l.push(196);l.push(0);return new Lipline{up:u,low:l};
+    List<int> u=new List<int>();int dip=fx_clamp(150*bow/100,0,420);u.push(1000-dip);u.push(1010-dip*45/100);u.push(1024);u.push(975);u.push(895);u.push(800);u.push(692);u.push(565);u.push(412);u.push(226);u.push(0);
+    List<int> l=new List<int>();l.push(985);l.push(1008);l.push(1024);l.push(1010);l.push(962);l.push(905);l.push(815);l.push(685);l.push(500);l.push(262);l.push(0);return new Lipline{up:u,low:l};
 }
 export int lip_high(Mouth m,Lipline k,int t,int which){int a=fx_min(fx_abs(t),1024);if(which>0){return tenths(m.top)*step_of(k.up,a)/1024;}return tenths(m.under)*step_of(k.low,a)/1024;}
 // How strong the M is in each margin, in tenths of a millimetre. An open mouth keeps it in the upper lip only.
@@ -100,7 +100,7 @@ export Spot along_lip(Mouth m,int t,int which){return to_tenths(margin(m,t*1024/
 export void sculpt_lips(Putty s,Mouth m){
     Lipline k=lipline(m.bow);
     for(int which=1;which>=-1;which-=2){
-        List<Spot> way=new List<Spot>();List<int> r=new List<int>();List<Spot> rim=new List<Spot>();List<int> fine=new List<int>();int out_=34;if(which<0){out_=48;}
+        List<Spot> way=new List<Spot>();List<int> r=new List<int>();List<Spot> rim=new List<Spot>();List<int> fine=new List<int>();int out_=20;if(which<0){out_=30;}
         for(int t=-1024;t<=1024;t+=64){
             Spot p=margin(m,t,which);int h=lip_high(m,k,t,which);int half=fx_max(h*60/100,tenths(4));
             way.push(to_tenths(spot(p.x-h*out_/100+half,p.y+which*h/2,p.z)));r.push(half*10/MM_);
@@ -187,10 +187,10 @@ Spot uneven_(int seed,int f,int y,int z){int s=seed*17;return spot(-f-fx_noise(f
 export const int EYE_F=725;export const int EYE_Z=318;export const int BALL=120;
 // The mouth, from what the muscles do.
 export Mouth mouth_of(Face_ h){
-    Pulls p=h.p;Shaping q=h.who.shape;int wide=272+q.mouth_wide/2;int old=slack(h.who)+h.who.life.smoke/4;int jaw=p.mean(AU_JAW);int smile=p.mean(AU_SMILE);int tight=p.mean(AU_TIGHT);int part=p.mean(AU_PART);
+    Pulls p=h.p;Shaping q=h.who.shape;int wide=280+q.mouth_wide/2;int old=slack(h.who)+h.who.life.smoke/4;int jaw=p.mean(AU_JAW);int smile=p.mean(AU_SMILE);int tight=p.mean(AU_TIGHT);int part=p.mean(AU_PART);
     // At rest the line of the lips is all but level: a little up at the ends in those who have smiled much, down in those who have frowned, and lower as the cheeks sink.
     int ends=-668+(h.who.life.smiles-h.who.life.frowns)/14-old/10;
-    Spot u=h.at(1012,-700,0,0);Spot l=h.at(1002,-700,0,84);
+    Spot u=h.at(1002,-700,0,0);Spot l=h.at(990,-700,0,84);
     int up=p.mean(AU_LIFT)*42/100+p.mean(AU_NOSE)*14/100+smile*40/100+part*22/100+jaw*4/100;int down=p.mean(AU_LOWER)*46/100+part*24/100+smile*2/100;
     u=spot(u.x+smile*52/100+part*8/100+tight*14/100,u.y+up,0);l=spot(l.x+smile*34/100+tight*16/100-jaw*16/100,l.y-down+p.mean(AU_CHIN)*14/100,0);
     if(l.y>u.y-3){int m=(l.y+u.y)/2;l=spot(l.x,m-1,0);u=spot(u.x,m+1,0);}
