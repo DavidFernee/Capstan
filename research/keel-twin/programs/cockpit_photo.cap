@@ -1,0 +1,20 @@
+// What a pilot sees from the seat, or somebody looking in: a plain record of how much cockpit each aircraft has.
+//   cockpit_photo TYPE VIEW SAMPLES ACROSS        writes air0.png    TYPE 0..14 the RAAF's (4 opened up), 15..17 the Army's helicopters
+//   VIEW 0 from the pilot's eyes, looking ahead and a little down; 1 from above and behind the left shoulder, outside the glass
+int number_(Tainted a,int most){for(int i=0;i<=most;i+=1){if(a==$"{i}"){return i;}}return -1;}
+// Where the front pilot's eyes are, centimetres aft of the nose and above the ground (the F-35A: above her own middle line).
+P3 eyes(int i,int length,int height){
+    if(i==0){return p3(4380,930,0);}if(i==1||i==2){return p3(4640,2700,0);}if(i==3){return p3(2740,2370,0);}if(i==4){return p3(3930,2420,0);}
+    if(i==5){return p3(2700,4300,500);}if(i==6){return p3(2300,3900,450);}if(i==7){return p3(3000,5200,600);}if(i==8){return p3(2600,5600,550);}if(i>=9&&i<=11){return p3(2350,3950,500);}if(i==15){return p3(3000,2000,450);}
+    return p3(length*9/100,height*45/100,400);}
+int main(){
+    List<Tainted> a=args(4,4,40);if(a.len()<4){return 2;}int which=number_(a[0],TYPES+HELICOPTERS-1);int view=number_(a[1],1);int n=number_(a[2],256);int wide=number_(a[3],1360);if(which<0||view<0||n<1||wide<340){return 2;}
+    if(let dir=host_start_directory("write,create")){int high=420000;Airframe f=airframe(plain(),1,1,1);List<Flap> flaps=new List<Flap>();
+        if(which>=TYPES){f=trim_for(which-TYPES,55).a;}else{if(which==4){Grounded g=standing_trainer();f=g.a;flaps=g.flaps;}else{f=built(which);}}
+        P3 o=eyes(which,f.length,f.height);P3 at_=p3(o.x-f.length*54/100,high+o.y,o.z);P3 e=at_;P3 to=p_add(at_,-1000,-330,0);int fov=850;
+        if(view==1){e=p_add(at_,900,1100,1100);to=p_add(at_,-500,-450,0);fov=600;}
+        List<Soup> parts=f.attitude(0,0,0,p3(0,high,0));
+        if(let s=scene(parts)){Eye y=aloft(s,f.coat,heaven(p_unit(p3(5200,8000,6500)),330,330),sea(700,900));int tall=wide*768/1360/8*8;Lens q=lens(e,to,fov,wide,tall);int ex=y.meter(q);List<int> light=clean(y.gather(q,n,0,tall),y.guide,wide);
+            if(!png_write(dir,"air0.png",y.develop(q,light,ex,0))){return 4;}println($"{which} {view}: {s.tri.len()/3} triangles");}else{return 3;}}
+    return 0;
+}

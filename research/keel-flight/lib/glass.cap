@@ -1,0 +1,39 @@
+// Keel flight: glass. What is drawn on a screen, a dial or a head-up display: flat triangles, cut to the edge of the glass.
+//
+//   Glass g=glass(1520,2030);   g.line(x0,y0,x1,y1,wide,rgb);   g.poly(points,rgb);   g.words("ALT 1200",x,y,high,rgb,LEFT);   g.t
+//
+// g.t holds seven numbers a triangle: three corners from the lower left, in the glass's own units, and a colour. Later ones lie on top.
+// A renderer needs nothing else, so the same picture goes to a browser, a file or a test. Letters are drawn here, from strokes; no font is used.
+export const int LEFT=0;export const int MIDDLE=1;export const int RIGHT=2;
+export struct Glass { int w;int h;List<int> t;int x0;int y0;int x1;int y1;          // the part being drawn in
+    void within(int x0,int y0,int x1,int y1){self.x0=m_max(x0,0);self.y0=m_max(y0,0);self.x1=m_min(x1,self.w);self.y1=m_min(y1,self.h);}
+    void whole(){self.within(0,0,self.w,self.h);}
+    // A flat shape whose corners bulge outwards, x y x y, cut to the part being drawn in.
+    void poly(List<int> p,int rgb){
+        List<int> a=p;for(int side=0;side<4;side+=1){int n=a.len()/2;if(n<3){return;}List<int> b=new List<int>();for(int i=0;i<n;i+=1){int j=(i+1)%n;int ax=a[i*2];int ay=a[i*2+1];int bx=a[j*2];int by=a[j*2+1];int da=self.inside_(side,ax,ay);int db=self.inside_(side,bx,by);
+                if(da>=0){b.push(ax);b.push(ay);}if((da>=0)!=(db>=0)){b.push(ax+(bx-ax)*da/(da-db));b.push(ay+(by-ay)*da/(da-db));}}a=b;}
+        for(int i=2;i<a.len()/2;i+=1){self.t.push(a[0]);self.t.push(a[1]);self.t.push(a[i*2-2]);self.t.push(a[i*2-1]);self.t.push(a[i*2]);self.t.push(a[i*2+1]);self.t.push(rgb);}}
+    int inside_(int side,int x,int y){if(side==0){return x-self.x0;}if(side==1){return self.x1-x;}if(side==2){return y-self.y0;}return self.y1-y;}
+    void block(int x0,int y0,int x1,int y1,int rgb){List<int> p=new List<int>();p.push(x0);p.push(y0);p.push(x1);p.push(y0);p.push(x1);p.push(y1);p.push(x0);p.push(y1);self.poly(p,rgb);}
+    void three(int ax,int ay,int bx,int by,int cx,int cy,int rgb){List<int> p=new List<int>();p.push(ax);p.push(ay);p.push(bx);p.push(by);p.push(cx);p.push(cy);self.poly(p,rgb);}
+    void line(int x0,int y0,int x1,int y1,int wide,int rgb){int dx=x1-x0;int dy=y1-y0;int l=m_max(m_isqrt((dx*dx+dy*dy)*256),1);int ex=dx*wide*8/l;int ey=dy*wide*8/l;if(dx==0&&dy==0){return;}
+        List<int> p=new List<int>();p.push(x0-ex+ey);p.push(y0-ey-ex);p.push(x1+ex+ey);p.push(y1+ey-ex);p.push(x1+ex-ey);p.push(y1+ey+ex);p.push(x0-ex-ey);p.push(y0-ey+ex);self.poly(p,rgb);}
+    void frame(int x0,int y0,int x1,int y1,int wide,int rgb){self.line(x0,y0,x1,y0,wide,rgb);self.line(x1,y0,x1,y1,wide,rgb);self.line(x1,y1,x0,y1,wide,rgb);self.line(x0,y1,x0,y0,wide,rgb);}
+    // Part of a ring, clockwise from the top, in 1/4096 of a turn.
+    void arc(int x,int y,int r,int from,int to,int wide,int rgb){int n=m_max(m_abs(to-from)*r/90000,m_max(m_abs(to-from)/170,1));int ax=x+r*m_sin(from)/16384;int ay=y+r*m_cos(from)/16384;for(int i=1;i<=n;i+=1){int a=from+(to-from)*i/n;int bx=x+r*m_sin(a)/16384;int by=y+r*m_cos(a)/16384;self.line(ax,ay,bx,by,wide,rgb);ax=bx;ay=by;}}
+    void disc(int x,int y,int r,int rgb){List<int> p=new List<int>();for(int i=0;i<28;i+=1){int a=-i*4096/28;p.push(x+r*m_sin(a)/16384);p.push(y+r*m_cos(a)/16384);}self.poly(p,rgb);}
+    // Words: y is their foot; high, the height of a capital. A letter is two thirds as wide, and a gap a quarter.
+    void words(string s,int x,int y,int high,int rgb,int set_){int step=high*88/100;int x_=x;int long_=s.len()*step-high/4;if(set_==MIDDLE){x_=x-long_/2;}if(set_==RIGHT){x_=x-long_;}for(int i=0;i<s.len();i+=1){self.letter_(s.slice(i,i+1),x_+i*step,y,high,rgb);}}
+    void letter_(string c,int x,int y,int high,int rgb){string s=strokes_(c);int px=-1;int py=0;int i=0;while(i+1<s.len()){int a=s.at(i)-48;if(s.at(i)==32){px=-1;i+=1;continue;}int b=s.at(i+1)-48;int qx=x+a*high/6;int qy=y+b*high/6;if(px>=0){self.line(px,py,qx,qy,m_max(high/9,3),rgb);}px=qx;py=qy;i+=2;}}
+}
+export Glass glass(int w,int h){return new Glass{w:w,h:h,t:new List<int>(),x0:0,y0:0,x1:w,y1:h};}
+// Each letter as strokes on a grid four wide and six high: pairs of figures are points; a space lifts the pen.
+string strokes_(string c){
+    if(c=="0"){return "103041453616050110";}if(c=="1"){return "2026 1030 2615";}if(c=="2"){return "05163645440040";}if(c=="3"){return "0516364544332342413010 0110";}if(c=="4"){return "30360242";}if(c=="5"){return "0110304143340406 0646";}
+    if(c=="6"){return "453616050110304143341403";}if(c=="7"){return "064610";}if(c=="8"){return "1333444536160504130201103041423313";}if(c=="9"){return "0110304145361605041343";}
+    if(c=="A"){return "0004264440 0242";}if(c=="B"){return "00063645443303 3342413000";}if(c=="C"){return "4536160501103041";}if(c=="D"){return "00062644422000";}if(c=="E"){return "46060040 0333";}if(c=="F"){return "460600 0333";}
+    if(c=="G"){return "453616050110304143 4323";}if(c=="H"){return "0006 4046 0343";}if(c=="I"){return "1030 1636 2026";}if(c=="J"){return "464130100102";}if(c=="K"){return "0006 4602 1340";}if(c=="L"){return "060040";}if(c=="M"){return "0006234640";}if(c=="N"){return "00064046";}
+    if(c=="O"){return "103041453616050110";}if(c=="P"){return "00063645443303";}if(c=="Q"){return "103041453616050110 2240";}if(c=="R"){return "00063645443303 2340";}if(c=="S"){return "0110304142330405163645";}if(c=="T"){return "0646 2620";}if(c=="U"){return "060110304146";}
+    if(c=="V"){return "062046";}if(c=="W"){return "0610233046";}if(c=="X"){return "0046 0640";}if(c=="Y"){return "062346 2320";}if(c=="Z"){return "06460040";}if(c=="-"){return "0343";}if(c=="+"){return "0343 2125";}if(c=="."){return "2021";}if(c=="/"){return "0046";}
+    if(c==":"){return "2122 2425";}if(c=="%"){return "0046 0506 4041";}if(c=="'"){return "2426";}if(c==">"){return "014305";}return "";
+}
