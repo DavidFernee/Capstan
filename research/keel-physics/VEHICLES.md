@@ -22,7 +22,7 @@ What a drawing needs after each step, with nothing allocated:
 | `w.bodies[v.hull]` | the body: `x() y() z()`, axes `m11..m33` |
 | `w.bodies[v.centre(i)]` | the wheel itself, steered and rolled |
 | `v.steered(i)` `v.rolled(i)` `v.squeezed(i)` | steering angle, how far it has turned about its axle, how far its spring is pressed |
-| `v.gone_round(t)` | how far a track has run, metres, for placing its links; `belt()` in `lib/rolling.cap` lays them round the wheels and on the ground, and may be copied |
+| `v.gone_round(t)` | how far a track has run, metres, for placing its links; `belting()` in `lib/rolling.cap` lays them round the wheels and on the ground, and may be copied |
 | `v.wheels[i].tall` | how high the wheel's middle stands off the ground now: its radius less this is how far the tyre is pressed. `tyre_drawn()` in `lib/rolling.cap` draws a tyre so |
 | `v.load(i)` `v.slip(i)` | newtons on the ground; slip speed, for dust and tyre marks |
 

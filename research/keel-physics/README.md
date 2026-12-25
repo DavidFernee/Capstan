@@ -167,6 +167,26 @@ He then asked that the tyre change shape and that nothing be drawn under the gro
 - Run at 480 steps a second or more. The truck takes 0.9 ms a step on one core, so less than half of real time; a dozen at once would not keep up.
 - The two vehicles are invented, and drawn plainly.
 
+### The Abrams on this engine
+
+`lib/tank.cap` stands the M1A2 Abrams of the digital twin programme (#1228) on these springs and tracks. Its outward shape, its wheels and, for the photographs, its ground are the twin's, read and not changed. The twin's Abrams ran at one steady speed on springs that did not move; this one drives, brakes and turns on her tracks.
+
+![The Abrams on rough ground](images/abrams.jpg)
+
+| `abrams_checks.cap` | Got | Should be |
+|---|---|---|
+| her road wheels bear, standing | 657.04 kN | 657.05 kN, 67 tonnes |
+| she stands, against the height she is drawn at | within 1 mm | 0 |
+| what holds her up over rough country, six seconds, less her own rise and fall | 657,050 N | 657,069 N |
+| flat out on the level after a minute | 66.6 km/h | 67 km/h, published, to which the driver holds her |
+| deepest anything is drawn under rough ground, in 8.7 million places | 0.0 mm | 0 (2 mm allowed) |
+
+Published: size, weight, power and top speed (`research/keel-twin/SOURCES.md`). **Assumed: everything else**, including where her weight lies, her springs and dampers, what her wheels and tracks weigh, how much of the power reaches the tracks, and her grip; `lib/tank.cap` lists them. She is held to her published speed, not found to reach it. As `research/keel-twin/SCOPE.md` has it, this is how she moves and nothing more: no armour, weapon, sensor or performance in a fight.
+
+**What the film showed that the checks had not:** her tracks bore 59 tonnes on the average and she would not pass 16 km/h. The square block that stood for her hull had a nose she has not got, and it dragged. She now has a bow that slopes and a stern that overhangs, and the check above adds up every push on her. She still touches the sharper crests with her belly, which bears 4 of the 67 tonnes and holds her to about 20 km/h of the 25 asked: on ground this rough, with the supposed springs, that is what the sums give. A check that she should keep 21 was a guess of mine and was taken out.
+
+**Still crude:** her turret does not turn, her skirts do not swing, and the track throws up no dust. In the film the ground is a plain surface; the photographs use the twin's own, on which she really stands, but she is still in them.
+
 ### Damage to a planked ship
 
 `lib/timber.cap` holds how a plank bends, scores, dents and breaks. `lib/siding.cap` puts it on one side of #1219's Enterprize and works out the loads as she touches a pile or a rock. `lib/scarred.cap` draws the marks, and only that file knows about drawing.
@@ -256,4 +276,4 @@ Stage 2. Towers fell for four reasons, one behind another: blows were handed fro
 
 ## Pictures
 
-`research/keel-physics/pictures.sh` draws 1,798 numbered PNG frames and five stills, in about two hours on two cores. ffmpeg, outside the product, can join them. [Keel's Acceptable Use Policy](../keel-k7/ACCEPTABLE-USE.md) applies. No weapons, ballistics against targets, blast or injury belong here. On 24 December David made one exception, for later: a historical scene of the Light Horse at Beersheba in 1917. It will be a stage of its own, from published histories, and may become a game. For that game he also allowed the flight of bullets and shells of 1917 to be worked out, in a library apart from this engine; what a hit does is decided by game rules. There is no model of wounding, of what a blast does to a body, or of aiming tables, no gore, and nothing of weapons now in service.
+`research/keel-physics/pictures.sh` draws 2,188 numbered PNG frames and seven stills, in about three hours on two cores. ffmpeg, outside the product, can join them. [Keel's Acceptable Use Policy](../keel-k7/ACCEPTABLE-USE.md) applies. No weapons, ballistics against targets, blast or injury belong here. On 24 December David made one exception, for later: a historical scene of the Light Horse at Beersheba in 1917. It will be a stage of its own, from published histories, and may become a game. For that game he also allowed the flight of bullets and shells of 1917 to be worked out, in a library apart from this engine; what a hit does is decided by game rules. There is no model of wounding, of what a blast does to a body, or of aiming tables, no gore, and nothing of weapons now in service.

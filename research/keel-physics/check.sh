@@ -1,18 +1,19 @@
 #!/bin/sh
 # Builds Keel's physics engine with the native Capstan compiler (no C compiler, no other language) and runs its checks.
 # This script only starts Capstan programs: run() does not yet start anything, so Capstan cannot do that part itself.
-#   research/keel-physics/check.sh          after `make native`, from anywhere; about ten minutes
+#   research/keel-physics/check.sh          after `make native`, from anywhere; about fourteen minutes
 set -eu
 cd "$(dirname "$0")/../.."; N=research/keel-physics; mkdir -p "$N/build"
 . "$N/sources.sh"
 make_() { out=$1; shift; build/capstanc-native native --strict --release --root . --rt lib/native/rt.cap -o "$N/build/$out" "$@"; chmod 700 "$N/build/$out"; }
-make_ checks $TESTS "$N/programs/checks.cap"; make_ memory $TESTS "$N/programs/memory.cap"; make_ past_the_edge $TESTS "$N/programs/past_the_edge.cap"; make_ contact_checks $TESTS "$N/programs/contact_checks.cap"; make_ pace $TESTS "$N/programs/pace.cap"; make_ timber_checks $TESTS $SHIP "$N/programs/timber_checks.cap"; make_ joint_checks $TESTS "$N/programs/joint_checks.cap"; (drawing; make_ drawn_checks $DRAWING_ONLY $DEMOS "$N/programs/tester.cap" $ROLLING "$N/programs/drawn_checks.cap"); make_ vehicle_checks $TESTS "$N/programs/rigs.cap" "$N/programs/vehicle_checks.cap"
+make_ checks $TESTS "$N/programs/checks.cap"; make_ memory $TESTS "$N/programs/memory.cap"; make_ past_the_edge $TESTS "$N/programs/past_the_edge.cap"; make_ contact_checks $TESTS "$N/programs/contact_checks.cap"; make_ pace $TESTS "$N/programs/pace.cap"; make_ timber_checks $TESTS $SHIP "$N/programs/timber_checks.cap"; make_ joint_checks $TESTS "$N/programs/joint_checks.cap"; (drawing; make_ drawn_checks $DRAWING_ONLY $DEMOS "$N/programs/tester.cap" $ROLLING "$N/programs/drawn_checks.cap"; make_ abrams_checks $DRAWING_ONLY $DEMOS "$N/programs/tester.cap" $ROLLING $ARMY "$N/programs/abrams_checks.cap"); make_ vehicle_checks $TESTS "$N/programs/rigs.cap" "$N/programs/vehicle_checks.cap"
 bad=0
 "$N/build/checks" || bad=1
 "$N/build/contact_checks" || bad=1
 "$N/build/joint_checks" || bad=1
 "$N/build/vehicle_checks" || bad=1
 "$N/build/drawn_checks" || bad=1
+"$N/build/abrams_checks" || bad=1
 "$N/build/timber_checks" || bad=1
 # Memory: a hundred times as many steps must allocate not one byte more.
 bytes() { CAPSTAN_GC_STATS=1 "$N/build/$1" "$2" 2>&1 | sed -n 's/.*total_allocated=\([0-9]*\).*/\1/p'; }
