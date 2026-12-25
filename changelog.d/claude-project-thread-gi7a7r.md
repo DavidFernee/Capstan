@@ -3,3 +3,4 @@
   fast bowler's run-up and action, and one ball bowled between bat and pad into middle stump. The ball swings, reverses,
   drifts and turns. `keel-ball`'s `turf`
   is now `firm_turf`, since the athletes have a `turf` of their own.
+  The same ball can be filmed on any of the nine ovals of `research/keel-sport`.
