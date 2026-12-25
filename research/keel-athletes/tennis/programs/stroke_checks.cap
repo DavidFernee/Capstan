@@ -19,11 +19,12 @@ void joints(Tally t,Physique b,string who,bool left){int r=RIGHT_SIDE;int l=LEFT
         if(i==SERVE){int k=0;int f=0;for(int ms=500;ms<at_;ms+=20){Stance q=g.at(b,ms);if(knee_(q,l)>f){f=knee_(q,l);k=knee_(q,r);}}inside(t,f,45,84,n+", front knee at its most bent");inside(t,k,35,100,n+", back knee then");inside(t,elbow_(p,r),0,62,n+", elbow when the ball is met");}
         if(i==FOREHAND_VOLLEY||i==BACKHAND_VOLLEY){inside(t,elbow_(p,r),20,48,n+", elbow when the ball is met");}
         }}
-void feet(Tally t,Physique b,string who){for(int i=0;i<STROKES;i+=1){Played g=at_stroke_(b,i,false);Movement m=g.m;int slid=0;int sunk=0;int broken=0;P3 last=p3(0,0,0);int was=-1;
+void feet(Tally t,Physique b,string who){for(int i=0;i<STROKES;i+=1){Played g=at_stroke_(b,i,false);Movement m=g.m;int slid=0;int sunk=0;int broken=0;int over=0;int when=0;P3 last=p3(0,0,0);int was=-1;
     for(int ms=0;ms<=m.lasts();ms+=10){Rig r=boned(b,g.at(b,ms));P3 h=g.hip_at(ms);r.shift(h.x-r.pelvis.o.x,h.y-r.pelvis.o.y,h.z-r.pelvis.o.z);int on=m.on_at(ms);
+        for(int s=0;s<2;s+=1){if(on==s||on==BOTH_FEET){int up=lowest(b,r,s)/PER_MM;if(up>over){over=up;when=ms;}}}
         for(int s=0;s<2;s+=1){sunk=m_max(sunk,-m_min(heel_(b,r,s,0).y,heel_(b,r,s,1).y)/PER_MM);if(m_abs(far_apart(r.upper[s].o,r.fore[s].o)-r.arm)>40||m_abs(far_apart(r.thigh[s].o,r.shin[s].o)-r.leg)>40){broken+=1;}}
         if(on<2){int e=0;if(heel_(b,r,on,1).y<heel_(b,r,on,0).y){e=1;}P3 q=heel_(b,r,on,e);if(was==on*2+e){slid=m_max(slid,whole_root_((q.x-last.x)*(q.x-last.x)+(q.z-last.z)*(q.z-last.z))*10/PER_MM);}was=on*2+e;last=q;}else{was=-1;}}
-    string n=$"{who}, {stroke_name(i)}";t.that(slid<=20,$"{n}: a foot that is down slips by {slid/10}.{slid%10} mm in a hundredth of a second at most");t.that(sunk<=15,$"{n}: no foot goes more than {sunk} mm into the ground");t.that(broken==0,$"{n}: every bone keeps its length");}}
+    string n=$"{who}, {stroke_name(i)}";t.that(slid<=20,$"{n}: a foot that is down slips by {slid/10}.{slid%10} mm in a hundredth of a second at most");t.that(over<=30,$"{n}: a foot said to be down is never more than {over} mm off the ground, at {when} ms");t.that(sunk<=15,$"{n}: no foot goes more than {sunk} mm into the ground");t.that(broken==0,$"{n}: every bone keeps its length");}}
 // Nothing may go through anything: the racquet's shaft and the whole of its frame against the head, the trunk, the legs and the arm that is not holding it, each a round bar as thick as a limb is there.
 struct Bar { string name;P3 a;P3 b;int thick; }
 int from_bar(P3 q,Bar b){int least=1<<40;for(int j=0;j<=16;j+=1){least=m_min(least,far_apart(q,partly_to(b.a,b.b,j*1024/16)));}return least/PER_MM-b.thick;}

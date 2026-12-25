@@ -8,7 +8,13 @@
 export const int READY=0;export const int SPLIT_STEP=1;export const int FLAT_SERVE=2;export const int FOREHAND_DRIVE=3;export const int BACKHAND_DRIVE=4;export const int BACKHAND_SLICE=5;export const int FOREHAND_VOLLEY=6;export const int BACKHAND_VOLLEY=7;export const int SMASH=8;export const int STROKES=9;
 export const int TO_STRINGS=430;                                                     // from the middle of the hand to the middle of the strings, mm: lib/gear's racquet is 685 mm long
 export string stroke_name(int i){if(i==READY){return "ready";}if(i==SPLIT_STEP){return "a split step";}if(i==FLAT_SERVE){return "a serve";}if(i==FOREHAND_DRIVE){return "a forehand";}if(i==BACKHAND_DRIVE){return "a two-handed backhand";}if(i==BACKHAND_SLICE){return "a backhand slice";}if(i==FOREHAND_VOLLEY){return "a forehand volley";}if(i==BACKHAND_VOLLEY){return "a backhand volley";}return "a smash";}
-export Movement stroke(int i){Movement m=stroke_(i);m.grips=gripped_for_(i);return m;}
+export Movement stroke(int i){Movement m=stroke_(i);m.grips=gripped_for_(i);planted_(m);return m;}
+// A foot said to be down is down. The poses were drawn by eye, and where one left a foot over the ground that leg is straightened and the other bent, by turns, until it is not.
+export int lowest(Physique b,Rig r,int s){int h=b.tall*PER_MM;return m_min(r.foot[s].put(0,-h*46/1000,-h*152/1000*26/100).y,r.foot[s].put(0,-h*46/1000,h*152/1000*70/100).y);}      // heel or ball of a foot, whichever is lower
+void knee_by_(Stance p,int s,int by){P3 t=p.w(s,4);P3 h=p.w(s,5);p.thigh(s,(t.x-h.x*by/100)*4,(t.y-h.y*by/100)*4,(t.z-h.z*by/100)*4);p.shin(s,(h.x-t.x*by/100)*4,(h.y-t.y*by/100)*4,(h.z-t.z*by/100)*4);}
+void planted_(Movement m){Physique b=adult_of(Grown.Woman,1750,66,25);for(int i=0;i<m.l.len();i+=1){Beat q=m.l[i];if(q.on==IN_AIR){continue;}
+    for(int n=0;n<60;n+=1){Rig r=boned(b,q.s);int l=lowest(b,r,0);int k=lowest(b,r,1);int s=0;if(k>l){s=1;}if(q.on<2){s=q.on;}int over=l-k;if(s==1){over=-over;}if(over<=3*PER_MM){break;}
+        bool straight=dot_(one_long(q.s.w(s,4)),one_long(q.s.w(s,5)))>WHOLE*96/100;if((n&1)==0&&!straight){knee_by_(q.s,s,-3);}else{knee_by_(q.s,1-s,3);}}}}
 Movement stroke_(int i){if(i==READY){return ready_();}if(i==SPLIT_STEP){return split_();}if(i==FLAT_SERVE){return serve_();}if(i==FOREHAND_DRIVE){return forehand_();}if(i==BACKHAND_DRIVE){return backhand_();}if(i==BACKHAND_SLICE){return slice_();}if(i==FOREHAND_VOLLEY){return volley_(false);}if(i==BACKHAND_VOLLEY){return volley_(true);}return smash_();}
 // Where the free hand is not told to go, it goes with the other arm's half of the body.
 void both_legs_(Stance p,int wide,int bend,int heel){                                // standing with both feet down, feet apart: wide and bend in hundredths, heel: how far the heels are up
@@ -38,7 +44,7 @@ Movement serve_(){Movement m=racquet_("a serve",1240,1);
     Stance b=standing_pose();trunk_(b,-68,0,-2,-76,2,-4,-20,-8);legs_(b,LEFT_SIDE,-6,-96,26,-4,-98,-14,-46,0,88);legs_(b,RIGHT_SIDE,-26,-95,-12,-6,-98,-14,-98,0,-6);arm_(b,LEFT_SIDE,20,10,97,10,40,90,120);m.beat(480,b,BOTH_FEET);
     // the trophy: knees bent, hips out over the front foot, the tossing arm up, the shoulders tilted
     Stance c=standing_pose();trunk_(c,-62,-14,-10,-84,-14,-22,-24,-34);legs_(c,LEFT_SIDE,-18,-80,56,0,-88,-48,-46,-10,86);legs_(c,RIGHT_SIDE,-34,-86,34,2,-84,-52,-80,-30,46);arm_(c,LEFT_SIDE,10,92,36,-2,98,14,100);m.beat(850,c,BOTH_FEET);
-    Stance d=standing_pose();trunk_(d,-44,-10,-8,-62,-16,-16,-14,-36);legs_(d,LEFT_SIDE,-10,-92,34,0,-96,-26,-40,-54,72);legs_(d,RIGHT_SIDE,-24,-95,12,-2,-94,-34,-56,-74,34);arm_(d,LEFT_SIDE,40,60,70,0,74,66,200);m.beat(1060,d,BOTH_FEET);
+    Stance d=standing_pose();trunk_(d,-44,-10,-8,-62,-16,-16,-14,-36);legs_(d,LEFT_SIDE,-10,-92,34,0,-96,-26,-40,-54,72);legs_(d,RIGHT_SIDE,-24,-95,12,-2,-94,-34,-56,-74,34);arm_(d,LEFT_SIDE,40,60,70,0,74,66,200);m.beat(1060,d,LEFT_SIDE);
     Stance e=standing_pose();trunk_(e,-16,6,2,-18,6,14,-2,-32);legs_(e,LEFT_SIDE,-2,-99,2,0,-98,-16,-14,-90,42);legs_(e,RIGHT_SIDE,-18,-96,-8,-6,-92,-38,-20,-92,-20);arm_(e,LEFT_SIDE,46,-46,74,-60,10,78,360);m.beat(1160,e,IN_AIR);
     Stance f=standing_pose();trunk_(f,2,14,8,4,16,26,2,-26);legs_(f,LEFT_SIDE,2,-98,-14,0,-96,-26,-8,-88,46);legs_(f,RIGHT_SIDE,-14,-93,-32,-8,-76,-64,-12,-92,-36);arm_(f,LEFT_SIDE,34,-80,40,-74,-16,64,420);m.beat(1240,f,IN_AIR);
     Stance g=standing_pose();trunk_(g,18,32,8,34,48,12,4,8);legs_(g,LEFT_SIDE,0,-86,50,0,-98,-14,-6,-6,99);legs_(g,RIGHT_SIDE,-10,-84,-52,-4,-12,-98,-6,-84,-52);arm_(g,LEFT_SIDE,40,-88,4,-50,-50,66,420);m.beat(1410,g,LEFT_SIDE);
@@ -94,7 +100,7 @@ Movement volley_(bool back){string n="a forehand volley";if(back){n="a backhand 
 Movement smash_(){Movement m=racquet_("a smash",760,1);m.beat(0,waiting_(),BOTH_FEET);
     Stance b=standing_pose();trunk_(b,-60,4,-2,-80,2,-8,-20,-26);legs_(b,LEFT_SIDE,0,-90,42,-2,-94,-32,-40,-20,88);legs_(b,RIGHT_SIDE,-40,-88,20,-6,-92,-38,-92,0,20);arm_(b,LEFT_SIDE,16,70,68,4,96,24,120);m.beat(320,b,BOTH_FEET);
     Stance c=standing_pose();trunk_(c,-54,-4,-6,-76,-8,-16,-18,-32);legs_(c,LEFT_SIDE,-4,-90,42,0,-92,-38,-36,-30,86);legs_(c,RIGHT_SIDE,-34,-90,18,-2,-86,-50,-80,-40,34);arm_(c,LEFT_SIDE,18,90,40,4,96,24,120);m.beat(520,c,BOTH_FEET);
-    Stance e=standing_pose();trunk_(e,-20,2,2,-24,2,10,-4,-30);legs_(e,LEFT_SIDE,-2,-97,20,0,-97,-20,-20,-70,66);legs_(e,RIGHT_SIDE,-18,-97,-6,-6,-92,-36,-30,-86,20);arm_(e,LEFT_SIDE,50,-20,80,-30,40,84,320);m.beat(680,e,BOTH_FEET);
+    Stance e=standing_pose();trunk_(e,-20,2,2,-24,2,10,-4,-30);legs_(e,LEFT_SIDE,-2,-97,20,0,-97,-20,-20,-70,66);legs_(e,RIGHT_SIDE,-18,-97,-6,-6,-92,-36,-30,-86,20);arm_(e,LEFT_SIDE,50,-20,80,-30,40,84,320);m.beat(680,e,LEFT_SIDE);
     Stance f=standing_pose();trunk_(f,2,12,6,4,14,22,2,-22);legs_(f,LEFT_SIDE,2,-98,16,0,-98,-16,-8,-50,84);legs_(f,RIGHT_SIDE,-14,-95,-24,-8,-84,-52,-12,-90,-20);arm_(f,LEFT_SIDE,36,-80,40,-70,-10,68,420);m.beat(760,f,LEFT_SIDE);
     Stance g=standing_pose();trunk_(g,18,24,4,32,34,8,4,6);legs_(g,LEFT_SIDE,2,-94,32,0,-96,-26,-6,0,99);legs_(g,RIGHT_SIDE,-12,-94,-28,-6,-44,-88,-8,-86,-44);arm_(g,LEFT_SIDE,40,-88,4,-46,-46,70,420);m.beat(930,g,LEFT_SIDE);
     // the free arm waits, tucked in, until the racquet has come back past it
