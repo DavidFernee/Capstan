@@ -467,8 +467,9 @@ named. Where this section and section 6 differ, this section describes the code.
   not created with a labelled size. A write at a labelled position needs a collection of labelled
   values, and a labelled position selects only numbers, truth values and untrusted text (decision 19).
 - What a validator or an escaper returns is plain text, and a number read out of it (`at()`, `len()`) is
-  a plain `int`. A comparison of a whole `Tainted` value with fixed text is a plain `bool`. The origin mark
-  below follows both; the types do not.
+  a plain `int`. A comparison of a whole `Tainted` value with fixed text is a plain `bool`, also when that
+  value is the digits of a labelled number. So is the length of a list of structs that hold input. The
+  origin mark below follows all of these; the types do not.
 - An exported result may be the labelled form of an interface's `int` or `bool`. `main` returns a plain
   `int`. (Input can still choose a status, by a decision or by how far a loop got; a status is a whole
   output, see below.)
@@ -483,7 +484,7 @@ origin mark of decision 15: it is on every value of an input type and on everyth
 through validators, escapers, fields, collections and results, and on what is written under such a
 choice. The analysis covers the whole program and keeps one mark for each variable, field, result and
 collection. It is built to refuse more than it must rather than less, and an independent review on
-25 December found eight ways it did not, a second five more, and a third five ("What the reviews found", below). It is not a second type: a marked
+25 December found eight ways it did not, a second five more, and a third five, and a fourth two ("What the reviews found", below). It is not a second type: a marked
 `string` still has type `string`, so decision 15's note "a marked value never converts to an unmarked
 one" holds in the analysis and not in the types.
 
@@ -494,6 +495,13 @@ one it leaves alone reads the same whoever chose it (letters, digits, `_` and sp
 Input may also choose, again and again, which **whole outputs** are made: lines of `println()`, files,
 commands, the exit status, complete `Html` elements. A program that prints a line for some inputs and
 none for others does this, and nothing in it can be told apart from a program that means to.
+
+**The bound.** Outside repetition input chooses once at each place in the program's text. For a branch that
+is one of the literals written there. For a number, such as the input's length or how far a loop got, it is
+one of the texts that the program computes from that number alone: a program may lay out the bits of a
+line count as line breaks and letters, and print the result once. This is accepted. What it can say grows
+with the logarithm of the input's length for each such place (20 symbols take a million lines), not byte
+for byte, as the rule's "one choice" (R5) allows; it is a property of the rule, not a gap in the code.
 
 **What the reviews found.** The first review: eight ways past the first form of `check_choices()`, each now a test: an arm
 that may `continue` counted as one that ends the loop; writing through a reference that input chose;
@@ -541,9 +549,18 @@ The third review found five more. Four are about how often something runs:
 5. **Clocks.** What a clock answers counts as input: input can decide how long the program takes, and when
    a line arrives. (`choice_clock.cap`)
 
-CCAM's validator already worked from the control-flow graph and refused 1 and 3; it had the fault in 2.
+The fourth review found two more. **A literal inside a larger expression** of type `string`, such as
+`$"{SEP}"` or `"\n" + int_to_str(n)`, lost its mark where it was picked, pushed, put in a payload or added
+with `+=`; every string now keeps the marks of its fixed parts (`choice_literal_part.cap`,
+`choice_literal_payload.cap`, `choice_literal_pushed.cap`). **A copy of a counter** was not late in the arm
+that ends the loop (`choice_copied_counter.cap`). In CCAM, a slice of a literal lost the literal's mark.
+Two `Bytes` compared with `==` gave a plain `bool`, now labelled (`bytes_equal_labelled.cap`).
+
+CCAM's validator already worked from the control-flow graph and refused 1 and 3 of the third review; it had the fault in 2.
 **What this costs.** A loop that input ends, inside another, writes no separator of its own that the
-encoder would change. A program that picks between two fixed separators or brackets by looking at input,
+encoder would change, and neither does a loop after a `continue` that input decides (skipping blank lines,
+then writing records to standard output with their line breaks): write the record with `println()` or
+`csv_row()`, or read the lines first. A program that picks between two fixed separators or brackets by looking at input,
 and joins the one picked in a loop, is refused. It writes the join in each arm with text of its own type,
 or decides outside the loop. `tests/implicit_flow/ordinary/pieces.cap` and
 `scans.cap` hold ordinary ways of putting pieces together that must stay accepted.

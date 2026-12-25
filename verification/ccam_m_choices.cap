@@ -799,6 +799,14 @@ void ccam_m_ch_instruction(CCAMMChoices s, int fi, int pc, bool report) {
         ccam_m_ch_set_as(s, fi, pc, g[0], v, grown);
         return;
     }
+    if (op == "bytes_slice") {
+        // A part of a literal is a literal, and one cut where input chose is one that input picked.
+        int from = ccam_m_ch_value(s, fi, pc, g[1]);
+        int cut = (ccam_m_ch_value(s, fi, pc, g[2]) | ccam_m_ch_value(s, fi, pc, g[3])) & CCAM_M_CH_IN;
+        if (cut != 0) { from = from | cut | ((from & (CCAM_M_CH_LOG | CCAM_M_CH_TEXT)) << 3); }
+        ccam_m_ch_set(s, fi, pc, g[0], from);
+        return;
+    }
     // Every other instruction computes regs[0] from the rest (or from nothing).
     int by = 0;
     for (int k = 1; k < g.len(); k += 1) { by = by | (ccam_m_ch_value(s, fi, pc, g[k]) & CCAM_M_CH_IN); }

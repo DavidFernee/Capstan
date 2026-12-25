@@ -984,8 +984,10 @@ is not written, returned, stored or joined into a text type under a choice that 
   object is written, and which element is taken away, are choices too; and the answer of an operation on
   files, directories, the environment or the network counts as input.
 - A literal the encoder leaves alone is allowed (`"unknown command"` in `LogText`): it reads the same
-  either way. So is any literal outside repetition, where input can choose only what the program's text
-  spells out, once.
+  either way. So is any literal outside repetition, where input chooses once at each place in the program's
+  text: a branch, which literal; a number (how long the input is, or how far a loop got), which of the
+  texts that the program computes from that number alone. That is no copy of the input: what it can say
+  grows with the logarithm of the input's length, not with the input.
 - The rule follows the value as well as the place. Fixed text held in a variable, field or element that
   input may have replaced in repeated code was picked by input, whichever literal it still holds, and is not joined or
   written by `print()`, `println()` or `stdout_write()` in repeated code. Text that a recursive function

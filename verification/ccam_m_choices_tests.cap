@@ -498,3 +498,29 @@ test "v0.2-M choices: what stands before the way out of an inner loop is chosen 
     finish(g);
     assert(refused(g, "label_choice", 0, 12));
 }
+
+// For each byte of the input, print one of the two bytes of the literal "\nx".
+test "v0.2-M choices: a part of a literal, cut where input chose, is a literal input picked" {
+    Prog g = wide();
+    g.p.literals.push(ccam_m_ints1(10));
+    g.p.literals[5].push(120);
+    emit(g, ccam_m_op3("lt_i", M, I, N));        // 5: the loop's header
+    emit(g, ccam_m_branch(M, 7, 20));
+    emit(g, ccam_m_op3("bytes_at", C, U, I));
+    emit(g, ccam_m_const_i(K, 60));
+    emit(g, ccam_m_op3("eq_i", B, C, K));
+    emit(g, ccam_m_branch(B, 11, 13));
+    emit(g, ccam_m_const_i(J, 0));
+    emit(g, ccam_m_jump(14));
+    emit(g, ccam_m_const_i(J, 1));               // 13
+    emit(g, ccam_m_bytes_lit(LIT, 5));           // 14
+    emit(g, ccam_m_op3("add_i", AT, J, ONE));
+    CCAMMInstr part = ccam_m_op3("bytes_slice", OUT, LIT, J);
+    part.regs.push(AT);
+    emit(g, part);
+    emit(g, sink("print", OUT));                 // 17
+    emit(g, ccam_m_op3("add_i", I, I, ONE));
+    emit(g, ccam_m_jump(5));
+    finish(g);
+    assert(refused(g, "label_choice", 0, 17));
+}
