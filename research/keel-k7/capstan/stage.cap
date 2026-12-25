@@ -5,11 +5,13 @@ export const int LADY=54;const int FIRST_GUEST=55;export const int MOST_POSES=32
 const int FLEET=74;const int CARGO=76;const int MINI=69;const int STREET=78;                              // hers and the next but two: guests who wear no skirt leave their places free
 export const int FIRST_PART=83;                 // FIRST_GUEST+GUESTS*2
 const int HARNESS=FIRST_PART+HOISTS*2+1;         // one cut for each of the two who go aloft
-export int stage_count(){return HARNESS+2;}
+export const int HEAVING=HARNESS+2;             // a heaving line; after it a coil by a post, and a monkey's fist
+export int stage_count(){return HEAVING+3;}
 export string stage_name(int i){
     if(i==0){return "bay";}if(i==1){return "docks";}if(i==2){return "gem";}if(i==3){return "westgate";}if(i==4){return "almarest";}if(i==5){return "hullrig";}
     if(i>6&&i<10){return $"part{LOOSED+i-7}";}if(i>9&&i<12){return $"cup{i-10}";}if(i==FLEET){return "fleet";}if(i==CARGO){return "cargo";}if(i==STREET){return "street";}if(i==MINI||i==MINI+3){return $"mini{(i-MINI)/3}";}if(i<13){return $"set{i-6}";}if(i==13){return "run6";}if(i==14){return "tiller";}if(i==15){return "fender";}if(i==16){return "board";}if(i==17){return "strand";}
     if(i<26){return $"crew{i-18}";}if(i==26){return "dolphin";}if(i==27){return "albatross";}if(i<31){return $"splash{i-28}";}if(i==31){return "port";}if(i==32){return "eye";}if(i<36){return $"set{i-26}";}if(i==36){return "fast";}if(i==37){return "boxship";}if(i==38){return "tug";}if(i<51){return $"spray{i-39}";}if(i<54){return $"stones{i-51}";}
+    if(i==HEAVING){return "heaving";}if(i==HEAVING+1){return "coil";}if(i==HEAVING+2){return "fist";}
     if(i>=HARNESS){return $"harness{i-HARNESS}";}
     if(i>=FIRST_PART&&i<=FIRST_PART+HOISTS*2){return $"part{i-FIRST_PART}";}if(i==LADY){return "ladycutler";}if(i<FIRST_GUEST+GUESTS){return $"guest{i-FIRST_GUEST}";}if(i<FIRST_GUEST+GUESTS*2&&guest_wears(i-FIRST_GUEST-GUESTS).style==DRESS){return $"skirt{i-FIRST_GUEST-GUESTS}";}return "";
 }
@@ -109,10 +111,7 @@ export void compose(Voyage v,Stage s,int centi,int cam,int az,int el,int far,int
         carry(s,wild_pose(now,e,n,hd,1,wind_from(v),i));draw_(s,p,we,up,-wn,(g_norm(wild_at(now,e,n,hd,1,wind_from(v),i,3)+900))*100,s.poses<<16,-wild_at(now,e,n,hd,1,wind_from(v),i,4),wild_at(now,e,n,hd,1,wind_from(v),i,5));
     }}
     alongside(s,v,c);climbing_lines(s,v,c);
-    for(int i=0;i<4;i+=1){if(voyage_line(v,i,0)==1){draw_(s,17,voyage_line(v,i,1),voyage_line(v,i,2),voyage_line(v,i,3),voyage_line(v,i,4),256+voyage_line(v,i,7),voyage_line(v,i,5),voyage_line(v,i,6));
-        draw_(s,17,voyage_bitts(v,i,1),voyage_bitts(v,i,2),voyage_bitts(v,i,3),voyage_line(v,i,4),256,voyage_line(v,i,5),voyage_line(v,i,6));
-        if(voyage_line(v,i,8)==1){draw_(s,32,voyage_line(v,i,1),voyage_line(v,i,2),voyage_line(v,i,3),i*77000,0,0,0);}}}
-    for(int post=0;post<2;post+=1){if(voyage_post(v,post,0)==1){draw_(s,36,voyage_post(v,post,1),voyage_post(v,post,2),voyage_post(v,post,3),90000-90000*lies(t),3,0,0);}}
+    mooring_lines(s,v,c);
     // The container ship, and the tug that sees her down the river.
     Traffic r=v.traffic;int d=gone(r,now);if(d<r.total-200000){int m=d+131000;int hx=course_at(r,m,95000);draw_(s,37,track_at(r,m,0),0,-track_at(r,m,1),hx*10+90000-360000*((hx*10+90000)/360000),4,pace(r,now),0);
         int q=m_clamp((d-5600000)/40,0,60000);int lead=d+232000-q*4;if(lead>0){int hy=course_at(r,m_max(lead,20000),14000);int sn=m_sin(hy*4096/36000);int cn=m_cos(hy*4096/36000);int side=22500+q;
@@ -122,7 +121,7 @@ export void compose(Voyage v,Stage s,int centi,int cam,int az,int el,int far,int
     the_party(v,s,now);
     for(int i=0;i<voyage_crew(v)&&s.poses<MOST_POSES;i+=1){
         if(voyage_hand(v,i,c,0)==0){continue;}if(k==2&&i==0){continue;}
-        int kind=voyage_hand(v,i,c,7);int grip=110;if(kind==HAUL||kind==HEAVE||kind==RING){grip=1000;}else if(kind==HELM||kind==REEF||kind==FAST){grip=560;}else if(kind==TEND){grip=360;}else if(kind==HUG){grip=300;}else if(kind==CLIMB){grip=820;}
+        int kind=voyage_hand(v,i,c,7);int grip=110;if(kind==HAUL||kind==HEAVE||kind==RING||kind==LINE){grip=1000;}else if(kind==HELM||kind==REEF||kind==FAST){grip=560;}else if(kind==TEND){grip=360;}else if(kind==HUG){grip=300;}else if(kind==CLIMB){grip=820;}
         List<P3> fall=new List<P3>();if(s.draws<62&&fall_of(v,i,kind,c,fall)){for(int q=0;q<fall.len();q+=2){line_aboard(s,fall[q],fall[q+1]);}}
         List<int> body=carried_by(v.joint,i*54,grip,wave(now,390+i*7,i*700)/16,v.moods[i].face(kind,now,in_the_sun(s,v,i,c)));if(kind==CLIMB){take_hold(body,v.joint,i*54,v.grasps[i*2],v.grasps[i*2+1]);}carry(s,body);int way=0;if(voyage_hand(v,i,c,5)==1){way=3;}
         draw_(s,18+voyage_hand(v,i,c,6),voyage_hand(v,i,c,1),voyage_hand(v,i,c,2),voyage_hand(v,i,c,3),voyage_hand(v,i,c,4),way+(s.poses<<16),0,0);

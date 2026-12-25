@@ -104,8 +104,11 @@ export Soup board(){
 }
 // One metre of line for the engine to stretch: see K7_SPAN. 22 mm, in 40 pieces.
 export Soup strand(){Soup s=soup();List<P3> c=new List<P3>();for(int i=0;i<=40;i+=1){c.push(p3(i*25,0,0));}line_along(s,BRAIDED,c,16,WARP);return s;}
+// The same of a heaving line: light, pale and a quarter as thick; and the monkey's fist that weights its end, about its middle.
+export Soup heaving_line(){Soup s=soup();List<P3> c=new List<P3>();for(int i=0;i<=40;i+=1){c.push(p3(i*25,0,0));}line_along(s,LAID,c,5,0xD8C9A0);return s;}
+export Soup monkeys_fist(){Soup s=soup();ball(s,LAID,0xD8C9A0,p3(0,0,0),40,40,40);for(int k=0;k<3;k+=1){for(int j=-1;j<=1;j+=1){List<P3> c=new List<P3>();for(int i=0;i<=16;i+=1){int a=i*256;int r=43-m_abs(j)*4;int x=r*m_cos(a)/16384;int y=r*m_sin(a)/16384;P3 q=p3(x,y,j*17);if(k==1){q=p3(j*17,x,y);}if(k==2){q=p3(y,j*17,x);}c.push(q);}line_along(s,LAID,smooth_path(c,2),6,0xD8C9A0);}}return s;}
 // The eye of a line dropped over a bollard: a turn of rope with its splice.
-export Soup eye(){Soup s=soup();List<P3> c=new List<P3>();for(int i=0;i<=16;i+=1){int a=2048+140+i*(4096-280)/16;c.push(p3(222*m_cos(a)/16384,24*m_sin(a)/16384,190*m_sin(a)/16384));}line_along(s,BRAIDED,smooth_path(c,3),16,WARP);
+export Soup line_eye(){Soup s=soup();List<P3> c=new List<P3>();for(int i=0;i<=16;i+=1){int a=2048+140+i*(4096-280)/16;c.push(p3(222*m_cos(a)/16384,24*m_sin(a)/16384,190*m_sin(a)/16384));}line_along(s,BRAIDED,smooth_path(c,3),16,WARP);
     // The splice, tapering, where the two parts come together.
     for(int k=-1;k<=1;k+=2){List<P3> d=new List<P3>();d.push(p3(-217,k*5,k*42));d.push(p3(-300,k*3,k*20));d.push(p3(-420,0,k*9));d.push(p3(-540,0,k*3));line_along(s,BRAIDED,smooth_path(d,3),15,WARP);}return s;}
 // A hatch with its coaming, clear perspex let in below, and a timber grating over it. After David, who sails in her.
@@ -167,9 +170,13 @@ export Soup made_fast(){
     // The locking turn: once more round and rising, then down across its own part and over the three below, which pin it.
     for(int i=1;i<=9;i+=1){int a=2048+i*4096/10;c.push(p3(133*m_cos(a)/16384,440+i*7,133*m_sin(a)/16384));}
     c.push(p3(-104,486,104));c.push(p3(-46,452,152));c.push(p3(24,392,166));
-    c.push(p3(130,240,215));c.push(p3(40,80,330));c.push(p3(-60,20,470));c.push(p3(-86,17,640));c.push(p3(-30,17,800));
-    // The coil: its middle at (330,0,580).
-    int cx=330;int cz=580;int turns=0;
+    c.push(p3(130,240,215));c.push(p3(-60,80,340));c.push(p3(-300,20,440));c.push(p3(-416,17,640));c.push(p3(-380,17,820));coil_down(s,c);return s;
+}
+// The same line before it is taken to the post, or when it is home again: only the coil.
+export Soup coiled(){Soup s=soup();List<P3> c=new List<P3>();c.push(p3(-416,17,640));c.push(p3(-380,17,820));coil_down(s,c);return s;}
+export const int COIL_IN=640;                    // its middle, straight inboard of the post
+void coil_down(Soup s,List<P3> c){
+    int cx=0;int cz=COIL_IN;int turns=0;
     for(int layer=0;layer<5;layer+=1){int wide=4-layer/2;for(int t=0;t<wide;t+=1){
         for(int k=0;k<16;k+=1){int a=1500+k*256;int f=t*16+k;int r=404-f*34/16-layer*5;if(layer%2==1){r=404-(wide*16-f)*34/16-layer*5;}
             r+=soft(turns*400+k*90,layer*500,170)*64/1024-32;int y=17+layer*27+soft(k*70+turns*237,900,150)*20/1024;
@@ -182,5 +189,4 @@ export Soup made_fast(){
     // Its end: cut square, sealed, and whipped with dark twine for a couple of fingers' breadth.
     int n=path.len();P3 end=path[n-1];List<P3> band=new List<P3>();P3 back=p_unit(p_sub(path[n-3],end));band.push(p_add(end,back.x*46/16384,back.y*46/16384,back.z*46/16384));band.push(p_add(end,back.x*8/16384,back.y*8/16384,back.z*8/16384));
     line_along(s,LAID,band,17,0x3A342C);tube(s,CLOTH,0x111112,p_add(end,back.x*10/16384,back.y*10/16384,back.z*10/16384),p_add(end,-back.x*4/16384,-back.y*4/16384,-back.z*4/16384),16,13,12,true);
-    return s;
 }

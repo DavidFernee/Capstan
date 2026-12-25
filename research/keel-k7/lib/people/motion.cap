@@ -9,7 +9,7 @@
 //   q.blend(p,512).solve(joints,offset);        half way between, written out as joints
 export const int BELL_GAP=52;                    // between two strokes of the bell, hundredths of a second
 export const int STAND=0;export const int HELM=1;export const int HAUL=2;export const int HEAVE=3;export const int THROW=4;export const int FAST=5;
-export const int WALK=6;export const int TEND=7;export const int SIGNAL=8;export const int BOLLARD=9;export const int LOOKOUT=10;export const int REEF=11;export const int RING=12;export const int CLIMB=13;export const int HUG=14;
+export const int WALK=6;export const int TEND=7;export const int SIGNAL=8;export const int BOLLARD=9;export const int LOOKOUT=10;export const int REEF=11;export const int RING=12;export const int CLIMB=13;export const int HUG=14;export const int LINE=15;
 export int blend_(int a,int b,int k){return a+(b-a)*k/1024;}
 export int wave(int t,int period,int phase){return m_sin((t*4096/period+phase)%4096);}
 // The elbow or knee between a and b, bent towards pole.
@@ -135,6 +135,9 @@ export int stride(int u,int what){
     if(what==1){return 90+75*(1024-k)/1024+70*m_sin(k*2)/16384;}if(k<420){return blend_(62,10,ease(k*1024/420));}return blend_(10,-70,ease((k-420)*1024/604));
 }
 export const int STRIDE=1360; // two steps, mm
+// Where the hand that throws is, t hundredths of a second into it; and when it lets go.
+export const int LETS_GO=187;
+export P3 throwing_hand(int t){int u=m_clamp(t*1024/300,0,1200);int back=ease(u*1024/440)-ease((u-470)*1024/210);int out_=ease((u-520)*1024/200)-ease((u-900)*1024/300);return p3(-150+back*560/1024-out_*430/1024,1010+back*110/1024+out_*640/1024,-260);}
 export struct Actor {
     int who;Build build;
     // Eyes hold on one thing, then move to the next: never a steady swing.
@@ -172,7 +175,7 @@ export struct Actor {
         }
         if(kind==THROW){ // coil back, swing through from the hips, follow after it
             int u=m_clamp(t*1024/300,0,1200);int back=ease(u*1024/440)-ease((u-470)*1024/210);int out_=ease((u-520)*1024/200)-ease((u-900)*1024/300);
-            P3 r=p3(-150+back*560/1024-out_*430/1024,1010+back*110/1024+out_*640/1024,-260);
+            P3 r=throwing_hand(t);
             Posture p=posture(p3(back*95/1024-out_*90/1024,905-back*25/1024,0),p3(back*150/1024-out_*170/1024-10,1355-back*25/1024,0),back*420/1024-out_*520/1024,p3(-300,1090-out_*80/1024,190),r,p3(-250,90,125),p3(200,90+out_*60/1024,-140));p.toe_r=out_*50/1024;return p.gaze(-20,20+out_*20/1024);
         }
         if(kind==FAST){ // figure-of-eight turns
@@ -195,6 +198,7 @@ export struct Actor {
             int off=0;for(int k=0;k<2;k+=1){int u=t-k*BELL_GAP;off+=(ease((u+5)*1024/6)-ease((u-4)*1024/17))*62-(ease((u+20)*1024/13)-ease((u+5)*1024/6))*46;}off=off/1024;
             return posture(p3(-10,922,20),p3(-66-off/4,1366+b/2,34),off/3,p3(reach.x+78-off,reach.y+34-m_abs(off)/7,reach.z-14),p3(20,925,-270),p3(-90,90,110),p3(110,90,-130)).gaze(40,-34);}
         if(kind==HUG){return posture(p3(30,948,lean/2),p3(16,1392+b/2,0),0,p3(-330,1160,130),p3(-330,1040,-130),p3(-20,90,125),p3(40,90,-130)).gaze(self.glance(t,120),-30);} // something as long as a leg, upright against the chest
+        if(kind==LINE){return posture(p3(78+reach.x/3,896,0),p3(34+reach.x,1338,0),reach.z,p3(-430,1060,40),p3(-430,1060,-40),p3(-150,90,130),p3(215,90,-150)).gaze(self.glance(t,60),-24);} // hand over hand along a line: reach.x how far back they lean on it, reach.z how they are turned; the hands go where linework says
         if(kind==LOOKOUT){int w=self.glance(t,520);return posture(hip,chest,w/4,p3(-20,915,285),p3(-205,1590,-118),al,ar).gaze(w,8);}
         int d=who%3;P3 l=p3(-48,908+b,236);P3 r=p3(-40,906+b,-236);if(d==1){l=p3(190,1010,60);r=p3(195,1000,-55);}if(d==2){l=p3(-95,1010,170);}
         int look=self.glance(t,430);return posture(hip,chest,look/6,l,r,al,ar).gaze(look,-10);
