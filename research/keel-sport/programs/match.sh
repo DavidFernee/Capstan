@@ -7,18 +7,21 @@
 set -eu
 [ $# -ge 5 ] || { sed -n 2,6p "$0"; exit 2; }
 here=$(cd "$(dirname "$0")/.." && pwd); list=$1 out=$2 w=$3 h=$4 samples=$5 thrift=${6:-60}
-# Each worker holds the whole ground, about 2 GB of it, and is told how much more it may use before it tidies up: as many workers as there is room for.
+case $out in /*) ;; *) out=$PWD/$out;; esac
+# Each worker holds the whole ground, 2 to 3 GB of it, and is told how much more it may use before it tidies up: as many workers as there is room for.
 free=$(awk '/^MemAvailable/{print int($2*85/100)}' /proc/meminfo 2>/dev/null || echo 8000000); cpus=$(getconf _NPROCESSORS_ONLN)
-room=$((free/3500000)); [ "$room" -ge 1 ] || room=1; [ "$room" -le "$cpus" ] || room=$cpus
+room=$((free/4300000)); [ "$room" -ge 1 ] || room=1; [ "$room" -le "$cpus" ] || room=$cpus
 workers=${7:-$room}; heap=$((free/workers*1024))
 figure=${FIGURE:-$here/../keel-athletes/build/figure}; photo=${MATCH_PHOTO:-$here/build/match_photo}
 mkdir -p "$here/build/figures"; part=$(mktemp -d); trap 'rm -rf "$part"' EXIT INT TERM
-stamp=$(cksum < "$figure" | cut -d' ' -f1)
+export takes=$here/../keel-athletes/football/takes
+stamp=$(cat "$figure" "$takes"/*.csv | cksum | cut -d' ' -f1)
 sed 's/#.*//' "$list" | grep -v '^ *$' > "$part/list"
 cd "$here/build/figures"
 grep -v '^view' "$part/list" | while read -r side who move ms ball coarse few x z turn; do echo "$side $who $move $ms $ball $coarse $few"; done | sort -u > "$part/wanted"
 export figure stamp
-xargs -r -P "$cpus" -L 1 sh -c 'f=$(echo "$stamp $*" | tr " " _).kfg; [ -s "$f" ] || { "$figure" "$@" > "$f.$$" && mv "$f.$$" "$f"; }' make < "$part/wanted"
+export figures=$here/build/figures
+xargs -r -P "$cpus" -L 1 sh -c 'cd "$takes"; f=$figures/$(echo "$stamp $*" | tr " " _).kfg; [ -s "$f" ] || { "$figure" "$@" > "$f.$$" && mv "$f.$$" "$f"; }' make < "$part/wanted"
 people=$(grep -v '^view' "$part/list" | while read -r side who move ms ball coarse few x z turn; do echo "${stamp}_${side}_${who}_${move}_${ms}_${ball}_${coarse}_${few}.kfg $x $z $turn"; done)
 view=$(grep '^view' "$part/list" | head -1 | sed 's/^view *//'); minutes=${view##* }; view=${view% *}
 i=0; pids=

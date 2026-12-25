@@ -13,9 +13,11 @@ List<int> heights(){List<int> l=new List<int>();l.push(1770);l.push(1660);l.push
 List<int> numbers(int side){List<int> l=new List<int>();int k=side*7+3;for(int i=0;i<16;i+=1){l.push(1+(i*13+k)%47);}return l;}
 export int number_of(int side,int who){return numbers(side)[who&15];}
 int dice3(int seed,int k,int most){return (dice(seed,k)+dice(seed,k+40)+dice(seed,k+80))*most*2/3069-most;}       // about nought, never beyond `most`
-export Athlete footballer(Paints p,int side,int who){
+export Athlete footballer(Paints p,int side,int who){return footballer_of(p,side,who,0,0);}
+// The same woman at a height, mm, and weight, kg, that are given: for two in contact, whose bodies were settled when their contact was worked out. 0: her own.
+export Athlete footballer_of(Paints p,int side,int who,int high,int heavy){
     int seed=211+side*97+who*13;int tall=1690;if(side<UMPIRE){tall=heights()[who&15]+dice3(seed,1,22);}
-    int kg=tall*tall/1000*(2275+dice3(seed,2,170)+(tall-1700)*3/10)/100000;int age=m_clamp(26+dice3(seed,3,9),18,39);
+    int kg=tall*tall/1000*(2275+dice3(seed,2,170)+(tall-1700)*3/10)/100000;if(high>0){tall=high;kg=heavy;}int age=m_clamp(26+dice3(seed,3,9),18,39);
     Athlete a=athlete(adult_of(Grown.Woman,tall,kg,age).trained(700+dice(seed,4)*160/1024),seed);
     // Skin and hair go together, and both sides are as mixed as each other.
     int k=dice(seed,5);if(k<620){a.b.melanin=120+dice(seed,6)*230/1024;int h=dice(seed,7);a.hair=0x5A3D28;if(h<240){a.hair=0xA57C48;}else if(h<330){a.hair=0x7A3E22;}else if(h>700){a.hair=0x2C1D15;}}
@@ -43,4 +45,8 @@ export Taking_ taken(Athlete a,int move,int ms,bool ball){
     a.pose=set_back_(footy_at(a.b,f,g,ms),home);
     if(ball&&o.shown){t.ball=p3(o.place.x-home.x,o.place.y,o.place.z-home.z);t.along=one_long(o.along);t.has=true;if(o.how<=BALL_RIGHT){a.holds(t.ball,t.along,OVAL_RAD*PER_MM,OVAL_HALF*PER_MM);}}
     return t;}
+// Two in contact, from football/takes: which of them, and the moment. Both are placed from the same origin, which is that of the take.
+export const int IN_CONTACT=200;export const int SECOND_OF_THEM=100;
+export List<string> takes(){List<string> l=new List<string>();l.push("tackle_front");l.push("tackle_side");l.push("tackle_behind");l.push("ruck_leap");l.push("ruck_wrestle");l.push("ruck_throw_in");l.push("ruck_leap_second");l.push("ruck_wrestle_second");l.push("ruck_throw_in_second");return l;}
+export Taking_ met(Athlete a,Pair p,bool second,int ms,bool ball){Taking_ t=new Taking_{ball:p.ball_at(ms),along:way(20,96,10),has:ball};a.held=new List<Held>();Played g=p.a;if(second){g=p.b;}a.pose=g.at(a.b,m_clamp(ms,0,p.lasts()));return t;}
 Stance set_back_(Stance p,P3 home){p.n[0]=p.n[0]-home.x/PER_MM;p.n[2]=p.n[2]-home.z/PER_MM;return p;}

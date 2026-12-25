@@ -1,3 +1,9 @@
 # Which files make up each program. Sourced by check.sh; $N is this folder.
 FOOT_=$N; N=research/keel-athletes; . "$N/sources.sh"; N=$FOOT_
-MOVES="$PHOTO $N/moves/form.cap $N/moves/play.cap $N/moves/kicks.cap $N/moves/footy.cap $N/moves/sketch.cap"
+# The moves, with everything that draws a person.
+MOVES="$PHOTO $N/moves/form.cap $N/moves/play.cap $N/moves/kicks.cap $N/moves/taken.cap $N/moves/footy.cap $N/moves/sketch.cap"
+# Two players in contact, with the physics and no clothes or furniture: together they are more than the compiler takes in one program.
+P_=research/keel-physics/lib; A_=research/keel-athletes/lib; K_=research/keel-k7/lib
+JOLT="$P_/number.cap $P_/solid.cap $P_/body.cap $P_/contact.cap $P_/solve.cap $P_/joint.cap $P_/world.cap"
+BOUTS="$K_/materials/materials.cap $K_/core/noise.cap $K_/core/mesh.cap research/keel-twin/lib/science/real.cap research/keel-furniture/lib/carved.cap lib/shroud/geom.cap lib/shroud/color.cap lib/shroud/path.cap lib/shroud/raster.cap lib/shroud/png.cap $A_/build.cap $A_/rig.cap $A_/thews.cap $A_/moves.cap $A_/plays.cap $A_/sports.cap $JOLT $N/moves/form.cap $N/moves/play.cap $N/moves/kicks.cap $N/moves/bodies.cap $N/moves/tackle.cap $N/moves/ruck.cap $N/moves/footy.cap $N/moves/sketch.cap"
+TAKES="tackle_front tackle_side tackle_behind ruck_leap ruck_wrestle ruck_throw_in ruck_leap_second ruck_wrestle_second ruck_throw_in_second"

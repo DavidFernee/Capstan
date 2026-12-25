@@ -19,8 +19,8 @@ Done means drawn, and passing `check.sh`.
 | Banana | `FOOTY_BANANA` | done |
 | Torpedo | `FOOTY_TORPEDO` | done |
 | Kick off the ground | `FOOTY_OFF_GROUND` | done |
-| Tackle: from the front, the side, behind and chasing | | next |
-| Ruck: throw-up, leap, wrestle, tap to a rover, boundary throw-in | | next |
+| Tackle: from the front, the side and behind, both players with weight | `tackled`, recorded in `takes/` | done |
+| Ruck: running leap at a throw-up, body on body, boundary throw-in, tap | `ruck`, recorded in `takes/` | done |
 | Spoil, smother, shepherd, bump, fend off | | to do |
 | Side step, balk, spin | | to do |
 | Umpires: throw-up, boundary throw-in, signals | | to do |
