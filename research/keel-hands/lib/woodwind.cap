@@ -9,15 +9,16 @@
 // a hole that it is shut or a key that it is down: both are read off where the hand has really got to.
 //
 // BREATH AND LIPS are not made by muscles here. They are planned for each note and follow it a little late, as a player's would; that is assumed.
-export struct Stop_ { string name;int side;int digit;int from;int round_;int out;int wide;int goes;int lies; }          // side 0 the left hand; digit 0 the thumb; from: down from the mouth end; round_: degrees round the pipe from its front, to the side the hand comes from; out: how far its top is from the pipe's middle; wide: hundredths of a millimetre; goes: how far a key goes down, nought for a hole; lies: how much nearer the open end the finger's tip is than the place, for a thumb that has two at once. Tenths of a millimetre
+export struct Stop_ { string name;int side;int digit;int from;int round_;int out;int wide;int goes;int lies;int starts;int stiff; }          // side 0 the left hand; digit 0 the thumb; from: down from the mouth end; round_: degrees round the pipe from its front, to the side the hand comes from; out: how far its top is from the pipe's middle; wide: hundredths of a millimetre; goes: how far a key goes down, nought for a hole; lies: how much nearer the open end the finger's tip is than the place, for a thumb that has two at once; starts, stiff: what sets a key moving, thousandths of a newton, and newtons a metre after that. Tenths of a millimetre
 export struct Pipe_ { string name;int long_;int stout;List<Stop_> stops;int thumb_rest;int lowest;List<int> down;List<int> breath;List<int> lip; }       // down: which stops are held for each note upwards from the lowest, bit by bit, or -1; breath: pascals; lip: thousandths of a newton
 export struct PipeGrip { int side;LivingHand h;Will k;List<Held_> things;P3 axis;P3 up_;P3 out;P3 in_;int mid;Wish idle;List<Wish> over;List<Wish> press;List<int> put_;List<int> key;List<List<int>> by;List<int> mends; }          // up_ to the mouth, out the way the holes face, in_ round to the side the hand comes from; mid: how far down the pipe the middle finger is; key: which of `things` a stop is, or -1
 export struct Winder { Pipe_ pipe;Tune_ tune;List<PipeGrip> hands;Bones b;int t;int blow;int bite;int tongue;
     void run(int ms){for(int i=0;i<ms;i+=1){self.tick();}}
     // Before the first note the hands take their places and feel that they are right.
-    void settles(int ms){for(int i=0;i<ms;i+=1){for(int s=0;s<2;s+=1){PipeGrip g=self.hands[s];if(i%2==0){g.k.order(g.h,self.wanted(g,0),2);}g.h.live(g.things);}}}
+    void settles(int ms){for(int i=0;i<ms;i+=1){for(int s=0;s<self.hands.len();s+=1){PipeGrip g=self.hands[s];if(i%2==0){g.k.order(g.h,self.wanted(g,0),2);}g.h.live(g.things);}}}
+    PipeGrip hand_of(int i){int side=self.pipe.stops[i].side;for(int s=0;s<self.hands.len();s+=1){if(self.hands[s].side==side){return self.hands[s];}}return self.hands[0];}
     int note_at(int t){int now=0;for(int i=0;i<self.tune.l.len();i+=1){if(self.tune.l[i].at_<=t){now=i;}}return now;}
-    void tick(){int t=self.t;self.t+=1;for(int s=0;s<2;s+=1){PipeGrip g=self.hands[s];if(t%2==0){g.k.order(g.h,self.wanted(g,t),2);}g.h.live(g.things);}
+    void tick(){int t=self.t;self.t+=1;for(int s=0;s<self.hands.len();s+=1){PipeGrip g=self.hands[s];if(t%2==0){g.k.order(g.h,self.wanted(g,t),2);}g.h.live(g.things);}
         Tone_ o=self.tune.l[self.note_at(t)];int press=0;int bite=0;int free=Q_ONE;if(t>=o.at_&&t<o.at_+o.long_){int i=o.midi-self.pipe.lowest;press=self.pipe.breath[i];bite=self.pipe.lip[i];if(o.tongued&&t<o.at_+TONGUED){free=0;}}
         self.blow+=(press*Q_ONE-self.blow)/30;self.bite+=(Q_ONE*bite/1000-self.bite)/25;self.tongue+=(free-self.tongue)/5;}
     Wish wanted(PipeGrip g,int t){Wish w=g.idle.again_();w.firm=1500;int held=self.pipe.down[self.tune.l[self.note_at(t+STARTS_BY)].midi-self.pipe.lowest];
@@ -27,9 +28,9 @@ export struct Winder { Pipe_ pipe;Tune_ tune;List<PipeGrip> hands;Bones b;int t;
             if(d==0&&g.by[now][7]!=0){for(int j=0;j<4;j+=1){int off=g.by[now][4+j]-q_to(q_div(g.h.bend(2+j),deg_(1)),16);g.mends[j]=m_clamp(g.mends[j]+off*e/1024,-MENDS*300,MENDS*300);w.n[2+j]=w.n[2+j]+g.mends[j]/300;}}}
         return w;}
     // How far the finger is off the rim of a hole, as a gap all the way round, 1/2^28 mm; nought when it is shut.
-    int lifted(int i){Stop_ o=self.pipe.stops[i];return off_rim(self.hands[o.side],self.b,o);}
+    int lifted(int i){Stop_ o=self.pipe.stops[i];return off_rim(self.hand_of(i),self.b,o);}
     // How far down a key is, 0 to 1 as 1/2^28.
-    int key_down(int i){Stop_ o=self.pipe.stops[i];PipeGrip g=self.hands[o.side];Held_ k=g.things[g.key[i]];return q_div(k.slid,k.far);}
+    int key_down(int i){PipeGrip g=self.hand_of(i);Held_ k=g.things[g.key[i]];return q_div(k.slid,k.far);}
     // Whether a stop is where the note now sounding wants it: a hole shut within a tenth of a millimetre, or lifted a millimetre; a key well down, or well up.
     bool right(int i){bool want=((self.pipe.down[self.tune.l[self.note_at(self.t)].midi-self.pipe.lowest]>>i)&1)==1;if(self.pipe.stops[i].goes==0){int gap=self.lifted(i);if(want){return gap<=qn(1,10);}return gap>=Q_ONE;}int k=self.key_down(i);if(want){return k>=qn(8,10);}return k<=qn(1,10);}
 }
@@ -48,7 +49,7 @@ export PipeGrip pipe_grip(Bones b,Pipe_ m,int side,int strength,List<List<int>> 
     Held_ t=held_bar(v_on(g.axis,up_,mm_(-1500)),v_on(g.axis,up_,mm_(1500)),mm_(m.stout));t.carried=true;g.things.push(t);
     if(side==1){Wish th=reaching(b,flat,0,v_on(v_on(g.axis,out,-mm_(m.stout-25)-b.thick[3]),up_,mm_(mid-m.thumb_rest)));for(int j=2;j<6;j+=1){g.idle.n[j]=th.n[j];}}
     for(int i=0;i<m.stops.len();i+=1){Stop_ s=m.stops[i];g.key.push(-1);if(s.side!=side){g.over.push(w);g.press.push(w);continue;}P3 o=place_of(g,s);P3 face=facing_(g,s);int p=3;if(s.digit>0){p=piece(s.digit-1,2);}int r=b.thick[p];int high_=OVER_HOLE;int into=INTO_HOLE;
-        if(s.goes>0){high_=OVER_KEY;into=INTO_KEY+s.goes;Held_ k=held_bar(v_on(o,face,-mm_(KEY_R)),v_on(o,face,-mm_(KEY_R+60)),mm_(KEY_R));k.carried=true;k.way=v_neg(face);k.far=mm_(s.goes);k.mass=qn(8,1000);k.weight=qn(600,1000);k.spring=200*Q_ONE;k.drag=qn(8,10);g.key[i]=g.things.len();g.things.push(k);}
+        if(s.goes>0){high_=OVER_KEY;into=INTO_KEY+s.goes*9/8;Held_ k=held_bar(v_on(o,face,-mm_(KEY_R)),v_on(o,face,-mm_(KEY_R+60)),mm_(KEY_R));k.carried=true;k.way=v_neg(face);k.far=mm_(s.goes);k.mass=qn(8,1000);k.weight=qn(s.starts,1000);k.spring=s.stiff*Q_ONE;k.drag=qn(8,10);g.key[i]=g.things.len();g.things.push(k);}
 P3 to=v_on(o,g.up_,-mm_(s.lies));if(s.digit==0){to=v_on(v_on(v_on(to,g.up_,mm_(by[i][0])),g.out,mm_(by[i][1])),g.in_,mm_(by[i][2]));}Wish d=reaching(b,flat,s.digit,v_on(to,face,r-mm_(into)));Wish u=reaching(b,d,s.digit,v_on(to,face,r+mm_(high_)));int k0=2;if(s.digit>0){k0=knuckle(s.digit-1);}for(int j=0;j<4&&s.digit>0;j+=1){d.n[k0+j]=d.n[k0+j]+by[i][j];u.n[k0+j]=u.n[k0+j]+by[i][j];}g.press.push(d);g.over.push(u);}
     for(int i=m.stops.len()-1;i>=0;i-=1){Stop_ s=m.stops[i];if(s.side!=side){continue;}int k=2;if(s.digit>0){k=knuckle(s.digit-1);}for(int j=k;j<k+4;j+=1){g.idle.n[j]=g.over[i].n[j];}}
     g.h=living_hand(b,strength,g.idle.degrees());g.h.upright(p3(0,Q_ONE/2,-Q_ONE*866/1000));return g;}
@@ -58,23 +59,42 @@ const int KEY_R=30;                                                       // hal
 // ways to reach a place, as how far to one side it aims, up the pipe, out from it and round it, tenths of a millimetre. The
 // last four numbers are how the digit was really bent when it was right, which it feels its way back to while playing.
 export List<List<int>> felt_out(Pipe_ m,int strength,int rounds){Bones b=bones(1000,1000);List<List<int>> by=untaught(m);
-    for(int side=0;side<2;side+=1){PipeGrip g=pipe_grip(b,m,side,strength,by);for(int i=0;i<m.stops.len();i+=1){Stop_ s=m.stops[i];if(s.side!=side){continue;}int k=2;if(s.digit>0){k=knuckle(s.digit-1);}
+    for(int side=0;side<2;side+=1){if(!uses(m,side)){continue;}PipeGrip g=pipe_grip(b,m,side,strength,by);for(int i=0;i<m.stops.len();i+=1){Stop_ s=m.stops[i];if(s.side!=side){continue;}int k=2;if(s.digit>0){k=knuckle(s.digit-1);}
         for(int n=0;n<rounds;n+=1){Wish w=g.idle.again_();w.firm=1500;Wish aim=g.press[i];P3 face=facing_(g,s);P3 want=v_on(v_on(place_of(g,s),g.up_,-mm_(s.lies)),face,b.thick[3]-mm_(s.goes+12));if(s.digit==0){aim=reaching(b,g.press[i].again_().wrist(0,0),0,v_on(v_on(v_on(want,g.up_,mm_(by[i][0])),g.out,mm_(by[i][1])),g.in_,mm_(by[i][2])));}for(int j=0;j<4;j+=1){w.n[k+j]=aim.n[k+j];if(s.digit>0){w.n[k+j]=w.n[k+j]+by[i][j];}}for(int t=0;t<200;t+=1){if(t%2==0){g.k.order(g.h,w,2);}g.h.live(g.things);}
             bool good=true;if(s.goes>0){Held_ e=g.things[g.key[i]];good=e.slid>=e.far*95/100;}else{good=off_rim(g,b,s)<=qn(3,100);}if(s.lies!=0){good=good&&off_rim(g,b,m.stops[0])<=qn(3,100);}if(good||n==rounds-1){for(int j=0;j<4;j+=1){by[i][4+j]=q_to(q_div(g.h.bend(k+j),deg_(1)),16);}break;}if(s.digit==0){P3 off=v_sub(want,back_in(g.h.laid_().at_[0],g.h.tip(0)));by[i][0]=m_clamp(by[i][0]+q_to(v_dot(off,g.up_),7000),-400,400);by[i][1]=m_clamp(by[i][1]+q_to(v_dot(off,g.out),7000),-400,400);by[i][2]=m_clamp(by[i][2]+q_to(v_dot(off,g.in_),7000),-400,400);continue;}
             for(int j=0;j<4;j+=1){by[i][j]=m_clamp(by[i][j]+(g.press[i].n[k+j]-q_to(q_div(g.h.bend(k+j),deg_(1)),16))*6/10,-1600,1600);}}}}return by;}
+bool uses(Pipe_ m,int side){for(int i=0;i<m.stops.len();i+=1){if(m.stops[i].side==side){return true;}}return false;}
 export List<List<int>> untaught(Pipe_ m){List<List<int>> l=new List<List<int>>();for(int i=0;i<m.stops.len();i+=1){l.push(new List<int>(8,0));}return l;}
 int off_rim(PipeGrip g,Bones b,Stop_ o){Laid l=g.h.laid_();Seat_ w=l.at_[0];int p=3;if(o.digit>0){p=piece(o.digit-1,2);}int r=b.thick[p];P3 a=back_in(w,l.at_[p].o);P3 e=back_in(w,b.tip(l,o.digit));P3 face=facing_(g,o);P3 m=place_of(g,o);int wide=mm_(10)*o.wide/2000;P3 side=v_cross(g.up_,face);int sum=0;if(o.digit==0){int more=mm_(THUMB_FLAT)-r;a=v_on(a,face,more);e=v_on(e,face,more);r+=more;}
     for(int k=0;k<4;k+=1){P3 x=m;if(k<2){x=v_on(m,g.up_,wide*(1-2*k));}else{x=v_on(m,side,wide*(5-2*k));}Near_ n=nearest_(a,e,x,v_on(x,p3(0,0,Q_ONE),64));sum+=q_max(v_len(v_sub(n.p,n.q))-r-mm_(FILLS),0);}return sum*250;}
-export Winder winder(Pipe_ m,Tune_ tune,int strength,List<List<int>> by){Bones b=bones(1000,1000);List<PipeGrip> l=new List<PipeGrip>();l.push(pipe_grip(b,m,0,strength,by));l.push(pipe_grip(b,m,1,strength,by));Winder w=new Winder{pipe:m,tune:tune,hands:l,b:b,t:0,blow:0,bite:0,tongue:0};w.settles(3000);return w;}
+export Winder winder(Pipe_ m,Tune_ tune,int strength,List<List<int>> by){Bones b=bones(1000,1000);List<PipeGrip> l=new List<PipeGrip>();for(int side=0;side<2;side+=1){if(uses(m,side)){l.push(pipe_grip(b,m,side,strength,by));}}Winder w=new Winder{pipe:m,tune:tune,hands:l,b:b,t:0,blow:0,bite:0,tongue:0};w.settles(3000);return w;}
 int bits(string which){List<int> l=signed_(which);int n=0;for(int i=0;i<l.len();i+=1){n+=1<<l[i];}return n;}
+Stop_ hole_on(string name,int side,int digit,int from,int round_,int out,int wide){return new Stop_{name:name,side:side,digit:digit,from:from,round_:round_,out:out,wide:wide,goes:0,lies:0,starts:0,stiff:0};}
+Stop_ key_on(string name,int side,int digit,int from,int round_,int out,int goes){return new Stop_{name:name,side:side,digit:digit,from:from,round_:round_,out:out,wide:0,goes:goes,lies:0,starts:600,stiff:200};}          // what a key's spring takes is assumed
 // A clarinet in B flat. The holes are a real one's, measured by Dalmont and others ("Analysis and optimisation of the tuning of the twelfths
 // for a clarinet resonator", arXiv physics/0309051, table 3), from the reed's tip. Which of its 24 holes lies under which finger is worked out
-// from the notes they open, as is where the keys' touches are: the paper does not say.
+// from the notes they sound in keel-physics's lib/orchestra, since the paper does not say. Where the keys' touches are is assumed.
 // Stops: 0 the left thumb's hole, 1 2 3 the left hand's, 4 5 6 the right hand's, 7 the register key, 8 the left little finger's G sharp, 9 the right little finger's low E.
-export Pipe_ clarinet(){List<Stop_> l=new List<Stop_>();l.push(new Stop_{name:"thumb",side:0,digit:0,from:2389,round_:180,out:150,wide:780,goes:0,lies:0});
-    List<int> at_=signed_("2522 2893 3188 3695 3910 4131");List<int> wide=signed_("490 570 480 790 770 970");for(int i=0;i<6;i+=1){l.push(new Stop_{name:$"hole_{i+1}",side:i/3,digit:i%3+1,from:at_[i],round_:0,out:145,wide:wide[i],goes:0,lies:0});}
-    l.push(new Stop_{name:"register",side:0,digit:0,from:2304,round_:180,out:179,wide:280,goes:20,lies:56});l.push(new Stop_{name:"g_sharp",side:0,digit:4,from:3390,round_:40,out:165,wide:710,goes:25,lies:0});l.push(new Stop_{name:"low_e",side:1,digit:4,from:4390,round_:35,out:165,wide:1160,goes:25,lies:0});
+export Pipe_ clarinet(){List<Stop_> l=new List<Stop_>();l.push(hole_on("thumb",0,0,2389,180,150,780));
+    List<int> at_=signed_("2522 2843 3082 3648 3910 4131");List<int> wide=signed_("490 660 790 810 770 970");for(int i=0;i<6;i+=1){l.push(hole_on($"hole_{i+1}",i/3,i%3+1,at_[i],0,145,wide[i]));}
+    Stop_ reg=key_on("register",0,0,2304,180,179,20);reg.lies=56;l.push(reg);l.push(key_on("g_sharp",0,4,3390,40,165,25));l.push(key_on("low_e",1,4,4390,35,165,25));
     List<int> down=new List<int>(13,-1);List<int> breath=new List<int>(13,3600);List<int> lip=new List<int>(13,1500);down[0]=bits("0 1 2 3 4 5 6 7 9");down[5]=bits("0 1 2 3 4 5 7");down[7]=bits("0 1 2 3 5 7");down[9]=bits("0 1 2 3 7 8");down[10]=bits("0 1 2 7");down[12]=bits("0 1 7");
     return new Pipe_{name:"clarinet",long_:6640,stout:135,stops:l,thumb_rest:3800,lowest:69,down:down,breath:breath,lip:lip};}
+// A flute with Boehm's keys. A hole that opens for a note stands where he put it: 670 mm shortened by a twelfth root of two for every semitone above
+// the low C, less 51.5 mm, from the cork (mcgee-flutes.com, "Boehm's Schema"); made 1.1 parts in a hundred shorter for an A of 440, and the
+// cork 17 mm above the mouth hole, from which `from` is measured. Where the keys are touched, and what they take to press, are assumed.
+// Stops: 0 the left thumb, 1 2 3 the left hand's, 4 5 6 the right hand's, 7 the right little finger's E flat. The lips' number is how far they are from the edge, thousandths of a millimetre.
+int flute_hole(int up){return q_to(q_mul(6624*Q_ONE,q_exp(-up*15505440)),1)-685;}
+export Pipe_ flute(){List<Stop_> l=new List<Stop_>();l.push(key_on("thumb",0,0,2900,180,150,25));for(int i=0;i<6;i+=1){int at_=flute_hole(signed_("11 10 9 6 5 4")[i]);if(i==0){at_-=30;}l.push(key_on($"key_{i+1}",i/3,i%3+1,at_,0,160,28));}l.push(key_on("e_flat",1,4,4790,30,160,28));for(int i=0;i<l.len();i+=1){l[i].starts=300;l[i].stiff=60;}
+    List<int> down=new List<int>(13,-1);List<int> breath=new List<int>(13,300);List<int> lip=new List<int>(13,8000);down[0]=bits("0 1 2 7");down[5]=bits("0 2 3 4 5 6");down[7]=bits("0 1 2 3 4 5 7");down[9]=bits("0 1 2 3 6 7");down[10]=bits("0 1 2 3 7");down[12]=bits("0 1 2 7");for(int i=5;i<13;i+=1){breath[i]=420+i*30;lip[i]=6600-i*60;}
+    return new Pipe_{name:"flute",long_:6020,stout:100,stops:l,thumb_rest:4120,lowest:69,down:down,breath:breath,lip:lip};}
+// The right hand on a trumpet in B flat: three valves side by side, 21.5 mm apart, each going 17 mm down on a spring that a weight of 100 g holds
+// half way (trumpetboards.com, "Valve Springs"). How far apart they are and how far they go are taken as usual, with no source. `from` runs along the row of valves,
+// and the pipe is the one the thumb stands under. The lips' number is the pitch they would buzz at alone, thousandths of a hertz.
+export Pipe_ trumpet(){List<Stop_> l=new List<Stop_>();for(int i=0;i<3;i+=1){Stop_ v=key_on($"valve_{i+1}",1,i+1,2000+i*215,0,420,170);v.starts=600;v.stiff=50;l.push(v);}
+    List<int> down=new List<int>(13,-1);List<int> breath=new List<int>(13,3000);List<int> lip=new List<int>(13,0);down[0]=bits("1");down[5]=bits("0 1");down[7]=bits("1");down[9]=bits("1 2");down[10]=bits("0 1");down[12]=bits("1");for(int i=0;i<13;i+=1){breath[i]=2400+i*140;lip[i]=q_to(q_mul(220*Q_ONE,q_exp(i*15505440)),1000);}
+    return new Pipe_{name:"trumpet",long_:4800,stout:70,stops:l,thumb_rest:2100,lowest:57,down:down,breath:breath,lip:lip};}
+export Pipe_ wind(int which){if(which==1){return flute();}if(which==2){return trumpet();}return clarinet();}
+export Tune_ wind_tune(int which,int tempo){int high=12;if(which==2){high=0;}return breathed(ode_to_joy(tempo),high,120000/tempo*2);}
 // The violin's tune for a player who breathes: so much higher, tongued where a note is said again and at the start of each bar of four crotchets.
 export Tune_ breathed(Air_ a,int higher,int bar){List<Tone_> l=new List<Tone_>();for(int i=0;i<a.l.len();i+=1){Bowed_ o=a.l[i];bool said=i==0||a.l[i-1].midi==o.midi||(o.at_-a.l[0].at_)%bar==0;l.push(new Tone_{at_:o.at_,long_:o.long_,midi:o.midi+higher,tongued:said});}return new Tune_{l:l,ends:a.ends,name:a.name};}

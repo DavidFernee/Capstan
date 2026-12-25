@@ -1,0 +1,46 @@
+// Keel hands: sticks. Two hands with a stick each at a pair of kettledrums.
+//
+//   Drummer d=drummer(drums_for_ode(112),1000);   d.run(4000);   Struck_ s=d.struck[0];      s.ms  s.drum  s.speed
+//
+// HOW A STICK IS HELD. It lies in the bend of the index finger with the thumb against its other side, and the other fingers close loosely
+// round it. The muscles hold it there by pressing.
+//
+// HOW IT STRIKES. The wrist bends back, whips down and, as soon as the touch is felt, lets the stick come away. The drum's skin is where it would be met with the hand level, and gives
+// like a stretched skin, throwing the stick back. Nobody says how fast the stick lands: that is read off where its end has got to.
+//
+// The stick has no weight of its own here. The skin's stiffness, 12 kN a metre in the first instant, is a kettledrum's tension of about 5 kN a metre worked
+// out for a felt end 30 mm across: assumed, with no measurement behind it.
+export struct Beat_ { int at_;int drum;int loud; }                           // ms; drum 0 the left hand's, 1 the right's; loud: thousandths
+export struct Struck_ { int ms;int drum;int speed;int felt;int long_; }                 // metres a second and newtons at the hardest, 1/2^28; long_: ms on the skin
+export struct StickHand { int side;LivingHand h;Will k;Wish hold;List<Held_> stick;P3 end_;P3 along;P3 at_;int skin;int was;bool on;int most;int quick;int met; }     // end_: the stick's end in the palm's frame; skin: how high the drum is, along the forearm's x
+export struct Drummer { List<Beat_> part;List<StickHand> hands;List<Struck_> struck;int t;int ends;
+    void run(int ms){for(int i=0;i<ms;i+=1){self.tick();}}
+    void tick(){int t=self.t;self.t+=1;for(int s=0;s<2;s+=1){StickHand g=self.hands[s];
+        if(t%2==0){Wish w=g.hold.again_();w.firm=1500;int to=self.bent(s,t);if(g.met>=0&&t-g.met<LETS_GO){to=WAITS;}w.wrist(to,0);g.k.order(g.h,w,2);}
+        // Where the stick's end is against the skin, how fast it is going, and the push it gets back.
+        int high=g.h.laid_().at_[0].put(g.end_).x-g.skin;int speed=(high-g.was)*1000;g.was=high;
+        if(high<0){int push=q_max(q_mul(-high,12000*Q_ONE)-q_mul(speed,8*Q_ONE),0);push=q_min(push,400*Q_ONE);if(!g.on){g.on=true;g.met=t;g.quick=-speed;g.most=0;self.struck.push(new Struck_{ms:t,drum:s,speed:-speed,felt:0,long_:0});}g.most=q_max(g.most,push);Struck_ k=self.struck[self.last_of(s)];k.felt=g.most;k.long_+=1;g.h.shoved_on(0,g.end_,p3(push,0,0));}
+        else{if(high>mm_(30)){g.on=false;}g.h.shoved(-1,p3(0,0,0));}
+        g.h.live(g.stick);}}
+    int last_of(int s){int k=self.struck.len()-1;while(k>0&&self.struck[k].drum!=s){k-=1;}return k;}
+    // How far the wrist is bent, degrees: back before a beat, down on it, and away.
+    int bent(int s,int t){int most=WAITS;for(int i=0;i<self.part.len();i+=1){Beat_ b=self.part[i];if(b.drum!=s){continue;}int u=t-(b.at_-LEADS);if(u<-UP_FOR||u>DOWN_FOR+AWAY){continue;}int back=WAITS-LIFT*b.loud/1000;
+            if(u<0){return WAITS+(back-WAITS)*eased_to((u+UP_FOR)*1024/UP_FOR,1024)/1024;}if(u<DOWN_FOR){return DOWN_TO;}most=DOWN_TO+(WAITS-DOWN_TO)*eased_to((u-DOWN_FOR)*1024/AWAY,1024)/1024;}return most;}
+}
+const int WAITS=-14;const int LIFT=20;const int DOWN_TO=2;const int LEADS=74;const int UP_FOR=170;const int DOWN_FOR=70;const int LETS_GO=110;const int AWAY=20;const int STICK_HALF=65;const int STICK_OUT=3000;          // degrees; ms; tenths of a millimetre: half the stick's thickness, and how far its end is from the index finger
+P3 bent_in(Bones b,Laid l,int f){Seat_ s=l.at_[piece(f,1)];return v_on(v_on(s.o,s.y,-b.long_[piece(f,1)]/2),s.x,-b.thick[piece(f,1)]-mm_(STICK_HALF+15));}
+StickHand stick_hand(Bones b,int side,int strength){Wish w=at_rest().wrist(0,0).thumb(24,20,20,24).finger(0,46,2,46,18).finger(1,52,0,56,24).finger(2,56,-3,58,26).finger(3,58,-8,58,26);
+    Laid l=laid_out();List<int> q=new List<int>();for(int j=0;j<BENDS;j+=1){q.push(deg_(1)*w.n[j]/16);}b.lay(l,q);Seat_ p=l.at_[0];P3 at_=back_in(p,bent_in(b,l,INDEX));P3 heel=back_in(p,bent_in(b,l,LITTLE));
+    // It runs from the little finger's bend, a little towards the heel of the hand, out past the index finger.
+    P3 along=v_unit(v_sub(at_,v_on(heel,p3(0,Q_ONE,0),mm_(HEEL))));P3 face=l.at_[piece(INDEX,1)].x;face=v_unit(v_on(face,along,-v_dot(face,along)));
+    Wish hold=w.again_();for(int f=0;f<4;f+=1){int k0=knuckle(f);int k1=middle(f);hold.n[k0]=hold.n[k0]+1*16;hold.n[k1]=hold.n[k1]+1*16;}Wish th=reaching(b,w,0,v_on(v_on(at_,face,-mm_(STICK_HALF+60)),along,-mm_(100)));for(int j=2;j<6;j+=1){hold.n[j]=th.n[j];}
+    Held_ s=held_bar(v_on(at_,along,-mm_(1000)),v_on(at_,along,mm_(STICK_OUT)),mm_(STICK_HALF));s.carried=true;List<Held_> l2=new List<Held_>();l2.push(s);P3 end_=v_on(at_,along,mm_(STICK_OUT));
+    LivingHand h=living_hand(b,strength,w.degrees());h.upright(p3(Q_ONE,0,0));int skin=p.put(end_).x-mm_(150);return new StickHand{side:side,h:h,k:will_(),hold:hold,stick:l2,end_:end_,along:along,at_:at_,skin:skin,was:Q_ONE,on:false,most:0,quick:0,met:-1};}
+const int HEEL=900;
+// Plays the part, hears how early or late each beat came, and next time starts it that much later or sooner.
+export List<Beat_> in_time(List<Beat_> part,int strength,int rounds){List<int> by=new List<int>(part.len(),0);for(int r=0;r<rounds;r+=1){Drummer d=drummer(started(part,by),strength);d.run(d.ends+200);for(int i=0;i<part.len();i+=1){int best=1<<40;for(int k=0;k<d.struck.len();k+=1){int off=part[i].at_-d.struck[k].ms;if(d.struck[k].drum==part[i].drum&&m_abs(off)<m_abs(best)){best=off;}}if(m_abs(best)<120){by[i]=by[i]+best;}}}return started(part,by);}
+List<Beat_> started(List<Beat_> part,List<int> by){List<Beat_> l=new List<Beat_>();for(int i=0;i<part.len();i+=1){l.push(new Beat_{at_:part[i].at_+by[i],drum:part[i].drum,loud:part[i].loud});}return l;}
+export Drummer drummer(List<Beat_> part,int strength){Bones b=bones(1000,1000);List<StickHand> l=new List<StickHand>();l.push(stick_hand(b,0,strength));l.push(stick_hand(b,1,strength));return new Drummer{part:part,hands:l,struck:new List<Struck_>(),t:0,ends:part[part.len()-1].at_};}
+// A part for two drums, A on the left and D on the right, to go under the tune in lib/fiddler. Written for this library: Beethoven's own drums are silent there.
+// Four crotchets to a bar; 1 is A, 2 is D, 0 a rest.
+export List<Beat_> drums_for_ode(int tempo){List<int> n=signed_("2 0 1 0 2 0 1 0 2 0 1 1 2 0 1 1 2 0 1 0 2 0 1 0 2 0 1 1 1 0 2 2 1 0 2 0 1 0 2 0 1 0 2 0 1 1 1 1 2 0 1 0 2 0 1 0 2 0 1 1 1 0 2 2");List<Beat_> l=new List<Beat_>();for(int i=0;i<n.len();i+=1){if(n[i]==0){continue;}int loud=600;if(i%4==0){loud=1000;}if(i>=n.len()-4){loud=1000;}l.push(new Beat_{at_:600+i*2*(30000/tempo),drum:n[i]-1,loud:loud});}return l;}

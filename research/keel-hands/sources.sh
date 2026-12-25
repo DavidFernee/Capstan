@@ -24,6 +24,7 @@ SOUND="$MOVING research/keel-furniture/lib/carved.cap $N/lib/strings.cap $N/lib/
 PIPED="$SEEN $N/lib/whistle.cap $N/lib/piper.cap $N/lib/piped.cap"
 BOWED="$N/lib/whistle.cap $N/lib/piper.cap $N/lib/fiddler.cap $N/lib/bow.cap"
 WINDED="$BOWED $N/lib/woodwind.cap"
+DRUMMED="$BOWED $N/lib/sticks.cap"
 FIDDLED="$SEEN $BOWED $N/lib/violin.cap $N/lib/fiddled.cap"
 PIPE_SOUND="$SOUND $N/lib/whistle.cap $N/lib/piper.cap"
 BACH="research/keel-movement/lib/movement.cap research/keel-movement/lib/bach.cap $N/lib/as_written.cap $N/lib/piece.cap"          # add to $PIANO or $SOUND
