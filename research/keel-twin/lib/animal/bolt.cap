@@ -10,8 +10,9 @@
 // Wilson 2011). Supposed: how far a frightened horse runs, how fast, and the way it comes round to look.
 export struct Strike { int down;int up;int x;int z; }                              // when a hoof came down and was lifted, ms from the start; and where, sixteenths of a mm
 export struct Spot { int x;int z;int face; }                                       // mm from where the horse was put, and which way it faces from how it was put
+export struct Jolt { int at_;int by;int side; }                                   // something that frightened it as it went: ms from the start, how much, and on which side (near +)
 export const int FOREVER=1<<40;const int TICK=10;const int TRAILS=490;
-export struct Run { Horse h;int began;int stopped;List<int> v;List<int> x;List<int> z;List<int> th;List<int> pace;List<int> round;List<Strike> s0;List<Strike> s1;List<Strike> s2;List<Strike> s3;Manner from;int least;int hard;
+export struct Run { Horse h;int began;int stopped;List<int> v;List<int> x;List<int> z;List<int> th;List<int> pace;List<int> round;List<Strike> s0;List<Strike> s1;List<Strike> s2;List<Strike> s3;Manner from;int least;int hard;List<Jolt> jolts;
     List<Strike> strikes(int f){if(f==0){return self.s0;}if(f==1){return self.s1;}if(f==2){return self.s2;}return self.s3;}
     int tick_(int ms){return m_clamp((ms-self.began)/TICK,0,self.v.len()-1);}
     int speed(int ms){if(ms<self.began||ms>=self.stopped){return 0;}return self.v[self.tick_(ms)];}
@@ -39,7 +40,11 @@ export struct Run { Horse h;int began;int stopped;List<int> v;List<int> x;List<i
     Manner manner(Manner standing,Manner running,int ms){int t=ms-self.began;int k=eased_(m_clamp(self.speed(ms)/3,0,1000));Manner m=between(standing,running,k);if(t<700){m=between(self.from,m,eased_(m_clamp(t*1000/700,0,1000)));}
         int fore=0;int hind=0;for(int f=0;f<4;f+=1){List<Strike> l=self.strikes(f);P3 p=self.seen_from(self.stopped,l[l.len()-1].x,l[l.len()-1].z);int far=m_min(m_abs(p.x-home(self.h,f,0).x)*1000/m_max(self.h.leg,1),270);if(f<2){fore=m_max(fore,far);}else{hind=m_max(hind,far);}}if(t<700){fore=m_max(self.from.low_fore,0);hind=m_max(self.from.low_hind,0);}m.low_fore=fore;m.low_hind=hind;
         // round a bend it leans in and looks the way it is going
-        int i=self.tick_(ms);int j=m_min(i+4,self.v.len()-1);int w=(self.th[j]-self.th[i])*1000/m_max((j-i)*TICK,1);int across=w*self.v[i]/10430;m.sway_z+=m_clamp(across*20/1000,-130,130);m.turn+=m_clamp(w/5,-22*182,22*182);m.go=self.going(t);return m;}
+        int i=self.tick_(ms);int j=m_min(i+4,self.v.len()-1);int w=(self.th[j]-self.th[i])*1000/m_max((j-i)*TICK,1);int across=w*self.v[i]/10430;m.sway_z+=m_clamp(across*20/1000,-130,130);m.turn+=m_clamp(w/5,-22*182,22*182);m.go=self.going(t);
+        for(int q=0;q<self.jolts.len();q+=1){self.shaken_(m,self.jolts[q],t);}return m;}
+    // Going, a frightened horse does not stop to look. Its head goes up and round to the thing while its body goes from it, it drops for a stride and drives on, ears back.
+    void shaken_(Manner m,Jolt j,int t){int u=t-j.at_;if(u<0||u>2600){return;}int up=eased_(m_clamp(u*1000/260,0,1000))*eased_(m_clamp((1500-u)*1000/1100,0,1000))/1000*j.by/1000;int after=eased_(m_clamp((u-300)*1000/400,0,1000))*eased_(m_clamp((2600-u)*1000/900,0,1000))/1000*j.by/1000;
+        m.neck+=up*13*182/1000;m.nose-=up*9*182/1000;m.turn+=j.side*up*20*182/1000;m.tilt+=j.side*up*4*182/1000;m.dip+=up*38/1000;m.white=m_max(m.white,up);m.flare=m_max(m.flare,up);m.lid=m.lid*(1000-up)/1000;m.near_ear+=(860-m.near_ear)*after/1000;m.off_ear+=(860-m.off_ear)*after/1000;m.tail+=after*6/10;m.carry=m_max(m.carry,up*7/10);}
 }
 Gait paced_(Horse h,int pace,int v){int k=v;if(pace<=1){k=m_clamp(v,1250,2000);}if(pace==2){k=m_clamp(v,2300,4400);}if(pace==3){k=m_clamp(v,5000,7600);}if(pace==4){k=m_max(v,8500);}int k2=m_isqrt(h.now*100000000/PATTERN)/10;Gait g=h.gaits(millimetres_a_second(k*k2/1000));
     int slow=m_clamp(1000-v*1000/m_max(k,1),0,1000);g.fore+=slow*13000/1000;g.hind+=slow*13000/1000;return g;}
@@ -54,12 +59,25 @@ Course path_(Spot p,int out_,int back,int most,int lasts,int hard){Course l=new 
         int fast=m_min(24000,5880*10430/m_max(v,1));int want=m_clamp(off*5/2,-fast,fast);w+=m_clamp(want-w,-640,640);th+=w*16/100;
         int c=cos_fine(th/16);int s=sin_fine(th/16);x-=v*c/16384*16/100;z+=v*s/16384*16/100;}
     return l;}
+// A way laid down beforehand, a hundredth of a second at a time: how far on a horse should be (mm from where it began), and how far to its near side.
+export struct Plan { List<int> on;List<int> aside; }
+// It is steered as a rider steers: a little ahead of itself, and never harder than it can push or its feet can hold. Its pace follows its speed, and it does not
+// break from one into another and back again at every small change.
+export Run follows(Horse h,Manner m,int began,Plan p,int hard){Course l=new Course{v:new List<int>(),x:new List<int>(),z:new List<int>(),th:new List<int>(),pace:new List<int>()};int v=0;int x=0;int z=0;int th=0;int w=0;int fine=0;int pace=1;int n=p.on.len();
+    for(int i=0;i<n;i+=1){l.v.push(v);l.x.push(x);l.z.push(z);l.th.push(th/16);if(pace<2&&v>2100){pace=2;}if(pace<3&&v>4700){pace=3;}if(pace<4&&v>8100){pace=4;}if(pace>3&&v<7300){pace=3;}if(pace>2&&v<4100){pace=2;}l.pace.push(pace);
+        int j=m_min(i+20,n-1);int goes=(p.on[j]-p.on[m_max(j-20,0)])*5;int a=m_clamp((goes-v)*3+(p.on[i]+x/16)*12/10,-3500,m_min(hard,30000000/m_max(v,1)));fine+=a;v+=fine/100;fine=fine%100;v=m_max(v,0);
+        // where it should be six tenths of a second from now, and so which way to point
+        int far=m_max(v*6/10,1500);int k=m_min(i+60,n-1);int off=m_clamp((p.aside[k]-z/16)*10430/far,-3600,3600)-th/16;int most=m_min(24000,5600*10430/m_max(v,1));int want=m_clamp(off*4,-most,most);w+=m_clamp(want-w,-900,900);th+=w*16/100;
+        int c=cos_fine(th/16);int s=sin_fine(th/16);x-=v*c/16384*16/100;z+=v*s/16384*16/100;}
+    return laid_(h,m,began,l,hard);}
 // Where a hoof stands under a horse that is going (go 1000) or not (0), mm.
 export P3 home(Horse h,int f,int go){int side=1;if(f%2==1){side=-1;}int rest=-570;int wide=122;if(f>1){rest=708-86*go/1000;wide=112;}int x=h.on_trunk(rest,0,0).x;if(f<2){x-=20*h.leg/1000*go/1000;}return p3(x+heel_(h,f),0,wide*side*h.trunk/1000*h.kind.wide/1000);}
 // m: how it stands as it begins (at the moment `began`), p: and where. out_, back: which way it goes, and which way it ends, 65536ths of a turn;
 // most: the fastest it goes, mm/s; lasts: ms until it begins to pull up; hard: how hard it can push, mm/s a second.
-export Run run_of(Horse h,Manner m,Spot p,int began,int out_,int back,int most,int lasts,int hard){Course l=path_(p,out_,back,most,lasts,hard);int n=l.v.len();
-    Run r=new Run{h:h,began:began,stopped:began+(n-1)*TICK,v:l.v,x:l.x,z:l.z,th:l.th,pace:l.pace,round:new List<int>(),s0:new List<Strike>(),s1:new List<Strike>(),s2:new List<Strike>(),s3:new List<Strike>(),from:m,least:0,hard:hard};int now=0;List<int> own=new List<int>();List<int> down=new List<int>(4,1);
+export Run run_of(Horse h,Manner m,Spot p,int began,int out_,int back,int most,int lasts,int hard){Course l=path_(p,out_,back,most,lasts,hard);return laid_(h,m,began,l,hard);}
+// The hooves of a horse that goes such a way.
+Run laid_(Horse h,Manner m,int began,Course l,int hard){int n=l.v.len();
+    Run r=new Run{h:h,began:began,stopped:began+(n-1)*TICK,v:l.v,x:l.x,z:l.z,th:l.th,pace:l.pace,round:new List<int>(),s0:new List<Strike>(),s1:new List<Strike>(),s2:new List<Strike>(),s3:new List<Strike>(),from:m,least:0,hard:hard,jolts:new List<Jolt>()};int now=0;List<int> own=new List<int>();List<int> down=new List<int>(4,1);
     for(int f=0;f<4;f+=1){P3 o=home(h,f,0);int side=1;if(f%2==1){side=-1;}put_(r,f,-200,o.x+m.step[f]*h.leg/1000,o.z+m.apart[f]*side*h.leg/1000,0);}
     // It gathers itself on its hind feet, and the forefeet leave first.
     own.push(24000);own.push(20000);own.push(3000);own.push(0);
@@ -71,7 +89,7 @@ export Run run_of(Horse h,Manner m,Spot p,int began,int out_,int back,int most,i
 int stride_(Run r,Gait g,int t,int before,int end,List<int> own,List<int> down){int step=g.milli*65536/100000;int now=(before+step)&65535;
     for(int f=0;f<4;f+=1){int d=g.duty(f);int off=((now-g.lands[f]-own[f]+32768)&65535)-32768;int is_=own[f]+step*(1000+m_clamp(off*1000/16384,-350,450))/1000;List<Strike> s=r.strikes(f);
         // a leg can trail only so far: past that the hoof has to come up, whatever its turn
-        if(down[f]==1&&t>60){Strike a=s[s.len()-1];P3 p=r.seen_from(r.began+t,a.x,a.z);P3 o=home(r.h,f,r.going(t));int far=p.x-o.x;if(t-a.down>120&&(far>TRAILS*r.h.leg/1000||m_abs(p.z-o.z)>330)){is_=m_max(is_,d);}}
+        if(down[f]==1&&t>60){Strike a=s[s.len()-1];P3 p=r.seen_from(r.began+t,a.x,a.z);P3 o=home(r.h,f,r.going(t));int far=p.x-o.x;if(t-a.down>120&&(far>(TRAILS+m_clamp((r.speed(r.began+t)-5000)/22,0,230))*r.h.leg/1000||m_abs(p.z-o.z)>330)){is_=m_max(is_,d);}}
         if(down[f]==1){if(is_>=d&&t<end-250){s[s.len()-1].up=t;down[f]=0*down[f];}else{is_=m_min(is_,d);}}
         else if(is_>=65536){is_=is_-65536;int stays=d*1000/65536*1000/m_max(g.milli,1);land_(r,f,t,t+stays/2);down[f]=down[f]+1;}
         own[f]=own[f]*0+is_;}

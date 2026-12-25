@@ -219,7 +219,7 @@ A horse at a steady pace is drawn from its speed and its place in the stride. On
 
 **Who runs.** When something goes off (`Mob.bangs`), a horse that is both nervous and badly frightened bolts half a second or so after its start. One that sees another go is likelier to follow, the more so the nearer it is; and a bold horse standing by makes it less likely, as an experienced companion did in an Aarhus study. So Flinch goes first, and Tinder and Magpie after her; Major, Bullet and Old Tom stand. Without Flinch, nobody runs. They keep clear of one another, pull up twenty to thirty metres off, come round to face the noise, stand high-headed with their tails up, and blow. Which traits count, and by how much, how fast they go and how far, is supposed. A tied horse does not run, nor break its rope.
 
-`programs/horse_stampede.cap` draws it, `programs/horse_bolt.cap` lists one horse's footfalls, and `programs/run_checks.cap` has 22 checks: through a whole bolt no hoof on the ground moves more than 4 mm, and every leg reaches its hoof.
+`programs/horse_stampede.cap` draws it, `programs/horse_bolt.cap` lists one horse's footfalls, and `programs/run_checks.cap` checks both this and the charge: through a whole bolt no hoof on the ground moves more than 4 mm, and every leg reaches its hoof.
 
 It leans into a bend by moving its body over its feet, not by tilting. It does not buck, rear, slip or stumble. It is not a vet's model.
 
@@ -241,7 +241,7 @@ A few hundred guide hairs are each bent, joint by joint, by weight and wind, and
 
 ## Checks
 
-`programs/horse_checks.cap`: 137 pass. `programs/life_checks.cap`: 126 pass. `programs/run_checks.cap`: 22 pass. They cover the measurements above, size, growth, refusals, gait, natures, hooves that stay put on a standing horse, legs that keep out of the body, heads that do not jump, and the gut, ribs and muscles against the table above. Most of those last were made from the same figures, so they show that the figures are drawn, not that they are right; the fall of the gut is the exception. At the trot, canter and gallop a planted foot moves 1 mm at most; at the walk, 8 mm.
+`programs/horse_checks.cap`: 137 pass. `programs/life_checks.cap`: 126 pass. `programs/run_checks.cap`: 47 pass. They cover the measurements above, size, growth, refusals, gait, natures, hooves that stay put on a standing horse, legs that keep out of the body, heads that do not jump, and the gut, ribs and muscles against the table above. Most of those last were made from the same figures, so they show that the figures are drawn, not that they are right; the fall of the gut is the exception. At the trot, canter and gallop a planted foot moves 1 mm at most; at the walk, 8 mm.
 
 They also found a fault in `render/light.cap` from #1222: `Roots.of` gave sixteen times the square root of any number under 256. It is corrected here. The ship and aircraft pictures were not redrawn.
 
@@ -249,7 +249,13 @@ They also found a fault in `render/light.cap` from #1222: `Roots.of` gave sixtee
 
 ![Riderless Walers in line at the gallop](images/waler-line.jpg)
 
-`programs/horse_line.cap` draws eight of the troop in line.
+`programs/horse_line.cap` draws eight of the troop in line, at one steady gallop.
+
+![A shell bursts in front of the line](images/waler-charge.jpg)
+
+`programs/horse_charge.cap` brings the same eight on from the trot through the canter to the gallop (`animal/charge`), each going its own way over the ground with every hoof planted. A hot horse breaks into the next pace early and is ahead of the line; an easy one hangs behind. When a shell bursts, those near it throw up their heads, look round at it with the whites of their eyes showing, lose a little ground, and swerve away, the nervous further than the bold. A horse that is crowded moves over and crowds the next, so the line opens at that place and closes again within about six seconds. Nobody rides them yet.
+
+In the checks no two come nearer than 2.8 metres, side to side, and the line is never more than 6.4 metres deep. The trot, canter and gallop are at 3.7, 6.6 and 11 m/s and follow one another within ten seconds, so that all can be seen; at Beersheba they took far longer. Those speeds, where the shells fall, how the bursts look and how far each horse swerves are supposed.
 
 | | |
 |---|---|
@@ -265,7 +271,7 @@ They also found a fault in `render/light.cap` from #1222: `Roots.of` gave sixtee
 
 - It is not a photograph. Close to, the coat is smoother than hair, the ears and eyelids are simple, and there is no sweat, foam or tack.
 - The shapes of the muscles, and all the veins and creases, are from general knowledge and by eye. They have been set beside photographs by eye, and not measured against a particular horse.
-- Only a horse that bolts changes gait or turns a corner. The others keep one pace on a straight line, do not stumble, and at the gallop do not steer round one another. The ground is level.
+- Horses do not stumble, fall or jump. A bolting horse and the line in the charge change gait and steer; others keep one pace on a straight line. The ground is level.
 - To graze, a horse sets one forefoot forward and the other back, which lets its shoulders down, and bends its neck to the ground: four seconds down and nearly five up, which is supposed and not timed from a horse. A horse finishes grazing before it does its trick. No grass is pulled, and the horse does not step on as it goes.
 - Manes and tails settle to a shape at each moment, under weight and the wind of going. They are not simulated through time, so they do not swing on after a stop. The dust is made to look right and is not calculated.
 - A portrait takes about 14 seconds on one core, and a frame of eight horses in line about 21. Far too slow for 800.

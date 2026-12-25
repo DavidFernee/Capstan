@@ -1,0 +1,36 @@
+// Keel library: animal/charge. A line of horses that comes on at the trot, the canter and the gallop, and what shells do to it.
+//
+//   Charge c=charge(eight,horses,shells,roots());    c.m       a Mob with every horse's way laid down;   c.front(ms)    where the line is
+//
+// The regiment came on at the trot, then the canter, and then the gallop (DEPOT.md and HORSES.md say from where). When, here, is cut short to be seen, and the
+// speeds are supposed. Each horse answers for itself: a hot one breaks into the next pace early and pulls ahead, an easy one late. A shell sends those near it
+// away from it, the nervous further; a horse pushed over pushes the next, so that no two come together.
+export struct Burst { int ms;int x;int z;int loud; }                               // when it bursts; how far ahead of the line's front then, mm; how far along the line; and how loud, 0 to 1000
+export const int LEAD=4000;const int ABREAST=4572;const int LASTS=1700;const int ROOM=2050;      // LEAD: ms the horses go before the first moment that is shown; ROOM: the least from horse to horse, mm
+export struct Charge { Mob m;List<Burst> shells;
+    // How far the front of the line has come by a moment, mm.
+    int front(int ms){return came_((ms+LEAD)/10*10)+(came_((ms+LEAD)/10*10+10)-came_((ms+LEAD)/10*10))*((ms+LEAD)%10)/10;}
+    // Smoke and earth of the bursts.
+    void smokes(Dust d,int ms){for(int k=0;k<self.shells.len();k+=1){Burst q=self.shells[k];int t=ms-q.ms;if(t<0||t>9000){continue;}int x=-self.front(q.ms)-q.x;
+        // earth thrown up in a column that spreads as it falls, and the smoke that hangs where it stood
+        for(int i=0;i<64;i+=1){int s=i+k*90;int a=dice(s,1)*4;int out_=dice(s,2);int up=dice(s,3);int fast=1000-m_clamp(t*10/(5+up/200),0,1000);int go=1000-fast*fast/1000*fast/1000;int far=(120+out_*(1200-up*7/10)*2/1000)*go/1000+t*(20+out_/12)/1000*6;int high=m_max((250+up*44/10)*go/1000-m_max(t-500,0)*(1100-up)*9/10000,110);int big=(230+dice(s,4)*45/100)*(350+go*65/100)/1000+t*15/100;
+            d.puff(p3(x+m_cos(a&4095)*far/16384+t*4/100,high,q.z+m_sin(a&4095)*far/16384),big,m_max(1000-t/8,60)*(1150-up*5/10)/1000*13/10,(i*7+k*13)%61);}}}
+}
+// The pace of the whole, mm a second, at a moment from the start; and the distance come.
+int pace_at_(int t){int v=m_clamp(t*17/10,0,3700);v+=2900*eased_(m_clamp((t-LEAD-2600)*10/22,0,1000))/1000;v+=4400*eased_(m_clamp((t-LEAD-6000)*10/38,0,1000))/1000;return v;}
+int came_(int t){int s=0;for(int k=0;k<t;k+=40){s+=pace_at_(k)*m_min(40,t-k)/1000;}return s;}
+// How far a horse is pushed aside by what has burst, at a moment, before the others have their say.
+int pushed_(Charge c,Nature q,int z,int t){int all=0;for(int k=0;k<c.shells.len();k+=1){Burst s=c.shells[k];int u=t-s.ms-LEAD-300+q.nerve*12/100;if(u<0){continue;}int dz=z-s.z;int away=1;if(dz<0){away=-1;}int near=m_clamp(1000-m_max(m_abs(dz)-900,0)*1000/11000,0,1000);int much=(900+(1300-q.heart)*19/10)*near/1000*s.loud/1000;all+=away*much*eased_(m_clamp(u*10/9,0,1000))/1000*eased_(m_clamp((6200-u)*10/42,0,1000))/1000;}return all;}
+export Charge charge(List<int> who,List<Burst> shells,Roots root){Charge c=new Charge{m:mob(),shells:shells};int n=who.len();int ticks=(LEAD+LASTS*10)/10;List<Plan> plans=new List<Plan>();List<int> came=new List<int>();int sum=0;for(int i=0;i<ticks;i+=1){came.push(sum/100);sum+=pace_at_(i*10);}
+    for(int i=0;i<n;i+=1){c.m.add(trooper(who[i],root),0,i*ABREAST+some(i,7,260),0);plans.push(new Plan{on:new List<int>(),aside:new List<int>()});}
+    for(int t=0;t<ticks;t+=1){int ms=t*10;List<int> z=new List<int>();for(int i=0;i<n;i+=1){Nature q=c.m.h[i].nature;
+            // a hot horse is ahead of the order, and an easy one behind it
+            int early=(q.fire-q.ease)*7/10;int at_=m_clamp((ms+early)/10,0,ticks-1);int on=came[at_]+(came[m_min(at_+1,ticks-1)]-came[at_])*0;int base=came[t]+(on-came[t])*6/10+(q.fire-500)*m_min(ms,9000)/6000+(90+q.fire/4)*m_sin((ms*(3+q.nerve/300)/14+i*700)&4095)/16384*m_min(ms,3000)/3000;
+            for(int k=0;k<shells.len();k+=1){Burst s=shells[k];int u=ms-s.ms-LEAD-250;if(u>0&&m_abs(c.m.z[i]-s.z)<9000){base-=(1000-q.heart+300)*4/10*s.loud/1000*eased_(m_clamp(u*10/7,0,1000))/1000*eased_(m_clamp((3600-u)*10/26,0,1000))/1000;}}      // checked for a stride, and then it makes it up
+            plans[i].on.push(m_max(base,0));z.push(c.m.z[i]+(50+q.nerve/4)*m_sin((ms*(2+q.nerve/350)/13+i*1900)&4095)/16384*m_min(ms,3000)/3000+pushed_(c,q,c.m.z[i],ms));}
+        // room for each: pushed out from the middle of the trouble, one after another, both ways
+        for(int pass_=0;pass_<3;pass_+=1){for(int i=1;i<n;i+=1){int gap=z[i]-z[i-1];if(gap<ROOM){z[i]=z[i]+(ROOM-gap)/2;z[i-1]=z[i-1]-(ROOM-gap+1)/2;}}for(int i=n-1;i>0;i-=1){int gap=z[i]-z[i-1];if(gap<ROOM){z[i]=z[i]+(ROOM-gap)/2;z[i-1]=z[i-1]-(ROOM-gap+1)/2;}}}
+        for(int i=0;i<n;i+=1){plans[i].aside.push(z[i]-c.m.z[i]);}}
+    for(int i=0;i<n;i+=1){joins_(c,i,plans[i]);}return c;}
+void joins_(Charge c,int i,Plan p){Horse h=c.m.h[i];Nature q=h.nature;Life l=charging(q,24);c.m.lives_as(l);int began=l.clock-LEAD;c.m.goes(i,jolted_(c,i,q,follows(h,l.shown(q,0,began),began,p,5000)));}
+Run jolted_(Charge c,int i,Nature q,Run r){for(int k=0;k<c.shells.len();k+=1){Burst s=c.shells[k];int dz=s.z-c.m.z[i];int side=1;if(dz<0){side=-1;}int by=m_clamp((1000-m_max(m_abs(dz)-2000,0)/26)*(1300-q.heart)/650*s.loud/1000,0,1000);if(by>80){r.jolts.push(new Jolt{at_:s.ms+LEAD+240-q.nerve*11/100,by:by,side:side});}}return r;}
