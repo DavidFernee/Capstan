@@ -1,0 +1,30 @@
+// Keel cricket: delivery. One ball, from the hand to the wicket: how it must leave the hand to go where it is wanted, and what then happens.
+//
+//   Aim a=aim(from,speed,to_x,to_y,spin);   Told r=bowled(a,w,rows);
+//
+// z is nought at middle stump and -20.12 m at the bowler's. The ball flies and bounces as keel-ball's cricket ball does.
+export const int PITCH=5400920375;                                                 // 20.12 m, Law 6
+export const int CREASE=327491256;                                                 // 1.22 m, Law 7
+export struct Aim { P3 from;P3 going;P3 spin;P3 pitched;P3 arrives;P3 arriving;int flight;bool found; }
+Ball ball_from(P3 from,P3 going,P3 spin){Ball b=cricket_ball();b.at_=from;b.speed=going;b.spin=spin;b.lies=new Seat_{o:p3(0,0,0),x:p3(0,Q_ONE,0),y:p3(Q_ONE,0,0),z:p3(0,0,-Q_ONE)};return b;}
+// Flies until its front is `short_` before the stumps' middles.
+void flown(Ball b,Aim a,int short_){Ground g=cricket_pitch();int n=0;while(n<2000&&b.at_.z<-short_&&b.speed.z>Q_ONE){b.live(g);n+=1;if(b.bounces==1&&b.down&&a.pitched.z==0){a.pitched=b.struck;}}a.arrives=b.at_;a.arriving=b.speed;a.flight=n;}
+// Tries one way after another until the ball arrives at x, y: up and down by halving, and sideways by what the last try missed by. It bounces once.
+export Aim aim(P3 from,int speed,int x,int y,P3 spin){
+    P3 o=p3(0,0,0);Aim a=new Aim{from:from,going:o,spin:spin,pitched:o,arrives:o,arriving:o,flight:0,found:false};int side=q_div(x-from.x,-from.z);int lo=-qn(20,100);int hi=qn(1,100);       // slopes down; steeper pitches shorter and so comes through higher
+    for(int i=0;i<26;i+=1){int m=(lo+hi)/2;P3 u=v_unit(p3(side,m,Q_ONE));a.going=v_by(u,speed);a.pitched=o;Ball b=ball_from(from,a.going,spin);flown(b,a,qn(60,1000));if(b.bounces==0||(b.bounces==1&&a.arrives.y<y)){hi=m;}else{lo=m;}side+=q_div(x-a.arrives.x,-from.z);}
+    a.found=q_abs(a.arrives.x-x)<qn(2,1000)&&q_abs(a.arrives.y-y)<qn(5,1000);return a;}
+// ---- a row for each thing at a moment: what,ms/100 of..., place in hundredths of a millimetre, the ways its long axis and its x point in millionths
+export string thing_row(int kind,int us,P3 at_,Seat_ s){return $"{kind},{us},{q_to(at_.x,100000)},{q_to(at_.y,100000)},{q_to(at_.z,100000)},{q_to(s.y.x,1000000)},{q_to(s.y.y,1000000)},{q_to(s.y.z,1000000)},{q_to(s.x.x,1000000)},{q_to(s.x.y,1000000)},{q_to(s.x.z,1000000)}";}
+// The whole of it. rows: written every millisecond from the hand on; time nought is when the ball is let go. Things: 0 to 2 stumps, 3 and 4 bails, 5 the ball.
+export int bowled(Aim a,Wicket w,int after_ms,List<string>? rows){
+    Ball b=ball_from(a.from,a.going,a.spin);Ground g=cricket_pitch();int ms=0;while(ms<2000&&b.at_.z<-qn(150,1000)&&b.speed.z>Q_ONE){if(let l=rows){l.push(thing_row(5,ms*1000,b.at_,b.lies));}b.live(g);ms+=1;}
+    w.run(40);w.t=0;for(int i=0;i<w.told.len();i+=1){w.told[i]=false;}w.log.clear();w.meets(b.at_,b.speed,b.spin,b.lies);
+    for(int k=0;k<after_ms;k+=1){if(let l=rows){for(int i=0;i<3;i+=1){l.push(thing_row(i,(ms+k)*1000,w.stumps[i].at_,w.stumps[i].axis));}for(int i=0;i<2;i+=1){l.push(thing_row(3+i,(ms+k)*1000,w.bails[i].at_,w.bails[i].axis));}l.push(thing_row(5,(ms+k)*1000,w.ball.at_,w.ball.axis));}w.run(1);}
+    return ms;}
+// The last of a ball's flight and all that follows, in steps of a hundred thousandth of a second: the clock starts `before` ms ahead of the ball reaching the wicket.
+export struct Coming { Ball b;int wait;int part;
+    void on(Wicket w){if(self.wait>0){self.part+=1;if(self.part>=BEATS/1000){self.part=0;self.b.live(cricket_pitch());self.wait-=1;if(self.wait==0){w.meets(self.b.at_,self.b.speed,self.b.spin,self.b.lies);}}}w.on();}
+}
+export Coming coming(Aim a,int before){Ball b=ball_from(a.from,a.going,a.spin);Ground g=cricket_pitch();int left=before;Ball t=ball_from(a.from,a.going,a.spin);int ms=0;while(ms<2000&&t.at_.z<-qn(56,1000)){t.live(g);ms+=1;}
+    for(int i=0;i<ms-before;i+=1){b.live(g);}return new Coming{b:b,wait:m_max(left-3,1),part:0};}

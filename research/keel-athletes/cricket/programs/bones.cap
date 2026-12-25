@@ -1,0 +1,11 @@
+// A batter's bones, told as numbers:   bones STROKE MS MS ...    STROKE 3 is a fast bowler       every line: ms, a name, x y z in mm; then the angles inside the knees and elbows
+int whole_(Tainted a){if(let v=validate_int(a)){return v;}return -1;}
+void dot(int ms,string n,P3 p){println($"{ms} {n} {p.x/PER_MM} {p.y/PER_MM} {p.z/PER_MM}");}
+int main(){List<Tainted> l=args(12,8,96);if(l.len()<2){return 2;}int which=whole_(l[0]);if(which<0||which>STROKES){return 2;}Physique man=adult_of(Grown.Man,1880,88,26);Played v=played(man,fast_action());bool bowls=which==STROKES;if(bowls){which=0;}Batter t=batter(adult_of(Grown.Man,1810,82,27),which);
+    for(int i=1;i<l.len();i+=1){int ms=whole_(l[i]);if(ms<0||ms>5000){return 2;}Stance p=t.at(ms);Physique b_=t.b;if(bowls){p=v.at(man,ms);b_=man;}Rig r=boned(b_,p);int up=(p.up)*PER_MM;int low=1<<30;for(int s=0;s<2;s+=1){for(int w=0;w<2;w+=1){low=m_min(low,sole_place(b_,r,s,w).y);}}
+        Hold h=t.s.hold_at(ms);dot(ms,"waist",r.waist.o);dot(ms,"neck",r.neck.o);dot(ms,"head",r.head.o);dot(ms,"nose",r.head.put(0,0,110*PER_MM));for(int s=0;s<2;s+=1){dot(ms,$"hip{s}",r.thigh[s].o);dot(ms,$"knee{s}",r.shin[s].o);dot(ms,$"ankle{s}",r.foot[s].o);dot(ms,$"heel{s}",sole_place(b_,r,s,0));dot(ms,$"toe{s}",sole_place(b_,r,s,1));dot(ms,$"shoulder{s}",r.upper[s].o);dot(ms,$"elbow{s}",r.fore[s].o);dot(ms,$"wrist{s}",r.hand[s].o);dot(ms,$"grip{s}",hand_mid(b_,r,s));}
+        Lead b=held_by(bowls,t,p,ms);dot(ms,"butt",along_by(b.grip,b.along,-90*PER_MM));dot(ms,"splice",along_by(b.grip,b.along,215*PER_MM));dot(ms,"tip",along_by(b.grip,b.along,780*PER_MM));dot(ms,"face",along_by(along_by(b.grip,b.along,640*PER_MM),b.face,100*PER_MM));
+        println($"{ms} angles knees {knee_of(r,0)} {knee_of(r,1)} elbows {elbow_of(r,0)} {elbow_of(r,1)} firm {h.top} {h.bottom} hands {far_apart(hand_mid(b_,r,0),hand_mid(b_,r,1))/PER_MM} low {low/PER_MM} up {up/PER_MM} hips {r.pelvis.o.z/PER_MM} feet {far_apart(r.foot[0].o,r.foot[1].o)/PER_MM}");}
+    return 0;}
+P3 sole_place(Physique b,Rig r,int s,int which){int h=b.tall*PER_MM;int z=-h*152/1000*26/100;if(which==1){z=h*152/1000*70/100;}return r.foot[s].put(0,-h*46/1000,z);}
+Lead held_by(bool bowls,Batter t,Stance p,int ms){if(bowls){return new Lead{at:0,grip:p3(0,0,0),along:p3(0,0,0),face:p3(0,0,0)};}return t.bat(p,ms);}

@@ -1,0 +1,63 @@
+// Keel cricket: bowling. One ball, with the people in it: a bowler runs in and bowls, a batter plays a stroke, and the ball does what it does.
+//
+//   Ball_ d=ball_bowled(THROUGH_THE_GATE,40,2,220,20);  d.bowler_at(ms); d.batter_at(ms);        ms: from when the ball leaves the hand
+//
+// The ball leaves from where the bowler's fingers are and has to be bowled from there. The batter is not told where it will go and nobody is
+// told whether it hits: how near it comes to bat, pads and body is measured (`near`), and what the wicket does is lib/wicket's to say.
+export const int CREASE_MM=1220;export const int PITCH_MM=20120;
+// Somebody turned to face the other way, as the batter does.
+export Stance about_face(Stance a){Stance p=standing_pose();p.up=a.up;p.on=a.on;for(int i=0;i<a.n.len();i+=1){p.n[i]=a.n[i];}p.n[0]=-a.n[0];p.n[2]=-a.n[2];for(int k=0;k<3;k+=1){p.n[3+k*3]=a.n[3+k*3]+180;}for(int s=0;s<2;s+=1){for(int w=0;w<9;w+=1){if(w==7){continue;}int o=12+s*27+w*3;p.n[o]=-a.n[o];p.n[o+2]=-a.n[o+2];}}return p;}
+Lead lead_about(Lead l,int x,int z){return new Lead{at:l.at,grip:p3(x*PER_MM-l.grip.x,l.grip.y,z*PER_MM-l.grip.z),along:p3(-l.along.x,l.along.y,-l.along.z),face:p3(-l.face.x,l.face.y,-l.face.z)};}
+P3 in_metres(P3 p){return p3(q_div(q_int(p.x),q_int(1000*PER_MM)),q_div(q_int(p.y),q_int(1000*PER_MM)),q_div(q_int(p.z),q_int(1000*PER_MM)));}
+void arm_way(Stance p,int s,int ux,int uy,int uz,int fx,int fy,int fz,int curl){p.upper_arm(s,ux,uy,uz);p.forearm(s,fx,fy,fz);p.hand(s,fx,fy,fz);int in_=2*s-1;p.palm(s,in_*(m_abs(fy)+m_abs(fz))/2+in_,-in_*fx/2,0);p.fingers(s,curl,100,curl*6/10);}
+// Right arm over the wicket, side on. It joins the running at its left foot. The bound off the left foot, the back foot down (270 ms), the front
+// foot down (430) with that knee all but straight, and the ball gone 100 ms after; then the arm across the body and a stride on. The timing
+// and the front knee are from studies of fast bowlers (SOURCES.md); the shapes between are written by eye.
+export Movement fast_action(){Movement m=movement("fast bowling",BY_HAND,RIGHT_SIDE,530);int l=LEFT_SIDE;int r=RIGHT_SIDE;
+    Stance a=running();bow_(a,4,8,2,-8,8,0,0,2,0);stand_(a,l,2,-94,34,3,-88,-46,8,0,99);stand_(a,r,-3,-88,46,-4,-26,-96,-4,-88,46);arm_way(a,r,-30,-88,-36,10,20,97,500);arm_way(a,l,26,-94,18,-20,8,97,500);m.beat(0,a,l);
+    Stance b=running();bow_(b,-10,2,0,-24,-2,-4,-4,2,0);stand_(b,l,2,-92,-42,2,-82,-58,4,-84,54);stand_(b,r,-6,-54,84,-6,-80,-60,-10,0,99);arm_way(b,l,24,20,95,-20,90,40,300);arm_way(b,r,-24,-70,66,30,50,80,360);m.beat(100,b,IN_AIR);
+    Stance c=standing_pose();bow_(c,-46,-6,-2,-60,-12,-8,-12,4,0);stand_(c,r,-12,-92,40,-8,-99,10,-60,0,80);stand_(c,l,2,-74,66,4,-70,-70,10,-30,95);arm_way(c,l,16,80,56,0,97,20,300);arm_way(c,r,-24,-66,70,10,40,90,360);m.beat(270,c,r);
+    Stance d=standing_pose();bow_(d,-46,-8,-4,-60,-14,-10,-14,6,0);stand_(d,r,-14,-98,2,-8,-88,-44,-60,0,80);stand_(d,l,6,-56,82,4,-66,74,10,20,97);arm_way(d,l,16,60,78,10,80,60,300);arm_way(d,r,-24,-92,-30,-14,-97,-10,360);m.beat(350,d,r);
+    Stance e=standing_pose();bow_(e,-34,-4,-2,-46,-8,-6,-10,8,0);stand_(e,l,6,-76,64,4,-82,58,8,16,98);stand_(e,r,-14,-90,-42,-8,-70,-70,-40,-60,60);arm_way(e,l,26,6,97,20,10,96,340);arm_way(e,r,-34,-14,-93,-26,-4,-96,360);m.beat(430,e,l);
+    Stance g=standing_pose();bow_(g,-6,8,6,-14,14,20,-4,12,0);stand_(g,l,4,-92,40,3,-94,32,8,0,99);stand_(g,r,-20,-86,-44,-10,-50,-86,-20,-84,20);arm_way(g,l,50,-60,40,10,-60,70,500);arm_way(g,r,-20,82,-52,-14,90,-40,360);m.beat(490,g,l);
+    Stance h=standing_pose();bow_(h,10,16,8,10,26,26,0,10,0);stand_(h,l,4,-97,22,3,-98,16,8,0,99);stand_(h,r,-26,-90,-26,-10,-34,-94,-16,-92,0);arm_way(h,l,46,-80,-30,30,-80,20,500);arm_way(h,r,-24,96,14,-14,97,18,300);m.beat(530,h,l);
+    Stance k=standing_pose();bow_(k,34,30,8,48,50,14,2,-6,0);stand_(k,l,4,-99,0,3,-99,0,6,0,99);stand_(k,r,-14,-88,24,-6,-20,-97,-8,-90,-30);arm_way(k,l,50,-10,-86,30,20,-92,460);arm_way(k,r,24,-30,92,44,-60,66,300);m.beat(610,k,l);
+    Stance n=running();bow_(n,18,24,2,30,36,4,0,-4,0);stand_(n,l,3,-90,-42,3,-76,-64,4,-86,50);stand_(n,r,-2,-60,80,-2,-88,-40,-6,0,99);arm_way(n,r,44,-80,-20,50,-70,-40,320);arm_way(n,l,60,-20,-70,40,-40,-80,460);m.beat(710,n,IN_AIR);
+    Stance o=running();bow_(o,6,14,-1,8,20,1,0,0,0);stand_(o,r,-4,-88,46,-2,-99,-2,-6,8,99);stand_(o,l,2,-94,-26,3,-40,-90,4,-90,-40);arm_way(o,r,-10,-94,-10,20,-60,76,500);arm_way(o,l,40,-80,10,-10,-40,90,500);m.beat(820,o,r);
+    Stance q=running();bow_(q,-2,10,-1,-6,14,1,0,2,0);stand_(q,r,-2,-92,-38,-2,-80,-58,-4,-84,54);stand_(q,l,3,-60,80,3,-82,-56,6,0,99);arm_way(q,r,-30,-70,62,10,-10,97,500);arm_way(q,l,34,-80,-50,10,-60,76,500);m.beat(960,q,r);return m;}
+export struct Ball_ { Physique bowler;Played bowls;Played runs;Batter bat_;Aim aim_;int bx;int bz;int tx;int tz;int lead;int stride;int joined_x;int joined_z;    // where bowler and batter stand, mm; lead: how far into the stroke the batter is when the ball is let go
+    Stance bowler_at(int ms){int u=ms+self.bowls.m.strikes;if(u>=0){Stance p=self.bowls.at(self.bowler,m_min(u,self.bowls.m.lasts()));p.n[0]+=self.bx;p.n[2]+=self.bz;return p;}
+        int r=410+u;int back=0;while(r<0){r+=640;back+=1;}Stance p=self.runs.at(self.bowler,r);p.n[0]+=self.bx+self.joined_x;p.n[2]+=self.bz+self.joined_z-back*self.stride;return p;}
+    Stance batter_own(int ms){return self.bat_.at(m_clamp(ms+self.lead,0,self.bat_.s.m.lasts()));}
+    Stance batter_at(int ms){Stance p=about_face(self.batter_own(ms));p.n[0]+=self.tx;p.n[2]+=self.tz;return p;}
+    Lead bat_at(int ms){Stance p=self.batter_own(ms);return lead_about(self.bat_.bat(p,m_clamp(ms+self.lead,0,self.bat_.s.m.lasts())),self.tx,self.tz);}
+    // How much daylight there is between the ball, its middle at `c`, and each thing the batter is or holds, mm. Under nought they would be in each other.
+    int near(P3 c,int ms,List<string> what){
+        Physique b=self.bat_.b;Rig r=boned(b,self.batter_at(ms));Lead l=self.bat_at(ms);int best=1<<30;string name="";int ball=36*PER_MM;
+        P3 w=one_long(across_both(l.face,l.along));P3 d=less(c,l.grip);int u=boxed_(dot_(d,w),dot_(d,l.along)-(498*PER_MM),dot_(d,l.face)+5*PER_MM,54*PER_MM,282*PER_MM,30*PER_MM)-ball;if(u<best){best=u;name="bat";}
+        u=rod_off(c,along_by(l.grip,l.along,-90*PER_MM),along_by(l.grip,l.along,240*PER_MM),17*PER_MM)-ball;if(u<best){best=u;name="handle";}
+        for(int s=0;s<2;s+=1){P3 q=r.shin[s].back(c);u=boxed_(q.x,q.y+(r.shank-130*PER_MM)/2,q.z-25*PER_MM,92*PER_MM,(r.shank+130*PER_MM)/2,80*PER_MM)-ball;if(u<best){best=u;name="pad";}
+            u=rod_off(c,r.foot[s].put(0,-50*PER_MM,-60*PER_MM),r.foot[s].put(0,-60*PER_MM,170*PER_MM),50*PER_MM)-ball;if(u<best){best=u;name="shoe";}u=rod_off(c,r.thigh[s].o,r.shin[s].o,95*PER_MM)-ball;if(u<best){best=u;name="thigh";}
+            u=rod_off(c,r.upper[s].o,r.fore[s].o,60*PER_MM)-ball;if(u<best){best=u;name="arm";}u=rod_off(c,r.fore[s].o,r.hand[s].o,50*PER_MM)-ball;if(u<best){best=u;name="forearm";}u=far_apart(c,hand_mid(b,r,s))-70*PER_MM-ball;if(u<best){best=u;name="glove";}}
+        u=rod_off(c,r.pelvis.o,r.neck.o,190*PER_MM)-ball;if(u<best){best=u;name="body";}what.clear();what.push(name);return best/PER_MM;}
+}
+// How far outside a box centred on nought, or how deep inside it (under nought).
+export int boxed_(int x,int y,int z,int a,int b,int c){int u=m_abs(x)-a;int v=m_abs(y)-b;int w=m_abs(z)-c;int in_=m_max(u,m_max(v,w));if(in_<0){return in_;}int p=m_max(u,0);int q=m_max(v,0);int r=m_max(w,0);return whole_root_(p*p+q*q+r*r);}
+export int rod_off(P3 c,P3 a,P3 b,int rad){P3 w=one_long(less(b,a));int t=m_clamp(dot_(less(c,a),w),0,far_apart(a,b));return far_apart(c,along_by(a,w,t))-rad;}
+// The ball held by the first two fingers, a hand's length down.
+export P3 held_at(Physique b,Rig r){int per=PER_MM*(b.tall*1000/1750)/1000;return r.hand[RIGHT_SIDE].put(50*per,-114*per,6*per);}
+// speed: m/s from the hand; to_x, to_y: where it is meant to reach the stumps, mm from the foot of middle; step_x: where the bowler's hips are at the crease, mm from middle on the off side
+export Ball_ ball_bowled(Physique bowler,Physique batter_,int stroke,int speed,int to_x,int to_y,int step_x,int gate){
+    Played bowls=played(bowler,fast_action());Played runs=played(bowler,sport(RUN_CYCLE));Batter t=batter(batter_,stroke);
+    // The front heel lands behind the popping crease.
+    int let_go=bowls.m.strikes;Rig r=boned(bowler,bowls.at(bowler,let_go));P3 heel=r.foot[LEFT_SIDE].put(0,-80*PER_MM,-70*PER_MM);int bz=-PITCH_MM+CREASE_MM-120-heel.z/PER_MM;int bx=step_x-r.pelvis.o.x/PER_MM;
+    P3 j=runs.hip_at(410);P3 a0=runs.hip_at(0);P3 a1=runs.hip_at(640);P3 k=bowls.hip_at(0);
+    P3 h=held_at(bowler,r);P3 from=in_metres(p3(h.x+bx*PER_MM,h.y,h.z+bz*PER_MM));Aim a=aim(from,q_int(speed),qn(to_x,1000),qn(to_y,1000),p3(qn(-107,1),0,0));
+    // The batter takes guard with a foot either side of the crease, and moves so that bat meets the line of the ball as it comes.
+    Ball_ d=new Ball_{bowler:bowler,bowls:bowls,runs:runs,bat_:t,aim_:a,bx:bx,bz:bz,tx:0,tz:0,lead:0,stride:(a1.z-a0.z)/PER_MM,joined_x:(k.x-j.x)/PER_MM,joined_z:(k.z-j.z)/PER_MM};
+    int hit_=t.s.m.strikes;Rig g=boned(batter_,t.at(0));d.tz=-CREASE_MM+(g.foot[0].o.z+g.foot[1].o.z)/2/PER_MM;Rig q=boned(batter_,t.at(hit_));d.tx=gate+q.shin[LEFT_SIDE].put(0,-q.shank/2,60*PER_MM).x/PER_MM;
+    Lead l=t.bat(t.at(hit_),hit_);int bat_z=d.tz-along_by(l.grip,l.along,680*PER_MM).z/PER_MM;Coming c=coming(a,a.flight);Ball b=c.b;Ground gr=cricket_pitch();int ms=0;while(ms<a.flight&&q_to(b.at_.z,1000)<bat_z){b.live(gr);ms+=1;}d.lead=hit_-ms;return d;}
+// Two invented players, and the ball David asked for: straight, full, through the gap a batter leaves between bat and pad, and into middle stump.
+export Physique fast_bowler(){return adult_of(Grown.Man,1880,88,26).trained(820);}
+export Physique opening_batter(){return adult_of(Grown.Man,1810,82,27).trained(760);}
+export Ball_ bowled_through_the_gate(){return ball_bowled(fast_bowler(),opening_batter(),THROUGH_THE_GATE,40,2,220,440,-150);}

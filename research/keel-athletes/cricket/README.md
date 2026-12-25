@@ -1,0 +1,16 @@
+# Keel cricket
+
+Cricket for Keel's athletes. So far it can do one ball from start to finish: a fast bowler runs in and bowls, a batter pushes forward and
+leaves a gap between bat and pad, and the ball goes through it and into middle stump. The bails and the stump then do whatever the blow makes
+them do. The players are invented.
+
+- `lib/wicket.cap`: three stumps held up only by soil, two bails lying in grooves, and the ball. Nothing is told how to fall.
+- `lib/delivery.cap`: how the ball must leave the hand to reach a chosen place, and its flight and bounce (from `research/keel-ball`).
+- `lib/batting.cap`: the stance, forward and back defensive, with where each hand and elbow goes and how firmly each hand holds.
+- `lib/bowling.cap`: the run-up and action, both players in their places, and how near the ball comes to everything it passes.
+- `lib/drawn.cap`: the pitch, the wicket and the ball for the athletes' camera.
+
+`check.sh` builds and measures all of it; `film.sh` draws the two films. Where the figures come from, and which are assumed, is in `SOURCES.md`.
+
+Not here yet: swing, seam and spin that a bowler chooses, attacking strokes, bat on ball, fielding, keeping, overs and scoring. The ball's speed
+is set by hand until the athletes' training library gives it. Grounds come from the stadiums' own work.

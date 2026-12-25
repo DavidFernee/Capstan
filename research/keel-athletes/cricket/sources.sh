@@ -1,0 +1,7 @@
+# Which files make up each program. Sourced by check.sh and film.sh; $N is this folder.
+B_=research/keel-ball/lib; S_="research/keel-k7/lib/materials/materials.cap research/keel-k7/lib/core/noise.cap research/keel-k7/lib/core/mesh.cap research/keel-twin/lib/science/real.cap"
+HAPPENS="research/keel-hands/lib/bones.cap $N/lib/tick.cap $B_/balls.cap $N/lib/wicket.cap $N/lib/delivery.cap"
+WICKET="$S_ $HAPPENS"                                          # what happens: the balls of keel-ball, and the wicket
+KEEP_=$N; N=research/keel-athletes; . "$N/sources.sh"; N=$KEEP_
+PEOPLE="$PHOTO $HAPPENS $N/lib/drawn.cap $N/lib/batting.cap $N/lib/bowling.cap"
+SEEN_="$PHOTO $HAPPENS $N/lib/drawn.cap"                       # and what it looks like: Keel's athletes and their camera

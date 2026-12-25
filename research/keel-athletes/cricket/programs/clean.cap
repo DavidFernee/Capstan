@@ -1,0 +1,18 @@
+// Bowled through the gate, filmed:   clean VIEW FIRST LAST EACH_US SAMPLES WIDE COARSE     FIRST, LAST: frames; frame 1000 is when the ball leaves the hand
+// VIEW: 0 from behind the bowler's arm, 1 the batter and the wicket from the off side, 2 the bowler from the off side, 3 the batter's hands. COARSE: 1000 as fine as can be, more for a quick look. Writes clean_VIEW_00000.png and on.
+int whole_(Tainted a){if(let v=validate_int(a)){return v;}return -1;}
+P3 off_mm(int x,int y,int z){return p3(x*PER_MM,(y+PAD)*PER_MM,z*PER_MM);}
+void raised(Stance p){p.up+=PAD;}
+Athlete whites(Paints p,Physique b,int seed,int trim){Athlete a=athlete(b,seed);a.shadow=300;a.top=kit_(p,0,0xF2EFE4,0xF2EFE4,trim,0,2);a.sleeve=215;a.neck=66;a.hem=-170;a.bottoms=kit_(p,0,0xF1EEE2,0xF1EEE2,0xF1EEE2,0,2);a.leg=796;a.loose=6;a.socks=kit_(p,0,0xF3F1EA,0,0,0,0);a.sock_top=300;a.shoe=new Shoe{upper:0xB8B6B0,sole:0xCFCABC,trim:0x9AA3AD,kind:3};a.cut=CROP;return a;}
+int main(){List<Tainted> l=args(7,8,60);if(l.len()!=7){return 2;}int view=whole_(l[0]);int first=whole_(l[1]);int last=whole_(l[2]);int each=whole_(l[3]);int n=whole_(l[4]);int wide=whole_(l[5]);int coarse=whole_(l[6]);if(view<0||view>3||first<0||last<first||last>9000||each<100||each>100000||n<1||n>1024||wide<64||wide>1920||coarse<1000||coarse>4000){return 2;}
+    Paints p=paints();Physique bo=fast_bowler();Physique ba=opening_batter();Ball_ d=bowled_through_the_gate();if(!d.aim_.found){return 3;}
+    Athlete t=whites(p,ba,58,0x203A63);t.feels(0,60,320,240);t.b.melanin=480;t.hair=0x1A1412;t.pads=0xD9D6CB;t.gloved=true;t.air=p3(0,-9800,0);t.coarse=coarse;Athlete b=whites(p,bo,23,0x5A1F2E);b.feels(0,120,300,320);b.b.melanin=300;b.hair=0x4A3020;b.air=p3(0,-9800,-3000);b.coarse=coarse;
+    Wicket w=wicket(20,plain_stump());Wicket far=wicket(20,plain_stump());for(int i=0;i<3;i+=1){far.stumps[i].at_.z-=PITCH;}for(int i=0;i<2;i+=1){far.bails[i].at_.z-=PITCH;}Coming k=coming(d.aim_,d.aim_.flight);int us=0;
+    if(let here=host_start_directory("write,create")){for(int i=first;i<=last;i+=1){int now=(i-1000)*each;int ms=now/1000;while(us<now){k.on(w);us+=10;}
+        Camera_ c=camera_at(off_mm(-1500,4200,-46000),off_mm(0,850,-9000),900,3,p);if(view==1){c=camera_at(off_mm(4300,1250,-5200),off_mm(-60,880,-1450),60,5,p);}if(view==2){c=camera_at(off_mm(8000,1500,-13000),off_mm(400,1200,-19300),95,5,p);}if(view==3){c=camera_at(off_mm(2300,1000,-3700),off_mm(0,850,-1500),130,8,p);}
+        strip_laid(c);shown(c,w,m_min(each/2,2000));shown(c,far,0);Rig q=boned(bo,d.bowler_at(ms));
+        if(ms<0){P3 h=held_at(bo,q);P3 v=one_long(p3(0,WHOLE,0));c.stand(ball_of(2,p3(h.x,h.y+PAD*PER_MM,h.z),v,one_long(p3(WHOLE,0,0))));}else if(!w.on_){shown_ball(c,k.b.at_,k.b.lies,k.b.speed,m_min(each/2,2000));}
+        if(view!=2){Stance s=d.batter_at(ms);raised(s);t.pose=s;Lead g=d.bat_at(ms);g.grip.y+=PAD*PER_MM;t.held=new List<Held>();t.holds(g.grip,g.along,15*PER_MM,1500*PER_MM);t.enter(c);c.stand(gear_of(CRICKET_BAT,g));c.stand(cap_on(t.face,t.clay,0x1F3A2C));}
+        if(view==0||view==2){Stance s=d.bowler_at(ms);raised(s);b.pose=s;b.enter(c);}
+        if(let name=validate_name($"clean_{view}_{10000+i}.png")){if(!png_write(here,name,c.take(wide,wide*9/16,n))){return 1;}}}}
+    return 0;}
