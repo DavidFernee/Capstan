@@ -60,7 +60,11 @@ That a rifle or gun of 1917 shows little smoke is because cordite was nearly smo
 |---|---|
 | Where each number is in action: 1 kneeling on the right of the trail before its handles, 2 astride the right-hand seat, 3 on the left-hand seat, 4 kneeling behind 3 | The 18-pounder's drill, copied from the drill book by a member of the [Great War Forum](https://www.greatwarforum.org/topic/213455-rfa-jobs-of-the-10-men-of-a-1318-pounder-in-1914) |
 | 2 works the breech, 3 lays and fires, 4 loads, 5 and 6 bring ammunition | The same, and another [thread quoting it](https://www.greatwarforum.org/topic/14350-13-pounder-gun-crew/) |
-| The men, their faces and their clothes | `research/keel-cloth` (#1225), its orders `Yeomanry` and `Hussars`, the second in shirt sleeves. **That horse gunners dressed alike is supposed** |
+| A German field gun had a chief and five gunners | The German drill regulations of 1907, quoted on the [Great War Forum](https://www.greatwarforum.org/topic/214450-german-field-artillery-gun-crew-size/). **Where each was, and what the Ottoman army's drill was, was not found:** they take the British numbers' places, but for the breech |
+| A machine gunner sits behind his gun, knees bent and out, heels together, elbows inside the thighs, a finger over each grip | The Vickers's manual, of [1951](https://vickersmg.blog/manual/1951-manual/1951-chapter-1-the-gun-and-tripod/). Used for the Maxim too, **which is supposed**. Here his feet are apart, either side of the tripod's leg |
+| The Maxim is fed from the right | [Modern Firearms](https://modernfirearms.net/?p=5678) |
+| Ottoman gunners with what the caption calls an MG 09 | [New Zealand History](https://nzhistory.govt.nz/node/14659) |
+| The men, their faces and their clothes | `research/keel-cloth` (#1225): its orders `Yeomanry` and `Hussars`, the second in shirt sleeves, at the British field guns; `ALH` and `ALH shirt` at the Vickers; `Ottoman gunner`, `Ottoman sergeant` and `Ottoman MG`. **That horse gunners dressed alike is supposed** |
 
 **By eye:** how each man moves and holds himself, that No. 1 signals with his arm, and that the 13-pounder's drill was the 18-pounder's. The forum's thread copies a drill book for the 13-pounder too, which was not compared line by line.
 

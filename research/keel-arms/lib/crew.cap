@@ -26,17 +26,17 @@ P3 going_by(P3 a,P3 b,int k){return p_mix(a,b,k,1000);}
 // A place in the pieces' tenths of a millimetre, as the men have it.
 P3 to_mm(P3 p){return p3(p.x/10,p.y/10,p.z/10);}
 // The breech lever's knob, which turns with the breech and runs back with the gun.
-export P3 breech_knob(int gun,int ms){DrillMoment m=gun_drill_at(gun,ms);if(gun==KRUPP){return to_mm(p3(6450+m.back,10850,-2110-1650*m.swept/1000));}P3 q=swing(p3(6330,9300,-1650),p3(7100,10300,-1050),skyward(),-1250*m.swept/1000);return to_mm(p3(q.x+m.back,q.y,q.z));}
+export P3 breech_knob(int gun,int ms){int back=run_back(gun,ms);int open=breech_open(ms);if(gun==KRUPP){return to_mm(p3(6450+back,10850,-2110-1650*open/1000));}P3 q=swing(p3(6330,9300,-1650),p3(7100,10300,-1050),skyward(),-1250*open/1000);return to_mm(p3(q.x+back,q.y,q.z));}
 // On one knee, the right, facing the enemy.
 CrewStance on_a_knee(P3 at_){return new CrewStance{yaw:0,hip:p3(at_.x,522,at_.z),lean_x:-40,lean_z:0,left:p3(at_.x-330,560,at_.z+140),right:p3(at_.x-240,600,at_.z-130),foot_l:p3(at_.x-300,102,at_.z+125),foot_r:p3(at_.x+400,104,at_.z-110),way_l:0,way_r:0,toe_l:0,toe_r:70,out_l:2600,out_r:2600,look:0,nod:0,grip_l:200,grip_r:200};}
 // Two men at a machine gun: one sits behind it, knees out, both hands on the grips and his eye down to the sight; the other kneels on the right and lifts the belt in.
-List<int> at_a_machine_gun(int gun,int who,int ms){DrillMoment m=gun_drill_at(gun,ms);int grip_x=1106;int grip_y=548;int grip_z=33;int belt_x=743;int belt_y=505;if(gun==MAXIM){grip_x=1162;grip_y=502;grip_z=38;belt_x=784;belt_y=470;}
-    int last=100000;for(int i=0;i<m.shots.len();i+=1){int s=ms-m.shots[i];if(s>=0){last=m_min(last,s);}}int firing=0;if(last<160){firing=1000;}int breath=m_sin(ms*4096/3700+who*1100)*4/16384*(1000-firing*7/10)/1000;P3 shake=to_mm(m.kick.at_);
+List<int> at_a_machine_gun(int gun,int who,int ms){int grip_x=1106;int grip_y=548;int grip_z=33;int belt_x=743;int belt_y=505;if(gun==MAXIM){grip_x=1162;grip_y=502;grip_z=38;belt_x=784;belt_y=470;}
+    int last=since_shot(gun,ms);int firing=0;if(last<160){firing=1000;}int breath=m_sin(ms*4096/3700+who*1100)*4/16384*(1000-firing*7/10)/1000;
     if(who==FIRES){int x=grip_x+735;int down=gently(300,1200,ms)-gently(3300,4000,ms);
-        return new CrewStance{yaw:0,hip:p3(x,132,0),lean_x:-215-down*75/1000+shake.x,lean_z:0,left:p3(grip_x+86+shake.x,grip_y+22,grip_z+22),right:p3(grip_x+86+shake.x,grip_y+22,-grip_z-22),foot_l:p3(grip_x+190,102,345),foot_r:p3(grip_x+190,102,-345),way_l:-120,way_r:120,toe_l:-10,toe_r:-10,out_l:9000,out_r:9000,look:0,nod:-20-down*50/1000+breath,grip_l:900,grip_r:900}.told();}
+        return new CrewStance{yaw:0,hip:p3(x,132,0),lean_x:-215-down*75/1000,lean_z:0,left:p3(grip_x+86,grip_y+22,grip_z+22),right:p3(grip_x+86,grip_y+22,-grip_z-22),foot_l:p3(grip_x+190,102,345),foot_r:p3(grip_x+190,102,-345),way_l:-120,way_r:120,toe_l:-10,toe_r:-10,out_l:9000,out_r:9000,look:0,nod:-20-down*50/1000+breath,grip_l:900,grip_r:900}.told();}
     // The belt goes in by a cartridge a shot, and his hands with it; then they come back for more, smoothly, once in every four.
-    int fed=m_max(m.swept,0);int k=fed%4000;int go=k;if(k>3000){go=3000-(k-3000)*3;}int lift=go*36/3000;int close_=gently(200,1000,ms);
-    P3 at_=p3(belt_x+70,522,-690);return new CrewStance{yaw:860,hip:p3(at_.x+20,470,at_.z),lean_x:-40,lean_z:130+close_*90/1000,left:p3(belt_x+22,belt_y+20+lift,-205+lift/3),right:p3(belt_x+60,belt_y-120+lift,-270+lift/4),foot_l:p3(at_.x-210,102,at_.z+230),foot_r:p3(at_.x+90,104,at_.z-390),way_l:900,way_r:860,toe_l:0,toe_r:70,out_l:2600,out_r:2600,look:140,nod:-56+breath,grip_l:420,grip_r:520}.told();}
+    int fed=fed_by(gun,ms);int k=fed%4000;int go=k;if(k>3000){go=3000-(k-3000)*3;}int lift=go*36/3000;int close_=gently(200,1000,ms);
+    P3 at_=p3(belt_x+70,522,-690);return new CrewStance{yaw:860,hip:p3(at_.x+20,470,at_.z),lean_x:-40,lean_z:130+close_*90/1000,left:p3(belt_x+74,belt_y+20+lift,-205+lift/3),right:p3(belt_x-4,belt_y-64+lift,-292+lift/4),foot_l:p3(at_.x-210,102,at_.z+230),foot_r:p3(at_.x+90,104,at_.z-390),way_l:900,way_r:860,toe_l:0,toe_r:70,out_l:2600,out_r:2600,look:140,nod:-56+breath,grip_l:420,grip_r:520}.told();}
 export List<int> stance_of(int gun,int who,int ms){
     if(!on_wheels(gun)){return at_a_machine_gun(gun,who,ms);}int high=barrel_high(gun);int raised=high-1030;
     int shot=2700;int t=ms-shot;int breath=m_sin(ms*4096/3900+who*900)*4/16384;

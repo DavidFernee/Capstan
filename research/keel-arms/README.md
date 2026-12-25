@@ -6,7 +6,7 @@ The rifles, bayonets, revolver, machine guns and field guns of both sides at Bee
 
 ![Loading, firing, smoke and bursts](images/moments.jpg)
 
-Films: [a gun and its crew](films/crew.mp4), [13-pounder](films/13-pounder.mp4), [18-pounder](films/18-pounder.mp4), [Krupp](films/krupp.mp4), [shells bursting](films/bursts.mp4), [Lee-Enfield](films/lee-enfield.mp4), [Mauser](films/mauser.mp4), [Webley](films/webley.mp4), [Hotchkiss](films/hotchkiss.mp4), [Vickers](films/vickers.mp4), [Maxim](films/maxim.mp4).
+Films: [a gun and its crew](films/crew.mp4), [light horsemen at a Vickers](films/vickers-crew.mp4), [the garrison's Maxim](films/maxim-crew.mp4), [13-pounder](films/13-pounder.mp4), [18-pounder](films/18-pounder.mp4), [Krupp](films/krupp.mp4), [shells bursting](films/bursts.mp4), [Lee-Enfield](films/lee-enfield.mp4), [Mauser](films/mauser.mp4), [Webley](films/webley.mp4), [Hotchkiss](films/hotchkiss.mp4), [Vickers](films/vickers.mp4), [Maxim](films/maxim.mp4).
 
 ![The crew of a 13-pounder, loading and firing](images/crew.jpg)
 ![A light horseman's arms](images/light-horse.jpg)
@@ -39,7 +39,9 @@ Smoke k=smoke(wind);  k.from_field_gun(muzzle,way,ms-m.shots[0],seed);  k.shrapn
 
 ## The crew
 
-`lib/crew.cap` says where each of the four men who serve a 13- or 18-pounder is at any moment of its drill. They are dressed and bent to it by `dressed/muster.cap`, built with #1225's clothes, and come back as files that `programs/firing.cap` draws beside the gun. `dressed/crew.sh` does it all. Nobody is in the way of the barrel as it runs back: the checks hold every hand and chest clear of it, and every drawn point of the men was measured against it while they were posed.
+`lib/crew.cap` says where each man is at any moment of a gun's drill: four at the 13-pounder, 18-pounder and Krupp, two at the Vickers and the Maxim. They are dressed and bent to it by `dressed/muster.cap`, built with #1225's clothes, and come back as files that `programs/firing.cap` draws beside the gun. `dressed/crew.sh` does it all.
+
+Nobody is in the way of a barrel as it runs back: the checks hold every hand and chest clear of it, and every drawn point of the men in the films of the 13-pounder and the Krupp was measured against it. The Krupp's breech slides out to the right, into where a man on that seat would be, so its breech number kneels behind it.
 
 ## How the smoke works
 
@@ -58,14 +60,14 @@ Smoke is a cloud of puffs with noise in them, and light is followed through it, 
 
 ## Checked
 
-`research/keel-arms/check.sh`: 123 checks, and one that it builds and lies right with #1230's horses. Overall lengths against published ones, recoil and rates of fire against published ones, breeches shut while a barrel moves, every part back where it began, the smoke's laws, the crew's reach, speed and distance from the gun, and the filter against a long exposure.
+`research/keel-arms/check.sh`: 130 checks, and one that it builds and lies right with #1230's horses. Overall lengths against published ones, recoil and rates of fire against published ones, breeches shut while a barrel moves, every part back where it began, the smoke's laws, the crew's reach, speed and distance from the gun, and the filter against a long exposure.
 
 ## Known limits
 
 - **No armourer, gunner or historian has looked at it**, and nothing was compared with photographs of a particular piece. Most shapes are by eye: [SOURCES.md](SOURCES.md).
-- Only the 13- and 18-pounder have a crew, of four; the men who bring up shell are not drawn. The other pieces load themselves. Hands close but do not wrap round what they hold, and a shell can cut into a sleeve.
+- The rifles, the Webley and the Hotchkiss still load themselves, and the men who bring up shell are not drawn. Hands close but do not wrap round what they hold, and a shell can cut into a sleeve.
 - Smoke billows but is not a simulation of moving air. There is no blast wave, crater or heat shimmer.
-- That the garrison's machine guns were MG 08s is supposed.
+- That the garrison's machine guns were MG 08s is supposed. A photograph of Ottoman gunners in New Zealand's archives is captioned MG 09, the pattern made for export.
 - The 18-pounder is the 13-pounder with a longer, thicker barrel and springs. Its carriage differed in ways not drawn.
 - Older Ottoman rifles, British howitzers, grenades and aircraft are not here.
 - **Pictures** are drawn and cleaned by Capstan. ffmpeg joined the films and steadied what flicker was left between frames, and the picture sheets were put together outside Capstan. The filter can blur fine wear.
