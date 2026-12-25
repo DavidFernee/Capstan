@@ -1,0 +1,1 @@
+- Research prototype: Keel's materials library works out when a drying plank's faces split and how deep, with the wood giving as it dries.
