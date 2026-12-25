@@ -2,14 +2,14 @@
 // an orthodontist would measure on it: how far the chin's underside runs back before it meets the throat, and at what angle the two meet.
 export struct Outline { List<P3> l;                    // in the frame of the head, 1/32 mm: a place every millimetre
     int under;int angle;P3 chin;P3 throat;P3 below; }        // under: from the chin's lowest place to the throat, mm; angle: between the underside and the neck, degrees
-P3 onto_(Clay q,At_ h,P3 p){for(int i=0;i<6;i+=1){P3 w=h.put(p.x,p.y,p.z);int d=q.look(w.x,w.y,w.z);if(m_abs(d)<6){break;}P3 g=slope_(q,h,p);p=p3(0,p.y-((g.y*(d/FINE_))>>20),p.z-((g.z*(d/FINE_))>>20));}return p;}
+P3 onto_skin_(Clay q,At_ h,P3 p){for(int i=0;i<6;i+=1){P3 w=h.put(p.x,p.y,p.z);int d=q.look(w.x,w.y,w.z);if(m_abs(d)<6){break;}P3 g=slope_(q,h,p);p=p3(0,p.y-((g.y*(d/FINE_))>>20),p.z-((g.z*(d/FINE_))>>20));}return p;}
 // Straight out of the skin, within the middle plane.
 P3 slope_(Clay q,At_ h,P3 p){int e=24;P3 a=h.put(0,p.y+e,p.z);P3 b=h.put(0,p.y-e,p.z);P3 c=h.put(0,p.y,p.z+e);P3 d=h.put(0,p.y,p.z-e);return one_long(p3(0,(q.look(a.x,a.y,a.z)-q.look(b.x,b.y,b.z))*256,(q.look(c.x,c.y,c.z)-q.look(d.x,d.y,d.z))*256));}
 int bend_between_(P3 a,P3 o,P3 b){P3 u=one_long(less(a,o));P3 v=one_long(less(b,o));int c=dot_(u,v);int d=0;while(d<180&&turn_cosine_(d*WHOLE_TURN/360)>c){d+=1;}return d;}
 // The head must be level and looking straight ahead for the numbers to mean what is meant by them.
 export Outline outline_of(Clay q,Rig r,int u){
     At_ h=r.head;P3 p=p3(0,-92*u,140*u);for(int i=0;i<200;i+=1){P3 w=h.put(p.x,p.y,p.z);int d=q.look(w.x,w.y,w.z)/FINE_;if(d<4){break;}p=p3(0,p.y,p.z-m_max(d*3/4,3));}
-    Outline o=new Outline{l:new List<P3>(),under:0,angle:0,chin:p,throat:p,below:p};for(int i=0;i<230;i+=1){o.l.push(p);P3 g=slope_(q,h,p);p=onto_(q,h,p3(0,p.y-g.z*PER_MM/WHOLE,p.z+g.y*PER_MM/WHOLE));}
+    Outline o=new Outline{l:new List<P3>(),under:0,angle:0,chin:p,throat:p,below:p};for(int i=0;i<230;i+=1){o.l.push(p);P3 g=slope_(q,h,p);p=onto_skin_(q,h,p3(0,p.y-g.z*PER_MM/WHOLE,p.z+g.y*PER_MM/WHOLE));}
     // The chin's lowest place is where the line first stops going down, or, if it never does, where it turns most.
     int low=0;for(int i=3;i<60;i+=1){if(o.l[i].y<o.l[low].y){low=i;}else if(i-low>4){break;}}if(low>55){int most=0;for(int i=8;i<50;i+=1){int t=180-bend_between_(o.l[i-6],o.l[i],o.l[i+6]);if(t>most){most=t;low=i;}}}
     // The throat is the place furthest in from a straight line between the chin and the neck lower down.
