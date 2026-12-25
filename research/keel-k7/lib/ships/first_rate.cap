@@ -88,18 +88,32 @@ export void fr_shell(Soup s,FirstRate f){
 // ---- gunports ----
 // A gun run out through its port: dark within, the lid triced up above, its inside painted like the band.
 export struct Tier { int h;int from;int gap;int count;int wide;int high;int bore;int out_;bool lids; }
-export void fr_port(Soup s,FirstRate f,Tier q,int x,int side){
+// Its four corners, on the ship's side: from the upper one on the side of the bow, along, and round. And which way is along her there, and out from her.
+struct Frame_ { List<P3> k;P3 d;P3 n; }
+Frame_ fr_frame(FirstRate f,Tier q,int x,int side){
     int t=fr_t(f,x,q.h);P3 c=fr_at(f,t,q.h,side,20);P3 a=fr_at(f,m_max(t-90,0),q.h,side,20);P3 b=fr_at(f,t+90,q.h,side,20);P3 d=p_unit(p3(b.x-a.x,0,b.z-a.z));P3 n=p3(-d.z*side,0,d.x*side);
     P3 e=fr_at(f,t,q.h+300,side,20);int lean=(e.z-c.z)*side*1024/300;                                                     // tumblehome
     List<P3> k=new List<P3>();for(int i=0;i<4;i+=1){int w=q.wide;int v=q.high;if(i==0||i==3){w=-w;}if(i>1){v=-v;}k.push(p_add(c,d.x*w/16384+n.x*(14+v*lean/1024)/16384,v+d.y*w/16384,d.z*w/16384+n.z*(14+v*lean/1024)/16384));}
-    int proud=fr_proud(q.h);for(int i=0;i<4;i+=1){k[i]=p_add(k[i],n.x*proud/16384,0,n.z*proud/16384);}
+    int proud=fr_proud(q.h);for(int i=0;i<4;i+=1){k[i]=p_add(k[i],n.x*proud/16384,0,n.z*proud/16384);}return new Frame_{k:k,d:d,n:n};
+}
+export void fr_port(Soup s,FirstRate f,Tier q,int x,int side,bool lid){
+    Frame_ u=fr_frame(f,q,x,side);List<P3> k=u.k;
     if(side<0){quad(s,0,CLOTH,0x070605,k[0],k[1],k[2],k[3],0,0,60,60);}else{quad(s,0,CLOTH,0x070605,k[1],k[0],k[3],k[2],0,0,60,60);}
     for(int i=0;i<4;i+=1){P3 y=k[i];P3 z=k[(i+1)%4];tube(s,PAINT,f.black,y,z,38,38,4,false);}
-    if(!q.lids){return;}
-    P3 h0=k[0];P3 h1=k[1];int far=q.high*2*96/100;P3 o0=p_add(h0,n.x*far*98/100/16384,far*20/100,n.z*far*98/100/16384);P3 o1=p_add(h1,n.x*far*98/100/16384,far*20/100,n.z*far*98/100/16384);
-    int thick=85;for(int face_=0;face_<2;face_+=1){int up=thick*face_;int rgb=f.ochre;if(face_==1){rgb=f.black;}P3 i0=p_add(h0,0,up,0);P3 i1=p_add(h1,0,up,0);P3 j1=p_add(o1,0,up,0);P3 j0=p_add(o0,0,up,0);if((face_==1)==(side<0)){quad(s,0,PLANKED,rgb,i0,j0,j1,i1,0,0,60,60);}else{quad(s,0,PLANKED,rgb,i0,i1,j1,j0,0,0,60,60);}}
-    quad(s,0,PAINT,f.black,o0,o1,p_add(o1,0,thick,0),p_add(o0,0,thick,0),0,0,9,9);quad(s,0,PAINT,f.black,h0,o0,p_add(o0,0,thick,0),p_add(h0,0,thick,0),0,0,9,9);quad(s,0,PAINT,f.black,h1,o1,p_add(o1,0,thick,0),p_add(h1,0,thick,0),0,0,9,9);
-    for(int i=-1;i<=1;i+=2){P3 from=p_add(p_mix(o0,o1,1,2),d.x*q.wide*5/10*i/16384,thick,d.z*q.wide*5/10*i/16384);P3 to=p_add(from,-n.x*far*85/100/16384,far*62/100,-n.z*far*85/100/16384);rope(s,from,to,14,0,0x2A1E14);}
+    if(q.lids&&lid){fr_lid(s,f,q,x,side,LID_OPEN*1000);}
+}
+export int fr_lid_high(Tier q){return q.high*2*96/100;}export const int LID_THICK=85;
+// The lid of a port, so far open: thousandths of a degree from lying shut. Outside black, inside painted like the band, and its tackle.
+export void fr_lid(Soup s,FirstRate f,Tier q,int x,int side,int open){
+    Frame_ u=fr_frame(f,q,x,side);P3 h0=u.k[0];P3 h1=u.k[1];P3 n=u.n;P3 d=u.d;int far=fr_lid_high(q);P3 down=p_unit(p_sub(u.k[3],u.k[0]));P3 off=p_unit(p3(n.x-down.x*(down.x*n.x/16384+down.z*n.z/16384)/16384,-down.y*(down.x*n.x/16384+down.z*n.z/16384)/16384,n.z-down.z*(down.x*n.x/16384+down.z*n.z/16384)/16384));
+    int c=m_cos(open/100*4096/3600);int e=m_sin(open/100*4096/3600);P3 w=p3((down.x*c+off.x*e)/16384,(down.y*c+off.y*e)/16384,(down.z*c+off.z*e)/16384);P3 b=p3((off.x*c-down.x*e)/16384,(off.y*c-down.y*e)/16384,(off.z*c-down.z*e)/16384);
+    P3 o0=p_add(h0,w.x*far/16384,w.y*far/16384,w.z*far/16384);P3 o1=p_add(h1,w.x*far/16384,w.y*far/16384,w.z*far/16384);int thick=LID_THICK;P3 t=p3(b.x*thick/16384,b.y*thick/16384,b.z*thick/16384);
+    P3 h2=p_add(h0,t.x,t.y,t.z);P3 h3=p_add(h1,t.x,t.y,t.z);P3 o2=p_add(o0,t.x,t.y,t.z);P3 o3=p_add(o1,t.x,t.y,t.z);
+    for(int face_=0;face_<2;face_+=1){int rgb=f.ochre;P3 i0=h0;P3 i1=h1;P3 j1=o1;P3 j0=o0;if(face_==1){rgb=f.black;i0=h2;i1=h3;j1=o3;j0=o2;}if((face_==1)==(side<0)){quad(s,0,PLANKED,rgb,i0,j0,j1,i1,0,0,60,60);}else{quad(s,0,PLANKED,rgb,i0,i1,j1,j0,0,0,60,60);}}
+    quad(s,0,PAINT,f.black,o0,o1,o3,o2,0,0,9,9);quad(s,0,PAINT,f.black,h0,o0,o2,h2,0,0,9,9);quad(s,0,PAINT,f.black,h1,o1,o3,h3,0,0,9,9);
+    // Two hinge straps across its back, and the tackle from its lower edge up to the ship's side.
+    for(int i=-1;i<=1;i+=2){int z=q.wide*5/10*i;P3 top=p_add(p_mix(h2,h3,1,2),d.x*z/16384,0,d.z*z/16384);P3 low=p_add(p_mix(o2,o3,1,2),d.x*z/16384,0,d.z*z/16384);tube(s,METAL,0x141414,top,p_mix(top,low,86,100),24,18,4,true);
+        P3 to=p_add(p_mix(h0,h1,1,2),d.x*z/16384+n.x*far*13/100/16384,far*86/100,d.z*z/16384+n.z*far*13/100/16384);rope(s,low,to,14,0,0x2A1E14);}
 }
 // Where the muzzle of a gun is when it is run out, and which way it points: along the level, square to the side.
 export struct Muzzle { P3 at_;P3 way;P3 port; }
@@ -112,7 +126,7 @@ export void fr_barrel(Soup s,FirstRate f,Tier q,int x,int side){
     tube(s,METAL,0x16181A,in_,p_mix(in_,m,88,100),r*17/10,r*14/10,14,false);tube(s,METAL,0x16181A,p_mix(in_,m,88,100),p_mix(in_,m,96,100),r*14/10,r*18/10,14,false);tube(s,METAL,0x16181A,p_mix(in_,m,96,100),m,r*18/10,r*16/10,14,true);
     tube(s,CLOTH,0x040404,p_mix(in_,m,99,100),p_add(m,n.x*4/16384,0,n.z*4/16384),r*9/10,r*9/10,12,true);
 }
-export void fr_tier(Soup s,FirstRate f,Tier q){for(int i=0;i<q.count;i+=1){for(int side=-1;side<=1;side+=2){fr_port(s,f,q,q.from+i*q.gap,side);}}}
+export void fr_tier(Soup s,FirstRate f,Tier q){for(int i=0;i<q.count;i+=1){for(int side=-1;side<=1;side+=2){fr_port(s,f,q,q.from+i*q.gap,side,true);}}}
 // ---- decks ----
 export P3 fr_deck_at(FirstRate f,int x,int z,int h){int w=m_max(m_abs(fr_side(f,x,h,1,-240).z),1);int k=m_clamp(m_abs(z)*1024/w,0,1024);return p3(x,fr_y(x,h)+150-150*k/1024*k/1024,z);}
 export int fr_room(FirstRate f,int x,int h){return m_abs(fr_side(f,x,h,1,-300).z);}

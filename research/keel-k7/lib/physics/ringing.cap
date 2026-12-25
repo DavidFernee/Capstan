@@ -39,3 +39,24 @@ export List<int> spar_breaks(int across_,int seed,int rate_){
 // An oar's loom coming up against its thole.
 export List<int> thole_knocks(int seed,int rate_){Dicer d=new Dicer{s:seed*4001+3};int n=rate_/3;List<int> y=new List<int>(n,0);List<int> f=new List<int>(n,0);blow_on(f,48,1<<20,450+(d.toss()>>20)/3,rate_);blow_on(f,48+rate_/22+(d.toss()>>20),1<<18,500,rate_);
     bar(y,f,4200+(d.toss()>>20)/4,62,58,4500000,70,1024,rate_);bar(y,f,900+(d.toss()>>20)/5,240,40,OAK_PACE,60,800,rate_);return y;}          // the oar, and the gunwale the thole stands in
+// Timbers working against each other. They hold by friction while the strain on them grows, slip, and hold again; each slip is a knock, and the knocks run together into a groan whose
+// pitch is how many there are a second: the faster she is strained the higher. strain: thousandths of a degree a second that the way she lies is changing.
+export List<int> timbers_work(int strain,int seed,int rate_){
+    Dicer d=new Dicer{s:seed*2003+41};int long_=1400+(d.toss()>>20);int n=rate_/1000*long_;List<int> y=new List<int>(n,0);List<int> f=new List<int>(n,0);int t=rate_/50;int most=58+m_min(strain,600);int held=0;                    // slips a second at the height of it
+    while(t<n-rate_/20){int u=t*1024/n;int rise=m_sin(u*2);int pace=most*(3600+rise*3/4)/16384*(620+soft(t,seed*991,rate_/7)*800/1024)/1024+4;held=(held+((d.toss()>>20)-512)*3)/2;int gap=m_max(rate_/pace*(1024+held/2)/1024,rate_/500);
+        blow_on(f,t,(1<<17)*gap/m_max(rate_/pace,1)*(rise/64+20)/276,140+(d.toss()>>20)/4,rate_);t+=gap;}                                                                   // the longer it has held the more there is in it
+    bar(y,f,2600+(d.toss()>>20)*2,330,300,OAK_PACE,60,1024,rate_);bar(y,f,1500+(d.toss()>>20),280,150,OAK_PACE,50,700,rate_);bar(y,f,700+(d.toss()>>20)/2,150,90,OAK_PACE,40,520,rate_);return y;}     // a beam, a plank, and a knee between them
+// A port lid striking its frame, at so many mm/s, and rattling there.
+export List<int> lid_strikes(Lid l,int speed,int seed,int rate_){
+    Dicer d=new Dicer{s:seed*5003+7};int n=rate_*6/10;List<int> y=new List<int>(n,0);List<int> f=new List<int>(n,0);int push=l.kilos*speed/300;blow_on(f,60,push*600,420+(d.toss()>>20)/3,rate_);
+    int again=60+rate_*(230+(d.toss()>>20)/12)/1000;blow_on(f,again,push*600*BACK/100,420,rate_);
+    for(int i=1;i<n;i+=1){y[i]=(f[i]-f[i-1])*4;}bar(y,f,l.wide,l.high/3,LID_THICK_,OAK_PACE,60,1024,rate_);bar(y,f,l.high,l.wide/3,LID_THICK_,OAK_PACE/3,80,900,rate_);bar(y,f,2300,400,150,OAK_PACE,90,800,rate_);return y;}   // its planks, along and across the grain, and the side it strikes
+const int LID_THICK_=85;
+// A deck of guns running in or out on wooden trucks: every seam in the planking knocks at every wheel. metres off is the mixer's business. tonnes: all of them together.
+export List<int> guns_roll(int guns,int kilos,bool out_,int seed,int rate_){
+    Dicer d=new Dicer{s:seed*811+3};int n=rate_*(RUN_MS+500)/1000;List<int> y=new List<int>(n,0);List<int> f=new List<int>(n,0);
+    for(int g=0;g<guns;g+=1){int late_=(d.toss()>>20)*350/1024;for(int w=0;w<4;w+=1){int at_=(d.toss()>>20)*260/1024;for(int x=at_;x<RUN_FAR;x+=250+(d.toss()>>27)*4){                       // planks 260 mm broad
+        int lo=0;int hi=1024;for(int k=0;k<10;k+=1){int m=(lo+hi)/2;if(m*m/1024*(3072-2*m)/1024*RUN_FAR/1024<x){lo=m;}else{hi=m;}}int fast=6*lo*(1024-lo)/1024;                          // how fast it goes there, 1024ths of its mean speed
+        blow_on(f,(late_+lo*(RUN_MS-400)/1024)*(rate_/1000),kilos*fast/1024*24,900+(d.toss()>>20),rate_);}}
+        if(out_){blow_on(f,(late_+RUN_MS-400)*(rate_/1000),kilos*520,7000,rate_);}}                                                                                                    // its carriage comes up against the ship's side
+    bar(y,f,3200,260,90,OAK_PACE,110,1024,rate_);bar(y,f,2100,260,90,OAK_PACE,110,1024,rate_);bar(y,f,1300,260,90,OAK_PACE,110,800,rate_);return y;}

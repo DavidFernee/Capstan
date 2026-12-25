@@ -88,7 +88,7 @@ def bed(name, n, seed, dull):
     r = np.random.default_rng(seed); x = clip(name); y = np.zeros(n + 6 * RATE); m = int(2.6 * RATE); w = np.sin(np.linspace(0, np.pi, m)) ** 2
     for at in range(0, n + 2 * RATE, m // 2): a = int(r.integers(0, len(x) - m)); y[at:at + m] += x[a:a + m] * w
     y = filt(filt(y[:n], "low", dull), "high", 45); return y / np.sqrt(np.mean(y * y))
-LEVEL = {"gun": .58, "oak": .50, "splash": .19, "oar": .25, "thole": .28, "powder": .62, "mast": .85, "gush": .15, "boil": .17}      # how loud each is at its loudest twentieth of a second, for a gain of one: as the recordings were
+LEVEL = {"gun": .58, "oak": .50, "splash": .19, "oar": .25, "thole": .28, "powder": .62, "mast": .85, "gush": .15, "boil": .17, "groan": .15, "blow": .15, "rush": .07, "lid": .21, "trucks": .22}      # how loud each is at its loudest twentieth of a second, for a gain of one: as the recordings were
 def pieces(path):
     """What capstan/victory_waves.cap worked out: a sound for each line of the score that it can make one for, by the line's number among the sounds."""
     out = {}
@@ -121,6 +121,7 @@ def mix(lines, wake=None, made=None):
             elif m[0] == "thole": put(thole(*k), at, g * .50, pan)
             elif m[0] == "powder": put(powder(*k), at, g * .62, pan, .25)
             elif m[0] in MORE: MORE[m[0]](put, at, g, pan, k)
+            elif m[0] in ("lid", "trucks"): pass              # there is no recording of these: they are heard only when they are worked out
             else: raise SystemExit("no such sound: " + m[0])
         if water:
             swell = 1 + .35 * np.sin(2 * np.pi * np.arange(n) / RATE / 7.3 + q)
@@ -162,8 +163,8 @@ PASCAL = 3.4         # how loud a pascal is played: 57 dB, a wake close by, at -
 def worked(path):
     """What capstan/victory_wake.cap worked out: the water she breaks, sample by sample, in pascals."""
     y = np.loadtxt(path, comments="#") / 16e6; return np.stack([filt(y[:, c], "high", 40) for c in (0, 1)], 1)
-GAIN = {"gun": .50, "oak": .55, "splash": .55, "oar": .60, "thole": .50, "powder": .62, "mast": .68, "gush": .45, "boil": .55}
-SEND = {"gun": .70, "oak": .10, "splash": .04, "oar": 0., "thole": 0., "powder": .25, "mast": .22, "gush": .03, "boil": .03}
+GAIN = {"gun": .50, "oak": .55, "splash": .55, "oar": .60, "thole": .50, "powder": .62, "mast": .68, "gush": .45, "boil": .55, "groan": .42, "blow": .45, "rush": .32, "lid": .55, "trucks": .55}
+SEND = {"gun": .70, "oak": .10, "splash": .04, "oar": 0., "thole": 0., "powder": .25, "mast": .22, "gush": .03, "boil": .03, "groan": .10, "blow": .04, "rush": 0., "lid": .08, "trucks": .04}
 ROOM = [room(.26, .93), room(.33, .86)]
 if __name__ == "__main__":
     y = mix([l.split() for l in open(sys.argv[1]) if l.strip()], worked(sys.argv[3]) if len(sys.argv) > 3 else None, pieces(sys.argv[4]) if len(sys.argv) > 4 else None); pcm = (y * 32767 + rng.uniform(-.5, .5, y.shape)).round().clip(-32767, 32767).astype("<i2").tobytes()

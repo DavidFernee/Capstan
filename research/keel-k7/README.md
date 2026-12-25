@@ -209,22 +209,40 @@ A ship's waves are far too slow to hear. What is heard of a wake is the air in i
 - **Assumed:** how thick and how long the sheet is, how much air it takes, how far a new bubble is squeezed, the shares of her sides and stern, and the seas. They set how loud she is and how large her largest bubbles are.
 - **Left out:** clouds of bubbles ringing together, the slap of water on her side, spray, and her hull standing in the way of the sound. It is used only for her passage.
 
+### Her gunports, to orders
+
+`lib/physics/portlid.cap` opens and shuts the ports of the three gun decks, each deck and side by itself. `capstan/gunports.cap` takes the orders from the keyboard: `close all`, `open lower`, `close starboard`, `open port upper`.
+
+```sh
+S=$(python3 research/keel-k7/sources.py gunports)
+build/capstanc build --strict --release --root . -o /tmp/gunports.c $S && cc -O2 -std=gnu11 -w -Iruntime /tmp/gunports.c -o /tmp/gunports && /tmp/gunports
+```
+
+- **To shut,** a deck runs its guns in and then lets go its lids. A lower-deck lid weighs 97 kg and strikes its frame at 4 m/s after 0.6 s; nothing holding it, it would strike at 5.6.
+- **To open,** each lid is hauled up by its tackle in about a second, and the guns run out when the last is up. No lid moves while a gun is out through it.
+- **An order given halfway** waits until the crews have finished what they are at.
+- **Assumed:** the pull on the tackle (1,250 N, five or six men), its drag as it runs out, how much a lid bounces, the 2.9 s to run a gun in or out, and how the crews differ. The ship's roll is left out of the lids' swing.
+- **Shut,** her lids show their black outsides on the ochre bands. Open, she is as she was before, but for hinge straps and a slightly different lie of the lid.
+
 ### The rest, worked out
 
-`capstan/victory_waves.cap` makes a sound of its own for each of 758 things in the film, from the engine's own numbers. `tools/mix.py` places them, and falls back on the recordings if it is not given them.
+`capstan/victory_waves.cap` makes a sound of its own for each of some 1,000 things in the film, from the engine's own numbers. `tools/mix.py` places them, and falls back on the recordings if it is not given them.
 
 - **Guns** (`lib/physics/blast.cap`): the push of air from each charge, as long as Kinney and Graham's formula says and in Friedlander's shape, then the gas roaring out of the muzzle, and both again off the water. The roll after it is the real cannon's, used as an echo.
 - **Oak and masts** (`lib/physics/ringing.cap`): each splinter rings as a bar of its own length and thickness, set going by a run of cracks, a few great and many small. An oar on its thole is the same.
-- **Splashes, oars, the sea coming in, and what comes up** (`lib/physics/plunge.cap`): the air each shuts in, by its weight and speed, as bubbles.
+- **Groans, lids and gun trucks** (`lib/physics/ringing.cap`): timbers under strain hold and slip many times a second, and the harder she is strained the higher they groan; a lid strikes with its weight and speed; a truck knocks at every seam of the deck.
+- **Air driven out of her** (`lib/physics/plunge.cap`): a wind's own eddies at the edges of a hatch, with spray in it. It is higher and more like spray than the recorded wind it was compared with.
+- **Splashes, oars, the sea going past or coming in, and what comes up** (`lib/physics/plunge.cap`): the air each shuts in, by its weight and speed, as bubbles.
 - **Against the real thing:** the three guns measured fall 20 dB in 0.34 to 0.44 s, and the Fort McHenry gun in 0.44. From 500 Hz to 8 kHz most guns are duller than that recording, by up to 10 dB; it overloaded at the shot, which brightens it. Splashes and pouring water lie among the recorded ones. Oak lies between two recordings of cracking wood.
 - **Assumed:** how loud each kind is played against the others, the share of the powder that goes into the blast, the strength of the muzzle's roar, the number of cracks, and how much air a splash takes.
-- **Still from recordings:** the magazine's long roar, the sea under everything, the groans of the hull, the air driven out of her, and the rush of water along her side.
+- **Still from recordings:** the magazine's long roar, the guns' echo, and the quiet sea under everything.
 
 ### Building it
 
 ```sh
 python3 research/keel-k7/build_packs.py                # add names to build only some
 python3 research/keel-k7/tests/test_victory.py         # her size, passage and broadside, in both back ends
+python3 research/keel-k7/tests/test_ports.py           # her gunports, and orders to them, in both back ends
 python3 research/keel-k7/tests/test_sounds.py          # guns, oak and splashes against their formulas, in both back ends
 python3 research/keel-k7/tests/test_wake.py            # the note of a bubble, and how loud she is by her speed
 python3 research/keel-k7/tests/test_founder.py         # shot against oak, flooding, and the engagement, in both back ends

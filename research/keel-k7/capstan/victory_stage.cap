@@ -7,10 +7,12 @@ export const int BOAT_PACKS=RED_PACKS+3+STATES+FILMED+STICK_MODELS+1;     // the
 export const int SLOW_PACKS=BOAT_PACKS+2+STROKE_FRAMES+SWIM_PHASES;
 export const int LOST_PACKS=SLOW_PACKS+SLOWED;     // her two halves, two masts, the fire before and the blast itself, and four models of beams
 export const int GOING_PACKS=LOST_PACKS+10;          // her last minute: the ship as far as her caps, six kinds of loose thing, five of what is thrown up, her topmasts whole, their stumps and themselves broken off, and her topsails frame by frame
-export int victory_stage_count(){return GOING_PACKS+21+CLOTHED;}
+export const int LID_PACKS=GOING_PACKS+21+CLOTHED;                       // every port open; her upper guns; the six batteries' guns, and then their lids, going up and coming down
+export int victory_stage_count(){return LID_PACKS+2+BATTERIES+BATTERIES*2*LID_FRAMES;}
 export string victory_stage_name(int i){
     if(i==0){return "bay";}if(i==1){return "docksopen";}if(i==2){return "gem";}if(i==3){return "westgate";}if(i==4){return "almarest";}if(i==5){return "port";}if(i==6){return "stones0";}if(i==7){return "stones1";}if(i==8){return "stones2";}
     if(i==9){return "hullrig";}if(i==10){return "set6";}if(i==11){return "strand";}if(i==12){return "fleet";}if(i==13){return "albatross";}if(i==14){return "run6";}if(i==15){return "tiller";}
+    int l=i-LID_PACKS;if(l>=0){if(l==0){return "vicopen";}if(l==1){return "vicquarter";}l-=2;if(l<BATTERIES){return $"vicrun{l}";}l-=BATTERIES;int b=l/(LID_FRAMES*2);l=l%(LID_FRAMES*2);if(l<LID_FRAMES){return $"viclid{b}up{l}";}return $"viclid{b}down{l-LID_FRAMES}";}
     int r=i-RED_PACKS;if(r>=0){if(r==0){return "redship";}if(r==1){return "redsails";}if(r==2){return "redflag";}r-=3;if(r<STATES){return $"redhull{r}";}r-=STATES;if(r<FILMED){return $"redspray{r}";}r-=FILMED;if(r<STICK_MODELS){return $"sticks{r}";}r-=STICK_MODELS;if(r==0){return "flotsam";}if(r==1){return "longboat";}if(r==2){return "oarwash";}r-=3;if(r<STROKE_FRAMES){return $"rowers{r}";}r-=STROKE_FRAMES;if(r<SWIM_PHASES){return $"swim{r}";}r-=SWIM_PHASES;if(r<SLOWED){return $"redslow{r}";}r-=SLOWED;if(r==0){return "redfore";}if(r==1){return "redaft";}if(r<4){return $"redmast{r-2}";}if(r==4){return "redfire";}if(r==5){return "redblast";}if(r<10){return $"beams{r-6}";}r-=10;if(r==0){return "redlow";}if(r<7){return $"loose{r-1}";}if(r<12){return $"surge{r-7}";}r-=12;if(r<3){return $"mastup{r}";}if(r<6){return $"stump{r-3}";}if(r<9){return $"mastoff{r-6}";}return $"redcloth{r-9}";}
     int k=i-VIC_PACKS;if(k==0){return "vicship";}if(k==1){return "vicupper";}if(k==2){return "vichoused";}if(k==3){return "vicjibs";}if(k==4){return "vicdriver";}if(k==5){return "vicbrailed";}if(k==6){return "vicguns";}if(k==7){return "vicsmoke";}if(k==8){return "vicspouts";}
     if(k<11){return $"crew{k-9}";}k-=11;if(k<YARDS){return $"vicyard{k}";}if(k<YARDS*2){return $"vicsail{k-YARDS}";}return $"vicbat{k-YARDS*2}";
@@ -46,7 +48,10 @@ void her_light(Stage s,int az,int el,int speed,int heel){
     s.f[7]=az;s.f[8]=el;s.f[9]=430;s.f[10]=300;s.f[11]=VIC_WIND;s.f[12]=62000;s.f[13]=1000;s.f[14]=30;s.f[15]=66;s.f[16]=52;int k=m_clamp((-s.z/1000-600)*1024/1800,0,1024);s.f[14]+=50*k/1024;s.f[15]+=36*k/1024;s.f[16]+=26*k/1024;
     s.f[17]=m_clamp(m_abs(speed)/10,0,1500);s.f[18]=m_clamp(heel,-30000,30000);s.f[19]=VIC_LENGTH;s.f[20]=VIC_BEAM;s.f[21]=58000;s.f[22]=0;s.f[23]=0;
 }
-void herself(Stage s,int yaw,int roll,int now){draw_(s,own(0),s.x,lifts(now),s.z,yaw,0,pitches(now),m_clamp(roll,-90000,90000));s.f[24]=s.draws;s.f[601]=s.poses;}
+// With all her ports open; or as the last orders have left them.
+void herself(Stage s,int yaw,int roll,int now){draw_(s,LID_PACKS,0,0,0,0,3,0,0);her_hull(s,yaw,roll,now);}
+void her_ports(Stage s,Gundecks g,int now){draw_(s,LID_PACKS+1,0,0,0,0,3,0,0);for(int b=0;b<BATTERIES;b+=1){int in_=guns_in(g,b,now);if(b>=GUN_DECKS){in_=-in_;}draw_(s,LID_PACKS+2+b,0,0,in_,0,3,0,0);int down=0;if(g.open[b]==0){down=LID_FRAMES;}draw_(s,LID_PACKS+2+BATTERIES+b*LID_FRAMES*2+down+lids_at(g,b,now),0,0,0,0,3,0,0);}}
+void her_hull(Stage s,int yaw,int roll,int now){draw_(s,own(0),s.x,lifts(now),s.z,yaw,0,pitches(now),m_clamp(roll,-90000,90000));s.f[24]=s.draws;s.f[601]=s.poses;}
 // Cameras: 0 round her (az, el in hundredths of a degree, far in mm), 1 set by the film. fov: thousandths of a radian.
 export void victory_compose(Passage p,Stage s,int centi,int az,int el,int far,int fov){
     int c=m_clamp(centi,0,10);int e=p.pe+(p.e-p.pe)*c/10;int n=p.pn+(p.n-p.pn)*c/10;int fine=within_a_turn(p.ph+short_way(p.heading-p.ph)*c/10);int now=p.time*10+c;int heel=p.heel_was+(p.heel-p.heel_was)*c/10;int brace=p.brace_was+(p.brace-p.brace_was)*c/10;
@@ -83,6 +88,12 @@ export void broadside_compose(Passage p,Stage s,int now){
     for(int d=0;d<DIVISIONS;d+=1){draw_(s,own(11+YARDS*2+d),0,0,-division_run_in(d,now),0,3,0,0);}
     for(int i=0;i<MUSTERED;i+=1){somebody(s,p,i,m_max(now+3000,0));}
     herself(s,s.yaw,roll,clock);
+}
+// The same water, and her people at their drill: the ports as g has them. now: ms.
+export void ports_compose(Passage p,Stage s,Gundecks g,int now){ports_at(p,s,g,now,now);}
+export void ports_at(Passage p,Stage s,Gundecks g,int now,int drilled){ // drilled: what time it is for the ports
+    int hd=RANGE_HEADING;int run=RANGE_SPEED*(now/10)/100;s.x=RANGE_E+run*near_sin(hd)/16384;s.z=-(RANGE_N+run*near_cos(hd)/16384);s.yaw=(hd/10+90000)%360000;s.draws=0;s.poses=0;pointed(s,hd);int clock=now/10+60000;int roll=1500+rolls(clock);her_light(s,5000,33000,RANGE_SPEED,roll);
+    draw_(s,0,0,0,0,0,0,0,0);int bits=(1<<1)|(1<<5)|(1<<9)|(1<<12);her_canvas(s,bits,-455000,false);draw_(s,own(1),0,0,0,0,3,0,0);her_ports(s,g,drilled);for(int i=0;i<MUSTERED;i+=1){somebody(s,p,i,now/10);}her_hull(s,s.yaw,roll,clock);
 }
 // ---- the engagement ----
 // Victory and Redoutable lying to in Bass Strait, out of sight of land. now: hundredths of a second after the first gun of the first broadside.

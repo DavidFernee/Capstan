@@ -64,14 +64,18 @@ export Victory victory_ship(){
     // Keel, false keel, sternpost and rudder.
     box(s,METAL,f.copper,p3(3100,fr_y(3100,-8500)-130,0),23800,130,240);P3 a=p3(28900,3300,0);P3 b=p3(27150,-8650,0);tube(s,PLANKED,f.black,a,b,300,300,8,true);for(int i=0;i<12;i+=1){int y=-8600+i*1000;int x=27550+(y+8600)*1750/11950;int deep=1700-i*85;int rgb=f.copper;if(y>-600){rgb=f.black;}box(s,PLANKED,rgb,p3(x+deep/2,y+500,0),deep/2,505,190);}
     fr_stern(v.gear,stern_victory());fr_head(v.gear,f,VIC_FIGURE+650,true);
-    // Every port, and the starboard guns, which stay as they are; those to port are drawn apart, because they are fired: capstan/broadside.cap.
-    for(int i=0;i<TIERS;i+=1){Tier q=vic_tier(i);fr_tier(v.guns,f,q);for(int k=0;k<q.count;k+=1){fr_barrel(v.guns,f,q,q.from+k*q.gap,-1);}}
+    // Every port, without its lid or its gun: those are drawn apart, because they are opened and shut, and run in and out, and fired.
+    for(int i=0;i<TIERS;i+=1){Tier q=vic_tier(i);for(int k=0;k<q.count;k+=1){for(int side=-1;side<=1;side+=2){fr_port(v.guns,f,q,q.from+k*q.gap,side,false);}}}
     vic_deck_gear(v.gear,v.lines,f,true);
     for(int i=0;i<3;i+=1){Tall m=vic_mast(i);tall_mast(v.gear,m);tall_rigging(v.lines,v.gear,f,m,VIC_CHANNEL);}
     vic_bowsprit(v.gear,v.lines,f);vic_stays(v.lines);
     P3 t=stern_at(stern_victory(),12500,0,-500);flag(v.flags,p_add(t,3250,10600,0),7300,3650,11600,11600,7);
     return v;
 }
+// The lids of a battery (lib/physics/portlid.cap) at one frame of going up, or of coming down; and its guns, run out.
+export Soup battery_lids(int b,bool up,int frame){Soup s=soup();FirstRate f=first_rate_victory();Tier q=vic_tier(b%GUN_DECKS);int side=-1;if(b>=GUN_DECKS){side=1;}Swung g=lid_goes(vic_lid(q),up);for(int k=0;k<q.count;k+=1){fr_lid(s,f,q,q.from+k*q.gap,side,lid_at(g,frame*1000/24-lid_waits(k,b)));}return s;}
+export Soup battery_guns(int b){Soup s=soup();FirstRate f=first_rate_victory();int side=-1;if(b>=GUN_DECKS){side=1;}Tier q=vic_tier(b%GUN_DECKS);for(int k=0;k<q.count;k+=1){fr_barrel(s,f,q,q.from+k*q.gap,side);}return s;}
+void upper_guns(Soup s,int side){FirstRate f=first_rate_victory();for(int i=GUN_DECKS;i<TIERS;i+=1){Tier q=vic_tier(i);for(int k=0;k<q.count;k+=1){fr_barrel(s,f,q,q.from+k*q.gap,side);}}}
 export Victory victory_upper(bool housed){Victory v=victory_empty();for(int i=0;i<3;i+=1){tall_upper(v.gear,v.lines,vic_mast(i),housed);}if(!housed){vic_upper_stays(v.lines,first_rate_victory());}return v;}
 // One yard, square across its mast, whose axis is at x nought: 0 to 3 the fore, 4 to 7 the main, 8 to 11 the mizzen.
 export Victory victory_yard(int which,bool set){Victory v=victory_empty();int mast=which/4;int k=which%4;fr_yard(v.lines,v.canvas,vic_yard(mast,k),set,mast==MIZZEN&&k==0);return v;}
@@ -94,6 +98,10 @@ export void victory_parts(List<Soup> p,Victory v){List<Soup> all=new List<Soup>(
 // Her parts by name, as capstan/victory_stage.cap asks for them; and "victory", all of her with every sail set, for looking at.
 export bool victory_model(List<Soup> p,Tainted n){
     if(n=="vicship"){victory_parts(p,victory_ship());return true;}if(n=="vicupper"){victory_parts(p,victory_upper(false));return true;}if(n=="vichoused"){victory_parts(p,victory_upper(true));return true;}
+    // All her ports open, and the starboard guns run out: how she mostly is.
+    if(n=="vicopen"||n=="victory"){for(int b=0;b<BATTERIES;b+=1){p.push(battery_lids(b,true,LID_FRAMES-1));if(b<GUN_DECKS){p.push(battery_guns(b));}}Soup s=soup();upper_guns(s,-1);p.push(s);if(n=="vicopen"){return true;}}
+    if(n=="vicquarter"){Soup s=soup();upper_guns(s,-1);upper_guns(s,1);p.push(s);return true;}
+    for(int b=0;b<BATTERIES;b+=1){if(n==$"vicrun{b}"){p.push(battery_guns(b));return true;}for(int i=0;i<LID_FRAMES;i+=1){if(n==$"viclid{b}up{i}"){p.push(battery_lids(b,true,i));return true;}if(n==$"viclid{b}down{i}"){p.push(battery_lids(b,false,i));return true;}}}
     if(n=="vicguns"){for(int i=0;i<DIVISIONS;i+=1){p.push(division_guns(i));}return true;}if(n=="vicsmoke"){p.push(broadside_smoke());return true;}if(n=="vicspouts"){p.push(broadside_spouts());return true;}
     for(int i=0;i<DIVISIONS;i+=1){if(n==$"vicbat{i}"){p.push(division_guns(i));return true;}}
     for(int i=0;i<STATES;i+=1){if(n==$"redhull{i}"){torn_side(p,i);return true;}}for(int r=0;r<FILMED;r+=1){if(n==$"redspray{r}"){p.push(shot_spray(r));return true;}}for(int i=0;i<STICK_MODELS;i+=1){if(n==$"sticks{i}"){p.push(sticks(i));return true;}}for(int i=0;i<SLOWED;i+=1){if(n==$"redslow{i}"){slow_side(p,slow_ms(i));return true;}}if(n=="redfore"){half_ship(p,true);return true;}if(n=="redaft"){half_ship(p,false);return true;}for(int i=0;i<2;i+=1){if(n==$"redmast{i}"){lost_mast(p,i);return true;}}for(int i=0;i<STICK_MODELS;i+=1){if(n==$"beams{i}"){p.push(beams(i));return true;}}if(n=="redblast"){p.push(blast_puffs());return true;}if(n=="redfire"){p.push(fire_puffs());return true;}if(n=="flotsam"){p.push(flotsam());return true;}
