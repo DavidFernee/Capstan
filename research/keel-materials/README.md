@@ -1172,7 +1172,7 @@ A clenched bolt clamps plank and frame together, and the rub between them takes 
 - **Drawn up every midsummer it lasts two to three times as long.** The rub in dry timber is then about 1.9 kN at the end of summer and 3.0 at the end of winter. A small part of each wave counts for much, because steel tires as the fourth power of its load.
 - **One drawing up, once the timbers have dried, adds only a year or a few.** It has to be kept up.
 - **When it is done decides whether it helps.** In July, when the timbers are swollen, it is lost by summer: 29 years and not 61 in the first row, and elsewhere no better, or barely, than clenching it once.
-- **How much rests on guesses.** With the friction halved, as if worn, a bolt drawn up yearly in dry timber lasts 49, 16 and 5 years; clenched half as hard, 54, 18 and 6; with jarrah only as stiff as round the rings, over 100, 34 and 10. **Most rests on how much wood under the ring can take:** if it begins to crush sooner, at 8.8 MPa dry, 53, 19 and 6; if it goes on bearing past that, as timbers held fast did (stage 4zn), over 100, 86 and 19.
+- **How much rests on guesses.** With the friction halved, as if worn, a bolt drawn up yearly in dry timber lasts 49, 16 and 5 years; clenched half as hard, 54, 18 and 6; with jarrah only as stiff as round the rings, over 100, 34 and 10. **Most rests on how much wood under the ring can take:** if it begins to crush sooner, at 8.8 MPa dry, 53, 19 and 6; if it goes on bearing past that, as timbers held fast did (stage 4zn), over 100, 86 and 19. Stage 4zo finds it to be nearer the lower, 22 or 23 in the middle row, and that spring is when a bolt needs seeing to.
 - **Drying does not make the bolt loose from side to side.** A hole in timber shrinks with the timber round it. The play that `loose` stands for in stage 4zc must come from the hole's being worn or bored large, or the bolt rusting (stage 4zh).
 - **Where it comes from.** The friction is the European bridge code's, as in stage 4ze. That it goes in step with the bolt's pull [was measured](https://www.researchgate.net/publication/225736768_Load-carrying_capacity_of_steel-to-timber_joints_with_a_pretensioned_bolt), steel on timber, at 0.37 of the pull; seen in a search extract.
 - **Never compared with a real bolted timber joint worked to breaking,** clamped and not: none was found.
@@ -1372,11 +1372,50 @@ What timber bears across the grain before it begins to crush falls as it wets: `
 - **Planks fitted edge to edge: much worse.** They can tear the frames.
 - **Caulking: the same.** Oakum never presses hard enough to crush anything.
 
-- **This is now what the bolts' tables hang on most.** Clenched yearly, in the middle row, 19 years or 86, by whether wood under a ring stops at the lower limit or goes on bearing.
+- **This is what the bolts' tables hang on most, till stage 4zo settles it.** Clenched yearly, in the middle row, 19 years or 86, by whether wood under a ring stops at the lower limit or goes on bearing.
 - **ASSUMED:** jarrah lies on the fit, which was made from hardwoods mostly lighter, and `stuffs.cap` still has 8.8 MPa, a guess from white oak's ratio; the fall is even to 30%; the seven timbers were as wet at their hardest as if soaked through.
 - **PRESSES_ON is set from those seven,** so they do not check it.
 - **Read in summaries and search extracts,** not in the papers.
 - **Not for deciding anything about a real ship.**
+
+## Stage 4zo: timber under a ring (`lib/washer.cap`)
+
+Stage 4zn left the bolts' tables hanging on whether wood under a ring bears more than wood squeezed all over: 19 years or 86. It does bear more, for the squeeze spreads along the grain on either side; but by the same spreading it is stiffer, and so lets go sooner as it dries. `ring_holds` and `ring_stiffer` are how much of each: under a 50 mm ring, with 100 mm of timber to spread through, 2.24 times and 2.49.
+
+The strength is [van der Put's rule](https://pure.tue.nl/ws/portalfiles/portal/105168231/A_strength_and_stiffness_model_FINAL_Simon_Aicher.pdf), which was held against 449 tests of six hardwoods and came out 1.05 times what was measured, with a wide scatter. The stiffness is ours, from the same spreading.
+
+**Against [washers pressed into cedar](https://www.researchgate.net/publication/351921891), none used to make it.** This over what was measured:
+
+| Square washer | Yields at | Stiffness | With no spreading: yields at | Stiffness |
+|---|---|---|---|---|
+| 40 mm, 6 thick | 0.96 | 0.68 | 0.61 | 0.42 |
+| 60 mm, 6 thick | 0.78 | 0.86 | 0.56 | 0.60 |
+| 80 mm, 6 thick | 1.00 | 1.06 | 0.79 | 0.80 |
+| 40, 60 and 80 mm, 4.5 thick | 0.91, 0.88, 1.32 | 0.71, 0.93, 1.44 | 0.58, 0.63, 1.03 | 0.44, 0.65, 1.09 |
+| 40, 60 and 80 mm, 2.3 thick | 1.21, 2.17, 3.59 | 0.88, 1.46, 2.39 | 0.77, 1.55, 2.81 | 0.54, 1.02, 1.81 |
+
+Thin washers bend, and bear far less than this says.
+
+**A 20 mm iron bolt in jarrah,** as in stage 4zg. Years until it fails; clenched every midsummer unless it says otherwise:
+
+| Worst wave, kN | Plain column, to 7.2 MPa: stage 4zg | Spreading, to 7.2 | As hard as the wood bears | The same, in July | To 7.2, every month | To 7.2, at the ends of October, November and December | A 75 mm ring, as hard as it bears |
+|---|---|---|---|---|---|---|---|
+| Dry: 9.1 | 61 | 64 | 66 | 31 | over 100 | over 100 | over 100 |
+| 13.7 | 21 | 22 | 23 | 12 | over 100 | 43 | 33 |
+| 18.3 | 7 | 7 | 8 | 4 | 28 | 13 | 13 |
+| Leaking: 9.1 | 32 | 27 | 34 | 17 | 42 | 33 | 39 |
+| 13.7 | 11 | 10 | 14 | 5 | 33 | 13 | 23 |
+| 18.3 | 4 | 3 | 4 | 2 | 22 | 5 | 6 |
+
+- **The great doubt of stage 4zn is settled: 22 or 23 years, not 86.** What spreading adds in strength it takes away in stretch. So the tables of the stages before this stand as they are, near enough.
+- **Clenching harder does next to nothing.** Every winter the timber swells against the ring and crushes to the same limit, however it was clenched. As it dries in spring the bolt goes slack, some two months of the year, from October to December, and that is when it tires.
+- **Clenching when it goes slack is what helps.** Seen to every month it lasts over 100 years and not 22, in the middle row. A bolt that is clenched only once a year is best done at midsummer.
+- **A wider ring helps too,** for it rubs over more wood: 33 years for 23.
+- **ASSUMED:** the ring is stiff, and round as if square; the timber runs half a metre or more along the grain on either side; each of the two rings has half of the timber to spread through; the frame as the plank. In spring and summer the weather is Melbourne's, and out of the sun.
+- **How much rests on friction:** with half of it, as if worn, the middle row has 18, 22, 11, 32, 23 and 29 from its third column on.
+- **Left out:** that wood goes on bearing half as much again, or so, as the ring sinks further; a ring sinking a little more each year till it is through; repeated clenching wearing out the clench itself.
+- **Read in summaries,** not in the papers.
+- **Not for deciding how to fasten or keep up a real ship.**
 
 ## Stage 5: marks to be drawn (`lib/marks.cap`), and a demonstration
 
