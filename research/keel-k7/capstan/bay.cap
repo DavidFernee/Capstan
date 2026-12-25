@@ -193,29 +193,19 @@ export void verge(Town t,Line l,int every){
         gum(t,(l.e[i]-dy*o/len)/10,(l.n[i]+dx*o/len)/10,k,2450);
     }
 }
-// A moored yacht: hull from five stations, coachroof, mast, boom, furled sail.
-export void yacht(Soup s,P3 c,int turn_,int len,int rgb){
-    int cs=m_cos(turn_);int sn=m_sin(turn_);int b=len*15/100;
-    List<int> f=new List<int>();f.push(0);f.push(640);f.push(960);f.push(1000);f.push(840);f.push(600);
-    for(int side=-1;side<=1;side+=2){int g=group(s);int g2=group(s);for(int i=0;i<5;i+=1){
-        int x0=-len/2+len*i/5;int x1=-len/2+len*(i+1)/5;int z0=b*f[i]/1000*side;int z1=b*f[i+1]/1000*side;int u0=1250-i*90;int u1=1250-(i+1)*90;
-        P3 p=turn(c,x0,u0,z0,cs,sn);P3 q=turn(c,x1,u1,z1,cs,sn);P3 r=turn(c,x1,-300,z1*6/10,cs,sn);P3 v=turn(c,x0+500,-300,z0*6/10,cs,sn);
-        quad(s,g,PAINT,rgb,p,q,r,v,0,0,0,0);
-        quad(s,g2,PAINT,0xC9C5B8,turn(c,x0,u0,0,cs,sn),turn(c,x1,u1,0,cs,sn),q,p,0,0,0,0);
-    }}
-    block(s,rgb,rgb,PAINT,turn(c,len/2-30,-200,0,cs,sn),40,1000,b*58/100,cs,sn);
-    block(s,0xD2D0C8,0xC4C2BA,PAINT,turn(c,0,1000,0,cs,sn),len*18/100,560,b*50/100,cs,sn);block(s,0x14191C,0x14191C,GLASS,turn(c,0,1180,0,cs,sn),len*181/1000,200,b*51/100,cs,sn);
-    P3 m=turn(c,-len*8/100,1000,0,cs,sn);tube(s,METAL,0xC2C6C6,m,p_add(m,0,len*125/100,0),75,50,6,false);
-    P3 e=turn(c,len*33/100,2350,0,cs,sn);P3 j=p_add(m,0,1350,0);tube(s,CANVAS,0x140A00,p_add(j,0,130,0),p_add(e,0,130,0),150,110,6,true);
-    rope(s,p_add(m,0,len*124/100,0),turn(c,-len/2,1300,0,cs,sn),8,0,0x8D9191);rope(s,p_add(m,0,len*124/100,0),turn(c,len/2,1000,0,cs,sn),8,0,0x8D9191);
-}
-export void moorings(Town t,Soup s,int e0,int n0,int e1,int n1,int count,int seed){
+// A yacht at a berth or a mooring, of those in lib/ships/yacht: the first from her number on that is no longer than len.
+export Yacht yacht_within(int number,int len){for(int i=0;i<12;i+=1){Yacht y=club_boat(number+i*131);if(y.loa<=len){return y;}}return keelboat(ETCHELLS);}
+// The two that are out sailing (capstan/regatta): an America's Cup boat on her foils, and one person in a 2.4mR.
+export Soup cup_boat(int side){Soup s=soup();keelboat(CUP_FOILER).flying(side,13).draw(s,p3(0,0,0),0);return s;}
+export Soup small_boat(int side){Soup s=soup();keelboat(TWO_FOUR).painted(0xC23A22).sailing(side,24).heeled(14).draw(s,p3(0,0,0),0);return s;}
+// At swinging moorings.
+export void moorings(Shore sh,Soup s,int e0,int n0,int e1,int n1,int count,int seed){
     for(int i=0;i<count;i+=1){
         int e=e0+(e1-e0)*dice(seed,i)/1023;int n=n0+(n1-n0)*dice(seed+1,i)/1023;
-        if(inland(t.sh,e,n)>-45){continue;}
-        int k=dice(seed+2,i);int rgb=0xD9D7CF;if(k%6==1){rgb=0x1C2B45;}if(k%6==2){rgb=0xB9B4A2;}if(k%11==3){rgb=0x5A1F1A;}
-        // All lie to the same wind, give or take.
-        yacht(s,at(e,n,0),1430+k/9,7600+k*5,rgb);
+        if(inland(sh,e,n)>-45){continue;}
+        int k=dice(seed+2,i);
+        // All lie head to the same wind, give or take.
+        yacht_within(seed*17+i,12500).draw_far(s,at(e,n,0),680+k/14);
     }
 }
 // ---- buildings ----
@@ -382,6 +372,5 @@ export Town melbourne(){
     Line bank=fine_line(t.sh,ROCK_TO,coast_part(2)+26,34);edge(t.edge,t.sh,bank,true);verge(t,bank,9);
     Line arm=fine_line(t.sh,coast_part(5)-4,coast_part(6)-1,45);edge(t.edge,t.sh,arm,true);
     Line sand=fine_line(t.sh,coast_part(6)-1,m_min(coast_part(7)+18,t.sh.n-2),90);edge(t.edge,t.sh,sand,false);verge(t,sand,7);
-    moorings(t,t.boats,-1330,340,-1130,1000,70,700);moorings(t,t.boats,4300,-1500,4560,-900,40,720);
     return t;
 }

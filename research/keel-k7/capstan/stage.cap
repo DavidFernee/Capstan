@@ -2,11 +2,12 @@
 // the test tools only pass the numbers on, so they all draw the same scene.
 // Objects are named by their place in this list, which the pages load in order.
 export const int LADY=54;const int FIRST_GUEST=55;export const int MOST_POSES=32;
+const int MINI=69;                              // hers and the next but two: guests who wear no skirt leave their places free
 export const int FIRST_PART=83;                 // FIRST_GUEST+GUESTS*2
 export int stage_count(){return FIRST_PART+HOISTS*2+1;}
 export string stage_name(int i){
     if(i==0){return "bay";}if(i==1){return "docks";}if(i==2){return "gem";}if(i==3){return "westgate";}if(i==4){return "almarest";}if(i==5){return "hullrig";}
-    if(i>6&&i<10){return $"part{LOOSED+i-7}";}if(i>9&&i<12){return "";}if(i<13){return $"set{i-6}";}if(i==13){return "run6";}if(i==14){return "tiller";}if(i==15){return "fender";}if(i==16){return "board";}if(i==17){return "strand";}
+    if(i>6&&i<10){return $"part{LOOSED+i-7}";}if(i>9&&i<12){return $"cup{i-10}";}if(i==MINI||i==MINI+3){return $"mini{(i-MINI)/3}";}if(i<13){return $"set{i-6}";}if(i==13){return "run6";}if(i==14){return "tiller";}if(i==15){return "fender";}if(i==16){return "board";}if(i==17){return "strand";}
     if(i<26){return $"crew{i-18}";}if(i==26){return "dolphin";}if(i==27){return "albatross";}if(i<31){return $"splash{i-28}";}if(i==31){return "port";}if(i==32){return "eye";}if(i<36){return $"set{i-26}";}if(i==36){return "fast";}if(i==37){return "boxship";}if(i==38){return "tug";}if(i<51){return $"spray{i-39}";}if(i<54){return $"stones{i-51}";}
     if(i>=FIRST_PART&&i<=FIRST_PART+HOISTS*2){return $"part{i-FIRST_PART}";}if(i==LADY){return "ladycutler";}if(i<FIRST_GUEST+GUESTS){return $"guest{i-FIRST_GUEST}";}if(i<FIRST_GUEST+GUESTS*2&&guest_wears(i-FIRST_GUEST-GUESTS).style==DRESS){return $"skirt{i-FIRST_GUEST-GUESTS}";}return "";
 }
@@ -124,6 +125,8 @@ export void compose(Voyage v,Stage s,int centi,int cam,int az,int el,int far,int
     Traffic r=v.traffic;int d=gone(r,now);if(d<r.total-200000){int m=d+131000;int hx=course_at(r,m,95000);draw_(s,37,track_at(r,m,0),0,-track_at(r,m,1),hx*10+90000-360000*((hx*10+90000)/360000),4,pace(r,now),0);
         int q=m_clamp((d-5600000)/40,0,60000);int lead=d+232000-q*4;if(lead>0){int hy=course_at(r,m_max(lead,20000),14000);int sn=m_sin(hy*4096/36000);int cn=m_cos(hy*4096/36000);int side=22500+q;
             draw_(s,38,track_at(r,lead,0)-cn*side/16384,0,-(track_at(r,lead,1)+sn*side/16384),hy*10+90000-360000*((hy*10+90000)/360000),4,pace(r,now),0);}}
+    if(!far_off){Round u=cup_round();int turned=sailed(u,now,2);draw_(s,11-sailed(u,now,3),sailed(u,now,0),near_sin(now*900)*70/16384,-sailed(u,now,1),(turned/10+90000)%360000,0,0,0);
+        u=small_round();turned=sailed(u,now,2);if(s.z>-2300000){draw_(s,MINI+3-3*sailed(u,now,3),sailed(u,now,0),0,-sailed(u,now,1),(turned/10+90000)%360000,4,1800,0);}}
     the_party(v,s,now);
     for(int i=0;i<voyage_crew(v)&&s.poses<MOST_POSES;i+=1){
         if(voyage_hand(v,i,c,0)==0){continue;}if(k==2&&i==0){continue;}

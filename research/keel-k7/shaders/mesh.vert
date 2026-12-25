@@ -97,6 +97,8 @@ void main(){
     a+=uLuff*size*(.16*sin(t*11.+v*5.-u*9.)*u*(1.-.4*v)+.07*sin(t*17.+u*23.));
     p+=n*a;
     vec3 T=normalize(cross(vec3(0,1,0),n));n=normalize(n+vec3(0,1,0)*.045*pow(u,4.)*cos(t*9.+v*21.)+T*.02*cos(t*1.71+ph)*(1.-2.*u));
+  }else if(m==29){ // a hard sail hardly stirs: a slow breath, and a quiver along the leech
+    float u=aUV.x,v=aUV.y;p+=n*(.030*u*(1.-u)*4.*sin(t*.9+v*3.)+.012*pow(u,6.)*sin(t*13.+v*31.));
   }else if(m==4){
     float u=aUV.x,v=aUV.y;float w=6.8*u-t*7.5+v*1.3;float g=u*(1.05-.25*u);
     p+=n*.17*g*sin(w)+vec3(0,1,0)*.05*g*sin(w*.5+1.);

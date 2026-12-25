@@ -1,5 +1,5 @@
 // Written by capstan/materials_out.cap from lib/materials/materials.cap. Do not edit.
-const vec4 FINISH[29]=vec4[29](  // rough, shine, through, metal; thousandths
+const vec4 FINISH[30]=vec4[30](  // rough, shine, through, metal; thousandths
   vec4(600.,1000.,0.,0.),
   vec4(600.,1000.,0.,0.),
   vec4(360.,1000.,0.,0.),
@@ -28,8 +28,9 @@ const vec4 FINISH[29]=vec4[29](  // rough, shine, through, metal; thousandths
   vec4(240.,1000.,0.,1000.),
   vec4(780.,450.,0.,0.),
   vec4(750.,1000.,0.,0.),
-  vec4(660.,1000.,0.,0.));
-const vec4 DETAIL[29]=vec4[29](
+  vec4(660.,1000.,0.,0.),
+  vec4(430.,600.,300.,0.));
+const vec4 DETAIL[30]=vec4[30](
   vec4(0.,0.,0.,0.),
   vec4(0.,0.,0.,0.),
   vec4(13000.,660.,550.,340.),
@@ -58,4 +59,5 @@ const vec4 DETAIL[29]=vec4[29](
   vec4(720.,300.,60.,0.),
   vec4(6000.,44000.,3000.,17.),
   vec4(0.,0.,0.,0.),
-  vec4(8500.,920.,800.,0.));
+  vec4(8500.,920.,800.,0.),
+  vec4(0.,0.,0.,0.));

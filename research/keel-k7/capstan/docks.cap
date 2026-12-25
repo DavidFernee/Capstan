@@ -115,14 +115,16 @@ export void ferry(Soup s,P3 c,int turn_,int stripe){
     for(int k=0;k<9;k+=1){for(int side=-1;side<=1;side+=2){P3 q=turn(c,-500+k*1450,4850,side*3900,cs,sn);tube(s,METAL,0xC9CCC8,q,p_add(q,0,1050,0),22,22,5,false);}}
 }
 // Fingers off a walkway, a yacht at most of them.
-export void marina(Port p,P3 a,P3 b,int seed,int size){
+export void marina(Port p,P3 a,P3 b,int seed,int size){berths(p,a,b,seed,size,false);}
+// near: near enough for the boats to be drawn in full.
+export void berths(Port p,P3 a,P3 b,int seed,int size,bool near){
     pontoon(p,a,b,1100);P3 u=p_unit(p_sub(b,a));int n=m_len(p_sub(b,a))/(size*46/100);
     for(int i=1;i<n;i+=1){for(int side=-1;side<=1;side+=2){
         P3 q=p_mix(a,b,i,n);if(i%2==0){P3 e=p_add(q,-u.z*side*size/16384,0,u.x*side*size/16384);List<P3> f=new List<P3>();f.push(q);f.push(e);sweep(p.quay,MASONRY,0xB2B0A8,f,420,260);continue;}
         int k=dice(seed+side,i);if(k<190){continue;}
         P3 c=p_add(q,-u.z*side*(size*62/100+900)/16384,-250,u.x*side*(size*62/100+900)/16384);
-        int t=angle_of(-u.z*side,u.x*side);if(k%2==0){t+=2048;}int rgb=0xD9D7CF;if(k%7==1){rgb=0x1C2B45;}if(k%7==4){rgb=0xBBC2C6;}
-        yacht(p.craft,p3(c.x,0,c.z),t,size*7/10+k*size/4096,rgb);
+        int t=angle_of(-u.z*side,u.x*side);if(k%2==0){t+=2048;}
+        Yacht y=yacht_within(seed*17+i*2+side,size);if(near){y.draw_berthed(p.fleet,p3(c.x,0,c.z),t);}else{y.draw_far(p.fleet,p3(c.x,0,c.z),t);}
     }}
 }
 export void observation_wheel(Port p,int e,int n){

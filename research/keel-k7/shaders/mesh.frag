@@ -105,6 +105,7 @@ vec3 flagArt(float id,vec2 u){
     }
     c=mix(c,ink,m*step(max(abs(r.x),abs(r.y)),1.15));
     return c;}
+  if(id>4.5){vec2 e=fwidth(u)*.75+.001;if(id<5.5){float a=smoothstep(.5-e.x,.5+e.x,u.x),b=smoothstep(.5-e.y,.5+e.y,u.y);return mix(red,white,a+b-2.*a*b);}vec2 q=.5-abs(u-.5);float d=min(q.x*1.2,q.y),f=max(e.x,e.y);return mix(mix(blue*2.,white,smoothstep(.18-f,.18+f,d)),red,smoothstep(.345-f,.345+f,d));} // U and W: I wish you a pleasant voyage
   if(id>2.5&&id<3.5){float e=fwidth(u.y)*.75+.001;vec3 c=mix(vec3(.004),vec3(.60,.008,.010),smoothstep(.5-e,.5+e,u.y));return mix(c,vec3(.88,.60,.012),1.-smoothstep(.3-e,.3+e,length((u-.5)*vec2(1.5,1.))));} // the Aboriginal flag, designed by Harold Thomas
   // Australian Red Ensign, or the blue one, which is the Australian National Flag.
   vec3 c=id>1.5?blue:red;
@@ -223,6 +224,10 @@ void main(){
       float wr=(n12(m*vec2(1.6,.55))-.5)*.34+(n12(m*vec2(5.,2.))-.5)*.10;
       vec3 T=normalize(cross(vec3(0,1,0),N));N=normalize(N+T*(wr+cr*.30)+vec3(0,1,0)*cr*.12);rough=.88;
     }
+  }else if(vM==29){ // a laminate or polyester sail: panels across it, threads that fan out from its corners, and light through it
+    vec2 u=vT/65535.;float seam=line(vL.y/1.35+u.x*.5,.010,max(fwidth(vL.y/1.35+u.x*.5),.002));vec2 c=vec2(1.-u.x,1.-u.y);float an=atan(c.y*3.,c.x),fan=n12(vec2(an*60.,length(c)*2.));
+    alb*=.93+.12*fbm(vL.zy*vec2(1.3,.9)+vL.x);alb*=1.-.10*seam;alb*=1.-.07*smoothstep(.45,.8,fan)*(1.-smoothstep(.0,.9,length(c)));trans=dot(vC,vec3(.33))>.3?.42:.10;rough=.46;
+    vec3 T=normalize(cross(vec3(0,1,0),N));N=normalize(N+T*(n12(vL.zy*vec2(1.1,.35)+vL.x)-.5)*.10);
   }else if(vM==4){alb=flagArt(floor(vC.b*255.+.5),vT/65535.);}
   else if(vM==3){
     float far=1.-smoothstep(150.,900.,dist);vec2 q=abs(vN.y)>.7?vP.xz:vec2(vP.x+vP.z,vP.y);
