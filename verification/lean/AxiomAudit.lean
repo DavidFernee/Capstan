@@ -1,3 +1,10 @@
+import CapstanVerification.BosunRecovery
+import CapstanVerification.TransactionIndependence
+import CapstanVerification.TransactionPrincipals
+import CapstanVerification.TransactionRevocation
+import CapstanVerification.TransactionSeries
+import CapstanVerification.TransactionAdmission
+import CapstanVerification.TransactionReturn
 import CapstanVerification.CredentialConfinement
 import CapstanVerification.CredentialVerifierPolicy
 import NativeMemoryLifecycle
@@ -20,6 +27,12 @@ import CapstanVerification.ProgramValidator
 import CapstanVerification.ExplicitTrap
 import CapstanVerification.Visibility
 import CapstanVerification.TransactionTypestate
+import CapstanVerification.SeverityBound
+import CapstanVerification.SB1
+import CapstanVerification.SB2
+import CapstanVerification.SB34
+import CapstanVerification.TransactionObservations
+import CapstanVerification.TransactionOutput
 import CapstanVerification.GenerationalHandles
 import CapstanVerification.CollectorSemantics
 import CapstanVerification.ReferenceSemantics
@@ -446,3 +459,119 @@ import CapstanVerification.InjectionValue
 -- Bounded marker result/certificate contract.
 #print axioms CapstanNativeBoundedMarker.certificateCheck_sound
 #print axioms CapstanNativeBoundedMarker.complete_result_is_certificate
+#print axioms CapstanVerification.SeverityBound.boundary
+#print axioms CapstanVerification.SeverityBound.transfer
+#print axioms CapstanVerification.SeverityBound.observed_subset_insufficient
+#print axioms CapstanVerification.SeverityBound.transfer_vacuous_scope
+#print axioms CapstanVerification.SeverityBound.restated_cover_trivial
+#print axioms CapstanVerification.SeverityBound.commit_requires_decision
+#print axioms CapstanVerification.SeverityBound.abort_after_decision_impossible
+#print axioms CapstanVerification.SeverityBound.successful_path
+#print axioms CapstanVerification.SeverityBound.SB1.exact_table
+#print axioms CapstanVerification.SeverityBound.SB1.tight
+#print axioms CapstanVerification.SeverityBound.SB1.sb1
+#print axioms CapstanVerification.SeverityBound.SB2.exact_table
+#print axioms CapstanVerification.SeverityBound.SB2.tight
+#print axioms CapstanVerification.SeverityBound.SB2.strictly_stronger
+#print axioms CapstanVerification.SeverityBound.SB2.sb2
+#print axioms CapstanVerification.SeverityBound.SB2.implies_sb1
+#print axioms CapstanVerification.SeverityBound.SB2.necessary_if_attained
+#print axioms CapstanVerification.SeverityBound.SB34.uniform
+#print axioms CapstanVerification.SeverityBound.SB34.attainable
+#print axioms CapstanVerification.SeverityBound.SB34.distinct
+#print axioms CapstanVerification.SeverityBound.SB34.sb4
+#print axioms CapstanVerification.SeverityBound.SB34.sb4_implies_sb3
+#print axioms CapstanVerification.SeverityBound.SB34.sb3_implies_sb2
+#print axioms CapstanVerification.SeverityBound.SB34.sb3_requires_none_if_attained
+#print axioms CapstanVerification.SeverityBound.SB34.restricted_separation
+#print axioms CapstanVerification.TransactionObservations.reject_stutters
+#print axioms CapstanVerification.TransactionObservations.publication
+#print axioms CapstanVerification.TransactionObservations.refinement
+#print axioms CapstanVerification.TransactionObservations.noninterference
+#print axioms CapstanVerification.TransactionObservations.response_count
+#print axioms CapstanVerification.TransactionObservations.successful_trace
+#print axioms CapstanVerification.TransactionObservations.commit_example
+#print axioms CapstanVerification.TransactionObservations.abort_example
+#print axioms CapstanVerification.TransactionObservations.no_commit_preserves
+#print axioms CapstanVerification.TransactionObservations.phase_observable
+#print axioms CapstanVerification.TransactionOutput.denied
+#print axioms CapstanVerification.TransactionOutput.trap_preserves_cell
+#print axioms CapstanVerification.TransactionOutput.authorized_publication
+#print axioms CapstanVerification.TransactionOutput.no_authority_no_change
+#print axioms CapstanVerification.TransactionOutput.projected
+#print axioms CapstanVerification.TransactionOutput.erase_payload
+#print axioms CapstanVerification.TransactionOutput.noninterference
+#print axioms CapstanVerification.TransactionOutput.emit_cost
+#print axioms CapstanVerification.TransactionOutput.emit_fits
+#print axioms CapstanVerification.TransactionOutput.visible_fits
+#print axioms CapstanVerification.TransactionOutput.batch_fits
+#print axioms CapstanVerification.TransactionOutput.receiver_agreement
+#print axioms CapstanVerification.TransactionOutput.output_full
+#print axioms CapstanVerification.TransactionOutput.steps_full
+#print axioms CapstanVerification.TransactionOutput.exact_fit
+#print axioms CapstanVerification.TransactionOutput.one_byte_short
+
+#print axioms CapstanVerification.TransactionReturn.return_guard
+#print axioms CapstanVerification.TransactionReturn.lower_length
+#print axioms CapstanVerification.TransactionReturn.public_run
+#print axioms CapstanVerification.TransactionReturn.lower_correct
+#print axioms CapstanVerification.TransactionReturn.run_fits
+#print axioms CapstanVerification.TransactionReturn.terminal_fits
+#print axioms CapstanVerification.TransactionReturn.commit_before_return
+
+#print axioms CapstanVerification.TransactionAdmission.exact_gate
+#print axioms CapstanVerification.TransactionAdmission.admitted
+#print axioms CapstanVerification.TransactionAdmission.rejected
+#print axioms CapstanVerification.TransactionAdmission.trap_atomic
+#print axioms CapstanVerification.TransactionAdmission.run_accounting
+#print axioms CapstanVerification.TransactionAdmission.admitted_trace
+#print axioms CapstanVerification.TransactionAdmission.reply_count
+#print axioms CapstanVerification.TransactionAdmission.next_budget
+#print axioms CapstanVerification.TransactionAdmission.four_steps_reject
+#print axioms CapstanVerification.TransactionAdmission.five_steps_commit
+
+#print axioms CapstanVerification.TransactionSeries.gate_public
+#print axioms CapstanVerification.TransactionSeries.history_public
+#print axioms CapstanVerification.TransactionSeries.gate_preserves
+#print axioms CapstanVerification.TransactionSeries.series_preserves
+#print axioms CapstanVerification.TransactionSeries.stop_on_rejection
+#print axioms CapstanVerification.TransactionSeries.committed_prefix
+#print axioms CapstanVerification.TransactionSeries.series_budget
+
+#print axioms CapstanVerification.TransactionRevocation.fixed
+#print axioms CapstanVerification.TransactionRevocation.schedule_public
+#print axioms CapstanVerification.TransactionRevocation.denied_interval
+#print axioms CapstanVerification.TransactionRevocation.revoke_after
+#print axioms CapstanVerification.TransactionRevocation.pending_decision
+#print axioms CapstanVerification.TransactionRevocation.restored_permission
+#print axioms CapstanVerification.TransactionRevocation.pending_batch
+#print axioms CapstanVerification.TransactionRevocation.pending_interval
+
+#print axioms CapstanVerification.TransactionPrincipals.permission
+#print axioms CapstanVerification.TransactionPrincipals.outsider_batch
+#print axioms CapstanVerification.TransactionPrincipals.outsider_gate
+#print axioms CapstanVerification.TransactionPrincipals.outsiders
+#print axioms CapstanVerification.TransactionPrincipals.commit_witness
+#print axioms CapstanVerification.TransactionPrincipals.denied_cost
+
+#print axioms CapstanVerification.TransactionIndependence.lookup_other
+#print axioms CapstanVerification.TransactionIndependence.updates_commute
+#print axioms CapstanVerification.TransactionIndependence.advance_other
+#print axioms CapstanVerification.TransactionIndependence.accepted_update
+#print axioms CapstanVerification.TransactionIndependence.distinct_steps
+#print axioms CapstanVerification.TransactionIndependence.adjacent_swap
+#print axioms CapstanVerification.TransactionIndependence.accepted_trace
+
+#print axioms CapstanVerification.BosunRecovery.rejected_unchanged
+#print axioms CapstanVerification.BosunRecovery.ack_iff
+#print axioms CapstanVerification.BosunRecovery.recovery_result
+#print axioms CapstanVerification.BosunRecovery.replay
+#print axioms CapstanVerification.BosunRecovery.disagreement
+#print axioms CapstanVerification.BosunRecovery.decided_resolution
+#print axioms CapstanVerification.BosunRecovery.budget_preserved
+#print axioms CapstanVerification.BosunRecovery.visible_step
+#print axioms CapstanVerification.BosunRecovery.visible_trace
+#print axioms CapstanVerification.BosunRecovery.ack_stable
+#print axioms CapstanVerification.BosunRecovery.log_ack
+#print axioms CapstanVerification.BosunRecovery.stable_log
+#print axioms CapstanVerification.BosunRecovery.acknowledged_recovery
