@@ -28,3 +28,8 @@
   abductors of the standing leg hitch the opposite hip up, the adductors drop it, the hip flexors tip the pelvis
   forward and the hamstrings tuck it under. These are kept in a sweep of their own, because a muscle moving the pelvis
   is the same action at the same joint with the other end held still and not a second action of that muscle.
+- The hip's extension in trained dancers is now in the range table at the measured 23.5 degrees, which closes the gap
+  this work had left named three times and closes it against the expected answer: a professional dancer's hip extends
+  about five degrees further than an untrained one, so the forty degrees between what the published parts give for an
+  arabesque and the ninety degrees the whole is reported at is not at the hip and is not anywhere else in the model.
+  The library reports what the published parts give and says that they do not come to the published whole.

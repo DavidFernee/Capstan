@@ -1183,13 +1183,44 @@ floor, and which of the two a textbook calls its action depends only on which en
 piriformis does, the answer wanted is what it does to the thigh. Asked what holds the pelvis level while a person
 stands on one leg, the answer wanted is the other list. So there are two sweeps.
 
-### Still open
+### The arabesque: the published parts do not come to the published whole
 
-The arabesque reaches 52° between the thighs against a dancer's measured 90°, with the pelvis now at its measured
-maxima and the hip supplying 17°. The remaining 38° has to be at the hip, whose extension here is the untrained
-18.1° because **no study I can find reports dancers' hip extension in degrees** — the dancer hip literature measures
-turnout, rotation and abduction. Until one turns up, that gap stays named and unfilled rather than closed with a
-number chosen to make the sum come out.
+The gap I left named last time is now closed, and it closed against the answer I expected. Both joints that can make
+the angle between the thighs have been measured separately in dancers:
+
+    the hip's extension          23.5° ± 9.95, prone, 17 advanced dancers                 (Zaback)
+    the pelvis's anterior tilt   26.4° ± 7.1, at the peak of a battement derrière         (Bronner and Ojofeitimi)
+
+Fifty degrees between them, before any question of how rotations compose. A dancer's arabesque is reported at
+ninety. This body, given a dancer's hip, a dancer's pelvis in all three planes, and a dancer's ankle, reaches
+**47.7°**.
+
+There is nothing left in the model that could supply the other forty. The hip has a dancer's extension in it. The
+pelvis has a dancer's everything. The spine sits above the pelvis and cannot change the angle between two femurs
+whatever it does. So the parts and the whole in the published literature do not add up, and the honest report is
+that rather than a number chosen to make them. Either the ninety is not the angle between the femurs — it may well
+be the leg's angle to the floor or to the trunk, which a forward-leaning dancer makes much larger than the angle at
+the hip — or the parts were measured on movements that are not this one.
+
+I had assumed for three rounds of this work that the missing degrees were at the hip, and that only the absence of
+a published figure stopped me putting them there. The figure exists, and a professional dancer's hip extends five
+degrees further than an untrained one. For the movement an arabesque is named for, a dancer's hip is barely better
+than anybody's — which is of a piece with what this file already found about turnout, where the dancer's advantage
+is below the hip and not in it.
+
+### A measured figure that made the number go down
+
+Adding a dancer's hip extension raised what the hip alone gives from 17.4° to 23.3°, as it should. It *lowered* the
+whole arabesque, from 52.4° to 47.7°. That looks like a contradiction and is the non-commutativity of rotations for
+the third time in this file: a larger sagittal extension at the hip does not add to a composition in which the
+pelvis has already tipped and swung the leg out to the side. Three rotations are not three numbers, and that holds
+for making things smaller as well as larger.
+
+The same arithmetic settles what the pelvic turn is for. On its own it leaves the angle between the thighs
+unchanged — to within three tenths of a degree, which is this library's fixed-point arithmetic and not the geometry
+— while carrying the toe 101 mm further behind the body and 467 mm across it. The leg swings round at the same
+height. That is what a dancer means by opening the hip in an arabesque: it changes where the leg points, not how
+high it is, and the height has to come from the tilt and the obliquity.
 
 
 ## Sources
@@ -1213,6 +1244,9 @@ number chosen to make the sum come out.
   dermoscopic monitoring*, *Br J Dermatol* 166 (2012) 1213 (doi:10.1111/j.1365-2133.2012.10846.x); G. Babino and
   others, *Melanoma diagnosed on digital dermoscopy monitoring*, *J Am Acad Dermatol* 84 (2021) 1568
   (doi:10.1016/j.jaad.2020.07.013). Both read as abstracts only.
+- The hip's extension in dancers: K. Zaback, *Hip flexor extensibility and its correlation to arabesque height and
+  lower back pain in advanced dancers*, University of Montana undergraduate theses, 17 dancers measured prone. Read
+  as the reported means, not in full.
 - The pelvis in dancers: S. Bronner and S. Ojofeitimi, *Pelvis and hip three-dimensional kinematics in grand
   battement movements*, *J Dance Med Sci* 15 (2011) 23 (doi:10.1177/1089313X1101500103). Read as the abstract and
   the reported peak angular displacements, not in full.

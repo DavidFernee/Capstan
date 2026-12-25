@@ -1586,26 +1586,40 @@ test "the pelvis tips on the standing hip, and an arabesque is hip and pelvis an
     // And it is held to its published range like every other movement.
     assert(lean_of(tilted(tall_(),3000,-1),false,g)==lean_of(tilted(tall_(),100,-1),false,g));
 
-    // Now the thing the whole of this is for. A dancer's arabesque is reported at ninety degrees between the thighs,
-    // and no one joint makes it. With the hip alone this body reaches seventeen, which is all the extension a hip
-    // has. With a dancer's pelvis - 26.4 degrees of anterior tilt and 64 of obliquity, as Bronner and Ojofeitimi
-    // measured at the peak of a battement derriere - it reaches fifty-two. The remaining thirty-eight degrees are
-    // beyond both, and the library says so rather than drawing a leg where no joint could put it.
+    // Now the thing the whole of this is for, and it ends in a contradiction in the published figures rather than in
+    // agreement with them. A dancer's arabesque is reported at ninety degrees between the thighs. The two joints that
+    // can make that angle have both now been measured separately in dancers, and they do not come to ninety:
     //
-    // This figure used to read twenty-seven, and ten of those twenty-seven were not real. The pelvis reached this
-    // measurement only through a back door: limbs_at() added the pelvis's tilt to the standing hip as flexion, so
-    // what was being counted was the standing leg swinging forward, not the working leg rising. That is not what
-    // anybody means by the angle between the thighs and not what a dancer is measured on. The honest figure for the
-    // old body was seventeen, the same as the hip alone.
+    //     the hip's extension, 23.5 degrees, prone, in seventeen advanced dancers        (Zaback)
+    //     the pelvis's anterior tilt, 26.4 degrees, at the peak of a battement derriere  (Bronner and Ojofeitimi)
+    //
+    // Fifty degrees between them, before any question of how rotations compose. This body, given both and the
+    // pelvis's other two movements as well, reaches 47.7. Nothing is missing from the model that could supply the
+    // other forty: the hip has a dancer's extension in it, the pelvis has a dancer's everything, and the spine sits
+    // above the pelvis and cannot change the angle between two femurs whatever it does.
+    //
+    // So the parts and the whole in the literature do not add up, and the honest report is that rather than a number
+    // chosen to make them. Either the ninety is not the angle between the femurs - it may well be the leg's angle to
+    // the floor or to the trunk, which a forward-leaning dancer makes much larger than the angle at the hip - or the
+    // parts were measured on movements that are not this one. The library gives what the published parts give.
     List<Hold> b=ballet_forms();
     Hold ar=held_hold(b,"first arabesque");
     int between=between_thighs(a,ar,false,g);
-    assert(between>500&&between<560);
-    assert(between<900);                                                       // still short of a dancer's
+    assert(between>450&&between<500);
+    assert(between<900);                                                       // short of the reported ninety
+    // A dancer's hip extension raises what the hip alone gives from 17.4 degrees to 23.3, which is the measured
+    // figure arriving where it should. It lowers the whole arabesque, from 52.4 to 47.7, which looks like a
+    // contradiction and is the non-commutativity of rotations again, for the third time in this file: a bigger
+    // sagittal extension at the hip does not add to a composition in which the pelvis has already tipped and swung
+    // the leg out to the side. Three rotations are not three numbers, and that holds for making things smaller too.
+    Hold trained_hip=hold_(ar.name,ar.art,ar.left,ar.right,schooled(back_(ar.back.low,ar.back.mid,ar.back.neck),true),
+        ar.standing,ar.turnout,ar.facing);
+    assert(between_thighs(a,trained_hip,false,g)>225);                         // the hip alone, with a dancer's range
+    assert(between_thighs(a,trained_hip,false,g)<245);
     // And it really is the pelvis that does it: without the pelvis the same hold is the hip's seventeen degrees.
     Hold flat_=hold_(ar.name,ar.art,ar.left,ar.right,back_(ar.back.low,ar.back.mid,ar.back.neck),ar.standing,ar.turnout,ar.facing);
     int alone=between_thighs(a,flat_,false,g);
-    assert(alone>150&&alone<200);
+    assert(alone>150&&alone<200);                                              // an untrained hip, alone
     assert(between>alone*2);
     // Asked of an untrained body, the same hold gives twenty-nine degrees, because an untrained pelvis is held to ten
     // degrees of tilt and no long-axis turn at all. The pose is not what makes a dancer; the ranges are.
@@ -1617,15 +1631,23 @@ test "the pelvis tips on the standing hip, and an arabesque is hip and pelvis an
     // measure at all - correctly, and this was checked rather than assumed. The turn is about the body's long axis,
     // the standing femur points along that axis and is not turned by the pelvis in any case, and a rotation about an
     // axis cannot change the angle a vector makes with that axis. What the turn does on its own is carry the working
-    // leg round behind the body: the toe goes 169 mm further back, which is what takes a leg from out to the side to
-    // behind. Height and direction are different questions and the pelvis answers them with different movements.
-    Back bare=back_(ar.back.low,ar.back.mid,ar.back.neck);
-    Back spun=twisted(schooled(bare,true),710,ar.back.stand_);
+    // leg round the body: the toe goes 101 mm further behind and 467 mm across, which is a leg swinging round at the
+    // same height. Height and direction are different questions and the pelvis answers them with different movements,
+    // which is what a dancer means by opening the hip in an arabesque - it changes where the leg points, not how high
+    // it is, and the height has to come from the tilt and the obliquity.
+    Back bare=schooled(back_(ar.back.low,ar.back.mid,ar.back.neck),true);
+    Back spun=twisted(bare,710,ar.back.stand_);
     Hold turn_only=hold_(ar.name,ar.art,ar.left,ar.right,spun,ar.standing,ar.turnout,ar.facing);
-    assert(between_thighs(a,turn_only,false,g)==alone);                        // no height from the turn alone
+    // Against the same body with the turn taken out, and not against the untrained one: trained changes the ankle
+    // and the hip as well, so comparing the two would be comparing two bodies and calling the difference the turn's.
+    // Within three tenths of a degree, not exactly: this library computes in integers, and a rotation carried through
+    // fixed-point sines and cosines loses a little. The geometric claim is exact and the arithmetic is not, and an
+    // equality written as == would be asserting the arithmetic rather than the geometry.
+    assert(fx_abs(between_thighs(a,turn_only,false,g)-between_thighs(a,trained_hip,false,g))<=5);
     List<int> spun_toe=part_mid(a,posed(ar.left,ar.right,spun),"left great toe, last bone",g);
     List<int> flat_toe=part_mid(a,posed(ar.left,ar.right,bare),"left great toe, last bone",g);
-    assert(spun_toe[0]>flat_toe[0]+150);                                       // but 169 mm further behind
+    assert(spun_toe[0]>flat_toe[0]+80);                                        // 101 mm further behind
+    assert(flat_toe[2]-spun_toe[2]>300);                                       // and 467 mm across the body
     // Composed with the tilt and the obliquity it is a different matter, and that is not a contradiction: rotations
     // about different axes do not commute, so once the pelvis has tipped, the long axis is no longer the body's
     // vertical and the turn is no longer turning about the standing femur. Taking the turn out of the full arabesque
@@ -1726,8 +1748,15 @@ test "a trained dancer's ranges open the pointe work and nothing at the hip" {
     if(let d=trained_range(Movement.HipTurnOut,false,g)){
         if(let u=usual_range(Movement.HipTurnOut,false,g)){assert(d>u&&d<u*13/10);}else{assert(false);}
     }else{assert(false);}
+    // The hip's extension has now been measured in dancers too, and the answer is the point of this test rather than
+    // an exception to it: 23.5 degrees prone in seventeen advanced dancers, against the 18.1 this table gives an
+    // untrained young woman. Five degrees. For a movement that is the whole of what an arabesque is named for, a
+    // professional's hip is barely better than anybody's, and that is the finding.
+    if(let d=trained_range(Movement.HipBack,false,g)){
+        if(let u=usual_range(Movement.HipBack,false,g)){assert(d>u&&d<u*15/10);}else{assert(false);}
+    }else{assert(false);}
     // Where nothing has been measured separately, the trained body gets anyone's range rather than an invented one.
-    assert(nothing_for(Movement.HipBack,g)&&nothing_for(Movement.HipOut,g)&&nothing_for(Movement.BackArch,g));
+    assert(nothing_for(Movement.HipOut,g)&&nothing_for(Movement.BackArch,g));
     for(int i=0;i<MOVEMENTS;i+=1){
         Movement m=movement(i);
         if(let d=trained_range(m,false,g)){if(let u=usual_range(m,false,g)){assert(d>=u);}}
