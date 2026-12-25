@@ -54,8 +54,8 @@ export Clay body_clay_(Physique b,Rig r,bool hands){
     }
     // ---- neck
     At_ n=r.neck;c.start(NECK,IN_TRUNK,n.put(0,0,0),34*per,220*per);c.tag=110;c.k=18*per;int nr=54+b.muscle*7/1000+fat*7/1000;if(b.woman){nr=42+b.muscle*4/1000+fat*7/1000;}
-    P3 skull=r.head.put(0,-26*per,-22*per);c.flatten(n.z,1060);c.bar(t.put(0,sy-10*per,-34*per),skull,(nr+5)*per,nr*per,-2*per);c.round_();c.k=11*per;
-    int nx=56;if(b.woman){nx=49;}for(int s=-1;s<=1;s+=2){c.bar(r.head.put(s*nx*per,-34*per,-12*per),t.put(s*12*per,sy+4*per,24*per),16*per,8*per,5*per);c.k=16*per;c.bar(r.head.put(s*26*per,-30*per,-52*per),t.put(s*34*per,sy+36*per,-62*per),24*per,28*per,0);c.k=11*per;}
+    P3 skull=r.head.put(0,-26*per,-22*per);c.flatten(n.z,1060);c.bar(t.put(0,sy-10*per,-34*per),skull,(nr+5)*per,nr*per,-2*per);c.round_();c.k=19*per;
+    int nx=56;if(b.woman){nx=49;}for(int s=-1;s<=1;s+=2){c.bar(r.head.put(s*nx*per,-34*per,-12*per),t.put(s*12*per,sy+4*per,24*per),15*per,8*per,4*per);c.k=20*per;c.bar(r.head.put(s*26*per,-30*per,-52*per),t.put(s*34*per,sy+36*per,-62*per),24*per,28*per,0);c.k=19*per;}
     int lx=10;if(b.woman){lx=6;}c.k=12*per;c.bar(n.put(0,(66)*per,(nr-6)*per),t.put(0,sy+10*per,14*per),(12+lx/2)*per,14*per,0);if(!b.woman){c.k=8*per;c.lump(n.put(0,62*per,(nr+3)*per),9*per);}
     // ---- arms
     for(int i=0;i<2;i+=1){int s=1-2*i;At_ u=r.upper[i];At_ f=r.fore[i];At_ d=r.hand[i];int g=mus*(100+fat*4/1000)/100;if(b.woman){g=g*80/100;}
@@ -112,11 +112,15 @@ export void handed_(Clay c,Physique b,Rig r,int i,int per){
         int z=20-q*16;int y=-88;int l1=43;int l2=26;int l3=21;int w=87;if(q==1){y=-91;l1=47;l2=30;l3=22;w=89;}if(q==2){y=-86;l1=43;l2=28;l3=22;w=83;}if(q==3){y=-77;l1=34;l2=20;l3=19;w=73;}w=w*stout/1000;
         c.again(base);c.k=6*u;c.lump(d.put(s*5*u,y*u,z*u),11*u);c.k=4*u;c.bar(d.put(s*9*u,-24*u,(z*4/10)*u),d.put(s*12*u,y*u,z*u),2*u,3*u,0);
         int lean=(3-q*2)*fan*9/2000;int cu=m_clamp(curl+(q-1)*30,-150,1000);
+        // Round something held, a finger closes until it touches.
+        if(r.held.len()>0){int f0=w*u/10;P3 o0=d.put(s*3*u,(y+2)*u,z*u);cu=-150;while(cu<900){int b1=cu*78/1000;int b2=b1+m_max(cu,20)*98/1000;int b3=b2+m_max(cu,20)*58/1000;P3 e1=along_by(o0,finger_way_(d,s,b1,lean),l1*u);P3 e2=along_by(e1,finger_way_(d,s,b2,lean),l2*u);P3 e3=along_by(e2,finger_way_(d,s,b3,lean),(l3-6)*u);int near=m_min(r.held[0].off(e1),m_min(r.held[0].off(e2),r.held[0].off(e3)));if(near<f0*9/10){break;}cu+=25;}if(cu>=900){cu=m_clamp(curl+(q-1)*30,-150,1000);}}
         // each joint turns by its share: knuckle 80, middle 100, end 60 degrees in a fist
         int a1=cu*78/1000;int a2=a1+m_max(cu,20)*98/1000;int a3=a2+m_max(cu,20)*58/1000;P3 o=d.put(s*3*u,(y+2)*u,z*u);P3 w1=finger_way_(d,s,a1,lean);P3 w2=finger_way_(d,s,a2,lean);P3 w3=finger_way_(d,s,a3,lean);P3 k1=along_by(o,w1,l1*u);P3 k2=along_by(k1,w2,l2*u);P3 k3=along_by(k2,w3,(l3-6)*u);
         c.start(base+1+q,base,o,9*u,26*u);c.k=5*u;c.tag=46+i;int f=w*u/10;c.bar(o,k1,f*112/100,f*98/100,0);c.bar(k1,k2,f*98/100,f*90/100,0);c.bar(k2,k3,f*90/100,f*76/100,0);c.k=3*u;c.lump(p3((o.x+k1.x*3)/4,(o.y+k1.y*3)/4,(o.z+k1.z*3)/4),f*60/100);
         P3 up=less_(finger_way_(d,s,a3+90,lean));c.tag=48;c.flatten(up,300);c.k=u;c.bar(p_lift_(k2,w3,(l3-14)*u,up,f*52/100),p_lift_(k2,w3,(l3-3)*u,up,f*44/100),f*62/100,f*54/100,0);c.round_();c.tag=46+i;}
     // thumb: 0 beside the palm, 1000 across it
+    // Round something held, the thumb comes in until it touches as well.
+    if(r.held.len()>0){int t=0;while(t<950){P3 a=thumb_at_(d,s,u,t,2);P3 e=thumb_at_(d,s,u,t,3);if(m_min(r.held[0].off(a),r.held[0].off(e))<8*u){break;}t+=40;}if(t<950){thumb=t;}}
     P3 o=d.put(-s*6*u,-26*u,22*u);P3 w1=one_long(d.way(-s*(20+thumb*50/1000)*100,-(70-thumb*6/1000)*100,(62-thumb*50/1000)*100));P3 w2=one_long(d.way(-s*(16+thumb*62/1000)*100,-(86-thumb*10/1000)*100,(34-thumb*50/1000)*100));P3 w3=one_long(d.way(-s*(12+thumb*70/1000)*100,-(92-thumb*14/1000)*100,(20-thumb*60/1000)*100));
     if(curl>800){w1=one_long(d.way(-s*5400,-7400,2600));w2=one_long(d.way(-s*6000,-3800,-6200));w3=one_long(d.way(-s*1200,-1600,-9600));}      // a fist: the thumb lies across the fingers
     P3 k1=along_by(o,w1,42*u);P3 k2=along_by(k1,w2,34*u);P3 k3=along_by(k2,w3,20*u);c.start(base+5,base,d.put(-s*4*u,-40*u,26*u),18*u,52*u);c.k=8*u;c.tag=46+i;c.bar(o,k1,15*u,11*u,3*u);c.k=5*u;c.bar(k1,k2,11*u,10*u,0);c.bar(k2,k3,10*u,8*u,1*u);
@@ -124,3 +128,5 @@ export void handed_(Clay c,Physique b,Rig r,int i,int per){
 }
 export P3 p_lift_(P3 a,P3 along,int far,P3 up,int high){return along_by(along_by(a,along,far),up,high);}
 export P3 finger_way_(At_ d,int s,int deg,int lean){int a=deg*WHOLE_TURN/360;int si=fine_sin(a);int co=fine_cos(a);int sl=fine_sin(lean*WHOLE_TURN/360);return one_long(d.way(-s*(si>>4),-(co>>4),((sl>>4)*(co>>10))>>10));}
+// How far a thumb reaches: its second joint, or its tip.
+export P3 thumb_at_(At_ d,int s,int u,int thumb,int which){P3 o=d.put(-s*6*u,-26*u,22*u);P3 a=along_by(o,one_long(d.way(-s*(20+thumb*50/1000)*100,-(70-thumb*6/1000)*100,(62-thumb*50/1000)*100)),42*u);P3 b=along_by(a,one_long(d.way(-s*(16+thumb*62/1000)*100,-(86-thumb*10/1000)*100,(34-thumb*50/1000)*100)),34*u);if(which==2){return b;}return along_by(b,one_long(d.way(-s*(12+thumb*70/1000)*100,-(92-thumb*14/1000)*100,(20-thumb*60/1000)*100)),20*u);}

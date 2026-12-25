@@ -16,7 +16,7 @@ export struct Look_ { int r;int g;int b;int rough;int shine;int sheen;int bump;i
 export struct Camera_ { P3 from;P3 to;int lens;int stop;List<Thing> l;Thing? lawn;int field;P3 sun;int sun_r;int sun_g;int sun_b;Paints paints;int backdrop;
     List<int> bell;List<int> flip_;List<int> sobol;List<int> ring;int seed;int turn;int dim;int two;int cut_;int time;
     int hit;int at_;int lot;int wb;int wc;int tx;int tz;int spin;int nx;int ny;int nz;int gx;int gy;int gz;Look_ k;int r;int g;int b;
-    int o_r;int o_g;int o_b;int m_r;int m_g;int m_b;int far0;int a0;int a1;int a2;int n0;int n1;int n2;int gloss0;int skin0;List<int> aside;List<int> fell;List<int> gleam;
+    int o_r;int o_g;int o_b;int m_r;int m_g;int m_b;int far0;int a0;int a1;int a2;int n0;int n1;int n2;int gloss0;int skin0;int lot0;int fussy;int taken;List<int> aside;List<int> fell;List<int> gleam;
     void stand(Carved f){self.l.push(thing(f));}
     void moving(Carved f,P3 blur){Thing t=thing(f);t.blur=blur;self.l.push(t);}
     int chance(){int d=self.dim;self.dim+=1;int h=(self.seed*374761+d*668265+1274126)&0x3FFFFFFF;h=((h^(h>>13))*127413)&0x3FFFFFFF;h=((h^(h>>11))*60493)&0x3FFFFFFF;h=h^(h>>15);int i=self.turn^(h&self.cut_);self.two=self.sobol[i]^((h>>7)&65535);return self.flip_[i]^((h>>14)&65535);}
@@ -62,7 +62,7 @@ export struct Camera_ { P3 from;P3 to;int lens;int stop;List<Thing> l;Thing? law
     }
     void add(int into,int r,int g,int b,int tr,int tg,int tb,int depth){r=(r*tr)>>16;g=(g*tg)>>16;b=(b*tb)>>16;if(depth>0){int m=m_max(r,m_max(g,b));if(m>6000){r=r*6000/m;g=g*6000/m;b=b*6000/m;}}if(into==1){self.o_r+=r;self.o_g+=g;self.o_b+=b;}else{self.m_r+=r;self.m_g+=g;self.m_b+=b;}}
     void follow(int ox,int oy,int oz,int dx,int dy,int dz,int spread){
-        int tr=65536;int tg=65536;int tb=65536;int first=2;self.o_r=0;self.o_g=0;self.o_b=0;self.m_r=0;self.m_g=0;self.m_b=0;self.far0=1<<24;self.a0=0;self.a1=0;self.a2=0;self.n0=0;self.n1=0;self.n2=0;self.gloss0=0;self.skin0=0;int gone=0;Look_ k=self.k;int bx0=self.sun.x;int by0=self.sun.y;int bz0=self.sun.z;
+        int tr=65536;int tg=65536;int tb=65536;int first=2;self.o_r=0;self.o_g=0;self.o_b=0;self.m_r=0;self.m_g=0;self.m_b=0;self.far0=1<<24;self.a0=0;self.a1=0;self.a2=0;self.n0=0;self.n1=0;self.n2=0;self.gloss0=0;self.skin0=0;self.lot0=-3;int gone=0;Look_ k=self.k;int bx0=self.sun.x;int by0=self.sun.y;int bz0=self.sun.z;
         for(int depth=0;depth<4;depth+=1){
             bool found=self.seek(ox,oy,oz,dx,dy,dz,1<<24,false);if(!found){self.lot=-3;self.at_=1<<24;}
             if(self.field==ON_GRASS&&depth==0){int keep=self.at_;if(self.mown(ox,oy,oz,dx,dy,dz,self.at_,40,false)){found=true;}else{self.at_=keep;}}
@@ -70,7 +70,7 @@ export struct Camera_ { P3 from;P3 to;int lens;int stop;List<Thing> l;Thing? law
             if(!found){heaven_(self,dx,dy,dz,ox,oy,oz,depth==0);self.add(first,self.r,self.g,self.b,tr,tg,tb,depth);return;}
             int d=self.at_;int vx=dx>>6;int vy=dy>>6;int vz=dz>>6;gone+=d;int px=ox+((dx*d)>>20);int py=oy+((dy*d)>>20);int pz=oz+((dz*d)>>20);self.surface(px,py,pz,vx,vy,vz,m_max(((gone>>6)*spread)>>14,1),depth==0);
             int nx=self.nx;int ny=self.ny;int nz=self.nz;int ar=k.r;int ag=k.g;int ab=k.b;int rough=k.rough;bool hair=self.lot>=0&&k.sheen<0;
-            if(depth==0){self.a0=ar;self.a1=ag;self.a2=ab;self.n0=nx;self.n1=ny;self.n2=nz;self.far0=d;self.gloss0=rough;if(k.through==-1){self.skin0=1;}}
+            if(depth==0){self.lot0=self.lot;self.a0=ar;self.a1=ag;self.a2=ab;self.n0=nx;self.n1=ny;self.n2=nz;self.far0=d;self.gloss0=rough;if(k.through==-1){self.skin0=1;}}
             int a=self.chance();int w=root_of(self.two*4)*19;int lx=bx0+((self.ring[a>>6]*w)>>10);int ly=by0+((self.ring[((a>>6)+256)&1023]*w)>>10);int lz=bz0;int into=first;if(depth==0){into=1;}
             if(hair){ // Kajiya and Kay's thread, with a second, coloured gleam further along it (after Marschner and others 2003)
                 int hx=self.gx;int hy=self.gy;int hz=self.gz;int tl=(hx*lx+hy*ly+hz*lz)>>20;int tv=-(hx*vx+hy*vy+hz*vz)>>14;int sl=root_of(m_max(268435456-tl*tl,0));int sv=root_of(m_max(268435456-tv*tv,0));int nl=(nx*lx+ny*ly+nz*lz)>>20;
@@ -98,24 +98,29 @@ export struct Camera_ { P3 from;P3 to;int lens;int stop;List<Thing> l;Thing? law
     void expose(int wide,int tall,int samples,int from,int to){
         P3 f=one_long(less(self.to,self.from));P3 rt=one_long(across_both(f,p3(0,WHOLE,0)));P3 up=across_both(rt,f);int half=18*WHOLE/self.lens;int spread=2*18*16384*64/(self.lens*wide);int sharp=m_max(far_apart(self.to,self.from),1);int hole=0;if(self.stop>0){hole=self.lens*10*PER_MM/(2*self.stop);}
         int bits=1;while(bits<samples){bits=bits*2;}self.cut_=bits-1;self.aside=new List<int>();self.fell=new List<int>();self.gleam=new List<int>();
-        for(int y=from;y<to;y+=1){for(int x=0;x<wide;x+=1){self.seed=y*wide+x+1;int d0=0;int d1=0;int d2=0;int s0=0;int s1=0;int s2=0;int a0=0;int a1=0;int a2=0;int m0=0;int m1=0;int m2=0;int far=0;int gloss=0;int skin=0;int v0=0;int v1=0;int v2=0;int v3=0;
-            for(int i=0;i<samples;i+=1){self.turn=i;self.dim=0;int j=self.chance();int k=self.two;int u=((x*2-wide)*65536+j*2)/wide;int v=((tall-y*2)*65536-k*2)/wide;int hu=(u*half)>>16;int hv=(v*half)>>16;self.time=self.chance()-32768;
+        for(int y=from;y<to;y+=1){for(int x=0;x<wide;x+=1){self.seed=y*wide+x+1;int d0=0;int d1=0;int d2=0;int s0=0;int s1=0;int s2=0;int a0=0;int a1=0;int a2=0;int m0=0;int m1=0;int m2=0;int far=0;int gloss=0;int skin=0;int v0=0;int v1=0;int v2=0;int v3=0;int hard=0;
+            int n=samples;
+            for(int i=0;i<samples;i+=1){
+                // A dot whose light has already settled is left at that, and the time goes to the ones that have not.
+                if(i==8||i==16||i==32||i==64){int g1=v1/i-(v0/i)*(v0/i);int g2=v3/i-(v2/i)*(v2/i);int all_=(d0+d1*2+d2+s0+s1*2+s2)/4/i;int ok=(all_+90)*self.fussy/1000;if(hard*8>i){ok=ok*2/5;}if((g1+g2)/i<ok*ok){n=i;break;}}
+                self.turn=i;self.dim=0;int j=self.chance();int k=self.two;int u=((x*2-wide)*65536+j*2)/wide;int v=((tall-y*2)*65536-k*2)/wide;int hu=(u*half)>>16;int hv=(v*half)>>16;self.time=self.chance()-32768;
                 int dx=f.x+((rt.x*hu+up.x*hv)>>20);int dy=f.y+((rt.y*hu+up.y*hv)>>20);int dz=f.z+((rt.z*hu+up.z*hv)>>20);int ox=self.from.x;int oy=self.from.y;int oz=self.from.z;
                 if(hole>0){int a=self.chance();int rad=root_of(self.two*16384)*hole/32768;int e=(rad*self.ring[a>>6])>>10;int q=(rad*self.ring[((a>>6)+256)&1023])>>10;int ex=(rt.x*e+up.x*q)>>20;int ey=(rt.y*e+up.y*q)>>20;int ez=(rt.z*e+up.z*q)>>20;dx=((dx*sharp)>>20)-ex;dy=((dy*sharp)>>20)-ey;dz=((dz*sharp)>>20)-ez;ox+=ex;oy+=ey;oz+=ez;}
                 int l=1;if(hole>0){l=root_of(dx*dx+dy*dy+dz*dz);dx=dx*WHOLE/l;dy=dy*WHOLE/l;dz=dz*WHOLE/l;}else{l=root_of((dx>>4)*(dx>>4)+(dy>>4)*(dy>>4)+(dz>>4)*(dz>>4))*16;dx=dx*WHOLE/l;dy=dy*WHOLE/l;dz=dz*WHOLE/l;}
                 self.follow(ox,oy,oz,dx,dy,dz,spread);int dr=m_min(self.o_r,30000);int dg=m_min(self.o_g,30000);int db=m_min(self.o_b,30000);int sr=m_min(self.m_r,16000);int sg=m_min(self.m_g,16000);int sb=m_min(self.m_b,16000);
-                d0+=dr;d1+=dg;d2+=db;s0+=sr;s1+=sg;s2+=sb;a0+=self.a0;a1+=self.a1;a2+=self.a2;m0+=self.n0;m1+=self.n1;m2+=self.n2;far+=self.far0;gloss+=self.gloss0;skin+=self.skin0;int lum=(dr+dg*2+db)/4*4096/((self.a0+self.a1*2+self.a2)/4+60);v0+=lum;v1+=lum*lum;int q=(sr+sg*2+sb)/4;v2+=q;v3+=q*q;}
-            int n=samples;List<int> o=self.aside;o.push(a0/n);o.push(a1/n);o.push(a2/n);o.push(m0/n);o.push(m1/n);o.push(m2/n);o.push(far/n);o.push(gloss/n);o.push(m_max(v1/n-(v0/n)*(v0/n),0)/m_max(n-1,1));o.push(m_max(v3/n-(v2/n)*(v2/n),0)/m_max(n-1,1));o.push(skin*1024/n);for(int k=11;k<ASIDE;k+=1){o.push(0);}
+                if(self.lot0>=0){hard+=1;}d0+=dr;d1+=dg;d2+=db;s0+=sr;s1+=sg;s2+=sb;a0+=self.a0;a1+=self.a1;a2+=self.a2;m0+=self.n0;m1+=self.n1;m2+=self.n2;far+=self.far0;gloss+=self.gloss0;skin+=self.skin0;int lum=(dr+dg*2+db)/4*4096/((self.a0+self.a1*2+self.a2)/4+60);v0+=lum;v1+=lum*lum;int q=(sr+sg*2+sb)/4;v2+=q;v3+=q*q;}
+            List<int> o=self.aside;self.taken+=n;o.push(a0/n);o.push(a1/n);o.push(a2/n);o.push(m0/n);o.push(m1/n);o.push(m2/n);o.push(far/n);o.push(gloss/n);o.push(m_max(v1/n-(v0/n)*(v0/n),0)/m_max(n-1,1));o.push(m_max(v3/n-(v2/n)*(v2/n),0)/m_max(n-1,1));o.push(skin*1024/n);for(int k=11;k<ASIDE;k+=1){o.push(0);}
             self.fell.push(d0*4096/(a0+n*30));self.fell.push(d1*4096/(a1+n*30));self.fell.push(d2*4096/(a2+n*30));self.gleam.push(s0/n);self.gleam.push(s1/n);self.gleam.push(s2/n);}}
     }
     // Everything a finished picture needs, as numbers, so that a picture may be taken in bands on several processors and joined.
     Pixmap develop(int wide,int tall){
-        List<int> light=polished(self.fell,self.aside,wide,8);List<int> gleam=polished(self.gleam,self.aside,wide,9);int mm=far_apart(self.to,self.from)/PER_MM*36*1024/(self.lens*wide);light=soaked(light,self.aside,wide,mm);       // mm: size of a dot at the subject, 1/1024 mm
+        List<int> light=polished(self.fell,self.aside,wide,8);List<int> gleam=polished(self.gleam,self.aside,wide,9);int mm=far_apart(self.to,self.from)/PER_MM*36*1024/(self.lens*wide);for(int i=0;i<light.len();i+=1){light[i]=(light[i]*7+self.fell[i]*3)/10;}light=soaked(light,self.aside,wide,mm);       // a little of the grain is left in, as film leaves it: polish takes the pores out with it
+               // mm: size of a dot at the subject, 1/1024 mm
         List<int> film=film_tones();Pixmap p=new_pixmap(wide,tall);for(int i=0;i<wide*tall;i+=1){int u=(i%wide*2-wide)*1000/tall;int v=(i/wide*2-tall)*1000/tall;int e=1024*(1000-(u*u+v*v)/1000*70/1000)/1000;
             int r=(light[i*3]*(self.aside[i*ASIDE]+30)/4096+gleam[i*3])*e/1024;int g=(light[i*3+1]*(self.aside[i*ASIDE+1]+30)/4096+gleam[i*3+1])*e/1024;int b=(light[i*3+2]*(self.aside[i*ASIDE+2]+30)/4096+gleam[i*3+2])*e/1024;
             int m=m_max(r,m_max(g,b));if(m>2200){int k=m_min((m-2200)/14,700);r+=(m-r)*k/1000;g+=(m-g)*k/1000;b+=(m-b)*k/1000;}int noise=(dice(i,77)+dice(i,78))/2-512;p.px[i]=(255<<24)|(tone_of_(film,r,noise)<<16)|(tone_of_(film,g,noise)<<8)|tone_of_(film,b,noise);}
         return p;}
-    Pixmap take(int wide,int tall,int samples){self.expose(wide,tall,samples,0,tall);return self.develop(wide,tall);}
+    Pixmap take(int wide,int tall,int samples){self.taken=0;self.expose(wide,tall,samples,0,tall);return self.develop(wide,tall);}
 }
 export const Carved nothing_=carved();export const Thing thing_none_=new Thing{f:nothing_,t:new Glade{node:new List<int>(),tri:new List<int>(),own:new List<int>(),todo:new List<int>(),hit:-1,at_:0,wb:0,wc:0},blur:p3(0,0,0)};
 export int inv_(int d){if(d>=0&&d<16){d=16;}if(d<0&&d> -16){d=-16;}return 68719476736/d;}
@@ -135,4 +140,4 @@ export List<int> soaked(List<int> light,List<int> aside,int wide,int mm){
 export Camera_ camera_at(P3 from,P3 to,int lens,int stop,Paints paints){
     List<int> bell=new List<int>();for(int i=0;i<1024;i+=1){bell.push(q_to(q_sqrt(-q_ln(qn(2*i+1,2048))),16384));}List<int> ring=new List<int>();for(int i=0;i<1024;i+=1){ring.push(fine_cos(i*64)>>10);}
     List<int> flip_=new List<int>();List<int> sobol=new List<int>();for(int i=0;i<1024;i+=1){int a=0;int b=0;int v=32768;int k=i;for(int j=0;j<10;j+=1){if((k&1)==1){a=a|(32768>>j);b=b^v;}v=v^(v>>1);k=k>>1;}flip_.push(a);sobol.push(b);}
-    return new Camera_{from:from,to:to,lens:lens,stop:stop,l:new List<Thing>(),lawn:none,field:ON_GRASS,sun:one_long(p3(-62,58,52)),sun_r:2250,sun_g:2010,sun_b:1660,paints:paints,backdrop:0,bell:bell,flip_:flip_,sobol:sobol,ring:ring,seed:0,turn:0,dim:0,two:0,cut_:1,time:0,hit:-1,at_:0,lot:0,wb:0,wc:0,tx:0,tz:0,spin:0,nx:0,ny:0,nz:0,gx:0,gy:0,gz:0,k:new Look_{r:0,g:0,b:0,rough:500,shine:600,sheen:0,bump:0,through:0},r:0,g:0,b:0,o_r:0,o_g:0,o_b:0,m_r:0,m_g:0,m_b:0,far0:0,a0:0,a1:0,a2:0,n0:0,n1:0,n2:0,gloss0:0,skin0:0,aside:new List<int>(),fell:new List<int>(),gleam:new List<int>()};}
+    return new Camera_{from:from,to:to,lens:lens,stop:stop,l:new List<Thing>(),lawn:none,field:ON_GRASS,sun:one_long(p3(-62,58,52)),sun_r:2250,sun_g:2010,sun_b:1660,paints:paints,backdrop:0,bell:bell,flip_:flip_,sobol:sobol,ring:ring,seed:0,turn:0,dim:0,two:0,cut_:1,time:0,hit:-1,at_:0,lot:0,wb:0,wc:0,tx:0,tz:0,spin:0,nx:0,ny:0,nz:0,gx:0,gy:0,gz:0,k:new Look_{r:0,g:0,b:0,rough:500,shine:600,sheen:0,bump:0,through:0},r:0,g:0,b:0,o_r:0,o_g:0,o_b:0,m_r:0,m_g:0,m_b:0,far0:0,a0:0,a1:0,a2:0,n0:0,n1:0,n2:0,gloss0:0,skin0:0,lot0:-3,fussy:80,taken:0,aside:new List<int>(),fell:new List<int>(),gleam:new List<int>()};}

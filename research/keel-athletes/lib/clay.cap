@@ -11,6 +11,10 @@
 export const int BAR=24;
 export const int BLOCK_SIDE=8;                                  // cells along a block
 export const int FAR_=1<<30;export const int FINE_=8;           // distances are worked out in 1/256 mm, or slopes would be rough
+// A whole square root, near enough: the first guess from a table and one step of Newton's rule. Within one part in a hundred thousand.
+export const List<int> ROOTS=roots_();
+export List<int> roots_(){List<int> l=new List<int>();for(int i=0;i<4096;i+=1){l.push(root_of(i*65536)/4);}return l;}      // 64 times the root
+export int quick_root(List<int> t,int n){if(n<4096){if(n<=0){return 0;}return t[n]>>6;}int k=0;int m=n;if(m>=17592186044416){m=m>>32;k=16;}if(m>=268435456){m=m>>16;k+=8;}if(m>=1048576){m=m>>8;k+=4;}if(m>=65536){m=m>>4;k+=2;}if(m>=16384){m=m>>2;k+=1;}if(m>=4096){m=m>>2;k+=1;}int r=(t[m]<<k)>>6;return (r+n/r)>>1;}
 export struct Cast { Carved f;List<int> near;       // the skin, and for each corner the tag of the bar beneath it
 }
 export struct Clay { List<int> b;List<int> knit;int group;int k;int tag;int flat;int fx;int fy;int fz;bool cut;int stout;List<int> wide;List<int> join_;List<int> pick;List<int> at_;int d;int near;
@@ -26,16 +30,16 @@ export struct Clay { List<int> b;List<int> knit;int group;int k;int tag;int flat
     int bars(){return self.b.len()/BAR;}
     void all_bars(){self.pick=new List<int>();for(int i=0;i<self.bars();i+=1){self.pick.push(i*BAR);}}
     // Only the bars that could matter within r of a place.
-    void choose(int x,int y,int z,int r){x=x*FINE_;y=y*FINE_;z=z*FINE_;r=r*FINE_;List<int> b=self.b;self.pick.clear();List<int> wide=self.wide;int n=b.len();int o=0;while(o<n){int dx=x-b[o+18];int dy=y-b[o+19];int dz=z-b[o+20];int q=b[o+21]+r+wide[b[o+15]]+self.join_[b[o+15]];if(dx*dx+dy*dy+dz*dz<q*q){self.pick.push(o);}o+=BAR;}}
+    void choose(int x,int y,int z,int r){x=x*FINE_;y=y*FINE_;z=z*FINE_;r=r*FINE_;List<int> b=self.b;self.pick.clear();List<int> wide=self.wide;int n=b.len();int o=0;while(o<n){int dx=x-b[o+18];int dy=y-b[o+19];int dz=z-b[o+20];int q=b[o+21]+r+wide[b[o+15]]*7/4+self.join_[b[o+15]];if(dx*dx+dy*dy+dz*dz<q*q){self.pick.push(o);}o+=BAR;}}
     // How far a place is from the skin, 1/256 mm: negative inside.
     int look(int x,int y,int z){x=x*FINE_;y=y*FINE_;z=z*FINE_;
-        List<int> b=self.b;List<int> pick=self.pick;List<int> at_=self.at_;int ng=at_.len();for(int g=0;g<ng;g+=1){at_[g]=FAR_;}int least=FAR_;int near=0;int n=pick.len();
+        List<int> rt=ROOTS;List<int> b=self.b;List<int> pick=self.pick;List<int> at_=self.at_;int ng=at_.len();for(int g=0;g<ng;g+=1){at_[g]=FAR_;}int least=FAR_;int near=0;int n=pick.len();
         for(int i=0;i<n;i+=1){int o=pick[i];int qx=x-b[o];int qy=y-b[o+1];int qz=z-b[o+2];int ux=b[o+3];int uy=b[o+4];int uz=b[o+5];int e=qx*ux+qy*uy+qz*uz;int ll=b[o+6];int t=0;if(e>=ll){t=65536;if(ll==1){t=0;}}else if(e>0){t=e*65536/ll;}
             qx-=(ux*t)>>16;qy-=(uy*t)>>16;qz-=(uz*t)>>16;int ease=(((t*t)>>16)*(196608-2*t))>>16;int r=b[o+7]+(((b[o+8]-b[o+7])*ease)>>16);int belly=b[o+9];if(belly!=0){int w=(t*(65536-t))>>14;r+=(belly*((w*w)>>16))>>16;}
             int d=0;int flat=b[o+13];int g=b[o+15];int k=b[o+14];int a=at_[g];int l2=qx*qx+qy*qy+qz*qz;
             if(a!=FAR_&&b[o+17]>0){int far=a+k+r;if(flat>1024){far=a+k+r*flat/1024;}if(far>0&&l2>far*far){continue;}}       // too far off to matter: no root need be taken
-            int l=root_of(l2);
-            if(flat==1024){d=l-r;}else{int w=(qx*b[o+10]+qy*b[o+11]+qz*b[o+12])>>20;int more=w*1024/flat-w;int sx=qx+((b[o+10]*more)>>20);int sy=qy+((b[o+11]*more)>>20);int sz=qz+((b[o+12]*more)>>20);int m=root_of(sx*sx+sy*sy+sz*sz);if(m<32){d=-(r*m_min(flat,1024)/1024);}else{d=(m-r)*l/m;}}
+            int l=quick_root(rt,l2);
+            if(flat==1024){d=l-r;}else{int w=(qx*b[o+10]+qy*b[o+11]+qz*b[o+12])>>20;int more=w*1024/flat-w;int sx=qx+((b[o+10]*more)>>20);int sy=qy+((b[o+11]*more)>>20);int sz=qz+((b[o+12]*more)>>20);int m=quick_root(rt,sx*sx+sy*sy+sz*sz);if(m<32){d=-(r*m_min(flat,1024)/1024);}else{d=(m-r)*l/m;}}
             if(b[o+17]>0){if(d<least){least=d;near=b[o+16];}if(a==FAR_){at_[g]=d;}else{int gap=a-d;if(gap<0){gap=-gap;}int m=a;if(d<a){m=d;}if(gap<k){int h=k-gap;m-=h*h/(4*k);}at_[g]=m;}}
             else if(a!=FAR_){d=-d;int gap=a-d;if(gap<0){gap=-gap;}int m=a;if(d>a){m=d;}if(gap<k){int h=k-gap;m+=h*h/(4*k);}at_[g]=m;}}
         List<int> knit=self.knit;
@@ -45,11 +49,15 @@ export struct Clay { List<int> b;List<int> knit;int group;int k;int tag;int flat
     // The skin at `lift` above the clay, between lo and hi.
     Cast mould(int cell,int lift,P3 lo,P3 hi){
         int wide=cell*BLOCK_SIDE;int nx=(hi.x-lo.x)/wide+1;int ny=(hi.y-lo.y)/wide+1;int nz=(hi.z-lo.z)/wide+1;List<int> where=new List<int>(nx*ny*nz,-1);List<int> ids=new List<int>();
-        Carved f=carved();f.part(0,0,0);List<int> near=new List<int>();List<int> v=new List<int>(729,0);int half=wide/2;int above=lift*FINE_;int blocks=0;
+        Carved f=carved();f.part(0,0,0);List<int> near=new List<int>();List<int> v=new List<int>(729,0);List<int> mid8=new List<int>(8,0);int half=wide/2;int above=lift*FINE_;int blocks=0;
         List<int> pos=f.pos;List<int> nor=f.nor;
         for(int bz=0;bz<nz;bz+=1){for(int by=0;by<ny;by+=1){for(int bx=0;bx<nx;bx+=1){int x0=lo.x+bx*wide;int y0=lo.y+by*wide;int z0=lo.z+bz*wide;
             self.choose(x0+half,y0+half,z0+half,half*7/4+lift+cell);if(self.pick.len()==0){continue;}int mid=self.look(x0+half,y0+half,z0+half)-above;if(m_abs(mid)>wide*FINE_*3/2){continue;}
-            int o=0;bool in_=false;bool out=false;for(int k=0;k<9;k+=1){for(int j=0;j<9;j+=1){for(int i=0;i<9;i+=1){int d=self.look(x0+i*cell,y0+j*cell,z0+k*cell)-above;v[o]=d;o+=1;if(d<0){in_=true;}else{out=true;}}}}
+            // Each eighth of the block is asked at its middle first; one the skin does not come near is filled with that answer.
+            for(int i=0;i<729;i+=1){v[i]=FAR_;}int half4=cell*4;for(int e=0;e<8;e+=1){mid8[e]=self.look(x0+(e&1)*half4+half4/2,y0+((e>>1)&1)*half4+half4/2,z0+(e>>2)*half4+half4/2)-above;}
+            for(int pass=0;pass<2;pass+=1){for(int e=0;e<8;e+=1){int d0=mid8[e];bool far=m_abs(d0)>half4*FINE_*5/2;if(far!=(pass==1)){continue;}int i0=(e&1)*4;int j0=((e>>1)&1)*4;int k0=(e>>2)*4;
+                for(int k=k0;k<=k0+4;k+=1){for(int j=j0;j<=j0+4;j+=1){for(int i=i0;i<=i0+4;i+=1){int o=(k*9+j)*9+i;if(v[o]!=FAR_){continue;}if(far){v[o]=d0;}else{v[o]=self.look(x0+i*cell,y0+j*cell,z0+k*cell)-above;}}}}}}
+            bool in_=false;bool out=false;for(int i=0;i<729;i+=1){if(v[i]<0){in_=true;}else{out=true;}}
             if(!in_||!out){continue;}
             int me=blocks*512;where[(bz*ny+by)*nx+bx]=me;blocks+=1;for(int i=0;i<512;i+=1){ids.push(-1);}
             for(int k=0;k<8;k+=1){for(int j=0;j<8;j+=1){for(int i=0;i<8;i+=1){int c=(k*9+j)*9+i;int sx=0;int sy=0;int sz=0;int n=0;
