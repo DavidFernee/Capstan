@@ -38,7 +38,7 @@ export struct Player { Piece_ music;Squeezebox box;List<Grip_> hands;int t;int s
         if(g.side==RIGHT_HAND_){int press=0;if(self.airing(t)){press=1024;}self.thumb_+=m_clamp(press-self.thumb_,-60,60);for(int j=2;j<6;j+=1){w.n[j]=(g.over[10].n[j]*(1024-self.thumb_)+g.down[10].n[j]*self.thumb_)/1024;}}
         return w;} int thumb_;
     // A player listens and feels: with the bellows wide and being pressed, or nearly shut and being drawn, a little air is let by.
-    bool airing(int t){if(t>self.music.ends){return false;}int o=self.box.out;int p=self.box.push;return (p>qn(5,100)&&o>qn(150,1000))||(p<-qn(5,100)&&o<qn(35,1000));}
+    bool airing(int t){if(t>self.music.ends){return false;}int o=self.box.out;int p=self.box.push;return (p>qn(5,100)&&o>qn(205,1000))||(p<-qn(5,100)&&o<qn(45,1000));}
     int late(){int m=0;int c=0;for(int i=0;i<self.music.l.len();i+=1){Stroke_ o=self.music.l[i];if(o.done){m+=m_abs(o.heard-o.at_);c+=1;}}return m/m_max(c,1);}
 }
 const int EARLY=34;const int LATE=18;const int CLEAR=80;
@@ -62,7 +62,7 @@ Grip_ grip_(Bones b,int side,int strength){
     for(int j=2;j<6;j+=1){idle.n[j]=u.n[j];}
     LivingHand h=living_hand(b,strength,idle.degrees());h.upright(p3(0,0,-Q_ONE));return new Grip_{side:side,h:h,k:will_(),pegs:pegs,idle:idle,over:over,down:down};}
 const int HOVER=32;const int PRESSED_BY=45;
-export Player player(Piece_ m,int strength){Bones b=bones(1000,1000);List<Grip_> g=new List<Grip_>();g.push(grip_(b,0,strength));g.push(grip_(b,1,strength));return new Player{music:m,box:squeezebox(qn(60,1000)),hands:g,t:0,struck:0,wrong:0,log:new List<Opened_>(),arms:0,air_ms:0,b:b,thumb_:0};}
+export Player player(Piece_ m,int strength){Bones b=bones(1000,1000);List<Grip_> g=new List<Grip_>();g.push(grip_(b,0,strength));g.push(grip_(b,1,strength));return new Player{music:m,box:squeezebox(qn(110,1000)),hands:g,t:0,struck:0,wrong:0,log:new List<Opened_>(),arms:0,air_ms:0,b:b,thumb_:0};}
 // Practice, as in lib/practice but for a piece short enough to be gone through whole: each note that came late is started sooner, each that
 // was missed is started sooner and pressed further, and each that caught a neighbour less far. Only the wish changes. Two numbers a note.
 export void take_heed(Player p,List<int> l){for(int i=0;i<p.music.l.len();i+=1){Stroke_ o=p.music.l[i];int a=i*2;if(!o.done){l[a]=m_min(l[a]+12,60);l[a+1]=m_min(l[a+1]+160,700);continue;}l[a]=m_clamp(l[a]+(o.heard-o.at_)*6/10,-30,60);
@@ -86,9 +86,9 @@ const List<int> BASS_AT=numbers_("0 8 16 24 32 56 64 72 80 88 96 120");
 const int CHORUS=64;
 export Piece_ shanty(int tempo){List<Stroke_> l=new List<Stroke_>();List<Draw_> way=new List<Draw_>();int step=15000/tempo;int t=LEAD_IN;way.push(new Draw_{at_:0,hard:0});int i=0;int was=0;int n=0;string s=SAILOR_;
     while(i<s.len()){int b=0;while(s.at(i)<58){b=b*10+s.at(i)-48;i+=1;}bool drawn=s.at(i)==100;int long_=s.at(i+1)-48;i+=3;int sign=1;if(drawn){sign=-1;}
-        for(int c=0;c<CHORDS_AT.len();c+=1){int at_=CHORDS_AT[c];if(at_>=n&&at_<n+long_){for(int k=7;k<9;k+=1){l.push(stroke_(LEAD_IN+at_*step,step*12/10,k,drawn,false));}}}
+        for(int c=0;c<CHORDS_AT.len();c+=1){int at_=CHORDS_AT[c];if(at_>=n&&at_<n+long_){for(int k=7;k<9;k+=1){l.push(stroke_(LEAD_IN+at_*step,step*19/10,k,drawn,false));}}}
         // The left little finger puts a bass under the first beat of a bar: A when drawn, G when pressed.
-        for(int c=0;c<BASS_AT.len();c+=1){if(BASS_AT[c]==n){int k=2;if(drawn){k=11;}l.push(stroke_(t,step*22/10,k,drawn,false));}}
+        for(int c=0;c<BASS_AT.len();c+=1){if(BASS_AT[c]==n){int k=2;if(drawn){k=11;}l.push(stroke_(t,step*36/10,k,drawn,false));}}
         // The bellows turn in the gap between two notes, which is why the last one before a turn is let go a little early.
         if(sign!=was){way.push(new Draw_{at_:t-TURN_,hard:sign*loud_(n)});was=sign;for(int j=0;j<l.len();j+=1){Stroke_ o=l[j];if(o.at_<t&&o.at_+o.long_>t-TURN_){o.long_=t-TURN_-o.at_;}}}
         for(int k=0;k<long_;k+=1){if(n+k>0&&(k>0||t-TURN_>way[way.len()-1].at_)){way.push(new Draw_{at_:t+k*step-ARMS_LAG,hard:sign*loud_(n+k)});}}
@@ -101,4 +101,4 @@ export Piece_ shanty(int tempo){List<Stroke_> l=new List<Stroke_>();List<Draw_> 
 int loud_(int n){int k=n%32;int swell=900+k*8;if(k>26){swell=1110-(k-26)*30;}int beat=980;if(n%8==0){beat=1160;}else if(n%4==0){beat=1090;}int all=LOUD;if(n>=CHORUS){all=LOUD*115/100;}return all*swell/1000*beat/1000;}
 const int ARMS_LAG=18;
 Stroke_ stroke_(int at_,int long_,int button,bool drawn,bool tune){return new Stroke_{at_:at_,long_:long_,button:button,drawn:drawn,lead:0,deep:0,done:false,heard:0,off_:0,tune:tune};}
-const int TURN_=52;const int LOUD=6200;
+const int TURN_=52;const int LOUD=6800;

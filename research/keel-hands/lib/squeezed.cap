@@ -32,7 +32,9 @@ export Carved concertina(Player p,At_ left,At_ right){
     Carved f=carved();int wood=f.part(OF_TIMBER,0x4A2114,5);int dark=f.part(OF_KEY,0x0B0807,6);f.parts[dark].extra=900;int bone=f.part(OF_KEY,0xE9DFC6,7);f.parts[bone].extra=260;int hide=f.part(OF_KEY,0x3A2418,8);f.parts[hide].extra=560;int brass=f.part(OF_STEEL,0xB8954E,9);f.parts[brass].extra=300;int skin_=f.part(OF_KEY,0x17120F,10);f.parts[skin_].extra=480;int paper=f.part(OF_PAPER,0xCDBE9A,11);
     end_of_box(f,p.hands[0],left,wood,dark,bone,hide,brass);end_of_box(f,p.hands[1],right,wood,dark,bone,hide,brass);
     // The bellows: card folds, leather over the edges, paper on the faces. Each ring is part of the way from one end to the other, so they bend if the ends do.
-    int back=FACE-DEEP_;List<int> h=numbers_("712 740 740 712 640 572 572 640");int folds=5;int m=h.len();List<P3> a=new List<P3>();List<P3> b=new List<P3>();
+    int back=FACE-DEEP_;int folds=5;
+    // A fold's walls are 26 mm of card and do not stretch: the wider the bellows, the shallower the folds. A wall takes up three eighths of a fold's length.
+    int run=(q_to(p.box.out,10000)+240)/folds*3/8;int deep=m_isqrt(m_max(260*260-run*run,2500));List<int> h=numbers_("167 0 0 167 595 1000 1000 595");for(int i=0;i<h.len();i+=1){h[i]=740-deep*h[i]/1000;}int m=h.len();List<P3> a=new List<P3>();List<P3> b=new List<P3>();
     for(int half=0;half<m;half+=1){for(int j=0;j<ROUND_;j+=1){a.push(six_(left,back,h[half],j,ROUND_));b.push(six_(right,back,h[half],j,ROUND_));}}
     Skin_ s=blank_skin();int all_=folds*m;for(int i=-1;i<=all_+1;i+=1){int q=((i%m)+m)%m;for(int j=0;j<ROUND_;j+=1){P3 c=part_way(a[q*ROUND_+j],b[q*ROUND_+j],m_clamp(i,0,all_),all_);if(i<0||i>all_){c=part_way(six_(left,back,1,j,ROUND_),six_(right,back,1,j,ROUND_),m_clamp(i,0,all_),all_);}s.p.push(fine_point(c));s.g.push(p3(i*40*TENTH,j*50*TENTH,0));}}
     f.lay(skin_,s);
@@ -52,8 +54,8 @@ export Camera_ held_again(Player p,int cell,int view,bool bare,List<Fleshed> mad
     bool made_already=made.len()==2;List<At_> palm=new List<At_>();List<Fleshed> hands=new List<Fleshed>();
     for(int s=0;s<2;s+=1){Grip_ g=p.hands[s];int out=1-2*s;
         // The forearm is turned so that the palm, and the box with it, lies square to the bellows; the box may then tilt by what the wrist gives.
-        At_ base=new At_{o:p3(0,0,0),x:p3(-WHOLE,0,0),y:p3(0,0,WHOLE),z:p3(0,WHOLE,0)};int tilt=-4*WHOLE_TURN/360*(1-2*s);int off=-out*half;if(s==1){tilt+=apart*WHOLE_TURN/360/60;off+=apart;}base=new At_{o:base.o,x:spun_(base.x,base.y,fine_sin(tilt),fine_cos(tilt)),y:spun_(base.y,less_(base.x),fine_sin(tilt),fine_cos(tilt)),z:base.z};
+        At_ base=new At_{o:p3(0,0,0),x:p3(-WHOLE,0,0),y:p3(0,0,WHOLE),z:p3(0,WHOLE,0)};int tilt=-4*WHOLE_TURN/360*(1-2*s);int off=-out*half;if(s==1){tilt+=apart*WHOLE_TURN/360/110;off+=apart;}base=new At_{o:base.o,x:spun_(base.x,base.y,fine_sin(tilt),fine_cos(tilt)),y:spun_(base.y,less_(base.x),fine_sin(tilt),fine_cos(tilt)),z:base.z};
         base=new At_{o:p3(off*PER_MM/10,HIGH_,0),x:base.x,y:base.y,z:base.z};if(made.len()<=s){made.push(seen_hand(g.h,base,s,person_of(190,560,150,years_old(47),71),cell,g.pegs,bare));}Fleshed f=made[s];if(made_already){f=carried_on(f,g.h,base);}hands.push(f);palm.push(f.f[0]);}
-    P3 to=p3(0,HIGH_-4*PER_MM,-95*PER_MM);Camera_ c=hand_camera(to,158,24,1000,66,0x4A4238,0x2A1E18);
+    P3 to=p3(50*PER_MM,HIGH_-4*PER_MM,-95*PER_MM);Camera_ c=hand_camera(to,158,24,1150,66,0x4A4238,0x2A1E18);
     if(view==1){c=hand_camera(p3((half+apart)*PER_MM/10-20*PER_MM,HIGH_-4*PER_MM,-88*PER_MM),112,26,620,74,0x4A4238,0x2A1E18);}if(view==2){c=hand_camera(p3(-half*PER_MM/10+20*PER_MM,HIGH_-4*PER_MM,-88*PER_MM),248,26,620,74,0x4A4238,0x2A1E18);}if(view==3){c=hand_camera(to,8,52,900,60,0x4A4238,0x2A1E18);}
     c.sun_r=1150;c.sun_g=1100;c.sun_b=1010;for(int s=0;s<2;s+=1){hands[s].stand(c);if(!bare){c.stand(long_sleeve(hands[s].base,62,30,0x26313E,8+s));}}c.stand(concertina(p,palm[0],palm[1]));return c;}

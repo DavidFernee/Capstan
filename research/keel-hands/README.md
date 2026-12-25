@@ -86,7 +86,7 @@ A `LivingHand` is a closed type. The one way to bend a finger is `nerve(muscle, 
 | Étude at ♩ = 88, not practised | 115 of 140, 26 grazed. Not good enough to be a check |
 
 | The Drunken Sailor, verse and chorus, at ♩ = 100, after practice | 119 of 119 notes, no other button, 1 ms out on average. Before practice, 4 other buttons |
-| Its bellows | Going the right way for every note; the ends go from 58 to 107 mm apart |
+| Its bellows | Going the right way for every note; the ends go from 106 to 186 mm apart, out of 250 |
 | Its 14 reeds | Within 5 cents of their notes at 600 Pa; the slowest takes 44 ms to speak. Blown from 300 to 800 Pa, the A goes 24 cents flat |
 | With no strength in the hands' muscles | No notes |
 | A 38 mm bar pulled lengthways through one hand | Held to 360 N if skin rubs on it as on aluminium. People pulled 274 N on average, so this is a strong hand |
@@ -99,7 +99,7 @@ A `LivingHand` is a closed type. The one way to bend a finger is `nerve(muscle, 
 
 ## The Chopin
 
-Étude in C, op. 10 no. 1, bars 1 to 8, from the first French edition as encoded by the Fryderyk Chopin Institute. That edition asks for ♩ = 176. **These hands play it at a quarter of that speed.** At half speed they miss a quarter of the notes, so this is a slow practice and not a performance.
+Étude in C, op. 10 no. 1, bars 1 to 8, from the first French edition as encoded by the Fryderyk Chopin Institute. That edition asks for ♩ = 176. **These hands play it at a quarter of that speed.** At half speed they miss about a fifth of the notes. Ninety rounds of practice at ♩ = 58 reached 127 of 140 with 17 wrong, so that was not kept. This is a slow practice and not a performance.
 
 The hands follow C.P.E. Bach's *Versuch*:
 
@@ -132,7 +132,7 @@ The arms have no muscles here. They are given a force to push and draw with.
 |---|---|
 | ![Left hand](images/concertina-left.jpg) | ![Right hand](images/concertina-right.jpg) |
 
-- **The bellows** have five folds of black leather, with papers of gold stars, as catalogue entries for Lachenal Anglos at the Horniman Museum describe them. The pattern was drawn for this library and is no maker's.
+- **The bellows** have five folds of black leather, with papers of gold stars, as catalogue entries for Lachenal Anglos at the Horniman Museum describe them. The pattern was drawn for this library and is no maker's. They open as far as an old Lachenal or Crabb does, 250 mm, and are played in the middle of that. The card does not stretch, so the folds grow shallower as they open.
 - **For film, the skin is made once** and carried by the bones (`carried_on`). Creases then do not deepen, nor skin pale, as fingers bend and press; stills are made afresh and do both.
 
 ## A line in the hands
