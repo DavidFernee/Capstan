@@ -1884,6 +1884,40 @@ Tests of stage 4zz whose figures came of its mistake have been given the better 
 - **Never compared with a real mast,** and not *Enterprize*'s.
 - **Not for deciding whether a real mast is safe.**
 
+## Stage 4zz3: a topmast (`topmast` in `lib/guyed.cap`)
+
+A second spar whose heel stands on the first at the trestletrees, and which the cap holds to the first one's head. Each has its own timber, taper, holes and rot; stays may go to either.
+
+**Where they stand side by side they share the bending in a cross:** the topmast is bent most at the cap and not at all at its heel; the first spar not at all at its head, and most at the trestletrees. So the topmast's weak place is at the cap.
+
+**The example is a schooner's mast of the height of *Enterprize*'s, not hers.** Hers stand [17.7 m from deck to masthead](https://southernwoodenboatsailing.com/news/a-reinactment-25-years-on), of Californian redwood, with spars of Oregon and [tarred hemp rigging](https://en.wikipedia.org/wiki/Enterprize_(replica)); her beam is 5.4 m. **All else is ASSUMED:** 300 mm thick at the deck and 240 at the cap; a topmast 8.2 m long, 180 mm at the cap and 100 at the truck, with 1.5 m of it beside the first; one shroud each side of hemp 150 mm round, one topmast backstay each side of 80 mm, and stays forward.
+
+With 9 kN of wind from the side on the mast and 3 on the topmast:
+
+| | Of its strength used, at the most | Where, above the deck | The truck has gone |
+|---|---|---|---|
+| All sound, all standing | 17% | topmast, at the cap, 11 m | 0.94 m |
+| No stays at all | 51% | the deck | 2.9 m |
+| Topmast stays and backstays gone, or hung slack | 21% | topmast, at the cap | 1.2 m |
+| Topmast rotten three quarters out, 0.5 m each side of the cap | 25% | the rot | 0.94 m |
+| First mast's head rotten three quarters out, trestletrees to cap | 20% | the rot, at the trestletrees | 0.94 m |
+| First mast rotten three quarters out at the deck | 25% | the rot | 0.94 m |
+| A 20 mm bolt hole through the topmast at the cap, facing | 20% | the hole | 0.94 m |
+| A fid hole 60 mm wide, 0.3 m above the topmast's heel | 17% | topmast, at the cap | 0.94 m |
+| Hemp shrunk by one in two hundred | 18% | the topmast stay | 0.70 m |
+| By one in a hundred | 27% | the topmast stay | 0.84 m |
+| By one in fifty | does not stand in it | | |
+
+- **The fid hole costs nothing** for bending, being where the topmast is bent least. It still bears the topmast's weight and its rigging's pull: `sheave_bears` of `bored.cap` has what a pin through a spar bears.
+- **These shares are for perfect dry timber,** a steady wind and a few minutes. Real timber, gusts and the ship's rolling leave far less to spare. The shares against each other are what the table is for.
+- **What it would take to break it is not in the table:** 9.7 times the load the tests use, by when the mast would have gone 5 m, far past what small bends can say.
+
+**Checks,** against finite elements worked separately in Python: two spars tied at two places, each stay seen as it lies, settled by Newton's rule. Bending, pulls and how far it goes, with no stays, and on six of hemp at once and three times the load: within 0.02% for nearly all, 0.1% at the worst. The load that breaks it, and where: 0.01%. With one spar all is as it was, and those checks pass unchanged.
+
+- **ASSUMED:** the trestletrees, cap and fid do not give; the topmast stands right over the first and not a hand ahead, which would bend both a little.
+- **Left out:** futtock shrouds and crosstrees, which spread the topmast's rigging; topmast shrouds made fast at the top and not on deck; a gaff or yard that pushes on the mast where it lies; many shrouds a side, counted here as one.
+- **Not for deciding whether a real mast is safe.**
+
 ## Stage 5: marks to be drawn (`lib/marks.cap`), and a demonstration
 
 A `Blemish` is what a renderer needs: what kind it is, how deep, wide and long, how high and broad the metal or fibre stands along its edges, the angle to the grain, whether the paint is cut through and how broad the bare strip is. Numbers only. Kinds: groove, flakes, dent, rubbed, crack, broken through, tear. Filling one in allocates nothing.
