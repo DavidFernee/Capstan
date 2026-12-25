@@ -1,0 +1,276 @@
+// Step 2.1 of the CCAM v0.2-M migration plan (docs/architecture/CCAM-V02-MIGRATION-PLAN.md):
+// checked source lowered to a v0.2-M document, in memory.
+//
+// The instructions are those of verification/ccam_lowering.cap, the one lowering, validated
+// as v0.1 and then carried into v0.2-M by verification/ccam_m_v01.cap, which only renames (the
+// scalar subset is the same in both; M-SUB-01). What this step adds is what v0.1 has no place
+// for: each function's module and whether other modules may call it, and the v0.2-M validator
+// as the last word on the document. Later steps (strings, records, enums) emit v0.2-M
+// instructions directly, here, for what v0.1 cannot say.
+//
+// Module identity (Q-M1; amendment 1, G2-4c). A function's module is the module of the file
+// that declares it, and that is decided by the file's text, never by its path: a text that is
+// exactly a pinned compiler module's or a library file's is that file's module
+// (ccam_pinned_module, written by tools/ccam_modules.py from the Makefile's lists and lib/),
+// so it is reserved and validates only with its pinned fragment; any other text is an ordinary
+// module named "user:" and the path it was loaded from. A reserved name can be had only with a
+// reserved text, so a file loaded from lib/ or named like compiler/checker.cap is ordinary
+// unless its text is the real one, and a lowering cannot give user code a library's privileges
+// (or the reverse) by how it spells a path.
+//
+// Nothing here reads or writes a document: documents exist only in memory, built here, and
+// handed to the validator (Q-M1 layers 1 and 2). This module is not part of any production
+// program yet (tests/test_ccam_m_production_boundary.py); when the native compiler takes it in
+// (step 3), it is the one module that boundary test lists.
+//
+// Tests: tests/ccam_m.sh test compiler/ast.cap compiler/lexer.cap compiler/parser.cap
+// compiler/checker.cap verification/ccam_lowering_m.cap build/ccam_modules.cap
+import "ccam_lowering.cap";
+import "ccam_m_v01.cap";
+import "ccam_m_eval.cap";
+
+export struct CCAMMLoweringResult {
+    bool ok;
+    CCAMMProgram program;
+    string error;
+}
+
+// The prefix of an ordinary (not reserved) module's name. It is none of the reserved forms
+// (lib/, seachest:, a pinned compiler path), so no path can make an ordinary module reserved.
+export const string CCAM_LOWER_USER_MODULE = "user:";
+
+// The SHA-256 of a text, as lower-case hex (tools/ccam_modules.py computes the same). The text
+// is a source file the compiler loaded: it is hashed to find which module it is, and nothing of
+// it reaches any output, so it is trusted for this one use.
+export string ccam_lower_text_digest(Tainted text) {
+    string tagged = hash(trust(text, "a loaded source file, hashed only to decide which CCAM module it is"));
+    return tagged.slice(tagged.len() - 64, tagged.len());
+}
+
+// The module of file (an index into ctx.files), or "" if it has no valid module name.
+export string ccam_lower_module(Ctx ctx, int file) {
+    if (file < 0 || file >= ctx.files.len() || file >= ctx.sources.len()) { return ""; }
+    string pinned = ccam_pinned_module(ccam_lower_text_digest(ctx.sources[file]));
+    if (pinned != "") { return pinned; }
+    string name = CCAM_LOWER_USER_MODULE + ctx.files[file];
+    if (!ccam_m_valid_module(name) || ccam_m_reserved_module(name)) { return ""; }
+    return name;
+}
+
+CCAMMLoweringResult ccam_lower_m_fail(string error) {
+    return new CCAMMLoweringResult{ok: false, program: ccam_m_program(""), error: error};
+}
+
+// Lowers a checked program (the checker must have accepted declarations, with ctx) to a
+// v0.2-M document the v0.2-M validator accepts, or fails with the first error: the v0.1
+// lowering's or validator's, "invalid_module_name" for a file whose path makes no module name,
+// or the v0.2-M validator's.
+export CCAMMLoweringResult ccam_lower_checked_program_m(Ctx ctx, List<Node> declarations) {
+    CCAMLoweringResult lowered = ccam_lower_checked_program(declarations);
+    if (!lowered.ok) { return ccam_lower_m_fail(lowered.error); }
+    // The declarations of the lowered functions, by name (the v0.1 lowering refuses duplicates).
+    Map<Node> declared = new Map<Node>();
+    for (int i = 0; i < declarations.len(); i += 1) {
+        if (declarations[i].k == N_FN) { declared.set(declarations[i].s, declarations[i]); }
+    }
+    CCAMMProgram program = ccam_m_from_v01(lowered.functions, lowered.entry_function);
+    if (program.functions.len() != lowered.functions.len()) { return ccam_lower_m_fail("lowering_mismatch"); }
+    // Each file is hashed once (review of #1206), however many functions it declares.
+    Map<string> modules = new Map<string>();
+    for (int i = 0; i < program.functions.len(); i += 1) {
+        if (let d = declared.get(lowered.functions[i].name)) {
+            string key = int_to_str(d.file);
+            if (!modules.has(key)) { modules.set(key, ccam_lower_module(ctx, d.file)); }
+            string module = "";
+            if (let known = modules.get(key)) { module = known; }
+            if (module == "") { return ccam_lower_m_fail("invalid_module_name"); }
+            program.functions[i].module = module;
+            program.functions[i].exported = d.binding_id == EXPORTED;
+        } else {
+            return ccam_lower_m_fail("lowering_mismatch");
+        }
+    }
+    CCAMMValidation validation = ccam_m_validate(program);
+    if (!validation.ok) { return ccam_lower_m_fail(validation.error); }
+    return new CCAMMLoweringResult{ok: true, program: program, error: ""};
+}
+
+// ---- Tests (the helpers are exported for ccam_lowering_m_reserved_tests.cap) ----
+
+export Ctx ccam_lower_m_ctx() {
+    return new Ctx{
+        files: new List<string>(), sources: new List<Tainted>(),
+        diags: new List<Diag>(), release: false, strict: false, keep_checks: false, seachest_tests: false
+    };
+}
+
+// Parses and checks the sources (path, text, path, text, ...) as one program.
+export List<Node> ccam_lower_m_check(Ctx ctx, List<string> files) {
+    List<Node> all = new List<Node>();
+    for (int i = 0; i + 1 < files.len(); i += 2) {
+        ctx.files.push(files[i]);
+        Tainted source = taint(files[i + 1]);
+        ctx.sources.push(source);
+        List<Node> decls = parse_program(ctx, lex(ctx, source, ctx.files.len() - 1));
+        for (int d = 0; d < decls.len(); d += 1) { all.push(decls[d]); }
+    }
+    check_program(new_checker(ctx), all, true);
+    return all;
+}
+
+export List<string> ccam_lower_m_one(string path, string text) {
+    List<string> files = new List<string>();
+    files.push(path);
+    files.push(text);
+    return files;
+}
+
+// M-SUB-01 through the lowering: the v0.1 program (fns, entry) in the v0.1 call machine and the
+// v0.2-M document p in the v0.2-M evaluator end the same way (value, or trap, function, pc and
+// detail) after the same number of steps. False if p is not valid or either machine cannot start.
+bool ccam_lower_m_agree(List<CCAMFunction> fns, int entry, CCAMMProgram p, int max_steps, int max_depth) {
+    CCAMCallMachineCreateResult created = ccam_call_machine_create(fns, entry, max_steps, max_depth);
+    if (!created.ok) { return false; }
+    CCAMCallMachine old = created.machine;
+    while (!old.halted) { ccam_call_machine_step(old); }
+    CCAMMValidation valid = ccam_m_validate(p);
+    if (let v = valid.validated) {
+        CCAMMMachineResult started = ccam_m_machine(v, ccam_m_config(max_steps, max_depth, 0), ccam_m_input());
+        if (let machine = started.machine) {
+            ccam_m_run(machine);
+            CCAMMOutcome out = ccam_m_outcome(machine);
+            if (ccam_m_steps(machine) != old.steps) { return false; }
+            if (old.trap_code != "") {
+                return out.kind == CCAM_M_OUT_TRAP && out.trap == old.trap_code && out.function == old.trap_function &&
+                    out.pc == old.trap_pc && out.detail == old.trap_detail;
+            }
+            return old.halt_has_value && out.kind == CCAM_M_OUT_HALT && out.value == old.halt_value;
+        }
+    }
+    return false;
+}
+
+// Lowers text both ways and compares (above).
+bool ccam_lower_m_same(string text, int max_steps, int max_depth) {
+    Ctx ctx = ccam_lower_m_ctx();
+    List<Node> decls = ccam_lower_m_check(ctx, ccam_lower_m_one("parity.cap", text));
+    if (error_count(ctx) != 0) { return false; }
+    CCAMLoweringResult v01 = ccam_lower_checked_program(decls);
+    CCAMMLoweringResult m = ccam_lower_checked_program_m(ctx, decls);
+    if (!v01.ok || !m.ok) { return false; }
+    return ccam_lower_m_agree(v01.functions, v01.entry_function, m.program, max_steps, max_depth);
+}
+
+// One source's v0.1 lowering against another's v0.2-M lowering: how the comparison is tested.
+bool ccam_lower_m_cross(string v01_text, string m_text) {
+    Ctx a = ccam_lower_m_ctx();
+    CCAMLoweringResult v01 = ccam_lower_checked_program(ccam_lower_m_check(a, ccam_lower_m_one("a.cap", v01_text)));
+    Ctx b = ccam_lower_m_ctx();
+    CCAMMLoweringResult m = ccam_lower_checked_program_m(b, ccam_lower_m_check(b, ccam_lower_m_one("b.cap", m_text)));
+    assert(v01.ok && m.ok);
+    return ccam_lower_m_agree(v01.functions, v01.entry_function, m.program, 1000, 16);
+}
+
+test "CCAM v0.2-M lowering: the M-SUB-01 comparison tells programs apart" {
+    // The same program agrees with itself.
+    assert(ccam_lower_m_cross("int main() { return 1 + 1; }", "int main() { return 1 + 1; }"));
+    // The same value after a different number of steps does not.
+    assert(!ccam_lower_m_cross("int main() { return 1 + 1; }", "int main() { return 2; }"));
+    // A different value after the same number of steps does not.
+    assert(!ccam_lower_m_cross("int main() { return 2; }", "int main() { return 3; }"));
+    // A trap against a value does not, either way.
+    string trap = "int main() { int x = 9223372036854775807; return x + 1; }";
+    string halt = "int main() { int x = 9223372036854775807; return x - 1; }";
+    assert(!ccam_lower_m_cross(trap, halt));
+    assert(!ccam_lower_m_cross(halt, trap));
+    // A document the validator refuses agrees with nothing.
+    Ctx a = ccam_lower_m_ctx();
+    CCAMLoweringResult v01 = ccam_lower_checked_program(ccam_lower_m_check(a, ccam_lower_m_one("a.cap", "int main() { return 2; }")));
+    Ctx b = ccam_lower_m_ctx();
+    CCAMMLoweringResult m = ccam_lower_checked_program_m(b, ccam_lower_m_check(b, ccam_lower_m_one("b.cap", "int main() { return 2; }")));
+    assert(ccam_lower_m_agree(v01.functions, v01.entry_function, m.program, 1000, 16));
+    m.program.functions[0].module = "";
+    assert(!ccam_lower_m_agree(v01.functions, v01.entry_function, m.program, 1000, 16));
+}
+
+test "CCAM v0.2-M lowering: scalar programs behave as their v0.1 lowering does (M-SUB-01)" {
+    // Locals, if/else, a direct call and a for loop (the binding-identity vector).
+    assert(ccam_lower_m_same(
+        "int add(int item) { return item + 1; } " +
+        "int main() { int count = 0; " +
+        "if (count == 0) { int item = 2; item += 3; count = add(item); } " +
+        "else { bool item = count < 0; if (item) { count = 30; } } " +
+        "for (int item = 0; item < 3; item++) { count += item; } " +
+        "int item = 34; return count + item; }", 1000, 16));
+    // Recursion, and the call-depth limit.
+    string fact = "int fact(int n) { if (n < 2) { return 1; } return n * fact(n - 1); } " +
+        "int main() { return fact(10); }";
+    assert(ccam_lower_m_same(fact, 100000, 64));
+    assert(ccam_lower_m_same(fact, 100000, 4));
+    // The step limit.
+    assert(ccam_lower_m_same(fact, 17, 64));
+    // A checked overflow trap.
+    assert(ccam_lower_m_same("int main() { int x = 9223372036854775807; return x + 1; }", 1000, 16));
+    // Short-circuit operators, while, break and continue, and a void call.
+    assert(ccam_lower_m_same(
+        "void nothing(int x) { if (x > 100) { return; } } " +
+        "int main() { int i = 0; int s = 0; " +
+        "while (true) { i += 1; if (i > 9) { break; } if (i % 2 == 0 || i == 3) { continue; } " +
+        "nothing(i); if (i > 0 && !(i == 7)) { s += i; } } return s; }", 10000, 16));
+}
+
+test "CCAM v0.2-M lowering: a module is named by its file's text, never its path" {
+    Ctx ctx = ccam_lower_m_ctx();
+    List<string> files = ccam_lower_m_one("lib/std/core.cap", "int main() { return 0; }");
+    files.push("compiler/checker.cap");
+    files.push("export int two() { return 2; }");
+    List<Node> decls = ccam_lower_m_check(ctx, files);
+    assert(error_count(ctx) == 0);
+    // Neither text is the real file's, so neither module is reserved, whatever its path says.
+    assert(ccam_lower_module(ctx, 0) == "user:lib/std/core.cap");
+    assert(ccam_lower_module(ctx, 1) == "user:compiler/checker.cap");
+    assert(!ccam_m_reserved_module(ccam_lower_module(ctx, 0)));
+    assert(!ccam_m_reserved_module(ccam_lower_module(ctx, 1)));
+    CCAMMLoweringResult m = ccam_lower_checked_program_m(ctx, decls);
+    assert(m.ok);
+    assert(m.program.functions[0].module == "user:lib/std/core.cap");
+    assert(!m.program.functions[0].exported);
+    assert(m.program.functions[1].module == "user:compiler/checker.cap");
+    assert(m.program.functions[1].exported);
+    // The digest is the SHA-256 of the text, as tools/ccam_modules.py computes it.
+    assert(ccam_lower_text_digest(taint("ab")) == "fb8e20fc2e4c3f248c60c39bd652f3c1347298bb977b8b4d5903b85055620603");
+}
+
+test "CCAM v0.2-M lowering: a path that makes no module name is refused" {
+    Ctx ctx = ccam_lower_m_ctx();
+    List<Node> decls = ccam_lower_m_check(ctx, ccam_lower_m_one("my programs/main.cap", "int main() { return 0; }"));
+    assert(error_count(ctx) == 0);
+    assert(ccam_lower_module(ctx, 0) == "");
+    assert(ccam_lower_checked_program_m(ctx, decls).error == "invalid_module_name");
+    Ctx dots = ccam_lower_m_ctx();
+    List<Node> d2 = ccam_lower_m_check(dots, ccam_lower_m_one("a/../main.cap", "int main() { return 0; }"));
+    assert(ccam_lower_checked_program_m(dots, d2).error == "invalid_module_name");
+}
+
+test "CCAM v0.2-M lowering: a call into another module needs an exported function" {
+    Ctx ctx = ccam_lower_m_ctx();
+    List<string> files = ccam_lower_m_one("main.cap", "int main() { return helper(); }");
+    files.push("helper.cap");
+    files.push("export int helper() { return 3; }");
+    List<Node> decls = ccam_lower_m_check(ctx, files);
+    assert(error_count(ctx) == 0);
+    CCAMMLoweringResult m = ccam_lower_checked_program_m(ctx, decls);
+    assert(m.ok);
+    // The same document with the export taken away is refused by the v0.2-M validator.
+    m.program.functions[1].exported = false;
+    assert(!ccam_m_validate(m.program).ok);
+}
+
+test "CCAM v0.2-M lowering: what the v0.1 lowering refuses is refused" {
+    Ctx ctx = ccam_lower_m_ctx();
+    List<Node> decls = ccam_lower_m_check(ctx, ccam_lower_m_one("s.cap", "int main() { string s = \"x\"; return s.len(); }"));
+    assert(error_count(ctx) == 0);
+    CCAMMLoweringResult m = ccam_lower_checked_program_m(ctx, decls);
+    assert(!m.ok);
+    assert(m.error == ccam_lower_checked_program(decls).error);
+}

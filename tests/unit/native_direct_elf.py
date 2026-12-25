@@ -39,6 +39,31 @@ def check_image_mutations(image):
     assert not valid_direct_image(image + b"\0")
 
 
+STARTUP_HEX = Path(__file__).resolve().parents[2] / "tools" / "ccam_startup_x64.hex"
+
+
+def startup_entry_is_the_check(image, program_entry):
+    """The image's only entry is the start-up check, and the check's only way on is a jump to the
+    program's first instruction (program_entry)."""
+    fields = dict(line.split(" ", 1) for line in STARTUP_HEX.read_text().splitlines()
+                  if line.strip() and not line.startswith("#"))
+    code, jump = bytes.fromhex(fields["bytes"].strip()), int(fields["jump"])
+    base = 0x400000
+    entry, = struct.unpack_from("<Q", image, 24)
+    phnum, = struct.unpack_from("<H", image, 56)
+    p_filesz, = struct.unpack_from("<Q", image, 64 + 32)
+    # No other entry: the kernel starts an ET_EXEC with no PT_INTERP, PT_DYNAMIC or initialiser
+    # arrays (its only headers are one read+execute PT_LOAD and PT_GNU_STACK) at e_entry alone.
+    assert phnum == 2 and struct.unpack_from("<I", image, 64)[0] == 1 and struct.unpack_from("<I", image, 120)[0] == 0x6474E551
+    at = entry - base
+    assert program_entry < entry and at % 16 == 0, hex(entry)
+    assert at + len(code) == p_filesz == len(image), (at, len(code), p_filesz, len(image))
+    # The bytes at the entry are the pinned check, except for its final jump's displacement.
+    assert image[at:at + jump] == code[:jump] and image[at + jump + 4:] == code[jump + 4:]
+    assert image[at + jump - 1] == 0xE9
+    displacement, = struct.unpack_from("<i", image, at + jump)
+    assert entry + jump + 4 + displacement == program_entry, hex(entry + jump + 4 + displacement)
+
 def run_case(executable, sink):
     assert valid_direct_image(executable.read_bytes()), executable
     result = subprocess.run(
@@ -394,13 +419,32 @@ def main(capstan):
         check_image_mutations(image)
         assert image[:7] == b"\x7fELF\x02\x01\x01"
         assert struct.unpack_from("<HH", image, 16) == (2, 62)  # ET_EXEC, EM_X86_64
-        assert struct.unpack_from("<Q", image, 24) == (0x4000B0,)
+        # Decision 17: bin/capstan wraps every --direct image so that its entry point is the ASLR
+        # and DEP start-up check (runtime/capstan_startup_x64.s, whose machine code is pinned in
+        # tools/ccam_startup_x64.hex). The emitter's own entry, the program's first instruction
+        # right after the headers (0x4000B0), is now reached only through the check's last
+        # instruction, so e_entry is no longer 0x4000B0: the check's code follows the program,
+        # 16-byte aligned, at the end of the one read+execute segment.
+        startup_entry_is_the_check(image, program_entry=0x4000B0)
         assert struct.unpack_from("<Q", image, 32) == (64,)
         assert struct.unpack_from("<HH", image, 54) == (56, 2)
         assert struct.unpack_from("<II", image, 64) == (1, 5)  # RX PT_LOAD
         assert struct.unpack_from("<II", image, 120) == (0x6474E551, 6)  # RW PT_GNU_STACK
         subprocess.run(command, env=env, check=True, timeout=60)
         assert executable.read_bytes() == image
+
+        # The check runs before any program code: with ASLR off for the process, the program is
+        # refused with status 104 and writes no record (its code would write one on any path).
+        refused = subprocess.run(
+            ["setarch", os.uname().machine, "-R", "bash", "-c", 'exec "$1" 3>"$2"', "direct-elf",
+             executable, sink],
+            capture_output=True,
+            check=False,
+            timeout=5,
+        )
+        assert refused.returncode == 104, refused
+        assert b"capstan: refusing to run:" in refused.stderr and b"ADDR_NO_RANDOMIZE" in refused.stderr, refused
+        assert sink.read_bytes() == b"", "program code ran before the start-up check refused"
 
         missing_fd = subprocess.run(
             ["bash", "-c", 'exec "$1" 3>&-', "direct-elf", executable],

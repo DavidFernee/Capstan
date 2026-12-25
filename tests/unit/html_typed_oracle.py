@@ -22,6 +22,12 @@ import sys
 import tempfile
 import json
 
+# Every Capstan program is linked as it ships, by tools/capstan-cc (static-pie against musl on
+# Linux, the hardened runtime on macOS): one linked any other way refuses to run. CC, if set,
+# names the C compiler under it.
+# CAPSTAN_TEST_LINK (tests/coverage.py) names a linker that itself goes through tools/capstan-cc.
+CAPSTAN_LINK = os.environ.get("CAPSTAN_TEST_LINK") or os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "tools", "capstan-cc")
+
 try:
     import html5lib
 except ImportError:
@@ -131,7 +137,7 @@ def main():
             if subprocess.run([capstanc, "build", "-o", c_out, src], capture_output=True).returncode != 0:
                 continue
             accepted += 1
-            subprocess.run(["cc", "-w", "-I", rt, c_out, "-o", exe], check=True)
+            subprocess.run([CAPSTAN_LINK, "-w", "-I", rt, c_out, "-o", exe], check=True)
             subprocess.run([exe], cwd=d, check=True)
             with open(os.path.join(d, "page.html"), encoding="utf-8") as fh:
                 page = fh.read()

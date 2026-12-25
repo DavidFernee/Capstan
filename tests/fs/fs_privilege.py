@@ -22,6 +22,12 @@ Usage: python3 -I tests/fs/fs_privilege.py ROOT
 """
 import os, shutil, subprocess, sys, tempfile
 
+# Every Capstan program is linked as it ships, by tools/capstan-cc (static-pie against musl on
+# Linux, the hardened runtime on macOS): one linked any other way refuses to run. CC, if set,
+# names the C compiler under it.
+# CAPSTAN_TEST_LINK (tests/coverage.py) names a linker that itself goes through tools/capstan-cc.
+CAPSTAN_LINK = os.environ.get("CAPSTAN_TEST_LINK") or os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "tools", "capstan-cc")
+
 NOBODY = 65534
 ROOTS = ["arg-directory ok I", "arg-directory-of-file none", "arg-directory-out-of-range none",
          "arg-name file.txt", "arg-parent ok F", "arg-name-of-directory d", "start ok T",
@@ -77,7 +83,7 @@ def main():
         print("pass  root issuers under changed privilege: skipped (needs root or sudo -n)")
         return
     src = os.path.join(root, "tests", "fs", "fs_names.cap")
-    cc = os.environ.get("CC", "cc")
+    cc = CAPSTAN_LINK
     capstanc = os.path.join(root, "build", "capstanc")
     fails, runs = [], 0
     with tempfile.TemporaryDirectory() as tmp:
