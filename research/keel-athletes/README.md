@@ -70,7 +70,7 @@ A `Stance` is written as one would describe it: how pelvis, chest and head are t
 |---|---|
 | Six bodies, 1610 to 1980 mm and 55 to 104 kg | Each takes up the room its weight should, to within 3 percent, allowing for muscle being denser than water, and stands within 3.5 percent of its height (within 1 percent in these six) |
 | A man of 1860 mm and 87 kg and a woman of 1690 mm and 62 kg, taped as players are | Thirteen girths, each within two standard deviations of a published mean: neck, chest, waist, hip, flexed arm, thigh and calf |
-| A man's and a woman's neck, the head level and in six positions | From the root of the neck to the ear is 55 and 56 degrees up (published 50.0, spread 5.2). The shoulders move by less than 2 mm, the neck keeps its girth to within 8 percent, and head, neck and shoulders stay one piece |
+| A man's and a woman's neck, the head level and in six positions | From the root of the neck to the ear is 58 and 60 degrees up (published 50.0, spread 5.2), on the upright side. The shoulders move by less than 2 mm, the neck keeps its girth to within 8 percent, and head, neck and shoulders stay one piece |
 | Heads asked to go too far | Stop within a degree of the published range |
 | One body in ten poses | Keeps 98 to 101 percent of its volume and the length of its bones; 8 to 24 open edges in some 87,000 triangles, so the skin is very nearly but not quite closed |
 | Shorts and a singlet carried into a drop punt | No point more than 2 mm inside the body; under 2 percent of threads stretched by more than a quarter |
