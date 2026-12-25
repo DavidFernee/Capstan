@@ -7,7 +7,7 @@ int bared(Tainted name){for(int i=0;i<64;i+=1){if(name==$"bare{i}"){return i;}if
 // Places are kept to so many millimetres (for people, fortieths of one): a town across the bay needs no single ones, and pays for them in the sending.
 int grain_of(Tainted n){if(n=="bay"){return 16;}if(n=="westgate"||n=="port"||n=="cargo"||n=="boxship"||n=="stones0"||n=="stones1"||n=="stones2"){return 8;}if(n=="docks"||n=="street"||n=="gem"||n=="fleet"||n=="almarest"||bends_(n)){return 4;}return 1;}
 // Whether it has bones, and so may not be cut up by where its parts lie at rest.
-bool bends_(Tainted n){for(int i=0;i<crew_size();i+=1){if(n==$"crew{i}"){return true;}}return n=="dolphin"||n=="albatross"||guest_of(n)>=0||soul(n)>=0||bared(n)>=0||n==$"someone0"||n==$"someoneskirt0";}
+bool bends_(Tainted n){for(int i=0;i<crew_size();i+=1){if(n==$"crew{i}"){return true;}}return n=="eyesplice"||n=="slackline"||n=="slackheaving"||n=="dolphin"||n=="albatross"||guest_of(n)>=0||soul(n)>=0||bared(n)>=0||n==$"someone0"||n==$"someoneskirt0";}
 // How far each thing is cut down for a telephone: millimetres, or for people the fortieths of one that they are made in.
 Coarse how_coarse(Tainted name){
     if(name=="bay"){return new Coarse{cell:1500,slender:110,hair:1,leaves:5};}if(name=="docks"){return new Coarse{cell:300,slender:80,hair:1,leaves:5};}if(name=="westgate"){return new Coarse{cell:420,slender:330,hair:1,leaves:2};}
@@ -23,8 +23,17 @@ Coarse for_a_telephone(Tainted name){
     if(name=="street"){return street_coarse(true);}if(name=="docks"){return new Coarse{cell:520,slender:230,hair:1,leaves:6};}if(name=="cargo"){return new Coarse{cell:1000,slender:560,hair:1,leaves:9};}if(name=="port"){return new Coarse{cell:1100,slender:520,hair:1,leaves:9};}if(name=="fleet"){return new Coarse{cell:330,slender:120,hair:1,leaves:1};}if(name=="gem"){return new Coarse{cell:400,slender:170,hair:1,leaves:6};}if(name=="bay"){return new Coarse{cell:1700,slender:130,hair:1,leaves:6};}
     return how_coarse(name);
 }
+// And the least that will do for a telephone's first few seconds, until the one above has come: what stands behind her as she lets go, and her crew.
+Coarse at_first(Tainted name){
+    if(name=="bay"){return new Coarse{cell:9000,slender:900,hair:1,leaves:40};}if(name=="docks"){return new Coarse{cell:1100,slender:560,hair:1,leaves:16};}if(name=="hullrig"){return new Coarse{cell:52,slender:24,hair:1,leaves:1};}if(name=="set0"){return new Coarse{cell:60,slender:24,hair:1,leaves:1};}
+    if(bends_(name)){return new Coarse{cell:900,slender:700,hair:40,leaves:1};}return for_a_telephone(name);
+}
+// Only what stands within so many metres of where she lets go; the ground, and whatever is very tall, wherever it is.
+Soup by_the_quay(Soup s,int far){
+    Soup o=soup();for(int i=0;i<s.t.len();i+=18){int x=s.t[i+3]/1000-2375;int z=s.t[i+5]/1000+4999;if(x*x+z*z<far*far||s.t[i+4]>75000){for(int k=0;k<18;k+=1){o.t.push(s.t[i+k]);}}}return o;
+}
 int main(){
-    List<Tainted> a=args(2,32,64);if(a.len()<1||a.len()>2){return 1;}bool light=false;if(a.len()==2){if(a[1]!="light"){return 1;}light=true;}
+    List<Tainted> a=args(2,32,64);if(a.len()<1||a.len()>2){return 1;}bool light=false;bool quick=false;if(a.len()==2){if(a[1]=="first"){quick=true;}else if(a[1]!="light"){return 1;}light=true;}
     List<Soup> parts=new List<Soup>();List<View> views=new List<View>();int scene=0;
     if(a[0]=="enterprize"){
         ship_parts(parts,enterprize(-1,0));
@@ -49,6 +58,9 @@ int main(){
         for(int i=0;i<12;i+=1){if(a[0]==$"spray{i}"){parts.push(bow_spray(i,hull_enterprize()));}}game_view(views);
     }else if(a[0]=="heaving"){parts.push(heaving_line());game_view(views);
     }else if(a[0]=="coil"){parts.push(coiled());game_view(views);
+    }else if(a[0]=="eyesplice"){parts.push(bight_of(BRAIDED,WARP,16,true));game_view(views);
+    }else if(a[0]=="slackline"){parts.push(bight_of(BRAIDED,WARP,16,false));game_view(views);
+    }else if(a[0]=="slackheaving"){parts.push(bight_of(LAID,0xD8C9A0,5,false));game_view(views);
     }else if(a[0]=="fist"){parts.push(monkeys_fist());game_view(views);
     }else if(a[0]=="fast"){parts.push(made_fast());game_view(views);
     }else if(a[0]=="boxship"){box_ship_parts(parts);game_view(views);
@@ -125,5 +137,5 @@ int main(){
         // Above the bay.
         views.push(view(-1500000,420000,2600000,900000,60000,-2600000,700,175000,33000,300,220,480,20000,900,17,80,76,0,0,0,0,40000,0,0));
     }else{return 2;}
-    notes_left_out(parts);if(let out=host_stdout()){return send_pack(out,scene,parts,views,how_coarse(a[0]),for_a_telephone(a[0]),light,bends_(a[0]),grain_of(a[0]));}return 6;
+    Coarse phone=for_a_telephone(a[0]);if(quick){phone=at_first(a[0]);int far=0;if(a[0]=="bay"){far=2600;}if(a[0]=="docks"){far=1300;}if(far>0){List<Soup> near_=new List<Soup>();for(int i=0;i<parts.len();i+=1){Soup k=parts[i];if(i>0||far<2000){k=by_the_quay(k,far);}if(k.t.len()>0){near_.push(k);}}parts=near_;}}notes_left_out(parts);if(let out=host_stdout()){return send_pack(out,scene,parts,views,how_coarse(a[0]),phone,light,bends_(a[0]),grain_of(a[0]));}return 6;
 }

@@ -110,11 +110,12 @@ void main(){
     P=uModel[3].xyz+uModel[0].xyz*p.x+uModel[1].xyz*p.y+uModel[2].xyz*p.z;P.y-=uSpan*4.*p.x*(1.-p.x);N=normalize(uModel[1].xyz*n.y+uModel[2].xyz*n.z);}
   if(m==5||m==26){
     // Ropes never fall below one pixel: hold the width, fade the coverage.
-    float r=m==26?.016:aUV.y*65535./16.*.001;float body=max(r,.010);
+    float r=m==26?.016:uSkin?.005:aUV.y*65535./16.*.001;float body=max(r,.010);
     float px=uPass==2?uUp.w*.6:dot(P-uEye.xyz,uFwd.xyz)*uFwd.w*uRes.w*1.35;
     float R=max(r,px);P+=N*(R-body);vCov=pow(clamp(r/R,.0,1.),.5);
   }
   vT=aUV*65535.;if(m==26&&uSpan>=0.)vT.x*=length(uModel[0].xyz); // the plait keeps its size however long the line
+  if(uSkin&&(m==5||m==26)){int k=int(aUV.x*65535.+.5);if((k>>12)==1){float a=float((k>>4)&15),y=aPos.y*.025;vT=m==26?vec2(y,a*8191.8):vec2(y*3.66+a*48.,80.);}} // slack rope, whose corners say which bones they hang from: physics/bight
   if(m==21){ // hair. Each lock is a light cantilever in the apparent wind: drag grows with the square of
     // the speed, stiffness and weight hold it, and the head shelters whatever lies against it.
     int k=int(vT.x+.5);float v=aUV.y,L=float(k>>12)*.02+.015,hold=1.6+float((k>>5)&7)*1.05;bool coarse=((k>>8)&15)==3;vT=vec2(float((k>>4)&1)+(coarse?2.:0.),v);if(coarse)hold*=2.2;
