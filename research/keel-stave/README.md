@@ -25,7 +25,7 @@ its line and the reason, when:
 - a jump or a run goes too far for its time, or a hand, elbow or the head would be in the floor;
 - both feet move and nothing says which one the body went from.
 
-`refused/*.txt` has 29 such scores, each with the reason it must be given.
+`refused/*.txt` has 30 such scores, each with the reason it must be given.
 
 This is not a safety case. A `Dance` is possible for the plain body measured here, by limits that are partly set by eye. A robot
 still needs its own limits and guard.

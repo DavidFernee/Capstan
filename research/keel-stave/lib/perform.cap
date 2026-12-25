@@ -209,6 +209,9 @@ void judged(Judge o,Score q,List<Key> k,List<int> how){
             int by=w_abs(k[i].n[3+j]-k[i-1].n[3+j])/10;int most=600;if(j%3==0){most=800;}LogText what="the hips";if(j>2){what="the chest";}if(j>5){what="the head";}
             if(by*1000/t>most){o.no(line,what+$" would have to turn {by} degrees in {t} ms, and nobody is that quick");break;}
         }
+        // By eye: a foot is stretched or put down flat at up to 800 degrees a second, taken from one position to the next.
+        Moment was=moment(k,how,k[i-1].ms,q.height());Moment now=moment(k,how,k[i].ms,q.height());
+        for(int s=0;s<2;s+=1){if(k[i-1].on[s].floor()!=k[i].on[s].floor()){int by=between(was.side(s).foot,now.side(s).foot)/10;if(by*1000/t>800){o.no(line,"the "+side_(s)+$" foot turns {by} degrees in {t} ms as it leaves the floor or comes to it, and nobody is that quick");}}}
         int gone=size(sub(v(k[i].n[0],0,k[i].n[2]),v(k[i-1].n[0],0,k[i-1].n[2])))*q.height()/TALL*10;
         if(gone*1000/t>4500){o.no(line,$"the body would go {gone} millimetres along the floor in {t} ms, faster than a dancer runs");}
         between_them(o,line,k,how,i,q.height());
