@@ -311,7 +311,10 @@ List<int> bolt(Dice d) {
     lands(push, stop + rate * 34 / 1000, 1050000, 330, 9000, steel, rate);
     lands(push, stop + rate * 47 / 1000, 1050000, 110, 9000, steel, rate);
     List<int> out = quiet(push.len());
-    ring_into(out, door_plate(d, rate), push, rate, 1, false);
+    // The door is heard far better than the bolt: it has 1.8 m2 to push the air with, against 0.0077. But below
+    // the 3,000 a second where its waves run as fast as sound, its bends mostly undo each other and only the edges
+    // are heard, a fifth or so (Maidanik). That leaves some 40 to 1.
+    ring_into(out, door_plate(d, rate), push, rate, 40, false);
     ring_into(out, bar_rings(q_int(200000), q_int(7850), qn(15, 1000), qn(35, 100), qn(22, 1000), qn(22, 1000), Q_ONE / 20, Q_ONE), push, rate, 1, false);
     return out;
 }
@@ -473,10 +476,12 @@ List<int> puddle(Dice d) {
         out[i] = (push[i] - was) * 3;
         was = push[i];
     }
-    for (int k = 0; k < 9000; k += 1) {
-        // Many small, few large.
-        int um = 270 + q_to(q_mul(d.gap(), q_int(260)), 1);
-        if (um > 3000) { continue; }
+    for (int k = 0; k < 24000; k += 1) {
+        // Most are 0.3 to 0.5 mm; one in twelve is larger, up to 1.3.
+        int more = 70;
+        if (k % 12 == 0) { more = 260; }
+        int um = 270 + q_to(q_mul(d.gap(), q_int(more)), 1);
+        if (um > 1300) { continue; }
         int hz = bubble_hz(um);
         int w = q_mul(2 * PI, q_int(hz)) / RATE;
         // Lost in each turn, over 2 pi: 0.014 and 11 more for each million in pitch.
@@ -549,9 +554,10 @@ List<int> blades(Dice d) {
     Screw s = screw_of(4, qn(135, 100), qn(18, 100));
     Beat b = s.beat_on(1500, q_int(3500), q_int(150000), q_int(12), qn(-24, 10), qn(9, 10), qn(15, 100));
     List<int> out = b.sounds(rate, n, seed, qn(8, 100));
+    // A steep windscreen feels twice as much of a wake as the sloping one that `washes` supposes.
     List<int> slap = s.washes(1500, blown, qn(24, 10), qn(9, 10), rate, n, seed + 1);
     List<int> rub = rushing(blown, q_int(3), qn(5, 10), rate, n, seed + 2);
-    for (int i = 0; i < n; i += 1) { out[i] = out[i] + slap[i] + rub[i]; }
+    for (int i = 0; i < n; i += 1) { out[i] = out[i] + slap[i] * 2 + rub[i]; }
     out = behind_a_wall(out, rate, q_int(9));
     for (int i = 0; i < n; i += 1) { out[i] = out[i] / 1024; }
     return out;
