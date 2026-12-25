@@ -15,7 +15,7 @@ a photograph by following light.
 
 ![Duyfken](../images/duyfken.jpg)
 
-All four, as `tallship_photo` draws them quickly: Duyfken, Endeavour, Lady Nelson and Notorious.
+All four, by following light (16 samples): Duyfken, Endeavour, Lady Nelson and Notorious.
 
 ![The first four](../images/tall-ships.jpg)
 
