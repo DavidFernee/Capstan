@@ -54,3 +54,5 @@
 - Concurrency P7: the tests now try every small actor program against the reference machine, run the actor
   programs with many seeds, thread counts and collections, and refuse each reservation in turn. The memory of
   a used-up link, credit, budget or reply never becomes part of an actor's heap.
+- Concurrency N1: the native backend can write the atomic instructions its actor runtime will use, with their
+  effect proved in HOL (`lib/hol/x64atomic.cap`). No program uses them yet.

@@ -17,7 +17,7 @@ import sys
 
 RAW_USERS = {
     # the intrinsics' own declarations
-    "rt_peek", "rt_poke", "rt_zero",
+    "rt_peek", "rt_poke", "rt_zero", "rt_atomic_cas", "rt_atomic_add", "rt_atomic_swap", "rt_atomic_fence",
     # accessors, one region each
     "rt_word", "rt_set_word", "rt_in_heap", "rt_hword", "rt_set_hword", "rt_bitmap_at",
     "rt_mark_pop", "rt_mark_clear", "rt_table", "rt_stack_word", "rt_text_word",
@@ -161,7 +161,7 @@ MUTATIONS = [
 ]
 
 FN = re.compile(r"^(?:export )?[A-Za-z][A-Za-z0-9_<>?]* +(rt_[a-z0-9_]+)\(")
-RAW = re.compile(r"\b(rt_peek|rt_poke|rt_zero)\(")
+RAW = re.compile(r"\b(rt_peek|rt_poke|rt_zero|rt_atomic_\w+)\(")
 
 
 def raw_users(text):

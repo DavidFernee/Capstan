@@ -436,6 +436,38 @@ void imul_rr(NGen g, int dst, int src) {
     modrm(g, 3, dst, src);
 }
 
+// lock cmpxchg [base], src: if the word is rax it becomes src; rax becomes the word that was there.
+// These three address memory without a displacement, so base must not be rsp, rbp, r12 or r13.
+void lock_cmpxchg(NGen g, int base, int src) {
+    nb(g, 240);
+    rex(g, 1, src, 0, base);
+    nb(g, 15);
+    nb(g, 177);
+    modrm(g, 0, src, base);
+}
+
+// lock xadd [base], src: the word becomes the sum, src the word that was there.
+void lock_xadd(NGen g, int base, int src) {
+    nb(g, 240);
+    rex(g, 1, src, 0, base);
+    nb(g, 15);
+    nb(g, 193);
+    modrm(g, 0, src, base);
+}
+
+// xchg [base], src: the processor locks this one without a prefix.
+void xchg_mr(NGen g, int base, int src) {
+    rex(g, 1, src, 0, base);
+    nb(g, 135);
+    modrm(g, 0, src, base);
+}
+
+void mfence(NGen g) {
+    nb(g, 15);
+    nb(g, 174);
+    nb(g, 240);
+}
+
 // 0xF7 /ext: 2 not, 3 neg, 6 div, 7 idiv
 void unary(NGen g, int ext, int r) {
     rex(g, 1, 0, 0, r);
@@ -2813,6 +2845,10 @@ void nx_call(NGen g, Node e) {
             nx_peek_poke(g, e, f);
             return;
         }
+        if (fnode.file == g.rt_file && nx_is_atomic(f)) {
+            nx_atomic(g, e, f);
+            return;
+        }
         if (fnode.file == g.rt_file && f == "rt_data_base") {
             mov_ri(g, RAX, NX_DATA_BASE);
             return;
@@ -2932,6 +2968,34 @@ void nx_peek_poke(NGen g, Node e, string f) {
         two(g, e.kids[0], e.kids[1]);
         store(g, RAX, 0, RCX);
     }
+}
+
+bool nx_is_atomic(string f) {
+    return f == "rt_atomic_cas" || f == "rt_atomic_add" || f == "rt_atomic_swap" || f == "rt_atomic_fence";
+}
+
+// The atomic operations of lib/native/rt.cap on the word at an address, for its actor runtime only
+// (nx_call refuses any other caller). The bytes are those of lib/hol/x64atomic.cap: the address in
+// rdx, the operand in rcx. The result is the word that was there.
+void nx_atomic(NGen g, Node e, string f) {
+    if (f == "rt_atomic_fence") {
+        mfence(g);
+        return;
+    }
+    int n = e.kids.len();
+    for (int i = 0; i < n; i += 1) {
+        nx_expr(g, e.kids[i]);
+        if (i < n - 1) { tpush(g, false); }
+    }
+    mov_rr(g, RCX, RAX);
+    if (f == "rt_atomic_cas") { tpop(g, RAX); }
+    tpop(g, RDX);
+    if (f == "rt_atomic_cas") {
+        lock_cmpxchg(g, RDX, RCX);
+        return;
+    }
+    if (f == "rt_atomic_add") { lock_xadd(g, RDX, RCX); } else { xchg_mr(g, RDX, RCX); }
+    mov_rr(g, RAX, RCX);
 }
 
 void nx_expr(NGen g, Node e) {
@@ -4482,8 +4546,10 @@ void nx_seal_seachest(NGen g, int data_start, int entry) {
 // The runtime's IPv4 network family (lib/native/rt.cap, functions named rt_net4_...) is
 // emitted only in a build that asks for it (capstanc --net-ipv4): otherwise it is not in
 // the executable at all, and the checker refuses host_tcp4 and host_udp4, its only callers.
+// The declarations of the atomic operations have no code of their own: nx_atomic writes it at each use.
 bool nx_omitted(NGen g, Node d) {
-    return d.k == N_FN && d.file == g.rt_file && !g.c.net_ipv4 && d.s.len() > 8 && d.s.slice(0, 8) == "rt_net4_";
+    if (d.k != N_FN || d.file != g.rt_file) { return false; }
+    return nx_is_atomic(d.s) || !g.c.net_ipv4 && d.s.len() > 8 && d.s.slice(0, 8) == "rt_net4_";
 }
 
 export string? native_generate(Checker c, List<Node> decls, int rt_file, string map_path, List<string> map_out, List<string> file_names, bool kernel) {

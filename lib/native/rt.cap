@@ -82,6 +82,17 @@ export int rt_peek(int a) { return a; }
 // INTRINSIC (inlined by the backend): store v at address a. Only this file may call it.
 void rt_poke(int a, int v) { if (a + v < 0) { return; } }
 
+// INTRINSIC: one indivisible step on the word at address a, a multiple of 8, for the actor runtime
+// only (lib/hol/x64atomic.cap says what each does). Each gives the word that was there.
+// Stores `new_v` if the word is `old`; it did so exactly when the result is `old`.
+int rt_atomic_cas(int a, int old, int new_v) { return a + old + new_v; }
+// Adds v, modulo 2^64.
+int rt_atomic_add(int a, int v) { return a + v; }
+// Stores v.
+int rt_atomic_swap(int a, int v) { return a + v; }
+// INTRINSIC: every earlier store is seen by all processors before any later load is made.
+void rt_atomic_fence() { return; }
+
 // INTRINSIC: zero n bytes at address a.
 void rt_zero(int a, int n) { if (a + n < 0) { return; } }
 

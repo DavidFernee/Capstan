@@ -1,0 +1,153 @@
+// The x86-64 instructions the native actor runtime shares memory with (concurrency step N1).
+//
+// compiler/native.cap emits exactly these, with the address in rdx and the operand in rcx:
+//
+//     F0 48 0F B1 0A   lock cmpxchg [rdx], rcx      F0 48 0F C1 0A   lock xadd [rdx], rcx
+//     48 87 0A         xchg [rdx], rcx              0F AE F0         mfence
+//
+// Each is one step on a register file rf and a memory m : num -> word64, as the Intel manual
+// describes it. Registers are numbered as in the encoding (rax is 0); b holds the address and s
+// the operand. For the aligned words the runtime uses, m has one entry for each address.
+//
+//     CAS_M b s rf m   the word becomes rf s if it equals rax, and otherwise stays
+//     CAS_R b s rf m   rax becomes the word that was there (when they are equal it was so already)
+//     XADD_M, XADD_R   the word becomes the sum, and s the word that was there
+//     XCHG_M, XCHG_R   the word and s change places
+//
+// Proved: what the word and the register hold afterwards, that no other word or register changes,
+// that a cmpxchg wrote exactly when rax holds afterwards what it held before, and that two xadds
+// give the same word in either order. The runtime's credit counts and queues rest on these.
+//
+// Assumed, and not proved: that the processor decodes the bytes as these instructions, and that
+// each of the first three is one indivisible step for all processors (Intel SDM volume 3, 10.1.2;
+// xchg with memory is locked without a prefix) and that these and mfence keep every earlier store
+// before every later load (10.2). Untrusted, like the other libraries.
+
+import "x64.cap";
+import "wordlaws.cap";
+
+export struct X64Atomic {
+    X64Theory x;
+    HolContext ctx;
+    Thm? cas_put;
+    Thm? cas_keep;
+    Thm? cas_found;
+    Thm? cas_told;
+    Thm? cas_mem_frame;
+    Thm? cas_reg_frame;
+    Thm? xadd_sum;
+    Thm? xadd_found;
+    Thm? xadd_mem_frame;
+    Thm? xadd_reg_frame;
+    Thm? xadd_order;
+    Thm? xchg_put;
+    Thm? xchg_found;
+    Thm? xchg_mem_frame;
+    Thm? xchg_reg_frame;
+}
+
+HolTerm xa(X64Atomic t, string s) { return atm(t.ctx, s); }
+
+Thm? xa_define(X64Atomic t, string name, string body) {
+    Thm? d = hol_new_definition(name, xa(t, body));
+    ctx_add_const(t.ctx, name, defined(d));
+    return d;
+}
+
+// For all b, s, rf and m.
+Thm? xa_gen(X64Atomic t, Thm? th) {
+    return gen(xa(t, "b"), gen(xa(t, "s"), gen(xa(t, "rf"), gen(xa(t, "m"), th))));
+}
+
+// |- name b s rf m at = value, where the definition is UPD at value old.
+Thm? xa_at(X64Atomic t, Thm? def, string name, string at, string value, string old) {
+    Thm? u = ap_thm(unfold_norm(def, xa(t, name + " b s rf m")), xa(t, at));
+    return trans(u, spec(xa(t, old), spec(xa(t, value), spec(xa(t, at), t.x.upd_same))));
+}
+
+// |- ~(k = at) ==> name b s rf m k = old k
+Thm? xa_frame(X64Atomic t, Thm? def, string name, string at, string value, string old) {
+    HolTerm ne = xa(t, "~(k = " + at + ")");
+    Thm? u = ap_thm(unfold_norm(def, xa(t, name + " b s rf m")), xa(t, "k"));
+    Thm? same = mp(spec(xa(t, "k"), spec(xa(t, old), spec(xa(t, value), spec(xa(t, at), t.x.upd_other)))), hol_assume(ne));
+    return xa_gen(t, gen(xa(t, "k"), disch(ne, trans(u, same))));
+}
+
+export X64Atomic x64_atomic() { return x64_atomic_from(x64_theory()); }
+
+export X64Atomic x64_atomic_from(X64Theory x) {
+    HolContext ctx = ctx_with_vars(x.ctx);
+    ctx_vars(ctx, "b s k", "num");
+    ctx_vars(ctx, "u v w", "word64");
+    ctx_vars(ctx, "rf m", "num->word64");
+    X64Atomic t = new X64Atomic{x: x, ctx: ctx, cas_put: none, cas_keep: none, cas_found: none, cas_told: none, cas_mem_frame: none, cas_reg_frame: none, xadd_sum: none, xadd_found: none, xadd_mem_frame: none, xadd_reg_frame: none, xadd_order: none, xchg_put: none, xchg_found: none, xchg_mem_frame: none, xchg_reg_frame: none};
+    string at = "(w2n (rf b))";
+    string was = "(m " + at + ")";
+    xa_cas(t, at, was);
+    string sum = "(word_add " + was + " (rf s))";
+    Thm? add_m = xa_define(t, "XADD_M", "\\b s rf m. UPD " + at + " " + sum + " m");
+    Thm? add_r = xa_define(t, "XADD_R", "\\b s rf m. UPD s " + was + " rf");
+    t.xadd_sum = xa_gen(t, xa_at(t, add_m, "XADD_M", at, sum, "m"));
+    t.xadd_found = xa_gen(t, xa_at(t, add_r, "XADD_R", "s", was, "rf"));
+    t.xadd_mem_frame = xa_frame(t, add_m, "XADD_M", at, sum, "m");
+    t.xadd_reg_frame = xa_frame(t, add_r, "XADD_R", "s", was, "rf");
+    Thm? put_m = xa_define(t, "XCHG_M", "\\b s rf m. UPD " + at + " (rf s) m");
+    Thm? put_r = xa_define(t, "XCHG_R", "\\b s rf m. UPD s " + was + " rf");
+    t.xchg_put = xa_gen(t, xa_at(t, put_m, "XCHG_M", at, "(rf s)", "m"));
+    t.xchg_found = xa_gen(t, xa_at(t, put_r, "XCHG_R", "s", was, "rf"));
+    t.xchg_mem_frame = xa_frame(t, put_m, "XCHG_M", at, "(rf s)", "m");
+    t.xchg_reg_frame = xa_frame(t, put_r, "XCHG_R", "s", was, "rf");
+    // (u + v) + w = u + (v + w) = u + (w + v) = (u + w) + v
+    WordTheory wt = x.sv.ct.wc.wt;
+    WordLaws laws = word_laws_from(wt);
+    HolTerm u = xa(t, "u");
+    HolTerm v = xa(t, "v");
+    HolTerm w = xa(t, "w");
+    Thm? left = spec(w, spec(v, spec(u, laws.add_assoc)));
+    Thm? right = spec(v, spec(w, spec(u, laws.add_assoc)));
+    Thm? turn = ap_term_opt(xa(t, "word_add u"), spec(w, spec(v, wt.add_comm)));
+    t.xadd_order = gen(u, gen(v, gen(w, trans(left, trans(turn, sym(right))))));
+    return t;
+}
+
+void xa_cas(X64Atomic t, string at, string was) {
+    HolTerm equal = xa(t, was + " = rf 0");
+    HolTerm differ = xa(t, "~(" + was + " = rf 0)");
+    string value = "(COND (" + was + " = rf 0) (rf s) " + was + ")";
+    Thm? cas_m = xa_define(t, "CAS_M", "\\b s rf m. UPD " + at + " " + value + " m");
+    Thm? cas_r = xa_define(t, "CAS_R", "\\b s rf m. UPD 0 " + was + " rf");
+    Thm? word = xa_at(t, cas_m, "CAS_M", at, value, "m");
+    List<string> an = new List<string>();
+    an.push("A");
+    List<HolType> wty = new List<HolType>();
+    wty.push(hol_type_of(xa(t, "v")));
+    Thm? on = none;
+    Thm? off = none;
+    if (let c = t.x.sv.cond.cond_t) { on = hol_inst_type(an, wty, c); }
+    if (let c = t.x.sv.cond.cond_f) { off = hol_inst_type(an, wty, c); }
+    // the word is rf s if it was rax, and what it was otherwise
+    Thm? taken = rewrite_rule(thms(on, none, none, none), xa_choose(t, value, was, eqt_intro(hol_assume(equal))));
+    Thm? left = rewrite_rule(thms(off, none, none, none), xa_choose(t, value, was, eqf_intro(hol_assume(differ))));
+    t.cas_put = xa_gen(t, disch(equal, trans(word, taken)));
+    t.cas_keep = xa_gen(t, disch(differ, trans(word, left)));
+    Thm? found = xa_at(t, cas_r, "CAS_R", "0", was, "rf");
+    t.cas_found = xa_gen(t, found);
+    // so the runtime learns whether it wrote by comparing rax with what it asked for
+    Thm? eqs = ap_term_opt(hol_mk_eq_const(hol_type_of(xa(t, "v"))), found);
+    t.cas_told = xa_gen(t, ap_thm(eqs, xa(t, "rf 0")));
+    t.cas_mem_frame = xa_frame(t, cas_m, "CAS_M", at, value, "m");
+    t.cas_reg_frame = xa_frame(t, cas_r, "CAS_R", "0", was, "rf");
+}
+
+// |- COND (was = rf 0) (rf s) was = COND c (rf s) was, from |- (was = rf 0) = c
+Thm? xa_choose(X64Atomic t, string value, string was, Thm? decided) {
+    HolTerm whole = xa(t, value);
+    if (let c1 = hol_rator(whole)) {
+        if (let c2 = hol_rator(c1)) {
+            if (let cond = hol_rator(c2)) {
+                return ap_thm(ap_thm(ap_term(cond, decided), xa(t, "rf s")), xa(t, was));
+            }
+        }
+    }
+    return none;
+}
