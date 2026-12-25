@@ -73,7 +73,7 @@ export struct Beat { int blades;int turning;List<int> pr;List<int> pi;int hiss;i
         for(int i=0;i<gust.len();i+=1){dice=(dice*1103515245+12345)%2147483648;gust[i]=q_mul(((dice>>8)-4194304)*64,rough);}
         // Broken air hangs in one place while blade after blade cuts it, so a gust is felt by all of them in turn.
         for(int b=0;b<self.blades;b+=1){dice=(dice*1103515245+12345)%2147483648;int off=((dice>>8)-4194304)*4/1000;dice=(dice*1103515245+12345)%2147483648;int own=Q_ONE+((dice>>8)-4194304)*64*2/100;
-            for(int i=0;i<samples;i+=1){int at=q_int(turns)*i/samples+Q_ONE*b/self.blades+off*16;int whole=(at%Q_ONE)*1024;int j=whole>>28;int u=whole&(Q_ONE-1);int g=(q_int(turns)*4)*i/samples;int e=(g>>28)%gust.len();int v=g&(Q_ONE-1);
+            for(int i=0;i<samples;i+=1){int at=Q_ONE+q_int(turns)*i/samples+Q_ONE*b/self.blades+off*16;int whole=(at%Q_ONE)*1024;int j=whole>>28;int u=whole&(Q_ONE-1);int g=(q_int(turns)*4)*i/samples;int e=(g>>28)%gust.len();int v=g&(Q_ONE-1);
                 int k=q_mul(own,Q_ONE+gust[e]+q_mul(gust[(e+1)%gust.len()]-gust[e],v));out[i]=out[i]+q_mul(k,one[j%1024]+q_mul(one[(j+1)%1024]-one[j%1024],u));}}
         // The hiss, a broad hump of noise that swells as each blade comes round. Gone through twice, so that its end runs into its beginning.
         int w=q_mul(ROUND_P,q_min(self.hiss_hz,q_int(rate)/4))/rate;int k1=Q_ONE-q_exp(-w);int k2=Q_ONE-q_exp(-w/4);int a=0;int c=0;int sum=0;
