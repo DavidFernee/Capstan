@@ -128,8 +128,8 @@ P3 lifted(P3 a,P3 b,int k,int up){
 }
 // A foot leaves its hold when the leg is as long as it goes.
 P3 within(P3 hip,P3 f){int far=m_len(p_sub(f,hip));if(far<=LEG){return f;}return p_mix(hip,f,LEG,far);}
-const int LEG=835;const int LEANT=34;
-Grasp regrip(Grasp a,Grasp b,int k){Grasp g=grasp_between(a,b,k);int up=m_sin(k*2);g.closed=m_max(g.closed-up*m_min(m_len(p_sub(a.on,b.on))*7/10,800)/16384,0);g.on.y+=20*up/16384;return g;}
+const int LEG=835;const int LEANT=34;const int LEAN_NEAR=30;
+Grasp regrip(Grasp a,Grasp b,int k){Grasp g=grasp_between(a,b,k);int up=m_sin(k*2);int wide=up*up/16384;g.closed=m_max(g.closed-wide*m_min(m_len(p_sub(a.on,b.on))*13/10,1600)/16384,-600);g.on.y+=20*up/16384;return g;}
 Hold shift_(Hold a,Hold b,int u){
     int k=m_clamp(u,0,1024);int one=ease(m_clamp(k*2,0,1024));int two=ease(m_clamp(k*2-1024,0,1024));int mid=ease(k);int weight=(mid+two)/2;
     P3 hip=p_mix(a.hip,b.hip,weight,1024);List<Press> on_=new List<Press>();for(int i=0;i<a.on.len();i+=1){on_.push(lighter(a.on[i],1024-weight));}for(int i=0;i<b.on.len();i+=1){on_.push(lighter(b.on[i],weight));}
@@ -173,8 +173,8 @@ export Hold holding_on(Ladder l,int which,int w,int t,bool stow,P3 deck){
         n.push(top_);Hold c0=by_steps(n,g,CLIPS/5);if(which==0){return hold_across(c0);}return c0;
     }
     g-=CLIPS;Hold t0=on_ratlines(l,last);t0.foot_l=a;t0.foot_r=b;t0.hip=p_add(t0.hip,-150,470,-200);t0.chest=p_add(t0.chest,-190,500,-150);t0.right=on_trestle(-330,t0.chest);t0.left=on_trestle(60,t0.chest);t0.face=3500;
-    // To port it is the same, hand for hand, seen in a glass; but the yard is braced away from them there, so they lean out to it before a hand leaves the mast.
-    n.push(top_);n.push(t0);Hold out_=at_yard(far*side,t,false,stow,which);if(which==0){out_=hold_across(out_);out_.face+=4096;Hold lean_=on_ratlines(l,last);lean_.foot_l=a;lean_.foot_r=b;lean_.left=t0.left;lean_.right=t0.right;lean_.hip=p_mix(t0.hip,out_.hip,LEANT,100);lean_.chest=p_mix(t0.chest,out_.chest,LEANT,100);lean_.hip.y+=140;lean_.chest.y+=140;lean_.face=t0.face+(out_.face-t0.face)*LEANT/100;n.push(lean_);}n.push(out_);Hold e0=by_steps(n,g,(UP_LONG-MOUNT*3-CLIMB_-CLIPS)/(n.len()-1));if(which==0){return hold_across(e0);}return e0;
+    // To port it is the same, hand for hand, seen in a glass; but the yard is braced away from them there, so they lean out further before a hand leaves the mast.
+    n.push(top_);n.push(t0);Hold out_=at_yard(far*side,t,false,stow,which);int lean=LEAN_NEAR;if(which==0){lean=LEANT;out_=hold_across(out_);out_.face+=4096;}{Hold lean_=on_ratlines(l,last);lean_.foot_l=a;lean_.foot_r=b;lean_.left=t0.left;lean_.right=t0.right;lean_.hip=p_mix(t0.hip,out_.hip,lean,100);lean_.chest=p_mix(t0.chest,out_.chest,lean,100);if(which==0){lean_.hip.y+=140;lean_.chest.y+=140;}lean_.face=t0.face+(out_.face-t0.face)*lean/100;n.push(lean_);}n.push(out_);Hold e0=by_steps(n,g,(UP_LONG-MOUNT*3-CLIMB_-CLIPS)/(n.len()-1));if(which==0){return hold_across(e0);}return e0;
 }
 // Whether this hand is off the deck, or about to leave it.
 export bool up_there(Voyage v,int who,int T){return who>=2&&who<=3&&aloft_clock(v,T)>=0;}

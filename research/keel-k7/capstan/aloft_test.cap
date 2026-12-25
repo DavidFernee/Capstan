@@ -11,6 +11,14 @@ List<Press> turned_over(List<Press> g){List<Press> o=new List<Press>();for(int i
 int stir(P3 a,P3 b){return m_len(p_sub(a,b));}
 // How far a clip is from the jackstay on the topsail yard.
 int stay_from(P3 e){int best=99999;for(int z=-3000;z<=3000;z+=10){best=m_min(best,stir(on_jackstay(z),e));}return best;}
+// Nobody on deck hops from one place to another, and nobody walks through anybody: from casting off to being made fast.
+bool on_their_feet(){
+    Voyage v=voyage_new();List<P3> was=new List<P3>();for(int q=0;q<DECK_HANDS;q+=1){was.push(p3(0,0,0));}int fastest=0;int fast_at=0;int nearest=99999;int near_at=0;
+    for(int t=0;t<43000;t+=1){voyage_tick(v);int T=v.time*10;
+        for(int q=1;q<DECK_HANDS;q+=1){P3 now=p3(voyage_hand(v,q,0,1),voyage_hand(v,q,0,2),voyage_hand(v,q,0,3));int go_=stir(now,was[q]);if(t>0&&!up_there(v,q,T)&&go_>fastest){fastest=go_;fast_at=t;}was[q].x=now.x;was[q].y=now.y;was[q].z=now.z;}
+        for(int q=1;q<DECK_HANDS;q+=1){for(int r=q+1;r<DECK_HANDS;r+=1){int far=stir(was[q],was[r]);if(far<nearest&&!up_there(v,q,T)&&!up_there(v,r,T)){nearest=far;near_at=t;}}}}
+    println($"on deck nobody moves more than {fastest} mm in a tenth of a second, at {fast_at}; two of them pass within {nearest} mm, at {near_at}");return fastest<=200&&nearest>=300;
+}
 int main(){
     Voyage v=voyage_new();int end=stowing_at(v)+ALOFT_LONG/10+30;int feet=0;int hands=0;int seen=0;int late=0;int leg=0;int jump=0;P3 was=p3(0,0,0);int off=0;int most=0;int short_=0;int short_at=0;int least=9;int all_=0;int four=0;int bare=0;int deepest=0;int loose_=0;
     for(int t=0;t<end;t+=1){
@@ -34,5 +42,5 @@ int main(){
         P3 now=p3(voyage_hand(v,2,0,1),voyage_hand(v,2,0,2),voyage_hand(v,2,0,3));if(t>0){jump=m_max(jump,m_len(p_sub(now,was)));}was=now;
     }
     println($"on the ratlines {seen}; slower foot {feet} mm, slower hand {hands} mm in a twenty-fifth of a second; longest leg {leg}; furthest in a tenth {jump}; gaskets {most}; an arm falls short by {short_} mm at {short_at}; holds on a rope at the least {least}, all four {four} of {all_}; a rope moves {deepest} mm at most");
-    if(seen<1000||feet>4||hands>4||late>0||leg>900||jump>260||most!=3||short_>90||least<3||bare>0||deepest<25||deepest>95||loose_>0){println($"FAIL {late}, unclipped or on the wrong side {loose_}");return 1;}println("PASS: aloft");return 0;
+    if(seen<1000||feet>4||hands>4||late>0||leg>900||jump>260||most!=3||short_>90||least<3||bare>0||deepest<25||deepest>95||loose_>0){println($"FAIL {late}, unclipped or on the wrong side {loose_}");return 1;}if(!on_their_feet()){println("FAIL on their feet");return 1;}println("PASS: aloft");return 0;
 }

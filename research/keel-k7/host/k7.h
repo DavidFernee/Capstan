@@ -55,7 +55,7 @@ int k7_view_ok(const int32_t v[24]);
 #define K7_FACE 13
 #define K7_BONES 13
 #define K7_HANDS 2 /* left, right: where a hand that holds something has it, in the same terms as a bone, and how far its fingers
-                      have closed, 1 to 1024. 0: it goes with its forearm, and hangs as it was modelled. */
+                      have closed, 1 to 1024, or are stretched open, to -1024. 0: it goes with its forearm, and hangs as it was modelled. */
 typedef struct { int32_t bone[K7_BONES][3][4], muscle[K7_MUSCLES], face[K7_FACE], hand[K7_HANDS][3][4], closed[K7_HANDS]; } k7_pose;
 typedef struct { uint32_t pack; int32_t x,y,z,heading; uint32_t sway; int32_t pitch,roll; } k7_draw;
 typedef struct { uint32_t target, time_ms; int32_t view[24]; uint32_t ndraw; k7_draw draw[K7_MAX_DRAW]; uint32_t npose; k7_pose pose[K7_MAX_POSE];

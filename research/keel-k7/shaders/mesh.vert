@@ -44,11 +44,12 @@ vec3 lids(vec3 p,float step_,float id,bool lash){
 // palm, and the thumb comes over to meet them. at: along the hand from the wrist, out of the palm, towards the thumb.
 const vec3 HD=vec3(0.,-.95242,.30478),HA=vec3(-.98540,.05189,.16215),HM=vec3(-.17025,-.30033,-.93852);
 // part: 1 the thumb, 2 a finger, 0 the rest of it; t: how far along that finger, as people/anatomy marks them.
+// g: 0 as a hand hangs, 1 shut on something, -1 thrown open.
 vec3 closing(vec3 p,inout vec3 n,float sd,float g,int part,float t,out float u){
   vec3 s=vec3(1.,1.,sd),q=(p-vec3(0.,.920,.370*sd))*s,m=n*s;vec3 at=vec3(dot(q,HD),dot(q,HM),dot(q,HA)),b=vec3(dot(m,HD),dot(m,HM),dot(m,HA));u=at.x;
-  float r0=.042,r1=mix(r0,.0285,g),a=atan(at.x-.080,r0-at.y);if(a<0.&&t>.35)a+=6.2832; // a tip already curled past the square
+  float r0=.042,r1=g<0.?r0/(1.+.88*g):mix(r0,.0285,g),a=atan(at.x-.080,r0-at.y);if(a<-1.6&&t>.35)a+=6.2832; // a tip already curled past the square
   if(part==2&&a>0.){float r=length(vec2(at.x-.080,r0-at.y)),k=a*(r0/r1-1.),R=max(r1+r-r0,.004),c=cos(k),d=sin(k);at.x=.080+R*sin(a+k);at.y=r1-R*cos(a+k);b.xy=vec2(b.x*c-b.y*d,b.x*d+b.y*c);}
-  else if(part==1){float k=smoothstep(0.,.45,t)*g*1.05,c=cos(k),d=sin(k),z=at.z-.026;at.z=.026+z*c-at.y*d;at.y=z*d+at.y*c;b.zy=vec2(b.z*c-b.y*d,b.z*d+b.y*c);}
+  else if(part==1){float k=smoothstep(0.,.45,t)*g*(g<0.?.42:1.05),c=cos(k),d=sin(k),z=at.z-.026;at.z=.026+z*c-at.y*d;at.y=z*d+at.y*c;b.zy=vec2(b.z*c-b.y*d,b.z*d+b.y*c);}
   n=(HD*b.x+HM*b.y+HA*b.z)*s;return (HD*at.x+HM*at.y+HA*at.z)*s+vec3(0.,.920,.370*sd);
 }
 // Ropes that somebody holds or stands on: lib/ships/touch has the same rule, and says what each number is.
@@ -68,7 +69,7 @@ void main(){
       if(what==0&&p.x<-.05){vec3 q=vec3(p.x+.0714,p.y-1.6572,(abs(p.z)-.0290-floor((aUV.y*65535.+.5)/4096.)*.0004)/1.22);float l=length(q);if(l<.0134&&abs(q.y)<.0125){q*=.0134/max(l,.004);p=vec3(q.x-.0714,q.y+1.6572,p.z);}}   // no lid passes into the eye
       w=0.;}
     else if(!bit&&(m==20||m==21))p=expression(p,m==21);if(bit)w=0.;int b0=min(k&15,12);mat4 B0=uBone[b0];
-    bool sole=((k>>8)&15)==b0;if(sole)w=0.;if(!bit&&(b0==4||b0==6)&&(sole||w<.5)){int h=b0==4?0:1;float g=uFace[13+h],u=0.;if(g>0.){p=closing(p,n,h==0?1.:-1.,g,sole&&((k>>4)&15)==0?k>>12:0,aUV.y,u);float to=smoothstep(-.060,.016,u);B0=B0*(1.-to)+uBone[13+h]*to;}}
+    bool sole=((k>>8)&15)==b0;if(sole)w=0.;if(!bit&&(b0==4||b0==6)&&(sole||w<.5)){int h=b0==4?0:1;float g=uFace[13+h],u=0.;if(g!=0.){p=closing(p,n,h==0?1.:-1.,g,sole&&((k>>4)&15)==0?k>>12:0,aUV.y,u);float to=smoothstep(-.060,.016,u);B0=B0*(1.-to)+uBone[13+h]*to;}}
     mat4 B=B0*(1.-w)+uBone[min((k>>8)&15,12)]*w;if(m==21)B=uBone[2];
     if(m==17&&p.y>1.9){ // a skirt: cloth held by one edge, as a sail is by its yard, and it moves as one
       vec3 r=p;float y=p.y-2.,u=atan(p.z,-p.x),low=max(.90-y,0.),s=min(low/.55,1.25),U=length(uApp),wind=.30+.70*smoothstep(0.,8.,U),id=aCol.r*61.+aCol.b*37.;
