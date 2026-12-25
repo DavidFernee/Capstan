@@ -5,4 +5,4 @@ FACES="$F/places.cap $F/view.cap $F/clay.cap $F/bricks.cap $F/ear.cap $F/looks.c
 HAIR="$OUTFIT $H/fibre.cap $H/curl.cap $H/weathered.cap $H/rod.cap $H/solid.cap $FACES $H/sculpt.cap $H/skull.cap $H/scalp.cap $H/tail.cap $H/style.cap $H/beard.cap $H/groom.cap $H/catalogue.cap"
 DRAWN="$HAIR ${DRAWING#$OUTFIT} $H/fibre_light.cap $H/flesh_light.cap $H/draw.cap"
 # This library's hair on heads that are not #1219's: what to add after PHOTO of research/keel-athletes, which has its own copy of lib/tail.cap.
-ONTO="research/keel-cloth/lib/weather.cap $H/fibre.cap $H/curl.cap $H/weathered.cap $H/rod.cap $H/solid.cap $H/skull.cap research/keel-hair/onto/any_head.cap $H/style.cap $H/beard.cap $H/groom.cap $H/catalogue.cap research/keel-hair/onto/athlete.cap"
+ONTO="research/keel-cloth/lib/weather.cap $H/fibre.cap $H/curl.cap $H/weathered.cap $H/rod.cap $H/solid.cap $H/skull.cap research/keel-hair/onto/any_head.cap $H/style.cap $H/beard.cap $H/groom.cap $H/catalogue.cap research/keel-hair/onto/athlete.cap research/keel-hair/onto/picker.cap"

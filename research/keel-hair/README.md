@@ -58,9 +58,9 @@ Nothing in those is changed. This library draws the hair in place of #1219's whe
 
 ## On other heads
 
-![Eight people of keel-athletes in this library's hair](images/shared-heads.jpg)
+![Twelve people of keel-athletes, each in the hair that the library picked for them](images/shared-heads.jpg)
 
-*`onto/heads.cap`, by the light tracer of `research/keel-athletes`: long layers, an afro with a fade, a bob, a quiff, a curly bob, shoulder-length locs, two plaits and a crew cut.*
+*`onto/heads.cap`, by the light tracer of `research/keel-athletes`: twelve people from their numbers alone, aged 20 to 65. Nobody chose their styles.*
 
 The hair does not need #1219's people. `onto/any_head` takes any head and body as triangles, with the heights of its chin, mouth, nose and crown, and where its hairline runs. `onto/athlete` does that for the people of `research/keel-athletes`, whose head is Keel's shared one (`research/keel-visage`, #1367):
 
@@ -69,9 +69,18 @@ Skull k=skull_on(clay,sculptor,worn);                                           
 camera.stand(hair_on(k,sculptor,find_style("Long layers"),dry_hair(hair_type(2)),natural(8),seed,p3(0,0,0)));
 ```
 
+Or let the library choose, from whether they are a woman, their age, how dark their skin is (`melanin`, 0 to 1000) and their number:
+
+```
+Hair_of h=hair_of(false,52,493,seed);                                                   // the same hair for the same person every time
+camera.stand(hair_on(k,sculptor,h.cut_,h.is_,h.rgb,seed,p3(0,0,0)));
+```
+
+`onto/picker.cap` gives a style, one of the eight types of hair, a colour, and how much of it is grey. How often each comes up is judged, not taken from a survey. Skin leans the odds and settles nothing: over 4,000 people (`onto/picks.cap`) every type of hair turns up on the fairest and the darkest skin, there are 89 cuts and 2,300 different heads of hair, the commonest cut is on 142 people, and nobody is grey before 27.
+
 It keeps the hairline that their own face has, and hangs as it should from a head that is turned, bowed or leaned. All 187 named styles can be asked for; brows, lashes and beards are still theirs. `sources.sh` lists the files as `ONTO`, to go after their `PHOTO`.
 
-**These files are not built by `check.sh` here,** because the people they need are on #1367's branch and not on this one. They were built and run against that branch at `afca97150`. `onto/fits.cap` put 28 people in 28 styles, some with heads turned, bowed or leaned: **none of 257,081 hairs went through** head, body or shirt, 542 were ended or left out, and at least 98 roots in 100 were within a millimetre of the skin. A few roots, by the ears, are up to 7 mm off it. Not yet tried: hair moving from one picture of a film to the next, helmets and caps, and any style but those drawn or run by `fits`. The colours of `natural` are matched by eye.
+**These files are not built by `check.sh` here,** because the people they need are on #1367's branch and not on this one. They were built and run against that branch at `afca97150`. `onto/fits.cap` put 28 people in 28 styles, some with heads turned, bowed or leaned: **none of 257,081 hairs went through** head, body or shirt, 428 were ended or left out, and at least 98 roots in 100 were within a millimetre of the skin. A few roots, by the ears, are up to 7 mm off it. It also checks that hair is pulled down at 9.81 m/s²: an earlier version pulled sixteen times too hard on these heads, which flattened afros. Not yet tried: hair moving from one picture of a film to the next, helmets and caps, and any style but those drawn or run by `fits`. The colours of `natural` are matched by eye.
 
 ## Use it
 
@@ -205,7 +214,7 @@ Also before them, `programs/through.cap` put the 187 named styles on 94 people, 
 
 **On these heads**, the same run: **none of 5,990,377 hairs went through**; 3,970, one in 1,500, were ended or left out. A first run had found seven, all of long beards, through the thin rim of the collar, which is now taken thicker. `sweep` has not been run on them in full.
 
-**Since locks, soft hairlines and the finer light** (C back end), only samples have been run: `sweep 7 100` made 125 styles, none at fault; in `through 3 12`, 48 looks, none of 521,905 hairs went through, and 367, one in 1,400, were ended or left out. The full runs above are of the code before.
+**Since locks, soft hairlines and the finer light** (C back end), only samples have been run: `sweep 7 100` made 125 styles, none at fault; in `through 3 12`, 48 looks, none of 521,905 hairs went through, and 371, one in 1,400, were ended or left out. The full runs above are of the code before.
 
 `check.sh` makes one style in a hundred; `check.sh all`, every one, and runs `through`.
 
@@ -217,6 +226,7 @@ None of this says that the pictures look like real hair. That has only been judg
 
 - **No comparison with photographs or film of real hair**, in any weather. Only its colour, dry, has been set beside measurements.
 - **Red hair is not red enough.** It reads a\* 8; the reddest heads measured reach 12.7. Red pigment as renderers have it, in three bands, goes no further.
+- **Long hair on top overhangs short sides** more than a barber would leave it, in crops and low fades. In shade, black hair looks too blue on keel-athletes' heads.
 - **Hair does not feel hair.** Locks are kept apart by adding up the room hair takes, not by touching. They can pass through one another, and hair does not tangle, knot or mat.
 - **Loose curls are held up by a judged figure**, not by hairs that touch.
 - **Only tied hair is tucked behind an ear.**

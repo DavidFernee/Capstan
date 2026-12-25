@@ -35,7 +35,9 @@ Block_ block_of(Skull k,List<int> t,List<int> fat,int ox,int oy,int oz,int cell,
     List<int> ring=new List<int>();for(int o=0;o<who.len();o+=1){if(who[o]>=0){ring.push(o);}}int next_=0;int far_=reach*16;while(next_<ring.len()){int o=ring[next_];next_+=1;int is=b.d[o];if(is>far_){continue;}int w=who[o];int i=o%nx;int j=(o/nx)%ny;int m=o/(nx*ny);
         if(i>0){handed(b,t,fat,who,ring,w,o-1,i-1,j,m);}if(i<nx-1){handed(b,t,fat,who,ring,w,o+1,i+1,j,m);}if(j>0){handed(b,t,fat,who,ring,w,o-nx,i,j-1,m);}if(j<ny-1){handed(b,t,fat,who,ring,w,o+nx,i,j+1,m);}if(m>0){handed(b,t,fat,who,ring,w,o-nx*ny,i,j,m-1);}if(m<nz-1){handed(b,t,fat,who,ring,w,o+nx*ny,i,j,m+1);}}
     // The mesh has holes, at the crown and elsewhere, some people's larger than others'. What is 3 mm inside the outline of the head, neck or shoulders is inside.
-    for(int e=0;e<nz;e+=1){int z=oz+e*cell;for(int j=0;j<ny;j+=1){int y=oy+j*cell;if(y<k.middle_y()-3600||y>k.middle_y()+1900||z*z>4000000){continue;}for(int i=0;i<nx;i+=1){int x=ox+i*cell;int o=(e*ny+j)*nx+i;if(b.d[o]>ball&&(x-k.middle_x())*(x-k.middle_x())+z*z<5000000&&height_over(k,p3(x,y,z))< -48){b.d[o]=ball;}}}}
+    // To the very corners of the head's grid, or a shoulder that is raised into one would be hollow, and open where the grid ends.
+    int round_=5000000;if(cell<=40){round_=9000000;}
+    for(int e=0;e<nz;e+=1){int z=oz+e*cell;for(int j=0;j<ny;j+=1){int y=oy+j*cell;if(y<k.middle_y()-3600||y>k.middle_y()+1900||z*z>4000000){continue;}for(int i=0;i<nx;i+=1){int x=ox+i*cell;int o=(e*ny+j)*nx+i;if(b.d[o]>ball&&(x-k.middle_x())*(x-k.middle_x())+z*z<round_&&height_over(k,p3(x,y,z))< -48){b.d[o]=ball;}}}}
     // Roll the ball in from outside; across and down, but never up: #1219's clothes are open between the legs and at the cuffs, and hair does not come from below.
     List<int> d=b.d;int all=nx*ny*nz;List<int> open=new List<int>(all,0);List<int> todo=new List<int>();
     for(int e=0;e<nz;e+=1){for(int j=0;j<ny;j+=1){for(int i=0;i<nx;i+=1){if(i>0&&i<nx-1&&e>0&&e<nz-1&&j<ny-1){continue;}int o=(e*ny+j)*nx+i;if(j>0&&d[o]>ball){open[o]=1;todo.push(o);}}}}
