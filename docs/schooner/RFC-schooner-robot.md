@@ -229,9 +229,35 @@ where the capabilities move. It is now checked there. Neither was a way in that 
 thread cannot run, and a waiting thread's rights cannot change.
 
 PC-3 has one limit: a runtime check that fails while a system is being set up stops the kernel, and then
-nothing runs. PC-4 is tested. PC-5 and PC-6 need the page tables of gate H1.
+nothing runs. PC-4 is tested. PC-5 and PC-6 need the page tables of gate H1 in use; the next section says
+how far those are.
 
-### 6.2 Where a vulnerability can still be expressed
+### 6.2 Each program's own memory
+
+`kernel/helm/space.cap` builds the page tables that keep programs apart on an x86-64 processor, and
+`kernel/helm/system_space.cap` builds them for a system that a plan started. **Nothing loads them into
+Schooner yet**, because that needs `compiler/native.cap` to generate code for user mode. What is settled
+already is how an insecure map is kept from being built:
+
+- **DEP.** A page has one of four uses: code, constants, data or a device's registers. The use fixes what
+  may be done with the page, and no use allows both writing and running. There is no other way to ask for
+  rights, so there is nothing to turn DEP off with.
+- **ASLR.** Every part of every program gets its own place, drawn from random numbers. A caller cannot name
+  a place, and without a random number for every part nothing is built. A place has at least 33 bits that
+  cannot be guessed, and empty pages on both sides.
+- **No shared memory.** A page belongs to one program or none. A set of programs in which a page appears
+  twice, or belongs to the kernel or to a table, is refused.
+- **Devices.** A program's image cannot ask for a device. The motors' registers go into the map of the
+  program that holds their capability in the kernel's records, which §6.1 proves is only ever the motor
+  driver.
+- **The result is checked.** `spaces_safe` reads back every entry of every table and accounts for every bit
+  of it before the maps may be used.
+
+This is tested, not proved. `tests/helm/space.py` loads the
+tables into QEMU's processor and lets each of four programs, in user mode, try to read, write and run every
+page of every program, the empty pages around them, the kernel's memory and the tables.
+
+### 6.3 Where a vulnerability can still be expressed
 
 The aim is that none can. These are the places where that is not yet true.
 
@@ -239,7 +265,11 @@ The aim is that none can. These are the places where that is not yet true.
 |---|---|
 | Programs are functions in one address space, so a faulty one could ignore the kernel. | RB-2, RB-5 |
 | The kernel is loaded at a fixed address, so it has no ASLR. The [closure RFC](RFC-schooner-attack-class-closure.md) (C-INFO) says kernel ASLR is not needed as a secret. David's rule has no such exception, so this RFC treats it as a gap. | RB-9 |
-| Programs have no ASLR in Schooner, because they have no address spaces yet. DEP is enforced for the kernel: it refuses to start on a processor without it, and has no page that is both writable and executable. | RB-2 |
+| Programs have no ASLR in Schooner, because the maps of §6.2 are built and tested but not in use. DEP is enforced for the kernel: it refuses to start on a processor without it, and has no page that is both writable and executable. | RB-2 |
+| The random numbers that place a program are given to `space.cap`, which cannot tell good ones from fixed ones. The kernel must draw them from the processor's generator and refuse to start without one. | RB-2 |
+| The kernel's memory is in every program's map, closed to it. Some processors have leaked such memory (Meltdown). Taking it out costs time at every kernel entry. | RB-2: a decision for each processor |
+| A device that moves memory by itself does not go through a program's map. | IOMMU (driver model RFC) |
+| A plan knows one device, the motors' registers. The screen and the network have none yet, and an image that asks for one is refused. | driver model RFC |
 | A plan is not yet signed, and is compiled in. The role a program's code really deserves is taken on trust. | signed images (kernel core and update RFCs) |
 | `may_use` could itself be written wrongly. It is short, a test repeats it independently, and the theorems of §6.1 say what it means for the motors, the reset and the registers. For the other services nothing but reading it does. | reading it; a theorem for each service that matters |
 | The gate's joint limits come from the robot's maker. Impossible ones are refused, but merely dangerous ones are not. | a signed robot description, checked against the robot library |
@@ -265,6 +295,7 @@ robot is refused in rehearsal too.
 | Authority only moves as the kernel's rules say | long random runs compared with an independent model after every request (`kernel/helm/objects_tests.cap`) | a proof; address spaces, mappings and faults |
 | An insecure plan does not start | all 77 forbidden pairs of role and service refused, each missing safety part refused, and 40 runs in which every program sends random requests and none reaches beyond its role (`kernel/helm/plan_tests.cap`) | PC-4 to PC-6 as proofs |
 | Authority never grows | proved for every kernel operation, read from its source (`lib/hol/authority.cap`, `lib/hol/authority_kernel.cap`, §6.1) | the reading of the source and the starting state, which are tested; the compiled code |
+| Page tables keep programs apart, with DEP and ASLR | 4,644 attempts by user-mode programs in 3 random layouts on QEMU's processor, each ending as worked out from the list of parts alone (`tests/helm/space.py`); a change to any one bit of a table is noticed (`kernel/helm/space_tests.cap`) | a proof; use by Schooner itself; a real processor and its leaks |
 | They work together in kernel mode | `kernel/robot_image.cap` boots in QEMU from a checked plan, after refusing one that links the network to the motors. Its eight programs talk only by kernel messages. The controller keeps its timing while a planner overruns and a network program tries every capability it has. When the controller crashes, the arm stops about 6 ms later, is lowered to rest and loses power (`tests/helm/boot.sh`) | a real clock, a real motor, isolation between the programs |
 
 ## 9. Finishing the microkernel, and what follows
@@ -274,7 +305,7 @@ The kernel boots (gate H0-C) but has no user mode, interrupts or timer. In order
 | ID | Work | Needs |
 |---|---|---|
 | RB-1 | Kernel objects as tested Capstan code: capability tables, typed memory, messages and replies, revocation (KC-1). **Written and tested, except address spaces, mappings and faults**, which need RB-2 | nothing |
-| RB-2 | Gate H1: a timer interrupt and a separate address space for each program | changes to `compiler/native.cap`, so after merge trains 4 and 5 |
+| RB-2 | Gate H1: a timer interrupt and a separate address space for each program | the page tables are written and tested (§6.2). Entering user mode, switching maps and the timer need changes to `compiler/native.cap`, so after merge trains 4 and 5 |
 | RB-3 | The schedule driven by the real timer, with measured switch costs and worst delays | RB-2 |
 | RB-4 | Bounded or no garbage collection in threads with deadlines | RB-2 |
 | RB-5 | The programs of the robot image isolated, with the gate reached only by message | RB-1, RB-2 |

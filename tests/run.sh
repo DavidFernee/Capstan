@@ -1020,6 +1020,15 @@ else
   bad "Schooner start plan: the terms the proofs are about" "$(head -5 "$tmp/plan.err"; tail -5 <<<"${out:-}")"
 fi
 
+section "Schooner: each program has its own memory"
+if out="$( "$ROOT/bin/capstan" test "$ROOT/kernel/helm/space_tests.cap" 2>&1 &&
+           "$ROOT/bin/capstan" test "$ROOT/kernel/helm/system_space_tests.cap" 2>&1)"; then
+  ok "no page shared, or both written and run; places from chance; registers only for the motor driver"
+else
+  bad "Schooner memory maps" "$out"
+fi
+# tests/helm/boot.sh loads the page tables into an emulated processor.
+
 section "Schooner for robots: the motion gate"
 if out="$( "$ROOT/bin/capstan" test "$ROOT/kernel/robot/motion_gate_tests.cap" 2>&1)"; then
   ok "leases, limits, emergency stop, safe lowering, sensor silence and long hostile runs"

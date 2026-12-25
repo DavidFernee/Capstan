@@ -1,0 +1,56 @@
+// Schooner: the memory maps of a system that plan.cap started (RFC-schooner-robot.md, RB-2).
+//
+// A program brings its code, constants and data. It cannot ask for a device: an image that names one is
+// refused. A device goes to the program that holds its capability in the kernel's records, and to no
+// other, so the proofs about who holds the motors' registers say who has them in memory too. The motors'
+// registers are the only device a plan knows so far.
+import "objects.cap";
+import "plan.cap";
+import "space.cap";
+
+// The machine: where the kernel, the tables and the motors' registers are.
+export struct Machine {
+    int kernel_table;
+    int kernel_end;
+    int first_table;
+    int table_pages;
+    int motor_page;
+}
+
+// What each program's map has to hold, or none if an image asks for a device.
+export List<Image>? images_with_devices(Started s, List<Image> images, int motor_page) {
+    List<Image> all = new List<Image>();
+    for (int i = 0; i < images.len(); i += 1) {
+        List<Part> parts = new List<Part>();
+        for (int n = 0; n < images[i].parts.len(); n += 1) {
+            Part p = images[i].parts[n];
+            if (p.use == Use.Registers) { return none; }
+            parts.push(p);
+        }
+        if (can_reach(s, i, s.registers, MAY_READ | MAY_WRITE)) { parts.push(new Part{use: Use.Registers, first: motor_page, pages: 1}); }
+        all.push(new Image{parts: parts});
+    }
+    return all;
+}
+
+// Whether an image brings this page itself. It may not, whether or not anyone drives the motors.
+bool someone_holds(List<Image> images, int page) {
+    for (int i = 0; i < images.len(); i += 1) {
+        for (int n = 0; n < images[i].parts.len(); n += 1) {
+            Part p = images[i].parts[n];
+            if (p.use != Use.Registers && page >= p.first && page - p.first < p.pages) { return true; }
+        }
+    }
+    return false;
+}
+
+// Build the maps of a started system, or say why not. `chance` as in space.cap: four numbers for each
+// part, the motor driver's registers included.
+export Built system_spaces(Started s, List<Image> images, Machine m, List<int> chance) {
+    if (images.len() != s.threads.len()) { return Built.Refused("not one image for each program"); }
+    if (someone_holds(images, m.motor_page)) { return Built.Refused("an image holds the motors' registers"); }
+    if (let all = images_with_devices(s, images, m.motor_page)) {
+        return spaces_build(all, m.first_table, m.table_pages, m.kernel_table, m.kernel_end, chance);
+    }
+    return Built.Refused("an image asks for a device");
+}

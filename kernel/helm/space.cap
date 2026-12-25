@@ -1,0 +1,224 @@
+// Helm: each program's own memory map (RFC-schooner-robot.md, RB-2; gate H1).
+//
+// The processor reaches memory only through tables: an address leads through four of them to a page of
+// memory, or to nothing. This file builds those tables, as the numbers an x86-64 processor reads, and
+// checks them before anything may use them. Loading them needs kernel code that the compiler cannot
+// generate yet, so nothing here turns isolation on. tests/helm/space.py loads the same numbers into an
+// emulated processor and lets programs try what they may not do.
+//
+// How an insecure map is kept from being written:
+//   1. A page has one use for as long as the system runs, and the use fixes what may be done with it.
+//      There is no use that can be both written and executed, so there is nothing to turn DEP off with.
+//   2. A page belongs to one program. Programs share no memory: they talk by messages.
+//   3. Every part of a program is placed at addresses drawn from `chance`, and none of them can be
+//      asked for, so there is nothing to turn ASLR off with. Around each part lies memory that leads
+//      nowhere. The caller has to draw `chance` from the hardware: a number cannot prove where it came
+//      from.
+//   4. What was built is read back entry by entry (`spaces_safe`), not trusted.
+//
+// The kernel is in every map, where a program's own instructions can neither read nor write it. Whether
+// it should be in none, against processors that leak through that rule, is open (RFC section 6.3).
+
+export enum Use {
+    Code,           // read and executed
+    Constants,      // read
+    Data,           // read and written: data, heap, stack
+    Registers       // read and written, never cached: a device
+}
+
+export struct Part { Use use; int first; int pages; }        // memory pages from `first` on
+
+export struct Image { List<Part> parts; }
+
+// Memory set aside for tables: `words` holds 512 numbers for each page from `first` on.
+export struct Tables { int first; int pages; int taken; List<int> words; }
+
+export struct Spaces {
+    Tables tables;
+    int kernel_end;             // the first page that is not the kernel's
+    int kernel_entry;           // the first entry of every root: the kernel's own memory
+    List<int> roots;            // of each program: the page its map starts from
+    List<List<int>> places;     // of each program: the address page of each part
+}
+
+export enum Built { Safe(Spaces spaces), Refused(string reason) }
+
+export const int SPACE_ENTRIES = 512;
+export const int SPACE_LEVELS = 4;              // tables between an address and its page
+export const int SPACE_MAX_PART = 256;          // pages in one part, so that half its table is empty
+export const int SPACE_MAX_PARTS = 8;
+export const int SPACE_CHANCE = 4;              // random numbers for each part
+export const int SPACE_PAGE = 4096;
+export const int SPACE_MAX_PAGE = 268435456;    // 1 TiB of memory
+export const int PRESENT = 1;
+export const int WRITABLE = 2;
+export const int FOR_PROGRAMS = 4;
+export const int UNCACHED = 24;                             // write through, and not cached
+export const int NEVER_RUN = -9223372036854775807 - 1;      // bit 63
+
+// What the processor is told about a page, by its use.
+int bits_of(Use use) {
+    match (use) {
+        case Code { return PRESENT | FOR_PROGRAMS; }
+        case Constants { return PRESENT | FOR_PROGRAMS | NEVER_RUN; }
+        case Data { return PRESENT | FOR_PROGRAMS | WRITABLE | NEVER_RUN; }
+        case Registers { return PRESENT | FOR_PROGRAMS | WRITABLE | UNCACHED | NEVER_RUN; }
+    }
+}
+
+int part_end(Part p) { return p.first + p.pages; }
+
+bool overlap(int a, int a_end, int b, int b_end) { return a < b_end && b < a_end; }
+
+// The reason these programs cannot be given maps, or "".
+string images_fault(List<Image> images, Tables t, int kernel_end) {
+    for (int i = 0; i < images.len(); i += 1) {
+        if (images[i].parts.len() < 1 || images[i].parts.len() > SPACE_MAX_PARTS) { return "wrong number of parts"; }
+        for (int n = 0; n < images[i].parts.len(); n += 1) {
+            Part p = images[i].parts[n];
+            if (p.pages < 1 || p.pages > SPACE_MAX_PART) { return "a part has no size or is too large"; }
+            if (p.first < kernel_end || p.first > SPACE_MAX_PAGE) { return "a part lies in the kernel's memory or beyond the machine's"; }
+            if (overlap(p.first, part_end(p), t.first, t.first + t.pages)) { return "a part lies in the memory of the tables"; }
+            for (int j = 0; j <= i; j += 1) {
+                for (int m = 0; m < images[j].parts.len(); m += 1) {
+                    if (j == i && m >= n) { break; }
+                    Part q = images[j].parts[m];
+                    if (overlap(p.first, part_end(p), q.first, part_end(q))) { return "a page is given twice"; }
+                }
+            }
+        }
+    }
+    return "";
+}
+
+// ---- Building ----
+
+// The next page for a table, or -1.
+int new_table(Tables t) {
+    if (t.taken >= t.pages) { return -1; }
+    t.taken += 1;
+    return t.first + t.taken - 1;
+}
+
+export int entry_at(Tables t, int page, int index) { return t.words[(page - t.first) * SPACE_ENTRIES + index]; }
+
+void set_entry(Tables t, int page, int index, int value) { t.words[(page - t.first) * SPACE_ENTRIES + index] = value; }
+
+// A table entry that leads to the next table. What may be done with a page is decided at the last one.
+int leads_to(int page) { return page * SPACE_PAGE + (PRESENT | WRITABLE | FOR_PROGRAMS); }
+
+// Draw 0 to below - 1 from a number without a sign.
+int draw(int chance, int below) { return (chance & 4611686018427387903) % below; }
+
+// Give a part its place and its own three tables, from four random numbers. Returns its address page, or
+// -1 if the tables are full. Each part has a root entry to itself, so no two parts share a table.
+int place_part(Tables t, int root, Part p, List<int> chance, int from) {
+    int free = 0;
+    for (int e = 1; e < SPACE_ENTRIES / 2; e += 1) { if (entry_at(t, root, e) == 0) { free += 1; } }
+    int skip = draw(chance[from], free);
+    int top = 0;
+    for (int e = 1; e < SPACE_ENTRIES / 2; e += 1) {
+        if (entry_at(t, root, e) != 0) { continue; }
+        if (skip == 0) {
+            top = e;
+            break;
+        }
+        skip -= 1;
+    }
+    int second = draw(chance[from + 1], SPACE_ENTRIES);
+    int third = draw(chance[from + 2], SPACE_ENTRIES);
+    // at least one entry stays empty on each side
+    int last = 1 + draw(chance[from + 3], SPACE_ENTRIES - 1 - p.pages);
+    int a = new_table(t);
+    int b = new_table(t);
+    int c = new_table(t);
+    if (a < 0 || b < 0 || c < 0) { return -1; }
+    set_entry(t, root, top, leads_to(a));
+    set_entry(t, a, second, leads_to(b));
+    set_entry(t, b, third, leads_to(c));
+    for (int i = 0; i < p.pages; i += 1) { set_entry(t, c, last + i, (p.first + i) * SPACE_PAGE + bits_of(p.use)); }
+    return ((top * SPACE_ENTRIES + second) * SPACE_ENTRIES + third) * SPACE_ENTRIES + last;
+}
+
+// Build a map for each program. The tables go in memory pages `first_table` on; the kernel's memory
+// ends at page `kernel_end` and is reached through the table at page `kernel_table`.
+export Built spaces_build(List<Image> images, int first_table, int table_pages, int kernel_table, int kernel_end, List<int> chance) {
+    if (table_pages < 1 || table_pages > 4096 || first_table < kernel_end || first_table > SPACE_MAX_PAGE) { return Built.Refused("no memory for the tables"); }
+    if (kernel_table < 1 || kernel_table >= kernel_end) { return Built.Refused("the kernel's table is not in its memory"); }
+    Tables t = new Tables{first: first_table, pages: table_pages, taken: 0, words: new List<int>(table_pages * SPACE_ENTRIES, 0)};
+    string fault = images_fault(images, t, kernel_end);
+    if (fault != "") { return Built.Refused(fault); }
+    int parts = 0;
+    for (int i = 0; i < images.len(); i += 1) { parts += images[i].parts.len(); }
+    if (chance.len() != parts * SPACE_CHANCE) { return Built.Refused("not enough chance to place every part"); }
+    // No U: the kernel's memory is there for the kernel alone.
+    Spaces s = new Spaces{tables: t, kernel_end: kernel_end, kernel_entry: kernel_table * SPACE_PAGE + (PRESENT | WRITABLE), roots: new List<int>(), places: new List<List<int>>()};
+    int from = 0;
+    for (int i = 0; i < images.len(); i += 1) {
+        int root = new_table(t);
+        if (root < 0) { return Built.Refused("no memory for the tables"); }
+        set_entry(t, root, 0, s.kernel_entry);
+        List<int> places = new List<int>();
+        for (int n = 0; n < images[i].parts.len(); n += 1) {
+            int place = place_part(t, root, images[i].parts[n], chance, from);
+            if (place < 0) { return Built.Refused("no memory for the tables"); }
+            places.push(place);
+            from += SPACE_CHANCE;
+        }
+        s.roots.push(root);
+        s.places.push(places);
+    }
+    if (!spaces_safe(s, images)) { return Built.Refused("the maps did not come out as they should"); }
+    return Built.Safe(s);
+}
+
+// ---- Checking what was built ----
+
+// The memory page an entry leads to.
+int page_of(int entry) { return (entry & 4503599627366400) / SPACE_PAGE; }
+
+// Whether a last entry gives this program one of its own pages, and no more than the page's use allows.
+// Every bit of the entry is accounted for.
+bool page_allowed(Image image, int entry) {
+    int page = page_of(entry);
+    for (int n = 0; n < image.parts.len(); n += 1) {
+        Part p = image.parts[n];
+        if (page >= p.first && page < part_end(p)) { return entry == page * SPACE_PAGE + bits_of(p.use); }
+    }
+    return false;
+}
+
+// Whether everything that can be reached from a table is allowed. `level` is how many tables are left.
+bool table_safe(Tables t, Image image, int page, int level) {
+    if (page < t.first || page >= t.first + t.taken) { return false; }
+    for (int e = 0; e < SPACE_ENTRIES; e += 1) {
+        if (level == SPACE_LEVELS && (e == 0 || e >= SPACE_ENTRIES / 2)) { continue; }     // the kernel's: see root_safe
+        int entry = entry_at(t, page, e);
+        if (entry == 0) { continue; }
+        if (level == 1) {
+            if (!page_allowed(image, entry)) { return false; }
+            continue;
+        }
+        if (entry != leads_to(page_of(entry)) || !table_safe(t, image, page_of(entry), level - 1)) { return false; }
+    }
+    return true;
+}
+
+// Whether the root's first entry is the kernel's, closed to programs, and its upper half is empty.
+bool root_safe(Spaces s, int root) {
+    if (root < s.tables.first || root >= s.tables.first + s.tables.taken) { return false; }
+    if (entry_at(s.tables, root, 0) != s.kernel_entry || (s.kernel_entry & FOR_PROGRAMS) != 0) { return false; }
+    for (int e = SPACE_ENTRIES / 2; e < SPACE_ENTRIES; e += 1) { if (entry_at(s.tables, root, e) != 0) { return false; } }
+    return true;
+}
+
+// Whether every map gives its program only its own pages, each for its one use. `images_fault` sees to
+// it that no page is given twice, or holds a table or the kernel. So no program can reach another's
+// memory, or a table, and no page can be written by anyone and run by anyone.
+export bool spaces_safe(Spaces s, List<Image> images) {
+    if (s.roots.len() != images.len() || images_fault(images, s.tables, s.kernel_end) != "") { return false; }
+    for (int i = 0; i < images.len(); i += 1) {
+        if (!root_safe(s, s.roots[i]) || !table_safe(s.tables, images[i], s.roots[i], SPACE_LEVELS)) { return false; }
+    }
+    return true;
+}

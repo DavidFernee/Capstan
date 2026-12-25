@@ -1,0 +1,65 @@
+// The memory maps of a few programs, printed for tests/helm/space.py, which loads them into an emulated
+// processor. The numbers that stand in for chance are fixed, so a failure can be repeated.
+//
+//     maps KERNEL_TABLE       a fresh set of maps
+//     program ROOT            a program, whose map starts from page ROOT
+//     part USE FIRST PAGES AT     0 code, 1 constants, 2 data, 3 registers; AT is its address page
+//     word PAGE INDEX VALUE   an entry of a table that is not 0
+import "space.cap";
+
+const int PROGRAMS = 4;
+const int LAYOUTS = 3;
+const int KERNEL_TABLE = 768;
+const int KERNEL_END = 2048;
+const int TABLE_PAGES = 128;
+const int CLOCK = 1043712;      // the page of the HPET's registers, 0xFED00000
+
+int number_of(Use use) {
+    match (use) {
+        case Code { return 0; }
+        case Constants { return 1; }
+        case Data { return 2; }
+        case Registers { return 3; }
+    }
+}
+
+void main() {
+    List<Image> images = new List<Image>();
+    int next = 4096;
+    int parts = 0;
+    for (int i = 0; i < PROGRAMS; i += 1) {
+        // the pages of one program lie next to another's, so a map one page too long shows
+        List<Part> of = new List<Part>();
+        of.push(new Part{use: Use.Code, first: next, pages: 2});
+        of.push(new Part{use: Use.Constants, first: next + 2, pages: 1});
+        of.push(new Part{use: Use.Data, first: next + 3, pages: 2 + i});
+        next += 5 + i;
+        if (i == 0) { of.push(new Part{use: Use.Registers, first: CLOCK, pages: 1}); }
+        parts += of.len();
+        images.push(new Image{parts: of});
+    }
+    int x = 20261225;
+    for (int layout = 0; layout < LAYOUTS; layout += 1) {
+        List<int> chance = new List<int>();
+        for (int i = 0; i < parts * SPACE_CHANCE; i += 1) {
+            x = (x * 1103515245 + 12345) % 2147483648;
+            chance.push(x / 8);
+        }
+        match (spaces_build(images, KERNEL_END, TABLE_PAGES, KERNEL_TABLE, KERNEL_END, chance)) {
+            case Refused(why) { println("refused " + why); }
+            case Safe(s) {
+                println("maps " + int_to_str(KERNEL_TABLE));
+                for (int i = 0; i < PROGRAMS; i += 1) {
+                    println("program " + int_to_str(s.roots[i]));
+                    for (int n = 0; n < images[i].parts.len(); n += 1) {
+                        Part p = images[i].parts[n];
+                        println("part " + int_to_str(number_of(p.use)) + " " + int_to_str(p.first) + " " + int_to_str(p.pages) + " " + int_to_str(s.places[i][n]));
+                    }
+                }
+                for (int w = 0; w < s.tables.taken * SPACE_ENTRIES; w += 1) {
+                    if (s.tables.words[w] != 0) { println("word " + int_to_str(KERNEL_END + w / SPACE_ENTRIES) + " " + int_to_str(w % SPACE_ENTRIES) + " " + int_to_str(s.tables.words[w])); }
+                }
+            }
+        }
+    }
+}

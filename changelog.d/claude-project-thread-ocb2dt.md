@@ -15,3 +15,6 @@
 - Schooner: before a system runs, `starts_safely` checks what came up against the kernel's own records.
   `lib/hol/plan_start.cap` proves, for every plan, that it is either refused or starts within its roles
   and stays there, and that a robot starts with its safety parts connected.
+- Helm: page tables that give each program its own memory (`kernel/helm/space.cap`,
+  `kernel/helm/system_space.cap`), with DEP and ASLR that nothing can turn off, and the motors' registers
+  only for the program that holds them. They are tested on QEMU's processor; Schooner does not load them yet.

@@ -179,8 +179,17 @@ build robot "$ROOT/kernel/robot_image.cap" && {
         "Robot: self-test passed (timing kept, intruder contained, lowered and stopped safely)"
 }
 
+# 12. The page tables that will keep programs apart (gate H1). The image above does not load them yet, so
+#     a test program does, and lets user-mode code try every page that is not its own.
+if "$ROOT/bin/capstan" run "$ROOT/kernel/helm/space_trace.cap" >"$tmp/space.trace" 2>"$tmp/space.err" &&
+    QEMU="$QEMU" $PY "$ROOT/tests/helm/space.py" "$ROOT" "$tmp/space.trace" >"$tmp/space.out" 2>&1; then
+    pass
+else
+    fail "programs' memory maps: $(tail -12 "$tmp/space.err" "$tmp/space.out" 2>&1)"
+fi
+
 if (( fails > 0 )); then
     echo "Helm H0-C: $fails case(s) failed, $passed passed"
     exit 1
 fi
-echo "Helm H0-C: image $digest... boots in QEMU, runs Capstan in kernel mode and halts; $passed checks pass (reproducible image, PVH layout, clean boot, CWE-190 and CWE-674 stops, no-NX, no-RDRAND and too-little-memory refusals, a heap sized from the memory map, exception handler, no writable executable page, the robot image)"
+echo "Helm H0-C: image $digest... boots in QEMU, runs Capstan in kernel mode and halts; $passed checks pass (reproducible image, PVH layout, clean boot, CWE-190 and CWE-674 stops, no-NX, no-RDRAND and too-little-memory refusals, a heap sized from the memory map, exception handler, no writable executable page, the robot image, page tables that keep programs apart)"
