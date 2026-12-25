@@ -126,16 +126,24 @@ void bach(Tester t,int row,string what){Fingering f=bach_scales()[row];int hands
 void every_bach(Tester t,int quarter){List<Fingering> all=bach_scales();int n=0;int of=0;int notes=0;int early=0;for(int i=quarter;i<all.len();i+=4){of+=1;List<Contact> l=bach_line(all[i],500);int hands=1;if(all[i].hand==HAND_LEFT){hands=2;}
     match(planned_for(l,limits_(1200),480,hands)){case Refused(why){println($"row {i}, figure {all[i].figure}: {why[0]}");}case Ready(p){n+=1;notes+=l.len();for(int k=0;k<l.len();k+=1){if(p.held_ms(k)<l[k].hold-12){early+=1;}}}}}
     t.that(n==of,$"{n} of {of} of Bach's fingerings can be done at two notes a second; {early} of {notes} notes let go before the next is down");}
+// His chords, thirds and held notes: one played, `each` ms to a sixteenth.
+void passage(Tester t,int row,int each,string what){Passage b=bach_passages()[row];int hands=1;if(b.hand==HAND_LEFT){hands=2;}List<Contact> l=bach_passage(b,each);match(planned_for(l,limits_(1200),480,hands)){case Refused(why){t.that(false,why[0]);}case Ready(p){if(hands==2){plays(t,p,stage_for_two(480),l,what);}else{plays(t,p,stage(480),l,what);}}}}
+// The whole of that table makes sense as movement: no finger is asked for twice at once. One in twelve is planned; nine in ten must be possible.
+void every_passage(Tester t){List<Passage> all=bach_passages();int fine=0;int n=0;int of=0;for(int i=0;i<all.len();i+=1){List<Contact> l=bach_passage(all[i],500);match(checked(l,new List<Track>())){case Wrong(why){println($"row {i}, figure {all[i].figure}: {why[0]}");}case Fine(m){fine+=m.count()/m.count();}}
+    if(i%12!=0){continue;}of+=1;int hands=1;if(all[i].hand==HAND_LEFT){hands=2;}match(planned_for(l,limits_(1200),480,hands)){case Refused(why){println($"row {i}, figure {all[i].figure}: {why[0]}");}case Ready(p){n+=p.length()/p.length();}}}
+    t.that(fine==all.len(),$"{fine} of {all.len()} of Bach's chords, thirds, held notes and broken chords make sense as movements");
+    t.that(n*10>=of*9,$"of one in twelve of them, {n} of {of} can be done");}
 // One of the two whole pieces that end his chapter, planned and not played.
 void whole(Tester t,int n){Piece b=bach_pieces()[n];int hands=1;string hand="right";if(b.by.hand==HAND_LEFT){hands=2;hand="left";}List<Contact> l=bach_piece(b,500);
     match(planned_for(l,limits_(1200),480,hands)){case Refused(why){t.that(false,why[0]);}case Ready(p){int early=0;for(int i=0;i<l.len();i+=1){if(p.held_ms(i)<l[i].hold-12){early+=1;}}t.that(true,$"Bach's whole piece {b.by.part}, {hand} hand, can be done: {l.len()} notes, {early} let go before the next is down");}}}
-int main(){List<Tainted> a=args(1,2,4);int part=-1;if(a.len()==1){if(let v=validate_int(a[0])){part=v;}}if(part<0||part>23){return 2;}Tester t=new Tester{passed:0,failed:0};
+int main(){List<Tainted> a=args(1,2,4);int part=-1;if(a.len()==1){if(let v=validate_int(a[0])){part=v;}}if(part<0||part>27){return 2;}Tester t=new Tester{passed:0,failed:0};
     if(part==0){before_moving(t);pushed(t,wild(false));}else if(part==8){for(int i=0;i<2;i+=1){rogue(t,20261225+i*7919,wild(true));}}else if(part==10){at_each_other(t);}else if(part==12){widest(t);World w=world(480);Limits l=limits_(1200);wrist(t,w,l,guard_of(w,l,si(5,10)));World o=world(480);meets(t,o,l,guard_of(o,l,si(5,10)));}
     else if(part==13){match(planned_for(study_as_written(44),limits_(1200),480,2)){case Refused(why){t.that(false,why[0]);}case Ready(p){plays(t,p,stage_for_two(480),study_as_written(44),"both hands as Chopin wrote them, the left holding its octave");}}}
     else if(part==9||part==11){match(planned_for(study_for_two(44),limits_(1200),480,2)){case Refused(why){t.that(false,why[0]);}case Ready(p){
         if(part==9){plays(t,p,stage_for_two(480),study_for_two(44),"both hands, the left an octave lower");}else{one_stop(t,p,stage_for_two(480));}}}}
     else if(part==15){match(planned_for(c_major_for_two(500),limits_(1200),480,2)){case Refused(why){t.that(false,why[0]);}case Ready(p){legato(t,p,c_major_for_two(500),"C major");plays(t,p,stage_for_two(480),c_major_for_two(500),"C major, both hands, two octaves up and down, the thumb passing under");}}}
     else if(part==16){bach(t,36,"Bach's G major, right hand, two octaves up");}else if(part==17){bach(t,47,"Bach's G major, left hand, going down");}
+    else if(part==24){passage(t,20,125,"Bach's thirds, right hand");}else if(part==25){passage(t,241,250,"Bach's chords of three and four, right hand");}else if(part==26){passage(t,277,250,"Bach's held notes, right hand");}else if(part==27){every_passage(t);}
     else if(part>21){whole(t,(part-22)*2);whole(t,(part-22)*2+1);}
     else if(part>17){every_bach(t,part-18);}
     else if(part==14){surprised(t,3);surprised(t,4);surprised(t,8);}

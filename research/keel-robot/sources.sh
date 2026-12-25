@@ -1,3 +1,3 @@
 # Which files make up each program. Sourced by check.sh and film.sh; $N is this folder.
 R=$N; N=research/keel-physics; . "$N/sources.sh"; N=$R
-ROBOT="$TESTS research/keel-movement/lib/movement.cap research/keel-movement/lib/bach.cap $N/lib/frame.cap $N/lib/plan.cap $N/lib/guard.cap $N/lib/player.cap $N/lib/keyboard.cap $N/programs/stage.cap"
+ROBOT="$TESTS research/keel-movement/lib/movement.cap research/keel-movement/lib/bach.cap research/keel-movement/lib/bach_passages.cap $N/lib/frame.cap $N/lib/plan.cap $N/lib/guard.cap $N/lib/player.cap $N/lib/keyboard.cap $N/programs/stage.cap"
