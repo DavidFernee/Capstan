@@ -1,7 +1,8 @@
 // Keel sport: audience. The people in the seats: who comes, how they sit, and where they look.
 //
 //   Audience a=audience();   a.watches(p3(20000,0,-9000));   a.seen_from(eye,focal);   a.sunlit(eye.t,sun);
-//   int kind=a.kind(e,seat,facing,seed)                      which of the estate's kinds to put in a seat; asked by lib/bowl for each one taken
+//   a.goal(HOME,140)                                          a goal has just been kicked, 1.4 seconds ago, and everybody has begun to notice
+//   int kind=a.kind(e,seat,facing,seed,party,false)          which of the estate's kinds to put in a seat; asked by lib/bowl for each one taken
 //
 // Everybody is one of Keel's own people (people/person): grown, dressed, invented, with a build, a face, hair and an age. A few dozen are made, each in a way of sitting, and stand in for a
 // hundred thousand; what they wear is coloured by the seat, so that the same person is not seen twice in the same clothes. Children do come to matches, and none is drawn: Keel draws adults.
@@ -10,8 +11,16 @@
 // and fewest over 65; how few is supposed. HOW BIG. Men 1756 mm and women 1618 on average, those of 18 to 24 some 22 and 20 mm more, those past 75 some 60 less (ABS, Australian Health Survey,
 // 2011-12); waists of 993 and 910 mm on average (ABS, National Health Survey, 2022). The spread about each is supposed. The waist is measured on the bodies, by the checks.
 // SUPPOSED: how many sit how, how many wear hats, in sun or shade, and in how large parties they come.
-export const int GAZES=5;export const int SORTS=16;                  // ways the head is turned, 25 degrees apart; and people for each
+//
+// WHAT THEY FEEL. The face's thirteen muscles are people/expression's, pulled as its feelings pull them; what a pull does to the skin is shaders/mesh.vert's, put here into whole numbers, all but
+// the lids. When there is a goal each notices in their own time, those near a party that is up sooner than others; then they get to their feet, or do not, or put their hands to their heads,
+// according to whose goal it was, and settle again. Where everybody is at any moment follows from the seat and the time alone, so a film of it is a row of pictures. How long each thing takes,
+// and how many do it, is supposed.
+export const int GAZES=5;                         // ways the head is turned, 25 degrees apart
+export const int HOME=0;export const int AWAY=1;export const int NEITHER=2;           // whom somebody has come to see win
 export const int LEANING=0;export const int UPRIGHT=1;export const int FOLDED=2;export const int CHIN_IN_HAND=3;export const int CLAPPING=4;export const int HOLDING_CUP=5;export const int ON_PHONE=6;export const int CROSSED=7;export const int ARMS_UP=8;export const int ON_FEET=9;
+export const int RISING=10;export const int CHEERING=11;export const int FIST_UP=12;export const int HANDS_ON_HEAD=13;export const int SLUMPED=14;export const int FILMING=15;export const int MANNERS=16;
+export bool on_feet(int how){return how==ON_FEET||how==CHEERING||how==FIST_UP||how==FILMING;}
 export const int PAN=425;                         // the seat's height, mm
 // What stands for each thing worn until the seat colours it: whichever of red, green and blue is strongest.
 const int TOP_INK=0xB01010;const int LEGS_INK=0x10B010;const int HAT_INK=0x1010B0;
@@ -40,36 +49,46 @@ export Posture seated(Build b,int how,int gaze,int seed){
     int kx=back-ls*97/100;int ky=hy+20;P3 l=p3(kx+120,ky+70,apart*8/10);P3 r=p3(kx+130,ky+70,-apart*8/10);
     if(how==LEANING){l=p3(kx-70,ky+60,25);r=p3(kx-60,ky+75,-30);}
     if(how==UPRIGHT&&dice(seed,6)>500){l=p3(back-230,ky+95,20);r=p3(back-215,ky+110,-20);}
-    if(how==FOLDED){int f=m_max(b.belly/10,0)+215;l=p3(chest.x-f,chest.y-190,-125);r=p3(chest.x-f-15,chest.y-170,125);}
+    if(how==FOLDED){int f=m_max(b.belly/14,0)+m_max(b.fat-100,0)+165;l=p3(chest.x-f+20,chest.y-195,-165);r=p3(chest.x-f-45,chest.y-150,160);}
     if(how==CHIN_IN_HAND){r=p3(chest.x-190,chest.y+130,-35);l=p3(kx+60,ky+80,70);}
     if(how==CLAPPING){l=p3(chest.x-300,chest.y-20,28+dice(seed,7)*60/1023);r=p3(chest.x-295,chest.y-10,-28-dice(seed,7)*60/1023);}
     if(how==HOLDING_CUP){r=p3(chest.x-290,chest.y-170,-120);}
     if(how==ON_PHONE){l=p3(chest.x-280,chest.y-150,35);r=p3(chest.x-280,chest.y-145,-35);}
     if(how==CROSSED){fr=p3(out_-70,235,55);fl=p3(out_+60,90,70);l=p3(back-250,ky+120,10);r=p3(back-240,ky+135,-15);}
     if(how==ARMS_UP){l=p3(chest.x-90,chest.y+560,240);r=p3(chest.x-70,chest.y+575,-230);}
-    if(how==ON_FEET){int up_=90+b.legs()*863/1000;int lift=dice(seed,8);hip=p3(-60,up_,(lift-512)*20/512);chest=p3(-80,up_+s,0);fl=p3(-70,90,120);fr=p3(-40,90,-120);l=p3(chest.x-260,chest.y-40,40);r=p3(chest.x-255,chest.y-30,-40);if(lift>380){l=p3(chest.x-60,chest.y+570,250);r=p3(chest.x-50,chest.y+580,-240);}}
-    Posture p=posture(hip,chest,turn,l,r,fl,fr);if(how==CROSSED){p.toe_r=30;}int nod=-18;if(how==LEANING||how==CHIN_IN_HAND){nod=10;}if(how==ON_PHONE){nod=-75;}return p.gaze(gaze,nod);
+    if(on_feet(how)){int up_=90+b.legs()*863/1000;int lift=dice(seed,8);hip=p3(-60,up_,(lift-512)*20/512);chest=p3(-80,up_+s,0);fl=p3(-70,90,120);fr=p3(-40,90,-120);l=p3(chest.x-260,chest.y-40,40);r=p3(chest.x-255,chest.y-30,-40);int z=dice(seed,9)*90/1023;
+        if(how==CHEERING){l=p3(chest.x-60-z,chest.y+540+z/3,230-z);r=p3(chest.x-50-dice(seed,10)*90/1023,chest.y+550,-240+z/2);hip.y=up_-dice(seed,11)*50/1023;}
+        if(how==FIST_UP){r=p3(chest.x-130-z,chest.y+470,-200);l=p3(chest.x-190,chest.y-120+z,190);}
+        if(how==FILMING){l=p3(chest.x-330,chest.y+205,45);r=p3(chest.x-330,chest.y+200,-40);}}
+    // Half way out of the seat: weight over the feet, one hand still on the knee.
+    if(how==RISING){hip=p3(-70,PAN+265,0);chest=p3(-70-s*m_sin(480)/16384,PAN+265+s*m_cos(480)/16384,0);fl=p3(-210,90,120);fr=p3(-190,90,-125);l=p3(hip.x-250,hip.y+90,110);r=p3(chest.x-240,chest.y+60,-150);}
+    if(how==HANDS_ON_HEAD){l=p3(chest.x-150,chest.y+318,128);r=p3(chest.x-145,chest.y+325,-125);}
+    if(how==SLUMPED){chest=p3(back+40-s*m_sin(150)/16384,hy+s*m_cos(150)/16384-25,0);l=p3(back-215,ky+75,60);r=p3(back-205,ky+75,-70);}
+    Posture p=posture(hip,chest,turn,l,r,fl,fr);if(how==CROSSED){p.toe_r=30;}int nod=-18;if(how==LEANING||how==CHIN_IN_HAND){nod=10;}if(how==ON_PHONE){nod=-75;}if(how==SLUMPED){nod=-62;}if(how==HANDS_ON_HEAD){nod=12;}if(how==CHEERING){nod=22;}return p.gaze(gaze,nod);
 }
 // A body made into triangles, once, as it stands at rest: what each corner hangs on, what it is made of, and how far to draw it in under what covers it, or a turned shoulder would come through its shirt.
-// Some 4500 pieces of body_of's come out four times too far from the floor, 5 m up, and are left out: a fault in people/figure or what it calls, and nothing that can be seen is missing for it.
+// Some 4500 pieces of body_of's, the scalp under some ways of wearing hair, come out four times too far from the floor, 5 m up: a fault in people/figure or what it calls. They are brought back here.
 // Shaping a body from its muscles takes far longer than bending it, so it is kept, and bent as often as it is wanted. Skin is painted as people/skin paints it; clothes wait for a seat to colour them.
-export struct Husk { List<int> place;List<int> hold;List<int> in_;List<int> col;List<int> tri; }        // place: fortieths of a millimetre; hold: two bones and, in the low 16 bits, how much of the second
+export struct Husk { List<int> place;List<int> hold;List<int> part;List<int> in_;List<int> col;List<int> tri; }        // place: fortieths of a millimetre; hold: two bones and, in the low 16 bits, how much of the second; part: what piece of a face it is, as people/face names them, or -1 if it does not move with the face, or 16 for hair
 export struct Sitter { Person p;Wearer w;List<Husk> husks; }                 // husks: in full, then with fewer and fewer corners, as they are asked for
 export Sitter sitter(Person p){Soup u=body_of(p);int r=0;int g=0;int b=0;int n=0;for(int i=0;i<u.t.len();i+=18){if(u.t[i+1]==HAIR&&u.t[i+4]>68000){int c=u.t[i+2];r+=(c>>16)&255;g+=(c>>8)&255;b+=c&255;n+=1;}}int roots=-1;if(n>0){roots=((r/n)<<16)|((g/n)<<8)|(b/n);}Sitter s=new Sitter{p:p,w:wearer(p),husks:new List<Husk>()};s.husks.push(husk_(p,u,roots));return s;}
-Husk new_husk_(){return new Husk{place:new List<int>(),hold:new List<int>(),in_:new List<int>(),col:new List<int>(),tri:new List<int>()};}
+Husk new_husk_(){return new Husk{place:new List<int>(),hold:new List<int>(),part:new List<int>(),in_:new List<int>(),col:new List<int>(),tri:new List<int>()};}
 Husk husk_(Person p,Soup u,int roots){
     Husk h=new_husk_();int n=u.t.len()/18;int size=table_size(n*3);List<int> slot=new List<int>(size,-1);List<int> key=new List<int>();Tone tone=tone_of(p.face.skin);Painted on=nothing_painted();int cuff=43600;if(p.wears.top>=2){cuff=50600;}
-    for(int i=0;i<n;i+=1){int q=i*18;if(u.t[q+4]>80000){continue;}int g=u.t[q];if(g==0){g=-1-i;}int mat=u.t[q+1];int rgb=u.t[q+2]&0xFFFFFF;
-        for(int c=0;c<3;c+=1){int e=q+3+c*5;int x=u.t[e];int y=u.t[e+1];int z=u.t[e+2];int bones=u.t[e+3];int own=mix_hash(bones,rgb^(mat<<24));int gg=g;if(mat==SKIN&&y<58000&&(bones&15)>=3){own=0;gg=7;}int k=mix_hash(mix_hash(mix_hash(mix_hash(x,y),z),gg),own)&(size-1);
+    // Where there is hair, in cubes of 8 mm: the scalp under it is nearly as dark as it is.
+    List<int> hairy=new List<int>(8192,0);for(int i=0;i<n;i+=1){if(u.t[i*18+1]==HAIR){for(int c=0;c<3;c+=1){int e=i*18+3+c*5;hairy[hair_room_(u.t[e]/320,u.t[e+1]/320,u.t[e+2]/320)]=1;}}}
+    for(int i=0;i<n;i+=1){int q=i*18;bool far_=u.t[q+4]>80000;int g=u.t[q];if(g==0){g=-1-i;}int mat=u.t[q+1];int rgb=u.t[q+2]&0xFFFFFF;
+        for(int c=0;c<3;c+=1){int e=q+3+c*5;int x=u.t[e];int y=u.t[e+1];int z=u.t[e+2];if(far_){x=x/4;z=z/4;y=((y-248)*825-67800*112)/713/4;y=feature_raised(y/4)*4+y%4;}int bones=u.t[e+3];int own=mix_hash(bones,rgb^(mat<<24));int gg=g;if(mat==SKIN&&y<58000&&(bones&15)>=3){own=0;gg=7;}int k=mix_hash(mix_hash(mix_hash(mix_hash(x,y),z),gg),own)&(size-1);
             while(slot[k]>=0&&(key[slot[k]*5]!=x||key[slot[k]*5+1]!=y||key[slot[k]*5+2]!=z||key[slot[k]*5+3]!=gg||key[slot[k]*5+4]!=own)){k=(k+1)&(size-1);}
             if(slot[k]<0){slot[k]=h.hold.len();key.push(x);key.push(y);key.push(z);key.push(gg);key.push(own);int b=bones&0xF0F;int by=m_clamp(u.t[e+4],0,65535);if(mat==HAIR){b=514;by=0;}if(mat==SKIN&&b==514&&y>60200){by=0;}
-                h.place.push(x);h.place.push(y);h.place.push(z);h.hold.push((b<<16)|by);int b0=bones&15;int deep=0;if(mat==SKIN&&b0<=1&&y<59200){deep=190;}if(mat==SKIN&&(b0>=3&&b0<=6)&&y>cuff){deep=130;}if(mat==SKIN&&b0>=7&&y>28500){deep=90;}h.in_.push(deep);
-                // The scalp under hair is as dark as the hair.
-                bool scalp=mat==SKIN&&roots>=0&&(bones&0xF0F)==514&&((y>70300&&p.hair.recede<230)||(x>1100&&y>66000));
-                if(scalp){h.col.push((FLESH<<24)|(ink10_(roots>>16)<<32)|(ink10_(roots>>8)<<42)|(ink10_(roots)<<52));}else if(mat==SKIN){paint_skin(on,tone,p.face.skin,x,y,z,bones&65535,by,24);int o=on.open;h.col.push((FLESH<<24)|(m_clamp(on.r*o/4096,0,1023)<<32)|(m_clamp(on.g*o/4096,0,1023)<<42)|(m_clamp(on.b*o/4096,0,1023)<<52));}else{h.col.push(inked_(mat,rgb));}}
+                h.place.push(x);h.place.push(y);h.place.push(z);h.hold.push((b<<16)|by);int piece=-1;if((bones&0xF0F)==514&&y>60000&&x<1300){piece=(bones>>4)&15;}if(mat==HAIR){piece=16;}h.part.push(piece);int b0=bones&15;int deep=0;if(mat==SKIN&&b0<=1&&y<59200){deep=190;}if(mat==SKIN&&(b0>=3&&b0<=6)&&y>cuff){deep=130;}if(mat==SKIN&&b0>=7&&y>28500){deep=90;}h.in_.push(deep);
+                bool scalp=mat==SKIN&&roots>=0&&(bones&0xF0F)==514&&((y>70300&&p.hair.recede<230)||((y>69000||x>200)&&y>63500&&in_hair_(hairy,x,y,z)));
+                if(mat==SKIN){paint_skin(on,tone,p.face.skin,x,y,z,bones&65535,by,24);int o=on.open;if(scalp){on.r=(on.r+ink10_(roots>>16)*12)/4;on.g=(on.g+ink10_(roots>>8)*12)/4;on.b=(on.b+ink10_(roots)*12)/4;}h.col.push((FLESH<<24)|(m_clamp(on.r*o/4096,0,1023)<<32)|(m_clamp(on.g*o/4096,0,1023)<<42)|(m_clamp(on.b*o/4096,0,1023)<<52));}else{h.col.push(inked_(mat,rgb));}}
             h.tri.push(slot[k]);}}
     return h;
 }
+int hair_room_(int a,int b,int c){return mix_hash(a*1024+b,c)&8191;}
+bool in_hair_(List<int> hairy,int x,int y,int z){for(int a=-1;a<=1;a+=1){for(int b=-1;b<=1;b+=1){for(int c=-1;c<=1;c+=1){if(hairy[hair_room_(x/320+a,y/320+b,z/320+c)]>0){return true;}}}}return false;}
 // A channel of a screen colour as the light it stands for, 0 to 1023.
 int ink10_(int c){int v=c&255;return m_min(v*v*63/4000,1023);}
 // Arms and trunk are kept apart below the armpit, where they hang side by side, and joined above it.
@@ -78,52 +97,92 @@ int part_of_(int hold,int y){int b=(hold>>16)&15;if(b<=2||(b<=6&&y>52400)){retur
 Husk coarser_(Husk s,int cell){
     int n=s.hold.len();int size=table_size(n);List<int> slot=new List<int>(size,-1);List<int> key=new List<int>();List<int> to=new List<int>();List<int> sum=new List<int>();Husk o=new_husk_();
     for(int i=0;i<n;i+=1){int c=s.col[i];int stuff=c&255;if(((c>>24)&255)==FLESH){stuff=9;}int a=(s.place[i*3]+(1<<20))/cell;int b=(s.place[i*3+1]+(1<<20))/cell;int d=(s.place[i*3+2]+(1<<20))/cell;int k=((((a*16384+b)*16384+d)*16+stuff)*8)+part_of_(s.hold[i],s.place[i*3+1]);int h=mix_hash(k&0xFFFFFFF,k>>28)&(size-1);
-        while(slot[h]>=0&&key[slot[h]]!=k){h=(h+1)&(size-1);}if(slot[h]<0){slot[h]=key.len();key.push(k);o.col.push(c);o.hold.push(s.hold[i]);o.in_.push(s.in_[i]);for(int q=0;q<4;q+=1){sum.push(0);}}int m=slot[h];to.push(m);for(int q=0;q<3;q+=1){sum[m*4+q]=sum[m*4+q]+s.place[i*3+q];}sum[m*4+3]=sum[m*4+3]+1;}
+        while(slot[h]>=0&&key[slot[h]]!=k){h=(h+1)&(size-1);}if(slot[h]<0){slot[h]=key.len();key.push(k);o.col.push(c);o.hold.push(s.hold[i]);o.part.push(s.part[i]);o.in_.push(s.in_[i]);for(int q=0;q<4;q+=1){sum.push(0);}}int m=slot[h];to.push(m);for(int q=0;q<3;q+=1){sum[m*4+q]=sum[m*4+q]+s.place[i*3+q];}sum[m*4+3]=sum[m*4+3]+1;}
     for(int m=0;m<key.len();m+=1){for(int q=0;q<3;q+=1){o.place.push(sum[m*4+q]/sum[m*4+3]);}}
     List<int> seen=new List<int>(table_size(s.tri.len()/3),0);int mask=seen.len()-1;for(int i=0;i+2<s.tri.len();i+=3){int a=to[s.tri[i]];int b=to[s.tri[i+1]];int c=to[s.tri[i+2]];if(a==b||b==c||a==c){continue;}
         // Two pieces that have become the same are kept once.
         int lo=m_min(a,m_min(b,c));int hi=m_max(a,m_max(b,c));int k=((lo*1048576)+(a+b+c-lo-hi))*1048576+hi+1;int h=mix_hash(k&0x3FFFFFFF,k>>30)&mask;while(seen[h]!=0&&seen[h]!=k){h=(h+1)&mask;}if(seen[h]==k){continue;}seen[h]=k;o.tri.push(a);o.tri.push(b);o.tri.push(c);}
     return o;}
 // Somebody in the act of whatever it is, in triangles, sixteenths of a millimetre. level: 0 for all their detail, up to DETAILS-1 for the least.
-export Scene likeness(Sitter who,Posture how,int level){
+export Scene likeness(Sitter who,Posture how,int level){return feeling_so(who,how,level,new List<int>());}
+// The same with a face pulled by its muscles, as people/expression lists them; none for a face at rest. From far off it cannot be seen and is not worked out.
+export Scene feeling_so(Sitter who,Posture how,int level,List<int> pulls){
     while(who.husks.len()<=level){who.husks.push(coarser_(who.husks[who.husks.len()-1],coarse_at_(who.husks.len())*40));}Husk h=who.husks[level];Wearer w=who.w;List<int> j=new List<int>(54,0);how.solve(j,0,who.p.build);w.stand(j);
-    int n=h.hold.len();Scene s=no_scene_();s.pos=new List<int>(n*3,0);s.nor=new List<int>(n*3,0);s.tex=new List<int>(n,0);s.col=h.col;s.tri=h.tri;List<int> p=s.pos;for(int i=0;i<n;i+=1){int b=h.hold[i];w.carry_fine(p3(h.place[i*3],h.place[i*3+1],h.place[i*3+2]),b>>16,b&65535,p,i*3);}for(int i=0;i<n*3;i+=1){p[i]=p[i]/4096;}
+    int n=h.hold.len();Scene s=no_scene_();s.pos=new List<int>(n*3,0);s.nor=new List<int>(n*3,0);s.tex=new List<int>(n,0);s.col=h.col;s.tri=h.tri;List<int> p=s.pos;bool felt=pulls.len()>=FACE_MUSCLES&&level<=FELT_AS_FAR;List<int> bell=new List<int>();if(felt){for(int i=0;i<512;i+=1){bell.push(q_to(q_exp(qn(-i,64)),4096));}}
+    for(int i=0;i<n;i+=1){int b=h.hold[i];P3 q=p3(h.place[i*3],h.place[i*3+1],h.place[i*3+2]);if(felt&&h.part[i]>=0){q=pulled_(pulls,bell,q,h.part[i]);}w.carry_fine(q,b>>16,b&65535,p,i*3);}for(int i=0;i<n*3;i+=1){p[i]=p[i]/4096;}
     smoothed_(s);for(int i=0;i<n;i+=1){int deep=h.in_[i];if(deep>0){for(int k=0;k<3;k+=1){p[i*3+k]=p[i*3+k]-s.nor[i*3+k]*deep/16384;}}}return s;
 }
+// ---- faces ----
+// Where a place on a face goes when its muscles pull. Lengths here are hundredths of a millimetre, pulls 1/1024, shares 1/4096. bell: how a pull fades with distance from its middle.
+int laid_(int y4){int t=y4/4;int g=t;for(int i=0;i<4;i+=1){g=t-(feature_raised(g)-g);}return y4*5/2-(t-g)*10;}
+int slope_to_(int a,int b,int v){int k=m_clamp((v-a)*4096/(b-a),0,4096);return k*k/4096*(12288-2*k)/4096;}
+int by_(List<int> bell,int dz,int dy,int wide){int u=(dz*dz+dy*dy)*64/(wide*wide);if(u>511){return 0;}return bell[u];}
+struct Tug_ { int x;int y;int z; void by(int k,int dx,int dy,int dz){self.x+=k*dx/1024;self.y+=k*dy/1024;self.z+=k*dz/1024;} }
+P3 pulled_(List<int> f,List<int> bell,P3 at4,int piece){
+    if(piece==1||piece==4||piece==7){return at4;}bool hair=piece==16;int x=at4.x*5/2;int y=laid_(at4.y);int z=at4.z*5/2;if(y<150000||x>3000){return at4;}int side=1;if(z<0){side=-1;}int az=m_abs(z);int a=m_max(f[JAW],0)*178;      // the jaw's turn, 1/2^20 of a radian: 0.17 at the most
+    int qx=x-1200;int qy=y-162200;int jx=-qy*a/1048576-qx*(a/1024)*(a/1024)/2097152;int jy=qx*a/1048576-qy*(a/1024)*(a/1024)/2097152;if(piece==5||piece==8){return p3(at4.x+jx*2/5,at4.y+jy*2/5,at4.z);}
+    Tug_ d=new Tug_{x:0,y:0,z:0};int k=slope_to_(-700,700,z);int s=(f[SMILE+1]*(4096-k)+f[SMILE]*k)/4096;int c=s*by_(bell,az-2700,y-158850,1400)/4096;if(s>0){d.by(c,500,640,side*540);d.by(s*by_(bell,az-4500,y-161200,1600)/4096,-320,260,side*100);}else{d.by(c,-100,460,side*40);}
+    d.by(f[BROWS]*by_(bell,az-3100,y-167200,1700)/4096,0,600,0);d.by(f[KNIT]*by_(bell,az-1600,y-166800,1300)/4096,-140,-460,-side*420);d.by(f[SQUINT]*by_(bell,az-3600,y-163200,1200)/4096,-160,300,0);d.by(f[SQUINT]*by_(bell,az-3400,y-166600,1200)/4096,0,-180,0);
+    d.by(f[PURSE]*by_(bell,az-2200,y-158700,1200)/4096,-100,0,-side*580);d.by(f[PURSE]*by_(bell,az,y-158700,1600)/4096,-460,0,0);int sn=m_max((f[SNEER+1]*(4096-k)+f[SNEER]*k)/4096,0);d.by(sn*by_(bell,az-1650,y-160850,950)/4096,-140,440,side*120);d.by(sn*by_(bell,az-1200,y-159200,850)/4096,-160,460,0);d.by(sn*by_(bell,az-3200,y-162200,1300)/4096,-280,300,0);
+    d.by(f[GRIEF]*by_(bell,az-1100,y-167000,1000)/4096,0,660,-side*120);if(x<2000){d.by(f[CLENCH]*by_(bell,az-6000,y-157200,2000)/4096,-60,0,side*360);}
+    // Below the line between the lips all goes with the jaw. In the middle they part at once; towards the corners, where they are joined, the cheek stretches instead. A moustache stays above.
+    int lp=y-(158690+z*z*26/1000000);if(hair){lp+=850;}int low=0;if(lp< -4){int part=0;if(az<2550){part=m_isqrt((1048576-az*az*1024/6350)*16);}int soft_=400+3000*slope_to_(1100,2700,az)/4096;low=m_max(part,slope_to_(0,soft_,-lp));}low=m_min(low,4096)*slope_to_(150800,153800,y)/4096*(4096-slope_to_(-2200,2000,x))/4096;
+    int bow=m_max(4096-az*az*64/107813,0);int wide=m_max(s-410,0)*17/10;if(wide>0&&bow>0){int e=by_(bell,0,lp,1200);if(lp>0){d.by(wide*m_isqrt(bow*4096)/4096*e/4096,220,540,0);}else{d.by(wide*bow/4096*e/4096,160,-300,0);}}
+    int front=4096-slope_to_(-3000,3000,x);int share=(front*(4096-low)+4096*low)/4096;int dx=d.x+low*jx/4096;int dy=d.y+low*jy/4096;return p3(at4.x+dx*share/4096*2/5,at4.y+dy*share/4096*2/5,at4.z+d.z*share/4096*2/5);}
+// The face that goes with each way of sitting: a feeling, how strongly, and how far the mouth is open besides, for shouting.
+export List<int> face_of(int how,int seed){int mood=CALM;int k=dice(seed,61)*500/1023+500;int shout=0;int z=dice(seed,62);
+    if(how==LEANING||how==CHIN_IN_HAND){if(z<420){mood=THINKING;}else if(z<640){mood=WORRIED;k=k*7/10;}}if(how==UPRIGHT||how==FOLDED||how==CROSSED){if(z<260){mood=PLEASED;k=k*7/10;}else if(z<420){mood=DOUBTING;}else if(z<560){mood=THINKING;}}
+    if(how==CLAPPING||how==ON_FEET){mood=PLEASED;if(z<500){mood=HAPPINESS;}if(z<220){shout=350;}}if(how==HOLDING_CUP&&z<500){mood=PLEASED;}if(how==FILMING){mood=PLEASED;}if(how==RISING){mood=SURPRISED;shout=300;if(z<400){mood=HAPPINESS;}}
+    if(how==CHEERING||how==FIST_UP||how==ARMS_UP){mood=HAPPINESS;if(z<450){mood=LAUGHING;}shout=dice(seed,63)*900/1023;}if(how==HANDS_ON_HEAD){mood=WORRIED;if(z<330){mood=SURPRISED;}else if(z<560){mood=ANGER;}k=m_min(k+300,1024);}if(how==SLUMPED){mood=SADNESS;if(z<300){mood=WEARY;}}
+    List<int> f=new List<int>(FACE_MUSCLES,0);for(int m=0;m<FACE_MUSCLES;m+=1){draw_up(f,m,pull_of(mood,m)*k/1000+(dice(seed,64+m)-512)*70/512);}draw_up(f,JAW,shout);return f;}
 int coarse_at_(int level){return pick8(level,1,11,22,45,90,90,90,90);}
 int inked_(int mat,int rgb){int r=(rgb>>16)&255;int g=(rgb>>8)&255;int b=rgb&255;if(mat==CLOTH){if(r>g*3&&r>b*3){return CROWDED<<24;}if(g>r*3&&g>b*3){return (CROWDED<<24)|1;}if(b>r*3&&b>g*3){return (CROWDED<<24)|4;}}return (CROWDED<<24)|5|(rgb<<32);}      // hair, boots and the rest: their own colour, and no shine to speak of
 void smoothed_(Scene s){List<int> p=s.pos;List<int> m=s.nor;List<int> f=s.tri;for(int i=0;i<m.len();i+=1){m[i]=0;}for(int i=0;i+2<f.len();i+=3){int a=f[i]*3;int b=f[i+1]*3;int d=f[i+2]*3;int ux=p[b]-p[a];int uy=p[b+1]-p[a+1];int uz=p[b+2]-p[a+2];int vx=p[d]-p[a];int vy=p[d+1]-p[a+1];int vz=p[d+2]-p[a+2];int x=uy*vz-uz*vy;int y=uz*vx-ux*vz;int z=ux*vy-uy*vx;
         m[a]=m[a]+x;m[a+1]=m[a+1]+y;m[a+2]=m[a+2]+z;m[b]=m[b]+x;m[b+1]=m[b+1]+y;m[b+2]=m[b+2]+z;m[d]=m[d]+x;m[d+1]=m[d+1]+y;m[d+2]=m[d+2]+z;}
     for(int i=0;i+2<m.len();i+=3){P3 q=p_unit(p3(m[i],m[i+1],m[i+2]));m[i]=q.x;m[i+1]=q.y;m[i+2]=q.z;}box_of(s);}
 // ---- all of them ----
-const int KEEN=4;                                 // sorts beyond SORTS, for those carried away: arms up, on their feet, clapping
-export const int DETAILS=5;                               // how many degrees of detail
-export struct Audience { P3 ball;P3 eye;int focal;Tree over;P3 sun;bool open;int mood;List<int> made;List<Sitter> cast;int bodies;int sitting;int hats;int sunny;
+export const int DETAILS=5;                       // how many degrees of detail
+const int FELT_AS_FAR=2;                          // the last of them at which a face moves
+const int HELD_AS_FAR=3;                          // and at which what is in the hand is drawn
+export struct Audience { P3 ball;P3 eye;int focal;Tree over;P3 sun;bool open;int whose;int since;List<int> made;List<Sitter> cast;int bodies;int sitting;int hats;int sunny;int up;
     void watches(P3 at_){self.ball=at_;}
     // Where they are looked at from, and with what lens: focal length in pixels. Each is given the detail that can be seen from there.
     void seen_from(P3 eye,int focal){self.eye=eye;self.focal=m_max(focal,1);}
     // What stands over them, and the sun: more wear hats where it falls.
     void sunlit(Tree over,P3 sun){self.over=over;self.sun=sun;self.open=true;}
-    // How many in a thousand are on their feet, arms up or clapping: 60 as play goes on, 700 at a goal.
-    void stirred(int mood){self.mood=m_clamp(mood,0,1000);}
-    // How many different bodies there are to go round: 24 will do from the stands, and more are wanted close to. One in four has a hat.
-    void as_many_as(int n){self.bodies=m_clamp(n,4,(SORTS+KEEN)*GAZES);}
-    Sitter body_(int who,bool hatted){while(self.cast.len()<self.bodies){int i=self.cast.len();self.cast.push(sitter(fan(900+i,i%4==0)));}int i=(who*7+who/GAZES)%(self.bodies/4);if(hatted){return self.cast[i*4];}return self.cast[(i*4+1+who%3)%self.bodies];}
+    // A goal, HOME's or AWAY's, so many hundredths of a second ago; below nought, or never called, and play is going on.
+    void goal(int whose,int since){self.whose=whose;self.since=since;}
+    // How many different bodies there are to go round: 20 will do from the stands, and more are wanted close to. One in four has a hat.
+    void as_many_as(int n){self.bodies=m_clamp(n,4,400);}
+    Sitter body_(int who,bool hatted){while(self.cast.len()<self.bodies){int i=self.cast.len();self.cast.push(sitter(fan(900+i,i%4==0)));}int i=who%(self.bodies/4);if(hatted){return self.cast[i*4];}return self.cast[i*4+1+who/7%3];}
     bool in_sun(P3 p){if(!self.open){return false;}return !self.over.blocked(p.x,p.y+1250,p.z,self.sun.x*64,self.sun.y*64,self.sun.z*64,900000);}
     int level_(P3 p){int d=m_len(p_sub(p,self.eye))/self.focal;if(d<3){return 0;}if(d<8){return 1;}if(d<18){return 2;}if(d<42){return 3;}return 4;}
     // Which way of turning the head brings the eyes nearest to the ball, for somebody whose seat faces a way.
-    int gaze_(P3 p,int facing,int seed){int a=(turned_to(self.ball.x-p.x,self.ball.z-p.z)-facing)&4095;if(a>2047){a-=4096;}a=-a;if(dice(seed,51)<60){a=(dice(seed,52)-512)*2;}return m_clamp((a+142+284*(GAZES/2))/284,0,GAZES-1);}
+    int gaze_(P3 p,int facing,int seed){int a=(turned_to(self.ball.x-p.x,self.ball.z-p.z)-facing)&4095;if(a>2047){a-=4096;}a=-a;if(dice(seed,51)<60&&self.since<0){a=(dice(seed,52)-512)*2;}return m_clamp((a+142+284*(GAZES/2))/284,0,GAZES-1);}
+    // What somebody is doing. party: the seed of whoever came first of those they came with, who have all come to see the same side win.
+    int doing(int seed,int party){int z=dice(seed,41);int side=allied(party);int u=self.since-notices_(seed,party);if(self.since<0||u<0){return at_play_(z,dice(seed,44));}int warm=dice(seed,46);int long_=dice(seed,47);
+        if(side==self.whose){if(warm>820){if(u<700+long_){return CLAPPING;}return at_play_(z,1023);}if(u<38){return RISING;}int most=260+long_*700/1023;if(u<most){if(warm<470){return CHEERING;}if(warm<700){return FIST_UP;}if(warm<745){return FILMING;}return ON_FEET;}if(u<most+350+long_*500/1023){return ON_FEET;}if(u<most+900+long_){return CLAPPING;}return at_play_(z,1023);}
+        if(side==NEITHER){if(warm<420&&u<500+long_){return CLAPPING;}return at_play_(z,1023);}
+        if(u<240+long_*320/1023&&warm<330){return HANDS_ON_HEAD;}if(u<1500+long_*2){if(warm<560){return SLUMPED;}if(warm<800){return FOLDED;}}return at_play_(z,1023);}
     // seed: the seat. feet: somebody on the stairs. Gives a kind of the estate's, made the first time it is asked for.
-    int kind(Estate e,P3 at_,int facing,int seed,bool feet){
-        int sort=dice(seed,41)*10/1024;bool sun=self.in_sun(at_);int hat=130;if(sun){hat=470;self.sunny+=1;}if(dice(seed,42)<hat){sort=10+dice(seed,43)*(SORTS-10)/1024;self.hats+=1;}if(dice(seed,44)*1000/1024<self.mood){sort=SORTS+dice(seed,45)*KEEN/1024;}if(feet){sort=SORTS+1;}self.sitting+=1;
-        int g=self.gaze_(at_,facing,seed);int who=sort*GAZES+g;int level=self.level_(at_);int o=level*(SORTS+KEEN)*GAZES+who;if(feet){o=DETAILS*(SORTS+KEEN)*GAZES+level*GAZES+g;}if(self.made[o]>=0){return self.made[o];}
-        Sitter b=self.body_(who,sort>=10&&sort<SORTS);Scene s=likeness(b,seated(b.p.build,manner_(sort),(g-GAZES/2)*284,who),level);if(!feet){s=with_chair_(s);}self.made[o]=e.kind(s);return self.made[o];}
+    int kind(Estate e,P3 at_,int facing,int seed,int party,bool feet){
+        int how=self.doing(seed,party);if(feet){how=ON_FEET;}bool sun=self.in_sun(at_);int hat=130;if(sun){hat=470;self.sunny+=1;}int h=0;if(dice(seed,42)<hat){h=1;self.hats+=1;}self.sitting+=1;if(on_feet(how)){self.up+=1;}
+        int who=how*VARIETY*2+h*VARIETY+dice(seed,43)*VARIETY/1024;int g=self.gaze_(at_,facing,seed);int level=self.level_(at_);int seat=1;if(feet){seat=0;}int o=((who*GAZES+g)*DETAILS+level)*2+seat;if(self.made[o]>=0){return self.made[o];}
+        int own=who*13+g*5;Sitter b=self.body_(own,h==1);Scene s=feeling_so(b,seated(b.p.build,how,(g-GAZES/2)*284,own),level,face_of(how,own));Soup more=soup();if(level<=HELD_AS_FAR){in_hand_(more,b.w,how,own);}if(!feet){seat_(more,!on_feet(how)&&how!=RISING);}self.made[o]=e.kind(together_(s,more));return self.made[o];}
 }
-// Somebody and the seat they are in, as one: half as many things to look through.
-Scene with_chair_(Scene s){Scene o=no_scene_();List<Soup> l=new List<Soup>();l.push(tip_up());if(let c=scene(l)){int n=s.pos.len()/3;for(int i=0;i<s.pos.len();i+=1){o.pos.push(s.pos[i]);o.nor.push(s.nor[i]);}for(int i=0;i<n;i+=1){o.col.push(s.col[i]);o.tex.push(s.tex[i]);}for(int i=0;i<s.tri.len();i+=1){o.tri.push(s.tri[i]);}
-        for(int i=0;i<c.pos.len();i+=1){o.pos.push(c.pos[i]*TO_A_MM);o.nor.push(c.nor[i]);}for(int i=0;i<c.col.len();i+=1){o.col.push(c.col[i]);o.tex.push(c.tex[i]);}for(int i=0;i<c.tri.len();i+=1){o.tri.push(c.tri[i]+n);}box_of(o);}return o;}
-int manner_(int sort){if(sort<4||sort==10||sort==11){return LEANING;}if(sort<6||sort==12||sort==13){return UPRIGHT;}if(sort==6||sort==14){return FOLDED;}if(sort==7){return CHIN_IN_HAND;}if(sort==8){return ON_PHONE;}if(sort==9){return CROSSED;}if(sort==15){return HOLDING_CUP;}if(sort==SORTS){return ARMS_UP;}if((sort-SORTS)%2==1){return ON_FEET;}return CLAPPING;}
-export Audience audience(){return new Audience{ball:p3(0,0,0),eye:p3(0,20000,0),focal:600,over:tree(no_scene_()),sun:p3(0,16384,0),open:false,mood:60,made:new List<int>(DETAILS*(SORTS+KEEN+1)*GAZES,-1),cast:new List<Sitter>(),bodies:20,sitting:0,hats:0,sunny:0};}
+const int VARIETY=2;                              // different people for each way of sitting, each way of looking, with a hat and without
+export int allied(int party){int z=dice(party,48);if(z<560){return HOME;}if(z<930){return AWAY;}return NEITHER;}
+// Hundredths of a second before somebody sees that it is a goal: a quarter of a second at best, most within a second, and a whole party much together.
+int notices_(int seed,int party){return 24+dice(party,49)*46/1023+dice(seed,50)*dice(seed,53)*60/1046529;}
+int at_play_(int z,int stirred){if(stirred<14){return ON_FEET;}if(stirred<34){return CLAPPING;}if(z<330){return LEANING;}if(z<610){return UPRIGHT;}if(z<740){return FOLDED;}if(z<815){return CROSSED;}if(z<875){return CHIN_IN_HAND;}if(z<945){return HOLDING_CUP;}return ON_PHONE;}
+// What is in the hands of whoever holds a cup or a telephone, put where the hands have come to.
+export void in_hand_(Soup s,Wearer w,int how,int seed){if(how!=HOLDING_CUP&&how!=ON_PHONE&&how!=FILMING){return;}P3 h=w.joint(8);P3 e=w.joint(7);P3 l=w.joint(5);h=p3(h.x/256,h.y/256,h.z/256);e=p3(e.x/256,e.y/256,e.z/256);l=p3(l.x/256,l.y/256,l.z/256);P3 d=p_unit(p_sub(h,e));P3 q=p_add(h,d.x*85/16384,d.y*85/16384,d.z*85/16384);
+    if(how==HOLDING_CUP){int c=0xE9E6DD;if(dice(seed,71)<400){c=0xC9B07A;}tube(s,PAINT,c,p_add(q,-30,-50,12),p_add(q,-30,72,12),31,41,9,true);return;}
+    P3 m=p3((h.x+l.x)/2-70,(h.y+l.y)/2+55,(h.z+l.z)/2);int up=m_cos(300);int back=m_sin(300);if(how==FILMING){up=16384;back=0;m=p_add(m,0,30,0);}int a=38;int b=78;if(how==FILMING){a=78;b=38;}P3 v=p3(-back*b/16384,up*b/16384,0);for(int k=0;k<2;k+=1){int x=k*9;int c=0x15171A;if(k==1&&how==ON_PHONE){c=0x9DB4C8;}quad(s,0,PAINT,c,p3(m.x+x-v.x,m.y-v.y,m.z-a),p3(m.x+x-v.x,m.y-v.y,m.z+a),p3(m.x+x+v.x,m.y+v.y,m.z+a),p3(m.x+x+v.x,m.y+v.y,m.z-a),0,0,9,9);}}
+// Somebody and what goes with them, in millimetres, as one thing: half as many to look through.
+export Scene together_(Scene s,Soup more){List<Soup> l=new List<Soup>();l.push(more);if(let c=scene(l)){Scene o=no_scene_();int n=s.pos.len()/3;for(int i=0;i<s.pos.len();i+=1){o.pos.push(s.pos[i]);o.nor.push(s.nor[i]);}for(int i=0;i<n;i+=1){o.col.push(s.col[i]);o.tex.push(s.tex[i]);}for(int i=0;i<s.tri.len();i+=1){o.tri.push(s.tri[i]);}
+        for(int i=0;i<c.pos.len();i+=1){o.pos.push(c.pos[i]*TO_A_MM);o.nor.push(c.nor[i]);}for(int i=0;i<c.col.len();i+=1){o.col.push(c.col[i]);o.tex.push(c.tex[i]);}for(int i=0;i<c.tri.len();i+=1){o.tri.push(c.tri[i]+n);}box_of(o);return o;}return s;}
+export Audience audience(){return new Audience{ball:p3(0,0,0),eye:p3(0,20000,0),focal:600,over:tree(no_scene_()),sun:p3(0,16384,0),open:false,whose:HOME,since:-1,made:new List<int>(MANNERS*2*VARIETY*GAZES*DETAILS*2,-1),cast:new List<Sitter>(),bodies:20,sitting:0,hats:0,sunny:0,up:0};}
 // Men and women counted, their heights and waists added up in millimetres, how many have a waist past what the ABS calls increased risk (940 mm, 800 mm), and how many are under 55 and over 64.
 // Heights are barefoot. The waist is taken half way between the lowest rib and the hip, as a tape would lie.
 export List<int> measured_crowd(int many){List<int> t=new List<int>(10,0);for(int i=0;i<many;i+=1){Person p=fan(5000+i,false);int w=0;if(p.build.bust>0){w=1;}int round=waist_mm(p.build);t[w]=t[w]+1;t[2+w]=t[2+w]+p.build.tall-48;t[4+w]=t[4+w]+round;if((w==0&&round>=940)||(w==1&&round>=800)){t[6+w]=t[6+w]+1;}int age=p.build.age.years();if(age<55){t[8]=t[8]+1;}if(age>=65){t[9]=t[9]+1;}}return t;}

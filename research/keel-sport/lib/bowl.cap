@@ -67,14 +67,14 @@ export struct Bowl { int rx;int rz;List<Tier> tiers;List<P3> edge;List<P3> outwa
         for(int bay=0;bay<WAY/BAY;bay+=1){int i0=bay*BAY;if(!self.has(t,i0)||!self.has(t,i0+BAY-1)){continue;}List<P3> p=new List<P3>();List<int> far=new List<int>();int l=0;for(int k=0;k<=BAY;k+=1){P3 a=self.at_(i0+k,o,y);if(k>0){l+=m_len(p_sub(a,p[k-1]));}p.push(a);far.push(l);}
             // Between one stair's edge and the next, or the wall of a way in: as many seats as fit, in the middle.
             int left=STAIR/2;int right=left;if(self.gate_(t,bay,r)||self.gate_(t,bay,r-1)){left=far[1]+200;}if(self.gate_(t,(bay+1)%(WAY/BAY),r)||self.gate_(t,(bay+1)%(WAY/BAY),r-1)){right=far[BAY]-far[BAY-1]+200;}
-            int many=m_max(l-left-right,0)/t.seat_every;int at_=left+(l-left-right-many*t.seat_every)/2+t.seat_every/2;int k=0;int party=0;int gap=0;bool fresh=true;
+            int many=m_max(l-left-right,0)/t.seat_every;int at_=left+(l-left-right-many*t.seat_every)/2+t.seat_every/2;int k=0;int party=0;int gap=0;bool fresh=true;int first=0;
             for(int c=0;c<many;c+=1){while(k<BAY-1&&far[k+1]<at_){k+=1;}P3 a=p[k];P3 b=p[k+1];P3 m=p_mix(a,b,at_-far[k],m_max(far[k+1]-far[k],1));P3 w=p_sub(b,a);int seed=q*7919+r*977*31+i0*37+c;n+=1;at_+=t.seat_every;if(empty<0&&tenants==0){continue;}
                 bool free=true;for(int g=0;g<self.bare.len();g+=1){Clearing_ z=self.bare[g];int dx=m.x-z.at_.x;int dz=m.z-z.at_.z;if(dx*dx+dz*dz<z.r*z.r&&m_abs(m.y-z.at_.y)<3500){free=false;}}if(!free){n-=1;continue;}
                 int face_=turned_to(w.z,-w.x);int here=tenants*(500+soft(m.x+500000,m.z+500000+q*9000,9000))/1000;
-                if(party==0&&gap==0){int z=dice(seed,21);party=1;if(z>184){party=2;}if(z>573){party=3;}if(z>757){party=4;}if(z>931){party=5+dice(seed,24)/341;}gap=(party*(1000-m_clamp(here,1,1000))*dice(seed,25)/m_clamp(here,1,1000)+256)/512;if(fresh&&gap>0){int cut=dice(seed,26)*(party+gap)/1024;if(cut>=party){gap=party+gap-cut;party=0;}else{party-=cut;}}fresh=false;}
-                if(here>0&&party>0){party-=1;e.put_at(who.kind(e,m,face_,seed,false),m,face_,TO_A_MM,seed);}else{if(gap>0){gap-=1;}if(empty>=0){e.put_at(empty,m,face_,1,seed);}}
+                if(party==0&&gap==0){int z=dice(seed,21);party=1;if(z>184){party=2;}if(z>573){party=3;}if(z>757){party=4;}if(z>931){party=5+dice(seed,24)/341;}gap=(party*(1000-m_clamp(here,1,1000))*dice(seed,25)/m_clamp(here,1,1000)+256)/512;if(fresh&&gap>0){int cut=dice(seed,26)*(party+gap)/1024;if(cut>=party){gap=party+gap-cut;party=0;}else{party-=cut;}}fresh=false;first=seed;}
+                if(here>0&&party>0){party-=1;e.put_at(who.kind(e,m,face_,seed,first,false),m,face_,TO_A_MM,seed);}else{if(gap>0){gap-=1;}if(empty>=0){e.put_at(empty,m,face_,1,seed);}}
                 // Now and then somebody on the stairs, going for something or coming back.
-                if(c==0&&dice(seed,27)<10&&here>0){P3 st=p[0];e.put_at(who.kind(e,st,face_,seed+7,true),st,face_,TO_A_MM,seed+7);}}}
+                if(c==0&&dice(seed,27)<10&&here>0){P3 st=p[0];e.put_at(who.kind(e,st,face_,seed+7,seed+7,true),st,face_,TO_A_MM,seed+7);}}}
         return n;}
     // A steel roof over the last rows: a thin deck held on ribs that taper to its edge. in_, back: from the fence; heights at each.
     void roof(Soup s,int from,int to,int in_,int back,int y_in,int y_back,int rgb,int under){Tier t=tier(in_,y_in,1,back-in_,from,to,0,0);for(int i=0;i<WAY;i+=1){if(!self.has(t,i)){continue;}
@@ -102,7 +102,11 @@ export Bowl bowl_box(int long_,int wide,int corner){
 Bowl no_bowl_(int long_,int wide){return new Bowl{rx:long_/2,rz:wide/2,tiers:new List<Tier>(),edge:new List<P3>(),outward:new List<P3>(),round_:0,bare:new List<Clearing_>()};}
 // ---- what stands in it ----
 // A tip-up seat of moulded plastic, facing -x, its middle over the origin.
-export Soup tip_up(){Soup s=soup();int c=0x2B4A78;quad(s,0,SEATING,c,p3(-190,430,-215),p3(-190,430,215),p3(200,405,215),p3(200,405,-215),0,0,9,9);quad(s,0,SEATING,c,p3(200,400,-215),p3(200,400,215),p3(290,800,205),p3(290,800,-205),0,0,9,9);quad(s,0,SEATING,c,p3(-190,430,-215),p3(-190,430,215),p3(-180,380,215),p3(-180,380,-215),0,0,9,9);quad(s,0,METAL,0x7D8488,p3(180,0,-30),p3(180,0,30),p3(180,405,30),p3(180,405,-30),0,0,9,9);return s;}
+export Soup tip_up(){Soup s=soup();seat_(s,false);return s;}
+// down: somebody is sitting on it. Otherwise its spring has folded it against its back.
+export void seat_(Soup s,bool down){int c=0x2B4A78;P3 a=p3(200,405,-215);P3 b=p3(200,405,215);P3 f=p3(-190,430,-215);P3 g=p3(-190,430,215);if(!down){f=p3(150,790,-215);g=p3(150,790,215);}P3 under=p3(10,-50,0);if(!down){under=p3(-45,0,0);}
+    quad(s,0,SEATING,c,f,g,b,a,0,0,9,9);quad(s,0,SEATING,c,p_add(f,under.x,under.y,0),p_add(g,under.x,under.y,0),p_add(b,under.x-10,under.y+20,0),p_add(a,under.x-10,under.y+20,0),0,0,9,9);quad(s,0,SEATING,c,f,g,p_add(g,under.x,under.y,0),p_add(f,under.x,under.y,0),0,0,9,9);
+    quad(s,0,SEATING,c,p3(200,400,-215),p3(200,400,215),p3(290,800,205),p3(290,800,-205),0,0,9,9);quad(s,0,METAL,0x7D8488,p3(180,0,-30),p3(180,0,30),p3(180,405,30),p3(180,405,-30),0,0,9,9);}
 // A light tower: a tapering tube with a frame of lamps at its head, tipped down by so many 4096ths of a turn. d: the level way it looks.
 export void light_tower(Soup s,P3 foot,P3 d,int high,int head,int wide,int r0,int r1,int tip){
     P3 top=p_add(foot,0,high,0);tube(s,METAL,0xC9CED1,foot,top,r0,r1,28,true);P3 t=p3(-d.z,0,d.x);int c=m_cos(tip);int n=m_sin(tip);P3 u=p3(d.x*n/16384,c,d.z*n/16384);P3 f=p3(d.x*c/16384,-n,d.z*c/16384);P3 o=p_add(top,d.x*r1*14/10/16384,0,d.z*r1*14/10/16384);int cols=12;int rows=9;
