@@ -17,6 +17,7 @@ Two games on one page. **Ride with the Light Horse** is one trooper's war in the
 | `game_checks.cap` | 1,200 wars played by four kinds of commander, with the state checked after every turn |
 | `trooper.cap` | The first-person rules: the horse's paces and breath, the charge, the trenches, the depot and everything said there. Fifty steps a second, whole numbers, lists that never grow |
 | `condition.cap` | How the horse is and how his rider is: water, feed, rest and spirits, what wears them down, what puts them back, and what they do to his pace and nerve. Kept apart so that better rules can replace it |
+| `dial.cap` | The dial at the top left, drawn with Shroud: a marching compass with the horse's gauges down the left of its rim and his rider's down the right. Its bearings are true for the charge at Beersheba and supposed elsewhere |
 | `actions.cap` | The Light Horse's actions in order, from the War Memorial's list |
 | `trooper_checks.cap` | About a thousand charges by four kinds of trooper, and a walk round the depot |
 | `field/` | Programs that bake the real Keel horses, saddles, uniforms, depot and town into light models |

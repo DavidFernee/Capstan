@@ -203,15 +203,15 @@ function street() {
 // ---- the page round it ----
 const el = (t, props = {}, ...kids) => { const e = Object.assign(document.createElement(t), props); e.append(...kids.filter(k => k != null)); return e; };
 let was_ = '', fits = '';
-// How the horse is, and how I am: the numbers and the words are condition.cap's. Rows are made once and only their widths change.
-const ROWS = [['his', [['Breath', 4], ['Water', 40], ['Feed', 41], ['Legs', 42]]], ['mine', [['Water', 44], ['Bottle', 45], ['Rest', 46]]]];
+// How the horse is, and how I am: the numbers and the words are condition.cap's, and dial.cap draws the dial they go on. The card is drawn once and turned.
+const GAUGES = [['Breath', 4], ['Water', 40], ['Feed', 41], ['Legs', 42], ['Water', 44], ['Bottle', 45], ['Rest', 46]]; let card_ = '', rung = 0;
+function dial(id, what) { const c = $(id), n = c.clientWidth > 150 ? 392 : 248 /* twice over, and words only where they can be read */; if (c.width !== n) c.width = c.height = n; c.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(E.memory.buffer, E.f_dial(what, n), n * n * 4).slice(), n, n), 0, 0); }
 function fitness() {
-  const mode = E.f_get(0), his = mode !== 3 && E.f_get(3) >= 0 && (E.f_get(2) || mode === 4), key = [mode, his, E.f_get(4) >> 3, ...[0, 1, 2, 3, 4, 5, 6, 7].map(i => E.f_get(40 + i) >> 3)].join(); if (key === fits) return; fits = key;
-  for (const [box, rows] of ROWS) {
-    const on = box === 'his' ? his : mode !== 3; $(box).hidden = !on; $(box).style.display = on ? '' : 'none'; if (!$(box).children.length) $(box).append(...rows.flatMap(([n]) => [el('span', { textContent: n }), el('i', {}, el('b'))])); if (!on) continue;
-    rows.forEach(([n, g], i) => { const v = E.f_get(g), a = $(box).children[i * 2], b = $(box).children[i * 2 + 1], low = v < 250; a.className = b.className = low ? 'low' : ''; b.firstChild.style.width = v / 10 + '%'; b.setAttribute('role', 'img'); b.setAttribute('aria-label', `${n} ${Math.round(v / 10)} percent`); });
-  }
-  $('hisword').textContent = his ? say(15) : ''; $('me').hidden = mode === 3; $('myword').textContent = mode === 3 ? '' : say(16);
+  const mode = E.f_get(0), his = mode !== 3 && E.f_get(3) >= 0 && !!(E.f_get(2) || mode === 4), town = E.f_get(49); $('dial').hidden = mode === 3; $('me').hidden = mode === 3; if (mode === 3) { $('hisword').textContent = $('myword').textContent = ''; return; }
+  $('card').style.transform = `rotate(${(-E.f_get(48) * 360 / 65536).toFixed(1)}deg)`; const w = $('dial').clientWidth, k = [w, town < 0 ? town : town >> 8].join(); if (k !== card_) { card_ = k; dial('card', 1); }
+  const v = GAUGES.map(([, g]) => E.f_get(g)), key = [w, mode, his, ...v.map(n => n / 14 | 0), ...v.map(n => n < 250), E.f_get(43) / 40 | 0, E.f_get(47) / 40 | 0].join(); if (key === fits || (fits && performance.now() - rung < 250)) return; fits = key; rung = performance.now(); dial('ring', 0);
+  $('hisword').textContent = his ? say(15) : ''; $('myword').textContent = say(16);
+  $('dial').setAttribute('aria-label', GAUGES.map(([n], i) => i > 3 || his ? `${i > 3 ? 'Your' : 'His'} ${n.toLowerCase()} ${Math.round(v[i] / 10)} percent` : '').filter(Boolean).join(', '));
 }
 function board() {
   fitness();
@@ -254,7 +254,7 @@ function loop(now) {
 let handed = false;
 // set: starts the ride or the visit, in Capstan. files: the models it needs.
 async function go(e, talk, set, files, done, later) {
-  E = e; say = (w, a = 0) => talk(w, a); over = done; ending = false; was_ = fits = ''; $('field').hidden = false; document.body.classList.add('out'); $('closing').hidden = true; $('loading').hidden = false; $('loading').textContent = 'Saddling up…'; ears();
+  E = e; say = (w, a = 0) => talk(w, a); over = done; ending = false; was_ = fits = card_ = ''; $('field').hidden = false; document.body.classList.add('out'); $('closing').hidden = true; $('loading').hidden = false; $('loading').textContent = 'Saddling up…'; ears();
   try { if (!ready_()) { stop('This browser cannot draw the field. The maps and the war game still work.'); return; } let got = 0; for (const f of files) { const b = got; await fetched(f, n => { got = b + n; $('loading').textContent = `Saddling up… ${(got / 1e6).toFixed(1)} MB`; }); } }
   catch (x) { console.error(x); stop('The field could not be loaded. Try again in a moment.'); $('away').onclick = () => stop(); return; }
   if ($('field').hidden) return; if (!handed) { hands(); handed = true; }

@@ -20,5 +20,7 @@ export bool condition_checks() {
     // The whole of the day as it happened: he comes in dry and tired, and the night puts it right.
     set_out(r, 0, 2, 1, 2, 1, 1, 21, 1); int w0 = r.fit[H_WATER]; int r0 = r.fit[H_REST]; int t = 0; while (r.state == 0 && r.mounted == 1 && t < 30000) { int k = K_ON; if (yards_to_go(r) > 1300 && r.speed > 6900) { k = 0; } tick(r, k); r.heard[0] = 0; t += 1; }
     println($"the charge: his water {w0} to {r.fit[H_WATER]}, legs {r0} to {r.fit[H_REST]}; he is {horse_word(r.fit, 0)}; I am {my_word(r.fit, 0)}"); if (r.fit[H_WATER] >= w0 || r.fit[H_REST] >= r0) { good = false; println("FAIL: it cost him nothing"); }
+    // The compass: riding at the town, he heads a little north of west, and the town lies dead ahead.
+    set_out(r, 0, 2, 1, 2, 1, 1, 9, 1); int head = bearing_of(r) * 360 / 65536; int town_ = town_bears(r) * 360 / 65536; if (head != 280 || town_ != 280) { good = false; println($"FAIL: he heads {head} and the town bears {town_}"); } r.angle = r.angle - 16384; if (bearing_of(r) * 360 / 65536 != 10) { good = false; println("FAIL: a quarter turn to the right is not a quarter turn on the compass"); }
     if (good) { println("PASS: care tells, neglect tells, and both are remembered"); } return good;
 }
