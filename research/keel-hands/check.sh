@@ -7,9 +7,21 @@ cd "$(dirname "$0")/../.."; N=research/keel-hands; mkdir -p "$N/build"
 . "$N/sources.sh"
 make_() { out=$1; shift; build/capstanc-native native --strict --release --root . --rt lib/native/rt.cap -o "$N/build/$out" "$@"; chmod 700 "$N/build/$out"; }
 bad=0
-make_ checks $SEEN "$N/programs/checks.cap"; "$N/build/checks" || bad=1
+make_ checks $SEEN "$N/programs/checks.cap"
+make_ instrument_checks $PLAYED "$N/programs/instrument_checks.cap"
 make_ hands $SEEN "$N/programs/hands.cap"
 make_ chopin $PIANO "$N/programs/chopin.cap"
+make_ squeeze $HELD "$N/programs/squeeze.cap"
+make_ rehearse $MOVING $SQUEEZED "$N/programs/rehearse.cap"
+make_ record $RECORDED "$N/programs/record.cap"
+# Each of these is on its own, so they run side by side; what they say is kept and shown in order.
+"$N/build/checks" >"$N/build/said-hands" & a=$!
+"$N/build/instrument_checks" 0 >"$N/build/said-0" & b=$!
+"$N/build/instrument_checks" 1 >"$N/build/said-1" & c=$!
+"$N/build/instrument_checks" 2 >"$N/build/said-2" & d=$!
+if [ -f research/keel-movement/lib/movement.cap ]; then make_ asked $ASKED "$N/programs/asked.cap"; "$N/build/asked" || bad=1; else echo "NOT CHECKED: the shanty as a movement for robots, because research/keel-movement (#1366) is not here"; fi
+for p in $a $b $c $d; do wait "$p" || bad=1; done
+cat "$N/build/said-hands" "$N/build/said-0" "$N/build/said-1" "$N/build/said-2"
 for f in "$N"/refused/*.cap; do
     want=$(sed -n '1s|^// REFUSED: ||p' "$f")
     if said=$(build/capstanc-native native --strict --release --root . --rt lib/native/rt.cap -o "$N/build/refused" $MOVING "$f" 2>&1); then echo "FAIL: accepted: $f"; bad=1
