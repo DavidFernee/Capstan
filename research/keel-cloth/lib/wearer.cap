@@ -17,8 +17,10 @@ export opaque struct Wearer {
     List<int> to;List<int> bar;List<int> wide;
     Person person(){return self.who;}
     Skin body(){return self.skin;}
-    Tape tape(){return self.taped;}
+    Skin skin_(){return self.skin;}Tape tape(){return self.taped;}
     Shape on(){return self.shape;}
+    // Filled out with something worn, to at least another's measurements: clothes then go over that.
+    void filled_out(Tape t){List<int> f=self.taped.far;for(int i=0;i<f.len();i+=1){f[i]=m_max(f[i],t.far[i]);}for(int r=0;r<TRUNK_ROWS;r+=1){int y=TRUNK_LOW+r*TRUNK_STEP;for(int i=0;i<ROUND;i+=1){int g=self.taped.girth(y,bearing_of(i))*256/10;self.shape.trunk[r*ROUND+i]=g;self.shape.felt[r*ROUND+i]=g;}}}
     void stand(List<int> j){for(int i=0;i<SMOOTH;i+=1){self.take(j);}self.bring();self.bring();self.shape.settle();}
     void move(List<int> j){self.take(j);self.bring();}
     void take(List<int> j){
@@ -68,7 +70,7 @@ int limb_wide(Skin k,int part,int along){
     int all=0;int most=0;for(int i=0;i<16;i+=1){P3 p=k.at(part,along,i*256,0).p;P3 q=k.at(part,along,i*256+2048,0).p;int e=m_len(p_sub(p,q));all+=e;most=m_max(most,e);}return (all/16+most)/40+1;
 }
 export Wearer wearer(Person p){
-    Skin k=skin_of(p.build);Shape s=nobody();Tape tp=measured(k);Wearer w=new Wearer{who:p,skin:k,taped:tp,shape:s,hands:new List<int>(4,0),ring:new List<int>(EACH*SMOOTH,0),sum:new List<int>(EACH,0),at_rest:rest_joints(),at_:0,sleeve:false,to:new List<int>(12,0),bar:new List<int>(),wide:new List<int>()};
+    Skin k=skin_of(p.build);Shape s=nobody();Tape tp=measured(k,p.build);Wearer w=new Wearer{who:p,skin:k,taped:tp,shape:s,hands:new List<int>(4,0),ring:new List<int>(EACH*SMOOTH,0),sum:new List<int>(EACH,0),at_rest:rest_joints(),at_:0,sleeve:false,to:new List<int>(12,0),bar:new List<int>(),wide:new List<int>()};
     for(int i=0;i<12;i+=1){s.t0.push(0);s.t1.push(0);s.tc.push(0);s.tm.push(0);}s.long_=450*256;s.floor_=0;
     // The trunk, by height and direction, from the skin itself; below the hip joint the thighs stand out further than it does.
     for(int r=0;r<TRUNK_ROWS;r+=1){int y=TRUNK_LOW+r*TRUNK_STEP;for(int i=0;i<ROUND;i+=1){int b=bearing_of(i);int g=tp.girth(y,b)*256/10;s.trunk.push(g);s.felt.push(g);}}
@@ -82,12 +84,14 @@ export Wearer wearer(Person p){
 // 64 bearings round it. Every garment is cut from these. To ask the body itself takes some hundred times as long.
 const int TAPE_LOW=8600;const int TAPE_STEP=80;const int TAPE_ROWS=88;const int TAPE_ROUND=64;
 export opaque struct Tape {
-    Skin skin;List<int> far;List<int> held_by;
+    Skin skin;List<int> far;List<int> held_by;List<int> bare;      // bare: the body itself, which only what is worn next to it is cut from
     Place at(int part,int along,int bearing,int off){return self.skin.at(part,along,bearing,off);}
     int girth(int y,int bearing){
         int v=m_clamp(y-TAPE_LOW,0,(TAPE_ROWS-1)*TAPE_STEP-1);int r=v/TAPE_STEP;int f=v%TAPE_STEP;int u=(bearing&4095)*TAPE_ROUND;int c=u/4096;int g=u%4096;int d=(c+1)%TAPE_ROUND;List<int> t=self.far;int o=r*TAPE_ROUND;int e=o+TAPE_ROUND;
         int a=t[o+c]*(4096-g)+t[o+d]*g;int b=t[e+c]*(4096-g)+t[e+d]*g;return (a/64*(TAPE_STEP-f)+b/64*f)/TAPE_STEP/64;
     }
+    // The same of the body itself, before anything is under the clothes.
+    int own_girth(int y,int bearing){List<int> l=self.far;self.far=self.bare;int e=self.girth(y,bearing);self.far=l;return e;}
     // Two bones, and how much of the second: bones in the high part, the weight in the low sixteen bits.
     int binding(int y,int bearing){
         int v=m_clamp(y-TAPE_LOW,0,(TAPE_ROWS-1)*TAPE_STEP-1);int r=v/TAPE_STEP;int f=v%TAPE_STEP;int u=(bearing&4095)*TAPE_ROUND;int c=u/4096;int g=u%4096;int d=(c+1)%TAPE_ROUND;List<int> t=self.held_by;int o=r*TAPE_ROUND;int e=o+TAPE_ROUND;
@@ -95,29 +99,46 @@ export opaque struct Tape {
         int w=(((p&65535)*(4096-g)+(q&65535)*g)/4096*(TAPE_STEP-f)+((m&65535)*(4096-g)+(n&65535)*g)/4096*f)/TAPE_STEP;return (k<<16)|w;
     }
 }
-Tape measured(Skin k){
-    Tape t=new Tape{skin:k,far:new List<int>(),held_by:new List<int>()};
+export Tape measured(Skin k,Build who){
+    Tape t=new Tape{skin:k,far:new List<int>(),held_by:new List<int>(),bare:new List<int>()};
     for(int r=0;r<TAPE_ROWS;r+=1){int y=TAPE_LOW+r*TAPE_STEP;int x0=spine_x(y);List<P3> thighs=new List<P3>();
         if(y<=11200){for(int side=0;side<2;side+=1){for(int i=0;i<16;i+=1){int along=m_clamp((9300-m_min(y,9150))*1000/4200,0,1000);thighs.push(k.at(ON_THIGH_L+side*4,along,i*256,0).p);}}}
         for(int c=0;c<TAPE_ROUND;c+=1){int b=c*4096/TAPE_ROUND;int d=m_sin(b);int e2=m_cos(b);Place q=k.at(ON_TRUNK,y,b,0);int e=((q.p.x-x0)*d+q.p.z*e2)/16384;
             // Below the waist what goes round both thighs stands out further than the trunk does.
             if(y<=11200){int far=0;for(int i=0;i<thighs.len();i+=1){far=m_max(far,((thighs[i].x-x0)*d+thighs[i].z*e2)/16384);}int over=m_max(far-e,0);if(y>9700){over=over*(1024-ease_n2((y-9700)*1024/1500))/1024;}e+=over;}
-            t.far.push(e);t.held_by.push(((q.bones&0xF0F)<<16)|m_clamp(q.weight,0,65535));}}
-    return t;
+            t.far.push(e);t.bare.push(e);t.held_by.push(((q.bones&0xF0F)<<16)|m_clamp(q.weight,0,65535));}}
+    if(who.bust>0){over_a_bra(t,1000);}return t;
+}
+// ---- what is worn under everything ----
+// EVERY WOMAN WEARS A BRA, and every other garment is cut, hung and moved over it. So cloth is never drawn into the hollow between the breasts, nor in beneath them: it
+// goes across from the fullest part of one to the fullest part of the other, and falls from there. This is done to the measurements themselves, which every garment
+// takes and the moving cloth lies on, so that nobody who makes a new garment has to think of it. evenly: thousandths of the hollow that is taken out.
+const int BRA_LOW=11750;const int BRA_HIGH=14250;   // tenths of a millimetre up: the bottom of its band, and where its straps begin
+void over_a_bra(Tape t,int evenly){
+    int n=TAPE_ROUND;List<int> f=t.far;int reach=n*11/72;                                // 55 degrees each way
+    for(int r=0;r<TAPE_ROWS;r+=1){int y=TAPE_LOW+r*TAPE_STEP;if(y<BRA_LOW||y>BRA_HIGH){continue;}int by=m_min(m_min(y-BRA_LOW,BRA_HIGH-y)*evenly/250,evenly);List<int> w=new List<int>();for(int c=0;c<n;c+=1){w.push(f[r*n+c]);}
+        for(int c=n/2;c<=n;c+=1){int j=c%n;int best=w[j];for(int a=1;a<=reach;a+=1){int p=w[(j+n-a)%n];int sa=m_sin(a*4096/n);for(int b=1;b<=reach;b+=1){int q=w[(j+b)%n];int e=p*q/1024*m_sin((a+b)*4096/n)/m_max((p*sa+q*m_sin(b*4096/n))/1024,1);best=m_max(best,e);}}f[r*n+j]=w[j]+(best-w[j])*by/1000;}}
+    // Beneath, the band and the cups fill most of the fold: a straight line from the fullest part down to the band, four fifths of the way out to it.
+    for(int c=n/2;c<=n;c+=1){int j=c%n;int top=0;int full=0;for(int r=0;r<TAPE_ROWS;r+=1){int y=TAPE_LOW+r*TAPE_STEP;if(y>=12300&&y<=13500&&f[r*n+j]>full){full=f[r*n+j];top=r;}}int low=(BRA_LOW-TAPE_LOW)/TAPE_STEP;if(top<=low){continue;}int from=f[low*n+j];
+        for(int r=low;r<top;r+=1){int line=from+(full-from)*(r-low)/(top-low);if(line>f[r*n+j]){f[r*n+j]=f[r*n+j]+(line-f[r*n+j])*evenly*8/10000;}}}
 }
 // The bearing (4096ths) that the square walk of lib/shape calls direction i.
-int bearing_of(int i){int q=i*4/ROUND;int f=(i*4%ROUND)*1024/ROUND;int c=1024-f;int d=f;int best=0;int far=1<<40;for(int a=0;a<=1024;a+=4){int e=m_abs(m_sin(a)*c-m_cos(a)*d);if(e<far){far=e;best=a;}}return q*1024+best;}
+export int bearing_of(int i){int q=i*4/ROUND;int f=(i*4%ROUND)*1024/ROUND;int c=1024-f;int d=f;int best=0;int far=1<<40;for(int a=0;a<=1024;a+=4){int e=m_abs(m_sin(a)*c-m_cos(a)*d);if(e<far){far=e;best=a;}}return q*1024+best;}
 int ease_n2(int u){int k=m_clamp(u,0,1024);return k*k/1024*(3072-2*k)/1024;}
 // The layer under everything, and hands, head and shoes: made once, and carried by the bones. Fortieths of a millimetre, as #1219 draws people.
 // What is bare, and what is on the head and feet. However this is filled in, the layer covers from the top of the chest to the middle of
 // the thigh, all the way round: arms, throat and lower legs are all that can be asked for.
-export struct Look { bool bare_arms;bool bare_legs;bool low_neck;int hat;int hat_rgb;int band_rgb;int shoe;int shoe_rgb;int sock_rgb;int sock_high;int hose_rgb;bool wrapped;int plume; }   // sock_high: thousandths of the shin; hose_rgb: 0 none; wrapped: puttees, in the colour of the socks; plume: its colour, 0 none
+export struct Look { bool bare_arms;bool bare_legs;bool low_neck;int hat;int hat_rgb;int band_rgb;int shoe;int shoe_rgb;int sock_rgb;int sock_high;int hose_rgb;bool wrapped;int plume;int bra;int bra_rgb; }   // sock_high: thousandths of the shin; hose_rgb: 0 none; wrapped: puttees, in the colour of the socks; plume: its colour, 0 none; bra: which of lib/bra a woman has on, or -1 for one that is put on as a garment
 export const int ANKLE_BOOTS=0;export const int FLATS=1;export const int HIGH_BOOTS=2;export const int TRAINERS=3;
-export Look plain_look(){return new Look{bare_arms:false,bare_legs:false,low_neck:false,hat:0,hat_rgb:0,band_rgb:0,shoe:ANKLE_BOOTS,shoe_rgb:0x2B211A,sock_rgb:0x23262B,sock_high:0,hose_rgb:0,wrapped:false,plume:0};}
-export Look summer_look(){Look l=plain_look();l.bare_arms=true;l.bare_legs=true;l.low_neck=true;l.shoe=FLATS;l.shoe_rgb=0xB59A78;return l;}
+export Look plain_look(){return new Look{bare_arms:false,bare_legs:false,low_neck:false,hat:0,hat_rgb:0,band_rgb:0,shoe:ANKLE_BOOTS,shoe_rgb:0x2B211A,sock_rgb:0x23262B,sock_high:0,hose_rgb:0,wrapped:false,plume:0,bra:0,bra_rgb:0xC9B8A6};}
+export Look summer_look(){Look l=plain_look();l.bare_arms=true;l.bare_legs=true;l.low_neck=true;l.bra=5;l.shoe=FLATS;l.shoe_rgb=0xB59A78;return l;}
+// The layer under everything goes straight across a woman's chest too, as all cloth does.
+void goes_across(Soup s,Tape k){List<int> t=s.t;for(int i=0;i<t.len();i+=18){for(int c=0;c<3;c+=1){int q=i+3+c*5;int y=t[q+1];if(y<BRA_LOW||y>BRA_HIGH||t[q]>=0){continue;}int x0=spine_x(y);int x=t[q]-x0;int z=t[q+2];int e=m_isqrt(x*x+z*z);if(e<200){continue;}
+    // Its bearing: near enough by halves, for the cloth and the skin differ little to either side.
+    int lo=2048;int hi=4096;for(int n=0;n<10;n+=1){int m=(lo+hi)/2;if(x*m_cos(m)-z*m_sin(m)>0){lo=m;}else{hi=m;}}int far=k.girth(y,lo)-UNDER;if(far>e){t[q]=x0+x*far/e;t[q+2]=z*far/e;}}}}
 export Soup under_layer(Wearer w,Look l){
     Person p=w.who;Clothes c0=p.wears;Person k=new Person{name:p.name,build:p.build,face:p.face,hair:p.hair,wears:new Clothes{top:c0.top,legs:c0.legs,shirt:c0.shirt,trousers:c0.trousers,boots:c0.boots,vest:0,hat:m_min(l.hat,1),hat_rgb:0},feels:p.feels};Skin b=w.skin;Soup s=soup();
-    int top=14950;if(l.low_neck){top=13350;}sheath(s,b,ON_TRUNK,8700,top,72,96,-UNDER,CLOTH,LINING);int throat=s.t.len();sheath(s,b,ON_TRUNK,top-100,16280,46,80,0,SKIN,k.face.skin);
+    int top=14950;if(l.low_neck){top=13350;}sheath(s,b,ON_TRUNK,8700,top,72,96,-UNDER,CLOTH,LINING);if(p.build.bust>0){goes_across(s,w.taped);}int throat=s.t.len();sheath(s,b,ON_TRUNK,top-100,16280,46,80,0,SKIN,k.face.skin);
     // Under the jaw the neck goes up inside the head, and in front it is drawn in so as not to come out through the chin.
     for(int i=throat;i<s.t.len();i+=18){for(int c=0;c<3;c+=1){int q=i+3+c*5;int up=s.t[q+1]-15330;if(up>0&&s.t[q]<350){int by=1000-m_min(up*4/10,220)*m_min(350-s.t[q],300)/300;s.t[q]=s.t[q]*by/1000;s.t[q+2]=s.t[q+2]*by/1000;}}}
     for(int side=0;side<2;side+=1){int o=side*4;int z=1-side*2;int fore=(4+side*2)*257;int ft=9+side*3;
