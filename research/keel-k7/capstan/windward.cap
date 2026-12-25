@@ -1,0 +1,127 @@
+// Windward on K7: the sailing game's rules, in strict Capstan. Integers only,
+// no allocation after game_new, so the same source gives the same voyage in
+// the native build, the C build and the browser. Developed from the K5
+// simulation. A teaching game: not a navigation aid or a performance model.
+// Positions in mm east and north of 37.862 S 144.918 E; speeds in mm/s; angles
+// in tenths of a degree clockwise from north; a tick is a tenth of a second.
+export struct Game {
+    int time;int e;int n;int heading;int target;int wind;int gale;int speed;
+    int trim;int angle;int side;bool helped;bool tacking;int mark;int status;
+    int ce;int cn;int good;int counted;int offing;int rel;int power;Shore shore;
+}
+export int g_norm(int a){int v=a%3600;if(v<0){v+=3600;}return v;}
+export int g_signed(int a){int v=g_norm(a);if(v>1800){v-=3600;}return v;}
+export int g_sin(int a){ // Bhaskara, scaled 1000
+    int v=g_norm(a);int sign=1;if(v>1800){v-=1800;sign=-1;}int p=v*(1800-v);return sign*4000*p/(4050000-p);
+}
+export int g_cos(int a){return g_sin(a+900);}
+export int g_toward(int v,int to,int by){return v+m_clamp(to-v,-by,by);}
+export int g_bearing(int de,int dn){
+    int best=-9000000000000000;int at_=0;
+    for(int i=0;i<3600;i+=60){int d=de/100*g_sin(i)+dn/100*g_cos(i);if(d>best){best=d;at_=i;}}
+    int mid=at_;for(int i=mid-60;i<=mid+60;i+=5){int d=de/100*g_sin(i)+dn/100*g_cos(i);if(d>best){best=d;at_=i;}}
+    return g_norm(at_);
+}
+// The course: out from Williamstown, down towards St Kilda, up to Station Pier.
+export int mark_count(){return 4;}
+export int mark_e(int i){if(i==0){return 1500000;}if(i==1){return 2100000;}if(i==2){return 700000;}return -350000;}
+export int mark_n(int i){if(i==0){return -900000;}if(i==1){return 700000;}if(i==2){return 1350000;}return 150000;}
+export Game game_new(){
+    return new Game{time:0,e:-300000,n:-150000,heading:1150,target:1150,wind:2050,gale:6400,speed:1400,trim:300,angle:300,side:-1,helped:true,
+        tacking:false,mark:0,status:0,ce:0,cn:0,good:0,counted:0,offing:600,rel:900,power:0,shore:shore()};
+}
+// Apparent wind on the bow, signed: positive from starboard.
+export int g_apparent(Game g){
+    int r=g_signed(g.wind-g.heading);int ax=g.gale*g_cos(r)/1000+g.speed;int ay=m_abs(g.gale*g_sin(r)/1000);
+    int b=g_bearing(ay,ax);if(r<0){return -b;}return b;
+}
+export int g_ideal(int rel){return m_clamp(m_abs(rel)*62/100-130,120,800);}
+export int g_draw(Game g){ // how well the sails draw, permille
+    int a=m_abs(g.rel);if(a<330){return 0;}
+    int off=m_abs(g.angle-g_ideal(g.rel));return m_clamp(1040-off*off/55,0,1000);
+}
+// Commands: 1 helm by v, 2 trim by v, 3 tack or gybe, 4 trimming help on/off, 5 helm to v.
+export void game_do(Game g,int what,int v){
+    if(g.status!=0){return;}
+    if(what==1&&!g.tacking){g.target=g_norm(g.target+m_clamp(v,-300,300));}
+    if(what==2){g.helped=false;g.trim=m_clamp(g.trim+m_clamp(v,-200,200),80,850);}
+    if(what==4){g.helped=v!=0;}
+    if(what==5&&!g.tacking){g.target=g_norm(v);}
+    if(what==3&&!g.tacking){
+        // Up to 110 degrees off the wind she tacks through it; deeper, she gybes.
+        int r=g_signed(g.wind-g.heading);int other=-1;if(r<0){other=1;}
+        int to=other*560;if(m_abs(r)>1100){to=other*m_max(m_abs(r),1350);}
+        g.target=g_norm(g.wind-to);if(m_abs(g_signed(g.target-g.heading))>60){g.tacking=true;}
+    }
+}
+export void game_tick(Game g){
+    if(g.status!=0||g.time>=360000){return;}
+    g.time+=1;
+    // The sea breeze breathes: a tenth or so in strength, a few degrees in direction.
+    g.gale=6400+(soft(g.time,40,310)-512)*1700/1024;g.wind=2050+(soft(g.time,900,900)-512)*110/1024;
+    int way=2;if(g.speed<600){way=1;}
+    g.heading=g_norm(g.heading+m_clamp(g_signed(g.target-g.heading),-way,way));
+    if(g.tacking&&g.heading==g.target){g.tacking=false;}
+    g.rel=g_apparent(g);if(g.helped){g.trim=g_ideal(g.rel);}
+    int side=-1;if(g.rel>0){side=1;}
+    if(side!=g.side){g.side=side;g.angle=90;}
+    g.angle=g_toward(g.angle,g.trim,4);
+    int a=m_abs(g.rel);int draw=g_draw(g);
+    // Best on a broad reach, poor close to the wind, a little less dead aft.
+    int polar=m_clamp((a-300)*3,0,1000);if(a>1250){polar=1000-(a-1250)*42/100;}
+    g.power=g_toward(g.power,draw*polar/1000,14);
+    int want=g.power*m_min(g.gale,9000)*52/100000;
+    int gain=3;if(want<g.speed){gain=2;}if(g.tacking){gain=1;}
+    g.speed=g_toward(g.speed,want,gain);
+    int ne=g.ce+g.speed*g_sin(g.heading);int nn=g.cn+g.speed*g_cos(g.heading);
+    g.e+=ne/10000;g.n+=nn/10000;g.ce=ne%10000;g.cn=nn%10000;
+    g.good+=draw;g.counted+=1;
+    if(g.time%10==0){
+        g.offing=-inland(g.shore,g.e/1000,g.n/1000);if(g.offing<45){g.status=2;g.speed=0;}
+        int de=(mark_e(g.mark)-g.e)/1000;int dn=(mark_n(g.mark)-g.n)/1000;
+        if(de*de+dn*dn<70*70){g.mark+=1;if(g.mark>=mark_count()){g.mark=mark_count()-1;g.status=1;}}
+        if(m_abs(g.e)>6500000||m_abs(g.n)>6500000){g.status=3;}
+    }
+}
+export int game_read(Game g,int i){
+    int de=mark_e(g.mark)-g.e;int dn=mark_n(g.mark)-g.n;int lee=g.side;
+    if(i==0){return g.e;}if(i==1){return g.n;}if(i==2){return g.heading;}if(i==3){return g.speed;}if(i==4){return g.rel;}
+    if(i==5){return g.trim;}if(i==6){return g_ideal(g.rel);}if(i==7){return g.angle;}
+    if(i==8){int a=g_sin(m_min(m_abs(g.rel),1800));return lee*(700+g.power*a/1000*g.gale/1000*95/100)*1;}
+    if(i==9){return lee;}
+    if(i==10){if(g.angle<255){return 0;}if(g.angle<490){return 1;}return 2;}
+    if(i==11){if(g_draw(g)<250){return 1;}return 0;}
+    if(i==12){return g.mark;}if(i==13){return mark_e(g.mark);}if(i==14){return mark_n(g.mark);}
+    if(i==15){return g_bearing(de,dn);}if(i==16){return m_isqrt(de/1000*(de/1000)+dn/1000*(dn/1000));}
+    if(i==17){return g.time;}if(i==18){return g.status;}if(i==19){return g.target;}if(i==20){return g.wind;}if(i==21){return g.gale;}
+    if(i==22){if(g.counted==0){return 0;}return g.good/g.counted;}
+    if(i==23){return g.offing;}if(i==24){return g_draw(g);}
+    if(i==25){if(g.helped){return 1;}return 0;}if(i==26){if(g.tacking){return 1;}return 0;}
+    return 0;
+}
+
+// Company on the way: who = 0..2 dolphins, 3 the albatross.
+// what = 0 east mm, 1 north mm, 2 height mm, 3 heading, 4 pitch mdeg, 5 roll mdeg.
+export int wild_read(Game g,int who,int what,int centi){
+    int t=g.time*10+m_clamp(centi,0,9);  // hundredths of a second
+    if(who<3){
+        // The pod rides the bow for 45 seconds in every 100.
+        int cycle=(t+1500)%10000;int period=370+who*24;int p=(t+who*137)%period;int fly=150;
+        int up=-2600;int pitch=0;
+        if(cycle<4500&&p<fly){int u=p*1000/fly;up=-500+u*(1000-u)*76/10000;pitch=(500-u)*88;}
+        int ahead=9500+who*2600+(p*2400)/period;int out=(5200+who*1700)*-g.side;
+        int fe=g_sin(g.heading);int fn=g_cos(g.heading);
+        if(what==0){return g.e+(ahead*fe-out*fn)/1000;}if(what==1){return g.n+(ahead*fn+out*fe)/1000;}
+        if(what==2){return up;}if(what==3){return g.heading;}if(what==4){return pitch;}return 0;
+    }
+    // The albatross works back and forth across the wind, low then high.
+    int a=(t*3600/2600)%3600;int b=(a*2)%3600;
+    int across=34000*g_sin(a)/1000;int along=9000*g_sin(b)/1000-6000;
+    int we=g_sin(g.wind);int wn=g_cos(g.wind);
+    int de=34*g_cos(a);int dn=18*g_cos(b);
+    if(what==0){return g.e+(across*wn+along*we)/1000;}if(what==1){return g.n+(along*wn-across*we)/1000;}
+    if(what==2){return 9500+5200*g_sin(b+600)/1000;}
+    if(what==3){return g_bearing((de*wn+dn*we)/10,(dn*wn-de*we)/10);}
+    if(what==4){return 9*g_cos(b+600);}
+    return -36*g_sin(a);
+}

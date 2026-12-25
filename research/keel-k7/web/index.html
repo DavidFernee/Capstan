@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Keel K7 sea trial</title>
+<meta name="claude:search" content="Real-time 3D viewer and GPU benchmark for the Keel K7 renderer. Orbit two topsail schooners, a cable-stayed bridge and the Melbourne skyline across Hobsons Bay, change the sun, cloud and wind, and run a fixed benchmark on your own graphics hardware. Full-screen WebGL ocean scene with a slim control bar; also a sailing ship demo or GPU test.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Saira+Semi+Condensed:wght@400;500;700&display=swap">
+<style>
+:root{color-scheme:dark;--sea:#0d2a30;--deep:#071a1f;--foam:#e9efe9;--dim:#a9bdba;--varnish:#c4532b}
+*{box-sizing:border-box;min-width:0}html,body{height:100%}
+body{margin:0;background:var(--deep);color:var(--foam);font:16px/1.45 "Saira Semi Condensed","Arial Narrow",sans-serif;overflow:hidden;display:grid;grid-template-rows:minmax(0,1fr) auto}
+button,input{font:inherit;color:inherit}button{cursor:pointer;min-height:44px;border:0;background:none;padding:0 14px}
+:focus-visible{outline:2px solid var(--foam);outline-offset:-3px}
+#view{position:relative;overflow:hidden;background:linear-gradient(#5b7f9b,#b9c8c6 62%,#12363c 62.4%,#0b2429)}
+canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab;display:block}
+h1{position:absolute;left:20px;top:14px;margin:0;font-size:clamp(24px,3.4vw,38px);line-height:1.05;font-weight:700;pointer-events:none;text-shadow:0 1px 12px #0009}
+h1 small{display:block;font-size:15px;font-weight:500;line-height:1.4;margin-top:4px}
+#wait{position:absolute;left:20px;bottom:20px;right:20px;max-width:60ch;margin:0;text-shadow:0 1px 8px #000}
+#bar{display:flex;flex-wrap:wrap;background:var(--sea);align-items:stretch}
+#bar button{font-weight:500}#bar button[aria-pressed=true]{background:var(--varnish);color:#fff}
+#tabs{display:flex;overflow-x:auto;flex:1 1 320px;scrollbar-width:thin}#tabs button{flex:none}#bar .gap{display:none}
+.pane{position:absolute;right:0;bottom:0;width:min(440px,100%);max-height:100%;overflow:auto;background:#0b2429f2;padding:18px 20px}
+.pane[hidden]{display:none}.pane h2{margin:0 0 6px;font-size:22px;line-height:1.1}.pane p{margin:0 0 12px;color:var(--dim)}
+label{display:grid;grid-template-columns:7.5em minmax(0,1fr) 3.4em;gap:10px;align-items:center;min-height:44px}label output{text-align:right;font-variant-numeric:tabular-nums}
+input[type=range]{width:100%;accent-color:var(--varnish)}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;margin:8px 0 12px}td,th{padding:6px 0;text-align:right;font-weight:400}th{color:var(--dim)}td:first-child,th:first-child{text-align:left}
+@media(max-width:780px){#bar button{padding:0 9px;font-size:15px}}
+.go{background:var(--varnish);color:#fff;font-weight:700}
+</style></head><body>
+<main id="view"><canvas id="gl" tabindex="0" aria-label="3D scene. Drag to orbit, scroll or pinch to zoom, arrow keys to turn."></canvas>
+<h1><span id="name">Enterprize</span><small id="note"></small></h1><p id="wait" role="status">Loading the scene…</p>
+<section class="pane" id="light" hidden><h2>Light and weather</h2>
+<label>Sun height<input id="el" type="range" min="1" max="75" step="0.5"><output></output></label>
+<label>Sun bearing<input id="az" type="range" min="-180" max="180" step="1"><output></output></label>
+<label>Cloud<input id="cl" type="range" min="0" max="100" step="1"><output></output></label>
+<label>Storm<input id="st" type="range" min="0" max="100" step="1"><output></output></label>
+<label>Wind<input id="wi" type="range" min="1" max="16" step="0.2"><output></output></label></section>
+<section class="pane" id="bench" hidden><h2>Benchmark this GPU</h2>
+<p>Four fixed scenes at 1920 × 1080 with 4× multisampling: 40 frames to warm up, then 240 measured. Keep this tab in front; it takes about 20 seconds at 60 Hz.</p>
+<button class="go" id="run">Run the benchmark</button><div id="out" aria-live="polite"></div><button id="copy" hidden>Copy full report</button></section>
+</main>
+<nav id="bar" aria-label="Scenes"><div id="tabs"><button data-s="0">Enterprize</button><button data-s="6">Hobsons Bay</button><button data-s="7">Skyline</button><button data-s="8">From above</button><button data-s="1">Alma Doepel</button><button data-s="2">West Gate</button><button data-s="3">Under the bridge</button><button data-s="4">On deck</button><button data-s="5">Helm</button><button data-s="9">Aloft</button></div><span class="gap"></span><button id="bl" aria-expanded="false">Light</button><button id="bb" aria-expanded="false">Benchmark</button><button id="bp">Pause</button></nav>
+<script src="k7web.js"></script>
+<script>
+{
+const $=i=>document.getElementById(i),cv=$('gl'),wait=$('wait');
+const NAMES=['enterprize','alma','westgate','bay'],NEED=[[0],[1],[2],[2,0],[0],[0],[3,2,0],[3,2],[3,2],[0]];
+const TITLE=['Enterprize','Alma Doepel','West Gate Bridge','Enterprize, under the West Gate','On deck','At the helm','Hobsons Bay, 7.30 pm','Melbourne from Williamstown','Above Hobsons Bay','Aloft at the fore gaff'];
+let M,raw=[],views=[],handle=[],scene=0,V=null,cam=null,time=12000,paused=matchMedia('(prefers-reduced-motion:reduce)').matches,tier=1,scale=1,W=0,H=0,busy=false,ready=false,gpu='',ext=null,gl=null,once=true;
+const say=t=>{wait.textContent=t;wait.hidden=!t};
+async function fetchPack(i){
+  if(raw[i])return;const r=await fetch(NAMES[i]+'.k7.txt');if(!r.ok)throw Error('scene file missing');
+  const rd=r.body.getReader(),parts=[];let n=0;for(;;){const{done,value}=await rd.read();if(done)break;parts.push(value);n+=value.length;say(`Loading geometry… ${(n/1048576).toFixed(1)} MB`)}
+  const txt=await new Blob(parts).text(),bin=Uint8Array.from(atob(txt.trim()),c=>c.charCodeAt(0));
+  raw[i]=new Uint8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
+}
+function withBytes(b,f){const p=M._malloc(b.length+384);M.HEAPU8.set(b,p);const r=f(p,b.length);M._free(p);return r}
+function upload(i){if(handle[i])return;
+  const h=withBytes(raw[i],(p,n)=>{const c=M._w_views(p,n,p+((n+7)&~7));if(!c)throw Error('scene refused by the validator');
+    const o=(p+((n+7)&~7))>>2;views[i]=[...Array(c)].map((_,k)=>[...M.HEAP32.subarray(o+24*k,o+24*k+24)]);return M._w_pack(p,n)});
+  if(!h)throw Error('upload refused');handle[i]=h}
+function base(s){
+  if(s==9){const v=views[0][0].slice();[v[0],v[1],v[2],v[3],v[4],v[5],v[6]]=[-4900,10300,1500,-2300,10400,-500,800];v[7]=165000;v[8]=9000;v[13]=1100;return v}
+  if(s>5)return views[3][s-6].slice();
+  if(s<3)return views[s][0].slice();
+  if(s==4){const v=views[0][0].slice();[v[0],v[1],v[2],v[3],v[4],v[5],v[6]]=[1200,3400,600,-12000,5200,0,1000];v[9]=560;v[23]=250;return v}
+  if(s==5){const v=views[0][0].slice();[v[0],v[1],v[2],v[3],v[4],v[5],v[6]]=[13000,5600,5000,5300,2900,0,680];return v}
+  const v=views[0][0].slice();[v[0],v[1],v[2],v[3],v[4],v[5],v[6]]=[88000,3200,-108000,122000,22000,-62000,820];v[7]=250000;v[8]=30000;v[21]=60000;return v}
+function setCam(v){const d=[v[0]-v[3],v[1]-v[4],v[2]-v[5]],r=Math.hypot(...d);cam={r,a:Math.atan2(d[2],d[0]),e:Math.asin(d[1]/r),r0:r}}
+function draws(s){const gate=[handle[2],-1750000,0,-3614000,-4000,0];if(s==6)return[[handle[3],0,0,0,0,0],gate,[handle[0],0,0,0,45000,1]];if(s==7||s==8)return[[handle[3],0,0,0,0,0],gate];return s==3?[[handle[2],0,0,0,0,0],[handle[0],118000,0,-70000,0,1]]:[[handle[s>3?0:s],0,0,0,0,s==2?0:1]]}
+function submit(s,v,ms){const p=M._w_frame()>>2,F=M.HEAP32,d=draws(s);F[p+1]=ms|0;for(let i=0;i<24;i++)F[p+2+i]=v[i]|0;F[p+26]=d.length;d.forEach((x,i)=>x.forEach((y,k)=>F[p+27+8*i+k]=y));d.forEach((x,i)=>{F[p+33+8*i]=0;F[p+34+8*i]=0});return M._w_submit()}
+function eye(v){const c=cam;v[0]=v[3]+c.r*Math.cos(c.e)*Math.cos(c.a);v[1]=Math.max(700,v[4]+c.r*Math.sin(c.e));v[2]=v[5]+c.r*Math.cos(c.e)*Math.sin(c.a);return v}
+function size(){const r=$('view').getBoundingClientRect(),k=Math.min(devicePixelRatio||1,2)*scale,cap=Math.min(1,Math.sqrt((tier?3.2e6:3e5)/(r.width*r.height*k*k)));const w=Math.max(16,Math.round(r.width*k*cap)),h=Math.max(16,Math.round(r.height*k*cap));if(w!=W||h!=H)target(w,h)}
+function target(w,h){W=w;H=h;cv.width=w;cv.height=h;const e=M._w_target(w,h,4);if(e)throw Error('render target refused ('+e+')')}
+async function show(s){if(busy)return;busy=true;try{for(const i of NEED[s]){await fetchPack(i);upload(i)}scene=s;V=base(s);setCam(V);dials();document.querySelectorAll('[data-s]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.s==s));$('name').textContent=TITLE[s];say('');once=true}catch(e){say('This scene could not be shown: '+e.message)}busy=false}
+const D={el:[8,1000],az:[7,1000],cl:[9,10],st:[23,10],wi:[11,100]},unit={el:'°',az:'°',cl:'%',st:'%',wi:' m/s'};
+function dials(){for(const k in D){let x=V[D[k][0]]/D[k][1];if(k=='az')x=((x+540)%360)-180;$(k).value=x;$(k).nextElementSibling.textContent=Math.round(x*10)/10+unit[k]}}
+for(const k in D)$(k).addEventListener('input',e=>{V[D[k][0]]=Math.round(e.target.value*D[k][1]);e.target.nextElementSibling.textContent=e.target.value+unit[k];pend=performance.now();once=true});
+let pend=0,skyV=null,ft=[],lastT=0,shown=0;
+function frame(t){requestAnimationFrame(frame);if(!ready||busy||!V||benching)return;const dt=Math.min(100,t-lastT);lastT=t;if(!paused)time+=dt;if(paused&&!once)return;
+  size();const v=eye(V.slice());
+  // The sky is rebuilt only when the light changes: hold it while a dial moves.
+  if(skyV&&pend&&t-pend<140)for(const i of[7,8,9,23])v[i]=skyV[i];else{skyV=v.slice();pend=0;once=false}
+  const e=submit(scene,v,time%86400000);if(e==-5){once=true;return}if(e){say('Renderer stopped ('+e+')');return}
+  ft.push(dt);if(ft.length>=60){const m=ft.reduce((a,b)=>a+b)/ft.length;ft=[];if(!paused){if(m>40&&scale>.5&&tier)scale*=.8;$('note').textContent=`${Math.round(1000/m)} fps at ${W} × ${H}, ${(M._w_count(1)/1e6).toFixed(2)} M triangles`}}}
+const pts=new Map;let pinch=0;
+cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);pts.set(e.pointerId,[e.clientX,e.clientY]);pinch=0});
+cv.addEventListener('pointermove',e=>{const p=pts.get(e.pointerId);if(!p||!cam)return;const dx=e.clientX-p[0],dy=e.clientY-p[1];p[0]=e.clientX;p[1]=e.clientY;
+  if(pts.size==2){const[a,b]=[...pts.values()],d=Math.hypot(a[0]-b[0],a[1]-b[1]);if(pinch)zoom(pinch/d);pinch=d;return}turn(dx*.005,dy*.004)});
+for(const n of['pointerup','pointercancel'])cv.addEventListener(n,e=>{pts.delete(e.pointerId);pinch=0});
+const turn=(a,e)=>{if(!cam)return;cam.a+=a;cam.e=Math.min(1.2,Math.max(-.6,cam.e+e));once=true},zoom=k=>{if(!cam)return;cam.r=Math.min(cam.r0*3,Math.max(cam.r0*.18,cam.r*k));once=true};
+cv.addEventListener('wheel',e=>{e.preventDefault();zoom(Math.exp(e.deltaY*.001))},{passive:false});
+cv.addEventListener('keydown',e=>{const k={ArrowLeft:[-.06,0],ArrowRight:[.06,0],ArrowUp:[0,.04],ArrowDown:[0,-.04]}[e.key];if(k){e.preventDefault();turn(...k)}else if(e.key=='+'||e.key=='=')zoom(.9);else if(e.key=='-')zoom(1.1)});
+document.querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>show(+b.dataset.s));
+const pane=(b,p,o,q)=>$(b).onclick=()=>{$(p).hidden=!$(p).hidden;$(q).hidden=true;$(b).setAttribute('aria-expanded',!$(p).hidden);$(o).setAttribute('aria-expanded',false)};pane('bl','light','bb','bench');pane('bb','bench','bl','light');
+$('bp').onclick=()=>{paused=!paused;$('bp').textContent=paused?'Play':'Pause'};$('bp').textContent=paused?'Play':'Pause';
+let benching=false,report=null;
+const raf=()=>new Promise(r=>requestAnimationFrame(r)),pct=(a,p)=>a.slice().sort((x,y)=>x-y)[Math.min(a.length-1,Math.floor(a.length*p))];
+async function bench(frames=240,w=1920,h=1080){
+  if(benching||busy||!ready)return null;benching=true;try{for(const i of[0,1,2,3]){await fetchPack(i);upload(i)}}catch(e){benching=false;$('out').textContent=e.message;return null}say('');
+  const res=[];try{target(w,h);
+    for(const s of[0,1,2,6]){const v=base(s),gpuMs=[],cpu=[],gap=[],q=[];let bad=0,last=0,drop=0;
+      for(let i=0;i<frames+40;){await raf();
+        while(q.length&&ext&&gl.getQueryParameter(q[0][0],gl.QUERY_RESULT_AVAILABLE)){const[a,k]=q.shift();if(gl.getParameter(ext.GPU_DISJOINT_EXT))bad++;else if(k>=40)gpuMs.push(gl.getQueryParameter(a,gl.QUERY_RESULT)/1e6);gl.deleteQuery(a)}
+        let a=null;if(ext){a=gl.createQuery();gl.beginQuery(ext.TIME_ELAPSED_EXT,a)}
+        const t0=performance.now(),e=submit(s,v,8000+i*16);if(ext)gl.endQuery(ext.TIME_ELAPSED_EXT);
+        if(e==-5){drop++;if(a)gl.deleteQuery(a);continue}if(e)throw Error('submit '+e);if(a)q.push([a,i]);
+        const n=performance.now();if(!ext){gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array(4));if(i>=40)gpuMs.push(performance.now()-t0)}
+        if(i>=40){cpu.push(n-t0);if(last)gap.push(n-last)}last=n;i++;if(i%20==0)$('out').textContent=`${TITLE[s]}: ${i} of ${frames+40}`}
+      for(let k=0;k<30&&q.length;k++){await raf();while(q.length&&gl.getQueryParameter(q[0][0],gl.QUERY_RESULT_AVAILABLE)){const[a,j]=q.shift();if(j>=40)gpuMs.push(gl.getQueryParameter(a,gl.QUERY_RESULT)/1e6);gl.deleteQuery(a)}}
+      const st=a=>a.length?{n:a.length,p50:+pct(a,.5).toFixed(3),p95:+pct(a,.95).toFixed(3),p99:+pct(a,.99).toFixed(3),max:+Math.max(...a).toFixed(3)}:null;
+      const hash=[...new Uint8Array(await crypto.subtle.digest('SHA-256',raw[s==6?3:s]))].map(x=>x.toString(16).padStart(2,'0')).join('');
+      res.push({scene:TITLE[s],pack_sha256:hash,draws:M._w_count(0),triangles:M._w_count(1),gpu_ms:st(gpuMs),submit_cpu_ms:st(cpu),frame_interval_ms:st(gap),busy_ticks:drop,disjoint:bad})}
+    report={benchmark:'keel-k7/web/2',date:new Date().toString(),renderer:gpu,user_agent:navigator.userAgent,width:w,height:h,samples:4,frames,timer:ext?'EXT_disjoint_timer_query_webgl2':'submit plus one-pixel readback',device_bytes:M._w_count(2)*1024,uploads:M._w_count(5),shader_compiles:M._w_count(4),results:res};
+    const o=$('out');o.textContent='';const p=document.createElement('p');p.textContent=gpu;o.append(p);const t=document.createElement('table');t.innerHTML='<tr><th>GPU ms per frame<th>median<th>95%<th>99%</tr>';
+    for(const r of res){const tr=t.insertRow();for(const c of[r.scene,r.gpu_ms?.p50,r.gpu_ms?.p95,r.gpu_ms?.p99])tr.insertCell().textContent=c??'–'}o.append(t);$('copy').hidden=false}
+  catch(e){$('out').textContent='The benchmark stopped: '+e.message}
+  benching=false;W=0;once=true;return report}
+$('run').onclick=()=>bench();window.k7bench=bench;window.k7show=show;
+$('copy').onclick=async()=>{const s=JSON.stringify(report,null,1);try{await navigator.clipboard.writeText(s);$('copy').textContent='Copied'}catch{const a=document.createElement('textarea');a.value=s;a.rows=8;a.style.width='100%';$('out').append(a);a.select()}};
+// Extensions die with a lost context, so they are enabled again on every open.
+function open(){if(!gl.getExtension('EXT_color_buffer_float'))throw Error('no floating-point targets');ext=gl.getExtension('EXT_disjoint_timer_query_webgl2');const e=M._w_open(tier);if(e)throw Error(M.UTF8ToString(M._w_error()));handle=[];W=0}
+cv.addEventListener('webglcontextlost',e=>{e.preventDefault();ready=false;M._w_lost();say('The graphics device was lost. Restoring…')});
+cv.addEventListener('webglcontextrestored',()=>{try{open();for(const i in raw)if(raw[i])upload(i);ready=true;once=true;say('')}catch(e){say('Could not restore: '+e.message)}});
+(async()=>{try{
+  M=await K7();const c=M._w_context();if(c)throw Error('this browser has no WebGL 2 with floating-point targets');
+  gl=M.GL.currentContext.GLctx;const d=gl.getExtension('WEBGL_debug_renderer_info');gpu=d?gl.getParameter(d.UNMASKED_RENDERER_WEBGL):gl.getParameter(gl.RENDERER);
+  tier=/swiftshader|llvmpipe|softpipe|basic render/i.test(gpu)?0:1;say('Preparing the renderer…');await raf();open();await show(0);ready=true;
+}catch(e){say('The renderer could not start: '+e.message)}})();requestAnimationFrame(frame);
+}
+</script></body></html>

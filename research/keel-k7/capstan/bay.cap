@@ -1,0 +1,424 @@
+// Hobsons Bay and Melbourne, at true scale and position. Metres here, millimetres
+// in the mesh. +X is east, +Z is south; the origin is an anchorage in the bay.
+//
+// Provenance. Shoreline: see coast.cap. Named towers: published architectural
+// heights, positions to about a city block. Summits: published heights and
+// coordinates, shapes simplified. Everything else (the remaining towers,
+// houses, trees, tanks, cranes, relief on the plain) is generated to match the
+// character of each district and is NOT a record of real buildings.
+export int east(int lon){return (lon-144918000)*8789/100000;}      // degrees * 1e6 -> m
+export int north(int lat){return (lat+37862000)*11099/100000;}
+export P3 at(int e,int n,int up){return p3(e*1000,up*1000,-n*1000);}
+// Deterministic hash noise, 0..1023.
+export int dice(int a,int b){int h=mix_hash(mix_hash(977,a),b);return (h>>>20)&1023;}
+export int soft(int x,int y,int cell){
+    int i=x/cell;if(x<0){i-=1;}int j=y/cell;if(y<0){j-=1;}
+    int u=(x-i*cell)*1024/cell;int v=(y-j*cell)*1024/cell;u=u*u/1024*(3072-2*u)/1024;v=v*v/1024*(3072-2*v)/1024;
+    int a=dice(i,j)*(1024-u)+dice(i+1,j)*u;int b=dice(i,j+1)*(1024-u)+dice(i+1,j+1)*u;
+    return (a/1024*(1024-v)+b/1024*v)/1024;
+}
+export struct Shore { List<int> c;int n; }
+export Shore shore(){List<int> c=coast_points();return new Shore{c:c,n:c.len()/2};}
+// Signed distance to the shoreline in metres, positive on land. The coast runs
+// west to east with land to the north, so parity of crossings to the south decides.
+export int inland(Shore s,int e,int n){
+    int best=4000000000000;bool land=false;
+    for(int i=0;i<s.n-1;i+=1){
+        int ax=s.c[i*2];int ay=s.c[i*2+1];int bx=s.c[i*2+2];int by=s.c[i*2+3];
+        int dx=bx-ax;int dy=by-ay;int l=dx*dx+dy*dy;
+        if(l>0){
+            int t=m_clamp(((e-ax)*dx+(n-ay)*dy)*1024/l,0,1024);
+            int px=ax+dx*t/1024-e;int py=ay+dy*t/1024-n;int d=px*px+py*py;
+            if(d<best){best=d;}
+            if((ax<=e)!=(bx<=e)){
+                int y=ay+dy*(e-ax)/dx;if(y<n){land=!land;}
+            }
+        }
+    }
+    int r=m_isqrt(best);if(land){return r;}return -r;
+}
+export int bump(int e,int n,int ce,int cn,int r,int h){
+    int d=((e-ce)*(e-ce)+(n-cn)*(n-cn))/r*1024/r;if(d>4096){return 0;}
+    int q=4096-d;return h*(q*q/4096)/4096*(q)/4096;
+}
+export int relief(int e,int n,int d){
+    // Decimetres. Beach or bank first, then the plain.
+    // The fine strip in edge() covers the first 130 m; keep the coarse grid under it.
+    if(d<40){return -40;}if(d<130){return (d-40)*62/90-40;}
+    int h=22;
+    h+=m_min(d,2600)*28/1000+(soft(e,n,900)-512)*m_min(d,800)/32000+(soft(e+5000,n,260)-512)*m_min(d,400)/60000;
+    h+=bump(e,n,east(144956000),north(-37811000),900,150)+bump(e,n,east(144973000),north(-37811500),900,220);
+    h+=bump(e,n,east(144986000),north(-37860000),700,140)+bump(e,n,east(144968000),north(-37829500),500,110);
+    if(e<-1200){h+=m_min(m_max(d-500,0)/40,90);}
+    return h;
+}
+export void ground(Soup s,Shore sh){
+    int step=100;int w0=-9000;int s0=-9000;int nx=196;int ny=205;
+    List<int> h=new List<int>();List<int> dd=new List<int>();
+    for(int j=0;j<=ny;j+=1){for(int i=0;i<=nx;i+=1){
+        int e=w0+i*step;int n=s0+j*step;int d=inland(sh,e,n);dd.push(d);h.push(relief(e,n,d)*100);
+    }}
+    int g=group(s);int w=nx+1;
+    for(int j=0;j<ny;j+=1){for(int i=0;i<nx;i+=1){
+        int a=j*w+i;int hi=m_max(m_max(h[a],h[a+1]),m_max(h[a+w],h[a+w+1]));
+        if(hi< -900){continue;}
+        int e=w0+i*step;int n=s0+j*step;int d=dd[a];
+        int rgb=0x59603F;
+        if(d<170){
+            // Sand from Port Melbourne round to Brighton, basalt and sea wall elsewhere.
+            rgb=0x4B4A44;if(e>900){rgb=0xB9A680;}
+        }
+        P3 p=p3(e*1000,h[a],-n*1000);P3 q=p3((e+step)*1000,h[a+1],-n*1000);
+        P3 r=p3((e+step)*1000,h[a+w+1],-(n+step)*1000);P3 t=p3(e*1000,h[a+w],-(n+step)*1000);
+        quad(s,g,11,rgb,p,q,r,t,0,0,0,0);
+    }}
+}
+export struct Peak { int e;int n;int h;int r; }
+export void peak(List<Peak> ps,int lat,int lon,int h,int r){ps.push(new Peak{e:east(lon),n:north(lat),h:h,r:r});}
+export void ranges(Soup s){
+    // Far relief on a polar grid, lowered for the curve of the Earth with
+    // standard refraction: drop = d*d / 14,840 km.
+    List<Peak> ps=new List<Peak>();
+    peak(ps,-37833000,145352000,633,3600);peak(ps,-37868000,145357000,560,3300);peak(ps,-37800000,145362000,520,3200);
+    peak(ps,-37375000,144578000,1001,5200);peak(ps,-37400000,144620000,860,4200);
+    peak(ps,-37951000,144422000,364,1900);peak(ps,-37925000,144432000,250,2200);
+    peak(ps,-37420000,145150000,797,7600);peak(ps,-37520000,145340000,570,8200);peak(ps,-37470000,145000000,520,7400);
+    peak(ps,-37720000,145580000,730,5200);peak(ps,-37706000,145682000,1250,7600);peak(ps,-37640000,145600000,900,6500);
+    peak(ps,-37500000,144330000,740,8200);peak(ps,-38354000,144950000,314,3400);peak(ps,-38190000,145100000,160,5200);
+    int ce=east(144850000);int cn=north(-38130000);
+    int g=group(s);int na=300;int nr=26;
+    List<P3> v=new List<P3>();
+    for(int k=0;k<=nr;k+=1){
+        int r=11500+k*k*92;
+        for(int i=0;i<na;i+=1){
+            int e=r*m_sin(i*4096/na)/16384;int n=r*m_cos(i*4096/na)/16384;
+            int h=m_min((r-9000)/170,110)+(soft(e,n,2600)-512)/16;
+            for(int q=0;q<ps.len();q+=1){Peak p=ps[q];h+=bump(e,n,p.e,p.n,p.r,p.h);}
+            h=h*(900+soft(e+777,n+99,1300)/4)/1024;
+            // Port Phillip itself.
+            int d=m_isqrt((e-ce)*(e-ce)+(n-cn)*(n-cn));
+            if(d<28500){h=-200;}else if(d<31000){h=h*(d-28500)/2500;}
+            v.push(p3(e*1000,h*1000-r*r/14840,-n*1000));
+        }
+    }
+    for(int k=0;k<nr;k+=1){for(int i=0;i<na;i+=1){
+        int j=(i+1)%na;P3 a=v[k*na+i];P3 b=v[k*na+j];P3 c=v[(k+1)*na+j];P3 d=v[(k+1)*na+i];
+        if(a.y< -60000&&b.y< -60000&&c.y< -60000&&d.y< -60000){continue;}
+        quad(s,g,11,0x3E4A35,a,b,c,d,0,0,0,0);
+    }}
+}
+// ---- the water's edge ----
+// A fine strip along the shoreline: rock armour, verge and path where the bank
+// is built up, sand and a low promenade wall from Sandridge to St Kilda.
+// Profiles follow video taken from Enterprize; positions follow coast.cap.
+export struct Line { List<int> e;List<int> n; }
+export Line fine_line(Shore s,int from_e,int to_e,int max_n,int step){
+    // Corner cutting twice, then even steps (decimetres).
+    List<int> x=new List<int>();List<int> y=new List<int>();
+    for(int i=0;i<s.n;i+=1){int e=s.c[i*2];int n=s.c[i*2+1];if(e>=from_e&&e<=to_e&&n<max_n){x.push(e*10);y.push(n*10);}}
+    for(int pass=0;pass<2;pass+=1){
+        List<int> a=new List<int>();List<int> b=new List<int>();
+        for(int i=0;i<x.len()-1;i+=1){a.push((x[i]*3+x[i+1])/4);b.push((y[i]*3+y[i+1])/4);a.push((x[i]+x[i+1]*3)/4);b.push((y[i]+y[i+1]*3)/4);}
+        x=a;y=b;
+    }
+    Line l=new Line{e:new List<int>(),n:new List<int>()};int carry=0;
+    for(int i=0;i<x.len()-1;i+=1){
+        int dx=x[i+1]-x[i];int dy=y[i+1]-y[i];int len=m_isqrt(dx*dx+dy*dy);
+        // Skip the jump where the river mouth was cut out of the list.
+        if(len<1||len>9000){carry=0;continue;}
+        int at_=carry;
+        for(int k=0;k<4000&&at_<len;k+=1){l.e.push(x[i]+dx*at_/len);l.n.push(y[i]+dy*at_/len);at_+=step;}
+        carry=at_-len;
+    }
+    return l;
+}
+export void edge(Soup s,Line l,bool rock){
+    // Columns: distance inland (dm), height (cm), material.
+    List<int> d=new List<int>();List<int> h=new List<int>();
+    if(rock){d.push(-55);h.push(-160);d.push(-34);h.push(-85);d.push(-16);h.push(-25);d.push(2);h.push(35);d.push(20);h.push(105);d.push(38);h.push(175);d.push(56);h.push(240);d.push(90);h.push(268);d.push(230);h.push(282);d.push(262);h.push(284);d.push(700);h.push(262);d.push(1450);h.push(205);}
+    else{d.push(-160);h.push(-75);d.push(-40);h.push(-18);d.push(40);h.push(16);d.push(130);h.push(62);d.push(300);h.push(118);d.push(470);h.push(172);d.push(474);h.push(292);d.push(540);h.push(296);d.push(760);h.push(268);d.push(1450);h.push(205);}
+    int w=d.len();int n=l.e.len();List<P3> p=new List<P3>();
+    for(int i=0;i<n;i+=1){
+        int a=m_max(i-3,0);int b=m_min(i+3,n-1);int dx=l.e[b]-l.e[a];int dy=l.n[b]-l.n[a];int len=m_max(m_isqrt(dx*dx+dy*dy),1);
+        for(int k=0;k<w;k+=1){
+            int o=d[k];int up=h[k];int along=0;
+            if(rock&&k<7){o+=dice(i,k)*13/1024-6;along=dice(i+9,k)*11/1024-5;up+=dice(i+3,k+5)*62/1024-31;}
+            else if(!rock&&k<6){up+=soft(l.e[i]/10,l.n[i]/10+k*40,60)*16/1024-8;o+=soft(l.e[i]/10,l.n[i]/10,45)*50/1024-25;}
+            // Land lies to the left of west-to-east travel.
+            p.push(p3((l.e[i]-dy*o/len+dx*along/len)*100,up*10,-(l.n[i]+dx*o/len+dy*along/len)*100));
+        }
+    }
+    int g=group(s);int g2=group(s);int g3=group(s);
+    for(int i=0;i<n-1;i+=1){
+        int gap=m_abs(l.e[i+1]-l.e[i])+m_abs(l.n[i+1]-l.n[i]);if(gap>200){continue;}
+        for(int k=0;k<w-1;k+=1){
+            P3 a=p[i*w+k];P3 b=p[(i+1)*w+k];P3 c=p[(i+1)*w+k+1];P3 e=p[i*w+k+1];
+            if(rock){
+                if(k<6){quad(s,g,14,0x57534A,a,b,c,e,0,0,0,0);}
+                else if(k==8){quad(s,g2,3,0x8D8A80,a,b,c,e,0,0,0,0);}
+                else{quad(s,g2,15,0x5B6B33,a,b,c,e,0,0,0,0);}
+            }else{
+                if(k<5){quad(s,g,11,0xC2AE86,a,b,c,e,0,0,0,0);}
+                else if(k==5){quad(s,g3,3,0x7C776B,a,b,c,e,0,0,0,0);}
+                else if(k==6){quad(s,g2,3,0xA29D90,a,b,c,e,0,0,0,0);}
+                else{quad(s,g2,15,0x5B6B33,a,b,c,e,0,0,0,0);}
+            }
+        }
+    }
+}
+// A gum: leaning trunk, forked limbs, and an open crown of leaf clusters.
+export void gum(Town t,int e,int n,int k,int base){
+    P3 c=at(e,n,0);c.y=base;int h=7500+k*9;int lean=(k%200)*6-600;Soup s=t.green;
+    P3 fork=p_add(c,lean/2,h*42/100,lean/3);tube(s,2,0x8A7A66,p_add(c,0,-300,0),fork,210+k/9,150+k/14,6,false);
+    int rgb=0x3F4B2A;if(k%4==1){rgb=0x4C5530;}if(k%4==2){rgb=0x343F26;}if(k%4==3){rgb=0x55582F;}
+    for(int b=0;b<6;b+=1){
+        int a=b*760+k*5;int r=h*(9+dice(k,b)/70)/60;if(b==5){r=0;}
+        P3 q=p_add(fork,r*m_cos(a)/16384,h*(18+dice(k+1,b)/30)/100,r*m_sin(a)/16384);
+        tube(s,2,0x85745E,fork,q,110,50,4,false);
+        int g=group(s);int w=h*(17+dice(k+2,b)/110)/100;int v=w*(62+dice(k+3,b)/40)/100;
+        List<P3> up=new List<P3>();List<P3> lo=new List<P3>();
+        for(int i=0;i<6;i+=1){int f=i*4096/6+b*300;int j=w*(820+dice(k+i,b)/3)/1024;up.push(p_add(q,j*m_cos(f)/16384,v*30/100,j*m_sin(f)/16384));lo.push(p_add(q,j*7*m_cos(f+300)/163840,-v*45/100,j*7*m_sin(f+300)/163840));}
+        P3 top=p_add(q,0,v,0);P3 bot=p_add(q,0,-v*70/100,0);
+        for(int i=0;i<6;i+=1){int j=(i+1)%6;
+            tri(s,g,13,rgb,up[j],0,0,up[i],0,0,top,0,0);tri(s,g,13,rgb,up[i],0,0,up[j],0,0,lo[i],0,0);
+            tri(s,g,13,rgb,up[j],0,0,lo[j],0,0,lo[i],0,0);tri(s,g,13,rgb,lo[i],0,0,lo[j],0,0,bot,0,0);}
+    }
+}
+export void verge(Town t,Line l,int every){
+    int n=l.e.len();
+    for(int i=8;i<n-8;i+=every){
+        int k=dice(i,77);int wave=soft(l.e[i]/10,l.n[i]/10,240);if(wave<430){continue;}
+        int dx=l.e[i+4]-l.e[i-4];int dy=l.n[i+4]-l.n[i-4];int len=m_max(m_isqrt(dx*dx+dy*dy),1);int o=300+dice(i,5)*330/1024;
+        gum(t,(l.e[i]-dy*o/len)/10,(l.n[i]+dx*o/len)/10,k,2450);
+    }
+}
+// A moored yacht: hull from five stations, coachroof, mast, boom, furled sail.
+export void yacht(Soup s,P3 c,int turn_,int len,int rgb){
+    int cs=m_cos(turn_);int sn=m_sin(turn_);int b=len*15/100;
+    List<int> f=new List<int>();f.push(0);f.push(640);f.push(960);f.push(1000);f.push(840);f.push(600);
+    for(int side=-1;side<=1;side+=2){int g=group(s);int g2=group(s);for(int i=0;i<5;i+=1){
+        int x0=-len/2+len*i/5;int x1=-len/2+len*(i+1)/5;int z0=b*f[i]/1000*side;int z1=b*f[i+1]/1000*side;int u0=1250-i*90;int u1=1250-(i+1)*90;
+        P3 p=turn(c,x0,u0,z0,cs,sn);P3 q=turn(c,x1,u1,z1,cs,sn);P3 r=turn(c,x1,-300,z1*6/10,cs,sn);P3 v=turn(c,x0+500,-300,z0*6/10,cs,sn);
+        quad(s,g,10,rgb,p,q,r,v,0,0,0,0);
+        quad(s,g2,10,0xC9C5B8,turn(c,x0,u0,0,cs,sn),turn(c,x1,u1,0,cs,sn),q,p,0,0,0,0);
+    }}
+    block(s,rgb,rgb,10,turn(c,len/2-30,-200,0,cs,sn),40,1000,b*58/100,cs,sn);
+    block(s,0xD2D0C8,0xC4C2BA,10,turn(c,0,1000,0,cs,sn),len*18/100,560,b*50/100,cs,sn);block(s,0x14191C,0x14191C,8,turn(c,0,1180,0,cs,sn),len*181/1000,200,b*51/100,cs,sn);
+    P3 m=turn(c,-len*8/100,1000,0,cs,sn);tube(s,6,0xC2C6C6,m,p_add(m,0,len*125/100,0),75,50,6,false);
+    P3 e=turn(c,len*33/100,2350,0,cs,sn);P3 j=p_add(m,0,1350,0);tube(s,1,0x140A00,p_add(j,0,130,0),p_add(e,0,130,0),150,110,6,true);
+    rope(s,p_add(m,0,len*124/100,0),turn(c,-len/2,1300,0,cs,sn),8,0,0x8D9191);rope(s,p_add(m,0,len*124/100,0),turn(c,len/2,1000,0,cs,sn),8,0,0x8D9191);
+}
+export void moorings(Town t,Soup s,int e0,int n0,int e1,int n1,int count,int seed){
+    for(int i=0;i<count;i+=1){
+        int e=e0+(e1-e0)*dice(seed,i)/1023;int n=n0+(n1-n0)*dice(seed+1,i)/1023;
+        if(inland(t.sh,e,n)>-45){continue;}
+        int k=dice(seed+2,i);int rgb=0xD9D7CF;if(k%6==1){rgb=0x1C2B45;}if(k%6==2){rgb=0xB9B4A2;}if(k%11==3){rgb=0x5A1F1A;}
+        // All lie to the same wind, give or take.
+        yacht(s,at(e,n,0),1430+k/9,7600+k*5,rgb);
+    }
+}
+// ---- buildings ----
+export struct Town { Soup edge;Soup boats;Soup tall;Soup low;Soup green;Soup port;Shore sh; }
+export int ground_at(Town t,int e,int n){int d=inland(t.sh,e,n);if(d<135){return 2300;}return relief(e,n,d)*100;}
+export P3 turn(P3 c,int x,int y,int z,int cs,int sn){return p3(c.x+(x*cs-z*sn)/16384,c.y+y,c.z+(x*sn+z*cs)/16384);}
+// A turned block: four walls and a roof. Sizes in mm.
+export void block(Soup s,int wall,int roof,int mat,P3 c,int hx,int h,int hz,int cs,int sn){
+    P3 a=turn(c,-hx,0,-hz,cs,sn);P3 b=turn(c,hx,0,-hz,cs,sn);P3 d=turn(c,hx,0,hz,cs,sn);P3 e=turn(c,-hx,0,hz,cs,sn);
+    P3 f=p_add(a,0,h,0);P3 g=p_add(b,0,h,0);P3 i=p_add(d,0,h,0);P3 j=p_add(e,0,h,0);
+    quad(s,0,mat,wall,b,a,f,g,0,0,9,9);quad(s,0,mat,wall,d,b,g,i,0,0,9,9);quad(s,0,mat,wall,e,d,i,j,0,0,9,9);quad(s,0,mat,wall,a,e,j,f,0,0,9,9);
+    quad(s,0,3,roof,f,j,i,g,0,0,9,9);
+}
+export void tower(Town t,int lat,int lon,int height,int hx,int hz,int wall,int style){
+    int e=east(lon);int n=north(lat);P3 c=at(e,n,0);c.y=ground_at(t,e,n)-1000;
+    // The Hoddle Grid stands about 20 degrees off true north.
+    int cs=m_cos(-228);int sn=m_sin(-228);int h=height*1000;int x=hx*1000;int z=hz*1000;
+    block(t.tall,0x6E716E,0x5A5C5A,12,c,x+9000,22000,z+9000,cs,sn);
+    if(style==0){
+        block(t.tall,wall,0x6C6E6C,12,c,x,h*96/100,z,cs,sn);block(t.tall,0x5C6062,0x4A4C4C,12,c,x*6/10,h,z*6/10,cs,sn);
+    }else if(style==1){ // stepped crown and spire
+        block(t.tall,wall,0x6C6E6C,12,c,x,h*78/100,z,cs,sn);block(t.tall,wall,0x6C6E6C,12,c,x*74/100,h*85/100,z*74/100,cs,sn);
+        block(t.tall,wall,0x6C6E6C,12,c,x*42/100,h*89/100,z*42/100,cs,sn);tube(t.tall,6,0xB9BDBA,p_add(c,0,h*88/100,0),p_add(c,0,h,0),1600,300,8,true);
+    }else if(style==2){ // Eureka: gold crown over dark glass
+        block(t.tall,wall,0x6C6E6C,12,c,x,h*88/100,z,cs,sn);block(t.tall,0xC79A34,0x9A7A2C,12,c,x*92/100,h*97/100,z*88/100,cs,sn);block(t.tall,0x3E444A,0x4A4C4C,12,c,x*45/100,h,z*45/100,cs,sn);
+    }else if(style==3){ // twin blocks of unequal height
+        P3 a=turn(c,-x*52/100,0,0,cs,sn);P3 b=turn(c,x*52/100,0,0,cs,sn);
+        block(t.tall,wall,0x6C6E6C,12,a,x*48/100,h,z,cs,sn);block(t.tall,wall,0x6C6E6C,12,b,x*48/100,h*75/100,z,cs,sn);
+    }else if(style==4){ // Australia 108: slim shaft, gold starburst two thirds up
+        block(t.tall,wall,0x6C6E6C,12,c,x,h,z,cs,sn);P3 q=p_add(c,0,h*68/100,0);
+        block(t.tall,0xC9A24A,0x9A7A2C,12,q,x+4200,9000,z+2600,cs,sn);
+    }
+}
+export void named(Town t){
+    tower(t,-37823300,144963900,317,16,16,0x55707F,4);     // Australia 108
+    tower(t,-37821700,144964400,297,20,17,0x3B5A78,2);     // Eureka Tower
+    tower(t,-37809200,144961900,271,17,20,0x7C93A6,0);     // Aurora Melbourne Central
+    tower(t,-37814000,144952400,269,15,18,0x8DA1AE,0);     // West Side Place A
+    tower(t,-37814500,144953300,235,15,16,0x9AA9B2,0);     // West Side Place, second tower
+    tower(t,-37814100,144969500,265,21,21,0x8B8178,1);     // 120 Collins Street
+    tower(t,-37815100,144970300,260,20,20,0x9A958C,1);     // 101 Collins Street
+    tower(t,-37824000,144961900,254,15,18,0x5E7484,0);     // Prima Pearl
+    tower(t,-37818800,144958000,251,33,18,0x34506B,3);     // Rialto Towers
+    tower(t,-37809600,144959200,251,15,17,0x74818C,0);     // Queens Place
+    tower(t,-37815200,144957500,254,21,21,0x94907F,1);     // Bourke Place
+    tower(t,-37807800,144959500,247,14,16,0x8794A0,0);     // Victoria One
+    tower(t,-37817600,144954500,246,15,14,0x4C5661,0);     // Premier Tower
+    tower(t,-37810200,144962500,246,20,20,0x2F3438,1);     // Melbourne Central tower
+    tower(t,-37807300,144963200,236,17,15,0x91A2AD,0);     // Swanston Central
+    tower(t,-37818100,144955500,224,14,16,0x6F8391,0);     // 568 Collins Street
+    tower(t,-37806700,144960500,223,14,16,0xA7A9A4,0);     // Vision Apartments
+    tower(t,-37810300,144970000,218,22,17,0x57676F,0);     // 242 Exhibition Street
+    tower(t,-37811800,144960500,218,15,17,0xA2A7A6,0);     // 380 Lonsdale Street
+    tower(t,-37808500,144960100,218,13,15,0x7F8C95,0);     // Light House
+    tower(t,-37821200,144962200,205,15,20,0x8296A2,0);     // Freshwater Place
+    tower(t,-37814500,144973000,188,20,20,0x83796C,0);     // Collins Place, first tower
+    tower(t,-37814900,144973300,185,20,20,0x83796C,0);     // Collins Place, second tower
+    tower(t,-37817400,144960800,182,19,19,0x6D665C,0);     // 385 Bourke Street group
+}
+// Fill a district with generated blocks: centre, half extents, count, heights.
+export void district(Town t,int lat,int lon,int half_e,int half_n,int count,int lo,int hi,int skew,int seed){
+    int ce=east(lon);int cn=north(lat);int cs=m_cos(-228);int sn=m_sin(-228);
+    for(int i=0;i<count;i+=1){
+        int a=(dice(seed,i)-512)*half_e/512;int b=(dice(seed+1,i)-512)*half_n/512;
+        int e=ce+(a*cs-b*sn)/16384;int n=cn+(a*sn+b*cs)/16384;
+        if(inland(t.sh,e,n)<45){continue;}
+        int r=dice(seed+2,i);for(int k=0;k<skew;k+=1){r=r*(300+dice(seed+3+k,i)*7/10)/1024;}
+        int h=lo+(hi-lo)*r/1023;int k=dice(seed+7,i)%7;
+        int wall=0x8E9294;if(k==1){wall=0xA49C8E;}if(k==2){wall=0x5D7182;}if(k==3){wall=0x7A6A5C;}if(k==4){wall=0xB3B1A9;}if(k==5){wall=0x46525C;}if(k==6){wall=0x8C9FAB;}
+        P3 c=at(e,n,0);c.y=ground_at(t,e,n)-1500;
+        int hx=9000+dice(seed+8,i)*12;int hz=9000+dice(seed+9,i)*12;
+        block(t.tall,wall,0x74736E,12,c,hx,h*1000+1500,hz,cs,sn);
+        if(h>45){block(t.tall,0x6A6C6C,0x55585A,3,p_add(c,0,h*1000,0),hx*45/100,5500,hz*45/100,cs,sn);}
+    }
+}
+export void house_at(Town t,int e,int n,int k){
+    P3 c=at(e,n,0);c.y=ground_at(t,e,n)-600;int a=(k*37)%1024;int cs=m_cos(a);int sn=m_sin(a);
+    int hx=5200+k*3;int hz=4300+k%700;int h=3600;if(k%5==0){h=6800;}
+    int wall=0xB9B2A2;if(k%3==1){wall=0x9A6B52;}if(k%3==2){wall=0xC9C5BA;}int roof=0x7D3F2B;if(k%4==1){roof=0x5B5E60;}if(k%4==2){roof=0x8E9290;}
+    P3 p=turn(c,-hx,0,-hz,cs,sn);P3 q=turn(c,hx,0,-hz,cs,sn);P3 r=turn(c,hx,0,hz,cs,sn);P3 s=turn(c,-hx,0,hz,cs,sn);
+    P3 i=turn(c,-hx*7/10,h+2300,0,cs,sn);P3 j=turn(c,hx*7/10,h+2300,0,cs,sn);
+    P3 f=p_add(p,0,h,0);P3 g=p_add(q,0,h,0);P3 u=p_add(r,0,h,0);P3 v=p_add(s,0,h,0);
+    quad(t.low,0,3,wall,q,p,f,g,0,0,9,9);quad(t.low,0,3,wall,r,q,g,u,0,0,9,9);quad(t.low,0,3,wall,s,r,u,v,0,0,9,9);quad(t.low,0,3,wall,p,s,v,f,0,0,9,9);
+    quad(t.low,0,3,roof,g,f,i,j,0,0,9,9);quad(t.low,0,3,roof,v,u,j,i,0,0,9,9);
+    tri(t.low,0,3,roof,u,0,0,g,0,0,j,0,0);tri(t.low,0,3,roof,f,0,0,v,0,0,i,0,0);
+}
+export void tree_at(Town t,int e,int n,int k,bool pine){
+    int y=ground_at(t,e,n);P3 c=at(e,n,0);c.y=y;int h=6000+k*7;int w=2600+k*3;int rgb=0x37482A;if(k%3==1){rgb=0x2C3D26;}if(k%3==2){rgb=0x4A5230;}
+    if(pine){h=h*16/10;w=w*7/10;rgb=0x26352A;}
+    int g=group(t.green);P3 top=p_add(c,0,h,0);P3 low=p_add(c,0,h/6,0);
+    List<P3> ring=new List<P3>();for(int i=0;i<5;i+=1){int a=i*4096/5+k;int q=w*(850+dice(k,i)/3)/1024;ring.push(p_add(c,q*m_cos(a)/16384,h*(480+dice(k+3,i)/6)/1024,q*m_sin(a)/16384));}
+    for(int i=0;i<5;i+=1){int j=(i+1)%5;tri(t.green,g,13,rgb,ring[j],0,0,ring[i],0,0,top,0,0);tri(t.green,g,13,rgb,ring[i],0,0,ring[j],0,0,low,0,0);}
+}
+export void suburbs(Town t){
+    // Houses and trees thin out with distance from the water, where they are hidden anyway.
+    for(int j=0;j<310;j+=1){for(int i=0;i<310;i+=1){
+        int e=-7600+i*46+dice(i,j)/36;int n=-7600+j*46+dice(j+900,i)/36;
+        // Only cells near the shoreline are visited in full.
+        int d=inland_fast(t.sh,e,n);if(d<60||d>1500){continue;}
+        int keep=1024;if(d>260){keep=640;}if(d>700){keep=300;}
+        int k=dice(i*7+3,j*5+1);if(k>keep){continue;}
+        bool works=e< -500&&e> -2300&&n>900;                       // port and refinery land
+        if(works&&k%4!=0){continue;}
+        int m=dice(i+50,j+70);
+        if(m<520&&!works){house_at(t,e,n,dice(i+9,j+2));}else{tree_at(t,e,n,dice(i+4,j+8),m>960);}
+    }}
+}
+// Cheap rejection: nearest coast vertex further than 2.2 km means "far".
+export int inland_fast(Shore s,int e,int n){
+    bool near=false;for(int i=0;i<s.n&&!near;i+=1){int a=s.c[i*2]-e;int b=s.c[i*2+1]-n;if(m_abs(a)<1700&&m_abs(b)<1700){near=true;}}
+    if(!near){return -1;}return inland(s,e,n);
+}
+export void pier_line(Soup s,int lat0,int lon0,int lat1,int lon1,int w,int deck){
+    P3 a=at(east(lon0),north(lat0),0);P3 b=at(east(lon1),north(lat1),0);a.y=deck;b.y=deck;
+    List<P3> path=new List<P3>();for(int i=0;i<=8;i+=1){path.push(p_mix(a,b,i,8));}sweep(s,3,0x6E675B,path,w,420);
+    P3 d=p_unit(p_sub(b,a));int n=m_len(p_sub(b,a))/12000;
+    for(int i=0;i<=n;i+=1){for(int k=-1;k<=1;k+=1){P3 p=p_mix(a,b,i,n);p=p_add(p,-d.z*k*(w-700)/16384,0,d.x*k*(w-700)/16384);tube(s,2,0x3A3128,p3(p.x,-3500,p.z),p3(p.x,deck,p.z),230,230,6,false);}}
+}
+export void crane(Soup s,int lat,int lon,int rgb){
+    P3 c=at(east(lon),north(lat),3);
+    for(int i=-1;i<=1;i+=2){for(int k=-1;k<=1;k+=2){box(s,6,rgb,p_add(c,i*13000,20000,k*9000),900,20000,900);}
+        box(s,6,rgb,p_add(c,0,39000,i*9000),14000,1300,900);box(s,6,rgb,p_add(c,0,14000,i*9000),13500,900,700);}
+    box(s,6,rgb,p_add(c,-14000,42000,0),46000,1300,2600);tube(s,6,rgb,p_add(c,12000,42000,0),p_add(c,0,66000,0),700,700,6,false);tube(s,6,rgb,p_add(c,-13000,42000,0),p_add(c,0,66000,0),700,700,6,false);
+    tube(s,6,rgb,p_add(c,0,66000,0),p_add(c,-56000,43000,0),350,350,6,false);tube(s,6,rgb,p_add(c,0,66000,0),p_add(c,-30000,43000,0),350,350,6,false);
+}
+// Port Melbourne Channel beacons: the published positions already used by K5
+// (sailing.cap, relative to 37 53.855 S 144 55.650 E), moved to this origin by
+// +835 m east and -3949 m north. Historical positions: NOT for navigation.
+// IALA region A, entering from sea: odd and green to starboard with a cone,
+// even and red to port with a can. The Williamstown Channel is not included.
+export int beacon_count(){return 11;}
+export int beacon_data(int i,int what){
+    List<int> d=new List<int>();
+    d.push(3);d.push(883);d.push(-6201);d.push(6);d.push(695);d.push(-5227);d.push(7);d.push(942);d.push(-3949);d.push(8);d.push(728);d.push(-3943);
+    d.push(9);d.push(974);d.push(-2712);d.push(70);d.push(845);d.push(-634);d.push(73);d.push(1013);d.push(1);d.push(74);d.push(882);d.push(785);
+    d.push(76);d.push(807);d.push(1146);d.push(78);d.push(581);d.push(1507);d.push(79);d.push(1316);d.push(1598);
+    return d[i*3+what];
+}
+export void beacon(Soup s,int i){
+    bool green=beacon_data(i,0)%2==1;P3 c=at(beacon_data(i,1),beacon_data(i,2),0);int rgb=0xA3201A;if(green){rgb=0x0F6B3A;}
+    // Steel pile, braced platform with rails, lantern and top mark.
+    tube(s,6,rgb,p3(c.x,-4000,c.z),p3(c.x,5200,c.z),460,460,14,true);tube(s,6,0x5A4A3C,p3(c.x,-4000,c.z),p3(c.x,700,c.z),470,470,14,false);
+    box(s,6,0x3A3D3E,p3(c.x,5260,c.z),1300,70,1300);
+    for(int a=-1;a<=1;a+=2){for(int b=-1;b<=1;b+=2){
+        tube(s,6,0xC9CCC8,p3(c.x+a*1230,5300,c.z+b*1230),p3(c.x+a*1230,6350,c.z+b*1230),28,28,6,false);tube(s,6,rgb,p3(c.x+a*300,3900,c.z+b*300),p3(c.x+a*1150,5230,c.z+b*1150),55,55,6,false);}
+        for(int k=0;k<2;k+=1){tube(s,6,0xC9CCC8,p3(c.x-1230,5820+k*520,c.z+a*1230),p3(c.x+1230,5820+k*520,c.z+a*1230),22,22,5,false);tube(s,6,0xC9CCC8,p3(c.x+a*1230,5820+k*520,c.z-1230),p3(c.x+a*1230,5820+k*520,c.z+1230),22,22,5,false);}}
+    for(int k=0;k<14;k+=1){tube(s,6,0xC9CCC8,p3(c.x-620,700+k*330,c.z-200),p3(c.x-620,700+k*330,c.z+200),18,18,5,false);}
+    for(int k=-1;k<=1;k+=2){tube(s,6,0xC9CCC8,p3(c.x-620,-600,c.z+k*200),p3(c.x-620,5300,c.z+k*200),25,25,5,false);}
+    tube(s,6,rgb,p3(c.x,5300,c.z),p3(c.x,7300,c.z),140,110,10,true);
+    if(green){tube(s,10,rgb,p3(c.x,7300,c.z),p3(c.x,8700,c.z),680,20,20,true);}else{tube(s,10,rgb,p3(c.x,7300,c.z),p3(c.x,8500,c.z),540,540,20,true);}
+    ball(s,8,0x1A2A22,p3(c.x+700,5700,c.z),190,260,190);
+}
+export void harbour(Town t){
+    Soup s=t.port;
+    pier_line(s,-37842000,144931800,-37847900,144929300,29000,3600);                       // Station Pier
+    P3 q=at(east(144930300),north(-37845300),0);
+    int cs=m_cos(1250);int sn=m_sin(1250);
+    for(int i=-1;i<=1;i+=1){P3 c=turn(q,i*135000,3900,0,cs,sn);block(s,0xC6C2B4,0x7E837F,3,c,56000,9000,15000,cs,sn);}
+    pier_line(s,-37842400,144927000,-37847300,144924600,17000,3300);                       // Princes Pier
+    pier_line(s,-37864000,144970300,-37864600,144965300,4200,2600);                         // St Kilda Pier
+    house_at(t,east(144966000),north(-37864500),40);
+    pier_line(s,-37853300,144950600,-37855500,144949000,2600,2600);                         // Kerferd Road Pier
+    pier_line(s,-37862500,144906500,-37861900,144909000,4200,2700);                         // Gem Pier
+    pier_line(s,-37866000,144910900,-37862700,144912800,9000,3200);                         // Breakwater Pier
+    for(int i=0;i<5;i+=1){crane(s,-37845300-i*900,144911200+i*150,0x2E5F8A);}
+    for(int i=0;i<6;i+=1){crane(s,-37814000-i*1100,144921000+i*500,0x9A3B2A);}
+    // Newport power station and its single 183 m chimney.
+    P3 n=at(east(144895800),north(-37842300),0);box(s,3,0x8C8F8C,p_add(n,0,24000,0),42000,24000,30000);
+    tube(s,3,0xA7A6A0,p_add(n,62000,0,20000),p_add(n,62000,183000,20000),8200,5200,20,true);
+    // Tank farm, generated.
+    for(int i=0;i<16;i+=1){P3 c=at(-1950-(i%4)*95-dice(i,3)/40,1500+(i/4)*105,0);c.y=3000;int r=17000+dice(i,9)*12;
+        tube(s,3,0xC9C9C2,c,p_add(c,0,15000,0),r,r,20,true);}
+    // Bolte Bridge: deck and the two free-standing 140 m towers.
+    P3 b=at(east(144932200),north(-37819400),0);
+    List<P3> path=new List<P3>();for(int i=-6;i<=6;i+=1){path.push(p_add(b,i*18000,31000-m_abs(i)*m_abs(i)*420,-i*92000));}sweep(s,3,0xA9A8A2,path,15500,2600);
+    for(int k=-1;k<=1;k+=2){box(s,3,0xB4B4AE,p_add(b,k*21000,70000,0),3200,70000,3600);}
+    for(int i=-6;i<=6;i+=1){if(i!=0){P3 c=path[i+6];box(s,3,0x9C9B95,p3(c.x,c.y/2,c.z),2600,c.y/2,9000);}}
+    // Timeball Tower, Point Gellibrand: bluestone, copper cap.
+    P3 l=at(east(144906500),north(-37867400),0);l.y=ground_at(t,east(144906500),north(-37867400))-500;
+    tube(s,3,0x4A4C50,l,p_add(l,0,17000,0),3600,2700,16,true);tube(s,6,0x5E7F70,p_add(l,0,17000,0),p_add(l,0,20500,0),2500,500,12,true);
+    for(int i=0;i<beacon_count();i+=1){beacon(s,i);}
+}
+export Town melbourne(){
+    Town t=new Town{edge:soup(),boats:soup(),tall:soup(),low:soup(),green:soup(),port:soup(),sh:shore()};
+    named(t);
+    district(t,-37813800,144963200,1000,520,210,28,165,1,100);     // Hoddle Grid
+    district(t,-37807200,144960800,520,300,55,30,170,1,130);       // north of La Trobe Street
+    district(t,-37824200,144962500,650,330,62,45,185,1,160);       // Southbank
+    district(t,-37817000,144945500,620,520,58,30,115,1,190);       // Docklands
+    district(t,-37839500,144974500,260,1300,58,28,82,1,220);       // St Kilda Road
+    district(t,-37838500,144995500,650,450,38,30,125,2,250);       // South Yarra
+    district(t,-37826500,144950500,900,600,60,12,70,2,280);        // South Melbourne, Montague
+    district(t,-37842300,144936500,900,170,26,14,52,1,310);        // Port Melbourne front
+    district(t,-37862500,144976500,300,800,46,12,42,2,340);        // St Kilda
+    district(t,-37800500,144962000,900,600,60,10,62,2,370);        // Carlton, Parkville
+    district(t,-37833000,144920000,1400,500,70,8,17,1,400);        // Fishermans Bend sheds
+    harbour(t);suburbs(t);
+    Line rock=fine_line(t.sh,-2600,-60,1750,25);edge(t.edge,rock,true);verge(t,rock,9);
+    Line sand=fine_line(t.sh,420,5000,2600,90);edge(t.edge,sand,false);verge(t,sand,7);
+    moorings(t,t.boats,-1120,-60,-620,980,95,700);moorings(t,t.boats,4300,-1500,4560,-900,40,720);
+    // Dockyard and slip sheds behind the Williamstown front.
+    for(int i=0;i<9;i+=1){
+        int e=-1330-(i%3)*70;int n=180+i*105;P3 c=at(e,n,0);c.y=2300;int wall=0xB9BBB6;if(i%3==1){wall=0x5F7F98;}if(i%4==2){wall=0x9A4A34;}
+        if(inland(t.sh,e,n)>70){block(t.port,wall,0x8D918F,3,c,19000+dice(i,2)*9,8500+dice(i,3)*4,15000,m_cos(120),m_sin(120));}
+    }
+    return t;
+}

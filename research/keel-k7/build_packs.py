@@ -1,0 +1,23 @@
+#!/usr/bin/env python3
+"""Build the Capstan pack compiler twice (native backend and C reference
+backend), run both, and require byte-identical packs."""
+from pathlib import Path
+import hashlib, subprocess, sys, time
+HERE = Path(__file__).resolve().parent; ROOT = HERE.parents[1]; REL = HERE.relative_to(ROOT)
+OUT = HERE / "build"; OUT.mkdir(exist_ok=True)
+SRC = [str(REL / "capstan" / n) for n in ("mesh.cap", "ships.cap", "scenes.cap", "coast.cap", "bay.cap", "wildlife.cap", "pack.cap")]
+def run(*c):
+    print("RUN", *c, flush=True); subprocess.run([str(x) for x in c], cwd=ROOT, check=True, timeout=300)
+run("build/capstanc-native", "native", "--strict", "--release", "--root", ".", "--rt", "lib/native/rt.cap", "-o", REL / "build/pack-native", *SRC)
+(OUT / "pack-native").chmod(0o700)
+run("build/capstanc", "build", "--strict", "--release", "--root", ".", "-o", REL / "build/pack.c", *SRC)
+run("cc", "-O2", "-std=gnu11", "-Iruntime", REL / "build/pack.c", "-o", REL / "build/pack-c")
+for scene in ("enterprize", "alma", "westgate", "bay", "standing", "mark", "dolphin", "albatross", "star0", "star1", "star2", "port0", "port1", "port2"):
+    got = []
+    for kind in ("native", "c"):
+        t = time.monotonic(); got.append(subprocess.run([OUT / f"pack-{kind}", scene], check=True, capture_output=True, timeout=120).stdout)
+        print(f"{scene} {kind}: {len(got[-1])} bytes in {time.monotonic()-t:.2f}s")
+    if got[0] != got[1]: sys.exit(f"FAIL: {scene} native and C packs differ")
+    (OUT / f"{scene}.k7").write_bytes(got[0])
+    h = [int.from_bytes(got[0][i*4:i*4+4], "little") for i in range(10)]
+    print(f"PASS: {scene} byte-identical; {h[3]} meshes, {h[6]//3} triangles, {h[8]} soup vertices -> {h[5]} indexed ({h[8]/h[5]:.2f}x fewer), {h[9]} degenerate dropped, sha256 {hashlib.sha256(got[0]).hexdigest()[:16]}")

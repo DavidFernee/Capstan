@@ -1,0 +1,65 @@
+// Dolphin and albatross, at life size. Simplified bodies, no species survey:
+// a bottlenose of the kind that lives in Port Phillip, and a shy albatross.
+// One closed body of rings along X, nose at -X.
+export void body(Soup s,int mat,List<int> x,List<int> r,List<int> y,int flat,int top,int mid,int low){
+    int g=group(s);int n=x.len();int m=14;
+    for(int i=0;i<n-1;i+=1){for(int k=0;k<m;k+=1){
+        List<P3> q=new List<P3>();
+        for(int c=0;c<4;c+=1){
+            int ii=i;if(c==1||c==2){ii+=1;}int kk=k;if(c>=2){kk+=1;}int a=(kk%m)*4096/m;
+            q.push(p3(x[ii],y[ii]+r[ii]*m_sin(a)/16384,r[ii]*flat/1000*m_cos(a)/16384));
+        }
+        int h=m_sin((k*2+1)*2048/m);int rgb=mid;if(h>5200){rgb=top;}if(h< -5600){rgb=low;}
+        quad(s,g,mat,rgb,q[0],q[1],q[2],q[3],9,9,9,9);
+    }}
+}
+// A fin: root line to tip line, with a little thickness.
+export void fin(Soup s,int mat,int rgb,P3 a,P3 b,P3 c,P3 d,int nx,int ny,int nz){
+    int g=group(s);P3 m=p_mix(p_mix(a,b,1,2),p_mix(d,c,1,2),2,5);P3 u=p_add(m,nx,ny,nz);P3 v=p_add(m,-nx,-ny,-nz);
+    tri(s,g,mat,rgb,a,9,9,b,9,9,u,9,9);tri(s,g,mat,rgb,b,9,9,c,9,9,u,9,9);tri(s,g,mat,rgb,c,9,9,d,9,9,u,9,9);tri(s,g,mat,rgb,d,9,9,a,9,9,u,9,9);
+    int k=group(s);
+    tri(s,k,mat,rgb,b,9,9,a,9,9,v,9,9);tri(s,k,mat,rgb,c,9,9,b,9,9,v,9,9);tri(s,k,mat,rgb,d,9,9,c,9,9,v,9,9);tri(s,k,mat,rgb,a,9,9,d,9,9,v,9,9);
+}
+export void add3(List<int> x,List<int> r,List<int> y,int a,int b,int c){x.push(a);r.push(b);y.push(c);}
+export Soup dolphin(){
+    Soup s=soup();List<int> x=new List<int>();List<int> r=new List<int>();List<int> y=new List<int>();
+    // Arched, as at the top of a leap.
+    add3(x,r,y,-1330,4,-190);add3(x,r,y,-1310,34,-186);add3(x,r,y,-1180,44,-150);add3(x,r,y,-1110,62,-128);add3(x,r,y,-1040,126,-92);add3(x,r,y,-900,176,-52);
+    add3(x,r,y,-650,222,-8);add3(x,r,y,-350,246,22);add3(x,r,y,0,238,30);add3(x,r,y,350,196,8);add3(x,r,y,700,132,-50);add3(x,r,y,960,82,-122);add3(x,r,y,1160,48,-196);add3(x,r,y,1290,20,-250);
+    int up=0x3B454D;int side=0x6C767C;int belly=0xB9B8B0;
+    body(s,10,x,r,y,900,up,side,belly);
+    fin(s,10,up,p3(-60,255,0),p3(330,205,0),p3(400,480,0),p3(300,505,0),0,0,24);
+    for(int k=-1;k<=1;k+=2){
+        fin(s,10,up,p3(-640,-90,k*170),p3(-420,-110,k*190),p3(-230,-300,k*440),p3(-290,-300,k*455),0,18,0);
+        fin(s,10,up,p3(1140,-190,0),p3(1330,-262,0),p3(1420,-300,k*330),p3(1330,-268,k*350),0,16,0);
+        ball(s,8,0x050607,p3(-985,-118,k*138),15,15,8);
+    }
+    return s;
+}
+export Soup albatross(){
+    Soup s=soup();List<int> x=new List<int>();List<int> r=new List<int>();List<int> y=new List<int>();
+    add3(x,r,y,-430,3,34);add3(x,r,y,-405,28,36);add3(x,r,y,-350,46,34);add3(x,r,y,-290,44,24);add3(x,r,y,-210,72,8);add3(x,r,y,-60,98,-6);add3(x,r,y,120,86,-4);add3(x,r,y,280,46,8);add3(x,r,y,380,8,16);
+    int white=0xE6E5DF;int slate=0x2B2C2F;
+    body(s,16,x,r,y,920,white,white,white);
+    tube(s,10,0xB9A45A,p3(-425,34,0),p3(-540,24,0),17,9,8,true);
+    fin(s,16,0x55585C,p3(260,20,-46),p3(260,20,46),p3(455,14,62),p3(455,14,-62),0,8,0);
+    for(int k=-1;k<=1;k+=2){
+        ball(s,8,0x08090A,p3(-372,48,k*42),9,9,5);
+        // Five panels a side out to a 2.4 m span; dark above, white below.
+        int gu=group(s);int gl=group(s);
+        for(int i=0;i<10;i+=1){
+            List<P3> q=new List<P3>();
+            for(int c=0;c<4;c+=1){
+                int ii=i;if(c==1||c==2){ii+=1;}int z=50+ii*115;
+                // Forward to the wrist at 45% span, then swept back to a point.
+                int lead=-130-ii*22;if(ii>4){lead=-218+(ii-4)*46;}int chord=236-ii*9;if(ii>7){chord=164-(ii-7)*44;}
+                int e=lead;if(c>=2){e=lead+chord;}int h=36+ii*9;if(ii>4){h=72-(ii-4)*9;}
+                q.push(p3(e,h,k*z));
+            }
+            int wall=white;if(i>8){wall=slate;}
+            quad(s,gu,16,slate,p_add(q[0],0,7,0),p_add(q[1],0,7,0),p_add(q[2],0,4,0),p_add(q[3],0,4,0),9,9,9,9);
+            quad(s,gl,16,wall,p_add(q[3],0,-4,0),p_add(q[2],0,-4,0),p_add(q[1],0,-7,0),p_add(q[0],0,-7,0),9,9,9,9);
+        }
+    }
+    return s;
+}
