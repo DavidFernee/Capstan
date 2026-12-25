@@ -17,11 +17,12 @@ const int GLASS=14;                                                            /
 export List<int> glass_of(List<Medium> m){
     List<int> o=new List<int>();for(int i=0;i<m.len();i+=1){for(int k=0;k<3;k+=1){o.push(m[i].scatter[k]);}for(int k=0;k<3;k+=1){o.push(m[i].rest[k]);}for(int k=0;k<3;k+=1){o.push(m[i].blood[k]);}for(int k=0;k<3;k+=1){o.push(m[i].veil[k]);}o.push(m[i].rough);o.push(m[i].shine);}return o;
 }
+export const int BLUSH=32768;                                                 // half: keeps what blood takes above nothing on both sides of the film; the film puts back its square
 const int TOTAL=46000;                                                        // light meeting the surface from within flatter than this is turned back
 export struct Ray {
     Scene on;Chance luck;int x;int y;int z;int dx;int dy;int dz;int nx;int ny;int nz;int who;
     int tr;int tg;int tb;int r;int g;int b;int u;int v;int w;                  // what is carried, what has arrived, and a spare direction
-    int within;int tone;int kind;int gone;int ax;int ay;int az;int far0;                                     // what the first meeting was, for the film: see follow()
+    int within;int tone;int kind;int gone;int ax;int ay;int az;int far0;int pr;int pg;int pb;                                     // what the first meeting was, for the film: see follow()
     void go(int t){self.x+=(self.dx*t)>>16;self.y+=(self.dy*t)>>16;self.z+=(self.dz*t)>>16;}
     void off(int e){self.x+=(self.nx*e)>>16;self.y+=(self.ny*e)>>16;self.z+=(self.nz*e)>>16;}
     void face(int x,int y,int z){int l=fx_max(fx_sqrt(x*x+y*y+z*z),1);self.nx=x*ONE/l;self.ny=y*ONE/l;self.nz=z*ONE/l;}
@@ -84,7 +85,7 @@ export struct Ray {
             if(self.shut(self.luck.ratio()>16000+fx_min(hg*2,26000),self.u,self.v,self.w)){continue;}
             int a=(self.u*ax+self.v*ay+self.w*az)>>16;int e=-((self.dx*ax+self.dy*ay+self.dz*az)>>16);int across=fx_root(fx_max(ONE-((a*a)>>16),0));
             int h1=a+e-5200;int h2=a+e+8200;int one=fx_fade((((h1*h1)>>16)<<16)/900);int two=fx_fade((((h2*h2)>>16)<<16)/3200);int g=2*(ONE-l.wide)*by;
-            int soft=(across*22000)>>16;int sr=((soft*hr)>>16)+((one*4200)>>16)+((((two*hr)>>16)*30000)>>16);int sg=((soft*hg)>>16)+((one*4200)>>16)+((((two*hg)>>16)*30000)>>16);int sb=((soft*hb)>>16)+((one*4200)>>16)+((((two*hb)>>16)*30000)>>16);
+            int soft=(across*22000)>>16;int sr=((soft*hr)>>16)+((one*3000)>>16)+((((two*hr)>>16)*30000)>>16);int sg=((soft*hg)>>16)+((one*3000)>>16)+((((two*hg)>>16)*30000)>>16);int sb=((soft*hb)>>16)+((one*3000)>>16)+((((two*hb)>>16)*30000)>>16);
             self.r+=((((((self.tr*l.r)>>16)*sr)>>16))*g)>>15;self.g+=((((((self.tg*l.g)>>16)*sg)>>16))*g)>>15;self.b+=((((((self.tb*l.b)>>16)*sb)>>16))*g)>>15;
         }
     }
@@ -101,11 +102,11 @@ export struct Ray {
         self.dx-=(2*d*self.u)>>16;self.dy-=(2*d*self.v)>>16;self.dz-=(2*d*self.w)>>16;return self.dx*self.nx+self.dy*self.ny+self.dz*self.nz>0;
     }
     // In through the surface, about inside, and out again. false if the light never comes out.
-    bool wander(int tissue,int blood,int melanin){
+    bool wander(int tissue,int blood,int melanin,bool first){
         List<int> m=self.on.glass;int o=tissue*GLASS;Bricks s=self.on.b;
         int s0=m[o]+m[o+3]+((m[o+6]*blood)>>16);int s1=m[o+1]+m[o+4]+((m[o+7]*blood)>>16);int s2=m[o+2]+m[o+5]+((m[o+8]*blood)>>16);
         int l0=fx_minus_ln(s0);int l1=fx_minus_ln(s1);int l2=fx_minus_ln(s2);int e0=fx_minus_ln((m[o]<<16)/s0);int e1=fx_minus_ln((m[o+1]<<16)/s1);int e2=fx_minus_ln((m[o+2]<<16)/s2);
-        int a0=(m[o+9]*melanin)>>15;int a1=(m[o+10]*melanin)>>15;int a2=(m[o+11]*melanin)>>15;int p0=0;int p1=0;int p2=0;int which=(self.luck.ratio()*3)>>16;int sc=s0;if(which==1){sc=s1;}if(which==2){sc=s2;}
+        int a0=(m[o+9]*melanin)>>15;int a1=(m[o+10]*melanin)>>15;int a2=(m[o+11]*melanin)>>15;int p0=0;int p1=0;int p2=0;if(first){int red=fx_clamp(blood-ONE,-ONE,ONE);self.pr=fx_fade(((m[o+9]*melanin)>>15)+BLUSH+red/14);self.pg=fx_fade(((m[o+10]*melanin)>>15)+BLUSH+red*46/100);self.pb=fx_fade(((m[o+11]*melanin)>>15)+BLUSH+red*40/100);}int which=(self.luck.ratio()*3)>>16;int sc=s0;if(which==1){sc=s1;}if(which==2){sc=s2;}
         self.scatter_out(-1);int dx=self.u;int dy=self.v;int dz=self.w;self.off(-70);int x=self.x;int y=self.y;int z=self.z;
         for(int i=0;i<160;i+=1){
             int want=(fx_minus_ln(self.luck.ratio()+1)<<10)/sc;int gone=0;bool out_=false;
@@ -118,6 +119,10 @@ export struct Ray {
                 self.x=x;self.y=y;self.z=z;self.slope();int f=(dx*self.nx+dy*self.ny+dz*self.nz)>>16;
                 if(f<TOTAL&&f>0&&i<130){dx-=(2*f*self.nx)>>16;dy-=(2*f*self.ny)>>16;dz-=(2*f*self.nz)>>16;x-=(self.nx*80)>>16;y-=(self.ny*80)>>16;z-=(self.nz*80)>>16;continue;}
                 int least=fx_min(p0,fx_min(p1,p2));int f0=fx_fade(p0-least);int f1=fx_fade(p1-least);int f2=fx_fade(p2-least);int all=fx_max((f0+f1+f2)/3,1);
+                // What pigment takes is known at once, without chance. At the first meeting it is not taken here but handed to the film, which
+                // clears the grain from the light alone and lays the pigment over it afterwards, as sharp as it is.
+                if(first){int q0=(m[o+9]*melanin)>>15;int q1=(m[o+10]*melanin)>>15;int q2=(m[o+11]*melanin)>>15;int red=fx_clamp(blood-ONE,-ONE,ONE);
+                    self.tr=(self.tr*((fx_fade(fx_max(a0-q0+BLUSH-red/14,0))*f0)/all))>>16;self.tg=(self.tg*((fx_fade(fx_max(a1-q1+BLUSH-red*46/100,0))*f1)/all))>>16;self.tb=(self.tb*((fx_fade(fx_max(a2-q2+BLUSH-red*40/100,0))*f2)/all))>>16;return true;}
                 self.tr=(((self.tr*fx_fade(a0))>>16)*f0)/all;self.tg=(((self.tg*fx_fade(a1))>>16)*f1)/all;self.tb=(((self.tb*fx_fade(a2))>>16)*f2)/all;return true;
             }
             p0+=l0;p1+=l1;p2+=l2;a0+=e0;a1+=e1;a2+=e2;if(fx_min(a0,fx_min(a1,a2))>300000){return false;}
@@ -150,7 +155,7 @@ export struct Ray {
     // After this r, g and b are what arrived. within: 1 if it came from under a surface at the first meeting, not off it.
     // kind: 0 backdrop, 1 a hair, 2 and up a tissue. tone: how much the first meeting was darkened by pigment, for the film.
     void follow(){
-        bool lamps=true;self.within=0;self.tone=0;self.kind=0;
+        bool lamps=true;self.within=0;self.tone=0;self.kind=0;self.pr=0;self.pg=0;self.pb=0;
         for(int depth=0;depth<5;depth+=1){
             int met=self.meet(depth<2,self.on.fine);if(depth==0){self.far0=self.gone;}
             if(met==0){if(depth>0){self.sky(lamps);}return;}
@@ -169,18 +174,20 @@ export struct Ray {
                blood=k.blood;melanin=k.melanin;rough=k.rough;shine=k.shine;if(self.luck.ratio()<k.lip*72/100){tissue=LIP;blood=(blood*(86000+k.wet*7/10))>>16;melanin=(melanin*k.lips_/100*(74000-k.wet/4))>>16;}
                 // Where the lips meet, less light gets in than half-millimetre samples can tell.
                 if(k.lip>30000&&k.wet>61000){int dim=ONE-(k.wet-61000)*11;shine=(shine*fx_max(dim,0))>>16;self.tr=(self.tr*fx_max(dim,20000))>>16;self.tg=(self.tg*fx_max(dim,18000))>>16;self.tb=(self.tb*fx_max(dim,18000))>>16;}if(depth==0){self.tone=k.lip/2+(blood+melanin*2)/12;}}
-            else if(tissue==EYEBALL_){blood=k.veins(self.x,self.y,self.z);if(depth==0){self.tone=blood/9;}}
+            else if(tissue==EYEBALL_){blood=k.veins(self.x,self.y,self.z);int dim=k.under_lid(self.x,self.y,self.z);self.tr=(self.tr*dim)>>16;self.tg=(((self.tg*dim)>>16)*62000)>>16;self.tb=(((self.tb*dim)>>16)*58000)>>16;if(depth==0){self.tone=blood/9;}}
             if(depth==0){self.kind=2+self.who;self.ax=self.nx;self.ay=self.ny;self.az=self.nz;}
             // How much is thrown back, by Schlick's rule.
             int g=ONE-c;int g2=(g*g)>>16;int f=1835+((((63701*((g2*g2)>>16))>>16)*g)>>16);f=fx_min(f*shine/1000,21000);int odds=fx_clamp(f*2,9000,52000);
             if(self.luck.ratio()<odds){
-                self.tr=self.tr*f/odds;self.tg=self.tg*f/odds;self.tb=self.tb*f/odds;bool polished=tissue==EYEBALL_||tissue==TOOTH_;if(depth==0&&!polished){int part=fx_min(ONE*9000/fx_max(f,9000),ONE);part=(part*fx_step(c,1500,30000))>>16;self.shine_by(rough,part,42000);self.shine_by(rough*74/100,part,23500);}
-                if(tissue==SKIN_&&self.luck.ratio()<24000){rough=rough*74/100;}if(!self.glance(rough)){return;}self.off(380);lamps=depth>0||polished;continue;
+                self.tr=self.tr*f/odds;self.tg=self.tg*f/odds;self.tb=self.tb*f/odds;bool polished=tissue==EYEBALL_||tissue==TOOTH_;if(!polished){int part=fx_min(ONE*9000/fx_max(f,9000),ONE);part=(part*fx_step(c,1500,30000))>>16;self.shine_by(rough,part,42000);self.shine_by(rough*74/100,part,23500);}
+                if(tissue==SKIN_&&self.luck.ratio()<24000){rough=rough*74/100;}if(!self.glance(rough)){return;}self.off(380);lamps=polished;continue;
             }
             if(depth==0){self.within=1;}
             int keep=((ONE-f)<<16)/(ONE-odds);self.tr=(self.tr*keep)>>16;self.tg=(self.tg*keep)>>16;self.tb=(self.tb*keep)>>16;
             int eye=0;if(tissue==EYEBALL_){eye=self.into_the_eye();}if(eye==1){return;}
-            if(eye==0&&!self.wander(tissue,fx_max(blood,3000),fx_max(melanin,2000))){return;}
+            if(eye==0&&!self.wander(tissue,fx_max(blood,3000),fx_max(melanin,2000),depth==0)){return;}
+            // Teeth are lit as well by light that has gone round the mouth many times, more than five steps can follow. How much is by eye.
+            if(depth==0&&tissue==TOOTH_){self.r+=(self.tr*3200)>>16;self.g+=(self.tg*2900)>>16;self.b+=(self.tb*2500)>>16;}
             self.lit(depth==0);self.scatter_out(1);self.turn();self.off(380);lamps=false;
             int most=fx_max(self.tr,fx_max(self.tg,self.tb));if(most<1500){return;}
         }

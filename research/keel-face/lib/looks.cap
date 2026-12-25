@@ -8,35 +8,41 @@ export struct Shape {
     int ridge;int brow_high;int brow_arch;int brow_tilt;int brow_thick;int brow_gap;                                   // ridge: the bone over the eyes; brow_thick: hundredths
     int ear_size;int ear_out;int lobe;int ear_tilt;                                                                    // ear_size: hundredths; lobe: how far it hangs
     int eye_open;int eye_tilt;int eye_wide;int hood;int eye_deep;int eye_apart;                                        // hood: how far the fold hangs over the lid
+    int bone_high;int bone_wide;int hollow;int jaw_back;int neck_long;int traps;int slope;int broad;int cords;int apple;int skull_wide;int skull_long;int fold;                         // where the cheekbones sit, and how far they stand out to the sides; hollow: how far the cheek falls in below them; jaw_back: how far back its corner is; neck_long: how far lower the shoulders are; traps: the muscle from neck to shoulder, 0 as usual, 100 heavy; slope: how far the shoulders fall away; broad: how much further out they go; cords: how far the two muscles that turn the head stand out; apple: the voice box, 40 as usual in men; the braincase, wider or longer behind; fold: 0 to 100, how far the upper lid's fold covers the inner corner of the eye
     int bone;int flesh;int face_wide;int face_long;int neck;int brow_out;int crown;int skull;                                                           // bone: the cheekbones; flesh: -100 gaunt, 100 heavy; the two faces: hundredths; brow_out: how far forward the forehead stands; crown: how high the head is; skull: how much further out the braincase is all round
     int lip_up;int lip_low;int mouth_wide;int bow;                                                                     // lips: hundredths; bow: how marked the upper lip's dip is
 }
-export Shape middling(){return new Shape{nose_wide:0,nose_out:0,nose_long:0,hump:0,ridge_wide:0,tip_up:0,tip_full:0,root:0,nose_lean:0,jaw_wide:0,jaw_low:0,jaw_square:0,chin_long:0,chin_out:0,chin_wide:0,cleft:0,ridge:0,brow_high:0,brow_arch:0,brow_tilt:0,brow_thick:0,brow_gap:0,ear_size:0,ear_out:0,lobe:0,ear_tilt:0,eye_open:0,eye_tilt:0,eye_wide:0,hood:0,eye_deep:0,eye_apart:0,bone:0,flesh:0,face_wide:0,face_long:0,neck:0,brow_out:0,crown:0,skull:0,lip_up:0,lip_low:0,mouth_wide:0,bow:0};}
+export Shape middling(){return new Shape{nose_wide:0,nose_out:0,nose_long:0,hump:0,ridge_wide:0,tip_up:0,tip_full:0,root:0,nose_lean:0,jaw_wide:0,jaw_low:0,jaw_square:0,chin_long:0,chin_out:0,chin_wide:0,cleft:0,ridge:0,brow_high:0,brow_arch:0,brow_tilt:0,brow_thick:0,brow_gap:0,ear_size:0,ear_out:0,lobe:0,ear_tilt:0,eye_open:0,eye_tilt:0,eye_wide:0,hood:0,eye_deep:0,eye_apart:0,bone_high:0,bone_wide:0,hollow:0,jaw_back:0,neck_long:0,traps:0,slope:0,broad:0,cords:0,apple:40,skull_wide:0,skull_long:0,fold:0,bone:0,flesh:0,face_wide:0,face_long:0,neck:0,brow_out:0,crown:0,skull:0,lip_up:0,lip_low:0,mouth_wide:0,bow:0};}
 // How somebody has lived, each 0 to 100. smiles and frowns: which way their face has mostly gone, for that is where it folds.
 export struct Life { int sun;int smoke;int tired;int smiles;int frowns; }
 // Skin: pigment in thousandths, how oily or (under nothing) dry, how freckled, how ruddy, how fine the grain of it (0 to 100).
 export struct Hide { int melanin;int oil;int freckles;int ruddy;int smooth; }
-export const int SHAVEN=0;export const int CROPPED=1;export const int TIED_BACK=2;export const int COILED=3;export const int FALLING=4;
-export struct Mane { int style;int red;int green;int blue;int grey;int recede;int beard;int beard_long;int lash;int long_;int wave;int fringe;int part; }   // beard: how thick, in hundredths; beard_long: tenths of a millimetre; lash: how much longer the lashes are, in hundredths
+export const int SHAVEN=0;export const int CROPPED=1;export const int TIED_BACK=2;export const int COILED=3;export const int FALLING=4;export const int BRAIDED=5;export const int ROWS=6;
+export const int PLAITED=0;export const int TWISTED=1;export const int LOCKED=2;   // what braided hair is made into: plaits of three, twists of two, or locs
+export struct Mane { int style;int red;int green;int blue;int grey;int recede;int beard;int beard_long;int lash;int long_;int wave;int fringe;int part;int fade;int rope;int apart; }   // beard: how thick, in hundredths; beard_long: tenths of a millimetre; lash: how much longer the lashes are, in hundredths
 // Of hair that falls: long_, its length in millimetres; wave, how much it waves, 0 to 100; fringe, 1 for one; part, how far to a side it parts, in tenths of a millimetre.
+// A wave over 100 is a ringlet. Of cropped and coiled hair: fade, 0 to 100, how close it is clipped at the sides. Of braids and of rows, which are braided
+// flat to the head from the brow to the nape: rope, what they are made into; apart, how far from one to the next, in tenths of a millimetre; long_, how far they hang.
 // Of hair tied back: long_, how high on the head the knot is, 0 at the nape and 100 at the crown.
 // How a feeling reaches the face. shows: hundredths of the usual. brow and mouth: how much of it goes to each half, in
 // hundredths. lopsided: how much less the right side does. guarded: how hard the lips are held against it.
 export struct Manner { int shows;int brow;int mouth;int lopsided;int guarded; }
-export struct Looks_ { GrownUp age;Shape shape;Life life;Hide hide;Mane mane;Manner manner;int iris;int seed; }
+export struct Looks_ { GrownUp age;Shape shape;Life life;Hide hide;Mane mane;Manner manner;int iris;int seed;bool she;Ear left;Ear right;
+    void given_ears(int number){self.left=own_ear(number,1);self.right=own_ear(number,2);}
+}
 export Looks_ plain_looks(int years){
-    return new Looks_{age:grown_up(years),shape:middling(),life:new Life{sun:30,smoke:0,tired:10,smiles:40,frowns:30},hide:new Hide{melanin:55,oil:0,freckles:10,ruddy:0,smooth:0},mane:new Mane{style:CROPPED,red:1900,green:1130,blue:720,grey:0,recede:0,beard:0,beard_long:8,lash:0,long_:0,wave:0,fringe:0,part:0},manner:new Manner{shows:100,brow:100,mouth:100,lopsided:0,guarded:0},iris:0,seed:3};
+    return new Looks_{age:grown_up(years),shape:middling(),life:new Life{sun:30,smoke:0,tired:10,smiles:40,frowns:30},hide:new Hide{melanin:55,oil:0,freckles:10,ruddy:0,smooth:0},mane:new Mane{style:CROPPED,red:1900,green:1130,blue:720,grey:0,recede:0,beard:0,beard_long:8,lash:0,long_:0,wave:0,fringe:0,part:0,fade:0,rope:0,apart:0},manner:new Manner{shows:100,brow:100,mouth:100,lopsided:0,guarded:0},iris:0,seed:3,she:false,left:plain_ear(),right:plain_ear()};
 }
 // Where a woman's face starts from. Beside a man's, on the average: a smoother brow under a more upright forehead, brows that
 // are finer, higher and more arched, a smaller nose, fuller lips, a narrower jaw and chin, larger eyes for the face, a slimmer
 // neck, a head two or three centimetres less round, and a finer grain of skin. These are averages, by eye. Everybody differs from them, and every one of them may be changed.
 export Looks_ plain_woman(int years){
-    Looks_ w=plain_looks(years);Shape s=w.shape;
+    Looks_ w=plain_looks(years);Shape s=w.shape;w.she=true;
     s.ridge=-34;s.brow_out=10;s.brow_high=24;s.brow_arch=16;s.brow_thick=-54;s.brow_gap=6;
     s.nose_wide=-58;s.nose_out=-22;s.nose_long=-22;s.root=-8;s.hump=-8;s.tip_up=12;s.tip_full=-12;s.ridge_wide=-14;
     s.jaw_wide=-150;s.jaw_low=-26;s.chin_wide=-132;s.chin_long=-26;s.ear_size=-10;s.ear_out=-8;
-    s.eye_open=16;s.eye_wide=18;s.eye_tilt=8;s.eye_deep=-6;s.bone=8;s.flesh=-4;s.face_wide=-5;s.face_long=-6;s.neck=-140;s.skull=-38;
-    s.lip_up=18;s.lip_low=14;s.mouth_wide=-12;s.bow=24;w.hide.smooth=60;w.mane.lash=40;w.mane.style=TIED_BACK;return w;
+    s.eye_open=16;s.eye_wide=18;s.eye_tilt=8;s.eye_deep=-6;s.bone=8;s.flesh=-4;s.face_wide=-5;s.face_long=-6;s.neck=-140;s.apple=0;s.traps=-20;s.broad=-60;s.neck_long=16;s.skull=-38;
+    s.lip_up=14;s.lip_low=12;s.mouth_wide=-12;s.bow=24;w.hide.smooth=60;w.mane.lash=40;w.mane.style=TIED_BACK;return w;
 }
 // ---- what the years have done ----
 // Folds deepen from about thirty, sooner in skin that has seen a lot of sun or smoke, later in dark skin. 0 to 100 and over.
@@ -57,10 +63,10 @@ int temple(int f){
 // How far within the hairline a place on the scalp is, in tenths of a millimetre; under nothing outside it. The line is a
 // shallow arch over the brow, round at the temples, down before the ear, round it and to the nape.
 export int within_hair(Mane mn,int seed,Spot p,int f,int py,int pz){
-    int gone=mn.recede;bool long_=mn.style==TIED_BACK||mn.style==FALLING;int out_=fx_max(pz-250,0);int line=735+pz*8/100-out_*out_*14/10000;
+    int gone=mn.recede;bool long_=mn.style==TIED_BACK||mn.style>=FALLING;int out_=fx_max(pz-250,0);int line=735+pz*8/100-out_*out_*14/10000;
     // Under long hair the line is rounder: about 58 mm up from between the brows at the middle, as measured in women.
     if(long_){line=775-pz*pz*9/10000;}line+=gone*fx_min(140+pz,420)*9/1000;
-    if(f>=150){int low=-190;if(long_){low=30;}line=fx_min(line,fx_max(temple(f-gone/2),low));}
+    if(f>=150){int low=-190;if(long_){low=62;}line=fx_min(line,fx_max(temple(f-gone/2),low));}
     else{line=130;if(f>-130&&pz<700){line=-60;if(long_){line=20;}}}
     if(f<-130){line=60-(-130-f)*70/100;}line=fx_max(line,-620);
     int in_=py-line+fx_noise(p.x,p.y,p.z,12,7+seed)*40/ONE+fx_noise(p.x,p.y,p.z,14,9+seed)*50/ONE;if(f>560&&pz<460){in_=in_*8/10;}return in_;
