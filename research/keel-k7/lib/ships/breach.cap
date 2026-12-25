@@ -22,8 +22,8 @@ int up_of(Breach b,P3 p){return ((p.x-b.at_.x)*b.up.x+(p.y-b.at_.y)*b.up.y+(p.z-
 int out_of(Breach b,P3 p){return ((p.x-b.at_.x)*b.out_.x+(p.y-b.at_.y)*b.out_.y+(p.z-b.at_.z)*b.out_.z)/16384;}
 P3 in_her(Breach b,int a,int u,int o){return p_add(b.at_,(b.along.x*a+b.up.x*u+b.out_.x*o)/16384,(b.along.y*a+b.up.y*u+b.out_.y*o)/16384,(b.along.z*a+b.up.z*u+b.out_.z*o)/16384);}
 // Is it missing there? Strips end in points, sharper than they are broad.
-bool missing(Breach b,int a,int u){int k=down_(u+STRIP/2,STRIP)-b.low;if(k<0||k>=b.left.len()){return false;}int off=m_abs(u-(k+b.low)*STRIP);int far=b.right[k];if(a<0){far=b.left[k];}if(far==0){return false;}return m_abs(a)<far-off*3+STRIP;}
-int down_(int v,int c){int q=v/c;if(v<0&&q*c!=v){q-=1;}return q;}
+bool missing(Breach b,int a,int u){int k=down_to(u+STRIP/2,STRIP)-b.low;if(k<0||k>=b.left.len()){return false;}int off=m_abs(u-(k+b.low)*STRIP);int far=b.right[k];if(a<0){far=b.left[k];}if(far==0){return false;}return m_abs(a)<far-off*3+STRIP;}
+export int down_to(int v,int c){int q=v/c;if(v<0&&q*c!=v){q-=1;}return q;}
 const int REACH=1700;const int FINEST=52;const int BENT=175;          // nothing is moved further off than this; and how small the planking is cut where it is torn, and where it is only bent
 // The planking of a side, already drawn, cut by all of them. Only what lies within a hand's breadth of a hole's own surface is touched.
 export Soup breached(Soup s,List<Breach> l){
@@ -38,7 +38,7 @@ export Soup breached(Soup s,List<Breach> l){
 }
 // Where a place on the planking has got to, for all that has struck near it. mid: how high the middle of its own plank is.
 export P3 stands(List<Breach> l,List<int> near,P3 p,int mid){
-    P3 q=p;for(int k=0;k<near.len();k+=1){Breach b=l[near[k]];if(b.gone){continue;}int far=mid-b.at_.y;Plank w=plank_struck(b.kick,PLANK_THICK,250,m_abs(far),b.seed+down_(far,250)*17);int a=along_of(b,p);int out_=plank_at(w,a,b.ms);
+    P3 q=p;for(int k=0;k<near.len();k+=1){Breach b=l[near[k]];if(b.gone){continue;}int far=mid-b.at_.y;Plank w=plank_struck(b.kick,PLANK_THICK,250,m_abs(far),b.seed+down_to(far,250)*17);int a=along_of(b,p);int out_=plank_at(w,a,b.ms);
         // It twists as it goes, one edge leading.
         out_=out_*(1024+(p.y-mid)*(dice(b.seed,79)-512)/190)/1024;if(out_!=0){q=p_add(q,b.out_.x*out_/16384,b.out_.y*out_/16384,b.out_.z*out_/16384);}}
     return q;
@@ -46,7 +46,7 @@ export P3 stands(List<Breach> l,List<int> near,P3 p,int mid){
 void put_(Soup o,List<int> t){for(int k=0;k<18;k+=1){o.t.push(t[k]);}}
 void cut_(Soup o,List<int> t,List<Breach> l,List<int> near,int deep){
     P3 a=p3(t[3],t[4],t[5]);P3 b=p3(t[8],t[9],t[10]);P3 c=p3(t[13],t[14],t[15]);P3 m=p3((a.x+b.x+c.x)/3,(a.y+b.y+c.y)/3,(a.z+b.z+c.z)/3);int big=m_max(m_len(p_sub(a,b)),m_max(m_len(p_sub(b,c)),m_len(p_sub(c,a))));
-    bool close=false;for(int k=0;k<near.len()&&!close;k+=1){Breach h=l[near[k]];int x=along_of(h,m);int u=up_of(h,m);int widest=0;int row=m_clamp(down_(u+STRIP/2,STRIP)-h.low,0,h.left.len()-1);for(int j=m_max(row-1,0);j<m_min(row+2,h.left.len());j+=1){widest=m_max(widest,m_max(h.left[j],h.right[j]));}
+    bool close=false;for(int k=0;k<near.len()&&!close;k+=1){Breach h=l[near[k]];int x=along_of(h,m);int u=up_of(h,m);int widest=0;int row=m_clamp(down_to(u+STRIP/2,STRIP)-h.low,0,h.left.len()-1);for(int j=m_max(row-1,0);j<m_min(row+2,h.left.len());j+=1){widest=m_max(widest,m_max(h.left[j],h.right[j]));}
         if(m_abs(x)<widest+big*2/3+STRIP&&m_abs(u)<(-h.low)*STRIP+big*2/3+STRIP){close=true;}}
     if(!close&&big<=BENT){put_(o,t);return;}
     if(big<=FINEST||deep>11){for(int k=0;k<near.len();k+=1){Breach h=l[near[k]];if(missing(h,along_of(h,m),up_of(h,m))){return;}}put_(o,t);return;}
