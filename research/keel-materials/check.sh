@@ -218,6 +218,10 @@ make_ topmast_checks $MORE $PROOF "$N/programs/topmast_checks.cap"
 "$N/build/topmast_checks" || bad=1
 short=$(bytes topmast_checks short); long=$(bytes topmast_checks long)
 if [ -n "$short" ] && [ "$short" = "$long" ]; then echo "PASS: a mast and topmast worked out 5 times and 50: the same $short bytes allocated"; else echo "FAIL: 5 times allocate '$short' bytes and 50 '$long'"; bad=1; fi
+make_ tossed_checks $MORE $PROOF "$N/programs/tossed_checks.cap"
+"$N/build/tossed_checks" || bad=1
+short=$(bytes tossed_checks short); long=$(bytes tossed_checks long)
+if [ -n "$short" ] && [ "$short" = "$long" ]; then echo "PASS: a mast rolled 2 ways and 10: the same $short bytes allocated"; else echo "FAIL: 2 ways allocate '$short' bytes and 10 '$long'"; bad=1; fi
 make_ marks_checks $MARKS $PROOF "$N/programs/marks_checks.cap"
 "$N/build/marks_checks" || bad=1
 short=$(bytes marks_checks short); long=$(bytes marks_checks long)

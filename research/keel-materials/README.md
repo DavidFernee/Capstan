@@ -1918,6 +1918,44 @@ With 9 kN of wind from the side on the mast and 3 on the topmast:
 - **Left out:** futtock shrouds and crosstrees, which spread the topmast's rigging; topmast shrouds made fast at the top and not on deck; a gaff or yard that pushes on the mast where it lies; many shrouds a side, counted here as one.
 - **Not for deciding whether a real mast is safe.**
 
+## Stage 4zz4: a mast in a ship that rolls, and in gusts (`lib/tossed.cap`)
+
+When a ship rolls, the weight of her masts and yards hangs to one side, and at the end of each roll it is thrown outward besides. This lays that on stage 4zz3's mast, with the wind; says how long the mast takes to sway by itself; how much more a gust does than a steady wind (`gusty`); and how many rolls the wood stands before it tires.
+
+The schooner's mast of stage 4zz3, **its thicknesses and rigging ASSUMED,** with 150 kg of yard and sail at the trestletrees (ASSUMED), 0.6 m of it below the line she rolls about (ASSUMED: the waterline), in 12 kN of wind from the side:
+
+| | Of its strength used, at the most | Where | The weather shroud pulls |
+|---|---|---|---|
+| Upright and still | 17% | the deck | 20 kN |
+| Lying over 15 degrees | 18% | the deck | 21 kN |
+| And rolling 10 each way in 5 s | 20% | the deck | 24 kN |
+| 20 each way in 5 s | 21% | the deck | 26 kN |
+| 20 each way in 4 s | 24% | the deck | 30 kN |
+| 20 each way in 3 s | 29% | the deck | 38 kN |
+| 20 in 4 s, with 300 kg more at the trestletrees | 32% | the deck | 42 kN |
+| 20 in 4 s, mast rotten three quarters out at the deck | 36% | the rot | 30 kN |
+| 20 in 4 s, topmast rotten three quarters out at the cap | 25% | the rot | 30 kN |
+| 20 in 4 s, hemp shrunk by one in a hundred | 28% | the topmast stay | 41 kN |
+| No wind: 20 each way in 4 s | 8% | 9.5 m | 12 kN |
+| No wind: 30 each way in 4 s | 13% | the deck | 18 kN |
+| A gust of 1.4 times the speed in 2 s, lying over 25 | 35% | topmast, at the cap | 41 kN |
+| The same gust as she rolls 10 each way in 5 s | 37% | the deck | 41 kN |
+
+- **A gust does more than rolling.** Wind half as fast again pushes twice as hard and more; a roll of 10 to 20 degrees in 4 to 5 seconds adds a tenth to a third.
+- **Weight aloft tells when she rolls,** and tightens the weather shroud more than it strains the mast.
+- **The mast sways by itself in about 0.76 s,** far quicker than any roll, so it follows the roll and hardly shakes: that adds 2 to 7% to the roll's part.
+- **Rolling tires sound wood slowly:** by the rule most of these never would. With the greater weight aloft it would be some 16 million such rolls, two years of nothing else; at 20 degrees in 3 seconds 40 million, near four years; rotten at the deck, 13 million, a year and a half. No ship rolls so all the while, but the rule was made from small sound pieces and few so long, so these are no more than a rough guide.
+
+**Checks,** against finite elements worked separately in Python:
+
+- still, leaning, and swung outward: within 0.1% for nearly all, 0.2% at the worst;
+- the time to sway, against the exact answer for the shape: 0.5% too long upright, 0.9 at 10 degrees, and 3.7 at 20, where a stay comes and goes;
+- rolls followed moment by moment through three of them, against this library's two ends: the most used was 1.6% less than it was in one, 0.7% less in another, and 0.3% more in no wind.
+
+- **ASSUMED:** she rolls as a pendulum swings, evenly, about a line that stays; the wood tires by the bridge code's rule for bending; the wind blows as hard at each end of the roll, but for her lean.
+- **Left out:** her heaving and being thrown sideways, which can add as much again; pitching, which works the mast fore and aft; sails that fill and flog as the mast swings; the shock of a slack shroud that comes taut; rot and damp, which tire wood sooner.
+- **Not for deciding whether a real mast is safe.**
+
 ## Stage 5: marks to be drawn (`lib/marks.cap`), and a demonstration
 
 A `Blemish` is what a renderer needs: what kind it is, how deep, wide and long, how high and broad the metal or fibre stands along its edges, the angle to the grain, whether the paint is cut through and how broad the bare strip is. Numbers only. Kinds: groove, flakes, dent, rubbed, crack, broken through, tear. Filling one in allocates nothing.
