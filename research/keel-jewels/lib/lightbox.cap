@@ -1,0 +1,132 @@
+// Keel jewels: lightbox. A photograph of a jewel lying on pale paper under a photographer's lamps, by following light back from the camera.
+//
+//   Pixmap p=photograph_jewel(j,view_of(mid,60000,700,700),from_row,to_row);
+//
+// Through a stone each of three colours is followed by itself, for each is bent differently. Metal shows the room, as sharply as it is polished.
+export struct JewelView { P3 mid;int across;int w;int h;int lean; }                       // across: width of the picture, thousandths of a millimetre; lean: how far the camera is tipped from straight above, 4096ths of a turn
+export JewelView view_of(P3 mid,int across,int w,int h){return new JewelView{mid:mid,across:across,w:w,h:h,lean:0};}
+// A box for every few things, and boxes round the boxes, so that a ray need ask only what is near it.
+struct Tree { List<int> lo;List<int> hi;List<int> kid;List<int> many;List<int> kind;List<int> what; }
+struct Hit_ { int t;int kind;int what;int b;int c; }
+struct Ray_ { int ox;int oy;int oz;int dx;int dy;int dz; }                         // directions 65536 long
+const int FAR_OFF=1<<30;
+const int PAPER=-5200;                                                             // how far under the jewel's middle the paper is
+int dot16(int ax,int ay,int az,int bx,int by,int bz){return (ax*bx+ay*by+az*bz)>>16;}
+int f0_of(int mat,int c){int r=0xEBC37A;if(mat==SILVER){r=0xF7F4ED;}if(mat==BLACKENED){r=0x4C4640;}if(mat==PLATINUM){r=0xD2CCC4;}if(mat==ROSE_GOLD){r=0xEDB592;}int v=(r>>(16-c*8))&255;return v*v/16;}
+struct Room_ {
+    Jewel j;Tree tree;List<int> stack;Hit_ hit;List<int> out_;List<int> lamps;int seed;
+    int next_(int n){self.seed=wrapping_add(wrapping_mul(self.seed,6364136223846793005),1442695040888963407);return ((self.seed>>>33)%n);}
+    // The room above the bench: a broad white tent, brighter to one side, with dark gaps where it is open, and small hard lamps that make stones flash. 4096 is white paper.
+    int room(int x,int y,int z){
+        int l=500;if(z>0){l=1700+z*2600/65536;}else{l=2100+z*1400/65536;}int band=(x*7+y*4)/8;if(z>8000&&band>9000&&band<27000){l=l*9/100;}int gap=(y*7-x*3)/8;if(z>8000&&gap>-34000&&gap<-14000){l=l*9/100;}if(z>63500){l=l*20/100;}
+        for(int i=0;i<self.lamps.len();i+=5){int a=dot16(x,y,z,self.lamps[i],self.lamps[i+1],self.lamps[i+2]);int edge=self.lamps[i+3];if(a>edge){int k=m_min((a-edge)*6*4096/(65536-edge),4096);l+=self.lamps[i+4]*k/4096;}}return l;
+    }
+    bool box_hit(int k,Ray_ r,int ix,int iy,int iz,int most){
+        List<int> lo=self.tree.lo;List<int> hi=self.tree.hi;int o=k*3;int near_=0;int far=most;int a=((lo[o]-r.ox)*ix)>>20;int b=((hi[o]-r.ox)*ix)>>20;if(a>b){int s=a;a=b;b=s;}if(a>near_){near_=a;}if(b<far){far=b;}if(near_>far){return false;}
+        a=((lo[o+1]-r.oy)*iy)>>20;b=((hi[o+1]-r.oy)*iy)>>20;if(a>b){int s=a;a=b;b=s;}if(a>near_){near_=a;}if(b<far){far=b;}if(near_>far){return false;}
+        a=((lo[o+2]-r.oz)*iz)>>20;b=((hi[o+2]-r.oz)*iz)>>20;if(a>b){int s=a;a=b;b=s;}if(a>near_){near_=a;}if(b<far){far=b;}return near_<=far;
+    }
+    // The nearest thing along a ray. any_: only whether there is one. skip: a stone that the ray has just left.
+    bool find(Ray_ r,int most,bool any_,int skip){
+        Hit_ h=self.hit;h.t=most;h.kind=-1;int ix=inverse_of(r.dx);int iy=inverse_of(r.dy);int iz=inverse_of(r.dz);List<int> st=self.stack;int n=1;st[0]=0;Tree t=self.tree;if(t.many.len()==0){return false;}
+        while(n>0){n-=1;int k=st[n];if(!self.box_hit(k,r,ix,iy,iz,h.t)){continue;}int first=t.kid[k];int m=t.many[k];if(m==0){if(n+2<st.len()){st[n]=first;st[n+1]=first+1;n+=2;}continue;}
+            for(int i=first;i<first+m;i+=1){bool got=false;if(t.kind[i]==A_TRIANGLE){got=self.on_triangle(t.what[i],r);}else if(t.kind[i]==A_STONE){if(t.what[i]!=skip){got=self.on_stone(t.what[i],r);}}else{got=self.on_pearl(t.what[i],r);}if(got&&any_){return true;}}}
+        return h.kind>=0;
+    }
+    bool on_triangle(int i,Ray_ r){
+        Jewel g=self.j;List<int> v=g.v;int a=g.tri[i*3]*3;int b=g.tri[i*3+1]*3;int c=g.tri[i*3+2]*3;int ax=v[a];int ay=v[a+1];int az=v[a+2];int e1x=v[b]-ax;int e1y=v[b+1]-ay;int e1z=v[b+2]-az;int e2x=v[c]-ax;int e2y=v[c+1]-ay;int e2z=v[c+2]-az;
+        int px=r.dy*e2z-r.dz*e2y;int py=r.dz*e2x-r.dx*e2z;int pz=r.dx*e2y-r.dy*e2x;int det=e1x*px+e1y*py+e1z*pz;int s=1;if(det<0){s=-1;}int size=det*s;if(size<65536){return false;}int tx=r.ox-ax;int ty=r.oy-ay;int tz=r.oz-az;int u=(tx*px+ty*py+tz*pz)*s;if(u<0||u>size){return false;}
+        int qx=ty*e1z-tz*e1y;int qy=tz*e1x-tx*e1z;int qz=tx*e1y-ty*e1x;int w=(r.dx*qx+r.dy*qy+r.dz*qz)*s;if(w<0||u+w>size){return false;}int t=(e2x*qx+e2y*qy+e2z*qz)*s/16*256/(size/4096+1);if(t<3||t>=self.hit.t){return false;}
+        self.hit.t=t;self.hit.kind=A_TRIANGLE;self.hit.what=i;self.hit.b=u/(size/4096+1);self.hit.c=w/(size/4096+1);return true;
+    }
+    bool on_pearl(int i,Ray_ r){Pearl p=self.j.pearls[i];int x=r.ox-p.at_.x;int y=r.oy-p.at_.y;int z=r.oz-p.at_.z;int b=(x*r.dx+y*r.dy+z*r.dz)>>16;int c=x*x+y*y+z*z-p.r*p.r;int e=b*b-c;if(e<0){return false;}int t=-b-m_isqrt(e);if(t<3||t>=self.hit.t){return false;}self.hit.t=t;self.hit.kind=A_PEARL;self.hit.what=i;return true;}
+    // Where a ray enters a stone: past the last of the faces that look towards it.
+    bool on_stone(int i,Ray_ r){
+        SetStone s=self.j.stones[i];Cut c=self.j.cuts[s.cut];int x=r.ox-s.at_.x;int y=r.oy-s.at_.y;int z=r.oz-s.at_.z;int lx=(x*s.a.x+y*s.a.y+z*s.a.z)*4/s.r;int ly=(x*s.b.x+y*s.b.y+z*s.b.z)*4/s.r;int lz=(x*s.up.x+y*s.up.y+z*s.up.z)*4/s.r;
+        int dx=(r.dx*s.a.x+r.dy*s.a.y+r.dz*s.a.z)>>14;int dy=(r.dx*s.b.x+r.dy*s.b.y+r.dz*s.b.z)>>14;int dz=(r.dx*s.up.x+r.dy*s.up.y+r.dz*s.up.z)>>14;int in_=-(1<<50);int off=1<<50;int by=-1;
+        for(int k=0;k<c.d.len();k+=1){int nd=(c.nx[k]*dx+c.ny[k]*dy+c.nz[k]*dz)>>16;int far=c.d[k]-((c.nx[k]*lx+c.ny[k]*ly+c.nz[k]*lz)>>16);if(nd>-8&&nd<8){if(far<0){return false;}continue;}int t=far*65536/nd;if(nd<0){if(t>in_){in_=t;by=k;}}else if(t<off){off=t;}if(in_>off){return false;}}
+        if(by<0){return false;}int t=in_*(s.r/4)/16384;if(t<3||t>=self.hit.t){return false;}self.hit.t=t;self.hit.kind=A_STONE;self.hit.what=i;self.hit.b=by;self.hit.c=in_;return true;
+    }
+    // What a stone shows: a little of the room off its face, and for each colour all the ways that light can come up through it.
+    void through(int i,Ray_ r,int by,int in_,int depth){
+        SetStone s=self.j.stones[i];Cut c=self.j.cuts[s.cut];Stone m=self.j.kinds[s.stone];int x=r.ox-s.at_.x;int y=r.oy-s.at_.y;int z=r.oz-s.at_.z;
+        int dx=(r.dx*s.a.x+r.dy*s.a.y+r.dz*s.a.z)>>14;int dy=(r.dx*s.b.x+r.dy*s.b.y+r.dz*s.b.z)>>14;int dz=(r.dx*s.up.x+r.dy*s.up.y+r.dz*s.up.z)>>14;int lx=(x*s.a.x+y*s.a.y+z*s.a.z)*4/s.r+((dx*in_)>>16);int ly=(x*s.b.x+y*s.b.y+z*s.b.z)*4/s.r+((dy*in_)>>16);int lz=(x*s.up.x+y*s.up.y+z*s.up.z)*4/s.r+((dz*in_)>>16);
+        int nx=c.nx[by];int ny=c.ny[by];int nz=c.nz[by];int cosi=-dot16(dx,dy,dz,nx,ny,nz);
+        for(int q=0;q<3;q+=1){
+            int bend=m.red;int dim=m.dim_red;if(q==1){bend=m.green;dim=m.dim_green;}if(q==2){bend=m.blue;dim=m.dim_blue;}int f0=(bend-1000)*4096/(bend+1000);f0=f0*(bend-1000)/(bend+1000);int f=glance(f0,cosi);int sum=self.seen_from(s,dx+((nx*cosi)>>15),dy+((ny*cosi)>>15),dz+((nz*cosi)>>15))*f/4096;
+            int eta=65536000/bend;int k=65536-((((eta*eta)>>16)*(65536-((cosi*cosi)>>16)))>>16);int g=((eta*cosi)>>16)-m_isqrt(m_max(k,0)<<16);int ex=((eta*dx)>>16)+((nx*g)>>16);int ey=((eta*dy)>>16)+((ny*g)>>16);int ez=((eta*dz)>>16)+((nz*g)>>16);int w=4096-f;int px=lx;int py=ly;int pz=lz;int was=by;
+            for(int n=0;n<12&&w>40;n+=1){
+                int long_=1<<40;int face_=-1;for(int e=0;e<c.d.len();e+=1){if(e==was){continue;}int nd=(c.nx[e]*ex+c.ny[e]*ey+c.nz[e]*ez)>>16;if(nd<=8){continue;}int far=m_max(c.d[e]-((c.nx[e]*px+c.ny[e]*py+c.nz[e]*pz)>>16),0);if(far*65536<long_*nd){long_=far*65536/nd;face_=e;}}
+                if(face_<0){break;}px+=(ex*long_)>>16;py+=(ey*long_)>>16;pz+=(ez*long_)>>16;w=w*fades(long_*dim/65536)/4096;int ax=c.nx[face_];int ay=c.ny[face_];int az=c.nz[face_];int co=dot16(ex,ey,ez,ax,ay,az);int sin2=(65536-((co*co)>>16))*bend/1000*bend/1000;
+                if(sin2<65536){int ct=m_isqrt((65536-sin2)<<16);int fr=glance(f0,ct);int go_=ct-co*bend/1000;int ox=ex*bend/1000+((ax*go_)>>16);int oy=ey*bend/1000+((ay*go_)>>16);int oz=ez*bend/1000+((az*go_)>>16);int see_=0;
+                    if(oz<-2000&&s.seat>=0){see_=self.seen_from(s,ox,oy,-oz)*f0_of(s.seat,q)/4096*45/100;}else{see_=self.seen_from(s,ox,oy,oz);}sum+=w*(4096-fr)/4096*see_/4096;w=w*fr/4096;}
+                ex-=(ax*co)>>15;ey-=(ay*co)>>15;ez-=(az*co)>>15;int l2=(ex*ex+ey*ey+ez*ez)>>16;int fix=(196608-l2)>>1;ex=(ex*fix)>>16;ey=(ey*fix)>>16;ez=(ez*fix)>>16;was=face_;}
+            self.out_[q]=sum;}
+        if(depth>0){return;}
+    }
+    // The room along a direction given in a stone's own terms.
+    int seen_from(SetStone s,int x,int y,int z){return self.room((s.a.x*x+s.b.x*y+s.up.x*z)>>14,(s.a.y*x+s.b.y*y+s.up.y*z)>>14,(s.a.z*x+s.b.z*y+s.up.z*z)>>14);}
+    // All the light that falls on a place from the room, less what the jewel itself keeps off it. 4096 for paper with nothing over it, about.
+    int falls_on(int x,int y,int z,int nx,int ny,int nz,int many,int skip){
+        int got=0;int turn_=self.next_(4096);int slide=self.next_(65536/many);for(int i=0;i<many;i+=1){int h=i*65536/many+slide;int up=m_isqrt((65536-h)<<16);int o=m_isqrt(h<<16);int a=turn_+i*1565;int tx=0;int ty=0;int tz=0;if(m_abs(nz)>46000){tx=65536;}else{tz=65536;}
+            int bx=(ny*tz-nz*ty)>>16;int by=(nz*tx-nx*tz)>>16;int bz=(nx*ty-ny*tx)>>16;int l=m_max(m_isqrt(bx*bx+by*by+bz*bz),1);bx=bx*65536/l;by=by*65536/l;bz=bz*65536/l;int cx=(ny*bz-nz*by)>>16;int cy=(nz*bx-nx*bz)>>16;int cz=(nx*by-ny*bx)>>16;int ca=m_cos(a)*o/16384;int sa=m_sin(a)*o/16384;
+            Ray_ r=new Ray_{ox:x,oy:y,oz:z,dx:(nx*up+bx*ca+cx*sa)>>16,dy:(ny*up+by*ca+cy*sa)>>16,dz:(nz*up+bz*ca+cz*sa)>>16};int e=m_min(self.room(r.dx,r.dy,r.dz),9000);if(self.find(r,FAR_OFF,true,skip)){e=e*8/100;}got+=e;}
+        return got/many;
+    }
+    // One ray from the camera, to self.out_.
+    void look_along(Ray_ r,int depth,int skip){
+        List<int> o=self.out_;if(!self.find(r,FAR_OFF,false,skip)){
+            if(depth>0){int l=self.room(r.dx,r.dy,r.dz);o[0]=l;o[1]=l;o[2]=l;if(r.dz<-3000){o[0]=2300;o[1]=2300;o[2]=2300;}return;}
+            int t=(PAPER-r.oz)*65536/m_min(r.dz,-1);int px=r.ox+((r.dx*t)>>16);int py=r.oy+((r.dy*t)>>16);int l=self.falls_on(px,py,PAPER+10,0,0,65536,30,-1);l=l*1130/1000;o[0]=l;o[1]=l*995/1000;o[2]=l;return;}
+        int t=self.hit.t;int kind=self.hit.kind;int what=self.hit.what;int px=r.ox+((r.dx*t)>>16);int py=r.oy+((r.dy*t)>>16);int pz=r.oz+((r.dz*t)>>16);
+        if(kind==A_STONE){self.through(what,r,self.hit.b,self.hit.c,depth);return;}
+        int nx=0;int ny=0;int nz=0;int mat=0;int rgb=0;int glow=0;
+        if(kind==A_PEARL){Pearl p=self.j.pearls[what];nx=(px-p.at_.x)*65536/p.r;ny=(py-p.at_.y)*65536/p.r;nz=(pz-p.at_.z)*65536/p.r;mat=ENAMEL;rgb=p.rgb;glow=p.glow;}
+        else{Jewel g=self.j;int a=g.tri[what*3]*3;int b=g.tri[what*3+1]*3;int c=g.tri[what*3+2]*3;int wb=self.hit.b;int wc=self.hit.c;int wa=4096-wb-wc;nx=g.n[a]*wa+g.n[b]*wb+g.n[c]*wc;ny=g.n[a+1]*wa+g.n[b+1]*wb+g.n[c+1]*wc;nz=g.n[a+2]*wa+g.n[b+2]*wb+g.n[c+2]*wc;int l=m_max(m_isqrt((nx>>8)*(nx>>8)+(ny>>8)*(ny>>8)+(nz>>8)*(nz>>8)),1);nx=(nx>>8)*65536/l;ny=(ny>>8)*65536/l;nz=(nz>>8)*65536/l;mat=g.mat[what];rgb=g.rgb[what];}
+        int co=-dot16(r.dx,r.dy,r.dz,nx,ny,nz);if(co<0){nx=-nx;ny=-ny;nz=-nz;co=-co;}
+        // Hand-worked metal is never quite even: tiny scratches and low waves, and old silver is rougher.
+        if(kind==A_TRIANGLE&&mat<ENAMEL){int by=500;if(mat==BLACKENED){by=3600;}nx+=self.next_(by*2)-by+(smooth_lump(px,py,700)-500)*4;ny+=self.next_(by*2)-by+(smooth_lump(px+90000,py,700)-500)*4;co=m_max(-dot16(r.dx,r.dy,r.dz,nx,ny,nz),0);}
+        Ray_ m=new Ray_{ox:px+(nx>>13),oy:py+(ny>>13),oz:pz+(nz>>13),dx:r.dx+((nx*co)>>15),dy:r.dy+((ny*co)>>15),dz:r.dz+((nz*co)>>15)};int len2=(m.dx*m.dx+m.dy*m.dy+m.dz*m.dz)>>16;int fix=(196608-len2)>>1;m.dx=(m.dx*fix)>>16;m.dy=(m.dy*fix)>>16;m.dz=(m.dz*fix)>>16;
+        int own=-1;if(depth<2){self.look_along(m,depth+1,own);}else{int l=self.room(m.dx,m.dy,m.dz)*6/10;o[0]=l;o[1]=l;o[2]=l;}int r0=o[0];int g0=o[1];int b0=o[2];
+        if(mat<ENAMEL){o[0]=r0*glance(f0_of(mat,0),co)/4096;o[1]=g0*glance(f0_of(mat,1),co)/4096;o[2]=b0*glance(f0_of(mat,2),co)/4096;return;}
+        // Enamel is glass over colour, and a pearl a hundred thin skins: both are lit through and shine on top.
+        int many=24;if(depth>0){many=3;}int l=self.falls_on(m.ox,m.oy,m.oz,nx,ny,nz,many,-1);if(mat==GLASS_ENAMEL){l=l*55/100+1500;}int f=glance(170,co);int cr=light_of(rgb>>16);int cg=light_of(rgb>>8);int cb=light_of(rgb);
+        if(glow>0){int e=65536-co;int ring=((e*e)>>16)*glow/1000;cr+=(300-cr/8)*ring/65536;cg-=cg*ring/65536*22/100;cb+=(120-cb/10)*ring/65536;f=glance(460,co);l=l*85/100+900;}
+        o[0]=cr*l/4096+r0*f/4096;o[1]=cg*l/4096+g0*f/4096;o[2]=cb*l/4096+b0*f/4096;
+    }
+}
+int light_of(int c){int v=c&255;return v*v/16;}
+int inverse_of(int d){int e=d;if(e>=0&&e<4){e=4;}if(e<0&&e>-4){e=-4;}return (1<<36)/e;}
+// Schlick's rule for how much is sent back at a slant. f0 4096 to one, co 65536.
+export int glance(int f0,int co){int e=m_clamp(65536-co,0,65536);int e2=(e*e)>>16;int e5=(((e2*e2)>>16)*e)>>16;return f0+(((4096-f0)*e5)>>16);}
+// What is left after a loss of so many thousandths: e to the minus that, near enough.
+int fades(int thousandths){int k=m_max(4096-thousandths*4096/8000,0);k=k*k/4096;k=k*k/4096;return k*k/4096;}
+Tree tree_of(Jewel j){
+    int nt=j.tri.len()/3;int n=nt+j.stones.len()+j.pearls.len();Tree t=new Tree{lo:new List<int>(),hi:new List<int>(),kid:new List<int>(),many:new List<int>(),kind:new List<int>(n,0),what:new List<int>(n,0)};List<int> lo=new List<int>(n*3,0);List<int> hi=new List<int>(n*3,0);List<int> order=new List<int>(n,0);
+    for(int i=0;i<n;i+=1){order[i]=i;for(int a=0;a<3;a+=1){int l=0;int h=0;if(i<nt){int p=j.v[j.tri[i*3]*3+a];int q=j.v[j.tri[i*3+1]*3+a];int r=j.v[j.tri[i*3+2]*3+a];l=m_min(p,m_min(q,r));h=m_max(p,m_max(q,r));}
+        else{P3 c=p3(0,0,0);int r=0;if(i<nt+j.stones.len()){SetStone s=j.stones[i-nt];c=s.at_;r=s.r*14/10;}else{Pearl s=j.pearls[i-nt-j.stones.len()];c=s.at_;r=s.r;}int m=c.x;if(a==1){m=c.y;}if(a==2){m=c.z;}l=m-r;h=m+r;}lo[i*3+a]=l-2;hi[i*3+a]=h+2;}}
+    if(n==0){return t;}List<int> from=new List<int>();List<int> to=new List<int>();from.push(0);to.push(n);for(int a=0;a<3;a+=1){t.lo.push(0);t.hi.push(0);}t.kid.push(0);t.many.push(0);
+    for(int k=0;k<from.len();k+=1){int f=from[k];int e=to[k];List<int> a0=new List<int>(3,1<<40);List<int> a1=new List<int>(3,-(1<<40));List<int> c0=new List<int>(3,1<<40);List<int> c1=new List<int>(3,-(1<<40));
+        for(int i=f;i<e;i+=1){for(int a=0;a<3;a+=1){int l=lo[order[i]*3+a];int h=hi[order[i]*3+a];a0[a]=m_min(a0[a],l);a1[a]=m_max(a1[a],h);c0[a]=m_min(c0[a],l+h);c1[a]=m_max(c1[a],l+h);}}
+        for(int a=0;a<3;a+=1){t.lo[k*3+a]=a0[a];t.hi[k*3+a]=a1[a];}int axis=0;for(int a=1;a<3;a+=1){if(c1[a]-c0[a]>c1[axis]-c0[axis]){axis=a;}}
+        if(e-f<=4||c1[axis]==c0[axis]){t.kid[k]=f;t.many[k]=e-f;continue;}int half=(c0[axis]+c1[axis])/2;int m=f;for(int i=f;i<e;i+=1){int w=order[i];if(lo[w*3+axis]+hi[w*3+axis]<=half){order[i]=order[m];order[m]=w;m+=1;}}if(m==f||m==e){m=(f+e)/2;}
+        t.kid[k]=from.len();t.many[k]=0;for(int s=0;s<2;s+=1){if(s==0){from.push(f);to.push(m);}else{from.push(m);to.push(e);}for(int a=0;a<3;a+=1){t.lo.push(0);t.hi.push(0);}t.kid.push(0);t.many.push(0);}}
+    for(int i=0;i<n;i+=1){int w=order[i];if(w<nt){t.kind[i]=A_TRIANGLE;t.what[i]=w;}else if(w<nt+j.stones.len()){t.kind[i]=A_STONE;t.what[i]=w-nt;}else{t.kind[i]=A_PEARL;t.what[i]=w-nt-j.stones.len();}}return t;
+}
+void hang_lamp(List<int> l,int x,int y,int z,int wide,int bright){int k=m_max(m_isqrt(x*x+y*y+z*z),1);l.push(x*65536/k);l.push(y*65536/k);l.push(z*65536/k);l.push(65536*wide/10000);l.push(bright);}
+int shown_light(int c){int x=m_max(c,0);x=x*(4096+x/7)/(4096+x*52/100);return m_min(m_isqrt(m_min(x,4096)*4096)*255/4096,255);}
+// Rows from_ to to_ of the picture, the rest left white: so that several processors can share one.
+export Pixmap photograph_jewel(Jewel j,JewelView v,int from_,int to_,int each){
+    List<int> l=new List<int>();hang_lamp(l,-60,50,62,9000,4200);hang_lamp(l,75,30,55,9450,3000);hang_lamp(l,-20,-80,60,9600,2200);
+    // Small lamps for the stones: a few hard points of light, and that is all a diamond needs.
+    hang_lamp(l,-35,62,70,9975,42000);hang_lamp(l,30,50,80,9982,42000);hang_lamp(l,60,-35,70,9980,36000);hang_lamp(l,-70,-20,60,9980,36000);hang_lamp(l,5,-60,75,9984,30000);hang_lamp(l,-10,20,95,9988,26000);hang_lamp(l,85,60,40,9980,36000);hang_lamp(l,-85,70,30,9980,36000);
+    Room_ q=new Room_{j:j,tree:tree_of(j),stack:new List<int>(256,0),hit:new Hit_{t:0,kind:0,what:0,b:0,c:0},out_:new List<int>(3,0),lamps:l,seed:7919};Pixmap pm=new_pixmap(v.w,v.h);int size=v.across*16/v.w;int c=m_cos(v.lean);int s=m_sin(v.lean);int away=200000;
+    for(int y=m_max(from_,0);y<m_min(to_,v.h);y+=1){for(int x=0;x<v.w;x+=1){int r=0;int g=0;int b=0;int n=0;q.seed=mix_hash(mix_hash(99,x),y);for(int k=0;k<each*each;k+=1){int sx=(((x*2-v.w)*each+(k%each)*2+1)*size/each/2+q.next_(size/each+1)-size/each/2)/16;int sy=-(((y*2-v.h)*each+(k/each)*2+1)*size/each/2+q.next_(size/each+1)-size/each/2)/16;
+            // The camera is a fifth of a metre above, and sees a little in perspective.
+            int ex=v.mid.x;int ey=v.mid.y-away*s/16384;int ez=v.mid.z+away*c/16384;int tx=v.mid.x+sx;int ty=v.mid.y+sy*c/16384;int tz=v.mid.z+sy*s/16384;int dx=tx-ex;int dy=ty-ey;int dz=tz-ez;int len_=m_isqrt(dx*dx+dy*dy+dz*dz);Ray_ e=new Ray_{ox:ex,oy:ey,oz:ez,dx:dx*65536/len_,dy:dy*65536/len_,dz:dz*65536/len_};
+            q.look_along(e,0,-1);r+=shown_light(q.out_[0]);g+=shown_light(q.out_[1]);b+=shown_light(q.out_[2]);n+=1;}
+        pm.px[y*v.w+x]=(255<<24)|((r/n)<<16)|((g/n)<<8)|(b/n);}}
+    return pm;
+}
+// How much light comes straight back off a stone's face, 4096 to all of it.
+export int face_shine(Stone m){return (m.green-1000)*4096/(m.green+1000)*(m.green-1000)/(m.green+1000);}

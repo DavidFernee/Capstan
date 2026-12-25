@@ -10,7 +10,7 @@
 // prompted them are named in the comments with their maker, place, year and source, as credit and history. Nothing here is made or approved by any of those
 // houses, and no name, label or mark of theirs is drawn on anything. A piece is used only if it was shown or published before 1931 (United States) and its
 // known designer died before 1955 (Australia, and seventy years after death in the European Union). That is a careful reading and not legal advice.
-export const int SCROLLS=1;export const int OGEE=2;export const int BUTTERFLIES=3;                 // patterns
+export const int SCROLLS=1;export const int OGEE=2;export const int BUTTERFLIES=3;export const int LILIES=4;                 // patterns
 export const int SPANGLES=1;export const int BEADS=2;export const int STONES=3;export const int FEATHERS=4;   // what is sewn on
 export struct Finish {
     int metal;                                   // how much of its face is bare metal, thousandths
@@ -19,15 +19,23 @@ export struct Finish {
     int trim;int trim_rgb;int trim_rgb2;int trim_mm;int dense;         // sewn on: what, its colour looked straight at and at a glance, its size, and how much of the cloth it covers
     int net;                                     // for an open net, how much of it is thread, thousandths; 0 for cloth
     int pattern;int across;int fade;int lift;    // a figure in another cloth: which, how wide its repeat is in mm, how far its metal fades from place to place, and how far it stands up, sixteenths of a millimetre
+    int rumple;                                  // how much it keeps the small creases of being worn and handled, thousandths
+    int vine;int vine_rgb;int every;             // leaves worked in metal thread on a wavy stem: how wide in mm, their colour, and how far from one row to the next; 0 only along its edges
+    int border;                                  // how far up from its hem the other cloth is all there is, mm
     Fabric? other;
 }
-Finish plain_finish(){return new Finish{metal:0,shot:0,moire:0,trim:0,trim_rgb:0,trim_rgb2:0,trim_mm:0,dense:0,net:0,pattern:0,across:0,fade:0,lift:0,other:none};}
-Finish finish_of(Fabric f){Finish o=plain_finish();if(let k=f.finish){o=new Finish{metal:k.metal,shot:k.shot,moire:k.moire,trim:k.trim,trim_rgb:k.trim_rgb,trim_rgb2:k.trim_rgb2,trim_mm:k.trim_mm,dense:k.dense,net:k.net,pattern:k.pattern,across:k.across,fade:k.fade,lift:k.lift,other:k.other};}f.finish=o;return o;}
+Finish plain_finish(){return new Finish{metal:0,shot:0,moire:0,trim:0,trim_rgb:0,trim_rgb2:0,trim_mm:0,dense:0,net:0,pattern:0,across:0,fade:0,lift:0,rumple:0,vine:0,vine_rgb:0,every:0,border:0,other:none};}
+Finish finish_of(Fabric f){Finish o=plain_finish();if(let k=f.finish){o=new Finish{metal:k.metal,shot:k.shot,moire:k.moire,trim:k.trim,trim_rgb:k.trim_rgb,trim_rgb2:k.trim_rgb2,trim_mm:k.trim_mm,dense:k.dense,net:k.net,pattern:k.pattern,across:k.across,fade:k.fade,lift:k.lift,rumple:k.rumple,vine:k.vine,vine_rgb:k.vine_rgb,every:k.every,border:k.border,other:k.other};}f.finish=o;return o;}
 // ---- to make one from any cloth ----
 export Fabric of_metal(Fabric f,int thousandths){Finish k=finish_of(f);k.metal=m_clamp(thousandths,0,1000);return f;}
 export Fabric shot_with(Fabric f,int warp,int weft){Finish k=finish_of(f);f.rgb=warp;f.weft=weft;k.shot=1000;return f;}
 export Fabric watered(Fabric f,int thousandths){Finish k=finish_of(f);k.moire=m_clamp(thousandths,0,1000);return f;}
 export Fabric figured(Fabric f,Fabric other,int pattern,int mm){Finish k=finish_of(f);k.pattern=pattern;k.across=m_clamp(mm,20,900);k.other=other;if(other.weave==PILE&&f.weave!=PILE){k.lift=22;}return f;}
+export Fabric rumpled(Fabric f,int thousandths){Finish k=finish_of(f);k.rumple=m_clamp(thousandths,0,1000);return f;}
+// Worked with leaves in metal thread: down its open edges and along its hem, or in rows so far apart.
+export Fabric with_vines(Fabric f,int mm,int rgb,int every){Finish k=finish_of(f);k.vine=m_clamp(mm,8,90);k.vine_rgb=rgb;k.every=m_clamp(every,0,600);return f;}
+// A border of another cloth round the hem, so deep.
+export Fabric bordered(Fabric f,Fabric other,int mm){Finish k=finish_of(f);k.border=m_clamp(mm,0,900);if(k.pattern==0){k.across=100;}k.other=other;return f;}
 export Fabric fading(Fabric f,int thousandths){Finish k=finish_of(f);k.fade=m_clamp(thousandths,0,1000);return f;}
 export Fabric sewn_with(Fabric f,int what,int mm,int rgb,int rgb2,int dense){Finish k=finish_of(f);k.trim=what;k.trim_mm=m_clamp(mm,1,200);k.trim_rgb=rgb;k.trim_rgb2=rgb2;k.dense=m_clamp(dense,0,1000);return f;}
 export Fabric spangled(Fabric f,int mm,int rgb,int dense){return sewn_with(f,SPANGLES,mm,rgb,rgb,dense);}
@@ -61,6 +69,10 @@ export Fabric peacock_embroidery(){Fabric f=sewn_with(silver_cloth(),FEATHERS,62
 // (Victoria and Albert Museum, https://collections.vam.ac.uk/item/O16778/evening-dress-maison-laferriere). No pattern is taken from it.
 export Fabric spangled_satin(){Fabric f=spangled(silk_satin().dyed(0x1B2340),7,0xCFD6E6,780);f.name="spangled satin";f.grams=260;return f;}
 export Fabric jet_beadwork(){Fabric f=beaded(silk_satin().dyed(0x0F0F12),4,0x23242A,930);f.name="jet beadwork";f.grams=420;return f;}
+// Satin with flowers of the same silk woven flat into it, so that they show only by how they take the light: damask. After the silks woven at Lyon for the House of
+// Worth in the 1880s, such as the green one of an evening ensemble of 1887 (Metropolitan Museum of Art, 155770; https://www.metmuseum.org/art/collection/search/155770;
+// Charles Frederick Worth, 1825-1895). The lilies are drawn here by rule and are not that silk's flowers.
+export Fabric lily_damask(int rgb){Fabric flat_=to_look_at(silk_satin(),TWILL,22,blend_rgb(rgb,0x000000,3),blend_rgb(rgb,0x000000,8),150,60);Fabric f=rumpled(figured(silk_satin().dyed(rgb),flat_,LILIES,270),750);f.name="lily damask";f.grams=190;f.stiff=230;f.stiff_across=200;return f;}
 // ---- drawing the patterns ----
 // How a line turns: 4096ths of a turn, by a short formula good to a third of a degree.
 int turn_of(int x,int y){if(x==0&&y==0){return 0;}int a=m_abs(x);int b=m_abs(y);int lo=m_min(a,b);int hi=m_max(a,b);int z=lo*1024/hi;int t=z/2+z*(1024-z)/1024*178/1024;if(b>a){t=1024-t;}if(x<0){t=2048-t;}if(y<0){t=4096-t;}return t&4095;}
@@ -90,6 +102,16 @@ export int inside_figure(int which,int u,int v,int m,int h){
                 int w1=oval(px-size*20/100,py+size*12/100,-420,size*27/100,size*15/100);int w2=oval(px-size*13/100,py-size*12/100,560,size*17/100,size*10/100);int d=m_max(w1,w2);int vein=m_abs(turn_of(px,py+size*2/100)%190-95);if(d>size*2/100&&vein<9){d=-size/200;}if(d>size*14/1000&&d<size*22/1000){d=-size/200;}
                 d=m_max(d,oval(px,py,1024,size*16/100,size*18/1000));best=m_max(best,d);}at_+=tall;size=size*80/100;}
         return best;}
+    if(which==LILIES){
+        int tall=m*16/10;int col=down_to_cell(u,m);int x=u-col*m-m/2;int y0=v+(col&1)*tall/2;int row=down_to_cell(y0,tall);int y=y0-row*tall-tall/2;if(((col+row)&1)!=0){x=-x;}int best=-m;
+        // A stem that leans, long blades from its foot, and two flowers, one open and one half shut. Each petal is parted from the next, and veined.
+        int bend=m_sin(m_clamp(y*2048/tall+1024,0,2048))*m*7/100/16384;if(y>-tall*24/100&&y<tall*46/100){best=m*9/1000-m_abs(x-bend+m*3/100);}
+        for(int q=0;q<4;q+=1){int side=1-(q&1)*2;int a=1024-side*(130+q*75);int long_=m*(46-q*5)/100;int px=x-bend*(3-q)/3-side*m*(3+q*2)/100-m_cos(a)*long_*8/10/16384;int py=y-tall*(44-q*3)/100+m_sin(a)*long_*8/10/16384;int bow=py*py/m_max(m*2,1)*side;int d=oval(px-bow,py,4096-a,long_,m*40/1000);int rib=m_abs((px-bow)*m_sin(a)/16384+py*m_cos(a)/16384);if(d>m*8/1000&&rib<m*3/1000){d=-m*2/1000;}best=m_max(best,d);}
+        for(int k=0;k<2;k+=1){int fx_=x-bend+m*2/100;int fy_=y+tall*25/100;int size=100;int lean=0;if(k==1){fx_=x-bend-m*24/100;fy_=y+tall*5/100;size=64;lean=330;int sx=m_clamp(x-bend,0,m*22/100);best=m_max(best,m*7/1000-m_abs(y-tall*4/100+sx*sx/m_max(m*3/2,1)*2)-m_abs(x-bend-sx)/2);}
+            // From the outermost petal in: each lies over the last, with a thin line of ground round it.
+            int five=5;if(k==1){five=3;}for(int q=0;q<five;q+=1){int way_=(five-1-q+1)/2;if((q&1)!=0){way_=-way_;}if(q==five-1){way_=0;}int a=1024-lean+way_*(330-k*60);int long_=m*size*(17+(way_&1)*2)/10000;int px=fx_-m_cos(a)*long_*92/100/16384;int py=fy_+m_sin(a)*long_*92/100/16384;int d=oval(px,py,4096-a,long_,m*size*(78-m_abs(way_)*8)/100000);
+                int along=(px*m_cos(a)-py*m_sin(a))/16384;int across=(px*m_sin(a)+py*m_cos(a))/16384;int ray=m_abs((across*1024/m_max(long_*13/10-m_abs(along),1)+4096)%190-95);if(d>m*4/1000){best=d;if(ray<16&&d>m*9/1000){best=-m/1000;}}else if(d>-m*4/1000){best=-m*2/1000;}}}
+        return best;}
     return -m;
 }
 // ---- the face at one place ----
@@ -97,9 +119,21 @@ export int inside_figure(int which,int u,int v,int m,int h){
 export struct Face_ { Fabric of;int metal;int rgb;int rgb2;int tu;int tv;int dark;int rough;bool sewn; }
 export Face_ no_face(){return new Face_{of:viscose(),metal:0,rgb:0,rgb2:0,tu:0,tv:0,dark:1024,rough:0,sewn:false};}
 // tu and tv: how the surface leans, 16384ths; u, v and foot in sixteenths of a millimetre; foot is how much one sample covers.
-export void face_at(Fabric f,Finish k,int u,int v,int h,int foot,Face_ o){
+// Leaves in pairs on a stem that sways, across a band m wide: how far inside, as inside_figure has it.
+int on_a_vine(int x,int y,int m){
+    int each=m*62/100;int row=down_to_cell(y,each);int best=m*3/100-m_abs(x-m_sin(y*4096/(m*3))*m*6/100/16384);
+    for(int q=-1;q<=1;q+=1){int cy=y-(row+q)*each-each/2;for(int s=-1;s<=1;s+=2){best=m_max(best,oval(x-s*m*24/100,cy+m*8/100,(4096-s*(430))&4095,m*20/100,m*105/1000));best=m_max(best,oval(x-s*m*42/100,cy-m*12/100,(4096-s*300)&4095,m*9/100,m*5/100));}}
+    return best;
+}
+export void face_at(Fabric f,Finish k,int u,int v,int h,int wide,int foot,Face_ o){
+    cloth_face(f,k,u,v,h,foot,o);if(k.vine<=0){return;}
+    int m=k.vine*16;int gap=m*7/10;int d=-m;if(k.every>0){int c=k.every*16;d=on_a_vine(u-down_to_cell(u,c)*c-c/2,v,m);}else{if(wide>0){d=m_max(on_a_vine(u-gap,v,m),on_a_vine(wide-u-gap,v,m));}if(h-v<gap*2){d=on_a_vine(h-v-gap,u,m);}}
+    if(d>0){int coil=m_sin(((u*3+v*5)*4096/40)&4095);if(foot>12){coil=0;}int glint=jumble(u/22,v/22)-500;o.sewn=true;o.metal=760;o.rough=4200;o.rgb=k.vine_rgb;o.rgb2=k.vine_rgb;o.tu=coil/5+glint*10;o.tv=glint*8-coil/6;o.dark=760+m_min(d*264/(m/14+1),264);}
+    else if(d>-m*4/100){o.dark=o.dark*72/100;}
+}
+void cloth_face(Fabric f,Finish k,int u,int v,int h,int foot,Face_ o){
     o.of=f;o.metal=k.metal;o.sewn=false;o.tu=0;o.tv=0;o.dark=1024;o.rough=0;
-    if(let g=k.other){int m=k.across*16;int d=inside_figure(k.pattern,u,v,m,h);if(d>0){o.of=g;if(let z=g.finish){o.metal=z.metal;}if(k.fade>0){int w=smooth_lump(u,v,m*9/10)*7/10+smooth_lump(u+9000,v,m/4)*3/10;int rub=smooth_lump(u*2,v*2,22);o.metal=m_clamp(o.metal*(1000-m_clamp((w-330)*k.fade/420,0,k.fade))/1000*(620+rub*6/10)/1000,0,1000);}}
+    if(let g=k.other){int m=k.across*16;int d=inside_figure(k.pattern,u,v,m,h);if(k.border>0&&v>h-k.border*16){d=k.border;}if(d>0){o.of=g;if(let z=g.finish){o.metal=z.metal;}if(k.fade>0){int w=smooth_lump(u,v,m*9/10)*7/10+smooth_lump(u+9000,v,m/4)*3/10;int rub=smooth_lump(u*2,v*2,22);o.metal=m_clamp(o.metal*(1000-m_clamp((w-330)*k.fade/420,0,k.fade))/1000*(620+rub*6/10)/1000,0,1000);}}
         // Where one stands above the other its edge throws a thin shade on the lower and rolls over.
         if(k.lift>0&&foot<k.lift*6&&d>-k.lift*2&&d<k.lift){int du=m_clamp(inside_figure(k.pattern,u+8,v,m,h)-d,-8,8);int dv=m_clamp(inside_figure(k.pattern,u,v+8,m,h)-d,-8,8);int lean=5200;if(d<=0){lean=0;o.dark=620+m_abs(d)*404/(k.lift*2);}o.tu=-du*lean/8;o.tv=-dv*lean/8;}
         // Metal laid on pile sits on its tips: gold melts into bronze and silver from place to place.
