@@ -76,7 +76,7 @@ Every size in the "published" column of [victoria/REGISTER.md](victoria/REGISTER
 | Flinders Street Station | **Every size** but the block it fills and the breadth of the streets; nine clocks; seven pavilions; the bands' spacing. A plain box stands for the concourse | A, B |
 | Melbourne Town Hall | **Every size** but the clock's; numbers of windows and columns; the tower above the attic; the arches under the portico. Everything within left out | A, B |
 | General Post Office | **Every size**; the number of arches; the tower's place and stages; its clock. Everything within left out | A, B |
-| Old Treasury | **Every size** but the thickness of the floor over the vaults; numbers of arches and windows; the ends that stand forward; the terrace's shape. Everything within left out | A, B |
+| Old Treasury | The drawing's **scale** (a door in it taken as 2.9 m, so the front is 56 m), and so every size but the thickness of the floor over the vaults; the depths of the building and its porches; the sides and the back; the terrace's shape. The front's proportions and its numbers of windows, doors and arches are Clark's. Everything within left out | A, B |
 | State Library, the front | **Every size** but the dome's; numbers of windows; the steps, lawns and where the dome stands. A plain figure stands for Sir Redmond Barry's statue | A, B |
 | Government House | **Every size** but the tower's 145 ft; numbers of windows; roofs, drive and lawns; which way the porch looks. Everything within, and anything about how it is guarded, left out on purpose | A, B |
 | State Library, domed reading room | Heights of the galleries and of the springing, arches, ribs, panes, shelves, books, stairs, lamps, colours; which sides the stairs are on | A, B |
