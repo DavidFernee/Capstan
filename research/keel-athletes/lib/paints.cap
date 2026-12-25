@@ -1,18 +1,18 @@
 // Keel athletes: paints. What everything looks like close to: skin by its melanin and blood, eyes, hair, cloth, balls, turf, trees.
 // Colours are how much light comes back, 1/4096, before any light is put on them. Judged by eye, except where a source is named.
 export struct Strip_ { int style;int a;int b;int c;int number;int cloth; }       // a strip: how it is laid out, three colours 0xRRGGBB, the number on it, 0 smooth 1 mesh 2 drill 3 jersey
-export struct Paints { List<Strip_> kits;List<int> lin;int court_a;int court_b;int stripe;
+export struct Paints { List<Strip_> kits;List<int> lin;int court_a;int court_b;int stripe;List<OwnSkin> hides;
     int kit(Strip_ k){self.kits.push(k);return self.kits.len()-1;}
     void rgb(Look_ k,int c){k.r=self.lin[(c>>16)&255];k.g=self.lin[(c>>8)&255];k.b=self.lin[c&255];}
 }
-export Paints paints(){List<int> l=new List<int>();for(int i=0;i<256;i+=1){int x=qn(i,255);if(i<11){l.push(q_to(q_div(x,qn(1292,100)),4096));}else{l.push(q_to(q_pow(q_div(x+qn(55,1000),qn(1055,1000)),qn(24,10)),4096));}}return new Paints{kits:new List<Strip_>(),lin:l,court_a:0x3B6E8F,court_b:0x4F8A5C,stripe:1};}
+export Paints paints(){List<int> l=new List<int>();for(int i=0;i<256;i+=1){int x=qn(i,255);if(i<11){l.push(q_to(q_div(x,qn(1292,100)),4096));}else{l.push(q_to(q_pow(q_div(x+qn(55,1000),qn(1055,1000)),qn(24,10)),4096));}}return new Paints{kits:new List<Strip_>(),lin:l,court_a:0x3B6E8F,court_b:0x4F8A5C,stripe:1,hides:new List<OwnSkin>()};}
 export int soft3(int x,int y,int z,int cell){return (soft(x+z/3,y+5000000,cell)+soft(z-x/4+3000000,y+5000000,cell))/2;}
 export void times_(Look_ k,int r,int g,int b){k.r=k.r*r/1000;k.g=k.g*g/1000;k.b=k.b*b/1000;}
 export void tint_to(Look_ k,int r,int g,int b,int w){k.r+=(r-k.r)*w/1000;k.g+=(g-k.g)*w/1000;k.b+=(b-k.b)*w/1000;}
 // Skin from pale to deep: the logarithm of what comes back falls evenly with melanin, blue fastest. Tables are 1/4096 at melanin 0, 125 ... 1000.
-export const List<int> TONE_R=nine_tones(2330,2170,1960,1690,1340,960,620,385,245);
-export const List<int> TONE_G=nine_tones(1430,1240,1030,805,575,380,228,140,92);
-export const List<int> TONE_B=nine_tones(1050,860,660,465,300,182,108,72,52);
+export const List<int> TONE_R=nine_tones(2330,2170,1960,1690,1330,930,600,375,235);
+export const List<int> TONE_G=nine_tones(1430,1240,1030,810,595,412,280,196,146);
+export const List<int> TONE_B=nine_tones(1050,860,660,475,320,214,156,122,102);
 export List<int> nine_tones(int a,int b,int c,int d,int e,int f,int g,int h,int i){List<int> l=new List<int>();l.push(a);l.push(b);l.push(c);l.push(d);l.push(e);l.push(f);l.push(g);l.push(h);l.push(i);return l;}
 export int tone_at(List<int> l,int m){m=m_clamp(m,0,999);int i=m/125;return l[i]+(l[i+1]-l[i])*(m-i*125)/125;}
 export void skin_look(Look_ k,Stock_ s,int red,int lip,int shadow,int px,int py,int pz,int foot,bool near){
@@ -46,6 +46,7 @@ export void ground_look(Paints p,Look_ k,int field,int px,int pz,int foot){
 export int k_bump_(int x,int y,int z,int matter,int g0,int g1,int g2,int axis){int cell=34;int m=5200;if(matter==OF_BALL){cell=52;m=6400;x=g0;y=g1;z=g2;}if(matter==OF_CLOTH){cell=70;m=2600;}int o=axis*911111;return (soft3(x+o,y+o,z,cell)-512)*m/512;}
 export void seen_as(Paints p,Look_ k,Stock_ s,int g0,int g1,int g2,int ax,int ay,int az,int px,int py,int pz,int foot,bool near){
     int m=s.matter;
+    if(m==OF_SKIN&&s.extra>0){own_look(k,p.hides[(s.extra-1)/32],(s.extra-1)%32,g0,g1,g2,px,py,pz,foot,near);return;}
     if(m==OF_SKIN){skin_look(k,s,g0,g1,g2,px,py,pz,foot,near);return;}
     if(m==OF_TOOTH){int q=s.which;k.r=((q>>16)&255)*((q>>16)&255)*4096/65025;k.g=((q>>8)&255)*((q>>8)&255)*4096/65025;k.b=(q&255)*(q&255)*4096/65025;k.rough=170;k.shine=540;return;}
     if(m==OF_EYEBALL){eye_look(k,s,g0,g1,g2);return;}
