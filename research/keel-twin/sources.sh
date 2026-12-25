@@ -49,3 +49,5 @@ VICTORIA="$PARTS_ $STUFFS_ $N/lib/buildings/strength.cap $N/victoria/exhibition.
 # The great places on the Register, drawn by hand. A program of their own, because the others fill one already.
 GREAT="$PARTS_ $STUFFS_ $N/lib/buildings/aisled.cap $N/victoria/st_patricks.cap $N/victoria/reading_room.cap $N/victoria/shrine.cap"
 OLD="$VICTORIA $AGES_"
+# Melbourne's theatres, inside and out.
+THEATRES="$PARTS_ $STUFFS_ $N/lib/buildings/aisled.cap $N/lib/buildings/theatre.cap $N/theatres/regent.cap"

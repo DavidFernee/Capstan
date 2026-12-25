@@ -10,6 +10,10 @@
 // Air, cloud, painted steel, foam, water colour and film response are #1219's, carried over. The tracing is new.
 // Light in 1/1024 of #1219's unit; colours of surfaces 1/4096; directions 1/2^20 for tracing and 1/16384 for shading.
 const int FLAKE_SHARE=640;const int FLAKE_SPREAD=230;const int FLAKE_WIDTH=867;      // of the light under the lacquer, how much meets a flake, thousandths; how far flakes tilt, thousandths; the square of that, 1/16384
+// The lit face of an electric lamp, for rooms with no daylight (theatres). Its colour says how bright it is as well as what colour. Rays are aimed at lamps as they are at windows.
+export const int LAMPLIT=91;const int LAMP_STRENGTH=1500;
+// Gold leaf on plaster, and patterned carpet.
+export const int GILT=92;export const int CARPET=93;
 export struct Eye {
     Scene s;Tree t;Heaven sky;Sea sea;Roots root;Livery coat;int speed;int half;int beam;int bow_high;
     List<int> lin;List<int> gauss;List<int> web;List<int> film;List<int> cosine;
@@ -68,6 +72,9 @@ export struct Eye {
         if(mat==PANE){f.room(u,v,(dx*tx+dz*tz)/16384,(dx*bx+dy*by+dz*bz)/16384,-(dx*nx+dy*ny+dz*nz)/16384,seed);}else if(worn_indoors(mat)){f.within(mat,u,v,r,g,b,dist,seed);}else{f.show(mat,u,v,y,r,g,b,dist,seed);}
         self.ar=f.r;self.ag=f.g;self.ab=f.b;self.rough=f.rough;self.f0=f.shine;if(f.tu!=0||f.tv!=0){self.face(nx+(tx*f.tu+bx*f.tv)/16384,ny+by*f.tv/16384,nz+(tz*f.tu+bz*f.tv)/16384);int k=-(self.nx*dx+self.ny*dy+self.nz*dz)/16384;if(k<400){self.face(self.nx-dx*(400-k)/16384,self.ny-dy*(400-k)/16384,self.nz-dz*(400-k)/16384);}}
     }
+    // Woven carpet: leaves and flowers in paler wool on the ground colour, in a repeat of 1.1 m, mirrored as looms make it.
+    void woven_floor(int x,int y,int z,int r,int g,int b){int px=(x+1100000)%1100;int pz=(z+1100000)%1100;if(px>550){px=1100-px;}if(pz>550){pz=1100-pz;}int d=self.root.of((px-275)*(px-275)+(pz-275)*(pz-275));int q=self.fall(px+4000,pz+7000,130);int e=self.fall(px*2+px*pz/300,pz*2+9000,120);int k=0;int warm=0;if(d<95){k=1000;warm=1;if(d<34){k=300;}}else if(m_abs(q-500)<26){k=850;}else if(e>690&&d>120){k=600;}int pile=880+self.fall(x*11,z*11,9)*20/100;
+        r=r*pile/1000;g=g*pile/1000;b=b*pile/1000;if(warm==1){r+=(2300-r)*k/1000;g+=(1500-g)*k/1000;b+=(700-b)*k/1000;}else{r+=(1500-r)*k*6/10000;g+=(1050-g)*k*6/10000;b+=(480-b)*k*6/10000;}self.ar=r;self.ag=g;self.ab=b;self.rough=900;self.f0=330;}
     // The ship's surface at triangle t: its normal, colour, roughness.
     void skin_(int t,int wb,int wc,int x_,int y_,int z_,int dx,int dy,int dz,int dist){
         int x=x_;int y=y_;int z=z_;Scene s=self.s;if(self.lot>=0){s=self.estate.kinds[self.estate.lots[self.lot].kind];}if(self.now>=0){s=self.spins[self.now].s;if(self.spins[self.now].keeps){P3 b0=self.spins[self.now].before(x,y,z);x=b0.x;y=b0.y;z=b0.z;}}int a=s.tri[t*3];int b=s.tri[t*3+1];int c=s.tri[t*3+2];int wa=1024-wb-wc;self.face(s.nor[a*3]*wa+s.nor[b*3]*wb+s.nor[c*3]*wc,s.nor[a*3+1]*wa+s.nor[b*3+1]*wb+s.nor[c*3+1]*wc,s.nor[a*3+2]*wa+s.nor[b*3+2]*wb+s.nor[c*3+2]*wc);
@@ -75,6 +82,9 @@ export struct Eye {
         if(self.nx*dx+self.ny*dy+self.nz*dz>0){self.nx=-self.nx;self.ny=-self.ny;self.nz=-self.nz;}
         int rgb=s.col[a];int mat=(rgb>>24)&255;int r=self.lin[rgb&255];int g=self.lin[(rgb>>8)&255];int bl=self.lin[(rgb>>16)&255];self.rough=420;self.f0=655;self.through=false;self.glow=0;
         if(woven(mat)){self.weave(mat,x,y,z,dx,dy,dz,r,g,bl,dist);return;}
+        if(mat==GILT){int k=780+self.fall(x*5+z*3,y*5,60)*22/100+self.fall(x+z,y,900)*12/100;self.ar=r*k/1000;self.ag=g*k/1000;self.ab=bl*k/1000;self.rough=520;self.metal=260;self.f0=900;return;}      // gold leaf and gold paint on plaster, rubbed and a little dusty
+        if(mat==CARPET){self.woven_floor(x,y,z,r,g,bl);return;}
+        if(mat==LAMPLIT){self.glow=LAMP_STRENGTH;self.rough=900;self.ar=r;self.ag=g;self.ab=bl;return;}
         if(mat==GLOWING){self.glow=self.embers;self.rough=600;if(self.glow<=0){r=60;g=55;bl=50;}else{
             // Fire is never one colour: patches of yellow turning over in deep orange. r says how hot this part of it is.
             int m=self.fall(y*2+x+self.past/900,z*2-x,210)*6/10+self.fall(y*3+self.past/600,z*3+x,75)*4/10;int hot=r*(250+ramp_(330,640,m)*3/4)/1000;r=2300*hot/4096+1500*(hot*hot/4096)/4096;g=520*hot/4096+1750*(hot*hot/4096)/4096;bl=40+330*(hot*hot/4096*hot/4096)/4096;}}else if(mat==GLASS){r=50;g=62;bl=70;self.rough=40;self.f0=1300;if(self.dry){int film_=m_clamp(90+(self.fall(x*2+z,y*2,600)-420)*6/10+(self.fall(x*9+z*7,y/2,500)-500)*3/10,30,420);r+=1100*film_/1000;g+=800*film_/1000;bl+=560*film_/1000;self.rough=60+film_/3;}}
@@ -210,14 +220,15 @@ export struct Eye {
     // the same and the grain less, and no more rays are traced. Panes in one wall and near each other are taken as one window; which window is aimed at goes by its size, how squarely
     // it and the surface face each other, and its distance, all from its middle. A ray aimed at a window that something else hides is lost.
     void find_windows(){if(self.panes_all>=0){return;}self.panes_all=0;if(!self.indoors||!self.dry||self.estate.lots.len()>0||self.spins.len()>0){return;}Scene s=self.s;List<int> key=new List<int>();List<int> of_=new List<int>();List<int> size_=new List<int>();List<int> tri_=new List<int>();
-        for(int i=0;i<s.tri.len()/3;i+=1){int a=s.tri[i*3]*3;if(((s.col[a/3]>>24)&255)!=CLEAR){continue;}int b=s.tri[i*3+1]*3;int c=s.tri[i*3+2]*3;int ux=s.pos[b]-s.pos[a];int uy=s.pos[b+1]-s.pos[a+1];int uz=s.pos[b+2]-s.pos[a+2];int vx=s.pos[c]-s.pos[a];int vy=s.pos[c+1]-s.pos[a+1];int vz=s.pos[c+2]-s.pos[a+2];
-            int nx=(uy*vz-uz*vy)/16;int ny=(uz*vx-ux*vz)/16;int nz=(ux*vy-uy*vx)/16;int l=m_isqrt(nx*nx+ny*ny+nz*nz);int area=l*16/200;if(area<1){continue;}nx=nx*16384/l;ny=ny*16384/l;nz=nz*16384/l;if(nx<0||(nx==0&&(ny<0||(ny==0&&nz<0)))){nx=-nx;ny=-ny;nz=-nz;}
+        for(int i=0;i<s.tri.len()/3;i+=1){int a=s.tri[i*3]*3;int of_what=(s.col[a/3]>>24)&255;bool lamp_=of_what==LAMPLIT;if(of_what!=CLEAR&&!lamp_){continue;}int b=s.tri[i*3+1]*3;int c=s.tri[i*3+2]*3;int ux=s.pos[b]-s.pos[a];int uy=s.pos[b+1]-s.pos[a+1];int uz=s.pos[b+2]-s.pos[a+2];int vx=s.pos[c]-s.pos[a];int vy=s.pos[c+1]-s.pos[a+1];int vz=s.pos[c+2]-s.pos[a+2];
+            int nx=(uy*vz-uz*vy)/16;int ny=(uz*vx-ux*vz)/16;int nz=(ux*vy-uy*vx)/16;int l=m_isqrt(nx*nx+ny*ny+nz*nz);int area=l*16/200;if(area<1&&!lamp_){continue;}area=m_max(area,1);l=m_max(l,1);nx=nx*16384/l;ny=ny*16384/l;nz=nz*16384/l;if(nx<0||(nx==0&&(ny<0||(ny==0&&nz<0)))){nx=-nx;ny=-ny;nz=-nz;}
             int mx=(s.pos[a]+s.pos[b]+s.pos[c])/3;int my=(s.pos[a+1]+s.pos[b+1]+s.pos[c+1])/3;int mz=(s.pos[a+2]+s.pos[b+2]+s.pos[c+2])/3;int off=(nx*mx+ny*my+nz*mz)/16384;int k=((((nx+16384)/600*64+(ny+16384)/600)*64+(nz+16384)/600)*4096+(((off+1000000)/500)&4095))*65536+((((mx+1000000)/9000)&31)*1024+(((mz+1000000)/9000)&31)*32+(((my+1000000)/9000)&31));
+            if(lamp_){nx=0;ny=0;nz=0;k=-1-((((mx+1000000)/6000)&511)*512+(((mz+1000000)/6000)&511))*512-(((my+1000000)/4000)&511);}      // lamps near each other are one, whichever way their faces look
             int g=0;while(g<key.len()&&key[g]!=k){g+=1;}if(g==key.len()){key.push(k);for(int q=0;q<8;q+=1){self.win.push(0);}self.win[g*8+3]=nx;self.win[g*8+4]=ny;self.win[g*8+5]=nz;self.reach_.push(0);}
             self.win[g*8]=self.win[g*8]+mx*area;self.win[g*8+1]=self.win[g*8+1]+my*area;self.win[g*8+2]=self.win[g*8+2]+mz*area;self.win[g*8+6]=self.win[g*8+6]+area;self.panes_all+=area;of_.push(g);size_.push(area);tri_.push(i);}
         self.pane_of=new List<int>(s.tri.len()/3,-1);for(int g=0;g<key.len();g+=1){int all=self.win[g*8+6];for(int q=0;q<3;q+=1){self.win[g*8+q]=self.win[g*8+q]/all;}self.win[g*8+7]=self.panes.len();int sum=0;for(int i=0;i<of_.len();i+=1){if(of_[i]==g){sum+=size_[i];self.panes.push(tri_[i]);self.pane_sum.push(sum);self.pane_of[tri_[i]]=g;}}}}
     // How much each window is worth to a place, and altogether.
-    void survey(int x,int y,int z,int nx,int ny,int nz){List<int> w=self.win;int sum=0;for(int g=0;g<self.reach_.len();g+=1){int o=g*8;int gx=w[o]-x;int gy=w[o+1]-y;int gz=w[o+2]-z;int d2=gx*gx+gy*gy+gz*gz;int front=nx*gx+ny*gy+nz*gz;int v=0;if(front>0){v=(front>>14)*m_abs((w[o+3]*gx+w[o+4]*gy+w[o+5]*gz)>>14);int k=d2/1024+w[o+6]/8;v=v/m_max(k/1024,1)*w[o+6]/m_max(k,1)*16+1;}self.reach_[g]=v;sum+=v;}self.reach_all=sum;}
+    void survey(int x,int y,int z,int nx,int ny,int nz){List<int> w=self.win;int sum=0;for(int g=0;g<self.reach_.len();g+=1){int o=g*8;int gx=w[o]-x;int gy=w[o+1]-y;int gz=w[o+2]-z;int d2=gx*gx+gy*gy+gz*gz;int front=nx*gx+ny*gy+nz*gz;int v=0;if(front>0){int square=m_abs((w[o+3]*gx+w[o+4]*gy+w[o+5]*gz)>>14);if(w[o+3]==0&&w[o+4]==0&&w[o+5]==0){square=(m_abs(gx)+m_abs(gy)+m_abs(gz))*2/3;}v=(front>>14)*square;int k=d2/1024+w[o+6]/8;v=v/m_max(k/1024,1)*w[o+6]/m_max(k,1)*16+1;}self.reach_[g]=v;sum+=v;}self.reach_all=sum;}
     // Points ax ay az of the walk from a place at some spot on some window; false if that lies behind the surface.
     bool aim(int x,int y,int z,int nx,int ny,int nz){Scene s=self.s;int want=self.reach_all*self.chance()/65536;int g=0;while(g+1<self.reach_.len()&&want>=self.reach_[g]){want-=self.reach_[g];g+=1;}
         want=self.win[g*8+6]*self.chance()/65536;int lo=self.win[g*8+7];int hi=self.panes.len()-1;if(g+1<self.reach_.len()){hi=self.win[g*8+15]-1;}while(lo<hi){int m=(lo+hi)/2;if(self.pane_sum[m]>want){hi=m;}else{lo=m+1;}}int i=self.panes[lo];self.aimed=i;
