@@ -1674,6 +1674,50 @@ Every ring of a trunk is tied to its own radius, and timber shrinks more round i
 - **Read in summaries and search extracts,** not in the papers.
 - **Not for deciding whether a real spar or fitting is safe aloft.**
 
+## Stage 4zw: how strong a split spar is (`lib/rift.cap`)
+
+**Bent, a long spar loses nothing by one straight split, by the sum,** even to its heart, for a split along the grain cuts no fibre. It matters only near the ends and where a spar is held: it leaves less wood at mid depth to bear being sheared, up to half. An Oregon spar would have to reach out less than four times its thickness for that to break it first (`rift_matters`), and no mast, yard or boom is so short. The Forest Products Laboratory (MacLean, 1956) said much the same of round timbers, and New Zealand's Scion of posts and poles; both seen only in search extracts.
+
+**What does matter:**
+
+- **A split right through,** or two that meet. Two halves that slide on each other keep 28% of the stiffness and 49% of the strength (`PARTED_STIFF`, `PARTED_STRONG`), bent the weak way, without bands or friction to help.
+- **Twisting.** Split to its heart a spar keeps 56% of its stiffness in twisting, and a torque much less than shears a whole one makes the split run (`rift_twist`, `rift_tears`).
+- **A split that winds round.** It follows the grain, so it shows which way the grain runs: and timber whose grain slopes is weaker (`winds_one_in`, `winding_leaves`). This is likely to be worth more to a rigger than anything else here.
+
+**An Oregon spar, split along its length:**
+
+| Split how far to the heart | Keeps of its stiffness in twisting | Torque that tears it further, newton metres: 100 mm thick | 150 mm | 300 mm |
+|---|---|---|---|---|
+| Not at all (what shears it) | all | 1,500 | 5,200 | 41,000 |
+| A quarter | 95% | 1,500 | 4,100 | 23,000 |
+| Half | 83% | 1,100 | 3,000 | 17,000 |
+| Three quarters | 69% | 890 | 2,500 | 14,000 |
+| To the heart | 56% | 780 | 2,100 | 12,000 |
+
+A torque of 2,100 newton metres is 215 kg hung a metre out to one side.
+
+**A split that winds round a 150 mm spar:**
+
+| Goes once round in | The grain slopes 1 in | Bending strength left, on average | By the rule for safe design (which leaves small slopes to its other margins) |
+|---|---|---|---|
+| 20 m | 42 | 98% | all |
+| 10 m | 21 | 94% | all |
+| 7 m | 15 | 89% | 74% |
+| 5 m | 11 | 82% | 61% |
+| 3 m | 6 | 66% | 40% |
+| 2 m | 4 | 46% | 40% |
+
+On a thicker spar the same winding is steeper grain: go by the slope, which is the length of one turn over the distance round.
+
+**Checks.** Twisting comes from finite elements worked separately in Python: they give the exact answer for a whole bar within 0.02%, and for one split to its heart the textbooks' figure within 0.1%. The halves are the textbooks' half rounds. The strengths by slope are the Wood Handbook's own rows.
+
+- **ASSUMED:** tearing takes [1,050 joules a square metre](https://rd.springer.com/chapter/10.1007/978-981-10-9017-2_3), measured in spruce; the wood is as stiff in shear one way as the other; one straight split; the Handbook's rows, made for sawn timber, hold for a round spar. They are likely to be too hard on it: [knots and spiral grain are said to weaken round timber little](https://webarchive.library.unt.edu/eot2008/20090115200442/http:/www.fpl.fs.fed.us/documnts/pdf2000/wolfe00d.pdf) when it is left as it grew. A mast is shaved, which cuts its outer fibres, so it lies somewhere between.
+- **Tests on old sawn beams differ:** [Douglas fir timbers split at the heart](https://research.fs.usda.gov/treesearch/5746), 140 by 184 mm, were about 15% weaker in bending and no less stiff; and [old railway bridge beams](https://webarchive.library.unt.edu/eot2008/20090115200141/http:/www.fpl.fs.fed.us/documnts/pdf2003/falk03a.pdf) mostly failed in shear, from their splits. This library would give neither. Why the first were weaker is not known here: so do not read "loses nothing" as proved.
+- **Left out:** bolts, sheaves and holes, where splits do start and do harm; rot, which a deep split lets in, and which is the greater danger; many splits at once; a load that comes and goes.
+- **Never compared with a split spar broken on purpose.**
+- **Read in summaries and search extracts,** not in the papers.
+- **Not for deciding whether a real spar is safe.** A surveyor or rigger should look at it.
+
 ## Stage 5: marks to be drawn (`lib/marks.cap`), and a demonstration
 
 A `Blemish` is what a renderer needs: what kind it is, how deep, wide and long, how high and broad the metal or fibre stands along its edges, the angle to the grain, whether the paint is cut through and how broad the bare strip is. Numbers only. Kinds: groove, flakes, dent, rubbed, crack, broken through, tear. Filling one in allocates nothing.
