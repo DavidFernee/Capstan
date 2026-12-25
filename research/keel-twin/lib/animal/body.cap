@@ -292,11 +292,13 @@ void maned(Scene s,Flesh fl,Horse h,Bones b,int locks){
     fallen_(s,h,new Fall{t:in_side},locks*3,seed_2+3100,fine,9+up/8000,450,p3(9000,3000,9000));
 }
 // Last, the head is turned where the horse is looking, and the hip dropped on the side of a rested leg: skin, eye and hair together.
-void settle_(Scene s,Horse h,Bones b){
+// Whether a corner is of the head and neck, which bend however low they hang, and not of the forelegs beside them.
+bool of_head_(int v,Skin body,Skin head){int t=0;int hooves=head.first+head.tags.len();if(v<hooves){if(v>=head.first){t=head.tags[v-head.first];}else{t=body.tags[v-body.first];}return t==T_NECK||t==T_HEAD||t==T_EAR||t==T_LID;}return v>=hooves+324;}
+void settle_(Scene s,Horse h,Bones b,Skin body,Skin head){
     int drop=0;if(b.how.rested==1){drop=1;}if(b.how.rested==2){drop=-1;}int hip=b.rump(445,1500,0).x;int loin=b.body(0,1400,0).x;int t=h.trunk;
     if(drop!=0){for(int i=0;i<s.pos.len();i+=3){int x=s.pos[i];int y=s.pos[i+1];if(x<loin||y<760*h.leg/1000){continue;}int f=m_min((x-loin)*1000/m_max(hip-loin,1),1000)*m_clamp((y-760*h.leg/1000)*1000/m_max(420*t/1000,1),0,1000)/1000;s.pos[i+1]=y-s.pos[i+2]*drop*f/1000*13/100*b.how.eased/1000;}}
     if(b.how.turn==0&&b.how.tilt==0){return;}Bend q=bend(b);int low=q.a.y-160*t/1000;
-    for(int i=0;i<s.pos.len();i+=3){P3 p=p3(s.pos[i],s.pos[i+1],s.pos[i+2]);if(p.y<low||q.share(p)<=0){continue;}P3 n=q.way(p,p3(s.nor[i],s.nor[i+1],s.nor[i+2]));P3 o=q.place(p);s.pos[i]=o.x;s.pos[i+1]=o.y;s.pos[i+2]=o.z;s.nor[i]=n.x;s.nor[i+1]=n.y;s.nor[i+2]=n.z;
+    for(int i=0;i<s.pos.len();i+=3){P3 p=p3(s.pos[i],s.pos[i+1],s.pos[i+2]);if((p.y<low&&!of_head_(i/3,body,head))||q.share(p)<=0){continue;}P3 n=q.way(p,p3(s.nor[i],s.nor[i+1],s.nor[i+2]));P3 o=q.place(p);s.pos[i]=o.x;s.pos[i+1]=o.y;s.pos[i+2]=o.z;s.nor[i]=n.x;s.nor[i+1]=n.y;s.nor[i+2]=n.z;
         int mat=(s.col[i/3]>>24)&255;if(mat==HIDE||mat==MANE){s.tex[i/3]=lie_turned(s.tex[i/3],q,p);}}
 }
 int lie_turned(int w,Bend q,P3 p){P3 f=q.way(p,way_(w));return ((w>>20)<<20)|(lie(0,p3(0,0,0),f)&1048575);}
@@ -330,7 +332,7 @@ export Portrait bodied_moving(Horse h,Bones b,Bones after,int cell,int locks,Roo
     int skin=s.tri.len();
     for(int i=0;i<4;i+=1){hoof_of(s,b.legs[i],h.leg,h.bone,h.coat.hoof);}
     for(int z=-1;z<2;z+=2){eye_of(s,b,z,hs);}
-    if(locks>0){maned(s,f,h,b,locks);}settle_(s,h,b);bound(s);return new Portrait{s:s,skin:skin,volume_l:0,girth:0,long_:0,cannon:0,tall:0,frame:framed_(b),flow:flows_(s,b,after,a,c,skin)};
+    if(locks>0){maned(s,f,h,b,locks);}settle_(s,h,b,a,c);bound(s);return new Portrait{s:s,skin:skin,volume_l:0,girth:0,long_:0,cannon:0,tall:0,frame:framed_(b),flow:flows_(s,b,after,a,c,skin)};
 }
 // ---- what lies about on dry ground ----
 // Stones and dead grass over a square of ground about cx,cz, half reach across; gone: how far the ground has gone by. The same stone is always in the same place.
