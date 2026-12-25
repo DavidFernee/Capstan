@@ -16,13 +16,13 @@ export opaque struct LivingNeck { Physique b;List<Thew> l;List<int> q;List<int> 
     int awake_(int m){return self.awake[m];} int newtons(int m){return self.pull[m]/ONE_UP;}
     int long_(int m){return ONE_UP+over_(self.g.len[m]-self.best[m],self.fibre[m]);}
     int drawn_(int m){int d=0;for(int j=0;j<3;j+=1){d+=by_(self.g.arm[m*3+j],self.v[j]);}return over_(d,self.fibre[m]);}
-    int could(int m){return by_(by_(greatest_(self.b,self.l[m]),by_length_(self.long_(m))),by_speed_(self.drawn_(m)));}
-    int slack_(int m){return by_(greatest_(self.b,self.l[m]),by_stretch_(self.long_(m)));}
+    int could(int m){return by_(by_(strongest_(self.b,self.l[m]),by_length_(self.long_(m))),by_speed_(self.drawn_(m)));}
+    int slack_(int m){return by_(strongest_(self.b,self.l[m]),by_stretch_(self.long_(m)));}
     int arm(int m,int j){return self.g.arm[m*3+j];} int heavy(int i,int j){return self.g.mass[i*3+j];}
     // How its weight, its being carried, its gristle and its muscles' mere stretch turn it, with nobody doing anything.
-    int idle(int j){P3 d=self.down;P3 s=self.shove;int w=part_(981,100);int kg=head_mass(self.b);int t=by_(kg,by_(self.g.weigh[j*3],by_(d.x,w)-s.x)+by_(self.g.weigh[j*3+1],by_(d.y,w)-s.y)+by_(self.g.weigh[j*3+2],by_(d.z,w)-s.z))+gristle(j,self.q[j]);for(int m=0;m<self.l.len();m+=1){t+=by_(self.g.arm[m*3+j],self.slack_(m));}return t;}
+    int idle(int j){P3 d=self.down;P3 s=self.shove;int w=thew_part_(981,100);int kg=head_mass(self.b);int t=by_(kg,by_(self.g.weigh[j*3],by_(d.x,w)-s.x)+by_(self.g.weigh[j*3+1],by_(d.y,w)-s.y)+by_(self.g.weigh[j*3+2],by_(d.z,w)-s.z))+gristle(j,self.q[j]);for(int m=0;m<self.l.len();m+=1){t+=by_(self.g.arm[m*3+j],self.slack_(m));}return t;}
     void live(){
-        if(self.stale<=0){self.g=bearings(self.b,self.l,self.q);self.stale=4;}self.stale-=1;List<int> t=new List<int>();for(int j=0;j<3;j+=1){int drag=part_(25,100);if(m_abs(self.q[j])>stop_of_(j,self.q[j]>0)*1830*94/100){drag=4*ONE_UP;}t.push(self.idle(j)-by_(drag,self.v[j]));}      // flesh drags a little, and a ligament at its end gives back little of what it takes
+        if(self.stale<=0){self.g=bearings(self.b,self.l,self.q);self.stale=4;}self.stale-=1;List<int> t=new List<int>();for(int j=0;j<3;j+=1){int drag=thew_part_(25,100);if(m_abs(self.q[j])>stop_of_(j,self.q[j]>0)*1830*94/100){drag=4*ONE_UP;}t.push(self.idle(j)-by_(drag,self.v[j]));}      // flesh drags a little, and a ligament at its end gives back little of what it takes
         for(int m=0;m<self.l.len();m+=1){int a=self.awake[m];int to_=self.told[m];int slow=50;if(to_>a){slow=15;}a+=(to_-a)/slow;self.awake[m]=a;int f=by_(a,self.could(m));self.pull[m]=f+self.slack_(m);for(int j=0;j<3;j+=1){t[j]=t[j]+by_(self.g.arm[m*3+j],f);}}
         // The mass is small beside one: sixteen times both sides keeps its last places.
         List<int> a=new List<int>();for(int i=0;i<9;i+=1){a.push(self.g.mass[i]*16);}List<int> e=new List<int>();for(int j=0;j<3;j+=1){e.push(t[j]*16);}List<int> d=three_(a,e);
@@ -31,7 +31,7 @@ export opaque struct LivingNeck { Physique b;List<Thew> l;List<int> q;List<int> 
     // How hard each muscle works, thousandths, for the look of it.
     List<int> working(){List<int> o=new List<int>();for(int m=0;m<self.l.len();m+=1){o.push(self.awake[m]*1000/ONE_UP);}return o;}
 }
-export LivingNeck living_neck(Physique b){List<Thew> l=thews();List<int> q=new List<int>(3,0);int n=l.len();List<int> f=new List<int>();for(int m=0;m<n;m+=1){f.push(part_(l[m].fibre*b.tall/1750,1000));}
+export LivingNeck living_neck(Physique b){List<Thew> l=thews();List<int> q=new List<int>(3,0);int n=l.len();List<int> f=new List<int>();for(int m=0;m<n;m+=1){f.push(thew_part_(l[m].fibre*b.tall/1750,1000));}
     return new LivingNeck{b:b,l:l,q:q,v:new List<int>(3,0),told:new List<int>(n,0),awake:new List<int>(n,0),pull:new List<int>(n,0),best:resting_lengths(b,l),fibre:f,g:bearings(b,l,q),down:p3(0,-WHOLE,0),shove:p3(0,0,0),age:0,stale:4};}
 // ---- somebody minding where they look
 // The wanted path of the head is the smoothest there is between two places (Flash and Hogan's least jerk). Every four milliseconds this
@@ -43,7 +43,7 @@ export struct Minder { List<int> from_;List<int> to_;int start;int long_;List<in
         // The eyes go at once; the head waits a twentieth of a second and then takes its time, longer the further it goes.
         self.start=n.age_ms()+50;self.long_=m_max((260+far/ONE_UP*300+(far%ONE_UP)*300/ONE_UP)*1000/m_max(hurry,100),40);self.since=n.age_ms();}
     // Where the head should be at a moment (0), how fast (1), and how fast that should change (2).
-    int aim(int j,int ms,int k){int d=self.to_[j]-self.from_[j];int t=part_(m_clamp(ms-self.start,0,self.long_),self.long_);int t2=by_(t,t);
+    int aim(int j,int ms,int k){int d=self.to_[j]-self.from_[j];int t=thew_part_(m_clamp(ms-self.start,0,self.long_),self.long_);int t2=by_(t,t);
         if(k==0){return self.from_[j]+by_(d,by_(by_(t2,t),10*ONE_UP-15*t+6*t2));}if(t<=0||t>=ONE_UP){return 0;}
         if(k==1){return by_(d,by_(t2,30*ONE_UP-60*t+30*t2))*1000/self.long_;}return by_(d,by_(t,60*ONE_UP-180*t+120*t2))*1000/self.long_*1000/self.long_;}
     void live(LivingNeck n,int ms){for(int i=0;i<ms;i+=1){if(n.age_ms()%4==0){self.mind(n);}n.live();
