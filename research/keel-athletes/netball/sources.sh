@@ -1,0 +1,13 @@
+# Which files make up each program. Sourced by check.sh and film.sh; $N is this folder.
+B_=research/keel-ball/lib; S_="research/keel-k7/lib/materials/materials.cap research/keel-k7/lib/core/noise.cap research/keel-k7/lib/core/mesh.cap research/keel-twin/lib/science/real.cap"
+C_=research/keel-athletes/cricket/lib
+THINGS="$S_ research/keel-hands/lib/bones.cap $C_/tick.cap $B_/balls.cap $N/lib/court.cap $N/lib/goal.cap"          # the ball, the court and the posts, with nobody there
+LAWS="$S_ research/keel-hands/lib/bones.cap $N/lib/court.cap $N/lib/laws.cap"                                      # the rules by themselves
+KEEP_=$N; N=research/keel-athletes; . "$N/sources.sh"; N=$KEEP_
+WHO_=""; for f in $LEAN_; do case "$f" in */lib/easel.cap|*/lib/outline.cap|*/lib/anyone.cap|*/lib/tape.cap|*/lib/touch.cap|*/lib/feeling.cap|*/lib/crowd.cap|*/keel-athletes/lib/sports.cap|*/holding/three.cap|*/keel-athletes/lib/scenes.cap|*/keel-athletes/lib/matches.cap) ;; *) WHO_="$WHO_ $f";; esac; done      # people, without what netball never asks of them: with everything it is more than the compiler takes
+BALL_="$B_/balls.cap $N/lib/court.cap $N/lib/goal.cap $N/lib/laws.cap"
+SQUAD_=""; for f in $WHO_ $TRAINING $BALL_ $N/lib/squad.cap; do case "$f" in */keel-athletes/lib/oval.cap|*/shroud/png.cap) ;; *) SQUAD_="$SQUAD_ $f";; esac; done      # what they can do, without pictures
+MATCH="$SQUAD_ $N/lib/match.cap"                                                              # and playing
+M_=research/keel-athletes/football/moves
+BODIES="$WHO_ $TRAINING $BALL_ $N/lib/squad.cap $M_/form.cap $N/lib/moves.cap"                          # and real bodies doing it
+SKETCH="$BODIES $M_/sketch.cap"

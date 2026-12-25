@@ -1,0 +1,70 @@
+// Keel netball: goal. The ball, the two goalposts with their rings and nets, and what happens when they meet.
+//
+//   Post_ g=goalpost(0);   Ball b=netball();   b.put(hand);   b.going(v);   while(!g.scored){on_court_with(b,g);}
+//
+// Metres, as science/real's numbers, on court.cap's axes. The ball is keel-ball's: air pressure over the patch pressed flat, with a drag for what a
+// bounce loses and friction no greater than its grip, so what a rebound does comes from where and how it met the ring. A goal is what rule 9 says it
+// is: the ball over and completely through the ring. Nothing decides it but where the ball went.
+export const int RING_IN=190;export const int ROD=15;export const int ARM_OUT=150;export const int POST_HIGH=3050;export const int POST_WIDE=80;export const int PAD=40;export const int NET_DEEP=420;       // mm: ring 380 across inside, of 15 mm rod, 150 from the post; a post may be 65 to 100 across, its padding up to 50 thick, a net 380 to 457 long
+export const int RING_OUT=POST_WIDE+ARM_OUT+ROD+RING_IN;                                                             // mm from the outside of the goal line to the middle of the ring
+const int NET_ROPE=180;const int NET_SLOWS=5;const int NET_FOOT=135;                                                 // supposed: newtons a metre a hanging net pushes back, newtons for each metre a second it slows a ball by, and half its width at the bottom, mm
+const int FINE=20;                                                                                              // steps in a millisecond where there is something to touch
+// 690 to 710 mm round and 400 to 450 g (rule 1). Blown up to what its maker says; 80 kPa is supposed, and that it bounces as a basketball must.
+export Ball netball(){int a=q_div(qn(700,1000),qn(628318,100000));List<int> i=shell(qn(425,1000),a,a);Ball b=basketball();b.name="a netball";b.mass=qn(425,1000);b.round_=a;b.half_long=a;b.about=i[0];b.along_=i[1];b.air=80000*Q_ONE;b.back=qn(785,1000);b.lift=Q_ONE;return b;}
+export const int NB_RAD=111;                                                                                    // mm
+int mil_(int n){return qn(n,1000);}
+// The nearest place on something to the ball's middle, and how thick it is there.
+export struct Closest_ { P3 at_;int thick; }
+export struct Post_ { int end;P3 ring;P3 foot;bool over;bool scored;int touches;bool touching;int hardest;int side;                  // side: once within the net's height, 1 inside it and 2 outside; end: +1 or -1, whose goal line; touches: how often the ball has come against ring, bar or post
+    void ready(){self.over=false;self.scored=false;self.touches=0;self.touching=false;self.hardest=0;self.side=0;}
+    Closest_ to_ring(P3 p){P3 d=p3(p.x-self.ring.x,0,p.z-self.ring.z);P3 u=p3(0,0,Q_ONE*self.end);if(far_of(d)>qn(1,1000)){u=way_of(d);}return new Closest_{at_:v_on(self.ring,u,mil_(RING_IN)+mil_(ROD)/2),thick:mil_(ROD)/2};}
+    Closest_ to_bar(P3 p){int a=self.ring.z*self.end+mil_(RING_IN+ROD);int z=q_clamp(p.z*self.end,a,a+mil_(ARM_OUT));return new Closest_{at_:p3(0,self.ring.y,z*self.end),thick:mil_(ROD)/2};}
+    Closest_ to_post(P3 p){P3 d=p3(p.x-self.foot.x,0,p.z-self.foot.z);int l=far_of(d);int r=mil_(POST_WIDE/2+PAD);int y=q_clamp(p.y,0,mil_(POST_HIGH));if(l>r){d=v_by(way_of(d),r);}return new Closest_{at_:p3(self.foot.x+d.x,y,self.foot.z+d.z),thick:0};}
+    // Nothing within reach in the next few milliseconds.
+    bool clear_of_it(Ball b){P3 p=b.at_;int far=b.round_+mil_(20)+q_mul(far_of(b.speed),3*TICK);if(p.y<self.ring.y+far&&p.y>self.ring.y-mil_(NET_DEEP)-far&&far_of(p3(p.x-self.ring.x,0,p.z-self.ring.z))<mil_(RING_IN+ROD)+far){return false;}return far_of(v_sub(p,self.to_post(p).at_))>far&&far_of(v_sub(p,self.to_bar(p).at_))>far;}
+    bool near(P3 p,int a){int reach=mil_(700)+a;return q_abs(p.x)<reach&&(self.ring.z*self.end-p.z*self.end)<reach&&p.z*self.end-self.ring.z*self.end<q_int(1);}
+}
+export Post_ goalpost(int team){int e=way_up(team);return new Post_{end:e,ring:p3(0,mil_(POST_HIGH)-mil_(ROD)/2,mil_(NET_LONG/2-RING_OUT)*e),foot:p3(0,0,mil_(NET_LONG/2-POST_WIDE/2)*e),over:false,scored:false,touches:0,touching:false,hardest:0,side:0};}
+// The ball against something that does not move, `deep` into it, n the way out, for a step of dt. give: thousandths of its stiffness on the flat that it has against this. Everything else as keel-ball's `meets`.
+export void pushed_off(Ball b,P3 n,int deep,int rub,int give,int dt,Post_ g){P3 r=v_by(n,-(b.round_-deep));P3 v=v_add(b.speed,v_cross(b.spin,r));int k=q_mul3(b.air,qn(628318,100000),b.round_)*give/1000;int l=q_ln(b.back);int z=q_div(-l,q_sqrt(qn(98696,10000)+q_mul(l,l)));int c=q_mul(2*z,q_sqrt(q_mul(k,b.mass)));int into=v_dot(v,n);int f=q_mul(k,deep)-q_mul(c,into);if(f<=0){return;}
+    P3 slide=v_on(v,n,-into);int s=far_of(slide);P3 push=v_by(n,f);if(s>qn(1,10000)){P3 u=way_of(slide);P3 tu=v_cross(r,u);int iu=q_div(Q_ONE,b.mass)+q_div(v_dot(tu,tu),b.about);int want=q_div(q_div(s,iu),dt);push=v_on(push,u,-q_min(want,q_mul(rub,f)));}
+    b.speed=v_on(b.speed,push,q_div(dt,b.mass));b.spin=v_on(b.spin,v_cross(r,push),q_div(dt,b.about));g.hardest=q_max(g.hardest,f);}
+bool against_(Ball b,Post_ g,Closest_ q,int rub,int give,int dt){P3 d=v_sub(b.at_,q.at_);int l=far_of(d);int deep=b.round_+q.thick-l;if(deep<=0||l==0){return false;}pushed_off(b,way_of(d),deep,rub,give,dt,g);return true;}
+// A hanging net: it closes on a ball that has come through the ring, and is pushed aside, grudgingly, by one that comes from outside.
+void net_(Ball b,Post_ g,int dt){int down=g.ring.y-b.at_.y;if(down<0||down>mil_(NET_DEEP)){g.side=0;return;}P3 d=p3(b.at_.x-g.ring.x,0,b.at_.z-g.ring.z);int l=far_of(d);int wide=mil_(RING_IN)-q_mul(mil_(RING_IN-NET_FOOT),q_div(down,mil_(NET_DEEP)));int k=q_div(dt,b.mass);if(g.side==0){g.side=2;if(l<wide){g.side=1;}}
+    if(g.side==1){int slow=q_mul(NET_SLOWS*Q_ONE,k);b.speed=v_on(b.speed,b.speed,-slow);int past=l+b.round_-wide;if(past>0&&l>0){b.speed=v_on(b.speed,way_of(d),-q_mul3(NET_ROPE*Q_ONE,past,k));}return;}
+    int in_=wide+b.round_-l;if(in_>0&&l>0){P3 u=way_of(d);b.speed=v_on(b.speed,u,q_mul3(NET_ROPE*Q_ONE,in_,k));int v=v_dot(b.speed,u);b.speed=v_on(b.speed,u,-q_mul3(NET_SLOWS*Q_ONE,v,k));}}
+// One millisecond of a ball near one post: air, ring, bar, post, net and floor.
+export void on_court_with(Ball b,Post_ g){Ground floor=boards();if(!g.near(b.at_,b.round_)){b.live(floor);g.over=false;g.touching=false;return;}
+    if(g.clear_of_it(b)){b.live(floor);g.touching=false;return;}
+    b.falls(TICK,floor);bool any=false;int dt=TICK/FINE;bool low=b.at_.y<b.round_+qn(5,100);int far=b.round_+mil_(20)+q_mul(far_of(b.speed),2*TICK);bool r_=far_of(v_sub(b.at_,g.to_ring(b.at_).at_))<far;bool a_=far_of(v_sub(b.at_,g.to_bar(b.at_).at_))<far;bool p_=far_of(v_sub(b.at_,g.to_post(b.at_).at_))<far;
+    for(int i=0;i<FINE;i+=1){if(r_){any=against_(b,g,g.to_ring(b.at_),qn(45,100),600,dt)||any;}if(a_){any=against_(b,g,g.to_bar(b.at_),qn(45,100),600,dt)||any;}if(p_){any=against_(b,g,g.to_post(b.at_),qn(60,100),700,dt)||any;}net_(b,g,dt);
+        if(low){int deep=b.round_-b.at_.y;if(deep>0){pushed_off(b,p3(0,Q_ONE,0),deep,floor.rub,1000,dt,g);if(!b.down){b.bounces+=1;b.down=true;b.struck=p3(b.at_.x,0,b.at_.z);}}else{b.down=false;}}
+        int was=b.at_.y-g.ring.y;b.at_=v_on(b.at_,b.speed,dt);b.turn(dt);int now=b.at_.y-g.ring.y;P3 d=p3(b.at_.x-g.ring.x,0,b.at_.z-g.ring.z);
+        if(was>0&&now<=0&&far_of(d)<mil_(RING_IN)){g.over=true;}if(now>0){g.over=false;}if(g.over&&now< -(b.round_+mil_(ROD)/2)){g.scored=true;}if(g.over&&now< -mil_(NET_DEEP)-b.round_){g.over=false;}}
+    if(any&&!g.touching){g.touches+=1;}g.touching=any;}
+// What the ball has, joules: moving, turning and height.
+export int ball_energy(Ball b){return q_mul(b.mass,v_dot(b.speed,b.speed))/2+q_mul(b.about,v_dot(b.spin,b.spin))/2+q_mul3(b.mass,qn(980665,100000),b.at_.y);}
+// ---- throwing it somewhere
+// The speed to let go with, to be at `to` after so many ms: the plain sum first, then put right for what the air does to it.
+export P3 throw_to(Ball like,P3 from_,P3 to,int ms,P3 spin){ms=m_max(ms,60);int t=qn(ms,1000);P3 want=v_sub(to,from_);P3 v=p3(q_div(want.x,t),q_div(want.y,t)+q_mul(qn(980665,200000),t),q_div(want.z,t));Ground none_=boards();
+    for(int go=0;go<6;go+=1){Ball b=like.twin();b.put(from_);b.going(v);b.spin=spin;for(int i=0;i<ms;i+=1){b.falls(TICK,none_);b.at_=v_on(b.at_,b.speed,TICK);}P3 off=v_sub(to,b.at_);v=p3(v.x+q_div(off.x,t),v.y+q_div(off.y,t),v.z+q_div(off.z,t));}return v;}
+// One that bounces once on the way and comes up to `to`. Gives the speed to let go with; the floor does the rest.
+export struct Bounce_ { P3 going;int ms;int high;bool found; }
+export Bounce_ bounce_to(Ball like,P3 from_,P3 to,int fast,P3 spin){Bounce_ r=bounced_(like,from_,to,fast,spin,qn(5,100));int was=r.high;int k=qn(5,100);
+    // From the flattest downwards: the first that comes up high enough is the quickest there. Then between it and the one before.
+    while(k> -qn(90,100)){k-=qn(5,100);r=bounced_(like,from_,to,fast,spin,k);if(r.found&&was<to.y&&r.high>=to.y){int lo=k;int hi=k+qn(5,100);for(int go=0;go<9;go+=1){int m=(lo+hi)/2;r=bounced_(like,from_,to,fast,spin,m);if(r.high>=to.y&&r.found){lo=m;}else{hi=m;}}r=bounced_(like,from_,to,fast,spin,lo);r.found=r.found&&q_abs(r.high-to.y)<qn(5,100);return r;}was=r.high;}
+    r.found=false;return r;}
+// Let go at k up for each one along: when it has gone as far as `to`, how high it is; found: after one bounce.
+Bounce_ bounced_(Ball like,P3 from_,P3 to,int fast,P3 spin,int k){P3 flat=p3(to.x-from_.x,0,to.z-from_.z);int d=far_of(flat);P3 u=way_of(flat);int c=q_div(Q_ONE,q_sqrt(Q_ONE+q_mul(k,k)));P3 v=v_add(v_by(u,q_mul(fast,c)),p3(0,q_mul3(fast,c,k),0));Ball b=like.twin();b.bounces=0;b.down=false;b.put(from_);b.going(v);b.spin=spin;int ms=0;int gone=0;
+    while(gone<d&&ms<2500&&b.bounces<2){b.live(boards());ms+=1;gone=q_mul(b.at_.x-from_.x,u.x)+q_mul(b.at_.z-from_.z,u.z);}return new Bounce_{going:v,ms:ms,high:b.at_.y,found:b.bounces==1&&gone>=d};}
+// A shot at the ring from a place, at so many degrees up: how fast it must leave to come down through the middle.
+export P3 shot_at(Ball like,P3 from_,Post_ g,int up,P3 spin){P3 flat=p3(g.ring.x-from_.x,0,g.ring.z-from_.z);int d=far_of(flat);P3 u=way_of(flat);int s=q_sin(deg_(up));int c=q_cos(deg_(up));int lo=qn(1,1);int hi=qn(14,1);P3 v=p3(0,0,0);
+    for(int go=0;go<16;go+=1){int f=(lo+hi)/2;v=v_add(v_by(u,q_mul(f,c)),p3(0,q_mul(f,s),0));Ball b=like.twin();b.put(from_);b.going(v);b.spin=spin;int ms=0;while(ms<3000&&(b.speed.y>0||b.at_.y>g.ring.y)){b.falls(TICK,boards());b.at_=v_on(b.at_,b.speed,TICK);ms+=1;}
+        int gone=q_mul(b.at_.x-from_.x,u.x)+q_mul(b.at_.z-from_.z,u.z);if(gone<d||b.at_.y<g.ring.y-qn(5,100)){lo=f;}else{hi=f;}}
+    return v;}
+// The easiest way up for a shot: the angle that needs least speed, and a few degrees more, as shooters who play for a steep fall do.
+export int steep_for(P3 from_,Post_ g){P3 flat=p3(g.ring.x-from_.x,0,g.ring.z-from_.z);int d=q_max(far_of(flat),qn(20,100));int rise=g.ring.y-from_.y;int best=45;int least=1<<60;
+    for(int a=46;a<=80;a+=2){int c=q_cos(deg_(a));int s=q_sin(deg_(a));int up=q_mul(d,q_div(s,c))-rise;if(up<=qn(1,100)){continue;}int vv=q_div(q_mul3(qn(980665,200000),d,d),q_mul3(c,c,up));if(vv<least){least=vv;best=a;}}best+=4;
+    // And steep enough at the ring for the ball to fall in without the near side of it: 42 degrees or more.
+    while(best<80){int c=q_cos(deg_(best));int s=q_sin(deg_(best));int up=q_mul(d,q_div(s,c))-rise;if(up>0){int slope=q_div(2*up,d)-q_div(s,c);if(slope>=qn(90,100)){break;}}best+=1;}return best;}
