@@ -57,24 +57,35 @@ export List<Hold> every_hold(){
 // How far short of the asked angle each joint falls. A shortfall is the degrees the position wants that this body's
 // published range does not have. It is not an error: in a real dancer it is made up elsewhere, by the knee, the shank,
 // the foot and above all the spine, and saying which joint ran out and by how much is the useful answer.
-List<Note> too_far(Limbs l,bool woman,GrownUp age){
+// Judged against whichever body is asked for: anyone's published ranges, or a trained classical dancer's where one
+// has been measured separately. The body is never re-posed for this and the drawing is always of an ordinary body,
+// so what a trained verdict gives is the answer to "could a dancer reach it", which is a different question from
+// what is drawn, and the two are kept apart on purpose.
+List<Note> short_of(Limbs l,bool woman,GrownUp age,bool trained){
     List<Note> out_=new List<Note>();
     List<string> name=new List<string>();name.push("hip");name.push("knee");name.push("ankle");name.push("shoulder");name.push("elbow");
     for(int j=0;j<5;j+=1){
-        int want=held(l,j);int got=allowed_both(j,woman,age,want);
+        int want=held(l,j);int got=held_to(which_(j),the_other_way(j),woman,age,trained,want);
         if(want!=got){out_.push(new Note{joint:name[j],what:"will not bend that far",by:want-got});}
     }
-    int o=out_range(Movement.HipOut,Movement.HipIn,woman,age,l.open_);
+    int o=held_to(Movement.HipOut,Movement.HipIn,woman,age,trained,l.open_);
     if(l.open_!=o){out_.push(new Note{joint:"hip",what:"will not open that far",by:l.open_-o});}
-    int w=out_range(Movement.ArmOut,Movement.ArmOut,woman,age,l.wing);
+    int w=held_to(Movement.ArmOut,Movement.ArmOut,woman,age,trained,l.wing);
     if(l.wing!=w){out_.push(new Note{joint:"shoulder",what:"will not lift that far",by:l.wing-w});}
     return out_;
 }
+// A signed angle held to the range of whichever body, one range going and another coming back.
+int held_to(Movement up,Movement? down,bool woman,GrownUp age,bool trained,int asked){
+    if(asked>=0){if(let most=range_for(up,woman,age,trained)){return fx_clamp(asked,0,most);}return 0;}
+    if(let back=down){if(let most=range_for(back,woman,age,trained)){return -fx_clamp(-asked,0,most);}}
+    return 0;
+}
 // Whether the body can take the position, and if not, which gate stopped it.
-export Verdict can_do(Atlas a,Hold h,bool woman,GrownUp age,int kilos){
+export Verdict can_do(Atlas a,Hold h,bool woman,GrownUp age,int kilos){return can_do_as(a,h,woman,age,kilos,false);}
+export Verdict can_do_as(Atlas a,Hold h,bool woman,GrownUp age,int kilos,bool trained){
     List<Note> notes=new List<Note>();
-    List<Note> ln=too_far(h.left,woman,age);for(int i=0;i<ln.len();i+=1){notes.push(ln[i]);}
-    List<Note> rn=too_far(h.right,woman,age);
+    List<Note> ln=short_of(h.left,woman,age,trained);for(int i=0;i<ln.len();i+=1){notes.push(ln[i]);}
+    List<Note> rn=short_of(h.right,woman,age,trained);
     for(int i=0;i<rn.len();i+=1){bool seen=false;
         for(int k=0;k<ln.len();k+=1){if(ln[k].joint==rn[i].joint&&ln[k].what==rn[i].what){seen=true;}}
         if(!seen){notes.push(rn[i]);}}
@@ -82,7 +93,7 @@ export Verdict can_do(Atlas a,Hold h,bool woman,GrownUp age,int kilos){
     // What the hip cannot supply of the turnout the position wants. Not a failure: it is the share a dancer finds in
     // the knee, the shank and the foot, and naming it is the useful answer.
     if(h.turnout>0){
-        int hip_=out_range(Movement.HipTurnOut,Movement.HipTurnIn,woman,age,h.left.turn_);
+        int hip_=held_to(Movement.HipTurnOut,Movement.HipTurnIn,woman,age,trained,h.left.turn_);
         if(hip_<h.turnout){notes.push(new Note{joint:"hip",what:"of the turnout wanted, this much must come from below the hip",by:h.turnout-hip_});}
     }
     bool hold=true;

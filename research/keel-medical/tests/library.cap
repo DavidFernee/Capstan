@@ -1637,3 +1637,44 @@ int load_(Atlas a,List<Hold> b,string n,GrownUp g,int kg,int region){
     return gravity_at(a,posed(h.left,h.right,h.back),false,g,kg,region,1);
 }
 bool has_strength(int j,bool woman,int kg){if(let c=can_make(j,woman,kg,true)){return c>0;}return false;}
+test "a trained dancer's ranges open the pointe work and nothing at the hip" {
+    Patient p=grown_man(1750);Atlas a=p.atlas_();assert(a.many()>10);GrownUp g=grown_up(39);int kg=p.weight();
+    // Two figures have been measured separately in dancers and the difference between them is the whole finding.
+    // The ankle is transformed: ninety degrees of plantarflexion in ballet students against fifty-five in
+    // non-dancers - and that fifty-five is within a degree of what this table already held from Soucie, which is
+    // some check on both tables at once. The hip is barely changed: about fifty degrees of external rotation
+    // against the forty-five a reference table gives anyone.
+    if(let d=trained_range(Movement.FootDown,false,g)){
+        if(let u=usual_range(Movement.FootDown,false,g)){assert(d>u*3/2);assert(u>500&&u<600);}else{assert(false);}
+    }else{assert(false);}
+    if(let d=trained_range(Movement.HipTurnOut,false,g)){
+        if(let u=usual_range(Movement.HipTurnOut,false,g)){assert(d>u&&d<u*13/10);}else{assert(false);}
+    }else{assert(false);}
+    // Where nothing has been measured separately, the trained body gets anyone's range rather than an invented one.
+    assert(nothing_for(Movement.HipBack,g)&&nothing_for(Movement.HipOut,g)&&nothing_for(Movement.BackArch,g));
+    for(int i=0;i<MOVEMENTS;i+=1){
+        Movement m=movement(i);
+        if(let d=trained_range(m,false,g)){if(let u=usual_range(m,false,g)){assert(d>=u);}}
+    }
+    // And so, across the whole repertoire: a dancer's ranges open the positions that stand on the toes and not one
+    // that runs out at the hip. Every arabesque, every position behind, and the leg carried to the side stay exactly
+    // as short as they were, because a professional dancer's hip is not much better than anyone's. That is why a
+    // dancer's turnout is found below the hip and a dancer's arabesque in the pelvis and the back.
+    List<Hold> b=ballet_forms();
+    int freed=0;int hips=0;
+    for(int i=0;i<b.len();i+=1){
+        Verdict o=can_do_as(a,b[i],false,g,kg,false);
+        Verdict t=can_do_as(a,b[i],false,g,kg,true);
+        if(!o.reach&&t.reach){freed+=1;}
+        if(!o.reach&&ran_out(a,b[i],g,kg,"hip")){
+            hips+=1;
+            assert(!t.reach);                                                  // training does not open one of them
+        }
+    }
+    assert(freed==3);                                                          // and they are the three on pointe
+    assert(hips>=10);
+    assert(can_do_as(a,held_hold(b,"sur les pointes"),false,g,kg,true).reach);
+    assert(!can_do_as(a,held_hold(b,"sur les pointes"),false,g,kg,false).reach);
+    assert(!can_do_as(a,held_hold(b,"first arabesque"),false,g,kg,true).reach);
+}
+bool nothing_for(Movement m,GrownUp g){if(let d=trained_range(m,false,g)){return d<0;}return true;}

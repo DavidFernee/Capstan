@@ -672,6 +672,38 @@ fact of anatomy and not of the pose. Deciding it from the moved boxes was the sa
 back had bent, the shoulder blade had dropped below the topmost joint of the chest and took two of its three turns
 while the hand, carried as part of the arm, took all three. The arm grew by three centimetres.
 
+### A trained dancer, and where the training actually shows
+
+Every judgement above is against an ordinary body's ranges. `trained_range()` is a second table holding what has been
+measured separately in classical dancers, and `can_do_as(..., trained)` judges a position against it. It is a second
+table and not a multiplier on the first, because the differences are not where the folklore puts them.
+
+**The ankle is transformed.** Ballet students were measured at ninety degrees of plantarflexion against fifty-five in
+non-dancers, and elite dancers are reported past a hundred through the whole range of the joint. That fifty-five is
+within a degree of what this library already held from Soucie, which is some check on both tables at once.
+
+**The hip is barely changed.** Professional dancers' passive external rotation averages about fifty degrees against
+the forty-five a reference table gives anyone - and one study found dancers with *less* hip rotation than their
+controls.
+
+Run across the whole repertoire, that comes out as a single clean result. **A dancer's ranges open exactly three
+positions, and all three stand on the toes:** sur les pointes, sous-sus and the echappe. Not one position that runs
+out at the hip is opened by them. Every arabesque, every position behind, the developpe and the grand battement to
+the side stay exactly as short as they were.
+
+Which is the whole argument of this part of the library, arrived at from the other end. A dancer's turnout is not a
+dancer's hip, and a dancer's arabesque is not a dancer's hip either: the degrees come from below the hip in the one
+case and from the pelvis and the back in the other. The measurements say so, and now the library does too.
+
+The foot coming *up* is left out of the trained table on purpose, though dancers are reported to have more of it. The
+dancer figures for it come from a weight-bearing lunge and are near thirty degrees where this table holds about
+thirteen from a goniometer, and those are not the same measurement. So a demi-plie is still short here for a dancer,
+and the reason is that no comparable figure exists - not that a dancer cannot do one.
+
+The body is never re-posed for a trained verdict, and the drawing is always of an ordinary body. What a trained
+verdict answers is "could a dancer reach this", which is a different question from what is drawn, and the two are
+kept apart on purpose.
+
 ### What the repertoire is not
 
 The positions are tested by where they put the body, not by the angles typed into them, because a position can be
@@ -813,9 +845,7 @@ Only a limb hanging free is weighed. A leg holding the body up carries everythin
 at all, so a standing leg is marked and no number is given for it rather than one that is far too small. That is why a
 plie, which is mostly a question of what the knee will hold, gets a verdict on range alone.
 
-The ranges are what an ordinary person has. A trained dancer exceeds them, though by less than the folklore suggests:
-professional dancers' passive hip external rotation averages about fifty degrees against the forty-five here. There is
-no trained body in the library yet, and adding one means a second range table, not a multiplier.
+The ranges in the drawing are what an ordinary person has. A trained dancer's are a second table, above.
 
 ## The muscles driving the joint
 
