@@ -263,6 +263,10 @@ In the checks no two come nearer than 2.8 metres, side to side, and the line is 
 
 `programs/horse_lines.cap` puts three lines one behind another at the distance they rode, through a long lens from 22 metres up (`in_lines` in `animal/charge`). Lines two and three come on at the paces of the first. The troop has twelve horses, so the same twelve come round again, each at another moment of its stride. The air is clearer than in the other pictures, or the third line could not be seen; how clear it was is supposed. What happens to one line does not reach the next.
 
+![The first line on the slope, two more behind it](images/waler-slope.jpg)
+
+**The ground falls** 9 metres in 1,000, as it does over the last miles to the trenches (`beersheba_slope` in `animal/bolt`), worked out from the heights in `research/keel-maps/beersheba_ground.cap`, which are NASA's radar survey. That survey is too coarse to show small unevenness, so low swells are laid over it, 0.8 metres from top to bottom or less, and those are supposed. Each hoof is set down at the height of the ground where it lands, and the trunk follows what is under its fore and hind feet and is carried a little lower where that is steep. In the checks a planted hoof is never more than 11 mm off the ground. `Mob.over` puts any charge on such ground, and `Field.lies` draws it. A swell does not throw its shadow on the next, and a scene with a trench in it must be level.
+
 ### The trench
 
 ![The line jumps a trench](images/waler-trench.jpg)
@@ -286,13 +290,14 @@ That the forefeet land one after the other and the hind feet after them, and tha
 | Sun 4 degrees up, bearing 251 | Worked out for 31.24 N 34.79 E, taking clocks as two hours ahead of Greenwich |
 | Riding north-west | The attack came from the south-east (Australian War Memorial) |
 | 11 m/s | Supposed. No recorded speed was found |
-| Level ground, thin cloud | Supposed. The real course was "a long, slight slope which was bare of cover" (lighthorse.org.au) |
+| Ground that falls 9 in 1,000 | NASA's radar heights; "a long, slight slope which was bare of cover" (lighthorse.org.au). The other pictures of the charge are on level ground |
+| Thin cloud, and the small unevenness | Supposed |
 
 ## Known faults
 
 - It is not a photograph. Close to, the coat is smoother than hair, the ears and eyelids are simple, and there is no sweat, foam or tack.
 - The shapes of the muscles, and all the veins and creases, are from general knowledge and by eye. They have been set beside photographs by eye, and not measured against a particular horse.
-- Horses do not stumble, fall, get hit or refuse. A bolting horse and the line in the charge change gait and steer; others keep one pace on a straight line. The ground is level but for the trench, and nobody is in it.
+- Horses do not stumble, fall, get hit or refuse. A bolting horse and the line in the charge change gait and steer; others keep one pace on a straight line. The ground at the trench is level, and nobody is in it.
 - To graze, a horse sets one forefoot forward and the other back, which lets its shoulders down, and bends its neck to the ground: four seconds down and nearly five up, which is supposed and not timed from a horse. A horse finishes grazing before it does its trick. No grass is pulled, and the horse does not step on as it goes.
 - Manes and tails settle to a shape at each moment, under weight and the wind of going. They are not simulated through time, so they do not swing on after a stop. The dust is made to look right and is not calculated.
 - A portrait takes about 14 seconds on one core. Horses far off are now built of pieces no finer than the picture can show, so 108 in three lines take about a minute. Still far too slow for 800 moving.

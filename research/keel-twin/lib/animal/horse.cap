@@ -97,8 +97,8 @@ Carriage carriage_(Pace p,int turn_1,int leg){Carriage b=new Carriage{rise:0,pit
 // Where the feet of a horse are that is setting off, turning or pulling up (animal/bolt). part: as Gait.part; a: where the hoof is, or where it left; b: where it
 // will come down; mm from the horse; go: 0 standing to 1000 going; share: of each pace in how it carries itself; up, tip: how much higher its body is, mm, and
 // how much further its forehand is raised, 65536ths of a turn, because it is jumping; over: whether each foot is on its way over something.
-export struct Tread { bool on;int go;List<int> part;List<int> ax;List<int> az;List<int> bx;List<int> bz;List<int> share;int up;int tip;List<bool> over; }
-export Tread no_tread(){return new Tread{on:false,go:1000,part:new List<int>(),ax:new List<int>(),az:new List<int>(),bx:new List<int>(),bz:new List<int>(),share:new List<int>(),up:0,tip:0,over:new List<bool>()};}
+export struct Tread { bool on;int go;List<int> part;List<int> ax;List<int> az;List<int> bx;List<int> bz;List<int> share;int up;int tip;List<bool> over;List<int> ay;List<int> by; }      // ay, by: how high the ground is under each foot, where it was and where it comes down, from the ground the horse is measured from, mm
+export Tread no_tread(){return new Tread{on:false,go:1000,part:new List<int>(),ax:new List<int>(),az:new List<int>(),bx:new List<int>(),bz:new List<int>(),share:new List<int>(),up:0,tip:0,over:new List<bool>(),ay:new List<int>(),by:new List<int>()};}
 Bones posed_(Horse h,Gait g,int phase,Manner m,Tread way){
     Bones b=new Bones{h:h,legs:new List<Leg>(),rise:0,pitch:0,tuck:0,neck:deg(52),nose:deg(48),wind:0,pin:h.on_trunk(0,1200,0),saddle:p3(0,0,0),near_iron:p3(0,0,0),off_iron:p3(0,0,0),bit:p3(0,0,0),poll:p3(0,0,0),g:g,phase:phase,how:m};
     int long_=g.stride().as_mm();Carriage q=carriage_(g.pace,phase,h.leg);
@@ -151,6 +151,7 @@ Leg leg_(Bones b,int foot,int stride,int high,int fold,int bend,Tread way){
     bool easy=stride==0&&hind&&h.rests(b.how,foot);if(easy){Foot q=planted_(cx-95*L/1000,0,60500,pastern,coffin,L,1000,slope);int o=b.how.eased;int e=m_clamp((o-220)*1000/560,0,1000)*65536/1000;int up=m_clamp(m_min(o,1000-o)*1000/200,0,1000);up=up*up/1000*(3000-2*up)/1000*26/1000;       // off the ground first, then across, then down on the toe
         fet=p3(blend(fet.x,q.fetlock.x,e),blend(fet.y,q.fetlock.y,e)+up*L/1000,0);cof=p3(blend(cof.x,q.coffin.x,e),blend(cof.y,q.coffin.y,e)+up*L/1000,0);tip=blend(tip,q.tip,e);}
     if(stride==0&&b.how.pick[foot]>0){fet.y+=b.how.pick[foot];cof.y+=b.how.pick[foot];tip+=b.how.pick[foot]*60;}
+    if(way.on&&foot<way.ay.len()&&down){fet.y+=way.ay[foot];cof.y+=way.ay[foot];}
     if(down){int t=part-32768;load=65536-t/256*(t/256)*4;if(stride==0){load=24000;}if(easy){load=6000;}}
     else{ // Swinging: from where it left the ground to where it will land, lifted, folded, reaching past and drawn back.
         int f=part-65536;Foot from=planted_(from_x,run_,65535,pastern,coffin,L,go,slope);Foot to_=planted_(to_x,run_,0,pastern,coffin,L,go,slope);
@@ -159,7 +160,7 @@ Leg leg_(Bones b,int foot,int stride,int high,int fold,int bend,Tread way){
         if(way.on&&way.over[foot]){ // Jumping, the forelegs fold up in front of the chest and stay folded, and then reach for the ground; the hind legs trail out behind from the push, and then are drawn up under it.
             high=m_max(high,390)*112/100;along=wave_("0 0 8000 3500 20000 24000 36000 50000 53000 69000 65536 65536 ");up=wave_("0 0 7000 300 18000 860 30000 1000 40000 860 52000 380 60000 80 65536 0 ");knee=wave_("0 0 6000 280 17000 940 32000 1000 45000 560 56000 90 65536 0 ");
             if(hind){high=high*104/100;along=wave_("0 0 10000 -2500 24000 5000 42000 38000 56000 65000 65536 65536 ");up=wave_("0 0 7000 330 22000 800 38000 1000 50000 620 60000 90 65536 0 ");knee=wave_("0 0 6000 120 20000 620 36000 1000 48000 640 57000 80 65536 0 ");}}
-        int s=along.at(f);if(way.on){zf+=(way.bz[foot]-zf)*m_clamp(s,0,65536)/65536;}int lift=up.at(f)*high/1000*L/1000;fet=p3(blend(from.fetlock.x,to_.fetlock.x,s),blend(from.fetlock.y,to_.fetlock.y,m_min(s,65536))+lift+m_max(way.up,0)*m_clamp(m_min(f,65536-f)/16,0,1000)/1000,0);
+        int s=along.at(f);if(way.on){zf+=(way.bz[foot]-zf)*m_clamp(s,0,65536)/65536;}int lift=up.at(f)*high/1000*L/1000;fet=p3(blend(from.fetlock.x,to_.fetlock.x,s),blend(from.fetlock.y,to_.fetlock.y,m_min(s,65536))+lift+m_max(way.up,0)*m_clamp(m_min(f,65536-f)/16,0,1000)/1000,0);if(way.on&&foot<way.ay.len()){fet.y+=blend(way.ay[foot],way.by[foot],m_clamp(s,0,65536));}
         flex=fold*knee.at(f)/1000;int k=knee.at(f);int an=blend(from.angle,to_.angle,ease_(f))-bend*k/1000;if(hind){an=blend(from.angle,to_.angle,ease_(f))-bend*k/1300;}
         cof=swung_(fet,an,pastern);tip=blend(from.tip,0,m_min(ease_(f)*2,65536))+(bend*k/1000)*9/10;}
     fet.z=zf;cof.z=zf;Leg l=new Leg{root:root,a:root,b:root,c:root,d:fet,e:cof,tip:tip,cannon:0,down:down,load:load,short_:0};

@@ -9,28 +9,43 @@
 // was the limit; slowed within about 23 watts a kilogram; and turned within a grip of 0.6 to 0.7 of their weight (Williams and others 2009; Tan and
 // Wilson 2011). Supposed: how far a frightened horse runs, how fast, and the way it comes round to look.
 export struct Strike { int down;int up;int x;int z; }                              // when a hoof came down and was lifted, ms from the start; and where, sixteenths of a mm
-export struct Spot { int x;int z;int face; }                                       // mm from where the horse was put, and which way it faces from how it was put
+// Ground that is not level: it falls the way the horses go (toward -x) by so many mm in 1000, and has low swells of three sizes, big high at the most. x, z: in the scene, mm.
+export struct Swells { int fall;int big;
+    int wave_(int u,int long_,int from){return sin_fine((u%long_)*65536/long_+from);}
+    int at_(int x,int z){int b=self.big;if(self.fall==0&&b==0){return 0;}return x*self.fall/1000+(self.wave_(x+z*2/5,61000,0)*(b*7/10)+self.wave_(z-x/3,83000,9000)*(b*3/10)+self.wave_(x-z*3/10,23000,30000)*(b/4)+self.wave_(x*3/5+z,9700,50000)*(b/18))/16384;}
+}
+export Swells level_(){return new Swells{fall:0,big:0};}
+// The last miles to the trenches at Beersheba fall about 9 in 1000: worked out from the heights in research/keel-maps/beersheba_ground.cap, NASA's radar survey. That is too
+// coarse to show the small unevenness, which is supposed.
+export Swells beersheba_slope(){return new Swells{fall:9,big:420};}
+export struct Spot { int x;int z;int face;int up; }                                // up: how high the ground is there, mm;                                       // mm from where the horse was put, and which way it faces from how it was put
 export struct Jolt { int at_;int by;int side; }                                   // something that frightened it as it went: ms from the start, how much, and on which side (near +)
 export struct Ditch { int at_;int wide; }                                          // a trench across its way: how far ahead of where it began the near edge is, and from edge to edge, mm
 export struct Leap { int off;int on;int before;int wide; }                         // a jump: when the last hind foot left and when the first forefoot came down, ms from the start; how far short of the edge it took off, mm; and the ditch's width
 export const int FOREVER=1<<40;const int GRAVITY=9810;const int GATHER=300;const int GIVES=330;const int TICK=10;const int TRAILS=490;
-export struct Run { Horse h;int began;int stopped;List<int> v;List<int> x;List<int> z;List<int> th;List<int> pace;List<int> round;List<Strike> s0;List<Strike> s1;List<Strike> s2;List<Strike> s3;Manner from;int least;int hard;List<Jolt> jolts;List<Leap> leaps;
+const int FORE_=590;const int HIND_=620;const int SINKS=400;
+export struct Run { Horse h;int began;int stopped;List<int> v;List<int> x;List<int> z;List<int> th;List<int> pace;List<int> round;List<Strike> s0;List<Strike> s1;List<Strike> s2;List<Strike> s3;Manner from;int least;int hard;List<Jolt> jolts;List<Leap> leaps;Swells lies;int from_x;int from_z;      // lies: the ground it runs over, and where in that the run began
     List<Strike> strikes(int f){if(f==0){return self.s0;}if(f==1){return self.s1;}if(f==2){return self.s2;}return self.s3;}
     int tick_(int ms){return m_clamp((ms-self.began)/TICK,0,self.v.len()-1);}
     int speed(int ms){if(ms<self.began||ms>=self.stopped){return 0;}return self.v[self.tick_(ms)];}
-    Spot pose(int ms){int i=self.tick_(ms);int j=m_min(i+1,self.v.len()-1);int f=m_clamp(ms-self.began-i*TICK,0,TICK);return new Spot{x:(self.x[i]+(self.x[j]-self.x[i])*f/TICK)/16,z:(self.z[i]+(self.z[j]-self.z[i])*f/TICK)/16,face:self.th[i]+(self.th[j]-self.th[i])*f/TICK};}
+    Spot pose(int ms){int i=self.tick_(ms);int j=m_min(i+1,self.v.len()-1);int f=m_clamp(ms-self.began-i*TICK,0,TICK);Spot p=new Spot{x:(self.x[i]+(self.x[j]-self.x[i])*f/TICK)/16,z:(self.z[i]+(self.z[j]-self.z[i])*f/TICK)/16,face:self.th[i]+(self.th[j]-self.th[i])*f/TICK,up:0};int f0=self.under(p,-FORE_);int h0=self.under(p,HIND_);p.up=(f0+h0)/2-m_abs(f0-h0)*SINKS/1000;return p;}
+    // On a slope the foot that reaches downhill has further to go, so the trunk is carried lower the steeper it is (supposed: as much as lets every leg reach).
+    // How high the ground is under a place so far behind the middle of a horse at such a spot. Its trunk is carried on what is under its forefeet and its hind feet.
+    int under(Spot p,int back){return self.lies.at_(self.from_x+p.x+back*cos_fine(p.face)/16384,self.from_z+p.z-back*sin_fine(p.face)/16384);}
+    // How much further up its forehand is than on the level, 65536ths of a turn.
+    int uphill(int ms){Spot p=self.pose(ms);return (self.under(p,-FORE_)-self.under(p,HIND_))*10430/(FORE_+HIND_);}
     // How far it is from standing, 0 to 1000: a leg on the ground carries itself otherwise when the horse is going.
     int going(int t){return m_clamp(self.v[m_clamp(t/TICK,0,self.v.len()-1)]*2/3,0,1000);}
     // The share each pace has in how it carries itself: it passes from one to the next over a third of a second.
     List<int> shares(int t){List<int> w=new List<int>(5,0);for(int k=0;k<17;k+=1){int i=t/TICK-34+k*2;int p=0;if(i>=0&&i<self.pace.len()){p=self.pace[i];}w[p]=w[p]+1000/17;}int all=0;for(int k=1;k<5;k+=1){all+=w[k];}w[0]=w[0]*0+1000-all;return w;}
     // Where something fixed to the ground is from the horse, mm.
     P3 seen_from(int ms,int x,int z){Spot p=self.pose(ms);int c=cos_fine(p.face);int s=sin_fine(p.face);int dx=x-p.x*16;int dz=z-p.z*16;return p3((dx*c-dz*s)/16384/16,0,(dx*s+dz*c)/16384/16);}
-    Tread tread(int ms){int t=ms-self.began;Tread q=no_tread();q.on=true;q.go=self.going(t);q.share=self.shares(t);for(int k=0;k<self.leaps.len();k+=1){P3 a=arc_(self.leaps[k],self.h.nature,t);q.up+=a.x;q.tip+=a.y;}
+    Tread tread(int ms){int t=ms-self.began;Tread q=no_tread();q.on=true;q.go=self.going(t);q.share=self.shares(t);int base=self.pose(ms).up;q.tip+=self.uphill(ms);for(int k=0;k<self.leaps.len();k+=1){P3 a=arc_(self.leaps[k],self.h.nature,t);q.up+=a.x;q.tip+=a.y;}
         for(int f=0;f<4;f+=1){List<Strike> l=self.strikes(f);int k=0;while(k+1<l.len()&&l[k+1].down<=t){k+=1;}Strike a=l[k];P3 p=self.seen_from(ms,a.x,a.z);int part=0;P3 n=p;
             if(t<a.up){int all=m_max(a.up-a.down,1);if(a.up==FOREVER){all=900;}part=m_clamp((t-a.down)*65535/all,0,65535);if(a.up==FOREVER){part=m_min(part,26000);}}
             else{ // in the air: from where it was, as that lay when it left, to where it will be, as that will lie when it comes down
                 Strike b=a;if(k+1<l.len()){b=l[k+1];}part=65536+m_clamp((t-a.up)*65535/m_max(b.down-a.up,1),0,65535);p=self.seen_from(self.began+a.up,a.x,a.z);n=self.seen_from(self.began+b.down,b.x,b.z);}
-            bool over=false;if(t>=a.up&&k+1<l.len()){for(int i=0;i<self.leaps.len();i+=1){if(a.up<=self.leaps[i].off&&l[k+1].down>=self.leaps[i].on){over=true;}}}q.over.push(over);q.part.push(part);q.ax.push(p.x);q.az.push(p.z);q.bx.push(n.x);q.bz.push(n.z);}
+            bool over=false;if(t>=a.up&&k+1<l.len()){for(int i=0;i<self.leaps.len();i+=1){if(a.up<=self.leaps[i].off&&l[k+1].down>=self.leaps[i].on){over=true;}}}Strike b=a;if(part>=65536&&k+1<l.len()){b=l[k+1];}q.ay.push(self.lies.at_(self.from_x+a.x/16,self.from_z+a.z/16)-base);q.by.push(self.lies.at_(self.from_x+b.x/16,self.from_z+b.z/16)-base);q.over.push(over);q.part.push(part);q.ax.push(p.x);q.az.push(p.z);q.bx.push(n.x);q.bz.push(n.z);}
         return q;}
     // How it goes at a moment, for its muscles and its gut: its pace, and where each foot is in its own round.
     Gait gait(int ms){int t=ms-self.began;int i=self.tick_(ms);Gait g=paced_(self.h,self.pace[i],self.v[i]);g.mms=self.v[i];int now=self.round[i];for(int f=0;f<4;f+=1){List<Strike> l=self.strikes(f);int k=0;while(k+1<l.len()&&l[k+1].down<=t){k+=1;}int d=g.duty(f);int u=0;if(t<l[k].up){u=(t-l[k].down)*d/m_max(m_min(l[k].up,l[k].down+900)-l[k].down,1);u=m_min(u,d);}else if(k+1<l.len()){u=d+(t-l[k].up)*(65535-d)/m_max(l[k+1].down-l[k].up,1);}g.lands[f]=((now-u)&65535)+g.lands[f]*0;}return g;}
@@ -98,7 +113,7 @@ export P3 home(Horse h,int f,int go){int side=1;if(f%2==1){side=-1;}int rest=-57
 export Run run_of(Horse h,Manner m,Spot p,int began,int out_,int back,int most,int lasts,int hard){Course l=path_(p,out_,back,most,lasts,hard);return laid_(h,m,began,l,hard,new List<Ditch>(),new List<int>(),new List<int>());}
 // The hooves of a horse that goes such a way.
 Run laid_(Horse h,Manner m,int began,Course l,int hard,List<Ditch> cross,List<int> from_,List<int> quick){int n=l.v.len();
-    Run r=new Run{h:h,began:began,stopped:began+(n-1)*TICK,v:l.v,x:l.x,z:l.z,th:l.th,pace:l.pace,round:new List<int>(),s0:new List<Strike>(),s1:new List<Strike>(),s2:new List<Strike>(),s3:new List<Strike>(),from:m,least:0,hard:hard,jolts:new List<Jolt>(),leaps:new List<Leap>()};int now=0;List<int> own=new List<int>();List<int> down=new List<int>(4,1);
+    Run r=new Run{h:h,began:began,stopped:began+(n-1)*TICK,v:l.v,x:l.x,z:l.z,th:l.th,pace:l.pace,round:new List<int>(),s0:new List<Strike>(),s1:new List<Strike>(),s2:new List<Strike>(),s3:new List<Strike>(),from:m,least:0,hard:hard,jolts:new List<Jolt>(),leaps:new List<Leap>(),lies:level_(),from_x:0,from_z:0};int now=0;List<int> own=new List<int>();List<int> down=new List<int>(4,1);
     for(int f=0;f<4;f+=1){P3 o=home(h,f,0);int side=1;if(f%2==1){side=-1;}put_(r,f,-200,o.x+m.step[f]*h.leg/1000,o.z+m.apart[f]*side*h.leg/1000,0);}
     // It gathers itself on its hind feet, and the forefeet leave first.
     own.push(24000);own.push(20000);own.push(3000);own.push(0);
