@@ -24,10 +24,10 @@ def strings(src, function):
 # ---- Terms, as tuples: ("name", x), ("app", f, x), ("bind", mark, names, body), and connectives
 
 class Terms:
-    INFIX = [("==>",), ("\\/",), ("/\\",), ("=",)]
+    INFIX = [("==>",), ("\\/",), ("/\\",), ("=", "<=")]
 
     def __init__(self, text):
-        self.t, self.i = re.findall(r"==>|\\/|/\\|[\\?!~().=]|\w+", text), 0
+        self.t, self.i = re.findall(r"==>|<=|\\/|/\\|[\\?!~().=]|\w+", text), 0
 
     def peek(self):
         return self.t[self.i] if self.i < len(self.t) else ""
@@ -48,7 +48,7 @@ class Terms:
         left = self.term(level + 1)
         if self.peek() in self.INFIX[level]:
             op = self.take()
-            return (op, left, self.term(level if op != "=" else level + 1))
+            return (op, left, self.term(level if op not in ("=", "<=") else level + 1))
         return left
 
     def applied(self):

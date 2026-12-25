@@ -151,16 +151,18 @@ a running one, and it works in four steps.
    roles that may use it. A plan that links the network, an AI agent or the planner to the motors is
    refused with a reason. So is one that leaves out the motion gate, the joint sensors, the reset or
    the stop control, or whose programs could miss a deadline.
-3. **The result is checked, not only the request.** Before anything runs, `within_role` reads the
-   kernel's own records and refuses to start if any program holds more than its role allows.
+3. **The result is checked, not only the request.** Before anything runs, `starts_safely` reads the
+   kernel's own records and takes nothing on trust from the steps before it. It refuses to start if any
+   program holds more than its role allows, if anything else holds a capability table, or if a robot's
+   safety parts are not there and connected.
 4. **Nothing can grow afterwards.** No program receives the right to pass a capability on, memory to
    make objects from, or a capability to any table. The thread that set the system up withdraws
    itself. From then on authority can only shrink.
 
 ### 6.1 What must be proved
 
-PC-1 and PC-2 are proved of the kernel's operations as its source writes them, in Capstan's own proof
-checker, for a system that starts within its plan. The rest are not yet proved.
+PC-1, PC-2 and PC-3 are proved in Capstan's own proof checker, of the kernel and of the start as their
+source writes them. The rest are not yet proved.
 
 | ID | Statement |
 |---|---|
@@ -191,12 +193,30 @@ it already held. That every operation of `kernel/helm/objects.cap` is such a ste
 - A capability that does not work never works again, unless its slot is emptied and filled anew.
 - So PC-1 and PC-2 hold after any number of operations. An independent checker re-derives this as well.
 
+**Every plan** (`lib/hol/plan_start.cap`). `plan_start` answers in one of two ways: a reason, which carries
+no system, or a running system. The second happens in one place, straight after `starts_safely` has
+passed that system. `tools/hol_plan_check.py` reads `starts_safely`, and all it calls, from the source as
+terms (`lib/hol/plan_check.cap`), and refuses a source in which a system could start in any other way. It
+is proved of any system that passes, whatever its plan and however it was set up:
+
+- It is in a state the proofs above are about, and what each program holds is within its role.
+- So after any number of kernel operations, what each program holds is still within its own role.
+- Only the motion gate can ever send to the motor driver, only the reset control can reach the gate's
+  reset, only the controller can command a movement, only the stop controller can lower, and only the
+  motor driver holds the motors' registers.
+- If it is a robot, then as it starts its motion gate reaches its motor driver, its joint sensors, reset
+  and stop reach the gate, and a robot that balances has its stop controller connected.
+
+The setting-up code is not trusted in any of this. A fault in it can stop a good plan from starting. It
+cannot start a bad system.
+
 **What this still rests on.**
 
 | Relied on | How it is checked |
 |---|---|
-| The tool reads the source rightly. It covers a small part of the language and refuses the rest. | Tested: 6,000 random requests to the running kernel are held against the terms (`tests/helm/kernel_ops.py`). |
-| A started plan begins in a state the proof is about: within its roles, nobody holding a power, and with its counts in order. | Tested for each edition (`kernel/helm/plan_tests.cap`), and checked in part by `plan_start` itself. PC-3 would prove it. |
+| The two tools read the source rightly. They cover a small part of the language and refuse the rest. | Tested: 6,000 random requests to the running kernel are held against the terms (`tests/helm/kernel_ops.py`), and so are the answers of `starts_safely` for about 600 systems, most of them spoiled on purpose (`tests/helm/plan_check.py`). |
+| The role table says the right thing: who may use which service is a decision. | Read it: it is short. A test repeats it independently, and the theorems above say what it means for the motors, the reset and the registers. |
+| That a system can keep its deadlines is decided by the schedule's own admission test, not by this proof. | Tested (`kernel/helm/sched_tests.cap`). |
 | The compiler, and the processor. | Not covered. Isolation (gate H1) is what makes a program use the kernel's operations at all. |
 
 The proof covers who holds a right. That using a right requires holding it is tested
@@ -208,8 +228,8 @@ lets go of its table. And the right to send capabilities was checked when a thre
 where the capabilities move. It is now checked there. Neither was a way in that we know of: the stopped
 thread cannot run, and a waiting thread's rights cannot change.
 
-PC-3 rests on `plan_start` returning a running system only after its own check, and is tested. PC-4 is
-tested. PC-5 and PC-6 need the page tables of gate H1.
+PC-3 has one limit: a runtime check that fails while a system is being set up stops the kernel, and then
+nothing runs. PC-4 is tested. PC-5 and PC-6 need the page tables of gate H1.
 
 ### 6.2 Where a vulnerability can still be expressed
 
@@ -221,7 +241,7 @@ The aim is that none can. These are the places where that is not yet true.
 | The kernel is loaded at a fixed address, so it has no ASLR. The [closure RFC](RFC-schooner-attack-class-closure.md) (C-INFO) says kernel ASLR is not needed as a secret. David's rule has no such exception, so this RFC treats it as a gap. | RB-9 |
 | Programs have no ASLR in Schooner, because they have no address spaces yet. DEP is enforced for the kernel: it refuses to start on a processor without it, and has no page that is both writable and executable. | RB-2 |
 | A plan is not yet signed, and is compiled in. The role a program's code really deserves is taken on trust. | signed images (kernel core and update RFCs) |
-| `may_use` could itself be written wrongly. It is short, a test repeats it independently, and PC-2 would check its meaning. | PC-2 |
+| `may_use` could itself be written wrongly. It is short, a test repeats it independently, and the theorems of §6.1 say what it means for the motors, the reset and the registers. For the other services nothing but reading it does. | reading it; a theorem for each service that matters |
 | The gate's joint limits come from the robot's maker. Impossible ones are refused, but merely dangerous ones are not. | a signed robot description, checked against the robot library |
 | Whether a robot balances is stated, not discovered. If that is stated wrongly, the robot falls when it stops. | the same description |
 | Sensors can be wrong. The gate notices silence and impossible readings, not a plausible lie. | independent sensors |
@@ -243,7 +263,7 @@ robot is refused in rehearsal too.
 | A domain's timing does not depend on another | the same trace with a quiet and a greedy neighbour | caches, buses and other hardware sharing |
 | The gate's rules hold | a case that breaks each rule, and 60 random runs of 1,500 requests, some hostile, half of them with a stop controller (`kernel/robot/motion_gate_tests.cap`) | a proof |
 | Authority only moves as the kernel's rules say | long random runs compared with an independent model after every request (`kernel/helm/objects_tests.cap`) | a proof; address spaces, mappings and faults |
-| An insecure plan does not start | all 77 forbidden pairs of role and service refused, each missing safety part refused, and 40 runs in which every program sends random requests and none reaches beyond its role (`kernel/helm/plan_tests.cap`) | PC-3 to PC-6 as proofs |
+| An insecure plan does not start | all 77 forbidden pairs of role and service refused, each missing safety part refused, and 40 runs in which every program sends random requests and none reaches beyond its role (`kernel/helm/plan_tests.cap`) | PC-4 to PC-6 as proofs |
 | Authority never grows | proved for every kernel operation, read from its source (`lib/hol/authority.cap`, `lib/hol/authority_kernel.cap`, §6.1) | the reading of the source and the starting state, which are tested; the compiled code |
 | They work together in kernel mode | `kernel/robot_image.cap` boots in QEMU from a checked plan, after refusing one that links the network to the motors. Its eight programs talk only by kernel messages. The controller keeps its timing while a planner overruns and a network program tries every capability it has. When the controller crashes, the arm stops about 6 ms later, is lowered to rest and loses power (`tests/helm/boot.sh`) | a real clock, a real motor, isolation between the programs |
 
@@ -260,7 +280,7 @@ The kernel boots (gate H0-C) but has no user mode, interrupts or timer. In order
 | RB-5 | The programs of the robot image isolated, with the gate reached only by message | RB-1, RB-2 |
 | RB-6 | Helm on ARM64. Menlo's robot in §3 has an ARM processor | RB-2; ARM64 in the native backend |
 | RB-7 | A motor bus driver (CAN first, then EtherCAT) and a real joint on a bench | RB-5, RB-6 |
-| RB-8 | Proofs: admitted threads meet deadlines; no output breaks the gate's rules; PC-3 to PC-6. **PC-1 and PC-2 are done for the kernel's source** (§6.1) | the HOL model of KC-2 for messages and memory; RB-2 for PC-5 and PC-6 |
+| RB-8 | Proofs: admitted threads meet deadlines; no output breaks the gate's rules; PC-4 to PC-6. **PC-1 to PC-3 are done for the source** (§6.1) | the HOL model of KC-2 for messages and memory; RB-2 for PC-5 and PC-6 |
 | RB-9 | Load the kernel at a random address, with no way to turn that off | changes to `compiler/native.cap`, so with RB-2 |
 
 **Two choices in RB-1 differ from the [kernel core RFC](RFC-schooner-kernel-core.md)** and need its

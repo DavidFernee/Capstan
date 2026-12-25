@@ -66,9 +66,9 @@ export struct AuthorityKernel {
     Thm? only;
 }
 
-HolTerm ak(AuthorityKernel a, string s) { return atm(a.ctx, s); }
+export HolTerm ak(AuthorityKernel a, string s) { return atm(a.ctx, s); }
 
-Thm? given(AuthorityKernel a, string s) { return hol_assume(ak(a, s)); }
+export Thm? given(AuthorityKernel a, string s) { return hol_assume(ak(a, s)); }
 
 string pick(List<string> from, string joiner) {
     string out = "";
@@ -79,13 +79,13 @@ string pick(List<string> from, string joiner) {
     return out;
 }
 
-string numeral(int n) {
+export string numeral(int n) {
     string out = "0";
     for (int i = 0; i < n; i += 1) { out = "(SUC " + out + ")"; }
     return out;
 }
 
-void define(AuthorityKernel a, string name, string body) {
+export void define(AuthorityKernel a, string name, string body) {
     Thm? def = hol_new_definition(name, ak(a, body));
     ctx_add_const(a.ctx, name, defined(def));
     if (let d = def) { a.defs.push(d); }
@@ -101,20 +101,20 @@ export Thm? definition(AuthorityKernel a, string name) {
 }
 
 // |- s = its meaning, unfolding the constants named, separated by spaces.
-Thm? meaning(AuthorityKernel a, string names, string s) {
+export Thm? meaning(AuthorityKernel a, string names, string s) {
     Tokens t = tokenize(names);
     List<Thm> use = new List<Thm>();
     for (int i = 0; i < t.toks.len(); i += 1) { add_all(use, thms(definition(a, t.toks[i]), none, none, none)); }
     return rewrite_with(use, ak(a, s));
 }
 
-Thm? unfolded(AuthorityKernel a, string names, string s) { return eq_mp(meaning(a, names, s), given(a, s)); }
+export Thm? unfolded(AuthorityKernel a, string names, string s) { return eq_mp(meaning(a, names, s), given(a, s)); }
 
-Thm? folded(AuthorityKernel a, string names, string s, Thm? th) { return eq_mp(sym(meaning(a, names, s)), th); }
+export Thm? folded(AuthorityKernel a, string names, string s, Thm? th) { return eq_mp(sym(meaning(a, names, s)), th); }
 
 // Discharge the assumptions written in `from`, separated by semicolons, the last innermost, and
 // generalise over `vars`.
-Thm? rule(AuthorityKernel a, string vars, List<string> from, Thm? th) {
+export Thm? rule(AuthorityKernel a, string vars, List<string> from, Thm? th) {
     Thm? out = th;
     for (int i = from.len() - 1; i >= 0; i -= 1) { out = disch(ak(a, from[i]), out); }
     Tokens t = tokenize(vars);
@@ -122,7 +122,7 @@ Thm? rule(AuthorityKernel a, string vars, List<string> from, Thm? th) {
     return out;
 }
 
-List<string> texts(string a, string b, string c, string d) {
+export List<string> texts(string a, string b, string c, string d) {
     List<string> out = new List<string>();
     if (a != "") { out.push(a); }
     if (b != "") { out.push(b); }
@@ -131,7 +131,7 @@ List<string> texts(string a, string b, string c, string d) {
     return out;
 }
 
-Thm? at(AuthorityKernel a, string terms, Thm? th) {
+export Thm? at(AuthorityKernel a, string terms, Thm? th) {
     Tokens t = tokenize(terms);
     Thm? out = th;
     for (int i = 0; i < t.toks.len(); i += 1) { out = spec(ak(a, t.toks[i]), out); }
@@ -150,14 +150,14 @@ void parts(Thm? th, List<Thm> out) {
     }
 }
 
-List<Thm> parts_of(Thm? th) {
+export List<Thm> parts_of(Thm? th) {
     List<Thm> out = new List<Thm>();
     parts(th, out);
     return out;
 }
 
 // The conjunction of theorems, nested to the right.
-Thm? all_of(List<Thm> each) {
+export Thm? all_of(List<Thm> each) {
     Thm? out = none;
     for (int i = each.len() - 1; i >= 0; i -= 1) {
         if (let rest = out) { out = conj(each[i], rest); } else { out = each[i]; }
@@ -171,6 +171,18 @@ const string GROWS = "(!x. k Page_epoch x <= t Page_epoch x) /\\ (!x. k Slot_ser
 const string CHANGED = "~(t Slot_serial x = k Slot_serial x) /\\ LINK t x /\\ (t Slot_used x = NO \\/ NEW al si has k t x)";
 
 export AuthorityKernel authority_kernel_theory() {
+    AuthorityKernel a = authority_kernel_words();
+    ak_operations(a);
+    ak_tables(a);
+    ak_gone(a);
+    ak_sound(a);
+    ak_derived(a);
+    ak_kernel(a);
+    return a;
+}
+
+// The definitions and what follows from them alone, without the operations' theorems.
+export AuthorityKernel authority_kernel_words() {
     LemmaTheory num = lemma_theory();
     AuthorityKernel a = new AuthorityKernel{
         plan: authority_theory(), num: num, ctx: ctx_with_vars(num.ctx), defs: new List<Thm>(), rounds: none, apart: new List<Thm>(),
@@ -200,12 +212,6 @@ export AuthorityKernel authority_kernel_theory() {
     ak_words(a);
     ak_writes(a);
     ak_facts(a);
-    ak_operations(a);
-    ak_tables(a);
-    ak_gone(a);
-    ak_sound(a);
-    ak_derived(a);
-    ak_kernel(a);
     return a;
 }
 
@@ -571,7 +577,7 @@ Places places(AuthorityKernel a, Opened o) {
 }
 
 // |- ~(y = x), from |- ~(x = y)
-Thm? follows_sym(Thm th) {
+export Thm? follows_sym(Thm th) {
     if (let eq = hol_rand(hol_concl(th))) {
         if (let sides = hol_dest_eq(eq)) {
             if (let back = hol_mk_eq(sides.body, sides.var)) { return not_intro(disch(back, mp(not_elim(th), sym(hol_assume(back))))); }
@@ -923,7 +929,7 @@ void ak_gone(AuthorityKernel a) {
 }
 
 // |- th with every beta-redex reduced
-Thm? beta_all(Thm? th) { return rewrite_rule(new List<Thm>(), th); }
+export Thm? beta_all(Thm? th) { return rewrite_rule(new List<Thm>(), th); }
 
 // The epoch in slot s is its object's before the step, because it is after.
 Thm? epoch_was(AuthorityKernel a, Tidied d, List<Thm> link, List<Thm> now) {
@@ -1012,7 +1018,7 @@ void ak_derived(AuthorityKernel a) {
 }
 
 // |- HOLDS al si has k p (k Slot_object s) (k Slot_badge s) r, for the slot named
-Thm? held_by(AuthorityKernel a, string slot, Thm? own, Thm? works, Thm? right) {
+export Thm? held_by(AuthorityKernel a, string slot, Thm? own, Thm? works, Thm? right) {
     return mp(mp(mp(at(a, "al si has k p " + slot + " r", a.holds), own), works), right);
 }
 

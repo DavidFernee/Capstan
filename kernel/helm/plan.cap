@@ -9,7 +9,10 @@
 //   2. What a role may reach is fixed here and is not part of any plan. A plan that joins two
 //      programs that must be kept apart, or leaves out something its edition needs to be safe, is
 //      refused with the reason, and nothing starts.
-//   3. What starts cannot grow. No program is given the right to pass on a capability, memory to
+//   3. What came up is checked, not only what was asked for. `starts_safely` reads the kernel's own
+//      records, and a system that does not pass is refused. lib/hol/plan_start.cap proves, for every
+//      plan, that one that passes keeps within its roles for ever.
+//   4. What starts cannot grow. No program is given the right to pass on a capability, memory to
 //      make objects from, or anyone's capability table, and the thread that set the system up
 //      stops for good. After that, authority can only shrink.
 //
@@ -67,6 +70,8 @@ export struct Started {
     Kernel kernel;
     Scheduler schedule;
     List<int> threads;          // of each program, in the plan's order
+    List<int> doors;            // the object of each door, in the order of `door_at`
+    int registers;              // the object of the motors' registers
 }
 
 export enum Start { Running(Started system), Refused(string reason) }
@@ -242,24 +247,144 @@ bool furnish(Kernel k, Plan p, int i) {
     return k_start(k, ROOT, thread, table) == KResult.Done;
 }
 
+// ---- What a system must satisfy to start ----
+//
+// `starts_safely` reads the kernel's own records and takes nothing on trust, neither from the plan's
+// check nor from the setting-up above. tools/hol_plan_check.py reads the functions of this section into
+// logic, and lib/hol/plan_start.cap proves what follows from their answers: a system that passes stays
+// within its roles for ever. So these functions keep to the few forms that tool reads.
+
+// Whether the capability in slot `at` is one that the role of program `i` allows.
+bool allowed(Started s, Plan p, int i, int at) {
+    ObjSlot c = s.kernel.slots[at];
+    Role role = p.programs[i].role;
+    if (c.object == s.registers) { return role == Role.MotorDriver && (c.rights | MAY_READ | MAY_WRITE) == (MAY_READ | MAY_WRITE); }
+    for (int d = 0; d < PLAN_DOORS; d += 1) {
+        if (c.object != s.doors[d]) { continue; }
+        bool serves = server_of(door_at(d)) == role && (c.rights | MAY_RECEIVE) == MAY_RECEIVE;
+        bool uses = may_use(role, door_at(d)) && (c.rights | MAY_SEND) == MAY_SEND && c.badge == i + 1;
+        if (serves || uses) { return true; }
+    }
+    return false;
+}
+
 // Whether everything program `i` can reach is what its role allows. This reads the kernel's own
 // records, not the plan's links, so it also catches a fault in `furnish` or in the kernel.
 export bool within_role(Started s, Plan p, int i) {
-    Role role = p.programs[i].role;
-    for (int slot = 0; slot < OBJ_SLOTS; slot += 1) {
-        int at = own_slot(s.kernel, s.threads[i], slot);
-        if (at == OBJ_NONE || !slot_works(s.kernel, at)) { continue; }
-        ObjSlot c = s.kernel.slots[at];
-        int d = c.object - s.kernel.slots[FIRST_DOOR].object;      // the doors were made first, in order
-        if (d == PLAN_DOORS) {
-            if (role != Role.MotorDriver || (c.rights & (MAY_EXECUTE | MAY_REVOKE)) != 0) { return false; }
-            continue;
-        }
-        if (d < 0 || d > PLAN_DOORS) { return false; }
-        bool serves = server_of(door_at(d)) == role && c.rights == MAY_RECEIVE;
-        bool uses = may_use(role, door_at(d)) && c.rights == MAY_SEND && c.badge == i + 1;
-        if (!serves && !uses) { return false; }
+    Kernel k = s.kernel;
+    int cnode = k.pages[s.threads[i]].cnode;
+    if (cnode == OBJ_NONE) { return true; }
+    for (int slot = 0; slot < k.pages[cnode].pages * OBJ_SLOTS; slot += 1) {
+        int at = own_slot(k, s.threads[i], slot);
+        if (at == OBJ_NONE || !slot_works(k, at)) { continue; }
+        if (!allowed(s, p, i, at)) { return false; }
     }
+    return true;
+}
+
+bool is_program(Started s, Plan p, int thread) {
+    for (int i = 0; i < p.programs.len(); i += 1) { if (s.threads[i] == thread) { return true; } }
+    return false;
+}
+
+// Whether each slot was filled with counts that its object and its parent had by then. A count from the
+// future would let a withdrawn capability work again.
+bool counts_in_order(Started s) {
+    Kernel k = s.kernel;
+    for (int at = 0; at < k.slots.len(); at += 1) {
+        ObjSlot c = k.slots[at];
+        if (c.epoch > k.pages[c.object].epoch) { return false; }
+        if (c.parent == OBJ_NONE) { continue; }
+        ObjSlot from = k.slots[c.parent];
+        if (c.parent_serial > from.serial || c.parent_withdrawn > from.withdrawn) { return false; }
+    }
+    return true;
+}
+
+// Whether only programs have capability tables, each table one page, so that no slot is in two.
+bool tables_apart(Started s, Plan p) {
+    Kernel k = s.kernel;
+    for (int thread = 0; thread < k.pages.len(); thread += 1) {
+        int cnode = k.pages[thread].cnode;
+        if (cnode == OBJ_NONE) { continue; }
+        if (k.pages[thread].cnode_epoch > k.pages[cnode].epoch) { return false; }
+        if (!is_program(s, p, thread)) { return false; }
+        for (int slot = 0; slot < k.pages[cnode].pages * OBJ_SLOTS; slot += 1) {
+            int at = own_slot(k, thread, slot);
+            if (at != OBJ_NONE && at / OBJ_SLOTS != cnode) { return false; }
+        }
+    }
+    return true;
+}
+
+// Whether each program is its own thread, no role but the agents' is filled twice, and each door and the
+// registers are objects of their own.
+bool all_distinct(Started s, Plan p) {
+    for (int i = 0; i < p.programs.len(); i += 1) {
+        for (int j = 0; j < p.programs.len(); j += 1) {
+            if (i == j) { continue; }
+            if (s.threads[i] == s.threads[j]) { return false; }
+            if (p.programs[i].role == p.programs[j].role && p.programs[i].role != Role.Agent) { return false; }
+        }
+    }
+    for (int d = 0; d < PLAN_DOORS; d += 1) {
+        if (s.doors[d] == s.registers) { return false; }
+        for (int e = 0; e < PLAN_DOORS; e += 1) {
+            if (d != e && s.doors[d] == s.doors[e]) { return false; }
+        }
+    }
+    return true;
+}
+
+// Whether program `i` holds a working capability to an object with this right.
+bool can_reach(Started s, int i, int object, int right) {
+    Kernel k = s.kernel;
+    int cnode = k.pages[s.threads[i]].cnode;
+    if (cnode == OBJ_NONE) { return false; }
+    for (int slot = 0; slot < k.pages[cnode].pages * OBJ_SLOTS; slot += 1) {
+        int at = own_slot(k, s.threads[i], slot);
+        if (at == OBJ_NONE || !slot_works(k, at)) { continue; }
+        if (k.slots[at].object == object && (k.slots[at].rights & right) == right) { return true; }
+    }
+    return false;
+}
+
+bool role_holds(Started s, Plan p, Role role, int object, int right) {
+    for (int i = 0; i < p.programs.len(); i += 1) {
+        if (p.programs[i].role == role && can_reach(s, i, object, right)) { return true; }
+    }
+    return false;
+}
+
+bool served(Started s, Plan p, Door d) {
+    for (int i = 0; i < p.programs.len(); i += 1) {
+        if (server_of(d) == p.programs[i].role && can_reach(s, i, s.doors[door_number(d)], MAY_RECEIVE)) { return true; }
+    }
+    return false;
+}
+
+// Whether a program in this role can send on the door, and the program that serves it can receive.
+bool joined(Started s, Plan p, Role role, Door d) {
+    return role_holds(s, p, role, s.doors[door_number(d)], MAY_SEND) && served(s, p, d);
+}
+
+// Whether a robot's safety parts are there and connected.
+bool robot_is_safe(Started s, Plan p) {
+    if (!role_holds(s, p, Role.MotorDriver, s.registers, MAY_WRITE)) { return false; }
+    if (!joined(s, p, Role.MotionGate, Door.Motors)) { return false; }
+    if (!joined(s, p, Role.JointSensors, Door.Sense)) { return false; }
+    if (!joined(s, p, Role.ResetControl, Door.Reset)) { return false; }
+    if (!joined(s, p, Role.ResetControl, Door.Stop)) { return false; }
+    if (p.balances && !joined(s, p, Role.StopController, Door.Lower)) { return false; }
+    return true;
+}
+
+export bool starts_safely(Started s, Plan p) {
+    if (!counts_in_order(s)) { return false; }
+    if (!tables_apart(s, p)) { return false; }
+    for (int i = 0; i < p.programs.len(); i += 1) { if (!within_role(s, p, i)) { return false; } }
+    if (!all_distinct(s, p)) { return false; }
+    if (p.edition == Edition.Robot && !robot_is_safe(s, p)) { return false; }
     return true;
 }
 
@@ -273,17 +398,16 @@ export Start plan_start(Plan p) {
                 if (k_retype(k, ROOT, MEMORY, ObjKind.Endpoint, 1, FIRST_DOOR + d) != KResult.Done) { return Start.Refused("no memory for the doors"); }
             }
             if (k_retype(k, ROOT, MEMORY, ObjKind.Frame, 1, REGISTERS) != KResult.Done) { return Start.Refused("no memory for the registers"); }
-            Started s = new Started{kernel: k, schedule: schedule, threads: new List<int>()};
+            Started s = new Started{kernel: k, schedule: schedule, threads: new List<int>(), doors: new List<int>(), registers: k.slots[REGISTERS].object};
+            for (int d = 0; d < PLAN_DOORS; d += 1) { s.doors.push(k.slots[FIRST_DOOR + d].object); }
             for (int i = 0; i < p.programs.len(); i += 1) {
                 if (!furnish(k, p, i)) { return Start.Refused("a program could not be set up"); }
                 s.threads.push(k.slots[FIRST_PROGRAM + 2 * i].object);
             }
-            for (int i = 0; i < p.programs.len(); i += 1) {
-                if (!within_role(s, p, i)) { return Start.Refused("a program was given more than its role allows"); }
-            }
             // The setting-up is over: this thread withdraws itself. It holds nothing from then on, and
             // nothing can bring it back.
             if (k_revoke(k, ROOT, ROOT_SELF) != KResult.Done || can_run(k, ROOT)) { return Start.Refused("the root thread did not stop"); }
+            if (!starts_safely(s, p)) { return Start.Refused("the system did not come up as its plan says"); }
             return Start.Running(s);
         }
         return Start.Refused("no memory for the kernel");

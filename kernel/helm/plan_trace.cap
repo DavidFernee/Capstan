@@ -1,0 +1,265 @@
+// Systems that plans start, and what `starts_safely` says of each when it is spoiled in one or two
+// places, printed for tests/helm/plan_check.py. That holds the answers against lib/hol/plan_check.cap:
+// the terms the proofs of lib/hol/plan_start.cap are about.
+//
+//     system PAGES SLOTS PROGRAMS     what follows is a system as it started
+//     set FIELD PLACE VALUE           its state; a field that is not printed is 0, and `used` is false
+//     try FIELD PLACE VALUE ...       the same system with these fields changed, ...
+//     answer 0 or 1                   ... and whether starts_safely passes it
+//
+// FIELD is a number: 0 to 16 are the fields of lib/hol/kernel_ops.cap in order, then a program's role
+// and thread, a door's object, the registers' object, the edition, and whether the robot balances.
+
+import "objects.cap";
+import "plan.cap";
+
+const int FIELDS = 23;
+const int KIND = 13;
+const int ROLE = 17;
+const int TRIES = 200;
+
+struct Random { int state; }
+
+int below(Random r, int n) {
+    r.state = (r.state * 1103515245 + 12345) % 2147483648;
+    return r.state / 65536 % n;
+}
+
+int number_if(bool b) {
+    if (b) { return 1; }
+    return 0;
+}
+
+Role role_at(int n) {
+    if (n == 0) { return Role.MotionGate; }
+    if (n == 1) { return Role.MotorDriver; }
+    if (n == 2) { return Role.JointSensors; }
+    if (n == 3) { return Role.ResetControl; }
+    if (n == 4) { return Role.StopController; }
+    if (n == 5) { return Role.Controller; }
+    if (n == 6) { return Role.Planner; }
+    if (n == 7) { return Role.Agent; }
+    if (n == 8) { return Role.Network; }
+    return Role.Screen;
+}
+
+int role_number(Role role) {
+    for (int n = 0; n < 10; n += 1) { if (role_at(n) == role) { return n; } }
+    return -1;
+}
+
+Edition edition_at(int n) {
+    if (n == 0) { return Edition.Devices; }
+    if (n == 1) { return Edition.Television; }
+    return Edition.Robot;
+}
+
+int kind_number(ObjKind kind) {
+    match (kind) {
+        case Free { return 0; }
+        case Untyped { return 1; }
+        case Frame { return 2; }
+        case CNode { return 3; }
+        case Thread { return 4; }
+        case Endpoint { return 5; }
+        case Notification { return 6; }
+    }
+}
+
+// How many places a field has.
+int places(Started s, Plan p, int field) {
+    if (field < 10) { return s.kernel.slots.len(); }
+    if (field < ROLE) { return s.kernel.pages.len(); }
+    if (field < ROLE + 2) { return p.programs.len(); }
+    if (field == ROLE + 2) { return PLAN_DOORS; }
+    return 1;
+}
+
+int read(Started s, Plan p, int field, int at) {
+    if (field < 10) {
+        ObjSlot c = s.kernel.slots[at];
+        if (field == 0) { return number_if(c.used); }
+        if (field == 1) { return c.serial; }
+        if (field == 2) { return c.object; }
+        if (field == 3) { return c.epoch; }
+        if (field == 4) { return c.rights; }
+        if (field == 5) { return c.badge; }
+        if (field == 6) { return c.parent; }
+        if (field == 7) { return c.parent_serial; }
+        if (field == 8) { return c.parent_withdrawn; }
+        return c.withdrawn;
+    }
+    if (field < ROLE) {
+        ObjPage o = s.kernel.pages[at];
+        if (field == 10) { return o.epoch; }
+        if (field == 11) { return o.cnode; }
+        if (field == 12) { return o.cnode_epoch; }
+        if (field == KIND) { return kind_number(o.kind); }
+        if (field == 14) { return o.owner; }
+        if (field == 15) { return o.reclaimed; }
+        return o.pages;
+    }
+    if (field == ROLE) { return role_number(p.programs[at].role); }
+    if (field == ROLE + 1) { return s.threads[at]; }
+    if (field == ROLE + 2) { return s.doors[at]; }
+    if (field == ROLE + 3) { return s.registers; }
+    if (field == ROLE + 4) {
+        if (p.edition == Edition.Robot) { return 2; }
+        return number_if(p.edition == Edition.Television);
+    }
+    return number_if(p.balances);
+}
+
+// Of the kinds, only Free is written, and only `kind` keeps the old one for later.
+void write(Started s, Plan p, int field, int at, int value, ObjKind kind) {
+    if (field < 10) {
+        ObjSlot c = s.kernel.slots[at];
+        if (field == 0) { c.used = value == 1; }
+        if (field == 1) { c.serial = value; }
+        if (field == 2) { c.object = value; }
+        if (field == 3) { c.epoch = value; }
+        if (field == 4) { c.rights = value; }
+        if (field == 5) { c.badge = value; }
+        if (field == 6) { c.parent = value; }
+        if (field == 7) { c.parent_serial = value; }
+        if (field == 8) { c.parent_withdrawn = value; }
+        if (field == 9) { c.withdrawn = value; }
+        return;
+    }
+    if (field < ROLE) {
+        ObjPage o = s.kernel.pages[at];
+        if (field == 10) { o.epoch = value; }
+        if (field == 11) { o.cnode = value; }
+        if (field == 12) { o.cnode_epoch = value; }
+        if (field == KIND) { o.kind = kind; }
+        if (field == 14) { o.owner = value; }
+        if (field == 15) { o.reclaimed = value; }
+        if (field == 16) { o.pages = value; }
+        return;
+    }
+    if (field == ROLE) {
+        Role role = role_at(value);
+        if (role_number(role) != value) { println("no such role"); }
+        p.programs[at].role = role;
+    }
+    if (field == ROLE + 1) { s.threads[at] = value; }
+    if (field == ROLE + 2) { s.doors[at] = value; }
+    if (field == ROLE + 3) { s.registers = value; }
+    if (field == ROLE + 4) {
+        p.edition = edition_at(value);
+        if (p.edition != edition_at(value)) { println("the edition was not written"); }
+    }
+    if (field == ROLE + 5) { p.balances = value == 1; }
+}
+
+// Another value for a field: one that means something there, so that the kernel can read it.
+int other(Random r, Started s, Plan p, int field, int at) {
+    int was = read(s, p, field, at);
+    int pages = s.kernel.pages.len();
+    if (field == 0 || field == ROLE + 5) { return 1 - was; }
+    if (field == 2 || field == ROLE + 1 || field == ROLE + 2 || field == ROLE + 3) {
+        if (below(r, 2) == 0) { return read(s, p, field, below(r, places(s, p, field))); }
+        return below(r, pages);
+    }
+    if (field == 4) {
+        int bit = 1;
+        for (int i = below(r, 13); i > 0; i -= 1) { bit = bit * 2; }
+        if ((was & bit) == bit) { return was - bit; }
+        return was + bit;
+    }
+    if (field == 6) { return below(r, 110) - 1; }
+    if (field == 11) { return s.kernel.pages[below(r, pages)].cnode; }
+    if (field == KIND) { return 0; }
+    if (field == 14 || field == 15) { return below(r, 6) - 1; }
+    if (field == 16) { return was + 1; }
+    if (field == ROLE) { return below(r, 10); }
+    if (field == ROLE + 4) { return below(r, 3); }
+    if (was > 0 && below(r, 2) == 0) { return was - 1; }
+    return was + 1;
+}
+
+// A place that matters: for a slot, one in a program's table, or the root's, which everything comes from.
+int somewhere(Random r, Started s, Plan p, int field) {
+    int n = places(s, p, field);
+    if (field >= 10) {
+        if (n > 50) { return below(r, 50); }
+        return below(r, n);
+    }
+    if (below(r, 5) == 0) { return below(r, 50); }
+    int cnode = s.kernel.pages[s.threads[below(r, s.threads.len())]].cnode;
+    return cnode * OBJ_SLOTS + below(r, 12);
+}
+
+string cell(int field, int at, int value) { return " " + int_to_str(field) + " " + int_to_str(at) + " " + int_to_str(value); }
+
+void one_system(Random r, Plan p) {
+    match (plan_start(p)) {
+        case Refused(reason) { println("refused " + reason); }
+        case Running(s) {
+            println("system " + int_to_str(s.kernel.pages.len()) + " " + int_to_str(OBJ_SLOTS) + " " + int_to_str(p.programs.len()));
+            for (int field = 0; field < FIELDS; field += 1) {
+                for (int at = 0; at < places(s, p, field); at += 1) {
+                    int v = read(s, p, field, at);
+                    if (v != 0) { println("set" + cell(field, at, v)); }
+                }
+            }
+            println("answer " + int_to_str(number_if(starts_safely(s, p))));
+            for (int i = 0; i < TRIES; i += 1) { spoil(r, s, p, below(r, 4) == 0); }
+        }
+    }
+}
+
+// Change a place, or two, ask, and put it back.
+void spoil(Random r, Started s, Plan p, bool again) {
+    int field = below(r, FIELDS);
+    int at = somewhere(r, s, p, field);
+    int was = read(s, p, field, at);
+    ObjKind kind = ObjKind.Free;
+    if (field == KIND) { kind = s.kernel.pages[at].kind; }
+    int value = other(r, s, p, field, at);
+    print("try" + cell(field, at, value));
+    write(s, p, field, at, value, ObjKind.Free);
+    if (again) {
+        print(" ");
+        spoil(r, s, p, false);
+    } else {
+        println("");
+        println("answer " + int_to_str(number_if(starts_safely(s, p))));
+    }
+    write(s, p, field, at, was, kind);
+}
+
+void link(Plan p, int program, Door d) { p.links.push(new PlanLink{program: program, door: d}); }
+
+Plan empty_plan(Edition e, List<Role> roles) {
+    Plan p = new Plan{
+        edition: e, balances: false, programs: new List<PlanProgram>(), links: new List<PlanLink>(),
+        safety_time: 200, control_time: 300, planning_time: 350, network_time: 150
+    };
+    for (int i = 0; i < roles.len(); i += 1) { p.programs.push(new PlanProgram{role: roles[i], budget: 40, period: 2000}); }
+    return p;
+}
+
+int main() {
+    Random r = new Random{state: 1225};
+    List<Role> all = new List<Role>();
+    for (int i = 0; i < 10; i += 1) { all.push(role_at(i)); }
+    all.push(Role.Agent);
+    Plan robot = empty_plan(Edition.Robot, all);
+    for (int i = 0; i < all.len(); i += 1) {
+        for (int d = 0; d < PLAN_DOORS; d += 1) { if (may_use(all[i], door_at(d))) { link(robot, i, door_at(d)); } }
+    }
+    one_system(r, robot);
+    robot.balances = true;
+    one_system(r, robot);
+    List<Role> few = new List<Role>();
+    few.push(Role.Screen);
+    few.push(Role.Network);
+    few.push(Role.Agent);
+    Plan tv = empty_plan(Edition.Television, few);
+    link(tv, 0, Door.Internet);
+    link(tv, 2, Door.Display);
+    one_system(r, tv);
+    println("end");
+    return 0;
+}

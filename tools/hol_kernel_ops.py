@@ -794,9 +794,10 @@ def generate(root):
         got = reads(fns, name, {n: t for t, n in fns[name].params})
         if got != set(FACTS[name]):
             raise Refused(f"{name} reads {sorted(got)}")
-    # Nothing but objects.cap may write the kernel's records, tests apart.
+    # Nothing but objects.cap may write the kernel's records, tests apart. plan_trace.cap is one: it
+    # spoils a system on purpose, to see that the start's check notices.
     for path in sorted(glob.glob(os.path.join(root, "kernel", "**", "*.cap"), recursive=True)):
-        if path.endswith("_tests.cap") or os.path.samefile(path, os.path.join(root, SOURCE)):
+        if path.endswith(("_tests.cap", "/plan_trace.cap")) or os.path.samefile(path, os.path.join(root, SOURCE)):
             continue
         text = re.sub(r"//[^\n]*", "", open(path).read())
         names = "|".join(sorted({f for fields in MODELLED.values() for f in fields}))

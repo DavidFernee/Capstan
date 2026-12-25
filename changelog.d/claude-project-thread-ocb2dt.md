@@ -12,3 +12,6 @@
   within its programs' roles stays within them, so only the motion gate can ever reach the motors. The
   proof is about the kernel's operations as `tools/hol_kernel_ops.py` reads them from
   `kernel/helm/objects.cap`; tests check that reading against the running kernel.
+- Schooner: before a system runs, `starts_safely` checks what came up against the kernel's own records.
+  `lib/hol/plan_start.cap` proves, for every plan, that it is either refused or starts within its roles
+  and stays there, and that a robot starts with its safety parts connected.
