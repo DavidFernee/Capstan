@@ -468,7 +468,7 @@ named. Where this section and section 6 differ, this section describes the code.
   values, and a labelled position selects only numbers, truth values and untrusted text (decision 19).
 - What a validator or an escaper returns is plain text, and a number read out of it (`at()`, `len()`) is
   a plain `int`. A comparison of a whole `Tainted` value with fixed text is a plain `bool`, also when that
-  value is the digits of a labelled number. So is the length of a list of structs that hold input. The
+  value is the digits of a labelled number. So is the length of a list of structs that hold input, and that of `keys()` of a map. The
   origin mark below follows all of these; the types do not.
 - An exported result may be the labelled form of an interface's `int` or `bool`. `main` returns a plain
   `int`. (Input can still choose a status, by a decision or by how far a loop got; a status is a whole
@@ -484,7 +484,7 @@ origin mark of decision 15: it is on every value of an input type and on everyth
 through validators, escapers, fields, collections and results, and on what is written under such a
 choice. The analysis covers the whole program and keeps one mark for each variable, field, result and
 collection. It is built to refuse more than it must rather than less, and an independent review on
-25 December found eight ways it did not, a second five more, and a third five, and a fourth two ("What the reviews found", below). It is not a second type: a marked
+25 December found eight ways it did not, a second five more, and a third five, a fourth two, and a fifth none in the compiler's rule ("What the reviews found", below). It is not a second type: a marked
 `string` still has type `string`, so decision 15's note "a marked value never converts to an unmarked
 one" holds in the analysis and not in the types.
 
@@ -556,6 +556,9 @@ with `+=`; every string now keeps the marks of its fixed parts (`choice_literal_
 that ends the loop (`choice_copied_counter.cap`). In CCAM, a slice of a literal lost the literal's mark.
 Two `Bytes` compared with `==` gave a plain `bool`, now labelled (`bytes_equal_labelled.cap`).
 
+The fifth review found no way past the rule. It found that `join()` of a list did not say how far the loop
+that filled it got (closed), and the statements of this section that it corrected.
+
 CCAM's validator already worked from the control-flow graph and refused 1 and 3 of the third review; it had the fault in 2.
 **What this costs.** A loop that input ends, inside another, writes no separator of its own that the
 encoder would change, and neither does a loop after a `continue` that input decides (skipping blank lines,
@@ -575,6 +578,10 @@ which takes fixed text, a text type, `FileBytes`, or JSON assembled with `escape
 **No exemption by name or path.** The two transitional lists, of unmigrated files and of Seachest's
 files, are deleted with the functions that held them. The compiler's own whole pinned program
 (decision 16) is the only code that drops a label by value flow. The `unmark` ceiling is 0.
+One thing remains by a file's exact text, as for a decoder: a compiler module, unchanged to the byte, may
+read the bytes of untrusted text and quote them in the way it is written to, in whatever program holds it
+(the language server and the native driver are such programs). `source_excerpt()` in `compiler/ast.cap`
+quotes a source line with its backslashes single; a program that prints its result prints that.
 `tests/implicit_flow/exemptions.py` keeps all three so.
 
 **Decoders (I6).** A pinned decoder is allowed `at()` and `slice()` on untrusted text and nothing else.

@@ -16905,7 +16905,7 @@ const int CH_TEXT = 4;       // may be fixed text with a byte other than a lette
 const int CH_LITERAL = 6;    // CH_LOG | CH_TEXT
 const int CH_PICK = 8;       // of a slot: input chose, in a repetition, whether to write it
 const int CH_PICKED = 48;    // CH_LITERAL << 3: fixed text of that kind, or another text in its place, as input chose
-const int CH_MAX_ROUNDS = 200;
+const int CH_MAX_ROUNDS = 1000;
 
 // The builtins ch_own_answer() names one by one.
 // (CH_HOST: the answer also depends on which of the host's handles are open.)
@@ -17523,7 +17523,7 @@ ChVal ch_call(ChState s, Node e) {
         by = by | (a.bits & CH_IN);
         if (ch_text(ty_of(e.kids[i]))) { text = text | a.bits; }
         if (a.ref != "" && ch_text(ch_element(ty_of(e.kids[i])))) { text = text | ch_held(s, ch_contents(s, a.ref)); }
-        if (a.ref != "" && ch_collection(ty_of(e.kids[i]))) { by = by | (ch_get(s, ch_contents(s, a.ref)) & CH_IN); }
+        if (a.ref != "" && ch_collection(ty_of(e.kids[i]))) { by = by | (ch_held(s, ch_contents(s, a.ref)) & CH_IN); }
     }
     if (put) { return ch_val(0, ""); }
     if ((e.s == "print" || e.s == "println") && e.kids.len() == 1) { ch_streamed(s, e.kids[0], mk_type(TY_LOG), "fixed text with a control byte or a backslash is printed"); }
@@ -17886,7 +17886,7 @@ void check_choices(Checker c, List<Node> decls) {
         rounds += 1;
     }
     if (s.changed) {
-        report(c.ctx, 0, 1, true, "CWE-20", "the analysis of text that input chooses did not reach a fixpoint within 200 rounds; refusing to compile");
+        report(c.ctx, 0, 1, true, "CWE-20", "the analysis of text that input chooses did not settle within 1000 rounds: some chain of calls or assignments is that long and written out of order; declare it in order. Refusing to compile");
         return;
     }
     s.report = true;
