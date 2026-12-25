@@ -8,6 +8,8 @@ People of different builds, ages and colouring, running, jumping, sitting, kicki
 
 *Everybody here is invented, and so are their clubs.*
 
+What each person can do, and how training changes it, is in [`training/`](training/README.md).
+
 ## Use it
 
 ```java
