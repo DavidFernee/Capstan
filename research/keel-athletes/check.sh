@@ -11,6 +11,9 @@ make_ checks $PHOTO "$N/programs/checks.cap"; "$N/build/checks" || bad=1
 make_ neck_checks $PHOTO "$N/programs/neck_checks.cap"; "$N/build/neck_checks" || bad=1
 make_ move_checks $PHOTO "$N/programs/move_checks.cap"; "$N/build/move_checks" || bad=1
 make_ body_checks $PHOTO "$N/programs/body_checks.cap"; "$N/build/body_checks" || bad=1
+make_ borne_checks $PHOTO "$N/programs/borne_checks.cap"; "$N/build/borne_checks" || bad=1
+make_ carried $PHOTO "$N/programs/carried.cap"
+make_ borne_fit $PHOTO "$N/programs/borne_fit.cap"
 make_ minding $PHOTO "$N/programs/minding.cap"
 make_ chins $PHOTO "$N/programs/chins.cap"
 make_ turns $PHOTO "$N/programs/turns.cap"

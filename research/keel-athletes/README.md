@@ -46,6 +46,16 @@ Physique b=body_of(Grown.Man,1800,80,28,600,250,0,shares);   // or a body with t
 
 `programs/people NUMBER VIEW SAMPLES WIDE` photographs one.
 
+## Made once, then carried
+
+Making somebody takes a minute or two. `borne_of(a,paints)` does it once, in a rest pose, and gives a `Borne`: every corner of their skin, clothes, hair and shoes with four bones at most and its share of each.
+
+- `at_pose(stance)` and `at_rig(rig)` carry them by those bones alone, which is what a game needs. Skin is within 0.7 mm of the clay on the average standing, 2.5 mm running and 4 mm in a kick or sitting, where the fold of the hip is worst: 19 corners in 20 are within 19 mm there.
+- `settled_at(stance)` also puts trunk, arms and legs back on the clay, for a film: 0.2 mm on the average.
+- `moves_between(rest,rig)` is the 64 moves by themselves, twelve numbers each, for a program that carries the skin its own way.
+
+Muscles do not swell and cloth does not swing when carried. `programs/borne_fit` found how far the skin about each joint shares its bones; `programs/borne_checks` holds it to what is said here.
+
 ## Meeting other things
 
 `touch_of(clay,place,reach)` in `lib/touch` says how far any place is from somebody's skin, which way is out, and which part is nearest. `rounds_of` gives 70 rounded pieces that cover the same body, always in the same order, for a physics engine; `rounds_at` carries them to another pose. Neither moves anybody: that is for whoever keeps bodies and things apart.

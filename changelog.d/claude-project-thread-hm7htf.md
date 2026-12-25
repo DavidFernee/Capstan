@@ -4,4 +4,5 @@
   Invented faces now differ in cheekbones, jaw, nose and mouth about as much as surveyed people do.
   Mouths no longer pout, brows and temples are smooth, and a head is sculpted in less than half the
   time. Each invented person now has skin, veins, moles, a navel, a belly and a share of each muscle of
-  their own, and a body can say how far anything is from its skin. `research/keel-athletes/`, Capstan only. The language is unchanged.
+  their own, and a body can say how far anything is from its skin. A person can be made once and carried
+  by 64 bones. Brows no longer stand too far in front of the eyes, which had made every face look archaic. `research/keel-athletes/`, Capstan only. The language is unchanged.
