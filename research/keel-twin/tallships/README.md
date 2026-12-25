@@ -4,9 +4,9 @@ Wooden sailing ships drawn, weighed and sailed from their published figures. One
 
 | Ship | Where | Length, beam, draught, weight printed | Timber weight worked out | Before a 10 m/s wind |
 |---|---|---|---|---|
-| Duyfken, 1999 | Sydney | 25.2 m, 6.01 m, 2.45 m, 110 t | 33 t | 7.9 kn |
+| Duyfken, 1999 | Sydney | 25.2 m, 6.01 m, 2.45 m, 110 t | 33 t | 8.0 kn |
 | Endeavour, 1993 | Sydney | 33.3 m, 8.89 m, 3.60 m, 550 t | 119 t | 7.9 kn |
-| Lady Nelson, 1988 | Hobart | 16.7 m, 5.4 m, none, 60 t | 16 t | 7.5 kn |
+| Lady Nelson, 1988 | Hobart | 16.7 m, 5.4 m, none, 60 t | 16 t | 7.6 kn |
 | Notorious, 2011 | Victoria | 17.5 m, 5.5 m, 2.1 m, 58 t | 12 t | 6.3 kn |
 
 `check.sh` builds the programs and checks them. `build/tallship_photo 0` prints everything known of the first ship: what is printed and by whom, what is
@@ -46,8 +46,9 @@ Two programs hold every ship to it, in all six sets, and `check.sh` runs both: `
 ## What each one taught
 
 - **Duyfken** needed the yard itself: about ten minutes by a Claude session from an empty file to the first picture. Her printed sail area, 2,902, has no unit that makes
-  sense; the rig drawn from her printed mast and yard comes to 251 m2, so it is read as square feet (270 m2).
-- **Endeavour** needed masts in three pieces. Her main and fore courses are held to their printed areas, within 5%.
+  sense, so it is read as square feet (269 m2). Her other spars were first drawn by eye. The spar table of a kit of the replica then put them within reach of
+  that: 268 m2 as laid out. Look for a kit's instructions before guessing a spar.
+- **Endeavour** needed masts in three pieces. Her main and fore courses are held to their printed areas, within 5%, and her lower masts to the Woolwich dockyard figures.
 - **Lady Nelson** and **Notorious** needed no new parts. The three ships after Duyfken took about five minutes together, reading included.
 - **Fitting them out** (guns, boats, deck gear, blocks, crew) was done once, for all four; the next ship only lists what she has.
 - A deck was planked only 3.2 m either side of the middle, so Endeavour's showed black at the edges. Look at the widest ship as well as the first.
@@ -72,6 +73,7 @@ Two programs hold every ship to it, in all six sets, and `check.sh` runs both: `
 
 Sources: [Duyfken](https://sea.museum/duyfken), [Endeavour](https://sea.museum/whats-on/our-fleet/hmb-endeavour/ship-specifications),
 [Lady Nelson](https://ladynelson.org.au/ship/todays-lady-nelson), [Notorious](https://www.tradeaboat.com.au/news-reviews/5273-notorious-replica-of-a-15th-century-caravel).
-Fittings: [Duyfken kit guide](https://www.modelerscentral.com/wp-content/uploads/2021/04/Duyfken-Instructions-V1.2.pdf),
+Lady Nelson's length with her bowsprit: tallship-fan.de.
+Fittings and spars: [Duyfken kit guide](https://www.modelerscentral.com/wp-content/uploads/2021/04/Duyfken-Instructions-V1.2.pdf),
 [HMS Endeavour](https://en.wikipedia.org/wiki/HMS_Endeavour), [Notorious's finish and ballast](https://boatgoldcoast.com.au/notorious-a-noble-story/).
 The museums and owners have not seen this work.
