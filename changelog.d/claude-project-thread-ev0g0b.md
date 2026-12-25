@@ -11,4 +11,5 @@
   the Chinook and the PC-21 pass too. Whoever gets in has the head, neck, hands and hair of Keel's newer people.
   The crews on the warships' decks are those people from head to foot,
   and every way of getting in now suits the newer bodies' sizes as well as the old.
-  The first of the newer people in uniform stands beside the Black Hawk, read from a table that the clothing library writes.
+  The newer people are now drawn in uniform part of the way into the Black Hawk, the Hawkei and the PC-21,
+  read from tables that the clothing library writes.
