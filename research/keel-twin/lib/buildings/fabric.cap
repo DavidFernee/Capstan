@@ -27,6 +27,7 @@ export const int SHINGLES=65;                       // split timber, weathered g
 export const int LOGS=66;                           // logs laid level between grooved posts
 export const int FLOATED=67;                        // concrete laid as a floor and floated smooth, with no marks of boards
 export const int DROP_SLABS=68;                     // thick planks laid level between grooved uprights, painted over
+export const int SAWN_GRANITE=71;                   // sawn granite in tall courses of long blocks, alike in colour, speckled close to
 export struct Walling { Sea w;int r;int g;int b;int rough;int shine;int tu;int tv;
     void tone(int k){self.r=self.r*k/1000;self.g=self.g*k/1000;self.b=self.b*k/1000;}
     void to(int r,int g,int b,int k){self.r+=(r-self.r)*k/1000;self.g+=(g-self.g)*k/1000;self.b+=(b-self.b)*k/1000;}
@@ -47,6 +48,9 @@ export struct Walling { Sea w;int r;int g;int b;int rough;int shine;int tu;int t
             self.courses(u,v,310,690,120,4,16,foot);int p=self.piece;self.tone(880+dice(p,3)*200/1023);int hue=dice(p,5)-512;self.r+=self.r*hue/9000;self.b-=self.b*hue/4200;
             int grain=w.lumps(u+p*37,v,210);self.tone(910+grain*18/100);if(foot<14){int t=w.lumps(u*2+p*11,v*2,46);self.tu+=(w.lumps(u*2+p*11+8,v*2,46)-t)*9;self.tv+=(w.lumps(u*2+p*11,v*2+8,46)-t)*9;}
             self.to(r*52/100,g*47/100,b*40/100,self.joint*80/100);self.weather(u+q,y,520,r,g,b);self.tone(940+w.lumps(u+q,v,5200)*12/100);}
+        else if(mat==SAWN_GRANITE){
+            self.courses(u,v,600,1450,60,3,8,foot);int p=self.piece;self.tone(965+dice(p,3)*70/1023);if(foot<7){int grain=dice((u+9000000)/6*31+p,(v+9000000)/6);if(grain<150){self.tone(620);}else if(grain>880){self.tone(1130);}}
+            self.tone(960+w.lumps(u+p*37,v,420)*8/100);self.to(r*60/100,g*57/100,b*52/100,self.joint*70/100);self.weather(u+q,y,300,r,g,b);self.tone(965+w.lumps(u+q,v,5200)*7/100);self.rough=780;}
         else if(mat==RUBBLE){
             self.courses(u,v,235,360,95,11,46,foot);int p=self.piece;self.tone(800+dice(p,3)*330/1023);int hue=dice(p,5)-512;self.r+=self.r*hue/6000;self.b-=self.b*hue/3000;
             if(foot<60){int t=w.lumps(u+p*37,v,170);self.tu+=(w.lumps(u+p*37+18,v,170)-t)*26;self.tv+=(w.lumps(u+p*37,v+18,170)-t)*26;self.tone(850+t*30/100);}
@@ -115,5 +119,5 @@ export struct Walling { Sea w;int r;int g;int b;int rough;int shine;int tu;int t
         self.rough=45;self.shine=1300;self.tu=(dice(uu/480,vv/560+no)-512)*3/8;self.tv=(dice(uu/480+9,vv/560+no)-512)*3/8;}                 // old glass, no two panes set quite alike
 }
 export Walling walling(Sea w){return new Walling{w:w,r:0,g:0,b:0,rough:0,shine:0,tu:0,tv:0,piece:0,joint:0};}
-export bool woven(int mat){return mat>=ASHLAR&&mat<=DROP_SLABS&&mat!=CLEAR;}
+export bool woven(int mat){return (mat>=ASHLAR&&mat<=DROP_SLABS&&mat!=CLEAR)||mat==SAWN_GRANITE;}
 export bool worn_indoors(int mat){return mat>CLEAR&&mat<=SLATE;}

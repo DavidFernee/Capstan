@@ -1,0 +1,38 @@
+// St Patrick's Cathedral, East Melbourne, 1858 to 1897, by W. W. Wardell; the spires 1936 to 1940. Victorian Heritage Register H0008, places/355.
+//
+// Published (Wikipedia, from the cathedral): 103.6 m long, 56.4 m across the transepts, 25.3 m across the nave; nave and transepts 28.9 m high; the middle spire 105 m, the two at
+// the front 61.9 m. Register and its impact statement of 2026: bluestone with sandstone dressings and spires, slate; a cross with aisles to nave and transepts, a passage round the sanctuary and seven chapels.
+// SUPPOSED: that 28.9 m is to the ridge and that the spires' heights take in their crosses; the bays; how the 25.3 m divide; every other height; windows, doors, tracery, timbers.
+// MISSING: carving, stained glass, pinnacled parapets, the sacristies, the organ, the choir stalls, statues, the painted sanctuary.
+// Axes: the front looks to -z, which there is west, and as one faces it +x is on the left (north). mm.
+export const int PATRICK_LONG=103600;export const int PATRICK_ACROSS=56400;export const int PATRICK_NAVE=25300;export const int PATRICK_HIGH=28900;export const int PATRICK_SPIRE=105000;export const int PATRICK_FRONT=61900;
+const int P_MID=61000;const int P_APSE=84000;const int P_TOWER=7500;const int P_LEVEL=300;const int P_RISE=600;
+export Aisled patrick_figures(){return aisled(6050,PATRICK_NAVE/2,900,19500,PATRICK_HIGH);}
+void tiles_(Soup s,int x0,int z0,int x1,int z1,int y,int rgb){quad(s,0,FLOOR_TILE,rgb,p3(x0,y,z0),p3(x1,y,z0),p3(x1,y,z1),p3(x0,y,z1),0,0,9,9);}
+void cathedral_pews_(Soup s,int x0,int x1,int z0,int z1){for(int z=z0;z<z1;z+=1000){block_of(s,JOINERY,0x6B4426,x0,P_LEVEL+400,z,x1,P_LEVEL+450,z+430);block_of(s,JOINERY,0x6B4426,x0,P_LEVEL+60,z-60,x1,P_LEVEL+920,z);block_of(s,JOINERY,0x5A381E,x0-60,P_LEVEL,z-70,x0,P_LEVEL+1000,z+470);block_of(s,JOINERY,0x5A381E,x1,P_LEVEL,z-70,x1+60,P_LEVEL+1000,z+470);}}
+export Made st_patricks(){
+    Made m=new_made();Soup s=m.s;Aisled a=patrick_figures();int w=a.wide;int h=a.half;int t=a.thick;
+    Soup nave=soup();int long_=P_MID-h;a.arm(nave,long_,P_TOWER,P_MID-w,7,6,2);a.front(nave,h-t,1,7,P_LEVEL);set_down_(s,nave,0,0,P_MID,long_,h);
+    int side_=PATRICK_ACROSS/2-h;for(int k=1;k<=3;k+=2){Soup q=soup();a.arm(q,side_,t,PATRICK_ACROSS/2-w,3,2,1);a.front(q,h,1,6,P_LEVEL);block_of(q,ASHLAR,0x6A6C6A,-2600,-50,-900,2600,150,40);set_down_(s,q,k,0,P_MID,side_,h);}
+    Soup choir=soup();int back=P_APSE-P_MID-h;a.arm(choir,back,0,P_APSE-P_MID-w,3,2,0);set_down_(s,choir,2,0,P_MID,back,h);a.corners(s,0,P_MID);a.chevet(s,0,P_APSE,7,PATRICK_LONG-P_APSE,m.rooms,P_LEVEL);
+    // The crossing: four arches, the tower on them, a boarded ceiling under its floor.
+    for(int i=0;i<4;i+=1){Side f=of_box(i,-h,P_MID-h,h,P_MID+h,0);List<Gap> g=row(1,0,h*2-2300,1,a.eave*50/100,POINTED,EMPTY);walled_(s,f,a.inner,a.pale,a.inner,a.eave-500,g,t+150);Side u=of_box(i,-h,P_MID-h,h,P_MID+h,a.eave-500);u.lined(s,ASHLAR,a.stone,12000,no_gaps(),t+150,ASHLAR,a.inner,0);
+        int e=1-2*(i%2);int d=1-2*(i/2);turned(s,ASHLAR,a.inner,p3(e*(h-700),0,P_MID+d*(h-700)),nums("1150 0 1150 700 950 820 900 9300 1080 9500 1080 9750 900 9751 900 19000"),8,false);for(int k=0;k<8;k+=1){a.shaft_(s,polar(p3(e*(h-700),0,P_MID+d*(h-700)),960,k*512+256,0),a.eave*50/100);}}
+    quad(s,0,JOINERY,0x8A6844,p3(-h+200,24500,P_MID-h+200),p3(h-200,24500,P_MID-h+200),p3(h-200,24500,P_MID+h-200),p3(-h+200,24500,P_MID+h-200),0,0,9,9);for(int k=-2;k<=2;k+=1){block_of(s,JOINERY,0x6B4A2C,-h+200,24100,P_MID+k*2000-120,h-200,24500,P_MID+k*2000+120);block_of(s,JOINERY,0x6B4A2C,k*2000-120,24200,P_MID-h+200,k*2000+120,24500,P_MID+h-200);}
+    belfry(s,a,-h,P_MID-h,h,P_MID+h,a.eave+11500,46500,1100,true);spire(s,a.pale,p3(0,0,P_MID),h,46500,PATRICK_SPIRE);
+    // The two towers of the front: a door to the street, one way to the nave and one to the aisle.
+    for(int e=-1;e<=1;e+=2){int x0=m_min(e*(h-t),e*w);int x1=m_max(e*(h-t),e*w);for(int i=0;i<4;i+=1){Side f=of_box(i,x0,0,x1,P_TOWER,0);List<Gap> g=no_gaps();bool out_=i==0||(i==1&&e<0)||(i==3&&e>0);if(i==0){Gap d=gap(0,1900,P_LEVEL,3300,POINTED,DOOR);d.paint=0x5A3A22;d.deep=600;g.push(d);}else if(i==2){g.push(gap(0,3400,1,a.spring-1600,POINTED,EMPTY));}else if(out_){g.push(gap(0,2400,2300,5000,POINTED,SASH));}else{g.push(gap(0,3200,1,a.spring-1600,POINTED,EMPTY));}
+            if(out_){a.lights(s,f,a.lean,g,2,t);a.base_(s,f,g);}else{walled_(s,f,a.inner,a.pale,a.inner,a.lean,g,t);}
+            Side u=of_box(i,x0,0,x1,P_TOWER,a.lean);List<Gap> v=no_gaps();if((i!=1&&i!=3)||out_){v=row(2,2300,1100,1700,6300,POINTED,SASH);}if(i==2){v=no_gaps();}a.lights(s,u,24500-a.lean,v,1,t);
+            for(int k=-1;k<=1;k+=2){if(!out_){continue;}f.slab(s,ASHLAR,a.stone,k*(f.long_/2-620)-560,k*(f.long_/2-620)+560,0,a.lean,0,1100);f.slab(s,ASHLAR,a.pale,k*(f.long_/2-620)-590,k*(f.long_/2-620)+590,a.lean,a.lean+240,0,1140);u.slab(s,ASHLAR,a.stone,k*(f.long_/2-620)-540,k*(f.long_/2-620)+540,0,24500-a.lean,0,760);}}
+        belfry(s,a,x0,0,x1,P_TOWER,24500,37000,800,true);spire(s,a.pale,p3((x0+x1)/2,0,P_TOWER/2),P_TOWER/2,37000,PATRICK_FRONT);
+        quad(s,0,JOINERY,0x8A6844,p3(x0+200,a.lean-900,200),p3(x1-200,a.lean-900,200),p3(x1-200,a.lean-900,P_TOWER-200),p3(x0+200,a.lean-900,P_TOWER-200),0,0,9,9);block_of(s,ASHLAR,0x6A6C6A,(x0+x1)/2-1500,-50,-760,(x0+x1)/2+1500,150,40);m.rooms.push(p3((x0+x1)/2,P_LEVEL,P_TOWER/2));}
+    block_of(s,ASHLAR,0x6A6C6A,-3000,-50,-900,3000,150,40);
+    // Floors, seats, the altar on its steps under the tower, the high altar.
+    int floor=0xB4A48C;tiles_(s,-w+300,200,w-300,P_MID,P_LEVEL,floor);tiles_(s,-PATRICK_ACROSS/2+200,P_MID-w+300,PATRICK_ACROSS/2-200,P_MID+w-300,P_LEVEL,floor);tiles_(s,-w+300,P_MID+w-400,w-300,P_APSE+10,P_LEVEL,floor);
+    cathedral_pews_(s,-4300,-900,11500,53000);cathedral_pews_(s,900,4300,11500,53000);
+    for(int k=0;k<4;k+=1){int r=5000-k*400;block_of(s,MASONRY,0xD8CFBC,-r+600,P_LEVEL-10,P_MID-r+1200,r-600,P_LEVEL+(k+1)*150,P_MID+r);}int alt=P_LEVEL+600;block_of(s,MASONRY,0xE8E2D6,-1300,alt,P_MID-300,1300,alt+930,P_MID+700);block_of(s,MASONRY,0xF0EBE0,-1450,alt+930,P_MID-400,1450,alt+1030,P_MID+800);
+    for(int k=0;k<4;k+=1){block_of(s,MASONRY,0xCFC4AE,-4300,P_LEVEL-10,75000+k*400,4300,P_LEVEL+(k+1)*150,P_APSE+1500);}block_of(s,MASONRY,0xE8E2D6,-1700,alt,82500,1700,alt+1000,83700);block_of(s,MASONRY,0xDDD2BC,-1900,alt+1000,83300,1900,alt+3000,83700);turned(s,MASONRY,0xDDD2BC,p3(0,alt+3000,83500),nums("420 0 420 1800 520 1820 520 2000 0 4200"),8,false);for(int k=-3;k<=3;k+=1){if(k!=0){tube(s,BRASS,0xB08A3A,p3(k*450,alt+1000,83000),p3(k*450,alt+1500,83000),35,20,8,false);tube(s,PLASTER,0xF2EAD8,p3(k*450,alt+1500,83000),p3(k*450,alt+1900,83000),18,18,6,true);}}
+    for(int k=0;k<7;k+=1){for(int e=-1;e<=1;e+=2){P3 o=p3(e*3500,9000,11000+k*6778);tube(s,METAL,0x3A3630,p3(o.x,19000,o.z),p_add(o,0,500,0),14,14,5,false);turned(s,BRASS,0x8A6A34,p3(o.x,0,o.z),nums("0 8500 240 8650 260 8700 260 9250 120 9500 0 9520"),8,false);}}
+    m.rooms.push(p3(0,P_LEVEL,10000));for(int e=-1;e<=1;e+=2){m.rooms.push(p3(e*8800,P_LEVEL,30000));m.rooms.push(p3(e*22000,P_LEVEL,P_MID));m.rooms.push(p3(e*20000,P_LEVEL,P_MID-9000));m.rooms.push(p3(e*8800,P_LEVEL,78000));}m.rooms.push(p3(0,P_LEVEL+600,79000));m.rooms.push(p3(0,P_LEVEL,P_APSE+8800));
+    return m;}

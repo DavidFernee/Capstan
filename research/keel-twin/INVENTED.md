@@ -70,6 +70,9 @@ Every size in the "published" column of [victoria/REGISTER.md](victoria/REGISTER
 | Scots' Church | Every height but the spire's; how the width divides; windows, buttresses, timbers, pews, pulpit, organ | A |
 | Royal Terrace | Every size (A); every room, stair and back (C) | A, C |
 | Commercial Bank, banking chamber | The dome's curve, which arches cross, heights, columns, colours, the floor's pattern (A). Counters and strong room left out (D) | A, D |
+| St Patrick's Cathedral | The bays, every height but the ridges' and spires', windows, tracery, thicknesses, roof timbers, pews. Carving, stained glass, organ and sacristies left out | A, B |
+| State Library, domed reading room | Heights of the galleries and of the springing, arches, ribs, panes, shelves, books, stairs, lamps, colours; which sides the stairs are on | A, B |
+| Shrine of Remembrance | Every size but those of the terrace; the height is 31 m, where only "over 30" is published. Sculpture is plain blocks | A |
 | Maryborough station | The size of the building, its plan, every height, where each gable stands, the verandah's posts and roof, furniture | A, B |
 | The Stick Shed | Thickness and spacing of the poles across, the walls' height, roof timbers, doors, vent | A |
 | Anderson's Mill | Length, breadth, heights, windows, beams, stairs, where the wheel hangs, the flume, stones and hoppers | A, B |
