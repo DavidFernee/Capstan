@@ -703,7 +703,45 @@ The first four rows are at the steady rate, the most it is likely to be. Slowing
 - **Not known: what salt does.** No measurement was found of iron in salty timber. The ceiling is iron lying in the open sea, a tenth of a millimetre a year on [old wrecks](https://www.frontiersin.org/journals/marine-science/articles/10.3389/fmars.2016.00038/full), and that a bolt in timber never goes faster is ASSUMED.
 - **ASSUMED:** rust eats evenly all round and along. Real bolts waste most in places, often where two timbers meet, and that is where they break.
 - **Second hand:** the twenty years at 20% moisture, and the figure for wrecks, were seen only in search extracts. How sour river red gum is goes by CSIRO's rule for eucalypts not tested; white oak, redwood and Baltic pine by its rule for other timbers.
-- **Left out:** the wood that rusting iron spoils round it; copper or bronze touching iron, which eats it far faster; zinc coats; treated timber; stainless steel.
+- **Left out:** the wood that rusting iron spoils round it; copper or bronze touching iron, which eats it far faster (stage 4t); zinc coats; treated timber; stainless steel.
+- **Not for deciding whether a real fastening is sound.**
+
+## Stage 4t: copper touching iron (`lib/copper.cap`)
+
+`copper_speeds` is how many times faster iron goes in the sea when copper is joined to it, by the copper's area over the iron's. `copper_round` is how much copper there is round the head of a bolt, `head_gone` the years until the head is eaten away, and `iron_guards` how much of the copper's own wasting a piece of iron saves.
+
+Copper gathers the air dissolved in the water and the iron pays for it, so the iron goes faster in proportion to the copper. One test sets the rule: [equal areas](https://skb.se/upload/publications/pdf/TR-05-06.pdf) go three times as fast as steel alone. The rest are held against it:
+
+| Joined to steel, times its area | Measured, mm a year | This says |
+|---|---|---|
+| Copper, 0.1 | 0.11 | 0.11 |
+| Copper, 10 | 6.7 | 1.9 |
+| [Stainless steel](https://worldstainless.org/wp-content/uploads/2025/02/Contact_with_Other_EN.pdf), 1 | 0.31 | 0.27 |
+| Stainless steel, 4 | 0.75 | 0.81 |
+| Stainless steel, 10 | 2.1 | 1.9 |
+| Copper, 7.3, [in wet clay](https://iopscience.iop.org/article/10.1149/1945-7111/ae89ec) | 0.58 | 1.4 |
+| Copper, 24, in wet clay | 0.86 | 4.4 |
+
+So in open water it is close for four of five, and more than three times too slow for the other. In wet clay, where air comes slowly, it is two to five times too fast. It is not for a bolt's shank inside timber.
+
+**A coppered ship.** A 25 mm iron bolt under copper sheathing, its head 12 mm thick:
+
+| Copper that counts, all round, within | Years until the head is gone |
+|---|---|
+| None | 120 |
+| 10 mm | 22 |
+| 25 mm | 7.1 |
+| 50 mm | 2.4 |
+| 100 mm | 0.75 |
+
+How far off copper still counts was not found measured, and everything hangs on it. What happened fits 25 to 100 mm: HMS *Alarm*'s iron was [found corroded](https://navalmarinearchive.com/research/pdf/copper_sheathing_staniforth.pdf) after two years, and *Ramillies* and *Centaur*, of a fleet coppered from about 1780, foundered in September 1782. No measure of any bolt was found, so this is a story that agrees, not a test.
+
+**Iron saving copper.** Davy found in 1824 that iron or zinc of a 20th to a 110th of the copper's area [stopped its wasting](https://dev.gutenberg.org/files/45395/45395-h/45395-h.htm), and that less did less.
+
+- **ASSUMED:** under a 110th, iron saves copper in proportion; steel in these tests stands for the wrought iron of a ship; the head is eaten evenly.
+- **Not known:** what tests the stainless steel figures come from, in salt water at 35 degrees or in the North Sea: the table read does not say clearly.
+- **Second hand:** Davy's figures were seen only in a search extract.
+- **Left out:** paper, tar or lead between the two, which saved some of *Alarm*'s nails: set the copper to nought for a bolt well parted from it. Also fresh water, warmth, how fast the ship moves, and bronze or brass.
 - **Not for deciding whether a real fastening is sound.**
 
 ## Stage 5: marks to be drawn (`lib/marks.cap`), and a demonstration
