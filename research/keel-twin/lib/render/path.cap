@@ -14,13 +14,15 @@ export struct Eye {
     List<int> lin;List<int> gauss;List<int> web;List<int> film;List<int> cosine;
     int seed;int turn;int dim;                    // pixel, sample, and which choice of the sample this is
     int nx;int ny;int nz;int ar;int ag;int ab;int rough;int f0;   // the surface at hand
-    int r;int g;int b;int px_r;int px_g;int px_b;bool have;bool through;bool high;
+    int r;int g;int b;int px_r;int px_g;int px_b;bool have;bool through;bool high;bool dry;Country land;int pattern;int run;           // dry: she stands on land, and there is no sea
+    List<Spin> spins;int now;int hit;int at_;int wb;int wc;                          // turning things; which one the ray met last, or -1 for the still scene
+    List<int> guide;int g0;int g1;int g2;int g3;int g4;int g5;int g6;int g7;       // what the first ray met, for render/clean: see GUIDE there
     // The next chance number of this sample, 0 to 65535: each choice steps evenly through its range from sample to sample.
     int chance(){int d=self.dim;self.dim+=1;int h=(self.seed*374761+d*668265+1274126)&0x3FFFFFFF;h=((h^(h>>13))*127413)&0x3FFFFFFF;h=h^(h>>11);int a=40503;int k=d%6;if(k==1){a=49471;}if(k==2){a=53685;}if(k==3){a=56136;}if(k==4){a=57726;}if(k==5){a=30637;}return (h+self.turn*a)&65535;}
     int co(int a){return self.cosine[a&4095];}
-    void face(int x,int y,int z){int l=m_max(self.root.of(x*x+y*y+z*z),1);self.nx=x*16384/l;self.ny=y*16384/l;self.nz=z*16384/l;}
+    void face(int x,int y,int z){int k=17592186044416/m_max(self.root.of(x*x+y*y+z*z),1);self.nx=(x*k)>>30;self.ny=(y*k)>>30;self.nz=(z*k)>>30;}
     // Height of the sea, mm, with the wave she makes.
-    int height(int x,int z){Sea w=self.sea;int h=0;for(int c=0;c<3;c+=1){int l=w.across[c];int u=x%l;if(u<0){u+=l;}int v=z%l;if(v<0){v+=l;}int a=u*65536/l;int b=v*65536/l;List<int> t=w.fold_[c];int i=a>>8;int j=b>>8;if(c>1){h+=(t[j*256+i]&1048575)-524288;}else{a=a&255;b=b&255;int i2=(i+1)&255;int j2=(j+1)&255;h+=(((t[j*256+i]&1048575)*(256-a)+(t[j*256+i2]&1048575)*a)*(256-b)+((t[j2*256+i]&1048575)*(256-a)+(t[j2*256+i2]&1048575)*a)*b)/65536-524288;}}
+    int height(int x,int z){Sea w=self.sea;int h=0;for(int c=0;c<3;c+=1){int per=w.per[c];int a=((x*per)>>24)&65535;int b=((z*per)>>24)&65535;List<int> t=w.fold_[c];int i=a>>8;int j=b>>8;if(c>1){h+=(t[j*256+i]&1048575)-524288;}else{a=a&255;b=b&255;int i2=(i+1)&255;int j2=(j+1)&255;h+=(((t[j*256+i]&1048575)*(256-a)+(t[j*256+i2]&1048575)*a)*(256-b)+((t[j2*256+i]&1048575)*(256-a)+(t[j2*256+i2]&1048575)*a)*b)/65536-524288;}}
         h=h/10;return peaked_(h)+self.made(x,z);}
     // Real crests are sharper than troughs: heights are drawn up above the mean and flattened below it, and slopes with them.
     int peak_slope(int h){return m_clamp(1000+h*2*1000/1700,380,2300);}
@@ -36,13 +38,21 @@ export struct Eye {
         int n=m_clamp((t1-t0)/1700,8,40);int last=t0;int step=(t1-t0)/n;for(int i=1;i<=n;i+=1){int t=t0+step*i;int y=oy+dy*t/EYE;if(y<self.height(ox+dx*t/EYE,oz+dz*t/EYE)){int a=last;int b=t;for(int k=0;k<6;k+=1){int m=(a+b)/2;if(oy+dy*m/EYE<self.height(ox+dx*m/EYE,oz+dz*m/EYE)){b=m;}else{a=m;}}if(b<far){return b;}return -1;}last=t;if(t>far){return -1;}}
         return -1;
     }
+    // The same for the ground, with hills to look up at as well. No slope on it is steeper than 45 in 100, so a ray may safely go as far as that allows.
+    int meet_land(int ox,int oy,int oz,int dx,int dy,int dz,int far,bool first){Country g=self.land;if(dy>=0&&!first){return -1;}int most=m_min(far,12000000);int fast=m_abs(dy)+EYE*45/100;int t=0;int last=0;
+        for(int i=0;i<260;i+=1){int y=oy+dy*t/EYE;int gap=y-g.height(ox+dx*t/EYE,oz+dz*t/EYE);if(gap<0){int a=last;int b=t;for(int k=0;k<9&&b-a>1;k+=1){int m=(a+b)/2;if(oy+dy*m/EYE<g.height(ox+dx*m/EYE,oz+dz*m/EYE)){b=m;}else{a=m;}}if(b<far){return b;}return -1;}
+            if(t>=most||(dy>=0&&y>260000)){return -1;}last=t;t=m_min(t+m_max(gap*EYE/fast,t/90+8),most);}return -1;}
+    // Its surface: tilted by lumps and pebbles down to what this distance can show, and coloured.
+    void ground_at(int x,int z,int foot){Country g=self.land;int e=m_max(foot,24);int h=g.height(x,z);int a=(g.height(x+e,z)-h)*16384/e;int b=(g.height(x,z+e)-h)*16384/e;if(foot<300){int p=self.fall(x,z,170);a+=(self.fall(x+12,z,170)-p)*60;b+=(self.fall(x,z+12,170)-p)*60;if(foot<30){int q=self.fall(z,x,46);a+=(self.fall(z,x+4,46)-q)*46;b+=(self.fall(z+4,x,46)-q)*46;}}
+        self.face(-a,16384,-b);g.soil(x,z,foot);self.ar=g.r;self.ag=g.g;self.ab=g.b;self.rough=930;self.f0=330;self.through=false;}
     int fall(int x,int z,int size){return self.sea.lumps(x,z,size);}
     // The ship's surface at triangle t: its normal, colour, roughness.
     void skin(int t,int wb,int wc,int x,int y,int z,int dx,int dy,int dz,int dist){
-        Scene s=self.s;int a=s.tri[t*3];int b=s.tri[t*3+1];int c=s.tri[t*3+2];int wa=1024-wb-wc;self.face(s.nor[a*3]*wa+s.nor[b*3]*wb+s.nor[c*3]*wc,s.nor[a*3+1]*wa+s.nor[b*3+1]*wb+s.nor[c*3+1]*wc,s.nor[a*3+2]*wa+s.nor[b*3+2]*wb+s.nor[c*3+2]*wc);
+        Scene s=self.s;if(self.now>=0){s=self.spins[self.now].s;}int a=s.tri[t*3];int b=s.tri[t*3+1];int c=s.tri[t*3+2];int wa=1024-wb-wc;self.face(s.nor[a*3]*wa+s.nor[b*3]*wb+s.nor[c*3]*wc,s.nor[a*3+1]*wa+s.nor[b*3+1]*wb+s.nor[c*3+1]*wc,s.nor[a*3+2]*wa+s.nor[b*3+2]*wb+s.nor[c*3+2]*wc);
+        if(self.now>=0){P3 n=self.spins[self.now].out_of(self.nx,self.ny,self.nz);self.face(n.x,n.y,n.z);}
         if(self.nx*dx+self.ny*dy+self.nz*dz>0){self.nx=-self.nx;self.ny=-self.ny;self.nz=-self.nz;}
         int rgb=s.col[a];int mat=(rgb>>24)&255;int r=self.lin[rgb&255];int g=self.lin[(rgb>>8)&255];int bl=self.lin[(rgb>>16)&255];self.rough=420;self.f0=655;self.through=false;
-        if(mat==GLASS){r=50;g=62;bl=70;self.rough=40;self.f0=1300;}
+        if(mat==GLASS){r=50;g=62;bl=70;self.rough=40;self.f0=1300;if(self.dry){int film_=m_clamp(90+(self.fall(x*2+z,y*2,600)-420)*6/10+(self.fall(x*9+z*7,y/2,500)-500)*3/10,30,420);r+=1100*film_/1000;g+=800*film_/1000;bl+=560*film_/1000;self.rough=60+film_/3;}}
         else if(mat==SHIP_STEEL){
             // #1219's painted steel: plates and welds, uneven fading, the frames showing through, rust drawn down from scuppers, weed at the waterline.
             int u=x;if(m_abs(self.nx)>m_abs(self.nz)){u=z+7000;}bool wall=m_abs(self.ny)<11000;
@@ -56,17 +66,40 @@ export struct Eye {
         else if(mat>=FAIR_TOP&&mat<=FAIR_SIDE){
             // Smooth paint: the plan's own tone, a little cloudiness, and streaks drawn aft by the air.
             int ta=s.tex[a];int tb=s.tex[b];int tc=s.tex[c];int u=((ta&65535)*wa+(tb&65535)*wb+(tc&65535)*wc)/4096;int v=(((ta>>16)&65535)*wa+((tb>>16)&65535)*wb+((tc>>16)&65535)*wc)/4096;
-            int k=self.coat.d.k;u=u*k;v=v*k;int tone=self.coat.tone(mat,u,v);int cloud=self.fall(u,v+mat*9000,1300)-500;int streak=self.fall(u/7,v+mat*7000,120)-500;tone=tone*(1000+cloud*9/100+streak*6/100)/1000;r=r*tone/1000;g=g*tone/1000;bl=bl*tone/1000;self.rough=470+cloud/14-(tone-1000)/9;self.f0=900;}
+            int k=self.coat.d.k;u=u*k;v=v*k;Livery coat=self.coat;int tone=coat.tone(mat,u,v);if(coat.frame>0){tone=tone*self.plating(coat,a,b,c,u,v,dist)/1000;}int cloud=self.fall(u,v+mat*9000,1300)-500;int streak=self.fall(u/7,v+mat*7000,120)-500;tone=tone*(1000+cloud*9/100+streak*6/100)/1000;r=r*tone/1000;g=g*tone/1000;bl=bl*tone/1000;self.rough=400+coat.matt*26/100+cloud/14-m_clamp((tone-1000)/9,-60,60);self.f0=900-coat.matt*35/100;
+            // Dirt: thin everywhere, thicker below and in the lee of things, washed aft.
+            int foul=ramp_(430,800,self.fall(u/4+3000,v+mat*5000,900))*coat.wear/1000;if(mat==FAIR_UNDER){foul=foul*3/2+coat.wear/6;}foul=m_clamp(foul,0,1000)*30/100;r+=(150-r)*foul/1000;g+=(140-g)*foul/1000;bl+=(115-bl)*foul/1000;self.rough+=foul/3;}
         else if(mat==TINTED){r=0;g=0;bl=0;self.rough=95;self.f0=1250;self.through=true;}
         else if(mat==HOT_METAL){int f=760+self.fall(x*3,y*3+z*3,260)*48/100;r=r*f/1000;g=g*f/1000;bl=bl*f/1000;self.rough=430;self.f0=3600;}
         else if(mat==DECKING){int d=self.fall(x,z,2600);int f=800+d*32/100;r=r*f/1000;g=g*f/1000;bl=bl*f/1000;int worn=ramp_(560,760,self.fall(x+9000,z*2,7000))*25/100;r+=(r*3/2+60-r)*worn/1000;g+=(g*3/2+60-g)*worn/1000;bl+=(bl*3/2+55-bl)*worn/1000;self.rough=760;}
+        else if(mat==ARMOUR){
+            // The green is her own; tan and black are laid over it in large smooth shapes. Parts marked 7 keep their own colour. Then dust, thickest low down and on whatever faces up.
+            int u=x+z*3/10+self.pattern;int v=y*5/4+z*8/10+self.pattern/3;if(s.tex[a]!=7){if(soft(u+3000,v+900,1150)*7+soft(v*4/5+7000,u*4/5,620)*3>5650){r=1290;g=790;bl=540;}if(soft(u+50000,v*6/5+9000,1050)*7+soft(v+3000,u+800,560)*3>6250){r=80;g=86;bl=98;}}
+            int f=820+self.fall(u*2,v*2,700)*24/100+self.fall(u*3,v*3,110)*12/100;r=r*f/1000;g=g*f/1000;bl=bl*f/1000;int dust=ramp_(1500,250,y)*(350+self.fall(u,v,520)*8/10)/1000*75/100;if(self.ny>9000){dust=m_max(dust,(self.ny-9000)*(self.fall(x,z,1500))/16384*7/10);}int runs=ramp_(560,800,self.fall(u*4,v/3,800))*18/100;dust=m_clamp(dust+runs,0,820);
+            r+=(1180-r)*dust/1000;g+=(800-g)*dust/1000;bl+=(500-bl)*dust/1000;int mud=ramp_(1500,500,y)*ramp_(610,690,self.fall(u*3,v*3,330)*6/10+self.fall(u*2+900,v*2,1900)*4/10)/1000*85/100;r+=(520-r)*mud/1000;g+=(330-g)*mud/1000;bl+=(200-bl)*mud/1000;self.rough=640+dust/4;self.f0=620-dust*3/10;
+            // Thick paint over rolled plate is never quite flat.
+            int q=self.fall(u,v,260);int q2=self.fall(u+16,v,260)-q;int q3=self.fall(u,v+16,260)-q;self.face(self.nx+q2*14-q3*5,self.ny+q3*14,self.nz+q2*6+q3*6);}
+        else if(mat==TYRE){int dust=m_clamp(self.fall(x*2,y*2+z*2,300)*60/100+self.fall(x,y+z,60)*20/100-190,0,1000)*50/100;r+=(1080-r)*dust/1000;g+=(730-g)*dust/1000;bl+=(460-bl)*dust/1000;self.rough=880;self.f0=450;}
         else if(mat==METAL){self.rough=450;}else if(mat==PAINT){self.rough=360;int f=900+self.fall(x,y+z,1500)*20/100;r=r*f/1000;g=g*f/1000;bl=bl*f/1000;}else{self.rough=850;self.f0=500;}
         self.ar=r;self.ag=g;self.ab=bl;
+    }
+    // Skin riveted to frames and stringers: thin dark joints, rows of rivets, and each bay drawn in a little by its own amount, which is
+    // what makes a flat side shimmer. Tilts the normal; gives the tone, thousandths. a, b, c: the triangle's corners.
+    int plating(Livery coat,int a,int b,int c,int u,int v,int dist){
+        Scene s=self.s;int f=coat.frame;int g=coat.string_;u+=90000;v+=90000;int bu=u/f;int bv=v/g;int du=u%f;int dv=v%g;int tone=1000;
+        if(dist<90000){int eu=m_min(du,f-du);int ev=m_min(dv,g-dv);if(eu<4||(ev<3&&bv%2==0)){tone=620;}else if(dist<45000){if((m_abs(eu-17)<5&&v%42<10)||(m_abs(ev-14)<5&&u%42<10)){tone=800;}}}
+        tone=tone*(972+dice(bu*57+bv,7)*56/1023)/1000;
+        // Directions of u and v on the triangle, from its corners' places in the drawing.
+        int ta=s.tex[a];int tb=s.tex[b];int tc=s.tex[c];int u1=(tb&65535)-(ta&65535);int u2=(tc&65535)-(ta&65535);int v1=((tb>>16)&65535)-((ta>>16)&65535);int v2=((tc>>16)&65535)-((ta>>16)&65535);int det=u1*v2-u2*v1;if(m_abs(det)<16){return tone;}int sg=1;if(det<0){sg=-1;}
+        int x1=s.pos[b*3]-s.pos[a*3];int y1=s.pos[b*3+1]-s.pos[a*3+1];int z1=s.pos[b*3+2]-s.pos[a*3+2];int x2=s.pos[c*3]-s.pos[a*3];int y2=s.pos[c*3+1]-s.pos[a*3+1];int z2=s.pos[c*3+2]-s.pos[a*3+2];
+        int px=(x1*v2-x2*v1)*sg;int py=(y1*v2-y2*v1)*sg;int pz=(z1*v2-z2*v1)*sg;int qx=(x2*u1-x1*u2)*sg;int qy=(y2*u1-y1*u2)*sg;int qz=(z2*u1-z1*u2)*sg;int lp=m_max(self.root.of(px*px+py*py+pz*pz),1);int lq=m_max(self.root.of(qx*qx+qy*qy+qz*qz),1);
+        int deep=260+dice(bu,bv*31+5)*640/1023;int iu=self.co(du*2048/f)*deep/16384*3/2;int iv=self.co(dv*2048/g)*deep/16384;
+        self.face(self.nx+px*iu/lp+qx*iv/lq,self.ny+py*iu/lp+qy*iv/lq,self.nz+pz*iu/lp+qz*iv/lq);return tone;
     }
     // The sea's surface at a place: tilted by the waves too fine for this distance, by chance, so that their glitter averages true.
     void water(int x,int z,int foot,int dx,int dy,int dz){
         Sea w=self.sea;if(self.high){int a=w.lumps(x,z,210000)*70+w.lumps(x+70000,z,67000)*22;int b=w.lumps(z+90000,x,190000)*70+w.lumps(z,x+30000,61000)*22;x+=a;z+=b;}   // from the air the tiles would show: bend them
-        w.look(x,z,foot);int gust=700+w.lumps(x,z,48000)*6/10;int sx=w.sx*(400+gust*6/10)/1000;int sz=w.sz*(400+gust*6/10)/1000;int lost=w.lost*gust/1000+300;int keen=self.peak_slope(w.high/10);sx=sx*keen/1000;sz=sz*keen/1000;
+        w.look(x,z,foot);int gust=700+w.lumps(x,z,48000)*6/10;int sx=w.sx*(400+gust*6/10)/1000;int sz=w.sz*(400+gust*6/10)/1000;int lost=w.lost*gust/1000+300;int keen=self.peak_slope(w.high/10);sx=sx*keen/1000;sz=sz*keen/1000;self.nx=-sx;self.nz=-sz;if(foot>=0&&self.g6==1000){self.g0=-sx;self.g1=16384;self.g2=-sz;}
         if(self.speed>800&&m_abs(x)<self.half*2&&m_abs(z)<self.half){int h=self.made(x,z);if(h!=0){sx+=(self.made(x+160,z)-h)*16384/160;sz+=(self.made(x,z+160)-h)*16384/160;}}
         int s=self.root.of(lost*32);int u=self.gauss[self.chance()>>6];int a=self.chance()>>4;sx+=s*u/16384*self.co(a)/16384;sz+=s*u/16384*self.co(a-1024)/16384;self.face(-sx,16384,-sz);
         int nv=-(self.nx*dx+self.ny*dy+self.nz*dz)/16384;if(nv<250){self.face(self.nx-dx*(250-nv)/16384,self.ny-dy*(250-nv)/16384,self.nz-dz*(250-nv)/16384);}
@@ -74,28 +107,35 @@ export struct Eye {
     // White water: how much of this spot is covered, by the wake, breaking crests and the lace they leave.
     int froth(int x,int z,int foot){Sea w=self.sea;int c=w.wake(x,z,self.half,self.beam,self.speed);if(foot<2500){c=m_max(c,w.caps(x,z));}if(self.bow_high>0){int h=self.made(x,z);if(h>self.bow_high*30/100){c=m_max(c,m_min((h*1000/self.bow_high-300)*2,940));}}if(w.wind>650&&foot<2500){w.look(x,z,foot);int top=1500-w.wind*85/100;int rise=ramp_(top,top+520,w.high/10);if(rise>0){int torn=ramp_(430,640,w.lumps(x,z*2,3400));c=m_max(c,rise*torn/1000*85/100);}}if(c<20){return 0;}
         if(foot>700){return c*7/10;}int a=self.web[(((z+w.lumps(x,z,2100))*256/1700)&255)*256+(((x+w.lumps(z,x,2100))*256/1700)&255)];int b=self.web[((z*256/520)&255)*256+((x*256/520)&255)];int l=(a*4+b*4)/10+w.lumps(x,z,600)*3/10;return (1000-ramp_(c*12/10-260,c*12/10+90,l))*m_min(c*3,1000)/1000;}
+    // The nearest thing a ray meets, still or turning: its triangle, distance and place on it.
+    void seek(int ox,int oy,int oz,int dx,int dy,int dz){Tree t=self.t;t.nearest(ox,oy,oz,dx,dy,dz,1000000000);self.now=-1;self.hit=t.hit;self.at_=t.at_;self.wb=t.wb;self.wc=t.wc;if(self.hit>=0){self.hit=t.own[self.hit];}
+        for(int i=0;i<self.spins.len();i+=1){Spin p=self.spins[i];if(!p.turn_in(ox,oy,oz,dx,dy,dz,self.at_)){continue;}p.t.nearest(p.ox,p.oy,p.oz,p.dx,p.dy,p.dz,self.at_);if(p.t.hit>=0){self.now=i;self.hit=p.t.own[p.t.hit];self.at_=p.t.at_;self.wb=p.t.wb;self.wc=p.t.wc;}}}
+    bool shaded(int ox,int oy,int oz,int dx,int dy,int dz){if(self.t.blocked(ox,oy,oz,dx,dy,dz,900000)){return true;}for(int i=0;i<self.spins.len();i+=1){Spin p=self.spins[i];if(p.turn_in(ox,oy,oz,dx,dy,dz,900000)){if(p.t.blocked(p.ox,p.oy,p.oz,p.dx,p.dy,p.dz,900000)){return true;}}}return false;}
     // Follow one ray to its end and add up the light it brings.
     void follow(int ox,int oy,int oz,int dx,int dy,int dz,int focal){
-        int tr=4096;int tg=4096;int tb=4096;self.r=0;self.g=0;self.b=0;P3 sun=self.sky.sun;bool first=true;
+        int tr=4096;int tg=4096;int tb=4096;self.r=0;self.g=0;self.b=0;self.g0=0;self.g1=0;self.g2=0;self.g3=0;self.g4=0;self.g5=0;self.g6=0;self.g7=0;P3 sun=self.sky.sun;bool first=true;
         for(int depth=0;depth<7;depth+=1){self.through=false;
-            self.t.nearest(ox,oy,oz,dx,dy,dz,1000000000);int hit=self.t.hit;int d=self.t.at_;int wb=self.t.wb;int wc=self.t.wc;int m=self.meet_sea(ox,oy,oz,dx,dy,dz,d);int vx=dx>>6;int vy=dy>>6;int vz=dz>>6;
+            self.seek(ox,oy,oz,dx,dy,dz);int hit=self.hit;int d=self.at_;int wb=self.wb;int wc=self.wc;int m=0;if(self.dry){m=self.meet_land(ox,oy,oz,dx,dy,dz,d,first);}else{m=self.meet_sea(ox,oy,oz,dx,dy,dz,d);}int vx=dx>>6;int vy=dy>>6;int vz=dz>>6;
             if(m<0&&hit<0){if(first){if(!self.have){self.have=true;int a=0;int b=0;int c=0;for(int i=0;i<3;i+=1){self.sky.air(vx,m_max(vy,0),vz);self.sky.cloud(vx,vy,vz,56,this_(self.seed,i));a+=self.sky.r;b+=self.sky.g;c+=self.sky.b;}self.px_r=a/3;self.px_g=b/3;self.px_b=c/3;}self.r=self.px_r;self.g=self.px_g;self.b=self.px_b;return;}
-                self.sky.dome(vx,vy,vz);self.r+=self.sky.r*tr/4096;self.g+=self.sky.g*tg/4096;self.b+=self.sky.b*tb/4096;return;}
+                self.sky.dome(vx,vy,vz);int cap=(self.sky.mean_r+self.sky.mean_g+self.sky.mean_b)*2;self.r+=m_min(self.sky.r,cap)*tr/4096;self.g+=m_min(self.sky.g,cap)*tg/4096;self.b+=m_min(self.sky.b,cap)*tb/4096;return;}   // the sun itself has been asked for at every surface already
             bool sea=m>=0;if(sea){d=m;}int far=d;int x=ox+dx*d/EYE;int y=oy+dy*d/EYE;int z=oz+dz*d/EYE;bool wet=false;int foot=20;
-            if(sea){int wide=60;if(first){wide=d/focal+1;}foot=self.root.of(wide*(wide*16384/m_max(-vy,60)));if(!first){foot=m_max(foot,400);}int c=self.froth(x,z,foot);
+            if(sea&&self.dry){int wide=200;if(first){wide=d/focal+1;}self.ground_at(x,z,wide);}
+            else if(sea){int wide=60;if(first){wide=d/focal+1;self.g6=1000;}foot=self.root.of(wide*(wide*16384/m_max(-vy,60)));if(!first){foot=m_max(foot,400);}int c=self.froth(x,z,foot);
                 if(c>0&&self.chance()*1000/65536<c){self.water(x,z,foot,vx,vy,vz);int k=self.fall(x,z,330)-480;int q=self.fall(x+30,z,330)-480;int j=self.fall(x,z+30,330)-480;self.face(self.nx-(q-k)*30,self.ny,self.nz-(j-k)*30);self.ar=3350;self.ag=3450;self.ab=3480;self.rough=900;self.f0=330;}
                 else{wet=true;self.water(x,z,foot,vx,vy,vz);self.rough=0;self.f0=330;}}
-            else{self.skin(self.t.own[hit],wb,wc,x,y,z,vx,vy,vz,d);}
+            else{self.skin(hit,wb,wc,x,y,z,vx,vy,vz,d);}
+            if(first){if(sea&&!self.dry){self.g3=0;self.g4=0;self.g5=0;if(!wet){self.g3=3350;self.g4=3450;self.g5=3480;}}else{self.g0=self.nx;self.g1=self.ny;self.g2=self.nz;self.g3=self.ar;self.g4=self.ag;self.g5=self.ab;self.g6=2000;}if(sea&&self.dry){self.g0=self.nx/3;self.g1=16384;self.g2=self.nz/3;self.g3=700+self.ar/3;self.g4=500+self.ag/3;self.g5=300+self.ab/3;self.g6=2600;}   // soil: its own mottling counts for a third, or no grain would ever leave it
+            self.g7=d;}
             int nx=self.nx;int ny=self.ny;int nz=self.nz;int nv=m_max(-(nx*vx+ny*vy+nz*vz)/16384,160);
             // Air between here and there takes some light away and puts in its own: from a wide stretch of sky, or each cloud would stand on the sea as a pillar.
             if(first&&d>20000){int murk=21;if(self.high){murk=48;}int f=65536-self.sky.ex(d/1000*self.sky.m/300*murk/10000);self.sky.dome(vx+(self.chance()-32768)/5,700,vz+(self.chance()-32768)/5);self.r+=self.sky.r*f/65536;self.g+=self.sky.g*f/65536;self.b+=self.sky.b*f/65536;tr=tr*(65536-f)/65536;tg=tg*(65536-f)/65536;tb=tb*(65536-f)/65536;}
             // The sun, half a degree across.
             int sa=self.chance()>>4;int sr=self.root.of(self.chance()*4)*76/512;int lx=sun.x+self.co(sa)*sr/16384;int ly=sun.y;int lz=sun.z+self.co(sa-1024)*sr/16384;int nl=(nx*lx+ny*ly+nz*lz)/16384;int off=6+far/20000;ox=x+nx*off/16384;oy=y+ny*off/16384;oz=z+nz*off/16384;
-            bool lit=false;if(nl>0||wet){lit=!self.t.blocked(ox,oy,oz,lx*64,ly*64,lz*64,900000);}
+            bool lit=false;if(nl>0||wet){lit=!self.shaded(ox,oy,oz,lx*64,ly*64,lz*64);}
             int graze=16384-nv;int g2=graze*graze/16384;int fr=self.f0+(16384-self.f0)*(g2*g2/16384*graze/16384)/16384;
             if(lit&&!(wet&&!first)){int hx=lx-vx;int hy=ly-vy;int hz=lz-vz;int l=m_max(self.root.of(hx*hx+hy*hy+hz*hz),1);int nh=(nx*hx+ny*hy+nz*hz)/l;int vh=m_max(-(vx*hx+vy*hy+vz*hz)/l,0);
                 int al=m_max(self.rough*self.rough/1000,18);if(wet){al=70;}int a2=m_max(al*al/61,8);int q=nh*nh/16384;int den=q*(a2-16384)/16384+16384;int dd=0;if(nh>0&&den>0){dd=a2*5215/m_max(den*den/16384,1);}          // GGX, 1/16384
-                int g5=16384-vh;int g6=g5*g5/16384;int ff=self.f0+(16384-self.f0)*(g6*g6/16384*g5/16384)/16384;int sp=m_min(dd*ff/16384*4096/m_max(4*nv,2000),700000);if(wet){sp=m_min(dd*ff/16384*4096/m_max(4*nv,1900),200000);}
+                int g5=16384-vh;int g6=g5*g5/16384;int ff=self.f0+(16384-self.f0)*(g6*g6/16384*g5/16384)/16384;int sp=m_min(dd*ff/16384*4096/m_max(4*nv,2000),700000);if(wet){sp=m_min(dd*ff/16384*4096/m_max(4*nv,1900),200000);}if(!first){sp=m_min(sp,2500);}   // a flash met by chance, off glass or steel, would leave a white speck
                 int c=m_max(nl,0);if(!wet){int k=(16384-ff)*1304/16384;self.r+=self.sky.sun_r*c/16384*(self.ar*k/4096+m_min(sp,60000))/4096*tr/4096;self.g+=self.sky.sun_g*c/16384*(self.ag*k/4096+m_min(sp,60000))/4096*tg/4096;self.b+=self.sky.sun_b*c/16384*(self.ab*k/4096+m_min(sp,60000))/4096*tb/4096;}
                 else{self.r+=m_min(self.sky.sun_r*sp/4096/3,90000)*tr/4096;self.g+=m_min(self.sky.sun_g*sp/4096/3,90000)*tg/4096;self.b+=m_min(self.sky.sun_b*sp/4096/3,90000)*tb/4096;}}
             if(wet){ // some goes in and comes back coloured; the rest is mirrored
@@ -118,12 +158,14 @@ export struct Eye {
     }
     // Light of rows from..to-1, three numbers a pixel.
     List<int> gather(Lens l,int samples,int from,int to){
-        List<int> out_=new List<int>();for(int y=from;y<to;y+=1){for(int x=0;x<l.w;x+=1){int r=0;int g=0;int b=0;self.seed=y*l.w+x;self.have=false;
-            for(int i=0;i<samples;i+=1){self.turn=i;self.dim=0;int a=(((x*2-l.w)*32768+self.chance())*16)/l.focal;int c=(((l.h-y*2)*32768-self.chance())*16)/l.focal;
+        List<int> out_=new List<int>();self.guide=new List<int>();for(int y=from;y<to;y+=1){for(int x=0;x<l.w;x+=1){int s0=0;int s1=0;int s2=0;int s3=0;int s4=0;int s5=0;int s6=0;int s7=0;int s8=0;int s9=0;int r=0;int g=0;int b=0;self.seed=y*l.w+x;self.have=false;
+            for(int i=0;i<samples;i+=1){self.turn=i;self.dim=0;if(self.spins.len()>0){int when=(dice(self.seed,91)*64+i*40503)&65535;for(int k=0;k<self.spins.len();k+=1){self.spins[k].set(when);}if(self.dry){self.land.past=(self.run*when)>>16;}}int a=(((x*2-l.w)*32768+self.chance())*16)/l.focal;int c=(((l.h-y*2)*32768-self.chance())*16)/l.focal;
                 // a and c: how far across and up, in 1/2^20 of the way ahead
                 int dx=l.ahead.x+(l.right.x/16*a+l.up.x/16*c)/65536;int dy=l.ahead.y+(l.right.y/16*a+l.up.y/16*c)/65536;int dz=l.ahead.z+(l.right.z/16*a+l.up.z/16*c)/65536;int n=m_max(self.root.of(dx/16*(dx/16)+dy/16*(dy/16)+dz/16*(dz/16)),1);dx=dx*65536/n;dy=dy*65536/n;dz=dz*65536/n;
-                self.follow(l.eye.x,l.eye.y,l.eye.z,dx,dy,dz,l.focal);r+=m_min(self.r,80000);g+=m_min(self.g,80000);b+=m_min(self.b,80000);}
-            out_.push(r/samples);out_.push(g/samples);out_.push(b/samples);}}return out_;
+                self.follow(l.eye.x,l.eye.y,l.eye.z,dx,dy,dz,l.focal);r+=m_min(self.r,80000);g+=m_min(self.g,80000);b+=m_min(self.b,80000);int lum=(m_min(self.r,80000)*213+m_min(self.g,80000)*715+m_min(self.b,80000)*72)>>10;s8+=lum;s9+=lum*lum;s0+=self.g0;s1+=self.g1;s2+=self.g2;s3+=self.g3;s4+=self.g4;s5+=self.g5;s6+=self.g6;s7+=self.g7;}
+            out_.push(r/samples);out_.push(g/samples);out_.push(b/samples);List<int> u=self.guide;u.push(s0/samples);u.push(s1/samples);u.push(s2/samples);u.push(s3/samples);u.push(s4/samples);u.push(s5/samples);u.push(s6/samples);u.push(s7/samples);
+            // clouds are looked at three times a pixel whatever the number of samples, so their grain is put in as a share of their light
+            int mean=s8/samples;int grain=m_max((s9/samples-mean*mean)/m_max(samples-1,1),0);if(s6<samples*200){grain=m_max(grain,mean*mean/2000);}u.push(grain);}}return out_;
     }
     // Exposure as a photographer would set it: from a quick look at the whole scene. Thousandths.
     int meter(Lens l){Lens q=new Lens{eye:l.eye,right:l.right,up:l.up,ahead:l.ahead,w:l.w/16,h:l.h/16,focal:l.focal/16,flat:false,wide:0,mirror:false};List<int> a=self.gather(q,4,0,q.h);int s=0;int n=a.len()/3;for(int i=0;i<n;i+=1){s+=q_to(q_ln(qn((a[i*3]*213+a[i*3+1]*715+a[i*3+2]*72)/1000*52/100+1,1024)),1000);}
@@ -140,6 +182,8 @@ int this_(int a,int b){return dice(a*3+b,29);}
 // A vessel under way: she makes her own waves. And anything in the air over open water, which does not.
 export Eye eye(Scene s,Form f,int speed,Heaven sky,Sea sea){return eye_(s,f.l.as_mm()/2,f.b.as_mm()/2,speed,plain(),sky,sea);}
 export Eye aloft(Scene s,Livery coat,Heaven sky,Sea sea){Eye e=eye_(s,10000,2000,0,coat,sky,sea);e.high=true;return e;}
+// Anything standing on land.
+export Eye ashore(Scene s,Heaven sky,Country g){Eye e=eye_(s,10000,2000,0,plain(),sky,g.w);e.dry=true;e.land=g;return e;}
 Eye eye_(Scene s,int half,int beam,int speed,Livery coat,Heaven sky,Sea sea){
     List<int> lin=new List<int>();for(int i=0;i<256;i+=1){int c=qn(i,255);int v=0;if(i<11){v=q_div(c,qn(1292,100));}else{v=q_pow(q_div(c+qn(55,1000),qn(1055,1000)),qn(24,10));}lin.push(q_to(v,4096));}
     List<int> gauss=new List<int>();for(int i=0;i<1024;i+=1){gauss.push(q_to(q_sqrt(-q_ln(qn(2*i+1,2048))),16384));}
@@ -148,5 +192,5 @@ Eye eye_(Scene s,int half,int beam,int speed,Livery coat,Heaven sky,Sea sea){
     // #1219's film: middle grey stays put, highlights roll off over six stops; then the screen's own curve. By the square root of the light.
     List<int> film=new List<int>();for(int i=0;i<4096;i+=1){int x=q_max(qn(i*i,524288),qn(1,1000000));int e=q_div(q_ln(q_div(x,qn(18,100))),qn(6931472,10000000));int k=qn(150,1000);if(e>0){k=qn(215,1000);}int t=q_div(e,Q_ONE+q_pow(q_mul(q_abs(e),k)+1,qn(155,100)));int y=q_mul(qn(18,100),q_exp(q_mul(q_mul(t,qn(11,10)),qn(6931472,10000000))));y=q_clamp(y,0,Q_ONE);if(y<qn(31308,10000000)){y=q_mul(y,qn(1292,100));}else{y=q_mul(qn(1055,1000),q_pow(y,qn(4167,10000)))-qn(55,1000);}film.push(q_to(y,255));}
     List<int> cosine=new List<int>();for(int i=0;i<4096;i+=1){cosine.push(m_cos(i));}
-    return new Eye{s:s,t:tree(s),sky:sky,sea:sea,root:roots(),coat:coat,speed:speed,half:half,beam:beam,bow_high:speed/100*speed/100*10000/19620*26/100,lin:lin,gauss:gauss,web:web,film:film,cosine:cosine,seed:0,turn:0,dim:0,nx:0,ny:0,nz:0,ar:0,ag:0,ab:0,rough:0,f0:0,r:0,g:0,b:0,px_r:0,px_g:0,px_b:0,have:false,through:false,high:false};
+    return new Eye{s:s,t:tree(s),sky:sky,sea:sea,root:roots(),coat:coat,speed:speed,half:half,beam:beam,bow_high:speed/100*speed/100*10000/19620*26/100,lin:lin,gauss:gauss,web:web,film:film,cosine:cosine,seed:0,turn:0,dim:0,nx:0,ny:0,nz:0,ar:0,ag:0,ab:0,rough:0,f0:0,r:0,g:0,b:0,px_r:0,px_g:0,px_b:0,have:false,through:false,high:false,dry:false,pattern:0,run:0,land:land(sea,1000,300),spins:new List<Spin>(),now:-1,hit:-1,at_:0,wb:0,wc:0,guide:new List<int>(),g0:0,g1:0,g2:0,g3:0,g4:0,g5:0,g6:0,g7:0};
 }

@@ -1,0 +1,67 @@
+// Keel library: air/rotor. What a rotor does in hover and in forward flight, by blade elements: each short piece of blade is a small
+// wing, meeting the air at its own speed and angle, and the air it pushes down changes the angle it meets.
+//
+//   Rotor r=rotor(8180,575,4,-16000,27000,1400);          radius and chord mm; blades; twist, thousandths of a degree; speed, thousandths of a radian a second; flapping inertia kg m2
+//   Hover h=r.hover(air,pitch);   int p=r.pitch_for(air,newtons);   Flight f=r.fly(air,speed,newtons,drag);
+//
+// Hover: blade element and momentum theory in rings, with Prandtl's loss at the tip, Glauert's rise of lift with Mach number, and an
+// allowance for uneven downwash (UNEVEN).
+// Forward flight: the blades are followed round the disc and along their length. The disc is tilted to pull against drag; the cyclic
+// pitch is whatever leaves the blades sweeping one steady plane; they cone up until lift and centrifugal force balance.
+// Held to: Caradonna and Tung's model rotor (NASA TM-81232, 1981). See programs/air_checks.cap.
+export const int PI=843314857;                    // fixed-point
+export struct Rotor { int radius;int chord;int blades;int twist;int omega;int inertia;                // metres, radians, radians a second, kg m2; fixed-point
+    int solidity(){return q_div(self.blades*self.chord,q_mul(PI,self.radius));}
+    int disc(){return q_mul(PI,q_mul(self.radius,self.radius));}
+    int tip(){return q_mul(self.omega,self.radius);}
+    // Newtons for a thrust coefficient of one.
+    int scale(Air a){int v=self.tip();return q_mul(q_mul(a.density,self.disc()),q_mul(v,v));}
+    Hover hover(Air a,int pitch){
+        int s=self.solidity();int mt=q_div(self.tip(),a.sound);int ct=0;int ci=0;int cp=0;int most=0;int dr=Q_ONE*(1000-CUT)/1000/RINGS;
+        for(int k=0;k<RINGS;k+=1){int r=Q_ONE*CUT/1000+dr*k+dr/2;int th=pitch+q_mul(self.twist,r-qn(3,4));int m=q_mul(mt,r);int slope=q_div(2*PI*LIFT_SLOPE/1000,q_sqrt(Q_ONE-q_mul(m,m)));
+            // Inflow and tip loss depend on each other: go round until they agree.
+            int f=Q_ONE;int in_=0;for(int g=0;g<12;g+=1){int sa=q_mul(s,slope);int u=q_div(q_mul(sa,qn(UNEVEN*UNEVEN,1000000)),16*f);in_=q_mul(u,q_sqrt(Q_ONE+q_div(q_mul(q_max(th,0),r)*2,u))-Q_ONE);int phi=q_max(q_div(in_,r),qn(1,2000));int e=q_div(q_mul(q_int(self.blades),Q_ONE-r),2*q_mul(r,phi));f=q_max(q_mul(q_div(q_int(2),PI),arc_cos(q_exp(-e))),qn(1,20));}
+            int al=th-q_div(in_,r);int cl=q_mul(slope,al);most=q_max(most,cl);int t=q_mul(s/2,q_mul(q_mul(cl,q_mul(r,r)),dr));ct+=t;ci+=q_mul(in_,t);cp+=q_mul(s/2,q_mul(q_mul(drag_of(al,m),q_mul(r,q_mul(r,r))),dr));}
+        return new Hover{ct:ct,induced:ci,profile:cp,lift:most};
+    }
+    // Pitch, at three quarters of the radius, that gives this thrust; radians.
+    int pitch_for(Air a,int newtons){int want=q_div(newtons,self.scale(a));int lo=0;int hi=qn(35,100);for(int k=0;k<20;k+=1){int m=(lo+hi)/2;if(self.hover(a,m).ct<want){lo=m;}else{hi=m;}}return (lo+hi)/2;}
+    // Watts, for the rotor alone.
+    int watts(Air a,Hover h){return q_mul(q_mul(self.scale(a),h.induced+h.profile),self.tip());}
+    Flight fly(Air a,int speed,int newtons,int drag){
+        int s=self.solidity();int vt=self.tip();int mu=q_div(speed,vt);int ct=q_div(newtons,self.scale(a));int tilt=q_div(drag,newtons);int mt=q_div(vt,a.sound);
+        // Mean inflow through the tilted disc (Glauert), and how it leans aft with speed (Drees).
+        int free=q_mul(mu,tilt);int in_=free+q_sqrt(ct/2);for(int g=0;g<40;g+=1){in_=(in_+free+q_div(ct,2*q_sqrt(q_mul(mu,mu)+q_mul(in_,in_))))/2;}int down=in_-free;int wake=q_div(mu,in_);int kx=q_mul(qn(4,3),q_div(Q_ONE-q_mul(qn(18,10),q_mul(mu,mu)),q_sqrt(Q_ONE+q_mul(wake,wake)))-0);kx=q_mul(kx,q_sqrt(Q_ONE+q_mul(wake,wake))-wake);
+        int p0=qn(12,100);int ps=0;int pc=0;Loads l=self.round_(s,mt,mu,in_,down,kx,p0,ps,pc);
+        // Newton's method on collective and cyclic: thrust as wanted, and no once-a-turn flapping.
+        for(int g=0;g<8;g+=1){int d=qn(1,200);Loads a0=self.round_(s,mt,mu,in_,down,kx,p0+d,ps,pc);Loads a1=self.round_(s,mt,mu,in_,down,kx,p0,ps+d,pc);Loads a2=self.round_(s,mt,mu,in_,down,kx,p0,ps,pc+d);
+            int e0=ct-l.ct;int e1=-l.side;int e2=-l.fore;int det=det3_(a0.ct-l.ct,a1.ct-l.ct,a2.ct-l.ct,a0.side-l.side,a1.side-l.side,a2.side-l.side,a0.fore-l.fore,a1.fore-l.fore,a2.fore-l.fore);if(det==0){break;}
+            int x=det3_(e0,a1.ct-l.ct,a2.ct-l.ct,e1,a1.side-l.side,a2.side-l.side,e2,a1.fore-l.fore,a2.fore-l.fore);int y=det3_(a0.ct-l.ct,e0,a2.ct-l.ct,a0.side-l.side,e1,a2.side-l.side,a0.fore-l.fore,e2,a2.fore-l.fore);int z=det3_(a0.ct-l.ct,a1.ct-l.ct,e0,a0.side-l.side,a1.side-l.side,e1,a0.fore-l.fore,a1.fore-l.fore,e2);
+            p0+=q_mul(q_div(x,det),d);ps+=q_mul(q_div(y,det),d);pc+=q_mul(q_div(z,det),d);l=self.round_(s,mt,mu,in_,down,kx,p0,ps,pc);}
+        int w=q_mul(self.scale(a),vt);
+        return new Flight{collective:p0,along:ps,across:pc,coning:self.cone(a,l.lift_moment),tilt:tilt,induced:q_mul(w,q_mul(qn(UNEVEN,1000),q_mul(down,ct))),profile:q_mul(w,l.torque),parasite:q_mul(drag,speed),ct:l.ct,most:l.most};
+    }
+    // Upward angle at which lift about the hinge balances the pull of rotation and the blade's own weight, radians. moment: coefficient for one blade, on r T.
+    int cone(Air a,int moment){int m=q_mul(q_mul(self.scale(a)/self.blades,self.radius),moment);int hold=q_mul(self.inertia,q_mul(self.omega,self.omega));int droop=q_div(qn(981*3,200),q_mul(self.radius,q_mul(self.omega,self.omega)));return q_div(m,hold)-droop;}
+    int hover_cone(Air a,int pitch){Hover h=self.hover(a,pitch);return self.cone(a,q_mul(h.ct,qn(73,100)));}
+    // Once round the disc: thrust, rolling and pitching moments, drag torque. Azimuth from the tail, the way she turns.
+    Loads round_(int s,int mt,int mu,int in_,int down,int kx,int p0,int ps,int pc){
+        int ct=0;int side=0;int fore=0;int cq=0;int lm=0;int most=0;int dr=Q_ONE*(970-CUT)/1000/SPANS;
+        for(int j=0;j<AZIMUTHS;j+=1){int psi=2*PI*j/AZIMUTHS;int sn=q_sin(psi);int cs=q_cos(psi);int th=p0+q_mul(ps,sn)+q_mul(pc,cs);
+            for(int k=0;k<SPANS;k+=1){int r=Q_ONE*CUT/1000+dr*k+dr/2;int ut=r+q_mul(mu,sn);int up=in_+q_mul(q_mul(down,kx),q_mul(r,cs));bool back=ut<0;int t=q_max(q_abs(ut),qn(3,100));int al=th+q_mul(self.twist,r-qn(3,4))-q_div(up,t);if(back){al=-al;}
+                int m=q_min(q_mul(mt,t),qn(92,100));int cl=q_clamp(q_mul(q_div(2*PI*LIFT_SLOPE/1000,q_sqrt(Q_ONE-q_mul(m,m))),al),qn(-13,10),qn(13,10));most=q_max(most,q_abs(cl));int dy=q_mul(q_mul(t,t),dr);int dl=q_mul(cl,dy);ct+=dl;lm+=q_mul(dl,r);side+=q_mul(q_mul(dl,r),sn);fore+=q_mul(q_mul(dl,r),cs);int cd=drag_of(al,m);cq+=q_mul(q_mul(cd,dy),t);}}
+        return new Loads{ct:q_mul(s/2,ct/AZIMUTHS),side:q_mul(s/2,side/AZIMUTHS),fore:q_mul(s/2,fore/AZIMUTHS),torque:q_mul(s/2,cq/AZIMUTHS),lift_moment:q_mul(s/2,lm/AZIMUTHS),most:most};
+    }
+}
+export struct Hover { int ct;int induced;int profile;int lift; }                                  // coefficients on tip speed; lift: the greatest anywhere
+export struct Flight { int collective;int along;int across;int coning;int tilt;int induced;int profile;int parasite;int ct;int most; }   // radians and watts
+export struct Loads { int ct;int side;int fore;int torque;int lift_moment;int most; }
+const int UNEVEN=1150;                           // how much more it costs to push the air down unevenly than evenly, thousandths: the usual textbook allowance
+const int CUT=180;const int RINGS=60;const int SPANS=16;const int AZIMUTHS=24;const int LIFT_SLOPE=950;       // thousandths of thin aerofoil theory, usual for thick sections
+// Drag of a rotor section by its angle: Bailey's polar for a smooth twelve per cent section (NACA Report 716), rising past the critical Mach number.
+export int drag_of(int al,int m){int a=q_abs(al);int d=qn(87,10000)-q_mul(qn(216,10000),a)+q_mul(qn(400,1000),q_mul(a,a));int rise=m-(qn(80,100)-q_mul(q_int(2),a)*7/10);if(rise>0){d+=q_mul(q_int(6),q_mul(rise,q_mul(rise,rise)))+q_mul(qn(12,100),rise);}return d;}
+int arc_cos(int x){ // by halving: exact enough, and only for 0 to 1
+    int lo=0;int hi=PI/2;for(int k=0;k<24;k+=1){int m=(lo+hi)/2;if(q_cos(m)>x){lo=m;}else{hi=m;}}return (lo+hi)/2;}
+int det3_(int a,int b,int c,int d,int e,int f,int g,int h,int i){int k=1024;a=a*k;b=b*k;c=c*k;d=d*k;e=e*k;f=f*k;g=g*k;h=h*k;i=i*k;return q_mul(a,q_mul(e,i)-q_mul(f,h))-q_mul(b,q_mul(d,i)-q_mul(f,g))+q_mul(c,q_mul(d,h)-q_mul(e,g));}
+export Rotor rotor(int radius,int chord,int blades,int twist,int omega,int inertia){return new Rotor{radius:qn(radius,1000),chord:qn(chord,1000),blades:blades,twist:q_div(q_mul(qn(twist,1000),PI),q_int(180)),omega:qn(omega,1000),inertia:q_int(inertia)};}
+export int degrees_of(int rad,int n){return q_to(q_div(rad*180,PI),n);}

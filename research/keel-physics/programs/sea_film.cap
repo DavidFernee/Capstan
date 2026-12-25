@@ -1,0 +1,21 @@
+// sea_film VIEW WIDTH HEIGHT FIRST LAST        numbered pictures at real speed, sea_VIEW_frame.png, 24 a second; run in the repository root
+//   0 from off her bow, near the water      1 from her lee side      2 from astern, on deck height
+export const int MAX_FRAME_LINES=131072;          // Shroud's text wants this from its layout, which wants all the rest of Shroud. The value is Shroud's own.
+void note_(Canvas cv,Font f,int size,int x,int y,int rgb,string s){List<int> c=text_codepoints(s);int _end=draw_glyphs(cv,f,size*256,c,0,c.len(),x*256,y*256,hex_rgb(rgb));}
+string tenths(int t){string s="";if(t<0){s="-";t=-t;}return s+$"{t/10}.{t%10}";}
+int main(){
+    List<Tainted> a=args(5,8,48);List<int> n=new List<int>();for(int i=0;i<a.len();i+=1){if(let v=validate_int(a[i])){n.push(v);}}if(n.len()!=5||n[0]<0||n[0]>2||n[1]<160||n[1]>1920||n[2]<90||n[2]>1200||n[3]<0||n[4]>2000){return 2;}
+    if(let here=host_start_directory("read,write,create")){if(let r=dir_read(here,"lib/shroud/fonts/DejaVuSans-Latin.ttf",16777216)){if(let q=dir_read(here,"lib/shroud/fonts/DejaVuSans-Bold-Latin.ttf",16777216)){if(let f=font_load(r)){if(let b=font_load(q)){
+        Voyage v=voyage(si(13,10),si(46,10));sailed(v,AT_SEA*20);Ship k=enterprize(1,1);List<Soup> all=new List<Soup>();all.push(natural(k.hull));all.push(natural(k.gear));all.push(natural(k.rig));all.push(natural(k.canvas));int up=drawn_up(v);int on=drawn_on(v);Weather sky=fair();sky.sun=p_unit(p3(-9000,8500,9000));
+        Wake wake=new Wake{f:new Form{l:millimetres(16100),b:millimetres(5400),t:millimetres(2100),kind:escort(),pf:Q_ONE,pa:Q_ONE},speed:0};
+        if(let ship=scene(all)){for(int i=0;i<n[4];i+=1){
+            if(i>=n[3]){Scene now=posed(ship,v.ship,on,up);v.r.lay(q_div(v.w.ticks*Q_ONE,AT_SEA*Q_ONE),v.ship.x(),v.ship.z());Studio st=studio(now,sky);wake.speed=f_to(-v.ship.vx,1000);
+                P3 e=p3(-33000,2900,25000);P3 to=p3(-3600,6200,0);int fov=700;if(n[0]==1){e=p3(-3000,4200,46000);to=p3(-600,6000,0);fov=620;}if(n[0]==2){e=p3(24000,5200,12500);to=p3(-3000,3800,0);fov=640;}
+                Pixmap p=lookout(st,v.r,lens(e,to,fov,n[1],n[2]),wake);int u=p.h/36;for(int j=u;j<u*12;j+=1){for(int m=u;m<u*25;m+=1){int c=p.px[j*p.w+m];p.px[j*p.w+m]=(255<<24)|((((c>>16)&255)/5+20)<<16)|((((c>>8)&255)/5+26)<<8)|((c&255)/5+30);}}
+                Canvas cv=new_canvas(p);note_(cv,b,u,u*2,u*5/2,0xFFFFFF,"Enterprize in a short sea");note_(cv,f,u*7/10,u*2,u*4,0xB9C4CA,"72 t; sea 1.3 m, 4.6 s; real speed");
+                List<string> what=new List<string>();List<string> got=new List<string>();what.push("speed, knots");got.push(tenths(f_to(f_length(v.ship.vx,0,v.ship.vz),1944)/100));what.push("bow up, degrees");got.push(tenths(-f_to(v.ship.m21,573)));what.push("heel to leeward, degrees");got.push(tenths(f_to(v.ship.m32,573)));what.push("held up by, tonnes");got.push(tenths(q_to(q_mul(f_to_q(v.s.fy),qn(1025,1000)),10)));
+                for(int m=0;m<4;m+=1){note_(cv,f,u*8/10,u*2,u*6+u*3*m/2,0xFFFFFF,what[m]);note_(cv,b,u*8/10,u*18,u*6+u*3*m/2,0xFFFFFF,got[m]);}
+                if(let name=validate_name($"sea_{n[0]}_{10000+i}.png")){if(!png_write(here,path_join("research","keel-physics","build","frames",name),p)){return 4;}}else{return 4;}}
+            sailed(v,AT_SEA/24);}return 0;}return 3;}}}}}
+    println("run from the repository root");return 1;
+}

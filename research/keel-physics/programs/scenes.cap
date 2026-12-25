@@ -1,0 +1,99 @@
+// Eight demonstrations, each with what was measured beside what theory says. Used by the film and the photographs.
+//   0 a ball, a cylinder and two blocks let go together on a 20 degree slope      1 a pendulum and a double pendulum      2 a ball thrown
+//   3 Newton's cradle      4 dominoes      5 a wall of blocks struck by a ball
+//   6 a gyroscope going round its stand      7 two quarters of a car on their springs, one with a damper
+export const int SCENES=8;
+const int CREAM=0xE9E1CF;const int VERMILION=0xB5342A;const int BLUE=0x1F5A8C;const int GREEN=0x2E6B4F;const int OCHRE=0xC98A1B;const int INK=0x23282C;
+export struct Show { int which;List<World> worlds;List<int> starts;int ticks;int swings;int first;int last;int landed;int peak;
+    // Forward by so many steps of 1/240 s.
+    void on(int steps){for(int k=0;k<steps;k+=1){
+        for(int i=0;i<self.worlds.len();i+=1){World w=self.worlds[i];Rigid b=w.bodies[1];if(self.which>5){int was=f_angle(w.bodies[1].x(),w.bodies[1].z());int up_=w.bodies[2%w.bodies.len()].y();w.step();if(w.hz==960){w.run(3);}if(self.which==6){int d=f_angle(w.bodies[1].x(),w.bodies[1].z())-was;if(d<0-si(3,1)){d+=si(62831853,10000000);}self.peak+=d;}else if(i==0){int now=w.bodies[2].y()-SPRUNG;up_-=SPRUNG;if((up_<0)!=(now<0)){int at_=(w.ticks-4)*Q_ONE+4*q_div(-up_,now-up_);if(self.swings==0){self.first=at_;}self.last=at_;self.swings+=1;}}continue;}if(self.which>2){w.step();self.peak=f_most(self.peak,self.reach_(w));continue;}if(self.which==0&&f_mul(b.x(),si(9397,10000))-f_mul(b.y(),si(3420,10000))>si(33,10)){continue;}   // stopped at the foot
+            if(self.which==2&&self.landed>0){continue;}int was=b.px;int ly=b.py;int lx=b.px;w.step();if(w.hz==960){w.run(3);}
+            if(self.which==1&&i==0&&(was<0)!=(b.px<0)){int at_=(w.ticks-1)*Q_ONE+q_div(-was,b.px-was);if(self.swings==0){self.first=at_;}self.last=at_;self.swings+=1;}
+            if(self.which==2&&b.py<0){self.landed=(lx>>4)+q_mul(q_div(ly,ly-b.py),(b.px-lx)>>4);}}
+        self.ticks+=1;}}
+    // What is being watched: how high the far ball of the cradle swings; how many dominoes are down.
+    int reach_(World w){if(self.which==3){return w.bodies[5].y()+F_ONE;}int n=0;if(self.which==4){for(int i=1;i<w.bodies.len();i+=1){if(f_abs(w.bodies[i].m22)<F_ONE*3/4){n+=1;}}}return n;}
+    List<Soup> parts(){
+        List<Soup> all=new List<Soup>();Soup s=soup();Soup t=soup();
+        if(self.which==0){int an=turn_of(20,1);int c=q_to_f(q_cos(f_to_q(an)));int n=q_to_f(q_sin(f_to_q(an)));
+            // The slope: a timber ramp under the bodies' surface, with a steel edge and a mark every half metre.
+            scenery(s,TIMBER,0xA9855A,f_mul(si(165,100),c)-f_mul(si(3,100),n),-f_mul(si(165,100),n)-f_mul(si(3,100),c),0,si(195,100),si(3,100),si(62,100),-an);
+            for(int i=0;i<=6;i+=1){int d=si(i,2);scenery(s,PAINT,INK,f_mul(d,c)+f_mul(si(1,1000),n),-f_mul(d,n)+f_mul(si(1,1000),c),0,si(3,1000),si(1,1000),si(62,100),-an);}
+            for(int i=0;i<2;i+=1){int d=si(-15+i*345,100);int y=-f_mul(d,n);int tall=(y+si(142,100))/2;scenery(s,TIMBER,0x8C6B45,f_mul(d,c),y-tall-si(6,100),0,si(4,100),tall-si(6,100),si(55,100),0);}
+            int lane=si(-45,100);for(int i=0;i<4;i+=1){Rigid b=self.worlds[i].bodies[1];int z=b.pz;b.pz+=(lane+si(3*i,10))*FINE_PER_F;int one=VERMILION;if(i==1){one=BLUE;}if(i==2){one=GREEN;}if(i==3){one=OCHRE;}draw(t,b,one,CREAM);b.pz=z;}
+            floor_(s,si(-142,100));}
+        if(self.which==1){
+            Rigid b=self.worlds[0].bodies[1];int z=si(0,1);P3 up=shown(si(-11,10),0,z);P3 at_=p_add(shown(b.x(),b.y(),z),-11000,0,0);bar(s,0x50575C,up,at_,60);int x=b.px;b.px-=si(11,10)*FINE_PER_F;draw(t,b,VERMILION,CREAM);b.px=x;hanger(s,si(-11,10));
+            World w=self.worlds[1];for(int i=1;i<3;i+=1){Rigid r=w.bodies[i];int o=r.px;r.px+=si(115,100)*FINE_PER_F;int e=r.pz;r.pz+=si(5*(i-1),100)*FINE_PER_F;int rgb=BLUE;if(i==2){rgb=OCHRE;}draw(t,r,rgb,rgb);r.px=o;r.pz=e;}hanger(s,si(115,100));
+            floor_(s,si(-215,100));}
+        if(self.which==2){
+            Rigid b=self.worlds[0].bodies[1];int x=b.px;b.px-=si(125,100)*FINE_PER_F;draw(t,b,VERMILION,CREAM);b.px=x;
+            // Theory: x = u t, y = v t - g t2/2, a bead each twentieth of the way.
+            int far=thrown_range();for(int i=0;i<=20;i+=1){int d=far*i/20;int time=q_div(d,q_int(5)/2);int y=q_mul(q_mul(q_int(5),q_sin(HALF_TURN/3)),time)-q_mul(STANDARD_G,q_mul(time,time))/2;ball(s,PAINT,INK,shown(q_to_f(d)-si(125,100),q_to_f(y),si(-10,100)),80,80,80);}
+            for(int i=0;i<2;i+=1){scenery(s,MASONRY,0xB9B2A4,si(-125,100)+q_to_f(far)*i,si(-10,100),0,si(16,100),si(5,100),si(16,100),0);}
+            floor_(s,si(-15,100));}
+        if(self.which==6){World w=self.worlds[0];Rigid b=w.bodies[1];draw(t,b,VERMILION,CREAM);b.arm(0,0,si(6,100));P3 tip=shown(b.x()+b.h1,b.y()+b.h2,b.z()+b.h3);bar(t,0x9AA0A4,shown(0,0,0),tip,70);ball(t,METAL,0xC9A24A,shown(0,0,0),130,130,130);bar(s,0x50575C,shown(0,si(-2,100),0),shown(0,si(-40,100),0),110);scenery(s,TIMBER,0x8C6B45,0,si(-42,100),0,si(14,100),si(2,100),si(14,100),0);floor_(s,si(-44,100));}
+        if(self.which==7){for(int k=0;k<2;k+=1){World w=self.worlds[k];Rigid u=w.bodies[1];Rigid b=w.bodies[2];int x=si(-7+14*k,10);int rgb=VERMILION;if(k==1){rgb=BLUE;}
+                scenery(t,PAINT,rgb,x,b.y()+si(12,100),0,si(40,100),si(10,100),si(30,100),0);Rigid wheel=solid_drum(F_ONE,si(30,100),si(9,100));wheel.put(x,u.y(),si(34,100));draw(t,wheel,INK,0x3A4248);Rigid hub=solid_drum(F_ONE,si(17,100),si(1,100));hub.put(x,u.y(),si(435,1000));draw(t,hub,0xC9CDD0,0xA8ADB1);bar(t,0x50575C,shown(x,u.y(),si(-10,100)),shown(x,u.y(),si(34,100)),300);
+                // The spring, eight turns between the axle and the body; the damper stands inside it.
+                int lo=u.y()+si(4,100);int hi=b.y()+si(2,100);P3 was=shown(x+si(9,100),lo,0);for(int i=1;i<=128;i+=1){int a=i*256;P3 now=shown(x+off_axis_(si(9,100),a+1024),lo+(hi-lo)/128*i,off_axis_(si(9,100),a));bar(t,OCHRE,was,now,110);was=now;}
+                if(k==1){bar(t,INK,shown(x,lo-si(4,100),0),shown(x,lo+si(16,100),0),330);bar(t,0xC9CDD0,shown(x,lo+si(16,100),0),shown(x,hi+si(2,100),0),130);}
+                scenery(s,PAINT,0x50575C,x,si(80,100),si(-36,100),si(4,100),si(110,100),si(3,100),0);scenery(s,PAINT,CREAM,x,SPRUNG+si(12,100),si(-32,100),si(46,100),si(3,1000),si(1,100),0);}floor_(s,si(-30,100));}
+        if(self.which>2&&self.which<6){World w=self.worlds[0];for(int i=1;i<w.bodies.len();i+=1){Rigid b=w.bodies[i];int one=CREAM;int two=CREAM;
+                if(self.which==3){one=0xC9CDD0;two=0xC9CDD0;int x=si(i-1,10);for(int k=-1;k<=1;k+=2){bar(s,INK,shown(x,0,si(k*20,100)),shown(b.x(),b.y(),0),12);}}
+                if(self.which==4){int c=i%5;one=VERMILION;if(c==1){one=OCHRE;}if(c==2){one=GREEN;}if(c==3){one=BLUE;}if(c==4){one=CREAM;}two=one;}
+                if(self.which==5){one=0xB0583C;if(dice(i,3)>500){one=0xA34E35;}if(dice(i,9)>700){one=0xBE6A4A;}two=one;if(i+1==w.bodies.len()){one=INK;two=0x3A4248;}}draw(t,b,one,two);}
+            if(self.which==3){for(int k=-1;k<=1;k+=2){bar(s,0x8C6B45,shown(si(-15,100),0,si(k*20,100)),shown(si(55,100),0,si(k*20,100)),130);for(int e=0;e<2;e+=1){int x=si(-15+70*e,100);bar(s,0x8C6B45,shown(x,0,si(k*20,100)),shown(x,si(-115,100),si(k*20,100)),130);}}floor_(s,si(-115,100));}else{floor_(s,0);}}
+        all.push(s);all.push(t);return all;
+    }
+    // What to write beside the picture: name, measured, theory.
+    List<string> notes(){
+        List<string> l=new List<string>();
+        if(self.which==0){int g=q_mul(STANDARD_G,q_sin(HALF_TURN/9));int c=q_mul(STANDARD_G,q_cos(HALF_TURN/9));l.push("20 degree slope, half speed");l.push("acceleration, m/s2");
+            for(int i=0;i<4;i+=1){World w=self.worlds[i];int d=gone(w.bodies[1],self.starts[i*2],self.starts[i*2+1]);int t=qn(w.ticks,240);int a=0;if(w.ticks>0&&i!=3){a=q_div(2*d,q_mul(t,t));}int want=g*5/7;string name="solid ball, rolling";if(i==1){name="solid cylinder, rolling";want=g*2/3;}if(i==2){name="block, friction 0.2";want=g-q_mul(qn(2,10),c);}if(i==3){name="block, friction 0.5";want=0;}l.push(name);if(w.ticks==0){l.push("-");}else{l.push(four(a));}l.push(four(want));}}
+        if(self.which==1){l.push("swinging, real speed");l.push("period, s");l.push("1 m pendulum, 90 degrees");if(self.swings<3){l.push("...");}else{int n=(self.swings-1)/2;l.push(four((self.last_even()-self.first)/(n*240)));}l.push(four(true_period(Q_ONE,self.worlds[0].bodies[1].k>>12,HALF_TURN/2)));
+            World w=self.worlds[1];l.push("double pendulum, energy, J");l.push(four(w.energy()));l.push(four(self.peak));}
+        if(self.which==2){l.push("5 m/s at 60 degrees, quarter speed");l.push("range, m");l.push("thrown ball");if(self.landed==0){l.push("...");}else{l.push(four(self.landed));}l.push(four(thrown_range()));}
+        if(self.which==3){World w=self.worlds[0];l.push("Newton's cradle, half speed");l.push("after passing through the row");l.push("far ball rises, mm");l.push(tenths(self.peak));l.push(tenths(self.first));l.push("energy, J");l.push(four(w.energy()+5*STANDARD_G));l.push(four(self.last));}
+        if(self.which==4){l.push("sixty dominoes, real speed");l.push("one push on the first");l.push("fallen");l.push($"{self.peak}");l.push("60");}
+        if(self.which==5){World w=self.worlds[0];int n=0;for(int i=1;i<w.bodies.len();i+=1){if(w.bodies[i].asleep){n+=1;}}l.push("a 20 kg ball at 9 m/s, quarter speed");l.push($"{w.bodies.len()-2} blocks of 3 kg");l.push("deepest overlap, mm");l.push(tenths(self.deepest(w)));l.push("0");l.push("at rest and asleep");l.push($"{n}");l.push("");}
+        if(self.which==6){World w=self.worlds[0];int t=qn(w.ticks,960);l.push("a gyroscope, real speed");l.push("1 kg wheel at 200 rad/s");l.push("gone round, radians");l.push(four(f_to_q(self.peak)));l.push(four(q_mul(qn(196133,100000),t)));l.push("off level, mm");l.push(four(1000*f_to_q(w.bodies[1].y())));l.push("0.0000");}
+        if(self.which==7){World a=self.worlds[0];World b=self.worlds[1];l.push("a quarter of a car, real speed");l.push("only blue has a damper");l.push("period, no damper, s");if(self.swings<3){l.push("...");}else{l.push(four((self.last-self.first)*2/((self.swings-1)*960)));}l.push(four(q_div(2*HALF_TURN,slow_rate())));l.push("red body off level, mm");l.push(four(1000*f_to_q(a.bodies[2].y()-SPRUNG)));l.push(four(1000*self.bounce_theory()));l.push("blue body off level, mm");l.push(four(1000*f_to_q(b.bodies[2].y()-SPRUNG)));l.push("-");}
+        return l;}
+    // Left to itself the first rig keeps to its slow way of moving: 0.05 m times the cosine of its time.
+    int bounce_theory(){int t=qn(self.worlds[0].ticks,960);return q_mul(qn(50,1000),q_cos(turns_off(q_mul(slow_rate(),t))));}
+    int deepest(World w){int d=0;for(int k=0;k<w.met;k+=1){Meeting m=w.pool[w.now_[k]];for(int i=0;i<m.count;i+=1){d=f_least(d,m.t[i].gap);}}return -d;}
+    int last_even(){return self.first+(self.last-self.first)/((self.swings-1)*1)*((self.swings-1)/2*2);}
+}
+void hanger(Soup s,int x){scenery(s,TIMBER,0x8C6B45,x,si(6,100),si(-24,100),si(5,100),si(5,100),si(30,100),0);scenery(s,TIMBER,0x8C6B45,x,si(-105,100),si(-50,100),si(5,100),si(116,100),si(5,100),0);P3 p=shown(x,0,0);bar(s,0x50575C,p_add(p,0,0,-600),p_add(p,0,0,500),110);}
+// In tiles, because the quick renderer leaves out any triangle that reaches behind the camera.
+void floor_(Soup s,int y){for(int i=0;i<16;i+=1){for(int j=0;j<16;j+=1){scenery(s,MASONRY,0xB8B4AA,si(2*i-9,2),y-si(1,10),si(2*j-7,4),si(1,2),si(1,10),si(1,4),0);}}scenery(s,MASONRY,0xDAD6CC,si(3,1),y+si(24,10),si(-2,1),si(8,1),si(24,10),si(1,10),0);}
+export int thrown_range(){return q_div(q_mul(q_int(25),q_sin(2*HALF_TURN/3)),STANDARD_G);}
+export string four(int q){int n=q_to(q_abs(q),10000);int r=n%10000;string z="";if(r<1000){z="0";}if(r<100){z="00";}if(r<10){z="000";}string sign="";if(q<0){sign="-";}return sign+$"{n/10000}."+z+$"{r}";}
+export Show show(int which){
+    List<World> w=new List<World>();int an=turn_of(20,1);int r=si(1,10);
+    if(which==6){w.push(gyroscope_());}if(which==7){w.push(rig(0));w.push(rig(1500));}
+    if(which==0){w.push(on_slope(solid_ball(si(1,1),r),240,an,si(6,10),r));w.push(on_slope(solid_drum(si(1,1),r,si(9,100)),240,an,si(6,10),r));w.push(on_slope(solid_block(si(1,1),r,si(7,100),si(9,100)),240,an,si(2,10),si(7,100)));w.push(on_slope(solid_block(si(1,1),r,si(7,100),si(9,100)),240,an,si(5,10),si(7,100)));}
+    if(which==1){w.push(hung(240,turn_of(90,1)));w.push(two_rods(960,turn_of(120,1),turn_of(170,1)));}
+    if(which==2){World u=world(240);Rigid b=solid_ball(si(1,1),si(5,100));int q=HALF_TURN/3;b.moving(q_to_f(q_mul(q_int(5),q_cos(q))),q_to_f(q_mul(q_int(5),q_sin(q))),0);b.spinning(0,0,si(-9,1));int _i=u.add(b);u.load();w.push(u);}
+    int lift=0;int joules=0;
+    if(which==3){World c=world(960);for(int i=0;i<5;i+=1){int x=si(i,10);Rigid b=solid_ball(si(1,1),si(5,100));b.bounce=F_ONE;b.grip=0;int a=0;if(i==0){a=turn_of(35,1);}int q=f_to_q(a);b.put(x-q_to_f(q_sin(q)),-q_to_f(q_cos(q)),0);b.turned(0,0,F_ONE,-a);if(i==0){lift=F_ONE+b.y();}int k=c.add(b);c.pin(0,k,x,0,0);}c.load();joules=c.energy()+5*STANDARD_G;w.push(c);}
+    if(which==4){World d=world(240);d.slope(0,si(5,10));int x=0;int z=0;int way=0;for(int i=0;i<60;i+=1){Rigid b=solid_block(si(8,100),si(1,100),si(10,100),si(5,100));int q=f_to_q(way);b.put(x-si(105,100),si(10,100),z);b.turned(0,F_ONE,0,-way);b.grip=si(3,10);if(i==0){b.moving(si(3,10),0,0);b.spinning(0,0,si(-3,1));}int _i=d.add(b);int s=si(85,1000);x+=f_mul(s,q_to_f(q_cos(q)));z+=f_mul(s,q_to_f(q_sin(q)));if(i>8&&i<30){way+=turn_of(17,2);}}d.load();w.push(d);}
+    if(which==5){World e=world(240);e.rest=true;e.slope(0,si(6,10));for(int j=0;j<9;j+=1){for(int i=0;i<9;i+=1){Rigid b=solid_block(si(3,1),si(6,100),si(75,1000),si(149,1000));b.put(0,si(75+150*j,1000),si(300*i-1200+150*(j%2)-75,1000));int _i=e.add(b);}}Rigid b=solid_ball(si(20,1),si(18,100));b.put(si(-28,10),si(8,10),si(1,10));b.moving(si(9,1),si(14,10),0);int _j=e.add(b);e.load();w.push(e);}
+    List<int> from=new List<int>();for(int i=0;i<w.len();i+=1){from.push(w[i].bodies[1].px);from.push(w[i].bodies[1].py);}int e=0;if(which==1){e=w[1].energy();}
+    return new Show{which:which,worlds:w,starts:from,ticks:0,swings:0,first:lift,last:joules,landed:0,peak:e};
+}
+string tenths(int a){int n=f_to(f_abs(a),10000);return $"{n/10}.{n%10}";}
+export Lens view_of(int which,int w,int h){if(which==6){return lens(shown(si(35,100),si(42,100),si(110,100)),shown(si(4,100),si(4,100),0),560,w,h);}if(which==7){return lens(shown(si(6,10),si(95,100),si(42,10)),shown(si(-5,100),si(50,100),0),600,w,h);}if(which==3){return lens(shown(si(8,10),si(-40,100),si(27,10)),shown(si(12,100),si(-55,100),0),560,w,h);}if(which==4){return lens(shown(si(-4,10),si(16,10),si(29,10)),shown(si(5,100),si(-5,100),si(45,100)),520,w,h);}if(which==5){return lens(shown(si(-26,10),si(17,10),si(39,10)),shown(si(5,10),si(55,100),0),560,w,h);}if(which==0){return lens(shown(si(21,10),si(85,100),si(41,10)),shown(si(150,100),si(-50,100),0),540,w,h);}if(which==1){return lens(shown(si(2,10),si(-55,100),si(58,10)),shown(si(5,100),si(-82,100),0),590,w,h);}return lens(shown(si(3,10),si(80,100),si(33,10)),shown(0,si(60,100),0),600,w,h);}
+export bool has_bodies(Show s){for(int i=0;i<s.worlds.len();i+=1){if(s.worlds[i].bodies.len()<2){return false;}}return s.worlds.len()>0;}
+// ---- the gyroscope and the rig, as in joint_checks.cap
+const int SPRUNG=40265318;                        // 0.6 m: where the body of the rig rests
+int off_axis_(int size,int turn){return size/16384*m_sin(turn&4095);}
+int turns_off(int a){int n=q_div(a,2*HALF_TURN)>>28;return a-n*2*HALF_TURN;}
+int slow_square(){int bb=qn(5566667,1000);int c=qn(33333333,100);return q_div(2*c,bb+q_sqrt(q_mul(bb/64,bb/64)-c/1024)*64);}
+export int slow_rate(){return q_sqrt(slow_square());}
+World gyroscope_(){World w=world(960);Rigid b=solid_drum(si(1,1),si(1,10),si(1,100));int go=si(196133,100000);b.put(0,0,si(2,10));b.spinning(0,go,si(200,1));b.moving(f_mul(go,si(2,10)),0,0);int i=w.add(b);w.pin(0,i,0,0,0);w.load();return w;}
+// 300 kg on 20,000 N/m on 40 kg on a tyre of 200,000 N/m, on an upright rail; pulled up 50 mm, the wheel with it as much as its slow way of moving wants. Every value ASSUMED. Weight is left out: it only moves the level.
+World rig(int damping){World w=world(960);w.gravity(0,0,0);Rigid u=solid_block(si(40,1),si(2,10),si(1,10),si(2,10));Rigid s=solid_block(si(300,1),si(4,10),si(2,10),si(4,10));s.put(0,SPRUNG,0);int i=w.add(u);int k=w.add(s);
+    Joint a=w.slider(0,i,0,0,0,0,F_ONE,0);a.spring(q_int(200000),0,0);Joint b=w.slider(i,k,0,si(3,10),0,0,F_ONE,0);b.spring(q_int(20000),q_int(damping),0);int share=q_div(q_int(20000),q_int(220000)-40*slow_square());s.put(0,SPRUNG+si(5,100),0);u.put(0,q_to_f(share/20),0);w.load();return w;}

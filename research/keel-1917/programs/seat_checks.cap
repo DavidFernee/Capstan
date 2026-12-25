@@ -1,0 +1,23 @@
+// How a man sits, against sums done by hand. seat_checks short / long: only ticks, to count memory.
+struct Marks { int passed;int failed; void that(bool ok,string what){if(ok){self.passed+=1;println("PASS: "+what);}else{self.failed+=1;println("FAIL: "+what);}} }
+struct Shake { int up;int least_up;int lean;int least_lean;int off;int ticks; }
+// A seat that goes up and down, and to and fro, as a sine; what he does in the last two seconds of twelve.
+Shake shaken(Manner_ m,int tall,int long_,int milli){Sitter s=sitter(m);Shake o=new Shake{up:-(1<<40),least_up:1<<40,lean:-(1<<40),least_lean:1<<40,off:0,ticks:0};
+    for(int i=0;i<12000;i+=1){int a=(i*milli/100)%10000;int w=swing_(a);int grown=m_min(i,3000);rides_on_(s,tall*w/1000000*grown/3000,long_*w/1000000*grown/3000);if(i==10000){s.off=0;}if(i>=10000){o.up=m_max(o.up,s.up());o.least_up=m_min(o.least_up,s.up());o.lean=m_max(o.lean,s.lean());o.least_lean=m_min(o.least_lean,s.lean());o.ticks+=1;o.off=s.off;}}return o;}
+// The sine of so many ten-thousandths of a turn, millionths.
+int swing_(int a){int q=a%5000;if(q>2500){q=5000-q;}int s=0;if(q<=1250){s=sine(q*6283185/10000);}else{int c=sine((2500-q)*6283185/10000);s=m_isqrt(1000000000000-c*c);}if(a>=5000){return -s;}return s;}
+// By how much one weight on one spring makes a shaking greater, thousandths: k and c for each unit of weight, w how fast it shakes, thousandths of a radian a second.
+int greater(int k,int c,int w){int ww=w*w/1000000;int cw=c*w/1000;return m_isqrt((k*k+cw*cw)*1000000/m_max((k-ww)*(k-ww)+cw*cw,1));}
+int main(){
+    List<Tainted> a=args(1,8,16);if(a.len()==1){int n=1000;if(a[0]=="long"){n=200000;}Sitter s=sitter(plain_manner());for(int i=0;i<n;i+=1){rides_on_(s,i%500*40,i%300*30);}return 0;}
+    Marks t=new Marks{passed:0,failed:0};Manner_ m=plain_manner();
+    Sitter still=sitter(m);for(int i=0;i<6000;i+=1){rides_on_(still,0,0);}int sinks=G_*(1000-m.irons)/1000/m.seat;t.that(m_abs(-still.up()-sinks)<=sinks/500,$"on a horse that stands he sinks {-still.up()} micrometres into the seat; his weight less what the irons bear, over the spring, is {sinks}");
+    t.that(m_abs(still.lean()-m.lean)<=2000,$"and leans as he means to, {still.lean()} against {m.lean} millionths of a radian");
+    // 1.9 strides a second, 15 mm up and down: he never leaves the seat, so one weight on one spring gives the answer.
+    int w=11938;Shake s=shaken(m,15000,0,1900);int got=(s.up-s.least_up)/2*1000/15000;int want=greater(m.seat,m.seat_slows+m.irons_slow,w);t.that(s.off==0,"over 15 mm, 1.9 times a second, he stays down in the saddle");t.that(m_abs(got-want)*100<=want*2,$"and goes {got} thousandths as far as the horse; by the formula {want}");
+    int high=greater(m.seat,m.seat_slows+m.irons_slow,62832);Shake fast=shaken(m,400,0,10000);int f=(fast.up-fast.least_up)/2*1000/400;t.that(m_abs(f-high)<=20,$"ten times a second it hardly reaches him: {f} against {high} thousandths");
+    // The trunk by itself: a stick stood on its end and sprung, shaken to and fro at its foot. Small swings, held upright.
+    Manner_ up=plain_manner();up.lean=0;Shake r=shaken(up,0,3000,1900);int k=up.back-G_/1000/up.tall;int foot=3000*(w*w/1000000)/up.tall*1000/1000;int cw=up.back_slows*w/1000;int ww=w*w/1000000;int lean=foot*1000/m_max(m_isqrt((k-ww)*(k-ww)+cw*cw),1);int is=(r.lean-r.least_lean)/2;t.that(m_abs(is-lean)*100<=lean*4,$"pushed 3 mm to and fro at the hips he rocks {is} millionths of a radian; by the formula {lean}");
+    // Thrown harder than his weight can hold him down, he leaves the seat.
+    Shake hard=shaken(m,90000,0,1900);t.that(hard.off>0,$"over 90 mm, where the horse drops faster than he can fall, he is clear of the seat for {hard.off*100/hard.ticks} in a hundred");
+    println($"seat: {t.passed} passed, {t.failed} failed");if(t.failed>0){return 1;}return 0;}

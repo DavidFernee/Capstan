@@ -1,0 +1,195 @@
+// Keel physics: joint. How two bodies are held together and still allowed to move, and springs between them. world.cap makes these.
+//
+//   Joint j=w.hinge(a,b,x,y,z,ax,ay,az);            a door: b turns on a about an axis through a place in the world
+//   Joint j=w.slider(a,b,x,y,z,ax,ay,az);           a drawer: b slides on a along an axis and does not turn on it
+//   Joint j=w.weld(a,b,x,y,z);                      glued at a place
+//   Joint j=w.ball(a,b,x,y,z,ax,ay,az);             a hip: b turns any way on a. j.cone(angle): the axis may lean no further than that
+//   j.limits(lo,hi);  j.motor(speed,force);  j.spring(stiffness,damping,rest);      along or about a hinge's or slider's axis
+//   j.travel()                                      how far b has turned (radians, -pi to pi) or slid (metres) from where it was made
+//   Strut s=w.strut(a,b,x,y,z,x2,y2,z2,stiffness,damping);                       a spring with a damper between a place on a and one on b
+//
+// Units: m, m/s, radians, rad/s in the engine's numbers (1/2^26). Forces N, or N m about a hinge; stiffness N/m or N m/rad; damping
+// N s/m or N m s/rad: these four in science/real's numbers (1/2^28), because a car's springs do not fit the engine's.
+//
+// HOW IT IS SOLVED. Each thing a joint forbids is a row: a direction in which its two sides may not move apart, or an axis about which
+// they may not turn apart. A row of turning is written as a couple on an arm as long as the lighter body's radius of gyration, so
+// that every row is in m/s and the rows can be put in one table. The five or six rows of a joint are solved together, exactly, and not
+// one after another. A motor, a stop or a spring works through the same table: its blow is given together with what the held rows
+// must give for the joint to stay shut, so a stop at the end of a long door is as firm as one at its middle.
+// A chain or a tree of joints is solved whole: see Limb below. Joints that close a ring, and
+// touches with the ground, are taken in turn with it, over and over, and so are only as good as the number of times round.
+// Springs act half before the move and half after it, as gravity does, so they neither gain nor lose energy over time. A spring must
+// not swing faster than about a fifth of the steps: stiffness over the lighter mass under (1.5 hz)^2. Nothing checks
+// this. Damping is taken as a decay and cannot overshoot, however strong.
+export const int J_BALL=1;export const int J_HINGE=2;export const int J_SLIDER=3;export const int J_WELD=4;
+const int J_HARDEST=8589934592;                   // 128 m/s
+const int J_PI=210828714;                         // pi, 1/2^26
+// The angle of a place y up and x along, radians.
+export int f_angle(int y,int x){int a=f_abs(x);int b=f_abs(y);if(a==0&&b==0){return 0;}int big=f_most(a,b);int t=q_div(f_least(a,b),big);
+    for(int i=0;i<2;i+=1){t=q_div(t,Q_ONE+q_sqrt(Q_ONE+q_mul(t,t)));}int z=q_mul(t,t);int s=Q_ONE/13;s=Q_ONE/11-q_mul(z,s);s=Q_ONE/9-q_mul(z,s);s=Q_ONE/7-q_mul(z,s);s=Q_ONE/5-q_mul(z,s);s=Q_ONE/3-q_mul(z,s);s=q_mul(t,Q_ONE-q_mul(z,s));
+    int r=s;if(b>a){r=(J_PI/2)-r;}if(x<0){r=J_PI-r;}if(y<0){r=-r;}return r;}      // four quarter angles in 1/2^28 are one in 1/2^26
+// What is left of a speed after damping, x at least nought: (1 + x/2) / (1 + 3x/2 + x2). It agrees with e to the -x to the second power,
+// never overshoots, and falls as 1 / 2x for a very strong damper, which is just what makes such a damper creep at force over damping. 1/2^28.
+export int decay(int x){int y=q_min(x,q_int(50000));return q_div(Q_ONE+y/2,Q_ONE+q_mul(y,q_int(3)/2+y));}
+
+export struct Joint {
+    int kind;int a;int b;List<int> la;List<int> lb;List<int> fa;List<int> fb;            // bodies; the place on each; three axes on each, along its own. The first is the joint's
+    int rows;int part_a;int part_b;int light;int arm;                                 // rows held; what a blow of one gives each centre; the lighter mass, kg; the couple's arm, m
+    List<int> n;List<int> ma;List<int> mb;List<int> sa;List<int> sb;List<int> ta;List<int> tb;    // for each row: its direction; its moments, m; the spin and the rate of turn a blow gives each
+    List<int> k;List<int> d;int most;List<int> e;List<int> c;int soft;                // the table, factored, and what it was divided by; the answer; what the held rows give for one of the free row; how that yields
+    List<int> p;List<int> g;                                                            // blows of the two halves; the seventh is the free row's motor
+    bool stops;int lo;int hi;int push_lo;int push_hi;                                   // stops, and what they gave
+    int target;int force;int stiff;int damp;int rest;int q;bool turns;                 // motor; spring; where it is now
+    List<int> wa;List<int> wb;                                                           // the axes along the world's
+    void limits(int from,int to){self.lo=from;self.hi=to;self.stops=true;}
+    void cone(int angle){self.lo=-angle;self.hi=4*F_ONE;self.stops=true;}
+    void motor(int speed,int most_){self.target=speed;self.force=most_;}
+    void spring(int stiffness,int damping,int at_){self.stiff=stiffness;self.damp=damping;self.rest=at_;}
+    int travel(){return self.q;}
+    bool free_row(){return self.kind==J_HINGE||self.kind==J_SLIDER||(self.kind==J_BALL&&self.stops);}
+
+    void weigh(Rigid a,Rigid b){int m=f_least(a.mass,b.mass);int k_=0;if(a.held){m=b.mass;k_=b.k;}else if(b.held){m=a.mass;k_=a.k;}else if(a.mass<b.mass){k_=a.k;}else{k_=b.k;}
+        self.light=m;self.part_a=0;self.part_b=0;if(!a.held){self.part_a=q_to_f(q_div(m,a.mass));}if(!b.held){self.part_b=q_to_f(q_div(m,b.mass));}self.arm=f_most(f_root(k_)*64,F_ONE/1000);}
+    void axes(Rigid a,Rigid b){for(int i=0;i<9;i+=3){a.arm(self.fa[i],self.fa[i+1],self.fa[i+2]);self.wa[i]=a.h1;self.wa[i+1]=a.h2;self.wa[i+2]=a.h3;b.arm(self.fb[i],self.fb[i+1],self.fb[i+2]);self.wb[i]=b.h1;self.wb[i+1]=b.h2;self.wb[i+2]=b.h3;}}
+    void axes_then(Rigid a,Rigid b){for(int i=0;i<9;i+=3){a.arm_then(self.fa[i],self.fa[i+1],self.fa[i+2]);self.wa[i]=a.h1;self.wa[i+1]=a.h2;self.wa[i+2]=a.h3;b.arm_then(self.fb[i],self.fb[i+1],self.fb[i+2]);self.wb[i]=b.h1;self.wb[i+1]=b.h2;self.wb[i+2]=b.h3;}}
+    int along(List<int> u,int i,List<int> v,int j){return f_dot(u[i],u[i+1],u[i+2],v[j],v[j+1],v[j+2]);}
+    // One row: along a direction at arms from the two centres, or about an axis.
+    void row_(int r,int x,int y,int z,bool turning,int ax,int ay,int az,int bx,int by_,int bz,Rigid a,Rigid b){int o=r*3;
+        if(turning){self.n[o]=0;self.n[o+1]=0;self.n[o+2]=0;int i=f_mul(x,self.arm);int j=f_mul(y,self.arm);int l=f_mul(z,self.arm);self.ma[o]=i;self.ma[o+1]=j;self.ma[o+2]=l;self.mb[o]=i;self.mb[o+1]=j;self.mb[o+2]=l;}
+        else{self.n[o]=x;self.n[o+1]=y;self.n[o+2]=z;self.ma[o]=f_mul(ay,z)-f_mul(az,y);self.ma[o+1]=f_mul(az,x)-f_mul(ax,z);self.ma[o+2]=f_mul(ax,y)-f_mul(ay,x);self.mb[o]=f_mul(by_,z)-f_mul(bz,y);self.mb[o+1]=f_mul(bz,x)-f_mul(bx,z);self.mb[o+2]=f_mul(bx,y)-f_mul(by_,x);}
+        if(!a.held){int i=a.over_k(self.ma[o]);int j=a.over_k(self.ma[o+1]);int l=a.over_k(self.ma[o+2]);self.sa[o]=i;self.sa[o+1]=j;self.sa[o+2]=l;a.turn_for(i,j,l);self.ta[o]=a.h1;self.ta[o+1]=a.h2;self.ta[o+2]=a.h3;}
+        if(!b.held){int i=b.over_k(self.mb[o]);int j=b.over_k(self.mb[o+1]);int l=b.over_k(self.mb[o+2]);self.sb[o]=i;self.sb[o+1]=j;self.sb[o+2]=l;b.turn_for(i,j,l);self.tb[o]=b.h1;self.tb[o+1]=b.h2;self.tb[o+2]=b.h3;}}
+    int yields(int i,int j){int l=self.along(self.n,i*3,self.n,j*3);return f_mul(self.part_a,l+self.along(self.ma,i*3,self.ta,j*3))+f_mul(self.part_b,l+self.along(self.mb,i*3,self.tb,j*3));}
+    // Where it is: turned, slid, or for a ball how far the axis leans, counted downwards so that its stop is a lower one.
+    int where_(int dx,int dy,int dz){if(self.kind==J_HINGE){return f_angle(self.along(self.wb,3,self.wa,6),self.along(self.wb,3,self.wa,3));}if(self.kind==J_SLIDER){return -f_dot(dx,dy,dz,self.wa[0],self.wa[1],self.wa[2]);}
+        if(self.kind==J_BALL&&self.stops){return -f_angle(f_length(self.cross_(0,0),self.cross_(0,1),self.cross_(0,2)),self.along(self.wb,0,self.wa,0));}return 0;}
+    // One part of b's axis i crossed with a's: how far a has turned from b.
+    int cross_(int i,int part){int u=(part+1)%3;int v=(part+2)%3;return f_mul(self.wb[i+u],self.wa[i+v])-f_mul(self.wb[i+v],self.wa[i+u]);}
+    void ready(Rigid a,Rigid b){
+        self.axes(a,b);a.arm(self.la[0],self.la[1],self.la[2]);int ax=a.h1;int ay=a.h2;int az=a.h3;b.arm(self.lb[0],self.lb[1],self.lb[2]);int bx=b.h1;int by_=b.h2;int bz=b.h3;
+        int dx=((a.px-b.px+32)>>6)+ax-bx;int dy=((a.py-b.py+32)>>6)+ay-by_;int dz=((a.pz-b.pz+32)>>6)+az-bz;self.q=self.where_(dx,dy,dz);
+        List<int> w=self.wa;
+        if(self.kind==J_SLIDER){ax-=dx;ay-=dy;az-=dz;self.row_(0,w[3],w[4],w[5],false,ax,ay,az,bx,by_,bz,a,b);self.row_(1,w[6],w[7],w[8],false,ax,ay,az,bx,by_,bz,a,b);}
+        else{self.row_(0,F_ONE,0,0,false,ax,ay,az,bx,by_,bz,a,b);self.row_(1,0,F_ONE,0,false,ax,ay,az,bx,by_,bz,a,b);self.row_(2,0,0,F_ONE,false,ax,ay,az,bx,by_,bz,a,b);}
+        if(self.kind==J_HINGE){self.row_(3,w[3],w[4],w[5],true,0,0,0,0,0,0,a,b);self.row_(4,w[6],w[7],w[8],true,0,0,0,0,0,0,a,b);self.row_(6,w[0],w[1],w[2],true,0,0,0,0,0,0,a,b);}
+        if(self.kind==J_SLIDER||self.kind==J_WELD){int o=self.rows-3;for(int i=0;i<3;i+=1){self.row_(o+i,w[i*3],w[i*3+1],w[i*3+2],true,0,0,0,0,0,0,a,b);}}
+        if(self.kind==J_SLIDER){self.row_(6,w[0],w[1],w[2],false,ax,ay,az,bx,by_,bz,a,b);}
+        if(self.kind==J_BALL&&self.stops){int x=self.cross_(0,0);int y=self.cross_(0,1);int z=self.cross_(0,2);int l=f_length(x,y,z);if(l<F_ONE/1000){x=w[3];y=w[4];z=w[5];l=F_ONE;}self.row_(6,f_div(x,l),f_div(y,l),f_div(z,l),true,0,0,0,0,0,0,a,b);}
+        // L D L', after dividing by the largest.
+        int m=1;for(int i=0;i<self.rows;i+=1){for(int j=0;j<=i;j+=1){int y=self.yields(i,j);self.k[i*6+j]=y;if(i==j){m=f_most(m,y);}}}self.most=m;
+        for(int i=0;i<self.rows;i+=1){for(int j=0;j<=i;j+=1){self.k[i*6+j]=f_div(self.k[i*6+j],m);}}
+        for(int j=0;j<self.rows;j+=1){int v=self.k[j*6+j];for(int t=0;t<j;t+=1){v-=f_mul(f_mul(self.k[j*6+t],self.k[j*6+t]),self.d[t]);}self.d[j]=f_most(v,64);
+            for(int i=j+1;i<self.rows;i+=1){int u=self.k[i*6+j];for(int t=0;t<j;t+=1){u-=f_mul(f_mul(self.k[i*6+t],self.k[j*6+t]),self.d[t]);}self.k[i*6+j]=f_div(u,self.d[j]);}}
+        if(self.free_row()){for(int i=0;i<self.rows;i+=1){self.e[i]=self.yields(i,6);}self.answer();int s=self.yields(6,6);for(int i=0;i<self.rows;i+=1){self.c[i]=self.e[i];s-=f_mul(self.e[i],self.yields(i,6));}self.soft=f_most(s,16);}
+    }
+    // e, from the changes wanted to the blows that make them.
+    void answer(){undo(self.k,self.d,self.most,self.rows,self.e);}
+    void hit(int r,int e,Rigid a,Rigid b){if(e==0){return;}int o=r*3;
+        if(!a.held){int u=f_mul(e,self.part_a);a.vx+=f_mul(u,self.n[o]);a.vy+=f_mul(u,self.n[o+1]);a.vz+=f_mul(u,self.n[o+2]);a.sx+=f_mul(u,self.sa[o]);a.sy+=f_mul(u,self.sa[o+1]);a.sz+=f_mul(u,self.sa[o+2]);a.wx+=f_mul(u,self.ta[o]);a.wy+=f_mul(u,self.ta[o+1]);a.wz+=f_mul(u,self.ta[o+2]);}
+        if(!b.held){int u=-f_mul(e,self.part_b);b.vx+=f_mul(u,self.n[o]);b.vy+=f_mul(u,self.n[o+1]);b.vz+=f_mul(u,self.n[o+2]);b.sx+=f_mul(u,self.sb[o]);b.sy+=f_mul(u,self.sb[o+1]);b.sz+=f_mul(u,self.sb[o+2]);b.wx+=f_mul(u,self.tb[o]);b.wy+=f_mul(u,self.tb[o+1]);b.wz+=f_mul(u,self.tb[o+2]);}}
+    // A blow of the free row, with what keeps the joint shut under it.
+    void hit_free(int e,List<int> sum,Rigid a,Rigid b){if(e==0){return;}self.hit(6,e,a,b);for(int i=0;i<self.rows;i+=1){int u=-f_mul(self.c[i],e);sum[i]=sum[i]+u;self.hit(i,u,a,b);}}
+    int speed(int r,Rigid a,Rigid b){int o=r*3;return f_dot(self.n[o],self.n[o+1],self.n[o+2],a.vx-b.vx,a.vy-b.vy,a.vz-b.vz)+f_dot(self.ma[o],self.ma[o+1],self.ma[o+2],a.wx,a.wy,a.wz)-f_dot(self.mb[o],self.mb[o+1],self.mb[o+2],b.wx,b.wy,b.wz);}
+    // The spring, for half a step: the push, then the decay the damper makes. Then last step's blows again.
+    void begin(bool second,int hz,Rigid a,Rigid b){List<int> sum=self.p;if(second){sum=self.g;}self.push_lo=0;self.push_hi=0;
+        for(int i=0;i<self.rows;i+=1){self.hit(i,sum[i],a,b);}if(!self.free_row()){return;}self.hit(6,sum[6],a,b);
+        if(self.stiff!=0){int l=Q_ONE;if(self.turns){l=f_to_q(self.arm);}int m=q_mul(f_to_q(self.light),l);int f=q_mul(self.stiff,f_to_q(self.q-self.rest));self.hit_free(q_to_f(q_div(f,m)/(hz*2)),sum,a,b);}}
+    // The damper works after every push in the first half and before every push in the second: so the halves mirror each other, and what hangs
+    // on a damped spring hangs where it should.
+    // The joint may not be shut yet, so the damper sees the free row as it will be when it is.
+    void damped(List<int> sum,int hz,Rigid a,Rigid b){if(self.damp==0||!self.free_row()){return;}int l=Q_ONE;if(self.turns){l=f_to_q(self.arm);}int m=q_mul(f_to_q(self.light),l);int x=q_div(q_mul(self.damp,f_to_q(self.soft)),q_mul(m,l))/(hz*2);int v=self.speed(6,a,b);for(int i=0;i<self.rows;i+=1){v-=f_mul(self.c[i],self.speed(i,a,b));}int gone_=f_mul(v,F_ONE-q_to_f(decay(x)));self.hit_free(-f_div(gone_,self.soft),sum,a,b);}
+    void drive(List<int> sum,int hz,Rigid a,Rigid b){if(self.force==0){return;}int l=F_ONE;if(self.turns){l=self.arm;}int most_=q_to_f(q_div(self.force,q_mul(f_to_q(self.light),f_to_q(l)))/(hz*2));
+        int e=f_div(-f_mul(self.target,l)-self.speed(6,a,b),self.soft);int was=sum[6];int now_=f_least(f_most(was+e,-most_),most_);sum[6]=now_;self.hit_free(now_-was,sum,a,b);}
+    // e: the changes wanted, looking ahead to the end of the step, or in the second half of the step now.
+    void wants(bool second,int hz,Rigid a,Rigid b){if(second){for(int i=0;i<self.rows;i+=1){self.e[i]=-self.speed(i,a,b);}return;}a.look_ahead(hz);b.look_ahead(hz);self.gap(hz,a,b);}
+    void alone(bool second,int hz,Rigid a,Rigid b){self.wants(second,hz,a,b);self.answer();if(second){self.give(self.g,a,b);}else{self.give(self.p,a,b);}}
+    void shut(int hz,Rigid a,Rigid b){
+        if(!self.free_row()){return;}self.drive(self.p,hz,a,b);
+        if(self.stops){a.look_ahead(hz);b.look_ahead(hz);self.gap(hz,a,b);int l=F_ONE;if(self.turns){l=self.arm;}
+            int e=f_div(f_mul(self.then_-self.hi,l)*hz,self.soft);int was=self.push_hi;self.push_hi=f_most(was+f_least(e,J_HARDEST),0);self.hit_free(self.push_hi-was,self.p,a,b);
+            e=f_div(f_mul(self.then_-self.lo,l)*hz,self.soft);was=self.push_lo;self.push_lo=f_least(was+f_most(e,-J_HARDEST),0);self.hit_free(self.push_lo-was,self.p,a,b);}}
+    int then_;
+    // e: how far each held row will be open at the end of the step, as the change of speed that would close it. then_: where the free one will be.
+    void gap(int hz,Rigid a,Rigid b){
+        self.sx_(a,b);int dx=self.gx;int dy=self.gy;int dz=self.gz;List<int> r=self.e;int o=3;
+        // The turning rows are along the axes as they were at the start: so read those before they are moved on.
+        List<int> w=self.wa;int o1=w[3];int o2=w[4];int o3=w[5];int q1=w[6];int q2=w[7];int q3=w[8];int u1=w[0];int u2=w[1];int u3=w[2];self.axes_then(a,b);
+        if(self.kind==J_SLIDER){r[0]=f_dot(dx,dy,dz,w[3],w[4],w[5]);r[1]=f_dot(dx,dy,dz,w[6],w[7],w[8]);o=2;}else{r[0]=dx;r[1]=dy;r[2]=dz;}
+        if(self.kind==J_HINGE){int x=self.cross_(0,0);int y=self.cross_(0,1);int z=self.cross_(0,2);r[3]=f_mul(self.arm,f_dot(x,y,z,o1,o2,o3));r[4]=f_mul(self.arm,f_dot(x,y,z,q1,q2,q3));}
+        if(self.kind==J_SLIDER||self.kind==J_WELD){int x=0;int y=0;int z=0;for(int i=0;i<9;i+=3){x+=self.cross_(i,0);y+=self.cross_(i,1);z+=self.cross_(i,2);}x=x/2;y=y/2;z=z/2;r[o]=f_mul(self.arm,f_dot(x,y,z,u1,u2,u3));r[o+1]=f_mul(self.arm,f_dot(x,y,z,o1,o2,o3));r[o+2]=f_mul(self.arm,f_dot(x,y,z,q1,q2,q3));}
+        self.then_=self.where_(dx,dy,dz);w[0]=u1;w[1]=u2;w[2]=u3;w[3]=o1;w[4]=o2;w[5]=o3;w[6]=q1;w[7]=q2;w[8]=q3;
+        for(int i=0;i<self.rows;i+=1){r[i]=f_least(f_most(-r[i]*hz,-J_HARDEST),J_HARDEST);}}
+    int gx;int gy;int gz;
+    void sx_(Rigid a,Rigid b){a.arm_then(self.la[0],self.la[1],self.la[2]);b.arm_then(self.lb[0],self.lb[1],self.lb[2]);self.gx=((a.ex-b.ex+32)>>6)+a.h1-b.h1;self.gy=((a.ey-b.ey+32)>>6)+a.h2-b.h2;self.gz=((a.ez-b.ez+32)>>6)+a.h3-b.h3;}
+    void give(List<int> sum,Rigid a,Rigid b){for(int i=0;i<self.rows;i+=1){sum[i]=sum[i]+self.e[i];self.hit(i,self.e[i],a,b);}}
+    void still(int hz,Rigid a,Rigid b){
+        if(!self.free_row()){return;}self.drive(self.g,hz,a,b);
+        if(self.stops){int near=F_ONE/20000;
+            if(self.q>=self.hi-near){int e=f_div(-self.speed(6,a,b),self.soft);int was=self.push_hi;self.push_hi=f_most(was+e,0);self.hit_free(self.push_hi-was,self.g,a,b);}
+            if(self.q<=self.lo+near){int e=f_div(-self.speed(6,a,b),self.soft);int was=self.push_lo;self.push_lo=f_least(was+e,0);self.hit_free(self.push_lo-was,self.g,a,b);}}}
+    // What a stop gave belongs to this step only.
+    void forget(List<int> sum){int e=self.push_lo+self.push_hi;if(e!=0){for(int i=0;i<self.rows;i+=1){sum[i]=sum[i]+f_mul(self.c[i],e);}}}
+    // Joules stored, science/real's numbers.
+    int stored(){int x=f_to_q(self.q-self.rest);return q_mul(q_mul(self.stiff,x),x)/2;}
+}
+List<int> nil(int n){return new List<int>(n,0);}
+export Joint joint_(int kind,int a,int b){int r=3;if(kind==J_HINGE||kind==J_SLIDER){r=5;}if(kind==J_WELD){r=6;}
+    return new Joint{kind:kind,a:a,b:b,la:nil(3),lb:nil(3),fa:nil(9),fb:nil(9),rows:r,part_a:0,part_b:0,light:0,arm:0,n:nil(21),ma:nil(21),mb:nil(21),sa:nil(21),sb:nil(21),ta:nil(21),tb:nil(21),k:nil(36),d:nil(6),most:0,e:nil(6),c:nil(6),soft:0,p:nil(7),g:nil(7),stops:false,lo:0,hi:0,push_lo:0,push_hi:0,target:0,force:0,stiff:0,damp:0,rest:0,q:0,turns:kind!=J_SLIDER,wa:nil(9),wb:nil(9),then_:0,gx:0,gy:0,gz:0};}
+
+export struct Strut {
+    int a;int b;int a1;int a2;int a3;int b1;int b2;int b3;int stiff;int damp;int rest;                                  // bodies; places on them; N/m; N s/m; length at which it does not push, m
+    int long_;int light;int part_a;int part_b;                                       // length now
+    // Half a step of its push, or of its damper.
+    void kick(int hz,Rigid a,Rigid b,bool damper){
+        a.arm(self.a1,self.a2,self.a3);int ax=a.h1;int ay=a.h2;int az=a.h3;b.arm(self.b1,self.b2,self.b3);int bx=b.h1;int by_=b.h2;int bz=b.h3;
+        int x=((a.px-b.px+32)>>6)+ax-bx;int y=((a.py-b.py+32)>>6)+ay-by_;int z=((a.pz-b.pz+32)>>6)+az-bz;int l=f_length(x,y,z);self.long_=l;if(l<F_ONE/10000){return;}x=f_div(x,l);y=f_div(y,l);z=f_div(z,l);
+        a.yield_(ax,ay,az,x,y,z);int k=f_mul(self.part_a,f_dot(a.h1,a.h2,a.h3,x,y,z));b.yield_(bx,by_,bz,x,y,z);k+=f_mul(self.part_b,f_dot(b.h1,b.h2,b.h3,x,y,z));k=f_most(k,16);int m=f_to_q(self.light);
+        if(!damper){self.along_(-q_to_f(q_div(q_mul(self.stiff,f_to_q(l-self.rest)),m)/(hz*2)),ax,ay,az,bx,by_,bz,x,y,z,a,b);return;}
+        if(self.damp!=0){a.speed_at(ax,ay,az);int v=f_dot(a.h1,a.h2,a.h3,x,y,z);b.speed_at(bx,by_,bz);v-=f_dot(b.h1,b.h2,b.h3,x,y,z);int d=q_div(q_mul(self.damp,f_to_q(k)),m)/(hz*2);self.along_(-f_div(f_mul(v,F_ONE-q_to_f(decay(d))),k),ax,ay,az,bx,by_,bz,x,y,z,a,b);}}
+    void along_(int e,int ax,int ay,int az,int bx,int by_,int bz,int x,int y,int z,Rigid a,Rigid b){int u=f_mul(e,self.part_a);int v=-f_mul(e,self.part_b);a.blow(ax,ay,az,f_mul(u,x),f_mul(u,y),f_mul(u,z));b.blow(bx,by_,bz,f_mul(v,x),f_mul(v,y),f_mul(v,z));}
+    void weigh(Rigid a,Rigid b){int m=f_least(a.mass,b.mass);if(a.held){m=b.mass;}if(b.held){m=a.mass;}self.light=m;self.part_a=0;self.part_b=0;if(!a.held){self.part_a=q_to_f(q_div(m,a.mass));}if(!b.held){self.part_b=q_to_f(q_div(m,b.mass));}}
+    int measure(Rigid a,Rigid b){a.arm(self.a1,self.a2,self.a3);b.arm(self.b1,self.b2,self.b3);self.long_=f_length(((a.px-b.px+32)>>6)+a.h1-b.h1,((a.py-b.py+32)>>6)+a.h2-b.h2,((a.pz-b.pz+32)>>6)+a.h3-b.h3);return self.long_;}
+    int stored(){int x=f_to_q(self.long_-self.rest);return q_mul(q_mul(self.stiff,x),x)/2;}
+}
+
+// ---- trees of joints
+// One body of a tree and the joint by which it hangs from its parent. From the tips in, each body is given the weight of all that hangs on
+// it as its joint feels it; then from the root out, each joint's blow follows. This is exact for a tree, however long (Baraff 1996;
+// Featherstone 1983). The sums are carried to eight figures, and going round again corrects what that leaves.
+// A body's six numbers are its speed and its rate of turn times its radius of gyration, and its weight is in units of its own mass.
+export struct Limb { int body;int joint;int up;bool on_b;                         // which body; which joint, -1 for none; the limb it hangs from, -1 for nothing or something held; it is the joint's b
+    List<int> h;List<int> hl;List<int> hd;int hm;List<int> kl;List<int> kd;int km;List<int> jc;List<int> jp;List<int> x;         // its weight with what hangs on it, factored; the joint's table, factored; the rows as it and its parent feel them; working room
+    List<int> f;List<int> u;List<int> w; }
+export Limb limb_(int body,int joint,int up,bool on_b){return new Limb{body:body,joint:joint,up:up,on_b:on_b,h:nil(36),hl:nil(36),hd:nil(6),hm:0,kl:nil(36),kd:nil(6),km:0,jc:nil(36),jp:nil(36),x:nil(6),f:nil(6),u:nil(6),w:nil(6)};}
+// m, r by r of a table six wide, into L and D after dividing by its largest; answers what it was divided by.
+int factor(List<int> m,int r,List<int> l,List<int> d){int big=1;for(int i=0;i<r;i+=1){big=f_most(big,m[i*7]);}
+    for(int i=0;i<r;i+=1){for(int j=0;j<=i;j+=1){l[i*6+j]=f_div(m[i*6+j],big);}}
+    for(int j=0;j<r;j+=1){int v=l[j*7];for(int t=0;t<j;t+=1){v-=f_mul(f_mul(l[j*6+t],l[j*6+t]),d[t]);}d[j]=f_most(v,64);for(int i=j+1;i<r;i+=1){int u=l[i*6+j];for(int t=0;t<j;t+=1){u-=f_mul(f_mul(l[i*6+t],l[j*6+t]),d[t]);}l[i*6+j]=f_div(u,d[j]);}}
+    return big;}
+// v from what is wanted to what gives it. Small numbers are divided by the largest last, which keeps every figure; large ones first, which
+// keeps them in range: a thin rod's table holds numbers thousands apart.
+void undo(List<int> l,List<int> d,int big,int r,List<int> v){int m=0;for(int i=0;i<r;i+=1){m=f_most(m,f_abs(v[i]));}int first=F_ONE;int after=big;if(m>F_ONE/64){first=big;after=F_ONE;}for(int i=0;i<r;i+=1){v[i]=f_div(v[i],first);}
+    for(int i=0;i<r;i+=1){for(int j=0;j<i;j+=1){v[i]=v[i]-f_mul(l[i*6+j],v[j]);}}for(int i=0;i<r;i+=1){v[i]=f_div(v[i],d[i]);}
+    for(int i=r-1;i>=0;i-=1){for(int j=i+1;j<r;j+=1){v[i]=v[i]-f_mul(l[j*6+i],v[j]);}}for(int i=0;i<r;i+=1){v[i]=f_div(v[i],after);}}
+int dot_six(List<int> j,int r,List<int> v){int o=r*6;return (j[o]*v[0]+j[o+1]*v[1]+j[o+2]*v[2]+j[o+3]*v[3]+j[o+4]*v[4]+j[o+5]*v[5]+F_HALF)>>F_BITS;}
+int part_on(Joint j,bool on_b){if(on_b){return j.part_b;}return j.part_a;}
+void rows_on(Joint j,bool on_b,Rigid b,List<int> to){int l=f_most(f_root(b.k)*64,F_ONE/1000);List<int> m=j.ma;int s=1;if(on_b){m=j.mb;s=-1;}for(int r=0;r<j.rows;r+=1){for(int c=0;c<3;c+=1){to[r*6+c]=s*j.n[r*3+c];to[r*6+3+c]=s*f_div(m[r*3+c],l);}}}
+// How a body alone resists: ones for its speed, and its moments over the largest.
+export void bare(Limb t,Rigid b){List<int> h=t.h;for(int i=0;i<36;i+=1){h[i]=0;}h[0]=F_ONE;h[7]=F_ONE;h[14]=F_ONE;int a=f_div(F_ONE,b.r1);int c=f_div(F_ONE,b.r2);int d=f_div(F_ONE,b.r3);
+    h[21]=f_dot(f_mul(b.m11,b.m11),f_mul(b.m12,b.m12),f_mul(b.m13,b.m13),a,c,d);h[28]=f_dot(f_mul(b.m21,b.m21),f_mul(b.m22,b.m22),f_mul(b.m23,b.m23),a,c,d);h[35]=f_dot(f_mul(b.m31,b.m31),f_mul(b.m32,b.m32),f_mul(b.m33,b.m33),a,c,d);
+    h[27]=f_dot(f_mul(b.m21,b.m11),f_mul(b.m22,b.m12),f_mul(b.m23,b.m13),a,c,d);h[33]=f_dot(f_mul(b.m31,b.m11),f_mul(b.m32,b.m12),f_mul(b.m33,b.m13),a,c,d);h[34]=f_dot(f_mul(b.m31,b.m21),f_mul(b.m32,b.m22),f_mul(b.m33,b.m23),a,c,d);}
+// Everything that hangs on t is in its weight by now: factor it, and hand on to its parent what the joint passes.
+export void weigh_in(Limb t,Joint j,Rigid b,bool passes,Limb parent,Rigid p){
+    t.hm=factor(t.h,6,t.hl,t.hd);if(t.joint<0){return;}rows_on(j,t.on_b,b,t.jc);int n=j.rows;int part=part_on(j,t.on_b);List<int> k=t.kl;
+    for(int r=0;r<n;r+=1){for(int c=0;c<6;c+=1){t.x[c]=t.jc[r*6+c];}undo(t.hl,t.hd,t.hm,6,t.x);for(int q=r;q<n;q+=1){k[q*6+r]=f_mul(part,dot_six(t.jc,q,t.x));}}
+    t.km=factor(k,n,k,t.kd);if(!passes){return;}rows_on(j,!t.on_b,p,t.jp);int pp=part_on(j,!t.on_b);
+    for(int c=0;c<6;c+=1){for(int r=0;r<6;r+=1){t.x[r]=0;if(r<n){t.x[r]=t.jp[r*6+c];}}undo(k,t.kd,t.km,n,t.x);for(int q=c;q<6;q+=1){int s=0;for(int r=0;r<n;r+=1){s+=f_mul(t.jp[r*6+q],t.x[r]);}parent.h[q*6+c]=parent.h[q*6+c]+f_mul(pp,s);}}
+}
+// Tips in: what the changes wanted ask of each parent.
+export void gather_in(Limb t,Joint j,bool passes,Limb parent){for(int i=0;i<6;i+=1){t.u[i]=t.f[i];}undo(t.hl,t.hd,t.hm,6,t.u);if(t.joint<0){return;}
+    for(int r=0;r<j.rows;r+=1){j.e[r]=j.e[r]-dot_six(t.jc,r,t.u);}if(!passes){return;}for(int r=0;r<j.rows;r+=1){t.x[r]=j.e[r];}undo(t.kl,t.kd,t.km,j.rows,t.x);int pp=part_on(j,!t.on_b);
+    for(int c=0;c<6;c+=1){int s=0;for(int r=0;r<j.rows;r+=1){s+=f_mul(t.jp[r*6+c],t.x[r]);}parent.f[c]=parent.f[c]+f_mul(pp,s);}}
+// Root out: each joint's blow, left in its e, and how its body moves for it.
+export void hand_out(Limb t,Joint j,bool passes,Limb parent){if(t.joint<0){for(int i=0;i<6;i+=1){t.w[i]=t.u[i];}return;}
+    if(passes){for(int r=0;r<j.rows;r+=1){j.e[r]=j.e[r]-dot_six(t.jp,r,parent.w);}}undo(t.kl,t.kd,t.km,j.rows,j.e);int part=part_on(j,t.on_b);
+    for(int c=0;c<6;c+=1){int s=0;for(int r=0;r<j.rows;r+=1){s+=f_mul(t.jc[r*6+c],j.e[r]);}t.w[c]=f_mul(part,s);}undo(t.hl,t.hd,t.hm,6,t.w);for(int c=0;c<6;c+=1){t.w[c]=t.w[c]+t.u[c];}}

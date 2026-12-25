@@ -1,0 +1,18 @@
+// The Enterprize under way in a short sea: used by the picture, the film and the checks. She heads towards -x; the seas meet her on the bow.
+// ASSUMED: the sails' push, 5 kN ahead and 9 kN to leeward, 6.5 m above her centre of mass; a helmsman who holds her course with a turning push.
+// Sails steady a ship: as she rolls to windward they meet more wind, and less as she rolls away. The change for each metre a second of their own is
+// half rho A U times the slope of their lift, with A = 190 m2 (published: Wikipedia, Enterprize (replica)), U = 8 m/s and a slope of 3 a radian,
+// both ASSUMED: 2.79 kN.
+const int STEADIES=2793;
+export const int AT_SEA=120;                      // steps a second
+export struct Voyage { World w;Rigid ship;Wetside s;Running r;Air a; }
+export Voyage voyage(int height,int period){Running r=running(height,period,turn_of(38,1),24,800);World w=world(AT_SEA);Rigid b=sea_ship();int _i=w.add(b);w.rest=false;b.moving(-si(2,1),0,0);w.load();Air a=air();a.blows(si(5,1),0,si(6,1));return new Voyage{w:w,ship:b,s:sea_skin(hull_enterprize(),36,14),r:r,a:a};}
+export void sailed(Voyage v,int steps){Rigid b=v.ship;for(int i=0;i<steps;i+=1){v.r.waves.at_step(v.w.ticks,AT_SEA);
+    int sy=f_mul(b.m22,si(65,10));int sz=f_mul(b.m32,si(65,10));int sx=f_mul(b.m12,si(65,10));b.speed_at(sx,sy,sz);b.push_at(sx,sy,sz,-si(5000,1),0,si(9000,1)-b.h3*STEADIES);int off=f_mul(b.m31,F_ONE);b.twist(0,f_mul(off,si(400000,1)/1024)*1024-f_mul(b.wy,si(600000,1)/1024)*1024,0);v.s.afloat(b,v.r.waves,v.a,AT_SEA);v.w.step();}}
+// Her centre of mass in the drawing, whose nought is amidships on the line she is drawn to float at, mm.
+export int drawn_on(Voyage v){return -f_to(v.s.p[0]-si(hull_at(hull_enterprize(),1024,0,-1,0).x,1000),1000);}
+export int drawn_up(Voyage v){return -f_to(v.s.p[1]-si(hull_at(hull_enterprize(),1024,0,-1,0).y,1000),1000);}
+// #1219's drawing, made ready for #1228's renderer. #1219 keeps other things in a sail's colour, for its own painter: here they are plain flax; its flags
+// need that painter too, and are left off. The planks between the wale and the waterline, which #1219 draws bright orange, are given the red-brown of those above, each
+// keeping its own shade: she is one colour down to the water (David, who crews in her, and the photograph on Wikipedia of 16 April 2012).
+export Soup natural(Soup s){Soup o=soup();for(int i=0;i<s.t.len();i+=18){if(s.t[i+1]==FLAG){continue;}for(int k=0;k<18;k+=1){o.t.push(s.t[i+k]);}int c=s.t[i+2];int r=(c>>16)&255;if(s.t[i+1]==CANVAS){o.t[o.t.len()-16]=0xCDBF9F;}else if(s.t[i+1]==PLANK&&(c&255)*4<r){o.t[o.t.len()-16]=((r*0x5C/0x96)<<16)|((r*0x2A/0x96)<<8)|(r*0x1C/0x96);}}o.next=s.next;return o;}

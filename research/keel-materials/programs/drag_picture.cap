@@ -1,0 +1,47 @@
+// drag_picture CLOSE WIDTH SAMPLES        draws the demonstration by following light: build/drag_wide.png, or build/drag_close.png if CLOSE is 1.
+//
+// Every groove, lip and flake is a dent in the surface as deep and wide as its mark says: nothing is made deeper to show. Drawn at a hundred times life: a unit
+// is 0.01 mm. By choice of the drawing, and not from the library: colours, the grain and mottling, that flakes come away unevenly, and that a scratch is paler.
+const int UP_=60000;
+int hundredths(int q){return q_to(q,100000);}
+// A smooth random line through toss_, 0 to 1023, one place in every step.
+int wavers(int x,int step,int k){int i=x/step;int a=toss_(k,i);int b=toss_(k,i+1);return a+(b-a)*(x%step)/step;}
+// How far the surface is below (above, if negative) its first level, off to one side of a mark's middle and that far along it.
+int cut_at(Blemish m,int off,int x,int k){if(m.kind==NO_MARK){return 0;}int o=m_abs(off);int d=hundredths(m.depth);int w=m_max(hundredths(m.width)/2,1);
+    if(m.kind==FLAKES){int reach=w*(350+wavers(x+90000,97,k+m_sign(off))*650/1023)/1000;if(o>=reach){return 0;}return m_max(d*(reach*reach-o*o)*(600+wavers(x+90000,61,k+9)*400/1023)/(reach*reach*1000),1);}
+    if(o<w){return d*(w-o)/w;}int lw=hundredths(m.lip_width);int l=hundredths(m.lip);if(l>0&&lw>0&&o<w+lw){if(m.grained){l=l*wavers(x+90000,140,k+m_sign(off)+20)/512;}return -l*(w+lw-o)/lw;}return 0;}
+int m_sign(int a){if(a<0){return 1;}return 2;}
+int tone_(int rgb,int k){int r=m_clamp(((rgb>>16)&255)*k/1000,0,255);int g=m_clamp(((rgb>>8)&255)*k/1000,0,255);int b=m_clamp((rgb&255)*k/1000,0,255);return (r<<16)|(g<<8)|b;}
+int surface_of(int family){if(family==DUCTILE){return HOT_METAL;}if(family==WOODY){return PLANK;}return MASONRY;}
+struct Row_ { int z;int near_; }
+// Puts v into a rising list, unless something is there already.
+void in_order(List<int> l,int v){int i=l.len();while(i>0&&l[i-1]>v){i-=1;}if(i>0&&l[i-1]==v){return;}l.push(v);for(int k=l.len()-1;k>i;k-=1){l[k]=l[k-1];}l[i]=v;}
+// One slab, its left edge at z0: from za to zb across, in the slab's own hundredths of a mm, the point's groove at 0 and the post's strip from post on.
+void lay_slab(Soup s,Slab_ m,int z0,int za,int zb,int post,int long_,int dx,int fine){
+    List<int> cols=new List<int>();int w=hundredths(m.claw.width)/2+hundredths(m.claw.lip_width)+60;int z=za;while(z<zb){cols.push(z);int step=600;if(z+step> -w&&z<w){step=fine;}else if(z+step>post&&z<post+5000){step=150;}z+=step;}cols.push(zb);
+    // A line of the grid down the middle and the edges of every scratch, so that none falls between two.
+    for(int q=0;q<m.grit.len();q+=1){int mid=post+hundredths(m.at_[q]);int e=m_max(hundredths(m.grit[q].width)/2,2);int lw=hundredths(m.grit[q].lip_width);if(mid-e-lw<=za||mid+e+lw>=zb){continue;}in_order(cols,mid);in_order(cols,mid-e);in_order(cols,mid+e);in_order(cols,mid-e/2);in_order(cols,mid+e/2);if(lw>0){in_order(cols,mid-e-lw);in_order(cols,mid+e+lw);}}
+    int g=group(s);int n=cols.len();List<int> last=new List<int>();int rows=long_/dx;int run=long_*3/4;
+    for(int i=0;i<=rows;i+=1){if(i%24==0){g=group(s);}int x=i*dx-long_/2;List<int> now_=new List<int>();
+        for(int c=0;c<n;c+=1){int down=0;int u=cols[c];if(x> -run/2){if(m_abs(u)<w){down=cut_at(m.claw,u,x,31);}if(u>post-200&&u<post+5200){for(int q=0;q<m.grit.len();q+=1){int off=u-post-hundredths(m.at_[q]);if(m_abs(off)<60){int d=cut_at(m.grit[q],off,x,50+q);if(m_abs(d)>m_abs(down)){down=d;}}}}
+            int in_=x+run/2;if(in_<400){down=down*in_/400;}}now_.push(down);}
+        if(i>0){for(int c=0;c+1<n;c+=1){int u=cols[c];int deep=m_max(m_max(now_[c],now_[c+1]),m_max(last[c],last[c+1]));int rgb=0x7E3A22;int mat=surface_of(m.family);
+            if(m.family==WOODY){int t=880+wavers(u+20000,170,3)*170/1023+wavers(u*3+x/40+90000,190,4)*90/1023;rgb=tone_(0x8A4226,t);if(deep>0){rgb=tone_(0xC07A4A,t);}}
+            else if(m.family==DUCTILE){rgb=0xC4754E;if(deep>0){rgb=0xE09A72;}}
+            else if(m.name=="glass"){mat=GLASS;rgb=0x9FC4BE;if(deep>0){mat=MASONRY;rgb=0xDDE8E6;}}
+            else{int t=820+toss_(toss_(x/40+400,7)+u/30+400,x/40+u/30*3)*150/1023+wavers(u+x/3+90000,310,5)*150/1023;rgb=tone_(0x9E4F38,t);if(deep>0){rgb=tone_(0xC98468,t);}}
+            quad(s,g,mat,rgb,p3(x-dx,UP_-last[c],z0+u-za),p3(x-dx,UP_-last[c+1],z0+cols[c+1]-za),p3(x,UP_-now_[c+1],z0+cols[c+1]-za),p3(x,UP_-now_[c],z0+u-za),0,0,0,0);}}
+        last=now_;}
+    // Its front and sides, 12 mm deep.
+    int edge=0x5E2C1A;int em=surface_of(m.family);if(m.family==DUCTILE){edge=0xA05C3C;}if(m.name=="brick"){edge=0x8A4430;}if(m.name=="glass"){edge=0x5F8F86;em=PAINT;}int a=z0;int b=z0+zb-za;int lo=UP_-1200;int f=rows*dx-long_/2;int k=-long_/2;
+    quad(s,0,em,edge,p3(f,UP_,a),p3(f,UP_,b),p3(f,lo,b),p3(f,lo,a),0,0,0,0);quad(s,0,em,edge,p3(k,UP_,a),p3(f,UP_,a),p3(f,lo,a),p3(k,lo,a),0,0,0,0);quad(s,0,em,edge,p3(f,UP_,b),p3(k,UP_,b),p3(k,lo,b),p3(f,lo,b),0,0,0,0);quad(s,0,em,edge,p3(k,UP_,b),p3(k,UP_,a),p3(k,lo,a),p3(k,lo,b),0,0,0,0);}
+int main(){
+    List<Tainted> a=args(3,8,48);List<int> v=new List<int>();for(int i=0;i<a.len();i+=1){if(let k=validate_int(a[i])){v.push(k);}}if(v.len()!=3||v[0]<0||v[0]>1||v[1]<160||v[1]>1920||v[2]<1||v[2]>1024){return 2;}
+    bool close_=v[0]==1;List<Slab_> l=slabs_();List<Soup> parts=new List<Soup>();int wide=11000;int long_=20000;int gap=1000;if(close_){wide=2200;long_=3600;gap=160;}int all_=wide*4+gap*3;
+    for(int i=0;i<4;i+=1){Soup s=soup();int z0=(wide+gap)*(3-i)-all_/2;if(close_){lay_slab(s,l[i],z0,-300,wide-300,350,long_,40,6);}else{lay_slab(s,l[i],z0,-2600,wide-2600,2400,long_,150,14);}if(s.bad){println("too many triangles");return 3;}parts.push(s);}
+    Soup bench=soup();int far=all_*3;int y=UP_-1200;quad(bench,0,MASONRY,0x6B6A66,p3(-far,y,-far),p3(-far,y,far),p3(far,y,far),p3(far,y,-far),0,0,0,0);parts.push(bench);
+    if(let here=host_start_directory("write,create")){if(let sc=scene(parts)){int w=v[1];int h=w*9/128*8;
+        int wide_=700;P3 sun=p_unit(p3(-2500,5200,9000));Eye e=aloft(sc,plain(),heaven(sun,330,200),sea(300,900));Lens q=lens(p3(all_*45/100,UP_+all_*85/100,0),p3(all_/60,UP_-500,0),wide_,w,h);
+        int ex=e.meter(q);List<int> light=clean(e.gather(q,v[2],0,h),e.guide,w);string name="drag_wide.png";if(close_){name="drag_close.png";}
+        if(let n=validate_name(name)){if(png_write(here,path_join("research","keel-materials","build",n),e.develop(q,light,ex,0))){return 0;}}return 4;}println("no scene");return 3;}
+    return 1;}

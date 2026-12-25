@@ -1,0 +1,38 @@
+// Keel 1917: seat. How a man moves on a horse that moves under him, worked out and not posed.
+//
+//   Sitter s=sitter(manner(3));   rides_on_(s,up,ahead);   a thousandth of a second on: how high the seat is and how far forward, micrometres
+//   s.up()  s.lean()  s.hand()                              how high his hips are over a still seat, how far he leans forward, millionths of a radian, and how far his free hand is from where he holds it
+//
+// Three weights on springs, and each does only one thing:
+//   HIPS   go up and down on the seat, which can push and never pull, so he may leave it; his irons carry a quarter of him all the while and move with the horse.
+//   TRUNK  is a stick standing on the hips and leaning forward. Its own weight would throw it down, his back holds it, and the horse's coming and going rocks it.
+//   HAND   is a weight on the end of an arm.
+// Whole numbers: micrometres, micrometres a second, millionths of a radian. Safe while the seat keeps within 2 m of nought and 20 m/s, ten times what a horse asks. Nothing is allocated by it.
+//
+// PUBLISHED: somebody sitting shakes most near 5 times a second up and down (M. Toward and M. Griffin, J. Sound and Vibration 330, 2011; T. Fairley and M. Griffin, J. Biomechanics 22, 1989).
+// The seat here is a little softer, 4.8, for a saddle on a horse is no steel bench. SUPPOSED: that, and everything else, among it how stiff a back is held.
+export const int G_=9806650;                             // micrometres a second a second
+export struct Manner_ { int seat;int seat_slows;int irons;int irons_slow;int lean;int back;int back_slows;int tall;int arm;int arm_slows; }
+    // seat: push for each micrometre it is squeezed, a second a second; the same for a back, by the radian, and an arm; slows: for each micrometre a second; irons: thousandths of him they carry; lean: how he means to; tall: from hips to the middle of the trunk's weight, mm
+// No two sit alike: each number is moved by up to a sixth, by lot.
+int bit(int who,int k){int h=(who*7919+k*104729+13)&0xFFFFF;h=(h*48271)%2147483647;h=(h*48271)%2147483647;return h%333-166;}
+export Manner_ plain_manner(){return new Manner_{seat:900,seat_slows:20,irons:250,irons_slow:5,lean:330000,back:190,back_slows:13,tall:330,arm:210,arm_slows:9};}
+export Manner_ manner(int who){Manner_ m=plain_manner();m.seat+=m.seat*bit(who,1)/1000;m.lean+=m.lean*bit(who,2)*2/1000;m.back+=m.back*bit(who,3)/1000;m.arm+=m.arm*bit(who,4)/1000;m.irons+=m.irons*bit(who,5)/1000;return m;}
+// The sine of an angle in millionths of a radian, in millionths; right to a few of them up to one radian.
+export int sine(int a){int s=a*a/1000000;return a-a*s/6000000+a*s/1000000*s/120000000;}
+export struct Sitter { Manner_ m;int y;int vy;int a;int va;int h;int vh;int under;int ahead;int fast;int seen;int off;       // hips, trunk and hand and how fast each goes, all a thousand times finer than what is told; under, ahead: where the seat was; fast: how fast it went forward; seen: ticks so far; off: how many of them he was clear of the seat
+    int up(){return self.y/FINER_;}
+    int lean(){return self.a/FINER_;}
+    int hand(){return self.h/FINER_;} }
+const int FINER_=1000;const int HZ=1000;
+export Sitter sitter(Manner_ m){return new Sitter{m:m,y:0,vy:0,a:m.lean*FINER_,va:0,h:0,vh:0,under:0,ahead:0,fast:0,seen:0,off:0};}
+export void rides_on_(Sitter s,int up,int ahead){Manner_ m=s.m;if(s.seen==0){s.under=up;s.ahead=ahead;s.y=up*FINER_;}
+    int seat_v=(up-s.under)*HZ*FINER_;int go=(ahead-s.ahead)*HZ;int push=0;if(s.seen>1){push=(go-s.fast)*HZ;}int g=G_*FINER_;
+    // Hips.
+    int in_=up*FINER_-s.y;int f=in_*m.seat+(seat_v-s.vy)*m.seat_slows;if(in_<=0||f<0){f=0;s.off+=1;}int a=f+g/1000*m.irons+(seat_v-s.vy)*m.irons_slow-g;
+    // Trunk: thrown forward by its weight, and back when the horse goes forward from under it. What it weighs changes as the hips rise and fall.
+    int lean=s.lean();int si=sine(lean);int stand=1000000-si*si/2000000;int t=((G_+a/FINER_)*si-G_*sine(m.lean)-push*stand)/(m.tall*1000);
+    s.va+=((t-(lean-m.lean)*m.back)*FINER_-s.va*m.back_slows)/HZ;s.a+=s.va/HZ;
+    // Hand: the shoulder goes with the hips.
+    s.vh+=(-s.h*m.arm-s.vh*m.arm_slows-a)/HZ;s.h+=s.vh/HZ;
+    s.vy+=a/HZ;s.y+=s.vy/HZ;s.under=up;s.ahead=ahead;s.fast=go;s.seen+=1;}

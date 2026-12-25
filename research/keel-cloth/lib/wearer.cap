@@ -1,0 +1,246 @@
+// Keel cloth: wearer. Somebody for clothes to be put on: their skin, which holds the clothes up, and their shape, which the
+// clothes lie on, both moved by the eighteen joints of #1219's people/motion.
+//
+//   Wearer who=wearer(person_from(12));
+//   who.stand(joints);                           at once, for the start
+//   who.move(joints);                            a hundredth of a second on
+//
+// UNDER EVERYTHING IS A LAYER THAT CANNOT BE TAKEN OFF. under_layer() covers whoever it is from the neck to the wrists and the
+// ankles, close and opaque, and drawing goes through it (lib/outfit), so whatever the wind does with a skirt there is cloth beneath it.
+// There is no way to ask for less, and a wet cloth is darker here but never any clearer. Please leave it so: see
+// research/keel-k7/ACCEPTABLE-USE.md. Everybody is an adult, by #1219's Build.
+export const int LINING=0x23262B;
+const int UNDER=70;                              // tenths of a millimetre: this layer lies so far inside the surface that clothes rest on, so that cloth stretched between two points of a garment clears it
+const int SMOOTH=8;                              // hundredths of a second: joints come in whole millimetres, and are smoothed over this long
+export opaque struct Wearer {
+    Person who;Skin skin;Tape taped;Shape shape;List<int> hands;List<int> ring;List<int> sum;List<int> at_rest;int at_;bool sleeve;   // the last SMOOTH poses, 156 numbers of the bones, 54 of the joints and 48 of the arms as sleeves go with them, and their sum
+    List<int> to;List<int> bar;List<int> wide;
+    Person person(){return self.who;}
+    Skin body(){return self.skin;}
+    Skin skin_(){return self.skin;}Tape tape(){return self.taped;}
+    Shape on(){return self.shape;}
+    void stand(List<int> j){for(int i=0;i<SMOOTH;i+=1){self.take(j);}self.bring();self.bring();self.shape.settle();}
+    void move(List<int> j){self.take(j);self.bring();}
+    void take(List<int> j){
+        List<int> m=bone_matrices(j,0);for(int i=0;i<54;i+=1){m.push(j[i]);}unrolled(m,j,self.at_rest);int o=self.at_*EACH;for(int i=0;i<EACH;i+=1){self.sum[i]=self.sum[i]+m[i]-self.ring[o+i];self.ring[o+i]=m[i];}self.at_=(self.at_+1)%SMOOTH;
+    }
+    // Where the bones carry a place in the rest pose, tenths of a millimetre (fine: fortieths); into o of a list, in the cloth's units.
+    void carry(P3 p,int bones,int weight,List<int> out_,int o){self.carry_by(p,bones,weight,out_,o,20);}
+    void carry_fine(P3 p,int bones,int weight,List<int> out_,int o){self.carry_by(p,bones,weight,out_,o,80);}
+    // For what goes round an arm: a cuff slides round a wrist that rolls, and is not wound up by it.
+    void carry_sleeve(P3 p,int bones,int weight,List<int> out_,int o){self.sleeve=true;self.carry_by(p,bones,weight,out_,o,20);self.sleeve=false;}
+    void carry_by(P3 p,int bones,int weight,List<int> out_,int o,int parts){
+        int a=m_min(bones&15,12)*12;int b=m_min((bones>>8)&15,12)*12;if(self.sleeve){a=sleeve_bone(a);b=sleeve_bone(b);}List<int> s=self.sum;int v=65535-weight;
+        for(int k=0;k<3;k+=1){int i=a+k*4;int one=(s[i]*p.x+s[i+1]*p.y+s[i+2]*p.z)/parts+s[i+3]*8192;int j=b+k*4;int two=one;if(b!=a){two=(s[j]*p.x+s[j+1]*p.y+s[j+2]*p.z)/parts+s[j+3]*8192;}out_[o+k]=(one/16*v+two/16*weight)/65535*16;}
+    }
+    // The joints as they are now, 256ths of a millimetre.
+    P3 joint(int i){int o=156+i*3;int k=256/SMOOTH;return p3(self.sum[o]*k,self.sum[o+1]*k,self.sum[o+2]*k);}
+    void bring(){
+        P3 hip=self.joint(0);P3 chest=self.joint(1);List<int> t=self.to;List<int> s=self.sum;t[0]=hip.x;t[1]=hip.y;t[2]=hip.z;t[3]=chest.x;t[4]=chest.y;t[5]=chest.z;for(int k=0;k<2;k+=1){P3 u=p_unit(p3(s[k*12+2],s[k*12+6],s[k*12+10]));t[6+k*3]=u.x;t[7+k*3]=u.y;t[8+k*3]=u.z;}self.shape.bring_trunk(t);
+        for(int i=0;i<self.bar.len()/4;i+=1){P3 a=self.joint(self.bar[i*4]);P3 b=self.joint(self.bar[i*4+1]);int u=self.bar[i*4+2];int v=self.bar[i*4+3];t[0]=a.x+(b.x-a.x)*u/1000;t[1]=a.y+(b.y-a.y)*u/1000;t[2]=a.z+(b.z-a.z)*u/1000;t[3]=a.x+(b.x-a.x)*v/1000;t[4]=a.y+(b.y-a.y)*v/1000;t[5]=a.z+(b.z-a.z)*v/1000;self.shape.bring(i,t,0);}
+        List<int> l=self.wide;for(int i=0;i<l.len();i+=8){self.carry(p3(l[i+1],l[i+2],l[i+3]),l[i+7],0,t,0);self.carry(p3(l[i+4],l[i+5],l[i+6]),l[i+7],0,t,3);for(int k=0;k<6;k+=1){t[k]=t[k]/256;}self.shape.bring(l[i],t,0);}
+    }
+    // A rod that goes with one bone: two places in the rest pose, tenths of a millimetre. A head, for what hangs from it.
+    void on_a_bone(P3 a,P3 b,int ra,int rb,int bones){List<int> l=self.wide;int k=self.shape.rod(a,b,ra,rb);self.shape.arm[k]=2;l.push(k);l.push(a.x);l.push(a.y);l.push(a.z);l.push(b.x);l.push(b.y);l.push(b.z);l.push(bones);}
+    void bone(int a,int b,int from,int to,int ra,int rb){self.bar.push(a);self.bar.push(b);self.bar.push(from);self.bar.push(to);self.shape.rod(p3(0,0,0),p3(0,100,0),ra,rb);}
+}
+export const int ARM_AND_LEG=7;export const int AN_ARM=3;    // rods of each side: three of the arm, four of the leg; the left side first
+const int EACH=258;                              // numbers kept of each pose
+int sleeve_bone(int a){int b=a/12;if(b>=3&&b<=6){return 210+(b-3)*12;}return a;}
+P3 plus3(P3 a,P3 b,int k){return p3(a.x+b.x*k/16384,a.y+b.y*k/16384,a.z+b.z*k/16384);}
+P3 cross_unit(P3 a,P3 b){return p3((a.y*b.z-a.z*b.y)/16384,(a.z*b.x-a.x*b.z)/16384,(a.x*b.y-a.y*b.x)/16384);}
+int along_(P3 a,P3 b){return (a.x*b.x+a.y*b.y+a.z*b.z)/16384;}
+// v turned with whatever turns a to b by the shortest way. An arm held straight up from where it hangs has no shortest way; short of that it is smooth.
+P3 turned_with(P3 a,P3 b,P3 v){P3 w=cross_unit(a,b);int c=m_max(16384+along_(a,b),700);P3 u=cross_unit(w,v);P3 q=cross_unit(w,u);return p3(v.x+u.x+q.x*16384/c,v.y+u.y+q.y*16384/c,v.z+u.z+q.z*16384/c);}
+P3 long_dir(P3 a){return p_unit(p3(a.x*64,a.y*64,a.z*64));}
+// Upper arm and forearm of each side as they would be if they swung from the shoulder and bent at the elbow and never rolled: twelve numbers each, like the bones'.
+void unrolled(List<int> m,List<int> j,List<int> r){
+    P3 cx=p_unit(p3(m[12],m[16],m[20]));P3 cz=p_unit(p3(m[14],m[18],m[22]));P3 cy=p_unit(cross_unit(cz,cx));cz=cross_unit(cx,cy);
+    for(int i=0;i<2;i+=1){int a=(3+i*3)*3;P3 x=cx;P3 y=cy;P3 z=cz;
+        for(int k=0;k<2;k+=1){int s=a+k*3;P3 r0=p3(r[s],r[s+1],r[s+2]);P3 r1=p3(r[s+3]-r[s],r[s+4]-r[s+1],r[s+5]-r[s+2]);P3 n0=p3(j[s],j[s+1],j[s+2]);P3 n1=p3(j[s+3]-j[s],j[s+4]-j[s+1],j[s+5]-j[s+2]);P3 d=long_dir(r1);P3 now_=long_dir(n1);
+            P3 was=p_unit(plus3(plus3(plus3(p3(0,0,0),x,d.x),y,d.y),z,d.z));x=p_unit(turned_with(was,now_,x));y=p_unit(turned_with(was,now_,y));z=p_unit(turned_with(was,now_,z));
+            // As long as this arm is.
+            int more=m_len(p3(n1.x*16,n1.y*16,n1.z*16))*16384/m_max(m_len(p3(r1.x*16,r1.y*16,r1.z*16)),1)-16384;P3 e0=plus3(x,now_,d.x*more/16384);P3 e1=plus3(y,now_,d.y*more/16384);P3 e2=plus3(z,now_,d.z*more/16384);
+            m.push(e0.x);m.push(e1.x);m.push(e2.x);m.push(n0.x-(e0.x*r0.x+e1.x*r0.y+e2.x*r0.z)/16384);m.push(e0.y);m.push(e1.y);m.push(e2.y);m.push(n0.y-(e0.y*r0.x+e1.y*r0.y+e2.y*r0.z)/16384);m.push(e0.z);m.push(e1.z);m.push(e2.z);m.push(n0.z-(e0.z*r0.x+e1.z*r0.y+e2.z*r0.z)/16384);}}
+}
+// How far the skin stands from the middle of a limb, mm: between the mean and the most.
+int limb_wide(Skin k,int part,int along){
+    int all=0;int most=0;for(int i=0;i<16;i+=1){P3 p=k.at(part,along,i*256,0).p;P3 q=k.at(part,along,i*256+2048,0).p;int e=m_len(p_sub(p,q));all+=e;most=m_max(most,e);}return (all/16+most)/40+1;
+}
+export Wearer wearer(Person p){
+    Skin k=skin_of(p.build);Shape s=nobody();Tape tp=measured(k,p.build);Wearer w=new Wearer{who:p,skin:k,taped:tp,shape:s,hands:new List<int>(4,0),ring:new List<int>(EACH*SMOOTH,0),sum:new List<int>(EACH,0),at_rest:rest_joints(),at_:0,sleeve:false,to:new List<int>(12,0),bar:new List<int>(),wide:new List<int>()};
+    for(int i=0;i<12;i+=1){s.t0.push(0);s.t1.push(0);s.tc.push(0);s.tm.push(0);}s.long_=450*256;s.floor_=0;
+    // The trunk, by height and direction, from the skin itself; below the hip joint the thighs stand out further than it does.
+    for(int r=0;r<TRUNK_ROWS;r+=1){int y=TRUNK_LOW+r*TRUNK_STEP;for(int i=0;i<ROUND;i+=1){int b=bearing_of(i);int g=tp.girth(y,b)*256/10;s.trunk.push(g);s.felt.push(g);}}
+    for(int side=0;side<2;side+=1){int o=side*4;int a=3+side*3;int l=9+side*4;
+        int e=limb_wide(k,ON_FOREARM_L+o,30);int h=limb_wide(k,ON_FOREARM_L+o,900);int kn=limb_wide(k,ON_SHIN_L+o,40);
+        w.bone(a,a+1,0,1000,limb_wide(k,ON_ARM_L+o,330)+2,e);w.bone(a+1,a+2,0,1000,e,h);w.bone(a+1,a+2,1000,1430,h+2,h-4);
+        for(int q=side*7;q<s.arm.len();q+=1){s.arm[q]=1;}w.bone(l,l+1,120,1000,limb_wide(k,ON_THIGH_L+o,200),kn);w.bone(l+1,l+2,0,330,kn,limb_wide(k,ON_SHIN_L+o,330));w.bone(l+1,l+2,330,1000,limb_wide(k,ON_SHIN_L+o,330),limb_wide(k,ON_SHIN_L+o,950));w.bone(l+2,l+3,-300,1000,38,26);}
+    return w;
+}
+// Somebody's measurements, taken once and written down: how far they stand out, and which bones carry them, every 8 mm up the trunk and at
+// 64 bearings round it. Every garment is cut from these. To ask the body itself takes some hundred times as long.
+const int TAPE_LOW=8600;const int TAPE_STEP=80;const int TAPE_ROWS=88;const int TAPE_ROUND=64;
+export opaque struct Tape {
+    Skin skin;List<int> far;List<int> held_by;List<int> bare;      // bare: the body itself, which only what is worn next to it is cut from
+    Place at(int part,int along,int bearing,int off){return self.skin.at(part,along,bearing,off);}
+    int girth(int y,int bearing){
+        int v=m_clamp(y-TAPE_LOW,0,(TAPE_ROWS-1)*TAPE_STEP-1);int r=v/TAPE_STEP;int f=v%TAPE_STEP;int u=(bearing&4095)*TAPE_ROUND;int c=u/4096;int g=u%4096;int d=(c+1)%TAPE_ROUND;List<int> t=self.far;int o=r*TAPE_ROUND;int e=o+TAPE_ROUND;
+        int a=t[o+c]*(4096-g)+t[o+d]*g;int b=t[e+c]*(4096-g)+t[e+d]*g;return (a/64*(TAPE_STEP-f)+b/64*f)/TAPE_STEP/64;
+    }
+    // The same of the body itself, before anything is under the clothes.
+    int own_girth(int y,int bearing){List<int> l=self.far;self.far=self.bare;int e=self.girth(y,bearing);self.far=l;return e;}
+    // Two bones, and how much of the second: bones in the high part, the weight in the low sixteen bits.
+    int binding(int y,int bearing){
+        int v=m_clamp(y-TAPE_LOW,0,(TAPE_ROWS-1)*TAPE_STEP-1);int r=v/TAPE_STEP;int f=v%TAPE_STEP;int u=(bearing&4095)*TAPE_ROUND;int c=u/4096;int g=u%4096;int d=(c+1)%TAPE_ROUND;List<int> t=self.held_by;int o=r*TAPE_ROUND;int e=o+TAPE_ROUND;
+        int p=t[o+c];int q=t[o+d];int m=t[e+c];int n=t[e+d];int k=p>>16;if((q>>16)!=k||(m>>16)!=k||(n>>16)!=k){int near=o;if(f*2>=TAPE_STEP){near=e;}if(g>=2048){return t[near+d];}return t[near+c];}
+        int w=(((p&65535)*(4096-g)+(q&65535)*g)/4096*(TAPE_STEP-f)+((m&65535)*(4096-g)+(n&65535)*g)/4096*f)/TAPE_STEP;return (k<<16)|w;
+    }
+}
+export Tape measured(Skin k,Build who){
+    Tape t=new Tape{skin:k,far:new List<int>(),held_by:new List<int>(),bare:new List<int>()};
+    for(int r=0;r<TAPE_ROWS;r+=1){int y=TAPE_LOW+r*TAPE_STEP;int x0=spine_x(y);List<P3> thighs=new List<P3>();
+        if(y<=11200){for(int side=0;side<2;side+=1){for(int i=0;i<16;i+=1){int along=m_clamp((9300-m_min(y,9150))*1000/4200,0,1000);thighs.push(k.at(ON_THIGH_L+side*4,along,i*256,0).p);}}}
+        for(int c=0;c<TAPE_ROUND;c+=1){int b=c*4096/TAPE_ROUND;int d=m_sin(b);int e2=m_cos(b);Place q=k.at(ON_TRUNK,y,b,0);int e=((q.p.x-x0)*d+q.p.z*e2)/16384;
+            // Below the waist what goes round both thighs stands out further than the trunk does.
+            if(y<=11200){int far=0;for(int i=0;i<thighs.len();i+=1){far=m_max(far,((thighs[i].x-x0)*d+thighs[i].z*e2)/16384);}int over=m_max(far-e,0);if(y>9700){over=over*(1024-ease_n2((y-9700)*1024/1500))/1024;}e+=over;}
+            t.far.push(e);t.bare.push(e);t.held_by.push(((q.bones&0xF0F)<<16)|m_clamp(q.weight,0,65535));}}
+    if(who.bust>0){over_a_bra(t,1000);}return t;
+}
+// ---- what is worn under everything ----
+// EVERY WOMAN WEARS A BRA, and every other garment is cut, hung and moved over it. So cloth is never drawn into the hollow between the breasts, nor in beneath them: it
+// goes across from the fullest part of one to the fullest part of the other, and falls from there. This is done to the measurements themselves, which every garment
+// takes and the moving cloth lies on, so that nobody who makes a new garment has to think of it. evenly: thousandths of the hollow that is taken out.
+const int BRA_LOW=11750;const int BRA_HIGH=14250;   // tenths of a millimetre up: the bottom of its band, and where its straps begin
+void over_a_bra(Tape t,int evenly){
+    int n=TAPE_ROUND;List<int> f=t.far;int reach=n*11/72;                                // 55 degrees each way
+    for(int r=0;r<TAPE_ROWS;r+=1){int y=TAPE_LOW+r*TAPE_STEP;if(y<BRA_LOW||y>BRA_HIGH){continue;}int by=m_min(m_min(y-BRA_LOW,BRA_HIGH-y)*evenly/250,evenly);List<int> w=new List<int>();for(int c=0;c<n;c+=1){w.push(f[r*n+c]);}
+        for(int c=n/2;c<=n;c+=1){int j=c%n;int best=w[j];for(int a=1;a<=reach;a+=1){int p=w[(j+n-a)%n];int sa=m_sin(a*4096/n);for(int b=1;b<=reach;b+=1){int q=w[(j+b)%n];int e=p*q/1024*m_sin((a+b)*4096/n)/m_max((p*sa+q*m_sin(b*4096/n))/1024,1);best=m_max(best,e);}}f[r*n+j]=w[j]+(best-w[j])*by/1000;}}
+    // Beneath, the band and the cups fill most of the fold: a straight line from the fullest part down to the band, four fifths of the way out to it.
+    for(int c=n/2;c<=n;c+=1){int j=c%n;int top=0;int full=0;for(int r=0;r<TAPE_ROWS;r+=1){int y=TAPE_LOW+r*TAPE_STEP;if(y>=12300&&y<=13500&&f[r*n+j]>full){full=f[r*n+j];top=r;}}int low=(BRA_LOW-TAPE_LOW)/TAPE_STEP;if(top<=low){continue;}int from=f[low*n+j];
+        for(int r=low;r<top;r+=1){int line=from+(full-from)*(r-low)/(top-low);if(line>f[r*n+j]){f[r*n+j]=f[r*n+j]+(line-f[r*n+j])*evenly*8/10000;}}}
+}
+// The bearing (4096ths) that the square walk of lib/shape calls direction i.
+export int bearing_of(int i){int q=i*4/ROUND;int f=(i*4%ROUND)*1024/ROUND;int c=1024-f;int d=f;int best=0;int far=1<<40;for(int a=0;a<=1024;a+=4){int e=m_abs(m_sin(a)*c-m_cos(a)*d);if(e<far){far=e;best=a;}}return q*1024+best;}
+int ease_n2(int u){int k=m_clamp(u,0,1024);return k*k/1024*(3072-2*k)/1024;}
+// The layer under everything, and hands, head and shoes: made once, and carried by the bones. Fortieths of a millimetre, as #1219 draws people.
+// What is bare, and what is on the head and feet. However this is filled in, the layer covers from the top of the chest to the middle of
+// the thigh, all the way round: arms, throat and lower legs are all that can be asked for.
+export struct Look { bool bare_arms;bool bare_legs;bool low_neck;int hat;int hat_rgb;int band_rgb;int shoe;int shoe_rgb;int sock_rgb;int sock_high;int hose_rgb;bool wrapped;int plume;int bra;int bra_rgb; }   // sock_high: thousandths of the shin; hose_rgb: 0 none; wrapped: puttees, in the colour of the socks; plume: its colour, 0 none; bra: which of lib/bra a woman has on, or -1 for one that is put on as a garment
+export const int ANKLE_BOOTS=0;export const int FLATS=1;export const int HIGH_BOOTS=2;export const int TRAINERS=3;
+export Look plain_look(){return new Look{bare_arms:false,bare_legs:false,low_neck:false,hat:0,hat_rgb:0,band_rgb:0,shoe:ANKLE_BOOTS,shoe_rgb:0x2B211A,sock_rgb:0x23262B,sock_high:0,hose_rgb:0,wrapped:false,plume:0,bra:0,bra_rgb:0xC9B8A6};}
+export Look summer_look(){Look l=plain_look();l.bare_arms=true;l.bare_legs=true;l.low_neck=true;l.bra=5;l.shoe=FLATS;l.shoe_rgb=0xB59A78;return l;}
+// The layer under everything goes straight across a woman's chest too, as all cloth does.
+void goes_across(Soup s,Tape k){List<int> t=s.t;for(int i=0;i<t.len();i+=18){for(int c=0;c<3;c+=1){int q=i+3+c*5;int y=t[q+1];if(y<BRA_LOW||y>BRA_HIGH||t[q]>=0){continue;}int x0=spine_x(y);int x=t[q]-x0;int z=t[q+2];int e=m_isqrt(x*x+z*z);if(e<200){continue;}
+    // Its bearing: near enough by halves, for the cloth and the skin differ little to either side.
+    int lo=2048;int hi=4096;for(int n=0;n<10;n+=1){int m=(lo+hi)/2;if(x*m_cos(m)-z*m_sin(m)>0){lo=m;}else{hi=m;}}int far=k.girth(y,lo)-UNDER;if(far>e){t[q]=x0+x*far/e;t[q+2]=z*far/e;}}}}
+export Soup under_layer(Wearer w,Look l){
+    Person p=w.who;Clothes c0=p.wears;Person k=new Person{name:p.name,build:p.build,face:p.face,hair:p.hair,wears:new Clothes{top:c0.top,legs:c0.legs,shirt:c0.shirt,trousers:c0.trousers,boots:c0.boots,vest:0,hat:m_min(l.hat,1),hat_rgb:0},feels:p.feels};Skin b=w.skin;Soup s=soup();
+    int top=14950;if(l.low_neck){top=13350;}sheath(s,b,ON_TRUNK,8700,top,72,96,-UNDER,CLOTH,LINING);if(p.build.bust>0){goes_across(s,w.taped);}int throat=s.t.len();sheath(s,b,ON_TRUNK,top-100,16280,46,80,0,SKIN,k.face.skin);
+    // Under the jaw the neck goes up inside the head, and in front it is drawn in so as not to come out through the chin.
+    for(int i=throat;i<s.t.len();i+=18){for(int c=0;c<3;c+=1){int q=i+3+c*5;int up=s.t[q+1]-15330;if(up>0&&s.t[q]<350){int by=1000-m_min(up*4/10,220)*m_min(350-s.t[q],300)/300;s.t[q]=s.t[q]*by/1000;s.t[q+2]=s.t[q+2]*by/1000;}}}
+    for(int side=0;side<2;side+=1){int o=side*4;int z=1-side*2;int fore=(4+side*2)*257;int ft=9+side*3;
+        int kin=k.face.skin;
+        if(l.bare_arms){sheath(s,b,ON_ARM_L+o,0,1000,44,40,0,SKIN,kin);sheath(s,b,ON_FOREARM_L+o,0,985,40,36,0,SKIN,kin);}
+        else{sheath(s,b,ON_ARM_L+o,0,1000,36,32,-UNDER,CLOTH,LINING);sheath(s,b,ON_FOREARM_L+o,0,940,32,32,-UNDER,CLOTH,LINING);sheath(s,b,ON_FOREARM_L+o,930,985,3,32,0,SKIN,kin);}
+        w.hands[side]=s.t.len();hand_(s,k,z,fore);w.hands[side+2]=s.t.len();
+        if(l.bare_legs){sheath(s,b,ON_THIGH_L+o,0,480,24,48,-UNDER/2,CLOTH,LINING);int mat=SKIN;int leg=kin;if(l.hose_rgb!=0){mat=CLOTH;leg=l.hose_rgb;}int above=leg;int hid=0;if(l.hose_rgb!=0){hid=-UNDER;}if(l.wrapped&&l.hose_rgb!=0){above=LINING;}sheath(s,b,ON_THIGH_L+o,460,1000,34,48,hid,mat,above);int down=0;if(l.hose_rgb!=0){down=300;sheath(s,b,ON_SHIN_L+o,0,330,20,44,-UNDER*5/2,mat,above);}sheath(s,b,ON_SHIN_L+o,down,1000,56,44,0,mat,leg);
+            if(l.wrapped){for(int q=0;q<11;q+=1){sheath(s,b,ON_SHIN_L+o,90+q*78,90+q*78+92,4,44,30-q%2*9,CLOTH,l.sock_rgb);}}
+            if(l.sock_high>0){sheath(s,b,ON_SHIN_L+o,m_clamp(1000-l.sock_high,120,960),1000,40,44,22,CLOTH,l.sock_rgb);}}
+        else{sheath(s,b,ON_THIGH_L+o,0,1000,44,40,-UNDER,CLOTH,LINING);sheath(s,b,ON_SHIN_L+o,0,1000,44,36,-UNDER,CLOTH,LINING);}
+        shoes(s,l,z,ft);
+    }
+    // Everything so far is in tenths of a millimetre but the shortest hairs, of brows and beards, which come in fortieths as the head does.
+    hair(s,k);if(l.hat>0){headdress(s,l);}for(int i=0;i<s.t.len();i+=18){if(s.t[i+4]>25000){continue;}for(int c=0;c<3;c+=1){int q=i+3+c*5;s.t[q]=s.t[q]*4;s.t[q+1]=s.t[q+1]*4;s.t[q+2]=s.t[q+2]*4;}}head(s,k);raise_features(s);if(l.hat>0&&l.hat!=HEADCLOTH&&l.hat!=VEIL){under_a_hat(s);}if(l.hat==HEADCLOTH){cord(s,l.band_rgb);}return s;
+}
+// Close a hand, 0 to 1024: the fingers curl on from where they hang to round whatever is in it, and the thumb comes over them. Only the joints move; each
+// finger is laid out as #1219 lays it, over the ones that were there.
+export void close_hand(Wearer w,Soup under,int side,int by){
+    int z=1-side*2;int rgb=w.who.face.skin;int bone=(4+side*2)*257;P3 e=p3(0,11700,z*2900);P3 a0=p3(0,9200,z*3700);P3 d=p_unit(p_sub(a0,e));P3 palm=p_unit(p3(-2600,0,-z*15800));P3 across=p_unit(p_cross(d,palm));if(across.x>0){across=p3(-across.x,-across.y,-across.z);}
+    Soup s=soup();for(int i=0;i<4;i+=1){P3 a=p_add(a0,-60+across.x*(330-i*205)/16384,-800+across.y*(330-i*205)/16384-m_abs(i-1)*25,z*240+across.z*(330-i*205)/16384);int len=760;if(i==0){len=690;}if(i==1){len=770;}if(i==3){len=570;}int thick=92;if(i==3){thick=78;}digit(s,rgb,a,d,palm,len,thick,1150+i*110+(2700-1150-i*110)*by/1024,bone);}
+    P3 t=p_add(a0,-300,-160,-z*20);P3 from=p3(d.x-9500,d.y,d.z-z*3500);P3 over=p3(-7200,-13500,-z*9500);digit(s,rgb,t,p_unit(p_mix(from,over,by,1024)),p_unit(p_mix(p3(-3000,-9000,-z*9000),p3(5000,-7000,-z*12000),by,1024)),640,112,620+by*900/1024,bone);
+    int o=w.hands[side+2]-s.t.len();if(o<w.hands[side]){return;}for(int i=0;i<s.t.len();i+=18){for(int c=0;c<3;c+=1){for(int k=0;k<3;k+=1){int q=i+3+c*5+k;under.t[o+q]=s.t[q]*4;}}}
+}
+// ---- on the feet ----
+void shoes(Soup s,Look l,int z,int ft){
+    int rgb=l.shoe_rgb;List<int> t=new List<int>();
+    if(l.shoe==FLATS){ring(t,62,40,z*110,22,26,ft,0);ring(t,44,48,z*110,33,48,ft,0);ring(t,0,58,z*110,36,58,ft,0);ring(t,-60,46,z*112,40,44,ft,0);ring(t,-120,32,z*116,46,29,ft,0);ring(t,-165,22,z*119,38,19,ft,0);ring(t,-186,16,z*119,17,10,ft,0);loft(s,PAINT,rgb,t,22,false,3,0,0);return;}
+    // The upper: heel, instep, waist, ball, toe.
+    ring(t,66,56,z*110,27,40,ft,0);ring(t,46,66,z*110,34,54,ft,0);ring(t,10,72,z*110,36,62,ft,0);ring(t,-34,60,z*111,36,51,ft,0);ring(t,-78,44,z*114,40,35,ft,0);ring(t,-122,35,z*118,42,26,ft,0);ring(t,-160,30,z*120,37,21,ft,0);ring(t,-188,26,z*121,26,16,ft,0);ring(t,-202,23,z*121,10,9,ft,0);loft(s,PAINT,rgb,t,28,false,4,0,0);
+    int high=168;if(l.bare_legs&&l.shoe==ANKLE_BOOTS){high=100;}if(l.shoe==HIGH_BOOTS){high=236;}if(l.shoe==TRAINERS){high=108;}t=new List<int>();if(high>200){ring(t,10,high,z*110,48,51,ft,0);}ring(t,10,m_min(high,168),z*110,43,46,ft,0);ring(t,8,m_min(high-2,104),z*110,40,46,ft,0);ring(t,6,70,z*110,38,50,ft,0);loft(s,PAINT,rgb,t,28,true,3,0,0);
+    int sole=0x14100D;if(l.shoe==TRAINERS){sole=0xE8E8E4;}if(rgb>0xD0D0D0){sole=0xC9C7BE;}
+    // The welt, and a heel under the back of it.
+    t=new List<int>();ring(t,-20,15,z*112,34,5,ft,0);ring(t,-70,14,z*114,42,6,ft,0);ring(t,-120,13,z*118,45,6,ft,0);ring(t,-165,13,z*120,40,6,ft,0);ring(t,-196,14,z*121,27,6,ft,0);ring(t,-210,15,z*121,10,5,ft,0);loft(s,PAINT,sole,t,24,false,3,0,0);
+    t=new List<int>();ring(t,72,14,z*110,22,14,ft,0);ring(t,58,13,z*110,32,13,ft,0);ring(t,26,13,z*110,35,13,ft,0);ring(t,2,13,z*111,34,12,ft,0);ring(t,-24,15,z*112,33,6,ft,0);loft(s,PAINT,sole,t,24,false,3,0,0);
+    // Laces.
+    if(l.shoe==TRAINERS||l.shoe==HIGH_BOOTS){for(int q=0;q<5;q+=1){int x=-26-q*15;int y=108-q*11;int from=s.t.len();tube(s,CLOTH,shade_lace(rgb),p3(x*10,y*10-40,z*1110-170),p3(x*10-60,y*10-20,z*1110+170),22,22,5,true);bind_from(s,from,ft);}}
+}
+int shade_lace(int rgb){if(rgb>0x909090){return 0x8A8A88;}return 0xB8B4A8;}
+// ---- on the head ----
+// Plain shapes. No badge, tally, rank or unit colour is on any of them.
+export const int PEAKED_CAP=1;export const int SAILOR_CAP=2;export const int TRICORNE=3;export const int SLOUCH_UP=4;export const int SLOUCH_DOWN=5;export const int BERET=6;export const int BUSH_HAT=7;export const int BALL_CAP=8;export const int GARRISON_CAP=9;export const int GLENGARRY=10;export const int HELMET=11;export const int COOK_CAP=12;export const int PADDED_HELMET=13;export const int WOLSELEY=14;export const int TURBAN=15;export const int KABALAK=16;export const int HEADCLOTH=17;export const int LEMON_SQUEEZER=18;export const int SOFT_CAP=19;export const int VEIL=20;export const int LAMBSKIN=21;export const int ENVERIYE=22;
+export const int CAMO_CLOTH=60;                  // a material of this library: its colour is one of the camouflages of lib/fabric
+int hat_stuff(int rgb){if(rgb<8){return CAMO_CLOTH;}return CLOTH;}
+void crown(Soup s,int mat,int rgb,List<int> t){loft(s,mat,rgb,t,36,true,3,0,0);}
+// A head stays inside its hat, whatever its shape and hair: above the band skin and hair are drawn in and down.
+void under_a_hat(Soup s){for(int i=0;i<s.t.len();i+=18){if(s.t[i+1]!=SKIN&&s.t[i+1]!=HAIR){continue;}for(int c=0;c<3;c+=1){int q=i+3+c*5;int up=s.t[q+1]-1708*40;if((s.t[q+3]&15)==2&&up>0){int by=1000-m_min(up/4,420);s.t[q]=s.t[q]*by/1000;s.t[q+2]=s.t[q+2]*by/1000;s.t[q+1]=1708*40+up/2;}}}}
+// Turns of folded cloth round a cap, each lying on the last and sloping the other way, so that they cross in front. up slope thick: tenths of a millimetre.
+void turns_of(Soup s,int mat,int rgb,int up,int turns,int slope,int thick){
+    for(int q=0;q<turns;q+=1){int lean=(q%2*2-1)*slope;int out_=1010-q*26;int n=64;for(int e=0;e<n;e+=1){int from=s.t.len();tube(s,mat,rgb,round_the_head(up+q*thick*11/10,e*4096/n,out_,lean),round_the_head(up+q*thick*11/10,(e+1)*4096/n,out_,lean),thick*(9+q%2)/10,thick*(9+q%2)/10,8,false);bind_from(s,from,514);}}
+}
+P3 round_the_head(int up,int a,int out_,int lean){return p3(out_*m_sin(a)*107/100/16384+10,up+lean*m_cos(a)/16384,out_*m_cos(a)*84/100/16384);}
+void headdress(Soup s,Look l){
+    int h=l.hat;int c=l.hat_rgb;int m=hat_stuff(c);int b=l.band_rgb;List<int> t=new List<int>();int N=514;
+    if(h==PEAKED_CAP){ring(t,0,1698,0,83,107,N,0);ring(t,0,1730,0,84,108,N,0);crown(s,CLOTH,b,t);t=new List<int>();ring(t,0,1728,0,84,108,N,0);ring(t,-1,1748,0,104,127,N,0);ring(t,-3,1766,0,117,139,N,0);ring(t,-2,1774,0,112,134,N,0);ring(t,0,1778,0,60,75,N,0);ring(t,0,1779,0,4,5,N,0);crown(s,m,c,t);peak(s,PAINT,0x0D0E11,52,9);}
+    if(h==SAILOR_CAP){ring(t,2,1702,0,82,106,N,0);ring(t,2,1748,0,83,107,N,0);crown(s,CLOTH,b,t);t=new List<int>();ring(t,2,1746,0,84,108,N,0);ring(t,2,1762,0,106,129,N,0);ring(t,2,1776,0,108,131,N,0);ring(t,2,1786,0,98,121,N,0);ring(t,2,1789,0,4,5,N,0);crown(s,m,c,t);}
+    if(h==TRICORNE){ring(t,0,1700,0,82,105,N,0);ring(t,0,1750,0,78,100,N,0);ring(t,0,1782,0,62,80,N,0);ring(t,0,1788,0,4,5,N,0);crown(s,m,c,t);brim(s,m,c,1706,128,3);}
+    if(h==SLOUCH_UP||h==SLOUCH_DOWN){ring(t,0,1700,0,82,105,N,0);ring(t,0,1745,0,79,102,N,0);ring(t,0,1784,0,68,90,N,0);ring(t,0,1800,0,52,74,N,0);ring(t,0,1794,0,22,44,N,0);ring(t,0,1790,0,4,6,N,0);crown(s,m,c,t);t=new List<int>();for(int q=0;q<7;q+=1){int out_=3-q/3;ring(t,0,1706+q*5,0,84+out_,107+out_,N,0);ring(t,0,1710+q*5,0,82+out_,105+out_,N,0);}crown(s,CLOTH,b,t);chin_strap(s,0x4A2E1E);int w=2;if(h==SLOUCH_UP){w=1;}brim(s,m,c,1704,172,w);}
+    if(h==BUSH_HAT){ring(t,0,1698,0,82,105,N,0);ring(t,0,1752,0,79,101,N,0);ring(t,0,1778,0,68,88,N,0);ring(t,0,1784,0,4,5,N,0);crown(s,m,c,t);brim(s,m,c,1702,142,2);}
+    if(h==BERET){ring(t,0,1700,0,81,105,N,0);ring(t,0,1716,0,84,108,N,0);crown(s,CLOTH,b,t);t=new List<int>();ring(t,0,1714,0,84,108,N,0);ring(t,2,1738,-10,98,119,N,0);ring(t,4,1754,-20,96,116,N,0);ring(t,4,1766,-20,62,80,N,0);ring(t,4,1768,-20,4,5,N,0);crown(s,m,c,t);}
+    if(h==BALL_CAP){ring(t,1,1696,0,81,105,N,0);ring(t,2,1735,0,80,104,N,0);ring(t,2,1770,0,63,84,N,0);ring(t,1,1786,0,30,38,N,0);ring(t,1,1789,0,4,5,N,0);crown(s,m,c,t);peak(s,m,c,66,3);}
+    if(h==GARRISON_CAP||h==GLENGARRY){int up=0;if(h==GLENGARRY){up=14;}ring(t,2,1700,0,81,106,N,0);ring(t,2,1735,0,66,110,N,0);ring(t,2,1772+up,0,24,106,N,0);ring(t,2,1784+up,0,8,100,N,0);ring(t,2,1785+up,0,2,96,N,0);crown(s,m,c,t);
+        if(h==GLENGARRY){blob(s,CLOTH,0x9E2B2B,0,1802,0,14,12,14,N);for(int q=0;q<2;q+=1){tube(s,CLOTH,0x15171C,p3(1080,17100,-60+q*120),p3(1240,15300,-150+q*300),70,60,4,true);bind_from(s,s.t.len()-18*16,N);}}}
+    if(h==HELMET||h==PADDED_HELMET){ring(t,0,1682,0,97,121,N,0);ring(t,0,1686,0,99,122,N,0);ring(t,0,1735,0,96,117,N,0);ring(t,0,1772,0,87,107,N,0);ring(t,0,1798,0,68,86,N,0);ring(t,0,1815,0,40,52,N,0);ring(t,0,1821,0,4,5,N,0);crown(s,m,c,t);t=new List<int>();ring(t,34,1652,0,66,98,N,0);ring(t,30,1670,0,72,102,N,0);ring(t,24,1696,0,80,108,N,0);loft(s,m,c,t,36,false,3,0,0);chin_strap(s,0x3A3A30);if(h==PADDED_HELMET){for(int q=-1;q<=1;q+=2){blob(s,m,c,6,1655,q*92,36,40,20,N);}}}
+    if(l.plume!=0){for(int q=0;q<46;q+=1){int a=jumble(q,3)-500;int c2=jumble(q,7)-500;P3 p0=p3(a/4,17150,890);P3 p1=p3(a/2-60,18200+c2/3,1010+c2/4);P3 p2=p3(a+260+jumble(q,11)/3,18700+c2/2,960+jumble(q,13)/3);int from=s.t.len();tube(s,CLOTH,l.plume,p0,p1,14,12,4,false);tube(s,CLOTH,l.plume,p1,p2,12,4,4,false);bind_from(s,from,514);}}
+    if(h==WOLSELEY){ring(t,0,1712,0,84,107,N,0);ring(t,0,1745,0,88,112,N,0);ring(t,0,1785,0,80,103,N,0);ring(t,0,1812,0,56,74,N,0);ring(t,0,1824,0,22,28,N,0);ring(t,0,1832,0,12,12,N,0);ring(t,0,1834,0,3,3,N,0);crown(s,m,c,t);t=new List<int>();for(int q=0;q<5;q+=1){int out_=4-q/2;ring(t,0,1714+q*6,0,87+out_,110+out_,N,0);ring(t,0,1719+q*6,0,84+out_,107+out_,N,0);}crown(s,CLOTH,b,t);brim(s,m,c,1716,168,4);chin_strap(s,0x4A2E1E);}
+    if(h==TURBAN){ring(t,2,1700,0,82,105,N,0);ring(t,2,1770,0,76,96,N,0);ring(t,0,1815,0,46,58,N,0);ring(t,0,1835,0,16,20,N,0);ring(t,0,1839,0,3,3,N,0);crown(s,CLOTH,b,t);for(int q=0;q<7;q+=1){int n=28;int slope=(q%2*2-1)*150;int out_=930+q%3*30-q*12;for(int e=0;e<n;e+=1){int a=e*4096/n;int a2=(e+1)*4096/n;P3 u=p3(out_*m_sin(a)*84/100*128/100/16384+20,17120+q*105+slope*m_sin(a)/16384,out_*m_cos(a)/16384);P3 v=p3(out_*m_sin(a2)*84/100*128/100/16384+20,17120+q*105+slope*m_sin(a2)/16384,out_*m_cos(a2)/16384);int from=s.t.len();tube(s,m,c,u,v,115,115,7,false);bind_from(s,from,514);}}}
+    // The kabalak is a long cloth wound over a frame of cane, crossing in front; the enveriye is the same without the frame, softer and lower.
+    if(h==KABALAK){ring(t,0,1698,0,84,107,N,0);ring(t,0,1712,0,90,113,N,0);ring(t,0,1760,0,90,112,N,0);ring(t,0,1788,0,78,98,N,0);ring(t,0,1810,0,56,72,N,0);ring(t,0,1822,0,28,36,N,0);ring(t,0,1825,0,3,3,N,0);crown(s,m,c,t);turns_of(s,m,b,17120,4,130,150);t=new List<int>();ring(t,0,1700,0,84,108,N,0);ring(t,2,1698,0,94,124,N,0);ring(t,2,1701,0,95,125,N,0);ring(t,0,1707,0,84,108,N,0);crown(s,m,c,t);}
+    if(h==ENVERIYE){ring(t,2,1700,0,82,105,N,0);ring(t,2,1745,0,82,105,N,0);ring(t,0,1772,0,64,86,N,0);ring(t,0,1788,0,34,58,N,0);ring(t,0,1791,0,3,20,N,0);crown(s,m,c,t);turns_of(s,m,b,17090,3,170,140);}
+    if(h==LEMON_SQUEEZER){ring(t,0,1700,0,82,105,N,0);ring(t,0,1745,0,78,101,N,0);ring(t,0,1790,0,62,78,N,0);ring(t,0,1822,0,34,40,N,0);ring(t,0,1838,0,12,14,N,0);ring(t,0,1840,0,3,3,N,0);crown(s,m,c,t);t=new List<int>();ring(t,0,1706,0,85,108,N,0);ring(t,0,1736,0,82,105,N,0);crown(s,CLOTH,b,t);brim(s,m,c,1704,160,2);chin_strap(s,0x4A2E1E);}
+    if(h==SOFT_CAP){ring(t,0,1700,0,82,106,N,0);ring(t,0,1732,0,84,108,N,0);ring(t,2,1750,0,104,127,N,0);ring(t,2,1762,0,100,122,N,0);ring(t,2,1768,0,60,75,N,0);ring(t,2,1769,0,3,3,N,0);crown(s,m,c,t);peak(s,m,c,48,8);}
+    if(h==LAMBSKIN){ring(t,0,1698,0,86,109,N,0);ring(t,0,1712,0,94,117,N,0);ring(t,0,1775,0,92,114,N,0);ring(t,0,1792,0,80,100,N,0);ring(t,0,1796,0,3,3,N,0);crown(s,m,c,t);}
+    // The cloth itself is a garment (lib/outfit, headcloth): here is only the double cord that holds it.
+    if(h==COOK_CAP){ring(t,1,1698,0,81,105,N,0);ring(t,2,1748,0,79,103,N,0);ring(t,2,1758,0,70,92,N,0);ring(t,2,1760,0,4,5,N,0);crown(s,m,c,t);}
+}
+export const int CORD_AT=17330;                  // the height of the cord, or of a veil's band, tenths of a millimetre
+// Two turns of black cord round the cloth, as far out as this head needs. Fortieths, as the head is.
+void cord(Soup s,int rgb){
+    List<int> h=head_of(s);for(int q=0;q<2;q+=1){int n=40;for(int e=0;e<n;e+=1){int a=e*4096/n;int c=(e+1)*4096/n;int y=CORD_AT+q*135;int from=s.t.len();int ra=(head_out(h,CORD_AT,a)+125)*4;int rb=(head_out(h,CORD_AT,c)+125)*4;tube(s,CLOTH,rgb,p3(ra*m_sin(a)/16384,y*4,ra*m_cos(a)/16384),p3(rb*m_sin(c)/16384,y*4,rb*m_cos(c)/16384),270,270,8,false);bind_from(s,from,514);}}
+}
+// How far out a head comes, hair and all, tenths of a millimetre: every 8 mm from 1560 mm up and at 32 bearings. For what lies on it.
+export const int HEAD_ROWS=40;export const int HEAD_LOW=15600;export const int HEAD_STEP=80;
+export List<int> head_of(Soup s){
+    List<int> l=new List<int>(HEAD_ROWS*32,0);
+    for(int i=0;i<s.t.len();i+=18){if(s.t[i+1]!=SKIN&&s.t[i+1]!=HAIR){continue;}for(int c=0;c<3;c+=1){int q=i+3+c*5;if((s.t[q+3]&15)!=2){continue;}int y=s.t[q+1]/4-HEAD_LOW;if(y<0||y>=HEAD_ROWS*HEAD_STEP){continue;}int x=s.t[q]/4;int z=s.t[q+2]/4;int o=y/HEAD_STEP*32+head_way(x,z);l[o]=m_max(l[o],m_isqrt(x*x+z*z));}}
+    // Where no corner of the head happened to fall, as far as its neighbours; and never less than the mean of them.
+    for(int pass=0;pass<4;pass+=1){List<int> m=new List<int>();for(int i=0;i<l.len();i+=1){m.push(l[i]);}for(int r=0;r<HEAD_ROWS;r+=1){for(int a=0;a<32;a+=1){int o=r*32+a;int u=m[r*32+(a+1)%32];int v=m[r*32+(a+31)%32];if(m[o]==0){l[o]=m_max(u,v);}else if(u>0&&v>0){l[o]=m_max(m[o],(u+v)/2);}}}}
+    return l;
+}
+int head_way(int x,int z){int best=0;int far=-(1<<40);for(int a=0;a<32;a+=1){int e=x*m_sin(a*128)+z*m_cos(a*128);if(e>far){far=e;best=a;}}return best;}
+export int head_out(List<int> l,int y,int bearing){int v=m_clamp(y-HEAD_LOW,0,(HEAD_ROWS-1)*HEAD_STEP-1);int r=v/HEAD_STEP;int f=v%HEAD_STEP;int u=(bearing&4095)*32;int c=u/4096;int g=u%4096;int d=(c+1)%32;int a=(l[r*32+c]*(4096-g)+l[r*32+d]*g)/4096;int b=(l[r*32+32+c]*(4096-g)+l[r*32+32+d]*g)/4096;return a+(b-a)*f/HEAD_STEP;}
+// A peak out over the eyes: reach in millimetres, and how far it slopes.
+void peak(Soup s,int mat,int rgb,int reach,int slope){
+    int g=group(s);int g2=group(s);int n=16;List<P3> p=new List<P3>();for(int i=0;i<=n;i+=1){int a=2048+520+i*(2048-1040)/n;for(int e=0;e<4;e+=1){int far=0;if(e==1||e==2){far=reach*m_sin((i*2048)/n)/16384;}int up=0;if(e>=2){up=-3;}int x=(107+far)*m_sin(a)/16384;int z=(84+far*8/10)*m_cos(a)/16384;p.push(p3(x*10,(1702+up)*10-far*slope,z*10));}}
+    for(int i=0;i<n;i+=1){P3 a=p[i*4];P3 b=p[i*4+4];P3 c=p[i*4+5];P3 d=p[i*4+1];bound(s,g,mat,rgb,a,514,0,b,514,0,c,514,0);bound(s,g,mat,rgb,a,514,0,c,514,0,d,514,0);a=p[i*4+3];b=p[i*4+7];c=p[i*4+6];d=p[i*4+2];bound(s,g2,mat,rgb,a,514,0,c,514,0,b,514,0);bound(s,g2,mat,rgb,a,514,0,d,514,0,c,514,0);}
+}
+// From above each ear to under the chin.
+void chin_strap(Soup s,int rgb){for(int q=-1;q<=1;q+=2){List<P3> l=new List<P3>();l.push(p3(100,17050,q*830));l.push(p3(-120,16400,q*800));l.push(p3(-480,15800,q*560));l.push(p3(-640,15560,0));for(int i=0;i<3;i+=1){int from=s.t.len();tube(s,CLOTH,rgb,l[i],l[i+1],38,38,5,true);bind_from(s,from,514);}}}
+// A brim all round, so far from the middle. shape: 1 turned up on the left, 2 down all round, 3 turned up in three places, 4 sloping down, further behind.
+void brim(Soup s,int mat,int rgb,int y,int reach,int shape){
+    int n=48;int r=5;int g=group(s);int g2=group(s);List<P3> p=new List<P3>();
+    for(int i=0;i<=n;i+=1){int a=i*4096/n;int up=0;if(shape==1){int d=a;if(d>2048){d=4096-d;}up=1024-ease_n2((d-380)*1024/420);}if(shape==3){up=300+m_max(m_cos(a*3),0)*700/16384;}
+        for(int e=0;e<=r;e+=1){int u=e*1024/r;int in_z=82;int in_x=105;int far=(reach-82)*u/1024;if(shape==4){up=0;}int flat_=far*(1024-up)/1024+far*up/1024*16/100;int rise=far*up/1024;int sag=0;if(shape==4){sag=far*300/1000+far*m_max(m_sin(a),0)/16384/4;}else if(up<200){sag=far*far*7/m_max(reach-82,1)/60;}p.push(p3((in_x+flat_)*m_sin(a)*10/16384,(y+rise-sag)*10,(in_z+flat_)*m_cos(a)*10/16384));}}
+    for(int i=0;i<n;i+=1){for(int e=0;e<r;e+=1){P3 a=p[i*(r+1)+e];P3 b=p[(i+1)*(r+1)+e];P3 c=p[(i+1)*(r+1)+e+1];P3 d=p[i*(r+1)+e+1];bound(s,g,mat,rgb,a,514,0,b,514,0,c,514,0);bound(s,g,mat,rgb,a,514,0,c,514,0,d,514,0);
+        P3 dn=p3(0,-25,0);a=p_add(a,0,dn.y,0);b=p_add(b,0,dn.y,0);c=p_add(c,0,dn.y,0);d=p_add(d,0,dn.y,0);bound(s,g2,mat,rgb,a,514,0,c,514,0,b,514,0);bound(s,g2,mat,rgb,a,514,0,d,514,0,c,514,0);}}
+}

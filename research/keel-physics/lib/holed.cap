@@ -1,0 +1,17 @@
+// Keel physics: holed. A damaged ship on real water, and the water that comes in.
+//
+//   Holed h=holed(siding);   each step, after what else touches her:  h.step(ship,sea,world.ticks,world.hz);
+//
+// Water on her skin is worked out 120 times a second and held between, while the blows of a rock are worked out 1,920 times. What leaks in, from
+// siding.cap's lets_in(), is a weight low in the ship. ASSUMED: it stays amidships, 1.2 m below the line she is drawn to float at, and does not run from side
+// to side, which in truth makes a flooded ship tender; nobody pumps; and only opened seams leak.
+export const int WET_HZ=120;
+export struct Holed { Air still_;Siding s;Wetside skin;int aboard_;int rate;      // m3 aboard; m3 a second; science/real's numbers
+    void step(Rigid b,Swell sea,int ticks,int hz){int each=hz/WET_HZ;if(ticks%each==0){sea.at_step(ticks/each,WET_HZ);self.s.sits=f_to_q(b.y())+self.s.from_y;self.rate=self.s.lets_in()/1000;self.aboard_+=self.rate/WET_HZ;self.skin.press(b,sea,self.still_,WET_HZ);}
+        if(self.aboard_>0){int w=q_to_f(q_mul(q_mul(self.aboard_,sea.density),STANDARD_G));b.arm(q_to_f(self.s.from_x),q_to_f(self.s.from_y-qn(12,10)),0);int x=b.h1;int y=b.h2;int z=b.h3;b.push_at(x,y,z,0,-w,0);}self.skin.carry(b);}
+}
+export Holed holed(Siding s){Wetside k=sea_skin(s.h,36,14);s.from_x=f_to_q(k.p[0]-si(hull_at(s.h,1024,0,-1,0).x,1000));s.from_y=f_to_q(k.p[1]-si(hull_at(s.h,1024,0,-1,0).y,1000));return new Holed{still_:no_air(),s:s,skin:k,aboard_:0,rate:0};}
+// The same ship by the drawing's nought instead of her centre: for drawing, never stepped.
+export void drawn_as(Rigid to,Rigid b,Siding s){b.arm(q_to_f(s.from_x),q_to_f(s.from_y),0);int x=b.h1;int y=b.h2;int z=b.h3;to.put(b.x()+x,b.y()+y,b.z()+z);to.tw=b.qw;to.tx=b.qx;to.ty=b.qy;to.tz=b.qz;to.adopt();}
+// Where she floats at rest with nothing aboard, her centre's height, m.
+export int rests(){return -si(355+29,1000);}

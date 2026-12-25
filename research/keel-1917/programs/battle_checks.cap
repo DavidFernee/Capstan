@@ -1,0 +1,15 @@
+// The charge fought by rules. battle_checks short / long: only ticks, to count memory.
+struct Tally { int out_;int horses;int through;int seconds;int shots; }
+Tally fight(int seeds,Orders o){Tally t=new Tally{out_:0,horses:0,through:0,seconds:0,shots:0};for(int s=1;s<=seeds;s+=1){Battle b=battle(1000+s,o);while(!b.over()&&b.ticks<30*1200){b.tick();}t.out_+=b.count(OUT);t.horses+=b.count(DOWN);t.through+=b.count(THROUGH);t.seconds+=b.ticks/30;t.shots+=b.shot;}return t;}
+void told(string name,Tally t,int n){println($"NOTE: {name}: of 798, {t.out_/n} riders out of action, {t.horses/n} horses down, {t.through/n} through, in {t.seconds/n} s, {t.shots/n} shots fired");}
+int main(){
+    List<Tainted> a=args(1,8,16);if(a.len()==1){int n=30;if(a[0]=="long"){n=30*200;}Battle b=battle(3,orders());b.o.opens=2600;for(int i=0;i<60+n;i+=1){b.tick();}if(b.shot==0){return 1;}return 0;}
+    Tester t=new Tester{passed:0,failed:0};Battle one=battle(7,orders());Battle two=battle(7,orders());bool whole=true;for(int i=0;i<30*330;i+=1){one.tick();two.tick();if(i%300==0){int all=0;for(int s=0;s<5;s+=1){all+=one.count(s);}if(all!=798){whole=false;}}}
+    t.that(one.checksum()==two.checksum(),"the same battle twice agrees to the last bit");t.that(whole,"every rider is always in one state and one only");Battle other=battle(8,orders());for(int i=0;i<30*330;i+=1){other.tick();}t.that(other.checksum()!=one.checksum(),"another seed is another battle");
+    Orders quiet=orders();quiet.rifles=0;quiet.guns=0;Tally none_=fight(1,quiet);t.that(none_.through==798&&none_.shots==0,"with nobody in the trenches all 798 ride through");
+    // 500 m at the trot, the rest and 200 m beyond at the gallop, and the last line two gaps behind: about 500/3.8 + 2,200/9.5 + 730/9.5 s.
+    t.that(none_.seconds>400&&none_.seconds<480,$"they take {none_.seconds} s; 440 by the paces asked");
+    int n=4;Orders up=orders();Tally high=fight(n,up);Orders low=orders();low.lowered=true;Tally down=fight(n,low);told("sights left up",high,n);told("sights brought down",down,n);t.that(high.out_+high.horses<down.out_+down.horses,"with the sights left up fewer riders are lost than with them brought down, over four battles");
+    Orders slow=orders();slow.gallop_at=400;Tally late=fight(n,slow);told("sights up, galloping only the last 400 m",late,n);t.that(late.out_+late.horses>high.out_+high.horses,"trotting until 400 m costs more than galloping from 2,000");
+    println($"battle: {t.passed} passed, {t.failed} failed");if(t.failed>0){return 1;}return 0;
+}

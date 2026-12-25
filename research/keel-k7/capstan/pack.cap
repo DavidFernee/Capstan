@@ -21,7 +21,7 @@ View view(int ex,int ey,int ez,int tx,int ty,int tz,int fov,int sun_az,int sun_e
     return w;
 }
 int emit(Out o,int scene,List<Soup> whole,List<View> views){
-    List<Soup> parts=divide(whole);if(parts.len()>32){return 5;}
+    List<Soup> parts=divide(whole);if(parts.len()>48){return 5;}
     List<Mesh> ms=new List<Mesh>();int nv=0;int ni=0;int raw=0;int dropped=0;
     for(int i=0;i<parts.len();i+=1){
         if(let m=compile_mesh(parts[i])){
@@ -54,11 +54,22 @@ int emit(Out o,int scene,List<Soup> whole,List<View> views){
 void game_view(List<View> views){views.push(view(-27500,3000,25500,6000,9200,-9000,700,159600,14000,340,230,560,295000,1000,17,80,76,240,-3500,15300,5000,17000,0,0));}
 
 int soul(Tainted name){for(int i=0;i<64;i+=1){if(name==$"person{i}"){return i;}}return -1;}
+// part0 to part10: pieces of Enterprize's canvas, scenes.cap.
+int canvas_part(Tainted name){for(int i=0;i<=HOISTS*2;i+=1){if(name==$"part{i}"){return i;}}return -1;}
 int guest_of(Tainted name){for(int i=0;i<GUESTS;i+=1){if(name==$"guest{i}"){return i;}if(name==$"skirt{i}"){return GUESTS+i;}}return -1;}
 // The same people, and the crew, in next to nothing: people/bare.
 int bared(Tainted name){for(int i=0;i<64;i+=1){if(name==$"bare{i}"){return i;}if(i<crew_size()&&name==$"barecrew{i}"){return 64+i;}}return -1;}
+// How far each thing is cut down for a telephone: millimetres, or for people the fortieths of one that they are made in.
+Coarse how_coarse(Tainted name){
+    if(name=="bay"){return new Coarse{cell:1500,slender:110,hair:1,leaves:5};}if(name=="docks"){return new Coarse{cell:300,slender:80,hair:1,leaves:5};}if(name=="westgate"){return new Coarse{cell:420,slender:330,hair:1,leaves:2};}
+    if(name=="port"){return new Coarse{cell:700,slender:260,hair:1,leaves:4};}if(name=="gem"){return new Coarse{cell:240,slender:60,hair:1,leaves:4};}if(name=="almarest"){return new Coarse{cell:120,slender:26,hair:1,leaves:1};}
+    if(name=="stones0"||name=="stones1"||name=="stones2"){return new Coarse{cell:900,slender:900,hair:1,leaves:1};}if(name=="hullrig"||name=="fast"){return new Coarse{cell:26,slender:15,hair:1,leaves:1};}
+    if(name=="ladycutler"){return new Coarse{cell:70,slender:30,hair:1,leaves:1};}if(name=="boxship"||name=="tug"){return new Coarse{cell:260,slender:90,hair:1,leaves:1};}
+    for(int i=0;i<crew_size();i+=1){if(name==$"crew{i}"){return new Coarse{cell:520,slender:400,hair:12,leaves:1};}}
+    return new Coarse{cell:24,slender:14,hair:1,leaves:1};
+}
 int main(){
-    List<Tainted> a=args(1,32,32);if(a.len()!=1){return 1;}
+    List<Tainted> a=args(2,32,64);if(a.len()<1||a.len()>2){return 1;}bool light=false;if(a.len()==2){if(a[1]!="light"){return 1;}light=true;}
     List<Soup> parts=new List<Soup>();List<View> views=new List<View>();int scene=0;
     if(a[0]=="enterprize"){
         ship_parts(parts,enterprize(-1,0));
@@ -71,6 +82,7 @@ int main(){
         Ship v=enterprize_set(1,1,-1);parts.push(v.hull);parts.push(v.gear);parts.push(v.rig);parts.push(v.flags);game_view(views);
     }else if(a[0]=="set0"||a[0]=="set1"||a[0]=="set2"||a[0]=="set3"||a[0]=="set4"||a[0]=="set5"||a[0]=="set6"||a[0]=="set7"||a[0]=="set8"||a[0]=="set9"){
         for(int i=0;i<10;i+=1){if(a[0]==$"set{i}"){parts.push(enterprize_set(1,1,i).canvas);}}game_view(views);
+    }else if(canvas_part(a[0])>=0){parts.push(enterprize_parts(1,1,6,canvas_part(a[0])).canvas);game_view(views);
     }else if(a[0]=="run6"){parts.push(enterprize_set(1,2,6).canvas);game_view(views);
     }else if(a[0]=="almarest"){ship_parts(parts,alma_set(false));game_view(views);
     }else if(a[0]=="tiller"){parts.push(tiller_alone());game_view(views);
@@ -148,6 +160,7 @@ int main(){
     if(let out=host_stdout()){
         Out o=new Out{to:out,part:"",code:new List<string>(),sent:0,status:0};
         for(int i=0;i<256;i+=1){o.code.push(char_str(i));}
+        if(light){Coarse c=how_coarse(a[0]);for(int i=0;i<parts.len();i+=1){parts[i]=lighten(parts[i],c);}}
         return emit(o,scene,parts,views);
     }
     return 6;

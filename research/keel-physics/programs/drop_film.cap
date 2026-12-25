@@ -1,0 +1,24 @@
+// drop_film WIDTH HEIGHT FIRST LAST        a ball and a feather let go together, without air and in it: drop_frame.png, 24 a second, real speed
+export const int MAX_FRAME_LINES=131072;          // Shroud's text wants this from its layout, which wants all the rest of Shroud. The value is Shroud's own.
+void jot(Canvas cv,Font f,int size,int x,int y,int rgb,string s){List<int> c=text_codepoints(s);int _end=draw_glyphs(cv,f,size*256,c,0,c.len(),x*256,y*256,hex_rgb(rgb));}
+struct Drop { World w;Rigid ball_;Rigid feather_;Air a;Vane f;int x; }
+Drop drop(int x,Air a){World w=world(480);w.slope(0,si(4,10));Rigid b=solid_ball(si(13,10),si(5,100));Rigid f=feather_body();b.put(x-si(14,100),si(26,10),0);f.put(x+si(14,100),si(26,10),0);f.turned(0,F_ONE,0,turn_of(35,1));int _i=w.add(b);_i=w.add(f);w.load();return new Drop{w:w,ball_:b,feather_:f,a:a,f:feather(),x:x};}
+void go(Drop d,int steps){for(int i=0;i<steps;i+=1){if(d.ball_.y()>si(6,100)){d.a.on_ball(d.ball_,si(5,100),G_F,480);}if(d.feather_.y()>si(8,1000)){d.f.flutter(d.feather_,d.a,480);}d.w.step();}}
+P3 upon(Rigid b,int x,int y,int z){b.arm(x,y,z);int i=b.h1;int j=b.h2;int k=b.h3;return shown(b.x()+i,b.y()+j,b.z()+k);}
+void plume(Soup s,Rigid b){int g=group(s);for(int i=-5;i<5;i+=1){for(int side=-1;side<=1;side+=2){int x=i*10;int e=x+10;int w0=10-(x*x*x*x)/900000;int w1=10-(e*e*e*e)/900000;P3 p=upon(b,si(x,1000),si(x*x,300000)-si(3,1000),0);P3 q=upon(b,si(e,1000),si(e*e,300000)-si(3,1000),0);P3 r=upon(b,si(e,1000),si(e*e,300000)-si(1,1000),si(side*w1,1000));P3 t=upon(b,si(x,1000),si(x*x,300000)-si(1,1000),si(side*w0,1000));quad(s,g,CLOTH,0xF2EFE6,p,q,r,t,0,0,9,9);quad(s,g,CLOTH,0xF2EFE6,q,p,t,r,0,0,9,9);}bar(s,0xC9B48A,upon(b,si(i*10,1000),si(i*i*100,300000)-si(3,1000),0),upon(b,si(i*10+10,1000),si((i+1)*(i+1)*100,300000)-si(3,1000),0),9);}}
+int main(){
+    List<Tainted> a=args(4,8,48);List<int> n=new List<int>();for(int i=0;i<a.len();i+=1){if(let v=validate_int(a[i])){n.push(v);}}if(n.len()!=4||n[0]<160||n[0]>1920||n[1]<90||n[1]>1200||n[2]<0||n[3]>1000){return 2;}
+    if(let here=host_start_directory("read,write,create")){if(let r=dir_read(here,"lib/shroud/fonts/DejaVuSans-Latin.ttf",16777216)){if(let q=dir_read(here,"lib/shroud/fonts/DejaVuSans-Bold-Latin.ttf",16777216)){if(let f=font_load(r)){if(let b=font_load(q)){
+        Drop one=drop(-si(45,100),no_air());Drop two=drop(si(45,100),air());go(one,0);go(two,0);Weather k=fair();k.sun=p_unit(p3(-6500,11000,9000));k.haze=400000000;Length tiny=millimetres(10);Form none_=new Form{l:tiny,b:tiny,t:tiny,kind:escort(),pf:Q_ONE,pa:Q_ONE};
+        for(int i=0;i<n[3];i+=1){if(i>=n[2]){Soup s=soup();Soup room=soup();scenery(room,MASONRY,0x9C948A,0,-si(5,100),0,si(6,1),si(5,100),si(3,1),0);scenery(room,PAINT,0x34424C,0,si(25,10),-si(5,10),si(6,1),si(25,10),si(2,100),0);for(int m=0;m<=5;m+=1){scenery(room,PAINT,0xD9D4C6,0,si(m*5,10),-si(478,1000),si(6,1),si(2,1000),si(2,1000),0);}scenery(room,PAINT,0xD9D4C6,0,si(15,10),-si(47,100),si(4,1000),si(15,10),si(1,100),0);
+                draw(s,one.ball_,0xA83A28,0xD8CBB0);draw(s,two.ball_,0xA83A28,0xD8CBB0);plume(s,one.feather_);plume(s,two.feather_);List<Soup> all=new List<Soup>();all.push(room);all.push(s);
+                if(let sc=scene(all)){Pixmap p=studio(sc,k).take(lens(shown(0,si(16,10),si(47,10)),shown(0,si(130,100),0),640,n[0],n[1]),new Wake{f:none_,speed:0});int u=p.h/36;Canvas cv=new_canvas(p);
+                    // Half g t^2, until the ball lands.
+                    int t2=one.w.ticks*one.w.ticks;int fell=0;fell=f_to(si(26,10)-one.ball_.y(),1000);int want=f_over(980665*t2,46080000);string theory=$"{want}";if(want>2550){theory="landed";}
+                    jot(cv,b,u*12/10,u*2,u*3,0xFFFFFF,"No air");jot(cv,f,u*8/10,u*2,u*5,0xFFFFFF,$"ball has fallen, mm: {fell}");jot(cv,f,u*8/10,u*2,u*13/2,0xFFFFFF,$"half g t squared: {theory}");jot(cv,f,u*8/10,u*2,u*8,0xFFFFFF,$"feather, mm: {f_to(si(26,10)-one.feather_.y(),1000)}");
+                    int right=p.w-u*17;jot(cv,b,u*12/10,right,u*3,0xFFFFFF,"In air");jot(cv,f,u*8/10,right,u*5,0xFFFFFF,$"ball has fallen, mm: {f_to(si(26,10)-two.ball_.y(),1000)}");jot(cv,f,u*8/10,right,u*13/2,0xFFFFFF,$"feather, mm: {f_to(si(26,10)-two.feather_.y(),1000)}");jot(cv,f,u*8/10,right,u*8,0xFFFFFF,$"feather, mm a second: {f_to(-two.feather_.vy,1000)}");
+                    if(let name=validate_name($"drop_{10000+i}.png")){if(!png_write(here,path_join("research","keel-physics","build","frames",name),p)){return 4;}}else{return 4;}}else{return 3;}}
+            go(one,20);go(two,20);}
+        return 0;}}}}}
+    println("run from the repository root");return 1;
+}
