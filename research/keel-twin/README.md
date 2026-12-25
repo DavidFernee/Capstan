@@ -220,9 +220,17 @@ Bushmaster, Hawkei, Boxer and Abrams, fully laden, each standing on its own spri
 
 ![Its larger room](images/tyntyndyer-inside.jpg)
 
+![The grocer's, 175 Stokes Street, Port Melbourne](images/stokes-street.jpg)
+
+![Its shop](images/stokes-shop.jpg)
+
+![The shop and home in King Street, 1850](images/king-street.jpg)
+
+![The chemist's, 13 Brunswick Street, Fitzroy](images/brunswick-street.jpg)
+
 **Something is invented in every one of these pictures.** [INVENTED.md](INVENTED.md) says what, building by building, and why.
 
-**The Victorian Heritage Register** has 2,431 entries. Thirty-three are touched, nineteen of them as outlines; [victoria/REGISTER.md](victoria/REGISTER.md) counts them. Eleven were described one by one: the Royal Exhibition Building, the shot tower at Clifton Hill, the lighthouse at Cape Otway, La Trobe's Cottage, the Scots' Church, the banking chamber of the Commercial Bank of Australia, Maryborough railway station, the Stick Shed at Murtoa, Anderson's Mill at Smeaton, Royal Terrace, and the court house from the Beechworth Justice Precinct. Royal Terrace is an outline: no size of it was found published. Nor was any of the court house, whose shape follows a photograph. Somebody can climb the 340 steps of the one tower and walk round the gallery of the other. [victoria/REGISTER.md](victoria/REGISTER.md) says what is done, how, and what it would take to do the rest.
+**The Victorian Heritage Register** has 2,431 entries. Thirty-six are touched, twenty-two of them as outlines; [victoria/REGISTER.md](victoria/REGISTER.md) counts them. Eleven were described one by one: the Royal Exhibition Building, the shot tower at Clifton Hill, the lighthouse at Cape Otway, La Trobe's Cottage, the Scots' Church, the banking chamber of the Commercial Bank of Australia, Maryborough railway station, the Stick Shed at Murtoa, Anderson's Mill at Smeaton, Royal Terrace, and the court house from the Beechworth Justice Precinct. Royal Terrace is an outline: no size of it was found published. Nor was any of the court house, whose shape follows a photograph. Somebody can climb the 340 steps of the one tower and walk round the gallery of the other. [victoria/REGISTER.md](victoria/REGISTER.md) says what is done, how, and what it would take to do the rest.
 
 **The town hall of Port Melbourne** is listed by the National Trust and was not found on the Register, so it is not counted there. It is drawn because its published sizes are good enough to test the civic builder: two offices 18 feet wide, a library 62 feet long and four walls of 18 inches make up its 104 feet of front exactly. That the walls are 18 inches is supposed; the sum is why.
 
@@ -234,6 +242,7 @@ Bushmaster, Hawkei, Boxer and Abrams, fully laden, each standing on its own spri
 | `buildings/church` | Churches of one room: length, breadth, eaves, pitch and what is unlike the others make one. Plain front, porch or tower; stone, brick, cobbles or boards; tracery, buttresses, pews and platform |
 | `buildings/row_house` | Terraces of one or two storeys: patterned brick, iron lace, balconies, parapets and name plates, a middle house that stands forward. The rooms are invented |
 | `buildings/passage_house` | One or two storeys about a passage: hotels, homesteads, manses, villas. Hipped, gabled or clipped roofs, dormers, parapets, verandahs of one or two storeys in timber or iron lace, in front or round three sides or four; a passage upstairs that runs through or along the street |
+| `buildings/shop_house` | Shops of two storeys with a home behind and over: shop windows, a door set back between splayed sides, pilasters, pediments, parapet or hipped roof, counters and stocked shelves. The home is invented |
 | `buildings/schoolroom` | Schools of one room, with or without porch, bell and fire |
 | `buildings/civic` | Public buildings put together from plain bodies: storeys, wings, porches and towers joined by doorways, with pediments, trusses, balustrades, steps, and the furniture of a court, a hall and a library. Openings are given by where they are in the world, not along a wall |
 | `buildings/round` | Round towers: walls that taper and still have real openings, stairs that wind up them, floors with a way through |
@@ -285,6 +294,18 @@ The light in a room is then cleaned apart from the colours of things, so boards,
 | Maryborough's verandah, one hollow post | Cast iron | Breaks under 720 kN | Published; its size is supposed |
 
 Wind also takes the air's density and a round tower's share of its push from memory of handbooks. It is steady and as strong low down as high up; openings, stairs and swaying are left out.
+
+### What the years do
+
+`programs/old_age.cap` uses the materials library's tools for walls, arches, chimneys and damp. Two methods made apart from each other agree: the thinnest half circle that stands is 10,749 parts in 100,000 of its radius by the line of thrust here and 10,738 by the library's folding, and the wind that cracks a plain round tower is 253 km/h by both.
+
+| Question | Answer | Rests on |
+|---|---|---|
+| Damp in a brick wall 457 mm thick, on ground that is always wet, open to the air | Stands about 1.0 m high, most of it within two months | How hard it draws and how fast it dries: ASSUMED |
+| The same, sealed with paint or cement on both faces | Climbs to about 3.8 m | That sealing leaves it drying a twentieth as fast: a guess |
+| A parapet like Paterson Street's, 1.26 m high and 300 mm thick | Falls in a steady wind of 264 km/h with sound joints, 183 with 40 mm washed out of each side, 127 if its mortar holds nothing | Thickness and height invented; lime brickwork, published |
+| The same, 2.21 m high | 145, 100 and 89 km/h: height costs far more than age | The same |
+| Port Melbourne's loggia, one arch, loaded until it falls | 15.4 tonnes at the crown, 4.7 a quarter of the way along | Ring supposed 340 mm; brickwork, published |
 
 These are answers about the shapes drawn here, whose thicknesses are mostly supposed. **They say nothing about the safety of the real buildings.** Domes are cut into slices and no hoop is counted on (Heyman): the thinnest half round one comes out at 0.0428 of its radius, where he gives 0.042. One of the mosque's kind would need 326 mm of stone. Mortar's stiffness, Barrabool stone, Hawthorn brick, clay tile and old concrete are not in the materials library yet.
 
@@ -358,7 +379,7 @@ One processor core, 1360 x 768, four samples where an edge passes. An Anzac, 46,
 | Vehicles: springs, tracks, size, standing on rough ground (`programs/land_checks.cap`) | 19 pass |
 | Aircraft and helicopters: standard atmosphere, curves, measuring, the shapes as drawn, rotors (`programs/air_checks.cap`) | 52 pass, including the length, span and height of all fifteen types, three helicopters, and NASA's hovering rotor (Caradonna and Tung, 1981). A spheroid's surface is measured to 1.5% and its volume to 0.7%. This check found the surface 19% too large before it was corrected |
 | Buildings: openings, sun, town, shared models, walking, rain (`programs/build_checks.cap`) | 47 pass. The sun is within 0.02 degrees of PyEphem at two places and dates |
-| The Victorian buildings against their published sizes, where there are any, walked and rained on, and 32 churches, terraces, houses and schools nobody built, to try the types (`programs/vic_checks.cap`) | 82 pass: every published size within 180 mm, no leaks, every room reached |
+| The Victorian buildings against their published sizes, where there are any, walked and rained on, and 40 churches, terraces, houses, shops and schools nobody built, to try the types (`programs/vic_checks.cap`) | 82 pass: every published size within 180 mm, no leaks, every room reached |
 | Structure against known answers (`programs/experiments.cap`) | 12 pass, against answers worked by hand or published |
 | Programs the compiler must refuse (`refused/`) | 8 of 8, each for the reason given |
 
