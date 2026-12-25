@@ -9,7 +9,7 @@
 //   q.blend(p,512).solve(joints,offset);        half way between, written out as joints
 export const int BELL_GAP=52;                    // between two strokes of the bell, hundredths of a second
 export const int STAND=0;export const int HELM=1;export const int HAUL=2;export const int HEAVE=3;export const int THROW=4;export const int FAST=5;
-export const int WALK=6;export const int TEND=7;export const int SIGNAL=8;export const int BOLLARD=9;export const int LOOKOUT=10;export const int REEF=11;export const int RING=12;export const int CLIMB=13;export const int HUG=14;export const int LINE=15;
+export const int WALK=6;export const int TEND=7;export const int SIGNAL=8;export const int BOLLARD=9;export const int LOOKOUT=10;export const int REEF=11;export const int RING=12;export const int CLIMB=13;export const int HUG=14;export const int LINE=15;export const int PLAY=16;
 export int blend_(int a,int b,int k){return a+(b-a)*k/1024;}
 export int wave(int t,int period,int phase){return m_sin((t*4096/period+phase)%4096);}
 // The elbow or knee between a and b, bent towards pole.
@@ -80,6 +80,8 @@ export struct Posture {
         if(!holds){int out_=(b.trunk()-100)*7/10+(b.broad-100)*18/10;self.left=p3(chest.x+(self.left.x-c.x)*a/1000,chest.y+(self.left.y-c.y)*a*103/100000,chest.z+(self.left.z-c.z)*a/1000+out_);self.right=p3(chest.x+(self.right.x-c.x)*a/1000,chest.y+(self.right.y-c.y)*a*103/100000,chest.z+(self.right.z-c.z)*a/1000-out_);}
         self.hip=hip;self.chest=chest;return self;
     }
+    // Sitting on something so high, whose height is nothing to do with their own: the hips stay, and the back is as long as theirs is.
+    Posture sit(Build b){P3 h=self.hip;P3 c=self.chest;int s=b.spine();self.chest=p3(h.x+(c.x-h.x)*s/1000,h.y+(c.y-h.y)*s/1000,h.z+(c.z-h.z)*s/1000);return self;}
     // On a deck that leans, a body stands to the weight it feels and not to the planks. dx, dz: how far the true upright
     // leans from the deck's, in 16384ths of the height. Feet stay; hands go too, unless they have hold of something.
     Posture balance(int dx,int dz,bool holds){
@@ -160,7 +162,7 @@ export struct Actor {
         Posture p=posture(p3(6,918-bob,sway),p3(-38,1371-bob,sway*6/10),turn_,hl,hr,l,r);p.toe_l=stride(u,2);p.toe_r=stride(w,2);return p.gaze(-turn_/4,-8).fit(self.build,false);
     }
     // reach: where the tiller's grip is, for HELM.
-    Posture work(int kind,int t,P3 reach){return self.stance(kind,t,reach).fit(self.build,holding(kind));}
+    Posture work(int kind,int t,P3 reach){if(kind==PLAY){return self.stance(kind,t,reach).sit(self.build);}return self.stance(kind,t,reach).fit(self.build,holding(kind));}
     Posture stance(int kind,int t,P3 reach){
         int who=self.who;int b=self.breath(t);P3 al=p3(10,90,125);P3 ar=p3(10,90,-125);
         // Standing: on one leg, then after a while the other.
@@ -205,6 +207,8 @@ export struct Actor {
             return posture(p3(-10,922,20),p3(-66-off/4,1366+b/2,34),off/3,p3(reach.x+78-off,reach.y+34-m_abs(off)/7,reach.z-14),p3(20,925,-270),p3(-90,90,110),p3(110,90,-130)).gaze(40,-34);}
         if(kind==HUG){return posture(p3(30,948,lean/2),p3(16,1392+b/2,0),0,p3(-330,1160,130),p3(-330,1040,-130),p3(-20,90,125),p3(40,90,-130)).gaze(self.glance(t,120),-30);} // something as long as a leg, upright against the chest
         if(kind==LINE){return posture(p3(78+reach.x/3,896,0),p3(34+reach.x,1338,0),reach.z,p3(-430,1060,40),p3(-430,1060,-40),p3(-150,90,130),p3(215,90,-150)).gaze(self.glance(t,60),-24);} // hand over hand along a line: reach.x how far back they lean on it, reach.z how they are turned; the hands go where linework says
+        if(kind==PLAY){ // sitting on a hatch's rim, 356 mm up, with a concertina on the left knee: reach.x how far the right toes are lifted, reach.y how far they lean to the right with it, reach.z where in the bar they are
+            int nod=reach.z*5/16384;Posture p=posture(p3(330,462,0),p3(292,912+b/2+nod/2,-reach.y),-reach.y*2,p3(110,646,150),p3(110,666,-150),p3(-75,90,165),p3(-125,90,-150));p.toe_r=-reach.x;p.wide=-500;return p.gaze(self.glance(t,150)-reach.y,-34+nod);}
         if(kind==LOOKOUT){int w=self.glance(t,520);return posture(hip,chest,w/4,p3(-20,915,285),p3(-205,1590,-118),al,ar).gaze(w,8);}
         int d=who%3;P3 l=p3(-48,908+b,236);P3 r=p3(-40,906+b,-236);if(d==1){l=p3(190,1010,60);r=p3(195,1000,-55);}if(d==2){l=p3(-95,1010,170);}
         int look=self.glance(t,430);return posture(hip,chest,look/6,l,r,al,ar).gaze(look,-10);

@@ -6,13 +6,13 @@ const int FLEET=74;const int CARGO=76;const int MINI=69;const int STREET=78;    
 export const int FIRST_PART=83;                 // FIRST_GUEST+GUESTS*2
 const int HARNESS=FIRST_PART+HOISTS*2+1;         // one cut for each of the two who go aloft
 export const int HEAVING=HARNESS+2;             // a heaving line; after it a coil by a post, and a monkey's fist
-export const int EYE_PACK=HEAVING+3;export const int RUN_PACK=HEAVING+4;   // slack rope: the eye of a mooring line, twelve lengths of one, and of a heaving line
-export int stage_count(){return HEAVING+6;}
+export const int EYE_PACK=HEAVING+3;export const int RUN_PACK=HEAVING+4;const int CONCERTINA=HEAVING+6;   // slack rope: the eye of a mooring line, twelve lengths of one, and of a heaving line
+export int stage_count(){return HEAVING+7;}
 export string stage_name(int i){
     if(i==0){return "bay";}if(i==1){return "docks";}if(i==2){return "gem";}if(i==3){return "westgate";}if(i==4){return "almarest";}if(i==5){return "hullrig";}
     if(i>6&&i<10){return $"part{LOOSED+i-7}";}if(i>9&&i<12){return $"cup{i-10}";}if(i==FLEET){return "fleet";}if(i==CARGO){return "cargo";}if(i==STREET){return "street";}if(i==MINI||i==MINI+3){return $"mini{(i-MINI)/3}";}if(i<13){return $"set{i-6}";}if(i==13){return "run6";}if(i==14){return "tiller";}if(i==15){return "fender";}if(i==16){return "board";}if(i==17){return "strand";}
     if(i<26){return $"crew{i-18}";}if(i==26){return "dolphin";}if(i==27){return "albatross";}if(i<31){return $"splash{i-28}";}if(i==31){return "port";}if(i==32){return "eye";}if(i<36){return $"set{i-26}";}if(i==36){return "fast";}if(i==37){return "boxship";}if(i==38){return "tug";}if(i<51){return $"spray{i-39}";}if(i<54){return $"stones{i-51}";}
-    if(i==HEAVING){return "heaving";}if(i==HEAVING+1){return "coil";}if(i==HEAVING+2){return "fist";}if(i==EYE_PACK){return "eyesplice";}if(i==RUN_PACK){return "slackline";}if(i==RUN_PACK+1){return "slackheaving";}
+    if(i==HEAVING){return "heaving";}if(i==HEAVING+1){return "coil";}if(i==HEAVING+2){return "fist";}if(i==EYE_PACK){return "eyesplice";}if(i==RUN_PACK){return "slackline";}if(i==RUN_PACK+1){return "slackheaving";}if(i==CONCERTINA){return "concertina";}
     if(i>=HARNESS){return $"harness{i-HARNESS}";}
     if(i>=FIRST_PART&&i<=FIRST_PART+HOISTS*2){return $"part{i-FIRST_PART}";}if(i==LADY){return "ladycutler";}if(i<FIRST_GUEST+GUESTS){return $"guest{i-FIRST_GUEST}";}if(i<FIRST_GUEST+GUESTS*2&&guest_wears(i-FIRST_GUEST-GUESTS).style==DRESS){return $"skirt{i-FIRST_GUEST-GUESTS}";}return "";
 }
@@ -44,7 +44,7 @@ export int director(Voyage v){
     int t=v.time;int b=v.berth_at;if(t>v.again_at-120){int o=v.again_at;if(t<o+40){return 1;}if(t<o+230){return 3;}if(t<o+470){return 6;}if(t<v.shift_at+60){return 1;}if(t<v.shift_at+700){return 5;}if(t<v.shift_at+1700){return 8;}if(t<v.shift_at+2900){return 13;}b=v.last_at;if(t<b-1500){return 0;}}
     if(t<130){return 1;}if(t<330){return 6;}if(t<560){return 3;}if(t<960){return 1;}if(t<GO+300){return 5;}if(t<GO+700){return 2;}int up=aloft_clock(v,t*10);if(up>=0){if(up<1900||up>ALOFT_LONG-1700){return 11;}return 12;}if(t<v.set_at){return 0;}if(t<v.set_at+550){return 3;}
     if(t<ABEAM-330){return 5;}if(t<ABEAM+230){return 9;}if(t<ABEAM+520){return 10;}if(t<v.more_at-900){return 5;}if(t<v.more_at){return 2;}if(t<v.more_at+500){return 3;}if(t<v.more_at+1400){return 7;}if(t<v.more_at+2200){return 0;}
-    if(t<v.hand_at){int k=((t-v.more_at)/1300)%5;if(k==0){return 0;}if(k==1){return 4;}if(k==2){return 5;}if(k==3){return 2;}return 8;}
+    if(listening(v)){return 16;}if(t<v.hand_at){int k=((t-v.more_at)/1300)%5;if(k==0){return 0;}if(k==1){return 4;}if(k==2){return 5;}if(k==3){return 2;}return 8;}
     if(t<v.hand_at+800){return 7;}if(t<v.hand_at+1500){return 0;}if(t<v.hand_at+2300){return 3;}if(t<v.rig_at-20){return 5;}if(t<v.rig_at+70){return 7;}if(t<v.rig_at+390){return 14;}if(t<all_rigged(v)+20){return 15;}if(t<b-1500){return 5;}if(t<b-860){return 2;}if(t<b-330){return 8;}if(t<b-60){return 1;}if(t<b+200){return 6;}if(t<b+400){return 1;}if(t<b+560){return 3;}if(t<b+760){return 6;}return 1;
 }
 // Lady Cutler, and when she is near enough to matter the people dancing on her. now: hundredths of a second.
@@ -95,6 +95,7 @@ export void compose(Voyage v,Stage s,int centi,int cam,int az,int el,int far,int
     else if(k==13){eye_(s,0,-31000,-33000,6500);eye_(s,3,9000,12000,9500);wide=720;}
     else if(k==14){eye_(s,0,1500,-5400,4600);eye_(s,3,2900,-1200,1700);wide=1000;}
     else if(k==15){eye_(s,0,-400,-5600,4000);eye_(s,3,3300,-1200,1700);wide=1000;}
+    else if(k==16){eye_(s,0,700,2080,2800);eye_(s,3,-400,980,2060);wide=880;}   // whoever plays on the hatch
     else{eye_(s,0,-52000,26000,46000);eye_(s,3,26000,-3000,2000);wide=850;}
     if(fov>0){wide=fov;}s.f[6]=wide;pointed(s,fine);
     // Late afternoon in late December: sun due west and 38 degrees up. Light northerly.
@@ -127,6 +128,7 @@ export void compose(Voyage v,Stage s,int centi,int cam,int az,int el,int far,int
         List<int> body=carried_by(v.joint,i*54,grip,wave(now,390+i*7,i*700)/16,v.moods[i].face(kind,now,in_the_sun(s,v,i,c)));if(kind==CLIMB||v.grasps[i*2].hold>0){take_hold(body,v.joint,i*54,v.grasps[i*2],v.grasps[i*2+1]);}carry(s,body);int way=0;if(voyage_hand(v,i,c,5)==1){way=3;}
         draw_(s,18+voyage_hand(v,i,c,6),voyage_hand(v,i,c,1),voyage_hand(v,i,c,2),voyage_hand(v,i,c,3),voyage_hand(v,i,c,4),way+(s.poses<<16),0,0);
         if(geared(v,i,now)){draw_(s,HARNESS+i-2,voyage_hand(v,i,c,1),voyage_hand(v,i,c,2),voyage_hand(v,i,c,3),voyage_hand(v,i,c,4),way+(s.poses<<16),0,0);}
+        if(has_box(v,i,now)&&s.poses<MOST_POSES){carry(s,squeezed(box_at(v,now)));draw_(s,CONCERTINA,voyage_hand(v,i,c,1),voyage_hand(v,i,c,2),voyage_hand(v,i,c,3),voyage_hand(v,i,c,4),way+(s.poses<<16),0,0);}
     }
     touched(v,now);s.f[7546]=v.presses.len();for(int i=0;i<v.presses.len();i+=1){Press q=v.presses[i];int o=7547+i*12;put3(s,o,q.at_);s.f[o+3]=q.back;put3(s,o+4,q.along);s.f[o+7]=q.fore;put3(s,o+8,q.give);s.f[o+11]=q.arc*262144+q.core*4096+q.reach;}
     int thrown=plunge(v,c);if(thrown>=0){draw_(s,39+m_min(thrown*10/75,11),0,0,0,0,3,0,0);}

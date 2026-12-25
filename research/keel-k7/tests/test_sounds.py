@@ -22,4 +22,7 @@ ok(True, "the push of a gun lasts as long as Kinney and Graham say: " + ", ".joi
 S = N("splash"); ok(all(a[1] < b[1] for a, b in zip(S, S[1:])), "the faster a thing falls in, the louder it is")
 C = N("cloud"); pace = math.sqrt(1.4 * 101325 / (1025 * .1 * .9)); assert all(abs(hz / (pace * 1e6 / (4 * mm)) - 1) < .03 for mm, hz in C), C      # Wood: how fast sound goes through water a tenth full of air
 ok(len(C) == 5, "a cloud of bubbles rings as one body, four times as long as it is deep: " + ", ".join(f"{hz / 1000:.0f} Hz at {mm / 1000} m" for mm, hz in C))
+(far, back), = N("wall"); ok(abs(back / (2e6 / far) - 1) < .12, f"a plain wall gives back what a mirror would, the crack and its image in the water: {back} in a million, and {2e6 / far:.0f}")
+Q = N("sea"); db = [20 * math.log10(p / 20) for w, p, white, m in Q]; assert all(abs(white / (3840 * (w / 10) ** 3.41) - 1) < .03 for w, p, white, m in Q), Q
+ok(35 < db[0] < db[1] < db[2] < 60, "a sea with a light wind on it is as quiet as a library, and louder as the wind gets up: " + ", ".join(f"{d:.0f} dB at {w / 10:g} m/s" for d, (w, *_) in zip(db, Q)))
 print("ALL PASS")

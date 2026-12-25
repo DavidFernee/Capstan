@@ -11,3 +11,7 @@
   face, build and grown hair, in the same crew shirts; none of *Victory*'s sails, yards or spars goes through her rigging (`tests/test_victory_clips.py`).
 - Research prototype (`research/keel-k7/`): nobody of *Enterprize*'s crew goes through the ship, a fender or anybody else, all through her voyage
   (`tests/test_apart.py`); her fenders go out level, foot first, between two shrouds, and her loose halyards are led clear of the shrouds and the crew.
+- Research prototype (`research/keel-k7/`): one of *Enterprize*'s crew fetches a concertina, sits on the hatch and plays *The Drunken Sailor*, whose
+  sound is worked out reed by reed and heard on the page from wherever the camera is; the shed by the Workshops Pier bears the Seaworks name.
+- Research prototype (`research/keel-k7/`): in *Victory*'s film the echo of the guns off both ships and the quiet sea under them are worked out
+  from physics (`capstan/victory_air.cap`), so none of its sound need come from a recording.

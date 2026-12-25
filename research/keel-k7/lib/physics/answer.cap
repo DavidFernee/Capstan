@@ -9,13 +9,20 @@ const int PACE=343;                             // m/s
 const int PATCH=500;                            // mm: the side of a patch. Each stands a little in or out of its place, as wales, ports and planking do
 const int STANDS=90;                            // mm, at most. Assumed
 const int CANVAS_WEIGHS=1000;                           // grams to a square metre of canvas, about No. 1. Assumed
-// One patch: at p, facing n, so many square mm. The sea under it is a mirror to sound, so each way there and back is gone twice, once by the water.
+// One patch: at p, facing n (level), so many square mm. The sea under it is a mirror to sound, so each way there and back is gone twice, once by the water.
+// Its near edge answers before its far one: what it throws back is spread over the time the crack takes to cross it, along and up, and so it beams its high notes as a flat board does and
+// never gives back more than fell on it. Two such spreads, one on the other, make a slope up, a level and a slope down: four corners, put down here and summed twice in answered().
+const int ECHO_FINE=4096;
+int spread(int slope,int rate_){return m_max((m_abs(slope)*PATCH/16384*rate_/PACE+500)/1000,1);}             // samples
 void patch(Air_ a,List<int> to,P3 gun,P3 ear_,P3 p,P3 n,int area){
     for(int k=0;k<4;k+=1){P3 u=p3(p.x-gun.x,p.y-gun.y,p.z-gun.z);if((k&1)==1){u=p3(u.x,p.y+gun.y,u.z);}P3 v=p3(p.x-ear_.x,p.y-ear_.y,p.z-ear_.z);if((k&2)==2){v=p3(v.x,p.y+ear_.y,v.z);}
-        int r=m_max(m_len(u),2000);int s=m_max(m_len(v),2000);int faces=-(u.x*n.x+u.y*n.y+u.z*n.z)/r-(v.x*n.x+v.y*n.y+v.z*n.z)/s;                       // the mean of the two slants, twice, in 16384ths
-        if(faces<=0){continue;}
-        int late_=(r+s)*(a.rate_*16/1000)/PACE;int i=late_/16;int q=late_%16;if(i+1>=to.len()){continue;}
-        int g=area*(faces/8)/4096*1000/(r/10)*1000/(s/10);to[i]=to[i]+g*(16-q)/16;to[i+1]=to[i+1]+g*q/16;}}
+        int r=m_max(m_len(u),2000);int s=m_max(m_len(v),2000);int in_=-(u.x*n.x+u.y*n.y+u.z*n.z)/r;int out_=-(v.x*n.x+v.y*n.y+v.z*n.z)/s;                       // the two slants, in 16384ths
+        if(in_<=0||out_<=0){continue;}                                                                       // it is lit from behind, or seen from there
+        int wide_=spread((u.z*n.x-u.x*n.z)/r+(v.z*n.x-v.x*n.z)/s,a.rate_);int tall=spread(u.y*16384/r+v.y*16384/s,a.rate_);
+        int i=((r+s)*(a.rate_/1000)/PACE-(wide_+tall)/2);if(i<0||i+wide_+tall>=to.len()){continue;}
+        int g=area*((in_+out_)/8)/4096*1000/(r/10)*1000/(s/10)*ECHO_FINE/(wide_*tall);
+        to[i]=to[i]+g;to[i+wide_]=to[i+wide_]-g;to[i+tall]=to[i+tall]-g;to[i+wide_+tall]=to[i+wide_+tall]+g;}}
+void summed(List<int> l){for(int twice=0;twice<2;twice+=1){int s=0;for(int i=0;i<l.len();i+=1){s+=l[i];l[i]=s;}}for(int i=0;i<l.len();i+=1){l[i]=l[i]/(ECHO_FINE/64);}}                  // 64ths
 P3 out_from(Hull_ h,int along,int up,int off){int c=m_cos(h.turn);int s=m_sin(h.turn);return p3(h.x+(along*c-off*s)/16384,up,h.z+(along*s+off*c)/16384);}
 int jog(Air_ a){return (a.d.toss()>>20)*2*STANDS/1024-STANDS;}
 // Her side: full amidships, drawn in to stem and stern as the fourth power of the way there.
@@ -34,9 +41,9 @@ export void sails_answer(Air_ a,P3 gun,P3 ear_,Hull_ h){
 // The whole of it, as what comes after one sharp crack, in parts of a million of the crack a metre off. Canvas is light: it gives to the low notes and lets them through, below rho c over pi of its weight, 130 Hz
 // for this. The air takes the high notes, more the farther they have come: about 27 dB a km at 4 kHz, and near enough as the square of the pitch, so down to one note and no higher.
 export List<int> answered(Air_ a){
-    int n=a.y.len();int k=6283*(413000/CANVAS_WEIGHS*1000/3142)/a.rate_*1024/1000;int low=0;List<int> both=new List<int>(n,0);
-    for(int i=0;i<n;i+=1){int c=a.cloth[i]*64;low+=(c-low)*k/1024;both[i]=a.oak[i]+(c-low)/64;}
+    int n=a.y.len();int k=6283*(413000/CANVAS_WEIGHS*1000/3142)/a.rate_*1024/1000;int low=0;List<int> both=new List<int>(n,0);summed(a.oak);summed(a.cloth);
+    for(int i=0;i<n;i+=1){int c=a.cloth[i];low+=(c-low)*k/1024;both[i]=a.oak[i]+c-low;}
     int one=0;int was=0;int hz=8000;
     for(int i=0;i<n;i+=1){if(i%64==0){int metres=m_max(i*PACE/a.rate_,1);hz=m_min(4000*m_isqrt(111000000/metres)/1000,14000);}int g=m_min(6283*hz/a.rate_*1024/1000,1000);
-        one+=(both[i]*64-one)*g/1024;a.y[i]=(one-was)*a.rate_/(2*3142*PACE/1000)/6400;was=one;}
+        one+=(both[i]-one)*g/1024;a.y[i]=(one-was)*a.rate_/(2*3142*PACE/1000)/6400;was=one;}
     return a.y;}

@@ -43,10 +43,17 @@ int main(int c,char**v){
     int step=c>1?atoi(v[1]):2,all=!!getenv("LIST"),bad=0;if(!ship("build/hullrig.k7")){puts("no hullrig pack");return 2;}v_start();int crew;SCRATCH(crew=(int)cv_fn_voyage_crew(V));static int last[16][40],from[16][40],kind_[16][40];static double worst[16][40];static pt spot[16][40];static int what[16][40];memset(last,-1,sizeof last);
     /* columns: 0 the ship, 1 the fenders, 2 on: another */
     int first=getenv("FROM")?atoi(getenv("FROM")):0,end=getenv("TO")?atoi(getenv("TO")):v_read(15);
+    double boxed=0;int played=0;
     for(int t=0;t<end;t+=step){v_tick(step);if(t<first)continue;static rod b[16][PARTS];int here[16]={0};int32_t*o=v_compose(0,0,0,0,0,0);rod fen[32];int nf=0;for(int i=0;i<o[24];i++){int32_t*d=o+25+i*8;if(d[0]==15){double a=-d[7]*M_PI/180000;pt m={d[1],d[2]-0,d[3]};fen[nf++]=(rod){{m.x,m.y-732*cos(a),m.z+732*sin(a)},{m.x,m.y-1325*cos(a),m.z+1325*sin(a)},180,0};fen[nf++]=(rod){{m.x,m.y-470*cos(a),m.z+470*sin(a)},{m.x,m.y-732*cos(a),m.z+732*sin(a)},60,0};}}
         /* a fender on its way out: between two ropes, over the rail and under the sheer pole. Not once it hangs, for then it is meant to touch her side */
         for(int f=0;f<nf;f++)if(fabs(fen[f].a.x)<4500&&(fen[f].a.z<2350||fen[f].b.y>2330)){rod r=fen[f];r.r-=GIVES;int k=0;double d=r.r-nearest(r,&k);static int told[32];if(d>SQUEEZED&&t-told[f]>step*5){printf("%d: a fender %.0f mm into the ship at %.0f,%.0f,%.0f\n",t,d,r.a.x,(r.a.y+r.b.y)/2,r.a.z);if(all){tri*q=T+k;printf("    %.0f,%.0f,%.0f  %.0f,%.0f,%.0f  %.0f,%.0f,%.0f\n",q->a.x,q->a.y,q->a.z,q->b.x,q->b.y,q->b.z,q->c.x,q->c.y,q->c.z);}bad++;}if(d>SQUEEZED)told[f]=t;}
-        size_t was=cap_used;V->cv_f_touched_at=-1;for(int i=0;i<crew;i++)here[i]=body(i,b[i]);if(getenv("SHOW")){int i=atoi(getenv("SHOW"));printf("%d\n",t);for(int p=0;p<PARTS;p++)printf("  %s %.0f,%.0f,%.0f to %.0f,%.0f,%.0f\n",PART[p],b[i][p].a.x,b[i][p].a.y,b[i][p].a.z,b[i][p].b.x,b[i][p].b.y,b[i][p].b.z);for(int f=0;f<nf;f++)printf("  fender %.0f,%.0f,%.0f to %.0f,%.0f,%.0f\n",fen[f].a.x,fen[f].a.y,fen[f].a.z,fen[f].b.x,fen[f].b.y,fen[f].b.z);}V->cv_f_touched_at=-1;cap_used=was;
+        size_t was=cap_used;V->cv_f_touched_at=-1;for(int i=0;i<crew;i++)here[i]=body(i,b[i]);
+        /* the concertina: its two ends as they are drawn, against whoever plays it but for their arms, everybody else, and the ship. It lies on a thigh, which gives */
+        for(int i=0;i<o[24];i++){int32_t*d=o+25+i*8;if(strcmp(cv_fn_stage_name(d[0]),"concertina"))continue;played++;int32_t*m=o+794+((d[5]>>16)-1)*211;double y=d[4]*M_PI/180000,cy=cos(y),sy=sin(y);
+            for(int e=0;e<2;e++,m+=12){double z=e?-1:1;pt q[2];for(int k=0;k<2;k++){double w=z*(75+33*k),l[3];for(int r=0;r<3;r++)l[r]=m[r*4+2]*w/16384+m[r*4+3];q[k]=(pt){d[1]+l[0]*cy-l[2]*sy,d[2]+l[1],d[3]+l[0]*sy+l[2]*cy};}rod box={q[0],q[1],72,0};double deep=0;const char*n="";int k=0;
+                double g=box.r-nearest(box,&k);if(g>deep){deep=g;n="the ship";}for(int w=0;w<crew;w++)if(here[w])for(int p=0;p<PARTS;p++){if(w==3&&p>2&&p<7)continue;g=box.r+b[w][p].r-GIVES-rods(box.a,box.b,b[w][p].a,b[w][p].b);if(g>deep){deep=g;n=PART[p];}}
+                if(deep>boxed){boxed=deep;printf("%d: an end of the concertina %.0f mm into %s\n",t,deep,n);}}}
+if(getenv("SHOW")){int i=atoi(getenv("SHOW"));printf("%d\n",t);for(int p=0;p<PARTS;p++)printf("  %s %.0f,%.0f,%.0f to %.0f,%.0f,%.0f\n",PART[p],b[i][p].a.x,b[i][p].a.y,b[i][p].a.z,b[i][p].b.x,b[i][p].b.y,b[i][p].b.z);for(int f=0;f<nf;f++)printf("  fender %.0f,%.0f,%.0f to %.0f,%.0f,%.0f\n",fen[f].a.x,fen[f].a.y,fen[f].a.z,fen[f].b.x,fen[f].b.y,fen[f].b.z);}V->cv_f_touched_at=-1;cap_used=was;
         for(int i=0;i<crew;i++)if(here[i])for(int g=0;g<2+crew;g++){if(g>=2&&(g-2<=i||!here[g-2]))continue;double deep=0;int at=0,tk=0;pt w={0};
             for(int p=0;p<PARTS;p++){rod r=b[i][p];if(g==0){int k=0;double d=r.r-nearest(r,&k);if(d>deep){deep=d;at=p;tk=k;w=r.a;w.x=(r.a.x+r.b.x)/2;w.y=(r.a.y+r.b.y)/2;w.z=(r.a.z+r.b.z)/2;}}else if(g==1){for(int f=0;f<nf;f++){double d=r.r+fen[f].r-GIVES-rods(r.a,r.b,fen[f].a,fen[f].b);if(d>deep){deep=d;at=p;w=fen[f].a;}}}
                 else for(int q=0;q<PARTS;q++){rod e=b[g-2][q];double d=r.r+e.r-rods(r.a,r.b,e.a,e.b);if(d>deep){deep=d;at=p*100+q;w=r.a;}}}
@@ -54,5 +61,5 @@ int main(int c,char**v){
             if(last[i][g]>=0&&(t-last[i][g]>step*5||t+step>=end)){bad++;int k;SCRATCH(k=(int)cv_fn_voyage_hand(V,i,0,7));char n[80];if(g>1)snprintf(n,80,"%s of hand %d",PART[kind_[i][g]%100],g-2);else strcpy(n,g?"a fender":"the ship");
                 printf("%d to %d: hand %d (%d), %s %.0f mm into %s at %.0f,%.0f,%.0f\n",from[i][g],last[i][g],i,k,PART[g>1?kind_[i][g]/100:kind_[i][g]],worst[i][g],n,spot[i][g].x,spot[i][g].y,spot[i][g].z);if(!g&&all){tri*q=T+what[i][g];printf("    %.0f,%.0f,%.0f  %.0f,%.0f,%.0f  %.0f,%.0f,%.0f\n",q->a.x,q->a.y,q->a.z,q->b.x,q->b.y,q->b.z,q->c.x,q->c.y,q->c.z);}last[i][g]=-1;}}
     }
-    printf("%d triangles; %s\n",nt,bad?"FAIL":"PASS: nobody goes through anything");return bad>0;
+    if(boxed>18)bad++;printf("%d triangles; %s\n",nt,bad?"FAIL":"PASS: nobody goes through anything");return bad>0;
 }
