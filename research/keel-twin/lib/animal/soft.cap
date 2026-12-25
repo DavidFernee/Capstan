@@ -40,7 +40,7 @@ export struct Lagged { int much;int late; }
 export Lagged lagged(int rate){int r=rate*1000/OWN_RATE;int a=1000-r*r/1000;return new Lagged{much:r*r/m_max(m_isqrt(a*a+r*r),1),late:angle_of(r*4,a*4)};}      // damping 0.5, so that twice it is one
 int half_mm(int a){if(a<0){return -((-a+16384)/32768);}return (a+16384)/32768;}
 export Soft soft_of(Bones b){Gait g=b.g;int p=b.phase;Horse h=b.h;
-    Soft o=new Soft{g:g,phase:p,back:0,up:0,hang:h.gut,effort:0,ribs:new List<int>(4,0),low:curve(nums("-420 0 -300 140 -120 780 10 1000 120 800 220 520 330 260 520 0 ")),aft:curve(nums("-420 0 -200 -160 0 -40 120 460 230 900 330 760 520 0 ")),cage:curve(nums("-560 0 -400 420 -150 1000 80 1000 330 560 560 0 ")),still:0,how:b.how};
+    Soft o=new Soft{g:g,phase:p,back:0,up:0,hang:h.gut-b.how.gaunt*34/1000,effort:0,ribs:new List<int>(4,0),low:curve(nums("-420 0 -300 140 -120 780 10 1000 120 800 220 520 330 260 520 0 ")),aft:curve(nums("-420 0 -200 -160 0 -40 120 460 230 900 330 760 520 0 ")),cage:curve(nums("-560 0 -400 420 -150 1000 80 1000 330 560 560 0 ")),still:0,how:b.how};
     int swing=0;int swing2=0;                       // out and in together, mm
     int c=(g.lands[LF]+g.lands[RF])/2;int near_=((p-g.lands[LH])&65535)+(65536-g.hind)/2;      // near_: nought when the near hind is half way through its swing
     match(g.pace){
@@ -68,8 +68,8 @@ void pins_(Bones b,List<int> l){for(int side=0;side<2;side+=1){Leg f=b.legs[LF+s
 export Drawn drawn(Bones b){List<int> now=new List<int>();List<int> was=new List<int>();pins_(b,now);pins_(b.h.posed(b.h.gaits(millimetres_a_second(0)),0),was);for(int i=0;i<now.len();i+=1){was[i]=now[i]-was[i];}return new Drawn{at_:now,gone:was};}
 // For the renderer: how hard each muscle that shows is pulling, near side and off (W_ says which), then how far the ribs are out, and how full the flank is;
 // all thousandths.
-export const int W_TRICEPS=0;export const int W_SHOULDER=2;export const int W_GLUTE=4;export const int W_BICEPS=6;export const int W_HAM=8;export const int W_QUAD=10;export const int W_CREST=12;export const int W_THROAT=14;export const int W_ARM=16;export const int W_GASKIN=18;export const int W_RIBS=20;export const int W_FLANK=21;export const int WORKED=22;
+export const int W_TRICEPS=0;export const int W_SHOULDER=2;export const int W_GLUTE=4;export const int W_BICEPS=6;export const int W_HAM=8;export const int W_QUAD=10;export const int W_CREST=12;export const int W_THROAT=14;export const int W_ARM=16;export const int W_GASKIN=18;export const int W_RIBS=20;export const int W_FLANK=21;export const int W_VEIN=22;export const int W_TWITCH=23;export const int W_PLACE=24;export const int WORKED=27;
 export List<int> worked(Bones b){return worked_(soft_of(b),b);}
 void pair_of(List<int> l,Soft o,int which,int foot){l.push(o.pull(which,foot));l.push(o.pull(which,foot+1));}
 List<int> worked_(Soft o,Bones b){List<int> l=new List<int>();pair_of(l,o,M_TRICEPS,LF);pair_of(l,o,M_SHOULDER,LF);pair_of(l,o,M_GLUTE,LH);pair_of(l,o,M_BICEPS,LH);pair_of(l,o,M_HAM,LH);pair_of(l,o,M_QUAD,LH);pair_of(l,o,M_CREST,LF);pair_of(l,o,M_THROAT,LF);pair_of(l,o,M_FLEXOR,LF);pair_of(l,o,M_FLEXOR,LH);
-    int out_=(o.ribs[0]+o.ribs[1]+o.ribs[2]+o.ribs[3])*12;if(o.still==1){out_=b.how.breath/3;}l.push(m_clamp(out_,-1000,1000));l.push(m_clamp(-o.back*18,-1000,1000));return l;}
+    int out_=(o.ribs[0]+o.ribs[1]+o.ribs[2]+o.ribs[3])*12;if(o.still==1){out_=b.how.breath/3;}l.push(m_clamp(out_,-1000,1000));l.push(m_clamp(-o.back*18,-1000,1000));l.push(b.how.vein);l.push(b.how.twitch);l.push(b.how.twitch_x);l.push(b.how.twitch_y);l.push(b.how.twitch_at&65535);return l;}

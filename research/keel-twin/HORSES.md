@@ -32,6 +32,7 @@ These change the animal, not its scale: a foal is long in the leg and short in t
 | `animal/flesh`, `animal/body` | Muscles as shapes that melt together, the skin over them, head, hooves, coat, mane and tail |
 | `animal/relief` | Veins, tendons, ribs, creases and the furrows between muscles |
 | `animal/soft` | The gut in its sling, the ribs, and the muscles as they pull |
+| `animal/life` | What a horse needs, and what that has it do |
 | `animal/hair` | The lie of a coat, single hairs along it, and their shine |
 | `animal/tress` | Long hair that hangs, slides over the horse, and streams |
 | `animal/mob` | Horses in company, what they do to each other, and the dust from each foot |
@@ -173,6 +174,37 @@ The markings of the muscles now travel with the shoulder, elbow and stifle, deep
 
 `horse_soft WHO MMS` prints the belly line and the pulls through a stride.
 
+## Needs
+
+A horse left to itself (`animal/life`) keeps a few stores from second to second: water, food, dung, the heat of its body, sweat on its coat, weariness and fear. They decide what it does next, and they show.
+
+| | What it does | What it was held to |
+| :--- | :--- | :--- |
+| Eats | Forelegs apart, head down; the jaw goes round and round, with a tug at each bite. It stops when full, thirsty, frightened, or in need of dunging. Every few mouthfuls it walks on, one forefoot past the other | 60 chews a minute; 43 and 84 have been counted |
+| Drinks | Head to the trough, lips closed; each swallow runs down the neck and the ears go back with it. It stops after 22 litres (supposed) | 75 swallows a minute of 200 ml; 65 to 90 of 150 to 250 were counted. About 30 litres a day |
+| Dungs | Tail up, quarters a little under; 9 to 13 lumps, in ones and twos | 8 to 12 heaps, 15 to 20 kg a day |
+| Flies | Swishes its tail, twitches its skin, stamps, throws its head round, shakes it, flicks an ear | A minute: 29 and 47 swishes, 14 and 34 twitches, 6.6 stamps and 3.7 throws of the head. The troop give 34, 22, 6.3 and 3.6; a bad-tempered horse does more |
+| Heat | Breathes faster and deeper, nostrils wide; sweats dark at the neck, elbow and flank and then all over; lathers where skin rubs; its veins stand up | 37.2 to 37.8 degrees and 8 to 16 breaths a minute at rest; 40 to 50 breaths a sign of heat stress; danger from 41 degrees; 10 to 15 litres of sweat an hour |
+| Tires | Head sinks, ears fall sideways, lip and lids hang; it can go no faster than it is fit for | Supposed |
+| Thirsts | Flank drawn up, eye hollow, head low | Walers went up to 60 hours without water |
+| Under fire | Head high, whites of its eyes, ears every way, dances and trembles; stops eating at once, and empties itself | Supposed |
+
+`programs/horse_day.cap` tells a day in words. In a paddock Major drinks 27 to 30 litres and leaves 10 heaps. Ridden to Beersheba (30 hours on the lines without water, a night's march, a day's wait), he is 60 litres short, 12 in the hundred of his weight; the trot, canter and four minutes' gallop under 130 kg take him from 38.1 to 41.3 degrees and 102 breaths a minute, and leave him good for less than half the speed he set out with; at the wells he takes 21 litres at a draught. `programs/horse_alive.cap` draws each of these, the horse among its flies, in the charge, and led away afterwards.
+
+The horses in the charge (`programs/horse_line.cap`) carry all this with them: each comes to it 46 hours dry, trots, canters, and sweats, blows and takes fright as it gallops.
+
+**What it leaves** (`animal/dung`). Until 25 December these were nine round balls. They were redrawn from *Pferdeapfel 01 ies.jpg* (Frank Vincentz, Wikimedia Commons), by eye. A lump is a blunt cushion, bent and uneven. Where two touch they press flat against each other and against the ground; many are torn at one end, where they parted, and show chewed stalks. They are greener after grass, wet and dark when fresh, and pale as they dry. A horse short of water leaves small hard ones that roll apart, and a frightened one leaves them slack. Each heap comes to about 1.9 kg. It stays where it fell when the horse walks on. `programs/dung_photo.cap` draws one close to.
+
+**Walking on at grass.** Every few mouthfuls the hind foot comes up and the forefoot passes its fellow, 460 mm at a time, and the hooves stay where they are set. In half an hour Major covers about 100 metres. A quarter of the places where horses in a published study (Shingu and others, 2010) fed were left after one bite; how often ours step is supposed.
+
+**A start.** When something goes off (`Life.startled`, or `Mob.bangs` for a group) a horse does nothing for 0.15 to 0.2 seconds. Then it drops on its legs, its head comes up within about a second, and if it is badly frightened it shies away from the noise, each hoof lifted to do it. It stands and stares with both ears at the place, hardly breathing, for three to six seconds; blows; and when nothing more comes, licks its lips and lets its head down. A nervous horse is quicker off the mark and a bold one starts less, and each time less than the last. The signs (ears on the object, wide nostrils, raised neck, snort, stopping, stepping aside) are those that studies of frightened horses score. How long each lasts is supposed.
+
+![Four of the troop as a shell bursts a long way off](images/waler-herd.jpg)
+
+`programs/horse_herd.cap` has four of the troop at grass when a shell bursts a long way off.
+
+It does not stale, sleep, sicken or die, a startled horse does not bolt or take fright from another, and the grass and water do not go down. It is not a vet's model.
+
 ## Hair
 
 ![Manes and tails, still and streaming](images/waler-hair.jpg)
@@ -191,7 +223,7 @@ A few hundred guide hairs are each bent, joint by joint, by weight and wind, and
 
 ## Checks
 
-`programs/horse_checks.cap`: 137 pass. They cover the measurements above, size, growth, refusals, gait, natures, hooves that stay put on a standing horse, legs that keep out of the body, heads that do not jump, and the gut, ribs and muscles against the table above. Most of those last were made from the same figures, so they show that the figures are drawn, not that they are right; the fall of the gut is the exception. At the trot, canter and gallop a planted foot moves 1 mm at most; at the walk, 8 mm.
+`programs/horse_checks.cap`: 137 pass. `programs/life_checks.cap`: 126 pass. They cover the measurements above, size, growth, refusals, gait, natures, hooves that stay put on a standing horse, legs that keep out of the body, heads that do not jump, and the gut, ribs and muscles against the table above. Most of those last were made from the same figures, so they show that the figures are drawn, not that they are right; the fall of the gut is the exception. At the trot, canter and gallop a planted foot moves 1 mm at most; at the walk, 8 mm.
 
 They also found a fault in `render/light.cap` from #1222: `Roots.of` gave sixteen times the square root of any number under 256. It is corrected here. The ship and aircraft pictures were not redrawn.
 
@@ -215,7 +247,7 @@ They also found a fault in `render/light.cap` from #1222: `Roots.of` gave sixtee
 
 - It is not a photograph. Close to, the coat is smoother than hair, the ears and eyelids are simple, and there is no sweat, foam or tack.
 - The shapes of the muscles, and all the veins and creases, are from general knowledge and by eye. They have been set beside photographs by eye, and not measured against a particular horse.
-- Horses do not change gait, turn a corner, take a step to a new place, stumble or tire, and at the gallop do not steer round one another. The ground is level.
+- Horses do not change gait, turn a corner, or stumble, and at the gallop do not steer round one another. The ground is level.
 - To graze, a horse sets one forefoot forward and the other back, which lets its shoulders down, and bends its neck to the ground: four seconds down and nearly five up, which is supposed and not timed from a horse. A horse finishes grazing before it does its trick. No grass is pulled, and the horse does not step on as it goes.
 - Manes and tails settle to a shape at each moment, under weight and the wind of going. They are not simulated through time, so they do not swing on after a stop. The dust is made to look right and is not calculated.
 - A portrait takes about 14 seconds on one core, and a frame of eight horses in line about 21. Far too slow for 800.
@@ -223,6 +255,7 @@ They also found a fault in `render/light.cap` from #1222: `Roots.of` gave sixtee
 
 ## Sources
 
+- Needs, read on 25 December as extracts and not in full: water a day, load, and hours without it, awm.gov.au/encyclopedia/horses; swallows, Colin, as given in *Stable Management and Exercise*; chews, *Animals* 15 (2025) 2273 and the EquiWatch study; dung, horseandhound.co.uk and ranvet.com.au; flies, Christensen and others, *Appl. Anim. Behav. Sci.* (2022), and the University of Minnesota's trial of fly protectants (2018); heat, New Mexico State University B-711, thehorse.com, and *Fluid and electrolyte balance in endurance horses*, PubMed 9561693.
 Read on 24 December 2026, some through search extracts and page summaries.
 
 - Strides a second: Minetti and others, *J. Exp. Biol.* 202 (1999) 2329. Feet at the gallop: Witte and others, *J. Exp. Biol.* 209 (2006) 4389.

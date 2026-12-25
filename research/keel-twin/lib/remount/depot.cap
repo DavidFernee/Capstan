@@ -7,20 +7,23 @@
 export struct Place { string who;int x;int y;int z;int face; }          // face: 65536ths of a turn from -x, towards the left, as a horse's is
 export const int FRONT=1524;export const int HEEL=3048;export const int GANG=4572;      // five feet of line to a horse, ten from line to heel peg, five yards between lines and from a line to a tent peg: Yeomanry and Mounted Rifle Training
 export const int LINES_X=30000;export const int LINES_Z=-27000;
-export struct Depot { Mob m;int per;int lines;List<Place> places;Roots root;
+export const int TROUGH_X=-24000;export const int TROUGH_Z=-24500;export const int TROUGH_HIGH=1000;
+export struct Depot { Mob m;int per;int lines;int loose;int drinking;List<Place> places;Roots root;
     int line_x(int i){return LINES_X+i*(HEEL+GANG);}
     void place(string who,int x,int y,int z,int face){self.places.push(new Place{who:who,x:x,y:y,z:z,face:face});}
-    Scene at_(int ms,P3 eye,int fine){Scene s=self.m.at_(millimetres_a_second(0),ms,eye,self.root,fine);
+    // Every horse here has a life (animal/life). On the lines there is hay before it and it can go nowhere; at the troughs there is water; and flies everywhere.
+    void lives_to(int ms){Climate c=new Climate{air:270,sun:450,flies:260};int n=self.lines*self.per;while(self.m.lived+1000<=ms){for(int i=0;i<self.m.lives.len();i+=1){self.m.lives[i].passes(1,0,0,c,i<n,i>=n+self.loose,self.m.h[i].nature);}self.m.lived+=1000;}}
+    Scene at_(int ms,P3 eye,int fine){self.lives_to(ms);Scene s=self.m.at_(millimetres_a_second(0),ms,eye,self.root,fine);
         // The lines: a rope pegged along the ground, a head rope to each horse, and a rope from each near hind foot back to its heel peg.
         for(int i=0;i<self.lines;i+=1){int x=self.line_x(i);int z0=LINES_Z-FRONT;int z1=LINES_Z+self.per*FRONT;rope_(s,p3(x,24,z0),p3(x,24,z1),0,15);rope_(s,p3(x+HEEL,24,z0),p3(x+HEEL,24,z1),0,11);for(int k=0;k<=self.per;k+=4){int z=z0+(z1-z0)*k/self.per;bar_(s,p3(x-60,170,z),p3(x+50,-60,z),26,16,7,POLE_WOOD,0x6A5438);bar_(s,p3(x+HEEL+60,150,z),p3(x+HEEL-50,-60,z),24,14,7,POLE_WOOD,0x6A5438);}
-            for(int k=0;k<self.per;k+=1){int id=i*self.per+k;Rider r=self.m.seats[id];int z=self.m.z[id];rope_(s,r.bit,p3(x,34,z+some(id,3,120)),110,9);P3 hoof=self.m.stood(id,2,ms);hoof.y+=95;rope_(s,hoof,p3(x+HEEL,34,z+some(id,4,200)),60,8);wisps_(s,x+130,z,46,520,id*61);}}
-        self.tents(s);self.yards(s);self.water(s);self.stores(s);self.smithy(s);self.railway(s);self.far_bank(s);self.litter(s,eye);bound(s);return s;}
+            for(int k=0;k<self.per;k+=1){int id=i*self.per+k;Rider r=self.m.seats[id];int z=self.m.z[id];rope_(s,r.bit,p3(x,34,z+some(id,3,120)),110,9);P3 hoof=self.m.stood(id,2,ms);hoof.y+=95;rope_(s,hoof,p3(x+HEEL,34,z+some(id,4,200)),60,8);wisps_(s,x+430,z,170+dice(id,49)*150/1023,430,id*61);}}
+        self.tents(s);self.yards(s);self.water(s);self.stores(s);self.smithy(s);self.railway(s);self.far_bank(s);self.litter(s,eye);self.m.fouls(s,ms);bound(s);return s;}
     // Ground that has been trodden bare, for Field.worn.
     List<int> worn(){List<int> l=nums("-15500 -13500 9500 9500 850 -14500 13000 5500 30000 1000 -28000 -30000 -12000 -18500 1000 -9000 -26500 34000 -17000 700 -31000 -7000 -14000 1500 520 -31000 17000 -14000 27000 620 -5000 -43500 12000 -28000 600 10000 -30000 16000 24000 450 ");
         for(int i=0;i<self.lines;i+=1){int x=self.line_x(i);l.push(x-1900);l.push(LINES_Z-2500);l.push(x+HEEL+1300);l.push(LINES_Z+self.per*FRONT+1500);l.push(1000);}return l;}
     // What lies about near the eye: stalks and droppings where the horses are, dry tufts where they are not.
     void litter(Scene s,P3 eye){List<int> w=self.worn();for(int i=0;i<2600;i+=1){int x=eye.x+some(i,61,14000);int z=eye.z+some(i,62,14000);int trod=0;for(int k=0;k<w.len();k+=5){if(x>w[k]&&x<w[k+2]&&z>w[k+1]&&z<w[k+3]){trod=m_max(trod,w[k+4]);}}
-            if(trod==0){if(i%4==0){dry_tuft(s,x,z,i);}continue;}if(i%31==0){for(int k=0;k<7;k+=1){int px=x+some(i+k,63,110);int pz=z+some(i+k,64,110);int r=20+dice(i+k,65)*13/1023;bar_(s,p3(px-r,r-6,pz),p3(px+r,r-4,pz+some(i,k,14)),r,r*8/10,7,STRAW,mixed(0x4A3A22,0x6E5A38,dice(i,k)));}}else{wisps_(s,x,z,2,260,i*5);}}}
+            if(trod==0){if(i%4==0){dry_tuft(s,x,z,i);}continue;}if(i%31==0){for(int k=0;k<self.lines;k+=1){int q=self.line_x(k);if(x>q-1900&&x<q+HEEL+1300){x=q+2700+dice(i,68)*900/1023;}}Heap h=heap(i*3,dice(i,65)/3,350+dice(i,66)/3);if(m_len(p3(x-eye.x,0,z-eye.z))>5000){h.coarse();}h.drawn(s,p3(x-95,1300,z),p3(x,0,z),200000+dice(i,67)*3000);}else{wisps_(s,x,z,2,260,i*5);}}}
     void tents(Scene s){for(int j=0;j<2;j+=1){for(int i=0;i<6;i+=1){bell_tent(s,LINES_X-GANG-2960-j*7600,LINES_Z+1500+i*7000,32768+some(i,j,900),i*7+j*50+3);}}
         // The Major's: his was a tent, and it looked over the camp.
         ridge_tent(s,-29000,-3000,4300,3700,2750,0xB5A888);int x=-28300;
@@ -33,7 +36,7 @@ export struct Depot { Mob m;int per;int lines;List<Place> places;Roots root;
         fence_(s,p3(a1+950,0,b0),p3(a1+950,0,b1-2600),4,1980,320);        // the race: as wide as a horse and no wider
         P3 h=p3(a0,0,b0+3600);for(int k=1;k<6;k+=1){int y=k*360;bar_(s,p3(h.x,y,h.z),p3(h.x-2300,y+30,h.z-1500),36,34,7,POLE_WOOD,0x8B7A60);}bar_(s,p3(h.x-2300,240,h.z-1500),p3(h.x-2300,1900,h.z-1500),42,42,7,POLE_WOOD,0x7A6448);bar_(s,p3(h.x,360,h.z),p3(h.x-2300,1830,h.z-1500),34,34,7,POLE_WOOD,0x7A6448);
         bar_(s,p3(-5000,-100,21500),p3(-5000,2050,21500),150,130,12,POLE_WOOD,0x6B5842);}
-    void water(Scene s){for(int i=0;i<3;i+=1){trough_(s,-24000+i*4200,-24500,9000,1000);}for(int i=0;i<2;i+=1){int x=-20000+i*3300;bar_(s,p3(x,0,-32500),p3(x,1500,-32500),1250,1250,22,IRONWORK,0x6E6E68);bar_(s,p3(x,1420,-32500),p3(x,1424,-32500),1180,1180,22,STILL,0x3C4438);}bar_(s,p3(-20000,90,-31200),p3(-20000,90,-29000),36,36,7,IRONWORK,0x5A5348);}
+    void water(Scene s){for(int i=0;i<3;i+=1){trough_(s,TROUGH_X+i*4200,TROUGH_Z,9000,TROUGH_HIGH);}for(int i=0;i<2;i+=1){int x=-20000+i*3300;bar_(s,p3(x,0,-32500),p3(x,1500,-32500),1250,1250,22,IRONWORK,0x6E6E68);bar_(s,p3(x,1420,-32500),p3(x,1424,-32500),1180,1180,22,STILL,0x3C4438);}bar_(s,p3(-20000,90,-31200),p3(-20000,90,-29000),36,36,7,IRONWORK,0x5A5348);}
     void stores(Scene s){bales_(s,-6000,-28000,9,4,6,5);bales_(s,5500,-28500,7,3,4,71);sacks_(s,-1100,-24800,14,9);wisps_(s,-3000,-25300,420,3600,900);self.cart(s,8000,-21000,9000,true);self.cart(s,-10800,-20500,-14000,false);
         // Racks for the saddles, which are being made elsewhere: bare rails.
         for(int i=0;i<3;i+=1){int z=13800+i*2300;int x=-20500;bar_(s,p3(x,980,z),p3(x+4200,980,z),58,54,9,POLE_WOOD,0x8B7A60);for(int k=0;k<3;k+=1){int q=x+150+k*1950;for(int e=-1;e<2;e+=2){bar_(s,p3(q,-30,z+e*380),p3(q,1000,z-e*30),36,34,7,POLE_WOOD,0x6F5A40);}}}}
@@ -55,11 +58,18 @@ export struct Depot { Mob m;int per;int lines;List<Place> places;Roots root;
 }
 // The strangers in the lines borrow the troopers' measured builds; their coats and natures are their own.
 Horse stranger(int k,Roots root){Horse h=trooper(k%TROOP,root);if(k<TROOP){return h;}int c=dice(k,5)%10;if(c>7){c=c-8;}h.coated(c);h.nature=nature($"remount {k+1}",200+dice(k,11)*70/100,200+dice(k,12)*65/100,150+dice(k,13)*60/100,200+dice(k,14)*65/100,150+dice(k,15)*70/100,300+dice(k,16)*55/100,k*37+11);h.nature.habit=dice(k,17)%12+1;h.left=dice(k,18)>511;h.pep=some(k,19,30);return h;}
+// How low a horse holds its head to drink at a trough so high, and how far in front of it its lips then are.
+export struct Sip { int level;int before; }
+export Sip sips(Horse h,int high){return sips_(h,h.gaits(millimetres_a_second(0)),high);}
+Sip sips_(Horse h,Gait g,int high){int best=1<<30;Sip q=new Sip{level:0,before:0};for(int v=200;v<=1000;v+=20){Life l=life(500);l.level=v;l.dry=9000;l.begins(D_DRINK);Bones b=h.carried(g,0,l.sits(h.nature,0,4600));P3 z=turned(b,in_head(b,590,120,0));int off=m_abs(z.y-high+75);if(off<best){best=off;q.level=v;q.before=-z.x;}}return q;}
 // lines: how many picket lines; per: horses to a line; loose: how many walk about the compound.
-export Depot depot(int lines,int per,int loose,Roots root){Depot d=new Depot{m:mob(),per:per,lines:lines,places:new List<Place>(),root:root};
-    for(int i=0;i<lines;i+=1){for(int k=0;k<per;k+=1){int id=i*per+k;d.m.add(stranger(id,root),d.line_x(i)+1500+some(id,41,110),LINES_Z+k*FRONT+some(id,42,130),0);d.m.facing(id,some(id,43,1100));}}
+export Depot depot(int lines,int per,int loose,Roots root){Depot d=new Depot{m:mob(),per:per,lines:lines,places:new List<Place>(),root:root,loose:m_min(loose,8),drinking:7};Climate c=new Climate{air:270,sun:450,flies:260};
+    for(int i=0;i<lines;i+=1){for(int k=0;k<per;k+=1){int id=i*per+k;d.m.add(stranger(id,root),d.line_x(i)+1500+some(id,41,110),LINES_Z+k*FRONT+some(id,42,130),0);d.m.facing(id,some(id,43,1100));Life l=life(500);l.tied=true;l.full=150+dice(id,44)*8/10;l.waste=200+dice(id,45)*15/10;l.dry=dice(id,46)*9;l.passes(20+dice(id,47)/8,0,0,c,true,false,d.m.h[id].nature);d.m.lives_as(l);}}
     List<int> px=nums("-9500 -3200 3800 -6400 1200 -11800 5600 -1500 ");List<int> pz=nums("-1200 -7600 -2600 5200 3400 -9300 -9800 -1900 ");List<int> way=nums("21000 -9000 30000 6000 -17000 13000 -26000 36000 ");
-    for(int k=0;k<m_min(loose,8);k+=1){int id=lines*per+k;d.m.add(stranger((k*5+3)%TROOP+TROOP*(k/12),root),px[k],pz[k],0);d.m.facing(id,way[k]);}
+    for(int k=0;k<m_min(loose,8);k+=1){int id=lines*per+k;d.m.add(stranger((k*5+3)%TROOP+TROOP*(k/12),root),px[k],pz[k],0);d.m.facing(id,way[k]);Life l=life(500);l.passes(20+k*7,0,0,c,false,false,d.m.h[id].nature);d.m.lives_as(l);}
+    // Horses come to water in their turn, on both sides of the trough, and each stands where its lips reach.
+    List<int> along=nums("-3300 -1500 200 1900 -2500 900 -700 ");List<int> which=nums("0 0 0 0 0 0 1 ");for(int k=0;k<d.drinking;k+=1){int id=d.m.h.len();Horse h=stranger(id+9,root);Sip q=sips(h,TROUGH_HIGH);int far=TROUGH_X+which[k]*4200;int turn=some(k,48,700);if(k==4||k==5){d.m.add(h,far-q.before+20,TROUGH_Z+along[k],0);turn+=32768;}else{d.m.add(h,far+q.before-20,TROUGH_Z+along[k],0);}d.m.facing(id,turn);
+        Life l=life(500);l.level=q.level;l.dry=16000+k*2500;l.passes(5,0,0,c,false,false,h.nature);if(k!=3){l.begins(D_DRINK);}l.passes(4+k*3,0,0,c,false,true,h.nature);d.m.lives_as(l);}
     d.place("Major A. B. Paterson, at his table",-28300,0,-3400,32768);d.place("the Major, watching the riding",-15400,0,10800,40000);d.place("the rough-riding sergeant-major",-9500,0,17500,36000);
     for(int i=0;i<5;i+=1){d.place($"rough-rider {i+1}, on the top rail",-11500+i*2600,1890,13500,49152);}d.place("farrier, at the anvil",-23500,0,21700,16384);d.place("farrier's mate, at the fire",-25100,0,22300,49152);
     for(int i=0;i<lines;i+=1){d.place($"groom, line {i+1}",d.line_x(i)-900,0,LINES_Z+3*FRONT+760,32768);}d.place("driver, manure cart",4300,0,-19600,32768);d.place("man at the troughs",-22000,0,-19500,16384);d.place("sentry, compound gate",-15600,0,1700,0);

@@ -6,21 +6,25 @@
 // drawn on its own and is always the same. What each sign means is as horsemen and ethograms have it (HORSES.md): ears up at what
 // interests it, one ear back to its rider, both flat in temper; a high head and tail when it is roused; a hind leg rested and a slack
 // lip when it is at ease. How often each happens, and how the traits weigh on it, is supposed. It is a performance and not a mind.
-export struct Nature { string name;int nerve;int fire;int temper;int wonder;int ease;int heart;int seed;int habit;           // thousandths: nervy, forward-going, short-tempered, curious, easy-going, bold
+export struct Nature { string name;int nerve;int fire;int temper;int wonder;int ease;int heart;int seed;int habit;int own;           // own: 2 follows its own whims, 1 its needs (animal/life) but keeps its trick, 0 its needs alone; thousandths: nervy, forward-going, short-tempered, curious, easy-going, bold
     // Moments: time is cut into spells; in each the horse may or may not do a thing, and the thing comes on and goes off smoothly. 0 to 1000.
     int spell(int which,int ms,int every,int lasts,int often){int t=ms+self.seed*977+which*3701;int k=t/every;if(dice(self.seed*31+which,k)>=often*1023/1000){return 0;}int from=dice(self.seed+which*7,k+501)*m_max(every-lasts,1)/1023;int x=t%every-from;if(x<0||x>=lasts){return 0;}int up=m_min(m_min(x,lasts-x)*1000/m_max(lasts/4,1),1000);return up*up/1000*(3000-2*up)/1000;}
     // How long it has been at the grass this time, ms; -1 when it is not.
-    int cropping_(int ms){int every=26000;int t=ms+self.seed*977+35*3701;int k=t/every;if(dice(self.seed*31+35,k)>=m_clamp(780-self.nerve,60,460)*1023/1000){return -1;}int from=dice(self.seed+245,k+501)*(every-CROPS)/1023;int x=t%every-from;if(x<0||x>=CROPS){return -1;}return x;}
+    int cropping_(int ms){if(self.own<2){return -1;}int every=26000;int t=ms+self.seed*977+35*3701;int k=t/every;if(dice(self.seed*31+35,k)>=m_clamp(780-self.nerve,60,460)*1023/1000){return -1;}int from=dice(self.seed+245,k+501)*(every-CROPS)/1023;int x=t%every-from;if(x<0||x>=CROPS){return -1;}return x;}
     // To reach the ground a horse sets one forefoot well out in front and the other back, which lets its shoulders down; and squares up again as its head
     // comes up. Each foot is picked up and set down in its turn. How far is taken from photographs, by eye.
-    void straddle_(Manner m,int ms){int x=self.cropping_(ms);if(x<0){return;}int lead=dice(self.seed+77,(ms-x+600)/1200)%2;
-        for(int f=0;f<2;f+=1){int far=-255;int out_=500;int home=CROPS-2300;if(f!=lead){far=205;out_=1700;home=CROPS-1150;}int go=m_clamp((x-out_)*1000/1000,0,1000);int by=over_(go);if(x>=home){go=m_clamp((x-home)*1000/1000,0,1000);by=1000-over_(go);}
+    void straddle_(Manner m,int ms){int x=self.cropping_(ms);if(x>=0){self.apart_(m,x,CROPS-x,4800,true,(ms-x+600)/1200*1200);}}
+    // x: ms since it began to bend down; left: ms until its head is up again, which takes it so many (up); far: whether it goes right to the ground
+    void apart_(Manner m,int x,int left,int up,bool ground,int began){int lead=dice(self.seed+77,began/1200)%2;int much=1000;if(!ground){much=450;}int one=m_max(up*208/1000,150);
+        for(int f=0;f<2;f+=1){int far=-255*much/1000;int out_=500;int home=up*479/1000;if(f!=lead){far=205*much/1000;out_=1700;home=up*240/1000;}int go=m_clamp(x-out_,0,1000);int by=over_(go);if(left<=home){go=m_clamp((home-left)*1000/one,0,1000);by=by*(1000-over_(go))/1000;}
             m.step[f]=m.step[f]+far*by/1000;m.pick[f]=m_max(m.pick[f],hop_(go)*55/1000);}}
     // Head down to graze, 0 to 1000. It goes down over four seconds and comes up over nearly five, slow to begin and slow to end.
     int grazing(int ms){int x=self.cropping_(ms);if(x<0){return 0;}int u=m_min(m_min(x*1000/4000,(CROPS-x)*1000/4800),1000);int c=u*u/1000*u/1000;return m_clamp(c*(u*(u*6-15000)/1000+10000)/1000,0,1000);}
     // Which way it goes this time, -1000 to 1000, the same for a whole spell.
     int side(int which,int ms,int every){int k=(ms+self.seed*977+which*3701)/every;int d=dice(self.seed*13+which,k+77)*2-1023;if(d<0){return d*6/10-400;}return d*6/10+400;}
     int sway(int which,int ms,int round){return m_sin(((ms+self.seed*613+which*1000)%round)*4096/round)*1000/16384;}
+    // The same horse, left to its whims or not: see own.
+    Nature led(int own_){return new Nature{name:self.name,nerve:self.nerve,fire:self.fire,temper:self.temper,wonder:self.wonder,ease:self.ease,heart:self.heart,seed:self.seed,habit:self.habit,own:own_};}
     int leg_(int k){if(self.ease>350&&dice(self.seed,k+3)<self.ease*13/10){return 1+dice(self.seed+1,k)%2;}return 0;}
     // Where a foot stands, mm forward (-) or back (+) of square, and how far out.
     int stood_(int k,int f){int a=dice(self.seed+k*5,3)*2-1023;int b=dice(self.seed+k*5,4+f)*2-1023;int far=95;if(f>1){far=80;a=dice(self.seed+k*5,9)*2-1023;}if(f%2==1){a=-a;}return (a*7+b*3)*far/10230;}
@@ -68,8 +72,12 @@ export struct Nature { string name;int nerve;int fire;int temper;int wonder;int 
            if(m.graze>0){ // head down, it crops: the muzzle works, the ears lie easy, and it looks nowhere in particular
                 m.turn=m.turn*(1000-m.graze)/1000+self.sway(36,ms,5300)*7*182/1000*m.graze/1000;m.nose+=self.sway(37,ms,810)*2*182/1000*m.graze/1000;m.neck+=self.sway(38,ms,3100)*2*182/1000*m.graze/1000;m.eased=m.eased*m_clamp(1000-m.graze*4,0,1000)/1000;}}
         // Every horse has a trick of its own, and does it when it feels like it.
-        if(still&&self.habit>0){int every=self.takes()*2+5200+self.ease*3;int t=ms+self.seed*1511;int into=t%every-800;if(into>=0&&into<self.takes()&&dice(self.seed+5,t/every)<760&&self.grazing(ms-into)==0&&self.grazing(ms-into+self.takes())==0){self.perform(m,into);}}
+        if(still&&self.own>0&&self.habit>0){int every=self.takes()*2+5200+self.ease*3;int t=ms+self.seed*1511;int into=t%every-800;if(into>=0&&into<self.takes()&&dice(self.seed+5,t/every)<760&&self.grazing(ms-into)==0&&self.grazing(ms-into+self.takes())==0){self.perform(m,into);}}
         return m;}
+    // Whether it is in the middle of its trick.
+    bool busy(int ms){return self.begun(ms)>=0;}
+    // When the trick it is in the middle of began, or -1.
+    int begun(int ms){if(self.habit==0){return -1;}int every=self.takes()*2+5200+self.ease*3;int t=ms+self.seed*1511;int into=t%every-800;if(into>=0&&into<self.takes()&&dice(self.seed+5,t/every)<760){return m_max(ms-into,0);}return -1;}
     // How long the trick lasts, ms.
     int takes(){return nums("0 6200 2300 5200 3000 3900 2600 5600 3300 1900 4300 4600 5400 ")[self.habit%13];}
     // up and down again between two moments, 0 to 1000
@@ -94,14 +102,15 @@ export struct Nature { string name;int nerve;int fire;int temper;int wonder;int 
 }
 // How a horse is holding itself. Ears: 0 pricked, 330 loose to the side, 660 back to its rider, 1000 flat. Angles in 65536ths of a turn.
 export struct Manner { int near_ear;int off_ear;int turn;int tilt;int neck;int nose;int lid;int white;int flare;int breath;int carry;int tail;int lip;int rested;int cross;int shake;int eased;int graze;int sway_x;int sway_z;List<int> step;List<int> apart;List<int> pick;int crest;int throat;int draw;List<int> work;
+    int jaw;int grind;int gulp;int lift;int squat;int sweat;int foam;int vein;int gaunt;int hurt;int twitch;int twitch_at;int twitch_x;int twitch_y;int dip;int low_fore;int low_hind;     // dip: how far it has dropped on its legs, mm; low_: how wide its feet are set at each end, where that is known better than from the feet themselves, or -1; jaw: how far open; grind: to which side; gulp: how far a swallow has run down the neck, 0 none; lift: the tail; the rest from animal/life; all thousandths
     // How high the neck is carried, before the pace has its say.
     int carried(){int n=deg(52)+self.neck;return n+(GRAZING-n)*self.graze/1000;}
 }     // crest, throat: how hard the muscles over and under the neck pull, 0 to 1000; draw: and to which side, near (+) or off (-); work: each leg's; eased: how far the rested leg has come to rest; step, apart, pick: each foot forward, out and up, mm
 const int CROPS=20000;
 // A foot on its way from one place to the next, go 0 to 1000: how far across it is, and how high. It moves only while it is up.
-int over_(int go){int o=m_clamp((go-300)*5/2,0,1000);return o*o/1000*(3000-2*o)/1000;}
-int hop_(int go){int h=m_clamp(m_min(go,1000-go)*5,0,1000);return h*h/1000*(3000-2*h)/1000;}
+export int over_(int go){int o=m_clamp((go-300)*5/2,0,1000);return o*o/1000*(3000-2*o)/1000;}
+export int hop_(int go){int h=m_clamp(m_min(go,1000-go)*5,0,1000);return h*h/1000*(3000-2*h)/1000;}
 export const int GRAZING=-9284;                   // where the neck points when the lips are at the grass: 51 degrees down
-export Manner calm(){return new Manner{near_ear:60,off_ear:120,turn:0,tilt:0,neck:0,nose:0,lid:0,white:0,flare:120,breath:0,carry:0,tail:0,lip:0,rested:0,cross:0,shake:0,eased:1000,graze:0,sway_x:0,sway_z:0,step:new List<int>(4,0),apart:new List<int>(4,0),pick:new List<int>(4,0),crest:0,throat:0,draw:0,work:new List<int>(4,0)};}
-export Nature nature(string name,int nerve,int fire,int temper,int wonder,int ease,int heart,int seed){return new Nature{name:name,nerve:nerve,fire:fire,temper:temper,wonder:wonder,ease:ease,heart:heart,seed:seed,habit:0};}
+export Manner calm(){return new Manner{near_ear:60,off_ear:120,turn:0,tilt:0,neck:0,nose:0,lid:0,white:0,flare:120,breath:0,carry:0,tail:0,lip:0,rested:0,cross:0,shake:0,eased:1000,graze:0,sway_x:0,sway_z:0,step:new List<int>(4,0),apart:new List<int>(4,0),pick:new List<int>(4,0),crest:0,throat:0,draw:0,work:new List<int>(4,0),jaw:0,grind:0,gulp:0,lift:0,squat:0,sweat:0,foam:0,vein:0,gaunt:0,hurt:0,twitch:0,twitch_at:0,twitch_x:0,twitch_y:0,dip:0,low_fore:-1,low_hind:-1};}
+export Nature nature(string name,int nerve,int fire,int temper,int wonder,int ease,int heart,int seed){return new Nature{name:name,nerve:nerve,fire:fire,temper:temper,wonder:wonder,ease:ease,heart:heart,seed:seed,habit:0,own:2};}
 export Nature plain_nature(int seed){return nature("",400,400,250,400,400,500,seed);}
