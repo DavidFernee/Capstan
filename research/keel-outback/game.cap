@@ -15,7 +15,7 @@ export Game live_open(int seed,int players){players=m_clamp(players,1,2);bool ca
     Game o=new Game{seed:seed,players:players,g:g,w:w,trucks:new List<Truck>(),eyes:new List<Eye>(),press:new List<int>(PRESSES*2,0),stands:stands,solid:solid,cell:new List<int>(ACROSS*ACROSS,-1),next:new List<int>(solid.len()/4,-1),posts:new List<int>(),puff:new List<int>(PUFFS*10,0),puffs:0,frame:new List<int>(4+13*2+1+14*11+1+PUFFS*5,0),ticks:0,along:new List<int>(2,0),over:new List<int>(2,0),done:0,camp:camp,e:escape(base,players,seed),smoke:0,notes:no_notes()};
     for(int i=0;i<solid.len()/4;i+=1){int c=square_(solid[i*4],solid[i*4+2]);o.next[i]=o.cell[c];o.cell[c]=i;}
     for(int p=0;p<players;p+=1){o.eyes.push(new Eye{ex:0,ey:0,ez:0,dx:-F_ONE,dz:0,near:0,held:false});if(p>=trucks){continue;}o.trucks.push(truck(w,0,0,0,0));
-        for(int i=0;i<POSTS;i+=1){Rigid b=solid_pill(si(1000,1),si(2,1),si(6,1));b.held=true;b.turned(F_ONE,0,0,si(15708,10000));b.put(si(i*6-20,1),-si(400,1),si(p*8,1));b.grip=si(3,10);int _b=w.add(b);o.posts.push(-1);}}
+        for(int i=0;i<POSTS;i+=1){Rigid b=solid_pill(si(1000,1),si(2,1),si(6,1));b.held=true;b.turned(F_ONE,0,0,si(15708,10000));b.put(si(i*6-20,1),-si(400,1),si(p*8,1));b.grip=si(3,10);b.crew=900;int _b=w.add(b);o.posts.push(-1);}}
     w.load();if(camp){while(g.way[o.along[0]].x< -38000){o.along[0]=o.along[0]+1;}}for(int p=0;p<trucks;p+=1){back_on_track_(o,p);}for(int i=0;i<HZ;i+=1){for(int p=0;p<trucks;p+=1){o.trucks[p].act(si(WATER,1000));}w.step();}for(int p=0;p<trucks;p+=1){follow_(o,p,true);}return o;}
 Camp no_camp(Valley g){return new Camp{g:g,box:new List<int>(14,0),parts:new List<Part>(),shut:new List<int>(),far_:new List<int>(),queue:new List<int>(),head:new List<int>(2,0),tail:new List<int>(2,-1),live:new List<int>(2,0),age:new List<int>(2,0)};}
 Camp camp_of(Valley g){return camp(g);}
@@ -31,7 +31,7 @@ export void live_step(Game o){if(o.camp){campaign_(o);return;}int water=si(WATER
 // The mission's sixtieth of a second: everybody on foot, then the truck once somebody has its wheel.
 void campaign_(Game o){Escape e=o.e;runs(o);o.ticks+=1;if((e.stage==TRUCK_&&e.driver>=0)||e.stage>=DRIVE){int water=si(WATER,1000);Truck t=o.trucks[0];int k=m_max(e.driver,0)*PRESSES;bool go=e.stage==DRIVE;t.turn=o.press[k];t.go=0;if(go){t.go=o.press[k+1];}t.hold=!go||o.press[k+4]>0;if(o.press[k+5]>0&&go){back_on_track_(o,0);follow_(o,0,true);o.press[k+5]=0;}Eye a=o.eyes[m_min(e.driver,o.eyes.len()-1)];bool now=o.press[k+6]>0;if(now&&!a.held){a.near=1-a.near;}a.held=now;
         nearest_posts_(o,0);for(int i=0;i<A_STEP;i+=1){t.act(water);o.w.step();}int d=e.driver;if(d<o.eyes.len()){follow_(o,0,false);}if(go){progress_(o,0);}raise_dust_(o,0);}
-    blow_(o);smokes_(o);hears_(o);}
+    clear_(o);blow_(o);smokes_(o);hears_(o);}
 // Rain knocks smoke down, but a shot into wet ground throws up mud and one into a wall throws dust.
 void smokes_(Game o){Field f=o.e.f;for(int i=0;i<FLASHES;i+=1){int k=i*5;if(f.flash[k+3]!=2){continue;}int kind=f.flash[k+4];int n=1;int rgb=0xD8D4CC;int size=130;int life=16;int up=500;int thick=110;if(kind==1){n=3;rgb=0x9A7358;size=110;life=24;up=1700;thick=190;}if(kind==2){n=2;rgb=0x5A1712;size=70;life=13;up=700;thick=170;}
         for(int j=0;j<n;j+=1){puff_(o,f.flash[k],f.flash[k+1],f.flash[k+2],toss(o.puffs,1,5)*500/32768,up+toss(o.puffs,2,5)*400/32768,toss(o.puffs,3,5)*500/32768,life,size,(thick<<24)|rgb);}}}
@@ -43,10 +43,10 @@ void progress_(Game o,int p){Rigid h=o.w.bodies[o.trucks[p].v.hull];int x=mm_(h.
     if(m_abs(x)>765000||m_abs(z)>765000||h.y()< -si(60,1)){back_on_track_(o,p);}}
 // The few things near enough to run into stand as posts in the physics; the rest are only seen.
 void nearest_posts_(Game o,int p){Rigid h=o.w.bodies[o.trucks[p].v.hull];int x=mm_(h.x());int z=mm_(h.z());int first=o.trucks[p].last;
-    for(int i=0;i<POSTS;i+=1){int s=o.posts[p*POSTS+i];if(s>=0&&(m_abs(o.solid[s*4]-x)>REACH_+3000||m_abs(o.solid[s*4+2]-z)>REACH_+3000)){o.posts[p*POSTS+i]=-1;Rigid b=o.w.bodies[first+i];b.put(si(i*6-20,1),-si(400,1),si(p*8,1));}}
+    for(int i=0;i<POSTS;i+=1){int s=o.posts[p*POSTS+i];if(s>=0&&(m_abs(o.solid[s*4]-x)>REACH_+3000||m_abs(o.solid[s*4+2]-z)>REACH_+3000)){o.posts[p*POSTS+i]=-1;Rigid b=o.w.bodies[first+i];b.put(si(i*6-20,1),-si(400,1),si(p*8,1));o.w.appear(first+i);}}
     for(int k=-1;k<=1;k+=1){for(int i=-1;i<=1;i+=1){int cx=x+i*REACH_;int cz=z+k*REACH_;int c=square_(cx,cz);bool again=(i<1&&square_(cx+REACH_,cz)==c)||(k<1&&square_(cx,cz+REACH_)==c);if(again){continue;}int s=o.cell[c];
         for(int n=0;n<4000&&s>=0;n+=1){if(m_abs(o.solid[s*4]-x)<REACH_&&m_abs(o.solid[s*4+2]-z)<REACH_){int spare=-1;bool there=false;for(int j=0;j<POSTS;j+=1){int q=o.posts[p*POSTS+j];if(q==s){there=true;}if(q<0){spare=j;}}
-                if(!there&&spare>=0){o.posts[p*POSTS+spare]=s;Rigid b=o.w.bodies[first+spare];b.radius=si(o.solid[s*4+3],1000);b.reach=b.half+b.radius;b.put(si(o.solid[s*4],1000),si(o.solid[s*4+1],1000),si(o.solid[s*4+2],1000));}}s=o.next[s];}}}}
+                if(!there&&spare>=0){o.posts[p*POSTS+spare]=s;Rigid b=o.w.bodies[first+spare];b.radius=si(o.solid[s*4+3],1000);b.reach=b.half+b.radius;b.put(si(o.solid[s*4],1000),si(o.solid[s*4+1],1000),si(o.solid[s*4+2],1000));o.w.appear(first+spare);}}s=o.next[s];}}}}
 // Behind and above, looking where she goes; it swings round after her and never goes underground.
 void follow_(Game o,int p,bool jump){Truck t=o.trucks[p];Eye e=o.eyes[p];int k0=p;if(o.camp&&o.e.driver>0){k0=m_min(o.e.driver,o.eyes.len()-1);e=o.eyes[k0];}Rigid h=o.w.bodies[t.v.hull];int fx=-h.m11;int fz=-h.m31;int s=t.speed();if(s>si(3,1)){fx=f_mul(fx,F_ONE/2)+f_div(h.vx,s)/2;fz=f_mul(fz,F_ONE/2)+f_div(h.vz,s)/2;}int l=f_length(fx,0,fz);if(l<F_ONE/20){fx=e.dx;fz=e.dz;l=F_ONE;}int k=F_ONE/14;if(jump){k=F_ONE;}
     e.dx+=f_mul(f_div(fx,l)-e.dx,k);e.dz+=f_mul(f_div(fz,l)-e.dz,k);l=f_most(f_length(e.dx,0,e.dz),F_ONE/50);e.dx=f_div(e.dx,l);e.dz=f_div(e.dz,l);

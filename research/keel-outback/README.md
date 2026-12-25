@@ -46,6 +46,12 @@ The game opens on the wall of a cell and pauses on a wet map: both are `examples
   and spread are made-up numbers. Taking a man down is an animation, not instruction.
 - Not connected with, or approved by, the Australian Defence Force.
 
+## Nothing goes through anything
+
+The Bushmaster, the trees and the ground are bodies of `research/keel-physics`, which keeps this rule for them. People are moved by the game, so
+`clear_` in `mission.cap` keeps it for them: at the end of every tick whoever stands in a wall, the truck or somebody else is moved clear before anything is
+drawn, and the check measures it at every tick of the whole mission. Not covered yet: people who have fallen, the takedown, and what is held in the hands.
+
 ## Sound
 
 Nothing is recorded. `sounds.cap` says which published formula each sound follows and which numbers are guesses. The door and the roof are flat plates that

@@ -13,7 +13,7 @@ export Escape escape(Camp c,int players,int seed){List<Man> l=new List<Man>();
     Man guard=beat_(0,-381,394,-381,394,0);guard.state=DOWN;guard.life=0;guard.since=400;guard.gun=BARE;guard.face=12000;l.push(guard);
     List<int> b=figures("-376 377 -353 379  -341 384 -341 351  -327 352 -299 352  -308 350 -308 350  -372 353 -372 329  -301 307 -319 307  -309 296 -309 296  -379 313 -379 289");for(int i=0;i+3<b.len();i+=4){l.push(beat_(i/4+1,b[i],b[i+1],b[i+2],b[i+3],0));}
     l[HEROES+SQUAD+4].face=49152;Man high=l[HEROES+SQUAD+7];high.y=FLOOR_Y+TOWER_TOP;high.face=16384;
-    b=figures("3 -250 317 3 -246 319 3 -214 317 3 -211 319 3 -396 337 3 -399 353  4 -235 367 4 -228 365 4 -221 367 4 -186 341 4 -188 353 4 -180 348 4 -97 339 4 -95 353 4 -104 331 4 -76 347 4 -181 318 4 -176 317");for(int i=0;i+2<b.len();i+=3){l.push(beat_(i/3+9,b[i+1],b[i+2],b[i+1],b[i+2],b[i]));}
+    b=figures("3 -250 317 3 -246 319 3 -214 317 3 -211 319 3 -396 337 3 -399 353  4 -235 367 4 -228 365 4 -221 367 4 -186 341 4 -191 354 4 -180 348 4 -97 339 4 -95 353 4 -104 331 4 -76 347 4 -181 318 4 -176 317");for(int i=0;i+2<b.len();i+=3){l.push(beat_(i/3+9,b[i+1],b[i+2],b[i+1],b[i+2],b[i]));}
     // Along the road, off to one side of it, in the rain.
     List<Place> way=c.g.way;int road=0;while(l.len()<HEROES+SQUAD+FOES){int k=way.len()*(46+road*13)/100;Place p=way[k];Place q=way[k+1];int d=m_max(m_isqrt((q.x-p.x)*(q.x-p.x)+(q.z-p.z)*(q.z-p.z)),1);int s=11000;if(road%2==1){s=-s;}Man m=beat_(road+3,0,0,0,0,6);m.x=p.x-(q.z-p.z)*s/d;m.z=p.z+(q.x-p.x)*s/d;m.y=c.g.height(m.x,m.z);m.ax=m.x;m.az=m.z;m.bx=m.x;m.bz=m.z;l.push(m);road+=1;}
     Place end=way[way.len()-1];for(int i=0;i<MET;i+=1){Man m=man_(OURS,2+i,end.x-6000+i*2500,end.z+6500+i%2*1800,RIFLE);m.y=c.g.height(m.x,m.z);m.state=CAGED;m.face=16384+i*3000;l.push(m);}
@@ -89,6 +89,14 @@ export void runs(Game o){Escape e=o.e;Field f=e.f;f.ticks=o.ticks;e.since+=1;if(
 void squad_(Game o,int i){Escape e=o.e;Field f=e.f;Man m=f.men[i];if(e.stage>=TRUCK_){fights_(f,i,-2,60000);if(m.foe<0){steer_(m,0,0,6);}return;}int lead=0;if(!f.men[0].up()&&f.men[1].up()){lead=1;}if(f.players>1&&i%2==1&&f.men[1].up()){lead=1;}fights_(f,i,lead,20000);}
 void sits_(Game o,int i){Escape e=o.e;Man m=e.f.men[i];Rigid h=o.w.bodies[o.trucks[0].v.hull];int back=700;int up=350;if(e.driver==i){back=-900;up=-600;}h.arm(si(back,1000),si(up,1000),0);m.x=mm_(h.x()+h.h1);m.y=mm_(h.y()+h.h2);m.z=mm_(h.z()+h.h3);if(e.driver==i){m.face=bearing(-h.m11/1024,-h.m31/1024);}}
 void round_truck_(Game o,Man m){Rigid h=o.w.bodies[o.trucks[0].v.hull];int dx=m.x-mm_(h.x());int dz=m.z-mm_(h.z());if(m_abs(dx)>6000||m_abs(dz)>6000){return;}int ux=h.m11/4096;int uz=h.m31/4096;int a=(dx*ux+dz*uz)/16384;int b=(dz*ux-dx*uz)/16384;int la=3900-m_abs(a);int lb=1620-m_abs(b);if(la<=0||lb<=0){return;}if(la<lb){if(a<0){la=-la;}m.x+=ux*la/16384;m.z+=uz*la/16384;}else{if(b<0){lb=-lb;}m.x-=uz*lb/16384;m.z+=ux*lb/16384;}}
+// Nothing goes through anything, the rule Keel's physics keeps for its own bodies, kept here for people: once everybody and the truck have moved, whoever stands in
+// a wall, in somebody else or in the truck is moved clear before anything is drawn. Where there is no room he goes back to where he was last clear.
+export void clear_(Game o){Field f=o.e.f;for(int turn=0;turn<6;turn+=1){bool still=true;for(int i=0;i<MEN;i+=1){Man m=f.men[i];if(!stands_clear_(m)){continue;}int x=m.x;int z=m.z;for(int j=0;j<MEN;j+=1){Man n=f.men[j];if(j==i||!stands_clear_(n)||m_abs(n.y-m.y)>1500||m_abs(n.x-m.x)>=THICK||m_abs(n.z-m.z)>=THICK){continue;}int dx=m.x-n.x;int dz=m.z-n.z;int d=m_isqrt(dx*dx+dz*dz);if(d>=THICK){continue;}if(d<1){dx=1-i%2*2;d=1;}int k=(THICK-d)/2+1;m.x+=dx*k/d;m.z+=dz*k/d;}
+            if(o.e.stage>=OUT){round_truck_(o,m);}f.c.push_out(m,THICK/2);if(m_abs(m.x-x)+m_abs(m.z-z)>1){still=false;}}
+        if(still){for(int i=0;i<MEN;i+=1){Man m=f.men[i];m.cx=m.x;m.cz=m.z;}return;}}
+    for(int i=0;i<MEN;i+=1){Man m=f.men[i];if(stands_clear_(m)&&m_abs(m.x-m.cx)<400&&m_abs(m.z-m.cz)<400){m.x=m.cx;m.z=m.cz;}}}
+const int THICK=470;                                                        // mm between the middles of two people who touch
+bool stands_clear_(Man m){return m.up()&&!m.seated&&m.state!=HELD&&m.hold_==0;}
 void goes_on_(Game o){Escape e=o.e;Field f=e.f;Man a=f.men[0];Man b=f.men[1];Man m=a;if(!a.up()){m=b;}
     if(e.stage==HURRY){if(e.since==170){swing(f.c,DOOR_BOX,true);said_now_(e,1,190);}if(e.since>170&&(a.x> -384300||e.since>900)){next_(e,HANDS,m);said_now_(e,2,360);}return;}
     if(e.stage==HANDS){if(e.since==1500&&!f.loud){said_now_(e,3,300);}if(a.gun!=BARE||(f.players>1&&b.gun!=BARE)){next_(e,ARMS,m);if(f.loud){said_now_(e,10,300);}else{said_now_(e,4,300);}}return;}
