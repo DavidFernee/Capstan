@@ -115,6 +115,10 @@ A 20-button Anglo in C and G, held as players hold it: palms under the straps, t
 
 The arms have no muscles here. They are given a force to push and draw with.
 
+| Left hand | Right hand |
+|---|---|
+| ![Left hand](images/concertina-left.jpg) | ![Right hand](images/concertina-right.jpg) |
+
 ## Sound
 
 Nothing is recorded, and no sound is looked up. The piano's strings are pushed by a felt hammer and push a spruce board, and what is heard is the air the board moves. Partials added up by formula, as the first version had, are gone.
