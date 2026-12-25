@@ -16,7 +16,19 @@
  * checker's Copy class). One walker reads it, both to find what a message needs and to copy it, so
  * the two cannot disagree about a type. An optional has the shape of what it may hold: none is
  * NULL. A field that is an int, a bool or an optional of either is not listed: it is copied with
- * the record. A type that must not cross has no shape. */
+ * the record. A type that must not cross has the shape CAP_SHAPE_NONE.
+ *
+ * A Link, Credit, Reply or Budget refers to a record of the runtime, which is in no heap. It moves:
+ * the copy has the same word, and the sender has given up its own. Its shape is one of CAP_MOVE_*,
+ * and `moves` says that a record holds one, itself or in a payload. */
+
+enum {
+    CAP_SHAPE_NONE = -1,
+    CAP_MOVE_LINK = -2,
+    CAP_MOVE_CREDIT = -3,
+    CAP_MOVE_REPLY = -4,
+    CAP_MOVE_BUDGET = -5
+};
 
 enum {
     CAP_SHAPE_TEXT = 1,      /* string, Tainted, Html, LogText, CsvText: CapStr */
@@ -28,7 +40,7 @@ enum {
     CAP_SHAPE_ADDRESS        /* NetAddress */
 };
 
-typedef struct { int kind, elem; size_t size; int first, count; } CapShape;
+typedef struct { int kind, elem; size_t size; int first, count, moves; } CapShape;
 /* A reference at byte `at` of a record. In an enum it exists only in the variant with this tag
    (the tag is the record's first word); -1 in a struct or a message. */
 typedef struct { size_t at; int64_t tag; int shape; } CapShapeField;
@@ -84,9 +96,9 @@ typedef struct {
     int too_large;
 } CapWalk;
 
-static const CapShape *cap_shape(const CapWalk *w, int shape) {
-    if (shape < 0 || shape >= w->table->nshapes) cap_panic("message shape outside its table", "CWE-125", 0);
-    return &w->table->shapes[shape];
+static const CapShape *cap_shape(const CapShapes *t, int shape) {
+    if (shape < 0 || shape >= t->nshapes) cap_panic("message shape outside its table", "CWE-125", 0);
+    return &t->shapes[shape];
 }
 
 static size_t cap_walk_slot(const CapWalk *w, const void *p) {
@@ -164,7 +176,7 @@ static void cap_walk_add(CapWalk *w, const void *p, size_t size, int what, int s
    string literal, which is outside every heap and is shared (D24). */
 static void cap_walk_ref(CapWalk *w, const void *p, int shape) {
     if (!p || w->too_large) return;
-    const CapShape *s = cap_shape(w, shape);
+    const CapShape *s = cap_shape(w->table, shape);
     if (cap_walk_find(w, p)) return;
     if (!cap_heap_holds(w->from, (uintptr_t)p)) {
         if (s->kind == CAP_SHAPE_TEXT) return;
@@ -194,10 +206,10 @@ static int cap_shape_field_live(const CapShape *s, const CapShapeField *f, const
     return f->tag < 0 || *(const int64_t *)p == f->tag;
 }
 
-static const CapShapeField *cap_shape_field(const CapWalk *w, const CapShape *s, int i) {
+static const CapShapeField *cap_shape_field(const CapShapes *t, const CapShape *s, int i) {
     int at = s->first + i;
-    if (s->first < 0 || at < 0 || at >= w->table->nfields) cap_panic("message field outside its table", "CWE-125", 0);
-    return &w->table->fields[at];
+    if (s->first < 0 || at < 0 || at >= t->nfields) cap_panic("message field outside its table", "CWE-125", 0);
+    return &t->fields[at];
 }
 
 /* Adds everything that entry i refers to. */
@@ -209,7 +221,7 @@ static void cap_walk_children(CapWalk *w, size_t i) {
         for (size_t k = 0; k < c.size / sizeof(CapVal); k++) cap_walk_ref(w, v[k].p, c.shape);
         return;
     }
-    const CapShape *s = cap_shape(w, c.shape);
+    const CapShape *s = cap_shape(w->table, c.shape);
     if (s->kind == CAP_SHAPE_INTS || s->kind == CAP_SHAPE_LIST) {
         const CapList *l = (const CapList *)c.from;
         if (l->len < 0 || l->len > l->cap || (l->len > 0 && !l->items)) cap_panic("invalid list length/capacity", "CWE-682", 0);
@@ -233,8 +245,11 @@ static void cap_walk_children(CapWalk *w, size_t i) {
         cap_walk_add(w, m->index, cap_rt_checked_bytes((size_t)m->index_cap, sizeof(int64_t), 0, 0), CAP_COPY_RAW, -1, 1);
     } else if (s->kind == CAP_SHAPE_RECORD) {
         for (int k = 0; k < s->count; k++) {
-            const CapShapeField *f = cap_shape_field(w, s, k);
-            if (cap_shape_field_live(s, f, c.from)) cap_walk_ref(w, *(void *const *)((const char *)c.from + f->at), f->shape);
+            const CapShapeField *f = cap_shape_field(w->table, s, k);
+            if (!cap_shape_field_live(s, f, c.from)) continue;
+            const void *v = *(void *const *)((const char *)c.from + f->at);
+            if (f->shape >= 0) cap_walk_ref(w, v, f->shape);
+            else if (f->shape == CAP_SHAPE_NONE && v) cap_panic("a message holds a value that cannot be sent", "CWE-567", 0);
         }
     }
 }
@@ -256,7 +271,7 @@ static void cap_walk_copy(const CapWalk *w, const CapCopy *c) {
         for (size_t k = 0; k < c->size / sizeof(CapVal); k++) v[k].p = cap_walk_to(w, v[k].p);
         return;
     }
-    const CapShape *s = cap_shape(w, c->shape);
+    const CapShape *s = cap_shape(w->table, c->shape);
     switch (s->kind) {
     case CAP_SHAPE_INTS: case CAP_SHAPE_LIST: {
         CapList *l = (CapList *)to;
@@ -282,9 +297,10 @@ static void cap_walk_copy(const CapWalk *w, const CapCopy *c) {
     }
     case CAP_SHAPE_RECORD:
         for (int k = 0; k < s->count; k++) {
-            const CapShapeField *f = cap_shape_field(w, s, k);
+            const CapShapeField *f = cap_shape_field(w->table, s, k);
             void **field = (void **)(to + f->at);
-            *field = cap_shape_field_live(s, f, c->from) ? cap_walk_to(w, *field) : NULL;
+            if (!cap_shape_field_live(s, f, c->from)) *field = NULL;
+            else if (f->shape >= 0) *field = cap_walk_to(w, *field);
         }
         break;
     case CAP_SHAPE_ADDRESS: {
@@ -306,8 +322,8 @@ static int cap_parcel_make(const CapShapes *table, int shape, const void *record
     w.table = table;
     w.from = from;
     w.limit = to->max_heap;
-    const CapShape *s = cap_shape(&w, shape);
-    if (s->kind != CAP_SHAPE_RECORD || cap_shape(&w, CAP_SHAPE_OF_TEXT)->kind != CAP_SHAPE_TEXT)
+    const CapShape *s = cap_shape(table, shape);
+    if (s->kind != CAP_SHAPE_RECORD || cap_shape(table, CAP_SHAPE_OF_TEXT)->kind != CAP_SHAPE_TEXT)
         cap_panic("a message is not a record", "CWE-843", 0);
     cap_walk_add(&w, record, s->size, CAP_COPY_OBJECT, shape, 0);
     for (size_t i = 0; i < w.n && !w.too_large; i++) cap_walk_children(&w, i);
@@ -350,6 +366,884 @@ static void cap_parcel_drop(CapParcel *p, CapHeap *to) {
     }
     free(p->blocks);
     memset(p, 0, sizeof *p);
+}
+
+/* ------------------------------------------------------------------ */
+/* Actors (step P4)                                                   */
+/* ------------------------------------------------------------------ */
+/* The rules are those of CONCURRENCY-ACTORS-V1.md, whose sections the comments name. One worker, the
+ * main thread, runs every handler, so nothing here takes a lock (that is step P6).
+ *
+ * The records below are the runtime's own: they are in no actor's heap, and a program holds only
+ * their addresses, as Link, Credit, Reply and Budget values. The compiler lets it use each such value
+ * exactly once, and each record is freed when no value can name it any more. */
+
+struct CapActor;
+struct CapMessage;
+
+/* A pool of credits for one actor (4). A Credit is the address of the link it came from, so that it
+   can go back there. */
+typedef struct CapLink {
+    struct CapActor *target;
+    int64_t free;                    /* credits in the pool */
+    int64_t out;                     /* credits taken from it that still exist */
+    int released;                    /* no Link names it: a credit that comes back retires */
+    struct CapActor *asker;          /* who called notify(), while its notice is asked for or queued */
+    int64_t asked_hops;              /* the hops of a notice asked for, or -1 */
+    struct CapMessage *told;         /* the notice, once queued */
+    struct CapLink *next, *prev;     /* every link there is */
+} CapLink;
+
+/* A reply slot (5.3): the duty to answer one request. */
+typedef struct CapReply {
+    struct CapActor *asker;
+    int behaviour;                   /* what the answer runs */
+    int used;
+    int fresh;                       /* made by reply_to() for a send that has not happened yet */
+    size_t room;                     /* promised in the asker's heap for a refusal, which must always fit */
+    uint64_t holder;                 /* the actor that was given the Reply last, for the error of 8.4 */
+    const char *holder_name;
+} CapReply;
+
+/* The right to create actors (6.1, 6.4). */
+typedef struct CapBudget {
+    struct CapBudget *parent, *child, *next, *prev;   /* what it was taken from, and what was taken from it */
+    int64_t actors, slots;
+    size_t heap;
+} CapBudget;
+
+/* Answer<T>: its size, and where Refused(why) keeps its reason. */
+typedef struct { size_t size; int64_t refused; size_t why; } CapAnswer;
+
+typedef struct {
+    const char *name;
+    void (*run)(void *self, void *record);
+    int shape;                       /* the message's record, or CAP_SHAPE_NONE if it has no arguments */
+    const CapAnswer *answer;         /* for a behaviour whose one parameter is an Answer */
+} CapBehaviour;
+
+/* An actor as declared. Its constructor is behaviours[0]. */
+typedef struct {
+    const char *name;
+    const CapShapes *table;
+    const CapBehaviour *behaviours; int nbehaviours;
+    int told;                        /* credit_returned, or -1 */
+    size_t size; int shape;          /* its fields; the shape lists only what holds a Link, Credit, Reply or Budget */
+    int64_t mailbox, replies, io, heap, steps;
+    int64_t loc;
+} CapActorType;
+
+enum { CAP_MESSAGE_CALL, CAP_MESSAGE_ANSWER, CAP_MESSAGE_NOTICE };
+
+typedef struct CapMessage {
+    struct CapMessage *next, *prev;
+    int kind, behaviour;
+    int64_t hops;
+    CapLink *credit;                 /* the credit that paid for it (NULL for a constructor, an answer or a notice) */
+    CapReply *slot;                  /* CAP_MESSAGE_ANSWER: the slot it arrives in */
+    CapLink *about;                  /* CAP_MESSAGE_NOTICE: the link whose notice it is */
+    CapParcel parcel;
+} CapMessage;
+
+enum { CAP_ACTOR_IDLE, CAP_ACTOR_READY, CAP_ACTOR_RUNNING, CAP_ACTOR_STOPPED };
+
+typedef struct CapActor {
+    const CapActorType *type;
+    uint64_t id;                     /* 0 is Main; then in the order they were spawned */
+    int status;
+    CapHeap *heap;
+    void *self;                      /* its fields, in its heap; the heap's one root */
+    CapBudget *budget;               /* what it was spawned with; NULL for Main */
+    CapMessage *head, *tail;
+    CapReply *slots; int64_t waiting;   /* reply slots; how many are in use */
+    int64_t links;                   /* CapLink records whose target it is */
+    int64_t notices;                 /* notices it has asked for that are not queued yet */
+    int64_t retired;                 /* credits for it that no longer exist (law 1) */
+    int64_t mailbox;                 /* the credits it was made with */
+    int64_t hops;                    /* of the message being handled */
+    struct CapActor *ready;          /* the next actor in the run queue */
+    struct CapActor *check; int checking;   /* the next actor cap_settle looks at */
+    struct CapActor *next, *prev;    /* every actor there is */
+} CapActor;
+
+#define CAP_HOPS 64                  /* D21 */
+#define CAP_BATCH 100
+#define CAP_MAIN_ACTORS 1024
+#define CAP_MAIN_SLOTS 65536
+
+/* The steps left to the handler that runs. Code that runs before any actor does is not limited. */
+static _Thread_local int64_t cap_steps = INT64_MAX;
+static _Thread_local CapActor *cap_actor_now = NULL;
+static _Thread_local int cap_actor_stopping = 0;
+
+static CapActor *cap_actors = NULL, *cap_actor_main = NULL;
+static CapLink *cap_links = NULL;
+static CapActor *cap_ready_first = NULL, *cap_ready_last = NULL;
+static CapActor *cap_check_first = NULL;
+static int cap_settling = 0;
+static uint64_t cap_actor_ids = 0;
+static CapBudget cap_budget_program;     /* where every budget ends up (6.4) */
+static int64_t cap_program_status = 0;
+static int cap_sched_seeded = 0, cap_sched_trace = 0, cap_sched_verify = 0;
+static uint64_t cap_sched_state = 0;
+static CapReply cap_reply_none;          /* what reply_to() gives when every slot is in use */
+
+/* Every loop turn, function entry and operation on an actor costs one step (7.1). Running out is
+   visible, so no C compiler may remove a charge that could be the last. */
+__attribute__((noreturn, cold, noinline)) static void cap_steps_spent(int64_t loc) {
+    cap_panic("a handler ran for more steps than its actor allows", "CWE-834", loc);
+}
+static inline void cap_step(int64_t loc) {
+    if (CAP_UNLIKELY(--cap_steps < 0)) cap_steps_spent(loc);
+}
+
+static CapActor *cap_acting(void) {
+    if (!cap_actor_now) cap_panic("an operation on an actor outside every handler", "CWE-691", 0);
+    return cap_actor_now;
+}
+
+/* A handler's messages, spawns and notices carry one hop fewer than its own message did (7.2). */
+static int64_t cap_hops_after(const CapActor *a) { return a->hops > 0 ? a->hops - 1 : 0; }
+
+/* CAPSTAN_SCHED_TRACE names actors and behaviours and never a value: only the program text and the
+   order things happen in. */
+#define CAP_TRACE(...) do { if (CAP_UNLIKELY(cap_sched_trace)) fprintf(stderr, __VA_ARGS__); } while (0)
+
+/* ---- mailboxes ---- */
+
+static void cap_ready_add(CapActor *a) {
+    a->status = CAP_ACTOR_READY;
+    a->ready = NULL;
+    if (cap_ready_last) cap_ready_last->ready = a; else cap_ready_first = a;
+    cap_ready_last = a;
+}
+
+static CapMessage *cap_message(int kind, int behaviour, int64_t hops) {
+    CapMessage *m = (CapMessage *)cap_gc_meta(sizeof(CapMessage));
+    m->kind = kind;
+    m->behaviour = behaviour;
+    m->hops = hops;
+    return m;
+}
+
+static void cap_mailbox_put(CapActor *a, CapMessage *m) {
+    if (a->status == CAP_ACTOR_STOPPED) cap_panic("a message was queued for a stopped actor", "CWE-416", 0);
+    m->next = NULL;
+    m->prev = a->tail;
+    if (a->tail) a->tail->next = m; else a->head = m;
+    a->tail = m;
+    if (a->status == CAP_ACTOR_IDLE) cap_ready_add(a);
+}
+
+static void cap_mailbox_remove(CapActor *a, CapMessage *m) {
+    if (m->prev) m->prev->next = m->next; else a->head = m->next;
+    if (m->next) m->next->prev = m->prev; else a->tail = m->prev;
+    m->next = m->prev = NULL;
+}
+
+/* ---- the end of an actor ---- */
+
+static void cap_actor_stop(CapActor *a, int holds);
+
+/* Something that kept `a` alive is gone: cap_settle looks whether it was the last. */
+static void cap_check(CapActor *a) {
+    if (a->checking) return;
+    a->checking = 1;
+    a->check = cap_check_first;
+    cap_check_first = a;
+}
+
+static void cap_budget_give_back(CapBudget *b);
+
+/* Stops actors that nothing can reach (6.3), and gives back the records and budgets of stopped ones
+   that nothing names (6.4). Each may leave others in the same position, so this works through a
+   list and never calls itself. */
+static void cap_settle(void) {
+    if (cap_settling) return;
+    cap_settling = 1;
+    while (cap_check_first) {
+        CapActor *a = cap_check_first;
+        cap_check_first = a->check;
+        a->checking = 0;
+        if (a == cap_actor_main || a->links || a->waiting) continue;
+        /* A notice still to come is a message to come. */
+        if (a->status == CAP_ACTOR_IDLE && !a->head && !a->notices) {
+            cap_actor_stop(a, 1);    /* and back on the list */
+            continue;
+        }
+        if (a->status != CAP_ACTOR_STOPPED) continue;
+        CAP_TRACE("sched: %s#%llu is gone\n", a->type->name, (unsigned long long)a->id);
+        a->budget->actors++;         /* itself */
+        cap_budget_give_back(a->budget);
+        if (a->next) a->next->prev = a->prev;
+        if (a->prev) a->prev->next = a->next; else cap_actors = a->next;
+        free(a->slots);
+        free(a);
+    }
+    cap_settling = 0;
+}
+
+/* ---- budgets (6.1, 6.4) ---- */
+
+static void cap_budget_attach(CapBudget *b, CapBudget *parent) {
+    b->parent = parent;
+    b->prev = NULL;
+    b->next = parent->child;
+    if (b->next) b->next->prev = b;
+    parent->child = b;
+}
+
+static void cap_budget_detach(CapBudget *b) {
+    if (b->prev) b->prev->next = b->next; else b->parent->child = b->next;
+    if (b->next) b->next->prev = b->prev;
+}
+
+/* b is used up: what was taken from it will go to the budget before it. */
+static void cap_budget_used(CapBudget *b) {
+    while (b->child) {
+        CapBudget *c = b->child;
+        cap_budget_detach(c);
+        cap_budget_attach(c, b->parent);
+    }
+}
+
+static CapBudget *cap_budget_part(CapBudget *b, int64_t actors, size_t heap, int64_t slots) {
+    CapBudget *part = (CapBudget *)cap_gc_meta(sizeof(CapBudget));
+    b->actors -= actors; part->actors = actors;
+    b->heap -= heap; part->heap = heap;
+    b->slots -= slots; part->slots = slots;
+    cap_budget_attach(part, b);
+    return part;
+}
+
+static void *cap_budget_take(void *budget, int64_t actors, int64_t heap, int64_t slots) {
+    CapBudget *b = (CapBudget *)budget;
+    if (actors < 1 || heap < 0 || slots < 0) return NULL;
+    if (actors > b->actors || (uint64_t)heap > b->heap || slots > b->slots) return NULL;
+    return cap_budget_part(b, actors, (size_t)heap, slots);
+}
+
+static void cap_budget_give_back(CapBudget *b) {
+    CapBudget *p = b->parent;
+    cap_budget_used(b);
+    cap_budget_detach(b);
+    p->actors += b->actors;
+    p->slots += b->slots;
+    p->heap = cap_gc_checked_add(p->heap, b->heap);
+    free(b);
+}
+
+/* ---- links and credits (4) ---- */
+
+static CapLink *cap_link_new(CapActor *target, int64_t credits) {
+    CapLink *l = (CapLink *)cap_gc_meta(sizeof(CapLink));
+    l->target = target;
+    l->free = credits;
+    l->asked_hops = -1;
+    l->next = cap_links;
+    if (l->next) l->next->prev = l;
+    cap_links = l;
+    target->links++;
+    return l;
+}
+
+static void cap_link_done(CapLink *l) {
+    if (!l->released || l->out) return;
+    if (l->next) l->next->prev = l->prev;
+    if (l->prev) l->prev->next = l->next; else cap_links = l->next;
+    l->target->links--;
+    cap_check(l->target);
+    free(l);
+}
+
+static void *cap_link_credit(void *link) {
+    CapLink *l = (CapLink *)link;
+    if (l->free < 1) return NULL;
+    l->free--;
+    l->out++;
+    return l;
+}
+
+static void *cap_link_split(void *link, int64_t credits) {
+    CapLink *l = (CapLink *)link;
+    if (credits < 1 || credits > l->free) return NULL;
+    l->free -= credits;
+    return cap_link_new(l->target, credits);
+}
+
+/* The notice l's holder asked for is not wanted any more. */
+static void cap_notice_cancel(CapLink *l) {
+    if (!l->asker) return;
+    if (l->told) {
+        cap_mailbox_remove(l->asker, l->told);
+        free(l->told);
+        l->told = NULL;
+    } else {
+        l->asker->notices--;
+    }
+    cap_check(l->asker);
+    l->asker = NULL;
+    l->asked_hops = -1;
+}
+
+static void cap_notice_queue(CapLink *l) {
+    CapMessage *m = cap_message(CAP_MESSAGE_NOTICE, l->asker->type->told, l->asked_hops);
+    m->about = l;
+    l->told = m;
+    l->asked_hops = -1;
+    l->asker->notices--;
+    cap_mailbox_put(l->asker, m);
+}
+
+/* notify(): one message when the next credit comes back, or now if the pool has one already. Asking
+   again replaces the request, so a link never has two. 0, or 1 if the handler has no hops left. */
+static int64_t cap_link_notify(void *link) {
+    CapLink *l = (CapLink *)link;
+    CapActor *me = cap_acting();
+    if (me->hops < 1) return 1;
+    if (me->type->told < 0) cap_panic("an actor without credit_returned asked for a notice", "CWE-691", 0);
+    cap_notice_cancel(l);
+    l->asker = me;
+    l->asked_hops = me->hops - 1;
+    me->notices++;
+    if (l->free > 0) cap_notice_queue(l);
+    return 0;
+}
+
+/* A credit goes back to the link it came from, or retires (4.3). */
+static void cap_credit_return(CapLink *l) {
+    if (l->out < 1) cap_panic("a credit came back twice", "CWE-415", 0);
+    l->out--;
+    if (l->released) {
+        l->target->retired++;
+        cap_link_done(l);
+        return;
+    }
+    l->free++;
+    if (l->asked_hops >= 0) cap_notice_queue(l);
+}
+
+static void cap_link_release(CapLink *l) {
+    if (l->released) cap_panic("a link was released twice", "CWE-415", 0);
+    cap_notice_cancel(l);
+    l->target->retired += l->free;
+    l->free = 0;
+    l->released = 1;
+    cap_link_done(l);
+}
+
+/* ---- replies (5.3) ---- */
+
+static size_t cap_refusal_bytes(const CapAnswer *a) {
+    return 16 + ((a->size + 15) & ~(size_t)15) + 16;
+}
+
+/* reply_to(behaviour): one of the actor's slots, with room for a refusal; or cap_reply_none, with
+   which the send is refused. */
+static void *cap_reply_to(int behaviour) {
+    CapActor *me = cap_acting();
+    const CapAnswer *answer = me->type->behaviours[behaviour].answer;
+    if (!answer) cap_panic("a reply was asked for at a behaviour that takes none", "CWE-843", 0);
+    if (me->waiting >= me->type->replies) return &cap_reply_none;
+    size_t room = cap_refusal_bytes(answer);
+    if (cap_heap_promise(me->heap, room) != CAP_FITS) return &cap_reply_none;
+    if (!me->slots) me->slots = (CapReply *)cap_gc_meta_array((size_t)me->type->replies, sizeof(CapReply));
+    CapReply *r = me->slots;
+    while (r->used) r++;
+    r->asker = me;
+    r->behaviour = behaviour;
+    r->used = r->fresh = 1;
+    r->room = room;
+    me->waiting++;
+    return r;
+}
+
+static void cap_slot_free(CapReply *r) {
+    CapActor *a = r->asker;
+    if (!r->used) cap_panic("a reply slot was given back twice", "CWE-415", 0);
+    if (r->room) cap_heap_unpromise(a->heap, r->room);
+    memset(r, 0, sizeof *r);
+    a->waiting--;
+    cap_check(a);
+}
+
+static void cap_answer_queue(CapReply *r, int64_t hops, const CapParcel *p) {
+    CapMessage *m = cap_message(CAP_MESSAGE_ANSWER, r->behaviour, hops);
+    m->slot = r;
+    m->parcel = *p;
+    cap_mailbox_put(r->asker, m);
+}
+
+/* Why a request was not answered, in the order AnswerRefusal lists them (compiler/checker.cap). */
+enum { CAP_DECLINED, CAP_ANSWER_STOPPED, CAP_ANSWER_HEAP_FULL };
+
+/* Queues Refused(why) in the slot. Its record is built here, in the room promised for it when the
+   request was made, so it needs nothing that could be missing. */
+static void cap_reply_refuse(CapReply *r, int64_t why, int64_t hops) {
+    CapActor *to = r->asker;
+    if (!to || !r->used || r->fresh) cap_panic("a request was answered twice", "CWE-415", 0);
+    if (to->status == CAP_ACTOR_STOPPED) { cap_slot_free(r); return; }
+    const CapAnswer *a = to->type->behaviours[r->behaviour].answer;
+    CapParcel p;
+    memset(&p, 0, sizeof p);
+    p.bytes = r->room;
+    p.nblocks = 1;
+    p.blocks = (CapLarge *)cap_gc_meta_array(1, sizeof(CapLarge));
+    char *base = (char *)cap_gc_meta(p.bytes);
+    p.blocks[0].base = base;
+    p.blocks[0].size = p.blocks[0].alloc_size = p.bytes;
+    p.root = base;
+    char *answer = base + 16, *reason = base + p.bytes - 16;
+    *(void **)base = answer;
+    *(int64_t *)answer = a->refused;
+    *(void **)(answer + a->why) = reason;
+    *(int64_t *)reason = why;
+    r->room = 0;                     /* the promise is the message's now */
+    cap_answer_queue(r, hops, &p);
+}
+
+/* ---- what a record holds that moves ---- */
+
+typedef struct { const void *p; int shape; } CapHeld;
+
+/* Calls `each` on every Link, Credit, Reply and Budget in the record. The payload of an enum can
+   nest without limit, so this keeps a list (CWE-674). */
+static void cap_each_move(const CapShapes *t, int shape, const void *record,
+                          void (*each)(int kind, void *value, void *arg), void *arg) {
+    if (shape < 0 || !cap_shape(t, shape)->moves) return;
+    size_t n = 1, cap = 8;
+    CapHeld *held = (CapHeld *)cap_gc_meta_array(cap, sizeof(CapHeld));
+    held[0].p = record;
+    held[0].shape = shape;
+    while (n) {
+        CapHeld h = held[--n];
+        const CapShape *s = cap_shape(t, h.shape);
+        for (int k = 0; k < s->count; k++) {
+            const CapShapeField *f = cap_shape_field(t, s, k);
+            if (!cap_shape_field_live(s, f, h.p)) continue;
+            void *v = *(void *const *)((const char *)h.p + f->at);
+            if (!v || f->shape == CAP_SHAPE_NONE) continue;
+            if (f->shape < 0) { each(f->shape, v, arg); continue; }
+            if (!cap_shape(t, f->shape)->moves) continue;
+            if (n == cap) {
+                size_t nc = cap_gc_checked_mul(cap, 2);
+                CapHeld *nh = (CapHeld *)cap_gc_meta_array(nc, sizeof(CapHeld));
+                memcpy(nh, held, n * sizeof(CapHeld));
+                free(held);
+                held = nh;
+                cap = nc;
+            }
+            held[n].p = v;
+            held[n++].shape = f->shape;
+        }
+    }
+    free(held);
+}
+
+/* A value went to another actor: a notice asked for on a link is cancelled (4.5), and a Reply has a
+   new holder. */
+static void cap_moved_one(int kind, void *v, void *arg) {
+    CapActor *to = (CapActor *)arg;
+    if (kind == CAP_MOVE_LINK) cap_notice_cancel((CapLink *)v);
+    if (kind == CAP_MOVE_REPLY) {
+        CapReply *r = (CapReply *)v;
+        r->fresh = 0;
+        r->holder = to->id;
+        r->holder_name = to->type->name;
+    }
+}
+
+typedef struct { int64_t why, hops; } CapUseUp;
+
+/* Uses a value up as its holder would have had to (6.2). */
+static void cap_use_up_one(int kind, void *v, void *arg) {
+    const CapUseUp *u = (const CapUseUp *)arg;
+    if (kind == CAP_MOVE_LINK) cap_link_release((CapLink *)v);
+    else if (kind == CAP_MOVE_CREDIT) cap_credit_return((CapLink *)v);
+    else if (kind == CAP_MOVE_REPLY) cap_reply_refuse((CapReply *)v, u->why, u->hops);
+    else if (kind == CAP_MOVE_BUDGET) cap_budget_give_back((CapBudget *)v);
+}
+
+static void cap_use_up(const CapShapes *t, int shape, const void *record, int64_t why, int64_t hops) {
+    CapUseUp u = {why, hops};
+    cap_each_move(t, shape, record, cap_use_up_one, &u);
+}
+
+/* ---- what a handler does ---- */
+
+/* Why a send was refused: one more than its place in SendRefusal (compiler/checker.cap). They are
+   tested in this order, so the same state always gives the same answer (5.1). */
+enum { CAP_SENT, CAP_NO_REPLY_SLOT, CAP_RECEIVER_STOPPED, CAP_HOPS_SPENT, CAP_MESSAGE_TOO_LARGE, CAP_RECEIVER_FULL };
+
+/* Sends the record to a behaviour of the credit's actor. CAP_SENT, and the credit is used up; or the
+   reason it was refused, with nothing changed but that replies made for this send are given back
+   and their fields in the record cleared. */
+static int64_t cap_send(void *credit, int behaviour, void *record) {
+    CapLink *l = (CapLink *)credit;
+    CapActor *me = cap_acting(), *to = l->target;
+    const CapShapes *t = to->type->table;
+    int shape = to->type->behaviours[behaviour].shape;
+    int moves = shape >= 0 && cap_shape(t, shape)->moves;
+    int64_t why = CAP_SENT;
+    for (int k = 0; moves && k < cap_shape(t, shape)->count; k++) {
+        const CapShapeField *f = cap_shape_field(t, cap_shape(t, shape), k);
+        if (f->shape == CAP_MOVE_REPLY && *(void **)((char *)record + f->at) == &cap_reply_none) why = CAP_NO_REPLY_SLOT;
+    }
+    if (why == CAP_SENT && to->status == CAP_ACTOR_STOPPED) why = CAP_RECEIVER_STOPPED;
+    if (why == CAP_SENT && me->hops < 1) why = CAP_HOPS_SPENT;
+    CapParcel p;
+    memset(&p, 0, sizeof p);
+    if (why == CAP_SENT && shape >= 0) {
+        int fits = cap_parcel_make(t, shape, record, me->heap, to->heap, &p);
+        if (fits != CAP_FITS) why = fits == CAP_TOO_LARGE ? CAP_MESSAGE_TOO_LARGE : CAP_RECEIVER_FULL;
+    }
+    const char *name = to->type->behaviours[behaviour].name;
+    if (why != CAP_SENT) {
+        for (int k = 0; moves && k < cap_shape(t, shape)->count; k++) {
+            const CapShapeField *f = cap_shape_field(t, cap_shape(t, shape), k);
+            CapReply **r = (CapReply **)((char *)record + f->at);
+            if (f->shape != CAP_MOVE_REPLY || !*r) continue;
+            if (*r != &cap_reply_none && !(*r)->fresh) continue;
+            if (*r != &cap_reply_none) cap_slot_free(*r);
+            *r = NULL;
+        }
+        CAP_TRACE("sched:   %s.%s is refused (%lld)\n", to->type->name, name, (long long)why);
+        cap_settle();
+        return why;
+    }
+    if (moves) cap_each_move(t, shape, record, cap_moved_one, to);
+    CapMessage *m = cap_message(CAP_MESSAGE_CALL, behaviour, me->hops - 1);
+    m->credit = l;
+    m->parcel = p;
+    cap_mailbox_put(to, m);
+    CAP_TRACE("sched:   sends %s#%llu.%s\n", to->type->name, (unsigned long long)to->id, name);
+    cap_settle();
+    return CAP_SENT;
+}
+
+static CapActor *cap_actor_make(const CapActorType *type, CapHeap *heap) {
+    CapActor *a = (CapActor *)cap_gc_meta(sizeof(CapActor));
+    a->type = type;
+    a->heap = heap;
+    a->id = cap_actor_ids++;
+    a->next = cap_actors;
+    if (a->next) a->next->prev = a;
+    cap_actors = a;
+    return a;
+}
+
+static size_t cap_state_bytes(const CapActorType *type) {
+    return cap_gc_checked_add(type->size, 15) & ~(size_t)15;
+}
+
+/* The actor's fields, all zero, as one object of its heap. Their room is promised already. */
+static void cap_actor_fields(CapActor *a) {
+    CapLarge block;
+    memset(&block, 0, sizeof block);
+    block.size = block.alloc_size = cap_state_bytes(a->type);
+    block.base = (char *)cap_gc_meta(block.size);
+    a->self = block.base;
+    cap_heap_adopt(a->heap, &block, 1, block.size);
+    cap_heap_root(a->heap, &a->self);
+}
+
+/* Why a spawn was refused: one more than its place in SpawnRefusal (6.1). */
+enum { CAP_SPAWN_HOPS_SPENT = 1, CAP_SPAWN_BUDGET_TOO_SMALL, CAP_SPAWN_TOO_LARGE };
+
+/* A new actor with everything in the budget, which is used up, and the one link to it. NULL, with *why
+   set and nothing changed, if it is refused. */
+static void *cap_spawn(const CapActorType *type, void *budget, const void *record, int64_t *why) {
+    CapActor *me = cap_acting();
+    CapBudget *b = (CapBudget *)budget;
+    size_t state = cap_state_bytes(type);
+    *why = 0;
+    if (me->hops < 1) *why = CAP_SPAWN_HOPS_SPENT;
+    else if (b->actors < 1 || b->slots < 1 || b->heap < CAP_PAGE_SIZE || b->heap < state) *why = CAP_SPAWN_BUDGET_TOO_SMALL;
+    if (*why) { CAP_TRACE("sched:   spawn %s is refused (%lld)\n", type->name, (long long)*why); return NULL; }
+    CapHeap *heap = cap_heap_open(b->heap);
+    if (!heap || cap_heap_promise(heap, state) != CAP_FITS)
+        cap_panic("a budget holds more memory than the program has", "CWE-682", 0);
+    CapParcel p;
+    memset(&p, 0, sizeof p);
+    int shape = type->behaviours[0].shape;
+    if (shape >= 0 && cap_parcel_make(type->table, shape, record, me->heap, heap, &p) != CAP_FITS) {
+        cap_heap_unpromise(heap, state);
+        cap_heap_close(heap);
+        *why = CAP_SPAWN_TOO_LARGE;
+        CAP_TRACE("sched:   spawn %s is refused (%lld)\n", type->name, (long long)*why);
+        return NULL;
+    }
+    CapActor *a = cap_actor_make(type, heap);
+    cap_actor_fields(a);
+    b->actors--;                     /* the actor itself: given back with its record */
+    cap_budget_used(b);
+    a->budget = b;
+    a->mailbox = b->slots;
+    cap_each_move(type->table, shape, record, cap_moved_one, a);
+    CapMessage *m = cap_message(CAP_MESSAGE_CALL, 0, me->hops - 1);
+    m->parcel = p;
+    cap_mailbox_put(a, m);
+    CapLink *l = cap_link_new(a, a->mailbox);
+    cap_settle();
+    CAP_TRACE("sched:   spawns %s#%llu\n", type->name, (unsigned long long)a->id);
+    return l;
+}
+
+/* reply.answer(value): the record holds the Answer, Value(value). */
+static void cap_answer(void *reply, const void *record) {
+    CapReply *r = (CapReply *)reply;
+    CapActor *me = cap_acting(), *to = r->asker;
+    if (!to || !r->used || r->fresh) cap_panic("a request was answered twice", "CWE-415", 0);
+    const CapShapes *t = to->type->table;
+    int shape = to->type->behaviours[r->behaviour].shape;
+    const char *name = to->type->behaviours[r->behaviour].name;
+    if (to->status == CAP_ACTOR_STOPPED) {
+        cap_use_up(t, shape, record, CAP_ANSWER_STOPPED, cap_hops_after(me));
+        cap_slot_free(r);
+        cap_settle();
+        return;
+    }
+    /* The answer may use the room kept for a refusal, which takes it back if the answer does not fit. */
+    size_t room = r->room;
+    cap_heap_unpromise(to->heap, room);
+    r->room = 0;
+    CapParcel p;
+    if (cap_parcel_make(t, shape, record, me->heap, to->heap, &p) == CAP_FITS) {
+        cap_each_move(t, shape, record, cap_moved_one, to);
+        cap_answer_queue(r, cap_hops_after(me), &p);
+    } else {
+        if (cap_heap_promise(to->heap, room) != CAP_FITS) cap_panic("no room for a refusal that was promised it", "CWE-682", 0);
+        r->room = room;
+        cap_use_up(t, shape, record, CAP_ANSWER_HEAP_FULL, cap_hops_after(me));
+        cap_reply_refuse(r, CAP_ANSWER_HEAP_FULL, cap_hops_after(me));
+    }
+    CAP_TRACE("sched:   answers %s#%llu.%s\n", to->type->name, (unsigned long long)to->id, name);
+    cap_settle();
+}
+
+static void cap_refuse(void *reply) {
+    cap_reply_refuse((CapReply *)reply, CAP_DECLINED, cap_hops_after(cap_acting()));
+    cap_settle();
+}
+
+static void cap_give_back(void *credit) { cap_credit_return((CapLink *)credit); cap_settle(); }
+static void cap_release(void *link) { cap_link_release((CapLink *)link); cap_settle(); }
+static void cap_return_budget(void *budget) { cap_budget_give_back((CapBudget *)budget); }
+
+/* kept.release(): what a refused send or spawn handed back is used up. */
+static void cap_kept_release(const CapShapes *t, int shape, const void *kept) {
+    cap_use_up(t, shape, kept, CAP_DECLINED, cap_hops_after(cap_acting()));
+    cap_settle();
+}
+
+static void cap_set_exit_status(int64_t status, int64_t loc) {
+    if (CAP_UNLIKELY(!CAP_STATUS_OK(status))) cap_panic("exit status outside 0..255", "CWE-681", loc);
+    cap_program_status = status;
+}
+
+/* ---- the scheduler ---- */
+
+/* 6.2. `holds`: the actor did not call stop(), so its fields still hold what they held. One that did
+   has used them up, and what is left in them must not be used again. */
+static void cap_actor_stop(CapActor *a, int holds) {
+    CAP_TRACE("sched: %s#%llu %s\n", a->type->name, (unsigned long long)a->id, holds ? "is out of reach and stops" : "stops");
+    CapMessage *m = a->head;
+    a->head = a->tail = NULL;
+    a->status = CAP_ACTOR_STOPPED;
+    while (m) {
+        CapMessage *next = m->next;
+        if (m->about) { m->about->told = NULL; m->about->asker = NULL; }
+        if (m->slot) cap_slot_free(m->slot);
+        if (m->credit) cap_credit_return(m->credit);
+        if (m->parcel.nblocks) {
+            cap_use_up(a->type->table, a->type->behaviours[m->behaviour].shape, m->parcel.root,
+                       CAP_ANSWER_STOPPED, m->hops > 0 ? m->hops - 1 : 0);
+            cap_parcel_drop(&m->parcel, a->heap);
+        }
+        free(m);
+        m = next;
+    }
+    if (holds) cap_use_up(a->type->table, a->type->shape, a->self, CAP_ANSWER_STOPPED, 0);
+    if (a->notices) cap_panic("a stopped actor still waits for a credit", "CWE-416", 0);
+    for (int64_t i = 0; a->waiting && i < a->type->replies; i++) {
+        if (a->slots[i].room) cap_heap_unpromise(a->heap, a->slots[i].room);
+        a->slots[i].room = 0;
+    }
+    a->self = NULL;
+    if (a->heap == &cap_gc) cap_heap_collect_at_rest(a->heap, 1);   /* Main's also holds the constants */
+    else cap_heap_close(a->heap);
+    a->heap = NULL;
+    cap_check(a);
+}
+
+typedef struct { void (*run)(void *, void *); void *self, *record; } CapTurn;
+static void cap_turn_run(void *arg) {
+    const CapTurn *t = (const CapTurn *)arg;
+    t->run(t->self, t->record);
+}
+
+/* Handles the message at the head of the actor's mailbox. */
+static void cap_turn(CapActor *a) {
+    CapMessage *m = a->head;
+    const CapBehaviour *b = &a->type->behaviours[m->behaviour];
+    cap_mailbox_remove(a, m);
+    CapTurn t = {b->run, a->self, m->parcel.nblocks ? cap_parcel_take(&m->parcel, a->heap) : NULL};
+    if (m->slot) cap_slot_free(m->slot);
+    if (m->about) { m->about->told = NULL; m->about->asker = NULL; }
+    CAP_TRACE("sched: %s#%llu.%s, %lld hops\n", a->type->name, (unsigned long long)a->id, b->name, (long long)m->hops);
+    a->status = CAP_ACTOR_RUNNING;
+    a->hops = m->hops;
+    cap_actor_now = a;
+    cap_actor_stopping = 0;
+    cap_steps = a->type->steps;
+    cap_heap_run(a->heap, cap_turn_run, &t);
+    cap_steps = INT64_MAX;
+    cap_actor_now = NULL;
+    a->hops = 0;
+    if (m->credit) cap_credit_return(m->credit);
+    free(m);
+    a->status = CAP_ACTOR_IDLE;
+    if (cap_actor_stopping) {
+        cap_actor_stop(a, 0);
+    } else {
+        cap_heap_rest(a->heap);
+        if (a->head) a->status = CAP_ACTOR_RUNNING;      /* until cap_schedule decides its place */
+        else cap_check(a);
+    }
+}
+
+/* splitmix64 (Steele, Lea and Flood, 2014): the same sequence for the same seed, everywhere. */
+static uint64_t cap_sched_next(void) {
+    uint64_t z = (cap_sched_state += 0x9E3779B97F4A7C15ULL);
+    z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9ULL;
+    z = (z ^ (z >> 27)) * 0x94D049BB133111EBULL;
+    return z ^ (z >> 31);
+}
+
+/* Takes the next actor to run out of the queue: the first, or the one the seed chooses. */
+static CapActor *cap_ready_take(void) {
+    CapActor *before = NULL, *a = cap_ready_first;
+    if (cap_sched_seeded) {
+        uint64_t n = 0;
+        for (CapActor *r = cap_ready_first; r; r = r->ready) n++;
+        for (uint64_t k = cap_sched_next() % n; k; k--) { before = a; a = a->ready; }
+    }
+    if (before) before->ready = a->ready; else cap_ready_first = a->ready;
+    if (cap_ready_last == a) cap_ready_last = before;
+    a->ready = NULL;
+    return a;
+}
+
+/* CAPSTAN_SCHED_VERIFY: the laws of section 9, between two handlers. */
+static void cap_laws_check(void) {
+    int64_t actors = 0;
+    for (CapActor *a = cap_actors; a; a = a->next) {
+        int64_t credits = a->retired, links = 0, used = 0, answers = 0, calls = 0;
+        size_t promised = 0;
+        for (CapLink *l = cap_links; l; l = l->next) {
+            if (l->target != a) continue;
+            if (l->free < 0 || l->out < 0 || (l->released && l->free)) cap_panic("a link holds an impossible number of credits", "CWE-682", 0);
+            credits += l->free + l->out;
+            links++;
+        }
+        if (credits != a->mailbox || links != a->links) cap_panic("credits are not conserved", "CWE-682", 0);
+        for (CapMessage *m = a->head; m; m = m->next) {
+            if (m->hops < 0 || m->hops >= CAP_HOPS + (a == cap_actor_main)) cap_panic("a message's hops are out of range", "CWE-682", 0);
+            if (m->credit) calls++;
+            if (m->slot) answers++;
+            promised += m->parcel.bytes;
+        }
+        for (int64_t i = 0; a->slots && i < a->type->replies; i++) { used += a->slots[i].used; promised += a->slots[i].room; }
+        if (used != a->waiting || used > a->type->replies || answers > used) cap_panic("a reply was lost or duplicated", "CWE-682", 0);
+        if (calls > a->mailbox) cap_panic("a mailbox holds more messages than it has slots", "CWE-770", 0);
+        if (a->status == CAP_ACTOR_STOPPED ? (a->head || a->heap) : (promised != a->heap->reserved || a->heap->heap + a->heap->reserved > a->heap->max_heap))
+            cap_panic("an actor's heap does not match its messages", "CWE-682", 0);
+        if (a != cap_actor_main) actors++;
+    }
+    /* Every budget is below the program's own. */
+    CapBudget *b = &cap_budget_program;
+    while (b) {
+        actors += b->actors;
+        if (b->child) { b = b->child; continue; }
+        while (b && !b->next) b = b->parent;
+        if (b) b = b->next;
+    }
+    if (actors != CAP_MAIN_ACTORS) cap_panic("the spawn budget is not conserved", "CWE-682", 0);
+}
+
+static void cap_schedule(void) {
+    cap_heap = NULL;                 /* nothing allocates between handlers */
+    while (cap_ready_first) {
+        CapActor *a = cap_ready_take();
+        /* With a seed a batch is one message, so that every order of handlers can be chosen. */
+        for (int n = cap_sched_seeded ? 1 : CAP_BATCH; n; n--) {
+            cap_turn(a);
+            int more = a->status == CAP_ACTOR_RUNNING;
+            cap_settle();            /* a may be gone */
+            if (CAP_UNLIKELY(cap_sched_verify)) cap_laws_check();
+            if (!more) break;
+            if (n == 1) cap_ready_add(a);
+        }
+    }
+    cap_heap = &cap_gc;
+}
+
+static uint64_t cap_sched_number(const char *name) {
+    const char *s = getenv(name);
+    if (!s) return 0;
+    char *end = NULL;
+    errno = 0;
+    unsigned long long v = s[0] >= '0' && s[0] <= '9' ? strtoull(s, &end, 10) : 0;
+    if (!end || *end != '\0' || errno == ERANGE) {
+        fprintf(stderr, "capstan: %s is not a number\n", name);
+        exit(2);
+    }
+    return v;
+}
+
+/* 8.4: at the end no request may be left without an answer. */
+static void cap_check_answered(void) {
+    for (CapActor *a = cap_actors; a; a = a->next) {
+        for (int64_t i = 0; a->waiting && i < a->type->replies; i++) {
+            const CapReply *r = &a->slots[i];
+            if (!r->used) continue;
+            char what[512];
+            snprintf(what, sizeof what, "the program has nothing left to do, but %.100s still waits for an answer at %.100s, and %.100s holds the Reply",
+                     a->type->name, a->type->behaviours[r->behaviour].name, r->holder_name);
+            cap_panic(what, "CWE-833", a->type->loc);
+        }
+    }
+}
+
+/* Runs the program: actor Main, and then every message until there is none (8). */
+static int cap_actors_run(const CapActorType *type, int takes_budget) {
+    cap_gc_init();
+    cap_sched_seeded = getenv("CAPSTAN_SCHED_SEED") != NULL;
+    cap_sched_state = cap_sched_number("CAPSTAN_SCHED_SEED");
+    cap_sched_trace = cap_sched_number("CAPSTAN_SCHED_TRACE") != 0;
+    cap_sched_verify = cap_sched_number("CAPSTAN_SCHED_VERIFY") != 0;
+    /* Main uses the program's heap, where the constants are. It keeps what they use and its own
+       declared quota; the rest is for the actors it spawns. */
+    size_t own = cap_gc_checked_add(cap_gc.heap, (size_t)type->heap);
+    size_t rest = cap_gc.max_heap > own ? cap_gc.max_heap - own : 0;
+    if (rest && !cap_heap_reserve(rest)) cap_panic("no room for actors' heaps", "CWE-682", 0);
+    CapActor *a = cap_actor_make(type, &cap_gc);
+    cap_actor_main = a;
+    if (cap_heap_promise(a->heap, cap_state_bytes(type)) != CAP_FITS) cap_gc_oom();
+    cap_actor_fields(a);
+    cap_budget_program.actors = CAP_MAIN_ACTORS;
+    cap_budget_program.heap = rest;
+    cap_budget_program.slots = CAP_MAIN_SLOTS;
+    CapMessage *m = cap_message(CAP_MESSAGE_CALL, 0, CAP_HOPS);
+    if (takes_budget) {
+        void *record = cap_budget_part(&cap_budget_program, CAP_MAIN_ACTORS, rest, CAP_MAIN_SLOTS);
+        if (cap_parcel_make(type->table, type->behaviours[0].shape, &record, a->heap, a->heap, &m->parcel) != CAP_FITS) cap_gc_oom();
+    }
+    cap_mailbox_put(a, m);
+    cap_schedule();
+    cap_check_answered();
+    CAP_TRACE("sched: nothing is left to do\n");
+    return (int)cap_program_status;
 }
 
 #endif

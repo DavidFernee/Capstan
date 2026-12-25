@@ -1,9 +1,10 @@
 # Actors v1: surface and semantics
 
-**Status:** design, step S1 of the
+**Status:** step S1 of the
 [concurrency plan](../proposals/CONCURRENCY-IMPLEMENTATION-PLAN.md). The compiler checks
 actor declarations (step A9), links, credits and replies (A10), and budgets, spawns and what only
-actor Main may do (A11, A8); nothing runs actors yet. This
+actor Main may do (A11, A8). The C backend builds programs with actors and runs them on one thread
+(P4). Timers and I/O (P5), several workers (P6) and the native backend (N3) are still to come. This
 document makes David's decisions D1 to D29 (plan §5.1 and §5.4) exact enough to implement and test.
 Where it goes beyond them, §10 says so. §11 records what David has decided since and what is still open.
 
@@ -86,10 +87,13 @@ put one back before the handler or method ends, on every path, unless the actor 
    link has been released, the credit retires: it stops existing.
 4. So a link may be moved or released while credits from it are in hand, in a field or in a message.
    They stay good: a send with one still reaches the actor.
-5. `link.notify()` is allowed when the pool is empty. It asks for one `credit_returned` message when
-   the next credit comes back. The slot for that message belongs to the link, so it is always free.
-   Moving or releasing the link cancels the request. The message runs `behaviour credit_returned()`,
-   which an actor that calls `notify()` must declare.
+5. `link.notify()` asks for one `credit_returned` message when the pool has a credit: at once if it has
+   one now, or else when the next one comes back. The slot for that message belongs to the link, so
+   it is always free. Asking again replaces the request, so a link never has two. Sending the link to
+   another actor, or releasing it, cancels the request. The message runs
+   `behaviour credit_returned()`, which an actor that calls `notify()` must declare.
+6. The message carries one hop fewer than the handler that asked. A handler with none left cannot ask,
+   so `notify()` gives an outcome that must be used: `Asked` or `HopsSpent`.
 
 ## 5. Messages
 
@@ -130,7 +134,9 @@ the order between different senders.
 2. It takes one of the sender's reply slots. With none left, the send is refused with `NoReplySlot`. If
    the send is refused for another reason, the runtime gives the slot back.
 3. `answer` and `refuse` queue one message in that slot, so they always have room in the mailbox. An
-   answer that does not fit in the requester's heap arrives as `Refused(ReceiverHeapFull)`.
+   answer that does not fit in the requester's heap arrives as `Refused(ReceiverHeapFull)`. The
+   request promises the room for a refusal in the requester's own heap, so a refusal always fits. A
+   requester without that much room is refused with `NoReplySlot`.
 4. A handler with no hops left can still answer or refuse, and the message then also has none. The
    request paid for it. This cannot run on for ever, because a handler with no hops cannot make
    another request.
@@ -163,12 +169,14 @@ constructor. On every path to it, the checker requires that the actor's
 linear fields and locals are used up. The runtime then empties the mailbox, using up each linear value
 in it: credits go back to their links, a `Reply` is refused with `Stopped`, a `Link` is released, a
 `Budget` is given back, a host authority is closed and a `Secret` is wiped. Its timers are cancelled.
+A refusal made here for a request that was still queued carries one hop fewer than that request did, as
+if a handler had refused it. So a requester can start again elsewhere, and the chain still ends.
 
 ### 6.3 Actors nothing can reach
 
 An actor other than Main is **unreachable** when it is idle and has no message, no timer, no pending
-I/O and no answer to come, and no link to it and no credit for it exists. Nothing can ever run it again. The runtime stops
-it, using up its linear fields as §6.2 does for a mailbox. (Decided by David, 25 December 2026; §11.)
+I/O, no answer and no notice to come, and no link to it and no credit for it exists. Nothing can ever run
+it again. The runtime stops it, using up its linear fields as §6.2 does for a mailbox. (Decided by David, 25 December 2026; §11.)
 
 ### 6.4 Giving back the budget
 
@@ -192,22 +200,26 @@ If that one has itself been used up, it goes to the one before it, and so on up 
 5. **Heap.** An actor that allocates past its own quota, after a collection, traps. A sender can only
    ever cause a refusal.
 
-The starting values are those of D21, to be measured when P4 exists. The minimum timer period is
-proposed as 1 millisecond, on the same terms.
+The starting values are those of D21, still to be measured on Aldis and Seachest. The minimum timer
+period is proposed as 1 millisecond, on the same terms.
 
 ## 8. Starting and ending
 
 1. Actor Main's constructor takes the program's `Budget`, or nothing. It gets host authorities from
    the issuers that `main` uses today, which it must call itself. It runs with a full hop budget, and
    may wait only before its first spawn. The program's `Budget` is 1,024 actors, 65,536 mailbox slots
-   and the whole `CAPSTAN_HEAP_LIMIT`.
+   and all of `CAPSTAN_MAX_HEAP` but what Main keeps: the memory the constants use, and Main's own
+   declared `heap`.
 2. **A trap in any actor stops the whole program** (D3).
 3. The program ends when it is quiet and no timer or I/O is pending. Its status is the one Main set
    with `set_exit_status(n)`, or 0. Only actor Main's code may call it.
 4. If the program would end while a request is still unanswered, it stops with an error (CWE-833) that
    names the requester and the holder of the `Reply`. *This is provisional (§11).*
 5. With `CAPSTAN_SCHED_SEED` set, one worker runs, and the seed chooses the next actor and the order of
-   completions. The same program, inputs and seed give the same run.
+   completions. A batch is then one message, so every order the rules allow can happen. The same
+   program, inputs and seed give the same run. Without a seed, actors take turns in the order they
+   became ready. `CAPSTAN_SCHED_TRACE=1` prints what the scheduler does, naming actors and behaviours
+   but no values, and `CAPSTAN_SCHED_VERIFY=1` checks the laws of §9 after every message.
 
 ## 9. Laws
 
@@ -269,8 +281,12 @@ rule of §6.3 and checks that unreachable actors appear.
   to five steps and two outside events. Every scenario finishes; one that hit its limit would fail.
 - **Left out:** credits carried in messages, heap quotas drawn from the budget, refused spawns, `kept` values, I/O slots, batches,
   `Budget` values in messages, and memory itself.
-- **Not a proof:** it is a check of these rules within those bounds. It says nothing about a compiler
-  or a runtime until P4 is tested against it.
+- **The runtime against the machine (P4):** `tests/actors/differential.c` has the runtime take random
+  steps, with several spawned actors, links, requests, notices and stops, and prints its whole state after each.
+  `tests/actors/replay.cap` checks that the machine allows each step. The same test breaks seven
+  rules of the runtime, one at a time, and must find each.
+- **Not a proof:** it is a check of these rules within those bounds, and of the runtime on the programs
+  that were run.
 
 The November task and channel models stay in the test run for now. The plan retires them in a separate
 change.

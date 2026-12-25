@@ -965,7 +965,7 @@ struct CLit {
 // headers it includes (runtime/capstan_rt.h, runtime/capstan_gc.h), which are the ones the
 // emitter's output is ever compiled with. A header outside the list could define a macro that
 // quotes or joins its arguments, which the checker would never read.
-const string C_HEADERS = "capstan_rt.h capstan_gc.h dirent.h errno.h fcntl.h limits.h netinet/in.h poll.h pthread.h setjmp.h signal.h stdbool.h stddef.h stdint.h stdio.h stdlib.h string.h sys/mman.h sys/socket.h sys/stat.h sys/syscall.h sys/un.h time.h unistd.h";
+const string C_HEADERS = "capstan_rt.h capstan_gc.h capstan_actors.h dirent.h errno.h fcntl.h limits.h netinet/in.h poll.h pthread.h setjmp.h signal.h stdbool.h stddef.h stdint.h stdio.h stdlib.h string.h sys/mman.h sys/socket.h sys/stat.h sys/syscall.h sys/un.h time.h unistd.h";
 
 bool c_header_listed(string name) {
     if (name.len() == 0) { return false; }
@@ -986,7 +986,7 @@ bool c_header_listed(string name) {
 // text may neither name, #define nor #undef them; every other CAPSTAN_ name is one fixed text
 // may define (as one number or one literal) and use. tests/unit/emitter_prefixes.py checks that
 // the runtime's headers define and test no other CAPSTAN_ name.
-const string C_RUNTIME_MACROS = "CAPSTAN_RT_H CAPSTAN_GC_H CAPSTAN_NET_IPV4";
+const string C_RUNTIME_MACROS = "CAPSTAN_RT_H CAPSTAN_GC_H CAPSTAN_ACTORS_H CAPSTAN_NET_IPV4";
 
 // The namespace of every c_ident() result and of the other names the emitted C declares: no C
 // implementation, header or the runtime defines a name that begins with it (tools/gen_c_macros.py
@@ -1057,6 +1057,42 @@ List<string> c_vocab_rows() {
     v.push("CapByteBuf");                    // runtime type: byte buffer
     v.push("CapGrant");                      // runtime type: grant of a policy
     v.push("CapHost");                       // runtime type: host capability handle
+    v.push("CapShape");                      // runtime type (capstan_actors.h): where the references in a value are
+    v.push("CapShapeField");                 // runtime type (capstan_actors.h): one reference in a record
+    v.push("CapShapes");                     // runtime type (capstan_actors.h): the program's table of shapes
+    v.push("CapBehaviour");                  // runtime type (capstan_actors.h): a behaviour, as the scheduler calls it
+    v.push("CapAnswer");                     // runtime type (capstan_actors.h): how a refused Answer is laid out
+    v.push("CapActorType");                  // runtime type (capstan_actors.h): an actor's behaviours and limits
+    v.push("CAP_SHAPE_OF_TEXT");             // runtime macro (capstan_actors.h): the number of the shape of text; expansion checked
+    v.push("CAP_SHAPE_NONE");                // runtime constant (capstan_actors.h): a kind of shape
+    v.push("CAP_SHAPE_TEXT");                // runtime constant (capstan_actors.h): a kind of shape
+    v.push("CAP_SHAPE_INTS");                // runtime constant (capstan_actors.h): a kind of shape
+    v.push("CAP_SHAPE_BOOLS");               // runtime constant (capstan_actors.h): a kind of shape
+    v.push("CAP_SHAPE_LIST");                // runtime constant (capstan_actors.h): a kind of shape
+    v.push("CAP_SHAPE_MAP");                 // runtime constant (capstan_actors.h): a kind of shape
+    v.push("CAP_SHAPE_RECORD");              // runtime constant (capstan_actors.h): a kind of shape
+    v.push("CAP_SHAPE_ADDRESS");             // runtime constant (capstan_actors.h): a kind of shape
+    v.push("CAP_MOVE_LINK");                 // runtime constant (capstan_actors.h): the shape of a value that moves
+    v.push("CAP_MOVE_CREDIT");               // runtime constant (capstan_actors.h): the shape of a value that moves
+    v.push("CAP_MOVE_REPLY");                // runtime constant (capstan_actors.h): the shape of a value that moves
+    v.push("CAP_MOVE_BUDGET");               // runtime constant (capstan_actors.h): the shape of a value that moves
+    v.push("cap_step");                      // runtime function (capstan_actors.h): charges one step to the handler that runs
+    v.push("cap_actor_stopping");            // runtime variable (capstan_actors.h): set by stop()
+    v.push("cap_set_exit_status");           // runtime function (capstan_actors.h): what the program returns; checked to be 0..255
+    v.push("cap_actors_run");                // runtime function (capstan_actors.h): runs actor Main and every actor it leads to
+    v.push("cap_send");                      // runtime function (capstan_actors.h): sends a message, or says why not
+    v.push("cap_spawn");                     // runtime function (capstan_actors.h): makes an actor, or says why not
+    v.push("cap_answer");                    // runtime function (capstan_actors.h): answers a request
+    v.push("cap_refuse");                    // runtime function (capstan_actors.h): refuses a request
+    v.push("cap_reply_to");                  // runtime function (capstan_actors.h): takes a reply slot
+    v.push("cap_give_back");                 // runtime function (capstan_actors.h): gives a credit back
+    v.push("cap_release");                   // runtime function (capstan_actors.h): releases a link
+    v.push("cap_link_credit");               // runtime function (capstan_actors.h): takes a credit from a link
+    v.push("cap_link_split");                // runtime function (capstan_actors.h): splits a link
+    v.push("cap_link_notify");               // runtime function (capstan_actors.h): asks for a credit_returned message
+    v.push("cap_budget_take");               // runtime function (capstan_actors.h): takes part of a budget
+    v.push("cap_return_budget");             // runtime function (capstan_actors.h): gives a budget back
+    v.push("cap_kept_release");              // runtime function (capstan_actors.h): uses up what a refused message handed back
     v.push("argc");                          // declared by the emitted C or the runtime: parameter of the emitted main
     v.push("argv");                          // declared by the emitted C or the runtime: parameter of the emitted main
     v.push("r");                             // declared by the emitted C or the runtime: local of the emitted main: the exit status
@@ -12869,7 +12905,7 @@ Wit check_concrete(Checker c, List<Node> decls, bool need_main) {
                 // handed out of the program, as exit(b.at(0)) would be (review rv10).
                 error_at(c.ctx, m, "CWE-20", "main must be declared as int main() or void main(), not ByteInt main(): the exit status leaves the program, and " + BYTEINT_RULE);
             }
-        } else {
+        } else if (!c.fns.has("Main__new")) {
             report(c.ctx, 0, 1, true, "", "program has no main() function");
         }
     }
@@ -15066,7 +15102,8 @@ export void blocks_as_actor(Checker c, List<Node> decls, string fn, bool main_ne
 // (A6) nor, outside actor Main, read a constant that is not Static (A5). The constructor sets
 // every field before anything reads one, since a field has no value until then.
 //
-// There is no runtime for an actor yet: `capstanc check` accepts a program with actors, and refuse_actors stops every command that would generate code.
+// The C backend runs actors on runtime/capstan_actors.h (P4). The native backend cannot yet
+// (refuse_actors).
 
 export bool is_actor(Node d) { return d.k == N_STRUCT && d.n == 3; }
 
@@ -15085,7 +15122,7 @@ string actor_in_type(Checker c, Type t) {
 }
 
 // The actor whose constructor, behaviour or method fn is; "" if none.
-string actor_of_fn(Checker c, Node fn) {
+export string actor_of_fn(Checker c, Node fn) {
     // s3 is set by parse_actor alone, so a function written outside the actor is never one.
     if (fn.k != N_FN || (fn.s3 != "new" && fn.s3 != "behaviour" && fn.s3 != "method")) { return ""; }
     return actor_in_type(c, ty_of(fn.kids[0]));
@@ -15275,16 +15312,18 @@ void check_actors(Checker c, List<Node> decls) {
 //   - each send keeps its own record of the linear arguments a refusal hands back;
 //   - `spawn A(args) with b` is a call of $spawn$A, which uses the budget b up and returns a linear
 //     outcome of the same shape (A11): an actor made with no budget cannot be written.
-// A method in LINK_TAKES uses its receiver up. The bodies are never checked or run: s3 is
-// "runtime", no command that generates code accepts an actor, and step P4 supplies the code.
+// A method that link_takes() names uses its receiver up. The bodies are never checked or run: s3 is
+// "runtime", and gen_actors (compiler/codegen.cap) writes the code. runtime/capstan_actors.h has the
+// order of the variants of AnswerRefusal, SendRefusal, NotifyOutcome and SpawnRefusal too.
 
-const string LINK_TYPES = "linear struct Link<A> { Credit<A>? credit() { } Link<A>? split(int credits) { } void notify() { } void release() { } } " +
+const string LINK_TYPES = "linear struct Link<A> { Credit<A>? credit() { } Link<A>? split(int credits) { } NotifyOutcome notify() { } void release() { } } " +
     "linear struct Credit<A> { void give_back() { } } " +
     "linear struct Reply<T> { void answer(T value) { } void refuse() { } } " +
     "linear struct Budget { Budget? take(int actors, int heap, int slots) { } void give_back() { } } " +
     "enum Answer<T> { Value(T value), Refused(AnswerRefusal why) } " +
     "enum AnswerRefusal { Declined, Stopped, ReceiverHeapFull } " +
     "enum SendRefusal { NoReplySlot, Stopped, HopsSpent, MessageTooLarge, ReceiverHeapFull } " +
+    "enum NotifyOutcome { Asked, HopsSpent } " +
     "enum SpawnRefusal { HopsSpent, BudgetTooSmall, ArgumentsTooLarge } " +
     "void stop() { } void set_exit_status(int status) { }";
 
@@ -15293,9 +15332,9 @@ bool link_takes(string fn) {
 }
 
 // The record of what a refused send hands back: whoever sent it takes it apart.
-bool is_kept(Type t) { return starts_with(t.name, "$kept$"); }
+export bool is_kept(Type t) { return starts_with(t.name, "$kept$"); }
 
-bool is_runtime(Node d) { return (d.k == N_STRUCT || d.k == N_FN) && d.s3 == "runtime"; }
+export bool is_runtime(Node d) { return (d.k == N_STRUCT || d.k == N_FN) && d.s3 == "runtime"; }
 
 // A program that declares an actor has the types above, under names of its own nowhere else.
 void add_link_types(Ctx ctx, List<Node> decls) {
@@ -15368,7 +15407,7 @@ void name_replies(Ctx ctx, Node root, string actor, Map<Node> behaviours, Map<in
 }
 
 // One of the limits parse_limits wrote for an actor.
-int actor_limit(Ctx ctx, Node actor, string name) {
+export int actor_limit(Ctx ctx, Node actor, string name) {
     List<Token> words = lex(ctx, taint(actor.s2), -1);
     for (int i = 0; i + 1 < words.len(); i += 2) {
         if (words[i].s == name) { return words[i + 1].n; }
@@ -15592,7 +15631,7 @@ string unlinear_move(Checker c, Type t, Map<int> seen) {
     return "";
 }
 
-bool starts_with(string s, string prefix) { return s.len() >= prefix.len() && s.slice(0, prefix.len()) == prefix; }
+export bool starts_with(string s, string prefix) { return s.len() >= prefix.len() && s.slice(0, prefix.len()) == prefix; }
 
 // The uses of the runtime in one function, `fn`; `actor` is the actor whose code it is, or "".
 void check_link_uses(Checker c, Node fn, string actor) {
@@ -15728,11 +15767,11 @@ Node handled_by(Node f, string target, Type? answer) {
     return s;
 }
 
-// Every command that generates code refuses a program with actors: nothing can run one yet.
+// The native backend refuses a program with actors: it has no runtime for one yet.
 export void refuse_actors(Ctx ctx, List<Node> decls) {
     for (int i = 0; i < decls.len(); i += 1) {
         if (is_actor(decls[i])) {
-            error_at(ctx, decls[i], "", "actor " + decls[i].s + " can be checked but not built: Capstan has no actor runtime yet (concurrency plan, step P4)");
+            error_at(ctx, decls[i], "", "actor " + decls[i].s + " cannot be built by the native backend yet (concurrency plan, step N3); use the C backend");
             return;
         }
     }

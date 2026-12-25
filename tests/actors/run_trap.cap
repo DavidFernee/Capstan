@@ -1,0 +1,34 @@
+// spec: concurrency.actors
+// run: 101 list index out of bounds [CWE-125 prevented]
+// Concurrency P4: a failed check in one actor stops the whole program. The compiler may not take the only
+// index it sees passed to pick() for the only one there is: a message can hold any.
+actor struct Worker {
+    List<int> table;
+    int last;
+    new () {
+        self.table = new List<int>(2, 7);
+        self.last = pick(self.table, 0);
+    }
+    behaviour go(int n) { self.last = pick(self.table, n); }
+}
+
+int pick(List<int> table, int i) { return table[i]; }
+
+actor struct Main {
+    new (Budget budget) {
+        match (spawn Worker() with budget) {
+            case Spawned(link) {
+                for (int i = 0; i < 3; i += 1) {
+                    if (let c = link.credit()) {
+                        match (c.go(i)) {
+                            case Sent {}
+                            case Refused(credit, _kept, _why) { credit.give_back(); }
+                        }
+                    }
+                }
+                link.release();
+            }
+            case Refused(back, _kept, _why) { back.give_back(); }
+        }
+    }
+}

@@ -522,7 +522,7 @@ def cap_literal(b):
 # This model is written from the rule's text, with one regular expression per token kind, and
 # decides the same two questions: is this piece whole tokens of the allowed set, and do two
 # pieces joined read as the tokens they show apart.
-M_HEADERS = set("""capstan_rt.h capstan_gc.h dirent.h errno.h fcntl.h limits.h netinet/in.h poll.h pthread.h setjmp.h signal.h stdbool.h
+M_HEADERS = set("""capstan_rt.h capstan_gc.h capstan_actors.h dirent.h errno.h fcntl.h limits.h netinet/in.h poll.h pthread.h setjmp.h signal.h stdbool.h
     stddef.h stdint.h stdio.h stdlib.h string.h sys/mman.h sys/socket.h sys/stat.h sys/syscall.h sys/un.h time.h unistd.h""".split())
 M_TOKEN = re.compile(rb"""(?P<blank>[ \t]+|/\*.*?\*/|//[^\n]*(?=\n))|(?P<nl>\n)
     |(?P<lit>(?:u8|[LuU])?(?:"(?:[^"\\\n]|\\[^\n])*"|'(?:[^'\\\n]|\\[^\n])+'))

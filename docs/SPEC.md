@@ -597,7 +597,7 @@ David's decisions D1, D18, D24 and D25 of 10 December 2026, and decision 1 of 11
 (`docs/architecture/DECISIONS-2026-12-11.md`), which makes `Secret` Move). The checker
 computes the classification (`sendable_type`, `sendable_expr` in `compiler/checker.cap`), and
 `capstanc check --sendable` reports it. Every parameter of an actor's constructor and behaviours must
-be sendable (A9); nothing can be sent until A10. Nothing changes at run time. Stage 0
+be sendable (A9). Nothing changes at run time. Stage 0
 (`bootstrap/capstan0.py`) performs none of these checks.
 
 Every type is in exactly one class. The class of a type is the join, in the order
@@ -717,9 +717,9 @@ accepted at a time.
 ## Concurrency: actor declarations
 
 **Status:** not yet stable. Part A9 of the concurrency plan; the rules are those of section 2 of
-[CONCURRENCY-ACTORS-V1.md](architecture/CONCURRENCY-ACTORS-V1.md). The compiler checks actors but
-cannot build a program that declares one, because no runtime runs them yet: `capstanc check` accepts
-it, and `build`, `test` and `native` refuse it. Stage 0 refuses actors (D11).
+[CONCURRENCY-ACTORS-V1.md](architecture/CONCURRENCY-ACTORS-V1.md). The C backend builds a program with
+actors, and its runtime runs them on one thread (part P4). `capstanc native` refuses one until part N3,
+and stage 0 refuses actors (D11).
 
 ```capstan
 actor struct Counter {
@@ -772,7 +772,7 @@ actor struct Counter {
 
 ## Concurrency: actor links and messages
 
-**Status:** not yet stable, and checked but not built, as above. Part A10 of the concurrency plan; the
+**Status:** not yet stable, as above. Part A10 of the concurrency plan; the
 rules are those of sections 3 to 6 of
 [CONCURRENCY-ACTORS-V1.md](architecture/CONCURRENCY-ACTORS-V1.md). These names exist only in a program
 that declares an actor, which may then declare none of them itself (CWE-694).
@@ -800,8 +800,9 @@ actor struct Asker {
   create or destroy: each is used up exactly once on every path (CWE-772, CWE-1341, CWE-672).
   `A` must be an actor, and `T` must be sendable.
 - **`Link<A>`:** `credit()` gives `Credit<A>?`; `split(int credits)` gives `Link<A>?`; `notify()` asks
-  for one `credit_returned` message; `release()` uses the link up. `notify()` is written only inside
-  an actor that declares `behaviour credit_returned()`.
+  for one `credit_returned` message once the link has a credit; `release()` uses the link up.
+  `notify()` is written only inside an actor that declares `behaviour credit_returned()`. It gives
+  `NotifyOutcome.Asked`, or `HopsSpent` when nothing was asked, and may not be ignored (CWE-252).
 - **Sending.** `Credit<A>` has one method for each behaviour of `A`, with the behaviour's parameters. It
   uses the credit up and gives an outcome that must be matched: `Sent`, or
   `Refused(credit, kept, why)`. So nothing can be sent without a credit, and no refusal can be
@@ -824,7 +825,7 @@ actor struct Asker {
 
 ## Concurrency: budgets, spawning and actor Main
 
-**Status:** not yet stable, and checked but not built, as above. Parts A8 and A11 of the concurrency plan;
+**Status:** not yet stable, as above. Parts A8 and A11 of the concurrency plan;
 the rules are those of sections 6 to 8 of
 [CONCURRENCY-ACTORS-V1.md](architecture/CONCURRENCY-ACTORS-V1.md).
 
@@ -862,6 +863,13 @@ actor struct Main {
   behaviour and no other constructor can reach it, nor can actor Main's constructor after its first spawn.
 - **`set_exit_status(int)`** sets the status, 0 to 255, that the program ends with (CWE-681). Only actor
   Main's code may call it.
+- **Running.** Handlers run one at a time, each to its end. The program ends when no message is left. A trap
+  in any actor stops all of them. So does a handler that runs for more steps than its actor's `steps`
+  (CWE-834), an actor that needs more memory than its `heap` (CWE-400), and a program that would end
+  with a request unanswered (CWE-833). That last rule is provisional.
+- **For testing.** `CAPSTAN_SCHED_SEED=N` has the number N choose which actor runs next, and the same
+  number gives the same run. `CAPSTAN_SCHED_TRACE=1` prints each choice to standard error, and
+  `CAPSTAN_SCHED_VERIFY=1` checks the runtime's own accounts after every message.
 
 ## Statements
 

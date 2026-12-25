@@ -1,0 +1,32 @@
+// spec: concurrency.actors
+// run: 101 a handler ran for more steps than its actor allows [CWE-834 prevented]
+// Concurrency P4: calls are counted, so recursion is bounded like a loop.
+actor struct Worker limits { steps: 5000 } {
+    int last;
+    new () { self.last = 0; }
+    behaviour go(int n) { self.last = fib(n * 9); }
+}
+
+int fib(int n) {
+    if (n < 2) { return n; }
+    return fib(n - 1) + fib(n - 2);
+}
+
+actor struct Main {
+    new (Budget budget) {
+        match (spawn Worker() with budget) {
+            case Spawned(link) {
+                for (int i = 0; i < 3; i += 1) {
+                    if (let c = link.credit()) {
+                        match (c.go(i)) {
+                            case Sent {}
+                            case Refused(credit, _kept, _why) { credit.give_back(); }
+                        }
+                    }
+                }
+                link.release();
+            }
+            case Refused(back, _kept, _why) { back.give_back(); }
+        }
+    }
+}

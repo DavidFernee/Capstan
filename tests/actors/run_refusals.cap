@@ -1,0 +1,343 @@
+// spec: concurrency.actors
+// run: 0
+// Concurrency P4: every reason to refuse a send, an answer or a spawn, and what comes back with it.
+actor struct Small limits { mailbox: 4, heap: 1 << 18 } {
+    List<string> kept;
+    new () { self.kept = new List<string>(); }
+    behaviour keep(string text) { self.kept.push(text); }
+    behaviour both(string text, Link<Other> other, Reply<int> r) {
+        other.release();
+        r.answer(text.len());
+    }
+    behaviour last(Reply<string> r) { r.answer("never runs"); }
+    behaviour end() { stop(); }
+}
+
+actor struct Other limits { replies: 1, heap: 1 << 20 } {
+    int seen;
+    new (string text) { self.seen = text.len(); }
+    behaviour fill(Reply<string> r, int n) {
+        List<string> parts = new List<string>();
+        for (int i = 0; i < n; i += 1) { parts.push("0123456789"); }
+        r.answer(join(parts, ""));
+    }
+    behaviour decline(Reply<string> r) { r.refuse(); }
+    behaviour halt() { stop(); }
+}
+
+// The first check that failed, or 0.
+struct Tally { int wrong; }
+
+void expect(Tally t, bool ok, int which) {
+    if (!ok && t.wrong == 0) { t.wrong = which; }
+}
+
+// Each step of Main's work runs in a behaviour of its own, after the answer to the one before.
+actor struct Main limits { replies: 1, heap: 1 << 20 } {
+    Budget budget;
+    Link<Small>? small;
+    Link<Other>? other;
+    Tally tally;
+    int answers;
+
+    new (Budget budget) {
+        self.answers = 0;
+        self.tally = new Tally{wrong: 0};
+        self.small = start_small(budget.take_for(Small));
+        self.other = start_other(budget.take_for(Other), "text");
+        self.budget = budget;
+        set_exit_status(99);
+        self.spawns();
+        self.sends();
+        // A refused message hands back its link, but not a Reply that reply_to() made for it. The second
+        // one finds the slot free again.
+        self.send_both();
+        self.send_both();
+        self.end_small();
+        self.ask();
+    }
+
+    void spawns() {
+        Tally t = self.tally;
+        // No mailbox slot; too little heap; no room for the arguments.
+        expect(t, spawn_with(self.budget.take(1, 1 << 17, 0), "x") == 2, 2);
+        expect(t, spawn_with(self.budget.take(1, 1 << 15, 1), "x") == 2, 3);
+        expect(t, spawn_with(self.budget.take(1, 1 << 16, 1), long_text(1 << 16)) == 3, 4);
+        expect(t, spawn_with(self.budget.take(1, 1 << 17, 1), "x") == 0, 5);
+        expect(t, refused_take(self.budget.take(0, 0, 0)), 6);
+        expect(t, refused_take(self.budget.take(2000, 0, 0)), 7);
+        expect(t, refused_take(self.budget.take(1, 0 - 1, 0)), 8);
+        expect(t, refused_take(self.budget.take(1, 0, 0 - 1)), 9);
+        expect(t, refused_take(self.budget.take(1, 0, 1 << 20)), 10);
+        // Nothing is lost: three actors are alive, and the rest of the budget is here.
+        expect(t, !refused_take(self.budget.take(1021, 0, 0)), 11);
+        expect(t, refused_take(self.budget.take(1022, 0, 0)), 12);
+    }
+
+    void sends() {
+        Tally t = self.tally;
+        if (let s = self.small) {
+            expect(t, send_text(s.credit(), long_text(1 << 18)) == 4, 13);
+            expect(t, send_text(s.credit(), long_text(100000)) == 0, 14);
+            expect(t, send_text(s.credit(), long_text(200000)) == 5, 15);
+            self.small = s;
+        } else {
+            self.small = none;
+            t.wrong = 1;
+        }
+    }
+
+    // Sends a message that does not fit, with a link and a request.
+    void send_both() {
+        Tally t = self.tally;
+        if (let s = self.small) {
+            if (let c = s.credit()) {
+                if (let mine = start_other(self.budget.take_for(Other), "carried")) {
+                    match (c.both(long_text(200000), mine, reply_to(got_length))) {
+                        case Sent { expect(t, false, 16); }
+                        case Refused(credit, kept, why) {
+                            credit.give_back();
+                            expect(t, why == SendRefusal.ReceiverHeapFull, 17);
+                            Link<Other> back = kept.other;
+                            Reply<int>? no_reply = kept.r;
+                            destroy(kept);
+                            if (let r = no_reply) {
+                                r.refuse();
+                                t.wrong = 18;
+                            }
+                            back.release();
+                        }
+                    }
+                } else {
+                    c.give_back();
+                    t.wrong = 19;
+                }
+            }
+            self.small = s;
+        } else {
+            self.small = none;
+        }
+    }
+
+    void end_small() {
+        if (let s = self.small) {
+            if (let c = s.credit()) {
+                match (c.end()) {
+                    case Sent {}
+                    case Refused(credit, _kept, _why) { credit.give_back(); }
+                }
+            }
+            self.small = s;
+        } else {
+            self.small = none;
+        }
+    }
+
+    void ask() {
+        Tally t = self.tally;
+        if (let o = self.other) {
+            if (let c = o.credit()) {
+                if (self.answers == 0) {
+                    match (c.fill(reply_to(got), 3)) {
+                        case Sent {}
+                        case Refused(credit, kept, _why) {
+                            credit.give_back();
+                            kept.release();
+                            t.wrong = 20;
+                        }
+                    }
+                } else if (self.answers == 1) {
+                    match (c.decline(reply_to(got))) {
+                        case Sent {}
+                        case Refused(credit, kept, _why) {
+                            credit.give_back();
+                            kept.release();
+                            t.wrong = 21;
+                        }
+                    }
+                } else {
+                    match (c.halt()) {
+                        case Sent {}
+                        case Refused(credit, _kept, _why) {
+                            credit.give_back();
+                            t.wrong = 22;
+                        }
+                    }
+                    // This one is still in the mailbox when the actor stops.
+                    if (let d = o.credit()) {
+                        match (d.decline(reply_to(got))) {
+                            case Sent {}
+                            case Refused(credit, kept, _why) {
+                                credit.give_back();
+                                kept.release();
+                                t.wrong = 23;
+                            }
+                        }
+                    }
+                }
+            }
+            // There is one reply slot, and it is taken.
+            if (let d = o.credit()) {
+                match (d.decline(reply_to(got))) {
+                    case Sent { t.wrong = 24; }
+                    case Refused(credit, kept, why) {
+                        credit.give_back();
+                        kept.release();
+                        expect(t, why == SendRefusal.NoReplySlot, 25);
+                    }
+                }
+            }
+            self.other = o;
+        } else {
+            self.other = none;
+            t.wrong = 1;
+        }
+    }
+
+    behaviour got(Answer<string> a) {
+        Tally t = self.tally;
+        self.answers += 1;
+        match (a) {
+            case Value(text) { expect(t, self.answers == 1 && text == "012345678901234567890123456789", 30); }
+            case Refused(why) {
+                if (self.answers == 2) { expect(t, why == AnswerRefusal.Declined, 31); }
+                if (self.answers == 3 || self.answers == 4) { expect(t, why == AnswerRefusal.Stopped, 32); }
+                // An answer larger than Main's whole heap.
+                if (self.answers == 5) { expect(t, why == AnswerRefusal.ReceiverHeapFull, 33); }
+                expect(t, self.answers != 1, 34);
+            }
+        }
+        if (self.answers < 3) { self.ask(); }
+        // Small may still have to stop: a request behind its last message says when it has.
+        if (self.answers == 3) { self.wait_for_small(); }
+        if (self.answers == 4) { self.after_small(); }
+        if (self.answers == 5) {
+            if (let o = self.other) { o.release(); }
+            self.other = none;
+            set_exit_status(t.wrong);
+        }
+    }
+
+    void wait_for_small() {
+        bool stopped = false;
+        if (let s = self.small) {
+            if (let c = s.credit()) {
+                match (c.last(reply_to(got))) {
+                    case Sent {}
+                    case Refused(credit, kept, why) {
+                        credit.give_back();
+                        kept.release();
+                        expect(self.tally, why == SendRefusal.Stopped, 38);
+                        stopped = true;
+                    }
+                }
+            }
+            self.small = s;
+        } else {
+            self.small = none;
+        }
+        if (stopped) {
+            self.answers += 1;
+        }
+    }
+
+    void after_small() {
+        if (let s = self.small) {
+            expect(self.tally, send_text(s.credit(), "late") == 2, 35);
+            s.release();
+        }
+        self.small = none;
+        if (let o = self.other) { o.release(); }
+        self.other = start_other(self.budget.take(1, 1 << 23, 1), "big");
+        self.ask_too_much();
+    }
+
+    void ask_too_much() {
+        if (let o = self.other) {
+            if (let c = o.credit()) {
+                match (c.fill(reply_to(got), 200000)) {
+                    case Sent {}
+                    case Refused(credit, kept, _why) {
+                        credit.give_back();
+                        kept.release();
+                        self.tally.wrong = 37;
+                    }
+                }
+            }
+            self.other = o;
+        } else {
+            self.other = none;
+        }
+    }
+
+    behaviour got_length(Answer<int> _a) { self.tally.wrong = 40; }
+}
+
+bool refused_take(Budget? b) {
+    if (let some = b) {
+        some.give_back();
+        return false;
+    }
+    return true;
+}
+
+// 0 if it was spawned, or the place of the reason in SpawnRefusal, from 1.
+int spawn_with(Budget? given, string text) {
+    if (let b = given) {
+        match (spawn Other(text) with b) {
+            case Spawned(link) { link.release(); }
+            case Refused(back, _kept, why) {
+                back.give_back();
+                if (why == SpawnRefusal.HopsSpent) { return 1; }
+                if (why == SpawnRefusal.BudgetTooSmall) { return 2; }
+                return 3;
+            }
+        }
+        return 0;
+    }
+    return 9;
+}
+
+int send_text(Credit<Small>? with, string text) {
+    if (let c = with) {
+        match (c.keep(text)) {
+            case Sent {}
+            case Refused(credit, _kept, why) {
+                credit.give_back();
+                if (why == SendRefusal.NoReplySlot) { return 1; }
+                if (why == SendRefusal.Stopped) { return 2; }
+                if (why == SendRefusal.HopsSpent) { return 3; }
+                if (why == SendRefusal.MessageTooLarge) { return 4; }
+                return 5;
+            }
+        }
+        return 0;
+    }
+    return 9;
+}
+
+string long_text(int n) {
+    string s = "x";
+    while (s.len() < n) { s = s + s; }
+    return s.slice(0, n);
+}
+
+Link<Small>? start_small(Budget? given) {
+    if (let b = given) {
+        match (spawn Small() with b) {
+            case Spawned(link) { return link; }
+            case Refused(back, _kept, _why) { back.give_back(); }
+        }
+    }
+    return none;
+}
+
+Link<Other>? start_other(Budget? given, string text) {
+    if (let b = given) {
+        match (spawn Other(text) with b) {
+            case Spawned(link) { return link; }
+            case Refused(back, _kept, _why) { back.give_back(); }
+        }
+    }
+    return none;
+}

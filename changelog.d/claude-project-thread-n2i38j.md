@@ -1,22 +1,20 @@
 - Concurrency S1 and S2: the exact rules for actors (`docs/architecture/CONCURRENCY-ACTORS-V1.md`)
-  and a bounded reference machine that explores them (`verification/actor_machine.cap`). Nothing
-  runs actors yet.
+  and a bounded reference machine that explores them (`verification/actor_machine.cap`).
 - Concurrency A9: actor declarations. `capstanc check` accepts `actor struct` with one constructor,
   `behaviour` handlers and methods, and refuses any reference to an actor from outside it, a call of
   a behaviour, a parameter that cannot be sent, a wait, a read of a constant that is not Static, and
-  a field left unset. Programs with actors cannot be built yet, because no runtime runs them. Stage 0
-  refuses them.
+  a field left unset. Stage 0 refuses actors.
 - Concurrency A10: links, credits and replies. In a program with actors, a message is sent only by
   using up a linear `Credit<A>` taken from a `Link<A>`, and its outcome must be matched, so an
   overfull mailbox and an ignored refusal cannot be written. `Reply<T>` is answered or refused exactly
   once. Actors may hold linear values in fields, and `stop()` requires that none are left. A message
-  cannot carry a host handle or a `Secret` yet. As before, `capstanc check` accepts such programs and
-  nothing builds them.
+  cannot carry a host handle or a `Secret` yet. `notify()` says whether it could ask, and that may not
+  be ignored.
 - Concurrency A11 and A8: budgets, spawns and what only actor Main may do. `spawn A(args) with budget`
   uses up a linear `Budget`, which only the program makes, and its outcome must be matched, so a program
   cannot create an actor it has no budget for. An actor declares its limits (`limits { mailbox: 8 }`).
   Actor Main's constructor may wait and issue host authority as `main` does, but may not wait after its
-  first spawn. An imported module cannot declare actor Main. Checked, and still not built.
+  first spawn. An imported module cannot declare actor Main.
 - Concurrency P1: the C runtime keeps what belongs to one thread (stack bounds, signal stack, test return
   point, collector entry) in a record of that thread, and one thread at a time holds the output buffer.
   A stack overflow on any thread is reported as one. Programs still run on one thread.
@@ -26,4 +24,9 @@
   another. Programs still have one heap and run as before.
 - Concurrency P3: the C runtime can copy a message from one actor's heap to another's, with its aliases
   and cycles, and shares only string literals. The room is promised out of the receiver's quota first, so
-  a message that is accepted always fits. Not reached by any program yet.
+  a message that is accepted always fits.
+- Concurrency P4: the C backend builds programs with actors and runs them on one thread. A handler that
+  runs too long, an actor over its memory limit and a request never answered each stop the program with
+  a report. An actor that nothing can reach any more is stopped and its memory reused.
+  `CAPSTAN_SCHED_SEED` tries other orders of messages, and repeats them exactly. The runtime is tested
+  against the reference machine. The native backend refuses actors for now.

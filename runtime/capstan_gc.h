@@ -282,6 +282,15 @@ static int cap_gc_heap_would_exceed(CapHeap *h, size_t amount) {
     return amount > h->max_heap - h->heap - h->reserved;
 }
 
+/* Set once part of the program's limit is set aside for actors (cap_heap_reserve): from then on every
+   heap's limit is that of one actor. */
+static int cap_heap_shared = 0;
+
+__attribute__((noreturn, cold, noinline)) static void cap_gc_over_limit(void) {
+    cap_panic(cap_heap_shared ? "an actor needs more memory than its heap limit"
+                              : "memory limit exceeded (raise it with CAPSTAN_MAX_HEAP)", "CWE-400", 0);
+}
+
 static void cap_gc_oom(void) {
     fprintf(stderr, "capstan: out of memory\n");
     exit(102);
@@ -1868,7 +1877,7 @@ static inline void *cap_gc_alloc_body(CapHeap *h, size_t n, int atomic) {
             cap_gc_collect_kind(h, 1);
             cap_gc_release_spares_for(h, alloc_size);
             if (cap_gc_heap_would_exceed(h, alloc_size))
-                cap_panic("memory limit exceeded (raise it with CAPSTAN_MAX_HEAP)", "CWE-400", 0);
+                cap_gc_over_limit();
         }
         void *p;
         if (atomic == 2) {
@@ -1902,7 +1911,7 @@ static inline void *cap_gc_alloc_body(CapHeap *h, size_t n, int atomic) {
                 page_charge = h->nspare && !h->spare[h->nspare - 1]->released
                             ? 0 : (size_t)CAP_PAGE_SIZE;
                 if (cap_gc_heap_would_exceed(h, page_charge))
-                    cap_panic("memory limit exceeded (raise it with CAPSTAN_MAX_HEAP)", "CWE-400", 0);
+                    cap_gc_over_limit();
             }
         }
     }
@@ -1981,6 +1990,7 @@ static int cap_heap_reserve(size_t bytes) {
     if (bytes == SIZE_MAX || cap_gc_heap_would_exceed(&cap_gc, bytes + 1)) return 0;
     cap_gc.max_heap -= bytes;                    /* never to 0, which would mean no limit */
     cap_heap_pool = cap_gc_checked_add(cap_heap_pool, bytes);
+    cap_heap_shared = 1;
     return 1;
 }
 

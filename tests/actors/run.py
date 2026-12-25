@@ -4,8 +4,10 @@
 Usage: tests/actors/run.py CAPSTANC [CASE.cap ...]
 
 Every case beside this file is one program. A `// expect:` line gives text its errors must
-contain; a case without one must be accepted with no output at all. Whatever `check` says, `build`
-and `test` must refuse the program, because no runtime can run an actor yet.
+contain, and then `build` and `test` must refuse it too. A case without one must be accepted with no
+output at all; the C backend builds it if it has a Main (running.py runs the ones named run_*), and
+the native backend refuses it, because it cannot build an actor yet. replay.cap is not a program on
+its own.
 """
 
 import glob
@@ -15,6 +17,7 @@ import sys
 import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+NATIVE_RUNTIME = os.path.join(os.path.dirname(os.path.dirname(HERE)), "lib", "native", "rt.cap")
 
 
 def run(compiler, args):
@@ -29,9 +32,29 @@ def expected(path):
     return first[len("// expect: "):].rstrip("\n") if first.startswith("// expect: ") else None
 
 
+def built(compiler, path, out):
+    """What is wrong with how the two backends treat an accepted program."""
+    name = os.path.basename(path)
+    with open(path, encoding="utf-8") as f:
+        has_main = "\nactor struct Main " in f.read()
+    failures = []
+    status, text = run(compiler, ["build", path, "-o", out])
+    if has_main and (status != 0 or text or not os.path.exists(out)):
+        failures.append(f"{name}: does not build\n{text}")
+    if not has_main and (status != 1 or "program has no main() function" not in text):
+        failures.append(f"{name}: build did not ask for a Main\n{text}")
+    if os.path.exists(out):
+        os.remove(out)
+    status, text = run(compiler, ["native", "--rt", NATIVE_RUNTIME, path, "-o", out])
+    if status != 1 or os.path.exists(out) or "cannot be built by the native backend yet" not in text:
+        failures.append(f"{name}: the native backend did not refuse it\n{text}")
+    return failures
+
+
 def main():
     compiler = sys.argv[1]
-    cases = sys.argv[2:] or sorted(glob.glob(os.path.join(HERE, "*.cap")))
+    cases = sys.argv[2:] or sorted(p for p in glob.glob(os.path.join(HERE, "*.cap"))
+                                    if os.path.basename(p) != "replay.cap")
     failures = []
     refused = 0
     with tempfile.TemporaryDirectory() as tmp:
@@ -48,17 +71,18 @@ def main():
                 errors = [line for line in text.splitlines() if ": error" in line]
                 if status != 1 or not any(want in line for line in errors):
                     failures.append(f"{name}: expected an error containing {want!r}\n{text}")
+            if want is None:
+                failures += built(compiler, path, out_c)
+                continue
             for command in ("build", "test"):
                 status, text = run(compiler, [command, path, "-o", out_c])
                 if status != 1 or os.path.exists(out_c):
-                    failures.append(f"{name}: {command} did not refuse a program with an actor\n{text}")
-                elif want is None and "can be checked but not built" not in text:
-                    failures.append(f"{name}: {command} refused it for another reason\n{text}")
+                    failures.append(f"{name}: {command} did not refuse it\n{text}")
     if failures:
         print("\n".join(failures))
         return 1
     print(f"actors: {len(cases) - refused} program(s) accepted, {refused} refused with the expected "
-          f"error, and none built")
+          f"error")
     return 0
 
 

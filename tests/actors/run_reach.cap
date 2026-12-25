@@ -1,0 +1,161 @@
+// spec: concurrency.actors
+// run: 0
+// Concurrency P4: an actor that nothing can reach stops, and everything in its fields is used up, however
+// deep: its requests are refused, its links released, its credits and budget given back.
+enum Chain { End, Owe(Reply<int> r, Chain rest), Pair(Link<Leaf> link, Credit<Leaf> credit, Chain rest) }
+
+linear struct Purse { Budget budget; Link<Leaf>? spare; }
+
+actor struct Leaf {
+    new () {}
+    behaviour call(Reply<int> r) { r.answer(1); }
+}
+
+actor struct Holder {
+    Chain chain;
+    Purse purse;
+    Reply<int>? last;
+    List<string> text;
+
+    new (Budget budget, Link<Leaf>? spare) {
+        self.chain = Chain.End;
+        self.purse = new Purse{budget: budget, spare: spare};
+        self.last = none;
+        self.text = new List<string>(20, "text");
+    }
+
+    behaviour owe(Reply<int> r) {
+        Chain c = self.chain;
+        self.chain = Chain.Owe(r, c);
+    }
+    behaviour pair(Link<Leaf> l, Credit<Leaf> k) {
+        Chain c = self.chain;
+        self.chain = Chain.Pair(l, k, c);
+    }
+    behaviour keep(Reply<int> r) {
+        if (let old = self.last) { old.refuse(); }
+        self.last = r;
+    }
+}
+
+actor struct Main limits { replies: 40 } {
+    Budget budget;
+    Link<Leaf>? leaf;
+    int refused;
+    int wrong;
+
+    new (Budget budget) {
+        self.refused = 0;
+        self.wrong = 0;
+        self.leaf = start_leaf(budget.take_for(Leaf));
+        self.budget = budget;
+        set_exit_status(99);
+        if (let h = start_holder(self.budget.take_for(Holder), self.budget.take(10, 1 << 20, 10), start_leaf(self.budget.take_for(Leaf)))) {
+            for (int i = 0; i < 20; i += 1) {
+                if (let c = h.credit()) {
+                    match (c.owe(reply_to(done))) {
+                        case Sent {}
+                        case Refused(credit, kept, _why) {
+                            credit.give_back();
+                            kept.release();
+                            self.wrong = 1;
+                        }
+                    }
+                }
+                if (i % 10 == 0) { self.pair(h.credit()); }
+            }
+            if (let c = h.credit()) {
+                match (c.keep(reply_to(done))) {
+                    case Sent {}
+                    case Refused(credit, kept, _why) {
+                        credit.give_back();
+                        kept.release();
+                        self.wrong = 1;
+                    }
+                }
+            }
+            h.release();
+        }
+    }
+
+    void pair(Credit<Holder>? with) {
+        if (let c = with) {
+            if (let l = self.leaf) {
+                if (let part = l.split(3)) {
+                    if (let k = l.credit()) {
+                        match (c.pair(part, k)) {
+                            case Sent {}
+                            case Refused(credit, kept, _why) {
+                                credit.give_back();
+                                kept.release();
+                                self.wrong = 2;
+                            }
+                        }
+                    } else {
+                        part.release();
+                        c.give_back();
+                    }
+                } else {
+                    c.give_back();
+                }
+                self.leaf = l;
+            } else {
+                self.leaf = none;
+                c.give_back();
+            }
+        }
+    }
+
+    behaviour done(Answer<int> a) {
+        match (a) {
+            case Value(_n) { self.wrong = 3; }
+            case Refused(why) { if (why != AnswerRefusal.Stopped) { self.wrong = 4; } }
+        }
+        self.refused += 1;
+        if (self.refused < 21) { return; }
+        if (let l = self.leaf) {
+            // Both pairs are gone: their links took three credits each with them.
+            if (let all = l.split(58)) { all.release(); } else { self.wrong = 5; }
+            if (let c = l.credit()) {
+                c.give_back();
+                self.wrong = 6;
+            }
+            l.release();
+        }
+        self.leaf = none;
+        // Only the leaf is left, and it has a last release to notice.
+        if (let b = self.budget.take(1023, 0, 0)) { b.give_back(); } else { self.wrong = 7; }
+        set_exit_status(self.wrong);
+    }
+}
+
+Link<Leaf>? start_leaf(Budget? given) {
+    if (let b = given) {
+        match (spawn Leaf() with b) {
+            case Spawned(link) { return link; }
+            case Refused(back, _kept, _why) { back.give_back(); }
+        }
+    }
+    return none;
+}
+
+Link<Holder>? start_holder(Budget? given, Budget? part, Link<Leaf>? spare) {
+    if (let b = given) {
+        if (let p = part) {
+            match (spawn Holder(p, spare) with b) {
+                case Spawned(link) { return link; }
+                case Refused(back, kept, _why) {
+                    back.give_back();
+                    kept.release();
+                }
+            }
+        } else {
+            b.give_back();
+            if (let s = spare) { s.release(); }
+        }
+    } else {
+        if (let p = part) { p.give_back(); }
+        if (let s = spare) { s.release(); }
+    }
+    return none;
+}

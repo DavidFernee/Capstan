@@ -12,7 +12,7 @@ actor struct Host {
     new (Link<Peer> l) { self.out = l; }
     behaviour go(Credit<Peer> c, Link<Peer> l) {
         match (c.take(l)) {
-            case Sent { l.notify(); }
+            case Sent { if (l.notify() == NotifyOutcome.HopsSpent) {} }
             case Refused(credit, kept, _why) {
                 credit.give_back();
                 kept.release();
