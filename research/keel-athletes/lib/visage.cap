@@ -389,7 +389,7 @@ export struct Complexion {
         for(int i=0;i<self.patches.len();i+=1){Patch t=self.patches[i];int px=x-t.x;int py=y-t.y;int pz=z-t.z;int q=px*px+py*py+pz*pz;if(q<t.r*t.r){int h=ONE_-((q>>10)<<16)/fx_max((t.r*t.r)>>10,1);h=(h*h)>>16;b+=(t.blood*h)>>16;m+=(t.melanin*h)>>16;oil+=(t.oil*h)>>16;coarse+=(t.coarse*h)>>16;}}
         self.lip=self.red_of(x,y,z);self.wet=0;if(self.lip>0){self.wet=self.on.wet;}int s=self.seed;
         // Blotches of several sizes, freckles, and small broken vessels.
-        b=(b*(ONE_+fx_noise(x,y,z,13,s+71)/5+fx_noise(x,y,z,11,s+73)/4+fx_noise(x,y,z,10,s+74)/5))>>16;m=(m*(ONE_+(fx_noise(x,y,z,13,s+75)/6+fx_noise(x,y,z,11,s+77)/5+fx_noise(x,y,z,10,s+78)/6)*self.even_/100))>>16;
+        int calm=100-self.smooth*7/10;b=(b*(ONE_+(fx_noise(x,y,z,13,s+71)/5+fx_noise(x,y,z,11,s+73)/4+fx_noise(x,y,z,10,s+74)/5)*calm/100))>>16;m=(m*(ONE_+(fx_noise(x,y,z,13,s+75)/6+fx_noise(x,y,z,11,s+77)/5+fx_noise(x,y,z,10,s+78)/6)*self.even_/100))>>16;
         int spot_=fx_noise(x,y,z,11,s+81)+fx_noise(x,y,z,10,s+83)/2;int few=62000-self.freckled*340;if(spot_>few){m+=fx_min((spot_-few)*3,ONE_)*self.even_/100;}
         if(self.spotted>0){int old=fx_noise(x,y,z,12,s+87)+fx_noise(x,y,z,10,s+89)/4;few=60000-self.spotted*165;if(old>few){m+=(fx_min((old-few)*6,ONE_*8/10)*self.even_)/100;}}
         // Small vessels that have broken, where there is most blood already.
