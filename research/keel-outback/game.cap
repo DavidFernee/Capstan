@@ -1,0 +1,100 @@
+// The Big Wet: game. The first step of it: one or two players drive across the valley to the airstrip. There is nobody to fight.
+//
+// research/keel-live calls the live_ functions; its README says what each must do. Whole numbers only, so the same presses give the same drive
+// on every machine: two players far apart need send each other only what they press.
+export const int HZ=240;export const int A_STEP=4;                          // steps of the physics a second, and to a sixtieth of a second, which is a tick
+export const int PRESSES=8;                                                 // 0 steer, 1 go, 2 look across, 3 look up: thousandths. 4 brake, 5 stand up again, 6 change the view
+const int POSTS=8;const int PUFFS=360;const int CELL=32000;const int ACROSS=48;const int REACH_=14000;
+export struct Eye { int ex;int ey;int ez;int dx;int dz;int near;bool held; }                    // the camera, m; which way it follows, level; 0 behind, 1 on the bonnet; whether the key was down
+export struct Game { int seed;int players;Valley g;World w;List<Truck> trucks;List<Eye> eyes;List<int> press;
+    List<int> stands;List<int> solid;List<int> cell;List<int> next;List<int> posts;               // what grows: shape, x, z, turn, size; what stops a truck: x, y, z, radius; found by square; which each post stands for
+    List<int> puff;int puffs;List<int> frame;int ticks;List<int> along;List<int> over;int done; }             // dust and spray; how far each has come along the track, how long each has lain over; when the first arrived, ticks
+export Game live_open(int seed,int players){players=m_clamp(players,1,2);Valley g=valley(7);World w=world(HZ);w.passes=6;w.land(g.land());List<int> solid=new List<int>();List<int> stands=sown_(g,solid);
+    Game o=new Game{seed:seed,players:players,g:g,w:w,trucks:new List<Truck>(),eyes:new List<Eye>(),press:new List<int>(PRESSES*2,0),stands:stands,solid:solid,cell:new List<int>(ACROSS*ACROSS,-1),next:new List<int>(solid.len()/4,-1),posts:new List<int>(),puff:new List<int>(PUFFS*10,0),puffs:0,frame:new List<int>(4+13*2+1+14*11+1+PUFFS*5,0),ticks:0,along:new List<int>(2,0),over:new List<int>(2,0),done:0};
+    for(int i=0;i<solid.len()/4;i+=1){int c=square_(solid[i*4],solid[i*4+2]);o.next[i]=o.cell[c];o.cell[c]=i;}
+    for(int p=0;p<players;p+=1){o.trucks.push(truck(w,0,0,0,0));o.eyes.push(new Eye{ex:0,ey:0,ez:0,dx:-F_ONE,dz:0,near:0,held:false});
+        for(int i=0;i<POSTS;i+=1){Rigid b=solid_pill(si(1000,1),si(2,1),si(6,1));b.held=true;b.turned(F_ONE,0,0,si(15708,10000));b.put(si(i*6-20,1),-si(400,1),si(p*8,1));b.grip=si(3,10);int _b=w.add(b);o.posts.push(-1);}}
+    w.load();for(int p=0;p<players;p+=1){back_on_track_(o,p);}for(int i=0;i<HZ;i+=1){for(int p=0;p<players;p+=1){o.trucks[p].act(si(WATER,1000));}w.step();}for(int p=0;p<players;p+=1){follow_(o,p,true);}return o;}
+int square_(int x,int z){return m_clamp((z-EDGE_)/CELL,0,ACROSS-1)*ACROSS+m_clamp((x-EDGE_)/CELL,0,ACROSS-1);}
+export void live_press(Game o,int player,int what,int much){if(player<0||player>=2||what<0||what>=PRESSES){return;}o.press[player*PRESSES+what]=m_clamp(much,-1000,1000);}
+void back_on_track_(Game o,int p){List<Place> l=o.g.way;int i=m_clamp(o.along[p],0,l.len()-2);Place a=l[i];Place b=l[i+1];int ux=b.x-a.x;int uz=b.z-a.z;int d=m_max(m_isqrt(ux*ux+uz*uz),1);int side=0;if(o.players>1){side=(p*2-1)*2300;}int x=a.x-uz*side/d;int z=a.z+ux*side/d;
+    int high=o.g.height(x,z);for(int s=-1;s<=1;s+=2){high=m_max(high,m_max(o.g.height(x+ux*2600/d*s,z+uz*2600/d*s),o.g.height(x-uz*1100/d*s,z+ux*1100/d*s)));}
+    o.trucks[p].place(si(x,1000),si(high+BALANCE_Y+120,1000),si(z,1000),f_angle(uz*64,-ux*64));o.over[p]=0;Eye e=o.eyes[p];e.dx=si(ux,d);e.dz=si(uz,d);}
+export void live_step(Game o){int water=si(WATER,1000);
+    for(int p=0;p<o.players;p+=1){Truck t=o.trucks[p];int k=p*PRESSES;t.turn=o.press[k];t.go=o.press[k+1];t.hold=o.press[k+4]>0;if(o.press[k+5]>0){back_on_track_(o,p);follow_(o,p,true);o.press[k+5]=0;}Eye e=o.eyes[p];bool now=o.press[k+6]>0;if(now&&!e.held){e.near=1-e.near;}e.held=now;nearest_posts_(o,p);}
+    for(int i=0;i<A_STEP;i+=1){for(int p=0;p<o.players;p+=1){o.trucks[p].act(water);}o.w.step();}
+    o.ticks+=1;for(int p=0;p<o.players;p+=1){follow_(o,p,false);progress_(o,p);raise_dust_(o,p);}blow_(o);}
+int mm_(int a){return f_to(a,1000);}
+void progress_(Game o,int p){Rigid h=o.w.bodies[o.trucks[p].v.hull];int x=mm_(h.x());int z=mm_(h.z());List<Place> l=o.g.way;int best=1<<60;int at_=o.along[p];int was=at_;for(int i=m_max(was-3,0);i<m_min(was+6,l.len());i+=1){int dx=l[i].x-x;int dz=l[i].z-z;int d=dx*dx+dz*dz;if(d<best){best=d;at_=i;}}if(best<60000*60000){o.along[p]=at_;}
+    if(h.m22<F_ONE*3/10){o.over[p]=o.over[p]+1;}else{o.over[p]=0;}if(o.done==0&&at_>=l.len()-2&&best<30000*30000){o.done=o.ticks;}
+    // Out of the valley, or under it: put back.
+    if(m_abs(x)>765000||m_abs(z)>765000||h.y()< -si(60,1)){back_on_track_(o,p);}}
+// The few things near enough to run into stand as posts in the physics; the rest are only seen.
+void nearest_posts_(Game o,int p){Rigid h=o.w.bodies[o.trucks[p].v.hull];int x=mm_(h.x());int z=mm_(h.z());int first=o.trucks[p].last;
+    for(int i=0;i<POSTS;i+=1){int s=o.posts[p*POSTS+i];if(s>=0&&(m_abs(o.solid[s*4]-x)>REACH_+3000||m_abs(o.solid[s*4+2]-z)>REACH_+3000)){o.posts[p*POSTS+i]=-1;Rigid b=o.w.bodies[first+i];b.put(si(i*6-20,1),-si(400,1),si(p*8,1));}}
+    for(int k=-1;k<=1;k+=1){for(int i=-1;i<=1;i+=1){int cx=x+i*REACH_;int cz=z+k*REACH_;int c=square_(cx,cz);bool again=(i<1&&square_(cx+REACH_,cz)==c)||(k<1&&square_(cx,cz+REACH_)==c);if(again){continue;}int s=o.cell[c];
+        for(int n=0;n<4000&&s>=0;n+=1){if(m_abs(o.solid[s*4]-x)<REACH_&&m_abs(o.solid[s*4+2]-z)<REACH_){int spare=-1;bool there=false;for(int j=0;j<POSTS;j+=1){int q=o.posts[p*POSTS+j];if(q==s){there=true;}if(q<0){spare=j;}}
+                if(!there&&spare>=0){o.posts[p*POSTS+spare]=s;Rigid b=o.w.bodies[first+spare];b.radius=si(o.solid[s*4+3],1000);b.reach=b.half+b.radius;b.put(si(o.solid[s*4],1000),si(o.solid[s*4+1],1000),si(o.solid[s*4+2],1000));}}s=o.next[s];}}}}
+// Behind and above, looking where she goes; it swings round after her and never goes underground.
+void follow_(Game o,int p,bool jump){Truck t=o.trucks[p];Eye e=o.eyes[p];Rigid h=o.w.bodies[t.v.hull];int fx=-h.m11;int fz=-h.m31;int s=t.speed();if(s>si(3,1)){fx=f_mul(fx,F_ONE/2)+f_div(h.vx,s)/2;fz=f_mul(fz,F_ONE/2)+f_div(h.vz,s)/2;}int l=f_length(fx,0,fz);if(l<F_ONE/20){fx=e.dx;fz=e.dz;l=F_ONE;}int k=F_ONE/14;if(jump){k=F_ONE;}
+    e.dx+=f_mul(f_div(fx,l)-e.dx,k);e.dz+=f_mul(f_div(fz,l)-e.dz,k);l=f_most(f_length(e.dx,0,e.dz),F_ONE/50);e.dx=f_div(e.dx,l);e.dz=f_div(e.dz,l);
+    int look=o.press[p*PRESSES+2];int c=q_to_f(q_cos(qn(look*30,10000)));int d=q_to_f(q_sin(qn(look*30,10000)));int bx=f_mul(e.dx,c)-f_mul(e.dz,d);int bz=f_mul(e.dx,d)+f_mul(e.dz,c);int far=si(105,10)+f_most(s,0)/9;int up=si(38,10)+si(o.press[p*PRESSES+3]*4,1000);
+    int x=h.x()-f_mul(bx,far);int z=h.z()-f_mul(bz,far);int y=f_most(h.y()+up,si(o.g.height(mm_(x),mm_(z))+1300,1000));if(jump){e.ey=y;}e.ex=x;e.ez=z;e.ey+=f_mul(y-e.ey,F_ONE/7);e.ey=f_most(e.ey,si(o.g.height(mm_(x),mm_(z))+900,1000));}
+// ---- dust and spray: ten numbers each: place and speed in 1/16 mm, age, how long it lasts, size mm, colour
+void raise_dust_(Game o,int p){Truck t=o.trucks[p];int s=mm_(f_abs(t.speed()));if(s<2500){return;}for(int i=0;i<4;i+=1){Runner r=t.v.wheels[i];if(r.load==0||(i%2==0&&(o.ticks+i)%4!=0)||(i%2==1&&(o.ticks+i)%2!=0)){continue;}Rigid b=o.w.bodies[r.body];int x=mm_(b.x());int y=mm_(b.y());int z=mm_(b.z());int k=(o.puffs%PUFFS)*10;o.puffs+=1;int n=o.puffs;bool wet=y-TYRE_R<WATER+60;int thick=m_min(s/90,200);int rgb=0xBE8460;int size=500;int life=80;int up=700+m_abs(toss(n,1,5))*900/32768;
+        if(wet){rgb=0xDCD2C4;size=330;life=38;up=1800+s/4+m_abs(toss(n,1,5))*1800/32768;thick=m_min(s/40,190);}else if(o.g.off(o.g.road,x,z)>5000){thick=thick/3;}
+        List<int> f=o.puff;f[k]=x*16+toss(n,2,5)/6;f[k+1]=(y-TYRE_R+200)*16;f[k+2]=z*16+toss(n,3,5)/6;f[k+3]=(mm_(b.vx)/4+toss(n,4,5)*900/32768)*16/60;f[k+4]=up*16/60;f[k+5]=(mm_(b.vz)/4+toss(n,5,5)*900/32768)*16/60;f[k+6]=1;f[k+7]=life;f[k+8]=size;f[k+9]=(thick<<24)|rgb;}}
+void blow_(Game o){List<int> f=o.puff;for(int i=0;i<PUFFS;i+=1){int k=i*10;if(f[k+6]==0){continue;}f[k+6]=f[k+6]+1;if(f[k+6]>=f[k+7]){f[k+6]=0;continue;}f[k]=f[k]+f[k+3];f[k+1]=f[k+1]+f[k+4];f[k+2]=f[k+2]+f[k+5];f[k+3]=f[k+3]*96/100;f[k+5]=f[k+5]*96/100;if(f[k+7]<50){f[k+4]=f[k+4]-43;}else{f[k+4]=f[k+4]*95/100;}f[k+8]=f[k+8]+m_max(16-f[k+6]/8,4);}}
+// ---- what is to be seen now. See research/keel-live/README.md for the order of the numbers.
+void cut_(Game o,int at_,int a){o.frame[at_]=a;}
+int fine_(int p){return p/65536*16000/65536;}                         // the engine's fine places in 1/16 mm
+void way_(Game o,int k,int x,int y,int z){o.frame[k]=x>>2;o.frame[k+1]=y>>2;o.frame[k+2]=z>>2;}
+void view_(Game o,int p,int k){Truck t=o.trucks[p];Eye e=o.eyes[p];Rigid h=o.w.bodies[t.v.hull];int ex=e.ex;int ey=e.ey;int ez=e.ez;int fx=0;int fy=0;int fz=0;int ux=0;int uy=F_ONE;int uz=0;
+    if(e.near==1){h.arm(si(-2350-BALANCE_X,1000),si(2230-BALANCE_Y,1000),0);ex=h.x()+h.h1;ey=h.y()+h.h2;ez=h.z()+h.h3;fx=-h.m11;fy=-h.m21-F_ONE/20;fz=-h.m31;ux=h.m12;uy=h.m22;uz=h.m32;}else{fx=h.x()-ex;fy=h.y()+si(11,10)-ey;fz=h.z()-ez;}
+    int l=f_most(f_length(fx,fy,fz),1);fx=f_div(fx,l);fy=f_div(fy,l);fz=f_div(fz,l);int rx=f_mul(fy,uz)-f_mul(fz,uy);int ry=f_mul(fz,ux)-f_mul(fx,uz);int rz=f_mul(fx,uy)-f_mul(fy,ux);l=f_most(f_length(rx,ry,rz),1);rx=f_div(rx,l);ry=f_div(ry,l);rz=f_div(rz,l);
+    o.frame[k]=f_to(ex,16000);o.frame[k+1]=f_to(ey,16000);o.frame[k+2]=f_to(ez,16000);way_(o,k+3,rx,ry,rz);way_(o,k+6,f_mul(ry,fz)-f_mul(rz,fy),f_mul(rz,fx)-f_mul(rx,fz),f_mul(rx,fy)-f_mul(ry,fx));way_(o,k+9,fx,fy,fz);int wide=1250;if(e.near==1){wide=950;}o.frame[k+12]=wide;}
+void thing_(Game o,int k,int model,Rigid b,int tint){o.frame[k]=model;o.frame[k+1]=fine_(b.px);o.frame[k+2]=fine_(b.py);o.frame[k+3]=fine_(b.pz);way_(o,k+4,b.m11,b.m21,b.m31);way_(o,k+7,b.m12,b.m22,b.m32);way_(o,k+10,b.m13,b.m23,b.m33);o.frame[k+13]=tint;}
+export List<int> live_frame(Game o){int k=0;o.frame[k]=o.players;k+=1;for(int p=0;p<o.players;p+=1){view_(o,p,k);k+=13;}o.frame[k]=o.players*5;k+=1;
+    for(int p=0;p<o.players;p+=1){Truck t=o.trucks[p];int tint=0xFFFFFF;if(p==1){tint=0xC8D8FF;}thing_(o,k,BAKED,o.w.bodies[t.v.hull],tint);k+=14;for(int i=0;i<4;i+=1){thing_(o,k,BAKED+1+i/2,o.w.bodies[t.v.wheels[i].body],0xFFFFFF);k+=14;}}
+    int at_=k;k+=1;int n=0;List<int> f=o.puff;for(int i=0;i<PUFFS;i+=1){int j=i*10;if(f[j+6]==0){continue;}o.frame[k]=f[j];o.frame[k+1]=f[j+1];o.frame[k+2]=f[j+2];o.frame[k+3]=f[j+8]*16;int thick=(f[j+9]>>24)*(f[j+7]-f[j+6])/f[j+7];o.frame[k+4]=(thick<<24)|(f[j+9]&0xFFFFFF);k+=5;n+=1;}o.frame[at_]=n;return o.frame;}
+// 0 speed, km/h; 1 metres of track left; 2 whether somebody is there; 3 how long it took or has taken, tenths of a second; 4 wheels in the water; 5 lying over; 6 players; 7 astern
+export int live_get(Game o,int player,int what){int p=m_clamp(player,0,o.players-1);Truck t=o.trucks[p];if(what==0){return f_to(f_abs(t.speed()),36)/10;}if(what==1){int m=0;List<Place> l=o.g.way;for(int i=o.along[p];i+1<l.len();i+=1){int dx=l[i+1].x-l[i].x;int dz=l[i+1].z-l[i].z;m+=m_isqrt(dx*dx+dz*dz);}return m/1000;}if(what==2){if(o.done>0){return 1;}return 0;}if(what==3){int n=o.ticks;if(o.done>0){n=o.done;}return n/6;}if(what==4){return t.wet;}if(what==5){if(o.over[p]>90){return 1;}return 0;}if(what==6){return o.players;}if(what==7){if(t.speed()< -si(1,2)){return 1;}}return 0;}
+export string live_say(Game o,int player,int what){int p=m_clamp(player,0,o.players-1);if(live_get(o,p,5)==1){return "On your side. R stands her up on the track, and so does the menu.";}if(o.done>0&&o.ticks-o.done<900){return "Strip Nine. Nobody home, and the shed door is open.";}if(o.ticks<420){return "Follow the track west to the airstrip.";}if(live_get(o,p,4)>1){return "Water's up. Keep her moving.";}
+    int left=live_get(o,p,1);int off=o.g.off(o.g.road,mm_(o.w.bodies[o.trucks[p].v.hull].x()),mm_(o.w.bodies[o.trucks[p].v.hull].z()));if(off>=16000&&o.done==0){return "Off the track. The red posts mark it.";}if(left<260&&o.done==0){return "The strip is past the next bend.";}return "";}
+// ---- what never moves. Models 0 to 143 are the ground, a hundred and twenty-eight metres square each; then the land beyond, the water, and what grows.
+const int PLOT=64;const int PLOTS=12;export const int LAND_=PLOTS*PLOTS;export const int KINDS=14;export const int BAKED=1000;
+export int live_models(Game o){return LAND_+2+KINDS;}
+// how it is to be drawn: 0 plain, 1 ground; then where it starts, 1/16 mm; how many 1/16 mm to a unit; corners along a side, if it is a square of ground; corners; triangles; and those
+export List<int> live_model(Game o,int k){List<int> l=new List<int>();if(k<LAND_){tile_(o.g,k%PLOTS,k/PLOTS,l);return l;}Shape s=shape();int unit=16;if(k==LAND_){beyond_(o.g,s);}else if(k==LAND_+1){creek_(o.g,s);}else{kind_(s,k-LAND_-2);}
+    int grid=0;l.push(0);l.push(0);l.push(0);l.push(0);l.push(unit);l.push(grid);l.push(s.v.len()/8);l.push(s.t.len()/3);for(int i=0;i<s.v.len();i+=1){l.push(s.v[i]);}for(int i=0;i<s.t.len();i+=1){l.push(s.t[i]);}return l;}
+void tile_(Valley g,int tx,int tz,List<int> l){int x0=EDGE_+tx*PLOT*STEP;int z0=EDGE_+tz*PLOT*STEP;l.push(1);l.push(x0*16);l.push(0);l.push(z0*16);l.push(16);l.push(PLOT+1);l.push((PLOT+1)*(PLOT+1));l.push(0);
+    for(int k=0;k<=PLOT;k+=1){for(int i=0;i<=PLOT;i+=1){int x=x0+i*STEP;int z=z0+k*STEP;int h=g.height(x,z);P3 n=p_unit(p3(g.height(x-STEP,z)-g.height(x+STEP,z),STEP*2,g.height(x,z-STEP)-g.height(x,z+STEP)));l.push(x-x0);l.push(h);l.push(z-z0);l.push(n.x);l.push(n.y);l.push(n.z);l.push(g.colour(x,z,h,g.steep(x,z)));l.push(EARTH);}}}
+// Ranges out to six kilometres, so that the valley is somewhere.
+void beyond_(Valley g,Shape s){int n=192;int rings=16;for(int r=0;r<=rings;r+=1){int out_=768000+r*r*22000;for(int i=0;i<=n;i+=1){P3 q=round_edge_(i%n,n);P3 a=away_(g,q,out_);P3 b=away_(g,round_edge_((i+1)%n,n),out_);P3 c=away_(g,round_edge_((i+n-1)%n,n),out_);P3 d=away_(g,q,out_+8000+r*2000);P3 m=p_unit(p_cross(small_(p_sub(d,a)),small_(p_sub(b,c))));if(m.y<0){m=p3(-m.x,-m.y,-m.z);}int steep=m_isqrt(m.x*m.x+m.z*m.z)*1000/m_max(m.y,1000);int tone=blend(0x7E7440,0xB46438,ramp(150,520,steep));tone=blend(tone,0x5C6436,ramp(0,20000,lump(a.x,a.z,420000,g.seed+31))*600/1000);int _i=s.put(a,m,tone,EARTH);}}
+    int w=n+1;for(int r=0;r<rings;r+=1){for(int i=0;i<n;i+=1){int a=r*w+i;s.three(a,a+1,a+w);s.three(a+1,a+w+1,a+w);}}}
+P3 small_(P3 a){return p3(a.x/64,a.y/64,a.z/64);}
+// Round the edge of a square two units wide, 1/16384.
+P3 round_edge_(int i,int n){int q=n/4;int s=i/q;int t=(i%q)*32768/q-16384;if(s==0){return p3(t,0,-16384);}if(s==1){return p3(16384,0,t);}if(s==2){return p3(-t,0,16384);}return p3(-16384,0,-t);}
+P3 away_(Valley g,P3 q,int out_){int x=q.x*(out_/16)/1024;int z=q.z*(out_/16)/1024;int far=ramp(900000,2600000,out_);int h=g.height(x,z);h+=(lump(x,z,900000,g.seed+30)*46/10+lump(x,z,260000,g.seed+31)*12/10)*far/1000;int t=ramp(4000,26000,lump(x,z,1300000,g.seed+32));if(t>0){h+=(t/1000*1000+t)*150*far/1000;}if(out_>6000000){h-=60000;}return p3(x,m_max(h,-20000),z);}
+void creek_(Valley g,Shape s){List<Place> l=g.stream;int m=0;for(int i=0;i<l.len();i+=1){Place a=l[m_max(i-1,0)];Place b=l[m_min(i+1,l.len()-1)];int ux=b.x-a.x;int uz=b.z-a.z;int d=m_max(m_isqrt(ux*ux+uz*uz),1);for(int k=-2;k<=2;k+=1){int _i=s.put(p3(l[i].x-uz*k*9000/d,WATER,l[i].z+ux*k*9000/d),p3(0,16384,0),0x7A5236,RIPPLE);}if(i>0){for(int k=0;k<4;k+=1){int e=m+k-5;s.three(e,e+1,e+5);s.three(e+1,e+6,e+5);}}m+=5;}}
+void kind_(Shape s,int k){if(k<2){boab(s,k+3);}else if(k<5){gum(s,k+4);}else if(k==5){spinifex(s,3);}else if(k==6){tallgrass(s,4);}else if(k<9){boulder(s,k);}else if(k==9){mound(s,5);}else if(k==10){shed(s);}else if(k==11){sock(s);}else if(k==12){marker(s);}else{post(s);}}
+// How far off each kind is still worth drawing, m.
+export int live_reach(int k){if(k==LAND_+2+5||k==LAND_+2+6){return 130;}if(k==LAND_+2+13){return 420;}if(k==LAND_+2+12){return 500;}if(k==LAND_+2+7||k==LAND_+2+8||k==LAND_+2+9){return 520;}return 1700;}
+// Where copies of it stand: model, x, y, z in mm, turn in 1/4096, size in thousandths.
+export List<int> live_scatter(Game o){return o.stands;}
+void stand_(Valley g,List<int> l,int kind,int x,int z,int turn,int size,int sink){l.push(LAND_+2+kind);l.push(x);l.push(g.height(x,z)-sink);l.push(z);l.push(turn&4095);l.push(size);}
+void stops_(List<int> solid,int x,int y,int z,int r){solid.push(x);solid.push(y);solid.push(z);solid.push(r);}
+List<int> sown_(Valley g,List<int> solid){List<int> l=new List<int>();int s=g.seed*100;
+    stand_(g,l,10,-300000,296000,2048,1000,0);for(int i=0;i<=6;i+=1){stops_(solid,-309000+i*3000,5000,291000,900);}for(int i=0;i<=3;i+=1){stops_(solid,-309000,5000,291000+i*3300,900);stops_(solid,-291000,5000,291000+i*3300,900);}stops_(solid,-312500,5000,294500,1700);
+    stand_(g,l,11,-250000,276000,300,1000,0);for(int i=0;i<=11;i+=1){for(int k=-1;k<=1;k+=2){stand_(g,l,12,STRIP_X-STRIP_HALF+STRIP_HALF*2*i/11,STRIP_Z+k*17500,0,1000,0);}}
+    // Posts along the track, either side by turns.
+    for(int i=2;i+2<g.way.len();i+=2){Place a=g.way[i];Place b=g.way[i+1];int d=m_max(m_isqrt((b.x-a.x)*(b.x-a.x)+(b.z-a.z)*(b.z-a.z)),1);int side=(i/2%2*2-1)*4700;int x=a.x-(b.z-a.z)*side/d;int z=a.z+(b.x-a.x)*side/d;if(g.off(g.creek,x,z)>17000){stand_(g,l,13,x,z,0,1000,0);}}
+    int half=690000;
+    for(int i=0;i<21000;i+=1){int x=toss(i,1,s)*21;int z=toss(i,2,s)*21;if(m_abs(x)>half||m_abs(z)>half){continue;}int road=g.off(g.road,x,z);int creek=g.off(g.creek,x,z);int steep=g.steep(x,z);if(road<3300||g.strip(x,z)||creek<9500){continue;}int turn=toss(i,3,s)/8;int big=toss(i,4,s);int pick=m_abs(toss(i,5,s))%1000;int thick=lump(x,z,90000,s+40)+lump(x,z,30000,s+41)/2;
+        bool yard=m_abs(x+300000)<16000&&m_abs(z-296000)<13000;if(yard){continue;}
+        if(pick<4){if(road>9000&&creek>15000&&steep<260){int size=900+big*330/32768;stand_(g,l,i%2,x,z,turn,size,100);stops_(solid,x,g.height(x,z)+4000,z,1330*size/1000);}}
+        else if(pick<54){if(road>5200&&creek>12000&&steep<420&&thick>-13000){int size=1000+big*280/32768;stand_(g,l,2+i%3,x,z,turn,size,60);stops_(solid,x,g.height(x,z)+4000,z,190);}}
+        else if(pick<72){if(road>5000&&creek>17000&&steep<200){int size=850+big*350/32768;stand_(g,l,9,x,z,turn,size,100);stops_(solid,x,g.height(x,z)-5000+1500*size/1000,z,560*size/1000);}}
+        else if(pick<150){if(steep>90||pick<72){int size=500+m_abs(big)*1300/32768;if(steep<170){size=size/2;}if(road>4500){stand_(g,l,7+i%2,x,z,turn,size,150*size/1000);if(size>800){stops_(solid,x,g.height(x,z)-6000+900*size/1000,z,800*size/1000);}}}}
+        else if(steep<520){if(creek<26000||thick>9000){stand_(g,l,6,x,z,turn,1000+big*400/32768,0);}else{stand_(g,l,5,x,z,turn,1100+big*500/32768,0);}}}
+    return l;}

@@ -1,0 +1,46 @@
+// The Big Wet: truck. A vehicle with the outward shape of Keel's Bushmaster (research/keel-twin/army/vehicles.cap) on Keel's physics.
+//
+//   Truck t=truck(world,x,y,z,heading);   t.go=700; t.turn=-300;   t.act();  world.step();
+//
+// EVERY FIGURE HERE IS INVENTED TO MAKE A GAME, apart from the outward sizes the twin publishes (axle places, tyre size). The weight, springs,
+// engine, brakes, steering and grip are chosen by how it feels to drive. They are not the real vehicle's and say nothing about it. There is no
+// weapon, armour, sensor or damage.
+export const int AXLE_FRONT=-2250;export const int AXLE_BACK=1650;export const int HALF_TRACK=1050;export const int TYRE_R=590;      // mm, from the middle of the drawing; bow towards -x
+export const int BALANCE_X=-300;export const int BALANCE_Y=1150;                                                   // where the hull's centre is in the drawing, mm
+export struct Truck { World w;Vehicle v;int first;int last;List<int> rest;                      // which bodies are its own; where each stands from the hull's centre when it is still
+    int go;int turn;bool hold;int now_;int wet;                                                // what the driver asks: thousandths; the wheel as it has got to; wheels in the water
+    int speed(){return self.v.speed();}
+    Rigid hull(){return self.w.bodies[self.v.hull];}
+    // One step of it, before the world's own.
+    void act(int water){int s=self.v.speed();int fast=f_abs(s);int hz=self.w.hz;
+        // The steering gives less as she goes faster, so that a tap at speed does not put her on her side.
+        int lock=si(56,100);int vv=f_mul(f_least(fast,si(40,1)),f_least(fast,si(40,1)));if(vv>si(38,1)){lock=f_least(lock,f_div(si(21,1),vv));}int want=f_mul(si(self.turn,1000),lock);int most=si(11,10)/hz;self.now_+=f_least(f_most(want-self.now_,-most),most);self.v.steer(self.now_);
+        int go=si(self.go,1000);int stop=0;if(self.go<0&&s>si(1,1)){stop=-go;go=0;}if(self.go>0&&s< -si(1,1)){stop=go;go=0;}if(self.go==0&&fast<si(6,10)){stop=si(5,10);}if(self.hold){stop=F_ONE;go=0;}
+        // Nothing past about 110 km/h ahead, or 25 astern; and less when the wheels spin.
+        if(go>0){go=f_mul(go,f_least(f_most(si(31,1)-s,0)/3,F_ONE));}else if(go<0){go=f_mul(go,f_least(f_most(si(7,1)+s,0)/2,F_ONE));}
+        int spin=0;for(int i=0;i<4;i+=1){spin=f_most(spin,self.v.wheels[i].slipping);}if(spin>si(3,1)){go=f_mul(go,f_most(f_div(si(3,1),spin),si(3,10)));}
+        self.v.drive(go);self.v.brake(stop);self.v.act();
+        // Water drags at whatever wheel is in it.
+        self.wet=0;Rigid h=self.w.bodies[self.v.hull];for(int i=0;i<4;i+=1){Rigid b=self.w.bodies[self.v.wheels[i].body];int deep=water-(b.y()-si(TYRE_R,1000));if(deep<=0){continue;}self.wet+=1;int k=f_least(deep,F_ONE);h.push(-drag_(h.vx,k),0,-drag_(h.vz,k));}
+        // Off the ground she is steadied a little, or every jump would end on the nose.
+        int air=0;for(int i=0;i<4;i+=1){if(self.v.wheels[i].load==0){air+=1;}}if(air==4){h.twist(calm_(h.wx),calm_(h.wy),calm_(h.wz));}
+    }
+    // Stand her up again, all still, at a place on the ground. turn: radians about the upright.
+    void place(int x,int y,int z,int angle){int c=q_to_f(q_cos(f_to_q(angle)));int s=q_to_f(q_sin(f_to_q(angle)));
+        for(int i=self.first;i<self.last;i+=1){Rigid b=self.w.bodies[i];int k=(i-self.first)*3;int a=self.rest[k];int d=self.rest[k+2];b.qw=1073741824;b.qx=0;b.qy=0;b.qz=0;b.turned(0,F_ONE,0,angle);b.put(x+f_mul(c,a)+f_mul(s,d),y+self.rest[k+1],z-f_mul(s,a)+f_mul(c,d));b.moving(0,0,0);b.spinning(0,0,0);b.ax=0;b.ay=0;b.az=0;b.bx=0;b.by=0;b.bz=0;}
+        for(int i=0;i<4;i+=1){Runner o=self.v.wheels[i];o.bx=0;o.by=0;o.turned=0;still_(o.slide);still_(o.turn);}self.now_=0;}
+}
+void still_(Joint j){for(int i=0;i<j.p.len();i+=1){j.p[i]=0;}for(int i=0;i<j.g.len();i+=1){j.g[i]=0;}}
+int drag_(int v,int deep){return q_to_f(q_mul(q_mul(q_int(1500),f_to_q(deep)),f_to_q(v)));}
+int calm_(int w){return -q_to_f(q_mul(q_int(16000),f_to_q(w)));}
+export Truck truck(World w,int x,int y,int z,int angle){int first=w.bodies.len();int cg=si(BALANCE_Y,1000);
+    Rigid h=solid_block(si(10400,1),si(33,10),si(55,100),si(112,100));int k=w.add(h);h.put(0,cg,0);h.grip=si(35,100);
+    Rigid top=solid_block(si(500,1),si(23,10),si(45,100),si(95,100));int j=w.add(top);top.put(si(4,10),si(215,100),0);top.grip=si(35,100);Joint _w=w.weld(k,j,si(4,10),si(17,10),0);
+    Vehicle v=vehicle(w,k);v.aboard=si(500,1);
+    for(int s=-1;s<=1;s+=2){for(int i=0;i<2;i+=1){int ax=AXLE_FRONT;int f=DRIVEN|BRAKED;if(i==0){f=f|STEERS;}else{ax=AXLE_BACK;}
+            Tyre t=tyre(si(TYRE_R,1000),si(39,100),si(130,1));t.stiff=q_int(820000);t.damp=q_int(5200);t.along=q_int(520000);t.across=q_int(430000);t.grip=q_int(1);t.relax=si(45,100);t.drag=qn(14,1000);
+            int _n=v.wheel(si(ax-BALANCE_X,1000),si(TYRE_R-BALANCE_Y,1000),si(HALF_TRACK*s,1000),t,q_int(195000),q_int(17500),si(17,100),si(24,100),f);}}
+    v.engine(q_int(330000),q_int(92000));v.brakes(q_int(13000));v.air(qn(42,10));v.settle();
+    List<int> rest=new List<int>();for(int i=first;i<w.bodies.len();i+=1){Rigid b=w.bodies[i];rest.push(b.x());rest.push(b.y()-cg);rest.push(b.z());}
+    Truck t=new Truck{w:w,v:v,first:first,last:w.bodies.len(),rest:rest,go:0,turn:0,hold:false,now_:0,wet:0};t.place(x,y,z,angle);return t;}
+export void rolls(Truck t,int steps,int water){for(int i=0;i<steps;i+=1){t.act(water);t.w.step();}}

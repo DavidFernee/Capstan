@@ -1,0 +1,15 @@
+#!/bin/sh
+# The Big Wet for a browser: build/outback.html, one file with nothing to fetch. Capstan to C by capstanc (make native), C to WebAssembly by Zig's
+# compiler (pip install ziglang). The Bushmaster's outside is drawn once, by a native program, from research/keel-twin.
+set -eu
+cd "$(dirname "$0")/../.."; G=research/keel-outback; L=research/keel-live; mkdir -p build
+( N=research/keel-twin; . $N/sources.sh; . $G/sources.sh
+  ./build/capstanc build -o build/outback-bake.c $VEHICLES $BODIES $G/truck.cap $L/bake.cap $G/programs/bake.cap
+  cc -O2 -w -std=gnu11 -Iruntime build/outback-bake.c -o build/outback-bake -lm
+  python3 -I -S bin/capstan-launch build/outback-bake > build/outback-models.txt ) & baking=$!
+. $G/sources.sh
+./build/capstanc build -o build/outback.c $GAME $G/page.cap
+python3 -m ziglang cc -target wasm32-wasi -mexec-model=reactor -O2 -w -I $L -I build -DGAME='"outback.c"' -o build/outback.wasm $L/live.c -Wl,--strip-all
+wait $baking
+python3 -I $L/page.py $G/page.html $L/live.js build/outback-models.txt build/outback.wasm build/outback.html
+ls -l build/outback.html

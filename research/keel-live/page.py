@@ -1,0 +1,11 @@
+"""Puts a game's page together: one file with nothing to fetch. page.py page.html live.js models.txt game.wasm out.html"""
+import base64, sys
+page, live, models, wasm, out = sys.argv[1:]
+text = open(page, encoding='utf-8').read()
+parts = {'/*LIVE*/': open(live, encoding='utf-8').read(), '/*MODELS*/': 'const BAKED=[\n' + open(models, encoding='utf-8').read() + '];',
+         '/*WASM*/': 'const GAME_WASM="' + base64.b64encode(open(wasm, 'rb').read()).decode() + '";'}
+for mark, body in parts.items():
+    if text.count(mark) != 1: sys.exit(f'{page}: {mark} should stand in it once')
+    if '</script' in body: sys.exit(f'{mark}: would end the page\'s script early')
+    text = text.replace(mark, body)
+open(out, 'w', encoding='utf-8').write(text)
