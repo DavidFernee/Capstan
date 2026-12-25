@@ -1058,7 +1058,8 @@ Every number a `lib/std` decoder computes from input is labelled (decision 19): 
 `text_count`, `utf8_count`, `utf8_error_offset`, `utf8_floor_boundary` and the code points of
 `utf8_decode_scalars` are `Tainted int` (or lists of them), `text_starts_with`, `text_ends_with`,
 `text_ascii_eq_ignore_case`, `text_contains` and `utf8_is_valid` are `Tainted bool`, `num_parse_*`
-give `Tainted int?`, and `regex_budget`, the step counts and the spans of a match are
+give `Tainted int?`, `text_byte(t, i)` is a `Tainted int` (-1 outside the text), `text_part(t, from, to)`
+is `Tainted` with its positions clamped to the text, and `regex_budget`, the step counts and the spans of a match are
 `Tainted int`. `utf8_encode` takes a `List<Tainted int>`. Functions over trusted text (`*_text`)
 are unchanged.
 
