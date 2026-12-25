@@ -4,7 +4,9 @@
 
 A court, a ball that flies and bounces, strings, eight strokes with the hand on the racquet as each wants it, a rally played by the rules, scoring, and Rod Laver Arena to play in. All Capstan.
 
-![A forehand as the ball is met](images/forehand.jpg)
+![A forehand as the ball is met](images/forehand.jpg) ![A two-handed backhand](images/backhand.jpg)
+
+![The hand on the racquet for a forehand](images/grip.jpg)
 
 ![Rod Laver Arena at night](images/arena.jpg)
 
@@ -18,7 +20,7 @@ A handle has eight sides, 45 degrees each. `gripped_for_(stroke)` gives the grip
 | Two-handed backhand | right hand continental, left hand semi-western | both elbows bent about 45° |
 | Slice, volleys, serve, smash | continental | volleys: elbow bent 39° |
 
-Both knees are bent between 41 and 58 degrees as the racquet starts forward, whatever the stroke. On the serve the knees at their lowest are 65 and 57 degrees; the published means are 64.5 and 67.4.
+Both knees are bent between 41 and 56 degrees as the racquet starts forward, whatever the stroke. On the serve the front knee bends 53 degrees at most and the back knee 66 then; the published means are 64.5 and 67.4, with spreads of 9.7 and 16.4.
 
 ## Use it
 
@@ -31,14 +33,14 @@ Act x=player_at(FOREHAND_DRIVE,paints());   // a player on a blue court, for the
 - `programs/player_photo STROKE LATER SAMPLES WIDE [TURN]` photographs a player, or the hand on the racquet from close by. It takes minutes and up to 2 GB.
 - `programs/arena_photo CAMERA W H SAMPLES THRIFT [FROM TO [MINUTES]]` takes the arena from one of six places. MINUTES 1140 and later is a night session under lamps. It takes 3 to 6 GB, so share a picture out between two at most on a 16 GB computer.
 - `programs/settle STROKE ROUNDS` moves a racquet's path until the wrist and elbow are easy with its grip.
-- `check.sh` builds everything natively and runs the checks.
+- `check.sh` builds everything natively, needs no pictures, and runs the checks.
 
 ## What it does not do
 
 - **Nobody runs.** A rally gives how far and how long each player has between strokes, but not the steps. The players are not yet seen covering the ground.
 - **No players in the arena.** The arena is drawn by Keel sport's renderer and the players by the athletes'. They share names, so they cannot be one program yet.
 - **The wrist on the forehand volley** is bent 63° from straight as the ball is met; published volleys have 16 to 23. It is no check, because it would fail.
-- The racquet is checked against the middle of the head and trunk, as lines. That keeps the handle and shaft clear, not every edge of the frame, nor the arms.
+- The racquet's shaft and whole frame are checked against the head, trunk, legs and the arms, each taken as a round bar. They are not in Keel's physics engine yet, which now holds that nothing goes through anything; clothes are not checked.
 - Strokes are technique only. Nothing here says how good a player is or how fast they are able to swing.
 
 ## Where the numbers come from
