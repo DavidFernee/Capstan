@@ -10,6 +10,6 @@ TRAINING="$N/training/frame.cap $N/training/able.cap $N/training/doing.cap $N/tr
 # People alone, for the largest programs: no furniture and no materials, which with hair and hands take a match past the compiler's limit on size.
 LEAN_=""; for f in $PHOTO; do case "$f" in research/keel-materials/*|*/wood.cap|*/maker.cap|*/room.cap|*/grain.cap) ;; */darkroom.cap) LEAN_="$LEAN_ $N/lib/aside.cap";; *) LEAN_="$LEAN_ $f";; esac; done
 # Keel football's match: its sides, and players written out for a stadium.
-MATCH_="$LEAN_ $TRAINING $N/lib/carry.cap $N/football/moves/form.cap $N/football/moves/play.cap $N/football/moves/kicks.cap $N/football/moves/against.cap $N/football/moves/signals.cap $N/football/moves/taken.cap $N/football/moves/footy.cap $N/football/match/theirs.cap $N/football/match/squad.cap"
+MATCH_="$LEAN_ $TRAINING $N/lib/carry.cap $N/football/moves/form.cap $N/football/moves/play.cap $N/football/moves/kicks.cap $N/football/moves/against.cap $N/football/moves/signals.cap $N/football/moves/taken.cap $N/football/moves/footy.cap $N/football/match/theirs.cap $N/football/match/squad.cap $N/football/match/footing.cap"
 MOVER_="$MATCH_ $N/crowd/lib/bundle.cap"                                # the same players written out with their bones, to be moved
 CROWD="$N/lib/carry.cap $N/crowd/lib/fan.cap $N/crowd/lib/bundle.cap $N/crowd/lib/flock.cap"      # who comes to watch, written out the same way: after $LEAN_
