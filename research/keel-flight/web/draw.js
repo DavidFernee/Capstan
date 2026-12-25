@@ -143,7 +143,7 @@ class Painter {
   }
   // Figures on the glass, far off so that they lie on what they speak of; seen only through the glass itself.
   head_up(s, close, her) {
-    const gl = this.gl, k = 1e-4 * 40, ahead = V.add([0, 0, 0], s.back, -40), o = V.add(V.add(ahead, s.left, 1900 * k), s.up, -1700 * k); gl.disable(gl.DEPTH_TEST); gl.blendFunc(gl.SRC_ALPHA, gl.ONE); this.use(this.glass, close); gl.uniform1i(this.glass.u.uMap, 0); gl.uniform1f(this.glass.u.uGlow, 4.5); gl.uniform1f(this.glass.u.uAlpha, .9); this.drawn(s.glass(6), close, o, s.left.map(v => -v * k), s.up.map(v => v * k)); gl.enable(gl.DEPTH_TEST);
+    const gl = this.gl, k = 1e-4 * 40, ahead = V.add([0, 0, 0], s.back, -40), o = V.add(V.add(ahead, s.left, 1900 * k), s.up, -1700 * k); gl.disable(gl.DEPTH_TEST); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); this.use(this.glass, close); gl.uniform1i(this.glass.u.uMap, 0); gl.uniform1f(this.glass.u.uGlow, 2.2); gl.uniform1f(this.glass.u.uAlpha, .9); this.drawn(s.glass(6), close, o, s.left.map(v => -v * k), s.up.map(v => v * k)); gl.enable(gl.DEPTH_TEST);
   }
   // Little rings to follow from one gate to the next, on a smooth curve through them all, every 160 m or so.
   trail(gates, i) {

@@ -41,4 +41,4 @@ Playwright and is left out, saying so, without them.
 - Speed on a real phone or graphics card has not been measured; the page was tried in Chromium with software drawing. A slow machine gets a coarser picture.
 - No wind; the bumps in the air near the ground are invented. Hitting a tree or a building does nothing.
 - The land is what a satellite saw in December 2026, at 10 m to the pixel. Detail finer than that, and how each building looks, is worked out and not seen.
-- The aircraft's shape is the twins' own and simplified, and the cockpit has not been compared with photographs.
+- The aircraft's shape is the twins' own and simplified, and the cockpit follows the maker's public photographs by eye only.
