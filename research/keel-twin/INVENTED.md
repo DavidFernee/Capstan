@@ -28,8 +28,14 @@ These differ from what is published, and are not merely guessed.
 - **Cape Otway lighthouse:** the last steps are really a metal ladder; all are stone here, because how many are of metal was not found (A).
 - **Ledcourt and Glenample:** Ledcourt's fanlight has rays; here it is a plain pane over the door (E). What was added in 1875 is missing. Glenample is restored; it is drawn without knowing how (A).
 - **Tyntyndyer:** the first house of 1846 is drawn. Bricks were put round it a few years later, so nobody can see it so today. It must have had a fireplace; none is described, so none is drawn (A).
-- **175 Stokes Street:** its upper windows have one upright bar each; here they have small panes, the only kind the builder makes (E). Its shutters in sections and the prices painted on its glass are missing (E).
+- **175 Stokes Street:** its shutters in sections and the prices painted on its glass are missing (E). Its upper windows had too many panes until the evening of 25 December 2026, and now have one upright bar, as published.
+- **North Melbourne town hall:** drawn at the sizes the competition of 1874 asked for, which the Register warns may not be what was built. The postmaster's home is missing, and all that came in 1886.
+- **The four stations:** goods sheds, lamp rooms and other buildings about them are missing, and each platform is cut off 40 m long because its length was not found (A).
 - **13 Brunswick Street:** the details of its front are called distorted. They are drawn regular, because how they are distorted was not found (A).
+- **Omeo post office:** it has a partial lower floor, which is not made: where it lies was not found (A). There are letters on its gable; here there is a blank panel (E). Its coat of arms is a plain shield (B).
+- **Walhalla post office:** its wallpapers matter to the Register and are not drawn, because nobody describes them (A). Parts of its verandahs are closed in today; here they are open.
+- **Kyneton bank:** the kitchen, wash house, stables and coach house are missing.
+- **Chiltern bank:** drawn with the parapet and urns it was built with, which are probably gone.
 
 ## Put right, and what that took
 
@@ -78,6 +84,16 @@ Every size in the "published" column of [victoria/REGISTER.md](victoria/REGISTER
 | 175 Stokes Street, Port Melbourne | **Every size**; how its seven rooms lie, windows at the side, what is on the shelves (A); what the rooms of the home are for (C) | A, C |
 | 328-330 King Street, Melbourne | **Every size**; three windows and a door in the middle, the shop's windows, the roof (A); the rooms of the home (C) | A, C |
 | 13 Brunswick Street, Fitzroy | **Every size**; that the entrance is in the middle, the roof, the plan, colours, the bottles (A); the rooms of the home (C) | A, C |
+| Omeo post office, 1890 | **Every size**; red brick and slate, for neither is stated; where each published room lies; an eighth room, left bare, because the type makes them in pairs; counters' shape, pigeon-holes, telegraph | A, B |
+| Walhalla post office, 1885-86 | **Every size**; that the front gable holds the lobby; how the rooms lie; colours; fittings | A, B |
+| Kyneton bank, 1855-56 | **Every size**; number of windows; how the rooms lie, three of them left bare; the banking room's table and seats (A, B). Counters and strong room left out (D) | A, B, D |
+| Wangaratta bank, 1875 | **Every size**; how the rooms lie, three left bare; colours; how the flues reach the side walls, which is not drawn (A, B). Counters and strong room left out (D) | A, B, D |
+| Chiltern bank, about 1877 | **Every size**; that the home lies behind; which end the door is; roofs (A). The home's rooms, because guests sleep there (C). Counters and strong room left out (D) | A, C, D |
+| North Melbourne town hall, about 1879 | How the rooms of the brief fit together; every height, the tower's among them; its stages and top; windows, pilasters, balustrades, roofs, furniture, colours (A, B). Strong room left out, and how the court held prisoners (D) | A, B, D |
+| Malmsbury station, 1862 | **Every size**; slates and gable, after the goods shed's; number and order of the rooms; the attached home's place, its two rooms and its stair | A, B |
+| Wycheproof station, 1887 | **Every size**; the rooms; the pattern of the gables' ornament and of the capitals | A, B |
+| Queenscliff station, 1881 | **Every size**; the rooms but the open waiting place and that there was a home; the pattern of the bargeboards, which are only called distinctive | A, B |
+| Gordon station, 1879 | **Every size**; how far the roof curves, for it is only called curved; the rooms but the lobby and the larger office | A, B |
 | Beersheba, 1917 | All sizes but those in [SOURCES.md](SOURCES.md); that houses are of eight kinds; which stood where; every house's plan; how rooms were set out; which way the streets run; the ground beyond the town | A, B |
 
 ## In the experiments

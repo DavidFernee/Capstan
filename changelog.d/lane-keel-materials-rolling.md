@@ -1,0 +1,1 @@
+- Research prototype: Keel's materials library works out what a ship's rolling and a gust do to her mast and rigging, how long the mast sways by itself, and how many rolls its wood stands.
