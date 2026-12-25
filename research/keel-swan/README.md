@@ -32,9 +32,9 @@ are bent to reach it from the hips. A knee that is on the floor sets the height 
 
 | What | Found | Allowed |
 |---|---|---|
-| A foot that stays down, how far it slides between pictures | 0.3 mm | 3 mm |
+| A foot that stays down, how far it slides between pictures | 0.1 mm | 3 mm |
 | A foot that is down, how far from its mark | 0.4 mm | 8 mm |
-| Lowest knee or toe, under the floor | 0.4 mm | 15 mm |
+| Lowest knee or toe, under the floor | 11.5 mm | 15 mm |
 | The skirt's nearest to a leg or an arm | 9 mm outside | 0 |
 
 The skirt is measured against the bars it is kept off, which stand for her limbs and are a little stouter, and not against her skin. The
@@ -47,6 +47,7 @@ The skirt's stiffness, every colour, how rough and shiny each stuff is, the lamp
 ## What is not right yet
 
 - The feathers at her ears look stuck on, and her hairline is ragged.
+- The toe of a foot sliding back into the kneel dips up to 11.5 mm into the floor.
 - Skin in half shadow is grainy when few samples are taken.
 - The house shows a grain of bright dots, for its lamps are taken in groups.
 - Her face does not act, her eyes do not follow anything, and she does not breathe.
