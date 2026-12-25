@@ -608,6 +608,12 @@ Somebody opens the door and gets in, in `programs/boarding_film.cap`. `ffmpeg`, 
 
 ![Pulling the Hawkei's door to](images/attired-hawkei.jpg)
 
+![Up into the Black Hawk](images/attired-black-hawk-step.jpg)
+
+![Sitting in first](images/attired-black-hawk-sit.jpg)
+
+![Into the PC-21](images/attired-pc21.jpg)
+
 ![A newer person in Army 4B](images/attired-4b.jpg)
 
 **The crews on the warships' decks** are the newer people from head to foot. `research/keel-k7/tools/crew_down.sh` makes the eight of them, in about three minutes; copy `crew0.csv` to `crew7.csv` from its `build/people` to where `photo` is run. Without them the decks are empty, and it says so. Dressing them takes one to three minutes a picture. `photo` view 3 stands close to them. Not right yet: a sliver of skin shows through a sleeve under a raised arm.
