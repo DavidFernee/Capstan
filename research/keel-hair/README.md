@@ -28,6 +28,15 @@ They are #1289's sculpture, not a new face: `face/` is a copy of its files as th
 - **The eyes** look at whoever is looking.
 - Nobody pictured is real. As in #1289, nobody can be made under eighteen, and nothing here can tell where a real person is from.
 
+## How it falls
+
+- **Hairs gather twice:** into wisps, and wisps into locks a finger wide. A lock stands a little out from its neighbours, sways as one, and in loose hair its wisps wave
+  together, so waves run across a head instead of breaking up into frizz.
+- **An afro is a ball,** shorter towards the hairline, whatever head it grows on.
+- **Fringes know their side.** Curtains part round the eyes; a swept fringe goes over to one side.
+- **Combed short hair lies to the head,** and curls hang where they used to stand out in wings.
+- **Hairlines are soft:** thinner and shorter hairs at the edge, and with tied styles a few loose ones (`STRAY_HAIR`), at most 4 in 100 and within 20 mm of the head.
+
 ## Ties
 
 ![Ponytails, pigtails, plaits and a crown plait](images/ties.jpg)
@@ -110,6 +119,8 @@ A few hundred locks are worked out as rods. Between them grow the hairs: about 2
 
 **No hair goes through the body.** `lib/solid` makes one solid of the very triangles that are drawn: head, ears, neck, trunk, arms and clothes. A place is free only if a small ball fits there without touching any (7 mm across at the head, 14 mm below it), so a hair cannot slip behind an ear or down a collar, nor in by the holes that #1219's meshes have. Locks lie on it. Then every hair drawn is felt along its length, eased over whatever it meets, and, in the last resort, ended there.
 
+Light is followed through a grid of 2.5 mm cells; it was 5 mm, too coarse for the shadow between two locks.
+
 A picture first finds which piece of which hair is nearest at each small dot, and lights only those. While hair is dressed it is kept off the face, each lock to its own side of the parting; in the wind it is not.
 
 ## What is measured, and what is judged
@@ -140,11 +151,12 @@ These were read as abstracts, single pages or extracts, not whole papers.
 - Swelling by a seventh when wet, and White's law for the drag of a cylinder, are general knowledge and were not looked up.
 - How much light the scales scatter without colouring it, and how much more light comes straight off a hair than the shadow grid allows (`ROUGH_`, `GAIN_`): set so that the colour meter reads right, not measured singly.
 - How far long, tight coils start out from the head.
+- How wide locks and wisps are, how far a lock stands out and how much its tone differs from the next; how thin a hairline is; how many hairs escape a tie. All by eye.
 - How thickly beards grow, 35 to 120 hairs to the square centimetre by place, and how curly and how stiff they are against the hair.
 
 ## Checked
 
-`programs/checks.cap`, 104 checks, all passing on this code (C back end):
+`programs/checks.cap`, 105 checks, all passing on this code (C back end):
 
 | What | Result |
 |---|---|
@@ -158,24 +170,27 @@ These were read as abstracts, single pages or extracts, not whole papers.
 | Curls put in with heat, after two hours | 99% left at 30% humidity, 69% at 72%, 6% at 86%, none at 100%. This follows from our own times above; it is not evidence for them |
 | The catalogue | No two styles alike, no two described alike |
 | Eight types in eleven weathers | No lock stretched by more than 4%; fewer than one joint in 500 more than 3 mm inside the smoothed head of `lib/scalp`, which the solid then puts right |
-| Nine natural colours, by the colour meter | Within 2 of the range measured on real heads: L\* 17 to 52 here, 16.4 to 53.2 there. White is not in that study |
+| Nine natural colours, by the colour meter | Within 2 of the range measured on real heads: L\* 17 to 54 here, 16.4 to 53.2 there. White is not in that study |
 | Ten colours lit by a sky, then by lamps | As light either way, to 4 of L\*. None sends back more light than it gets |
 | Hair through the body, each piece of each hair against each triangle: eight styles, types and people, still and in a gale | None of 113,894. The first 1.5 mm is let off, where a hair leaves the skin |
 | All 46 beards, on six people, in still air and in a wind | Each grows, no two alike, and no hair of them goes through the body |
 | Necks of 16 people, by tape | Women's 326 mm round in the mean, men's 367; #1331 cites 323.5 and 396, for athletes |
 | Hair on the new heads | None of 8,002 roots off the skin; nobody under eighteen; no two of 16 faces alike |
-| Tied hair, four styles | None of 15,952 hairs passes outside its band; no tie on an ear; tails open by three tenths and more below it |
+| Tied hair, four styles | None of 15,952 hairs passes outside its band; no tie on an ear; tails open by three tenths and more below it. Loose hairs are drawn outside the band on purpose, are not counted here, and have their own check |
+| Loose hairs of tied styles | No more than 4 in 100, none further than 20 mm from the head |
 | The same hair in the same wind | The same to the last place |
 
 **Before these heads and ties**, `programs/sweep.cap` made **all 12,461 styles** on one head, the types of hair taken in turn: **none at fault**. It looks for a hair through the body, locks past their own length, more than one joint in 200 over 3 mm inside the head, and styles with almost no hair. It does not look at whether a style looks like its name.
 
 Also before them, `programs/through.cap` put the 187 named styles on 94 people, each with a beard or moustache, still, then in weather, then after half an hour of it: **none of 6,085,548 hairs went through the body or what is worn**. 16,259, one in 375, were ended or left out to keep it so: nearly all of them clipped hairs that grow in the crease behind an ear.
 
-**On these heads**, the same run: **none of 5,990,377 hairs went through**; 3,970, one in 1,500, were ended or left out. A first run had found seven, all of long beards, through the thin rim of the collar, which is now taken thicker. `sweep` has not been run on them.
+**On these heads**, the same run: **none of 5,990,377 hairs went through**; 3,970, one in 1,500, were ended or left out. A first run had found seven, all of long beards, through the thin rim of the collar, which is now taken thicker. `sweep` has not been run on them in full.
+
+**Since locks, soft hairlines and the finer light** (C back end), only samples have been run: `sweep 7 100` made 125 styles, none at fault; in `through 3 12`, 48 looks, none of 521,905 hairs went through, and 367, one in 1,400, were ended or left out. The full runs above are of the code before.
 
 `check.sh` makes one style in a hundred; `check.sh all`, every one, and runs `through`.
 
-`hello_hair`, one 400 by 500 picture after an hour of rain, took about 9 seconds with the C back end on a quiet machine, where the last version took 6; the native compiler's code took 31 on a busy one, and has not been timed on a quiet one. The two back ends' pictures of it are the same to the last byte.
+`hello_hair`, one 400 by 500 picture after an hour of rain, took about 9 seconds with the C back end on a quiet machine, where the last version took 6; the native compiler's code took 31 on a busy one, and has not been timed on a quiet one. The two back ends' pictures of it were the same to the last byte. Those times and that comparison are from before the finer light, which makes a picture take about 40 percent longer (four at once: 13.5 seconds against 9.4).
 
 None of this says that the pictures look like real hair. That has only been judged by eye, by the session that wrote it.
 
@@ -188,8 +203,7 @@ None of this says that the pictures look like real hair. That has only been judg
 - **Only tied hair is tucked behind an ear.**
 - **Necks are cut to #1219's collars,** and squeezed low down to fit them. Men's are slimmer than the figures above.
 - **Hair drawn back is too dark just before its band.**
-- **Styles 2 to 4, both weather sheets and beards 2 below show the old heads.** They have not been drawn again.
-- **Long coils** (types VII and VIII) flare in wings either side of a parting.
+- **Some shapes are still wrong.** A swept fringe flares at its side, some box braids and locs stand out from the head, a fade under an afro is a little wide, a crown plait's top is flat, and liberty spikes are sparse. Long straight hair has gained least from the locks.
 - **Weather changes the hair, then it is settled anew.** Drying, curling up and frizzing are not yet seen happening. Water does not run down hair, and rain does not know what is sheltered.
 - **Braids, buns and knots are one rope each.** They do not come loose, and weather hardly changes their look. They do not touch one another.
 - **Beards do not move.** They lean in the wind and droop when wet, but are not worked out as rods, and do not touch the hair. `p.hair.beard=0` must be set, because this library removes #1219's hair and beard together.
