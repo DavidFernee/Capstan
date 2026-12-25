@@ -569,8 +569,10 @@ it is declared anywhere:
 - Exactly three muscles open the thigh out to the side, and they are the tensor and two of the glutes.
 - Exactly four straighten the knee, within a few millimetres of each other, because all four pull through one tendon
   over one kneecap.
-- The supraspinatus has more than twice the deltoid's leverage for lifting the arm sideways. That is the textbook
-  fact about why the deltoid cannot start the movement, and the geometry produced it without being told.
+- The supraspinatus has more leverage than the deltoid for starting the arm sideways, which is the textbook fact
+  about why the deltoid cannot start the movement, and the geometry produced it without being told. (It looked like
+  more than twice as much until the deltoid was given its three parts; the single line ran nearly along the bone and
+  so understated it. Drawn over the top of the shoulder the two are close, which is the published picture.)
 - The calf and soleus point the foot at about 32 mm, against the 35 mm the Achilles tendon is measured at.
 - The three that work the shoulder blade turn no joint, and report that rather than looking idle: this body does not
   yet move the shoulder blade on the ribs.
@@ -598,9 +600,24 @@ for turning the thigh out: they have as much leverage and far more bulk, but the
 deep six do nothing else. `what_it_does()` gives each muscle's chief action for exactly this reason, so a flexor with
 some turning leverage is not mistaken for a muscle whose work that is.
 
-Each muscle is also a single line, so a muscle with regions that pull differently has only one action here: the front
-of the deltoid carries the arm forward in life and this deltoid does not, and the front fibres of gluteus minimus turn
-the thigh in more than one line through the middle of it can show. The iliopsoas is the case where this was worst
+### Muscles with parts that pull different ways
+
+A single line can only ever have one action, and several of these muscles have parts that do opposite things. Four
+are now given their parts, and the parts come out doing what the anatomy says - measured off the attachments, not
+declared:
+
+- **The deltoid in three.** Only the middle lifts the arm out to the side; the front carries it forward and the back
+  carries it back. Through one line the arm had nothing at all that carried it backwards.
+- **The chest's muscle in two**, which pull opposite ways at the shoulder: the part off the collarbone carries the arm
+  forward, the part off the breastbone and ribs draws it down.
+- **The great muscle of the buttock in two.** Its upper fibres pass above the hip joint and open the thigh out to the
+  side; its lower fibres pass below it and draw the thigh in. Through one line it showed neither, and the list of
+  what opens the thigh was short by it.
+- **Gluteus medius in two**, which differ in rotation and agree in opening - which is why the whole muscle is named
+  for opening and neither half is named for turning.
+
+Splitting the deltoid corrected an earlier claim in this file, which is the second time a better drawing has done
+that. Seventy-four muscles a side now, a hundred and forty-eight in all. The iliopsoas is the case where this was worst
 and was corrected: its insertion was set 13 mm below the hip joint when the lesser trochanter is nearer 40 below, and
 it came out chiefly a rotator. Lowered, it gives 27 mm of hip flexion, inside the published band, and flexion is now
 its chief action.

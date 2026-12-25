@@ -1250,12 +1250,18 @@ test "what each muscle does falls out of where it is fixed, and agrees with the 
         assert(turn>8);                                                        // outwards, and with real leverage
         assert(chief_of(a,g,deep[i])=="turns the thigh out");
     }
-    // The three that open the thigh out to the side are the three glutes and the tensor, in that company and no other.
+    // What opens the thigh out to the side is the tensor, the small and middle muscles of the buttock, and the
+    // upper part of the great one - and nothing else. The list grew when those muscles were given their parts, and
+    // it grew the right way: the upper fibres of gluteus maximus pass above the hip joint and really do abduct,
+    // while its lower fibres pass below and do the opposite, so the whole muscle through one line showed neither.
     List<Action> open_=movers(a,false,g,0,2,1,20);
-    assert(open_.len()==3);
+    assert(open_.len()==5);
     assert(named_among(open_,"left tensor fasciae latae"));
     assert(named_among(open_,"left gluteus minimus"));
-    assert(named_among(open_,"left gluteus medius"));
+    assert(named_among(open_,"left gluteus medius, front part"));
+    assert(named_among(open_,"left gluteus medius, back part"));
+    assert(named_among(open_,"left gluteus maximus, upper part"));
+    assert(!named_among(open_,"left gluteus maximus, lower part"));
     // Straightening the knee is the quadriceps and nothing else: four heads, all within a few millimetres of each
     // other because all four pull through the same tendon over the same kneecap.
     List<Action> knee=movers(a,false,g,1,1,-1,20);
@@ -1264,9 +1270,15 @@ test "what each muscle does falls out of where it is fixed, and agrees with the 
     for(int i=0;i<knee.len();i+=1){assert(knee[i].arm_>=30&&knee[i].arm_<=55);}
     // The supraspinatus starts the arm lifting sideways and the deltoid cannot: running over the top of the joint it
     // has leverage there, while the deltoid pulls nearly along the bone. Measured here, not put in by hand.
+    // The supraspinatus still leads at the start, but by far less than it appeared to when the deltoid was one
+    // line down the side of the arm. That line ran nearly along the bone and so had almost no leverage to lift it,
+    // which made the supraspinatus look twice as well placed. Drawn over the top of the shoulder where its middle
+    // fibres actually run, the deltoid is close behind - which is the published picture, the two crossing over as
+    // the arm rises rather than one of them being idle at the bottom.
     int supra=moment_on(a,false,g,"left supraspinatus",3,2,100);
-    int delt=moment_on(a,false,g,"left deltoid",3,2,100);
-    assert(supra>delt*2&&supra>15);
+    int delt=moment_on(a,false,g,"left deltoid, middle part",3,2,100);
+    assert(delt>15);                                                           // and the name is really there
+    assert(supra>delt&&supra<delt*3/2);
     // The calf and the soleus point the foot together, near the 35 mm the Achilles tendon is measured at.
     for(int i=0;i<3;i+=1){
         string n="left soleus";
@@ -1841,4 +1853,54 @@ test "the pelvis hitches under a leg carried out to the side, and the verdict sa
     bool tipped_=false;
     for(int i=0;i<ar.notes.len();i+=1){if(ar.notes[i].joint=="pelvis"){tipped_=true;}}
     assert(tipped_);
+}
+test "a muscle with parts that pull different ways is given its parts, and each does its own work" {
+    Patient p=grown_man(1750);Atlas a=p.atlas_();assert(a.many()>10);GrownUp g=grown_up(39);
+    // One line can only ever have one action, and several of these muscles have parts that do opposite things. None
+    // of what follows is declared: each is measured off the attachments, so this is a test of where they have been
+    // put as much as a statement about the body.
+
+    // The deltoid's three. Only the middle lifts the arm out to the side; the front carries it forward and the back
+    // carries it back. Through one line the arm had nothing at all that carried it backwards.
+    assert(moment_on(a,false,g,"left deltoid, middle part",3,2,100)>15);
+    assert(moment_on(a,false,g,"left deltoid, front part",3,1,100)>3);
+    assert(moment_on(a,false,g,"left deltoid, back part",3,1,100)<-3);
+    assert(fx_abs(moment_on(a,false,g,"left deltoid, middle part",3,1,100))<4);  // the middle does neither
+    // The middle part is the one the supraspinatus beats for starting the lift, which was the old finding and
+    // survives the splitting: the muscle that lifts the arm is still the weaker-placed of the two at the start.
+    assert(moment_on(a,false,g,"left supraspinatus",3,2,100)>moment_on(a,false,g,"left deltoid, middle part",3,2,100));
+    // The chest's two pull opposite ways at the shoulder: the part off the collarbone carries the arm forward, the
+    // part off the breastbone and ribs draws it down to the ribs.
+    assert(moment_on(a,false,g,"left pectoralis major, upper part",3,1,100)>2);
+    assert(moment_on(a,false,g,"left pectoralis major, lower part",3,2,100)<-15);
+    // The buttock's two differ in the frontal plane and that is the textbook difference: the upper fibres pass above
+    // the hip and open the thigh, the lower fibres pass below it and draw the thigh in. Both carry it back.
+    assert(moment_on(a,false,g,"left gluteus maximus, upper part",0,2,100)>15);
+    assert(moment_on(a,false,g,"left gluteus maximus, lower part",0,2,100)<-15);
+    assert(moment_on(a,false,g,"left gluteus maximus, upper part",0,1,100)<-15);
+    assert(moment_on(a,false,g,"left gluteus maximus, lower part",0,1,100)<-15);
+    // Gluteus medius' two differ in rotation and agree in opening, which is why the whole muscle is named for
+    // opening and neither half is named for turning.
+    assert(moment_on(a,false,g,"left gluteus medius, front part",0,0,100)<-3);   // turns the thigh in
+    assert(moment_on(a,false,g,"left gluteus medius, back part",0,0,100)>10);    // and out
+    assert(moment_on(a,false,g,"left gluteus medius, front part",0,2,100)>20);
+    assert(moment_on(a,false,g,"left gluteus medius, back part",0,2,100)>20);
+    // Every one of those names is really in the table, since a moment arm asked of a name that is not there comes
+    // back as nothing and would pass every assertion above that looks for a small number.
+    List<Pull> ps=every_pull(a);
+    List<string> want=new List<string>();
+    want.push("left deltoid, front part");want.push("left deltoid, middle part");want.push("left deltoid, back part");
+    want.push("left pectoralis major, upper part");want.push("left pectoralis major, lower part");
+    want.push("left gluteus maximus, upper part");want.push("left gluteus maximus, lower part");
+    want.push("left gluteus medius, front part");want.push("left gluteus medius, back part");
+    for(int i=0;i<want.len();i+=1){
+        bool found=false;
+        for(int k=0;k<ps.len();k+=1){if(ps[k].name==want[i]){found=true;}}
+        assert(found);
+    }
+    assert(ps.len()>=145&&ps.len()%2==0);
+    // And the arm can now be carried backwards at all, which before it could not: nothing in the table did it.
+    List<Action> back=movers(a,false,g,3,1,-1,3);
+    assert(back.len()>=1);
+    assert(named_among(back,"left deltoid, back part"));
 }
