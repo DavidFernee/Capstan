@@ -20,6 +20,14 @@ Replicas, and restored ships, drawn, weighed and sailed from their published fig
 | Yukon, 1930 | Franklin | 19.1 m, 4.72 m, 2.29 m, 58 t | 13 t | 6.1 kn |
 | Derwent Hunter, 1946 | Airlie Beach | 27.4 m, 5.63 m, 2.70 m, none (90 t supposed) | 20 t | 7.7 kn |
 | South Passage, 1993 | Brisbane | 29.98 m, none, none (5.4 m and 2.15 m supposed), about 60 t light | 16 t of aluminium and timber | 8.2 kn |
+| Coral Trekker, 1949 | Sydney | 16.62 m, none, none (4.9 m and 2.2 m supposed), 50 t | 11 t | 7.2 kn |
+| Norfolk, 1998 | George Town, in the museum | 10.3 m, none, none, none (3.0 m, 1.22 m and 12 t supposed) | 2 t | 6.6 kn |
+| Amity, 1976 | Albany, ashore | 23.0 m, 6.53 m, none, none (2.75 m and 195 t supposed) | 40 t | 7.9 kn |
+| Polly Woodside, 1885 | Melbourne, in dry dock | 58.6 m, 9.19 m, 4.3 m laden, none (950 t supposed at 3.7 m) | 240 t of iron and timber | 9.0 kn |
+| City of Adelaide, 1864 | Port Adelaide, ashore | 53.9 m, 10.15 m, none, none (4.3 m and 1,150 t supposed) | 267 t of teak and iron | 8.8 kn |
+| Falie, 1919 | Port Adelaide | 33.2 m, 6.55 m, 3.51 m, none (250 t supposed at 2.85 m) | 51 t of steel and timber | 7.4 kn |
+| May Queen, 1867 | Hobart | 20.06 m, 5.39 m, 1.52 m, none (76 t supposed) | 19 t | 6.9 kn |
+| Solway Lass, 1902 | Airlie Beach | 29 m, 5.90 m, none, none (2.5 m and 170 t supposed) | 36 t of steel and timber | 8.6 kn |
 
 `check.sh` builds the programs and checks them. `build/tallship_photo 0` prints everything known of the first ship: what is printed and by whom, what is
 supposed and why, and what is missing. `build/tallship_photo 0 1` draws her from view 1 in about a minute, most of it the crew (view 11 leaves them ashore and is much quicker); a sample count and strip numbers after that make
@@ -85,9 +93,11 @@ Two programs hold every ship to it, in all six sets, and `check.sh` runs both: `
   [photo caption](https://southernwoodenboatsailing.com/news/duyfken-the-little-dove) has Duyfken at 8 knots, with no wind given.
 - **James Craig's weight afloat today is worked out, not printed.** The 1,500 t is loaded, at a deeper draught; 920 t at 3.7 m follows from her shape.
 - **Søren Larsen's and Leeuwin II's spars, decks and colours are by eye.** Their lengths, weights, sail areas and mast heights are printed, and so are the names of Søren Larsen's twelve sails.
-- **The nine from One and All to South Passage are the least documented.** Lengths, and sail areas for all but Julie Burgess and Rhona H, are printed. Spars, decks, colours and most plank
+- **The seventeen from One and All to Solway Lass are the least documented.** Their lengths are printed, and sail areas for nine of them. Spars, decks, colours and most plank
   sizes are by eye from the type, and `build/tallship_photo` lists each guess. The register prints 38.6 t for Julie Burgess and 27 t for Rhona H without saying of what; both are too little for their size.
   South Passage's beam and draught were not found, and her plates and frames were chosen heavy enough to carry her printed light weight sensibly.
+  Amity, Norfolk, Polly Woodside and City of Adelaide do not sail today; here they are put afloat. Polly Woodside and City of Adelaide wear James Craig's masts, yards and sails, set further apart or closer;
+  City of Adelaide's masts were taken out in 1893, and she is drawn as she sailed. Amity's first builders used birch and hackmatack; jarrah stands in, since what the replica is built of was not found.
 - **No photograph has been compared.** Wikimedia Commons has many of these ships, but refused the downloads.
 - **Colours are only partly sourced.** Duyfken's follow the painting guide of a kit of the replica. Notorious is finished in oil and tar, as printed. Endeavour's varnish,
   blue and gold follow a [kit of the original ship](https://www.astramodel.cz/manualy/K/kr-800774_endeavour_man.pdf); her bottom and red inside, and all of Lady Nelson's, are from memory.
@@ -101,7 +111,7 @@ Sources: [Duyfken](https://sea.museum/duyfken), [Endeavour](https://sea.museum/w
 [James Craig](https://shfmember.org.au/explore-the-fleet/our-operational-vessels/james-craig-1874-tall-ship/specifications/) and her
 [engineering heritage nomination](https://portal.engineersaustralia.org.au/system/files/engineering-heritage-australia/nomination-title/HRP.James%20Craig.Nomination.2%20Nov%202015.pdf),
 [Søren Larsen](https://sorenlarsen.co.nz/specifications.html), [Leeuwin II](https://sailleeuwin.com/?p=180) and her [register entry](https://www.amsa.gov.au/vessels-operators/ship-registration/list-registered-ships/leeuwin-ii),
-the later nine from the pages each ship's own file names, among them the [Australian Register of Historic Vessels](https://arhv.sea.museum),
+the later seventeen from the pages each ship's own file names, among them the [Australian Register of Historic Vessels](https://arhv.sea.museum),
 [Lady Nelson](https://ladynelson.org.au/ship/todays-lady-nelson), [Notorious](https://www.tradeaboat.com.au/news-reviews/5273-notorious-replica-of-a-15th-century-caravel).
 Lady Nelson's length with her bowsprit: tallship-fan.de.
 Fittings and spars: [Duyfken kit guide](https://www.modelerscentral.com/wp-content/uploads/2021/04/Duyfken-Instructions-V1.2.pdf),

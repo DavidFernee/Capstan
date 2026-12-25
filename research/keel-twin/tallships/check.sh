@@ -9,4 +9,4 @@ for p in tallship_checks tallship_photo tallship_clips tallship_clear; do
 done
 "$N/build/tallship_checks"
 # Nothing goes through anything: sails and spars through rigging, or anybody through the ship, her lines or each other.
-for p in tallship_clips tallship_clear; do for i in 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do echo "$p $i"; done; done | xargs -P4 -L1 sh -c '"$0/$1" "$2"' "$N/build"
+for p in tallship_clips tallship_clear; do for i in 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23; do echo "$p $i"; done; done | xargs -P4 -L1 sh -c '"$0/$1" "$2"' "$N/build"

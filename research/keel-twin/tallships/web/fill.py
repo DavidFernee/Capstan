@@ -8,7 +8,11 @@ ABOUT = (("duyfken", "Duyfken", "1999, after a Dutch ship of 1606"), ("endeavour
          ("one-and-all", "One and All", "1985, a brigantine of South Australia"), ("windeward-bound", "Windeward Bound", "1996, a brigantine of old Hobart timber"),
          ("young-endeavour", "Young Endeavour", "1987, a steel brigantine"), ("southern-swan", "Southern Swan", "1922, a Danish barquentine"), ("julie-burgess", "Julie Burgess", "1936, a Tasmanian fishing ketch"),
          ("rhona-h", "Rhona H", "1942, a Bass Strait trading ketch"), ("yukon", "Yukon", "1930, a Danish fishing ketch"),
-         ("derwent-hunter", "Derwent Hunter", "1946, a Tasmanian schooner"), ("south-passage", "South Passage", "1993, an aluminium schooner"))
+         ("derwent-hunter", "Derwent Hunter", "1946, a Tasmanian schooner"), ("south-passage", "South Passage", "1993, an aluminium schooner"), ("coral-trekker", "Coral Trekker", "1949, a Norwegian square-rigged ketch"),
+         ("norfolk", "Norfolk", "1998, the sloop that rounded Tasmania"), ("amity", "Amity", "1976, the brig ashore at Albany"),
+         ("polly-woodside", "Polly Woodside", "1885, Melbourne's iron barque"), ("city-of-adelaide", "City of Adelaide", "1864, a clipper, as she sailed"),
+         ("falie", "Falie", "1919, a South Australian ketch"), ("may-queen", "May Queen", "1867, a Tasmanian ketch"),
+         ("solway-lass", "Solway Lass", "1902, a steel brigantine"))
 HEAD, STEPS, HELM, HAUL = 8, 25, 1, 2
 ships = []
 for (key, name, about), line in zip(ABOUT, sys.stdin, strict=True):
