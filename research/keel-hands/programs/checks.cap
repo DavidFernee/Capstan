@@ -1,0 +1,37 @@
+// What can be measured of a hand, measured: its strength against people's, its deeds, its skin, and its Chopin.
+struct Tally { int good;int bad;
+    void that(bool ok,string what){if(ok){self.good+=1;println("PASS: "+what);}else{self.bad+=1;println("FAIL: "+what);}}
+}
+// Edges used by one triangle only: a closed skin has none.
+struct Edges_ { List<int> k;List<int> v;int mask;
+    int slot(int a,int b){int key=a*4194304+b+1;int i=(mix_hash(mix_hash(5,a),b)>>>20)&self.mask;while(self.k[i]!=0&&self.k[i]!=key){i=(i+1)&self.mask;}return i;}
+    int find(int a,int b){int i=self.slot(a,b);if(self.k[i]==0){return -1;}return self.v[i];}
+    void put(int a,int b,int v){int i=self.slot(a,b);self.k[i]=a*4194304+b+1;self.v[i]=v;}}
+Edges_ edges_of(int n){int s=1024;while(s<n*2){s=s*2;}return new Edges_{k:new List<int>(s,0),v:new List<int>(s,0),mask:s-1};}
+int open_edges(Carved f){Edges_ t=edges_of(f.tri.len());int n=0;for(int i=0;i<f.tri.len();i+=3){for(int e=0;e<3;e+=1){int a=f.tri[i+e];int b=f.tri[i+(e+1)%3];int lo=m_min(a,b);int hi=m_max(a,b);int v=t.find(lo,hi);if(v<0){t.put(lo,hi,1);n+=1;}else if(v==1){t.put(lo,hi,2);n-=1;}}}return n;}
+int degrees_(LivingHand h,int j){return q_to(q_div(h.bend(j),deg_(1)),1);}
+// Asks a free hand for a pose, by way of another, waits, and says how many degrees the worst finger joint is out by.
+int worst(Wish first,Wish w){LivingHand h=living_hand(bones(1000,1000),1000,resting());Will k=will_();List<Held> none_=new List<Held>();for(int t=0;t<1400;t+=1){if(t%4==0){Wish now=between_(at_rest(),first,t,300);if(t>=400){now=between_(first,w,t-400,300);}k.order(h,now,4);}h.live(none_);}int e=0;for(int j=FIRST_KNUCKLE;j<BENDS;j+=1){e=m_max(e,m_abs(degrees_(h,j)-w.n[j]/16));}return e;}
+// A place that goes with the palm when the wrist bends back 25 degrees.
+P3 leant(int x,int y,int z){return v_((x*906-y*423)/1000,(x*423+y*906)/1000,z);}
+// Closes a hand, its wrist bent back 25 degrees as people bend it to grip, on a fixed bar with every bending muscle told to do its most, and says how hard the fingers press, in newtons.
+int grip_of(int strength,int thick,bool told){LivingHand h=living_hand(bones(1000,1000),strength,resting());Will k=will_();List<Held> l=new List<Held>();int x=-(138+thick*5);l.push(held_bar(leant(x,-1010,600),leant(x,-640,-600),mm_(thick*5)));
+    Wish w=fist().wrist(-25,0).finger(0,70,0,70,40).finger(1,70,0,70,40).finger(2,70,0,70,40).finger(3,75,0,70,40).thumb(22,42,30,50).firmly(2500);
+    for(int t=0;t<1200;t+=1){if(told){if(t%4==0){k.order(h,between_(flat_open().thumb(-12,45,0,0),w,t,300),4);if(t>500){for(int f=0;f<4;f+=1){h.nerve(DEEP+f,Q_ONE);h.nerve(SHALLOW+f,Q_ONE);h.nerve(THUMB_SIDE+f,Q_ONE);h.nerve(FAR_SIDE+f,Q_ONE);}}}}h.live(l);}
+    int g=0;for(int p=4;p<16;p+=1){g+=h.felt_by(p);}return q_to(g,1);}
+int main(){
+    Tally t=new Tally{good:0,bad:0};
+    int flat=worst(flat_open(),flat_open());t.that(flat<=10,$"asked to open, every finger joint comes within {flat} degrees");
+    int shut=worst(fist().thumb(-10,40,5,5),fist());t.that(shut<=15,$"asked for a fist, fingers first and then the thumb, every finger joint comes within {shut} degrees");
+    int thin=grip_of(1000,28,true);int fat=grip_of(1000,40,true);t.that(thin>=355&&thin<=538,$"it grips a 28 mm bar with {thin} N; men measured 355 to 538 N");println($"      and a 40 mm bar with {fat} N. Not a check: that is just under what men measured, and nothing was tuned to raise it");
+    int half=grip_of(500,28,true);t.that(half*100>thin*35&&half*100<thin*65,$"  with muscles half as strong, {half} N");
+    int limp=grip_of(1000,28,false);t.that(limp<=5,$"  and with no nerve told anything, {limp} N: nothing but muscle closes it");
+    Deed rope=deed(ROPE_,1000);rope.run(2500);int hold=q_to(rope.things[0].hold,1);int load=q_to(rope.load,1);int slid=q_to(rope.things[0].slid,1000);t.that(hold>=load&&slid<20,$"rope: could hold {hold} N, is asked for {load} N, and has slipped {slid} mm");
+    Deed gun=deed(TRIGGER_,1000);gun.run(2000);t.that(gun.fired>=1,$"trigger: pulled through its catch {gun.fired} time(s)");
+    Deed shake=deed(SHAKE_,1000);shake.run(2000);int palm=q_to(shake.hands[0].felt_by(0),1);t.that(palm>=10&&palm<=150,$"handshake: palm meets palm with {palm} N");
+    Deed lift=deed(LIFT_,1000);lift.run(2000);int up=q_to(lift.things[0].touch,1);int bent=0;for(int f=0;f<4;f+=1){bent=m_max(bent,degrees_(lift.hands[0],middle(f)));}t.that(up>=235&&bent<=20,$"lift: one hand carries 24 kg, pressed with {up} N; its straightest wish leaves no middle joint bent more than {bent} degrees; wrist at {degrees_(lift.hands[0],WRIST_BEND)}");
+    Deed blow=deed(STRIKE_,1000);int far=0;for(int i=0;i<900;i+=1){blow.run(1);far=m_max(far,m_abs(degrees_(blow.hands[0],WRIST_BEND)+6));}t.that(q_to(blow.peak,1)>300&&far<=20,$"punch: lands with {q_to(blow.peak,1)} N and the wrist gives no more than {far} degrees");
+    Fleshed f=fleshed(rope.hands[0],turned_frame(p3(0,100000*PER_MM,0),0,180,0),RIGHT_HAND,somebody(200,500,250,years_old(34),5),16,rope.things);int open=open_edges(f.skin);t.that(open*1000<f.skin.tri.len(),$"skin: {open} open edges in {f.skin.triangles()} triangles");
+    Pianist p=pianist(44,8,1000);p.run(LEAD_IN+p.beat*32+400);t.that(p.struck>=128&&p.wrong<=30,$"Chopin, op. 10 no. 1, bars 1 to 8, a quarter of the printed speed: {p.struck} of {p.due} notes, {p.wrong} other keys grazed");
+    Pianist q=pianist(88,8,1000);q.run(LEAD_IN+q.beat*32+400);println($"      and at half the printed speed: {q.struck} of {q.due}, {q.wrong} grazed. Not a check: it is not good enough to be one");
+    println($"{t.good} passed, {t.bad} failed");if(t.bad>0){return 1;}return 0;}

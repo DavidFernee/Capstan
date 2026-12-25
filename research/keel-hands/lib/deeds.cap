@@ -1,0 +1,54 @@
+// Keel hands: deeds. Five things for hands to do, besides the piano (lib/etude), each against something that pushes back.
+//
+//   Deed d=deed(ROPE_);   d.run(1200);   d.hands[0] ... d.things[0] ...        run: so many milliseconds
+//
+// A deed says what is wanted and when. What happens is up to the muscles, the bones and the thing. The arm above the wrist is not here:
+// where a deed needs it (a punch, a lift) the forearm is carried along a path that is written down, and `carry` says where it is.
+export const int ROPE_=0;export const int TRIGGER_=1;export const int SHAKE_=2;export const int LIFT_=3;export const int STRIKE_=4;
+export struct Deed { int which;List<LivingHand> hands;List<Will> wills;List<Held> things;int t;Bones b;List<Wish> plan;
+    int fired;int least_hold;int peak;List<int> notes;Seat_ other;int apart;List<List<Held>> theirs;int load;int grip;
+    P3 carry;                                          // how far the arm has taken the hand, metres, in the hand's own frame
+    void run(int ms){for(int i=0;i<ms;i+=1){self.tick();}}
+    void tick(){int t=self.t;self.t+=1;int w=self.which;if(w==ROPE_){self.rope_tick(t);}else if(w==TRIGGER_){self.trigger_tick(t);}else if(w==SHAKE_){self.shake_tick(t);}else if(w==LIFT_){self.lift_tick(t);}else{self.strike_tick(t);}}
+    // Close on the rope, then hold it as hard as its pull asks: a hand tightens when it feels a rope begin to go.
+    void rope_tick(int t){Wish open_=self.plan[0];Wish shut=self.plan[1];Held r=self.things[0];self.load=0;if(t>900){self.load=Q_ONE*80/1000*m_min(t-900,1000);}
+        if(t%4==0){int want=q_mul(self.load,qn(13,10));if(t>500){if(r.hold<want+8*Q_ONE){self.grip=m_min(self.grip+30,6000);}else if(r.hold>want+30*Q_ONE){self.grip=m_max(self.grip-5,500);}}Wish g=between_(open_,shut,t-120,380);g.firm=self.grip;self.wills[0].order(self.hands[0],g,4);}
+        self.hands[0].live(self.things);if(t>1000){self.least_hold=q_min(self.least_hold,r.hold-self.load);}}
+    // Take up the slack, squeeze, and ride the kick.
+    void trigger_tick(int t){Held g=self.things[0];LivingHand h=self.hands[0];
+        if(t%4==0){Wish w=between_(self.plan[0],self.plan[1],t,350);int cycle=(t-700)%900;if(t>=700){if(cycle<420){w=between_(self.plan[1],self.plan[2],cycle,330);}else{w=between_(self.plan[2],self.plan[1],cycle-420,200);}}self.wills[0].order(h,w,4);}
+        bool was=self.things[2].gone;h.live(self.things);if(!was&&self.things[2].gone){self.fired+=1;self.notes.push(t);}int since=99999;if(self.notes.len()>0){since=t-self.notes[self.notes.len()-1];}
+        if(since<14){h.shoved(0,h.laid_().at_[0].way(p3(0,20*Q_ONE,95*Q_ONE)));}else{h.shoved(-1,p3(0,0,0));}self.peak=q_max(self.peak,g.touch);}
+    // Two right hands, each of which feels the other.
+    void shake_tick(int t){for(int i=0;i<2;i+=1){if(t%4==0){Wish w=between_(self.plan[0],self.plan[1],t-460,420);if(t>900){int s=(t-900)%360;int lean=6;if(s<180){w=between_(self.plan[1],self.plan[1].again_().set(1,-lean-4),s,180);}else{w=between_(self.plan[1].again_().set(1,-lean-4),self.plan[1],s-180,180);}}self.wills[i].order(self.hands[i],w,4);}}
+        // The arms bring the hands together and then press them with about thirty newtons, however thick they turn out to be.
+        int felt=self.hands[0].felt_by(0);if(t<420){self.apart=q_min(self.apart,mm_(450)-q_mul(between_way(t,0,420),mm_(450)));}if(t>250){self.apart=q_clamp(self.apart+q_clamp(felt/30-Q_ONE,-Q_ONE,Q_ONE)/100000,mm_(-60),mm_(450));}self.other=other_hand(self.apart);
+        for(int i=0;i<2;i+=1){bars_of(self.hands[1-i],self.other,self.theirs[i]);}self.hands[0].live(self.theirs[0]);self.hands[1].live(self.theirs[1]);}
+    // Somebody's weight comes on to the palm; then the arm takes it up.
+    void lift_tick(int t){Held b=self.things[0];int on=m_clamp(t-500,0,500);b.weight=-Q_ONE*self.load/1000*on/500;if(t<500){b.slid=0;b.going=0;}if(t%4==0){Wish w=between_(self.plan[0],self.plan[1],t-300,500);self.wills[0].order(self.hands[0],w,4);}self.hands[0].live(self.things);self.carry=p3(0,-q_mul(mm_(3200),between_way(t,1100,900)),0);self.peak=q_max(self.peak,b.touch);}
+    // Open, clench, drive, and draw back; then the edge of the open hand.
+    void strike_tick(int t){Held bag=self.things[0];Wish w=between_(self.plan[0],self.plan[1],t-60,220);if(t>900){w=between_(self.plan[1],self.plan[0],t-900,220);}if(t>1120){w=between_(self.plan[0],self.plan[2],t-1120,250);}if(t%4==0){self.wills[0].order(self.hands[0],w,4);}
+        int go=0;if(t>=300&&t<700){go=between_way(t,300,150);if(t>=500){go=Q_ONE-between_way(t,500,200);}}self.carry=p3(0,-q_mul(mm_(2610),go),0);bag.a=v_add(bag.across_,self.carry_back());bag.b=p3(bag.a.x,bag.a.y,-bag.a.z);bag.a=p3(bag.a.x,bag.a.y,mm_(3000));bag.b=p3(bag.a.x,bag.a.y,mm_(-3000));self.hands[0].live(self.things);self.peak=q_max(self.peak,bag.touch);}
+    P3 carry_back(){return v_neg(self.carry);}
+}
+export int between_way(int t,int from,int long_){int x=m_clamp(t-from,0,long_)*4096/long_;return (x*x/4096*(12288-2*x)/4096)*65536;}
+// Where the other person's hand is: turned to face this one, and `off` metres away.
+export Seat_ other_hand(int off){Seat_ s=plain_seat();s=new Seat_{o:s.o,x:v_neg(s.x),y:v_neg(s.y),z:s.z};s=s.leant(deg_(-46));P3 web=v_(-165,-640,120);return s.moved(v_sub(p3(web.x-off,web.y,web.z),s.way(web)));}
+P3 back_in(Seat_ s,P3 p){P3 d=v_sub(p,s.o);return p3(v_dot(d,s.x),v_dot(d,s.y),v_dot(d,s.z));}
+// Every pad of one hand, as things the other can touch. The way there and the way back are the same turn.
+void bars_of(LivingHand h,Seat_ to,List<Held> l){List<Pad_> p=h.bones_().pads;Laid d=h.laid_();for(int i=0;i<p.len();i+=1){Seat_ s=d.at_[p[i].piece];P3 a=s.put(p[i].a);P3 b=s.put(p[i].b);if(l.len()<=i){l.push(held_bar(a,b,p[i].r));}l[i].a=to.put(a);l[i].b=to.put(b);l[i].r=p[i].r*96/100;}}
+export Deed deed(int which,int strength){
+    Bones b=bones(1000,1000);Deed d=new Deed{which:which,hands:new List<LivingHand>(),wills:new List<Will>(),things:new List<Held>(),t:0,b:b,plan:new List<Wish>(),fired:0,least_hold:1000*Q_ONE,peak:0,notes:new List<int>(),other:plain_seat(),apart:mm_(450),theirs:new List<List<Held>>(),load:0,grip:600,carry:p3(0,0,0)};
+    int hands=1;if(which==SHAKE_){hands=2;}
+    if(which==ROPE_){d.plan.push(flat_open().wrist(-6,0).thumb(-14,46,4,8).finger(0,30,4,24,12).finger(1,32,1,24,12).finger(2,34,-3,24,12).finger(3,36,-8,24,12));d.plan.push(fist().wrist(-6,0).thumb(36,34,50,66).finger(0,82,1,88,46).finger(1,84,0,88,46).finger(2,86,0,88,46).finger(3,88,0,88,46));
+        Held r=held_bar(v_(-355,-1040,1500),v_(-355,-590,-1500),mm_(140));r.way=p3(Q_ONE,0,0);r.far=mm_(320);r.mass=Q_ONE;r.drag=60*Q_ONE;r.weight=-Q_ONE;d.things.push(r);}
+    if(which==TRIGGER_){Wish g=fist().wrist(-12,-10).thumb(24,26,22,24).finger(1,66,0,78,40).finger(2,70,0,78,40).finger(3,76,0,76,40).firmly(1100);d.plan.push(flat_open().thumb(-8,44,6,8).finger(0,18,2,18,8).finger(1,34,0,26,12).finger(2,38,-2,26,12).finger(3,42,-6,26,12));
+        Wish ready=reaching(b,g.finger(0,30,0,44,20),1,v_(-250,-1290,300));Wish pull=reaching(b,ready,1,v_(-250,-1000,290));ready.firm=1000;pull.firm=3000;d.plan.push(ready);d.plan.push(pull);
+        for(int i=0;i<2;i+=1){Held h=held_bar(v_(-292,-880+i*200,330),v_(-292,-800+i*200,-560),mm_(136));h.carried=true;d.things.push(h);}
+        Held t=held_bar(v_(-420,-1165,400),v_(-420,-1150,200),mm_(32));t.b=v_(-180,-1165,300);t.a=v_(-420,-1165,300);t.carried=true;t.way=p3(0,Q_ONE,0);t.far=mm_(70);t.mass=qn(5,100);t.weight=8*Q_ONE;t.spring=900*Q_ONE;t.drag=6*Q_ONE;t.catch_=14*Q_ONE;d.things.push(t);}
+    if(which==SHAKE_){d.plan.push(flat_open().wrist(-6,0).thumb(-16,30,2,2).finger(0,4,5,6,3).finger(1,4,1,6,3).finger(2,4,-3,6,3).finger(3,4,-8,6,3));d.plan.push(at_rest().wrist(-6,-4).thumb(26,34,34,40).finger(0,50,2,40,20).finger(1,58,0,50,26).finger(2,62,0,56,28).finger(3,66,-2,56,28).firmly(1500));d.theirs.push(new List<Held>());d.theirs.push(new List<Held>());d.other=other_hand(mm_(450));}
+    if(which==LIFT_){d.load=235000;d.plan.push(flat_open().wrist(-50,0));d.plan.push(flat_open().wrist(-60,0).thumb(-10,36,6,10).finger(0,4,9,8,4).finger(1,4,2,9,4).finger(2,6,-5,9,4).finger(3,8,-13,9,4).firmly(1400));
+        Held w=held_bar(v_(-560,-1900,2200),v_(-560,-1900,-2200),mm_(1300));w.a=v_(-640,-1420,2200);w.b=v_(-640,-1420,-2200);w.way=p3(0,Q_ONE,0);w.far=mm_(400);w.mass=24*Q_ONE;w.drag=900*Q_ONE;d.things.push(w);}
+    if(which==STRIKE_){d.plan.push(flat_open());d.plan.push(fist().wrist(-6,-2).firmly(2600));d.plan.push(flat_open().wrist(0,0).thumb(20,2,14,30).finger(0,8,-2,12,6).finger(1,8,0,12,6).finger(2,8,2,12,6).finger(3,8,8,10,6).firmly(1600));Held bag=held_bar(p3(0,0,0),p3(0,0,0),mm_(1500));bag.across_=v_(30,-4950,0);bag.rub=qn(40,100);d.things.push(bag);}
+    for(int i=0;i<hands;i+=1){LivingHand h=living_hand(b,strength,d.plan[0].degrees());P3 down=p3(0,0,-Q_ONE);if(which==LIFT_){down=p3(0,Q_ONE,0);h.supple(qn(10,100));}h.upright(down);d.hands.push(h);d.wills.push(will_());}
+    return d;}

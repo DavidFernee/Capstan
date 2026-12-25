@@ -1,0 +1,32 @@
+# Where the numbers are from
+
+Each source was opened for the figure it is cited for; where that was a later paper quoting the first, both are named. Where a figure was not found, this file says so.
+
+## Read
+
+| What | From |
+|---|---|
+| How far each finger tendon passes from each finger joint | Lee et al. 2015, tables 3 to 6, [10.1371/journal.pone.0121712](https://doi.org/10.1371/journal.pone.0121712); correction [10.1371/journal.pone.0267620](https://doi.org/10.1371/journal.pone.0267620) |
+| Muscle tension 50.8 N/cm², skin friction 0.29, and the grip of men (355.0 to 538.4 N) the hand is compared with | McFarland et al. 2023, [10.1109/TBME.2022.3217722](https://doi.org/10.1109/TBME.2022.3217722) |
+| Arms of the wrist's own muscles | Tendon excursion in ten arms, [10.1016/j.jbiomech.2017.12.024](https://doi.org/10.1016/j.jbiomech.2017.12.024); sizes from Goislard de Monsabert et al. 2017, [10.1007/s10439-017-1936-z](https://doi.org/10.1007/s10439-017-1936-z) |
+| Thumb: arms and muscle sizes | Valero-Cuevas et al. 2003, [paper](https://valerolab.org/Papers/Valero-CuevasJOB03Thumb.pdf). Minus signs were lost in the copy read, so directions were set from anatomy |
+| Lumbricals and interossei | Jacobson et al. 1992, as given by Wang et al. 2014, [PMC4155599](https://pmc.ncbi.nlm.nih.gov/articles/PMC4155599/) |
+| Finger benders and straighteners | Lieber et al. 1992, [10.1016/0363-5023(92)90444-T](https://doi.org/10.1016/0363-5023(92)90444-T), as given in a [compilation of muscle sizes](https://biomed.bas.bg/en/wp-content/uploads/2012/02/PCSA.html) |
+| Abductor digiti minimi | Kerkhof et al. 2018, [PMC6183001](https://pmc.ncbi.nlm.nih.gov/articles/PMC6183001/) |
+| How far joints go | Mirakhorlo et al. 2018, [10.1080/10255842.2018.1490952](https://doi.org/10.1080/10255842.2018.1490952) |
+| The Chopin | First French edition (Paris: M. Schlesinger, 1833), encoded by the Fryderyk Chopin Institute, [humdrum-chopin-first-editions](https://github.com/pl-wnifc/humdrum-chopin-first-editions), CC BY 4.0. Where it prints no finger, its own pattern is carried on |
+| The piano, and the way its strings are voiced | #1248 `keel-furniture`; #1285 `field/bake_piano` |
+
+`lib/sinews` marks each muscle's size with `sure`: 2 read from a table (31 muscles), 1 only its group's total agrees (5), 0 unchecked (5: the index and ring parts of extensor digitorum, extensor indicis, extensor digiti minimi, flexor digiti minimi).
+
+## From general knowledge, not looked up
+
+The shape of the force-length and force-velocity curves, 15 ms to wake and 50 ms to rest, and sharing work among muscles for least effort (after Crowninshield and Brand, 1981).
+
+## Assumed
+
+- Arms of the finger tendons at the wrist, and small straightening arms at the thumb's end joint for two muscles.
+- How stiff and how damped joints and flesh are, and how hard a joint's stop is.
+- How the long straightener loses its hold on the end joints as the middle joint bends.
+- Sinews start to pull back at 1.1 of their best length; a dancer's at 1.2.
+- The pistol's kick, the trigger's weight, the bag, and a key sounding only if pressed faster than 50 mm a second.
