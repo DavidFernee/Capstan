@@ -1,4 +1,4 @@
-# Write-barrier inventory for runtime/capstan_rt.h (tests/gc/barrier_sites.py).
+# Write-barrier inventory for runtime/capstan_rt.h and runtime/capstan_actors.h (tests/gc/barrier_sites.py).
 # function | destination (normalised) | class | detail | reason
 # Classes: wb (detail: the object passed to cap_gc_wb, checked to follow in the same basic
 # block before any allocating call); fresh (detail: the allocation it follows, checked to
@@ -433,3 +433,46 @@ cap_fs_temp_name | memcpy:out | stack | - | the caller's local char name[40]
 cap_host_temp_directory | h->tmp_parent | scalar | - | a host record's non-reference field (a temporary directory's parent descriptor)
 cap_host_temp_directory | memcpy:h->tmp_name | scalar | - | a host record's non-reference field (a temporary directory's name bytes)
 cap_dir_remove_dir | d->live | scalar | - | a host record's non-reference field (descriptor, status, sizes, socket address bytes)
+
+cap_walk_remember | w->memo | nonheap | - | the walk's tables: calloc storage and a stack record
+cap_walk_remember | w->memo_cap | nonheap | - | the walk's tables: calloc storage and a stack record
+cap_walk_remember | w->memo[] | nonheap | - | the walk's tables: calloc storage and a stack record
+cap_walk_remember | w->memo[] | nonheap | - | the walk's tables: calloc storage and a stack record
+cap_walk_block | w->blocks | nonheap | - | the walk's tables: calloc storage and a stack record
+cap_walk_block | w->capblocks | nonheap | - | the walk's tables: calloc storage and a stack record
+cap_walk_block | w->blocks[].atomic | nonheap | - | the walk's tables: calloc storage and a stack record
+cap_walk_block | memcpy:nb | nonheap | - | the walk's tables: calloc storage and a stack record
+cap_walk_add | w->too_large | nonheap | - | the walk's tables: calloc storage and a stack record
+cap_walk_add | w->open[] | nonheap | - | the walk's tables: calloc storage and a stack record
+cap_walk_add | w->copies | nonheap | - | the walk's tables: calloc storage and a stack record
+cap_walk_add | w->cap | nonheap | - | the walk's tables: calloc storage and a stack record
+cap_walk_add | w->blocks[].size | nonheap | - | the walk's tables: calloc storage and a stack record
+cap_walk_add | w->bytes | nonheap | - | the walk's tables: calloc storage and a stack record
+cap_walk_add | w->copies[] | nonheap | - | the walk's tables: calloc storage and a stack record
+cap_walk_add | memcpy:ne | nonheap | - | the walk's tables: calloc storage and a stack record
+cap_walk_copy | v[].p | nonheap | - | a message block: in no heap until cap_parcel_take, and young there, so it needs no card
+cap_walk_copy | l->cap | nonheap | - | a message block: in no heap until cap_parcel_take, and young there, so it needs no card
+cap_walk_copy | l->items | nonheap | - | a message block: in no heap until cap_parcel_take, and young there, so it needs no card
+cap_walk_copy | l->cap | nonheap | - | a message block: in no heap until cap_parcel_take, and young there, so it needs no card
+cap_walk_copy | l->items | nonheap | - | a message block: in no heap until cap_parcel_take, and young there, so it needs no card
+cap_walk_copy | m->cap | nonheap | - | a message block: in no heap until cap_parcel_take, and young there, so it needs no card
+cap_walk_copy | m->keys | nonheap | - | a message block: in no heap until cap_parcel_take, and young there, so it needs no card
+cap_walk_copy | m->vals | nonheap | - | a message block: in no heap until cap_parcel_take, and young there, so it needs no card
+cap_walk_copy | m->hashes | nonheap | - | a message block: in no heap until cap_parcel_take, and young there, so it needs no card
+cap_walk_copy | m->index | nonheap | - | a message block: in no heap until cap_parcel_take, and young there, so it needs no card
+cap_walk_copy | *field | nonheap | - | a message block: in no heap until cap_parcel_take, and young there, so it needs no card
+cap_walk_copy | h->auth | nonheap | - | a message block: in no heap until cap_parcel_take, and young there, so it needs no card
+cap_walk_copy | h->env_names | nonheap | - | a message block: in no heap until cap_parcel_take, and young there, so it needs no card
+cap_walk_copy | memcpy:to | nonheap | - | a message block: in no heap until cap_parcel_take, and young there, so it needs no card
+cap_walk_copy | memset:m | nonheap | - | a message block: in no heap until cap_parcel_take, and young there, so it needs no card
+cap_parcel_make | w.blocks[].base | nonheap | - | the walk's table of blocks: calloc storage
+cap_parcel_make | w.blocks[].alloc_size | nonheap | - | the walk's table of blocks: calloc storage
+cap_parcel_make | out->root | nonheap | - | the parcel record, in the mailbox: not the collected heap
+cap_parcel_make | out->bytes | nonheap | - | the parcel record, in the mailbox: not the collected heap
+cap_parcel_make | out->blocks | nonheap | - | the parcel record, in the mailbox: not the collected heap
+cap_parcel_make | out->nblocks | nonheap | - | the parcel record, in the mailbox: not the collected heap
+cap_parcel_make | memset:&w | stack | - | the walk's own record
+cap_parcel_make | memset:out | nonheap | - | the parcel record, in the mailbox: not the collected heap
+cap_parcel_take | memset:p | nonheap | - | the parcel record, in the mailbox: not the collected heap
+cap_parcel_drop | cap_gc_clear:p->blocks[].base | nonheap | - | clears a message block that joined no heap
+cap_parcel_drop | memset:p | nonheap | - | the parcel record, in the mailbox: not the collected heap

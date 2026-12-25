@@ -205,7 +205,8 @@ typedef struct CapHeap {
     void *freelist[CAP_KINDS][CAP_NCLASS];
     CapPage *recent[CAP_KINDS][CAP_NCLASS];   /* the page the last slot of this kind and class came from */
     size_t max_heap;
-    CapLarge *large; size_t nlarge, caplarge;
+    CapLarge *large; size_t nlarge, caplarge;  /* sorted runs: from 0 to run[0], run[0] to run[1], ... to nlarge */
+    size_t run[64]; int nrun;
     void ***roots; size_t nroots, caproots;
     uintptr_t lo, hi;
     size_t min_threshold;                     /* the least the program allocates between collections */
@@ -228,6 +229,8 @@ typedef struct CapHeap {
     const void *wb_last;           /* the address logged last; cleared whenever the log is emptied */
     size_t wb_n;                   /* entries in wb_log */
     uintptr_t wb_log[CAP_WB_LOG];
+    size_t reserved;               /* bytes promised to messages on their way here (cap_heap_promise) */
+    int pressed;                   /* a message did not fit: collect in full at the next rest */
     struct CapHeap *next;          /* the next heap of the list that starts at cap_gc */
     int closed;                    /* CAPSTAN_GC_VERIFY: the actor is gone, its quarantine is still checked */
 } CapHeap;
@@ -274,9 +277,9 @@ static int cap_gc_heap_would_exceed(CapHeap *h, size_t amount) {
     /* Zero is an uncapped sentinel for direct helper use. Initialization
        normalizes an explicit CAPSTAN_MAX_HEAP=0 to the hard CAP_MAX_LEN ceiling. */
     if (h->max_heap == 0) return 0;
-    if (h->heap > h->max_heap)
+    if (h->heap > h->max_heap || h->reserved > h->max_heap - h->heap)
         cap_panic("garbage collector heap accounting invariant violated", "CWE-682", 0);
-    return amount > h->max_heap - h->heap;
+    return amount > h->max_heap - h->heap - h->reserved;
 }
 
 static void cap_gc_oom(void) {
@@ -1090,17 +1093,65 @@ static int cap_gc_has_free(CapHeap *h, int atomic, int cls) {
  * that object's card; any other address (a young object, a pointer-free object,
  * memory that is not the heap) needs no card and is dropped. */
 
-/* The large object containing v, or NULL. cap_gc.large is kept in address order. */
+/* The large objects are kept in runs, each in address order and, from the first to the last, each
+   at least twice as long as the next, so there are at most log2 n of them: adding one costs O(log n) on average and finding one O(log^2 n), however
+   many small messages arrive between two collections (one sorted array would cost O(n) for each,
+   CWE-407). A collection starts by sorting them into one run. */
+
+/* The large object containing v, or NULL. */
 static CapLarge *cap_gc_large_of(CapHeap *h, uintptr_t v) {
-    size_t lo = 0, hi = h->nlarge;
-    while (lo < hi) {
-        size_t mid = lo + (hi - lo) / 2;
-        CapLarge *l = &h->large[mid];
-        if (v < (uintptr_t)l->base) hi = mid;
-        else if (v >= (uintptr_t)l->base + l->size) lo = mid + 1;
-        else return l;
+    for (int r = h->nrun; r >= 0; r--) {
+        size_t lo = r ? h->run[r - 1] : 0, hi = r < h->nrun ? h->run[r] : h->nlarge;
+        while (lo < hi) {
+            size_t mid = lo + (hi - lo) / 2;
+            CapLarge *l = &h->large[mid];
+            if (v < (uintptr_t)l->base) hi = mid;
+            else if (v >= (uintptr_t)l->base + l->size) lo = mid + 1;
+            else return l;
+        }
     }
     return NULL;
+}
+
+/* Makes room for `more` large objects after the last. */
+static void cap_gc_large_room(CapHeap *h, size_t more) {
+    if (h->nlarge > h->caplarge || (h->caplarge > 0 && !h->large))
+        cap_panic("large-object metadata invariant violated", "CWE-682", 0);
+    size_t all = cap_gc_checked_add(h->nlarge, more);
+    if (all <= h->caplarge) return;
+    size_t nc = cap_gc_next_capacity(h->caplarge, all, 64, sizeof(CapLarge));
+    CapLarge *nl = (CapLarge *)cap_gc_meta_array(nc, sizeof(CapLarge));
+    if (h->nlarge) memcpy(nl, h->large, sizeof(CapLarge) * h->nlarge);
+    free(h->large);
+    h->large = nl;
+    h->caplarge = nc;
+}
+
+/* The last n large objects were just added, in address order: they join the last run or start one,
+   and a run more than half as long as the one before it is merged with it. */
+static void cap_gc_large_added(CapHeap *h, size_t n) {
+    size_t at = h->nlarge - n;
+    if (!n || !at) return;
+    if ((uintptr_t)h->large[at - 1].base > (uintptr_t)h->large[at].base) {
+        if (h->nrun >= 64) cap_panic("large-object runs out of order", "CWE-682", 0);
+        h->run[h->nrun++] = at;
+    }
+    while (h->nrun) {
+        size_t mid = h->run[h->nrun - 1], low = h->nrun > 1 ? h->run[h->nrun - 2] : 0;
+        size_t later = h->nlarge - mid, earlier = mid - low;
+        if (later <= earlier / 2) return;
+        /* From the back, with the later run set aside. */
+        CapLarge few[8], *aside = later <= 8 ? few : (CapLarge *)cap_gc_meta_array(later, sizeof(CapLarge));
+        memcpy(aside, h->large + mid, later * sizeof(CapLarge));
+        size_t to = h->nlarge;
+        while (later) {
+            if (earlier && (uintptr_t)h->large[low + earlier - 1].base > (uintptr_t)aside[later - 1].base)
+                { h->large[--to] = h->large[low + earlier - 1]; earlier--; }
+            else h->large[--to] = aside[--later];
+        }
+        if (aside != few) free(aside);
+        h->nrun--;
+    }
 }
 
 static void cap_gc_card(CapHeap *h, uintptr_t v) {
@@ -1484,6 +1535,7 @@ CAP_NO_SANITIZE static void cap_gc_collect_kind(CapHeap *h, int request_full) {
 #endif
     h->collections = cap_gc_saturating_add(h->collections, 1);
     if (h->nlarge) qsort(h->large, h->nlarge, sizeof(CapLarge), cap_gc_large_cmp);
+    h->nrun = 0;                        /* one run: marking searches it as such */
     cap_gc_ptab_check(h);
     /* The first collection is full: it sets the old generation's size the policy uses. */
     /* Under a heap limit every collection is full once more than an eighth of it is in use:
@@ -1827,23 +1879,10 @@ static inline void *cap_gc_alloc_body(CapHeap *h, size_t n, int atomic) {
             p = calloc(1, n);
             if (!p) cap_gc_oom();
         }
-        if (h->nlarge > h->caplarge ||
-            (h->caplarge > 0 && !h->large))
-            cap_panic("large-object metadata invariant violated", "CWE-682", 0);
-        if (h->nlarge == h->caplarge) {
-            size_t nc = cap_gc_next_capacity(h->caplarge,
-                                             cap_gc_checked_add(h->nlarge, 1),
-                                             64, sizeof(CapLarge));
-            CapLarge *nl = (CapLarge *)cap_gc_meta_array(nc, sizeof(CapLarge));
-            if (h->nlarge) memcpy(nl, h->large, sizeof(CapLarge) * h->nlarge);
-            free(h->large);
-            h->large = nl;
-            h->caplarge = nc;
-        }
+        cap_gc_large_room(h, 1);
         CapLarge l = {(char *)p, n, alloc_size, atomic, 0, 0};
-        size_t at = h->nlarge++;
-        while (at > 0 && (uintptr_t)h->large[at - 1].base > (uintptr_t)p) { h->large[at] = h->large[at - 1]; at--; }
-        h->large[at] = l;
+        h->large[h->nlarge++] = l;
+        cap_gc_large_added(h, 1);
         h->heap = cap_gc_checked_add(h->heap, alloc_size);
         if (h->heap > h->peak_heap) h->peak_heap = h->heap;
         cap_gc_range(h, (uintptr_t)p, (uintptr_t)p + n);
@@ -1939,7 +1978,7 @@ static size_t cap_heap_pool = 0;                 /* bytes promised to actors, no
    nothing, if the heap does not have that much left. */
 static int cap_heap_reserve(size_t bytes) {
     cap_gc_init();
-    if (cap_gc.heap > cap_gc.max_heap || bytes >= cap_gc.max_heap - cap_gc.heap) return 0;
+    if (bytes == SIZE_MAX || cap_gc_heap_would_exceed(&cap_gc, bytes + 1)) return 0;
     cap_gc.max_heap -= bytes;                    /* never to 0, which would mean no limit */
     cap_heap_pool = cap_gc_checked_add(cap_heap_pool, bytes);
     return 1;
@@ -1985,8 +2024,16 @@ static void cap_heap_collect_at_rest(CapHeap *h, int full) {
 }
 
 /* After a handler: collect if half of what may be allocated between collections is used. It costs
-   less here than in the middle of the next handler, and no stack word can keep garbage alive. */
+   less here than in the middle of the next handler, and no stack word can keep garbage alive.
+   If a message was refused for want of room, collect in full and keep no empty page. */
 static void cap_heap_rest(CapHeap *h) {
+    if (h->pressed) {
+        h->pressed = 0;
+        cap_heap_collect_at_rest(h, 1);
+        for (size_t i = 0; i < h->nspare; i++) cap_gc_release(h, h->spare[i]);
+        if (h->heap < h->heap_at_full) h->heap_at_full = h->heap;
+        return;
+    }
     if (h->stress > 0 || h->since > h->threshold / 2) cap_heap_collect_at_rest(h, 0);
 }
 
@@ -2004,12 +2051,61 @@ CAP_NO_SANITIZE static void cap_heap_run(CapHeap *h, void (*handler)(void *), vo
     (void)marker;
 }
 
+/* Whether v is an address inside the heap's memory. */
+static int cap_heap_holds(CapHeap *h, uintptr_t v) {
+    return v >= h->lo && v < h->hi && (cap_gc_page_of(h, v) || cap_gc_large_of(h, v));
+}
+
+/* ---- memory that arrives with a message ----
+   A message is built outside every heap, in blocks of their own, and joins the receiver's heap when
+   it is handled. Its size is promised first, out of the receiver's quota, so it always fits then,
+   whatever the receiver has allocated since: a sender can be refused, but it cannot make the
+   receiver pass its quota. A block counts for its exact size, as a large object does. */
+
+enum { CAP_FITS = 0, CAP_TOO_LARGE = 1, CAP_HEAP_FULL = 2 };
+
+/* Promises `bytes` of h's quota to a message, or says why not. */
+static int cap_heap_promise(CapHeap *h, size_t bytes) {
+    if (bytes > h->max_heap) return CAP_TOO_LARGE;
+    if (cap_gc_heap_would_exceed(h, bytes)) { h->pressed = 1; return CAP_HEAP_FULL; }
+    h->reserved += bytes;
+    return CAP_FITS;
+}
+
+/* Gives back a promise whose message will not arrive. */
+static void cap_heap_unpromise(CapHeap *h, size_t bytes) {
+    if (bytes > h->reserved) cap_panic("more was given back than was promised to messages", "CWE-682", 0);
+    h->reserved -= bytes;
+}
+
+/* The blocks of a message (in any order, `bytes` in all, promised before) join h as large objects. */
+static void cap_heap_adopt(CapHeap *h, CapLarge *blocks, size_t n, size_t bytes) {
+    cap_heap_unpromise(h, bytes);
+    if (!n) return;
+    size_t sum = 0;
+    cap_gc_large_room(h, n);
+    if (n > 1) qsort(blocks, n, sizeof(CapLarge), cap_gc_large_cmp);
+    memcpy(h->large + h->nlarge, blocks, n * sizeof(CapLarge));
+    h->nlarge += n;
+    cap_gc_large_added(h, n);
+    for (size_t i = 0; i < n; i++) {
+        sum = cap_gc_checked_add(sum, blocks[i].alloc_size);
+        cap_gc_range(h, (uintptr_t)blocks[i].base, (uintptr_t)blocks[i].base + blocks[i].size);
+    }
+    if (sum != bytes) cap_panic("a message is not the size promised for it", "CWE-682", 0);
+    h->heap = cap_gc_checked_add(h->heap, bytes);
+    if (h->heap > h->peak_heap) h->peak_heap = h->heap;
+    h->since = cap_gc_saturating_add(h->since, bytes);
+    h->total = cap_gc_saturating_add(h->total, bytes);
+}
+
 /* The end of an actor: everything in its heap is freed, as a collection frees it (secrets are wiped,
    every other block cleared), its pages go to the pool any heap may take from, and its quota goes
    back. Under CAPSTAN_GC_VERIFY its blocks are quarantined instead, and stay checked. */
 static void cap_heap_close(CapHeap *h) {
     if (h == &cap_gc || h == cap_heap || h->closed)
         cap_panic("a heap in use was closed", "CWE-416", 0);
+    if (h->reserved) cap_panic("a heap was closed with a message on its way", "CWE-416", 0);
     h->nroots = 0;
     cap_heap_collect_at_rest(h, 1);
     cap_heap_pool = cap_gc_checked_add(cap_heap_pool, h->max_heap);

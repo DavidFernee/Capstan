@@ -24,3 +24,6 @@
   taken out of `CAPSTAN_MAX_HEAP` and each collected by itself. Closing one clears it, wipes its secrets
   and gives its pages back. The collector's debug modes stop a program in which one heap refers into
   another. Programs still have one heap and run as before.
+- Concurrency P3: the C runtime can copy a message from one actor's heap to another's, with its aliases
+  and cycles, and shares only string literals. The room is promised out of the receiver's quota first, so
+  a message that is accepted always fits. Not reached by any program yet.

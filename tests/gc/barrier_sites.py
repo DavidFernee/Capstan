@@ -6,7 +6,7 @@ usage: barrier_sites.py [--compiler <capstanc>] [--list]
 A missed write barrier is a use after free (CWE-416). This test makes every place that
 stores into a heap object visible, so that a new one without a barrier fails here:
 
-(a) runtime helpers (runtime/capstan_rt.h): every store through a pointer (an assignment
+(a) runtime helpers (runtime/capstan_rt.h, runtime/capstan_actors.h): every store through a pointer (an assignment
     through `->`, `[]` or unary `*`, and the destination of memcpy, memmove and memset) must
     be listed, by function, in tests/gc/barrier_sites.txt with its class. A `wb` site must be
     followed in the same basic block, before any call that can allocate, by cap_gc_wb on the
@@ -30,6 +30,7 @@ import tempfile
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 RT = os.path.join(ROOT, "runtime", "capstan_rt.h")
 GC = os.path.join(ROOT, "runtime", "capstan_gc.h")
+ACTORS = os.path.join(ROOT, "runtime", "capstan_actors.h")
 INVENTORY = os.path.join(ROOT, "tests", "gc", "barrier_sites.txt")
 CLASSES = {"wb", "fresh", "atomic", "null", "scalar", "stack", "caller", "nonheap"}
 
@@ -271,9 +272,9 @@ def loose_definitions(text):
 
 
 def runtime_check(listing):
-    text = strip_comments(open(GC).read() + "\n" + open(RT).read())
+    text = strip_comments(open(GC).read() + "\n" + open(RT).read() + "\n" + open(ACTORS).read())
     funcs = functions(text)
-    for path in (GC, RT):
+    for path in (GC, RT, ACTORS):
         one = strip_comments(open(path).read())
         missed = loose_definitions(one) - set(functions(one))
         if missed:

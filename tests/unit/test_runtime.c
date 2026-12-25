@@ -10,6 +10,7 @@
 #define CAP_SIPHASH_TEST_HOOK 1
 #include <stddef.h>
 #include "capstan_rt.h"
+#include "capstan_actors.h"
 #include <sys/wait.h>
 
 
@@ -3533,6 +3534,382 @@ static void test_actor_heap_quarantine(void) {
     cap_gc.max_heap = limit;
 }
 
+/* ---- messages (concurrency plan, step P3) ----
+   struct Thing { string name; List<Thing> kids; Thing? next; Map<Thing> by; Map<int> counts;
+                  int id; Either? e; List<int> ints; List<bool> bits; }
+   enum Either { Left(Thing t, int n), Right(string s) } */
+typedef struct Thing Thing;
+typedef struct { int64_t tag; Thing *left; int64_t n; CapStr *right; } Either;
+struct Thing { CapStr *name; CapList *kids; Thing *next; CapMap *by, *counts; int64_t id; Either *e; CapList *ints; CapBList *bits; };
+typedef struct { Thing *one, *two; int64_t n; CapStr *text; } Note;
+
+enum { SH_TEXT, SH_THING, SH_THINGS, SH_BY, SH_COUNTS, SH_EITHER, SH_INTS, SH_BITS, SH_NOTE, SH_ADDRESS, SH_NOTE2, SH_N };
+static const CapShapeField msg_fields[] = {
+    {offsetof(Thing, name), -1, SH_TEXT}, {offsetof(Thing, kids), -1, SH_THINGS}, {offsetof(Thing, next), -1, SH_THING},
+    {offsetof(Thing, by), -1, SH_BY}, {offsetof(Thing, counts), -1, SH_COUNTS}, {offsetof(Thing, e), -1, SH_EITHER},
+    {offsetof(Thing, ints), -1, SH_INTS}, {offsetof(Thing, bits), -1, SH_BITS},
+    {offsetof(Either, left), 0, SH_THING}, {offsetof(Either, right), 1, SH_TEXT},
+    {offsetof(Note, one), -1, SH_THING}, {offsetof(Note, two), -1, SH_THING}, {offsetof(Note, text), -1, SH_TEXT},
+    {0, -1, SH_ADDRESS},
+};
+static const CapShape msg_shapes[SH_N] = {
+    [SH_TEXT] = {CAP_SHAPE_TEXT, -1, 0, 0, 0}, [SH_THING] = {CAP_SHAPE_RECORD, -1, sizeof(Thing), 0, 8},
+    [SH_THINGS] = {CAP_SHAPE_LIST, SH_THING, 0, 0, 0}, [SH_BY] = {CAP_SHAPE_MAP, SH_THING, 0, 0, 0},
+    [SH_COUNTS] = {CAP_SHAPE_MAP, -1, 0, 0, 0}, [SH_EITHER] = {CAP_SHAPE_RECORD, -1, sizeof(Either), 8, 2},
+    [SH_INTS] = {CAP_SHAPE_INTS, -1, 0, 0, 0}, [SH_BITS] = {CAP_SHAPE_BOOLS, -1, 0, 0, 0},
+    [SH_NOTE] = {CAP_SHAPE_RECORD, -1, sizeof(Note), 10, 3}, [SH_ADDRESS] = {CAP_SHAPE_ADDRESS, -1, 0, 0, 0},
+    [SH_NOTE2] = {CAP_SHAPE_RECORD, -1, sizeof(void *), 13, 1},
+};
+static const CapShapes msg_table = {msg_shapes, msg_fields, SH_N, 14};
+
+#define MSG_THINGS 300
+typedef struct {
+    CapHeap *from, *to;
+    CapParcel parcel;
+    Thing *made[MSG_THINGS];         /* the sender's, rooted while the test compares */
+    void *got;                       /* the receiver's Note */
+    Thing *seen[MSG_THINGS];
+    uint32_t rng;
+    int fits, n;
+    void *sender_note;
+} MsgTest;
+static MsgTest mt;
+
+static uint32_t msg_rand(uint32_t n) { mt.rng = mt.rng * 1103515245u + 12345u; return (mt.rng >> 8) % n; }
+
+static CapStr *msg_text(int64_t n) {
+    char b[80];
+    int k = snprintf(b, sizeof b, "text number %lld %.*s", (long long)n, (int)(n % 40), "........................................");
+    return cap_str_new(b, k);
+}
+
+/* A random graph: shared objects, cycles, empty and grown collections, removed map entries. */
+static void msg_build(void *arg) {
+    (void)arg;
+    static CapStr *literal;
+    if (!literal) literal = cap_str_perm("a literal", 9);
+    for (int i = 0; i < mt.n; i++) {
+        Thing *t = (Thing *)cap_alloc(sizeof *t);
+        mt.made[i] = t;
+        t->id = i;
+        t->name = msg_rand(4) ? msg_text(i) : literal; cap_gc_wb(t);
+        t->kids = cap_list_new(); cap_gc_wb(t);
+        t->by = cap_map_new(); cap_gc_wb(t);
+        t->counts = cap_map_new(); cap_gc_wb(t);
+        t->ints = cap_list_new(); cap_gc_wb(t);
+        t->bits = cap_blist_new(); cap_gc_wb(t);
+    }
+    for (int i = 0; i < mt.n; i++) {
+        Thing *t = mt.made[i];
+        if (msg_rand(3)) { t->next = mt.made[msg_rand((uint32_t)mt.n)]; cap_gc_wb(t); }
+        for (uint32_t k = msg_rand(7); k > 0; k--) cap_list_push(t->kids, cap_vp(mt.made[msg_rand((uint32_t)mt.n)]));
+        for (uint32_t k = msg_rand(12); k > 0; k--) cap_map_set(t->by, msg_text(k), cap_vp(mt.made[msg_rand((uint32_t)mt.n)]));
+        if (msg_rand(2)) (void)cap_map_remove(t->by, msg_text(1));
+        for (uint32_t k = msg_rand(30); k > 0; k--) { cap_map_set(t->counts, msg_text(k * 7), cap_vi(k)); cap_ilist_push(t->ints, k * 3); cap_blist_push(t->bits, k % 3 == 0); }
+        if (msg_rand(2)) {
+            Either *e = (Either *)cap_alloc(sizeof *e);
+            e->tag = msg_rand(2);
+            if (e->tag == 0) { e->left = mt.made[msg_rand((uint32_t)mt.n)]; e->n = i; } else e->right = t->name;
+            cap_gc_wb(e);
+            t->e = e; cap_gc_wb(t);
+        }
+    }
+    Note *note = (Note *)cap_alloc(sizeof *note);
+    note->one = mt.made[0]; note->two = mt.made[0]; note->n = 77; note->text = mt.made[0]->name;
+    cap_gc_wb(note);
+    mt.sender_note = note;
+    mt.fits = cap_parcel_make(&msg_table, SH_NOTE, note, mt.from, mt.to, &mt.parcel);
+}
+
+/* The sender goes on using what it sent. */
+static void msg_disturb(void *arg) {
+    (void)arg;
+    for (int i = 0; i < mt.n; i++) {
+        Thing *t = mt.made[i];
+        t->id = -1; t->name = NULL; t->next = NULL;
+        if (t->kids->len) t->kids->items[0] = cap_vp(NULL);
+        if (t->ints->len) t->ints->items[0] = cap_vi(-5);
+        cap_map_set(t->counts, msg_text(7), cap_vi(-5));
+    }
+}
+
+static int msg_text_ok(const CapStr *s, int64_t n) {
+    CapStr *w = msg_text(n);
+    int same = (s->len == w->len && memcmp(s->data, w->data, (size_t)w->len) == 0 && cap_heap_holds(mt.to, (uintptr_t)s));
+    return same || (s->len == 9 && memcmp(s->data, "a literal", 10) == 0 && !cap_heap_holds(mt.to, (uintptr_t)s));
+}
+
+/* The receiver's copy is the same graph: each object once, every link where the sender's was. The
+   links are found again from the same random numbers the sender used. */
+static int msg_bad;
+static Thing *msg_is(Thing *t, uint32_t id) {
+    if (!t || t->id != (int64_t)id || !cap_heap_holds(mt.to, (uintptr_t)t)) { msg_bad = 1; return NULL; }
+    if (mt.seen[id] && mt.seen[id] != t) { msg_bad = 1; return NULL; }
+    if (mt.seen[id]) return t;
+    mt.seen[id] = t;
+    return t;
+}
+static void msg_reach(Thing *t) {
+    /* Record every copy first, by a list of its own: ids tell which is which. */
+    static Thing *todo[MSG_THINGS + 1];
+    int n = 0;
+    if (msg_is(t, 0)) todo[n++] = t;
+    for (int i = 0; i < n; i++) {
+        Thing *x = todo[i], *out[64];
+        int k = 0;
+        if (x->next) out[k++] = x->next;
+        for (int64_t j = 0; j < x->kids->len; j++) out[k++] = (Thing *)x->kids->items[j].p;
+        for (int64_t j = 0; j < x->by->used; j++) if (x->by->keys[j]) out[k++] = (Thing *)x->by->vals[j].p;
+        if (x->e && x->e->tag == 0) out[k++] = x->e->left;
+        for (int j = 0; j < k; j++) {
+            if (!out[j] || out[j]->id < 0 || out[j]->id >= mt.n) { msg_bad = 1; return; }
+            int fresh = !mt.seen[out[j]->id];
+            if (msg_is(out[j], (uint32_t)out[j]->id) && fresh) todo[n++] = out[j];
+        }
+    }
+}
+static void msg_check(void *arg) {
+    (void)arg;
+    Note *note = (Note *)mt.got;
+    memset(mt.seen, 0, sizeof mt.seen);
+    msg_bad = 0;
+    if (note->one != note->two || note->n != 77 || note->text != note->one->name) msg_bad = 1;
+    msg_reach(note->one);
+    mt.rng = (uint32_t)(uintptr_t)arg;
+    for (int i = 0; i < mt.n; i++) (void)msg_rand(4);
+    for (int i = 0; i < mt.n; i++) {
+        Thing *t = mt.seen[i];           /* NULL if the message did not reach it */
+        if (t && !msg_text_ok(t->name, i)) msg_bad = 1;
+        if (msg_rand(3)) { uint32_t to = msg_rand((uint32_t)mt.n); if (t) msg_is(t->next, to); } else if (t && t->next) msg_bad = 1;
+        uint32_t kids = msg_rand(7);
+        if (t && (t->kids->cap != t->kids->len || t->ints->cap != t->ints->len || t->bits->cap != t->bits->len || t->by->cap != t->by->used)) msg_bad = 1;
+        if (t && (t->kids->len != (int64_t)kids || !cap_heap_holds(mt.to, (uintptr_t)t->kids))) { msg_bad = 1; return; }
+        for (uint32_t k = 0; k < kids; k++) { uint32_t to = msg_rand((uint32_t)mt.n); if (t) msg_is((Thing *)t->kids->items[k].p, to); }
+        uint32_t by = msg_rand(12), want[13];
+        for (uint32_t k = by; k > 0; k--) want[k] = msg_rand((uint32_t)mt.n);
+        int removed = (int)msg_rand(2);
+        if (t) {
+            if (t->by->len != (int64_t)by - (removed && by ? 1 : 0)) msg_bad = 1;
+            for (uint32_t k = by; k > 0; k--) {
+                void *v = cap_map_get_p(t->by, msg_text(k));
+                if (k == 1 && removed) { if (v) msg_bad = 1; } else msg_is((Thing *)v, want[k]);
+            }
+        }
+        uint32_t c = msg_rand(30);
+        if (t) {
+            if (t->counts->len != (int64_t)c || t->ints->len != (int64_t)c || t->bits->len != (int64_t)c) { msg_bad = 1; return; }
+            for (uint32_t k = c; k > 0; k--) {
+                CapOptI v = cap_map_get_oi(t->counts, msg_text(k * 7));
+                if (!v.has || v.v != (int64_t)k || t->ints->items[c - k].i != (int64_t)k * 3 || t->bits->items[c - k] != (k % 3 == 0)) msg_bad = 1;
+            }
+        }
+        if (msg_rand(2)) {
+            uint32_t tag = msg_rand(2), left = tag == 0 ? msg_rand((uint32_t)mt.n) : 0;
+            if (t && (!t->e || t->e->tag != (int64_t)tag)) { msg_bad = 1; return; }
+            if (t && tag == 0) { msg_is(t->e->left, left); if (t->e->n != i || t->e->right) msg_bad = 1; }
+            if (t && tag == 1 && (t->e->right != t->name || t->e->left)) msg_bad = 1;
+        } else if (t && t->e) msg_bad = 1;
+    }
+}
+
+/* The receiver changes its copy: collections grow out of the message's blocks. */
+static void msg_change(void *arg) {
+    (void)arg;
+    Thing *t = ((Note *)mt.got)->one;
+    for (int64_t k = 0; k < 500; k++) {
+        cap_list_push(t->kids, cap_vp(t));
+        cap_map_set(t->counts, msg_text(1000 + k), cap_vi(k));
+        cap_map_set(t->by, msg_text(1000 + k), cap_vp(t));
+        Thing *n = (Thing *)cap_alloc(sizeof *n);   /* a young object that only a message block holds */
+        n->id = k; n->next = t->next; cap_gc_wb(n);
+        t->next = n; cap_gc_wb(t);
+        (void)cap_alloc_atomic(200);
+    }
+}
+static void msg_changed(void *arg) {
+    (void)arg;
+    Thing *t = ((Note *)mt.got)->one, *n = t->next;
+    msg_bad = 0;
+    for (int64_t k = 499; k >= 0; k--, n = n ? n->next : NULL) if (!n || n->id != k) { msg_bad = 1; return; }
+    for (int64_t k = 0; k < 500; k++) {
+        CapOptI v = cap_map_get_oi(t->counts, msg_text(1000 + k));
+        if (!v.has || v.v != k || cap_map_get_p(t->by, msg_text(1000 + k)) != t) msg_bad = 1;
+    }
+}
+
+static void msg_take(void) { mt.got = cap_parcel_take(&mt.parcel, mt.to); }
+
+static void msg_heaps(size_t from, size_t to) {
+    memset(&mt, 0, sizeof mt);
+    mt.from = cap_heap_open(from); mt.to = cap_heap_open(to);
+    CHECK(mt.from && mt.to);
+    for (int i = 0; i < MSG_THINGS; i++) cap_heap_root(mt.from, (void **)&mt.made[i]);
+    cap_heap_root(mt.from, &mt.sender_note);
+    cap_heap_root(mt.to, &mt.got);
+}
+static void msg_close(void) {
+    cap_heap_close(mt.from);
+    cap_heap_close(mt.to);
+}
+
+/* A list of a million things: the walk must not recurse. */
+static void msg_build_chain(void *arg) {
+    int64_t n = *(int64_t *)arg;
+    Thing *head = NULL;
+    for (int64_t i = 0; i < n; i++) {
+        Thing *t = (Thing *)cap_alloc(sizeof *t);
+        t->id = i; t->next = head; cap_gc_wb(t);
+        head = t;
+        mt.made[0] = head;
+    }
+    Note note = {head, NULL, 0, NULL};
+    mt.fits = cap_parcel_make(&msg_table, SH_NOTE, &note, mt.from, mt.to, &mt.parcel);
+}
+
+static void msg_foreign(void) {
+    Note note = {(Thing *)mt.got, NULL, 0, NULL};
+    (void)cap_parcel_make(&msg_table, SH_NOTE, &note, mt.from, mt.to, &mt.parcel);
+}
+
+static void msg_build_address(void *arg) {
+    (void)arg;
+    void *record = cap_net_address_text("[2a00:1450::1]:443", 18);
+    CHECK(record != NULL);
+    mt.sender_note = record;
+    mt.fits = cap_parcel_make(&msg_table, SH_NOTE2, &record, mt.from, mt.to, &mt.parcel);
+}
+
+static void trigger_msg_close(void) { cap_heap_close(mt.to); }
+static void msg_hoard(void *arg) {
+    (void)arg;
+    for (;;) { Thing *t = (Thing *)cap_alloc(sizeof *t); t->next = (Thing *)mt.got; cap_gc_wb(t); mt.got = t; }
+}
+static void trigger_msg_hoard(void) { cap_heap_run(mt.to, msg_hoard, NULL); }
+static void msg_garbage(void *arg) { (void)arg; for (int i = 0; i < 100; i++) (void)cap_alloc_atomic(9000); }
+
+/* Thousands of small messages between two collections, taken in any order: every block is found, by
+   its first and its last byte, and the runs that hold them stay few. */
+#define MANY_NOTES 6000
+static void msg_build_note(void *arg) {
+    Note note = {NULL, NULL, 5, NULL};
+    mt.fits = cap_parcel_make(&msg_table, SH_NOTE, &note, mt.from, mt.to, (CapParcel *)arg);
+}
+static void test_many_messages(void) {
+    static CapParcel waiting[MANY_NOTES];
+    static uintptr_t root[MANY_NOTES];
+    msg_heaps((size_t)16 << 20, (size_t)16 << 20);
+    mt.rng = 9;
+    int made = 1;
+    for (int i = 0; i < MANY_NOTES; i++) { cap_heap_run(mt.from, msg_build_note, &waiting[i]); made &= mt.fits == CAP_FITS; }
+    CHECK(made);
+    for (int i = MANY_NOTES - 1; i > 0; i--) {
+        uint32_t j = msg_rand((uint32_t)i + 1);
+        CapParcel t = waiting[i]; waiting[i] = waiting[j]; waiting[j] = t;
+    }
+    int found = 1, ordered = 1, runs = 0;
+    for (int i = 0; i < MANY_NOTES; i++) {
+        root[i] = (uintptr_t)cap_parcel_take(&waiting[i], mt.to);
+        if (mt.to->nrun > runs) runs = mt.to->nrun;
+        uint32_t j = msg_rand((uint32_t)i + 1);
+        found &= cap_heap_holds(mt.to, root[i]) && cap_heap_holds(mt.to, root[j]) && cap_heap_holds(mt.to, root[j] + sizeof(Note) - 1);
+    }
+    for (int k = 0; k <= mt.to->nrun; k++)
+        for (size_t i = (k ? mt.to->run[k - 1] : 0) + 1; i < (k < mt.to->nrun ? mt.to->run[k] : mt.to->nlarge); i++)
+            ordered &= (uintptr_t)mt.to->large[i - 1].base < (uintptr_t)mt.to->large[i].base;
+    CHECK(found && ordered && mt.to->nlarge == MANY_NOTES);
+    CHECK(runs > 0 && runs <= 13);          /* log2 of 6000 */
+    mt.got = (void *)root[17];
+    cap_heap_collect_at_rest(mt.to, 1);
+    CHECK(mt.to->nlarge == 1 && mt.to->nrun == 0 && ((Note *)mt.got)->n == 5);
+    msg_close();
+}
+
+static void test_messages(void) {
+    size_t limit = cap_gc.max_heap;
+    CHECK(cap_heap_reserve((size_t)1 << 30));
+    /* Random graphs, with every collector check on, survive what sender and receiver do next. */
+    for (uint32_t seed = 1; seed <= 25; seed++) {
+        msg_heaps((size_t)16 << 20, (size_t)16 << 20);
+        mt.from->gen_verify = mt.to->gen_verify = 1;
+        mt.from->stress = seed % 5 == 0 ? 97 : 0;
+        mt.n = seed < 4 ? (int)seed : MSG_THINGS;
+        mt.rng = seed;
+        size_t main_total = cap_gc.total;
+        cap_heap_run(mt.from, msg_build, NULL);
+        CHECK(mt.fits == CAP_FITS && mt.to->reserved == mt.parcel.bytes && mt.to->heap == 0);
+        CHECK(cap_gc.total == main_total);
+        size_t bytes = mt.parcel.bytes;
+        cap_heap_run(mt.from, msg_disturb, NULL);
+        cap_heap_collect_at_rest(mt.from, 1);
+        msg_take();
+        CHECK(mt.to->reserved == 0 && mt.to->heap == bytes && mt.parcel.root == NULL);
+        mt.to->stress = 211;
+        cap_heap_run(mt.to, msg_check, (void *)(uintptr_t)seed);
+        CHECK(!msg_bad);
+        cap_heap_collect_at_rest(mt.to, seed & 1);
+        cap_heap_run(mt.to, msg_check, (void *)(uintptr_t)seed);
+        CHECK(!msg_bad);
+        cap_heap_run(mt.to, msg_change, NULL);
+        cap_heap_collect_at_rest(mt.to, 0);
+        cap_heap_run(mt.to, msg_changed, NULL);
+        CHECK(!msg_bad);
+        mt.got = NULL;
+        cap_heap_collect_at_rest(mt.to, 1);
+        CHECK(mt.to->live == 0 && mt.to->nlarge == 0);
+        msg_close();
+    }
+    test_many_messages();
+    /* Long chains, and the three answers a sender can get. */
+    msg_heaps((size_t)256 << 20, (size_t)128 << 20);
+    int64_t n = 1000000;
+    cap_heap_run(mt.from, msg_build_chain, &n);
+    CHECK(mt.fits == CAP_FITS);
+    CHECK(mt.parcel.bytes >= (size_t)n * sizeof(Thing) && mt.parcel.bytes < (size_t)n * (sizeof(Thing) + 16) + 4096);
+    cap_heap_run(mt.from, msg_build_chain, &n);          /* a second does not fit beside the first */
+    CHECK(mt.fits == CAP_HEAP_FULL && mt.to->pressed && mt.parcel.root == NULL);
+    cap_heap_unpromise(mt.to, mt.to->reserved);          /* the first: its blocks are left to the process */
+    msg_close();
+
+    msg_heaps((size_t)16 << 20, (size_t)1 << 20);
+    n = 20000;
+    cap_heap_run(mt.from, msg_build_chain, &n);
+    CHECK(mt.fits == CAP_TOO_LARGE && mt.to->reserved == 0);
+    /* Dropping gives the room back. */
+    n = 6000;
+    cap_heap_run(mt.from, msg_build_chain, &n);
+    CHECK(mt.fits == CAP_FITS && mt.to->reserved > 0);
+    CHECK(expect_runtime_panic(trigger_msg_close));
+    cap_parcel_drop(&mt.parcel, mt.to);
+    CHECK(mt.to->reserved == 0 && mt.parcel.bytes == 0);
+    /* A receiver whose quota is taken by garbage refuses once, then makes room. */
+    mt.to->threshold = (size_t)1 << 30;
+    cap_heap_run(mt.to, msg_garbage, NULL);
+    cap_heap_run(mt.from, msg_build_chain, &n);
+    CHECK(mt.fits == CAP_HEAP_FULL && mt.to->pressed);
+    cap_heap_rest(mt.to);
+    cap_heap_run(mt.from, msg_build_chain, &n);
+    CHECK(mt.fits == CAP_FITS && !mt.to->pressed);
+    /* What is promised to a message cannot be allocated by the receiver: it always fits. */
+    CHECK(expect_runtime_panic(trigger_msg_hoard));
+    mt.got = NULL;
+    msg_take();
+    CHECK(mt.to->heap <= mt.to->max_heap && ((Note *)mt.got)->one->id == n - 1);
+    /* An object of another heap is never copied as if it were the sender's. */
+    CHECK(expect_runtime_panic(msg_foreign));
+    msg_close();
+
+    msg_heaps((size_t)1 << 20, (size_t)1 << 20);
+    cap_heap_run(mt.from, msg_build_address, NULL);
+    CHECK(mt.fits == CAP_FITS);
+    msg_take();
+    CapHost *a = *(CapHost **)mt.got, *b = (CapHost *)mt.sender_note;
+    CHECK(a != b && a->kind == CAP_HK_NET_ADDRESS && a->fd == -1 && a->size == 443 && a->domain == 6 && memcmp(a->sa, b->sa, 16) == 0);
+    msg_close();
+    CHECK(cap_gc.next == NULL && cap_heap_pool == (size_t)1 << 30);
+    cap_heap_pool = 0;
+    cap_gc.max_heap = limit;
+}
+
 /* Every test runs in this frame, which at -O2 holds the inlined locals of many tests (over 70 KB on
    arm64 macOS). It is laid over stack that dyld used before main, so its slots start out holding
    dyld's words, some pointing into memory that mmap later gives the collector again; main clears
@@ -3611,6 +3988,7 @@ __attribute__((noinline)) static int run_unit_tests(void) {
 #endif
     test_actor_heaps();
     test_actor_heap_quarantine();
+    test_messages();
     test_worker_state();
     test_worker_output();
 #ifndef CAP_ASAN
