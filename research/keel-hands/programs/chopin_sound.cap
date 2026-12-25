@@ -1,7 +1,7 @@
 // The sound of the Etude as these hands play it.     chopin_sound OUT.wav TEMPO BARS
 int whole_(Tainted a,int most){for(int i=0;i<=most;i+=1){if(a==$"{i}"){return i;}}return -1;}
 int main(){List<Tainted> a=args(3,4096,4200);if(a.len()!=3){return 2;}int tempo=whole_(a[1],200);int bars=whole_(a[2],8);if(tempo<20||bars<1){return 2;}
-    Pianist p=pianist(tempo,bars,1000);int end=LEAD_IN+p.beat*bars*4+2600;p.run(end-1800);List<int> l=silence_(end);List<int> r=silence_(end);Voice_ v=voice_();
+    Pianist p=practised(tempo,bars,1000);int end=LEAD_IN+p.beat*bars*4+2600;p.run(end-1800);List<int> l=silence_(end);List<int> r=silence_(end);Voice_ v=voice_();
     // The pedal is down for each bar and changed at the next, as printed.
     for(int i=0;i<p.blows.len();i+=1){Blow b=p.blows[i];if(b.at_<LEAD_IN-60){continue;}int bar=(b.at_-LEAD_IN+60)/(p.beat*4);int until=LEAD_IN+(bar+1)*p.beat*4+40;if(bar+1>=bars){until=end;}until=p.rings(b.midi,until,end);v.strike_(l,b.at_,b.midi,b.hard,until,1);v.strike_(r,b.at_,b.midi,b.hard,until,-1);}
     roomed(l,0);roomed(r,1);int most=1;for(int i=0;i<l.len();i+=1){most=m_max(most,m_max(m_abs(l[i]),m_abs(r[i])));}for(int i=0;i<l.len();i+=1){l[i]=l[i]*1024/(most>>10)*13;r[i]=r[i]*1024/(most>>10)*13;}

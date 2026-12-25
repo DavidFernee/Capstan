@@ -4,7 +4,7 @@
 //
 // The piano is that library's, unchanged. Its own keys, which are carved in one piece with it, are taken out and these put in their place.
 const int LOW_X=5645;const int WHITE_TOP=7250;const int FRONT_Z=-3110;                    // where its lowest key is, tenths of a millimetre
-At_ at_piano(Part_ p,int up){int x=LOW_X-p.arm;int z=FRONT_Z+key_front(p.side)+p.track(p.fore,up);int y=WHITE_TOP-key_top(p.side)+p.lift(up);P3 o=p3(x*PER_MM/10,y*PER_MM/10,z*PER_MM/10);int k=1-2*p.side;return new At_{o:o,x:p3(0,k*WHOLE,0),y:p3(0,0,-WHOLE),z:p3(-k*WHOLE,0,0)};}
+At_ at_piano(Part_ p,int up){int x=LOW_X-p.arm;int z=FRONT_Z+key_front(p.way)+p.track(p.fore,up);int y=WHITE_TOP-key_top(p.way)+p.lift(up);P3 o=p3(x*PER_MM/10,y*PER_MM/10,z*PER_MM/10);int k=1-2*p.side;return new At_{o:o,x:p3(0,k*WHOLE,0),y:p3(0,0,-WHOLE),z:p3(-k*WHOLE,0,0)};}
 bool in_keys(Carved f,int v){int x=m_abs(f.pos[v*3]);int y=f.pos[v*3+1];int z=f.pos[v*3+2];int u=PER_MM;return x<578*u&&y>703*u&&y<742*u&&z> -313*u&&z< -151*u;}
 export Carved piano_without_keys(){Carved f=upright_piano().piece().f;Carved o=carved();o.pos=f.pos;o.nor=f.nor;for(int i=0;i<f.grain.len();i+=3){o.grain.push(f.grain[i+1]);o.grain.push(f.grain[i]);o.grain.push(f.grain[i+2]);}         // our timber wants its length second
     for(int i=0;i<f.parts.len();i+=1){Stock_ s=f.parts[i];int matter=OF_KEY;int which=s.which;int rough=450;if(s.matter==MATTER_WOOD){matter=OF_TIMBER;which=0x5B3118;}if(s.matter==MATTER_METAL){matter=OF_STEEL;rough=300;}if(s.matter==MATTER_CLOTH){matter=OF_CLOTH;}if(s.matter==MATTER_PAPER){rough=850;}int p=o.part(matter,which,s.seed);o.parts[p].extra=rough;}
@@ -17,5 +17,8 @@ export Carved played_keys(Pianist p){Carved f=carved();int ivory=f.part(OF_KEY,0
     size_up(f);return f;}
 export Camera_ recital(Pianist p,int cell,int view,bool bare){
     P3 to=p3(-70*PER_MM,762*PER_MM,-300*PER_MM);Camera_ c=hand_camera(to,204,32,1180,42,0x3A2E27,0x2A1E18);if(view==1){Part_ r=p.parts[1];to=p3((LOW_X-r.arm)*PER_MM/10,748*PER_MM,-275*PER_MM);c=hand_camera(to,236,26,700,62,0x3A2E27,0x2A1E18);}
+    if(view==3){to=p3((LOW_X-4900)*PER_MM/10,742*PER_MM,-290*PER_MM);c=hand_camera(to,205,34,900,56,0x3A2E27,0x2A1E18);}                       // both hands, from over the player's shoulder
+    if(view==2){Part_ r=p.parts[1];to=p3((LOW_X-r.arm)*PER_MM/10,752*PER_MM,-255*PER_MM);c=hand_camera(to,146,9,620,62,0x3A2E27,0x2A1E18);}                    // from the thumb's side, low, to see it go under
+
     for(int s=0;s<2;s+=1){Part_ q=p.parts[s];At_ base=at_piano(q,p.t);Fleshed f=seen_hand(q.h,base,q.side,somebody(170,520,120,years_old(38),61),cell,new List<Solid_>(),bare);f.stand(c);if(!bare){c.stand(long_sleeve(base,58,38,0x1B1D24,8+s));}}
     c.sun_r=1150;c.sun_g=1100;c.sun_b=1010;c.stand(piano_without_keys());c.stand(played_keys(p));return c;}
