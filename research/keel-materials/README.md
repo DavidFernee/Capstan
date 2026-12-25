@@ -1713,10 +1713,50 @@ On a thicker spar the same winding is steeper grain: go by the slope, which is t
 
 - **ASSUMED:** tearing takes [1,050 joules a square metre](https://rd.springer.com/chapter/10.1007/978-981-10-9017-2_3), measured in spruce; the wood is as stiff in shear one way as the other; one straight split; the Handbook's rows, made for sawn timber, hold for a round spar. They are likely to be too hard on it: [knots and spiral grain are said to weaken round timber little](https://webarchive.library.unt.edu/eot2008/20090115200442/http:/www.fpl.fs.fed.us/documnts/pdf2000/wolfe00d.pdf) when it is left as it grew. A mast is shaved, which cuts its outer fibres, so it lies somewhere between.
 - **Tests on old sawn beams differ:** [Douglas fir timbers split at the heart](https://research.fs.usda.gov/treesearch/5746), 140 by 184 mm, were about 15% weaker in bending and no less stiff; and [old railway bridge beams](https://webarchive.library.unt.edu/eot2008/20090115200141/http:/www.fpl.fs.fed.us/documnts/pdf2003/falk03a.pdf) mostly failed in shear, from their splits. This library would give neither. Why the first were weaker is not known here: so do not read "loses nothing" as proved.
-- **Left out:** bolts, sheaves and holes, where splits do start and do harm; rot, which a deep split lets in, and which is the greater danger; many splits at once; a load that comes and goes.
+- **Left out:** bolts, sheaves and holes, where splits do start and do harm (stage 4zx has what they cut away, not the splits); rot, which a deep split lets in, and which is the greater danger; many splits at once; a load that comes and goes.
 - **Never compared with a split spar broken on purpose.**
 - **Read in summaries and search extracts,** not in the papers.
 - **Not for deciding whether a real spar is safe.** A surveyor or rigger should look at it.
+
+## Stage 4zx: bolt holes and sheave slots (`lib/bored.cap`)
+
+**It matters most which way a hole faces.** A 20 mm bolt hole through the middle of a 150 mm spar takes 22% of its strength in bending if it opens on the stretched and pressed sides, and almost nothing if it lies across at mid depth.
+
+| Bolt hole through a 150 mm spar | Strength left, hole facing the bend | Lying across |
+|---|---|---|
+| 10 mm | 89% | all |
+| 16 mm | 82% | all |
+| 20 mm | 78% | all |
+| 25 mm | 73% | 99% |
+| 38 mm | 60% | 97% |
+
+To be as strong as a whole one of 150 mm, a spar with a 20 mm hole facing the bend must be 162 mm thick.
+
+**A sheave slot, 200 mm long, through a 150 mm spar:**
+
+| Slot wide | Strength left, slot facing the bend | Bent across it, reach 2 m | Bent across it, reach 0.5 m | Section left, pressed endways | What a 16 mm pin bears in Oregon |
+|---|---|---|---|---|---|
+| 20 mm | 78% | 87% | 63% | 83% | 76 kN |
+| 30 mm | 68% | 84% | 58% | 75% | 70 kN |
+| 40 mm | 58% | 80% | 53% | 66% | 64 kN |
+| 50 mm | 49% | 75% | 47% | 58% | 58 kN |
+
+Bent across the slot, each cheek also bends by itself, more so the longer the slot and the greater the sideways force. The reach is how far off that force acts: near a mast's head it is short, and there the slot costs most of what it does, though the bending there is small.
+
+**The rule is the wood that is left,** with nothing more taken off for the crowding of stress at the hole's edge. [Tests on beams of glued veneer](https://www.apawood.org/Data/Sites/1/documents/technicalresearch/MAT-012-04_Effect-of-Holes-on-the-Structural-Capacities-of-LVL_FullPaper.pdf), 302 mm deep, bear that out:
+
+| Hole through the side | They kept, on average | This gives |
+|---|---|---|
+| A third of the depth, in the middle | 95% | 96% |
+| Two thirds, in the middle | 69% | 70% |
+| A third, near the stretched edge | 71% (weakest 68%) | 64% |
+
+- **Tests on whole poles were kinder.** [Holes of 16 to 22 mm in poles of about 250 mm](https://fpj.kglmeridian.com/view/journals/fpro/64/7-8/article-p300.xml) made no difference that could be told from the scatter, 12 to 21%; this would take off up to about 10 to 14%. So it may be a little harsh on round spars.
+- **ASSUMED:** solid round wood goes by the same rule as veneer beams; the cheeks of a slot are posts fixed at both its ends that share the force alike; nothing helps that fills the hole. How near the edge the tested holes were was not in what was read: 44.5 mm gives the paper's own sums, and is used.
+- **Left out:** splits that start at a bolt or a slot's corner, and bolts pulled along or across the grain near an end; the bending of the pin itself; wear of the cheeks; water and rot in a hole, which on a ship is the usual end of it; holes off the middle in round spars; twisting; shear in very short spars; loads that come and go.
+- **Checks.** Holes against sums over a grid of 16 million points worked separately in Python; the slot against the same formula worked separately, not against a finer method or a test.
+- **Read in summaries and search extracts,** not in the papers.
+- **Not for deciding whether a real spar is safe,** or where to drill one.
 
 ## Stage 5: marks to be drawn (`lib/marks.cap`), and a demonstration
 
