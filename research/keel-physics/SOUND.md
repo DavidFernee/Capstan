@@ -34,8 +34,30 @@ From [Principles of Vibration, table C.1](https://www.globalspec.com/reference/7
 - What is struck does not move while it is struck, and nothing dents.
 - How well a bar is heard is a simple rule for a thin bar in air, not worked out from the air itself. There is no room round it.
 - Thick or short bars come out too high, since the rule takes them as thin.
-- The ground has no stiffness or damping in the materials library yet, so it cannot be struck.
 - The crash model is too smooth to make its own noise: it has no folding or tearing.
+
+# Trodden ground
+
+`lib/trodden.cap` works out the thud of ground under a foot, hoof or pad from the push, the area that bears and what the ground is made of (`research/keel-materials/lib/ground.cap`).
+
+```
+Thud t=thud(loess_(),area);                    // the ground; the area, m2
+List<int> s=t.sounds(push,rate,samples,away);  // newtons sample by sample; metres. Pascals sample by sample
+```
+
+The ground is a deep, even, springy block under a round foot (Lysmer and Richart 1966): a spring, held back by the waves that run off into it. Those waves carry off so much more than is lost inside the ground that its own damping is left out. The sound is that of a small patch moving in a flat floor. It follows that softer ground thuds louder and lower for the same push.
+
+| 5,000 N coming and going in 12 ms on 100 cm2, heard at 1 m | Sinks | Loudest | Figures |
+|---|---|---|---|
+| Firm loess | 0.13 mm | 0.033 Pa | measured, in China |
+| Loess trodden to dust | 1.06 mm | 0.27 Pa | **supposed** |
+| Dry sand | 0.40 mm | 0.10 Pa | **supposed** |
+| Rolled gravel | 0.19 mm | 0.049 Pa | **supposed** |
+| Stony ground | 0.08 mm | 0.020 Pa | **supposed** |
+
+What matters most is how fast a shake goes through the ground, and it was found for firm loess only. The rest are round guesses and `supposed` says so in the code. Eight checks in `programs/trodden_checks.cap` compare the arithmetic with the formulas by hand. **No real footfall has been compared.**
+
+Only the thud is here: no crunch of stones, hiss of sand, clink of a shoe or echo. A foot that digs in loses energy that this does not count, so the loud soft grounds are probably too loud.
 
 # Forces at touches
 

@@ -252,6 +252,8 @@ short=$(bytes marks_checks short); long=$(bytes marks_checks long)
 if [ -n "$short" ] && [ "$short" = "$long" ]; then echo "PASS: marks filled in 1,000 times and 100,000: the same $short bytes allocated"; else echo "FAIL: 1,000 marks allocate '$short' bytes and 100,000 '$long'"; bad=1; fi
 make_ precious_checks $PRECIOUS $PROOF "$N/programs/precious_checks.cap"
 "$N/build/precious_checks" || bad=1
+make_ replicas_checks $STUFFS "$N/lib/replicas.cap" $PROOF "$N/programs/replicas_checks.cap"
+"$N/build/replicas_checks" || bad=1
 make_ figures $STUFFS "$N/programs/figures.cap"; "$N/build/figures" > "$N/build/FIGURES.md"
 if cmp -s "$N/build/FIGURES.md" "$N/FIGURES.md"; then echo "PASS: FIGURES.md is what the library says"; else echo "FAIL: FIGURES.md differs from the library: copy build/FIGURES.md over it"; bad=1; fi
 # Top-level names are unique across a program, so it must build together with the physics engine, the planked ship and everything that draws.

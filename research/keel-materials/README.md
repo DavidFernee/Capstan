@@ -2262,3 +2262,18 @@ For clothes and jewellery. They are kept off `every_stuff()`'s list, so `FIGURES
 | | | | Cotton crepe | 73 | 57 |
 
 The wools and cottons miss by 9 points on average, as the cloth library already did. **The silks miss by 19,** and it is not known why. Their friction in bending is misprinted in the paper, so half the bending stiffness was guessed for it; the paper's drape test may also not be the one the solver copies.
+
+## Tall ship replicas (`lib/replicas.cap`)
+
+European oak, celery top pine and Monterey cypress, with weight, bending, stiffness and crushing green and dry, for the replicas built in Australia. `replicas_checks` compares one derived figure with a measurement.
+
+| | Dry, kg/m3 | Green | Soaked through | Bending, green and dry, MPa |
+|---|---|---|---|---|
+| European oak | 655 to 713 | 977 | 1,180 | 61.6; 86 to 94 |
+| Celery top pine | 650 | 1,050 | 1,184 | 69; 98 |
+| Monterey cypress | 480 | 820 | 1,136 | 53; 74 |
+
+- **Soaked through** is worked out: every pore full of water. A ship's planks lie somewhere between green and this.
+- **ASSUMED:** that green European oak crushes at half what it bears dry. No test of it was found.
+- **Duradon sailcloth:** weights only, 450 to 640 g/m2. Its makers publish no strength.
+- **Ship's flax canvas:** no test of canvas by its naval numbers was found. The library's flax canvas comes from two lighter cloths, 214 and 287 g/m2.

@@ -29,7 +29,7 @@ Written before the program first ran, though after rough sums by hand for the fi
 
 ## Results
 
-14 meet the aim and 8 miss it. One of the 14 is the test its curve was made from, so it is not a prediction.
+16 meet the aim and 6 miss it. One of the 14 is the test its curve was made from, so it is not a prediction.
 
 **A 130 ton locomotive into the side of a standing 1973 sedan** ([FRA-OR&D-76-03](https://rosap.ntl.bts.gov/view/dot/11113), 1975). The car's side is the average for full-size cars in the CRASH3 program, A 176.5 lb/in and B 47.1 lb/in2, as printed in [a 1993 paper](https://journal.nafe.org/ojs/index.php/nafe/article/download/519/489), whose table gives no units: they are taken from its program output.
 
@@ -59,7 +59,7 @@ In the last the real car rode up over the locomotive, which this cannot do.
 
 **A small car into a wall at 35 mph** (Toyota Yaris, NHTSA tests [5677](https://nrd-static.nhtsa.dot.gov/reports/vehdb/v00000/v05600/v05677R001.pdf) and [6221](https://nrd-static.nhtsa.dot.gov/reports/vehdb/v00000/v06200/v06221R001.pdf)). With class averages of the 1980s the dents are **40% and 28% too deep: missed**. Newer cars are stiffer. With a curve made from the first test, the second is out by -12%. So a modern vehicle needs one crash test of its own, which `tested_crush` turns into a curve.
 
-**Square steel tubes under a falling weight**, the crush worked out from the metal's strength alone ([Abramowicz and Jones 1984](https://www.academia.edu/34549065/Dynamic_axial_crushing_of_square_tubes), ten of their tests, read from a scan). **Six of ten miss**: all ten crush too far, by 31% on average and 69% at worst. The first peak of force is left out, and the strength of steel at speed is the lower of the two published ways of reckoning it. Neither was adjusted to fit.
+**Square steel tubes under a falling weight**, the crush worked out from the metal's strength alone ([Abramowicz and Jones 1984](https://www.academia.edu/34549065/Dynamic_axial_crushing_of_square_tubes), ten of their tests, read from a scan). **Four of ten miss.** Nine of the ten crush too far; the average is 23% too far and the worst 69%. (Until 25 December 2026 this said that six missed, by 31% on average. Every tube had been given a length of 240 mm; they are 100 to 289 mm long, and now have their own.) The first peak of force is left out, and the strength of steel at speed is the lower of the two published ways of reckoning it. Neither was adjusted to fit.
 
 **The arithmetic.** Train into train, energy adds up to 1 part in a million and momentum is kept. Struck off the middle, energy never rises; an earlier version gained 9 kJ in 28,500 when a patch slid off the coupler, which this check found. The same crash twice is the same to the last bit, and a step allocates nothing. The dent at 240 steps a second is 4% deeper than at 7,680.
 
