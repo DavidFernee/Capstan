@@ -1,0 +1,22 @@
+// Keel arms: figures. A dressed man made by dressed/muster.cap, read from his file and stood beside the pieces.
+//
+//   if(let f=man_in(dir,"figure-0270.csv")){f.joins(sc);}      sc: a Scene in the pieces' tenths of a millimetre
+//
+// The file is a table of whole numbers, looked over as it is read: ten that are for a horseman and are passed over, how many corners and triangles, the corners as place,
+// normal and colour, and the triangles. It is #1225's handed_over(), which #1233 reads too.
+const int BEFORE=12;const int A_CORNER=7;const int MOST_CORNERS=2000000;
+export struct GunMan { List<int> n;int corners;int triangles;
+    void joins(Scene s){int base=s.pos.len()/3;List<int> n=self.n;P3 lo=s.lo;P3 hi=s.hi;
+        for(int i=0;i<self.corners;i+=1){int o=BEFORE+i*A_CORNER;int x=n[o]*10;int y=n[o+1]*10;int z=n[o+2]*10;s.pos.push(x);s.pos.push(y);s.pos.push(z);for(int k=3;k<6;k+=1){s.nor.push(n[o+k]);}lo=p3(m_min(lo.x,x),m_min(lo.y,y),m_min(lo.z,z));hi=p3(m_max(hi.x,x),m_max(hi.y,y),m_max(hi.z,z));
+            int c=n[o+6];int kind=(c>>24)&3;int mat=WOVEN;if(kind==1){mat=SKINNED;}if(kind==2){mat=LEATHERY;}if(kind==3){mat=HAIRY;}
+            s.col.push((mat<<24)|((c&255)<<16)|(c&0xFF00)|((c>>16)&255));s.tex.push(m_clamp(n[o]+n[o+2]+20000,0,65535)|(m_clamp(n[o+1]*4,0,65535)<<16));}
+        int e=BEFORE+self.corners*A_CORNER;for(int i=0;i<self.triangles*3;i+=1){s.tri.push(base+n[e+i]);}s.lo=lo;s.hi=hi;}
+}
+export GunMan? man_in(Directory d,RelPath file){if(let t=dir_read(d,file,1<<25)){return man_from(t);}return none;}
+GunMan? man_from(Tainted t){
+    List<int> n=new List<int>();int v=0;bool any=false;bool minus=false;int len=t.len();
+    for(int i=0;i<=len;i+=1){int c=10;if(i<len){c=t.at(i);}if(c>=48&&c<=57){v=m_min(v*10+c-48,1<<40);any=true;}else if(c==45&&!any&&!minus){minus=true;}else if(c==44||c==10){if(any){if(minus){v=-v;}n.push(v);}v=0;any=false;minus=false;}else{return none;}}
+    if(n.len()<BEFORE||n[10]<3||n[10]>MOST_CORNERS||n[11]<1||n[11]>MOST_CORNERS||n.len()!=BEFORE+n[10]*A_CORNER+n[11]*3){return none;}int e=BEFORE+n[10]*A_CORNER;
+    for(int i=0;i<n[10];i+=1){int o=BEFORE+i*A_CORNER;for(int k=0;k<6;k+=1){int most=20000;if(m_abs(n[o+k])>most){return none;}}if(n[o+6]<0||n[o+6]>0x3FFFFFF){return none;}}for(int i=e;i<n.len();i+=1){if(n[i]<0||n[i]>=n[10]){return none;}}
+    return new GunMan{n:n,corners:n[10],triangles:n[11]};
+}
