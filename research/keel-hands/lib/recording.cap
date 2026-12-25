@@ -1,0 +1,46 @@
+// Keel hands: recording. What a hand really did, row by row, for whoever wants to learn from it: a robot's hand, or a check.
+//
+//   Recording r=recording("The Drunken Sailor",4);   every r.every ms: r.hand(t,0,h); r.touched(t,0,3,thing);   r.lines
+//
+// This is not what the hand was asked for, which is a wish, nor what the music needs, which is a movement. It is the joints, the forces
+// and the places that came of it, mistakes and all. IT IS SIMULATED: nobody's hand was measured to make it.
+//
+// Text, a row to a line, commas between, whole numbers only. The first field says what sort of row it is; the head of the file says the
+// same as this table. Places and pushes are in the palm's frame of the hand named (x out of its back, y to the elbow, z to its thumb),
+// or for the piano, whose keys do not go with the palm, the forearm's. A right hand's frame is a left one's in a mirror.
+//
+//   P  name, value                                               a fact about the whole recording
+//   J  joint, least, most                                        how far a joint goes, microradians
+//   H  t, hand, 22 angles, 22 speeds, 16 forces, 41 pulls, 15 tips
+//        microradians; milliradians a second; millinewtons on each piece of the hand; millinewtons in each muscle; micrometres, thumb first
+//   C  t, hand, thing, push x y z, sum of touches, gone down     millinewtons, the push of the hand on the thing; micrometres
+//   A  t, hand, along, up                                        where the arm has taken the wrist, micrometres
+//   B  t, pressure, ends apart, arms' pull                       a concertina's bellows: pascals, micrometres, millinewtons
+//   N  due, heard, hand, finger, thing, long                     a note: ms; heard is -1 if it was missed; finger 1 is the thumb
+//   X  t, hand, thing                                            something struck that should not have been
+export struct Recording { int every;List<string> lines;
+    void fact(string name,int v){self.lines.push($"P,{name},{v}");}
+    // The hand's size and where its joints stop: without these the angles mean little.
+    void body(Bones b,int strength){self.fact("hand_length_um",190*q_to(b.size,1000));self.fact("hand_stoutness_thousandths",b.stout);self.fact("muscle_strength_thousandths",strength);for(int j=0;j<BENDS;j+=1){self.lines.push($"J,{j},{micro_(least_(j))},{micro_(greatest_(j))}");}}
+    void hand(int t,int side,LivingHand h){List<string> l=new List<string>();l.push($"H,{t},{side}");for(int j=0;j<BENDS;j+=1){l.push($"{micro_(h.bend(j))}");}for(int j=0;j<BENDS;j+=1){l.push($"{milli_(h.speed(j))}");}for(int i=0;i<PIECES;i+=1){l.push($"{milli_(h.felt_by(i))}");}for(int m=0;m<h.sinews_();m+=1){l.push($"{milli_(h.pull(m))}");}
+        Seat_ palm=h.laid_().at_[0];for(int d=0;d<5;d+=1){P3 e=v_sub(h.tip(d),palm.o);l.push($"{micro_(v_dot(e,palm.x))},{micro_(v_dot(e,palm.y))},{micro_(v_dot(e,palm.z))}");}self.lines.push(join(l,","));}
+    // Only what is touched, or still on its way back up, gets a row.
+    void touched(int t,int side,int thing,Solid_ s,int gone){if(s.touch==0&&gone==0){return;}self.lines.push($"C,{t},{side},{thing},{milli_(s.push.x)},{milli_(s.push.y)},{milli_(s.push.z)},{milli_(s.touch)},{micro_(gone)}");}
+}
+export int micro_(int q){return thin_(q,1000000);}
+export int milli_(int q){return thin_(q,1000);}
+int thin_(int q,int n){int a=(q_abs(q)>>4)*n;int r=(a+(1<<23))>>24;if(q<0){return -r;}return r;}
+export Recording recording(string name,int every){Recording r=new Recording{every:every,lines:new List<string>()};r.lines.push("P,name,"+name);r.fact("simulated",1);r.fact("row_ms",every);return r;}
+// The shanty, recorded. A thing is a concertina button, 1 to 20 as players number them, or 21 for the air button.
+export Recording shanty_recorded(int tempo,int strength,int every){Player p=rehearsed(tempo,strength);Recording r=recording(p.music.name,every);r.body(p.b,strength);r.fact("beats_a_minute",tempo);
+    for(int t=0;t<p.music.ends+300;t+=1){p.tick();if(t%every!=0){continue;}r.lines.push($"B,{t},{q_to(p.box.push,1000)},{micro_(p.box.out)},{milli_(p.arms)}");
+        for(int s=0;s<2;s+=1){Grip_ g=p.hands[s];r.hand(t,s,g.h);for(int i=0;i<g.pegs.len();i+=1){if(i==10&&s==0){continue;}int n=21;if(i<10){n=button_at(s,i);}r.touched(t,s,n,g.pegs[i],g.pegs[i].slid);}}}
+    for(int i=0;i<p.music.l.len();i+=1){Stroke_ o=p.music.l[i];int heard=-1;if(o.done){heard=o.heard;}r.lines.push($"N,{o.at_},{heard},{hand_of(o.button)},{finger_for(o.button)},{o.button},{o.long_}");}
+    for(int i=0;i<p.log.len();i+=1){Opened_ o=p.log[i];if(!o.meant){r.lines.push($"X,{o.at_},{hand_of(o.button)},{o.button}");}}
+    r.fact("notes",p.music.l.len());r.fact("struck",p.struck);r.fact("wrong",p.wrong);return r;}
+// The etude, recorded. A thing is a key, by its midi number.
+export Recording etude_recorded(int tempo,int bars,int strength,int every){Pianist p=practised(tempo,bars,strength);Recording r=recording("Etude, op. 10 no. 1",every);r.body(p.b,strength);r.fact("beats_a_minute",tempo);r.fact("bars",bars);
+    for(int t=0;t<LEAD_IN+p.beat*4*bars+300;t+=1){p.tick();if(t%every!=0){continue;}for(int s=0;s<2;s+=1){Part_ q=p.parts[s];r.lines.push($"A,{t},{s},{q.arm*100},{q.lift(t)*100}");r.hand(t,s,q.h);for(int i=0;i<KEYS;i+=1){if(m_abs(p.x_of(i)-q.arm)<=1500){r.touched(t,s,i+LOWEST,q.touch_[i],p.keys[i].slid);}}}}
+    for(int s=0;s<2;s+=1){List<Note_> n=p.parts[s].n;for(int i=0;i<n.len();i+=1){if(n[i].quiet){continue;}int heard=-1;if(n[i].done){heard=n[i].heard;}r.lines.push($"N,{n[i].at_},{heard},{s},{n[i].finger},{n[i].midi},{n[i].written}");}}
+    for(int i=0;i<p.blows.len();i+=1){Blow b=p.blows[i];if(!b.meant){r.lines.push($"X,{b.at_},{b.side},{b.midi}");}}
+    r.fact("notes",p.due);r.fact("struck",p.struck);r.fact("wrong",p.wrong);return r;}

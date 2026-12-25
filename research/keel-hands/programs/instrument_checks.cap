@@ -1,0 +1,35 @@
+// What can be measured of the instruments and of the hands on them, measured.     instrument_checks PART          0 the shanty, 1 the reeds, 2 the piano's strings
+struct Tally_ { int good;int bad;
+    void that(bool ok,string what){if(ok){self.good+=1;println("PASS: "+what);}else{self.bad+=1;println("FAIL: "+what);}}
+}
+int cents_(int hz,int want){if(hz<=0){return -9999;}return q_to(q_mul(q_ln(q_div(hz,want)),qn(1731234,1000)),1);}
+void playing(Tally_ t){
+    Player p=rehearsed(100,1000);int narrow=Q_ONE;int wide=0;int long_=0;for(int i=0;i<p.music.ends+300;i+=1){p.tick();narrow=q_min(narrow,p.box.out);wide=q_max(wide,p.box.out);}
+    t.that(p.struck==p.music.l.len()&&p.wrong==0&&p.late()<=8,$"The Drunken Sailor, a crotchet = 100, after practice: {p.struck} of {p.music.l.len()} notes, {p.wrong} other buttons, {p.late()} ms out on average");
+    // A button is two notes, so one that opens while the bellows still go the other way is a wrong note though the finger was right.
+    int turned=0;for(int i=0;i<p.music.l.len();i+=1){Stroke_ o=p.music.l[i];for(int j=0;j<p.log.len();j+=1){if(p.log[j].button==o.button&&p.log[j].at_==o.heard&&p.log[j].drawn!=o.drawn){turned+=1;}}}
+    t.that(turned==0,$"  the bellows were going the right way for all but {turned} of them");
+    for(int i=0;i<p.log.len();i+=1){if(p.log[i].until<0){long_+=1;}}t.that(long_==0,$"  every button is let go again: {long_} left down");
+    t.that(q_to(narrow,1000)>12&&q_to(wide,1000)<260,$"  the ends go from {q_to(narrow,1000)} to {q_to(wide,1000)} mm apart and meet neither stop");
+    Player raw=player(shanty(100),1000);raw.run(raw.music.ends+300);println($"      and before practice {raw.struck} of {raw.music.l.len()}, {raw.wrong} other buttons");
+    Player limp=player(shanty(100),0);limp.run(3500);t.that(limp.struck==0,$"  with no strength in their muscles the hands play {limp.struck} notes: nothing else moves a finger");
+}
+void reeds(Tally_ t){
+    // Every note of the shanty, tried at the pressure it is tuned for.
+    Piece_ m=shanty(100);List<int> had=new List<int>();int worst=0;int slow=0;for(int i=0;i<m.l.len();i+=1){int n=button_note(m.l[i].button,m.l[i].drawn);bool have=false;for(int j=0;j<had.len();j+=1){if(had[j]==n){have=true;}}if(have){continue;}had.push(n);
+        Heard_ h=tried(reed(n),qn(5,10),400);worst=m_max(worst,m_abs(cents_(h.hertz_,hertz(n))));slow=m_max(slow,h.speaks);}
+    t.that(worst<=5,$"each of the shanty's {had.len()} reeds sounds within {worst} cents of its note at 500 pascals; the slowest takes {slow} ms to speak");
+    Reed_ a=reed(69);int soft=tried(a,qn(3,10),400).hertz_;int hard=tried(reed(69),qn(8,10),400).hertz_;int fall=cents_(soft,hard);t.that(fall>0&&fall<=35,$"the A at 440 goes {fall} cents flat from 300 to 800 pascals, as real reeds go flat when they are blown harder");
+    Heard_ none_=tried(reed(69),qn(1,100),400);t.that(none_.hertz_==0,"and at 10 pascals it does not sound: nobody tells it to swing");
+}
+// How much of a string's motion, a thousandth, is above its fourth partial: how bright it is.
+int bright_(Struck_ s){int low=0;int all=1;for(int n=0;n<s.x.len();n+=1){int a=q_mul(q_abs(s.x[n])+q_abs(s.w[n]),q_abs(s.bridge[n]));all+=a;if(n<4){low+=a;}}return (all-low)/(all/1000);}
+void strings(Tally_ t){
+    Struck_ soft=struck_(60,qn(5,10));Struck_ mid=struck_(60,qn(25,10));Struck_ loud=struck_(60,5*Q_ONE);
+    t.that(loud.lasts<mid.lasts&&mid.lasts<soft.lasts,$"middle C: the hammer stays on the string {q_to(soft.lasts,10)}, {q_to(mid.lasts,10)} and {q_to(loud.lasts,10)} tenths of a millisecond at 0.5, 2.5 and 5 m/s: the harder, the shorter");
+    println("      Not a check: about 30 tenths was published for 2.5 m/s, on a real piano's three strings, so this hammer leaves too soon");
+    t.that(bright_(loud)>bright_(soft),$"  and it is brighter: {bright_(soft)} thousandths of the push on the bridge above the fourth partial when soft, {bright_(loud)} when loud");
+    Struck_ low=struck_(36,qn(25,10));t.that(low.lasts>mid.lasts,$"  a low C's hammer, heavier and softer, stays longer: {q_to(low.lasts,10)}");
+}
+int main(){List<Tainted> a=args(1,4,8);if(a.len()!=1){return 2;}Tally_ t=new Tally_{good:0,bad:0};if(a[0]=="0"){playing(t);}else if(a[0]=="1"){reeds(t);}else if(a[0]=="2"){strings(t);}else{return 2;}
+    println($"{t.good} passed, {t.bad} failed");if(t.bad>0){return 1;}return 0;}

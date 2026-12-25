@@ -1,0 +1,48 @@
+// Keel hands: reed. The sound of a free reed, worked out from the reed.
+//
+//   Reed_ r=reed(midi);   int a=r.step(pressure,open);        192,000 steps a second; pressure in thousands of pascals; open: how far its pad is lifted
+//
+// A steel tongue is riveted over a slot a little longer and wider than itself, and stands a little proud of it. Air pressed at it from
+// the side it stands on drags it into the slot, which nearly shuts; its own spring throws it back, and it goes on past. Nobody tells it
+// to swing. Below a certain pressure it does not, it takes some hundredths of a second to get going, and it goes a little flat when blown hard.
+//
+// Four things are followed, all at once and each acting on the others: where the tongue is and how fast it goes; the air in the slot,
+// which has weight and so cannot start or stop at once; the pressure in the small chamber behind; and the air in the hole under the pad.
+// What is heard is how suddenly the air leaves that hole. The shape of the opening, and an air stream that must be pushed up to speed,
+// are as in arXiv:2401.01606, a study of a harmonica's reed; the sizes here are a concertina's as near as could be judged, and assumed.
+//
+// Lengths are in millimetres, air in cubic millimetres a step, pressures in thousands of pascals, all 1/2^28.
+export const int STEPS=192000;
+export struct Reed_ { int x;int v;int in_;int behind;int out;                 // the tongue: how far it stands above the slot, and its speed; the air through the slot; the chamber's pressure; the air through the hole
+    int rest;int spring;int loss;int gain;int area;int broad;int sides;int stream;int chamber;int hole;
+    int step(int press,int open){
+        press=q_max(press,0);int h=0;if(self.x>0){h=self.x;}else if(self.x<-PLATE){h=-PLATE-self.x;}
+        // What is open: the tip, and the two sides, which open less towards the root; never less than the clearance all round.
+        int tip=q_sqrt(q_mul(h,h)+GAP2);int side_=q_sqrt(q_mul(q_mul(h,h),qn(15,100))+GAP2);int a=q_mul(self.broad,tip)+q_mul(self.sides,side_);
+        // Air through the slot: weight against pressure, less what it costs to be squeezed (Bernoulli). The square is taken at the end of the step, twice over.
+        int across=press-self.behind;int k=q_mul(self.stream,q_div(q_div(SQUEEZE,a),a));int q0=self.in_;int push=q0+q_mul(self.stream,across);int q1=q_div(push,Q_ONE+q_mul(k,q_abs(q0)));q1=q_div(push,Q_ONE+q_mul(k,q_abs(q1)));self.in_=q1;
+        self.v+=-q_mul(self.gain,across)-q_mul(self.loss,self.v)-q_mul(self.spring,self.x-self.rest);self.x+=self.v;
+        self.behind+=q_mul(self.chamber,q1-q_mul(self.area,self.v)-self.out);
+        int was=self.out;int s=q_mul(self.hole,open);if(s<Q_ONE/4){self.out=0;return -was;}
+        int lost=q_mul(SPILL,q_div(q_div(q_mul(self.out,q_abs(self.out)),s),s));self.out+=q_mul3(HASTE,s,self.behind-lost);return self.out-was;}
+}
+const int PLATE=qn(22,10);const int GAP2=qn(25,10000);const int SQUEEZE=qn(5945,100);const int SPILL=qn(6144,100);const int HASTE=qn(2826,1000000);     // the plate is 2.2 mm thick; 0.05 mm of clearance, squared; the rest are half the weight of air, and the step, in these units
+// Pitch in hertz, 1/2^28, A = 440.
+export int hertz(int midi){return q_mul(440*Q_ONE,q_exp((midi-69)*15505440));}
+// A reed whose tongue, left to itself, would swing `f` times a second.
+export Reed_ reed_at(int f){int by=q_sqrt(q_div(262*Q_ONE,f));int long_=q_mul(26*Q_ONE,q_exp(q_mul(qn(7,10),q_ln(q_div(262*Q_ONE,f)))));int broad=q_mul(qn(35,10),q_sqrt(by));
+    int thick=q_div(q_mul(f,q_mul(long_,long_)/1000),815*Q_ONE);                        // of steel, so that it swings at that rate: about a fifth of a millimetre
+    // 0.39 of the tongue's face, moved as its tip moves, takes the pressure; a quarter of its weight goes with the tip.
+    int area=q_mul3(qn(39,100),broad,long_);int w=q_mul(f,qn(6283185307,1000000000))/STEPS;int gain=q_div(1456,thick);int spring=q_mul(w,w);
+    // How far it is set up from its slot: a little further than an ordinary pressure bends it, or it would only shut and stay shut.
+    int stand=q_mul(qn(20,100),q_sqrt(by))+q_div(gain/2,spring);
+    return new Reed_{x:stand,v:0,in_:0,behind:0,out:0,rest:stand,spring:spring,loss:w/130,gain:gain,area:area,broad:broad,sides:2*long_,stream:q_mul(q_mul(broad,long_),qn(3768,1000000)),chamber:qn(1412,10000)/3,hole:16*Q_ONE};}
+// What a reed does when it is blown steadily: how many times a second it swings, 1/2^28 hertz; how much air it lets by, as an opening in hundredths of a square millimetre; and how long it takes to speak, ms.
+export struct Heard_ { int hertz_;int lets;int speaks; }
+export Heard_ tried(Reed_ r,int press,int ms){int n=ms*(STEPS/1000);int first=0;int last=0;int swings=0;int before=r.x;int air=0;int speaks=-1;
+    for(int i=0;i<n;i+=1){int p=press;if(i<960){p=press/960*i;}r.step(p,Q_ONE);if(speaks<0&&r.x<-qn(5,100)){speaks=i*1000/STEPS;}
+        if(i>=n/2){air+=r.in_>>8;if(before<0&&r.x>=0){int at_=i*1024+q_to(q_div(-before,r.x-before),1024);if(swings==0){first=at_;}last=at_;swings+=1;}}before=r.x;}
+    int hz=0;if(swings>1&&last>first){hz=(swings-1)*1024*STEPS/((last-first)/1024)*(Q_ONE/1048576);hz=(swings-1)*1024*STEPS*256/(last-first);hz=hz*(Q_ONE/256);}
+    int lets=q_to(q_div(((air/(n-n/2))<<8)*192,q_sqrt(press*10000/6)),100);return new Heard_{hertz_:hz,lets:lets,speaks:speaks};}
+// The reed for a note, filed as a maker files it: tried at an ordinary pressure, and its tongue lightened until it sounds in tune there.
+export Reed_ reed(int midi){int want=hertz(midi);int f=want;for(int i=0;i<3;i+=1){Heard_ h=tried(reed_at(f),qn(5,10),500);if(h.hertz_>0){f=q_mul(f,q_div(want,h.hertz_));}}return reed_at(f);}
