@@ -466,6 +466,9 @@ named. Where this section and section 6 differ, this section describes the code.
 - The size of a `List` or `Map` made of labelled values, and of `Bytes`, is labelled. A collection is
   not created with a labelled size. A write at a labelled position needs a collection of labelled
   values, and a labelled position selects only numbers, truth values and untrusted text (decision 19).
+- What a validator or an escaper returns is plain text, and a number read out of it (`at()`, `len()`) is
+  a plain `int`. A comparison of a whole `Tainted` value with fixed text is a plain `bool`. The origin mark
+  below follows both; the types do not.
 - An exported result may be the labelled form of an interface's `int` or `bool`. `main` returns a plain
   `int`. (Input can still choose a status, by a decision or by how far a loop got; a status is a whole
   output, see below.)
@@ -480,7 +483,7 @@ origin mark of decision 15: it is on every value of an input type and on everyth
 through validators, escapers, fields, collections and results, and on what is written under such a
 choice. The analysis covers the whole program and keeps one mark for each variable, field, result and
 collection. It is built to refuse more than it must rather than less, and an independent review on
-25 December found eight ways it did not ("What the review found", below). It is not a second type: a marked
+25 December found eight ways it did not, a second five more, and a third five ("What the reviews found", below). It is not a second type: a marked
 `string` still has type `string`, so decision 15's note "a marked value never converts to an unmarked
 one" holds in the analysis and not in the types.
 
@@ -492,7 +495,7 @@ Input may also choose, again and again, which **whole outputs** are made: lines 
 commands, the exit status, complete `Html` elements. A program that prints a line for some inputs and
 none for others does this, and nothing in it can be told apart from a program that means to.
 
-**What the review found.** Eight ways past the first form of `check_choices()`, each now a test: an arm
+**What the reviews found.** The first review: eight ways past the first form of `check_choices()`, each now a test: an arm
 that may `continue` counted as one that ends the loop; writing through a reference that input chose;
 taking out an element that input chose; the values bound by a `match`; a chain of functions that each
 call the next twice; fixed text handed on by a generic container of an audited file; and a file or
@@ -500,6 +503,50 @@ directory used as a note to self. (`tests/reject/choice_arm_continue.cap`, `choi
 `choice_removed_*.cap`, `choice_payload_*.cap`, `choice_call_tree.cap`, `choice_file_note.cap`,
 `tests/implicit_flow/library.py`.) The eighth, files with numbered names whose content input chose, is
 the case of whole outputs above.
+
+The second review found five more. In each the literal is one the encoder leaves alone or stands where
+nothing repeats, and the text is still built:
+
+1. **A literal replaced by another.** `string c = "<"; if (bit) { c = "a"; } out = out + c;` writes only
+   `"a"` under the choice. The mark is now on the value as well: a variable, field, element or result
+   that input may or may not have written, in repeated code, holds *picked* fixed text, and picked fixed text that the
+   encoder would change is not joined, stored or returned as text in repeated code, nor written by
+   `print()`, `println()` or `stdout_write()` there. Adding to a text (`x = x + e`) is not a replacement.
+   (`choice_overwritten_text.cap`, `choice_overwritten_print.cap`)
+2. **A recursion that carries the text** in a constant or text parameter and adds a literal at each call.
+   Fixed text added there under a choice is refused, also when two functions call each other in turn.
+   (`choice_recursion_constant.cap`, `choice_recursion_text.cap`, `choice_recursion_in_turn.cap`)
+3. **A policy's verdict.** `authorize` follows the body of the policy, as a call follows a function's.
+   (`choice_policy_verdict.cap`)
+4. **A handle opened or closed as a note to self.** Whether a host handle is still open is a value that
+   can be marked. (`choice_closed_clock.cap`)
+5. **A counter read in the arm that ends the loop.** It is input's there, not only after the loop.
+   (`choice_last_counter.cap`)
+
+The review also found a program that took the analysis exponential time; it is now linear in the nesting.
+
+The third review found five more. Four are about how often something runs:
+
+1. **What a loop did before its `break`.** Where a repetition holds a loop that input ends, input says on
+   each run how many passes there are. So all that such a loop does is chosen, whatever stands before the
+   `break`, `return` or condition that ends it, and what it leaves in a variable is picked. A `break` that
+   the program's own test reaches only if input lets it counts as input's.
+   (`choice_loop_before_break.cap`, `choice_loop_left_text.cap`, `choice_loop_skipped_end.cap`)
+2. **A constant written in a loop.** That it was written says how far the loop got, in a field, an element
+   or a payload, as in a variable. (`choice_loop_constant_field.cap`, `choice_loop_constant_element.cap`)
+3. **A `return` in a loop that input may not enter** skips the rest of the function.
+   (`choice_loop_return.cap`)
+4. **Instances of a generic function** are counted together: a tree of them repeats as a tree of calls
+   does. (`choice_generic_tree.cap`)
+5. **Clocks.** What a clock answers counts as input: input can decide how long the program takes, and when
+   a line arrives. (`choice_clock.cap`)
+
+CCAM's validator already worked from the control-flow graph and refused 1 and 3; it had the fault in 2.
+**What this costs.** A loop that input ends, inside another, writes no separator of its own that the
+encoder would change. A program that picks between two fixed separators or brackets by looking at input,
+and joins the one picked in a loop, is refused. It writes the join in each arm with text of its own type,
+or decides outside the loop. `tests/implicit_flow/ordinary/pieces.cap` and
+`scans.cap` hold ordinary ways of putting pieces together that must stay accepted.
 
 **A rebuilt plain `string` gains nothing (S6).** `if (part == "<") { s = s + "<"; }` is accepted, because
 no builtin that reaches outside takes a computed `string` as anything but data to encode.

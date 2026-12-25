@@ -197,10 +197,9 @@ def check_frames(lines):
 
 SESSION_FULL = ("the session is at its limit of 8192 live secrets: zeroise those no longer needed "
                 "(seachest_secret_zeroise), or close the session (seachest_session_close)")
-HANDLE_FULL = ("the module handle is at its limit of 65536 live secrets over all its sessions: zeroise those no longer needed "
+HANDLE_FULL = ("the module handle has none left of the 32768 live secrets its sessions share: zeroise those no longer needed "
                "(seachest_secret_zeroise), or close sessions (seachest_session_close)")
-OPEN_FULL = ("the module handle is at its limit of 65536 live secrets over all its sessions, of which each open session has 32 "
-             "set aside: close sessions no longer needed (seachest_session_close)")
+OPEN_FULL = "the module handle is at its limit of 1024 open sessions: close sessions no longer needed (seachest_session_close)"
 REFUSED = {
     "hmac-header-key": "an HMAC chain step is keyed by a Chain secret, not Header",
     "hmac-root-key": "an HMAC chain step is keyed by a Chain secret, not Root",
@@ -231,7 +230,6 @@ REFUSED = {
     "full-session-hmac-room": SESSION_FULL,
     "session-full-again": SESSION_FULL,
     "hkdf-without-room": SESSION_FULL,
-    "open-while-full": OPEN_FULL,
     "hmac-other-session": "the secret belongs to another session",
     "hkdf-input-other-session": "the secret belongs to another session",
     "hkdf-salt-other-session": "the secret belongs to another session",
@@ -290,13 +288,13 @@ REFUSED = {
 }
 ACCEPTED = ["limit-last-seal", "other-session-while-full", "session-after-one-zeroised", "hkdf-with-room",
             "quiet-after-one-closed", "open-after-close"]
-# The limits: 8,192 live secrets in a session; 65,536 on a handle, 32 of them set aside for each
-# open session. When the handle fills up, sessions "on" and "quiet" are charged their 32 each
-# and "first" holds 8,185, so 57,287 are left: seven sessions, six of 8,192 and one of 8,135.
-FIXED = ["session full after 8192 more: " + SESSION_FULL, "session live 8192", "handle full in session 7",
-         "quiet room true false", "full room false",
+# The limits: 8,192 live secrets in a session; 65,536 on a handle, 32 of them set aside for each of the
+# 1,024 sessions it can have, and 32,768 shared. "first" holds 8,185 and so takes 8,153 of those, which
+# leaves 24,615: three sessions of 8,192 (8,160 each) and one of 167. One opened after that has its 32.
+FIXED = ["session full after 8192 more: " + SESSION_FULL, "session live 8192", "handle full in session 4", "open-while-full accepted, live full after 32 more: " + HANDLE_FULL,
+         "quiet room true false", "full room false", "room below none false false",
          "quiet full after 32 more: " + HANDLE_FULL, "quiet live 32", "closed live 0", "closed room false true",
-         "sessions full after 2048: " + OPEN_FULL, "last full after 32 more: " + HANDLE_FULL,
+         "sessions full after 1024: " + OPEN_FULL, "last full after 8192 more: " + SESSION_FULL,
          "kem agree " + b"both sides".hex(), "done",
          # Every AES key a handle makes from a secret counts on one count, whatever the route
          # to its bytes: the same secret and a copy (3 + 2 + 1 seals); HKDF derived twice (the

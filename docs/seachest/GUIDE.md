@@ -443,12 +443,16 @@ Secrets belong to a **session**, opened with `seachest_session_open(m)`. Open on
 conversation or connection and give it to every service that makes a secret; a secret is
 refused in any other session. A session holds at most 8,192 live secrets, and a session that
 is full refuses the next one by name and changes nothing else, so a peer that makes one
-conversation use many secrets cannot take what is set aside for another. All the sessions of a module handle hold at
-most 65,536 between them, and each open session has 32 of those set aside for it whether or
-not it uses them, so an open session can always make its first 32 secrets, and only those are sure:
-beyond them it shares what is left. Keep what a conversation cannot do without under 32, and ask
-`seachest_session_has_room(session, n)` before a step, to give up what it can (as Aldis does with the
-keys of late messages). One handle has at most 2,048 sessions open, so limit how many a stranger can open. `seachest_session_live(session)` says how many a session holds.
+conversation use many secrets cannot take what is set aside for another. A module handle has at most 1,024
+sessions open and holds at most 65,536 secrets: 32 set aside for each of those sessions, opened or not
+yet, and 32,768 that the sessions share. So a session can always be opened and can always make its first
+32 secrets, and only those are sure. Limit how many sessions a stranger can open.
+
+Keep what a conversation cannot do without under 32. `seachest_session_reserve(session, n)` sets room for
+n more aside between steps, so that no other session takes it, and `seachest_session_reserve(session, 0)`
+gives it back as the step begins. `seachest_session_has_room(session, n)` says whether n more would fit,
+for a caller that can give some up (as Aldis does with the keys of late messages), and
+`seachest_session_live(session)` how many a session holds.
 Zeroise the secrets you no longer need, and call `seachest_session_close(session)` when the
 conversation ends: it wipes every secret the session still holds.
 

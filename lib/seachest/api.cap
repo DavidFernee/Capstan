@@ -134,14 +134,16 @@ const int SEACHEST_MAX_INFO = 1024;
 // and no program can change one:
 //   - a session holds at most SEACHEST_MAX_SESSION_SECRETS live secrets;
 //   - a module handle holds at most SEACHEST_MAX_LIVE_SECRETS, over all its sessions;
-//   - every open session has SEACHEST_SESSION_FLOOR of them set aside, so however many the
-//     others hold, a session can always hold that many, and only that many is sure: one that
-//     needs more shares what is left with the others. A handle therefore has at most
-//     SEACHEST_MAX_LIVE_SECRETS / SEACHEST_SESSION_FLOOR = 2,048 sessions open at once.
+//   - at most SEACHEST_MAX_SESSIONS are open on a handle at once, and every one of them, opened
+//     or not yet, has SEACHEST_SESSION_FLOOR of those set aside. So however many the others hold,
+//     a session can be opened and can hold that many, and only that many is sure: the other
+//     SEACHEST_SHARED_SECRETS are for the sessions that need more, first come, first served.
 // Reaching a limit is refused, before anything is derived: no secret is dropped to make room.
 const int SEACHEST_MAX_LIVE_SECRETS = 65536;
 const int SEACHEST_MAX_SESSION_SECRETS = 8192;
+const int SEACHEST_MAX_SESSIONS = 1024;
 const int SEACHEST_SESSION_FLOOR = 32;
+const int SEACHEST_SHARED_SECRETS = 32768;      // 65,536 - 1,024 x 32
 // At most this many inputs or outputs in one derivation.
 const int SEACHEST_MAX_SECRET_PARTS = 8;
 // Every secret is one of these lengths, a Header secret (an AES-256 key) the first.
@@ -231,7 +233,7 @@ opaque struct SeachestModule {
     // The sessions opened on this handle that are not closed: seachest_zeroise wipes the
     // secrets of them all.
     List<SeachestSession> sessions;
-    int charged;                      // secrets held or set aside, over all open sessions
+    int charged;                      // how many of SEACHEST_SHARED_SECRETS the open sessions take
     int next_session;
     SeachestUseCount derived_seals;   // seals under every AES key made from a secret
 }
@@ -366,6 +368,7 @@ opaque struct SeachestSession {
     int id;                            // which of the module's sessions this is
     bool open;
     int live;                          // live secrets
+    int reserved;                      // room set aside for more (seachest_session_reserve)
     // Every secret the session made that has not been zeroised (some entries may be dead and
     // are pruned): seachest_session_close wipes them all.
     List<SeachestSecretCell> secrets;
@@ -1397,17 +1400,16 @@ void seachest_kem_key_zeroise(SeachestKemKey key) {
 // wiped by both. Lengths are exact: nothing is truncated or padded.
 
 // A new session on m. Open one for each conversation or connection, and close it when that ends:
-// the secrets it makes are counted against its own allowance of 8,192, so nothing a peer does in
-// one session can stop another (the limits are listed at SEACHEST_MAX_SESSION_SECRETS).
+// the secrets it makes are counted against its own allowance of 8,192, and nothing a peer does in
+// one session can take what is set aside for another (SEACHEST_MAX_SESSION_SECRETS lists the limits).
 SeachestSessionResult seachest_session_open(SeachestModule m) {
     if (!seachest_ready(m, 0)) { return SeachestSessionResult.Error(m.reason); }
-    if (m.charged + SEACHEST_SESSION_FLOOR > SEACHEST_MAX_LIVE_SECRETS) {
-        return SeachestSessionResult.Error("the module handle is at its limit of 65536 live secrets over all its sessions, of which each open session has 32 set aside: close sessions no longer needed (seachest_session_close)");
+    if (m.sessions.len() >= SEACHEST_MAX_SESSIONS) {
+        return SeachestSessionResult.Error("the module handle is at its limit of 1024 open sessions: close sessions no longer needed (seachest_session_close)");
     }
     m.next_session += 1;
-    SeachestSession session = new SeachestSession{module: m, id: m.next_session, open: true, live: 0, secrets: new List<SeachestSecretCell>(), prune_at: 64};
+    SeachestSession session = new SeachestSession{module: m, id: m.next_session, open: true, live: 0, reserved: 0, secrets: new List<SeachestSecretCell>(), prune_at: 64};
     m.sessions.push(session);
-    m.charged += SEACHEST_SESSION_FLOOR;
     return SeachestSessionResult.Ok(session, seachest_approved(m));
 }
 
@@ -1416,7 +1418,7 @@ SeachestSessionResult seachest_session_open(SeachestModule m) {
 void seachest_session_close(SeachestSession session) {
     if (!session.open) { return; }
     SeachestModule m = session.module;
-    m.charged -= seachest_session_charge(session.live);
+    m.charged -= seachest_session_charge(session.live + session.reserved);
     seachest_session_wipe(session);
     List<SeachestSession> kept = new List<SeachestSession>();
     for (int i = 0; i < m.sessions.len(); i += 1) {
@@ -1432,6 +1434,20 @@ int seachest_session_live(SeachestSession session) { return session.live; }
 // that can give some up (seachest_secret_zeroise) rather than be refused.
 bool seachest_session_has_room(SeachestSession session, int secrets) {
     return seachest_secret_room(session, secrets) == "";
+}
+
+// Set aside room for so many secrets, in place of any the session set aside before, and say whether
+// there was room. The session counts as holding them, so no other can take it, and it makes none of
+// them until it gives the room back (secrets = 0). A caller whose next step must not be refused
+// keeps the step's room set aside between steps, and gives it back as the step begins.
+bool seachest_session_reserve(SeachestSession session, int secrets) {
+    int before = session.reserved;
+    session.module.charged -= seachest_session_charge(session.live + before) - seachest_session_charge(session.live);
+    session.reserved = 0;
+    bool room = seachest_secret_room(session, secrets) == "";
+    if (room) { session.reserved = secrets; }
+    session.module.charged += seachest_session_charge(session.live + session.reserved) - seachest_session_charge(session.live);
+    return room;
 }
 
 // HKDF (RFC 5869, SP 800-56C Rev. 2 two-step) with HMAC-SHA-256/384/512 whose input keying
@@ -1845,9 +1861,9 @@ void seachest_secret_zeroise(SeachestSecret secret) {
     sc_ct_wipe(secret.cell.bytes);
     secret.cell.live = false;
     SeachestSession session = secret.session;
-    int before = seachest_session_charge(session.live);
+    int before = seachest_session_charge(session.live + session.reserved);
     session.live -= 1;
-    session.module.charged -= before - seachest_session_charge(session.live);
+    session.module.charged -= before - seachest_session_charge(session.live + session.reserved);
 }
 
 // A secret from the caller's own bytes, for Seachest's tests only (known-answer tests and
@@ -1968,11 +1984,11 @@ private string seachest_usage_name(SeachestUsage usage) {
     }
 }
 
-// The count of the module's limit a session with this many live secrets takes: at least the
-// SEACHEST_SESSION_FLOOR set aside for it.
+// How many of the module's SEACHEST_SHARED_SECRETS a session that holds or reserves so many takes:
+// those beyond the SEACHEST_SESSION_FLOOR set aside for it.
 private int seachest_session_charge(int live) {
-    int charge = SEACHEST_SESSION_FLOOR;
-    if (live > SEACHEST_SESSION_FLOOR) { charge = live; }
+    int charge = 0;
+    if (live > SEACHEST_SESSION_FLOOR) { charge = live - SEACHEST_SESSION_FLOOR; }
     return charge;
 }
 
@@ -1981,12 +1997,14 @@ private int seachest_session_charge(int live) {
 // it can make), or for seachest_session_has_room the caller's number.
 private string seachest_secret_room(SeachestSession session, int secrets) {
     if (!session.open) { return "the session is closed"; }
-    if (session.live + secrets > SEACHEST_MAX_SESSION_SECRETS) {
+    if (secrets < 0) { return "there is no room for fewer than no secrets"; }
+    int held = session.live + session.reserved;
+    if (held + secrets > SEACHEST_MAX_SESSION_SECRETS) {
         return "the session is at its limit of 8192 live secrets: zeroise those no longer needed (seachest_secret_zeroise), or close the session (seachest_session_close)";
     }
-    int more = seachest_session_charge(session.live + secrets) - seachest_session_charge(session.live);
-    if (session.module.charged + more > SEACHEST_MAX_LIVE_SECRETS) {
-        return "the module handle is at its limit of 65536 live secrets over all its sessions: zeroise those no longer needed (seachest_secret_zeroise), or close sessions (seachest_session_close)";
+    int more = seachest_session_charge(held + secrets) - seachest_session_charge(held);
+    if (session.module.charged + more > SEACHEST_SHARED_SECRETS) {
+        return "the module handle has none left of the 32768 live secrets its sessions share: zeroise those no longer needed (seachest_secret_zeroise), or close sessions (seachest_session_close)";
     }
     return "";
 }
@@ -2005,9 +2023,9 @@ private SeachestSecret seachest_secret_new(SeachestSession session, SeachestUsag
     }
     SeachestSecretCell cell = new SeachestSecretCell{bytes: bytes, live: true};
     session.secrets.push(cell);
-    int before = seachest_session_charge(session.live);
+    int before = seachest_session_charge(session.live + session.reserved);
     session.live += 1;
-    session.module.charged += seachest_session_charge(session.live) - before;
+    session.module.charged += seachest_session_charge(session.live + session.reserved) - before;
     return new SeachestSecret{usage: usage, cell: cell, approved: approved, session: session};
 }
 
@@ -2019,6 +2037,7 @@ private void seachest_session_wipe(SeachestSession session) {
     }
     session.secrets = new List<SeachestSecretCell>();
     session.live = 0;
+    session.reserved = 0;
     session.open = false;
 }
 

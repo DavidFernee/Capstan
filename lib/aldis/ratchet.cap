@@ -18,9 +18,10 @@
 //
 // Every secret is a handle in the conversation's own Seachest session (schedule.cap), whose
 // allowance is 8,192 secrets. This library's own limits keep a conversation below it: at most
-// ALDIS_MAX_STORED stored keys, each with at most one header key of its own, one more chain of
-// ALDIS_MAX_SKIP while a message is opened, and the few current keys. So a peer who skips as many
-// messages as it can fills its own conversation's allowance and no other's.
+// ALDIS_MAX_STORED stored keys, each with at most one header key of its own, and the few current
+// keys. Peers who skip as many messages as they can may use up what the conversations of a module
+// handle share. No conversation stops for that: each has room set aside for its next step
+// (ALDIS_STEP_ROOM), and stores fewer keys for late messages when there is no more.
 //
 // Sessions are created only by aldis_session_initiate (Alice) and aldis_session_respond (Bob,
 // once the initial message's first P5 message has authenticated). Every key field is an
@@ -36,9 +37,10 @@ const int ALDIS_MAX_STORED_CHAINS = 200;
 const int ALDIS_EPOCH_MESSAGES = 50;
 const int ALDIS_EPOCH_SECONDS = 86400;
 const int ALDIS_MAX_PLAINTEXT = 16000000;
-// A conversation holds seven keys of its own and makes fewer than this many in a step. With no key
-// for a late message, that is within the 32 secrets Seachest sets aside for every session.
-const int ALDIS_STEP_ROOM = 24;
+// A conversation holds eight keys of its own, and a step makes at most seven more and asks Seachest for
+// room for eight at a time. It keeps room for this many set aside between steps. With no key for a late
+// message, that is within the 32 secrets Seachest sets aside for every session.
+const int ALDIS_STEP_ROOM = 16;
 // No header is longer: a P-384 point, an epoch's target, ML-KEM-1024's ciphertext and key, the
 // counters, the framing and the seal come to about 3,300 bytes. A longer one is refused before any
 // key is tried on it, since every stored chain's key may be.
@@ -359,71 +361,88 @@ private void aldis_expire_in_place(AldisSession c, int online) {
     c.skipped = kept;
 }
 
-// Give up keys stored for late messages, oldest first, until a step has room. Other conversations may
-// have used all that Seachest does not set aside for this one; it then goes on without the late
-// messages, and never stops. c is the copy of s that a step changes: s loses the keys too, whether or
-// not the step succeeds. Called only for a message of our own or one whose header authenticates.
-private void aldis_make_room(AldisWork w, AldisSession s, AldisSession c) {
-    while (c.skipped.len() > 0 && !seachest_session_has_room(w.session, ALDIS_STEP_ROOM)) {
-        AldisSkipped old = c.skipped.remove_at(0);
-        aldis_drop(old.mk);
-        if (s.skipped.len() > 0 && s.skipped[0].chain == old.chain && s.skipped[0].n == old.n) { AldisSkipped _same = s.skipped.remove_at(0); }
-        // Its header key goes with the last key of a chain that is over.
-        bool last = c.skipped.len() == 0 || c.skipped[0].chain != old.chain;
-        if (last && old.chain != s.chain && old.chain != c.chain) { aldis_drop(old.hk); }
-    }
+// Give up the keys c stores for late messages, oldest first, until so many more secrets fit; says
+// whether they do. Only for a session whose step has succeeded: the one it replaced is spent. `open` is
+// a chain whose header key is still wanted, besides the current one.
+private bool aldis_make_room(AldisSession c, int secrets, int open) {
+    while (c.skipped.len() > 0 && !seachest_session_has_room(c.secrets, secrets)) { aldis_forget_oldest(c, open); }
+    return seachest_session_has_room(c.secrets, secrets);
 }
 
-// Drop the stored keys of the oldest chains beyond ALDIS_MAX_STORED_CHAINS. They are in the order of
+private void aldis_forget_oldest(AldisSession c, int open) {
+    AldisSkipped old = c.skipped.remove_at(0);
+    aldis_drop(old.mk);
+    // Its header key goes with the last key of a chain that is over.
+    bool last = c.skipped.len() == 0 || c.skipped[0].chain != old.chain;
+    if (last && old.chain != c.chain && old.chain != open) { aldis_drop(old.hk); }
+}
+
+// Give up the stored keys of the oldest chains beyond ALDIS_MAX_STORED_CHAINS. They are in the order of
 // their chains.
 private void aldis_limit_chains(AldisSession c) {
     int chains = 0;
-    int from = c.skipped.len();
-    while (from > 0) {
-        if (from == c.skipped.len() || c.skipped[from - 1].chain != c.skipped[from].chain) {
-            if (chains == ALDIS_MAX_STORED_CHAINS) { break; }
-            chains += 1;
-        }
-        from -= 1;
+    for (int i = 0; i < c.skipped.len(); i += 1) {
+        if (i == 0 || c.skipped[i].chain != c.skipped[i - 1].chain) { chains += 1; }
     }
-    if (from == 0) { return; }
-    List<AldisSkipped> rest = new List<AldisSkipped>();
-    for (int i = from; i < c.skipped.len(); i += 1) { rest.push(c.skipped[i]); }
-    c.skipped = rest;
+    while (chains > ALDIS_MAX_STORED_CHAINS) {
+        int oldest = c.skipped[0].chain;
+        while (c.skipped.len() > 0 && c.skipped[0].chain == oldest) { aldis_forget_oldest(c, c.chain); }
+        chains -= 1;
+    }
 }
 
-// Store the keys of messages nr .. until-1 of the receiving chain, under its header key, and
-// advance the chain past them. Refuses a gap over ALDIS_MAX_SKIP. Drops the oldest stored keys
-// beyond ALDIS_MAX_STORED, or sooner if there is no room (aldis_make_room).
-private string aldis_skip(AldisWork w, AldisSession s, AldisSession c, Tainted int until, int online) {
-    if (until < c.nr) { return ""; }
-    if (until - c.nr > ALDIS_MAX_SKIP) { return "P5: too many skipped messages"; }
-    if (until == c.nr) { return ""; }
-    if (let hk = c.hkr) {
-        bool own = false;           // the chain key was made here, so no one else holds it
-        while (c.nr < until) {
-            aldis_make_room(w, s, c);
-            match (aldis_chain_step(w, c.ckr)) {
-                case Ok(next, mk) {
-                    if (own) { aldis_opt_drop(c.ckr); }
-                    own = true;
-                    c.ckr = next;
-                    c.skipped.push(new AldisSkipped{hk: hk, chain: c.chain, n: c.nr, mk: mk, stored: online});
-                    c.nr = c.nr + 1;
-                }
-                case Error(why) { return why; }
+// The step is over, and c is the conversation now: set aside room for the next one. Other
+// conversations may have used all that Seachest does not set aside for this one; it then goes on
+// without some late messages, and never stops.
+private void aldis_settle(AldisSession c) {
+    bool _room = aldis_make_room(c, ALDIS_STEP_ROOM, c.chain);
+    bool _kept = seachest_session_reserve(c.secrets, ALDIS_STEP_ROOM);
+}
+
+// The messages from .. until-1 of a receiving chain, which a message overtook: the chain's key at
+// from, and its header key.
+struct AldisGap {
+    AldisSecret ck;
+    AldisSecret hk;
+    int chain;
+    Tainted int from;
+    Tainted int until;
+}
+
+// Why the messages from .. until-1 may not be skipped, or "".
+private string aldis_gap_refusal(Tainted int from, Tainted int until) {
+    if (until - from > ALDIS_MAX_SKIP) { return "P5: too many skipped messages"; }
+    return "";
+}
+
+// Store the keys of the messages in gap in c, which has replaced the session before it, and zeroise the
+// chain's key. The oldest stored keys go when there are more than ALDIS_MAX_STORED, or no room.
+private void aldis_store_gap(AldisWork w, AldisSession c, AldisGap gap, int online) {
+    AldisSecret ck = gap.ck;
+    Tainted int n = gap.from;
+    bool going = true;
+    while (going && n < gap.until) {
+        // Room for this key and the chain's next, and then for the step to come.
+        going = aldis_make_room(c, ALDIS_STEP_ROOM + 2, gap.chain);
+        if (!going) { continue; }
+        match (aldis_chain_step(w, ck)) {
+            case Ok(next, mk) {
+                aldis_drop(ck);
+                ck = next;
+                c.skipped.push(new AldisSkipped{hk: gap.hk, chain: gap.chain, n: n, mk: mk, stored: online});
+                if (c.skipped.len() > ALDIS_MAX_STORED) { aldis_forget_oldest(c, gap.chain); }
+                n = n + 1;
             }
+            // The message was authentic and is open: that a key for a late one is not made takes nothing from it.
+            case Error(_why) { going = false; }
         }
-        if (c.skipped.len() > ALDIS_MAX_STORED) {
-            List<AldisSkipped> rest = new List<AldisSkipped>();
-            for (int i = c.skipped.len() - ALDIS_MAX_STORED; i < c.skipped.len(); i += 1) { rest.push(c.skipped[i]); }
-            c.skipped = rest;
-        }
-        aldis_limit_chains(c);
-        aldis_make_room(w, s, c);
-        return "";
     }
-    return "P5: no receiving chain to skip in";
+    aldis_drop(ck);
+    // A header key that no stored key uses, of a chain that is over.
+    bool used = gap.chain == c.chain;
+    for (int i = 0; i < c.skipped.len(); i += 1) { used = used || c.skipped[i].chain == gap.chain; }
+    if (!used) { aldis_drop(gap.hk); }
+    aldis_limit_chains(c);
 }
 
 // --- Creating sessions -------------------------------------------------------------------------
@@ -648,15 +667,17 @@ export AldisSendResult aldis_encrypt(SeachestModule m, AldisSession s, List<Tain
     if (plaintext.len() > ALDIS_MAX_PLAINTEXT) { return AldisSendResult.Error("P5: the plaintext is too long"); }
     AldisSession c = aldis_session_copy(s);
     AldisWork w = aldis_work(m, s.secrets);
-    aldis_make_room(w, s, c);
+    bool _step = seachest_session_reserve(s.secrets, 0);
     match (aldis_encrypt_with(w, c, plaintext, now)) {
         case Ok(message) {
             // Commit: erase what the step replaced, and spend the old state.
             aldis_replace(w, s, c);
+            aldis_settle(c);
             return AldisSendResult.Ok(c, message);
         }
         case Error(why) {
             aldis_abandon(w, aldis_held(s));
+            aldis_settle(s);
             return AldisSendResult.Error(why);
         }
     }
@@ -714,11 +735,25 @@ private AldisHeaderResult aldis_open_header(AldisWork w, AldisSecret? hk, List<T
     }
 }
 
-// Advance c's receiving chain to header.n, take that message key and open the body. Changes c.
-private AldisBytes aldis_open_in_chain(AldisWork w, AldisSession s, AldisSession c, AldisHeader h, List<Tainted int> sealed_header, List<Tainted int> body, int online) {
-    string bad = aldis_skip(w, s, c, h.n, online);
+// Advance c's receiving chain to header.n, take that message key and open the body. Changes c. The keys
+// of the messages in between are not stored: nothing says yet that the message is authentic.
+private AldisBytes aldis_open_in_chain(AldisWork w, AldisSession c, AldisHeader h, List<Tainted int> sealed_header, List<Tainted int> body) {
+    string bad = aldis_gap_refusal(c.nr, h.n);
     if (bad != "") { return AldisBytes.Error(bad); }
-    match (aldis_chain_step(w, c.ckr)) {
+    AldisSecret? ck = c.ckr;
+    bool own = false;           // the chain key was made here, so no one else holds it
+    for (Tainted int n = c.nr; n < h.n; n = n + 1) {
+        match (aldis_chain_step(w, ck)) {
+            case Ok(next, skipped) {
+                aldis_drop(skipped);
+                if (own) { aldis_opt_drop(ck); }
+                own = true;
+                ck = next;
+            }
+            case Error(why) { return AldisBytes.Error(why); }
+        }
+    }
+    match (aldis_chain_step(w, ck)) {
         case Ok(next, mk) {
             AldisBytes pt = aldis_open(w, aldis_message_key(w, mk), aldis_concat(c.th, sealed_header), body);
             match (pt) {
@@ -842,8 +877,7 @@ private string aldis_receive_step(AldisWork w, AldisSession c, AldisHeader h) {
 }
 
 // Decrypt a P5 message. now is wall-clock time (epochs); online is online time (the late-message
-// window). On Error nothing was learnt from the message and s is unchanged, except that it may have
-// given up keys for late messages to make room (aldis_make_room).
+// window). On Error s is unchanged and nothing was learnt from the message.
 export AldisReceiveMsgResult aldis_decrypt(SeachestModule m, AldisSession s, List<Tainted int> msg, int now, int online) {
     match (aldis_wire_decode(msg)) {
         case Ok(sealed_header, body) { return aldis_decrypt_parts(m, s, sealed_header, body, now, online, false); }
@@ -860,16 +894,32 @@ AldisReceiveMsgResult aldis_decrypt_first(SeachestModule m, AldisSession s, List
     }
 }
 
-private AldisReceiveMsgResult aldis_commit(AldisWork w, AldisSession s, AldisSession c, List<Tainted int> pt, int online) {
+// The message is authentic, and c replaces s. gaps are the messages it overtook.
+private AldisReceiveMsgResult aldis_commit(AldisWork w, AldisSession s, AldisSession c, List<AldisGap> gaps, List<Tainted int> pt, int online) {
     c.epoch_count = c.epoch_count + 1;
     aldis_expire_in_place(c, online);
-    aldis_replace(w, s, c);
+    List<AldisSecret> kept = aldis_held(c);
+    for (int i = 0; i < gaps.len(); i += 1) {
+        kept.push(gaps[i].ck);
+        kept.push(gaps[i].hk);
+    }
+    aldis_commit_secrets(w, aldis_held(s), kept);
+    s.spent = true;
+    for (int i = 0; i < gaps.len(); i += 1) { aldis_store_gap(w, c, gaps[i], online); }
     return AldisReceiveMsgResult.Ok(c, pt);
 }
 
 private AldisReceiveMsgResult aldis_reject(AldisWork w, AldisSession s, string why) {
     aldis_abandon(w, aldis_held(s));
     return AldisReceiveMsgResult.Error(why);
+}
+
+// The messages of c's receiving chain from c.nr that one numbered until overtook, if any.
+private void aldis_note_gap(AldisSession c, Tainted int until, List<AldisGap> gaps) {
+    if (until <= c.nr) { return; }
+    if (let ck = c.ckr) {
+        if (let hk = c.hkr) { gaps.push(new AldisGap{ck: ck, hk: hk, chain: c.chain, from: c.nr, until: until}); }
+    }
 }
 
 private int aldis_skipped_index(AldisSession s, int chain, Tainted int n) {
@@ -889,15 +939,27 @@ private AldisReceiveMsgResult aldis_open_skipped(AldisWork w, AldisSession s, in
                 if (j != at) { rest.push(c.skipped[j]); }
             }
             c.skipped = rest;
-            return aldis_commit(w, s, c, p, online);
+            return aldis_commit(w, s, c, new List<AldisGap>(), p, online);
         }
         case Error(why) { return AldisReceiveMsgResult.Error(why); }
     }
 }
 
+// The room set aside for a step is given back while it lasts.
 private AldisReceiveMsgResult aldis_decrypt_parts(SeachestModule m, AldisSession s, List<Tainted int> sealed_header, List<Tainted int> body, int now, int online, bool first) {
     if (s.spent) { return AldisReceiveMsgResult.Error(ALDIS_SPENT); }
+    bool _step = seachest_session_reserve(s.secrets, 0);
+    AldisReceiveMsgResult result = aldis_decrypt_step(m, s, sealed_header, body, now, online, first);
+    match (result) {
+        case Ok(c, _pt) { aldis_settle(c); }
+        case Error(_why) { aldis_settle(s); }
+    }
+    return result;
+}
+
+private AldisReceiveMsgResult aldis_decrypt_step(SeachestModule m, AldisSession s, List<Tainted int> sealed_header, List<Tainted int> body, int now, int online, bool first) {
     AldisWork w = aldis_work(m, s.secrets);
+    List<AldisGap> gaps = new List<AldisGap>();
     // 1. A message whose key was stored when it was skipped: try each stored chain's header key
     // once, then look for the message's number under it.
     if (!first) {
@@ -923,9 +985,9 @@ private AldisReceiveMsgResult aldis_decrypt_parts(SeachestModule m, AldisSession
             case Ok(h) {
                 if (h.n < s.nr) { return AldisReceiveMsgResult.Error("P5: a message already received, or whose key has expired"); }
                 AldisSession c = aldis_session_copy(s);
-                aldis_make_room(w, s, c);
-                match (aldis_open_in_chain(w, s, c, h, sealed_header, body, online)) {
-                    case Ok(p) { return aldis_commit(w, s, c, p, online); }
+                aldis_note_gap(c, h.n, gaps);
+                match (aldis_open_in_chain(w, c, h, sealed_header, body)) {
+                    case Ok(p) { return aldis_commit(w, s, c, gaps, p, online); }
                     case Error(why) { return aldis_reject(w, s, why); }
                 }
             }
@@ -936,18 +998,19 @@ private AldisReceiveMsgResult aldis_decrypt_parts(SeachestModule m, AldisSession
     match (aldis_open_header(w, s.nhkr, s.th, sealed_header)) {
         case Ok(h) {
             AldisSession c = aldis_session_copy(s);
-            aldis_make_room(w, s, c);
             if (let _ck = c.ckr) {
-                string skipped = aldis_skip(w, s, c, h.pn, online);
+                string skipped = aldis_gap_refusal(c.nr, h.pn);
                 if (skipped != "") { return aldis_reject(w, s, skipped); }
+                aldis_note_gap(c, h.pn, gaps);
             }
             string bad = aldis_receive_step(w, c, h);
             if (bad != "") { return aldis_reject(w, s, bad); }
             if (first && !aldis_present(c.peer_ek)) {
                 return aldis_reject(w, s, "P5: the initial message does not announce a ratchet encapsulation key");
             }
-            match (aldis_open_in_chain(w, s, c, h, sealed_header, body, online)) {
-                case Ok(p) { return aldis_commit(w, s, c, p, online); }
+            aldis_note_gap(c, h.n, gaps);
+            match (aldis_open_in_chain(w, c, h, sealed_header, body)) {
+                case Ok(p) { return aldis_commit(w, s, c, gaps, p, online); }
                 case Error(why) { return aldis_reject(w, s, why); }
             }
         }

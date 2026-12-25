@@ -80,13 +80,15 @@ or leaves (messages, public keys, plaintexts) is `List<Tainted int>`: input stay
 Each conversation has its own Seachest session (`aldis_p4_initiate` and `aldis_p4_receive` open it),
 so it has its own allowance of 8,192 live secrets. The most a session keeps is 2,000 late-message
 keys, a header key for each chain they come from, and the few it is using, so it never reaches that
-allowance itself. All the conversations of a module handle share 65,536, of which Seachest sets 32 aside
-for each. A step needs fewer than those 32, so when the others have used all the rest a conversation
-still goes on: it gives up its keys for late messages, oldest first, and those messages cannot be read
-(`aldis_make_room`). It never stops.
+allowance itself. A module handle holds 65,536 secrets: 32 are set aside for each of the 1,024
+sessions it can have open, and the sessions share the rest. A conversation keeps room for its next step
+set aside between steps (`ALDIS_STEP_ROOM`), and without late-message keys it needs fewer than its 32.
+So when others have used all that is shared, new conversations still open and old ones go on: only
+messages that arrive late from then on may be unreadable, since a conversation then stores fewer keys
+for them and gives up the oldest first. It does that only once a message has authenticated.
 
 A handshake that is refused, or rejected by the caller, closes its session again, so a flood of forged
-initial messages leaves nothing behind. Accepted conversations are different: a handle has at most 2,048
+initial messages leaves nothing behind. Accepted conversations are different: a handle has at most 1,024
 sessions, and anyone can make an identity, so the caller must limit how many it accepts from people it
 does not know.
 
@@ -279,9 +281,10 @@ specification.
   specification's formulas hold with each label read as "label with that suffix"; the HOL4 models,
   where the labels are abstract distinct constants, are unchanged. An implementation that is to talk
   to this one must add the same suffix.
-- **A20. A full allowance.** If Seachest refuses to make a secret because the conversation is at its
-  allowance, the operation fails with nothing changed. The caller can expire late-message keys
-  (`aldis_session_expire`) or close the conversation. It is never answered by dropping keys silently.
+- **A20. A full allowance.** A step has room set aside for the secrets it makes, so it is not refused
+  for lack of room. When there is none left to store keys for late messages, a conversation stores fewer
+  and gives up the oldest first, as it does past 2,000 (P5.7); it does so only once a message has
+  authenticated. If Seachest refuses a secret all the same, the operation fails with nothing changed.
 - **A21. The export key.** The P8 draft says "an export key from the current P5 session" without
   defining it. Here it is derived from SK when the conversation starts and does not change, so that
   the two sides agree on it whatever messages are in flight. It ties a call to the conversation.

@@ -1,0 +1,23 @@
+// expect: fixed text is joined into LogText under a choice
+// IMPLICIT-FLOW-V0.1 R4. A policy's verdict on what input wrote is input's.
+struct Request { bool newline; }
+
+policy Allowed(Request r) { return r.newline; }
+
+int main() {
+    LogText out = "";
+    Request r = new Request{newline: false};
+    while (true) {
+        if (let p = read_line(4)) {
+            r.newline = p == "n";
+            if (let _g = authorize Allowed(r)) { out = out + "\n"; } else { out = out + "\\"; }
+        } else { break; }
+    }
+    println(out);
+    return 0;
+}
+
+test "the policy grants and refuses" {
+    assert_denied Allowed(new Request{newline: false});
+    assert_granted Allowed(new Request{newline: true});
+}

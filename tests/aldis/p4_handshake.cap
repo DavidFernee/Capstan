@@ -184,6 +184,9 @@ test "a store that has been replaced accepts nothing, and one message is accepte
     assert(refusal(m, bob, msg) == "P4: this prekey store has been replaced by a newer one");
     assert(accept_refusal(after, p2) == "P4: this initial message has been accepted already");
     AldisPrekeyStore last = accept(after, q1);
+    // Rejecting what was accepted closes nothing; rejecting the other does.
+    aldis_p4_reject(q1);
+    assert(seachest_session_live(q1.work.session) > 0);
     assert(accept_refusal(last, q2) == "P4: the one-time prekey has been used");
     // A refusal spends nothing.
     assert(!last.spent && last.opks.len() == 1 && last.pqopks.len() == 1);
