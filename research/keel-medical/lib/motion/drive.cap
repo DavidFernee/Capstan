@@ -1,0 +1,103 @@
+// Keel medical library: motion/drive. The joints settled by what the muscles are doing, rather than set by hand.
+//
+// A body does not choose an angle. Muscles pull, and the angle is wherever the pulls come into balance against one
+// another and against the ends of the joint's range. So this takes an effort for each muscle, from nothing to all it
+// has, and answers the angle each joint comes to rest at.
+//
+// The moment arm is got the way it is got in people, by the tendon excursion method: move the joint a little and see
+// how much the muscle has to pay out. r = dl/dtheta. Nothing is assumed about it; it falls out of where the
+// attachments are, which is why routing the quadriceps over the kneecap mattered so much. Run straight from femur to
+// tibia its moment arm collapsed to 5 mm at half a right angle, and a muscle with no moment arm cannot turn a joint
+// at all: the balance below would have had the quadriceps unable to hold the knee anywhere near there.
+//
+// What this is not. A muscle's force depends on how long it is and how fast it is shortening, and none of that is
+// here: effort is taken as force, flat. There is no tendon give, no inertia and no gravity, so this is where a joint
+// comes to rest, not how it gets there. And three joints are driven, the elbow, the knee and the ankle, because they
+// are the ones the six crossing muscles work; the hip and the shoulder are still set by hand.
+
+export struct Effort { int biceps;int triceps;int quadriceps;int hamstrings;int shin_;int calf; }
+export Effort at_ease(){return new Effort{biceps:0,triceps:0,quadriceps:0,hamstrings:0,shin_:0,calf:0};}
+
+// One muscle's length with a single joint held at one angle, in tenths of a millimetre.
+int length_at(Atlas a,bool woman,GrownUp age,string name,int joint,int deg){
+    Limbs l=still_();
+    if(joint==1){l=new Limbs{hip:0,knee:deg,ankle:0,arm:0,elbow:0};}
+    if(joint==2){l=new Limbs{hip:0,knee:0,ankle:deg,arm:0,elbow:0};}
+    if(joint==4){l=new Limbs{hip:0,knee:0,ankle:0,arm:0,elbow:deg};}
+    Pose p=new Pose{left:l,right:still_()};
+    List<Pull> ps=crossing_pulls();
+    for(int i=0;i<ps.len();i+=1){
+        if(ps[i].name==name){return laid_length(pull_moved(a,p,woman,age,ps[i].way,ps[i].on));}
+    }
+    return 0;
+}
+// How far the muscle lies from the joint's axis, in millimetres: the length it pays out for a turn of the joint.
+// Ten degrees apart, which is wide enough that the length really changes and narrow enough to be local.
+export int moment_arm(Atlas a,bool woman,GrownUp age,string name,int joint,int deg){
+    int was=length_at(a,woman,age,name,joint,deg-50);
+    int now=length_at(a,woman,age,name,joint,deg+50);
+    // Ten degrees is 174 thousandths of a radian: pi times a hundred tenths of a degree, over eighteen thousand.
+    return fx_abs(now-was)*1000/(31416*100/18000)/10;                         // tenths of a mm per 10 degrees -> mm
+}
+int effort_of(Effort e,int which){
+    if(which==0){return e.biceps;}if(which==1){return e.triceps;}if(which==2){return e.quadriceps;}
+    if(which==3){return e.hamstrings;}if(which==4){return e.shin_;}return e.calf;
+}
+string muscle_of(int which){
+    if(which==0){return "left biceps brachii";}if(which==1){return "left triceps brachii";}
+    if(which==2){return "left quadriceps femoris";}if(which==3){return "left hamstrings";}
+    if(which==4){return "left tibialis anterior";}return "left calf muscles";
+}
+// How much of its effort a muscle can actually bring to bear at the length it is now. A muscle pulls hardest near the
+// length it sits at when the body is at rest, and less the further it is from it either way, because the fewer of its
+// filaments overlap the less of it can pull. Without this the model has no resting angle at all: the moment arm of a
+// flexor grows as the joint closes, so once it wins it wins harder, and the joint slams to the end of its range. That
+// is what this did before the length was taken into account, and it is why the curve is here and not an ornament.
+// A parabola, nothing at half again or half short of the resting length. The real curve is not a parabola and its
+// width is a property of each muscle; this is the shape of the thing and not a measurement of any muscle.
+int how_much(int now,int rest){
+    if(rest<=0){return 0;}
+    int off=(now-rest)*1000/rest;                                             // thousandths away from the resting length
+    int drop=off*off/250;                                                     // zero at 500 thousandths either way
+    return fx_clamp(1024-drop*1024/1000,0,1024);
+}
+// What the two muscles of one joint do to it at a given angle, in millimetre-efforts. Positive turns the joint the
+// way skeleton/pose calls positive: the knee bent, the foot lifted, the elbow closed.
+int turning(Atlas a,bool woman,GrownUp age,Effort e,int joint,int deg){
+    int bends=0;int straightens=1;                                            // the elbow: biceps bends, triceps straightens
+    if(joint==1){bends=3;straightens=2;}                                      // the knee: hamstrings bend, quadriceps straighten
+    if(joint==2){bends=4;straightens=5;}                                      // the ankle: tibialis lifts, the calf points
+    int one=pulling(a,woman,age,e,bends,joint,deg);
+    int two=pulling(a,woman,age,e,straightens,joint,deg);
+    return one-two;
+}
+// One muscle's turning effect: what it is asked for, by how much of that it can give at this length, by how far it
+// lies from the joint's axis.
+int pulling(Atlas a,bool woman,GrownUp age,Effort e,int which,int joint,int deg){
+    string name=muscle_of(which);
+    int now=length_at(a,woman,age,name,joint,deg);
+    int rest=length_at(a,woman,age,name,joint,0);
+    return effort_of(e,which)*how_much(now,rest)/1024*moment_arm(a,woman,age,name,joint,deg)/1024;
+}
+// Where one joint comes to rest: the angle its two muscles balance at. Walked up from the straight end of the range
+// until the pull reverses, so the answer is the first balance met rather than any balance.
+export int settles_at(Atlas a,bool woman,GrownUp age,Effort e,int joint){
+    int most=1400;if(joint==2){most=130;}
+    int least=0;if(joint==2){least=-600;}
+    int was=turning(a,woman,age,e,joint,least);
+    if(was<=0){return least;}
+    for(int deg=least+100;deg<=most;deg+=100){
+        int now=turning(a,woman,age,e,joint,deg);
+        if(now<=0){                                                           // the pull has reversed between the two
+            if(now==was){return deg;}
+            return deg-100*now/(now-was);                                     // where it crossed, between them
+        }
+        was=now;
+    }
+    return most;
+}
+// The whole of one side, settled. The hip and the shoulder are left where they were asked for.
+export Limbs settled_limbs(Atlas a,bool woman,GrownUp age,Effort e,int hip,int arm){
+    return new Limbs{hip:hip,knee:settles_at(a,woman,age,e,1),ankle:settles_at(a,woman,age,e,2),
+        arm:arm,elbow:settles_at(a,woman,age,e,4)};
+}

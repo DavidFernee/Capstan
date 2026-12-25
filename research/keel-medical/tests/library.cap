@@ -967,3 +967,42 @@ test "a muscle that crosses a joint shortens when the joint closes, and stays on
     // off; the radius is a shaft and gives a tight answer. Hence the two different margins.
     assert(apart_(bones[scap],now[biceps].shape)<130&&apart_(bones[rad],now[biceps].shape)<40);
 }
+test "the moment arms, got as they are got in people, come out the size the measurements say" {
+    Patient p=grown_man(1750);Atlas a=p.atlas_();assert(a.many()>10);GrownUp g=grown_up(30);
+    // Tendon excursion: move the joint and see how much the muscle pays out. Nothing is assumed about the arm; it
+    // falls out of where the attachments are, so this is a check on the skeleton and not on a number typed in.
+    int bi=0;int at_=0;
+    for(int d=0;d<=1200;d+=200){
+        int r=moment_arm(a,false,g,"left biceps brachii",4,d);
+        if(r>bi){bi=r;at_=d;}
+    }
+    // Murray and others give the biceps a peak moment arm of about 4.7 cm, near a right angle of flexion.
+    assert(bi>=30&&bi<=50);
+    assert(at_>=600&&at_<=1100);
+    int pt=0;
+    for(int d=0;d<=900;d+=150){
+        int r=moment_arm(a,false,g,"left quadriceps femoris",1,d);
+        if(r>pt){pt=r;}
+    }
+    // The patellar tendon's is reported between 4 and 6 cm at its peak, and near 40 mm on average over the range.
+    // This reaches the low end of that and no further, which the README says plainly.
+    assert(pt>=25&&pt<=50);
+    // It is the kneecap that makes it so. Routed straight from femur to tibia the same tendon measured 5 mm at half
+    // a right angle, where a measured one is near its largest: a muscle with no moment arm cannot work its joint.
+    assert(moment_arm(a,false,g,"left quadriceps femoris",1,450)>=20);
+    int ham=0;
+    for(int d=0;d<=1200;d+=200){int r=moment_arm(a,false,g,"left hamstrings",1,d);if(r>ham){ham=r;}}
+    assert(ham>=25&&ham<=55);                                                  // the knee flexors are reported near 4 cm
+}
+test "the muscles turn the joint, and which one is pulling harder decides it" {
+    Patient p=grown_man(1750);Atlas a=p.atlas_();assert(a.many()>10);GrownUp g=grown_up(30);
+    Effort rest=at_ease();
+    assert(settles_at(a,false,g,rest,4)==0);                                   // nothing asked of either, nothing happens
+    Effort straight=new Effort{biceps:100,triceps:900,quadriceps:0,hamstrings:0,shin_:0,calf:0};
+    Effort bend=new Effort{biceps:900,triceps:100,quadriceps:0,hamstrings:0,shin_:0,calf:0};
+    assert(settles_at(a,false,g,straight,4)<settles_at(a,false,g,bend,4));
+    assert(settles_at(a,false,g,bend,4)>300);                                  // the biceps really closes the elbow
+    Effort kick=new Effort{biceps:0,triceps:0,quadriceps:900,hamstrings:100,shin_:0,calf:0};
+    Effort curl=new Effort{biceps:0,triceps:0,quadriceps:100,hamstrings:900,shin_:0,calf:0};
+    assert(settles_at(a,false,g,kick,1)<settles_at(a,false,g,curl,1));
+}

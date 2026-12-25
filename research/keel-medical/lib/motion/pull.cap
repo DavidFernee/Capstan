@@ -23,6 +23,12 @@ List<int> line4(int x0,int y0,int z0,int x1,int y1,int z1,int x2,int y2,int z2,i
     w.push(x2);w.push(y2);w.push(z2);w.push(x3);w.push(y3);w.push(z3);
     return w;
 }
+List<int> line5(int x0,int y0,int z0,int x1,int y1,int z1,int x2,int y2,int z2,int x3,int y3,int z3,int x4,int y4,int z4){
+    List<int> w=line4(x0,y0,z0,x1,y1,z1,x2,y2,z2,x3,y3,z3);w.push(x4);w.push(y4);w.push(z4);return w;
+}
+List<string> onto5(string a,string b,string c,string d,string e){
+    List<string> l=onto(a,b,c,d);l.push(e);return l;
+}
 List<int> line3(int x0,int y0,int z0,int x1,int y1,int z1,int x2,int y2,int z2){
     List<int> w=new List<int>();
     w.push(x0);w.push(y0);w.push(z0);w.push(x1);w.push(y1);w.push(z1);w.push(x2);w.push(y2);w.push(z2);
@@ -46,10 +52,15 @@ export List<Pull> crossing_pulls(){
             way:line4(40,1300,130*q,34,1250,200*q,32,1160,215*q,25,1120,215*q),
             on:onto($"{side_name(q)}shoulder blade",$"{side_name(q)}humerus",$"{side_name(q)}humerus",$"{side_name(q)}ulna"),
             r0:24,r1:16,melt:50});
+        // The quadriceps goes over the kneecap, and that is the whole point of the kneecap. Run straight from femur
+        // to tibia, its line passes almost through the knee's axis and its moment arm collapses to 5 mm at the very
+        // angle where a measured one peaks near 40. The kneecap here sits 42 mm in front of that axis, which is what
+        // the published patellar tendon moment arm is, so the tendon is routed over it: belly to the kneecap, then
+        // the patellar tendon from the kneecap down to the tuberosity.
         all.push(new Pull{name:$"{side_name(q)}quadriceps femoris",q:q,
-            way:line4(-40,870,70*q,-42,760,100*q,-44,620,100*q,-26,440,95*q),
-            on:onto($"{side_name(q)}hip bone",$"{side_name(q)}femur",$"{side_name(q)}femur",$"{side_name(q)}tibia"),
-            r0:42,r1:26,melt:60});
+            way:line5(-40,870,70*q,-42,760,100*q,-44,620,100*q,-38,496,96*q,-26,440,95*q),
+            on:onto5($"{side_name(q)}hip bone",$"{side_name(q)}femur",$"{side_name(q)}femur",$"{side_name(q)}kneecap",$"{side_name(q)}tibia"),
+            r0:42,r1:12,melt:60});
         all.push(new Pull{name:$"{side_name(q)}hamstrings",q:q,
             way:line4(55,830,60*q,34,740,98*q,28,600,96*q,20,450,95*q),
             on:onto($"{side_name(q)}hip bone",$"{side_name(q)}femur",$"{side_name(q)}femur",$"{side_name(q)}tibia"),
@@ -114,7 +125,13 @@ export void lay_belly(Atlas a,Solid s,List<int> at_,int r0,int r1,int melt,int w
     int rb=((r0+r1)/2)*fat/1024*11/10;
     int along=laid_length(at_)/5;
     s.turned_egg(spot(at_[mid*3],at_[mid*3+1],at_[mid*3+2]),spot(a.size(rb),fx_max(along,a.size(rb)),a.size(rb)),0,0,0,70);
-    if(n>=4){
+    if(n>=5){
+        // A belly to the point it runs over, then a thin tendon from there to the bone it pulls on.
+        s.run_(way4(spot(at_[0],at_[1],at_[2]),spot(at_[3],at_[4],at_[5]),spot(at_[6],at_[7],at_[8]),spot(at_[9],at_[10],at_[11])),
+            a.size(r0)*fat/1024,a.size(r1)*fat/1024,melt);
+        s.run_(way3(spot(at_[6],at_[7],at_[8]),spot(at_[9],at_[10],at_[11]),spot(at_[12],at_[13],at_[14])),
+            a.size(r1)*fat/1024,a.size(r1)*fat/1024,melt);
+    } else if(n>=4){
         s.run_(way4(spot(at_[0],at_[1],at_[2]),spot(at_[3],at_[4],at_[5]),spot(at_[6],at_[7],at_[8]),spot(at_[9],at_[10],at_[11])),
             a.size(r0)*fat/1024,a.size(r1)*fat/1024,melt);
     } else {

@@ -542,6 +542,40 @@ shape after the joints move are one muscle and not two drawings that may drift a
 joints are posed and the muscles follow, which is the opposite of how a body does it. And the thickening is a volume
 argument, not a measurement of any particular belly.
 
+## The muscles driving the joint
+
+`motion/drive.cap` takes an effort for each muscle, from nothing to all it has, and answers the angle the joint comes
+to rest at. A body does not choose an angle: muscles pull, and the angle is wherever the pulls balance.
+
+The moment arm is got the way it is got in people — the tendon excursion method: move the joint a little and see how
+much the muscle pays out, r = dl/dθ. Nothing about it is assumed. It falls out of where the attachments are, so it is
+a check on the skeleton rather than on a number typed into the library. Against the published measurements:
+
+| | this model | measured |
+|---|---|---|
+| biceps at the elbow | 39 mm, peak near 80–90° | 47 mm, peak near 90–100° |
+| patellar tendon at the knee | 36 mm, peak near 20° | 40–60 mm, reported peak near 45° or near full extension |
+| knee flexors | 44 mm | about 40 mm for semimembranosus |
+
+**The kneecap turned out to matter more than anything else here.** Run straight from femur to tibia, the quadriceps
+passes almost through the knee's axis and its moment arm collapsed to 5 mm at half a right angle — the very angle
+where a measured one is near its largest. That is the patella's whole function: it holds the tendon away from the
+axis. The kneecap in this skeleton sits 42 mm in front of the knee's axis, which is what the published patellar
+tendon moment arm is, and routing the tendon over it takes that 5 mm to 29. A muscle with no moment arm cannot work
+its joint at all, so nothing downstream would have meant anything.
+
+**What it does not do, and this is the honest part.** The answer is a switch, not a dial. Ask more of the biceps than
+the triceps and the elbow closes to the end of its range; ask less and it stays straight; there is no interior angle
+it rests at. That is not a bug in the arithmetic, it is what these ingredients give: the flexor's moment arm grows as
+the joint closes while the extensor's falls away, so once the flexor is ahead it gets further ahead. The length-tension
+curve is in there and does not save it — the biceps shortens by only a sixth over the whole range, which costs it
+about a tenth of its force, against a moment arm that quadruples.
+
+What is missing is load. A real limb is held at an angle by the weight it carries and by reflex control, and with
+neither of those a pair of antagonists has nothing to settle against. Gravity on the segment, with the published
+segment-mass fractions, is the next piece, and until it is there this part of the library says which way a joint goes
+and not where it stops.
+
 ## Sources
 
 - Breathing: the alveolar ventilation equation and round textbook stores and drives. Sugar: R. Bergman and others' minimal model (1979). Warmth: the two-node model of A. P. Gagge and others (1971), with 5.28 W/K through the flesh and 1.163 W/K for each litre an hour of skin blood.
