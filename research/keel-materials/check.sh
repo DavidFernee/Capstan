@@ -134,6 +134,10 @@ make_ slack_checks $MORE $PROOF "$N/programs/slack_checks.cap"
 "$N/build/slack_checks" || bad=1
 short=$(bytes slack_checks short); long=$(bytes slack_checks long)
 if [ -n "$short" ] && [ "$short" = "$long" ]; then echo "PASS: a bolt held through 1,000 changes of damp and 100,000: the same $short bytes allocated"; else echo "FAIL: 1,000 changes of damp allocate '$short' bytes and 100,000 '$long'"; bad=1; fi
+make_ clamped_checks $MORE $PROOF "$N/programs/clamped_checks.cap"
+"$N/build/clamped_checks" || bad=1
+short=$(bytes clamped_checks short); long=$(bytes clamped_checks long)
+if [ -n "$short" ] && [ "$short" = "$long" ]; then echo "PASS: a clamp followed for 1,000 days and 20,000: the same $short bytes allocated"; else echo "FAIL: 1,000 days allocate '$short' bytes and 20,000 '$long'"; bad=1; fi
 make_ marks_checks $MARKS $PROOF "$N/programs/marks_checks.cap"
 "$N/build/marks_checks" || bad=1
 short=$(bytes marks_checks short); long=$(bytes marks_checks long)

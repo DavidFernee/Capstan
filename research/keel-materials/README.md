@@ -1150,7 +1150,34 @@ A bolt's ring, a wedge and a swollen plank all hold by squeezing timber across i
 - **Too pessimistic for both bridges.** The bolted joints lost more than slow giving explains. One loss by drying, set to make the first of them right, puts the second at 59% against 66.
 - **ASSUMED:** 400 MPa for jarrah across the grain; that timber gives across the grain as it does along it; that "a few months" is three and "several years" five; the bridges' bars, stiffness and shrinkage; the cedar's stiffness, shrinkage and drying; that first drying acts evenly from 30% to 12%, once only.
 - **Left out:** timber recovering when let go; its being softer when damp; heat; the squeeze spreading wider than the ring; the peg itself shrinking (`peg_grip` in stage 4zd has that); rust, rot and working, which have stages of their own.
-- **Not joined up yet:** `Fastened`, `Working` and `Mixed` still take a bolt's looseness as they are told it.
+- **Joined to the waves** in stage 4zg.
+- **Not for deciding how to fasten a real ship.**
+
+## Stage 4zg: a clamp that loosens, in a sea (`lib/clamped.cap`)
+
+A clenched bolt clamps plank and frame together, and the rub between them takes the first of every wave; only what is over reaches the bolt. A `Clamped` follows that clamp day by day as the timbers grow damp and dry (stage 4zf), and `rubs` is what it takes, in newtons. `Working` and `Mixed` now have a `rubs` of their own to put it in: nought unless told, so nothing from before changes.
+
+**A 20 mm iron bolt in jarrah,** a 50 mm ring, a 50 mm plank on 150 mm of frame, clenched as hard as the wood can bear. Melbourne's weather, at sea a third of the year. The bolt itself bears 22.9 kN when new, and the clamp at first rubs off 3.6. Years until the bolt fails:
+
+| Worst wave, kN | Never clenched | Clenched once, when built at 24% moisture | Once, when built dry, at 14% | Once, two years on | Every year | If the clamp never slackened |
+|---|---|---|---|---|---|---|
+| Dry: 9.1 | 22 | 22 | 28 | 45 | over 100 | over 100 |
+| 13.7 | 8 | 8 | 11 | 19 | 49 | over 100 |
+| 18.3 | 3 | 3 | 5 | 6 | 12 | 52 |
+| Leaking: 9.1 | 11 | 11 | 24 | 30 | 42 | 42 |
+| 13.7 | 4 | 4 | 11 | 12 | 33 | 33 |
+| 18.3 | 2 | 2 | 5 | 2 | 9 | 22 |
+
+- **A bolt clenched into damp timber gains nothing.** The clamp is gone within three weeks, and the bolt lasts no longer than one never clenched.
+- **Drawn up every year it lasts 3 times as long or more.** From the second year on the rub in dry timber is then about 2 kN at the end of summer and 2.7 at the end of winter. A small part of each wave counts for much, because steel tires as the fourth power of its load.
+- **One drawing up, once the timbers have dried, at least doubles its life.** The exception is a leaking joint in the heaviest sea, where the bolt has failed before then.
+- **How much rests on guesses.** With the friction halved, as if worn, a bolt drawn up yearly lasts 6 to over 90 years dry against 12 to over 100. With jarrah half or twice as stiff across the grain, drawn up in July and not December, or only half as hard, it still lasts at least twice as long as one never clenched.
+- **Drying does not make the bolt loose from side to side.** A hole in timber shrinks with the timber round it. The play that `loose` stands for in stage 4zc must come from the hole's being worn or bored large.
+- **Where it comes from.** The friction is the European bridge code's, as in stage 4ze. That it goes in step with the bolt's pull [was measured](https://www.researchgate.net/publication/225736768_Load-carrying_capacity_of_steel-to-timber_joints_with_a_pretensioned_bolt), steel on timber, at 0.37 of the pull; seen in a search extract.
+- **Never compared with a real bolted timber joint worked to breaking,** clamped and not: none was found.
+- **ASSUMED:** the rub does not wear off, however often the joint slides; each timber's damp follows the mean of what its two sides call for, at the pace of a place a quarter of its thickness in; the clamp adds nothing to what the joint bears once.
+- **Left out:** the ring rusting or sinking in; waves shaking the clamp loose; the frame cracking as it dries round the bolt. A bolt clenched by hammer has to be hammered again; one with a nut can be turned.
+- **More exact, too:** the share of the rarest waves was being rounded in `Working`, `Pegged` and `Mixed`. One year's sum was out by 3,900 parts in a million and is now out by 2. No year in these tables changed.
 - **Not for deciding how to fasten a real ship.**
 
 ## Stage 5: marks to be drawn (`lib/marks.cap`), and a demonstration
