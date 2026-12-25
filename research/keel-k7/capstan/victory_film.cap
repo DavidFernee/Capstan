@@ -2,8 +2,8 @@
 // its sound. kind 0, the passage: tick is when in it the take begins. kind 1, the broadside: hundredths of a second after the first gun. kind 2, the engagement with Redoutable, the same.
 export struct Take { int kind;int tick;int frames;int water;int wind;int far;int fast;int slow; }   // water, wind: how loud, percent; far: metres from the guns to the ear; fast: how many times quicker than life; slow: how many times slower
 export const int REEL_RATE=24;
-export const int LAPSE_FROM=600000;export const int LAPSE=9800;
-export int take_count(){return 24;}
+export const int LAPSE_FROM=600000;export const int LAPSE=2360;
+export int take_count(){return 25;}
 export Take take(int i){
     if(i==0){return new Take{kind:0,tick:1500,frames:84,water:45,wind:45,far:0,fast:1,slow:1};}        // cast off in Victoria Harbour
     if(i==1){return new Take{kind:0,tick:10300,frames:84,water:75,wind:60,far:0,fast:1,slow:1};}       // all plain sail, Enterprize ahead
@@ -23,15 +23,16 @@ export Take take(int i){
     if(i==15){return new Take{kind:2,tick:LEAVING+200,frames:240,water:80,wind:55,far:0,fast:1,slow:1};}                  // everybody off: boats, and swimmers
     if(i==16){return new Take{kind:2,tick:LEAVING+1500,frames:168,water:95,wind:50,far:0,fast:1,slow:1};}                 // beside one of them
     if(i==17){return new Take{kind:2,tick:LAPSE_FROM,frames:240,water:60,wind:70,far:0,fast:LAPSE,slow:1};}               // four hours in ten seconds
-    if(i==18){return new Take{kind:2,tick:GOING_FROM,frames:720,water:95,wind:55,far:60,fast:1,slow:1};}                   // the last of her, with nobody aboard: half a minute
-    if(i==19){return new Take{kind:2,tick:GOING_FROM+3000,frames:552,water:95,wind:55,far:45,fast:1,slow:1};}              // from under her stern as it comes up, until she is gone
-    if(i==20){return new Take{kind:2,tick:GOING_FROM+5300,frames:312,water:85,wind:55,far:50,fast:1,slow:1};}              // what comes up after her
+    if(i==18){return new Take{kind:2,tick:GOING_FROM+800,frames:528,water:95,wind:55,far:60,fast:1,slow:1};}                   // the last of her, with nobody aboard, from when the sea finds her ports
+    if(i==19){return new Take{kind:2,tick:GOING_FROM+3000,frames:312,water:95,wind:55,far:45,fast:1,slow:1};}              // from under her stern as it comes up
+    if(i==20){return new Take{kind:2,tick:GOING_FROM+4200,frames:336,water:95,wind:55,far:55,fast:1,slow:1};}              // from the side she falls to: her topmasts go, and she after them
+    if(i==21){return new Take{kind:2,tick:GOING_FROM+5400,frames:288,water:85,wind:55,far:40,fast:1,slow:1};}              // what comes up after her
     // Another end, if fire had got to her powder. kind 3: tick is hundredths of a second after it does.
-    if(i==21){return new Take{kind:3,tick:-170,frames:336,water:55,wind:0,far:480,fast:1,slow:1};}                    // from by Victory
-    if(i==22){return new Take{kind:3,tick:-8,frames:216,water:0,wind:0,far:150,fast:1,slow:3};}                        // nearer, three times slower
+    if(i==22){return new Take{kind:3,tick:-170,frames:336,water:55,wind:0,far:480,fast:1,slow:1};}                    // from by Victory
+    if(i==23){return new Take{kind:3,tick:-8,frames:216,water:0,wind:0,far:150,fast:1,slow:3};}                        // nearer, three times slower
     return new Take{kind:3,tick:950,frames:288,water:70,wind:0,far:95,fast:2,slow:1};                                 // what comes down, and what goes down
 }
-int near_(int i){if(i<12){return 0;}if(i==13){return 2;}return 1;}
+int near_(int i){if(i<12||i==20){return 0;}if(i==13){return 2;}return 1;}
 int between(int a,int b,int u){int w=u*u/1024*(3072-2*u)/1024;return a+(b-a)*w/1024;}
 void look(Stage s,int f,int o,int u,int f1,int o1,int u1,int fov){eye_(s,0,f,o,u);eye_(s,3,f1,o1,u1);s.f[6]=fov;}
 export int take_time(int i,int frame){Take h=take(i);return h.tick+frame*100*h.fast/REEL_RATE/h.slow;}                              // for the broadside
@@ -58,10 +59,11 @@ export void reel_compose(Passage p,Affair g,Stage s,int centi,int i,int frame){
     if(i==17){look(s,between(70000,58000,u),between(-46000,-40000,u)+a,9000+b,-2000,-104000,11000,900);}
     if(i==18){look(s,between(47000,40000,u),between(-46000,-54000,u)+a,5200+b,between(1000,-4000,u),-104500,between(9000,7000,u),980);}
     if(i==19){look(s,between(-52000,-47000,u),between(-70000,-74000,u)+a,3600+b,between(-9000,2000,u),-104500,between(11000,1000,u),960);}
-    if(i==20){look(s,between(33000,28000,u),between(-78000,-82000,u)+a,3000+b,1000,-104500,600,900);}
-    if(i==21){look(s,-50000,between(112000,108000,u)+a,16000+b,between(40000,37000,u),-290000,between(40000,54000,u),520);}
-    if(i==22){look(s,between(112000,106000,u),-352000,5200+b,2000,-478000,between(26000,58000,u),1120);}
-    if(i==23){look(s,between(74000,62000,u),between(-398000,-408000,u)+a,6500+b,between(8000,2000,u),-480000,between(15000,4000,u),900);}
+    if(i==20){look(s,between(-44000,-40000,u),between(-150000,-146000,u)+a,5200+b,between(-6000,3000,u),-106000,between(9000,3000,u),960);}
+    if(i==21){look(s,between(27000,22000,u),between(-73000,-77000,u)+a,4600+b,between(-3000,1000,u),-104500,300,700);}
+    if(i==22){look(s,-50000,between(112000,108000,u)+a,16000+b,between(40000,37000,u),-290000,between(40000,54000,u),520);}
+    if(i==23){look(s,between(112000,106000,u),-352000,5200+b,2000,-478000,between(26000,58000,u),1120);}
+    if(i==24){look(s,between(74000,62000,u),between(-398000,-408000,u)+a,6500+b,between(8000,2000,u),-480000,between(15000,4000,u),900);}
 }
 export int take_read(int i,int what){Take h=take(i);if(what==0){return h.kind;}if(what==1){return h.tick;}return h.frames;}
 export int reel_read(Stage s,int i){return s.f[i];}

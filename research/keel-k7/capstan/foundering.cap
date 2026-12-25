@@ -41,7 +41,7 @@ export Soup loose_model(int kind){
         if(kind==CASK){List<int> r=new List<int>();r.push(76);r.push(94);r.push(100);r.push(94);r.push(76);for(int k=0;k<4;k+=1){tube(s,TIMBER,c,p3(-l+k*l/2,0,0),p3(-l+(k+1)*l/2,0,0),t*r[k]/100,t*r[k+1]/100,10,false);}for(int k=0;k<4;k+=1){int x=-l*88/100+k*l*586/1000;tube(s,METAL,0x2A2522,p3(x-l/22,0,0),p3(x+l/22,0,0),t*(88-m_abs(k*2-3)*2+4)/100,t*(88-m_abs(k*2-3)*2+4)/100,10,false);}for(int side=-1;side<=1;side+=2){tube(s,TIMBER,0x8E7048,p3(side*l*94/100,0,0),p3(side*l*95/100,0,0),t*74/100,t*74/100,10,true);}}
         if(kind==BOOM){tube(s,TIMBER,0xA88452,p3(-l,0,0),p3(0,0,0),t*70/100,t,10,true);tube(s,TIMBER,0xA88452,p3(0,0,0),p3(l,0,0),t,t*62/100,10,true);}
         if(kind==GRATING){for(int k=0;k<9;k+=1){int x=-l+k*l/4;box(s,TIMBER,c,p3(x,0,0),l/18,t,w);}for(int k=0;k<7;k+=1){box(s,TIMBER,c,p3(0,t/5,-w+k*w/3),l,t*8/10,w/14);}}
-        if(kind==HAMMOCK){int g=0x9C937E;if(i%3==0){g=0x8A826E;}tube(s,CLOTH,g,p3(-l,0,0),p3(-l*7/10,0,0),t*45/100,t*95/100,10,true);tube(s,CLOTH,g,p3(-l*7/10,0,0),p3(l*7/10,0,0),t*95/100,t*95/100,10,false);tube(s,CLOTH,g,p3(l*7/10,0,0),p3(l,0,0),t*95/100,t*45/100,10,true);for(int k=0;k<5;k+=1){int x=-l*64/100+k*l*32/100;tube(s,CLOTH,0x5C5340,p3(x-l/60,0,0),p3(x+l/60,0,0),t,t,10,false);}}
+        if(kind==HAMMOCK){int g=0x9C937E;if(i%3==0){g=0x8A826E;}tube(s,PAINT,g,p3(-l,0,0),p3(-l*7/10,0,0),t*45/100,t*95/100,10,true);tube(s,PAINT,g,p3(-l*7/10,0,0),p3(l*7/10,0,0),t*95/100,t*95/100,10,false);tube(s,PAINT,g,p3(l*7/10,0,0),p3(l,0,0),t*95/100,t*45/100,10,true);for(int k=0;k<5;k+=1){int x=-l*64/100+k*l*32/100;tube(s,PAINT,0x5C5340,p3(x-l/60,0,0),p3(x+l/60,0,0),t,t,10,false);}}
         if(kind==CHEST){box(s,TIMBER,c,p3(0,-t/8,0),l*96/100,t*86/100,w*94/100);box(s,TIMBER,0x4A3420,p3(0,t*84/100,0),l,t*14/100,w);box(s,METAL,0x2A2522,p3(0,t/2,w*95/100),l/12,t/4,w/40);}
         if(kind==BOARD){if(i%3==0){tube(s,TIMBER,0xB08C58,p3(-l,0,0),p3(l*45/100,0,0),t*7/10,t,8,true);box(s,TIMBER,0xB08C58,p3(l*72/100,0,0),l*28/100,t*4/10,w*6/10);}else{box(s,TIMBER,c,p3(0,0,0),l,t,w);}}
         for(int q=from;q<s.t.len();q+=18){for(int k=0;k<3;k+=1){int v=q+3+k*5;s.t[v+3]=i|(i<<8);s.t[v+4]=0;}}}
@@ -53,16 +53,36 @@ P3 her_corner(int mast,int corner){
     Spread q=vic_yard(mast,1);int side=1;if(corner%2==1){side=-1;}int a=-q.ahead;int b=side*(q.half*93/100);int y=q.y-q.r-60;if(corner>1){b=side*q.foot_half*95/100;y=q.foot_y+750;}
     int brace=0-480000;int c=m_cos(brace*4096/3600000);int n=m_sin(brace*4096/3600000);return p3((vic_axis(mast,1)+(a*c-b*n)/16384)*985/1000,y*9/10-1425,(a*n+b*c)/16384*943/1000);
 }
-// All three, hung as they were set, and shaken down for five seconds before the picture begins. A light wind from Victory's side of her comes and goes, and
-// shakes a sail that is not sheeted to it.
-export struct Hung { Moves m;List<Cloth> sail;int t; }
-export Hung sails_hung(Log_ g){Moves m=her_moves(g);Hung h=new Hung{m:m,sail:new List<Cloth>(),t:-121};for(int i=0;i<3;i+=1){h.sail.push(cloth(corner_now(m,i,0),corner_now(m,i,1),corner_now(m,i,2),corner_now(m,i,3)));}return h;}
+// ---- her topmasts ----
+// Where each stands on the mast below, in her own axes; what of it the sea can get hold of; and what became of it.
+export const int STUMP=700;                      // how far above the cap it breaks, mm
+P3 her_place(P3 p){return p3(p.x*985/1000,p.y*9/10-1425,p.z*943/1000);}
+export P3 her_cap(int mast){Tall m=vic_mast(mast);return her_place(tall_axis(m,m.cap+STUMP));}
+List<Patch> in_the_way(int mast){
+    List<Patch> l=new List<Patch>();Tall m=vic_mast(mast);P3 a=her_corner(mast,0);P3 b=her_corner(mast,1);P3 c=her_corner(mast,2);P3 d=her_corner(mast,3);P3 n=p_unit(p_cross(p_sub(b,a),p_sub(c,a)));
+    // Half the push on a sail comes on its yard, and half by its sheets on the yard below, which is not on this mast.
+    for(int j=0;j<6;j+=1){int v=(2*j+1)*1000/12;P3 e=p_mix(a,c,v,1000);P3 f=p_mix(b,d,v,1000);int area=m_len(p_sub(e,f))/100*(m_len(p_sub(a,c))/600)/10;P3 mid=p_mix(e,f,1,2);l.push(new Patch{at_:p3(mid.x,mid.y,mid.z),faces:n,area:area/2});}
+    for(int k=1;k<4;k+=1){Spread q=vic_yard(mast,k);l.push(new Patch{at_:her_place(p3(vic_axis(mast,k)-q.ahead,q.y-by_mast(k-1,0,vic_lowered(mast,2),vic_lowered(mast,3)),0)),faces:p3(0,0,0),area:q.half*2/100*(q.r*2)/1000});}
+    for(int k=0;k<5;k+=1){int y=m.cap+STUMP+(m.head-m.cap)*(2*k+1)/10;l.push(new Patch{at_:her_place(tall_axis(m,y)),faces:p3(0,0,0),area:(m.head-m.cap)/500*(m.r*110/100)/1000});}
+    return l;
+}
+export struct Rig { Moves m;List<Topmast> top; }
+export Rig her_rig(Moves m){
+    Rig g=new Rig{m:m,top:new List<Topmast>()};for(int i=0;i<3;i+=1){Tall t=vic_mast(i);P3 a=her_cap(i);P3 b=her_place(tall_axis(t,t.trees));Topmast q=topmast(a,p_unit(p_sub(b,a)),her_place(p3(0,t.truck,0)).y-a.y,t.r*2*53/100);List<Patch> l=in_the_way(i);for(int f=0;f<m.y.len();f+=1){int e=m_max(f-1,0);topmast_step(q,l,m.y[e],m.roll[e],m.pitch[e],m.y[f],m.roll[f],m.pitch[f],24);}g.top.push(q);}
+    return g;
+}
+// All three topsails, hung as they were set, and shaken down for five seconds before the picture begins. A light wind from Victory's side of her comes and
+// goes, and shakes a sail that is not sheeted to it. When its mast breaks a sail's sheets part, and it goes with its yard.
+export struct Hung { Moves m;Rig rig;List<Cloth> sail;int t; }
+export Hung sails_hung(Log_ g){Moves m=her_moves(g);Hung h=new Hung{m:m,rig:her_rig(m),sail:new List<Cloth>(),t:-121};for(int i=0;i<3;i+=1){h.sail.push(cloth(corner_now(m,i,0),corner_now(m,i,1),corner_now(m,i,2),corner_now(m,i,3)));}return h;}
 P3 corner_now(Moves m,int mast,int corner){return to_level(her_corner(mast,corner),m.y[0],m.roll[0],m.pitch[0]);}
+int share_of(int a,int b,int q){return a+(b-a)*q/CLOTH_STEPS;}
 export void hung_to(Hung h,int frame){
     Moves m=h.m;while(h.t<frame){h.t+=1;int k=m_max(h.t,0);int j=m_max(k-1,0);
-        for(int q=1;q<=CLOTH_STEPS;q+=1){int y=m.y[j]+(m.y[k]-m.y[j])*q/CLOTH_STEPS;int r=m.roll[j]+(m.roll[k]-m.roll[j])*q/CLOTH_STEPS;int e=m.pitch[j]+(m.pitch[k]-m.pitch[j])*q/CLOTH_STEPS;int now=h.t*CLOTH_STEPS+q;
-            for(int mast=0;mast<3;mast+=1){int gust=4600+900*m_sin((now*4096/700)&4095)/16384+500*m_sin((now*4096/143+mast*900)&4095)/16384;
-                cloth_step(h.sail[mast],to_level(her_corner(mast,0),y,r,e),to_level(her_corner(mast,1),y,r,e),to_level(her_corner(mast,2),y,r,e),to_level(her_corner(mast,3),y,r,e),gust*m_sin((now*4096/390)&4095)/16384/4,gust);}}}
+        for(int q=1;q<=CLOTH_STEPS;q+=1){int y=share_of(m.y[j],m.y[k],q);int r=share_of(m.roll[j],m.roll[k],q);int e=share_of(m.pitch[j],m.pitch[k],q);int now=h.t*CLOTH_STEPS+q;
+            for(int mast=0;mast<3;mast+=1){int gust=4600+900*m_sin((now*4096/700)&4095)/16384+500*m_sin((now*4096/143+mast*900)&4095)/16384;Topmast t=h.rig.top[mast];
+                P3 a=to_level(her_corner(mast,0),y,r,e);P3 b=to_level(her_corner(mast,1),y,r,e);if(t.broke>=0&&k>t.broke){h.sail[mast].free=true;P3 c=to_level(t.cap,y,r,e);int r2=share_of(t.roll[j],t.roll[k],q);int e2=share_of(t.pitch[j],t.pitch[k],q);P3 a2=to_level(p_sub(her_corner(mast,0),t.cap),0,r2,e2);P3 b2=to_level(p_sub(her_corner(mast,1),t.cap),0,r2,e2);a=p_add(c,a2.x,a2.y,a2.z);b=p_add(c,b2.x,b2.y,b2.z);}
+                cloth_step(h.sail[mast],a,b,to_level(her_corner(mast,2),y,r,e),to_level(her_corner(mast,3),y,r,e),gust*m_sin((now*4096/390)&4095)/16384/4,gust);}}}
 }
 // At one frame of the last minute, in her own axes, as the drawing of her is.
 export void topsails(List<Soup> p,Hung h,int frame){
@@ -76,17 +96,17 @@ export void topsails(List<Soup> p,Hung h,int frame){
     p.push(s);
 }
 // ---- what she throws up ----
-export const int GULP=0;export const int BLOW=1;export const int BOIL=2;export const int WASH=3;
+export const int GULP=0;export const int BLOW=1;export const int BOIL=2;export const int WASH=3;export const int CRACK=4;
 export struct Spurt { int when;P3 at_;int kind; }         // frame; in the level world about her middle, on the sea
-export int lasts_for(int kind){if(kind==GULP){return 62;}if(kind==BLOW){return 60;}if(kind==BOIL){return 250;}return 84;}
+export int lasts_for(int kind){if(kind==GULP){return 62;}if(kind==BLOW){return 60;}if(kind==BOIL){return 250;}if(kind==CRACK){return 110;}return 84;}
 void goes_under(List<Spurt> l,Moves m,P3 p,int kind,int above){ // the frame in which this place on her goes under
     for(int t=1;t<GOING;t+=1){P3 a=to_level(p,m.y[t-1],m.roll[t-1],m.pitch[t-1]);P3 b=to_level(p,m.y[t],m.roll[t],m.pitch[t]);if(a.y>above&&b.y<=above){l.push(new Spurt{when:t,at_:p3(b.x,0,b.z),kind:kind});return;}}
 }
-export List<Spurt> spurts(Moves m){
-    List<Spurt> l=new List<Spurt>();FirstRate f=hull_redoutable();
+export List<Spurt> spurts(Rig g){
+    Moves m=g.m;List<Spurt> l=new List<Spurt>();for(int i=0;i<3;i+=1){Topmast q=g.top[i];if(q.broke>=0){l.push(new Spurt{when:q.broke,at_:to_level(q.cap,m.y[q.broke],m.roll[q.broke],m.pitch[q.broke]),kind:CRACK});}}FirstRate f=hull_redoutable();
     // Each port as the sea reaches it; her rail as it goes under; and the air that comes up out of her hatchways and stern as the water takes its place.
     for(int t=0;t<2;t+=1){Tier q=red_tier(t);for(int k=0;k<q.count;k+=1){for(int side=-1;side<=1;side+=2){goes_under(l,m,fr_side(f,q.from+k*q.gap,q.h+q.high/2,side,500),GULP,0);}}}
-    for(int i=0;i<13;i+=1){for(int side=-1;side<=1;side+=2){int x=-24500+i*4100;P3 p=fr_side(f,x,7000,side,250);goes_under(l,m,p,WASH,300);goes_under(l,m,p,WASH,-1700);}}
+    for(int i=0;i<13;i+=1){for(int side=-1;side<=1;side+=2){int x=-24500+i*4100;P3 p=fr_side(f,x,7000,side,250);goes_under(l,m,p,WASH,300);goes_under(l,m,p,WASH,-1300);}}
     for(int i=0;i<4;i+=1){P3 p=p3(-14000+i*9000,5800,0);for(int k=0;k<4;k+=1){goes_under(l,m,p3(p.x+(dice(i,k)-512),p.y,(dice(i,k+9)-512)*2),BLOW,1100-k*850);}}for(int k=0;k<6;k+=1){goes_under(l,m,p3(28500,3000+k*1200,(k%3-1)*2600),BLOW,200);}
     // Then what was still shut up in her, for as long as she has it to give, above where she went down.
     int gone=-1;for(int t=0;t<GOING;t+=1){if(gone<0&&to_level(p3(29000,8000,0),m.y[t],m.roll[t],m.pitch[t]).y<0){gone=t;}
@@ -95,6 +115,6 @@ export List<Spurt> spurts(Moves m){
     return l;
 }
 // The bodies of one of each: shaders/smoke.vert.
-export Soup surge(int kind){Soup s=soup();P3 c=p3(0,0,0);int n=9;if(kind==BOIL){n=12;}for(int i=0;i<n;i+=1){int k=140+kind*4;if(i%3==1){k+=1;}if(i%3==2){k+=2;}puff(s,c,1,i*23+kind*5,k,(i%4)*8);}return s;}
-export struct Going { Moves m;List<Loose> gear;List<Drift> way;List<Spurt> up; }
-export Going going(Log_ g){Moves m=her_moves(g);List<Loose> l=her_gear();return new Going{m:m,gear:l,way:her_drifts(l,m),up:spurts(m)};}
+export Soup surge(int kind){Soup s=soup();P3 c=p3(0,0,0);if(kind==CRACK){for(int i=0;i<4;i+=1){for(int k=0;k<46;k+=1){puff(s,c,1-i%2*2,i*37+k,64+k,0);}puff(s,c,1-i%2*2,i*9,110,0);}return s;}int n=9;if(kind==BOIL){n=12;}for(int i=0;i<n;i+=1){int k=140+kind*4;if(i%3==1){k+=1;}if(i%3==2){k+=2;}puff(s,c,1,i*23+kind*5,k,(i%4)*8);}return s;}
+export struct Going { Moves m;Rig rig;List<Loose> gear;List<Drift> way;List<Spurt> up; }
+export Going going(Log_ g){Moves m=her_moves(g);List<Loose> l=her_gear();Rig r=her_rig(m);return new Going{m:m,rig:r,gear:l,way:her_drifts(l,m),up:spurts(r)};}

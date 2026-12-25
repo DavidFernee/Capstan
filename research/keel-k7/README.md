@@ -129,25 +129,44 @@ The French *Redoutable*, 74 guns, fought *Victory* at Trafalgar and foundered th
 
 - **Shot against oak** (`lib/physics/oak.cap`): the resistance law of Robins, Euler and Poncelet, fitted to two published trials of a 32-pounder.
 - **Hits** (`capstan/engagement.cap`): each of 312 shots is followed from its gun, with scatter, to her side. Those that touch the sea first skip and strike low.
-- **Flooding** (`lib/physics/founder.cap`): her hull is cut into some two thousand blocks from the lines she is drawn with. Water passes each hole and port by the depth of it, finds its own level inside her, and changes how she floats, leans and trims.
+- **Flooding** (`lib/physics/founder.cap`): her hull is cut into some two thousand blocks from the lines she is drawn with. Water passes each hole and port by the depth of it, and collects in her hold and on each of two gun decks, at its own level in each. It goes from one to the next only by the hatchways, and changes how she floats, leans and trims.
 
-251 shots strike and 227 come through, but only 12 at the waterline. She takes 5 h 10 min to go, the last two minutes of it very fast, by the bow.
+251 shots strike and 227 come through, but only 12 at the waterline. She settles for eight hours and goes in under a minute.
 
-**That time is not a finding.** Change one assumption at a time and it moves a great deal:
+**What takes her in the end is water on a deck.** The same 450 tonnes lets her stand up again if it is in her hold, and lays her over 31 degrees if it is on her gun deck. The light wind on her topsails decides which side her ports go under. She falls 36 degrees that way, goes down by the head, and her stern comes up out of the sea.
 
-| Changed | She lasts |
-|---|---|
-| Holes close to 30% or 60% of the ball's size, not 45% | 8 h 22 min, 3 h 46 min |
-| Guns laid half a metre lower, or higher | 2 h 37 min, 7 h 26 min |
-| The same shots scattered by other dice | 4 h 52 min |
-| Half the swell and half the roll | she is still afloat after twelve hours |
+**The time is not a finding.** Change one assumption at a time and it moves a great deal:
+
+| Changed | She lasts | And goes |
+|---|---|---|
+| As drawn | 8 h 15 min | 36 degrees over |
+| Holes close to 60% of the ball's size, not 45% | 5 h 55 min | the same way |
+| Holes close to 30% | she is still afloat after twelve hours | |
+| Guns laid half a metre lower, or higher | 3 h 53 min, 10 h 38 min | the same way |
+| The same shots scattered by other dice | 6 h 1 min | the same way |
+| No wind | 5 h 10 min | upright, by the head |
+| Twice the wind | still afloat: it leans the holes clear of the water | |
+| Half the swell and half the roll | still afloat | |
 
 - **Published:** her length, breadth, draught, displacement and guns. Sources differ on breadth and draught by up to half a metre. Her underwater lines were filled out by eye until they displaced what is published, within 3%.
-- **By eye or assumed:** her other lines, colours and carving; masts, sails and deck fittings, which are *Victory*'s made to her size; the thickness of her side; scatter; stability; how much of her can fill.
-- **Left out:** damage to masts and rigging, pumps, plugs, bulkheads, trapped air, fire, and her own reply. *Victory* is drawn with rather too much ship under water: her lines would displace about 4,380 t, not some 3,560. That does not touch this sum, which uses the published figure for her roll.
+- **By eye or assumed:** her other lines, colours and carving; masts, sails and deck fittings, which are *Victory*'s made to her size; the thickness of her side; scatter; stability; how much of her can fill; her hatchways; the wind; and that her guns break loose at 28 degrees.
+- **Left out:** damage to masts and rigging by shot, pumps, plugs, bulkheads, trapped air as a thing that holds her up, ballast and shot that shift, fire, and her own reply. *Victory* is drawn with rather too much ship under water: her lines would displace about 4,380 t, not some 3,560. That does not touch this sum, which uses the published figure for her roll.
+
 ![Ten oars and twenty-five people, with swimmers beyond](images/redoutable-boats.jpg)
 
 - **The boats:** five boats and thirty swimmers stand for a crew of over six hundred.
+
+### The last of her
+
+![She lies over and goes, her fore topmast broken off](images/redoutable-topmasts.jpg)
+
+Sixty-six seconds, drawn at twenty-four frames to the second (`capstan/foundering.cap`). Nobody is aboard.
+
+- **Topmasts** (`lib/physics/spars.cap`): two things bend a topmast at the cap below it. One is its own weight, with its yards and sail, as she leans. The other is the sea, once the sail is dragged through it. **When that is more than pine of its thickness bears, it breaks.** The fore goes first, with its sail under water. The mizzen follows, its break eight metres clear of the sea, and the main a quarter of a second after it. Each then hangs by its rigging, and falls and floats as its weight and the water take it.
+- **Sails** (`lib/physics/canvas.cap`): each topsail is a net of threads that do not stretch, pushed by wind and then by water. When its mast goes, its sheets part.
+- **What is loose** (`lib/physics/afloat.cap`): 182 casks, spars, gratings, hammocks, chests and boards. They slide when her deck is too steep, float off as the sea reaches them, are drawn down with her, and come up.
+- **Water and air:** each port is seen to fill as the sea reaches it, and air is blown out of her hatchways and stern.
+- **By eye or assumed:** the strength of the pine, and that rigging takes 60% of the bending; how the thrown water looks; what was on her decks; that no seam of a sail gives. **Not modelled:** ropes going slack, yards coming away, her lower masts, her hull straining or breaking, and anything below the surface.
 
 ### Shattered wood
 
@@ -174,7 +193,10 @@ The French *Redoutable*, 74 guns, fought *Victory* at Trafalgar and foundered th
 
 ### The sound
 
-`lib/sound/cannon.cap`, synthesised, with no recordings. There are few sounds and nothing under them but a quiet sea: guns, breaking oak, oars, pieces falling in the water, the sea closing over her, and the magazine. Each gun has a sharp edge at every pitch that dulls within a tenth of a second, then the roll of it over the water. Everything is heard as late as its distance makes it. **It has been judged by measurement and not by ear.**
+`capstan/victory_score.cap` writes a score: what is heard, when, how loud and from where. Everything is heard as late as its distance makes it. `tools/mix.py` plays it from 23 recordings, all public domain, listed in [`sound/`](sound/README.md). There are few sounds, with only a quiet sea under them.
+
+- **None of it is the real thing.** A gun is fireworks and a thunderclap, slowed to its size. Breaking oak is slammed windows and a creaking dock. A mast is all of those.
+- **It has been judged by its picture and its levels, and not by ear.** The first two versions were made without recordings, and were bad.
 
 ### Building it
 
@@ -183,8 +205,10 @@ python3 research/keel-k7/build_packs.py                # add names to build only
 python3 research/keel-k7/tests/test_victory.py         # her size, passage and broadside, in both back ends
 python3 research/keel-k7/tests/test_founder.py         # shot against oak, flooding, and the engagement, in both back ends
 python3 research/keel-k7/tests/test_shattered.py       # oars, splinters, planks and powder, in both back ends
+python3 research/keel-k7/tests/test_foundering.py      # decks, topmasts, sails and what floats off, in both back ends
 cc -O2 -std=gnu11 -w -Iresearch/keel-k7/web/shim -Iresearch/keel-k7/build -o victory research/keel-k7/tests/victory.c research/keel-k7/host/k7_core.c research/keel-k7/host/k7_admit.c -lEGL -lGLESv2 -lm
 cd research/keel-k7 && ../../victory OUTDIR 1280 720   # after test_victory.py; on a machine with no display, EGL_PLATFORM=surfaceless
+build/victory-score > score.txt && python3 tools/mix.py score.txt sound.wav   # capstan/victory_score.cap, built like the rest; needs numpy, scipy and ffmpeg
 ```
 
 ### Limits

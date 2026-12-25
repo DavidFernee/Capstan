@@ -21,9 +21,10 @@ def grain(name, at, long_, rate=1., onset=True):
     y = x[a:a + int(long_ * RATE)]; n = int(len(y) / rate)
     if rate < 1: y = np.interp(np.arange(n) * rate, np.arange(len(y)), y)
     else: y = np.interp(np.arange(n) * rate, np.arange(len(y)), filt(y, "low", RATE / 2 / rate * .9, 4) if rate > 1.05 else y)
-    y = y.copy(); k = min(48, n); y[:k] *= np.linspace(0, 1, k); k = min(n // 3, RATE // 2); y[n - k:] *= np.linspace(1, 0, k) ** 2; p = np.sqrt(np.mean(y[:RATE // 8] ** 2)) + 1e-9; return y / p * .25
+    y = y.copy(); k = min(48, n); y[:k] *= np.linspace(0, 1, k); k = min(n // 3, RATE // 2); y[n - k:] *= np.linspace(1, 0, k) ** 2; p = np.sqrt(np.mean((y[:RATE // 8] if onset else y) ** 2)) + 1e-9; return y / p * (.25 if onset else .12)
 def add(to, y, at=0, g=1.):
     at = int(at)
+    if at < 0: y = y[-at:]; at = 0
     if at < len(to): m = min(len(y), len(to) - at); to[at:at + m] += y[:m] * g
 def die(y, tau): return y * np.exp(-np.arange(len(y)) / RATE / tau)
 def squash(y, k): return np.tanh(y * k) / np.tanh(k)
@@ -103,7 +104,36 @@ def mix(lines):
         for c in (0, 1): out[a:end, c] += fftconvolve(wet[a:end, c], ROOM[c])[:n] * .8
         e = np.ones(n); f = RATE // 40; e[:f] = np.linspace(0, 1, f); e[-f:] = np.linspace(1, 0, f); out[a:end] *= e[:, None]; out[end:], wet[end:] = keep    # a cut in the picture is a cut in the sound
     b = np.abs(out); return np.sign(out) * np.where(b > .6, .6 + .38 * np.tanh((b - .6) / .38), b)
-MORE = {}; ROOM = [room(.62, 1), room(.66, 2)]
+CREAKS = [("5-191497-A", .1, .7), ("5-191497-A", 1.7, .55), ("5-191497-A", 3.05, 1.0), ("2-91912-B", 2.35, 1.1), ("3-103401-A", 2.0, .5), ("3-103401-A", 3.6, .55)]
+def mast(far, seed):
+    """Half a metre of pine: it cries out along its grain first, then goes, and the rigging after it."""
+    r = np.random.default_rng(seed + 70); y = np.zeros(int(RATE * 3.2)); t = 0.
+    while t < .34: add(y, die(grain(*one(SNAPS, r), .11, r.uniform(.5, .9)), .03), RATE * t, .25 + t * 1.6); t += r.uniform(.02, .07) * (1.2 - 2 * t)
+    for i in range(3): add(y, die(grain(*one(SLAMS, r), .5, .42 + .13 * i), .2), RATE * (.36 + .012 * i), 1.5)
+    add(y, die(grain(*one(CRACKS, r), .5, .42), .05), RATE * .36, 1.5); add(y, die(filt(grain(*one(CRACKS, r), .4, .16), "low", 140), .18), RATE * .36, 1.3)
+    t = .38
+    for i in range(26): add(y, die(grain(*one(SNAPS, r), .11, r.uniform(.45, 1.3)), .035), RATE * t, r.uniform(.4, 1.1) * np.exp(-(t - .38) * 2.2)); t += r.uniform(.008, .05) * (1 + i * .12)
+    return air(squash(y, 1.2), far)
+def gush(far, seed, size):
+    """The sea falling into a port."""
+    r = np.random.default_rng(seed + 300); n = 1.6 + .5 * size; y = die(grain("4-182613-A", r.uniform(0, 5 - n), n, r.uniform(.5, .75) / size ** .3, False), .55 * size ** .5); y *= np.minimum(np.arange(len(y)) / RATE / .10, 1)
+    add(y, die(grain(*one(STONES, r), 1.0, r.uniform(.4, .6)), .3), 0, .7); return air(y, far)
+def blow(far, seed):
+    """Air, driven out of her by the water coming in: a breath, and spray in it."""
+    r = np.random.default_rng(seed + 500); y = grain("5-117773-A", r.uniform(0, 2.5), 2.2, r.uniform(.9, 1.3), False) * .5; z = grain("5-208810-A", r.uniform(1, 2.6), 2.2, r.uniform(1.0, 1.5), False); m = min(len(y), len(z)); t = np.arange(m) / RATE
+    return air((y[:m] + z[:m]) * np.minimum(t / .16, 1) ** 1.5 * np.exp(-np.maximum(t - .25, 0) / .5), far)
+def boil(far, seed):
+    r = np.random.default_rng(seed + 700); y = np.zeros(int(RATE * 2.8))
+    for i in range(int(r.integers(3, 6))): add(y, die(grain(*one(STONES + DROPS, r), .8, r.uniform(.26, .5)), .25), RATE * r.uniform(0, 1.2), r.uniform(.3, .9))
+    add(y, die(grain("4-182613-A", r.uniform(0, 3), 1.8, .55, False), .8) * .5); return air(y, far)
+def groan(far, seed):
+    """A creak, slowed until it is as deep as beams of that size would give."""
+    r = np.random.default_rng(seed + 900); c, a, n = CREAKS[int(r.integers(len(CREAKS)))]; k = r.uniform(.22, .42); y = grain(c, a, n, k, False); t = np.arange(len(y)) / len(y); return air(filt(y, "high", 40) * np.sin(np.pi * t) ** .6, far)
+def rush(far, seed):
+    r = np.random.default_rng(seed + 1100); y = grain("4-182613-B", r.uniform(0, 3.9), 1.0, .62, False); add(y, filt(grain("5-156999-D", r.uniform(0, 3.4), .8, .5, False), "low", 220), 0, .6); return air(y * np.sin(np.linspace(0, np.pi, len(y))) ** 2, far)
+MORE = {"mast": lambda put, at, g, pan, k: put(mast(*k), at - RATE * .36, g * .68, pan, .22), "gush": lambda put, at, g, pan, k: put(gush(*k), at, g * .45, pan, .03), "blow": lambda put, at, g, pan, k: put(blow(*k), at, g * .45, pan, .04),
+        "boil": lambda put, at, g, pan, k: put(boil(*k), at, g * .55, pan, .03), "groan": lambda put, at, g, pan, k: put(groan(*k), at, g * .42, pan, .10), "rush": lambda put, at, g, pan, k: put(rush(*k), at, g * .55, pan)}
+ROOM = [room(.62, 1), room(.66, 2)]
 if __name__ == "__main__":
     y = mix([l.split() for l in open(sys.argv[1]) if l.strip()]); pcm = (y * 32767 + rng.uniform(-.5, .5, y.shape)).round().clip(-32767, 32767).astype("<i2").tobytes()
     subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "s16le", "-ar", str(RATE), "-ac", "2", "-i", "-", sys.argv[2]], input=pcm, check=True)

@@ -26,6 +26,35 @@ int near_cos_(int a){return m_cos(a*4096/3600000);}
 int near_sin_(int a){return m_sin(a*4096/3600000);}
 void turned_yard(Soup s,int c,int n,int x,int drop){for(int i=0;i<s.t.len()/18;i+=1){for(int k=0;k<3;k+=1){int q=i*18+3+k*5;int a=s.t[q];int b=s.t[q+2];s.t[q]=x+(a*c-b*n)/16384;s.t[q+1]=s.t[q+1]-drop;s.t[q+2]=(a*n+b*c)/16384;}}}
 void poured(Soup to,Soup from){int most=0;for(int i=0;i<from.t.len()/18;i+=1){int g=from.t[i*18];for(int k=0;k<18;k+=1){int v=from.t[i*18+k];if(k==0&&g>0){v=g+to.next;most=m_max(most,g);}to.t.push(v);}}to.next=to.next+most+1;}
+// ---- her masts, to come down one by one ----
+// What one mast carries above the cap of its lower mast, and the ropes that lead to it: her topmast and topgallant mast, yards but the lowest, shrouds and stays.
+void sorted(Soup low,Soup high,Soup from,int above){ // each three-cornered piece goes with the mast if any of it is higher than that
+    int most=0;for(int i=0;i<from.t.len();i+=18){int g=from.t[i];most=m_max(most,g);Soup o=low;if(m_max(from.t[i+4],m_max(from.t[i+9],from.t[i+14]))>above){o=high;}if(g>0){g+=o.next;}o.t.push(g);for(int k=1;k<18;k+=1){o.t.push(from.t[i+k]);}}
+    low.next=low.next+most+1;high.next=high.next+most+1;
+}
+void some_of(Soup to,Soup from,int a,int b){for(int i=a*18;i<b*18;i+=18){for(int k=0;k<18;k+=1){int v=from.t[i+k];if(k==0&&v>0){v+=to.next;}to.t.push(v);}}to.next=to.next+from.next+1;}
+// low: takes what stays when the mast goes; solid, lines, cloth: what goes with it. All in Victory's size, before it is brought to this ship's.
+void one_mast(int i,Soup low,Soup low_lines,Soup low_cloth,Soup solid,Soup lines,Soup cloth){
+    FirstRate w=first_rate_victory();Tall m=vic_mast(i);Soup a=soup();Soup b=soup();Soup c=soup();tall_mast(a,m);sorted(low,solid,a,m.cap+300);tall_rigging(b,c,w,m,VIC_CHANNEL);sorted(low_lines,lines,b,m.top+1100);sorted(low,solid,c,m.top+1100);tall_upper(solid,lines,m,false);
+    // Her stays are drawn all together, each of as many pieces as the rest: six for the lower masts, then the topmasts' and the topgallants'.
+    Soup s=soup();vic_stays(s);int n=s.t.len()/18/10;int from=6;int to=8;if(i==0){some_of(low_lines,s,0,n*6);}else{from=7+i;to=8+i;}some_of(lines,s,n*from,n*to);
+    Soup u=soup();vic_upper_stays(u,w);int k=u.t.len()/18/46;from=i*16;to=from+16;if(i==2){to=40;}some_of(lines,u,k*from,k*to);some_of(lines,u,k*(40+i*2),k*(42+i*2));
+    for(int j=0;j<4;j+=1){Victory v=victory_yard(i*4+j,false);if(j==1){v.canvas=soup();}int x=vic_axis(i,j);int drop=0;if(j!=1){drop=vic_lowered(i,j);}int brace=0-480000;turned_yard(v.lines,near_cos_(brace),near_sin_(brace),x,drop);turned_yard(v.canvas,near_cos_(brace),near_sin_(brace),x,drop);if(j==0){poured(low_lines,v.lines);poured(low_cloth,v.canvas);}else{poured(lines,v.lines);poured(cloth,v.canvas);}}
+}
+// Her hull and all that stands on it as far as the caps.
+export void ship_to_caps(List<Soup> p){
+    List<Soup> l=new List<Soup>();redoutable_ship(l);for(int i=0;i<3;i+=1){p.push(l[i]);}Soup gear=soup();Soup lines=soup();Soup cloth=soup();Soup x=soup();FirstRate w=first_rate_victory();vic_deck_gear(gear,lines,w,false);vic_bowsprit(gear,lines,w);
+    for(int i=0;i<3;i+=1){one_mast(i,gear,lines,cloth,x,x,x);}Victory d=victory_driver(1,false);poured(gear,d.gear);poured(lines,d.lines);poured(cloth,d.canvas);
+    to_her_size(gear);to_her_size(lines);to_her_size(cloth);P3 t=stern_at(stern_redoutable(),10400,0,-500);tube(gear,TIMBER,0x9A7040,p_add(t,-300,-700,0),p_add(t,3000,10000,0),105,52,10,true);p.push(gear);p.push(lines);p.push(cloth);
+}
+export void mast_whole(List<Soup> p,int i){Soup x=soup();Soup a=soup();Soup b=soup();Soup c=soup();one_mast(i,x,x,x,a,b,c);to_her_size(a);to_her_size(b);to_her_size(c);p.push(a);p.push(b);p.push(c);}
+// The same broken off a little above the cap: what goes, about the break; and what stands. Ropes that led across the break have parted.
+void jagged(Soup s,P3 at_,int r,int way,int seed){for(int k=0;k<9;k+=1){int a=k*455+dice(seed,k)/4;P3 q=p_add(at_,r*7*m_cos(a)/163840,0,r*7*m_sin(a)/163840);sliver(s,p_add(q,0,-way*350,0),p_add(q,(dice(seed+3,k)-512)/5,way*(180+dice(seed+5,k)*750/1023),(dice(seed+7,k)-512)/5),p3(m_cos(a),0,m_sin(a)),r*8/10,0xC9A56C);}}
+export void mast_broken(List<Soup> p,int i,bool stands){
+    Tall m=vic_mast(i);int r=m.r*56/100;P3 at_=tall_axis(m,m.cap+STUMP);Soup a=soup();if(stands){tube(a,TIMBER,SPAR_PALE,tall_axis(m,m.top+10),p_add(at_,0,-120,0),r,r*94/100,20,true);to_her_size(a);jagged(a,her_cap(i),r,1,i*31+5);p.push(a);return;}
+    Soup x=soup();Soup b=soup();Soup c=soup();Soup d=soup();one_mast(i,x,x,x,b,c,d);P3 e=tall_axis(m,m.trees);tube(a,TIMBER,SPAR_PALE,p_add(at_,0,120,0),e,r*94/100,r*76/100,20,true);to_her_size(a);to_her_size(b);to_her_size(c);to_her_size(d);P3 o=her_cap(i);jagged(a,o,r,-1,i*31+6);
+    List<Soup> l=new List<Soup>();l.push(a);l.push(b);l.push(c);l.push(d);for(int q=0;q<4;q+=1){Soup z=soup();Soup f=l[q];int most=0;for(int k=0;k<f.t.len();k+=18){int g=f.t[k];most=m_max(most,g);if(q>0&&m_min(f.t[k+4],m_min(f.t[k+9],f.t[k+14]))<o.y){continue;}for(int j=0;j<18;j+=1){int v=f.t[k+j];if(j>2&&(j-3)%5==0){v-=o.x;}else if(j>2&&(j-3)%5==1){v-=o.y;}else if(j>2&&(j-3)%5==2){v-=o.z;}z.t.push(v);}}z.next=most+1;p.push(z);}
+}
 // ---- what is left of her when her powder has gone ----
 // Everything of a drawing on one side of a ragged break across her, with a mast's worth taken out if the mast has gone up. from, to: along her; keep: what stands above the deck there stays.
 void left_over(Soup o,Soup s,int from,int to,int pivot,bool aloft){

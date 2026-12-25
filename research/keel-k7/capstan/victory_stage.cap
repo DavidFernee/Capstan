@@ -6,12 +6,12 @@ export const int RED_PACKS=63;                 // the first of Redoutable's: VIC
 export const int BOAT_PACKS=RED_PACKS+3+STATES+FILMED+STICK_MODELS+1;     // the longboat, what her oars throw up, her oarsmen by phases, and the swimmers
 export const int SLOW_PACKS=BOAT_PACKS+2+STROKE_FRAMES+SWIM_PHASES;
 export const int LOST_PACKS=SLOW_PACKS+SLOWED;     // her two halves, two masts, the fire before and the blast itself, and four models of beams
-export const int GOING_PACKS=LOST_PACKS+10;          // her last minute: all her canvas but the topsails, six kinds of loose thing, four of thrown water, and her topsails frame by frame
-export int victory_stage_count(){return GOING_PACKS+11+CLOTHED;}
+export const int GOING_PACKS=LOST_PACKS+10;          // her last minute: the ship as far as her caps, six kinds of loose thing, five of what is thrown up, her topmasts whole, their stumps and themselves broken off, and her topsails frame by frame
+export int victory_stage_count(){return GOING_PACKS+21+CLOTHED;}
 export string victory_stage_name(int i){
     if(i==0){return "bay";}if(i==1){return "docksopen";}if(i==2){return "gem";}if(i==3){return "westgate";}if(i==4){return "almarest";}if(i==5){return "port";}if(i==6){return "stones0";}if(i==7){return "stones1";}if(i==8){return "stones2";}
     if(i==9){return "hullrig";}if(i==10){return "set6";}if(i==11){return "strand";}if(i==12){return "docks";}if(i==13){return "albatross";}if(i==14){return "run6";}if(i==15){return "tiller";}
-    int r=i-RED_PACKS;if(r>=0){if(r==0){return "redship";}if(r==1){return "redsails";}if(r==2){return "redflag";}r-=3;if(r<STATES){return $"redhull{r}";}r-=STATES;if(r<FILMED){return $"redspray{r}";}r-=FILMED;if(r<STICK_MODELS){return $"sticks{r}";}r-=STICK_MODELS;if(r==0){return "flotsam";}if(r==1){return "longboat";}if(r==2){return "oarwash";}r-=3;if(r<STROKE_FRAMES){return $"rowers{r}";}r-=STROKE_FRAMES;if(r<SWIM_PHASES){return $"swim{r}";}r-=SWIM_PHASES;if(r<SLOWED){return $"redslow{r}";}r-=SLOWED;if(r==0){return "redfore";}if(r==1){return "redaft";}if(r<4){return $"redmast{r-2}";}if(r==4){return "redfire";}if(r==5){return "redblast";}if(r<10){return $"beams{r-6}";}r-=10;if(r==0){return "redbare";}if(r<7){return $"loose{r-1}";}if(r<11){return $"surge{r-7}";}return $"redcloth{r-11}";}
+    int r=i-RED_PACKS;if(r>=0){if(r==0){return "redship";}if(r==1){return "redsails";}if(r==2){return "redflag";}r-=3;if(r<STATES){return $"redhull{r}";}r-=STATES;if(r<FILMED){return $"redspray{r}";}r-=FILMED;if(r<STICK_MODELS){return $"sticks{r}";}r-=STICK_MODELS;if(r==0){return "flotsam";}if(r==1){return "longboat";}if(r==2){return "oarwash";}r-=3;if(r<STROKE_FRAMES){return $"rowers{r}";}r-=STROKE_FRAMES;if(r<SWIM_PHASES){return $"swim{r}";}r-=SWIM_PHASES;if(r<SLOWED){return $"redslow{r}";}r-=SLOWED;if(r==0){return "redfore";}if(r==1){return "redaft";}if(r<4){return $"redmast{r-2}";}if(r==4){return "redfire";}if(r==5){return "redblast";}if(r<10){return $"beams{r-6}";}r-=10;if(r==0){return "redlow";}if(r<7){return $"loose{r-1}";}if(r<12){return $"surge{r-7}";}r-=12;if(r<3){return $"mastup{r}";}if(r<6){return $"stump{r-3}";}if(r<9){return $"mastoff{r-6}";}return $"redcloth{r-9}";}
     int k=i-VIC_PACKS;if(k==0){return "vicship";}if(k==1){return "vicupper";}if(k==2){return "vichoused";}if(k==3){return "vicjibs";}if(k==4){return "vicdriver";}if(k==5){return "vicbrailed";}if(k==6){return "vicguns";}if(k==7){return "vicsmoke";}if(k==8){return "vicspouts";}
     if(k<11){return $"crew{k-9}";}k-=11;if(k<YARDS){return $"vicyard{k}";}if(k<YARDS*2){return $"vicsail{k-YARDS}";}return $"vicbat{k-YARDS*2}";
 }
@@ -103,7 +103,7 @@ export void battle_compose(Passage p,Affair a,Stage s,int now,int fast,int beat,
     int sunk=log_at(g.sunk,m_max(now,0));int lean=log_at(g.lean,m_max(now,0));int trim=log_at(g.trim,m_max(now,0));
     if(fast>8){int wide=6000;lean=log_mean(g.lean,now,wide)+900*m_sin(beat*4096/1000)/16384;sunk+=60*m_sin(beat*4096/700)/16384;}
     // Where her model's own middle goes when she lies so: she turns about it, so only the sinkage is needed.
-    if(fast==1&&now>=GOING_FROM){last_minute(s,a,(now-GOING_FROM)*24/100,rx,rz);}else{
+    if(fast==1&&now>=GOING_FROM){int most=33;if(near==0){most=13;}last_minute(s,a,(now-GOING_FROM)*24/100,rx,rz,most);}else{
     for(int k=0;k<3;k+=1){if(k==2&&now>COLOURS){continue;}a_wreck(s,RED_PACKS+k,rx,sunk,rz,trim,lean);}int side=RED_PACKS+3+state_at(a.cut,now);if(near==2){side=SLOW_PACKS+m_clamp((beat*24+99)/100,0,SLOWED-1);}a_wreck(s,side,rx,sunk,rz,trim,lean);}
     if(since>=0&&since<6000&&fast<=8){draw_(s,own(7),s.x,0,s.z,s.yaw,7,since,0);}
     if(since>=0&&since<6000&&round_<FILMED){draw_(s,RED_PACKS+3+STATES+round_,rx,0,rz,s.yaw,7,since,0);if(since<1100){if(near==2){pieces(s,a.near,since,rx,rz,false);}else if(round_==0){pieces(s,a.first,since,rx,rz,false);}else{pieces(s,a.second,since,rx,rz,false);}}}
@@ -114,13 +114,15 @@ export void battle_compose(Passage p,Affair a,Stage s,int now,int fast,int beat,
         for(int i=0;i<MUSTERED&&fast==1&&since>1100;i+=1){somebody(s,p,i,m_max(clock,0));}}
     herself(s,s.yaw,roll,clock);
 }
-// One frame of her last minute: capstan/foundering.cap.
-void last_minute(Stage s,Affair a,int frame,int rx,int rz){
+// One frame of her last minute: capstan/foundering.cap. A hammock is not drawn while it is stowed: her nettings are, with her. most: of what is thrown up.
+void last_minute(Stage s,Affair a,int frame,int rx,int rz,int most){
     Going g=a.last;int t=m_clamp(frame,0,GOING-1);int y=g.m.y[t];int lean=g.m.roll[t]*1000/17453;int trim=g.m.pitch[t]*1000/17453;
-    if(y>-66000){a_wreck(s,RED_PACKS,rx,y,rz,trim,lean);a_wreck(s,RED_PACKS+3+STATES-1,rx,y,rz,trim,lean);a_wreck(s,GOING_PACKS,rx,y,rz,trim,lean);if(t<CLOTHED){a_wreck(s,GOING_PACKS+11+t,rx,y,rz,trim,lean);}}
+    if(y>-66000){a_wreck(s,RED_PACKS+3+STATES-1,rx,y,rz,trim,lean);a_wreck(s,GOING_PACKS,rx,y,rz,trim,lean);if(t<CLOTHED){a_wreck(s,GOING_PACKS+21+t,rx,y,rz,trim,lean);}
+        for(int i=0;i<3;i+=1){Topmast q=g.rig.top[i];if(q.broke<0||t<=q.broke){a_wreck(s,GOING_PACKS+12+i,rx,y,rz,trim,lean);continue;}
+            a_wreck(s,GOING_PACKS+15+i,rx,y,rz,trim,lean);P3 o=to_level(q.cap,y,g.m.roll[t],g.m.pitch[t]);int c1=m_cos(s.yaw*4096/360000);int n1=m_sin(s.yaw*4096/360000);a_wreck(s,GOING_PACKS+18+i,rx+(o.x*c1-o.z*n1)/16384,o.y,rz+(o.x*n1+o.z*c1)/16384,q.pitch[t]*1000/17453,q.roll[t]*1000/17453);}}
     int c=m_cos(s.yaw*4096/360000);int n=m_sin(s.yaw*4096/360000);draw_(s,BOAT_PACKS-1,rx,14*m_sin(t*4096/125)/16384,rz,s.yaw,0,0,0);
     // Newest first, for as many as there is room for; the rest are nearly gone in any case.
-    List<Spurt> l=g.up;int shown=0;for(int i=l.len()-1;i>=0&&shown<38;i-=1){Spurt q=l[i];int age=t-q.when;if(age<0||age>=lasts_for(q.kind)){continue;}draw_(s,GOING_PACKS+7+q.kind,rx+(q.at_.x*c-q.at_.z*n)/16384,0,rz+(q.at_.x*n+q.at_.z*c)/16384,s.yaw,7,age*100/24,0);shown+=1;}
+    List<Spurt> l=g.up;int shown=0;for(int i=l.len()-1;i>=0&&shown<most;i-=1){Spurt q=l[i];int age=t-q.when;if(age<0||age>=lasts_for(q.kind)){continue;}draw_(s,GOING_PACKS+7+q.kind,rx+(q.at_.x*c-q.at_.z*n)/16384,q.at_.y,rz+(q.at_.x*n+q.at_.z*c)/16384,s.yaw,7,age*100/24,0);shown+=1;}
     for(int q=0;q<LOTS;q+=1){
         int kind=lot_kind(q);int mx=0;int my=0;int mz=0;for(int i=0;i<STICKS;i+=1){Drift d=g.way[q*STICKS+i];mx+=d.x[t]/STICKS;my+=d.y[t]/STICKS;mz+=d.z[t]/STICKS;}List<int> m=new List<int>();
         for(int i=0;i<STICKS;i+=1){
@@ -129,7 +131,7 @@ void last_minute(Stage s,Affair a,int frame,int rx,int rz){
             if(d.off<0||t<d.off){e=p_sub(to_level(p3(ch,0,sh),0,g.m.roll[t],g.m.pitch[t]),p3(0,0,0));u=to_level(p3(0,16384,0),0,g.m.roll[t],g.m.pitch[t]);w=to_level(p3(-sh,0,ch),0,g.m.roll[t],g.m.pitch[t]);}
             else if(kind==CASK){int k=(d.x[t]+d.z[t])*4096/2000;int ck=m_cos(k&4095);int sk=m_sin(k&4095);P3 u1=u;u=p3((u1.x*ck+w.x*sk)/16384,(u1.y*ck+w.y*sk)/16384,(u1.z*ck+w.z*sk)/16384);w=p3((w.x*ck-u1.x*sk)/16384,(w.y*ck-u1.y*sk)/16384,(w.z*ck-u1.z*sk)/16384);}
             int kl=size_of(kind,0);int kt=size_of(kind,1);int kw=size_of(kind,2);
-            for(int r=0;r<3;r+=1){int ex=e.x;int ux=u.x;int wx=w.x;int v=d.x[t]-mx;if(r==1){ex=e.y;ux=u.y;wx=w.y;v=d.y[t]-my;}if(r==2){ex=e.z;ux=u.z;wx=w.z;v=d.z[t]-mz;}m.push(m_clamp(ex*o.long_/kl,-32768,32768));m.push(m_clamp(ux*o.thick/kt,-32768,32768));m.push(m_clamp(wx*o.wide/kw,-32768,32768));m.push(m_clamp(v,-20000,20000));}}
+            for(int r=0;r<3;r+=1){int ex=e.x;int ux=u.x;int wx=w.x;int v=d.x[t]-mx;if(r==1){ex=e.y;ux=u.y;wx=w.y;v=d.y[t]-my;}if(r==2){ex=e.z;ux=u.z;wx=w.z;v=d.z[t]-mz;}if(r==1&&kind==HAMMOCK&&(i==0||d.off<0||t<d.off)){v=-19000;}m.push(m_clamp(ex*o.long_/kl,-32768,32768));m.push(m_clamp(ux*o.thick/kt,-32768,32768));m.push(m_clamp(wx*o.wide/kw,-32768,32768));m.push(m_clamp(v,-20000,20000));}}
         while(m.len()<POSE_SIZE){m.push(0);}carry(s,m);draw_(s,GOING_PACKS+1+kind,rx+(mx*c-mz*n)/16384,my,rz+(mx*n+mz*c)/16384,s.yaw,s.poses<<16,0,0);}
 }
 // The pieces of a broadside, thirteen to a draw. Each draw is put in the middle of its own thirteen as they now are.
