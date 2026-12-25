@@ -1,0 +1,62 @@
+// Aldis's elliptic-curve agreement (lib/aldis/agree.cap) over Seachest's: the two holders of a
+// pair of keys reach one secret, nobody else does, and every other input is refused. The
+// secret itself is checked against pyca/cryptography in tests/seachest/secrets/.
+
+List<Tainted int> pat(int n, int v) {
+    List<Tainted int> out = new List<Tainted int>();
+    for (int i = 0; i < n; i += 1) { out.push((v + 7 * i) & 0xFF); }
+    return out;
+}
+
+SeachestKemKey key(SeachestModule m, int kind) {
+    match (seachest_kem_key_generate(m, kind)) {
+        case Ok(k, _a) { return k; }
+        case Error(why) {
+            println("FAIL " + why);
+            exit(1);
+        }
+    }
+}
+
+// The key a secret leads to, for comparing two secrets by use (secrets_help.cap).
+SeachestAeadKey agreed(AldisWork w, SeachestKemKey own, SeachestKemKey peer, string label) {
+    return probe(w, test_got(aldis_agree(w, own, seachest_kem_public_key(peer), aldis_text(label))), SeachestUsage.Shared);
+}
+
+string refusal(AldisSecretResult r) {
+    match (r) {
+        case Ok(_s) { return "accepted"; }
+        case Error(why) { return why; }
+    }
+}
+
+test "both holders agree, each in a session of its own, and only on the same keys and label" {
+    SeachestModule m = seachest_open_known_answer_test(pat(48, 31), pat(16, 32));
+    AldisWork wa = test_work(m);
+    AldisWork wb = test_work(m);
+    SeachestKemKey a = key(m, SEACHEST_ECDH_P384);
+    SeachestKemKey b = key(m, SEACHEST_ECDH_P384);
+    SeachestKemKey eve = key(m, SEACHEST_ECDH_P384);
+    SeachestAeadKey ab = agreed(wa, a, b, "Aldis-v1-P4-DH1");
+    assert(same_key(m, ab, agreed(wb, b, a, "Aldis-v1-P4-DH1")));
+    assert(!same_key(m, ab, agreed(wb, b, a, "Aldis-v1-P4-DH2")));
+    // Someone who knows both public keys and has a key of their own reaches neither side's.
+    assert(!same_key(m, ab, agreed(wb, eve, a, "Aldis-v1-P4-DH1")));
+    assert(!same_key(m, ab, agreed(wb, eve, b, "Aldis-v1-P4-DH1")));
+}
+
+test "a point off the curve, a key's own point, a wrong length and a wrong kind are refused" {
+    SeachestModule m = seachest_open_known_answer_test(pat(48, 33), pat(16, 34));
+    AldisWork w = test_work(m);
+    SeachestKemKey a = key(m, SEACHEST_ECDH_P384);
+    SeachestKemKey b = key(m, SEACHEST_ECDH_P384);
+    List<Tainted int> info = aldis_text("Aldis-v1-P4-DH1");
+    List<Tainted int> off = aldis_copy(seachest_kem_public_key(b));
+    off[95] = off[95] ^ 1;
+    assert(refusal(aldis_agree(w, a, off, info)) == "ECDH P-384 key agreement refused: invalid public key: invalid public key");
+    assert(refusal(aldis_agree(w, a, seachest_kem_public_key(a), info)) == "ECDH P-384 key agreement refused: the peer's public key is this key's own");
+    assert(refusal(aldis_agree(w, a, pat(95, 1), info)) == "ECDH P-384 key agreement refused: public key has the wrong length for its kind");
+    assert(refusal(aldis_agree(w, key(m, SEACHEST_MLKEM_1024), seachest_kem_public_key(a), info)) == "ECDH P-384 key agreement refused: key agreement takes an ECDH P-384 key");
+    seachest_kem_key_zeroise(a);
+    assert(refusal(aldis_agree(w, a, seachest_kem_public_key(b), info)) == "ECDH P-384 key agreement refused: key has been zeroised");
+}

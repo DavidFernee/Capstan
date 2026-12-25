@@ -111,6 +111,24 @@ def known_keys():
     }
 
 
+# seachest_key_agree_secret, written again here from docs/seachest/GUIDE.md: the peers' private
+# keys are this script's own, and pyca/cryptography does the elliptic-curve step.
+PEERS = {"agree-low": (b"Aldis agree peer 386", 48), "agree-high": (b"Aldis agree peer 1114", 48), "agree-32": (b"Aldis agree peer 386", 32)}
+
+
+def agreed_key(own_public, seed, length):
+    """The header key secrets.cap's agree() must reach with the peer key made from seed."""
+    from cryptography.hazmat.primitives.asymmetric import ec
+    curve = ec.SECP384R1()
+    d = ec.derive_private_key(int.from_bytes(hashlib.sha384(seed).digest(), "big"), curve)
+    n = d.public_key().public_numbers()
+    mine = n.x.to_bytes(48, "big") + n.y.to_bytes(48, "big")
+    z = d.exchange(ec.ECDH(), ec.EllipticCurvePublicKey.from_encoded_point(curve, b"\x04" + own_public))
+    fixed = b"Seachest key agreement v1" + bytes([12, length >> 8, length & 255]) + min(mine, own_public) + max(mine, own_public) + b"Aldis-v1-P4-DH1"
+    shared = hashlib.sha384((1).to_bytes(4, "big") + z + fixed).digest()[:length]
+    return parts(hashlib.sha384, b"", shared, b"agree", [("Header", 32)])[0]
+
+
 SESSION_FULL = ("the session is at its limit of 8192 live secrets: zeroise those no longer needed "
                 "(seachest_secret_zeroise), or close the session (seachest_session_close)")
 HANDLE_FULL = ("the module handle is at its limit of 65536 live secrets over all its sessions: zeroise those no longer needed "
@@ -161,6 +179,18 @@ REFUSED = {
     "import-after-module-zeroise": "zeroised",
     "hmac-shared-key": "an HMAC chain step is keyed by a Chain secret, not Shared",
     "kem-16": "a Shared secret is 32 or 48 bytes",
+    "agree-hmac-key": "an HMAC chain step is keyed by a Chain secret, not Shared",
+    "agree-off-curve": "invalid public key: invalid public key",
+    "agree-zero-point": "invalid public key: invalid public key",
+    "agree-short-key": "public key has the wrong length for its kind",
+    "agree-not-bytes": "public key has the wrong length for its kind",
+    "agree-own-key": "the peer's public key is this key's own",
+    "agree-16": "a Shared secret is 32 or 48 bytes",
+    "agree-long-info": "info longer than 1024 bytes",
+    "agree-p256": "key agreement takes an ECDH P-384 key",
+    "agree-other-module": "the key belongs to another module handle",
+    "agree-zeroised": "key has been zeroised",
+    "agree-closed": "the session is closed",
     "wrap-secret-key": "a key made from a secret cannot be wrapped: it stays in the module, with its invocation count",
     "limit-over": "this module handle has sealed 2^32 times under keys made from secrets, the limit for any one of them",
     "limit-other-key": "this module handle has sealed 2^32 times under keys made from secrets, the limit for any one of them",
@@ -180,7 +210,9 @@ FIXED = ["session full after 8192 more: " + SESSION_FULL, "session live 8192", "
          # taken twice.
          "count same-secret-and-copy 6", "count rederived-same-key true", "count rederived 2",
          "count decapsulated-twice 2", "count stepped-twice 2",
-         "label ciphertexts-equal true"]
+         "label ciphertexts-equal true",
+         # Each side of one pair of keys reaches the same secret, and another info another one.
+         "agree both-sides true", "agree other-info false"]
 
 PROLOGUE = ("SeachestModule m = seachest_open(); match (seachest_session_open(m)) { case Error(w) { println(w); } case Ok(on, _o) { match (seachest_kem_key_generate(m, SEACHEST_MLKEM_1024)) { case Ok(k, _a) { "
             "match (seachest_kem_encapsulate_secret(on, SEACHEST_MLKEM_1024, seachest_kem_public_key(k), new List<Tainted int>(), 32)) { case Ok(ct, a, _b) { "
@@ -328,12 +360,12 @@ def main():
         if bad:
             print(bad)
             return 1
-    sealed = len(keys)
+    sealed = len(keys) + len(PEERS)
     print("seachest secrets (%s): %d keys derived into handles match their known answers (HKDF-SHA-256/384 root steps, "
           "HMAC-SHA-256/384 chain steps, header and message keys, a copy, five requests from one input that differ only "
           "in usage or position, all distinct); every AES key a handle makes from a secret, by any route, counts on one invocation count; the secret KEM "
           "service's key differs from the byte service's for the same ciphertext; %d refusals of usage, length, lifetime, "
-          "module and the registry bound; ML-KEM-1024 into Shared secrets agrees; %d programs that import a secret in "
+          "module and the registry bound; ML-KEM-1024 into Shared secrets agrees; ECDH P-384 agreement matches pyca/cryptography with the public keys in either order; %d programs that import a secret in "
           "production, compare, order, print, read or forge one are rejected; a program file named like a Seachest file "
           "may not drop a label; a production program's key schedule from a known-answer handle is refused" % (" and ".join(w for w, _ in outputs), sealed, len(REFUSED), len(MUST_FAIL)))
     return 0
@@ -344,7 +376,13 @@ def verify(what, lines, keys):
     from cryptography.hazmat.primitives.ciphers.aead import AESGCM
     seen = set()
     byte_key = None
+    keys = dict(keys)
     for line in lines:
+        if line.startswith("agree public "):
+            own = bytes.fromhex(line.split(" ")[2])
+            keys.update({name: agreed_key(own, seed, length) for name, (seed, length) in PEERS.items()})
+            seen.add("agree public")
+            continue
         if line.startswith("label byte-key "):
             byte_key = bytes.fromhex(line.split(" ")[2])
             seen.add("label byte-key")
@@ -375,7 +413,7 @@ def verify(what, lines, keys):
         elif line not in FIXED:
             return "FAIL " + what + ": unexpected line %r" % line
         seen.add(name if (name in keys or name in REFUSED or name in ACCEPTED) else line)
-    missing = [n for n in list(keys) + list(REFUSED) + ACCEPTED + FIXED + ["label byte-key", "label-header"] if n not in seen]
+    missing = [n for n in list(keys) + list(REFUSED) + ACCEPTED + FIXED + list(PEERS) + ["label byte-key", "label-header", "agree public"] if n not in seen]
     if missing:
         return "FAIL " + what + ": missing lines: " + ", ".join(missing)
     # The two handles encapsulated with the same randomness, so the KEM secret is the same;

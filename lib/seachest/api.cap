@@ -89,6 +89,9 @@ private const string SEACHEST_KEM_AEAD_LABEL = "Seachest AEAD key establishment 
 // (seachest_kem_encapsulate_secret): a label of its own, so no service that gives bytes
 // derives the same key from the same ciphertext.
 private const string SEACHEST_KEM_SHARED_LABEL = "Seachest shared secret v1";
+// The algorithm identifier of seachest_key_agree_secret, whose FixedInfo names two public keys
+// in byte order rather than a public key and a ciphertext.
+private const string SEACHEST_AGREE_LABEL = "Seachest key agreement v1";
 // The label of every derived secret's info suffix (seachest_part_info), and the code of an
 // AES-256-GCM key derived from a Message secret.
 private const string SEACHEST_PART_LABEL = "Seachest secret v1";
@@ -312,7 +315,8 @@ opaque struct SeachestWrapKey {
 //   Chain    the key of an HMAC chain step (seachest_hmac_secret)
 //   Header   an AES-256-GCM key, through seachest_aead_key_from_secret (exactly 32 bytes)
 //   Message  the input of seachest_aead_key_derive, one AES-256-GCM key per message
-//   Shared   key establishment's output (seachest_kem_encapsulate_secret): HKDF input only
+//   Shared   key establishment's output (seachest_kem_encapsulate_secret,
+//            seachest_key_agree_secret): HKDF input only
 // Every secret is 32 or 48 bytes, a Header secret exactly 32.
 data enum SeachestUsage { Root, Chain, Header, Message, Shared }
 
@@ -1588,6 +1592,52 @@ SeachestSecretResult seachest_kem_decapsulate_secret(SeachestSession session, Se
     }
 }
 
+// Key agreement between two key pairs that both sides keep: ECDH P-384 between own, a
+// SEACHEST_ECDH_P384 key this module holds, and peer_public (x || y, 96 bytes), into a Shared
+// secret (32 or 48 bytes). The holder of the other pair gets the same secret from its own key
+// and own's public key, with the same info and length. It is for a protocol whose key schedule
+// needs one key pair in several agreements (lib/aldis/: a handshake's ephemeral key against
+// three keys, a ratchet's key against each of the peer's); to send to a public key, use the KEM
+// services, which make and wipe the ephemeral key themselves.
+//
+// The peer's key gets full public-key validation (SP 800-56A Rev. 3 §5.6.2.3.3), and own's own
+// public key is refused as a peer: it is what an attacker who reflects a message sends. The
+// shared point goes only into the one-step KDF, with FixedInfo label || kind || L || the two
+// public keys, the lesser first in byte order || info, so the two sides need no agreed roles.
+// The protocol must bind who is who in info or later in its schedule.
+//
+// Never approved: the module's validated scheme is One-Pass DH, C(1e, 1s), where the module
+// makes the ephemeral key and uses it once. Here the caller decides how often a key is used.
+SeachestSecretResult seachest_key_agree_secret(SeachestSession session, SeachestKemKey own, List<Tainted int> peer_public, List<Tainted int> info, int length) {
+    SeachestModule m = session.module;
+    if (own.kind != SEACHEST_ECDH_P384) { return SeachestSecretResult.Error("key agreement takes an ECDH P-384 key"); }
+    if (!seachest_ready(m, SEACHEST_CAST_ECDH | SEACHEST_CAST_KDA | SEACHEST_CAST_SHA512)) { return SeachestSecretResult.Error(m.reason); }
+    string refused = seachest_key_refusal(m, own.owner, own.live);
+    if (refused != "") { return SeachestSecretResult.Error(refused); }
+    string bad = seachest_kem_info_refusal(info);
+    if (bad != "") { return SeachestSecretResult.Error(bad); }
+    string wrong = seachest_secret_length_refusal(SeachestUsage.Shared, length);
+    if (wrong != "") { return SeachestSecretResult.Error(wrong); }
+    if (peer_public.len() != seachest_kem_public_len(SEACHEST_ECDH_P384) || !seachest_bytes_valid(peer_public)) { return SeachestSecretResult.Error("public key has the wrong length for its kind"); }
+    Tainted int order = seachest_public_order(own.ec_pub, peer_public);
+    if (order == 0) { return SeachestSecretResult.Error("the peer's public key is this key's own"); }
+    string test_only = seachest_test_handle_refusal(m);
+    if (test_only != "") { return SeachestSecretResult.Error(test_only); }
+    string full = seachest_secret_room(session, 1);
+    if (full != "") { return SeachestSecretResult.Error(full); }
+    ScEcdhResult z = sc_ecdh_shared_secret(sc_p384_curve(), own.ec_d, seachest_slice(peer_public, 0, 48), seachest_slice(peer_public, 48, 96));
+    if (!z.ok) { return SeachestSecretResult.Error("invalid public key: " + z.reason); }
+    List<Tainted int> first = own.ec_pub;
+    List<Tainted int> second = peer_public;
+    if (order > 0) {
+        first = peer_public;
+        second = own.ec_pub;
+    }
+    List<Tainted int> derived = seachest_kem_kdf(SEACHEST_ECDH_P384, SEACHEST_AGREE_LABEL, z.z, first, second, info, length);
+    sc_ct_wipe(z.z);
+    return SeachestSecretResult.Ok(seachest_secret_new(session, SeachestUsage.Shared, derived, false), false);
+}
+
 // A second handle to a copy of the secret's bytes, with the same usage, on the same module:
 // zeroising one leaves the other. AES keys made from either count their seals on the module's
 // one count.
@@ -2093,6 +2143,15 @@ private string seachest_kem_info_refusal(List<Tainted int> info) {
     if (info.len() > SEACHEST_MAX_INFO) { return "info longer than 1024 bytes"; }
     if (!seachest_bytes_valid(info)) { return "info is not a list of bytes"; }
     return "";
+}
+
+// The byte order of two public keys of one length: negative if a comes first, zero if they are
+// equal, positive otherwise. For public values only: the time depends on where they differ.
+private Tainted int seachest_public_order(List<Tainted int> a, List<Tainted int> b) {
+    for (int i = 0; i < a.len(); i += 1) {
+        if (a[i] != b[i]) { return a[i] - b[i]; }
+    }
+    return 0;
 }
 
 private List<Tainted int> seachest_kem_kdf(int kind, string label, List<Tainted int> secret, List<Tainted int> public_key, List<Tainted int> ct, List<Tainted int> info, int length) {

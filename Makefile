@@ -160,10 +160,10 @@ PRIV_SEACHEST_TESTS = tests/seachest/acvp/runner.cap \
                   tests/seachest/zeroise/zeroise.cap
 # The Aldis known-answer tests need Seachest's known-answer-test handle (a test service, CWE-489:
 # its DRBG is seeded from their own bytes) to make reproducible keys, and secrets of chosen bytes
-# (seachest_secret_import_for_test, made in tests/aldis/agree_double.cap), and nothing else of
+# (seachest_secret_import_for_test, made in tests/aldis/secrets_help.cap), and nothing else of
 # Seachest's test authority: pinned in the test table only, for the test services alone
 # (PRIV_SEACHEST_TEST_SERVICES), not Seachest's internals, clock or jitter controls.
-PRIV_SEACHEST_TEST_SERVICES = tests/aldis/agree_double.cap tests/aldis/p4_fail_closed.cap tests/aldis/p4_handshake.cap \
+PRIV_SEACHEST_TEST_SERVICES = tests/aldis/secrets_help.cap tests/aldis/p4_agree.cap tests/aldis/p4_handshake.cap \
                   tests/aldis/p4_kat.cap tests/aldis/p5_kat.cap tests/aldis/p5_ratchet.cap \
                   tests/seachest/secrets/secrets.cap
 # What the Aldis known-answer tests run besides Seachest: pinned, in the test table only, as

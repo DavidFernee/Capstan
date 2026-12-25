@@ -7,12 +7,9 @@
    typed encoding, transcript, signed-record message and key schedule written again here in
    Python over hashlib and hmac, never through Seachest. A constant that differs fails.
 2. Builds and runs each test program with `capstan-test test --strict --seachest-tests` against
-   lib/seachest/api.cap and lib/aldis/. Programs that drive a whole handshake or ratchet link
-   tests/aldis/agree_double.cap in place of lib/aldis/agree.cap (a test double for the ECDH
-   service Seachest does not offer yet; see lib/aldis/README.md). p4_fail_closed.cap links the
-   real lib/aldis/agree.cap and checks that the library refuses without it.
+   lib/seachest/api.cap, all of lib/aldis/ and tests/aldis/secrets_help.cap.
 """
-import glob, hashlib, hmac, os, re, subprocess, sys
+import concurrent.futures, glob, hashlib, hmac, os, re, subprocess, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
@@ -74,7 +71,7 @@ def header_key(sk, label):
     return secrets(bytes(48), sk, label, [(USE_HEADER, 32)])[0]
 
 
-# The AES-256 key each secret leads to (probe, in tests/aldis/agree_double.cap): the tests cannot see
+# The AES-256 key each secret leads to (probe, in tests/aldis/secrets_help.cap): the tests cannot see
 # a secret's bytes, so they compare these.
 def probe_root(sk):
     return header_key(sk, b"probe").hex()
@@ -177,27 +174,28 @@ def check_kats(model):
     return found, bad
 
 
-LIB = ["bytes", "encoding", "schedule", "validate", "prekeys", "handshake", "ratchet"]
-# test program -> the agreement it links: the double, or the library's fail-closed function.
-PROGRAMS = {"p4_kat.cap": "double", "p4_handshake.cap": "double", "p4_fail_closed.cap": "library", "p5_kat.cap": "double", "p5_ratchet.cap": "double"}
+LIB = ["bytes", "encoding", "schedule", "agree", "validate", "prekeys", "handshake", "ratchet"]
+PROGRAMS = ["p4_agree.cap", "p4_kat.cap", "p4_handshake.cap", "p5_kat.cap", "p5_ratchet.cap"]
+
+
+def run_program(capstan, prog):
+    """(tests passed, None) or (0, why)."""
+    files = [os.path.join(ROOT, "lib", "seachest", "api.cap")] + [os.path.join(ROOT, "lib", "aldis", f + ".cap") for f in LIB]
+    files += [os.path.join(HERE, "secrets_help.cap"), os.path.join(HERE, prog)]
+    # The test toolchain, with --seachest-tests: each program opens Seachest's known-answer-test
+    # handle, a test service that only Seachest's pinned tests (these among them) may call.
+    p = subprocess.run([capstan, "test", "--strict", "--seachest-tests"] + files, capture_output=True, text=True, timeout=1800)
+    out = p.stdout + p.stderr
+    m = re.search(r"(\d+) test\(s\), (\d+) failed", out)
+    if p.returncode != 0 or not m or m.group(2) != "0":
+        return 0, "%s:\n%s" % (prog, out[-3000:])
+    return int(m.group(1)), None
 
 
 def run_programs(capstan):
-    total, failures = 0, []
-    for prog, agree in PROGRAMS.items():
-        files = [os.path.join(ROOT, "lib", "seachest", "api.cap")] + [os.path.join(ROOT, "lib", "aldis", f + ".cap") for f in LIB]
-        files.append(os.path.join(HERE, "agree_double.cap") if agree == "double" else os.path.join(ROOT, "lib", "aldis", "agree.cap"))
-        files.append(os.path.join(HERE, prog))
-        # The test toolchain, with --seachest-tests: each program opens Seachest's known-answer-test
-        # handle, a test service that only Seachest's pinned tests (these among them) may call.
-        p = subprocess.run([capstan, "test", "--strict", "--seachest-tests"] + files, capture_output=True, text=True, timeout=1800)
-        out = p.stdout + p.stderr
-        m = re.search(r"(\d+) test\(s\), (\d+) failed", out)
-        if p.returncode != 0 or not m or m.group(2) != "0":
-            failures.append("%s:\n%s" % (prog, out[-3000:]))
-        else:
-            total += int(m.group(1))
-    return total, failures
+    with concurrent.futures.ThreadPoolExecutor(max_workers=os.cpu_count() or 1) as pool:
+        done = list(pool.map(lambda prog: run_program(capstan, prog), PROGRAMS))
+    return sum(n for n, _ in done), [why for _, why in done if why]
 
 
 def main():

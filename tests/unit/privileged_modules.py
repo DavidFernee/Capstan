@@ -34,7 +34,7 @@ PRIV_SEACHEST_INTERNAL, PRIV_SEACHEST_TESTS = 8, 16
 PRIV_NET_RECEIVE, PRIV_DEPENDENCY = 32, 64
 PRIV_SEACHEST_TEST_SERVICES = 128
 # The Aldis known-answer tests, which need Seachest's known-answer-test handle (a test service).
-ALDIS_KAT_TESTS = ["tests/aldis/p4_fail_closed.cap", "tests/aldis/p4_handshake.cap", "tests/aldis/p4_kat.cap",
+ALDIS_KAT_TESTS = ["tests/aldis/p4_agree.cap", "tests/aldis/p4_handshake.cap", "tests/aldis/p4_kat.cap",
                    "tests/aldis/p5_kat.cap", "tests/aldis/p5_ratchet.cap"]
 
 
