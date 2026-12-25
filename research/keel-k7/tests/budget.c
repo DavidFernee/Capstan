@@ -18,7 +18,7 @@ int main(int c,char**v){int light=c>1&&!strcmp(v[1],"light"),w=light?844:1920,h=
     v_start();int n=(int)cv_fn_stage_count();for(int i=0;i<n;i++){CapStr nm=cv_fn_stage_name(i);if(!*nm||(light&&(!strncmp(nm,"guest",5)||!strncmp(nm,"skirt",5))))continue;char f[256];snprintf(f,sizeof f,"build/%s%s.k7",light?"light/":"",nm);FILE*q=fopen(f,"rb");if(!q){snprintf(f,sizeof f,"build/%s.k7",nm);q=fopen(f,"rb");}if(!q){printf("no %s\n",f);return 3;}
         fseek(q,0,2);long z=ftell(q);rewind(q);uint8_t*b=malloc(z);if(fread(b,1,z,q)!=(size_t)z)return 3;fclose(q);if((r=k7_pack_create(s,b,z,&pk[i]))){printf("%s refused %d\n",f,r);return 1;}free(b);tris[i]=find(s,pk[i],K_PACK)->pk.tris;}
     /* The heaviest moments, no two within ten seconds of each other. */
-    int at[WORST]={0};unsigned much[WORST]={0};for(int q=20;q<34300;q+=20){v_tick(20);int32_t*o=v_compose(0,-1,0,600,40000,0);unsigned sum=0;for(int i=0;i<o[24];i++)sum+=tris[o[25+i*8]];
+    int at[WORST]={0};unsigned much[WORST]={0};for(int q=20;q<v_read(15);q+=20){v_tick(20);int32_t*o=v_compose(0,-1,0,600,40000,0);unsigned sum=0;for(int i=0;i<o[24];i++)sum+=tris[o[25+i*8]];
         int j=0;for(int i=0;i<WORST;i++)if(at[i]&&q-at[i]<100){j=i+1;break;}if(j){if(sum>much[j-1]){much[j-1]=sum;at[j-1]=q;}continue;}
         for(int i=1;i<WORST;i++)if(much[i]<much[j])j=i;if(sum>much[j]){much[j]=sum;at[j]=q;}}
     int bad=0;static k7_frame F;for(int i=0;i<WORST;i++){v_start();v_tick(at[i]);int32_t*o=v_compose(0,-1,0,600,40000,0);memset(&F,0,sizeof F);memcpy(F.view,o,96);for(int j=0;j<o[24];j++)if(pk[o[25+j*8]]){memcpy(&F.draw[F.ndraw],o+25+j*8,32);F.draw[F.ndraw++].pack=pk[o[25+j*8]];}F.npose=o[601];memcpy(F.pose,o+602,sizeof F.pose);F.target=t;F.time_ms=at[i]*100;

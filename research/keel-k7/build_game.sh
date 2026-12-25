@@ -6,7 +6,7 @@ S="$(python3 sources.py game)"
 cd "$R"; build/capstanc-native native --strict --release --root . --rt lib/native/rt.cap -o $H/build/trace-native $S; chmod +x $H/build/trace-native
 build/capstanc build --strict --release --root . -o $H/build/windward.c $S; cd $H
 cc -O2 -std=gnu11 -w -I../../runtime build/windward.c -o build/trace-c
-emcc -O2 -w -DK7_TRACE -DK7_ARENA=100663296 -Iweb/shim -Ibuild -o build/trace.js web/windward_web.c -s INITIAL_MEMORY=134217728 -s SINGLE_FILE=1 -s ENVIRONMENT=node 2>/dev/null
+emcc -O2 -w -DK7_TRACE -DK7_ARENA=134217728 -Iweb/shim -Ibuild -o build/trace.js web/windward_web.c -s INITIAL_MEMORY=184549376 -s SINGLE_FILE=1 -s ENVIRONMENT=node 2>/dev/null
 build/trace-native > build/trace-native.txt; build/trace-c > build/trace-c.txt; node --no-experimental-fetch build/trace.js > build/trace-wasm.txt
 cmp build/trace-native.txt build/trace-c.txt; cmp build/trace-native.txt build/trace-wasm.txt
 echo "PASS: the game and the voyage, $(wc -l < build/trace-native.txt) checkpoints identical in the native, C and WebAssembly builds ($(sha256sum < build/trace-native.txt | cut -c1-16))"

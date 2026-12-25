@@ -1,0 +1,148 @@
+// Spirit of Tasmania I, laid up at Nelson Pier, Williamstown, since October 2026. A demonstration of Capstan, not affiliated with her owners.
+//
+// Published: 194.33 m long, 25.0 m broad, 6.55 m draught, built at Turku in 1998. Everything else is measured by eye off photographs of her side
+// against that length, to about half a metre: each deck, band, boat and window, her funnel and her mast. She lies bow out, by the heading she reports.
+// Her name is drawn in the plain letters of lib/core/letters, not in her owners' lettering, and the emblem on her funnel is left off.
+//
+// Her own frame: x aft from the tip of the bow, y up from the water, z to port, millimetres.
+const int SP_LONG=194330;const int SP_BEAM=12500;const int SP_RED=0xC21A1B;const int SP_WHITE=0xE6E8E8;const int SP_BAND=0x1E2630;const int SP_PANE=0x3E4C58;const int SP_ORANGE=0xD9581E;
+int sp_at(List<int> t,int x){int n=t.len()/2;if(x<=t[0]){return t[1];}for(int i=1;i<n;i+=1){if(x<=t[i*2]){return t[i*2-1]+(t[i*2+1]-t[i*2-1])*(x-t[i*2-2])/(t[i*2]-t[i*2-2]);}}return t[n*2-1];}
+struct Spirit { P3 c;int cs;int sn;Soup s;List<int> top;List<int> low;List<int> sheer;List<int> front;
+    P3 at_(int x,int y,int z){return turn(self.c,x-SP_LONG/2,y,z,self.cs,self.sn);}
+    void bar(int mat,int rgb,int x0,int y0,int z0,int x1,int y1,int z1,int r){tube(self.s,mat,rgb,self.at_(x0,y0,z0),self.at_(x1,y1,z1),r,r,7,false);}
+    void lump(int mat,int wall,int roof,int x0,int x1,int y0,int y1,int z,int hz){block(self.s,wall,roof,mat,self.at_((x0+x1)/2,y0,z),(x1-x0)/2,y1-y0,hz,self.cs,self.sn);}
+    // Four corners seen from outside on her port side, foremost lowest first and then aft along the bottom; on the other side, their mirror image.
+    void plate(int g,int mat,int rgb,int side,P3 a,P3 b,P3 d,P3 e){P3 p=self.at_(a.x,a.y,a.z*side);P3 q=self.at_(b.x,b.y,b.z*side);P3 u=self.at_(d.x,d.y,d.z*side);P3 v=self.at_(e.x,e.y,e.z*side);
+        int u0=a.x/10;int u1=b.x/10;int v0=a.y/10+800;int v1=e.y/10+800;if(side>0){quad(self.s,g,mat,rgb,p,q,u,v,u0,v0,u1,v1);}else{quad(self.s,g,mat,rgb,q,p,v,u,u1,v0,u0,v1);}}
+    void level_(int mat,int rgb,int x0,int x1,int y,int z0,int z1){quad(self.s,0,mat,rgb,self.at_(x0,y,z0),self.at_(x0,y,z1),self.at_(x1,y,z1),self.at_(x1,y,z0),x0/10,z0/10+1300,x1/10,z1/10+1300);}
+    // Her plating: full above the red, drawing in to the water below it, with the stem raked back.
+    P3 shell(int x,int y){int a=sp_at(self.top,x);int b=sp_at(self.low,x);int k=m_clamp((10600-y)*1024/10600,0,1200);k=k*(1536+k)/2560;int back=0;if(x<30000){back=m_clamp(13800-y,0,16000)*(30000-x)/30000*58/100;}return p3(x+back,y,m_max(a+(b-a)*k/1024,40));}
+    // The house: its front rounded in plan and raked, its sides sheer.
+    P3 wall_(int x,int y){return p3(x+m_max(y-18000,0)*m_max(30000-x,0)/13000*26/100,y,sp_at(self.front,x));}
+}
+List<int> sp_table(string t){return numbers_in(t);}
+// A round plate square to her side.
+void disc(Spirit q,int x,int y,int z,int r,int rgb,int mat){for(int i=0;i<28;i+=1){int a=i*4096/28;int b=(i+1)*4096/28;P3 m=q.at_(x,y,z);P3 u=q.at_(x+r*m_cos(a)/16384,y+r*m_sin(a)/16384,z);P3 v=q.at_(x+r*m_cos(b)/16384,y+r*m_sin(b)/16384,z);if(z>0){tri(q.s,0,mat,rgb,m,0,0,v,9,0,u,9,9);}else{tri(q.s,0,mat,rgb,m,0,0,u,9,9,v,9,0);}}}
+void sp_hull(Spirit q){
+    List<int> ys=sp_table("-3000 -200 500 5500 10500 10700 14400 .");
+    for(int side=-1;side<=1;side+=2){int g=group(q.s);int g2=group(q.s);for(int i=0;i<64;i+=1){int x0=i*1500;int x1=x0+1500;if(i>=24){x0=36000+(i-24)*(SP_LONG-36000)/40;x1=36000+(i-23)*(SP_LONG-36000)/40;}
+        for(int k=0;k<6;k+=1){int rgb=SP_RED;int gg=g;if(k==0){rgb=0x7E1D1A;}if(k==1){rgb=0x3A2A2C;}if(k==4){rgb=0xB9BCBC;}if(k==5){rgb=SP_WHITE;gg=g2;}q.plate(gg,SHIP_STEEL,rgb,side,q.shell(x0,ys[k]),q.shell(x1,ys[k]),q.shell(x1,ys[k+1]),q.shell(x0,ys[k+1]));}
+        if(x0<48000){int d0=2300*(48000-x0)/48000;int d1=2300*(48000-x1)/48000;P3 a=q.shell(x0,10650);P3 b=q.shell(x1,10650);P3 e=q.shell(x1,10650+d1);P3 h=q.shell(x0,10650+d0);q.plate(0,SHIP_STEEL,0x9FA4A5,side,p3(a.x-60,a.y,a.z+90),p3(b.x-60,b.y,b.z+90),p3(e.x-60,e.y,e.z+90),p3(h.x-60,h.y,h.z+90));}
+        // Above, to the sheer: the fore deck climbing to the house, and the white of the side.
+        int h0=sp_at(q.sheer,x0);int h1=sp_at(q.sheer,x1);if(h0>14400||h1>14400){q.plate(g2,SHIP_STEEL,SP_WHITE,side,q.shell(x0,14400),q.shell(x1,14400),q.shell(x1,h1),q.shell(x0,h0));}
+        // The fore deck: a white slope in from the edge on each side of the open well where her lines are worked.
+        if(x0<30000){P3 a=q.shell(x0,h0);P3 b=q.shell(x1,h1);int i0=a.z*46/100;int i1=b.z*46/100;if(x0<7000){i0=0;}if(x1<7000){i1=0;}q.plate(0,PAINT,0xDDE0E0,side,p3(a.x,h0,a.z),p3(b.x,h1,b.z),p3(b.x,h1+500,i1),p3(a.x,h0+500,i0));
+            if(x0>=7000&&x1<=18000){q.plate(0,PAINT,0xC9CCCC,-side,p3(a.x,13000,-i0),p3(b.x,13000,-i1),p3(b.x,h1+500,-i1),p3(a.x,h0+500,-i0));}}}
+        // The bulb under the forefoot, just awash; hawse pipes and mooring ports; the belting along the red; the vents before the house.
+        if(side>0){ball(q.s,SHIP_STEEL,0x8E1F1C,q.at_(6200,-2300,0),5200,2300,2200);}
+        for(int k=0;k<2;k+=1){int x=16500+k*13300;P3 lo=q.shell(x-1200,14300+k*900);P3 hi=q.shell(x+1200,14300+k*900);q.plate(0,PAINT,0x15191D,side,p3(lo.x,lo.y,lo.z+330),p3(hi.x,hi.y,hi.z+330),p3(hi.x+500,hi.y+1500,hi.z+330),p3(lo.x+500,lo.y+1500,lo.z+330));}
+        for(int k=0;k<5;k+=1){P3 w=q.shell(8500+k*5600,13100);ball(q.s,PAINT,0x15191D,q.at_(w.x,w.y,side*w.z),300,300,300);}for(int k=0;k<2;k+=1){for(int i=0;i<14;i+=1){int a=i*4096/14;int b=(i+1)*4096/14;P3 u=q.shell(24500+k*7500+520*m_cos(a)/16384,2000+520*m_sin(a)/16384);P3 v=q.shell(24500+k*7500+520*m_cos(b)/16384,2000+520*m_sin(b)/16384);q.bar(PAINT,0xF2F3F2,u.x,u.y,side*(u.z+40),v.x,v.y,side*(v.z+40),60);}}P3 an=q.shell(17000,8200);q.lump(METAL,0x8E1A18,0x8E1A18,an.x-1300,an.x+1300,7600,8500,side*(an.z+60),260);
+        for(int k=0;k<4;k+=1){q.lump(PAINT,0x5A6268,0x5A6268,35200+k*900,35700+k*900,14900,17300,side*(SP_BEAM-20),50);}q.bar(PAINT,0xA81B1A,46000,1700,side*(SP_BEAM+40),170000,1700,side*(SP_BEAM+40),260);
+        // Aft: a long low band of windows and the three great round ones.
+        q.lump(PAINT,SP_BAND,SP_BAND,121500,150000,12600,14300,side*(SP_BEAM-10),40);for(int k=0;k<11;k+=1){q.lump(GLASS,SP_PANE,SP_PANE,122800+k*2480,124400+k*2480,12900,14000,side*(SP_BEAM+90),40);}
+        for(int k=0;k<3;k+=1){int x=152700+k*4350;tube(q.s,PAINT,0xD8DBDB,q.at_(x,14500,side*(SP_BEAM-60)),q.at_(x,14500,side*(SP_BEAM+70)),2080,2080,28,false);disc(q,x,14500,side*(SP_BEAM+70),2080,0xD8DBDB,PAINT);disc(q,x,14500,side*(SP_BEAM+190),1830,0x10161B,GLASS);}
+    }
+    q.level_(PAINT,0x5E6A66,7000,18500,13000,-5900,5900);q.lump(PAINT,0xDDE0E0,0xDDE0E0,17000,18600,13000,17600,0,5800);
+    for(int k=-1;k<=1;k+=2){tube(q.s,METAL,0x48555A,q.at_(12500,14000,k*1500),q.at_(12500,14000,k*3600),800,800,12,true);}
+}
+// Her side above the white of the hull: two dark bands with panes in them, and a row of square windows, between two frames.
+void sp_side(Spirit q,int x0,int x1,int step,bool high){
+    List<int> ys=sp_table("18000 18600 20900 22600 24300 26200 30200 .");
+    for(int side=-1;side<=1;side+=2){int g=group(q.s);int n=(x1-x0)/step;for(int i=0;i<n;i+=1){int a=x0+(x1-x0)*i/n;int b=x0+(x1-x0)*(i+1)/n;for(int k=0;k<6;k+=1){if(k==5&&!high){continue;}int rgb=SP_WHITE;int mat=SHIP_STEEL;if(k==1||k==3){rgb=SP_BAND;mat=PAINT;if(a>=24000&&a<29000){rgb=SP_WHITE;mat=SHIP_STEEL;}}
+        q.plate(g,mat,rgb,side,q.wall_(a,ys[k]),q.wall_(b,ys[k]),q.wall_(b,ys[k+1]),q.wall_(a,ys[k+1]));
+        if((k==1||k==3)&&a>=24000&&a<29000&&(a-24000)%5000==0){int t0=ys[k];int t1=ys[k+1];P3 e=q.wall_(24000,t0);P3 f=q.wall_(26600-k*500,t0);P3 h=q.wall_(25900-k*500,t1);P3 l=q.wall_(24000,t1);q.plate(0,PAINT,SP_BAND,side,p3(e.x,e.y,e.z+60),p3(f.x,f.y,f.z+60),p3(h.x,h.y,h.z+60),p3(l.x,l.y,l.z+60));e=q.wall_(27600-k*500,t0);f=q.wall_(29000,t0);h=q.wall_(29000,t1);l=q.wall_(26900-k*500,t1);q.plate(0,PAINT,SP_BAND,side,p3(e.x,e.y,e.z+60),p3(f.x,f.y,f.z+60),p3(h.x,h.y,h.z+60),p3(l.x,l.y,l.z+60));}
+        if((k==1||k==3||k==5)&&(a<24000||a>=29000||k==5)){int y0=ys[k]+(ys[k+1]-ys[k])*24/100;int y1=ys[k]+(ys[k+1]-ys[k])*76/100;if(k==5){y0=27000;y1=28200;}int m=m_max((b-a)/2500,1);int pane=0x43303A;if(a<24000){pane=0x9FC0BC;}if(k==5){pane=0x3E4C58;}for(int j=0;j<m;j+=1){int pull=0;if(k==5&&a>=29000&&j%2==1){pull=6;}int u=a+(b-a)*(j*20+8-pull*2)/(m*20);int v=a+(b-a)*(j*20+15-pull*2)/(m*20);P3 e=q.wall_(u,y0);P3 f=q.wall_(v,y0);P3 h=q.wall_(v,y1);P3 l=q.wall_(u,y1);
+            int o=110;P3 w=p_unit(p3(-(f.z-e.z),0,f.x-e.x));q.plate(0,GLASS,pane,side,p3(e.x+w.x*o/16384,y0,e.z+w.z*o/16384),p3(f.x+w.x*o/16384,y0,f.z+w.z*o/16384),p3(h.x+w.x*o/16384,y1,h.z+w.z*o/16384),p3(l.x+w.x*o/16384,y1,l.z+w.z*o/16384));}}}}}
+}
+void sp_rail(Spirit q,int x0,int x1,int y,int z){q.bar(PAINT,SP_WHITE,x0,y+1100,z,x1,y+1100,z,45);q.bar(PAINT,SP_WHITE,x0,y+600,z,x1,y+600,z,25);int n=m_max(m_abs(x1-x0)/2400,1);for(int i=0;i<=n;i+=1){int x=x0+(x1-x0)*i/n;q.bar(PAINT,SP_WHITE,x,y,z,x,y+1100,z,30);}}
+void sp_across(Spirit q,int x,int y,int z){q.bar(PAINT,SP_WHITE,x,y+1100,-z,x,y+1100,z,45);q.bar(PAINT,SP_WHITE,x,y+600,-z,x,y+600,z,25);for(int i=0;i<=8;i+=1){int k=-z+2*z*i/8;q.bar(PAINT,SP_WHITE,x,y,k,x,y+1100,k,30);}}
+// A boat in its davits: a white hull, an orange canopy with a flat-sided cabin on it, and the raked arms that carry it.
+void sp_boat(Spirit q,int x,int side,int half){int z=side*11000;int g=group(q.s);int g2=group(q.s);List<int> up=sp_table("-1700 0 -1550 620 -900 1300 0 1700 150 1760 900 1560 1500 1100 1720 0 .");
+    for(int i=0;i<14;i+=1){for(int k=0;k<7;k+=1){int rgb=SP_WHITE;int gg=g;if(k>=4){rgb=SP_ORANGE;gg=g2;}for(int s2=-1;s2<=1;s2+=2){List<P3> c=new List<P3>();for(int j=0;j<4;j+=1){int u=i;if(j==1||j==2){u=i+1;}int v=k+j/2;int a=(u*2-14)*1024/14;int w=m_isqrt(m_max(1048576-a*a/1024*a/1024*a/1024*a/1024,0));int y=up[v*2];if(y<0){y=y*(724+w*300/1024)/1024;}c.push(q.at_(x+half*a/1024,24900+y,z+s2*up[v*2+1]*w/1024));}
+        if(s2>0){quad(q.s,gg,PAINT,rgb,c[0],c[1],c[2],c[3],0,0,99,99);}else{quad(q.s,gg,PAINT,rgb,c[1],c[0],c[3],c[2],0,0,99,99);}}}}
+    q.lump(PAINT,0xE2701F,0xE2701F,x-half*30/100,x+half*52/100,25900,27200,z,1150);q.lump(GLASS,0x1A2228,0x1A2228,x-half*24/100,x+half*46/100,26350,26800,z,1190);q.lump(PAINT,0xE2701F,SP_ORANGE,x-half*78/100,x-half*50/100,25900,26900,z,700);
+    for(int k=-1;k<=1;k+=2){int u=x+k*half*72/100;List<P3> arm=new List<P3>();arm.push(q.at_(u+1400,18400,side*11900));arm.push(q.at_(u+500,21000,side*11500));arm.push(q.at_(u-700,22900,side*10200));arm.push(q.at_(u-900,24800,side*8900));sweep(q.s,PAINT,SP_WHITE,smooth_path(arm,4),330,420);q.bar(METAL,0x3A4044,u,28700,side*10900,u,26300,side*11000,50);q.bar(PAINT,SP_WHITE,u,28750,side*8800,u,28750,side*11100,190);}}
+void sp_house(Spirit q){
+    // The front, closed across; the roofs of the two blocks; the walls that stand back between them, with the boats hung there.
+    List<int> ys=sp_table("17000 18600 20900 22600 24300 26200 30200 .");for(int k=0;k<6;k+=1){int rgb=SP_WHITE;int mat=SHIP_STEEL;if(k==1||k==3){rgb=SP_BAND;mat=PAINT;}P3 a=q.wall_(17000,ys[k]);P3 b=q.wall_(17000,ys[k+1]);
+        quad(q.s,0,mat,rgb,q.at_(a.x,a.y,-a.z),q.at_(a.x,a.y,a.z),q.at_(b.x,b.y,b.z),q.at_(b.x,b.y,-b.z),0,a.y/10,1800,b.y/10);if(k==1||k==3||k==5){int y0=ys[k]+600;int y1=ys[k+1]-500;if(k==5){y0=27000;y1=28200;}P3 e=q.wall_(17000,y0);P3 f=q.wall_(17000,y1);for(int j=-3;j<=3;j+=1){int z=j*2300;quad(q.s,0,GLASS,0x9FC0BC,q.at_(e.x-110,y0,z-480),q.at_(e.x-110,y0,z+480),q.at_(f.x-110,y1,z+480),q.at_(f.x-110,y1,z-480),0,0,9,9);}}}
+    sp_side(q,17000,24000,1400,true);sp_side(q,24000,29000,5000,true);sp_side(q,29000,80000,12750,true);sp_side(q,120000,168000,12000,false);
+    q.level_(PAINT,0x9AA6A4,22000,80000,30200,-SP_BEAM+100,SP_BEAM-100);q.level_(PAINT,0x3F78A8,79000,121000,18300,-SP_BEAM,SP_BEAM);q.level_(PAINT,0x9AA6A4,119000,161500,29400,-SP_BEAM,SP_BEAM);
+    q.lump(SHIP_STEEL,0xD4D7D7,0xC2C6C6,80000,120000,18300,29000,0,8700);for(int side=-1;side<=1;side+=2){
+        for(int k=0;k<2;k+=1){q.lump(PAINT,SP_BAND,SP_BAND,82000,118000,19400+k*4000,21000+k*4000,side*8700,40);}sp_rail(q,80000,120000,18300,side*(SP_BEAM-120));for(int k=0;k<9;k+=1){q.bar(PAINT,SP_WHITE,81500+k*4650,18300,side*(SP_BEAM-350),81500+k*4650,22300,side*(SP_BEAM-350),150);}q.lump(PAINT,SP_WHITE,0x9AA6A4,104500,120000,22000,22350,side*10600,1900);sp_rail(q,104500,120000,22350,side*(SP_BEAM-60));
+        sp_boat(q,86800,side,5500);sp_boat(q,100700,side,5500);for(int k=0;k<8;k+=1){int u=112200+k%2*2300;tube(q.s,PAINT,SP_WHITE,q.at_(u,22900+k/2*1450,side*(11300-k/2*150)),q.at_(u+1900,22900+k/2*1450,side*(11300-k/2*150)),620,620,12,true);}for(int k=0;k<3;k+=1){q.bar(PAINT,SP_WHITE,111700+k*2350,18300,side*10400,111700+k*2350,28900,side*10200,170);}
+        // Screens of dark glass: along the shelter deck, and round the deck aft.
+        for(int k=0;k<16;k+=1){q.lump(GLASS,0x232D35,0x232D35,77000+k*2700,79500+k*2700,29900,32500,side*10900,60);}q.lump(PAINT,SP_WHITE,SP_WHITE,76500,120300,29000,29900,side*10880,90);for(int k=0;k<13;k+=1){q.lump(GLASS,0x10161B,0x10161B,130000+k*2420,132250+k*2420,26500,29300,side*(SP_BEAM+20),60);}q.lump(SHIP_STEEL,SP_WHITE,SP_WHITE,120000,130000,26200,29400,side*(SP_BEAM-40),40);
+        for(int k=0;k<=16;k+=1){q.bar(PAINT,SP_WHITE,76900+k*2700,29900,side*10980,76900+k*2700,32500,side*10980,110);}for(int k=0;k<=26;k+=1){q.bar(PAINT,0xC9CED0,129900+k*1210,26500,side*(SP_BEAM+90),129900+k*1210,29300,side*(SP_BEAM+90),70);}
+        q.lump(GLASS,0x232D35,0x232D35,51000,76000,30300,32500,side*9900,50);for(int k=0;k<6;k+=1){q.bar(PAINT,SP_WHITE,52500+k*4300,30200,side*(SP_BEAM-300),54800+k*4300,32700,side*10000,210);}q.lump(PAINT,SP_WHITE,0xC9CDCD,50500,77000,32500,32850,side*5000,5100);sp_rail(q,46000,76500,30200,side*(SP_BEAM-200));sp_rail(q,120500,161000,29400,side*(SP_BEAM-150));
+    }
+    q.lump(PAINT,SP_WHITE,0xB9BEBE,130000,161500,26200,26500,0,SP_BEAM-30);q.lump(PAINT,SP_WHITE,0xA9AFAF,76000,121000,32500,32900,0,11200);q.lump(PAINT,SP_WHITE,0xC9CDCD,48000,76000,30200,32700,0,7600);for(int side=-1;side<=1;side+=2){q.lump(GLASS,0x232D35,0x232D35,50000,74500,30900,32100,side*7600,45);sp_rail(q,76500,121000,32900,side*11100);}
+    // The aft end, stepping down: the screened deck, two sloping dark bands across, the blue deck, and the open mooring deck with its ramps folded up.
+    for(int k=0;k<4;k+=1){int x=161500+k*2200;int y=29300-k*2800;q.lump(PAINT,SP_WHITE,0x9AA6A4,150000,x+2000,y-2800,y-100,0,SP_BEAM-20-k*8);if(k<3){q.lump(GLASS,0x161D23,0x161D23,x+1960,x+2030,y-2300,y-900,0,SP_BEAM-900);sp_across(q,x+3900,y-2900,SP_BEAM-400);}}
+    for(int side=-1;side<=1;side+=2){q.plate(0,SHIP_STEEL,SP_WHITE,side,p3(168000,14300,SP_BEAM-15),p3(181000,14300,SP_BEAM-15),p3(176000,18000,SP_BEAM-15),p3(168000,22000,SP_BEAM-15));}
+    for(int side=-1;side<=1;side+=2){q.plate(0,PAINT,SP_BAND,side,p3(150000,22600,SP_BEAM+70),p3(168000,22000,SP_BEAM+70),p3(166500,24900,SP_BEAM+70),p3(154000,24300,SP_BEAM+70));}
+    q.lump(PAINT,0x1B1E20,0x1B1E20,170000,170260,12700,17000,0,5200);q.level_(PAINT,0x2C62A6,168000,180500,18100,-SP_BEAM+300,SP_BEAM-300);q.lump(PAINT,SP_WHITE,0x2C62A6,170000,181000,17200,18080,0,SP_BEAM-60);q.lump(PAINT,0xD4D7D7,0xD4D7D7,168000,170200,10600,18000,0,SP_BEAM-100);q.level_(PAINT,0x59625F,168000,SP_LONG-900,12600,-SP_BEAM+60,SP_BEAM-60);
+    for(int k=-1;k<=1;k+=1){q.bar(PAINT,SP_WHITE,180500,12600,k*6000,180500,17300,k*6000,220);}for(int side=-1;side<=1;side+=2){sp_rail(q,181500,SP_LONG-600,14400,side*(SP_BEAM-100));for(int k=0;k<3;k+=1){tube(q.s,METAL,0x48555A,q.at_(183000+k*3400,13500,side*7600),q.at_(183000+k*3400,13500,side*9800),750,750,12,true);}}
+    P3 a=q.shell(SP_LONG,500);quad(q.s,0,SHIP_STEEL,SP_RED,q.at_(SP_LONG,-600,a.z),q.at_(SP_LONG,-600,-a.z),q.at_(SP_LONG,12600,-SP_BEAM),q.at_(SP_LONG,12600,SP_BEAM),0,0,2500,1300);
+    for(int k=-1;k<=1;k+=2){q.lump(SHIP_STEEL,0xB31C1B,0x7E1D1A,SP_LONG-100,SP_LONG+420,3300,14900,k*5400,4500);q.lump(PAINT,0x2E3133,0x2E3133,SP_LONG+380,SP_LONG+640,12900,15300,k*5400,4100);for(int i=0;i<8;i+=1){q.lump(PAINT,0x9A1817,0x9A1817,SP_LONG+400,SP_LONG+560,3500,14700,k*5400-3900+i*1110,110);}}q.lump(SHIP_STEEL,0x6E2420,0x4A4A48,SP_LONG-100,SP_LONG+1900,2300,3000,0,11000);
+}
+void sp_bridge(Spirit q){
+    // The wheelhouse, wider than the ship: dark glass leaning out at the top all along her front, under a deep white roof.
+    for(int side=-1;side<=1;side+=2){int w=13700;q.plate(0,PAINT,SP_WHITE,side,p3(17600,29000,w-900),p3(46500,29000,w-900),p3(46500,29700,w),p3(17000,29700,w-1600));q.plate(0,GLASS,0x10181C,side,p3(18200,29700,w-1800),p3(34500,29700,w-300),p3(34500,32500,w),p3(17000,32500,w-1500));
+        q.plate(0,PAINT,SP_WHITE,side,p3(34500,29700,w-300),p3(47000,29700,w-300),p3(47000,32500,w),p3(34500,32500,w));q.plate(0,PAINT,SP_WHITE,side,p3(16300,32500,w-1200),p3(47800,32500,w+300),p3(47800,34000,w+300),p3(16700,34000,w-1200));q.plate(0,PAINT,0xC7B48E,side,p3(16700,34000,w-1200),p3(47800,34000,w+300),p3(47800,34100,0),p3(15800,34100,0));
+        q.plate(0,PAINT,SP_WHITE,side,p3(17600,29000,0),p3(17600,29000,w-900),p3(17000,29700,w-1600),p3(17000,29700,0));q.plate(0,GLASS,0x10181C,side,p3(17500,29700,0),p3(18200,29700,w-1800),p3(17000,32500,w-1500),p3(16200,32500,0));q.plate(0,PAINT,SP_WHITE,side,p3(15400,32500,0),p3(16300,32500,w-1200),p3(16700,34000,w-1200),p3(15800,34000,0));
+        q.plate(0,PAINT,0xB4B8B8,-side,p3(15400,32500,0),p3(16300,32500,-w+1200),p3(47800,32490,-w-300),p3(47800,32490,0));q.plate(0,PAINT,0xB4B8B8,-side,p3(17600,29000,0),p3(17600,29000,-w+900),p3(46500,28990,-w+900),p3(46500,28990,0));
+        for(int k=0;k<9;k+=1){int z=side*(700+k*1390);q.bar(PAINT,SP_WHITE,17480+z*z/180000000*100,29700,z,16180+z*z/180000000*100,32500,z,70);}for(int k=0;k<6;k+=1){int x=19500+k*2900;q.bar(PAINT,SP_WHITE,x,29700,side*(w-1700+(x-18200)*9/100),x,32500,side*(w-1350+(x-18200)*8/100),70);}sp_rail(q,17500,47500,34000,side*(w-700));sp_rail(q,17300,46000,29700,side*(w+500));
+        q.bar(PAINT,SP_WHITE,17300,29600,side*(w+500),46000,29600,side*(w+500),120);}
+    q.lump(PAINT,SP_WHITE,0xC7B48E,34500,47500,29700,33900,0,13300);sp_across(q,17000,34000,12000);
+    // The mast: a tapering post with its scanners, yards and lights.
+    tube(q.s,PAINT,SP_WHITE,q.at_(43800,34000,0),q.at_(43200,42000,0),1500,650,12,true);tube(q.s,PAINT,SP_WHITE,q.at_(43200,42000,0),q.at_(43000,49600,0),380,190,9,true);q.lump(PAINT,SP_WHITE,SP_WHITE,38600,50000,39500,39850,0,900);q.bar(PAINT,SP_WHITE,43700,36600,0,49400,39500,0,260);
+    q.lump(METAL,SP_WHITE,SP_WHITE,38700,39100,41000,41350,0,2700);q.bar(PAINT,SP_WHITE,38900,39800,0,38900,41000,0,280);q.lump(METAL,SP_WHITE,SP_WHITE,48300,48700,40900,41200,0,1800);q.bar(PAINT,SP_WHITE,48500,39800,0,48500,40900,0,240);for(int k=0;k<3;k+=1){q.bar(PAINT,SP_WHITE,43100,43500+k*2000,-2300+k*500,43100,43500+k*2000,2300-k*500,90);}q.bar(PAINT,SP_WHITE,43000,48700,0,41200,48900,0,110);
+    q.bar(PAINT,SP_WHITE,21000,34000,6000,21000,38000,6000,110);
+}
+void sp_funnel(Spirit q){
+    // A white fin of a funnel, its front swept back in a curve, a red cap and a row of black pipes leaning aft; a wing across behind it.
+    List<int> fx=sp_table("120500 32900 122000 33600 123600 35000 124900 37000 126000 40000 127400 41500 .");int z=3700;int n=fx.len()/2;
+    for(int side=-1;side<=1;side+=2){int g=group(q.s);for(int i=0;i<n-1;i+=1){int y0=fx[i*2+1];int y1=fx[i*2+3];if(i==0){y0=29400;}int a0=148000-m_max(y0-31500,0)*62/100;int a1=148000-m_max(y1-31500,0)*62/100;int rgb=SP_WHITE;if(i==n-2){rgb=SP_RED;}
+            q.plate(g,PAINT,rgb,side,p3(fx[i*2]+1200,y0,z),p3(a0,y0,z),p3(a1,y1,z),p3(fx[i*2+2]+1200,y1,z));q.plate(0,PAINT,rgb,side,p3(fx[i*2],y0,0),p3(fx[i*2]+1200,y0,z),p3(fx[i*2+2]+1200,y1,z),p3(fx[i*2+2],y1,0));quad(q.s,0,PAINT,rgb,q.at_(a0,y0,z),q.at_(a0,y0,-z),q.at_(a1,y1,-z),q.at_(a1,y1,z),0,0,9,9);}
+        q.plate(0,PAINT,SP_RED,side,p3(128600,41500,z),p3(141800,41500,z),p3(139500,45600,z-500),p3(138000,45600,z-500));q.plate(0,PAINT,SP_RED,side,p3(127400,41500,0),p3(128600,41500,z),p3(138000,45600,z-500),p3(137400,45600,0));q.plate(0,PAINT,0x232628,side,p3(137400,45600,0),p3(138000,45600,z-500),p3(139500,45600,z-500),p3(139500,45600,0));}
+    quad(q.s,0,PAINT,SP_RED,q.at_(141800,41500,z),q.at_(141800,41500,-z),q.at_(139500,45600,-z+500),q.at_(139500,45600,z-500),0,0,9,9);
+    for(int k=0;k<5;k+=1){int x=130600+k*2150;for(int s2=-1;s2<=1;s2+=2){tube(q.s,METAL,0x5A4632,q.at_(x-700,41000+k*600,s2*1300),q.at_(x+700,46400+k*230,s2*1300),660,660,14,false);tube(q.s,METAL,0x1D1B1A,q.at_(x+700,46400+k*230,s2*1300),q.at_(x+960,47400+k*230,s2*1300),670,670,14,true);}}
+    q.lump(PAINT,SP_WHITE,SP_WHITE,140500,148200,40500,40900,0,6400);for(int k=0;k<7;k+=1){int y=32200+k*1050;int x=148000-m_max(y-31500,0)*62/100;q.lump(PAINT,0x5A6268,0x5A6268,x-200,x+80,y,y+550,0,2700);}q.bar(PAINT,SP_RED,126800,41200,0,125600,45200,0,130);
+    rope(q.s,q.at_(43000,48000,0),q.at_(125700,45000,0),45,2600,0x3A3D40);for(int side=-1;side<=1;side+=2){sign(q.at_(51500,34150,side*7000),p_sub(q.at_(side*1000,0,0),q.at_(0,0,0)),p3(0,16384,0),900).without_serifs().write(q.s,PAINT,SP_RED,spell("SPIRIT OF TASMANIA I"));q.lump(PAINT,SP_WHITE,SP_WHITE,46300,56700,34000,35200,side*6950,30);q.bar(PAINT,SP_WHITE,46500,34050,side*6980,56500,34050,side*6980,60);for(int k=0;k<3;k+=1){q.bar(PAINT,SP_WHITE,47000+k*4500,32700,side*6980,47000+k*4500,35200,side*6980,60);}}
+    // Abaft the shelter deck: the green landing deck and its yellow ring, plant houses, and the white domes.
+    q.level_(PAINT,0x2F7A56,103500,120000,32960,-9000,9000);for(int i=0;i<36;i+=1){int a=i*4096/36;int b=(i+1)*4096/36;quad(q.s,0,PAINT,0xD9B92E,q.at_(111700+3000*m_cos(a)/16384,32990,3000*m_sin(a)/16384),q.at_(111700+3000*m_cos(b)/16384,32990,3000*m_sin(b)/16384),q.at_(111700+3700*m_cos(b)/16384,32990,3700*m_sin(b)/16384),q.at_(111700+3700*m_cos(a)/16384,32990,3700*m_sin(a)/16384),0,0,9,9);}
+    q.lump(PAINT,SP_WHITE,0xC9CDCD,83000,94000,32900,35300,0,3600);for(int k=0;k<6;k+=1){q.lump(PAINT,0x5A6268,0x5A6268,84000+k*900,84500+k*900,33400,34900,0,3640);}q.lump(PAINT,SP_WHITE,0xC9CDCD,64000,69000,32700,34000,0,2500);ball(q.s,PAINT,SP_WHITE,q.at_(92300,36700,0),1350,1500,1350);ball(q.s,PAINT,SP_WHITE,q.at_(62600,34000,2600),950,1050,950);ball(q.s,PAINT,SP_WHITE,q.at_(67200,35000,-1200),1050,1150,1050);
+    tube(q.s,PAINT,SP_ORANGE,q.at_(71000,31300,11400),q.at_(76000,31300,11400),900,500,10,true);tube(q.s,PAINT,SP_ORANGE,q.at_(71000,31300,-11400),q.at_(76000,31300,-11400),900,500,10,true);
+}
+// A name along her side, plumb on the plating: reading from left to right as you face it.
+void sp_name(Spirit q,string name,int x,int y,int high,int side,int wide_,int stroke_){List<string> w=spell(name);P3 o=q.at_(0,0,0);Sign g=sign(o,p_sub(q.at_(side*1000,0,0),o),p3(0,16384,0),high).without_serifs();int from=-g.width(w)/2;
+    for(int i=0;i<w.len();i+=1){int wide=letter(new List<Stroke>(),w[i]);int px=x+side*(from+wide/2)*high/1000*wide_/1000;P3 a=q.shell(px-600,y);P3 b=q.shell(px+600,y);P3 up=q.shell(px,y+high);P3 low=q.shell(px,y);int back=low.x-px;P3 r=p_sub(q.at_(b.x,y,side*b.z),q.at_(a.x,y,side*a.z));if(side<0){r=p_sub(q.at_(a.x,y,side*a.z),q.at_(b.x,y,side*b.z));}
+        List<string> one=new List<string>();one.push(w[i]);sign(q.at_(px+back,y,side*(low.z+90)),r,p_sub(q.at_(up.x,y+high,side*up.z),q.at_(low.x,y,side*low.z)),high).without_serifs().shaped(wide_,stroke_,90).write(q.s,PAINT,0xF2F3F2,one);from+=wide+90;}}
+export void spirit_of_tasmania(Soup s,P3 c,int turn_){
+    Spirit q=new Spirit{c:c,cs:m_cos(turn_),sn:m_sin(turn_),s:s,top:sp_table("0 1500 1500 3700 3000 5300 6000 7300 10000 9100 16000 11000 23000 12100 30000 12500 .") ,low:sp_table("0 0 1500 300 6000 1100 12000 2500 24000 5200 40000 8600 55000 10900 72000 12500 152000 12500 175000 12000 194330 11300 ."),
+        sheer:sp_table("0 14400 3000 14800 16000 17000 23000 18000 168000 18000 169000 17600 176000 16500 181000 14400 ."),front:sp_table("17000 8300 17800 9700 18800 10700 20500 11600 23000 12200 26500 12500 .")};
+    sp_hull(q);sp_house(q);sp_bridge(q);sp_funnel(q);
+    for(int side=-1;side<=1;side+=2){sp_name(q,"SPIRIT OF TASMANIA",103500,3300,6000,side,740,185);sp_name(q,"SPIRIT OF TASMANIA I",30500,8500,1300,side,850,190);sp_name(q,"SPIRIT OF TASMANIA I",184500,9250,900,side,850,180);sp_name(q,"DEVONPORT",184500,8100,620,side,850,170);}
+}
+// Nelson Pier as she lies at it: crane rails, two white portal cranes with their jibs laid along the pier, bollards, fenders between, the dolphin off its end, and her lines.
+export void nelson_pier(Port p){
+    P3 a=spot(-580,-6,2600);int cs=10471;int sn=-12601;          // local x out along the pier, z to the east of it
+    for(int k=-1;k<=1;k+=2){tube(p.steel,METAL,0x7A3B2A,turn(a,4000,70,k*4300,cs,sn),turn(a,188000,70,k*4300,cs,sn),75,75,4,false);}
+    for(int i=0;i<2;i+=1){P3 c=turn(a,62000+i*30000,0,0,cs,sn);int w=0xDDE0DE;for(int j=-1;j<=1;j+=2){for(int k=-1;k<=1;k+=2){tube(p.steel,PAINT,w,turn(c,j*3600,0,k*4300,cs,sn),turn(c,j*2100,9500,k*2300,cs,sn),420,340,6,true);}block(p.steel,w,w,PAINT,turn(c,0,600,j*4300,cs,sn),4200,650,420,cs,sn);}
+        block(p.steel,w,w,PAINT,turn(c,0,9500,0,cs,sn),3000,700,3000,cs,sn);tube(p.steel,PAINT,w,turn(c,0,10200,0,cs,sn),turn(c,0,16500,0,cs,sn),1500,1200,10,true);block(p.steel,w,0xC9CDCB,PAINT,turn(c,-900,16500,0,cs,sn),3600,3000,1900,cs,sn);block(p.glass,0x1A2228,0x1A2228,GLASS,turn(c,2500,17300,0,cs,sn),260,1300,1700,cs,sn);block(p.steel,0x6A7072,0x6A7072,PAINT,turn(c,-4700,16700,0,cs,sn),900,2200,1700,cs,sn);
+        P3 tip=turn(c,27000,30500,0,cs,sn);for(int k=-1;k<=1;k+=2){tube(p.steel,PAINT,w,turn(c,2300,17600,k*1100,cs,sn),tip,260,140,5,true);tube(p.steel,PAINT,w,turn(c,2300,19400,k*700,cs,sn),tip,170,100,5,true);}for(int j=0;j<9;j+=1){P3 f=p_mix(turn(c,2300,17600,1100,cs,sn),tip,j,9);P3 g=p_mix(turn(c,2300,19400,-700,cs,sn),tip,j+1,9);tube(p.steel,PAINT,w,f,g,75,75,3,false);}
+        tube(p.steel,PAINT,w,turn(c,-900,19500,0,cs,sn),turn(c,-2600,27500,0,cs,sn),420,220,6,true);tube(p.steel,METAL,0x2A2D30,turn(c,-2600,27400,0,cs,sn),tip,45,45,3,false);tube(p.steel,METAL,0x2A2D30,tip,p_add(tip,0,-17000,0),45,45,3,false);}
+    // The dolphin and its catwalk.
+    P3 d=turn(a,231000,0,0,cs,sn);tube(p.deck,MASONRY,0xC9C6BD,p_add(d,0,-1300,0),p_add(d,0,250,0),7300,7300,28,true);for(int i=0;i<8;i+=1){tube(p.deck,TIMBER,0x3B3027,p_add(d,5200*m_cos(i*512)/16384,-7000,5200*m_sin(i*512)/16384),p_add(d,5200*m_cos(i*512)/16384,-1200,5200*m_sin(i*512)/16384),420,420,9,false);}
+    for(int k=-1;k<=1;k+=2){tube(p.steel,PAINT,0xB9BEBC,turn(a,191000,80,k*650,cs,sn),turn(a,225000,300,k*650,cs,sn),150,150,5,false);tube(p.steel,PAINT,0xB9BEBC,turn(a,191000,1150,k*650,cs,sn),turn(a,225000,1350,k*650,cs,sn),45,45,4,false);}block(p.deck,0x8C8F8C,0x9A9D9A,MASONRY,turn(a,208000,60,0,cs,sn),17000,90,620,cs,sn);
+    // The ship, bow out on the north-western side: her middle, then her fenders and lines. Port is the side away from the pier.
+    int gap=22600;int mid=108000;spirit_of_tasmania(p.craft,p_add(turn(a,mid,0,-gap,cs,sn),0,-2600,0),1476);
+    for(int i=0;i<6;i+=1){int x=mid-62000+i*22000;tube(p.deck,CLOTH,0x1B1C1D,turn(a,x-1800,-1200,-8600,cs,sn),turn(a,x+1800,-1200,-8600,cs,sn),1450,1450,14,true);}
+    List<int> r=numbers_in("204000 11600 -16500 228000 400 -2000 203000 11600 -17500 233000 400 -4000 199000 11600 -13200 176000 300 -6200 190000 11400 -12300 146000 300 -6200 187000 11400 -12300 189500 300 -6200 14000 12300 -14000 3000 300 -6300 13500 12300 -16500 1500 300 -6300 19000 12300 -11500 52000 300 -6200 21000 12300 -11500 30500 300 -6200 .");
+    for(int i=0;i<r.len();i+=6){P3 u=turn(a,r[i],r[i+1]-600,r[i+2],cs,sn);P3 v=turn(a,r[i+3],r[i+4]+250,r[i+5],cs,sn);rope(p.steel,u,v,75,m_len(p_sub(v,u))/38,0xB9B49C);tube(p.deck,METAL,0x2C2F31,p_add(v,0,-300,0),p_add(v,0,350,0),330,260,10,true);}
+    // The gangway up to the door in her side.
+    P3 g0=turn(a,96000,0,-6000,cs,sn);P3 g1=turn(a,111000,7600,-10100,cs,sn);for(int k=-1;k<=1;k+=2){tube(p.steel,ALLOY,0xA9ACAC,p_add(g0,k*430,150,k*350),p_add(g1,k*430,0,k*350),130,130,4,false);tube(p.steel,ALLOY,0xA9ACAC,p_add(g0,k*430,1150,k*350),p_add(g1,k*430,1000,k*350),45,45,4,false);}for(int i=0;i<18;i+=1){P3 w=p_mix(g0,g1,i,18);block(p.steel,0x8C9090,0x8C9090,ALLOY,p_add(w,0,100,0),130,60,620,cs,sn);}
+    // The next pier round, towards the breakwater.
+    timber_pier(p,spot(-474,-107,2500),spot(-352,10,2500),4600,2500);
+}

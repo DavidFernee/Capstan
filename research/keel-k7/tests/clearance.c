@@ -6,7 +6,7 @@
 static double seg(double e,double n,double a,double b,double c,double d){double x=c-a,y=d-b,t=((e-a)*x+(n-b)*y)/(x*x+y*y);t=t<0?0:t>1?1:t;return hypot(e-a-t*x,n-b-t*y);}
 int main(void){
     v_start();int nb=v_beacon(-1,0),nl=v_leg(-1,0),bad=0;double own=1e9,mark=1e9,out=-1e9;int ot=0,mt=0,mk=0,xt=0;double xe=0,xn=0;void*sh=cv_fn_shore();double bank=1e9,be=0,bn=0;int bt=0;int seen=0,passed=-1;double lastAlong=0;
-    for(int t=0;t<34300;t+=10){v_tick(10);int32_t*o=v_compose(0,0,0,600,40000,0);int n=o[24];double E=0,N=0,H=0,X=0,Y=0;int s=0;
+    for(int t=0;t<v_read(15);t+=10){v_tick(10);int32_t*o=v_compose(0,0,0,600,40000,0);int n=o[24];double E=0,N=0,H=0,X=0,Y=0;int s=0;
         for(int i=0;i<n;i++){int32_t*d=o+25+i*8;if(d[0]==37){X=d[1]/1000.;Y=-d[3]/1000.;H=(d[4]/1000.-90)*M_PI/180;s=1;}if(d[0]==5){E=d[1]/1000.;N=-d[3]/1000.;}}
         if(!s)continue;seen++;double u=sin(H),w=cos(H),a=X+u*131,b=Y+w*131,c=X-u*131,d=Y-w*131;double g=seg(E,N,a,b,c,d)-16-12;if(g<own){own=g;ot=t;}
         double al=(E-X)*u+(N-Y)*w;if(passed<0&&lastAlong>0&&al<=0)passed=t;lastAlong=al;
