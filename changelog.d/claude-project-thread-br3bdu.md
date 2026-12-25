@@ -3,3 +3,9 @@
   turned over to cricket and back. Tackles and ruck contests worked
   out in Keel's physics can be stood there too, and each player runs, leaps and kicks only as well as
   her training allows. The Melbourne Cricket Ground has its glass entries, open floors and ramps.
+  The crowd is made of the same people as the players, with their own faces, hair and hats, and looks,
+  claps, cheers and despairs as the game goes; the older figures are gone from the stadiums. A kick
+  from one player to another, who runs in and marks it, can be filmed, and so can a ruck contest from the umpire's throw to the rover
+  who runs onto the tap, and a tackle. Feet on the ground stay where they are put,
+  and two players in contact touch without going into each other.
+  Players and spectators have the hands of Keel's hands library, joined without a gap at the wrist.

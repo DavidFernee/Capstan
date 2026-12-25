@@ -10,8 +10,8 @@ bad=0
 make_ checks $PHOTO "$N/programs/checks.cap"; "$N/build/checks" || bad=1
 make_ neck_checks $PHOTO "$N/programs/neck_checks.cap"; "$N/build/neck_checks" || bad=1
 make_ move_checks $PHOTO "$N/programs/move_checks.cap"; "$N/build/move_checks" || bad=1
-make_ ability_checks $PHOTO $TRAINING "$N/training/programs/ability_checks.cap"
-make_ doing_checks $PHOTO $TRAINING "$N/training/programs/doing_checks.cap"
+make_ ability_checks $LEAN_ $TRAINING "$N/training/programs/ability_checks.cap"
+make_ doing_checks $LEAN_ $TRAINING "$N/training/programs/doing_checks.cap"
 "$N/build/doing_checks" 0 > "$N/build/doing_0.txt" & half=$!
 "$N/build/ability_checks" || bad=1
 "$N/build/doing_checks" 1 || bad=1
@@ -31,10 +31,16 @@ make_ people $PHOTO "$N/programs/people.cap"
 make_ play $PHOTO "$N/programs/play.cap"
 make_ match $PHOTO "$N/programs/match.cap"
 make_ figure $MATCH_ "$N/football/match/figure.cap"
+make_ mover $MOVER_ "$N/football/match/mover.cap"
+make_ write_fan $LEAN_ $CROWD "$N/crowd/programs/write.cap"
+make_ look_fan $LEAN_ $CROWD "$N/crowd/programs/look.cap"
+make_ crowd_checks $LEAN_ $CROWD "$N/crowd/programs/checks.cap"; "$N/build/crowd_checks" || bad=1
 make_ squad_checks $MATCH_ "$N/football/match/checks.cap"; "$N/build/squad_checks" || bad=1
+# Two in contact, skin against skin: a tackle from the side, and a ruck contest.
+make_ contact_checks $MOVER_ "$N/football/match/contact_checks.cap"; for k in 1 3; do ( cd "$N/football/takes"; ../../build/contact_checks $k ) || bad=1; done
 for f in "$N"/refused/*.cap "$N"/training/refused/*.cap; do
     want=$(sed -n '1s|^// REFUSED: ||p' "$f")
-    if said=$(build/capstanc-native native --strict --release --root . --rt lib/native/rt.cap -o "$N/build/refused" $PHOTO $TRAINING "$f" 2>&1); then echo "FAIL: accepted: $f"; bad=1
+    if said=$(build/capstanc-native native --strict --release --root . --rt lib/native/rt.cap -o "$N/build/refused" $LEAN_ $TRAINING "$f" 2>&1); then echo "FAIL: accepted: $f"; bad=1
     elif printf '%s' "$said" | grep -Eq "$want"; then echo "PASS: the compiler refuses to $(basename "$f" .cap | tr _ ' ')"
     else echo "FAIL: refused for another reason: $f"; printf '%s\n' "$said" | head -3; bad=1; fi
 done

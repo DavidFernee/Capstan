@@ -1,0 +1,27 @@
+// Keel football: footing. A foot that is on the ground stays where it was put, and none goes into it.
+//
+//   stands_firm(b,l,40);         l: her stance at every moment, 40 ms apart, each in its place on the ground; the legs are changed where they need to be, and nothing else is
+//
+// A run is written as a few poses, and between them the hips are carried on evenly, so the foot she stands on would slide along the grass by up to half a metre. Here each foot is held, for as long as it is
+// down, to the place it had half-way through; hip and ankle are where they are wanted, and the knee goes where a thigh and a shin of her length put it. In the air a foot goes from what it was moved by at
+// the last step to what it will be at the next. How near the ground counts as down, and how far a foot may be moved, are set by eye.
+const int DOWN_=22;const int FARTHEST_=260;const int UPRIGHT_=550;             // mm: a sole lower than this is down; the most a foot is moved; hips lower than this and she is falling or lying, and only kept out of the ground
+export struct Footfall_ { P3 at_;int low;P3 by_;bool down; }                         // the ball of the foot; its lowest place above the ground; what the foot is moved by; whether it is on the ground
+export Footfall_ footfall_(Physique b,Rig r,int s){int h=b.tall*PER_MM;int sole=-h*46/1000;int low=1<<40;P3 toe=r.foot[s].put(0,sole,h*106/1000);
+    for(int k=0;k<4;k+=1){int side=h*20/1000;if(k%2==1){side=-side;}int on=-h*40/1000;if(k>1){on=h*106/1000;}low=m_min(low,r.foot[s].put(side,sole,on).y);}return new Footfall_{at_:toe,low:low,by_:p3(0,0,0),down:false};}
+export int flat_long_(P3 v){return whole_root_(v.x*v.x+v.z*v.z);}
+// Her leg, bent and turned at the hip so that the ankle is moved by as much as is wanted, or as near to it as the leg is long.
+void leg_moved_(Physique b,Stance p,int s,P3 by_){Rig r=rigged(b,p);P3 hip=r.thigh[s].o;P3 knee=r.shin[s].o;P3 ankle=r.foot[s].o;int upper=long_(less(knee,hip));int lower=long_(less(ankle,knee));P3 to=p3(ankle.x+by_.x-hip.x,ankle.y+by_.y-hip.y,ankle.z+by_.z-hip.z);
+    int far=m_clamp(long_(to),m_abs(upper-lower)+PER_MM,(upper+lower)*998/1000);P3 u=one_long(to);int along=(upper*upper-lower*lower+far*far)/(2*far);int off=whole_root_(m_max(upper*upper-along*along,0));
+    P3 k=less(knee,hip);int on=dot_(k,u);P3 w=p3(k.x-((u.x*on)>>20),k.y-((u.y*on)>>20),k.z-((u.z*on)>>20));if(long_(w)<4*PER_MM){w=r.pelvis.z;}w=one_long(w);
+    P3 q=p3(((u.x*along)>>20)+((w.x*off)>>20),((u.y*along)>>20)+((w.y*off)>>20),((u.z*along)>>20)+((w.z*off)>>20));P3 thigh=one_long(q);P3 shin=one_long(p3(((u.x*far)>>20)-q.x,((u.y*far)>>20)-q.y,((u.z*far)>>20)-q.z));
+    p.thigh(s,thigh.x,thigh.y,thigh.z);p.shin(s,shin.x,shin.y,shin.z);
+    p.up=p.up+(r.pelvis.o.y-rigged(b,p).pelvis.o.y)/PER_MM;}                   // a stance is measured from its lower sole, which has moved: the hips stay where they were
+export void stands_firm(Physique b,List<Stance> l,int step){int n=l.len();
+    for(int s=0;s<2;s+=1){List<Footfall_> f=new List<Footfall_>();for(int i=0;i<n;i+=1){f.push(footfall_(b,rigged(b,l[i]),s));}
+        // Down: low, and going slower over the ground than she is.
+        for(int i=0;i<n;i+=1){int j=m_max(i-1,0);int k=m_min(i+1,n-1);int feet=flat_long_(less(f[k].at_,f[j].at_));int hips=flat_long_(p3((l[k].n[0]-l[j].n[0])*PER_MM,0,(l[k].n[2]-l[j].n[2])*PER_MM));f[i].down=f[i].low<DOWN_*PER_MM&&feet<=hips*8/10+(k-j)*step*PER_MM*3/10;}
+        int i=0;while(i<n){if(!f[i].down){i+=1;continue;}int e=i;while(e+1<n&&f[e+1].down){e+=1;}P3 stay=f[(i+e)/2].at_;for(int j=i;j<=e;j+=1){P3 d=p3(stay.x-f[j].at_.x,0,stay.z-f[j].at_.z);int far=flat_long_(d);if(far>FARTHEST_*PER_MM){d=p3(d.x*FARTHEST_*PER_MM/far,0,d.z*FARTHEST_*PER_MM/far);}f[j].by_=d;}i=e+1;}
+        // In the air: from what it was to what it will be.
+        int was=-1;for(int j=0;j<=n;j+=1){if(j<n&&!f[j].down){continue;}if(j-was>1){P3 a=p3(0,0,0);P3 c=p3(0,0,0);if(was>=0){a=f[was].by_;}if(j<n){c=f[j].by_;}for(int k=was+1;k<j;k+=1){int t=(k-was)*1024/(j-was);t=(t*t*(3072-2*t))>>20;f[k].by_=partly_to(a,c,t);}}was=j;}
+        for(int j=0;j<n;j+=1){P3 d=f[j].by_;Rig r=rigged(b,l[j]);if(r.pelvis.o.y<UPRIGHT_*PER_MM){d.x=0;d.z=0;}if(f[j].low<0){d.y=-f[j].low;}if(m_abs(d.x)+m_abs(d.y)+m_abs(d.z)>PER_MM){leg_moved_(b,l[j],s,d);}}}}

@@ -6,7 +6,7 @@
 // nothing that could be posed again. Colours are worked out here, at every corner, by the rules the camera uses; cloth is cut finer first, so that numbers and stripes keep their edges.
 //
 // THE FILE. "KFG2"; how many corners and how many triangles, four bytes each. A corner is 20 bytes: x, y, z in 1/32 mm, three bytes each with 2^23 added; its slope, two bytes each with 2^15
-// added; red, green and blue, ten bits each of light, in four bytes; one byte of roughness, in 4/1000. A triangle is its three corners, three bytes each. Then what room she
+// added; red, green and blue, ten bits each of light, in four bytes; one byte of roughness, in 4/1000, or 255 for hair. A triangle is its three corners, three bytes each. Then what room she
 // takes up, so that nobody is stood inside anybody else: how many pills, one byte, and for each the middles of its two ends, as places above, and its radius, two bytes. The least byte comes first throughout.
 // bit, a few bytes, is put on to part, a few thousand, so that long texts are not copied for every byte.
 export struct Sender { StandardOutput to;string part;string bit;List<string> code;int bad;
@@ -32,16 +32,20 @@ void corner_(Figure_ f,Camera_ c,Stock_ s,P3 head,P3 p,P3 n,int g0,int g1,int g2
     if(s.matter==OF_HAIR){ // n is the way the hair runs. It is given the slope of the head beneath it, square to itself.
         hair_look(k,s,g0,g1,g2);P3 o=one_long(less(p,head));P3 w=one_long(p3(n.x*64,n.y*64,n.z*64));int d=dot_(o,w);o=one_long(p3(o.x-((w.x*d)>>20),o.y-((w.y*d)>>20),o.z-((w.z*d)>>20)));n=p3(o.x>>6,o.y>>6,o.z>>6);k.r=k.r*13/16;k.g=k.g*13/16;k.b=k.b*13/16;}
     else{seen_as(c.paints,k,s,g0,g1,g2,p.x,p.y,p.z,p.x,p.y,p.z,110,true);}
-    f.pos.push(p.x);f.pos.push(p.y);f.pos.push(p.z);f.nor.push(n.x);f.nor.push(n.y);f.nor.push(n.z);f.ink.push(m_clamp(k.r/4,0,1023)|(m_clamp(k.g/4,0,1023)<<10)|(m_clamp(k.b/4,0,1023)<<20));f.rough.push(m_clamp(k.rough/4,1,250));}
+    f.pos.push(p.x);f.pos.push(p.y);f.pos.push(p.z);f.nor.push(n.x);f.nor.push(n.y);f.nor.push(n.z);f.ink.push(m_clamp(k.r/4,0,1023)|(m_clamp(k.g/4,0,1023)<<10)|(m_clamp(k.b/4,0,1023)<<20));int coarse=m_clamp(k.rough/4,1,250);if(s.matter==OF_HAIR){coarse=255;}f.rough.push(coarse);}
 // Fewer triangles for somebody far off: corners of one part of them that share a cube `cell` wide, and look the same way, become one at their middle, with their colours mixed. Hair is left as it is,
 // for it was already thinned. parts: how many triangles there are when each part of them ends.
+// Which corners are on an open edge, as at a wrist or a hem: one side of it belongs to a single triangle. Those stay where they are, or what meets there would come apart.
+export List<bool> on_an_edge_(List<int> tri,int corners){int n=tri.len();Table_ seen=pairs_(n+16);List<int> times=new List<int>();List<int> at=new List<int>();
+    for(int t=0;t+2<n;t+=3){for(int e=0;e<3;e+=1){int a=tri[t+e];int b=tri[t+(e+1)%3];int lo=m_min(a,b);int hi=m_max(a,b);int k=seen.find(lo,hi);if(k<0){k=times.len();seen.put(lo,hi,k);times.push(0);at.push(lo);at.push(hi);}times[k]=times[k]+1;}}
+    List<bool> l=new List<bool>(corners,false);for(int k=0;k<times.len();k+=1){if(times[k]==1){l[at[k*2]]=true;l[at[k*2+1]]=true;}}return l;}
 Figure_ lumped(Figure_ f,List<int> parts,List<bool> hair,int cell){
-    Figure_ o=new Figure_{pos:new List<int>(),nor:new List<int>(),ink:new List<int>(),rough:new List<int>(),tri:new List<int>(),ends:new List<int>(),hairy:new List<bool>()};int from=0;int n=f.ink.len();List<int> to=new List<int>(n,-1);
+    Figure_ o=new Figure_{pos:new List<int>(),nor:new List<int>(),ink:new List<int>(),rough:new List<int>(),tri:new List<int>(),ends:new List<int>(),hairy:new List<bool>()};int from=0;int n=f.ink.len();List<int> to=new List<int>(n,-1);List<bool> edge=on_an_edge_(f.tri,n);
     for(int i=0;i<parts.len();i+=1){int until=parts[i];int base=o.ink.len();Table_ seen=pairs_((until-from)*2+16);List<int> sum=new List<int>();
         for(int t=from*3;t<until*3;t+=1){int v=f.tri[t];if(to[v]>=0){continue;}int k=-1;int a=0;int b=0;
-            if(!hair[i]){int x=f.nor[v*3];int y=f.nor[v*3+1];int z=f.nor[v*3+2];int way_=0;int most=m_abs(x);if(m_abs(y)>most){most=m_abs(y);way_=1;}if(m_abs(z)>most){way_=2;}if(f.nor[v*3+way_]<0){way_+=3;}
+            bool lone=hair[i]||edge[v];if(!lone){int x=f.nor[v*3];int y=f.nor[v*3+1];int z=f.nor[v*3+2];int way_=0;int most=m_abs(x);if(m_abs(y)>most){most=m_abs(y);way_=1;}if(m_abs(z)>most){way_=2;}if(f.nor[v*3+way_]<0){way_+=3;}
                 a=((f.pos[v*3]+131072)/cell)*4096+(f.pos[v*3+1]+131072)/cell;b=((f.pos[v*3+2]+131072)/cell)*8+way_;k=seen.find(a,b);}
-            if(k<0){k=sum.len()/11;if(!hair[i]){seen.put(a,b,k);}for(int q=0;q<11;q+=1){sum.push(0);}}
+            if(k<0){k=sum.len()/11;if(!lone){seen.put(a,b,k);}for(int q=0;q<11;q+=1){sum.push(0);}}
             to[v]=base+k;int w=k*11;for(int q=0;q<3;q+=1){sum[w+q]=sum[w+q]+f.pos[v*3+q];sum[w+3+q]=sum[w+3+q]+f.nor[v*3+q];sum[w+6+q]=sum[w+6+q]+((f.ink[v]>>(q*10))&1023);}sum[w+9]=sum[w+9]+f.rough[v];sum[w+10]=sum[w+10]+1;}
         for(int w=0;w<sum.len();w+=11){int m=sum[w+10];for(int q=0;q<3;q+=1){o.pos.push(sum[w+q]/m);}int l=m_max(whole_root_(sum[w+3]*sum[w+3]+sum[w+4]*sum[w+4]+sum[w+5]*sum[w+5]),1);for(int q=3;q<6;q+=1){o.nor.push(sum[w+q]*16384/l);}o.ink.push((sum[w+6]/m)|((sum[w+7]/m)<<10)|((sum[w+8]/m)<<20));o.rough.push(sum[w+9]/m);}
         for(int t=from;t<until;t+=1){int a=to[f.tri[t*3]];int b=to[f.tri[t*3+1]];int d=to[f.tri[t*3+2]];if(a!=b&&b!=d&&a!=d){o.tri.push(a);o.tri.push(b);o.tri.push(d);}}
