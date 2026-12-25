@@ -1,6 +1,6 @@
 # The Victorian Heritage Register
 
-**2,431 places and objects**, counted on 25 December 2026. The models touch **46 of its entries**. Ten are drawn whole or nearly, five in part (one building of several, or as first built), and thirty-one are outlines: their shape and stuff are as published, but no size was found (ten of those thirty-one are one row, Paterson Street). **What was invented, and why, is in [INVENTED.md](../INVENTED.md)**. David asked on 24 December 2026 for all the buildings on it.
+**2,431 places and objects**, counted on 25 December 2026. The models touch **52 of its entries**. Eleven are drawn whole or nearly, five in part (one building of several, or as first built), and thirty-six are outlines: their shape and stuff are as published, but no size was found (ten of those thirty-six are one row, Paterson Street). **What was invented, and why, is in [INVENTED.md](../INVENTED.md)**. David asked on 24 December 2026 for all the buildings on it.
 
 | Done | Register | Checked against | Supposed |
 |---|---|---|---|
@@ -18,7 +18,7 @@
 
 ### From the types
 
-Each of these is a few lines in [churches.cap](churches.cap), [terraces.cap](terraces.cap), [schools.cap](schools.cap), [hotels.cap](hotels.cap), [homesteads.cap](homesteads.cap), [shops.cap](shops.cap), [post_offices.cap](post_offices.cap), [banks.cap](banks.cap) or [stations.cap](stations.cap); the town hall has [a file of its own](north_melbourne.cap): what is unlike the others, and no more.
+Each of these is a few lines in [churches.cap](churches.cap), [more_churches.cap](more_churches.cap), [terraces.cap](terraces.cap), [schools.cap](schools.cap), [hotels.cap](hotels.cap), [homesteads.cap](homesteads.cap), [shops.cap](shops.cap), [post_offices.cap](post_offices.cap), [banks.cap](banks.cap) or [stations.cap](stations.cap); the town hall has [a file of its own](north_melbourne.cap): what is unlike the others, and no more.
 
 | Done | Register | Checked against | Supposed |
 |---|---|---|---|
@@ -48,6 +48,12 @@ Each of these is a few lines in [churches.cap](churches.cap), [terraces.cap](ter
 | Wycheproof station, H1601, **outline** | [places/1240](https://vhd.heritagecouncil.vic.gov.au/places/1240) | Timber, gabled roof with ornamented ends, verandah on posts with ornamented capitals, lined | Every size, rooms, patterns |
 | Queenscliff station, H1586, **outline** | [places/2692](https://vhd.heritagecouncil.vic.gov.au/places/2692) | Timber, gabled roof, former home, large open waiting place, verandah with its own gabled roof and bargeboards | Every size, rooms, patterns |
 | Gordon station, H1564, **outline** | [places/555](https://vhd.heritagecouncil.vic.gov.au/places/555) | Timber, curved roof, verandahs to the platform and the road, lobby in the middle, larger office | Every size, the curve, other rooms |
+| Christ Church, Tarraville, H0999, **outline** | [places/2365](https://vhd.heritagecouncil.vic.gov.au/places/2365) | Timber uprights with level planks between, open gabled porch on posts, bargeboards, iron roof, lined and painted white over a brown dado, small belfry standing alone | Every size, windows, the belfry's place. No trefoils |
+| Holy Trinity, Coleraine, H0246, **outline** | [places/13944](https://vhd.heritagecouncil.vic.gov.au/places/13944) | Freestone on bluestone, four bays, five lancets in front, many-sided apse with three windows, tower for eight bells, slate | Every size, the tower's place. No south aisle or vestry |
+| St Andrew's, Skipton, H0484, **outline** | [places/1024](https://vhd.heritagecouncil.vic.gov.au/places/1024) | Bluestone with pale dressings, nave and chancel, square tower with spire, slate, two rows of iron columns, gallery with iron rails, timber arches | Every size, the tower's place, bays |
+| St John's, Streatham, H0257, **outline** | [places/1130](https://vhd.heritagecouncil.vic.gov.au/places/1130) | Bluestone with pale dressings, four bays with buttresses, tower in the middle with a round light and small broach spire, gallery, steel roof | Every size. A round for a quatrefoil |
+| St Paul's, Clunes, H1859, as in 1863, **outline** | [places/3210](https://vhd.heritagecouncil.vic.gov.au/places/3210) | Timber, one plain room, five windows a side, upright boards within | Every size, front, roof. Nothing later than 1863 |
+| All Saints' Hall, Fitzroy, H2172 | [places/4051](https://vhd.heritagecouncil.vic.gov.au/places/4051) | About 25 by 8 m; iron stanchions on bluestone blocks, corrugated iron walls, masonry temple front, king-post trusses, boarded ceiling, dado | Heights, how many stanchions and windows |
 
 ### Drawn, but not on the Register
 

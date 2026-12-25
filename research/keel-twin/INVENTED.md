@@ -30,6 +30,11 @@ These differ from what is published, and are not merely guessed.
 - **Tyntyndyer:** the first house of 1846 is drawn. Bricks were put round it a few years later, so nobody can see it so today. It must have had a fireplace; none is described, so none is drawn (A).
 - **175 Stokes Street:** its shutters in sections and the prices painted on its glass are missing (E). Its upper windows had too many panes until the evening of 25 December 2026, and now have one upright bar, as published.
 - **North Melbourne town hall:** drawn at the sizes the competition of 1874 asked for, which the Register warns may not be what was built. The postmaster's home is missing, and all that came in 1886.
+- **Tarraville church:** the trefoils of fretted timber in its windows are not drawn, nor the small porch inside, nor the frame showing through the lining (E).
+- **Coleraine church:** its south aisle and vestry are missing, and the louvred round over the five lancets (E).
+- **Skipton church:** the gargoyles are plain spouts (E).
+- **Streatham church:** the quatrefoil in its tower is a plain round light, because the builder cuts no quatrefoils (E).
+- **All Saints' Hall:** its front is of masonry added in the 1860s, and is drawn; the maker's name on each stanchion is not.
 - **The four stations:** goods sheds, lamp rooms and other buildings about them are missing, and each platform is cut off 40 m long because its length was not found (A).
 - **13 Brunswick Street:** the details of its front are called distorted. They are drawn regular, because how they are distorted was not found (A).
 - **Omeo post office:** it has a partial lower floor, which is not made: where it lies was not found (A). There are letters on its gable; here there is a blank panel (E). Its coat of arms is a plain shield (B).
@@ -94,8 +99,14 @@ Every size in the "published" column of [victoria/REGISTER.md](victoria/REGISTER
 | Wycheproof station, 1887 | **Every size**; the rooms; the pattern of the gables' ornament and of the capitals | A, B |
 | Queenscliff station, 1881 | **Every size**; the rooms but the open waiting place and that there was a home; the pattern of the bargeboards, which are only called distinctive | A, B |
 | Gordon station, 1879 | **Every size**; how far the roof curves, for it is only called curved; the rooms but the lobby and the larger office | A, B |
+| Christ Church, Tarraville, 1856 | **Every size** but the uprights' 228 by 50 mm; how many windows; where the belfry stands; outside colours; the pattern of the bargeboards | A |
+| Holy Trinity, Coleraine | **Every size**; that the tower stands at a corner of the front and is the way in; its flat top; furniture | A, B |
+| St Andrew's, Skipton | **Every size**; the tower's place; four bays; the shape of iron columns, rails and timber arches; the gallery's stair | A, B |
+| St John's, Streatham | **Every size**; the gallery's shape and stair; furniture | A, B |
+| St Paul's, Clunes, as in 1863 | **Every size**; its front, its shingles, its pews | A, B |
+| All Saints' Hall, Fitzroy | Heights; how many stanchions and windows; colours; benches. Its 25 by 8 m are published | A, B |
 | Beersheba, 1917 | All sizes but those in [SOURCES.md](SOURCES.md); that houses are of eight kinds; which stood where; every house's plan; how rooms were set out; which way the streets run; the ground beyond the town | A, B |
 
 ## In the experiments
 
-Strengths and weights come from [the materials library](../keel-materials), which marks its own assumptions, and each answer prints what it rests on. Invented for the experiments themselves (A): thicknesses of walls, arch rings and beams; the wind's grip on a tower (0.7) and the air's weight; the weight of church roofs. In [the experiments on age](programs/old_age.cap): how hard each wall draws damp and how fast it dries, how much of its joints has washed out, how many frosts, and that sealing a wall leaves it drying a twentieth as fast. Those last are "what if" and are not claims about any building's condition, which nobody here has seen.
+Strengths and weights come from [the materials library](../keel-materials), which marks its own assumptions, and each answer prints what it rests on. Invented for the experiments themselves (A): thicknesses of walls, arch rings and beams; the wind's grip on a tower (0.7) and the air's weight; the weight of church roofs. In [the experiments on age](programs/old_age.cap): how hard each wall draws damp and how fast it dries, how much of its joints has washed out, how many frosts, and that sealing a wall leaves it drying a twentieth as fast. Those last are "what if" and are not claims about any building's condition, which nobody here has seen. In [the experiments on roofs](programs/roofs.cap): the iron's thickness, how it was nailed, how hard wind lifts, that Gordon's iron has no timbers under it, and the size of the truss's timbers and bolt.
