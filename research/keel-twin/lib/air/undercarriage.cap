@@ -1,0 +1,41 @@
+// Keel library: air/undercarriage. An aircraft's wheel: a tyre with straight ribs, squashed where it bears her weight; a rim in two halves
+// bolted together; a brake inboard; and a leg that slides in itself.
+//   Tyre t=tyre(330,275,254,279);                 radius free, radius loaded, width, rim across, mm
+//   t.fit(soup,p3(x,0,z),1,true);                 x and z of its middle, which side faces out, whether it stands on the ground at y nought
+//   leg(soup,axle,top,48);                        from the inner end of an axle up to the airframe
+export struct Tyre { int free_;int loaded;int width;int rim;
+    int axle(bool stands){if(stands){return self.loaded;}return self.free_;}
+    // Where a point of the wheel goes when it is loaded: nothing goes below the ground, and what is pushed up goes out at the sides.
+    P3 borne_(P3 o,P3 d,bool stands){if(!stands){return p_add(o,d.x,d.y,d.z);}int from=self.loaded*48/100;int z=d.z;int low=-d.y;if(low>from){int k=m_min((low-from)*1024/(self.loaded-from),1024);int out_=m_max(m_isqrt(d.x*d.x+d.y*d.y)-self.rim/2,0)*1024/m_max(self.free_-self.rim/2,1);z+=z*k/1024*k/1024*m_sin(m_min(out_,1024)*2)/16384*17/100;}return p3(o.x+d.x,o.y+m_max(d.y,-self.loaded),o.z+z);}
+    // Something turned about the axle: a list of radius and distance along it, mm; a pair written twice makes a sharp edge.
+    void turned_(Soup s,int mat,int rgb,P3 o,List<int> l,int hand,int sides,bool stands){int g=group(s);for(int i=0;i+3<l.len();i+=2){int r0=l[i];int z0=l[i+1]*hand;int r1=l[i+2];int z1=l[i+3]*hand;if(r0==r1&&z0==z1){g=group(s);continue;}for(int k=0;k<sides;k+=1){int a=k*4096/sides;int b=(k+1)*4096/sides;P3 p=self.borne_(o,rim_at_(a,r0,z0),stands);P3 q=self.borne_(o,rim_at_(b,r0,z0),stands);P3 u=self.borne_(o,rim_at_(b,r1,z1),stands);P3 v=self.borne_(o,rim_at_(a,r1,z1),stands);int m=mat;if(mat==TYRE&&m_min(r0,r1)<self.free_*96/100){m=CLOTH;}quad(s,g,m,rgb,p,q,u,v,7,0,7,0);}}}
+    void fit(Soup s,P3 at_,int hand,bool stands,int paint){
+        P3 o=p3(at_.x,at_.y+self.axle(stands),at_.z);int h=self.width/2;int r=self.free_;int q=self.rim/2;
+        // Bead, wall, shoulder; then the tread, which is flat across but for the grooves between its ribs; and down the other side.
+        List<int> l=new List<int>();for(int side=-1;side<=1;side+=2){List<int> w=nums("0 700 60 770 220 905 420 985 580 1000 740 965 860 890 940 800 975 730");int n=w.len()/2;if(side<0){for(int i=0;i<n;i+=1){l.push(q+16+(r-q-16)*w[i*2]/1000);l.push(-h*w[i*2+1]/1000);}
+                int ribs=5;int wide=h*2*70/100;for(int e=0;e<ribs;e+=1){int z0=-wide/2+wide*e/ribs;int z1=-wide/2+wide*(e+1)/ribs;int mid=m_abs(e*2-ribs+1);int y=r-mid*mid*r/3600;if(e>0){l.push(y);l.push(z0+4);l.push(y);l.push(z0+4);}else{l.push(y);l.push(z0+4);}l.push(y);l.push(z1-4);if(e+1<ribs){l.push(y);l.push(z1-4);l.push(y-8);l.push(z1-3);l.push(y-8);l.push(z1+3);}}}
+            else{for(int i=n-1;i>=0;i-=1){l.push(q+16+(r-q-16)*w[i*2]/1000);l.push(h*w[i*2+1]/1000);}}}
+        self.turned_(s,TYRE,0x1D1D1F,o,l,1,96,stands);
+        // Moulding lines round each wall.
+        for(int side=-1;side<=1;side+=2){for(int e=0;e<2;e+=1){int f=300+e*330;int y=q+16+(r-q-16)*f/1000;List<int> m=new List<int>();int z=h*(945+e*50)/1000;m.push(y-5);m.push(z-3);m.push(y);m.push(z+3);m.push(y+5);m.push(z-3);self.turned_(s,TYRE,0x2A2A2C,o,m,side,72,stands);}}
+        // The outer half of the rim: flange, well, web, hub and cap; and the inner half, with the brake in it.
+        int f=h*72/100;List<int> w=new List<int>();ring_(w,q-4,f-14);ring_(w,q+18,f-6);ring_(w,q+20,f+4);ring_(w,q+14,f+8);ring_(w,q+14,f+8);ring_(w,q*93/100,f+2);ring_(w,q*88/100,f-16);ring_(w,q*84/100,f*52/100);ring_(w,q*78/100,f*44/100);ring_(w,q*78/100,f*44/100);ring_(w,q*50/100,f*58/100);ring_(w,q*44/100,f*66/100);ring_(w,q*41/100,f+4);ring_(w,q*41/100,f+4);ring_(w,q*36/100,f+12);ring_(w,q*30/100,f+15);ring_(w,0,f+15);self.turned_(s,PAINT,paint,o,w,hand,64,false);
+        w=new List<int>();ring_(w,q-4,f-14);ring_(w,q+18,f-6);ring_(w,q+20,f+4);ring_(w,q+12,f+8);ring_(w,q*90/100,f);ring_(w,q*88/100,f*40/100);ring_(w,q*30/100,f*30/100);self.turned_(s,PAINT,paint,o,w,-hand,64,false);
+        w=new List<int>();ring_(w,q*30/100,f*96/100);ring_(w,q*80/100,f*96/100);ring_(w,q*82/100,f*90/100);ring_(w,q*82/100,f*35/100);self.turned_(s,METAL,0x4C4844,o,w,-hand,48,false);
+        for(int i=0;i<9;i+=1){int a=i*4096/9;P3 b=p_add(o,q*66/100*m_cos(a)/16384,q*66/100*m_sin(a)/16384,(f*50/100)*hand);tube(s,CLOTH,0x101112,p_add(b,0,0,-6*hand),p_add(b,0,0,5*hand),q*8/100,q*8/100,14,true);int a2=a+228;b=p_add(o,q*82/100*m_cos(a2)/16384,q*82/100*m_sin(a2)/16384,(f*48/100)*hand);tube(s,METAL,0x5A5C58,b,p_add(b,0,0,11*hand),q*45/1000,q*42/1000,6,true);}
+        for(int i=0;i<6;i+=1){int a=i*4096/6;P3 b=p_add(o,q*34/100*m_cos(a)/16384,q*34/100*m_sin(a)/16384,(f+10)*hand);tube(s,METAL,0x6A6C68,b,p_add(b,0,0,8*hand),5,5,6,true);}
+        // where air goes in
+        P3 v=p_add(o,q*70/100,q*30/100,f*46/100*hand);tube(s,METAL,0x8A7A48,v,p_add(v,6,4,34*hand),5,4,7,true);
+    }
+}
+P3 rim_at_(int a,int r,int z){return p3(r*m_cos(a&4095)/16384,r*m_sin(a&4095)/16384,z);}
+void ring_(List<int> l,int r,int z){l.push(r);l.push(z);}
+export Tyre tyre(int free_,int loaded,int width,int rim){return new Tyre{free_:free_,loaded:loaded,width:width,rim:rim};}
+// An outer casing, the bright inner tube that slides in it, a collar where it comes out, two hinged arms behind that keep the wheel straight, and a brake pipe.
+export void leg(Soup s,P3 foot,P3 top,int thick,int rgb){P3 c=p_mix(foot,top,38,100);tube(s,METAL,0xC2C6C8,foot,c,thick*66/100,thick*66/100,20,false);tube(s,PAINT,rgb,c,top,thick,thick,24,true);tube(s,METAL,0x7A7E7C,p_mix(foot,top,36,100),p_mix(foot,top,41,100),thick*114/100,thick*114/100,24,true);ball(s,PAINT,rgb,foot,thick*105/100,thick*105/100,thick*105/100);
+    int l=m_len(p_sub(top,foot));P3 a=p_add(foot,thick,thick/2,0);P3 b=p_add(p_mix(foot,top,48,100),thick,0,0);P3 k=p_add(p_mix(a,b,1,2),l*22/100,0,0);for(int q=-1;q<=1;q+=2){tube(s,PAINT,rgb,p_add(a,0,0,q*thick*60/100),p_add(k,0,0,q*thick/4),thick*22/100,thick*17/100,8,true);tube(s,PAINT,rgb,p_add(b,0,0,q*thick*60/100),p_add(k,0,0,q*thick/4),thick*22/100,thick*17/100,8,true);}tube(s,METAL,0x5E6260,p_add(k,0,0,-thick/2),p_add(k,0,0,thick/2),thick/6,thick/6,8,true);
+    P3 u=p_add(foot,-thick,0,thick/2);tube(s,CLOTH,0x141516,u,p_add(p_mix(foot,top,50,100),-thick*12/10,0,thick/2),7,7,6,false);tube(s,CLOTH,0x141516,p_add(p_mix(foot,top,50,100),-thick*12/10,0,thick/2),p_add(top,-thick,0,thick/2),7,7,6,false);}
+// One wheel on each side, or two; or one in the middle, in a fork. Outer face at both sides. to: where the leg meets her, on the left.
+export void gear(Soup s,Tyre t,int x,int z,bool twin,P3 to,int thick,int paint,int rgb,bool stands){int y=t.axle(stands);
+    if(z==0){t.fit(s,p3(x,0,0),1,stands,paint);P3 c=p3(x-t.free_/6,y+t.free_+thick*2,0);for(int q=-1;q<=1;q+=2){int w=t.width/2+thick*70/100;tube(s,PAINT,rgb,p3(x,y,q*w),p3(c.x,c.y-thick,q*w),thick*48/100,thick*60/100,12,true);tube(s,PAINT,rgb,p3(c.x,c.y-thick,q*w),c,thick*60/100,thick*75/100,12,true);}tube(s,METAL,0x7A7E7C,p3(x,y,-t.width*62/100),p3(x,y,t.width*62/100),t.rim*13/100,t.rim*13/100,14,true);leg(s,c,to,thick,rgb);return;}
+    for(int q=-1;q<=1;q+=2){t.fit(s,p3(x,0,z*q),q,stands,paint);int in_=z-t.width/2-thick;P3 foot=p3(x,y,in_*q);tube(s,METAL,0x8A8E8C,foot,p3(x,y,(z-t.width/8)*q),t.rim*12/100,t.rim*12/100,14,true);if(twin){t.fit(s,p3(x,0,(z-t.width-thick*3)*q),-q,stands,paint);foot=p3(x,y,(z-t.width/2-thick*3/2)*q);}leg(s,foot,p3(to.x,to.y,to.z*q),thick,rgb);}}

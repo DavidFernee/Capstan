@@ -1,13 +1,14 @@
 // A reference picture of an aircraft on the ground, opened up.
-//   open_photo WHAT SAMPLES ACROSS [shut]        writes air0.png    WHAT 0 Black Hawk, 1 PC-21
+//   open_photo WHAT SAMPLES ACROSS [shut|wheels]        writes air0.png    WHAT 0 Black Hawk, 1 PC-21, 2 Chinook; wheels: close to the undercarriage
 int number_(Tainted a,int most){for(int i=0;i<=most;i+=1){if(a==$"{i}"){return i;}}return -1;}
 int main(){
-    List<Tainted> a=args(4,5,40);if(a.len()<3){return 2;}int what=number_(a[0],1);int n=number_(a[1],256);int wide=number_(a[2],1360);if(what<0||n<1||wide<340){return 2;}
+    List<Tainted> a=args(4,6,40);if(a.len()<3){return 2;}int what=number_(a[0],2);int n=number_(a[1],256);int wide=number_(a[2],1360);if(what<0||n<1||wide<340){return 2;}
     if(let dir=host_start_directory("write,create")){
-        Country g=land(sea(700,900),900,330);Grounded h=standing_hawk();if(what==1){h=standing_trainer();}int ground=0;for(int i=-2;i<=2;i+=1){ground+=g.height(i*h.a.length/8,0)/5;}Footing f=h.footing(ground);List<Soup> parts=h.still(f);List<Spin> about=h.rotors(f);
+        Country g=land(sea(700,900),900,330);Grounded h=standing_hawk();if(what==1){h=standing_trainer();}if(what==2){h=standing_chinook();}int ground=0;for(int i=-2;i<=2;i+=1){ground+=g.height(i*h.a.length/8,0)/5;}Footing f=h.footing(ground);List<Soup> parts=h.still(f);List<Spin> about=h.rotors(f);
         P3 e=p3(-h.a.length*80/100,2600,-h.a.length*78/100);P3 to=p3(-h.a.length*6/100,1700,0);int fov=480;if(what==1){e=p3(-h.a.length*30/100,3300,h.a.length*80/100);to=p3(-h.a.length*8/100,1750,0);fov=470;}
+        if(a.len()>3&&a[3]=="wheels"){to=p3(3120-f.half,520,-1200);e=p3(1500-f.half,1050,-4300);if(what==1){to=p3(4650-f.half,620,1250);e=p3(3000-f.half,900,4600);}if(what==2){to=p3(4350-f.half,560,-1450);e=p3(2500-f.half,1050,-4700);}fov=420;}
         for(int k=0;k<h.flaps.len();k+=1){int by=h.flaps[k].most;if(a.len()>3){by=0;}if(let s=scene(h.flaps[k].own())){about.push(h.flaps[k].hung(s,f,by));}}
-        for(int k=0;k<5;k+=1){parts.push(strewn(g,k*560,k*560+560,36000));}for(int k=0;k<4;k+=1){parts.push(bush(g,k*26,k*26+26));parts.push(bush(g,1000+k*90,1090+k*90));}e.y=e.y+g.height(e.x,e.z);
+        for(int k=0;k<5;k+=1){parts.push(strewn(g,k*560,k*560+560,36000));}for(int k=0;k<4;k+=1){parts.push(scrub(g,k*26,k*26+26));parts.push(scrub(g,1000+k*90,1090+k*90));}e.y=e.y+g.height(e.x,e.z);
         if(let s=scene(parts)){int zs=-10500;if(e.z>0){zs=10500;}Eye y=ashore(s,heaven(p_unit(p3(-5200,8000,zs)),330,330),g);y.coat=h.a.coat;y.age=420;y.worn=h.wear(f);y.spins=about;int tall=wide*768/1360/8*8;Lens q=lens(e,to,fov,wide,tall);int ex=y.meter(q);List<int> light=clean(calmed(y.gather(q,n,0,tall),wide),y.guide,wide);if(!png_write(dir,"air0.png",y.develop(q,light,ex,0))){return 4;}println($"{s.tri.len()/3} triangles");}else{println("no scene");return 3;}}
     return 0;
 }

@@ -44,6 +44,8 @@ Two things are being built here: **libraries** that make each new twin quicker t
 | `land/dust` | Dust as something raises it: a rotor's wind, a ramp falling flat, a boot |
 | `land/boarding` | Somebody getting in. A palm is sent to the handle wherever the door has taken it, a foot to a step, and #1219's people do the rest |
 | `land/touching` | Whether a body goes through anything solid |
+| `land/dressed` | Puts whoever gets in into one of #1225's uniforms, and moves the cloth with them |
+| `air/undercarriage` | An aircraft's wheels: a ribbed tyre squashed where it bears weight, a two-piece rim, a brake, and a leg that slides in itself |
 | `air/standing` | An aircraft on the ground, opened up |
 | `render/clean` | Takes the grain out of a picture traced with few samples, keeping edges, paint and waves |
 | `render/flame` | A burning jet: seen through, shining on what is near, bending the air behind it. By eye |
@@ -232,7 +234,23 @@ The Hawkei's bonnet also opens (`land_photo ... bonnet`): it lifts from the fron
 
 ![The PC-21 opened up](images/pc-21-open.jpg)
 
-Eight people of different builds, 158 to 186 cm booted, do each of the four. The checks hold them to: a palm that stays within 25 mm of what it holds; no leg stretched; a standing foot that does not slide; always a foot down; a head that clears the door frame; and no hand moving faster than 2.5 m/s past the head. Nobody may walk through anything (`land/touching`): seven lines along every limb, the trunk and the head are tested against every surface of the machine and its moving door, twenty times a second. The same test must notice them when the door is kept shut. Left out of it are hands beyond the wrist, feet below the ankle, soft seats under whoever sits on them, and dangling hair. Fingers do not close.
+Eight people of different builds, 158 to 186 cm booted, do each of the four. The checks hold them to: a palm that stays within 25 mm of what it holds; no leg stretched; a standing foot that does not slide; always a foot down; a head that clears the door frame; and no hand moving faster than 2.5 m/s past the head. Nobody may walk through anything (`land/touching`): lines along every limb, the trunk and the head, and round the boots and hands, are tested against every surface of the machine and its moving door, twenty times a second. The same test must notice them when the door is kept shut.
+
+Boots and hands were left out of that test at first, and a boot went through the foot of the Hawkei's door. They are in it now. `programs/touching_report.cap` also makes a separate, slower test of the body as it is drawn, every edge of it, ten times a second, and is run by hand. Both leave out soft seats under whoever sits on them, dangling hair, and a hand on what it holds; the second also leaves out the soles, which rest on things. Feet tilt to a slope, such as a ramp or a wing. Fingers do not close.
+
+### Uniforms
+
+![Getting in, in uniform](images/crew-in-uniform.jpg)
+
+They wear #1225's uniforms, which are cut to each person, hung on them, and worked out as cloth every hundredth of a second (`land/dressed`, `army/dress`): Army field dress for the Hawkei, combat dress with a helmet for the Black Hawk, working dress for the Chinook, and Air Force flying dress for the PC-21. Which order goes with which machine is our choice. There are no badges, the camouflage is that library's own and not the issued pattern, and the pilot's helmet is a plain round one. `programs/worn_report.cap` tests the clothes as drawn against the machine, by hand.
+
+Bare cloth simulation did not survive a deep climb. Trousers are pinned to the body down to mid-thigh, a flying suit to below the knee, and any point that flies off faster than 9 m/s is laid back where it belongs.
+
+### Wheels
+
+![The Black Hawk's left main wheel](images/black-hawk-wheel.jpg)
+
+Tyres on the three helicopters are the published sizes: 26x10.0-11 on the Black Hawk with a 17.5 by 6.3 inch tail wheel, and 8.50-10 on the Chinook and Apache with 5.00-4 at the Apache's tail. Goodyear's data gives 10.85 inches from axle to ground under load for the first; the others are squashed in the same proportion. Rims, brakes and legs are of the right kind and drawn by eye. The PC-21's are supposed.
 
 ## Wear and dust
 
@@ -257,7 +275,7 @@ One processor core, 1360 x 768, four samples where an edge passes. An Anzac, 46,
 | Visibility, sea, yard, rays and air (`programs/draw_checks.cap`) | 29 pass. The ray tree and the rasteriser, which share no code, differ on 129 of about 53,000 samples. The bow wave has no step above 60 mm in 50; before it was corrected this check found 620. Mean square slope of the sea is 5 to 22% above Cox and Munk's measurements at 5, 7.5 and 10 m/s |
 | Vehicles: springs, tracks, size, standing on rough ground (`programs/land_checks.cap`) | 19 pass |
 | Aircraft and helicopters: standard atmosphere, curves, measuring, the shapes as drawn, rotors (`programs/air_checks.cap`) | 83 pass, including the length, span and height of all fifteen types, three helicopters, and NASA's hovering rotor (Caradonna and Tung, 1981). A spheroid's surface is measured to 1.5% and its volume to 0.7%. This check found the surface 19% too large before it was corrected |
-| Getting in: eight people into a vehicle, two helicopters and a trainer; doors cut and hung (`programs/boarding_checks.cap`) | 294 pass |
+| Getting in: eight people into a vehicle, two helicopters and a trainer; doors cut and hung; a loaded tyre (`programs/boarding_checks.cap`) | 295 pass |
 | Programs the compiler must refuse (`refused/`) | 8 of 8, each for the reason given |
 
 Only the native x86-64 route was used. The C back end was not run against it, nothing is proved in HOL, and the repository's full suite was not run. None of this is connected to CI.
@@ -270,7 +288,7 @@ Only the native x86-64 route was used. The C back end was not run against it, no
 - The tracer has no test that it conserves light.
 - Aircraft: engines, propellers, cockpits and windows are of the right kind and roughly the right size, not copies. Control surfaces are drawn as lines and do not move. The wing area used is the published one; the extra chord near the body of the larger jets is drawn outside it.
 - Vehicles: their shapes between published dimensions follow a few public photographs by eye, and are simpler than the real ones. Edges are sharp but for a weld. Only the Hawkei opens, and only on the driver's side and at the bonnet.
-- Cabins, cockpits and the engine bay are generic: the right kind of thing in about the right place. The PC-21's undercarriage and step are supposed. The people wear plain clothes, with no helmets, belts or gloves.
+- Cabins, cockpits and the engine bay are generic: the right kind of thing in about the right place. The PC-21's undercarriage and step are supposed. The people wear no seat belts, gloves or headsets.
 - Helicopters: windscreens are the right place and not the right shape; engine intakes are plain discs; the crew of the Black Hawk and Chinook are hidden by dark glass.
 - Only the F-35A and F/A-18F have been through the flight model.
 - The F-35A is drawn by eye between published dimensions. She has no undercarriage, lights or control movement, her panel lines are few and only indicative, her markings are placed by eye, and her pilot is a helmet and shoulders.

@@ -11,7 +11,7 @@ export Carrier carrier(int i){
     if(i==2){return new Carrier{name:"Rheinmetall Boxer",short_:"Boxer",length:793,width:299,height:324,kerb:35000,laden:38500,kilowatts:530,top_kmh:103,half_track:1280,tracked:false,drag:700};}
     return new Carrier{name:"General Dynamics M1A2 Abrams",short_:"Abrams",length:970,width:370,height:309,kerb:67000,laden:67000,kilowatts:1119,top_kmh:67,half_track:1460,tracked:true,drag:650};
 }
-const int DRAB=0x54573F;
+const int DRAB_PAINT=0x54573F;
 export struct Wheel { Soup s;P3 hub;int radius; }                                      // about its own hub, x forward of it, y along the axle as render/spin wants it
 export struct Parked { List<Soup> parts;List<Wheel> wheels;List<Haul> hauls;List<Flap> flaps;int half;int mid;Ride r;List<Contact> feet;int length;int width;int height;int links;
     // Where people and weather have been at her: steps, sills and handles; oil under the engine. For the Hawkei; the others have what is general.
@@ -26,7 +26,7 @@ struct Axle { int x;int y;int r;int w;int rim; }                                
 export Parked park(int i,Country g){return set_down(i,g,0);}
 // past: how far she is to roll, mm. If any, wheels and tracks are given apart, to be moved.
 export Parked set_down(int i,Country g,int past){bool loose=past>0;List<Wheel> off=new List<Wheel>();List<Haul> hauls=new List<Haul>();
-    Carrier c=carrier(i);Plates p=plates(DRAB);List<Axle> ax=new List<Axle>();
+    Carrier c=carrier(i);Plates p=plates(DRAB_PAINT);List<Axle> ax=new List<Axle>();
     if(i==0){bushmaster_(p);ax.push(new Axle{x:134,y:59,r:59,w:39,rim:27});ax.push(new Axle{x:524,y:59,r:59,w:39,rim:27});}
     if(i==1){hawkei_(p);ax.push(new Axle{x:98,y:52,r:52,w:34,rim:26});ax.push(new Axle{x:437,y:52,r:52,w:34,rim:26});}
     if(i==2){boxer_(p);for(int k=0;k<4;k+=1){int x=118+k*146;if(k>1){x+=54;}ax.push(new Axle{x:x,y:66,r:66,w:41,rim:36});}}
@@ -36,13 +36,13 @@ export Parked set_down(int i,Country g,int past){bool loose=past>0;List<Wheel> o
     List<Contact> feet=new List<Contact>();for(int k=0;k<ax.len();k+=1){for(int s=-1;s<=1;s+=2){int x=ax[k].x*10-half;int z=c.half_track*s;int h=0;for(int q=-1;q<=1;q+=1){h+=g.height(x+q*150,z);}int bottom=(ax[k].y-ax[k].r)*10;if(c.tracked){bottom=0;}feet.push(new Contact{x:ax[k].x*10-mid,z:z,hang:bottom-give,ground:h/3,stiff:stiff});}}
     Ride r=stand(feet,c.laden);int links=0;
     // Measured level, before she settles.
-    Soup run=soup();for(int k=0;k<ax.len();k+=1){for(int s=-1;s<=1;s+=2){Axle a=ax[k];P3 o=p3(a.x*10,a.y*10,c.half_track*s);wheel_(run,a,o,c.tracked,s,k*300+s*170);}}if(c.tracked){for(int s=-1;s<=1;s+=2){int _n=belt(rollers_(ax,new List<int>(ax.len(),0)),18).lay(run,c.half_track*s,635,194);}}
+    Soup run=soup();for(int k=0;k<ax.len();k+=1){for(int s=-1;s<=1;s+=2){Axle a=ax[k];P3 o=p3(a.x*10,a.y*10,c.half_track*s);wheel_(run,a,o,c.tracked,s,k*300+s*170);}}if(c.tracked){for(int s=-1;s<=1;s+=2){int _n=belt_round(rollers_(ax,new List<int>(ax.len(),0)),18).lay(run,c.half_track*s,635,194);}}
     P3 lo=p3(MAX_POS,MAX_POS,MAX_POS);P3 hi=p3(-MAX_POS,-MAX_POS,-MAX_POS);for(int q=0;q<2;q+=1){List<int> t=p.body.t;if(q==1){t=run.t;}for(int k=0;k<t.len();k+=18){for(int j=0;j<3;j+=1){int o=k+3+j*5;lo=p3(m_min(lo.x,t[o]),m_min(lo.y,t[o+1]),m_min(lo.z,t[o+2]));hi=p3(m_max(hi.x,t[o]),m_max(hi.y,t[o+1]),m_max(hi.z,t[o+2]));}}}
     settle_(p.body,r,half,mid);settle_(p.extras,r,half,mid);
     // Each wheel stands on its own piece of ground, or hangs at the end of its spring.
     run=soup();for(int s=-1;s<=1;s+=2){List<int> rise=new List<int>();for(int k=0;k<ax.len();k+=1){Contact f=feet[k*2+(s+1)/2];int at_=f.hang+(r.lift+(r.nose*f.x+r.lean*f.z)/4096)/256+r.squat[k*2+(s+1)/2];Axle a=ax[k];int up=at_-f.hang-give;rise.push(up);P3 at_hub=p3(a.x*10-half,a.y*10+up,f.z);if(loose){Soup one=soup();wheel_(one,a,p3(0,0,0),c.tracked,s,k*300+s*170);axle_up(one);off.push(new Wheel{s:one,hub:at_hub,radius:a.r*10});}else{wheel_(run,a,at_hub,c.tracked,s,k*300+s*170);}if(!c.tracked){strut_(run,p3(a.x*10-half,a.y*10+up,f.z),a,s);}}
-        if(c.tracked&&loose){Belt b=belt(rollers_(ax,rise),18);List<Haul> h=b.loose(c.half_track*s,635,194,past,-half);for(int k=0;k<h.len();k+=1){hauls.push(h[k]);}for(int e=0;e<2;e+=1){Soup one=soup();P3 o=end_(one,b.rollers,e,s);axle_up(one);off.push(new Wheel{s:one,hub:p3(o.x-half,o.y,c.half_track*s),radius:o.z});}}
-        else if(c.tracked){int before=run.t.len();links=belt(rollers_(ax,rise),18).lay(run,c.half_track*s,635,194);for(int k=before;k<run.t.len();k+=18){for(int j=0;j<3;j+=1){int o=k+3+j*5;run.t[o]=run.t[o]-half;}}ends_(run,ax,rise,half,c.half_track*s,s);}}
+        if(c.tracked&&loose){Belt b=belt_round(rollers_(ax,rise),18);List<Haul> h=b.loose(c.half_track*s,635,194,past,-half);for(int k=0;k<h.len();k+=1){hauls.push(h[k]);}for(int e=0;e<2;e+=1){Soup one=soup();P3 o=end_(one,b.rollers,e,s);axle_up(one);off.push(new Wheel{s:one,hub:p3(o.x-half,o.y,c.half_track*s),radius:o.z});}}
+        else if(c.tracked){int before=run.t.len();links=belt_round(rollers_(ax,rise),18).lay(run,c.half_track*s,635,194);for(int k=before;k<run.t.len();k+=18){for(int j=0;j<3;j+=1){int o=k+3+j*5;run.t[o]=run.t[o]-half;}}ends_(run,ax,rise,half,c.half_track*s,s);}}
     List<Soup> l=new List<Soup>();l.push(p.body);l.push(p.extras);l.push(run);return new Parked{parts:l,wheels:off,hauls:hauls,flaps:p.flaps,half:half,mid:mid,r:r,feet:feet,length:(hi.x-lo.x+5)/10,width:(hi.z-lo.z+5)/10,height:(hi.y-lo.y+5)/10,links:links};
 }
 void settle_(Soup s,Ride r,int half,int mid){List<int> t=s.t;for(int k=0;k<t.len();k+=18){for(int c=0;c<3;c+=1){int o=k+3+c*5;int x=t[o]-mid;t[o+1]=t[o+1]+(r.lift+(r.nose*x+r.lean*t[o+2])/4096)/256;t[o]=t[o]-half;}}}
@@ -74,21 +74,21 @@ void bushmaster_(Plates p){
 }
 void hawkei_(Plates p){
     // A broad rounded bonnet over open arches, a raked screen, doors, then the tray.
-    p.soft=4;p.clear=true;p.holes.push(new Hole{bay:6,from:2,to:6,side:-1});p.hull("14 80 14 86 52 90 66 98 86 110 92 122 88 131 66 134 0;30 66 14 84 62 94 78 106 102 120 108 134 98 141 74 144 0;44 62 14 82 68 116 80 121 114 128 115 142 102 148 78 151 0;100 60 14 80 72 120 82 124 118 134 118 149 106 155 82 158 0;146 60 14 78 74 114 84 122 118 138 118 154 108 161 84 164 0;156 58 14 76 74 96 86 108 118 140 119 160 112 167 90 170 0;218 56 14 76 74 96 86 108 118 140 119 162 114 212 84 217 0;296 56 14 76 74 96 86 108 118 140 119 162 114 213 84 218 0;394 56 14 76 74 96 86 108 118 140 119 162 114 214 85 219 0;416 58 14 76 74 96 86 108 118 140 119 160 110 204 84 210 0;422 62 14 80 74 100 86 116 118 128 119 132 116 134 112 134 0;556 76 14 88 74 104 86 116 118 128 119 132 116 134 112 134 0;565 82 14 92 72 106 84 116 110 126 110 129 108 130 104 130 0");
+    p.soft=4;p.clear=true;p.holes.push(new Hole{bay:6,from:2,to:6,side:-1});p.hull("14 80 14 86 52 90 66 98 86 110 92 122 88 131 66 134 0;30 66 14 84 62 94 78 106 102 120 108 134 98 141 74 144 0;44 62 14 82 68 116 80 121 114 128 115 142 102 148 78 151 0;100 60 14 80 72 120 82 124 118 134 118 149 106 155 82 158 0;146 60 14 78 74 114 84 122 118 138 118 154 108 161 84 164 0;156 58 14 76 74 96 86 108 118 140 119 160 112 167 90 170 0;218 56 14 76 80 88 112 108 118 140 119 162 114 212 84 217 0;296 56 14 76 80 88 112 108 118 140 119 162 114 213 84 218 0;394 56 14 76 80 88 112 108 118 140 119 162 114 214 85 219 0;416 58 14 76 74 96 86 108 118 140 119 160 110 204 84 210 0;422 62 14 80 74 100 86 116 118 128 119 132 116 134 112 134 0;556 76 14 88 74 104 86 116 118 128 119 132 116 134 112 134 0;565 82 14 92 72 106 84 116 110 126 110 129 108 130 104 130 0");
     
     // Her driver's door, on the right, hinged at its front edge.
-    p.lift_off();p.only=-1;p.slab(6,2,6,-1,46);p.window(228,166,284,203);p.bolts(222,112,119,292,112,119,9);p.only=0;tube(p.body,METAL,0x23251F,p3(2800,1520,-1240),p3(2930,1520,-1240),13,13,8,true);tube(p.body,METAL,0x23251F,p3(2800,1520,-1240),p3(2800,1520,-1190),11,11,6,true);tube(p.body,METAL,0x23251F,p3(2930,1520,-1240),p3(2930,1520,-1190),11,11,6,true);box(p.body,CLOTH,0x151613,p3(2650,1450,-1120),190,26,22);box(p.body,CLOTH,0x1E201B,p3(2620,1240,-1105),260,70,30);p.hang(p3(2185,1500,-1190),1,800);
+    p.lift_off();p.only=-1;p.slab(6,2,6,-1,46);p.window(228,166,284,203);p.bolts(222,112,119,292,112,119,9);p.only=0;tube(p.body,METAL,0x23251F,p3(2800,1520,-1240),p3(2930,1520,-1240),13,13,8,true);tube(p.body,METAL,0x23251F,p3(2800,1520,-1240),p3(2800,1520,-1190),11,11,6,true);tube(p.body,METAL,0x23251F,p3(2930,1520,-1240),p3(2930,1520,-1190),11,11,6,true);box(p.body,CLOTH,0x151613,p3(2650,1450,-1125),190,24,16);box(p.body,CLOTH,0x1E201B,p3(2620,1240,-1122),260,60,14);p.hang(p3(2185,1500,-1190),1,800);
     for(int k=0;k<2;k+=1){tube(p.body,ARMOUR,0x3A3D30,p3(2185,1240+k*480,-1192),p3(2185,1360+k*480,-1192),20,20,12,true);}
     cab_(p);p.glass("160 4 212 4 212 76 162 92");p.only=1;p.window(228,166,284,203);p.door(218,110,295,211);p.only=0;p.window(316,166,370,203);p.door(302,84,392,208);p.wiper(158,18,164,72);under_bonnet_(p);
     // front: mesh, black lamp housings, angled bumper with its reflectors, bull bar, winch
     p.mesh(12,102,128,48);
-    p.shape("8 0 8 54 26 100 46 114 60 114 60 0","4 0 4 56 22 104 42 118 58 118 58 0",68,92);p.amber(18,82,92,5);p.amber(2,82,44,3);p.bent_tube("3 82 58 2 100 60 0 124 62 4 134 52 5 136 20 5 136 0",31,DRAB,0);p.bent_tube("30 86 108 14 110 104 6 124 84 4 130 62",31,DRAB,0);p.chest(0,70,-26,8,86,26);p.bar(-1,66,34,10,66,34,30);
+    p.shape("8 0 8 54 26 100 46 114 60 114 60 0","4 0 4 56 22 104 42 118 58 118 58 0",68,92);p.amber(18,82,92,5);p.amber(2,82,44,3);p.bent_tube("3 82 58 2 100 60 0 124 62 4 134 52 5 136 20 5 136 0",31,DRAB_PAINT,0);p.bent_tube("30 86 108 14 110 104 6 124 84 4 130 62",31,DRAB_PAINT,0);p.chest(0,70,-26,8,86,26);p.bar(-1,66,34,10,66,34,30);
     // a stirrup hanging below each front door, to climb by
-    for(int s=-1;s<=1;s+=2){box(p.body,METAL,0x23251F,p3(2660,480,1130*s),190,14,72);for(int k=-1;k<=1;k+=2){tube(p.body,METAL,0x23251F,p3(2660+k*170,480,1075*s),p3(2660+k*170,700,1075*s),13,13,8,true);}}
+    for(int s=-1;s<=1;s+=2){box(p.body,METAL,0x23251F,p3(2660,480,1130*s),190,14,72);for(int k=-1;k<=1;k+=2){tube(p.body,METAL,0x23251F,p3(2660+k*182,480,1075*s),p3(2660+k*182,700,1075*s),13,13,8,true);}}
     // flares, sills and steps
     p.cut(119,5,"146 124 178 124 190 80 164 80");p.cut(119,5,"372 118 388 118 376 86 366 86");p.chest(176,66,84,366,80,116);p.chest(186,82,112,232,86,119);p.chest(306,82,112,352,86,119);p.bolts(182,72,116,360,72,116,14);
     // bonnet: joint, vents, catches; the air intake climbing the windscreen pillar
-    p.belly(2);p.lift_off();p.pressed(2);p.lined(0x57563F,600,978);for(int s=-1;s<=1;s+=2){P3 a=p3(150,1010,500*s);quad(p.body,0,CLOTH,0x080908,a,p3(330,1040,960*s),p3(330,1250,940*s),p_add(a,-20,250,0),0,0,9,9);for(int k=0;k<2;k+=1){P3 o=p3(165+k*62,1130+k*8,600*s+k*150*s);tube(p.body,METAL,0xE4E8EA,p_add(o,30,0,0),o,62-k*14,62-k*14,20,true);tube(p.body,TINTED,0xFFFFFF,p_add(o,-14,0,0),p_add(o,-18,0,0),64-k*14,64-k*14,20,true);tube(p.body,CLOTH,0x111210,p_add(o,30,0,0),p_add(o,-24,0,0),70-k*14,70-k*14,20,false);}}for(int k=0;k<6;k+=1){p.bar(104+k*7,160,56,106+k*7,161,18,8);}for(int s=-1;s<=1;s+=2){tube(p.body,METAL,0x8A8C88,p3(420,1395,520*s),p3(480,1395,520*s),34,30,12,true);}p.hang(p3(1470,1640,0),2,-690);for(int s=-1;s<=1;s+=2){p.flaps[1].stays.push(p3(1250,1180,860*s));p.flaps[1].stays.push(p3(860,1440,870*s));}p.bent_tube("156 146 116 161 168 114 174 188 106 194 207 97 224 217 88",46,DRAB,1);
+    p.belly(2);p.lift_off();p.pressed(2);p.lined(0x57563F,600,978);for(int s=-1;s<=1;s+=2){P3 a=p3(150,1010,500*s);quad(p.body,0,CLOTH,0x080908,a,p3(330,1040,960*s),p3(330,1250,940*s),p_add(a,-20,250,0),0,0,9,9);for(int k=0;k<2;k+=1){P3 o=p3(165+k*62,1130+k*8,600*s+k*150*s);tube(p.body,METAL,0xE4E8EA,p_add(o,30,0,0),o,62-k*14,62-k*14,20,true);tube(p.body,TINTED,0xFFFFFF,p_add(o,-14,0,0),p_add(o,-18,0,0),64-k*14,64-k*14,20,true);tube(p.body,CLOTH,0x111210,p_add(o,30,0,0),p_add(o,-24,0,0),70-k*14,70-k*14,20,false);}}for(int k=0;k<6;k+=1){p.bar(104+k*7,160,56,106+k*7,161,18,8);}for(int s=-1;s<=1;s+=2){tube(p.body,METAL,0x8A8C88,p3(420,1395,520*s),p3(480,1395,520*s),34,30,12,true);}p.hang(p3(1470,1640,0),2,-690);for(int s=-1;s<=1;s+=2){p.flaps[1].stays.push(p3(1250,1180,860*s));p.flaps[1].stays.push(p3(860,1440,870*s));}p.bent_tube("156 146 116 161 168 114 174 188 106 194 207 97 224 217 88",46,DRAB_PAINT,1);
     p.hatch(292,218,0,42);p.chest(350,218,-42,390,228,42);p.bar(224,219,80,388,222,82,13);for(int k=0;k<4;k+=1){p.bar(226+k*53,211,82,226+k*53,221,82,11);}
     p.chest(424,132,-112,430,196,112);p.basket(432,134,-112,556,166,112);p.pack(456,153,-66,20,17,34,0x55583F);p.pack(456,151,10,20,16,30,0x474B37);p.pack(500,151,-60,22,15,38,0x5A5C44);p.net(494,153,58,44,16);p.can(450,134,82);p.can(540,134,-88);p.can(540,134,-70);
     p.mirror(176,184,108);p.aerial(404,206,-84,230);p.aerial(404,206,84,230);
@@ -96,10 +96,10 @@ void hawkei_(Plates p){
 }
 // What is seen through an open door: floor, tunnel, two seats, dash, wheel, lining. Generic; no instrument, radio or fitting is taken from the real one.
 void cab_(Plates p){Soup s=p.body;int dark=0x3A3B36;int olive=0x7D7F6C;
-    box(s,CLOTH,dark,p3(2840,825,0),1090,14,840);box(s,CLOTH,olive,p3(2650,930,0),900,110,150);
+    box(s,CLOTH,dark,p3(2840,825,0),1090,14,960);box(s,CLOTH,olive,p3(2650,930,0),900,110,150);
     quad(s,0,CLOTH,olive,p3(1850,900,1140),p3(3900,900,1140),p3(3900,2050,1080),p3(1850,2050,1080),0,0,9,9);quad(s,0,CLOTH,0x9A9B88,p3(2180,2105,-820),p3(3900,2120,-820),p3(3900,2150,820),p3(2180,2135,820),0,0,9,9);quad(s,0,CLOTH,olive,p3(3925,840,-1080),p3(3925,840,1080),p3(3925,2110,820),p3(3925,2110,-820),0,0,9,9);
     // dash, with its cowl and a plain screen; pedals
-    box(s,CLOTH,dark,p3(1960,1380,0),150,170,1040);box(s,CLOTH,0x121311,p3(2010,1580,0),170,36,1060);box(s,CLOTH,olive,p3(1850,1080,0),70,300,1000);for(int k=0;k<2;k+=1){box(s,GLASS,0x10171A,p3(2114,1460,-200-k*400),5,62,110);}for(int k=0;k<3;k+=1){box(s,METAL,0x2A2B28,p3(1985,985,-430-k*130),14,62,40);}
+    box(s,CLOTH,dark,p3(1960,1380,0),150,170,1040);box(s,CLOTH,0x121311,p3(2010,1580,0),170,36,1060);box(s,CLOTH,olive,p3(1850,1080,0),70,300,1000);for(int k=0;k<2;k+=1){box(s,GLASS,0x10171A,p3(2114,1460,-200-k*400),5,62,110);}for(int k=0;k<3;k+=1){box(s,METAL,0x2A2B28,p3(1931,985,-430-k*130),8,62,40);}
     // the wheel on its column
     P3 c=p3(2235,1550,-580);for(int k=0;k<24;k+=1){int a=k*4096/24;int b=(k+1)*4096/24;tube(s,CLOTH,0x101110,wheel_at_(c,a),wheel_at_(c,b),16,16,8,false);}for(int k=0;k<3;k+=1){tube(s,CLOTH,0x161715,c,wheel_at_(c,k*1365+300),13,12,6,false);}tube(s,CLOTH,0x161715,c,p3(2020,1330,-580),34,30,12,true);
     for(int q=-1;q<=1;q+=2){int z=580*q;Soup keep=p.extras;p.extras=s;
@@ -135,7 +135,7 @@ void boxer_(Plates p){
     p.shape("340 34 356 62 404 78 470 126 596 126 624 96 624 0","392 30 402 56 436 72 486 108 588 108 606 84 606 0",238,300);p.shape("470 30 480 60 570 60 576 0","476 24 486 52 564 52 570 0",300,310);p.chest(330,250,14,404,284,52);p.chest(488,300,-14,520,322,14);p.chest(560,262,122,612,296,134);p.hatch(536,306,40,28);p.hatch(536,306,-40,28);
     for(int k=0;k<8;k+=1){for(int j=0;j<3;j+=1){for(int s=-1;s<=1;s+=2){tube(p.body,CLOTH,0x0A0B0A,p3(4960+k*110,2520+j*110,(1236-j*38)*s),p3(4960+k*110,2520+j*110,(1246-j*38)*s),26,26,10,true);}}}
     p.basket(628,244,-84,672,282,84);p.pack(650,262,-48,18,16,28,0x55583F);p.pack(650,260,6,18,15,22,0x474B37);p.net(650,262,54,18,16);
-    tube(p.body,ARMOUR,DRAB,p3(3400,2680,0),p3(3040,2680,0),120,92,24,true);tube(p.body,METAL,0x2A2C28,p3(3040,2680,0),p3(1380,2705,0),42,34,18,true);
+    tube(p.body,ARMOUR,DRAB_PAINT,p3(3400,2680,0),p3(3040,2680,0),120,92,24,true);tube(p.body,METAL,0x2A2C28,p3(3040,2680,0),p3(1380,2705,0),42,34,18,true);
     p.mirror(120,184,138);p.aerial(596,300,-70,230);p.aerial(748,236,104,230);p.aerial(748,236,-104,230);for(int s=-1;s<=1;s+=2){tube(p.body,PAINT,0x8E1010,p3(7880,1560,1180*s),p3(7925,1560,1180*s),50,50,14,true);}p.pack(720,242,-70,26,9,30,0x4B4F39);p.net(712,243,40,36,9);
 }
 void abrams_(Plates p){
@@ -154,7 +154,7 @@ void abrams_(Plates p){
     p.hatch(600,234,-62,42);p.hatch(612,234,58,38);p.chest(480,234,36,534,256,72);p.shape("566 22 570 34 636 34 640 0","572 16 576 28 630 28 634 0",234,268);p.chest(586,268,-22,606,300,22);p.chest(582,276,-15,588,294,15);p.bar(612,268,10,612,304,10,40);
     p.basket(850,168,-150,908,212,150);p.pack(878,190,-112,26,20,30,0x55583F);p.pack(878,188,-48,26,19,28,0x474B37);p.net(878,190,30,26,20);p.pack(878,188,104,26,18,34,0x5A5C44);p.can(868,214,-20);
     // the gun as a plain tube, its shield between the cheeks
-    p.shape("360 0 364 40 440 42 444 0","392 0 396 36 470 38 474 0",160,222);tube(p.body,ARMOUR,0x55573F,p3(3720,1880,0),p3(3440,1880,0),190,130,30,true);tube(p.body,ARMOUR,DRAB,p3(3500,1880,0),p3(0,1880,0),98,84,32,true);tube(p.body,ARMOUR,DRAB,p3(2250,1880,0),p3(1500,1880,0),122,122,32,true);tube(p.body,ARMOUR,DRAB,p3(2360,1880,0),p3(2250,1880,0),94,122,32,false);tube(p.body,ARMOUR,DRAB,p3(1500,1880,0),p3(1390,1880,0),122,90,32,false);tube(p.body,CLOTH,0x0A0A0A,p3(4,1880,0),p3(-1,1880,0),60,60,24,true);
+    p.shape("360 0 364 40 440 42 444 0","392 0 396 36 470 38 474 0",160,222);tube(p.body,ARMOUR,0x55573F,p3(3720,1880,0),p3(3440,1880,0),190,130,30,true);tube(p.body,ARMOUR,DRAB_PAINT,p3(3500,1880,0),p3(0,1880,0),98,84,32,true);tube(p.body,ARMOUR,DRAB_PAINT,p3(2250,1880,0),p3(1500,1880,0),122,122,32,true);tube(p.body,ARMOUR,DRAB_PAINT,p3(2360,1880,0),p3(2250,1880,0),94,122,32,false);tube(p.body,ARMOUR,DRAB_PAINT,p3(1500,1880,0),p3(1390,1880,0),122,90,32,false);tube(p.body,CLOTH,0x0A0A0A,p3(4,1880,0),p3(-1,1880,0),60,60,24,true);
     p.aerial(806,234,-120,230);p.aerial(806,234,120,230);p.net(710,242,-96,38,9);p.pack(730,242,70,24,9,26,0x4B4F39);
 }
 // Rolling at a speed, mm/s, while the shutter is open for so many microseconds. The camera goes with her, so the ground slides aft by what
@@ -163,4 +163,4 @@ export int ground_past(int speed,int shutter){return speed*(shutter/100)/10000;}
 export List<Spin> rolling(Parked p,int past){List<Spin> l=new List<Spin>();for(int i=0;i<p.wheels.len();i+=1){Wheel w=p.wheels[i];List<Soup> one=new List<Soup>();one.push(w.s);if(let s=scene(one)){l.push(spin(s,w.hub,p3(0,0,16384),p3(16384,0,0),rolled(w.radius,past),0));}}
     for(int i=0;i<p.hauls.len();i+=1){Haul h=p.hauls[i];List<Soup> one=new List<Soup>();one.push(h.s);if(let s=scene(one)){if(h.radius>0){l.push(spin(s,h.hub,p3(0,0,16384),p3(16384,0,0),rolled(h.radius,past),0));}else{Spin m=spin(s,p3(0,0,0),p3(0,16384,0),p3(16384,0,0),0,0);m.slide=h.dx*past/16384;m.rise=h.dy*past/16384;l.push(m);}}}return l;}
 // How far the links of her tracks stray from their proper run while they move so, mm.
-export int track_stray(int past){Carrier c=carrier(3);List<Axle> ax=new List<Axle>();for(int k=0;k<7;k+=1){ax.push(new Axle{x:300+k*76,y:37,r:32,w:58,rim:20});}int _t=c.half_track;return belt(rollers_(ax,new List<int>(7,0)),18).stray(194,past);}
+export int track_stray(int past){Carrier c=carrier(3);List<Axle> ax=new List<Axle>();for(int k=0;k<7;k+=1){ax.push(new Axle{x:300+k*76,y:37,r:32,w:58,rim:20});}int _t=c.half_track;return belt_round(rollers_(ax,new List<int>(7,0)),18).stray(194,past);}

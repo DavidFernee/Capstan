@@ -1,0 +1,70 @@
+// Keel cloth: fabric. What a cloth is made of, in the terms a mill or a testing house uses. How it hangs, blows, soaks and
+// shines all follow from these figures; nothing about its movement is set anywhere else.
+//
+//   Fabric f=oilskin();                          one of the cloths below
+//   Fabric g=wool_coating().dyed(0x23304A);      the same cloth in another colour
+//   Fabric h=linen().weighing(210);              or another weight
+//
+// The figures are typical of each kind of cloth, chosen from general knowledge of textiles. None was measured for this library
+// and none describes any maker's cloth. To model a real one, weigh it, do the strip test of programs/checks.cap, and write
+// down what you find.
+export const int PLAIN=0;export const int TWILL=1;export const int KNITTED=2;export const int FELTED=3;export const int SATEEN=4;export const int COATED=5;export const int PILE=6;
+// A cloth's face, taken from a photograph by lib/photo: a tile that repeats without a seam.
+export struct Swatch { int w;int h;int across;List<int> face;List<int> high;int gloss; }   // across: width of the tile, sixteenths of a millimetre; face: red, green and blue in light, 16 bits each; high: relief, thousandths
+export struct Fabric {
+    string name;
+    int grams;                                   // dry weight, g to the square metre
+    int stiff;int stiff_across;                  // Peirce's bending length along and across, tenths of a millimetre: half the overhang at which a strip droops 41.5 degrees
+    int firm;int firm_across;                    // pull that would stretch it to double, along and across, newtons for each metre of width
+    int skew;                                    // the same for pulling it out of square
+    int thick;                                   // hundredths of a millimetre
+    int open;                                    // how much of the wind goes through it, thousandths
+    int holds;                                   // water it can hold, percent of its own weight
+    int sheds;                                   // rain that runs off its face, thousandths
+    int wicks;                                   // how readily water creeps along it, thousandths of the difference in a second between places 20 mm apart
+    int grip;                                    // friction on what it lies on, thousandths
+    int weave;int pitch;                         // how it is made; hundredths of a millimetre from thread to thread
+    int rgb;int weft;                            // colour of the threads along it and across it
+    int gloss;int nap;                           // thousandths: shine of the thread, and fine hairs that catch light from behind
+    List<int> sett;int spot;int apart;int camo;Swatch? photo;               // stripes of a check: colour, then width in millimetres, over and over; and the face of a real cloth
+    Fabric dyed(int rgb){self.rgb=rgb;self.weft=rgb;self.sett=new List<int>();return self;}
+    // The same cloth in another colour, leaving this one as it is.
+    Fabric also_in(int rgb){return new Fabric{name:self.name,grams:self.grams,stiff:self.stiff,stiff_across:self.stiff_across,firm:self.firm,firm_across:self.firm_across,skew:self.skew,thick:self.thick,open:self.open,holds:self.holds,sheds:self.sheds,wicks:self.wicks,grip:self.grip,weave:self.weave,pitch:self.pitch,rgb:rgb,weft:rgb,gloss:self.gloss,nap:self.nap,sett:new List<int>(),spot:0,apart:0,camo:0,photo:none};}
+    Fabric camouflaged(int which){self.camo=which;return self;}
+    Fabric spotted(int rgb,int mm){self.spot=rgb;self.apart=m_clamp(mm,4,400);return self;}                                  // spots so far apart, every other row moved half way along
+    Fabric checked(List<int> sett){self.sett=sett;return self;}
+    Fabric faced(Swatch s){self.photo=s;self.gloss=s.gloss;return self;}
+    Fabric weighing(int grams){self.grams=m_clamp(grams,20,2000);return self;}
+    int full(){return self.grams*self.holds*10;}  // the most water it holds, mg to the square metre
+}
+Fabric make_fabric(string name,int grams,int stiff,int stiff_across,int firm,int firm_across,int skew,int thick,int open){
+    return new Fabric{name:name,grams:grams,stiff:stiff,stiff_across:stiff_across,firm:firm,firm_across:firm_across,skew:skew,thick:thick,open:open,holds:100,sheds:0,wicks:100,grip:300,weave:PLAIN,pitch:40,rgb:0x8A8A84,weft:0x8A8A84,gloss:60,nap:100,sett:new List<int>(),spot:0,apart:0,camo:0,photo:none};
+}
+Fabric in_water(Fabric f,int holds,int sheds,int wicks,int grip){f.holds=holds;f.sheds=sheds;f.wicks=wicks;f.grip=grip;return f;}
+Fabric to_look_at(Fabric f,int weave,int pitch,int rgb,int weft,int gloss,int nap){f.weave=weave;f.pitch=pitch;f.rgb=rgb;f.weft=weft;f.gloss=gloss;f.nap=nap;return f;}
+export Fabric cotton_poplin(){return to_look_at(in_water(make_fabric("cotton poplin",115,200,160,9000,6000,60,25,90),150,0,300,300),PLAIN,28,0xD9DEE2,0xD9DEE2,90,60);}
+export Fabric viscose(){return to_look_at(in_water(make_fabric("viscose crepe",130,135,120,3500,2500,25,30,110),200,0,300,280),PLAIN,30,0xE7DCC8,0xE7DCC8,80,60);}
+export Fabric linen(){return to_look_at(in_water(make_fabric("linen",175,300,260,12000,9000,45,40,200),140,0,350,280),PLAIN,65,0xCDBE9E,0xC6B692,110,50);}
+export Fabric jersey(){return to_look_at(in_water(make_fabric("cotton jersey",165,130,110,350,140,60,60,160),220,0,300,380),KNITTED,75,0x4A5A6A,0x4A5A6A,40,160);}
+export Fabric denim(){return to_look_at(in_water(make_fabric("denim",420,390,300,16000,9000,120,80,50),110,0,200,420),TWILL,62,0x2B3E60,0xB9BDBE,50,90);}
+export Fabric wool_coating(){return to_look_at(in_water(make_fabric("wool coating",520,300,280,3500,3000,110,240,120),180,450,80,450),FELTED,120,0x23304A,0x23304A,25,420);}
+export Fabric wool_serge(){return to_look_at(in_water(make_fabric("wool serge",270,215,185,5000,4000,50,55,130),160,350,90,360),TWILL,45,0x3B3E44,0x44474D,55,220);}
+export Fabric tartan_wool(){return to_look_at(in_water(make_fabric("tartan flannel",240,190,175,4500,4000,45,70,150),170,300,100,380),TWILL,55,0x2F4A38,0x2F4A38,35,300).checked(a_check());}
+export Fabric silk_satin(){return to_look_at(in_water(make_fabric("silk satin",85,135,105,6000,5000,22,16,60),110,0,250,170),SATEEN,14,0x7A1F33,0x5F1828,620,40);}
+export Fabric oilskin(){return to_look_at(in_water(make_fabric("oilskin",330,330,310,14000,11000,260,45,0),4,985,5,260),COATED,60,0xC9931E,0xC9931E,420,0);}
+export Fabric velvet(){return to_look_at(in_water(make_fabric("velvet",310,205,190,5000,4500,60,150,70),200,100,150,480),PILE,60,0x24382E,0x24382E,70,800);}
+export Fabric knitted_wool(){return to_look_at(in_water(make_fabric("knitted wool",380,190,170,220,130,60,300,260),200,250,120,480),KNITTED,420,0x8C2F2A,0x8C2F2A,20,480);}
+export Fabric canvas_duck(){return to_look_at(in_water(make_fabric("cotton duck",410,520,470,18000,15000,240,75,30),95,250,150,400),PLAIN,75,0xB7A684,0xAE9C79,45,70);}
+// An invented check. It is nobody's tartan.
+List<int> a_check(){List<int> t=new List<int>();put_stripe(t,0x24452F,26);put_stripe(t,0x15182A,14);put_stripe(t,0xB8322E,3);put_stripe(t,0x15182A,14);put_stripe(t,0x24452F,26);put_stripe(t,0xD9B23A,2);put_stripe(t,0x24452F,8);put_stripe(t,0xD9B23A,2);return t;}
+export void put_stripe(List<int> t,int rgb,int mm){t.push(rgb);t.push(m_max(mm,1));}
+export int stripe_at(List<int> t,int mm){int all=0;for(int i=1;i<t.len();i+=2){all+=t[i];}if(all<1){return 0;}int at_=mm%all;if(at_<0){at_+=all;}for(int i=0;i<t.len();i+=2){if(at_<t[i+1]){return t[i];}at_-=t[i+1];}return t[0];}
+// Camouflage of our own making, in lumps of three sizes drawn out sideways. It has the general colours of what each service wears and
+// is NOT the issued pattern of any of them: those belong to the Commonwealth and to their makers. A place on the cloth, sixteenths.
+export const int GREEN_BROWN=1;export const int BLUE_GREY=2;export const int SEA_GREY=3;
+export int camo_at(int which,int u,int v){
+    int a=smooth_lump(u/2,v,900)*5+smooth_lump(u/2+7000,v+3000,360)*3+smooth_lump(u+90000,v*2,120)*2;int b=smooth_lump(u/2+50000,v+20000,700)*5+smooth_lump(u/2+9000,v*2,200)*3+smooth_lump(u,v*2+70000,90)*2;int c=smooth_lump(u*2,v+130000,160);
+    int k=0;if(a>5900){k=1;}else if(a<3900){k=2;}if(b>6200){k=3;}if(b<3500){k=4;}if(c>800){k=5;}
+    if(which==BLUE_GREY){return six(k,0x6E7F94,0x3A4B66,0x93A0AE,0x55657C,0xA9B2BB,0x26344B);}if(which==SEA_GREY){return six(k,0x7C8482,0x4C5A5E,0x9AA09A,0x5F6E6C,0xA8AB9F,0x333F46);}return six(k,0x8A7F5C,0x565F3C,0xA79A74,0x6B5A40,0xB9AF8C,0x3E4029);
+}
+int six(int k,int a,int b,int c,int d,int e,int f){if(k==0){return a;}if(k==1){return b;}if(k==2){return c;}if(k==3){return d;}if(k==4){return e;}return f;}
