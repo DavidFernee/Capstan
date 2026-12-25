@@ -6,7 +6,7 @@
 // nothing that could be posed again. Colours are worked out here, at every corner, by the rules the camera uses; cloth is cut finer first, so that numbers and stripes keep their edges.
 //
 // THE FILE. "KFG2"; how many corners and how many triangles, four bytes each. A corner is 20 bytes: x, y, z in 1/32 mm, three bytes each with 2^23 added; its slope, two bytes each with 2^15
-// added; red, green and blue, ten bits each of light, in four bytes; one byte of roughness, in 4/1000. A triangle is its three corners, three bytes each. Then what room she
+// added; red, green and blue, ten bits each of light, in four bytes; one byte of roughness, in 4/1000, or 255 for hair. A triangle is its three corners, three bytes each. Then what room she
 // takes up, so that nobody is stood inside anybody else: how many pills, one byte, and for each the middles of its two ends, as places above, and its radius, two bytes. The least byte comes first throughout.
 // bit, a few bytes, is put on to part, a few thousand, so that long texts are not copied for every byte.
 export struct Sender { StandardOutput to;string part;string bit;List<string> code;int bad;
@@ -32,7 +32,7 @@ void corner_(Figure_ f,Camera_ c,Stock_ s,P3 head,P3 p,P3 n,int g0,int g1,int g2
     if(s.matter==OF_HAIR){ // n is the way the hair runs. It is given the slope of the head beneath it, square to itself.
         hair_look(k,s,g0,g1,g2);P3 o=one_long(less(p,head));P3 w=one_long(p3(n.x*64,n.y*64,n.z*64));int d=dot_(o,w);o=one_long(p3(o.x-((w.x*d)>>20),o.y-((w.y*d)>>20),o.z-((w.z*d)>>20)));n=p3(o.x>>6,o.y>>6,o.z>>6);k.r=k.r*13/16;k.g=k.g*13/16;k.b=k.b*13/16;}
     else{seen_as(c.paints,k,s,g0,g1,g2,p.x,p.y,p.z,p.x,p.y,p.z,110,true);}
-    f.pos.push(p.x);f.pos.push(p.y);f.pos.push(p.z);f.nor.push(n.x);f.nor.push(n.y);f.nor.push(n.z);f.ink.push(m_clamp(k.r/4,0,1023)|(m_clamp(k.g/4,0,1023)<<10)|(m_clamp(k.b/4,0,1023)<<20));f.rough.push(m_clamp(k.rough/4,1,250));}
+    f.pos.push(p.x);f.pos.push(p.y);f.pos.push(p.z);f.nor.push(n.x);f.nor.push(n.y);f.nor.push(n.z);f.ink.push(m_clamp(k.r/4,0,1023)|(m_clamp(k.g/4,0,1023)<<10)|(m_clamp(k.b/4,0,1023)<<20));int coarse=m_clamp(k.rough/4,1,250);if(s.matter==OF_HAIR){coarse=255;}f.rough.push(coarse);}
 // Fewer triangles for somebody far off: corners of one part of them that share a cube `cell` wide, and look the same way, become one at their middle, with their colours mixed. Hair is left as it is,
 // for it was already thinned. parts: how many triangles there are when each part of them ends.
 Figure_ lumped(Figure_ f,List<int> parts,List<bool> hair,int cell){

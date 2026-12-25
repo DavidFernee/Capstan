@@ -1,0 +1,53 @@
+// Keel crowd: flock. Somebody who watches, written out so that a program without this library can seat thousands of them, each doing something else.
+//
+//   Sender o=sender(out);  write_fan(o,4,true,true,paints);         number 4 of those who come, a woman, with a hat; read again by keel-sport's lib/audience
+//
+// lib/carry writes somebody in one pose. Here they are written once, at rest, with the bones that each corner follows, then where every bone goes for each thing they do and each way they look.
+//
+// THE FILE. The least byte comes first throughout; places are 1/32 mm, three bytes each with 2^23 added. "KFN1"; a byte, 1 for a woman; how many poses, two bytes; for each a list of 64 bones, and for each bone the nine
+// numbers of its turn and the three of its shift, four bytes each with 2^31 added: turns 1/2^20, shifts 1/256. The poses go by manner, then by moment (six for those who do not keep still, one for
+// the rest), then by the GAZES ways of looking. Then where the right wrist, the right elbow and the left wrist are at rest. Then which of FACES faces goes with each manner, a byte for each; then
+// DETAILS degrees of detail, from the finest: at each a body, and then a face for each of FACES, or from the fourth on only the first of them. Each of these is how many corners and how many
+// triangles, four bytes each; the corners, 28 bytes: place; slope, two bytes each with 2^15 added; light, ten bits of red, green and blue in four bytes, and then a bit for hair; what it is made of, one byte
+// (0 as its light says, 1 a top, 2 trousers, 3 a hat, whose colours the seat gives, 4 skin); four bones; and their shares, of 255; and the triangles, three bytes to a corner.
+export const int GAZES=5;                         // ways the head is turned
+export const int GAZE_STEP=25;                    // and how far apart, degrees
+export const int DETAILS=5;
+export const int FACES=7;
+export int width_at(int rung){if(rung==0){return 5*PER_MM;}if(rung==1){return 11*PER_MM;}if(rung==2){return 22*PER_MM;}if(rung==3){return 45*PER_MM;}return 96*PER_MM;}
+// Whose face stands for several ways of sitting that feel much the same.
+export int face_for(int how){if(how==LEANING||how==CHIN_IN_HAND){return 1;}if(how==CLAPPING||how==ON_FEET||how==HOLDING_CUP||how==FILMING){return 2;}if(how==RISING){return 3;}if(how==CHEERING||how==FIST_UP||how==ARMS_UP){return 4;}if(how==HANDS_ON_HEAD){return 5;}if(how==SLUMPED){return 6;}return 0;}
+int shown_by_(int face){if(face==1){return LEANING;}if(face==2){return CLAPPING;}if(face==3){return RISING;}if(face==4){return CHEERING;}if(face==5){return HANDS_ON_HEAD;}if(face==6){return SLUMPED;}return UPRIGHT;}
+// ---- hats ----
+// Where a hat's edge goes round a head: a frame whose y runs up through its crown, tipped back a little.
+At_ hat_line_(Sculptor s){At_ h=s.f;P3 y=one_long(p3(h.y.x-h.z.x/7,h.y.y-h.z.y/7,h.y.z-h.z.z/7));P3 z=one_long(across_both(h.x,y));return new At_{o:s.p(0,470,-FORE),x:h.x,y:y,z:z};}
+// A cap with a peak, or with `brim` a hat with a brim all round. Hair that would be inside it is taken away.
+Carved hat_(Clay q,Sculptor s,int kit,bool brim){
+    At_ h=hat_line_(s);int u=s.u;P3 o=h.o;List<Edge_> l=new List<Edge_>();l.push(new Edge_{kind:1,f:h,g:h,a:0,b:0,c:0,d:0,r:0});Cast crown=worn_tight(q,14*PER_MM,96,p3(o.x-5600,o.y-3600,o.z-5600),p3(o.x+5600,o.y+5600,o.z+5600),l);Carved f=crown.f;f.parts.clear();f.parts.push(stock_of(OF_CLOTH,kit,0,0));for(int i=0;i<f.of_.len();i+=1){f.of_[i]=0;}
+    // How far out the edge is in each of 48 directions, and the brim from there.
+    List<int> far=new List<int>(48,0);for(int i=0;i<f.pos.len();i+=3){P3 a=h.back(p3(f.pos[i],f.pos[i+1],f.pos[i+2]));if(a.y>14*PER_MM){continue;}int best=0;int most=-(1<<60);for(int k=0;k<48;k+=1){int on=a.z*turn_cosine_(k*WHOLE_TURN/48)+a.x*turn_sine_(k*WHOLE_TURN/48);if(on>most){most=on;best=k;}}far[best]=m_max(far[best],whole_root_(a.x*a.x+a.z*a.z));}
+    for(int k=0;k<48;k+=1){if(far[k]==0){far[k]=m_max(far[(k+47)%48],far[(k+1)%48]);}}
+    for(int side=0;side<2;side+=1){int base=f.pos.len()/3;for(int k=0;k<=48;k+=1){int t=k%48;int co=turn_cosine_(t*WHOLE_TURN/48);int si=turn_sine_(t*WHOLE_TURN/48);int wide=58*u;if(!brim){int on=m_max((co>>10)-330,0);wide=whole_root_(on*1000)*74*u/830;}
+            for(int e=0;e<3;e+=1){int r=far[t]-3*PER_MM+wide*e/2;P3 p=h.put((si*r)>>20,PER_MM*(2-side*2)-wide*e*e/28,(co*r)>>20);f.pos.push(p.x);f.pos.push(p.y);f.pos.push(p.z);int way_=1-2*side;f.nor.push((h.y.x>>6)*way_);f.nor.push((h.y.y>>6)*way_);f.nor.push((h.y.z>>6)*way_);for(int g=0;g<3;g+=1){f.grain.push(0);}}}
+        for(int k=0;k<48;k+=1){for(int e=0;e<2;e+=1){int a=base+k*3+e;f.tri.push(a);f.tri.push(a+1);f.tri.push(a+3);f.of_.push(0);f.tri.push(a+1);f.tri.push(a+4);f.tri.push(a+3);f.of_.push(0);}}}
+    size_up(f);return f;}
+Borne_ under_hat_(Borne_ w,At_ h){Carved f=w.f;Carved o=carved();o.parts=f.parts;o.pos=f.pos;o.nor=f.nor;o.grain=f.grain;for(int t=0;t<f.of_.len();t+=1){int v=f.tri[t*3]*3;if(h.back(p3(f.pos[v],f.pos[v+1],f.pos[v+2])).y>0){continue;}for(int q=0;q<3;q+=1){o.tri.push(f.tri[t*3+q]);}o.of_.push(f.of_[t]);}size_up(o);return new Borne_{f:o,bone:w.bone,share:w.share,stood:w.stood,out:w.out};}
+// ---- all of somebody ----
+// A face that feels something, on the head of somebody at rest: skin, eyes, what is inside the mouth, brows and beard.
+List<Borne_> face_with_(Athlete a,Rig r,Camera_ c,Countenance l,Sharer sh){
+    Physique b=a.b;Clay q=body_clay(b,r);int per=PER_MM*(b.tall*1000/1750)/1000;OwnSkin own=hide_of(b,l.seed,r);int mine=c.paints.hides.len();c.paints.hides.push(own);Sculptor s=headed(q,b,r,l,a.mane_());P3 h=r.head.o;
+    Cast face=trimmed_by(q.mould(96,0,p3(h.x-5600,h.y-6400,h.z-5600),p3(h.x+5600,h.y+5000,h.z+5600)),r,0,false,per);face.f.parts[0]=stock_of(OF_SKIN,b.melanin,l.seed,0);paint_head(face,s,a.shadow,SHAVED,a.flush);own_colours(face,own,b,r,0,true);own_parts(face.f,face.near,mine,own);
+    List<Borne_> o=new List<Borne_>();o.push(borne_by(sh,face.f));o.push(borne_whole(eyes_of(s,a.eyes),OF_HEAD_));int from=c.l.len();show_mouth(c,s);for(int i=from;i<c.l.len();i+=1){o.push(borne_whole(c.l[i].f,OF_HEAD_));}o.push(borne_whole(face_hair(face,s,q,a.hair,a.grey,l.seed,a.beard),OF_HEAD_));return o;}
+export int poses_of_all(){int n=0;for(int how=0;how<MANNERS;how+=1){n+=moments_of(how);}return n*GAZES;}
+export void write_fan(Sender o,int n,bool woman,bool hatted,Paints p){
+    Athlete a=fan(n,woman,p);a.coarse=2600;a.few=6;Borne w=made_fan(a,p);Rig r=w.rest;Clay q=body_clay(a.b,r);Camera_ c=camera_at(p3(0,0,100000),p3(0,0,0),100,20,p);int hat=kit_(p,0,0x707070,0x707070,0x707070,0,0);
+    // What borne_of made, but for its face, which is made again below with each feeling: the third thing it stands, the eyes, the mouth and the brows.
+    Flock_ body=flock_();int brows=-1;for(int i=0;i<w.l.len();i+=1){Carved f=w.l[i].f;if(f.parts.len()>0&&f.parts[0].matter==OF_HAIR){brows=i;}}Sculptor s=headed(q,a.b,r,a.l,a.mane_());At_ line=hat_line_(s);
+    for(int i=0;i<w.l.len();i+=1){Carved f=w.l[i].f;if(f.of_.len()==0||i==2||i==brows||f.parts[0].matter==OF_EYEBALL||(w.l[i].bone[0]==OF_HEAD_&&f.parts[0].matter!=OF_HAIR)){continue;}Borne_ one=w.l[i];if(hatted&&f.parts[0].matter==OF_HAIR){one=under_hat_(one,line);}gather_in_(body,one,c,r.head.o,a.top,a.bottoms,hat);}
+    if(hatted){gather_in_(body,borne_whole(hat_(q,s,hat,n%2==1),OF_HEAD_),c,r.head.o,a.top,a.bottoms,hat);}
+    List<Flock_> faces=new List<Flock_>();Sharer sh=sharer(a.b,r);for(int k=0;k<FACES;k+=1){Flock_ f=flock_();List<Borne_> l=face_with_(a,r,c,feeling_of(shown_by_(k),n,a.l),sh);for(int i=0;i<l.len();i+=1){if(l[i].f.of_.len()>0){gather_in_(f,l[i],c,r.head.o,a.top,a.bottoms,hat);}}faces.push(f);}
+    o.bytes(0x314E464B,4);int sex=0;if(woman){sex=1;}o.byte_(sex);o.bytes(poses_of_all(),2);
+    for(int how=0;how<MANNERS;how+=1){for(int step=0;step<moments_of(how);step+=1){for(int g=0;g<GAZES;g+=1){send_moves_(o,moves_between(r,in_seat(a.b,how,step,(g-GAZES/2)*GAZE_STEP,n)));}}}
+    send_place_(o,r.hand[1].o);send_place_(o,r.fore[1].o);send_place_(o,r.hand[0].o);for(int how=0;how<MANNERS;how+=1){o.byte_(face_for(how));}
+    for(int rung=0;rung<DETAILS;rung+=1){int cell=width_at(rung);body=thinned(body,cell);for(int k=0;k<faces.len();k+=1){faces[k]=thinned(faces[k],cell);}send_flock_(o,body);for(int k=0;k<faces.len();k+=1){if(rung<3||k==0){send_flock_(o,faces[k]);}}}
+    o.flush_();}

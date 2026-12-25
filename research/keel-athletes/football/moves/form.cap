@@ -57,7 +57,7 @@ export int cups(Stance p,int s,int x,int y,int z,P3 face,P3 fingers,int curl){Ph
 // A hand to a bare place, a fist if curl is 1000.
 export int puts(Stance p,int s,int x,int y,int z,P3 face,P3 fingers,int curl){Physique b=drawn_for();Rig r=boned(b,p);int off=palm_to(b,p,s,before_chest(b,r,x,y,z),face,fingers);p.fingers(s,curl,120,curl*8/10);return off;}
 // ---- running, whose six beats every move on the run is made from: 0 right foot lands, 1 over it, 2 in the air, 3 left foot lands, 4 over it, 5 in the air
-export Stance stride_(int k){Movement m=sport(RUN_CYCLE);return m.l[k%6].s;}
+export Stance stride_(int k){Movement m=run_cycle();return m.l[k%6].s;}
 export int stride_on(int k){k=k%6;if(k<2){return RIGHT_SIDE;}if(k==2||k==5){return IN_AIR;}return LEFT_SIDE;}
 // The whole of a pose turned about the upright, degrees to her left: limbs and all.
 export Stance turned_round(Stance a,int deg){Stance p=standing_pose();int s=turn_sine_(deg*WHOLE_TURN/360);int c=turn_cosine_(deg*WHOLE_TURN/360);for(int i=0;i<a.n.len();i+=1){p.n[i]=a.n[i];}p.up=a.up;p.on=a.on;for(int k=0;k<3;k+=1){p.n[3+k*3]=a.n[3+k*3]+deg;}
@@ -82,8 +82,8 @@ P3 ball_place_(Physique b,Footy f,Played g,Spell s,int ms){int e=f.until_(ms);P3
     if(s.how==BALL_AWAY){int t=ms-s.at;P3 a=left_at_(b,f,g,s.at);c=p3(a.x+s.going.x*t/1000*PER_MM,a.y+s.going.y*t/1000*PER_MM-EARTH*PER_MM/2000*t/1000*t,a.z+s.going.z*t/1000*PER_MM);}
     if(s.how==BALL_COMING||s.how==BALL_LOOSE){int t=e-ms;Spell n=f.spell(e);P3 a=held_at_(b,g,n.how,e);if(n.how>BALL_RIGHT){a=left_at_(b,f,g,e);}int fall=EARTH;if(s.how==BALL_LOOSE){fall=0;}c=p3(a.x-s.going.x*t/1000*PER_MM,a.y-s.going.y*t/1000*PER_MM-fall*PER_MM/2000*t/1000*t,a.z-s.going.z*t/1000*PER_MM);}
     // Let fall on to the boot, or struck to the ground and back: between two places that are known, as the earth pulls.
-    if(s.how==BALL_DROPPED){c=thrown_(left_at_(b,f,g,s.at),met_by_boot(b,g,e),ms-s.at,e-s.at);}
-    if(s.how==BALL_BOUNCED){int t=ms-s.at;int all_=e-s.at;P3 a=left_at_(b,f,g,s.at);P3 h=held_at_(b,g,f.spell(e).how,e);int hit=all_*36/100;P3 d=p3(a.x+(h.x-a.x)*36/100,OVAL_RAD*PER_MM+8*PER_MM,g.hip_at(s.at+hit).z+720*b.tall/1750*PER_MM);if(t<hit){c=thrown_(a,d,t,hit);}else{c=thrown_(d,h,t-hit,all_-hit);}}
+    if(s.how==BALL_DROPPED){c=thrown_by_(left_at_(b,f,g,s.at),met_by_boot(b,g,e),ms-s.at,e-s.at);}
+    if(s.how==BALL_BOUNCED){int t=ms-s.at;int all_=e-s.at;P3 a=left_at_(b,f,g,s.at);P3 h=held_at_(b,g,f.spell(e).how,e);int hit=all_*36/100;P3 d=p3(a.x+(h.x-a.x)*36/100,OVAL_RAD*PER_MM+8*PER_MM,g.hip_at(s.at+hit).z+720*b.tall/1750*PER_MM);if(t<hit){c=thrown_by_(a,d,t,hit);}else{c=thrown_by_(d,h,t-hit,all_-hit);}}
     return p3(c.x,m_max(c.y,OVAL_RAD*PER_MM),c.z);}
 const int HANDED_OVER=80;                                                       // ms
 // Her, at a moment, with her hands really on the ball: a move is drawn for one body, and on a longer or a shorter arm, or between two beats, the palms would come
@@ -92,7 +92,7 @@ export Stance footy_at(Physique b,Footy f,Played g,int ms){Stance p=g.at(b,ms);S
     for(int k=0;k<2;k+=1){if(s.how==BALL_LEFT+1-k){continue;}P3 v=less(r.hand[k].put((2*k-1)*15*per,-80*per,0),o.place);P3 out=one_long(v);int reach=ball_reach_(o.along,out);int since=ms-s.at;if(since<HANDED_OVER){reach=OVAL_RAD*PER_MM+(reach-OVAL_RAD*PER_MM)*since/HANDED_OVER;}palm_to(b,p,k,along_by(o.place,out,reach),less_(out),less_(r.hand[k].y));}return p;}
 // How far it is from the middle of the ball to its skin, some way out.
 int ball_reach_(P3 along,P3 out){int c=dot_(one_long(along),out)>>10;int cc=c*c;int ss=1048576-cc;return OVAL_RAD*OVAL_HALF*PER_MM/m_max(whole_root_((cc*OVAL_RAD*OVAL_RAD+ss*OVAL_HALF*OVAL_HALF)>>20),1);}
-P3 thrown_(P3 a,P3 c,int t,int all_){all_=m_max(all_,1);return p3(a.x+(c.x-a.x)*t/all_,a.y+(c.y-a.y)*t/all_+EARTH*PER_MM/2000*t/1000*(all_-t),a.z+(c.z-a.z)*t/all_);}
+P3 thrown_by_(P3 a,P3 c,int t,int all_){all_=m_max(all_,1);return p3(a.x+(c.x-a.x)*t/all_,a.y+(c.y-a.y)*t/all_+EARTH*PER_MM/2000*t/1000*(all_-t),a.z+(c.z-a.z)*t/all_);}
 export P3 held_at_(Physique b,Played g,int how,int ms){return in_hands_(b,boned(b,g.at(b,ms)),how);}
 P3 left_at_(Physique b,Footy f,Played g,int ms){int before=m_max(ms-1,0);Spell s=f.spell(before);if(s.how==BALL_DROPPED||s.how==BALL_LOOSE){return met_by_boot(b,g,ms);}if(s.how==BALL_COMING){return met_by_fist(b,g,ms);}int how=s.how;if(how>BALL_RIGHT||how==BALL_NONE){how=BALL_RIGHT;}return held_at_(b,g,how,ms);}
 // Off the laces of the boot, a hand's breadth up from the toes.
