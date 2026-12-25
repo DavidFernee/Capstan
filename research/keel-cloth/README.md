@@ -131,17 +131,48 @@ The under layer is opaque and has no way to be taken off. It goes from neck to w
 
 | File | What it has |
 |---|---|
-| `lib/fabric` | Weight, bending length, stretch, openness, water held and shed, friction, weave and shine of thirteen cloths |
+| `lib/fabric` | Weight, bending length, stretch, openness, water held and shed, friction on and inside, weave and shine of fourteen cloths |
 | `lib/weather` | Wind with gusts that travel, rain, spray, sun, drying (Penman 1948) and frost |
 | `lib/cloth` | A sheet of cloth: extended position-based dynamics in steps of a millisecond, in whole numbers |
 | `lib/shape`, `lib/wearer` | What cloth lies on: the skin of #1219's people, carried by their joints |
 | `lib/outfit` | Cutting and wearing garments. Cloth spans hollows: a front goes straight across the bust and falls from its fullest part |
 | `lib/uniform`, `lib/uniform_1917` | The orders of dress, and what is known of each |
+| `lib/laboratory` | A fabric from a mill's Kawabata sheet; Cusick's drape test, a crease test and a shear test |
 | `lib/photo` | PNG and JPEG readers; a seamless tile from a picture |
 | `lib/complexion` | Skin, eyes, lips, teeth and hair at each place on a face |
 | `lib/worn` | Sweat, dust, days of wear and washing |
 | `lib/astride` | Mounting and dismounting; handing a dressed figure to another program |
 | `lib/draw`, `lib/easy` | Pictures: threads, nap, satin, wet, raindrops, sun, sky and shadow |
+
+## Cloth that behaves like cloth
+
+Threads rub on one another. A cloth does not begin to bend or to go out of square until it is pushed hard enough for them to slip, and it keeps some of every bend. `lib/cloth` has this as a second spring beside the elastic one, that slips at the friction of the fabric. It is why cotton creases and wool does not, and it is half of how a cloth drapes.
+
+```
+Fabric f=from_kawabata("shirting",118,76,62,1939,1977);   // weight; then B, 2HB, G and 2HG in thousandths of their usual units
+println($"{drape_of(f)}");                                // Cusick's drape coefficient, thousandths
+```
+
+Gider measured weight, bending, shear and drape of 185 commercial fabrics. Every third one in the thesis's order, 59 with whole records, was put through this solver from its figures alone, with nothing fitted:
+
+| | Correlation with the laboratory | Mean miss, points of 100 |
+|---|---|---|
+| Before | 0.71 | 24 |
+| Now | 0.87 | 10 |
+
+(Run by hand with the C back end; `programs/checks.cap` repeats ten of them.) What was wrong before: solved once a millisecond, a light cloth could be no stiffer out of square than about 16 N/m, whatever its figures said, where real cloth is 13 to 400. Now each cloth takes two or three steps to the millisecond, and the part that is left is known and taken off beforehand.
+
+Clothes are smoothed down as they are put on, so nothing sticks until they are straight; tunics, coats and bodices are pressed to the shape they were cut in, and hems are stiffened.
+
+![Fourteen cloths in one colour](images/cloths.jpg)
+
+`programs/swatches.cap` shows every cloth in one colour over one stand, so that only the cloth tells one from another. An edge has the cloth's real thickness, twice over at a hem, and stitches sink deeper into thicker cloth. Linen, duck and denim have thick and thin places along their threads, felted wool is cloudy, velvet is dark looked straight into and bright along its sides, and light comes through thin cloth.
+
+Sources:
+
+- A. Gider, *An Online Fabric Database to Link Fabric Drape and End-Use Properties*, thesis, Louisiana State University, 2004, https://repository.lsu.edu/gradschool_theses/3902
+- T. W. Shyr, P. N. Wang and K. B. Cheng, on the drape of natural-fibre woven fabrics, *Fibres & Textiles in Eastern Europe* 15 (2007), no. 3, from p. 81: mean bending, shear and hysteresis of cotton, linen, silk and wool
+- P. Ukeya and P. V. Kadole, "Drape behaviour and shear properties of fabrics", *Indian Journal of Fibre & Textile Research* 48 (2023), 99-102: shear of heavier twills and linens
 
 ## Checked
 
@@ -149,15 +180,18 @@ After `make native`: `research/keel-cloth/check.sh`.
 
 | What | Result |
 |---|---|
-| Droop of a strip at twice its bending length (Peirce's test), three cloths, three spacings | 39.0 to 41.5 degrees; theory 41.5 |
-| Stretch of a hanging strip under its own weight, jersey and knitted wool | 10 to 12% over theory |
-| Fall through air in a quarter of a second | 257 mm; theory 264 |
+| Droop of a strip at twice its bending length (Peirce's test), three cloths, three spacings | 38.7 to 41.4 degrees; theory 41.5. Without friction inside, which the theory leaves out |
+| Stretch of a hanging strip under its own weight, jersey and knitted wool | Within 7% of theory |
+| Fall through air in a quarter of a second | 255 mm; theory 264 |
 | Lean in a steady stream, denim and duck, 3 to 4.5 m/s | Within 1.3 degrees of theory |
+| Panels held by both sides, sagging only by going out of square, three cloths | Within an eighth of theory. It had been up to nineteen times too much |
+| Drape of ten commercial fabrics on Cusick's drapemeter, from their measured weight, bending and shear alone | 6 points of 100 from the laboratory in the mean, 20 at most |
+| Bent double and let hang | Cotton poplin keeps a crease of 6.6 mm, wool serge 0.5 mm |
 | Water: caught against held, dripped and dried | Equal to the microgram |
 | Eleven garments, walking in a gale and then drenched, seen from eight sides | No covered part of the body shows, in 497,212 places |
 | Four outfits of two and three garments, walking in a gale | Nothing shows in front of a garment worn over it, in 556,860 places. The drawing had to correct about 1% of them |
 | Twenty-four people in the under layer alone, winter and summer | No skin where there should be none |
-| Twelve uniforms, seen from four sides | Nothing beneath a garment is seen in front of it, in 327,168 places. A separate sweep of all 159 found none in 4.5 million |
+| Twelve uniforms, seen from four sides | Nothing beneath a garment is seen in front of it, in 327,168 places. A separate sweep of all 159 found none in 4.4 million |
 | Four uniforms walking in a gale | Nothing shows through, and every sleeve is still on its arm |
 | Eight skins against the colours #1219 lists; more melanin or blood gives back less light; an eye has a pupil and a white | Within the limits set |
 | 753 damaged picture files | Each read or refused; the program never stops |
@@ -166,16 +200,22 @@ After `make native`: `research/keel-cloth/check.sh`.
 
 | Buttons: a jacket on a walker, done up, three undone, done up again | Edges 4 mm apart; 89 at the throat; 4 |
 | Headcloth on four heads | Held about 6 mm off the scalp |
-| Two robes in a gale: threads passing through another fold | 645; it was 5,423 before folds felt one another |
+| Two robes in a gale: threads passing through another fold | 1,115; 6,182 when folds may pass. It was 645 before cloth had its real stiffness out of square |
 | Sweat: taken up against held, dried and dripped | Equal within a thousandth |
 | A week unwashed; then washed | More dust and grease, at collar most; salt falls to a fiftieth |
 | Twelve riders mounting | The ball of each foot within 12 mm of its iron; their legs go round the horse, with at most 45 mm of soft thigh against it for a moment, and never through themselves; no joint moves more than 49 mm in a hundredth of a second |
 
-65 checks in all. Tolerances were chosen here, not taken from a standard.
+70 checks in all. Tolerances were chosen here, not taken from a standard.
 
 ## Known limits
 
-- **The fabric figures are typical values from general knowledge.** None was measured or taken from a cited source. The solver is held to theory; the fabrics are not held to real cloth.
+- **Only some of the fabric figures are measured.** Shear and inner friction of the cotton, linen, silk and wool cloths follow the published means below. Jersey, viscose, velvet, knitted wool, oilskin and wool coating, and every figure for stretch, wind, water and thickness, are still typical values from general knowledge.
+- **The drape figures were read through a tool that summarises a page,** not copied from the thesis by hand. Check a number against the thesis before relying on it.
+- **Stiff fabrics come out a little too stiff:** of 59 fabrics fourteen miss by 15 to 38 points, every one of them too stiff.
+- **Creases do not fall out with time, damp or ironing.** Published work says they do, sooner in wool and silk than in cotton.
+- **Plain light cloths are alike from a distance:** poplin, viscose and serge in one colour differ in how they fall and shine, and little else, until their threads can be seen. How uneven, cloudy or shiny each cloth is was set by eye.
+- **A headcloth worn over a thick cloak** bunches at the sides of the head; the fronts of one or two tunics still swing open below the belt; and a small dark speck shows at the knee of some breeches.
+- **A loose jumper tucked into a skirt makes the skirt stand out at the waist.**
 - **Slow.** On one processor core, through the C back end, a uniform is cut, hung and drawn in 3 to 5 seconds; it was about 14 before the wearer was measured once instead of at every stitch. The native compiler's code takes about twice as long. This is not for live display.
 - **The show-through check looks for an inner garment in front of an outer one.** It cannot see a gap where the outer garment is missing altogether; the sheets were looked over by eye for those.
 - **Folds feel one another only in part.** Robes, skirts, coats, scarves and headcloths do; tunics, trousers and capes do not. Between garments the drawing puts right what the movement misses, so an outer garment may look flatter there than it should. Arms pass through skirts and coats rather than pushing them.
@@ -185,7 +225,7 @@ After `make native`: `research/keel-cloth/check.sh`.
 - **Freezing stiffens a cloth but does not keep its shape.**
 - **Lapelled coats** open only below the lapels, and the shirt front they show is painted on.
 - **Only cloth gets dirty.** Faces, hands, hats, boots and leggings stay clean.
-- **Mounting:** hands are not closed round what they hold, and the horse does not feel the weight. The drill has the right hand on the rear arch before he springs; here it gets there on the way up, because with the iron so high his arm is not long enough.
+- **Mounting:** hands close on what they hold by the clock, not by touch, and the horse does not feel the weight. The drill has the right hand on the rear arch before he springs; here it gets there on the way up, because with the iron so high his arm is not long enough.
 - **Not photorealistic.** Hands are stiff, hair looks cut in locks from close to, and seams, darts and zips are drawn on, not sewn.
 - Everybody walks in place. Everybody looks straight ahead, and faces do not yet show feeling.
 - Relief from a photograph is a guess that darker is deeper: right for threads, wrong for print.
