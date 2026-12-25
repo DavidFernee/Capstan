@@ -2134,6 +2134,54 @@ For that last, `snatch.cap` was 17% over. At rest it agrees with `guyed.cap` to 
 - **Left out:** the ropes' own weight, which whips too; shear in the spars; what a mast gives in its length; sails, and the wind that a swinging masthead meets; the hull giving under the chainplates; that a parted shroud may strike something.
 - **Not for deciding whether a real mast is safe,** nor what to do when a shroud has gone.
 
+## Stage 4zz9: sails that draw, and sails that flog (`lib/sailed.cap`)
+
+Until now the wind on the mast was a push that was given. Now it comes from a sail: a gaff or other fore and aft sail laced to the mast, that draws by how far off the bow the wind is, feels more wind as the mast swings to windward and less as it swings away, and flogs when its sheet is let go or she points too close to the wind.
+
+**A gaff sail of 40 m2 on the schooner's mast** (**the sail's size and all of the mast's ASSUMED**), 8 m up the mast and 5 m deep, the wind 60 degrees off the bow and she lying over 10; the most of its strength that the mast uses:
+
+| Wind | It presses her over | Drawing, steady | Flogging, shrouds set up | Flogging, shrouds let out by 1 in a hundred |
+|---|---|---|---|---|
+| 6 m/s, 12 knots | 1.0 kN | 3% | 2% | 6% |
+| 12, 23 knots | 4.3 | 8% | 3% | 6% |
+| 15, 29 knots | 6.7 | 12% | 4% | 7% |
+| 18, 35 knots | 9.7 | 18% | 5% | 9% |
+| 21, 41 knots | 13.2 | 25% | 4% | 11% |
+
+- **Flogging is far easier on the mast than drawing,** so letting the sheet go does what sailors count on it to do. It is the sail itself that suffers: stage 4e has that.
+
+**A gust from 10 to 16 m/s in one second,** she lying over 15 degrees; 6% used before it:
+
+| The sheet | Strength used, at the most | The weather shroud |
+|---|---|---|
+| Held | 15% | 10.8 kN |
+| Let go as it strikes, running out in 1 second | 6% | 6.1 kN |
+| Let go a second after, running out in 1 second | 14% | 10.3 kN |
+| Let go a second after, running out at once | 14% | 9.9 kN |
+
+- **A second late is too late for the mast.** It has taken the gust by then: letting go afterwards saves the ship from lying over, not the mast from the blow.
+
+**Rolling with the wind on the beam,** each way in 4 seconds:
+
+| Rolling | No wind | 8 m/s | 12 m/s |
+|---|---|---|---|
+| 8 degrees | 3% | 6% | 13% |
+| 16 | 7% | 9% | 16% |
+| 24 | 11% | 13% | 21% |
+
+A sail steadies the ship's roll, as `squall.cap` has it, but here the roll is given, and the wind adds to what the mast bears.
+
+**Sources**
+
+- **Drawing:** the lift and drag that yachts are rated by, [Offshore Racing Congress, 2025](https://orc.org/uploads/files/ORCsy/2025/2025-VPP-Documentation.pdf), table 5.1, the lower set, read through a tool; a second paper that prints the table [agrees](https://strathprints.strath.ac.uk/59980/1/Day_OE_2017_Performance_prediction_for_sailing_dinghies.pdf) but for lift from 60 degrees on, where it has 8 to 11% less, and a quarter less at 150. A gaff schooner's sails count as 0.83 of their height, by [an older edition](https://www.readkong.com/page/orcsy-vpp-2021-documentation-offshore-racing-congress-7279525).
+- **Flogging:** its drag was [measured](https://www.researchgate.net/publication/260753108_Tacking_in_the_Wind_Tunnel), 0.2 of the wind's push. How hard it shakes the mast was **not found measured**: it is worked out from the cloth's own weight and how [flags flapped in a wind tunnel](https://arxiv.org/pdf/2602.06237).
+
+**Checks:** the pushes agree with sums worked separately in Python to a millionth, at five angles and swung to windward; at rest the mast agrees with `guyed.cap` to 1.5%; the swaying of a bare mast dies away in the wind as fast as the work done on it says, to 5%. A step takes some 60 millionths of a second, the mast's own included.
+
+- **ASSUMED:** these are yachts' figures. Old flax, cut full, should lift less, so the push here is on the high side. A sheeted sail draws fully from 45 degrees off the bow and flogs altogether at 25, as `crew.cap` has it. Half of what it bears comes on the mast along the luff, a quarter at the gaff, a quarter on the sheet.
+- **Left out:** square sails and headsails; one sail blanketing another; the wind being stronger higher up; the halyards' pull down the mast; the air that a flogging sail throws about with it, and its boom and blocks, all of which would shake the mast harder; a gybe.
+- **Not for deciding whether a real ship or mast is safe,** nor when to let go.
+
 ## Stage 5: marks to be drawn (`lib/marks.cap`), and a demonstration
 
 A `Blemish` is what a renderer needs: what kind it is, how deep, wide and long, how high and broad the metal or fibre stands along its edges, the angle to the grain, whether the paint is cut through and how broad the bare strip is. Numbers only. Kinds: groove, flakes, dent, rubbed, crack, broken through, tear. Filling one in allocates nothing.

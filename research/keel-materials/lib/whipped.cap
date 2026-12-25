@@ -9,6 +9,7 @@
 //   w.step(Q_ONE/60)                                       a sixtieth of a second
 //   w.goes(q_int(19),1)   w.pulls(1)   w.used()            how far the mast has gone at 19 m, to leeward, 0 for ahead; what the second stay pulls; and the most of its strength that the wood uses
 //   w.eases(1,qn(1,100))                                   the second stay is let out by one in a hundred, there and then; eased.cap says by how much hemp does it by itself
+//   w.unpushed();w.push(q_int(9),q_int(100),q_int(500))    nothing more pushes it; and then, besides what t was given, 100 N ahead and 500 to leeward at 9 m, until told otherwise. sailed.cap does so for sails
 //   w.parts(1)                                             it breaks. A rope that is pulled beyond what it bears breaks of itself: w.broken(1)
 //   w.begin()   w.most   w.most_pull(1)                    starts afresh, and then: the most used and the most pulled at any step since
 //
@@ -20,16 +21,21 @@
 // ASSUMED: the wood is as springy both ways; damping is given, not known, and is the same for quick shaking as for slow; the weights are few, about a seventh of the height apart; a spar is as thick as it is given and stands straight at first.
 // LEFT OUT: the weight of the ropes, which whip too; how rope gives back less than it takes, which snatch.cap has and which told little; shear, which seldom tells in a long spar; what the mast gives in its length; sails, and that the masthead swings into the wind and away.
 const int WHIP_NODES=9;const int WHIP_SPOTS=28;const int WHIP_STAYS=8;const int WHIP_G=2632452565;const int WHIP_WIDE=18;
-export struct Whipped { Tossed t;bool ready;int n;int stays;int foot;int hold;List<int> high;List<int> mass;List<int> press;List<int> felt;List<int> stiff;List<int> made;List<int> bends;int spots;List<int> spot;List<bool> up_;List<int> over;
+export struct Whipped { Tossed t;bool ready;int n;int stays;int foot;int hold;List<int> high;List<int> mass;List<int> press;List<int> felt;List<int> pushx;List<int> pushy;List<int> stiff;List<int> made;List<int> bends;int spots;List<int> spot;List<bool> up_;List<int> over;
     List<int> x;List<int> y;List<int> vx;List<int> vy;List<int> fx;List<int> fy;List<int> chain;
     List<int> seat;List<int> footx;List<int> footy;List<int> footz;List<int> long_;List<int> drawn;List<int> strong;List<int> bears_;List<int> most_;List<int> bend_;List<int> slack;List<bool> gone;List<int> pull_;List<int> top;
     int lean;int swung;int bow;int nods;int lifts;int wind;int stills;int slow;int longest;int most;int worst_at;bool worst_top;int side_;int swung_;int on_;int nods_;int wind_;
-    int goes(int at_,int way){int s=q_clamp(at_,0,self.t.g.tall);int z0=self.hold;int a=0;for(int i=0;i<self.n;i+=1){int b=self.x[i];if(way==1){b=self.y[i];}int z1=self.high[i];if(s<=z1||i==self.n-1){if(s<=z0&&i==0){return 0;}return a+q_mul(b-a,q_div(s-z0,q_max(z1-z0,1)));}z0=z1;a=b;}return a;}
+    int goes(int at_,int way){if(way==1){return self.between_(self.y,at_);}return self.between_(self.x,at_);}
+    // How fast it goes there, metres a second.
+    int speeds(int at_,int way){if(way==1){return self.between_(self.vy,at_);}return self.between_(self.vx,at_);}
+    int between_(List<int> v,int at_){int s=q_clamp(at_,0,self.t.g.tall);int z0=self.hold;int a=0;for(int i=0;i<self.n;i+=1){int b=v[i];int z1=self.high[i];if(s<=z1||i==self.n-1){if(s<=z0&&i==0){return 0;}return a+q_mul(b-a,q_div(s-z0,q_max(z1-z0,1)));}z0=z1;a=b;}return a;}
     int pulls(int k){if(k<0||k>=self.stays){return 0;}return self.pull_[k];}
     int most_pull(int k){if(k<0||k>=self.stays){return 0;}return self.top[k];}
     bool broken(int k){return k>=0&&k<self.stays&&self.gone[k];}
     void parts(int k){if(k>=0&&k<self.stays){self.gone[k]=true;self.pull_[k]=0;}}
     void eases(int k,int share){if(k>=0&&k<self.stays){self.slack[k]=q_clamp(share,-Q_ONE/2,Q_ONE/2);}}
+    void unpushed(){for(int i=0;i<self.n;i+=1){self.pushx[i]=0;self.pushy[i]=0;}}
+    void push(int at_,int ahead,int aside){if(!self.ready){return;}self.shares_(self.pushx,q_min(at_,self.t.g.tall),q_clamp(ahead,-q_int(10000000),q_int(10000000)));self.shares_(self.pushy,q_min(at_,self.t.g.tall),q_clamp(aside,-q_int(10000000),q_int(10000000)));}
     void begin(){self.most=0;for(int k=0;k<self.stays;k+=1){self.top[k]=0;}}
     // What one rope pulls when it is so much longer than it was as set up, as a share of its length.
     int tugs_(int k,int e){int m=self.most_[k];int s=self.strong[k];if(m==0){return q_max(self.drawn[k]+q_mul(s,e),0);}int l=self.drawn[k]+e;if(l<=0){return 0;}if(l>m){return FULL;}if(self.bend_[k]==Q_ONE){return q_div(q_mul(s,l),m);}return rope_pulls(s,m,l,self.bend_[k]);}
@@ -42,7 +48,7 @@ export struct Whipped { Tossed t;bool ready;int n;int stays;int foot;int hold;Li
     void moves_(int seconds,int stills){int n=self.n;if(!self.ready){return;}int many=q_div(seconds,self.longest)/Q_ONE+1;int h=seconds/many;int r=radians_(q_clamp(self.lean,-q_int(90),q_int(90)));int p=radians_(q_clamp(self.bow,-q_int(60),q_int(60)));int g=q_max(WHIP_G+q_clamp(self.lifts,-q_int(100),q_int(100)),0);int s1=q_clamp(self.swung,-q_int(100),q_int(100));int s2=q_clamp(self.nods,-q_int(100),q_int(100));int up_right=q_max(quick_cosine(p),0);
         int side=q_mul(q_mul(g,up_right),quick_sine(q_abs(r)));if(r<0){side=-side;}int on=q_mul(g,quick_sine(q_abs(p)));if(p<0){on=-on;}int down=q_mul(q_mul(g,up_right),q_max(quick_cosine(r),0));int w=q_mul(q_clamp(self.wind,0,q_int(100)),leaning_keeps(q_abs(q_clamp(self.lean,-q_int(90),q_int(90)))));
         self.side_=side;self.swung_=s1;self.on_=on;self.nods_=s2;self.wind_=w;for(int i=0;i<n;i+=1){self.press[i]=self.over[i]+q_mul(self.mass[i],down);}int limit=self.t.g.tall/2;
-        for(int c=0;c<many;c+=1){for(int i=0;i<n;i+=1){int e=i*4;int m=self.felt[e];int hz=self.felt[e+1];int ax=q_mul(m,on)+q_mul(hz,s2)+q_mul(self.felt[e+2],w);int ay=q_mul(m,side)+q_mul(hz,s1)+q_mul(self.felt[e+3],w);int row=i*WHIP_NODES;for(int j=0;j<n;j+=1){int k=self.stiff[row+j];ax-=q_mul(k,self.x[j]);ay-=q_mul(k,self.y[j]);}self.fx[i]=ax;self.fy[i]=ay;}
+        for(int c=0;c<many;c+=1){for(int i=0;i<n;i+=1){int e=i*4;int m=self.felt[e];int hz=self.felt[e+1];int ax=q_mul(m,on)+q_mul(hz,s2)+q_mul(self.felt[e+2],w)+self.pushx[i];int ay=q_mul(m,side)+q_mul(hz,s1)+q_mul(self.felt[e+3],w)+self.pushy[i];int row=i*WHIP_NODES;for(int j=0;j<n;j+=1){int k=self.stiff[row+j];ax-=q_mul(k,self.x[j]);ay-=q_mul(k,self.y[j]);}self.fx[i]=ax;self.fy[i]=ay;}
             self.rigs_();for(int i=0;i<n;i+=1){int m=self.mass[i];self.vx[i]=q_clamp(self.vx[i]+q_mul(q_div(self.fx[i],m)-q_mul(stills,self.vx[i]),h),-q_int(1000),q_int(1000));self.vy[i]=q_clamp(self.vy[i]+q_mul(q_div(self.fy[i],m)-q_mul(stills,self.vy[i]),h),-q_int(1000),q_int(1000));self.x[i]=q_clamp(self.x[i]+q_mul(self.vx[i],h),-limit,limit);self.y[i]=q_clamp(self.y[i]+q_mul(self.vy[i],h),-limit,limit);}}}
     void step(int seconds){int s=q_clamp(seconds,0,Q_ONE/4);if(s<=0||!self.ready){return;}self.moves_(s,self.stills);int u=self.used();if(u>self.most){self.most=u;}}
     // Let swing with just so much damping that it does not swing back, until it lies still.
@@ -61,7 +67,7 @@ List<int> whip_(int n){return new List<int>(n,0);}
 void whip_bare_(Tossed t,List<int> downs,int times){Pole p=t.g.p;Pole q=t.g.top;for(int j=0;j<p.loads;j+=1){downs[j]=p.down[j];p.down[j]=0;}if(t.g.two){for(int j=0;j<q.loads;j+=1){downs[40+j]=q.down[j];q.down[j]=0;}}t.wind_(times,false);}
 void whip_back_(Tossed t,List<int> downs){Pole p=t.g.p;Pole q=t.g.top;t.wind_(0,true);for(int j=0;j<p.loads;j+=1){p.down[j]=downs[j];}if(t.g.two){for(int j=0;j<q.loads;j+=1){q.down[j]=downs[40+j];}}}
 export Whipped new_whipped(Tossed t,int stills){Guyed g=t.g;Pole p=g.p;Pole q=g.top;int n=WHIP_NODES;int k=WHIP_STAYS;int c=WHIP_SPOTS;
-    Whipped w=new Whipped{t:t,ready:false,n:0,stays:g.stays,foot:t.foot,hold:p.high,high:whip_(n),mass:whip_(n),press:whip_(n),felt:whip_(4*n),made:whip_(4*c),stiff:whip_(n*n),bends:whip_(c*n),spots:0,spot:whip_(c),up_:new List<bool>(c,false),over:whip_(n),x:whip_(n),y:whip_(n),vx:whip_(n),vy:whip_(n),fx:whip_(n),fy:whip_(n),chain:whip_(n),
+    Whipped w=new Whipped{t:t,ready:false,n:0,stays:g.stays,foot:t.foot,hold:p.high,high:whip_(n),mass:whip_(n),press:whip_(n),felt:whip_(4*n),pushx:whip_(n),pushy:whip_(n),made:whip_(4*c),stiff:whip_(n*n),bends:whip_(c*n),spots:0,spot:whip_(c),up_:new List<bool>(c,false),over:whip_(n),x:whip_(n),y:whip_(n),vx:whip_(n),vy:whip_(n),fx:whip_(n),fy:whip_(n),chain:whip_(n),
         seat:whip_(k),footx:whip_(k),footy:whip_(k),footz:whip_(k),long_:whip_(k),drawn:whip_(k),strong:whip_(k),bears_:whip_(k),most_:whip_(k),bend_:whip_(k),slack:whip_(k),gone:new List<bool>(k,false),pull_:whip_(k),top:whip_(k),lean:0,swung:0,bow:0,nods:0,lifts:0,wind:Q_ONE,stills:0,slow:0,longest:Q_ONE,most:0,worst_at:0,worst_top:false,side_:0,swung_:0,on_:0,nods_:0,wind_:0};
     int tall=g.tall;int free_=tall-p.high;if(p.high<=0||free_<tall/10||p.stiff<=0||q.stiff<=0){return w;}
     // The weights: one wherever a stay is made fast, one at the head unless a stay is near it, and more between, about a seventh of the height apart.
