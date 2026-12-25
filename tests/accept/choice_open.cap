@@ -127,6 +127,24 @@ int rows() {
     return n;
 }
 
+// So does each arm of a match, after what it writes; and a function may give fixed text on every pass.
+LogText newline() { return "\n"; }
+LogText each_case(Mark m) {
+    List<Tainted> l = input();
+    LogText out = "";
+    for (int i = 0; i < l.len(); i += 1) {
+        out = out + "." + newline();
+        if (l[i] == "b") {
+            print("case\n");
+            match (m) {
+                case Text(x) { return out + x + "\n"; }
+                case None { return out + "none\n"; }
+            }
+        }
+    }
+    return out;
+}
+
 // An exit ends every loop.
 void leave() {
     List<Tainted> l = input();
@@ -146,6 +164,7 @@ int main() {
     print(both_ways(1));
     List<Tainted> l = input();
     for (int i = 0; i < l.len(); i += 1) { if (let w = found(l[i])) { println(w); } }
+    print(each_case(Mark.Text("text")));
     if (rows() != 2) { return 1; }
     leave();
     return 0;

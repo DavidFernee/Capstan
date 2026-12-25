@@ -53,12 +53,21 @@ def nest(depth):
     return "int main() { if (let p = read_line(4)) { " + head + "println(\"in\"); " + tail + "} return 0; }\n"
 
 
+def copies(n):
+    """Each of n variables takes the one before it, in an order that hands on one mark a round."""
+    decls = "".join("LogText v%d = \"a\"; " % i for i in range(n))
+    moves = "".join("v%d = v%d; " % (i, i - 1) for i in range(n - 1, 0, -1))
+    return "int main() { " + decls + "while (true) { if (let p = read_line(4)) { " + moves + "if (p == \"a\") { v0 = \"b,\"; } } else { break; } } println(v%d); return 0; }\n" % (n - 1)
+
+
 PROGRAMS = [
     ("a queue of fixed text", ["collections"], QUEUE, "a choice that input makes again and again"),
     ("a chosen CSV record", ["csv"], ROW, None),
     ("250 calls, callee last", [], chain(range(250)), None),
     ("250 calls, callee first", [], chain(range(249, -1, -1)), None),
     ("350 calls, in no order", [], chain(random.Random(7).sample(range(350), 350)), None),
+    ("100 copies against the order", [], copies(100), None),
+    ("1,100 copies against the order", [], copies(1100), "did not settle within 1000 rounds"),
     ("40 loops, one in another", [], nest(40), None),
 ]
 
@@ -81,7 +90,7 @@ def main():
     if errors:
         print("\n".join("FAIL " + e for e in errors))
         return 1
-    print("implicit flow: a queue of fixed text is refused under a choice and a whole CSV record is not; chains of 250 calls are followed from either end and 350 in no order, and 40 nested loops in good time")
+    print("implicit flow: a queue of fixed text is refused under a choice and a whole CSV record is not; chains of 250 calls are followed from either end and 350 in no order, a program it cannot follow to the end is refused, and 40 nested loops in good time")
     return 0
 
 
