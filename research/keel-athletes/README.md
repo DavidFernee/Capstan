@@ -76,6 +76,10 @@ Seventeen movements (`lib/sports`): running; a drop punt, handball and mark; a j
 - **Its muscles hold on to bones.** Sternomastoid runs from behind the ear to breastbone and collarbone, splenius from the skull to between the blades, and trapezius from the neck to the point of the shoulder. The first two thicken as they shorten. The shoulders stay where they are when the head moves.
 - **The head stands forward,** over the front of the shoulders and not behind them.
 
+![Before above, after below: a man and a woman in clay](images/neck-lean.jpg)
+
+*The neck leaning further forward, with the muscle from behind the ear slanting to the breastbone.*
+
 ### Chin and throat
 
 ![Before above, after below: a man, a heavier man and a woman](images/chins.jpg)
