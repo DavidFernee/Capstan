@@ -15,7 +15,7 @@ cmp "$B/sail-native.txt" "$B/sail-c.txt"; cmp "$B/sail-native.txt" "$B/sail-wasm
 python3 $H/tools/embed.py
 emcc -O3 -w -I$H/web/shim -I"$B" -o "$W/k7web.js" $H/web/k7_web.c "$N/tallships/web/tallship_web.c" $H/host/k7_core.c $H/host/k7_admit.c -s MIN_WEBGL_VERSION=2 -s MAX_WEBGL_VERSION=2 -s SINGLE_FILE=1 -s MODULARIZE=1 -s EXPORT_NAME=K7 -s INITIAL_MEMORY=67108864 -s ALLOW_MEMORY_GROWTH=1 -s ENVIRONMENT=web -s EXPORTED_FUNCTIONS=_malloc,_free,_main -s EXPORTED_RUNTIME_METHODS=GL,UTF8ToString 2>/dev/null
 { for n in bay westgate gem; do echo "$n k7-pack $n light"; done; for n in strand dolphin albatross; do echo "$n k7-pack $n"; done; for i in 0 1 2 3 4 5 6 7; do echo "crew$i tallship_pack crew$i light"; done
-  for i in 0 1 2 3 4; do for p in hull port0 port1 port2 star0 star1 star2; do echo "f$i-$p tallship_pack $i $p"; echo "s$i-$p tallship_pack $i $p light"; done; done; } |
+  for i in 0 1 2 3 4 5 6; do for p in hull port0 port1 port2 star0 star1 star2; do echo "f$i-$p tallship_pack $i $p"; echo "s$i-$p tallship_pack $i $p light"; done; done; } |
   B="$B" xargs -P4 -L1 sh -c 'o=$0; p=$1; shift; "$B/$p" "$@" > "$B/packs/$o.k7" || { echo "$o was not packed" >&2; exit 255; }; python3 '$H'/tools/shrink.py "$B/packs/$o.k7" | gzip -9n | base64 -w 120 > "$B/web/$o.k7.txt"'
-for i in 0 1 2 3 4; do "$B/tallship_pack" $i figures; done | python3 "$N/tallships/web/fill.py" "$N/tallships/web/tall-ships.html" > "$W/tall-ships.html"
+for i in 0 1 2 3 4 5 6; do "$B/tallship_pack" $i figures; done | python3 "$N/tallships/web/fill.py" "$N/tallships/web/tall-ships.html" > "$W/tall-ships.html"
 cp $H/web/coast.json "$W/"; ls "$W" | wc -l

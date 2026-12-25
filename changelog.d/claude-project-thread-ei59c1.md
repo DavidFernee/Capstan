@@ -5,3 +5,5 @@
   the braces with the line in their hands. Sails are trimmed only until they would touch the shrouds, and new checks hold sails, spars and crew clear.
 - Research prototype: James Craig, Sydney's iron barque of 1874, joins the tall ships (`research/keel-twin/tallships/james_craig.cap`), with an iron hull, 21
   sails and spars at their published lengths. Duyfken, Endeavour and Lady Nelson have spars from published tables where these were found.
+- Research prototype: Søren Larsen (brigantine, Sydney) and Leeuwin II (barquentine, Fremantle) join the tall ships, seven in all, drawn from their
+  published figures and sailing live. Their spars, deck layouts and colours are by eye until photographs can be compared.

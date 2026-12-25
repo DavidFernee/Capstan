@@ -26,12 +26,12 @@ export void round_stern(Soup s,Tallship q,Hull h){int rows=16;int n=20;int g=gro
 }
 // Open rails: stanchions, two bars and a timber rail, along both sides, and round the counter if they reach it.
 export void open_rail(Soup s,Tallship q,Hull h,int from,int to,int high){
-    for(int side=-1;side<=1;side+=2){int n=m_max((to-from)/1250,1);List<P3> p=new List<P3>();for(int i=0;i<=n;i+=1){p.push(railing_at(h,from+(to-from)*i/n,side,-70));}if(to>=h.stern-300){for(int a=1;a<=6;a+=1){p.push(round_at(h,0,side*(1024-a*1024/6),-70));}}posts(s,q,p,high);}
+    for(int side=-1;side<=1;side+=2){int n=m_max((to-from)/1250,1);List<P3> p=new List<P3>();for(int i=0;i<=n;i+=1){p.push(railing_at(h,from+(to-from)*i/n,side,-70));}if(q.plated&&to>=h.stern-300){for(int a=1;a<=6;a+=1){p.push(round_at(h,0,side*(1024-a*1024/6),-70));}}posts(s,q,p,high);}
 }
 void posts(Soup s,Tallship q,List<P3> p,int high){List<P3> t=new List<P3>();for(int i=0;i<p.len();i+=1){tube(s,PAINT,0xE4E0D4,p[i],p_add(p[i],0,high,0),19,16,8,true);t.push(p_add(p[i],0,high+20,0));if(i>0){for(int k=1;k<3;k+=1){tube(s,PAINT,0xE4E0D4,p_add(p[i-1],0,high*k/3,0),p_add(p[i],0,high*k/3,0),10,10,6,false);}}}sweep(s,TIMBER,q.dress.rail,t,95,45);}
-// The backstays that hold the upper masts: two ends each. A plain ship has one a side to each topmast.
+// The backstays that hold the upper masts: two ends each. A ship rigged in hemp has one a side to each topmast here; one rigged in wire has more.
 export List<P3> backstays(Tallship q,Hull h,Stick m){List<P3> l=new List<P3>();if(m.pole){return l;}for(int side=-1;side<=1;side+=2){int x=m.x+300+m.shrouds*SHROUD_GAP;l.push(p_add(mast_top(m,m.top-1300),-m.r*15/10,0,0));l.push(railing_at(h,x,side,120));
-        if(q.plated){l.push(p_add(mast_top(m,m.top-1300),-m.r*15/10,0,0));l.push(railing_at(h,x+420,side,120));if(m.gallant>0){l.push(p_add(mast_top(m,m.top+(m.gallant-m.top)*52/100),-m.r*24/10,0,0));l.push(railing_at(h,x+840,side,120));l.push(p_add(mast_top(m,m.gallant-900),-m.r*24/10,0,0));l.push(railing_at(h,x+1260,side,120));}}}return l;}
+        if(wired(q)){l.push(p_add(mast_top(m,m.top-1300),-m.r*15/10,0,0));l.push(railing_at(h,x+420,side,120));if(m.gallant>0){l.push(p_add(mast_top(m,m.top+(m.gallant-m.top)*52/100),-m.r*24/10,0,0));l.push(railing_at(h,x+840,side,120));l.push(p_add(mast_top(m,m.gallant-900),-m.r*24/10,0,0));l.push(railing_at(h,x+1260,side,120));}}}return l;}
 // A figurehead: a woman in a long gown, three quarter length, leaning out under the bowsprit, on scrolled trailboards. Our own; it copies no carving.
 export void lady_(Soup s,Tallship q,Hull h,int rgb){P3 o=p3(h.bow-330,rail_y(h,0)-900,0);int skin=0xE0C4A6;int hair=0x5A3A22;P3 waist=p_add(o,-250,300,0);P3 chest=p_add(waist,-150,330,0);P3 head=p_add(chest,-90,390,0);
     tube(s,PAINT,rgb,p_add(o,420,-560,0),waist,250,150,16,true);for(int i=0;i<9;i+=1){int a=i*4096/9;P3 d=p3(0,120*m_sin(a)/16384,170*m_cos(a)/16384);tube(s,PAINT,shade_by(rgb,92),p_add(p_add(o,430,-560,0),d.x,d.y*18/10,d.z*13/10),p_add(waist,d.x,d.y*8/10,d.z*7/10),40,22,6,true);}
@@ -39,6 +39,9 @@ export void lady_(Soup s,Tallship q,Hull h,int rgb){P3 o=p3(h.bow-330,rail_y(h,0
     for(int k=-1;k<=1;k+=2){P3 sh=p_add(chest,0,90,k*190);P3 el=p_add(sh,120,-280,k*70);tube(s,PAINT,rgb,sh,el,84,66,10,true);tube(s,PAINT,skin,el,p_add(chest,-130,-60,k*60),52,38,10,true);ball(s,PAINT,skin,p_add(chest,-150,-50,k*48),44,52,34);
         List<P3> t=new List<P3>();for(int i=0;i<=10;i+=1){P3 e=planking_at(h,h.bow+500+i*230,o.y-330+i*36,k,50);if(i==0){t.push(p3(o.x+260,o.y-520,k*70));}t.push(e);}sweep(s,PAINT,q.dress.upper,t,60,90);for(int i=1;i<9;i+=1){P3 e=planking_at(h,h.bow+640+i*230,o.y-160+i*36,k,50);ball(s,PAINT,q.dress.upper,e,70-i*4,58-i*3,30);}}
 }
+// A boom gallows: two posts and an arched beam, with a hollow in it where the boom comes down to rest.
+export void gallows(Soup s,P3 o,int high,int rgb){int half=1150;for(int k=-1;k<=1;k+=2){box(s,TIMBER,rgb,p_add(o,0,high/2,k*half),75,high/2,75);for(int e=-1;e<=1;e+=2){tube(s,TIMBER,rgb,p_add(o,e*430,0,k*half),p_add(o,e*50,high*45/100,k*half),42,42,8,true);}}
+    List<P3> l=new List<P3>();for(int i=0;i<=12;i+=1){int z=(i-6)*(half+160)/6;l.push(p_add(o,0,high+90-z*z/half*60/1000-60*m_max(260-m_abs(z),0)/260,z));}sweep(s,TIMBER,rgb,l,150,110);}
 // A fife rail: posts and a rail full of pins on three sides of a mast, where the halyards of its yards are made fast, each with its coil.
 export void fife(Soup s,P3 o){int hx=620;int hz=850;List<P3> c=new List<P3>();c.push(p_add(o,-hx,0,-hz));c.push(p_add(o,hx,0,-hz));c.push(p_add(o,hx,0,hz));c.push(p_add(o,-hx,0,hz));
     for(int i=0;i<4;i+=1){box(s,TIMBER,0x6E4020,p_add(c[i],0,460,0),70,470,70);if(i==3){continue;}P3 a=p_add(c[i],0,860,0);P3 b=p_add(c[i+1],0,860,0);if(i==1){box(s,TIMBER,0x7E5230,p_mix(a,b,1,2),85,48,hz+110);}else{box(s,TIMBER,0x7E5230,p_mix(a,b,1,2),hx,48,85);}int n=5+i%2;

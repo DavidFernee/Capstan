@@ -3,7 +3,8 @@
 import json, sys
 ABOUT = (("duyfken", "Duyfken", "1999, after a Dutch ship of 1606"), ("endeavour", "Endeavour", "1993, after Cook's ship of 1768"),
          ("lady-nelson", "Lady Nelson", "1988, after a colonial brig of 1800"), ("notorious", "Notorious", "2011, a caravel of about 1500"),
-         ("james-craig", "James Craig", "1874, an iron barque, restored"))
+         ("james-craig", "James Craig", "1874, an iron barque, restored"),
+         ("soren-larsen", "Søren Larsen", "1949, a Danish trader, now a brigantine"), ("leeuwin", "Leeuwin II", "1986, a steel barquentine"))
 HEAD, STEPS, HELM, HAUL = 8, 25, 1, 2
 ships = []
 for (key, name, about), line in zip(ABOUT, sys.stdin, strict=True):

@@ -9,6 +9,8 @@ Replicas, and restored ships, drawn, weighed and sailed from their published fig
 | Lady Nelson, 1988 | Hobart | 16.7 m, 5.4 m, none, 60 t | 16 t | 7.6 kn |
 | Notorious, 2011 | Victoria | 17.5 m, 5.5 m, 2.1 m, 58 t | 12 t | 6.3 kn |
 | James Craig, 1874 | Sydney | 54.7 m, 9.54 m, 3.7 m, 1,500 t loaded | 229 t of iron and timber | 9.1 kn |
+| Søren Larsen, 1949 | Sydney | 32 m on deck, 7.8 m, 3.4 m, 290 t | 76 t | 8.8 kn |
+| Leeuwin II, 1986 | Fremantle | 40 m on deck, 9 m, 3.4 m, 344 t | 82 t of steel and timber | 9.3 kn |
 
 `check.sh` builds the programs and checks them. `build/tallship_photo 0` prints everything known of the first ship: what is printed and by whom, what is
 supposed and why, and what is missing. `build/tallship_photo 0 1` draws her from view 1 in about a minute, most of it the crew (view 11 leaves them ashore and is much quicker); a sample count and strip numbers after that make
@@ -58,6 +60,10 @@ Two programs hold every ship to it, in all six sets, and `check.sh` runs both: `
 - **James Craig** is no replica but the ship herself, and the best documented: every yard, both lower masts, plates, frames and sail area are printed.
   She needed an iron hull, a gaff topsail and topmast shrouds that the yards keep clear of. Her jibs, first drawn as big as their stays allow, made 1,426 m2 of sail;
   cut to what is usual they make 1,189 against 1,100 printed. With 21 sails, working out the trim afresh for every rope took minutes, so it is now kept.
+- **Søren Larsen** and **Leeuwin II** were one new file each. Wire rigging is now told from the rope a ship is given: a ship in wire gets a stay for every staysail and more
+  backstays, iron or not. Søren Larsen brought one new fitting, a boom gallows.
+- A deck laid further forward than the stem reaches at that height hangs in the air as a dark slab. The check on the keel's depth catches it.
+- Whoever makes a line fast stands about 700 mm in from the rail; closer than that, a coil or a pin goes into them. Boat beams reach right across the deck.
 - The weight check found a real mistake: some timbers have a soaked weight on record and some only a dry one, and mixing them made Huon pine heavier than oak.
   All are now taken dry.
 
@@ -69,7 +75,8 @@ Two programs hold every ship to it, in all six sets, and `check.sh` runs both: `
 - **Speeds are outside the drag model's range.** Holtrop's method was made for longer, narrower ships, and the program says so each time. One published
   [photo caption](https://southernwoodenboatsailing.com/news/duyfken-the-little-dove) has Duyfken at 8 knots, with no wind given.
 - **James Craig's weight afloat today is worked out, not printed.** The 1,500 t is loaded, at a deeper draught; 920 t at 3.7 m follows from her shape.
-- **No photograph has been compared.** Wikimedia Commons has many of all five ships, but refused the downloads.
+- **Søren Larsen's and Leeuwin II's spars, decks and colours are by eye.** Their lengths, weights, sail areas and mast heights are printed, and so are the names of Søren Larsen's twelve sails.
+- **No photograph has been compared.** Wikimedia Commons has many of these ships, but refused the downloads.
 - **Colours are only partly sourced.** Duyfken's follow the painting guide of a kit of the replica. Notorious is finished in oil and tar, as printed. Endeavour's varnish,
   blue and gold follow a [kit of the original ship](https://www.astramodel.cz/manualy/K/kr-800774_endeavour_man.pdf); her bottom and red inside, and all of Lady Nelson's, are from memory.
 - **Deck layouts are by eye.** What each ship carries is partly printed; where it stands is not.
@@ -81,6 +88,7 @@ Two programs hold every ship to it, in all six sets, and `check.sh` runs both: `
 Sources: [Duyfken](https://sea.museum/duyfken), [Endeavour](https://sea.museum/whats-on/our-fleet/hmb-endeavour/ship-specifications),
 [James Craig](https://shfmember.org.au/explore-the-fleet/our-operational-vessels/james-craig-1874-tall-ship/specifications/) and her
 [engineering heritage nomination](https://portal.engineersaustralia.org.au/system/files/engineering-heritage-australia/nomination-title/HRP.James%20Craig.Nomination.2%20Nov%202015.pdf),
+[Søren Larsen](https://sorenlarsen.co.nz/specifications.html), [Leeuwin II](https://sailleeuwin.com/?p=180) and her [register entry](https://www.amsa.gov.au/vessels-operators/ship-registration/list-registered-ships/leeuwin-ii),
 [Lady Nelson](https://ladynelson.org.au/ship/todays-lady-nelson), [Notorious](https://www.tradeaboat.com.au/news-reviews/5273-notorious-replica-of-a-15th-century-caravel).
 Lady Nelson's length with her bowsprit: tallship-fan.de.
 Fittings and spars: [Duyfken kit guide](https://www.modelerscentral.com/wp-content/uploads/2021/04/Duyfken-Instructions-V1.2.pdf),
