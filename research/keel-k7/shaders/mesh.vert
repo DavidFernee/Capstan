@@ -127,6 +127,8 @@ void main(){
   vP=P;vN=N;vC=aCol.rgb;vM=m;
   if(uPass==1)P.y=-P.y;
   gl_Position=(uPass==2?uSVP:uPass==4?uSVP2:uVP)*vec4(P,1.);if(uPass==4&&(m==5||m==26))gl_Position=vec4(0.,0.,-9.,1.);
+  // The map of the land, from straight above: how high it stands, and nothing that stands on it.
+  if(uPass==5)gl_Position=vec4((P.xz-uLand.xy)/uLand.z,clamp(-P.y/200.,-1.,1.),1.);if(uPass==5&&m!=11&&m!=15)gl_Position=vec4(0.,0.,-9.,1.);
   // Cloth lies over skin, always. The rule is kept where clothes are cut (lib/people/covered); here it is kept again, whatever the
   // pose: below the jaw skin takes its place in depth six millimetres further off than it is, so cloth that near is what is seen.
   if(uSkin&&m==20&&(uPass==0||uPass==1||uPass==3)){vec3 r_=aPos*.000025;float under=(.006+.008*smoothstep(1.10,1.20,r_.y)*smoothstep(.17,.22,abs(r_.z)))*(1.-smoothstep(1.50,1.56,r_.y))*(abs(r_.z)>.28?smoothstep(.93,1.02,r_.y):1.);vec4 far=uVP*vec4(vec3(P.x,uPass==1?-P.y:P.y,P.z)+normalize(vec3(P.x,uPass==1?-P.y:P.y,P.z)-uEye.xyz)*under,1.);gl_Position.z=far.z/far.w*gl_Position.w;}
