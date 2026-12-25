@@ -23,3 +23,5 @@
   physics work, none of which are in the game, and rooms answer.
 - Keel, research: in the outback game each corner of a person follows three bones instead of two and cloth is evened out over a hand's breadth, so that a
   shirt no longer tears under a raised arm. Shirts have collars, the dormitory is furnished, and wet season grass grows in patches through the camp.
+- Keel, research: in the outback game the tower's stairs are open steel treads, the Bushmaster has tail lamps and throws up mud, and the armoury is
+  furnished. The road and the grass no longer run through the floors of huts, and lamps far overhead no longer shine through a roof.
