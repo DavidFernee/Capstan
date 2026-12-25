@@ -103,4 +103,8 @@ From the seat most of the beat is not that sound at all but the blades' wakes sl
 
 `lib/thunder.cap`. A channel crooked at every size, with branches and three to five strokes. How crooked it is and how strong each stroke is are drawn by lot. No hills or buildings send it back.
 
-`programs/sounds_checks.cap` holds the last three against figures worked out by hand.
+# Tyres and a stall, from the seat
+
+`lib/wheels.cap`: a smooth runway's rumble through tyre, leg and hull; one tyre touching down, which slides for 55 thousandths of a second until it is spun up; and a stalled wing's torn air, which beats about 20 times a second. How long and how fast these go follows from the weight, the wheel and the speed. The hull's own pitches, the tyre and the rubber are supposed, and **none of the three has been compared with a real one**.
+
+`programs/sounds_checks.cap` holds the last four against figures worked out by hand.

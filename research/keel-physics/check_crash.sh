@@ -11,7 +11,7 @@ make_ hewn_checks $TESTS $SHIP "$M/record.cap" "$M/origins.cap" "$M/stuffs.cap" 
 make_ struck_checks $TESTS "$M/record.cap" "$M/origins.cap" "$M/stuffs.cap" "$M/timbers.cap" "$M/makings.cap" "$M/load.cap" "$M/crosswise.cap" "$N/lib/struck.cap" "$N/programs/struck_checks.cap"
 make_ trodden_checks $TESTS "$M/ground.cap" "$N/lib/trodden.cap" "$N/programs/trodden_checks.cap"
 make_ propeller_checks $TESTS "$N/lib/propeller.cap" "$N/programs/propeller_checks.cap"
-make_ sounds_checks $TESTS "$N/lib/footfall.cap" "$N/lib/room.cap" "$N/lib/thunder.cap" "$N/programs/sounds_checks.cap"
+make_ sounds_checks $TESTS "$N/lib/footfall.cap" "$N/lib/room.cap" "$N/lib/thunder.cap" "$N/lib/wheels.cap" "$N/programs/sounds_checks.cap"
 make_ felt_checks $TESTS "$N/lib/felt.cap" "$N/programs/felt_checks.cap"
 bad=0
 "$N/build/crash_trials" || bad=1
