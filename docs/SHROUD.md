@@ -111,6 +111,8 @@ do. Shroud takes the second approach, for three reasons:
 | `lib/shroud/text.cap` | Strict UTF-8 decoding (maximal-subpart replacement, as Unicode specifies), safe display of untrusted text, measuring, glyph drawing at quarter-pixel positions, and line wrapping |
 | `lib/shroud/view.cap` | Views and modifiers: text, user text, button (standard, accent, subtle, danger), row, column, stack, spacer, checkbox, radio, switch, text field, password field, slider, progress bar, divider, box, scroll view |
 | `lib/shroud/theme.cap` | Light and dark themes in current desktop style, each checked against WCAG 2.2 contrast |
+| `lib/shroud/relief.cap` | Surfaces described by colour, height, roughness, metal and glow, for a host to light: shapes with true bevels, noise, and single-stroke engraved lettering. Bounded in size |
+| `lib/shroud/stage.cap` | Menus made of things: props that stand anywhere, chosen, switched or turned by mouse, touch, keys or gamepad, with springs and a guard against a press that arrives as the menu opens |
 | `lib/shroud/layout.cap` | One-pass constraint layout: flex rows and columns with grow factors, alignment, space-between, stacks, vertical scroll views, size limits, padding, high-DPI scaling, and pixel snapping |
 | `lib/shroud/paint.cap` | Draws every widget in every state (hover, pressed, focused, disabled, checked), focus rings after keyboard use, and scroll bars |
 | `lib/shroud/ui.cap` | The window: rendering, hit testing against the frame the user saw, pointer and wheel input, keyboard navigation (Tab and Shift+Tab, Enter, Space, arrows, Home, End, Page Up and Page Down), text editing on UTF-8 boundaries, and activation guards |
@@ -122,6 +124,15 @@ do. Shroud takes the second approach, for three reasons:
 `examples/shroud/window.cap` opens a real window on Linux under Wayland and runs a small form in it.
 `examples/shroud/gallery.cap` shows every control in a small form, driven by a script of input
 events. It writes each frame as a PNG, in both themes, plus the accessibility tree.
+
+### Menus for games
+
+A form is built with views (section 1). A game menu can instead be a place in the game: `stage.cap`
+keeps what is under the hand and what it is set to, and `relief.cap` makes the surfaces. Neither
+draws light. `examples/shroud/menus` has three menus built this way, a cell wall read by match
+light, a wet map under a torch and a cockpit panel, and a WebGL 2 host that lights them in a
+browser. A native lit host does not exist yet, and a stage does not yet feed `a11y.cap`: the browser
+host makes a real button for each prop instead.
 
 ## 5. Security: what Shroud does that other toolkits do not
 

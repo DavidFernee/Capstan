@@ -1,0 +1,467 @@
+// The Big Wet, paused: a wet map on the Bushmaster's bonnet, in the rain, under a torch.
+//
+// Every place on the map is a choice. The torch goes where the hand goes, and a red
+// pencil rings what it stops at. The country is invented.
+
+export const int MAP_ON = 1;
+export const int MAP_AGAIN = 2;
+export const int MAP_DRIVE = 3;
+export const int MAP_NOISE = 4;
+export const int MAP_KNOW = 5;
+export const int MAP_BOTH = 6;
+
+export struct Menu {
+    int w;
+    int h;
+    int dens;
+    bool tall;
+    Grain grain;
+    Stage stage;
+    int map_x;                  // the middle of the sheet
+    int map_y;
+    int map_w;
+    int map_h;
+    int turn;
+    Spring hand_x;
+    Spring hand_y;
+    Spring knob;                // 1/65536 of a turn
+    Spring second;              // the second disc coming out from under the first
+    int torch;                  // 0 to 256
+    int tick;
+    int leaving;
+    int going;
+    bool calm;
+}
+
+const int S_BONNET = 0;
+const int S_MAP = 1;
+const int S_RADIO = 2;
+const int S_KNOB = 3;
+const int S_BOOK = 4;
+const int S_TAG = 5;
+const int S_RING = 6;
+const int S_HERE = 7;
+const int S_PENCIL = 8;
+
+// Where on the page a point of the sheet lies, u and v in thousandths of the sheet.
+int across(Menu m, int u, int v) { return m.map_x + (m.map_w * (u - 500) / 1000 * cos16(m.turn) - m.map_h * (v - 500) / 1000 * sin16(m.turn)) / 65536; }
+int down(Menu m, int u, int v) { return m.map_y + (m.map_w * (u - 500) / 1000 * sin16(m.turn) + m.map_h * (v - 500) / 1000 * cos16(m.turn)) / 65536; }
+
+void put_at(Menu m, int id, int u, int v) {
+    Prop p = m.stage.named(id);
+    p.x = across(m, u, v);
+    p.y = down(m, u, v);
+}
+
+export Menu menu_open(int w, int h, int dens, int seed) {
+    bool tall = h > w;
+    int side = w - 210;
+    List<Prop> p = new List<Prop>();
+    p.push(prop(MAP_ON, PROP_CHOICE, "Carry on", "Back to it.", 0, 0, 100, 62));
+    p.push(prop(MAP_AGAIN, PROP_CHOICE, "Camp Freedom", "Start over, from the cell.", 0, 0, 110, 62));
+    p.push(prop(MAP_DRIVE, PROP_CHOICE, "Strip Nine", "Just drive. Take the valley road.", 0, 0, 105, 62));
+    if (tall) {
+        p.push(prop(MAP_NOISE, PROP_DIAL, "Noise", "How loud the game is.", 170, h - 400, 130, 170).range(0, 10, 7));
+        p.push(prop(MAP_KNOW, PROP_CHOICE, "What I know", "How to move, hide, fight and drive.", w - 190, h - 420, 150, 140));
+        p.push(prop(MAP_BOTH, PROP_SWITCH, "Both of us", "Two players on one screen.", w - 190, h - 150, 150, 100));
+    } else {
+        p.push(prop(MAP_NOISE, PROP_DIAL, "Noise", "How loud the game is.", side, 205, 130, 170).range(0, 10, 7));
+        p.push(prop(MAP_KNOW, PROP_CHOICE, "What I know", "How to move, hide, fight and drive.", side, 530, 150, 140));
+        p.push(prop(MAP_BOTH, PROP_SWITCH, "Both of us", "Two players on one screen.", side, 794, 150, 84));
+    }
+    Stage s = new_stage(p);
+    s.focus = 0;
+    int map_w = w - 440;
+    int map_h = 800;
+    int map_x = 30 + map_w / 2;
+    int map_y = h / 2 - 8;
+    int turn = 65536 - 330;
+    if (tall) {
+        map_w = w - 50;
+        map_h = h - 640;
+        map_x = w / 2;
+        map_y = 30 + map_h / 2;
+        turn = 200;
+    }
+    Menu m = new Menu{w: w, h: h, dens: dens, tall: tall, grain: new_grain(seed), stage: s, map_x: map_x, map_y: map_y, map_w: map_w, map_h: map_h, turn: turn, hand_x: spring(fx(w / 2), 6, 50), hand_y: spring(fx(h / 2), 6, 50), knob: spring(0, 24, 70), second: spring(0, 16, 60), torch: 0, tick: 0, leaving: 0, going: 0, calm: false};
+    put_at(m, MAP_ON, 520, 520);
+    put_at(m, MAP_AGAIN, 340, 270);
+    put_at(m, MAP_DRIVE, 800, 700);
+    return m;
+}
+
+export Stage menu_stage(Menu m) { return m.stage; }
+
+// 10 and 11: where the player is on the sheet, in thousandths across and down.
+export void menu_tell(Menu m, int what, int value) {
+    if (what == 1) { m.calm = value != 0; }
+    if (what == 2) { m.stage.named(MAP_BOTH).value = clamp(value, 0, 1); }
+    if (what == 3) { m.stage.named(MAP_NOISE).value = clamp(value, 0, 10); }
+    if (what == 10) { m.stage.named(MAP_ON).x = across(m, clamp(value, 60, 940), 500); }
+    if (what == 11) { m.stage.named(MAP_ON).y = down(m, 500, clamp(value, 60, 940)); }
+}
+
+export int menu_surfaces(Menu m) { return 9; }
+
+export List<int> menu_surface(Menu m, int k) {
+    if (k == S_BONNET) { return relief_pictures(bonnet(m)); }
+    if (k == S_MAP) { return relief_pictures(sheet(m)); }
+    if (k == S_RADIO) { return relief_pictures(radio(m)); }
+    if (k == S_KNOB) { return relief_pictures(turning_knob(58, 0x15181A, 360)); }
+    if (k == S_BOOK) { return relief_pictures(book(m)); }
+    if (k == S_TAG) { return relief_pictures(tag(m)); }
+    if (k == S_HERE) {
+        Relief r = new_relief(70, 70, 384);
+        Form red = form(0, 256, 0xC4231C, 190).stained(236);
+        scratch(r, m.grain, stroke4(fx(14), fx(16), fx(56), fx(55)), 900, 500, 2, 3, red);
+        scratch(r, m.grain, stroke4(fx(55), fx(14), fx(15), fx(56)), 900, 500, 2, 8, red);
+        return relief_pictures(r);
+    }
+    if (k == S_PENCIL) {
+        Relief r = new_relief(300, 22, 384);
+        r.box(fx(46), fx(4), fx(246), fx(14), fx(2), form(fx(10), fx(6), 0xA32720, 90).rounded());
+        List<int> tip = new List<int>();
+        tip.push(fx(47)); tip.push(fx(4)); tip.push(fx(47)); tip.push(fx(18)); tip.push(fx(8)); tip.push(fx(11));
+        r.shape(tip, form(fx(8), fx(6), 0xCDA878, 200));
+        r.disc(fx(14), fx(11), fx(3), form(fx(3), fx(3), 0xB01C16, 180).rounded());
+        r.box(fx(270), fx(4), fx(22), fx(14), fx(2), form(fx(1), fx(2), 0xB9A25A, 80).metallic(220));
+        return relief_pictures(r);
+    }
+    Relief r = new_relief(270, 160, 320);
+    List<int> s = new List<int>();
+    for (int i = 0; i < 34; i += 1) {
+        for (int e = 0; e < 2; e += 1) {
+            int a = (i + e) * 65536 / 26 + 40000;
+            s.push(fx(135) + cos16(a) * (112 + (i + e) / 3) / 256);
+            s.push(fx(80) + sin16(a) * (58 + (i + e) / 3) / 256);
+        }
+    }
+    scratch(r, m.grain, s, 620, 700, 2, 12, form(0, 256, 0xC4231C, 190).stained(225));
+    return relief_pictures(r);
+}
+
+Relief bonnet(Menu m) {
+    Relief r = new_relief(m.w, m.h, m.dens);
+    Grain g = m.grain;
+    for (int j = 0; j < r.th; j += 1) {
+        int y = r.mid(j);
+        for (int i = 0; i < r.tw; i += 1) {
+            int x = r.mid(i);
+            int big = g.cloud(x, y, fx(500), 3, 5);
+            int fine = g.cloud(x, y, fx(4), 2, 9);
+            int patch = ramp(130, 134, g.cloud(x, y, fx(620), 3, 30));
+            int rgb = shade_rgb(mix_rgb(0x4B5138, 0x8A7650, patch), 170 + fine / 3 + big / 8);
+            int scuff = ramp(196, 214, g.at(x / 30, y / 6, 50));
+            rgb = mix_rgb(rgb, 0x9A9788, scuff / 5);
+            r.texel(j * r.tw + i, rgb, (big - 128) * 16 + (fine - 128) * 2, 92 + fine / 8, 0);
+        }
+    }
+    // A hatch line and its bolts, then the rain that has stood on it all night.
+    r.box(fx(m.w - 14), 0, fx(5), fx(m.h), 0, form(-fx(6), fx(2), 0x14160F, 200));
+    r.box(0, fx(m.h - 22), fx(m.w), fx(5), 0, form(-fx(6), fx(2), 0x14160F, 200));
+    for (int k = 0; k < 12; k += 1) {
+        r.disc(fx(60 + k * 176), fx(m.h - 44), fx(10), form(fx(7), fx(3), 0x565B44, 110));
+        r.disc(fx(60 + k * 176), fx(m.h - 44), fx(5), form(-fx(4), fx(1), 0x20231A, 160));
+    }
+    Prop both = m.stage.named(MAP_BOTH);
+    scratch_words(r, g, "BOTH OF US", fx(both.x) - stroke_width("BOTH OF US", fx(27)) / 2, fx(both.y - 88), fx(27), 480, 700, form(0, 256, 0xE6E2D2, 200).stained(220));
+    beads(r, g, m.w, m.h, m.w * m.h / 2300, 1000);
+    return r;
+}
+
+// Standing water: domes that catch the light and show darker what is under them.
+void beads(Relief r, Grain g, int w, int h, int count, int seed) {
+    int s = seed * 7919 + 13;
+    for (int k = 0; k < count; k += 1) {
+        s = (s * 1103515245 + 12345) & 0x7FFFFFFF;
+        int x = (s >> 8) % fx(w);
+        s = (s * 1103515245 + 12345) & 0x7FFFFFFF;
+        int y = (s >> 8) % fx(h);
+        s = (s * 1103515245 + 12345) & 0x7FFFFFFF;
+        int size = 300 + ((s >> 10) & 1023);
+        if (((s >> 21) & 7) == 0) { size = size * 2; }
+        r.disc(x, y, size, form(size * 5 / 8, size, 0x0E120E, 12).stained(70).rounded());
+        r.disc(x, y, size, form(0, 256, 0x0E120E, 8).stained(60));
+        // One in a few has run into another.
+        if (((s >> 24) & 3) == 0) { r.disc(x + size * 5 / 4, y + size / 3, size * 3 / 4, form(size / 2, size * 3 / 4, 0x0E120E, 12).stained(100).rounded()); }
+    }
+}
+
+Relief sheet(Menu m) {
+    Relief r = new_relief(m.map_w, m.map_h, m.dens);
+    Grain g = m.grain;
+    int w = fx(m.map_w);
+    int h = fx(m.map_h);
+    // The country: sea to the north west, a river through the ranges.
+    List<int> land = new List<int>();
+    for (int j = 0; j < r.th; j += 1) {
+        int y = r.mid(j);
+        for (int i = 0; i < r.tw; i += 1) {
+            int x = r.mid(i);
+            int rise = (x + y * 3 / 2) * 256 / (w + h * 3 / 2);
+            land.push(g.land(x, y, fx(330), 5, 800) + ramp(0, 150, rise) * 105 - 8000);
+        }
+    }
+    int folds = 4;
+    if (m.tall) { folds = 3; }
+    int panel = w / folds;
+    int border = fx(26);
+    for (int j = 0; j < r.th; j += 1) {
+        int y = r.mid(j);
+        for (int i = 0; i < r.tw; i += 1) {
+            int x = r.mid(i);
+            int at = j * r.tw + i;
+            int e = land[at];
+            int fine = g.cloud(x, y, fx(5), 2, 60);
+            int big = g.cloud(x, y, fx(230), 3, 70);
+            int rgb = mix_rgb(0xE9DFC4, 0xDCCFAE, big);
+            bool inside = x > border && y > border && x < w - border && y < h - border;
+            if (inside) {
+                int right = land[int_min(at + 1, land.len() - 1)] - e;
+                int under = e;
+                if (j + 1 < r.th) { under = land[at + r.tw]; }
+                under -= e;
+                int steep = int_max(6, isqrt(right * right + under * under));
+                if (e < 21000) {
+                    rgb = mix_rgb(0xA9C6CB, 0x7FA9B6, ramp(21000, 9000, e) + ramp(9000, 21000, 30000 - e) / 2);
+                    int shore = (21000 - e) * 16 / steep;
+                    if (shore < 20) { rgb = 0x3D6C80; }
+                } else {
+                    rgb = mix_rgb(rgb, 0xB9C391, ramp(30000, 23000, e) + ramp(0, 9000, 31000 - e) * 3 / 5);
+                    rgb = mix_rgb(rgb, 0xD9B983, ramp(34000, 48000, e) * 3 / 4);
+                    // Hills shaded from the north west, as a mapmaker would.
+                    rgb = shade_rgb(rgb, clamp(256 + (right + under) * m.dens / 1300, 205, 285));
+                    int step = 1900;
+                    int part = e % step;
+                    int off = int_min(part, step - part) * 16 / steep;       // sixteenths of a texel
+                    int wide = 9;
+                    if ((e + step / 2) / step % 5 == 0) { wide = 19; }
+                    int ink = clamp((wide + 8 - off) * 16, 0, 256);
+                    rgb = mix_rgb(rgb, 0x9A5F33, ink * 3 / 4);
+                }
+                int gx = (x - border) % fx(120);
+                int gy = (y - border) % fx(120);
+                if (gx < 230 || gy < 230) { rgb = mix_rgb(rgb, 0x4C6470, 90); }
+            }
+            // Folded and unfolded a hundred times.
+            int fold = x % panel;
+            int near = int_min(fold, panel - fold);
+            int cross = int_abs(y - h / 2);
+            int bend = 0;
+            if (x / panel % 2 == 0) { bend = fold * 1500 / panel; } else { bend = 1500 - fold * 1500 / panel; }
+            int high = bend + cross * 1000 / h + (big - 128) * 4 + (fine - 128) * 3 / 2;
+            int crease = ramp(-fx(5), 0, -near) + ramp(-fx(5), 0, -cross);
+            if (x < panel / 2 || x > w - panel / 2) { crease = ramp(-fx(5), 0, -cross); }
+            rgb = mix_rgb(rgb, 0xF4EEDC, int_min(256, crease) * ramp(100, 190, fine) / 400);
+            high -= crease;
+            // Soaked where the rain has got to it.
+            int damp = ramp(142, 150, g.cloud(x + fx(90), y, fx(300), 4, 90));
+            rgb = shade_rgb(rgb, 256 - damp * 46 / 256);
+            int rough = 205 - damp * 95 / 256;
+            r.texel(at, shade_rgb(rgb, 238 + fine / 7), high, rough, 0);
+            // Torn a little at the edge.
+            int edge = int_min(int_min(x, w - x), int_min(y, h - y)) - fx(1) - ramp(150, 215, g.cloud(x, y, fx(40), 3, 95)) * 5;
+            r.cover[at] = clamp(edge * m.dens / 256 + 128, 0, 256);
+        }
+    }
+    Form ink = form(0, 256, 0x22272B, 190).stained(235);
+    Form red = form(0, 256, 0xC4231C, 190).stained(230);
+    // The road, cased, from the camp to the strip.
+    string road = "340270 400330 390420 450480 520520 600540 640610 720640 800700";
+    List<int> way = new List<int>();
+    for (int k = 0; k < 8; k += 1) { for (int e = 0; e < 2; e += 1) { way.push(w * three(road, k + e, 0) / 1000); way.push(h * three(road, k + e, 3) / 1000); } }
+    List<int> soft = rounded_off(way);
+    r.strokes(soft, 900, form(0, 256, 0x5B3522, 190).stained(230));
+    r.strokes(soft, 520, form(0, 256, 0xE9C08A, 190));
+    // Camp Freedom, a wire square with its huts; Strip Nine, a line in the dirt.
+    int cx = w * 340 / 1000;
+    int cy = h * 270 / 1000;
+    for (int k = 0; k < 4; k += 1) {
+        int a = k * 16384 + 9000;
+        int b = a + 16384;
+        r.strokes(stroke4(cx + cos16(a) * 26 / 256, cy + sin16(a) * 26 / 256, cx + cos16(b) * 26 / 256, cy + sin16(b) * 26 / 256), 260, ink);
+    }
+    for (int k = 0; k < 6; k += 1) { r.box(cx - fx(13) + fx(k % 3 * 10), cy - fx(9) + fx(k / 3 * 11), fx(6), fx(7), 0, ink); }
+    r.strokes(stroke4(w * 800 / 1000 - fx(38), h * 700 / 1000 + fx(9), w * 800 / 1000 + fx(38), h * 700 / 1000 - fx(9)), 1000, ink);
+    r.strokes(stroke4(w * 800 / 1000 - fx(34), h * 700 / 1000 + fx(8), w * 800 / 1000 + fx(34), h * 700 / 1000 - fx(8)), 420, form(0, 256, 0xF2EAD2, 190));
+    printed(r, "CAMP FREEDOM", cx, cy - fx(62), 25, ink);
+    printed(r, "STRIP NINE", w * 800 / 1000, h * 700 / 1000 + fx(38), 25, ink);
+    // What somebody has written on it since.
+    scratch_words(r, g, "CARRY ON", w * 520 / 1000 - fx(78), h * 520 / 1000 - fx(60), fx(33), 520, 60, red);
+    scratch_words(r, g, "START OVER", cx - fx(76), cy + fx(42), fx(28), 440, 90, red);
+    scratch_words(r, g, "JUST DRIVE", w * 800 / 1000 - fx(76), h * 700 / 1000 - fx(68), fx(28), 440, 130, red);
+    // The title block.
+    int tx = w - border - fx(330);
+    int ty = border + fx(12);
+    r.box(tx, ty, fx(318), fx(98), 0, form(0, 256, 0xEFE6CE, 200));
+    for (int k = 0; k < 2; k += 1) { frame_line(r, tx + fx(k * 5), ty + fx(k * 5), fx(318 - k * 10), fx(98 - k * 10), 200 - k * 40, ink); }
+    printed(r, "THE BIG WET", tx + fx(159), ty + fx(18), 38, ink);
+    printed(r, "SHEET 1  PAUSED", tx + fx(159), ty + fx(68), 16, ink);
+    return r;
+}
+
+int three(string s, int k, int from) { return (s.at(k * 7 + from) - 48) * 100 + (s.at(k * 7 + from + 1) - 48) * 10 + s.at(k * 7 + from + 2) - 48; }
+
+// Corners cut off twice, so a road bends as a road does.
+List<int> rounded_off(List<int> s) {
+    List<int> p = new List<int>();
+    p.push(s[0]);
+    p.push(s[1]);
+    for (int k = 0; k < s.len() / 4; k += 1) {
+        p.push(s[k * 4 + 2]);
+        p.push(s[k * 4 + 3]);
+    }
+    for (int t = 0; t < 3; t += 1) {
+        List<int> q = new List<int>();
+        q.push(p[0]);
+        q.push(p[1]);
+        for (int k = 0; k < p.len() / 2 - 1; k += 1) {
+            for (int e = 1; e < 4; e += 2) {
+                q.push((p[k * 2] * (4 - e) + p[k * 2 + 2] * e) / 4);
+                q.push((p[k * 2 + 1] * (4 - e) + p[k * 2 + 3] * e) / 4);
+            }
+        }
+        q.push(p[p.len() - 2]);
+        q.push(p[p.len() - 1]);
+        p = q;
+    }
+    List<int> o = new List<int>();
+    for (int k = 0; k < p.len() / 2 - 1; k += 1) { for (int e = 0; e < 4; e += 1) { o.push(p[k * 2 + e]); } }
+    return o;
+}
+
+void frame_line(Relief r, int x, int y, int w, int h, int half, Form f) {
+    r.strokes(stroke4(x, y, x + w, y), half, f);
+    r.strokes(stroke4(x, y + h, x + w, y + h), half, f);
+    r.strokes(stroke4(x, y, x, y + h), half, f);
+    r.strokes(stroke4(x + w, y, x + w, y + h), half, f);
+}
+
+Relief radio(Menu m) {
+    Relief r = new_relief(270, 350, m.dens);
+    Grain g = m.grain;
+    r.box(fx(6), fx(6), fx(258), fx(338), fx(20), form(fx(26), fx(12), 0x3F4632, 150).rounded());
+    r.box(fx(24), fx(24), fx(222), fx(302), fx(10), form(-fx(4), fx(3), 0x2B3023, 165));
+    // The speaker.
+    for (int j = 0; j < 7; j += 1) { r.box(fx(48), fx(44 + j * 13), fx(174), fx(6), fx(3), form(-fx(6), fx(2), 0x0C0E0A, 220)); }
+    r.ring(fx(135), fx(222), fx(76), 300, form(0, 256, 0xC9C7B4, 190).stained(120));
+    for (int k = 0; k <= 10; k += 1) {
+        int a = knob_turn(k) - 16384;
+        r.strokes(stroke4(fx(135) + cos16(a) * 72 / 256, fx(222) + sin16(a) * 72 / 256, fx(135) + cos16(a) * 82 / 256, fx(222) + sin16(a) * 82 / 256), 330, form(0, 256, 0xDEDCCB, 190));
+    }
+    r.letters("NOISE", fx(135 - 36), fx(302), fx(17), 300, form(-200, 256, 0xDEDCCB, 190));
+    for (int k = 0; k < 4; k += 1) { screw(r, fx(26 + k % 2 * 218), fx(26 + k / 2 * 298), 7, k * 5000); }
+    wear(r, g, 0x8D8F86, 60, 300);
+    beads(r, g, 250, 330, 34, 77);
+    return r;
+}
+
+Relief book(Menu m) {
+    Relief r = new_relief(300, 270, m.dens);
+    Grain g = m.grain;
+    r.box(fx(8), fx(18), fx(284), fx(244), fx(8), form(fx(9), fx(3), 0x2C3524, 190));
+    r.box(fx(14), fx(24), fx(270), fx(230), fx(4), form(fx(3), fx(2), 0xE6DFCB, 215));
+    for (int k = 0; k < 8; k += 1) { r.strokes(stroke4(fx(20), fx(66 + k * 23), fx(278), fx(66 + k * 23)), 130, form(0, 256, 0x6F8FA6, 210).stained(120)); }
+    Form pen = form(0, 256, 0x1D2A4A, 180).stained(240);
+    scratch_words(r, g, "WHAT", fx(40), fx(72), fx(50), 640, 21, pen);
+    scratch_words(r, g, "I KNOW", fx(40), fx(142), fx(50), 640, 51, pen);
+    scratch(r, g, stroke4(fx(42), fx(210), fx(196), fx(206)), 500, 500, 2, 71, pen);
+    for (int k = 0; k < 13; k += 1) {
+        r.disc(fx(30 + k * 20), fx(34), fx(4), form(-fx(5), fx(2), 0x101010, 220));
+        r.box(fx(27 + k * 20), fx(4), fx(6), fx(32), fx(3), form(fx(9), fx(3), 0xA9ABA8, 60).metallic(230).rounded());
+    }
+    return r;
+}
+
+Relief tag(Menu m) {
+    Relief r = new_relief(124, 124, 384);
+    r.disc(fx(62), fx(62), fx(56), form(fx(7), fx(3), 0xA8ABA9, 88).metallic(235).rounded());
+    r.ring(fx(62), fx(62), fx(50), 300, form(-fx(1), 256, 0x7C7E7C, 110).metallic(235));
+    r.disc(fx(62), fx(22), fx(6), form(-fx(8), fx(2), 0x101210, 220));
+    // One of them, stamped: a head and shoulders.
+    Form stamp = form(-fx(2), 500, 0x34363A, 160).metallic(120);
+    r.disc(fx(62), fx(54), fx(13), stamp);
+    List<int> p = new List<int>();
+    for (int i = 0; i <= 12; i += 1) {
+        p.push(fx(62) - cos16(i * 2731) * 27 / 256);
+        p.push(fx(98) - sin16(i * 2731) * 27 / 256);
+    }
+    r.shape(p, stamp);
+    return r;
+}
+
+export void menu_step(Menu m) {
+    Stage s = m.stage;
+    s.step();
+    m.tick += 1;
+    if (s.pointing) {
+        m.hand_x.to = fx(s.px);
+        m.hand_y.to = fx(s.py);
+        m.hand_x.pull = 13;
+        m.hand_y.pull = 13;
+        m.hand_x.drag = 86;
+        m.hand_y.drag = 86;
+    } else if (s.focus >= 0) {
+        int sway = 0;
+        if (!m.calm) { sway = sin16(m.tick * 240) / 40; }
+        m.hand_x.to = fx(s.props[s.focus].x) + sway;
+        m.hand_y.to = fx(s.props[s.focus].y) + sway / 2;
+        m.hand_x.pull = 4;
+        m.hand_y.pull = 4;
+        m.hand_x.drag = 48;
+        m.hand_y.drag = 48;
+    }
+    m.hand_x.step();
+    m.hand_y.step();
+    m.knob.to = knob_turn(s.named(MAP_NOISE).value);
+    m.knob.step();
+    m.second.to = s.named(MAP_BOTH).value * 256;
+    m.second.step();
+    if (m.leaving > 0) {
+        m.leaving += 1;
+        m.torch -= m.torch / 5;
+        if (m.leaving == 34) { s.act(100 + m.going, 1); }
+    } else { m.torch += (260 - m.torch) / 5; }
+}
+
+export void menu_chose(Menu m, int id) {
+    if (m.leaving == 0 && (id == MAP_ON || id == MAP_AGAIN || id == MAP_DRIVE)) {
+        m.leaving = 1;
+        m.going = id;
+        m.stage.shut = true;
+    }
+}
+
+export string menu_line(Menu m) {
+    if (m.leaving > 0 || m.stage.focus < 0) { return ""; }
+    return m.stage.props[m.stage.focus].hint;
+}
+
+export List<int> menu_frame(Menu m) {
+    Show o = new_show();
+    Stage s = m.stage;
+    o.lay(S_BONNET, fx(m.w / 2), fx(m.h / 2), 0, 256, 256, 0, 256, 0);
+    o.lay(S_MAP, fx(m.map_x), fx(m.map_y), m.turn, 256, 256, fx(5), 256, 0);
+    Prop here = s.named(MAP_ON);
+    o.lay(S_HERE, fx(here.x), fx(here.y), 0, 220, 220, fx(9), 256, 0);
+    for (int i = 0; i < s.props.len(); i += 1) {
+        Prop p = s.props[i];
+        if (p.id == MAP_ON || p.id == MAP_AGAIN || p.id == MAP_DRIVE) { o.lay(S_RING, fx(p.x), fx(p.y) - fx(12), 400 + i * 700, 236 + p.warm.at / 12, 236 + p.warm.at / 12, fx(9), p.warm.at, 0); }
+    }
+    Prop n = s.named(MAP_NOISE);
+    o.lay(S_RADIO, fx(n.x), fx(n.y), 500, 256, 256, fx(2), 256, 0);
+    o.lay(S_KNOB, fx(n.x) - 200, fx(n.y + 47), 500 + m.knob.at, 256, 256, fx(20), 256, 0);
+    Prop b = s.named(MAP_KNOW);
+    o.lay(S_BOOK, fx(b.x), fx(b.y), 64900, 256, 256, fx(3), 256, 0);
+    Prop t = s.named(MAP_BOTH);
+    if (m.second.at > 6) { o.lay(S_TAG, fx(t.x) + m.second.at * 62, fx(t.y) + m.second.at * 6, 64000 + m.second.at * 14, 256, 256, fx(3), 256, 0); }
+    o.lay(S_TAG, fx(t.x) - m.second.at * 60, fx(t.y), 1500 - m.second.at * 10, 256, 256, fx(8), 256, 0);
+    if (!m.tall) { o.lay(S_PENCIL, fx(m.map_x - m.map_w / 2 + 230), fx(m.h - 128), 62800, 256, 256, fx(8), 256, 0); }
+    int lit = m.torch;
+    o.lamp(m.hand_x.at, m.hand_y.at + fx(60), fx(400), 1700, lit * 17 / 4, lit * 4, lit * 7 / 2, 520);
+    o.lamp(fx(m.w / 2), fx(-300), fx(500), 1500, 40, 56, 78, 0);
+    o.sky(20, 26, 34);
+    o.rain = 256;
+    o.black = ramp(14, 34, m.leaving);
+    return o.pack();
+}

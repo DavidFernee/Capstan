@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en-AU"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Three Capstan game menus</title>
+<meta name="claude:search" content="Three playable game menus made of objects instead of lists: a dark prison cell where a lit match shows choices scratched into the wall, a wet map on a truck's bonnet under a torch, and a cold cockpit panel with a battery switch, a selector and a guarded start button. Mouse, touch, keys or gamepad.">
+<style>
+*{box-sizing:border-box;margin:0}html,body{height:100%;background:#0b0c0c;color:#ece6d8;font:500 17px/1.4 "Avenir Next","Segoe UI",system-ui,sans-serif;overflow:hidden;overscroll-behavior:none}
+body{display:grid;grid-template-rows:1fr auto}#stage{position:relative;min-height:0;background:#000}canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:none;transition:opacity .3s}
+canvas.off{opacity:0}.panel canvas{cursor:default}canvas:focus{outline:0}
+footer{display:flex;gap:10px 24px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:10px max(18px,env(safe-area-inset-right)) max(10px,env(safe-area-inset-bottom)) max(18px,env(safe-area-inset-left));min-height:58px}
+#line{min-height:1.4em;flex:1 1 20rem}nav{display:flex;gap:4px;flex-wrap:wrap}button,a.go{font:inherit;font-size:15px;color:inherit;background:none;border:0;border-bottom:2px solid transparent;padding:8px 10px;min-height:40px;cursor:pointer;text-decoration:none}
+nav button[aria-pressed=true]{border-color:#e2a24a}button:hover,a.go:hover{color:#fff}button:focus-visible,a.go:focus-visible{outline:2px solid #e2a24a;outline-offset:-2px}
+#things{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+#over{position:absolute;inset:0;display:grid;place-content:center;justify-items:start;gap:16px;padding:24px;background:#0b0c0ce0}#over[hidden]{display:none}#over p{white-space:pre-line;max-width:34rem;font-size:clamp(17px,2.1vw,22px)}#over div{display:flex;gap:8px;flex-wrap:wrap}#over .go,#over button{border:1px solid #ece6d866;padding:10px 16px}
+#wait{position:absolute;inset:0;display:grid;place-items:center;color:#8d8a80}#wait[hidden]{display:none}
+</style></head><body>
+<div id="stage"><canvas id="see" tabindex="-1" aria-hidden="true"></canvas><div id="things" role="group" aria-label="The menu"></div><div id="wait">Making the surfaces</div><div id="over" hidden role="dialog" aria-modal="true"><p id="say"></p><div><a class="go" id="game" target="_blank" rel="noopener">Open the game as it is now</a><button id="back">Back to the menu</button></div></div></div>
+<footer><p id="line" role="status"></p><nav aria-label="Which menu"><button data-m="cell">The cell</button><button data-m="map">The map</button><button data-m="panel">The cockpit</button></nav></footer>
+<script>
+/*MENUS*/
+</script>
+<script>
+const WASM={/*WASM*/};
+(()=>{const $=i=>document.getElementById(i),raw=n=>Uint8Array.from(atob(WASM[n]),c=>c.charCodeAt(0));
+const WET='https://claude.ai/artifact/PkLSVtuhAQycwcaKMACBM8',SOLO='https://claude.ai/artifact/XTvF5BqwprD5aDVDHuk4mw';
+const KNOW='Move and look: W A S D and the mouse, or two sticks.\nUse, or take a man down: E, or X on a gamepad.\nFire and aim: the mouse buttons, or the triggers.\nStay low: C, or B. Run: Shift.\nIn the truck: W A S D, and Space to brake.\nOn a phone: the pads on the screen.';
+const FLY='Climb and dive: down and up arrows.\nTurn: left and right arrows.\nPower: R up, F down.\nRudder: Q and E. Wheels: G. Flaps: V. Brakes: B.\nView: C. Look round: drag.';
+const SAYS={cell:{101:['The door is open. Mission one starts here.',WET],103:['The valley road starts here.',WET],5:[KNOW]},map:{101:['Back in the game, where you left it.',WET],102:['Back to the cell, from the beginning.',WET],103:['The valley road starts here.',WET],5:[KNOW]},panel:{105:[['Engine running. You fly, with help.','Engine running. She is all yours.','Engine running. Sit back and watch.'],SOLO],4:[FLY]}};
+let menu=null,which='',turn=0;
+const show=async n=>{const mine=++turn;which=n;$('over').hidden=true;$('line').textContent='';for(const b of document.querySelectorAll('nav button'))b.setAttribute('aria-pressed',String(b.dataset.m===n));$('stage').className=n;$('see').classList.add('off');$('wait').hidden=false;if(menu){menu.close();menu=null}
+ await new Promise(r=>setTimeout(r,320));if(mine!==turn)return;
+ // Each menu gets a fresh canvas, so nothing of the last one is kept.
+ const c=$('see').cloneNode();$('see').replaceWith(c);const d=new Date();
+ try{const m=await Menu.open({canvas:c,wasm:raw(n),line:$('line'),things:$('things'),last:true,tell:[[10,n==='panel'?d.getHours()*60+d.getMinutes():520],[11,n==='panel'?640:520]],on:(id,v)=>{const s=SAYS[n][id];if(!s)return;$('say').textContent=Array.isArray(s[0])?s[0][v]:s[0];$('game').hidden=!s[1];if(s[1])$('game').href=s[1];const over=id>100;$('back').textContent=over?'Back to the menu':'Close';$('back').onclick=()=>{$('over').hidden=true;m.pause(false);if(over)show(n)};m.pause(true);$('over').hidden=false;$('back').focus({preventScroll:true})},back:()=>{},failed:e=>{$('wait').hidden=false;$('wait').textContent='This menu stopped: '+e.message}});
+  if(mine!==turn){m.close();return}menu=window.menu=m;$('wait').hidden=true;c.classList.remove('off')}catch(e){$('wait').textContent=e.message}};
+for(const b of document.querySelectorAll('nav button'))b.onclick=()=>show(b.dataset.m);
+addEventListener('keydown',e=>{if(e.code==='Escape'&&!$('over').hidden)$('back').click()});
+show(['cell','map','panel'].includes(location.hash.slice(1))?location.hash.slice(1):'cell')})();
+</script></body></html>

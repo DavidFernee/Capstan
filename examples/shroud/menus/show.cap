@@ -1,0 +1,199 @@
+// What a menu hands to whoever draws it, sixty times a second: where the lamps are,
+// where each surface lies, and how dark it is. web/menus.js reads it in this order.
+
+export struct Show {
+    List<int> lamps;        // eight each: x, y, height; reach; red, green, blue in 1/256; spot radius or 0
+    List<int> lays;         // nine each: surface, x, y, turn in 1/65536, across, down in 1/256, height, solid, lit in 1/256
+    List<int> flames;       // three each: x, y, size
+    int sky_r;              // light from everywhere, 1/256
+    int sky_g;
+    int sky_b;
+    int black;              // 0 to 256: gone dark
+    int white;              // 0 to 256: gone bright
+    int rain;               // 0 to 256: drops landing on what lies flat
+    int shake;              // FX
+
+    void lamp(int x, int y, int z, int reach, int r, int g, int b, int spot) {
+        self.lamps.push(x);
+        self.lamps.push(y);
+        self.lamps.push(z);
+        self.lamps.push(reach);
+        self.lamps.push(int_max(0, r));
+        self.lamps.push(int_max(0, g));
+        self.lamps.push(int_max(0, b));
+        self.lamps.push(spot);
+    }
+
+    void lay(int surface, int x, int y, int turn, int across, int down, int high, int solid, int lit) {
+        self.lays.push(surface);
+        self.lays.push(x);
+        self.lays.push(y);
+        self.lays.push(turn);
+        self.lays.push(across);
+        self.lays.push(down);
+        self.lays.push(high);
+        self.lays.push(clamp(solid, 0, 256));
+        self.lays.push(int_max(0, lit));
+    }
+
+    void flame(int x, int y, int size) {
+        self.flames.push(x);
+        self.flames.push(y);
+        self.flames.push(size);
+    }
+
+    void sky(int r, int g, int b) {
+        self.sky_r = r;
+        self.sky_g = g;
+        self.sky_b = b;
+    }
+
+    List<int> pack() {
+        List<int> o = new List<int>();
+        o.push(self.sky_r);
+        o.push(self.sky_g);
+        o.push(self.sky_b);
+        o.push(clamp(self.black, 0, 256));
+        o.push(clamp(self.white, 0, 256));
+        o.push(clamp(self.rain, 0, 256));
+        o.push(self.shake);
+        o.push(self.lamps.len() / 8);
+        for (int i = 0; i < self.lamps.len(); i += 1) { o.push(self.lamps[i]); }
+        o.push(self.lays.len() / 9);
+        for (int i = 0; i < self.lays.len(); i += 1) { o.push(self.lays[i]); }
+        o.push(self.flames.len() / 3);
+        for (int i = 0; i < self.flames.len(); i += 1) { o.push(self.flames[i]); }
+        return o;
+    }
+}
+
+export Show new_show() {
+    return new Show{lamps: new List<int>(), lays: new List<int>(), flames: new List<int>(), sky_r: 0, sky_g: 0, sky_b: 0, black: 0, white: 0, rain: 0, shake: 0};
+}
+
+// What the page sends: a finger, a key, a stick. Anything it does not know is ignored.
+export void stage_input(Stage s, int what, int a, int b) {
+    if (what == 1) { s.point(a, b); }
+    if (what == 2) { s.down(a, b); }
+    if (what == 3) { s.up(a, b); }
+    if (what == 4) { s.cancel(); }
+    if (what == 5) { s.press(); }
+    if (what == 6) { s.go(a); }
+    if (what == 7) { s.next(a != 0); }
+    if (what == 8) { s.look_at(a); }
+    // A finger has gone, so the light goes to what it left.
+    if (what == 9) { s.pointing = false; }
+}
+
+// For a screen reader and for the line under the picture.
+export int stage_number(Stage s, int i, int what) {
+    if (what == 0) { return s.props.len(); }
+    if (what == 1) { return s.focus; }
+    if (i < 0 || i >= s.props.len()) { return 0; }
+    Prop p = s.props[i];
+    if (what == 2) { return p.id; }
+    if (what == 3) { return p.kind; }
+    if (what == 4) { return p.value; }
+    if (what == 5) { return p.lo; }
+    if (what == 6) { return p.hi; }
+    if (what == 7) { if (p.off) { return 1; } }
+    return 0;
+}
+
+export string stage_words(Stage s, int i, int what) {
+    if (i < 0 || i >= s.props.len()) { return ""; }
+    if (what == 0) { return s.props[i].name; }
+    return s.props[i].hint;
+}
+
+// ---- small tools every menu here uses --------------------------------------------------
+
+// A mark made by hand: each point strays a little, and the line is gone over `times`.
+export void scratch(Relief r, Grain g, List<int> s, int half, int stray, int times, int seed, Form f) {
+    for (int t = 0; t < times; t += 1) {
+        List<int> o = new List<int>();
+        for (int i = 0; i < s.len() / 2; i += 1) {
+            int x = s[i * 2];
+            int y = s[i * 2 + 1];
+            // The same corner strays the same way, so strokes that met still meet.
+            o.push(x + (g.at(x / 3, y / 3, seed + t * 5) - 128) * stray / 128);
+            o.push(y + (g.at(x / 3, y / 3, seed + t * 5 + 2) - 128) * stray / 128);
+        }
+        r.strokes(o, half * (4 - t) / 4, f);
+    }
+}
+
+export void scratch_words(Relief r, Grain g, string words, int x, int y, int size, int half, int seed, Form f) {
+    int at = x;
+    for (int i = 0; i < words.len(); i += 1) {
+        string glyph = stroke_glyph(words.at(i));
+        int lift = (g.at(i * 300, 77, seed) - 128) * size / 2600;
+        if (glyph.len() > 0) { scratch(r, g, glyph_strokes(glyph, at, y + lift, size), half, size / 24, 3, seed + i * 3, f); }
+        at += stroke_advance(glyph, size);
+    }
+}
+
+export List<int> stroke4(int ax, int ay, int bx, int by) {
+    List<int> s = new List<int>();
+    s.push(ax);
+    s.push(ay);
+    s.push(bx);
+    s.push(by);
+    return s;
+}
+
+// For the page, which cannot call a method: the next act's id, its value, and done with it.
+export int stage_took(Stage s, int what) {
+    if (what == 0) { return s.took_id(); }
+    if (what == 1) { return s.took_value(); }
+    s.took();
+    return 0;
+}
+
+// Where a knob from 0 to 10 stands, in 1/65536 of a turn from straight up.
+export int knob_turn(int v) { return (v - 5) * 4900; }
+
+// A knob seen from above, `size` across the radius, pointing up.
+export Relief turning_knob(int size, int rgb, int dens) {
+    Relief r = new_relief(size * 2 + 12, size * 2 + 12, dens);
+    int c = fx(size + 6);
+    List<int> p = new List<int>();
+    for (int i = 0; i < 72; i += 1) {
+        int out = size;
+        if (i % 3 == 0) { out = size - 4; }
+        p.push(c + cos16(i * 65536 / 72) * out / 256);
+        p.push(c + sin16(i * 65536 / 72) * out / 256);
+    }
+    r.shape(p, form(fx(20), fx(6), rgb, 120));
+    r.disc(c, c, fx(size - 13), form(fx(8), fx(5), shade_rgb(rgb, 300), 80).rounded());
+    r.disc(c, c, fx(size - 20), form(fx(5), fx(size - 20), 0x7E8183, 96).metallic(225).rounded());
+    for (int k = 1; k < 6; k += 1) { r.ring(c, c, fx((size - 20) * k / 6), 160, form(-90, 200, 0x7E8183, 90).metallic(225)); }
+    r.strokes(stroke4(c, c - fx(size - 26), c, c - fx(size - 5)), 800, form(-fx(1), 256, 0xF4EFDF, 150).glowing(0xFFDFA8));
+    return r;
+}
+
+export void screw(Relief r, int x, int y, int size, int turn) {
+    r.disc(x, y, fx(size), form(fx(3), fx(3), 0x9A9C9A, 90).metallic(220).rounded());
+    int dx = cos16(turn) * (size - 2) / 256;
+    int dy = sin16(turn) * (size - 2) / 256;
+    r.strokes(stroke4(x - dx, y - dy, x + dx, y + dy), 300, form(-fx(3), 200, 0x1A1B1A, 200));
+}
+
+// Letters printed or engraved with their middle at x.
+export void printed(Relief r, string words, int x, int y, int size, Form f) { r.letters(words, x - (stroke_width(words, fx(size)) - fx(size) / 5) / 2, y, fx(size), fx(size) / 18, f); }
+
+// Bare where it stands proud, bent by `least` or more, and hands have been.
+export void wear(Relief r, Grain g, int under, int least, int seed) {
+    for (int j = 1; j < r.th - 1; j += 1) {
+        for (int i = 1; i < r.tw - 1; i += 1) {
+            int at = j * r.tw + i;
+            if (r.cover[at] < 200) { continue; }
+            int bend = r.high[at] * 4 - r.high[at - 1] - r.high[at + 1] - r.high[at - r.tw] - r.high[at + r.tw];
+            int k = ramp(least, least + 240, bend + (g.cloud(r.mid(i), r.mid(j), fx(26), 3, seed) - 150) * 5);
+            if (k > 0) {
+                r.rgb[at] = mix_rgb(r.rgb[at], under, k * 3 / 4);
+                r.stuff[at] = 110 | ((k * 200 / 256) << 8);
+            }
+        }
+    }
+}

@@ -535,6 +535,10 @@ def main():
         if r.returncode != 0:
             sys.exit(f"behaviour:\n{r.stdout}{r.stderr}")
         report.append("behaviour: " + r.stdout.strip().split("\n")[-1])
+        r = run(build(capstanc, cc, cflags, tmp, "tests/shroud/stage.cap", "stage"), check=False)
+        if r.returncode != 0:
+            sys.exit(f"stage and relief:\n{r.stdout}{r.stderr}")
+        report.append("stage and relief: " + r.stdout.strip().split("\n")[-1])
         vec = build(capstanc, cc, cflags, tmp, "tests/shroud/vectors.cap", "vectors")
         report.append("raster: " + check_raster(vec, tmp))
         if update:

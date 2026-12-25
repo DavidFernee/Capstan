@@ -1,0 +1,468 @@
+// First Solo: a cockpit side panel before dawn, cold and dark.
+//
+// Nothing works until the battery is on. Then the panel lights, the needles sweep, a
+// selector says how the flight will be flown, and under its red cover is the start
+// button. The panel is invented and follows no real aircraft's.
+
+export const int PANEL_BATTERY = 1;
+export const int PANEL_FLIGHT = 2;
+export const int PANEL_NOISE = 3;
+export const int PANEL_LIST = 4;
+export const int PANEL_START = 5;
+
+export struct Menu {
+    int w;
+    int h;
+    int dens;
+    bool tall;
+    Grain grain;
+    Stage stage;
+    int dial_r;
+    int dial_y;
+    int dial_x;                 // the first
+    int dial_gap;
+    Spring hand_x;
+    Spring hand_y;
+    Spring lever;               // -256 to 256
+    Spring choose;              // turns, 1/65536
+    Spring noise;
+    Spring cover;               // 0 shut to 256 open
+    Spring button;
+    Spring minute;
+    Spring engine;
+    Spring score;
+    int minutes;                // since midnight
+    int best;                   // 0 to 1000
+    int power;                  // 0 to 256: the panel's own light
+    int on_for;                 // steps since the battery came on
+    bool open;
+    int tick;
+    int cold;                   // steps left of being told about the battery
+    int leaving;
+    bool calm;
+}
+
+const int S_PANEL = 0;
+const int S_LEVER = 1;
+const int S_BIG = 2;
+const int S_SMALL = 3;
+const int S_NEEDLE = 4;
+const int S_THIN = 5;
+const int S_COVER = 6;
+const int S_BUTTON = 7;
+const int S_CARD = 8;
+const int S_LIGHTS = 9;             // and the next three
+
+export Menu menu_open(int w, int h, int dens, int seed) {
+    bool tall = h > w;
+    int r = 106;
+    int gap = 240;
+    int y = 218;
+    int x = w - 138 - gap * 2;
+    if (w < 1480) {
+        r = 88;
+        gap = 200;
+        x = w - 118 - gap * 2;
+    }
+    List<Prop> p = new List<Prop>();
+    if (tall) {
+        r = 92;
+        gap = 210;
+        x = 140;
+        y = 360;
+        p.push(prop(PANEL_BATTERY, PROP_SWITCH, "Battery", "Wake her up.", 150, 760, 110, 150));
+        p.push(prop(PANEL_FLIGHT, PROP_DIAL, "Flight", "", 470, 760, 190, 160).range(0, 2, 0));
+        p.push(prop(PANEL_NOISE, PROP_DIAL, "Sound", "How loud the flight is.", 150, 1080, 110, 130).range(0, 10, 7));
+        p.push(prop(PANEL_LIST, PROP_CHOICE, "Checklist", "The controls, in the order you'll need them.", 480, 1120, 140, 150));
+        p.push(prop(PANEL_START, PROP_CHOICE, "Start", "Lift the cover, then press.", 160, h - 190, 120, 120));
+    } else {
+        int base = 660;
+        p.push(prop(PANEL_BATTERY, PROP_SWITCH, "Battery", "Wake her up.", w * 10 / 100, base, 100, 170));
+        p.push(prop(PANEL_FLIGHT, PROP_DIAL, "Flight", "", w * 31 / 100, base, 185, 175).range(0, 2, 0));
+        p.push(prop(PANEL_NOISE, PROP_DIAL, "Sound", "How loud the flight is.", w * 51 / 100, base, 105, 150).range(0, 10, 7));
+        p.push(prop(PANEL_LIST, PROP_CHOICE, "Checklist", "The controls, in the order you'll need them.", w * 685 / 1000, base - 10, 125, 160));
+        p.push(prop(PANEL_START, PROP_CHOICE, "Start", "Lift the cover, then press.", w * 875 / 1000, base, 115, 150));
+    }
+    Stage s = new_stage(p);
+    s.focus = 0;
+    s.named(PANEL_FLIGHT).drag = 60;
+    return new Menu{w: w, h: h, dens: dens, tall: tall, grain: new_grain(seed), stage: s, dial_r: r, dial_y: y, dial_x: x, dial_gap: gap, hand_x: spring(fx(w / 2), 5, 50), hand_y: spring(fx(h / 2), 5, 50), lever: spring(-256, 40, 80), choose: spring(-9000, 26, 66), noise: spring(0, 26, 70), cover: spring(0, 14, 48), button: spring(0, 60, 110), minute: spring(0, 3, 22), engine: spring(0, 3, 22), score: spring(0, 3, 22), minutes: 330, best: 0, power: 0, on_for: 0, open: false, tick: 0, cold: 0, leaving: 0, calm: false};
+}
+
+export Stage menu_stage(Menu m) { return m.stage; }
+
+// 10: the time, minutes since midnight. 11: the best score, 0 to 1000.
+export void menu_tell(Menu m, int what, int value) {
+    if (what == 1) { m.calm = value != 0; }
+    if (what == 3) { m.stage.named(PANEL_NOISE).value = clamp(value, 0, 10); }
+    if (what == 4) { m.stage.named(PANEL_FLIGHT).value = clamp(value, 0, 2); }
+    if (what == 10) { m.minutes = clamp(value, 0, 1439); }
+    if (what == 11) { m.best = clamp(value, 0, 1000); }
+}
+
+export int menu_surfaces(Menu m) { return 13; }
+
+export List<int> menu_surface(Menu m, int k) {
+    if (k == S_PANEL) { return relief_pictures(panel(m)); }
+    if (k == S_BIG) { return relief_pictures(turning_knob(74, 0x1C1F21, 384)); }
+    if (k == S_SMALL) { return relief_pictures(turning_knob(50, 0x1C1F21, 384)); }
+    if (k == S_CARD) { return relief_pictures(card(m)); }
+    if (k == S_LEVER) {
+        // A bat handle, lying along the panel, its foot at the bottom.
+        Relief r = new_relief(56, 104, 512);
+        List<int> p = new List<int>();
+        for (int i = 0; i <= 12; i += 1) {
+            p.push(fx(28) - cos16(i * 2731) * 21 / 256);
+            p.push(fx(25) - sin16(i * 2731) * 21 / 256);
+        }
+        p.push(fx(37));
+        p.push(fx(100));
+        p.push(fx(19));
+        p.push(fx(100));
+        r.shape(p, form(fx(26), fx(17), 0xC6C8C6, 58).metallic(245).rounded());
+        return relief_pictures(r);
+    }
+    if (k == S_NEEDLE || k == S_THIN) {
+        int n = m.dial_r * 2;
+        Relief r = new_relief(n, n, 384);
+        int c = fx(m.dial_r);
+        int out = m.dial_r * 74 / 100;
+        int wide = 5;
+        if (k == S_THIN) {
+            out = m.dial_r * 48 / 100;
+            wide = 7;
+        }
+        List<int> p = new List<int>();
+        p.push(c - fx(wide)); p.push(c + fx(18));
+        p.push(c - fx(wide)); p.push(c - fx(out - 14));
+        p.push(c); p.push(c - fx(out));
+        p.push(c + fx(wide)); p.push(c - fx(out - 14));
+        p.push(c + fx(wide)); p.push(c + fx(18));
+        r.shape(p, form(fx(3), fx(2), 0xF2EBD8, 150).glowing(0xFFE9C4));
+        r.disc(c, c, fx(13), form(fx(4), fx(4), 0x191B1C, 110).rounded());
+        r.disc(c, c, fx(13), form(0, 256, 0x191B1C, 110));
+        return relief_pictures(r);
+    }
+    if (k == S_COVER) {
+        Relief r = new_relief(150, 160, 384);
+        r.box(fx(8), fx(8), fx(134), fx(144), fx(16), form(fx(34), fx(13), 0xB3201A, 78).rounded());
+        r.box(fx(28), fx(26), fx(94), fx(92), fx(8), form(-fx(5), fx(4), 0x9C1A15, 85));
+        r.box(fx(30), fx(128), fx(90), fx(12), fx(5), form(fx(6), fx(4), 0xC42A22, 80).rounded());
+        r.letters("LIFT", fx(47), fx(58), fx(26), 520, form(-256, 256, 0xF6EDE2, 150));
+        wear(r, m.grain, 0xD98A7C, 60, 44);
+        return relief_pictures(r);
+    }
+    if (k == S_BUTTON) {
+        Relief r = new_relief(108, 108, 384);
+        r.disc(fx(54), fx(54), fx(48), form(fx(12), fx(7), 0x2A2D2E, 100).rounded());
+        r.disc(fx(54), fx(54), fx(39), form(-fx(3), fx(14), 0xD9A23A, 70).glowing(0xFF9A2A));
+        r.letters("START", fx(54) - stroke_width("START", fx(17)) / 2 + fx(2), fx(45), fx(17), 420, form(-128, 256, 0x1C1204, 130).glowing(0x201000));
+        return relief_pictures(r);
+    }
+    Relief r = new_relief(118, 48, 384);
+    int lit = 0x5CFF9A;
+    string word = "READY";
+    if (k == S_LIGHTS) {
+        word = "BATTERY";
+        lit = 0xFFB347;
+    }
+    if (k == S_LIGHTS + 1) { word = "FUEL"; }
+    if (k == S_LIGHTS + 2) { word = "DOORS"; }
+    r.box(fx(2), fx(2), fx(114), fx(44), fx(5), form(fx(5), fx(3), 0x17191A, 60));
+    r.box(fx(8), fx(8), fx(102), fx(32), fx(3), form(-fx(1), fx(1), 0x1D1F20, 40));
+    printed(r, word, fx(59), fx(16), 16, form(0, 256, 0x3A3D3E, 60).glowing(lit));
+    return relief_pictures(r);
+}
+
+Relief panel(Menu m) {
+    Relief r = new_relief(m.w, m.h, m.dens);
+    Grain g = m.grain;
+    for (int j = 0; j < r.th; j += 1) {
+        int y = r.mid(j);
+        for (int i = 0; i < r.tw; i += 1) {
+            int x = r.mid(i);
+            // Crackle paint: small smooth islands.
+            int c = g.at(x / 4, y / 4, 3);
+            int d = g.at(x / 4 + 90, y / 4 + 40, 7);
+            int crack = ramp(0, 34, int_abs(c - d));
+            int big = g.cloud(x, y, fx(600), 3, 12);
+            r.texel(j * r.tw + i, shade_rgb(0x3E474B, 200 + crack / 8 + big / 8), crack * 5 / 4, 160 - crack / 8, 0);
+        }
+    }
+    int foot = 442;
+    int foot_h = m.h - foot - 26;
+    int head = 400;
+    if (m.tall) {
+        foot = 580;
+        head = 540;
+    }
+    Form plate = form(fx(7), fx(4), 0, 0).stained(0);
+    r.box(fx(18), fx(18), fx(m.w - 36), fx(head), fx(16), plate);
+    r.box(fx(18), fx(foot), fx(m.w - 36), fx(foot_h), fx(16), plate);
+    for (int k = 0; k < 4; k += 1) {
+        screw(r, fx(42 + k % 2 * (m.w - 84)), fx(42 + k / 2 * (head - 48)), 10, k * 7000 + 2000);
+        screw(r, fx(42 + k % 2 * (m.w - 84)), fx(foot + 24 + k / 2 * (foot_h - 48)), 10, k * 5000);
+    }
+    Form ink = form(-140, 256, 0xDADAD2, 170).glowing(0xFFD9A0);
+
+    // The maker's plate, except that it is the game's.
+    int px = 76;
+    int size = 78;
+    if (m.w < 1480) {
+        px = 62;
+        size = 60;
+    }
+    if (m.tall) {
+        px = 78;
+        size = 78;
+    }
+    int pw = stroke_width("FIRST SOLO", size) + 74;
+    r.box(fx(px), fx(70), fx(pw), fx(size + 118), fx(10), form(fx(5), fx(2), 0xC9C8C0, 100).metallic(225).from_level(fx(7)));
+    for (int j = r.first(fx(75)); j < r.first(fx(size + 183)); j += 1) {
+        for (int i = r.first(fx(px + 5)); i < r.first(fx(px + pw - 5)); i += 1) {
+            // Brushed along its length.
+            int at = j * r.tw + i;
+            r.high[at] += g.at(r.mid(i) / 60, r.mid(j) / 2, 33) / 7;
+        }
+    }
+    Form engraved = form(-fx(2), 380, 0x15181A, 150);
+    r.letters("FIRST SOLO", fx(px + 42), fx(98), fx(size), fx(size) / 15, engraved);
+    r.letters("AVALON", fx(px + 43), fx(98 + size + 24), fx(32), 720, engraved);
+    r.letters("NO 1", fx(px + pw - 98), fx(98 + size + 31), fx(18), 330, engraved);
+    for (int k = 0; k < 4; k += 1) { screw(r, fx(px + 18 + k % 2 * (pw - 36)), fx(88 + k / 2 * (size + 82)), 6, k * 9000); }
+
+    for (int k = 0; k < 3; k += 1) { dial(m, r, fx(m.dial_x + k * m.dial_gap), fx(m.dial_y), k, ink); }
+
+    Stage s = m.stage;
+    Prop b = s.named(PANEL_BATTERY);
+    nut(r, fx(b.x), fx(b.y));
+    printed(r, "BATTERY", fx(b.x), fx(b.y - 168), 24, ink);
+    printed(r, "ON", fx(b.x), fx(b.y - 124), 19, ink);
+    printed(r, "OFF", fx(b.x), fx(b.y + 108), 19, ink);
+    Prop f = s.named(PANEL_FLIGHT);
+    printed(r, "FLIGHT", fx(f.x), fx(f.y - 168), 24, ink);
+    printed(r, "HELP", fx(f.x - 112), fx(f.y - 92), 19, ink);
+    printed(r, "FULL", fx(f.x), fx(f.y - 122), 19, ink);
+    printed(r, "WATCH", fx(f.x + 116), fx(f.y - 92), 19, ink);
+    for (int k = 0; k < 3; k += 1) { tick(r, fx(f.x), fx(f.y), flight_turn(k), 82, 94, 480, ink); }
+    r.disc(fx(f.x), fx(f.y), fx(80), form(-fx(2), fx(2), 0x14171A, 140).from_level(fx(7)));
+    Prop n = s.named(PANEL_NOISE);
+    printed(r, "SOUND", fx(n.x), fx(n.y - 168 + 44), 24, ink);
+    for (int k = 0; k <= 10; k += 1) { tick(r, fx(n.x), fx(n.y), knob_turn(k), 60, 60 + 8 + k, 380, ink); }
+    r.disc(fx(n.x), fx(n.y), fx(56), form(-fx(2), fx(2), 0x14171A, 140).from_level(fx(7)));
+    Prop z = s.named(PANEL_START);
+    // Hazard stripes round the one thing that cannot be taken back.
+    r.box(fx(z.x - 96), fx(z.y - 96), fx(192), fx(192), fx(12), form(fx(2), fx(2), 0xD8B12C, 130).from_level(fx(7)));
+    for (int j = r.first(fx(z.y - 94)); j < r.first(fx(z.y + 94)); j += 1) {
+        for (int i = r.first(fx(z.x - 94)); i < r.first(fx(z.x + 94)); i += 1) {
+            int along = (r.mid(i) + r.mid(j)) % fx(34);
+            if (along < fx(17) && g.cloud(r.mid(i), r.mid(j), fx(12), 2, 81) < 185) { r.rgb[j * r.tw + i] = 0x17181A; }
+        }
+    }
+    r.box(fx(z.x - 74), fx(z.y - 78), fx(148), fx(156), fx(10), form(-fx(3), fx(2), 0x222628, 120));
+    printed(r, "ENGINE", fx(z.x), fx(z.y - 140), 24, ink);
+    r.box(fx(z.x - 60), fx(z.y - 88), fx(120), fx(16), fx(6), form(fx(10), fx(7), 0x8E918F, 80).metallic(220).rounded());
+    wear(r, g, 0x9BA1A3, 380, 900);
+    return r;
+}
+
+int flight_turn(int v) { return (v - 1) * 9000; }
+
+void tick(Relief r, int x, int y, int turn, int from, int to, int half, Form f) {
+    int c = cos16(turn - 16384);
+    int s = sin16(turn - 16384);
+    r.strokes(stroke4(x + c * from / 256, y + s * from / 256, x + c * to / 256, y + s * to / 256), half, f);
+}
+
+void nut(Relief r, int x, int y) {
+    List<int> p = new List<int>();
+    for (int i = 0; i < 6; i += 1) {
+        p.push(x + cos16(i * 10923) * 40 / 256);
+        p.push(y + sin16(i * 10923) * 40 / 256);
+    }
+    r.disc(x, y, fx(48), form(fx(2), fx(2), 0x8A8D8C, 110).metallic(220).from_level(fx(7)));
+    r.shape(p, form(fx(9), fx(4), 0xA5A8A6, 84).metallic(235));
+    r.disc(x, y, fx(24), form(fx(5), fx(5), 0x9A9D9B, 80).metallic(235).rounded());
+    r.disc(x, y, fx(16), form(-fx(9), fx(3), 0x0C0D0E, 200));
+}
+
+// Needles run from lower left, over the top, to lower right.
+int needle_turn(int v, int most) { return v * 46000 / int_max(1, most) - 23000; }
+
+void dial(Menu m, Relief r, int x, int y, int which, Form ink) {
+    int n = m.dial_r;
+    r.ring(x, y, fx(n), fx(9), form(fx(9), fx(8), 0x24282A, 90).rounded().from_level(fx(7)));
+    r.disc(x, y, fx(n - 8), form(-fx(3), fx(2), 0x0B0D0E, 135).from_level(fx(4)));
+    for (int k = 0; k < 4; k += 1) { screw(r, x + cos16(8192 + k * 16384) * (n + 22) / 256, y + sin16(8192 + k * 16384) * (n + 22) / 256, 6, k * 3000); }
+    if (which == 0) {
+        for (int k = 0; k < 60; k += 1) { if (k % 5 != 0) { tick(r, x, y, k * 65536 / 60, n - 17, n - 14, 180, ink); } }
+        for (int k = 1; k <= 12; k += 1) {
+            int a = k * 65536 / 12;
+            tick(r, x, y, a, n - 24, n - 14, 420, ink);
+            if (k % 3 == 0) { printed(r, $"{k}", x + sin16(a) * (n - 42) / 256, y - cos16(a) * (n - 42) / 256 - fx(9), 18, ink); }
+        }
+        return;
+    }
+    for (int k = 0; k <= 20; k += 1) {
+        int a = needle_turn(k, 20);
+        if (k % 2 == 0) { tick(r, x, y, a, n - 26, n - 14, 420, ink); } else { tick(r, x, y, a, n - 20, n - 14, 240, ink); }
+        if (k % 4 == 0) { printed(r, $"{k / 2}", x + sin16(a) * (n - 42) / 256, y - cos16(a) * (n - 42) / 256 - fx(8), 16, ink); }
+    }
+    if (which == 1) {
+        for (int k = 0; k < 12; k += 1) { tick(r, x, y, needle_turn(180 + k * 2, 200), n - 12, n - 9, 500, form(0, 256, 0xC92B20, 150).glowing(0xFF3020)); }
+        printed(r, "ENGINE", x, y + fx(n * 42 / 100), 15, ink);
+        printed(r, "X 10", x, y + fx(n * 62 / 100), 12, ink);
+    } else {
+        printed(r, "BEST", x, y + fx(n * 42 / 100), 15, ink);
+        printed(r, "X 100", x, y + fx(n * 62 / 100), 12, ink);
+    }
+}
+
+Relief card(Menu m) {
+    Relief r = new_relief(230, 310, m.dens);
+    Grain g = m.grain;
+    r.box(fx(8), fx(26), fx(214), fx(276), fx(8), form(fx(4), fx(2), 0xE9E2CC, 205));
+    r.box(fx(64), fx(4), fx(102), fx(44), fx(8), form(fx(14), fx(7), 0x9A9D9B, 70).metallic(235).rounded());
+    Form ink = form(0, 256, 0x1C2226, 190);
+    Form pen = form(0, 256, 0x23408A, 180);
+    printed(r, "CHECKLIST", fx(115), fx(66), 21, ink);
+    r.strokes(stroke4(fx(24), fx(98), fx(206), fx(98)), 240, ink);
+    r.letters("1 BATTERY", fx(28), fx(116), fx(18), 300, ink);
+    r.letters("2 FLIGHT", fx(28), fx(154), fx(18), 300, ink);
+    r.letters("3 START", fx(28), fx(192), fx(18), 300, ink);
+    scratch_words(r, g, "HOW TO FLY", fx(30), fx(240), fx(24), 380, 5, pen);
+    scratch(r, g, stroke4(fx(30), fx(276), fx(192), fx(273)), 330, 400, 1, 9, pen);
+    return r;
+}
+
+export void menu_step(Menu m) {
+    Stage s = m.stage;
+    s.step();
+    m.tick += 1;
+    if (m.cold > 0) { m.cold -= 1; }
+    if (s.pointing) {
+        m.hand_x.to = fx(s.px);
+        m.hand_y.to = fx(s.py);
+    } else if (s.focus >= 0) {
+        m.hand_x.to = fx(s.props[s.focus].x - 40);
+        m.hand_y.to = fx(s.props[s.focus].y - 60);
+    }
+    m.hand_x.step();
+    m.hand_y.step();
+    bool on = s.named(PANEL_BATTERY).value != 0;
+    m.lever.to = -256;
+    if (on) {
+        m.lever.to = 256;
+        m.on_for += 1;
+        m.power += (256 - m.power) / 16;
+        if (m.power < 256 && m.tick % 4 == 0) { m.power += 1; }
+    } else {
+        m.on_for = 0;
+        m.power -= (m.power + 7) / 8;
+    }
+    m.lever.step();
+    m.choose.to = flight_turn(s.named(PANEL_FLIGHT).value);
+    m.choose.step();
+    m.noise.to = knob_turn(s.named(PANEL_NOISE).value);
+    m.noise.step();
+    // The needles try their whole length first, then say what they know.
+    m.minute.to = 0;
+    m.engine.to = needle_turn(0, 1);
+    m.score.to = needle_turn(0, 1);
+    if (on) {
+        m.minute.to = 65536;
+        if (m.on_for < 55) {
+            m.engine.to = needle_turn(1, 1);
+            m.score.to = needle_turn(1, 1);
+        } else { m.score.to = needle_turn(m.best, 1000); }
+    }
+    if (m.leaving > 20) { m.engine.to = needle_turn(66, 100) + sin16(m.tick * 2100) / 160; }
+    m.minute.step();
+    m.engine.step();
+    m.score.step();
+    m.cover.to = 0;
+    if (m.open) { m.cover.to = 256; }
+    m.cover.step();
+    m.button.to = 0;
+    if (m.leaving > 0 && m.leaving < 26) { m.button.to = 256; }
+    m.button.step();
+    if (m.leaving > 0) {
+        m.leaving += 1;
+        // 100 and how it is to be flown: 0 with help, 1 in full, 2 watched.
+        if (m.leaving == 210) { s.act(100 + PANEL_START, s.named(PANEL_FLIGHT).value); }
+    }
+}
+
+export void menu_chose(Menu m, int id) {
+    if (id != PANEL_START || m.leaving > 0) { return; }
+    if (!m.open) {
+        m.open = true;
+    } else if (m.stage.named(PANEL_BATTERY).value == 0) { m.cold = 150; } else {
+        m.leaving = 1;
+        m.stage.shut = true;
+    }
+}
+
+export string menu_line(Menu m) {
+    Stage s = m.stage;
+    if (m.leaving > 0) { return ""; }
+    if (m.cold > 0) { return "Nothing. The battery is off."; }
+    if (s.focus < 0) { return ""; }
+    Prop p = s.props[s.focus];
+    if (p.id == PANEL_BATTERY && p.value != 0) { return "On. All lights and needles checked."; }
+    if (p.id == PANEL_FLIGHT) {
+        if (p.value == 0) { return "Help: she keeps herself steady and you steer."; }
+        if (p.value == 1) { return "Full: every control is yours."; }
+        return "Watch: sit back and be flown round.";
+    }
+    if (p.id == PANEL_START && m.open) { return "Press to start the engine."; }
+    return p.hint;
+}
+
+export List<int> menu_frame(Menu m) {
+    Show o = new_show();
+    Stage s = m.stage;
+    int lit = m.power * 200 / 256;
+    int run = ramp(20, 200, m.leaving);
+    o.lay(S_PANEL, fx(m.w / 2), fx(m.h / 2), 0, 256, 256, 0, 256, lit);
+    int y = fx(m.dial_y);
+    int turn = m.minute.at;
+    o.lay(S_THIN, fx(m.dial_x), y, (turn / 256) * (m.minutes % 720 * 65536 / 720) / 256, 256, 256, 0, 256, lit);
+    o.lay(S_NEEDLE, fx(m.dial_x), y, (turn / 256) * (m.minutes % 60 * 65536 / 60) / 256, 210, 256, fx(3), 256, lit);
+    o.lay(S_NEEDLE, fx(m.dial_x + m.dial_gap), y, m.engine.at, 256, 256, 0, 256, lit);
+    o.lay(S_NEEDLE, fx(m.dial_x + m.dial_gap * 2), y, m.score.at, 256, 256, 0, 256, lit);
+    int ly = m.dial_y + m.dial_r + 54;
+    for (int k = 0; k < 4; k += 1) {
+        // Each comes on in turn, and all of them for the test.
+        int on = 0;
+        if (m.on_for > 8 + k * 7) { on = m.power * 3 / 2; }
+        if (m.on_for > 80 && k == 0) { on = m.power / 5; }
+        if (m.on_for > 80 && k == 3 && !m.open) { on = 0; }
+        o.lay(S_LIGHTS + k, fx(m.dial_x + m.dial_gap) + fx((k * 2 - 3) * 66), fx(ly + 14), 0, 256, 256, fx(7), 256, on);
+    }
+    Prop b = s.named(PANEL_BATTERY);
+    int up = m.lever.at;
+    o.lay(S_LEVER, fx(b.x), fx(b.y) - up * 48, 0, 256 + (256 - int_abs(up)) / 6, up, fx(16) + (256 - int_abs(up)) * 14, 256, 0);
+    Prop f = s.named(PANEL_FLIGHT);
+    o.lay(S_BIG, fx(f.x), fx(f.y), m.choose.at, 256, 256, fx(8), 256, lit);
+    Prop n = s.named(PANEL_NOISE);
+    o.lay(S_SMALL, fx(n.x), fx(n.y), m.noise.at, 256, 256, fx(8), 256, lit);
+    Prop c = s.named(PANEL_LIST);
+    o.lay(S_CARD, fx(c.x), fx(c.y - 12), 650, 256, 256, fx(9), 256, 0);
+    Prop z = s.named(PANEL_START);
+    int blink = 0;
+    if (m.open && m.power > 60) { blink = 150 + sin16(m.tick * 700) / 800; }
+    if (m.leaving > 0) { blink = 360; }
+    int press = 256 - m.button.at / 16;
+    o.lay(S_BUTTON, fx(z.x), fx(z.y + 4), 0, press, press, fx(5) - m.button.at * 3, 256, blink);
+    // The cover turns over about its top edge: it shortens, stands up, and lies back.
+    int tip = 256 - m.cover.at * 390 / 256;
+    if (int_abs(tip) > 5) { o.lay(S_COVER, fx(z.x), fx(z.y - 80) + tip * 80, 0, 256 + (256 - int_abs(tip)) / 7, tip, fx(12) + (256 - int_abs(tip)) * 30, 256, 0); }
+    // The hand holds a small lamp; the panel's own light and the dawn do the rest.
+    o.lamp(m.hand_x.at, m.hand_y.at, fx(230), 1000, 1250, 1130, 920, 0);
+    o.lamp(fx(m.w / 2), fx(-500), fx(700), 2400, 70 + m.power / 2 + run * 4, 84 + m.power / 2 + run * 3, 120 + m.power / 3 + run * 2, 0);
+    o.sky(24 + m.power / 16 + run / 6, 29 + m.power / 18 + run / 7, 38 + m.power / 20 + run / 9);
+    if (!m.calm) { o.shake = run * (1 + ramp(20, 60, m.leaving) / 128) / 2; }
+    o.white = ramp(172, 214, m.leaving);
+    return o.pack();
+}
