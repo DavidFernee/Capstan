@@ -299,7 +299,7 @@ After `make native`: `research/keel-cloth/check.sh`.
 | Twelve swimsuits and seven briefs on nineteen women, slight to very full | None of 310,757 places inside anybody by more than about a millimetre; front meets back in one seam underneath, without a break; at least 67 mm wide between the legs; the layer beneath is whole |
 | A suit out of the sea | Holds 101 ml; 22 after eight minutes of sun and breeze, 1 after half an hour more |
 | Running at 10 km/h: how much less moves than with nothing | Everyday 34 to 50 percent; for the gym 62; for running 70 and 71. Stretchier or narrower straps, softer cloth and a shallower band each hold less |
-| 1,932 women and bras: every size in the grid, heights, ages, shapes, uneven, after surgery, with child | Bands 8 to 42 and cups AA to M; none out of order. 64 flagged: nearly all a cup beyond K on the smallest band, or a place under a millimetre inside at bands 40 and 42 |
+| 1,932 women and bras: every size in the grid, heights, ages, shapes, uneven, after surgery, with child | Bands 8 to 42 and cups AA to M; none out of order. 14 flagged, all of them one case: the largest bust (cup M) on the slightest body, where a few places come inside and one row of cloth is pulled apart |
 
 81 checks in all. Tolerances were chosen here, not taken from a standard.
 
