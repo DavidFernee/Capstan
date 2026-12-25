@@ -963,6 +963,74 @@ neither of those a pair of antagonists has nothing to settle against. Gravity on
 segment-mass fractions, is the next piece, and until it is there this part of the library says which way a joint goes
 and not where it stops.
 
+## What a range of movement lets somebody do
+
+Everything above asks what the body can be posed into. A clinic asks the reverse, and it is the question a
+measurement is taken for: this person's knee bends to ninety-five degrees — what does that stop them doing?
+
+`lib/clinic/reach.cap` answers it. A range on its own means nothing to anybody; a range set against the published
+norm for that age and sex, and against what ordinary daily tasks were measured to take, is a report. Both halves are
+measured things, so the comparison is not between a measurement and a guess. The task figures come from studies that
+put goniometers on people while they did the thing: Laubenthal, Smidt and Kettelkamp (1972) on thirty normal men
+going up and down stairs, sitting, tying a shoe and lifting, who concluded that those activities between them want
+more than ninety degrees of knee flexion; and Rowe and others (2000), who found walking and slopes under ninety,
+stairs and chairs between ninety and a hundred and twenty, and a bath about a hundred and thirty-five.
+
+Asked about a knee measured at 95°, with nothing else measured, it reports:
+
+    walk on the level      within reach
+    climb stairs           within reach
+    go down stairs         within reach
+    sit down in a chair    within reach
+    rise from a chair      within reach (by nothing to spare: the task wants 95.0)
+    tie a shoelace         short by 11.0 degrees at the knee
+    get into a bath        short by 40.0 degrees at the knee
+
+against a norm for a man of forty of 137.7°, so the clinic's own figure is a shortfall of 42.7°. The norm alone does
+not say what that costs him; the task list does, and it says that most of ordinary life is intact and the last two
+items are not.
+
+Three things in this file were written by the compiler rather than by me, and all three were improvements.
+
+**The shortfall, not the verdict.** The function began as a list of the task names out of reach. CWE-252 counts a
+struct's fields one at a time, and it objected that the list dropped the two numbers the previous step had gone to
+the trouble of working out. It was right: a shoelace out of reach by two degrees of knee is a different clinical
+picture from one out of reach by forty, and the first comes back with a few weeks of work.
+
+**Nothing discarded.** The second version built a record for every task and kept only the failures. It objected
+again, to the throwing away, and was right a second time — within reach by half a degree is worth seeing, and a list
+of only the failures hides how close the rest came. So every task is reported and a shortfall of nought means
+reached.
+
+**The joint that limits it.** Taking the worse of two joints by an if-statement leaves the other joint's record unread
+on one branch, which CWE-252 counts as ignoring part of a result. The branch that drops a field is exactly where a
+shortfall goes missing from a report, so the comparison is a named helper taking both, which reads both.
+
+### Nothing measured and nothing published is not a finding
+
+The range table stops at sixty-nine, because the population Soucie and colleagues measured stopped there, and past
+that it gives no norm rather than a guess. My code turned that honest refusal into a shortfall equal to the whole of
+what each task wanted — so a woman of eighty, with nothing measured, came back unable to walk, climb stairs, sit
+down or stand up. It was caught only because a test printed the list and it was plainly absurd.
+
+That is the same fault this library has produced at every turn, in a new place: a reader that quietly supplies a
+number where the body supplies none. The joints' z, the hip carrying the hand, the ribs judged by height, the pelvic
+tilt missed by three readers, the muscle carrier — and now a missing norm read as zero movement. The fix is a
+`known` flag that every consumer must read, and a test that fails if it is taken away. A clinical report has three
+states, not two: within reach, short by this much, and cannot say. The third is the one that gets dropped, and it is
+the one whose absence does harm, because a report that says a person cannot walk will be believed.
+
+A measurement still answers for somebody of eighty, since it is a measurement of them and owes nothing to a table.
+
+### What the numbers said, against what I expected
+
+I wrote the test for this expecting an older woman to be the one who falls short of a bath. She clears it. Women's
+knee flexion is the greater at every age in the CDC figures, and it is a man of sixty-five who falls short of exactly
+one task in the list — getting into a bath, by 2.1° — which is the task that gets grab rails fitted. I had the test
+the wrong way round until the numbers said so, which is the fourth claim in this README that measurement has
+corrected rather than confirmed.
+
+
 ## Sources
 
 - Breathing: the alveolar ventilation equation and round textbook stores and drives. Sugar: R. Bergman and others' minimal model (1979). Warmth: the two-node model of A. P. Gagge and others (1971), with 5.28 W/K through the flesh and 1.163 W/K for each litre an hour of skin blood.

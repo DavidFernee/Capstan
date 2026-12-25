@@ -1904,3 +1904,109 @@ test "a muscle with parts that pull different ways is given its parts, and each 
     assert(back.len()>=1);
     assert(named_among(back,"left deltoid, back part"));
 }
+
+// What a range of movement lets somebody do. The clinical question is the reverse of everything above: not what the
+// body can be posed into, but what a measured joint stops a person doing. The figures for the tasks come from
+// studies that measured normal people doing them (Laubenthal 1972, Rowe 2000), and the norms from the population
+// tables the range table already holds, so the comparison is between two measured things and not between a
+// measurement and a guess.
+test "what a range of movement allows" {
+    GrownUp g=grown_up(40);
+    // Nobody measured: the person is given the published norm for their age and sex. A young man clears every daily
+    // task in the list, which is the sanity check - if the norms did not cover ordinary life the table would be wrong.
+    List<Reading> none_=new List<Reading>();
+    List<Beyond> man=how_far_short(none_,false,g);
+    assert(man.len()>=7);
+    int worst=0;
+    for(int i=0;i<man.len();i+=1){if(man[i].short_>worst){worst=man[i].short_;}}
+    assert(worst==0);
+    // A man of sixty-five has a knee norm of 132.9 degrees against the 135 that getting into a bath was measured to
+    // take, so he falls about two degrees short of that one task and of nothing else. A woman of the same age clears
+    // it: women's knee flexion is the greater at every age in this table, which is what Soucie and colleagues
+    // measured. I had expected the opposite and written the test the other way round until the numbers said so.
+    List<Beyond> oldman=how_far_short(none_,false,grown_up(65));
+    int over=0;string which_="";int by=0;
+    for(int i=0;i<oldman.len();i+=1){
+        if(oldman[i].short_>0){over+=1;which_=oldman[i].task;by=oldman[i].short_;}
+    }
+    assert(over==1);
+    assert(which_=="get into a bath");
+    assert(by>10&&by<40);
+    List<Beyond> oldwoman=how_far_short(none_,true,grown_up(65));
+    for(int i=0;i<oldwoman.len();i+=1){assert(oldwoman[i].short_==0);assert(oldwoman[i].known);}
+    // Past sixty-nine the range table gives no norm, because the population it comes from stopped there. Nothing
+    // measured and nothing published must read as a question that cannot be answered, never as a shortfall. Before
+    // the known field existed this came back short of every task by the whole of what the task wanted, which read as
+    // a person who could not walk.
+    List<Beyond> past=how_far_short(none_,true,grown_up(80));
+    assert(past.len()>=7);
+    for(int i=0;i<past.len();i+=1){
+        assert(!past[i].known);
+        assert(past[i].short_==0);
+    }
+    // And a measurement answers for somebody that old, since it is a measurement of them and owes nothing to a table.
+    List<Reading> taken=new List<Reading>();
+    taken.push(reading(Movement.KneeBend,1000));
+    List<Beyond> hers=how_far_short(taken,true,grown_up(80));
+    bool bath_known=false;int bath_short=0;
+    for(int i=0;i<hers.len();i+=1){
+        if(hers[i].task=="get into a bath"){bath_known=hers[i].known;bath_short=hers[i].short_;}
+    }
+    assert(bath_known);
+    assert(bath_short==350);
+    // A knee that bends to 95 degrees, which is a common figure after a replacement before rehabilitation has run.
+    // Walking, stairs and chairs are all within reach; a shoelace and a bath are not.
+    List<Reading> hurt=new List<Reading>();
+    hurt.push(reading(Movement.KneeBend,950));
+    List<Allowed> can=what_they_can_do(hurt,false,g);
+    bool walked=false;bool laced=false;bool bathed=false;bool rose=false;
+    for(int i=0;i<can.len();i+=1){
+        Allowed c=can[i];
+        int left=c.needs-c.got;
+        bool ok=c.can;
+        string t=movement_called(c.wants);
+        if(t=="bend the knee"){
+            if(c.task=="walk on the level"){walked=ok;}
+            if(c.task=="rise from a chair"){rose=ok;}
+            if(c.task=="tie a shoelace"){laced=ok;assert(left>100&&left<120);}
+            if(c.task=="get into a bath"){bathed=ok;assert(left==400);}
+        }
+    }
+    assert(walked);assert(rose);assert(!laced);assert(!bathed);
+    // Against the norm for a man of forty the same knee is short by 42.7 degrees, which is the number a clinic
+    // records. The task list says what that costs him; the norm alone does not.
+    Against ag=against_norm(hurt,Movement.KneeBend,false,g);
+    assert(movement_called(ag.what)=="bend the knee");   // the row asked for is the row that came back
+    assert(ag.got==950);
+    assert(ag.usual==1377);          // a man of forty, not the 141.9 of a young woman
+    assert(ag.short_==427);
+    // A measurement of a movement nobody took is answered by the norm, so the shortfall is nought and not the whole
+    // range: a clinic that measured only the knee has said nothing about the hip, and must not be read as having
+    // found it immobile.
+    Against hip=against_norm(hurt,Movement.HipForward,false,g);
+    assert(movement_called(hip.what)=="carry the thigh forwards");
+    assert(hip.short_==0);
+    assert(hip.got>1300);
+    // Every task names a movement the range table has a figure for. Without this a task could name a movement with no
+    // norm, and the comparison would silently measure against nothing.
+    List<Task> ts=daily_tasks();
+    for(int i=0;i<ts.len();i+=1){
+        Task t=ts[i];
+        assert(t.needs>0);
+        assert(t.lower_);
+        bool known=false;
+        if(let r=usual_range(t.wants,false,g)){known=r>0;}
+        assert(known);
+        assert(movement_called(t.wants)!="");
+    }
+    // One line per task, whatever joints it wants, and the joint reported is the one that falls furthest short.
+    List<Beyond> short_=how_far_short(hurt,false,g);
+    for(int i=0;i<short_.len();i+=1){
+        for(int k=0;k<short_.len();k+=1){if(k!=i){assert(short_[i].task!=short_[k].task);}}
+    }
+    bool lace_knee=false;
+    for(int i=0;i<short_.len();i+=1){
+        if(short_[i].task=="tie a shoelace"){lace_knee=short_[i].limits=="bend the knee";}
+    }
+    assert(lace_knee);            // the knee at 95, not the hip, which is at its norm
+}

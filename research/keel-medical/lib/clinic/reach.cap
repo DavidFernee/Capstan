@@ -1,0 +1,128 @@
+// Keel medical library: clinic/reach. What a person's range of movement lets them do.
+//
+// Everything in motion/ has been about what a body can be posed into. The clinical question is the other way round
+// and is the one a measurement is taken for: this person's knee bends ninety degrees - what does that stop them
+// doing? A range on its own means nothing to anybody. A range set against the published norm for their age and sex,
+// and against what ordinary daily tasks are measured to need, is a report.
+//
+// The task figures are from studies of normal people doing the thing while the joint was measured. Laubenthal,
+// Smidt and Kettelkamp (1972) put electrogoniometers on thirty normal men going up and down stairs, sitting, tying a
+// shoe and lifting, and concluded that the activities between them want more than ninety degrees of knee flexion.
+// Rowe and others (2000) measured the same kind of thing with flexible electrogoniometry and found walking and
+// slopes under ninety degrees, stairs and chairs between ninety and a hundred and twenty, and a bath about a
+// hundred and thirty-five.
+//
+// These are small studies of people without complaints, and the same task done another way wants a different angle:
+// somebody who sits down with the leg swung out to the side needs less knee than somebody who sits square. So a
+// figure here is what the task took in those studies, not a threshold anybody has to clear.
+export struct Task { string name;Movement wants;int needs;bool lower_; }
+export Task task_(string name,Movement wants,int needs,bool lower_){
+    return new Task{name:name,wants:wants,needs:needs,lower_:lower_};
+}
+export List<Task> daily_tasks(){
+    List<Task> t=new List<Task>();
+    t.push(task_("walk on the level",Movement.KneeBend,670,true));
+    t.push(task_("walk on the level",Movement.HipForward,490,true));
+    t.push(task_("climb stairs",Movement.KneeBend,830,true));
+    t.push(task_("climb stairs",Movement.HipForward,680,true));
+    t.push(task_("go down stairs",Movement.KneeBend,900,true));
+    t.push(task_("sit down in a chair",Movement.KneeBend,930,true));
+    t.push(task_("rise from a chair",Movement.KneeBend,950,true));
+    t.push(task_("rise from a chair",Movement.HipForward,1030,true));
+    t.push(task_("tie a shoelace",Movement.KneeBend,1060,true));
+    t.push(task_("tie a shoelace",Movement.HipForward,1260,true));
+    t.push(task_("squat down",Movement.HipForward,1200,true));
+    t.push(task_("get into a bath",Movement.KneeBend,1350,true));
+    return t;
+}
+// What this person has of a movement: what they were measured at, where a measurement was taken, and otherwise the
+// published norm for their age and sex. A clinic measures a few joints and not thirty-two.
+export struct Reading { Movement what;int got; }
+export Reading reading(Movement what,int got){return new Reading{what:what,got:got};}
+export int? holds_(List<Reading> ms,Movement m,bool woman,GrownUp age){
+    for(int i=0;i<ms.len();i+=1){if(ms[i].what==m){return ms[i].got;}}
+    return usual_range(m,woman,age);
+}
+// Whether a measured range is short of the norm for that age and sex, and by how much. A range is only meaningful
+// against the right norm: the same ninety degrees of knee is unremarkable in a woman of seventy and a real loss in
+// a man of thirty, and the table underneath this knows the difference. It also knows where it stops - the population
+// Soucie and colleagues measured ran to sixty-nine - and past that it gives no norm at all rather than a guess, so
+// known is false and got and usual mean nothing.
+export struct Against { Movement what;int got;int usual;int short_;bool known; }
+export Against against_norm(List<Reading> ms,Movement m,bool woman,GrownUp age){
+    int got=0;bool had=false;
+    if(let r=holds_(ms,m,woman,age)){got=r;had=true;}
+    int usual=0;bool normal=false;
+    if(let r=usual_range(m,woman,age)){usual=r;normal=true;}
+    int short_=usual-got;if(short_<0){short_=0;}
+    if(!had||!normal){short_=0;}
+    return new Against{what:m,got:got,usual:usual,short_:short_,known:had&&normal};
+}
+// Which daily tasks this person's ranges allow, and which they do not, and by how many degrees. A task is listed
+// once for each movement it wants, because a task can be out of reach at the knee and within reach at the hip and
+// the two want different answers.
+//
+// known false means the question cannot be answered, not that the answer is no. Before this field existed, a person
+// over sixty-nine - for whom the range table rightly gives no norm - came back short of every task by the whole of
+// what the task wanted, which read as a person who could not walk. A test printed that and it was plainly absurd,
+// which is the only reason it was caught. Nothing measured and nothing published is not a finding.
+export struct Allowed { string task;Movement wants;int needs;int got;bool can;bool known; }
+export List<Allowed> what_they_can_do(List<Reading> ms,bool woman,GrownUp age){
+    List<Task> ts=daily_tasks();
+    List<Allowed> out_=new List<Allowed>();
+    for(int i=0;i<ts.len();i+=1){
+        Task t=ts[i];
+        int got=0;bool known=false;
+        if(let r=holds_(ms,t.wants,woman,age)){got=r;known=true;}
+        out_.push(new Allowed{task:t.name,wants:t.wants,needs:t.needs,got:got,can:known&&got>=t.needs,known:known});
+    }
+    return out_;
+}
+// Every daily task with how far short this person falls of it, in tenths of a degree, and the joint that limits it.
+// A shortfall of nought with known true means the task is within reach; known false means nothing is on record for
+// the joints it wants. One line per task, however many joints it wants: the joint that falls furthest short is the
+// one that decides it, and the one a clinic would work on.
+//
+// The shape of this function is the compiler's doing, twice over. It began as a list of the names out of reach, and
+// CWE-252 - which counts a struct's fields one at a time - objected that it dropped the two numbers saying by how
+// much. A shoelace out of reach by two degrees of knee is a different clinical picture from one out of reach by
+// forty, and the first comes back with a few weeks of work, so the objection was right. The second version built a
+// record for every task and threw away the ones within reach, and it objected again, to the throwing away. It was
+// right a second time: within reach by half a degree is worth seeing, and a list of only the failures hides how
+// close the rest came. So nothing is discarded and nought means reached.
+export struct Beyond { string task;string limits;int short_;bool known; }
+// Whichever of two joints falls further short. A helper rather than a comparison written in place, because taking
+// the larger of two records by an if-statement leaves the other record unread on one branch, and CWE-252 counts
+// that as ignoring part of a result; passing a value as an argument reads it.
+export string worse_of(string m1,int short1,string m2,int short2){
+    if(short1>=short2){return m1;}
+    return m2;
+}
+export int more_of(int one,int two){if(one>=two){return one;}return two;}
+export bool on_record_(bool one,bool two){return one&&two;}
+export List<Beyond> how_far_short(List<Reading> ms,bool woman,GrownUp age){
+    List<Allowed> all=what_they_can_do(ms,woman,age);
+    List<Beyond> out_=new List<Beyond>();
+    for(int i=0;i<all.len();i+=1){
+        Allowed a=all[i];
+        int short_=a.needs-a.got;
+        if(a.can){short_=0;}
+        if(short_<0){short_=0;}
+        if(!a.known){short_=0;}
+        string name=a.task;
+        string limits=movement_called(a.wants);
+        bool known=a.known;
+        bool seen=false;
+        for(int k=0;k<out_.len();k+=1){
+            if(out_[k].task==name){
+                seen=true;
+                out_[k]=new Beyond{task:name,
+                                   limits:worse_of(limits,short_,out_[k].limits,out_[k].short_),
+                                   short_:more_of(short_,out_[k].short_),
+                                   known:on_record_(known,out_[k].known)};
+            }
+        }
+        if(!seen){out_.push(new Beyond{task:name,limits:limits,short_:short_,known:known});}
+    }
+    return out_;
+}
