@@ -12,6 +12,8 @@ A court, a ball that flies and bounces, strings, eight strokes with the hand on 
 
 ![The same moment from the main camera](images/rally-from-the-main-camera.jpg)
 
+![The umpire in the high chair, and one of the ball crew kneeling by the net post](images/umpire.jpg)
+
 ## How each stroke is held
 
 A handle has eight sides, 45 degrees each. `gripped_for_(stroke)` gives the grip of each hand, and the arm is worked out from it, so that the palm is on the side of the handle it should be on.
@@ -42,16 +44,17 @@ Act x=player_at(FOREHAND_DRIVE,paints());   // a player on a blue court, for the
 
 - `programs/player_photo STROKE LATER SAMPLES WIDE [TURN]` photographs a player, or the hand on the racquet from close by. It takes minutes and up to 2 GB.
 - `programs/run_photo STROKE PART SAMPLES WIDE` photographs a player on the way to a stroke of the rally.
-- `programs/arena_photo CAMERA W H SAMPLES THRIFT [FROM TO [MINUTES [PLAYERS]]]` takes the arena from one of seven places. MINUTES 1140 and later is a night session under lamps. It takes 3 to 6 GB, so share a picture out between two at most on a 16 GB computer.
-- `programs/moment.sh OUT.ppm MS CAMERA W H SAMPLES` takes the rally at a moment, both players and the ball on the court. It writes each player to a file with the athletes (`programs/figure`), then stands them in the arena.
-- `programs/film.sh OUT.rgb FROM MANY RATE CAMERA W H SAMPLES` films a stretch of the rally. It makes both players once, which takes a minute or two, and then a few seconds for each frame of them; the pictures take most of the time.
+- `programs/arena_photo CAMERA W H SAMPLES THRIFT [FROM TO [MINUTES [PLAYERS]]]` takes the arena from one of eight places. MINUTES 1140 and later is a night session under lamps. It takes 3 to 6 GB, so share a picture out between two at most on a 16 GB computer.
+- `programs/moment.sh OUT.ppm MS CAMERA W H SAMPLES` takes the rally at a moment, with both players, the ball, the umpire and the ball crew. It writes each player to a file with the athletes (`programs/figure`) and everybody else once (`programs/crew`), then stands them in the arena.
+- `programs/film.sh OUT.rgb FROM MANY RATE CAMERA W H SAMPLES` films a stretch of the rally. It makes everybody once, which takes a minute or two, and then a few seconds for each frame of them; the pictures take most of the time.
 - `programs/settle STROKE ROUNDS` moves a racquet's path until the wrist and elbow are easy with its grip.
 - `check.sh` builds everything natively, needs no pictures, and runs the checks.
 
 ## What it does not do
 
 - **One foot is always down.** Players run in quick steps, so nobody sprints flat out, slides or splits, and there is no split step in a rally. How quick the steps are and how the arms swing is supposed, not measured.
-- **Clothes do not swing in a film.** `lib/cast` makes each player once and carries them by their bones, so cloth goes with the skin under it. A still is dressed afresh for its moment. There is no umpire, no line judge and no ball children, and players are kept apart from each other but not checked against the net or the chairs.
+- **Clothes do not swing in a film.** `lib/cast` makes each player once and carries them by their bones, so cloth goes with the skin under it. A still is dressed afresh for its moment. Players are kept apart from each other but not checked against the net.
+- **The umpire and the ball crew keep still.** Nobody follows the ball with their eyes or fetches one. `programs/crew_checks` holds them clear of the net, the chair, the benches and the wall by their bones, not by every fold of their clothes. The ball crew are all grown up, and there are no line judges because the Australian Open has called its lines by camera since 2021.
 - **The wrist on the forehand volley** is bent 63° from straight as the ball is met; published volleys have 16 to 23. It is no check, because it would fail.
 - The racquet's shaft and whole frame are checked against the head, trunk, legs and the arms, each taken as a round bar. They are not in Keel's physics engine yet, which now holds that nothing goes through anything; clothes are not checked.
 - Strokes are technique only. Nothing here says how good a player is or how fast they are able to swing.
