@@ -1,0 +1,43 @@
+// Keel library: physics/afloat. What is loose about a ship as she founders: it stays where it is until the deck is too steep for it, slides, brings up
+// against her side, and when the sea reaches it floats off, or is drawn under with her and comes up again.
+//   Drift d=drift(item,from,ms,moves);     every frame of it: d.at(frame), d.lies(frame)
+// A thing under water is pushed up by the weight of the water it displaces and held back by its drag; near a sinking hull the water itself goes down with
+// her. A spar that comes up end first leaps, and falls back. Assumed: friction on a wet deck, drag, and how the water moves about her.
+export struct Loose { P3 at_;int kind;int long_;int wide;int thick;int density;int face; }      // where it is stowed, in her own axes, mm; mm; kg/m3; which way it lies, 4096ths
+export struct Moves { List<int> y;List<int> roll;List<int> pitch; }                                      // of the ship, every frame: how high she is, mm; how she lies, millionths of a radian
+export struct Drift { List<int> x;List<int> y;List<int> z;List<int> turn_;List<int> tip;int off;int slid; }   // in the level world about her middle, mm; its heading and how far one end is up, 4096ths; the frame in which it left her, and in which it first moved
+export const int DRIFT_RATE=24;const int DECK_GRIP=480;                       // the slope it will lie on, thousandths: some 26 degrees
+// From her axes to the level world, and back. The same as physics/founder makes of her.
+export P3 to_level(P3 p,int y,int roll,int pitch){int sr=sine_of(roll)/100;int cr=cosine_of(roll)/100;int sp=sine_of(pitch)/100;int cp=cosine_of(pitch)/100;int u=(p.y*cr-p.z*sr)/10000;return p3((p.x*cp-u*sp)/10000,(u*cp+p.x*sp)/10000+y,(p.z*cr+p.y*sr)/10000);}
+export P3 to_ship(P3 q,int y,int roll,int pitch){int sr=sine_of(roll)/100;int cr=cosine_of(roll)/100;int sp=sine_of(pitch)/100;int cp=cosine_of(pitch)/100;int h=q.y-y;int u=(h*cp-q.x*sp)/10000;return p3((q.x*cp+h*sp)/10000,(u*cr+q.z*sr)/10000,(q.z*cr-u*sr)/10000);}
+export Drift drift(Loose l,Moves m,int half,int fore,int aft,int seed){ // half: her half breadth where it can slide to; fore, aft: as far as it can go along her
+    Drift d=new Drift{x:new List<int>(),y:new List<int>(),z:new List<int>(),turn_:new List<int>(),tip:new List<int>(),off:-1,slid:-1};
+    int sx=l.at_.x*1000;int sz=l.at_.z*1000;int sy=l.at_.y;int vsx=0;int vsz=0;P3 was=l.at_;int x=0;int y=0;int z=0;int vx=0;int vy=0;int vz=0;int turn_=l.face;int whirl=0;int tip=0;int vt=0;
+    for(int t=0;t<m.y.len();t+=1){
+        int roll=m.roll[t];int pitch=m.pitch[t];
+        if(d.off<0){
+            // On her deck. Down it is the way the ground falls: along her by her trim, across her by her heel.
+            int gx=-sine_of(pitch)/1000;int gz=sine_of(roll)/1000;int slope=m_isqrt(gx*gx+gz*gz);if((slope>DECK_GRIP||(d.slid>=0&&slope>DECK_GRIP*7/10))){if(d.slid<0){d.slid=t;}int a=m_max((slope-DECK_GRIP*7/10)*9810/1000,0);vsx+=a*1000/DRIFT_RATE*gx/m_max(slope,1);vsz+=a*1000/DRIFT_RATE*gz/m_max(slope,1);}else{vsx=vsx/2;vsz=vsz/2;}
+            sx+=vsx/DRIFT_RATE;sz+=vsz/DRIFT_RATE;int w=(half-l.wide)*1000;if(m_abs(sz)>w){sz=m_clamp(sz,-w,w);vsz=-vsz/6;vsx=vsx*7/10;}if(sx<fore*1000||sx>aft*1000){sx=m_clamp(sx,fore*1000,aft*1000);vsx=-vsx/6;}
+            P3 p=to_level(p3(sx/1000,sy,sz/1000),m.y[t],roll,pitch);if(t==0){was=p;}vx=(p.x-was.x)*DRIFT_RATE*1000;vy=(p.y-was.y)*DRIFT_RATE*1000;vz=(p.z-was.z)*DRIFT_RATE*1000;was=p;x=p.x*1000;y=p.y*1000;z=p.z*1000;
+            int c=m_cos(turn_&4095);int n=m_sin(turn_&4095);tip=(gx*-c+gz*-n)/16384*652/1000;                                  // it lies as the deck does
+            if(p.y< -l.thick/2-60-dice(seed,3)*500/1023){d.off=t;vx=vx*6/10;vz=vz*6/10;whirl=(dice(seed,5)-512)*2;}
+        }else{
+            for(int q=0;q<4;q+=1){
+                // Of its length, what is under; a long thing on end is only partly in.
+                int reach=m_abs(m_sin(tip&4095))*l.long_/32768+l.thick/2+20;int wave_=70*m_sin((t*4096/(DRIFT_RATE*5)+seed*377)&4095)/16384;int under=m_clamp((reach+wave_*1-y/1000)*1000/(2*reach),0,1000);
+                int far=m_isqrt(m_abs(x/1000*(x/1000)+z/1000*(z/1000))/100)*10;int pull=0;if(m.y[t]>-24000&&under>900){int fell=(m.y[t]-m.y[m_max(t-1,0)])*DRIFT_RATE;pull=fell*m_max(1024-far*1024/16000,0)/1024*m_max(20000+m.y[t],0)/20000*6/10;}      // the water goes down after her
+                int rel=vy/1000-pull;int area=m_max(l.wide,60)*m_max(l.long_*(16384-m_abs(m_sin(tip&4095))*8/10)/16384,l.wide)/1000;int kg=m_max(l.long_/10*l.wide/10*l.thick/10/1000*l.density/1000,1);
+                int hold=0;if(under>0){hold=m_abs(rel)*area/1000*under/1000*560/(kg+l.long_/10*l.wide/10*l.thick/10/1000);}int up=9810*(under*1025/l.density-1000)/1000*10/(10+under*1025/l.density/200);
+                int dt=DRIFT_RATE*4;vy+=up*1000/dt;int ease_=m_min(hold+under*8/10,60000);vy=(vy/100*(dt*1000/(dt+ease_/1000))/10)+pull*0;if(pull!=0){vy+=pull*1000/dt*m_min(ease_/1000,dt)/m_max(dt,1);}
+                // Thrown outward by what boils up under it, and stopped by the sea; then it goes with the wind.
+                int out_=0;if(far>0&&far<14000&&under>300){out_=1500*(14000-far)/14000;}int calm=m_max(dt*1000-under*1600/1000*1000/1000,0);vx=vx/1000*(calm/dt)+x/m_max(far,1000)*out_/dt;vz=vz/1000*(calm/dt)+z/m_max(far,1000)*out_/dt+under*90/1000*1000/dt/4;
+                // Each end finds its own level.
+                int s=m_sin(tip&4095);vt+=-s*under/1000*l.long_/m_max(l.long_+800,1)*9/dt/10;vt=vt*(dt*10-under*22/1000)/(dt*10);tip+=vt/dt;
+                x+=vx/dt;y+=vy/dt;z+=vz/dt;}
+            whirl=whirl*995/1000+(dice(seed+t/40,7)-512)/40;turn_+=whirl/DRIFT_RATE;
+        }
+        d.x.push(x/1000);d.y.push(y/1000);d.z.push(z/1000);d.turn_.push(turn_&4095);d.tip.push(tip);
+    }
+    return d;
+}

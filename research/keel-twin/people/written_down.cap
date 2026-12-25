@@ -3,6 +3,7 @@
 //
 // Built from research/keel-athletes, whose names clash with this library's: the two meet in the file alone (lib/land/somebody reads it).
 // How many corners and triangles, then the corners, nine numbers each, then the triangles. A corner is its place (1/32 mm), its normal (1/16384), its colour, what it is made of, and which piece it is part of:
+// Hair is cropped on a man and in a bun on a woman, to go under a hat.
 //   0 the head and neck, from between the eyes: x to their left, y up, z forward;
 //   1, 2 the left hand and the right, from the wrist: x along the hand, y towards the first finger, z the way the palm looks.
 int count_(Tainted a,int most){for(int i=0;i<=most;i+=1){if(a==$"{i}"){return i;}}return -1;}
@@ -13,13 +14,21 @@ Table table_(){return new Table{l:new List<CsvText>(),now_:"",n:0,corners:0,tri:
 struct Grasp { P3 o;P3 x;P3 y;P3 z; }
 // Which way a hand lies, from its bones and nothing else: from the wrist to the middle knuckle, and across to the first finger's. The fingers close towards the palm.
 Grasp grasp(Rig r,int i){P3 o=r.hand[i].o;P3 first=r.rods[(i*15+0)*2];P3 mid=r.rods[(i*15+3)*2];P3 last=r.rods[(i*15+9)*2];P3 tip=r.rods[(i*15+5)*2+1];P3 x=one_long(less(mid,o));P3 a=less(first,last);int d=dot_(a,x);P3 y=one_long(p3(a.x-((x.x*d)>>20),a.y-((x.y*d)>>20),a.z-((x.z*d)>>20)));P3 z=one_long(across_both(x,y));if(dot_(less(tip,mid),z)<0){z=less_(z);}return new Grasp{o:o,x:x,y:y,z:z};}
+// Keel's hair is tens of thousands of hairs, up to nine million triangles. Of those one in so many is kept, at every fifth place along it, and made a lock as wide as LOCK. Seen from a few steps off it covers as the whole does.
+const int LOCKS=4200;const int LOCK=150;
+void locks_(Table w,Carved f,Rig r,Paints p,int fore){int many=0;int n=f.pos.len()/6;for(int i=0;i<n;i+=1){if(f.grain[i*6+1]==0){many+=1;}}int every=m_max(many/LOCKS,1);int hair=0;int i=0;while(i<n){int to=i+1;while(to<n&&f.grain[to*6+1]!=0){to+=1;}hair+=1;if(hair%every==0){int step=m_max((to-i)/9,1);int last=-1;for(int e=i;e<to;e+=step){if(e+step>=to){e=to-1;}
+            P3 a=p3(f.pos[e*6],f.pos[e*6+1],f.pos[e*6+2]);P3 b=p3(f.pos[e*6+3],f.pos[e*6+4],f.pos[e*6+5]);P3 side=one_long(less(b,a));P3 mid=p3((a.x+b.x)/2,(a.y+b.y)/2,(a.z+b.z)/2);int half=LOCK/2;if(e==to-1){half=LOCK/6;}P3 q=r.head.back(mid);P3 out_=one_long(p3(q.x,q.y+600,q.z+2300));
+            Look_ see=new Look_{r:0,g:0,b:0,rough:0,shine:0,sheen:0,bump:0,through:0};seen_as(p,see,f.parts[0],f.grain[e*6],f.grain[e*6+1],f.grain[e*6+2],0,0,0,mid.x,mid.y,mid.z,60,true);int rgb=(bright(see.r)<<16)|(bright(see.g)<<8)|bright(see.b);
+            for(int k=-1;k<=1;k+=2){P3 v=r.head.back(along_by(mid,side,k*half));w.add($"{v.x},{v.y},{v.z-fore},{out_.x>>6},{out_.y>>6},{out_.z>>6},{rgb},{OF_HAIR},0\n");w.corners+=1;}
+            if(last>=0){w.tri.push(last);w.tri.push(last+1);w.tri.push(last+2);w.tri.push(last+1);w.tri.push(last+3);w.tri.push(last+2);}last=w.corners-2;}}i=to;}
+    println($"hair: {many} hairs, one in {every} kept");}
 int bright(int v){return m_clamp(whole_root_(m_max(v,0)*16),0,255);}
 int main(){
     List<Tainted> l=args(3,8,40);if(l.len()!=2){return 2;}int who=count_(l[0],5000);int fine=count_(l[1],6000);if(who<0||fine<1000){return 2;}
     if(let here=host_start_directory("write,create")){
-        Paints p=paints();Athlete a=anyone(who,p);a.coarse=fine;a.pose=rest_pose();a.minded=none;Camera_ c=camera_at(p3(0,0,100000),p3(0,0,0),100,20,p);a.enter(c);Rig r=a.rig;lay_fingers(a.b,r);
+        Paints p=paints();Athlete a=anyone(who,p);a.coarse=fine;int cut=CROP;if(a.b.woman){cut=BUN;}a.hairdo=barbered(cut,a.hair,a.grey,a.b.melanin,a.l.seed);a.pose=rest_pose();a.minded=none;Camera_ c=camera_at(p3(0,0,100000),p3(0,0,0),100,20,p);a.enter(c);Rig r=a.rig;lay_fingers(a.b,r);
         Table w=table_();int per=PER_MM*(a.b.tall*1000/1750)/1000;List<Grasp> g=new List<Grasp>();g.push(grasp(r,0));g.push(grasp(r,1));int fore=a.face.eye_z+a.face.eye_r;int kinds=0;
-        for(int i=0;i<c.l.len();i+=1){Carved f=c.l[i].f;if(f.parts.len()==0){continue;}int m=f.parts[0].matter;if(m!=OF_SKIN&&m!=OF_EYEBALL&&m!=OF_TOOTH&&m!=OF_HAIR){continue;}if(m==OF_HAIR&&f.of_.len()>60000){println($"hair of {f.of_.len()} triangles left out");continue;}
+        for(int i=0;i<c.l.len();i+=1){Carved f=c.l[i].f;if(f.parts.len()==0){continue;}int m=f.parts[0].matter;if(m!=OF_SKIN&&m!=OF_EYEBALL&&m!=OF_TOOTH&&m!=OF_HAIR){continue;}if(m==OF_HAIR&&f.of_.len()>60000){locks_(w,f,r,p,fore);continue;}
             int n=f.pos.len()/3;List<int> piece=new List<int>(n,-1);List<int> to=new List<int>(n,-1);
             for(int k=0;k<n;k+=1){P3 q=p3(f.pos[k*3],f.pos[k*3+1],f.pos[k*3+2]);P3 h=r.head.back(q);if(m!=OF_SKIN){if(far_apart(q,r.head.o)<320*per){piece[k]=0;}continue;}
                 if(h.y>-255*per&&h.y<330*per&&m_abs(h.x)<150*per&&m_abs(h.z)<260*per&&r.chest.back(q).y>r.chest.back(r.neck.o).y-75*per){piece[k]=0;}

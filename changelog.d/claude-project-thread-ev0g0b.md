@@ -2,9 +2,16 @@
   pieces of Keel's digital twins now build and pass their checks on one branch. The renderer draws
   window glass, flames and airfields in one picture. `research/keel-twin/MAKING-A-TWIN.md` says how to
   make the next twin from the parts that exist. Capstan only. The language is unchanged.
-- **Research prototype: eight great places, and two real ways into a Black Hawk.** St Patrick's and St Paul's
+- **Research prototype: fifteen great places, and two real ways into a Black Hawk.** St Patrick's and St Paul's
   Cathedrals, the State Library's domed reading room, the Shrine of Remembrance and the front of Parliament House are held to
-  their published sizes. Flinders Street Station, Melbourne Town Hall
-  and the General Post Office are outlines: almost no size of them was found published.
-  People boarding are now checked against how far real hips and knees bend. The Hawkei
-  passes too. The PC-21 does not yet, and its checks say so.
+  their published sizes, and so are Princes Bridge
+  and the Manchester Unity Building. Flinders Street Station, Melbourne Town Hall, the
+  General Post Office, the Old Treasury, the State Library's front, Government House, the Royal Arcade and the Old Melbourne Gaol are outlines: almost no size of them was found published.
+  People boarding are now checked against how far real hips and knees bend. The Hawkei,
+  the Chinook and the PC-21 pass too. Whoever gets in has the head, neck, hands and hair of Keel's newer people.
+  The crews on the warships' decks are those people from head to foot,
+  and every way of getting in now suits the newer bodies' sizes as well as the old.
+  The newer people are now drawn in uniform part of the way into the Black Hawk, the Hawkei and the PC-21,
+  read from tables that the clothing library writes.
+- **Fixed in a research prototype: rough things in the furniture pictures no longer shine white at a slant.** Far sand and plaster
+  facing a low sun keep their colour. Polished things look as they did.

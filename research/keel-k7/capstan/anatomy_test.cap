@@ -52,7 +52,10 @@ string measured(Person k){
     // The upper arm and the forearm are taken with the elbow bent, the fist closed and the muscle hard.
     List<int> bent=new List<int>();for(int i=0;i<54;i+=1){bent.push(j[i]);}bent[15]=elbow.x-262;bent[16]=elbow.y;bent[17]=elbow.z;List<int> hard=muscles_of(bent,0,1024,0);
     int upper=0;for(int i=550;i<=750;i+=50){upper=m_max(upper,girth(on_arm(limb,false,i,hard)));}int fore=0;for(int i=80;i<=360;i+=70){fore=m_max(fore,girth(on_arm(limb,true,i,hard)));}
-    Soup n=soup();neck(n,k);return o+$" {upper} {fore} {girth(on_arm(limb,true,930,idle))} {girth(level_band(n,15280,15320))}";
+    // Callipers on the bare head: across it above the ears, and from between the brows to the back of it. Then how far round it is, where that is most.
+    int broad=0;int back=-10000;for(int y=16500;y<=17450;y+=50){for(int go=600;go<=2048;go+=32){P3 q=head_fine(k,y,go);broad=m_max(broad,q.z/2);back=m_max(back,q.x/4);}}
+    int round_=0;for(int y=16800;y<=17100;y+=100){Tape brow=new Tape{a:new List<int>(),b:new List<int>()};for(int go=-2048;go<2048;go+=64){P3 q=head_fine(k,y,go);brow.a.push(q.x/4);brow.b.push(q.z/4);}round_=m_max(round_,girth(brow));}
+    Soup n=soup();neck(n,k);return o+$" {upper} {fore} {girth(on_arm(limb,true,930,idle))} {broad} {back-head_fine(k,16720,0).x/4} {round_} {girth(level_band(n,15280,15320))}";
 }
 // How far apart the two halves of a limb are where they meet, at the worst, and the two sides of the trunk from each other.
 string seams(Build f){
