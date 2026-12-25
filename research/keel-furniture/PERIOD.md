@@ -1,6 +1,6 @@
 # Egypt and Palestine, about 1917: what each piece rests on
 
-`lib/levant.cap` and `lib/stations.cap` make forty-two pieces for the houses, cafes, offices and camps of the campaign. Each carries its own account in `piece().rests`, which begins with one of four words:
+`lib/levant.cap`, `lib/stations.cap` and `lib/camp.cap` make fifty pieces for the houses, cafes, offices and camps of the campaign. Each carries its own account in `piece().rests`, which begins with one of four words:
 
 - **MEASURED**: the size is that recorded for a real object, of the time or earlier.
 - **PHOTOGRAPHED**: drawn from a photograph of the place and time, looked at closely. Its size is judged by eye from the people beside it.
@@ -24,9 +24,9 @@ A piece made to another size says `NOT AS RECORDED` first.
 | `coffee_house_bench()` | Described: wooden benches at Cairo coffee-houses. Size and pattern supposed | [V&A O1298979](https://collections.vam.ac.uk/item/O1298979/), about 1887 to 1908; [Wellcome 25224i](https://wellcomecollection.org/works/gfnrj2gu), 1871 |
 | `terrace_table()` | Photographed: a hotel terrace in Cairo, about March 1915. An oblong white top on scrolled wrought iron. That the top is marble is supposed | [AWM C02157](https://www.awm.gov.au/collection/C949) |
 | `wicker_armchair()` | Photographed: the same terrace, with four officers of the Medical Corps sitting in them. Dark, open work, with a plaited rim, a lattice below it and ball feet | [AWM C02157](https://www.awm.gov.au/collection/C949) |
-| `camp_table()` | In part measured: thirteen slats, 625 mm long. The rest is supposed | Top of C. B. B. White's camp table, [AWM C1018840](https://www.awm.gov.au/collection/C1018840), of the time of the South African war |
+| `camp_table()` | In part measured: twenty slats, each 800 mm long, under khaki canvas; two locking bars. The legs are drawn from the museum's photograph: four sides of crossed struts joined by brackets. Depth and height are supposed | C. B. B. White's folding table, about 1914, thought to be the one on which the evacuation of Anzac was written out: [top, AWM REL29684.001](https://www.awm.gov.au/collection/C974496), [legs, REL29684.002](https://www.awm.gov.au/collection/C986290) |
 | `trestle_table()` | In part measured: 183 x 72.5 cm. Height and trestles supposed | [Christopher Clarke 82379](https://campaignfurniture.com/long-portable-campaign-table), perhaps from a barrack room |
-| `camp_bed()` | Described; size supposed. **The bed described is of the Second World War** | AWM C1175241. Folding stretchers with the Light Horse about 1916: AWM P10519.007.003 |
+| `camp_bed()` | Measured, 200 x 78 cm, 55 high at the head, canvas 186 x 61 cm and 35 from the ground. The date is the dealer's. The trellis, and the foot's height, are drawn by choice | An officer's 'Cabinetta', W and S, Wales: dealer's record, [Vinterior 76988055](https://www.vinterior.co/furniture/beds/bed-frames/antique-ww1-military-officers-cabinetta-folding-campaign-bed-1900s-sku76988055) |
 | `brazier()` | Described; size and shape supposed | Lane |
 | `basin_and_ewer()` | Described: 14 in wide, 14 in high | Lane |
 | `water_jar()` | The porous grey earth is described; the large jar's size and shape are supposed | Lane |
@@ -57,6 +57,20 @@ A piece made to another size says `NOT AS RECORDED` first.
 
 **The room sets** (`lib/suites.cap`) are otherwise supposed: what a clerk, a ward or a shopkeeper in Beersheba had about him was not found. The remount depot has its own tents, trough and smithy, on `lane/keel/remount-depot`, and nothing here repeats them.
 
+## In the field
+
+| Piece | Standing | Source |
+|---|---|---|
+| `dug_table()` | Photographed: Shellal, May 1917, 3rd Light Horse Regiment. Size judged by eye from the four men | [AWM P10691.013](https://www.awm.gov.au/collection/C1292173), captioned "Note round table" |
+| `bivouac_sheet()` | Photographed: behind the men in the same picture. Size judged by eye | The same |
+| `packing_case()` `covered_box()` | Photographed: Palestine, about 1918. A trooper sits on an upended case; he and his horse are at a cloth-covered table. That a box is under the cloth is judged by eye | [AWM P00812.015](https://www.awm.gov.au/collection/C50439) |
+| `camel_tank()` | Photographed: a fantassie of the Australian Camel Corps, about 1916 to 1917, of riveted galvanised iron with a brass cap on a chain. Its record gives nine gallons and no measurements: it is drawn to hold nine gallons, and a check measures it | [AWM REL/09747](https://www.awm.gov.au/collection/C116032) |
+| `campaign_chair()` | In part measured: a canvas back 34.5 x 41.5 cm on uprights 58.4 cm long. The seat and legs do not survive and are supposed | C. B. B. White's folding chair, Gallipoli: [AWM C974493](https://www.awm.gov.au/collection/C974493) |
+| `canvas_bucket()` | Described: green canvas, a tarred rope through brass eyelets. Size supposed | Australian Light Horse, 1917: [AWM REL22201.009](https://www.awm.gov.au/collection/C268417) |
+| `dixie()` | Described: three gallons, a pan and a lid that serves as a dish; oval. It is drawn to hold three gallons, and a check measures it. Proportions supposed | [Australian Army Museum of WA](https://collectionswa.net.au/items/41558445-96f6-42aa-8f2d-4a23d2e03e80); the oval, [AWM C1221259](https://awm.gov.au/collection/C1221259) |
+
+**The camp picture is supposed as a whole.** The pit, the sheets, the case and the tank are each from a photograph, but not all from one; and White served at Gallipoli and in France, so his table and chair stand in for some other officer's.
+
 ## The piano in the Wazza
 
 On Good Friday, 2 April 1915, Australian and New Zealand troops wrecked houses in the brothel quarter of Cairo, and a piano went into the street.
@@ -74,5 +88,5 @@ On Good Friday, 2 April 1915, Australian and New Zealand troops wrecked houses i
 Still wanted:
 
 - any photograph of an Ottoman office, or of any furnished room in Beersheba, before or after October 1917: none was found;
-- a dated camp bed and camp table of 1914 to 1918, and the Army & Navy Stores catalogue with its sizes;
+- the Army & Navy Stores catalogue of about 1914 with its sizes, and any measured bucket, dixie or fantassie;
 - S. Amiry and V. Tamari, *The Palestinian Village Home*, for stools, chests and storage;

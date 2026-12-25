@@ -5,7 +5,8 @@
 set -eu
 cd "$(dirname "$0")/../.."; N=research/keel-furniture; mkdir -p "$N/build"
 . "$N/sources.sh"
-make_() { out=$1; shift; build/capstanc-native native --strict --release --root . --rt lib/native/rt.cap -o "$N/build/$out" "$@"; chmod 700 "$N/build/$out"; }
+# What an earlier run built is removed first, so that a build that fails cannot pass on an old program.
+make_() { out=$1; shift; rm -f "$N/build/$out"; build/capstanc-native native --strict --release --root . --rt lib/native/rt.cap -o "$N/build/$out" "$@" && chmod 700 "$N/build/$out"; }
 bad=0
 make_ checks $PICTURES "$N/programs/checks.cap"; "$N/build/checks" || bad=1
 make_ hello $PICTURES "$N/programs/hello.cap"; make_ catalogue $PICTURES "$N/programs/catalogue.cap"; make_ rooms $PICTURES "$N/programs/rooms.cap"; make_ levant $PICTURES "$N/programs/levant.cap"
