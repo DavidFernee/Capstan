@@ -32,7 +32,9 @@ test "taint checker rejects laundering across renamed bindings and neutral sourc
             assert(assurance_checker_case(start + "string leaked = " + name + "; return 0; }", "CWE-20"));
             assert(assurance_checker_case(start + "Tainted copied = " + name + "; string leaked = copied; return 0; }", "CWE-20"));
             assert(assurance_checker_case(start + "Html page = escape_html(taint(\"<p>\")) + " + name + "; return 0; }", "CWE-116"));
-            assert(assurance_checker_case(start + "Tainted copied = " + name + "; return copied.len(); }", ""));
+            assert(assurance_checker_case(start + "Tainted copied = " + name + "; Tainted int size = copied.len(); if (size > 4) { println(\"long\"); } return 0; }", ""));
+            // An outside length keeps its label, so main may not return it. This refusal carries no CWE code.
+            assert(!assurance_checker_case(start + "Tainted copied = " + name + "; return copied.len(); }", ""));
             assert(assurance_checker_case(start + "Html page = escape_html(" + name + "); return 0; }", ""));
         }
     }
