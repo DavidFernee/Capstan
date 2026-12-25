@@ -3,3 +3,5 @@
   rounder and decks are planked to the side.
 - Research prototype: the four tall ships sail live in the browser (`research/keel-twin/tallships/build_web.sh`): helm, tack, wear, six views, crew at
   the braces with the line in their hands. Sails are trimmed only until they would touch the shrouds, and new checks hold sails, spars and crew clear.
+- Research prototype: James Craig, Sydney's iron barque of 1874, joins the tall ships (`research/keel-twin/tallships/james_craig.cap`), with an iron hull, 21
+  sails and spars at their published lengths. Duyfken, Endeavour and Lady Nelson have spars from published tables where these were found.

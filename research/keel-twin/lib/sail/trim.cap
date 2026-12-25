@@ -6,12 +6,15 @@ export int spread_out(Tallship q,int x){for(int i=0;i<q.castles.len();i+=1){Cast
 export P3 shroud_head(Stick m,int side){return p_add(mast_top(m,m.hounds-80),0,0,side*m.r*8/10);}
 // The upper of the two blocks a shroud ends in, i counted from forward.
 export P3 deadeye(Tallship q,Hull h,Stick m,int i,int side){int far=m_max(spread_out(q,m.x),spread_out(q,m.x+m.shrouds*SHROUD_GAP));return p_add(railing_at(h,m.x+120+i*SHROUD_GAP,side,230+far),0,170,0);}
+// Where the shrouds of a topmast are set up: on the edge of the top.
+export P3 upper_foot(Stick m,int k,int side){return p_add(mast_top(m,m.hounds),(k-1)*m.r*2,30,side*m.r*42/10);}
 const int ROOM=70;                              // mm of air asked for between cloth and rigging
 // What a sail must stay clear of: every shroud, some of the ratlines between them, and the backstays; two ends each.
 List<P3> in_the_way(Tallship q,Hull h){
     List<P3> l=new List<P3>();for(int k=0;k<q.masts.len();k+=1){Stick m=q.masts[k];for(int side=-1;side<=1;side+=2){P3 top=shroud_head(m,side);P3 a=deadeye(q,h,m,0,side);P3 z=deadeye(q,h,m,m.shrouds-1,side);
         for(int i=0;i<m.shrouds;i+=1){l.push(top);l.push(deadeye(q,h,m,i,side));}for(int i=0;i<8;i+=1){l.push(p_mix(a,top,i,9));l.push(p_mix(z,top,i,9));}
-        if(!m.pole){l.push(p_add(mast_top(m,m.top-1300),-m.r*15/10,0,0));l.push(railing_at(h,m.x+300+m.shrouds*SHROUD_GAP,side,120));}}}return l;
+        for(int e=0;e<3&&!m.pole;e+=1){l.push(p_add(mast_top(m,m.top-1300),-m.r*15/10,0,0));l.push(upper_foot(m,e,side));}
+    }List<P3> b=backstays(q,h,m);for(int i=0;i<b.len();i+=1){l.push(b[i]);}}return l;
 }
 int volume(P3 a,P3 b,P3 c){return a.x*(b.y*c.z-b.z*c.y)+a.y*(b.z*c.x-b.x*c.z)+a.z*(b.x*c.y-b.y*c.x);}
 // Whether the line from p to q goes through a triangle.
@@ -35,7 +38,11 @@ bool fouls(Tallship q,Hull h,int i,Trimmed w,List<P3> l){
 }
 Trimmed alone(Tallship q,Hull h,int i,List<P3> l){int full=1000;for(int k=0;k<24;k+=1){Trimmed w=new Trimmed{brace:q.trimmed.brace*full/1000,lee:q.trimmed.lee,ease:q.trimmed.ease*full/1000};if(!fouls(q,h,i,w,l)){return w;}full-=40;}return new Trimmed{brace:0,lee:q.trimmed.lee,ease:q.trimmed.ease*40/1000};}
 // As near as this sail comes to how the ship is trimmed. Square sails on one mast go round together, the upper ones a little further.
-export Trimmed trim_of(Tallship q,Hull h,int i){
-    List<P3> l=in_the_way(q,h);Trimmed w=alone(q,h,i,l);match(q.sails[i]){case Square(m,_y,_half,_hd,_fh,_f){for(int z=0;z<q.sails.len();z+=1){if(z==i){continue;}match(q.sails[z]){case Square(m2,_y2,_h2,_d2,_f2,_g2){if(m2==m){w.brace=m_min(w.brace,alone(q,h,z,l).brace+45);}}else{}}}}else{}}return w;
+export Trimmed trim_of(Tallship q,Hull h,int i){Settled k=q.worked;if(k.sails.len()!=q.sails.len()||k.brace!=q.trimmed.brace||k.lee!=q.trimmed.lee||k.ease!=q.trimmed.ease){settle(q,h);}return k.sails[i];}
+void settle(Tallship q,Hull h){
+    List<P3> l=in_the_way(q,h);List<Trimmed> one=new List<Trimmed>();for(int i=0;i<q.sails.len();i+=1){one.push(alone(q,h,i,l));}
+    Settled k=q.worked;k.brace=q.trimmed.brace;k.lee=q.trimmed.lee;k.ease=q.trimmed.ease;k.sails=new List<Trimmed>();
+    for(int i=0;i<one.len();i+=1){int far=one[i].brace;int m=square_on(q,i);for(int z=0;z<one.len()&&m>=0;z+=1){if(z!=i&&square_on(q,z)==m){far=m_min(far,one[z].brace+45);}}k.sails.push(new Trimmed{brace:far,lee:one[i].lee,ease:one[i].ease});}
 }
+int square_on(Tallship q,int i){match(q.sails[i]){case Square(m,_y,_half,_hd,_fh,_f){return m;}else{}}return -1;}      // the mast a square sail is on, or less than nought
 export SailCut cut_of(Tallship q,Hull h,int i){return cut_with(q,h,i,trim_of(q,h,i));}

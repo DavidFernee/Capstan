@@ -1,5 +1,6 @@
 // Digital twins: sail/report. What is known of a Tallship, who says so, and what follows from it.
 export Kind wooden(){return new Kind{name:"wooden sailing ship",cm:760,transom:80,run_:60,counter:300,fine:1300,low:300,high:640,wall:200};}
+export Kind built_as(Tallship q){if(q.plated){return new Kind{name:"iron sailing ship",cm:900,transom:80,run_:60,counter:300,fine:1300,low:400,high:760,wall:200};}return wooden();}
 string gm_(int mm){if(mm<0){return "-"+show_2(-mm/10);}return show_2(mm/10);}
 // ---- under sail ----
 // Before the wind: the pull of her cloth against the drag of her hull (Holtrop 1984, which was made for longer, narrower ships: it says so itself).
@@ -18,7 +19,7 @@ export void told(Tallship q,Hull h,int full,int litres_){
     println("  so the ship herself is "+tonnes_of(k.hull)+", and "+tonnes_of(k.left)+" is left for ballast, stores, gear and people");
     println($"  metacentre {show_2(k.km/10)} m above the keel; stiffness (GM): "+gm_(k.gm)+" m with that low in the hold; "+gm_(k.bare)+" m if she were empty at the same draught");
     int area=sail_area_of(q,h);string s=$"  sails: {area/1000} m2 as laid out";if(let a=q.sail_area){s+=$", {a.said().as_cm2()/10000} m2 printed ("+a.source()+")";}println(s);
-    match(form_for(millimetres(h.post[4]-h.stem[4]),millimetres(q.shape.beam),millimetres(q.shape.draught),q.mass.said(),wooden())){case No_such_hull(cb,why){println($"  not sailed: block {cb}, "+why);}case Hull(f,cb){Hydro y=hydrostatics(f);Immersed im=immersed_of(f,y);Tow t=tow(im,H1984,sea_water());int arm=cloth_height(q,h)+q.shape.draught/2;
+    match(form_for(millimetres(h.post[4]-h.stem[4]),millimetres(q.shape.beam),millimetres(q.shape.draught),q.mass.said(),built_as(q))){case No_such_hull(cb,why){println($"  not sailed: block {cb}, "+why);}case Hull(f,cb){Hydro y=hydrostatics(f);Immersed im=immersed_of(f,y);Tow t=tow(im,H1984,sea_water());int arm=cloth_height(q,h)+q.shape.draught/2;
         println($"  block coefficient {show_3(cb)}; the middle of the cloth is {show_2(cloth_height(q,h)/10)} m up");
         for(int u=5;u<=15;u+=5){int v=running(t,area,u*1000);println($"  wind {u} m/s: before it, all sail set, {show_kn(millimetres_a_second(v))} knots; on the beam it would lay her over {lies_over(area,u*1000,arm,q.mass.said().as_kg(),k.gm)*573/10000} degrees");}
         match(within(im,knots(6,0))){case Inside{}case Outside(why){println("  the drag model says it is outside its range: "+why);}}}}

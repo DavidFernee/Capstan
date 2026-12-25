@@ -14,6 +14,7 @@ export struct Moulds {                            // mm; permille of the half br
     int stern;                                    // half breadth of the top of the transom, permille
     int tuck;                                     // the same at the wing transom, where the planking of the bottom ends
     int bluff;                                    // how round the bow is at the rail: 200 fine, 400 apple-cheeked
+    bool clipper;                                 // the stem hollow, reaching forward at the top, and not rounded into the keel
 }
 export enum Lines { Drawn(Hull h,int full,int litres), Refused_lines(string why) }
 // K7's table has eleven stations, too few to turn a round bow in: between the stem and the first station it could only draw a wedge. What the
@@ -37,7 +38,7 @@ Hull hull_of(Moulds q,int full){
         else{int u=qn(s-WIDEST,1000-WIDEST);w=1000-(1000-last[k]*1000/m_max(mid[k],1))*q_to(q_pow(u,qn(aft[k],100)),1000)/1000;}
         if(k==7){w=1000;}h.tab.push(m_max(w*mid[k]/1000,least));}}
     // The stem curves away from the keel; the sternpost is straight, and rakes.
-    int short_=q.stem_to_post-q.keel;int fwd=short_*q.bow_rake/1000;int aft_=short_-fwd;List<int> curve_=nums("0 60 130 260 390 540 740 1000");List<int> up=nums("1000 900 780 580 400 270 120 0");
+    int short_=q.stem_to_post-q.keel;int fwd=short_*q.bow_rake/1000;int aft_=short_-fwd;List<int> curve_=nums("0 60 130 260 390 540 740 1000");if(q.clipper){curve_=nums("0 330 570 740 830 885 935 1000");}List<int> up=nums("1000 900 780 580 400 270 120 0");
     for(int k=0;k<8;k+=1){h.stem.push(-q.stem_to_post/2+fwd*curve_[k]/1000);int over=0;if(k==0){over=q.overhang;}if(k==1){over=q.overhang/2;}h.post.push(q.stem_to_post/2-aft_+aft_*up[k]/1000+over);}
     h.bow=h.stem[0];h.stern=h.post[0];return h;
 }

@@ -1,6 +1,6 @@
-# Tall ship replicas
+# Tall ships
 
-Wooden sailing ships drawn, weighed and sailed from their published figures. One yard (`../lib/sail/`) builds them all; a ship is one short file here.
+Replicas, and restored ships, drawn, weighed and sailed from their published figures. One yard (`../lib/sail/`) builds them all; a ship is one short file here.
 
 | Ship | Where | Length, beam, draught, weight printed | Timber weight worked out | Before a 10 m/s wind |
 |---|---|---|---|---|
@@ -8,6 +8,7 @@ Wooden sailing ships drawn, weighed and sailed from their published figures. One
 | Endeavour, 1993 | Sydney | 33.3 m, 8.89 m, 3.60 m, 550 t | 119 t | 7.9 kn |
 | Lady Nelson, 1988 | Hobart | 16.7 m, 5.4 m, none, 60 t | 16 t | 7.6 kn |
 | Notorious, 2011 | Victoria | 17.5 m, 5.5 m, 2.1 m, 58 t | 12 t | 6.3 kn |
+| James Craig, 1874 | Sydney | 54.7 m, 9.54 m, 3.7 m, 1,500 t loaded | 229 t of iron and timber | 9.1 kn |
 
 `check.sh` builds the programs and checks them. `build/tallship_photo 0` prints everything known of the first ship: what is printed and by whom, what is
 supposed and why, and what is missing. `build/tallship_photo 0 1` draws her from view 1 in about a minute, most of it the crew (view 11 leaves them ashore and is much quicker); a sample count and strip numbers after that make
@@ -21,7 +22,7 @@ All four, by following light (16 samples): Duyfken, Endeavour, Lady Nelson and N
 
 ## Sailing them live
 
-`build_web.sh` makes a page that sails all four on Port Phillip Bay, in K7's renderer, into `build/web`. Serve that folder and open `tall-ships.html`. It needs Emscripten.
+`build_web.sh` makes a page that sails all of them on Port Phillip Bay, in K7's renderer, into `build/web`. Serve that folder and open `tall-ships.html`. It needs Emscripten.
 
 - `../lib/sail/figures.cap` works out what the sea and wind need to know from the ship as drawn: cloth, weight, stiffness, drag, and where her people stand.
 - `../lib/sail/underway.cap` sails her: helm, trim, tacking, wearing, missed stays, leeway, heel and way astern. The page only steers it and draws.
@@ -41,6 +42,7 @@ Two programs hold every ship to it, in all six sets, and `check.sh` runs both: `
 5. **Rig her.** Masts are sticks with a height and a rake; sails are square, lateen, gaff, stay or sprit. Shrouds, ratlines, stays, braces, sheets, blocks, footropes and reef points follow.
 6. **Fit her out.** `gear` is a list of what stands on deck and where: windlass, capstan, hatches, boats, guns, pin rails, stairs, anchors, lantern, flags, crew.
    Each kind is drawn once, in `../lib/sail/outfit.cap`; the windlass, hatches, wheel, casks and crew are K7's own.
+   An iron ship sets `plated`, and gets lapped plates, a round counter, open rails and more backstays from `../lib/sail/iron.cap`.
 7. **Run the checks and look at her.** Every ship in `fleet.cap` is held to her printed figures automatically.
 
 ## What each one taught
@@ -53,6 +55,9 @@ Two programs hold every ship to it, in all six sets, and `check.sh` runs both: `
 - **Fitting them out** (guns, boats, deck gear, blocks, crew) was done once, for all four; the next ship only lists what she has.
 - A deck was planked only 3.2 m either side of the middle, so Endeavour's showed black at the edges. Look at the widest ship as well as the first.
 - **Sailing them** showed what still pictures had hidden: most yards went through a mast or a shroud, and lateen yards hung on one side whatever the wind. Run `tallship_clips` on a new ship before looking at her.
+- **James Craig** is no replica but the ship herself, and the best documented: every yard, both lower masts, plates, frames and sail area are printed.
+  She needed an iron hull, a gaff topsail and topmast shrouds that the yards keep clear of. Her jibs, first drawn as big as their stays allow, made 1,426 m2 of sail;
+  cut to what is usual they make 1,189 against 1,100 printed. With 21 sails, working out the trim afresh for every rope took minutes, so it is now kept.
 - The weight check found a real mistake: some timbers have a soaked weight on record and some only a dry one, and mixing them made Huon pine heavier than oak.
   All are now taken dry.
 
@@ -63,6 +68,8 @@ Two programs hold every ship to it, in all six sets, and `check.sh` runs both: `
 - **Stiffness is probably high**, since everything unexplained is put low in the hold.
 - **Speeds are outside the drag model's range.** Holtrop's method was made for longer, narrower ships, and the program says so each time. One published
   [photo caption](https://southernwoodenboatsailing.com/news/duyfken-the-little-dove) has Duyfken at 8 knots, with no wind given.
+- **James Craig's weight afloat today is worked out, not printed.** The 1,500 t is loaded, at a deeper draught; 920 t at 3.7 m follows from her shape.
+- **No photograph has been compared.** Wikimedia Commons has many of all five ships, but refused the downloads.
 - **Colours are only partly sourced.** Duyfken's follow the painting guide of a kit of the replica. Notorious is finished in oil and tar, as printed. Endeavour's varnish,
   blue and gold follow a [kit of the original ship](https://www.astramodel.cz/manualy/K/kr-800774_endeavour_man.pdf); her bottom and red inside, and all of Lady Nelson's, are from memory.
 - **Deck layouts are by eye.** What each ship carries is partly printed; where it stands is not.
@@ -72,6 +79,8 @@ Two programs hold every ship to it, in all six sets, and `check.sh` runs both: `
 - Cotton canvas stands in for Duradon, whose makers publish weights but no strength. Duyfken's flax is taken from lighter cloths.
 
 Sources: [Duyfken](https://sea.museum/duyfken), [Endeavour](https://sea.museum/whats-on/our-fleet/hmb-endeavour/ship-specifications),
+[James Craig](https://shfmember.org.au/explore-the-fleet/our-operational-vessels/james-craig-1874-tall-ship/specifications/) and her
+[engineering heritage nomination](https://portal.engineersaustralia.org.au/system/files/engineering-heritage-australia/nomination-title/HRP.James%20Craig.Nomination.2%20Nov%202015.pdf),
 [Lady Nelson](https://ladynelson.org.au/ship/todays-lady-nelson), [Notorious](https://www.tradeaboat.com.au/news-reviews/5273-notorious-replica-of-a-15th-century-caravel).
 Lady Nelson's length with her bowsprit: tallship-fan.de.
 Fittings and spars: [Duyfken kit guide](https://www.modelerscentral.com/wp-content/uploads/2021/04/Duyfken-Instructions-V1.2.pdf),

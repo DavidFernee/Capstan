@@ -2,7 +2,8 @@
 """Put the ships' numbers (tallship_pack SHIP figures, one line each on standard input) into the page. Usage: fill.py PAGE < numbers > PAGE"""
 import json, sys
 ABOUT = (("duyfken", "Duyfken", "1999, after a Dutch ship of 1606"), ("endeavour", "Endeavour", "1993, after Cook's ship of 1768"),
-         ("lady-nelson", "Lady Nelson", "1988, after a colonial brig of 1800"), ("notorious", "Notorious", "2011, a caravel of about 1500"))
+         ("lady-nelson", "Lady Nelson", "1988, after a colonial brig of 1800"), ("notorious", "Notorious", "2011, a caravel of about 1500"),
+         ("james-craig", "James Craig", "1874, an iron barque, restored"))
 HEAD, STEPS, HELM, HAUL = 8, 25, 1, 2
 ships = []
 for (key, name, about), line in zip(ABOUT, sys.stdin, strict=True):

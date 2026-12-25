@@ -1,0 +1,45 @@
+// Digital twins: sail/iron. What an iron merchant ship of the 1870s has that a wooden one has not: lapped plates with riveted seams, a round
+// counter stern, open rails round her raised decks, and more backstays. A Tallship asks for them with `plated`.
+const int SEAMS=15;
+int paint_of(Tallship q,int l){if(l>4650){return q.dress.low;}if(l>3900){return q.dress.band;}return q.dress.side;}
+// In and out strakes: every other row of plates lies over the edges of its neighbours.
+export void plates(Soup s,Tallship q,Hull h,int side){
+    for(int j=0;j<SEAMS;j+=1){int l0=j*7168/SEAMS;int l1=(j+1)*7168/SEAMS;int over=0;int out_=0;if(j%2==0){over=26;out_=-15;}l0=m_max(l0-over,0);l1=m_min(l1+over,7168);int n=19;
+        for(int k=0;k<n;k+=1){int shift=j%2*10240/n/2;int a=m_max(k*10240/n-shift,0);int b=(k+1)*10240/n-shift;if(k==n-1){b=10240;}int tint=shade_by(paint_of(q,(l0+l1)/2),96+dice(j*17+k,side+9)*8/1023);int g=group(s);
+            for(int i=0;i<4;i+=1){int t0=a+(b-a)*i/4;int t1=a+(b-a)*(i+1)/4;quad(s,g,PAINT,tint,shell_at(h,l0,t0,side,out_),shell_at(h,l0,t1,side,out_),shell_at(h,l1,t1,side,out_),shell_at(h,l1,t0,side,out_),0,0,9,9);
+                if(out_<0){quad(s,0,PAINT,shade_by(tint,80),shell_at(h,l1,t0,side,out_),shell_at(h,l1,t1,side,out_),shell_at(h,l1,t1,side,0),shell_at(h,l1,t0,side,0),0,0,9,9);quad(s,0,PAINT,shade_by(tint,110),shell_at(h,l0,t0,side,0),shell_at(h,l0,t1,side,0),shell_at(h,l0,t1,side,out_),shell_at(h,l0,t0,side,out_),0,0,9,9);}}
+            if(b<10240&&j<11){tube(s,PAINT,shade_by(tint,84),shell_at(h,l0,b,side,out_-2),shell_at(h,l1,b,side,out_-2),7,7,4,false);}}}
+    int gi=group(s);for(int i=0;i<60;i+=1){int t0=60+i*10170/60;int t1=60+(i+1)*10170/60;quad(s,gi,PAINT,q.dress.inside_,shell_at(h,1100,t0,side,90),shell_at(h,1100,t1,side,90),shell_at(h,0,t1,side,90),shell_at(h,0,t0,side,90),0,0,9,9);}
+    // Bulwark stays, a rail of timber, and a half round moulding at the deck.
+    for(int i=2;i<44;i+=1){int t=i*10240/45;tube(s,PAINT,q.dress.inside_,shell_at(h,1060,t,side,430),shell_at(h,120,t,side,120),26,26,6,false);}
+    List<P3> r=new List<P3>();List<P3> m=new List<P3>();for(int i=0;i<=60;i+=1){r.push(p_add(shell_at(h,0,i*10240/60,side,40),0,25,0));m.push(shell_at(h,1000,i*10240/60,side,-20));}sweep(s,TIMBER,q.dress.rail,r,170,50);sweep(s,PAINT,q.dress.upper,m,45,55);
+}
+// The counter: abaft the sternpost the sides run on round in half an ellipse, wide at the rail and drawn in to nothing at the tuck.
+export int past(Hull h,int l){return shell_at(h,l,10240,1,0).z*78/100;}
+export P3 round_at(Hull h,int l,int a,int out_){P3 e=shell_at(h,l,10240,1,0);return p3(e.x+(past(h,l)+out_)*m_cos(a)/16384,e.y,(e.z+out_)*m_sin(a)/16384);}      // a: 0 right aft, 1024 port side, -1024 starboard
+export void round_stern(Soup s,Tallship q,Hull h){int rows=16;int n=20;int g=group(s);
+    for(int j=0;j<rows;j+=1){int l0=j*4080/rows;int l1=(j+1)*4080/rows;int rgb=paint_of(q,l0);for(int i=0;i<n;i+=1){int a=-1024+i*2048/n;int b=a+2048/n;quad(s,g,PAINT,rgb,round_at(h,l0,b,0),round_at(h,l0,a,0),round_at(h,l1,a,0),round_at(h,l1,b,0),0,0,9,9);if(l1<=1100){quad(s,g+0,PAINT,q.dress.inside_,round_at(h,l0,a,-90),round_at(h,l0,b,-90),round_at(h,l1,b,-90),round_at(h,l1,a,-90),0,0,9,9);}}}
+    List<P3> r=new List<P3>();List<P3> m=new List<P3>();for(int i=0;i<=n;i+=1){int a=-1024+i*2048/n;r.push(p_add(round_at(h,0,a,-40),0,25,0));m.push(round_at(h,1000,a,20));}sweep(s,TIMBER,q.dress.rail,r,170,50);sweep(s,PAINT,q.dress.upper,m,45,55);
+    // The deck carried out to it, in short planks fore and aft.
+    for(int i=0;i<q.floors.len();i+=1){Floor f=q.floors[i];if(f.to<h.stern-400){continue;}int wide=shell_at(h,0,10240,1,0).z-140;int long_=past(h,0)-140;int k0=group(s);for(int k=-12;k<12;k+=1){int z0=wide*k/12;int z1=wide*(k+1)/12;int x0=long_*m_isqrt(1000000-(z0*1000/wide)*(z0*1000/wide))/1000;int x1=long_*m_isqrt(1000000-(z1*1000/wide)*(z1*1000/wide))/1000;int y=f.up_to;
+        quad(s,k0,PLANK,shade_by(q.dress.deck,88+dice(k+20,5)*20/1023),p3(f.to-30,y+up_(z0,wide),z0+4),p3(f.to-30,y+up_(z1,wide),z1-4),p3(h.stern+x1,y+up_(z1,wide),z1-4),p3(h.stern+x0,y+up_(z0,wide),z0+4),0,7000,99,58000);}}
+}
+// Open rails: stanchions, two bars and a timber rail, along both sides, and round the counter if they reach it.
+export void open_rail(Soup s,Tallship q,Hull h,int from,int to,int high){
+    for(int side=-1;side<=1;side+=2){int n=m_max((to-from)/1250,1);List<P3> p=new List<P3>();for(int i=0;i<=n;i+=1){p.push(railing_at(h,from+(to-from)*i/n,side,-70));}if(to>=h.stern-300){for(int a=1;a<=6;a+=1){p.push(round_at(h,0,side*(1024-a*1024/6),-70));}}posts(s,q,p,high);}
+}
+void posts(Soup s,Tallship q,List<P3> p,int high){List<P3> t=new List<P3>();for(int i=0;i<p.len();i+=1){tube(s,PAINT,0xE4E0D4,p[i],p_add(p[i],0,high,0),19,16,8,true);t.push(p_add(p[i],0,high+20,0));if(i>0){for(int k=1;k<3;k+=1){tube(s,PAINT,0xE4E0D4,p_add(p[i-1],0,high*k/3,0),p_add(p[i],0,high*k/3,0),10,10,6,false);}}}sweep(s,TIMBER,q.dress.rail,t,95,45);}
+// The backstays that hold the upper masts: two ends each. A plain ship has one a side to each topmast.
+export List<P3> backstays(Tallship q,Hull h,Stick m){List<P3> l=new List<P3>();if(m.pole){return l;}for(int side=-1;side<=1;side+=2){int x=m.x+300+m.shrouds*SHROUD_GAP;l.push(p_add(mast_top(m,m.top-1300),-m.r*15/10,0,0));l.push(railing_at(h,x,side,120));
+        if(q.plated){l.push(p_add(mast_top(m,m.top-1300),-m.r*15/10,0,0));l.push(railing_at(h,x+420,side,120));if(m.gallant>0){l.push(p_add(mast_top(m,m.top+(m.gallant-m.top)*52/100),-m.r*24/10,0,0));l.push(railing_at(h,x+840,side,120));l.push(p_add(mast_top(m,m.gallant-900),-m.r*24/10,0,0));l.push(railing_at(h,x+1260,side,120));}}}return l;}
+// A figurehead: a woman in a long gown, three quarter length, leaning out under the bowsprit, on scrolled trailboards. Our own; it copies no carving.
+export void lady_(Soup s,Tallship q,Hull h,int rgb){P3 o=p3(h.bow-330,rail_y(h,0)-900,0);int skin=0xE0C4A6;int hair=0x5A3A22;P3 waist=p_add(o,-250,300,0);P3 chest=p_add(waist,-150,330,0);P3 head=p_add(chest,-90,390,0);
+    tube(s,PAINT,rgb,p_add(o,420,-560,0),waist,250,150,16,true);for(int i=0;i<9;i+=1){int a=i*4096/9;P3 d=p3(0,120*m_sin(a)/16384,170*m_cos(a)/16384);tube(s,PAINT,shade_by(rgb,92),p_add(p_add(o,430,-560,0),d.x,d.y*18/10,d.z*13/10),p_add(waist,d.x,d.y*8/10,d.z*7/10),40,22,6,true);}
+    ball(s,PAINT,rgb,chest,175,210,205);tube(s,PAINT,rgb,waist,chest,150,175,14,true);tube(s,PAINT,q.dress.upper,p_add(waist,10,-30,0),p_add(waist,-14,26,0),162,162,16,false);tube(s,PAINT,skin,p_add(chest,-40,140,0),head,72,62,12,true);ball(s,PAINT,skin,head,108,138,100);ball(s,PAINT,hair,p_add(head,46,34,0),112,136,116);ball(s,PAINT,hair,p_add(head,150,-60,0),80,120,90);ball(s,PAINT,skin,p_add(head,-112,-10,0),22,26,16);
+    for(int k=-1;k<=1;k+=2){P3 sh=p_add(chest,0,90,k*190);P3 el=p_add(sh,120,-280,k*70);tube(s,PAINT,rgb,sh,el,84,66,10,true);tube(s,PAINT,skin,el,p_add(chest,-130,-60,k*60),52,38,10,true);ball(s,PAINT,skin,p_add(chest,-150,-50,k*48),44,52,34);
+        List<P3> t=new List<P3>();for(int i=0;i<=10;i+=1){P3 e=planking_at(h,h.bow+500+i*230,o.y-330+i*36,k,50);if(i==0){t.push(p3(o.x+260,o.y-520,k*70));}t.push(e);}sweep(s,PAINT,q.dress.upper,t,60,90);for(int i=1;i<9;i+=1){P3 e=planking_at(h,h.bow+640+i*230,o.y-160+i*36,k,50);ball(s,PAINT,q.dress.upper,e,70-i*4,58-i*3,30);}}
+}
+// A fife rail: posts and a rail full of pins on three sides of a mast, where the halyards of its yards are made fast, each with its coil.
+export void fife(Soup s,P3 o){int hx=620;int hz=850;List<P3> c=new List<P3>();c.push(p_add(o,-hx,0,-hz));c.push(p_add(o,hx,0,-hz));c.push(p_add(o,hx,0,hz));c.push(p_add(o,-hx,0,hz));
+    for(int i=0;i<4;i+=1){box(s,TIMBER,0x6E4020,p_add(c[i],0,460,0),70,470,70);if(i==3){continue;}P3 a=p_add(c[i],0,860,0);P3 b=p_add(c[i+1],0,860,0);if(i==1){box(s,TIMBER,0x7E5230,p_mix(a,b,1,2),85,48,hz+110);}else{box(s,TIMBER,0x7E5230,p_mix(a,b,1,2),hx,48,85);}int n=5+i%2;
+        for(int k=0;k<n;k+=1){P3 p=p_mix(a,b,2*k+1,2*n);tube(s,BRASS,0xB08A3A,p_add(p,0,-170,0),p_add(p,0,190,0),15,20,8,true);if((k+i)%2==0){int out_=1;if(i==0){out_=-1;}P3 q=p_add(p,0,-120,out_*110);if(i==1){q=p_add(p,110,-120,0);}for(int e=0;e<3;e+=1){rope(s,p_add(p,0,60-e*12,0),q,11,0,RUNNING);ball(s,LAID,0x9A7F52,p_add(q,0,-150-e*40,0),40+e*12,170-e*20,60-e*10);}}}}}
