@@ -16,6 +16,7 @@ make_ doing_checks $PHOTO $TRAINING "$N/training/programs/doing_checks.cap"
 "$N/build/ability_checks" || bad=1
 "$N/build/doing_checks" 1 || bad=1
 wait $half || bad=1; cat "$N/build/doing_0.txt"
+make_ holding_checks $PHOTO "$N/holding/programs/holding_checks.cap"; "$N/build/holding_checks" || bad=1
 make_ minding $PHOTO "$N/programs/minding.cap"
 make_ chins $PHOTO "$N/programs/chins.cap"
 make_ turns $PHOTO "$N/programs/turns.cap"
