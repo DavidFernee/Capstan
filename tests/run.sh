@@ -778,7 +778,7 @@ fi
 out2=""
 if out="$( "$ROOT/tests/ccam_m.sh" test "$ROOT/compiler/ast.cap" "$ROOT/compiler/lexer.cap" "$ROOT/compiler/parser.cap" "$ROOT/compiler/checker.cap" "$ROOT/verification/ccam_lowering_m.cap" "$ROOT/build/ccam_modules.cap" 2>&1)" &&
    out2="$( "$ROOT/tests/ccam_m.sh" test "$ROOT/compiler/ast.cap" "$ROOT/compiler/lexer.cap" "$ROOT/compiler/parser.cap" "$ROOT/compiler/checker.cap" "$ROOT/verification/ccam_lowering_m.cap" "$ROOT/verification/ccam_lowering_m_reserved_tests.cap" "$ROOT/verification/fixtures/ccam_modules_fixture.cap" 2>&1)"; then
-  ok "v0.2-M lowering (step 2.1): modules by text (a reserved one refused without its pin), exports, the v0.2-M validator, scalar programs as under v0.1 (M-SUB-01)"
+  ok "v0.2-M lowering (steps 2.1, 2.3): modules by text (a reserved one refused without its pin), exports, the v0.2-M validator, scalar programs lowered to v0.1's instructions and run as under v0.1 (M-SUB-01), strings and their diagnostics, gated builtins refused"
 else
   bad "CCAM v0.2-M lowering" "$out${out2:-}"
 fi
@@ -811,6 +811,21 @@ if out="$($PY "$ROOT/tests/test_ccam_m_eval_driver.py" 2>&1)"; then
   while IFS= read -r line; do ok "${line#pass  }"; done <<<"$out"
 else
   bad "CCAM v0.2-M driver (step 2.2)" "$out"
+fi
+# CCAM migration plan step 2.3: the one lowering emits the v0.1 lowering's instructions on the
+# scalar subset (the v0.1 lowering's test programs and generated programs, negative controls).
+if out="$($PY "$ROOT/tests/test_ccam_m_scalar_parity.py" 2>&1)"; then
+  while IFS= read -r line; do ok "${line#pass  }"; done <<<"$out"
+else
+  bad "CCAM v0.2-M scalar parity (step 2.3)" "$out"
+fi
+# CCAM migration plan step 2.3: strings and their run-time checks in the one lowering, through
+# the driver, against a build of each program (tests/accept, tests/runtime, generated programs),
+# with negative controls and the gated builtins refused.
+if out="$($PY "$ROOT/tests/test_ccam_m_strings.py" 2>&1)"; then
+  while IFS= read -r line; do ok "${line#pass  }"; done <<<"$out"
+else
+  bad "CCAM v0.2-M strings and run-time checks (step 2.3)" "$out"
 fi
 if out="$( "$ROOT/tests/ccam_m.sh" test "$ROOT/verification/ccam_m_label_tests.cap" 2>&1)"; then
   ok "v0.2-M independent label checker (M-LABEL-01) and secret confinement and wiping (M-SECRET-01)"
