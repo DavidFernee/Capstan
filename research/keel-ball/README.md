@@ -20,6 +20,8 @@ research/keel-ball/build/skill cricket robot record > ball.txt   # every joint, 
 
 `skill basketball|football|cricket person|robot say|record`
 
+Recordings use the row format of [keel-hands](../keel-hands/lib/recording.cap), so one reader takes both. `lib/record` adds rows for the ball, the arm and where each part of the hand pushes.
+
 ## How it works
 
 1. **The ball** (`lib/balls`) has its real size and weight. It flattens, rubs, spins, drags in the air and bounces. The football is oval, so where its nose points decides which way it comes back.

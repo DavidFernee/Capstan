@@ -1,27 +1,22 @@
 // Keel ball: record. A skill written down as it was done, for a robot to be trained on or a figure to be drawn from.
 //
-//   Recording r=recording(4);   r.row(ms,ball,hands);   ...   r.text("skill: bounce")
+//   Recording r=skill_recording("cricket",held,1);   r.fact("released_ms",705);   write_row(r,ms,ball,hands);   r.lines
 //
-// Plain text. Lines that start with # say what it is, in what units, and name the columns; then one row for each moment, numbers with a space
-// between. Metres, seconds, radians, newtons, newton metres. x is forward, y up, z to the player's right.
-// For each hand: the wrist's place, how far the forearm is rolled, each arm joint's angle, speed and turning force, the hand's 22 joints' angles and
-// speeds, and for each of its 16 pieces how hard it pushes on the ball and where, from the ball's middle.
-// What moved the fingers is not here: a robot has no use for a man's muscles. What they did to the ball is what the two have in common.
-export struct Recording { int every;List<string> rows;int hands;int joints;
-    void row(int ms,Ball b,List<Held> l){if(ms%self.every!=0){return;}P3 a=b.along();string s=$"{dec(qn(ms,1000))} {three(b.at_)} {three(b.speed)} {three(b.spin)} {three(a)}";self.hands=l.len();
-        for(int i=0;i<l.len();i+=1){Held d=l[i];Arm m=d.a;int n=m.l.len();self.joints=n;s+=$" {three(d.frame().o)} {dec(d.roll)}";for(int j=0;j<n;j+=1){s+=$" {dec(m.joint(j))} {dec(m.joint_speed(j))} {dec(m.push[j])}";}
-            for(int j=0;j<BENDS;j+=1){s+=$" {dec(d.bend(j))}";}for(int j=0;j<BENDS;j+=1){s+=$" {dec(d.turning_of(j))}";}
-            for(int p=0;p<PIECES;p+=1){int f=d.pushes(p);P3 at_=p3(0,0,0);if(f>0){at_=v_sub(d.pushes_at(p),b.at_);}s+=$" {dec(f)} {three(at_)}";}}
-        self.rows.push(s);}
-    string columns(){string s="t ball_x ball_y ball_z ball_vx ball_vy ball_vz ball_wx ball_wy ball_wz ball_axis_x ball_axis_y ball_axis_z";
-        for(int i=0;i<self.hands;i+=1){string h=$" h{i+1}_";s+=$"{h}wrist_x{h}wrist_y{h}wrist_z{h}roll";for(int j=0;j<self.joints;j+=1){s+=$"{h}arm{j+1}_q{h}arm{j+1}_v{h}arm{j+1}_torque";}
-            for(int j=0;j<BENDS;j+=1){s+=$"{h}q{j+1}";}for(int j=0;j<BENDS;j+=1){s+=$"{h}v{j+1}";}for(int p=0;p<PIECES;p+=1){s+=$"{h}piece{p}_push{h}piece{p}_x{h}piece{p}_y{h}piece{p}_z";}}return s;}
-    List<string> text(List<string> about){List<string> l=new List<string>();l.push("# keel-ball recording 1");for(int i=0;i<about.len();i+=1){l.push("# "+about[i]);}
-        l.push($"# a row every {self.every} ms; metres, seconds, radians, newtons, newton metres; x forward, y up, z to the player's right");
-        l.push("# q1 wrist bend, q2 wrist lean, q3 to q6 thumb swing, lift, middle, end; then knuckle, spread, middle and end as lib/bones orders them");l.push("# pieces: 0 palm, 1 to 3 thumb, then three a finger from the index, root to tip");
-        l.push("# columns: "+self.columns());for(int i=0;i<self.rows.len();i+=1){l.push(self.rows[i]);}return l;}
-}
-export Recording recording(int every){return new Recording{every:every,rows:new List<string>(),hands:0,joints:0};}
-// Four places after the point.
-export string dec(int q){int n=q_to(q_abs(q),10000);string sign="";if(q<0&&n>0){sign="-";}int f=n%10000;string z="";if(f<1000){z="0";}if(f<100){z="00";}if(f<10){z="000";}return $"{sign}{n/10000}.{z}{f}";}
-string three(P3 a){return $"{dec(a.x)} {dec(a.y)} {dec(a.z)}";}
+// The file is the one keel-hands' lib/recording describes, with whole numbers and commas, and has its P, J and H rows. A robot's H row has noughts for the
+// 41 muscles it does not have. A ball needs these too, in the world: x forward, y up, z to the player's right. The first hand is 0.
+//
+//   K  t, place, speed, spin, axis                    the ball: micrometres, millimetres a second, milliradians a second; the way it is long, millionths
+//   L  t, hand, wrist's place, roll, then for each    micrometres, microradians; each joint of the arm from the body out: microradians, milliradians a
+//      joint its angle, speed and turning force       second, thousandths of a newton metre
+//   F  t, hand, piece, push, place                    what a piece of the hand pushes on the ball with, millinewtons, and where, micrometres from its middle
+export Recording skill_recording(string name,Held d,int every){Recording r=recording(name,every);Bones b=bones(1000,1000);int robot=1;if(let h=d.h){b=h.bones_();robot=0;}if(let m=d.r){b=m.bones_();}r.body(b,1000*(1-robot));r.fact("robot",robot);
+    r.fact("ball_mass_mg",q_to(d.b.mass,1000000));r.fact("ball_half_thick_um",micro_(d.b.round_));r.fact("ball_half_long_um",micro_(d.b.half_long));for(int i=0;i<d.a.l.len();i+=1){Link l=d.a.l[i];r.fact($"{l.name}_length_um",micro_(l.long_));r.fact($"{l.name}_most_mNm",milli_(l.most));}return r;}
+export void write_row(Recording r,int t,Ball b,List<Held> l){if(t%r.every!=0){return;}r.lines.push($"K,{t},{three(b.at_,1000)},{three(b.speed,1)},{three(b.spin,1)},{three(b.along(),1000)}");
+    for(int i=0;i<l.len();i+=1){Held d=l[i];Arm m=d.a;string s=$"L,{t},{i},{three(d.frame().o,1000)},{micro_(d.roll)}";for(int j=0;j<m.l.len();j+=1){s+=$",{micro_(m.joint(j))},{milli_(m.joint_speed(j))},{milli_(m.push[j])}";}r.lines.push(s);
+        if(let h=d.h){r.hand(t,i,h);}if(let o=d.r){robot_row(r,t,i,o);}
+        for(int p=0;p<PIECES;p+=1){int f=d.pushes(p);if(f>0){r.lines.push($"F,{t},{i},{p},{milli_(f)},{three(v_sub(d.pushes_at(p),b.at_),1000)}");}}}}
+void robot_row(Recording r,int t,int side,RobotHand h){string s=$"H,{t},{side}";for(int j=0;j<BENDS;j+=1){s+=$",{micro_(h.bend(j))}";}for(int j=0;j<BENDS;j+=1){s+=$",{milli_(h.speed(j))}";}for(int p=0;p<PIECES;p+=1){s+=$",{milli_(h.felt_by(p))}";}for(int m=0;m<SINEWS;m+=1){s+=",0";}
+    Laid l=h.laid_();Bones b=h.bones_();Seat_ palm=l.at_[0];for(int d=0;d<5;d+=1){int e=3*d+3;P3 x=v_sub(l.at_[e].put(p3(0,-b.long_[e],0)),palm.o);s+=$",{micro_(v_dot(x,palm.x))},{micro_(v_dot(x,palm.y))},{micro_(v_dot(x,palm.z))}";}r.lines.push(s);}
+string three(P3 a,int k){if(k==1000){return $"{micro_(a.x)},{micro_(a.y)},{micro_(a.z)}";}return $"{milli_(a.x)},{milli_(a.y)},{milli_(a.z)}";}
+// Three places after the point.
+export string dec(int q){int n=q_to(q_abs(q),1000);string sign="";if(q<0&&n>0){sign="-";}int f=n%1000;string z="";if(f<100){z="0";}if(f<10){z="00";}return $"{sign}{n/1000}.{z}{f}";}

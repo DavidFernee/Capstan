@@ -8,7 +8,7 @@
 //
 // Which throw comes back depends on how fast the player runs. `planned` finds one by throwing the ball alone a few hundred times. The hands then have
 // to make it, and what they get wrong is put into the next try, as practice does.
-export const int HOLDING=0;export const int LOOSING=1;export const int DRIVING=2;export const int AWAY=3;export const int TAKING=4;export const int BACK=5;
+export const int HOLDING=0;export const int LOOSING=1;export const int DRIVING=2;export const int AWAY=3;export const int TAKING=4;export const int RETAKEN=5;
 export struct Aim { P3 at_;P3 going;int nose;int turning; }                          // where the hands hold the ball to begin with; then as it should leave the hand: how fast, its nose in degrees x16, and how fast that is turning, radians a second
 export struct Runner { Held top;Held low;Ball b;Ground g;int run_;Aim aim;int t;int phase;int since;int ride;
     P3 c;P3 cv;int nose;P3 c0;P3 v0;int n0;                        // where the hands take the ball to be, or mean it to be
@@ -33,7 +33,7 @@ export struct Runner { Held top;Held low;Ball b;Ground g;int run_;Aim aim;int t;
         else if(self.phase==TAKING){                                                       // the hands go with it and bring it to rest
             self.cv=v_by(self.cv,Q_ONE*985/1000);P3 home=v_sub(self.c0,self.c);self.cv=v_on(self.cv,home,qn(30,1000));self.c=v_on(self.c,self.cv,TICK);self.nose+=(self.nose_of()-self.nose)/40;
             if(self.top.s.touch>Q_ONE&&self.low.s.touch>Q_ONE&&far_of(b.speed)<Q_ONE*6/10){self.held_ms+=1;}else{self.held_ms=0;}     // it is back when both hands have had it, all but still, for a sixth of a second
-            if(self.held_ms>=160){self.back=true;self.next(BACK);}if(t>700||b.at_.y<qn(60,100)){self.why=2;}}
+            if(self.held_ms>=160){self.back=true;self.next(RETAKEN);}if(t>700||b.at_.y<qn(60,100)){self.why=2;}}
         t=self.since;                                                                  // a new part starts its own clock
         // The body: leaned and stooped towards where the ball will be, when arms alone would not get under it.
         P3 leant=p3(0,0,0);if(self.phase==AWAY&&self.seen_in>=0){leant=p3(q_clamp(self.seen.x-qn(35,100),0,qn(40,100)),q_clamp(self.seen.y-qn(105,100),-qn(25,100),0),0);}if(self.phase==TAKING){leant=self.leant;}self.leant=leant;
@@ -55,7 +55,7 @@ export struct Runner { Held top;Held low;Ball b;Ground g;int run_;Aim aim;int t;
     // How fast a hand beside the ball closes, metres a second: quickly until it feels it, and then as the grip still wanted asks.
     int closing(int touch){if(touch<2*Q_ONE){return qn(50,100);}return q_mul(qn(8,100),q_clamp((30*Q_ONE-touch)/30,-Q_ONE,Q_ONE));}
     // One bounce, from the hold to the ball back in both hands, or lost.
-    void go_on(){while(self.t<2400&&self.phase!=BACK&&self.why==0){self.tick();}}
+    void go_on(){while(self.t<2400&&self.phase!=RETAKEN&&self.why==0){self.tick();}}
     P3 leant;P3 low_from;P3 top_to;P3 low_to;P3 top_v;P3 low_v;
     // Away from the ball a hand goes no faster than four metres a second and changes that no faster than an arm can.
     P3 eased(P3 now,P3 to,P3 going,Held d){if(self.phase!=AWAY&&!(self.phase==DRIVING&&d.under)){if(d.under){self.low_v=p3(0,0,0);}else{self.top_v=self.cv;}return to;}P3 v=self.top_v;if(d.under){v=self.low_v;}P3 e=v_sub(to,now);P3 a=v_on(v_by(e,900*Q_ONE),v_sub(going,v),60*Q_ONE);int l=far_of(a);if(l>60*Q_ONE){a=v_by(a,q_div(60*Q_ONE,l));}v=v_on(v,a,TICK);if(d.under){self.low_v=v;}else{self.top_v=v;}return v_on(now,v,TICK);}
