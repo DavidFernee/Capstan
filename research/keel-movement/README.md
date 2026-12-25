@@ -30,4 +30,5 @@ Only fingertip presses on things that stand still are used so far, by [keel-robo
 - **Every alternative is kept**, because Bach says each is good for something.
 - **How it was read:** by program from the engraving at [versuch.cpebach.org](https://versuch.cpebach.org/v-html/part-I/chapter-1/I-1-p30.html), then the 35 scales by eye against the photograph of the 1753 plate there. The short passages have not had that second reading. Only the notes and finger numbers are copied.
 - **One test of the reading:** in no scale does the thumb or little finger fall on a black key, or one finger play two notes running.
-- **Not yet here:** figures XL to LXVII, which are chords, thirds, held notes, broken chords and two whole pieces.
+- **The two whole pieces** that end the chapter (figure LXVII) are in `bach_pieces()`, 78 notes in G major and 135 in D minor, fingered throughout for either hand, with how long each note lasts. Every note and number was compared by eye with the 1753 plate.
+- **Not yet here:** figures XL to LXVI, which are chords, thirds, held notes and broken chords.

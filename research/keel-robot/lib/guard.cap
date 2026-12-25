@@ -136,14 +136,27 @@ void land_(Guard g,List<int> v,int h){HandShape s=g.shapes[h];
             int a=nears_(g,v,h,1,JOINTS,s.x(p),s.y(p),s.z(p),0,-F_ONE,0);int b=0;if(i>0){b=nears_(g,v,h,2+f,5+3*f+i,s.x(p),s.y(p),s.z(p),0,-F_ONE,0);}
             if((a+b<=g.lim.lands()&&i>0)||a+b==0){continue;}int least=0;if(i>0){least=f_div(g.lim.lands(),a+b);}
             int less=f_most(slower_(s.y(p)-low,runs_(g,v,h,1,a)+runs_(g,v,h,2+f,b)),least);if(a>0){slow_(v,h,1,less);}if(b>0){slow_(v,h,2+f,less);}}}
-        for(int f=0;f<FINGERS;f+=1){cross_bed_(g,v,h,f);}}
+        for(int f=0;f<FINGERS;f+=1){out_of_slots_(g,v,h,f);cross_bed_(g,v,h,f);}}
+// Between two black keys a finger has only a millimetre or two to either side: driven down there it can jam, and then spring out. In front of the
+// keys, lower than their tops, it catches on their front corners in the same way. White keys are played between the two, so nothing needs to go
+// to either. Over the black keys a fingertip may come down only as far as their tops, or on one of them as far as that goes down; in front of
+// them all, only as far as the white ones' tops; and one that is lower, on the white keys, is kept from going in or out to where it may not be.
+void out_of_slots_(Guard g,List<int> v,int h,int f){HandShape s=g.shapes[h];int p=TIP_AT+f;int x=s.x(p);int y=s.y(p);int z=s.z(p);int wall=mm(RAISED_FROM-THICK);int top=mm(RAISED+THICK-20);int low=-F_ONE;
+        if(z>wall-mm(20)){low=top;if(on_raised(x)){low=mm(RAISED)+g.lim.floor();}}else if(z<0){low=mm(THICK-20);}
+        if(low>-F_ONE){int a=nears_(g,v,h,1,JOINTS,x,y,z,0,-F_ONE,0);int b=nears_(g,v,h,2+f,7+3*f,x,y,z,0,-F_ONE,0);if(a+b>0){int less=slower_(y-low,runs_(g,v,h,1,a)+runs_(g,v,h,2+f,b));if(a>0){slow_(v,h,1,less);}if(b>0){slow_(v,h,2+f,less);}}}
+        if(z<=wall&&y<top){short_of_(g,v,h,f,wall-z,F_ONE);}if(z>=0&&z<wall&&y<mm(THICK-20)){short_of_(g,v,h,f,z,-F_ONE);}}
+// Whatever carries a fingertip in, or out, slowed so that it can stop in the room there is.
+void short_of_(Guard g,List<int> v,int h,int f,int room,int way){HandShape s=g.shapes[h];int p=TIP_AT+f;int x=s.x(p);int y=s.y(p);int z=s.z(p);int sum=0;for(int e=1;e<4;e+=1){int k=among_(e,f);sum+=runs_(g,v,h,k,nears_(g,v,h,k,last_(k,f),x,y,z,0,0,way));}if(sum==0){return;}
+        int less=slower_(room,sum);for(int e=1;e<4;e+=1){int k=among_(e,f);if(nears_(g,v,h,k,last_(k,f),x,y,z,0,0,way)>0){slow_(v,h,k,less);}}}
+int last_(int group,int f){if(group>1&&group<7){return 7+3*f;}return JOINTS;}
 // Nor may a fingertip that is down among the keys, or will be before it can brake, sweep across them faster than it may land, whether its
 // finger carries it, the wrist or the rail: it would meet the side of a key. Whatever carries it that way is slowed.
 void cross_bed_(Guard g,List<int> v,int h,int f){HandShape s=g.shapes[h];int p=TIP_AT+f;int x=s.x(p);int y=s.y(p);int z=s.z(p);int tx=0;int tz=0;int down=0;
         for(int e=0;e<4;e+=1){int k=among_(e,f);tx+=carries_(g,v,h,k,x,y,z,F_ONE,0,0);tz+=carries_(g,v,h,k,x,y,z,0,0,F_ONE);down+=carries_(g,v,h,k,x,y,z,0,-F_ONE,0);}
         int all=f_length(tx,tz,0);if(all<=g.lim.lands()){return;}tx=f_div(tx,all);tz=f_div(tz,all);int with_=0;int brake=0;
         for(int e=0;e<4;e+=1){int k=among_(e,f);int u=carries_(g,v,h,k,x,y,z,tx,0,tz);if(u>0){with_+=u;brake=f_most(brake,brakes_(g,v,h,k,0));}}
-        int high=y-mm(THICK+10);if(high>0&&(down<=0||f_mul(brake,down)+2*down/g.hz<=high*3/5)){return;}
+        int high=y-mm(THICK+10);if(z>mm(RAISED_FROM-THICK-50)){high-=mm(RAISED);}          // further in, the black keys stand up
+        if(high>0&&(down<=0||f_mul(brake,down)+2*down/g.hz<=high*3/5)){return;}
         int less=f_div(f_most(g.lim.lands()+with_-all,0),with_);for(int e=0;e<4;e+=1){int k=among_(e,f);if(carries_(g,v,h,k,x,y,z,tx,0,tz)>0){ease_(g,v,h,k,less);}}}
 // Slows a group, but no harder than it can brake, and then as one, so that the rules after this one reckon with what it will really do.
 void ease_(Guard g,List<int> v,int h,int group,int s){bool hard=false;for(int k=0;k<many_in(group);k+=1){int j=h*JOINTS+first_in(group)+k;if(f_abs(f_mul(v[j],s)-g.sent[j])>g.lim.sharp(j)/g.hz){hard=true;}}
@@ -166,7 +179,7 @@ Guard built_(World w,Limits lim,List<int> along){
     w.firm=true;List<Joint> m=new List<Joint>();List<int> tips=new List<int>();List<int> parts=new List<int>();List<int> palms=new List<int>();List<Joint> soft=new List<Joint>();List<HandShape> shapes=new List<HandShape>();int y=mm(KNUCKLES_UP);int z=mm(KNUCKLES_IN-WRIST_TO_KNUCKLES);List<int> starts=new List<int>();
     for(int h=0;h<along.len();h+=1){int side=side_of_hand(h,along.len());shapes.push(hand_shape(side));int s=side*F_ONE;
         Rigid c=solid_block(si(CARRIAGE_G,1000),mm(CARRIAGE_WIDE),mm(150),mm(250));c.put(0,y,z-mm(550));int wagon=w.add(c);Joint rail=stopped(w.slider(0,wagon,0,y,z,F_ONE,0,0),lim,0);m.push(rail);
-        c=solid_block(si(SLIDE_G,1000),mm(120),mm(100),mm(350));c.put(0,y,z-mm(500));c.ghost=true;int hand=w.add(c);Joint slide=stopped(w.slider(wagon,hand,0,y,z,0,0,F_ONE),lim,IN);          // it runs through the carriage
+        c=solid_block(si(SLIDE_G,1000),mm(120),mm(100),mm(350));c.put(0,y,z-mm(500));c.ghost=true;int hand=w.add(c);Joint slide=stopped(w.slider(wagon,hand,0,y,z,0,0,F_ONE),lim,SLIDE_IN);          // it runs through the carriage
 
         Rigid r=solid_block(si(WRIST_G,1000),mm(200),mm(150),mm(60));r.put(0,y,z-mm(120));int a=w.add(r);m.push(stopped(w.hinge(hand,a,0,y,z,0,0,s),lim,ROLL));
         r=solid_block(si(WRIST_G,1000),mm(200),mm(150),mm(40));r.put(0,y,z);int b=w.add(r);m.push(stopped(w.hinge(a,b,0,y,z,F_ONE,0,0),lim,BEND));

@@ -1,6 +1,6 @@
 #!/bin/sh
 # Draws the robot hand with Keel's own renderer, one PNG a frame at 24 frames a second, into build/frames.
-#   research/keel-robot/film.sh SCENE [W H FIRST LAST]     after `make native`; scene 0 is the study (290 frames), 1 the post in the way (130); 2 and 3 the same with two hands
+#   research/keel-robot/film.sh SCENE [W H FIRST LAST]     after `make native`; scenes and what they show are at the top of programs/film.cap
 # A frame takes about three seconds. Run several ranges at once to go faster.
 set -eu
 cd "$(dirname "$0")/../.."; N=research/keel-robot; mkdir -p "$N/build/frames"

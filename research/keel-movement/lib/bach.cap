@@ -10,8 +10,8 @@
 // He often gives two or three fingerings for the same scale and says when each is good, so all are kept: `way` is 1 for the row he
 // printed highest on the page, then 2 and 3. Where rows share their last number he printed it once, and here each has it. Both hands' numbers
 // stand by the same notes, the left hand's below them, so the pitches of a left hand are as printed and may be played an octave or two lower.
-// Notes are midi numbers, 60 being the C in the middle. He gives no times: those are for whoever plays. STILL TO COME: figures XL to LXVII,
-// which are chords, thirds, held notes, broken chords and two whole pieces.
+// Notes are midi numbers, 60 being the C in the middle. He gives no times: those are for whoever plays. STILL TO COME: figures XL to
+// LXVI, which are chords, thirds, held notes and broken chords. The two whole pieces of LXVII are in bach_pieces().
 export struct Fingering { string figure;int paragraph;int hand;int part;int way;List<int> notes;List<int> fingers; }          // part: which of the figure's short passages, or nought for a scale
 Fingering row_(string figure,int paragraph,int hand,int part,int way,string notes,string fingers){return new Fingering{figure:figure,paragraph:paragraph,hand:hand,part:part,way:way,notes:whole_(notes),fingers:whole_(fingers)};}
 List<int> whole_(string s){List<int> l=new List<int>();int n=0;for(int i=0;i<s.len();i+=1){if(s.at(i)==32){l.push(n);n=0;}else{n=n*10+s.at(i)-48;}}l.push(n);return l;}
@@ -150,4 +150,18 @@ export List<Fingering> bach_scales(){List<Fingering> l=new List<Fingering>();
     l.push(row_("XXXIX",60,HAND_RIGHT,0,2,"60 62 63 65 67 69 71 72 74","1 2 3 1 2 3 4 1 2"));
     l.push(row_("XXXIX",60,HAND_LEFT,0,1,"60 62 63 65 67 69 71 72 74","4 3 2 1 4 3 2 1 3"));
     l.push(row_("XXXIX",60,HAND_LEFT,0,2,"60 62 63 65 67 69 71 72 74","4 3 2 1 2 1 2 1 3"));
+    return l;}
+// The two whole pieces that end the chapter, in G major and D minor: single lines, each fingered for either hand all the way through. The numbers
+// were read as the scales were, and every one compared by eye with the 1753 plate, which counts them as its figure LXVI. `lasts` is how long
+// each note is written, in sixteenths; the plate leaves the last quarter of the second silent.
+export struct Piece { Fingering by;List<int> lasts; }
+export List<Piece> bach_pieces(){List<Piece> l=new List<Piece>();
+    string g="67 69 71 72 74 76 74 72 71 69 67 66 67 69 71 72 74 72 71 69 67 66 64 66 67 69 71 72 71 69 67 66 64 62 64 66 67 69 71 69 67 66 64 62 60 62 64 66 67 69 67 66 64 62 60 59 60 62 64 66 67 66 64 62 60 59 57 59 60 62 64 66 64 62 60 59 57 55";
+    string gl="2 1 1 1 1 1 1 1 1 1 1 2 1 1 1 1 1 1 1 1 1 1 2 1 1 1 1 1 1 1 1 1 1 2 1 1 1 1 1 1 1 1 1 1 2 1 1 1 1 1 1 1 1 1 1 2 1 1 1 1 1 1 1 1 1 1 2 1 1 1 1 1 1 1 1 1 1 4";
+    l.push(new Piece{by:row_("LXVII",95,HAND_RIGHT,1,1,g,"1 2 3 4 3 4 3 2 1 2 1 2 1 2 3 4 5 4 3 2 1 2 1 2 1 2 3 4 3 2 1 3 2 1 2 3 1 2 3 2 1 3 2 1 2 1 2 3 4 5 4 3 2 1 2 1 2 1 2 3 4 3 2 1 3 2 1 2 3 1 2 3 2 1 2 1 2 1"),lasts:whole_(gl)});
+    l.push(new Piece{by:row_("LXVII",95,HAND_LEFT,1,1,g,"4 3 2 1 2 1 2 1 2 3 4 3 2 1 3 2 1 2 3 1 2 3 4 3 2 1 2 1 2 1 2 3 4 5 4 3 2 1 2 1 2 3 1 2 3 2 1 3 2 1 2 3 1 2 3 4 3 2 1 2 1 2 1 2 3 4 5 4 3 2 1 2 1 2 3 4 3 4"),lasts:whole_(gl)});
+    string d="62 64 65 69 67 65 64 62 61 64 67 70 69 67 65 64 65 62 65 69 67 65 64 62 61 64 67 70 69 67 65 64 65 69 62 65 69 74 69 72 70 67 74 72 70 69 67 65 64 67 60 64 67 72 67 70 69 65 72 70 69 67 65 64 62 65 58 62 65 70 65 69 67 64 70 69 67 65 64 62 61 64 67 70 69 67 66 67 62 66 67 70 69 67 66 67 63 66 67 70 69 67 66 67 62 66 67 70 69 67 66 67 61 64 67 70 69 67 66 67 73 67 76 74 73 70 69 67 65 74 70 67 69 57 62";
+    string dl="1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 2 2 4";
+    l.push(new Piece{by:row_("LXVII",95,HAND_RIGHT,2,1,d,"1 2 3 5 4 3 2 1 2 1 2 4 3 2 1 2 3 1 3 5 4 3 2 1 2 1 2 4 3 2 1 2 3 5 1 2 3 5 2 4 3 1 5 4 3 2 1 3 2 4 1 2 3 5 2 4 3 1 5 4 3 2 1 3 2 5 2 1 2 5 2 4 3 1 5 4 3 2 1 3 2 1 2 3 2 1 2 4 1 2 1 3 2 1 2 4 2 3 1 3 2 1 2 4 1 2 1 3 2 1 2 4 2 1 2 3 2 1 2 1 4 1 5 4 3 2 1 2 1 5 3 1 5 1 3"),lasts:whole_(dl)});
+    l.push(new Piece{by:row_("LXVII",95,HAND_LEFT,2,1,d,"4 3 2 1 2 3 4 3 4 2 1 2 1 2 3 4 3 5 3 1 2 3 4 3 4 2 1 2 1 2 3 4 3 1 5 3 2 1 3 1 2 4 1 2 3 1 2 3 4 2 5 4 2 1 4 2 1 4 1 2 1 2 3 4 3 1 4 2 1 2 4 1 2 4 2 1 2 3 4 3 4 2 1 2 1 2 3 1 5 2 1 2 1 2 3 1 4 2 1 2 1 2 3 1 5 2 1 2 1 2 3 1 4 2 1 2 1 2 3 1 2 5 1 2 3 4 1 2 4 1 2 4 1 5 3"),lasts:whole_(dl)});
     return l;}
