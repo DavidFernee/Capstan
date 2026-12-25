@@ -13,9 +13,9 @@ const int EVENING=4;      // a kind of shoe that is not theirs: a low slipper, c
 // The athletes' own shoes, in the colour of what was ordered: a high one below the shaft of a boot, a running shoe for trainers.
 Shoe boot_of(int kind,int rgb){int high=2;int sole=0x14100D;if(kind==1){return new Shoe{upper:rgb&0xFFFFFF,sole:sole,trim:rgb&0xFFFFFF,kind:EVENING};}if(kind==3){high=1;sole=0xE0E0DC;}return new Shoe{upper:rgb&0xFFFFFF,sole:sole,trim:((rgb>>1)&0x7F7F7F),kind:high};}
 // How somebody stands at one moment. With a poses.csv, that says, in the form of research/keel-twin/programs/boarding_poses.cap: how many moments, the time between them, 18, who, and their height; then for each moment five numbers that are not used here
-// and the eighteen joints of #1219's people, in millimetres, x backwards, y up, z to the left. Each limb points as it does there and the hips are where they are there. Without one, they stand easy.
+// and the eighteen joints of #1219's people, in millimetres, x backwards, y up, z to the left. Each limb points as it does there and the hips are where they are there. Without one, they stand as onto/people.cap says.
 export List<List<int>> moments_in(Directory d){List<List<int>> l=new List<List<int>>();if(let file=validate_path("poses.csv")){if(let t=dir_read(d,file,4000000)){List<int> n=whole_numbers(t,60000);if(n.len()>5&&n[0]>0&&n[0]<=600&&n[2]==18&&n.len()>=5+n[0]*59){for(int i=0;i<n[0];i+=1){List<int> j=new List<int>();for(int k=0;k<54;k+=1){j.push(n[10+i*59+k]);}l.push(j);}}}}return l;}
-export Rig as_they_stand(Physique b,List<List<int>> l,int moment){if(l.len()==0){return rigged(b,standing_easy());}List<int> j=l[m_clamp(moment,0,l.len()-1)];Stance p=posed_as(j);Rig r=put_there(b,p,j);
+export Rig as_they_stand(int who,Physique b,List<List<int>> l,int moment){if(l.len()==0){return rigged(b,stands_as(who));}List<int> j=l[m_clamp(moment,0,l.len()-1)];Stance p=posed_as(j);Rig r=put_there(b,p,j);
     // These people's shoulders are not quite where those joints have them, and a hand has to be on the wheel: so the arms are bent again to take the wrists there, the elbow staying on its own side, and the legs for the ankles.
     for(int turn_=0;turn_<4;turn_+=1){
         // First the trunk, leaning whichever way takes the chest to its place: seven tenths of that at the chest and three at the hips.

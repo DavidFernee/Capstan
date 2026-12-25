@@ -239,7 +239,9 @@ build/sized_up 8 && build/dressmaker 1006 0 40   # the gilded velvet of about 19
 build/gowned 8 24 560 -30                        # in a photographer's room, seen from 30 degrees round: gowned.png
 ```
 
-Each corner then also says whether it is velvet, satin or metal thread, and `onto/knit.cap` has a look for each, judged by eye. Nobody here is laced, so waists are the women's own and not those of 1887. Net is drawn as if it were close cloth. The slippers are the athletes' lightest boot, cut down.
+![The eight gowns on newer people](images/gowns-worn.jpg)
+
+Each corner then also says whether it is velvet, satin or metal thread, and `onto/knit.cap` has a look for each, judged by eye. The second of the three holds her hands before her waist, for skirts so wide that an arm at her side would go through them: 1000, 1004 and 1007. In the pairs drawn, no hand or forearm comes nearer to a skirt than 29 mm. Nobody here is laced, so waists are the women's own and not those of 1887. Net is drawn as if it were close cloth. The slippers are the athletes' lightest boot, cut down.
 
 - `onto/build.sh` needs a tree that has all four folders. This branch has one, so `check.sh` does not build it.
 - keel-hair has to be at fcb63ed7 or later, for `ribbons_of`, and keel-athletes at 05c7d479 or later; before 40214719c its camera whitens rough cloth in a low sun.
