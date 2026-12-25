@@ -18,8 +18,7 @@ export struct Runner { Held top;Held low;Ball b;Ground g;int run_;Aim aim;int t;
     P3 seen;int seen_in;bool back;int strikes;int most;int held_ms;int why;int top_in;int low_in;
     int nose_of(){P3 a=self.b.along();return q_to(q_div(turn_of(a.y,a.x),deg_(1)),16);}
     // A wrist for a hand laid on the ball where its face looks `m` (one long, in the player's plane), the ball at c with its nose at n, pressed in by `press`.
-    P3 laid_on(P3 c,int n,int m_deg,int press,bool under){P3 u=p3(q_cos(deg_(n)/16),q_sin(deg_(n)/16),0);P3 m=p3(q_cos(deg_(m_deg)),q_sin(deg_(m_deg)),0);int aa=q_mul(self.b.round_,self.b.round_);int more=q_mul(self.b.half_long,self.b.half_long)-aa;int um=v_dot(u,m);int h=q_sqrt(aa+q_mul3(more,um,um));P3 p=v_add(c,v_on(v_by(m,q_div(aa,h)),u,q_div(q_mul(more,um),h)));
-        P3 along=p3(m.y,-m.x,0);if(under){along=v_neg(along);}return v_on(v_on(p,m,mm_(120)-press),along,-mm_(820));}
+    P3 laid_on(P3 c,int n,int m_deg,int press,bool under){return laid_on_(self.b,c,n,m_deg,press,under);}
     Wish cupped(Held d,int slope,int firm,int bent){return at_rest().thumb(-6,26,8,14).finger(0,12+bent,8,18+bent,10).finger(1,12+bent,1,20+bent,10).finger(2,14+bent,-6,20+bent,10).finger(3,18+bent,-14,20+bent,10).wrist(d.wrist_for(slope)*(90-q_to(q_div(d.roll,deg_(1)),1))/90,0).firmly(firm);}
     // Where the hands mean the ball to be drifts to where they feel it is.
     void near_(){self.c=v_on(self.c,v_sub(self.b.at_,self.c),qn(2,100));}
@@ -68,6 +67,8 @@ export struct Runner { Held top;Held low;Ball b;Ground g;int run_;Aim aim;int t;
     void look(){if(self.since%10!=0&&self.seen_in>=0){return;}Ball b=self.b.twin();int n=0;while(n<600&&b.speed.y>Q_ONE/4&&b.at_.y<self.c0.y-qn(5,100)){b.live(self.g);n+=1;}self.seen=b.at_;self.seen_in=n;}
     void next(int p){self.phase=p;self.since=0;if(p==AWAY){self.strikes=self.b.bounces;self.seen_in=-1;}}
 }
+export P3 laid_on_(Ball b,P3 c,int n,int m_deg,int press,bool under){P3 u=p3(q_cos(deg_(n)/16),q_sin(deg_(n)/16),0);P3 m=p3(q_cos(deg_(m_deg)),q_sin(deg_(m_deg)),0);int aa=q_mul(b.round_,b.round_);int more=q_mul(b.half_long,b.half_long)-aa;int um=v_dot(u,m);int h=q_sqrt(aa+q_mul3(more,um,um));P3 p=v_add(c,v_on(v_by(m,q_div(aa,h)),u,q_div(q_mul(more,um),h)));
+    P3 along=p3(m.y,-m.x,0);if(under){along=v_neg(along);}return v_on(v_on(p,m,mm_(120)-press),along,-mm_(820));}
 // robot: whether metal hands or living ones do it.
 export Runner runner(bool robot,int run_,Aim a,int ride){Ball b=footy();P3 c0=a.at_;nose_at(b,a.nose/16);b.put(c0);List<Held> l=new List<Held>();
     for(int i=0;i<2;i+=1){bool under=i==1;Arm m=human_arm();if(robot){m=robot_arm();}m.base=p3(0,qn(130,100),0);Runner r=runner_(held_(m,b,Q_ONE),held_(m,b,Q_ONE),b,run_,a,ride);P3 w=r.laid_on(c0,a.nose,ride+90,mm_(-1000),false);if(under){w=r.laid_on(c0,a.nose,-90,mm_(-1000),true);}List<int> q=reach_two(m,w);m.q[0]=q[0];m.q[1]=q[1];

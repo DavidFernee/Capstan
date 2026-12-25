@@ -10,6 +10,7 @@ Each source was opened for the figure it is cited for. **Assumed** means nobody 
 | Dribbling: skilled players hold the ball 0.39 s, meet it at 40.3 percent of their height and let go at 32.5; unskilled 0.28 s, 56.0 and 42.3 | [Conference paper 4779](https://ojs.ub.uni-konstanz.de/cpa/article/view/4779) |
 | Football: 720 to 730 by 545 to 555 mm round, 69 kPa; a bounce at least every 15 m (18.13) | Laws of Australian Football 2026 |
 | How to bounce it on the run | The AFL's "How to bounce" sheet for schools; [Running bounce](https://en.wikipedia.org/wiki/Running_bounce) |
+| Handball: the fist at 9.8 m/s for accuracy and 10.4 for speed, the ball struck 0.77 m up | [Conference paper 3225](https://ojs.ub.uni-konstanz.de/cpa/article/view/3225/3027) |
 | Cricket ball 156 to 163 g, 224 to 229 mm round; 20.12 m between wickets, popping crease 1.22 m in front; the elbow not straightened once the arm is level | [Laws of Cricket](https://www.lords.org/mcc/the-laws-of-cricket) |
 | Front foot landing to letting go 102 ms; ball 40.7 m/s; front foot force 5.7 body weights up and 3.9 back | Felton, [irep.ntu.ac.uk 53397](https://irep.ntu.ac.uk/id/eprint/53397/) |
 | Hips 5.8 m/s as the back foot lands | [PMC12899921](https://pmc.ncbi.nlm.nih.gov/articles/PMC12899921/) |
@@ -27,3 +28,5 @@ Lengths and weights of the arm are after de Leva (1996), from memory of the publ
 - How strong the person's joints are: shoulder 95 N m bouncing and 160 bowling, elbow 75, trunk 400.
 - Every figure of the robot's arm and hand.
 - The bowler's trunk weight and shape, and the hips' height.
+- The handballer's stoop: shoulders 1.2 m up, the one on the ball's side about 10 cm lower. How firmly the ball is held and the fist clenched.
+- A team-mate can take a handball that comes within 65 cm of 1.2 m up, either way.
