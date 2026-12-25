@@ -1,6 +1,6 @@
 // Makes what the page draws, once, ahead of time: the ground's colours as pictures, and everything solid as triangles.
-//   bake far|field|runway        writes far.png, field.png or runway.png
-//   bake solid                   prints the shapes, for web/pack.py
+//   bake far|field|runway PART   writes far0.png to far3.png, and so on: quarters of one picture, west and south last
+//   bake solid -                  prints the shapes, for web/pack.py
 //
 // A shape is a line "shape NAME TRIANGLES", then a line for each triangle: what it is made of, then for each corner x y z in mm, which way it faces
 // (two 16-bit parts, as keel-k7's meshes have them) and its colour. A list is "list NAME" and its numbers.
@@ -13,7 +13,8 @@ void shape(string name,Soup s,Livery coat){
 int livened(int rgb,int x,int y,int z){if(x>9000&&y>2250){return 0xD2561C;}if(m_abs(z)>3700){return 0xD2561C;}if(rgb==0x3C4A5C){return rgb;}return 0xDDE1E2;}
 void list(string name,List<int> l){println($"list {name} {l.len()}");string line="";for(int i=0;i<l.len();i+=1){line+=$"{l[i]} ";if(i%40==39){println(line);line="";}}println(line);}
 void moving(string name,Moving m){shape(name,m.s,plain());List<int> p=new List<int>();p.push(m.pin.x);p.push(m.pin.y);p.push(m.pin.z);list(name+"_pin",p);}
-Soup half_of(Soup s,int x,bool ahead){Soup r=soup();for(int o=0;o+17<s.t.len();o+=18){if((s.t[o+3]<x)==ahead){for(int k=0;k<18;k+=1){r.t.push(s.t[o+k]);}}}return r;}
+// The legs on her left, or on her right.
+Soup side_of_her(Soup s,bool left){Soup r=soup();r.next=s.next;for(int o=0;o+17<s.t.len();o+=18){if((s.t[o+5]>0)==left){for(int k=0;k<18;k+=1){r.t.push(s.t[o+k]);}}}return r;}
 // A triangle too long for its paint to be told at its corners is halved until it is not.
 void finer(Soup out,List<int> t,int most){int far=0;int which=0;for(int e=0;e<3;e+=1){int a=3+e*5;int b=3+(e+1)%3*5;int d=m_abs(t[a]-t[b])+m_abs(t[a+1]-t[b+1])+m_abs(t[a+2]-t[b+2]);if(d>far){far=d;which=e;}}
     if(far<=most){for(int k=0;k<18;k+=1){out.t.push(t[k]);}return;}
@@ -22,17 +23,23 @@ int shapes(){
     Airframe f=trainer(craft(4),true);Soup _roof=freed_above(f.skin,new Cut{x0:3120,x1:6250,y0:-302,y1:302,hand:1,from:1900},30,0x2E3134);
     Soup skin=soup();skin.next=f.skin.next;for(int o=0;o+17<f.skin.t.len();o+=18){List<int> t=new List<int>();for(int k=0;k<18;k+=1){t.push(f.skin.t[o+k]);}int most=2400;if(t[3]>600&&t[3]<2700&&t[4]>1900){most=170;}finer(skin,t,most);}
     shape("skin",skin,f.coat);shape("fine",f.fine,f.coat);shape("lid",f.lid,f.coat);
+    // Wheels as the twin has them, each leg by itself with the pin it folds about; and two people, for whoever looks from outside.
+    Soup legs=soup();gear(legs,tyre(270,232,170,254),4700,1320,false,p3(4520,1220,1180),50,0xB4B8B8,0xC9CDCC,true);Soup nose=soup();gear(nose,tyre(210,178,140,152),1120,0,false,p3(1280,1120,0),44,0xB4B8B8,0xC9CDCC,true);
+    moving("left_leg",new Moving{s:side_of_her(legs,true),pin:p3(4520,1220,1180)});moving("right_leg",new Moving{s:side_of_her(legs,false),pin:p3(4520,1220,-1180)});moving("nose_leg",new Moving{s:nose,pin:p3(1280,1120,0)});
+    Soup crew=soup();pilot(crew,p3(4130,2330,0));pilot(crew,p3(5550,2420,0));shape("crew",crew,plain());
     for(int i=0;i<f.whirls.len();i+=1){shape($"whirl{i}",f.whirls[i].s,plain());List<int> h=new List<int>();h.push(f.whirls[i].hub.x);h.push(f.whirls[i].hub.y);h.push(f.whirls[i].hub.z);h.push(f.whirls[i].axis.x);h.push(f.whirls[i].axis.y);h.push(f.whirls[i].axis.z);list($"whirl{i}_pin",h);}
     Cockpit c=trainer_cockpit(0,0);shape("cockpit",c.still,plain());shape("clear",c.clear,plain());moving("stick",c.stick);moving("lever",c.lever);moving("wheel_lever",c.wheel_lever);moving("flap_lever",c.flap_lever);moving("left_pedal",c.left_pedal);moving("right_pedal",c.right_pedal);
     Cockpit back_=trainer_cockpit(1420,90);shape("rear",back_.still,plain());shape("rear_stick",back_.stick.s,plain());
     List<int> p=new List<int>();for(int i=0;i<c.panes.len();i+=1){Pane q=c.panes[i];p.push(q.at_.x);p.push(q.at_.y);p.push(q.at_.z);p.push(q.right.x);p.push(q.right.y);p.push(q.right.z);p.push(q.up.x);p.push(q.up.y);p.push(q.up.z);p.push(q.out.x);p.push(q.out.y);p.push(q.out.z);}list("panes",p);
     List<int> e=new List<int>();e.push(c.eye.x);e.push(c.eye.y);e.push(c.eye.z);list("eye",e);
     Airfield a=avalon(sea(500,0));List<int> h=heights(a);list("heights",h);shape("hills",ridge(h),plain());shape("paint",paint(),plain());List<Soup> b=buildings(a);for(int i=0;i<b.len();i+=1){shape($"building{i}",b[i],plain());}list("trees",trees(a));list("houses",houses(a));return 0;}
-int main(){List<Tainted> w=args(1,10,10);if(w.len()<1){return 2;}if(w[0]=="solid"){return shapes();}
+// A quarter of a picture of the ground, n pixels across and tall: a PNG here may hold no more.
+Pixmap quarter(Airfield a,int x0,int z0,int cell,int wide,int tall,int part){return soil_of(a,x0+part%2*wide*cell/1000,z0+part/2*tall*cell/1000,cell,wide,tall);}
+int main(){List<Tainted> w=args(2,10,20);if(w.len()<1){return 2;}if(w[0]=="solid"){return shapes();}if(w.len()<2){return 2;}int part=-1;for(int i=0;i<4;i+=1){if(w[1]==$"{i}"){part=i;}}if(part<0){return 2;}
     if(let dir=host_start_directory("write,create")){Airfield a=avalon(sea(500,0));bool ok=false;
-        if(w[0]=="far"){ok=png_write(dir,"far.png",soil_of(a,-18000,-16000,16602,2048,1928));}
-        if(w[0]=="field"){ok=png_write(dir,"field.png",soil_of(a,-3000,-2500,2930,2048,1707));}
-        // The runway folded into four rows, each 806.4 m long and 100.8 m deep.
-        if(w[0]=="runway"){Pixmap all=new Pixmap{w:2048,h:1024,px:new List<int>(2048*1024,0)};for(int r=0;r<4;r+=1){Pixmap p=soil_of(a,-1613+r*806,-50,394,2048,256);for(int i=0;i<p.px.len();i+=1){all.px[r*256*2048+i]=p.px[i];}}ok=png_write(dir,"runway.png",all);}
+        if(w[0]=="far"){if(let name=validate_name($"far{part}.png")){ok=png_write(dir,name,quarter(a,-18000,-16000,16602,1000,964,part));}}
+        if(w[0]=="field"){if(let name=validate_name($"field{part}.png")){ok=png_write(dir,name,quarter(a,-3000,-2500,3000,1000,850,part));}}
+        // The runway in four lengths, each 800 m long and 100 m wide.
+        if(w[0]=="runway"){if(let name=validate_name($"runway{part}.png")){ok=png_write(dir,name,soil_of(a,-1600+part*800,-50,400,2000,250));}}
         if(ok){return 0;}}
     return 3;}

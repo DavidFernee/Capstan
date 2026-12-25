@@ -64,11 +64,14 @@ export Glass engine_screen(Told s){
     g.words("GAME DATA",760,50,34,LIT_DIM,MIDDLE);return g;
 }
 // What the map knows: outlines, x z x z in metres, each with a colour, and gates to be flown through.
-export struct Chart { List<List<int>> shapes;List<int> colours;List<int> gates; }
-export Chart chart(){return new Chart{shapes:new List<List<int>>(),colours:new List<int>(),gates:new List<int>()};}
+// painted: the country is already on the glass, so only what lies on it is drawn.
+export struct Chart { List<List<int>> shapes;List<int> colours;List<int> gates;bool painted; }
+export Chart chart(){return new Chart{shapes:new List<List<int>>(),colours:new List<int>(),gates:new List<int>(),painted:false};}
+// Metres to one of the map screen's units, for a view so many metres across; she is at 760, 1100.
+export int map_scale(int across){return across/1520+1;}
 // The left screen: the country from above, north up, with her in the middle.
 export Glass map_screen(Told s,Chart c,int across){
-    Glass g=glass(1520,2030);g.block(0,0,1520,2030,0x24301F);int k=across/1520+1;g.within(0,170,1520,2030);for(int i=0;i<c.shapes.len();i+=1){List<int> p=c.shapes[i];List<int> q=new List<int>();for(int j=0;j+1<p.len();j+=2){q.push(760-(p[j+1]-s.z)/k);q.push(1100-(p[j]-s.x)/k);}g.poly(q,c.colours[i]);}
+    Glass g=glass(1520,2030);if(!c.painted){g.block(0,0,1520,2030,0x24301F);}int k=map_scale(across);g.within(0,170,1520,2030);for(int i=0;i<c.shapes.len();i+=1){List<int> p=c.shapes[i];List<int> q=new List<int>();for(int j=0;j+1<p.len();j+=2){q.push(760-(p[j+1]-s.z)/k);q.push(1100-(p[j]-s.x)/k);}g.poly(q,c.colours[i]);}
     for(int r=5000;r<=20000;r+=5000){g.arc(760,1100,r/k,0,4096,4,0x5A6A50);}
     g.line(760+s.z/k,1100-(-1524-s.x)/k,760+s.z/k,1100-(1524-s.x)/k,12,LIT_WHITE);
     int lx=0;int lz=0;for(int i=0;i+1<c.gates.len();i+=2){int x=760-(c.gates[i+1]-s.z)/k;int y=1100-(c.gates[i]-s.x)/k;if(i>0){g.line(lx,lz,x,y,6,LIT_VIOLET);}lx=x;lz=y;g.arc(x,y,26,0,4096,8,LIT_VIOLET);}

@@ -2,9 +2,9 @@
 //
 //   Flying f=on_runway(trainer_feel(),x,z);   f.step(Hands{...},land);   sixty times a second or more, always by the same STEP
 //
-// A GAME MODEL. It is tuned so that the numbers a player sees come out near those the maker of the PC-21 prints in its public
-// brochure (SOURCES.md). Everything between them is invented to feel right. It says nothing about the real aircraft, and is not
-// for training, planning or any other real use. See SCOPE.md in research/keel-twin.
+// A GAME MODEL, tuned by hand until she was quick, light and forgiving to play. Her size, weight and power are what the maker prints in a
+// public brochure (SOURCES.md); everything else is invented. It says nothing about how the real aircraft flies, and is not for training,
+// planning or any other real use. See SCOPE.md in research/keel-twin.
 //
 // Numbers are science/real's, 1/2^28, in metres, seconds, kilograms and radians, so every machine flies the same flight.
 // World: x south, y up, z west, nought at the middle of Avalon's runway. Aircraft: back, up and left are unit vectors; she flies towards -back.
@@ -28,14 +28,15 @@ export int angle_of(int y,int x){
 export struct Hands { int pull;int roll;int push;int throttle;int flaps;int brake;bool wheels; }
 export Hands hands_off(){return new Hands{pull:0,roll:0,push:0,throttle:0,flaps:0,brake:0,wheels:true};}
 int limited(int v,int lo){return q_clamp(v,lo,1000)*Q_ONE/1000;}
-// How she feels. PUBLISHED are the maker's figures; the rest is invented.
+// How she feels. PUBLISHED are figures from the maker's public brochure; the rest is invented.
 export struct Feel {
     int mass;int wing;int span;int watts;           // PUBLISHED: most weight for aerobatics, wing area, span, engine power
+    // the two lines marked so are round figures after the same brochure; how they are reached is invented
     int lift0;int slope;int most;int flap_lift;     // lift: with the wing level to the air, a radian, the most before she stalls, what flaps add
     int plain;int induced;int flap_drag;int gear_drag;
     int efficient;int still_speed;                  // the propeller: how much of the power it uses, and the speed that rounds off its pull when standing still
-    int up_limit;int down_limit;                    // PUBLISHED: how hard she may be pulled and pushed, in weights
-    int roll_rate;int roll_speed;                   // PUBLISHED: turns this fast from this speed on, radians a second and m/s
+    int up_limit;int down_limit;                    // AFTER THE BROCHURE: how hard she may be pulled and pushed, in weights
+    int roll_rate;int roll_speed;                   // AFTER THE BROCHURE: turns this fast from this speed on, radians a second and m/s
 }
 export Feel trainer_feel(){return new Feel{mass:q_int(3100),wing:qn(1522,100),span:qn(911,100),watts:q_int(1193000),
     lift0:qn(15,100),slope:qn(44,10),most:qn(145,100),flap_lift:qn(45,100),plain:qn(218,10000),induced:qn(73,1000),flap_drag:qn(45,1000),gear_drag:qn(25,1000),
@@ -130,7 +131,7 @@ export struct Flying {
     }
 }
 export Flying flying(Feel f,Three place,Three speed){
-    List<Wheel> l=new List<Wheel>();l.push(new Wheel{at_:three(-qn(294,100),-qn(145,100),0),stiff:q_int(26),damp:qn(35,10),squash:0,front:true});for(int s=-1;s<=1;s+=2){l.push(new Wheel{at_:three(qn(35,100),-qn(145,100),qn(118,100)*s),stiff:q_int(58),damp:q_int(6),squash:0,front:false});}
+    List<Wheel> l=new List<Wheel>();l.push(new Wheel{at_:three(-qn(323,100),-qn(145,100),0),stiff:q_int(26),damp:qn(35,10),squash:0,front:true});for(int s=-1;s<=1;s+=2){l.push(new Wheel{at_:three(qn(35,100),-qn(145,100),qn(132,100)*s),stiff:q_int(58),damp:q_int(6),squash:0,front:false});}
     return new Flying{feel:f,place:place,speed:speed,back:three(Q_ONE,0,0),up:three(0,Q_ONE,0),left:three(0,0,Q_ONE),pitching:0,rolling:0,yawing:0,power:0,flaps:0,gear:Q_ONE,air:0,alpha:0,beta:0,load:Q_ONE,felt:Q_ONE,touching:0,sank:0,ended:FLYING,steps:0,stalled:false,legs:l};
 }
 // Standing on the runway facing north, so many metres south of its middle.

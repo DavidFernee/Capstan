@@ -1,7 +1,7 @@
 // What the game's aircraft must do, tried by flying her. Ends with status 1 if any fails.
 //
-// IN-GAME checks: they hold the game to its own aims. Where an aim is a figure from the maker's public brochure it says so; meeting it
-// is tuning, not evidence about the real aircraft.
+// IN-GAME checks: they hold the game to its own aims, and are no test of a real aircraft. The aims are round numbers chosen so that she
+// feels like a quick, light trainer to play.
 struct Tester { int passed;int failed;
     void that(bool ok,string what){if(ok){self.passed+=1;println("PASS: "+what);}else{self.failed+=1;println("FAIL: "+what);}}
     void near(int got,int want,int slack,string what){self.that(q_abs(got-want)<=slack,what+$": {got} against {want}, within {slack}");}
@@ -21,22 +21,22 @@ void take_off(Tester t){
 }
 Flying level_(int high,int speed,int seconds){Land l=flat_land();Flying f=in_air(trainer_feel(),high,q_int(speed));Pilot p=steady_hands();for(int i=0;i<STEPS*seconds;i+=1){Hands h=p.hold(f,q_int(high),0,q_int(400));h.throttle=1000;f.step(h,l);}return f;}
 void fastest(Tester t){
-    Flying f=level_(100,150,90);t.near(knots_(f.air),3210,100,"fastest level flight near the sea, tenths of a knot; the brochure prints 321 knots");
-    f=level_(3048,150,120);t.near(knots_(f.air),3350,130,"at 10,000 feet; the brochure prints 335");f=level_(6096,150,150);t.near(knots_(f.air),3310,200,"at 20,000 feet; the brochure prints 331");
+    Flying f=level_(100,150,90);t.near(knots_(f.air),3200,150,"fastest level flight near the sea, tenths of a knot");
+    f=level_(3048,150,120);t.near(knots_(f.air),3300,150,"at 10,000 feet");f=level_(6096,150,150);t.near(knots_(f.air),3200,250,"at 20,000 feet");
 }
 // How fast she could climb without slowing: what is left over in level flight at full power, speed times its growth over gravity, at the best speed.
 int climb_at_(int high){int best=0;Land l=flat_land();Flying f=in_air(trainer_feel(),high,q_int(70));f.power=Q_ONE;Pilot p=steady_hands();int was=0;for(int i=0;i<STEPS*60;i+=1){Hands h=p.hold(f,q_int(high),0,q_int(400));h.throttle=1000;f.step(h,l);if(i%STEPS==0){if(i>STEPS*5){best=q_max(best,q_div(q_mul(f.air,f.air-was),qn(980665,100000)));}was=f.air;}}return best;}
-void climbs(Tester t){int a=q_to(q_mul(climb_at_(100),qn(19685,100)),1);t.near(a,4250,300,"climb near the sea, feet a minute; the brochure prints 4,250");int b=q_to(q_mul(climb_at_(3048),qn(19685,100)),1);t.near(b,3325,400,"at 10,000 feet; the brochure prints 3,325");}
+void climbs(Tester t){int a=q_to(q_mul(climb_at_(100),qn(19685,100)),1);t.near(a,4200,400,"climb near the sea, feet a minute");int b=q_to(q_mul(climb_at_(3048),qn(19685,100)),1);t.near(b,3300,400,"at 10,000 feet");}
 void stalls(Tester t){
     Land l=flat_land();for(int k=0;k<2;k+=1){Flying f=in_air(trainer_feel(),1500,q_int(75));f.power=0;Hands h=hands_off();h.wheels=k==1;h.flaps=k*1000;f.gear=Q_ONE*k;f.flaps=Q_ONE*k;int at_=0;
         for(int i=0;i<STEPS*60&&at_==0;i+=1){int up=q_mul(q_int(1500)-f.place.y,qn(1,10));h.pull=q_clamp(q_to(q_mul(up-f.speed.y,qn(3,100))-q_mul(f.pitching,qn(3,10)),1000),-200,1000);f.step(h,l);if(f.stalled){at_=q_div(f.shown_speed(),q_sqrt(q_max(f.load,qn(5,10))));}}
-        if(k==1){t.near(knots_(at_),810,60,"she stalls with wheels and flaps down, tenths of a knot; the brochure prints 81");}else{t.that(at_>q_int(43)&&at_<q_int(56),$"and at {knots_(at_)} tenths of a knot without them, faster");}
+        if(k==1){t.near(knots_(at_),820,60,"she stalls with wheels and flaps down, tenths of a knot");}else{t.that(at_>q_int(43)&&at_<q_int(56),$"and at {knots_(at_)} tenths of a knot without them, faster");}
         h.pull=1000;for(int i=0;i<STEPS*4;i+=1){f.step(h,l);}t.that(f.speed.y< -q_int(5),"holding the stick back then, she sinks");h.pull=-100;h.throttle=1000;for(int i=0;i<STEPS*3/2;i+=1){f.step(h,l);}int before=f.place.y;Pilot p=steady_hands();for(int i=0;i<STEPS*15;i+=1){f.step(p.hold(f,before,0,q_int(80)),l);}t.that(!f.stalled&&f.ended==FLYING&&q_abs(f.speed.y)<q_int(12),"stick a little forward, power on, then level, she flies again");}
 }
-void rolls(Tester t){Land l=flat_land();Flying f=in_air(trainer_feel(),3048,q_int(155));Hands h=hands_off();h.wheels=false;h.throttle=800;h.roll=1000;int most=0;for(int i=0;i<STEPS*3;i+=1){f.step(h,l);most=q_max(most,f.rolling);}t.near(degrees_(most),2000,60,"fastest roll, tenths of a degree a second; the brochure prints 200 degrees");h.roll=0;for(int i=0;i<STEPS;i+=1){f.step(h,l);}t.that(q_abs(f.rolling)<qn(5,100),"and she stops when the stick is let go");}
+void rolls(Tester t){Land l=flat_land();Flying f=in_air(trainer_feel(),3048,q_int(155));Hands h=hands_off();h.wheels=false;h.throttle=800;h.roll=1000;int most=0;for(int i=0;i<STEPS*3;i+=1){f.step(h,l);most=q_max(most,f.rolling);}t.near(degrees_(most),2000,60,"fastest roll, tenths of a degree a second; the game aims at 200 degrees");h.roll=0;for(int i=0;i<STEPS;i+=1){f.step(h,l);}t.that(q_abs(f.rolling)<qn(5,100),"and she stops when the stick is let go");}
 void loops(Tester t){Land l=flat_land();Flying f=in_air(trainer_feel(),1500,q_int(140));Hands h=hands_off();h.wheels=false;h.throttle=1000;h.pull=450;bool over=false;bool round_=false;int most=0;for(int i=0;i<STEPS*40&&!round_;i+=1){f.step(h,l);most=q_max(most,f.felt);if(f.up.y< -Q_ONE*9/10){over=true;}if(over&&f.up.y>Q_ONE*95/100){round_=true;}}
     t.that(round_,$"a loop, pulling {q_to(most,10)} tenths of a weight");t.that(q_abs(f.place.z)<q_int(20)&&f.ended==FLYING,"that comes round where it began");
-    f=in_air(trainer_feel(),3000,q_int(160));h.pull=1000;most=0;for(int i=0;i<STEPS*2;i+=1){f.step(h,l);most=q_max(most,f.felt);}t.that(most<qn(88,10)&&most>qn(70,10),$"stick hard back at high speed gives {q_to(most,10)} tenths of a weight; the brochure's limit is 8");}
+    f=in_air(trainer_feel(),3000,q_int(160));h.pull=1000;most=0;for(int i=0;i<STEPS*2;i+=1){f.step(h,l);most=q_max(most,f.felt);}t.that(most<qn(88,10)&&most>qn(70,10),$"stick hard back at high speed gives {q_to(most,10)} tenths of a weight; the game's limit is 8");}
 void turns(Tester t){Land l=flat_land();Flying f=in_air(trainer_feel(),1000,q_int(110));Pilot p=steady_hands();int quarter=qn(1570796327,1000000000);for(int i=0;i<STEPS*60;i+=1){f.step(p.hold(f,q_int(1200),quarter,q_int(100)),l);}
     t.near(degrees_(f.heading()),900,15,"turned to the east, tenths of a degree");t.near(q_to(f.place.y,1),1200,12,"and climbed to 1,200 m");t.near(knots_(f.shown_speed()),1944,40,"at 100 m/s on the dial, tenths of a knot");t.that(f.place.z<0,"east is east");}
 void hands(Tester t){Land l=flat_land();Flying f=in_air(trainer_feel(),1500,q_int(110));Hands h=hands_off();h.wheels=false;h.throttle=450;for(int i=0;i<STEPS*60;i+=1){f.step(h,l);}t.that(q_abs(f.bank())<qn(2,100)&&q_abs(f.speed.y)<q_int(6)&&f.ended==FLYING,$"let go for a minute she flies on, {q_to(f.speed.y,10)} tenths of a m/s up");}

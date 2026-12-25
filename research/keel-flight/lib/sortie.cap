@@ -1,0 +1,65 @@
+// Keel flight: sortie. One flight from start to finish: off the runway, through the gates round the You Yangs, home over the bay and down.
+//
+//   Sortie s=sortie(land,EASY);   s.tick(asked,land);   STEPS times a second;   s.score()   s.advice()   s.told(land)
+//
+// It holds nothing but numbers and what is made with it, so that a page may keep it between frames: see wake() and rest().
+export const int FULL=0;export const int EASY=1;export const int SHOWN=2;       // fly her yourself; with help; watch it done
+export const int READY=0;export const int OUTWARD=1;export const int HOMEWARD=2;export const int DOWN=3;export const int LOST=4;      // where the flight has got to
+// The way round: x south, z west and height, metres, for each gate. INVENTED for the game; not a real route or procedure.
+export List<int> way_round(){List<int> l=new List<int>();List<int> p=l;
+gate_(p,-3600,0,260);gate_(p,-6900,1500,420);gate_(p,-9800,2700,450);gate_(p,-12300,4300,480);gate_(p,-11900,6900,480);gate_(p,-8900,7600,440);gate_(p,-5200,6300,400);gate_(p,-400,4700,360);gate_(p,4200,3500,320);gate_(p,7300,1700,290);gate_(p,5400,0,235);return l;}
+void gate_(List<int> l,int x,int z,int y){l.push(x);l.push(z);l.push(y);}
+export string gate_name(int i){List<string> n=new List<string>();n.push("CLIMB OUT");n.push("LITTLE RIVER");n.push("FLINDERS PEAK");n.push("THE SADDLE");n.push("NORTH SIDE");n.push("WEST SIDE");n.push("PLAINS");n.push("LARA");n.push("THE SHORE");n.push("OVER THE BAY");n.push("LINE UP");if(i<n.len()){return n[i];}return "RUNWAY 36";}
+export const int HOOP=100;                         // a gate's ring: metres from its middle
+const int NEAR_ENOUGH=400;                         // past it by less than this counts for half
+export struct Sortie { Flying f;Pilot p;Hands h;int mode;int stage;int gate;int clean;int close;int nearest;int points;int sank;int aside;int still;int most;List<int> kept;List<int> gates;
+    // f's directions are made afresh at every step. Between frames a page keeps only what was there from the start, so they are put away as numbers and got out again.
+    void rest(){Flying f=self.f;List<int> k=self.kept;keep_(k,0,f.place);keep_(k,3,f.speed);keep_(k,6,f.back);keep_(k,9,f.up);keep_(k,12,f.left);}
+    void wake(){Flying f=self.f;List<int> k=self.kept;f.place=kept_(k,0);f.speed=kept_(k,3);f.back=kept_(k,6);f.up=kept_(k,9);f.left=kept_(k,12);}
+    int to_go(){int x=q_to(self.f.place.x,1)-self.gates[self.gate*3];int z=q_to(self.f.place.z,1)-self.gates[self.gate*3+1];int y=q_to(self.f.place.y,1)-self.gates[self.gate*3+2];return m_isqrt(x*x+y*y+z*z);}
+    int count(){return self.gates.len()/3;}
+    bool over(){return self.stage==DOWN||self.stage==LOST;}
+    void tick(Hands asked,Land land){
+        if(self.over()){return;}Flying f=self.f;Hands h=self.h;Hands use=asked;if(self.mode==EASY){use=self.helped_(asked,land);}if(self.mode==SHOWN){use=self.shown_(land);}
+        h.pull=use.pull;h.roll=use.roll;h.push=use.push;h.throttle=use.throttle;h.flaps=use.flaps;h.brake=use.brake;h.wheels=use.wheels;
+        int high=f.height(land);f.step(h,land);self.most=q_max(self.most,f.felt);
+        if(f.ended!=FLYING){self.stage=LOST;return;}
+        if(self.stage==READY&&f.touching==0&&high>q_int(8)){self.stage=OUTWARD;}
+        if(self.stage==OUTWARD){int d=self.to_go();if(d<self.nearest){self.nearest=d;}
+            if(self.nearest<NEAR_ENOUGH&&(d>self.nearest+25||d<12)){if(self.nearest<=HOOP){self.clean+=1;self.points+=RING_POINTS;}else{self.close+=1;self.points+=RING_POINTS/2;}self.gate+=1;self.nearest=1000000;if(self.gate>=self.count()){self.stage=HOMEWARD;}}}
+        // Down anywhere ends it once she has stopped, but only the runway pays.
+        if(self.stage!=READY){if(f.touching>0){if(f.sank>self.sank){self.sank=f.sank;}if(self.aside<0){self.aside=q_to(q_abs(f.place.z),10);}if(f.air<q_int(2)){self.still+=1;if(self.still>STEPS){self.stage=DOWN;if(land.paved(f.place.x,f.place.z)&&self.gate>=self.count()){self.points+=self.landing();}}}}else{self.still=0;}}
+    }
+    // What the landing is worth: softness and nearness to the middle line, 120 each at best.
+    int landing(){int soft=q_clamp(120-(q_to(self.sank,100)-60)*120/390,0,120);int straight=q_clamp(120-q_max(self.aside-10,0),0,120);return soft+straight;}
+    // With help the stick asks for a lean and a climb, not for how fast to roll and pitch; let go, she flies level. Near the ground with wheels down she rounds out for herself.
+    Hands helped_(Hands a,Land land){
+        Flying f=self.f;Hands h=hands_off();h.throttle=a.throttle;h.flaps=a.flaps;h.wheels=a.wheels;h.brake=a.brake;h.push=a.push;h.roll=a.roll;h.pull=a.pull;
+        int high=f.height(land)-qn(138,100);if(f.touching>0||f.air<q_int(38)){h.push=q_clamp(a.push+a.roll-q_to(f.yawing,1500),-1000,1000);h.roll=0;if(a.pull>0){h.pull=q_clamp(q_to(q_mul(qn(15,100)-f.nose_up(),q_int(5)),1000),-300,700)*a.pull/1000;}if(a.throttle<80&&self.stage!=READY){h.brake=q_max(a.brake,600);h.pull=0;}return h;}
+        int most=qn(105,100);if(high<q_int(30)){most=qn(35,100)+q_mul(q_max(high,0),qn(23,1000));}
+        int lean=most*q_clamp(a.roll,-1000,1000)/1000;h.roll=q_clamp(q_to(q_mul(lean-f.bank(),qn(13,10)),1000),-700,700);
+        int up=q_mul(f.air,qn(34,100))*q_clamp(a.pull,-1000,1000)/1000;if(f.gear>=Q_ONE*9/10){up=q_max(up,-qn(6,10)-q_mul(q_max(high,0),qn(20,100)));}
+        // More weight is wanted in a turn, or she would sink through it.
+        int turn=q_div(Q_ONE,q_max(f.up.y,qn(35,100)))-f.up.y;h.pull=q_clamp(q_to(q_mul(q_clamp(up-f.speed.y,-q_int(14),q_int(14)),qn(4,100)),1000)+q_to(turn,140),-450,650);return h;}
+    // How it is done.
+    Hands shown_(Land land){
+        Flying f=self.f;Hands h=hands_off();
+        if(self.stage==READY||(self.gate==0&&f.place.y<q_int(60)&&self.stage==OUTWARD)){h.throttle=1000;h.flaps=400;h.wheels=f.touching>0||f.place.y<q_int(12);h.push=q_clamp(-q_to(f.yawing,2000),-300,300);if(f.shown_speed()>q_int(46)){h.pull=q_clamp(q_to(q_mul(qn(16,100)-f.nose_up(),q_int(4)),1000),-200,600);}return h;}
+        if(self.stage==HOMEWARD){return self.p.land(f);}
+        int gx=q_int(self.gates[self.gate*3]);int gz=q_int(self.gates[self.gate*3+1]);int way=angle_of(f.place.z-gz,f.place.x-gx);int fast=q_int(122);if(self.gate>=self.count()-3){fast=q_int(80);}if(self.gate>=self.count()-1){fast=q_int(66);}
+        // It asks as a player with help on would: point at the gate, climb to its height, mind the speed.
+        int turn=way-f.heading();int half=qn(3141592654,1000000000);if(turn>half){turn-=2*half;}if(turn< -half){turn+=2*half;}h.roll=q_clamp(q_to(q_mul(turn,q_int(2)),1000),-1000,1000);int up=q_int(self.gates[self.gate*3+2])-f.place.y;h.pull=q_clamp(q_to(q_mul(up,qn(8,1000)),1000),-400,600);self.p.lever_(f,h,fast);
+        h.wheels=false;if(self.gate>=self.count()-1){h.wheels=true;h.flaps=500;}return self.helped_(h,land);}
+    // What to do next, for the page to put into words that fit the player's keys or fingers.
+    int advice(){Flying f=self.f;if(self.over()){return 0;}int fast=f.shown_speed();
+        if(self.stage==READY){if(self.h.throttle<700&&f.air<q_int(20)){return 1;}if(fast<q_int(46)){return 2;}return 3;}
+        if(f.stalled){return 4;}if(self.stage==OUTWARD){if(f.gear>0&&f.place.y>q_int(20)&&self.gate<self.count()-1&&self.h.wheels){return 5;}if(self.h.flaps>0&&self.gate<self.count()-1&&fast>q_int(60)){return 6;}if(self.gate==self.count()-1){if(!self.h.wheels){return 8;}if(self.h.flaps<500){return 9;}}return 7;}
+        if(!self.h.wheels){return 8;}if(self.h.flaps<500){return 9;}if(f.touching>0){return 12;}if(fast>q_int(68)){return 10;}return 11;}
+    // For the dials: what she feels, and where she is wanted.
+    Told told(Land land){Told s=told(self.f,land);s.lever=self.h.throttle;s.aiming=true;s.to_name=gate_name(self.gate);if(self.gate<self.count()){s.to_x=self.gates[self.gate*3];s.to_z=self.gates[self.gate*3+1];}else{s.to_x=1300;s.to_z=0;}return s;}
+}
+const int RING_POINTS=69;                          // eleven clean gates and a perfect landing make 999
+void keep_(List<int> k,int i,Three t){k[i]=t.x;k[i+1]=t.y;k[i+2]=t.z;}
+Three kept_(List<int> k,int i){return three(k[i],k[i+1],k[i+2]);}
+export Sortie sortie(int mode){Sortie s=new Sortie{f:on_runway(trainer_feel(),1440),p:steady_hands(),h:hands_off(),mode:mode,stage:READY,gate:0,clean:0,close:0,nearest:1000000,points:0,sank:0,aside:-1,still:0,most:0,kept:new List<int>(15,0),gates:way_round()};s.rest();return s;}
+export Chart route_of(Sortie s){Chart c=chart();c.painted=true;for(int i=0;i<s.count();i+=1){c.gates.push(s.gates[i*3]);c.gates.push(s.gates[i*3+1]);}return c;}
