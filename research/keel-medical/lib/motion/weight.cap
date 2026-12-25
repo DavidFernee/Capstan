@@ -27,6 +27,7 @@ export Spot joint_posed(Atlas a,Pose p,bool woman,GrownUp age,int j,int side){
     int tall=a.tall;Limbs l=p.limbs_at(side,woman,age);
     Spot q=spot_of(a,j,tall,side);
     Spot toed=q;if(j==5){toed=carried_by_toes(a,p,woman,age,q,point_box(q));}
+    if(j==6){Forearm f=forearm_at(a,l,side,woman,age);if(f.moves){toed=place_of(forearm_turned(speck(q),f,2));}}
     int x=toed.x;int y=toed.y;int z=toed.z;
     for(int n=0;n<5;n+=1){
         int k=2-n;if(n>=3){k=7-n;}                                            // ankle, knee, hip, then elbow, shoulder
@@ -42,6 +43,7 @@ export Spot joint_posed(Atlas a,Pose p,bool woman,GrownUp age,int j,int side){
     // something the poser knew: it took the arm's own joints and the pelvis and left out the spine between them, so in
     // a deep cambre the hands were weighed where they would have been with the back straight.
     Spot r=spot(x,y,z);
+    if(j==3||j==4||j==6){Girdle d=girdle_of(a,l,side,woman,age,p.back_().trained);if(d.moves){r=place_of(girdle_carried(speck(r),d,3));}}
     if(j==3||j==4||j==6){
         r=carried_by_spine(a,p,woman,age,r,point_box(q),true);
     }
@@ -94,7 +96,7 @@ export Spot spine_posed(Atlas a,Pose p,bool woman,GrownUp age,int level){
     int x=m[0];int y=m[1];
     List<int> box=new List<int>();
     box.push(x-10);box.push(y-10);box.push(-10);box.push(x+10);box.push(y+10);box.push(10);
-    return moved_on(a,p,woman,age,spot(x*10,y*10,0),box,false);
+    return moved_on(a,p,woman,age,spot(x*10,y*10,0),box,"");
 }
 // Where each level of the spine is, taken from the vertebra itself and not from the midline. It matters: a spine
 // runs down the back of the body, not through its middle, so the trunk's weight hangs in front of it and a body

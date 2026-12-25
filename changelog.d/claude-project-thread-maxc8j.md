@@ -12,3 +12,6 @@
   way to its own published source, which laid the trunk out flat; put right, the neck comes 25 cm forward against 23 ± 4
   measured in 25 dancers. Every position is settled for the body that takes it, with its balance over its feet to 3 mm
   and its soles flat, where some had been 19 cm off or more. The foot can now tip in and out.
+- Keel's medical library: the shoulder blade and collarbone go up with a lifted arm, as measured with pins in the bones of
+  12 people; the upper arm, forearm and wrist turn, and the arm goes behind the body. The ballet's arm positions use them,
+  so arms overhead make an oval where they had made a V. `on_the_blade()` says which muscles move the shoulder blade.

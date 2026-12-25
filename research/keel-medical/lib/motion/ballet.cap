@@ -11,17 +11,23 @@
 // efface are the same body turned to a different corner of the room, so the facing goes to the camera.
 
 // ---- the arms ----
-// Vaganova's preparatory position and three. Each is the shoulder lifted forward, lifted out to the side, and the
-// elbow rounded; a ballet arm is never straight, which is what the elbow figures are for.
+// Vaganova's preparatory position and three. Each is the shoulder lifted forward and out to the side, the upper arm
+// turned about its own length, the elbow rounded and the palm turned.
+//
+// The turns are what make the shape. An elbow only bends one way from the upper arm, so an arm that is lifted and bent
+// and not turned points its elbow at the floor and its hand forward, and two such arms overhead are a V and not an
+// oval. The angles here were found by asking for the shape: where the hand and the elbow should be for this body and
+// which way the palm faces. In first the palms face the dancer, in second they face forward and a little down, in third
+// they face down and in towards the head, and in allonge they face the floor.
 export Limbs arms_(int which,Limbs l){
-    // A ballet arm is never straight and never square. Each of these is the shoulder carried a little forward of the
-    // body's plane as well as lifted out from it, with the elbow kept soft: an arm lifted straight out to the side
-    // with a straight elbow is the one shape the school never uses, and it was what the first figures here drew.
-    if(which==0){return out_(limbs(l.hip,l.knee,l.ankle,250,420),l.open_,l.turn_,150);}   // bras bas, low and rounded
-    if(which==1){return out_(limbs(l.hip,l.knee,l.ankle,550,560),l.open_,l.turn_,250);}   // first, rounded in front
-    if(which==2){return out_(limbs(l.hip,l.knee,l.ankle,220,300),l.open_,l.turn_,700);}   // second, out and a little down
-    if(which==3){return out_(limbs(l.hip,l.knee,l.ankle,350,460),l.open_,l.turn_,1380);}  // third, above the head
-    return out_(limbs(l.hip,l.knee,l.ankle,600,180),l.open_,l.turn_,350);                 // allonge, reaching forward
+    if(which==0){return armed(l,-50,290,800,-540,-50);}                      // bras bas, low and rounded
+    if(which==1){return armed(l,190,480,1000,-400,-210);}                    // first, rounded in front
+    if(which==2){return armed(l,0,800,320,-170,-640);}                       // second, out and a little down
+    if(which==3){return armed(l,110,1350,860,650,-750);}                     // third, above the head
+    return armed(l,810,420,200,320,770);                                     // allonge, reaching forward
+}
+Limbs armed(Limbs l,int arm,int wing,int elbow,int spin,int palm){
+    return arm_turned(out_(limbs(l.hip,l.knee,l.ankle,arm,elbow),l.open_,l.turn_,wing),spin,palm,0);
 }
 export string arm_name(int which){
     if(which==0){return "bras bas";}if(which==1){return "first";}if(which==2){return "second";}
@@ -39,7 +45,7 @@ export Limbs foot_(int which){
     return out_(limbs(0,0,0,0,0),-40,900,0);                                              // fifth, one foot crossed
 }
 // The same leg carried that much further forward at the hip.
-Limbs before(Limbs l,int by){return out_(limbs(l.hip+by,l.knee,l.ankle,l.arm,l.elbow),l.open_,l.turn_,l.wing);}
+Limbs before(Limbs l,int by){return legged(l,l.hip+by,l.knee,l.ankle,l.open_);}
 export string foot_name(int which){
     if(which==0){return "first";}if(which==1){return "second";}if(which==2){return "third";}
     if(which==3){return "fourth";}return "fifth";
@@ -127,12 +133,13 @@ export List<Hold> repertoire(){
     // The four arabesques of the Russian school. The legs are the same in all four and the arms and the shoulders
     // are what name them, which is exactly the kind of thing a library of angles can say and a picture cannot.
     // The arms are angles from the chest, and the chest is leaning and turned, so they are what brings each arm to where the
-    // school has it in the room: in front of the shoulder and a little above it, or out to the side. The right arm in second
-    // should be further back than it is here, since no range is held for an arm carried behind the body.
-    h.push(hold_("first arabesque","ballet",out_(limbs(-450,0,-300,400,120),0,900,750),out_(limbs(0,0,0,300,120),0,900,1200),arabesque_back(-1),false,900,-450));
-    h.push(hold_("second arabesque","ballet",out_(limbs(-450,0,-300,1350,120),0,900,600),out_(limbs(0,0,0,0,120),0,900,900),arabesque_back(-1),false,900,-450));
-    h.push(hold_("third arabesque","ballet",out_(limbs(-450,0,-300,1350,120),0,900,600),out_(limbs(0,0,0,150,120),0,900,1000),arabesque_back(-1),false,900,450));
-    h.push(hold_("fourth arabesque","ballet",out_(limbs(-450,0,-300,100,120),0,900,700),out_(limbs(0,0,0,300,120),0,900,1200),arabesque_back(-1),false,900,450));
+    // school has it in the room: in front of the shoulder and a little above it, or out to the side, and the palms to the
+    // floor. The right arm in second goes back past the shoulder, by the 30 degrees or so people reach unaided; the chest is
+    // turned so far that this only brings it level with the dancer's side.
+    h.push(hold_("first arabesque","ballet",armed(leg_(-450,0,-300,0),400,750,120,470,440),armed(foot_(0),300,1200,120,0,0),arabesque_back(-1),false,900,-450));
+    h.push(hold_("second arabesque","ballet",armed(leg_(-450,0,-300,0),1350,600,120,-160,160),armed(foot_(0),-300,920,120,0,100),arabesque_back(-1),false,900,-450));
+    h.push(hold_("third arabesque","ballet",armed(leg_(-450,0,-300,0),1350,600,120,-160,160),armed(foot_(0),150,1000,120,-100,0),arabesque_back(-1),false,900,450));
+    h.push(hold_("fourth arabesque","ballet",armed(leg_(-450,0,-300,0),100,700,120,620,630),armed(foot_(0),300,1200,120,0,0),arabesque_back(-1),false,900,450));
     h.push(hold_("arabesque penchee","ballet",with_arm(leg_(-450,0,-300,0),4),out_(limbs(0,0,0,700,100),0,900,200),schooled(tilted(tipped(600),400,-1),true),false,900,-450));
     // Attitudes: the working leg bent, in front or behind, which is what tells an attitude from an arabesque.
     h.push(hold_("attitude derriere","ballet",with_arm(leg_(-300,900,-300,150),3),with_arm(foot_(4),2),schooled(tilted(shouldered(arched(250),150),350,-1),true),false,900,450));

@@ -72,6 +72,12 @@ List<Note> short_of(Limbs l,bool woman,GrownUp age,bool trained){
     if(l.open_!=o){out_.push(new Note{joint:"hip",what:"will not open that far",by:l.open_-o});}
     int w=held_to(Movement.ArmOut,Movement.ArmOut,woman,age,trained,l.wing);
     if(l.wing!=w){out_.push(new Note{joint:"shoulder",what:"will not lift that far",by:l.wing-w});}
+    int s=held_to(Movement.ArmTurnOut,Movement.ArmTurnIn,woman,age,trained,l.spin);
+    if(l.spin!=s){out_.push(new Note{joint:"shoulder",what:"will not turn that far",by:l.spin-s});}
+    int f=held_to(Movement.PalmDown,Movement.PalmUp,woman,age,trained,l.palm);
+    if(l.palm!=f){out_.push(new Note{joint:"forearm",what:"will not turn that far",by:l.palm-f});}
+    int b=held_to(Movement.WristBend,Movement.WristBack,woman,age,trained,l.wrist);
+    if(l.wrist!=b){out_.push(new Note{joint:"wrist",what:"will not bend that far",by:l.wrist-b});}
     return out_;
 }
 // A signed angle held to the range of whichever body, one range going and another coming back.
@@ -150,7 +156,7 @@ export struct Worker { string move_;string muscle;int arm_; }
 export List<Worker> worked_by(Atlas a,Hold h,bool woman,GrownUp age,int most){
     List<Worker> out_=new List<Worker>();
     Limbs l=h.left;
-    for(int n=0;n<8;n+=1){
+    for(int n=0;n<10;n+=1){
         int joint=0;int axis=1;int asked=0;
         if(n==0){joint=0;axis=1;asked=l.hip;}
         if(n==1){joint=1;axis=1;asked=l.knee;}
@@ -160,6 +166,8 @@ export List<Worker> worked_by(Atlas a,Hold h,bool woman,GrownUp age,int most){
         if(n==5){joint=0;axis=2;asked=l.open_;}
         if(n==6){joint=0;axis=0;asked=l.turn_;}
         if(n==7){joint=3;axis=2;asked=l.wing;}
+        if(n==8){joint=3;axis=0;asked=l.spin;}
+        if(n==9){joint=4;axis=0;asked=l.palm;}
         if(asked==0){continue;}
         int toward=1;if(asked<0){toward=-1;}
         List<Action> m=movers(a,woman,age,joint,axis,toward,6);

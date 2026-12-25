@@ -33,7 +33,7 @@ Keel's Acceptable Use Policy binds this library too (`research/keel-k7/ACCEPTABL
 | `lib/form` | `atlas`: a body's parts by name, side and system. `solid`: anatomy sculpted from lumps that melt together or cut. `scan`: many solids sampled on a grid. `strand`: single hairs |
 | `lib/light` | `trace`: paths of light that glance off, or go in, scatter, are absorbed and come out elsewhere |
 | `lib/human` | `adult`, `head` (from nine measurements and eight features, such as how low and thick the brows are), `hair` (brows, lashes, cropped hair), `likeness` (those measurements worked out from points marked on two or more photographs) |
-| `lib/skeleton` | `bones`: 179 bones, with 48 cartilages, discs and menisci, each a solid with its own name and side, for any height. `joints`: how far thirty-six movements go, by sex and age. `jaw`: a jaw that opens, and the muscles of the face by what they are fixed to |
+| `lib/skeleton` | `bones`: 179 bones, with 48 cartilages, discs and menisci, each a solid with its own name and side, for any height. `joints`: how far forty-three movements go, by sex and age. `arm`: the shoulder blade and collarbone that go with a lifted arm, and the turning forearm. `jaw`: a jaw that opens, and the muscles of the face by what they are fixed to |
 | `lib/heart` | `heart`: ventricles, receiving chambers, great vessels, coronary arteries in their fat; whole or opened, at the size the twin's blood makes it |
 | `lib/twin` | `body`: the systems joined, speaking to one another once a second. `breathing`: air, the gases it carries and the drive to breathe. `kidneys`: water and salt, urine, and fluid moving between blood and tissues. `sugar`: glucose and insulin (Bergman's minimal model). `warmth`: a core and a skin, with blood flow, sweat and shivering (after Gagge's two-node model). `circulation`: heart and blood vessels as a closed loop, with the quick reflex that holds the pressure up, and the oxygen the blood carries. `evidence`: what was measured and what was simulated, as different types |
 | `lib/organs` | `muscles`: 60 named muscles from the jaw to the foot, and the thin sheets of the face, which pull on skin rather than bone. `senses`: eye and its nerve, ear from the lobe to the spiral within, nose, tongue, salivary glands. `lymph`: thymus, tonsils, the great duct and the groups of nodes a clinician feels for. `chest`: airways, lungs, diaphragm, gullet, and the heart set in its place. `belly`: liver, bile, stomach, pancreas, spleen, bowel, kidneys, bladder, glands. `nerves`: brain, cerebellum, brainstem, cord, the limbs' nerves |
@@ -439,7 +439,7 @@ follows it down into the recess there. That is why the test asks what is inside 
 ## Next
 
 1. The face: lids that fold rather than a shell over the eye, teeth and a tongue in the opened mouth, a softer hairline. The expressions move the places the lumps are laid; they do not pull on the muscle solids in the atlas, which is what would let a face be driven from the muscles themselves.
-2. The heart's valves, and the receiving chambers beating. No forearm rotation, and the shoulder blade does not yet move on the ribs.
+2. The heart's valves, and the receiving chambers beating.
 3. The organs moving: lungs that fill, a gut that works.
 4. The other systems, one folder each. The reproductive system waits for David's decision on how it is to be shown.
 5. The skin: the body map's figure is a mannequin of plain limbs, not a fitted body; the patch has no pores, no follicles and no fingerprint lines, and nothing yet draws a ruler beside it.
@@ -533,9 +533,9 @@ hips stayed level with the feet when they should lead them. How high the passing
 
 `anatomy skeleton TURN LEAN W H S B BANDS travelling N` shows one body at N moments of it.
 
-**What it does not do.** The arms swing forward only — the range table this
-library holds to has no shoulder extension in it, so an arm carried behind the body has no published limit to be held
-to, and rather than invent one the backswing is left out. A walking person's arms go behind them; these do not.
+**What it does not do.** The arms swing forward only. The shoulder can be carried back, but the studies of arm swing that
+could be read give its whole width and not how much of it is behind the body, and rather than invent that the backswing is
+left out. A walking person's arms go behind them; these do not.
 
 ## The muscles working the bones
 
@@ -643,8 +643,8 @@ it is declared anywhere:
   about how the movement starts, and the geometry produced it without being told. The two are close, and the
   deltoid passes it as the arm rises, which is the published picture.
 - The calf and soleus point the foot at about 36 mm, against the 35 mm the Achilles tendon is measured at.
-- The three that work the shoulder blade turn no joint, and report that rather than looking idle: this body does not
-  yet move the shoulder blade on the ribs.
+- The serratus and the rhomboids turn no joint of the arm, and report that rather than looking idle. What they do to the
+  shoulder blade is asked for apart, with `on_the_blade()`: see "The arms".
 
 Getting there found two faults that no earlier test could see, both of the same kind as the elbow: something true
 under an assumption and false once the assumption changed.
@@ -956,8 +956,9 @@ Getting the sign right also corrected a claim this README made. It said that sta
 newton-metres of the back because the spine runs down behind the trunk's weight. The thirty was an artefact of
 summing magnitudes that should have cancelled, and the spine's landmarks were on the midline rather than on the
 vertebrae, so the load sat exactly over itself. Read off the vertebrae and signed, standing with the arms down costs
-the back a newton-metre or two, which is why it can be held all day. Holding the arms out costs about eleven, and
-overhead about fifteen - small beside a bend, but not nothing, and it is why a long port de bras tires.
+the back a newton-metre or two, which is why it can be held all day. Holding the arms out to the side costs
+about three and rounded in front about nine, and reaching forward nearly twenty - small beside a bend, but not nothing, and
+it is why a long port de bras tires. Overhead costs the least of them, since the arms are then over the spine.
 
 Strengths are the review's figures for isokinetic trunk strength: a mean of 208 newton-metres in extension and 176 in
 flexion, with other work reporting 152 to 453 and 99 to 263 in the upright posture. The spread between studies is
@@ -1324,6 +1325,38 @@ balance, the ankle lays the sole flat, and a foot pointed along the floor is lif
 positions, for a man and a woman, the balance is over the feet to 3 mm. What it takes is small, mostly under ten
 degrees at the hip, which is why nobody notices doing it. It is a balance held still, with no sway in it.
 
+### The arms
+
+A lifted arm used to be lifted at the shoulder's ball alone, beside a collarbone and a shoulder blade that never moved, and
+nothing could turn an arm about its own length. `skeleton/arm` does both.
+
+**The shoulder.** Ludewig and others (2009) fixed pins in the bones of 12 people and recorded them as the arm went up. The
+collarbone and the shoulder blade here go from their resting angles to their angles at the top, in step with the arm, and the
+arm goes with the socket. Read back off the bones with the arm at 144 degrees, the blade points 50 degrees up, from 5, and the
+ball has made the other hundred. What is left out is the difference between lifting in front and to the side, shrugging, and
+anything the blade does with the arm behind.
+
+**The arm itself.** The upper arm turns about its own length, the forearm turns the palm by rolling the radius round the ulna,
+which stays still, the hand bends at the wrist, and the arm goes behind the body. The forearm's ranges were measured in 674
+people; the others are the Academy's reference values. In life the ulna moves a little too, and here it does not.
+
+The muscles were fixed to these bones before any of this could move, so what they do now is a check on where they are:
+
+| | muscles found, with their leverage |
+|---|---|
+| turn the upper arm out | back of the deltoid 27 mm, infraspinatus 20, teres minor 17 |
+| turn it in | chest 18 and 19, subscapularis 15, front of the deltoid 14 |
+| turn the palm up | biceps 9 |
+| carry the blade up with the arm | upper trapezius 22, serratus 18, lower trapezius 13 |
+| bring it back | rhomboids 16, levator scapulae 18 |
+
+Those are the ones the anatomy names. The two pronators and the supinator are not in this body yet, so turning the palm down
+is left to muscles that only help.
+
+**The ballet's arms** needed the turns more than the lift. An elbow bends one way, so two arms lifted and bent overhead made
+a V with the hands apart, and they are now the oval the position is. In second the palms face forward, in allonge the floor.
+The angles were found by asking for the shape, so they are a description of the position and not a measurement of a dancer.
+
 ## In the air
 
 `motion/jump.cap` holds four jumps: a sauté in first, a changement, an échappé and a saut de chat. Once the feet leave the floor
@@ -1418,6 +1451,7 @@ name the repertoire actually holds — "yee jee kim yeung ma (the stance)", at 3
 - The jaw: V. Ferrario and others (2005), doi 10.1016/j.archoralbio.2004.10.002.
 - The walk: L. Lau and others (2020), doi 10.2147/CIA.S270407; R. Bohannon and A. Andrews (2011),
   doi 10.1016/j.physio.2010.12.004; M. Orendurff and others (2004), doi 10.1682/jrrd.2003.10.0150.
+- The shoulder: P. Ludewig and others (2009), *Motion of the shoulder complex during multiplanar humeral elevation*, doi 10.2106/JBJS.G.01483.
 - The pelvis's order of turns: R. Baker (2001), doi 10.1016/s0966-6362(00)00083-7. The arabesque: V. Feipel and others (2003),
   an abstract of the International Society of Biomechanics; M. Hagins and others (2021), doi 10.1016/j.gaitpost.2021.05.032.
 - Jumps: S. Vieiro Perez and S. Romero-Arenas (2023), doi 10.12800/ccd.v18i56.1811; M. Perry and others (2019),

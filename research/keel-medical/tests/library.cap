@@ -1307,8 +1307,8 @@ test "what each muscle does falls out of where it is fixed, and agrees with the 
         int r=moment_on(a,false,g,n,2,1,100);
         assert(r<-25&&r>-45);                                                  // negative: it points the foot
     }
-    // Two of the three that work the shoulder blade turn no joint this body moves, and say so rather than looking
-    // idle: the blade does not yet move on the ribs. The third is different, and the measurement found it. The
+    // Two of the three that work the shoulder blade turn no joint of the arm or the spine, and say so rather than looking
+    // idle: what they do is to the blade, and is asked for apart. The third is different, and the measurement found it. The
     // levator scapulae runs from the neck to the blade, so with the blade held it leans and arches the neck, which
     // is what it is described as doing, and the spine bending is what let it show.
     assert(what_it_does(a,false,g,"left rhomboids",4).len()==0);
@@ -1720,11 +1720,14 @@ test "the spine is loaded by what it holds up, and the sign says which muscles h
     // made it look like thirty newton-metres of work, by adding magnitudes that should have cancelled.
     int up_=gravity_at(a,upright(),false,g,kg,5,1);
     assert(fx_abs(up_)<4000);
-    // Holding the arms out, and more so overhead, puts their weight in front of the spine and really does cost the
-    // back something. It is small beside a bend but it is not nothing, and it is why a long port de bras tires.
+    // Holding the arms in front puts their weight in front of the spine and really does cost the back something, by how
+    // far in front they are: most reaching out in allonge, half that rounded in first, and little out to the side or
+    // overhead. It is small beside a bend but it is not nothing, and it is why a long port de bras tires. This used to
+    // say that overhead cost the most, which was true of the arms it had then: they reached forward and not up.
     int second=load_(a,b,"first position of the feet",g,kg,5);
-    int third=load_(a,b,"arms in third",g,kg,5);
-    assert(second>up_+6000&&third>second);
+    int third=load_(a,b,"arms in third",g,kg,5);int front=load_(a,b,"arms in first",g,kg,5);
+    assert(second>up_+3000&&third>up_+2000&&front>second+5000&&front>third+5000);
+    assert(load_(a,b,"arms in allonge",g,kg,5)>front*3/2);
     // Folding forward loads it several times over; arching back takes the load off the extensors altogether and
     // hands it to the belly, which is what the sign is for. Unsigned, a cambre back read as heavy work for the
     // extensors when it is the exact opposite.
@@ -1892,7 +1895,8 @@ test "a danced phrase passes through its own positions and through nothing the b
 }
 bool same_limbs(Limbs a,Limbs b){
     return a.hip==b.hip&&a.knee==b.knee&&a.ankle==b.ankle&&a.arm==b.arm&&a.elbow==b.elbow
-        &&a.open_==b.open_&&a.turn_==b.turn_&&a.wing==b.wing&&a.toes==b.toes;
+        &&a.open_==b.open_&&a.turn_==b.turn_&&a.wing==b.wing&&a.toes==b.toes
+        &&a.sole==b.sole&&a.spin==b.spin&&a.palm==b.palm&&a.wrist==b.wrist;
 }
 int worst_short(Atlas a,Hold h,GrownUp g,int kg){
     Verdict v=can_do(a,h,false,g,kg);int by=0;
@@ -2478,6 +2482,7 @@ List<Pose> every_way(Atlas a,bool woman,GrownUp g){
         l.push(pose_(limbs(far,0,0,0,0),still_()));l.push(pose_(limbs(0,far,0,0,0),still_()));l.push(pose_(limbs(0,0,far,0,0),still_()));
         l.push(pose_(limbs(0,0,0,far,0),still_()));l.push(pose_(limbs(0,0,0,0,far),still_()));
         l.push(pose_(out_(still_(),far,0,0),still_()));l.push(pose_(out_(still_(),0,far,0),still_()));l.push(pose_(out_(still_(),0,0,far),still_()));
+        l.push(pose_(arm_turned(still_(),far,0,0),still_()));l.push(pose_(arm_turned(still_(),0,far,0),still_()));l.push(pose_(arm_turned(still_(),0,0,far),still_()));
         for(int r=0;r<3;r+=1){for(int x=0;x<3;x+=1){
             int b=0;int d=0;int t=0;if(x==0){b=far;}if(x==1){d=far;}if(x==2){t=far;}Spine one=spine(b,d,t);
             Spine lo=straight_();Spine mid=straight_();Spine up=straight_();if(r==0){lo=one;}if(r==1){mid=one;}if(r==2){up=one;}
@@ -2487,7 +2492,7 @@ List<Pose> every_way(Atlas a,bool woman,GrownUp g){
             Back b=schooled(tall_(),true);
             l.push(posed(still_(),still_(),tilted(b,far,leg)));l.push(posed(still_(),still_(),hitched(b,far,leg)));l.push(posed(still_(),still_(),twisted(b,far,leg)));
             // And everything at once, as far as it goes.
-            Limbs all=on_edge(on_toes(out_(limbs(far,3000,far,3000,3000),3000,far,far),3000),far);
+            Limbs all=arm_turned(on_edge(on_toes(out_(limbs(far,3000,far,3000,3000),3000,far,far),3000),far),far,far,far);
             l.push(posed(all,still_(),schooled(twisted(hitched(tilted(back_(spine(far,far,far),spine(far,far,far),spine(far,far,far)),far,leg),far,leg),far,leg),true)));
         }
     }
@@ -2611,4 +2616,104 @@ test "the sole of the foot tips the way it is named, and no further than it goes
         int e=foot_stood(a,in_,side,false,g).edge;assert(e>330&&e<350);        // a decimetre across, at twenty degrees
         int o=foot_stood(a,over,side,false,g).edge;assert(o> -265&&o< -250);   // and held to fifteen
     }
+}
+// The arm. None of the angles below are asked for: they are read off the bones after the arm has been lifted or turned.
+Spot went(Atlas a,Limbs l,int side,GrownUp g,Spot at_,string bone){
+    Pose p=pose_(l,still_());if(side<0){p=pose_(still_(),l);}
+    return moved_with(a,p,false,g,at_,bone);
+}
+int spots_apart(Spot a,Spot b){return fx_sqrt((a.x-b.x)*(a.x-b.x)+(a.y-b.y)*(a.y-b.y)+(a.z-b.z)*(a.z-b.z));}
+test "the collarbone and the shoulder blade go up with the arm, and the arm stays in its socket" {
+    Patient p=grown_man(1750);Atlas a=p.atlas_();assert(a.many()>10);GrownUp g=grown_up(39);
+    Spot ball=joint_side(a,3,a.tall,1);
+    // Ten centimetres further out along the blade, which faces 41 degrees in and 5 up while the arm hangs.
+    Spot along=spot(ball.x-653,ball.y+94,ball.z+751);
+    int was=0;
+    for(int way=0;way<2;way+=1){for(int up=0;up<=1440;up+=360){
+        Limbs l=limbs(0,0,0,up,0);if(way==1){l=out_(still_(),0,0,up);}
+        // The ball of the shoulder is one place, whether it is asked of the arm, of the blade or of the joint.
+        Spot arm=went(a,l,1,g,ball,"left humerus");Spot blade=went(a,l,1,g,ball,"left shoulder blade");
+        assert(spots_apart(arm,blade)<8);
+        assert(spots_apart(arm,joint_posed(a,pose_(l,still_()),false,g,3,1))<8);
+        // How steeply the blade points up, as the sine: 5 degrees with the arm hanging and 50 with it at 144, as measured,
+        // which leaves the ball the other hundred. It goes up steadily and never back.
+        int steep=went(a,l,1,g,along,"left shoulder blade").y-blade.y;
+        assert(steep>was||up==0);was=steep;
+        if(up==0){assert(spots_apart(arm,ball)<8);}
+        if(up==1440){assert(steep>750&&steep<780);assert(arm.y>ball.y+300);}
+        // The right side is the left's mirror.
+        Spot right=went(a,l,-1,g,spot(ball.x,ball.y,-ball.z),"right humerus");
+        assert(fx_abs(right.x-arm.x)<8&&fx_abs(right.y-arm.y)<8&&fx_abs(right.z+arm.z)<8);
+    }}
+    // The collarbone turns on the breastbone, so that end of it stays and the other goes up and back.
+    Limbs high=out_(still_(),0,0,1440);
+    Spot in_=spot(-500,14160,200);Spot tip=spot(-80,14480,1650);
+    assert(spots_apart(went(a,high,1,g,in_,"left collarbone"),in_)<60);
+    Spot t=went(a,high,1,g,tip,"left collarbone");assert(t.y>tip.y+200&&t.x>tip.x+200);
+    // And its outer end is still on the blade.
+    assert(spots_apart(t,went(a,high,1,g,tip,"left shoulder blade"))<120);
+    // With the blade held only the ball moves, and an arm that hangs or goes behind asks nothing of either bone.
+    assert(spots_apart(went(a,blade_held(high),1,g,ball,"left shoulder blade"),ball)<8);
+    assert(spots_apart(went(a,limbs(0,0,0,-300,0),1,g,ball,"left shoulder blade"),ball)<8);
+}
+test "the forearm turns the palm by rolling one bone round the other" {
+    Patient p=grown_man(1750);Atlas a=p.atlas_();assert(a.many()>10);GrownUp g=grown_up(39);
+    Limbs bent=limbs(0,0,0,0,900);string hand_="left metacarpal of the middle finger";
+    // Two places a centimetre apart across the hand, from the back of it to the palm.
+    Spot back_of=spot(40,8000,2400);Spot palm=spot(40,8000,2300);Spot elbow_=spot(120,8660,2300);
+    Spot b0=went(a,bent,1,g,back_of,hand_);Spot p0=went(a,bent,1,g,palm,hand_);
+    assert(p0.z<b0.z-90);                                                      // the thumb is up and the palm faces in
+    Limbs down=arm_turned(bent,0,800,0);Limbs up=arm_turned(bent,0,-850,0);
+    assert(went(a,down,1,g,palm,hand_).y<went(a,down,1,g,back_of,hand_).y-90);
+    assert(went(a,up,1,g,palm,hand_).y>went(a,up,1,g,back_of,hand_).y+90);
+    // The ulna is where it was, and the radius is where it was at the elbow and not at the wrist.
+    assert(spots_apart(went(a,down,1,g,elbow_,"left ulna"),went(a,bent,1,g,elbow_,"left ulna"))<5);
+    Spot head=spot(-20,10830,2390);Spot far=spot(-50,8660,2470);
+    assert(spots_apart(went(a,down,1,g,head,"left radius"),went(a,bent,1,g,head,"left radius"))<60);
+    assert(spots_apart(went(a,down,1,g,far,"left radius"),went(a,bent,1,g,far,"left radius"))>150);
+    // Asked for more than a forearm has, it gives what it has.
+    int most=0;if(let r=usual_range(Movement.PalmDown,false,g)){most=r;}assert(most>700);
+    assert(spots_apart(went(a,arm_turned(bent,0,1800,0),1,g,palm,hand_),went(a,arm_turned(bent,0,most,0),1,g,palm,hand_))<5);
+    // The hand bends towards the palm, and the upper arm turned out carries a bent forearm away from the body.
+    assert(went(a,arm_turned(bent,0,0,500),1,g,spot(40,7000,2300),"left middle finger, middle bone").z<went(a,bent,1,g,spot(40,7000,2300),"left middle finger, middle bone").z-500);
+    assert(went(a,arm_turned(bent,400,0,0),1,g,palm,hand_).z>p0.z+1000);
+    // An arm goes behind the body, and no further than the range has it.
+    Spot tip=spot(40,8000,2300);
+    assert(went(a,limbs(0,0,0,-300,0),1,g,tip,hand_).x>tip.x+2000);
+    assert(spots_apart(went(a,limbs(0,0,0,-1500,0),1,g,tip,hand_),went(a,limbs(0,0,0,-600,0),1,g,tip,hand_))<5);
+}
+test "the muscles that turn the arm and the shoulder blade are the ones the anatomy names" {
+    Patient p=grown_man(1750);Atlas a=p.atlas_();assert(a.many()>10);GrownUp g=grown_up(39);
+    // Measured off the attachments, every one, and the attachments were placed before any of these joints could turn.
+    assert(moment_on(a,false,g,"left infraspinatus",3,0,100)>8&&moment_on(a,false,g,"left teres minor",3,0,100)>8);
+    assert(moment_on(a,false,g,"left subscapularis",3,0,100)<-8&&moment_on(a,false,g,"left pectoralis major, lower part",3,0,100)<-8);
+    assert(moment_on(a,false,g,"left biceps brachii",4,0,100)<-5);              // the biceps turns the palm up
+    // The serratus and the upper and lower trapezius swing the blade up with the arm; the rhomboids and the levator are
+    // paid out as it goes, and bring it back.
+    for(int ax=1;ax<3;ax+=1){
+        assert(on_the_blade(a,false,g,"left serratus anterior",ax)>8);
+        assert(on_the_blade(a,false,g,"left trapezius, upper part",ax)>8&&on_the_blade(a,false,g,"left trapezius, lower part",ax)>8);
+        assert(on_the_blade(a,false,g,"left rhomboids",ax)<-8&&on_the_blade(a,false,g,"left levator scapulae",ax)<-8);
+        assert(fx_abs(on_the_blade(a,false,g,"left brachialis",ax))<2);        // and one that is nowhere near it does nothing
+    }
+}
+test "the ballet's arms have the shape the school gives them" {
+    Patient p=grown_man(1750);Atlas a=p.atlas_();assert(a.many()>10);GrownUp g=grown_up(39);
+    List<Hold> b=repertoire();string hand_="left metacarpal of the middle finger";
+    List<int> seen=new List<int>();
+    for(int i=0;i<4;i+=1){
+        Hold h=held_hold(b,$"arms in {arm_name(i)}");Pose q=posed(h.left,h.right,h.back);
+        Spot hd=joint_posed(a,q,false,g,6,1);Spot el=joint_posed(a,q,false,g,4,1);Spot sh=joint_posed(a,q,false,g,3,1);
+        // Rounded, in every position but second: the elbows are wider than the hands, and the hands do not meet.
+        if(i==2){assert(hd.z>el.z+2500&&hd.y<sh.y&&hd.y>sh.y-2500);}else{assert(el.z>hd.z+2000&&hd.z>300);}
+        assert(hd.x<sh.x-1000);                                                // and always in front of the body
+        seen.push(hd.y);
+    }
+    assert(seen[0]<seen[1]&&seen[1]<seen[2]&&seen[2]<seen[3]);
+    assert(seen[3]>a.tall*10);                                                 // third is over the head
+    // In second the palm faces forward, and reaching in allonge it faces the floor.
+    Hold two=held_hold(b,"arms in second");Pose s2=posed(two.left,two.right,two.back);
+    assert(moved_with(a,s2,false,g,spot(40,8000,2300),hand_).x<moved_with(a,s2,false,g,spot(40,8000,2400),hand_).x-40);
+    Hold al=held_hold(b,"arms in allonge");Pose s4=posed(al.left,al.right,al.back);
+    assert(moved_with(a,s4,false,g,spot(40,8000,2300),hand_).y<moved_with(a,s4,false,g,spot(40,8000,2400),hand_).y-70);
 }
