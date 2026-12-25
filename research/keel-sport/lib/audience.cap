@@ -141,10 +141,19 @@ void smoothed_(Scene s){List<int> p=s.pos;List<int> m=s.nor;List<int> f=s.tri;fo
         m[a]=m[a]+x;m[a+1]=m[a+1]+y;m[a+2]=m[a+2]+z;m[b]=m[b]+x;m[b+1]=m[b+1]+y;m[b+2]=m[b+2]+z;m[d]=m[d]+x;m[d+1]=m[d+1]+y;m[d+2]=m[d+2]+z;}
     for(int i=0;i+2<m.len();i+=3){P3 q=p_unit(p3(m[i],m[i+1],m[i+2]));m[i]=q.x;m[i+1]=q.y;m[i+2]=q.z;}box_of(s);}
 // ---- all of them ----
+const int UP_IN=42;const int DOWN_IN=70;           // hundredths of a second to get up, and to sit down again
 export const int DETAILS=5;                       // how many degrees of detail
+// The same at one of MOMENTS moments of what they are doing, for those who do not keep still: getting up out of the seat, or at a turn of what goes round and round, hands that clap, arms that pump.
+export const int MOMENTS=6;
+export Posture seated_at(Build b,int how,int gaze,int seed,int step){Posture p=seated(b,how,gaze,seed);
+    if(how==RISING){int k=step*1024/(MOMENTS-1);if(k<512){return seated(b,UPRIGHT,gaze,seed).blend(p,k*2);}return p.blend(seated(b,ON_FEET,gaze,seed),k*2-1024);}
+    int k=(16384+m_cos(step*4096/MOMENTS+2048))/32;if(how==CLAPPING){p.left.z+=115*k/1024;p.right.z-=115*k/1024;}
+    if(how==CHEERING||how==ARMS_UP){p.left.y-=170*k/1024;p.right.y-=150*k/1024;if(how==CHEERING){p.hip.y-=48*k/1024;p.chest.y-=48*k/1024;}}
+    if(how==FIST_UP){p.right.y-=300*k/1024;p.right.x-=70*k/1024;}return p;}
+bool keeps_moving(int how){return how==CLAPPING||how==CHEERING||how==ARMS_UP||how==FIST_UP;}
 const int FELT_AS_FAR=2;                          // the last of them at which a face moves
 const int HELD_AS_FAR=3;                          // and at which what is in the hand is drawn
-export struct Audience { P3 ball;P3 eye;int focal;Tree over;P3 sun;bool open;int whose;int since;List<int> made;List<Sitter> cast;int bodies;int sitting;int hats;int sunny;int up;
+export struct Audience { P3 ball;P3 eye;int focal;Tree over;P3 sun;bool open;int whose;int since;int clock;int step;List<int> made;List<Sitter> cast;List<int> cast_at;int sitting;int hats;int sunny;int up;
     void watches(P3 at_){self.ball=at_;}
     // Where they are looked at from, and with what lens: focal length in pixels. Each is given the detail that can be seen from there.
     void seen_from(P3 eye,int focal){self.eye=eye;self.focal=m_max(focal,1);}
@@ -152,25 +161,27 @@ export struct Audience { P3 ball;P3 eye;int focal;Tree over;P3 sun;bool open;int
     void sunlit(Tree over,P3 sun){self.over=over;self.sun=sun;self.open=true;}
     // A goal, HOME's or AWAY's, so many hundredths of a second ago; below nought, or never called, and play is going on.
     void goal(int whose,int since){self.whose=whose;self.since=since;}
-    // How many different bodies there are to go round: 20 will do from the stands, and more are wanted close to. One in four has a hat.
-    void as_many_as(int n){self.bodies=m_clamp(n,4,400);}
-    Sitter body_(int who,bool hatted){while(self.cast.len()<self.bodies){int i=self.cast.len();self.cast.push(sitter(fan(900+i,i%4==0)));}int i=who%(self.bodies/4);if(hatted){return self.cast[i*4];}return self.cast[i*4+1+who/7%3];}
+    // What the time is, in hundredths of a second from anywhere: for a film. Hands clap and arms pump by it.
+    void at_time(int clock){self.clock=clock;}
+    // One of the VARIETY bodies that go round, with a hat or without: made when it is first wanted. Of the twelve seven are men, as near as so few can come to the 59 in a hundred who were counted.
+    Sitter body_(int who,bool hatted){int at_=who%VARIETY;if(hatted){at_+=VARIETY;}for(int i=0;i<self.cast.len();i+=1){if(self.cast_at[i]==at_){return self.cast[i];}}bool woman=at_%5==1||at_==3||at_==8;int n=900+at_*50;Person p=fan(n,hatted);while((p.build.bust>0)!=woman){n+=1;p=fan(n,hatted);}Sitter q=sitter(p);self.cast.push(q);self.cast_at.push(at_);return q;}
     bool in_sun(P3 p){if(!self.open){return false;}return !self.over.blocked(p.x,p.y+1250,p.z,self.sun.x*64,self.sun.y*64,self.sun.z*64,900000);}
     int level_(P3 p){int d=m_len(p_sub(p,self.eye))/self.focal;if(d<3){return 0;}if(d<8){return 1;}if(d<18){return 2;}if(d<42){return 3;}return 4;}
     // Which way of turning the head brings the eyes nearest to the ball, for somebody whose seat faces a way.
     int gaze_(P3 p,int facing,int seed){int a=(turned_to(self.ball.x-p.x,self.ball.z-p.z)-facing)&4095;if(a>2047){a-=4096;}a=-a;if(dice(seed,51)<60&&self.since<0){a=(dice(seed,52)-512)*2;}return m_clamp((a+142+284*(GAZES/2))/284,0,GAZES-1);}
     // What somebody is doing. party: the seed of whoever came first of those they came with, who have all come to see the same side win.
-    int doing(int seed,int party){int z=dice(seed,41);int side=allied(party);int u=self.since-notices_(seed,party);if(self.since<0||u<0){return at_play_(z,dice(seed,44));}int warm=dice(seed,46);int long_=dice(seed,47);
-        if(side==self.whose){if(warm>820){if(u<700+long_){return CLAPPING;}return at_play_(z,1023);}if(u<38){return RISING;}int most=260+long_*700/1023;if(u<most){if(warm<470){return CHEERING;}if(warm<700){return FIST_UP;}if(warm<745){return FILMING;}return ON_FEET;}if(u<most+350+long_*500/1023){return ON_FEET;}if(u<most+900+long_){return CLAPPING;}return at_play_(z,1023);}
+    int doing(int seed,int party){self.step=0;int how=self.doing_(seed,party);if(keeps_moving(how)){int turn=26+dice(seed,54)*8/1023;if(how!=CLAPPING){turn=50+dice(seed,54)*28/1023;}self.step=(self.clock+dice(seed,55)*turn/1024)%turn*MOMENTS/turn;}return how;}
+    int doing_(int seed,int party){int z=dice(seed,41);int side=allied(party);int u=self.since-notices_(seed,party);if(self.since<0||u<0){return at_play_(z,dice(seed,44));}int warm=dice(seed,46);int long_=dice(seed,47);
+        if(side==self.whose){if(warm>820){if(u<700+long_){return CLAPPING;}return at_play_(z,1023);}if(u<UP_IN){self.step=u*MOMENTS/UP_IN;return RISING;}int most=260+long_*700/1023;if(u<most){if(warm<470){return CHEERING;}if(warm<700){return FIST_UP;}if(warm<745){return FILMING;}return ON_FEET;}int down=most+350+long_*500/1023;if(u<down){return ON_FEET;}if(u<down+DOWN_IN){self.step=MOMENTS-1-(u-down)*MOMENTS/DOWN_IN;return RISING;}if(u<most+900+long_){return CLAPPING;}return at_play_(z,1023);}
         if(side==NEITHER){if(warm<420&&u<500+long_){return CLAPPING;}return at_play_(z,1023);}
         if(u<240+long_*320/1023&&warm<330){return HANDS_ON_HEAD;}if(u<1500+long_*2){if(warm<560){return SLUMPED;}if(warm<800){return FOLDED;}}return at_play_(z,1023);}
     // seed: the seat. feet: somebody on the stairs. Gives a kind of the estate's, made the first time it is asked for.
     int kind(Estate e,P3 at_,int facing,int seed,int party,bool feet){
-        int how=self.doing(seed,party);if(feet){how=ON_FEET;}bool sun=self.in_sun(at_);int hat=130;if(sun){hat=470;self.sunny+=1;}int h=0;if(dice(seed,42)<hat){h=1;self.hats+=1;}self.sitting+=1;if(on_feet(how)){self.up+=1;}
-        int who=how*VARIETY*2+h*VARIETY+dice(seed,43)*VARIETY/1024;int g=self.gaze_(at_,facing,seed);int level=self.level_(at_);int seat=1;if(feet){seat=0;}int o=((who*GAZES+g)*DETAILS+level)*2+seat;if(self.made[o]>=0){return self.made[o];}
-        int own=who*13+g*5;Sitter b=self.body_(own,h==1);Scene s=feeling_so(b,seated(b.p.build,how,(g-GAZES/2)*284,own),level,face_of(how,own));Soup more=soup();if(level<=HELD_AS_FAR){in_hand_(more,b.w,how,own);}if(!feet){seat_(more,!on_feet(how)&&how!=RISING);}self.made[o]=e.kind(together_(s,more));return self.made[o];}
+        int how=self.doing(seed,party);if(feet){how=ON_FEET;self.step=0;}bool sun=self.in_sun(at_);int hat=130;if(sun){hat=470;self.sunny+=1;}int h=0;if(dice(seed,42)<hat){h=1;self.hats+=1;}self.sitting+=1;if(on_feet(how)){self.up+=1;}
+        int who=how*VARIETY*2+h*VARIETY+dice(seed*5+2,57)*VARIETY/1024;int g=self.gaze_(at_,facing,seed);int level=self.level_(at_);int seat=1;if(feet){seat=0;}int o=(((who*GAZES+g)*DETAILS+level)*2+seat)*MOMENTS+self.step;if(self.made[o]>=0){return self.made[o];}
+        int own=(who%(VARIETY*2))*13;Sitter b=self.body_(who%VARIETY,h==1);Scene s=feeling_so(b,seated_at(b.p.build,how,(g-GAZES/2)*284,own,self.step),level,face_of(how,own));Soup more=soup();if(level<=HELD_AS_FAR){in_hand_(more,b.w,how,own);}if(!feet){seat_(more,!on_feet(how)&&(how!=RISING||self.step==0));}self.made[o]=e.kind(together_(s,more));return self.made[o];}
 }
-const int VARIETY=2;                              // different people for each way of sitting, each way of looking, with a hat and without
+const int VARIETY=6;                              // different bodies with a hat, and as many without. Which of them somebody has goes by their seat, so that they are the same whatever they do
 export int allied(int party){int z=dice(party,48);if(z<560){return HOME;}if(z<930){return AWAY;}return NEITHER;}
 // Hundredths of a second before somebody sees that it is a goal: a quarter of a second at best, most within a second, and a whole party much together.
 int notices_(int seed,int party){return 24+dice(party,49)*46/1023+dice(seed,50)*dice(seed,53)*60/1046529;}
@@ -182,7 +193,7 @@ export void in_hand_(Soup s,Wearer w,int how,int seed){if(how!=HOLDING_CUP&&how!
 // Somebody and what goes with them, in millimetres, as one thing: half as many to look through.
 export Scene together_(Scene s,Soup more){List<Soup> l=new List<Soup>();l.push(more);if(let c=scene(l)){Scene o=no_scene_();int n=s.pos.len()/3;for(int i=0;i<s.pos.len();i+=1){o.pos.push(s.pos[i]);o.nor.push(s.nor[i]);}for(int i=0;i<n;i+=1){o.col.push(s.col[i]);o.tex.push(s.tex[i]);}for(int i=0;i<s.tri.len();i+=1){o.tri.push(s.tri[i]);}
         for(int i=0;i<c.pos.len();i+=1){o.pos.push(c.pos[i]*TO_A_MM);o.nor.push(c.nor[i]);}for(int i=0;i<c.col.len();i+=1){o.col.push(c.col[i]);o.tex.push(c.tex[i]);}for(int i=0;i<c.tri.len();i+=1){o.tri.push(c.tri[i]+n);}box_of(o);return o;}return s;}
-export Audience audience(){return new Audience{ball:p3(0,0,0),eye:p3(0,20000,0),focal:600,over:tree(no_scene_()),sun:p3(0,16384,0),open:false,whose:HOME,since:-1,made:new List<int>(MANNERS*2*VARIETY*GAZES*DETAILS*2,-1),cast:new List<Sitter>(),bodies:20,sitting:0,hats:0,sunny:0,up:0};}
+export Audience audience(){return new Audience{ball:p3(0,0,0),eye:p3(0,20000,0),focal:600,over:tree(no_scene_()),sun:p3(0,16384,0),open:false,whose:HOME,since:-1,clock:0,step:0,made:new List<int>(MANNERS*2*VARIETY*GAZES*DETAILS*2*MOMENTS,-1),cast:new List<Sitter>(),cast_at:new List<int>(),sitting:0,hats:0,sunny:0,up:0};}
 // Men and women counted, their heights and waists added up in millimetres, how many have a waist past what the ABS calls increased risk (940 mm, 800 mm), and how many are under 55 and over 64.
 // Heights are barefoot. The waist is taken half way between the lowest rib and the hip, as a tape would lie.
 export List<int> measured_crowd(int many){List<int> t=new List<int>(10,0);for(int i=0;i<many;i+=1){Person p=fan(5000+i,false);int w=0;if(p.build.bust>0){w=1;}int round=waist_mm(p.build);t[w]=t[w]+1;t[2+w]=t[2+w]+p.build.tall-48;t[4+w]=t[4+w]+round;if((w==0&&round>=940)||(w==1&&round>=800)){t[6+w]=t[6+w]+1;}int age=p.build.age.years();if(age<55){t[8]=t[8]+1;}if(age>=65){t[9]=t[9]+1;}}return t;}

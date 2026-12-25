@@ -70,6 +70,12 @@ export struct Stadium { string name;Ground g;Turf t;Bowl b;List<Part> parts;List
     void fill(Estate e,int most){self.fill_with(e,most,audience());}
     // The same, by an audience that has been told where the ball is, where it is seen from and where the sun falls: see lib/audience.
     void fill_with(Estate e,int most,Audience who){int empty=e.kind_of(tip_up());List<int> full=new List<int>();for(int q=0;q<self.b.tiers.len();q+=1){full.push(m_clamp(most*(1000-self.b.tiers[q].up*2/100)/1000,most*3/10,most));}self.seats=self.b.seat(e,empty,who,full);}
+    // FLOODLIGHTS. On its towers, if it has any; otherwise under the front edge of its roof, a dozen rows of lamps round the ground. That a ground with no towers is lit so is supposed.
+    Floods floodlights(){Bowl b=self.b;P3 e=b.at_(0,0,0);P3 f=b.at_(WAY/4,0,0);Floods l=floods(m_abs(e.x),m_abs(f.z),self.g.square);for(int k=0;k<self.parts.len();k+=1){Part p=self.parts[k];if(p.kind==LIGHTS){for(int j=0;j<p.to;j+=1){int i=p.from+j*WAY/p.to;P3 n=b.out(b.turn_(i));P3 in_=p3(-n.x,0,-n.z);P3 a=b.at_(i,p.in_,p.y1);int high=11500*p.y1/75000;int c=2100*p.y1/75000;l.bank(p_add(a,in_.x*(c+700)/16384,high*3/8,in_.z*(c+700)/16384),in_,14000*p.y1/75000,high);}}}
+        if(l.banks.len()==0){for(int j=0;j<12;j+=1){int i=(30+j*60)%WAY;int at=self.edge_(i);if(at<0){continue;}Part p=self.parts[at];P3 n=b.out(b.turn_(i));l.bank(b.at_(i,p.in_-700,self.eaves_(p,i)-2400),p3(-n.x,0,-n.z),16000,1000);}}return l;}
+    // The roof whose edge is furthest forward over a piece, or -1.
+    int edge_(int i){int best=-1;for(int k=0;k<self.parts.len();k+=1){Part p=self.parts[k];if(p.kind<=SLUNG&&round_from(i,p.from,p.to)&&(best<0||p.in_<self.parts[best].in_)){best=k;}}return best;}
+    int eaves_(Part p,int i){if(p.kind!=SLUNG){return p.y0;}int long_=stretch_(p.from,p.to);int k=((i-p.from)%WAY+WAY)%WAY;Bowl b=self.b;P3 m=b.at_(p.from+long_/2,p.in_,0);P3 l=p_unit(p_sub(b.at_(p.to,0,0),b.at_(p.from,0,0)));P3 a=p3(m.x-l.x*147500/16384,0,m.z-l.z*147500/16384);P3 c=p3(m.x+l.x*147500/16384,0,m.z+l.z*147500/16384);return arch_at_(a,c,p.y0,300+k*400/long_,1000).y;}
     int count(){self.cameras();self.seats=self.b.seat(estate(),-1,audience(),new List<int>());return self.seats;}
 }
 int turn_of(int piece){if(piece==WAY){return 4096;}return ((piece%WAY)+WAY)%WAY*4096/WAY;}

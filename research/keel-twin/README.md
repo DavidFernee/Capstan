@@ -39,6 +39,7 @@ Two things are being built here: **libraries** that make each new twin quicker t
 | `land/plates` | Bodies of flat welded plate, with windows, doors, bolts, lamps, stowage and tools |
 | `render/spin` | Things that turn while the shutter is open, each set to where it was at the instant of each sample. The blur and its shadow are recorded, not painted |
 | `render/clean` | Takes the grain out of a picture traced with few samples, keeping edges, paint and waves |
+| `render/floods` | Floodlights: banks that light a field evenly, and how bright the sky is after sunset |
 | `render/heaven` | #1219's atmosphere and lit clouds, carried from its shaders into Capstan |
 | `render/scene`, `render/light` | The quick renderer: two to three seconds a picture, for sheets and previews |
 
