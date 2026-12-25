@@ -1,24 +1,17 @@
 // Pictures for a film of a ball kicked from one player to another, on one of the grounds.   film_photo VENUE X Y Z  AX AY AZ  ACROSS W H SAMPLES PLATE MINUTES  FROM EVERY MANY  KICKER X Z TURN  MARKER FAR  [FILE X Z TURN ...]      raw bytes, red green blue, picture after picture
 // VENUE, the camera, ACROSS and MINUTES as programs/match_photo. PLATE: samples for what does not move, traced once; SAMPLES: for what does, in every picture. FROM: ms from the kick to the first picture; EVERY: ms from one to the next; MANY: how many.
 // KICKER and MARKER are files beneath where this is started, from research/keel-athletes/football/match/mover; she who kicks is at X Z when she does, turned TURN degrees as match_photo has it, and the ball goes FAR mm. Any more are players who keep still, as match_photo's. The crowd is read from there too.
-struct Sent { StandardOutput to;string part;List<string> code;int bad; }
-// Pixels are put together a few at a time: added one by one to a long string, a picture took as long to write as to trace.
-void send(Sent o,Pixmap p){int i=0;int n=p.px.len();while(i<n){o.part="";for(int k=0;k<40&&i<n;k+=1){string few="";for(int j=0;j<24&&i<n;j+=1){int c=p.px[i];few+=o.code[(c>>16)&255]+o.code[(c>>8)&255]+o.code[c&255];i+=1;}o.part+=few;}if(stdout_write(o.to,o.part)!=0){o.bad=1;}}o.part="";}
 const int HEAD=22;                                 // how many words come before those who keep still
-Mover? player_from(Directory here,Tainted name){if(let file=validate_path(name)){if(let t=dir_read(here,file,MOVER_MOST)){return mover(t);}}return none;}
-// Puts a shape where it is now, in the place it had, or in a new one the first time; and says where in the picture it and its shadow are.
-void shown_(Shoot s,int kind,Scene shape,P3 at_,int turn,int fine,Lens c,List<Pane> l){Estate e=s.y.estate;if(kind<e.kinds.len()){e.kinds[kind]=shape;e.trees[kind].refit(shape);}else{e.kind(shape);}e.put_at(kind,at_,turn,fine,1);
-    pane_round(l,c,p3(shape.lo.x/fine,shape.lo.y/fine,shape.lo.z/fine),p3(shape.hi.x/fine,shape.hi.y/fine,shape.hi.z/fine),at_,s.y.sky.sun);}
 int main(){
     List<Tainted> a=args(HEAD+4*40,200,4000);if(a.len()<HEAD||(a.len()-HEAD)%4!=0){return 2;}List<int> n=new List<int>();for(int i=0;i<a.len();i+=1){if(i==16||i==20||(i>=HEAD&&(i-HEAD)%4==0)){n.push(0);continue;}if(let v=validate_int(a[i])){n.push(v);}else{return 2;}}
     if(n[0]<0||n[0]>=VENUES||n[14]<1||n[15]<1||n[15]>2000||n[21]<5000||n[21]>60000){return 2;}int w=m_clamp(n[8],64,1920);int h=m_clamp(n[9],64,1088);Stadium v=venue(n[0]);
-    if(let here=host_start_directory("read")){if(let out_=host_stdout()){Sent sent=new Sent{to:out_,part:"",code:new List<string>(),bad:0};for(int i=0;i<256;i+=1){sent.code.push(char_str(i));}
+    if(let here=host_start_directory("read")){if(let out_=host_stdout()){Sent sent=sent_to(out_);
         if(let one=player_from(here,a[16])){if(let two=player_from(here,a[20])){if(let still=scene(v.raise())){
             Shoot s=shoot(v,still,m_clamp(n[12],0,1439));if(!s.who.comes(crowd_from(here))){return 7;}Kicked k=kicked(one,two,n[17],n[18],n[19]*4096/360,n[21]);
             for(int i=HEAD;i<a.len();i+=4){if(let file=validate_path(a[i])){if(let t=dir_read(here,file,FIGURE_MOST)){if(let f=figure(t)){f.stand(n[i+1],n[i+2],n[i+3]*4096/360);s.on_the_field(f,i);}else{return 4;}}else{return 4;}}else{return 2;}}
             P3 aim=p3(n[4],n[5],n[6]);s.set(0,w,h,-1,HOME);Station q=s.l[0];Station own=new Station{name:"HERE",kind:q.kind,eye:p3(n[1],n[2],n[3]),aim:aim,fov:q.fov,iris:300,round_:q.round_};Lens c=own.on(aim,n[7],w,h);Eye y=s.y;y.iris=own.iris;y.focus=own.reach();
             Plate all_=plate(y,c,m_clamp(n[11],1,1024));Estate e=y.estate;int kinds=e.kinds.len();int lots=e.lots.len();
-            for(int i=0;i<n[15];i+=1){int ms=n[13]+i*n[14];while(e.lots.len()>lots){e.lots.pop();}List<Pane> l=new List<Pane>();
+            for(int i=0;i<n[15];i+=1){int ms=n[13]+i*n[14];while(e.lots.len()>lots){e.lots.pop();}List<Pane> l=new List<Pane>();a_fresh_picture(s,c);
                 shown_(s,kinds,k.a.shape_at(ms),p3(k.a.x,0,k.a.z),k.a.turn,FIGURE_FINE,c,l);shown_(s,kinds+1,k.b.shape_at(ms),p3(k.b.x,0,k.b.z),k.b.turn,FIGURE_FINE,c,l);Flying b=k.ball_at(ms);if(b.shown){shown_(s,kinds+2,ball_along(b.along,RED_BALL),b.at_,0,TO_A_MM,c,l);}
                 e.ready();send(sent,all_.frame(y,l,m_clamp(n[10],1,1024)));}
             return sent.bad*3;}}}return 4;}}
