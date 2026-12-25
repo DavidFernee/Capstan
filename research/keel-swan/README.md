@@ -14,6 +14,10 @@ A ballerina who dances *The Dying Swan* on a stage: the dancer, her costume, the
 - **The theatre** is the Regent in Melbourne as it was in 1929, before the fire of 1945, from `research/keel-twin` (`theatre_export`).
   It is read from tables beside the program. They are 44 MB and are not kept here. Without them the stage stands by itself.
 
+- **Her shoulders** (`lib/supple.cap`): she is made with her arms straight out, half way between the lowest and the highest a dance takes them,
+  and the skin about them is drawn smooth in each new pose and given back what that smoothing took away ("delta mush", after Mancewicz and
+  others 2014). Marks and pores are looked up where they were when she was made, so they do not slide as she moves.
+
 ## Running it
 
 After `make native`, `research/keel-swan/draft.sh film` builds the film program through C, which is the quicker one to run. In a folder
@@ -53,10 +57,9 @@ The skirt's stiffness, how much she feels and when, how long she looks at anythi
 
 ## What is not right yet
 
-- The skin about the tops of her shoulders is brought back to the clay in each pose, but only for an arm held out to the side; straight up, or in front, her
-  bones alone carry it, and with both arms overhead there is a gap beside the neck. A small tab of the close top shows below one arm, and skin is a little grainy in half shadow.
+- A little speckle is left on her skin where it lies in half shadow, and her collarbones throw a line that is too hard.
 - Her hair meets her forehead too abruptly, and her lashes are thin.
 - The house shows a grain of bright dots, for its lamps are taken in groups.
 - What her eyes do is a rule of ours and nobody's study of a dancer. The hands are not kept off her face or each other.
-- The seams of the bodice do not end in points, and it has no hooks or straps; the skin-coloured top beneath shows above its edge.
+- The seams of the bodice do not end in points and it has no hooks.
 - It is not photorealistic.

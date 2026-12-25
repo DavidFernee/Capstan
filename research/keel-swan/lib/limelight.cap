@@ -11,10 +11,13 @@
 // Light 1024 is a white sheet in soft light. Colours 1/4096. Places 1/32 mm, ways 1/2^20.
 export const int OF_SKIN=1;export const int OF_EYEBALL=2;export const int OF_HAIR=3;export const int OF_CLOTH=4;export const int OF_RUBBER=5;export const int OF_BALL=6;export const int OF_TIMBER=7;export const int OF_BLADE=8;export const int OF_PLAIN=9;export const int OF_STEEL=10;export const int OF_SOCK=11;export const int OF_TOOTH=12;export const int OF_FINGERNAIL=18;
 export const int ON_GRASS=0;export const int ON_COURT=1;export const int ON_STAGE=2;
-export struct Thing { Carved f;Glade t;P3 blur;bool thin; }              // thin: some of the light goes by it (lib/stagecloth says how much)
+export struct Thing { Carved f;Glade t;P3 blur;bool thin;List<int> was; }              // thin: some of the light goes by it (lib/stagecloth says how much); was: where its corners were when it was made, if it has moved since, or nothing
 // One grain of dust a hundred metres under the stage: a tree must have something in it.
 export Carved nowhere_(){Carved f=carved();int k=f.part(0,0,0);for(int i=0;i<3;i+=1){f.pos.push((i%2)*32);f.pos.push(-3200000);f.pos.push((i/2)*32);f.nor.push(0);f.nor.push(16384);f.nor.push(0);for(int c=0;c<3;c+=1){f.grain.push(0);}}f.face_(k,0,1,2,false);f.lo=p3(0,-3200000,0);f.hi=p3(32,-3200000,32);return f;}
-export Thing thing(Carved f){return new Thing{f:f,t:glade(f),blur:p3(0,0,0),thin:false};}
+// White powder, patted on: thicker here and thinner there, and thin where skin is moist. Under it warmth comes and goes over a few cm, as blood lies nearer or deeper.
+void powdered(Look_ k,int x,int y,int z,int much,bool near){int broad=soft3(x+4000000,y,z+4000000,1100)-512;int patch=soft3(x+4000000,y+900000,z,420)-512;int warm=(soft3(x,y+300000,z+4000000,800)-512)*2+patch;times_(k,1000+warm*24/1000,1000-warm*52/1000,1000-warm*64/1000);
+    int w=much*(1000+broad*7/10+patch*8/10)/1000;if(near){w+=(soft3(x+4000000,y,z,60)-512)*much/2400;}tint_to(k,3150,2620,2330,m_clamp(w,0,1000));k.rough=m_clamp(400+w*50/100-patch/8,340,640);}
+export Thing thing(Carved f){return new Thing{f:f,t:glade(f),blur:p3(0,0,0),thin:false,was:new List<int>()};}
 export struct Look_ { int r;int g;int b;int rough;int shine;int sheen;int bump;int through;int glow; }
 // A lamp: where it hangs, which way it points, the cosines of the edge of its beam and of the part that is at its full, its light ten metres off, and how broad its glass is.
 export struct Lamp { P3 at;P3 way;int edge;int full;int r;int g;int b;int size;bool shows; }        // shows: whether the haze shows its beam
@@ -30,7 +33,7 @@ export struct Camera_ { P3 from;P3 to;int lens;int stop;List<Thing> l;List<Lamp>
     // Hair given this way has no tree of boxes, and so cannot be seen: somebody who is to be borne is stood once only to be made, and the tree of six
     // million hairs took two minutes of the three. lib/dancer gives her own hair its tree when she comes on.
     // Nor has close cloth, so that the skin beneath it is left on her: lib/dancer takes away what the bodice hides, and no more.
-    void stand(Carved f){if(f.parts.len()>0&&(f.parts[0].matter==OF_HAIR||f.parts[0].matter==OF_CLOTH)){self.l.push(new Thing{f:f,t:glade(nowhere_()),blur:p3(0,0,0),thin:false});return;}self.l.push(thing(f));}
+    void stand(Carved f){if(f.parts.len()>0&&(f.parts[0].matter==OF_HAIR||f.parts[0].matter==OF_CLOTH)){self.l.push(new Thing{f:f,t:glade(nowhere_()),blur:p3(0,0,0),thin:false,was:new List<int>()});return;}self.l.push(thing(f));}
     void stand_thin(Carved f){Thing t=thing(f);t.thin=true;self.l.push(t);}
     // Everything stood from the n-th on belongs to whoever the picture is of: a ray that misses the box round all of it asks none of it, and
     // dots that show none of it are given half the samples. Call it once they have come on.
@@ -79,7 +82,9 @@ export struct Camera_ { P3 from;P3 to;int lens;int stop;List<Thing> l;List<Lamp>
         List<int> n=f.nor;int x=(n[a]*wa+n[b]*wb+n[c]*wc)>>20;int y=(n[a+1]*wa+n[b+1]*wb+n[c+1]*wc)>>20;int z=(n[a+2]*wa+n[b+2]*wb+n[c+2]*wc)>>20;List<int> r=f.grain;int g0=(r[a]*wa+r[b]*wb+r[c]*wc)>>20;int g1=(r[a+1]*wa+r[b+1]*wb+r[c+1]*wc)>>20;int g2=(r[a+2]*wa+r[b+2]*wb+r[c+2]*wc)>>20;
         if(s.matter==OF_HAIR){ // x,y,z is the way the hair runs; it is lit as a thread
             hair_look(k,s,g0,g1,g2);int d=(x*vx+y*vy+z*vz)>>14;int fx_=-vx+((x*d)>>14);int fy_=-vy+((y*d)>>14);int fz_=-vz+((z*d)>>14);self.gx=x;self.gy=y;self.gz=z;self.face(fx_,fy_,fz_);return;}
-        if(s.matter>=OF_VELVET){cloth_look(self.paints,k,s,g0,g1,g2,px,py,pz,foot,near);}else{seen_as(self.paints,k,s,g0,g1,g2,p[a],p[a+1],p[a+2],px,py,pz,foot,near);if(s.matter==OF_SKIN&&self.powder>0){tint_to(k,3150,2620,2330,self.powder);k.rough=m_max(k.rough,520);}}
+        // The marks and pores of skin stay where they are on her when she moves: they are looked up where that place was when she was made.
+        List<int> o=self.l[self.lot].was;if(s.matter==OF_SKIN&&o.len()>0){px=(o[a]*wa+o[b]*wb+o[c]*wc)>>20;py=(o[a+1]*wa+o[b+1]*wb+o[c+1]*wc)>>20;pz=(o[a+2]*wa+o[b+2]*wb+o[c+2]*wc)>>20;}
+        if(s.matter>=OF_VELVET){cloth_look(self.paints,k,s,g0,g1,g2,px,py,pz,foot,near);}else{seen_as(self.paints,k,s,g0,g1,g2,p[a],p[a+1],p[a+2],px,py,pz,foot,near);if(s.matter==OF_SKIN&&self.powder>0){powdered(k,px,py,pz,self.powder,near);}}
         if(x*self.gx+y*self.gy+z*self.gz<0){self.gx=-self.gx;self.gy=-self.gy;self.gz=-self.gz;}
         if(k.bump>0&&near){int m=k.bump;x+=k_bump_(px,py,pz,s.matter,g0,g1,g2,0)*m/1024;y+=k_bump_(px,py,pz,s.matter,g0,g1,g2,1)*m/1024;z+=k_bump_(px,py,pz,s.matter,g0,g1,g2,2)*m/1024;}
         self.face(x,y,z);if(self.gx*vx+self.gy*vy+self.gz*vz>0){self.gx=-self.gx;self.gy=-self.gy;self.gz=-self.gz;self.nx=-self.nx;self.ny=-self.ny;self.nz=-self.nz;}
@@ -112,6 +117,8 @@ export struct Camera_ { P3 from;P3 to;int lens;int stop;List<Thing> l;List<Lamp>
                 int nv=m_max(-(nx*vx+ny*vy+nz*vz)>>14,200);int graze=16384-nv;int q2=(graze*graze)>>14;int q5=(((q2*q2)>>14)*graze)>>14;int fr=k.shine+(16384-k.shine)*q5/16384*(1000-rough*8/10)/1000;
                 int off=12;if(self.skin0==1&&depth==0){off=56;}ox=px+((gx*off)>>14);oy=py+((gy*off)>>14);oz=pz+((gz*off)>>14);int how=0;if(k.through>0){how=1;}
                 if(self.lit_by(px,py,pz,nx,ny,nz,how)){int lx=self.lx;int ly=self.ly;int lz=self.lz;int nl=(nx*lx+ny*ly+nz*lz)>>20;int gl=(gx*lx+gy*ly+gz*lz)>>20;
+                    // Light goes a few mm through skin: it comes round a little past where a harder thing would be dark, and the small bumps of skin throw no shadow on each other.
+                    if(self.skin0==1&&depth==0&&nl> -2800&&nl<8192){nl=(nl+2800)*8192/10992;int more=(8192-nl)*320/8192;ox+=(nx*more)>>14;oy+=(ny*more)>>14;oz+=(nz*more)>>14;gl=m_max(gl,1);}
                     if(k.through>0&&gl<0){int fx_=px-((gx*12)>>14);int fy_=py-((gy*12)>>14);int fz_=pz-((gz*12)>>14);if(!self.dark(fx_,fy_,fz_,lx,ly,lz,self.far_)){self.shed(into,-gl*k.through/1024,ar,ag,ab,tr,tg,tb,depth);}}
                     else if(nl>0&&gl>0&&!self.dark(ox,oy,oz,lx,ly,lz,self.far_)){int e=(16384-fr)*nl/16384;if(k.sheen>0){e+=k.sheen*q5/16384*nl/16384;}self.shed(into,e,ar,ag,ab,tr,tg,tb,depth);
                         int hx=(lx>>6)-vx;int hy=(ly>>6)-vy;int hz=(lz>>6)-vz;int l=m_max(whole_root_(hx*hx+hy*hy+hz*hz),1);int nh=(nx*hx+ny*hy+nz*hz)/l;if(nh>0){int al=m_max(rough*rough/1000,20);int a2=m_max(al*al*16384/1000000,8);int q=(nh*nh)>>14;int den=16384-((q*(16384-a2))>>14);int dd=a2*5215/m_max((den*den)>>14,1);int cap=30000;if(depth>0){cap=900;}int e2=m_min(((dd*fr)>>14)*4096/m_max(4*nv,2400),cap)*nl/16384;int go2=2;if(depth>0){go2=first;}self.add(go2,(self.lr*e2)>>12,(self.lg*e2)>>12,(self.lb*e2)>>12,tr,tg,tb,depth);}}}
@@ -135,10 +142,12 @@ export struct Camera_ { P3 from;P3 to;int lens;int stop;List<Thing> l;List<Lamp>
         P3 f=one_long(less(self.to,self.from));P3 rt=one_long(across_both(f,p3(0,WHOLE,0)));P3 up=across_both(rt,f);int half=18*WHOLE/self.lens;int spread=2*18*16384*64/(self.lens*wide);int sharp=m_max(far_apart(self.to,self.from),1);int hole=0;if(self.stop>0){hole=self.lens*10*PER_MM/(2*self.stop);}
         int bits=1;while(bits<samples){bits=bits*2;}self.cut_=bits-1;self.aside=new List<int>();self.fell=new List<int>();self.gleam=new List<int>();
         for(int y=from;y<to;y+=1){for(int x=0;x<wide;x+=1){self.seed=y*wide+x+1;int d0=0;int d1=0;int d2=0;int s0=0;int s1=0;int s2=0;int a0=0;int a1=0;int a2=0;int m0=0;int m1=0;int m2=0;int far=0;int gloss=0;int skin=0;int v0=0;int v1=0;int v2=0;int v3=0;int hard=0;
-            int n=samples;int hers=0;
-            for(int i=0;i<samples;i+=1){
+            // Skin has as many again where it has not settled, and is never left at eight: eight in a row may miss a lamp by chance at the edge of a shadow, and leave a dark speck.
+            int n=samples*2;int hers=0;
+            for(int i=0;i<samples*2;i+=1){
+                bool flesh=skin*2>i;if(i==samples&&!flesh){n=i;break;}
                 // A dot whose light has already settled is left at that, and the time goes to the ones that have not.
-                if(i*2==samples&&i>=4&&hers==0&&self.first_<self.l.len()){n=i;break;}if(i==8||i==16||i==32||i==64){int g1=v1/i-(v0/i)*(v0/i);int g2=v3/i-(v2/i)*(v2/i);int all_=(d0+d1*2+d2+s0+s1*2+s2)/4/i;int ok=(all_+90)*self.fussy/1000;if(hard*8>i){ok=ok*2/5;}if((g1+g2)/i<ok*ok){n=i;break;}}
+                if(i*2==samples&&i>=4&&hers==0&&self.first_<self.l.len()){n=i;break;}if(((i==8||i==16||i==32||i==64)&&!flesh)||(i==samples&&i>=8)){int g1=v1/i-(v0/i)*(v0/i);int g2=v3/i-(v2/i)*(v2/i);int all_=(d0+d1*2+d2+s0+s1*2+s2)/4/i;int ok=(all_+90)*self.fussy/1000;if(hard*8>i){ok=ok*2/5;}if((g1+g2)/i<ok*ok){n=i;break;}}
                 self.turn=i;self.dim=0;int j=self.chance();int k=self.two;int u=((x*2-wide)*65536+j*2)/wide;int v=((tall-y*2)*65536-k*2)/wide;int hu=(u*half)>>16;int hv=(v*half)>>16;self.time=self.chance()-32768;
                 int dx=f.x+((rt.x*hu+up.x*hv)>>20);int dy=f.y+((rt.y*hu+up.y*hv)>>20);int dz=f.z+((rt.z*hu+up.z*hv)>>20);int ox=self.from.x;int oy=self.from.y;int oz=self.from.z;
                 if(hole>0){int a=self.chance();int rad=whole_root_(self.two*16384)*hole/32768;int e=(rad*self.ring[a>>6])>>10;int q=(rad*self.ring[((a>>6)+256)&1023])>>10;int ex=(rt.x*e+up.x*q)>>20;int ey=(rt.y*e+up.y*q)>>20;int ez=(rt.z*e+up.z*q)>>20;dx=((dx*sharp)>>20)-ex;dy=((dy*sharp)>>20)-ey;dz=((dz*sharp)>>20)-ez;ox+=ex;oy+=ey;oz+=ez;}
@@ -150,7 +159,9 @@ export struct Camera_ { P3 from;P3 to;int lens;int stop;List<Thing> l;List<Lamp>
     }
     // Everything a finished picture needs, as numbers, so that a picture may be taken in bands on several processors and joined.
     Pixmap develop(int wide,int tall){
-        List<int> light=polished(self.fell,self.aside,wide,8);List<int> gleam=polished(self.gleam,self.aside,wide,9);int mm=far_apart(self.to,self.from)/PER_MM*36*1024/(self.lens*wide);for(int i=0;i<light.len();i+=1){light[i]=(light[i]*17+self.fell[i]*3)/20;}light=soaked(light,self.aside,wide,mm);       // a little of the grain is left in, as film leaves it: polish takes the pores out with it
+        // Light that comes back out of skin has no speck in it as small as a dot, so there the polish may take a difference of an eighth for chance.
+        for(int i=0;i<wide*tall;i+=1){int o=i*ASIDE;if(self.aside[o+10]>=512){int e=(self.fell[i*3]+self.fell[i*3+1]*2+self.fell[i*3+2])/32;self.aside[o+8]=m_max(self.aside[o+8],e*e);}}
+        List<int> light=polished(self.fell,self.aside,wide,8);List<int> gleam=polished(self.gleam,self.aside,wide,9);int mm=far_apart(self.to,self.from)/PER_MM*36*1024/(self.lens*wide);for(int i=0;i<light.len();i+=1){int raw=3;if(self.aside[i/3*ASIDE+10]>=512){raw=1;}light[i]=(light[i]*(20-raw)+self.fell[i]*raw)/20;}light=soaked(light,self.aside,wide,mm);       // a little of the grain is left in, as film leaves it: polish takes the pores out with it
                // mm: size of a dot at the subject, 1/1024 mm
         List<int> film=film_tones();Pixmap p=new_pixmap(wide,tall);for(int i=0;i<wide*tall;i+=1){int u=(i%wide*2-wide)*1000/tall;int v=(i/wide*2-tall)*1000/tall;int e=1024*(1000-(u*u+v*v)/1000*70/1000)/1000;
             int r=(light[i*3]*(self.aside[i*ASIDE]+30)/4096+gleam[i*3])*e/1024;int g=(light[i*3+1]*(self.aside[i*ASIDE+1]+30)/4096+gleam[i*3+1])*e/1024;int b=(light[i*3+2]*(self.aside[i*ASIDE+2]+30)/4096+gleam[i*3+2])*e/1024;
