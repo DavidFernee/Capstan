@@ -3,7 +3,7 @@
 //   Heaven h=heaven(sun,haze,cloud);   h.air(dx,dy,dz); h.cloud(dx,dy,dz,steps);  h.r h.g h.b        h.dome(dx,dy,dz)
 //
 // Light is counted in 1/1024 of #1219's unit, in which the sun at sea level is about 18. Directions 1/16384. haze, cloud: thousandths.
-const int KM=1000;const int CELLS=48;const int DW=1024;const int DH=192;
+const int KM=1000;const int CELLS=48;const int DW=512;const int DH=128;     // the painted dome serves reflection and haze; the sky one looks at is worked out afresh
 export struct Heaven {
     P3 sun;int m;int cover;List<int> e;List<int> toward;List<int> soft;List<int> frayed;List<int> pic;Roots root;
     int sun_r;int sun_g;int sun_b;int r;int g;int b;int zr;int zg;int zb;int hr;int hg;int hb;int mean_r;int mean_g;int mean_b;
@@ -44,7 +44,7 @@ export struct Heaven {
         sr+=(cr*(65536-t0)/65536-sr)*haze_/65536;sg+=(cg*(65536-t0)/65536-sg)*haze_/65536;sb+=(cb*(65536-t0)/65536-sb)*haze_/65536;self.r=cr*t0/65536+sr;self.g=cg*t0/65536+sg;self.b=cb*t0/65536+sb;
     }
     // The finished sky from the painted dome, for every ray but the ones that look at it.
-    void dome(int dx,int dy,int dz){int ax=m_abs(dx);int az=m_abs(dz);int u=0;if(ax>=az){u=dz*32768/m_max(ax,1)+32768;if(dx<0){u=196608-u;}}else{u=dx*32768/m_max(az,1)+32768;if(dz>0){u=131072-u;}else{u=196608+u;}}u-=128;int part=u&255;u=u>>8;int v=self.root.of(m_clamp(dy,0,16383)*16384)*DH/16385;int c=self.pic[v*DW+(u&(DW-1))];int e=self.pic[v*DW+((u+1)&(DW-1))];self.r=((c>>40)*(256-part)+(e>>40)*part)/256;self.g=(((c>>20)&1048575)*(256-part)+((e>>20)&1048575)*part)/256;self.b=((c&1048575)*(256-part)+(e&1048575)*part)/256;}
+    void dome(int dx,int dy,int dz){int ax=m_abs(dx);int az=m_abs(dz);int u=0;if(ax>=az){u=dz*32768/m_max(ax,1)+32768;if(dx<0){u=196608-u;}}else{u=dx*32768/m_max(az,1)+32768;if(dz>0){u=131072-u;}else{u=196608+u;}}u=u*DW/1024-128;int part=u&255;u=u>>8;int v=self.root.of(m_clamp(dy,0,16383)*16384)*DH/16385;int c=self.pic[v*DW+(u&(DW-1))];int e=self.pic[v*DW+((u+1)&(DW-1))];self.r=((c>>40)*(256-part)+(e>>40)*part)/256;self.g=(((c>>20)&1048575)*(256-part)+((e>>20)&1048575)*part)/256;self.b=((c&1048575)*(256-part)+(e&1048575)*part)/256;}
 }
 int one_(int a,int thin,int dt){return a*(thin/16)/16*dt/100000000;}
 int lattice_(int x,int y,int z,int p,int s){return dice(((z%p+p)%p*p+(y%p+p)%p)*p+(x%p+p)%p,s*7919);}
@@ -64,7 +64,7 @@ export Heaven heaven(P3 sun,int haze,int cloud){
         h.soft.push(m_clamp((f*55/100+c*62/100-20-256)*155/100,0,1024));h.frayed.push(1024-g);}}}
     h.air(0,16384,0);h.zr=h.r;h.zg=h.g;h.zb=h.b;int l=m_max(m_isqrt(sun.x*sun.x+sun.z*sun.z),1);h.air(sun.x*16266/l,1966,sun.z*16266/l);h.hr=h.r;h.hg=h.g;h.hb=h.b;
     int tr=0;int tg=0;int tb=0;int tw=0;
-    for(int j=0;j<DH;j+=1){int dy=(2*j+1)*(2*j+1)*4096/(DH*DH);int f=m_isqrt(16384*16384-dy*dy);for(int i=0;i<DW;i+=1){int q=i%256-128;int x=128;int z=q;if(i>=256&&i<512){x=-q;z=128;}if(i>=512&&i<768){x=-128;z=-q;}if(i>=768){x=q;z=-128;}int n=m_max(m_isqrt((x*x+z*z)*65536),1);int dx=x*256*f/n;int dz=z*256*f/n;
+    for(int j=0;j<DH;j+=1){int dy=(2*j+1)*(2*j+1)*4096/(DH*DH);int f=m_isqrt(16384*16384-dy*dy);for(int i=0;i<DW;i+=1){int c=i*4/DW;int q=(i%(DW/4)*2+1-DW/4)*512/DW;int x=128;int z=q;if(c==1){x=-q;z=128;}if(c==2){x=-128;z=-q;}if(c==3){x=q;z=-128;}int n=m_max(m_isqrt((x*x+z*z)*65536),1);int dx=x*256*f/n;int dz=z*256*f/n;
         h.air(dx,dy,dz);h.cloud(dx,dy,dz,28,512);h.pic.push((m_min(h.r,1048575)<<40)|(m_min(h.g,1048575)<<20)|m_min(h.b,1048575));int w=(2*j+1)*dy/64;tr+=h.r*w;tg+=h.g*w;tb+=h.b*w;tw+=w;}}
     h.mean_r=tr/tw;h.mean_g=tg/tw;h.mean_b=tb/tw;return h;
 }

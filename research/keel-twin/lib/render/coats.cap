@@ -10,7 +10,9 @@ export const int HOT_METAL=44;                    // metal that has been hot
 // How a craft lies on its drawings: k, how many times coarser than the finest (which reaches 16 m); ground, the height that is nought in the side view, mm.
 export struct Draft { int k;int ground; }
 export Draft draft(int longest,int ground){return new Draft{k:longest/16300+1,ground:ground};}
-export struct Livery { Draft d;int cell;int w;int up;int tall;List<int> top;List<int> under;List<int> side;
+// frame, string: how far apart the frames and stringers stand under the skin, mm, or nought for a skin sealed smooth. matt: thousandths, from
+// gloss to dead flat. wear: how dirty she is, thousandths.
+export struct Livery { Draft d;int frame;int string_;int matt;int wear;int cell;int w;int up;int tall;List<int> top;List<int> under;List<int> side;
     List<int> of(int which){if(which==FAIR_TOP){return self.top;}if(which==FAIR_UNDER){return self.under;}return self.side;}
     int high(int which){if(which==FAIR_SIDE){return self.tall;}return self.up;}
     int tone(int which,int x,int v){int i=x/self.cell;int j=v/self.cell;if(i<0||j<0||i>=self.w||j>=self.high(which)){return 1000;}List<int> a=self.of(which);return a[j*self.w+i];}
@@ -32,5 +34,5 @@ export struct Livery { Draft d;int cell;int w;int up;int tall;List<int> top;List
 }
 int side_of_(P3 a,P3 b,P3 p){if((b.x-a.x)*(p.y-a.y)-(b.y-a.y)*(p.x-a.x)>=0){return 1;}return -1;}
 // Room for a craft so long, so far from the centreline, so tall. mm.
-export Livery livery(Draft d,int long_,int out_,int tall){int c=6*d.k;int w=long_/c+1;int u=out_/c+1;int t=tall/c+1;return new Livery{d:d,cell:c,w:w,up:u,tall:t,top:new List<int>(w*u,1000),under:new List<int>(w*u,1000),side:new List<int>(w*t,1000)};}
+export Livery livery(Draft d,int long_,int out_,int tall){int c=6*d.k;int w=long_/c+1;int u=out_/c+1;int t=tall/c+1;return new Livery{d:d,frame:0,string_:0,matt:300,wear:300,cell:c,w:w,up:u,tall:t,top:new List<int>(w*u,1000),under:new List<int>(w*u,1000),side:new List<int>(w*t,1000)};}
 export Livery plain(){return livery(draft(100,0),6,6,6);}

@@ -30,7 +30,11 @@ Two things are being built here: **libraries** that make each new twin quicker t
 | `render/coats` | Paint laid out on plan, side and underside drawings, that stays on the skin as she turns; clear shells that light goes through; hot metal |
 | `air/airframe` | An aircraft from lofted shells, set at any attitude; and its surface, volume and girth measured from what was drawn |
 | `air/hangar` | An aircraft described in a few lines: body, wings from their published area, fan engines, propellers, fins, winglets, cabin windows, windscreens, canopies with their crew |
+| `air/rotor` | What a rotor does, by blade elements: thrust, power, coning, and the pitch and tilt it needs to carry a weight at a speed |
+| `air/whirl` | Rotors and propellers shaped by that physics |
 | `air/flight` | The standard atmosphere; drag, thrust, top speed and range in level flight |
+| `render/spin` | Things that turn while the shutter is open, each set to where it was at the instant of each sample. The blur and its shadow are recorded, not painted |
+| `render/clean` | Takes the grain out of a picture traced with few samples, keeping edges, paint and waves |
 | `render/heaven` | #1219's atmosphere and lit clouds, carried from its shaders into Capstan |
 | `render/scene`, `render/light` | The quick renderer: two to three seconds a picture, for sheets and previews |
 
@@ -86,6 +90,26 @@ Outward shape and ordinary level flight only, from published figures; [SCOPE.md]
 
 Grown from breed, age and size: see [HORSES.md](HORSES.md).
 
+## Helicopters of the Army
+
+![UH-60M Black Hawk](images/black-hawk.jpg)
+
+![CH-47F Chinook](images/chinook.jpg)
+
+![AH-64E Apache](images/apache.jpg)
+
+Black Hawk, Chinook and Apache, at 55 m/s. Body length, rotor diameter and length with rotors turning are drawn to published figures and checked. The rotors are worked out first and drawn from the answer: the blades cone up until lift and rotation balance, are pitched to carry her weight, and the disc leans forward to pull against her drag. All are drawn unarmed.
+
+| | Measured or published | Model | |
+|---|---|---|---|
+| NASA's model rotor, thrust at 8 degrees of pitch | 0.00459 | 0.00519 | 13% high |
+| The same at 12 degrees | 0.00796 | 0.00914 | 15% high |
+| Black Hawk, 9,979 kg, highest hover clear of the ground | 1,890 m (export version) | 1,900 m | Partly luck: what gears and tail rotor take was supposed |
+| Black Hawk, power at the rotor to hover there at sea level | | 1,939 kW of 2,974 in the engines | |
+| Speed of least power | | about 40 m/s, 939 kW | |
+
+The first version was 30% high on NASA's rotor. It lacked the usual allowance of 15% for downwash that is not even; with that textbook figure the error halved. It has not been adjusted further. NASA's two figures were read through a page summary of a poor scan and should be checked against the report itself. **Supposed, not published:** rotor speeds, blade chords, twist and inertia, and the drag of the bodies. **Left out:** the change of blade pitch round the disc is worked out but not drawn, the blades do not bend, and the tail rotor is a shape without physics.
+
 ## The twin on trial
 
 ![Estimate against truth](images/twin.jpg)
@@ -115,7 +139,20 @@ These are calculated by following light, 80 samples a pixel. Nothing is painted 
 
 **Not yet photographs.** What still gives them away: upperworks simpler than any real ship's; foam too even and too white; spray too thin; no smoke, birds or wear on edges; glass with nothing behind it; crew faces and hands welded coarse for distance. Only the Anzac and Hobart classes have had boat bays, bulwarks and hangar doors described. Canberra is bare by comparison and has no crew on her bridge. The whitecap, peaked-crest and bow-wave shapes are made to look right and are not calculated from the hull.
 
-A picture of 1360 x 768 at 80 samples takes about four to eight minutes on two cores, in eight strips. Rays go at about 1.5 million a second on one core against 21,000 triangles.
+The ships' pictures above were made at 80 samples without cleaning, about four to eight minutes on two cores. Rays go at about 1.5 million a second on one core against 21,000 triangles.
+
+### Faster, by measurement
+
+One small picture of the F-35A was traced with 500 samples and taken as the truth. Error is the root mean square difference from it, in grey levels out of 255, below the sky.
+
+| | Error |
+|---|---|
+| 16 samples | 8.8 |
+| 16 samples, cleaned | 4.2 |
+| 32 samples, cleaned | 3.7 |
+| 72 samples, not cleaned | 2.9 |
+
+Cleaning takes about 3 to 5 s for a full-size picture, against one to four minutes of tracing. It is a good trade for smooth surfaces and not a free one: 72 plain samples are still truer, mostly in the small waves. Making the sky and tables ready fell from about 4.7 s to 3.1 s. Times on this shared machine vary by 40% from run to run, so no smaller gain is claimed.
 
 ## The quick renderer
 
@@ -130,7 +167,7 @@ One processor core, 1360 x 768, four samples where an edge passes. An Anzac, 46,
 | Holtrop and Mennen's published example (1982) | Total resistance 1,793.4 kN against 1,793.3; every part within the paper's rounding or 0.1% |
 | Numbers, units, fleet, reports, trials (`programs/checks.cap`) | 43 pass |
 | Visibility, sea, yard, rays and air (`programs/draw_checks.cap`) | 29 pass. The ray tree and the rasteriser, which share no code, differ on 129 of about 53,000 samples. The bow wave has no step above 60 mm in 50; before it was corrected this check found 620. Mean square slope of the sea is 5 to 22% above Cox and Munk's measurements at 5, 7.5 and 10 m/s |
-| Aircraft: standard atmosphere, curves, measuring, the F-35A as drawn (`programs/air_checks.cap`) | 43 pass, including the length, span and height of all fifteen types. A spheroid's surface is measured to 1.5% and its volume to 0.7%. This check found the surface 19% too large before it was corrected |
+| Aircraft and helicopters: standard atmosphere, curves, measuring, the shapes as drawn, rotors (`programs/air_checks.cap`) | 52 pass, including the length, span and height of all fifteen types, three helicopters, and NASA's hovering rotor (Caradonna and Tung, 1981). A spheroid's surface is measured to 1.5% and its volume to 0.7%. This check found the surface 19% too large before it was corrected |
 | Programs the compiler must refuse (`refused/`) | 8 of 8, each for the reason given |
 
 Only the native x86-64 route was used. The C back end was not run against it, nothing is proved in HOL, and the repository's full suite was not run. None of this is connected to CI.
@@ -142,6 +179,7 @@ Only the native x86-64 route was used. The C back end was not run against it, no
 - In the quick renderer the sea is flat and bow waves are plain strips. In the reference renderer the ship's pitch and heel are set by hand, not by the waves.
 - The tracer has no test that it conserves light.
 - Aircraft: engines, propellers, cockpits and windows are of the right kind and roughly the right size, not copies. Control surfaces are drawn as lines and do not move. The wing area used is the published one; the extra chord near the body of the larger jets is drawn outside it.
+- Helicopters: windscreens are the right place and not the right shape; engine intakes are plain discs; the crew of the Black Hawk and Chinook are hidden by dark glass.
 - Only the F-35A and F/A-18F have been through the flight model.
 - The F-35A is drawn by eye between published dimensions. She has no undercarriage, lights or control movement, her panel lines are few and only indicative, and her pilot is a helmet and shoulders.
 - `MAX_FRAME_LINES` is repeated in `programs/sheets.cap` because Shroud's text cannot be used without its layout.

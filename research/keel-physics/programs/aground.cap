@@ -1,0 +1,25 @@
+// Two accidents to the Enterprize: 0 she scrapes along the head of a pile, 1 she runs along a rock. Used by the picture and the film.
+export const int EVENTS=3;export const int HZ=1920;
+export struct Event { int which;World w;Rigid ship;Siding s;Post p;Soup hull;int speed; }
+export Event event(int which){
+    World w=world(HZ);w.gravity(0,0,0);Rigid b=afloat();Siding s=siding(hull_enterprize(),1);int _i=w.add(b);Post p=pile(q_int(-3),qn(2790+175,1000),qn(175,1000),5);int speed=60;
+    if(which==0){b.moving(-si(60,100),0,si(15,100));b.put(si(1,1),0,0);}else{speed=100;p=boulder(q_int(-9),qn(-11,10),qn(215,100),qn(45,100),9);b.moving(-si(100,100),0,0);b.put(-si(4,1),0,0);}
+    w.load();Soup h=soup();hull_mesh(h,s.h);return new Event{which:which,w:w,ship:b,s:s,p:p,hull:h,speed:speed};}
+export void go_on(Event e,int steps){for(int i=0;i<steps;i+=1){e.s.sits=f_to_q(e.ship.y());e.s.bear(e.ship,e.p,HZ);water_on(e.ship);e.w.step();}}
+P3 lump(Post p,int down,int round,int r){int k=940+dice(down/171*31+(round&4095)/256*7,5)*110/1023;int o=r*k/1000*m_sin(down)/16384;return p3(q_to(p.x,10000)+o*m_cos(round)/16384,q_to(p.y,10000)+LIFT+r*k/1000*m_cos(down)/16384,q_to(p.z,10000)+o*m_sin(round)/16384);}
+export List<Soup> event_parts(Event e){
+    List<Soup> all=new List<Soup>();Soup a=soup();Soup b=soup();Soup c=soup();carried(e.hull,a,e.s,e.ship);scarred(b,e.s,e.ship);int r=q_to(e.p.r,10000);P3 at_=p3(q_to(e.p.x,10000),q_to(e.p.y,10000)+LIFT,q_to(e.p.z,10000));
+    if(e.which==0){P3 head=p_add(at_,0,q_to(e.p.top,10000),0);tube(c,TIMBER,0x6E5A44,p_add(at_,0,-60000,0),p_add(head,0,-300,0),r,r,48,false);tube(c,TIMBER,0x7A664E,p_add(head,0,-300,0),head,r,r-250,48,true);
+        // The pile bends: drawn upright, so it is shown pushed out by what it gives at the head.
+        for(int i=0;i<4;i+=1){P3 q=p_add(at_,-r*7/10,-2500-i*4200,r*7/10);ball(c,METAL,0x4A3A30,q,260,260,260);}}
+    else{int g=group(c);for(int i=0;i<12;i+=1){for(int k=0;k<16;k+=1){quad(c,g,MASONRY,0x6F6A60,lump(e.p,i*171,k*256,r),lump(e.p,i*171,k*256+256,r),lump(e.p,i*171+171,k*256+256,r),lump(e.p,i*171+171,k*256,r),0,0,0,0);}}tube(c,MASONRY,0x66625A,p_add(at_,0,-60000,1500),p_add(at_,0,-r/3,300),r*3,r*8/10,18,false);}
+    all.push(a);all.push(b);all.push(c);return all;}
+// The rock's work is under the turn of the bilge, so there the light is low.
+export P3 event_sun(int which){if(which==0){return p_unit(p3(-6500,11000,9000));}return p_unit(p3(-9000,900,9000));}
+// The middle of the marks, in the ship.
+export P3 worst_place(Event e){int x=0;int n=0;int y=0;int z=0;for(int j=0;j<ALL_;j+=1){for(int u=0;u<LONG;u+=3){for(int v=0;v<ACROSS;v+=12){if(e.s.deep_at((j*ACROSS+v)*LONG+u)>qn(5,10000)){int q=qn(u*4-8200,1000);x+=u*40-82000;y+=q_to(e.s.height_at(j,q),10000);z+=q_to(e.s.half_at(j,q),10000);n+=1;}}}}
+    if(n==0){return p3(-30000,5000,26000);}return p3(x/n,y/n,z/n);}
+// Where to look from: 0 beside the pile or rock; 1 close on a place in the ship; 2 the whole of her bow; 3 as 1, further off.
+export Lens event_view(Event e,int view,P3 place,int w,int h){
+    P3 at_=p3(q_to(e.p.x,10000),q_to(e.p.y,10000)+LIFT,q_to(e.p.z,10000));int rise=0;if(e.which==0){rise=13000;}if(view==0){return lens(p_add(at_,-19000,10000+rise,32000),p_add(at_,-5000,rise,-2500),620,w,h);}P3 mid=aboard(e.ship,place);
+    if(view==1){return lens(p_add(mid,-6000,2500,14000),mid,620,w,h);}if(view==3){return lens(p_add(mid,-12000,5000,24000),mid,620,w,h);}return lens(p_add(mid,-70000,20000,130000),aboard(e.ship,p3(-10000,0,0)),700,w,h);}

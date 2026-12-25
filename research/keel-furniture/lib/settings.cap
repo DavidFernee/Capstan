@@ -1,0 +1,34 @@
+// Keel furniture: settings. Rooms of about 1917 to stand the pieces of lib/levant in. They are SUPPOSED: made to suit the furniture, after no one building.
+//
+//   Room r=stone_room(dimensions(5200,3300,4400),FLOOR_FLAGS,0xE4DCCB);      thick limewashed walls, two deep barred windows on the left, a deal beam or two overhead
+//   Room r=cafe_room(dimensions(5600,3600,4600));                            cement tiles, a painted dado, tall windows
+export const int FLOOR_FLAGS=0;export const int FLOOR_EARTH=1;export const int FLOOR_TILES=2;
+export Room stone_room(Dimensions d,int floor,int lime){return old_room_(d,floor,lime,0,0,900,2200,900,560,true);}
+export Room cafe_room(Dimensions d){return old_room_(d,FLOOR_TILES,0xE6D6B4,1150,0x5C7468,350,2900,1250,380,false);}
+// A hotel's veranda: flagstones, pale walls, tall windows.
+export Room terrace_room(Dimensions d){return old_room_(d,FLOOR_FLAGS,0xEFEBE0,0,0,300,2900,1300,380,false);}
+Room old_room_(Dimensions d,int floor,int lime,int dado,int dado_rgb,int sill,int head,int broad,int t,bool barred){
+    Room r=bare_room();r.high=d.high;int x=d.wide/2;int z=d.deep/2;int h=d.high;Maker m=maker(baltic_pine_wood(),FOR_ROOMS);head=m_min(head,h-250);
+    int g=0;if(floor==FLOOR_TILES){g=m.stuff_(MATTER_TILES,0xC9BFA8);m.f.parts[g].extra=200*PER_MM;}else if(floor==FLOOR_EARTH){g=m.stuff_(MATTER_FLAGS,0x9C8463);m.f.parts[g].extra=1;}else{g=m.stuff_(MATTER_FLAGS,0xB9AA8C);}
+    even_floor_(m,g,-x-t,-z,x,z);int wall=m.stuff_(MATTER_PLASTER,lime);int low=wall;if(dado>0){low=m.stuff_(MATTER_PAINT,dado_rgb);}int cut=m_max(dado,1);
+    int far=160;for(int k=0;k<2;k+=1){int part=wall;int y0=cut;int y1=h;if(k==0){part=low;y0=0;y1=cut;}wall_slab_(m,part,-x-t,y0,z,x+far,y1,z+far);wall_slab_(m,part,-x-t,y0,-z-far,x+far,y1,-z);wall_slab_(m,part,x,y0,-z,x+far,y1,z);}
+    wall_slab_(m,wall,-x-t,h,-z-far,x+far,h+far,z+far);
+    int n=2;int gap=(z*2-n*broad)/(n+1);int from=-z;for(int i=0;i<=n;i+=1){int to=from+gap;if(i==n){to=z;}wall_slab_(m,low,-x-t,0,from,-x,cut,to);wall_slab_(m,wall,-x-t,cut,from,-x,h,to);if(i<n){int a=to;int b=to+broad;int c=m_min(cut,sill);wall_slab_(m,low,-x-t,0,a,-x,c,b);if(sill>c){wall_slab_(m,wall,-x-t,c,a,-x,sill,b);}wall_slab_(m,wall,-x-t,head,a,-x,h,b);
+            window_(m,-x-t+60,sill,head,a,b,barred);r.light(p3(-x-t-40,sill,a),p3(0,head-sill,0),p3(0,0,b-a),15500,16200,17200,true);from=b;}}
+    if(dado>0){int line=m.stuff_(MATTER_PAINT,0x3A2F28);wall_slab_(m,line,-x,dado-12,z-3,x,dado+12,z);wall_slab_(m,line,x-3,dado-12,-z,x,dado+12,z);wall_slab_(m,line,-x,dado-12,-z,x,dado+12,-z+3);}
+    int beams=d.wide/900;for(int i=0;i<beams;i+=1){m.eased((-x+(2*i+1)*d.wide/(beams*2))*10,(h-90)*10,0,650,900,z*10,ALONG_Z,60);}
+    r.stand(r.keep(m.f),0,0,0,0);r.sun=new Sunbeam{to:one_long(p3(-1000,880,-420)),r:52000,g:46000,b:36500,up:true};r.bright=720;return r;}
+// Open country towards evening: bare ground, a low bank all round where it ends, the sun behind the left shoulder. Stand what is needed on it.
+// A dug table of the same breadth is the ground itself: open_country(true) digs one in the middle.
+export Room open_country(bool dug){Room r=bare_room();r.high=60000;r.open=true;r.env_r=2800;r.env_g=4900;r.env_b=9000;r.rim=p3(13200,11400,9000);
+    Maker m=maker(ash_wood(),FOR_PHOTOS);int soil=m.stuff_(MATTER_FLAGS,0xAE9468);m.f.parts[soil].extra=1;if(dug){furnish_on(r,dug_table().measuring(60000,430,60000).cut(FOR_PHOTOS),0,-430,0,0);}else{m.block(soil,0,-100,0,300000,100,300000,ALONG_X,2);}
+    int n=96;List<Cut> k=new List<Cut>();for(int i=0;i<=n;i+=1){int a=(i%n)*WHOLE_TURN/n;int c=fine_cos(a)>>4;int g=fine_sin(a)>>4;int up=7000+(soft((i%n)*700+3000,5000,5200)-300)*17;k.push(rib_at(tenths_(300000*c/65536,0,300000*g/65536),p3(c<<4,0,g<<4),p3(0,WHOLE,0),110000*TENTH,m_max(up,2500)*TENTH,m_max(up,2500)*TENTH,i*19600*TENTH));}
+    int far=m.stuff_(MATTER_FLAGS,0xB9A483);m.f.parts[far].extra=1;m.f.loft(far,k,7);r.stand(r.keep(m.f),0,0,0,0);
+    r.sun=new Sunbeam{to:one_long(p3(-1000,560,-620)),r:62000,g:50000,b:34000,up:true};r.bright=820;return r;}
+// One flat floor, its pattern measured across it.
+void even_floor_(Maker m,int part,int x0,int z0,int x1,int z1){m.block(part,(x0+x1)*5,-100,(z0+z1)*5,(x1-x0)*5,100,(z1-z0)*5,ALONG_X,2);}
+// A wooden casement; iron bars outside it, or a glazing bar across.
+void window_(Maker m,int x,int y0,int y1,int a,int b,bool barred){int paint=m.stuff_(MATTER_PAINT,0x6E7F78);wall_slab_(m,paint,x,y0,a,x+60,y1,a+60);wall_slab_(m,paint,x,y0,b-60,x+60,y1,b);wall_slab_(m,paint,x,y0,a,x+60,y0+60,b);wall_slab_(m,paint,x,y1-60,a,x+60,y1,b);wall_slab_(m,paint,x+5,y0,(a+b)/2-35,x+55,y1,(a+b)/2+35);
+    int iron=m.stuff_(MATTER_METAL,0x3A3734);for(int i=1;i<4;i+=1){int y=y0+(y1-y0)*i/4;if(barred){m.spun(iron,tenths_((x-50)*10,y*10,a*10),tenths_((x-50)*10,y*10,b*10),nums_("0 90 1000 90"),1);}else{wall_slab_(m,paint,x+15,y-14,a,x+45,y+14,b);}}if(barred){int n=(b-a)/140;for(int i=1;i<n;i+=1){int q=a+(b-a)*i/n;m.spun(iron,tenths_((x-50)*10,y0*10,q*10),tenths_((x-50)*10,y1*10,q*10),nums_("0 80 1000 80"),1);}}}
+// A room's furniture, stood in a Room: lib/suites.
+export void furnish_for(Room r,int use,int wide,int deep){List<Placing> l=suite(use,wide,deep);for(int i=0;i<l.len();i+=1){furnish_on(r,l[i].what.cut(FOR_PHOTOS),l[i].x,l[i].y,l[i].z,l[i].degrees);}}
