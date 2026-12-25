@@ -4,18 +4,24 @@
 //
 // The height is one rule used three times: by the picture, by the wheels that rest on it, and by the grass that grows out of it, so
 // that nothing floats or sinks. It is an invented place. Its noise is water/sea's painted lumps.
-export struct Country { Sea w;int half;int wide;int past;int r;int g;int b;                  // past: how far the ground has slid aft beneath a camera that travels with the vehicle; half: middle of each wheel rut from the centreline, wide: its width, mm
-    int rut(int z){int d=m_abs(m_abs(z)-self.half);if(d>=self.wide){return 0;}return 1000-ramp_(self.wide*45/100,self.wide,d);}
-    int height(int x,int z){x-=self.past;Sea w=self.w;int h=(w.lumps(x,z,21000)-500)*62/100+(w.lumps(z+9000,x,5200)-500)*17/100+(w.lumps(x,z+3000,900)-500)*4/100;int k=self.rut(z+self.sway(x));if(k>0){h-=k*(42+(w.lumps(x,z,1500)-500)*5/100)/1000;}
+export struct Country { Sea w;int half;int wide;int past;int r;int g;int b;int paved;                  // past: how far the ground has slid aft beneath a camera that travels with the vehicle; half: middle of each wheel rut from the centreline, wide: its width, mm
+    // A sealed two-lane road along x, for anything that stands in the left lane (z about nought) facing -x. paved: half its width, mm; nought is no road, and more than 20 m a car park, without lines.
+    int from_road_(int z){return m_abs(z+1750);}
+    bool sealed(int z){return self.paved>0&&self.from_road_(z)<self.paved;}
+    int rut(int z){if(self.paved>0){return 1000-ramp_(self.paved+500,self.paved+1400,self.from_road_(z));}int d=m_abs(m_abs(z)-self.half);if(d>=self.wide){return 0;}return 1000-ramp_(self.wide*45/100,self.wide,d);}
+    int height(int x,int z){x-=self.past;Sea w=self.w;int h=(w.lumps(x,z,21000)-500)*62/100+(w.lumps(z+9000,x,5200)-500)*17/100+(w.lumps(x,z+3000,900)-500)*4/100;int k=0;if(self.paved>0){h=h*(1000-self.rut(z))/1000-(1000-self.rut(z))*60/1000;}else{k=self.rut(z+self.sway(x));}if(k>0){h-=k*(42+(w.lumps(x,z,1500)-500)*5/100)/1000;}
         int a=m_abs(x);int c=m_abs(z);int far=m_max(a,c)+m_min(a,c)*4/10;if(far>250000){h+=ramp_(250000,3600000,far)*m_max(w.lumps(x,z,1500000)-330,0)/1000*260;}return h;}
     // The old wheel track wanders a little away from where she stands.
     int sway(int x){int d=m_max(m_abs(x)-6000,0);if(d>400000){d=400000;}return d/100*(d/100)/900;}
+    // Bitumen with its chips, two darker wheel paths in each lane, white edge lines, and a broken line between the lanes: three metres in every twelve.
+    void bitumen_(int x,int z,int foot){Sea w=self.w;int t=880+w.lumps(x,z,2600)*14/100+w.lumps(x/6,z,700)*10/100;if(foot<40){t=t*(700+w.lumps(x*2,z*2,16)*34/100+w.lumps(z*3,x*3,34)*26/100)/1000;}int lane=m_abs(m_abs(z+1750)-1750);int path=1000-ramp_(180,420,m_abs(lane-780));if(self.paved<20000){t-=path*9/100;}self.r=430*t/1000;self.g=424*t/1000;self.b=412*t/1000;
+        int e=m_abs(z+1750);int p=x%12000;if(p<0){p+=12000;}bool line=m_abs(e-3400)<50||(e<50&&p<3000);if(line&&self.paved<20000){int worn=ramp_(300,760,w.lumps(x,z*2,90)*5/10+w.lumps(x,z,500)*5/10);int k=930-worn*42/100;self.r+=(2900-self.r)*k/1000;self.g+=(2880-self.g)*k/1000;self.b+=(2780-self.b)*k/1000;}}
     // Soil, stones and dry grass; from far off, scrub.
-    void soil(int x,int z,int foot){x-=self.past;Sea w=self.w;int k=self.rut(z+self.sway(x));int grass=ramp_(430,640,w.lumps(x+40000,z,7000)*6/10+w.lumps(x,z,1100)*4/10)*(1000-k*8/10)/1000;int t=760+w.lumps(x,z,420)*30/100+w.lumps(z,x,60)*18/100;
+    void soil(int x,int z,int foot){if(self.sealed(z)&&m_abs(x)<900000){self.bitumen_(x-self.past,z,foot);return;}x-=self.past;Sea w=self.w;int k=self.rut(z+self.sway(x));if(self.paved>0){k=1000-ramp_(self.paved,self.paved+700,self.from_road_(z));}int grass=ramp_(430,640,w.lumps(x+40000,z,7000)*6/10+w.lumps(x,z,1100)*4/10)*(1000-k*8/10)/1000;int t=760+w.lumps(x,z,420)*30/100+w.lumps(z,x,60)*18/100;
         int red=w.lumps(x,z+20000,3100)-500;self.r=1010-190*grass/1000+red*25/100;self.g=600+80*grass/1000+red*8/100;self.b=335+30*grass/1000;self.r=self.r*t/1000;self.g=self.g*t/1000;self.b=self.b*t/1000;if(foot<60){int s=w.lumps(x*3,z*3,150);if(s>690){int m=700+w.lumps(x,z,90)*7/10;self.r=self.r*m/1000;self.g=self.g*m/950;self.b=self.b*m/850;}}
         int a=m_max(m_abs(x),m_abs(z));if(a>60000){int c=ramp_(25000,300000,a)*(500+w.lumps(x,z,38000)*7/10)/1000;c=m_min(c,1000);self.r+=(400-self.r)*c/1000;self.g+=(410-self.g)*c/1000;self.b+=(200-self.b)*c/1000;int far=a;if(far>80000){int bush_=ramp_(455,545,w.lumps(x,z,17000)*6/10+w.lumps(x,z+9000,70000)*4/10)*ramp_(80000,260000,far)/1000*78/100;self.r+=(135-self.r)*bush_/1000;self.g+=(175-self.g)*bush_/1000;self.b+=(85-self.b)*bush_/1000;}}}
 }
-export Country land(Sea w,int half,int wide){return new Country{w:w,half:half,wide:wide,past:0,r:0,g:0,b:0};}
+export Country land(Sea w,int half,int wide){return new Country{w:w,half:half,wide:wide,past:0,r:0,g:0,b:0,paved:0};}
 // Tussocks and loose stones round about, kept off the wheel track.
 export Soup strewn(Country g,int from,int to,int reach){Soup s=soup();
     for(int i=from;i<to;i+=1){int a=dice(i,11)*4;int d=1500+reach*(dice(i,12)*dice(i,12)/1023)/1023;int x=d*m_cos(a)/16384;int z=d*m_sin(a)/16384;if(g.rut(z+g.sway(x))>0||(m_abs(z)<g.half&&dice(i,20)>250)){continue;}int y=g.height(x,z);

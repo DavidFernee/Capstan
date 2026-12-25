@@ -1,0 +1,24 @@
+// Keel library: land/duty. What a road vehicle does with its power: the laboratory drive that fuel labels come from, going up through the
+// speeds, and turning round.
+//
+//   Drive_day d=driven(Load{...});   d.metres  d.pushed  d.braked  d.stood        joules at the wheels over the cycle
+//
+// The cycle is the New European Driving Cycle, which Australia's rule ADR 81/02 uses: four rounds of a town drive, then one on the
+// open road, 1,180 seconds. The town drive is entered as straight lines between speeds; the first run up to speed on the open road has its
+// pauses for changing gear, without which it comes out 41 m short of the rule's own length.
+// seconds, and the speed at the end of them in km/h
+const string TOWN="11 0 4 15 8 15 5 0 21 0 12 32 24 32 11 0 21 0 26 50 12 50 8 35 13 35 12 0 7 0";
+const string OPEN_ROAD="20 0 5 15 2 15 9 35 2 35 8 50 2 50 13 70 50 70 8 50 69 50 13 70 50 70 35 100 30 100 20 120 10 120 16 80 8 50 10 0 20 0";
+export struct Load { int kg;int drag;int roll; }                      // weight; drag area, 1/1000 m2; rolling resistance, thousandths of the weight
+export struct Laboratory { int metres;int seconds;int pushed;int braked;int stood;int pulling; }     // joules; seconds standing, and seconds with the engine pulling
+void leg_of_day_(Laboratory d,string leg,Load l){List<int> q=nums(leg);int v0=0;int part=0;for(int i=0;i+1<q.len();i+=2){int v1=q[i+1]*1000000/3600;int steps=q[i]*4;for(int s=0;s<steps;s+=1){int a=v0+(v1-v0)*s/steps;int b=v0+(v1-v0)*(s+1)/steps;int v=(a+b)/2;d.seconds+=1;part+=v;if(v==0){d.stood+=1;continue;}
+        // newtons: rolling, air, and the change of speed with a twenty-fifth more for wheels and shafts that must spin up too
+        int f=l.kg*9807/1000*l.roll/1000+v/10*(v/10)/10000*l.drag*1204/2000000;f+=l.kg*1040/1000*(b-a)*4/1000;int joules=f*v/4000;if(joules>0){d.pushed+=joules;d.pulling+=1;}else{d.braked-=joules;}}v0=v1;}d.metres+=part/4000;}
+export Laboratory driven(Load l){Laboratory d=new Laboratory{metres:0,seconds:0,pushed:0,braked:0,stood:0,pulling:0};for(int i=0;i<4;i+=1){leg_of_day_(d,TOWN,l);}leg_of_day_(d,OPEN_ROAD,l);d.seconds=d.seconds/4;d.stood=d.stood/4;d.pulling=d.pulling/4;return d;}
+// One round of the town drive: 994 m in 195 seconds with three stops, much like a city bus's day.
+export Laboratory town_only(Load l){Laboratory d=new Laboratory{metres:0,seconds:0,pushed:0,braked:0,stood:0,pulling:0};leg_of_day_(d,TOWN,l);d.seconds=d.seconds/4;d.stood=d.stood/4;d.pulling=d.pulling/4;return d;}
+// Tenths of a second from rest to a speed, km/h. watts at the wheels; grip: newtons the driven tyres can pass on.
+export int sprint_to(int kmh,Load l,int watts,int grip){int v=0;int want=kmh*1000000/3600;int t=0;while(v<want&&t<60000){int f=grip;if(v>500){f=m_min(grip,watts*1000/v);}f-=l.kg*9807/1000*l.roll/1000+v/10*(v/10)/10000*l.drag*1204/2000000;if(f<=0){return 0;}v+=m_max(f*10/(l.kg*1040/1000),1);t+=1;}return t/10;}      // hundredths of a second at a time
+// How far the outer front wheel must turn, 1/4096 of a turn, for its path to be a circle of this width between kerbs; and the inner one, for both to roll about one place.
+export int lock_outer(int base,int circle,int tyre_wide){int r=circle/2-tyre_wide/2;int a=0;while(a<1000&&m_sin(a+1)*r/16384<=base){a+=1;}return a;}
+export int lock_inner(int base,int circle,int tyre_wide,int track){int r=circle/2-tyre_wide/2;int across=m_isqrt(m_max(r*r-base*base,0))-track;int a=0;while(a<1000&&m_sin(a+1)*across<=base*m_cos(a+1)){a+=1;}return a;}
