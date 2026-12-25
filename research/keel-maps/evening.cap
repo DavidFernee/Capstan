@@ -14,7 +14,7 @@ import "wazza.cap";
 import "school_plan.cap";
 
 const int SX = 66000; const int SZ = -86000; const int UP = 4950; const int LOW = 130;
-const int TROUGH_X = 29000; const int TROUGH_Z = -64500;
+export const int TROUGH_X = 29000; export const int TROUGH_Z = -64500;
 const int AWAKE_X = 56750; const int EMPTY_X = 59050; const int AISLE_Z = -89930;
 const int E_LEVEL = 0; const int E_SAID = 1; const int EX = 2; const int EY = 3; const int EZ = 4; const int E_WAY = 5; const int E_SPEED = 6; const int E_PHASE = 7; const int E_ANGLE = 8; const int E_CALLS = 9; const int HORSE_X = 10; const int HORSE_Z = 11; const int HORSE_A = 12; const int E_STILL = 13; const int E_BACK = 14; const int E_ROOM = 15;
 // The governor's house, with its back door to the wells, and a man of my own section who has been in and wants me to see it.
@@ -148,7 +148,7 @@ void in_the_house(Ride r, bool still) {
 }
 
 export void eve_tick(Ride r, int keys) {
-    r.ms += STEP_MS; if (r.act < 6 && r.act != 1) { go_on(r, keys); } else { r.speed = 0; } he_leads(r); int t = r.ms - r.act_at; bool still = r.speed < 200;
+    r.ms += STEP_MS; if (r.act < 6 && r.act != 1) { go_on(r, keys); } else { r.speed = 0; } fit_tick(r, keys); he_leads(r); int t = r.ms - r.act_at; bool still = r.speed < 200;
     if (r.roll_(420) == 0) { r.hear(S_SNORT_, TROUGH_X + r.roll_(8000) - 4000, TROUGH_Z + 1500); } if (r.roll_(1500) == 0) { r.hear(S_NEIGH_, 20000 + r.roll_(20000), 20000); }
     r.upstairs = 0; if (r.city[E_LEVEL] > 3000) { r.upstairs = 1; }
     if (r.act != 1 && (r.city[M_SAID] & 16) == 0 && r.ms > r.until && size4(r.x - 26000) < 8500 && size4(r.z + 38000) < 6500) { r.city[M_SAID] = r.city[M_SAID] | 16; r.tell(27, 5000); }
@@ -168,7 +168,7 @@ export void eve_tick(Ride r, int keys) {
     }
     if (r.act == 2) { if (r.upstairs == 1 && size4(r.x - 58300) < 3300 && r.z < SZ - 1500 && r.z > SZ - 6500) { r.city[E_ROOM] = 1; now_(r, 3); r.tell(8, 7000); } }
     if (r.act == 3 || r.act == 4) {
-        if (r.act == 3 && still && apart(r.x, r.z, AWAKE_X, AISLE_Z) < 1250) { r.city[E_STILL] = r.city[E_STILL] + STEP_MS; if (r.city[E_STILL] > 900) { now_(r, 4); r.tell(10, 8000); } }
+        if (r.act == 3 && still && apart(r.x, r.z, AWAKE_X, AISLE_Z) < 1250) { r.city[E_STILL] = r.city[E_STILL] + STEP_MS; if (r.city[E_STILL] > 900) { now_(r, 4); fit_add(r, M_BOTTLE, -300); fit_add(r, M_MOOD, 140); r.tell(10, 8000); } }
         else if (r.act == 4 && still && t > 6000 && apart(r.x, r.z, EMPTY_X, AISLE_Z) < 1100) { r.city[E_STILL] = r.city[E_STILL] + STEP_MS; if (r.city[E_STILL] > 900) { now_(r, 5); r.city[E_BACK] = 1; r.city[E_WAY] = 17; r.tell(11, 10000); } }
         else { r.city[E_STILL] = 0; }
         if (r.act == 3 && t == 9000 && r.ms > r.until) { r.tell(12, 6000); }
@@ -185,7 +185,7 @@ export void eve_tick(Ride r, int keys) {
 }
 
 export string eve_word(Ride r) {
-    if (r.ms > r.until) { return ""; } int w = r.word; string h = horse_name(r.horse); if (r.horse == NO_HORSE) { h = "He"; }
+    if (r.ms > r.until) { return ""; } int w = r.word; if (w >= 40) { return fit_word(r, w); } string h = horse_name(r.horse); if (r.horse == NO_HORSE) { h = "He"; }
     if (w == 1) { if (r.horse == NO_HORSE) { return "Beersheba, after dark, 31 October 1917. You come in on foot, with the moon up. The wells are straight on."; } return $"Beersheba, after dark, 31 October 1917. The moon is up. The wells are straight on, and {h} knows it."; }
     if (w == 9) { return "Stop at the trough. He will do the rest."; }
     if (w == 2) { return $"{h} puts his whole nose in. He does not come up for a long time."; }
@@ -207,7 +207,7 @@ export string eve_word(Ride r) {
     if (w == 24) { return "It gives under you like a hay net. For a minute neither of you says anything at all. Then he says, “I would not tell the horses.”"; }
     if (w == 27) { return "Two of their field guns, taken today. This afternoon they were firing at you."; }
     if (w == 16) { return "Outside, the air smells of dust and wet stone. Every trough in the town has horses at it."; }
-    if (w == 14) { if (r.horse == NO_HORSE) { return "There is room by the wall of the well."; } return $"{h} puts his ears forward, and goes back to the water."; }
+    if (w == 14) { if (r.horse == NO_HORSE) { return "There is room by the wall of the well."; } return $"{h} puts his ears forward, and goes back to his nosebag. There was grain in the Turks’ stores."; }
     if (w == 15) { if (r.horse == NO_HORSE) { return "You lie down where the stones are still warm."; } return $"You lie down beside {h}, with the rein round your wrist."; }
     return "";
 }

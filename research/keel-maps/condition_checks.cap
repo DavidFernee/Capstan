@@ -1,0 +1,24 @@
+// That being looked after makes a difference, and that not being looked after does.
+import "condition.cap";
+bool all_(Ride r) { for (int i = 0; i < FIT; i += 1) { if (r.fit[i] < 0 || r.fit[i] > 1000) { return false; } } return true; }
+int gallop_(Ride r, int water, int rest) { set_out(r, 0, 2, 1, 2, 1, 1, 77, 1); r.fit[H_WATER] = water; r.fit[H_REST] = rest; int best = 0; for (int t = 0; t < 1500; t += 1) { tick(r, K_ON); r.heard[0] = 0; best = int_max(best, r.speed); } return best; }
+export bool condition_checks() {
+    bool good = true; Ride r = ride_();
+    int fresh = gallop_(r, 900, 950); int spent = gallop_(r, 60, 60); if (spent + 700 > fresh) { good = false; println($"FAIL: a spent horse is as fast as a fresh one, {spent} and {fresh}"); }
+    // The war game keeps what the ride leaves, and the ride begins with what the war game kept.
+    List<int> you = numbers("3 0 4 1 0 0 0 -1 0 0 0 910 820 730 640 550 460 370 280"); to_camp(r, 3, 0, 5); fit_from(r, you); List<int> back = numbers("3 0 0 0 0 0 0 -1 0 0 0 0 0 0 0 0 0 0 0"); fit_to(r, back);
+    for (int i = 0; i < FIT; i += 1) { if (you[FIT_AT + i] != back[FIT_AT + i]) { good = false; println($"FAIL: number {i} was not kept"); } } if (r.trust != 4 || r.shod != 1 || r.mounted != 1) { good = false; println("FAIL: he does not know his own horse at the depot"); }
+    // He came by train with a horse, and is not put straight back on it.
+    for (int t = 0; t < 600; t += 1) { tick(r, 0); r.heard[0] = 0; } if (r.state != 0) { good = false; println("FAIL: sent back before he had got down from the train"); }
+    // A thirsty horse stopped at the troughs drinks till he has had enough, and I fill the bottle.
+    r.fit[H_WATER] = 100; r.fit[H_MOOD] = 300; r.fit[M_BOTTLE] = 0; r.x = -17800; r.z = -24500; r.speed = 0; for (int t = 0; t < 700; t += 1) { tick(r, 0); r.heard[0] = 0; if (!all_(r)) { good = false; } }
+    if (r.fit[H_WATER] < 950 || r.fit[H_MOOD] < 400 || r.fit[M_BOTTLE] < 950) { good = false; println($"FAIL: at the trough he had water {r.fit[H_WATER]}, spirits {r.fit[H_MOOD]}, and the bottle {r.fit[M_BOTTLE]}"); }
+    // Left alone on the way past, a dry horse turns towards it; one that has drunk does not.
+    int bent = 0; for (int go = 0; go < 2; go += 1) { to_evening(r, 0, 3); fit_from(r, you); r.fit[H_WATER] = 900 - go * 800; r.x = 18500; r.z = -30000; r.angle = 49152; for (int t = 0; t < 250; t += 1) { eve_tick(r, K_ON); r.heard[0] = 0; } if (go == 0 && size_(r.angle - 49152) > 200) { good = false; println("FAIL: he left the road and was not thirsty"); } if (go == 1) { bent = r.angle; } } if (size_(bent - 49152) < 500) { good = false; println("FAIL: a dry horse passed the water by"); }
+    // Pulled up on the crest, a thirsty man drinks; once the last mile has begun he does not.
+    for (int go = 0; go < 2; go += 1) { set_out(r, 0, 2, 1, 2, 1, 1, 9, 1); r.fit[M_WATER] = 300; r.fit[M_BOTTLE] = 500; if (go == 1) { r.leg = 0; r.z = START; } for (int t = 0; t < 250; t += 1) { tick(r, 0); r.heard[0] = 0; } if ((r.fit[M_WATER] > 400) != (go == 0)) { good = false; println($"FAIL: the bottle, {go}: {r.fit[M_WATER]}"); } }
+    // The whole of the day as it happened: he comes in dry and tired, and the night puts it right.
+    set_out(r, 0, 2, 1, 2, 1, 1, 21, 1); int w0 = r.fit[H_WATER]; int r0 = r.fit[H_REST]; int t = 0; while (r.state == 0 && r.mounted == 1 && t < 30000) { int k = K_ON; if (yards_to_go(r) > 1300 && r.speed > 6900) { k = 0; } tick(r, k); r.heard[0] = 0; t += 1; }
+    println($"the charge: his water {w0} to {r.fit[H_WATER]}, legs {r0} to {r.fit[H_REST]}; he is {horse_word(r.fit, 0)}; I am {my_word(r.fit, 0)}"); if (r.fit[H_WATER] >= w0 || r.fit[H_REST] >= r0) { good = false; println("FAIL: it cost him nothing"); }
+    if (good) { println("PASS: care tells, neglect tells, and both are remembered"); } return good;
+}

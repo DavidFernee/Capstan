@@ -1,0 +1,106 @@
+// How the horse is, and how I am: water, feed, rest and spirits, for both of us. Everything that wears down or comes back is decided in this file,
+// so that better rules for it can be put in its place.
+//
+//   fit_fresh(r);  fit_from(r,you);  fit_to(r,you);  fit_tick(r,keys);      once a step, after everybody has moved
+//   slower_(r)  calmer_(r)                                                 what it does to his pace and his nerve
+//   horse_word(l,at)  my_word(l,at)                                        how each of us is, in words
+//
+// Each number runs from 0, none left, to 1000. There is no clock to match: a ride of six minutes stands for an afternoon, and is charged like one.
+//
+// WHAT IS TAKEN FROM THE RECORD. The Australian War Memorial says that a horse needs about 30 litres a day, that on this campaign they often went up
+// to 60 hours without, and that they carried almost 130 kilograms. Diaries it quotes give the night march of 30 October as 30 miles, or about 36, with no
+// water at Asluj; and it says that the 4th Brigade's horses were unsaddled, watered and fed in the middle of the 31st, while they waited. So he sets out
+// on the charge tired and dry, and not dying of it. Accounts differ: many say the horses had no water for two days. WHAT IS SUPPOSED: every rate below.
+import "trooper.cap";
+import "evening.cap";
+
+export const int H_WATER = 0; export const int H_FEED = 1; export const int H_REST = 2; export const int H_MOOD = 3;
+export const int M_WATER = 4; export const int M_BOTTLE = 5; export const int M_REST = 6; export const int M_MOOD = 7;
+export const int FIT = 8; export const int FIT_AT = 11;      // how many are kept, and where they begin in the war game's list about me
+const int HALTED_ = 16; const int TOLD_ = 17;                // 8 to 15 hold what is left over from each sum
+
+export void fit_fresh(Ride r) { List<int> l = numbers("900 900 950 600 900 1000 900 600"); for (int i = 0; i < 20; i += 1) { r.fit[i] = 0; } for (int i = 0; i < FIT; i += 1) { r.fit[i] = l[i]; } }
+export void fit_from(Ride r, List<int> you) {
+    fit_fresh(r); for (int i = 0; i < FIT; i += 1) { r.fit[i] = hold(you[FIT_AT + i], 0, 1000); }
+    if (r.mode == 1 && r.true_ == 1) { night_march(r); }
+    if (r.mode == 2 && r.horse != NO_HORSE) { r.trust = you[2]; r.shod = you[3]; }
+    // Whatever he was this morning, he has charged since.
+    if (r.mode == 4) { List<int> l = numbers("170 260 220 1000 260 240 260 1000"); for (int i = 0; i < FIT; i += 1) { r.fit[i] = int_min(r.fit[i], l[i]); } }
+}
+export void fit_to(Ride r, List<int> you) { for (int i = 0; i < FIT; i += 1) { you[FIT_AT + i] = hold(r.fit[i], 0, 1000); } }
+// Two nights in the saddle, then a few hours with the girths off, a drink and a nosebag. How well he was looked after before still tells.
+export void night_march(Ride r) { List<int> l = numbers("400 330 380 40 400 620 420 40"); for (int i = 0; i < FIT; i += 1) { r.fit[i] = int_max(180, r.fit[i] - l[i]); } }
+// A horse from the lines has been fed, watered and rested; how he feels about it is his own affair.
+export void fit_new_horse(Ride r) { r.fit[H_WATER] = 620; r.fit[H_FEED] = 640; r.fit[H_REST] = 940; r.fit[H_MOOD] = hold(300 + horse_can(r.horse, 2) * 4, 200, 700); }
+export void fit_add(Ride r, int i, int n) { r.fit[i] = hold(r.fit[i] + n, 0, 1000); }
+void by_the_minute(Ride r, int i, int n) { int s = r.fit[8 + i] + n * STEP_MS; int whole = s / 60000; r.fit[8 + i] = s - whole * 60000; fit_add(r, i, whole); }
+int short_of(int have, int enough) { return int_max(0, enough - have); }
+
+// ---- what it does ----
+export int slower_(Ride r) { return short_of(r.fit[H_REST], 450) * 2 + short_of(r.fit[H_WATER], 300) * 2 + short_of(r.fit[H_FEED], 250); }          // mm a second
+export int calmer_(Ride r) { return (r.fit[H_MOOD] - 500) / 25 + (r.fit[M_MOOD] - 500) / 50; }                                                // and an uneasy rider makes an uneasy horse
+export int breath_back(Ride r, int n) { return n * (400 + int_min(600, r.fit[H_WATER] * 3 / 2)) / 1000; }                                     // a dry horse is longer getting it back
+export int on_foot(Ride r, int most) { return most - most * short_of(r.fit[M_REST], 400) / 1600; }
+export int nodding(Ride r) { if (r.fit[M_REST] > 300 || r.state != 0) { return 0; } return sine(r.ms * 8) * short_of(r.fit[M_REST], 300) / 10000; }
+
+// ---- step by step ----
+// 1 he is standing at water, 2 at feed, 3 both. After dark at Beersheba he is left at the trough, and has grain later.
+int at_plenty(Ride r) {
+    if (r.mode == 4) { if (r.act >= 5) { return 3; } if (r.act >= 1) { return 1; } return 0; }
+    if (r.speed >= 200) { return 0; }
+    if (r.mode == 2) { int who = near_of(r); if (who == WHO_WATER) { return 1; } if (who == WHO_FEED) { return 2; } return 0; }
+    return 0;
+}
+bool i_am_at_water(Ride r) { if (r.speed >= 200) { return false; } if (r.mode == 2) { return near_of(r) == WHO_WATER; } return r.mode == 4 && r.act > 0 && size_(r.x - TROUGH_X) < 6500 && size_(r.z - TROUGH_Z) < 5000 && r.city[0] < 100; }
+export void fit_tick(Ride r, int keys) {
+    if (r.mode == 3 || r.mode == 0 || r.state != 0) { return; }
+    int v = r.speed; bool here = r.horse != NO_HORSE && (r.mounted == 1 || r.mode == 4); bool resting = r.mounted == 0 || v < 200; int plenty = at_plenty(r);
+    if (here) {
+        int water = -4; int feed = -3; int rest = 30; if (!resting) { water = -12; feed = -6; rest = -6; if (v > 3600) { water = -32; feed = -12; rest = -45; } if (v > 9000) { water = -80; feed = -20; rest = -150; } }
+        if ((plenty & 1) == 1 && resting) { water = 5400; } if ((plenty & 2) == 2 && resting) { feed = 3600; } if (r.mode == 4 && r.act == 6) { rest = 4200; }
+        by_the_minute(r, H_WATER, water); by_the_minute(r, H_FEED, feed); by_the_minute(r, H_REST, rest);
+        int want = 420 + horse_can(r.horse, 2) * 2 + int_min(r.trust, 8) * 25 - short_of(r.fit[H_WATER], 400) / 2 - short_of(r.fit[H_FEED], 350) / 3 - short_of(r.fit[H_REST], 350) / 2;
+        if (r.mode == 1) { want += 40; if (r.called == 3) { want += 100; } if (r.sound_ < 2) { want -= 180; } } if (plenty > 0 && resting) { want += 180; }
+        int quick = 3; if (plenty > 0) { quick = 8; } by_the_minute(r, H_MOOD, (hold(want, 0, 1000) - r.fit[H_MOOD]) * quick / 2);
+    }
+    int dry = -6; int ease = 10; if (r.mounted == 1 && v >= 200) { dry = -14; ease = -12; if (v > 9000) { dry = -26; ease = -45; } } if (r.mounted == 0 && v >= 200) { dry = -16; ease = -20; if (v > 2600) { dry = -60; ease = -130; } }
+    if (r.mode == 4) { if (r.city[26] > 60) { ease = 900; } if (r.act == 6) { ease = 4200; } }
+    by_the_minute(r, M_WATER, dry); by_the_minute(r, M_REST, ease);
+    if (i_am_at_water(r)) { by_the_minute(r, M_WATER, 7200); by_the_minute(r, M_BOTTLE, 9000); }
+    // Pulled up for a moment, with nobody shooting, he has a drink from the bottle.
+    bool quiet = r.mode != 1 || r.leg != 0; if (v < 200 && quiet && r.fit[M_BOTTLE] > 0 && (r.fit[M_WATER] < 600 || r.fit[HALTED_] > 2000) && r.fit[M_WATER] < 800) {
+        r.fit[HALTED_] = r.fit[HALTED_] + STEP_MS; if (r.fit[HALTED_] > 2000) { by_the_minute(r, M_WATER, 6000); by_the_minute(r, M_BOTTLE, -9000); say_once(r, 1, 40); }
+    } else { r.fit[HALTED_] = 0; }
+    int down = 0; if (r.mode == 1) { for (int i = 0; i < MATES; i += 1) { if (r.mate[i * 11 + 5] != 0) { down += 1; } } }
+    int hope = 540 - (3 - r.hurt) * 120 - down * 14 - short_of(r.fit[M_WATER], 300) / 2 - short_of(r.fit[M_REST], 300) / 2; if (here) { hope += (r.fit[H_MOOD] - 500) / 4; }
+    if (r.mode == 1) { if (r.unhorsed == 1) { hope -= 200; } if (r.over_line > 0) { hope += 150; } if (r.broken == 1) { hope += 120; } } else { hope += 80; }
+    by_the_minute(r, M_MOOD, (hold(hope, 0, 1000) - r.fit[M_MOOD]) * 2);
+    if (here && r.mounted == 1) { if (r.fit[H_WATER] < 220) { say_once(r, 2, 41); } if (r.fit[H_REST] < 170) { say_once(r, 4, 42); } } if (r.fit[M_WATER] < 180) { say_once(r, 8, 43); } if (r.fit[M_REST] < 150) { say_once(r, 16, 44); }
+}
+void say_once(Ride r, int bit, int word) { if ((r.fit[TOLD_] & bit) != 0 || r.ms < r.until) { return; } r.fit[TOLD_] = r.fit[TOLD_] | bit; r.tell(word, 4500); }
+// Let alone, and dry, he goes to water when he knows where it is.
+export void draws_to_water(Ride r, int keys) {
+    if (r.mounted == 0 || r.speed < 400 || (keys & (K_LEFT + K_RIGHT)) != 0 || r.fit[H_WATER] > 550) { return; }
+    int x = TROUGH_X; int z = TROUGH_Z; int far = 45000; if (r.mode == 2) { x = -19800; z = -24500; far = 19000; } else if (r.mode != 4 || r.act != 0) { return; }
+    int d = size_(r.x - x) + size_(r.z - z); if (d > far || d < 3200) { return; }
+    int off = turned_to(facing_to(x - r.x, z - r.z) - r.angle); if (size_(off) < 15000) { r.angle = (r.angle + hold(off / 40, -70, 70)) & 65535; }
+}
+
+// ---- in words ----
+string mood_of(int m) { if (m < 220) { return "badly frightened"; } if (m < 400) { return "uneasy"; } if (m < 600) { return "steady"; } if (m < 760) { return "willing"; } return "eager"; }
+string spirits_of(int m) { if (m < 220) { return "at a very low ebb"; } if (m < 400) { return "low"; } if (m < 600) { return "steady enough"; } if (m < 760) { return "in good heart"; } return "in great heart"; }
+string wants_(int water, int feed, int rest) {
+    string s = ""; if (rest < 180) { s = "Nearly done"; } else if (rest < 420) { s = "Tired"; }
+    string t = ""; if (water < 200) { t = "parched"; } else if (water < 420) { t = "thirsty"; } else if (feed < 280) { t = "hungry"; }
+    if (s == "" && t == "") { return ""; } if (t == "") { return s; } if (s == "") { if (t == "parched") { return "Parched"; } if (t == "thirsty") { return "Thirsty"; } return "Hungry"; } return s + " and " + t;
+}
+export string horse_word(List<int> l, int at_) { string w = wants_(l[at_ + H_WATER], l[at_ + H_FEED], l[at_ + H_REST]); int m = l[at_ + H_MOOD]; if (w == "") { if (l[at_ + H_REST] < 800 || l[at_ + H_WATER] < 600) { return "Fit enough, and " + mood_of(m); } return "Fresh, and " + mood_of(m); } if (m >= 400) { return w + ", but " + mood_of(m); } return w + ", and " + mood_of(m); }
+export string my_word(List<int> l, int at_) { string w = wants_(l[at_ + M_WATER], 1000, l[at_ + M_REST]); int m = l[at_ + M_MOOD]; if (w == "") { if (l[at_ + M_REST] < 750) { return "Short of sleep, but " + spirits_of(m); } return "Rested, and " + spirits_of(m); } if (m >= 400) { return w + ", but " + spirits_of(m); } return w + ", and " + spirits_of(m); }
+export string fit_word(Ride r, int w) {
+    string h = horse_name(r.horse); string of_ = fill(r.horse); string to = him(r.horse); string their_ = "His"; if (of_ == "her") { their_ = "Her"; }
+    if (w == 40) { if (r.fit[M_BOTTLE] < 20) { return "The last of the bottle."; } return "Warm, and it tastes of the bottle. You leave some."; }
+    if (w == 41) { return $"{h} mouths the bit. {their_} lips are dry."; } if (w == 42) { return $"{h} has not much left. Save {to} where you can."; }
+    if (w == 43) { return "Your tongue sticks to the roof of your mouth."; } if (w == 44) { return "You wake, and find you are still riding."; }
+    if (w == 45) { return $"Moascar. You and {h} are off the train. Water and feed for {to}, and the farrier, and then the train back."; }
+    return "";
+}

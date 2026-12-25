@@ -23,7 +23,7 @@ export const int V_ = 8;       // model, x, y, z, angle, tip, roll, coat
 export const int LINE_1 = 1600000;      // where the first trench runs
 export const int LINE_2 = 1540000;
 const int TOWN_EDGE = 700000;
-const int START = 3315000;
+export const int START = 3315000;
 const int FORM = 8250000; const int CUT = 7350000;      // behind the crest, a mile north of Point 1280; and where two miles and more are passed over
 const int ON_FOOT_FROM = 1985000;
 
@@ -49,7 +49,7 @@ export struct Ride {
     int ms; int state; int since;         // state: 0 going on, 1 falling from a horse, 2 over
     int swing; int downed; int crossed; int end_; int word; int until; int shaken;
     int seed; int works; int town; int broken; int over_line; int met; int asked; int watered; int offered; int began; int unhorsed; int true_; int fed; int called; int cheek; int act; int act_at; int upstairs; int played;       // the last four, and city, are wazza.cap's
-    List<int> city;
+    List<int> city; List<int> fit;       // fit: water, feed, rest and spirits, his and mine (condition.cap)
     List<int> mate; List<int> foe; List<int> shell; List<int> puff; List<int> heard; List<int> view;      // heard and view begin with how many
     int puffed; int leg; int dark; int gaze;      // leg: 1 behind the crest, 2 over it and in sight of the town, 0 after that; dark: how far the picture is out, and gaze: how hard he is looking at the town, thousandths
     int roll_(int n) { self.seed = (self.seed * 1103515245 + 12345) & 0x7FFFFFFF; return (self.seed >> 8) % n; }
@@ -74,7 +74,7 @@ export struct Ride {
 List<int> noughts(int n) { List<int> l = new List<int>(); for (int i = 0; i < n; i += 1) { l.push(0); } return l; }
 export Ride ride_() {
     return new Ride{ mode: 0, x: 0, z: 0, high: 0, up: 0, angle: 0, look: 0, tip: 0, speed: 0, phase: 0, mounted: 0, horse: NO_HORSE, wind: 1000, sound_: 3, hurt: 3, trust: 0, shod: 0,
-        ms: 0, state: 0, since: 0, swing: 0, downed: 0, crossed: 0, end_: 0, word: 0, until: 0, shaken: 0, seed: 1, works: 0, town: 0, broken: 0, over_line: 0, met: 0, asked: 0, watered: 0, offered: 0, began: 0, unhorsed: 0, true_: 0, fed: 0, called: 0, cheek: 0, act: 0, act_at: 0, upstairs: 0, played: 0, city: noughts(32),
+        ms: 0, state: 0, since: 0, swing: 0, downed: 0, crossed: 0, end_: 0, word: 0, until: 0, shaken: 0, seed: 1, works: 0, town: 0, broken: 0, over_line: 0, met: 0, asked: 0, watered: 0, offered: 0, began: 0, unhorsed: 0, true_: 0, fed: 0, called: 0, cheek: 0, act: 0, act_at: 0, upstairs: 0, played: 0, city: noughts(32), fit: noughts(20),
         mate: noughts(MATES * M), foe: noughts(FOES * F_), shell: noughts(SHELLS * 5), puff: noughts(PUFFS * PF), heard: noughts(1 + 24 * 3), view: noughts(1 + VIEWS * V_), puffed: 0, leg: 0, dark: 0, gaze: 0 };
 }
 
@@ -87,9 +87,9 @@ export int sine(int a) {
     return s * (16384 * 4 * q / (1310720 - q));
 }
 export int cosine(int a) { return sine(a + 16384); }
-int hold(int v, int lo, int hi) { if (v < lo) { return lo; } if (v > hi) { return hi; } return v; }
-int size_(int v) { if (v < 0) { return -v; } return v; }
-int turned_to(int a) { int k = a & 65535; if (k > 32767) { k -= 65536; } return k; }
+export int hold(int v, int lo, int hi) { if (v < lo) { return lo; } if (v > hi) { return hi; } return v; }
+export int size_(int v) { if (v < 0) { return -v; } return v; }
+export int turned_to(int a) { int k = a & 65535; if (k > 32767) { k -= 65536; } return k; }
 
 // ---- the ground ----------------------------------------------------------------------------------------
 // At Beersheba it is the real ground (beersheba_ground.cap), smoothed, with small unevenness of my own. Elsewhere long low folds, whose shape is not claimed.
@@ -150,8 +150,8 @@ export int horse_can(int i, int what) {
     if (what == 1) { return hold((n[8] * 5 + n[7] * 3 + 700) / 72, 5, 100); }
     return hold((1000 - n[3]) * 6 / 100 + n[8] * 4 / 100, 5, 100);
 }
-int top_speed(Ride r) { return 10600 + horse_can(r.horse, 0) * 24 + r.shod * 250; }
-int steady(Ride r) { return hold(horse_can(r.horse, 2) + r.trust * 8, 5, 98); }
+int top_speed(Ride r) { return 10600 + horse_can(r.horse, 0) * 24 + r.shod * 250 - slower_(r); }
+int steady(Ride r) { return hold(horse_can(r.horse, 2) + r.trust * 8 + calmer_(r), 5, 98); }
 
 // ---- where a rider sits, stride by stride ---------------------------------------------------------------------
 // The seat's height and how far it tips, from research/keel-tack's perch() on these same strides.
@@ -245,6 +245,7 @@ export void set_out(Ride r, int horse, int trust, int shod, int works, int mount
         r.foe[o + 2] = 0; r.foe[o + 3] = r.roll_(3200); r.foe[o + 4] = r.roll_(2); r.foe[o + 5] = second; r.foe[o + 6] = 0;
     }
     if (works < 2) { for (int i = works * 10 + 24; i < FOES; i += 1) { r.foe[i * F_ + 2] = 3; } }       // a thin garrison
+    fit_fresh(r); if (true_ == 1) { night_march(r); }
     r.tell(1, 9000); if (r.leg == 1) { r.tell(31, 11000); } if (mounted == 0) { r.tell(2, 8000); }
     r.hear(S_BUGLE, 0, r.z);
 }
@@ -255,13 +256,13 @@ int riding_(Ride r) { int n = 0; for (int i = 0; i < MATES; i += 1) { if (r.mate
 
 void horse_hit(Ride r) {
     if (r.state != 0 || (r.true_ == 1 && r.roll_(100) < 62)) { return; }
-    r.sound_ -= 1; r.shaken = 700; r.hear(S_HIT, r.x, r.z);
+    r.sound_ -= 1; r.shaken = 700; fit_add(r, H_MOOD, -220); fit_add(r, M_MOOD, -60); r.hear(S_HIT, r.x, r.z);
     if (r.sound_ > 0) { r.tell(5, 3500); r.speed = r.speed * 8 / 10; return; }
     r.state = 1; r.since = r.ms; r.hear(S_FALL, r.x, r.z); r.tell(6, 7000); r.look = 0;
 }
 void me_hit(Ride r) {
     if (r.state == 2) { return; }
-    r.hurt -= 1; r.shaken = 900; r.hear(S_HIT, r.x, r.z);
+    r.hurt -= 1; r.shaken = 900; fit_add(r, M_MOOD, -150); r.hear(S_HIT, r.x, r.z);
     if (r.hurt > 0) { r.tell(7, 3500); return; }
     finish(r, 3);
 }
@@ -317,7 +318,7 @@ void first_leg(Ride r) {
     if (r.leg == 2 && r.roll_(210) == 0) { int x = r.roll_(160000) - 80000; int z = r.z - 90000 - r.roll_(90000); r.hear(S_BURST, x, z); for (int k = 0; k < 9; k += 1) { r.smoke(x + r.roll_(5000) - 2500, 22000 + r.roll_(3800), z + r.roll_(5000) - 2500, 2200 + r.roll_(1800), 5); } }
     if (r.z < CUT + 9000 || lead < CUT - 40000 || r.dark > 0) { r.dark = r.dark + 22; }
     if (r.dark < 1000) { return; }
-    int on = CUT - START; r.dark = 1000; r.leg = 0; r.z = int_min(r.z - on, START + 90000); for (int i = 0; i < MATES; i += 1) { r.mate[i * M + 1] = r.mate[i * M + 1] - on; } r.wind = int_max(r.wind, 960); r.asked = r.ms; r.began = r.ms;
+    int on = CUT - START; r.dark = 1000; r.leg = 0; r.z = int_min(r.z - on, START + 90000); for (int i = 0; i < MATES; i += 1) { r.mate[i * M + 1] = r.mate[i * M + 1] - on; } r.wind = int_max(r.wind, 960); fit_add(r, H_WATER, -50); fit_add(r, H_REST, -50); fit_add(r, M_WATER, -40); r.asked = r.ms; r.began = r.ms;
     for (int i = 0; i < PUFFS; i += 1) { r.puff[i * PF + 3] = -100000; } r.tell(1, 8000);
 }
 void their_fire(Ride r) {
@@ -431,14 +432,14 @@ export void my_way(Ride r, int keys) {
         // Left alone he keeps his head the way the others are going, as a troop horse does.
         if (r.mode == 1 && (keys & (K_LEFT + K_RIGHT)) == 0 && v > 2500 && r.z > TOWN_EDGE) { int off = turned_to(49152 - r.angle); if (size_(off) < 14000) { r.angle = (r.angle + off / 70) & 65535; } }
         // Breath: a gallop spends it and a walk gives it back.
-        int spend = 0; if (v > 9000) { spend = 235 - horse_can(r.horse, 1) * 3 / 2; } if (v > top + 200) { spend = spend * 3; } if (v < 3600) { spend = -520; } else if (v <= 9000) { spend = -90; }
+        int spend = 0; if (v > 9000) { spend = 235 - horse_can(r.horse, 1) * 3 / 2; } if (v > top + 200) { spend = spend * 3; } if (v < 3600) { spend = -520; } else if (v <= 9000) { spend = -90; } if (spend < 0) { spend = breath_back(r, spend); }
         r.began += spend; while (r.began >= 1000) { r.began -= 1000; r.wind = int_max(0, r.wind - 1); } while (r.began <= -1000) { r.began += 1000; r.wind = int_min(1000, r.wind + 1); }
         if ((keys & K_JUMP) != 0 && r.high == 0 && v > 3000) { r.up = 3500; r.hear(S_JUMP, r.x, r.z); }
-        r.speed = v; r.phase = stride_on(r.phase, v);
+        draws_to_water(r, keys); r.speed = v; r.phase = stride_on(r.phase, v);
         r.x -= cosine(r.angle) * (v * STEP_MS / 1000) / 16384; r.z += sine(r.angle) * (v * STEP_MS / 1000) / 16384;
     } else {
         int most = 3900; if (r.mode == 2) { most = 2300; if ((keys & K_STRETCH) != 0) { most = 4600; } }
-        int fore = 0; int side = 0; if ((keys & K_ON) != 0) { fore += 1; } if ((keys & K_BACK) != 0) { fore -= 1; } if ((keys & K_LEFT) != 0) { side += 1; } if ((keys & K_RIGHT) != 0) { side -= 1; }
+        most = on_foot(r, most); int fore = 0; int side = 0; if ((keys & K_ON) != 0) { fore += 1; } if ((keys & K_BACK) != 0) { fore -= 1; } if ((keys & K_LEFT) != 0) { side += 1; } if ((keys & K_RIGHT) != 0) { side -= 1; }
         int want = 0; if (fore != 0 || side != 0) { want = most; } r.speed += hold(want - r.speed, -400, 260);
         int a = r.angle; if (side != 0 && fore != 0) { a += side * fore * 8192; if (fore < 0) { a += 32768; } } else if (side != 0) { a += side * 16384; } else if (fore < 0) { a += 32768; }
         if (want > 0) { r.x -= cosine(a) * (r.speed * STEP_MS / 1000) / 16384; r.z += sine(a) * (r.speed * STEP_MS / 1000) / 16384; } else { r.speed = int_max(0, r.speed - 400); }
@@ -488,7 +489,7 @@ export void tick(Ride r, int keys) {
     if (r.mode == 0) { return; }
     r.ms += STEP_MS;
     if (r.shaken > 0) { r.shaken = int_max(0, r.shaken - STEP_MS); }
-    if (r.mode == 2) { round_camp(r); if (r.roll_(700) == 0) { int k = r.roll_(12); r.hear(S_NEIGH, line_x(0), line_z(k)); } if (r.roll_(260) == 0) { r.hear(S_SNORT, line_x(r.roll_(3)), line_z(r.roll_(12))); } if (r.state == 0) { my_way(r, keys); } return; }
+    if (r.mode == 2) { round_camp(r); if (r.roll_(700) == 0) { int k = r.roll_(12); r.hear(S_NEIGH, line_x(0), line_z(k)); } if (r.roll_(260) == 0) { r.hear(S_SNORT, line_x(r.roll_(3)), line_z(r.roll_(12))); } if (r.state == 0) { my_way(r, keys); fit_tick(r, keys); if (far_off(r, 1800, -39800) > 9000) { r.played = 1; } } return; }
     if (r.state == 1) {
         // Down goes the horse, and I go on over his head.
         int t = r.ms - r.since; if (t < 700) { r.speed = r.speed * 95 / 100; r.z -= r.speed * STEP_MS / 1000; } else { r.speed = 0; }
@@ -498,7 +499,7 @@ export void tick(Ride r, int keys) {
         if (r.swing > 0) { int was = r.swing; r.swing = int_max(0, r.swing - STEP_MS); if (r.swing > 120 && r.swing < 470 && stroke_lands(r)) { r.swing = 120; } } else if ((keys & K_STRIKE) != 0) { strike(r); }
         if (r.mounted == 1 && r.look != 0 && (keys & (K_LEFT + K_RIGHT)) != 0) { r.look = r.look * 97 / 100; }
     }
-    our_men(r); wings_(r, true); calls_(r); first_leg(r); if (r.state != 2 && r.leg == 0) { their_fire(r); }
+    our_men(r); wings_(r, true); calls_(r); first_leg(r); if (r.state != 2 && r.leg == 0) { their_fire(r); } fit_tick(r, keys);
     if (r.mounted == 1 && r.wind == 39 && r.state == 0) { r.tell(3, 3000); }
     if (r.state != 0) { return; }
     int left = firing(r);
@@ -527,7 +528,7 @@ int line_x(int i) { return 31500 + i * 7620; }
 int line_z(int k) { return -27000 + k * 1524; }
 export void to_camp(Ride r, int horse, int lost, int seed) {
     r.mode = 2; r.unhorsed = 0; r.cheek = 0; r.horse = horse; r.mounted = 0; r.offered = lost; r.met = 0; r.asked = 0; r.watered = 0; r.fed = 0; r.trust = 0; r.shod = 0; r.end_ = 0;
-    r.x = 1800; r.z = -37300; r.angle = 16384; r.look = 0; r.tip = 0; r.speed = 0; r.high = 0; r.up = 0; r.state = 0; r.ms = 0; r.shaken = 0; r.hurt = 3; r.wind = 1000; r.seed = (seed & 0xFFFFFF) + 5; r.word = 0; r.until = 0; r.heard[0] = 0; r.city[STILL_] = 0; r.city[SPOKE] = 0; r.city[AWAY] = 0; r.since = 0; if (horse == NO_HORSE) { r.tell(28, 7000); }
+    r.x = 1800; r.z = -37300; r.angle = 16384; r.look = 0; r.tip = 0; r.speed = 0; r.high = 0; r.up = 0; r.state = 0; r.ms = 0; r.shaken = 0; r.hurt = 3; r.wind = 1000; r.seed = (seed & 0xFFFFFF) + 5; r.played = 0; fit_fresh(r); r.word = 0; r.until = 0; r.heard[0] = 0; r.city[STILL_] = 0; r.city[SPOKE] = 0; r.city[AWAY] = 0; r.since = 0; if (horse == NO_HORSE) { r.tell(28, 7000); } else { r.mounted = 1; r.tell(45, 8000); }
     for (int i = 0; i < PUFFS; i += 1) { r.puff[i * PF + 3] = -100000; }
 }
 bool in_box(int x, int z, int x0, int z0, int x1, int z1) { return x > x0 && x < x1 && z > z0 && z < z1; }
@@ -573,7 +574,7 @@ export int near_of(Ride r) {
 int far_off(Ride r, int x, int z) { return size_(r.x - x) + size_(r.z - z); }
 
 string he(int k) { if (k == 4 || k == 9) { return "She"; } return "He"; }
-string him(int k) { if (k == 4 || k == 9) { return "her"; } return "him"; }
+export string him(int k) { if (k == 4 || k == 9) { return "her"; } return "him"; }
 export string title_of(int who) {
     if (who == WHO_MAJOR) { return "Major Paterson"; } if (who == WHO_FARRIER) { return "The farrier"; } if (who == WHO_WATER) { return "The troughs"; } if (who == WHO_SENTRY) { return "The sentry"; } if (who == WHO_TRAIN) { return "The siding"; } if (who == WHO_FEED) { return "The forage stack"; } if (who == WHO_LINES) { return "The picket lines"; } if (who == WHO_CANAL) { return "The Sweet Water Canal"; }
     if (who >= WHO_HORSE) { return horse_name(who - WHO_HORSE); }
@@ -592,17 +593,17 @@ export string spoken(Ride r, int who) {
         return "Lost him? I am sorry. It is a hard thing to walk back from. Sit a moment. You will not find the same one, and you should not look for him.";
     }
     if (who == WHO_FARRIER) { if (r.mounted == 0) { return "Bring me a horse and I will look at his feet."; } if (r.shod == 1) { return "Those will carry him to Damascus."; } return "Off hind is worn thin. Give me a quarter of an hour and he will not put a foot wrong."; }
-    if (who == WHO_FEED) { if (r.mounted == 0) { return "Baled hay and sacks of grain, three feeds a day. What goes in comes out again, and the carts take that away every morning."; } if (r.fed == 1) { return "He has a full nosebag and no interest in you."; } return "A nosebag of grain, and time to eat it. Out past the railhead there will be days with neither."; }
+    if (who == WHO_FEED) { if (r.mounted == 0) { return "Baled hay and sacks of grain, three feeds a day. What goes in comes out again, and the carts take that away every morning."; } if (r.fit[H_FEED] > 900) { return "He has a full nosebag and no interest in you."; } return "A nosebag of grain, and time to eat it. Out past the railhead there will be days with neither."; }
     if (who == WHO_LINES) { return "A rope along the ground, five feet of it to a horse, a head rope each, and a heel rope to a peg behind. They are taught to stand this way here, because it is how they will spend every night until the war ends."; }
     if (who == WHO_CANAL) { return "Fresh water from the Nile, brought across the desert to Ismailia. The Suez Canal could not have been dug without it, and this army could not stay without it either."; }
-    if (who == WHO_WATER) { if (r.mounted == 0) { return "Twice a day the whole depot comes here to drink. It takes most of the morning, and then it is nearly time to begin again."; } if (r.watered == 1) { return $"{he(r.horse)} has had {fill(r.horse)} fill."; } return $"{he(r.horse)} pulls towards the water. A horse remembers who let {him(r.horse)} drink."; }
+    if (who == WHO_WATER) { if (r.mounted == 0) { return "Twice a day the whole depot comes here to drink. It takes most of the morning, and then it is nearly time to begin again."; } if (r.fit[H_WATER] > 900) { return $"{he(r.horse)} has had {fill(r.horse)} fill."; } return $"{he(r.horse)} pulls towards the water. A horse remembers who let {him(r.horse)} drink."; }
     if (who == WHO_SENTRY) { return "New horses go loose in here first, so they learn the ropes before anybody asks them to stand on one. There are about two thousand animals in the depot at a time. The rough-riders start in the morning, if you want to see a man fly."; }
     if (who == WHO_TRAIN) { if (r.mounted == 1) { return "The wagon is waiting. The line runs up through Kantara and across Sinai to the front."; } if (r.horse != NO_HORSE) { return "The train goes back up the line when you are ready."; } return "There is no sense going back up the line on foot. The Major has the tent on the far side, past the troughs."; }
     if (who >= WHO_HORSE) { int k = who - WHO_HORSE; List<int> n = nature_of(k); return $"{n[0] / 12} years old, {n[1] / 4}.{n[1] % 4} hands. {he(k)} is " + sort_text(k) + ". " + points_of(k) + " " + sign_of(k); }
     return "";
 }
-string fill(int k) { if (k == 4 || k == 9) { return "her"; } return "his"; }
-string sort_text(int k) { if (k == 3) { return "a biter, and dislikes company"; } if (k == 4) { return "inquisitive, and must see everything"; } if (k == 5) { return "a horse that must be in front"; } return horse_sort(k); }
+export string fill(int k) { if (k == 4 || k == 9) { return "her"; } return "his"; }
+export string sort_text(int k) { if (k == 3) { return "a biter, and dislikes company"; } if (k == 4) { return "inquisitive, and must see everything"; } if (k == 5) { return "a horse that must be in front"; } return horse_sort(k); }
 string points_of(int k) {
     int fast = horse_can(k, 0); int wind = horse_can(k, 1); int nerve = horse_can(k, 2); string a = "Fast enough"; if (fast > 72) { a = "Very fast"; } if (fast < 45) { a = "Not fast"; }
     string b = "fair wind"; if (wind > 66) { b = "goes all day"; } if (wind < 45) { b = "short of wind"; } string c = "will stand most noise"; if (nerve > 68) { c = "will stand any noise"; } if (nerve < 45) { c = "will not stand noise"; } return a + ", " + b + ", " + c + ".";
@@ -616,9 +617,9 @@ string sign_of(int k) {
 export string offer_of(Ride r, int who) {
     if (who == WHO_MAJOR && r.met == 0 && r.horse == NO_HORSE) { if (r.cheek == 0) { return "Ask him for a horse"; } if (r.cheek == 4) { return "Thank him and go to the lines"; } return ""; }
     if (who == WHO_FARRIER && r.mounted == 1 && r.shod == 0) { return "Have him shod"; }
-    if (who == WHO_WATER && r.mounted == 1 && r.watered == 0) { return $"Let {him(r.horse)} drink"; }
-    if (who == WHO_FEED && r.mounted == 1 && r.fed == 0) { return $"Let {him(r.horse)} eat"; }
-    if (who == WHO_TRAIN && (r.mounted == 1 || r.horse != NO_HORSE)) { return "Go back to the front"; }
+    if (who == WHO_WATER && r.mounted == 1 && (r.watered == 0 || r.fit[H_WATER] < 850)) { return $"Let {him(r.horse)} drink"; }
+    if (who == WHO_FEED && r.mounted == 1 && (r.fed == 0 || r.fit[H_FEED] < 850)) { return $"Let {him(r.horse)} eat"; }
+    if (who == WHO_TRAIN && r.played == 1 && r.horse != NO_HORSE) { return "Go back to the front"; }
     if (who >= WHO_HORSE && r.horse == NO_HORSE) { if (r.met == 0) { return ""; } return $"Take {horse_name(who - WHO_HORSE)}"; }
     return "";
 }
@@ -654,17 +655,18 @@ void round_camp(Ride r) {
 export void choose_(Ride r, int who) {
     if (offer_of(r, who) == "") { return; }
     if (who == WHO_MAJOR) { if (r.cheek == 0) { orders(r); } else { r.met = 1; } }
-    if (who == WHO_FARRIER) { r.shod = 1; r.trust += 1; r.tell(21, 4000); }
-    if (who == WHO_WATER) { r.watered = 1; r.trust += 1; r.tell(22, 4000); }
-    if (who == WHO_FEED) { r.fed = 1; r.trust += 1; r.tell(23, 4000); }
+    if (who == WHO_FARRIER) { r.shod = 1; r.trust += 1; fit_add(r, H_MOOD, 60); r.tell(21, 4000); }
+    if (who == WHO_WATER) { if (r.watered == 0) { r.trust += 1; } r.watered = 1; r.tell(22, 4000); }
+    if (who == WHO_FEED) { if (r.fed == 0) { r.trust += 1; } r.fed = 1; r.tell(23, 4000); }
     if (who == WHO_TRAIN) { r.state = 2; r.since = r.ms; r.end_ = 5; }
-    if (who >= WHO_HORSE) { r.horse = who - WHO_HORSE; r.mounted = 1; r.x = line_x(0) - 5200; r.z = line_z(who - WHO_HORSE); r.angle = 16384; if (r.z > 0) { r.angle = 49152; } r.look = 0; r.tip = 0; r.speed = 0; r.tell(20, 6000); if (r.horse == 4 || r.horse == 10) { r.trust += 1; } r.hear(S_SNORT, r.x, r.z); }
+    if (who >= WHO_HORSE) { r.horse = who - WHO_HORSE; fit_new_horse(r); r.mounted = 1; r.x = line_x(0) - 5200; r.z = line_z(who - WHO_HORSE); r.angle = 16384; if (r.z > 0) { r.angle = 49152; } r.look = 0; r.tip = 0; r.speed = 0; r.tell(20, 6000); if (r.horse == 4 || r.horse == 10) { r.trust += 1; } r.hear(S_SNORT, r.x, r.z); }
 }
 
 // ---- words ------------------------------------------------------------------------------------------------------
 export string word_of(Ride r) {
     if (r.ms > r.until) { return ""; }
     int w = r.word; if (w >= 100 + WHO_HORSE) { return horse_name(w - 100 - WHO_HORSE) + ". " + spoken(r, w - 100); } if (w == 100 + WHO_MAJOR || w == 100 + WHO_FARRIER || w == 100 + WHO_SENTRY) { return "“" + spoken(r, w - 100) + "”"; } if (w > 100) { return spoken(r, w - 100); }
+    if (w >= 40 && w < 60) { return fit_word(r, w); }
     if (w == 26) { return "“First line, under the tents.” Stand with one for a while and he is yours. Walk on, and he is not."; }
     if (w == 27) { return "The train pulls out before you have sat down."; }
     if (w == 28) { return "The remount depot at Moascar, by the Canal. Major Paterson’s tent is on the far side, past the troughs."; }
@@ -831,7 +833,7 @@ export int eye_of(Ride r, int what) {
         if (what == 1) { int h = y + sit + 790; if (r.state == 1) { h -= hold(t * 3, 0, 1750); } if (r.state == 2 && r.end_ == 3) { h -= hold(t * 2, 0, 1500); } return h; }
         if (what == 2) { return r.z - fore * sine(r.angle) / 16384; }
         if (what == 3) { return (r.angle + r.look) & 65535; }
-        if (what == 4) { return r.tip + seat_tip(p, f) / 6 + shake(r, 3); }
+        if (what == 4) { return r.tip + seat_tip(p, f) / 6 + shake(r, 3) + nodding(r); }
         if (r.state == 1) { return hold(t * 9, 0, 9000); }
         return shake(r, 7);
     }

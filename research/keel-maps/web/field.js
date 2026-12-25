@@ -202,12 +202,23 @@ function street() {
 }
 // ---- the page round it ----
 const el = (t, props = {}, ...kids) => { const e = Object.assign(document.createElement(t), props); e.append(...kids.filter(k => k != null)); return e; };
-let was_ = '';
+let was_ = '', fits = '';
+// How the horse is, and how I am: the numbers and the words are condition.cap's. Rows are made once and only their widths change.
+const ROWS = [['his', [['Breath', 4], ['Water', 40], ['Feed', 41], ['Legs', 42]]], ['mine', [['Water', 44], ['Bottle', 45], ['Rest', 46]]]];
+function fitness() {
+  const mode = E.f_get(0), his = mode !== 3 && E.f_get(3) >= 0 && (E.f_get(2) || mode === 4), key = [mode, his, E.f_get(4) >> 3, ...[0, 1, 2, 3, 4, 5, 6, 7].map(i => E.f_get(40 + i) >> 3)].join(); if (key === fits) return; fits = key;
+  for (const [box, rows] of ROWS) {
+    const on = box === 'his' ? his : mode !== 3; $(box).hidden = !on; $(box).style.display = on ? '' : 'none'; if (!$(box).children.length) $(box).append(...rows.flatMap(([n]) => [el('span', { textContent: n }), el('i', {}, el('b'))])); if (!on) continue;
+    rows.forEach(([n, g], i) => { const v = E.f_get(g), a = $(box).children[i * 2], b = $(box).children[i * 2 + 1], low = v < 250; a.className = b.className = low ? 'low' : ''; b.firstChild.style.width = v / 10 + '%'; b.setAttribute('role', 'img'); b.setAttribute('aria-label', `${n} ${Math.round(v / 10)} percent`); });
+  }
+  $('hisword').textContent = his ? say(15) : ''; $('me').hidden = mode === 3; $('myword').textContent = mode === 3 ? '' : say(16);
+}
 function board() {
+  fitness();
   const city = E.f_get(0) === 3, camp = E.f_get(0) >= 2, h = E.f_get(3), m = E.f_get(2); $('words').textContent = say(0); 
   const y = E.f_get(8), me = 3 - E.f_get(6), key = [h, m, me, E.f_get(5), camp, y ? Math.max(1, Math.round(y / 50)) : 0, E.f_get(18)].join();
-  $('breath').value = m ? E.f_get(4) : 0; if (key === was_) return; was_ = key;
-  $('mount').textContent = E.f_get(0) === 4 ? (m ? say(6, h) : 'On foot') : city ? '9th Light Horse, town picket' : m ? say(6, h) : camp ? (h >= 0 ? say(6, h) + ' is on the lines at the front' : 'You have no horse') : h >= 0 ? 'On foot' : 'Your horse is down'; $('breath').hidden = !m; $('breath').setAttribute('aria-label', 'Breath');
+  if (key === was_) return; was_ = key;
+  $('mount').textContent = E.f_get(0) === 4 ? (m ? say(6, h) : h >= 0 ? say(6, h) + ', at the water' : 'On foot') : city ? '9th Light Horse, town picket' : m ? say(6, h) : camp ? (h >= 0 ? say(6, h) + ' is on the lines at the front' : 'You have no horse') : h >= 0 ? 'On foot' : 'Your horse is down';
   $('hurts').textContent = camp ? '' : [me ? `You are hit ${me === 1 ? 'once' : 'twice'}` : '', m && E.f_get(5) < 2 ? 'He is hit' : ''].filter(Boolean).join('. ');
   $('yards').textContent = camp ? '' : y > 0 ? `${Math.max(50, Math.round(y / 50) * 50).toLocaleString()} yards` : '';
   $('strike').hidden = !touch || camp; $('jump').hidden = !touch || E.f_get(0) >= 3;
@@ -243,7 +254,7 @@ function loop(now) {
 let handed = false;
 // set: starts the ride or the visit, in Capstan. files: the models it needs.
 async function go(e, talk, set, files, done, later) {
-  E = e; say = (w, a = 0) => talk(w, a); over = done; ending = false; was_ = ''; $('field').hidden = false; document.body.classList.add('out'); $('closing').hidden = true; $('loading').hidden = false; $('loading').textContent = 'Saddling up…'; ears();
+  E = e; say = (w, a = 0) => talk(w, a); over = done; ending = false; was_ = fits = ''; $('field').hidden = false; document.body.classList.add('out'); $('closing').hidden = true; $('loading').hidden = false; $('loading').textContent = 'Saddling up…'; ears();
   try { if (!ready_()) { stop('This browser cannot draw the field. The maps and the war game still work.'); return; } let got = 0; for (const f of files) { const b = got; await fetched(f, n => { got = b + n; $('loading').textContent = `Saddling up… ${(got / 1e6).toFixed(1)} MB`; }); } }
   catch (x) { console.error(x); stop('The field could not be loaded. Try again in a moment.'); $('away').onclick = () => stop(); return; }
   if ($('field').hidden) return; if (!handed) { hands(); handed = true; }

@@ -16,6 +16,7 @@ Two games on one page. **Ride with the Light Horse** is one trooper's war in the
 | `game_view.cap` | The live board and every word the player reads |
 | `game_checks.cap` | 1,200 wars played by four kinds of commander, with the state checked after every turn |
 | `trooper.cap` | The first-person rules: the horse's paces and breath, the charge, the trenches, the depot and everything said there. Fifty steps a second, whole numbers, lists that never grow |
+| `condition.cap` | How the horse is and how his rider is: water, feed, rest and spirits, what wears them down, what puts them back, and what they do to his pace and nerve. Kept apart so that better rules can replace it |
 | `actions.cap` | The Light Horse's actions in order, from the War Memorial's list |
 | `trooper_checks.cap` | About a thousand charges by four kinds of trooper, and a walk round the depot |
 | `field/` | Programs that bake the real Keel horses, saddles, uniforms, depot and town into light models |
@@ -35,6 +36,8 @@ Two games on one page. **Ride with the Light Horse** is one trooper's war in the
 Positions are reconstructed from published histories. Strengths in the game are rough steps. No badge, insignia or existing artwork is copied. Map lettering is DejaVu Serif, cut down to Latin (`fonts/`, with its licence).
 
 **Good Friday, 1915.** `wazza.cap` is a street in Cairo on 2 April 1915, played on foot with nothing to press: people speak as he comes up to them, and stopping beside a thing is how he does it. Its head says what is from the record and what is made up. `floor_at` tells which of several floors is underfoot, so the three flights of stairs are climbed. `field/bake_cairo.cap` builds the street, the stairs and the room, with the furniture of `research/keel-furniture` (#1248); `field/bake_piano.cap` makes the hymn, the fall, the fire and the crowd. `wazza_checks.cap` follows the corporal up and down again.
+
+**Horse and rider.** Each has numbers from 0 to 1000 that carry over from one ride to the next and are kept with the war. A dry or tired horse is slower, longer getting his breath, and likelier to shy or refuse; an uneasy rider makes him worse. Nothing is pressed: he drinks and eats where he is stopped, he turns towards water by himself if he is dry and let alone, and a halted rider drinks from his bottle. The night march, the midday feed and the figures for load and water are from the Australian War Memorial. Every rate is supposed. `condition_checks.cap` tests that care and neglect both tell.
 
 **The evening of 31 October 1917.** `evening.cap` follows the charge: he rides in by moonlight, waters his horse, follows an ambulance sergeant's lamp to the dormitories of the boarding school, and sleeps by his horse. The school is `research/keel-twin/history/beersheba.cap`'s, inside and out (`field/bake_school.cap`), with its own furniture left out and `research/keel-furniture`'s put in (`field/bake_wells.cap`). `school_plan.cap` is baked from the same walls, so what can be seen is what stops him. `evening_checks.cap` makes the visit four ways.
 
