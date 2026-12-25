@@ -1,0 +1,32 @@
+// Keel hair: picker. What hair somebody has, from who they are: a cut, a kind of curl and a colour, as varied as people's are.
+//
+//   Hair_of h=hair_of(woman,age,melanin,seed);       melanin: of the skin, thousandths; the same four always give the same hair
+//   camera.stand(hair_on(skull_on(clay,sculptor,worn),sculptor,h.cut_,h.is_,h.rgb,seed,air));
+//
+// How dark somebody's skin is only leans the odds. Every kind of curl can come with every skin, and so can every cut that the curl will hold; some people dye
+// their hair. The odds are ours, set so that a crowd looks mixed: they are not from a survey, and say nothing of any people.
+export struct Hair_of { Haircut cut_;Head_ is_;int rgb;int curl;int colour;int grey; }        // curl: 1 to 8; colour: a number of `dye`, or -1 if dyed; grey: percent
+int odds_(int seed,int k,int most){return dice(seed*29+11,k)*most/1024;}
+string one_in(List<string> l,int seed,int k){return l[odds_(seed,k,l.len())];}
+List<string> names_(string a,string b,string c,string d,string e,string f){List<string> l=new List<string>();l.push(a);l.push(b);l.push(c);l.push(d);l.push(e);l.push(f);return l;}
+void and_(List<string> l,List<string> m){for(int i=0;i<m.len();i+=1){l.push(m[i]);}}
+export Hair_of hair_of(bool woman,int age,int melanin,int seed){
+    // Its curl: a wide spread about a middle that moves with the skin.
+    int curl=m_clamp((150+melanin*50/100+(odds_(seed,1,300)+odds_(seed,2,300)-300)+50)/100,1,8);if(odds_(seed,3,100)<8){curl=1+odds_(seed,4,8);}
+    // Its colour. Fair skin has every colour; the darker it is, the oftener it is dark.
+    int roll=odds_(seed,5,1000);int light=m_clamp(1000-melanin*17/10,0,1000);int colour=0;if(roll<light*78/100){int c=odds_(seed,6,100);colour=1;if(c>=16){colour=2;}if(c>=46){colour=3;}if(c>=64){colour=4;}if(c>=78){colour=5;}if(c>=87){colour=6;}if(c>=90){colour=7;}if(c>=95){colour=8;}}else if(odds_(seed,7,100)<45){colour=1;}
+    int rgb=natural(colour);
+    // Grey: from the late twenties in some, not till sixty in others.
+    int from=27+odds_(seed,8,18)+odds_(seed,9,18);int grey=m_clamp((age-from)*(20+odds_(seed,10,16))/10,0,100);
+    int dyed=odds_(seed,11,1000);if(dyed<70){colour=-1;grey=0;if(dyed<25){rgb=natural(5);}else if(dyed<45){rgb=natural(7);}else if(dyed<52){rgb=0x8E2F3A;}else if(dyed<58){rgb=0x3F6A78;}else if(dyed<64){rgb=0xB5788A;}else{rgb=natural(0);}}
+    List<string> l=new List<string>();bool long_=woman;if(odds_(seed,12,100)<9){long_=!woman;}int kind=odds_(seed,13,100);
+    if(curl<=4){
+        if(long_){l=names_("Long layers","Shoulder length","Collarbone cut","Lob","Bob","Long, one length");if(kind<62){and_(l,names_("Shaggy bob","Short layers","French bob","Butterfly cut","Feathered","Wolf cut"));}else if(kind<84){l=names_("Ponytail","Low ponytail","High ponytail","Low bun","Bun","Half-up tail");}else if(kind<92){l=names_("Single plait","Two plaits","French plait","Side plait","Half-up plait","Plaited ponytail");}else{l=names_("Pixie","Long pixie","Choppy pixie","Gamine crop","Graduated bob","Curtains");}if(curl>=3&&kind<40){and_(l,names_("Wavy lob","Beach waves","Surfer","Big curls","Shag","Wavy lob"));}}
+        else{l=names_("Crew cut","Side parting","Textured crop","Taper","Ivy League","Short back and sides, 1910s");if(kind<55){and_(l,names_("Quiff","French crop","Caesar","Low fade","Mid fade","Comb over"));}else if(kind<72){l=names_("Buzz cut","Burr cut","Butch cut","Induction cut","High and tight","Brush cut");}else if(kind<86){l=names_("Slicked back","Undercut","Curtains","Two-block","Mop top","Long pixie");}else if(kind<92){l=names_("Shag","Man bun","Soft mullet","Shoulder length","Low ponytail","Wolf cut");}}
+    }else{
+        if(long_){l=names_("Curly bob","Rounded curls","Wash and go","Afro","Short afro","Curly fringe");if(kind>=50&&kind<78){l=names_("Box braids","Small box braids","Two-strand twists","Shoulder locs","Long twists","Box-braid bob");}else if(kind>=78&&kind<90){l=names_("Cornrows, eight","Cornrows, ten","Cornrows to the crown","Flat twists","Low bun","Two low buns");}else if(kind>=90){l=names_("Close afro","Tapered afro","High ponytail","Bantu knots","Top knot","Large afro");}}
+        else{l=names_("Close afro","Short afro","Tapered afro","Buzz cut","Burr cut","Afro with a fade");if(kind>=58&&kind<74){l=names_("Starter locs","Short locs","Two-strand twists","Cornrows, six","Shoulder locs","Mini twists");}else if(kind>=74&&kind<88){l=names_("Afro","High top","Low fade","Rounded curls","Close afro","Short afro");}else if(kind>=88){l=names_("Induction cut","High fade","Skin fade","Buzz cut","Cornrows, eight","Taper");}}
+    }
+    HairType t=hair_type(curl).thickly(78+odds_(seed,14,48)).grey(grey);if(odds_(seed,15,100)<25){t=t.coarse();}else if(odds_(seed,15,100)>75){t=t.fine_();}
+    return new Hair_of{cut_:find_style(one_in(l,seed,16)),is_:dry_hair(t),rgb:rgb,curl:curl,colour:colour,grey:grey};
+}
