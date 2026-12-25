@@ -1,0 +1,79 @@
+// Heads for the men of the game: Keel's own (research/keel-athletes, whose faces are research/keel-face's), carved, painted, given hair and
+// thinned to what a page can draw. Every one is invented, by number: there is no likeness here of anybody, living or dead.
+//
+//   heads WHICH            one model, "head WHICH", and "head WHICH far"
+//
+// Origin: between the eyes. They face -x, their left is +z and y is up, thirty-seconds of a millimetre, as the men of bake_men.cap stand.
+// A man says where his head goes (the "@heads" line that bake_men.cap writes), so that one head serves every attitude and can turn.
+struct Sitter_ { int seed;int years;int tall;int kg;int hard;int hair;int grey;int lip;int cut;int eyes;int melanin;int sun;int shadow;int cap;bool woman; }     // lip: 0 clean, 1 a moustache, 2 a full one; cap: 1 a hat goes over it, 0 bare
+Sitter_ sitter_(int n){int i=n%20;
+    Sitter_ s=new Sitter_{seed:11,years:41,tall:1790,kg:71,hard:700,hair:0x3A2818,grey:60,lip:1,cut:CROP,eyes:0x5E6E72,melanin:285,sun:95,shadow:420,cap:1,woman:false};          // the sergeant: about forty, lean, weathered
+    if(i==1){s.seed=23;s.years=22;s.kg=68;s.hair=0x6B4A28;s.grey=0;s.lip=0;s.eyes=0x4E6C88;s.melanin=250;s.sun=70;s.shadow=160;}
+    if(i==2){s.seed=37;s.years=27;s.kg=74;s.hair=0x2A1C12;s.grey=0;s.lip=0;s.eyes=0x5A4028;s.melanin=300;s.sun=70;s.shadow=430;}
+    if(i==3){s.seed=52;s.years=33;s.kg=78;s.hair=0x7A3E1C;s.grey=0;s.lip=2;s.eyes=0x5B7360;s.melanin=235;s.sun=80;s.shadow=300;}
+    if(i==4){s.seed=68;s.years=24;s.kg=66;s.hair=0x8A6A3C;s.grey=0;s.lip=0;s.eyes=0x5C7C96;s.melanin=245;s.sun=75;s.shadow=200;}
+    if(i==5){s.seed=81;s.years=48;s.kg=80;s.hair=0x4A3A2C;s.grey=330;s.lip=2;s.eyes=0x4B5E66;s.melanin=250;s.sun=60;s.shadow=220;}
+    if(i==6){s.seed=95;s.years=29;s.tall=1700;s.kg=66;s.hair=0x14100E;s.grey=0;s.lip=2;s.eyes=0x35220F;s.melanin=330;s.sun=80;s.shadow=520;}
+    if(i==7){s.seed=109;s.years=36;s.tall=1690;s.kg=68;s.hair=0x120E0C;s.grey=40;s.lip=2;s.eyes=0x2E1C0E;s.melanin=370;s.sun=85;s.shadow=460;}
+    if(i==8){s.seed=124;s.years=44;s.tall=1710;s.kg=70;s.hair=0x100D0B;s.grey=120;s.lip=1;s.eyes=0x2A1A0E;s.melanin=520;s.sun=70;s.shadow=300;}
+    if(i==9){s.seed=140;s.years=52;s.kg=76;s.hair=0x4A4038;s.grey=420;s.lip=0;s.eyes=0x5A6458;s.melanin=265;s.sun=85;s.shadow=240;}
+    if(i==10){s.seed=151;s.years=34;s.tall=1630;s.kg=60;s.hard=450;s.hair=0x1E1612;s.grey=0;s.lip=0;s.cut=BUN;s.eyes=0x3A2614;s.melanin=235;s.sun=35;s.shadow=0;s.woman=true;}
+    if(n>=20){s.cap=0;}return s;}
+struct Pile_ { List<int> pos;List<int> way;List<int> rgb;List<int> mat;List<int> size;List<int> tri; 
+    int put(P3 p,P3 n,int r,int g,int b,int m,int cell){int i=self.mat.len();self.pos.push(p.x);self.pos.push(p.y);self.pos.push(p.z);self.way.push(n.x);self.way.push(n.y);self.way.push(n.z);self.rgb.push(m_clamp(r,0,4095));self.rgb.push(m_clamp(g,0,4095));self.rgb.push(m_clamp(b,0,4095));self.mat.push(m);self.size.push(cell);return i;} }
+// How much of the sky a place sees: what the clay itself keeps off, and the brim of a hat over the brow.
+int open_(Felt f,P3 p,P3 n,int per){int shut=0;for(int k=1;k<=4;k+=1){int go=k*k*160;P3 q=along_by(p,n,go);f.feel(q.x,q.y,q.z);shut+=m_clamp(go-f.d,0,go)*1000/go*(5-k)/10;}return m_clamp(1000-shut*per/1000,220,1000);}
+void head_out_(string name,Pile_ g,int coarse){
+    // Corners are gathered into cells, whose size goes by what is there, and each cell keeps its corners' middle, light and colour.
+    int n=g.mat.len();int room=1024;while(room<n*2){room=room*2;}List<int> slot=new List<int>(room,-1);List<int> key=new List<int>();List<int> sum=new List<int>();List<int> home=new List<int>();
+    for(int i=0;i<n;i+=1){int c=g.size[i]*coarse/100;int id=i;int x=0;int y=0;int z=0;if(c>0){x=(g.pos[i*3]+(1<<20))/c;y=(g.pos[i*3+1]+(1<<20))/c;z=(g.pos[i*3+2]+(1<<20))/c;id=-c;}int m=g.mat[i];
+        int h=mix_hash(mix_hash(mix_hash(mix_hash(7,x),y),z),id*64+m)&(room-1);int e=-1;while(e<0){int s=slot[h];if(s<0){e=key.len()/5;slot[h]=e;key.push(x);key.push(y);key.push(z);key.push(id);key.push(m);for(int k=0;k<10;k+=1){sum.push(0);}}else if(key[s*5]==x&&key[s*5+1]==y&&key[s*5+2]==z&&key[s*5+3]==id&&key[s*5+4]==m){e=s;}else{h=(h+1)&(room-1);}}
+        home.push(e);for(int k=0;k<3;k+=1){sum[e*10+k]=sum[e*10+k]+g.pos[i*3+k];sum[e*10+3+k]=sum[e*10+3+k]+g.way[i*3+k];sum[e*10+6+k]=sum[e*10+6+k]+g.rgb[i*3+k];}sum[e*10+9]=sum[e*10+9]+1;}
+    List<int> now=new List<int>(key.len()/5,-1);List<int> kept=new List<int>();List<int> tris=new List<int>();
+    for(int i=0;i+2<g.tri.len();i+=3){if(coarse>100&&g.mat[g.tri[i]]==21&&(mix_hash(g.tri[i]/12,5)&3)!=0){continue;}int a=home[g.tri[i]];int b=home[g.tri[i+1]];int c=home[g.tri[i+2]];if(a==b||b==c||a==c){continue;}for(int k=0;k<3;k+=1){int e=home[g.tri[i+k]];if(now[e]<0){now[e]=kept.len();kept.push(e);}tris.push(now[e]);}}
+    if(kept.len()>65535){println($"// {name}: too many corners, {kept.len()}");return;}
+    List<int> o=new List<int>();for(int i=0;i<kept.len();i+=1){int e=kept[i]*10;int w=sum[e+9];for(int k=0;k<3;k+=1){int v=sum[e+k]/w;o.push(v&255);o.push((v>>8)&255);}
+        int nx=sum[e+3]/w;int ny=sum[e+4]/w;int nz=sum[e+5]/w;int s=m_max(m_abs(nx)+m_abs(ny)+m_abs(nz),1);int a=nx*127/s;int b=nz*127/s;if(ny<0){int a2=127-m_abs(b);int b2=127-m_abs(a);if(a<0){a2=-a2;}if(b<0){b2=-b2;}a=a2;b=b2;}o.push(a&255);o.push(b&255);
+        for(int k=0;k<3;k+=1){o.push(m_clamp(whole_root_(sum[e+6+k]/w*65025/4096),0,255));}o.push(key[kept[i]*5+4]);}
+    for(int i=0;i<tris.len();i+=1){o.push(tris[i]&255);o.push((tris[i]>>8)&255);}while(o.len()%3!=0){o.push(0);}
+    string abc="ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";List<string> c64=new List<string>();for(int i=0;i<64;i+=1){c64.push(char_str(abc.at(i)));}List<string> l=new List<string>();for(int i=0;i+2<o.len();i+=3){int v=(o[i]<<16)|(o[i+1]<<8)|o[i+2];l.push(c64[(v>>18)&63]);l.push(c64[(v>>12)&63]);l.push(c64[(v>>6)&63]);l.push(c64[v&63]);}
+    println("[\""+name+$"\",{kept.len()},{tris.len()/3},0.03125,\""+join(l,"")+"\"],");}
+// From a frame of the library to ours.
+P3 ours_(At_ h,P3 p){P3 q=h.back(p);return p3(-q.z,q.y,q.x);}
+P3 turned_out_(At_ h,int x,int y,int z){int a=(x*(h.x.x>>10)+y*(h.x.y>>10)+z*(h.x.z>>10))>>10;int b=(x*(h.y.x>>10)+y*(h.y.y>>10)+z*(h.y.z>>10))>>10;int c=(x*(h.z.x>>10)+y*(h.z.y>>10)+z*(h.z.z>>10))>>10;return p3(-c,b,a);}
+// keep: how many of a million hairs; wide: tenths of their own width; below: only those under that height, mm.
+void strands_(Pile_ g,Carved f,At_ h,int cap,int keep,int wide,int below,Felt q){int was=g.mat.len();if(f.parts.len()==0){return;}Look_ k=new Look_{r:0,g:0,b:0,rough:0,shine:0,sheen:0,bump:0,through:0};int n=f.pos.len()/3;List<int> at_=new List<int>(n,-1);bool told=true;
+    for(int t=0;t+2<f.tri.len();t+=3){int first=f.tri[t];if(first%2==0&&f.grain[first*3+1]==0){told=(mix_hash(first,911)&1048575)<keep;}if(!told){continue;}bool hid=false;
+        for(int e=0;e<3;e+=1){P3 p=ours_(h,p3(f.pos[f.tri[t+e]*3],f.pos[f.tri[t+e]*3+1],f.pos[f.tri[t+e]*3+2]));if(p.y>below*PER_MM||(cap>0&&p.y>38*PER_MM)){hid=true;}}if(hid){continue;}
+        for(int e=0;e<3;e+=1){int i=f.tri[t+e];if(at_[i]<0){P3 w=p3(f.pos[i*3],f.pos[i*3+1],f.pos[i*3+2]);hair_look(k,f.parts[f.of_[t/3]],f.grain[i*3],f.grain[i*3+1],f.grain[i*3+2]);int o=i^1;P3 p=ours_(h,p3((w.x+f.pos[o*3])/2+(w.x-f.pos[o*3])*wide/20,(w.y+f.pos[o*3+1])/2+(w.y-f.pos[o*3+1])*wide/20,(w.z+f.pos[o*3+2])/2+(w.z-f.pos[o*3+2])*wide/20));q.feel(w.x,w.y,w.z);P3 out_=turned_out_(h,q.gx,q.gy,q.gz);int s=1000;if(cap>0){s=1000-m_clamp((p.y/PER_MM+12)*9,0,560);}at_[i]=g.put(p,out_,k.r*s/1000,k.g*s/1000,k.b*s/1000,21,0);}g.tri.push(at_[i]);}}println($"// hair {n} to {g.mat.len()-was}");}
+// Is this on the upper lip, where a moustache grows? Thousandths.
+int on_lip_(Sitter_ w,P3 p,int head,int red){if(w.lip==0||red>60){return 0;}int up=p.y*10/PER_MM*224/head;int out_=m_abs(p.z)*10/PER_MM;int fore=-p.x*10/PER_MM;if(fore<560||out_>(290+w.lip*20)){return 0;}int top=-468-out_*35/100;int foot=-585-out_*30/100-w.lip*8;return m_clamp(m_min((top-up)*50,(up-foot)*60),0,1000)*m_clamp((290+w.lip*20-out_)*14,0,1000)/1000;}
+// Under the hairs the skin takes the colour of the hair: over the scalp, and under a moustache.
+void tint_(Look_ k,int rgb,int grey,int dark,Sitter_ w,P3 p,int head){Look_ q=new Look_{r:0,g:0,b:0,rough:0,shine:0,sheen:0,bump:0,through:0};hair_look(q,stock_of(OF_HAIR,rgb,1,0),330,500,0);if(grey>0){int v=grey*2/3;tint_to(q,2100,2050,1950,v);}int on=on_lip_(w,p,head,0)*86/100;if(p.y> -58*PER_MM&&dark>460){on=m_max(on,m_clamp((dark-460)*2,0,880));}if(on>0){tint_to(k,q.r,q.g,q.b,on);}}
+// Faces further from the ordinary than chance alone makes them, so that a dozen men can be told apart across a camp.
+Countenance wider_(Countenance l){l.jaw=l.jaw*2;l.chin=l.chin*2;l.brow=l.brow*2;l.cheek=l.cheek*2;l.nose_wide=l.nose_wide*2;l.nose_long=l.nose_long*2;l.bridge=l.bridge*2;l.lips=l.lips*2;l.eyes=l.eyes*3/2;l.gap=l.gap*2;l.ear=l.ear*2;l.long_=l.long_*2;l.round_=l.round_*2;return l;}
+int asked_(Tainted a){for(int i=0;i<40;i+=1){if(a==$"{i}"){return i;}}return -1;}
+int main(){List<Tainted> a=args(1,4,8);if(a.len()!=1){return 2;}int which=asked_(a[0]);if(which<0){return 2;}Sitter_ w=sitter_(which);
+    Grown kind=Grown.Man;if(w.woman){kind=Grown.Woman;}Physique b=weighed(adult_of(kind,w.tall,w.kg,w.years).trained(w.hard));b.melanin=w.melanin;Rig r=rigged(b,standing_pose());Clay q=body_clay_(b,r,false);Countenance l=wider_(looks(w.seed));l.squint=170;l.frown=60;
+    Mane m=plain_looks(w.years).mane;m.recede=m_clamp((w.years-28)*2,0,60);if(w.woman){m=plain_woman(w.years).mane;m.style=TIED_BACK;m.lash=40;m.recede=0;}m.beard=w.shadow/12;Sculptor s=headed(q,b,r,l,m);s.face.who.life.sun=w.sun;s.skin=complexion_of(s.face);At_ h=r.head;P3 o=h.o;
+    Cast c=q.mould(48,0,p3(o.x-5600,o.y-7200,o.z-5600),p3(o.x+5600,o.y+5000,o.z+5600));paint_head(c,s,w.shadow,w.cut,120);
+    Felt f=felt(q,p3(o.x-9000,o.y-9000,o.z-9000),p3(o.x+9000,o.y+7000,o.z+9000),64);
+    Pile_ g=new Pile_{pos:new List<int>(),way:new List<int>(),rgb:new List<int>(),mat:new List<int>(),size:new List<int>(),tri:new List<int>()};Look_ k=new Look_{r:0,g:0,b:0,rough:0,shine:0,sheen:0,bump:0,through:0};Stock_ skin=stock_of(OF_SKIN,b.melanin,w.seed,0);
+    int n=c.f.pos.len()/3;int x0=1<<20;int x1=-x0;int y1=-x0;int z1=-x0;
+    for(int i=0;i<n;i+=1){P3 v=p3(c.f.pos[i*3],c.f.pos[i*3+1],c.f.pos[i*3+2]);P3 p=ours_(h,v);P3 nn=p3(c.f.nor[i*3]*64,c.f.nor[i*3+1]*64,c.f.nor[i*3+2]*64);skin_look(k,skin,c.f.grain[i*3],c.f.grain[i*3+1],c.f.grain[i*3+2],p.x,p.y,p.z,20,true);
+        int up=p.y/PER_MM;tint_(k,w.hair,w.grey,c.f.grain[i*3+2],w,p,b.head);int light=open_(f,v,nn,900);if(w.cap>0){light=light*(1000-m_clamp((up+12)*9,0,560))/1000;}
+        int cell=58;bool front=p.x< -36*PER_MM;if(!front){cell=150;if(p.x<14*PER_MM&&up<40&&up> -50&&m_abs(p.z)>60*PER_MM){cell=62;}}if(front&&up< -105){cell=110;}if(w.cap>0&&up>58){cell=260;}if(up< -130){cell=200;}
+        if(up> -60){x0=m_min(x0,p.x);x1=m_max(x1,p.x);y1=m_max(y1,p.y);z1=m_max(z1,m_abs(p.z));}
+        if(w.cap>0&&up>33){int in_=1000-m_min((up-33)*8,420);p=p3(p.x*in_/1000,33*PER_MM+(p.y-33*PER_MM)*6/10,p.z*in_/1000);}      // a head stays inside its hat
+        g.put(p,turned_out_(h,nn.x/64,nn.y/64,nn.z/64),k.r*light/1000,k.g*light/1000,k.b*light/1000,20,cell);}
+    // The neck goes down inside a collar and stops there.
+    for(int t=0;t+2<c.f.tri.len();t+=3){bool in_=true;for(int e=0;e<3;e+=1){int i=c.f.tri[t+e]*3;int up=g.pos[i+1]/PER_MM;int dx=g.pos[i]/PER_MM-34;int dz=g.pos[i+2]/PER_MM;if(up< -188||(up< -120&&dx*dx+dz*dz>72*72)){in_=false;}}if(in_){for(int e=0;e<3;e+=1){g.tri.push(c.f.tri[t+e]);}}}
+    Carved eyes=eyes_of(s,w.eyes);int base=g.mat.len();for(int i=0;i<eyes.pos.len()/3;i+=1){P3 v=p3(eyes.pos[i*3],eyes.pos[i*3+1],eyes.pos[i*3+2]);P3 p=ours_(h,v);eye_look(k,eyes.parts[0],eyes.grain[i*3],eyes.grain[i*3+1],eyes.grain[i*3+2]);int d=720;if(w.cap>0){d=600;}int lid=m_clamp(1000-(p.y/PER_MM+2)*70,560,1000);d=d*lid/1000;g.put(p,turned_out_(h,eyes.nor[i*3],eyes.nor[i*3+1],eyes.nor[i*3+2]),k.r*d/1000,k.g*d/1000,k.b*d/1000,19,0);}
+    for(int i=0;i<eyes.tri.len();i+=1){g.tri.push(base+eyes.tri[i]);}
+    println($"// head {which}: {x0/PER_MM} to {x1/PER_MM} front to back, {z1/PER_MM} to a side, crown {y1/PER_MM}, skin {n}");
+    int share=38000-(1-w.cap)*22000;if(w.woman){share=5200;}strands_(g,scalp_hair(c,s,f,w.cut,w.hair,w.grey,w.seed,p3(0,0,0)),h,w.cap,share,42+(1-w.cap)*14,900,f);strands_(g,face_hair(c,s,q,w.hair,w.grey,w.seed,0),h,0,1048576,12,900,f);
+    if(w.lip>0){ // a moustache: the beard's own hairs, but only over the lip
+        for(int i=0;i<n;i+=1){int on=on_lip_(w,p3(g.pos[i*3],g.pos[i*3+1],g.pos[i*3+2]),b.head,c.f.grain[i*3+1]);c.f.grain[i*3+2]=on;}
+        for(int k2=0;k2<w.lip+1;k2+=1){strands_(g,face_hair(c,s,q,w.hair,w.grey,w.seed+k2*31,2),h,0,330000,34,-30,f);}}
+    println($"// {g.mat.len()} in");head_out_($"head {which}",g,100);head_out_($"head {which} mid",g,270);
+    return 0;}
