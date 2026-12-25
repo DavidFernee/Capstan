@@ -2,7 +2,7 @@
 
 **Status:** research prototype, stacked on #1312 (hands). Simulation only. Not a supported contract.
 
-Bouncing a basketball, bouncing an Australian football on the run, handballing it, and bowling a cricket ball. Each is done twice: by a living hand moved by muscle ([keel-hands](../keel-hands/README.md)) and by a robot hand moved by motors. All Capstan. No recorded movement was used.
+Bouncing a basketball, bouncing an Australian football on the run, handballing it, marking it overhead, and bowling a cricket ball. Each is done twice: by a living hand moved by muscle ([keel-hands](../keel-hands/README.md)) and by a robot hand moved by motors. All Capstan. No recorded movement was used.
 
 | Skill | Person's hand | Robot's hand |
 |---|---|---|
@@ -10,17 +10,18 @@ Bouncing a basketball, bouncing an Australian football on the run, handballing i
 | Football, running at 3 m/s | learnt in 2 tries, then 10 catches in 12 varied throws | 9 tries, then 10 in 12 |
 | Football, running at 4 m/s | 5 tries, then 8 in 12 | 6 tries, then 11 in 12 |
 | Handball to a team-mate 6 m away | learnt in 3 rounds of four, then 12 of 12 can be taken; ball at 8.6 m/s | 2 rounds, then 12 of 12; 9.3 m/s |
+| Overhead mark, 12 varied kicks | 12 of 12 with the ball arriving at 9 m/s, and 12 at 11.5 | 12 of 12 at 10.4 m/s, and 12 at 13.3 |
 | Cricket, one fast ball | 34.5 m/s, pitching 6.8 m short of the stumps, seam spinning back at 107 rad/s | 34.3 m/s, 6.9 m, 133 rad/s |
 
 ## Use it
 
 ```sh
-research/keel-ball/check.sh                                      # builds, and checks 48 things in about six minutes
+research/keel-ball/check.sh                                      # builds, and checks 60 things in about seven minutes
 research/keel-ball/build/skill cricket robot say                 # what happened, and how hard each arm joint worked
 research/keel-ball/build/skill cricket robot record > ball.txt   # every joint, push and place, for training
 ```
 
-`skill basketball|football|handball|cricket person|robot say|record`
+`skill basketball|football|handball|mark|cricket person|robot say|record`
 
 Recordings use the row format of [keel-hands](../keel-hands/lib/recording.cap), so one reader takes both. `lib/record` adds rows for the ball, the arm and where each part of the hand pushes.
 
@@ -29,7 +30,7 @@ Recordings use the row format of [keel-hands](../keel-hands/lib/recording.cap), 
 1. **The ball** (`lib/balls`) has its real size and weight. It flattens, rubs, spins, drags in the air and bounces. The football is oval, so where its nose points decides which way it comes back.
 2. **The arm** (`lib/arm`) is a chain of links. A joint turns only as hard and as fast as its limits, and what it cannot do does not happen.
 3. **The hand** (`lib/held`) feels the ball through its own skin or rubber. Nothing else holds the ball. What the ball does to the hand, the arm feels.
-4. **The skill** (`lib/dribble`, `lib/oval`, `lib/fist`, `lib/bowl`) says where the hand should be and when, from where the ball is.
+4. **The skill** (`lib/dribble`, `lib/oval`, `lib/fist`, `lib/mark`, `lib/bowl`) says where the hand should be and when, from where the ball is.
 
 **Practice.** The football throw is planned by throwing the ball alone a few hundred times. The hands then try it, and what went wrong goes into the next try. The two cricket grips came from a search over a few hundred tries, outside this repository; `delivery_for` holds what it found.
 
@@ -41,6 +42,9 @@ It is met deep in the palm, by firm hands that wait close. Those settings came f
 **The handball.** The ball sits on the palm and the clenched fist of the other hand strikes its end, for about 25 thousandths of a second. The fist swings round the shoulder and then goes straight on at the target: when it kept curling upwards it dragged the ball for twice as long.
 It lines up on where the ball is, not on where it should be. Practice sets how steeply the fist rises and how much it goes across, from where four handballs went on the whole.
 On the living palm the ball's nose sinks, so a person holds it flatter (20 degrees) than the robot (30) and strikes 28 mm lower. The fist is measured against the holding hand all the way through, and never touches it.
+
+**The mark.** The hands go to where the ball is seen to be coming, palms in a V round the back of it, and are already moving back at a third of its speed when it lands. They go with it for nine thousandths of a second, then squeeze and stop it.
+Two things lost the ball: a V too flat (it bounced off the palms) or too deep (it went between them), and squeezing on after it had stopped, which pushed it out in front. So the hands then ease off and turn to face each other.
 
 ## What a robot needs beyond hands
 
@@ -54,6 +58,8 @@ The most each joint gave in these runs. A joint marked * reached the limit it wa
 | | elbow | 90 N m * | 2,250째/s | 0.6 kW |
 | Handball | shoulder | 120 N m * | 1,400째/s | 1.2 kW |
 | | elbow | 90 N m * | 1,750째/s | 0.5 kW |
+| Mark | shoulder | 120 N m * | 360째/s | 0.3 kW |
+| | elbow | 90 N m * | 1,170째/s | 1.3 kW |
 | Cricket | trunk | 400 N m * | 460째/s | 2.7 kW |
 | | shoulder | 160 N m * | 1,630째/s | 3.6 kW |
 | | elbow | 90 N m * | 1,070째/s | 1.3 kW |
@@ -68,6 +74,8 @@ For the football it also needs a forearm that rolls a quarter turn at up to 700�
 - **The person's bowling is touchy.** With the ball 2 mm out of place in the fingers, two of four deliveries were full tosses. The robot's stayed within 10 cm of its length.
 - **The football is one bounce**, not a run of them. Neither hand catches every try, and it was tried only at 3 and 4 m/s.
 - **The handball mostly tumbles forwards.** Whether good players' handballs turn that way was not found in a source. It was tried standing still, to one distance, and nobody catches it at the other end yet.
+- **Harder kicks beat the person's hands.** Of the robot's faster kicks they held 6 of 12. The marker stands still, with nobody else in the contest; contests are in [Keel Football](../keel-athletes/football/README.md), where the hold is given.
+- **The hands are a man's size** in every skill here. A woman's have not been tried.
 - **The robot holds the basketball for less time** than any player measured.
 - **The player sees the ball perfectly.** A camera would not.
 - **Nothing here is safe to run on a machine.** These are demands on a robot, not commands for one.

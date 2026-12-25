@@ -30,3 +30,4 @@ Lengths and weights of the arm are after de Leva (1996), from memory of the publ
 - The bowler's trunk weight and shape, and the hips' height.
 - The handballer's stoop: shoulders 1.2 m up, the one on the ball's side about 10 cm lower. How firmly the ball is held and the fist clenched.
 - A team-mate can take a handball that comes within 65 cm of 1.2 m up, either way.
+- The kick that is marked: it comes down at about 20 degrees, spinning back at 30 radians a second. How fast kicks are when they reach a marker was not found measured, so the speeds tried are assumed.

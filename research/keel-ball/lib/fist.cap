@@ -32,7 +32,7 @@ export struct Punch { Held fist_;Held palm;Ball b;int t;int phase;int since;int 
         if(!self.away&&self.touch_ms>0&&self.fist_.s.touch==0&&was==0){self.away=true;self.left_at=b.at_;self.left=b.speed;self.left_spin=b.spin;}
         if(!self.away&&self.touch_ms==0&&b.at_.y<self.c.y-qn(15,100)){self.dropped=true;}if(self.phase!=SETTING&&self.t%2==0){self.watch_();}self.t+=1;self.since+=1;}
     // The least gap there has been between the fist and the hand the ball sits in, metres; less than nothing if one went into the other.
-    void watch_(){List<P3> a=flesh_(self.fist_);List<P3> b=flesh_(self.palm);List<Pad_> l=bones_in(self.fist_).pads;List<Pad_> k=bones_in(self.palm).pads;for(int i=0;i<l.len();i+=1){for(int j=0;j<k.len();j+=1){Near_ n=nearest_(a[2*i],a[2*i+1],b[2*j],b[2*j+1]);self.gap=q_min(self.gap,v_len(v_sub(n.p,n.q))-l[i].r-k[j].r);}}}
+    void watch_(){self.gap=q_min(self.gap,between_hands(self.fist_,self.palm));}
     int swings(){return SWINGS;}
     void next(int p){self.phase=p;self.since=0;}
     bool over(){return self.t>=1500||self.dropped||(self.away&&self.since>40);}
@@ -40,6 +40,8 @@ export struct Punch { Held fist_;Held palm;Ball b;int t;int phase;int since;int 
     // Where it is when it has flown so far, metres, as if there were no ground to stop it.
     P3 passes(int far){Ball b=self.b.twin();P3 up=p3(0,10*Q_ONE,0);b.put(v_add(self.left_at,up));b.speed=self.left;b.spin=self.left_spin;Ground g=firm_turf();for(int i=0;i<2000&&b.at_.x<far;i+=1){b.live(g);}return v_sub(b.at_,up);}
 }
+// The least gap between two hands, metres; less than nothing if one is in the other.
+export int between_hands(Held x,Held y){List<P3> a=flesh_(x);List<P3> b=flesh_(y);List<Pad_> l=bones_in(x).pads;List<Pad_> k=bones_in(y).pads;int least=Q_ONE;for(int i=0;i<l.len();i+=1){for(int j=0;j<k.len();j+=1){Near_ n=nearest_(a[2*i],a[2*i+1],b[2*j],b[2*j+1]);least=q_min(least,v_len(v_sub(n.p,n.q))-l[i].r-k[j].r);}}return least;}
 Bones bones_in(Held d){if(let h=d.h){return h.bones_();}if(let r=d.r){return r.bones_();}return bones(1000,1000);}
 // Both ends of every pad of flesh or rubber on a hand, in the world.
 List<P3> flesh_(Held d){List<P3> l=new List<P3>();Seat_ s=d.frame();List<Pad_> p=bones_in(d).pads;if(let h=d.h){pads_(l,s,h.laid_(),p);}if(let r=d.r){pads_(l,s,r.laid_(),p);}return l;}
