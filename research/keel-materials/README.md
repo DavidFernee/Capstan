@@ -2084,9 +2084,55 @@ Until now the ship only rolled. Now her bow may go down and up as well, throwing
 Still, all agree to 0.3%. Followed, the pulls are within 6% and the strength used is up to 12% too high.
 
 - **ASSUMED:** a swell all alike, from dead ahead, in deep water; the ship a box that floats at each moment as if the water stood still. Her own weight, by which she would pitch further when waves come as often as she would pitch by herself, and much less when they come oftener, is left out: so the first two rows of the first table are the least sure, and may be out either way. The mast is taken to stand over the line she pitches about; `afore` moves it.
-- **Left out:** rolling and pitching followed together: each is followed by itself, and adding the two commonly says too much; being thrown ahead and back by the waves; slamming; sails; the masts tied to each other by a stay, as a schooner's may be.
+- **Left out:** rolling and pitching followed together, which stage 4zz8 does: here each is followed by itself, and adding the two commonly says too much; being thrown ahead and back by the waves; slamming; sails; the masts tied to each other by a stay, as a schooner's may be.
 - **No measured motions of a ship this size were found** to set beside it.
 - **Not for deciding whether a real mast is safe.**
+
+## Stage 4zz8: rolling and pitching at once, and a shroud that parts (`lib/whipped.cap`)
+
+`snatch.cap` follows the mast one way at a time. This follows it both ways at once: several weights along the mast, joined by its own springiness, with **every rope pulling for itself** from wherever the mast has got to. So one shroud can go slack while another comes taut, a stay can be let out while the ship is under way, and one that is pulled beyond what it bears breaks, and the mast goes on without it.
+
+**Which to use.** `whipped.cap` is nearer the truth and takes about 50 millionths of a second for a sixtieth of a second of sailing, some 0.3% of the time there is; `snatch.cap` takes one millionth. For one ship close at hand, this; for many far off, that.
+
+**Rolling 20 degrees each way in 4 seconds and pitching 6 in 3,** no wind, for 12 seconds. The schooner's mast as before (**thicknesses, rigging and yard weight ASSUMED**); strength used, at the most:
+
+| Shrouds and stays let out by | Rolling only | Pitching only | Both at once |
+|---|---|---|---|
+| Nothing: set up | 9% | 12% | 14% |
+| 0.5 in a hundred | 18% | 22% | 24% |
+| 1 | 28% | 26% | 29% |
+| 1.5 | 31% | 25% | 39% |
+
+- **Both at once is worse than either, and much less than the two added.** The mast is seldom flung hardest both ways at the same moment.
+- **With more slack the two feed each other:** at 1.5 in a hundred, 15 cm in these shrouds, both at once uses a quarter more than rolling does.
+
+**The weather lower shroud parts,** as she lies over 10 degrees, each side having the one lower shroud that this mast is given:
+
+| Wind on mast and sails | Strength used before | At the worst, as it parts | Once she is still | The topmast's weather shroud |
+|---|---|---|---|---|
+| 4 kN | 6% | 23% | 16% | 2 to 5 kN |
+| 8 kN | 12% | 42% | 30% | 3 to 9 kN |
+| 12 kN | 18% | 61% | 44% | 5 to 12 kN |
+
+- **It is the going that is hard on the mast:** flung to leeward, it uses some 40% more than it does once it has come to rest.
+- **The topmast's shroud is left to hold it,** and pulls two and a half times what it did. A real ship has several shrouds a side for just this.
+
+**Checks,** against finite elements followed the same way in Python, with every mast's part and every stay seen at each moment:
+
+| | Strength used | Pulls in the lower shrouds and the forestay |
+|---|---|---|
+| Rolling and pitching at once | 0.3% over | within 0.8% |
+| The same, let out by 1 in a hundred | 0.8% under | within 5% |
+| In 12 kN of wind, lying over 10 degrees, lifted 0.4 m each way | 1% under | within 2% |
+| The weather shroud parts | 1.3% over | the topmast's shroud, 0.5% over |
+| Pitching alone, 8 degrees in 3 s | 3% over | 2% under |
+| Rolling alone, let out by 1 in a hundred | 3% under | within 2% |
+
+For that last, `snatch.cap` was 17% over. At rest it agrees with `guyed.cap` to 0.4%, and to 0.9% in how far the masthead goes. The finite elements share with it the same ship, the same assumed sizes and the same simple rope, so this shows that the sums are right, **not that a real mast would do the same**.
+
+- **ASSUMED:** the wood is as springy both ways; damping is given, not known, and is the same for quick shaking as for slow; a rope pulls the same going out as coming back.
+- **Left out:** the ropes' own weight, which whips too; shear in the spars; what a mast gives in its length; sails, and the wind that a swinging masthead meets; the hull giving under the chainplates; that a parted shroud may strike something.
+- **Not for deciding whether a real mast is safe,** nor what to do when a shroud has gone.
 
 ## Stage 5: marks to be drawn (`lib/marks.cap`), and a demonstration
 

@@ -234,6 +234,10 @@ make_ pitched_checks $MORE $PROOF "$N/programs/pitched_checks.cap"
 "$N/build/pitched_checks" || bad=1
 short=$(bytes pitched_checks short); long=$(bytes pitched_checks long)
 if [ -n "$short" ] && [ "$short" = "$long" ]; then echo "PASS: a mast pitched for 1,000 steps and 100,000: the same $short bytes allocated"; else echo "FAIL: 1,000 steps allocate '$short' bytes and 100,000 '$long'"; bad=1; fi
+make_ whipped_checks $MORE $PROOF "$N/programs/whipped_checks.cap"
+"$N/build/whipped_checks" || bad=1
+short=$(bytes whipped_checks short); long=$(bytes whipped_checks long)
+if [ -n "$short" ] && [ "$short" = "$long" ]; then echo "PASS: a whipping mast followed for 1,000 steps and 20,000: the same $short bytes allocated"; else echo "FAIL: 1,000 steps allocate '$short' bytes and 20,000 '$long'"; bad=1; fi
 make_ marks_checks $MARKS $PROOF "$N/programs/marks_checks.cap"
 "$N/build/marks_checks" || bad=1
 short=$(bytes marks_checks short); long=$(bytes marks_checks long)
