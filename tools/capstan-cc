@@ -15,10 +15,29 @@
 # - macOS: PIE (the linker's default), a __RESTRICT,__restrict section, and signed with the
 #   hardened runtime (codesign -s - -o runtime): dyld ignores DYLD_INSERT_LIBRARIES under either. CAPSTAN_CC, or else CC, names the
 #   C compiler.
+# - Both: Capstan accepts source nested 1,000 levels deep (compiler/parser.cap, MAX_NESTING), which
+#   can be a few thousand brackets of C. Clang refuses more than 256 (-fbracket-depth) and, once
+#   allowed more, can run out of an 8 MiB stack; so Clang is given a higher limit, and the compiler
+#   a larger stack (raise_stack). The compiler bounds the nesting, so what it accepts builds.
 # Every program refuses to run, at start-up, unless it was built so (runtime/capstan_platform.h),
 # and bin/capstan checks its output (tools/aslr_dep_check.py).
 set -euo pipefail
 HARDEN=(-fstack-protector-strong -fPIE -fno-optimize-sibling-calls)
+# nesting_flags CC: set deep to the options CC needs to accept C as deeply nested as the Capstan
+# compiler generates. GCC has no such limit and refuses the option.
+deep=()
+nesting_flags() {
+  case "$("$1" --version 2>/dev/null)" in *clang*) deep=(-fbracket-depth=16384) ;; esac
+}
+# raise_stack: a soft stack limit of at least 65,520 KiB (the most macOS allows) for the C
+# compiler, or the hard limit where that is lower. A higher limit is left as it is.
+raise_stack() {
+  local soft
+  soft="$(ulimit -Ss)"
+  if [[ "$soft" != unlimited ]] && (( soft < 65520 )); then
+    ulimit -Ss 65520 2>/dev/null || ulimit -Ss "$(ulimit -Hs)" 2>/dev/null || true
+  fi
+}
 out=""
 prev=""
 link=1
@@ -52,7 +71,9 @@ case "$(uname -s)" in
     # stopping the program (a trap) on an overflow. They act only with optimisation (-O1 and up).
     root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
     fortify=(-U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=3 -isystem "$root/third_party/fortify-headers/include")
-    exec "$cc" "${HARDEN[@]}" "${fortify[@]}" -static-pie -Wl,-z,noexecstack -Wl,-z,relro -Wl,-z,now "$@"
+    nesting_flags "$cc"
+    raise_stack
+    exec "$cc" "${HARDEN[@]}" ${deep[@]+"${deep[@]}"} "${fortify[@]}" -static-pie -Wl,-z,noexecstack -Wl,-z,relro -Wl,-z,now "$@"
     ;;
   Darwin)
     cc="${CAPSTAN_CC:-${CC:-cc}}"
@@ -64,7 +85,9 @@ case "$(uname -s)" in
     # in a program signed with the hardened runtime alone.
     restrict=()
     if [[ $link == 1 ]]; then restrict=(-Wl,-sectcreate,__RESTRICT,__restrict,/dev/null); fi
-    "$cc" "${HARDEN[@]}" -D_FORTIFY_SOURCE=2 "$@" ${restrict[@]+"${restrict[@]}"}
+    nesting_flags "$cc"
+    raise_stack
+    "$cc" "${HARDEN[@]}" ${deep[@]+"${deep[@]}"} -D_FORTIFY_SOURCE=2 "$@" ${restrict[@]+"${restrict[@]}"}
     if [[ $link == 1 && -n "$out" ]]; then
       if ! codesign -s - -o runtime -f "$out" >/dev/null 2>&1; then
         rm -f -- "$out"

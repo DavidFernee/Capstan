@@ -2671,6 +2671,9 @@ out="$($PY "$ROOT/bootstrap/capstan0.py" "$tmp/interp0.py" "$tmp/interp.cap" 2>&
 if [[ $code -eq 1 ]] && grep -q "CWE-674" <<<"$out" && ! grep -q Traceback <<<"$out"; then ok "interpolation nesting gives a diagnostic in stage 0"; else bad "interpolation nesting (stage 0)" "exit $code: $(tail -1 <<<"$out")"; fi
 $PY -c "open('$tmp/wide.cap','w').write('int main() {\n' + ''.join('    int _v%d = %d;\n' % (i, i) for i in range(20000)) + '    return _v19999 - 19999;\n}\n')"
 if "$C" build -o "$tmp/wide.c" "$tmp/wide.cap" && "$CC" -O0 -std=gnu11 -w -I"$ROOT/runtime" "$tmp/wide.c" -o "$tmp/wide" && "$tmp/wide"; then ok "20,000-statement function"; else bad "wide" "failed"; fi
+# What the compiler accepts at its nesting limit, GCC and Clang accept too (Clang refuses C more than
+# 256 brackets deep unless tools/capstan-cc raises its limits).
+if out="$($PY "$ROOT/tests/unit/deep_nesting.py" "$ROOT" "$C" "$tmp/deep-nesting" 2>&1)"; then ok "$out"; else bad "nesting at the limit" "$out"; fi
 
 section "cwe atlas: red-team attempt for every code-level CWE"
 if out="$($PY "$ROOT/tests/cwe/atlas.py" 2>&1)"; then ok "$(tail -1 <<<"$out")"; else bad "cwe atlas" "$out"; fi
