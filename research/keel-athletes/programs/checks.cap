@@ -22,6 +22,10 @@ int ear_over_neck_(Physique b){Rig r=rigged(b,standing_pose());Clay q=with_head_
 void under_ears_(Tally t,Physique b){Rig r=rigged(b,standing_pose());Clay q=clay();headed(q,b,r,looks(5),plain_looks(27).mane);q.all_bars();P3 h=r.head.o;Cast s=q.mould(96,0,p3(h.x-5600,h.y-6400,h.z-5600),p3(h.x+5600,h.y+5000,h.z+5600));q.all_bars();int least=1000;
     for(int y=40;y<=120;y+=10){for(int x=-90;x<=90;x+=5){if(m_abs(x)<55){continue;}for(int z=-60;z<=0;z+=10){P3 p=r.head.put(x*PER_MM,-y*PER_MM,z*PER_MM);int far=q.look(p.x,p.y,p.z);if(far<=0){continue;}int d=1<<30;for(int k=0;k<s.near.len();k+=1){d=m_min(d,far_apart(p,p3(s.f.pos[k*3],s.f.pos[k*3+1],s.f.pos[k*3+2])));}if(d>12*PER_MM){least=m_min(least,far*1000/FINE_/d);}}}}
     t.that(least>650,$"under the ears the head is said to be no less than {least} thousandths as far off as it is");}
+// The shared head brings no neck: below the lowest chin there is nothing of it, for anybody. A face library's own neck, copied in with the face, is what kept thickening these.
+void no_neck_(Tally t){int least=1<<30;for(int who=0;who<24;who+=1){Physique b=adult_of(Grown.Man,1800,70+who*2,20+who*2);if(who%2==1){b=adult_of(Grown.Woman,1680,52+who*2,20+who*2);}Putty h=sculpted(new Face_{who:looks_of(b.trained(500),looks(who*37+1)),p:at_rest_(),skin:putty(PUTTY_SKIN)});List<int> all_=new List<int>();for(int o=0;o<h.l.len();o+=REC){all_.push(o);}
+        for(int y=1350;y<=1950;y+=150){for(int x=-450;x<=450;x+=150){for(int z=-450;z<=450;z+=150){least=m_min(least,clay_far(h.l,all_,0,all_.len(),tenths(x),tenths(-y),tenths(z)));}}}}
+    t.that(least>0,$"twenty-four heads bring no neck of their own: 135 mm below the eyes the nearest of any is {least*10/MM_/10} mm off");}
 // A chin is a chin when it stands clear of the neck: how far the front of its underside is from everything that is not the head, mm.
 int clear_by_(Physique b,int bow){Rig r=rigged(b,headed_(0,bow,0));Clay q=body_clay_(b,r,false);q.all_bars();int u=head_unit(b);P3 p=r.head.put(0,-113*u,80*u);return q.look(p.x,p.y,p.z)/FINE_/PER_MM;}
 void chins_(Tally t,string who,Physique b){Rig r=rigged(b,standing_pose());Outline o=outline_of(with_head_(b,r),r,head_unit(b));
@@ -54,7 +58,7 @@ int main(){
     taped_(t,"a woman's flexed arm",woman.arm,280,20);taped_(t,"a woman's waist",woman.waist,692,38);taped_(t,"a woman's hip",woman.hip,940,48);taped_(t,"a woman's thigh",woman.thigh,536,36);taped_(t,"a woman's calf",woman.calf,359,22);
     taped_(t,"a woman's neck",woman.neck,324,10);
     necks_(t,"a man",weighed(adult_of(Grown.Man,1860,87,25).trained(880)));necks_(t,"a woman",weighed(adult_of(Grown.Woman,1690,62,25).trained(800)));
-    under_ears_(t,weighed(adult_of(Grown.Man,1860,87,25).trained(880)));
+    no_neck_(t);under_ears_(t,weighed(adult_of(Grown.Man,1860,87,25).trained(880)));
     chins_(t,"a man",weighed(adult_of(Grown.Man,1860,87,25).trained(880)));chins_(t,"a woman",weighed(adult_of(Grown.Woman,1690,62,25).trained(800)));
     // A head goes no further than a neck lets it, and one that is within its range is where it was put.
     Physique any=adult_of(Grown.Man,1800,80,30);Rig far=rigged(any,headed_(140,0,0));int turn=turned_by_(far.chest,far.head);t.that(m_abs(turn-71)<=1,$"asked to turn 140 degrees, a head turns {turn}");

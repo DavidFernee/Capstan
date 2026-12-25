@@ -1,8 +1,9 @@
-// Keel athletes: visage. A grown face from its bones out: skull and jaw, the flesh over them, lids laid over the eyes, lips, ears, and the
+// Keel visage: visage. A grown face from its bones out: skull and jaw, the flesh over them, lids laid over the eyes, lips, ears, and the
 // folds that muscles and years make. Nobody in particular: there is no way in for a photograph or a scan.
 //
 // Taken from Keel's face library (#1289: `looks`, `lips`, `muscle`, `face`, `mouth` and `skin`), which says where its measures come from
-// and which are by eye. See `lib/putty` for why it is a copy. The muscles are those of the Facial Action Coding System (P. Ekman and
+// and which are by eye. THE HEAD HAS NO NECK: `sculpted` stops under the jaw, so that the body it is put on brings the only one there is.
+// `bust` is the same head with a plain still neck, for a portrait of a head by itself. The muscles are those of the Facial Action Coding System (P. Ekman and
 // W. Friesen, 1978; with J. Hager, 2002).
 // Places are tenths of a millimetre: forward of the ear holes, above the line of the pupils, and out from the middle.
 export struct Shaping {
@@ -200,13 +201,16 @@ export Mouth mouth_of(Face_ h){
 export struct Lids { int mid;int half;int in_;int m;int out_;int up;int down;int skew; }
 export Lids lids_of(Face_ h,int side){
     Pulls p=h.p;Shaping q=h.who.shape;int wide=p.on(side,AU_WIDE);int droop=p.on(side,AU_DROOP);int tight=p.on(side,AU_LIDS);int cheek=p.on(side,AU_CHEEK);int look=p.on(side,AU_DOWN);
-    int up=45+q.eye_open/2-slack(h.who)*7/100-h.who.life.tired*5/100+wide*24/100-droop*34/100-cheek*13/100-tight*12/100-fx_max(look,0)*60/100-p.on(side,AU_KNIT)*4/100+p.on(side,AU_OUTER)*4/100;
+    // At rest the upper lid lies a millimetre or two over the top of the iris; one that clears it is a stare.
+    int up=39+q.eye_open/2-slack(h.who)*7/100-h.who.life.tired*5/100+wide*24/100-droop*34/100-cheek*13/100-tight*12/100-fx_max(look,0)*60/100-p.on(side,AU_KNIT)*4/100+p.on(side,AU_OUTER)*4/100;
     int down=50+q.eye_open/3+slack(h.who)*4/100-tight*20/100-cheek*20/100+fx_max(look,0)*30/100+wide*2/100-p.on(side,AU_NOSE)*8/100;
     return new Lids{mid:(h.eye_z()-12+q.fold/10)*side,half:135+q.eye_wide/2-q.fold/10,in_:-20-q.eye_tilt/4-q.fold/14,m:-2,out_:4+q.eye_tilt-slack(h.who)*8/100-p.on(side,AU_DROOP)*4/100,up:up,down:down,skew:0};
 }
 const int BACK=0;
 void both(Putty s,Spot a,Spot r,int yaw,int pitch,int roll,int melt,int side){s.egg(a,r,yaw*side,pitch,roll*side,melt);}
-export Putty sculpted(Face_ h){
+export Putty sculpted(Face_ h){return worked_(h,false);}
+export Putty bust(Face_ h){return worked_(h,true);}
+Putty worked_(Face_ h,bool necked){
     Putty s=h.skin;Pulls p=h.p;Shaping q=h.who.shape;Mouth m=mouth_of(h);int jw=q.jaw_wide/2;int sq=q.jaw_square;int fat=q.flesh;int loose=slack(h.who);int bn=q.bone;int eye=h.eye_z()-EYE_Z;int sk=q.skull;int sw=q.skull_wide;int bw=q.bone_wide;int bu=q.bone_high;
     // Skull: the braincase, the forehead, the bones about the eyes.
     s.egg(spot(20,420+q.crown/2,0),spot(850+sk/2+q.skull_long*2/3,752+q.crown/2+sk/3,745+sk+sw),0,40,0,10);s.egg(spot(380+sk+q.skull_long,330+q.crown/3,0),spot(575,590+q.crown/3+sk/3,672+sk+sw),0,0,0,300);
@@ -214,6 +218,8 @@ export Putty sculpted(Face_ h){
     s.egg(spot(-410-q.brow_out,330+q.crown/3,0),spot(528,590+q.crown/3+sk/4,585+(sk+sw)*2/3),0,0,0,300);
     s.egg(spot(-330,-330,0),spot(470,560,500),0,0,0,240);
     for(int i=1;i>=-1;i-=2){
+        // The temple is filled by the muscle that closes the jaw, so that skull, brow and cheekbone run into each other there; the forehead is broad and turns the corner slowly.
+        s.egg(h.fixed(330,70,(560+sk/2+sw/2)*i),spot(420,330,118),-60*i,0,0,230);s.egg(h.fixed(600,300+q.crown/4,(330+sk/4)*i),spot(240,300,230),0,0,0,260);
         // Cheekbone. The arch from the ear lies buried under flesh; what shows is the pad over the front of it, fullest below the outer
         // corner of the eye, and from there the side of the face runs down to the jaw without a waist, unless somebody is gaunt.
         int thin_=q.hollow+fx_max(-fat,0)/2;
@@ -232,18 +238,20 @@ export Putty sculpted(Face_ h){
     s.egg(h.fixed(715,-560,0),spot(232,240,300),0,0,0,160);
     s.egg(h.at(745,-800,0,85),spot(204,190,255),0,0,0,160);
     // The body of each lip, which carries the red forward of the skin above and below it.
-    s.egg(spot(m.upper.x+236,(m.upper.y-505)/2+20,0),spot(180,112,236),0,0,0,150);s.egg(spot(m.lower.x+244,m.lower.y-74,0),spot(180,88,205),0,0,0,150);
+    s.egg(spot(m.upper.x+236,(m.upper.y-505)/2+20,0),spot(176,112,300),0,0,0,190);s.egg(spot(m.lower.x+244,m.lower.y-74,0),spot(176,88,268),0,0,0,190);
     s.egg(h.at(842+q.chin_out,-1012-q.chin_long,0,100),spot(108,108+q.chin_long/3,170+q.chin_wide/2),0,0,0,150);
-    if(fat>25||loose>40){int g=fat+loose/2;s.egg(h.at(430,-1090-g*40/100,0,90),spot(270,70+g*55/100,250+g*40/100),0,0,0,200);}
-    // The neck, the muscles that turn the head, the voice box.
+    if(necked&&(fat>25||loose>40)){int g=fat+loose/2;s.egg(h.at(430,-1090-g*40/100,0,90),spot(270,70+g*55/100,250+g*40/100),0,0,0,200);}
+    // The neck, the muscles that turn the head, the voice box: of a bust alone.
+    if(necked){
     s.tube(way2(spot(150,-420,0),spot(330,-1900,0)),radii2(495+q.neck/2+fat*30/100,560+q.neck/2+fat*20/100),240);int nl=q.neck_long;int tr=q.traps;
     for(int i=1;i>=-1;i-=2){s.tube(way2(spot(120,-340,585*i),spot(-150-q.cords/3,-1760-nl/2,125*i)),radii2(95+q.cords/7,75+q.cords/6),150-fx_max(q.cords,0)*7/10);
         // The trapezius, from the back of the head out to the shoulder: a slight line, or a slope of muscle that starts half way up the neck.
         s.tube(way3(spot(370,-700,170*i),spot(465,-1370-nl*6/10+tr*9/10,(485+fx_max(tr,0)*5/10)*i),spot(550,-2040-nl*8/10+tr*4/10,(800+q.broad/4)*i)),radii3(238,216+tr*50/100,200+tr*40/100),290);}
     if(q.apple>8){int ap=q.apple-40;s.egg(spot(-250-ap*9/10,-1360-nl/4,0),spot(105,165-fx_max(ap,0)/2,125-fx_max(ap,0)*6/10),0,0,0,170-fx_max(ap,0));}
+    }
     // The ridge of the brow and the flesh on it.
     for(int i=1;i>=-1;i-=2){
-        int rg=q.ridge;int bh=q.brow_high/2-loose*14/100;s.tube(way4(h.at(905+rg*2/3,150+bh,70*i,0),h.at(893+rg,178+bh,220*i,0),h.at(838+rg,185+bh+q.brow_arch/3,390*i,0),h.at(712+rg/2,100+bh+q.brow_tilt/3,518*i,0)),radii4(52+rg/3,56+rg/3,50+rg/4,40),140);
+        int rg=q.ridge;int bh=q.brow_high/2-loose*14/100;s.tube(way4(h.at(905+rg*2/3,150+bh,70*i,0),h.at(893+rg,178+bh,220*i,0),h.at(826+rg,185+bh+q.brow_arch/3,385*i,0),h.at(660+rg/2,80+bh+q.brow_tilt/3,520*i,0)),radii4(52+rg/3,56+rg/3,50+rg/4,34),190);
     }
     // Sockets.
     s.hollow();
@@ -256,8 +264,8 @@ export Putty sculpted(Face_ h){
     s.tube(way3(h.fixed(790,-60,0),h.fixed(850+o/4,-240-down/3,ln/2),h.fixed(890+o/4,-390-down+lift,0)),radii3(66+side_/2,86+side_,104+side_),90);
     s.egg(h.fixed(1108+o,-376-down+up+lift/2,ln*7/10),spot(66*(tf+100)/200,62*tf/100,64*tf/100),0,-150+up*4,0,60);
     for(int i=1;i>=-1;i-=2){
-        s.egg(h.fixed(1094+o,-385-down+up+lift/2,(34+(tf-100)/6)*i+ln*7/10),spot(60*tf/100,56*tf/100,46*tf/100),0,-150,0,40);
-        s.egg(h.fixed(984+o*6/10,-408-down+up/4+lift*3/2,(104+wide)*i+ln/3),spot(96+q.nose_wide/8,64+q.nose_wide/10,54+q.nose_wide/12),240*i,-120,0,72);
+        s.egg(h.fixed(1094+o,-385-down+up+lift/2,(34+(tf-100)/6)*i+ln*7/10),spot(60*tf/100,56*tf/100,46*tf/100),0,-150,0,64);
+        s.egg(h.fixed(984+o*6/10,-408-down+up/4+lift*3/2,(104+wide)*i+ln/3),spot(100+q.nose_wide/8,60+q.nose_wide/10,46+q.nose_wide/12),240*i,-120,0,112);
     }
     s.tube(way3(h.fixed(1092+o,-428-down+up*3/4+lift/2,ln/2),h.fixed(1032+o*7/10,-462-down*9/10+up/3+lift/2,ln/4),h.fixed(968,-492-down/2,0)),radii3(40,34,50),44);
     // The lids lie on the eyeballs like a shell; the fold of the upper lid hangs from the brow.
@@ -273,11 +281,11 @@ export Putty sculpted(Face_ h){
     }
     sculpt_lips(s,m);
     ears(s,h);
-    folds(h,m);
+    folds(h,m,necked);
     // The openings: nostrils, mouth, eyes.
     s.hollow();
     for(int i=1;i>=-1;i-=2){
-        s.egg(h.fixed(1026+o*7/10,-476-down*95/100+up/3+lift,(62+wide/2)*i+ln/3),spot(56*(200+q.nose_wide)/200,40*(200+q.nose_wide)/200,27+q.nose_wide/8),280*i,-150-up*2,100*i,18);s.egg(h.fixed(984+o*6/10,-430-down*9/10+up/4+lift,(58+wide/3)*i+ln/3),spot(50,60,26),200*i,-500,0,14);
+        s.egg(h.fixed(1020+o*7/10,-492-down*95/100+up/3+lift,(60+wide/2)*i+ln/3),spot(54*(200+q.nose_wide)/200,34*(200+q.nose_wide)/200,25+q.nose_wide/8),280*i,-150-up*2,100*i,18);s.egg(h.fixed(980+o*6/10,-440-down*9/10+up/4+lift,(58+wide/3)*i+ln/3),spot(46,52,22),200*i,-500,0,14);
         Lids e=lids_of(h,i);int a=e.in_;int b=e.out_;if(i<0){a=e.out_;b=e.in_;}
         s.slit(-h.eye_f()-30,e.mid,e.half,a,e.m,b,e.up,e.down,-10*i,45,5);
         s.egg(spot(-h.eye_f(),0,h.eye_z()*i),spot(BALL+2,BALL+2,BALL+2),0,0,0,4);
@@ -288,7 +296,7 @@ export Putty sculpted(Face_ h){
     return s;
 }
 // The marks the muscles leave, and those the years have left already.
-void folds(Face_ h,Mouth m){
+void folds(Face_ h,Mouth m,bool necked){
     Putty s=h.skin;Pulls p=h.p;Shaping q=h.who.shape;int eye=h.eye_z()-EYE_Z;int loose=slack(h.who);int old=kept(h.who,30);int merry=kept(h.who,h.who.life.smiles);int cross=kept(h.who,h.who.life.frowns);
     // The groove above the lip and the hollow under the lower one.
     s.stroke(way2(h.fixed(1010,-505,0),spot(m.upper.x-15,m.upper.y+m.top*102/100,0)),radii2(32,46),-40);
@@ -331,7 +339,7 @@ void folds(Face_ h,Mouth m){
         List<Spot> above=new List<Spot>();List<int> wide=new List<int>();for(int e=0;e<w.len();e+=1){above.push(spot(w[e].x,w[e].y+40,w[e].z));wide.push(38);}int d=(old+cross)*(46-k*7)/100+(inner*7/10+outer*6/10)*(70-k*9)/100;s.stroke(above,wide,d*7/10);s.stroke(w,r,-d);
     }
     int chin=p.mean(AU_CHIN);if(chin>0){for(int k=0;k<14;k+=1){int a=k*4681;s.brush(h.at(945,-985+((fx_sin(a)*(40+k%3*26))>>16),((fx_cos(a)*(40+k%3*30))>>16),100),spot(34,17,17),-chin*34/100);}}
-    if(q.cleft>0){s.stroke(way3(h.at(955+q.chin_out,-940-q.chin_long,0,100),h.at(955+q.chin_out,-1010-q.chin_long,0,100),h.at(925+q.chin_out,-1075-q.chin_long,0,100)),radii3(22,30,24),-q.cleft);}
+    if(q.cleft>0){s.stroke(way3(h.at(955+q.chin_out,-940-q.chin_long,0,100),h.at(955+q.chin_out,-1010-q.chin_long,0,100),h.at(925+q.chin_out,-1075-q.chin_long,0,100)),radii3(34,46,38),-q.cleft*7/10);}
     for(int i=1;i>=-1;i-=2){
         // Temples and cheeks fall in on a thin or an old face.
         if(q.hollow>0){s.brush(h.at(610,-500,(440+q.bone_wide/3)*i,40),spot(260,200,140),-q.hollow*22/10);}int thin=fx_max(-q.flesh,0)+loose/3;s.brush(h.fixed(760,300,545*i),spot(170,190,120),-thin*150/100);s.brush(h.at(560,-520,480*i,40),spot(230,210,130),-(fx_max(-q.flesh,0)*230+loose*70)/100);
@@ -339,9 +347,9 @@ void folds(Face_ h,Mouth m){
         int d=(loose+h.who.life.smoke-40)*52/100;if(d>0){for(int k=0;k<6;k+=1){Spot a=along_lip(m,(14+k*15)*i,1);s.stroke(way3(spot(a.x+4,a.y+m.top*96/100,a.z),spot(a.x+4,a.y+m.top+34,a.z+(4+k)*i),spot(a.x+10,a.y+m.top+76,a.z+(8+k*2)*i)),radii3(8,9,6),-d-k%3*3);
             if(k%2==0){a=along_lip(m,(18+k*13)*i,-1);s.stroke(way3(spot(a.x+4,a.y-m.under,a.z),spot(a.x+6,a.y-m.under-28,a.z+3*i),spot(a.x+12,a.y-m.under-56,a.z+6*i)),radii3(7,8,5),-d*8/10);}}}
         // The two cords of an old neck.
-        if(loose>30){s.stroke(way3(spot(-420,-1150,95*i),spot(-300,-1420-q.neck_long/3,130*i),spot(-230,-1700-q.neck_long/2,190*i)),radii3(44,40,34),(loose-30)*230/100);}
+        if(necked&&loose>30){s.stroke(way3(spot(-420,-1150,95*i),spot(-300,-1420-q.neck_long/3,130*i),spot(-230,-1700-q.neck_long/2,190*i)),radii3(44,40,34),(loose-30)*230/100);}
     }
-    for(int k=0;k<4;k+=1){int d=old*(56-k*6)/100+fx_max(q.flesh,0)*14/100;List<Spot> w=new List<Spot>();List<int> r=new List<int>();for(int e=-6;e<=6;e+=1){int a=e*2300;w.push(spot(-430+fx_abs(e)*30,-1270-k*112+((fx_noise(e*9000,k*70000,3,14,8)*16)>>16)-e*e*2,(fx_sin(a)*460)>>16));r.push(16);}s.stroke(w,r,-d);}
+    for(int k=0;k<4&&necked;k+=1){int d=old*(56-k*6)/100+fx_max(q.flesh,0)*14/100;List<Spot> w=new List<Spot>();List<int> r=new List<int>();for(int e=-6;e<=6;e+=1){int a=e*2300;w.push(spot(-430+fx_abs(e)*30,-1270-k*112+((fx_noise(e*9000,k*70000,3,14,8)*16)>>16)-e*e*2,(fx_sin(a)*460)>>16));r.push(16);}s.stroke(w,r,-d);}
 }
 // Ears are made at their usual size about the hole, each side by its own numbers (see lib/ear), then grown, turned and stood out from the head.
 // The rim lies on the edge of a sheet of gristle that joins it to the bowl all the way round, so that there is skin wherever there is ear.

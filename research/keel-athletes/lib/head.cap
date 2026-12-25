@@ -1,22 +1,19 @@
-// Keel athletes: head. Whose face it is, and where it sits on the body. The sculpture itself is `lib/visage`, taken from Keel's face library.
+// Keel athletes: head. Whose face it is, and where it sits on the body. The sculpture itself is Keel's shared head, `research/keel-visage`.
 //
-// Nobody's face. `looks(number)` draws each measure by chance from an ordinary spread, so a number always gives the same invented person.
-// There is no way in for a photograph or a scan. In the frame of the head x is to its left, y up and z to the front, from between the pupils.
-export struct Countenance { int jaw;int chin;int brow;int cheek;int nose_wide;int nose_long;int bridge;int lips;int eyes;int gap;int ear;int long_;int round_;       // each -1000 to 1000 about the usual
-    int smile;int open;int squint;int frown;int look_x;int look_y;int seed;int iris; }
+// Nobody's face, unless one is given. `looks(number)` is always the same invented person for the same number. A face made elsewhere can be put
+// in `given`; one that is like somebody real may only come from `FromLikeness` (`research/keel-image`), which asks for an adult's agreement.
+// In the frame of the head x is to its left, y up and z to the front, from between the pupils.
+// What a face is doing, whose it is by number, and, if somebody has made one, the very face to use instead of an invented one.
+export struct Countenance { int smile;int open;int squint;int frown;int look_x;int look_y;int seed;Looks_? given; }
 export int by_chance_(int seed,int k){return (dice(seed*17+3,k)+dice(seed*17+3,k+90)+dice(seed*17+3,k+180))*2/3-1023;}
-export Countenance looks(int seed){Countenance l=new Countenance{jaw:by_chance_(seed,1),chin:by_chance_(seed,2),brow:by_chance_(seed,3),cheek:by_chance_(seed,4),nose_wide:by_chance_(seed,5),nose_long:by_chance_(seed,6),bridge:by_chance_(seed,7),lips:by_chance_(seed,8),eyes:by_chance_(seed,9),gap:by_chance_(seed,10),ear:by_chance_(seed,11),long_:by_chance_(seed,12),round_:by_chance_(seed,13),smile:0,open:0,squint:0,frown:0,look_x:0,look_y:0,seed:seed,iris:0x5B4630};return l;}
+export Countenance looks(int seed){return new Countenance{smile:0,open:0,squint:0,frown:0,look_x:0,look_y:0,seed:seed,given:none};}
 export const int FORE=60;                                         // how far the ear holes are behind this frame's middle, tenths of a millimetre
-// What somebody looks like, all of it by chance about the middle for a man or a woman of that age, weight and colouring.
+// What somebody looks like: anybody of that sex, age and skin, by Keel's one maker of faces (`research/keel-visage`), a little fuller or
+// thinner in the face with the weight they carry. Somebody who plays outdoors has had sun.
 export Looks_ looks_of(Physique b,Countenance l){
-    int y=b.age.years();Looks_ w=plain_looks(y);if(b.woman){w=plain_woman(y);}Shaping s=w.shape;int n=l.seed;w.seed=n;
-    s.nose_wide+=l.nose_wide*26/1000;s.nose_long+=l.nose_long*22/1000;s.nose_out+=by_chance_(n,21)*24/1000;s.hump+=by_chance_(n,22)*22/1000;s.tip_up+=by_chance_(n,23)*16/1000;s.tip_full+=by_chance_(n,24)*16/1000;s.root+=l.bridge*12/1000;s.nose_lean=by_chance_(n,25)*12/1000;
-    s.jaw_wide+=l.jaw*40/1000;s.jaw_square+=by_chance_(n,26)*40/1000;s.chin_long+=l.chin*20/1000;s.chin_out+=by_chance_(n,27)*14/1000;s.chin_wide+=by_chance_(n,28)*40/1000;s.ridge+=l.brow*14/1000;s.brow_high+=by_chance_(n,29)*14/1000;s.brow_arch+=by_chance_(n,30)*12/1000;s.brow_tilt+=by_chance_(n,31)*12/1000;s.brow_thick+=by_chance_(n,32)*24/1000;
-    s.ear_size+=l.ear*8/1000;s.ear_out+=by_chance_(n,33)*18/1000;s.lobe+=by_chance_(n,34)*20/1000;s.eye_open+=l.eyes*8/1000;s.eye_tilt+=by_chance_(n,35)*10/1000;s.eye_apart+=l.gap*12/1000;s.hood+=by_chance_(n,36)*16/1000;s.eye_deep+=by_chance_(n,37)*8/1000;
-    s.bone+=l.cheek*18/1000;s.flesh+=m_clamp((b.fat-420)/11,-34,48)+l.round_*12/1000;s.face_wide+=by_chance_(n,38)*3/1000;s.face_long+=l.long_*4/1000;s.lip_up+=l.lips*24/1000;s.lip_low+=l.lips*20/1000;s.mouth_wide+=by_chance_(n,39)*14/1000;s.bow+=by_chance_(n,40)*20/1000;
-    // Somebody who plays outdoors has had sun.
-    if(b.woman){s.face_wide-=5;s.flesh-=9;w.hide.smooth=80;s.jaw_wide-=18;s.bone-=4;}
-    w.life.sun=45+by_chance_(n,41)*25/1000;w.life.smiles=52+by_chance_(n,42)*30/1000;w.life.frowns=34+by_chance_(n,43)*24/1000;w.life.tired=12;w.hide.melanin=26+b.melanin*330/1000;w.hide.freckles=m_clamp(16+by_chance_(n,44)*30/1000,0,60);w.hide.ruddy=10;w.given_ears(n);return w;}
+    if(let g=l.given){return g;}
+    Somebody a=somebody(l.seed).aged(b.age.years()).skin(26+b.melanin*330/1000);if(b.woman){a=a.woman();}else{a=a.man();}
+    Looks_ w=a.done();Shaping s=w.shape;s.flesh=m_clamp(s.flesh/2+m_clamp((b.fat-420)/11,-34,48),-58,92);w.life.sun=m_max(w.life.sun,40);w.life.smoke=0;return w;}
 // What the muscles are doing, from the few things a pose says about a face. No face is quite even, and one that is working least of all.
 export Pulls pulls_of(Countenance l){
     Pulls p=at_rest_();int sm=l.smile/10;int op=l.open/10;int sq=l.squint/10;int fr=l.frown/10;p.set(AU_SMILE,sm*85/100);p.set(AU_CHEEK,m_max(sm*70/100,sq*60/100));p.set(AU_LIDS,m_max(sq*80/100,sm*20/100));p.set(AU_PART,m_max(sm*40/100,m_min(op*2,55)));p.set(AU_JAW,op*70/100);p.set(AU_KNIT,m_max(fr*85/100,sq*35/100));p.set(AU_NOSE,fr*28/100);p.set(AU_STRETCH,op*fr/260);p.set(AU_LIFT,m_max(sm,fr)*14/100);
@@ -36,8 +33,5 @@ export Sculptor sculptor_of(Clay c,Physique b,Rig r,Countenance l){int u=head_un
 // The head on its neck. This body has a neck of its own, and it moves.
 export Sculptor headed(Clay c,Physique b,Rig r,Countenance l,Mane m){
     Sculptor s=sculptor_of(c,b,r,l);s.face.who.mane=m;s.skin=complexion_of(s.face);int u=s.u;c.stout=1000;c.start(HEAD,NECK,r.head.put(0,-50*u,-85*u),24*u,150*u);c.tag=200;      // skull and nape are one slope; along the jaw the two melt less and less, and at the chin hardly at all
-    Putty all_=sculpted(s.face);Putty kept_=putty(PUTTY_SKIN);List<int> a=all_.l;
-    // Nothing of the face library's neck, whose cords and column begin here and go down, nor the pad beneath its chin, which would go with the jaw and not with the throat.
-    for(int o=0;o<a.len();o+=REC){bool column=a[o+1]==LIMB_&&a[o]==0&&a[o+5]+a[o+8]< -tenths(1300);bool pad=a[o+1]!=LIMB_&&a[o]==0&&a[o+5]< -tenths(960)&&m_abs(a[o+6])<tenths(20)&&a[o+4]> -tenths(600);if(column||pad||a[o+5]< -tenths(1130)){continue;}
-        for(int i=0;i<REC;i+=1){kept_.l.push(a[o+i]);}}
-    c.hold(kept_,r.head,u,HEAD);return s;}
+    // The shared face stops under the jaw. The only neck is this body's own.
+    c.hold(sculpted(s.face),r.head,u,HEAD);return s;}
