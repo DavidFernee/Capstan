@@ -35,16 +35,16 @@ export const int MOMENTS=24;
 export struct Trooper { Horse h;Kit kit;List<Scene> saddles; }       // saddles: his saddle and what is strapped to it, each with fewer corners than the last, as they lie on a trunk that is neither lifted nor tipped
 export struct Troop { Directory d;List<Trooper> l; }
 // The same figure with every corner in one cell of a grid made one: for a man far enough off that a cell is less than a dot. Steel is left
-// as it is until he is far away: a blade is thinner than a cell.
+// as it is until he is far away, for a blade is thinner than a cell; and so are his face and hands near by.
 export Figure fewer(Figure f,int cell){List<int> c=f.c;int lx=1<<30;int ly=1<<30;int lz=1<<30;int hx=-lx;int hy=-ly;int hz=-lz;for(int i=0;i<f.corners;i+=1){int o=i*7;lx=m_min(lx,c[o]);hx=m_max(hx,c[o]);ly=m_min(ly,c[o+1]);hy=m_max(hy,c[o+1]);lz=m_min(lz,c[o+2]);hz=m_max(hz,c[o+2]);}
     int nx=(hx-lx)/cell+1;int ny=(hy-ly)/cell+1;int nz=(hz-lz)/cell+1;List<int> in_=new List<int>(nx*ny*nz,-1);List<int> now=new List<int>(f.corners,0);List<int> out=new List<int>();List<int> t=new List<int>();
-    for(int i=0;i<f.corners;i+=1){int o=i*7;int g=((c[o]-lx)/cell*ny+(c[o+1]-ly)/cell)*nz+(c[o+2]-lz)/cell;if(((c[o+6]>>24)&3)==2&&cell<30){now[i]=out.len()/7;for(int k=0;k<7;k+=1){out.push(c[o+k]);}continue;}if(in_[g]<0){in_[g]=out.len()/7;for(int k=0;k<7;k+=1){out.push(c[o+k]);}}now[i]=in_[g];}
+    for(int i=0;i<f.corners;i+=1){int o=i*7;int g=((c[o]-lx)/cell*ny+(c[o+1]-ly)/cell)*nz+(c[o+2]-lz)/cell;int kind=(c[o+6]>>24)&3;if((kind==2&&cell<30)||(kind!=0&&cell<=5)){now[i]=out.len()/7;for(int k=0;k<7;k+=1){out.push(c[o+k]);}continue;}if(in_[g]<0){in_[g]=out.len()/7;for(int k=0;k<7;k+=1){out.push(c[o+k]);}}now[i]=in_[g];}
     for(int i=0;i<f.triangles;i+=1){int a=now[f.tri[i*3]];int b=now[f.tri[i*3+1]];int e=now[f.tri[i*3+2]];if(a!=b&&b!=e&&e!=a){t.push(a);t.push(b);t.push(e);}}
     return new Figure{n:f.n,c:out,tri:t,corners:out.len()/7,triangles:t.len()/3,gaps:new List<int>(),moved:f.moved};}
 // Fitted to his horse at one moment of its stride, and written down again as he lies on a trunk that is neither lifted nor tipped. No two of his corners are kept within
-// the same 5 mm: a dot of the picture is that wide seven metres off.
-export Figure man_for(Horse h,Bones b,Roots root,Figure whole){
-    Figure f=fewer(whole,5);Kit kit=f.on_kit(marching_order());Flesh flesh=fleshed(h,b,root);List<int> c=f.c;
+// the same cell, so many mm: a dot of a picture 1,280 wide is 3 mm four metres off, and 9 mm twelve metres off.
+export Figure man_for(Horse h,Bones b,Roots root,Figure whole,int cell){
+    Figure f=fewer(whole,cell);Kit kit=f.on_kit(marching_order());Flesh flesh=fleshed(h,b,root);List<int> c=f.c;
     if(f.clear_of(bulk_of(flesh,felt_back(h,b,flesh),kit,root))<0){println(h.nature.name+": his man is still inside him");}P3 r=b.untipped(kit.reins);f.n[3]=r.x;f.n[4]=r.y;f.n[5]=r.z;
     for(int i=0;i<f.corners;i+=1){int o=i*7;P3 q=b.untipped(p3(c[o],c[o+1],c[o+2]));c[o]=q.x;c[o+1]=q.y;c[o+2]=q.z;}return f;}
 export CsvText written(Figure f){Pages g=new Pages{l:new List<CsvText>(),now_:"",n:0};g.now_+=$"{f.n[0]},{f.n[1]},{f.n[2]},{f.n[3]},{f.n[4]},{f.n[5]},{f.n[6]},{f.n[7]},{f.n[8]},{f.n[9]},{f.corners},{f.triangles}\n";
@@ -67,7 +67,7 @@ Scene thinned(Scene s,int cell){bound(s);int nx=(s.hi.x-s.lo.x)/cell+1;int ny=(s
 Figure seated_now(Figure man,Bones b){List<int> c=new List<int>();for(int i=0;i<man.corners;i+=1){int o=i*7;P3 q=b.tipped(p3(man.c[o],man.c[o+1],man.c[o+2]));c.push(q.x);c.push(q.y);c.push(q.z);for(int e=3;e<7;e+=1){c.push(man.c[o+e]);}}
     List<int> tri=new List<int>();for(int i=0;i<man.triangles*3;i+=1){tri.push(man.tri[i]);}return new Figure{n:man.n,c:c,tri:tri,corners:man.corners,triangles:man.triangles,gaps:new List<int>(),moved:0};}
 // ---- the ranks ----
-export struct Ranks { Roll r;Troop t;List<int> who;List<int> round_;List<int> frames;List<int> flow;List<int> stray;List<int> struck;int inside;int looked;int deep;int bare;      // round_: where each is in its stride at every tick; stray: how far a horse without a rider has run on by itself; struck: every time a foot comes down: the tick, whose and which, how far along and across, his speed; deep: how far below the ground a hoof would have gone, mm; bare: horses in the picture with nobody up
+export struct Ranks { Roll r;Troop t;List<int> who;List<int> round_;List<int> frames;List<int> flow;List<int> stray;List<int> struck;int inside;int looked;int deep;int bare;      // round_: where each is in its stride at every tick; stray: how far a horse without a rider has run on by itself; struck: every time a foot comes down: the tick, whose and which, how far along and across, his speed; deep: how far below the ground a hoof would have gone, mm; bare: riders whose man could not be read
     Horse horse_(int f){return self.t.l[self.who[f]].h;}
     int phase(int t,int f){return self.round_[t*self.r.files+f]&65535;}
     int x_of(int t,int f){return self.r.from_+self.r.gone(t)-self.r.along(t,f)-self.stray[t*self.r.files+f];}
@@ -81,7 +81,7 @@ export struct Ranks { Roll r;Troop t;List<int> who;List<int> round_;List<int> fr
             Trooper one=self.t.l[self.who[f]];int x=self.x_of(t,f);int z=self.z_of(t,f);int far=m_len(p3(x-eye.x,0,z-eye.z));Bones b=self.bones(t,f,0);Bones after=self.bones(t,f,SHUTTER);
             Portrait p=bodied_moving(one.h,b,after,m_clamp(far*fine/9000,11,46),m_clamp(1500000/m_max(far,1),45,420),root);
             int less=0;if(far>=12000){less=1;}if(far>24000){less=2;}Mount man=Mount.Bare;if(self.ridden(t,f)){man=man_at(self.t.d,self.who[f],(self.phase(t,f)*MOMENTS+32768)/65536%MOMENTS,less);}
-            Kit kit=one.kit;kit.held=false;match(man){case Bare{self.bare+=1;}case Ridden(m){kit=m.on_kit(kit);kit.reins=b.tipped(kit.reins);}}
+            Kit kit=one.kit;kit.held=false;match(man){case Bare{if(self.ridden(t,f)){self.bare+=1;}}case Ridden(m){kit=m.on_kit(kit);kit.reins=b.tipped(kit.reins);}}
             int first=p.s.pos.len();if(far<12000){self.dress_near(p,one,man,b,kit,root,far<near);}else{self.dress_far(p,one,man,b,kit,root,far);}self.carried_on(p,first,b,after);
             self.join(all,p,x,z,(self.r.pace-self.speed(t,f))*SHUTTER/1000);}
         bound(all);return all;}

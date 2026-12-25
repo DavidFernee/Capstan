@@ -1,0 +1,72 @@
+// heads WHO        the head of one of twelve invented troopers as a surface, by #1289's clay, muscles, skin and hair: writes head.csv where it is started, for programs/gallopers.cap
+//
+// First: corners, triangles, the colour of his skin where nothing is done to it. Then for each corner where it is, tenths of a millimetre from between his eyes, facing -x; its normal; and its
+// colour, with what it is over it (1 skin, 3 hair) as research/keel-tack has it. Then the triangles.
+// NOBODY'S LIKENESS. Every number here was drawn by lot or chosen for a feeling. All are grown men of 19 to 40. That one of the twelve is Aboriginal is by choice: Aboriginal men served in
+// the Light Horse, though the rules of the day were against it. What each man feels in a charge is supposed.
+const int GRID=2;const int WX=128;const int WY=170;const int WZ=112;const int FROM_X=-128;const int FROM_Y=-200;const int FROM_Z=-112;
+// How much light comes back out of skin, 4096ths: lib/complexion of keel-cloth (#1225), copied, for that library cannot be built into one program with this one.
+int dies(int x){if(x<=0){return 65536;}if(x>1000000){return 0;}int y=x*94548/65536;int k=y>>16;int f=y&65535;int g=f*f/65536;return (65536-f*45426/65536+g*15743/65536-g*f/65536*3338/65536)>>k;}
+int back_out(int melanin,int blood,int wave){int scatter=3470;int red_=892;int plain=33;int dark=350;if(wave==1){scatter=4020;red_=17800;plain=46;dark=494;}if(wave==2){scatter=5100;red_=16100;plain=102;dark=865;}
+    int drinks=plain*100+red_*blood/100;int away=drinks*65536/(scatter*100+drinks);int root=fx_sqrt(away*3*65536);int out_=(65536-away)/2*(65536+dies(root*433/100))/65536*dies(root)/65536;return fx_min(out_*dies(dark*melanin/1000*65536/1000*18)/65536*135/100/16,3900);}
+int byte_(int light_){return fx_clamp(fx_sqrt(fx_max(light_,0)*16),0,255);}
+int rgb_(int r,int g,int b){return (byte_(r)<<16)|(byte_(g)<<8)|byte_(b);}
+// ---- who they are ----
+int lot(Chance c,int least,int most){return least+((c.ratio()*(most-least+1))>>16);}
+Looks_ trooper_face(int who){List<int> years=new List<int>();int y=0;Chance c=chance(who*977+41);y=lot(c,19,40);years.push(y);Looks_ w=plain_looks(y);Shape s=w.shape;w.seed=100+who*37;w.iris=lot(c,0,2);
+    s.nose_out=lot(c,-16,30);s.nose_wide=lot(c,-14,18);s.nose_long=lot(c,-14,24);s.hump=lot(c,-14,34);s.tip_up=lot(c,-18,16);s.ridge=lot(c,-14,24);s.brow_high=lot(c,-14,10);s.brow_thick=lot(c,-10,46);s.jaw_wide=lot(c,-30,26);s.jaw_square=lot(c,-10,30);s.chin_long=lot(c,-14,18);s.chin_wide=lot(c,-20,24);
+    s.bone=lot(c,-6,24);s.flesh=lot(c,-34,2);s.face_long=lot(c,-3,5);s.face_wide=lot(c,-3,3);s.ear_size=lot(c,-6,12);s.ear_out=lot(c,-4,20);s.lip_up=lot(c,-20,12);s.lip_low=lot(c,-14,14);s.eye_deep=lot(c,-4,12);s.nose_lean=lot(c,-8,8);
+    w.life=new Life{sun:lot(c,55,90),smoke:lot(c,0,40),tired:lot(c,20,55),smiles:lot(c,20,70),frowns:lot(c,20,60)};w.hide=new Hide{melanin:lot(c,60,92),oil:lot(c,0,30),freckles:lot(c,0,40),ruddy:lot(c,0,30),smooth:0};
+    int tone=lot(c,0,3);int r=700;int g=480;int b=380;if(tone==1){r=1900;g=1130;b=720;}if(tone==2){r=3600;g=2300;b=1300;}if(tone==3){r=3000;g=1300;b=560;}
+    w.mane=new Mane{style:CROPPED,red:r,green:g,blue:b,grey:fx_max((y-34)*3,0),recede:fx_max((y-28)*3,0),beard:lot(c,20,60),beard_long:lot(c,6,16),lash:0,long_:0,wave:0,fringe:0,part:0};w.manner=new Manner{shows:lot(c,70,118),brow:lot(c,85,115),mouth:lot(c,85,115),lopsided:lot(c,0,16),guarded:0};
+    if(who==7){w.hide.melanin=250;w.hide.freckles=0;w.iris=1;w.mane.red=520;w.mane.green=400;w.mane.blue=360;w.mane.style=CROPPED;s.nose_wide=34;s.ridge=30;s.lip_up=24;s.lip_low=20;s.eye_deep=14;}
+    return w;}
+// Set hard, afraid, or shouting; and never quite the same twice.
+Pulls charging(int who){Pulls set_=feeling(ANGRY,60);Pulls p=set_;if(who%3==1){p=between(feeling(ANGRY,85),feeling(AFRAID,70),30);p.set(AU_JAW,78);p.set(AU_PART,70);p.set(AU_LOWER,55);p.set(AU_LIFT,30);p.set(AU_TIGHT,0);p.set(AU_CHIN,0);p.set(AU_NOSE,40);}
+    if(who%3==2){p=between(set_,feeling(AFRAID,100),62);p.set(AU_TIGHT,10);}p.set(AU_LIDS,fx_max(p.mean(AU_LIDS),48));p.set(AU_CHEEK,30);p.set(AU_DOWN,-6+who%4*2);return p;}
+// ---- a surface from clay ----
+struct Net { List<int> v;List<int> n;List<int> c;List<int> t;List<int> cell; }
+int across_(int i,int j,int k){return (k*WY+j)*WX+i;}
+Spot place_(int i,int j,int k){return spot((FROM_X+i*GRID)*MM,(FROM_Y+j*GRID)*MM,(FROM_Z+k*GRID)*MM);}
+Net surface(Bricks b){Net o=new Net{v:new List<int>(),n:new List<int>(),c:new List<int>(),t:new List<int>(),cell:new List<int>(WX*WY*WZ,-1)};List<int> d=new List<int>(WX*WY*WZ,0);
+    for(int k=0;k<WZ;k+=1){for(int j=0;j<WY;j+=1){for(int i=0;i<WX;i+=1){Spot p=place_(i,j,k);d[across_(i,j,k)]=b.far_from(p.x,p.y,p.z);}}}
+    // One corner for each cell that the surface passes through, in the middle of where it crosses the cell's edges (S. Gibson's surface nets, 1998), then eased onto the clay itself.
+    for(int k=0;k+1<WZ;k+=1){for(int j=0;j+1<WY;j+=1){for(int i=0;i+1<WX;i+=1){int x=0;int y=0;int z=0;int m=0;
+        for(int e=0;e<12;e+=1){int a=e/4;int u=e&1;int w=(e>>1)&1;int i0=i;int j0=j;int k0=k;if(a==0){j0+=u;k0+=w;}if(a==1){i0+=u;k0+=w;}if(a==2){i0+=u;j0+=w;}int i1=i0;int j1=j0;int k1=k0;if(a==0){i1+=1;}if(a==1){j1+=1;}if(a==2){k1+=1;}
+            int p=d[across_(i0,j0,k0)];int q=d[across_(i1,j1,k1)];if((p<0)==(q<0)){continue;}int f=p*1024/(p-q);x+=i0*1024+(i1-i0)*f;y+=j0*1024+(j1-j0)*f;z+=k0*1024+(k1-k0)*f;m+=1;}
+        if(m==0){continue;}Spot s=spot(FROM_X*MM+x*GRID/m,FROM_Y*MM+y*GRID/m,FROM_Z*MM+z*GRID/m);Spot n=way_out(b,s);int off=fx_clamp(b.far_from(s.x,s.y,s.z),-1500,1500);s=spot(s.x-((n.x*off)>>16),s.y-((n.y*off)>>16),s.z-((n.z*off)>>16));n=way_out(b,s);
+        o.cell[across_(i,j,k)]=o.v.len()/3;o.v.push(s.x);o.v.push(s.y);o.v.push(s.z);o.n.push(n.x);o.n.push(n.y);o.n.push(n.z);}}}
+    for(int k=1;k+1<WZ;k+=1){for(int j=1;j+1<WY;j+=1){for(int i=1;i+1<WX;i+=1){int p=d[across_(i,j,k)];
+        if((p<0)!=(d[across_(i+1,j,k)]<0)){four(o,p<0,across_(i,j-1,k-1),across_(i,j,k-1),across_(i,j,k),across_(i,j-1,k));}
+        if((p<0)!=(d[across_(i,j+1,k)]<0)){four(o,p<0,across_(i-1,j,k-1),across_(i-1,j,k),across_(i,j,k),across_(i,j,k-1));}
+        if((p<0)!=(d[across_(i,j,k+1)]<0)){four(o,p<0,across_(i-1,j-1,k),across_(i,j-1,k),across_(i,j,k),across_(i-1,j,k));}}}}
+    return o;}
+void four(Net o,bool out_,int a,int b,int c,int d){int p=o.cell[a];int q=o.cell[b];int r=o.cell[c];int s=o.cell[d];if(p<0||q<0||r<0||s<0){return;}if(!out_){int w=q;q=s;s=w;}o.t.push(p);o.t.push(q);o.t.push(r);o.t.push(p);o.t.push(r);o.t.push(s);}
+// ---- its colours ----
+struct Cover { List<int> area;List<int> high; }          // by cell: how much hair lies over it, 1024ths of a square mm, and how high off the skin, that much times its height
+int cell_of(Spot p){int i=(p.x-FROM_X*MM)/(GRID*MM);int j=(p.y-FROM_Y*MM)/(GRID*MM);int k=(p.z-FROM_Z*MM)/(GRID*MM);if(p.x<FROM_X*MM||p.y<FROM_Y*MM||p.z<FROM_Z*MM||i>=WX||j>=WY||k>=WZ){return -1;}return across_(i,j,k);}
+Cover covered(Bricks b,Tress h){Cover o=new Cover{area:new List<int>(WX*WY*WZ,0),high:new List<int>(WX*WY*WZ,0)};List<int> l=h.bar;
+    for(int i=0;i+7<l.len();i+=8){Spot p=spot(l[i]+l[i+3]/2,l[i+1]+l[i+4]/2,l[i+2]+l[i+5]/2);int off=fx_clamp(b.far_from(p.x,p.y,p.z),0,30*MM);Spot n=way_out(b,p);int c=cell_of(spot(p.x-((n.x*off)>>16),p.y-((n.y*off)>>16),p.z-((n.z*off)>>16)));if(c<0){continue;}
+        int long_=fx_sqrt(l[i+3]*l[i+3]+l[i+4]*l[i+4]+l[i+5]*l[i+5]);int a=long_*(l[i+6]+l[i+7])/1024;o.area[c]=o.area[c]+a;o.high[c]=o.high[c]+a*(off/64);}return o;}
+void mixed_into(List<int> c,int r,int g,int b,int part){c[0]=c[0]+(r-c[0])*part/1024;c[1]=c[1]+(g-c[1])*part/1024;c[2]=c[2]+(b-c[2])*part/1024;}
+struct Leaves { List<CsvText> l;CsvText now_;int n; void add(CsvText t){self.now_+=t;self.n+=1;if(self.n>=128){self.l.push(self.now_);self.now_="";self.n=0;}}
+    CsvText all(){List<CsvText> a=self.l;a.push(self.now_);while(a.len()>1){List<CsvText> b=new List<CsvText>();for(int i=0;i<a.len();i+=2){if(i+1<a.len()){b.push(a[i]+a[i+1]);}else{b.push(a[i]);}}a=b;}return a[0];} }
+CsvText told_(Net o,Bricks b,Complexion k,Tress h,List<Iris> eyes,Looks_ w){Cover f=covered(b,h);int m=w.hide.melanin;Leaves t=new Leaves{l:new List<CsvText>(),now_:"",n:0};t.add($"{o.v.len()/3},{o.t.len()/3},{rgb_(back_out(m,72,0),back_out(m,72,1),back_out(m,72,2))}\n");
+    for(int i=0;i<o.v.len();i+=3){Spot p=spot(o.v[i],o.v[i+1],o.v[i+2]);Spot n=spot(o.n[i],o.n[i+1],o.n[i+2]);int which=b.whose(p.x,p.y,p.z);int tissue=SKIN_;if(which>=0){tissue=b.clays[which].tissue;}List<int> c=new List<int>(3,0);int kind=1;int up=0;
+        if(tissue==EYEBALL_){mixed_into(c,1500,1380,1250,1024);for(int e=0;e<eyes.len();e+=1){Iris q=eyes[e];int dx=p.x-q.x;int dy=p.y-q.y;int dz=p.z-q.z;int far=fx_max(fx_sqrt(dx*dx+dy*dy+dz*dz),1);if(far>15*MM){continue;}int s=((dx*q.gx)>>10)/far*64+((dy*q.gy)>>10)/far*64+((dz*q.gz)>>10)/far*64;
+                if(s>57500){int r=420;int g=640;int v=900;if(w.iris==1){r=330;g=150;v=60;}if(w.iris==2){r=520;g=560;v=260;}mixed_into(c,r,g,v,1024);}if(s>64000){mixed_into(c,20,18,18,1024);}}}
+        else if(tissue==TOOTH_){kind=0;mixed_into(c,2300,2050,1500,1024);}
+        else if(tissue==SKIN_||tissue==LIP){k.look(p.x,p.y,p.z);int me=(m*k.melanin)>>16;int bl=(72*k.blood)>>16;for(int v=0;v<3;v+=1){int a=back_out(me,bl,v);int e=back_out(me*2/5,bl*3+110,v);c[v]=a+(((e-a)*k.lip)>>16);}
+            // Dust and three days in the open lie on all of it.
+            mixed_into(c,1500,1060,640,120+((fx_noise(p.x,p.y,p.z,13,w.seed+5)+ONE)*130/131072));
+            int area=0;int high=0;int q=cell_of(p);if(q>=0){for(int e=0;e<7;e+=1){int at_=q;if(e==1){at_-=1;}if(e==2){at_+=1;}if(e==3){at_-=WX;}if(e==4){at_+=WX;}if(e==5){at_-=WX*WY;}if(e==6){at_+=WX*WY;}if(at_>=0&&at_<f.area.len()){area+=f.area[at_];high+=f.high[at_];}}}
+            int part=fx_min(area/7*100/GRID/GRID/60,1000);if(part>0){up=high/fx_max(area,1)*64*fx_min(part*3/2,1024)/1024*7/10;mixed_into(c,w.mane.red/8,w.mane.green/8,w.mane.blue/8,part);if(part>560){kind=3;}}}
+        else{mixed_into(c,420,130,110,1024);}
+        t.add($"{(p.x+((n.x*up)>>16))*10/MM},{(p.y+((n.y*up)>>16))*10/MM},{(p.z+((n.z*up)>>16))*10/MM},{n.x/4},{n.y/4},{n.z/4},{(kind<<24)|rgb_(c[0],c[1],c[2])}\n");}
+    for(int i=0;i<o.t.len();i+=3){t.add($"{o.t[i]},{o.t[i+1]},{o.t[i+2]}\n");}return t.all();}
+int main(){
+    List<Tainted> a=args(1,2,2);int who=-1;if(a.len()==1){if(let v=validate_int(a[0])){who=v;}}if(who<0||who>11){return 2;}Looks_ w=trooper_face(who);
+    if(let d=host_start_directory("write,create")){Face_ h=new Face_{who:w,p:in_manner(charging(who),w.manner),skin:clay(SKIN_)};List<Clay> all=whole_head(h);List<Clay> l=new List<Clay>();for(int i=0;i<all.len();i+=1){if(all[i].tissue!=COTTON){l.push(all[i]);}}
+        Bricks b=bricks_of(l,spot(-134,-208,-120),spot(134,146,120),10);Complexion k=complexion_of(h);List<Iris> e=new List<Iris>();e.push(gaze(h,1));e.push(gaze(h,-1));Net n=surface(b);println($"{who}: {w.age.years()} years, {n.v.len()/3} corners");
+        if(dir_write_csv(d,"head.csv",told_(n,b,k,hairs_of(h,b,k),e,w))==0){return 0;}}
+    return 1;}
