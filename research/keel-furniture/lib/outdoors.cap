@@ -1,14 +1,14 @@
 // Keel furniture: outdoors. Furniture set down in the horses' country, so that keel-twin's dry-ground renderer can draw both together.
 //
-//   set_down(scene,covered_box(),-1200,0,0,90,6);      x, y and z in mm, degrees, and how fine its grain is worked, mm
+//   put_outdoors(scene,covered_box(),-1200,0,0,90,6);      x, y and z in mm, degrees, and how fine its grain is worked, mm
 //
 // That renderer knows hide and hair and earth but not oak or linen. So the grain is worked out beforehand and laid on the mesh corner by
 // corner: the look of the wood is then part of the shape, and any engine that can draw a coloured mesh can draw it.
-export void set_down<T: Furniture<T>>(Scene s,T thing,int x,int y,int z,int degrees,int fine){laid_down(s,thing.piece().f,x,y,z,degrees,fine);}
+export void put_outdoors<T: Furniture<T>>(Scene s,T thing,int x,int y,int z,int degrees,int fine){lay_outdoors(s,thing.piece().f,x,y,z,degrees,fine);}
 int shown_as_(List<int> lin,int v){int lo=0;int hi=255;while(lo<hi){int m=(lo+hi)/2;if(lin[m]<v){lo=m+1;}else{hi=m;}}return lo;}
 const int SHARE=65536;                            // the whole of a triangle, shared between its corners
 // Each triangle is halved across its longest side until no side is longer than fine; two that share a side halve it alike, so no crack opens.
-export void laid_down(Scene s,Carved f,int x,int y,int z,int degrees,int fine){
+export void lay_outdoors(Scene s,Carved f,int x,int y,int z,int degrees,int fine){
     Grain g=grain();int a=degrees*WHOLE_TURN/360;int co=fine_cos(a);int si=fine_sin(a);int step=m_max(fine,2)*PER_MM;
     for(int t=0;t<f.of_.len();t+=1){List<int> c=new List<int>();for(int i=0;i<3;i+=1){c.push(f.tri[t*3+i]*3);}Stock_ q=f.parts[f.of_[t]];List<int> k=f.grain;int i0=c[0];int i1=c[1];int i2=c[2];
         int d0=k[i1]-k[i0];int d1=k[i1+1]-k[i0+1];int d2=k[i1+2]-k[i0+2];int h0=k[i2]-k[i0];int h1=k[i2+1]-k[i0+1];int h2=k[i2+2]-k[i0+2];int d01=m_abs(d0*h1-d1*h0);int d02=m_abs(d0*h2-d2*h0);int d12=m_abs(d1*h2-d2*h1);

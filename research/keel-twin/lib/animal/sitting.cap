@@ -1,6 +1,6 @@
 // Keel library: animal/sitting. A horse sitting down like a dog, with its nose at a table.
 //
-//   Bones b=sitting(horse,565);      565: how high its lips are held, mm
+//   Bones b=sitting_down(horse,565);      565: how high its lips are held, mm
 //   Portrait p=bodied(horse,b,10,420,roots());  rested_on_ground(p.s);  bound(p.s);
 //
 // After a photograph: Palestine, about 1918, Australian War Memorial P00812.015, a light horseman and his horse at a meal. In it the
@@ -10,17 +10,17 @@
 const int LOWEST_TIP=20;const int HIGHEST_TIP=62;
 int level_leg_(int along,int up){return m_isqrt(m_max(along*along-up*up,0));}
 // How high the lowest flesh of the hindquarters hangs: under the buttock, the thigh and the croup.
-int seat_(Bones b){int t=b.h.trunk;int a=b.rump(527,1364,0).y-150*t/1000;a=m_min(a,b.rump(758,1240,0).y-74*t/1000);a=m_min(a,b.rump(790,1330,0).y-50*t/1000);return m_min(a,b.rump(700,1370,0).y-120*t/1000);}
+int rump_low_(Bones b){int t=b.h.trunk;int a=b.rump(527,1364,0).y-150*t/1000;a=m_min(a,b.rump(758,1240,0).y-74*t/1000);a=m_min(a,b.rump(790,1330,0).y-50*t/1000);return m_min(a,b.rump(700,1370,0).y-120*t/1000);}
 P3 stepped_(P3 a,int angle,int long_){return p3(a.x-long_*sin_fine(angle)/16384,a.y-long_*cos_fine(angle)/16384,a.z);}
 struct Reach_ { int cannon;int radius;int humerus;int pastern;int coffin;int fetlock; }
-Reach_ reach_(Horse h){int L=h.leg;int p=h.by(121*L/1000,FIT_PASTERN);int c=76*L/1000;return new Reach_{cannon:h.by(290*L/1000,FIT_CANNON),radius:h.by(445*L/1000,FIT_RADIUS),humerus:h.by(288*h.trunk/1000*h.growth.arm/1000,FIT_HUMERUS),pastern:p,coffin:c,fetlock:c+p*cos_fine(deg(38))/16384};}
+Reach_ fore_reach_(Horse h){int L=h.leg;int p=h.by(121*L/1000,FIT_PASTERN);int c=76*L/1000;return new Reach_{cannon:h.by(290*L/1000,FIT_CANNON),radius:h.by(445*L/1000,FIT_RADIUS),humerus:h.by(288*h.trunk/1000*h.growth.arm/1000,FIT_HUMERUS),pastern:p,coffin:c,fetlock:c+p*cos_fine(deg(38))/16384};}
 P3 shoulder_(Bones b,int side){Horse h=b.h;P3 r=b.body(-492,1500,82*side);P3 a=stepped_(r,b.pitch+deg(17)-h.fit[FIT_SLOPE]*65536/3600,h.by(488*h.trunk/1000,FIT_BLADE));a.z=158*side*h.trunk/1000*h.kind.wide/1000;return a;}
-const int LEAN=15;                                // degrees the straight forelegs lean ahead
+const int SAT_LEAN=15;                                // degrees the straight forelegs lean ahead
 Leg sat_fore_(Bones b,int foot){
-    Horse h=b.h;int side=1;if(foot==RF){side=-1;}Reach_ q=reach_(h);P3 root=b.body(-492,1500,82*side);P3 a=shoulder_(b,side);int zf=136*side*h.trunk/1000*h.kind.wide/1000;
-    int straight=q.radius+q.cannon;int ey=q.fetlock+straight*cos_fine(deg(LEAN))/16384;int down=m_clamp(a.y-ey,q.humerus*15/100,q.humerus);P3 e=p3(a.x+level_leg_(q.humerus,down),a.y-down,150*side*h.trunk/1000*h.kind.wide/1000);
-    P3 knee=stepped_(e,deg(LEAN),q.radius);knee.z=(zf*2+e.z)/3;P3 fet=stepped_(knee,deg(LEAN),q.cannon);fet.z=zf;P3 cof=stepped_(fet,deg(38),q.pastern);cof.z=zf;
-    return new Leg{root:root,a:a,b:e,c:knee,d:fet,e:cof,tip:0,cannon:deg(LEAN),down:true,load:24000,short_:m_max(cof.y-q.coffin,0)};
+    Horse h=b.h;int side=1;if(foot==RF){side=-1;}Reach_ q=fore_reach_(h);P3 root=b.body(-492,1500,82*side);P3 a=shoulder_(b,side);int zf=136*side*h.trunk/1000*h.kind.wide/1000;
+    int straight=q.radius+q.cannon;int ey=q.fetlock+straight*cos_fine(deg(SAT_LEAN))/16384;int down=m_clamp(a.y-ey,q.humerus*15/100,q.humerus);P3 e=p3(a.x+level_leg_(q.humerus,down),a.y-down,150*side*h.trunk/1000*h.kind.wide/1000);
+    P3 knee=stepped_(e,deg(SAT_LEAN),q.radius);knee.z=(zf*2+e.z)/3;P3 fet=stepped_(knee,deg(SAT_LEAN),q.cannon);fet.z=zf;P3 cof=stepped_(fet,deg(38),q.pastern);cof.z=zf;
+    return new Leg{root:root,a:a,b:e,c:knee,d:fet,e:cof,tip:0,cannon:deg(SAT_LEAN),down:true,load:24000,short_:m_max(cof.y-q.coffin,0)};
 }
 Leg sat_hind_(Bones b,int foot){
     Horse h=b.h;int side=1;int more=0;if(foot==RH){side=-1;more=34;}int L=h.leg;P3 root=b.rump(527,1364+h.fit[FIT_HIP],118*side);int wide=h.trunk*h.kind.wide/1000;
@@ -29,10 +29,10 @@ Leg sat_hind_(Bones b,int foot){
     P3 st=stepped_(root,deg(104),fem);st.z=(268+more)*side*wide/1000;int hy=70*L/1000;P3 ho=p3(st.x+level_leg_(tib,st.y-hy),hy,(276+more)*side*wide/1000);int fy=52*L/1000;P3 fe=p3(ho.x-level_leg_(can,hy-fy),fy,(292+more)*side*wide/1000);
     P3 co=stepped_(fe,deg(100),pas);co.z=(300+more)*side*wide/1000;return new Leg{root:root,a:root,b:st,c:ho,d:fe,e:co,tip:-deg(62),cannon:deg(87),down:true,load:9000,short_:0};
 }
-export Bones sitting(Horse h,int lips){
-    Bones b=h.posed(h.gaits(millimetres_a_second(0)),0);b.tuck=deg(26);b.wind=0;Reach_ q=reach_(h);
+export Bones sitting_down(Horse h,int lips){
+    Bones b=h.posed(h.gaits(millimetres_a_second(0)),0);b.tuck=deg(26);b.wind=0;Reach_ q=fore_reach_(h);
     // Tip the trunk until the upper arm, hanging from the shoulder, comes to the top of a straight leg.
-    int want=q.fetlock+(q.radius+q.cannon)*cos_fine(deg(LEAN))/16384+q.humerus*22/100;int lo=deg(LOWEST_TIP);int hi=deg(HIGHEST_TIP);for(int i=0;i<12;i+=1){int m=(lo+hi)/2;b.pitch=m;b.rise=0;b.rise=-seat_(b);if(shoulder_(b,1).y<want){lo=m;}else{hi=m;}}
+    int want=q.fetlock+(q.radius+q.cannon)*cos_fine(deg(SAT_LEAN))/16384+q.humerus*22/100;int lo=deg(LOWEST_TIP);int hi=deg(HIGHEST_TIP);for(int i=0;i<12;i+=1){int m=(lo+hi)/2;b.pitch=m;b.rise=0;b.rise=-rump_low_(b);if(shoulder_(b,1).y<want){lo=m;}else{hi=m;}}
     List<Leg> l=new List<Leg>();for(int f=0;f<4;f+=1){if(f<LH){l.push(sat_fore_(b,f));}else{l.push(sat_hind_(b,f));}}b.legs=l;
     b.nose=deg(80);lo=deg(-50);hi=deg(60);for(int i=0;i<12;i+=1){int m=(lo+hi)/2;b.neck=m;if(lips_(b).y<lips){lo=m;}else{hi=m;}}
     b.saddle=b.body(-190,1500,0);int out_=290*h.trunk/1000*h.kind.wide/1000+30;P3 s=b.body(-250,1010,0);b.near_iron=p3(s.x,s.y,out_);b.off_iron=p3(s.x,s.y,-out_);b.poll=neck_at(b,65536);b.bit=in_head(b,470,118,0);return b;
