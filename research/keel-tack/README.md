@@ -38,11 +38,11 @@ mounted 0 0 1360 5 0 1 960 1           # here: him on the horse   -> mounted-000
 
 All three run in the same folder. `lib/rider.cap` checks every number of a figure file, and refuses one that is cut short.
 
-**Nothing of a rider is ever inside the horse.** Three things see to it:
+**Nothing of a rider is ever inside the horse.** Three things see to it, in this order:
 
-1. **His pose.** His knees swing out round the barrel, his legs hold the irons away from it, and the leathers are taken up to suit his height.
-2. **His outline.** Every corner of him and his clothes is held against the horse's own flesh and against the saddle and all that is strapped to it, as they stand at that moment. Whatever would be inside is brought out to the surface, and a triangle that would still cut the corner is cut finer so that it bends round.
-3. **A last look.** Every corner, edge and face is then looked at again. If anything is still inside, `mounted` says where and stops: it does not draw it.
+1. **The horse is solid to his legs.** `programs/perch.cap` writes the outline of the horse with its saddle and all that is strapped to it, and `research/keel-cloth` pushes thigh, shin and boot out of that outline at every moment of the drill. A leg that cannot be got out stops the program there.
+2. **His legs are looked at again here,** against the horse's own flesh and kit, before anything is moved. If one is more than 6 mm further in than soft flesh gives, `mounted` stops: it does not draw it, and it does not move the leg to hide it. An earlier version did move it, by as much as 182 mm, and so passed a film in which his right leg went through the horse.
+3. **His clothes** are then laid on the surface: a corner that would be inside is brought out, and a triangle that would still cut the corner is cut finer. Every corner, edge and face is looked at once more, and anything still inside is not drawn.
 
 In the film of the whole drill, 273 frames, none was refused.
 
@@ -68,7 +68,7 @@ In the film of the whole drill, 273 frames, none was refused.
 
 ## Checked
 
-`programs/tack_checks.cap`, thirteen checks:
+`programs/tack_checks.cap`, fourteen checks:
 
 | Check | Result |
 |---|---|
@@ -79,6 +79,7 @@ In the film of the whole drill, 273 frames, none was refused.
 | Leather: rubbed by a knee, along a worn edge, under dust | Darker, paler, paler |
 | A rider's figure cut short at any place | Refused |
 | Balls, planks and sheets pushed into twelve horses at 80 places | 61 came right out, 19 were refused, none would be drawn inside |
+| 192 riders with a leg through a horse, 96 with their legs over or beside one | All 192 caught and none drawn; none of the 96 refused |
 | Side bars and seat | 607 by 375 mm |
 | Thoroughbred, Clydesdale, Shetland and a two-year-old | It lies on them too |
 
