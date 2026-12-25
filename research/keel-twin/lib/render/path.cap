@@ -18,6 +18,7 @@ export const int SUN_ROOMS=65536;export const int SUN_ROOM=27;const int PIXEL_RO
 const int THIN=4;const int ENOUGH=24;const int PATCHES=262144;const int PATCH_WIDE=3000;const int APART=5000;
 const int LOOKS=25;const int LAWN=1024;const int BLADE_SEEN=9;const int BLADE_LOST=26;                      // seen: so many mm of lawn to a pixel and every ray looks for blades; lost: and none does
 const int FEW=13;const int FEW_WAYS=7;                                                         // see learn_lamps
+const int STRANDS=420;                            // how much of the sun a head of hair gives back, of what one strand would, thousandths: set by eye
 export struct Eye {
     Scene s;Tree t;Heaven sky;Sea sea;Roots root;Livery coat;int speed;int half;int beam;int bow_high;
     List<int> lin;List<int> gauss;List<int> web;List<int> film;List<int> cosine;
@@ -79,7 +80,7 @@ export struct Eye {
             if(g.g<1500){if(straw<34){self.ar=1250;self.ag=1000;self.ab=420;}else{int warm=(dice(own,3)-480)*30/100;self.ar+=self.ar*warm/500;self.ag+=self.ag*warm/2500;}}
             self.ar=self.ar*f/600;self.ag=self.ag*f/600;self.ab=self.ab*f/600;self.rough=620;self.f0=300;return;}
         int ta=s.tex[a];int tb=s.tex[b];int tc=s.tex[c];int u=((ta&65535)*wa+(tb&65535)*wb+(tc&65535)*wc)/1024;int v=((ta>>16)*wa+(tb>>16)*wb+(tc>>16)*wc)/1024;k.look(mat,s.col[a],s.col[b],s.col[c],wa,wb,wc,u,v,l.seed,m_max(dist/1500,1));
-        self.ar=k.r;self.ag=k.g;self.ab=k.b;self.rough=k.rough;self.f0=k.shine;self.threads=mat==FLESH&&(s.col[a]&255)==THREADS;
+        self.ar=k.r;self.ag=k.g;self.ab=k.b;self.rough=k.rough;self.f0=k.shine;self.threads=mat==FLESH&&(s.col[a]&255)==THREADS;if(self.threads){self.ar=self.ar*STRANDS/1000;self.ag=self.ag*STRANDS/1000;self.ab=self.ab*STRANDS/1000;}      // strands shade one another, which a head's own slope cannot tell
         // Close-fitting cloth still draws into small folds, slantwise round the body, deeper where it is slack. And skin is not a mirror of itself: it has a fine grain and a little sweat on it.
         if(mat==KITTED&&dist<26000){int m=u/70;int h=v/8;int q=m*8+h*3+l.seed*900;int r=h*8/3-m;int f0=self.fall(q,r,900);int g1=self.fall(q+60,r,900)-f0;int g2=self.fall(q,r+60,900)-f0;int e0=self.fall(q*2+5000,r,520);g1+=(self.fall(q*2+5060,r,520)-e0)/2;int deep=62;if(((s.col[a]>>16)&255)==SOCK_PART){deep=20;}int gx=-self.nz*g1/16;int gz=self.nx*g1/16;self.face(self.nx+gx*deep/1024,self.ny+g2*deep,self.nz+gz*deep/1024);}
         if(mat==FLESH&&(s.col[a]&255)==0){int sweat=self.fall(x*3,y*3+z*3,90);self.rough=600-sweat*24/100;if(dist<9000){int q=self.fall(x*9,y*9+z*9,60);self.face(self.nx+(self.fall(x*9+20,y*9+z*9,60)-q)*7,self.ny+(self.fall(x*9,y*9+z*9+20,60)-q)*7,self.nz);}}
