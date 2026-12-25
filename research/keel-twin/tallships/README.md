@@ -19,6 +19,18 @@ All four, by following light (16 samples): Duyfken, Endeavour, Lady Nelson and N
 
 ![The first four](../images/tall-ships.jpg)
 
+## Sailing them live
+
+`build_web.sh` makes a page that sails all four on Port Phillip Bay, in K7's renderer, into `build/web`. Serve that folder and open `tall-ships.html`. It needs Emscripten.
+
+- `../lib/sail/figures.cap` works out what the sea and wind need to know from the ship as drawn: cloth, weight, stiffness, drag, and where her people stand.
+- `../lib/sail/underway.cap` sails her: helm, trim, tacking, wearing, missed stays, leeway, heel and way astern. The page only steers it and draws.
+- Her sails are drawn six times, for three trims on two tacks. The braces are hauled when the yards come round, by people with the line in their hands.
+- `../lib/sail/trim.cap` braces each yard and lets out each boom **only until it would touch the shrouds**. Lower yards stop at about 19 to 23 degrees; the wind they can lie to is not worked out from this.
+
+Two programs hold every ship to it, in all six sets, and `check.sh` runs both: `tallship_clips` follows every edge of the standing rigging through the sails and spars;
+`tallship_clear` measures everybody, in every pose they take, against the ship, her lines and each other.
+
 ## How a ship is made
 
 1. **Find the figures.** Length between stem and sternpost, length of keel, beam, draught, displacement, and whatever is given of masts, yards, sail area and
@@ -39,6 +51,7 @@ All four, by following light (16 samples): Duyfken, Endeavour, Lady Nelson and N
 - **Lady Nelson** and **Notorious** needed no new parts. The three ships after Duyfken took about five minutes together, reading included.
 - **Fitting them out** (guns, boats, deck gear, blocks, crew) was done once, for all four; the next ship only lists what she has.
 - A deck was planked only 3.2 m either side of the middle, so Endeavour's showed black at the edges. Look at the widest ship as well as the first.
+- **Sailing them** showed what still pictures had hidden: most yards went through a mast or a shroud, and lateen yards hung on one side whatever the wind. Run `tallship_clips` on a new ship before looking at her.
 - The weight check found a real mistake: some timbers have a soaked weight on record and some only a dry one, and mixing them made Huon pine heavier than oak.
   All are now taken dry.
 
@@ -52,7 +65,9 @@ All four, by following light (16 samples): Duyfken, Endeavour, Lady Nelson and N
 - **Colours are only partly sourced.** Duyfken's follow the painting guide of a kit of the replica. Notorious is finished in oil and tar, as printed. Endeavour's
   and Lady Nelson's are from memory and need checking against photographs.
 - **Deck layouts are by eye.** What each ship carries is partly printed; where it stands is not.
-- **They are pictures and figures, not yet a voyage.** Enterprize can be watched sailing live; these cannot.
+- **How hard the sails pull at each angle to the wind is by eye**, and so is how fast each ship turns. Weight, drag and stiffness are worked out. The wind on the bay is made up.
+- **The live page has been tried only in Chromium, without a graphics card.** Speed on a real computer or telephone is not known.
+- Running lines are not held clear of the shrouds or each other, and yards change from one trim to the next at a step. The tiller and wheel do not turn.
 - Standing in until `keel-materials` has them: European oak, celery top pine, Monterey cypress, flax canvas and Duradon.
 
 Sources: [Duyfken](https://sea.museum/duyfken), [Endeavour](https://sea.museum/whats-on/our-fleet/hmb-endeavour/ship-specifications),

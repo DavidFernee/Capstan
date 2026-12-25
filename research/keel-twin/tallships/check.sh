@@ -4,7 +4,9 @@
 set -eu
 cd "$(dirname "$0")/../../.."; N=research/keel-twin; mkdir -p "$N/build"
 . "$N/sources.sh"; . "$N/tallships/sources.sh"
-for p in tallship_checks tallship_photo; do
+for p in tallship_checks tallship_photo tallship_clips tallship_clear; do
     build/capstanc-native native --strict --release --root . --rt lib/native/rt.cap -o "$N/build/$p" $TALLSHIPS "$N/programs/$p.cap"; chmod 700 "$N/build/$p"
 done
 "$N/build/tallship_checks"
+# Nothing goes through anything: sails and spars through rigging, or anybody through the ship, her lines or each other.
+for p in tallship_clips tallship_clear; do for i in 0 1 2 3; do echo "$p $i"; done; done | xargs -P4 -L1 sh -c '"$0/$1" "$2"' "$N/build"

@@ -1,0 +1,21 @@
+#!/bin/sh
+# The page that sails the tall ships live, into build/web: open build/web/tall-ships.html from any web server.
+# Needs `make native`, Emscripten (tested with 3.1.6), a C compiler, node and python3 with numpy. A few minutes.
+#   research/keel-twin/tallships/build_web.sh          from anywhere
+set -eu
+cd "$(dirname "$0")/../../.."; N=research/keel-twin; . "$N/sources.sh"; . "$N/tallships/sources.sh"; B=$N/build; W=$B/web; P=$B/packs; mkdir -p "$W" "$P"; H=research/keel-k7
+make_() { out=$1; shift; build/capstanc-native native --strict --release --root . --rt lib/native/rt.cap -o "$B/$out" "$@"; chmod 700 "$B/$out"; }
+make_ tallship_pack $PACKING "$N/programs/tallship_pack.cap"; make_ tallship_sail $SAILING "$N/programs/tallship_sail.cap"; make_ k7-pack $(python3 $H/sources.py pack)
+# One voyage, three builds, the same numbers.
+build/capstanc build --strict --release --root . -o "$B/tallship_sail.c" $SAILING "$N/programs/tallship_sail.cap"
+cc -O2 -std=gnu11 -w -Iruntime "$B/tallship_sail.c" -o "$B/tallship_sail-c"
+emcc -O2 -w -DTALLSHIP_TRACE -DK7_ARENA=100663296 -I$H/web/shim -I"$B" -o "$B/tallship_trace.js" "$N/tallships/web/tallship_web.c" -s INITIAL_MEMORY=134217728 -s SINGLE_FILE=1 -s ENVIRONMENT=node 2>/dev/null
+"$B/tallship_sail" > "$B/sail-native.txt"; "$B/tallship_sail-c" > "$B/sail-c.txt"; node --no-experimental-fetch "$B/tallship_trace.js" > "$B/sail-wasm.txt"
+cmp "$B/sail-native.txt" "$B/sail-c.txt"; cmp "$B/sail-native.txt" "$B/sail-wasm.txt"; echo "PASS: a tall ship's voyage, $(wc -l < "$B/sail-native.txt") checkpoints identical in the native, C and WebAssembly builds"
+python3 $H/tools/embed.py
+emcc -O3 -w -I$H/web/shim -I"$B" -o "$W/k7web.js" $H/web/k7_web.c "$N/tallships/web/tallship_web.c" $H/host/k7_core.c $H/host/k7_admit.c -s MIN_WEBGL_VERSION=2 -s MAX_WEBGL_VERSION=2 -s SINGLE_FILE=1 -s MODULARIZE=1 -s EXPORT_NAME=K7 -s INITIAL_MEMORY=67108864 -s ALLOW_MEMORY_GROWTH=1 -s ENVIRONMENT=web -s EXPORTED_FUNCTIONS=_malloc,_free,_main -s EXPORTED_RUNTIME_METHODS=GL,UTF8ToString 2>/dev/null
+{ for n in bay westgate gem; do echo "$n k7-pack $n light"; done; for n in strand dolphin albatross; do echo "$n k7-pack $n"; done; for i in 0 1 2 3 4 5 6 7; do echo "crew$i tallship_pack crew$i light"; done
+  for i in 0 1 2 3; do for p in hull port0 port1 port2 star0 star1 star2; do echo "f$i-$p tallship_pack $i $p"; echo "s$i-$p tallship_pack $i $p light"; done; done; } |
+  B="$B" xargs -P4 -L1 sh -c 'o=$0; p=$1; shift; "$B/$p" "$@" > "$B/packs/$o.k7" && python3 '$H'/tools/shrink.py "$B/packs/$o.k7" | gzip -9n | base64 -w 120 > "$B/web/$o.k7.txt"'
+for i in 0 1 2 3; do "$B/tallship_pack" $i figures; done | python3 "$N/tallships/web/fill.py" "$N/tallships/web/tall-ships.html" > "$W/tall-ships.html"
+cp $H/web/coast.json "$W/"; ls "$W" | wc -l

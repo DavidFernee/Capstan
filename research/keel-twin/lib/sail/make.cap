@@ -1,0 +1,38 @@
+// Digital twins: sail/make. What a tall ship is to the sea and the wind, as plain numbers: worked out by sail/figures from the ship as drawn,
+// written on one line, and read back by whatever sails her (sail/underway).
+export struct Sailor { int who;int x;int y;int z;int turned;int kind;P3 lead; }   // where one of her people stands, in the ship's axes; turned: 4096 to the turn; lead: the block aloft that the line comes from, for those who haul; where the right hand holds the helm, for whoever steers
+export struct Make {
+    int square;int fore_aft;                      // cloth, thousandths of a square metre
+    int kg;int lean;                              // lean: how far she lies over with 10 m/s on the beam and all sail drawing, thousandths of a radian
+    int long_;int beam;int draught;int high;      // mm: on the water, across, down, and up to her highest truck
+    List<int> drag;                               // newtons at every 250 mm/s from a standstill
+    List<Sailor> people;
+}
+export const int DRAG_STEP=250;export const int DRAG_STEPS=25;
+// Push of air on flat cloth, newtons: half its density (1.225 kg/m3) times area times speed squared. area in thousandths of m2, wind in mm/s.
+export int push_of(int area,int wind){return area*(wind/100)/1000*(wind/100)*6125/1000000;}
+// The yards of a square rig brace round only until they meet the shrouds, so she draws nothing nearer than some six points; a lateen or a gaff goes closer.
+export int pull_of_square(int a){if(a<400){return -350;}if(a<620){return -350+(a-400)*350/220;}if(a<900){return (a-620)*800/280;}if(a<1300){return 800+(a-900)*300/400;}return 1100-(a-1300)*100/500;}
+export int pull_of_fore_aft(int a){if(a<330){return -60;}if(a<450){return (a-330)*350/120;}if(a<900){return 350+(a-450)*600/450;}if(a<1250){return 950;}return 950-(a-1250)*400/550;}
+export int sideways(int a){if(a<300){return 200+a*2;}if(a<700){return 800+(a-300)/2;}return m_max(1000-(a-700)*1000/1000,0);}
+
+export int drag_at(Make m,int v){int k=m_clamp(v/DRAG_STEP,0,DRAG_STEPS-2);return m.drag[k]+(m.drag[k+1]-m.drag[k])*(v-k*DRAG_STEP)/DRAG_STEP;}
+// Newtons ahead, for a wind felt at so many mm/s from a tenths of a degree on the bow, the sails drawing so well.
+export int driven_by(Make m,int wind,int a,int draws){int s=pull_of_square(a);int f=pull_of_fore_aft(a);int full=push_of(m.square,wind)*s/1000+push_of(m.fore_aft,wind)*f/1000;if(full<0){return full;}return full*draws/1000;}
+export int close_hauled(Make m){if(m.square>m.fore_aft){return 750;}return 560;}
+// The speed she comes to and keeps, mm/s, with the wind so strong and so far off her bow (the true wind; tenths of a degree), steering straight.
+export int keeps_up(Make m,int gale,int a){int v=0;for(int t=0;t<4000;t+=1){int ax=gale*m_cos(a*4096/3600)/16384+v/1000;int ay=gale*m_sin(a*4096/3600)/16384;int blow=m_isqrt(ax*ax+ay*ay);int c=ax*1000/m_max(blow,1);int on=1800;for(int k=0;k<1800;k+=10){if(m_cos(k*4096/3600)*1000/16384<=c){on=k;break;}}
+    int hold=drag_at(m,v/1000);if(v<0){hold=-drag_at(m,-v/1000)*3;}v+=(driven_by(m,blow,on,1000)-hold)*90909/(m.kg/1000+1)/200;}return v/1000;}
+// The numbers as sail/figures writes them.
+export Make make_from(List<int> a){
+    List<int> d=new List<int>();for(int i=0;i<DRAG_STEPS;i+=1){d.push(a[8+i]);}int at_=8+DRAG_STEPS;int n=a[at_];List<Sailor> p=new List<Sailor>();for(int i=0;i<n;i+=1){int o=at_+1+i*9;p.push(new Sailor{who:a[o],x:a[o+1],y:a[o+2],z:a[o+3],turned:a[o+4],kind:a[o+5],lead:p3(a[o+6],a[o+7],a[o+8])});}
+    return new Make{square:a[0],fore_aft:a[1],kg:a[2],lean:a[3],long_:a[4],beam:a[5],draught:a[6],high:a[7],drag:d,people:p};
+}
+// Somebody at their task, in their own axes. Whoever steers has both hands on what is there: on a tiller, beside it and facing forward;
+// on a wheel, beside it and facing across the ship, a hand on the rim either side of the top, and looking ahead.
+export Posture at_task(Actor a,int kind,int t,P3 stands,int turned,P3 hold){
+    Posture p=a.work(kind,t,p3(-420,1010,-60));if(kind!=HELM||(hold.x==0&&hold.y==0)){return p;}
+    P3 other=p_add(hold,-150,30,0);if(turned!=0){other=p_add(hold,0,250,-160);p.twist=0;p.hip=p3(-20,p.hip.y,20);p.chest=p3(-45,p.chest.y,25);p.foot_l=p3(20,90,190);p.foot_r=p3(20,90,-150);p.look=620;}
+    p.right=seen_by(p_sub(hold,stands),turned);p.left=seen_by(p_sub(other,stands),turned);return p;
+}
+P3 seen_by(P3 d,int turned){int c=m_cos(turned&4095);int s=m_sin(turned&4095);return p3((d.x*c+d.z*s)/16384,d.y,(d.z*c-d.x*s)/16384);}

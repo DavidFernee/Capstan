@@ -1,0 +1,37 @@
+// Nobody aboard a tall ship goes through anything. Every one of her people, in every pose they take, is measured against every triangle of
+// the ship and of her sails on both tacks and in all three trims, and against each other. Status 1 if anybody touches what they should not.
+// A body is taken as limbs of a given thickness round its joints (motion's solve). Hands may touch, since they hold things; soles stand on the deck.
+struct Limb { int a;int b;int r; }
+List<Limb> limbs(){List<int> n=nums("0 1 125 1 2 62 2 17 85 3 4 45 4 5 38 6 7 45 7 8 38 9 10 75 10 11 50 13 14 75 14 15 50");List<Limb> l=new List<Limb>();for(int i=0;i<n.len();i+=3){l.push(new Limb{a:n[i],b:n[i+1],r:n[i+2]});}return l;}
+int dotted(P3 a,P3 b){return a.x*b.x+a.y*b.y+a.z*b.z;}
+int to_line(P3 p,P3 a,P3 b){P3 d=p_sub(b,a);int l=dotted(d,d);if(l<1){return m_len(p_sub(p,a));}int k=m_clamp(dotted(p_sub(p,a),d)*4096/l,0,4096);return m_len(p_sub(p,p_mix(a,b,k,4096)));}
+// From a point to a triangle, mm.
+int to_triangle(P3 p,P3 a,P3 b,P3 c){
+    P3 n=p_cross(p_sub(b,a),p_sub(c,a));if(m_abs(n.x)+m_abs(n.y)+m_abs(n.z)<4){return m_min(to_line(p,a,b),to_line(p,b,c));}n=p_unit(n);int off=dotted(p_sub(p,a),n)/16384;P3 q=p3(p.x-n.x*off/16384,p.y-n.y*off/16384,p.z-n.z*off/16384);
+    bool in_=dotted(p_cross(p_sub(b,a),p_sub(q,a)),n)>=0&&dotted(p_cross(p_sub(c,b),p_sub(q,b)),n)>=0&&dotted(p_cross(p_sub(a,c),p_sub(q,c)),n)>=0;if(in_){return m_abs(off);}
+    return m_min(to_line(p,a,b),m_min(to_line(p,b,c),to_line(p,c,a)));
+}
+struct Outline { string what;List<P3> at_;List<int> r;P3 lo;P3 hi; }
+P3 placed(Sailor s,P3 p){int c=m_cos(s.turned&4095);int d=m_sin(s.turned&4095);return p3(s.x+(p.x*c-p.z*d)/16384,s.y+p.y,s.z+(p.x*d+p.z*c)/16384);}
+Outline body_as(Sailor s,int kind,int t){
+    Build b=crew_build(s.who);List<int> j=new List<int>(54,0);at_task(actor(s.who,b),kind,t,p3(s.x,s.y,s.z),s.turned,s.lead).solve(j,0,b);Outline o=new Outline{what:$"person {s.who} doing {kind}",at_:new List<P3>(),r:new List<int>(),lo:p3(1000000,1000000,1000000),hi:p3(-1000000,-1000000,-1000000)};
+    List<Limb> l=limbs();for(int i=0;i<l.len();i+=1){P3 a=placed(s,joint_of(j,0,l[i].a));P3 e=placed(s,joint_of(j,0,l[i].b));for(int k=0;k<5;k+=1){if((l[i].b==5||l[i].b==8)&&k>3){continue;}P3 p=p_mix(a,e,k,4);o.at_.push(p);o.r.push(l[i].r);
+        o.lo=p3(m_min(o.lo.x,p.x-150),m_min(o.lo.y,p.y-150),m_min(o.lo.z,p.z-150));o.hi=p3(m_max(o.hi.x,p.x+150),m_max(o.hi.y,p.y+150),m_max(o.hi.z,p.z+150));}}return o;
+}
+P3 corner_at(Soup s,int i,int c){return p3(s.t[i+3+c*5],s.t[i+4+c*5],s.t[i+5+c*5]);}
+// How deep the ship goes into somebody, mm, and where. More than a shirt's thickness counts.
+int into(Outline b,Soup s,List<P3> where){int worst=0;for(int i=0;i<s.t.len();i+=18){int x0=s.t[i+3];if(x0<b.lo.x-6000||x0>b.hi.x+6000){continue;}P3 p=corner_at(s,i,0);P3 q=corner_at(s,i,1);P3 r=corner_at(s,i,2);
+        if(m_max(p.x,m_max(q.x,r.x))<b.lo.x||m_min(p.x,m_min(q.x,r.x))>b.hi.x||m_max(p.y,m_max(q.y,r.y))<b.lo.y||m_min(p.y,m_min(q.y,r.y))>b.hi.y||m_max(p.z,m_max(q.z,r.z))<b.lo.z||m_min(p.z,m_min(q.z,r.z))>b.hi.z){continue;}
+        for(int k=0;k<b.at_.len();k+=1){int d=b.r[k]-to_triangle(b.at_[k],p,q,r);if(d>worst){worst=d;where[0]=b.at_[k];}}}return worst;}
+int main(){
+    int bad=0;int good=0;List<P3> where=new List<P3>();where.push(p3(0,0,0));List<Tainted> a=args(1,4,8);
+    for(int n=0;n<TALLSHIPS;n+=1){if(a.len()>0&&a[0]!=$"{n}"){continue;}Tallship q=tallship(n);match(lines_of(q)){case Refused_lines(_w){bad+=1;}case Drawn(h,_f,_l){match(worked_out(q,h)){case Cannot(_w){bad+=1;}case Can(m){
+        List<Soup> ship=new List<Soup>();List<string> name=new List<string>();Vessel v=drawn(q,h,false);ship.push(v.wood);name.push("the hull");ship.push(v.rig);name.push("the standing rigging");ship.push(v.gear);name.push("the deck gear");
+        for(int k=0;k<6;k+=1){q.trimmed=trim_set(k);Vessel w=drawn(q,h,false);ship.push(w.yards);name.push($"yards and lines, set {k}");ship.push(w.cloth);name.push($"sails, set {k}");}
+        for(int i=0;i<m.people.len();i+=1){Sailor s=m.people[i];List<Outline> all=new List<Outline>();for(int t=0;t<4;t+=1){all.push(body_as(s,s.kind,t*157));if(s.kind==HAUL){all.push(body_as(s,STAND,t*400));}}
+            int worst=0;string what="";P3 spot=p3(0,0,0);for(int k=0;k<ship.len();k+=1){for(int b=0;b<all.len();b+=1){int d=into(all[b],ship[k],where);if(d>worst){worst=d;what=name[k];spot=where[0];}}}
+            for(int o=0;o<m.people.len();o+=1){if(o==i){continue;}int dx=m.people[o].x-s.x;int dz=m.people[o].z-s.z;if(dx*dx+dz*dz<640000&&m_abs(m.people[o].y-s.y)<1700){worst=400;what="somebody else";}}
+            if(worst>12){bad+=1;println(q.name+$": person {s.who}, doing {s.kind} at {s.x}, {s.z}, goes {worst} mm into {what} at {spot.x-s.x}, {spot.y-s.y}, {spot.z-s.z} from their feet");}else{good+=1;}}
+    }}}}}
+    println($"{good} stand clear of everything, {bad} do not");if(bad>0){return 1;}return 0;
+}

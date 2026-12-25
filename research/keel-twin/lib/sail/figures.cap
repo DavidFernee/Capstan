@@ -1,0 +1,24 @@
+// Digital twins: sail/figures. What sail/underway needs to know of a Tallship, worked out once from the same hull, timbers and cloth that are drawn.
+export enum Worked { Can(Make m), Cannot(string why) }
+// Where people stand by to brace the yards: at the pins, on both sides, facing them. FALL: from the line somebody hauls on to between their ankles.
+export const int FALL=265;
+export int at_the_pins(Tallship q,Hull h,int x,int side){return side*(m_abs(railing_at(h,x,side,0).z)-430-FALL);}
+export Worked worked_out(Tallship q,Hull h){
+    if(!weighable(q)){return Worked.Cannot("one of her materials has no weight on record");}
+    match(form_for(millimetres(h.post[4]-h.stem[4]),millimetres(q.shape.beam),millimetres(q.shape.draught),q.mass.said(),wooden())){case No_such_hull(_cb,why){return Worked.Cannot(why);}case Hull(f,_cb){
+        Tow t=tow(immersed_of(f,hydrostatics(f)),H1984,sea_water());List<int> d=new List<int>();d.push(0);for(int k=1;k<DRAG_STEPS;k+=1){d.push(force_of(drag(t,millimetres_a_second(k*DRAG_STEP))).as_newtons());}
+        int square=0;int other=0;for(int i=0;i<q.sails.len();i+=1){SailCut c=cut_of(q,h,i);if(c.square){square+=spread_flat(c);}else{other+=spread_flat(c);}}
+        int kg=q.mass.said().as_kg();Loads w=weighed(q,h,afloat(h));int arm=cloth_height(q,h)+q.shape.draught/2;int high=0;for(int i=0;i<q.masts.len();i+=1){high=m_max(high,m_max(q.masts[i].top,q.masts[i].gallant));}
+        List<Sailor> p=new List<Sailor>();List<int> pins=new List<int>();
+        for(int i=0;i<q.gear.len();i+=1){match(q.gear[i]){case Hand(who,x,z,turned,kind){if(kind!=HAUL&&p.len()<crew_size()-4){p.push(new Sailor{who:who,x:x,y:deck_under(q,h,x,z),z:z,turned:turned,kind:kind,lead:helm_hold(q,h)});}}case Pins(mid,_n){if(pins.len()<2){pins.push(mid);}}else{}}}
+        int next=0;for(int i=0;i<pins.len();i+=1){for(int side=-1;side<=1;side+=2){int x=pins[i];int z=at_the_pins(q,h,x,side);while(taken(p,next)){next+=1;}int turned=1024;if(side>0){turned=3072;}p.push(new Sailor{who:next%crew_size(),x:x,y:deck_under(q,h,x,z),z:z,turned:turned,kind:HAUL,lead:aloft_of(q,x,side)});next+=1;}}
+        return Worked.Can(new Make{square:square,fore_aft:other,kg:kg,lean:lies_over(square+other,10000,arm,kg,w.gm),long_:h.post[4]-h.stem[4],beam:q.shape.beam,draught:q.shape.draught,high:high,drag:d,people:p});}}
+}
+// The block a brace comes down from: high on the nearest mast, on that side.
+P3 aloft_of(Tallship q,int x,int side){int best=0;for(int i=1;i<q.masts.len();i+=1){if(m_abs(q.masts[i].x-x)<m_abs(q.masts[best].x-x)){best=i;}}Stick m=q.masts[best];return p_add(mast_top(m,m.hounds-300),0,0,side*m.r*12/10);}
+bool taken(List<Sailor> p,int who){if(who>=crew_size()){return false;}for(int i=0;i<p.len();i+=1){if(p[i].who==who){return true;}}return false;}
+// The same as plain numbers, in the order make_from reads them.
+export string as_numbers(Make m){
+    string s=$"{m.square},{m.fore_aft},{m.kg},{m.lean},{m.long_},{m.beam},{m.draught},{m.high}";for(int i=0;i<DRAG_STEPS;i+=1){s+=$",{m.drag[i]}";}s+=$",{m.people.len()}";
+    for(int i=0;i<m.people.len();i+=1){Sailor p=m.people[i];s+=$",{p.who},{p.x},{p.y},{p.z},{p.turned},{p.kind},{p.lead.x},{p.lead.y},{p.lead.z}";}return s;
+}

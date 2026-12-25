@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Tall Ships</title>
+<meta name="claude:search" content="A 3D sailing simulator in the browser. Choose one of four replica tall ships, Duyfken, Endeavour, Lady Nelson or Notorious, and take the helm on Port Phillip Bay. Steer, tack and wear with keys or buttons, and look from the helm, aloft, the deck, a boat or beside the crew hauling on the braces.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<style>
+:root{color-scheme:dark;--sea:#0b252be8;--foam:#eef2ea;--dim:#a9bdba;--varnish:#a8431f;--gold:#f0b94c}
+*{box-sizing:border-box;min-width:0}html,body{height:100%}
+body{margin:0;background:#071a1f;color:var(--foam);font:16px/1.35 "Avenir Next Condensed","Roboto Condensed","Arial Narrow",system-ui,sans-serif;overflow:hidden;user-select:none;-webkit-user-select:none}
+#gl{position:fixed;inset:0;width:100%;height:100%;touch-action:none;display:block;background:linear-gradient(#5b7f9b,#c9c0a4 55%,#12363c 55.4%,#0b2429)}
+#gl:focus-visible{outline:0}
+button{font:inherit;font-weight:500;color:inherit;cursor:pointer;min-height:48px;min-width:48px;border:0;background:var(--sea);padding:0 16px}
+button:active,button[aria-pressed=true]{background:var(--varnish);color:#fff}button:disabled{opacity:.5;cursor:default}:focus-visible{outline:2px solid var(--foam);outline-offset:-3px}
+.hud{position:fixed;pointer-events:none;text-shadow:0 1px 6px #000a}
+#top{left:max(18px,env(safe-area-inset-left));top:max(14px,env(safe-area-inset-top));display:flex;gap:26px;flex-wrap:wrap;right:200px}
+.n{display:block;font-size:34px;font-weight:700;line-height:1;font-variant-numeric:tabular-nums}.n small{font-size:16px;font-weight:500}
+#say{left:max(18px,env(safe-area-inset-left));top:92px;max-width:min(46ch,60vw);font-size:18px;margin:0}
+#side{position:fixed;right:14px;top:14px;width:150px;pointer-events:none}#side canvas{display:block;width:100%}
+#pad{position:fixed;left:0;right:0;bottom:0;display:flex;flex-wrap:wrap;gap:2px;justify-content:center;padding-bottom:env(safe-area-inset-bottom)}#pad div{display:flex;gap:2px}
+#card{position:fixed;left:18px;bottom:76px;width:min(560px,calc(100% - 36px));max-height:calc(100% - 100px);overflow:auto;background:var(--sea);padding:22px 24px}#card[hidden]{display:none}
+h1{margin:0 0 6px;font-size:40px;line-height:1}#card p{margin:0 0 14px}
+#ships{display:grid;grid-template-columns:1fr 1fr;gap:2px;margin-bottom:14px}#ships button{text-align:left;padding:10px 14px;background:#16444d}#ships button[aria-pressed=true]{background:var(--varnish)}#ships b{display:block;font-size:20px}#ships span{font-size:14px}
+#go{background:var(--gold);color:#1b1408;font-weight:700}.small{color:var(--dim);font-size:15px}
+@media(max-width:600px){#top{gap:14px;right:120px}.n{font-size:25px}#say{top:134px}#side{width:104px}#pad button{padding:0 11px}h1{font-size:32px}}
+@media(max-height:480px){#card{bottom:0;top:0;max-height:100%}#say{top:70px}#side{width:96px}}
+</style></head><body>
+<canvas id="gl" tabindex="0" aria-label="The ship under sail. Drag to look round her, pinch or scroll to come closer."></canvas>
+<div class="hud" id="top"><span>Speed<b class="n" id="sp">0.0</b></span><span>Heading<b class="n" id="hd">000°</b></span><span>Wind on the bow<b class="n" id="wb">0°</b></span><span>Heel<b class="n" id="hl">0°</b></span></div>
+<p class="hud" id="say" role="status"></p>
+<div id="side" aria-hidden="true"><canvas id="dial" width="336" height="336"></canvas><canvas id="chart" width="336" height="400"></canvas></div>
+<section id="card"><h1>Tall Ships</h1><p>Take the helm of a replica on Port Phillip Bay. Choose your ship.</p><div id="ships"></div>
+<p class="small">These ships can't point close to the wind. The square-rigged ones stop drawing about six points off it. Tack with good way on, or she'll stop head to wind and fall back. If she won't tack, wear her round the long way.</p>
+<p><button id="go" disabled>Loading…</button></p>
+<p class="small">Arrow keys steer. T tacks, G wears, C changes the view. Unofficial, made from published figures; the museums and owners have not seen it. Not for navigation.</p></section>
+<div id="pad"><div><button id="l" aria-label="Turn to port">◄ Port</button><button id="r" aria-label="Turn to starboard">Stbd ►</button><button id="t">Tack</button><button id="g">Wear</button></div><div><button id="x" aria-label="How fast time runs">×1</button><button id="c">View</button><button id="m">Ships</button></div></div>
+<script src="k7web.js"></script>
+<script>
+{
+const $=i=>document.getElementById(i),cv=$('gl'),SHIPS=/*SHIPS*/[];
+const phone=matchMedia('(pointer:coarse)').matches&&Math.min(screen.width,screen.height)<900||/[?&]light/.test(location.search);
+const SHORE=['bay','westgate','gem','strand','dolphin','albatross'],SETS=['port0','port1','port2','star0','star1','star2'];
+let M,H={},raw={},view0,which=0,play=false,ready=false,acc=0,last=0,rate=1,cam=0,orbit={a:2.42,e:.09,r:1},track=[],W=0,Hh=0,tier=1,scale=1,clock=0,smooth=null,said='',held={},coast=[],film=false,wanted=0,who=0;
+const R=i=>M._t_read(i),say=t=>{if(t!==said){said=t;$('say').textContent=t}},S=()=>SHIPS[which],mine=n=>(phone?'s':'f')+which+'-'+n;
+const packs=()=>[...SHORE,...[0,1,2,3,4,5,6,7].map(i=>'crew'+i),mine('hull'),...SETS.map(mine)];
+async function load(n){if(raw[n])return;const r=await fetch(n+'.k7.txt');if(!r.ok)throw Error(n+' is missing');const bin=Uint8Array.from(atob((await r.text()).replace(/\s/g,'')),c=>c.charCodeAt(0));
+  raw[n]=new Uint8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer())}
+function upload(n){if(H[n])return;const b=raw[n],p=M._malloc(b.length+400);M.HEAPU8.set(b,p);const o=(p+b.length+8)&~7;M._w_views(p,b.length,o);if(/hull$/.test(n)&&!view0)view0=[...M.HEAP32.subarray(o>>2,(o>>2)+24)];H[n]=M._w_pack(p,b.length);M._free(p);if(!H[n])throw Error(n+' was refused')}
+function begin(){const f=S().figures,p=M._t_given()>>2;f.forEach((x,i)=>M.HEAP32[p+i]=x);M._t_start(f.length);track=[];smooth=read()}
+async function choose(i){const me=++wanted;which=i;ready=false;play=false;[...$('ships').children].forEach((b,k)=>b.setAttribute('aria-pressed',k==i));const g=$('go');g.disabled=true;let k=0;const l=packs();
+  try{await Promise.all(l.map(async n=>{await load(n);if(me==wanted)g.textContent=`Loading ${S().name}: ${++k} of ${l.length}`}));if(me!=wanted)return;for(const n of l){upload(n);await new Promise(r=>setTimeout(r))}
+    if(me!=wanted)return;begin();ready=true;hud();g.disabled=false;g.textContent=`Sail ${S().name}`}catch(e){if(me==wanted)g.textContent='Could not load: '+e.message}}
+function size(){const k=Math.min(devicePixelRatio||1,2)*scale,w0=innerWidth,h0=innerHeight,cap=film?1:Math.min(1,Math.sqrt((tier?(phone?1.3e6:2.8e6):2.6e5)/(w0*h0*k*k))),w=Math.max(16,Math.round(w0*k*cap)),h=Math.max(16,Math.round(h0*k*cap));
+  if(w!=W||h!=Hh){W=w;Hh=h;cv.width=w;cv.height=h;const e=M._w_target(w,h,4);if(e)throw Error('render target '+e)}}
+const sg=a=>((a+5400)%3600)-1800,VIEWS=['Round her','At the helm','From aloft','On deck','From a boat','With the crew'];
+function draw(){
+  size();const e=smooth.e,n=smooth.n,hd=smooth.h/100*Math.PI/180,v=view0.slice(),X=e*1000|0,Z=-n*1000|0,s=S(),T=s.high/19000,up=[s.helm[0],s.helm[1],-s.helm[2]];
+  const fx=Math.sin(hd),fz=-Math.cos(hd),sx=-fz,sz=fx;let ey,to;const P=(f,q,u)=>[X+(f*fx+q*sx)*1000,u*1000,Z+(f*fz+q*sz)*1000];
+  if(cam==0){const a=orbit.a+hd,c=Math.cos(orbit.e),r=Math.max(9,43*T*orbit.r);to=P(0,0,8*T);ey=[to[0]+r*1000*c*Math.sin(a),Math.max(1500,to[1]-4300*T+r*1000*Math.sin(orbit.e)),to[2]-r*1000*c*Math.cos(a)]}
+  else if(cam==1){ey=P(-up[0]-1.2,(up[2]+1.0)*1,up[1]+1.75);const q=orbit.a-2.42,d=30;to=P(-up[0]+d*Math.cos(q),up[2]+d*Math.sin(q),up[1]+1.6+d*(orbit.e-.09))}
+  else if(cam==2){ey=P(-s.long/2000*.75,1.6*smooth.lee,s.high*.78/1000);to=P(s.long/2000*.5,0,2)}
+  else if(cam==3){ey=P(-s.long/1000*.30,-s.beam/1000*.30*smooth.lee,up[1]+2.9);to=P(s.long/1000*.35,s.beam/1000*.1*smooth.lee,up[1]+.6)}else if(cam==4){ey=P(33*T,17*T*smooth.lee,2.4);to=P(0,0,8*T)}
+  else{const b=who<0?s.helm:s.braces[smooth.lee>0?1:0],a=orbit.a-2.42,k=b[2]<0?1:-1;to=P(-b[0],-b[2],b[1]+1.25);ey=P(-b[0]+(s.key=='notorious'?-2.6:2.6)*Math.cos(a+.9),-b[2]-k*2.6*Math.sin(a+.9),b[1]+1.6+2*(orbit.e-.09))}
+  for(let i=0;i<3;i++){v[i]=ey[i]|0;v[i+3]=to[i]|0}v[6]=cam==1||cam==3||cam==5?1050:cam==2?1000:700;if(innerWidth<innerHeight)v[6]=Math.min(1300,v[6]*1.5);
+  v[17]=Math.max(0,Math.min(1500,smooth.v/10));v[18]=smooth.heel;v[19]=s.long;v[20]=s.beam*.92;v[21]=Math.max(17000,s.high*1.05);
+  const yaw=Math.round((smooth.h/100+90)%360*1000),f=M._w_frame()>>2,F=M.HEAP32,c=Math.min(9,Math.max(0,Math.round(acc*10))),ox=X-R(0),oz=Z+R(1),d=[[H.bay,0,0,0,0,0,0,0],[H.gem,0,0,0,0,0,0,0],[H.westgate,-1770000,0,-3560000,-4000,0,0,0]];let np=0;
+  const pose=p=>F.copyWithin(f+27+576+1+185*np++,p,p+185);
+  for(let k=0;k<4;k++){const w=j=>M._t_wild(k,j,c);if(w(2)>-1500){pose(M._t_wild_pose(k,c)>>2);d.push([k<3?H.dolphin:H.albatross,w(0)+ox,w(2),-w(1)+oz,Math.round((w(3)/10+90)%360*1000),np<<16,-w(4),w(5)])}}
+  const q=M._t_people(c)>>2;for(let i=0;i<F[q];i++){const o=q+8+i*193,who=F[o];if(cam==1&&F[o+5]==1)continue;pose(o+8);d.push([H['crew'+who],F[o+1],F[o+2],F[o+3],F[o+4],3+(np<<16),0,0]);
+    if(M._t_line(i,2,1)>0)for(let j=0;j<2;j++)d.push([H.strand,...[0,1,2].map(a=>M._t_line(i,j,a)),M._t_line(i,j+1,0),6,M._t_line(i,j+1,1),M._t_line(i,j+1,2)])}
+  d.push([H[mine((smooth.lee>0?'port':'star')+R(10))],X,0,Z,yaw,R(11)?2:1,0,0],[H[mine('hull')],X,0,Z,yaw,1,0,0]);
+  F[f+27+576]=np;F[f+1]=(clock*1000)|0;for(let i=0;i<24;i++)F[f+2+i]=v[i]|0;F[f+26]=d.length;d.forEach((x,i)=>x.forEach((y,k)=>F[f+27+8*i+k]=y|0));return M._w_submit()}
+function read(){return{e:R(0)/1000,n:R(1)/1000,h:R(2),v:R(3),heel:R(8),lee:R(9)}}
+function step(){M._t_tick();if(R(13)%30==0){track.push([R(0)/1000,R(1)/1000]);if(track.length>1500)track.shift()}}
+const pad=(x,n)=>String(x).padStart(n,'0');
+function hud(){
+  $('sp').innerHTML=(R(3)/514.4).toFixed(1)+'<small> kn</small>';$('hd').textContent=pad(Math.round(R(2)/100)%360,3)+'°';$('wb').textContent=Math.round(Math.abs(R(4))/10)+'°';$('hl').textContent=Math.round(Math.abs(R(8))/1000)+'°';
+  if(play){const st=R(14),a=Math.abs(R(4)),v=R(3);if(st==2)end('She is aground. Give the shore more room.');else if(st==3)end('The chart ends here.');
+    else say(R(12)==1?(a<500?'Head to wind. Hold her there…':'Ready about! Helm down.'):R(12)==2?'Wearing round. Her stern goes through the wind.':R(21)&&R(13)-R(21)<250?'She missed stays: she stopped before her bow was through the wind. Gather way and try again, or wear her.':a<S().close-100?'Too close to the wind. Bear away.':R(18)<200?`Shoal water, ${R(18)} m from the shore.`:R(13)<200?'A sea breeze from the south-south-west. She is gathering way.':M._t_wild(0,2,0)>-400?'Dolphins on the weather bow!':'Drawing well.')}
+  dial();chart()}
+function dial(){const g=$('dial').getContext('2d');g.clearRect(0,0,336,336);g.save();g.translate(168,168);g.fillStyle='#0b252bd0';g.beginPath();g.arc(0,0,160,0,7);g.fill();
+  const tw=sg(R(16)-R(2)/10)/10*Math.PI/180,no=S().close/10*Math.PI/180;g.fillStyle='#c4532b66';g.beginPath();g.moveTo(0,0);g.arc(0,0,158,tw-Math.PI/2-no,tw-Math.PI/2+no);g.fill();
+  const h=R(2)/18000*Math.PI;g.strokeStyle='#a9bdba';g.lineWidth=3;for(let i=0;i<36;i++){const a=i*Math.PI/18-h;g.beginPath();g.moveTo(Math.sin(a)*(i%9?148:136),-Math.cos(a)*(i%9?148:136));g.lineTo(Math.sin(a)*158,-Math.cos(a)*158);g.stroke()}
+  g.fillStyle='#eef2ea';g.font='600 30px sans-serif';g.textAlign='center';g.textBaseline='middle';'NESW'.split('').forEach((c,i)=>{const a=i*Math.PI/2-h;g.fillText(c,Math.sin(a)*116,-Math.cos(a)*116)});
+  g.fillStyle='#7a4326';g.beginPath();g.moveTo(0,-66);g.quadraticCurveTo(26,-20,18,52);g.lineTo(-18,52);g.quadraticCurveTo(-26,-20,0,-66);g.fill();
+  g.strokeStyle='#f4ecd2';g.lineWidth=8;g.lineCap='round';const y=[.58,.35,.06][R(10)]*-R(9);for(const p of[-30,14]){g.beginPath();g.moveTo(-46*Math.cos(y),p-46*Math.sin(y));g.lineTo(46*Math.cos(y),p+46*Math.sin(y));g.stroke()}
+  g.rotate(tw);g.fillStyle='#f0b94c';g.beginPath();g.moveTo(0,-92);g.lineTo(-17,-134);g.lineTo(17,-134);g.fill();g.restore();
+  g.fillStyle='#f0b94c';g.font='700 34px sans-serif';g.textAlign='center';g.fillText((R(17)/514.4).toFixed(0)+' kn',168,262)}
+function chart(){const g=$('chart').getContext('2d'),K=.05,cx=R(0)/1000,cy=R(1)/1000,x=e=>168+(e-cx)*K,y=n=>200-(n-cy)*K;g.clearRect(0,0,336,400);g.fillStyle='#16475a';g.fillRect(0,10,336,390);
+  g.save();g.beginPath();g.rect(0,10,336,390);g.clip();g.fillStyle='#b7a77c';g.beginPath();coast.forEach((p,i)=>i?g.lineTo(x(p[0]),y(p[1])):g.moveTo(x(p[0]),y(p[1])));g.lineTo(9999,-9999);g.lineTo(-9999,-9999);g.fill();
+  g.strokeStyle='#eef2ea';g.lineWidth=2;g.beginPath();track.forEach((p,i)=>i?g.lineTo(x(p[0]),y(p[1])):g.moveTo(x(p[0]),y(p[1])));g.stroke();
+  g.translate(168,200);g.rotate(R(2)/18000*Math.PI);g.fillStyle='#fff';g.beginPath();g.moveTo(0,-15);g.lineTo(8,10);g.lineTo(-8,10);g.fill();g.restore()}
+function end(t){play=false;$('card').hidden=false;$('go').textContent='Sail again';say(t)}
+function start(){begin();play=true;$('card').hidden=true;cv.focus()}
+let ft=[],busy=0;
+function frame(t){requestAnimationFrame(frame);if(!ready||film||M.GL.currentContext.GLctx.isContextLost()){last=t;return}const dt=Math.min(.1,(t-last)/1000);last=t;advance(dt);const e=draw();if(e&&e!=-5)say('Renderer stopped ('+e+')');if(busy++%6==0)hud();
+  ft.push(dt);if(ft.length>=60){const m=ft.reduce((a,b)=>a+b)/60;ft=[];if(m>.034&&scale>.5&&tier)scale*=.82}}
+function advance(dt){clock+=dt;if(play){for(const k in held){held[k]+=dt;if(held[k]>.12){held[k]=0;act(k)}}acc+=dt*rate*10;while(acc>=1){step();acc--}}
+  const r=read(),k=1-Math.exp(-dt*(4+rate));smooth.e+=(r.e-smooth.e)*Math.min(1,k*1.6);smooth.n+=(r.n-smooth.n)*Math.min(1,k*1.6);smooth.h=(smooth.h+(((r.h-smooth.h)%36000+54000)%36000-18000)*k+36000)%36000;smooth.v+=(r.v-smooth.v)*k;smooth.heel+=(r.heel-smooth.heel)*k*.5;smooth.lee=r.lee}
+const act=k=>({l:()=>M._t_do(1,-20),r:()=>M._t_do(1,20)})[k]?.();
+for(const k of['l','r']){const b=$(k);b.onpointerdown=e=>{b.setPointerCapture(e.pointerId);if(M&&play){act(k);held[k]=-.2}};b.onpointerup=b.onpointercancel=()=>delete held[k];b.onclick=e=>{if(e.detail==0&&M)act(k)}}
+const tack=()=>play&&M._t_do(3,0),wear=()=>play&&M._t_do(6,0),spd=()=>{rate=rate==1?4:rate==4?12:1;$('x').textContent='×'+rate},look=()=>{cam=(cam+1)%VIEWS.length;orbit={a:2.42,e:.09,r:1};say(VIEWS[cam])};
+$('t').onclick=tack;$('g').onclick=wear;$('x').onclick=spd;$('c').onclick=look;$('m').onclick=()=>{$('card').hidden=!$('card').hidden};$('go').onclick=start;
+const KEY={ArrowLeft:'l',ArrowRight:'r',a:'l',d:'r'};addEventListener('keydown',e=>{if(e.ctrlKey||e.metaKey||e.altKey)return;const k=KEY[e.key];if(k){if(document.activeElement===cv||document.activeElement===document.body)e.preventDefault();if(!(k in held)&&play){act(k);held[k]=-.2}return}if(e.repeat)return;({t:tack,g:wear,c:look,x:spd})[e.key.toLowerCase()]?.()});addEventListener('keyup',e=>delete held[KEY[e.key]]);addEventListener('blur',()=>held={});
+const touch=new Map();let gap=0;cv.onpointerdown=e=>{cv.setPointerCapture(e.pointerId);touch.set(e.pointerId,[e.clientX,e.clientY]);gap=0};cv.onpointerup=cv.onpointercancel=e=>{touch.delete(e.pointerId);gap=0};
+cv.onpointermove=e=>{const p=touch.get(e.pointerId);if(!p)return;if(touch.size==1){orbit.a-=(e.clientX-p[0])*.006;orbit.e=Math.max(cam==1?-.4:.01,Math.min(1.2,orbit.e+(e.clientY-p[1])*.004))}touch.set(e.pointerId,[e.clientX,e.clientY]);
+  if(touch.size==2){const[a,b]=[...touch.values()],g=Math.hypot(a[0]-b[0],a[1]-b[1]);if(gap)orbit.r=Math.max(.25,Math.min(4,orbit.r*gap/g));gap=g}};
+cv.addEventListener('wheel',e=>{e.preventDefault();orbit.r=Math.max(.25,Math.min(4,orbit.r*Math.exp(e.deltaY*.001)))},{passive:false});
+function open(){const gl=M.GL.currentContext.GLctx;if(!gl.getExtension('EXT_color_buffer_float')&&!gl.getExtension('EXT_color_buffer_half_float'))throw Error('no floating-point targets');const e=M._w_open(tier);if(e)throw Error(M.UTF8ToString(M._w_error()));W=0}
+cv.addEventListener('webglcontextlost',e=>{e.preventDefault();ready=false;M._w_lost();say('The graphics device was lost. Restoring…')});
+cv.addEventListener('webglcontextrestored',()=>{try{H={};open();packs().forEach(upload);ready=true;say('')}catch(e){say('Could not restore: '+e.message)}});
+SHIPS.forEach((s,i)=>{const b=document.createElement('button');b.innerHTML=`<b>${s.name}</b><span>${s.about}</span>`;b.onclick=()=>{if(M&&(i!=which||!ready))choose(i)};$('ships').append(b)});
+// Stepping by hand, for films and tests.
+window.tallships={film(on){film=on},order:(a,b)=>M._t_do(a,b),read:R,choose,cam:(c,o)=>{cam=c;if(o)Object.assign(orbit,o)},start,ready:()=>ready,said:()=>said,at(i){who=i},skip(n){for(let i=0;i<n;i++)step();smooth=read()},step(dt){advance(dt);const e=draw();hud();return e}};
+(async()=>{try{M=await K7();if(M._w_context())throw Error('this browser has no WebGL 2 with floating-point targets');const gl=M.GL.currentContext.GLctx,d=gl.getExtension('WEBGL_debug_renderer_info'),n=d?gl.getParameter(d.UNMASKED_RENDERER_WEBGL):'';tier=/swiftshader|llvmpipe|softpipe|basic render/i.test(n)?0:1;
+  coast=await(await fetch('coast.json')).json();open();await choose(Math.max(0,SHIPS.findIndex(s=>location.hash.slice(1)==s.key)))}catch(e){$('go').textContent='Could not start: '+e.message}})();requestAnimationFrame(frame);
+}
+</script></body></html>

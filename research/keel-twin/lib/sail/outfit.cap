@@ -5,7 +5,7 @@
 export enum Gear {
     Windlass(int x,int half), Drum(int x), Grating(int x,int hx,int hz), Cover(int x,int hx,int hz), Cabin(int from,int to,int half,int low,int high,int ports), Skylight(int x),
     Wheel(int x), Tiller(int x,int long_), Binnacle(int x), Bitts(int x,int half), Pump(int x,int z), Cask(int x,int z), Stair(int x,int z,int from,int to),
-    Boat(int x,int z,int long_,int up,int rgb), Gun(int x,int long_), Port(int x), Swivel(int x), Anchor(int x,int size), Lights(int n,int y,int half,int high), Lantern(int y), Ensign(int y,int high), Lion(int rgb), Dove(int y),
+    Boat(int x,int z,int long_,int up,int rgb), Gun(int x,int long_), Port(int x), Swivel(int x), Anchor(int x,int size), Lights(int n,int y,int half,int high), Lantern(int y), Ensign(int y,int high), Lion(int rgb), Dove(int y), Prince(int mast_,int long_,int high),
     Pins(int mid,int n), Hand(int who,int x,int z,int turned,int kind)
 }
 export const int FENDER_GAP=550;                 // keel-k7's fender boards ask their scene for this: K7's own scenes have it in capstan/ships.cap
@@ -94,7 +94,9 @@ void lion(Soup s,P3 o,int rgb){ball(s,PAINT,rgb,p_add(o,360,60,0),400,190,150);b
 // The little dove she is named for, on the middle of the stern.
 void dove(Soup s,P3 o){int w=0xE2DED2;ball(s,PAINT,w,o,45,110,150);ball(s,PAINT,w,p_add(o,0,130,130),42,66,66);tube(s,PAINT,0xC98A2A,p_add(o,0,130,190),p_add(o,0,120,235),16,4,6,true);for(int i=0;i<4;i+=1){tube(s,PAINT,shade_by(w,96-i*4),p_add(o,20,30,-40),p_add(o,20,250-i*70,-200-i*40),45,22,6,true);}for(int i=-1;i<=1;i+=1){tube(s,PAINT,w,p_add(o,0,-40,-130),p_add(o,0,-90+i*40,-300),34,26,6,true);}for(int i=0;i<24;i+=1){int a=i*4096/24;int b=(i+1)*4096/24;tube(s,PAINT,0xC9A24A,p_add(o,0,40+330*m_sin(a)/16384,420*m_cos(a)/16384),p_add(o,0,40+330*m_sin(b)/16384,420*m_cos(b)/16384),32,32,6,false);}}
 // One of K7's sailors, in the clothes they came in. grain: see lib/yard/crew.
-void sailor(Soup s,int who,P3 at_,int turned,int kind,int grain){Person k=crew_member(who%crew_size());Actor a=actor(who,k.build);Posture p=a.work(kind,who*317+90,p3(-420,1010,-60));if(kind==WALK){p=a.walk(who*431);}List<int> j=new List<int>(54,0);p.solve(j,0,k.build);posed(s,scalped(body_of(k),k),j,at_,turned,grain);}
+// Where the right hand of whoever steers goes, in the ship's axes: on the tiller, a forearm from its end, or on the wheel's rim. Nought where the helm is below.
+export P3 helm_hold(Tallship q,Hull h){P3 at_=p3(0,0,0);for(int i=0;i<q.gear.len();i+=1){match(q.gear[i]){case Tiller(x,long_){at_=p3(x+140-long_*6/8,deck_under(q,h,x,0)+640+36*4+75,0);}case Wheel(x){at_=p3(x,deck_under(q,h,x,0)+860+235,610);}else{}}}return at_;}
+void sailor(Soup s,int who,P3 at_,int turned,int kind,P3 hold,int grain){Person k=crew_member(who%crew_size());Actor a=actor(who,k.build);Posture p=at_task(a,kind,who*317+90,at_,turned,hold);if(kind==WALK){p=a.walk(who*431);}List<int> j=new List<int>(54,0);p.solve(j,0,k.build);posed(s,scalped(body_of(k),k),j,at_,turned,grain);}
 // ---- all of it ----
 export void fit_out(Vessel v,Tallship q,Hull h,bool crewed){Soup s=v.gear;Ship k=ship_empty(h);k.gear=s;for(int i=0;i<q.gear.len();i+=1){match(q.gear[i]){
     case Windlass(x,half){windlass(s,x,deck_under(q,h,x,0)-60,half,0x6E4828);}
@@ -117,9 +119,11 @@ export void fit_out(Vessel v,Tallship q,Hull h,bool crewed){Soup s=v.gear;Ship k
     case Anchor(x,size){bower(s,q,h,x,-1,size);bower(s,q,h,x,1,size);}
     case Lights(n,y,half,high){lights(s,q,h,n,y,half,high);}
     case Lantern(y){lantern(s,p3(counter(q,h,y).x,y,0));}
-    case Ensign(y,high){P3 o=p3(counter(q,h,y).x-40,y,0);P3 t=p_add(o,high*22/100,high,0);tube(s,TIMBER,q.dress.spar,o,t,high/60,high/90,10,true);ball(s,TIMBER,0xB08A3A,t,high/50,high/50,high/50);red_ensign(v.cloth,p_add(t,0,-60,0),high*95/100,high*48/100);}
+    case Ensign(y,high){P3 o=p3(counter(q,h,y).x-40,y,0);P3 t=p_add(o,high*22/100,high,0);tube(s,TIMBER,q.dress.spar,o,t,high/60,high/90,10,true);ball(s,TIMBER,0xB08A3A,t,high/50,high/50,high/50);red_ensign(v.flags,p_add(t,0,-60,0),high*95/100,high*48/100);}
     case Lion(rgb){lion(s,p3(h.bow-q.beak+60,rail_y(h,0)-h.bulwark+q.beak*20/100+260,0),rgb);}
+    // The Prince's Flag, orange, white and blue: at the head of a mast, or with no mast on a staff at her stern.
+    case Prince(m,long_,high){P3 o=p3(h.stern+300,7600,0);if(m>=0){o=mast_top(q.masts[m],q.masts[m].top+100);}else{tube(s,TIMBER,q.dress.spar,p3(h.stern-60,4800,0),p3(h.stern+320,7800,0),45,30,10,true);}three_bands(v.flags,o,long_,high,0xD9601C,0xE8E4DA,0x1E3E78);}
     case Dove(y){dove(s,p3(counter(q,h,y).x+30,y,0));}
     case Pins(mid,n){for(int e=-1;e<=1;e+=2){pin_board(k,mid,n,e,mid/100+e*50+200);}}
-    case Hand(who,x,z,turned,kind){if(crewed){sailor(v.folk,who,p3(x,deck_under(q,h,x,z),z),turned,kind,6);}}
+    case Hand(who,x,z,turned,kind){if(crewed){sailor(v.folk,who,p3(x,deck_under(q,h,x,z),z),turned,kind,helm_hold(q,h),6);}}
 }}}

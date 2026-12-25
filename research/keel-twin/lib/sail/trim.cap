@@ -1,0 +1,41 @@
+// Digital twins: sail/trim. How far each sail can really be trimmed. Yards are braced and booms let out as asked, or only until a sail or its spar
+// would touch the shrouds, as aboard. cut_of(q,h,i) is the sail as it is then set.
+export const int SHROUD_GAP=430;
+// Under a castle the shelf that spreads the shrouds is wider, so that they pass clear outside it.
+export int spread_out(Tallship q,int x){for(int i=0;i<q.castles.len();i+=1){Castle c=q.castles[i];if(x>=c.from&&x<=c.to){return 360;}}return 0;}
+export P3 shroud_head(Stick m,int side){return p_add(mast_top(m,m.hounds-80),0,0,side*m.r*8/10);}
+// The upper of the two blocks a shroud ends in, i counted from forward.
+export P3 deadeye(Tallship q,Hull h,Stick m,int i,int side){int far=m_max(spread_out(q,m.x),spread_out(q,m.x+m.shrouds*SHROUD_GAP));return p_add(railing_at(h,m.x+120+i*SHROUD_GAP,side,230+far),0,170,0);}
+const int ROOM=70;                              // mm of air asked for between cloth and rigging
+// What a sail must stay clear of: every shroud, some of the ratlines between them, and the backstays; two ends each.
+List<P3> in_the_way(Tallship q,Hull h){
+    List<P3> l=new List<P3>();for(int k=0;k<q.masts.len();k+=1){Stick m=q.masts[k];for(int side=-1;side<=1;side+=2){P3 top=shroud_head(m,side);P3 a=deadeye(q,h,m,0,side);P3 z=deadeye(q,h,m,m.shrouds-1,side);
+        for(int i=0;i<m.shrouds;i+=1){l.push(top);l.push(deadeye(q,h,m,i,side));}for(int i=0;i<8;i+=1){l.push(p_mix(a,top,i,9));l.push(p_mix(z,top,i,9));}
+        if(!m.pole){l.push(p_add(mast_top(m,m.top-1300),-m.r*15/10,0,0));l.push(railing_at(h,m.x+300+m.shrouds*SHROUD_GAP,side,120));}}}return l;
+}
+int volume(P3 a,P3 b,P3 c){return a.x*(b.y*c.z-b.z*c.y)+a.y*(b.z*c.x-b.x*c.z)+a.z*(b.x*c.y-b.y*c.x);}
+// Whether the line from p to q goes through a triangle.
+export bool goes_through(P3 p,P3 q,P3 a,P3 b,P3 c){
+    P3 d=p_sub(q,p);P3 e=p_sub(a,p);P3 f=p_sub(b,p);P3 g=p_sub(c,p);int u=volume(d,f,g);int v=volume(d,g,e);int w=volume(d,e,f);if(!((u>0&&v>0&&w>0)||(u<0&&v<0&&w<0))){return false;}
+    P3 n=p_cross(p_sub(b,a),p_sub(c,a));int one=n.x*e.x+n.y*e.y+n.z*e.z;P3 h=p_sub(a,q);int two=n.x*h.x+n.y*h.y+n.z*h.z;return (one>0&&two<0)||(one<0&&two>0);
+}
+bool fouls_a_line(SailCut c,List<P3> l,int across,int ahead){
+    int n=12;List<P3> g=new List<P3>();P3 lo=p3(1000000,1000000,1000000);P3 hi=p3(-1000000,-1000000,-1000000);
+    for(int j=0;j<=n;j+=1){for(int i=0;i<=n;i+=1){P3 p=sail_at(c,i,j,n);g.push(p);lo=p3(m_min(lo.x,p.x),m_min(lo.y,p.y),m_min(lo.z,p.z));hi=p3(m_max(hi.x,p.x),m_max(hi.y,p.y),m_max(hi.z,p.z));}}
+    for(int k=0;k<l.len();k+=2){P3 a=p_add(l[k],ahead,0,across);P3 b=p_add(l[k+1],ahead,0,across);if(m_min(a.x,b.x)>hi.x||m_max(a.x,b.x)<lo.x||m_min(a.y,b.y)>hi.y||m_max(a.y,b.y)<lo.y||m_min(a.z,b.z)>hi.z||m_max(a.z,b.z)<lo.z){continue;}
+        for(int j=0;j<n;j+=1){for(int i=0;i<n;i+=1){int e=j*(n+1)+i;if(goes_through(a,b,g[e],g[e+1],g[e+n+2])||goes_through(a,b,g[e],g[e+n+2],g[e+n+1])){return true;}}}}return false;
+}
+// The least distance between a spar and a line, mm, near enough: along the spar by eighths of a metre.
+bool rubs(P3 a,P3 b,int thick,List<P3> l){int n=m_max(m_len(p_sub(b,a))/125,1);for(int k=0;k<l.len();k+=2){P3 p=l[k];P3 d=p_sub(l[k+1],p);int w=d.x*d.x+d.y*d.y+d.z*d.z;if(w<1){continue;}for(int i=0;i<=n;i+=1){P3 c=p_mix(a,b,i,n);P3 e=p_sub(c,p);int u=m_clamp((e.x*d.x+e.y*d.y+e.z*d.z)*4096/w,0,4096);if(m_len(p_sub(c,p_mix(p,l[k+1],u,4096)))<thick+40){return true;}}}return false;}
+bool fouls(Tallship q,Hull h,int i,Trimmed w,List<P3> l){
+    SailCut c=cut_with(q,h,i,w);if(fouls_a_line(c,l,0,0)||fouls_a_line(c,l,ROOM,0)||fouls_a_line(c,l,-ROOM,0)||fouls_a_line(c,l,0,ROOM)||fouls_a_line(c,l,0,-ROOM)){return true;}
+    match(q.sails[i]){case Square(m,yard_,half,_hd,_fh,_f){P3 o=slung(q.masts[m],yard_,half);return rubs(yard_of(w,o,half,-1000),yard_of(w,o,half,1000),half/36,l);}
+        case Gaff(_m,_t,_g,_r,_f,_b){return rubs(p_add(c.a,0,120,0),p_add(c.b,0,120,0),80,l)||rubs(p_add(c.d,0,-160,0),p_add(c.c,0,-140,0),90,l);}
+        case Lateen(m,lx,ly,hx,hy,_x,_y){return rubs(lateen_at(q.masts[m],lx,ly,w.lee),lateen_at(q.masts[m],hx,hy,w.lee),95,l);}else{}}return false;
+}
+Trimmed alone(Tallship q,Hull h,int i,List<P3> l){int full=1000;for(int k=0;k<24;k+=1){Trimmed w=new Trimmed{brace:q.trimmed.brace*full/1000,lee:q.trimmed.lee,ease:q.trimmed.ease*full/1000};if(!fouls(q,h,i,w,l)){return w;}full-=40;}return new Trimmed{brace:0,lee:q.trimmed.lee,ease:q.trimmed.ease*40/1000};}
+// As near as this sail comes to how the ship is trimmed. Square sails on one mast go round together, the upper ones a little further.
+export Trimmed trim_of(Tallship q,Hull h,int i){
+    List<P3> l=in_the_way(q,h);Trimmed w=alone(q,h,i,l);match(q.sails[i]){case Square(m,_y,_half,_hd,_fh,_f){for(int z=0;z<q.sails.len();z+=1){if(z==i){continue;}match(q.sails[z]){case Square(m2,_y2,_h2,_d2,_f2,_g2){if(m2==m){w.brace=m_min(w.brace,alone(q,h,z,l).brace+45);}}else{}}}}else{}}return w;
+}
+export SailCut cut_of(Tallship q,Hull h,int i){return cut_with(q,h,i,trim_of(q,h,i));}

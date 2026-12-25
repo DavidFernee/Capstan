@@ -13,7 +13,7 @@ export struct Built { int planking_low;int planking_high;int frame_wide;int fram
     Stuff bottom;Stuff topsides;Stuff frames;Stuff decking;Stuff spars;Stuff rope;Stuff cloth; }
 export struct Dress { int low;int side;int upper;int band;int wale;int rail;int inside_;int deck;int spar;int cloth; }
 export struct Tallship {
-    string name;string launched;string home;Moulds shape;Published<Mass> mass;List<Published<Length>> printed;Published<Area>? sail_area;string rig;                        // late: rigged as ships were after about 1700, with footropes under the yards and reef points in the sails; overall: the printed length it is held to, 0 if none
+    string name;string launched;string home;Moulds shape;Published<Mass> mass;List<Published<Length>> printed;Published<Area>? sail_area;string rig;Trimmed trimmed;                        // late: rigged as ships were after about 1700, with footropes under the yards and reef points in the sails; overall: the printed length it is held to, 0 if none
     Built built;Dress dress;List<Stick> masts;int overall;int bowsprit;int steeve;bool late;int beak;List<Sailplan> sails;List<Floor> floors;List<Castle> castles;List<Gear> gear;List<Assumed<string>> supposed;List<string> gaps;
     int foremost(){return -self.shape.stem_to_post/2;}
 }
@@ -55,17 +55,34 @@ export Hydro_ afloat(Hull h){int n=60;int i3=0;int plane=0;int a=h.stem[4];int b
 // ---- sails ----
 export P3 mast_top(Stick m,int y){return p3(m.x+(y-m.step)*m.rake/1000,y,0);}
 export P3 sprit_at(Tallship q,Hull h,int out_){P3 heel=p3(h.stem[0]+300,rail_y(h,0)+150,0);int c=m_cos(q.steeve);int s=m_sin(q.steeve);return p3(heel.x-out_*c/16384,heel.y+out_*s/16384,260);}
-export const int BRACED=250;                      // how far the yards are braced round, 4096 to the turn
-SailCut squared(P3 c,int half,int head,int foot_half,int foot){
-    P3 a=p_add(yard_at(c,half,-head*1000/half,BRACED,1),-120,-130,0);P3 b=p_add(yard_at(c,half,head*1000/half,BRACED,1),-120,-130,0);int cs=m_cos(BRACED);int sn=m_sin(BRACED);
-    P3 l=p3(c.x-250+foot_half*sn/16384,foot,foot_half*cs/16384);P3 w=p3(c.x-250-foot_half*sn/16384,foot,-foot_half*cs/16384);
-    return new SailCut{a:a,b:b,c:l,d:w,cx:-cs,cy:0,cz:sn,depth:130,leech:m_abs(c.y-foot)/22,foot:m_abs(c.y-foot)/12,square:true};}
-export SailCut cut_of(Tallship q,Hull h,int i){
+// How her sails are set. brace: how far the yards are braced round, 4096 to the turn. lee: 1 with the wind from starboard, -1 from port.
+// ease: how far the fore and aft sails are let out, thousandths of what they are close hauled.
+export struct Trimmed { int brace;int lee;int ease; }
+export Trimmed as_photographed(){return new Trimmed{brace:250,lee:1,ease:1000};}
+// The six ways her sails are set when she is sailed live: close hauled, reaching and running, first with the wind from starboard, then from port.
+export Trimmed trim_set(int k){int lee=1;if(k>2){lee=-1;}if(k%3==0){return new Trimmed{brace:380,lee:lee,ease:1000};}if(k%3==1){return new Trimmed{brace:230,lee:lee,ease:2300};}return new Trimmed{brace:40,lee:lee,ease:4200};}
+export P3 yard_of(Trimmed w,P3 c,int half,int f){return yard_at(c,half,f,w.brace,w.lee);}
+// Out to leeward from the middle line: a boom or gaff `long_` that lies `out_` thousandths off it when close hauled.
+P3 swung(Trimmed w,int long_,int up,int out_){int z=m_min(long_*out_/1000*w.ease/1000,long_*94/100);return p3(m_isqrt(long_*long_-z*z),up,z*w.lee);}
+SailCut squared(Trimmed t,P3 c,int half,int head,int foot_half,int foot){
+    P3 a=p_add(yard_of(t,c,half,-head*1000/half),-120,-130,0);P3 b=p_add(yard_of(t,c,half,head*1000/half),-120,-130,0);int cs=m_cos(t.brace);int lee=t.lee;int sn=m_sin(t.brace);
+    P3 l=p3(c.x-250+foot_half*sn/16384,foot,lee*foot_half*cs/16384);P3 w=p3(c.x-250-foot_half*sn/16384,foot,-lee*foot_half*cs/16384);
+    return new SailCut{a:a,b:b,c:l,d:w,cx:-cs,cy:0,cz:sn*lee,depth:130,leech:m_abs(c.y-foot)/22,foot:m_abs(c.y-foot)/12,square:true};}
+// Where the middle of a yard hangs: clear ahead of whichever piece of the mast is there.
+export P3 slung(Stick m,int yard_,int half){int ahead=m.r;if(!m.pole&&yard_>m.hounds-400){ahead=m.r*212/100;}if(m.gallant>0&&yard_>m.top-1400){ahead=m.r*276/100;}return p_add(mast_top(m,yard_),-ahead-half/36-50,0,0);}
+// A lateen yard hangs on the lee side of its mast, its forward end hauled to windward; her people carry it round the mast when she goes about.
+export P3 lateen_at(Stick m,int x,int y,int lee){return p3(x,y,lee*(m.r+130+(x-mast_top(m,y).x)*160/1000));}
+// The stay that holds a lower mast forward: to the bowsprit, the stem, or the foot of the mast ahead.
+export P3 stay_head(Tallship q,int k){return mast_top(q.masts[k],q.masts[k].hounds+100);}
+export P3 stay_foot(Tallship q,Hull h,int k){if(k>0){Stick f=q.masts[k-1];return p_add(mast_top(f,m_min(2600,f.hounds/3)),f.r+40,0,0);}if(q.bowsprit==0){return p3(h.bow+100,rail_y(h,0),0);}P3 p=sprit_at(q,h,q.bowsprit*55/100);p.z=0;return p;}
+// A staysail whose head is near the lower stay is hanked to it.
+export bool on_stay(Tallship q,int k,int top){return m_abs(top-q.masts[k].hounds)<=1000;}
+export SailCut cut_with(Tallship q,Hull h,int i,Trimmed w){
     match(q.sails[i]){
-        case Square(k,yard_,half,head,fh,foot){P3 c=p_add(mast_top(q.masts[k],yard_),-q.masts[k].r-140,0,0);return squared(c,half,head,fh,foot);}
-        case Sprit(o,half,drop){P3 c=p_add(sprit_at(q,h,o),0,-230,-260);return squared(c,half,half*92/100,half*88/100,c.y-drop);}
-        case Lateen(k,lx,ly,hx,hy,cx,cy){P3 lo=p3(lx,ly,q.masts[k].r+130);P3 hi=p3(hx,hy,q.masts[k].r+130+(hx-lx)*160/1000);P3 cl=p3(cx,cy,900);P3 n=p_unit(p3(-(cl.z-lo.z),0,cl.x-lo.x));return new SailCut{a:p_mix(lo,hi,96,100),b:p_mix(lo,hi,96,100),c:cl,d:p_mix(lo,hi,3,100),cx:n.x,cy:0,cz:n.z,depth:85,leech:m_abs(hy-cy)/26,foot:200,square:false};}
-        case Stay(k,top,tx,ty,cx,cy){P3 hi=mast_top(q.masts[k],top);P3 lo=p3(tx,ty,0);P3 cl=p3(cx,cy,700);P3 n=p_unit(p3(-(cl.z-lo.z),0,cl.x-lo.x));return new SailCut{a:p_mix(lo,hi,90,100),b:p_mix(lo,hi,90,100),c:cl,d:lo,cx:n.x,cy:0,cz:n.z,depth:90,leech:m_abs(top-cy)/26,foot:220,square:false};}
-        case Gaff(k,throat,gaff,rise,foot,boom){Stick m=q.masts[k];P3 j=p_add(mast_top(m,throat),m.r+90,0,0);int run=m_isqrt(m_max(gaff*gaff-rise*rise,1));P3 peak=p_add(j,run*97/100,rise,run*24/100);P3 t=p_add(mast_top(m,foot),m.r+110,0,0);P3 cl=p_add(t,boom*98/100,boom*50/1000,boom*17/100);P3 n=p_unit(p3(-(cl.z-t.z),0,cl.x-t.x));return new SailCut{a:j,b:peak,c:cl,d:t,cx:n.x,cy:0,cz:n.z,depth:90,leech:m_len(p_sub(peak,cl))/38,foot:boom/26,square:false};}
+        case Square(k,yard_,half,head,fh,foot){P3 c=slung(q.masts[k],yard_,half);return squared(w,c,half,head,fh,foot);}
+        case Sprit(o,half,drop){P3 c=p_add(sprit_at(q,h,o),0,-230,-260);return squared(w,c,half,half*92/100,half*88/100,c.y-drop);}
+        case Lateen(k,lx,ly,hx,hy,cx,cy){int l=w.lee;P3 lo=lateen_at(q.masts[k],lx,ly,l);P3 hi=lateen_at(q.masts[k],hx,hy,l);P3 cl=p3(cx,cy,l*900*w.ease/1000);P3 n=p_unit(p3(-(cl.z-lo.z)*l,0,(cl.x-lo.x)*l));return new SailCut{a:p_mix(lo,hi,96,100),b:p_mix(lo,hi,96,100),c:cl,d:p_mix(lo,hi,3,100),cx:n.x,cy:0,cz:n.z,depth:85,leech:m_abs(hy-cy)/26,foot:200,square:false};}
+        case Stay(k,top,tx,ty,cx,cy){P3 hi=mast_top(q.masts[k],top);P3 lo=p3(tx,ty,0);if(on_stay(q,k,top)){hi=stay_head(q,k);hi.y-=70;lo=p_mix(stay_foot(q,h,k),hi,6,100);lo.y-=70;}int l=w.lee;P3 cl=p3(cx,cy,l*700*w.ease/1000);P3 n=p_unit(p3(-(cl.z-lo.z)*l,0,(cl.x-lo.x)*l));return new SailCut{a:p_mix(lo,hi,90,100),b:p_mix(lo,hi,90,100),c:cl,d:lo,cx:n.x,cy:0,cz:n.z,depth:90,leech:m_abs(top-cy)/26,foot:220,square:false};}
+        case Gaff(k,throat,gaff,rise,foot,boom){Stick m=q.masts[k];P3 j=p_add(mast_top(m,throat),m.r+90,0,0);int run=m_isqrt(m_max(gaff*gaff-rise*rise,1));P3 g=swung(w,run,rise,240);P3 peak=p_add(j,g.x,g.y,g.z);P3 t=p_add(mast_top(m,foot),m.r+110,0,0);P3 o=swung(w,boom*99/100,boom*50/1000,170);P3 cl=p_add(t,o.x,o.y,o.z);int l=w.lee;P3 n=p_unit(p3(-(cl.z-t.z)*l,0,(cl.x-t.x)*l));return new SailCut{a:j,b:peak,c:cl,d:t,cx:n.x,cy:0,cz:n.z,depth:90,leech:m_len(p_sub(peak,cl))/38,foot:boom/26,square:false};}
     }
 }
