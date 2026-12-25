@@ -3,7 +3,12 @@
 #   research/keel-sport/check.sh          after `make native`, from anywhere
 set -eu
 cd "$(dirname "$0")/../.."; S=research/keel-sport; N=research/keel-twin; mkdir -p "$S/build"
-. "$S/sources.sh"
+A=research/keel-athletes; mkdir -p "$S/build/figures"
 make_() { out=$1; shift; rm -f "$S/build/$out"; build/capstanc-native native --strict --release --root . --rt lib/native/rt.cap -o "$S/build/$out" "$@" && chmod 700 "$S/build/$out"; }
-for p in checks grass_photo player_photo motion_sheet stadium_photo venue_photo roll_photo row_photo girths survey match_photo; do make_ $p $SPORT "$S/programs/$p.cap"; done
-"$S/build/checks"
+# The people come from Keel's athletes, whose files name some things as these do: so those programs are built in a shell of their own, and the two meet in files.
+( N=$A; . "$A/sources.sh"; make_ write_fan $PHOTO $CROWD "$A/crowd/programs/write.cap"; make_ mover $MATCH_ $CROWD_ONLY "$A/football/match/mover.cap" )
+. "$S/sources.sh"
+for p in checks grass_photo stadium_photo venue_photo roll_photo row_photo survey match_photo film_photo; do make_ $p $SPORT "$S/programs/$p.cap"; done
+WRITE_FAN=$PWD/$S/build/write_fan "$S/programs/crowd.sh" "$S/build/figures"
+cd "$S/build/figures"; ../mover 0 5 9 40 2600 12 > kicker.kfm & ../mover 0 13 4 40 2600 12 > marker.kfm; wait $!
+../checks

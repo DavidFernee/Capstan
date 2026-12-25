@@ -1,0 +1,39 @@
+// Keel sport: bodies. Somebody of Keel's athletes who can move: a shape at rest, and where each of their bones goes.
+//
+//   Reader r=reader_of(tainted);  Husk h=no_husk();  husk_in(r,h);  if(r.bad){...}      from a file of research/keel-athletes/crowd/lib/flock or football/match/mover
+//   Scene s=bent_body(h,moves,pose*POSE_LONG,true,false);                               and as they are in that pose, in 1/32 mm, facing +z, their feet where the pose has them
+//
+// Each corner goes where the bones it follows go, in the shares it follows them.
+export const int BONES=64;export const int POSE_LONG=BONES*12;       // nine numbers of a turn, 1/2^20, and three of a shift, 1/256 of 1/32 mm, for every bone
+// Somebody at rest, corner by corner: where it is, which bones it follows and how much. of_: 0 its own colour, 1 a top, 2 trousers, 3 a hat, 4 skin.
+// There are many corners, so each is packed: its place and its slope, 21 bits a number with 2^20 added; the four bones it follows, 6 bits each, and their shares of 255, 8 bits each. Triangles too, 21 bits a corner.
+export struct Husk { List<int> place;List<int> slope;List<int> hold;List<int> col;List<int> tri;
+    P3 corner(int i){return unpacked_(self.place[i]);}
+    int bone(int i,int e){return (self.hold[i]>>(e*6))&63;}
+    int share(int i,int e){return (self.hold[i]>>(24+e*8))&255;}
+}
+int packed_(int x,int y,int z){return (x+1048576)|((y+1048576)<<21)|((z+1048576)<<42);}
+P3 unpacked_(int v){return p3((v&2097151)-1048576,((v>>21)&2097151)-1048576,((v>>42)&2097151)-1048576);}
+export struct Reader { Tainted t;int at_;bool bad;
+    int next(int n){if(self.at_+n>self.t.len()){self.bad=true;return 0;}int v=0;for(int k=0;k<n;k+=1){v=v|(self.t.at(self.at_+k)<<(k*8));}self.at_+=n;return v;}
+    P3 place(){int x=self.next(3)-8388608;int y=self.next(3)-8388608;int z=self.next(3)-8388608;return p3(x,y,z);} }
+export Husk no_husk(){return new Husk{place:new List<int>(),slope:new List<int>(),hold:new List<int>(),col:new List<int>(),tri:new List<int>()};}
+// One shape from a file. What it says is not trusted: a corner too far off, or a bone or corner that is not there, and the reader is bad.
+export void husk_in(Reader r,Husk h){
+    int base=h.col.len();int n=r.next(4);int m=r.next(4);if(n>1500000||m>3000000||base+n>2097151||r.at_+n*28+m*9>r.t.len()){r.bad=true;return;}
+    for(int i=0;i<n;i+=1){P3 p=r.place();if(m_abs(p.x)>1048575||m_abs(p.y)>1048575||m_abs(p.z)>1048575){r.bad=true;return;}h.place.push(packed_(p.x,p.y,p.z));int x=r.next(2)-32768;int y=r.next(2)-32768;int z=r.next(2)-32768;h.slope.push(packed_(x,y,z));int ink=r.next(4)&1073741823;int of_=r.next(1);int light=((ink&1023)<<32)|(((ink>>10)&1023)<<42)|((ink>>20)<<52);
+        int c=(FLESH<<24)|light|230;if(of_==1){c=CROWDED<<24;}if(of_==2){c=(CROWDED<<24)|1;}if(of_==3){c=(CROWDED<<24)|4;}if(of_==4){c=(FLESH<<24)|light;}h.col.push(c);int hold=0;for(int k=0;k<4;k+=1){int b=r.next(1);if(b>=BONES){r.bad=true;b=0;}hold=hold|(b<<(k*6));}for(int k=0;k<4;k+=1){hold=hold|(r.next(1)<<(24+k*8));}h.hold.push(hold);}
+    for(int i=0;i<m;i+=1){int a=r.next(3);int b=r.next(3);int c=r.next(3);if(a>=n||b>=n||c>=n){r.bad=true;return;}h.tri.push((base+a)|((base+b)<<21)|((base+c)<<42));}}
+export Reader reader_of(Tainted t){return new Reader{t:t,at_:0,bad:false};}
+export void moves_in(Reader r,List<int> to,int poses){if(r.at_+poses*POSE_LONG*4>r.t.len()){r.bad=true;return;}for(int i=0;i<poses*POSE_LONG;i+=1){to.push(r.next(4)-2147483648);}}
+// From the athletes' way to the crowd's: from 1/32 mm facing +z to 1/16 facing -x.
+export P3 as_crowd(int x,int y,int z){return p3(-z/2,y/2,x/2);}
+// slopes: the shape's own slopes are carried with it; without, they are nought, to be found from the triangles. crowd: in the crowd's way.
+export Scene bent_body(Husk h,List<int> m,int from,bool slopes,bool crowd){Scene s=no_scene_();bent_too(s,h,m,from,slopes,crowd);return s;}
+// The same added to a shape that is there already.
+export void bent_too(Scene s,Husk h,List<int> m,int from,bool slopes,bool crowd){
+    int n=h.col.len();int base=s.col.len();List<int> v=new List<int>(12,0);
+    for(int i=0;i<n;i+=1){for(int k=0;k<12;k+=1){v[k]=0;}int hold=h.hold[i];for(int e=0;e<4;e+=1){int w=(hold>>(24+e*8))&255;if(w==0){continue;}int o=from+((hold>>(e*6))&63)*12;for(int k=0;k<12;k+=1){v[k]=v[k]+m[o+k]*w;}}
+        P3 a=unpacked_(h.place[i]);P3 p=p3((((v[0]*a.x+v[1]*a.y+v[2]*a.z)>>20)+v[9]/256)/255,(((v[3]*a.x+v[4]*a.y+v[5]*a.z)>>20)+v[10]/256)/255,(((v[6]*a.x+v[7]*a.y+v[8]*a.z)>>20)+v[11]/256)/255);if(crowd){p=as_crowd(p.x,p.y,p.z);}s.pos.push(p.x);s.pos.push(p.y);s.pos.push(p.z);P3 u=p3(0,0,0);
+        if(slopes){a=unpacked_(h.slope[i]);u=p3((v[0]*a.x+v[1]*a.y+v[2]*a.z)>>24,(v[3]*a.x+v[4]*a.y+v[5]*a.z)>>24,(v[6]*a.x+v[7]*a.y+v[8]*a.z)>>24);if(crowd){u=p3(-u.z,u.y,u.x);}u=p_unit(u);}s.nor.push(u.x);s.nor.push(u.y);s.nor.push(u.z);s.col.push(h.col[i]);s.tex.push(0);}
+    for(int i=0;i<h.tri.len();i+=1){int t=h.tri[i];s.tri.push(base+(t&2097151));s.tri.push(base+((t>>21)&2097151));s.tri.push(base+((t>>42)&2097151));}}

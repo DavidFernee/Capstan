@@ -1,0 +1,16 @@
+// A player from the start of a move to its end, written out once for a stadium to film (read by research/keel-sport/lib/moving).      mover SIDE WHO MOVE STEP COARSE FEW > FILE
+//   SIDE, WHO, COARSE and FEW as match/figure has them. MOVE: from moves/footy.cap. STEP: ms from one moment to the next, by the clock: she does it in her own time, as fast as she is able.
+//
+// THE FILE. The least byte comes first; places are 1/32 mm. "KFM1"; how many moments, two bytes, and how many of them come before the ball is met; ms between them, two bytes. For each: what crowd/lib/flock
+// has for a pose, 64 bones of twelve numbers; a byte, 1 if the ball is in sight; its middle, three bytes each with 2^23 added, and the way its long axis lies, four bytes each with 2^31 added, of 2^20.
+// Her place on the ground when the ball is met is the origin, and she faces +z. Then the room she takes up on the ground: how far from the origin she comes, mm, two bytes. Then her body, as flock has one.
+int main(){
+    List<Tainted> l=args(6,6,60);if(l.len()!=6){return 2;}List<int> n=new List<int>();for(int i=0;i<l.len();i+=1){if(let v=validate_int(l[i])){n.push(v);}}if(n.len()!=6||n[0]<0||n[0]>2||n[1]<0||n[1]>15||n[2]<0||n[2]>=FOOTY_MOVES||n[3]<10||n[3]>200){return 2;}
+    if(let to=host_stdout()){Paints p=paints();Athlete a=footballer(p,n[0],n[1]);a.coarse=m_clamp(n[4],1000,6000);a.few=m_clamp(n[5],1,60);Borne w=borne_of(a,p);Sender o=sender(to);
+        Go go=goes(able_of(n[0],n[1]),n[2],flat_out(),1);Footy f=go.f;Played g=go.g;int met_=f.m.strikes;P3 home=g.hip_at(met_);int before=met_/n[3];int after=(f.m.lasts()-met_)/n[3];int far=0;
+        o.bytes(0x314D464B,4);o.bytes(before+after+1,2);o.bytes(before,2);o.bytes(n[3],2);
+        for(int i=-before;i<=after;i+=1){int ms=met_+i*n[3];Rig r=w.rigged_in(set_back_(footy_at(w.b,f,g,ms),home));send_moves_(o,moves_between(w.rest,r));BallAt b=footy_ball(w.b,f,g,ms);far=m_max(far,(m_abs(r.pelvis.o.x)+m_abs(r.pelvis.o.z))/PER_MM);
+            if(b.shown){o.byte_(1);}else{o.byte_(0);}send_place_(o,p3(b.place.x-home.x,b.place.y,b.place.z-home.z));P3 u=one_long(b.along);o.bytes(u.x+2147483648,4);o.bytes(u.y+2147483648,4);o.bytes(u.z+2147483648,4);}
+        o.bytes(m_clamp(far,0,65535),2);Camera_ c=camera_at(p3(0,0,100000),p3(0,0,0),100,20,p);Flock_ all_=flock_();for(int i=0;i<w.l.len();i+=1){if(w.l[i].f.of_.len()>0){gather_in_(all_,w.l[i],c,w.rest.head.o,-1,-1,-1);}}
+        if(a.few>1){all_=thinned_but_hair(all_,a.coarse*48/1000);}send_flock_(o,all_);o.flush_();return o.bad*3;}
+    return 5;}

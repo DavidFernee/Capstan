@@ -6,6 +6,10 @@ set -eu
 out=$1 venue=$2 camera=$3 w=$4 h=$5 samples=$6 thrift=${7:-0}
 workers=${8:-$(getconf _NPROCESSORS_ONLN)}
 photo=${VENUE_PHOTO:-$(dirname "$0")/../build/venue_photo}
+here=$(cd "$(dirname "$0")/.." && pwd)
+case $out in /*) ;; *) out=$PWD/$out;; esac
+case $photo in /*) ;; *) photo=$PWD/$photo;; esac
+"$here/programs/crowd.sh"; cd "$here/build/figures"
 part=$(mktemp -d); trap 'rm -rf "$part"' EXIT INT TERM
 i=0; pids=
 while [ "$i" -lt "$workers" ]; do

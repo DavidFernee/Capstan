@@ -8,3 +8,5 @@ PHOTO="$BODY $N/lib/camera.cap $N/lib/paints.cap $N/lib/hide.cap $N/lib/belly.ca
 TRAINING="$N/training/frame.cap $N/training/able.cap $N/training/doing.cap $N/training/roles.cap"                                # what training does to somebody, and what they can then do: after $PHOTO
 # Keel football's match: its sides, and players written out for a stadium.
 MATCH_="$PHOTO $TRAINING $N/lib/carry.cap $N/football/moves/form.cap $N/football/moves/play.cap $N/football/moves/kicks.cap $N/football/moves/against.cap $N/football/moves/signals.cap $N/football/moves/taken.cap $N/football/moves/footy.cap $N/football/match/theirs.cap $N/football/match/squad.cap"
+CROWD_ONLY="$N/crowd/lib/fan.cap $N/crowd/lib/flock.cap"                                # who comes to watch, and somebody written out with their bones: after $PHOTO and lib/carry
+CROWD="$N/lib/carry.cap $CROWD_ONLY"
