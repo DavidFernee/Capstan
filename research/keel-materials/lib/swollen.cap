@@ -2,6 +2,7 @@
 //
 //   swell_most(q_int(820),false)                                          MPa: the most that a timber of 820 kg/m3 pressed, wholly held and soaked from dry; true for swelling along the rays, false round the rings
 //   across_stiff(q_int(820),false)                                        MPa: how stiff such a timber is across the grain, dry
+//   crush_dry(q_int(820))                                                 MPa: what it bears across the grain before it begins to crush, at 12% moisture
 //   lifts_plank(qn(5,10),qn(20,1000),q_int(2),qn(200,1000),Q_ONE/2)       newtons that lift a plank off each frame: seams pressing at 0.5 MPa over 20 mm of their depth, a hull curved to 2 m, planks 200 mm wide, frames half a metre apart
 //   pulls_frame(qn(5,10),qn(20,1000),Q_ONE/2)                             newtons along each frame, trying to part it, and sideways on the fastenings of the last plank
 //   frame_strained(q_int(5000),qn(100,1000),qn(150,1000),qn(50,1000))     MPa in the worst of a frame 100 mm wide by 150 deep that is pulled so by planks 50 mm thick on its one side
@@ -12,6 +13,8 @@
 // ours, through their table, for wood at 11 to 12.5% moisture; the worst of the seven is out by 1.6 times. Heavier than 707, as jarrah is, is beyond what they measured: ASSUMED. Soaked timber is softer. For the pressure of a real seam as it wets and dries use Seam in caulked.cap; this is the ceiling.
 export int swell_most(int density,bool rays){int g=q_clamp(density,0,q_int(1500))/1000;if(rays){return q_max(22*g-qn(745,100),0);}return q_max(q_mul(qn(151,10),g)-qn(425,100),0);}
 export int across_stiff(int density,bool rays){if(density<=0){return 0;}int l=lg(q_min(density,q_int(1500)))-1854286438;if(rays){return up(2222169127+q_mul(l,qn(2033,1000)));}return up(2094817279+q_mul(l,qn(1917,1000)));}
+// WHERE IT BEGINS TO CRUSH: the Wood Handbook's fit to its tested hardwoods, 21.6 MPa times the specific gravity to the 2.09 (chapter 5, table 5-11a, as by_weight in stuffs.cap has it). For jarrah stuffs.cap has 8.8, a guess from white oak's ratio; this has 11.3.
+export int crush_dry(int density){if(density<=0){return 0;}return up(824819831+q_mul(lg(q_min(density,q_int(1500)))-1884707876,qn(209,100)));}
 // A RING OF PLANKS ROUND A CURVE that presses its joints pushes outwards like a hoop squeezed from its ends: pressure times depth over radius, on every square metre. Where the hull curves inwards it presses the planks on instead.
 export int lifts_plank(int pressure,int deep,int radius,int wide,int bay){if(pressure<=0||deep<=0||radius<=0||wide<=0||bay<=0){return 0;}return up(q_min(MILLION+lg(pressure)+lg(deep)-lg(radius)+lg(wide)+lg(bay),LN_FULL));}
 // ALONG THE FRAMES the planks push the keel and the rail apart, and the frames alone hold these together: ASSUMED, so the most it could be, for decks, wales and ceiling help. The pull comes on one side of the frame, and bends it as well: so a frame takes about five times the stress that the pull alone would give.

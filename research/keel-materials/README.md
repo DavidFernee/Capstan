@@ -1110,32 +1110,32 @@ A bolt's ring, a wedge and a swollen plank all hold by squeezing timber across i
 - **First drying.** The same chapter has green timber give four to six times as much as at first while it dries under load.
 - **Shrinking and crushing.** Timber shrinks away from what holds it. Swelling squeezes it harder only until it crushes, and what is crushed is looser when it dries.
 
-**A 20 mm iron bolt under a 50 mm ring in jarrah,** clenched as hard as the wood can bear, 7.2 MPa. What is left, MPa:
+**A 20 mm iron bolt under a 50 mm ring in jarrah,** clenched to 7.2 MPa, or as hard as the wood can bear if that is less. What is left, MPa:
 
 | The timber | A month | A year | Five years | Ten years |
 |---|---|---|---|---|
-| Stays at 24% moisture | 4.9 | 3.3 | 2.1 | 1.6 |
-| Laid green, dries to 16% in a year, stays there | loose | loose, 3.6 mm in 100 | the same | the same |
-| The same, drawn up each year | loose | loose, 3.6 mm in 100 | 6.7 | 6.9 |
+| Stays at 24% moisture | 4.5 | 3.0 | 1.9 | 1.5 |
+| Laid green, dries to 16% in a year, stays there | loose | loose, 3.7 mm in 100 | the same | the same |
+| The same, drawn up each year | loose | loose, 3.7 mm in 100 | 6.7 | 6.9 |
 
 | A year on, and drier by | Left, MPa | A 32 mm wedged peg slides, before it bites |
 |---|---|---|
-| Nothing | 3.3 | not at all |
+| Nothing | 3.0 | not at all |
 | 1 point | loose | 0.5 mm |
 | 2 points | loose | 1.7 mm |
 | 3 points | loose | 2.9 mm |
 
 | Damp up and down once a year about 20%, by | Days a year the bolt is slack |
 |---|---|
-| 2 points | 142 |
+| 2 points | 133 |
 | 4 points | 241 |
-| 6 points | 277 |
-| 8 points | 295 |
+| 6 points | 280 |
+| 8 points | 300 |
 
 - **So drying slackens a bolt far more than time does.** One point of drying undoes a bolt clenched as hard as it can be. An iron bolt is so stiff that it follows the timber by only a hundredth of what the timber gives.
 - **Drawing up once the timber has dried is what lasts.** Drawn up while still green, it only goes slack again.
 - **A wedged peg goes slack too, but keeps its shape,** and holds again after sliding up to 3 mm.
-- **How much rests on guesses.** The tables use the stiffness of stage 4zm. The 400 MPa first ASSUMED here had it take 2 points to free the bolt, not 1, and 52 slack days a year in the 4-point row, not 241.
+- **How much rests on guesses.** The tables use the stiffness of stage 4zm and the crushing of stage 4zn. The 400 MPa first ASSUMED here had it take 2 points to free the bolt, not 1, and 52 slack days a year in the 4-point row, not 241.
 
 **Against measurements, none of them used to set it.** All were read in search extracts or summaries, not in the papers themselves:
 
@@ -1157,22 +1157,22 @@ A bolt's ring, a wedge and a swollen plank all hold by squeezing timber across i
 
 A clenched bolt clamps plank and frame together, and the rub between them takes the first of every wave; only what is over reaches the bolt. A `Clamped` follows that clamp day by day as the timbers grow damp and dry (stage 4zf), and `rubs` is what it takes, in newtons. `Working` and `Mixed` now have a `rubs` of their own to put it in: nought unless told, so nothing from before changes.
 
-**A 20 mm iron bolt in jarrah,** a 50 mm ring, a 50 mm plank on 150 mm of frame, clenched as hard as the wood can bear. Melbourne's weather, at sea a third of the year. The bolt itself bears 22.9 kN when new, and the clamp at first rubs off 3.6. Years until the bolt fails:
+**A 20 mm iron bolt in jarrah,** a 50 mm ring, a 50 mm plank on 150 mm of frame, clenched to 7.2 MPa, or as hard as the wood can bear if that is less. Melbourne's weather, at sea a third of the year. The bolt itself bears 22.9 kN when new, and the clamp at first rubs off 3.3. Years until the bolt fails:
 
 | Worst wave, kN | Never clenched | Clenched once, when built at 24% moisture | Once, when built dry, at 14% | Once, two years on | Every year | If the clamp never slackened |
 |---|---|---|---|---|---|---|
-| Dry: 9.1 | 22 | 22 | 26 | 27 | 51 | over 100 |
-| 13.7 | 8 | 8 | 10 | 10 | 18 | over 100 |
-| 18.3 | 3 | 3 | 4 | 4 | 6 | 52 |
-| Leaking: 9.1 | 11 | 11 | 13 | 14 | 29 | 42 |
-| 13.7 | 4 | 4 | 5 | 5 | 10 | 33 |
-| 18.3 | 2 | 2 | 3 | 2 | 3 | 22 |
+| Dry: 9.1 | 22 | 22 | 27 | 29 | 61 | over 100 |
+| 13.7 | 8 | 8 | 11 | 11 | 21 | over 100 |
+| 18.3 | 3 | 3 | 4 | 4 | 7 | 40 |
+| Leaking: 9.1 | 11 | 11 | 14 | 15 | 32 | 42 |
+| 13.7 | 4 | 4 | 5 | 6 | 11 | 33 |
+| 18.3 | 2 | 2 | 3 | 2 | 4 | 22 |
 
 - **A bolt clenched into damp timber gains nothing.** The clamp is gone within three weeks, and the bolt lasts no longer than one never clenched.
-- **Drawn up every midsummer it lasts about twice as long,** or a little more. The rub in dry timber is then about 1.9 kN, winter and summer. A small part of each wave counts for much, because steel tires as the fourth power of its load.
+- **Drawn up every midsummer it lasts two to three times as long.** The rub in dry timber is then about 1.9 kN at the end of summer and 3.0 at the end of winter. A small part of each wave counts for much, because steel tires as the fourth power of its load.
 - **One drawing up, once the timbers have dried, adds only a year or a few.** It has to be kept up.
-- **When it is done decides whether it helps.** In July, when the timbers are swollen, it is lost by summer: 27 years and not 51 in the first row, and elsewhere no better, or barely, than clenching it once.
-- **How much rests on guesses.** With the friction halved, as if worn, a bolt drawn up yearly in dry timber lasts 42, 14 and 4 years; clenched half as hard, 46, 16 and 5; and with jarrah only as stiff as round the rings, 63, 20 and 7. By the 400 MPa first ASSUMED here it was over 100, 49 and 12.
+- **When it is done decides whether it helps.** In July, when the timbers are swollen, it is lost by summer: 29 years and not 61 in the first row, and elsewhere no better, or barely, than clenching it once.
+- **How much rests on guesses.** With the friction halved, as if worn, a bolt drawn up yearly in dry timber lasts 49, 16 and 5 years; clenched half as hard, 54, 18 and 6; with jarrah only as stiff as round the rings, over 100, 34 and 10. **Most rests on how much wood under the ring can take:** if it begins to crush sooner, at 8.8 MPa dry, 53, 19 and 6; if it goes on bearing past that, as timbers held fast did (stage 4zn), over 100, 86 and 19.
 - **Drying does not make the bolt loose from side to side.** A hole in timber shrinks with the timber round it. The play that `loose` stands for in stage 4zc must come from the hole's being worn or bored large, or the bolt rusting (stage 4zh).
 - **Where it comes from.** The friction is the European bridge code's, as in stage 4ze. That it goes in step with the bolt's pull [was measured](https://www.researchgate.net/publication/225736768_Load-carrying_capacity_of_steel-to-timber_joints_with_a_pretensioned_bolt), steel on timber, at 0.37 of the pull; seen in a search extract.
 - **Never compared with a real bolted timber joint worked to breaking,** clamped and not: none was found.
@@ -1192,11 +1192,11 @@ A `Play` says how far a plank slides each way before its bolt takes hold, for th
 | Worst wave, kN | The bolt always tight | The wood crushed | And all the rust washed out | In a hole bored 1 mm large as well | As the third, but clenched every year |
 |---|---|---|---|---|---|
 | Dry: 9.1 | 74 (bolt 33) | 60 (peg 49) | 57 (peg 47) | 52 (peg 42) | over 100 |
-| 13.7 | 21 (bolt 14) | 18 (peg 13) | 18 (peg 13) | 15 (peg 9) | 48 (peg 38) |
-| 18.3 | 6 | 7 (peg 5) | 7 (peg 5) | 5 (peg 3) | 17 (peg 11) |
-| Leaking: 9.1 | 27 (bolt 18) | 32 (peg 29) | 29 (peg 25) | 29 (peg 24) | 39 (peg 30) |
-| 13.7 | 13 (bolt 6) | 15 (peg 13) | 13 (peg 10) | 11 (peg 8) | 25 (peg 20) |
-| 18.3 | 3 | 6 (peg 5) | 6 (peg 4) | 4 (peg 3) | 13 (peg 9) |
+| 13.7 | 21 (bolt 14) | 18 (peg 13) | 18 (peg 13) | 15 (peg 9) | 59 (peg 47) |
+| 18.3 | 6 | 7 (peg 5) | 7 (peg 5) | 5 (peg 3) | 19 (peg 14) |
+| Leaking: 9.1 | 27 (bolt 18) | 32 (peg 29) | 29 (peg 25) | 29 (peg 24) | 40 (peg 31) |
+| 13.7 | 13 (bolt 6) | 15 (peg 13) | 13 (peg 10) | 11 (peg 8) | 27 (peg 21) |
+| 18.3 | 3 | 6 (peg 5) | 6 (peg 4) | 4 (peg 3) | 14 (peg 10) |
 
 - **In a leaking joint, rust comes to matter as much as the crushing.** With a worst wave of 13.7 kN the bolt is 0.82 mm loose in its first year, all of it wood crushed; in its tenth, 0.86 mm if dry and 1.57 if leaking, for rust has taken 0.75.
 - **As the bolt loosens the peg takes over, and goes first.** In that leaking joint the bolt takes 11.3 kN of the wave in its first year and 5.6 in its tenth.
@@ -1228,12 +1228,12 @@ Each time a wave turns, a loose plank slides across the play, gathers speed and 
 
 | Worst wave, kN | No blows | Blows half as hard | Blows in full | Clenched every year: no blows | half as hard | in full |
 |---|---|---|---|---|---|---|
-| Dry: 4.6 | over 100 | 89 | 32 | over 100 | over 100 | 62 |
-| 9.1 | 22 | 21 | 10 | 51 | 44 | 19 |
-| 13.7 | 8 | 8 | 3 | 18 | 16 | 5 |
-| Leaking: 4.6 | 39 | 17 | 7 | 51 | 25 | 13 |
-| 9.1 | 11 | 8 | 3 | 29 | 15 | 6 |
-| 13.7 | 4 | 3 | 2 | 10 | 7 | 2 |
+| Dry: 4.6 | over 100 | 89 | 32 | over 100 | over 100 | 70 |
+| 9.1 | 22 | 21 | 10 | 61 | 51 | 21 |
+| 13.7 | 8 | 8 | 3 | 21 | 19 | 6 |
+| Leaking: 4.6 | 39 | 17 | 7 | 53 | 26 | 14 |
+| 9.1 | 11 | 8 | 3 | 32 | 17 | 6 |
+| 13.7 | 4 | 3 | 2 | 11 | 8 | 2 |
 
 - **Small waves are the ones that knock.** A great wave's blow is less than its own push, but a slight one's can be several times it, and there are millions of those. So a loose bolt wears out even in a light sea that would never hurt a tight one.
 - **Clenching silences the small waves,** for they do not beat the rub, as long as the clamp lasts. It beats leaving the joint alone in every row here but the last, where with blows in full both fail in the second year.
@@ -1260,15 +1260,15 @@ A `Strake` is one plank with a bolt at each of its frames. Each bolt ages, rusts
 | One in a hole 2 mm large, nearest the pull | 42, 50 | 19, 22 | 10, 11 |
 | One never there, nearest the pull | 42, 50 | 19, 22 | 10, 11 |
 | One never there, in the middle | 38, 47 | 17, 21 | 8, 11 |
-| All dry, clenched every year | neither in 100 | 58, 69 | 28, 34 |
-| All leaking, clenched every year | 45, 50 | 28, 36 | 19, 22 |
+| All dry, clenched every year | neither in 100 | 68, 83 | 31, 39 |
+| All leaking, clenched every year | 49, 54 | 32, 40 | 21, 24 |
 
 - **Yes, one bad bolt shortens the life of the rest,** by a tenth to about three tenths. Its neighbours take up its share, and steel tires as the fourth power of its load.
 - **A bolt in a hole 2 mm large is as good as no bolt,** for this pull. It takes hold too late to help.
 - **Loosening evens out the load, and then they all go together.** If bolts never loosened, the one nearest the pull would bear most and break first, at 16 years in the 45 kN column. Loosening by its own load, it hands some to the rest, and the first breaks at 24. But then all are nearly worn out: from the first to the whole plank is 3 years, not 13.
 - **So a first broken bolt is a late warning.** In the two lighter seas at least four fifths of the plank's life has gone by then, and in the heaviest at least seven tenths.
 - **Clenching every midsummer at least doubles the plank's life in every column but one,** and there it adds more than half; for eight clamps rub off a good part of each wave. By the 400 MPa first ASSUMED it stopped the tiring altogether; it does not.
-- **How much rests on guesses,** in the 45 kN column. With half as much wood crushed the good plank lasts 34 years, and with bolts a third as stiff, as tests found, 48; one bad place still costs about a fifth to a quarter. With half the friction, the plank that is clenched every year lasts 60 years dry, not 69, and 32 leaking, not 36.
+- **How much rests on guesses,** in the 45 kN column. With half as much wood crushed the good plank lasts 34 years, and with bolts a third as stiff, as tests found, 48; one bad place still costs about a fifth to a quarter. With half the friction, the plank that is clenched every year lasts 72 years dry, not 83, and 36 leaking, not 40.
 - **Checked** against three unlike bolts worked separately in Python, and one bolt alone in `Working`.
 - **Never compared with a real plank or joint worked to breaking.** Tests of [rows of six bolts or more](https://ascelibrary.org/doi/10.1061/JSDEAG.0001946) did find that small faults in the holes shift much of the load; seen in a search extract.
 - **ASSUMED:** the pull is all at one end and the frames are held still; pushed, the bolts share as when pulled; a clamp's rub comes on over the first tenth of a millimetre; a bolt gives out at 15 mm of slip; every wave uses the plank as `sea` has them.
@@ -1308,7 +1308,7 @@ Planks that swell against each other do harm three ways: round the turn of a hul
 | Its planks were | The seams press, MPa | Lifts each plank off each frame, on a curve of 2 m, kN | Pulls each frame, kN | Strains it, MPa |
 |---|---|---|---|---|
 | Fitted edge to edge at 20%, no caulking | 4.4 | 11 | 109 | 36 |
-| At 16% | 7.2 | 18 | 180 | 60 |
+| At 16% | 13 | 33 | 327 | 109 |
 | Caulked at 20% to 0.2 MPa | 0.3 | 0.3 | 3 | 1 |
 | At 16% | 0.6 | 0.6 | 6 | 2 |
 | At 12% | 0.9 | 0.9 | 9 | 3 |
@@ -1317,13 +1317,13 @@ Planks that swell against each other do harm three ways: round the turn of a hul
 
 What holds: a 32 mm peg is drawn by 0.4 to 1.6 kN, one wedged by about 8, a clenched bolt by 36. Pushed sideways a 20 mm bolt bears 23 and a peg 16. Green jarrah parts in bending at 68 MPa.
 
-- **Planks fitted edge to edge while dry can all but tear the frames.** At 16% the strain is 60 MPa of the 68 that jarrah bears, before the sea adds anything, and all the fastenings of the last plank are far overborne. [Boat builders say](https://skills.woodenboat.com/article/ten-things-that-can-hurt-your-wooden-boat/) that swelling tears frames apart like a rope.
-- **A caulked seam is a cushion.** The oakum gives, so the same swelling presses an eighth to a fifteenth as hard.
+- **Planks fitted edge to edge while dry can tear the frames.** At 16% the strain is 109 MPa, where green jarrah parts at 68, and all the fastenings of the last plank are far overborne. That has wood pressing on past where it begins to crush, as in stage 4zn; without that it is still 68. [Boat builders say](https://skills.woodenboat.com/article/ten-things-that-can-hurt-your-wooden-boat/) that swelling tears frames apart like a rope.
+- **A caulked seam is a cushion.** The oakum gives, so the same swelling presses a fifteenth to a twentieth as hard.
 - **But not if it is driven hard into dry planks.** To 0.5 MPa at 12%, the pull on the last plank is all that a bolt bears sideways, and pegs that are not wedged are drawn off the turn of the hull. That author warns against caulking a hull that has dried out, for this reason.
 - **So stage 4zk needs a limit:** caulk when the planks are narrow, but gently. At 0.1 MPa it already did much good there, and here it reaches 0.5 when they swell.
 - **How much rests on the oakum's spring,** which is not known. If it springs back 0.3 mm and not 1, caulked at 12% to 0.2 MPa it presses 2.7; if 3 mm, 0.4.
 
-**Checked against seven timbers** [measured in 2026](https://pmc.ncbi.nlm.nih.gov/articles/PMC13805932/), read in a summary. Their line on density has a timber as heavy as jarrah pressing 8.1 MPa at the most round the rings; the ceiling this library has used, what jarrah bears green, is 7.2.
+**Checked against seven timbers** [measured in 2026](https://pmc.ncbi.nlm.nih.gov/articles/PMC13805932/), read in a summary. Their line on density has a timber as heavy as jarrah pressing 8.1 MPa at the most round the rings; the ceiling that seams had till stage 4zn, what jarrah bears green, was 7.2.
 
 **It also showed that the stages before this had jarrah too soft across the grain.** Those timbers were 560 to 2,250 MPa stiff at 12% moisture, and all but paulownia are lighter than jarrah; the earlier stages ASSUMED 400. Stage 4zm puts that right.
 
@@ -1349,13 +1349,33 @@ Beech at 30% keeps 57% of its stiffness at 11% along the rays, and 53 round the 
 **What it changes.** Stiff timber lets go of its squeeze sooner as it dries, so:
 
 - **One point of drying frees a clenched bolt,** not two.
-- **Clenching every year about doubles a bolt's life,** where it was 3 times or more; and a plank's bolts do tire in the end, where they did not in 100 years.
+- **Clenching every year makes a bolt last two to three times as long,** where it was 3 times or more; and a plank's bolts do tire in the end, where they did not in 100 years.
 - **It has to be done when the timbers are dry.** In July it gains next to nothing. With 400 MPa that hardly showed.
 - **Caulking comes out much as it did,** for there the oakum gives, not the wood.
 
-- **ASSUMED:** jarrah, at 820 kg/m3, goes on along the line of timbers of 357 to 707; the fall with damp goes on evenly to 30%; what jarrah bears across the grain before it crushes stays 7.2 MPa at any damp, though that beech at 30% bore only about two fifths of what it did at 11.
+- **ASSUMED:** jarrah, at 820 kg/m3, goes on along the line of timbers of 357 to 707; the fall with damp goes on evenly to 30%. When it crushes is put right in stage 4zn.
 - **Read in summaries and search extracts,** not in the papers.
 - The pass and fail tests of those stages are as they were, 400 MPa and all: they check the arithmetic. Only the tables are new.
+- **Not for deciding anything about a real ship.**
+
+## Stage 4zn: wet timber crushes sooner
+
+What timber bears across the grain before it begins to crush falls as it wets: `damp_crushes`, and `crushes` on a `Tight`. By the same [gathering of tests](https://www.dot.state.mn.us/bridge/pdf/insp/USFS-TimberBridgeManual/em7700_8_chapter03.pdf) as stage 4zm it is 1.30 times at 6% moisture what it is at 12, and 0.70 at 20; carried on, 0.45 soaked. `crush_dry` is where it stands at 12%, by the Wood Handbook's fit to tested hardwoods. For jarrah that is 11.3 MPa, 7.9 at 20% and 5.0 soaked, where these stages had 7.2 at any damp.
+
+**Against tests that were not used to make it:** [beech](https://www.mdpi.com/1999-4907/12/5/610) at 30% moisture bore 36% of what it did at 11 along the rays and 41 round the rings; by this, 43. In between it falls faster than this says: at 20% this has it bear 44% too much. [Oriental beech](https://www.centrumdp.sk/wr/201601/10.pdf), 10 to 21%, is within 10%.
+
+**But wood goes on bearing after it begins to crush.** The seven timbers of stage 4zl, held fast and soaked from dry, pressed 1.0 to 2.9 times what this has them begin to crush at, 1.9 on average (`PRESSES_ON`). So planks swelling edge to edge are given 1.9 times as much before they can press no harder, and a bolt's ring is not, which is the careful side.
+
+**What it changes, with the higher figure for dry jarrah:**
+
+- **Bolts: a little better.** Dry timber can be squeezed harder than was thought, and that outweighs its crushing sooner when wet. Clenched every midsummer, a bolt in dry timber lasts 61, 21 and 7 years by the size of the waves, where stage 4zm had 51, 18 and 6, and never clenched, 22, 8 and 3.
+- **Planks fitted edge to edge: much worse.** They can tear the frames.
+- **Caulking: the same.** Oakum never presses hard enough to crush anything.
+
+- **This is now what the bolts' tables hang on most.** Clenched yearly, in the middle row, 19 years or 86, by whether wood under a ring stops at the lower limit or goes on bearing.
+- **ASSUMED:** jarrah lies on the fit, which was made from hardwoods mostly lighter, and `stuffs.cap` still has 8.8 MPa, a guess from white oak's ratio; the fall is even to 30%; the seven timbers were as wet at their hardest as if soaked through.
+- **PRESSES_ON is set from those seven,** so they do not check it.
+- **Read in summaries and search extracts,** not in the papers.
 - **Not for deciding anything about a real ship.**
 
 ## Stage 5: marks to be drawn (`lib/marks.cap`), and a demonstration
