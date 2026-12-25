@@ -1,12 +1,12 @@
 // A horse with a life: it eats, drinks, dungs, keeps off flies, and is worn down by heat, thirst and fright.
 //   horse_alive WHO SCENE MS VIEW WIDE      writes horse.png. SCENE: 0 at grass, 1 at the trough, 2 dunging, 3 among flies, 4 ridden hard in the heat,
-//   5 under fire, 6 two days without water, 7 a minute into the charge, 8 led away afterwards. MS: how long after the scene opens
+//   5 under fire, 6 two days without water, 7 a minute into the charge, 8 led away afterwards, 9 startled at grass, 9 seconds in. MS: how long after the scene opens
 int number_(Tainted a,int most){for(int i=0;i<=most;i+=1){if(a==$"{i}"){return i;}}return -1;}
 Climate warm(){return new Climate{air:240,sun:300,flies:0};}
 Climate desert(){return new Climate{air:330,sun:900,flies:250};}
 // The horse as it is when the scene opens.
 Life opened(int scene,Nature n){Life l=life(500);l.level=640;
-    if(scene==0){l.full=300;l.passes(30,0,0,warm(),false,false,n);l.begins(D_GRAZE);}
+    if(scene==0||scene==9){l.full=300;l.passes(30,0,0,warm(),false,false,n);l.begins(D_GRAZE);}
     if(scene==1){l.dry=26000;l.passes(30,0,0,desert(),false,false,n);l.begins(D_DRINK);l.flies=0;}
     if(scene==2){l.passes(30,0,0,warm(),false,false,n);l.waste=1900;l.begins(D_DUNG);}
     if(scene==3){l.passes(30,0,0,new Climate{air:300,sun:700,flies:1000},false,false,n);}
@@ -17,7 +17,7 @@ Life opened(int scene,Nature n){Life l=life(500);l.level=640;
     return l;}
 int pace_of(int scene){if(scene==7){return 11000;}if(scene==8){return 1400;}return 0;}
 // On to a moment, with what is in reach.
-void onward(Life l,int scene,int ms,Nature n){Climate c=warm();if(scene==3){c=new Climate{air:300,sun:700,flies:1000};}if(scene==4||scene==6){c=desert();c.flies=0;}l.passes(ms/1000,pace_of(scene),0,c,scene==0,scene==1,n);}
+void onward(Life l,int scene,int ms,Nature n){Climate c=warm();if(scene==3){c=new Climate{air:300,sun:700,flies:1000};}if(scene==4||scene==6){c=desert();c.flies=0;}if(scene==9&&ms>=9000){l.passes(9,0,0,c,true,false,n);l.startled(1000,1,0,n);l.passes(ms/1000-9,0,0,c,true,false,n);return;}l.passes(ms/1000,pace_of(scene),0,c,scene==0||scene==9,scene==1,n);if(scene==5){l.fear=m_max(l.fear,900);}}
 // A canvas trough on a wooden frame, half full. x: its middle, along the horse; high: its rim.
 void trough(Scene s,int x,int high){int w=260;int l=1500;int deep=230;
     box_(s,p3(x-w,high-deep,-l),p3(x-w+14,high,l),0x8A7B5C);box_(s,p3(x+w-14,high-deep,-l),p3(x+w,high,l),0x8A7B5C);box_(s,p3(x-w,high-deep,-l),p3(x+w,high,-l+14),0x7E7054);box_(s,p3(x-w,high-deep,l-14),p3(x+w,high,l),0x7E7054);box_(s,p3(x-w,high-deep,-l),p3(x+w,high-deep+12,l),0x6E624A);box_(s,p3(x-w+14,high-86,-l+14),p3(x+w-14,high-78,l-14),0x3E4440);
@@ -25,12 +25,12 @@ void trough(Scene s,int x,int high){int w=260;int l=1500;int deep=230;
 void box_(Scene s,P3 a,P3 b,int rgb){List<P3> c=new List<P3>();for(int i=0;i<8;i+=1){int x=a.x;int y=a.y;int z=a.z;if(i%2==1){x=b.x;}if(i/2%2==1){y=b.y;}if(i/4==1){z=b.z;}c.push(p3(x,y,z));}
     side_(s,c,nums("0 2 6 4 "),p3(-16384,0,0),rgb);side_(s,c,nums("1 5 7 3 "),p3(16384,0,0),rgb);side_(s,c,nums("0 4 5 1 "),p3(0,-16384,0),rgb);side_(s,c,nums("2 3 7 6 "),p3(0,16384,0),rgb);side_(s,c,nums("0 1 3 2 "),p3(0,0,-16384),rgb);side_(s,c,nums("4 6 7 5 "),p3(0,0,16384),rgb);}
 void side_(Scene s,List<P3> c,List<int> l,P3 n,int rgb){int f=s.pos.len()/3;for(int i=0;i<4;i+=1){vertex(s,c[l[i]],n,tint(ROAD,rgb));}s.tri.push(f);s.tri.push(f+1);s.tri.push(f+2);s.tri.push(f);s.tri.push(f+2);s.tri.push(f+3);}
-int main(){List<Tainted> a=args(5,8,40);if(a.len()!=5){return 2;}int who=number_(a[0],TROOP-1);int scene=number_(a[1],8);int ms=number_(a[2],200000);int view=number_(a[3],9);int wide=number_(a[4],1280);if(who<0||scene<0||ms<0||view<0||wide<64){return 2;}
+int main(){List<Tainted> a=args(5,8,40);if(a.len()!=5){return 2;}int who=number_(a[0],TROOP-1);int scene=number_(a[1],9);int ms=number_(a[2],200000);int view=number_(a[3],9);int wide=number_(a[4],1280);if(who<0||scene<0||ms<0||view<0||wide<64){return 2;}
     if(let dir=host_start_directory("write,create")){Roots root=roots();Horse h=trooper(who,root);Nature n=h.nature;Life l=opened(scene,n);int start=l.clock;onward(l,scene,ms,n);int now=start+ms;int mms=pace_of(scene);Manner m=l.shown(n,mms,now);Gait g=h.gaits(millimetres_a_second(mms));int turn_1=g.milli*ms/1000*65536/1000;Bones b=h.carried(g,turn_1&65535,m);int shut=0;if(mms>3000){shut=9;}Bones after=h.carried(g,(turn_1+g.milli*(shut*65536/1000)/1000)&65535,m);
-        Portrait p=bodied_moving(h,b,after,10,420,root);Day d=morning();int gone=mms*ms/1000;sown(p.s,0,0,4200,gone,3);if(scene==1){ // the trough stands where the horse's lips will come to it
+        Portrait p=bodied_moving(h,b,after,10,420,root);Day d=morning();int gone=mms*ms/1000;int went=l.walked(n,now)*h.leg/1000;int aside=l.sidled(n,now)*h.leg/1000;if(mms==0){for(int k=0;k<p.s.pos.len();k+=3){p.s.pos[k]=p.s.pos[k]-went;p.s.pos[k+2]=p.s.pos[k+2]+aside;}}sown(p.s,0,0,4200,gone,3);if(scene==1){ // the trough stands where the horse's lips will come to it
             Life w=opened(scene,n);Bones to_=h.carried(g,0,w.sits(n,0,w.since+4600));P3 z=turned(to_,in_head(to_,590,120,0));trough(p.s,z.x-190,z.y+70);}
         if(scene==3){List<P3> about=new List<P3>();about.push(turned(b,in_head(b,220,80,90)));about.push(turned(b,in_head(b,480,90,50)));about.push(b.body(-420,1250,210));about.push(b.body(60,1150,290));about.push(b.rump(520,1250,190));about.push(p3(b.foot(LF).x,420,b.foot(LF).z));swarm(p.s,about,34,now);}
-        if(l.deed==D_DUNG||l.heaps>0){P3 q=b.rump(800,1330,0);int since=l.since+2300;if(l.deed!=D_DUNG){since=0;}dunged(p.s,p3(q.x+95,q.y,0),since,430,9,now);}
+        if(mms==0){for(int k=0;k<l.drops.len();k+=1){Dropped o=l.drops[k];P3 q=h.on_trunk(800,1330,0);P3 from=b.rump(800,1330,0);o.heap.drawn(p.s,p3(from.x+30-went,from.y,aside),p3(q.x+95-o.went*h.leg/1000,0,o.aside*h.leg/1000),now-o.when);}}
         bound(p.s);Field f=field(p.s,d);f.frame(0,p.frame);f.gone=gone;if(shut>0){f.flow=p.flow;f.passing=mms*shut/1000;}Lens q=viewed(h,b,view,wide);P3 e=turned(b,in_head(b,250,70,60));P3 r=p_sub(e,q.eye);int focus=(r.x*q.ahead.x+r.y*q.ahead.y+r.z*q.ahead.z)/EYE;if(view==4||view==9){focus=h.now*31/10;}f.shot=new Shot{focus:m_max(focus,300),open:34,grain:4};Pixmap pm=f.take(q);P3 mz=turned(b,in_head(b,590,120,0));
         println(n.name+$": deed {l.deed}, heat {l.heat}, short of water {l.dry} ml, tired {l.tired}, fear {l.fear}, {l.breaths()} breaths a minute, wet {l.wet}, foam {l.foam}, distress {l.distress()}; muzzle at {mz.x} {mz.y}, tail {m.tail} jaw {m.jaw} gulp {m.gulp} twitch {m.twitch}");if(!png_write(dir,"horse.png",pm)){return 4;}}
     return 0;}

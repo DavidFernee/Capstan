@@ -150,7 +150,7 @@ void hind_of(Shaper s,Leg l,int foot){
 // The point of the hock stands up and back of the joint, on the line of the cannon.
 P3 hock_point(Leg l,int b){int up=86*b/1000;int back=60*b/1000;int c=cos_fine(l.cannon);int s=sin_fine(l.cannon);return p3(l.c.x+(up*s+back*c)/16384,l.c.y+(up*c-back*s)/16384,l.c.z);}
 // ---- colour ----
-int mixed(int a,int b,int f){f=m_clamp(f,0,1000);int o=0;for(int k=0;k<24;k+=8){int x=(a>>k)&255;int y=(b>>k)&255;o=o|((x+(y-x)*f/1000)<<k);}return o;}
+export int mixed(int a,int b,int f){f=m_clamp(f,0,1000);int o=0;for(int k=0;k<24;k+=8){int x=(a>>k)&255;int y=(b>>k)&255;o=o|((x+(y-x)*f/1000)<<k);}return o;}
 // How far a place is from the middle of the nearest of many scattered rounds, thousandths of their usual spacing.
 int spot_(int x,int y,int size,int seed){x+=20000;y+=20000;int i=x/size;int j=y/size;int best=9999999;for(int b=j-1;b<=j+1;b+=1){for(int a=i-1;a<=i+1;a+=1){int dx=a*size+dice(a+seed,b)*size/1023-x;int dy=b*size+dice(a,b+seed+91)*size/1023-y;best=m_min(best,dx*dx+dy*dy);}}return m_isqrt(best*1000000)/size;}
 void coloured(Scene s,Skin k,Horse h,Bones b,int from,int combed){Drawn dn=drawn(b);List<int> ways=new List<int>();
@@ -213,7 +213,7 @@ void hoof_of(Scene s,Leg l,int L,int bone,int rgb){
     for(int j=0;j<3;j+=1){for(int i=0;i<20;i+=1){int a=ring[j*20+i];int b=ring[j*20+(i+1)%20];int d=ring[(j+1)*20+i];int e=ring[(j+1)*20+(i+1)%20];put3(s,a,b,e);put3(s,a,e,d);}}
     P3 m=sole(l,L);int o=vertex(s,p3(m.x+high,m.y+6,m.z),p3(0,-16384,0),tint(HORN,0x3A3128));for(int i=0;i<20;i+=1){put3(s,o,ring[(i+1)%20],ring[i]);}
 }
-void put3(Scene s,int a,int b,int c){s.tri.push(a);s.tri.push(b);s.tri.push(c);}
+export void put3(Scene s,int a,int b,int c){s.tri.push(a);s.tri.push(b);s.tri.push(c);}
 // An eye: a wet ball that carries, at every corner, how far along the face and how far down that corner lies, so that iris and pupil can be painted true.
 void eye_of(Scene s,Bones b,int side,int hs){P3 c=in_head(b,199,76,72*side);int r=24*hs/1000;int f=s.pos.len()/3;int co=cos_fine(b.nose);int sn=sin_fine(b.nose);
     for(int j=0;j<=12;j+=1){int up=j*90;for(int i=0;i<28;i+=1){int a=i*4096/28;int along=m_sin(up)*m_cos(a)/16384;int down=m_sin(up)*m_sin(a)/16384;int out_=m_cos(up)*side;P3 n=p3((-along*co+down*sn)/16384,(-along*sn-down*co)/16384,out_);
@@ -222,7 +222,7 @@ void eye_of(Scene s,Bones b,int side,int hs){P3 c=in_head(b,199,76,72*side);int 
 // One strand: a narrow ribbon through a few places, turned to face outwards, thinning to its tip. Each corner knows which way the strand
 // runs, how far across it lies and which strand it is, so that single hairs can be drawn on it.
 int half_(int a){if(a<0){return -((-a+8192)/16384);}return (a+8192)/16384;}
-void lock_(Scene s,List<P3> way,int wide,P3 face_,int col,int who){int n=way.len();int last=-1;for(int i=0;i<n;i+=1){P3 t=p_unit(p_sub(way[m_min(i+1,n-1)],way[m_max(i-1,0)]));P3 q=p_cross(t,face_);P3 side=p_unit(p3(q.x/16384,q.y/16384,q.z/16384));int slim=i*1000/(n-1);int w=m_max(wide*(1000-slim*slim/1000*slim/1000)/1000,1);if(i==0){w=m_max(wide/2,1);}
+export void lock_(Scene s,List<P3> way,int wide,P3 face_,int col,int who){int n=way.len();int last=-1;for(int i=0;i<n;i+=1){P3 t=p_unit(p_sub(way[m_min(i+1,n-1)],way[m_max(i-1,0)]));P3 q=p_cross(t,face_);P3 side=p_unit(p3(q.x/16384,q.y/16384,q.z/16384));int slim=i*1000/(n-1);int w=m_max(wide*(1000-slim*slim/1000*slim/1000)/1000,1);if(i==0){w=m_max(wide/2,1);}
         P3 up=p_unit(p3((side.y*t.z-side.z*t.y)/16384,(side.z*t.x-side.x*t.z)/16384,(side.x*t.y-side.y*t.x)/16384));if(up.x*face_.x+up.y*face_.y+up.z*face_.z<0){up=p3(-up.x,-up.y,-up.z);}
         P3 o=p3(half_(side.x*w),half_(side.y*w),half_(side.z*w));int a=vertex(s,p3(way[i].x+o.x,way[i].y+o.y,way[i].z+o.z),p_unit(p3(up.x+side.x*6/10,up.y+side.y*6/10,up.z+side.z*6/10)),col);int b=vertex(s,p3(way[i].x-o.x,way[i].y-o.y,way[i].z-o.z),p_unit(p3(up.x-side.x*6/10,up.y-side.y*6/10,up.z-side.z*6/10)),col);
         int lies=lie(DOWN_BONE,p3(i*900/(n-1),who%4000-2000,0),t);s.tex[a]=lies;s.tex[b]=lies|(2047<<20);if(last>=0){put3(s,last,last+1,b);put3(s,last,b,a);}last=a;}}
@@ -343,14 +343,9 @@ void stone_(Scene s,int x,int z,int r,int seed){int f=s.pos.len()/3;int tone_=di
 void tuft_(Scene s,int x,int z,int tall,int seed){int n=26+tall/4;for(int i=0;i<n;i+=1){int a=dice(seed+i,3)*4;int out_=dice(seed+i,4)*tall*7/10/1023+8;int l=tall*(500+dice(seed+i,5)/2)/1000;List<P3> way=new List<P3>();int r=dice(seed+i,7)*22/1023;int bend=dice(seed+i,8);
         for(int j=0;j<=4;j+=1){int q=j*250;int o=r+out_*q/1000*(400+q*6/10)/1000;way.push(p3(x+m_cos(a)*o/16384,l*q/1000*(1200-q*bend/1023*5/10)/1200,z+m_sin(a)*o/16384));}
         lock_(s,way,3,p_unit(p3(m_cos(a),9000,m_sin(a))),tint(MANE,mixed(0xA88F5C,0x6E5A38,dice(seed+i,9))),i);}}
-// ---- what a horse leaves ----
-// Balls of dung: those of the present heap as they fall and lie, and where the heap is going to be. since: when each left, by i; ms: now.
-export void dunged(Scene s,P3 from,int since,int every,int count,int ms){for(int i=0;i<count;i+=1){int t=ms-since-i*every;if(t<0){continue;}P3 p=fallen_ball(from,i,t);ball_(s,p,30+dice(i,53)*8/1023,i*17+3);}}
+// ---- flies ----
 // Flies about a few places on a horse: each goes round and across its place, darts, and never settles for long.
 export void swarm(Scene s,List<P3> about,int count,int ms){for(int i=0;i<count;i+=1){P3 c=about[i%about.len()];int far=50+dice(i,61)*190/1023;int a=ms*(3+dice(i,62)%5)+dice(i,63)*64;int b=ms*(5+dice(i,64)%6)+dice(i,65)*64;int e=ms*(11+dice(i,66)%7)+dice(i,67)*64;
         P3 p=p3(c.x+far*sin_fine(a&65535)/16384+22*sin_fine(e&65535)/16384,c.y+far*6/10*sin_fine(b&65535)/16384+18*cos_fine(e&65535)/16384,c.z+60+far*6/10*cos_fine(a&65535)/16384);int f=s.pos.len()/3;int r=3;
         List<int> dx=nums("1 -1 0 0 0 0 ");List<int> dy=nums("0 0 1 -1 0 0 ");List<int> dz=nums("0 0 0 0 1 -1 ");for(int k=0;k<6;k+=1){vertex(s,p3(p.x+dx[k]*r*3/2,p.y+dy[k]*r,p.z+dz[k]*r),p3(dx[k]*16384,dy[k]*16384,dz[k]*16384),tint(ROAD,0x120F0D));}
         List<int> t=nums("0 2 4 2 1 4 1 3 4 3 0 4 2 0 5 1 2 5 3 1 5 0 3 5 ");for(int k=0;k<24;k+=1){s.tri.push(f+t[k]);}}}
-void ball_(Scene s,P3 at_,int r,int seed){int f=s.pos.len()/3;int rgb=mixed(0x43341C,0x584526,dice(seed,3));int long_=1080+dice(seed,5)*2/10;int turn_1=dice(seed,6)*4;int co=m_cos(turn_1);int sn=m_sin(turn_1);
-    for(int j=0;j<=8;j+=1){int up=(j*180/8*10-900)*4096/3600;for(int i=0;i<14;i+=1){int a=i*4096/14;int c=m_cos(up);int nx=c*m_cos(a)/16384;int nz=c*m_sin(a)/16384;int ny=m_sin(up);int rr=r*(930+dice(seed+i*5%14,j+8)*11/100)/1000;int px=nx*rr/16384*long_/1000;int pz=nz*rr/16384;
-        int v=vertex(s,p3(at_.x+(px*co-pz*sn)/16384,at_.y+ny*rr*92/100/16384,at_.z+(px*sn+pz*co)/16384),p_unit(p3((nx*co-nz*sn)/16384+dice(seed+i,j)*5-2500,ny+dice(seed+j,i)*5-2500,(nx*sn+nz*co)/16384)),tint(HORN,mixed(rgb,0x7E6A42,dice(seed+i,j+31)*3/10)));if(j>0){int e=f+(j-1)*14+i;int g=f+(j-1)*14+(i+1)%14;put3(s,e,v,g);put3(s,g,v,f+j*14+(i+1)%14);}}}}

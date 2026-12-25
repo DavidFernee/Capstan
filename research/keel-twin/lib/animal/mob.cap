@@ -11,6 +11,10 @@ export struct Mob { List<Horse> h;List<int> x;List<int> z;List<int> start;List<R
     // One that goes at a speed of its own, mm/s, whatever the rest do; it passes its place in the group at the moment since.
     void going(int i,int mms){self.own[i]=self.own[i]*0+mms;}
     Speed at_speed(int i,Speed v){if(self.own[i]<0){return v;}return millimetres_a_second(self.own[i]);}
+    // A bang, so loud, at a place, now. Sound takes its time to reach each, and how each takes it is its own nature.
+    void bangs(P3 at_,int loud){for(int i=0;i<self.lives.len();i+=1){Horse h=self.h[i];int dx=at_.x-self.x[i];int dz=at_.z-self.z[i];int far=m_len(p3(dx,0,dz));int c=cos_fine(self.face[i]);int s=sin_fine(self.face[i]);int side=1;if((dz*c+dx*s)/16384<0){side=-1;}int by=loud*m_clamp(1100-far/320,150,1000)/1000;self.lives[i].startled(by,side,far*1000/343000,h.nature);}}
+    // The heaps they have left, where they left them.
+    void fouls(Scene s,int ms){for(int i=0;i<self.lives.len();i+=1){Horse h=self.h[i];Life l=self.lives[i];int now=l.clock+ms-self.lived;int went=l.walked(h.nature,now);int aside=l.sidled(h.nature,now);for(int k=0;k<l.drops.len();k+=1){Dropped d=l.drops[k];P3 q=h.on_trunk(800,1330,0);P3 to_=self.set_(i,p3(q.x+95-d.went*h.leg/1000,0,d.aside*h.leg/1000));P3 from=self.set_(i,p3(q.x+95-went*h.leg/1000,q.y,aside*h.leg/1000));d.heap.drawn(s,from,to_,now-d.when);}}}
     // Which way one faces, 65536ths of a turn to its left of straight ahead. shutter: how long the film is open, thousandths of a ms.
     void facing(int i,int turn){self.face[i]=self.face[i]*0+turn;}
     P3 set_(int i,P3 p){int c=cos_fine(self.face[i]);int s=sin_fine(self.face[i]);return p3((p.x*c+p.z*s)/16384+self.x[i],p.y,(p.z*c-p.x*s)/16384+self.z[i]);}
@@ -24,15 +28,15 @@ export struct Mob { List<Horse> h;List<int> x;List<int> z;List<int> start;List<R
             int see=near*m_max(n.wonder-450,0)/550*n.spell(23,ms,4700,2100,700)/1000;m.turn+=side*see*13*182/1000;if(side>0){m.near_ear=m.near_ear*(1000-see)/1000+330*see/1000;}else{m.off_ear=m.off_ear*(1000-see)/1000+330*see/1000;}}
         m.turn=m_clamp(m.turn,-42*182,42*182);return m;}
     Scene at_(Speed v,int ms,P3 eye,Roots root,int fine){Scene all=empty_scene();self.seats=new List<Rider>();self.frames=new List<int>();self.flow=new List<int>();
-        for(int i=0;i<self.h.len();i+=1){Horse h=self.h[i];Speed u=self.at_speed(i,v);Gait g=h.gaits(u);int gone=0;if(self.own[i]>0){gone=self.own[i]*(ms-self.since)/1000;}Bones b=h.carried(g,self.phase(i,g,ms),self.manner(i,u.as_mms(),ms));int far=m_len(p3(self.x[i]-eye.x,0,self.z[i]-eye.z));int cell=m_clamp(far*fine/9000,11,46);int locks=m_clamp(1500000/m_max(far,1),45,420);
+        for(int i=0;i<self.h.len();i+=1){Horse h=self.h[i];Speed u=self.at_speed(i,v);Gait g=h.gaits(u);int gone=0;int aside=0;if(self.own[i]>0){gone=self.own[i]*(ms-self.since)/1000;}else if(i<self.lives.len()&&u.as_mms()<300){Life l=self.lives[i];gone=l.walked(h.nature,l.clock+ms-self.lived)*h.leg/1000;aside=l.sidled(h.nature,l.clock+ms-self.lived)*h.leg/1000;}Bones b=h.carried(g,self.phase(i,g,ms),self.manner(i,u.as_mms(),ms));int far=m_len(p3(self.x[i]-eye.x,0,self.z[i]-eye.z));int cell=m_clamp(far*fine/9000,11,46);int locks=m_clamp(1500000/m_max(far,1),45,420);
             Bones after=h.carried(g,(self.phase(i,g,ms)+g.milli*(self.shutter*65536/1000000)/1000)&65535,self.manner(i,u.as_mms(),ms));
             Portrait p=bodied_moving(h,b,after,cell,locks,root);int first=all.pos.len()/3;Scene s=p.s;int c=cos_fine(self.face[i]);int n=sin_fine(self.face[i]);self.frames.push(all.tri.len()/3);for(int k=0;k<6;k+=1){self.frames.push(p.frame[k]);}self.frames.push(c);self.frames.push(n);for(int k=6;k<6+WORKED;k+=1){self.frames.push(p.frame[k]);}
-            for(int k=0;k<s.pos.len();k+=3){P3 q=self.set_(i,p3(s.pos[k]-gone,s.pos[k+1],s.pos[k+2]));all.pos.push(q.x);all.pos.push(q.y);all.pos.push(q.z);
+            for(int k=0;k<s.pos.len();k+=3){P3 q=self.set_(i,p3(s.pos[k]-gone,s.pos[k+1],s.pos[k+2]+aside));all.pos.push(q.x);all.pos.push(q.y);all.pos.push(q.z);
                 all.nor.push((s.nor[k]*c+s.nor[k+2]*n)/16384);all.nor.push(s.nor[k+1]);all.nor.push((s.nor[k+2]*c-s.nor[k]*n)/16384);
                 self.flow.push((p.flow[k]*c+p.flow[k+2]*n)/16384);self.flow.push(p.flow[k+1]);self.flow.push((p.flow[k+2]*c-p.flow[k]*n)/16384);
                 int mat=(s.col[k/3]>>24)&255;int w=s.tex[k/3];if(n!=0&&(mat==HIDE||mat==MANE)){P3 f=way_(w);w=((w>>20)<<20)|(lie(0,p3(0,0,0),p3((f.x*c+f.z*n)/16384,f.y,(f.z*c-f.x*n)/16384))&1048575);}all.col.push(s.col[k/3]);all.tex.push(w);}
             for(int k=0;k<s.tri.len();k+=1){all.tri.push(s.tri[k]+first);}
-            self.seats.push(new Rider{saddle:self.set_(i,p_add(b.saddle,-gone,0,0)),near_iron:self.set_(i,p_add(b.near_iron,-gone,0,0)),off_iron:self.set_(i,p_add(b.off_iron,-gone,0,0)),bit:self.set_(i,p_add(b.bit,-gone,0,0)),pitch:b.pitch});}
+            self.seats.push(new Rider{saddle:self.set_(i,p_add(b.saddle,-gone,0,aside)),near_iron:self.set_(i,p_add(b.near_iron,-gone,0,aside)),off_iron:self.set_(i,p_add(b.off_iron,-gone,0,aside)),bit:self.set_(i,p_add(b.bit,-gone,0,aside)),pitch:b.pitch});}
         bound(all);return all;}
     // Every foot that has struck in the last three seconds left a puff there, and the horses have gone on from it.
     void raise(Dust d,Speed v,int ms){int life=3000;if(v.as_mms()<1000){return;}

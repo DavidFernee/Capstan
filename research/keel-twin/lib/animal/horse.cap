@@ -90,8 +90,8 @@ Bones posed_(Horse h,Gait g,int phase,Manner m){
         case Gallop{b.rise=-(68-30*cos_fine(turn_1-deg(305))/16384)*h.leg/1000;b.pitch=deg(3)*cos_fine(turn_1-deg(25))/16384;b.tuck=deg(8)*cos_fine(turn_1-deg(350))/16384;b.neck=deg(27)-deg(5)*sin_fine(turn_1)/16384;b.nose=deg(33);high=390;fold=deg(112);bend=deg(78);b.wind=56000;}
     }
     b.neck+=m.neck;b.nose+=m.nose;if(m.graze>0){b.neck+=(GRAZING-b.neck)*m.graze/1000;b.nose+=(deg(78)-b.nose)*m.graze/1000;}
-    if(long_==0){int fm=m_max(m_abs(m.step[LF]),m_abs(m.step[RF]));int hm=m_max(m_abs(m.step[LH]),m_abs(m.step[RH]));b.rise-=(fm*fm+hm*hm)/3000;b.pitch-=(fm*fm-hm*hm)/1500*9;}      // feet apart, it stands lower at that end
-    b.wind+=m.carry*14;b.tuck+=deg(5)*m.squat/1000;
+    if(long_==0){int fm=m_min(m_max(m_abs(m.step[LF]),m_abs(m.step[RF])),270);int hm=m_min(m_max(m_abs(m.step[LH]),m_abs(m.step[RH])),270);if(m.low_fore>=0){fm=m.low_fore;hm=m.low_hind;}b.rise-=(fm*fm+hm*hm)/3000;b.pitch-=(fm*fm-hm*hm)/1500*9;}      // feet apart, it stands lower at that end
+    b.wind+=m.carry*14;b.rise-=m.dip*h.leg/1000;b.tuck+=deg(5)*m.squat/1000;
     for(int f=0;f<4;f+=1){b.legs.push(leg_(b,f,long_,high,fold,bend));}
     b.saddle=b.body(-190,1500,0);int out_=290*h.trunk/1000*h.kind.wide/1000+30;P3 q=b.body(-250,1010,0);b.near_iron=p3(q.x,q.y,out_);b.off_iron=p3(q.x,q.y,-out_);
     P3 n=neck_at(b,65536);b.poll=n;b.bit=turned(b,in_head(b,470,118,0));return b;
