@@ -58,7 +58,7 @@ void on_heads(Tester t){
     Hairdo a=do_hair(k,find_style("Bob"),dry_hair(hair_type(2)),40);Hairdo b=do_hair(k,find_style("Bob"),dry_hair(hair_type(2)),40);a.live(gale(),50);b.live(gale(),50);bool same=true;for(int i=0;i<a.locks().len();i+=1){Rod x=a.locks()[i];Rod y=b.locks()[i];for(int e=0;e<x.x.len();e+=1){if(x.x[e]!=y.x[e]){same=false;}}}t.that(same,"the same hair in the same wind does the same thing, to the last place");
     // How far a gale carries the tips, light and wet.
     Hairdo c=do_hair(k,find_style("Long layers"),dry_hair(hair_type(1)),45);int still_=tips(c);c.live(gale(),150);int blown=tips(c);t.that(blown-still_>60,$"a gale carries the tips of long hair {blown-still_} mm downwind");
-    Strands_ s=a.grown(300,5);int under=0;int n=0;for(int h=0;h<s.many();h+=1){for(int i=s.from[h]+1;i<s.from[h+1];i+=1){P3 q=p3(s.p[i*3]/16,s.p[i*3+1]/16,s.p[i*3+2]/16);if(q.y>k.middle_y()-1400){n+=1;if(height_over(k,q)< -16){under+=1;}}}}t.that(under*1000<=n,$"single hairs do not go into the head: {under} of {n} places");
+    Strands_ s=a.grown(300,5);int under=0;int n=0;for(int h=0;h<s.many();h+=1){if(s.kind[h]!=0){continue;}for(int i=s.from[h]+1;i<s.from[h+1];i+=1){P3 q=p3(s.p[i*3]/16,s.p[i*3+1]/16,s.p[i*3+2]/16);if(q.y>k.middle_y()-1400){n+=1;if(height_over(k,q)< -16){under+=1;}}}}t.that(under*1000<=n,$"single hairs do not go into the head: {under} of {n} places");
 }
 int tips(Hairdo d){int s=0;List<Rod> l=d.locks();for(int i=0;i<l.len();i+=1){s+=l[i].at_(l[i].n-1).x/16;}return s/m_max(l.len(),1);}
 void roots_(Tester t){int bad=0;int done=0;int n=1;for(int i=0;i<100000;i+=1){done+=1;if(root_of(i)!=m_isqrt(i)){bad+=1;}}for(int e=1;e<60;e+=1){for(int i=0;i<3000;i+=1){n=(n*1103515245+12345)&0x7FFFFFFF;int v=((1<<e)-1)+n%(1<<m_min(e,30))*(1<<m_max(e-31,0));done+=1;if(root_of(v)!=m_isqrt(v)){bad+=1;}}}t.that(bad==0,$"the quick square root is the exact one, {done} times ({bad} wrong)");}
@@ -75,4 +75,12 @@ void colours(Tester t){
     t.that(through==0&&hairs>60000,$"no hair goes through any part of the body or what is worn: {through} of {hairs}");t.that(cut_*500<=hairs,$"and hardly any had to be cut short for it: {cut_}");
     List<int> grey_=new List<int>();grey_.push(1000);grey_.push(500);grey_.push(200);List<int> q=lab_of(grey_);t.that(m_abs(q[0]-4462)<=20&&m_abs(q[1]-1077)<=40&&m_abs(q[2]-2609)<=40,$"a colour worked out by hand elsewhere: L* {q[0]} a* {q[1]} b* {q[2]}");
 }
-int main(){Tester t=new Tester{passed:0,failed:0};roots_(t);rods(t);curls(t);tails(t);light_(t);water(t);catalogue(t);on_heads(t);colours(t);println($"{t.passed} passed, {t.failed} failed");if(t.failed>0){return 1;}return 0;}
+// Beards: that no two are alike, that all of them grow, that they are coarser than the hair, and that no hair of them goes through anybody.
+void beards(Tester t){
+    List<Beard> l=named_beards();int same=0;List<int> edge=new List<int>(2,0);List<string> seen=new List<string>();for(int i=0;i<l.len();i+=1){string s="";for(int y=15200;y<16740;y+=35){for(int z=20;z<760;z+=60){s=s+$"{l[i].long_at(y,z,z*2,edge)/4} ";}}s=s+$"{l[i].way} {l[i].point} {l[i].fork} {l[i].hold}";for(int j=0;j<seen.len();j+=1){if(seen[j]==s){same+=1;}}seen.push(s);}
+    t.that(same==0&&beards_all()==l.len()*5,$"{l.len()} beards by name, no two alike ({same}); {beards_all()} in all their lengths");
+    int none_=0;int through=0;int many=0;int hairs=0;for(int c=0;c<6;c+=1){Person p=person_from(12+c*45);p.hair.style=1;p.hair.beard=0;Outfit o=dress(p);o.stand(rest_joints());Skull k=skull_for(o);Head_ h=dry_hair(hair_type(1+c));Fibre f=h.fibre();
+        for(int i=c;i<l.len();i+=6){Strands_ s=new Strands_{ended:0,from:new List<int>(),p:new List<int>(),tint:new List<int>(),kind:new List<int>()};s.from.push(0);P3 wind=p3(0,0,0);if(i%2==1){wind=p3(9000,0,3000);}grow_beard(s,k,l[i],h.of,f,400,h.film_of(),0,wind,300);int n=s.many();if(n<30){none_+=1;println("  "+l[i].name+$": {n} hairs");}hairs+=n;s.ended=kept_out(k.solid_(),s.from,s.p);many+=s.ended;through+=gone_through(k.solid_(),s.from,s.p);}}
+    t.that(none_==0,$"every beard grows: {hairs} hairs");t.that(through==0,$"no hair of any beard goes through the body, in still air or a gale: {through}");t.that(many*50<=hairs,$"few of them had to be cut short for it: {many}");
+}
+int main(){Tester t=new Tester{passed:0,failed:0};roots_(t);rods(t);curls(t);tails(t);light_(t);water(t);catalogue(t);on_heads(t);colours(t);beards(t);println($"{t.passed} passed, {t.failed} failed");if(t.failed>0){return 1;}return 0;}

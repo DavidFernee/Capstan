@@ -6,7 +6,7 @@ throughout. Nobody who cuts, dresses or studies hair has looked at it.
 Hair for Keel's people, a hair at a time: how it is cut and dressed, how each kind of it hangs, and what weather does to it. All Capstan: no C host, shader,
 graphics card, picture or model from outside.
 
-![Straight, loosely curled, tightly coiled and tied back](images/portrait.jpg)
+![Long and straight; short with a full beard; an afro and a boxed beard; tied back](images/portrait.jpg)
 
 *By `studio` lamps: `programs/portrait.cap`.*
 
@@ -44,6 +44,7 @@ png_write(here,"hello_hair.png",portrait_of(d,downpour(),head_view(d,330,440,400
 |---|---|
 | A style | `find_style("Box braids")`; `style_number(4211)`, one of 12,461; or your own: `cut("Mine",LOOSE,120,300,320,300,260).parted(-30).fringed(CURTAIN)` |
 | Hair | `hair_type(1)` to `hair_type(8)`; then `.coarse()` `.fine_()` `.thickly(130)` `.coloured_as(dye(7))` `.grey(40)` `.worn(600)` |
+| A beard | `d.bearded(find_beard("Full beard"))`, or `beard_number(37)`, one of 230; or your own: `whiskers("Mine").lips(150,310,98,LIP_DOWN).chins(260,150)`. Brows fuller or thinner: `d.browed(130)` |
 | Weather | Keel cloth's: `fine` `breeze` `gale` `downpour` `hard_frost`. Here: `snowfall` `sea_spray` `sticky_heat` `dry_heat` `sea_fog` `drizzle` |
 | Light | `portrait_of` uses the weather's own sun and sky; `portrait_in(d,w,f,studio(330))` lights a portrait with soft lamps |
 | Time | `h.live(w,seconds)` for what weather does to the hair; `d.live(w,hundredths)` for how it moves; `d.moved(ax,ay,az,spin)` for a head that jerks or turns |
@@ -60,6 +61,15 @@ variations on 187 cuts, not thousands of separate designs. Any of them can go on
 
 The names are in common use. The cuts are ours, from general knowledge of what each name means; none is taken from a picture, a book or a person.
 
+## Beards
+
+![Thirty-two of the beards and moustaches](images/beards-1.jpg)
+![Fourteen more, and some of them at other lengths](images/beards-2.jpg)
+
+**46 by name**, from two-day stubble to a very long beard, moustaches and side whiskers, and **230** when each is also cut back or grown out. Any goes with any hairstyle and any of the eight types of hair. `programs/beards.cap` draws them. The names are in common use; the shapes are ours. A beard is hairs, each with its own curl, weight and lean in the wind; it is not yet moved as the hair is.
+
+Brows and lashes are just where #1219 puts them, but each is now drawn as the one thin hair it is, in the hair's colour.
+
 ## How it works
 
 | File | What it has |
@@ -72,6 +82,7 @@ The names are in common use. The cuts are ours, from general knowledge of what e
 | `lib/solid` | The body and what is worn, as a solid thing that no hair goes through |
 | `lib/tail` | How a ponytail spreads: the equation of Goldstein, Warren and Ball |
 | `lib/style`, `lib/catalogue` | What a style is; all of them |
+| `lib/beard` | Beards, moustaches, whiskers, brows and lashes |
 | `lib/groom` | Makes a style on a head, moves it, and grows the single hairs |
 | `lib/fibre_light` | Light on one hair: glancing off, going through, and coming back coloured |
 | `lib/draw` | The picture |
@@ -88,6 +99,7 @@ A picture first finds which piece of which hair is nearest at each small dot, an
 
 - Water taken up at 12 to 85 percent humidity: *J. Soc. Cosmet. Chem.* 33 (1982), Table IV.
 - Stiffness in twisting at five humidities: *J. Soc. Cosmet. Chem.* 18 (1967), Table I. Stretching stiffness dry over wet, 2.7: *ibid.* 38 (1987). About 4 GPa in a room; weight of about 65 µg/cm; the ponytail equation and its constants: Goldstein, Warren and Ball, *Phys. Rev. Lett.* 108, 078101 (2012).
+- Beard hair against hair of the head: 1.7, 1.9 and 2.1 times the cross-section, in three groups of men, and about twice as wide as thick: *J. Soc. Cosmet. Chem.* 34, 361 (1983), Table III. Two men and twelve cross-sections to each figure.
 - That there are eight types of curl: Loussouarn and others (2007). That types VII and VIII curl within 0.98 cm and V and VI do not: *PLoS ONE* 12(6) e0172834 (2017).
 - Hair density and cross-section by population (161 to 226 to the square centimetre): the review at PMC7187942. They guided the figures for each type, which are not a table from any paper.
 - How light scatters: Marschner and others (2003). How much a deep mass of hairs sends back: van de Hulst's approximation (1980), from general knowledge. Pigment: d'Eon and others (2011), by way of pbrt.
@@ -109,10 +121,11 @@ These were read as abstracts, single pages or extracts, not whole papers.
 - Swelling by a seventh when wet, and White's law for the drag of a cylinder, are general knowledge and were not looked up.
 - How much light the scales scatter without colouring it, and how much more light comes straight off a hair than the shadow grid allows (`ROUGH_`, `GAIN_`): set so that the colour meter reads right, not measured singly.
 - How far long, tight coils start out from the head.
+- How thickly beards grow, 35 to 120 hairs to the square centimetre by place, and how curly and how stiff they are against the hair.
 
 ## Checked
 
-`programs/checks.cap`, 91 checks:
+`programs/checks.cap`, 95 checks:
 
 | What | Result |
 |---|---|
@@ -129,15 +142,16 @@ These were read as abstracts, single pages or extracts, not whole papers.
 | Nine natural colours, by the colour meter | Within 2 of the range measured on real heads: L\* 17 to 52 here, 16.4 to 53.2 there. White is not in that study |
 | Ten colours lit by a sky, then by lamps | As light either way, to 4 of L\*. None sends back more light than it gets |
 | Hair through the body, each piece of each hair against each triangle: eight styles, types and people, still and in a gale | None of 113,894. The first 1.5 mm is let off, where a hair leaves the skin |
+| All 46 beards, on six people, in still air and in a wind | Each grows, no two alike, and no hair of them goes through the body |
 | The same hair in the same wind | The same to the last place |
 
 `programs/sweep.cap` made **all 12,461 styles** on one head, the types of hair taken in turn: **none at fault**. It looks for a hair through the body, locks past their own length, more than one joint in 200 over 3 mm inside the head, and styles with almost no hair. It does not look at whether a style looks like its name.
 
-`programs/through.cap` put the 187 named styles on 94 people, still, then in weather, then after half an hour of it: **none of 5,315,939 hairs went through the body or what is worn**; 1,353, one in four thousand, were ended to keep it so. Before `lib/solid`, one hair in five went through somebody's shoulders or chest in long layers.
+`programs/through.cap` put the 187 named styles on 94 people, each with a beard or moustache, still, then in weather, then after half an hour of it: **none of 6,085,548 hairs went through the body or what is worn**. 16,259, one in 375, were ended or left out to keep it so: nearly all of them clipped hairs that grow in the crease behind an ear.
 
 `check.sh` makes one style in a hundred; `check.sh all`, every one, and runs `through`.
 
-`hello_hair`, one 400 by 500 picture after an hour of rain, takes 15 seconds with the native compiler's code and 7 with the C back end's. Keeping hair out of the body is what costs: it was 10 and 4 without. The two back ends' pictures of it are the same to the last byte.
+`hello_hair`, one 400 by 500 picture after an hour of rain, takes 12 to 16 seconds with the native compiler's code, by how busy the machine is, and 5 to 6 with the C back end's. Side by side it takes three tenths less than this library's last version did. The two back ends' pictures of it are the same to the last byte.
 
 None of this says that the pictures look like real hair. That has only been judged by eye, by the session that wrote it.
 
@@ -149,12 +163,12 @@ None of this says that the pictures look like real hair. That has only been judg
 - **Loose curls are held up by a judged figure**, not by hairs that touch.
 - **Nobody tucks hair behind an ear.**
 - **Long coils** (types VII and VIII) flare in wings either side of a parting.
-- **Brows look like stubble.** They take the hair's colour, but are too fine for the picture's dots.
 - **Weather changes the hair, then it is settled anew.** Drying, curling up and frizzing are not yet seen happening. Water does not run down hair, and rain does not know what is sheltered.
 - **Braids, buns and knots are one rope each.** They do not come loose, and weather hardly changes their look. They do not touch one another.
-- **Beards are not done.** They are left to #1219, and `p.hair.beard=0` must be set, because this library removes #1219's hair and beard together.
+- **Beards do not move.** They lean in the wind and droop when wet, but are not worked out as rods, and do not touch the hair. `p.hair.beard=0` must be set, because this library removes #1219's hair and beard together.
 - **No hats, helmets, scarves or hands.** 
-- **Wind can still lay thin strands across the face.**
+- **Wind can still lay strands, now and then a whole lock, across the face.**
+- **A pale line shows on the skin just under some fringes**, where light is let in too freely.
 - **The body does not move.** It is made solid once, as it stands.
 - **The solid is a little larger than the body:** hair lies about a millimetre off it, more at ears, neck and hands.
 - **Coarse near the root.** A lock of 9 joints sags a fifth too much.

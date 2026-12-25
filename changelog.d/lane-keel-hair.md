@@ -3,3 +3,4 @@
   wind, frost, snow, sea spray, sun and dry air do to them, all in Capstan. Many of its figures are judged and marked so; it has not been
   compared with photographs of real hair. No hair goes through the body or its clothes, and portraits can be lit by studio
   lamps. Hair's lightness and colour are set beside measured heads.
+  And 46 beards, moustaches and whiskers by name (230 with their lengths), and brows and lashes hair by hair.
