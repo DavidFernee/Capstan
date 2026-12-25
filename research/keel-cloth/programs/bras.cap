@@ -1,14 +1,22 @@
 // The bras of lib/bra, each on a dress form with a different woman's measurements, before and behind; and four athletes in the ones made for sport.
-//   bras           bras-0.png, twelve from in front; bras-1.png from behind; bras-2.png, at sport
+//   bras           bras-0.png, twelve from in front; bras-1.png from behind; bras-2.png, at sport;
+//                  bras-3.png and bras-4.png, seven with the pants that go with them, before and behind
 int a_colour(int i){int k=i%12;if(k==0){return 0xD9B9A6;}if(k==1){return 0x8E5A44;}if(k==2){return 0x5B1F33;}if(k==3){return 0x9DB0A2;}if(k==4){return 0xE6DED0;}if(k==5){return 0x2A2A2E;}if(k==6){return 0x6F7C98;}if(k==7){return 0x4F7F7A;}if(k==8){return 0x23304A;}if(k==9){return 0xB8412E;}if(k==10){return 0x1F1F24;}return 0x3E6E4F;}
 Fabric tinted(Fabric f,int rgb){int w=f.weft;bool two=f.weave==MARL;f=f.dyed(rgb);if(two){f.weft=w;}return f;}
 int a_panel(int i){if(i==HIGH_IMPACT){return 0xE8E2D6;}if(i==ZIP_FRONT){return 0x3A7C8C;}if(i==HIGH_NECK){return 0xD8C24A;}return -1;}
 void put_at(Pixmap m,Pixmap a,int x0,int y0){for(int y=0;y<a.h;y+=1){for(int x=0;x<a.w;x+=1){m.px[(y0+y)*m.w+x0+x]=a.px[y*a.w+x];}}}
+int which_bra(int i){if(i==HIGH_BRIEF){return FULL_CUP;}if(i==HIP_BRIEF){return BALCONETTE;}if(i==SHORT_){return WIRE_FREE;}if(i==SPORT_BRIEF){return COMPRESSION;}if(i==BUMP_BRIEF){return FRONT_CLOSING;}if(i==SOFT_BRIEF){return NURSING;}if(i==BRIEFS){return POCKETED;}return MOULDED;}
 int main(){if(let dir=host_start_directory("read,write,create")){
     Pixmap front=new_pixmap(960,960);Pixmap back=new_pixmap(960,960);int from=0;
     for(int i=0;i<BRAS;i+=1){while(person_from(from).build.bust<60){from+=1;}Person p=person_from(from);from+=1;Fabric f=microfibre();if(bra_style(i).impact>0){f=power_knit();}if(i==STUDIO){f=fluted_knit();}if(i==COMPRESSION){f=marl_knit();}if(i==WIRE_FREE){f=ribbed_swim();}Outfit o=on_a_form(p);o.wear(in_two_colours(bra(i,tinted(f,a_colour(i))),a_panel(i),-1));List<int> j=rest_joints();o.stand(j);List<Outfit> l=new List<Outfit>();l.push(o);
-        put_at(front,picture(stage_of(l),fine(),look(p3(-2600,1420,700),p3(0,1300,0),122,240,320),0),i%4*240,i/4*320);put_at(back,picture(stage_of(l),fine(),look(p3(2600,1480,700),p3(0,1300,0),122,240,320),0),i%4*240,i/4*320);BraSize s=bra_size(o.wearer_());println($"{bra_style(i).name}: {s.label()} (under the bust {s.under} mm, over it {s.over}); {bra_style(i).what_for}");}
+        put_at(front,picture(stage_of(l),fine(),look(p3(-2600,1420,700),p3(0,1300,0),122,192,320),0),i%5*192,i/5*320);put_at(back,picture(stage_of(l),fine(),look(p3(2600,1480,700),p3(0,1300,0),122,192,320),0),i%5*192,i/5*320);BraSize s=bra_size(o.wearer_());println($"{bra_style(i).name}: {s.label()} (under the bust {s.under} mm, over it {s.over}); {bra_style(i).what_for}");}
     if(!png_write(dir,"bras-0.png",front)||!png_write(dir,"bras-1.png",back)){return 1;}
+    // With the pants that go with them, one of each kind.
+    Pixmap sets=new_pixmap(960,960);Pixmap behind=new_pixmap(960,960);
+    for(int i=0;i<=BRIEFS;i+=1){int kind=which_bra(i);int pants=i;if(i==BRIEFS){pants=goes_with(kind);}while(person_from(from).build.bust<60){from+=1;}Person p=person_from(from);from+=1;if(pants==BUMP_BRIEF){Build b=p.build;p=new Person{name:p.name,build:expecting(build_(b.tall,b.leg,b.arm,b.broad,b.hips,b.fat,b.muscle,b.bust,b.belly,b.uneven,b.thigh,b.calf,b.bow,b.frame,b.neck,31),8),face:p.face,hair:p.hair,wears:p.wears,feels:p.feels};}
+        Fabric f=microfibre();if(bra_style(kind).impact>0){f=power_knit();}if(kind==WIRE_FREE||kind==NURSING){f=ribbed_swim();}f=tinted(f,a_colour(i*5+3));Outfit o=on_a_long_form(p);o.wear(bra(kind,f));o.wear(briefs(pants,f));o.stand(rest_joints());List<Outfit> l=new List<Outfit>();l.push(o);
+        put_at(sets,picture(stage_of(l),fine(),look(p3(-2600,1330,800),p3(0,1170,0),138,240,480),0),i%4*240,i/4*480);put_at(behind,picture(stage_of(l),fine(),look(p3(2600,1380,800),p3(0,1170,0),138,240,480),0),i%4*240,i/4*480);println($"{bra_style(kind).name}, with a {brief_style(pants).name}: {brief_style(pants).what_for}");}
+    if(!png_write(dir,"bras-3.png",sets)||!png_write(dir,"bras-4.png",behind)){return 1;}
     // Four of them out for a run, to warm up. Each has the layer under everything beneath, as always.
     List<Outfit> team=new List<Outfit>();int who=20;
     for(int q=0;q<4;q+=1){who+=1;while(person_from(who).build.bust<200||person_from(who).build.age.years()>45){who+=1;}Person p=person_from(who);Look lk=summer_look();lk.shoe=TRAINERS;lk.shoe_rgb=0xE6E8EA;lk.bare_legs=false;Outfit o=dressed(p,lk);int st=COMPRESSION+q;if(q==0){st=HIGH_NECK;}else{st=COMPRESSION+q-1;}
