@@ -18,7 +18,7 @@ FLIGHT="$AIRCRAFT $N/lib/air/flight.cap $N/airforce/fleet.cap"
 # Horses: grown from their breed, age and size, and drawn on dry ground.
 HORSES="$N/lib/science/real.cap $N/lib/science/quantity.cap $N/lib/science/evidence.cap $MESH $K/motion/skeleton.cap $N/lib/render/coats.cap $N/lib/yard/loft.cap $PIXELS $N/lib/ship/form.cap $N/lib/water/sea.cap $N/lib/render/scene.cap $N/lib/render/light.cap $N/lib/animal/flesh.cap $N/lib/animal/hair.cap $N/lib/animal/relief.cap $N/lib/animal/breed.cap $N/lib/animal/gait.cap $N/lib/animal/nature.cap $N/lib/animal/life.cap $N/lib/animal/horse.cap $N/lib/animal/bolt.cap $N/lib/animal/soft.cap $N/lib/animal/tress.cap $N/lib/animal/body.cap $N/lib/animal/dung.cap $N/lib/render/land.cap $N/lib/animal/tape.cap $N/lib/animal/troop.cap $N/lib/animal/mob.cap $N/lib/animal/charge.cap"
 # The sound of their hooves: the horses, and what the ground is made of (keel-materials).
-HOOFS="$HORSES research/keel-materials/lib/ground.cap $N/lib/animal/thud.cap $N/lib/animal/hoofbeat.cap"
+HOOFS="$HORSES research/keel-materials/lib/ground.cap $N/lib/animal/thud.cap $N/lib/animal/crush.cap $N/lib/animal/breath.cap $N/lib/animal/hoofbeat.cap"
 # Camels: the horses' flesh, hair, land and a few helpers, and their own skeleton, paces and needs. No troop, tape or charge.
 CAMELS="${HORSES%% $N/lib/animal/tape.cap*} $N/lib/camel/kind.cap $N/lib/camel/pace.cap $N/lib/camel/camel.cap $N/lib/camel/hide.cap $N/lib/camel/thirst.cap $N/lib/camel/measure.cap $N/lib/camel/saddle.cap $N/lib/camel/string.cap"
 TREAD="$CAMELS research/keel-materials/lib/ground.cap $N/lib/animal/thud.cap $N/lib/camel/tread.cap"

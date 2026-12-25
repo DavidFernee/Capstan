@@ -1,4 +1,4 @@
-// gallopers WHO FROM MANY        a trooper of the Light Horse at the gallop, through one stride: reads stride.csv and solid.csv (programs/backs.cap), bayonet.csv (programs/blade.cap) and head.csv (programs/heads.cap) where it is
+// gallopers WHO FROM MANY        a trooper of the Light Horse at the gallop, through one stride: reads stride.csv and solid.csv (programs/backs.cap), bayonet.csv (programs/blade.cap), and head.csv and hands.csv (programs/faces.cap) where it is
 // started, and writes going-00.csv to going-23.csv there, for programs/fitting.cap. FROM and MANY: which of those to write.
 //
 // He sits in the saddle, bent forward a little, and moves as lib/seat works out: he sinks into it as the horse rises under him and comes off it, or nearly, as it falls away; his back gives and is
@@ -42,7 +42,7 @@ Stance rides(Strides g,Going r,int t,Build b,int lift,int who){
     P3 hip=p3(h.seat.x+18,g.mean(1)+HIP_OVER+r.of(r.up,t)/1000,0);P3 chest=p3(hip.x-long_*si/1000000,hip.y+long_*beside_(si)/1000000,0);
     // His left hand goes with the horse's neck, as it must with a rein in it; his right is out before him.
     P3 rein=p3(h.neck.x+84,h.neck.y+112,34);int sets=who*37%5-2;
-    return new Stance{yaw:0,hip:hip,lean_x:chest.x-hip.x,lean_z:0,left:rein,right:p3(chest.x-330-sets*16,chest.y-70+sets*22+r.of(r.hand,t)/1000,-265),foot_l:p3(n.x+122,n.y+78,n.z+4+w),foot_r:p3(f.x+122,f.y+78,f.z-4-w),way_l:0,way_r:0,toe_l:-34,toe_r:-34,out_l:13000,out_r:13000,look:0,nod:0};}
+    return new Stance{yaw:0,hip:hip,lean_x:chest.x-hip.x,lean_z:0,left:rein,right:p3(chest.x-470-sets*14,chest.y-95+sets*22+r.of(r.hand,t)/1000,-265),foot_l:p3(n.x+122,n.y+78,n.z+4+w),foot_r:p3(f.x+122,f.y+78,f.z-4-w),way_l:0,way_r:0,toe_l:-34,toe_r:-34,out_l:13000,out_r:13000,look:0,nod:0};}
 // His legs are solid and so is the horse: they go where they would, and are pushed off it, as #1225's drill of mounting has it. What each needs is taken over moments round about, so that no leg
 // jerks, and the contact is found once more, last of all. Gives back how far inside a leg still is, mm, which is nothing unless it has nowhere to go.
 int posed_at(Strides g,Going r,int who,int t,List<int> j,Build b,int lift){
@@ -137,6 +137,21 @@ bool whole_head_(List<int> h){if(h.len()<4||h[0]<3||h[1]<1||h.len()!=3+h[0]*7+h[
 void takes_blade(Mesh_ m,List<int> blade,P3 palm,P3 point,P3 edge){P3 x=p_unit(point);P3 z=p_unit(p_cross(x,edge));P3 y=p_cross(z,x);y=p_unit(p3(y.x/4,y.y/4,y.z/4));
     for(int i=1;i+9<blade.len();i+=10){List<P3> c=new List<P3>();for(int k=0;k<3;k+=1){int a=-blade[i+1+k*3];int u=-blade[i+2+k*3];int v=blade[i+3+k*3];c.push(p3(palm.x+(x.x*a+y.x*u+z.x*v)/163840,palm.y+(x.y*a+y.y*u+z.y*v)/163840,palm.z+(x.z*a+y.z*u+z.z*v)/163840));}
         P3 n=p_unit(p_cross(p_sub(c[1],c[0]),p_sub(c[2],c[0])));if(n.x==0&&n.y==0&&n.z==0){continue;}for(int k=0;k<3;k+=1){m.corner.push(c[k].x);m.corner.push(c[k].y);m.corner.push(c[k].z);m.corner.push(n.x);m.corner.push(n.y);m.corner.push(n.z);m.corner.push((BLADE<<24)|((blade[i]&0xFEFEFE)>>1));m.tri.push(m.corner.len()/7-1);}}}
+// His leather is near red as #1225 has it, and in a low sun looks painted. Brown, as the bandolier of 1903 is in museums: taken two fifths of the way to its own grey.
+void browned(Mesh_ m){for(int i=6;i<m.corner.len();i+=7){int c=m.corner[i];int r=(c>>16)&255;int g=(c>>8)&255;int b=c&255;if((c>>24)!=0||r*100<=g*135||r<50){continue;}int e=(r*3+g*5+b)/9;m.corner[i]=(((r*6+e*4)/11)<<16)|(((g*6+e*4)/11)<<8)|((b*6+e*4)/11);}}
+// ---- his hands ----
+// Made shut on what they hold (programs/faces.cap), and carried by the bones of his forearms; those his body came with are taken away. A hand's frame is the forearm's: down it, out of the back of the
+// hand, and to the thumb.
+struct Held_ { int from;int many;int tri;int tris;P3 mid;P3 way; }
+List<Held_> hands_in(List<int> h){List<Held_> l=new List<Held_>();if(h.len()<16){return l;}int o=16;for(int s=0;s<2;s+=1){int e=s*8;int many=h[e];int tris=h[e+1];if(many<3||tris<1||many>200000||tris>400000){return new List<Held_>();}l.push(new Held_{from:o,many:many,tri:o+many*7,tris:tris,mid:p3(h[e+2],h[e+3],h[e+4]),way:p3(h[e+5],h[e+6],h[e+7])});o+=many*7+tris*3;}
+    if(o!=h.len()){return new List<Held_>();}for(int s=0;s<2;s+=1){Held_ q=l[s];for(int i=q.tri;i<q.tri+q.tris*3;i+=1){if(h[i]<0||h[i]>=q.many){return new List<Held_>();}}}return l;}
+// The frame of his forearm: from the wrist, y up to the elbow, z out of the near side as he stands, turned as his forearm is.
+Axes forearm_(Wearer w,List<int> j,int side){int bones=(4+side*2)*257;P3 e=joint_in(j,4+side*3);P3 wr=joint_in(j,5+side*3);P3 y=p_unit(p_sub(e,wr));P3 a=on_bone(w,bones,0,10500,0);P3 b=on_bone(w,bones,0,10500,2000);P3 z=far_way(a,b);int d=(y.x*z.x+y.y*z.y+y.z*z.z)/16384;z=p_unit(p3(z.x-y.x*d/16384,z.y-y.y*d/16384,z.z-y.z*d/16384));return new Axes{o:p3(wr.x*256,wr.y*256,wr.z*256),x:p_unit(p_cross(y,z)),y:y,z:z};}
+Mesh_ handed(Mesh_ m,List<Axes> arms,List<int> hands,List<Held_> held){int n=m.corner.len()/7;List<bool> off=new List<bool>();for(int i=0;i<n;i+=1){int e=i*7;bool gone=false;if(((m.corner[e+6]>>24)&3)==1){for(int s=0;s<2;s+=1){Axes a=arms[s];int x=m.corner[e]-a.o.x/256;int y=m.corner[e+1]-a.o.y/256;int z=m.corner[e+2]-a.o.z/256;int up=(x*a.y.x+y*a.y.y+z*a.y.z)/16384;if(up<90&&x*x+y*y+z*z<230*230){gone=true;}}}off.push(gone);}
+    Mesh_ r=new Mesh_{corner:m.corner,tri:new List<int>()};for(int t=0;t<m.tri.len();t+=3){if(off[m.tri[t]]&&off[m.tri[t+1]]&&off[m.tri[t+2]]){continue;}for(int k=0;k<3;k+=1){r.tri.push(m.tri[t+k]);}}
+    for(int s=0;s<2;s+=1){Axes a=arms[s];Held_ q=held[s];int base=r.corner.len()/7;for(int i=0;i<q.many;i+=1){int e=q.from+i*7;P3 p=a.of(hands[e],hands[e+1],hands[e+2]);P3 v=a.turned(hands[e+3],hands[e+4],hands[e+5]);r.corner.push(whole_mm(p.x));r.corner.push(whole_mm(p.y));r.corner.push(whole_mm(p.z));r.corner.push(v.x);r.corner.push(v.y);r.corner.push(v.z);r.corner.push(hands[e+6]);}for(int i=0;i<q.tris*3;i+=1){r.tri.push(base+hands[q.tri+i]);}}
+    return r;}
+P3 in_whole(P3 p){return p3(whole_mm(p.x),whole_mm(p.y),whole_mm(p.z));}
 // The who-th different man, going through #1225's people in order, who is of an age and build to ride all day.
 Person trooper_(Order o,int who){string last="";int found=0;for(int i=0;i<4000;i+=1){Person p=stand_in(o,i);if(p.name==last){continue;}last=p.name;int age=p.build.age.years();if(age<19||age>40||p.build.trunk()>96){continue;}if(found==who){return p;}found+=1;}return stand_in(o,who);}
 // #1225 colours what is under his breeches like his leggings, all the way up, and a knee well bent pushes it through the cloth. On his thigh that is breeches, and is given their colour.
@@ -145,17 +160,17 @@ void thighs(Mesh_ m,List<int> j,int cloth){for(int i=0;i<m.corner.len();i+=7){in
 // Where the cameras of programs/ground.cap see him from: the first man of the line from close by, the rest from further along it. What cannot be seen from there is left out.
 P3 seen_from(int who){if(who==3){return p3(-4300,1650,-4700);}return p3(-4700,1650,-7200);}
 int fov_for(int who){if(who==3){return 470;}return 350;}
-int rides_on(Directory here,Strides g,List<int> blade,List<int> head,int who,int from,int many){
+int rides_on(Directory here,Strides g,List<int> blade,List<int> head,List<int> hands,List<Held_> held,int who,int from,int many){
     int which=0;if(who%3==1){which=1;}if(who==9){which=2;}Order o=campaign_1917()[which];Person p=trooper_(o,who);p.face.skin=head[2];Build b=p.build;int lift=irons_up(g.back_at(0),b);
     List<int> j=new List<int>(54,0);int stride=g.ms/10;int start=-2*stride;Going r=goes(g,manner(who),start-12,g.ms/10+24);Outfit x=in_uniform(p,o);x.beside(g.bars_at(start));int _first=posed_at(g,r,who,start,j,b,lift);x.stand(j);Weather w=fine().windy(WIND,0).gusting(350).degrees(26).sunny(250);int next=0;int deepest=0;
     for(int t=start;next<g.many&&next<from+many;t+=1){int in_=posed_at(g,r,who,t,j,b,lift);deepest=m_max(deepest,in_);horse_goes(x.wearer_().on(),g.bars_at(t));x.live(w,j);x.takes_hold(1024,1024);if(t<next*g.ms/g.many/10){continue;}
-        if(next>=from){List<Outfit> l=new List<Outfit>();l.push(x);P3 u=p_unit(p_sub(joint_in(j,5),joint_in(j,4)));P3 v=p_unit(p_sub(joint_in(j,8),joint_in(j,7)));P3 wrist=joint_in(j,5);P3 off=joint_in(j,8);
-            Mesh_ m=seen_mesh(stage_of(l),fine().gusting(0),look(seen_from(who),p3(-150,1250,0),fov_for(who),1100,825));thighs(m,j,0x8A8361);shouldered(m,x.wearer_(),head);m=faced_as(m,x.wearer_(),head,LOOKS+(who*53%7-3)*20000+(r.of(r.lean,t)-r.m.lean)/4);takes_blade(m,blade,p_add(off,v.x*85/16384,v.y*85/16384,v.z*85/16384),p3(-14600,7300,-1200),p3(-7300,-14600,0));
-            if(let name=validate_path($"going-{next/10}{next%10}.csv")){if(dir_write_csv(here,name,handed_over(m,SITTING,p_add(wrist,u.x*85/16384,u.y*85/16384,u.z*85/16384),lift,p3(WIND*10,0,0),j,b))!=0){return 4;}}}next+=1;}
+        if(next>=from){List<Outfit> l=new List<Outfit>();l.push(x);List<Axes> arms=new List<Axes>();for(int s=0;s<2;s+=1){arms.push(forearm_(x.wearer_(),j,s));}P3 rein=in_whole(arms[0].of(held[0].mid.x,held[0].mid.y,held[0].mid.z));P3 palm=in_whole(arms[1].of(held[1].mid.x,held[1].mid.y,held[1].mid.z));P3 point=arms[1].turned(held[1].way.x,held[1].way.y,held[1].way.z);P3 edge=arms[1].turned(0,-16384,0);if(next==from){println($"the forearm goes {-arms[1].y.x},{-arms[1].y.y},{-arms[1].y.z}, the back of the hand {-arms[1].z.x},{-arms[1].z.y},{-arms[1].z.z}, the bayonet {point.x},{point.y},{point.z}");}
+            Mesh_ m=seen_mesh(stage_of(l),fine().gusting(0),look(seen_from(who),p3(-150,1250,0),fov_for(who),1100,825));thighs(m,j,0x8A8361);shouldered(m,x.wearer_(),head);m=faced_as(m,x.wearer_(),head,LOOKS+(who*53%7-3)*20000+(r.of(r.lean,t)-r.m.lean)/4);m=handed(m,arms,hands,held);browned(m);takes_blade(m,blade,palm,point,edge);
+            if(let name=validate_path($"going-{next/10}{next%10}.csv")){if(dir_write_csv(here,name,handed_over(m,SITTING,rein,lift,p3(WIND*10,0,0),j,b))!=0){return 4;}}}next+=1;}
     println($"{who}: "+p.name+$", {b.age.years()} years, {b.tall} mm; a stride of {g.ms} ms; leans {r.least*573/10000000} to {r.most*573/10000000} degrees, hips go {(r.rise-r.fall)/1000} mm up and down, {r.low/1000} to {r.high/1000} mm from the seat, clear of it {r.off} in a hundred; a leg {deepest} mm in the horse at most");return 0;}
 int main(){
     List<Tainted> a=args(3,2,8);if(a.len()!=3){return 2;}int who=number_(a[0],63);int from=number_(a[1],63);int many=number_(a[2],64);if(who<0||from<0||many<1){return 2;}
     if(let here=host_start_directory("read,write,create")){if(let t=dir_read(here,"stride.csv",1<<20)){if(let u=dir_read(here,"bayonet.csv",1<<22)){List<int> n=numbers_in(t,1<<16);List<int> blade=numbers_in(u,1<<20);if(!whole_table(n)||blade.len()<11||blade.len()!=1+blade[0]*10){println("stride.csv or bayonet.csv is cut short");return 3;}
-        if(let v=dir_read(here,"head.csv",1<<23)){List<int> head=numbers_in(v,1<<20);if(!whole_head_(head)){println("head.csv is cut short");return 3;}if(let y=dir_read(here,"solid.csv",1<<21)){List<int> solid=numbers_in(y,1<<18);if(!whole_solid(solid,n[1])){println("solid.csv is cut short");return 3;}return rides_on(here,new Strides{n:n,ms:n[0],many:n[1],bars:n[2],out_:solid},blade,head,who,from,many);}}}}}
-    println("stride.csv, solid.csv, bayonet.csv and head.csv are wanted here");return 1;
+        if(let v=dir_read(here,"head.csv",1<<24)){List<int> head=numbers_in(v,1<<21);if(!whole_head_(head)){println("head.csv is cut short");return 3;}if(let hv=dir_read(here,"hands.csv",1<<23)){List<int> hands=numbers_in(hv,1<<20);List<Held_> held=hands_in(hands);if(held.len()!=2){println("hands.csv is cut short");return 3;}if(let y=dir_read(here,"solid.csv",1<<21)){List<int> solid=numbers_in(y,1<<18);if(!whole_solid(solid,n[1])){println("solid.csv is cut short");return 3;}return rides_on(here,new Strides{n:n,ms:n[0],many:n[1],bars:n[2],out_:solid},blade,head,hands,held,who,from,many);}}}}}}
+    println("stride.csv, solid.csv, bayonet.csv, head.csv and hands.csv are wanted here");return 1;
 }

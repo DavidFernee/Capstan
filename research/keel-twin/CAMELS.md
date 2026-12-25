@@ -122,7 +122,8 @@ From 0.8 to 14 m/s a planted foot moves no more than 1 mm, every leg reaches its
 
 There is hardly any, by this sum (`lib/camel/tread.cap`). Eight dromedaries, walking over a pressure plate, came down with no blow at all, which is put down to the fat pad in the foot;
 the push came on late. For a camel at the Corps' walk on dust, two metres off, that moves the air by 5 thousandths of a pascal, nearly all of it far too slowly to hear. What is left is
-0.2 thousandths, at pitches where an ear needs hundreds of times more. A galloping hoof from as far gives 142.
+0.2 thousandths, at pitches where an ear needs hundreds of times more. The foot also sinks, and air closes in
+behind it: for a pad of 0.03 m2 that goes down 10 mm in a tenth of a second (both supposed) that is another 14 thousandths, just as slow. A galloping hoof from as far gives over 1,000.
 
 So no sound file is made of it. **Supposed:** that the push grows and dies smoothly, and the figures of the dust. **Not here:** the rub of the pad on sand, harness, load and voice, which are
 what would be heard. No real camel has been compared.

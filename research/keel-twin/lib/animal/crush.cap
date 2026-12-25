@@ -1,0 +1,63 @@
+// Keel library: animal/crush. What else a shod hoof does as it lands, besides pushing: the hole it makes, the clods it breaks, and the note of its shoe. Nothing recorded.
+//
+//   List<int> s=lands_on(g,3700,120,seed);     the sound a metre off, millionths of a pascal, 48,000 to the second, of a hoof that comes down at 3,700 mm/s and stays 120 ms
+//
+// THE HOLE. A hoof that sinks into the ground leaves less of itself in the air, and air closes in behind it. Sound over flat ground, from air that is taken up so many cubic metres a second:
+// pressure = weight of air x how fast that changes / (2 pi distance). How fast the hoof sinks is known from how fast it lands and is brought up (thud.cap). It lands a little tilted, so its
+// sole goes in over a few thousandths of a second. This is most of the thud.
+// THE CLODS. Ground breaks under the hoof into pieces, which knock on each other and on the shoe. Two round things that knock push the air aside as each is jerked to another speed. How long a knock
+// lasts is Hertz's answer (1882) for springy balls, as P. D. Thorne and D. J. Foden (1988) used it for gravel under the sea: f = 0.15 (E / (density (1 - s2)))^0.4 speed^0.2 / radius (read in Earth Surface
+// Dynamics 2, 531, 2014). A clod is as stiff as the ground it broke from, and that is taken from how fast a shake goes through it. This is the crunch.
+// THE SHOE. A steel bar held by nails on horn, which gives under it as a spring and swallows its note. Every clod that hits it sets it going, and the ground it lies on swallows most of it. On earth it is a short knock and no bell.
+//
+// PUBLISHED (read as summaries): the horn of a hoof gives as 400 MPa dry and 250 damp, and swallows 4 to 10 parts in 100: Bonney and others, Acta Biomaterialia, 2024. Steel shoes of 500 to 531 g:
+// PMC6940983; the bar here comes to 570. A hoof slides for the first quarter of the time it is down, at 0.5 to 0.9 m/s: PMC10340005, of horses jumping.
+// SUPPOSED: a sole of 125 by 130 mm, and 2 to 6 degrees of tilt; that half of the ground under it packs down and half heaves up beside it, where all would make the hole twice as loud and none silent; the breadth and thickness of the shoe and of
+// the horn that carries it; the sizes of the clods, a power of 2.5 from 1.5 to 12 mm, as broken things often come; that half of what the hoof goes through is clods, a tenth on dust;
+// that each knocks three times; how the knocks share out between landing, sliding and pushing off; and how fast the pushing-off is.
+// NOT HERE: stones, and hoof on hoof.
+const int SOLE=12763;const int SOLE_LONG=130;             // mm2, mm
+// Numbers by lot, always the same for the same seed.
+export struct Lots { int s; int next(int most){self.s=mix_hash(self.s,7919);return m_abs(self.s%1000003)*most/1000003;} }
+export Lots lots(int seed){return new Lots{s:mix_hash(seed,104729)};}
+// How fast a hoof still sinks, mm/s, us after it touches: thud.cap's blow, added up.
+int sinks_at(int lands,int us){int all=2000*3700/961;if(us>=all){return 0;}int turn=us*1024/all;int left=1000-us*1000/all+q_to(q_sin(1686629713/1024*turn),1000)*159/1000;return lands*m_clamp(left,0,1000)/1000;}
+export List<int> hole(int lands,int tilt,int n){List<int> l=new List<int>();if(lands<=0){return new List<int>(n,0);}int in_=m_max(SOLE_LONG*tilt*17453/10/lands,200);int all=2000*3700/961;int full=SOLE*lands/2;int was=0;     // in_: us until the whole sole is down; tilt in tenths of a degree; full: mm3 of air a second
+    for(int i=0;i<n;i+=1){int us=i*1000000/RATE;int now=0;if(us<all){int x=qn(i*1000,RATE/1000*all);int left=Q_ONE-x+q_mul(q_sin(q_mul(x,1686629713)),qn(159155,1000000));int part=Q_ONE;if(us<in_){int t=qn(i*1000,RATE/1000*in_);part=q_mul(q_mul(t,t),3*Q_ONE-2*t);}now=q_to(q_mul(left,part),full);}
+        l.push((now-was)*RATE/1000*191/1000);was=now;}      // 191: 1.2 kg/m3 over 2 pi, thousandths
+    return l;}
+// What the knocks of clods are like on this ground.
+export struct Crumbs { List<int> size;List<int> lasts;int weight;int mean;bool loose; }       // by lot, a thousand sizes, thousandths of a mm across half of it; how long a knock at 1 m/s takes, ns; kg/m3; the mean bulk of one, thousandths of a mm3
+export Crumbs crumbs(Footing g){Crumbs c=new Crumbs{size:new List<int>(),lasts:new List<int>(),weight:q_to(g.density,1),mean:0,loose:g.shear<q_int(150)};int v=g.shear/1000;int b=q_mul(q_pow(q_div(2*q_mul(v,v),Q_ONE-g.poisson),qn(4,10)),qn(251189,1000));int least=q_pow(qn(1,8),qn(25,10));int all=0;
+    for(int i=0;i<1000;i+=1){int u=Q_ONE-q_mul(qn(2*i+1,2000),Q_ONE-least);int a=q_mul(qn(3,2),q_pow(u,-qn(4,10)));int um=q_to(a,1000);c.size.push(um);all+=um*um/1000*um/1000*4189/1000;
+        // a / (0.15 B) is one over the f of the loudest; that is 1.7 over twice the length of the knock.
+        c.lasts.push(q_to(q_div(a,b),1000000)*17/3);}
+    c.mean=all/1000;return c;}
+// One knock, added to what is heard: a half wave of being jerked, which the air feels as how fast that changes. way: -1000 to 1000, how nearly it goes towards whoever listens.
+void knocks(List<int> l,Crumbs c,int which,int at_,int speed,int way,int gain){int a=c.size[which];int us=c.lasts[which]*1000/slow_(speed)/1000;if(us<8){return;}int n=m_max(us*RATE/1000000,1);
+    int loud=a*a/1000*a/1000*speed/1000*8630/us*1000/us/1000*way/1000*gain/1000;if(loud==0){return;}
+    // Averaged over each moment, so that a knock shorter than two of them is no louder than it should be.
+    int was=0;for(int i=0;i<=n;i+=1){int us_=m_min((i+1)*1000000/RATE,us);int now=q_to(q_sin(843314857/1024*(us_*1024/us)),1000);if(at_+i>=0&&at_+i<l.len()){l[at_+i]=l[at_+i]+loud*(now-was)/1000*us/3*RATE/1000000*955/1000;}was=now;}}
+// speed in mm/s to the power of a fifth, over that of 1 m/s, thousandths.
+int slow_(int speed){int v=m_clamp(speed,20,20000);int g=1000;for(int i=0;i<6;i+=1){int p=g*g/1000*g/1000*g/1000;g=(4*g+v*1000/m_max(p,1))/5;}return m_max(g,1);}
+// ---- the shoe ----
+const int SHOE_G=570;const int HORN_MPA=300;                 // g; MPa, between dry and damp
+export struct Note { int hertz;int dies;int share; }              // dies: how many go in a second, of a thousand and so on; share: thousandths of its loudness that gets out
+// The bar on its horn, and its first four bends. 22 by 10 by 330 mm of steel; horn 10 mm thick and 50 high under every mm of it.
+export List<Note> notes(){List<Note> l=new List<Note>();int spring=HORN_MPA*10000/50*1000;for(int k=0;k<5;k+=1){int b=0;int share=1000;if(k>0){int h=(2*k+1)*4760;b=h*h/1000000*h/1000*h/1000*367;share=500;}      // 4760: pi / 2 over the length, thousandths of 1/m; 367 N m2 of stiffness
+        int all=spring+b;int hz=q_to(q_mul(q_sqrt(qn(all,1727000)),qn(159155,1000)),1);l.push(new Note{hertz:hz,dies:hz*314/100*spring/all/12,share:share});}return l;}      // 1.727 kg to the metre; a twelfth is swallowed
+// The ground it lies on carries the shaking off too, as fast as weight x speed of a pressure wave x the face that touches: that is a third of it, supposed, for it is never bedded all along.
+int carried_off(Footing g){return q_to(q_mul(q_mul(g.density/1000,g.shear),qn(208,100)),1)*7260/3000*1000/(2*SHOE_G);}
+void rings(List<int> into,List<int> hit,Footing g){int off=carried_off(g);List<Note> l=notes();for(int k=0;k<l.len();k+=1){Note q=l[k];int r=q_exp(-qn(q.dies+off,RATE));int c=q_mul(r,q_cos(q_div(q_int(q.hertz),q_int(RATE))/1000*6283));int rr=q_mul(r,r);int y1=0;int y2=0;int x1=0;
+        // hit: millionths of a newton second. A bar jerked so hard gives out air x (what it pushes along, 0.12 l) x how fast its push changes / (4 pi c).
+        int w=q.hertz*628/100;int gain=w/100*w/100*334/SHOE_G*q.share/1000;      // thousandths of a millionth of a Pa for each uN s: 1.2 x 0.12 / (4 pi 343) of it for a kilogram
+        for(int i=0;i<into.len();i+=1){int x=hit[i]*gain;int y=(2*(c>>8)*y1-(rr>>8)*y2-(c>>8)*x1)/1048576+x;x1=x;y2=y1;y1=y;into[i]=into[i]-y/1000;}}}
+// ---- all of it ----
+export List<int> lands_on(Footing g,Crumbs c,int lands,int down,int seed){int n=RATE*(down+30)/1000;Lots o=lots(seed);List<int> l=hole(lands,20+o.next(41),n);List<int> hit=new List<int>(n,0);if(lands<=0){return l;}
+    // What it goes through as it lands, by v2 / 2a; as much again is scraped as it slides and pushes off.
+    int deep=lands*lands/1922;                         // thousandths of a mm
+    int bulk=SOLE*deep;int part=500;if(c.loose){part=100;}int first=bulk/1000*part/c.mean*3;first=m_min(first,6000);int all=first*2;
+    for(int i=0;i<all;i+=1){int us=0;int v=0;if(i<first){us=o.next(7000);v=sinks_at(lands,us);}else if(i%2==0){us=7000+o.next(down*250);v=500+o.next(400);}else{us=down*1000*7/10+o.next(down*300);v=400+o.next(1600);}
+        v=v*(200+o.next(800))/1000;int which=o.next(1000);int at_=us*RATE/1000000;int way=o.next(2001)-1000;
+        if(i%3==0){knocks(l,c,which,at_,v,way,1400);int a=c.size[which];int um=a*a/1000*a/1000;int push=um*4189/1000*c.weight/1000*v/1000*3/2000;int over=m_max(c.lasts[which]*RATE/1000000000,1);for(int k=0;k<over&&at_+k<n;k+=1){hit[at_+k]=hit[at_+k]+push/over;}}else{knocks(l,c,which,at_,v,way,1000);}}
+    rings(l,hit,g);return l;}

@@ -301,20 +301,29 @@ That the forefeet land one after the other and the hind feet after them, and tha
     . research/keel-twin/sources.sh          # after make native; or build everything with check.sh
     research/keel-twin/programs/hoofbeats.sh research/keel-twin/build/hoofbeats 0 12500 charge.wav       # 0 firm loess, 1 loess trodden to dust
 
-1. **The hoof stops.** 1.1 kg comes down at the measured speed for the horse's pace and is brought up as hard as was measured. Nearly all that is heard is this.
+1. **The hoof stops.** 1.1 kg comes down at the measured speed for the horse's pace and is brought up as hard as was measured.
 2. **The leg carries.** Between them the four legs hold up the horse's weight over each stride, for as long as the picture's own feet are down.
 3. **The ground moves the air.** The push shakes the ground round about as well as under the hoof. For deep, even, springy ground the answer is exact (Lamb, 1904). Counting only
    the patch under the hoof, as `keel-physics` does, came out 12 to 23 decibels too quiet.
-4. **It travels.** Each hoof is heard from where it falls, later and fainter the further off, and at each ear apart.
+4. **It makes a hole.** What sinks into the ground is no longer in the air, and air closes in behind it. This is most of the thud, some 25 times what the springing of the ground gives, and it was
+   missing at first (`animal/crush`).
+5. **The ground breaks.** Clods of 3 to 24 mm knock on one another and on the shoe. How long a knock lasts, and so its pitch, comes from their size and from how stiff the ground is, which was measured.
+   This is the crunch. Dust has hardly any.
+6. **The shoe knocks.** It is a steel bar held on horn that gives, so it has notes, the lowest at 938 a second. The horn and the ground swallow them within a few thousandths of a second: no bell on earth.
+7. **The horse breathes**, once to each stride, out as its forefeet land: 70 litres a second through its nostrils (`animal/breath`).
+8. **It travels.** Each hoof is heard from where it falls, later and fainter the further off, and at each ear apart.
 
 | | Measured | Supposed |
 |---|---|---|
 | Hoof | speed it lands at, how hard it stops (on turf and artificial track), weight | the shape of the blow, and that dry loess stops it as those do |
 | Leg | how much of the weight is on the forelegs at the gallop | the same at the trot and canter |
 | Ground | firm loess at Beersheba: density, speed of its waves | how far it gives sideways; everything about the dust |
+| Hole and clods | | that half the ground under a hoof packs down; the sizes of clods, how many, and how often each knocks |
+| Shoe | the weight of a steel shoe, how far horn gives and how much it swallows | its breadth and thickness, and how much of it touches the ground |
+| Breath | litres a second, one to a stride, out while the forelegs carry | how wide the airway is where it is narrowest, and that 4 parts in 100 of the pressure there turns to noise |
 
-At the loudest second it comes to 61 decibels on firm ground and 67 on dust. **No real hoofbeat has been compared with it**, and it is only the thud: no ring of a shoe, crunch,
-harness, breath or echo. Most of it is below 200 vibrations a second, which a phone's speaker hardly plays: use headphones. It is probably quieter and duller than the real thing for what is missing.
+At the loudest second it comes to 78 decibels on firm ground, or 69 as an ear weighs them. **No real hoofbeat has been compared with it yet.** There are no stones, no harness, no echo, and no earth
+that is thrown up and falls back. The thud is mostly below 500 vibrations a second, which a phone's speaker plays badly: use headphones.
 
 ## Known faults
 
