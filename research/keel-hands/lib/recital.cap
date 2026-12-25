@@ -4,7 +4,7 @@
 //
 // The piano is that library's, unchanged. Its own keys, which are carved in one piece with it, are taken out and these put in their place.
 const int LOW_X=5645;const int WHITE_TOP=7250;const int FRONT_Z=-3110;                    // where its lowest key is, tenths of a millimetre
-At_ at_piano(Part_ p,int up){int x=LOW_X-p.arm;int z=FRONT_Z+key_front(p.side)+p.track(p.fore,up);int y=WHITE_TOP-key_top(p.side);P3 o=p3(x*PER_MM/10,y*PER_MM/10,z*PER_MM/10);int k=1-2*p.side;return new At_{o:o,x:p3(0,k*WHOLE,0),y:p3(0,0,-WHOLE),z:p3(-k*WHOLE,0,0)};}
+At_ at_piano(Part_ p,int up){int x=LOW_X-p.arm;int z=FRONT_Z+key_front(p.side)+p.track(p.fore,up);int y=WHITE_TOP-key_top(p.side)+p.lift(up);P3 o=p3(x*PER_MM/10,y*PER_MM/10,z*PER_MM/10);int k=1-2*p.side;return new At_{o:o,x:p3(0,k*WHOLE,0),y:p3(0,0,-WHOLE),z:p3(-k*WHOLE,0,0)};}
 bool in_keys(Carved f,int v){int x=m_abs(f.pos[v*3]);int y=f.pos[v*3+1];int z=f.pos[v*3+2];int u=PER_MM;return x<578*u&&y>703*u&&y<742*u&&z> -313*u&&z< -151*u;}
 export Carved piano_without_keys(){Carved f=upright_piano().piece().f;Carved o=carved();o.pos=f.pos;o.nor=f.nor;for(int i=0;i<f.grain.len();i+=3){o.grain.push(f.grain[i+1]);o.grain.push(f.grain[i]);o.grain.push(f.grain[i+2]);}         // our timber wants its length second
     for(int i=0;i<f.parts.len();i+=1){Stock_ s=f.parts[i];int matter=OF_KEY;int which=s.which;int rough=450;if(s.matter==MATTER_WOOD){matter=OF_TIMBER;which=0x5B3118;}if(s.matter==MATTER_METAL){matter=OF_STEEL;rough=300;}if(s.matter==MATTER_CLOTH){matter=OF_CLOTH;}if(s.matter==MATTER_PAPER){rough=850;}int p=o.part(matter,which,s.seed);o.parts[p].extra=rough;}

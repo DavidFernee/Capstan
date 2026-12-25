@@ -61,14 +61,26 @@ A `LivingHand` is a closed type. The one way to bend a finger is `nerve(muscle, 
 | Lift | 24 kg on one hand, fingers straight; the wrist is pushed back to 77 degrees |
 | Punch | Lands with 1263 N; the wrist gives 4 degrees |
 | Skin | 754 open edges in 961,730 triangles: nearly closed, not quite |
-| Étude, 8 bars at ♩ = 44 | 137 of 142 notes, 17 other keys grazed |
-| Étude at ♩ = 88 | 120 of 142, 98 grazed. Not good enough to be a check |
+| Étude, 8 bars at ♩ = 44 | 136 of 140 notes, 7 other keys grazed |
+| Left hand's octaves | Down for 92 percent of their written time; the rest is the reach to the next |
+| Right thumb, going up | Strikes from under the hand 12 times of 12 |
+| Étude at ♩ = 88 | 104 of 140, 21 grazed. Not good enough to be a check |
 
 `programs/chopin_sound` is not built by `check.sh`: `lib/halyard/wave_write.cap` is in #1247, whose compiler trusts it and this branch's does not. It was built there.
 
 ## The Chopin
 
-Étude in C, op. 10 no. 1, bars 1 to 8, from the first French edition as encoded by the Fryderyk Chopin Institute. That edition asks for ♩ = 176. **These hands play it at a quarter of that speed.** At half speed they miss notes and brush others, so this is a slow practice and not a performance.
+Étude in C, op. 10 no. 1, bars 1 to 8, from the first French edition as encoded by the Fryderyk Chopin Institute. That edition asks for ♩ = 176. **These hands play it at a quarter of that speed.** At half speed they miss a quarter of the notes, so this is a slow practice and not a performance.
+
+The hands follow C.P.E. Bach's *Versuch*:
+
+- **The thumb goes under.** Going up, it passes beneath the hand while the fourth and fifth fingers play, strikes from there, and the hand travels over it. Coming down, the hand is carried over the thumb. Bach wants bent fingers with the thumb close to them (part 1, chapter 1, § 12 and 13).
+- **The hand stretches and does not leap** from note to note (§ 14).
+- **Slurred notes are held** (chapter 3, § 18); Chopin writes *Legato*. The right hand holds each key until the next has struck, or until its reach runs out, which is 56 percent of the written time on average.
+- **The left hand holds its octaves** and does not strike the tied ones again. In bar 1 both hands have the same C: the left thumb lends the key for one semiquaver, then takes it back without a sound.
+- **The sound follows the fingers.** A string rings while its key is down or the pedal holds it.
+
+Fingering is the edition's own, and all 124 of the right hand's notes were compared with it.
 
 ![The étude](images/etude.jpg)
 
