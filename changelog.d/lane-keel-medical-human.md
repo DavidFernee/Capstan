@@ -33,3 +33,8 @@
   about five degrees further than an untrained one, so the forty degrees between what the published parts give for an
   arabesque and the ninety degrees the whole is reported at is not at the hip and is not anywhere else in the model.
   The library reports what the published parts give and says that they do not come to the published whole.
+- Muscles in every posed view are now rebuilt along their own attachments instead of being carried along rigidly with
+  one bone. A muscle spans a joint, so no rigid copy of it can be right once the two bones either side of that joint
+  move differently; the pelvis made that happen for every muscle crossing the standing hip, which were being drawn up
+  to 145 mm from their attachments in an arabesque. The anatomy program now takes a position's name as well as its
+  number, because the numbers shift whenever the repertoire grows.

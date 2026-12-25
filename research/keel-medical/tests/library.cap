@@ -1800,7 +1800,7 @@ test "a muscle travels with the bone it is fixed to, through every way the body 
     assert(bent<flat+25);
 }
 // The furthest any rebuilt muscle sits from the atlas part of the same name, in millimetres.
-int gap_(Atlas a,Pose q,GrownUp g){
+export int gap_(Atlas a,Pose q,GrownUp g){
     List<Solid> ss=stood(a,q,false,g);
     List<Pulled> ms=pulled_muscles(a,q,false,g);
     int worst=0;
@@ -2210,4 +2210,51 @@ test "the pelvis is moved by muscles, and the ones anatomy names" {
     for(int i=0;i<limb.len();i+=1){assert(limb[i].joint!=8);}
     assert(movement_name(8,2,1)=="hitches the free hip up");
     assert(movement_name(8,1,-1)=="tucks the pelvis under");
+}
+
+// Whether the muscles are drawn where their attachments put them, once the pelvis moves. This is the question that
+// caught the last of this project's carrier faults, and the answer before it was fixed was no.
+test "a muscle that crosses the standing hip is drawn from its attachments and not carried along" {
+    Patient p=grown_man(1750);Atlas a=p.atlas_();assert(a.many()>10);GrownUp g=grown_up(39);
+    Limbs work=out_(limbs(-450,0,-300,0,0),0,900,0);
+    Limbs stand=out_(limbs(0,0,0,0,0),0,900,0);
+    Back T=schooled(tall_(),true);
+    Pose dancer=posed(work,stand,twisted(tilted(hitched(T,644,-1),264,-1),710,-1));
+    // A rigidly carried muscle belongs to one bone, and a muscle does not: it spans a joint. While the body was
+    // posed only at its limbs that was tolerable, because a muscle's two ends mostly move together. The pelvis broke
+    // it: the pelvis turns about the standing hip and leaves that leg where it is, so every muscle crossing that hip
+    // has one end moving and one end still, and no rigid copy of it can be in both places.
+    List<Solid> rigid=stood(a,dancer,false,g);
+    List<Pulled> built=pulled_muscles(a,dancer,false,g);
+    int worst=0;string far_="";
+    for(int i=0;i<built.len();i+=1){
+        int k=part_i(a,built[i].name);assert(k>=0);
+        List<int> r=span_(rigid[k]);List<int> b=span_(built[i].shape);
+        int d=fx_abs((r[1]+r[4])/2-(b[1]+b[4])/2)+fx_abs((r[0]+r[3])/2-(b[0]+b[3])/2);
+        if(d>worst){worst=d;far_=built[i].name;}
+    }
+    // More than ten centimetres apart, and on the standing side, which is the side that does not move with the
+    // pelvis. If this assertion ever starts failing because the gap has closed, something has stopped the pelvis
+    // moving rather than fixed anything.
+    assert(worst>1000/10);
+    assert(on_the_left(far_)==false);                                          // the right leg is the standing one here
+    // And at rest the two agree to within a millimetre, which is what makes the figure above a fact about posing and
+    // not about two tables that never matched.
+    List<Pulled> still=pulled_muscles(a,upright(),false,g);
+    for(int i=0;i<still.len();i+=1){
+        int k=part_i(a,still[i].name);assert(k>=0);
+        assert(apart_(a.parts[k].shape,still[i].shape)<=1);
+    }
+    // The 36 muscles of the face, jaw and eye have no declared attachments and are carried rigidly, which is right:
+    // they ride the skull, and the skull is one bone. Every other muscle in the atlas has a line to be built from.
+    int faces=0;
+    for(int i=0;i<a.many();i+=1){
+        Entry e=a.parts[i];
+        if(e.system!=System.Muscular){continue;}
+        bool has_=false;
+        for(int k=0;k<built.len();k+=1){if(built[k].name==e.name){has_=true;}}
+        if(!has_){faces+=1;}
+    }
+    assert(faces>=20&&faces<=40);
+    assert(built.len()==148);
 }

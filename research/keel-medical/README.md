@@ -1223,6 +1223,40 @@ height. That is what a dancer means by opening the hip in an arabesque: it chang
 high it is, and the height has to come from the tilt and the obliquity.
 
 
+## Are the muscles staying in place?
+
+Asked that, I measured rather than answered, and the answer was no.
+
+A muscle was being carried along rigidly with whichever bone it happened to lie nearest. That is a thing a muscle
+cannot do, because a muscle spans a joint and a rigid copy belongs to one bone. It was tolerable while the body was
+posed only at its limbs, where a muscle's two ends mostly move together. The pelvis ended it: the pelvis turns
+about the standing hip and leaves that leg where it is, so **every muscle crossing the standing hip has one end
+moving and one end still**. Measured in a dancer's arabesque, the standing side's adductors, gracilis, pectineus
+and obturators were being drawn up to **145 mm** from where their own attachments put them, against 37 mm when the
+same leg is merely posed.
+
+The machinery to do it properly already existed and only one view used it. `show_working` rebuilt the muscles along
+their attachment lines; every other posed view carried them rigidly, including the one every picture in this
+directory is made from. Now every posed view rebuilds them. The 36 muscles of the face, jaw and eye have no declared
+attachments and are still carried rigidly, which is right: they ride the skull, and the skull is one bone.
+
+The test for it asserts the gap is **large**, not small — more than ten centimetres between the rigid copy and the
+attachment-built muscle, on the standing side. If that assertion ever starts failing because the gap has closed,
+something has stopped the pelvis moving rather than fixed anything.
+
+### And my own picture was mislabelled
+
+Re-rendering the plate above showed a cambré back standing upright with its arms down. Adding the grand battement
+derrière to the repertoire had moved every position after it down by one, and the script that renders the plate had
+the old numbers written into it, so twelve positions were drawn under eleven wrong labels. Nothing in the library
+was wrong; the caption was.
+
+The library's own tests had never been exposed to this, because they look positions up by name and assert the name
+was found — a lesson this file recorded earlier, after renames made several tests pass vacuously. The program did
+not offer that, so it does now: `holding` takes a position's name as well as its number, and a name either matches
+or it does not.
+
+
 ## Sources
 
 - Breathing: the alveolar ventilation equation and round textbook stores and drives. Sugar: R. Bergman and others' minimal model (1979). Warmth: the two-node model of A. P. Gagge and others (1971), with 5.28 W/K through the flesh and 1.163 W/K for each litre an hour of skin blood.

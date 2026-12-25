@@ -33,7 +33,18 @@ int main(){
     int dancing=-1;
     if(a.len()==10&&a[8]=="dancing"){if(let ph=validate_int(a[9])){if(ph>=0&&ph<PHRASE){dancing=ph;}else{return 1;}}else{return 1;}}
     int holding=-1;
-    if(a.len()==10&&a[8]=="holding"){if(let ph=validate_int(a[9])){if(ph>=0&&ph<every_hold().len()){holding=ph;}else{return 1;}}else{return 1;}}
+    // holding takes a position's name as well as its number, and the name is the one to use. The numbers shift
+    // whenever a position is added to the repertoire: adding the grand battement derriere moved everything after it
+    // down by one, and a script of mine that had the old numbers written into it then drew twelve positions under
+    // eleven wrong labels. A name cannot go quietly wrong that way - it either matches or it does not.
+    if(a.len()==10&&a[8]=="holding"){
+        List<Hold> hs=every_hold();
+        if(let ph=validate_int(a[9])){if(ph>=0&&ph<hs.len()){holding=ph;}else{return 1;}}
+        else{
+            for(int i=0;i<hs.len();i+=1){if(a[9]==hs[i].name){holding=i;}}
+            if(holding<0){println("anatomy: no position of that name; try: anatomy WHAT 0 0 W H S B BANDS holds");return 1;}
+        }
+    }
     if(a.len()==9&&a[8]=="holds"){List<Hold> hs=every_hold();
         for(int i=0;i<hs.len();i+=1){println($"{i} {hs[i].name} ({hs[i].art})");}return 0;}
     if(a.len()!=8&&!sitting&&walking<0&&holding<0&&dancing<0){println("anatomy WHAT TURN LEAN WIDTH HEIGHT SAMPLES BAND BANDS [seated|walking PHASE|holding N|dancing PHASE|holds], or: anatomy names");return 1;}

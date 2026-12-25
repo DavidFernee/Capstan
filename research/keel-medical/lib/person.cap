@@ -86,9 +86,31 @@ export opaque struct Patient {
         return none;
     }
     // The same body, bent at its joints. See skeleton/pose: every angle is clamped to what that joint usually does.
+    // Every posed view, and the muscles in it are built again along their own attachments rather than carried along
+    // rigidly with whichever bone they happened to lie nearest.
+    //
+    // A rigidly carried muscle belongs to one bone, and a muscle does not: it spans a joint, and when the two bones
+    // on either side of that joint move differently it cannot ride either of them. That was tolerable while the body
+    // was posed only at its limbs, where a muscle's two ends mostly move together. It stopped being tolerable when
+    // the pelvis began to move, because the pelvis turns about the standing hip and leaves that leg where it is - so
+    // every muscle crossing the standing hip has one end moving and one end still. Measured in a dancer's arabesque,
+    // the adductors, the gracilis, the pectineus, the obturators and the rest of the standing side were being drawn
+    // up to 145 mm from where their own attachments put them, against 37 mm at rest.
+    //
+    // The 36 muscles of the face, jaw and eye have no declared attachments and are still carried rigidly, which is
+    // right: they ride the skull, and the skull is one bone.
     Shot? show_posed(string what,Pose p,int turn,int lean){
-        List<Solid> all_=stood(self.parts,p,reads_female(self.plan),self.looks.age);List<Solid> keep=new List<Solid>();
-        for(int i=0;i<self.parts.many();i+=1){Entry e=self.parts.parts[i];if(what=="everything"||e.name==what||named(e.system)==what){keep.push(all_[i]);}}
+        bool woman=reads_female(self.plan);
+        List<Solid> all_=stood(self.parts,p,woman,self.looks.age);
+        List<Pulled> now=pulled_muscles(self.parts,p,woman,self.looks.age);
+        List<Solid> keep=new List<Solid>();
+        for(int i=0;i<self.parts.many();i+=1){
+            Entry e=self.parts.parts[i];
+            if(what!="everything"&&e.name!=what&&named(e.system)!=what){continue;}
+            int found=-1;
+            for(int k=0;k<now.len();k+=1){if(now[k].name==e.name){found=k;}}
+            if(found>=0){keep.push(now[found].shape);}else{keep.push(all_[i]);}
+        }
         if(keep.len()==0){return none;}
         return new Shot{stage:staged(self,keep),camera:facing(bounds_(keep),turn,lean)};
     }
