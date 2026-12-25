@@ -766,9 +766,38 @@ In fresh water it is mostly the wood that fails. After 30 years under the leak t
 
 - **ASSUMED:** rot takes 7.5% of the wood's weight for each step of the test fields' scale; jarrah holds out 3.5 times as long as spruce and Oregon as long, from CSIRO's classes; the plank lies face down on the frame and the frame's end is under the bolt; both get the same leak.
 - **All that the parts leave out is left out here.** Above all, spruce in Hannover rotted nearly ten times as fast as stage 4q says; what salt does to iron is a guess at its worst; and how fast a shut space dries is a what-if.
-- **One bolt, not a ship.** A plank has many, and when one goes the rest take its share. Trenails, clenched nails, the hole working loose, and the pull of caulking are left out.
+- **One bolt, not a ship.** A plank has many, and when one goes the rest take its share (stage 4v). Trenails, clenched nails, the hole working loose, and the pull of caulking are left out.
 - **Second hand:** the 5% test, the nailed joints and the ratio for bolted ones were seen only in search extracts. All were on softwood with brown rot, not jarrah.
 - **To compare one way of keeping a ship with another, not for dates,** and not for deciding whether a real joint is sound.
+
+## Stage 4v: a row of bolts along a plank (`lib/row.cap`)
+
+A `Row` is one plank bolted to a frame at each of up to 64 places and pulled along its length. `set` gives each bolt what it bears, how stiffly it holds and how loose it is in its hole, from a `Fastened` of stage 4u if it is old. `most` is the greatest pull the row bears, and `load` what each bolt bears then. `bolt_spring` is how stiffly a sound bolt holds, and `softer_by` what rot leaves of that.
+
+Each bolt is a spring until it bears all that it can; then it slips on, bearing the same, until it has slipped too far and gives out. The plank stretches between bolts, so those near the pull take the most.
+
+**Against the American timber code.** While all the bolts are springs this must be the [code's rule for a group](https://www.pdhonline.com/courses/s166/s166content.pdf), and it is, for 2, 4, 8 and 12 bolts, to a part in ten thousand. That checks the working, not real planks: the tables of measured rows could not be read.
+
+**A jarrah plank on ten frames,** half a metre apart, 50 years old, some of its joints under a leaking seam and down to 28% of new. What the plank bears, of what ten new bolts would:
+
+| Its joints | A bolt gives out at 15 mm of slip | 5 mm | 2 mm |
+|---|---|---|---|
+| All dry | 98% | 98% | 64% |
+| One wet, in the middle | 91 | 91 | 61 |
+| Three wet, side by side | 77 | 77 | 54 |
+| Five wet | 63 | 63 | 46 |
+| All wet | 28 | 28 | 23 |
+| Three wet, their bolts eaten by salt at its worst | 70 | 70 | 52 |
+| All dry, every other bolt 1 mm loose | 98 | 94 | 60 |
+
+- **A weak joint does not bring the others down,** if bolts can slip some millimetres before they give out. The plank loses what that joint lost and no more.
+- **Brittle bolts cost far more than one rotten one.** If they give out at 2 mm, even a sound plank bears only two thirds of its bolts' sum, for the first goes before the last has taken up its share.
+- **What a shared cause does is worse:** a leak along a whole seam weakens every joint under it, and then there are no strong neighbours.
+
+- **Not known: how far a ship's bolt slips before it gives out.** In tests of [bolted timber](https://research.chalmers.se/publication/525380/file/525380_Fulltext.pdf) many slipped less than two or three times as far as when they first gave, and were a third to a quarter as stiff as the rule used here. By the rule's stiffness that is 2 to 3 mm; by the tests', some 7 to 13.
+- **ASSUMED:** the frames are held still by the other planks; each bolt is in fresh wood, far enough from the next that the timber does not split between them, as it does when bolts are close; rust softens a joint as rot does.
+- **Left out:** the plank itself parting; the grip of caulked seams; pulls to and fro, which loosen bolts; trenails; a pull across the plank or off it.
+- **Not for deciding whether a real plank is sound.**
 
 ## Stage 5: marks to be drawn (`lib/marks.cap`), and a demonstration
 

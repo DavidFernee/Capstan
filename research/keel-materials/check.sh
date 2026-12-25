@@ -91,6 +91,10 @@ make_ ageing_checks $MORE $PROOF "$N/programs/ageing_checks.cap"
 "$N/build/ageing_checks" || bad=1
 short=$(bytes ageing_checks short); long=$(bytes ageing_checks long)
 if [ -n "$short" ] && [ "$short" = "$long" ]; then echo "PASS: a joint aged 1,000 days and 100,000: the same $short bytes allocated"; else echo "FAIL: 1,000 days allocate '$short' bytes and 100,000 '$long'"; bad=1; fi
+make_ row_checks $MORE $PROOF "$N/programs/row_checks.cap"
+"$N/build/row_checks" || bad=1
+short=$(bytes row_checks short); long=$(bytes row_checks long)
+if [ -n "$short" ] && [ "$short" = "$long" ]; then echo "PASS: a row of bolts pulled 10 times and 1,000: the same $short bytes allocated"; else echo "FAIL: 10 pulls allocate '$short' bytes and 1,000 '$long'"; bad=1; fi
 make_ marks_checks $MARKS $PROOF "$N/programs/marks_checks.cap"
 "$N/build/marks_checks" || bad=1
 short=$(bytes marks_checks short); long=$(bytes marks_checks long)
