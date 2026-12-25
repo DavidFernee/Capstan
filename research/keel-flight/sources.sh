@@ -8,6 +8,8 @@ COCKPIT="$DIALS research/keel-k7/lib/core/letters.cap $F/lib/cockpit.cap"
 flight_drawing() { . $N/sources.sh; DRAWN="$AIRCRAFT"; for f in $COCKPIT; do case " $DRAWN " in *" $f "*) ;; *) DRAWN="$DRAWN $f";; esac; done; }
 # What makes the page's pictures and shapes.
 baking() { flight_drawing; BAKING="$DRAWN $F/lib/outside.cap $F/lib/country.cap"; }
+# Her sounds.
+NOISES="$N/lib/science/real.cap research/keel-physics/lib/propeller.cap research/keel-physics/lib/wheels.cap examples/shroud/menus/sound/struck.cap $F/programs/noises.cap"
 SORTIE="$DIALS $F/lib/sortie.cap"
 # The flight with the twins' hills under it.
 hilly() { flight_drawing; HILLY="$DRAWN $F/lib/country.cap $F/lib/sortie.cap"; }

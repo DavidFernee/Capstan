@@ -42,3 +42,16 @@ import pathlib
 for n, w in (('far', 2048), ('wide', 1024), ('field', 2048)):
     f = pathlib.Path(out) / f'{n}.jpg'
     if f.exists(): i = Image.open(f); i.resize((w, w * i.height // i.width), Image.LANCZOS).save(pathlib.Path(out) / f'{n}_s.jpg', quality=78)
+# Her sounds, one .wav each. What lies under 20 a second is taken out: no ear hears it, and it would use up the loudness. One that goes round is done whole, so that its end still runs into
+# its beginning; one heard once goes through a filter that never looks ahead (two poles, Butterworth's), is brought back to full loudness, and is led down to nothing at its end.
+import math, wave
+lines = open(f'{src}/noises.txt').read().split('\n'); i = 0
+while lines[i]:
+    name, rate, n = lines[i].split(); rate, n = int(rate), int(n); a = np.array(lines[i + 1:i + 1 + n], dtype=float); i += n + 1
+    if name in ('landing', 'ring', 'ring2'):
+        w = math.tan(math.pi * 20 / rate); k = 1 / (1 + math.sqrt(2) * w + w * w); b1, b2 = 2 * (w * w - 1) * k, (1 - math.sqrt(2) * w + w * w) * k; x1 = x2 = y1 = y2 = 0.
+        for j, x in enumerate(a.tolist()): y = k * (x - 2 * x1 + x2) - b1 * y1 - b2 * y2; x2, x1, y2, y1 = x1, x, y1, y; a[j] = y
+        a *= 31000 / np.abs(a).max(); a[-1600:] *= np.linspace(1, 0, 1600)
+    else: f = np.fft.rfft(a); f[np.fft.rfftfreq(n, 1 / rate) < 20] = 0; a = np.fft.irfft(f, n)
+    with wave.open(f'{out}/{name}.wav', 'wb') as o: o.setparams((1, 2, rate, 0, 'NONE', '')); o.writeframes(np.clip(np.round(a), -32767, 32767).astype('<i2').tobytes())
+    print(name, 'loudness', round(float(np.sqrt((a * a).mean())) / 32768, 4))

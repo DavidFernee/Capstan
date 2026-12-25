@@ -1,0 +1,55 @@
+// Keel physics: wheels. Tyres on a sealed runway and the broken air of a stall, as heard from inside a light aircraft. Nothing recorded.
+//
+//   Wheels g=wheels_of(kg,radius);                       how heavy the aircraft is, and a wheel's radius, m
+//   List<int> p=g.rolling(speed,rate,samples,seed);      along a smooth sealed runway; goes round
+//   List<int> p=g.landing(speed,sink,rate,samples,seed); one main wheel touching down, not yet turning; once
+//   List<int> p=buffet(speed,chord,lean,rate,samples,seed);   the wing's torn air beating on hull and canopy; goes round. lean: the wing's angle to the wind, radians
+//
+// Numbers are science/real's. The strength is in no particular unit: play each at a loudness of your own.
+// ROLLING. A road's ups and downs grow with their length so that a wheel meets them as an even noise of speeds (ISO 8608). The tyre's spring turns ups and downs into push. What is shorter than the patch of
+// tyre on the ground is evened out, so the push fades above speed / patch. The gas in the tyre rings once round it: 343 / (2 pi x its middle radius).
+// LANDING. The push grows as the tyre is squeezed and the leg gives: half a swing of the aircraft's weight on the tyre's spring. The wheel stands still, so the runway drags on it until it has been spun up:
+// friction x push x radius against how hard it is to turn. While it slides the tread sticks and slips, at the pitch of a block of rubber shaking sideways: root(stiffness in shear / density) / (4 x depth).
+// THE HULL. Both are felt through the leg by a hull with many pitches of its own.
+// THE STALL. Air torn off a wing beats at 0.2 x speed / (chord x sin of its lean) (Fage and Johansen), and is ragged: its beats above that fall off with pitch to the power of -5/3.
+//
+// SUPPOSED: the tyre's spring and patch, the wheel's weight, the rubber, and all of the hull's pitches. Left out: brakes, the nose wheel by itself, rattles, joints between slabs, and what comes to the ear through the air.
+const int ROUND_W=1686629713;
+struct Dice_w { int s;
+    int one(){self.s=(self.s*1103515245+12345)%2147483648;return (self.s>>8)*32;}
+    int both(){return self.one()*2-Q_ONE;}
+}
+// What a hull makes of a push: forty pitches from 18 to 900 a second, each a weight on a spring; high ones are sent into the air more easily. Round: gone through twice.
+List<int> hull_(List<int> push,int rate,bool round){
+    int n=push.len();List<int> out=new List<int>(n,0);Dice_w d=new Dice_w{s:4051};int from=0;if(round){from=-n;}
+    for(int m=0;m<40;m+=1){int hz=q_mul(q_int(18),q_exp(q_mul(qn(3912,1000),(q_int(m)+d.one())/40)));int w=q_mul(ROUND_W,hz)/rate;int keep=q_exp(-q_mul(w,qn(4,100)));int c=2*q_mul(keep,q_cos(w));int l2=q_mul(keep,keep);int s=q_mul(q_sin(w),q_mul(hz/100,Q_ONE*6/10+d.one()*8/10));if(d.one()<Q_ONE/2){s=-s;}int a=0;int b=0;
+        for(int i=from;i<n;i+=1){int j=i;if(j<0){j+=n;}int now=q_mul(c,a)-q_mul(l2,b)+q_mul(push[j],s);b=a;a=now;if(i>=0){out[i]=out[i]+now;}}}
+    return out;}
+export struct Wheels { int kg;int radius;
+    int spring(){return q_mul(self.kg,q_int(200));}      // newtons for each metre: it sinks 5 cm under its share
+    int patch(){return self.radius*6/10;}
+    List<int> rolling(int speed,int rate,int samples,int seed){
+        Dice_w d=new Dice_w{s:seed*7919+17};List<int> push=new List<int>(samples,0);List<int> bumps=new List<int>();for(int i=0;i<samples;i+=1){bumps.push(d.both());}int own=q_mul(ROUND_W,q_int(8))/rate;int k=Q_ONE-q_exp(-q_mul(ROUND_W,q_div(speed,self.patch()))/rate);
+        int gas=q_div(q_int(343),q_mul(ROUND_W,self.radius*3/4));int w=q_mul(ROUND_W,gas)/rate;int keep=q_exp(-w/50);int c=2*q_mul(keep,q_cos(w));int l2=q_mul(keep,keep);int up=0;int a=0;int b=0;int r1=0;int r2=0;int hard=q_sqrt(q_div(speed,q_int(40)));
+        for(int i=-samples;i<samples;i+=1){int j=i;if(j<0){j+=samples;}up+=q_mul(bumps[j],hard)/8-q_mul(up,own);a+=q_mul(up-a,k);b+=q_mul(a-b,k);int now=q_mul(c,r1)-q_mul(l2,r2)+q_mul(b,q_sin(w))/6;r2=r1;r1=now;if(i>=0){push[i]=b+now;}}
+        return hull_(push,rate,true);}
+    // How long the wheel slides, s. By hand: root(2 x turning x how hard it is to turn / (friction x radius x spring x sink)), while the push still grows evenly.
+    int slides(int speed,int sink){int heavy=q_mul(q_mul(self.radius,self.radius),q_int(12));return q_sqrt(q_div(2*q_mul(q_div(speed,self.radius),heavy),q_mul(q_mul(qn(7,10),self.radius),q_mul(self.spring(),sink))));}
+    List<int> landing(int speed,int sink,int rate,int samples,int seed){
+        Dice_w d=new Dice_w{s:seed*7919+17};List<int> push=new List<int>(samples,0);List<int> drag=new List<int>(samples,0);int quick=q_sqrt(q_div(self.spring(),self.kg/2));int long_=q_to(q_div(ROUND_W/2,quick),rate);int slid=q_to(self.slides(speed,sink),rate);int from=rate/50;
+        // Rubber of 2 million pascals in shear, 12 mm deep, 1,100 kg/m3.
+        int pitch=q_div(q_sqrt(q_div(q_int(2000000),q_int(1100))),qn(48,1000));int turn=0;int wander=0;
+        for(int i=from;i<samples;i+=1){int t=i-from;if(t<long_){push[i]=q_mul(sink,q_sin(ROUND_W/2/long_*t));}
+            if(t<slid){if(t%24==0){wander=q_clamp(wander+d.both()/4,-Q_ONE,Q_ONE);}int left=Q_ONE-qn(t,slid);turn=(turn+q_mul(q_mul(ROUND_W,pitch),Q_ONE*9/10+left/10+wander/40)/rate)%ROUND_W;
+                // Sticks, and lets go: a saw's tooth, with its corners off.
+                int saw=q_sin(turn)+q_sin(2*turn)/2+q_sin(3*turn)/3+q_sin(4*turn)/4;drag[i]=q_mul(q_mul(push[i],saw),Q_ONE*7/10+wander*3/10);}}
+        List<int> out=hull_(push,rate,false);for(int i=0;i<samples;i+=1){out[i]=out[i]/8+drag[i];}return out;}
+}
+export Wheels wheels_of(int kg,int radius){return new Wheels{kg:kg,radius:radius};}
+export int buffet_pitch(int speed,int chord,int lean){return q_div(speed/5,q_mul(chord,q_sin(lean)));}
+export List<int> buffet(int speed,int chord,int lean,int rate,int samples,int seed){
+    Dice_w d=new Dice_w{s:seed*7919+17};List<int> air=new List<int>();for(int i=0;i<samples;i+=1){air.push(d.both());}int w=q_mul(ROUND_W,buffet_pitch(speed,chord,lean))/rate;int k=Q_ONE-q_exp(-w);int slow=Q_ONE-q_exp(-w/3);int a=0;int b=0;int m=0;List<int> push=new List<int>(samples,0);
+    for(int i=-samples;i<samples;i+=1){int j=i;if(j<0){j+=samples;}a+=q_mul(air[j]-a,k);b+=q_mul(a*7/10+air[j]*3/100-b,q_min(k*4,Q_ONE));m+=q_mul(b-m,slow);if(i>=0){push[i]=(b-m)*16;}}
+    // Beating comes in fits: loud when a big piece of torn air goes by.
+    int fit=0;int kf=slow/3;for(int i=-samples;i<samples;i+=1){int j=i;if(j<0){j+=samples;}fit+=q_mul(q_abs(push[j])-fit,kf);if(i>=0){air[i]=q_mul(push[i],Q_ONE/3+fit*2);}}
+    return hull_(air,rate,true);}

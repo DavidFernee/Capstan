@@ -32,7 +32,7 @@ Playwright and is left out, saying so, without them.
 | `lib/cockpit.cap` | the cockpit, with a stick, levers and pedals that move |
 | `lib/country.cap` | the runway, its paint and its tower, and rough hills for the checks |
 | `web/land/` | cuts real land for a game out of open satellite pictures, heights, trees, buildings and roads, for any place: see [its README](web/land/README.md) |
-| `programs/` | the checks, a ray-traced picture from the seat, and `bake.cap`, which writes what the page draws |
+| `programs/` | the checks, a ray-traced picture from the seat, and `bake.cap`, which writes what the page draws; `noises.cap`, which works out what it sounds like |
 | `web/` | the join to WebAssembly, the renderer (`draw.js`; `land.js` for the country, and `../keel-live/light.js` for sky, light and finish, shared with the outback game), and hands, sound and words (`play.js`). The menu is the switch panel in `examples/shroud/menus`, with plain buttons behind it if it cannot be shown |
 
 `web/capstan_rt.h` is a stand-in for the Capstan runtime, not the runtime, and carries none of its assurance.
@@ -41,6 +41,7 @@ Playwright and is left out, saying so, without them.
 
 - On a simulated 10 Mbit phone connection the menu shows in about 2 seconds, and about 4 MB is fetched before flying; the rest comes as it is needed.
 - Speed on a real phone or graphics card has not been measured; the page was tried in Chromium with software drawing. A slow machine gets a coarser picture.
+- The sounds are worked out from physics by `../keel-physics/lib/propeller.cap` and `wheels.cap`, and nothing is recorded: propeller, air on the canopy, tyres, touchdown and the shaking of a stall. **Missing: the engine, its exhaust, the gears and the brakes.** How loud each is beside the others is set by hand. The propeller's turns, the weight of the canopy, the tyres and the hull's pitches are supposed. Only the sound from the seat was compared with a real aircraft, by its spread from low to high; nobody has yet judged any of them by ear. The chime at a ring is a struck steel bar; the stall warner is a plain tone. A crash is only a hard landing.
 - No wind; the bumps in the air near the ground are invented. Hitting a tree or a building does nothing.
 - The land is what a satellite saw in December 2026, at 10 m to the pixel. Detail finer than that, and how each building looks, is worked out and not seen.
 - The aircraft's body is shaped here by eye, its wings and wheels are the twins', and the cockpit follows the maker's public photographs by eye only.

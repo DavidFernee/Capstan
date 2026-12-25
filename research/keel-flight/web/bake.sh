@@ -3,7 +3,9 @@
 # time, kept in build/land. The first time takes about five minutes, and later ones half a minute.
 set -eu
 cd "$(dirname "$0")/../../.."; . research/keel-flight/sources.sh; baking; mkdir -p $F/build/page
-./build/capstanc-native native --strict --release --root . --rt lib/native/rt.cap -o $F/build/bake $BAKING $F/programs/bake.cap; chmod +x $F/build/bake; cd $F/build
+./build/capstanc-native native --strict --release --root . --rt lib/native/rt.cap -o $F/build/bake $BAKING $F/programs/bake.cap; chmod +x $F/build/bake
+./build/capstanc-native native --strict --release --root . --rt lib/native/rt.cap -o $F/build/noises $NOISES; chmod +x $F/build/noises; cd $F/build
+./noises > noises.txt
 ./bake solid - > solid.txt
 for k in 0 1 2 3; do echo runway $k; done | xargs -P 4 -L 1 ./bake
 cd ../web/land; if [ ! -f ../../build/page/land.bin ]; then python3 land.py fetch avalon.json ../../build/land; python3 land.py cut avalon.json ../../build/land ../../build/page; fi

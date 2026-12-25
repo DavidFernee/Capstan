@@ -21,6 +21,6 @@ Read on 25 December 2026.
 | Roads, railways, buildings, water, power lines | | © OpenStreetMap contributors, [Overture Maps Foundation](https://overturemaps.org/), ODbL |
 
 **Invented:** everything else. How she answers the controls, what is on every screen and how it looks, where each switch is and what it says, the
-side consoles, the paint outside, the small fittings on the skin, the grass, the bumps in the air, the rings and their names, the help, the score and the sounds. The checks hold the game to its own aims; they are not tests of a real aircraft.
+side consoles, the paint outside, the small fittings on the skin, the grass, the bumps in the air, the rings and their names, the help, the score, and how loud each sound is. The sounds themselves are worked out in `../keel-physics`, whose `SOUND.md` says from what. The checks hold the game to its own aims; they are not tests of a real aircraft.
 
 The cockpit was compared by eye with the maker's public photographs. Sizes were judged from them, not measured, and the lettering, keys and screen pages are our own.
