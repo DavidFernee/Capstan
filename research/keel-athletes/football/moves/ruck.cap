@@ -23,9 +23,6 @@ Stance braced_(int deep,bool over){Stance p=standing_pose();trunk(p,-16,14*deep/
 export Contest ruck(int kind,Physique a,Physique b,bool first){if(kind==RUCK_LEAP){return leapt_(a,b,first);}return wrestled_(kind,a,b,first);}
 // A hand at the ball: it goes the way she wants it to, down to a rover, at about the speed of an open hand.
 void struck_(Contest c,Doll d,int hand,int ms,P3 way_){if(c.hit_at>=0){return;}P3 o=c.ball_at(ms);if(long_(less(o,d.finger_end(hand)))>(OVAL_RAD+70)*PER_MM){return;}c.hit_place=o;c.hit_at=ms;c.away=way_;}
-// How far the ball is from a player, 1/32 mm: less than nought if it is in her. `bar`: an arm not to count, since it is the one that hits it, or -1.
-export int clear_of(Physique b,Stance p,P3 hips,P3 ball,int bar){Rig r=boned(b,p);P3 d=less(hips,r.pelvis.o);P3 o=less(ball,d);int k=b.tall*PER_MM/1750;int l=long_(less(o,r.head.o))-100*k;l=m_min(l,off_bar_(o,r.pelvis.o,r.chest.o)-125*k);l=m_min(l,off_bar_(o,r.chest.o,r.chest.put(0,250*k,0))-115*k);
-    for(int s=0;s<2;s+=1){l=m_min(l,off_bar_(o,r.thigh[s].o,r.shin[s].o)-75*k);l=m_min(l,off_bar_(o,r.shin[s].o,r.foot[s].o)-50*k);l=m_min(l,off_bar_(o,r.foot[s].o,r.foot[s].put(0,-50*k,150*k))-40*k);if(s!=bar){l=m_min(l,off_bar_(o,r.upper[s].o,r.fore[s].o)-45*k);l=m_min(l,off_bar_(o,r.fore[s].o,r.hand[s].put(0,-150*k,0))-38*k);}}return l-OVAL_RAD*PER_MM;}
 // A ruck taps to where there is room: of the ways near the one she wanted, the nearest that takes the ball clear of both of them, all the way down.
 Contest finds_room_(Contest c,int hand){if(c.hit_at<0){return c;}P3 want=c.away;int most= -(1<<40);P3 best=want;Doll a=c.t.a;Doll b=c.t.b;int from_=c.hit_at/SHOT_+1;
     for(int i=0;i<24;i+=1){int deg=(i+1)/2*15;if(i%2==0){deg=-deg;}int s=turn_sine_(((deg+360)%360)*WHOLE_TURN/360);int co=turn_cosine_(((deg+360)%360)*WHOLE_TURN/360);c.away=p3((want.x*co+want.z*s)>>20,want.y,(want.z*co-want.x*s)>>20);int l=1<<40;

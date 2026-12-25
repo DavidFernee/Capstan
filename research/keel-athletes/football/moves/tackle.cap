@@ -6,8 +6,8 @@
 // Head to the side, eyes up, shoulder in, arms round and locked, feet still driving, then down with her.
 export const int TACKLE_FRONT=0;export const int TACKLE_SIDE=1;export const int TACKLE_BEHIND=2;export const int TACKLES=3;
 // One stride after another for as long as wanted, with the arms on the ball or free.
-struct Legs_ { Movement m;Played g; Stance at_(int ms,int deg){return turned_round(self.m.posed(ms%640),deg);} int high(int ms){return self.g.hip_at(ms%640).y;} }
-Legs_ legs_of_(Physique b,bool with_ball_){Movement m=footy_carry_().m;if(!with_ball_){m=sport(RUN_CYCLE);}return new Legs_{m:m,g:played(b,m)};}
+export struct Legs_ { Movement m;Played g; Stance at_(int ms,int deg){return turned_round(self.m.posed(ms%640),deg);} int high(int ms){return self.g.hip_at(ms%640).y;} }
+export Legs_ legs_of_(Physique b,bool with_ball_){Movement m=footy_carry_().m;if(!with_ball_){m=sport(RUN_CYCLE);}return new Legs_{m:m,g:played(b,m)};}
 export P3 heading(int deg,int by_){return p3(turn_sine_(((deg%360+360)%360)*WHOLE_TURN/360)*by_/WHOLE,0,turn_cosine_(((deg%360+360)%360)*WHOLE_TURN/360)*by_/WHOLE);}
 // Lying or half down: legs a little bent, back long.
 Stance slack_(){Stance p=standing_pose();trunk(p,0,0,0,0,12,0,0,10);leg_(p,LEFT_SIDE,26,52,-40,10);leg_(p,RIGHT_SIDE,44,78,-30,12);return p;}
@@ -41,7 +41,7 @@ export Bout tackled(int kind,Physique a,Physique b){Line_ l=line_(kind);Legs_ la
 // The tackler keeps her chest to her and goes where she goes, then leans her weight away to one side to bring her down beside her.
 P3 follows_(Doll y,Doll x,Line_ l,int on){P3 to=less(x.frame(D_PELVIS).o,y.frame(D_PELVIS).o);to=one_long(p3(to.x*16,0,to.z*16));P3 v=x.going_();P3 side=heading(l.deg+l.turns,m_clamp((on-160)*6,0,1300));int close=m_max(2200-on*3,300);return p3(v.x+(to.x>>10)*close/1024+side.x,0,v.z+(to.z>>10)*close/1024+side.z);}
 // Each part set going at the speed of the run, so that nobody starts with a jerk.
-void set_off_(Doll d,int speed,int deg){P3 v=heading(deg,speed);World w=d.w;for(int i=0;i<d.id.len();i+=1){w.bodies[d.id[i]].moving(si(v.x,1000),0,si(v.z,1000));}}
+export void set_off_(Doll d,int speed,int deg){P3 v=heading(deg,speed);World w=d.w;for(int i=0;i<d.id.len();i+=1){w.bodies[d.id[i]].moving(si(v.x,1000),0,si(v.z,1000));}}
 // The last strides before a tackle: hips down, back flat, head up and to the side.
 Stance coming_in_(Stance p,int deg,int low){int k=low;p.n[4]+=26*k/1000;p.n[7]+=34*k/1000;p.n[10]=p.n[10]*(1000-m_min(k,1000))/1000;p.n[9]=deg-14*k/1000;return p;}
 // Arms: spread in front of her as she comes, then round the other's waist from either side until the hands are behind it.

@@ -15,7 +15,6 @@ int f_mm(int v){return (v*1000*PER_MM+F_HALF)>>F_BITS;}
 P3 as_way(int a,int b,int c){return p3((a+32)>>6,(b+32)>>6,(c+32)>>6);}
 export P3 plus_(P3 a,P3 b){return p3(a.x+b.x,a.y+b.y,a.z+b.z);}
 export P3 times_(P3 a,int k,int over){return p3(a.x*k/over,a.y*k/over,a.z*k/over);}
-export int long_(P3 a){return whole_root_(a.x*a.x+a.y*a.y+a.z*a.z);}
 export const int D_PELVIS=0;export const int D_BELLY=1;export const int D_RIBS=2;export const int D_SHOULDERS=3;export const int D_HEAD=4;export const int D_UPPER=5;export const int D_FORE=7;export const int D_THIGH=9;export const int D_SHIN=11;export const int D_FOOT=13;const int PARTS_=15;
 const int HEAD_LIES_=96;const int FINGERS_LIE_=16;const int HAND_=108;             // how high the middle of a head and the fingertips are when they lie on the ground, mm; a hand's length, thousandths of her height
 const List<int> PARENT_=listed_("-1 0 1 2 3 3 3 5 6 0 0 9 10 11 12");          // which part each hangs on
@@ -38,8 +37,6 @@ At_ from_frame_(At_ f,At_ g){return new At_{o:p3(0,0,0),x:onto_(f,g.x),y:onto_(f
 P3 twist_to_(At_ f,At_ g){P3 a=across_both(f.x,g.x);P3 b=across_both(f.y,g.y);P3 c=across_both(f.z,g.z);P3 e=p3((a.x+b.x+c.x)/2,(a.y+b.y+c.y)/2,(a.z+b.z+c.z)/2);
     // Past a quarter turn the sine falls away again, though there is further to go: from there on, two less it.
     if(dot_(f.x,g.x)+dot_(f.y,g.y)+dot_(f.z,g.z)<WHOLE){int l=long_(e);if(l>WHOLE/200){int m=2*WHOLE-l;e=p3((e.x>>4)*(m>>4)/(l>>8),(e.y>>4)*(m>>4)/(l>>8),(e.z>>4)*(m>>4)/(l>>8));}}return e;}
-// How far a place is from the straight line between two others.
-export int off_bar_(P3 o,P3 a,P3 b){P3 v=less(b,a);P3 w=less(o,a);int vv=(v.x*v.x+v.y*v.y+v.z*v.z)>>10;int t=m_clamp((w.x*v.x+w.y*v.y+w.z*v.z)/m_max(vv,1),0,1024);return long_(p3(w.x-v.x*t/1024,w.y-v.y*t/1024,w.z-v.z*t/1024));}
 // A thigh swings behind the hips as far as the ligament in front of the joint lets it, some 25 degrees, and there it stops dead.
 const int HIP_BACK_=443140;
 int back_of_(At_ pelvis,At_ thigh){return dot_(thigh.y,pelvis.z);}
