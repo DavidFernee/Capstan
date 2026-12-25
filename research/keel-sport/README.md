@@ -16,8 +16,6 @@ Grounds, grandstands, balls and players for field sports, beginning with Austral
 
 ![Eighteen of the audience, close to](images/audience.png)
 
-![A drop punt and a mark, a moment at a time](images/motion.png)
-
 | Library | What it does |
 |---|---|
 | `lib/oval` | A ground's lines and posts from the Laws of Australian Football 2026, Law 3; where sixteen a side stand at a centre ball-up, and whether that is lawful |
@@ -35,8 +33,8 @@ Grounds, grandstands, balls and players for field sports, beginning with Austral
 | `lib/cricket` | **The same oval in summer**: posts out; square, pitch, creases, circle, rope and sight screens in; and football back again |
 | `lib/figure` | **Players from Keel's athletes**, read from the files that library writes, and moved apart until nobody is inside anybody else |
 | `lib/ball` | A football from its two circumferences, and its flight with drag |
-| `lib/play`, `lib/player` | What a footballer's body does (ready, run, drop punt, mark), and somebody in close-fitting kit doing it |
-| `lib/drill` | Kick to kick, for as long as you like, at any moment asked for |
+| `lib/bodies` | Somebody from Keel's athletes who can move: a shape at rest, and where each of 64 bones carries it |
+| `lib/moving` | A kick from one footballer to another: she runs in and kicks, the ball flies, the other runs, leaps and marks it |
 | `lib/scenes` | A film of a still place with many things moving in it: only what moves is traced again. The idea is #1249's |
 
 ## Describing a ground
@@ -70,6 +68,8 @@ Each ground knows its latitude and longitude and which way it faces, so the sun 
 
 `programs/match.sh LIST OUT.ppm W H SAMPLES` takes a picture of a moment. A list names a camera and, for each player, who she is, which of the football moves she is making, how far through it she is, and where she stands. `plays/` has a contested mark held, one punched away (`spoil.txt`), a ball-up in the centre and a tackle on the wing. Two in a tackle, a ruck contest or a contested mark come from one piece of work in keel-physics (`football/takes`): give both the same place and turn, as moves 200 and 300 upwards, and they are kept as they were worked out. Keel's athletes dress and pose each player in a program of their own (`research/keel-athletes/football/match`) and write her to a file; this library stands her on the grass. The two cannot be one program: they share names, and together they pass the compiler's limit.
 
+`programs/film.sh OUT.mp4 W H SAMPLES PLATE` films one kick and one mark. Each player is made once and carried from picture to picture by her bones, at the speed her own training allows; the ball flies by `lib/ball`'s rule, and she who marks it starts her run so that her hands are where it comes. What does not move is traced once.
+
 **Nobody goes through anybody.** Each file says what room its player takes up, as eighteen pills. Before a picture is drawn every pair is compared and moved over the ground until they only touch. Whole players move; limbs do not give way. That is for players who are bodies in `keel-physics`, whose step has the same rule.
 
 The clubs, colours and players are invented.
@@ -101,22 +101,22 @@ Once the sun has set the floodlights are on (`keel-twin/lib/render/floods`): the
 
 ## The audience
 
-They are Keel's own people (`keel-k7/lib/people`): grown, dressed and invented, each with a build, a face, hair and an age. Twelve bodies are made, seven men and five women, bent into the ways of sitting and standing that a picture needs, and coloured by the seat.
+They are Keel's athletes (`research/keel-athletes/crowd`), the same people as the players: grown, dressed and invented, each with a build, a face, hair, skin and an age of their own. Twelve are made, seven men and five women, six of them in hats. Each is written to a file once, at rest, at five degrees of detail and with seven faces, together with where every bone goes for each of sixteen ways of sitting and standing and five ways of looking. This library reads the files, bends whoever a picture needs, and the seat gives the clothes their colours. `programs/crowd.sh` makes the files the first time a picture is taken, in some ten minutes on four processors.
 
-| | Counted or measured | In the seats |
+| | Counted or measured | Those who come |
 |---|---|---|
-| Men in a hundred | 59 (ABS, Australian Rules, 2009-10) | 60 |
+| Men in a hundred | 59 (ABS, Australian Rules, 2009-10) | 58 |
 | Under 55, in a hundred | about 80, equally from each ten years (the same) | 78 |
-| Height, men and women | 1756 and 1618 mm (ABS, 2011-12) | 1746 and 1610 |
-| Waist, men and women | 993 and 910 mm (ABS, 2022) | 1000 and 903 |
+| Height, men and women | 1756 and 1618 mm (ABS, 2011-12) | 1753 and 1615 |
+| Waist, men and women | 993 and 910 mm (ABS, 2022) | 1010 and 920 |
 
-They lean forward, sit back, fold their arms, clap, hold a cup or a telephone, or now and then stand, and turn their heads to the ball as far as a neck will go. They come in parties of one to seven and leave their empty seats between one party and the next. More wear hats where the sun falls, which is worked out for each seat. `programs/row_photo` shows eighteen of them close to, at rest or at a goal; `programs/girths` measures them.
+They lean forward, sit back, fold their arms, clap, hold a cup or a telephone, or now and then stand, and turn their heads to the ball as far as a neck will go. They come in parties of one to seven and leave their empty seats between one party and the next. More wear hats where the sun falls, which is worked out for each seat. `programs/row_photo` shows eighteen of them close to, at rest or at a goal. `keel-athletes/crowd/programs/checks` measures 2,400 people made by the same rule.
 
-**They react.** `goal(whose, since)` says who scored and how many hundredths of a second ago. Each party has come to see one side win, or neither. Nobody moves until they have had time to notice; then those it pleases get up, cheer, punch the air or film it, the others put their hands to their heads and sink in their seats, some only clap, and all settle again within a minute. Their faces do as they do, by the muscles `keel-k7` gives them. A seat with nobody in it is tipped up. Somebody's place in all this is worked out from their seat and the time alone, so any moment can be drawn without the ones before it. They get up and sit down in six steps, and hands that clap and arms that pump go round in six; from one other posture to the next they still jump. Whoever is in a seat stays the same person.
+**They react.** `goal(whose, since)` says who scored and how many hundredths of a second ago. Each party has come to see one side win, or neither. Nobody moves until they have had time to notice; then those it pleases get up, cheer, punch the air or film it, the others put their hands to their heads and sink in their seats, some only clap, and all settle again within a minute. Their faces do as they do. A seat with nobody in it is tipped up. Somebody's place in all this is worked out from their seat and the time alone, so any moment can be drawn without the ones before it. They get up and sit down in six steps, and hands that clap and arms that pump go round in six; from one other posture to the next they still jump. Whoever is in a seat stays the same person.
 
-**Supposed, not measured:** all of how they react and how soon; the shares of skin colour, of each way of sitting, of hats, of standing, and of parties of each size; the spread about each average; and how many are over 65. The counts were of people over 15, and Keel draws only adults, so nobody here is under 18, though children come to matches. Their clothes are `people/figure`'s and will be the clothing session's to better.
+**Supposed, not measured:** all of how they react and how soon; the shares of skin colour, of each way of sitting, of hats, of standing, and of parties of each size; the spread about each average; and how many are over 65. The counts were of people over 15, and Keel draws only adults, so nobody here is under 18, though children come to matches. Their clothes are the athletes' own top, trousers and shoes.
 
-Each is drawn with as much detail as can be seen: up to some 150,000 triangles beside the camera, about 1,000 across the ground. That brings the start of a picture to about 14 s; `programs/roll_photo` takes many of one ground and builds it once, and makes a low camera's picture up to twice as slow as with the old dolls of a hundred triangles.
+Each is drawn with as much detail as can be seen: up to some 400,000 triangles beside the camera, about 1,300 across the ground. `programs/roll_photo` takes many of one ground and builds it once.
 
 ## Speed
 
@@ -162,11 +162,11 @@ Faults they found, now mended: lines faded twice too fast from far off, a marked
 
 ## Limits
 
-- **Assumed, not sourced:** the ball's drag (0.42), mass and spin, the width of a line, eye height, and every movement, which was made by eye and not from motion capture.
-- **Kit is laid on the body and does not hang or flap.** Small folds are painted.
+- **Assumed, not sourced:** the ball's drag (0.42), mass and spin, the width of a line, eye height, and the movements that did not come from keel-physics, which were made by eye and not from motion capture.
+- **Clothes are carried by the body and do not hang or flap.** When a spectator's arm goes up, skin shows through at the armpit close to.
 - **Not live.** A frame takes seconds to minutes. Through the C back end it is about three times as fast as native code.
-- Hands stay half closed. Hair is in solid locks. Spectators are twelve bodies in many clothes, and most postures change at a step: at a goal, look-alikes can be found.
+- Spectators are twelve bodies in many clothes, and most postures change at a step: at a goal, look-alikes can be found.
 - **Cameras:** OP-33 gives heights for the main deck, the reverse and those behind the goals. Where the others stand, and how wide every lens is, are supposed.
 - **Stadiums:** the sun comes through a glass roof undimmed. A roof that opens is drawn open. Every ground has the same park round it.
-- There is no match yet: `plays/` are moments, and the filmed drill has nobody tackling, contesting or thinking.
+- There is no match yet: `plays/` are moments, and the filmed kick is one kick and one mark, with nobody tackling, contesting or thinking.
 - Nothing is proved in HOL, none of this is in CI, and the repository's full suite was not run.

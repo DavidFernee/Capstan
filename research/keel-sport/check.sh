@@ -10,5 +10,5 @@ make_() { out=$1; shift; rm -f "$S/build/$out"; build/capstanc-native native --s
 . "$S/sources.sh"
 for p in checks grass_photo stadium_photo venue_photo roll_photo row_photo survey match_photo film_photo; do make_ $p $SPORT "$S/programs/$p.cap"; done
 WRITE_FAN=$PWD/$S/build/write_fan "$S/programs/crowd.sh" "$S/build/figures"
-cd "$S/build/figures"; ../mover 0 5 9 40 2600 12 > kicker.kfm & ../mover 0 13 4 40 2600 12 > marker.kfm; wait $!
+cd "$S/build/figures"; ../mover 0 5 9 40 2600 12 2400 3000 > kicker.kfm & ../mover 0 13 4 40 2600 12 4000 1600 > marker.kfm; wait $!
 ../checks
