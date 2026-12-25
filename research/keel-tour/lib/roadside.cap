@@ -1,0 +1,58 @@
+// Keel tour: roadside. Those who have come up the mountain to watch, their flags, and what they have painted on the road.
+//
+//   Roadside w=roadside(crowd_from(here));   w.look(eye,focal);   int people=w.lines(e,r,race,from,to);        everybody along so much of the road, mm up it
+//   painted(r,10700000,1500000,2026);                                       words on the tarmac
+//
+// They stand where there is ground to stand on, clear of the road's edge and so of the riders, who cannot leave it (lib/race). Most are at the bends. Whoever has riders coming near them cheers, holds a fist up or films; the rest wait and
+// look down the road. Grown, invented people, as research/keel-athletes/crowd makes them. How thick they stand is supposed.
+const int NEAR_THEM=45000;                         // mm of road within which riders are somebody's business
+const int PERSON=520;                              // room for one, mm
+export struct Roadside { List<Sitter> cast;P3 eye;int focal;List<int> made;int clock;int people;int flags;
+    void look(P3 eye,int focal){self.eye=eye;self.focal=m_max(focal,1);}
+    int detail_(P3 p){int d=m_len(p_sub(p,self.eye))/self.focal;if(d<3){return 0;}if(d<7){return 1;}if(d<16){return 2;}if(d<40){return 3;}return 4;}
+    int kind_(Estate e,int who,int how,int step,int gaze,int detail){int o=(((who*MANNERS+how)*MOMENTS+step)*GAZES+gaze)*DETAILS+detail;if(self.made[o]>=0){return self.made[o];}Sitter b=self.cast[who];Scene s=likeness(b,how,step,gaze,detail);Soup more=soup();if(detail<=2){in_hand_(more,b,how,seat_pose(how,step,gaze),who);}self.made[o]=e.kind(together_(s,more));return self.made[o];}
+    // How far off the nearest rider still to come past a place on the road is, mm of road; or a great way.
+    int coming_(Race c,int s){int best=1<<40;for(int i=0;i<c.l.len();i+=1){int d=s-c.l[i].s;if(d> -6000&&d<best){best=m_abs(d);}}return best;}
+    // from, to: mm up the road. Gives how many there are.
+    int lines(Estate e,Relief r,Race c,int from,int to){int n=0;if(self.cast.len()<12){return 0;}
+        for(int k=from/PERSON;k<to/PERSON;k+=1){int s=k*PERSON;int bend=m_abs(r.bend(s));int near_=self.coming_(c,s);int party=k/5;
+            for(int hand=-1;hand<2;hand+=2){int h=k*61+hand*7+90001;
+                // Thick at the bends, where the race is slowest and is seen twice; in knots elsewhere.
+                int thick=420+m_min(bend*26,900)+(dice(k/16*3+hand,21)-400)*7/10+(dice(k/60*5+hand,22)-512)/2;
+                for(int row=0;row<5;row+=1){int q=h*8+row;if(dice(q,1)>thick-row*230){continue;}int out_=r.half(s)+330+row*640+dice(q,2)*260/1023;int at=s+(dice(q,3)-512)*130/512+row%2*260;P3 p=r.on_way(at,hand*out_);P3 g=p3(p.x,r.height(p.x,p.z),p.z);
+                    // Not on a bank too steep to stand on, nor over a drop
+                    int a=r.height(g.x+350,g.z)-r.height(g.x-350,g.z);int b=r.height(g.x,g.z+350)-r.height(g.x,g.z-350);if(m_abs(a)+m_abs(b)>430||m_abs(g.y-p.y)>1500){continue;}
+                    // On a bend the inside and the outside may be the same piece of ground: nobody stands on another stretch of tarmac.
+                    r.soil(sea_none_(self),g.x,g.z,400);if(r.paved){continue;}
+                    int how=ON_FEET;int warm=dice(q,4);if(near_<NEAR_THEM){how=CHEERING;if(warm<420){how=FIST_UP;}if(warm<170){how=FILMING;}if(warm>900){how=ON_FEET;}}else if(warm<60){how=FILMING;}int step=0;if(keeps_moving(how)){int turn=520+dice(q,5)*300/1023;step=(self.clock+dice(q,6))%turn*MOMENTS/turn;}
+                    int look_=s-7000+dice(q,7)*5;if(near_<NEAR_THEM){look_=s-m_clamp(near_/2,0,14000);}P3 t=r.on_way(m_max(look_,1000),0);int face=(turned_to(t.x-g.x,t.z-g.z)+(dice(q,8)-512)*220/512)&4095;int who=dice(party*3+row+dice(q,9)%5,10)*12/1024;
+                    int size_=16;int kind=self.kind_(e,who,how,step,1+dice(q,11)*3/1024,self.detail_(g));e.put_at(kind,p3(g.x,g.y-15,g.z),face,size_,q&0xFFFFFF);n+=1;
+                    if(row>0&&dice(q,12)<26&&how!=FILMING){self.flag_(e,p3(g.x+(p.x-g.x),g.y,g.z),q);}}}}
+        self.people=n;return n;}
+    // For a film: the flags are made once, before anything that comes and goes; and what was made for the last moment is forgotten.
+    void made_too_(Estate e){if(self.made[self.made.len()-1]<0){for(int k=0;k<FLAGS_;k+=1){int d=e.kind(flag_shape_(k));if(k==0){self.made[self.made.len()-1]=d;}}}}
+    void forget_past_(int kind){for(int i=0;i<self.made.len();i+=1){if(self.made[i]>=kind){self.made[i]=-1;}}}
+    void flag_(Estate e,P3 at_,int seed){self.made_too_(e);e.put_at(self.made[self.made.len()-1]+dice(seed,31)*FLAGS_/1024,p3(at_.x,at_.y,at_.z),dice(seed,32)*300/1023+900,8,seed);self.flags+=1;}
+    Sea? no_sea_;
+}
+Sea sea_none_(Roadside w){if(let s=w.no_sea_){return s;}Sea q=sea(300,300);w.no_sea_=q;return q;}
+const int FLAGS_=7;
+// A flag on a long cane, in the wind: three bands, or a plain field with a cross or a stripe. Some are nations' and some are nobody's.
+Scene flag_shape_(int which){Scene s=no_scene_();int per=8;int pole=leafy_(150,142,120);limb_(s,p3(0,-100*per,0),p3(120*per,3300*per,0),14*per,8*per,6,pole);int across=14;int down=8;int wide=1150;int tall=760;
+    for(int j=0;j<=down;j+=1){for(int i=0;i<=across;i+=1){int x=i*wide/across;int wave=m_sin(i*4096/9+which*700+j*60)*(30+x*90/wide)/16384;int sag=x*x/wide*22/100;P3 p=p3((150+x)*per,(3240-j*tall/down-sag)*per,wave*per);s.pos.push(p.x);s.pos.push(p.y);s.pos.push(p.z);int tilt=m_cos(i*4096/9+which*700+j*60)*(30+x*90/wide)/wide*14;P3 n=p_unit(p3(-tilt,0,16384));s.nor.push(n.x);s.nor.push(n.y);s.nor.push(n.z);s.tex.push(0);
+        s.col.push(0);}}
+    int o=s.col.len()-(across+1)*(down+1);for(int j=0;j<down;j+=1){for(int i=0;i<across;i+=1){int a=leafy_(30,48,110);int part=i*3/across;if(which==0){if(part==1){a=leafy_(210,210,205);}if(part==2){a=leafy_(150,18,24);}}else if(which==1){a=leafy_(150,18,24);if(i==4||i==5||j==3||j==4){a=leafy_(210,210,205);}}else if(which==2){part=j*3/down;a=leafy_(200,120,12);if(part==1){a=leafy_(210,210,205);}if(part==2){a=leafy_(20,90,40);}}else if(which==3){a=leafy_(190,160,16);if(j==2||j==5){a=leafy_(20,24,30);}}else if(which==4){a=leafy_(24,24,26);if(part==1){a=leafy_(205,170,20);}if(part==2){a=leafy_(160,20,28);}}else if(which==5){a=leafy_(205,205,200);if((i/2+j/2)%2==0){a=leafy_(160,20,28);}}
+            // Every square has corners of its own, so that its colour is its own
+            int b=s.col.len();for(int q=0;q<4;q+=1){int from=o+(j+q/2)*(across+1)+i+q%2;for(int x=0;x<3;x+=1){s.pos.push(s.pos[from*3+x]);s.nor.push(s.nor[from*3+x]);}s.col.push(a);s.tex.push(0);}s.tri.push(b);s.tri.push(b+1);s.tri.push(b+2);s.tri.push(b+1);s.tri.push(b+3);s.tri.push(b+2);}}
+    boxed_in_(s);return s;}
+export Roadside roadside(List<Sitter> l){return new Roadside{cast:l,eye:p3(0,0,0),focal:600,made:new List<int>(12*MANNERS*MOMENTS*GAZES*DETAILS+1,-1),clock:0,people:0,flags:0,no_sea_:none};}
+// ---- paint ----
+const int INK_WIDE=288;const int INK_LONG=42;     // squares across the road; and mm of road to a square
+// Letters as a roller makes them, long enough to read from a bicycle: 5 squares by 7, each square so many of the ink's.
+void word_(Relief r,List<int> what,int at,int left,int big,int rgb){int deep=big*2;for(int k=0;k<what.len();k+=1){if(what[k]<0){continue;}int g=glyph(what[k]);for(int c=0;c<5*big;c+=1){for(int d=0;d<7*deep;d+=1){// Corners run together, as a roller leaves them, and the edges wander
+            int x=c*256/big+128/big-128+(dice(at+d/3,k)-512)/24;int y=d*256/deep+128/deep-128;int i=x>>8;int j=y>>8;int a=x&255;int b=y&255;int ink=0;if(dot_on(g,i,j)){ink+=(256-a)*(256-b);}if(dot_on(g,i+1,j)){ink+=a*(256-b);}if(dot_on(g,i,j+1)){ink+=(256-a)*b;}if(dot_on(g,i+1,j+1)){ink+=a*b;}if(ink<23000){continue;}int u=left+k*6*big+c;int v=at+7*deep-d;if(u<6||u>=INK_WIDE-6||v<0||v>=r.ink_h){continue;}r.ink[v*INK_WIDE+u]=rgb;}}}}
+// Letters by number, as render/kit has them: 0 to 9, then A to Z. -1: a space.
+List<int> letters_(string s){List<int> o=new List<int>();for(int i=0;i<s.len();i+=1){int c=s.at(i);if(c>=48&&c<=57){o.push(c-48);}else if(c>=65&&c<=90){o.push(c-55);}else{o.push(-1);}}return o;}
+// The names are the invented riders'.
+export void painted(Relief r,int from,int long_,int seed){r.ink_w=INK_WIDE;r.ink_h=long_/INK_LONG;r.ink_from=from;r.ink_long=r.ink_h*INK_LONG;r.ink=new List<int>(r.ink_w*r.ink_h,0);List<string> w=new List<string>();w.push("ALLEZ");w.push("HOP HOP");w.push("COURAGE");w.push("VAS Y");w.push("GO GO");w.push("MOREAU");w.push("LUCA");w.push("BRAVO");w.push("SOLBERG");w.push("FORZA");w.push("ARLO");w.push("OUI");
+    int v=20;int k=0;while(v<r.ink_h-180){int h=seed*37+k;k+=1;List<int> l=letters_(w[dice(h,1)*w.len()/1024]);int big=m_clamp(INK_WIDE*chanced_(h,2,50,88)/100/m_max(l.len()*6,1),4,13);int wide=l.len()*6*big;int rgb=0xF2F0EA;if(dice(h,3)>690){rgb=0xF0CF2A;}if(dice(h,3)>880){rgb=0x3E78C8;}word_(r,l,v,12+dice(h,4)*m_max(INK_WIDE-24-wide,1)/1024,big,rgb);v+=14*big+chanced_(h,5,18,260);}}

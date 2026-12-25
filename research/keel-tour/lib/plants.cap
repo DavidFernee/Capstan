@@ -1,0 +1,74 @@
+// Keel tour: plants. The trees that the survey found, each where it stands and as high and as wide, and the grass, stones and flowers of the verges near a camera.
+//
+//   Wood w=wood(e);   w.stand(e,r,eye,focal,far);       the trees of climb.land, finer the nearer they are
+//   meadow(e,r,sea,lens,45000,meadow_kinds(e));                             tussocks where that lens looks, as far as so many mm
+//
+// A tree is kept once in each of a few shapes, HIGH units tall, and stood wherever one is wanted at so many units to the millimetre. Conifers here are spruce and larch; the rest are ash, maple and birch.
+// The survey gives a tree's height and width; its branches and leaves are grown by rule.
+export const int HIGH=240000;const int SHAPES=4;const int FINENESS=4;
+const int NEEDLES=0;const int IN_LEAF=1;
+export int leafy_(int r,int g,int b){return (LEAFY<<24)|r|(g<<8)|(b<<16);}
+export void sheet_(Scene s,P3 a,P3 b,P3 c,P3 n,int col){int o=s.col.len();P3 q=p_unit(n);for(int k=0;k<3;k+=1){P3 p=a;if(k==1){p=b;}if(k==2){p=c;}s.pos.push(p.x);s.pos.push(p.y);s.pos.push(p.z);s.nor.push(q.x);s.nor.push(q.y);s.nor.push(q.z);s.col.push(col);s.tex.push(0);s.tri.push(o+k);}}
+export void boxed_in_(Scene s){int x0=1<<40;int y0=x0;int z0=x0;int x1=-x0;int y1=x1;int z1=x1;for(int i=0;i+2<s.pos.len();i+=3){x0=m_min(x0,s.pos[i]);x1=m_max(x1,s.pos[i]);y0=m_min(y0,s.pos[i+1]);y1=m_max(y1,s.pos[i+1]);z0=m_min(z0,s.pos[i+2]);z1=m_max(z1,s.pos[i+2]);}s.lo=p3(x0,y0,z0);s.hi=p3(x1,y1,z1);}
+// A limb from a to b, so thick at each end.
+export void limb_(Scene s,P3 a,P3 b,int ra,int rb,int round,int col){P3 d=p_unit(p_sub(b,a));P3 u=p_unit(p3(-d.z,0,d.x));if(m_abs(d.y)>15800){u=p3(16384,0,0);}P3 v=p3((d.y*u.z-d.z*u.y)/16384,(d.z*u.x-d.x*u.z)/16384,(d.x*u.y-d.y*u.x)/16384);int o=s.col.len();
+    for(int e=0;e<2;e+=1){P3 c=a;int r=ra;if(e==1){c=b;r=rb;}for(int k=0;k<round;k+=1){int q=k*4096/round;int m=m_cos(q);int n=m_sin(q);P3 w=p3((u.x*m+v.x*n)/16384,(u.y*m+v.y*n)/16384,(u.z*m+v.z*n)/16384);s.pos.push(c.x+w.x*r/16384);s.pos.push(c.y+w.y*r/16384);s.pos.push(c.z+w.z*r/16384);s.nor.push(w.x);s.nor.push(w.y);s.nor.push(w.z);s.col.push(col);s.tex.push(0);}}
+    for(int k=0;k<round;k+=1){int j=(k+1)%round;s.tri.push(o+k);s.tri.push(o+j);s.tri.push(o+round+k);s.tri.push(o+j);s.tri.push(o+round+j);s.tri.push(o+round+k);}}
+export int chanced_(int h,int k,int lo,int hi){return lo+dice(h,k)*(hi-lo)/1023;}
+// A spruce, or a larch, thinner and lighter: whorls of drooping branches, each with twigs to both sides. fine: 0 the finest.
+Scene conifer_(int seed,int fine){Scene s=no_scene_();int bark=leafy_(38,30,24);bool larch=seed%SHAPES==3;limb_(s,p3(0,-6000,0),p3(0,HIGH*97/100,0),HIGH*14/1000,HIGH/900,7,bark);
+    int whorls=34;int round=8;int steps=12;if(fine==1){whorls=24;round=7;steps=5;}if(fine==2){whorls=13;round=6;steps=2;}if(fine==3){whorls=8;round=5;steps=1;}int h=seed*7919+fine;int long_=HIGH*22/100;
+    for(int w=0;w<whorls;w+=1){int up=60+w*930/whorls;int y=HIGH*up/1000;int reach=long_*(1000-up)/1000+HIGH/130;reach=reach*m_min(1000,500+up*4)/1000;
+        for(int b=0;b<round;b+=1){h+=1;if(dice(h,1)<90){continue;}int a=(b*4096/round+w*977+dice(h,2)*500/1023)&4095;int l=reach*chanced_(h,3,680,1130)/1000;int cx=m_cos(a);int cz=m_sin(a);int droop=chanced_(h,4,250,520)-up*30/100;int y0=y+chanced_(h,5,-HIGH/110,HIGH/110);
+            if(fine<2){limb_(s,p3(0,y0,0),p3(l*cx/16384*8/10,y0-l*droop/1000*8/10,l*cz/16384*8/10),HIGH*2/1000,HIGH/3000,3,bark);}
+            for(int k=0;k<steps;k+=1){int t=(k*1000+600)/steps;if(steps==1){t=450;}int px=l*t/1000*cx/16384;int pz=l*t/1000*cz/16384;int py=y0-l*droop/1000*t/1000+l*t/1000*t/1000*12/100;int side=l*(1100-t)/1000*48/100+HIGH/260;int fat=l*17/10/steps/2+HIGH/900;if(fine>1){side=side*125/100;fat=fat*12/10;}
+                for(int e= -1;e<2;e+=2){h+=1;int turn=a+e*chanced_(h,6,420,760);int tx=m_cos(turn);int tz=m_sin(turn);int fall=chanced_(h,7,120,560);int light=chanced_(h,8,780,1240)*(720+t*45/100)/1000;int r=20;int g=34;int bl=13;if(larch){r=34;g=52;bl=17;}int col=leafy_(r*light/1000,g*light/1000,bl*light/1000);
+                    P3 n=p3(cx*4/10+tx*3/10,16384,cz*4/10+tz*3/10);P3 tip=p3(px+side*tx/16384,py-side*fall/1000,pz+side*tz/16384);
+                    if(fine>0){int fx=-tz*fat/16384;int fz=tx*fat/16384;sheet_(s,p3(px-fx,py,pz-fz),p3(px+fx,py-fat/3,pz+fz),tip,n,col);if(fine==1){sheet_(s,p3(px,py+fat/4,pz),p3(px+(tip.x-px)/2,py-fat*9/10,pz+(tip.z-pz)/2),tip,p3(-tz,9000,tx),col);}continue;}
+                    // Close to, a twig is a spray of shoots thick with needles
+                    for(int j=0;j<7;j+=1){h+=1;int m=j*150;int qx=px+(tip.x-px)*m/1000;int qy=py+(tip.y-py)*m/1000;int qz=pz+(tip.z-pz)*m/1000;int o=turn+(j%2*2-1)*chanced_(h,9,330,700);int sl=side*(1150-m)/1000*42/100+HIGH/700;int ox=m_cos(o);int oz=m_sin(o);int f2=HIGH/1150;int lift=chanced_(h,10,-420,140);
+                        sheet_(s,p3(qx+oz*f2/16384,qy,qz-ox*f2/16384),p3(qx-oz*f2/16384,qy-f2/2,qz+ox*f2/16384),p3(qx+sl*ox/16384,qy+sl*lift/1000,qz+sl*oz/16384),p3(ox/3,16384,oz/3),col);sheet_(s,p3(qx,qy+f2,qz),p3(qx,qy-f2,qz),p3(qx+sl*ox/16384,qy+sl*lift/1000-f2/2,qz+sl*oz/16384),p3(-oz,8000,ox),col);}}}}
+        if(w==whorls-1){int o=leafy_(24,40,15);sheet_(s,p3(-HIGH/260,y,0),p3(HIGH/260,y,0),p3(0,HIGH,0),p3(0,9000,16384),o);sheet_(s,p3(0,y,-HIGH/260),p3(0,y,HIGH/260),p3(0,HIGH,0),p3(16384,9000,0),o);}}
+    boxed_in_(s);return s;}
+// A tree in leaf: a crown of several rounded masses on forking limbs, leaves thick on the outside of each. As wide as WIDE_ thousandths of its height, each way.
+const int WIDE_=380;
+Scene broadleaf_(int seed,int fine){Scene s=no_scene_();int h=seed*104729+fine;int bark=leafy_(46,40,33);if(seed%SHAPES==2){bark=leafy_(150,146,138);}int fork=HIGH*26/100;limb_(s,p3(0,-6000,0),p3(0,fork,0),HIGH*19/1000,HIGH*13/1000,8,bark);
+    int many=9;int leaves=3400;int size_=HIGH/115;if(fine==1){leaves=2200;size_=HIGH/86;}if(fine==2){leaves=260;size_=HIGH/32;}if(fine==3){leaves=48;size_=HIGH/14;}int rr=44;int rg=74;int rb=20;if(seed%SHAPES==1){rr=35;rg=62;rb=18;}if(seed%SHAPES==2){rr=52;rg=78;rb=26;}
+    for(int m=0;m<many;m+=1){int q=seed*131+m;int a=m*4096*382/1000+dice(q,1);int up=chanced_(q,2,400,800);int out_=WIDE_*chanced_(q,3,350,640)/1000;if(m==0){out_=0;up=800;}int cx=HIGH/1000*out_*m_cos(a)/16384;int cz=HIGH/1000*out_*m_sin(a)/16384;int cy=HIGH/1000*up;int big=HIGH/1000*chanced_(q,4,155,215);
+        P3 from=p3(0,fork-dice(q,5)*20,0);P3 bend=p3(cx/3,(fork+cy)/2,cz/3);if(fine<3){limb_(s,from,bend,HIGH*9/1000,HIGH*6/1000,5,bark);limb_(s,bend,p3(cx,cy,cz),HIGH*6/1000,HIGH/800,4,bark);}
+        for(int k=0;k<leaves;k+=1){h+=1;int z=dice(h,1)*2-1023;int t=dice(h,2)*4+dice(h,12)/256;int ring=m_isqrt(m_max(1046529-z*z,0));P3 d=p3(ring*m_cos(t)/1023,z*16384/1023,ring*m_sin(t)/1023);int lump=700+dice(q*64+((t&4095)>>9)*8+(z+1023)/300,7)*380/1023;int r=big*lump/1000*(1000-dice(h,3)*dice(h,4)/1023*62/100)/1000;
+            P3 c=p3(cx+d.x*r/16384,cy+d.y*r/16384*82/100,cz+d.z*r/16384);int b=dice(h,5)*4;P3 n=p_unit(p3(d.x+m_cos(b)*7/10,d.y+7000+dice(h,6)*6,d.z+m_sin(b)*7/10));P3 u=p_unit(p3(-n.z-300,(dice(h,8)-512)*12,n.x));P3 v=p3((n.y*u.z-n.z*u.y)/16384,(n.z*u.x-n.x*u.z)/16384,(n.x*u.y-n.y*u.x)/16384);int w=size_*chanced_(h,9,700,1250)/1000;
+            int light=chanced_(h,10,760,1260);int warm=chanced_(h,11,900,1180);int col=leafy_(rr*light/1000*warm/1000,rg*light/1000,rb*light/1000);P3 a1=p3(c.x-v.x*w/16384,c.y-v.y*w/16384-w/4,c.z-v.z*w/16384);P3 a2=p3(c.x+v.x*w/16384,c.y+v.y*w/16384-w/4,c.z+v.z*w/16384);int half=w*52/100;P3 b1=p3(c.x-u.x*half/16384,c.y-u.y*half/16384,c.z-u.z*half/16384);P3 b2=p3(c.x+u.x*half/16384,c.y+u.y*half/16384,c.z+u.z*half/16384);
+            // Lit partly as the leaf it is and partly as the mass it belongs to
+            P3 l=p3(n.x+d.x/2,n.y+d.y/2,n.z+d.z/2);sheet_(s,a1,b2,a2,l,col);sheet_(s,a1,a2,b1,l,col);}}
+    boxed_in_(s);return s;}
+export struct Wood { int first;int standing;
+    int kind(int sort,int shape,int fine){return self.first+(sort*SHAPES+shape)*FINENESS+fine;}
+    // Those that a camera there could see, no farther than far mm. A little of the wood behind the camera is kept for its shadows.
+    void stand(Estate e,Relief r,Lens c,int far){self.standing=0;P3 eye=c.eye;for(int i=0;i<r.trees.len();i+=1){Tree_at t=r.trees[i];int dx=t.x-eye.x;int dz=t.z-eye.z;int d=m_isqrt(dx*dx+dz*dz);if(d>far){continue;}
+            if(d>60000){int ahead=(dx*c.ahead.x+dz*c.ahead.z)/EYE;int side=(dx*c.right.x+dz*c.right.z)/EYE;if(ahead< -30000||m_abs(side)*c.focal>m_max(ahead,0)*c.w*55/100+40000*c.focal){continue;}}
+            int shown=t.high*c.focal/m_max(d,1);int fine=3;if(shown>22){fine=2;}if(shown>80){fine=1;}if(shown>420){fine=0;}int seed=dice(i,3)*1024+dice(i,4);
+            // Its spread is settled by which of the shapes it is; a broad low one is a shape seen larger and sunk a little in the ground.
+            int high=t.high;if(t.kind==1&&t.wide*1000/WIDE_>t.high){high=m_min(t.wide*1000/WIDE_,t.high*13/10);}int per=m_max(HIGH/m_max(high,600),1);e.put_at(self.kind(t.kind,seed%SHAPES,fine),p3(t.x,t.y-(high-t.high)*8/10-60,t.z),dice(i,5)*4,per,seed);self.standing+=1;}}
+}
+export Wood wood(Estate e){int first=e.kinds.len();for(int sort=0;sort<2;sort+=1){for(int k=0;k<SHAPES;k+=1){for(int f=0;f<FINENESS;f+=1){if(sort==NEEDLES){e.kind(conifer_(k,f));}else{e.kind(broadleaf_(k,f));}}}}return new Wood{first:first,standing:0};}
+// ---- the verge ----
+const int TUFTS=6;const int PER_=16;
+// A tussock: blades from one root, the older ones bent over. Kinds 4 and 5 have dry seed heads standing out of them.
+Scene tuft_(int seed,int blades){Scene s=no_scene_();int col=(BLADE<<24)|0x30A050;for(int i=0;i<blades;i+=1){int h=seed*4096+i;int a=dice(h,1)*4;int from=dice(h,2)*dice(h,3)/1023*300*PER_/1023;int x=from*m_cos(a)/16384;int z=from*m_sin(a)/16384;int high=PER_*chanced_(h,4,55,210);int w=PER_*chanced_(h,5,16,34)/10;int b=(a+dice(h,6)*2-1023)&4095;int lean=high*chanced_(h,7,100,900)/1000;bool dry=seed>3&&i%23==0;int c=col;if(dry){high=PER_*chanced_(h,4,240,430);lean=high/6;w=PER_*17/10;c=leafy_(120,96,52);}
+        int lx=lean*m_cos(b)/16384;int lz=lean*m_sin(b)/16384;int ux=-w*m_sin(b)/16384;int uz=w*m_cos(b)/16384;P3 m1=p3(x+lx*30/100,high*62/100,z+lz*30/100);P3 tip=p3(x+lx,high-lean*28/100,z+lz);P3 n=p3(-uz*70+(dice(h,8)-512)*12,13000,ux*70+(dice(h,9)-512)*12);
+        P3 lo1=p3(x-ux,-70*PER_,z-uz);P3 lo2=p3(x+ux,-70*PER_,z+uz);sheet_(s,lo1,lo2,p3(m1.x+ux*8/10,m1.y,m1.z+uz*8/10),n,c);sheet_(s,lo1,p3(m1.x+ux*8/10,m1.y,m1.z+uz*8/10),p3(m1.x-ux*8/10,m1.y,m1.z-uz*8/10),n,c);if(dry){int f=PER_*4;sheet_(s,p3(tip.x-f,tip.y-f*7,tip.z),p3(tip.x+f,tip.y-f*7,tip.z),p3(tip.x,tip.y+f*5,tip.z),n,c);sheet_(s,p3(tip.x,tip.y-f*7,tip.z-f),p3(tip.x,tip.y-f*7,tip.z+f),p3(tip.x,tip.y+f*5,tip.z),n,c);}sheet_(s,p3(m1.x-ux*8/10,m1.y,m1.z-uz*8/10),p3(m1.x+ux*8/10,m1.y,m1.z+uz*8/10),tip,n,c);}
+    boxed_in_(s);return s;}
+// A broken stone, BOULDER units across: a ball of flats, cut by planes.
+const int BOULDERS=5;const int BOULDER=8192;
+Scene rock_(int seed){Scene s=no_scene_();int up=6;int round=9;List<P3> l=new List<P3>();for(int j=0;j<=up;j+=1){for(int i=0;i<round;i+=1){int a=i*4096/round;int b=j*2048/up-1024;P3 d=p3(m_cos(b)*m_cos(a)/16384,m_sin(b),m_cos(b)*m_sin(a)/16384);int r=BOULDER/2;for(int k=0;k<9;k+=1){int q=seed*64+k;P3 n=p_unit(p3(dice(q,1)*2-1023,dice(q,2)*2-1023,dice(q,3)*2-1023));int along=(d.x*n.x+d.y*n.y+d.z*n.z)/16384;if(along>1600){r=m_min(r,BOULDER*chanced_(q,4,27,42)/100*16384/along);}}l.push(p3(d.x*r/16384,d.y*r/16384*7/10,d.z*r/16384));}}
+    int g=chanced_(seed,9,58,92);int col=leafy_(g,g*96/100,g*88/100);for(int j=0;j<up;j+=1){for(int i=0;i<round;i+=1){P3 a=l[j*round+i];P3 b=l[j*round+(i+1)%round];P3 c=l[(j+1)*round+i];P3 d=l[(j+1)*round+(i+1)%round];P3 u=p_sub(c,b);P3 v=p_sub(d,a);P3 n=p3(v.y*u.z-v.z*u.y,v.z*u.x-v.x*u.z,v.x*u.y-v.y*u.x);if(n.x*a.x+n.y*a.y+n.z*a.z<0){n=p3(-n.x,-n.y,-n.z);}n=p3(n.x/64,n.y/64,n.z/64);sheet_(s,a,b,c,n,col);sheet_(s,b,d,c,n,col);}}
+    boxed_in_(s);return s;}
+// How much grows: thick close to, and thinner by chance as it gets farther and is seen edge on, until the ground's own colour has it to itself.
+export int meadow_kinds(Estate e){int first=e.kinds.len();for(int i=0;i<TUFTS;i+=1){e.kind(tuft_(i,150));}for(int i=0;i<TUFTS;i+=1){e.kind(tuft_(i,34));}for(int i=0;i<BOULDERS;i+=1){e.kind(rock_(i));}return first;}
+export int meadow(Estate e,Relief r,Sea w,Lens c,int far,int first){int n=0;int step=230;int reach=far/step;int ox=c.eye.x/step;int oz=c.eye.z/step;
+    for(int j=-reach;j<=reach;j+=1){for(int i=-reach;i<=reach;i+=1){int gx=ox+i;int gz=oz+j;int h=gx*7919+gz*104729;int x=gx*step+dice(h,1)*step/1023;int z=gz*step+dice(h,2)*step/1023;int dx=x-c.eye.x;int dz=z-c.eye.z;int d=m_isqrt(dx*dx+dz*dz);if(d>far){continue;}int ahead=(dx*c.ahead.x+dz*c.ahead.z)/EYE;int side=(dx*c.right.x+dz*c.right.z)/EYE;if(d>2500&&(ahead<0||m_abs(side)*c.focal>ahead*c.w*56/100+800*c.focal)){continue;}
+            int keep=1000;if(d>far/3){keep=1000-(d-far/3)*900/(far*2/3);}if(dice(h,3)>keep){continue;}int thick=w.lumps(x,z,2600);if(thick+dice(h,4)/5<440){continue;}r.soil(w,x,z,60);if(r.paved){continue;}bool bare=!r.turf||r.g>1100;int k=dice(h,5)*TUFTS/1024;if(thick<560&&k>3){k-=3;}
+            // On a bare bank a few tussocks hold, and stones lie
+            if(bare){int q=dice(h,8);if(q>330){continue;}if(q>70){int big=chanced_(h,9,20,130);if(dice(h,10)>970){big=chanced_(h,11,130,420);}if(d>far/3&&big<70){continue;}e.put_at(first+TUFTS*2+dice(h,12)*BOULDERS/1024,p3(x,r.height(x,z)-big/6,z),dice(h,6)*4,m_max(BOULDER/big,1),h&0xFFFFF);n+=1;continue;}}int many=0;if(d>far/4){many=TUFTS;}e.put_at(first+many+k,p3(x,r.height(x,z),z),dice(h,6)*4,PER_*100/chanced_(h,7,70,135),h&0xFFFFF);n+=1;}}
+    return n;}

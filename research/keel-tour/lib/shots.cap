@@ -1,0 +1,30 @@
+// Keel tour: shots. Where the cameras are, and the whole scene made ready for one moment of the race.
+//
+//   Stage g=stage(here,r,seed);   Lens q=g.set(SHOT,frame,w,h);   strip(g.y,q,...)
+//
+// A shot is a moment of the race to begin at, whom it is of, and a way for the camera to go. Cameras on a motorcycle or in a helicopter keep a steady speed of their own, that of the riders when the shot begins and ends.
+export const int SHOTS=5;export const int BY_THE_ROAD=0;export const int MOTORCYCLE=1;export const int HELICOPTER=2;export const int AT_THE_BEND=3;export const int BUNCH=4;
+export struct Shot_ { int from;int who;int long_;int fov;bool still; }                                        // ms into the race, how many back from the first, ms it lasts, tenths of a degree
+export Shot_ shot_of(int shot){if(shot==MOTORCYCLE){return new Shot_{from:2075000,who:4,long_:6000,fov:520,still:false};}if(shot==HELICOPTER){return new Shot_{from:2040000,who:4,long_:6000,fov:480,still:false};}if(shot==AT_THE_BEND){return new Shot_{from:2004000,who:4,long_:6000,fov:560,still:true};}if(shot==BUNCH){return new Shot_{from:420000,who:12,long_:6000,fov:460,still:true};}
+    return new Shot_{from:2050000,who:4,long_:6000,fov:400,still:true};}
+export struct Stage { Relief r;Race c;Eye y;Wood trees;Roadside people;Peloton pack;int kept;int went;int go;int shot;int now_at;int exposure;bool planted;
+    // The camera's own place along the road at a moment: from where whoever it is of is at the start to where they are at the end, at one speed.
+    void begins_(int shot,int seed){Shot_ s=shot_of(shot);self.shot=shot;self.c=race(self.r,seed);self.c.until(s.from);self.c.sorted_();self.now_at=self.c.order[s.who];self.went=self.c.l[self.now_at].s;Race d=race(self.r,seed);d.until(s.from+s.long_);self.go=d.l[self.now_at].s-self.went;self.planted=false;painted(self.r,m_max(self.went-250000,1000000),500000,seed);self.people.made_too_(self.y.estate);self.kept=self.y.estate.kinds.len();}
+    P3 above_(int s,int side,int up){P3 p=self.r.on_way(m_clamp(s,3000,self.r.metres*1000-3000),side);return p3(p.x,m_max(p.y,self.r.height(p.x,p.z))+up,p.z);}
+    // ms: since the shot began.
+    Lens lens_(int ms,int w,int h){Shot_ s=shot_of(self.shot);int at_=self.went+self.go*ms/s.long_;P3 eye=p3(0,0,0);P3 aim=p3(0,0,0);if(self.shot==MOTORCYCLE){eye=self.above_(at_+7600,-900,1500);aim=self.above_(at_-1500,-200,850);}
+        else if(self.shot==HELICOPTER){eye=self.above_(at_+52000,30000,0);P3 k=self.above_(at_,0,0);eye.y=k.y+36000;aim=self.above_(at_-9000,0,0);}
+        else if(self.shot==AT_THE_BEND){eye=self.above_(self.went+self.go+9000,2300,1650);aim=self.above_(self.went+self.go-9000,-300,900);}
+        else if(self.shot==BUNCH){eye=self.above_(self.went+self.go+16000,1500,3000);aim=self.above_(self.went+self.go-14000,0,700);}
+        else{eye=self.above_(self.went+self.go+13000,1300,2100);aim=self.above_(self.went+self.go-7000,0,900);}
+        return lens(eye,aim,s.fov*4096/3600,w,h);}
+    // Everything where it is so many ms into the shot. Moments have to be asked for in order.
+    Lens set(int ms,int w,int h){Shot_ s=shot_of(self.shot);self.c.until(s.from+ms);Lens q=self.lens_(ms,w,h);Estate e=self.y.estate;Peloton p=self.pack;Roadside f=self.people;while(e.kinds.len()>self.kept){e.kinds.pop();e.trees.pop();}
+        // What grows keeps its place while the camera does
+        if(!s.still||!self.planted){e.lots=new List<Lot>();self.trees.stand(e,self.r,q,6000000);self.rooted_=meadow(e,self.r,self.y.sea,q,30000,self.tufts_);if(self.r.houses.len()>0){e.put_at(self.town_,p3(0,0,0),0,1,0);}self.rooted_=e.lots.len();self.planted=true;}else{while(e.lots.len()>self.rooted_){e.lots.pop();}}
+        p.look(q.eye,q.focal);p.ride(e,self.c,900000);f.clock=self.c.now/10;f.look(q.eye,q.focal);f.forget_past_(self.kept);f.lines(e,self.r,self.c,m_max(self.went-300000,3000),m_min(self.went+300000,self.c.finish));e.ready();
+        // The light is measured once, or a white jersey going by would darken the mountain
+        if(self.exposure==0){self.exposure=self.y.meter(q);}return q;}
+    int rooted_;int tufts_;int town_;
+}
+export Stage stage(Directory here,Relief r,int shot,int seed){Eye y=out_there(r,2026,7,24,915);Estate e=estate();y.estate=e;Wood t=wood(e);int tufts=meadow_kinds(e);int town=village(e,r);Stage g=new Stage{r:r,c:race(r,seed),y:y,trees:t,people:roadside(crowd_from(here)),pack:peloton(here),kept:0,went:0,go:0,shot:shot,now_at:0,exposure:0,planted:false,rooted_:0,tufts_:tufts,town_:town};g.begins_(shot,seed);return g;}
