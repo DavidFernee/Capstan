@@ -1,0 +1,53 @@
+// Keel netball: a play. A feed into the goal circle, worked out whole: four women, one ball, and a shot with a defender over it.
+//
+//   Play_ y=the_play();   y.stance(i,ms)   y.ball(ms)   y.lasts        who is where, court mm, and where the ball is, court q-metres, at every moment
+//
+// The centre holds the ball with the other side's wing defence 0.9 m off. The goal shooter runs from beside the post to meet the pass, leaps, takes it, lands one foot and then the other, turns
+// on the first, and shoots; the goal keeper follows, stands her 0.9 m off and goes up over the shot. People come from lib/moves, on their own bodies, with their feet held to the floor by football's
+// footing. The ball is in somebody's hands or it is thrown: it leaves hands where they are, at a speed that is worked out to bring it to where the next hands will be, and after that it is only the ball,
+// the ring and the net. What each is asked for is held against what she is able to do in programs/play_checks.
+export const int MOMENT=20;                                                                     // ms between one stance and the next
+export struct Part_ { Nb f;Played g;int from_;int x;int z;int turn; }                           // a move, when it begins, and where and which way it is set down
+export struct On_ { Able who;int team;int pos;Physique b;List<Part_> parts;List<Stance> l;
+    Part_ part_at(int ms){int k=0;for(int i=0;i<self.parts.len();i+=1){if(self.parts[i].from_<=ms){k=i;}}return self.parts[k];}
+    // A move after the last, where that left her and turned as that left her.
+    void then(Nb f,int at,int turn){Part_ q=self.parts[self.parts.len()-1];Stance e=set_down_(q,self.b,at-q.from_);Played g=f.on(self.b);Stance s=turned_(g.at(self.b,0),q.turn+turn);self.parts.push(new Part_{f:f,g:g,from_:at,x:e.n[0]-s.n[0],z:e.n[2]-s.n[2],turn:q.turn+turn});}
+}
+// As a move has her, turned and set down on the court.
+Stance turned_(Stance s,int turn){Stance p=turned_round(s,turn);int a=turn*WHOLE_TURN/360;int c=turn_cosine_(a);int d=turn_sine_(a);p.n[0]=(s.n[0]*c+s.n[2]*d)>>20;p.n[2]=(s.n[2]*c-s.n[0]*d)>>20;return p;}
+Stance set_down_(Part_ q,Physique b,int ms){Stance p=turned_(q.g.at(b,ms),q.turn);p.n[0]=p.n[0]+q.x;p.n[2]=p.n[2]+q.z;return p;}
+On_ on_(int team,int pos,int born,Nb f,int at,int turn){Able a=netballer(pos,born);Physique b=a.body();On_ o=new On_{who:a,team:team,pos:pos,b:b,parts:new List<Part_>(),l:new List<Stance>()};o.parts.push(new Part_{f:f,g:f.on(b),from_:at,x:0,z:0,turn:turn});return o;}
+// Set down so that at one moment of her first move her hips are over a place.
+void hips_over_(On_ o,int ms,int x,int z){Part_ q=o.parts[0];Stance s=set_down_(q,o.b,ms-q.from_);q.x=q.x+x-s.n[0];q.z=q.z+z-s.n[2];}
+// Every moment of her: the moves, then the feet held still, then her hands on the ball.
+void worked_out_(On_ o,int lasts){List<int> on=new List<int>();for(int t=0;t<=lasts;t+=MOMENT){Part_ q=o.part_at(t);o.l.push(set_down_(q,o.b,t-q.from_));on.push(q.f.m.on_at(t-q.from_));}stands_as(o.b,o.l,MOMENT,on);stands_as(o.b,o.l,MOMENT,on);
+    for(int i=0;i<o.l.len();i+=1){int t=i*MOMENT;Part_ q=o.part_at(t);int _s=nb_hands(o.b,q.f,o.l[i],t-q.from_);}}
+P3 in_hand_(On_ o,int ms){Part_ q=o.part_at(ms);return held_place(o.b,stance_of_(o,ms),q.f.hold(ms-q.from_));}
+export Stance stance_of_(On_ o,int ms){int i=m_clamp(ms/MOMENT,0,o.l.len()-1);return o.l[i];}
+P3 to_q_(P3 a){return p3(qn(a.x,1000*PER_MM),qn(a.y,1000*PER_MM),qn(a.z,1000*PER_MM));}
+export struct Play_ { List<On_> who;List<P3> at_;List<P3> spun;int lasts;int thrown;int caught;int shot;int scored;P3 pass_;P3 shoots;Post_ post;
+    Stance stance(int i,int ms){return stance_of_(self.who[i],ms);}
+    // Between one moment and the next her hands, and the ball in them, go evenly.
+    void has_(Ball b,On_ o,int t){int i=t/MOMENT*MOMENT;P3 a=in_hand_(o,i);if(i+MOMENT<=self.lasts){a=partly_to(a,in_hand_(o,i+MOMENT),(t-i)*1024/MOMENT);}b.put(to_q_(a));}
+    P3 ball(int ms){return self.at_[m_clamp(ms,0,self.at_.len()-1)];} }                         // a place for every ms
+export const int WHO_PASSES=0;export const int WHO_MARKS=1;export const int WHO_SHOOTS=2;export const int WHO_KEEPS=3;
+export Play_ the_play(){int lasts=5400;int caught=1660;int flies=600;
+    // The shooter first: where she will have the ball decides the rest. She ends 2 m from under the ring, facing it.
+    Post_ post=goalpost(0);int end_x=620;int end_z=12960;int facing=-18;Nb f=catch_and_pivot_(108,caught-860);int at=caught-f.gets;On_ gs=on_(0,GOAL_SHOOTER,3,f,at,facing-108);int ready=at+f.m.lasts();hips_over_(gs,ready,end_x,end_z);
+    Nb s=shoots_();gs.then(s,ready,108);int shot=ready+s.lets;
+    // The keeper, on the line from her to the ring.
+    int far=1420;int kx=end_x-far*turn_sine_(-facing*WHOLE_TURN/360)/WHOLE;int kz=end_z+far*turn_cosine_(facing*WHOLE_TURN/360)/WHOLE;Nb k=guards_(at+1000,4,-122,facing-180,ready-150,shot);On_ gk=on_(1,GOAL_KEEPER,5,k,0,0);hips_over_(gk,shot-400,kx,kz);
+    worked_out_(gs,lasts);worked_out_(gk,lasts);
+    // The feed: from the centre, turned to where it will be caught, her marker to one side of the line.
+    int thrown=caught-flies;P3 catch_=in_hand_(gs,caught);int cx=-1750;int cz=9550;int dx=catch_.x/PER_MM-cx;int dz=catch_.z/PER_MM-cz;int face=way_to_(dx,dz);Nb c=chest_pass_();On_ ce=on_(0,CENTRE_,7,c,thrown-c.lets,face);hips_over_(ce,thrown,cx,cz);
+    int off=face+42;int mx=cx+1500*turn_sine_(off*WHOLE_TURN/360)/WHOLE;int mz=cz+1500*turn_cosine_(off*WHOLE_TURN/360)/WHOLE;On_ wd=on_(1,WING_DEFENCE,9,guards_(0,0,0,0,300,thrown+40),0,off+180);hips_over_(wd,0,mx,mz);
+    worked_out_(ce,lasts);worked_out_(wd,lasts);
+    List<On_> who=new List<On_>();who.push(ce);who.push(wd);who.push(gs);who.push(gk);
+    Play_ y=new Play_{who:who,at_:new List<P3>(),spun:new List<P3>(),lasts:lasts,thrown:thrown,caught:caught,shot:shot,scored:-1,pass_:p3(0,0,0),shoots:p3(0,0,0),post:post};
+    Ball b=netball();for(int t=0;t<=lasts;t+=1){if(t<=thrown){y.has_(b,ce,t);if(t==thrown){y.pass_=throw_to(b,b.at_,to_q_(catch_),flies,p3(0,0,0));b.going(y.pass_);}}
+        else if(t<caught){on_court_with(b,post);}else if(t<=shot){y.has_(b,gs,t);if(t==shot){P3 u=way_of(p3(post.ring.x-b.at_.x,0,post.ring.z-b.at_.z));b.spin=p3(-q_mul(u.z,qn(9,1)),0,q_mul(u.x,qn(9,1)));y.shoots=shot_at(b,b.at_,post,steep_for(b.at_,post),b.spin);b.going(y.shoots);}}
+        else{on_court_with(b,post);if(post.scored&&y.scored<0){y.scored=t;}}
+        y.at_.push(b.at_);y.spun.push(b.spin);}
+    return y;}
+// Which way a place lies, degrees, 0 along z and 90 along x.
+int way_to_(int dx,int dz){int best=0;int most=-(1<<60);for(int a=-180;a<180;a+=1){int v=dx*(turn_sine_(a*WHOLE_TURN/360)>>10)+dz*(turn_cosine_(a*WHOLE_TURN/360)>>10);if(v>most){most=v;best=a;}}return best;}
