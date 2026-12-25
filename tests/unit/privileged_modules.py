@@ -33,9 +33,11 @@ PRIV_ALL = 7
 PRIV_SEACHEST_INTERNAL, PRIV_SEACHEST_TESTS = 8, 16
 PRIV_NET_RECEIVE, PRIV_DEPENDENCY = 32, 64
 PRIV_SEACHEST_TEST_SERVICES = 128
-# The Aldis known-answer tests, which need Seachest's known-answer-test handle (a test service).
-ALDIS_KAT_TESTS = ["tests/aldis/p4_agree.cap", "tests/aldis/p4_handshake.cap", "tests/aldis/p4_kat.cap",
-                   "tests/aldis/p5_kat.cap", "tests/aldis/p5_ratchet.cap", "tests/aldis/p8_call.cap", "tests/aldis/p8_kat.cap"]
+# The Aldis tests, their helper and the secret handles' own tests, which need Seachest's
+# known-answer-test handle or secrets of chosen bytes (test services).
+SEACHEST_SERVICE_TESTS = ["tests/aldis/p4_agree.cap", "tests/aldis/p4_handshake.cap", "tests/aldis/p4_kat.cap",
+                   "tests/aldis/p5_kat.cap", "tests/aldis/p5_ratchet.cap", "tests/aldis/p8_call.cap", "tests/aldis/p8_kat.cap",
+                   "tests/aldis/secrets_help.cap", "tests/seachest/secrets/secrets.cap"]
 
 
 def fail(msg):
@@ -115,10 +117,10 @@ def check_table(root):
         fail("PRIV_SEACHEST_COMPILER names a file that is not the compiler's: %s" % sorted(set(sc_compiler) - set(compiler)))
     if not sc_tests or any(not f.startswith("tests/seachest/") for f in sc_tests):
         fail("PRIV_SEACHEST_TESTS must name Seachest's own tests and only them: %s" % sc_tests)
-    # The tests granted Seachest's test services alone: exactly the five Aldis known-answer tests.
+    # The tests granted Seachest's test services alone: exactly SEACHEST_SERVICE_TESTS.
     sc_services = make_list(root, "PRIV_SEACHEST_TEST_SERVICES")
-    if sorted(sc_services) != ALDIS_KAT_TESTS:
-        fail("PRIV_SEACHEST_TEST_SERVICES must be exactly the Aldis known-answer tests %s: %s" % (ALDIS_KAT_TESTS, sc_services))
+    if sorted(sc_services) != SEACHEST_SERVICE_TESTS:
+        fail("PRIV_SEACHEST_TEST_SERVICES must be exactly %s: %s" % (SEACHEST_SERVICE_TESTS, sc_services))
     seachest_roles = PRIV_SEACHEST_INTERNAL | PRIV_SEACHEST_TESTS | PRIV_SEACHEST_TEST_SERVICES
     want = {}
     for f in compiler + compiler_test:
@@ -260,6 +262,8 @@ def check_net_tests(root, capstanc, work, test):
         copy = os.path.join(work, "net-" + os.path.basename(f))
         shutil.copyfile(os.path.join(root, f), copy)
         extra = ["--net-ipv4"] if "4" in os.path.basename(f) else []
+        if "aldis" in f:                       # the messenger's phone needs the messenger
+            extra += [os.path.join(root, m) for m in ["lib/seachest/api.cap"] + make_list(root, "PRIV_SEACHEST_TEST_DEPENDENCIES")]
         code, out = run([capstanc, "check"] + extra + libs + [copy], work)
         if code != 1 or not re.search(r"error\[CWE-20\]: (tcp|udp)_receive\(\) gives raw network bytes", out):
             fail("%s: %s got the raw receive without --privileged-tests (exit %d): %s" % (name, f, code, out[:400]))
