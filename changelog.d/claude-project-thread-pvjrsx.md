@@ -1,1 +1,2 @@
 - Research prototype: Keel's physics engine crumples metal, with a train striking a car and railway cars compared with published crash tests, and a ship can be planked in any timber of the materials library.
+- Research prototype: Keel works out the sound of a struck bar from its material, size and the blow, with pitches within 5% of a measured steel bar, and reads the forces where bodies touch.

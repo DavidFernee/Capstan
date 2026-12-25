@@ -14,7 +14,7 @@ jarrah.figure(WET, STIFFNESS).source()                              // who says 
 jarrah.sheet()                                                      // every figure, unit, range and source, then what is missing
 ```
 
-- **Twenty-three properties**, each with one fixed unit: density; stiffness; strength in tension, compression, shear and bending; hardness; toughness; stretch at breaking; thermal expansion, conductivity and specific heat; for timber, how much it shrinks; and, for ground, friction angle and cohesion.
+- **Twenty-four properties**, each with one fixed unit: density; stiffness; strength in tension, compression, shear and bending; hardness; toughness; stretch at breaking; thermal expansion, conductivity and specific heat; damping, which says how long it rings; for timber, how much it shrinks; and, for ground, friction angle and cohesion.
 - **A missing figure is `none`, never nought.** A figure is sealed: a program cannot read it without meeting the case where it is missing.
 - **Along and across the grain, dry and wet, loose and packed** are kept apart. Timber never answers for one with the other. Metal, stone, glass and rubber are taken as the same wet as dry, which is not true of porous stone and brick.
 - **Every figure says where it came from.** One with no source, below nought, over 1,000,000 or outside its own range is refused: it reads as missing and says why.
