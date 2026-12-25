@@ -1,6 +1,6 @@
 # The Victorian Heritage Register
 
-**2,431 places and objects**, counted on 25 December 2026. The models touch **36 of its entries**. Ten are drawn whole or nearly, four in part (one building of several, or as first built), and twenty-two are outlines: their shape and stuff are as published, but no size was found (ten of those twenty-two are one row, Paterson Street). **What was invented, and why, is in [INVENTED.md](../INVENTED.md)**. David asked on 24 December 2026 for all the buildings on it.
+**2,431 places and objects**, counted on 25 December 2026. The models touch **41 of its entries**. Ten are drawn whole or nearly, four in part (one building of several, or as first built), and twenty-seven are outlines: their shape and stuff are as published, but no size was found (ten of those twenty-seven are one row, Paterson Street). **What was invented, and why, is in [INVENTED.md](../INVENTED.md)**. David asked on 24 December 2026 for all the buildings on it.
 
 | Done | Register | Checked against | Supposed |
 |---|---|---|---|
@@ -18,7 +18,7 @@
 
 ### From the types
 
-Each of these is a few lines in [churches.cap](churches.cap), [terraces.cap](terraces.cap), [schools.cap](schools.cap), [hotels.cap](hotels.cap), [homesteads.cap](homesteads.cap) or [shops.cap](shops.cap): what is unlike the others, and no more.
+Each of these is a few lines in [churches.cap](churches.cap), [terraces.cap](terraces.cap), [schools.cap](schools.cap), [hotels.cap](hotels.cap), [homesteads.cap](homesteads.cap), [shops.cap](shops.cap), [post_offices.cap](post_offices.cap) or [banks.cap](banks.cap): what is unlike the others, and no more.
 
 | Done | Register | Checked against | Supposed |
 |---|---|---|---|
@@ -38,6 +38,11 @@ Each of these is a few lines in [churches.cap](churches.cap), [terraces.cap](ter
 | Shop and residence, 175 Stokes Street, Port Melbourne, H1789, **outline** | [places/5559](https://vhd.heritagecouncil.vic.gov.au/places/5559) | Timber, two storeys, front like cut stone and sides of weatherboard, door set back between two shop windows, pilasters, hipped iron roof, brackets, counters and shelves, seven rooms | Every size, how the rooms lie. No shutters; the panes upstairs are too small |
 | Shop and residence, 328-330 King Street, Melbourne, H0465, **outline** | [places/764](https://vhd.heritagecouncil.vic.gov.au/places/764) | Rendered brick, two storeys, plain cornice, four rooms | Every size, the front's openings, the roof. The rooms added in the 1880s are left out |
 | Shop and residence, 13 Brunswick Street, Fitzroy, H0150, **outline** | [places/450](https://vhd.heritagecouncil.vic.gov.au/places/450) | Brick, two storeys, three bays with segmental arches, rusticated pilasters below and Corinthian above, pediments | Every size, plan, roof. Its odd details are drawn regular |
+| Former post office, Omeo, H0650, **outline** | [places/893](https://vhd.heritagecouncil.vic.gov.au/places/893) | One storey, two arches under a gable between domed piers, two arches framing the counter, three bedrooms, lounge, dining room, kitchen, bathroom and hall behind | Every size, brick and slate, where the rooms lie. No lower floor, no letters |
+| Former post office and residence, Walhalla, H0583, **outline** | [places/1176](https://vhd.heritagecouncil.vic.gov.au/places/1176) | Timber, half-hipped gables, projecting front gable with arched truss and king-post, roof vents, verandah, lobby and counter | Every size, plan, colours. No wallpapers, sheds or tank |
+| Former Bank of New South Wales, Kyneton, H0308, **outline** | [places/639](https://vhd.heritagecouncil.vic.gov.au/places/639) | Bluestone, two storeys, dressed corners, hipped slate roof on brackets, porch with a slate roof | Every size, windows, plan. No outbuildings; no counters or strong room, on purpose |
+| Former London Chartered Bank, Wangaratta, H0226, **outline** | [places/1183](https://vhd.heritagecouncil.vic.gov.au/places/1183) | Rendered brick, two storeys, three bays, Doric porch, arched windows below, dentils, low parapet, chimneys on the side walls | Every size, plan. No fence; no counters or strong room, on purpose |
+| Former Bank of Australasia, Chiltern, H0277, **outline** | [places/287](https://vhd.heritagecouncil.vic.gov.au/places/287) | Brick, one storey, three bays of Tuscan pilasters and round-headed openings with keystones, door at one end, parapet with urns as built | Every size, which end the door is, the home. No counters or strong room, on purpose |
 
 ### Drawn, but not on the Register
 

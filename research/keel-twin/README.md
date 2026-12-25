@@ -229,9 +229,21 @@ Bushmaster, Hawkei, Boxer and Abrams, fully laden, each standing on its own spri
 
 ![The chemist's, 13 Brunswick Street, Fitzroy](images/brunswick-street.jpg)
 
+![Omeo post office](images/omeo-post-office.jpg)
+
+![Its counter, under two arches](images/omeo-counter.jpg)
+
+![Walhalla post office](images/walhalla-post-office.jpg)
+
+![The bank at Kyneton, now a museum](images/kyneton-bank.jpg)
+
+![The bank at Wangaratta](images/wangaratta-bank.jpg)
+
+![The bank at Chiltern, as built](images/chiltern-bank.jpg)
+
 **Something is invented in every one of these pictures.** [INVENTED.md](INVENTED.md) says what, building by building, and why.
 
-**The Victorian Heritage Register** has 2,431 entries. Thirty-six are touched, twenty-two of them as outlines; [victoria/REGISTER.md](victoria/REGISTER.md) counts them. Eleven were described one by one: the Royal Exhibition Building, the shot tower at Clifton Hill, the lighthouse at Cape Otway, La Trobe's Cottage, the Scots' Church, the banking chamber of the Commercial Bank of Australia, Maryborough railway station, the Stick Shed at Murtoa, Anderson's Mill at Smeaton, Royal Terrace, and the court house from the Beechworth Justice Precinct. Royal Terrace is an outline: no size of it was found published. Nor was any of the court house, whose shape follows a photograph. Somebody can climb the 340 steps of the one tower and walk round the gallery of the other. [victoria/REGISTER.md](victoria/REGISTER.md) says what is done, how, and what it would take to do the rest.
+**The Victorian Heritage Register** has 2,431 entries. Forty-one are touched, twenty-seven of them as outlines; [victoria/REGISTER.md](victoria/REGISTER.md) counts them. Eleven were described one by one: the Royal Exhibition Building, the shot tower at Clifton Hill, the lighthouse at Cape Otway, La Trobe's Cottage, the Scots' Church, the banking chamber of the Commercial Bank of Australia, Maryborough railway station, the Stick Shed at Murtoa, Anderson's Mill at Smeaton, Royal Terrace, and the court house from the Beechworth Justice Precinct. Royal Terrace is an outline: no size of it was found published. Nor was any of the court house, whose shape follows a photograph. Somebody can climb the 340 steps of the one tower and walk round the gallery of the other. [victoria/REGISTER.md](victoria/REGISTER.md) says what is done, how, and what it would take to do the rest.
 
 **The town hall of Port Melbourne** is listed by the National Trust and was not found on the Register, so it is not counted there. It is drawn because its published sizes are good enough to test the civic builder: two offices 18 feet wide, a library 62 feet long and four walls of 18 inches make up its 104 feet of front exactly. That the walls are 18 inches is supposed; the sum is why.
 
@@ -244,6 +256,7 @@ Bushmaster, Hawkei, Boxer and Abrams, fully laden, each standing on its own spri
 | `buildings/row_house` | Terraces of one or two storeys: patterned brick, iron lace, balconies, parapets and name plates, a middle house that stands forward. The rooms are invented |
 | `buildings/passage_house` | One or two storeys about a passage: hotels, homesteads, manses, villas. Hipped, gabled or clipped roofs, dormers, parapets, verandahs of one or two storeys in timber or iron lace, in front or round three sides or four; a passage upstairs that runs through or along the street |
 | `buildings/shop_house` | Shops of two storeys with a home behind and over: shop windows, a door set back between splayed sides, pilasters, pediments, parapet or hipped roof, counters and stocked shelves. The home is invented |
+| `buildings/office_front` | What makes a house a public building: a porch on columns, and the counters, pigeon-holes and telegraph of a post office. It stands before a house about a passage, which leaves room for it |
 | `buildings/schoolroom` | Schools of one room, with or without porch, bell and fire |
 | `buildings/civic` | Public buildings put together from plain bodies: storeys, wings, porches and towers joined by doorways, with pediments, trusses, balustrades, steps, and the furniture of a court, a hall and a library. Openings are given by where they are in the world, not along a wall |
 | `buildings/round` | Round towers: walls that taper and still have real openings, stairs that wind up them, floors with a way through |
