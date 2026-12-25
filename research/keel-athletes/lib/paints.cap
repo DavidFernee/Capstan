@@ -48,6 +48,9 @@ export void seen_as(Paints p,Look_ k,Stock_ s,int g0,int g1,int g2,int ax,int ay
     int m=s.matter;
     if(m==OF_SKIN&&s.extra>0){own_look(k,p.hides[(s.extra-1)/32],(s.extra-1)%32,g0,g1,g2,px,py,pz,foot,near);return;}
     if(m==OF_SKIN){skin_look(k,s,g0,g1,g2,px,py,pz,foot,near);return;}
+    if(m==OF_FINGERNAIL){ // g0 across, g1 along: a pale half moon at the root, pink over its bed, white where it is free
+        int w=m_min(s.which,500)*40/100;k.r=2250-w*2;k.g=1330-w*13/10;k.b=1090-w;tint_to(k,tone_at(TONE_R,s.which),tone_at(TONE_G,s.which),tone_at(TONE_B,s.which),430);int moon=m_clamp((250-g1-g0*g0/7000)*4,0,330);tint_to(k,2250,1600,1400,moon*7/10);int free=m_clamp((g1-880+(1000-g0*g0/1000)*20/1000)*22,0,850);tint_to(k,2450,2150,1800,free);if(m_abs(g0)>930){times_(k,900,820,800);}
+        int rib=(soft(g0*4+90000,g1/6+9000,60)-512)*24/512;times_(k,1000+rib,1000+rib,1000+rib);k.rough=300;k.shine=640;return;}
     if(m==OF_TOOTH){int q=s.which;k.r=((q>>16)&255)*((q>>16)&255)*4096/65025;k.g=((q>>8)&255)*((q>>8)&255)*4096/65025;k.b=(q&255)*(q&255)*4096/65025;k.rough=170;k.shine=540;return;}
     if(m==OF_EYEBALL){eye_look(k,s,g0,g1,g2);return;}
     if(m==OF_CLOTH){kit_look(p,k,p.kits[s.which],s,g0,g1,g2,foot,near);return;}
