@@ -6,7 +6,7 @@ cd "$(dirname "$0")/../../.."; K=research/keel-k7; T=${TWIN:-research/keel-twin}
 F=$K/build/driven; mkdir -p $F
 fit(){ sed -E 's/\b(ALLOY|FINE|hoop)\b/twin_\1/g;s/\bcorner_\(/twin_corner_(/g' > $F/$1; }        # names that this folder has too
 # Copies of their files that need none of their renderer, on coarser nets: the same curves and the same cuts, with fewer stations between.
-grep -E "^export const int (EDGE|TYRE|ENAMEL|FLAKE|WINDOW_GLASS|LENS|PIANO|TRIM|ALLOY|LAMP_PLASTIC|ROAD_TYRE|UPHOLSTERY|LOOKING_GLASS)=" $T/lib/render/coats.cap | fit coats.cap
+{ grep -E "^export const int (EDGE|TYRE|ENAMEL|FLAKE|WINDOW_GLASS|LENS|PIANO|TRIM|ALLOY|LAMP_PLASTIC|ROAD_TYRE|UPHOLSTERY|LOOKING_GLASS)=" $T/lib/render/coats.cap; grep -oE "export const int ARMOUR=[0-9]+;" $T/lib/render/coats.cap; } | fit coats.cap
 { sed -n '/^export List<int> nums(/,/^int tiny_/p' $T/lib/yard/loft.cap; grep "^export int lock_inner" $T/lib/land/duty.cap; } | fit curve.cap
 sed -E '/^export Scene\? fair_scene/d;/^        int base=a.col.len/d;/a.lo=p3\(m_min\(a.lo.x/d;/^export void tipped/d;s/FLANK=22;/FLANK=9;/;s/GLAZED=9;/GLAZED=2;/;s/BENT=8;/BENT=3;/;s/ACROSS=14;/ACROSS=3;/;s/END_WIDE=28;/END_WIDE=14;/;s/ROUND_ALL=54;/ROUND_ALL=18;/;s/int m=5;for\(int j=0;j<=m/int m=2;for(int j=0;j<=m/;s/int n=10;for\(int i=0;i<n;i\+=1\)\{int x=a/int n=4;for(int i=0;i<n;i+=1){int x=a/' $T/lib/land/coachwork.cap | fit coachwork.cap
 sed -E '/List<Spin> opened\(/d;s/FRONT_ROWS=38;/FRONT_ROWS=14;/;s/circle\(x,y,r,44\)/circle(x,y,r,18)/;s/circle\(x,y,r\+lip,44\)/circle(x,y,r+lip,18)/g;s/int n=36;for/int n=14;for/;s/c\.skin\(step\)/c.skin(step*3)/;s/\/22,1\)/\/130,1)/' $T/lib/land/motorcar.cap | fit motorcar.cap
