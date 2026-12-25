@@ -1,0 +1,24 @@
+// What can be measured of the dance, without a picture.     checks
+// Measures dance.txt in the folder it is run in: sample/ holds two short pieces of the dance, and check.sh goes through both.
+struct Tally_ { int bad;void ask(bool ok,string what){if(ok){println($"PASS: {what}");}else{println($"FAIL: {what}");self.bad+=1;}} }
+// Each ray must meet the same thing at the same distance in a tree that was fitted as in one that was made afresh.
+bool trees_agree(Tutu t,Rig a,Rig b){t.settle(a);Carved f=t.nets();Glade g=glade(f);t.settle(b);Carved h=t.nets();if(!same_twigs(g,h)){return false;}regrow(g,h);Glade fresh=glade(h);int met=0;
+    for(int i=0;i<4000;i+=1){P3 to=b.pelvis.put((dice(i,1)-512)*30,(dice(i,2)-512)*10,(dice(i,3)-512)*30);P3 from=p3(to.x+(dice(i,4)-512)*200,to.y+(dice(i,5)-300)*200,to.z+(dice(i,6)-512)*200);P3 w=one_long(less(to,from));g.nearest(from.x,from.y,from.z,w.x,w.y,w.z,1<<24);fresh.nearest(from.x,from.y,from.z,w.x,w.y,w.z,1<<24);if((g.hit<0)!=(fresh.hit<0)){return false;}if(g.hit>=0){met+=1;if(m_abs(g.at_-fresh.at_)>4){return false;}}}
+    println($"    {met} of 4000 rays met the skirt");return met>1000;}
+int main(){Tally_ t=new Tally_{bad:0};Dance d=new Dance{n:new List<int>(),rate:50};if(let here=host_start_directory("read")){if(let text=dir_read(here,"dance.txt",67108864)){Dance e=dance_from(text);if(e.moments()>0){d=e;}}}if(d.moments()==0){println("FAIL: there is no dance.txt here to measure");return 1;}
+    Physique b=athlete(dancing_body(),12).b;Rig rest=rigged(b,rest_pose());Clay q=body_clay(b,rest);Tutu skirt=tutu(q,b,rest);List<Fit> fit=new List<Fit>();for(int s=0;s<2;s+=1){fit.push(fit_of(b,s));}
+    int slip=0;int sunk=0;int short_=0;int drawn=0;int knee=0;int kneels=0;int lowest=1<<30;int worst_knee=0;int into=1<<30;int low=1<<30;int frames=d.lasts()/40;int downs=0;int legs=rest.leg+rest.shank;List<P3> was=new List<P3>();was.push(p3(0,0,0));was.push(p3(0,0,0));List<int> held=new List<int>(6,0);List<int> since=new List<int>(2,-1);int worst=0;int worst_in=0;skirt.settle(placed(b,d.at(0),fit));
+    for(int f=0;f<frames;f+=1){Moment m=d.at(f*40);Rig r=placed(b,m,fit);
+        for(int s=0;s<2;s+=1){int o=M_FEET+s*3;int kind=m.n[o];P3 on=fit[s].ball;if(kind==DOWN_TIP){on=fit[s].tip;}P3 w=r.foot[s].put(on.x,on.y,on.z);
+            int a=far_apart(r.thigh[s].o,r.shin[s].o);int c=far_apart(r.shin[s].o,r.foot[s].o);short_=m_max(short_,m_max(m_abs(a-r.leg),m_abs(c-r.shank)));
+            if(kind!=DOWN_NOT){downs+=1;int off=far_apart(w,p3(m.n[o+1]*legs/1000,0,m.n[o+2]*legs/1000));if(off>drawn){drawn=off;worst=f;}sunk=m_max(sunk,-w.y);if(since[s]==f-1&&held[s*3]==kind&&held[s*3+1]==m.n[o+1]&&held[s*3+2]==m.n[o+2]){slip=m_max(slip,far_apart(w,was[s]));}was[s]=w;since[s]=f;held[s*3]=kind;held[s*3+1]=m.n[o+1];held[s*3+2]=m.n[o+2];}
+            int resting=m.down_l;if(s==1){resting=m.down_r;}lowest=m_min(lowest,m_min(r.shin[s].o.y-b.tall*PER_MM*31/1000,r.foot[s].put(fit[s].tip.x,fit[s].tip.y,fit[s].tip.z).y));if(resting==1024){kneels+=1;int off=m_abs(r.shin[s].o.y-b.tall*PER_MM*31/1000);if(off>knee){knee=off;worst_knee=f;}}}
+        skirt.on(r,40);List<Bar_> l=skirt.limbs(r);
+        for(int i=AROUND;i<RINGS*AROUND;i+=1){P3 p=p3(skirt.x[i*3]/128,skirt.x[i*3+1]/128,skirt.x[i*3+2]/128);low=m_min(low,p.y);for(int k=0;k<l.len();k+=1){Bar_ e=l[k];P3 way_=less(e.b,e.a);P3 v=less(p,e.a);int u=m_clamp((v.x*way_.x+v.y*way_.y+v.z*way_.z)*1024/m_max(way_.x*way_.x+way_.y*way_.y+way_.z*way_.z,1),0,1024);int gap=far_apart(p,p3(e.a.x+way_.x*u/1024,e.a.y+way_.y*u/1024,e.a.z+way_.z*u/1024))-e.ra-(e.rb-e.ra)*u/1024;if(gap<into){into=gap;worst_in=f;}}}}
+    println($"    {frames} moments, {downs} feet down, {kneels} knees down");
+    println($"    foot from its mark {drawn*10/PER_MM}, slip {slip*10/PER_MM}, below the floor {sunk*10/PER_MM}, bone {short_*10/PER_MM}, knee {knee*10/PER_MM}, skirt to limb {into*10/PER_MM}, skirt to floor {low*10/PER_MM}: tenths of a mm. Worst foot at picture {worst}, worst skirt at {worst_in}, worst knee at {worst_knee}");
+    t.ask(slip<=3*PER_MM,"a foot that stays down does not slide, to 3 mm");t.ask(drawn<=8*PER_MM,"a foot that is down is where the dance puts it, to 8 mm");t.ask(sunk<=3*PER_MM,"no foot goes into the floor, to 3 mm");t.ask(short_<=PER_MM,"thigh and shin keep their length");t.ask(knee<=15*PER_MM,"a knee on the floor is on it, to 15 mm");
+    println($"    lowest of any knee or toe, from the floor: {lowest*10/PER_MM} tenths of a mm");t.ask(lowest>=-15*PER_MM,"no knee or toe is under the floor by more than 15 mm, whether it is said to be down or not");
+    t.ask(into>=0,"no point of the skirt's sheet is inside a leg or an arm");t.ask(low>=0,"nor under the floor");
+    t.ask(trees_agree(skirt,placed(b,d.at(0),fit),placed(b,d.at(d.lasts()),fit)),"a tree of boxes fitted to a new pose finds what a fresh one finds");
+    t.ask(downs>0,"and there were feet to measure");if(t.bad>0){return 1;}return 0;}

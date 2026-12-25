@@ -1,0 +1,42 @@
+// Keel swan: scenery. A stage hung for the dance: black velvet at the sides and above, a painted lake at the back, reeds at the water's edge, and the lamps.
+//
+//   Hanging h=plain_stage();  hang(c,h);  moonlit(c,h);
+//
+// Millimetres: the middle of the curtain line on the floor is nothing, y goes up, z towards the house, x to the left of a dancer who faces it.
+// The figures are a stand-in for the Regent Theatre's stage, which has a thread and a library of its own.
+export struct Hanging { int wide;int high;int deep;int wings;int pairs; }        // the opening's width and height; from the curtain line to the back; how far the wings go; pairs of legs
+export Hanging plain_stage(){return new Hanging{wide:14000,high:9000,deep:11000,wings:4000,pairs:5};}
+int px_(int mm){return mm*PER_MM;}
+// A cloth hung in folds along x at z: the folds are `deep_` mm and `apart` mm from one to the next.
+void curtain(Carved f,int part,int x0,int x1,int y0,int y1,int z,int deep_,int apart,int seed){
+    int n=m_max((x1-x0)*6/apart,2);int rows=2;int base=f.pos.len()/3;
+    for(int j=0;j<=rows;j+=1){int y=y0+(y1-y0)*j/rows;for(int i=0;i<=n;i+=1){int x=x0+(x1-x0)*i/n;int a=(x*WHOLE_TURN/apart+(soft(x+5000000,seed*9000,apart*3)-512)*90)&65535;int s=turn_sine_(a)>>4;int d=deep_*(700+dice(x/apart+900,seed)*600/1024)/1000;int slope=turn_cosine_(a)>>4;
+        f.pos.push(px_(x));f.pos.push(px_(y));f.pos.push(px_(z)+((px_(d)*s)>>16));int nx=-slope*d*6/apart;int l=m_max(whole_root_(nx*nx+(65536)*65536),1);f.nor.push(nx*16384/l);f.nor.push(0);f.nor.push(65536*16384/l);f.grain.push(px_(x));f.grain.push(px_(y));f.grain.push(0);}}
+    for(int j=0;j<rows;j+=1){for(int i=0;i<n;i+=1){int a=base+j*(n+1)+i;f.face_(part,a,a+1,a+n+2,false);f.face_(part,a,a+n+2,a+n+1,false);}}}
+void flat_(Carved f,int part,int x0,int x1,int y0,int y1,int z){int b=f.pos.len()/3;for(int j=0;j<2;j+=1){for(int i=0;i<2;i+=1){int x=x0+(x1-x0)*i;int y=y0+(y1-y0)*j;f.pos.push(px_(x));f.pos.push(px_(y));f.pos.push(px_(z));f.nor.push(0);f.nor.push(0);f.nor.push(16384);f.grain.push(px_(x));f.grain.push(px_(y));f.grain.push(0);}}f.face_(part,b,b+1,b+3,false);f.face_(part,b,b+3,b+2,false);}
+// Reeds cut out and stood in clumps, each a blade that bends over as it rises.
+Carved reeds(int seed,int x0,int x1,int z,int many,int tall){Carved f=carved();int p=f.part(OF_REED,0x2E4148,seed);int q=f.part(OF_REED,0x1E2D35,seed);
+    for(int i=0;i<many;i+=1){int x=x0+(dice(i,seed)+dice(i,seed+9)+dice(i,seed+18))*(x1-x0)/3069;int h=tall*(450+dice(i,seed+1)*600/1024)/1000;int lean=(dice(i,seed+2)-512)*h/1500;int back=dice(i,seed+3)*260/1024;int w=7+dice(i,seed+4)*9/1024;int part=p;if(dice(i,seed+5)>500){part=q;}int b=f.pos.len()/3;
+        for(int j=0;j<=6;j+=1){int t=j*1000/6;int cx=x+lean*t/1000*t/1000;int y=h*t/1000;int half=w*(1000-t*t/1000)/1000;for(int e=-1;e<=1;e+=2){f.pos.push(px_(cx+half*e));f.pos.push(px_(y));f.pos.push(px_(z-back)+e*40);f.nor.push(e*3000);f.nor.push(0);f.nor.push(16000);f.grain.push(0);f.grain.push(px_(y));f.grain.push(0);}}
+        for(int j=0;j<6;j+=1){int a=b+j*2;f.face_(part,a,a+1,a+3,false);f.face_(part,a,a+3,a+2,false);}}
+    size_up(f);return f;}
+export void hang(Camera_ c,Hanging h){
+    int half=h.wide/2;Carved f=carved();int black=f.part(OF_VELVET,0x20222A,3);
+    for(int i=0;i<h.pairs;i+=1){int z=-600-(h.deep-3900)*i/m_max(h.pairs-1,1);int in_=half-500-i*150;
+        curtain(f,black,-half-h.wings,-in_,0,h.high+2500,z,70,260,i*2+1);curtain(f,black,in_,half+h.wings,0,h.high+2500,z,70,260,i*2+2);
+        curtain(f,black,-half-h.wings,half+h.wings,h.high-1300-i*170,h.high+2500,z-60,40,300,i+40);}
+    size_up(f);c.stand(f);
+    Carved b=carved();int cloth=b.part(OF_SCENE,0,1);flat_(b,cloth,-half-1500,half+1500,0,h.high+1500,-h.deep+300);size_up(b);c.stand(b);
+    c.stand(reeds(5,-half+300,-half+3300,-h.deep+1100,420,1500));c.stand(reeds(11,half-3000,half-200,-h.deep+1000,420,1650));c.stand(reeds(17,-half+3000,half-3000,-h.deep+800,260,560));}
+P3 spot_mm(int x,int y,int z){return p3(px_(x),px_(y),px_(z));}
+// Moonlight from above and behind on one side, cold light along the floor from the wings, a soft warm light on her from the house, and the lake lit by its own row.
+// at_: where the dancer is, for the lamp that goes with her.
+export void moonlit(Camera_ c,Hanging h,P3 at_){
+    int half=h.wide/2;c.lamps=new List<Lamp>();c.haze=26;
+    P3 her=p3(at_.x,px_(1000),at_.z);
+    Lamp follow=lamp(spot_mm(-1800,9800,16500),her,10,3,2500,2330,2120);follow.size=px_(110);c.lamps.push(follow);
+    Lamp moon=lamp(spot_mm(-4300,h.high-300,-h.deep+2100),p3(at_.x,px_(700),at_.z),30,9,560,720,950);moon.size=px_(140);c.lamps.push(moon);
+    Lamp back=lamp(spot_mm(3600,h.high-500,-h.deep+3000),p3(at_.x,px_(900),at_.z),30,9,420,550,790);c.lamps.push(back);
+    for(int i=0;i<2;i+=1){for(int s=-1;s<=1;s+=2){Lamp side=lamp(spot_mm(s*(half+900),1900+i*300,-1700-i*3700),spot_mm(-s*1500,900,-2600-i*2300),52,16,120,170,255);side.shows=false;side.size=px_(160);c.lamps.push(side);}}
+    for(int i=-2;i<=2;i+=1){Lamp row=lamp(spot_mm(i*3000,h.high+300,-h.deep+2500),spot_mm(i*3000,3600,-h.deep+300),84,30,170,225,300);row.shows=false;row.size=px_(260);c.lamps.push(row);}
+    for(int i=-2;i<=2;i+=1){Lamp foot=lamp(spot_mm(i*2600,120,1300),spot_mm(i*2300,1500,-3500),96,30,16,15,13);foot.shows=false;foot.size=px_(140);c.lamps.push(foot);}}

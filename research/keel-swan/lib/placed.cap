@@ -1,0 +1,88 @@
+// Keel swan: placed. A moment of a dance, written so that any body can dance it, and the rig of one body at that moment.
+//
+//   Dance d=dance_of(text);   Moment m=d.at(ms);   Rig r=placed(b,m,fit);
+//
+// THE FORMAT, agreed with the medical and the Benesh libraries. A text file; the first line gives the rate, the stature and the length from hip to ankle of
+// whoever it was made on, and lines that begin with # are remarks. Every other line is one moment, whole numbers with spaces between, 81 of them:
+//   1        ms
+//   3        the middle of the hips, x y z, thousandths of the length from hip to ankle; y from the floor
+//   9        pelvis, chest, head: yaw to the left, lean forward, roll to the left, tenths of a degree, in the room
+//   27, 27   left side, then right: the ways of upper arm, forearm, hand, palm, thigh, shin, foot, toes and the knee's front, x y z each, thousandths
+//   3, 3     left hand, right hand: curl, spread, thumb, 0 straight to 1000 a fist
+//   3, 3     left foot, right foot: 0 in the air, 1 on its tip, 2 on the ball, 3 flat; and where that point is, x z
+//   1, 1     left knee, right knee: 1 on the floor
+// y is up, z towards the house, x to the left of a dancer who faces it.
+//
+// Lengths differ from body to body, so the ways of the legs are only a first word. A foot that is down is put where it is said to be, and thigh
+// and shin are bent to reach it from the hips; if they cannot, the hips come down. So nobody slides, whoever dances.
+export const int MOMENT=81;const int M_HIPS=1;const int M_TURNS=4;const int M_WAYS=13;const int M_FINGERS=67;export const int M_FEET=73;export const int M_KNEES=79;
+export const int DOWN_NOT=0;export const int DOWN_TIP=1;export const int DOWN_BALL=2;export const int DOWN_FLAT=3;
+export struct Moment { List<int> n;int down_l;int down_r;             // down_l, down_r: how far each knee has come to rest on the floor, of 1024: Dance.at eases it in and out
+    void way(int side,int k,int x,int y,int z){int l=m_max(whole_root_((x*x+y*y+z*z)*10000),1);int o=M_WAYS+side*27+k*3;self.n[o]=x*100000/l;self.n[o+1]=y*100000/l;self.n[o+2]=z*100000/l;}
+    P3 way_at(int side,int k){int o=M_WAYS+side*27+k*3;return one_long(p3(self.n[o]*1000,self.n[o+1]*1000,self.n[o+2]*1000));}
+    void hips(int x,int y,int z){self.n[1]=x;self.n[2]=y;self.n[3]=z;}
+    void turned(int which,int yaw,int lean,int roll){self.n[M_TURNS+which*3]=yaw;self.n[M_TURNS+which*3+1]=lean;self.n[M_TURNS+which*3+2]=roll;}
+    void fingers(int side,int curl,int spread,int thumb){self.n[M_FINGERS+side*3]=curl;self.n[M_FINGERS+side*3+1]=spread;self.n[M_FINGERS+side*3+2]=thumb;}
+    void foot(int side,int down,int x,int z){self.n[M_FEET+side*3]=down;self.n[M_FEET+side*3+1]=x;self.n[M_FEET+side*3+2]=z;}
+}
+export Moment still_moment(){Moment m=new Moment{n:new List<int>(MOMENT,0),down_l:0,down_r:0};m.hips(0,1140,0);for(int s=0;s<2;s+=1){int a=1-2*s;m.way(s,0,a*30,-95,4);m.way(s,1,a*20,-95,16);m.way(s,2,a*10,-95,20);m.way(s,3,-a*95,0,-20);m.way(s,4,0,-100,0);m.way(s,5,0,-100,0);m.way(s,6,0,-100,8);m.way(s,7,0,-100,8);m.way(s,8,a*30,0,95);m.fingers(s,180,160,240);}return m;}
+export Moment between(Moment a,Moment b,int i,int n){Moment m=new Moment{n:new List<int>(),down_l:0,down_r:0};for(int k=0;k<MOMENT;k+=1){int u=a.n[k];int v=b.n[k];
+        if(k>=M_TURNS&&k<M_TURNS+9){while(v-u>1800){v-=3600;}while(u-v>1800){v+=3600;}}                 // the short way round
+        bool switch_=k==M_FEET||k==M_FEET+3||k>=M_KNEES;if(switch_){if(i*2<n){m.n.push(u);}else{m.n.push(v);}}else{m.n.push(u+(v-u)*i/n);}}
+    for(int s=0;s<2;s+=1){int o=M_FEET+s*3;if(a.n[o]!=b.n[o]){Moment from=a;if(i*2>=n){from=b;}m.n[o+1]=from.n[o+1];m.n[o+2]=from.n[o+2];}}return m;}
+export struct Dance { List<int> n;int rate;
+    // The middle of the ground the hips cover, x and z, thousandths of the leg: so that a dance can be put in the middle of whatever stage there is.
+    P3 middle(){int k=self.moments();if(k==0){return p3(0,0,0);}int a=self.n[1];int b=a;int c=self.n[3];int d=c;for(int i=0;i<k;i+=1){int x=self.n[i*MOMENT+1];int z=self.n[i*MOMENT+3];a=m_min(a,x);b=m_max(b,x);c=m_min(c,z);d=m_max(d,z);}return p3((a+b)/2,0,(c+d)/2);}
+    int moments(){return self.n.len()/MOMENT;}
+    int lasts(){int k=self.moments();if(k==0){return 0;}return self.n[(k-1)*MOMENT];}
+    Moment line(int i){Moment m=new Moment{n:new List<int>(),down_l:0,down_r:0};for(int k=0;k<MOMENT;k+=1){m.n.push(self.n[i*MOMENT+k]);}return m;}
+    // A knee does not come to rest in no time: what is made up for a body of other lengths is eased in over the time round the moment it touches.
+    int resting(int side,int ms){int sum=0;for(int i=-8;i<=8;i+=1){int t=m_clamp(ms+i*45,0,self.lasts());int lo=0;int hi=self.moments()-1;while(hi-lo>1){int mid=(lo+hi)/2;if(self.n[mid*MOMENT]<=t){lo=mid;}else{hi=mid;}}sum+=self.n[lo*MOMENT+M_KNEES+side];}int u=m_clamp(sum,0,17)*1024/17;return (u*u/1024)*(3072-2*u)/1024;}
+    Moment at(int ms){Moment m=self.just_at(ms);if(self.moments()>1){m.down_l=self.resting(0,ms);m.down_r=self.resting(1,ms);}return m;}
+    Moment just_at(int ms){int k=self.moments();if(k==0){return still_moment();}int lo=0;int hi=k-1;while(hi-lo>1){int mid=(lo+hi)/2;if(self.n[mid*MOMENT]<=ms){lo=mid;}else{hi=mid;}}if(k==1){return self.line(0);}int t0=self.n[lo*MOMENT];int t1=self.n[hi*MOMENT];return between(self.line(lo),self.line(hi),m_clamp(ms-t0,0,m_max(t1-t0,1)),m_max(t1-t0,1));}
+}
+// How the shoe of a foot meets the floor, in the foot's own frame, 1/32 mm: its tip on pointe, and under the ball.
+export struct Fit { P3 tip;P3 ball; }
+At_ in_tenths(P3 o,int yaw,int lean,int roll){int k=WHOLE_TURN;yaw=yaw*k/3600;lean=lean*k/3600;roll=roll*k/3600;int s1=turn_sine_(yaw);int c1=turn_cosine_(yaw);int s2=turn_sine_(lean);int c2=turn_cosine_(lean);int s3=turn_sine_(roll);int c3=turn_cosine_(roll);
+    P3 x=p3(c1,0,-s1);P3 z=p3(s1,0,c1);P3 y=p3(0,WHOLE,0);P3 y2=spun_(y,z,s2,c2);P3 z2=spun_(z,less_(y),s2,c2);return new At_{o:o,x:spun_(x,less_(y2),s3,c3),y:spun_(y2,x,s3,c3),z:z2};}
+// A foot's side is square to shin and foot. On pointe the two are nearly one line and that says little, so there the knee's own side is taken instead.
+At_ footed_(P3 ankle,P3 shin,P3 way_,P3 side){P3 c=across_both(less_(shin),way_);int l=whole_root_(c.x*c.x+c.y*c.y+c.z*c.z);int w=dot_(side,way_);P3 own=one_long(p3(side.x-((way_.x*w)>>20),side.y-((way_.y*w)>>20),side.z-((way_.z*w)>>20)));P3 x=own;if(l>WHOLE/4){x=one_long(partly_to(own,one_long(c),m_clamp((l-WHOLE/4)/256,0,1024)));}
+    x=one_long(x);return new At_{o:ankle,x:x,y:one_long(across_both(way_,x)),z:way_};}
+// Where the ankle is for a foot that has `on`, a place in its own frame, at `at_` in the room.
+P3 ankle_for(P3 at_,P3 on,P3 shin,P3 way_,P3 side){At_ f=footed_(p3(0,0,0),shin,way_,side);P3 q=f.put(on.x,on.y,on.z);return less(at_,q);}
+// Which way a knee that is on the floor goes from the line between hip and ankle, so that it is `thick` above the floor: of the two ways, the one nearer `out`.
+P3 knee_down(P3 hj,P3 way_,P3 out,int along,int off,int thick){P3 flat=p3(way_.z,0,-way_.x);int l=whole_root_(flat.x*flat.x+flat.z*flat.z);if(l<WHOLE/50||off<PER_MM){return out;}flat=one_long(flat);P3 up=one_long(across_both(flat,way_));if(up.y<0){up=less_(up);}if(dot_(flat,out)<0){flat=less_(flat);}
+    int mid=hj.y+((way_.y*(along>>2))>>18);int rise=(up.y*(off>>2))>>18;int t=0;if(rise>0){t=m_clamp((thick-mid)*1024/rise,-1024,1024)*1024;}int u=whole_root_(m_max(WHOLE*WHOLE-t*t,0));
+    return one_long(p3((up.x*(t>>4)+flat.x*(u>>4))>>16,(up.y*(t>>4)+flat.y*(u>>4))>>16,(up.z*(t>>4)+flat.z*(u>>4))>>16));}
+int in_mm(Moment m,int k,int leg){return m.n[k]*leg/1000;}
+export Rig placed(Physique b,Moment m,List<Fit> fit){
+    Stance p=standing_pose();p.pelvis(m.n[4]/10,m.n[5]/10,m.n[6]/10);p.chest(m.n[7]/10,m.n[8]/10,m.n[9]/10);p.head(m.n[10]/10,m.n[11]/10,m.n[12]/10);
+    for(int s=0;s<2;s+=1){for(int k=0;k<7;k+=1){int o=M_WAYS+s*27+k*3;p.way_(s,k,m.n[o],m.n[o+1],m.n[o+2]);}int o=M_WAYS+s*27+24;p.knee(s,m.n[o],m.n[o+1],m.n[o+2]);p.fingers(s,m.n[M_FINGERS+s*3],m.n[M_FINGERS+s*3+1],m.n[M_FINGERS+s*3+2]);}
+    Rig r=rigged(b,p);int leg=r.leg+r.shank;int h=b.tall*PER_MM;int spine=h*(1000-b.legs)/1000;
+    P3 o=p3(in_mm(m,1,leg),in_mm(m,2,leg),in_mm(m,3,leg));At_ pel=in_tenths(o,m.n[4],m.n[5],m.n[6]);
+    // A knee that rests on the floor says how high the hips are: as far above it as the thigh stands up.
+    for(int s=0;s<2;s+=1){int rest=m.down_l;if(s==1){rest=m.down_r;}if(rest==0||m.n[M_FEET+s*3]!=DOWN_NOT){continue;}int a=1-2*s;P3 hj=pel.put(a*b.hip*h/2000,0,0);int knee=hj.y+((r.leg*(m.way_at(s,4).y>>4))>>16);pel.o=p3(pel.o.x,pel.o.y+(b.tall*PER_MM*31/1000-knee)*rest/1024,pel.o.z);}
+    // The hips come down until both feet that are down can be reached.
+    for(int turn=0;turn<3;turn+=1){for(int s=0;s<2;s+=1){int down=m.n[M_FEET+s*3];if(down==DOWN_NOT){continue;}int a=1-2*s;P3 at_=p3(in_mm(m,M_FEET+s*3+1,leg),0,in_mm(m,M_FEET+s*3+2,leg));P3 on=fit[s].ball;if(down==DOWN_TIP){on=fit[s].tip;}
+            P3 k=ankle_for(at_,on,m.way_at(s,5),m.way_at(s,6),one_long(across_both(less_(m.way_at(s,4)),m.way_at(s,8))));P3 hj=pel.put(a*b.hip*h/2000,0,0);int far=leg*998/1000;int dx=hj.x-k.x;int dz=hj.z-k.z;int up=whole_root_(m_max(far*far-dx*dx-dz*dz,0));int over=hj.y-k.y-up;if(over>0){pel.o=p3(pel.o.x,pel.o.y-over,pel.o.z);}}}
+    At_ mid=in_tenths(pel.o,(m.n[4]+m.n[7])/2,(m.n[5]+m.n[8])/2,(m.n[6]+m.n[9])/2);At_ ch=in_tenths(pel.o,m.n[7],m.n[8],m.n[9]);mid.o=pel.put(0,spine*114/1000,-spine*20/1000);ch.o=mid.put(0,spine*150/1000,spine*12/1000);
+    At_ hd=within_reach(ch,in_tenths(p3(0,0,0),m.n[10],m.n[11],m.n[12]));P3 root=ch.put(0,spine*432/1000,-spine*64/1000);List<At_> nape=necked_(root,ch,hd,spine*145/1000,spine*74/1000,b.head);hd=nape[JOINTS_];nape.pop();
+    List<At_> upright=necked_(root,ch,ch,spine*145/1000,spine*74/1000,b.head);r.pelvis=pel;r.waist=mid;r.chest=ch;r.neck=new At_{o:root,x:nape[2].x,y:nape[2].y,z:nape[2].z};r.head=hd;r.nape=nape;r.level=upright[JOINTS_];r.straight=upright[4];
+    for(int s=0;s<2;s+=1){int a=1-2*s;P3 ua=m.way_at(s,0);P3 fa=m.way_at(s,1);P3 hn=m.way_at(s,2);P3 pm=m.way_at(s,3);
+        // The shoulder rides up, in and forward or back as the arm rises: as lib/rig has it.
+        int rise=m_clamp(dot_(ua,ch.y)+WHOLE*7/10,0,WHOLE*17/10);int ahead=dot_(ua,ch.z);int sx=b.shoulder*h/2000;int sy=spine*338/1000;if(b.woman){sy=spine*326/1000;}P3 so=ch.put(a*(sx-((sx*rise)>>20)*12/100),sy+((h*rise)>>20)*30/1000,-spine*30/1000+((h*ahead)>>20)*11/1000);
+        P3 bend=across_both(fa,ua);int fold=whole_root_(bend.x*bend.x+bend.y*bend.y+bend.z*bend.z);P3 side=ch.x;if(fold>=4000){side=partly_to(ch.x,one_long(bend),m_clamp(fold/600,0,1024));}
+        At_ up=hung_(so,ua,one_long(side));r.upper[s]=up;At_ fo=hung_(up.put(0,-r.arm,0),fa,up.x);r.fore[s]=fo;P3 hx=less_(pm);if(s==1){hx=pm;}r.hand[s]=hung_(fo.put(0,-r.forearm,0),hn,one_long(hx));
+        P3 hj=pel.put(a*b.hip*h/2000,0,0);P3 th=m.way_at(s,4);P3 sh=m.way_at(s,5);P3 ft=m.way_at(s,6);P3 kn=m.way_at(s,8);int down=m.n[M_FEET+s*3];
+        if(down!=DOWN_NOT){P3 at_=p3(in_mm(m,M_FEET+s*3+1,leg),0,in_mm(m,M_FEET+s*3+2,leg));P3 on=fit[s].ball;if(down==DOWN_TIP){on=fit[s].tip;}
+            for(int turn=0;turn<4;turn+=1){P3 k=ankle_for(at_,on,sh,ft,one_long(across_both(less_(th),kn)));P3 way_=one_long(less(k,hj));int far=m_clamp(far_apart(k,hj),leg/4,leg*999/1000);int c=((r.leg*r.leg+far*far-r.shank*r.shank)<<20)/(2*r.leg*far);c=m_clamp(c,-WHOLE,WHOLE);int e=whole_root_(WHOLE*WHOLE-c*c);int w=dot_(kn,way_);P3 out=one_long(p3(kn.x-((way_.x*w)>>20),kn.y-((way_.y*w)>>20),kn.z-((way_.z*w)>>20)));
+                int rest=m.down_l;if(s==1){rest=m.down_r;}if(rest>0){out=one_long(partly_to(out,knee_down(hj,way_,out,(r.leg*(c>>4))>>16,(r.leg*(e>>4))>>16,b.tall*PER_MM*31/1000),rest));}
+                th=one_long(spun_(way_,out,e,c));P3 knee=along_by(hj,th,r.leg);sh=one_long(less(k,knee));}}
+        P3 kx=one_long(across_both(less_(th),kn));At_ tf=hung_(hj,th,kx);r.thigh[s]=tf;At_ sf=hung_(tf.put(0,-r.leg,0),sh,tf.x);r.shin[s]=sf;r.foot[s]=footed_(sf.put(0,-r.shank,0),sh,ft,tf.x);}
+    return r;}
+// A dance from its text. A line that begins with a letter or # is passed over; anything else that is not a number ends the reading, and what came before it is kept.
+export Dance dance_from(Tainted bytes){Dance d=new Dance{n:new List<int>(),rate:50};int i=0;int n=bytes.len();List<int> row=new List<int>();
+    while(i<n){int c=bytes.at(i);if(c==35||(c>=65&&row.len()==0)){while(i<n&&bytes.at(i)!=10){i+=1;}continue;}
+        if(c==10){if(row.len()==MOMENT){for(int k=0;k<MOMENT;k+=1){d.n.push(row[k]);}}row.clear();i+=1;continue;}if(c==32||c==13||c==9){i+=1;continue;}
+        bool less_than=c==45;if(less_than){i+=1;}int v=0;int digits=0;while(i<n&&bytes.at(i)>=48&&bytes.at(i)<58&&digits<9){v=v*10+bytes.at(i)-48;i+=1;digits+=1;}if(digits==0){break;}if(less_than){v=-v;}row.push(v);}
+    if(row.len()==MOMENT){for(int k=0;k<MOMENT;k+=1){d.n.push(row[k]);}}return d;}
