@@ -5,8 +5,8 @@
 export enum Movement { HipBack, HipForward, KneeBend, KneePastStraight, FootUp, FootDown, ArmForward, ElbowBend, ElbowPastStraight, PalmDown, PalmUp,
     HipOut, HipIn, HipTurnOut, HipTurnIn, ArmOut,
     BackBend, BackArch, BackSide, BackTurn, ChestBend, ChestArch, ChestSide, ChestTurn,
-    NeckBend, NeckArch, NeckSide, NeckTurn, PelvisTilt, PelvisTuck }
-export const int MOVEMENTS=30;
+    NeckBend, NeckArch, NeckSide, NeckTurn, PelvisTilt, PelvisTuck, PelvisHitch, PelvisDrop }
+export const int MOVEMENTS=32;
 // The first eleven are Soucie and others (2011): measured in 674 healthy people, so they differ by sex and by age, and
 // the table above gives four numbers for each. The last five are not of that kind. No study of that sort covers them
 // here, so they are the reference values the American Academy of Orthopaedic Surgeons has long published, which are
@@ -19,7 +19,7 @@ export bool from_a_population(Movement m){
         case BackBend{return true;}case BackArch{return true;}case BackSide{return true;}case BackTurn{return true;}
         case ChestBend{return true;}case ChestArch{return true;}case ChestSide{return true;}case ChestTurn{return true;}
         case NeckBend{return true;}case NeckArch{return true;}case NeckSide{return true;}case NeckTurn{return true;}
-        case PelvisTilt{return true;}case PelvisTuck{return true;}
+        case PelvisTilt{return true;}case PelvisTuck{return true;}case PelvisHitch{return false;}case PelvisDrop{return false;}
         case HipBack{return true;}case HipForward{return true;}case KneeBend{return true;}case KneePastStraight{return true;}
         case FootUp{return true;}case FootDown{return true;}case ArmForward{return true;}case ElbowBend{return true;}
         case ElbowPastStraight{return true;}case PalmDown{return true;}case PalmUp{return true;}
@@ -32,7 +32,8 @@ export Movement movement(int i){
     if(i==16){return Movement.BackBend;}if(i==17){return Movement.BackArch;}if(i==18){return Movement.BackSide;}if(i==19){return Movement.BackTurn;}
     if(i==20){return Movement.ChestBend;}if(i==21){return Movement.ChestArch;}if(i==22){return Movement.ChestSide;}if(i==23){return Movement.ChestTurn;}
     if(i==24){return Movement.NeckBend;}if(i==25){return Movement.NeckArch;}if(i==26){return Movement.NeckSide;}if(i==27){return Movement.NeckTurn;}
-    if(i==28){return Movement.PelvisTilt;}return Movement.PelvisTuck;}
+    if(i==28){return Movement.PelvisTilt;}if(i==29){return Movement.PelvisTuck;}
+    if(i==30){return Movement.PelvisHitch;}return Movement.PelvisDrop;}
 int of_four(bool woman,bool younger,int a,int b,int c,int d){if(woman){if(younger){return a;}return c;}if(younger){return b;}return d;}
 // What a trained classical dancer has where it has been measured separately, and nothing where it has not. The
 // differences are not where the folklore puts them, and that is the point of keeping a second table rather than
@@ -68,6 +69,7 @@ export int? trained_range(Movement m,bool woman,GrownUp age){
         case BackTurn{return none;}case ChestBend{return none;}case ChestArch{return none;}case ChestSide{return none;}
         case ChestTurn{return none;}case NeckBend{return none;}case NeckArch{return none;}case NeckSide{return none;}
         case NeckTurn{return none;}case PelvisTilt{return none;}case PelvisTuck{return none;}
+        case PelvisHitch{return none;}case PelvisDrop{return none;}
     }
 }
 // The range to judge a movement by: a trained body's where one is recorded, and anyone's otherwise.
@@ -99,5 +101,12 @@ export int? usual_range(Movement m,bool woman,GrownUp age){
         // and active movement reaches about twenty-one degrees anterior and about nil posterior, so from where a
         // body stands there are some ten degrees forward and twelve back. Those are the figures here.
         case PelvisTilt{return 100;}case PelvisTuck{return 120;}
+        // The pelvis hitched up on one side, which is how a leg carried out to the side gets above what the hip
+        // alone will give. This one is not measured directly anywhere here, and is derived, and is marked as such
+        // by from_a_population(). What is measured is the share: in a battement a la seconde the ratio of hip to
+        // pelvic movement in that plane is 2.6, so with the forty-five degrees of abduction this table already
+        // holds, the pelvis supplies forty-five over 2.6, which is about seventeen. That is a figure for how a
+        // movement is divided and not a reading of how far a pelvis will go, and it is written here as what it is.
+        case PelvisHitch{return 170;}case PelvisDrop{return 170;}
     }
 }

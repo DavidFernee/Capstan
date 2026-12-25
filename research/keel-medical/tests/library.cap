@@ -1797,3 +1797,48 @@ List<int> where_all(Atlas a,Hold h,GrownUp g){
     for(int i=0;i<ss.len();i+=1){List<int> b=span_(ss[i]);out_.push((b[0]+b[3])/2);out_.push((b[1]+b[4])/2);out_.push((b[2]+b[5])/2);}
     return out_;
 }
+test "the pelvis hitches under a leg carried out to the side, and the verdict says how much" {
+    Patient p=grown_man(1750);Atlas a=p.atlas_();assert(a.many()>10);GrownUp g=grown_up(39);int kg=p.weight();
+    // The hitch is the same two movements that must cancel as the tilt was, in the other plane: the standing hip
+    // takes it up as an opening so the standing leg stays under the body, and the whole body turns back by the same
+    // angle. The proof is the same proof - the standing foot must not stir.
+    Limbs work=out_(limbs(0,0,-300,0,0),900,900,0);
+    Limbs stand=out_(limbs(0,0,0,0,0),0,900,0);
+    List<int> flat=part_mid(a,posed(work,stand,hitched(tall_(),0,-1)),"right great toe, last bone",g);
+    for(int i=0;i<2;i+=1){
+        int by=170;if(i==1){by=-170;}
+        List<int> q=part_mid(a,posed(work,stand,hitched(tall_(),by,-1)),"right great toe, last bone",g);
+        for(int k=0;k<3;k+=1){assert(fx_abs(q[k]-flat[k])<8);}
+    }
+    // Hitched up, the working leg goes higher and further out; dropped, lower. And the angle between the thighs,
+    // which is how this is measured in dancers, grows by about as much as the pelvis turned.
+    Hold none_=hold_("x","ballet",work,stand,hitched(tall_(),0,-1),false,900,0);
+    Hold up_=hold_("x","ballet",work,stand,hitched(tall_(),170,-1),false,900,0);
+    Hold down=hold_("x","ballet",work,stand,hitched(tall_(),-170,-1),false,900,0);
+    int flat_=between_thighs(a,none_,false,g);
+    int high=between_thighs(a,up_,false,g);
+    int low=between_thighs(a,down,false,g);
+    assert(high>flat_+140&&high<flat_+220);                                    // about the seventeen degrees asked
+    assert(low<flat_-120);
+    // Across the repertoire the legs to the side now rise in the order their names say, which they did not when the
+    // hip alone carried them and every one of them was pinned at the same forty-five degrees.
+    List<Hold> b=ballet_forms();
+    int tendu=between_thighs(a,held_hold(b,"tendu a la seconde"),false,g);
+    int degage=between_thighs(a,held_hold(b,"degage a la seconde"),false,g);
+    int dev=between_thighs(a,held_hold(b,"developpe a la seconde"),false,g);
+    assert(tendu<degage&&degage<dev);
+    assert(dev>480);                                                           // and well past what the hip gives
+    // The verdict names the pelvis's share rather than reporting a bare shortfall at the hip, which is true of the
+    // hip and misleading about the position.
+    Verdict v=can_do(a,held_hold(b,"developpe a la seconde"),false,g,kg);
+    bool said=false;
+    for(int i=0;i<v.notes.len();i+=1){
+        if(v.notes[i].joint=="pelvis"&&v.notes[i].by>100){said=true;}
+    }
+    assert(said);
+    // A dancer's arabesque gets the same treatment in the other plane, and both are reported.
+    Verdict ar=can_do(a,held_hold(b,"first arabesque"),false,g,kg);
+    bool tipped_=false;
+    for(int i=0;i<ar.notes.len();i+=1){if(ar.notes[i].joint=="pelvis"){tipped_=true;}}
+    assert(tipped_);
+}

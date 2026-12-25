@@ -27,10 +27,13 @@ export Spine spine(int bend,int side_,int turn_){return new Spine{bend:bend,side
 // alone, and leaving the pelvis out was what kept the arabesque shallow.
 // tilt is anterior, the top of the pelvis going forward. stand_ says which leg is holding the body up, since the
 // pelvis tips on the standing hip: 1 the left, -1 the right, 0 both.
-export struct Back { Spine low;Spine mid;Spine neck;int tilt;int stand_; }
+export struct Back { Spine low;Spine mid;Spine neck;int tilt;int hitch;int stand_; }
 export Back tall_(){return back_(straight_(),straight_(),straight_());}
-export Back back_(Spine low,Spine mid,Spine neck){return new Back{low:low,mid:mid,neck:neck,tilt:0,stand_:0};}
-export Back tilted(Back b,int tilt,int stand_){return new Back{low:b.low,mid:b.mid,neck:b.neck,tilt:tilt,stand_:stand_};}
+export Back back_(Spine low,Spine mid,Spine neck){return new Back{low:low,mid:mid,neck:neck,tilt:0,hitch:0,stand_:0};}
+export Back tilted(Back b,int tilt,int stand_){return new Back{low:b.low,mid:b.mid,neck:b.neck,tilt:tilt,hitch:b.hitch,stand_:stand_};}
+// The pelvis hitched up on the side away from the standing leg, which is what lifts a leg carried out to the side
+// above what its hip alone will give.
+export Back hitched(Back b,int hitch,int stand_){return new Back{low:b.low,mid:b.mid,neck:b.neck,tilt:b.tilt,hitch:hitch,stand_:stand_};}
 // Opaque, and its limbs readable only through limbs_at(), which works the pelvis's tilt in. Four times now a reader
 // has fetched a pose's limbs or joints straight and missed something the poser knew - the joints' own z, the hip
 // carrying the hand, the ribs carried by the chest, and the tilt taken up at the standing hip. Each was found by
@@ -40,9 +43,12 @@ export opaque struct Pose {
     Limbs left;Limbs right;Back back;
     Limbs limbs_at(int side,bool woman,GrownUp age){
         Limbs l=self.left;if(side<0){l=self.right;}
-        int tilt=lean_of(self.back,woman,age);
-        if(tilt==0||self.back.stand_!=side){return l;}
-        return out_(limbs(l.hip+tilt,l.knee,l.ankle,l.arm,l.elbow),l.open_,l.turn_,l.wing);
+        int tilt=lean_of(self.back,woman,age);int hitch=hitch_of(self.back,woman,age);
+        if(self.back.stand_!=side){return l;}
+        if(tilt==0&&hitch==0){return l;}
+        // The standing leg takes up both: the tilt as flexion at the hip and the hitch as the hip opening, so that
+        // the leg stays under the body while the pelvis turns on it.
+        return out_(limbs(l.hip+tilt,l.knee,l.ankle,l.arm,l.elbow),l.open_+hitch,l.turn_,l.wing);
     }
     Back back_(){return self.back;}
     Limbs asked(int side){Limbs l=self.left;if(side<0){l=self.right;}return l;}
@@ -277,9 +283,10 @@ export List<Solid> stood(Atlas a,Pose p,bool woman,GrownUp age){
     }
     // And the pelvis last of all, which turns the whole body about the standing hip. Everything moves, the standing
     // leg included: it was given the same angle at its hip just now, so the two cancel and it comes out upright.
-    if(tilt!=0){
+    int hitch=hitch_of(p.back_(),woman,age);
+    if(tilt!=0||hitch!=0){
         Spot on_=joint_side(a,0,tall,p.back_().stand_);
-        for(int k=0;k<out_.len();k+=1){out_[k]=turned_about(out_[k],on_,0,-tilt,0);}
+        for(int k=0;k<out_.len();k+=1){out_[k]=turned_about(out_[k],on_,0,-tilt,-hitch*p.back_().stand_);}
     }
     return out_;
 }
@@ -288,6 +295,10 @@ export List<Solid> stood(Atlas a,Pose p,bool woman,GrownUp age){
 export int lean_of(Back b,bool woman,GrownUp age){
     if(b.stand_==0){return 0;}
     return out_range(Movement.PelvisTilt,Movement.PelvisTuck,woman,age,b.tilt);
+}
+export int hitch_of(Back b,bool woman,GrownUp age){
+    if(b.stand_==0){return 0;}
+    return out_range(Movement.PelvisHitch,Movement.PelvisDrop,woman,age,b.hitch);
 }
 // Which way round each joint goes. A knee bends backwards, carrying the heel towards the buttock. An elbow bends the
 // other way: the forearm comes forward and up, towards the shoulder, which is why the olecranon leaves its fossa as
@@ -343,10 +354,11 @@ export Spot moved_on(Atlas a,Pose p,bool woman,GrownUp age,Spot at_,List<int> bo
     // no longer is. The warning that `tilt` was never used here is what found it: the value was fetched, because the
     // limbs above need it, and then not applied to the point. Every bone in a tilted pose turns about the standing
     // hip and every attachment on them must turn with it.
-    if(tilt!=0){
+    int hitch=hitch_of(p.back_(),woman,age);
+    if(tilt!=0||hitch!=0){
         Spot on_=joint_side(a,0,tall,p.back_().stand_);
         Solid one=solid(1,MUSCLE);one.egg(spot(x,y,z),spot(1,1,1),0);one.build();
-        Solid got=turned_about(one,on_,0,-tilt,0);
+        Solid got=turned_about(one,on_,0,-tilt,-hitch*p.back_().stand_);
         List<int> w=got.lumps;x=w[3]*10/MM;y=w[4]*10/MM;z=w[5]*10/MM;
     }
     return spot(x,y,z);

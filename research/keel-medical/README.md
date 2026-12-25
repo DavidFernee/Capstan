@@ -782,6 +782,17 @@ as flexion, so the standing leg stays under the body; and the whole body is then
 tips the trunk forward and carries the working leg further behind than its hip alone could reach. A test checks that
 they cancel to within four tenths of a millimetre, because if they do not the standing foot walks about the floor.
 
+The pelvis also hitches up on one side, which is how a leg carried out to the side gets above what the hip alone
+gives. That figure is derived rather than measured and the library marks it as such: what is measured is the share,
+since in a battement a la seconde the ratio of hip to pelvic movement in that plane is 2.6, so with the forty-five
+degrees of abduction this table already holds the pelvis supplies about seventeen. It is a figure for how a movement
+is divided, not a reading of how far a pelvis will go, and `from_a_population()` says so.
+
+It makes the difference it should. The legs to the side now rise in the order their names say - tendu ten degrees
+between the thighs, degage forty-three, developpe fifty-two - where before the hip pinned every one of them at the
+same forty-five and a tendu was barely distinguishable from a grand battement. And the verdict names the pelvis's
+share instead of reporting a bare shortfall at the hip, which is true of the hip and misleading about the position.
+
 **An arabesque is hip and pelvis and back together and is none of them alone**, which is why dancers measure it as the
 angle between the thighs rather than at any joint, and why that is the measure here. A dancer's arabesque is reported
 at ninety degrees between the thighs. This body reaches twenty-seven: seventeen from the hip, which is all the
