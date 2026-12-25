@@ -43,13 +43,15 @@ export struct Pole { int long_;List<int> place;List<int> wide;int places;int low
     int crosses(int s,int way){if(s>=self.high){self.gather_(s,FULL,s,way);return self.sum_;}if(s<self.low||self.low==self.high){self.gather_(-Q_ONE,s,s,way);return -self.sum_;}
         int h=self.high-self.low;self.gather_(self.high,FULL,self.high,way);int over=self.turn_;self.gather_(-Q_ONE,self.low,self.low,way);int under=-self.turn_;self.gather_(self.low,s,self.low,way);int m1=self.turn_;self.gather_(s,self.high,self.high,way);return q_div(under-over-self.turn_-m1,h);}
     int presses(int s){if(s<self.low){return 0;}self.gather_(s,FULL,s,2);return self.sum_;}
-    int used(int s_){int s=q_clamp(s_,0,self.long_);int r=self.thickness(s)/2;int mx=self.turns(s,0);int my=self.turns(s,1);int vx=self.crosses(s,0);int vy=self.crosses(s,1);int push=q_abs(self.presses(s));self.cause_=BREAKS_WHOLE;
+    int used(int s_){int s=q_clamp(s_,0,self.long_);return self.used_by(s,self.turns(s,0),self.turns(s,1),self.crosses(s,0),self.crosses(s,1),self.presses(s));}
+    // The same for bending and forces worked out elsewhere, as guyed.cap does.
+    int used_by(int s,int mx,int my,int vx,int vy,int push_){int r=self.thickness(s)/2;int push=q_abs(push_);int near=self.long_/50000;self.cause_=BREAKS_WHOLE;                              // a fault that near is here: places worked out are not exact
         int area=Q_ONE;int b=lg(rim_bears(mx,my,0,r));                                                              // as if the spar's radius were one, and pi over four of that
         int bent=up(q_min(b,LN_FULL-LN_2));
-        for(int i=0;i<self.holes;i+=1){if(q_abs(s-self.hole_at[i])*2>self.hole_long[i]){continue;}int w=self.hole_wide[i];int c=self.hole_cos[i];int n=self.hole_sin[i];int x=rim_bears(q_mul(mx,c)+q_mul(my,n),q_mul(my,c)-q_mul(mx,n),w,r);
+        for(int i=0;i<self.holes;i+=1){if(q_abs(s-self.hole_at[i])*2>self.hole_long[i]+near){continue;}int w=self.hole_wide[i];int c=self.hole_cos[i];int n=self.hole_sin[i];int x=rim_bears(q_mul(mx,c)+q_mul(my,n),q_mul(my,c)-q_mul(mx,n),w,r);
             if(self.hole_long[i]>0){int z=cheek_takes(w,r);int v=q_abs(q_mul(vy,c)-q_mul(vx,n));if(z<=0){x=FULL/2;}else{x=q_min(q_min(x,FULL/4)+up(q_min(lg(v)+lg(self.hole_long[i])-LN_4-lg(z)+LN_PI-LN_4,LN_FULL-LN_4)),FULL/2);}}
             if(x>bent){bent=x;area=bored_area(w,r);self.cause_=BREAKS_AT_HOLE;}}
-        int crowd=Q_ONE;if(self.rotten>0&&s>=self.rot_from&&s<=self.rot_to){int k=self.rotten;int k2=q_mul(k,k);int k4=q_mul(k2,k2);bent=up(q_min(lg(bent)-lg(Q_ONE-k4),LN_FULL-LN_2));area=q_mul(area,Q_ONE-k2);crowd=q_div(q_div(Q_ONE-q_mul(k2,k),Q_ONE-k4),Q_ONE-k);self.cause_=BREAKS_AT_ROT;}
+        int crowd=Q_ONE;if(self.rotten>0&&s+near>=self.rot_from&&s-near<=self.rot_to){int k=self.rotten;int k2=q_mul(k,k);int k4=q_mul(k2,k2);bent=up(q_min(lg(bent)-lg(Q_ONE-k4),LN_FULL-LN_2));area=q_mul(area,Q_ONE-k2);crowd=q_div(q_div(Q_ONE-q_mul(k2,k),Q_ONE-k4),Q_ONE-k);self.cause_=BREAKS_AT_ROT;}
         if(area<=0||self.bend<=0||self.crush<=0||self.shear<=0){return FULL;}int g=winding_leaves(self.grain);if(g<=0){return FULL;}
         int all_=up(q_min(lg(bent)+LN_4-LN_PI-3*lg(r)-MILLION-lg(self.bend)-lg(g),LN_FULL-LN_2));all_=q_min(all_+up(q_min(lg(push)-LN_PI-2*lg(r)-lg(area)-MILLION-lg(self.crush),LN_FULL-LN_2)),FULL);
         int sheared=up(q_min(lg(rim_bears(vx,vy,0,r))+LN_4-LN_3-LN_PI-2*lg(r)-MILLION-lg(self.shear)+lg(rift_shears(self.split))+lg(crowd),LN_FULL));if(sheared>all_){self.cause_=BREAKS_SHEARED;return sheared;}return all_;}

@@ -1793,12 +1793,60 @@ These loads are for perfect dry timber broken in a few minutes. A real mast carr
 
 **Checks.** Bending, sideways force, strength used at five places and how far it bends away, against sums over 400,000 slices and a grid across the wood, worked separately in Python: within 0.05%. A rod built in at one end and a beam under its own weight, against the textbook; a cone pulled at its head breaks where it is half as thick again as there, as it should.
 
-- **Left out: that a spar pressed endways bows, and is then bent more by the pressing.** So it is too kind to a slender mast hard pressed by its shrouds. This is the greatest gap, and next.
+- **Left out: that a spar pressed endways bows, and is then bent more by the pressing.** So it is too kind to a slender mast hard pressed by its shrouds. Stage 4zz has it, with the shrouds.
 - **Also left out:** stays and shrouds as springs (put in their pulls yourself); twisting; two holes at one place together; blows and tiring; splits that start at holes.
 - **ASSUMED:** strength in bending and in crushing are used up side by side; rot and a hole at one place take their shares one after the other; a rotten heart is round, in the middle, and carries nothing.
 - **How big:** as many as 40 loads and 12 holes; about 3,300 bytes made once, nothing after. One search of a whole spar looks at over 200 places: it is for looking a spar over, not for every step of a moving ship.
 - **Never compared with a spar that broke.**
 - **Not for deciding whether a real spar is safe.**
+
+## Stage 4zz: a mast held up by its shrouds and stays (`lib/guyed.cap`)
+
+Stage 4zy's mast, now with up to eight shrouds and stays that pull as springs and can hang slack, a deck, a heel that stands loose or is built in, and the squeeze that all of it puts on the mast. A mast that is squeezed bows, and the squeeze then bends it more: this follows that until it settles, or says that the mast bows out.
+
+**Shrouds move the weak place from the deck to about two thirds of the way up.** The 12 m Oregon mast of stage 4zy, 200 mm at the deck and 100 mm at the head, wind from the side spread from 2 to 11 m; two shrouds, a forestay and two backstays from 10 m, 50 mm2 of steel in each:
+
+| Height | Of its strength used when it breaks |
+|---|---|
+| 1.5 m, the deck | 76% |
+| 3 m | 48% |
+| 5 m | 21% |
+| 7 m | 84% |
+| 8.1 m | 100%: it breaks here |
+| 9 m | 79% |
+| 10 m, the hounds | 19% |
+
+| The mast | Wind force that breaks it | Of the first stayed one's | Breaks at |
+|---|---|---|---|
+| No stays (its head has gone 3 m by then, past what this can say well) | 14.1 kN | | the deck |
+| Shrouds and stays, set up to 3 kN each | 25.8 kN | all | 8.1 m |
+| Hung almost slack, 0.1 kN | 26.5 kN | 103% | 8.1 m |
+| Set up hard, 10 kN | 24.2 kN | 94% | 8.1 m |
+| Pressed down at the hounds as hard as the wind pushes | 20.4 kN | 79% | 8.1 m |
+| A 20 mm bolt hole at 8 m, facing the bend | 22.2 kN | 86% | the hole |
+| The same at the hounds, or at the deck | 25.8 kN | all | 8.1 m |
+| Heart rotten from 7 to 9 m, half way out | 24.6 kN | 95% | the rot |
+| The same, three quarters out | 20.0 kN | 78% | the rot |
+| The same, nine tenths out | 12.0 kN | 47% | the rot |
+| Grain winding 1 in 10 | 23.1 kN | 90% | 8.1 m |
+
+**Rot aloft that cost the bare mast nothing costs the stayed one a fifth, or half.** The forces are for perfect dry timber broken in a few minutes: go by the shares.
+
+**Checks,** against finite elements worked separately in Python, with stays that go slack, and exact answers:
+
+- pulls in the stays, bending and how far the mast goes: within about 0.05%;
+- the strength used at nearly four times the load: 0.04%;
+- when it bows out: 0.05% with stays, 0.07% without, and 0.08% from Euler for a plain rod, always a little early;
+- with no stays and nothing pressing it is stage 4zy's spar.
+
+The checks found two mistakes while this was written: the squeeze was dropped when the strength used was added up, and a hole at one height was missed for the rounding of that height. Both are mended, and tested.
+
+- **ASSUMED:** the stays' stiffness, 5,000 kN for 50 mm2 of steel at 100,000 MPa, as wire rope is less stiff than a bar; a sound deck that does not give.
+- **Left out:** that the mast shortens, which slackens its stays; hemp, which does not pull evenly; spreaders, tops, crosstrees and a topmast; give in the deck, step and chainplates; twisting; gusts and the ship's rolling; whether a stay or its fastening breaks first (`pulls` gives its pull).
+- **Small bends only:** a mast gone further than a tenth of its height is past what this can say.
+- **Never compared with a real mast.** This is not *Enterprize*'s mast: her sizes are not known here.
+- **How long it takes:** about 5 thousandths of a second to settle a mast with five stays under one load, and about a tenth of a second to find what it stands; about 69,000 bytes made once, nothing after. For looking a mast over, not for every step of a moving ship.
+- **Not for deciding whether a real mast is safe.**
 
 ## Stage 5: marks to be drawn (`lib/marks.cap`), and a demonstration
 
