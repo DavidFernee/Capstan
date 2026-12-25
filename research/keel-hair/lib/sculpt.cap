@@ -1,0 +1,189 @@
+// Keel hair: sculpt. The head that hair grows on: #1289's sculpture (face/, a copy) set on the neck and body of #1219's people.
+//
+//   Sculpt_ s=sculpt_for(w,p);               the head of a person of #1219, always the same one: as old, as dark, man or woman as they are, and the rest from their own number
+//   Sculpt_ s=sculpt_of(w,p,looks,pulls);    or anybody at all, feeling anything: see face/folk and face/muscle
+//   s.far(x,y,z);                            how far a place is off the skin, 1/1024 mm, less than nothing inside
+//
+// Three measures are used here. The sculpture's own: 1/1024 mm from the middle between the ear holes at the height of the eyes. #1219's: tenths of
+// a millimetre above the ground, and turns round the head. The world's: 1/16 mm, where the body's bones have carried it all.
+// It is sampled at 2 mm all over and at 1 mm in the face and ears. A mesh of its surface is what hair is kept out of; the skin seen is traced exactly.
+export const int CLAY_=516;                                                   // a corner's code: skin of the sculpture. CLAY_+1: low on the neck, where it is squeezed into the collar
+const int NET_=2;const int NET_X=124;const int NET_Y=156;const int NET_Z=106;const int FROM_X_=-128;const int FROM_Y_=-178;const int FROM_Z_=-105;
+export struct Sculpt_ {
+    Looks_ who;Face_ h;List<Bricks> b;List<Bricks> earless;List<int> box;Complexion skin;P3 o;P3 ax;P3 ay;P3 az;int long2;int crown;int mouth_y;int nose_y;int chin_y;int chin_was;int lean_;
+    List<int> pos;List<int> nor;List<int> tri;List<int> low;List<int> ear;List<int> brows;List<int> off;List<int> own;List<int> neck;                    // own: where each corner was before the neck was squeezed, 1/1024 mm
+    int which(int x,int y,int z){for(int i=self.b.len()-1;i>0;i-=1){int e=i*6;List<int> l=self.box;if(x>l[e]&&x<l[e+1]&&y>l[e+2]&&y<l[e+3]&&z>l[e+4]&&z<l[e+5]){return i;}}return 0;}
+    // The neck of the sculpture stands a little further back than #1219's collars are cut for: low down, it leans forward to meet them.
+    int leans(int y){if(y> -92*1024){return 0;}int t=fx_min((-92*1024-y)/44,1024);return self.lean_*(t*t/1024*(3072-2*t)/1024)/1024;}
+    int far(int x,int y,int z){int u=x+self.leans(y);return self.b[self.which(u,y,z)].far_from(u,y,z);}
+    // Whether far() is worked out there, and not one safe number that a whole corner of a brick shares: there a place has the same number as one beside it along all three ways.
+    bool sure(int x,int y,int z){
+        int u=x+self.leans(y);Bricks c=self.b[self.which(u,y,z)];int e=c.brick(u,y,z);if(e<0||c.at_[e]<0){return false;}int h=c.sh;int half=1<<(h-1);int m=(8<<h)-1;int i=(((u-c.ox)&m)+half)>>h;int j=(((y-c.oy)&m)+half)>>h;int k=(((z-c.oz)&m)+half)>>h;List<int> f=c.far;int o=c.at_[e]+k*81+j*9+i;int is=f[o];
+        bool a=(i<8&&f[o+1]==is)||(i>0&&f[o-1]==is);bool b=(j<8&&f[o+9]==is)||(j>0&&f[o-9]==is);bool d=(k<8&&f[o+81]==is)||(k>0&&f[o-81]==is);return !(a&&b&&d);}
+    // How far off the skin a place in the open is, for shadows: far() is only sure of itself near by, and further out says less than is so.
+    int out_in(int x,int y,int z){int f=self.far(x,y,z);if(f<450){return f;}int a=x+self.leans(y)-FROM_X_*1024;int b=y-FROM_Y_*1024;int c=z-FROM_Z_*1024;int i=a>>12;int j=b>>12;int k=c>>12;if(i<0||j<0||k<0||i+1>=NET_X/2||j+1>=NET_Y/2||k+1>=NET_Z/2){return 40000;}int u=a&4095;int v=b&4095;int w=c&4095;List<int> d=self.off;int o=(k*(NET_Y/2)+j)*(NET_X/2)+i;int p=o+NET_X/2;int q=o+(NET_X/2)*(NET_Y/2);int r=q+NET_X/2;
+        int a0=d[o]*(4096-u)+d[o+1]*u;int a1=d[p]*(4096-u)+d[p+1]*u;int a2=d[q]*(4096-u)+d[q+1]*u;int a3=d[r]*(4096-u)+d[r+1]*u;int b0=(a0>>12)*(4096-v)+(a1>>12)*v;int b1=(a2>>12)*(4096-v)+(a3>>12)*v;return fx_max((((b0>>12)*(4096-w)+(b1>>12)*w)>>12)-900,f);}                                    // 0.9 mm less, for what lies between two places of it
+    int tissue(int x,int y,int z){int u=x+self.leans(y);Bricks c=self.b[self.which(u,y,z)];int i=c.whose(u,y,z);if(i<0){return SKIN_;}return c.clays[i].tissue;}
+    // To the world, and back. World places 1/256 mm.
+    P3 to_world(int x,int y,int z){return p3(self.o.x*16+(self.ax.x*x+self.ay.x*y+self.az.x*z)/6400,self.o.y*16+(self.ax.y*x+self.ay.y*y+self.az.y*z)/6400,self.o.z*16+(self.ax.z*x+self.ay.z*y+self.az.z*z)/6400);}
+    Spot from_world(int x,int y,int z){int a=x-self.o.x*16;int c=y-self.o.y*16;int e=z-self.o.z*16;return spot((a*self.ax.x+c*self.ax.y+e*self.ax.z)*64/self.long2*100,(a*self.ay.x+c*self.ay.y+e*self.ay.z)*64/self.long2*100,(a*self.az.x+c*self.az.y+e*self.az.z)*64/self.long2*100);}
+    P3 way_out_(int x,int y,int z){return one_long(p3((self.ax.x*x+self.ay.x*y+self.az.x*z)/1024,(self.ax.y*x+self.ay.y*y+self.az.y*z)/1024,(self.ax.z*x+self.ay.z*y+self.az.z*z)/1024));}
+    // A direction of the world in the sculpture's own, 65536ths.
+    Spot way_in(P3 d){int l=root_of(self.long2);return spot((d.x*self.ax.x+d.y*self.ax.y+d.z*self.ax.z)*4/l,(d.x*self.ay.x+d.y*self.ay.y+d.z*self.ay.z)*4/l,(d.x*self.az.x+d.y*self.az.y+d.z*self.az.z)*4/l);}
+    // Which way the surface faces there, 65536ths, felt for over so many 1024ths of a millimetre.
+    Spot faces_(int x,int y,int z,int e){int a=self.far(x+e,y-e,z-e);int c=self.far(x-e,y-e,z+e);int g=self.far(x-e,y+e,z-e);int i=self.far(x+e,y+e,z+e);int nx=a-c-g+i;int ny=-a-c+g+i;int nz=-a+c-g+i;int l=fx_max(fx_sqrt(nx*nx+ny*ny+nz*nz),1);return spot(nx*ONE/l,ny*ONE/l,nz*ONE/l);}
+    // Heights on #1219's heads, tenths of a millimetre, as heights on this one, and back: chin to chin, mouth to mouth, eyes to eyes.
+    int height_of(int y){return self.level_by(y,false);} int height_back(int y){return self.level_by(y,true);}
+    int level_by(int y,bool back){List<int> l=new List<int>();l.push(14950);l.push(-1622);l.push(self.chin_was);l.push(self.chin_y);l.push(15869);l.push(self.mouth_y);l.push(16095);l.push(self.nose_y);l.push(16572);l.push(0);l.push(17713);l.push(self.crown);
+        int a=0;int c=1;if(back){a=1;c=0;}int i=0;while(i<4&&y>l[i*2+2+a]){i+=1;}int from=l[i*2+a];return l[i*2+c]+(y-from)*(l[i*2+2+c]-l[i*2+c])/fx_max(l[i*2+2+a]-from,1);}
+    // Low down the neck is squeezed to go inside the collar. In front that begins under the chin, behind it higher up. neck: how far out it may stand, in 64 directions from 15 mm behind the ear holes.
+    int top_of(int x){return -100*1024+fx_step(-x,-8*1024,44*1024)*(-37)/64;}                   // no neck stands as far forward as a chin
+    bool is_low(int x,int y){return self.neck.len()==64&&y<self.top_of(x);}
+    Spot squeezed(int x,int y,int z){
+        if(!self.is_low(x,y)){return spot(x,y,z);}int top=self.top_of(x);int part=fx_step(top-y,0,fx_max(top+138*1024,12*1024))/64;int dx=x-15*1024;int far_=fx_max(fx_sqrt(dx*dx+z*z),1);int a=turn_of(-dx,z)&4095;int e=a/64;int f=a%64;int is=(self.neck[e]*(64-f)+self.neck[(e+1)%64]*f)/64*95/100;if(y< -153*1024){is-=(-153*1024-y)*5/10;}
+        if(far_>is){int want=far_+(is-far_)*part/1024;return spot(15*1024+dx*want/far_,y,z*want/far_);}return spot(x,y,z);
+    }
+    // Whether a place, in the world, is where a beard may be: on the jaw or a little below it, and before the ear; and not down the side of the neck.
+    bool on_jaw(P3 at_,int more){Spot c=self.from_world(at_.x*16,at_.y*16,at_.z*16);int x=c.x/103;int y=c.y/103;int line=-620;if(x< -200){line=-620+(x+200)*(-620-self.chin_y)/740;}else{line=-620+(x+200)*13/10;}return y>line-more&&x<130;}
+    // The same head without its ears, for what lies under and behind them; and whether a place on the skin is on an ear.
+    int far_bare(int x,int y,int z){if(y> -44*1024&&x> -24*1024){for(int i=0;i<2;i+=1){Bricks c=self.earless[i];if(c.brick(x-1024,y-1024,z-1024)>=0&&c.brick(x+1024,y+1024,z+1024)>=0){return c.far_from(x,y,z);}}}return self.far(x,y,z);}
+    int ear_high(){return tenths(262+self.who.left.peak)*(100+self.who.shape.ear_size+grown_on(self.who)*18/100)/100+4*1024;}
+    bool on_ear(int x,int y,int z){return self.far_bare(x,y,z)>1300;}
+    // The place on the skin for one on #1219's head, all in tenths there. Before the ears it is looked for from outside, behind them from within, so that an ear is never taken for the side of the head.
+    Spot on_skin(P3 q){
+        int y=self.height_of(feature_raised(q.y));if(q.x> -120||y>300){
+            int high=fx_step(y,300,850);int cx=(-30+((50*high)>>16))*1024;int cy=tenths(y)*7/10-6*1024;cy+=((45*1024-cy)*high)>>16;Spot d=aimed(tenths(q.x)-cx,tenths(y)-cy,tenths(q.z));int t=25*1024;for(int i=0;i<60;i+=1){int f=-self.far_bare(cx+((d.x*t)>>16),cy+((d.y*t)>>16),((d.z*t)>>16));if(f<12){break;}t+=fx_max(f*7/8,16);}
+            return spot(cx+((d.x*t)>>16),cy+((d.y*t)>>16),(d.z*t)>>16);}
+        int cx=-30*1024;int cy=tenths(y)*7/10-6*1024;Spot d=aimed(tenths(q.x)-cx,tenths(y)-cy,tenths(q.z));int x=tenths(q.x)+((d.x*24)>>6);int yy=tenths(y)+((d.y*24)>>6);int z=tenths(q.z)+((d.z*24)>>6);
+        for(int i=0;i<60;i+=1){int f=self.far_bare(x,yy,z);if(f<12){break;}f=fx_max(f*7/8,16);x-=(d.x*f)>>16;yy-=(d.y*f)>>16;z-=(d.z*f)>>16;}return spot(x,yy,z);
+    }
+}
+export Spot aimed(int x,int y,int z){int l=fx_max(fx_sqrt(x*x+y*y+z*z),1);return spot(x*ONE/l,y*ONE/l,z*ONE/l);}
+// ---- who it is ----
+// #1219 says how old somebody is, how dark, and whether a man or a woman; and they have a number of their own. All else about their face comes from that number.
+export Looks_ looks_like(Person p){
+    // Of the three places whose people are likeliest to be as dark as this, one. A place moves the middle of a few numbers and no more: see face/folk.
+    Tone t=tone_of(p.face.skin);int own=p.face.own;List<int> off=new List<int>();for(int i=0;i<PLACES;i+=1){int s=0;for(int e=0;e<4;e+=1){s+=anybody_from(i,900+e*7).hide.melanin;}off.push(fx_abs(s/4-t.melanin));}
+    int at_=0;int nth=own%3;for(int turn_=0;turn_<=nth;turn_+=1){at_=0;for(int i=1;i<off.len();i+=1){if(off[i]<off[at_]){at_=i;}}off[at_]=off[at_]+100000;}
+    FaPerson a=person(own).from(at_).aged(p.face.age.years()).skin(t.melanin);if(p.build.bust>0){a=a.woman();}else{a=a.man();}Looks_ w=a.done();w.mane.style=SHAVEN;w.mane.beard=0;return w;
+}
+// At ease, and a little friendly.
+export Pulls at_ease(){Pulls p=at_rest_();p.set(AU_SMILE,24);p.set(AU_CHEEK,14);p.set(AU_INNER,16);p.set(AU_OUTER,10);p.set(AU_WIDE,6);return p;}
+export Sculpt_ sculpt_for(Wearer w,Person p){return sculpt_of(w,p,looks_like(p),at_ease());}
+P3 carried_(Wearer w,int x,int y,int z){List<int> t=new List<int>(3,0);w.carry_fine(p3(x*4,y*4,z*4),514,0,t,0);return p3(t[0]/4096,t[1]/4096,t[2]/4096);}
+export Sculpt_ sculpt_of(Wearer w,Person p,Looks_ looks,Pulls pulls){
+    int throat_=m_clamp((p.build.throat()*88/100-545)/10,-14,20);FaShape s=looks.shape;
+    Face_ h=new Face_{who:looks,p:pulls,skin:clay(SKIN_)};List<Clay> all=whole_head(h);all[0]=plainer(necked(all[0],looks,throat_*3));List<Clay> l=new List<Clay>();for(int i=0;i<all.len();i+=1){if(all[i].tissue!=COTTON){l.push(all[i]);}}
+    List<Bricks> b=new List<Bricks>();b.push(bricks_of(l,spot(-134,-184,-108),spot(122,136,108),11));
+    b.push(bricks_of(l,spot(-134,-120,-64),spot(-58,40,64),10));List<Clay> only_skin=new List<Clay>();only_skin.push(l[0]);for(int i=1;i>=-1;i-=2){b.push(bricks_of(only_skin,spot(-16,-44,fx_min(62*i,100*i)),spot(30,40,fx_max(62*i,100*i)),10));}
+    List<Clay> no_ears=new List<Clay>();no_ears.push(without_ears(l[0],h));List<Bricks> earless=new List<Bricks>();for(int i=1;i>=-1;i-=2){earless.push(bricks_of(no_ears,spot(-26,-46,fx_min(48*i,102*i)),spot(44,46,fx_max(48*i,102*i)),11));}
+    List<int> box=new List<int>();for(int i=0;i<b.len();i+=1){Bricks c=b[i];int side=8<<c.sh;box.push(c.ox+1024);box.push(c.ox+c.nx*side-1024);box.push(c.oy+1024);box.push(c.oy+c.ny*side-1024);box.push(c.oz+1024);box.push(c.oz+c.nz*side-1024);}
+    box[6]=-134*1024;box[7]=-58*1024;box[8]=-119*1024;box[9]=39*1024;box[10]=-63*1024;box[11]=63*1024;
+    int up=feature_raised(16510);P3 o=carried_(w,0,up,0);P3 px=carried_(w,1000,up,0);P3 py=carried_(w,0,up+1000,0);P3 pz=carried_(w,0,up,1000);P3 ax=p_sub(px,o);Mouth m=mouth_of(h);FaShape q=s;
+    Sculpt_ k=new Sculpt_{who:looks,h:h,b:b,earless:earless,box:box,skin:complexion_of(h),o:o,ax:ax,ay:p_sub(py,o),az:p_sub(pz,o),long2:m_max(ax.x*ax.x+ax.y*ax.y+ax.z*ax.z,1),crown:1172+q.crown+q.skull/3,mouth_y:(m.upper.y+m.lower.y)/2,nose_y:-482-q.nose_long,chin_y:-1118-q.chin_long*4/3,chin_was:head_at(p,15290,0).y,lean_:0,pos:new List<int>(),nor:new List<int>(),tri:new List<int>(),low:new List<int>(),ear:new List<int>(),brows:new List<int>(),off:new List<int>(),own:new List<int>(),neck:new List<int>()};
+    k.lean_=4*1024;return k;
+}
+// The clay of a head but for its ears. Their lumps lie together in it, and are known by being the very ones that making the ears alone gives.
+Clay without_ears(Clay whole,Face_ h){
+    Clay e=clay(SKIN_);fa_ears(e,h);int n=e.l.len();int from=0;while(from+n<=whole.l.len()){bool same=true;for(int i=0;i<n;i+=1){if(whole.l[from+i]!=e.l[i]){same=false;break;}}if(same){break;}from+=REC;}
+    Clay o=clay(SKIN_);for(int i=0;i<whole.l.len();i+=1){if(i<from||i>=from+n){o.l.push(whole.l[i]);}}return o;
+}
+// ---- its neck ----
+// The sculpture's own neck is one straight post. This one is set out as the neck session's is (#1331, #1341: lib/flesh of keel-athletes): a column that leans forward from the
+// root of the neck and curves, and round it the muscles, each from the bone it begins on to the bone it ends on. Sizes are by eye, held to the girths that #1331 cites (a check has them).
+// All in tenths of a millimetre from between the ear holes. thick: how much thicker than usual, tenths, from the collar that its owner wears.
+Clay necked(Clay whole,Looks_ w,int thick){
+    int at_=-1;for(int o=0;o<whole.l.len();o+=REC){if(whole.l[o+1]==LIMB_&&whole.l[o+4]==tenths(150)&&whole.l[o+5]==tenths(-420)&&whole.l[o+6]==0){at_=o;break;}}if(at_<0){return whole;}
+    int rows=7;if(w.shape.apple>8){rows=8;}FaShape q=w.shape;int m=0;int k=1000;if(w.she){m=-46;k=800;}else{m=34;k=1060;}m+=thick;int cord=fx_clamp(q.cords,-30,30)/5;Clay n=clay(SKIN_);int fat=fx_max(q.flesh,0)/2;
+    n.tube(curve(way4(spot(170,-330,0),spot(200,-760,0),spot(215,-1220,0),spot(220,-1900,0)),3),even(radii4(400+m+fat,372+m+fat,392+m+fat,440+m+fat),3),200);
+    for(int i=1;i>=-1;i-=2){
+        // Splenius and those beneath it, from the skull down to between the blades; and over them trapezius, that turns out at the root of the neck.
+        n.tube(curve(way3(spot(500,-330,175*i),spot(455,-880,150*i),spot(430,-1750,160*i)),3),even(radii3(190*k/1000,196*k/1000,230*k/1000),3),200);
+        n.tube(curve(way4(spot(585,-420,90*i),spot(535,-880,170*i),spot(455,-1330,320*i),spot(380,-1760,440*i)),3),even(radii4(100*k/1000,120*k/1000,150*k/1000,200*k/1000),3),220);
+        // Scalenes and levator: down the side to the first rib.
+        n.tube(way2(spot(225,-760,225*i),spot(150,-1750,380*i)),radii2(155*k/1000,200*k/1000),260);
+        // The great vessels and the straps beside the windpipe fill its front.
+        n.tube(way2(spot(-150,-760,165*i),spot(-215,-1750,175*i)),radii2(140*k/1000,150*k/1000),200);
+        // Sternomastoid, from behind the ear to the breastbone, with a second head to the collarbone.
+        n.tube(curve(way4(spot(165,-260,560*i),spot(75,-700,(478+m/2)*i),spot(-120,-1230,(345+m/2)*i),spot(-300,-1760,120*i)),4),even(radii4(92+cord,(104+cord)*k/1000,(98+cord)*k/1000,(74+cord)*k/1000),4),110);
+        n.tube(way2(spot(-20,-1080,(385+m/2)*i),spot(-160,-1760,430*i)),radii2(66*k/1000,58*k/1000),130);
+    }
+    // The windpipe, the voice box, and the floor of the mouth.
+    int front=-255-m/2;n.tube(way3(spot(front+15,-840,0),spot(front-10,-1130,0),spot(front+20,-1760,0)),radii3(120*k/1000,140*k/1000,130*k/1000),160);
+    n.tube(way2(spot(front+10,-835,0),spot(-560,-880,0)),radii2(150,150),170);
+    if(q.apple>8){int ap=q.apple-40;n.egg(spot(front-120-ap/2,-1110,0),spot(62,120,74),0,0,0,110);}
+    Clay o=clay(SKIN_);for(int i=0;i<at_;i+=1){o.l.push(whole.l[i]);}for(int i=0;i<n.l.len();i+=1){o.l.push(n.l[i]);}for(int i=at_+rows*REC;i<whole.l.len();i+=1){o.l.push(whole.l[i]);}return o;
+}
+// Without the strokes too faint to see, under a twentieth of a millimetre: a young face has hundreds of them, and every one takes its time.
+Clay plainer(Clay whole){Clay o=clay(SKIN_);for(int i=0;i<whole.l.len();i+=REC){if(whole.l[i]==2&&fx_abs(whole.l[i+2])<52){continue;}for(int e=0;e<REC;e+=1){o.l.push(whole.l[i+e]);}}return o;}
+// How far round a neck is at a height, tenths of a millimetre, as a tape finds it: over the hollows. y: tenths, under nothing below the eyes.
+export int taped(Sculpt_ s,int y){
+    List<int> px=new List<int>();List<int> pz=new List<int>();for(int e=0;e<96;e+=1){int a=e*ONE/96;int cx=fx_cos(a);int cz=fx_sin(a);int t=110*1024;while(t>0){int f=s.far(20*1024-((cx*t)>>16),tenths(y),(cz*t)>>16);if(f<40){break;}t-=fx_max(f*3/4,30);}px.push(-((cx*t)>>16));pz.push((cz*t)>>16);}
+    // The tape goes straight from each place to the furthest on that leaves none outside it (R. Jarvis, 1973).
+    int at_=0;for(int e=1;e<96;e+=1){if(px[e]<px[at_]){at_=e;}}int from=at_;int round=0;for(int n=0;n<96;n+=1){int next_=(at_+1)%96;for(int e=0;e<96;e+=1){if((px[next_]-px[at_])*(pz[e]-pz[at_])-(pz[next_]-pz[at_])*(px[e]-px[at_])<0){next_=e;}}int dx=px[next_]-px[at_];int dz=pz[next_]-pz[at_];round+=fx_sqrt(dx*dx+dz*dz);at_=next_;if(at_==from){break;}}return round*10/1024;
+}
+// ---- its mesh ----
+int cell_at(int i,int j,int k){return (k*NET_Y+j)*NET_X+i;}
+// neck: how far out #1219's own neck stands just inside its collar, 1/1024 mm, in 64 directions from 15 mm behind the ear holes.
+export void net_of(Sculpt_ s,List<int> neck){
+    s.neck=neck;
+    int all=NET_X*NET_Y*NET_Z;List<int> d=new List<int>(all,0);List<int> cell=new List<int>(all,-1);List<int> v=new List<int>();int g=NET_*1024;
+    for(int k=0;k<NET_Z;k+=1){for(int j=0;j<NET_Y;j+=1){for(int i=0;i<NET_X;i+=1){d[cell_at(i,j,k)]=s.far((FROM_X_+i*NET_)*1024,(FROM_Y_+j*NET_)*1024,(FROM_Z_+k*NET_)*1024);}}}
+    s.off=true_off(s,d);
+    // One corner to each cell that the surface passes through, in the middle of where it crosses the cell's edges (S. Gibson's surface nets, 1998), then eased onto the sculpture itself. As #1333 does it.
+    for(int k=0;k+1<NET_Z;k+=1){for(int j=0;j+1<NET_Y;j+=1){for(int i=0;i+1<NET_X;i+=1){int o=cell_at(i,j,k);if(fx_abs(d[o])>g*3){continue;}int x=0;int y=0;int z=0;int m=0;
+        for(int e=0;e<12;e+=1){int a=e/4;int u=e&1;int w=(e>>1)&1;int i0=i;int j0=j;int k0=k;if(a==0){j0+=u;k0+=w;}if(a==1){i0+=u;k0+=w;}if(a==2){i0+=u;j0+=w;}int i1=i0;int j1=j0;int k1=k0;if(a==0){i1+=1;}if(a==1){j1+=1;}if(a==2){k1+=1;}
+            int p=d[cell_at(i0,j0,k0)];int q=d[cell_at(i1,j1,k1)];if((p<0)==(q<0)){continue;}int f=p*1024/(p-q);x+=i0*1024+(i1-i0)*f;y+=j0*1024+(j1-j0)*f;z+=k0*1024+(k1-k0)*f;m+=1;}
+        if(m==0){continue;}x=FROM_X_*1024+x*NET_/m;y=FROM_Y_*1024+y*NET_/m;z=FROM_Z_*1024+z*NET_/m;
+        for(int turn_=0;turn_<2;turn_+=1){Spot n=s.faces_(x,y,z,700);int off=fx_clamp(s.far(x,y,z),-1500,1500);x-=(n.x*off)>>16;y-=(n.y*off)>>16;z-=(n.z*off)>>16;}
+        cell[o]=v.len()/3;v.push(x);v.push(y);v.push(z);}}}
+    List<int> t=s.tri;
+    for(int k=1;k+1<NET_Z;k+=1){for(int j=1;j+1<NET_Y;j+=1){for(int i=1;i+1<NET_X;i+=1){int p=d[cell_at(i,j,k)];if(fx_abs(p)>g*3){continue;}
+        if((p<0)!=(d[cell_at(i+1,j,k)]<0)){two_(t,cell,p<0,cell_at(i,j-1,k-1),cell_at(i,j,k-1),cell_at(i,j,k),cell_at(i,j-1,k));}
+        if((p<0)!=(d[cell_at(i,j+1,k)]<0)){two_(t,cell,p<0,cell_at(i-1,j,k-1),cell_at(i-1,j,k),cell_at(i,j,k),cell_at(i,j,k-1));}
+        if((p<0)!=(d[cell_at(i,j,k+1)]<0)){two_(t,cell,p<0,cell_at(i-1,j-1,k),cell_at(i,j-1,k),cell_at(i,j,k),cell_at(i-1,j,k));}}}}
+    // Low down it is squeezed to go inside the collar.
+    int n=v.len()/3;List<int> sums=new List<int>(n*3,0);
+    for(int i=0;i<n;i+=1){int x=v[i*3];int y=v[i*3+1];int z=v[i*3+2];s.own.push(x);s.own.push(y);s.own.push(z);Spot w=s.faces_(x,y,z,900);sums[i*3]=w.x;sums[i*3+1]=w.y;sums[i*3+2]=w.z;int low=0;Spot in_=s.squeezed(x,y,z);if(s.is_low(x,y)){low=1;}x=in_.x;z=in_.z;v[i*3]=x;v[i*3+2]=z;s.low.push(low);
+        int ear=0;if(s.on_ear(x,y,z)){ear=1;}s.ear.push(ear);P3 at_=s.to_world(x,y,z);s.pos.push((at_.x+8)>>4);s.pos.push((at_.y+8)>>4);s.pos.push((at_.z+8)>>4);}
+    // Where it was squeezed, which way it faces is read off the mesh.
+    List<int> flat=new List<int>(n*3,0);for(int i=0;i+2<t.len();i+=3){int a=t[i];int b=t[i+1];int c=t[i+2];if(s.low[a]==0){continue;}int ux=v[b*3]-v[a*3];int uy=v[b*3+1]-v[a*3+1];int uz=v[b*3+2]-v[a*3+2];int wx=v[c*3]-v[a*3];int wy=v[c*3+1]-v[a*3+1];int wz=v[c*3+2]-v[a*3+2];int nx=(uy*wz-uz*wy)>>10;int ny=(uz*wx-ux*wz)>>10;int nz=(ux*wy-uy*wx)>>10;for(int e=0;e<3;e+=1){int q=t[i+e]*3;flat[q]=flat[q]+nx;flat[q+1]=flat[q+1]+ny;flat[q+2]=flat[q+2]+nz;}}
+    for(int i=0;i<n;i+=1){int x=sums[i*3];int y=sums[i*3+1];int z=sums[i*3+2];if(s.low[i]==1){int a=flat[i*3];int b=flat[i*3+1];int c=flat[i*3+2];int l=fx_sqrt(a*a+b*b+c*c);if(l>0){int sign=1;if(a*x+b*y+c*z<0){sign=-1;}x=a*ONE/l*sign;y=b*ONE/l*sign;z=c*ONE/l*sign;}}P3 w=s.way_out_(x,y,z);s.nor.push(w.x);s.nor.push(w.y);s.nor.push(w.z);}
+    brows_on(s);
+}
+// From how far off the skin places close to it are, how far all others are: handed on from each to its neighbours, forwards and then back (a chamfer: G. Borgefors, 1986). Every other place of the net.
+List<int> true_off(Sculpt_ s,List<int> d){
+    int nx=NET_X/2;int ny=NET_Y/2;int nz=NET_Z/2;List<int> o=new List<int>(nx*ny*nz,60000);for(int k=0;k<nz;k+=1){for(int j=0;j<ny;j+=1){for(int i=0;i<nx;i+=1){int v=d[cell_at(i*2,j*2,k*2)];if(v<4400&&(v<0||s.sure((FROM_X_+i*2*NET_)*1024,(FROM_Y_+j*2*NET_)*1024,(FROM_Z_+k*2*NET_)*1024))){o[(k*ny+j)*nx+i]=fx_max(v,-3600);}}}}
+    for(int way=0;way<2;way+=1){for(int n=0;n<nx*ny*nz;n+=1){int at_=n;int to_=-1;if(way==1){at_=nx*ny*nz-1-n;to_=1;}int i=at_%nx;int j=(at_/nx)%ny;int k=at_/(nx*ny);if(i==0||j==0||k==0||i==nx-1||j==ny-1||k==nz-1){continue;}int v=o[at_];if(v<3600){continue;}
+        for(int c=0;c<2;c+=1){for(int b=-1;b<=1;b+=1){for(int a=-1;a<=1;a+=1){if(c==0&&(b>0||(b==0&&a>=0))){continue;}int step_=fx_abs(a)+fx_abs(b)+c;int by=4096;if(step_==2){by=5650;}if(step_==3){by=6900;}v=fx_min(v,o[at_+to_*(c*nx*ny+(b*nx+a)*(1-2*(1-c)))]+by);}}}o[at_]=v;}}
+    return o;
+}
+void two_(List<int> t,List<int> cell,bool out_,int a,int b,int c,int d){int p=cell[a];int q=cell[b];int r=cell[c];int s=cell[d];if(p<0||q<0||r<0||s<0){return;}if(!out_){int w=q;q=s;s=w;}t.push(p);t.push(q);t.push(r);t.push(p);t.push(r);t.push(s);}
+// ---- brows and lashes ----
+// Each hair by its root, middle and tip, and which it is: where and how #1289 grows them (its lib/hairs), but for lib/beard to draw.
+int about_(Chance c,int wide){return ((c.ratio()*2-ONE)*wide)>>16;}
+void hair_from(Sculpt_ s,int x,int y,int z,Spot first,Spot then_,int long_,int kind){
+    Spot a=aimed(first.x,first.y,first.z);Spot e=aimed(then_.x,then_.y,then_.z);int h=long_/2;int mx=x+((a.x*h)>>16);int my=y+((a.y*h)>>16);int mz=z+((a.z*h)>>16);P3 p=s.to_world(x,y,z);P3 q=s.to_world(mx,my,mz);P3 r=s.to_world(mx+((e.x*h)>>16),my+((e.y*h)>>16),mz+((e.z*h)>>16));List<int> l=s.brows;
+    l.push(p.x/16);l.push(p.y/16);l.push(p.z/16);l.push(q.x/16);l.push(q.y/16);l.push(q.z/16);l.push(r.x/16);l.push(r.y/16);l.push(r.z/16);l.push(kind);
+}
+void brows_on(Sculpt_ s){
+    Face_ h=s.h;FaShape sh=s.who.shape;Chance c=chance(s.who.seed*31+7);int old=grown_on(s.who);int bh=sh.brow_high/2-slack(s.who)*14/100;
+    for(int i=1;i>=-1;i-=2){
+        List<Spot> line=curve(way4(h.at(930+sh.ridge,150+bh,(98+sh.brow_gap)*i,0),h.at(915+sh.ridge,176+bh+sh.brow_tilt/6,(250+sh.brow_gap/2)*i,0),h.at(868+sh.ridge,192+bh+sh.brow_arch+sh.brow_tilt/2,390*i,0),h.at(775+sh.ridge/2,138+bh+sh.brow_arch/3+sh.brow_tilt,520*i,0)),24);int last=line.len()-1;
+        for(int e=0;e<1050*(100+sh.brow_thick*8/10)/100;e+=1){
+            int f=c.ratio();if(f>40000&&c.ratio()<(f-40000)*2){f=c.ratio()*6/10;}if(f<11000&&c.ratio()>15000+f*9/2){continue;}int q=(f*last)>>16;Spot a=line[q];int deep=38-f*27/ONE;if(f<14000){deep=20+f*18/14000;}int off=((c.ratio()+c.ratio()-ONE)*deep*(140+sh.brow_thick)/140)>>16;
+            int cx=-30*1024;int ty=tenths(a.y+off);int tz=tenths(a.z+(about_(c,17)-off/3)*i);int cy=ty*7/10-6*1024;Spot d=aimed(tenths(a.x)-cx,ty-cy,tz);int x=tenths(a.x)+((d.x*20)>>6);int y=ty+((d.y*20)>>6);int z=tz+((d.z*20)>>6);for(int t=0;t<50;t+=1){int g=s.far(x,y,z);if(g<12){break;}g=fx_max(g*7/8,16);x-=(d.x*g)>>16;y-=(d.y*g)>>16;z-=(d.z*g)>>16;}
+            int up=50000-f*95/100-off*700;Spot flow=spot(12000+about_(c,9000),up+about_(c,12000),(20000+f+about_(c,12000))*i);if(q<last){flow=spot(flow.x+(line[q+1].x-a.x)*600,flow.y+(line[q+1].y-a.y)*1400*f/ONE,flow.z);}
+            // Along the skin, a little off it at first and lying down again at its tip.
+            Spot n=s.faces_(x,y,z,500);int into=(flow.x*n.x+flow.y*n.y+flow.z*n.z)>>16;flow=aimed(flow.x-((n.x*into)>>16),flow.y-((n.y*into)>>16),flow.z-((n.z*into)>>16));int long_=(6200+c.ratio()/18+fx_max(old-20,0)*70)*(120-f*45/ONE)/100*(55+fx_step(f,0,12000)*40/ONE)/100*(200+sh.brow_thick)/200;
+            hair_from(s,x,y,z,spot(flow.x+n.x*26/100,flow.y+n.y*26/100,flow.z+n.z*26/100),spot(flow.x+n.x*4/100,flow.y+n.y*4/100,flow.z+n.z*4/100),long_,BROW_HAIR);
+        }
+        Lids l=lids_of(h,i);
+        for(int e=0;e<175;e+=1){
+            bool upper=e<118;int t=about_(c,96);int tt=t*t/100;int m=l.m+(l.out_-l.in_)*t/200+((l.in_+l.out_)/2-l.m)*tt/100;int open=(100-tt)*(100+tt*45/100)/100;int y=m+l.up*open/100;if(!upper){y=m-l.down*open/100;}
+            int z=(l.mid*i)+l.half*t/100;int off=z-h.eye_z();int f=h.eye_f()+fx_sqrt(fx_max(134*134-off*off-y*y,0));int out_=(t+12)*260*i+about_(c,5000);
+            int long_=(5300+t*13)*(100+s.who.mane.lash)/100+about_(c,1500);Spot a1=spot(-60000,-4000+about_(c,6000),out_);Spot a2=spot(-20000,58000,out_*5/4);if(!upper){if(t< -70){continue;}long_=3300+t*7+about_(c,900);a1=spot(-56000,-24000,out_);a2=spot(-50000,-30000+about_(c,8000),out_*5/4);}
+            hair_from(s,tenths(-f)-150,tenths(y),tenths(z*i),a1,a2,long_,LASH_HAIR);
+        }
+    }
+}

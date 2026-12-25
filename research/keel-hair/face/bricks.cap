@@ -1,0 +1,70 @@
+// A COPY. Keel's face library (#1289, research/keel-face/lib/bricks.cap) as it stood at 21655098; only names that the game's files have too are changed.
+// Keel face library: bricks. Many clays in one block of space, sampled finely where there is a surface and hardly at all
+// where there is none. Space is cut into bricks of eight points a side: a brick a surface passes through keeps its own
+// fine samples and the names of the lumps that matter there; every other keeps one safe distance.
+export struct Bricks {
+    int sh;int nx;int ny;int nz;int ox;int oy;int oz;                         // 1<<sh is the spacing; so many bricks each way
+    List<int> safe;List<int> at_;List<int> far;                               // a safe distance; where the brick's samples begin, or -1
+    List<Clay> clays;List<int> from;List<int> who;List<int> only;int owner;                  // for each clay in each brick, its lumps; and the clay, where there is but one
+    int brick(int x,int y,int z){
+        int s=self.sh+3;int i=(x-self.ox)>>s;int j=(y-self.oy)>>s;int k=(z-self.oz)>>s;
+        if(i<0||j<0||k<0||i>=self.nx||j>=self.ny||k>=self.nz){return -1;}return (k*self.ny+j)*self.nx+i;
+    }
+    int far_from(int x,int y,int z){
+        int s=self.sh;int b=self.brick(x,y,z);if(b<0){return 4096;}int o=self.at_[b];if(o<0){return self.safe[b];}
+        int px=x-self.ox;int py=y-self.oy;int pz=z-self.oz;int m=(1<<s)-1;int u=px&m;int v=py&m;int w=pz&m;
+        o+=((pz>>s)&7)*81+((py>>s)&7)*9+((px>>s)&7);int q=o+81;List<int> f=self.far;
+        int a=f[o];a=(a<<s)+(f[o+1]-a)*u;int e=f[o+9];e=(e<<s)+(f[o+10]-e)*u;
+        int c=f[q];c=(c<<s)+(f[q+1]-c)*u;int d=f[q+9];d=(d<<s)+(f[q+10]-d)*u;
+        a=(a<<s)+(e-a)*v;c=(c<<s)+(d-c)*v;return ((a<<s)+(c-a)*w)>>(3*s);
+    }
+    // Whose surface is nearest, or -1. Most bricks hold one clay only, and then nothing has to be worked out.
+    int whose(int x,int y,int z){
+        int b=self.brick(x,y,z);if(b<0){return -1;}int o=self.at_[b];if(o<0){return -1;}int c=self.only[o/729];if(c>=0){return c;}if(self.exactly(x,y,z)<4000){return self.owner;}return -1;
+    }
+    // The same worked out from the clay itself. owner is then the clay whose surface is nearest.
+    int exactly(int x,int y,int z){
+        int b=self.brick(x,y,z);self.owner=-1;if(b<0){return 4096;}int o=self.at_[b];if(o<0){return self.safe[b];}
+        int n=self.clays.len();int best=1<<40;int r=o/729*n;
+        for(int c=0;c<n;c+=1){int f=self.from[r+c];int t=self.from[r+c+1];if(t<=f){continue;}int d=clay_far(self.clays[c].l,self.who,f,t,x,y,z);if(d<best){best=d;self.owner=c;}}
+        return best;
+    }
+}
+// from and to_ in millimetres. sh: 10 for a millimetre fa_between samples, 9 for half.
+export Bricks bricks_of(List<Clay> clays,Spot from,Spot to_,int sh){
+    int side=8<<sh;int nx=((to_.x-from.x)*FA_MM)/side+1;int ny=((to_.y-from.y)*FA_MM)/side+1;int nz=((to_.z-from.z)*FA_MM)/side+1;
+    nx=(nx+7)/8*8;ny=(ny+7)/8*8;nz=(nz+7)/8*8;int all=nx*ny*nz;int n=clays.len();
+    Bricks b=new Bricks{sh:sh,nx:nx,ny:ny,nz:nz,ox:from.x*FA_MM,oy:from.y*FA_MM,oz:from.z*FA_MM,safe:new List<int>(all,0),at_:new List<int>(all,-1),far:new List<int>(),clays:clays,from:new List<int>(),who:new List<int>(),only:new List<int>(),owner:-1};
+    b.from.push(0);int half=side/2;int round=side*7/8;int big=round*8;List<int> whole=new List<int>();List<int> wholes=new List<int>();wholes.push(0);
+    for(int c=0;c<n;c+=1){for(int o=0;o<clays[c].l.len();o+=REC){whole.push(o);}wholes.push(whole.len());}
+    for(int kk=0;kk<nz;kk+=8){for(int jj=0;jj<ny;jj+=8){for(int ii=0;ii<nx;ii+=8){
+        // First a block of eight bricks a side, so that most of the clay is put aside at once.
+        int mx=b.ox+(ii+4)*side;int my=b.oy+(jj+4)*side;int mz=b.oz+(kk+4)*side;List<int> some=new List<int>();List<int> somes=new List<int>();somes.push(0);int least=1<<40;
+        for(int c=0;c<n;c+=1){int d=clay_far(clays[c].l,whole,wholes[c],wholes[c+1],mx,my,mz);least=fx_min(least,d);clay_near(clays[c].l,whole,wholes[c],wholes[c+1],some,mx,my,mz,big);somes.push(some.len());}
+        bool empty=fx_abs(least)>big*8/5;
+        for(int k=kk;k<kk+8;k+=1){for(int j=jj;j<jj+8;j+=1){for(int i=ii;i<ii+8;i+=1){
+            int q=(k*ny+j)*nx+i;int bx=b.ox+i*side;int by=b.oy+j*side;int bz=b.oz+k*side;int x=bx+half;int y=by+half;int z=bz+half;
+            if(empty){if(least>0){b.safe[q]=(least*5/8-big)+big/8;}else{b.safe[q]=-((-least*5/8-big)+big/8);}if(fx_abs(b.safe[q])<side){b.safe[q]=side*sign_(least);}continue;}
+            int d=1<<40;for(int c=0;c<n;c+=1){if(somes[c+1]>somes[c]){d=fx_min(d,clay_far(clays[c].l,some,somes[c],somes[c+1],x,y,z));}}
+            if(fx_abs(d)>round*3/2){int s=fx_min(fx_abs(d)*3/4-round/2,big);if(s<round/2){s=round/2;}b.safe[q]=s*sign_(d);continue;}
+            b.at_[q]=b.far.len();int f0=b.from.len()-1;
+            for(int c=0;c<n;c+=1){if(somes[c+1]>somes[c]){int was=b.who.len();if(!clay_near(clays[c].l,some,somes[c],somes[c+1],b.who,x,y,z,round)){while(b.who.len()>was){if(let _gone=b.who.pop()){}}}}b.from.push(b.who.len());}
+            int one=-1;int many=0;for(int c=0;c<n;c+=1){if(b.from[f0+c+1]>b.from[f0+c]){one=c;many+=1;}}if(many>1){one=-1;}b.only.push(one);
+            // A brick is worked through in eight corners, each asking only the lumps that reach it.
+            int base=b.far.len();for(int e=0;e<729;e+=1){b.far.push(0);}int quarter=2<<sh;
+            for(int cc=0;cc<8;cc+=1){
+                int u0=(cc&1)*4;int v0=((cc>>1)&1)*4;int w0=((cc>>2)&1)*4;int u1=u0+4+(u0>>2);int v1=v0+4+(v0>>2);int w1=w0+4+(w0>>2);int qx=bx+(u0<<sh)+quarter;int qy=by+(v0<<sh)+quarter;int qz=bz+(w0<<sh)+quarter;
+                List<int> few=new List<int>();List<int> fews=new List<int>();fews.push(0);for(int c=0;c<n;c+=1){if(b.from[f0+c+1]>b.from[f0+c]){clay_near(clays[c].l,b.who,b.from[f0+c],b.from[f0+c+1],few,qx,qy,qz,round*5/8);}fews.push(few.len());}
+                // Where the surface keeps well clear of the fa_corner, one safe distance does for all of it.
+                int mid=round*4;for(int c=0;c<n;c+=1){if(fews[c+1]>fews[c]){mid=fx_min(mid,clay_far(clays[c].l,few,fews[c],fews[c+1],qx,qy,qz));}}
+                int clear_=(fx_abs(mid)*7/8)-(quarter*7/4);if(clear_>side/16){int v=clear_*sign_(mid);for(int w=w0;w<w1;w+=1){for(int e=v0;e<v1;e+=1){for(int u=u0;u<u1;u+=1){b.far[base+w*81+e*9+u]=v;}}}continue;}
+                for(int w=w0;w<w1;w+=1){for(int v=v0;v<v1;v+=1){for(int u=u0;u<u1;u+=1){
+                    int best=round*2;for(int c=0;c<n;c+=1){if(fews[c+1]>fews[c]){best=fx_min(best,clay_far(clays[c].l,few,fews[c],fews[c+1],bx+(u<<sh),by+(v<<sh),bz+(w<<sh)));}}
+                    b.far[base+w*81+v*9+u]=fx_clamp(best,-round*2,round*2);
+                }}}
+            }
+        }}}
+    }}}
+    return b;
+}
+export int sign_(int a){if(a<0){return -1;}return 1;}
