@@ -212,15 +212,18 @@ build/pattern_book 0 18 250 > top0.csv     # a bra as it is cut: kind, style, bu
 build/pattern_book 3 18 250 > run0.csv     # a stride in it: joints, and how far each breast has moved
 onto/build.sh && build/runners 6 48 1280 3 # reads those files for each of three women, and writes runners.png
 build/running_film 0 24 540 0 17           # a stride of one of them in 18 pictures, frame00.png on
-build/shown 0 2060152 48 640               # one garment on one of them, standing: reads top.csv, writes shown.png
+build/shown 0 48 640 2060152 3104058       # garments on one of them, standing, and the colour of each: reads top00.csv on, writes shown00.png on
 ```
 
 `onto/athlete.cap` finds each stitch's place on the new body at rest, moves it with the bones and the breast under it, then sets it down at its own thickness off whatever skin is there; straps are pulled straight over the shoulder, cloth goes straight across the hollow beneath an arm, from the armpit down it is fitted to the trunk without its arms, and arms are opened as far as it takes to keep hands off hips of another width. `onto/drawn.cap` draws the person: close shorts unless a garment covers the hips, and a close top unless one covers the chest, both looked for from the body itself. There is no setting that leaves either out. Skin well inside the edges of a garment is not drawn, so none can poke through it.
 
+`onto/swinging.cap` makes the ponytails swing. The tail is keel-hair's own elastic rod, pulled by her weight less how her head speeds up, stride after stride until one is like the next; then the hair is grown again for each picture. Nothing tells it to go from side to side: that comes of the head going up and down, twice for each time the tail goes over and back. Left out are the turning of her head and a raised arm reaching the tail.
+
 - `onto/build.sh` needs a tree that has all four folders. This branch has one, so `check.sh` does not build it.
+- keel-hair has to be at fcb63ed7 or later, for `ribbons_of`, and keel-athletes at 05c7d479 or later.
 - The movement is worked out on one of #1219's women with about the same bust, not on the woman drawn.
 - `onto/knit.cap` is the look of stretch knit there: columns of stitches, sewn edges, zip teeth. It shows only once `kit_look` in that library's `lib/paints.cap` calls `knit_look` for cloths numbered 5 and up; until then the cloth is drawn as that library's smooth jersey.
-- All 16 swimsuits and 19 bras have been fitted to three women, standing: of those 105 fittings none has a stitch drawn out longer than 18 mm. Each has been drawn on one of them. Gowns and uniforms have not been put on these people yet. In the film nobody's hair swings. The lower half of a suit is cut afresh on the new body, from the pattern's own height at the leg and waist.
+- All 16 swimsuits and 19 bras have been fitted to three women, standing: of those 105 fittings none has a stitch drawn out longer than 18 mm. Each has been drawn on one of them. Gowns and uniforms have not been put on these people yet. The lower half of a suit is cut afresh on the new body, from the pattern's own height at the leg and waist.
 
 ## Mounting a horse
 

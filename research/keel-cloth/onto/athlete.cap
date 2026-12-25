@@ -89,8 +89,8 @@ export opaque struct Dressing {
         int side=0;while(side<400*per){P3 q=p.put(side,0,0);self.here.feel(q.x,q.y,q.z);if(self.here.d>0){break;}side+=4*per;}int up=m_max(self.height(rise),low+60*per);int top=self.height(to);int half=33*per;
         P3 lo=reach_of(r,-1);P3 hi=reach_of(r,1);lo.y=p.o.y+low-60*per;hi.y=p.o.y+7000;Cast m=self.clay_.mould(96,LIFT_CLOTH,lo,hi);List<int> g=new List<int>();
         for(int i=0;i<m.near.len();i+=1){P3 a=p3(m.f.pos[i*3],m.f.pos[i*3+1],m.f.pos[i*3+2]);P3 q=p.back(a);int n=m.near[i];int t=q.y-top;int x=m_max(m_abs(q.x)-half,0);int w=m_min(x*1024/m_max(side-half,1),1024);
-            // In front it goes up the fold of the groin; behind it runs lower, over the seat.
-            int bend=w*(2048-w)/1024;if(q.z<0){bend=(bend*300+w*w/1024*724)/1024;}int line_=low-14*per+(up-low)*bend/1024;t=m_max(t,line_-q.y);if(n>=30&&n<50){t=m_max(t,400);}g.push(t);put3_at(m.f.grain,i,a.x+a.z,-a.y,m_max(-t,0));}
+            // In front it goes up the fold of the groin; behind it runs lower, over the seat, and one becomes the other over 80 mm round the hip.
+            int bend=w*(2048-w)/1024;int front=m_clamp((q.z+60*per)*1024/(80*per),0,1024);bend=(bend*front+(bend*300+w*w/1024*724)/1024*(1024-front))/1024;int line_=low-14*per+(up-low)*bend/1024;t=m_max(t,line_-q.y);if(n>=30&&n<50){t=m_max(t,400);}g.push(t);put3_at(m.f.grain,i,a.x+a.z,-a.y,m_max(-t,0));}
         Cast c=largest_(cut_along(m,g));c.f.parts[0]=stock_of(OF_CLOTH,cloth_,0,0);return c.f;}
 }
 // Which of the 144 ways round something lies, in 256ths: from straight ahead towards the left.

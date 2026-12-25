@@ -12,6 +12,6 @@ unused='athletes/lib/(matches|sports|outline|easel)\.cap'
 files=; for f in $people; do printf '%s' "$f" | grep -qE "$unused" || files="$files $f"; done
 for p in runners shown running_film; do
     B=research/keel-cloth/build/$p
-    build/capstanc build --release -o $B.c $files $O/knit.cap $O/athlete.cap $O/drawn.cap $O/women.cap $O/$p.cap
+    build/capstanc build --release -o $B.c $files $O/knit.cap $O/athlete.cap $O/drawn.cap $O/women.cap $O/swinging.cap $O/$p.cap
     ${CC:-gcc} -O2 -std=gnu11 -w -Iruntime $B.c -o $B -lm
 done
