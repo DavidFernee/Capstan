@@ -88,7 +88,7 @@ export struct ObjPage {
     int on_epoch;
     int before;             // its neighbours in the queue
     int after;
-    int through;            // the slot whose capability it waits with
+    int through;            // the slot, by number in its own table, whose capability it waits with
     int through_serial;
     bool calling;
     int owes;               // the caller it must answer
@@ -412,7 +412,8 @@ export KResult k_revoke_children(Kernel k, int me, int slot) {
 
 // Withdraw every capability to an object, the caller's included, and everything derived from one.
 // For an Untyped region that includes the capabilities to whatever was made from it. The memory
-// comes back through the region the object itself was made from.
+// comes back through the region the object itself was made from. A thread is stopped for good, and
+// lets go of its table.
 export KResult k_revoke(Kernel k, int me, int slot) {
     if (!can_run(k, me)) { return KResult.NotRunning; }
     int at = own_slot(k, me, slot);
@@ -422,7 +423,8 @@ export KResult k_revoke(Kernel k, int me, int slot) {
     ObjPage p = k.pages[s.object];
     if (p.kind == ObjKind.Thread) {
         leave_queue(k, s.object);
-        p.status = ThreadStatus.Inactive;
+        set_status(k, s.object, ThreadStatus.Inactive);
+        p.cnode = OBJ_NONE;     // stopped for good, it holds nothing
     }
     p.epoch += 1;
     p.first = OBJ_NONE;         // its waiting threads find the epoch changed: see `runnable`
@@ -446,15 +448,23 @@ export KResult k_start(Kernel k, int me, int slot, int table) {
     return KResult.Done;
 }
 
+// A thread that is not active has not been started, or has been stopped for good. Only `k_start`
+// makes one active, so nothing that ends a wait can bring a stopped thread back.
+void set_status(Kernel k, int me, ThreadStatus status) {
+    ObjPage t = k.pages[me];
+    if (t.status == ThreadStatus.Inactive) { return; }
+    t.status = status;
+}
+
 void join_queue(Kernel k, int me, int slot, ThreadStatus status) {
     ObjPage t = k.pages[me];
     int at = own_slot(k, me, slot);
     int object = k.slots[at].object;
     ObjPage o = k.pages[object];
-    t.status = status;
+    set_status(k, me, status);
     t.on = object;
     t.on_epoch = o.epoch;
-    t.through = at;
+    t.through = slot;
     t.through_serial = k.slots[at].serial;
     t.before = o.last;
     t.after = OBJ_NONE;
@@ -478,7 +488,7 @@ void leave_queue(Kernel k, int me) {
 
 void finish(Kernel k, int me, KResult result) {
     leave_queue(k, me);
-    k.pages[me].status = ThreadStatus.Ready;
+    set_status(k, me, ThreadStatus.Ready);
     k.pages[me].result = result;
 }
 
@@ -488,7 +498,8 @@ bool wait_stands(Kernel k, int me) {
     ObjPage t = k.pages[me];
     if (k.pages[t.on].epoch != t.on_epoch || !alive(k, t.on)) { return false; }
     if (t.status == ThreadStatus.AwaitingReply) { return true; }
-    return k.slots[t.through].serial == t.through_serial && slot_works(k, t.through);
+    int at = own_slot(k, me, t.through);
+    return at != OBJ_NONE && k.slots[at].serial == t.through_serial && slot_works(k, at);
 }
 
 // Asked by the scheduler before it picks a thread. A wait that can no longer end is cancelled
@@ -505,9 +516,27 @@ export bool runnable(Kernel k, int me) {
 
 // ---- Messages ----
 
-// Move one message from thread `from`, sending through slot `through`, to thread `to`. All of its
-// capabilities arrive, derived from the sender's, or none does and nothing changes.
-KResult deliver(Kernel k, int from, int through, int to) {
+// Move one message from thread `from`, sending through its own slot `slot`, to thread `to`. All of its
+// capabilities arrive, derived from the sender's, or none does and nothing changes. The right to send
+// capabilities is checked here, where they move, however long the sender has waited.
+KResult deliver(Kernel k, int from, int slot, int to) {
+    ObjPage s = k.pages[from];
+    ObjPage r = k.pages[to];
+    int through = own_slot(k, from, slot);
+    if (through == OBJ_NONE || !slot_works(k, through)) { return KResult.NoCapability; }
+    if (s.cap_count > 0) {
+        KResult c = pass_caps(k, from, through, to);
+        if (c != KResult.Done) { return c; }
+    }
+    for (int i = 0; i < s.count; i += 1) { r.words[i] = s.words[i]; }
+    r.count = s.count;
+    r.cap_count = s.cap_count;
+    r.badge = k.slots[through].badge;
+    return KResult.Done;
+}
+
+KResult pass_caps(Kernel k, int from, int through, int to) {
+    if ((k.slots[through].rights & MAY_GRANT) == 0) { return KResult.NotAllowed; }
     ObjPage s = k.pages[from];
     ObjPage r = k.pages[to];
     for (int i = 0; i < s.cap_count; i += 1) {
@@ -524,10 +553,6 @@ KResult deliver(Kernel k, int from, int through, int to) {
         clear_slot(k, place);
         set_slot(k, place, k.slots[at].object, k.slots[at].rights, k.slots[at].badge, at);
     }
-    for (int i = 0; i < s.count; i += 1) { r.words[i] = s.words[i]; }
-    r.count = s.count;
-    r.cap_count = s.cap_count;
-    r.badge = k.slots[through].badge;
     return KResult.Done;
 }
 
@@ -539,7 +564,7 @@ void settle_sender(Kernel k, int from, int to) {
         return;
     }
     leave_queue(k, from);
-    s.status = ThreadStatus.AwaitingReply;
+    set_status(k, from, ThreadStatus.AwaitingReply);
     s.on = to;
     s.on_epoch = k.pages[to].epoch;
     k.pages[to].owes = from;
@@ -553,8 +578,7 @@ export KResult k_send(Kernel k, int me, int slot, List<int> words, List<int> cap
     KResult r = check(k, me, slot, ObjKind.Endpoint, rights);
     if (r != KResult.Done) { return r; }
     if (words.len() > OBJ_WORDS || caps.len() > OBJ_CAPS || (call && !wait)) { return KResult.BadArgument; }
-    int through = own_slot(k, me, slot);
-    ObjPage o = k.pages[k.slots[through].object];
+    ObjPage o = k.pages[object_in(k, me, slot)];
     int first = o.first;
     bool receiving = first != OBJ_NONE && k.pages[first].status == ThreadStatus.Receiving;
     if (receiving && !runnable_waiter(k, first)) { return KResult.Again; }
@@ -569,7 +593,7 @@ export KResult k_send(Kernel k, int me, int slot, List<int> words, List<int> cap
         join_queue(k, me, slot, ThreadStatus.Sending);
         return KResult.Blocked;
     }
-    r = deliver(k, me, through, first);
+    r = deliver(k, me, slot, first);
     if (r != KResult.Done) { return r; }
     finish(k, first, KResult.Done);
     settle_sender(k, me, first);
@@ -581,7 +605,7 @@ export KResult k_send(Kernel k, int me, int slot, List<int> words, List<int> cap
 bool runnable_waiter(Kernel k, int first) {
     if (!alive(k, first)) {
         leave_queue(k, first);
-        k.pages[first].status = ThreadStatus.Inactive;
+        set_status(k, first, ThreadStatus.Inactive);
         return false;
     }
     if (wait_stands(k, first)) { return true; }

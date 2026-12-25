@@ -52,6 +52,8 @@ string started(Plan p) {
     match (plan_start(p)) {
         case Running(s) {
             if (can_run(s.kernel, 2)) { return "the root still runs"; }
+            if (!sound(s.kernel)) { return "not a state the proofs are about"; }
+            if (someone_has_power(s.kernel)) { return "someone holds a power"; }
             for (int i = 0; i < p.programs.len(); i += 1) { if (!within_role(s, p, i)) { return "more than its role"; } }
             return "";
         }
@@ -174,7 +176,7 @@ bool sender_waits(Kernel k, int me, int slot) {
 }
 
 // What lib/hol/authority.cap calls a power: a right that could give a program more than it has.
-int powers() { return MAY_GRANT | MAY_RETYPE | MAY_FILL | MAY_CONFIGURE; }
+int powers() { return MAY_GRANT | MAY_FILL | MAY_RETYPE | MAY_RECLAIM | MAY_CONFIGURE; }
 
 struct Holding { int program; int object; int badge; int rights; }
 
@@ -208,6 +210,56 @@ bool is_step(List<Holding> before, List<Holding> after) {
     return true;
 }
 
+// SOUND of lib/hol/authority_kernel.cap: every slot was filled with counts that its object and its
+// parent had by then, so was every thread's table, and no slot is in the tables of two different CNodes.
+// The proof needs it of the state a plan starts in, and shows that every request keeps it.
+bool sound(Kernel k) {
+    for (int i = 0; i < k.slots.len(); i += 1) {
+        ObjSlot s = k.slots[i];
+        if (s.epoch > k.pages[s.object].epoch) { return false; }
+        if (s.parent != OBJ_NONE && (s.parent_serial > k.slots[s.parent].serial || s.parent_withdrawn > k.slots[s.parent].withdrawn)) { return false; }
+    }
+    List<int> table = new List<int>(k.slots.len(), OBJ_NONE);
+    for (int p = 0; p < k.pages.len(); p += 1) {
+        int cnode = k.pages[p].cnode;
+        if (cnode == OBJ_NONE) { continue; }
+        if (k.pages[p].cnode_epoch > k.pages[cnode].epoch) { return false; }
+        for (int slot = 0; slot < k.pages[cnode].pages * OBJ_SLOTS; slot += 1) {
+            int at = own_slot(k, p, slot);
+            if (at == OBJ_NONE) { continue; }
+            if (table[at] != OBJ_NONE && table[at] != cnode) { return false; }
+            table[at] = cnode;
+        }
+    }
+    return true;
+}
+
+// Whether any thread at all, stopped or not, still has a power. The proofs count them all.
+bool someone_has_power(Kernel k) {
+    for (int p = 0; p < k.pages.len(); p += 1) {
+        for (int slot = 0; slot < OBJ_MAX_CNODE_PAGES * OBJ_SLOTS; slot += 1) {
+            int at = own_slot(k, p, slot);
+            if (at != OBJ_NONE && slot_works(k, at) && (k.slots[at].rights & powers()) != 0) { return true; }
+        }
+    }
+    return false;
+}
+
+test "the check of a state sees a count from the future, and a power left behind" {
+    match (plan_start(robot())) {
+        case Refused(_reason) { assert(false); }
+        case Running(s) {
+            Kernel k = s.kernel;
+            int at = own_slot(k, s.threads[1], 0);
+            assert(sound(k) && !someone_has_power(k));
+            k.slots[at].rights = k.slots[at].rights | MAY_GRANT;
+            assert(someone_has_power(k));
+            k.slots[at].epoch += 1;
+            assert(!sound(k));
+        }
+    }
+}
+
 test "the check of a step refuses what a step may not do" {
     List<Holding> before = new List<Holding>();
     before.push(new Holding{program: 1, object: 5, badge: 0, rights: MAY_RECEIVE});
@@ -235,6 +287,7 @@ test "whatever the programs of a running robot ask for, none reaches beyond its 
             case Refused(_reason) { assert(false); }
             case Running(s) {
                 Kernel k = s.kernel;
+                assert(sound(k));
                 for (int step = 0; step < 1200; step += 1) {
                     int i = below(r, ROLES);
                     int me = s.threads[i];
@@ -284,7 +337,7 @@ test "whatever the programs of a running robot ask for, none reaches beyond its 
                     if (got != KResult.Done && got != KResult.Blocked) { continue; }
                     for (int j = 0; j < ROLES; j += 1) { assert(within_role(s, robot(), j)); }
                 }
-                assert(!runnable(k, 2));
+                assert(sound(k) && !runnable(k, 2));
             }
         }
     }

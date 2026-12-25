@@ -8,6 +8,7 @@
   guards the motors and lowers a balancing robot when it stops (`kernel/robot/motion_gate.cap`), and an
   image that runs it all in kernel mode in QEMU on a simulated clock and arm. There is still no user
   mode, timer or isolation.
-- HOL: `lib/hol/authority.cap` proves, for a model of the kernel, that a system started within its
-  programs' roles stays within them, so only the motion gate can ever reach the motors. Tests check
-  the model's assumption against the kernel's code.
+- HOL: `lib/hol/authority.cap` and `lib/hol/authority_kernel.cap` prove that a Schooner system started
+  within its programs' roles stays within them, so only the motion gate can ever reach the motors. The
+  proof is about the kernel's operations as `tools/hol_kernel_ops.py` reads them from
+  `kernel/helm/objects.cap`; tests check that reading against the running kernel.

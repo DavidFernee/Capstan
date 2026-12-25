@@ -3,7 +3,8 @@
 **Status:** draft; David settled the decisions in §10 on 25 December 2026. The processor schedule (§4),
 the motion gate (§5), the checked plan a system starts from (§6) and the kernel's objects and messages
 (§9, RB-1) are written and tested, and run in kernel mode in QEMU on a simulated clock and arm (§8).
-The rule that authority never grows is proved for a model of the kernel (§6.1). Nothing else is proved,
+The rule that authority never grows is proved of the kernel's operations as its source writes them
+(§6.1 says what that rests on). Nothing else is proved,
 and nothing is isolated by hardware or run on a robot.
 **Date:** 2026-12-25
 **Programme:** Schooner / Helm
@@ -158,7 +159,8 @@ a running one, and it works in four steps.
 
 ### 6.1 What must be proved
 
-PC-1 and PC-2 are proved for a model, in Capstan's own proof checker. The rest are not yet proved.
+PC-1 and PC-2 are proved of the kernel's operations as its source writes them, in Capstan's own proof
+checker, for a system that starts within its plan. The rest are not yet proved.
 
 | ID | Statement |
 |---|---|
@@ -169,20 +171,42 @@ PC-1 and PC-2 are proved for a model, in Capstan's own proof checker. The rest a
 | PC-5 | Whatever a program does, every page it can write is not executable, and this holds from its first instruction to its last. |
 | PC-6 | No operation of the kernel turns off DEP or ASLR, for itself or for a program. |
 
-**What is proved** (`lib/hol/authority.cap`). A state says who holds which right to which object. Four
-rights are *powers*: to pass capabilities on, to make objects, to fill a capability table, and to
-configure a thread. If the role table gives nobody a power, and every program starts within its role,
+**What is proved** (`lib/hol/authority.cap`). A state says who holds which right to which object. Five
+rights are *powers*: to pass capabilities on, to make objects, to take their memory back, to fill a
+capability table, and to configure a thread. If the role table gives nobody a power, and every program starts within its role,
 then every program stays within its role after any number of steps, whatever the programs do. If the
 table lets only the motion gate send to the motors, then no other program ever can. The theorems hold for any
 programs, objects and rights, use no axioms beyond the proof checker's three, and are checked again by
 a second, independent checker.
 
-**What connects the proof to the code.** A step in the model may do anything at all once somebody holds
-a power. While nobody does, the model assumes that a program gains only copies of what it already held.
-That assumption about `kernel/helm/objects.cap` is tested, not proved: `kernel/helm/plan_tests.cap`
-checks it after every request of its random runs. Closing that gap is the model of KC-2. The proof also
-covers only who holds a right. That using a right requires holding it is tested
-(`kernel/helm/objects_tests.cap`).
+**What connects the proof to the code** (`lib/hol/authority_kernel.cap`). A step in the first proof may
+do anything at all once somebody holds a power. While nobody does, a program gains only copies of what
+it already held. That every operation of `kernel/helm/objects.cap` is such a step is now proved too:
+
+- `tools/hol_kernel_ops.py` reads the source of every operation and writes what it does to the kernel's
+  record of authority as terms (`lib/hol/kernel_ops.cap`), so no operation is copied by hand. A test
+  fails if the source and the terms differ, and a new operation is included without being asked for.
+- For each operation, whatever its arguments and whichever thread asks, the new state gives nobody more
+  than copies of what they held, with the same badge or in place of the empty one.
+- A capability that does not work never works again, unless its slot is emptied and filled anew.
+- So PC-1 and PC-2 hold after any number of operations. An independent checker re-derives this as well.
+
+**What this still rests on.**
+
+| Relied on | How it is checked |
+|---|---|
+| The tool reads the source rightly. It covers a small part of the language and refuses the rest. | Tested: 6,000 random requests to the running kernel are held against the terms (`tests/helm/kernel_ops.py`). |
+| A started plan begins in a state the proof is about: within its roles, nobody holding a power, and with its counts in order. | Tested for each edition (`kernel/helm/plan_tests.cap`), and checked in part by `plan_start` itself. PC-3 would prove it. |
+| The compiler, and the processor. | Not covered. Isolation (gate H1) is what makes a program use the kernel's operations at all. |
+
+The proof covers who holds a right. That using a right requires holding it is tested
+(`kernel/helm/objects_tests.cap`), and so is that revoking takes effect.
+
+Doing the proof found two things in the code. The thread that sets a system up stopped itself but kept
+its table, with every power in it, so the proof did not apply to a started system. A stopped thread now
+lets go of its table. And the right to send capabilities was checked when a thread began to wait, not
+where the capabilities move. It is now checked there. Neither was a way in that we know of: the stopped
+thread cannot run, and a waiting thread's rights cannot change.
 
 PC-3 rests on `plan_start` returning a running system only after its own check, and is tested. PC-4 is
 tested. PC-5 and PC-6 need the page tables of gate H1.
@@ -220,7 +244,7 @@ robot is refused in rehearsal too.
 | The gate's rules hold | a case that breaks each rule, and 60 random runs of 1,500 requests, some hostile, half of them with a stop controller (`kernel/robot/motion_gate_tests.cap`) | a proof |
 | Authority only moves as the kernel's rules say | long random runs compared with an independent model after every request (`kernel/helm/objects_tests.cap`) | a proof; address spaces, mappings and faults |
 | An insecure plan does not start | all 77 forbidden pairs of role and service refused, each missing safety part refused, and 40 runs in which every program sends random requests and none reaches beyond its role (`kernel/helm/plan_tests.cap`) | PC-3 to PC-6 as proofs |
-| Authority never grows | proved for a model (`lib/hol/authority.cap`), whose assumption is tested on the kernel's code (§6.1) | that the kernel's code always behaves as the model |
+| Authority never grows | proved for every kernel operation, read from its source (`lib/hol/authority.cap`, `lib/hol/authority_kernel.cap`, §6.1) | the reading of the source and the starting state, which are tested; the compiled code |
 | They work together in kernel mode | `kernel/robot_image.cap` boots in QEMU from a checked plan, after refusing one that links the network to the motors. Its eight programs talk only by kernel messages. The controller keeps its timing while a planner overruns and a network program tries every capability it has. When the controller crashes, the arm stops about 6 ms later, is lowered to rest and loses power (`tests/helm/boot.sh`) | a real clock, a real motor, isolation between the programs |
 
 ## 9. Finishing the microkernel, and what follows
@@ -236,7 +260,7 @@ The kernel boots (gate H0-C) but has no user mode, interrupts or timer. In order
 | RB-5 | The programs of the robot image isolated, with the gate reached only by message | RB-1, RB-2 |
 | RB-6 | Helm on ARM64. Menlo's robot in §3 has an ARM processor | RB-2; ARM64 in the native backend |
 | RB-7 | A motor bus driver (CAN first, then EtherCAT) and a real joint on a bench | RB-5, RB-6 |
-| RB-8 | Proofs: admitted threads meet deadlines; no output breaks the gate's rules; the kernel's code is the model of §6.1; PC-3 to PC-6 | the HOL model of KC-2 |
+| RB-8 | Proofs: admitted threads meet deadlines; no output breaks the gate's rules; PC-3 to PC-6. **PC-1 and PC-2 are done for the kernel's source** (§6.1) | the HOL model of KC-2 for messages and memory; RB-2 for PC-5 and PC-6 |
 | RB-9 | Load the kernel at a random address, with no way to turn that off | changes to `compiler/native.cap`, so with RB-2 |
 
 **Two choices in RB-1 differ from the [kernel core RFC](RFC-schooner-kernel-core.md)** and need its

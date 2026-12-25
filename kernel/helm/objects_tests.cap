@@ -244,9 +244,22 @@ test "capabilities in a message all arrive or none does" {
 
 // End a thread's wait from outside, as the kernel does when the wait can no longer end.
 void k_must_cancel(Kernel k, int me) {
-    int slot = k.pages[me].through;
+    int slot = own_slot(k, me, k.pages[me].through);
     k.slots[slot].serial += 1;
     if (!runnable(k, me)) { println("the wait was not cancelled"); }
+}
+
+test "a thread stopped while it waits is never woken" {
+    Pair p = pair();
+    assert(k_receive(p.k, p.server, 0, OBJ_NONE, true) == KResult.Blocked);
+    int thread = OBJ_NONE;
+    for (int slot = 0; slot < OBJ_SLOTS; slot += 1) {
+        int at = own_slot(p.k, ROOT, slot);
+        if (at != OBJ_NONE && slot_works(p.k, at) && p.k.slots[at].object == p.server) { thread = slot; }
+    }
+    assert(k_revoke(p.k, ROOT, thread) == KResult.Done);
+    assert(k_send(p.k, p.client, 0, just(1), nothing(), false, false) == KResult.WouldBlock);
+    assert(!runnable(p.k, p.server) && p.k.pages[p.server].status == ThreadStatus.Inactive);
 }
 
 test "sending capabilities needs the right to grant" {

@@ -1,0 +1,1078 @@
+// Schooner's kernel keeps to the start plan: each operation of kernel/helm/objects.cap, as its
+// source says it, is a step that lib/hol/authority.cap allows (RFC-schooner-robot.md section 6).
+//
+// A state k is the kernel's record of authority: `k Slot_rights s` is the `rights` of slot s. What
+// each operation does to it comes from the source, through tools/hol_kernel_ops.py, whose first
+// lines say how it is read. al and si stand for the kernel's `alive` and `slot_in`, of which only
+// the fields they read are known, and `has v r` for right r being in the set of rights v.
+//
+//     WRITE f i v k t     t is k with v in field f of place i, and nothing else changed
+//     SLOT_WORKS al k s   `slot_works`: the capability in slot s works
+//     OWNS al si k p s    `own_slot` gives thread p the slot s for some number
+//     HOLDS al si has k   who holds what in k, a state of authority.cap
+//     KERNEL_STEP         one kernel operation, any of them, with any arguments, by any thread
+//     KERNEL_RUN          any number of them
+//     SOUND al si k       every slot was filled with counts its object and parent had by then, as
+//                         was every thread's table, and no slot is in two tables
+//
+//     |- SOUND k /\ KERNEL_STEP k t /\ nobody holds a power in k ==> a capability that does not
+//        work in k does not work in t, unless its slot was emptied and filled again   (gone)
+//     |- SOUND k /\ KERNEL_STEP k t ==> STEP (HOLDS k) (HOLDS t)                      (step)
+//     |- if ok fits, k is SOUND and what is held in k is within ok, then after any KERNEL_RUN what
+//        is held is within ok; and only g reaches m, if ok allows nobody else   (within, only)
+//
+// This is about the source of the kernel, not its machine code: it relies on the tool's reading of
+// the source, and on the compiler. That the state a plan starts in is SOUND and within the plan's
+// roles is tested, not proved (kernel/helm/plan_tests.cap).
+//
+// Untrusted, like the other libraries: every theorem is built by the kernel's rules.
+
+import "authority.cap";
+import "facts.cap";
+import "kernel_ops.cap";
+import "lemmas.cap";
+
+export struct AuthorityKernel {
+    Authority plan;
+    LemmaTheory num;
+    HolContext ctx;
+    List<Thm> defs;
+    Thm? rounds;            // SLOT_WORKS's loop, by recursion on the rounds left
+    List<Thm> apart;        // |- ~(f = g) for the fields
+    List<Thm> rw;
+    Thm? other;             // what a WRITE leaves alone and what it changes
+    Thm? same;
+    Thm? elsewhere;
+    Thm? pinch;
+    Thm? chain;             // <= is transitive, in names no fact uses
+    Thm? owns;              // OWNS and HOLDS, from what the operations test
+    Thm? holds;
+    Thm? table;
+    Thm? table_back;
+    Thm? fresh;
+    Thm? carry;
+    List<Thm> tidy;         // for each operation, in the order of kernel_ops()
+    Thm? every;             // every KERNEL_STEP without a power is TIDY
+    Thm? kept_table;
+    Thm? own_back;
+    Thm? share;
+    Thm? gone_tidy;
+    Thm? sound_tidy;
+    Thm? derived_tidy;
+    Thm? gone;
+    Thm? sound;
+    Thm? step;
+    Thm? within;
+    Thm? only;
+}
+
+HolTerm ak(AuthorityKernel a, string s) { return atm(a.ctx, s); }
+
+Thm? given(AuthorityKernel a, string s) { return hol_assume(ak(a, s)); }
+
+string pick(List<string> from, string joiner) {
+    string out = "";
+    for (int i = 0; i < from.len(); i += 1) {
+        if (i > 0) { out = out + joiner; }
+        out = out + from[i];
+    }
+    return out;
+}
+
+string numeral(int n) {
+    string out = "0";
+    for (int i = 0; i < n; i += 1) { out = "(SUC " + out + ")"; }
+    return out;
+}
+
+void define(AuthorityKernel a, string name, string body) {
+    Thm? def = hol_new_definition(name, ak(a, body));
+    ctx_add_const(a.ctx, name, defined(def));
+    if (let d = def) { a.defs.push(d); }
+}
+
+export Thm? definition(AuthorityKernel a, string name) {
+    for (int i = 0; i < a.defs.len(); i += 1) {
+        if (let c = lhs_of(hol_concl(a.defs[i]))) {
+            if (hol_name(c) == name) { return a.defs[i]; }
+        }
+    }
+    return none;
+}
+
+// |- s = its meaning, unfolding the constants named, separated by spaces.
+Thm? meaning(AuthorityKernel a, string names, string s) {
+    Tokens t = tokenize(names);
+    List<Thm> use = new List<Thm>();
+    for (int i = 0; i < t.toks.len(); i += 1) { add_all(use, thms(definition(a, t.toks[i]), none, none, none)); }
+    return rewrite_with(use, ak(a, s));
+}
+
+Thm? unfolded(AuthorityKernel a, string names, string s) { return eq_mp(meaning(a, names, s), given(a, s)); }
+
+Thm? folded(AuthorityKernel a, string names, string s, Thm? th) { return eq_mp(sym(meaning(a, names, s)), th); }
+
+// Discharge the assumptions written in `from`, separated by semicolons, the last innermost, and
+// generalise over `vars`.
+Thm? rule(AuthorityKernel a, string vars, List<string> from, Thm? th) {
+    Thm? out = th;
+    for (int i = from.len() - 1; i >= 0; i -= 1) { out = disch(ak(a, from[i]), out); }
+    Tokens t = tokenize(vars);
+    for (int i = t.toks.len() - 1; i >= 0; i -= 1) { out = gen(ak(a, t.toks[i]), out); }
+    return out;
+}
+
+List<string> texts(string a, string b, string c, string d) {
+    List<string> out = new List<string>();
+    if (a != "") { out.push(a); }
+    if (b != "") { out.push(b); }
+    if (c != "") { out.push(c); }
+    if (d != "") { out.push(d); }
+    return out;
+}
+
+Thm? at(AuthorityKernel a, string terms, Thm? th) {
+    Tokens t = tokenize(terms);
+    Thm? out = th;
+    for (int i = 0; i < t.toks.len(); i += 1) { out = spec(ak(a, t.toks[i]), out); }
+    return out;
+}
+
+// The conjuncts of a theorem.
+void parts(Thm? th, List<Thm> out) {
+    if (let c = concl_of(th)) {
+        if (let _both = dest_binop(and_const(), c)) {
+            parts(conjunct1(th), out);
+            parts(conjunct2(th), out);
+        } else {
+            add_all(out, thms(th, none, none, none));
+        }
+    }
+}
+
+List<Thm> parts_of(Thm? th) {
+    List<Thm> out = new List<Thm>();
+    parts(th, out);
+    return out;
+}
+
+// The conjunction of theorems, nested to the right.
+Thm? all_of(List<Thm> each) {
+    Thm? out = none;
+    for (int i = each.len() - 1; i >= 0; i -= 1) {
+        if (let rest = out) { out = conj(each[i], rest); } else { out = each[i]; }
+    }
+    return out;
+}
+
+const string FRAME = "(t Page_cnode_epoch = k Page_cnode_epoch) /\\ (t Page_kind = k Page_kind) /\\ (t Page_owner = k Page_owner) /\\ (t Page_reclaimed = k Page_reclaimed) /\\ (t Page_pages = k Page_pages)";
+const string TABLE = "t Page_cnode x = 0 \\/ t Page_cnode x = k Page_cnode x";
+const string GROWS = "(!x. k Page_epoch x <= t Page_epoch x) /\\ (!x. k Slot_serial x <= t Slot_serial x) /\\ (!x. k Slot_withdrawn x <= t Slot_withdrawn x)";
+const string CHANGED = "~(t Slot_serial x = k Slot_serial x) /\\ LINK t x /\\ (t Slot_used x = NO \\/ NEW al si has k t x)";
+
+export AuthorityKernel authority_kernel_theory() {
+    LemmaTheory num = lemma_theory();
+    AuthorityKernel a = new AuthorityKernel{
+        plan: authority_theory(), num: num, ctx: ctx_with_vars(num.ctx), defs: new List<Thm>(), rounds: none, apart: new List<Thm>(),
+        rw: new List<Thm>(), other: none, same: none, elsewhere: none, pinch: none, chain: none, owns: none, holds: none, table: none, table_back: none,
+        fresh: none, carry: none, tidy: new List<Thm>(), every: none, kept_table: none, own_back: none, share: none, gone_tidy: none, sound_tidy: none,
+        derived_tidy: none, gone: none, sound: none, step: none, within: none, only: none
+    };
+    OrderTheory ot = num.nm.et.dt.ot;
+    ctx_vars(a.ctx, "a f g i j m v c d e n o p q r s x y z b low mid high", "num");
+    List<string> fields = kernel_fields();
+    ctx_vars(a.ctx, "k t u h", "num -> num -> num");
+    ctx_vars(a.ctx, "al", "(num -> num) -> (num -> num) -> (num -> num) -> num -> bool");
+    ctx_vars(a.ctx, "si", "(num -> num) -> num -> num -> num");
+    ctx_vars(a.ctx, "has", "num -> num -> bool");
+    ctx_vars(a.ctx, "ok", "num -> num -> num -> num -> bool");
+    ctx_vars(a.ctx, "Q", "(num -> num -> num) -> bool");
+    // Statements of authority.cap can be written here too.
+    add_all(a.defs, a.plan.defs);
+    for (int i = 0; i < a.plan.defs.len(); i += 1) {
+        if (let c = lhs_of(hol_concl(a.plan.defs[i]))) { ctx_add_const(a.ctx, hol_name(c), c); }
+    }
+    a.rw = thms(refl_clause(), ot.suc_inj_eq, ot.suc_not_0, ot.zero_not_suc);
+    add_all(a.rw, ot.simps);
+    if (let refl = ot.le_refl) { add_all(a.rw, thms(gen(ak(a, "n"), eqt_intro(at(a, "n", refl))), none, none, none)); }
+    ak_numbers(a, ot);
+    ak_names(a, fields);
+    ak_words(a);
+    ak_writes(a);
+    ak_facts(a);
+    ak_operations(a);
+    ak_tables(a);
+    ak_gone(a);
+    ak_sound(a);
+    ak_derived(a);
+    ak_kernel(a);
+    return a;
+}
+
+void ak_numbers(AuthorityKernel a, OrderTheory ot) {
+    NumTheory nt = ot.at.nt;
+    // n <= SUC n, and SUC n is not n
+    Thm? up = eq_mp(sym(spec(ak(a, "n"), spec(ak(a, "n"), ot.le_suc_clause))), disj2(ak(a, "n = SUC n"), at(a, "n", ot.le_refl)));
+    add_all(a.rw, thms(gen(ak(a, "n"), eqt_intro(up)), induct_rw(nt, thms(ot.suc_inj_eq, ot.suc_not_0, none, none), ak(a, "!n. (SUC n = n) = F")), implied_by_itself(), eqt_intro(gen(ak(a, "r"), truth()))));
+    // low <= mid <= high = low leaves mid no choice
+    Thm? down = rewrite_rule(thms(given(a, "high = low"), none, none, none), given(a, "mid <= high"));
+    Thm? equal = mp(mp(at(a, "mid low", a.num.le_antisym), down), given(a, "low <= mid"));
+    a.pinch = rule(a, "low mid high", texts("low <= mid", "mid <= high", "high = low", ""), equal);
+    a.chain = rule(a, "low mid high", new List<string>(), at(a, "low mid high", a.num.le_trans));
+}
+
+// |- ~p, from |- p = F
+Thm? not_from(Thm? th) {
+    if (let c = concl_of(th)) {
+        if (let p = lhs_of(c)) { return not_intro(disch(p, eq_mp(th, hol_assume(p)))); }
+    }
+    return none;
+}
+
+// |- (b ==> b) = T
+Thm? implied_by_itself() {
+    HolTerm b = hol_mk_var("b", hol_ty_bool());
+    return eqt_intro(disch(b, hol_assume(b)));
+}
+
+void ak_names(AuthorityKernel a, List<string> fields) {
+    define(a, "NO", "0");
+    define(a, "YES", "SUC 0");
+    Thm? no = rewrite_with(both_rules(a, "NO", "YES"), ak(a, "NO = YES"));
+    add_all(a.rw, thms(no, rewrite_with(both_rules(a, "NO", "YES"), ak(a, "YES = NO")), none, none));
+    for (int i = 0; i < fields.len(); i += 1) { define(a, fields[i], numeral(i)); }
+    for (int i = 0; i < fields.len(); i += 1) {
+        for (int j = 0; j < fields.len(); j += 1) {
+            if (i != j) { add_all(a.apart, thms(not_from(rewrite_with(both_rules(a, fields[i], fields[j]), ak(a, fields[i] + " = " + fields[j]))), none, none, none)); }
+        }
+    }
+    List<string> rights = kernel_rights();
+    for (int i = 0; i < rights.len(); i += 1) { define(a, rights[i], numeral(i)); }
+    define(a, "POWER", "\\r. (r = " + pick(kernel_powers(), ") \\/ (r = ") + ")");
+}
+
+List<Thm> both_rules(AuthorityKernel a, string x, string y) {
+    List<Thm> out = thms(definition(a, x), definition(a, y), none, none);
+    add_all(out, a.rw);
+    return out;
+}
+
+// The constants of this file's statements.
+void ak_words(AuthorityKernel a) {
+    define(a, "WRITE", "\\f i v k t. (t f i = v) /\\ (!g j. ~(g = f /\\ j = i) ==> t g j = k g j)");
+    HolContext own = ctx_with_vars(a.ctx);
+    ctx_vars(own, "n a s", "num");
+    ctx_vars(own, "k", "num -> num -> num");
+    ctx_vars(own, "al", "(num -> num) -> (num -> num) -> (num -> num) -> num -> bool");
+    HolTerm loop = atm(own, kernel_works_round());
+    HolTerm stop = atm(own, "\\al k a s. F");
+    a.rounds = new_spec(a.ctx, "ROUNDS", recursion_at(a.num.nm.et.dt.ot.at.nt, hol_type_of(stop), stop, loop));
+    define(a, "SLOT_WORKS", "\\al k a. ROUNDS " + numeral(KERNEL_WORKS_ROUNDS) + " al k a a");
+    define(a, "OWN_SLOT", kernel_own_slot());
+    define(a, "OWNS", "\\al si k p s. ~(s = 0) /\\ (?n. OWN_SLOT al si k p n s)");
+    define(a, "HOLDS", "\\al si has k p o b r. ?s. OWNS al si k p s /\\ SLOT_WORKS al k s /\\ k Slot_object s = o /\\ k Slot_badge s = b /\\ has (k Slot_rights s) r");
+    List<string> ops = kernel_ops();
+    List<string> any = new List<string>();
+    for (int i = 0; i < ops.len(); i += 1) {
+        define(a, "OP_" + ops[i], "\\al si has k t. " + pick(kernel_cases(ops[i]), " \\/ "));
+        any.push("OP_" + ops[i] + " al si has k t");
+    }
+    define(a, "KERNEL_STEP", "\\al si has k t. " + pick(any, " \\/ "));
+    define(a, "KERNEL_RUN", "\\al si has k u. !Q. Q k /\\ (!k t. Q k /\\ KERNEL_STEP al si has k t ==> Q t) ==> Q u");
+    define(a, "LINK", "\\k s. k Slot_epoch s <= k Page_epoch (k Slot_object s) /\\ (~(k Slot_parent s = 0) ==> k Slot_parent_serial s <= k Slot_serial (k Slot_parent s) /\\ k Slot_parent_withdrawn s <= k Slot_withdrawn (k Slot_parent s))");
+    define(a, "SOUND", "\\al si k. (!s. LINK k s) /\\ (!p. ~(k Page_cnode p = 0) ==> k Page_cnode_epoch p <= k Page_epoch (k Page_cnode p)) /\\ (!p q s. OWNS al si k p s ==> OWNS al si k q s ==> k Page_cnode p = k Page_cnode q)");
+    define(a, "SAME", "\\k t s. t Slot_used s = k Slot_used s /\\ t Slot_serial s = k Slot_serial s /\\ t Slot_object s = k Slot_object s /\\ t Slot_epoch s = k Slot_epoch s /\\ t Slot_rights s = k Slot_rights s /\\ t Slot_badge s = k Slot_badge s /\\ t Slot_parent s = k Slot_parent s /\\ t Slot_parent_serial s = k Slot_parent_serial s /\\ t Slot_parent_withdrawn s = k Slot_parent_withdrawn s");
+    define(a, "NEW", "\\al si has k t s. ?p c. OWNS al si k p c /\\ OWNS al si k p s /\\ SLOT_WORKS al k c /\\ t Slot_object s = k Slot_object c /\\ (k Slot_badge c = SUC 0 \\/ t Slot_badge s = k Slot_badge c) /\\ (!r. has (t Slot_rights s) r ==> has (k Slot_rights c) r)");
+    define(a, "TIDY", "\\al si has k t. (" + FRAME + ") /\\ (" + GROWS + ") /\\ (!x. " + TABLE + ") /\\ (!x. SAME k t x \\/ (" + CHANGED + "))");
+}
+
+// What a WRITE leaves alone, field by field and place by place, and what it changes.
+void ak_writes(AuthorityKernel a) {
+    string write = "WRITE f i v k t";
+    List<Thm> says = parts_of(unfolded(a, "WRITE", write));
+    a.same = rule(a, "f i v k t", texts(write, "", "", ""), says[0]);
+    Thm? rest = at(a, "g j", says[1]);
+    List<Thm> off_field = new List<Thm>();
+    add_all(off_field, thms(given(a, "~(g = f)"), none, none, none));
+    Thm? cell = mp(rest, follows(off_field, ak(a, "~(g = f /\\ j = i)")));
+    Thm? whole = trans(trans(sym(hol_eta(ak(a, "t g"))), hol_abs_rule_opt(ak(a, "j"), cell)), hol_eta(ak(a, "k g")));
+    a.other = rule(a, "f i v k t g", texts(write, "~(g = f)", "", ""), whole);
+    List<Thm> off_place = new List<Thm>();
+    add_all(off_place, thms(given(a, "~(j = i)"), none, none, none));
+    Thm? moved = mp(at(a, "f j", says[1]), follows(off_place, ak(a, "~(f = f /\\ j = i)")));
+    a.elsewhere = rule(a, "f i v k t j", texts(write, "~(j = i)", "", ""), moved);
+}
+
+void ak_facts(AuthorityKernel a) {
+    string own = "OWN_SLOT al si k p n s";
+    string shape = "~(k Page_cnode p = 0) /\\ k Page_epoch (k Page_cnode p) = k Page_cnode_epoch p /\\ al (k Page_kind) (k Page_owner) (k Page_reclaimed) (k Page_cnode p) /\\ s = si (k Page_pages) (k Page_cnode p) n";
+    List<Thm> asked = thms(unfolded(a, "OWN_SLOT", own), given(a, "~(s = 0)"), none, none);
+    a.table = rule(a, "al si k p n s", texts(own, "~(s = 0)", "", ""), follows(asked, ak(a, shape)));
+    if (let meant = concl_of(meaning(a, "OWN_SLOT", own))) {
+        if (let r = rhs_of(meant)) {
+            Thm? back = folded(a, "OWN_SLOT", own, follows(parts_of(given(a, shape)), r));
+            a.table_back = rule(a, "al si k p n s", texts(shape, "", "", ""), back);
+        }
+    }
+    Thm? some = exists_intro(ak(a, "?n. " + own), ak(a, "n"), given(a, own));
+    Thm? owns = folded(a, "OWNS", "OWNS al si k p s", conj(given(a, "~(s = 0)"), some));
+    a.owns = rule(a, "al si k p n s", texts(own, "~(s = 0)", "", ""), owns);
+    List<Thm> held = thms(given(a, "OWNS al si k p s"), given(a, "SLOT_WORKS al k s"), hol_refl(ak(a, "k Slot_object s")), hol_refl(ak(a, "k Slot_badge s")));
+    add_all(held, thms(given(a, "has (k Slot_rights s) r"), none, none, none));
+    string holds = "HOLDS al si has k p (k Slot_object s) (k Slot_badge s) r";
+    Thm? found = none;
+    if (let m = concl_of(meaning(a, "HOLDS", holds))) {
+        if (let ex = rhs_of(m)) { found = folded(a, "HOLDS", holds, exists_intro(ex, ak(a, "s"), all_of(held))); }
+    }
+    Thm? was = given(a, "LINK k s");
+    List<string> grown = texts("!x. k Page_epoch x <= t Page_epoch x", "!x. k Slot_serial x <= t Slot_serial x", "!x. k Slot_withdrawn x <= t Slot_withdrawn x", "");
+    List<Thm> link = parts_of(eq_mp(meaning(a, "LINK", "LINK k s"), was));
+    Thm? epoch = le_two(a, link[0], given(a, grown[0]));
+    Thm? kin = mp(link[1], given(a, "~(k Slot_parent s = 0)"));
+    Thm? parent = conj(le_two(a, conjunct1(kin), given(a, grown[1])), le_two(a, conjunct2(kin), given(a, grown[2])));
+    Thm? after = conj(epoch, disch(ak(a, "~(k Slot_parent s = 0)"), parent));
+    a.carry = rule(a, "k t s", texts("LINK k s", grown[0], grown[1], grown[2]), after);
+    List<string> copied = texts("OWNS al si k p d", "OWNS al si k p s", "SLOT_WORKS al k d", "t Slot_object s = k Slot_object d");
+    copied.push("k Slot_badge d = SUC 0 \\/ t Slot_badge s = k Slot_badge d");
+    copied.push("!r. has (t Slot_rights s) r ==> has (k Slot_rights d) r");
+    List<Thm> copy = new List<Thm>();
+    for (int i = 0; i < copied.len(); i += 1) { add_all(copy, thms(given(a, copied[i]), none, none, none)); }
+    Thm? fresh = none;
+    if (let m = concl_of(meaning(a, "NEW", "NEW al si has k t s"))) {
+        if (let ex = rhs_of(m)) {
+            if (let lam = hol_rand(ex)) {
+                if (let inner = open_with(lam, ak(a, "p"))) {
+                    fresh = folded(a, "NEW", "NEW al si has k t s", exists_intro(ex, ak(a, "p"), exists_intro(inner, ak(a, "d"), all_of(copy))));
+                }
+            }
+        }
+    }
+    a.fresh = rule(a, "s d al si has k t p", copied, fresh);
+    a.holds = rule(a, "al si has k p s r", texts("OWNS al si k p s", "SLOT_WORKS al k s", "has (k Slot_rights s) r", ""), found);
+}
+
+// |- x <= z, from |- x <= y and |- !x. y <= z
+Thm? le_two(AuthorityKernel a, Thm? low, Thm? grows) {
+    if (let l = concl_of(low)) {
+        if (let y = hol_rand(l)) {
+            // the place whose count y is
+            if (let place = hol_rand(y)) { return match_mp(match_mp(a.chain, low), spec(place, grows)); }
+        }
+    }
+    return none;
+}
+
+// ---- What an operation's case does, place by place ----
+
+// One case of an operation, opened: its variables, and what it says of them.
+export struct Opened {
+    List<HolTerm> vars;
+    List<HolTerm> layers;   // the case with 0, 1, 2 ... of its variables opened
+    List<Thm> says;
+}
+
+Opened open_case(HolTerm c) {
+    Opened o = new Opened{vars: new List<HolTerm>(), layers: new List<HolTerm>(), says: new List<Thm>()};
+    HolTerm cur = c;
+    bool more = true;
+    while (more) {
+        more = false;
+        o.layers.push(cur);
+        if (let lam = hol_rand(cur)) {
+            if (let head = hol_rator(cur)) {
+                if (let abs = hol_dest_abs(lam)) {
+                    if (same(exists_const(hol_type_of(abs.var)), head)) {
+                        o.vars.push(abs.var);
+                        cur = abs.body;
+                        more = true;
+                    }
+                }
+            }
+        }
+    }
+    o.says = parts_of(hol_assume(cur));
+    return o;
+}
+
+// From a theorem that assumes the opened case, the same theorem assuming the case.
+Thm? close_case(Opened o, Thm? th) {
+    Thm? out = th;
+    for (int i = o.vars.len() - 1; i >= 0; i -= 1) { out = choose(o.vars[i], hol_assume(o.layers[i]), out); }
+    return out;
+}
+
+// What is known of one field after some writes: that it is all as it was, or else its value at each
+// place of interest.
+export struct Cell {
+    HolTerm field;
+    Thm? whole;
+    List<Thm> points;
+}
+
+export struct Places {
+    AuthorityKernel a;
+    List<HolTerm> at;       // the last is x, a place that is none of the others
+    List<Thm> differ;       // |- ~(p = q), for some of them
+    List<Cell> cells;
+    List<Thm> past;         // what was known before each write
+}
+
+// The name of the constant a term applies, or "".
+string head_name(HolTerm t) {
+    HolTerm cur = t;
+    bool more = true;
+    while (more) {
+        more = false;
+        if (let f = hol_rator(cur)) {
+            cur = f;
+            more = true;
+        }
+    }
+    if (hol_is_const(cur)) { return hol_name(cur); }
+    return "";
+}
+
+// The arguments of a WRITE, or nothing.
+List<HolTerm> write_args(HolTerm c) {
+    if (head_name(c) != "WRITE") { return new List<HolTerm>(); }
+    List<HolTerm> out = new List<HolTerm>();
+    HolTerm cur = c;
+    for (int i = 0; i < 5; i += 1) {
+        if (let x = hol_rand(cur)) { out.push(x); }
+        if (let f = hol_rator(cur)) { cur = f; }
+    }
+    if (out.len() != 5) { return new List<HolTerm>(); }
+    List<HolTerm> args = new List<HolTerm>();
+    for (int i = 4; i >= 0; i -= 1) { args.push(out[i]); }
+    return args;
+}
+
+Thm? differ(List<Thm> known, HolTerm x, HolTerm y) {
+    if (let eq = hol_mk_eq(x, y)) {
+        if (let no = mk_not(eq)) {
+            for (int i = 0; i < known.len(); i += 1) {
+                if (hol_tm_eq(hol_concl(known[i]), no)) { return known[i]; }
+            }
+        }
+    }
+    return none;
+}
+
+List<Thm> place_rules(Places p) {
+    List<Thm> out = new List<Thm>();
+    for (int i = 0; i < p.cells.len(); i += 1) {
+        Cell c = p.cells[i];
+        if (let w = c.whole) { out.push(w); } else { add_all(out, c.points); }
+    }
+    return out;
+}
+
+// One fact for each place, so that a place about which nothing is known has a fact that says nothing.
+void keep(List<Thm> points, Thm? th) {
+    if (let x = th) { points.push(x); } else { add_all(points, thms(truth(), none, none, none)); }
+}
+
+// The facts about k_j become facts about the state after one more write.
+void take_write(Places p, Thm write, List<HolTerm> w) {
+    HolTerm field = w[0];
+    add_all(p.past, place_rules(p));
+    Thm? value = rewrite_with(p.past, w[2]);
+    Thm? changed = trans(match_mp(p.a.same, write), value);
+    for (int i = 0; i < p.cells.len(); i += 1) {
+        Cell c = p.cells[i];
+        if (!hol_tm_eq(c.field, field)) {
+            Thm? kept = mp(at_term(match_mp(p.a.other, write), c.field), differ(p.a.apart, c.field, field));
+            if (let was = c.whole) {
+                c.whole = trans(kept, was);
+            } else {
+                for (int j = 0; j < p.at.len(); j += 1) {
+                    if (let now = trans(ap_thm(kept, p.at[j]), c.points[j])) { c.points[j] = now; }
+                }
+            }
+            continue;
+        }
+        List<Thm> points = new List<Thm>();
+        for (int j = 0; j < p.at.len(); j += 1) {
+            HolTerm place = p.at[j];
+            if (hol_tm_eq(place, w[1])) {
+                keep(points, changed);
+                continue;
+            }
+            Thm? before = none;
+            if (let was = c.whole) { before = ap_thm(was, place); } else { before = c.points[j]; }
+            Thm? kept = mp(at_term(match_mp(p.a.elsewhere, write), place), differ(p.differ, place, w[1]));
+            keep(points, trans(kept, before));
+        }
+        c.whole = none;
+        c.points = points;
+    }
+}
+
+// th at t, where th's one free variable that no hypothesis mentions stands for t.
+Thm? at_term(Thm? th, HolTerm t) {
+    if (let x = th) {
+        List<HolTerm> frees = hol_frees(hol_concl(x));
+        for (int i = 0; i < frees.len(); i += 1) {
+            if (!thm_mentions_hyp(x, frees[i])) {
+                List<HolTerm> vars = new List<HolTerm>();
+                vars.push(frees[i]);
+                List<HolTerm> terms = new List<HolTerm>();
+                terms.push(t);
+                return hol_inst(vars, terms, x);
+            }
+        }
+    }
+    return none;
+}
+
+// The places a case speaks of, and which of them differ: a slot that works is not one that does not.
+Places places(AuthorityKernel a, Opened o) {
+    Places p = new Places{a: a, at: new List<HolTerm>(), differ: new List<Thm>(), cells: new List<Cell>(), past: new List<Thm>()};
+    bool slots = false;
+    for (int i = 0; i < o.says.len(); i += 1) {
+        List<HolTerm> w = write_args(hol_concl(o.says[i]));
+        if (w.len() == 5) {
+            if (!in_list(p.at, w[1])) { p.at.push(w[1]); }
+            slots = slots || is_slot_field(w[0]);
+        }
+    }
+    for (int i = 0; i < o.vars.len(); i += 1) {
+        if (slots && is_owned(o, o.vars[i]) && !in_list(p.at, o.vars[i])) { p.at.push(o.vars[i]); }
+    }
+    Thm? apart = rule(a, "al k x y", texts("SLOT_WORKS al k x", "~(SLOT_WORKS al k y)", "", ""), works_apart(a));
+    for (int i = 0; i < p.at.len(); i += 1) {
+        for (int j = 0; j < p.at.len(); j += 1) {
+            HolTerm? ne = none;
+            if (let eq = hol_mk_eq(p.at[i], p.at[j])) { ne = mk_not(eq); }
+            Thm? th = by(apart, 2, o.says);
+            if (let t = th) {
+                if (let n = ne) {
+                    if (hol_tm_eq(hol_concl(t), n)) { p.differ.push(t); }
+                    if (let back = follows_sym(t)) {
+                        if (hol_tm_eq(hol_concl(back), n)) { p.differ.push(back); }
+                    }
+                }
+            }
+        }
+    }
+    HolTerm x = ak(a, "x");
+    for (int i = 0; i < p.at.len(); i += 1) {
+        if (let eq = hol_mk_eq(x, p.at[i])) {
+            if (let no = mk_not(eq)) { add_all(p.differ, thms(hol_assume(no), none, none, none)); }
+        }
+    }
+    p.at.push(x);
+    List<string> fields = kernel_fields();
+    for (int i = 0; i < fields.len(); i += 1) {
+        HolTerm f = ak(a, fields[i]);
+        p.cells.push(new Cell{field: f, whole: hol_refl(ak(a, "k " + fields[i])), points: new List<Thm>()});
+    }
+    return p;
+}
+
+// |- ~(y = x), from |- ~(x = y)
+Thm? follows_sym(Thm th) {
+    if (let eq = hol_rand(hol_concl(th))) {
+        if (let sides = hol_dest_eq(eq)) {
+            if (let back = hol_mk_eq(sides.body, sides.var)) { return not_intro(disch(back, mp(not_elim(th), sym(hol_assume(back))))); }
+        }
+    }
+    return none;
+}
+
+Thm? works_apart(AuthorityKernel a) {
+    Thm? moved = eq_mp(ap_term(ak(a, "SLOT_WORKS al k"), given(a, "x = y")), given(a, "SLOT_WORKS al k x"));
+    return not_intro(disch(ak(a, "x = y"), mp(not_elim(given(a, "~(SLOT_WORKS al k y)")), moved)));
+}
+
+bool is_slot_field(HolTerm f) {
+    string name = hol_name(f);
+    return name.len() > 5 && name.slice(0, 5) == "Slot_";
+}
+
+// Whether the case says that a thread owns this slot.
+bool is_owned(Opened o, HolTerm v) {
+    for (int i = 0; i < o.says.len(); i += 1) {
+        if (let last = hol_rand(hol_concl(o.says[i]))) {
+            if (hol_tm_eq(last, v) && head_name(hol_concl(o.says[i])) == "OWN_SLOT") { return true; }
+        }
+    }
+    return false;
+}
+
+// A case that only passes a test for a power: someone holds one, which CALM denies.
+Thm? case_power(AuthorityKernel a, Opened o, HolTerm goal) {
+    List<string> powers = kernel_powers();
+    List<Thm> facts = new List<Thm>();
+    add_all(facts, o.says);
+    List<Thm> owned = new List<Thm>();
+    for (int i = 0; i < o.says.len(); i += 1) {
+        for (int j = 0; j < o.says.len(); j += 1) {
+            add_all(owned, thms(match_mp(match_mp(a.owns, o.says[i]), o.says[j]), none, none, none));
+        }
+    }
+    add_all(facts, owned);
+    Thm? calm = at(a, "p o b r", unfolded(a, "CALM", "CALM POWER (HOLDS al si has k)"));
+    calm = rule(a, "p o b r", new List<string>(), calm);
+    for (int i = 0; i < powers.len(); i += 1) {
+        Thm? is_power = eqt_elim(rewrite_with(both_rules(a, "POWER", "POWER"), ak(a, "POWER " + powers[i])));
+        for (int j = 0; j < o.says.len(); j += 1) {
+            if (let named = hol_rand(hol_concl(o.says[j]))) {
+                if (hol_tm_eq(named, ak(a, powers[i]))) {
+                    List<Thm> last = thms(o.says[j], none, none, none);
+                    for (int m = 0; m < owned.len(); m += 1) {
+                        Thm? held = match_mp(by(match_mp(a.holds, owned[m]), 1, facts), last[0]);
+                        Thm? no = mp(not_elim(match_mp(calm, held)), is_power);
+                        if (let f = no) { return contr(goal, f); }
+                    }
+                }
+            }
+        }
+    }
+    return none;
+}
+
+string tidy() { return "TIDY al si has k t"; }
+
+// The claim, about x, at another place.
+HolTerm claim_at(AuthorityKernel a, string claim, HolTerm place) {
+    HolTerm said = ak(a, claim);
+    if (let lam = hol_mk_abs(ak(a, "x"), said)) {
+        if (let there = open_with(lam, place)) { return there; }
+    }
+    return said;
+}
+
+// The claim about any x, from the claim at each place: `each` in the order of p.at, the last for an
+// x that is none of the others.
+Thm? every_place(AuthorityKernel a, Places p, string claim, List<Thm> each) {
+    HolTerm x = ak(a, "x");
+    Thm? out = each[each.len() - 1];
+    if (let lam = hol_mk_abs(x, ak(a, claim))) {
+        for (int i = 0; i < p.at.len() - 1; i += 1) {
+            if (let eq = hol_mk_eq(x, p.at[i])) {
+                Thm? moved = ap_term(lam, hol_assume(eq));
+                Thm? here = trans(sym(beta(mk_comb(lam, x))), trans(moved, beta(mk_comb(lam, p.at[i]))));
+                out = disj_cases(spec(eq, excluded_middle()), eq_mp(sym(here), each[i]), out);
+            }
+        }
+    }
+    return out;
+}
+
+// What a case has tested, as equations to rewrite with.
+List<Thm> tested(Opened o) {
+    List<Thm> out = new List<Thm>();
+    for (int i = 0; i < o.says.len(); i += 1) {
+        HolTerm c = hol_concl(o.says[i]);
+        string head = head_name(c);
+        if (head == "WRITE" || head == "OWN_SLOT") { continue; }
+        if (let _sides = hol_dest_eq(c)) {
+            out.push(o.says[i]);
+        } else if (head == "~") {
+            add_all(out, thms(eqf_intro(o.says[i]), none, none, none));
+        } else {
+            add_all(out, thms(eqt_intro(o.says[i]), none, none, none));
+        }
+    }
+    return out;
+}
+
+// |- goal, if the rules bring it to the same form as something known.
+Thm? same_form(List<Thm> rules, HolTerm goal, Thm? known) {
+    Thm? to = rewrite_with(rules, goal);
+    return eq_mp(sym(to), rewrite_rule(rules, known));
+}
+
+// The slot at one place: as it was, or else filled or emptied properly.
+Thm? place_tidy(AuthorityKernel a, Opened o, Places p, List<Thm> rules, List<Thm> grows, HolTerm place) {
+    HolTerm changed = claim_at(a, CHANGED, place);
+    List<Thm> open = thms(definition(a, "SAME"), definition(a, "LINK"), none, none);
+    add_all(open, rules);
+    Thm? kept = prove_by_rewriting(open, claim_at(a, "SAME k t x", place));
+    if (let k = kept) { return disj1(k, changed); }
+    Thm? recounted = prove_by_rewriting(open, claim_at(a, "~(t Slot_serial x = k Slot_serial x)", place));
+    HolTerm link = claim_at(a, "LINK t x", place);
+    Thm? linked = prove_by_rewriting(open, link);
+    for (int i = 0; i < p.at.len(); i += 1) {
+        if (let _done = linked) { continue; }
+        Thm? was = spec(p.at[i], conjunct1(unfolded(a, "SOUND", "SOUND al si k")));
+        linked = same_form(open, link, by(match_mp(a.carry, was), 3, grows));
+    }
+    HolTerm empty = claim_at(a, "t Slot_used x = NO", place);
+    HolTerm copy = claim_at(a, "NEW al si has k t x", place);
+    Thm? end = none;
+    if (let gone = prove_by_rewriting(open, empty)) {
+        end = disj1(gone, copy);
+    } else {
+        for (int i = 0; i < p.at.len(); i += 1) {
+            if (let _done = end) { continue; }
+            end = disj2(empty, place_new(a, o, open, copy, place, p.at[i]));
+        }
+    }
+    return disj2(claim_at(a, "SAME k t x", place), conj(recounted, conj(linked, end)));
+}
+
+// The slot at `place` holds a copy of the capability in slot `from`.
+Thm? place_new(AuthorityKernel a, Opened o, List<Thm> open, HolTerm copy, HolTerm place, HolTerm from) {
+    Thm? rule = spec(from, spec(place, a.fresh));
+    List<Thm> facts = new List<Thm>();
+    add_all(facts, o.says);
+    for (int i = 0; i < o.says.len(); i += 1) {
+        for (int j = 0; j < o.says.len(); j += 1) { add_all(facts, thms(match_mp(match_mp(a.owns, o.says[i]), o.says[j]), none, none, none)); }
+    }
+    Thm? out = by(rule, 3, facts);
+    if (let _x = out) {} else { return none; }
+    for (int i = 0; i < 3; i += 1) {
+        if (let c = concl_of(out)) {
+            if (let imp = dest_binop(imp_const(), c)) { out = mp(out, prove_by_rewriting(open, imp.var)); }
+        }
+    }
+    if (let c = concl_of(out)) {
+        if (hol_tm_eq(c, copy)) { return out; }
+    }
+    return none;
+}
+
+// |- TIDY al si has k t, assuming the case, CALM and SOUND.
+Thm? case_tidy(AuthorityKernel a, Opened o) {
+    Places p = places(a, o);
+    bool wrote = o.vars.len() == 0;     // `t = k`, which is among the tests
+    for (int i = 0; i < o.says.len(); i += 1) {
+        List<HolTerm> w = write_args(hol_concl(o.says[i]));
+        if (w.len() == 5) {
+            take_write(p, o.says[i], w);
+            wrote = true;
+        }
+    }
+    if (!wrote) { return case_power(a, o, ak(a, tidy())); }
+    List<Thm> rules = place_rules(p);
+    add_all(rules, tested(o));
+    add_all(rules, a.rw);
+    Thm? frame = prove_by_rewriting(rules, ak(a, FRAME));
+    List<Thm> grows = new List<Thm>();
+    List<string> counts = texts("Page_epoch", "Slot_serial", "Slot_withdrawn", "");
+    for (int i = 0; i < counts.len(); i += 1) {
+        string claim = "k " + counts[i] + " x <= t " + counts[i] + " x";
+        List<Thm> each = new List<Thm>();
+        for (int j = 0; j < p.at.len(); j += 1) { keep(each, prove_by_rewriting(rules, claim_at(a, claim, p.at[j]))); }
+        add_all(grows, thms(gen(ak(a, "x"), every_place(a, p, claim, each)), none, none, none));
+    }
+    List<Thm> tables = new List<Thm>();
+    for (int j = 0; j < p.at.len(); j += 1) { keep(tables, prove_by_rewriting(rules, claim_at(a, TABLE, p.at[j]))); }
+    Thm? table = gen(ak(a, "x"), every_place(a, p, TABLE, tables));
+    List<Thm> placed = new List<Thm>();
+    for (int j = 0; j < p.at.len(); j += 1) { keep(placed, place_tidy(a, o, p, rules, grows, p.at[j])); }
+    Thm? all = gen(ak(a, "x"), every_place(a, p, "SAME k t x \\/ (" + CHANGED + ")", placed));
+    return folded(a, "TIDY", tidy(), conj(frame, conj(all_of(grows), conj(table, all))));
+}
+
+// |- KERNEL_STEP al si has k t ==> SOUND al si k ==> CALM POWER (HOLDS al si has k) ==> TIDY al si has k t
+void ak_operations(AuthorityKernel a) {
+    List<string> ops = kernel_ops();
+    Thm? every = none;
+    List<HolTerm> named = new List<HolTerm>();
+    for (int i = 0; i < ops.len(); i += 1) {
+        List<string> cases = kernel_cases(ops[i]);
+        Thm? one = none;
+        for (int j = cases.len() - 1; j >= 0; j -= 1) {
+            Opened o = open_case(ak(a, cases[j]));
+            Thm? th = close_case(o, case_tidy(a, o));
+            if (j == cases.len() - 1) { one = th; } else { one = either(ak(a, pick(cases_from(cases, j), " \\/ ")), th, one); }
+        }
+        string op = "OP_" + ops[i];
+        HolTerm step = ak(a, op + " al si has k t");
+        named.push(step);
+        one = mp(disch(ak(a, pick(cases, " \\/ ")), one), unfolded(a, op, op + " al si has k t"));
+        add_all(a.tidy, thms(one, none, none, none));
+    }
+    if (a.tidy.len() != ops.len()) { return; }
+    for (int i = ops.len() - 1; i >= 0; i -= 1) {
+        if (i == ops.len() - 1) { every = a.tidy[i]; } else {
+            List<string> left = new List<string>();
+            for (int j = i; j < ops.len(); j += 1) { left.push("OP_" + ops[j] + " al si has k t"); }
+            every = either(ak(a, pick(left, " \\/ ")), a.tidy[i], every);
+        }
+    }
+    List<string> all = new List<string>();
+    for (int j = 0; j < ops.len(); j += 1) { all.push("OP_" + ops[j] + " al si has k t"); }
+    every = mp(disch(ak(a, pick(all, " \\/ ")), every), unfolded(a, "KERNEL_STEP", "KERNEL_STEP al si has k t"));
+    a.every = rule(a, "al si has k t", texts("KERNEL_STEP al si has k t", "SOUND al si k", "CALM POWER (HOLDS al si has k)", ""), every);
+}
+
+List<string> cases_from(List<string> cases, int at) {
+    List<string> out = new List<string>();
+    for (int i = at; i < cases.len(); i += 1) { out.push(cases[i]); }
+    return out;
+}
+
+Thm? either(HolTerm p_or_q, Thm? from_p, Thm? from_q) { return disj_cases(hol_assume(p_or_q), from_p, from_q); }
+
+// ---- What any tidy step keeps ----
+
+// What is assumed of a tidy step from a sound state, in parts: TIDY's frame (0 to 4), counts (5 to 7),
+// tables (8) and places (9); SOUND's links, tables and slots.
+export struct Tidied {
+    List<Thm> tidy;
+    List<Thm> sound;
+    List<Thm> frame;
+    List<Thm> grows;
+}
+
+Tidied tidied(AuthorityKernel a) {
+    List<Thm> t = parts_of(unfolded(a, "TIDY", tidy()));
+    List<Thm> s = parts_of(unfolded(a, "SOUND", "SOUND al si k"));
+    Tidied out = new Tidied{tidy: t, sound: s, frame: new List<Thm>(), grows: new List<Thm>()};
+    for (int i = 0; i < t.len(); i += 1) {
+        if (i < 5) { out.frame.push(t[i]); } else if (i < 8) { out.grows.push(t[i]); }
+    }
+    return out;
+}
+
+Thm? tidy_rule(AuthorityKernel a, string vars, List<string> from, Thm? th) {
+    Thm? inner = rule(a, vars, from, th);
+    return rule(a, "al si has k t", texts(tidy(), "SOUND al si k", "", ""), inner);
+}
+
+// A rule of this section, for the tidy step assumed here.
+Thm? here(AuthorityKernel a, Thm? of) { return mp(mp(at(a, "al si has k t", of), given(a, tidy())), given(a, "SOUND al si k")); }
+
+// |- y = x, from |- x <= y, |- y <= z and |- z = x
+Thm? pinched(AuthorityKernel a, Thm? low, Thm? high, Thm? back) { return mp(match_mp(match_mp(a.pinch, low), high), back); }
+
+// kept_table: a thread that owns a slot after the step has the table it had before.
+// own_back: a slot that a thread owns after the step, it owned before.
+// share: slots of one table are owned by the same threads.
+void ak_tables(AuthorityKernel a) {
+    Tidied d = tidied(a);
+    List<Thm> owns = parts_of(unfolded(a, "OWNS", "OWNS al si t p s"));
+    Thm? some = given(a, "OWN_SLOT al si t p n s");
+    List<Thm> now = parts_of(match_mp(match_mp(a.table, some), owns[0]));
+    Thm? kept = follows(thms(at(a, "p", d.tidy[8]), now[0], none, none), ak(a, "t Page_cnode p = k Page_cnode p"));
+    a.kept_table = tidy_rule(a, "p s", texts("OWNS al si t p s", "", "", ""), choose(ak(a, "n"), owns[1], kept));
+    List<Thm> rules = thms(kept, none, none, none);
+    add_all(rules, d.frame);
+    List<Thm> q = parts_of(rewrite_rule(rules, all_of(now)));
+    Thm? low = mp(at(a, "p", d.sound[1]), q[0]);
+    Thm? held = pinched(a, low, spec(ak(a, "k Page_cnode p"), d.grows[0]), q[1]);
+    Thm? was = match_mp(a.table_back, conj(q[0], conj(held, conj(q[2], q[3]))));
+    was = choose(ak(a, "n"), owns[1], match_mp(match_mp(a.owns, was), owns[0]));
+    a.own_back = tidy_rule(a, "p s", texts("OWNS al si t p s", "", "", ""), was);
+
+    Thm? one = mp(mp(at(a, "p q d", d.sound[2]), given(a, "OWNS al si k p d")), given(a, "OWNS al si k q d"));
+    List<Thm> c = parts_of(unfolded(a, "OWNS", "OWNS al si k p c"));
+    List<Thm> e = parts_of(unfolded(a, "OWNS", "OWNS al si k q d"));
+    List<Thm> x = parts_of(match_mp(match_mp(a.table, given(a, "OWN_SLOT al si k p n c")), c[0]));
+    List<Thm> y = parts_of(match_mp(match_mp(a.table, given(a, "OWN_SLOT al si k q m d")), e[0]));
+    Thm? there = rewrite_rule(thms(one, none, none, none), x[3]);
+    Thm? both = match_mp(a.table_back, conj(y[0], conj(y[1], conj(y[2], there))));
+    both = match_mp(match_mp(a.owns, both), c[0]);
+    both = choose(ak(a, "m"), e[1], choose(ak(a, "n"), c[1], both));
+    a.share = rule(a, "al si k", texts("SOUND al si k", "", "", ""), rule(a, "p q c d", texts("OWNS al si k p c", "OWNS al si k p d", "OWNS al si k q d", ""), both));
+}
+
+// gone_tidy: if a slot's capability works after the step, and the slot has not been emptied, it
+// worked before. By induction on the rounds of slot_works.
+void ak_gone(AuthorityKernel a) {
+    Tidied d = tidied(a);
+    Thm? induction = beta_all(spec(ak(a, "\\n. !s. SAME k t s ==> ROUNDS n al t a s ==> ROUNDS n al k a s"), a.num.nm.et.dt.ot.at.nt.induction));
+    List<Thm> loop = parts_of(a.rounds);
+    Thm? never = rewrite_rule(loop, given(a, "ROUNDS 0 al t a s"));
+    Thm? base = rule(a, "s", texts("SAME k t s", "ROUNDS 0 al t a s", "", ""), contr(ak(a, "ROUNDS 0 al k a s"), never));
+
+    List<Thm> kept = parts_of(unfolded(a, "SAME", "SAME k t s"));
+    Thm? object = given(a, "t Slot_object a = k Slot_object a");
+    List<Thm> rules = thms(object, none, none, none);
+    add_all(rules, d.frame);
+    add_all(rules, kept);
+    Thm? now = rewrite_rule(rules, rewrite_rule(loop, given(a, "ROUNDS (SUC n) al t a s")));
+    Thm? goal = rewrite_with(loop, ak(a, "ROUNDS (SUC n) al k a s"));
+    Thm? step = none;
+    if (let n = concl_of(now)) {
+        if (let g = concl_of(goal)) {
+            if (let was = rhs_of(g)) {
+                if (let ends = dest_binop(or_const(), n)) {
+                    if (let aims = dest_binop(or_const(), was)) {
+                        List<Thm> link = parts_of(eq_mp(meaning(a, "LINK", "LINK k s"), at(a, "s", d.sound[0])));
+                        List<Thm> last = parts_of(hol_assume(ends.var));
+                        Thm? stop = conj(last[0], conj(epoch_was(a, d, link, last), conj(last[2], last[3])));
+                        List<Thm> more = parts_of(hol_assume(ends.body));
+                        HolTerm parent = ak(a, "k Slot_parent s");
+                        List<Thm> kin = parts_of(mp(link[1], more[2]));
+                        Thm? serial = pinched(a, kin[0], spec(parent, d.grows[1]), more[3]);
+                        Thm? count = pinched(a, kin[1], spec(parent, d.grows[2]), more[4]);
+                        Thm? same_parent = follows(thms(spec(parent, d.tidy[9]), trans(more[3], sym(serial)), none, none), ak(a, "SAME k t (k Slot_parent s)"));
+                        Thm? rest = mp(mp(spec(parent, given(a, "!s. SAME k t s ==> ROUNDS n al t a s ==> ROUNDS n al k a s")), same_parent), more[5]);
+                        Thm? go = conj(more[0], conj(epoch_was(a, d, link, more), conj(more[2], conj(serial, conj(count, rest)))));
+                        step = eq_mp(sym(goal), disj_cases(now, disj1(stop, aims.body), disj2(aims.var, go)));
+                    }
+                }
+            }
+        }
+    }
+    step = rule(a, "s", texts("SAME k t s", "ROUNDS (SUC n) al t a s", "", ""), step);
+    step = rule(a, "n", texts("!s. SAME k t s ==> ROUNDS n al t a s ==> ROUNDS n al k a s", "", "", ""), step);
+    Thm? always = mp(induction, conj(base, step));
+
+    Thm? same = follows(thms(at(a, "s", d.tidy[9]), given(a, "t Slot_serial s = k Slot_serial s"), none, none), ak(a, "SAME k t s"));
+    Thm? at_s = at(a, "s", rule(a, "a", texts("t Slot_object a = k Slot_object a", "", "", ""), always));
+    at_s = mp(at_s, parts_of(eq_mp(meaning(a, "SAME", "SAME k t s"), same))[2]);
+    at_s = mp(at(a, "s", spec(ak(a, numeral(KERNEL_WORKS_ROUNDS)), at_s)), same);
+    Thm? works = folded(a, "SLOT_WORKS", "SLOT_WORKS al k s", mp(at_s, unfolded(a, "SLOT_WORKS", "SLOT_WORKS al t s")));
+    a.gone_tidy = tidy_rule(a, "s", texts("t Slot_serial s = k Slot_serial s", "SLOT_WORKS al t s", "", ""), works);
+}
+
+// |- th with every beta-redex reduced
+Thm? beta_all(Thm? th) { return rewrite_rule(new List<Thm>(), th); }
+
+// The epoch in slot s is its object's before the step, because it is after.
+Thm? epoch_was(AuthorityKernel a, Tidied d, List<Thm> link, List<Thm> now) {
+    return sym(pinched(a, link[0], spec(ak(a, "k Slot_object s"), d.grows[0]), sym(now[1])));
+}
+
+// sound_tidy: the state after the step is sound.
+void ak_sound(AuthorityKernel a) {
+    Tidied d = tidied(a);
+    Thm? place = at(a, "s", d.tidy[9]);
+    Thm? counts = at(a, "s", at(a, "k t", a.carry));
+    counts = mp(counts, at(a, "s", d.sound[0]));
+    for (int i = 0; i < 3; i += 1) { counts = mp(counts, d.grows[i]); }
+    List<Thm> rules = thms(definition(a, "LINK"), none, none, none);
+    add_all(rules, parts_of(unfolded(a, "SAME", "SAME k t s")));
+    Thm? kept = same_form(rules, ak(a, "LINK t s"), counts);
+    Thm? links = none;
+    if (let c = concl_of(place)) {
+        if (let ways = dest_binop(or_const(), c)) { links = gen(ak(a, "s"), disj_cases(place, kept, conjunct1(conjunct2(hol_assume(ways.body))))); }
+    }
+
+    Thm? has_one = given(a, "~(t Page_cnode p = 0)");
+    List<Thm> table = thms(follows(thms(at(a, "p", d.tidy[8]), has_one, none, none), ak(a, "t Page_cnode p = k Page_cnode p")), none, none, none);
+    add_all(table, d.frame);
+    Thm? low = mp(at(a, "p", d.sound[1]), rewrite_rule(table, has_one));
+    Thm? high = same_form(table, ak(a, "t Page_cnode_epoch p <= t Page_epoch (t Page_cnode p)"), le_two(a, low, d.grows[0]));
+    Thm? tables = rule(a, "p", texts("~(t Page_cnode p = 0)", "", "", ""), high);
+
+    Thm? back = here(a, a.own_back);
+    Thm? one = at(a, "p q s", d.sound[2]);
+    one = mp(mp(one, match_mp(back, given(a, "OWNS al si t p s"))), match_mp(back, given(a, "OWNS al si t q s")));
+    Thm? same_table = here(a, a.kept_table);
+    one = trans(trans(match_mp(same_table, given(a, "OWNS al si t p s")), one), sym(match_mp(same_table, given(a, "OWNS al si t q s"))));
+    Thm? slots = rule(a, "p q s", texts("OWNS al si t p s", "OWNS al si t q s", "", ""), one);
+    a.sound_tidy = tidy_rule(a, "", new List<string>(), folded(a, "SOUND", "SOUND al si t", conj(links, conj(tables, slots))));
+}
+
+// derived_tidy: whatever a thread holds after the step comes from something it held before.
+void ak_derived(AuthorityKernel a) {
+    Tidied d = tidied(a);
+    string holds = "HOLDS al si has t p o b r";
+    string was = "?c. HOLDS al si has k p o c r /\\ (c = SUC 0 \\/ b = c)";
+    List<Thm> now = parts_of(given(a, "OWNS al si t p s /\\ SLOT_WORKS al t s /\\ t Slot_object s = o /\\ t Slot_badge s = b /\\ has (t Slot_rights s) r"));
+    Thm? own = match_mp(here(a, a.own_back), now[0]);
+    Thm? place = at(a, "s", d.tidy[9]);
+
+    // the slot is as it was
+    List<Thm> kept = parts_of(unfolded(a, "SAME", "SAME k t s"));
+    Thm? works = mp(mp(at(a, "s", here(a, a.gone_tidy)), kept[1]), now[1]);
+    Thm? as_was = held_by(a, "s", own, works, rewrite_rule(kept, now[4]));
+    as_was = rewrite_rule(thms(trans(sym(kept[2]), now[2]), none, none, none), as_was);
+    Thm? badge = disj2(ak(a, "k Slot_badge s = SUC 0"), trans(sym(now[3]), kept[5]));
+    as_was = exists_intro(ak(a, was), ak(a, "k Slot_badge s"), conj(as_was, badge));
+
+    // it is empty
+    List<Thm> no = thms(given(a, "t Slot_used s = NO"), none, none, none);
+    add_all(no, parts_of(a.rounds));
+    add_all(no, a.rw);
+    Thm? empty = contr(ak(a, was), rewrite_rule(no, unfolded(a, "SLOT_WORKS", "SLOT_WORKS al t s")));
+    empty = mp(disch(ak(a, "SLOT_WORKS al t s"), empty), now[1]);
+
+    // it holds a copy
+    List<Thm> copy = parts_of(given(a, "OWNS al si k q d /\\ OWNS al si k q s /\\ SLOT_WORKS al k d /\\ t Slot_object s = k Slot_object d /\\ (k Slot_badge d = SUC 0 \\/ t Slot_badge s = k Slot_badge d) /\\ (!r. has (t Slot_rights s) r ==> has (k Slot_rights d) r)"));
+    Thm? shared = mp(at(a, "al si k", a.share), given(a, "SOUND al si k"));
+    shared = mp(mp(mp(at(a, "q p d s", shared), copy[0]), copy[1]), own);
+    Thm? copied = held_by(a, "d", shared, copy[2], mp(at(a, "r", copy[5]), now[4]));
+    copied = rewrite_rule(thms(trans(sym(copy[3]), now[2]), none, none, none), copied);
+    Thm? passed = eq_mp(rewrite_with(thms(now[3], none, none, none), hol_concl(copy[4])), copy[4]);
+    copied = exists_intro(ak(a, was), ak(a, "k Slot_badge d"), conj(copied, passed));
+    Thm? new_one = unfolded(a, "NEW", "NEW al si has k t s");
+    if (let some = concl_of(new_one)) {
+        if (let lam = hol_rand(some)) {
+            if (let inner = open_with(lam, ak(a, "q"))) { copied = choose(ak(a, "q"), new_one, choose(ak(a, "d"), hol_assume(inner), copied)); }
+        }
+    }
+
+    if (let c = concl_of(place)) {
+        if (let ways = dest_binop(or_const(), c)) {
+            Thm? end = disj_cases(conjunct2(conjunct2(hol_assume(ways.body))), empty, copied);
+            end = choose(ak(a, "s"), unfolded(a, "HOLDS", holds), disj_cases(place, as_was, end));
+            string claim = "DERIVED (SUC 0) (HOLDS al si has k) (HOLDS al si has t)";
+            end = folded(a, "DERIVED", claim, rule(a, "p o b r", texts(holds, "", "", ""), end));
+            a.derived_tidy = tidy_rule(a, "", new List<string>(), end);
+        }
+    }
+}
+
+// |- HOLDS al si has k p (k Slot_object s) (k Slot_badge s) r, for the slot named
+Thm? held_by(AuthorityKernel a, string slot, Thm? own, Thm? works, Thm? right) {
+    return mp(mp(mp(at(a, "al si has k p " + slot + " r", a.holds), own), works), right);
+}
+
+// ---- The kernel ----
+
+void ak_kernel(AuthorityKernel a) {
+    string step = "KERNEL_STEP al si has k t";
+    string calm = "CALM POWER (HOLDS al si has k)";
+    Thm? neat = mp(mp(mp(at(a, "al si has k t", a.every), given(a, step)), given(a, "SOUND al si k")), given(a, calm));
+    List<string> from = texts("SOUND al si k", step, calm, "");
+    a.sound = rule(a, "al si has k t", from, mp(mp(at(a, "al si has k t", a.sound_tidy), neat), given(a, "SOUND al si k")));
+    Thm? derived = mp(mp(at(a, "al si has k t", a.derived_tidy), neat), given(a, "SOUND al si k"));
+    string allowed = "STEP POWER (SUC 0) (HOLDS al si has k) (HOLDS al si has t)";
+    Thm? one = folded(a, "STEP", allowed, disch(ak(a, calm), derived));
+    a.step = rule(a, "al si has k t", texts("SOUND al si k", step, "", ""), one);
+    Thm? back = mp(mp(at(a, "al si has k t", a.gone_tidy), neat), given(a, "SOUND al si k"));
+    a.gone = rule(a, "al si has k t", from, back);
+
+    // Every step keeps SOUND and WITHIN ok, so every run does.
+    string fit = "FIT POWER (SUC 0) ok";
+    string inside = "WITHIN ok (HOLDS al si has k)";
+    Thm? allows = match_mp(all_at(a, unfolded(a, "WITHIN", inside)), given(a, "HOLDS al si has k p o b r"));
+    Thm? none_held = match_mp(conjunct1(unfolded(a, "FIT", fit)), allows);
+    none_held = folded(a, "CALM", calm, rule(a, "p o b r", texts("HOLDS al si has k p o b r", "", "", ""), none_held));
+    Thm? now_sound = mp(mp(mp(at(a, "al si has k t", a.sound), given(a, "SOUND al si k")), given(a, step)), none_held);
+    Thm? stays = none;
+    if (let s = a.plan.stays) {
+        HolType num = hol_type_of(ak(a, "n"));
+        List<string> names = texts("P", "O", "B", "R");
+        List<HolType> tys = new List<HolType>();
+        for (int i = 0; i < 4; i += 1) { tys.push(num); }
+        stays = hol_inst_type(names, tys, s);
+    }
+    stays = spec(ak(a, "HOLDS al si has t"), spec(ak(a, "HOLDS al si has k"), spec(ak(a, "ok"), spec(ak(a, "SUC 0"), spec(ak(a, "POWER"), stays)))));
+    stays = mp(mp(stays, given(a, fit)), given(a, inside));
+    stays = mp(stays, mp(mp(at(a, "al si has k t", a.step), given(a, "SOUND al si k")), given(a, step)));
+    string holding = "SOUND al si k /\\ " + inside;
+    Thm? both = given(a, "(" + holding + ") /\\ " + step);
+    Thm? next = conj(now_sound, stays);
+    next = mp(disch(ak(a, "SOUND al si k"), next), conjunct1(conjunct1(both)));
+    next = mp(disch(ak(a, inside), next), conjunct2(conjunct1(both)));
+    next = mp(disch(ak(a, step), next), conjunct2(both));
+    next = rule(a, "k t", texts("(" + holding + ") /\\ " + step, "", "", ""), next);
+    string run = "KERNEL_RUN al si has k u";
+    Thm? every_run = beta_all(spec(ak(a, "\\h. SOUND al si h /\\ WITHIN ok (HOLDS al si has h)"), unfolded(a, "KERNEL_RUN", run)));
+    Thm? end = mp(every_run, conj(conj(given(a, "SOUND al si k"), given(a, inside)), next));
+    List<string> start = texts(fit, "SOUND al si k", inside, "");
+    List<string> to_run = texts(fit, "SOUND al si k", inside, run);
+    a.within = rule(a, "al si has ok k u", to_run, conjunct2(end));
+
+    string alone = "!p b. ok p m b r ==> p = g";
+    string held = "HOLDS al si has u p m b r";
+    Thm? may = match_mp(all_at(a, eq_mp(meaning(a, "WITHIN", "WITHIN ok (HOLDS al si has u)"), conjunct2(end))), given(a, held));
+    Thm? is_g = rule(a, "p b", texts(held, "", "", ""), match_mp(given(a, alone), may));
+    is_g = rule(a, "", texts(alone, run, "", ""), is_g);
+    a.only = rule(a, "al si has ok k u g m r", start, is_g);
+}
+
+// A theorem of the form !p o b r. ..., left as it is; none otherwise.
+Thm? all_at(AuthorityKernel a, Thm? th) {
+    if (let _x = at(a, "p o b r", th)) { return th; }
+    return none;
+}
