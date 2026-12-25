@@ -35,7 +35,7 @@ make_ mover $MOVER_ "$N/football/match/mover.cap"
 make_ write_fan $LEAN_ $CROWD "$N/crowd/programs/write.cap"
 make_ look_fan $LEAN_ $CROWD "$N/crowd/programs/look.cap"
 make_ crowd_checks $LEAN_ $CROWD "$N/crowd/programs/checks.cap"; "$N/build/crowd_checks" || bad=1
-make_ squad_checks $MATCH_ "$N/football/match/checks.cap"; "$N/build/squad_checks" || bad=1
+make_ squad_checks $MOVER_ "$N/football/match/checks.cap"; "$N/build/squad_checks" || bad=1
 # Two in contact, skin against skin: a tackle from the side, and a ruck contest.
 make_ contact_checks $MOVER_ "$N/football/match/contact_checks.cap"; for k in 1 3; do ( cd "$N/football/takes"; ../../build/contact_checks $k ) || bad=1; done
 for f in "$N"/refused/*.cap "$N"/training/refused/*.cap; do
