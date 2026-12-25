@@ -3,9 +3,9 @@
 export struct Batch { int vb;int ib;int count;int many;int mat;int model; }
 export struct Loaded { List<Batch> all;List<int> cast; }   // cast: the shaders already made, by kind*64+material
 export void load(Gpu g,Loaded h,int model,Soup all){
-    int n=all.t.len()/18;if(n==0){return;}List<int> seen=new List<int>(32,0);for(int i=0;i<n;i+=1){int kind=all.t[i*18+1];seen[kind]=seen[kind]+1;}
+    int n=all.t.len()/18;if(n==0){return;}List<int> seen=new List<int>(material_count(),0);for(int i=0;i<n;i+=1){int kind=all.t[i*18+1];seen[kind]=seen[kind]+1;}
     for(int mat=0;mat<material_count();mat+=1){if(seen[mat]==0){continue;}
-        Soup one=soup();if(seen[mat]==n){one=all;}else{for(int i=0;i<n;i+=1){if(all.t[i*18+1]==mat){for(int c=0;c<18;c+=1){one.t.push(all.t[i*18+c]);}}}}
+        Soup one=soup();if(seen[mat]==n){one=all;}else{one.paint=all.paint;for(int i=0;i<n;i+=1){if(all.t[i*18+1]==mat){for(int c=0;c<18;c+=1){one.t.push(all.t[i*18+c]);}}}}
         List<Soup> w=new List<Soup>();w.push(one);List<Soup> parts=divide(w);
         for(int part=0;part<parts.len();part+=1){if(let m=compile_mesh(parts[part])){
             List<int> v=new List<int>();int k=m.pos.len()/3;for(int i=0;i<k;i+=1){for(int c=0;c<3;c+=1){v.push(m.pos[i*3+c]);}for(int c=0;c<3;c+=1){v.push(m.attr[i*3+c]);}}
@@ -110,8 +110,8 @@ export string surface_of(int mat,bool mirrored){
     int ao=s.m(900);int sh=s.num(1000000);if(!mirrored){sh=sun_on(s,p,s.mul(n,s.sub(s.by(s.least(nl,s.num(0)),2000),s.m(1000))),s.input(5));ao=nook(s,s.input(5),s.mul(s.input(5),s.uniform(15)),dist);}ao=s.mul(ao,s.plus(s.by(k.cavity,600),400));
     int sunlight=s.mul(s.num4(11000000,9900000,8300000,0),sh);int c=s.mul(s.mul(s.add(s.by(s.mul(dif,s.less(f)),318),s.mul(s.mul(dd,gg),f)),lit),sunlight);
     c=s.add(c,s.mul(s.mul(s.mul(dif,k.through),s.mul(s.num4(1000000,860000,620000,0),s.high(s.neg(nl),s.num(0)))),s.by(sunlight,398)));
-    int below_=s.num4(330000,350000,360000,0);if(mat==CLOTH||mat==SKIN||mat==HAIR){below_=s.num4(560000,480000,380000,0);}int amb=s.mix(below_,s.num4(760000,1010000,1420000,0),s.plus(s.by(s.y(n),500),500));c=s.add(c,s.mul(s.mul(dif,amb),ao));
-    if(mat==SKIN){int w=s.high(s.mul(s.plus(nl,320),s.m(758)),s.num(0));c=s.add(c,s.mul(s.mul(k.alb,s.num4(620000,170000,85000,0)),s.mul(s.high(s.sub(s.mul(w,w),lit),s.num(0)),s.by(sunlight,480))));}
+    int below_=s.num4(330000,350000,360000,0);if(mat==CLOTH||mat==SKIN||mat==LIVING||mat==HAIR){below_=s.num4(560000,480000,380000,0);}int amb=s.mix(below_,s.num4(760000,1010000,1420000,0),s.plus(s.by(s.y(n),500),500));c=s.add(c,s.mul(s.mul(dif,amb),ao));
+    if(mat==SKIN||mat==LIVING){int w=s.high(s.mul(s.plus(nl,320),s.m(758)),s.num(0));c=s.add(c,s.mul(s.mul(k.alb,s.num4(620000,170000,85000,0)),s.mul(s.high(s.sub(s.mul(w,w),lit),s.num(0)),s.by(sunlight,480))));}
     int r=s.unit(s.sub(s.mul(n,s.by(s.dot3(n,view),2000)),view));int sky=s.mix(s.num4(420000,470000,500000,0),s.num4(900000,1300000,1900000,0),s.sat(s.plus(s.by(s.y(r),1300),300)));
     if(mat==GLASS||mat==FACADE||mat==BRASS){sky=s.mix(sky,clouded(s,s.vec(s.x(r),s.high(s.y(r),s.m(20)),s.z(r),s.num(0)),sun),s.step(-50000,100000,s.y(r)));}
     int smooth_=s.high(s.vec(s.less(k.rough),s.less(k.rough),s.less(k.rough),s.num(0)),base);int fr=s.add(base,s.mul(s.sub(smooth_,base),s.power(s.less(nv),s.m(5000))));c=s.add(c,s.mul(s.mul(sky,fr),s.mul(ao,s.less(s.by(s.least(k.rough,s.m(700)),550)))));

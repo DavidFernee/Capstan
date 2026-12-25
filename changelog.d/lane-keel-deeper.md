@@ -19,3 +19,5 @@
   hang from the leg over the shoe instead of following the foot.
 - Research prototype (`research/keel-k7/`): the fourteen guests at the dance aboard *Lady Cutler* are made by the same library of people as the crew, each
   with their own face, build, hair and hands, in evening clothes cut on those bodies.
+- Research prototype (`research/keel-k7/`): people are drawn by a program of their own (`capstan/crew_pack.cap`), and the trial that draws the voyage from
+  Capstan alone builds again, with the new crew.

@@ -1,20 +1,15 @@
-int soul(Tainted name){for(int i=0;i<64;i+=1){if(name==$"person{i}"){return i;}}return -1;}
 // part0 to part10: pieces of Enterprize's canvas, scenes.cap.
 int canvas_part(Tainted name){for(int i=0;i<=HOISTS*2+3;i+=1){if(name==$"part{i}"){return i;}}return -1;}
-int guest_of(Tainted name){for(int i=0;i<GUESTS;i+=1){if(name==$"guest{i}"){return i;}if(name==$"skirt{i}"){return GUESTS+i;}}return -1;}
-// The same people, and the crew, in next to nothing: people/bare.
-int bared(Tainted name){for(int i=0;i<64;i+=1){if(name==$"bare{i}"){return i;}if(i<crew_size()&&name==$"barecrew{i}"){return 64+i;}}return -1;}
-// Places are kept to so many millimetres (for people, fortieths of one): a town across the bay needs no single ones, and pays for them in the sending.
+// Places are kept to so many millimetres: a town across the bay needs no single ones, and pays for them in the sending.
 int grain_of(Tainted n){if(n=="bay"){return 16;}if(n=="westgate"||n=="port"||n=="cargo"||n=="boxship"||n=="stones0"||n=="stones1"||n=="stones2"){return 8;}if(n=="docks"||n=="street"||n=="streetopen"||n=="gem"||n=="fleet"||n=="almarest"||bends_(n)){return 4;}return 1;}
 // Whether it has bones, and so may not be cut up by where its parts lie at rest.
-bool bends_(Tainted n){for(int i=0;i<crew_size();i+=1){if(n==$"crew{i}"){return true;}}return n=="concertina"||n=="eyesplice"||n=="slackline"||n=="slackheaving"||n=="dolphin"||n=="albatross"||guest_of(n)>=0||soul(n)>=0||bared(n)>=0||n==$"someone0"||n==$"someoneskirt0";}
-// How far each thing is cut down for a telephone: millimetres, or for people the fortieths of one that they are made in.
+bool bends_(Tainted n){return n=="concertina"||n=="eyesplice"||n=="slackline"||n=="slackheaving"||n=="dolphin"||n=="albatross";}
+// How far each thing is cut down for a telephone: millimetres.
 Coarse how_coarse(Tainted name){
     if(name=="bay"){return new Coarse{cell:1500,slender:110,hair:1,leaves:5};}if(name=="docks"){return new Coarse{cell:300,slender:80,hair:1,leaves:5};}if(name=="westgate"){return new Coarse{cell:420,slender:330,hair:1,leaves:2};}
     if(name=="street"||name=="streetopen"){return street_coarse(false);}if(name=="cargo"){return new Coarse{cell:600,slender:300,hair:1,leaves:4};}if(name=="port"){return new Coarse{cell:700,slender:260,hair:1,leaves:4};}if(name=="fleet"){return new Coarse{cell:180,slender:60,hair:1,leaves:1};}if(name=="gem"){return new Coarse{cell:240,slender:60,hair:1,leaves:4};}if(name=="almarest"){return new Coarse{cell:120,slender:26,hair:1,leaves:1};}
     if(name=="stones0"||name=="stones1"||name=="stones2"){return new Coarse{cell:900,slender:900,hair:1,leaves:1};}if(name=="hullrig"||name=="fast"){return new Coarse{cell:26,slender:15,hair:1,leaves:1};}
     if(name=="ladycutler"){return new Coarse{cell:70,slender:30,hair:1,leaves:1};}if(name=="boxship"||name=="tug"){return new Coarse{cell:260,slender:90,hair:1,leaves:1};}
-    for(int i=0;i<crew_size();i+=1){if(name==$"crew{i}"){return new Coarse{cell:520,slender:400,hair:12,leaves:1};}}
     if(bends_(name)){return new Coarse{cell:520,slender:400,hair:12,leaves:1};}
     return new Coarse{cell:24,slender:14,hair:1,leaves:1};
 }
@@ -23,7 +18,7 @@ Coarse for_a_telephone(Tainted name){
     if(name=="street"){return street_coarse(true);}if(name=="docks"){return new Coarse{cell:520,slender:230,hair:1,leaves:6};}if(name=="cargo"){return new Coarse{cell:1000,slender:560,hair:1,leaves:9};}if(name=="port"){return new Coarse{cell:1100,slender:520,hair:1,leaves:9};}if(name=="fleet"){return new Coarse{cell:330,slender:120,hair:1,leaves:1};}if(name=="gem"){return new Coarse{cell:400,slender:170,hair:1,leaves:6};}if(name=="bay"){return new Coarse{cell:1700,slender:130,hair:1,leaves:6};}
     return how_coarse(name);
 }
-// And the least that will do for a telephone's first few seconds, until the one above has come: what stands behind her as she lets go, and her crew.
+// And the least that will do for a telephone's first few seconds, until the one above has come: what stands behind her as she lets go.
 Coarse at_first(Tainted name){
     if(name=="bay"){return new Coarse{cell:9000,slender:900,hair:1,leaves:40};}if(name=="docks"){return new Coarse{cell:1100,slender:560,hair:1,leaves:16};}if(name=="hullrig"){return new Coarse{cell:52,slender:24,hair:1,leaves:1};}if(name=="set0"){return new Coarse{cell:60,slender:24,hair:1,leaves:1};}
     if(bends_(name)){return new Coarse{cell:900,slender:700,hair:40,leaves:1};}return for_a_telephone(name);
@@ -52,7 +47,6 @@ int main(){
     }else if(a[0]=="tiller"){parts.push(tiller_alone());game_view(views);
     }else if(a[0]=="fender"){parts.push(fender());game_view(views);
     }else if(a[0]=="board"){parts.push(board());game_view(views);
-    }else if(a[0]=="harness0"||a[0]=="harness1"){int i=2;if(a[0]=="harness1"){i=3;}parts.push(harness_of(crew_member(i)));game_view(views);
     }else if(a[0]=="eye"){parts.push(line_eye());game_view(views);
     }else if(a[0]=="spray0"||a[0]=="spray1"||a[0]=="spray2"||a[0]=="spray3"||a[0]=="spray4"||a[0]=="spray5"||a[0]=="spray6"||a[0]=="spray7"||a[0]=="spray8"||a[0]=="spray9"||a[0]=="spray10"||a[0]=="spray11"){
         for(int i=0;i<12;i+=1){if(a[0]==$"spray{i}"){parts.push(bow_spray(i,hull_enterprize()));}}game_view(views);
@@ -87,19 +81,6 @@ int main(){
         int lee=-1;if(a[0]=="port0"||a[0]=="port1"||a[0]=="port2"){lee=1;}
         int cut=0;if(a[0]=="port1"||a[0]=="star1"){cut=1;}if(a[0]=="port2"||a[0]=="star2"){cut=2;}
         Ship v=enterprize(lee,cut);parts.push(v.canvas);parts.push(v.flags);game_view(views);
-    }else if(a[0]=="crew0"||a[0]=="crew1"||a[0]=="crew2"||a[0]=="crew3"||a[0]=="crew4"||a[0]=="crew5"||a[0]=="crew6"||a[0]=="crew7"){
-        for(int i=0;i<crew_size();i+=1){if(a[0]==$"crew{i}"){parts.push(body_of(crew_member(i)));}}
-        views.push(view(-2600,1700,1500,0,950,0,700,159600,40000,340,230,200,295000,1000,17,80,76,0,0,0,0,4000,0,0));
-        views.push(view(-900,1650,420,0,1560,0,600,159600,40000,340,230,200,295000,1000,17,80,76,0,0,0,0,4000,0,0));
-    }else if(a[0]==$"someone0"||a[0]==$"someoneskirt0"){ // the example in lib/people/someone, for tests/someone.py
-        Someone who=new Someone{name:name_from("Grace"),sex:Sex.Female,skin:Complexion.Fair,hair:HairColour.Brown,wears:Attire.SummerDress,mood:Mood.Happy,who:7};match(to_measure(who,measures(168,62,97,90))){case Cast(g){if(a[0]==$"someone0"){parts.push(evening_body(g));}else{parts.push(evening_skirt(g));}}else {return 1;}}
-        views.push(view(-2600,1700,1500,0,950,0,700,159600,40000,340,230,200,295000,1000,17,80,76,0,0,0,0,4000,0,0));
-    }else if(guest_of(a[0])>=0){ // somebody at the party aboard Lady Cutler, or the skirt of her dress
-        int i=guest_of(a[0]);if(i<GUESTS){parts.push(evening_body(guest(i)));}else{parts.push(evening_skirt(guest(i-GUESTS)));}views.push(view(-2600,1700,1500,0,950,0,700,159600,40000,340,230,200,295000,1000,17,80,76,0,0,0,0,4000,0,0));
-    }else if(soul(a[0])>=0){ // somebody made up from a number
-        parts.push(body_of(person_from(soul(a[0]))));views.push(view(-2600,1700,1500,0,950,0,700,159600,40000,340,230,200,295000,1000,17,80,76,0,0,0,0,4000,0,0));
-    }else if(bared(a[0])>=0){
-        int who=bared(a[0]);Person k=person_from(m_min(who,63));if(who>=64){k=crew_member(who-64);}parts.push(bare_of(k));views.push(view(-2600,1700,1500,0,950,0,700,159600,40000,340,230,200,295000,1000,17,80,76,0,0,0,0,4000,0,0));
     }else if(a[0]=="alma"){
         scene=1;ship_parts(parts,alma());
         views.push(view(-42500,2400,-39500,-4200,12800,0,640,-35000,13000,860,420,560,60000,1100,12,34,38,180,2500,32500,7700,27000,1,1000));

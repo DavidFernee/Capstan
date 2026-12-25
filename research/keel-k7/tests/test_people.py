@@ -27,7 +27,7 @@ for r in rows:
 assert worst <= 6, worst; print(f"PASS: in twelve tasks nobody's arm bones change length by more than {worst:.0f} mm, and no foot goes through the deck")
 slip = max(r[2] for r in rows if r[0] == "plant"); assert slip <= 6, slip; print(f"PASS: a planted foot slips {slip} mm at most, whatever the length of leg")
 sea = sorted(str(p.relative_to(ROOT)) for p in (ROOT / "lib/seachest").glob("*.cap"))
-pack = native("pack", [K + f for f in __import__("sources").PACK])
+pack = native("crew_pack", [K + f for f in __import__("sources").CREW_PACK])
 from concurrent.futures import ThreadPoolExecutor
 drawn = list(ThreadPoolExecutor(4).map(lambda i: subprocess.run([str(ROOT / pack), f"person{i}"], stdout=subprocess.DEVNULL).returncode, range(64))); assert drawn == [0]*64, drawn
 print("PASS: all sixty-four can be drawn")

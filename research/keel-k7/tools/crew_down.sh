@@ -1,7 +1,7 @@
 #!/bin/sh
 # The crew as Keel's one library of people makes them (research/keel-athletes, #1367): a table to each in build/people, from which it then
-# makes the packs `crew0` to `crew7`, whole, light and first, the two harnesses, and the fourteen guests of the party with their skirts (`guest0`, `skirt0` and so on). Run it after the other packs and before build_game.sh; without it they are
-# drawn by lib/people/figure. For a tree that has that library, or say where
+# makes the packs `crew0` to `crew7`, whole, light and first, the two harnesses, and the fourteen guests of the party with their skirts (`guest0`, `skirt0` and so on). Run it after build_packs.py and before build_game.sh; until it has
+# been run build_packs.py draws them as lib/people/figure does. For a tree that has that library, or say where
 # there is one: PEOPLE_TREE=/path/to/repository. Some ten minutes.
 set -eu
 cd "$(dirname "$0")/../../.."; R=$PWD; K=$R/research/keel-k7; T=${PEOPLE_TREE:-$R}; test -f $T/research/keel-athletes/lib/barber.cap || { echo "no people at $T/research/keel-athletes"; exit 1; }
