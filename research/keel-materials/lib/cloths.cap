@@ -1,0 +1,42 @@
+// Keel materials: cloths. What real cloths measured on the Kawabata machines, for keel-cloth's from_kawabata to hang and move.
+//
+//   Swatch_ c=silk_taffeta();    c.grams  c.bend  c.bend_across  c.skew  c.skew_across  c.thick  c.drape  c.from
+//   from_kawabata(c.name,c.grams/1000,c.mean_bend(),c.bend_drag,c.mean_skew(),c.skew_drag)       after seeing that none of them is NOT_KNOWN
+//
+// Whole numbers: grams, milligrams to the square metre; bend (B) in thousandths of gf cm2/cm; skew (G) in thousandths of gf/cm degree; bend_drag (2HB) and skew_drag (2HG) in
+// thousandths of gf cm/cm and gf/cm; thick in micrometres; drape in thousandths. NOT_KNOWN where the source says nothing: it is not nought.
+//
+// Silks: Hu and others, Industria Textila 71, 2020. Its column for 2HB repeats the column for G, a misprint, so 2HB is NOT_KNOWN for every silk. Its header has B in
+// gf cm/m2; the sizes are those of gf cm2/cm, which is what is ASSUMED. Wools, cottons and the rest: Gider 2004, appendix A, one figure for both ways of the cloth.
+// Nothing measured was found for velvet, tulle, lace, cloth of gold, brocade, moire, tweed in silk alone, or fur.
+export const int NOT_KNOWN=-1;
+const string HU="Hu and others, Comparison of silk fabric dynamic drapability, Industria Textila 71, 2020, https://revistaindustriatextila.ro/images/2020/1/010%20XINRONG%20HU_Industria%20Textila%201_2020.pdf , sample ";
+const string GIDER="Gider, thesis, Louisiana State University, 2004, https://repository.lsu.edu/gradschool_theses/3902 , appendix A, fabric ";
+const string SHOP="a silk merchant's list, weight only, https://www.silkworld.com.au/blogs/curated-edits/silk-weights-and-measures";
+const string SUMMARY=" (read in a summary)";
+export struct Swatch_ { string name;int grams;int bend;int bend_across;int bend_drag;int skew;int skew_across;int skew_drag;int thick;int drape;string from;
+    int mean_bend(){return mean_(self.bend,self.bend_across);}
+    int mean_skew(){return mean_(self.skew,self.skew_across);}
+    bool can_hang(){return self.bend!=NOT_KNOWN&&self.skew!=NOT_KNOWN;}
+}
+int mean_(int a,int b){if(a==NOT_KNOWN||b==NOT_KNOWN){return NOT_KNOWN;}return (a+b)/2;}
+// The mean of 2HG along and across is taken, as from_kawabata has one.
+Swatch_ silk(string name,int grams,int b,int b2,int g,int g2,int h,int h2,int thick,int drape,string sample){return new Swatch_{name:name,grams:grams,bend:b,bend_across:b2,bend_drag:NOT_KNOWN,skew:g,skew_across:g2,skew_drag:(h+h2)/2,thick:thick,drape:drape,from:HU+sample+SUMMARY};}
+Swatch_ tried(string name,int grams,int thick,int b,int hb2,int g,int hg2,int drape,string number){return new Swatch_{name:name,grams:grams,bend:b,bend_across:b,bend_drag:hb2,skew:g,skew_across:g,skew_drag:hg2,thick:thick,drape:drape,from:GIDER+number+SUMMARY};}
+Swatch_ weighed(string name,int grams){return new Swatch_{name:name,grams:grams,bend:NOT_KNOWN,bend_across:NOT_KNOWN,bend_drag:NOT_KNOWN,skew:NOT_KNOWN,skew_across:NOT_KNOWN,skew_drag:NOT_KNOWN,thick:NOT_KNOWN,drape:NOT_KNOWN,from:SHOP+SUMMARY};}
+export Swatch_ silk_satin_heavy(){return silk("silk satin",99850,45,160,257,283,120,53,297,503,"4");}
+export Swatch_ silk_satin_light(){return silk("light silk satin",52750,46,7,223,217,97,60,373,366,"7");}
+export Swatch_ silk_satin_pearl(){return silk("pearl silk satin",70333,50,19,243,253,237,70,258,371,"12");}
+export Swatch_ silk_taffeta(){return silk("silk taffeta",71217,43,17,1063,1033,1053,743,166,640,"9");}
+export Swatch_ silk_crepe_de_chine(){return silk("crepe de Chine",63100,12,10,220,190,170,53,308,262,"13");}
+export Swatch_ silk_crepe_georgette(){return silk("silk crepe georgette",86217,21,12,227,200,117,37,361,583,"1");}
+export Swatch_ tweed_wool(){return tried("wool tweed",200875,802,73,20,556,589,455,"47");}
+export Swatch_ tweed_mixed(){return tried("tweed, wool with polyester",245000,756,126,44,557,897,475,"57");}
+export Swatch_ tweed_silk(){return tried("silk and wool tweed",163000,518,84,32,418,550,456,"59");}
+export Swatch_ serge_satin_back(){return tried("wool serge with a satin back",237375,678,36,21,596,405,442,"50");}
+export Swatch_ flannel_dyed(){return tried("flannel",148750,995,83,112,1137,2667,637,"71");}
+export Swatch_ cotton_satin(){return tried("cotton satin",150000,480,72,114,3001,4911,711,"145");}
+export Swatch_ cotton_crepe(){return tried("cotton willow crepe",111875,1295,68,75,416,780,570,"158");}
+export Swatch_ silk_chiffon(){return weighed("silk chiffon",26000);}
+export Swatch_ silk_organza(){return weighed("silk organza",26000);}
+export List<Swatch_> every_cloth(){List<Swatch_> l=new List<Swatch_>();l.push(silk_satin_heavy());l.push(silk_satin_light());l.push(silk_satin_pearl());l.push(silk_taffeta());l.push(silk_crepe_de_chine());l.push(silk_crepe_georgette());l.push(tweed_wool());l.push(tweed_mixed());l.push(tweed_silk());l.push(serge_satin_back());l.push(flannel_dyed());l.push(cotton_satin());l.push(cotton_crepe());l.push(silk_chiffon());l.push(silk_organza());return l;}

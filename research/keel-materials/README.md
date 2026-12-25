@@ -2240,3 +2240,25 @@ Grooves are drawn no deeper than they are. The program writes PNG; the two JPEGs
 - None of the four has been compared with a real scratch.
 
 [Keel's Acceptable Use Policy](../keel-k7/ACCEPTABLE-USE.md) applies. No armour, projectiles, fragments, explosives or blast, and no human or animal tissue, belong here.
+
+## Precious metals, stones and real cloths (`lib/precious.cap`, `lib/cloths.cap`)
+
+For clothes and jewellery. They are kept off `every_stuff()`'s list, so `FIGURES.md` does not show them; `every_precious()` and `every_cloth()` do. All of it was read through a page summariser, not in the originals.
+
+- **Metals:** gold of 24, 22, 18 and 9 carats, silver, and platinum with iridium. Pure gold and silver have refractive index and extinction for red, green and blue, worked out from [a curve fitted to Johnson and Christy's measurements](https://arxiv.org/pdf/1612.06925). **Platinum's are ASSUMED:** the constants of Rakic's curve were remembered, not read. The carat golds' colours are missing.
+- **Stones:** diamond, sapphire, ruby, emerald, rock crystal, onyx, opal, natural pearl and jet: density, refractive index and Mohs hardness, and dispersion for the clear ones. How strongly each absorbs its colour is missing. Diamond's stiffness is missing because it is past the library's limit.
+- **Cloths:** six silks from [Hu and others, 2020](https://revistaindustriatextila.ro/images/2020/1/010%20XINRONG%20HU_Industria%20Textila%201_2020.pdf), and seven wools, cottons and mixtures from [Gider, 2004](https://repository.lsu.edu/gradschool_theses/3902), all measured on the Kawabata machines. Chiffon and organza have a merchant's weight and nothing else. Nothing measured was found for velvet, tulle, lace, cloth of gold, brocade, moire or fur, nor for vitreous enamel.
+
+**Hung by `keel-cloth` from these figures alone,** its drape against the laboratory's, in points of 100 (run once by hand, on `lane/keel/cloth`):
+
+| Silks | Ours | Measured | Others | Ours | Measured |
+|---|---|---|---|---|---|
+| Satin | 76 | 50 | Wool tweed | 48 | 46 |
+| Light satin | 59 | 37 | Wool and polyester tweed | 56 | 48 |
+| Pearl satin | 58 | 37 | Silk and wool tweed | 57 | 46 |
+| Taffeta | 52 | 64 | Satin-backed serge | 31 | 44 |
+| Crepe de Chine | 32 | 26 | Flannel | 72 | 64 |
+| Crepe georgette | 34 | 58 | Cotton satin | 67 | 71 |
+| | | | Cotton crepe | 73 | 57 |
+
+The wools and cottons miss by 9 points on average, as the cloth library already did. **The silks miss by 19,** and it is not known why. Their friction in bending is misprinted in the paper, so half the bending stiffness was guessed for it; the paper's drape test may also not be the one the solver copies.
