@@ -15,4 +15,5 @@ make_ settle $PLAYED "$T/programs/settle.cap"
 make_ player_photo $PLAYED "$T/programs/player_photo.cap"
 make_ arena_checks $ARENA "$T/programs/arena_checks.cap"; "$T/build/arena_checks" || bad=1
 make_ arena_photo $ARENA "$T/programs/arena_photo.cap"
+make_ arena_film $ARENA "$T/programs/arena_film.cap"
 exit $bad

@@ -36,6 +36,7 @@ Feet first. Each is put down at a place on the court and stays there until it is
 Rally r=first_point();                      // seven strokes: r.shots, and r.wrong if a rule was broken
 Movement m=stroke(FOREHAND_DRIVE);          // or left_handed(m), raised(m,mm), through_ball_
 Moment w=r.stance(0,ms);                   // a player at any moment of the point, at a stroke or running
+Actor q=actor(r,0,2000,10,paints());        // one of them made once, to be carried through the point: q.enter(camera,ms,true)
 Act x=player_at(FOREHAND_DRIVE,paints());   // a player on a blue court, for the athletes' camera
 ```
 
@@ -43,13 +44,14 @@ Act x=player_at(FOREHAND_DRIVE,paints());   // a player on a blue court, for the
 - `programs/run_photo STROKE PART SAMPLES WIDE` photographs a player on the way to a stroke of the rally.
 - `programs/arena_photo CAMERA W H SAMPLES THRIFT [FROM TO [MINUTES [PLAYERS]]]` takes the arena from one of seven places. MINUTES 1140 and later is a night session under lamps. It takes 3 to 6 GB, so share a picture out between two at most on a 16 GB computer.
 - `programs/moment.sh OUT.ppm MS CAMERA W H SAMPLES` takes the rally at a moment, both players and the ball on the court. It writes each player to a file with the athletes (`programs/figure`), then stands them in the arena.
+- `programs/film.sh OUT.rgb FROM MANY RATE CAMERA W H SAMPLES` films a stretch of the rally. It makes both players once, which takes a minute or two, and then a few seconds for each frame of them; the pictures take most of the time.
 - `programs/settle STROKE ROUNDS` moves a racquet's path until the wrist and elbow are easy with its grip.
 - `check.sh` builds everything natively, needs no pictures, and runs the checks.
 
 ## What it does not do
 
 - **One foot is always down.** Players run in quick steps, so nobody sprints flat out, slides or splits, and there is no split step in a rally. How quick the steps are and how the arms swing is supposed, not measured.
-- **Players in the arena are stills.** Each is a file of about 15 MB for one moment, so a film of a rally would take one of those for each player in each frame. Their cloth is a little coarser there than in the athletes' own pictures. There is no umpire, no line judge and no ball children, and players are kept apart from each other but not checked against the net or the chairs.
+- **Clothes do not swing in a film.** `lib/cast` makes each player once and carries them by their bones, so cloth goes with the skin under it. A still is dressed afresh for its moment. There is no umpire, no line judge and no ball children, and players are kept apart from each other but not checked against the net or the chairs.
 - **The wrist on the forehand volley** is bent 63° from straight as the ball is met; published volleys have 16 to 23. It is no check, because it would fail.
 - The racquet's shaft and whole frame are checked against the head, trunk, legs and the arms, each taken as a round bar. They are not in Keel's physics engine yet, which now holds that nothing goes through anything; clothes are not checked.
 - Strokes are technique only. Nothing here says how good a player is or how fast they are able to swing.
