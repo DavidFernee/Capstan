@@ -130,6 +130,10 @@ make_ wedged_checks $MORE $PROOF "$N/programs/wedged_checks.cap"
 "$N/build/wedged_checks" || bad=1
 short=$(bytes wedged_checks short); long=$(bytes wedged_checks long)
 if [ -n "$short" ] && [ "$short" = "$long" ]; then echo "PASS: a wedged peg pulled 1,000 times and 100,000: the same $short bytes allocated"; else echo "FAIL: 1,000 pulls allocate '$short' bytes and 100,000 '$long'"; bad=1; fi
+make_ slack_checks $MORE $PROOF "$N/programs/slack_checks.cap"
+"$N/build/slack_checks" || bad=1
+short=$(bytes slack_checks short); long=$(bytes slack_checks long)
+if [ -n "$short" ] && [ "$short" = "$long" ]; then echo "PASS: a bolt held through 1,000 changes of damp and 100,000: the same $short bytes allocated"; else echo "FAIL: 1,000 changes of damp allocate '$short' bytes and 100,000 '$long'"; bad=1; fi
 make_ marks_checks $MARKS $PROOF "$N/programs/marks_checks.cap"
 "$N/build/marks_checks" || bad=1
 short=$(bytes marks_checks short); long=$(bytes marks_checks long)

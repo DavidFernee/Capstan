@@ -1100,6 +1100,59 @@ The same peg not wedged holds 0.4 to 1.6, or up to 4 times that if denser wood g
 - **Second hand:** the dovetails and the hammer were seen only in search extracts.
 - **Not for deciding how to fasten a real ship.**
 
+## Stage 4zf: held tight, and going slack (`lib/slack.cap`)
+
+A bolt's ring, a wedge and a swollen plank all hold by squeezing timber across its grain, and timber does not go on pressing back. A `Tight` follows one such squeeze day by day as the damp changes; `tighten` draws it up again. `squeeze_left` is the share left at a steady damp, `bolt_follows` how far the bolt's own stretch makes up for it, and `bites_after` how far a slack wedged peg slides before its spread end takes hold again.
+
+**Three causes, kept apart:**
+
+- **Slow giving,** from the Wood Handbook's [chapter on strength](https://www.fpl.fs.usda.gov/documnts/fplgtr/fplgtr190/chapter_05.pdf): 60 to 70% of the stress left after a few months, and as much give again as at first after several years. Faster out of doors, by [Eurocode 5's factors](https://help.masterseries.com/knowledge/article/2149).
+- **First drying.** The same chapter has green timber give four to six times as much as at first while it dries under load.
+- **Shrinking and crushing.** Timber shrinks away from what holds it. Swelling squeezes it harder only until it crushes, and what is crushed is looser when it dries.
+
+**A 20 mm iron bolt under a 50 mm ring in jarrah,** clenched as hard as the wood can bear, 7.2 MPa. What is left, MPa:
+
+| The timber | A month | A year | Five years | Ten years |
+|---|---|---|---|---|
+| Stays at 24% moisture | 4.8 | 3.1 | 1.9 | 1.5 |
+| Laid green, dries to 16% in a year, stays there | 2.4 | loose, 3.2 mm in 100 | the same | the same |
+| The same, drawn up each year | 2.4 | loose, 3.2 mm in 100 | 6.6 | 6.9 |
+
+| A year on, and drier by | Left, MPa | A 32 mm wedged peg slides, before it bites |
+|---|---|---|
+| Nothing | 3.1 | not at all |
+| 1 point | 1.4 | not at all |
+| 2 points | loose | 0.2 mm |
+| 3 points | loose | 1.7 mm |
+
+| Damp up and down once a year about 20%, by | Days a year the bolt is slack |
+|---|---|
+| 2 points | none |
+| 4 points | 52 |
+| 6 points | 98 |
+| 8 points | 121 |
+
+- **So drying slackens a bolt far more than time does.** Two points of drying undo a bolt clenched as hard as it can be. An iron bolt is so stiff that it follows the timber by only a hundredth of what the timber gives.
+- **Drawing up once the timber has dried is what lasts.** Drawn up while still green, it only goes slack again.
+- **A wedged peg goes slack too, but keeps its shape,** and holds again after sliding a millimetre or two.
+- **How much rests on guesses.** With jarrah half or twice as stiff across the grain, or no first drying at all, it takes 2 or 3 points of drying instead of 2, and the days in the 4-point row run from none to 113.
+
+**Against measurements, none of them used to set it.** All were read in search extracts or summaries, not in the papers themselves:
+
+| What was measured | Measured | Here |
+|---|---|---|
+| [A bridge deck in Alaska](https://research.fs.usda.gov/download/treesearch/5771.pdf) that stayed wet, 2½ years | under 18% lost | 27% |
+| [Decks laid at 20 to 30% moisture](https://www.woodcenter.org/wp-content/uploads/2018/08/ritte95a.pdf), drying, 18 months | up to 80% lost | all of it |
+| [Bolted softwood joints indoors](https://jwoodscience.springeropen.com/articles/10.1007/s10086-008-0985-1), a year | 23% left | 53% by slow giving alone |
+| The same, drawn up at three and six months | 66% left | 89% by slow giving alone |
+| [Light squeezes on Japanese cedar indoors](https://jwoodscience.springeropen.com/articles/10.1186/s10086-019-1802-8) | gone, some within 30 days | gone in 30 days, if the air dries it 3 points |
+
+- **Too pessimistic for both bridges.** The bolted joints lost more than slow giving explains. One loss by drying, set to make the first of them right, puts the second at 59% against 66.
+- **ASSUMED:** 400 MPa for jarrah across the grain; that timber gives across the grain as it does along it; that "a few months" is three and "several years" five; the bridges' bars, stiffness and shrinkage; the cedar's stiffness, shrinkage and drying; that first drying acts evenly from 30% to 12%, once only.
+- **Left out:** timber recovering when let go; its being softer when damp; heat; the squeeze spreading wider than the ring; the peg itself shrinking (`peg_grip` in stage 4zd has that); rust, rot and working, which have stages of their own.
+- **Not joined up yet:** `Fastened`, `Working` and `Mixed` still take a bolt's looseness as they are told it.
+- **Not for deciding how to fasten a real ship.**
+
 ## Stage 5: marks to be drawn (`lib/marks.cap`), and a demonstration
 
 A `Blemish` is what a renderer needs: what kind it is, how deep, wide and long, how high and broad the metal or fibre stands along its edges, the angle to the grain, whether the paint is cut through and how broad the bare strip is. Numbers only. Kinds: groove, flakes, dent, rubbed, crack, broken through, tear. Filling one in allocates nothing.
