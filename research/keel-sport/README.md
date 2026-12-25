@@ -60,13 +60,15 @@ Each ground knows its latitude and longitude and which way it faces, so the sun 
 
 ## A match
 
-![A contested mark](images/contested-mark.jpg)
+![A contested mark, held](images/contested-mark.jpg)
+
+![The same kick, punched away](images/spoil.jpg)
 
 ![A ruck contest in the centre](images/centre-ball-up.jpg)
 
 ![A tackle on the wing](images/tackle.jpg)
 
-`programs/match.sh LIST OUT.ppm W H SAMPLES` takes a picture of a moment. A list names a camera and, for each player, who she is, which of the football moves she is making, how far through it she is, and where she stands. `plays/` has a contested mark, a ball-up in the centre and a tackle on the wing. Two in a tackle or a ruck contest come from one piece of work in keel-physics (`football/takes`): give both the same place and turn, as moves 200 and 300 upwards, and they are kept as they were worked out. Keel's athletes dress and pose each player in a program of their own (`research/keel-athletes/football/match`) and write her to a file; this library stands her on the grass. The two cannot be one program: they share names, and together they pass the compiler's limit.
+`programs/match.sh LIST OUT.ppm W H SAMPLES` takes a picture of a moment. A list names a camera and, for each player, who she is, which of the football moves she is making, how far through it she is, and where she stands. `plays/` has a contested mark held, one punched away (`spoil.txt`), a ball-up in the centre and a tackle on the wing. Two in a tackle, a ruck contest or a contested mark come from one piece of work in keel-physics (`football/takes`): give both the same place and turn, as moves 200 and 300 upwards, and they are kept as they were worked out. Keel's athletes dress and pose each player in a program of their own (`research/keel-athletes/football/match`) and write her to a file; this library stands her on the grass. The two cannot be one program: they share names, and together they pass the compiler's limit.
 
 **Nobody goes through anybody.** Each file says what room its player takes up, as eighteen pills. Before a picture is drawn every pair is compared and moved over the ground until they only touch. Whole players move; limbs do not give way. That is for players who are bodies in `keel-physics`, whose step has the same rule.
 
