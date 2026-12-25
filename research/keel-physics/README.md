@@ -38,13 +38,14 @@ On a slope or a hill the ground's friction decides. Between two bodies it is the
 | `lib/contact` | Where two bodies touch; hills |
 | `lib/solve` | The blows that hold them apart |
 | `lib/world` | Slopes, hills, pins, who is near whom, bounces, sleep, the step, energy and checksum |
+| `programs/clear_checks` | That nothing goes through anything |
 | `lib/show` | Drawing. The engine does not use it |
 | `programs/` | Checks, timing, scenes, film and stills |
 | `VEHICLES.md` | The interface proposed for stage 4, for comment |
 
 ## Checked
 
-After `make native`: `research/keel-physics/check.sh`, about four minutes. 95 checks. For anything with a formula the tolerance, 100 parts in a million (ppm) at 240 steps a second, was fixed before the first run.
+After `make native`: `research/keel-physics/check.sh`, about four minutes. 163 checks. For anything with a formula the tolerance, 100 parts in a million (ppm) at 240 steps a second, was fixed before the first run.
 
 ### Stage 1
 
@@ -188,6 +189,34 @@ On the first run four checks failed. Three were real: numbers as small as a plan
 Mistakes the checks found, stage 1. The value of g typed into the tests was wrong by 5 ppm, which showed as an error in free fall that the method cannot have. And masses were first counted in units of the heaviest body, which overflowed with a marble beside a roller; each blow is now counted in units of the lighter body.
 
 Stage 2. Towers fell for four reasons, one behind another: blows were handed from step to step by the names of corners, which change when two outlines coincide; a corner outside an outline by a hundred-millionth of a metre was cut off, and its support with it; the choice of four places out of eight wavered; and easing out overlaps in haste shook the stack.
+
+## Nothing goes through anything
+
+At the end of every step no two things stand further into each other than a thing under load sinks in: 2 mm, or a tenth of a thin thing's half thickness. It is part of `w.step()`, for every body and all the ground. There is nothing to call and no way to turn it off, so what is drawn after a step is clear.
+
+What is moved by hand (a held body: a door, a person's limb) keeps the rule too. Ask for the place, step, then draw it where it got to:
+
+```
+w.carry(i,x,y,z);  w.step();          // move a held body there; it pushes loose things and stops at what will not move
+w.carry_pill(i,x,y,z,x2,y2,z2);       // a held pill, by the middles of its two round ends
+w.held_back(i);                       // then bodies[i].h1 h2 h3: how far it is from where it was asked to go, metres
+w.bodies[i].crew=7;                   // parts of one thing, such as one person, have one number and may overlap each other
+w.appear(i);                          // after put(): it was not there before, so it did not sweep through what lies between
+w.settle_now();                       // when something was put somewhere and is drawn before the next step
+```
+
+The usual blows stop nearly everything. Whatever is still too far in is moved apart. Where there is no room, what is in the way goes back to its place at the end of the step before, which was clear. What moves further than its own thickness in a step is followed along its way, so it cannot jump over a thin wall. A real touch is still a touch: fingers close on a rope and stay on its surface.
+
+`clear_checks` measures every pair of things after every step, not only those the engine thought were near: a door driven through a ball, a hand sent through a wall, a ball squeezed between a hand and a wall, two people walked into each other, balls at 200 m/s against a loose 4 mm sheet, and fifty things stirred by hand in a box for five seconds. With the rule taken out of `step()`, six of the ten checks fail.
+
+What it does not cover:
+
+- Two bodies that share a pin, and parts of one crew.
+- Held bodies that have never moved, among themselves and against the ground: a wall may be built of blocks that overlap.
+- What is drawn must fit inside its body. The engine knows the body, not the picture: a sleeve drawn outside the pill of an arm can still go through a wall.
+- Cloth, rope and water, which have their own programs, unless they are made of bodies here.
+- Things that begin inside each other with no room to part. `w.tangled` counts them, and it should be 0.
+- Moving something out of the way takes no account of its weight, so what is squeezed by hand can jump by a few millimetres.
 
 ## How it works
 

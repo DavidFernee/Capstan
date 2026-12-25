@@ -37,10 +37,11 @@ export struct Rigid {
     int kind;int radius;int half;int reach;Solid solid;                          // for touching: 1 ball, 2 pill, 3 flat faces; rounding; half its straight part; the ball it fits in
     List<int> wv;List<int> wn;List<int> wd;int fresh;                            // corners, face normals and edge directions along the world's axes, and the step they were worked out for
     int grip;int bounce;int roll;                 // friction and bounce, 0 to 1; rolling resistance, metres
-    bool asleep;int quiet;int root;int stirred;bool pinned;                      // at rest and left alone; steps it has been quiet; its heap; when it was last struck; has a pin
+    bool quick;bool asleep;int quiet;int root;int stirred;bool pinned;                      // at rest and left alone; steps it has been quiet; its heap; when it was last struck; has a pin
     int cx;int cy;int cz;int near;                // cell of the grid; how far it may go in this step, m
     int bvx;int bvy;int bvz;int bwx;int bwy;int bwz;                             // a push out of what it has sunk into: moves it, and is then forgotten
     int dx;int dy;int dz;                         // how far a bounce has set it back in this step, m
+    int crew;                                     // parts of one thing, such as a person, have the same number and do not push each other; 0: by itself
     int h1;int h2;int h3;                         // answers from the methods below, which allocate nothing
 
     bool fixed(){return self.held;}
@@ -68,6 +69,9 @@ export struct Rigid {
     // Newtons at a place r metres from its centre, both along the world's axes.
     void push_at(int rx,int ry,int rz,int x,int y,int z){self.push(x,y,z);
         self.twist(q_to_f(q_mul(f_to_q(ry),f_to_q(z))-q_mul(f_to_q(rz),f_to_q(y))),q_to_f(q_mul(f_to_q(rz),f_to_q(x))-q_mul(f_to_q(rx),f_to_q(z))),q_to_f(q_mul(f_to_q(rx),f_to_q(y))-q_mul(f_to_q(ry),f_to_q(x))));}
+    // Turn it so that its own z, which is the length of a pill or a drum, lies along x y z, by the shortest way from the world's z.
+    void along_z(int x,int y,int z){int l=f_length(x,y,z);if(l==0){return;}x=f_div(x,l);y=f_div(y,l);z=f_div(z,l);if(z< -F_ONE*9999/10000){self.tw=0;self.tx=A_ONE;self.ty=0;self.tz=0;self.adopt();return;}
+        int w=F_ONE+z;int n=f_length(-y,x,w);self.tw=f_div(w,n)*16;self.tx=f_div(-y,n)*16;self.ty=f_div(x,n)*16;self.tz=0;self.steady();self.steady();self.adopt();}
     int moment(){return f_most(q_mul(f_to_q(self.mass),self.k>>12),1);}           // the largest moment of inertia, kg m2, in science/real's numbers
 
     // h1 h2 h3: a place in the body, given along its own axes, as an arm from its centre along the world's.
@@ -143,7 +147,7 @@ export struct Rigid {
         self.bvx=0;self.bvy=0;self.bvz=0;self.bwx=0;self.bwy=0;self.bwz=0;}
     void halt(){self.vx=0;self.vy=0;self.vz=0;self.sx=0;self.sy=0;self.sz=0;self.wx=0;self.wy=0;self.wz=0;}
     void arrive(){self.px=self.ex;self.py=self.ey;self.pz=self.ez;self.adopt();}
-    void adopt(){self.qw=self.tw;self.qx=self.tx;self.qy=self.ty;self.qz=self.tz;self.face_();self.whirl();}
+    void adopt(){self.qw=self.tw;self.qx=self.tx;self.qy=self.ty;self.qz=self.tz;self.fresh=-1;self.face_();self.whirl();}
     void face_(){
         int w=self.qw;int x=self.qx;int y=self.qy;int z=self.qz;int one=A_ONE/2*A_ONE;
         self.m11=A_to_f(one-y*y-z*z);self.m12=A_to_f(x*y-w*z);self.m13=A_to_f(x*z+w*y);self.m21=A_to_f(x*y+w*z);self.m22=A_to_f(one-x*x-z*z);self.m23=A_to_f(y*z-w*x);self.m31=A_to_f(x*z-w*y);self.m32=A_to_f(y*z+w*x);self.m33=A_to_f(one-x*x-y*y);
@@ -176,7 +180,7 @@ Rigid body_(Form_ f,int kg,int k1,int k2,int k3){
     int ik=q_to_f(q_div(1<<K_BITS,k));int is=F_BITS;while(ik>=(1<<28)){ik=(ik+1)/2;is-=1;}
     if(ik<(1<<20)){ik=q_div(1<<K_BITS,k/1024);is+=12;}               // large bodies: more figures
     Rigid b=new Rigid{form:f,mass:kg,k1:k1,k2:k2,k3:k3,k:k,r1:r1,r2:r2,r3:r3,rm:rm,lo:lo,hi:hi,held:false,ik:ik,is:is,px:0,py:0,pz:0,vx:0,vy:0,vz:0,qw:A_ONE,qx:0,qy:0,qz:0,sx:0,sy:0,sz:0,wx:0,wy:0,wz:0,
-        m11:F_ONE,m12:0,m13:0,m21:0,m22:F_ONE,m23:0,m31:0,m32:0,m33:F_ONE,ax:0,ay:0,az:0,bx:0,by:0,bz:0,tw:A_ONE,tx:0,ty:0,tz:0,ex:0,ey:0,ez:0,kind:0,radius:0,half:0,reach:0,solid:round_solid(),wv:new List<int>(),wn:new List<int>(),wd:new List<int>(),fresh:-1,grip:si(6,10),bounce:0,roll:0,asleep:false,quiet:0,root:0,stirred:0,pinned:false,cx:0,cy:0,cz:0,near:0,bvx:0,bvy:0,bvz:0,bwx:0,bwy:0,bwz:0,dx:0,dy:0,dz:0,h1:0,h2:0,h3:0};
+        m11:F_ONE,m12:0,m13:0,m21:0,m22:F_ONE,m23:0,m31:0,m32:0,m33:F_ONE,ax:0,ay:0,az:0,bx:0,by:0,bz:0,tw:A_ONE,tx:0,ty:0,tz:0,ex:0,ey:0,ez:0,kind:0,radius:0,half:0,reach:0,solid:round_solid(),wv:new List<int>(),wn:new List<int>(),wd:new List<int>(),fresh:-1,grip:si(6,10),bounce:0,roll:0,quick:false,asleep:false,quiet:0,root:0,stirred:0,pinned:false,cx:0,cy:0,cz:0,near:0,bvx:0,bvy:0,bvz:0,bwx:0,bwy:0,bwz:0,dx:0,dy:0,dz:0,crew:0,h1:0,h2:0,h3:0};
     return b;
 }
 int ratio(int a,int b){return q_to_f(q_div(a,b));}
