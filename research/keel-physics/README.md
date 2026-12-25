@@ -38,6 +38,7 @@ On a slope or a hill the ground's friction decides. Between two bodies it is the
 | `lib/contact` | Where two bodies touch; hills |
 | `lib/solve` | The blows that hold them apart |
 | `lib/world` | Slopes, hills, pins, who is near whom, bounces, sleep, the step, energy and checksum |
+| `lib/spread`, `programs/spread_checks` | Sails and clothes kept clear of what they hang near |
 | `programs/clear_checks` | That nothing goes through anything |
 | `lib/show` | Drawing. The engine does not use it |
 | `programs/` | Checks, timing, scenes, film and stills |
@@ -45,7 +46,7 @@ On a slope or a hill the ground's friction decides. Between two bodies it is the
 
 ## Checked
 
-After `make native`: `research/keel-physics/check.sh`, about four minutes. 163 checks. For anything with a formula the tolerance, 100 parts in a million (ppm) at 240 steps a second, was fixed before the first run.
+After `make native`: `research/keel-physics/check.sh`, about four minutes. 170 checks. For anything with a formula the tolerance, 100 parts in a million (ppm) at 240 steps a second, was fixed before the first run.
 
 ### Stage 1
 
@@ -214,9 +215,29 @@ What it does not cover:
 - Two bodies that share a pin, and parts of one crew.
 - Held bodies that have never moved, among themselves and against the ground: a wall may be built of blocks that overlap.
 - What is drawn must fit inside its body. The engine knows the body, not the picture: a sleeve drawn outside the pill of an arm can still go through a wall.
-- Cloth, rope and water, which have their own programs, unless they are made of bodies here.
+- Rope and water, which have their own programs, unless they are made of bodies here. Cloth has its own rule, below.
 - Things that begin inside each other with no room to part. `w.tangled` counts them, and it should be 0.
 - Moving something out of the way takes no account of its weight, so what is squeezed by hand can jump by a few millimetres.
+
+### Sails and clothes
+
+`lib/spread.cap` keeps any cloth clear of ropes, spars, limbs and other cloth just before it is drawn, whether a solver moved it or it is only a drawn shape. It needs no other file.
+
+```
+Spread s=open_spread(25,17,false);  s.put(i,x,y,z);  s.hold(i);     // points in rows, 1/64 mm; hold what is laced or stitched
+Bars b=bars_();  int k=b.thing(-1);  b.bar(k,x,y,z,x2,y2,z2,r);   // a shroud, behind the sail; a limb is two or three bars
+int bad=s.clear_of(b);                                   // 0: nothing goes through; the points in s.x are where to draw it
+```
+
+- **The cloth yields, not the rope.** It is dented over what is in its way and the dent is spread, so that it looks laid against it. It lies at least half a millimetre off.
+- **It remembers sides.** A rope that jumps right across a sail between two frames takes the sail with it.
+- **Say which side a thing is on where you know**, as for shrouds: 1 or -1, by the way (next row) x (next column) points. With 0 the longer part of it decides, and that can be wrong for a sail braced hard round.
+- `clear_of` gives how many places it could not put right. What is held does not yield, so a corner made fast on the wrong side of a shroud cannot be put right: move the corner.
+- `goes_through(s,b)` counts places cut, worked out another way, for any program's checks.
+
+`spread_checks`: a sail braced round fifteen ways among eight shrouds and a stay was cut in six of them and is in none; a rope jumping 1.5 m through a sail; an arm out through its sleeve; a vest through a shirt in 153 places; and two sails through each other in 171. A sail of 425 points among nine ropes takes about 5 ms on one core of this cloud machine. Afterwards a second frame makes nothing new in memory.
+
+It is not a cloth solver: a dent takes no account of stretch, and the cloth's speed is not changed.
 
 ## How it works
 

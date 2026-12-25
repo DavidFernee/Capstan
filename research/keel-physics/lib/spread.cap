@@ -1,0 +1,115 @@
+// Keel physics: spread. Cloth of any kind, a sail or a sleeve, kept clear of ropes, spars, limbs and other cloth. For the moment before it is drawn.
+//
+//   Spread s=open_spread(cols,rows,false);   points in rows; true: the last column joins the first, as in a sleeve
+//   s.put(i,x,y,z);  s.hold(i);               where point i would be, 1/64 mm (MM_ to the millimetre); hold: laced or stitched there, it does not yield
+//   Bars b=bars_();
+//   int k=b.thing(0);                         a shroud, a mast, an arm. 0: the cloth finds which side of it it is on. 1 or -1: it is told, see below
+//   b.bar(k,x,y,z,x2,y2,z2,r);                as many round bars as it is made of, by the middles of their ends
+//   int bad=s.clear_of(b);                    now it lies against them and does not go through. 0, or how many places could not be put right
+//   s.x[i*3] ...                              where the points are now
+//
+// Every frame: put(), bar() again in the same order (b.again() empties them), clear_of(). The cloth remembers which side of each thing it was on, so a thing that moves
+// quickly cannot pass through it between two frames. A thing that has come clear of the cloth's edge is forgotten, and may come back on the other side.
+//
+// HOW. Along each bar, where it goes through the cloth is found, and the shorter part is taken to be the wrong side. The cloth there is moved over it by as much as it is wrong by,
+// the dent is spread into the cloth round it, and that is done again until nothing is wrong. It is the cloth that yields; a taut rope does not. Side 1 is the side that
+// (next row) x (next column) points to.
+//
+// NOT HERE: how the cloth moves. This only keeps what a solver or a drawn shape gives from being drawn through something. The dent takes no account of stretch.
+export const int MM_=64;const int N14=14;const int ALONG=1048576;const int GAP_=64;               // 1 mm between the cloth and what it lies against
+const int OVER_AGAIN=8;const int SPREADING=40;const int FINISHING=300;
+int most_sp(int a,int b){if(a>b){return a;}return b;}
+int least_sp(int a,int b){if(a<b){return a;}return b;}
+int size_sp(int a){if(a<0){return -a;}return a;}
+int root_sp(int a){if(a<=0){return 0;}int r=1;while(r*r<a&&r<2147483648){r=r*2;}for(int i=0;i<8;i+=1){r=(r+a/r)/2;}return r;}
+export struct Bars { List<int> at;List<int> of;List<int> told;                 // seven numbers for each bar; which thing it is of; what each thing was told
+    int thing(int side){self.told.push(side);return self.told.len()-1;}
+    void bar(int k,int x,int y,int z,int x2,int y2,int z2,int r){List<int> a=self.at;a.push(x);a.push(y);a.push(z);a.push(x2);a.push(y2);a.push(z2);a.push(r);self.of.push(k);}
+    void again(){self.at.clear();self.of.clear();self.told.clear();}
+    // The threads of another cloth, as one thing: it stays on one side of this, thick apart.
+    int cloth(Spread s,int side,int thick){int k=self.thing(side);for(int i=0;i<s.rows;i+=1){for(int j=0;j<s.cols;j+=1){int a=i*s.cols+j;if(i+1<s.rows){self.thread(k,s,a,a+s.cols,thick);}if(j+1<s.cols){self.thread(k,s,a,a+1,thick);if(i+1<s.rows){self.thread(k,s,a,a+s.cols+1,thick);}}else if(s.round){self.thread(k,s,a,i*s.cols,thick);if(i+1<s.rows){self.thread(k,s,a,(i+1)*s.cols,thick);}}}}return k;}
+    void thread(int k,Spread s,int a,int b,int thick){int p=a*3;int q=b*3;self.bar(k,s.x[p],s.x[p+1],s.x[p+2],s.x[q],s.x[q+1],s.x[q+2],thick);}
+}
+export Bars bars_(){return new Bars{at:new List<int>(),of:new List<int>(),told:new List<int>()};}
+// One three-cornered piece, and what is needed to say where a place is on it: 1/2^26 for each 1/64 mm.
+export struct Piece_ { int a;int b;int c;int nx;int ny;int nz;int ux;int uy;int uz;int vx;int vy;int vz;int wide_u;int wide_v;int wide_w; int ox;int oy;int oz; }
+Piece_ piece_sp(){return new Piece_{a:0,b:0,c:0,nx:0,ny:0,nz:0,ux:0,uy:0,uz:0,vx:0,vy:0,vz:0,wide_u:0,wide_v:0,wide_w:0,ox:0,oy:0,oz:0};}
+export struct Spread { int cols;int rows;bool round;List<int> x;List<bool> held;
+    List<int> moved;                                                            // how far each point was moved, x y z
+    List<int> dent;List<int> next_;List<int> way;List<int> asks;                 // how far along the way it stands; the way; and what is asked of the cloth, eight numbers each
+    List<int> side;                                                             // which side of each thing it was on last time; 0 not near it
+    List<int> found;List<int> lean;List<int> long_;List<int> into;List<int> out_;List<int> nearest;List<bool> amiss;List<int> far;     // kept from frame to frame, so that nothing new is made
+    Piece_ p;int from_;int to_;int h0;int h1;int deepest;int touches;            // deepest: furthest it was wrong, 1/64 mm; touches: places looked after
+    void put(int i,int x,int y,int z){self.x[i*3]=x;self.x[i*3+1]=y;self.x[i*3+2]=z;}
+    void hold(int i){self.held[i]=true;}
+    void forget(){self.side=new List<int>();}
+    int pieces(){int c=self.cols-1;if(self.round){c=self.cols;}return c*(self.rows-1)*2;}
+    void corners(int k){int c=self.cols-1;if(self.round){c=self.cols;}int q=k/2;int i=q/c;int j=q%c;int a=i*self.cols+j;int b=i*self.cols+(j+1)%self.cols;int e=a+self.cols;int f=b+self.cols;Piece_ p=self.p;if(k%2==0){p.a=a;p.b=e;p.c=f;}else{p.a=a;p.b=f;p.c=b;}}
+    // Ready to ask about piece k. False if it has no size.
+    bool take(int k){
+        self.corners(k);Piece_ p=self.p;List<int> x=self.x;int a=p.a*3;int b=p.b*3;int c=p.c*3;int ex=x[b]-x[a];int ey=x[b+1]-x[a+1];int ez=x[b+2]-x[a+2];int fx=x[c]-x[a];int fy=x[c+1]-x[a+1];int fz=x[c+2]-x[a+2];p.ox=x[a];p.oy=x[a+1];p.oz=x[a+2];
+        int big=most_sp(most_sp(most_sp(size_sp(ex),size_sp(ey)),size_sp(ez)),most_sp(most_sp(size_sp(fx),size_sp(fy)),size_sp(fz)));int s=0;while((big>>s)>16000){s+=1;}int nx=(ey>>s)*(fz>>s)-(ez>>s)*(fy>>s);int ny=(ez>>s)*(fx>>s)-(ex>>s)*(fz>>s);int nz=(ex>>s)*(fy>>s)-(ey>>s)*(fx>>s);
+        int t=0;while(((size_sp(nx)+size_sp(ny)+size_sp(nz))>>t)>1000000000){t+=1;}int l=root_sp((nx>>t)*(nx>>t)+(ny>>t)*(ny>>t)+(nz>>t)*(nz>>t));if(l<4){return false;}p.nx=((nx>>t)<<N14)/l;p.ny=((ny>>t)<<N14)/l;p.nz=((nz>>t)<<N14)/l;int area=l<<(t+2*s);
+        // Share of corner b at a place o: (o-a).(f x n)/area; of corner c: (o-a).(n x e)/area.
+        p.ux=over_sp(fy*p.nz-fz*p.ny,area);p.uy=over_sp(fz*p.nx-fx*p.nz,area);p.uz=over_sp(fx*p.ny-fy*p.nx,area);p.vx=over_sp(p.ny*ez-p.nz*ey,area);p.vy=over_sp(p.nz*ex-p.nx*ez,area);p.vz=over_sp(p.nx*ey-p.ny*ex,area);
+        p.wide_u=root_sp(p.ux*p.ux+p.uy*p.uy+p.uz*p.uz);p.wide_v=root_sp(p.vx*p.vx+p.vy*p.vy+p.vz*p.vz);int wx=p.ux+p.vx;int wy=p.uy+p.vy;int wz=p.uz+p.vz;p.wide_w=root_sp(wx*wx+wy*wy+wz*wz);return true;}
+    // The part of a bar that is over the piece, or within `about` of being over it: from_ to to_, and how high it is at each, h0 h1.
+    bool over(List<int> g,int o,int about){
+        Piece_ p=self.p;int ax=g[o]-p.ox;int ay=g[o+1]-p.oy;int az=g[o+2]-p.oz;int bx=g[o+3]-p.ox;int by=g[o+4]-p.oy;int bz=g[o+5]-p.oz;int u0=ax*p.ux+ay*p.uy+az*p.uz;int u1=bx*p.ux+by*p.uy+bz*p.uz;int v0=ax*p.vx+ay*p.vy+az*p.vz;int v1=bx*p.vx+by*p.vy+bz*p.vz;
+        self.from_=0;self.to_=ALONG;if(!self.cut_(u0+about*p.wide_u,u1+about*p.wide_u)||!self.cut_(v0+about*p.wide_v,v1+about*p.wide_v)){return false;}int w=67108864+about*p.wide_w;if(!self.cut_(w-u0-v0,w-u1-v1)){return false;}
+        self.h0=self.high(ax+share_sp(bx-ax,self.from_),ay+share_sp(by-ay,self.from_),az+share_sp(bz-az,self.from_));self.h1=self.high(ax+share_sp(bx-ax,self.to_),ay+share_sp(by-ay,self.to_),az+share_sp(bz-az,self.to_));return true;}
+    bool cut_(int a,int b){if(a<0&&b<0){return false;}if(a>=0&&b>=0){return true;}int t=(a>>8)*ALONG/most_sp(size_sp((a>>8)-(b>>8)),1);t=size_sp(t);if(a<0){self.from_=most_sp(self.from_,t);}else{self.to_=least_sp(self.to_,t);}return self.from_<=self.to_;}
+    int high(int x,int y,int z){return (x*self.p.nx+y*self.p.ny+z*self.p.nz)>>N14;}
+    // Is the piece within reach of the bar at all?
+    bool by(List<int> g,int o,int reach){List<int> x=self.x;Piece_ p=self.p;for(int k=0;k<3;k+=1){int a=x[p.a*3+k];int b=x[p.b*3+k];int c=x[p.c*3+k];int lo=least_sp(a,least_sp(b,c))-reach;int hi=most_sp(a,most_sp(b,c))+reach;if((g[o+k]<lo&&g[o+3+k]<lo)||(g[o+k]>hi&&g[o+3+k]>hi)){return false;}}return true;}
+    int across(){int m=0;List<int> x=self.x;for(int k=0;k<3;k+=1){int lo=x[k];int hi=lo;for(int i=1;i<self.held.len();i+=1){lo=least_sp(lo,x[i*3+k]);hi=most_sp(hi,x[i*3+k]);}m=most_sp(m,hi-lo);}return m;}
+    int clear_of(Bars b){
+        int n=b.of.len();int things=b.told.len();while(self.side.len()<things){self.side.push(0);}for(int i=0;i<self.moved.len();i+=1){self.moved[i]=self.x[i];}self.touches=0;self.deepest=0;int reach=self.across()/4;int bad=0;
+        for(int go=0;go<OVER_AGAIN;go+=1){bad=self.look(b,n,things,reach,go);if(bad==0){break;}self.stand();self.yield_();}
+        if(bad>0){bad=self.look(b,n,things,reach,OVER_AGAIN);}
+        for(int i=0;i<self.moved.len();i+=1){self.moved[i]=self.x[i]-self.moved[i];}return bad;}
+    // Which side of the cloth each thing is on, and what the cloth would have to do. How many places are wrong by more than half a millimetre.
+    int look(Bars b,int n,int things,int reach,int go){
+        List<int> g=b.at;int all=self.pieces();List<int> l=self.found;l.clear();List<int> lean=self.lean;lean.clear();for(int t=0;t<things;t+=1){lean.push(0);}List<int> long_=self.long_;long_.clear();for(int q=0;q<n;q+=1){long_.push(length_sp(g,q*7));}
+        for(int k=0;k<all;k+=1){self.corners(k);bool ready=false;for(int q=0;q<n;q+=1){int o=q*7;if(!self.by(g,o,reach)){continue;}if(!ready){if(!self.take(k)){break;}ready=true;}
+                if(!self.over(g,o,g[o+6]+GAP_)){continue;}if(size_sp(self.h0)>reach&&size_sp(self.h1)>reach){continue;}
+                l.push(k);l.push(q);l.push(self.from_);l.push(self.to_);l.push(self.h0);l.push(self.h1);bool flat=self.over(g,o,0);if(flat){l.push(self.from_);l.push(self.to_);l.push(self.h0);l.push(self.h1);}else{l.push(-1);l.push(0);l.push(0);l.push(0);}
+                if(flat){int h=(self.h0+self.h1)/2;int part=(((self.to_-self.from_)>>6)*(long_[q]>>4))>>10;if(h<0){part=-part;}int t=b.of[q];lean[t]=lean[t]+part;}}}
+        if(go==0){for(int t=0;t<things;t+=1){int s=self.side[t];if(b.told[t]!=0){s=b.told[t];}else if(lean[t]==0){s=0;}else if(s==0){s=1;if(lean[t]<0){s=-1;}}self.side[t]=s;}}
+        // Where each bar goes through to the wrong side, and where it comes back. If it does not go through at all, it is wrong only if the cloth nearest it says so: then it jumped.
+        List<int> into=self.into;List<int> out_=self.out_;List<int> nearest=self.nearest;List<bool> amiss=self.amiss;into.clear();out_.clear();nearest.clear();amiss.clear();for(int q=0;q<n;q+=1){into.push(ALONG+1);out_.push(-1);nearest.push(reach*4);amiss.push(false);}
+        for(int e=0;e<l.len();e+=10){int q=l[e+1];int s=self.side[b.of[q]];if(s==0||l[e+6]<0){continue;}int a=s*l[e+8];int c=s*l[e+9];int d=least_sp(size_sp(a),size_sp(c));if((a<0)!=(c<0)){d=0;int t=l[e+6]+(l[e+7]-l[e+6])*(size_sp(a)>>2)/most_sp((size_sp(a)>>2)+(size_sp(c)>>2),1);if(c<0){into[q]=least_sp(into[q],t);}else{out_[q]=most_sp(out_[q],t);}}if(d<nearest[q]){nearest[q]=d;amiss[q]=a<0&&c<0;}}
+        List<int> far=self.far;far.clear();for(int q=0;q<n;q+=1){int f=0;if(into[q]<=ALONG||out_[q]>=0){int a=into[q];int c=out_[q];if(a>ALONG){a=0;}if(c<0){c=ALONG;}if(c<a){a=0;c=ALONG;}f=least_sp(reach,share_sp(long_[q],c-a)+g[q*7+6]+GAP_);}else if(amiss[q]){f=least_sp(reach,nearest[q]*5/4+long_[q]/4+g[q*7+6]+GAP_);}far.push(f);}
+        // What each place asks: that the cloth there stands no higher than so much, on the side the bar is.
+        self.asks.clear();int bad=0;
+        for(int e=0;e<l.len();e+=10){int q=l[e+1];int s=self.side[b.of[q]];if(s==0){continue;}int o=q*7;int r=g[o+6]+GAP_;bool ready=false;
+            for(int end_=0;end_<2;end_+=1){int h=s*l[e+4+end_];if(h< -far[q]-r||h>reach){continue;}if(!ready){self.corners(l[e]);if(!self.take(l[e])){break;}ready=true;}
+                Piece_ p=self.p;int t=l[e+2+end_];int px=g[o]+share_sp(g[o+3]-g[o],t)-p.ox;int py=g[o+1]+share_sp(g[o+4]-g[o+1],t)-p.oy;int pz=g[o+2]+share_sp(g[o+5]-g[o+2],t)-p.oz;int v=(px*p.ux+py*p.uy+pz*p.uz)>>14;int w=(px*p.vx+py*p.vy+pz*p.vz)>>14;v=most_sp(0,least_sp(v,4096));w=most_sp(0,least_sp(w,4096-v));
+                if(r-h>GAP_/2){bad+=1;self.deepest=most_sp(self.deepest,r-h);}List<int> k=self.asks;k.push(p.a);k.push(p.b);k.push(p.c);k.push(4096-v-w);k.push(v);k.push(w);k.push(h-r);k.push(s);}}
+        self.touches=self.asks.len()/8;return bad;}
+    // How far each point yields along the way it stands, so that every place has what it asks. The dent is spread wide first, and then only what is still short is made good.
+    void yield_(){
+        List<int> d=self.dent;List<int> n=self.next_;for(int i=0;i<d.len();i+=1){d[i]=0;}List<int> k=self.asks;
+        for(int r=0;r<SPREADING+FINISHING;r+=1){bool more=false;if(r<SPREADING&&r>0){self.ease(d,n);}
+            for(int e=0;e<k.len();e+=8){int s=k[e+7];int a=k[e];int b=k[e+1];int c=k[e+2];int u=k[e+3];int v=k[e+4];int w=k[e+5];int short_=s*((u*d[a]+v*d[b]+w*d[c])>>12)-k[e+6];if(short_<=2){continue;}
+                if(self.held[a]){u=0;}if(self.held[b]){v=0;}if(self.held[c]){w=0;}int whole=(u*u+v*v+w*w)>>12;if(whole<40){continue;}more=true;int by_=-s*(short_+1)*4096/whole;d[a]=d[a]+((u*by_)>>12);d[b]=d[b]+((v*by_)>>12);d[c]=d[c]+((w*by_)>>12);}
+            if(!more){break;}}
+        List<int> x=self.x;List<int> w=self.way;for(int i=0;i<d.len();i+=1){if(d[i]==0){continue;}int o=i*3;x[o]=x[o]+((w[o]*d[i])>>N14);x[o+1]=x[o+1]+((w[o+1]*d[i])>>N14);x[o+2]=x[o+2]+((w[o+2]*d[i])>>N14);}}
+    void stand(){List<int> w=self.way;for(int i=0;i<w.len();i+=1){w[i]=0;}for(int k=0;k<self.pieces();k+=1){if(!self.take(k)){continue;}Piece_ p=self.p;for(int c=0;c<3;c+=1){int i=p.a;if(c==1){i=p.b;}if(c==2){i=p.c;}w[i*3]=w[i*3]+p.nx;w[i*3+1]=w[i*3+1]+p.ny;w[i*3+2]=w[i*3+2]+p.nz;}}
+        for(int i=0;i<w.len();i+=3){int l=root_sp(w[i]*w[i]+w[i+1]*w[i+1]+w[i+2]*w[i+2]);if(l>0){for(int k=0;k<3;k+=1){w[i+k]=(w[i+k]<<N14)/l;}}}}
+    // Each point goes half way to the mean of those beside it.
+    void ease(List<int> m,List<int> n){int c=self.cols;int r=self.rows;for(int i=0;i<r;i+=1){for(int j=0;j<c;j+=1){int o=i*c+j;n[o]=m[o];if(self.held[o]){continue;}int s=0;int w=0;if(i>0){s+=m[o-c];w+=1;}if(i+1<r){s+=m[o+c];w+=1;}if(j>0){s+=m[o-1];w+=1;}else if(self.round){s+=m[o+c-1];w+=1;}if(j+1<c){s+=m[o+1];w+=1;}else if(self.round){s+=m[o-c+1];w+=1;}n[o]=(m[o]+s/w)/2;}}
+        for(int o=0;o<m.len();o+=1){m[o]=n[o];}}
+}
+int over_sp(int a,int area){int s=26-N14;return ((a<<8)/most_sp(area>>(s-8),1));}
+int share_sp(int a,int t){return (a*t)>>20;}
+int length_sp(List<int> g,int o){int x=(g[o+3]-g[o])>>4;int y=(g[o+4]-g[o+1])>>4;int z=(g[o+5]-g[o+2])>>4;return root_sp(x*x+y*y+z*z)<<4;}
+export Spread open_spread(int cols,int rows,bool round_){int n=cols*rows;return new Spread{cols:cols,rows:rows,round:round_,x:new List<int>(n*3,0),held:new List<bool>(n,false),moved:new List<int>(n*3,0),dent:new List<int>(n,0),next_:new List<int>(n,0),asks:new List<int>(),found:new List<int>(),lean:new List<int>(),long_:new List<int>(),into:new List<int>(),out_:new List<int>(),nearest:new List<int>(),amiss:new List<bool>(),far:new List<int>(),way:new List<int>(n*3,0),side:new List<int>(),p:piece_sp(),from_:0,to_:0,h0:0,h1:0,deepest:0,touches:0};}
+// For checks, and worked out another way: how many times the middle of a bar goes through a piece of the cloth. By the sizes, with their signs, of the four-cornered solids between them.
+int solid_sp(int ax,int ay,int az,int bx,int by,int bz,int cx,int cy,int cz){return ax*((by*cz-bz*cy)>>10)+ay*((bz*cx-bx*cz)>>10)+az*((bx*cy-by*cx)>>10);}
+bool same_sp(int a,int b,int c){return (a>=0&&b>=0&&c>=0)||(a<=0&&b<=0&&c<=0);}
+export int goes_through(Spread s,Bars b){int n=0;List<int> x=s.x;List<int> g=b.at;for(int k=0;k<s.pieces();k+=1){s.corners(k);int p=s.p.a*3;int q=s.p.b*3;int r=s.p.c*3;for(int i=0;i<b.of.len();i+=1){int o=i*7;if(!s.by(g,o,0)){continue;}
+        int ax=x[p]-g[o];int ay=x[p+1]-g[o+1];int az=x[p+2]-g[o+2];int bx=x[q]-g[o];int by=x[q+1]-g[o+1];int bz=x[q+2]-g[o+2];int cx=x[r]-g[o];int cy=x[r+1]-g[o+1];int cz=x[r+2]-g[o+2];int dx=(g[o+3]-g[o]);int dy=(g[o+4]-g[o+1]);int dz=(g[o+5]-g[o+2]);
+        int start=solid_sp(ax,ay,az,bx,by,bz,cx,cy,cz);int end_=solid_sp(ax-dx,ay-dy,az-dz,bx-dx,by-dy,bz-dz,cx-dx,cy-dy,cz-dz);if((start>0)==(end_>0)){continue;}
+        if(same_sp(solid_sp(dx,dy,dz,ax,ay,az,bx,by,bz),solid_sp(dx,dy,dz,bx,by,bz,cx,cy,cz),solid_sp(dx,dy,dz,cx,cy,cz,ax,ay,az))){n+=1;}}}
+    return n;}

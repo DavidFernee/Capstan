@@ -49,7 +49,7 @@ The ground is a deep, even, springy block under a round foot (Lysmer and Richart
 
 | 5,000 N coming and going in 12 ms on 100 cm2, heard at 1 m | Sinks | Loudest | Figures |
 |---|---|---|---|
-| Firm loess | 0.13 mm | 0.033 Pa | measured, in China |
+| Firm loess | 0.13 mm | 0.033 Pa | measured at Beersheba, over the top 12 m |
 | Loess trodden to dust | 1.06 mm | 0.27 Pa | **supposed** |
 | Dry sand | 0.40 mm | 0.10 Pa | **supposed** |
 | Rolled gravel | 0.19 mm | 0.049 Pa | **supposed** |

@@ -6,11 +6,12 @@ set -eu
 cd "$(dirname "$0")/../.."; N=research/keel-physics; mkdir -p "$N/build"
 . "$N/sources.sh"
 make_() { out=$1; shift; build/capstanc-native native --strict --release --root . --rt lib/native/rt.cap -o "$N/build/$out" "$@"; chmod 700 "$N/build/$out"; }
-make_ checks $TESTS "$N/programs/checks.cap"; make_ memory $TESTS "$N/programs/memory.cap"; make_ past_the_edge $TESTS "$N/programs/past_the_edge.cap"; make_ contact_checks $TESTS "$N/programs/contact_checks.cap"; make_ pace $TESTS "$N/programs/pace.cap"; make_ clear_checks $TESTS "$N/programs/clear_checks.cap"; make_ timber_checks $TESTS $SHIP "$N/programs/timber_checks.cap"; make_ sprung_checks $TESTS $SHIP "$N/programs/sprung_checks.cap"
+make_ checks $TESTS "$N/programs/checks.cap"; make_ memory $TESTS "$N/programs/memory.cap"; make_ past_the_edge $TESTS "$N/programs/past_the_edge.cap"; make_ contact_checks $TESTS "$N/programs/contact_checks.cap"; make_ pace $TESTS "$N/programs/pace.cap"; make_ clear_checks $TESTS "$N/programs/clear_checks.cap"; make_ spread_checks $TESTS "$N/lib/spread.cap" "$N/programs/spread_checks.cap"; make_ timber_checks $TESTS $SHIP "$N/programs/timber_checks.cap"; make_ sprung_checks $TESTS $SHIP "$N/programs/sprung_checks.cap"
 bad=0
 "$N/build/checks" || bad=1
 "$N/build/contact_checks" || bad=1
 "$N/build/clear_checks" || bad=1
+"$N/build/spread_checks" || bad=1
 "$N/build/sprung_checks" || bad=1
 "$N/build/timber_checks" || bad=1
 # Memory: a hundred times as many steps must allocate not one byte more.
@@ -21,6 +22,9 @@ else echo "FAIL: 200 steps allocate '$short' bytes and 20,000 '$long'"; bad=1; f
 short=$(bytes clear_checks short); long=$(bytes clear_checks long)
 if [ -n "$short" ] && [ "$short" = "$long" ]; then echo "PASS: things stirred by hand in a box, 100 steps and 1,500: the same $short bytes allocated"
 else echo "FAIL: things stirred by hand, 100 steps allocate '$short' bytes and 1,500 '$long'"; bad=1; fi
+short=$(bytes spread_checks short); long=$(bytes spread_checks long)
+if [ -n "$short" ] && [ "$short" = "$long" ]; then echo "PASS: a sail kept clear of its rigging, 5 frames and 40: the same $short bytes allocated"
+else echo "FAIL: a sail kept clear of its rigging, 5 frames allocate '$short' bytes and 40 '$long'"; bad=1; fi
 short=$(bytes timber_checks short); long=$(bytes timber_checks long)
 if [ -n "$short" ] && [ "$short" = "$long" ]; then echo "PASS: a ship along a pile, 4,000 steps and 12,000: the same $short bytes allocated"
 else echo "FAIL: a ship along a pile, 4,000 steps allocate '$short' bytes and 12,000 '$long'"; bad=1; fi
