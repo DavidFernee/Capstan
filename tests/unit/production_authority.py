@@ -27,6 +27,12 @@ ROOT = os.path.abspath(sys.argv[1]) if len(sys.argv) > 1 else os.path.dirname(os
 sys.path.insert(0, os.path.join(ROOT, "tests", "lsp"))
 import sessions  # noqa: E402  (the LSP test client)
 
+# Every Capstan program is linked as it ships, by tools/capstan-cc (static-pie against musl on
+# Linux, the hardened runtime on macOS): one linked any other way refuses to run. CC, if set,
+# names the C compiler under it.
+# CAPSTAN_TEST_LINK (tests/coverage.py) names a linker that itself goes through tools/capstan-cc.
+CAPSTAN_LINK = os.environ.get("CAPSTAN_TEST_LINK") or os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "tools", "capstan-cc")
+
 PROGRAM = r'''int main() {
     CSource c = "int " + c_ident("cv_x_", "y") + ";\n";
     List<CSource> parts = new List<CSource>();
@@ -107,7 +113,7 @@ def main():
                                        "verification/ccam_native_x64.cap", "verification/ccam_direct_elf.cap", "tools/native_driver.cap"],
             "native_aggregate_driver": common + ["verification/ccam_aggregate_native_checked_entry.cap", "tools/native_aggregate_driver.cap"],
         }
-        cc = os.environ.get("CC", "cc")
+        cc = CAPSTAN_LINK
         for name, srcs in drivers.items():
             c, exe = os.path.join(work, name + ".c"), os.path.join(work, name)
             code, out = run([capstanc, "build", "-o", c] + [os.path.join(ROOT, f) for f in srcs])
