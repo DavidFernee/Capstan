@@ -20,7 +20,7 @@ export bool is_black(int midi){int k=midi%12;return k==1||k==3||k==6||k==8||k==1
 export int key_at(int midi){int white=0;for(int i=LOWEST;i<midi;i+=1){if(!is_black(i)){white+=1;}}if(is_black(midi)){return white*KEY_WIDE-KEY_WIDE/2;}return white*KEY_WIDE;}
 // A note, and how its finger must lie to be over its key (three wishes) or pressing it (three more), as the arm passes from from_ by arm to to_.
 export struct Note_ { int at_;int long_;int written;int aim;int deep;int hover;int want;int hit;int off_;       // what practice has taught (lib/practice): how far to one side to aim, tenths of a millimetre; how much further to press, and to stay clear, 1024ths; how hard the key should be struck, mm/s; how hard it was; how far off its middle
-    int midi;int finger;List<Wish> lie;bool quiet;int arm;int from_;int to_;int ahead;bool done;int heard;       // at_: when it is due, ms; heard: when it sounded; quiet: to be put down without sounding
+    int midi;int finger;List<Wish> lie;bool quiet;int arm;int from_;int to_;int ahead;bool done;int heard;int takes;       // takes: how long a quiet finger is about it, ms; at_: when it is due, ms; heard: when it sounded; quiet: to be put down without sounding
     // Joint j's angle when the arm is at a and the finger is pressed down by press, 0 to 1024.
     int angle(int j,int a,int press){int k=0;int u=0;int first=self.arm-self.from_;int then=self.to_-self.arm;int go=a-self.arm;
         bool before=(first>0&&go<0)||(first<0&&go>0);if(first==0){before=false;}
@@ -49,7 +49,7 @@ export struct Part_ { List<Held_> touch_;int side;int way;List<Note_> n;LivingHa
         for(int f=0;f<5;f+=1){int last=-1;int next=-1;for(int i=0;i<l.len();i+=1){if(l[i].finger!=f+1){continue;}if(l[i].at_-l[i].ahead<=t){last=i;}else{next=i;break;}}
             int from=2;int to=6;if(f>0){from=knuckle(f-1);to=from+4;}if(last<0&&next<0){continue;}
             int press=0;int go=1024;if(last<0){last=next;}
-            else{Note_ o=l[last];int soon=46;if(o.quiet){soon=QUIETLY;}int up=o.at_+o.long_;if(next>=0){int clear_=90;if(self.way==CHORDS){clear_=AGAIN;if(f==0){clear_+=50;}}up=m_min(up,l[next].at_-l[next].ahead-clear_);}
+            else{Note_ o=l[last];int soon=46;if(o.quiet){soon=o.takes;}int up=o.at_+o.long_;if(next>=0){int clear_=90;if(self.way==CHORDS){clear_=AGAIN;if(f==0){clear_+=50;}}up=m_min(up,l[next].at_-l[next].ahead-clear_);}
                 int hold=1024;if(self.way==OCTAVES){hold-=(1024-HELD_FOR)*eased_to(t-o.at_-30,120)/1024;}if(t<up){press=hold*eased_to(t-o.at_+o.ahead,soon)/1024;}else{press=hold*(1024-eased_to(t-up,45))/1024;}         // once the key is down it is only kept down
                 go=0;if(next>=0&&t>=up+45){go=eased_to(t-up-45,m_clamp(l[next].at_-l[next].ahead-up-45,40,190));}else if(next<0){next=last;}}      // and at once towards its next key: this is what takes the thumb under
             if(next<0){next=last;}
@@ -97,7 +97,7 @@ int ease_y(int finger,int way){if(way>0){if(finger==1){return -830;}if(finger==2
 // How far to its thumb's side, and to the other, a finger can be asked to strike, tenths of a millimetre from the hand's middle line.
 int reach_in(int finger){if(finger==1){return 950;}if(finger==2){return 480;}if(finger==3){return 220;}if(finger==4){return -60;}return -300;}
 int reach_out(int finger){if(finger==1){return 220;}if(finger==2){return 20;}if(finger==3){return -200;}if(finger==4){return -480;}return -720;}
-void note_(List<Note_> l,int at_,int long_,int midi,int finger){l.push(new Note_{at_:at_,long_:long_,written:long_,aim:0,deep:0,hover:0,want:0,hit:0,off_:0,midi:midi,finger:finger,lie:new List<Wish>(),quiet:false,arm:0,from_:0,to_:0,ahead:AHEAD,done:false,heard:0});}
+void note_(List<Note_> l,int at_,int long_,int midi,int finger){l.push(new Note_{at_:at_,long_:long_,written:long_,aim:0,deep:0,hover:0,want:0,hit:0,off_:0,midi:midi,finger:finger,lie:new List<Wish>(),quiet:false,arm:0,from_:0,to_:0,ahead:AHEAD,done:false,heard:0,takes:QUIETLY});}
 export List<int> numbers_(string s){List<int> l=new List<int>();int n=0;for(int i=0;i<s.len();i+=1){if(s.at(i)==32){l.push(n);n=0;}else{n=n*10+s.at(i)-48;}}l.push(n);return l;}
 // A bar of semiquavers: up, or down.
 void bar_(List<Note_> l,string s,int bar,int beat,int third){List<int> w=numbers_(s);int n=w.len();bool up=n==15;int first=16-n;for(int i=0;i<n;i+=1){int k=(i+first)%4;int f=0;if(up){if(k==0){f=5;}if(k==1){f=1;}if(k==2){f=2;}if(k==3){f=third;}}else{if(k==0){f=5;}if(k==1){f=third;}if(k==2){f=2;}if(k==3){f=1;}}note_(l,(bar*16+i+first)*beat/4+LEAD_IN,beat/4+12,w[i],f);}}
@@ -110,10 +110,12 @@ export const int LEAD_IN=900;
 export void play_note(List<Note_> l,int at_,int midi,int finger,int long_){note_(l,at_,long_,midi,finger);}
 export Pianist duet(List<Note_> left_,List<Note_> right_,int beat,int strength){Bones b=bones(BIG,980);List<int> at_=new List<int>();for(int i=0;i<KEYS;i+=1){at_.push(key_at(i+LOWEST));}List<Part_> parts=new List<Part_>();parts.push(part_(b,0,CHORDS,left_,strength));parts.push(part_(b,1,CHORDS,right_,strength));
     return new Pianist{presses:new List<Press_>(),keys:keyboard_(false),parts:parts,t:0,beat:beat,bars:1,blows:new List<Blow>(),struck:0,wrong:0,due:left_.len()+right_.len(),b:b,close_:new List<Held_>(),close_x:at_};}
+// Working out a scale shortens its notes, so it is given its own.
+List<Note_> same_notes(List<Note_> l){List<Note_> m=new List<Note_>();for(int i=0;i<l.len();i+=1){note_(m,l[i].at_,l[i].long_,l[i].midi,l[i].finger);}return m;}
 // The same for one hand. `into`: how far, in tenths of a millimetre, the whole hand goes in towards the black keys to press one; or AS_A_LINE, carried as in a scale.
 export const int AS_A_LINE=-1;
 const int GONE_IN=170;
-export Pianist one_hand(List<Note_> left_,List<Note_> right_,int beat,int into){Pianist p=run_of(left_,right_,beat,1000);if(into==AS_A_LINE){return p;}Bones b=bones(BIG,980);p.b=b;List<Part_> l=new List<Part_>();if(left_.len()>0){l.push(part_close(b,0,CHORDS,left_,1000,BUNCH,into));}if(right_.len()>0){l.push(part_close(b,1,CHORDS,right_,1000,BUNCH,into));}Part_ q=l[0];q.shy=true;p.parts=l;
+export Pianist one_hand(List<Note_> left_,List<Note_> right_,int beat,int into){if(into==AS_A_LINE){return run_of(left_,right_,beat,1000);}Pianist p=run_of(same_notes(left_),same_notes(right_),beat,1000);Bones b=bones(BIG,980);p.b=b;List<Part_> l=new List<Part_>();if(left_.len()>0){l.push(part_close(b,0,CHORDS,left_,1000,BUNCH,into));}if(right_.len()>0){l.push(part_close(b,1,CHORDS,right_,1000,BUNCH,into));}Part_ q=l[0];q.shy=true;p.parts=l;
     // Its muscles wake above the keys, before it comes to them: a hand still limp would fall on them.
     List<Held_> air=new List<Held_>();for(int t=0;t<400;t+=1){if(t%2==0){q.k.order(q.h,q.wanted(0),2);}q.h.live(air);}return p;}
 // One hand, or two together, playing scales and other single lines, one note after another, each joined to the next. A hand with nothing to play is left out.

@@ -5,13 +5,19 @@
 // The passages are figures XL to LXVI of C. P. E. Bach's Versuch (1753), read from lib/bach_passages in keel-movement (#1366). The left hand
 // plays at the pitch he wrote. A hand can be carried in two ways: evenly, as for a scale, or from chord to chord. A single line may go better
 // either way, and a wide chord may want the whole hand further in towards the black keys, so all are for the caller to try: IN_A_LITTLE, WELL_IN and
-// AS_A_LINE. Where he has one finger take over a key from another, that finger goes down without a sound.
+// AS_A_LINE. Where he has one finger take over a key from another, that finger goes down while the first still
+// holds the key, and the first may not let go until it is there; the key is not to come up between them.
 export bool has_chords(Passage q){List<KeyTouch> l=q.touches;for(int i=0;i<l.len();i+=1){for(int j=0;j<i;j+=1){if(l[j].at+l[j].lasts>l[i].at){return true;}}}return false;}
 export int passage_lasts(Passage q,int step){int t=0;for(int i=0;i<q.touches.len();i+=1){KeyTouch k=q.touches[i];t=m_max(t,(k.at-q.touches[0].at+k.lasts)*step);}return LEAD_IN+t+300;}
 export Pianist passage_once(Passage q,int step,int into){List<Note_> n=new List<Note_>();List<KeyTouch> l=q.touches;int quiet_=0;for(int i=0;i<l.len();i+=1){KeyTouch k=l[i];int long_=k.lasts*step+12;
         // A key that is wanted again, or a finger that is, must first come up.
         for(int j=i+1;j<l.len();j+=1){if(l[j].at>k.at&&l[j].struck>0&&(l[j].note==k.note||l[j].finger==k.finger)){long_=m_min(long_,(l[j].at-k.at)*step-LETS_GO);}}
-        play_note(n,LEAD_IN+(k.at-l[0].at)*step,k.note,k.finger,long_);if(k.struck==0){n[i].quiet=true;quiet_+=1;}}
+        play_note(n,LEAD_IN+(k.at-l[0].at)*step,k.note,k.finger,long_);if(k.struck==0){takes_over(n,i);quiet_+=1;}}
     List<Note_> none_=new List<Note_>();List<Note_> left_=n;List<Note_> right_=none_;if(q.hand==HAND_RIGHT){left_=none_;right_=n;}Pianist p=one_hand(left_,right_,step*4,into);p.due-=quiet_;return p;}
+// The last note takes its key over from the finger that has it.
+void takes_over(List<Note_> n,int i){Note_ o=n[i];o.quiet=true;o.takes=TAKING;for(int j=i-1;j>=0;j-=1){if(n[j].midi==o.midi){n[j].long_=o.at_-n[j].at_+BOTH;return;}}}
+// Whether every key that was taken over stayed down from before the second finger was due until it had held it alone for a while.
+export int let_up(Pianist p){int bad=0;for(int s=0;s<p.parts.len();s+=1){List<Note_> n=p.parts[s].n;for(int i=0;i<n.len();i+=1){Note_ o=n[i];if(!o.quiet){continue;}bool kept=false;for(int j=0;j<p.presses.len();j+=1){Press_ q=p.presses[j];if(q.midi==o.midi&&q.from<o.at_&&(q.to<0||q.to>=o.at_+m_min(BOTH+100,o.written))){kept=true;}}if(!kept){bad+=1;}}}return bad;}
+const int TAKING=120;const int BOTH=230;          // ms: how long the second finger is about it; how long both are down
 const int LETS_GO=90;
 export const int IN_A_LITTLE=100;export const int WELL_IN=450;          // how far in the hand goes for a black key, tenths of a millimetre

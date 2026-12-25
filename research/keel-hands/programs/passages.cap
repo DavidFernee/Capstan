@@ -2,15 +2,16 @@
 //
 // Every EVERYth of the 295 passages from FIRST, STEP ms a sixteenth, practised for up to ROUNDS rounds or until it has no fault; the best round
 // is counted. The hand first tries going a little way in towards the black keys and a long way, and for a single line being carried as for a
-// scale, and goes on with whichever went best.
+// scale, and goes on with whichever went best. How long the notes are held is told but not counted as a fault, except where one finger is to
+// take a key over from another without its coming up.
 int figure_of(Tainted a,int most){for(int i=0;i<=most;i+=1){if(a==$"{i}"){return i;}}return -1;}
 int main(){List<Tainted> a=args(4,8,32);if(a.len()!=4){return 2;}int step=figure_of(a[0],900);int first=figure_of(a[1],400);int every=figure_of(a[2],400);int rounds=figure_of(a[3],60);if(step<120||first<0||every<1||rounds<1){return 2;}
-    List<Passage> l=bach_passages();int struck=0;int due=0;int wrong=0;int clean=0;int many=0;
+    List<Passage> l=bach_passages();int struck=0;int due=0;int wrong=0;int clean=0;int many=0;int kept=0;int apart=0;
     for(int i=first;i<l.len();i+=every){Passage q=l[i];string who="right";if(q.hand==HAND_LEFT){who="left ";}int ends=passage_lasts(q,step);int best=IN_A_LITTLE;Pianist s=passage_once(q,step,IN_A_LITTLE);s.run(ends);string how=$" {s.struck}-{s.wrong}";
         List<int> ways=new List<int>();ways.push(WELL_IN);if(!has_chords(q)){ways.push(AS_A_LINE);}
         for(int w=0;w<ways.len();w+=1){if(s.struck==s.due&&s.wrong==0){break;}Pianist z=passage_once(q,step,ways[w]);z.run(ends);string named=" further in";if(ways[w]==AS_A_LINE){named=" as a line";}how=how+$"{named} {z.struck}-{z.wrong}";if(marks(z)>marks(s)){s=z;best=ways[w];}}
         Lesson l2=lesson(passage_once(q,step,best));Pianist now=s;for(int r=0;r+1<rounds;r+=1){if(s.struck==s.due&&s.wrong==0){break;}learn(now,l2,r);now=passage_once(q,step,best);taught(now,l2);now.run(ends);how=how+$" {now.struck}-{now.wrong}";if(marks(now)>marks(s)){s=now;}}
-        struck+=s.struck;due+=s.due;wrong+=s.wrong;many+=1;if(s.struck==s.due&&s.wrong==0){clean+=1;}
-        string bad="";List<Note_> n=s.parts[0].n;for(int j=0;j<n.len();j+=1){if(!n[j].done&&!n[j].quiet){bad=bad+$" missed {n[j].midi} by {n[j].finger} off {n[j].off_}";}}for(int j=0;j<s.blows.len();j+=1){Blow b=s.blows[j];if(!b.meant){bad=bad+$" also {b.midi} at {(b.at_-LEAD_IN+step/2)/step} by {b.finger}";}}
-        println($"row {i} figure {q.figure} part {q.part} way {q.way} {who} {s.struck} of {s.due}, {s.wrong} others{how}{bad}");}
-    println($"{many} passages: {struck} of {due} notes, {wrong} other keys, {clean} without a fault");return 0;}
+        struck+=s.struck;due+=s.due;wrong+=s.wrong;many+=1;int up=let_up(s);int held=s.held(0);kept+=held;apart+=up;if(s.struck==s.due&&s.wrong==0&&up==0){clean+=1;}
+        string bad="";if(up>0){bad=" a key taken over came up between the fingers";}List<Note_> n=s.parts[0].n;for(int j=0;j<n.len();j+=1){if(!n[j].done&&!n[j].quiet){bad=bad+$" missed {n[j].midi} by {n[j].finger} off {n[j].off_}";}}for(int j=0;j<s.blows.len();j+=1){Blow b=s.blows[j];if(!b.meant){bad=bad+$" also {b.midi} at {(b.at_-LEAD_IN+step/2)/step} by {b.finger}";}}
+        println($"row {i} figure {q.figure} part {q.part} way {q.way} {who} {s.struck} of {s.due}, {s.wrong} others, held {held}%{how}{bad}");}
+    println($"{many} passages: {struck} of {due} notes, {wrong} other keys, {clean} without a fault; notes held for {kept/m_max(many,1)}% of their time; {apart} keys came up while a finger took over");return 0;}
