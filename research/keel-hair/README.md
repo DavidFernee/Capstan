@@ -170,7 +170,7 @@ These were read as abstracts, single pages or extracts, not whole papers.
 | Curls put in with heat, after two hours | 99% left at 30% humidity, 69% at 72%, 6% at 86%, none at 100%. This follows from our own times above; it is not evidence for them |
 | The catalogue | No two styles alike, no two described alike |
 | Eight types in eleven weathers | No lock stretched by more than 4%; fewer than one joint in 500 more than 3 mm inside the smoothed head of `lib/scalp`, which the solid then puts right |
-| Nine natural colours, by the colour meter | Within 2 of the range measured on real heads: L\* 17 to 54 here, 16.4 to 53.2 there. White is not in that study |
+| Nine natural colours, by the colour meter | Within 2 of the range measured on real heads: L\* 17 to 52 here, 16.4 to 53.2 there. White is not in that study |
 | Ten colours lit by a sky, then by lamps | As light either way, to 4 of L\*. None sends back more light than it gets |
 | Hair through the body, each piece of each hair against each triangle: eight styles, types and people, still and in a gale | None of 113,894. The first 1.5 mm is let off, where a hair leaves the skin |
 | All 46 beards, on six people, in still air and in a wind | Each grows, no two alike, and no hair of them goes through the body |
