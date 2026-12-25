@@ -178,6 +178,10 @@ make_ softwood_checks $MORE $PROOF "$N/programs/softwood_checks.cap"
 "$N/build/softwood_checks" || bad=1
 short=$(bytes softwood_checks short); long=$(bytes softwood_checks long)
 if [ -n "$short" ] && [ "$short" = "$long" ]; then echo "PASS: softwoods across the grain, 1,000 times and 100,000: the same $short bytes allocated"; else echo "FAIL: 1,000 times allocate '$short' bytes and 100,000 '$long'"; bad=1; fi
+make_ banded_checks $MORE $PROOF "$N/programs/banded_checks.cap"
+"$N/build/banded_checks" || bad=1
+short=$(bytes banded_checks short); long=$(bytes banded_checks long)
+if [ -n "$short" ] && [ "$short" = "$long" ]; then echo "PASS: a banded spar, 1,000 days and 100,000: the same $short bytes allocated"; else echo "FAIL: 1,000 days allocate '$short' bytes and 100,000 '$long'"; bad=1; fi
 make_ marks_checks $MARKS $PROOF "$N/programs/marks_checks.cap"
 "$N/build/marks_checks" || bad=1
 short=$(bytes marks_checks short); long=$(bytes marks_checks long)

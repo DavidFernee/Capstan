@@ -2,7 +2,7 @@
 
 Printed by `programs/figures.cap`; `check.sh` fails if this file and the library differ. Do not edit it by hand.
 
-119 materials: 1230 figures published, 388 ASSUMED, 963 MISSING.
+119 materials: 1232 figures published, 388 ASSUMED, 961 MISSING.
 
 ## jarrah, timber
 
@@ -1571,7 +1571,9 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - dry, thermal expansion across the grain: 27.11 millionths per K (22.86 to 31.36); USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy), its formulas for radial and tangential
 - dry, thermal conductivity: 0.1158 W/m K; USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy), its formula at 12% moisture, across the grain
 - dry, specific heat: 1237 J/kg K; USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy), its formula, oven dry at 20 degrees; seams.cap's damp_heat has it damp
-- dry, MISSING: Poisson's ratio, stretch at breaking, shrinkage from green to 12% moisture, round the rings, shrinkage from green to 12% moisture, across the rings
+- dry, shrinkage from green to 12% moisture, round the rings: 2.64 per cent; USDA Forest Products Laboratory, Wood Handbook FPL-GTR-282, chapter 4, https://www.fpl.fs.usda.gov/documnts/fplgtr/fplgtr282/chapter_04_fpl_gtr282.pdf , table 4-3, old growth, 4.4 and 2.6 from green to oven dry, times 0.6 for 12% moisture by its equation 4-9 (read in a summary)
+- dry, shrinkage from green to 12% moisture, across the rings: 1.56 per cent; USDA Forest Products Laboratory, Wood Handbook FPL-GTR-282, chapter 4, https://www.fpl.fs.usda.gov/documnts/fplgtr/fplgtr282/chapter_04_fpl_gtr282.pdf , table 4-3, old growth, 4.4 and 2.6 from green to oven dry, times 0.6 for 12% moisture by its equation 4-9 (read in a summary)
+- dry, MISSING: Poisson's ratio, stretch at breaking
 - wet, stiffness: 8136 MPa; USDA Forest Products Laboratory, Wood Handbook FPL-GTR-113, 1999, chapter 4, as kept by https://www.cedengineering.com/userfiles/Mechanical%20Properties%20of%20Wood.pdf, table 4-3a, old growth
 - wet, stiffness across the grain: 494.306 MPa (488.752 to 499.86); ASSUMED: 0.56 of its dry figure, by tests of many timbers gathered in 1982 and carried on to 30% moisture
 - wet, strength in tension: 93.06 MPa (64.2114 to 137.7288); ASSUMED: 1.80 times its strength in bending when green: the average of 24 species pulled apart green in the Wood Handbook of 1999, table 4-7, against table 4-3a, https://www.cedengineering.com/userfiles/Mechanical%20Properties%20of%20Wood.pdf; the least is 1.25 and the most 2.67

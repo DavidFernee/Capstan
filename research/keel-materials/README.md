@@ -1486,6 +1486,46 @@ Of the list's ten softwoods only Oregon had a stiffness across the grain. Now al
 - **Read in summaries,** not in the papers.
 - **Not for deciding anything about a real mast or ship.**
 
+## Stage 4zr: iron bands on masts and spars (`lib/banded.cap`)
+
+A band holds only while the spar is as fat as when the band went on. A `Banded` follows a round spar through the weather, with the damp worked out ring by ring from its face to its heart (`Spar`), and says how hard the band grips along the spar (`grips`), how slack it is once it lets go (`gap`), and how hard the iron is pulled (`strained`). `hot` shrinks a band on, `drives` draws it up.
+
+**A band 60 mm wide and 8 thick,** made to fit, put on 300 degrees hotter than the spar, and left or drawn up again to 3 MPa. Melbourne; painted or oiled unless it says bare. In years six to ten:
+
+| | Grip, kN, at the end of February | Of August | The least | Slack days a year |
+|---|---|---|---|---|
+| **Redwood mast, 300 mm,** fitted at 20% moisture, left | 0 | 0 | 0 | all; slack from day 44 |
+| Fitted seasoned, at 14%, left | 0 | 20.0 | 0 | 59, but none for five years |
+| Drawn up each midsummer | 27.4 | 55.7 | 26.8 | none |
+| Each July | 15.1 | 41.6 | 14.7 | none |
+| Every month | 29.6 | 57.7 | 26.9 | none |
+| Bare to the rain, left | 2.9 | 19.1 | 0 | 52 |
+| **Oregon spar, 150 mm,** fitted at 20%, left | 0 | 0 | 0 | all; slack from day 9 |
+| Fitted seasoned, at 14%, left | 0 | 14.5 | 0 | 197; first slack in its first November |
+| Drawn up each midsummer | 16.1 | 25.9 | 1.0 | none |
+| Each July | 0 | 15.5 | 0 | 188 |
+| Every month | 16.4 | 25.9 | 8.3 | none |
+| Bare to the rain, left | 0 | 7.7 | 0 | 221 |
+| Bare, drawn up each midsummer | 17.3 | 15.1 | 0 | 50 |
+
+- **A band on a spar that is not dry is soon loose,** whatever was done to fit it: in nine days on the thin spar, six weeks on the mast.
+- **Even on a seasoned spar it does not last by itself.** On the thin spar it is slack for half of every year.
+- **Drawn up once a year at midsummer it keeps its grip,** as with the hull's bolts; in July it does nothing for the thin spar. An old band made to be drawn up has [two iron wedges driven past each other](https://www.boothbayregister.com/article/what-remains-1813-boxer-and-enterprise-sea-fight/22165), which would let a mast shrink and swell.
+- **Thin spars need it more than thick ones.** Damp gets to the middle of 150 mm within the season, and keeps five sixths of the year's rise and fall in its width; 300 mm keeps a third.
+- **The iron is never in danger:** 82 MPa at the most.
+- **How much rests on guesses.** Shrunk on at 150 degrees and not 300, the mast's band left alone is slack 176 days a year, and the thin spar's 217. With the spar half as stiff, as if full of splits, 89 and 199. With a band 3 mm thick, none and 188, for thin iron stretches after the wood. If damp moved as slowly as in oak, as the hull's stages have it, none and 76. By the Wood Handbook's shrinkage for Oregon, 1.5 times the Australian sheet's, 215, and drawn up at midsummer still 76.
+
+**Damp in a spar:** 2.9 x 10^-10 m2/s, [measured in spruce](https://www.researchgate.net/publication/311440239_Moisture_diffusion_in_wood_-_Experimental_and_numerical_investigations) between 12 and 20%; [bridge engineers use 3.0](https://www.bfh.ch/dam/jcr:efff71e4-f44f-47cf-bee3-2c99907a285c/19-ictb2021-franke.pdf). Sixteen rings come within 0.1 of a point of four hundred, worked separately.
+
+- **It does not explain every bridge.** [One in Switzerland](https://www.bfh.ch/dam/jcr:253a1dc5-d393-41fb-8c16-77cf95ebc010/2017%20M%C3%BCller,%20Franke,%20Schiere,%20Franke%20-%20ICTB%20-%20moisture%20content%20monitoring%20in%20timber%20bridges_paper%20V4.pdf) was seen to vary by about 2.5 points a year 200 mm in, where this would have hardly any. Why is not known.
+- **ASSUMED:** the spar is free to split, so its width follows its shrinkage along the rays; a band closes no split; it rubs as steel on timber does; a painted face is as damp as the air calls for, and a bare one soaked on any day with 2 mm of rain; the 3 MPa.
+- **Left out:** wood charred by a hot band; spikes and bolts through it; shoulders or cleats that stop it sliding; the spar's own swelling with heat; rust; end grain.
+- **Never compared with a real band.** None was found measured.
+- **The *Enterprize*'s own bands and spars are not known here:** sizes and timbers are stand-ins.
+- **Redwood has its shrinkage on the general list now,** from the Wood Handbook.
+- **Read in summaries and search extracts,** not in the papers.
+- **Not for deciding whether a real fitting is safe aloft.**
+
 ## Stage 5: marks to be drawn (`lib/marks.cap`), and a demonstration
 
 A `Blemish` is what a renderer needs: what kind it is, how deep, wide and long, how high and broad the metal or fibre stands along its edges, the angle to the grain, whether the paint is cut through and how broad the bare strip is. Numbers only. Kinds: groove, flakes, dent, rubbed, crack, broken through, tear. Filling one in allocates nothing.
