@@ -2,7 +2,7 @@
 //
 //   road_wheel(soup,centre,radius,width,rim,hand,phase)          hand: which side faces out, 1 or -1
 //   Belt b=belt_round(rollers);   b.lay(soup,z,width,pitch,phase)      rollers in order round the track, mm
-P3 round_z_(P3 c,int a,int r,int z){return p3(c.x+r*m_cos(a&4095)/16384,c.y+r*m_sin(a&4095)/16384,c.z+z);}
+export P3 round_z_(P3 c,int a,int r,int z){return p3(c.x+r*m_cos(a&4095)/16384,c.y+r*m_sin(a&4095)/16384,c.z+z);}
 // Something turned about its axle: a list of radius and distance along the axle, in thousandths of each.
 export void turned_z(Soup s,int mat,int rgb,P3 c,List<int> l,int radius,int half,int sides){int g=group(s);for(int i=0;i+3<l.len();i+=2){int r0=l[i]*radius/1000;int z0=l[i+1]*half/1000;int r1=l[i+2]*radius/1000;int z1=l[i+3]*half/1000;if(r0==r1&&z0==z1){g=group(s);continue;}for(int k=0;k<sides;k+=1){int a=k*4096/sides;int b=(k+1)*4096/sides;quad(s,g,mat,rgb,round_z_(c,a,r0,z0),round_z_(c,b,r0,z0),round_z_(c,b,r1,z1),round_z_(c,a,r1,z1),7,0,7,0);}}}
 void lug_(Soup s,int rgb,P3 c,int a,int wide,int skew,int z0,int z1,int r0,int r1){List<P3> p=new List<P3>();for(int i=0;i<8;i+=1){int z=z0;int t=a;if((i&1)==1){z=z1;t+=skew;}int w=wide;if((i&2)==2){t+=w;}int r=r0;if((i&4)==4){r=r1;if((i&2)==2){t-=w/9;}else{t+=w/9;}}p.push(round_z_(c,t,r,z));}

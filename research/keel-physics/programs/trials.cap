@@ -1,0 +1,30 @@
+// Set pieces with known answers, shared by the checks and the pictures. Every size and mass here is chosen, not measured from anything.
+export const int HALF_TURN=843314857;             // pi, in science/real's numbers
+export const int STANDARD_G=2632452565;              // 9.80665 m/s2, the same
+export int turn_of(int n,int d){return q_to_f(q_mul(HALF_TURN,qn(n,d*180)));}
+// How far a is from b, in parts in a million.
+export int ppm(int a,int b){return q_to(q_div(a-b,b),1000000);}
+// Period of a rigid pendulum: distance l from pivot to centre of mass, squared radius of gyration k about that centre, let go at an
+// angle a0. Exact, by the arithmetic-geometric mean (Gauss). science/real's numbers.
+export int true_period(int l,int k,int a0){int a=Q_ONE;int g=q_cos(a0/2);for(int i=0;i<30&&a!=g;i+=1){int m=(a+g)/2;g=q_sqrt(q_mul(a,g));a=m;}return q_div(q_mul(2*HALF_TURN,q_sqrt(q_div(l+q_div(k,l),STANDARD_G))),a);}
+// A 1 kg ball 100 mm across, its middle 1 m below the pivot, let go from rest.
+export World hung(int hz,int angle){World w=world(hz);int b=w.add(solid_ball(si(1,1),si(1,20)));int q=f_to_q(angle);w.bodies[b].put(q_to_f(q_sin(q)),-q_to_f(q_cos(q)),0);w.bodies[b].turned(0,0,F_ONE,angle);w.pin(0,b,0,0,0);w.load();return w;}
+// Mean period over so many swings: times of passing the bottom, between steps by straight line.
+export int swing_time(World w,int b,int swings){
+    int seen=0;int first=0;int last=0;int was=w.bodies[b].px;int most=w.hz*swings*40;
+    for(int i=0;i<most&&seen<=swings*2;i+=1){w.step();int now=w.bodies[b].px;if((was<0)!=(now<0)){int at_=(w.ticks-1)*Q_ONE+q_div(-was,now-was);if(seen==0){first=at_;}last=at_;seen+=1;}was=now;}
+    return (last-first)/(swings*w.hz);
+}
+// Two like square rods, 1 m long and 40 mm thick, end to end from a pivot, at angles from hanging straight down.
+export World two_rods(int hz,int one,int two){
+    World w=world(hz);int half=si(1,2);int x=0;int y=0;for(int i=0;i<2;i+=1){int an=one;if(i==1){an=two;}int q=f_to_q(an);int s=q_to_f(q_sin(q));int c=q_to_f(q_cos(q));Rigid r=solid_block(si(1,1),si(1,50),half,si(1,50));r.put(x+s/2,y-c/2,0);r.turned(0,0,F_ONE,an);int b=w.add(r);w.pin(b-1,b,x,y,0);x+=s;y-=c;}
+    w.load();return w;
+}
+// One body put down on a slope, touching it, turned to lie along it. up: its middle above the surface.
+export World on_slope(Rigid b,int hz,int angle,int friction,int up){
+    World w=world(hz);w.slope(angle,friction);int q=f_to_q(angle);b.put(f_mul(q_to_f(q_sin(q)),up),f_mul(q_to_f(q_cos(q)),up),0);b.turned(0,0,F_ONE,-angle);int _i=w.add(b);w.load();return w;
+}
+// Metres gone down the slope since the start, given where it began; science/real's numbers.
+export int gone(Rigid b,int x0,int y0){int x=(b.px-x0)>>4;int y=(b.py-y0)>>4;return q_sqrt(q_mul(x,x)+q_mul(y,y));}
+// Acceleration down a slope from rest, from the distance gone in so many seconds.
+export int pull_down(World w,int seconds){Rigid b=w.bodies[1];int x=b.px;int y=b.py;w.run(w.hz*seconds);return 2*gone(b,x,y)/(seconds*seconds);}

@@ -1,0 +1,20 @@
+// Checks of a horse sitting at a table. Every horse of the troop is sat down; what is measured is the skeleton and the skin, not a real horse.
+bool told_(bool ok,string what){if(ok){println("PASS: "+what);}else{println("FAIL: "+what);}return ok;}
+int main(){
+    Roots root=roots();int bones_off=0;int lips_off=0;int feet_off=0;int seat_low=0;int seat_high=0;int least_tip=360;int most_tip=0;int short_=0;int under=0;int neck_lo=360;int neck_hi=-360;int tables=0;
+    for(int i=0;i<TROOP;i+=1){Horse h=trooper(i,root);
+        for(int top=480;top<=640;top+=80){Bones b=sitting_down(h,top);lips_off=m_max(lips_off,m_abs(lips_(b).y-top));neck_lo=m_min(neck_lo,b.neck*360/65536);neck_hi=m_max(neck_hi,b.neck*360/65536);tables+=1;}
+        Bones b=sitting_down(h,565);List<int> was=h.bones_of_height();List<int> now=b.long_bones();for(int k=0;k<was.len();k+=1){bones_off=m_max(bones_off,m_abs(was[k]-now[k]));}
+        for(int f=0;f<4;f+=1){Leg l=b.legs[f];short_=m_max(short_,l.short_);if(f<LH){feet_off=m_max(feet_off,m_abs(sole(l,h.leg).y));}}
+        least_tip=m_min(least_tip,b.pitch*360/65536);most_tip=m_max(most_tip,b.pitch*360/65536);
+        Portrait p=bodied(h,b,34,0,root);int low=99999;for(int v=0;v<p.s.pos.len();v+=3){if(((p.s.col[v/3]>>24)&255)==HIDE){low=m_min(low,p.s.pos[v+1]);}}seat_low=m_min(seat_low,low);seat_high=m_max(seat_high,low);
+        rested_on_ground(p.s);for(int v=1;v<p.s.pos.len();v+=3){if(p.s.pos[v]<0){under+=1;}}}
+    int n=0;if(!told_(bones_off<=2,$"no long bone of twelve horses changes by more than 2 thousandths of the horse's height as it sits; most: {bones_off}")){n+=1;}
+    if(!told_(feet_off<=6&&short_<=6,$"the fore feet stand on the ground: out by at most {feet_off} mm, and no foreleg falls short by more than {short_}")){n+=1;}
+    if(!told_(seat_low>=-60&&seat_high<=30,$"the hide meets the ground: its lowest point lies between {seat_low} and {seat_high} mm before the ground flattens it")){n+=1;}
+    if(!told_(under==0,"nothing is left under the ground")){n+=1;}
+    if(!told_(lips_off<=3,$"the lips come to the table within {lips_off} mm at {tables} sittings, tables 480 to 640 mm high; the neck lies {neck_lo} to {neck_hi} degrees above level")){n+=1;}
+    if(!told_(least_tip>=35&&most_tip<60,$"the trunk is tipped {least_tip} to {most_tip} degrees")){n+=1;}
+    if(!told_table_(horse_at_table(trooper(0,root),30,0,root))){n+=1;}
+    return n;}
+bool told_table_(Mess m){int over=m.lips.y-covered_box().piece().f.hi.y/PER_MM;return told_(over>=0&&over<40&&m.seat.x<m.lips.x&&m.s.pos.len()>0&&m.frame.len()>0&&m.b.legs.len()==4,$"at his own table Major's lips are {over} mm above the cloth, and the trooper's case stands across from him");}

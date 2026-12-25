@@ -1,0 +1,133 @@
+// Keel furniture: maker. A bench to work at: the few operations every piece of furniture is made with, in tenths of a millimetre.
+//
+//   Maker m=maker(walnut_wood(),FOR_ROOMS);
+//   m.board(0,7400,0,8000,125,4500,ALONG_X);            centre, half sizes
+//   m.stick(top,foot,240,240,150,150,20,up);            a tapered stick from one point to another
+//   m.turned(a,b,nums_("0 140 300 190 700 90"));        on the lathe: thousandths of the way, radius
+//   m.bent(points,wide,high,round,up);                  steamed to a line
+//   Furnishing p=m.done("chair",...);
+// y is up, the front of a piece faces -z, and nought is the floor under its middle. Every board is its own piece of timber.
+export const int ALONG_X=0;export const int ALONG_Y=1;export const int ALONG_Z=2;
+export const int FOR_TOWNS=-1;export const int FOR_GAMES=0;export const int FOR_ROOMS=1;export const int FOR_PHOTOS=2;             // how finely shapes are cut: for a town of rooms, for a crowd, for a room, for a photograph
+export struct Bearer_ { string name;int span;int wide;int thick; }                         // the part that gives first, mm
+export struct Furnishing { string name;Carved f;Wood wood;int wide;int high;int deep;int seat;List<Bearer_> beams;int books;string rests;bool timbered;       // rests: what its form and size rest on, or empty. timbered: wood is what it is made of; mm; seat: height of the seat or top
+    int triangles(){return self.f.triangles();}
+    // What its timber weighs, grams, dry. None for a timber whose weight is not known. Coverings and metal are left out.
+    int? weight(){if(!self.timbered){return none;}if(let s=self.wood.stuff()){if(let d=s.known(DRY,DENSITY)){return self.f.volume(-1,MATTER_WOOD)*q_to(d,10)/10000;}}return none;}
+    // The load, in newtons, at the middle of its longest bearer that would break it, by the timber's published or assumed strength in
+    // bending. Clear timber, a slow load, joints that hold: a real piece may give well before this, so it is no safe load.
+    int? breaks_at(){if(self.beams.len()==0||!self.timbered){return none;}Bearer_ b=self.beams[0];if(let s=self.wood.stuff()){if(let k=s.known(DRY,BENDING)){return bend_breaks(k,plank_shape(qn(b.wide,1000),qn(b.thick,1000)),qn(b.span,1000),ON_TWO)/Q_ONE;}}return none;}
+    // How far that bearer gives under so many kilograms at its middle, hundredths of a millimetre.
+    int? gives(int kilograms){if(self.beams.len()==0||!self.timbered){return none;}Bearer_ b=self.beams[0];if(let s=self.wood.stuff()){if(let e=s.known(DRY,STIFFNESS)){return q_to(bend_give(qn(m_clamp(kilograms,1,100000)*981,100),e,plank_shape(qn(b.wide,1000),qn(b.thick,1000)),qn(b.span,1000),ON_TWO),100000);}}return none;}
+    // As core/mesh keeps shapes, in whole millimetres with K7's materials, for every renderer Keel already has.
+    Soup soup(){Soup s=soup();Carved f=self.f;List<int> g=new List<int>();for(int i=0;i<f.parts.len();i+=1){if(f.parts[i].flat){g.push(0);}else{g.push(group(s));}}
+        for(int t=0;t<f.of_.len();t+=1){Stock_ q=f.parts[f.of_[t]];List<P3> c=new List<P3>();List<int> uv=new List<int>();for(int k=0;k<3;k+=1){int i=f.tri[t*3+k]*3;c.push(p3(f.pos[i]>>5,f.pos[i+1]>>5,f.pos[i+2]>>5));uv.push(30000+(f.grain[i+1]>>2));uv.push(30000+(f.grain[i]>>5)/10);}
+            tri(s,g[f.of_[t]],k7_matter(q),k7_colour(q),c[0],uv[0],uv[1],c[1],uv[2],uv[3],c[2],uv[4],uv[5]);}
+        return s;}
+}
+int k7_matter(Stock_ q){int m=q.matter;if(m==MATTER_WOOD){return TIMBER;}if(m==MATTER_METAL){return BRASS;}if(m==MATTER_PAINT||m==MATTER_GLAZE){return PAINT;}if(m==MATTER_PLASTER){return MASONRY;}return CLOTH;}
+int k7_colour(Stock_ q){if(q.matter==MATTER_WOOD&&q.extra<0){return -q.extra;}if(q.matter==MATTER_WOOD){return look_of(q.which/4).pale;}return q.which;}
+export List<int> nums_(string s){List<int> l=new List<int>();int v=0;bool some=false;for(int i=0;i<s.len();i+=1){int c=s.at(i);if(c>=48&&c<=57){v=v*10+c-48;some=true;}else if(some){l.push(v);v=0;some=false;}}if(some){l.push(v);}return l;}
+export struct Maker { Carved f;Wood wood;int fine;int next;List<Bearer_> beams;int books;
+    int corner(){return m_max(1+self.fine*2,0);}
+    int around(){return m_max(2+self.fine*3,1);}
+    int ends(){return 1+self.fine;}
+    int timber(){self.next+=1;return self.f.part(MATTER_WOOD,self.wood.which(),self.next*7919);}
+    int stuff_(int matter,int which){self.next+=1;return self.f.part(matter,which,self.next*7919);}
+    // A plain board with its arrises taken off. Half sizes.
+    void board(int x,int y,int z,int hx,int hy,int hz,int grain){self.eased(x,y,z,hx,hy,hz,grain,m_clamp(m_min(hx,m_min(hy,hz))/6,8,25));}
+    void eased(int x,int y,int z,int hx,int hy,int hz,int grain,int ease){self.block(self.timber(),x,y,z,hx,hy,hz,grain,ease);}
+    void block(int part,int x,int y,int z,int hx,int hy,int hz,int grain,int ease){
+        P3 d=p3(WHOLE,0,0);P3 r=p3(0,0,WHOLE);P3 u=p3(0,WHOLE,0);int l=hx;int w=hz;int h=hy;if(grain==ALONG_Y){d=p3(0,WHOLE,0);r=p3(WHOLE,0,0);u=p3(0,0,WHOLE);l=hy;w=hx;h=hz;}if(grain==ALONG_Z){d=p3(0,0,WHOLE);r=p3(WHOLE,0,0);u=p3(0,WHOLE,0);l=hz;w=hx;h=hy;}
+        P3 c=tenths_(x,y,z);int e=ease*TENTH;List<Carving> l2=new List<Carving>();l2.push(rib_at(along_by(c,d,-l*TENTH),r,u,w*TENTH,h*TENTH,e,-l*TENTH));l2.push(rib_at(along_by(c,d,l*TENTH),r,u,w*TENTH,h*TENTH,e,l*TENTH));self.f.loft(part,closed(l2,e,self.ends()),self.corner());}
+    // A tapered stick between two points. up: which way its height lies, roughly.
+    void stick(P3 a,P3 b,int w0,int h0,int w1,int h1,int round_,P3 up){P3 d=one_long(less(b,a));P3 r=one_long(across_both(d,one_long(up)));P3 u=across_both(r,d);int l=far_apart(a,b);List<Carving> k=new List<Carving>();
+        k.push(rib_at(a,r,u,w0*TENTH,h0*TENTH,round_*TENTH,0));for(int i=1;i<4;i+=1){k.push(rib_at(way_between(a,b,i,4),r,u,(w0*(4-i)+w1*i)*TENTH/4,(h0*(4-i)+h1*i)*TENTH/4,round_*TENTH,l*i/4));}k.push(rib_at(b,r,u,w1*TENTH,h1*TENTH,round_*TENTH,l));
+        int s=self.corner();if(round_>=m_min(w0,h0)){s=self.around();}self.f.loft(self.timber(),closed(k,m_clamp(m_min(w1,h1)*TENTH/5,TENTH*6,TENTH*25),self.ends()),s);}
+    // On the lathe. shape: how far along in thousandths, and the radius there in tenths of a millimetre, by turns.
+    // The same three, their two ends given as plain numbers and the shape as text.
+    void lathe(int x,int y,int z,int x1,int y1,int z1,string shape){self.turned(tenths_(x,y,z),tenths_(x1,y1,z1),nums_(shape));}
+    void lathed(int part,int x,int y,int z,int x1,int y1,int z1,string shape,int steps){self.spun(part,tenths_(x,y,z),tenths_(x1,y1,z1),nums_(shape),steps);}
+    void rod(int part,int x,int y,int z,int x1,int y1,int z1,int r){self.stick_in_(part,tenths_(x,y,z),tenths_(x1,y1,z1),r);}
+    void turned(P3 a,P3 b,List<int> shape){self.spun(self.timber(),a,b,shape,1+self.fine*2);}
+    // A plain rod of a stuff already chosen.
+    void stick_in_(int part,P3 a,P3 b,int r){int l=far_apart(a,b);P3 d=one_long(less(b,a));P3 up=p3(0,0,WHOLE);if(m_abs(d.z)>WHOLE*9/10){up=p3(WHOLE,0,0);}P3 rr=one_long(across_both(d,up));P3 u=across_both(rr,d);List<Carving> k=new List<Carving>();k.push(rib_at(a,rr,u,r*TENTH,r*TENTH,r*TENTH,0));k.push(rib_at(b,rr,u,r*TENTH,r*TENTH,r*TENTH,l));self.f.loft(part,k,m_max(1+self.fine,1));}
+    void spun(int part,P3 a,P3 b,List<int> shape,int steps){if(self.fine<0){steps=1;}P3 d=one_long(less(b,a));P3 up=p3(0,0,WHOLE);if(m_abs(d.z)>WHOLE*9/10){up=p3(WHOLE,0,0);}P3 r=one_long(across_both(d,up));P3 u=across_both(r,d);int l=far_apart(a,b);
+        List<int> at_=new List<int>();List<int> of_=new List<int>();for(int i=0;i+1<shape.len();i+=2){at_.push(shape[i]*8);of_.push(shape[i+1]*8);}List<int> t=eased_through(at_,steps);List<int> w=eased_through(of_,steps);
+        List<Carving> k=new List<Carving>();int last=-1;for(int i=0;i<t.len();i+=1){int v=m_clamp(t[i],0,8000);if(v<=last){continue;}last=v;int q=m_max(w[i],8)*TENTH/8;k.push(rib_at(along_by(a,d,l/1000*v/8),r,u,q,q,q,l/1000*v/8));}
+        // Broad things, a tray or a jar, keep twelve sides in the lightest cut, as hoops do: with four they are plainly square.
+        int sides=self.around();int broad=0;for(int i=0;i<w.len();i+=1){broad=m_max(broad,w[i]/8);}if(self.fine<0&&broad>1200){sides=3;}
+        self.f.loft(part,closed(k,TENTH*8,self.ends()),sides);}
+    // Bent to a line through points; half breadths at each point, eased between them. up: which way the height lies.
+    void bent(List<P3> line,List<int> wide,List<int> high,int round_,P3 up){self.bent_of(self.timber(),line,wide,high,round_,up,round_/2);}
+    void bent_of(int part,List<P3> line,List<int> wide,List<int> high,int round_,P3 up,int ease){int steps=m_max(2+self.fine*3,1);List<P3> l=eased_line(line,steps);List<int> w=eased_through(wide,steps);List<int> h=eased_through(high,steps);int n=l.len();List<Carving> k=new List<Carving>();int far=0;P3 un=one_long(up);
+        for(int i=0;i<n;i+=1){P3 d=one_long(less(l[m_min(i+1,n-1)],l[m_max(i-1,0)]));P3 r=one_long(across_both(d,un));P3 u=across_both(r,d);if(i>0){far+=far_apart(l[i],l[i-1]);}k.push(rib_at(l[i],r,u,m_max(w[i],5)*TENTH,m_max(h[i],5)*TENTH,round_*TENTH,far));}
+        int s=self.corner();if(round_*2>=m_min(w[n/2],h[n/2])){s=self.around();}self.f.loft(part,closed(k,m_max(ease,6)*TENTH,self.ends()),s);}
+    // A flat top or seat cut to an outline: a rectangle whose corners are rounded by corner, up to a full oval. under: how far the edge is cut away below.
+    // dish: how deep the seat is hollowed for sitting, front to back.
+    void top(int x,int y,int z,int hx,int hz,int thick,int corner_,int edge,int under,int dish,int grain){self.top_of(self.timber(),x,y,z,hx,hz,thick,corner_,edge,under,dish,grain);}
+    void top_of(int part,int x,int y,int z,int hx,int hz,int thick,int corner_,int edge,int under,int dish,int grain){
+        P3 c=tenths_(x,y,z);P3 r=p3(WHOLE,0,0);P3 u=p3(0,0,WHOLE);List<Carving> k=new List<Carving>();int e=m_min(edge,thick/2-1);int cr=m_min(corner_,m_min(hx,hz));int q=2+self.fine;
+        int rings=1;if(dish>0){rings=m_max(6+self.fine*6,2);}
+        k.push(rib_at(along_by(c,p3(0,WHOLE,0),-thick*TENTH),r,u,0,0,0,0));
+        for(int i=0;i<=q;i+=1){int t=i*16384/q;int in_=e-e*turn_sine_(t)/WHOLE;int up=e-e*turn_cosine_(t)/WHOLE;k.push(rib_at(plus(c,tenths_(0,up-thick,0)),r,u,(hx-under-in_)*TENTH,(hz-under-in_)*TENTH,m_max(cr-under-in_,2)*TENTH,0));}
+        if(under>0){k.push(rib_at(plus(c,tenths_(0,-e*2,0)),r,u,hx*TENTH-TENTH*3,hz*TENTH-TENTH*3,cr*TENTH,0));}
+        for(int i=q;i>=0;i-=1){int t=i*16384/q;int in_=e-e*turn_sine_(t)/WHOLE;int down=e-e*turn_cosine_(t)/WHOLE;k.push(rib_at(plus(c,tenths_(0,-down,0)),r,u,(hx-in_)*TENTH,(hz-in_)*TENTH,m_max(cr-in_,2)*TENTH,0));}
+        for(int i=rings-1;i>0;i-=1){k.push(rib_at(c,r,u,(hx-e)*TENTH*i/rings,(hz-e)*TENTH*i/rings,(cr-e)*TENTH*i/rings,0));}k.push(rib_at(c,r,u,0,0,0,0));
+        int sides=self.corner();if(corner_>200){sides=m_max(self.around()+4+self.fine*4,3);}Skin_ s=skin_over(k,sides);
+        for(int i=0;i<s.p.len();i+=1){P3 p=s.p[i];int px=p.x-c.x;int pz=p.z-c.z;
+            // Two hollows and the ridge between them, deepest behind the middle.
+            if(dish>0&&p.y>c.y-TENTH*4){int a=m_abs(px)*1024/(hx*TENTH);int b=(pz+hz*TENTH/12)*1024/(hz*TENTH);int away=whole_root_(a*a+b*b);if(away<900){int g=900-away;int d=g*g/900*(1800+away)/900;d=d*2/2;int front=m_clamp(1024-(-b)*9/10,300,1024);int ridge=0;if(b<0&&a<260){ridge=(260-a)*(-b)/900;}p.y-=dish*TENTH*m_max(d*front/1024-ridge,0)/1800;}}
+            s.g[i]=p3(px,pz,p.y-c.y);if(grain==ALONG_Z){s.g[i]=p3(pz,px,p.y-c.y);}}
+        self.f.lay(part,s);}
+    // A stuffed cushion: crown is how far its middle stands over its edges. Seams are piped.
+    void cushion(Covering v,int x,int y,int z,int hx,int hz,int hy,int crown){self.pillow(v,x,y,z,hx,hz,hy,crown,true,0);}
+    // Half breadth, half depth, half thickness. lean: 1/65536 of a turn that it tips back.
+    void pillow(Covering v,int x,int y,int z,int hx,int hz,int hy,int crown,bool piped,int lean){
+        int part=self.stuff_(v.matter,v.rgb);P3 r=p3(WHOLE,0,0);P3 u=p3(0,0,WHOLE);int e=m_min(hy*7/10,220);int q=3+self.fine*2;int rings=m_max(5+self.fine*5,2);int cr=m_min(500,m_min(hx,hz)*2/3);List<Carving> k=new List<Carving>();
+        for(int side=0;side<2;side+=1){for(int i=0;i<rings;i+=1){int j=i;if(side==1){j=rings-1-i;}int y0=-hy;if(side==1){y0=hy;}if(side==1&&i==0){for(int b=q;b>=0;b-=1){self.edge_(k,b,q,e,hx,hz,cr,hy,1);}}k.push(rib_at(tenths_(0,y0,0),r,u,(hx-e)*TENTH*j/rings,(hz-e)*TENTH*j/rings,m_max(cr-e,20)*TENTH*j/rings,0));if(side==0&&i==rings-1){for(int b=0;b<=q;b+=1){self.edge_(k,b,q,e,hx,hz,cr,hy,-1);}}}}
+        Skin_ s=skin_over(k,m_max(self.around()+3+self.fine*2,2));int co=turn_cosine_(lean);int si=turn_sine_(lean);int seed=self.next;
+        for(int i=0;i<s.p.len();i+=1){P3 p=s.p[i];int a=m_clamp(p.x*1024/(hx*TENTH),-1024,1024);int b=m_clamp(p.z*1024/(hz*TENTH),-1024,1024);int swell=(1048576-a*a)/1024*(1048576-b*b)/1048576;int share=p.y*1024/(hy*TENTH);
+            int soft_=(soft(p.x/TENTH+40000+seed*977,p.z/TENTH+40000,900)-512)*crown/3400+(soft(p.x/TENTH+90000,p.z/TENTH+40000+seed*331,330)-512)*crown/9000;
+            p.y+=(crown+soft_)*TENTH*swell/1024*share/1024;int bulge=(1024-m_abs(share))*crown*TENTH/4096;if(bulge>0&&m_abs(share)<1000){if(m_abs(a)>900){p.x+=bulge*a/1024;}if(m_abs(b)>900){p.z+=bulge*b/1024;}}
+            s.g[i]=p3(p.x,p.z,p.y);s.p[i]=self.lean_(p,co,si,x,y,z);}
+        self.f.lay(part,s);
+        if(piped&&self.fine>=0){for(int side=-1;side<2;side+=2){int m=4*(6+self.fine*5);List<P3> l=new List<P3>();Carving b=rib_at(tenths_(0,side*(hy-e*3/10),0),r,u,(hx-e/9)*TENTH,(hz-e/9)*TENTH,cr*TENTH,0);List<Carving> one=new List<Carving>();one.push(b);Skin_ t=skin_over(one,m/4);int n=t.p.len();for(int i=0;i<=n;i+=1){P3 p=t.p[i%n];if(l.len()==0||far_apart(l[l.len()-1],self.lean_(p,co,si,x,y,z))>TENTH*4){l.push(self.lean_(p,co,si,x,y,z));}}
+            self.cord(part,l,24);}}
+    }
+    P3 lean_(P3 p,int co,int si,int x,int y,int z){return plus(p3(p.x,(p.y*co-p.z*si)>>20,(p.z*co+p.y*si)>>20),tenths_(x,y,z));}
+    void edge_(List<Carving> k,int b,int q,int e,int hx,int hz,int cr,int hy,int side){int t=b*16384/q;int in_=e-e*turn_sine_(t)/WHOLE;int off=e-e*turn_cosine_(t)/WHOLE;k.push(rib_at(tenths_(0,side*(hy-off),0),p3(WHOLE,0,0),p3(0,0,WHOLE),(hx-in_)*TENTH,(hz-in_)*TENTH,m_max(cr-in_,20)*TENTH,0));}
+    // A round cord along a line of points close together.
+    void cord(int part,List<P3> l,int r){int n=l.len();if(n<3){return;}List<Carving> k=new List<Carving>();int far=0;for(int i=0;i<n;i+=1){P3 d=one_long(less(l[m_min(i+1,n-1)],l[m_max(i-1,0)]));P3 up=p3(0,WHOLE,0);if(m_abs(d.y)>WHOLE*9/10){up=p3(WHOLE,0,0);}P3 w=one_long(across_both(d,up));P3 u=across_both(w,d);if(i>0){far+=far_apart(l[i],l[i-1]);}k.push(rib_at(l[i],w,u,r*TENTH,r*TENTH,r*TENTH,far));}self.f.loft(part,k,m_max(1+self.fine,1));}
+    // A hoop lying level: its breadth and depth to the middle of the wood, and its section.
+    void hoop(int part,int x,int y,int z,int rx,int rz,int w,int h,int round_){int n=m_max(24+self.fine*24,12);List<Carving> k=new List<Carving>();for(int i=0;i<=n;i+=1){int a=(i%n)*WHOLE_TURN/n;int c=turn_cosine_(a);int s=turn_sine_(a);P3 r=one_long(p3(c*rz/100,0,s*rx/100));k.push(rib_at(plus(tenths_(x,y,z),p3((c*rx*TENTH)>>20,0,(s*rz*TENTH)>>20)),r,p3(0,WHOLE,0),w*TENTH,h*TENTH,round_*TENTH,(rx+rz)*TENTH*314/100*i/n));}self.f.loft(part,k,m_max(2+self.fine,1));}
+    // A ring of rod standing upright and facing the front. Millimetres.
+    void hoop_up_(int part,int x,int y,int z,int r){int n=m_max(10+self.fine*6,8);List<Carving> k=new List<Carving>();for(int i=0;i<=n;i+=1){int a=(i%n)*WHOLE_TURN/n;int c=turn_cosine_(a);int s=turn_sine_(a);k.push(rib_at(p3(x*SHAPING+((c*r*SHAPING)>>20),y*SHAPING+((s*r*SHAPING)>>20),z*SHAPING),p3(c,s,0),p3(0,0,WHOLE),50*TENTH,50*TENTH,50*TENTH,i*r*SHAPING*6/n));}self.f.loft(part,k,1);}
+    // An eight-sided slab: r, to the middle of a side. edge: how much is taken off the arris.
+    void octagon(int part,int x,int y,int z,int r,int thick,int edge){self.eight_(part,tenths_(x,y,z),r,thick,edge,false);}
+    // The same stood up, its face to the front.
+    void octagon_up(int part,int y,int z,int r,int thick,int edge){self.eight_(part,tenths_(0,y,z),r,thick,edge,true);}
+    void eight_(int part,P3 c,int r,int thick,int edge,bool upright){Skin_ s=new Skin_{p:new List<P3>(),g:new List<P3>(),loop:24};
+        for(int row=0;row<8;row+=1){int in_=0;int yy=0;if(row==0||row==7){in_=r;}if(row==1||row==6){in_=edge;}if(row==2||row==5){in_=edge*3/10;}if(row<2){yy=-thick;}if(row==2){yy=-thick+edge*3/10;}if(row==3){yy=-thick+edge;}if(row==4){yy=-edge;}if(row==5){yy=-edge*3/10;}int q=r-in_;int cr=m_min(30,q/8);
+            for(int i=0;i<8;i+=1){int a=i*8192+4096;int far=(q-cr)*WHOLE/m_max(turn_cosine_(4096),1);for(int k=-1;k<2;k+=1){int t=a+k*4096;int across=((turn_cosine_(a)*far+turn_cosine_(t)*cr)*TENTH)>>20;int on=((turn_sine_(a)*far+turn_sine_(t)*cr)*TENTH)>>20;P3 p=p3(across,yy*TENTH,on);P3 g=p3(across,on,p.y);if(upright){p=p3(across,on,-yy*TENTH);g=p;}s.p.push(plus(c,p));s.g.push(g);}}}
+        self.f.lay(part,s);}
+    // Cloth, canvas or hide hung along a line: half its breadth, and how thick it is in hundredths of a millimetre.
+    void sling(int part,List<P3> line,int wide,P3 up){int steps=m_max(4+self.fine*4,1);List<P3> l=eased_line(line,steps);int n=l.len();List<Carving> k=new List<Carving>();int far=0;P3 un=one_long(up);P3 last=p3(WHOLE,0,0);for(int i=n-2;i>0;i-=1){P3 q=across_both(one_long(less(l[i+1],l[i-1])),un);if(m_abs(q.x)+m_abs(q.y)+m_abs(q.z)>=WHOLE/40){last=one_long(q);}}for(int i=0;i<n;i+=1){P3 d=one_long(less(l[m_min(i+1,n-1)],l[m_max(i-1,0)]));P3 r=across_both(d,un);if(m_abs(r.x)+m_abs(r.y)+m_abs(r.z)<WHOLE/40){r=last;}r=one_long(r);last=r;P3 u=across_both(r,d);if(i>0){far+=far_apart(l[i],l[i-1]);}k.push(rib_at(l[i],r,u,wide*TENTH,10*TENTH,9*TENTH,far));}self.f.loft(part,closed(k,8*TENTH,1),2);}
+    // A turned pull, standing out towards the front.
+    void knob(int x,int y,int z,int r,bool brass){int part=0;if(brass){part=self.stuff_(MATTER_METAL,0xC9A25A);}else{part=self.timber();}List<int> s=nums_("0 60 120 48 300 42 480 70 640 100 800 104 930 86 1000 50");for(int i=1;i<s.len();i+=2){s[i]=s[i]*r/100;}self.spun(part,tenths_(x,y,z),tenths_(x,y,z-r*2),s,2+self.fine*2);}
+    void bearer(string name,int span,int wide,int thick){self.beams.push(new Bearer_{name:name,span:span,wide:wide,thick:thick});}
+    // Legs set at a slant are sawn level where they meet the floor, as a maker does last of all: no more than 4 mm is taken off.
+    void level(){List<int> p=self.f.pos;for(int i=1;i<p.len();i+=3){if(p[i]<0&&p[i]> -4*PER_MM){p[i]=0;}}if(self.f.lo.y> -4*PER_MM){self.f.lo.y=m_max(self.f.lo.y,0);}}
+    Furnishing done(string name,Dimensions d,int seat){self.level();return new Furnishing{name:self.wood.name()+" "+name,f:self.f,wood:self.wood,wide:d.wide,high:d.high,deep:d.deep,seat:seat,beams:self.beams,books:self.books,rests:"",timbered:true};}
+}
+// Over all, in millimetres: breadth, height, depth.
+export struct Dimensions { int wide;int high;int deep;
+    // Held to what can be made: a piece never comes out smaller or larger than its kind allows.
+    Dimensions within(Dimensions least,Dimensions most){return dimensions(m_clamp(self.wide,least.wide,most.wide),m_clamp(self.high,least.high,most.high),m_clamp(self.deep,least.deep,most.deep));}
+}
+export Dimensions dimensions(int wide,int high,int deep){return new Dimensions{wide:wide,high:high,deep:deep};}
+export Maker maker(Wood wood,int fine){return new Maker{f:carved(),wood:wood,fine:m_clamp(fine,FOR_TOWNS,FOR_PHOTOS),next:wood.species*31+7,beams:new List<Bearer_>(),books:0};}
+// Four ways of making. All are old and common property, or this library's own; no maker's design is copied.
+export enum Style { Shaker, Windsor, Farmhouse, Modern }
+export interface Furniture<T> { Furnishing piece(T self); }
+impl Furniture<Furnishing> for Furnishing { Furnishing piece(Furnishing self){return self;} }

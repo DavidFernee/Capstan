@@ -1,0 +1,26 @@
+// Keel library: animal/hair. The lie of a coat, and single hairs drawn along it.
+//
+//   int w=lie(region,rest,flow);            packed into a corner of the skin: where it is on the resting animal, and which way its hair grows
+//   Lie l=lie_at(roots,w0,w1,w2,wa,wb,wc,n,from);   read back in the middle of a triangle
+//   int h=hairs(l,cell);                    -512 to 512: how light or dark this hair is against its neighbours
+//
+// A hair is found by adding up a fine grain along the way the coat lies (line integral convolution, Cabral and Leedom 1993), so it
+// follows every whorl and turn of the coat, stays on the skin as the animal moves, and needs no picture. Shine is that of a round
+// fibre, brightest across the hair and not along it (Kajiya and Kay 1989), with a second, coloured shine from light that has been inside.
+export const int WITH_SKIN=0;export const int DOWN_BONE=1;   // DOWN_BONE: the resting place is measured along the bone or the face, and the hair follows it
+export struct Lie { int x;int y;int z;int tx;int ty;int tz;int rx;int ry;int rz;int region; }    // 1/16 mm on the resting animal; hair's way in the world, and on the resting animal, 1/16384
+export int lie(int region,P3 rest,P3 flow){int s=m_abs(flow.x)+m_abs(flow.y)+m_abs(flow.z);if(s==0){s=1;}int a=flow.x*511/s;int b=flow.z*511/s;if(flow.y<0){int c=511-m_abs(b);int d=511-m_abs(a);if(a<0){c=-c;}if(b<0){d=-d;}a=c;b=d;}
+    return (region<<58)|(m_clamp(rest.x+4096,0,8191)<<45)|(m_clamp(rest.y+4096,0,8191)<<32)|(m_clamp(rest.z+2048,0,4095)<<20)|((a+512)<<10)|(b+512);}
+export P3 way_(int w){int a=((w>>10)&1023)-512;int b=(w&1023)-512;int y=511-m_abs(a)-m_abs(b);int x=a;int z=b;if(y<0){x=511-m_abs(b);if(a<0){x=-x;}z=511-m_abs(a);if(b<0){z=-z;}}return p3(x,y,z);}
+export Lie lie_at(Roots root,int w0,int w1,int w2,int wa,int wb,int wc,P3 n,P3 from){
+    P3 a=way_(w0);P3 b=way_(w1);P3 c=way_(w2);int tx=a.x*wa+b.x*wb+c.x*wc;int ty=a.y*wa+b.y*wb+c.y*wc;int tz=a.z*wa+b.z*wb+c.z*wc;
+    int k=(tx*n.x+ty*n.y+tz*n.z)/16384;P3 t=root.unit(tx-k*n.x/16384,ty-k*n.y/16384,tz-k*n.z/16384);
+    int x=((w0>>45)&8191)*16;int y=((w0>>32)&8191)*16;int z=((w0>>20)&4095)*16;int same=w0>>58;if((w1>>58)==same&&(w2>>58)==same){x=(x*wa+((w1>>45)&8191)*16*wb+((w2>>45)&8191)*16*wc)/1024;y=(y*wa+((w1>>32)&8191)*16*wb+((w2>>32)&8191)*16*wc)/1024;z=(z*wa+((w1>>20)&4095)*16*wb+((w2>>20)&4095)*16*wc)/1024;}else{x+=from.x*16;y+=from.y*16;z+=from.z*16;}
+    Lie l=new Lie{x:x,y:y,z:z,tx:t.x,ty:t.y,tz:t.z,rx:t.x,ry:t.y,rz:t.z,region:0};l.region=same;if(same==2){l.rx=-15900;l.ry=-3300;l.rz=2300;}else if(same>=1){l.rx=16100;l.ry=1500;l.rz=2300;}return l;}
+int grain_(int i,int j,int k){int h=((i&0xFFFF)*374761+(j&0xFFFF)*668265+(k&0xFFFF)*1274127+90001)&0x3FFFFFFF;h=((h^(h>>13))*127413)&0x3FFFFFFF;h=((h^(h>>11))*65599)&0x3FFFFFFF;return (h>>9)&1023;}
+// Hairs one cell thick and about a dozen long, tapering at both ends. cell in 1/16 mm.
+export int hairs(Lie l,int cell){int sum=0;int all=0;for(int k=-6;k<=6;k+=1){int w=7-m_abs(k);int s=k*cell;sum+=w*(grain_((l.x+l.rx*s/16384)/cell,(l.y+l.ry*s/16384)/cell,(l.z+l.rz*s/16384)/cell)-511);all+=w;}return m_clamp(sum*26/10/all,-512,512);}
+// Shine of hairs lying along t under light from q seen along d: how nearly the light glances off square to the hair. 0 to 16384. shift tips the hair by its own small angle.
+export int fibre(Roots root,Lie l,P3 n,P3 q,P3 d,int shift,int tight){
+    int tx=l.tx+n.x*shift/16384;int ty=l.ty+n.y*shift/16384;int tz=l.tz+n.z*shift/16384;P3 t=root.unit(tx,ty,tz);P3 h=root.unit(q.x-d.x,q.y-d.y,q.z-d.z);
+    int c=(t.x*h.x+t.y*h.y+t.z*h.z)/16384;int s=root.of(m_max(268435456-c*c,0));for(int i=0;i<tight;i+=1){s=s*s/16384;}return s;}

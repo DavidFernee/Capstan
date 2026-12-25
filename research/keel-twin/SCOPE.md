@@ -2,6 +2,8 @@
 
 Real warships and military aircraft are the subject and the repository is public, so the boundary is written down.
 
+**David's limit, 25 December 2026:** without a defence contract, military equipment gets in-game physics only, from public information. No genuine engineering test is made of it. Where the lists below allow more than this, this comes first. Comparisons with real performance written before that date are still here, waiting for his decision: the ships' foretold speeds, the F-35A's and F/A-18F's level flight, the Black Hawk's hover and power, and the Army vehicles' speed and load on their wheels. Add no more of them.
+
 **In scope:** published dimensions and history, buoyancy, resistance, propulsion, handling, upkeep, and what anybody can see from the shore.
 
 **Out of scope, whatever the source:**
@@ -21,6 +23,8 @@ A model may work out something that is not published, such as fuel for a given d
 A real ship's data needs her owner's written agreement, and stays out of this repository.
 
 Names and pennant numbers identify the ships. No badge or crest is drawn, with one exception: an aircraft may wear Australia's national marking, the kangaroo roundel, drawn here freehand (at David's request, 25 December 2026). Squadron badges stay out, and a serial must be one no real aircraft has. Nothing may suggest that the Navy made or approved this.
+
+**Road vehicles** are civil and most of the above does not touch them. Their own limits: no maker's styling or badge, no service's livery, no real number plate, nothing on defeating locks or safety equipment, and no advice on loading or repair.
 
 ## Airliners and airports
 

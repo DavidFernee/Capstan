@@ -1,0 +1,99 @@
+// Horses held to answers known beforehand. Status 1 if any fails.
+struct Vet { int good;int bad;
+    void that(bool ok,string what){if(ok){self.good+=1;println("PASS: "+what);}else{self.bad+=1;println("FAIL: "+what);}}
+    void near(int got,int want,int slack,string what){self.that(m_abs(got-want)<=slack,what+$": {got} against {want}, within {slack}");} }
+bool refused_(Breed b,Age a,Length l){match(horse(b,a,l)){case Refused(why){return why.len()>0;}case Foaled(h){return h.stands().as_mm()<0;}}}
+// Drawn against published. Survey figures: University of Minnesota (Arabian, draught), in cm and kg.
+void size_(Vet t,int i,Roots r){Length at_=stamp_of(breed_number(i)).weighed_at;match(horse(breed_number(i),years(8),at_)){case Refused(why){t.that(false,why);}case Foaled(h){Measure m=measured(h,r);string n=h.kind.name;
+    t.near(m.height.as_mm()/10,h.now/10,h.now/10*4/100,n+": withers, cm");int w=h.expected().as_kg();t.near(m.weight().worked_out().as_kg(),w,w*13/100,"  weight of the drawn body, kg");
+    if(i==2){t.near(m.girth.as_mm()/10,178,6,"  girth, 62 Arabians");t.near(m.long_.as_mm()/10,147,8,"  length, 62 Arabians");}if(i==5){List<Mark> l=marks(h,r);for(int k=0;k<l.len();k+=1){if(l[k].name=="round the middle of the neck"){t.near(l[k].got,714,35,"  neck, 138 draught horses, thousandths of the height");}}t.near(m.girth.as_mm()/10,226,8,"  girth, 138 draught horses");t.near(m.long_.as_mm()/10,188,8,"  length, 138 draught horses");}}}}
+List<int> bones_(Age a){match(horse(Breed.Waler,a,hands(15,2))){case Refused(why){println(why);return new List<int>(6,1);}case Foaled(h){return h.bones_of_height();}}}
+// Every landmark of a riding horse inside what the surveys found: about one standard deviation of the animals measured, or the spread between surveys.
+void marks_(Vet t,Breed b,Length size,Roots r){match(horse(b,years(8),size)){case Refused(why){t.that(false,why);}case Foaled(h){List<Mark> l=marks(h,r);int out_=0;string which="";for(int i=0;i<l.len();i+=1){Mark m=l[i];if(m_abs(m.got-m.want)>m.slack){out_+=1;which=which+$" [{m.name} {m.got} for {m.want}, {m.who}]";}}t.that(out_==0,h.kind.name+$": {l.len()-out_} of {l.len()} lengths, girths and joint angles as surveyed"+which);}}}
+// Made to measure: every taped length to within so many mm of what was asked.
+int worst_(Horse h,List<int> tape,Roots r){List<int> got=read_marks(h,r);int w=0;for(int i=0;i<TAPED;i+=1){if(tape[i]>0){w=m_max(w,m_abs(got[i]-tape[i]));}}return w;}
+void tailor_(Vet t,Roots r){
+    for(int i=0;i<4;i+=1){match(horse(breed_number(i),years(8),stamp_of(breed_number(i)).weighed_at)){case Refused(why){t.that(false,why);}case Foaled(h){List<int> want=average(h,r);int n=tailored(h,want,r);int w=worst_(h,want,r);t.that(w<=2&&n!=0,h.kind.name+$" to the surveys' averages: 26 lengths and girths, the worst {w} mm out");}}}
+    for(int i=0;i<TROOP;i+=1){Horse h=trooper(i,r);int w=worst_(h,own_build(h,seed_of(i),r),r);t.that(w<=3,h.nature.name+$", its own build: the worst {w} mm out");}
+    // Four measurements and nothing else, as somebody with a tape might have them.
+    match(horse(Breed.Waler,years(9),hands(15,1))){case Refused(why){t.that(false,why);}case Foaled(h){List<int> tape=new List<int>(TAPED,0);tape[0]=1549;tape[15]=1830;tape[17]=600;tape[23]=201;int n=tailored(h,tape,r);int w=worst_(h,tape,r);t.that(w<=2&&n!=0,$"height, girth, head and cannon from a tape: the worst {w} mm out");}}
+}
+// Natures. What each horse does is its own, is the same every time, and is what its traits would lead one to look for.
+int flat_time_(int i){return flat_time_of_(trooper_plain(i));}
+int flat_time_of_(Horse h){int n=0;for(int k=0;k<600;k+=1){if(h.nature.now(0,k*500).near_ear>800){n+=1;}}return n/6;}
+int resting_(int i){return resting_of_(trooper_plain(i));}
+int resting_of_(Horse h){int n=0;for(int k=0;k<600;k+=1){if(h.nature.now(0,k*500).rested>0){n+=1;}}return n/6;}
+int neck_(int i){return neck_of_(trooper_plain(i));}
+int neck_of_(Horse h){int n=0;for(int k=0;k<600;k+=1){n+=h.nature.now(0,k*500).neck;}return n/600/182;}
+void natures_(Vet t){t.that(flat_time_(3)>flat_time_(0)+5,$"alone, Vinegar has its ears flat {flat_time_(3)}% of the time and Major {flat_time_(0)}%");t.that(resting_(2)>70&&resting_(7)==0,$"Parson rests a hind leg {resting_(2)}% of the time, Flinch {resting_(7)}%");t.that(neck_(7)>neck_(2)+20,$"Flinch carries its neck {neck_(7)-neck_(2)} degrees higher than Parson");
+    steady_(t,trooper_plain(4));}
+void steady_(Vet t,Horse h){Manner a=h.nature.now(0,31000);Manner b=h.nature.now(0,31000);t.that(a.turn==b.turn&&a.near_ear==b.near_ear&&a.off_ear==b.off_ear&&a.neck==b.neck,"asked twice about one moment, a horse gives one answer");
+    int jump=0;for(int k=0;k<4000;k+=1){Manner x=h.nature.now(0,k*20);Manner y=h.nature.now(0,k*20+20);jump=m_max(jump,m_abs(x.turn-y.turn));}t.that(jump<=4*182,$"Magpie never turns its head more than {jump*10/182} tenths of a degree in a fiftieth of a second");}
+int stands_(int months_){match(horse(Breed.Thoroughbred,months(months_),hands(16,0))){case Refused(why){println(why);return 0;}case Foaled(h){return h.stands().as_mm()*1000/1626;}}}
+int leggy_(int months_){match(horse(Breed.Waler,months(months_),hands(15,2))){case Refused(why){println(why);return 0;}case Foaled(h){return h.leggy();}}}
+// Follow each foot through a stride. While it is down it must go back exactly as fast as the horse goes forward, and stay on the ground.
+void feet_check_(Vet t,Breed b,Age a,Length l,int mms){match(horse(b,a,l)){case Refused(why){t.that(false,why);}case Foaled(h){
+    Gait g=h.gaits(millimetres_a_second(mms));int worst=0;int deep=0;int float_=0;int reach=0;int stride=g.stride().as_mm();
+    for(int f=0;f<4;f+=1){int base=0;int seen=0;for(int k=0;k<256;k+=1){int ph=k*256;int part=g.part(f,ph);Leg e=h.posed(g,ph).limb(f);P3 toe=sole(e,h.leg);reach=m_max(reach,e.short_);deep=m_max(deep,-e.e.y+40*h.leg/1000);
+        if(part<45000){int along=((ph-g.lands[f])&65535)*stride/65536;int x=toe.x-along;if(seen==0){base=x;}seen+=1;worst=m_max(worst,m_abs(x-base));float_=m_max(float_,m_abs(toe.y));}}}
+    int tall=h.now;t.that(worst<=tall*25/1000,h.kind.name+$" {h.now} mm, "+g.name+$" at {mms/1000}.{mms%1000/100} m/s: a planted foot slides at most {worst} mm");t.that(float_<=tall*25/1000&&deep<=0,$"  and is never more than {float_} mm off the ground, nor below it (leg short by {reach} at worst)");}}}
+// The gut, the ribs and the muscles against what was published, and the drawn belly against them.
+List<int> under_(Horse h,Gait g,int phase,Roots r){Bones b=h.posed(g,phase);Flesh f=fleshed(h,b,r);List<int> all=f.every_of(1);List<int> l=new List<int>();for(int x=-300;x<=200;x+=100){P3 e=b.body(x,300,0);l.push(f.meet(all,e,p_unit(p_sub(b.body(x,1300,0),e)),1500));}return l;}
+List<int> seen_(Soft o){List<int> l=new List<int>();l.push(o.back);l.push(o.up);for(int k=0;k<4;k+=1){l.push(o.ribs[k]);}int all=0;for(int m=0;m<8;m+=1){for(int f=0;f<4;f+=1){all+=o.pull(m,f);}}l.push(all);return l;}
+void soft_at_(Vet t,Horse h,Gait g,Roots r){int c=(g.lands[LF]+g.lands[RF])/2;int far_=0;int near_=0;int lead=0;int trail=0;int most_up=0;int least_up=0;int low=99999;int high=-99999;int girth_low=99999;int girth_high=-99999;
+    for(int i=0;i<32;i+=1){List<int> o=seen_(soft_of(h.posed(g,i*2048)));far_=m_max(far_,o[0]);near_=m_min(near_,o[0]);lead=m_max(lead,o[5]);trail=m_max(trail,o[4]);most_up=m_max(most_up,o[1]);least_up=m_min(least_up,o[1]);if(i%2==0){List<int> u=under_(h,g,i*2048,r);low=m_min(low,u[5]);high=m_max(high,u[5]);girth_low=m_min(girth_low,u[0]);girth_high=m_max(girth_high,u[0]);}}
+    int sweep=m_isqrt((far_-near_)*(far_-near_)+(most_up-least_up)*(most_up-least_up));t.near(sweep,100,12,"at 9 m/s the gut sweeps from end to end, mm");
+    int up_a=soft_of(h.posed(g,(c-3000)&65535)).up;int up_b=soft_of(h.posed(g,(c+3000)&65535)).up;t.that(up_b<up_a-4,$"  and, by its spring alone, is falling as the forefeet land: {up_a} to {up_b} mm, as was worked out for real horses");
+    t.near(lead*2,42,4,"  ribs at the sixteenth, the leading side, out and in, mm");t.that(trail>lead,"  the other side goes further");
+    t.that(high-low>=18&&high-low<=60,$"  the drawn flank rises and falls {high-low} mm, the girth {girth_high-girth_low}");t.that((high-low)>(girth_high-girth_low)*2,"  much more at the flank than at the girth");}
+void soft_walk_(Vet t,Horse h,Gait g){int a=0;int b=0;int same=0;for(int i=0;i<64;i+=1){List<int> o=seen_(soft_of(h.posed(g,i*1024)));a=m_max(a,m_abs(o[2]));b=m_max(b,m_abs(o[4]));if(o[2]+o[3]!=0){same+=1;}}t.near(a*2,40,2,"walking, each side of the ribs out and in, rib 10, mm");t.near(b*2,47,2,"  rib 16");t.that(same==0,"  one side out as the other goes in");}
+void pulls_(Vet t,Horse h,Gait g){int d=g.duty(LH)*1000/65536;int first=0;int last=0;int f1=0;int l1=0;int most=0;int most_at=0;for(int i= -300;i<600;i+=2){int p=(g.lands[LH]+i*65536/1000)&65535;Soft o=soft_of(h.posed(g,p));int v=o.pull(M_GLUTE,LH);if(v>0){if(first==0){first=i;}last=i;}int w=o.pull(M_BICEPS,LH);if(w>0){if(f1==0){f1=i;}l1=i;if(w>most){most=w;most_at=i;}}}
+    // the drawn swelling follows the current by 50
+    t.near(first-50,-65,50,"canter: the gluteal starts, thousandths of a stride from its hoof's landing (ten horses, 1 sd)");t.near(last-50,326,75,"  and stops");t.near(f1-50,-138,85,"  the biceps of the thigh starts");t.near(l1-50,341,75,"  and stops");t.near(most_at-50,166,70,$"  and pulls its hardest, its hoof being down until {d}");}
+void still_(Vet t,Horse h){List<int> o=seen_(soft_of(h.posed(h.gaits(millimetres_a_second(0)),0)));t.that(o[0]==0&&o[1]==0&&o[6]==0,"standing, nothing pulls and the gut hangs where it rests");}
+// Standing: a hoof that moves has been picked up first.
+List<int> soles_(Bones b,int leg){List<int> l=new List<int>();for(int f=0;f<4;f+=1){P3 p=sole(b.legs[f],leg);l.push(p.x);l.push(p.y);l.push(p.z);}return l;}
+void stood_still_(Vet t,Horse h,Gait g,int secs){List<int> was=soles_(h.carried(g,0,h.nature.now(0,0)),h.leg);List<int> set=new List<int>();for(int i=0;i<12;i+=1){set.push(was[i]);}int slid=0;int steps=0;int grazing=0;
+    for(int k=1;k<secs*25;k+=1){List<int> l=soles_(h.carried(g,0,h.nature.now(0,k*40)),h.leg);for(int f=0;f<4;f+=1){
+            if(l[f*3+1]<5&&was[f*3+1]<5){slid=m_max(slid,m_abs(l[f*3]-set[f*3])+m_abs(l[f*3+2]-set[f*3+2]));}else{set[f*3]=set[f*3]*0+l[f*3];set[f*3+2]=set[f*3+2]*0+l[f*3+2];}
+            if(l[f*3+1]>=12&&was[f*3+1]<12){if(h.nature.cropping_(k*40)>=0){grazing+=1;}else{steps+=1;}}}
+        for(int i=0;i<12;i+=1){was[i]=was[i]*0+l[i];}}
+    t.that(slid<=2&&steps<=8,h.nature.name+$", standing {secs} seconds: moves a foot {steps} times, and {grazing} more to graze, and no hoof is ever {slid+1} mm from where it was set down");}
+// No leg goes into the body it hangs from: how much of the forearm and gaskin the barrel hides, without the legs' own flesh, thousandths.
+int buried_(Flesh f,List<int> barrel,P3 a,P3 b){List<int> none_=new List<int>();int n=0;for(int i=0;i<=40;i+=1){P3 p=p_mix(a,b,i,40);if(f.far(barrel,none_,p.x*F,p.y*F,p.z*F)<0){n+=1;}}return n*1000/41;}
+int bury_(Horse h,Bones b,Roots r){Flesh f=fleshed(h,b,r);List<int> all=f.every_of(1);List<int> l=new List<int>();for(int i=0;i<all.len();i+=1){int t=f.l[all[i]+13];if(t==1||t==2){l.push(all[i]);}}int most=0;for(int k=0;k<4;k+=1){Leg q=b.legs[k];most=m_max(most,buried_(f,l,q.b,q.c));}return most;}
+int deepest_(Horse h,Gait g,Roots r){int w=0;for(int k=0;k<16;k+=1){w=m_max(w,bury_(h,h.posed(g,k*4096),r));}return w;}
+void clear_(Vet t,Horse h,Roots r){int a=deepest_(h,h.gaits(millimetres_a_second(1500)),r);int b=deepest_(h,h.gaits(millimetres_a_second(3500)),r);int c=deepest_(h,h.gaits(millimetres_a_second(6000)),r);int d=deepest_(h,h.gaits(millimetres_a_second(11000)),r);t.that(m_max(m_max(a,b),m_max(c,d))<=50,h.nature.name+$": no leg goes into its body; hidden at walk {a}, trot {b}, canter {c}, gallop {d} thousandths of forearm or gaskin");}
+// How fast a standing horse moves its muzzle, mm a second, looked at every 80 ms for four minutes: any way at all, and upwards.
+P3 nose_at(Horse h,Gait g,int ms){Bones b=h.carried(g,0,h.nature.now(0,ms));return turned(b,in_head(b,560,60,0));}
+void heads_(Vet t,Horse h){Gait g=h.gaits(millimetres_a_second(0));P3 was=nose_at(h,g,0);int any=0;int up=0;for(int ms=80;ms<240000;ms+=80){P3 p=nose_at(h,g,ms);int flat_=gap_(p3(0,0,0),p3(p.x-was.x,p.z-was.z,0));any=m_max(any,gap_(p3(0,0,0),p3(flat_,p.y-was.y,0))*1000/80);up=m_max(up,(p.y-was.y)*1000/80);was=p;}
+    t.that(any<=2600,h.nature.name+$": the head never jumps, {any} mm a second at most");if(h.nature.habit==1){t.that(up<=750,h.nature.name+$": lifts his head gravely, {up} mm a second at most");}}
+// The muscles bring the movement about: they pull before the head moves, and rest when it does.
+void hauls_(Vet t,Horse h){int from=129600;int low=h.nature.now(0,from).carried();int most=0;int most_at=0;int fast=0;int fast_at=0;int first=0;int by_then=0;int was=low;
+    for(int ms=from;ms<135000;ms+=40){Manner m=h.nature.now(0,ms);int c=m.crest;int n=m.carried();if(c>most){most=c;most_at=ms;}if(n-was>fast){fast=n-was;fast_at=ms;}if(first==0&&n-low>deg(5)){first=ms;by_then=c;}was=n;}
+    t.that(h.nature.now(0,from-1200).crest<50,"grazing, the muscles over Major's neck are slack");t.that(first>0&&by_then*2>=most,$"  and pull {by_then} of their most, {most}, before his neck has come up five degrees");t.that(most_at<fast_at,$"  hardest {fast_at-most_at} ms before it moves fastest");}
+int height_of(Horse h,Gait g,int which){int best=0;int at=0;for(int i=0;i<128;i+=1){int v=soft_of(h.posed(g,i*512)).pull(which,LH);if(v>best){best=v;at=i;}}return at*1000/128;}
+void in_turn_(Vet t,Horse h){Gait g=h.gaits(millimetres_a_second(11000));int ham=height_of(h,g,M_HAM);int glute=height_of(h,g,M_GLUTE);int gap=(glute-ham+1000)%1000;t.that(gap>=60&&gap<500,$"galloping, the hamstring pulls first and the rump after it, {gap} thousandths of a stride later");}
+int main(){Vet t=new Vet{good:0,bad:0};Roots r=roots();
+    int out_=0;for(int n=1;n<3000000;n+=1+n/300){int e=m_isqrt(n);if(m_abs(r.of(n)-e)>e/2000+1){out_+=1;}}t.that(out_==0,$"the quick square root agrees with the slow one from 1 to three million ({out_} differ)");
+    t.that(refused_(Breed.Shetland,years(5),hands(16,0)),"a Shetland of 16 hands is refused");t.that(refused_(Breed.Clydesdale,years(5),hands(12,0)),"a Clydesdale of 12 hands is refused");t.that(refused_(Breed.Waler,years(60),hands(15,2)),"a horse of 60 is refused");t.that(refused_(Breed.Waler,months(-1),hands(15,2)),"a horse not yet born is refused");
+    t.near(hands(15,2).as_mm(),1574,1,"15.2 hands in mm");
+    for(int i=0;i<BREEDS;i+=1){size_(t,i,r);}
+    // Only breeds the surveys cover, and the two taken here to be built like them. No bone survey of Quarter Horses or heavy horses was found.
+    marks_(t,Breed.Waler,hands(15,2),r);marks_(t,Breed.Thoroughbred,hands(16,1),r);marks_(t,Breed.Arabian,hands(15,0),r);marks_(t,Breed.StockHorse,hands(15,1),r);
+    tailor_(t,r);natures_(t);
+    // A foal at birth against its dam. Warmblood foals of one week (Virginia Tech thesis) over grown horses (Japan, 13 tall ones), each to its own
+    // height. The humerus was corrected to these foals; the other five bones were not.
+    List<int> f=bones_(months(0));List<int> d=bones_(years(8));List<int> want=nums("630 1120 1128 765 965 1155");for(int i=0;i<6;i+=1){string bone="humerus";if(i==1){bone="radius";}if(i==2){bone="fore cannon";}if(i==3){bone="femur";}if(i==4){bone="tibia";}if(i==5){bone="hind cannon";}t.near(f[i]*1000/d[i],want[i],want[i]*10/100,"newborn "+bone+" for its height, thousandths of a grown horse's");}
+    // Growth. The curve was drawn between extension.org's and Kentucky Equine Research's means; this holds it to one survey of 1,992 Thoroughbred foals.
+    t.near(stands_(6),840,20,"a foal at six months, thousandths of its grown height");t.near(stands_(12),940,35,"  at twelve");t.near(stands_(22),970,20,"  at twenty-two");
+    t.that(leggy_(0)>leggy_(12)&&leggy_(12)>leggy_(60),$"the younger, the longer in the leg: {leggy_(0)}, {leggy_(12)}, {leggy_(60)} thousandths of its height at birth, a year, and five");
+    // Gaits. The share of the stride with any foot down at the gallop was itself set from Witte's paper, so the first is a check on the working
+    // and not on the idea; the second sets one paper's horses beside another's.
+    Gait g=gait_for(millimetres_a_second(10000),millimetres(PATTERN));int ms=g.flight()*1000/65536*1000/g.milli;t.near(ms,145,20,"gallop at 10 m/s: ms with every foot off the ground");t.near(g.milli,2054,160,"  strides in a thousand seconds, Minetti's horses against Witte's");
+    Gait q=gait_for(millimetres_a_second(1600),millimetres(PATTERN));Gait o=gait_for(millimetres_a_second(3500),millimetres(PATTERN));int least=4;for(int i=0;i<256;i+=1){least=m_min(least,q.down(i*256));}t.that(least>=2&&q.flight()==0,$"walking, never fewer than {least} feet are down");t.that(o.flight()>0,"trotting, there is a moment with none");
+    feet_check_(t,Breed.Waler,years(7),hands(15,2),1500);feet_check_(t,Breed.Waler,years(7),hands(15,2),3500);feet_check_(t,Breed.Waler,years(7),hands(15,2),6500);feet_check_(t,Breed.Waler,years(7),hands(15,2),11000);feet_check_(t,Breed.Shetland,years(7),hands(10,0),8000);feet_check_(t,Breed.Clydesdale,years(7),hands(17,0),3000);feet_check_(t,Breed.Waler,months(2),hands(15,2),7500);
+    Horse soft=trooper(0,r);soft_at_(t,soft,soft.gaits(millimetres_a_second(9000)),r);soft_walk_(t,soft,soft.gaits(millimetres_a_second(1800)));pulls_(t,soft,soft.gaits(millimetres_a_second(6000)));still_(t,soft);
+    for(int i=0;i<TROOP;i+=1){Horse st=trooper(i,r);stood_still_(t,st,st.gaits(millimetres_a_second(0)),90);}
+    for(int i=0;i<TROOP;i+=1){clear_(t,trooper(i,r),r);heads_(t,trooper(i,r));}hauls_(t,trooper(0,r));in_turn_(t,trooper(5,r));
+    println($"{t.good} passed, {t.bad} failed");if(t.bad>0){return 1;}return 0;}

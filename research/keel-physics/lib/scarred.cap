@@ -1,0 +1,58 @@
+// Keel physics: scarred. Draws a ship's side with the marks siding.cap has recorded on it. Like show.cap, ten times life: a unit is 0.1 mm.
+//
+//   Soup t=soup();carried(whole,t,s,ship);           #1219's hull, moved with the ship, less the planks that are marked
+//   scarred(t,s,ship);                               and those planks drawn again, 4 mm by 4 mm where there is a mark
+//
+// A groove here is a groove in the surface, not a picture of one: the depth drawn is the depth recorded.
+int turned_(int a,int b,int c,int x,int y,int z){return (a*x+b*y+c*z)>>26;}
+export P3 aboard(Rigid b,P3 p){return p3(turned_(b.m11,b.m12,b.m13,p.x,p.y,p.z)+f_to(b.x(),10000),turned_(b.m21,b.m22,b.m23,p.x,p.y,p.z)+f_to(b.y(),10000)+LIFT,turned_(b.m31,b.m32,b.m33,p.x,p.y,p.z)+f_to(b.z(),10000));}
+int unit(int q){return q_to(q,10000);}
+// The planks to be drawn again, by strake: from the first to the last butt of every plank with a mark or a break.
+List<int> marked(Siding s){List<int> l=new List<int>();for(int j=0;j<ALL_;j+=1){for(int n=0;n+1<s.butts[j].len();n+=1){int a=s.butts[j][n];int b=s.butts[j][n+1];bool hit=false;int c0=f_most((q_div(a+qn(82,10),qn(4,1000)))>>28,0);int c1=f_least((q_div(b+qn(82,10),qn(4,1000)))>>28,LONG);
+    for(int v=0;v<ACROSS&&!hit;v+=1){for(int u=c0;u<c1;u+=1){if(s.deep_at((j*ACROSS+v)*LONG+u)>0||s.rubbed[(j*ACROSS+v)*LONG+u]>0){hit=true;break;}}}
+    if(hit){l.push(j);l.push(a);l.push(b);l.push(n);}}}return l;}
+// An edge of a strake: stations 100 mm apart, tenths of a millimetre.
+P3 on_edge(Siding s,int j,int down,int x){int q=qn(x,10000);return p3(x,unit(s.edge(s.ey,2*j+down,q)),unit(s.edge(s.ez,2*j+down,q))*s.side);}
+export void carried(Soup from,Soup t,Siding s,Rigid b){
+    List<int> l=marked(s);int n=from.t.len()/18;int o0=t.next;
+    for(int i=0;i<n;i+=1){int o=i*18;int x=(from.t[o+3]+from.t[o+8]+from.t[o+13])/3;int y=(from.t[o+4]+from.t[o+9]+from.t[o+14])/3;int z=(from.t[o+5]+from.t[o+10]+from.t[o+15])/3;bool out_=false;
+        int made=from.t[o+1];if((made==PLANK||made==CLOTH||made==PLANKED||made==TIMBER)&&z*s.side>200){for(int k=0;k<l.len()&&!out_;k+=4){int j=l[k];int qx=qn(x,1000);if(qx<l[k+1]-qn(4,1000)||qx>l[k+2]-qn(4,1000)){continue;}
+            // Between the strake's own two edges, and near enough to the surface.
+            int ty=q_to(s.edge(s.ey,2*j,qx),1000);int tz=q_to(s.edge(s.ez,2*j,qx),1000);int gy=ty-q_to(s.edge(s.ey,2*j+1,qx),1000);int gz=tz-q_to(s.edge(s.ez,2*j+1,qx),1000);int g=f_most(m_isqrt(gy*gy+gz*gz),1);int dy=ty-y;int dz=tz-z*s.side;
+            int down=(dy*gy+dz*gz)/g;int off=(dy*gz-dz*gy)/g;bool strake_=made==PLANK||made==CLOTH;if(j<ROWS_){if(strake_&&down>-4&&down<g+4&&f_abs(off)<14){out_=true;}}else{int deep=q_to(s.thick[j],1000);int out_by=z*s.side-(tz+q_to(s.edge(s.ez,2*j+1,qx),1000))/2;if(!strake_&&down>-12&&down<g+12&&out_by<14&&out_by>-deep-14){out_=true;}}}}
+        if(out_){continue;}if(t.t.len()/18>=MAX_TRI){t.bad=true;return;}
+        t.t.push(from.t[o]+o0);t.t.push(from.t[o+1]);t.t.push(from.t[o+2]);for(int c=0;c<3;c+=1){int q=o+3+c*5;corner(t,aboard(b,p3(from.t[q]*10,from.t[q+1]*10,from.t[q+2]*10)),from.t[q+3],from.t[q+4]);}}
+    t.next=o0+from.next+1;
+}
+int blend(int a,int b,int k){int r=((a>>16)&255)+(((b>>16)&255)-((a>>16)&255))*k/256;int g=((a>>8)&255)+(((b>>8)&255)-((a>>8)&255))*k/256;int c=(a&255)+((b&255)-(a&255))*k/256;return (r<<16)|(g<<8)|c;}
+export void scarred(Soup t,Siding s,Rigid ship){
+    List<int> l=marked(s);
+    for(int k=0;k<l.len();k+=4){int j=l[k];int a=unit(l[k+1])+50;int b=unit(l[k+2]);int n=l[k+3];int l0=j*7168/ROWS_;int rgb=s.h.paint_top;if(l0>=2048+420){rgb=0x96481A;}if(l0>=4*1024-300){rgb=s.h.paint_low;}if(j>=ROWS_){rgb=s.h.paint_wale;}rgb=shade_by(rgb,86+dice(j*17+n,s.side+9)*28/1023);
+        int bare=0xC79B62;if(j>=ROWS_*4/7&&j<ROWS_){bare=0x9C4A2C;}int g=group(t);
+        // Columns of cells: 4 mm wide near a mark or a break, up to 100 mm elsewhere.
+        List<int> cols=new List<int>();int u=f_most((a+82000)/40,0);int end=f_least((b+82000)/40,LONG-1);while(u<end){cols.push(u);int step=1;if(self_clean(s,j,u,28)){step=24;}else if(self_clean(s,j,u,4)){step=4;}u=f_least(u+step,end);}cols.push(end);
+        List<P3> last=new List<P3>();List<int> shades=new List<int>();
+        for(int c=0;c<cols.len();c+=1){u=cols[c];int x=f_least(f_most(u*40-82000,a),b);if(c==0){x=a;}if(c+1==cols.len()){x=b;}P3 top=on_edge(s,j,0,x+leans(s,j,0,x,a,b));P3 low=on_edge(s,j,1,x+leans(s,j,1,x,a,b));P3 top2=on_edge(s,j,0,top.x+400);P3 out_=p_unit(p_cross(p_sub(top,low),p_sub(top2,top)));if(out_.z*s.side<0){out_=p3(-out_.x,-out_.y,-out_.z);}
+            int qx=qn(x,10000);int bay=s.bay_of(qx);int o=j*s.bays+bay;int along=x+82000-unit(bay*BAY);int span=unit(BAY);int in_=0;bool gone_=s.broke[o];if(gone_){in_=unit(s.into[o])*4*along/span*(span-along)/span;}
+            List<P3> now_=new List<P3>();List<int> tone=new List<int>();int tall=f_most(m_len(p_sub(top,low)),1);
+            for(int v=0;v<=ACROSS;v+=1){int w=f_least(v,ACROSS-1);int cut=unit(s.map[(j*ACROSS+w)*LONG+u]);int pressed=unit(s.dents[(j*ACROSS+w)*LONG+u]);int d=cut+pressed;int edge=f_least(v,ACROSS-v)*tall/ACROSS;int sunk=in_+d;if(edge<tall/11){sunk+=90-90*edge/(tall/11);}
+                int mark=0;if(j<ROWS_&&pressed>1){mark=f_least(20+pressed,110);}if(cut>2){mark=f_least(mark+90+cut*14,256);}
+                // Paint is taken as 0.2 mm thick: smooth rubbing dulls it in streaks along the grain, and bare wood shows only where a cut goes through.
+                int dull=f_least(q_to(s.rubbed[(j*ACROSS+w)*LONG+u],1000)*(dice(w*7+j,3)+dice(w*7+j,u/40)/2)/170,200);int paint=blend(rgb,shade_by(bare,84+dice(u/9+j*7,v)*26/1023),mark);if(dull>0){paint=blend(paint,0x9A8872,dull);}if(cut>25){paint=blend(paint,shade_by(bare,58),f_least((cut-25)*3,150));}
+                // Where it broke: a ragged line across the grain with the fibres pulled out of both sides, long ones along the grain.
+                if(gone_){int t0=dice(v/6+j*9,bay+7);int tear=((t0+(dice(v/6+1+j*9,bay+7)-t0)*(v%6)/6)-512)*700/512+(dice(v+j*50,bay)-512)*50/512;int far=f_abs(along-span/2-tear);int fibre=120+dice(v/2*3+j,bay+3)*dice(v/2*3+j,bay+3)/1100;if(far<30){sunk+=260;paint=0x1C0E08;}else if(far<fibre){int lift=dice(v/2*5+j,bay);sunk+=(fibre-far)*(400-lift)/5200;paint=blend(paint,shade_by(bare,75+lift*40/1023),220);}}
+                P3 p=p_mix(top,low,v,ACROSS);now_.push(aboard(ship,p3(p.x-out_.x*sunk/16384,p.y-out_.y*sunk/16384,p.z-out_.z*sunk/16384)));tone.push(paint);}
+            if(c>0){int w0=f_most(cols[c-1],0);int ua=(w0*4/10)%6000;int ub=ua+f_most((u-w0)*4/10,0);bool fine=u-w0<=4;int step=1;if(!fine){step=2;}
+                for(int v=0;v<ACROSS;v+=step){int va=v*65535/ACROSS;int vb=(v+step)*65535/ACROSS;int m=shades[v];if(tone[v]!=m){m=blend(m,tone[v],128);}if(s.side>0){quad(t,g,PLANK,m,last[v],now_[v],now_[v+step],last[v+step],ua,va,ub,vb);}else{quad(t,g,PLANK,m,now_[v],last[v],last[v+step],now_[v+step],ub,va,ua,vb);}}}
+            // The top and bottom of a timber that stands proud.
+            if(j>=ROWS_&&c>0){int back_=unit(s.thick[j])*s.side;P3 l0_=last[0];P3 n0=now_[0];P3 l1=last[ACROSS];P3 n1=now_[ACROSS];quad(t,0,PAINT,rgb,p_add(l0_,0,0,-back_),p_add(n0,0,0,-back_),n0,l0_,0,0,0,0);quad(t,0,PAINT,rgb,l1,n1,p_add(n1,0,0,-back_),p_add(l1,0,0,-back_),0,0,0,0);}
+            last=now_;shades=tone;}
+        if(j>=ROWS_){continue;}
+        // Dark behind, so that a break looks into the ship.
+        int back=-1400*s.side;int m_=f_most((b-a)/3000,1);for(int i=0;i<m_;i+=1){P3 q0=p_add(on_edge(s,j,0,a+(b-a)*i/m_),0,0,back);P3 q1=p_add(on_edge(s,j,0,a+(b-a)*(i+1)/m_),0,0,back);P3 q2=p_add(on_edge(s,j,1,a+(b-a)*(i+1)/m_),0,0,back);P3 q3=p_add(on_edge(s,j,1,a+(b-a)*i/m_),0,0,back);if(s.side>0){quad(t,0,CLOTH,0x120C09,aboard(ship,q0),aboard(ship,q1),aboard(ship,q2),aboard(ship,q3),0,0,9,9);}else{quad(t,0,CLOTH,0x120C09,aboard(ship,q1),aboard(ship,q0),aboard(ship,q3),aboard(ship,q2),0,0,9,9);}}
+        // Its butt.
+        int ha=a+leans(s,j,0,a,a,b);int la=a+leans(s,j,1,a,a,b);P3 e0=aboard(ship,p_add(on_edge(s,j,0,ha-10),0,0,s.side*4));P3 e1=aboard(ship,p_add(on_edge(s,j,0,ha+40),0,0,s.side*4));P3 e2=aboard(ship,p_add(on_edge(s,j,1,la+40),0,0,s.side*4));P3 e3=aboard(ship,p_add(on_edge(s,j,1,la-10),0,0,s.side*4));if(s.side>0){quad(t,0,CLOTH,0x120C09,e0,e1,e2,e3,0,0,9,9);}else{quad(t,0,CLOTH,0x120C09,e1,e0,e3,e2,0,0,9,9);}}
+}
+// #1219 cuts a butt square to its own lines and not upright, which matters near the bow: the ends of a plank drawn here lean to match.
+int leans(Siding s,int j,int down,int x,int a,int b){if(j>=ROWS_){return 0;}int near=a;if(x-a>b-x){near=b;}int far=f_abs(x-near);if(far>=1500){return 0;}int l=(2*j+1)*7168/(2*ROWS_);int e=(j+down)*7168/ROWS_;int sa=curve8(s.h.stem,l)*10;int sb=curve8(s.h.post,l)*10;int ta=curve8(s.h.stem,e)*10;int tb=curve8(s.h.post,e)*10;return (ta+(tb-ta)*(near-sa)/(sb-sa)-near)*(1500-far)/1500;}
+bool self_clean(Siding s,int j,int u,int far){for(int i=u-1;i<=u+far;i+=1){if(i<0||i>=LONG){continue;}int bay=s.bay_of(qn(i*4-8200,1000));if(s.broke[j*s.bays+bay]){return false;}for(int v=0;v<ACROSS;v+=1){if(s.map[(j*ACROSS+v)*LONG+i]!=0||s.dents[(j*ACROSS+v)*LONG+i]!=0||s.rubbed[(j*ACROSS+v)*LONG+i]!=0){return false;}}}return true;}

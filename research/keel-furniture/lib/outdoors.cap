@@ -1,0 +1,30 @@
+// Keel furniture: outdoors. Furniture set down in the horses' country, so that keel-twin's dry-ground renderer can draw both together.
+//
+//   put_outdoors(scene,covered_box(),-1200,0,0,90,6);      x, y and z in mm, degrees, and how fine its grain is worked, mm
+//
+// That renderer knows hide and hair and earth but not oak or linen. So the grain is worked out beforehand and laid on the mesh corner by
+// corner: the look of the wood is then part of the shape, and any engine that can draw a coloured mesh can draw it.
+export void put_outdoors<T: Furniture<T>>(Scene s,T thing,int x,int y,int z,int degrees,int fine){lay_outdoors(s,thing.piece().f,x,y,z,degrees,fine);}
+int shown_as_(List<int> lin,int v){int lo=0;int hi=255;while(lo<hi){int m=(lo+hi)/2;if(lin[m]<v){lo=m+1;}else{hi=m;}}return lo;}
+const int SHARE=65536;                            // the whole of a triangle, shared between its corners
+// Each triangle is halved across its longest side until no side is longer than fine; two that share a side halve it alike, so no crack opens.
+export void lay_outdoors(Scene s,Carved f,int x,int y,int z,int degrees,int fine){
+    Grain g=grain();int a=degrees*WHOLE_TURN/360;int co=turn_cosine_(a);int si=turn_sine_(a);int step=m_max(fine,2)*PER_MM;
+    for(int t=0;t<f.of_.len();t+=1){List<int> c=new List<int>();for(int i=0;i<3;i+=1){c.push(f.tri[t*3+i]*3);}Stock_ q=f.parts[f.of_[t]];List<int> k=f.grain;int i0=c[0];int i1=c[1];int i2=c[2];
+        int d0=k[i1]-k[i0];int d1=k[i1+1]-k[i0+1];int d2=k[i1+2]-k[i0+2];int h0=k[i2]-k[i0];int h1=k[i2+1]-k[i0+1];int h2=k[i2+2]-k[i0+2];int d01=m_abs(d0*h1-d1*h0);int d02=m_abs(d0*h2-d2*h0);int d12=m_abs(d1*h2-d2*h1);
+        int way=0;if(d02>d01){way=1;}if(d12>m_max(d01,d02)){way=2;}int all_=whole_root_((d01>>10)*(d01>>10)+(d02>>10)*(d02>>10)+(d12>>10)*(d12>>10));int end=m_clamp(((d12>>10)*1000/m_max(all_,1)-450)*2,0,1000);
+        List<int> todo=new List<int>();todo.push(SHARE);todo.push(0);todo.push(0);todo.push(SHARE);todo.push(0);todo.push(0);
+        while(todo.len()>=6){List<int> w=new List<int>(6,0);for(int i=5;i>=0;i-=1){if(let v=todo.pop()){w[i]=v;}}       // three corners, each the first and second corner's share
+            P3 p0=shared_spot_(f.pos,c,w[0],w[1]);P3 p1=shared_spot_(f.pos,c,w[2],w[3]);P3 p2=shared_spot_(f.pos,c,w[4],w[5]);int l0=far_apart(p0,p1);int l1=far_apart(p1,p2);int l2=far_apart(p2,p0);int long_=m_max(l0,m_max(l1,l2));
+            if(long_>step){int e=0;if(l1==long_){e=1;}if(l2==long_&&l1!=long_){e=2;}int u=e*2;int v=(e+1)%3*2;int o=(e+2)%3*2;int ma=(w[u]+w[v])/2;int mb=(w[u+1]+w[v+1])/2;halved_(todo,w[u],w[u+1],ma,mb,w[o],w[o+1]);halved_(todo,ma,mb,w[v],w[v+1],w[o],w[o+1]);continue;}
+            for(int i=0;i<3;i+=1){P3 p=p0;if(i==1){p=p1;}if(i==2){p=p2;}P3 n=shared_spot_(f.nor,c,w[i*2],w[i*2+1]);P3 m=shared_spot_(k,c,w[i*2],w[i*2+1]);int s0=m.x;int s1=m.y;if(way==1){s1=m.z;}if(way==2){s0=m.y;s1=m.z;}g.see(q,m.x,m.y,m.z,s0,s1,step/3,end);
+                int rgb=(shown_as_(g.lin,g.r*OUT_OF_DOORS/1000)<<16)|(shown_as_(g.lin,g.g*OUT_OF_DOORS/1000)<<8)|shown_as_(g.lin,g.b*OUT_OF_DOORS/1000);
+                s.tri.push(vertex(s,p3(near32_((p.x*co-p.z*si)>>20)+x,near32_(p.y)+y,near32_((p.z*co+p.x*si)>>20)+z),p_unit(p3((n.x*co-n.z*si)>>20,n.y,(n.z*co+n.x*si)>>20)),tint(HORN,rgb)));}}}
+}
+const int OUT_OF_DOORS=620;                       // by eye: what has stood in the dust is duller than new, and that renderer's sun is strong
+void halved_(List<int> l,int a,int b,int c,int d,int e,int f){l.push(a);l.push(b);l.push(c);l.push(d);l.push(e);l.push(f);}
+P3 shared_spot_(List<int> l,List<int> c,int a,int b){int o=SHARE-a-b;int p=c[0];int q=c[1];int r=c[2];return p3((l[p]*a+l[q]*b+l[r]*o)>>16,(l[p+1]*a+l[q+1]*b+l[r+1]*o)>>16,(l[p+2]*a+l[q+2]*b+l[r+2]*o)>>16);}
+int near32_(int a){if(a<0){return -((PER_MM/2-a)/PER_MM);}return (a+PER_MM/2)/PER_MM;}
+// Something turned: pairs of height and half breadth, mm, from the foot up. For what stands on a table.
+export void turned_thing(Scene s,int x,int y,int z,string shape,int mat,int rgb){List<int> l=nums(shape);int rows=l.len()/2;int base=s.pos.len()/3;for(int i=0;i<rows;i+=1){int o=m_max(i-1,0)*2;int q=m_min(i+1,rows-1)*2;int rise=l[q]-l[o];int out_=l[q+1]-l[o+1];for(int j=0;j<24;j+=1){int a=j*4096/24;P3 n=p_unit(p3(m_cos(a)*rise/16,-out_*1024,m_sin(a)*rise/16));int v=vertex(s,p3(x+m_cos(a)*l[i*2+1]/16384,y+l[i*2],z+m_sin(a)*l[i*2+1]/16384),n,tint(mat,rgb));if(v<0){return;}}}
+    for(int i=0;i+1<rows;i+=1){for(int j=0;j<24;j+=1){int a=base+i*24+j;int b=base+i*24+(j+1)%24;s.tri.push(a);s.tri.push(b);s.tri.push(b+24);s.tri.push(a);s.tri.push(b+24);s.tri.push(a+24);}}}

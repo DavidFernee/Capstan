@@ -1,0 +1,111 @@
+// Keel library: animal/flesh. A body as muscles and bones that melt into one another, and the skin drawn over the result.
+//
+//   Flesh f=flesh();  f.bar(0,a,b, 60,40, 80,50, 25, tag);        from a to b; half widths, half depths, melt, what it is
+//   f.hollow(a,b,...);                                             the same shape, cut away
+//   f.skin(scene,box,cell,...)                                     triangles laid straight into a scene
+//
+// Places are millimetres. Every bar is as wide across the animal (z) as it is told and as deep along it, with round ends: enough
+// for a rib cage, a neck, a cannon bone or a nostril. Group 0 is the body. Each other group is one leg, which melts into the body
+// but never into another leg, so that two legs passing do not join.
+// Known methods used: distance to an ellipsoid and the polynomial melt, both as published by I. Quilez, also used in the medical
+// library of #1223; surface nets (S. Gibson, 1998).
+export const int F=16;                                   // counts to a millimetre inside this file
+const int LUMP=15;                                // whole numbers to a bar
+const int LEG_MELT=30*F;
+export const int GROUPS=5;
+export struct Touch { int tag;int along; }        // the bar nearest a place, and how far along it, 0 to 4096
+export struct Flesh { List<int> l;List<int> cut;Roots root;int near;int near_t;
+    // Half widths and depths in counts, sixteen to the millimetre, so that a girth can be made right to the millimetre.
+    void put_(List<int> o,int g,P3 a,P3 b,int wa,int wb,int ha,int hb,int melt,int tag){
+        int dx=(b.x-a.x)*F;int dy=(b.y-a.y)*F;int dz=(b.z-a.z)*F;o.push(g);o.push(a.x*F);o.push(a.y*F);o.push(a.z*F);o.push(dx);o.push(dy);o.push(dz);
+        o.push(m_max(dx*dx+dy*dy+dz*dz,1));o.push(m_max(wa,2*F));o.push(m_max(wb,2*F)-m_max(wa,2*F));o.push(m_max(ha,2*F));o.push(m_max(hb,2*F)-m_max(ha,2*F));o.push(m_max(melt*F,1));o.push(tag);o.push(0);}
+    void bar(int g,P3 a,P3 b,int wa,int wb,int ha,int hb,int melt,int tag){self.put_(self.l,g,a,b,wa*F,wb*F,ha*F,hb*F,melt,tag);}
+    void bar_fine(int g,P3 a,P3 b,int wa,int wb,int ha,int hb,int melt,int tag){self.put_(self.l,g,a,b,wa,wb,ha,hb,melt,tag);}
+    void hollow(P3 a,P3 b,int wa,int wb,int ha,int hb,int melt){self.put_(self.cut,0,a,b,wa*F,wb*F,ha*F,hb*F,melt,0);}
+    int from_(List<int> l,int o,int x,int y,int z){
+        int px=x-l[o+1];int py=y-l[o+2];int pz=z-l[o+3];int ex=l[o+4];int ey=l[o+5];int ez=l[o+6];
+        int t=m_clamp((px*ex+py*ey+pz*ez)*4096/l[o+7],0,4096);self.near_t=t;px-=ex*t/4096;py-=ey*t/4096;pz-=ez*t/4096;
+        int w=l[o+8]+l[o+9]*t/4096;int h=l[o+10]+l[o+11]*t/4096;
+        int u=m_min(m_abs(pz)*4096/w,8388608);int v=m_min(self.root.of(px*px+py*py)*4096/h,8388608);int k=self.root.of(u*u+v*v);if(k<200){return -m_min(w,h);}
+        int a=u*4096/w;int b=v*4096/h;return k*(k-4096)/m_max(self.root.of(a*a+b*b),1);
+    }
+    // How far a place (counts) is from the skin, below nought inside, using the bars listed; the body's come first.
+    int far(List<int> some,List<int> cuts,int x,int y,int z){
+        int big=1<<40;int body=big;int leg=big;int group=0;int all=big;int best=big;int n=some.len();
+        for(int i=0;i<n;i+=1){int o=some[i];int g=self.l[o];if(g!=group){if(group>0){all=m_min(all,melted_(body,leg,LEG_MELT));}leg=big;group=g;}
+            int d=self.from_(self.l,o,x,y,z);if(d<best){best=d;self.near=o;}
+            if(g==0){body=melted_(body,d,self.l[o+12]);}else{leg=melted_(leg,d,self.l[o+12]);}}
+        if(group>0){all=m_min(all,melted_(body,leg,LEG_MELT));}all=m_min(all,body);
+        for(int i=0;i<cuts.len();i+=1){int o=cuts[i];int d=self.from_(self.cut,o,x,y,z);all=-melted_(-all,d,self.cut[o+12]);}
+        return all;
+    }
+    // Which bar a place belongs to, for colouring it.
+    Touch touch(List<int> some,int x,int y,int z){int best=1<<40;Touch t=new Touch{tag:0,along:0};for(int i=0;i<some.len();i+=1){int o=some[i];int d=self.from_(self.l,o,x,y,z);if(d<best){best=d;t.tag=self.l[o+13];t.along=self.near_t;}}return t;}
+    // From a place outside, straight along way (1/16384) until the skin is met: how far, mm.
+    int meet(List<int> all,P3 at_,P3 way,int most){return m_min((self.meet_fine(all,at_,way,most)+F/2)/F,most);}
+    int meet_fine(List<int> all,P3 at_,P3 way,int most){int t=0;List<int> none_=new List<int>();for(int i=0;i<48;i+=1){int d=self.far(all,none_,at_.x*F+way.x*t/16384,at_.y*F+way.y*t/16384,at_.z*F+way.z*t/16384);if(d<2){break;}t+=m_min(d,120*F);if(t/F>most){break;}}return m_min(t,most*F);}
+    // The body's bars that come within so many mm of a place.
+    List<int> near_to(P3 p,int most){List<int> a=new List<int>();List<int> all=self.every_of(1);for(int i=0;i<all.len();i+=1){if(self.from_(self.l,all[i],p.x*F,p.y*F,p.z*F)<most*F){a.push(all[i]);}}return a;}
+    List<int> every(){return self.every_of(GROUPS);}
+    List<int> every_of(int groups){List<int> a=new List<int>();for(int g=0;g<groups;g+=1){for(int o=0;o<self.l.len();o+=LUMP){if(self.l[o]==g){a.push(o);}}}return a;}
+    List<int> every_cut(){List<int> a=new List<int>();for(int o=0;o<self.cut.len();o+=LUMP){a.push(o);}return a;}
+}
+int melted_(int a,int b,int k){int d=m_abs(a-b);int m=m_min(a,b);if(d>=k){return m;}int h=k-d;return m-h*h/(4*k);}
+export Flesh flesh(Roots r){return new Flesh{l:new List<int>(),cut:new List<int>(),root:r,near:0,near_t:0};}
+export struct Skin { List<int> at_;List<int> tags;List<int> along;int first; }   // of each corner laid: which bar it lies on
+// Lay the skin that is inside lo..hi on a grid of cells mm across. side: a plane; only cells for which (centre-from).way has the sign of keep are laid (0 for all). Of the far side, only what lies in the box blo..bhi is left out.
+export Skin skin_of(Flesh f,Scene s,P3 lo,P3 hi,int cell,P3 from,P3 way,int keep,P3 blo,P3 bhi){
+    int c=cell*F;int nx=(hi.x-lo.x)/cell/8*8+8;int ny=(hi.y-lo.y)/cell/8*8+8;int nz=(hi.z-lo.z)/cell/8*8+8;int wx=nx+1;int wy=ny+1;int wz=nz+1;int ox=lo.x*F;int oy=lo.y*F;int oz=lo.z*F;
+    int big=1<<30;List<int> v=new List<int>(wx*wy*wz,big);List<int> id=new List<int>(wx*wy*wz,-1);Skin k=new Skin{at_:new List<int>(),tags:new List<int>(),along:new List<int>(),first:s.pos.len()/3};
+    List<int> all=f.every();List<int> cuts=f.every_cut();int reach=c*8*9/10;                                // half a block's diagonal, and a little
+    // Blocks of 8 cells: the skin crosses few of them, and only the bars near a block can matter in it.
+    List<int> live=new List<int>();
+    for(int bz=0;bz<nz;bz+=8){for(int by=0;by<ny;by+=8){for(int bx=0;bx<nx;bx+=8){
+        int x=ox+(bx+4)*c;int y=oy+(by+4)*c;int z=oz+(bz+4)*c;int d=f.far(all,cuts,x,y,z);if(m_abs(d)>reach*3/2){if(d<0){for(int q=0;q<8;q+=1){fill_(v,wx,wy,bx+(q&1)*4,by+((q>>1)&1)*4,bz+(q>>2)*4);}}continue;}
+        List<int> some=new List<int>();for(int i=0;i<all.len();i+=1){int o=all[i];int q=f.from_(f.l,o,x,y,z);if(q<m_max(d,0)+reach*2+f.l[o+12]){some.push(o);}}
+        List<int> cs=new List<int>();for(int i=0;i<cuts.len();i+=1){if(f.from_(f.cut,cuts[i],x,y,z)<reach*3/2+f.cut[cuts[i]+12]){cs.push(cuts[i]);}}
+        if(some.len()==0){continue;}
+        // Each eighth of the block in turn, with a shorter list still.
+        for(int part=0;part<8;part+=1){int sx0=bx+(part&1)*4;int sy0=by+((part>>1)&1)*4;int sz0=bz+(part>>2)*4;int hx=ox+(sx0+2)*c;int hy=oy+(sy0+2)*c;int hz=oz+(sz0+2)*c;int half=reach/2;
+            int q=f.far(some,cs,hx,hy,hz);if(m_abs(q)>half*3/2){if(q<0){fill_(v,wx,wy,sx0,sy0,sz0);}continue;}
+            List<int> few=new List<int>();for(int i=0;i<some.len();i+=1){int o=some[i];if(f.from_(f.l,o,hx,hy,hz)<m_max(q,0)+half*2+f.l[o+12]){few.push(o);}}
+            List<int> cf=new List<int>();for(int i=0;i<cs.len();i+=1){if(f.from_(f.cut,cs[i],hx,hy,hz)<half*3/2+f.cut[cs[i]+12]){cf.push(cs[i]);}}
+            corners_(f,few,cf,v,wx,wy,sx0,sy0,sz0,ox,oy,oz,c);cells_(f,few,cf,s,k,v,id,wx,wy,sx0,sy0,sz0,ox,oy,oz,c);}
+        live.push(bx);live.push(by);live.push(bz);
+    }}}
+    for(int b=0;b<live.len();b+=3){for(int j=0;j<8;j+=1){for(int i=0;i<8;i+=1){for(int h=0;h<8;h+=1){
+        int x=live[b]+h;int y=live[b+1]+i;int z=live[b+2]+j;int o=(z*wy+y)*wx+x;
+        if(keep!=0){int m=((lo.x+x*cell-from.x)*way.x+(lo.y+y*cell-from.y)*way.y+(lo.z+z*cell-from.z)*way.z)/16384;int px=lo.x+x*cell;int py=lo.y+y*cell;int pz=lo.z+z*cell;int in_=cell*3;bool boxed=px>blo.x+in_&&px<bhi.x-in_&&py>blo.y+in_&&py<bhi.y-in_&&pz>blo.z+in_&&pz<bhi.z-in_;if((keep>0&&m<0)||(keep<0&&m>cell*3&&boxed)){continue;}}
+        bool a=v[o]<0;
+        if(y>0&&z>0&&(v[o+1]<0)!=a){four_(s,id,o,o-wx,o-wx-wx*wy,o-wx*wy,a);}
+        if(x>0&&z>0&&(v[o+wx]<0)!=a){four_(s,id,o,o-wx*wy,o-wx*wy-1,o-1,a);}
+        if(x>0&&y>0&&(v[o+wx*wy]<0)!=a){four_(s,id,o,o-1,o-1-wx,o-wx,a);}
+    }}}}
+    return k;
+}
+void corners_(Flesh f,List<int> some,List<int> cs,List<int> v,int wx,int wy,int bx,int by,int bz,int ox,int oy,int oz,int c){int big=1<<30;
+    for(int j=0;j<=4;j+=1){for(int i=0;i<=4;i+=1){for(int h=0;h<=4;h+=1){int o=((bz+j)*wy+by+i)*wx+bx+h;if(v[o]!=big&&v[o]!=-big){continue;}v[o]=f.far(some,cs,ox+(bx+h)*c,oy+(by+i)*c,oz+(bz+j)*c);}}}}
+void cells_(Flesh f,List<int> some,List<int> cs,Scene s,Skin k,List<int> v,List<int> id,int wx,int wy,int bx,int by,int bz,int ox,int oy,int oz,int c){int e=m_max(c/4,2*F);
+    for(int j=0;j<4;j+=1){for(int i=0;i<4;i+=1){for(int h=0;h<4;h+=1){
+        int o=((bz+j)*wy+by+i)*wx+bx+h;int in_=0;for(int q=0;q<8;q+=1){if(v[o+(q&1)+((q>>1)&1)*wx+(q>>2)*wx*wy]<0){in_+=1;}}if(in_==0||in_==8){continue;}
+        // Where the skin crosses the cell's edges, on average; then once towards it.
+        int sx=0;int sy=0;int sz=0;int n=0;
+        for(int q=0;q<8;q+=1){for(int a=0;a<3;a+=1){if(((q>>a)&1)==1){continue;}int p=q+(1<<a);int va=v[o+(q&1)+((q>>1)&1)*wx+(q>>2)*wx*wy];int vb=v[o+(p&1)+((p>>1)&1)*wx+(p>>2)*wx*wy];if((va<0)==(vb<0)){continue;}
+            int t=va*1024/(va-vb);int gx=(q&1)*1024;int gy=((q>>1)&1)*1024;int gz=(q>>2)*1024;if(a==0){gx+=t;}if(a==1){gy+=t;}if(a==2){gz+=t;}sx+=gx;sy+=gy;sz+=gz;n+=1;}}
+        int px=ox+(bx+h)*c+sx/n*c/1024;int py=oy+(by+i)*c+sy/n*c/1024;int pz=oz+(bz+j)*c+sz/n*c/1024;
+        // The slope from four looks at the corners of a tetrahedron.
+        int a=f.far(some,cs,px+e,py-e,pz-e);int b=f.far(some,cs,px-e,py-e,pz+e);int d=f.far(some,cs,px-e,py+e,pz-e);int g=f.far(some,cs,px+e,py+e,pz+e);
+        int gx=a-b-d+g;int gy=d-a-b+g;int gz=b-a-d+g;int l=m_max(f.root.of((gx*gx+gy*gy+gz*gz)*256),1);gx=gx*16*16384/l;gy=gy*16*16384/l;gz=gz*16*16384/l;
+        int out_=m_clamp((a+b+d+g)/4*(4*e*16)/l,-c/3,c/3);px-=gx*out_/16384;py-=gy*out_/16384;pz-=gz*out_/16384;
+        id[o]=s.pos.len()/3;s.pos.push(near_(px));s.pos.push(near_(py));s.pos.push(near_(pz));s.nor.push(gx);s.nor.push(gy);s.nor.push(gz);s.col.push(0);s.tex.push(0);
+        Touch t=f.touch(some,px,py,pz);k.tags.push(t.tag);k.along.push(t.along);
+    }}}
+}
+int near_(int a){if(a<0){return -((-a+F/2)/F);}return (a+F/2)/F;}
+void fill_(List<int> v,int wx,int wy,int bx,int by,int bz){int big=1<<30;for(int j=0;j<=4;j+=1){for(int i=0;i<=4;i+=1){for(int h=0;h<=4;h+=1){int o=((bz+j)*wy+by+i)*wx+bx+h;if(v[o]==big){v[o]=-big;}}}}}
+void four_(Scene s,List<int> id,int a,int b,int c,int d,bool way){int p=id[a];int q=id[b];int r=id[c];int t=id[d];if(p<0||q<0||r<0||t<0){return;}
+    if(way){int k=q;q=t;t=k;}s.tri.push(p);s.tri.push(q);s.tri.push(r);s.tri.push(p);s.tri.push(r);s.tri.push(t);}
+export Scene empty_scene(){return new Scene{pos:new List<int>(),nor:new List<int>(),col:new List<int>(),tex:new List<int>(),tri:new List<int>(),lo:p3(0,0,0),hi:p3(0,0,0)};}
+export int tint(int mat,int rgb){return (mat<<24)|((rgb&255)<<16)|(rgb&0xFF00)|((rgb>>16)&255);}
+export int vertex(Scene s,P3 p,P3 n,int col){int i=s.pos.len()/3;s.pos.push(p.x);s.pos.push(p.y);s.pos.push(p.z);s.nor.push(n.x);s.nor.push(n.y);s.nor.push(n.z);s.col.push(col);s.tex.push(0);return i;}
+export void bound(Scene s){P3 a=p3(MAX_POS,MAX_POS,MAX_POS);P3 b=p3(-MAX_POS,-MAX_POS,-MAX_POS);for(int i=0;i<s.pos.len();i+=3){int x=s.pos[i];int y=s.pos[i+1];int z=s.pos[i+2];a.x=m_min(a.x,x);a.y=m_min(a.y,y);a.z=m_min(a.z,z);b.x=m_max(b.x,x);b.y=m_max(b.y,y);b.z=m_max(b.z,z);}s.lo=a;s.hi=b;}
