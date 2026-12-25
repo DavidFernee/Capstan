@@ -17096,9 +17096,20 @@ int ch_literal(string t) {
 // stands; or 0. What it does not is cap_log_hostile() in the runtime: C1 controls, bidirectional
 // controls, separators and the byte-order mark. tests/implicit_flow/letters.py compares them all.
 int ch_letter(string t, int i) {
-    int n = pn_utf8_len(t, i, t.len());
-    if (n == 0) { return 0; }
-    int cp = pn_utf8_cp(t, i, n);
+    int a = t.at(i);
+    int n = 0;
+    int cp = 0;
+    int least = 0;     // less than this, and the bytes are more than the character needs: not UTF-8
+    if (a >= 0xC2 && a <= 0xDF) { n = 2; cp = a - 0xC0; least = 0x80; }
+    if (a >= 0xE0 && a <= 0xEF) { n = 3; cp = a - 0xE0; least = 0x800; }
+    if (a >= 0xF0 && a <= 0xF4) { n = 4; cp = a - 0xF0; least = 0x10000; }
+    if (n == 0 || i + n > t.len()) { return 0; }
+    for (int k = 1; k < n; k += 1) {
+        int b = t.at(i + k);
+        if (b < 0x80 || b > 0xBF) { return 0; }
+        cp = cp * 64 + (b - 0x80);
+    }
+    if (cp < least || (cp >= 0xD800 && cp <= 0xDFFF) || cp > 0x10FFFF) { return 0; }
     if (cp <= 0x9F || cp == 0x061C || cp == 0x200E || cp == 0x200F || cp == 0xFEFF) { return 0; }
     if ((cp >= 0x2028 && cp <= 0x202E) || (cp >= 0x2066 && cp <= 0x2069)) { return 0; }
     return n;
