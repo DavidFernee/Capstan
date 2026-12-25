@@ -2,7 +2,7 @@
 
 **Status:** first research prototype, built on Keel physics stage 3 (from #1237, now carried by #1333). **Simulation only.** It connects to no real robot and must not be used with one. Every size, weight and limit is assumed; none comes from a standard, a data sheet or a measurement.
 
-A robot hand that plays the right hand of bars 1 and 2 of Chopin's op. 10 no. 1 from the same notes and fingering as #1312's animated hands, and a robot with two such hands, the left playing the same an octave lower. All Capstan, in Keel's own physics engine.
+Two robot hands that play bars 1 and 2 of Chopin's op. 10 no. 1 as he wrote them, the left holding its octave while the right travels, from the same notes and fingering as #1312's animated hands. Each has a wrist that rolls, bends and turns, a palm, four fingers and a thumb that comes round to meet any of them. All Capstan, in Keel's own physics engine.
 
 ![The robot's two hands at the keys](images/playing.png)
 
@@ -15,7 +15,7 @@ A robot hand that plays the right hand of bars 1 and 2 of Chopin's op. 10 no. 1 
 | 3. Player | `lib/player` | Asks for each step of the plan. It can order and stop, but not restart |
 | 4. Guard | `lib/guard` | Holds every order to the limits, watches what really happens, and stops the robot. Only it can reach the motors |
 
-`lib/frame` has the robot's shape and limits: a carriage on a rail and five fingers of three motors each, 16 joints. A second hand is a second carriage on the same rail, under the same guard. `lib/keyboard` has the keys and the notes.
+`lib/frame` has the robot's shape and limits. A hand has 20 joints: the rail that carries it, three at the wrist, three in each finger and four in the thumb, which can also turn about its own root. A left hand is a right one in a mirror, so an angle means the same in both. A second hand is a second carriage on the same rail, under the same guard. Where every part is, and how fast any joint moves it, is worked out from the joint angles alone, as a real robot would have to. `lib/keyboard` has the keys and the notes.
 
 ## Safety is part of the types
 
@@ -28,11 +28,11 @@ The aim is that an unsafe program cannot be written, not that it is caught. Thes
 
 The guard gives its key out once, to whoever sets the robot up, and a stop stays until that key is used.
 
-While it runs, the guard stops the robot for: a stop asked for by anybody, no order for 25 ms, a joint too fast, a joint out of range, a joint not where it was told to be for 30 ms, more than 8 N on a fingertip, or more than 1 N against the side of a finger. It also slows a finger, along its own path, whenever it could not otherwise stop short of its neighbour or of the bed under the keys. Stopped, it brakes and then goes slack enough to be pushed away.
+While it runs, the guard stops the robot for: a stop asked for by anybody, no order for 25 ms, a joint too fast, a joint out of range, a joint not where it was told to be for 30 ms, more than 8 N on a fingertip, a finger or the palm, or more than 1 N against the side of a finger. It also slows a finger, along its own path, whenever it could not otherwise stop short of another finger, the palm or the bed under the keys, and does not let one sweep fast across keys it is down among. The wrist and the two hands are held apart from things in the same way. Stopped, it brakes and then goes slack enough to be pushed away.
 
 **Gaps still open.**
 
-- **A knock can still peak above 8 N for an instant.** The hand now stops at the first touch, but these fingertips are rigid and the engine has no soft contact. A soft cover would spread the blow.
+- **A knock can still peak above 8 N for an instant.** The hand now stops at the first touch, but these fingertips are rigid. A soft cover would spread the blow. The physics and materials thread has tried one built from a small sprung tip, which brought a similar knock from 9.5 N to 2.3; it is the next change here.
 - Fingers that have sunk between the keys can be pushed together by them, though not by an order.
 - Whoever builds the simulated world can still reach the motors through it; on a robot that is the kernel's to prevent.
 - Handing the operator's key to the driving program is still possible.
@@ -40,35 +40,45 @@ While it runs, the guard stops the robot for: a stop asked for by anybody, no or
 
 ## Checked
 
-`research/keel-robot/check.sh`, after `make native`, about two minutes on four cores:
+`research/keel-robot/check.sh`, after `make native`, about four minutes on four cores:
 
 | What | Result |
 |---|---|
-| Bars 1 and 2 at 44 beats a minute | 31 of 31 notes, no others, none more than 2 ms out |
+| Both hands as Chopin wrote them, bars 1 and 2 at 44 beats a minute | 32 of 32 notes, no others, none more than 4 ms out |
+| How wide a hand can hold two keys | 207 mm between fingertips, a tenth (an octave is 161 mm; the first version reached about 110) |
+| The thumb round to each of the four fingertips | Meets all four, stopping 1 mm short as asked |
+| The wrist rolling, bending and turning by up to 0.2 radians while a fingertip stays put | The fingertip strays 0.05 mm at most |
+| The right hand alone | 31 of 31 notes, no others, none more than 4 ms out |
 | Asked to hold keys with 1.5 N | 1.50 N |
-| Most felt by a fingertip while playing | 2.2 N |
-| The same at 88 and at 176 beats a minute | Refused before moving: the rail would have to change speed at 138 and 279 percent of its limit |
-| Both hands, the left an octave lower | 62 of 62 notes, no others, none more than 2 ms out; the carriages no nearer than 29 mm |
+| Most felt by a fingertip while playing | 2.7 N |
+| The same at 88 and at 176 beats a minute | Refused before moving: the rail would have to change speed at 131 and 266 percent of its limit |
+| Both hands, the left playing the right's part an octave lower | 62 of 62 notes, no others, none more than 4 ms out |
 | Both hands sent through each other at 0.6 m/s, every finger wild | They never touch |
-| A post in the right hand's way | The left hand stops too, in 52 ms and 2 mm. One key starts both |
+| A post in the right hand's way | The left hand stops too, in 52 ms and 3 mm. One key starts both |
 | 9 N, a key out of reach, both hands in one place, the palm, a sideways push | Refused before moving |
-| Stopped by hand at 70 percent of a joint's top speed | Still in 20 ms, after 4 mm, though orders kept coming |
+| Stopped by hand at 67 percent of a joint's top speed | Still in 25 ms, after 5 mm, though orders kept coming |
 | Orders stop coming | Stops after 27 ms |
-| A post in the way | Stops 2 ms after the first touch. It pushed with 3.7 N over 8 ms, **but one 2 ms step reached 9.9 N** |
+| A post in the way | Stops 2 ms after the first touch. It pushed with 5.3 N over 8 ms, **but one 2 ms step reached 9.1 N** |
 | A kilogram dropped on a finger | Stops |
-| Two seconds or more of wild orders to every joint, twice in the air and twice at the keys | No joint passed 101 percent of its limit or its buffers. In the air no two fingers touched; at the keys, in one run, two were pushed together |
+| Two seconds or more of wild orders to every joint, twice in the air and twice at the keys | No joint passed 101 percent of its limit or its buffers, and no two fingers touched. |
+| Twelve more starts of wilder orders, restarted after every stop, six in the air and six at the keys | No joint passed 103 percent of its limit. In eleven no two fingers touched. **In one, the keys pushed a finger that was down among them 0.1 mm into the next.** Three of the twelve are kept as a check |
 | A finger pushed past its range while stopped | The operator can start it again, and it comes back in |
 | The same run twice | The same to the last bit |
 
 ## What the animated hands taught it, and what did not carry over
 
 - **Carried over:** the notes, fingering and timing; the hand travelling between notes and never leaping; a finger holding on until its reach runs out.
-- **Did not:** joint angles, muscles and the thumb passing under. This robot has no thumb: its first finger is a finger like the others.
-- **Worse than the hands:** it has no wrist and no forearm. It holds each key 176 ms of 340, so it does not play legato. The study has no black keys in these bars, and the keyboard here has none.
+- **Carried over since:** the left thumb leaving the octave's upper C to the right hand, whose first and last note it is, and taking it silently in between. Two robot hands cannot share a key.
+- **Did not:** joint angles, muscles and the thumb passing under. This thumb could pass under the palm, but the plan does not yet use that.
+- **Worse than the hands:** no forearm or arm behind the wrist. The travelling hand holds each key 176 ms of 340, so it does not play legato. The study has no black keys in these bars, and the keyboard here has none.
 
-**The engine.** Fingers driven into each other once made the physics engine stop with an overflow. The guard no longer lets an order do that, and the physics and materials thread sent a fix, which is in this pull request (`keel-physics`: `body`, `joint`, `solve`).
+**The engine.** A wrist carrying a whole hand first shook and swung, because the engine solved each motor in turn with the joints, ten times round, and that never settled. It can now solve motors and joints together (`World.firm`, off unless asked for): the same light wrist strays 36 millionths of a radian in two seconds, where it strayed 0.78 radians before. The physics and materials thread owns the engine and has been told. Fingers driven into each other once made the physics engine stop with an overflow. The guard no longer lets an order do that, and the physics and materials thread sent a fix, which is in this pull request (`keel-physics`: `body`, `joint`, `solve`).
 
-**Mistakes on the way.** A held key was first pressed with 2.3 N when 1.5 was asked: aiming at a place below a key that grips the fingertip set the finger's two motors against each other. The knuckles were first so light that the engine's motors shook; the motors now sit behind them, as they would. And a joint pushed just past its range could never be started again, which a check of wild orders had been hiding: it was stopped nearly all the time it claimed to be running. A finger letting go was swept against the side of the next key with nearly 8 N, unnoticed until the guard could feel a push from the side; now it lifts clear first.
+**What twelve more random starts found.** The checks had all passed, and still three things were wrong. A finger carried by the wrist met the side of a key at 239 percent of its speed limit, because the guard looked only at what the finger itself was doing. Two fingers met because the guard judged by the way each was moving at that moment, and a quick finger soon moves another way; it now follows the whole way each would take to a standstill, and sends no speeds from which two fingers would meet. And after a motor had once given all it had, the new solver took it in turn again for one step in two, so that a finger told to stay still shivered.
+
+**Nothing goes through anything** is now a rule of the physics engine itself (#1358), and is in this pull request too. It allows a fingertip to sink in by 0.6 mm under load. The guard asks for more, that fingers do not touch at all, so the rule changed none of these results.
+
+**Mistakes on the way.** The first version of that solver let a motor pull far harder than it can before cutting it back, which overflowed the engine when two fingers jammed; it now cuts back first. A fast finger could sweep into the side of a key, so the guard now slows it there. Two motors side by side struck each other when the little finger swung wide, so they are shorter. A held key was first pressed with 2.3 N when 1.5 was asked: aiming at a place below a key that grips the fingertip set the finger's two motors against each other. The knuckles were first so light that the engine's motors shook; the motors now sit behind them, as they would. And a joint pushed just past its range could never be started again, which a check of wild orders had been hiding: it was stopped nearly all the time it claimed to be running. A finger letting go was swept against the side of the next key with nearly 8 N, unnoticed until the guard could feel a push from the side; now it lifts clear first.
 
 ## What comes next
 
@@ -76,12 +86,11 @@ A skill is finished only when both the animated hands and the robot hands can do
 
 | Order | Skill | What it needs that is not here |
 |---|---|---|
-| 1 | A wider hand, for the study's own left hand | This one spans about 11 cm and an octave is 16. The left hand here plays the right hand's notes, which is not what Chopin wrote |
-| 2 | Concertina | A wrist and forearm; presses in any direction; moving tracks. #1312 has a tune ready as a checked movement (`shanty_asked`) |
-| 3 | Ropes: grip, haul, tie | An opposed thumb, a palm, friction by material, and a limit on pull. `keel-k7`'s rope hangs and pulls but does not wrap or knot |
-| 4 | Cooking and preparing vegetables | Tools. See knives, below |
-| 5 | Construction work | Arms, heavy loads, impact and vibration |
-| - | Ball skills, in `keel-ball` | A thumb, a wrist, a palm and a fast arm, whose figures #1373 has; contact sensed within a millisecond |
+| 1 | Concertina | An arm that can place the wrist anywhere; presses in any direction; moving tracks. #1312 has a tune ready as a checked movement (`shanty_asked`) |
+| 2 | Ropes: grip, haul, tie | A grip, tried on something first; friction by material; a limit on pull. `keel-k7`'s rope hangs and pulls but does not wrap or knot |
+| 3 | Cooking and preparing vegetables | Tools. See knives, below |
+| 4 | Construction work | Arms, heavy loads, impact and vibration |
+| - | Ball skills, in `keel-ball` | A fast arm, whose figures #1373 has; a palm that may be pressed on purpose; contact sensed within a millisecond |
 
 **Knives.** A blade's force and speed limits cannot be the hand's. A knife should be a tool with its own lower limits, a zone it may not leave, and a rule that the holding hand stays out of its path. A stop must keep hold of it: a robot that goes limp would drop it.
 
@@ -89,6 +98,6 @@ A skill is finished only when both the animated hands and the robot hands can do
 
 - **From Schooner (#1359):** its motion gate should replace this guard's limits and stop, so that there is one of them. It is a separate program from the player, as this guard cannot be.
 - **From actors:** the player and guard as separate actors, bounded messages where the newest order replaces the last, a stop that goes ahead of everything waiting, a deadline each cycle, and no pause for collecting garbage in the guard. The guard already runs without actors.
-- **From the physics engine:** a motor that feels the whole chain it turns, friction by pair of materials, and soft fingertips. Contact force as a reading has since been written (`felt.cap`, #1358).
+- **From the physics engine:** friction by pair of materials. Contact force as a reading has since been written (`felt.cap`, #1358).
 
 [Keel's Acceptable Use Policy](../keel-k7/ACCEPTABLE-USE.md) applies. The notes are from the first French edition as encoded by the Fryderyk Chopin Institute (CC BY 4.0), taken from #1312.
