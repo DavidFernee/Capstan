@@ -3,7 +3,7 @@
 **Status:** design, step S1 of the
 [concurrency plan](../proposals/CONCURRENCY-IMPLEMENTATION-PLAN.md). Capstan has no actors yet. This
 document makes David's decisions D1 to D29 (plan §5.1 and §5.4) exact enough to implement and test.
-Where it goes beyond them, §10 says so. Two points in §11 are for David.
+Where it goes beyond them, §10 says so. §11 records what David has decided since and what is still open.
 
 The rules in §§4 to 7 and 9 are run by a bounded reference machine,
 [`verification/actor_machine.cap`](../../verification/actor_machine.cap) (step S2). §12 says what that
@@ -137,8 +137,7 @@ in it: credits go back to their links, a `Reply` is refused with `Stopped`, a `L
 
 An actor other than Main is **unreachable** when it is idle and has no message, no timer, no pending
 I/O and no answer to come, and no link to it exists. Nothing can ever run it again. The runtime stops
-it, using up its linear fields as §6.2 does for a mailbox. *This is proposed and is David's to decide
-(§11).*
+it, using up its linear fields as §6.2 does for a mailbox. (Decided by David, 25 December 2026; §11.)
 
 ### 6.4 Giving back the budget
 
@@ -204,14 +203,15 @@ break one of its own promises. Each is filled here in the way the governing rule
 | No way to give up an unused `Credit`, `Link` or `Budget` | a linear value with no way to use it up | `give_back()` and `release()` (§3) |
 | Main's parameter, and how it sets the exit status | not stated | §8 |
 
-## 11. Open points
+## 11. Decided and open points
 
-1. **Unreachable actors (§6.3).** D22 says an actor ends only by `stop()`. Then one whose last link is
-   released keeps its heap and its place in the budget until the program ends, and a long-running
-   server can leak until every spawn is refused. The proposal stops such an actor. It needs no search,
-   only counts the runtime already keeps. It does not find a group of actors that only link to one
+1. **Unreachable actors (§6.3): decided.** D22 says an actor ends only by `stop()`. Then one whose last
+   link is released keeps its heap and its place in the budget until the program ends, and a
+   long-running server can leak until every spawn is refused. On 25 December 2026 David chose to have
+   the runtime stop such an actor, which amends D22. It needs no search, only counts the runtime
+   already keeps. It does not find a group of actors that only link to one
    another; that still needs the collector D22 rejected.
-2. **Requests never answered (§8.4).** Linearity forces a `Reply` to be used up, but an actor may keep
+2. **Requests never answered (§8.4): open.** Linearity forces a `Reply` to be used up, but an actor may keep
    it in a field for ever. The reference machine reaches such states, so the class can be expressed.
    The proposal makes it a safe stop at the end of the program. A server that never becomes quiet would
    not notice.
