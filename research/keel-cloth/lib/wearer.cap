@@ -13,7 +13,7 @@ export const int LINING=0x23262B;
 const int UNDER=70;                              // tenths of a millimetre: this layer lies so far inside the surface that clothes rest on, so that cloth stretched between two points of a garment clears it
 const int SMOOTH=8;                              // hundredths of a second: joints come in whole millimetres, and are smoothed over this long
 export opaque struct Wearer {
-    Person who;Skin skin;Tape taped;Shape shape;List<int> ring;List<int> sum;List<int> at_rest;int at_;bool sleeve;   // the last SMOOTH poses, 156 numbers of the bones, 54 of the joints and 48 of the arms as sleeves go with them, and their sum
+    Person who;Skin skin;Tape taped;Shape shape;List<int> hands;List<int> ring;List<int> sum;List<int> at_rest;int at_;bool sleeve;   // the last SMOOTH poses, 156 numbers of the bones, 54 of the joints and 48 of the arms as sleeves go with them, and their sum
     List<int> to;List<int> bar;List<int> wide;
     Person person(){return self.who;}
     Skin body(){return self.skin;}
@@ -68,7 +68,7 @@ int limb_wide(Skin k,int part,int along){
     int all=0;int most=0;for(int i=0;i<16;i+=1){P3 p=k.at(part,along,i*256,0).p;P3 q=k.at(part,along,i*256+2048,0).p;int e=m_len(p_sub(p,q));all+=e;most=m_max(most,e);}return (all/16+most)/40+1;
 }
 export Wearer wearer(Person p){
-    Skin k=skin_of(p.build);Shape s=nobody();Tape tp=measured(k);Wearer w=new Wearer{who:p,skin:k,taped:tp,shape:s,ring:new List<int>(EACH*SMOOTH,0),sum:new List<int>(EACH,0),at_rest:rest_joints(),at_:0,sleeve:false,to:new List<int>(12,0),bar:new List<int>(),wide:new List<int>()};
+    Skin k=skin_of(p.build);Shape s=nobody();Tape tp=measured(k);Wearer w=new Wearer{who:p,skin:k,taped:tp,shape:s,hands:new List<int>(4,0),ring:new List<int>(EACH*SMOOTH,0),sum:new List<int>(EACH,0),at_rest:rest_joints(),at_:0,sleeve:false,to:new List<int>(12,0),bar:new List<int>(),wide:new List<int>()};
     for(int i=0;i<12;i+=1){s.t0.push(0);s.t1.push(0);s.tc.push(0);s.tm.push(0);}s.long_=450*256;s.floor_=0;
     // The trunk, by height and direction, from the skin itself; below the hip joint the thighs stand out further than it does.
     for(int r=0;r<TRUNK_ROWS;r+=1){int y=TRUNK_LOW+r*TRUNK_STEP;for(int i=0;i<ROUND;i+=1){int b=bearing_of(i);int g=tp.girth(y,b)*256/10;s.trunk.push(g);s.felt.push(g);}}
@@ -124,7 +124,7 @@ export Soup under_layer(Wearer w,Look l){
         int kin=k.face.skin;
         if(l.bare_arms){sheath(s,b,ON_ARM_L+o,0,1000,44,40,0,SKIN,kin);sheath(s,b,ON_FOREARM_L+o,0,985,40,36,0,SKIN,kin);}
         else{sheath(s,b,ON_ARM_L+o,0,1000,36,32,-UNDER,CLOTH,LINING);sheath(s,b,ON_FOREARM_L+o,0,940,32,32,-UNDER,CLOTH,LINING);sheath(s,b,ON_FOREARM_L+o,930,985,3,32,0,SKIN,kin);}
-        hand_(s,k,z,fore);
+        w.hands[side]=s.t.len();hand_(s,k,z,fore);w.hands[side+2]=s.t.len();
         if(l.bare_legs){sheath(s,b,ON_THIGH_L+o,0,480,24,48,-UNDER/2,CLOTH,LINING);int mat=SKIN;int leg=kin;if(l.hose_rgb!=0){mat=CLOTH;leg=l.hose_rgb;}int above=leg;int hid=0;if(l.hose_rgb!=0){hid=-UNDER;}if(l.wrapped&&l.hose_rgb!=0){above=LINING;}sheath(s,b,ON_THIGH_L+o,460,1000,34,48,hid,mat,above);int down=0;if(l.hose_rgb!=0){down=300;sheath(s,b,ON_SHIN_L+o,0,330,20,44,-UNDER*5/2,mat,above);}sheath(s,b,ON_SHIN_L+o,down,1000,56,44,0,mat,leg);
             if(l.wrapped){for(int q=0;q<11;q+=1){sheath(s,b,ON_SHIN_L+o,90+q*78,90+q*78+92,4,44,30-q%2*9,CLOTH,l.sock_rgb);}}
             if(l.sock_high>0){sheath(s,b,ON_SHIN_L+o,m_clamp(1000-l.sock_high,120,960),1000,40,44,22,CLOTH,l.sock_rgb);}}
@@ -133,6 +133,14 @@ export Soup under_layer(Wearer w,Look l){
     }
     // Everything so far is in tenths of a millimetre but the shortest hairs, of brows and beards, which come in fortieths as the head does.
     hair(s,k);if(l.hat>0){headdress(s,l);}for(int i=0;i<s.t.len();i+=18){if(s.t[i+4]>25000){continue;}for(int c=0;c<3;c+=1){int q=i+3+c*5;s.t[q]=s.t[q]*4;s.t[q+1]=s.t[q+1]*4;s.t[q+2]=s.t[q+2]*4;}}head(s,k);raise_features(s);if(l.hat>0&&l.hat!=HEADCLOTH&&l.hat!=VEIL){under_a_hat(s);}if(l.hat==HEADCLOTH){cord(s,l.band_rgb);}return s;
+}
+// Close a hand, 0 to 1024: the fingers curl on from where they hang to round whatever is in it, and the thumb comes over them. Only the joints move; each
+// finger is laid out as #1219 lays it, over the ones that were there.
+export void close_hand(Wearer w,Soup under,int side,int by){
+    int z=1-side*2;int rgb=w.who.face.skin;int bone=(4+side*2)*257;P3 e=p3(0,11700,z*2900);P3 a0=p3(0,9200,z*3700);P3 d=p_unit(p_sub(a0,e));P3 palm=p_unit(p3(-2600,0,-z*15800));P3 across=p_unit(p_cross(d,palm));if(across.x>0){across=p3(-across.x,-across.y,-across.z);}
+    Soup s=soup();for(int i=0;i<4;i+=1){P3 a=p_add(a0,-60+across.x*(330-i*205)/16384,-800+across.y*(330-i*205)/16384-m_abs(i-1)*25,z*240+across.z*(330-i*205)/16384);int len=760;if(i==0){len=690;}if(i==1){len=770;}if(i==3){len=570;}int thick=92;if(i==3){thick=78;}digit(s,rgb,a,d,palm,len,thick,1150+i*110+(2700-1150-i*110)*by/1024,bone);}
+    P3 t=p_add(a0,-300,-160,-z*20);P3 from=p3(d.x-9500,d.y,d.z-z*3500);P3 over=p3(-7200,-13500,-z*9500);digit(s,rgb,t,p_unit(p_mix(from,over,by,1024)),p_unit(p_mix(p3(-3000,-9000,-z*9000),p3(5000,-7000,-z*12000),by,1024)),640,112,620+by*900/1024,bone);
+    int o=w.hands[side+2]-s.t.len();if(o<w.hands[side]){return;}for(int i=0;i<s.t.len();i+=18){for(int c=0;c<3;c+=1){for(int k=0;k<3;k+=1){int q=i+3+c*5+k;under.t[o+q]=s.t[q]*4;}}}
 }
 // ---- on the feet ----
 void shoes(Soup s,Look l,int z,int ft){

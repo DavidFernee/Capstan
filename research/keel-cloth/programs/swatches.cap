@@ -1,0 +1,11 @@
+// Every cloth over the same round stand, all in one colour, so that only the cloth itself tells one from another.
+//   swatches WHICH CLOSE    0 the first six, 1 the next six, 2 the rest; CLOSE 1 to see the threads and a hem: writes swatches.png where it is started
+Fabric cloth_number(int i){if(i==0){return silk_satin();}if(i==1){return viscose();}if(i==2){return cotton_poplin();}if(i==3){return linen();}if(i==4){return jersey();}if(i==5){return wool_serge();}if(i==6){return tartan_wool();}if(i==7){return cotton_drill();}if(i==8){return velvet();}if(i==9){return knitted_wool();}if(i==10){return denim();}if(i==11){return wool_coating();}if(i==12){return canvas_duck();}return oilskin();}
+int main(){
+    List<Tainted> a=args(5,8,60);int which=0;bool close_=a.len()>1;if(a.len()>0){if(let n=validate_int(a[0])){which=m_clamp(n,0,2);}}
+    if(let dir=host_start_directory("read,write,create")){
+        int wide=320;int high=300;Pixmap all=new_pixmap(wide*3,high*2);
+        for(int q=0;q<6;q+=1){int i=which*6+q;if(i>13){break;}Fabric f=cloth_number(i);f.dyed(0x8E9AA6);Piece c=over_a_stand(f);View_ v=look(p3(-1500,1500,1000),p3(0,800,0),250,wide,high);if(close_){c=held_up(f);v=look(p3(-330,800,90),p3(12,872,10),165,wide,high);}Pixmap p=picture(stage_with(c),fine(),v,0);println($"{f.name}, {f.grams} g/m2");for(int y=0;y<high;y+=1){for(int x=0;x<wide;x+=1){all.px[(q/3*high+y)*wide*3+q%3*wide+x]=p.px[y*wide+x];}}}
+        if(png_write(dir,"swatches.png",all)){return 0;}}
+    return 1;
+}
