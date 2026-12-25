@@ -10,7 +10,7 @@ Wooden sailing ships drawn, weighed and sailed from their published figures. One
 | Notorious, 2011 | Victoria | 17.5 m, 5.5 m, 2.1 m, 58 t | 15 t | 6.3 kn |
 
 `check.sh` builds the programs and checks them. `build/tallship_photo 0` prints everything known of the first ship: what is printed and by whom, what is
-supposed and why, and what is missing. `build/tallship_photo 0 1` draws her from view 1 in about four seconds; a sample count and strip numbers after that make
+supposed and why, and what is missing. `build/tallship_photo 0 1` draws her from view 1 in about a minute, most of it the crew (view 11 leaves them ashore and is much quicker); a sample count and strip numbers after that make
 a photograph by following light.
 
 ![Duyfken](../images/duyfken.jpg)
@@ -26,8 +26,10 @@ All four, as `tallship_photo` draws them quickly: Duyfken, Endeavour, Lady Nelso
 2. **Say what is supposed.** Rails, decks, colours and most spars are printed nowhere. They go in by eye, and `supposed` says so.
 3. **Fit the hull.** `lines_for` mixes a lean hull and a full one until the drawn surface displaces her printed weight. It refuses a weight no such hull can have.
 4. **Name the timbers.** Weight comes from the `Stuff` records in `research/keel-materials`. No weight or strength of a material is written here.
-5. **Rig her.** Masts are sticks with a height and a rake; sails are square, lateen, gaff, stay or sprit. Shrouds, ratlines, stays, braces and sheets follow.
-6. **Run the checks and look at her.** Every ship in `fleet.cap` is held to her printed figures automatically.
+5. **Rig her.** Masts are sticks with a height and a rake; sails are square, lateen, gaff, stay or sprit. Shrouds, ratlines, stays, braces, sheets, blocks, footropes and reef points follow.
+6. **Fit her out.** `gear` is a list of what stands on deck and where: windlass, capstan, hatches, boats, guns, pin rails, stairs, anchors, lantern, flags, crew.
+   Each kind is drawn once, in `../lib/sail/outfit.cap`; the windlass, hatches, wheel, casks and crew are K7's own.
+7. **Run the checks and look at her.** Every ship in `fleet.cap` is held to her printed figures automatically.
 
 ## What each one taught
 
@@ -35,6 +37,8 @@ All four, as `tallship_photo` draws them quickly: Duyfken, Endeavour, Lady Nelso
   sense; the rig drawn from her printed mast and yard comes to 251 m2, so it is read as square feet (270 m2).
 - **Endeavour** needed masts in three pieces. Her main and fore courses are held to their printed areas, within 5%.
 - **Lady Nelson** and **Notorious** needed no new parts. The three ships after Duyfken took about five minutes together, reading included.
+- **Fitting them out** (guns, boats, deck gear, blocks, crew) was done once, for all four; the next ship only lists what she has.
+- A deck was planked only 3.2 m either side of the middle, so Endeavour's showed black at the edges. Look at the widest ship as well as the first.
 - The weight check found a real mistake: some timbers have a soaked weight on record and some only a dry one, and mixing them made Huon pine heavier than oak.
   All are now taken dry.
 
@@ -45,9 +49,14 @@ All four, as `tallship_photo` draws them quickly: Duyfken, Endeavour, Lady Nelso
 - **Stiffness is probably high**, since everything unexplained is put low in the hold.
 - **Speeds are outside the drag model's range.** Holtrop's method was made for longer, narrower ships, and the program says so each time. One published
   [photo caption](https://southernwoodenboatsailing.com/news/duyfken-the-little-dove) has Duyfken at 8 knots, with no wind given.
-- **Colours are from memory** and need checking against photographs.
+- **Colours are only partly sourced.** Duyfken's follow the painting guide of a kit of the replica. Notorious is finished in oil and tar, as printed. Endeavour's
+  and Lady Nelson's are from memory and need checking against photographs.
+- **Deck layouts are by eye.** What each ship carries is partly printed; where it stands is not.
+- **They are pictures and figures, not yet a voyage.** Enterprize can be watched sailing live; these cannot.
 - Standing in until `keel-materials` has them: European oak, celery top pine, Monterey cypress, flax canvas and Duradon.
 
 Sources: [Duyfken](https://sea.museum/duyfken), [Endeavour](https://sea.museum/whats-on/our-fleet/hmb-endeavour/ship-specifications),
 [Lady Nelson](https://ladynelson.org.au/ship/todays-lady-nelson), [Notorious](https://www.tradeaboat.com.au/news-reviews/5273-notorious-replica-of-a-15th-century-caravel).
+Fittings: [Duyfken kit guide](https://www.modelerscentral.com/wp-content/uploads/2021/04/Duyfken-Instructions-V1.2.pdf),
+[HMS Endeavour](https://en.wikipedia.org/wiki/HMS_Endeavour), [Notorious's finish and ballast](https://boatgoldcoast.com.au/notorious-a-noble-story/).
 The museums and owners have not seen this work.
