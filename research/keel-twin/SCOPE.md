@@ -21,3 +21,5 @@ A model may work out something that is not published, such as fuel for a given d
 A real ship's data needs her owner's written agreement, and stays out of this repository.
 
 Names and pennant numbers identify the ships. No badge or crest is drawn, and nothing may suggest that the Navy made or approved this.
+
+**Road vehicles** are civil and most of the above does not touch them. Their own limits: no maker's styling or badge, no service's livery, no real number plate, nothing on defeating locks or safety equipment, and no advice on loading or repair.

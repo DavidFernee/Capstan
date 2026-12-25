@@ -24,6 +24,10 @@ The same libraries, begun with the F-35A at David's choice; all fifteen types in
 
 Three helicopters are drawn with working rotors. In order: blade pitch that changes round the disc, and blades that bend; the tail rotor by the same physics; landing, dust and spray under the downwash. The Bushmaster, Hawkei, Boxer and Abrams stand on springs that answer to the ground. Next for them: bevelled edges, truer shapes, crew, dust behind the wheels, and driving, once the separate physics engine has wheels and tyres.
 
+## On the road
+
+Eighteen kinds of civil vehicle are drawn, with clear glass and cabins, and their fuel, turning and springs foretold from published figures. In order: tyres that bear weight; bonnets, boots, tailgates and bus doors that open; lamps that light; lighter copies for traffic; trailers that swing at their couplings, with the physics engine of #1241. A road car is also the easiest first subject for T5: somebody who owns one can agree to it.
+
 ## Libraries first
 
 Every stage should leave the next ship cheaper. Measures to keep: characters to describe a ship (now about 400 to 1,000), published figures needed, seconds to a picture, and how much of a new ship needed new library code. When a ship needs something the yard has no word for, the word goes into the yard.
