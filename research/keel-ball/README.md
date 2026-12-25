@@ -7,13 +7,14 @@ Bouncing a basketball, bouncing an Australian football on the run, and bowling a
 | Skill | Person's hand | Robot's hand |
 |---|---|---|
 | Basketball, on the spot for 8 s | 14 bounces, none lost, 270 ms in the hand | 14 bounces, none lost, 178 ms in the hand |
-| Football, running at 3 m/s | thrown, bounced and taken back in both hands on try 3 | the same, on try 2 |
+| Football, running at 3 m/s | learnt in 2 tries, then 10 catches in 12 varied throws | 9 tries, then 10 in 12 |
+| Football, running at 4 m/s | 5 tries, then 8 in 12 | 6 tries, then 11 in 12 |
 | Cricket, one fast ball | 34.5 m/s, pitching 6.8 m short of the stumps, seam spinning back at 107 rad/s | 34.3 m/s, 6.9 m, 133 rad/s |
 
 ## Use it
 
 ```sh
-research/keel-ball/check.sh                                      # builds, and checks 28 things in about a minute
+research/keel-ball/check.sh                                      # builds, and checks 38 things in about five minutes
 research/keel-ball/build/skill cricket robot say                 # what happened, and how hard each arm joint worked
 research/keel-ball/build/skill cricket robot record > ball.txt   # every joint, push and place, for training
 ```
@@ -31,7 +32,10 @@ Recordings use the row format of [keel-hands](../keel-hands/lib/recording.cap), 
 
 **Practice.** The football throw is planned by throwing the ball alone a few hundred times. The hands then try it, and what went wrong goes into the next try. The two cricket grips came from a search over a few hundred tries, outside this repository; `delivery_for` holds what it found.
 
-**Catching the football.** Hands above and below the turning ball had it kicked out of them. Taken from either side, palms in, it does not kick.
+**Catching the football.** Hands above and below the turning ball had it kicked out of them. Taken from either side, palms in, it does not kick. The hands go down with the ball until both have hold of it, and only then slow it: hands that began to slow it at the first touch were left behind.
+It is met deep in the palm, by firm hands that wait close. Those settings came from trying badly thrown balls against a dozen others.
+
+**A throw to rely on.** The throw that is practised is one that still comes back with its nose two degrees out either way. It is no harder than about four and a half metres a second: thrown harder, the ball leaves the hand turning, and never twice alike.
 
 ## What a robot needs beyond hands
 
@@ -55,7 +59,7 @@ For the football it also needs a forearm that rolls a quarter turn at up to 700Â
 - **Arms move in one upright plane**, with a slide to the side. The turn of a bowler's shoulders is left out, and so is swing from the seam.
 - **Legs are not simulated.** How the hips move is given.
 - **The person's bowling is touchy.** With the ball 2 mm out of place in the fingers, two of four deliveries were full tosses. The robot's stayed within 10 cm of its length.
-- **The football is one bounce**, not a run of them. Neither hand catches every try, and it was tried only at 3 and 4 m/s. At 4 m/s the robot took back 2 of 8.
+- **The football is one bounce**, not a run of them. Neither hand catches every try, and it was tried only at 3 and 4 m/s.
 - **The robot holds the basketball for less time** than any player measured.
 - **The player sees the ball perfectly.** A camera would not.
 - **Nothing here is safe to run on a machine.** These are demands on a robot, not commands for one.

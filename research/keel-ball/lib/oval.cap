@@ -1,6 +1,6 @@
 // Keel ball: oval. Bouncing an Australian football on the run.
 //
-//   Practice p=practice(false,3,38);   Runner r=p.until_caught(8);   r.back
+//   Practice p=practice(false,3,38);   Runner r=p.until_sure(10);   r.back;   p.again(1).back   // and again, not quite the same
 //
 // Seen from beside the player, so the ground slides by underneath. The left hand is under the ball and the right behind the top of it, at the end
 // near the body. The left slips out to its side; the right drives the ball down and forward with its nose low. It strikes ahead of the player and the
@@ -9,10 +9,12 @@
 // Which throw comes back depends on how fast the player runs. `planned` finds one by throwing the ball alone a few hundred times. The hands then have
 // to make it, and what they get wrong is put into the next try, as practice does.
 export const int HOLDING=0;export const int LOOSING=1;export const int DRIVING=2;export const int AWAY=3;export const int TAKING=4;export const int RETAKEN=5;
+// To catch it: how far down the hand from the wrist it is met, and how far off the hands wait, tenths of a millimetre; how firm they are, 1000 as at rest. Deep in the palm, close and firm: these came from trying a dozen badly thrown balls against each.
+const int PALM_=350;const int GAP_=150;const int FIRM_=3000;
 export struct Aim { P3 at_;P3 going;int nose;int turning; }                          // where the hands hold the ball to begin with; then as it should leave the hand: how fast, its nose in degrees x16, and how fast that is turning, radians a second
 export struct Runner { Held top;Held low;Ball b;Ground g;int run_;Aim aim;int t;int phase;int since;int ride;
     P3 c;P3 cv;int nose;P3 c0;P3 v0;int n0;                        // where the hands take the ball to be, or mean it to be
-    P3 left_at;P3 left_going;int left_nose;int left_turning;int push_ms;int push_took;
+    P3 left_at;P3 left_going;int left_nose;int left_turning;int had;int push_ms;int push_took;
     P3 seen;int seen_in;bool back;int strikes;int most;int held_ms;int why;int top_in;int low_in;
     int nose_of(){P3 a=self.b.along();return q_to(q_div(turn_of(a.y,a.x),deg_(1)),16);}
     // A wrist for a hand laid on the ball where its face looks `m` (one long, in the player's plane), the ball at c with its nose at n, pressed in by `press`.
@@ -21,22 +23,24 @@ export struct Runner { Held top;Held low;Ball b;Ground g;int run_;Aim aim;int t;
     Wish cupped(Held d,int slope,int firm,int bent){return at_rest().thumb(-6,26,8,14).finger(0,12+bent,8,18+bent,10).finger(1,12+bent,1,20+bent,10).finger(2,14+bent,-6,20+bent,10).finger(3,18+bent,-14,20+bent,10).wrist(d.wrist_for(slope)*(90-q_to(q_div(d.roll,deg_(1)),1))/90,0).firmly(firm);}
     // Where the hands mean the ball to be drifts to where they feel it is.
     void near_(){self.c=v_on(self.c,v_sub(self.b.at_,self.c),qn(2,100));}
-    // A wrist for a hand beside the ball, palm in. An oval ball turning end over end is round seen from there, and does not kick.
-    P3 beside(Held d,P3 c,int press){P3 f=d.a.along(1);int out=self.b.round_+mm_(120)-press;if(!d.right){out=-out;}return p3(c.x-q_mul(mm_(820),f.x),c.y-q_mul(mm_(820),f.y),c.z+out);}
+    // A wrist for a hand beside the ball, palm in. An oval ball turning end over end is round seen from there, and does not kick; one that is tilted as well is wider, by as much as it is tilted.
+    P3 beside(Held d,P3 c,int press){P3 f=d.a.along(1);int z=self.b.lies.y.z;int aa=q_mul(self.b.round_,self.b.round_);int out=q_sqrt(aa+q_mul3(q_mul(self.b.half_long,self.b.half_long)-aa,z,z))+mm_(120)-press;if(!d.right){out=-out;}return p3(c.x-q_mul(mm_(PALM_),f.x),c.y-q_mul(mm_(PALM_),f.y),c.z+out);}
     void tick(){Ball b=self.b;int t=self.since;Aim a=self.aim;int drive_=self.push_ms;int up=self.ride+90;            // the upper hand's place on the ball turns with it
         if(self.phase==HOLDING){self.c=self.c0;self.cv=p3(0,0,0);self.nose=self.n0;if(t>700){self.next(LOOSING);}}
         else if(self.phase==LOOSING){self.cv.y-=q_mul(qn(98,10),TICK);self.c=v_on(self.c,self.cv,TICK);self.near_();if(t<60){self.top_in-=mm_(12)/60;}     // the upper hand sinks with the ball as the lower one leaves it
             if(t>=110){self.next(DRIVING);self.v0=self.cv;}}
         else if(self.phase==DRIVING){int k=q_clamp(qn(t,drive_),0,Q_ONE);self.cv=v_on(v_by(self.v0,Q_ONE-k),a.going,k);self.c=v_on(self.c,self.cv,TICK);self.near_();
             int want=a.nose;if(self.top.s.touch>Q_ONE||t==0){self.left_at=b.at_;self.left_going=b.speed;self.left_nose=self.nose_of();self.left_turning=b.spin.z;self.push_took=t;}if(t>=drive_){self.next(AWAY);}else{int left=drive_-t;self.nose+=(want-self.nose)/m_max(left,1);}}
-        else if(self.phase==AWAY){if(b.bounces>self.strikes&&!b.down){self.look();}if(self.seen_in>=0){self.seen_in-=1;}if(b.bounces>self.strikes&&!b.down&&self.seen_in<=0){self.next(TAKING);self.top_in=mm_(-150);self.low_in=mm_(-150);self.c=b.at_;self.cv=b.speed;self.nose=self.nose_of();}if(t>1200||b.bounces>self.strikes+1){self.why=1;}}
+        else if(self.phase==AWAY){if(b.bounces>self.strikes&&!b.down){self.look();}if(self.seen_in>=0){self.seen_in-=1;}if(b.bounces>self.strikes&&!b.down&&self.seen_in<=0){self.next(TAKING);self.top_in=mm_(-GAP_);self.low_in=mm_(-GAP_);self.c=b.at_;self.cv=b.speed;self.nose=self.nose_of();}if(t>1200||b.bounces>self.strikes+1){self.why=1;}}
         else if(self.phase==TAKING){                                                       // the hands go with it and bring it to rest
-            self.cv=v_by(self.cv,Q_ONE*985/1000);P3 home=v_sub(self.c0,self.c);self.cv=v_on(self.cv,home,qn(30,1000));self.c=v_on(self.c,self.cv,TICK);self.nose+=(self.nose_of()-self.nose)/40;
+            // Until both hands have hold of it they stay with it as it falls, closing; only then is it slowed.
+            if(self.top.s.touch>4*Q_ONE&&self.low.s.touch>4*Q_ONE){self.had=m_min(self.had+1,60);}else{self.had=m_max(self.had-1,0);}
+            if(self.had<12){self.cv=b.speed;self.c=v_on(b.at_,b.speed,TICK);}else{self.cv=v_by(self.cv,Q_ONE*985/1000);P3 home=v_sub(self.c0,self.c);self.cv=v_on(self.cv,home,qn(30,1000));self.c=v_on(self.c,self.cv,TICK);}self.nose+=(self.nose_of()-self.nose)/40;
             if(self.top.s.touch>Q_ONE&&self.low.s.touch>Q_ONE&&far_of(b.speed)<Q_ONE*6/10){self.held_ms+=1;}else{self.held_ms=0;}     // it is back when both hands have had it, all but still, for a sixth of a second
-            if(self.held_ms>=160){self.back=true;self.next(RETAKEN);}if(t>700||b.at_.y<qn(60,100)){self.why=2;}}
+            if(self.held_ms>=160){self.back=true;self.next(RETAKEN);}if(t>900||b.at_.y<qn(60,100)){self.why=2;}}
         t=self.since;                                                                  // a new part starts its own clock
         // The body: leaned and stooped towards where the ball will be, when arms alone would not get under it.
-        P3 leant=p3(0,0,0);if(self.phase==AWAY&&self.seen_in>=0){leant=p3(q_clamp(self.seen.x-qn(35,100),0,qn(40,100)),q_clamp(self.seen.y-qn(105,100),-qn(25,100),0),0);}if(self.phase==TAKING){leant=self.leant;}self.leant=leant;
+        P3 leant=p3(0,0,0);if(self.phase==AWAY&&self.seen_in>=0){leant=p3(q_clamp(self.seen.x-qn(35,100),-qn(25,100),qn(40,100)),q_clamp(self.seen.y-qn(105,100),-qn(25,100),0),0);}if(self.phase==TAKING){leant=self.leant;}self.leant=leant;
         P3 home_=p3(leant.x,qn(130,100)+leant.y,0);Arm ta=self.top.a;Arm la=self.low.a;P3 bp=v_on(v_by(v_sub(home_,ta.base),225*Q_ONE),ta.base_speed,-30*Q_ONE);ta.base_push=bp;la.base_push=bp;
         // The hands.
         // They close until each feels enough: the lower one what the ball weighs and the upper one's push; the upper one a dozen newtons.
@@ -47,11 +51,12 @@ export struct Runner { Held top;Held low;Ball b;Ground g;int run_;Aim aim;int t;
         if(self.phase==DRIVING){lw=p3(self.c0.x-qn(12,100),self.c0.y-qn(25,100),-qn(20,100));lv=still;}
         if(self.phase==AWAY||self.phase==TAKING){int in_=deg_(90);if(self.phase==AWAY&&t<40){in_=0;}self.top.rolls_to(in_);self.low.rolls_to(in_);bent=-6;}
         // Out to either side while the ball goes by, palms turned in; then to where it will come, and the last of it by eye.
-        if(self.phase==AWAY){int s=self.seen_in;P3 c=p3(self.c0.x+qn(8,100),self.c0.y-qn(10,100),0);int off=mm_(-1200);tv=still;lv=still;if(s>=0){c=self.seen;off=mm_(-700);}if(s>=0&&s<120){c=b.at_;tv=b.speed;lv=b.speed;off=mm_(-150)-q_to(qn(s,120),500)*(Q_ONE/10000);}tw=self.beside(self.top,c,off);lw=self.beside(self.low,c,off);}
+        if(self.phase==AWAY){int s=self.seen_in;P3 c=p3(self.c0.x+qn(8,100),self.c0.y-qn(10,100),0);int off=mm_(-1200);tv=still;lv=still;if(s>=0){c=self.seen;off=mm_(-700);}if(s>=0&&s<120){c=b.at_;tv=b.speed;lv=b.speed;off=mm_(-GAP_)-q_to(qn(s,120),500)*(Q_ONE/10000);}tw=self.beside(self.top,c,off);lw=self.beside(self.low,c,off);}
         // Each closes until it feels enough to hold the ball by the grip of skin or rubber alone.
         if(self.phase==TAKING){self.top_in=q_clamp(self.top_in+q_mul(self.closing(self.top.s.touch),TICK),mm_(-300),mm_(400));self.low_in=q_clamp(self.low_in+q_mul(self.closing(self.low.s.touch),TICK),mm_(-300),mm_(400));tw=self.beside(self.top,self.c,self.top_in);lw=self.beside(self.low,self.c,self.low_in);}
+        int how=1500;if(self.phase==AWAY||self.phase==TAKING){how=FIRM_;}
         self.top_to=self.eased(self.top_to,tw,tv,self.top);self.low_to=self.eased(self.low_to,lw,lv,self.low);if(self.phase==AWAY){tv=self.top_v;lv=self.low_v;}
-        if(self.phase==HOLDING&&t<450){b.at_=self.c0;b.speed=p3(0,0,0);b.spin=p3(0,0,0);nose_at(b,self.n0/16);}else{b.falls(TICK,self.g);}self.top.carry(self.cupped(self.top,slope,1500,bent),self.top_to,tv);self.low.carry(self.cupped(self.low,-self.nose/16,1500,bent),self.low_to,lv);b.rolls_on(self.g);self.most=q_max(self.most,self.top.s.touch);self.since+=1;self.t+=1;}
+        if(self.phase==HOLDING&&t<450){b.at_=self.c0;b.speed=p3(0,0,0);b.spin=p3(0,0,0);nose_at(b,self.n0/16);}else{b.falls(TICK,self.g);}self.top.carry(self.cupped(self.top,slope,how,bent),self.top_to,tv);self.low.carry(self.cupped(self.low,-self.nose/16,how,bent),self.low_to,lv);b.rolls_on(self.g);self.most=q_max(self.most,self.top.s.touch);self.since+=1;self.t+=1;}
     // How fast a hand beside the ball closes, metres a second: quickly until it feels it, and then as the grip still wanted asks.
     int closing(int touch){if(touch<2*Q_ONE){return qn(50,100);}return q_mul(qn(8,100),q_clamp((30*Q_ONE-touch)/30,-Q_ONE,Q_ONE));}
     // One bounce, from the hold to the ball back in both hands, or lost.
@@ -69,25 +74,35 @@ export Runner runner(bool robot,int run_,Aim a,int ride){Ball b=footy();P3 c0=a.
         Held d=held_(m,b,Q_ONE);d.under=under;d.right=!under;int slope=-ride;if(under){slope=0;}Wish h=r.cupped(d,slope,1500,0);Held e=held(m,bones(1050,1000),1000,b,h);if(robot){e=held_by_robot(m,b,h);}e.under=under;e.right=!under;l.push(e);}
     return runner_(l[0],l[1],b,run_,a,ride);}
 Runner runner_(Held top,Held low,Ball b,int run_,Aim a,int ride){P3 c0=b.at_;P3 o=p3(0,0,0);
-    Runner r=new Runner{top:top,low:low,b:b,g:firm_turf().passing(run_*Q_ONE),run_:run_,aim:a,t:0,phase:HOLDING,since:0,ride:ride,c:c0,cv:o,nose:a.nose,c0:c0,v0:o,n0:a.nose,left_at:c0,left_going:o,left_nose:0,left_turning:0,push_ms:120,push_took:0,seen:c0,seen_in:-1,back:false,strikes:0,most:0,held_ms:0,why:0,top_in:mm_(-1000),low_in:mm_(-1000),leant:o,low_from:c0,top_to:c0,low_to:c0,top_v:o,low_v:o};return r;}
+    Runner r=new Runner{top:top,low:low,b:b,g:firm_turf().passing(run_*Q_ONE),run_:run_,aim:a,t:0,phase:HOLDING,since:0,ride:ride,c:c0,cv:o,nose:a.nose,c0:c0,v0:o,n0:a.nose,left_at:c0,left_going:o,left_nose:0,left_turning:0,had:0,push_ms:120,push_took:0,seen:c0,seen_in:-1,back:false,strikes:0,most:0,held_ms:0,why:0,top_in:mm_(-1000),low_in:mm_(-1000),leant:o,low_from:c0,top_to:c0,low_to:c0,top_v:o,low_v:o};return r;}
 // The throw from `from`, leaving with the ball turning at `turning`, that comes back most kindly to a player running at `run_`: about hand height, not
 // far in front, going slowly and hardly turning. Found by throwing the ball alone, first widely and then closely. `off`: how unkind it still is.
 export struct Throw { Aim a;int off;P3 struck;P3 back;P3 speed;int spin;int ms; }
+// Throws the ball alone and says how long until it is there to be taken, ms; and how unkindly it came.
+int thrown_alone_(Ball b,Ground g,Aim a){nose_at(b,a.nose/16);b.put(a.at_);b.going(a.going);b.spin=p3(0,0,a.turning);int t=0;while(t<650&&b.bounces<2&&(b.bounces<1||b.down||(b.speed.y>Q_ONE/4&&b.at_.y<qn(95,100)))){b.live(g);t+=1;}return t;}
+int unkind_(Ball b){int off=q_abs(b.at_.x-qn(42,100))*3+q_abs(b.at_.y-qn(95,100))*3+q_abs(b.speed.x)/2+q_abs(b.spin.z)/20;if(b.bounces!=1){off+=20*Q_ONE;}return off;}
+// The nose that brings back kindly a throw made just so, even if it is two degrees out either way: degrees x16. Steeper than that the ball kicks, and never twice alike.
+int best_nose_(int run_,Aim did){Ground g=firm_turf().passing(run_*Q_ONE);Ball f=footy();int best=did.nose;int least=1<<60;List<int> l=new List<int>();int from=-36;for(int n=from;n<=-6;n+=1){Ball b=f.twin();thrown_alone_(b,g,new Aim{at_:did.at_,going:did.going,nose:n*16,turning:did.turning});l.push(unkind_(b));}
+    for(int i=2;i+2<l.len();i+=1){int off=q_max(l[i],q_max(l[i-2],l[i+2]))+q_abs((from+i)*16-did.nose)*(Q_ONE/16/80);if(off<least){least=off;best=(from+i)*16;}}return best;}
 export Throw planned(int run_,P3 from,int turning){Ground g=firm_turf().passing(run_*Q_ONE);Ball f=footy();P3 o=p3(0,0,0);Throw best=new Throw{a:new Aim{at_:from,going:o,nose:0,turning:turning},off:1<<60,struck:o,back:o,speed:o,spin:0,ms:0};
-    int u0=qn(17,10);int d0=qn(42,10);int n0=-16;int du=qn(4,10);int dd=qn(5,10);int dn=8;
+    int u0=qn(21,10);int d0=qn(41,10);int n0=-24;int du=qn(4,10);int dd=qn(1,10);int dn=5;           // no harder than about four and a half metres a second down: thrown harder than that the ball leaves the hand turning, and never twice alike
     for(int round=0;round<2;round+=1){for(int i=-3;i<=3;i+=1){for(int j=-3;j<=3;j+=1){for(int k=-3;k<=3;k+=1){
-        Ball b=f.twin();int n=n0+k*dn;P3 v=p3(u0+i*du,-(d0+j*dd),0);nose_at(b,n);b.put(from);b.going(v);b.spin=p3(0,0,turning);int t=0;
-        while(t<650&&b.bounces<2&&(b.bounces<1||b.down||(b.speed.y>Q_ONE/4&&b.at_.y<qn(95,100)))){b.live(g);t+=1;}
-        int off=q_abs(b.at_.x-qn(42,100))*3+q_abs(b.at_.y-qn(95,100))*3+q_abs(b.speed.x)/2+q_abs(b.spin.z)/20+q_abs(n+20)*(Q_ONE/60);if(b.bounces!=1){off+=20*Q_ONE;}
+        // A nose is hard to get right to a couple of degrees, so a throw is only as good as the worst it comes to when the nose is that much out either way.
+        int n=n0+k*dn;P3 v=p3(u0+i*du,-(d0+j*dd),0);Ball b=f.twin();int t=thrown_alone_(b,g,new Aim{at_:from,going:v,nose:n*16,turning:turning});int off=unkind_(b);for(int e=-2;e<=2&&off<best.off;e+=4){Ball c=f.twin();thrown_alone_(c,g,new Aim{at_:from,going:v,nose:(n+e)*16,turning:turning});off=q_max(off,unkind_(c));}off+=q_abs(n+24)*(Q_ONE/60);
         if(off<best.off){best=new Throw{a:new Aim{at_:from,going:v,nose:n*16,turning:turning},off:off,struck:b.struck,back:b.at_,speed:b.speed,spin:b.spin.z,ms:t};}}}}
         u0=best.a.going.x;d0=-best.a.going.y;n0=best.a.nose/16;du=du/4;dd=dd/4;dn=2;}
     return best;}
 // Practice. The hands try the throw and see where the ball comes back to. Come back too far, its nose was too low, or too far in front, too high: that is
 // what the bounce of an oval ball is touchiest about. How hard and how far forward they throw is put right by how the ball felt as it left.
 export struct Practice { bool robot;int run_;int ride;Throw goal;Aim a;int tries;
-    // Tries until both hands have it back, or so many times. The last try is given back whole, to be looked at or recorded.
-    Runner until_caught(int most){Runner r=runner(self.robot,self.run_,self.a,self.ride);r.go_on();while(!r.back&&self.tries<most-1){self.learn(r);r=runner(self.robot,self.run_,self.a,self.ride);r.go_on();}self.tries+=1;return r;}
-    void learn(Runner r){Aim g=self.goal.a;self.tries+=1;P3 e=v_sub(g.going,r.left_going);P3 at=v_sub(g.at_,r.left_at);self.a.going=p3(self.a.going.x+e.x/2,self.a.going.y+e.y/2,self.a.going.z-r.left_going.z/2);self.a.at_=p3(self.a.at_.x+at.x/2,self.a.at_.y+at.y/2,self.a.at_.z-r.left_at.z/2);
-        int bold=6;if(self.tries>3){bold=3;}if(r.seen_in>=0){self.a.nose+=q_to(q_clamp(qn(45,100)-r.seen.x,-Q_ONE,Q_ONE),bold*16);}}
+    // Tries until both hands have it back from where it is best taken, or so many times: a ball caught at a stretch is not yet a throw to rely on. The last try is given back whole, to be looked at or recorded.
+    Runner until_sure(int most){Runner r=runner(self.robot,self.run_,self.a,self.ride);r.go_on();while(!(r.back&&q_abs(r.seen.x-qn(42,100))<qn(16,100))&&self.tries<most-1){self.learn(r);r=runner(self.robot,self.run_,self.a,self.ride);r.go_on();}self.tries+=1;return r;}
+    // The throw as learnt, but never quite the same twice: where it starts out by half a centimetre, the nose a degree, the run a tenth of a metre a second. n: which one.
+    Runner again(int n){Aim a=new Aim{at_:p3(self.a.at_.x+qn(some_(n,1,5),1000),self.a.at_.y+qn(some_(n,2,5),1000),self.a.at_.z),going:self.a.going,nose:self.a.nose+some_(n,3,16),turning:0};Runner r=runner(self.robot,self.run_,a,self.ride);r.g=firm_turf().passing(self.run_*Q_ONE+qn(some_(n,4,100),1000));r.go_on();return r;}
+    // What the hands got wrong of the throw goes into how they aim the next. How hard they push is settled in the first tries, because it changes how the ball turns; after that only the nose is put right, for the push and the turning they really give it.
+    void learn(Runner r){self.tries+=1;Aim g=self.goal.a;P3 e=v_sub(g.going,r.left_going);int part=5;if(self.tries>2){part=0;}self.a.going=p3(self.a.going.x+e.x*part/10,self.a.going.y+e.y*part/10,self.a.going.z-r.left_going.z/2);self.a.at_=p3(self.a.at_.x,self.a.at_.y,self.a.at_.z-r.left_at.z/2);
+        part=7;if(self.tries>4){part=4;}self.a.nose+=(best_nose_(self.run_,new Aim{at_:r.left_at,going:r.left_going,nose:r.left_nose,turning:r.left_turning})-r.left_nose)*part/10;}
 }
-export Practice practice(bool robot,int run_,int ride){P3 from=p3(qn(58,100),qn(78,100),0);Throw t=planned(run_,from,Q_ONE);Aim a=new Aim{at_:p3(qn(40,100),qn(112,100),0),going:t.a.going,nose:t.a.nose,turning:0};return new Practice{robot:robot,run_:run_,ride:ride,goal:t,a:a,tries:0};}
+export Practice practice(bool robot,int run_,int ride){P3 from=p3(qn(595,1000),qn(80,100),0);Throw t=planned(run_,from,qn(29,10));     // where it leaves the hand, and how fast the hand has it turning by then
+    Aim a=new Aim{at_:p3(qn(40,100),qn(112,100),0),going:t.a.going,nose:t.a.nose,turning:0};return new Practice{robot:robot,run_:run_,ride:ride,goal:t,a:a,tries:0};}
+int some_(int i,int k,int most){int h=((i*7919+k*104729+13)*7561)%2001;return (h-1000)*most/1000;}      // anything from -most to most, the same each time it is asked for
