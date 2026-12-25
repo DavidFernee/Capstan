@@ -1,0 +1,31 @@
+// The court house at Beechworth, 1857-58. National Trust B0385; it sat until 1989 and is now a museum, which is why its inside is drawn. Courts still at work are drawn from outside only.
+//
+// Published: honey-coloured granite; a double-height gabled courtroom; lower wings with parapets on either side; a projecting porch in the middle. From a photograph (Thennicke,
+// Wikimedia Commons, 2017): the pediment, the porch's side doors and front window, wings set back behind verandahs at the corners, their cornice, windows high in the courtroom's sides, chimneys.
+// SUPPOSED: every size, how the wings are divided and what each room was for, the courtroom's furniture and roof timbers, the back. Nothing is shown of how prisoners were held or moved.
+const int BW_H=5200;const int BW_L=17000;const int BW_F=300;const int BW_W=10800;const int GRANITE=0xD2B482;const int DRESSED=0xDCC49A;const int BW_DOOR=0xD08A5C;const int BW_SASH=0x4A2620;
+export const int BW_HALF=5200;
+export Made beechworth(){
+    Made m=new_made();Soup s=m.s;int f=BW_F;
+    Bulk low=bulk(-BW_H,0,BW_H,BW_L,0,4900,560,RUBBLE,GRANITE);Bulk up=bulk(-BW_H,0,BW_H,BW_L,4900,7300,560,RUBBLE,GRANITE);Bulk porch=bulk(-2300,-3000,2300,0,0,4000,450,RUBBLE,GRANITE);porch.joins(TO_BACK);
+    porch.cut(TO_FRONT,0,window(950,1300,3000,LINTEL,BW_SASH,170));for(int e=0;e<2;e+=1){int i=TO_LEFT;if(e==1){i=TO_RIGHT;}porch.cut(i,-1500,doors(1300,f,3000,LINTEL,BW_DOOR,170));}
+    Gap way=gap(0,1700,f,3000,LINTEL,EMPTY);low.cut(TO_FRONT,0,way);porch.cut(TO_BACK,0,way);
+    for(int k=0;k<4;k+=1){for(int e=0;e<2;e+=1){int i=TO_LEFT;if(e==1){i=TO_RIGHT;}up.cut(i,1700+k*4500,window(950,5450,6750,LINTEL,BW_SASH,150));}}
+    for(int e=-1;e<=1;e+=2){
+        Bulk w=bulk(m_min(e*BW_H,e*BW_W),2900,m_max(e*BW_H,e*BW_W),BW_L-600,0,4250,480,RUBBLE,GRANITE);int far=TO_RIGHT;int near=TO_LEFT;if(e<0){far=TO_LEFT;near=TO_RIGHT;}w.joins(near);
+        low.cut(far,1500,doors(950,f,2600,LINTEL,BW_DOOR,150));w.cut(TO_FRONT,e*7000,doors(950,f,2600,LINTEL,BW_DOOR,150));for(int k=0;k<5;k+=1){w.cut(far,4300+k*2650,window(850,1150,3150,LINTEL,BW_SASH,150));}
+        doorway(low,far,w,near,15500,950,f);doorway(low,far,w,near,5200,950,f);
+        w.build(s);block_of(s,RUBBLE,GRANITE,w.in_(TO_LEFT)-60,-50,w.in_(TO_FRONT)-60,w.in_(TO_RIGHT)+60,f-3,w.in_(TO_BACK)+60);w.plain(s,JOINERY,0x8E6238,f);w.plain(s,PLASTER,0xF0EADC,3950);
+        w.footings(s,ASHLAR,DRESSED,420,60);w.corners(s,ASHLAR,DRESSED,420,3700);w.moulding(s,ASHLAR,DRESSED,3720,300,60);w.moulding(s,ASHLAR,0xA8946E,4020,230,330);flat_roof(s,ASHLAR,DRESSED,w.x0,w.z0,w.x1,w.z1,4250,330);
+        // Three rooms in each wing, one behind another.
+        int a=w.in_(TO_LEFT);int b=w.in_(TO_RIGHT);for(int k=0;k<2;k+=1){int z=7100+k*4700;List<int> at_=new List<int>();int x=e*6300;at_.push(b-x);across_room(s,p3(b,0,z),p3(a,0,z),f,3950,0xECE4D2,at_);}
+        for(int k=0;k<3;k+=1){int z=5100+k*4500;int out_=e*(BW_W-520);table_(s,m_min(e*8300,e*9700),f,z-1000,m_max(e*8300,e*9700),z-200,750);chair_(s,e*9000,f,z+80,true);chair_(s,e*9000,f,z-1330,false);m.rooms.push(p3(e*6500,f,z+400));
+            if(e<0&&k==1){book_wall(s,-BW_H-10,-1,f,z-650,z+1900);}else{chest_(s,m_min(out_,out_-e*900),f,z+1050,m_max(out_,out_-e*900),z+1500,1100);}}
+        for(int k=0;k<2;k+=1){stack_(s,ASHLAR,DRESSED,e*6350,7000+k*4700,430,4200,8900);}
+        // The verandah in the corner: a floor, posts with brackets, an iron roof hipped at its outer end.
+        int o=e*BW_W;block_of(s,ASHLAR,0xB8A67E,m_min(e*(BW_H+10),o),-40,120,m_max(e*(BW_H+10),o),f,2890);broad_steps(s,ASHLAR,0xB8A67E,m_min(e*7300,e*8700),m_max(e*7300,e*8700),120,f);for(int k=0;k<4;k+=1){P3 q=p3(e*5420,f,300);if(k==1){q=p3(e*7000,f,300);}if(k==2){q=p3(e*9000,f,300);}if(k==3){q=p3(o-e*200,f,300);}block_of(s,PAINT,0xE2C79A,q.x-75,f,q.z-75,q.x+75,3150,q.z+75);block_of(s,PAINT,0xE2C79A,q.x-110,f,q.z-110,q.x+110,f+450,q.z+110);for(int d=-1;d<=1;d+=2){if((k==0&&d*e<0)||(k==3&&d*e>0)){continue;}for(int j=1;j<=4;j+=1){int g0=(j-1)*256;int g1=j*256;tube(s,PAINT,0xE2C79A,p3(q.x+d*(600-600*m_cos(g0)/16384),2550+600*m_sin(g0)/16384,q.z),p3(q.x+d*(600-600*m_cos(g1)/16384),2550+600*m_sin(g1)/16384,q.z),40,40,5,true);}}}
+        block_of(s,PAINT,0xE2C79A,m_min(e*(BW_H+10),o),3150,190,m_max(e*(BW_H+10),o),3400,400);block_of(s,PAINT,0xE2C79A,m_min(o-e*300,o-e*80),3150,190,m_max(o-e*300,o-e*80),3400,2890);for(int k=0;k<2;k+=1){int mat=SHEET_IRON;int c=0xA9B0B2;int lift=40-k*40;if(k==1){mat=BOARDS;c=0xE6DCC0;}P3 p=p3(e*(BW_H+2),3690+lift,2895);P3 q=p3(o-e*1500,3690+lift,2895);P3 u=p3(o+e*150,3390+lift,0);P3 v=p3(e*(BW_H+2),3390+lift,0);quad(s,0,mat,c,p,q,u,v,0,0,9,9);tri(s,0,mat,c,q,0,0,p3(o+e*150,3390+lift,2895),0,0,u,0,0);}m.rooms.push(p3(e*6200,f,1400));}
+    low.build(s);up.build(s);porch.build(s);block_of(s,RUBBLE,GRANITE,-BW_H+500,-50,500,BW_H-500,f-3,BW_L-500);low.plain(s,JOINERY,0x8E6238,f);block_of(s,ASHLAR,0xB8A67E,-1900,-50,-2620,1900,f-3,560);porch.plain(s,ASHLAR,0xB8A67E,f);quad(s,0,ASHLAR,0xB8A67E,p3(-850,f,-20),p3(850,f,-20),p3(850,f,570),p3(-850,f,570),0,0,9,9);porch.plain(s,PLASTER,0xF0EADC,3750);
+    low.footings(s,ASHLAR,DRESSED,420,60);low.corners(s,ASHLAR,DRESSED,420,4900);up.corners(s,ASHLAR,DRESSED,4900,6700);up.moulding(s,ASHLAR,DRESSED,4840,240,50);up.moulding(s,ASHLAR,DRESSED,6750,320,70);up.moulding(s,ASHLAR,DRESSED,7070,230,330);pediment_roof(s,up,2500,380,SLATE,0x565B62,ASHLAR,DRESSED,true);trusses(s,up,2500,5);
+    porch.footings(s,ASHLAR,DRESSED,420,60);porch.corners(s,ASHLAR,DRESSED,420,3450);porch.moulding(s,ASHLAR,DRESSED,3470,300,60);porch.moulding(s,ASHLAR,0xA8946E,3770,230,300);flat_roof(s,ASHLAR,DRESSED,-2300,-3000,2300,-5,4000,280);for(int e=-1;e<=1;e+=2){side_steps(s,ASHLAR,0xB8A67E,e*2300,-e,-2250,-750,f);}
+    court_room(s,BW_H-560,f,560,BW_L-560);m.rooms.push(p3(0,f,1500));m.rooms.push(p3(0,f,-1500));m.rooms.push(p3(2300,f,9500));m.rooms.push(p3(0,f+720,BW_L-1500));return m;}

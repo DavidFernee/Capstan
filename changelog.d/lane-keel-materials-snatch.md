@@ -1,0 +1,1 @@
+- Research prototype: Keel's materials library follows a ship's mast from moment to moment as she rolls and the wind gusts, with the jerk of slack shrouds that come taut, cheaply enough for every step.

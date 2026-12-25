@@ -1,0 +1,35 @@
+// Keel sport: drill. Kick to kick: two knots of players some way apart, a ball kicked from one to the other, marked, and kicked back, for as long as you like.
+//
+//   Lane l=lane(z,offset,30000);     l.when(t)   and then   l.ball  l.flying  l.spin_       l.at_[end]  l.how[end]  l.turn[end]
+//
+// Nothing is keyed by hand to a picture: the ball leaves the boot where the boot is, flies by ball's rule for how far it has to go, and the mark is timed
+// from when it will be there. Any moment can be asked for by itself. t: hundredths of a second. End 0 kicks towards least x, end 1 towards greatest.
+const int GATHER=252;                            // from the mark to the kick back
+const int REV=5;                                 // turns a second, end over end; ASSUMED
+export struct Lane { int z;int offset;int apart;Pass p;int first_;P3 ball;bool flying;int phase;int vx;int vy;List<P3> at_;List<Posture> how;List<int> turn;int by_mark;int to_boot;int to_hands;
+    int home(int end){int half=(self.apart+self.to_boot+self.to_hands)/2;if(end==0){return half;}return -half;}
+    int way(int end){if(end==0){return -1;}return 1;}
+    P3 place(int end,int ahead,int up){return p3(self.home(end)+self.way(end)*ahead,up,self.z);}
+    P3 carried(int end,P3 at_,P3 ball){return p3(at_.x-self.way(end)*ball.x,at_.y+ball.y,at_.z-self.way(end)*ball.z);}
+    void when(int t){
+        int step=self.p.time+GATHER;int s=t-self.offset;int n=0;while(s<0){s+=step*2;}n=s/step;for(int end=0;end<2;end+=1){
+            // Kicks from this end fall at step*(2k+end); the last one, and the next.
+            int k=end;while(k+2<=n+0||step*(k+2)<=s+154){k+=2;}int since=s-step*k;int face_=0;if(end==1){face_=2048;}
+            if(since<-GATHER-112-1){since+=step*2;}int after=s-step*k;if(after<-GATHER-112){after+=step*2;}
+            int marked_=after+GATHER;int next_mark=after-step*2+GATHER;
+            if(after<=90&&after>= -154){Moment m=drop_punt(after);P3 a=self.place(end,self.by_mark+m.ahead,m.up);self.at_[end]=a;self.how[end]=m.how;self.turn[end]=face_;if(m.holds){self.ball=self.carried(end,a,m.ball);self.flying=false;self.phase=13000;}}
+            else if(after< -154){Moment m=overhead_mark(marked_,2+end);P3 a=self.place(end,m.ahead,m.up);self.at_[end]=a;self.how[end]=m.how;self.turn[end]=face_;if(m.holds){self.ball=self.carried(end,a,m.ball);self.flying=false;self.phase=13000;}}
+            else if(next_mark>= -112){Moment m=overhead_mark(next_mark,2+end);P3 a=self.place(end,m.ahead,m.up);self.at_[end]=a;self.how[end]=m.how;self.turn[end]=face_;if(m.holds){self.ball=self.carried(end,a,m.ball);self.flying=false;self.phase=13000;}}
+            else{ // jogs back to where she started, turned about
+                int from=self.by_mark+drop_punt(90).ahead;int long_=step*2-GATHER-112-90;int u=after-90;int go=m_clamp((u-25)*1024/m_max(long_-60,1),0,1024);int gone=from*ease(go)/1024;int spin=ease(m_clamp(u*1024/35,0,1024))*2048/1024+ease(m_clamp((u-long_+38)*1024/35,0,1024))*2048/1024;Posture p=ready(3).blend(running((gone*1024/1500)&1023),m_min(m_sin(m_clamp(go*2,0,2048))*620/16384,620));self.at_[end]=self.place(end,from-gone,0);self.how[end]=p;self.turn[end]=(face_+spin)&4095;}
+            // Its flight.
+            if(after>=0&&after<self.p.time){P3 q=self.p.path[after];P3 q2=self.p.path[after+1];int x0=self.home(end)+self.way(end)*self.to_boot;self.ball=p3(x0+self.way(end)*q.x,q.y,self.z+20-20*after/self.p.time);self.vx=self.way(end)*(q2.x-q.x);self.vy=q2.y-q.y;self.flying=true;self.phase=(14000-self.way(end)*after*65536*REV/100)&65535;}
+        }
+    }
+}
+export Lane lane(int z,int offset,int apart){
+    Moment k=drop_punt(-1);Moment m=overhead_mark(0,2);int by=overhead_mark(98,2).ahead;Pass p=pass(size_four(),apart,370,m.up+m.ball.y,44);
+    Lane l=new Lane{z:z,offset:offset,apart:apart,p:p,first_:0,ball:p3(0,0,0),flying:false,phase:0,vx:0,vy:0,at_:new List<P3>(),how:new List<Posture>(),turn:new List<int>(),by_mark:by,to_boot:by+k.ahead-k.ball.x,to_hands:m.ahead-m.ball.x};
+    for(int i=0;i<2;i+=1){l.at_.push(p3(0,0,0));l.how.push(ready(i));l.turn.push(0);}return l;}
+// A ball to be turned end over end by render/spin: its long way along x, in millimetres.
+export Scene ball_to_spin(int long_,int round_,int rgb){Scene b=football(long_,round_,rgb);for(int i=0;i+2<b.pos.len();i+=3){int x=b.pos[i];b.pos[i]=b.pos[i+1]/16;b.pos[i+1]=-x/16;b.pos[i+2]=b.pos[i+2]/16;x=b.nor[i];b.nor[i]=b.nor[i+1];b.nor[i+1]=-x;}box_of(b);return b;}

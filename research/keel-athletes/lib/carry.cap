@@ -1,0 +1,71 @@
+// Keel athletes: carry. Somebody finished, dressed and posed, written out so that a program without this library can stand them in a scene.
+//
+//   Camera_ c=...;  a.enter(c);   Sender o=sender(out);   carry(o,c,a.rig,2,0,no_ball());        read again by keel-sport's lib/figure
+//
+// This library and a stadium's cannot be in one program: they share names, and together they are more than the compiler takes. What goes over is a shape and its colours,
+// nothing that could be posed again. Colours are worked out here, at every corner, by the rules the camera uses; cloth is cut finer first, so that numbers and stripes keep their edges.
+//
+// THE FILE. "KFG2"; how many corners and how many triangles, four bytes each. A corner is 20 bytes: x, y, z in 1/32 mm, three bytes each with 2^23 added; its slope, two bytes each with 2^15
+// added; red, green and blue, ten bits each of light, in four bytes; one byte of roughness, in 4/1000. A triangle is its three corners, three bytes each. Then what room she
+// takes up, so that nobody is stood inside anybody else: how many pills, one byte, and for each the middles of its two ends, as places above, and its radius, two bytes. The least byte comes first throughout.
+// bit, a few bytes, is put on to part, a few thousand, so that long texts are not copied for every byte.
+export struct Sender { StandardOutput to;string part;string bit;List<string> code;int bad;
+    void byte_(int v){self.bit+=self.code[v&255];if(self.bit.len()>=48){self.part+=self.bit;self.bit="";if(self.part.len()>3000){self.flush_();}}}
+    void bytes(int v,int n){for(int i=0;i<n;i+=1){self.byte_(v>>(i*8));}}
+    void flush_(){self.part+=self.bit;self.bit="";if(self.part.len()>0){if(stdout_write(self.to,self.part)!=0){self.bad=1;}self.part="";}}
+}
+export Sender sender(StandardOutput to){Sender s=new Sender{to:to,part:"",bit:"",code:new List<string>(),bad:0};for(int i=0;i<256;i+=1){s.code.push(char_str(i));}return s;}
+export struct Figure_ { List<int> pos;List<int> nor;List<int> ink;List<int> rough;List<int> tri;List<int> ends;List<bool> hairy; }
+// halves: how many times each triangle of cloth is cut in four.
+export Figure_ figure_of(Camera_ c,P3 head,int halves){Figure_ f=new Figure_{pos:new List<int>(),nor:new List<int>(),ink:new List<int>(),rough:new List<int>(),tri:new List<int>(),ends:new List<int>(),hairy:new List<bool>()};
+    for(int i=0;i<c.l.len();i+=1){Carved t=c.l[i].f;List<int> spot=new List<int>(t.pos.len()/3*m_max(t.parts.len(),1),-1);int n=t.pos.len()/3;
+        for(int k=0;k<t.of_.len();k+=1){Stock_ s=t.parts[t.of_[k]];int a=t.tri[k*3];int b=t.tri[k*3+1];int d=t.tri[k*3+2];
+            if(s.matter==OF_CLOTH&&halves>0){cut_(f,c,s,t,a,b,d,1<<halves);continue;}
+            for(int q=0;q<3;q+=1){int v=t.tri[k*3+q];int o=t.of_[k]*n+v;if(spot[o]<0){spot[o]=f.pos.len()/3;corner_(f,c,s,head,p3(t.pos[v*3],t.pos[v*3+1],t.pos[v*3+2]),p3(t.nor[v*3],t.nor[v*3+1],t.nor[v*3+2]),t.grain[v*3],t.grain[v*3+1],t.grain[v*3+2]);}f.tri.push(spot[o]);}}f.ends.push(f.tri.len()/3);f.hairy.push(t.parts.len()>0&&t.parts[0].matter==OF_HAIR);}
+    return f;}
+int blend3_(int a,int b,int c,int j,int i,int n){return (a*(n-i-j)+b*i+c*j)/n;}
+void cut_(Figure_ f,Camera_ c,Stock_ s,Carved t,int a,int b,int d,int n){
+    int base=f.pos.len()/3;for(int j=0;j<=n;j+=1){for(int i=0;i+j<=n;i+=1){List<int> v=new List<int>();for(int k=0;k<3;k+=1){v.push(blend3_(t.pos[a*3+k],t.pos[b*3+k],t.pos[d*3+k],j,i,n));}for(int k=0;k<3;k+=1){v.push(blend3_(t.nor[a*3+k],t.nor[b*3+k],t.nor[d*3+k],j,i,n));}for(int k=0;k<3;k+=1){v.push(blend3_(t.grain[a*3+k],t.grain[b*3+k],t.grain[d*3+k],j,i,n));}
+        corner_(f,c,s,p3(0,0,0),p3(v[0],v[1],v[2]),p3(v[3],v[4],v[5]),v[6],v[7],v[8]);}}
+    int row=base;for(int j=0;j<n;j+=1){int wide=n-j+1;for(int i=0;i+j<n;i+=1){f.tri.push(row+i);f.tri.push(row+i+1);f.tri.push(row+wide+i);if(i+j+1<n){f.tri.push(row+i+1);f.tri.push(row+wide+i+1);f.tri.push(row+wide+i);}}row+=wide;}}
+void corner_(Figure_ f,Camera_ c,Stock_ s,P3 head,P3 p,P3 n,int g0,int g1,int g2){Look_ k=c.k;k.sheen=0;k.through=0;k.bump=0;
+    if(s.matter==OF_HAIR){ // n is the way the hair runs. It is given the slope of the head beneath it, square to itself.
+        hair_look(k,s,g0,g1,g2);P3 o=one_long(less(p,head));P3 w=one_long(p3(n.x*64,n.y*64,n.z*64));int d=dot_(o,w);o=one_long(p3(o.x-((w.x*d)>>20),o.y-((w.y*d)>>20),o.z-((w.z*d)>>20)));n=p3(o.x>>6,o.y>>6,o.z>>6);k.r=k.r*13/16;k.g=k.g*13/16;k.b=k.b*13/16;}
+    else{seen_as(c.paints,k,s,g0,g1,g2,p.x,p.y,p.z,p.x,p.y,p.z,110,true);}
+    f.pos.push(p.x);f.pos.push(p.y);f.pos.push(p.z);f.nor.push(n.x);f.nor.push(n.y);f.nor.push(n.z);f.ink.push(m_clamp(k.r/4,0,1023)|(m_clamp(k.g/4,0,1023)<<10)|(m_clamp(k.b/4,0,1023)<<20));f.rough.push(m_clamp(k.rough/4,1,250));}
+// Fewer triangles for somebody far off: corners of one part of them that share a cube `cell` wide, and look the same way, become one at their middle, with their colours mixed. Hair is left as it is,
+// for it was already thinned. parts: how many triangles there are when each part of them ends.
+Figure_ lumped(Figure_ f,List<int> parts,List<bool> hair,int cell){
+    Figure_ o=new Figure_{pos:new List<int>(),nor:new List<int>(),ink:new List<int>(),rough:new List<int>(),tri:new List<int>(),ends:new List<int>(),hairy:new List<bool>()};int from=0;int n=f.ink.len();List<int> to=new List<int>(n,-1);
+    for(int i=0;i<parts.len();i+=1){int until=parts[i];int base=o.ink.len();Table_ seen=pairs_((until-from)*2+16);List<int> sum=new List<int>();
+        for(int t=from*3;t<until*3;t+=1){int v=f.tri[t];if(to[v]>=0){continue;}int k=-1;int a=0;int b=0;
+            if(!hair[i]){int x=f.nor[v*3];int y=f.nor[v*3+1];int z=f.nor[v*3+2];int way_=0;int most=m_abs(x);if(m_abs(y)>most){most=m_abs(y);way_=1;}if(m_abs(z)>most){way_=2;}if(f.nor[v*3+way_]<0){way_+=3;}
+                a=((f.pos[v*3]+131072)/cell)*4096+(f.pos[v*3+1]+131072)/cell;b=((f.pos[v*3+2]+131072)/cell)*8+way_;k=seen.find(a,b);}
+            if(k<0){k=sum.len()/11;if(!hair[i]){seen.put(a,b,k);}for(int q=0;q<11;q+=1){sum.push(0);}}
+            to[v]=base+k;int w=k*11;for(int q=0;q<3;q+=1){sum[w+q]=sum[w+q]+f.pos[v*3+q];sum[w+3+q]=sum[w+3+q]+f.nor[v*3+q];sum[w+6+q]=sum[w+6+q]+((f.ink[v]>>(q*10))&1023);}sum[w+9]=sum[w+9]+f.rough[v];sum[w+10]=sum[w+10]+1;}
+        for(int w=0;w<sum.len();w+=11){int m=sum[w+10];for(int q=0;q<3;q+=1){o.pos.push(sum[w+q]/m);}int l=m_max(whole_root_(sum[w+3]*sum[w+3]+sum[w+4]*sum[w+4]+sum[w+5]*sum[w+5]),1);for(int q=3;q<6;q+=1){o.nor.push(sum[w+q]*16384/l);}o.ink.push((sum[w+6]/m)|((sum[w+7]/m)<<10)|((sum[w+8]/m)<<20));o.rough.push(sum[w+9]/m);}
+        for(int t=from;t<until;t+=1){int a=to[f.tri[t*3]];int b=to[f.tri[t*3+1]];int d=to[f.tri[t*3+2]];if(a!=b&&b!=d&&a!=d){o.tri.push(a);o.tri.push(b);o.tri.push(d);}}
+        from=until;}
+    return o;}
+// cell: how wide, in 1/32 mm, are the cubes whose corners become one; 0 to keep them all.
+// ball: a pill for what she carries, seven numbers, or none.
+export void carry(Sender o,Camera_ c,Rig rig,int halves,int cell,List<int> ball){Figure_ f=figure_of(c,rig.head.o,halves);List<int> room=pills_of_(f,rig);for(int i=0;i<ball.len();i+=1){room.push(ball[i]);}if(cell>0){f=lumped(f,f.ends,f.hairy,cell);}sent_(o,f,room);}
+// Things that are nobody's, such as a wicket or a ball: they take up no room, so they are never moved to make way for anyone.
+export void carry_things(Sender o,Camera_ c,int halves){sent_(o,figure_of(c,p3(0,0,0),halves),no_ball());}
+void sent_(Sender o,Figure_ f,List<int> room){int n=f.ink.len();o.bytes(0x3247464B,4);o.bytes(n,4);o.bytes(f.tri.len()/3,4);
+    for(int i=0;i<n;i+=1){for(int k=0;k<3;k+=1){o.bytes(m_clamp(f.pos[i*3+k]+8388608,0,16777215),3);}for(int k=0;k<3;k+=1){o.bytes(m_clamp(f.nor[i*3+k]+32768,0,65535),2);}o.bytes(f.ink[i],4);o.byte_(f.rough[i]);}
+    for(int i=0;i<f.tri.len();i+=1){o.bytes(f.tri[i],3);}
+    o.byte_(room.len()/7);for(int i=0;i<room.len();i+=7){for(int k=0;k<6;k+=1){o.bytes(m_clamp(room[i+k]+8388608,0,16777215),3);}o.bytes(m_clamp(room[i+6],0,65535),2);}o.flush_();}
+export List<int> no_ball(){return new List<int>();}
+// Seventeen pills along the bones, each as wide as nine in ten of the corners nearest to it: skin, cloth and boots, but not hair.
+void pill_(List<int> l,P3 a,P3 b){l.push(a.x);l.push(a.y);l.push(a.z);l.push(b.x);l.push(b.y);l.push(b.z);l.push(0);}
+List<int> pills_of_(Figure_ f,Rig r){List<int> l=new List<int>();int mm=PER_MM;
+    for(int s=0;s<2;s+=1){pill_(l,r.upper[s].o,r.fore[s].o);pill_(l,r.fore[s].o,r.hand[s].o);pill_(l,r.hand[s].put(0,-40*mm,0),r.hand[s].put(0,-130*mm,0));pill_(l,r.thigh[s].o,r.shin[s].o);pill_(l,r.shin[s].o,r.foot[s].o);pill_(l,r.foot[s].put(0,-35*mm,-25*mm),r.foot[s].put(0,-45*mm,150*mm));}
+    pill_(l,r.pelvis.put(-65*mm,0,0),r.pelvis.put(65*mm,0,0));pill_(l,r.waist.put(-55*mm,60*mm,0),r.waist.put(55*mm,60*mm,0));pill_(l,partly_to(r.upper[0].o,r.upper[1].o,250),partly_to(r.upper[0].o,r.upper[1].o,774));pill_(l,r.neck.o,r.head.o);pill_(l,r.head.o,r.head.put(0,70*mm,0));
+    widened_(l.len()/7,f,l);return l;}
+void widened_(int n,Figure_ f,List<int> l){List<int> bin=new List<int>(n*64,0);List<int> all_=new List<int>(n,0);int part=0;int count=f.tri.len()/3;
+    for(int t=0;t<count;t+=1){while(part+1<f.ends.len()&&t>=f.ends[part]){part+=1;}if(f.hairy[part]){continue;}int v=f.tri[t*3]*3;P3 q=p3(f.pos[v],f.pos[v+1],f.pos[v+2]);int best=1<<40;int own=0;
+        for(int i=0;i<n;i+=1){int o=i*7;int d=off_bone_(q,p3(l[o],l[o+1],l[o+2]),p3(l[o+3],l[o+4],l[o+5]));if(d<best){best=d;own=i;}}
+        int w=m_min(best/(5*PER_MM),63);bin[own*64+w]=bin[own*64+w]+1;all_[own]=all_[own]+1;}
+    for(int i=0;i<n;i+=1){int run=0;int w=0;while(w<63&&(run+bin[i*64+w])*10<all_[i]*9){run+=bin[i*64+w];w+=1;}l[i*7+6]=(w+1)*5*PER_MM;}}
+int off_bone_(P3 q,P3 a,P3 b){int x=b.x-a.x;int y=b.y-a.y;int z=b.z-a.z;int t=m_clamp(((q.x-a.x)*x+(q.y-a.y)*y+(q.z-a.z)*z)*1024/m_max(x*x+y*y+z*z,1),0,1024);int u=q.x-a.x-x*t/1024;int v=q.y-a.y-y*t/1024;int w=q.z-a.z-z*t/1024;return whole_root_(u*u+v*v+w*w);}

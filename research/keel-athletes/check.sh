@@ -16,6 +16,7 @@ make_ doing_checks $PHOTO $TRAINING "$N/training/programs/doing_checks.cap"
 "$N/build/ability_checks" || bad=1
 "$N/build/doing_checks" 1 || bad=1
 wait $half || bad=1; cat "$N/build/doing_0.txt"
+make_ holding_checks $PHOTO "$N/holding/programs/holding_checks.cap"; "$N/build/holding_checks" || bad=1
 make_ body_checks $PHOTO "$N/programs/body_checks.cap"; "$N/build/body_checks" || bad=1
 make_ borne_checks $PHOTO "$N/programs/borne_checks.cap"; "$N/build/borne_checks" || bad=1
 make_ carried $PHOTO "$N/programs/carried.cap"
@@ -29,6 +30,8 @@ make_ crowd $PHOTO "$N/programs/crowd.cap"
 make_ people $PHOTO "$N/programs/people.cap"
 make_ play $PHOTO "$N/programs/play.cap"
 make_ match $PHOTO "$N/programs/match.cap"
+make_ figure $MATCH_ "$N/football/match/figure.cap"
+make_ squad_checks $MATCH_ "$N/football/match/checks.cap"; "$N/build/squad_checks" || bad=1
 for f in "$N"/refused/*.cap "$N"/training/refused/*.cap; do
     want=$(sed -n '1s|^// REFUSED: ||p' "$f")
     if said=$(build/capstanc-native native --strict --release --root . --rt lib/native/rt.cap -o "$N/build/refused" $PHOTO $TRAINING "$f" 2>&1); then echo "FAIL: accepted: $f"; bad=1

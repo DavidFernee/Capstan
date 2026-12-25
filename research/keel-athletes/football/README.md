@@ -1,0 +1,47 @@
+# Keel Football
+
+The moves of Australian rules football, women's game first, for Keel's athletes. Every player drawn is invented.
+
+```
+Footy f = footy(FOOTY_DROP_PUNT);      Played g = footy_played(b, f);     // a move, worked out for one body
+Stance p = footy_at(b, f, g, ms);      BallAt o = footy_ball(b, f, g, ms); // her, and the ball, at a moment
+```
+
+- `moves/form.cap` is how a move is put together: limbs by angles, hands bent to where the ball is, and the ball in flight.
+- `moves/play.cap`, `moves/kicks.cap`, `moves/against.cap` and `moves/signals.cap` are the moves; `moves/footy.cap` names them. [MOVES.md](MOVES.md) lists every one the game needs and which are done.
+- [SOURCES.md](SOURCES.md) gives the published figures the moves are held to, and says where only men's figures were found.
+- `moves/bodies.cap`, `moves/tackle.cap`, `moves/bump.cap`, `moves/ruck.cap` and `moves/pack.cap` are two players in contact; `moves/taken.cap` reads one worked out before.
+- `programs/strip.cap` draws a move as a strip of small figures, and `programs/pair.cap` a tackle, bump, ruck or marking contest; `programs/film.cap` films a move or a take on the lifelike players, about a minute a frame. `check.sh` builds and measures all of them.
+
+Use `footy_at` and not `g.at` wherever the ball is seen: it puts the palms on the ball for that body. `f.sets_out` and `f.ends` say how a move begins and
+ends (`FROM_RUN` is the right foot landing, the first beat of a run). `ball_leaves(f, speed)` gives the ball's velocity for the speed of the foot or fist that struck it.
+
+The moves are technique only. There is no luck, skill or tiredness in them.
+
+## Tackles, bumps, rucks and marking contests
+
+Two players in contact are not a drawn move. Each is fifteen parts with a woman's weights, moved only by muscles of limited strength, with grips that can slip.
+`tackled(kind, carrier, tackler)` and `ruck(kind, a, b, first_wins)` and `bumped(a, b)` and `pack(kind, a, b)` work one out in `keel-physics`, and `takes/` holds fifteen worked out already:
+
+```
+if (let p = pair_read(text)) { p.a.at(b, ms);  p.b.at(b, ms);  p.ball_at(ms); }      // p.met_at, p.hit_at in ms; p.first and p.second are the two players
+```
+
+Use the takes with the photographic people: those and the physics together are more than the compiler takes in one program. `check.sh keep` works them out afresh.
+
+- The front tackle still hits too hard: about 4.6 kN over 10 ms, and 5.4 between a tall and a small player, where men in a rugby shoulder tackle measure 2.9. A layer of flesh and a ball that squashes take some of it.
+- The ball in a tackle has its own weight and stays only as long as her hands can hold it. `tackled_with(kind, a, b, GRASP_LOOSE)` spills it; `tackled_out(kind, a, b)` gets a handball away, from the front or the side. From behind her arms are pinned and she cannot.
+  A handball's speed and heading are given, not made by the fist. How hard hands hold a ball is assumed.
+- Who wins the tap in a ruck is given, not fought for.
+- Nothing goes through anything: `check.sh` holds that no two parts are left in each other and that the ball is in nobody. A tap goes to the nearest side with room for it.
+  Hips stop where a hip's ligament stops them, and the ground's push goes up through her middle, so she lands on her feet. Knees, elbows and necks have no such stop yet.
+- Hands and heads are drawn a little differently from the solid parts that touch, so fingers can still overlap another player by a finger's breadth or so.
+- A bump carries on for both at a run: the one who is hit goes off her line, a small player further than a tall one. How hard bumps are between women was not found.
+- In a marking contest the ball is a thing with weight, kicked in, and whoever reaches it first has it: hands that close on it mark it, a fist knocks it on. `pack(MARK_HELD, a, b)` has the spoiler set out late and `MARK_SPOILED` in time, but a short spoiler in time behind a tall marker still misses out.
+  Both keep to the leap they have made until 580 ms, when they are coming down; only then do their weight and the knocks move them. How far a fist sends the ball is given, and how far apart they jump is chosen.
+- Feet slide a little while two rucks wrestle.
+
+## Limits
+
+Joints are checked by eye and by the figures in `check.sh`, not against filmed players. The ball is carried by the hands and not held by friction here;
+that physics is in `research/keel-ball`.
