@@ -8,9 +8,9 @@ set -eu
 [ $# -ge 5 ] || { sed -n 2,6p "$0"; exit 2; }
 here=$(cd "$(dirname "$0")/.." && pwd); list=$1 out=$2 w=$3 h=$4 samples=$5 thrift=${6:-60}
 case $out in /*) ;; *) out=$PWD/$out;; esac
-# Each worker holds the whole ground, 2 to 3 GB of it, and is told how much more it may use before it tidies up: as many workers as there is room for.
+# Each worker holds the whole ground, 2 to 3 GB of it with a dozen players, and is told how much more it may use before it tidies up: as many workers as there is room for.
 free=$(awk '/^MemAvailable/{print int($2*85/100)}' /proc/meminfo 2>/dev/null || echo 8000000); cpus=$(getconf _NPROCESSORS_ONLN)
-room=$((free/4300000)); [ "$room" -ge 1 ] || room=1; [ "$room" -le "$cpus" ] || room=$cpus
+room=$((free/5500000)); [ "$room" -ge 1 ] || room=1; [ "$room" -le "$cpus" ] || room=$cpus
 workers=${7:-$room}; heap=$((free/workers*1024))
 figure=${FIGURE:-$here/../keel-athletes/build/figure}; photo=${MATCH_PHOTO:-$here/build/match_photo}
 mkdir -p "$here/build/figures"; part=$(mktemp -d); trap 'rm -rf "$part"' EXIT INT TERM

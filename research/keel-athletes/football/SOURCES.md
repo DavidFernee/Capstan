@@ -15,6 +15,17 @@ Women's figures are used wherever one was found. Where only men's were, it says 
 Not found, and assumed: how fast the ball leaves a handball for the speed of the fist (1.2 times), the ball's spin off a woman's boot, and any force of a
 tackle between women. Heights of marks and the timing between beats are judged by eye.
 
+Umpires' signals, from what the handbooks say in words; what they only picture is not built:
+
+| Signal | From |
+|---|---|
+| Out of bounds, on the full, touched, last disposal, end of a quarter; the boundary throw-in | [Introduction to Umpiring Handbook 2026](https://play.afl/sites/default/files/2026-02/Introduction%20to%20Umpiring%20Handbook%202026.pdf) |
+| The two flags: up, crossed above the head, up, and down either side, three or four times | [Foundation Umpire Skills Training Resource](https://play.afl/sites/default/files/2025-11/Foundation%20Umpire%20Skills%20Training%20Resource_August24.pdf) |
+| All clear, a goal and a behind: two hands and one hand before the face | [Umpire4Fun Handbook 2024](https://aflq.com.au/wp-content/uploads/2024/06/2024-AFLQ-Umpire4Fun-Handbook-V2.pdf) |
+| High contact, trip, in the back, holding the player, holding the ball, no score | [AFL International](https://www.aflinternational.com/umpire/field-umpire-signals/) |
+
+The bump: both at 4.3 m/s along the ground and 2.3 m/s towards each other when they meet. **Assumed.**
+
 Tackles and rucks: the share of a woman's weight in each part is after de Leva (1996), from memory of the published table and not opened again. **Assumed**, with no
 measurement found: how strong each joint is, a grip of 320 N with one hand and 520 N with both locked, and an umpire's throw that tops out at 3.9 m. The Laws of
 Australian Football 2026 give what is legal: hold below the shoulders and above the knees, no push in the back.

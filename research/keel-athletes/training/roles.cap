@@ -1,0 +1,26 @@
+// Keel athletes, training: roles. Players ready made, each by the training that makes one. All are invented; `born` says which.
+//
+//   Able p=key_athlete(Grown.Woman,RUCK,4);
+//
+// No strength or speed is written here: only heights, weights, hours and weeks. The same week for the same years gives a man and a woman, or two
+// women born differently, what it gives each of them.
+export const int BEGINNER=0;export const int RUCK=1;export const int MIDFIELDER=2;export const int WING=3;export const int KEY_FORWARD=4;export const int SMALL_FORWARD=5;export const int HALF_BACK=6;export const int DEFENDER=7;export const int FAST_BOWLER=8;export const int BATTER=9;export const int TENNIS_PLAYER=10;export const int SPRINTER=11;export const int DISTANCE_RUNNER=12;export const int FIELD_UMPIRE=13;export const int GOAL_UMPIRE=14;export const int BOUNDARY_UMPIRE=15;export const int ROLES=16;
+export string role_name(int r){if(r==RUCK){return "ruck";}if(r==MIDFIELDER){return "midfielder";}if(r==WING){return "wing";}if(r==KEY_FORWARD){return "key forward";}if(r==SMALL_FORWARD){return "small forward";}if(r==HALF_BACK){return "half-back flanker";}if(r==DEFENDER){return "defender";}if(r==FAST_BOWLER){return "fast bowler";}if(r==BATTER){return "batter";}if(r==TENNIS_PLAYER){return "tennis player";}if(r==SPRINTER){return "sprinter";}if(r==DISTANCE_RUNNER){return "distance runner";}if(r==FIELD_UMPIRE){return "field umpire";}if(r==GOAL_UMPIRE){return "goal umpire";}if(r==BOUNDARY_UMPIRE){return "boundary umpire";}return "beginner";}
+// Beside most people of their sex: mm taller, and tenths of a kilogram for each square metre they began at.
+int taller_(int r){if(r==RUCK){return 150;}if(r==KEY_FORWARD){return 110;}if(r==DEFENDER){return 80;}if(r==FAST_BOWLER){return 75;}if(r==TENNIS_PLAYER){return 65;}if(r==HALF_BACK||r==WING){return 45;}if(r==MIDFIELDER){return 30;}if(r==BATTER||r==SPRINTER){return 35;}return 0;}
+int stocky_(int r){if(r==DISTANCE_RUNNER){return 208;}if(r==WING||r==HALF_BACK){return 218;}if(r==RUCK||r==TENNIS_PLAYER){return 220;}if(r==GOAL_UMPIRE||r==BEGINNER){return 240;}return 224;}
+export Able key_athlete(Grown k,int role,int born){
+    bool w=false;match(k){case Woman {w=true;}case Man {}}int t=1770;if(w){t=1640;}t+=taller_(role)+bell_(born,21)*35/1000;int kg=(stocky_(role)+bell_(born,22)*8/1000)*(t*t/10000)/1000;Able p=comer(adult_of(k,t,kg,19).trained(320),born);
+    if(role==BEGINNER){p.trains(week().runs(1),8);return p;}
+    if(role==GOAL_UMPIRE){p.trains(week().runs(1).lifts(ALL_OVER,1),700);return p;}
+    if(role==FIELD_UMPIRE){p.trains(week().runs(7).sprints(1).lifts(ALL_OVER,1),400);return p;}
+    if(role==BOUNDARY_UMPIRE){p.played_before("a boundary throw-in",THROWING,300);p.trains(week().runs(8).sprints(1).lifts(UPPER,1).drills("a boundary throw-in",THROWING,1),400);return p;}
+    if(role==SPRINTER){p.played_before("running",RUNNING,800);p.trains(week().lifts(LOWER,4).lifts(UPPER,2).sprints(6).drills("running",RUNNING,3),330);return p;}
+    if(role==DISTANCE_RUNNER){p.played_before("running",RUNNING,1200);p.trains(week().runs(13).sprints(1).lifts(ALL_OVER,1),400);return p;}
+    if(role==FAST_BOWLER){p.played_before("fast bowling",THROWING,1300);p.trains(week().lifts(ALL_OVER,3).sprints(1).runs(2).drills("fast bowling",THROWING,6).drills("a cover drive",STRIKING,1),240);return p;}
+    if(role==BATTER){p.played_before("a cover drive",STRIKING,1800);p.trains(week().lifts(ALL_OVER,2).sprints(1).runs(2).drills("a cover drive",STRIKING,9).drills("fast bowling",THROWING,1),240);return p;}
+    if(role==TENNIS_PLAYER){p.played_before("a serve",STRIKING,1300);p.played_before("a forehand",STRIKING,2600);p.trains(week().lifts(ALL_OVER,3).sprints(1).runs(2).drills("a serve",STRIKING,4).drills("a forehand",STRIKING,9),260);return p;}
+    // ---- football: the running, the leaping and the lifting that each place on the ground asks for
+    int kick=2;int hand=1;int mark=1;int run=3;int sprint=1;int lift=2;if(role==MIDFIELDER){run=5;hand=2;}if(role==WING||role==HALF_BACK){run=5;kick=3;sprint=2;}if(role==RUCK){lift=3;mark=2;}if(role==KEY_FORWARD){kick=3;mark=3;lift=3;run=2;}if(role==SMALL_FORWARD){sprint=2;kick=3;}if(role==DEFENDER){mark=2;}
+    p.played_before("a drop punt",KICKING,350);p.played_before("a handball",THROWING,200);p.played_before("a mark",and_also(CATCHING,LEAPING),250);
+    p.trains(week().lifts(ALL_OVER,lift).sprints(sprint).runs(run).drills("a drop punt",KICKING,kick).drills("a handball",THROWING,hand).drills("a mark",and_also(CATCHING,LEAPING),mark),260);return p;}

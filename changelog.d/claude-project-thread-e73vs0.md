@@ -1,0 +1,5 @@
+- Keel athletes have training and ability (`research/keel-athletes/training`). A week of lifting, running and practice changes
+  somebody's muscles, speed, breath and skill, and `does` plays a movement as that one person can do it. Strength, speed and skill
+  are sealed, and an effort is a share of a person's own best, so a move beyond the athlete cannot be written. A foot carried clear
+  of the ground no longer jumps, which had made kicks measure faster than they were.
+  Golf clubs, baseball bats and hockey sticks are gripped, and stood ready with, as published measurements and coaching have it.

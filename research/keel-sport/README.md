@@ -54,7 +54,7 @@ List<string> wrong=a.faults();   a.count();   a.covered();   a.cameras();   a.ra
 
 `venues/australia` describes the Melbourne Cricket Ground, Perth Stadium, Docklands, Adelaide Oval, Lang Park, the Sydney Cricket Ground, the Gabba, Stadium Australia, Kardinia Park, Carrara, Melbourne Rectangular Stadium, Sydney Football Stadium and Western Sydney Stadium. `programs/survey` prints how each compares with what is published: seats are all within 25 in a thousand, and the share under cover, where a figure was found, within 50. `programs/venue_photo` takes a picture of any of them from any of its cameras.
 
-**They are likenesses, not surveys.** The field, the number of seats and the kind of roof come from published figures; how the tiers divide, their depths and heights, and all the detail of the outside are supposed, and chosen so that the seats come out right. They are known by their places and not by a sponsor's name, and the only words on their screens and ribbons are KEEL and CAPSTAN. Nothing here should be used for an evacuation, a seating plan or a structure.
+**They are likenesses, not surveys.** The field, the number of seats and the kind of roof come from published figures; how the tiers divide, their depths and heights, and all the detail of the outside are supposed, and chosen so that the seats come out right. The Melbourne Cricket Ground's outside follows what is written of it: three glazed entries on the north, held by nets of steel rod, and ramps inside the southern stand, drawn behind open floors. They are known by their places and not by a sponsor's name, and the only words on their screens and ribbons are KEEL and CAPSTAN. Nothing here should be used for an evacuation, a seating plan or a structure.
 
 Each ground knows its latitude and longitude and which way it faces, so the sun and the shadows of its stands and trusses are where they would be on the day (`a.sun(2026,10,24,870)`). Which way it faces is to the nearest quarter of the compass, going by what its ends are called; that the main cameras are on the west side is supposed.
 
@@ -62,11 +62,21 @@ Each ground knows its latitude and longitude and which way it faces, so the sun 
 
 ![A contested mark](images/contested-mark.jpg)
 
+![A ruck contest in the centre](images/centre-ball-up.jpg)
+
+![A tackle on the wing](images/tackle.jpg)
+
 `programs/match.sh LIST OUT.ppm W H SAMPLES` takes a picture of a moment. A list names a camera and, for each player, who she is, which of the football moves she is making, how far through it she is, and where she stands. `plays/` has a contested mark, a ball-up in the centre and a tackle on the wing. Two in a tackle or a ruck contest come from one piece of work in keel-physics (`football/takes`): give both the same place and turn, as moves 200 and 300 upwards, and they are kept as they were worked out. Keel's athletes dress and pose each player in a program of their own (`research/keel-athletes/football/match`) and write her to a file; this library stands her on the grass. The two cannot be one program: they share names, and together they pass the compiler's limit.
 
 **Nobody goes through anybody.** Each file says what room its player takes up, as eighteen pills. Before a picture is drawn every pair is compared and moved over the ground until they only touch. Whole players move; limbs do not give way. That is for players who are bodies in `keel-physics`, whose step has the same rule.
 
 The clubs, colours and players are invented.
+
+## Outside
+
+![The Melbourne Cricket Ground from the south](images/outside.jpg)
+
+`a.outer(...)` is glass between slabs, `a.decks(...)` open floors of concrete with ramps between them, and `a.gatehouse_(...)` a glass hall to come in by. The other grounds still have only the first.
 
 ## Cricket
 
@@ -156,5 +166,5 @@ Faults they found, now mended: lines faded twice too fast from far off, a marked
 - Hands stay half closed. Hair is in solid locks. Spectators are twelve bodies in many clothes, and most postures change at a step: at a goal, look-alikes can be found.
 - **Cameras:** OP-33 gives heights for the main deck, the reverse and those behind the goals. Where the others stand, and how wide every lens is, are supposed.
 - **Stadiums:** the sun comes through a glass roof undimmed. A roof that opens is drawn open. Every ground has the same park round it.
-- Players do not tackle, contest or think: this is a drill, not a match.
+- There is no match yet: `plays/` are moments, and the filmed drill has nobody tackling, contesting or thinking.
 - Nothing is proved in HOL, none of this is in CI, and the repository's full suite was not run.
