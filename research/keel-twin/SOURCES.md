@@ -23,12 +23,13 @@ Read on 24 December 2026, through search extracts and page summaries, not each p
 | Airshow car parking and queues | Way in by Avalon Road to Gates 6 and 7 on Pousties Road, 2025: Public Transport Victoria. About 22,000 cars tried to park in 2023, and half that was the aim for 2025: asiapacificdefencereporter.com. Which paddock was used is supposed |
 | Avalon (YMAV) | Runway: Airservices Australia, ERSA FAC YMAV, 3 September 2026 (18/36, 45 m wide, lamps every 60 m, concrete ends); length 3,048 m and ends: skyvector.com. Flinders Peak: place from exploroz.com. Its height is printed as 319 to 347 m; 310 m above the field is used |
 | Other aircraft: length, span, height | airforce.gov.au, a page for each type; Hawk's length and span: defence.gov.au. MQ-4C: navy.mil |
-| Wing areas | C-17A: boeing.com. F/A-18F: usna.edu. Hawk: en.wikipedia.org/wiki/BAE_Systems_Hawk. C-130, C-27J, A330, G550, Falcon 7X: globalmilitary.net. 737, PC-21, MQ-4C: supposed from general knowledge, no source read |
+| Wing areas | C-17A: boeing.com. F/A-18F: [Wikipedia](https://en.wikipedia.org/wiki/F/A-18E), 500 sq ft. Hawk: en.wikipedia.org/wiki/BAE_Systems_Hawk. C-130, C-27J, A330, G550, Falcon 7X: globalmilitary.net. 737, PC-21, MQ-4C: supposed from general knowledge, no source read |
+| F/A-18F: speed and thrust | Mach 1.6, 22,000 lb each: [airforce.gov.au](https://www.airforce.gov.au/aircraft/18f-super-hornet). 13,000 lb each without afterburners: [Wikipedia](https://en.wikipedia.org/wiki/F414), from GE Aviation. The 18,500 kg she is flown at is chosen, not published |
 | Numbers in service | aerocorner.com and migflug.com (2026), en.wikipedia.org list of current RAAF aircraft |
-| Bushmaster | Size, weight 12,500 kg: army.gov.au. Wheelbase 3,900 mm, track 2,100 mm: Thales 2012 brochures (warwheels.net). 11,400 kg empty, 15,400 kg laden: Wikipedia. Engine power 224 kW is supposed |
-| Hawkei | Size: Thales brochure and Wikipedia. 7 t, 10 t laden, 200 kW: trucksales.com.au. 110 km/h: armyrecognition.com |
-| Boxer | 7.93 x 2.99 m: UK Ministry of Defence. Height over the turret 3.24 m: thinkdefence.co.uk. 38.5 t, 530 kW, 103 km/h: australiandefence.com.au, thinkdefence.co.uk |
-| Abrams | 9.7 x 3.7 x 3.09 m, 67 t, 1,500 shp: army.gov.au. 67 km/h: armyrecognition.com |
+| Bushmaster | Size, weight 12,500 kg: army.gov.au. 11,400 kg empty, 15,400 kg laden, 224 kW, governed to 100 km/h, wheelbase 3,900 mm, track 2,100 mm: [Thales brochure, 2012](https://warwheels.net/images/BushmasterTroop2012ThalesBrochure.pdf) |
+| Hawkei | Size, 200 kW, 115 km/h, "10-tonne": [Thales Australia brochure](https://warwheels.net/images/HawkeiPMVbrochureThalesAustralia.pdf). 7 t: [trucksales.com.au](https://www.trucksales.com.au/editorial/details/hawkei-deal-signed-54339/), which prints 10,400 kg laden; 10,000 is used |
+| Boxer | 7.93 x 2.99 m: UK Ministry of Defence. 530 kW, 103 km/h: [Australian Defence Magazine](https://www.australiandefence.com.au/news/boxer-crv-through-to-the-next-round). Height over the turret 3.24 m, up to 38.5 t laden: [Think Defence](https://www.thinkdefence.co.uk/docs/boxer-vehicle-details/). **35 t empty: supposed, no source found** |
+| Abrams | 9.7 x 3.7 x 3.09 m, 67 t, 1,500 shp, "more than 60 km/h": [army.gov.au](https://www.army.gov.au/equipment/vehicles-and-surveillance/m1a2-abrams-tank). 67 km/h is 42 miles an hour: [Military.com](https://365.military.com/equipment/m1a2-abrams-main-battle-tank) |
 | How many of each kind are on the road | Bureau of Infrastructure and Transport Research Economics, *Road vehicles Australia, January 2026*, table 1. Which cars sell: carsales.com.au and carexpert.com.au reports of VFACTS for November 2026 |
 | Road vehicles: size, weight, tyres, turning circle, power, fuel | carsales.com.au and carexpert.com.au specification pages for the Corolla hatch (2023), Camry (2025), Tiggo 4 Pro (2025), RAV4 (2026, 2027), Prado (2024 to 2026), HiLux (2026), Carnival (2025) and HiAce (2024); carsguide.com.au for the HiAce, NPR and Tiggo; tesla.com/en_au, carexpert.com.au, carsales.com.au and zecar.com for the Model Y. `road/fleet.cap` says who printed each figure |
 | Light truck | Isuzu Australia's NPR 45/55-155 specification sheets; size from carsguide.com.au |
@@ -43,7 +44,7 @@ Read on 24 December 2026, through search extracts and page summaries, not each p
 | Hawkei's bonnet and engine bay | One photograph on Wikimedia Commons from the 2016 ADFA Open Day, compared by eye. No photograph of the Bushmaster's was found, so hers does not open |
 | Doors, cabins, cockpits, ramp, undercarriage of the PC-21, and how people get in | Supposed from general knowledge, no source read |
 | Wind that lifts dry soil, 5 m/s; the shape of the outwash; places and amounts of wear | Supposed from general knowledge, no source read |
-| UH-60M | Rotor, body and overall length: lockheedmartin.com UH-60M brochure and migflug.com. Weight, engine power, wider chord: armyrecognition.com. Hover ceiling 1,890 m: Sikorsky S-70 brochure (2019) |
+| UH-60M | Rotor, body and overall length: lockheedmartin.com UH-60M brochure and migflug.com. Weight, engine power (1,994 shp each for ten minutes), wider chord: [Army Recognition](https://www.armyrecognition.com/military-products/air/helicopters/transport-helicopters/uh-60m-black-hawk). Hover ceiling 6,200 ft, 1,890 m, at 9,979 kg: [Sikorsky S-70 brochure, 2024](https://lockheedmartin.com/content/dam/lockheed-martin/rms/documents/black-hawk/9221_S-70_Brochure_2024_web.pdf) |
 | CH-47F | boeing.com (Block II figures); power and 22,680 kg: armyrecognition.com, mindef.gov.sg |
 | AH-64E | army.mod.uk and des.mod.uk, for the British AH-64E; height sps-aviation. Numbers on order: army.gov.au, defence.gov.au |
 | Hovering rotor test | Caradonna and Tung, NASA TM-81232 (1981), read through a page summary of a poor scan; the two values used agree with the thrust figures repeated across its tests |
@@ -52,8 +53,42 @@ Read on 24 December 2026, through search extracts and page summaries, not each p
 | Atmosphere | ISO 2533 and U.S. Standard Atmosphere 1976 |
 | Wave drag, engine thrust with height, fuel burn | Methods in Raymer, *Aircraft Design*, and Mattingly, *Elements of Propulsion*, written from general knowledge and not checked against the books |
 | Slope of the sea | Cox and Munk (1954) |
+| Beersheba: blocks, streets, counts, how the mosque, government house, governor's house and school were arranged | *A Revitalized City in the Desert: Beersheba During the Ottoman Period*, ISVS e-journal 11(2), 2024 (streets 15 and 20 m, 200 dwellings, 50 shops, 1914); *Memorialising Beersheba* (blocks 60 m square, after Berman 1965). Both read through page summaries |
+| Beersheba: white houses, red tiles, gums in the streets, a stone station with a tiled roof and trees | Soldiers' letters of 1918, australianculture.org |
+| Beersheba: the shape of the mosque and the governor's house | Compared by eye with photographs on Wikimedia Commons: *P01668.004* (Australian War Memorial, November 1917, public domain), *Beersheba in 1917 02*, *Beersheba Mosque72a*, *Beersheba, Negev Art Museum 01*, *Beersheba, Turkish railway station 03*. None is in the repository. Government house, school, station and tower were not compared with a photograph of their fronts |
+| Beechworth court house and Port Melbourne town hall: their shapes | Compared by eye with photographs on Wikimedia Commons: *Historic Courthouse, Beechworth Victoria* (Thennicke, 2017) and *Port Melbourne Town Hall 001* (Mattinbgn, 2011). No picture is copied. That the court closed in 1989: Indigo Shire |
+| St Andrew's, St Peter's, Black Lead, Paterson Street and Deloraine Terrace | Their entries in the Victorian Heritage Database, read 25 December 2026, and their numbers from the Heritage Council's interface. St Andrew's tower compared by eye with *BeechworthUnitingChurch* on Wikimedia Commons. No photograph of the other four was seen |
+| Lorne and Faraday schools; Mac's, the Steampacket and Tanswell's hotels | Their entries in the Victorian Heritage Database, read 25 December 2026 through a summary, and their numbers from the Heritage Council's interface. No photograph of any was seen |
+| Ledcourt, Glenample and Tyntyndyer homesteads | Their entries in the Victorian Heritage Database, read 25 December 2026 through a summary, and their numbers from the Heritage Council's interface. No photograph of any was seen |
+| 175 Stokes Street, 328-330 King Street and 13 Brunswick Street | Their entries in the Victorian Heritage Database, read 25 December 2026 through a summary. No photograph of any was seen |
+| The post offices at Omeo and Walhalla; the banks at Kyneton, Wangaratta and Chiltern | Their entries in the Victorian Heritage Database, and the National Trust's for Omeo, read 25 December 2026 through a summary. No photograph of any was seen |
+| North Melbourne town hall; stations at Malmsbury, Wycheproof, Queenscliff and Gordon | Their entries in the Victorian Heritage Database, read 25 December 2026 through a summary. The hall's sizes are those of the brief of 1874, quoted there. No photograph of any was seen |
+| Churches at Tarraville, Coleraine, Skipton, Streatham and Clunes; All Saints' Hall, Fitzroy | Their entries in the Victorian Heritage Database, the National Trust's for Streatham and Wellington Shire's citation HO36 for Tarraville, read 25 December 2026 through a summary. No photograph of any was seen |
+| The weight of church roofs in the experiment, 0.35, 0.30 and 0.8 kPa | ASSUMED, round figures for iron and for slate on timber |
+| Beersheba: where the station, tower and mosque stood | Coordinates on Wikimedia Commons. Wikidata puts the water tower about 400 m from where Commons does; Commons is used |
+| Time of the charge | 4.30 pm: Department of Veterans' Affairs (clik.dva.gov.au). That the army's clock was two hours ahead of Greenwich is supposed |
+| Sun, for the check | PyEphem 4 |
+| Royal Exhibition Building | Victorian Heritage Database, places/65372; description of bays, windows, drum and trusses: waymarking.com WMVEE4, read through a page summary |
+| Shot tower | Victorian Heritage Database, places/295: 68.97 m, brick, round. Collingwood Historical Society: a chimney of 2.5 m included. Guinness World Records: 7 m across, narrowing to 4. Coop's tower's walls, 3 ft: Wikipedia, quoting *The Age* of 1889. Read through search extracts |
+| Cape Otway lighthouse | places/1914 and 67739: Parker River sandstone, stone stair round a hollow stone column, lantern of 1891. lightstation.com: 78 steps, and no cement |
+| La Trobe's Cottage | Miles Lewis, *La Trobe's Cottage: a conservation analysis*, 1994, for the National Trust (latrobesociety.org.au), read through a page summary of its first quarter |
+| Scots' Church | Victorian Heritage Database, places/722 and 125246: 120 by 68 ft, spire 211 ft, stones, basalt aisle columns; places/64601: sloping floor, transepts, apse, spire at the front corner. Organ Historical Trust of Australia for the tower's side. Read through search extracts |
+| Royal Terrace | places/481, read through a page summary; Fitzroy Research for the walls that divide the verandah |
+| Banking chamber | Victorian Heritage Database, places/731, read through a page summary; National Trust B3331 for the dome of crossing arches |
+| Maryborough station | railtram.com.au: platform 328 m, verandah 101 m, 25 rooms, bluestone base, tiled floors. Culture Victoria: Dutch gables, Tuscan portico, bluestone steps, eight-sided spire with a cupola, clock of 1914. Read through search extracts |
+| Thinnest half round dome | Heyman (1967), 0.042 of the radius, as usually quoted; the paper was not read |
+| Stick Shed | Victorian Collections, *Wimmera Stories*: 265 by 60.5 m, 19 to 20 m, 56 rows of 10 poles; Engineers Australia's heritage magazine, January 2017: floor 100 mm, steel rods, and a length of 280 m. Read through search extracts |
+| Anderson's Mill | Victorian Heritage Database, places/2366 and 68503. Read through search extracts |
+| Strengths and weights | `research/keel-materials`, which gives the source of each |
+| Thinnest half-circular arch | Milankovitch (1907), 0.1075 of the radius, as usually quoted; the paper was not read |
 
 **Doubts to settle**
+
+- The Stick Shed is given as 265, 270 and 280 m long. 265 is used.
+- The shot tower's height is given as 68.97 m by the Register, 78 m by Guinness and 76.5 + 3.6 m by others. The Register's is used. One National Trust entry says 160 m, surely feet or a slip.
+- Cape Otway's tower is given as 18, 20 and 21 m high. 20 is used.
+
+- The Royal Exhibition Building's dome is given as 68 m high in one entry of the Victorian Heritage Database and 60 m in another (places/65372 and places/228). 68 m, or 223 ft, is used, taken as the top of the staff.
 
 - *Arunta* was announced to leave service in 2026. No notice was found that she has, so she is still listed.
 - Sources disagree about when the Evolved Cape boats were commissioned and how many are, so no dates are given for them. The list has eight.
@@ -61,6 +96,10 @@ Read on 24 December 2026, through search extracts and page summaries, not each p
 - The RAAF prints the C-130J's height as 10.1 m. Lockheed Martin gives 11.84 m, and Canada's air force 11.81 m for the same aircraft, so 11.84 m is used.
 - The RAAF gives the E-7A's span as 34.3 m and army-recognition sites 35.8 m, which is a 737's with winglets. She has none, so 34.3 m is used.
 - The Growler's thrust is printed by the RAAF as 44,000 lb each; that is both engines together.
+- The F/A-18F's speed is printed as Mach 1.6 by the RAAF, and 1.8 by the U.S. Naval Academy and Wikipedia. Mach 1.6 is used.
+- Sikorsky prints 2,916 kW for both of the Black Hawk's engines at take-off; 1,994 shp each makes 2,974, which is used.
+
+**Checked again, 25 December 2026:** every published speed, engine power, thrust and hover height that a military comparison rests on was looked up, and each has a public source, through page summaries. The U.S. Air Force's F-35A fact sheet would not open; its 43,000 lb and 18,498 lb were read in [the 388th Fighter Wing's copy](https://www.388fw.acc.af.mil/Portals/103/F35A_LightningII_ACC%20Fact%20Sheet.pdf).
 
 ## Civil
 

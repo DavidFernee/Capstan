@@ -7,7 +7,7 @@ MESH="$K/materials/materials.cap $K/core/noise.cap $K/core/mesh.cap"
 PIXELS="lib/shroud/geom.cap lib/shroud/color.cap lib/shroud/path.cap lib/shroud/raster.cap lib/shroud/png.cap"
 PEOPLE="$K/motion/skeleton.cap $K/people/build.cap $K/people/names.cap $K/people/person.cap $K/people/face.cap $K/people/hair.cap $K/people/anatomy.cap $K/people/figure.cap $K/people/bare.cap $K/people/covered.cap $K/people/skin.cap $K/people/motion.cap $K/people/expression.cap $K/people/feeling.cap"
 SHIPS="$SCIENCE $MESH $PEOPLE $N/lib/yard/yard.cap $N/lib/yard/fittings.cap $N/lib/render/coats.cap $N/lib/render/decals.cap $N/lib/yard/loft.cap $N/lib/yard/crew.cap $N/navy/ships.cap"
-DRAWING="$SHIPS $PIXELS $N/lib/water/sea.cap $N/lib/land/ground.cap $N/lib/render/scene.cap $N/lib/render/light.cap $N/lib/render/tree.cap $N/lib/render/spin.cap $N/lib/render/opening.cap $N/lib/render/heaven.cap $N/lib/render/patina.cap $N/lib/render/flame.cap $N/lib/land/groundplan.cap $N/lib/land/airfield.cap $N/lib/render/path.cap $N/lib/render/clean.cap $N/lib/render/film.cap"
+DRAWING="$SHIPS $PIXELS $N/lib/water/sea.cap $N/lib/land/ground.cap $N/lib/render/scene.cap $N/lib/render/light.cap $N/lib/render/tree.cap $N/lib/render/spin.cap $N/lib/render/estate.cap $N/lib/buildings/fabric.cap $N/lib/render/opening.cap $N/lib/render/heaven.cap $N/lib/render/patina.cap $N/lib/render/flame.cap $N/lib/land/groundplan.cap $N/lib/land/airfield.cap $N/lib/render/path.cap $N/lib/render/clean.cap $N/lib/render/indoors.cap $N/lib/render/film.cap"
 TEXT="lib/shroud/text.cap lib/shroud/ttf.cap"
 SHEETS="$DRAWING $TEXT $N/lib/twin/telemetry.cap $N/lib/twin/condition.cap $N/lib/twin/synthetic.cap $N/lib/twin/trial.cap"
 # Horses: grown from their breed, age and size, and drawn on dry ground.
@@ -23,10 +23,27 @@ UNIFORMS="$O/fabric.cap $O/weather.cap $O/shape.cap $O/cloth.cap $O/wearer.cap $
 CREWS="$AIRCRAFT $N/lib/land/dust.cap $N/lib/land/ride.cap $N/lib/land/running.cap $N/lib/land/plates.cap $N/army/vehicles.cap $N/lib/land/boarding.cap $N/lib/land/touching.cap $N/army/boarding.cap $N/airforce/boarding.cap"
 DRESSED="$CREWS $UNIFORMS $N/lib/land/dressed.cap $N/army/dress.cap"
 # The compiler takes 250,000 parts to a program, so what somebody getting in never needs is left out: the ships, the F-35A and take-offs, and photographs of cloth. The uniforms of 1914 to 1918 are swapped for an empty list.
-for f in navy/ships airforce/lightning airforce/built lib/air/takeoff lib/photo; do DRESSED=$(printf '%s' "$DRESSED" | sed "s| [^ ]*/$f\.cap||g"); done
+for f in navy/ships airforce/lightning airforce/built lib/air/takeoff lib/photo lib/render/indoors lib/render/estate; do DRESSED=$(printf '%s' "$DRESSED" | sed "s| [^ ]*/$f\.cap||g"); done
 DRESSED=$(printf '%s' "$DRESSED" | sed "s|[^ ]*/uniform_1917\.cap|$N/army/no_campaign.cap|")
+DRESSED=$(printf '%s' "$DRESSED" | sed "s|[^ ]*/buildings/fabric\.cap|$N/lib/buildings/no_buildings.cap|")          # and it draws no buildings
+DRESSED=$(printf '%s' "$DRESSED" | sed "s|[^ ]*/land/airfield\.cap|$N/lib/land/no_airfield.cap|;s| [^ ]*/land/groundplan\.cap||")          # nor an airfield
 # The civil side: airliners and the airports they use. Without the ships' tables, the Air Force and the Army, which it does not need.
 CIVIL="$DRAWING $N/lib/air/flight.cap $N/lib/air/rotor.cap $N/lib/air/whirl.cap $N/lib/air/airframe.cap $N/lib/air/undercarriage.cap $N/lib/air/hangar.cap $N/civil/airliners.cap $N/lib/land/airport.cap $N/civil/airports.cap $N/civil/cruise.cap"
 CIVIL_SHEET="$CIVIL $TEXT"
 # Road vehicles.
 ROAD="$DRAWING $N/lib/land/ride.cap $N/lib/land/running.cap $N/lib/land/coachwork.cap $N/lib/land/wheels.cap $N/lib/land/cabin.cap $N/lib/land/motorcar.cap $N/lib/land/duty.cap $N/road/fleet.cap $N/road/shapes.cap $N/road/cars.cap $N/road/working.cap $N/road/twin.cap"
+# How materials behave, from the materials library: record, sources, the materials, loads, pairs, and what time and damp do.
+M_=research/keel-materials/lib
+STUFFS_="$M_/record.cap $M_/origins.cap $M_/stuffs.cap $M_/timbers.cap $M_/makings.cap $M_/load.cap $M_/crosswise.cap $M_/pairs.cap $M_/change.cap $M_/force.cap"
+AGES_="$M_/fasten.cap $M_/wall.cap $M_/arch.cap $M_/chimney.cap $M_/damp.cap"     # and what the years do to them
+# What stands in the rooms of Beersheba, from the furniture library.
+F_=research/keel-furniture/lib
+FURNITURE_="$F_/carved.cap $F_/wood.cap $F_/maker.cap $F_/seats.cap $F_/tables.cap $F_/storage.cap $F_/plans.cap $F_/levant.cap $F_/stations.cap $F_/camp.cap $F_/horselines.cap $F_/railway.cap $F_/wells.cap $F_/dressing.cap $F_/workshops.cap $F_/piano.cap $F_/wanted.cap $F_/suites.cap"
+# The parts of buildings; the town of Beersheba, furnished; and the buildings of Victoria, with the experiments.
+# Each program is given only what it uses, because the compiler allows a program so many parts of speech (250,000) and no more.
+# Buildings are drawn without the ships and their crews: only the shape of a hull, which the light and the sea ask for.
+HOUSE_DRAWING_="$N/lib/science/real.cap $N/lib/science/quantity.cap $N/lib/science/evidence.cap $N/lib/ship/form.cap $MESH $PIXELS $N/lib/render/coats.cap $N/lib/render/decals.cap $N/lib/yard/loft.cap $N/lib/water/sea.cap $N/lib/land/ground.cap $N/lib/render/scene.cap $N/lib/render/light.cap $N/lib/render/tree.cap $N/lib/render/spin.cap $N/lib/render/patina.cap $N/lib/render/flame.cap $N/lib/land/groundplan.cap $N/lib/land/airfield.cap $N/lib/render/estate.cap $N/lib/buildings/fabric.cap $N/lib/render/heaven.cap $N/lib/render/path.cap $N/lib/render/clean.cap $N/lib/render/indoors.cap"
+PARTS_="$HOUSE_DRAWING_ $N/lib/science/sun.cap $N/lib/buildings/builder.cap $N/lib/buildings/rooms.cap $N/lib/buildings/kit.cap $N/lib/buildings/round.cap $N/lib/buildings/walk.cap $N/lib/buildings/statics.cap"
+TOWN="$PARTS_ $STUFFS_ $FURNITURE_ $N/history/furnished.cap $N/history/beersheba.cap"
+VICTORIA="$PARTS_ $STUFFS_ $N/lib/buildings/strength.cap $N/victoria/exhibition.cap $N/victoria/shot_tower.cap $N/victoria/lighthouse.cap $N/victoria/cottage.cap $N/victoria/scots.cap $N/victoria/terrace.cap $N/victoria/bank.cap $N/victoria/station.cap $N/victoria/stick_shed.cap $N/victoria/mill.cap $N/lib/buildings/civic.cap $N/lib/buildings/church.cap $N/victoria/churches.cap $N/lib/buildings/row_house.cap $N/victoria/terraces.cap $N/lib/buildings/passage_house.cap $N/lib/buildings/schoolroom.cap $N/victoria/schools.cap $N/victoria/hotels.cap $N/victoria/homesteads.cap $N/lib/buildings/shop_house.cap $N/victoria/shops.cap $N/lib/buildings/office_front.cap $N/victoria/post_offices.cap $N/victoria/banks.cap $N/victoria/beechworth.cap $N/victoria/port_town_hall.cap $N/lib/buildings/station_house.cap $N/victoria/stations.cap $N/victoria/north_melbourne.cap $N/victoria/more_churches.cap"
+OLD="$VICTORIA $AGES_"

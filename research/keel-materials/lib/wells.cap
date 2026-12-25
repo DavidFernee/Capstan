@@ -1,0 +1,31 @@
+// Keel materials: wells. What is left of a dug well when its lining has gone, and what it takes to bring it back: how high rubble fills it, whether the ground stands, how much water still comes in, and how long it takes to clear.
+//
+//   int d=bank_stands(q_int(50),q_int(34),q_int(1880));                        packed loam stands so many metres high, cut straight down
+//   int f=rubble_fills(qn(19,10),qn(1,2),q_int(4),qn(3,2));                    metres of a shaft 1.9 m in radius filled by 4 m of its lining, half a metre thick, that has fallen in
+//   int w=well_gives(q_int(90),q_int(5),q_int(2),q_int(50),qn(19,10));         cubic metres a day from an open well
+//   int c=well_choked(w,q_int(3),plug_passes(qn(1,10),qn(19,10),f));           and through what has fallen in
+//
+// It starts from how far down the lining is broken. What broke it, whether flood, earthquake, age or war, is not worked out here and is no part of this library: nor are explosives.
+// UNITS and RANGE as in load.cap; lengths metres, cohesion kPa, angles degrees, density kg/m3, volumes m3, times days. How fast water passes ground is in millionths of a metre a second: loess 0.001 to 20 and some 0.1; coarse sand 0.9 to 6,000; gravel
+// 300 to 30,000 (AQTESOLV, https://www.aqtesolv.com/aquifer-tests/aquifer_properties.htm, and the Minnesota Stormwater Manual, https://stormwater.pca.state.mn.us/Aquifer_hydraulic_properties , both seen in a search extract). Nothing here allocates.
+const int LN_G=612854447;const int LN_DAYS=3051236828;
+// How high ground stands when cut straight down: 4 c / w g, times the tangent of 45 degrees and half its angle. For a long face; a round shaft stands a little higher. FULL if it is weightless.
+export int bank_stands(int cohesion,int angle,int density){int a=q_clamp(angle,0,q_int(80));return up(LN_4+lg(cohesion)+1854286438-lg(density)-LN_G+lg(tangent(q_int(45)+a/2)));}
+// The squeeze in a round lining from the ground behind it, MPa: the ground's push, by Rankine, times the radius over the thickness.
+export int lining_squeezed(int density,int angle,int deep,int radius,int lining){int a=q_clamp(angle,0,q_int(80));return up(lg(density)+LN_G+lg(deep)+2*lg(tangent(q_int(45)-a/2))+lg(radius)-lg(lining)-MILLION);}
+// Metres of a shaft that its own fallen lining fills. bulks: how many times the room it takes when fallen that it took when built, 1.5 for squared stones: ASSUMED.
+export int rubble_fills(int radius,int lining,int broken,int bulks){if(radius<=0){return FULL;}int t=up(lg(lining)-lg(radius));return up(lg(broken)+lg(bulks)+lg(t)+lg(2*Q_ONE+t));}
+// Ground that will not stand slides until it lies at its own angle, from the foot of the broken lining up: how much comes down, m3. Nought if it stands.
+export int ground_slumps(int radius,int broken,int angle,int stands_){if(broken<=stands_||broken<=0){return 0;}int out_=up(lg(broken)-lg(tangent(q_clamp(angle,Q_ONE,q_int(80)))));int a=LN_PI+lg(broken)+lg(out_)+lg(q_max(radius,0));int b=LN_PI+lg(broken)+2*lg(out_)-LN_3;return both_of(up(a),up(b));}
+int both_of(int a,int b){return q_min(a,FULL-b)+b;}
+export int shaft_holds(int radius,int deep){return up(LN_PI+2*lg(radius)+lg(deep));}
+export int stuff_fills(int radius,int volume,int bulks){if(radius<=0){return FULL;}return up(lg(volume)+lg(bulks)-LN_PI-2*lg(radius));}
+// Water into an open well, m3 a day: Thiem's rule. speed: of the ground the water comes from. stood: how deep the water stood in that ground before; pumped_to: how deep it is kept in the well; reach_: how far off the water is still undisturbed, m.
+export int well_gives(int speed,int stood,int pumped_to,int reach_,int radius){if(stood<=pumped_to||reach_<=radius||radius<=0){return 0;}int low=q_max(pumped_to,0);int far=lg(reach_)-lg(radius);return up(LN_PI+lg(speed)-MILLION+LN_DAYS+lg(stood-low)+lg(q_min(stood+low,FULL))-lg(far));}
+// Water up through what fills a shaft, m3 a day for each metre of head: Darcy's law. FULL when nothing is in the way.
+export int plug_passes(int speed,int radius,int thick){if(thick<=0){return FULL;}return up(LN_PI+2*lg(radius)+lg(speed)-MILLION+LN_DAYS-lg(thick));}
+// What is left of an open well's flow with that in its way: the ground and the plug one after the other. drawn: how far the water is pumped down, m.
+export int well_choked(int open_,int drawn,int plug){if(open_<=0||drawn<=0||plug<=0){return 0;}int a=up(lg(drawn)-lg(open_));int b=up(-lg(plug));return q_min(up(lg(drawn)-lg(q_max(both_of(a,b),1))),open_);}
+// Days to clear so much from a shaft. diggers: men who can fill buckets at once, 3 m3 of loose rubble each in a day's work; hauling is by hand on a windlass, 1,200,000 J of lifting for each man in a day: both ASSUMED. The slower of the two holds up the other.
+const int DIGS=3;const int HAULS=3757514447;
+export int clears_in(int volume,int density,int deep,int diggers,int haulers){int dig=up(lg(volume)-lg(diggers*DIGS));int haul=up(lg(volume)+lg(density)+LN_G+lg(deep)-lg(haulers)-HAULS);if(diggers<=0||haulers<=0){if(volume<=0){return 0;}return FULL;}return q_max(dig,haul);}

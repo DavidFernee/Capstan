@@ -1,0 +1,29 @@
+// What a long split does to a round spar's strength: in twisting, in bending, and when it winds round with the grain.
+//
+//   rift_twist(Q_ONE)                                                 the share of its stiffness in twisting that a spar keeps when split along its length to the heart: deep is a share of the radius
+//   rift_tears(qn(75,1000),Q_ONE*3/4,q_int(900),qn(78,10),q_int(1050))      newton metres that make the split run deeper, or shear the wood: a 150 mm spar split three quarters in, 900 MPa stiff in shear along the grain, 7.8 MPa strong; 1,050 joules to tear a square metre
+//   rift_shears(Q_ONE)                                                how many times harder the wood at mid depth is sheared when a bent spar is split there from one side
+//   rift_matters(q_int(90),qn(78,10),Q_ONE)                           so many times its thickness: a spar reaching out further than that from what holds it breaks by bending, split or not
+//   PARTED_STIFF  PARTED_STRONG                                       the shares that are left in bending when it is split right through into two halves that slide on each other, bent the weak way
+//   winds_one_in(q_int(5),qn(75,1000))    winding_leaves(q_int(10))   a split that goes once round a 150 mm spar in 5 m: the grain slopes one in so many; and the share of its strength in bending that such grain leaves
+//
+// Lengths metres, stresses MPa, torque newton metres, tearing joules a square metre. Any argument from -1,000,000 to 1,000,000 is safe; nothing is allocated. Needs real.cap, load.cap and force.cap.
+//
+// TWISTING. A bar with one straight split to so deep, by Prandtl's rule and finite elements in Python on two meshes: unsplit it gives the exact answer within 0.02%, and split to the heart 0.8787 against the textbooks' 0.878 radius to the fourth. Straight lines between six depths. The split runs when the spring let go by its running pays for the tearing. As if as stiff in shear one way as the other.
+// Tearing: 1,050 joules a square metre, spruce torn sideways along its grain (https://rd.springer.com/chapter/10.1007/978-981-10-9017-2_3 , its abstract, in a search extract).
+// BENDING. A split along the grain cuts no fibre. Bent the way the split faces, it does nothing. Bent across it, it lies at mid depth, where the wood is sheared most, and leaves less of it to bear that. Few spars are short enough for shear to matter. A spar parted right through at an end is two half round ones: ideal, no friction, no bands.
+// WINDING. A split follows the fibres. The Wood Handbook of 1999, table 4-12 (as kept by https://www.online-pdh.com/file.php/60/Mechanical_Properties_of_Wood.pdf , read in a summary): bending strength 96, 93, 89, 81 and 55 of a hundred at 1 in 25, 20, 15, 10 and 5, for sawn timber on average; it says that drying splits show the slope. Poles left as they grew lose less than that by it, for no fibre is cut (Wolfe, https://webarchive.library.unt.edu/eot2008/20090115200442/http:/www.fpl.fs.fed.us/documnts/pdf2000/wolfe00d.pdf , in a search extract); masts are shaved. slope_leaves in force.cap is lower, for it is a rule for safe design.
+export const int PARTED_STIFF=75026047;export const int PARTED_STRONG=130347056;
+int six_deep(int deep,int a,int b,int c,int d,int e,int f){int x=q_clamp(deep,0,Q_ONE);int q=Q_ONE/4;if(x<q){return a+q_mul(b-a,4*x);}if(x<2*q){return b+q_mul(c-b,4*(x-q));}if(x<3*q){return c+q_mul(d-c,4*(x-2*q));}if(x<3*q+q/2){return d+q_mul(e-d,8*(x-3*q));}return e+q_mul(f-e,8*(x-3*q-q/2));}
+export int rift_twist(int deep){return six_deep(deep,Q_ONE,qn(9481,10000),qn(8288,10000),qn(6881,10000),qn(6208,10000),qn(559,1000));}
+// How fast that falls as the split deepens, times pi over 2: by the mesh itself.
+int rift_falls(int deep){return six_deep(deep,0,qn(5972,10000),qn(8583,10000),qn(8729,10000),qn(8133,10000),qn(7543,10000));}
+export int rift_tears(int radius,int deep,int shear_stiff,int shear,int tearing){if(radius<=0||shear<=0){return 0;}int whole=twist_breaks(shear,2*q_min(radius,q_int(1000)));if(deep<=0){return whole;}if(shear_stiff<=0||tearing<=0){return 0;}int j=lg(rift_twist(deep))+LN_PI-LN_2;return q_min(whole,up(q_min((LN_2+lg(shear_stiff)+MILLION+lg(tearing)+5*lg(radius)+2*j-lg(rift_falls(deep)))/2,LN_FULL)));}
+export int rift_shears(int deep){return q_div(2*Q_ONE,2*Q_ONE-q_clamp(deep,0,Q_ONE));}
+// Held at one end, or slung at its middle: bending is six times its length over its thickness as great as shear.
+export int rift_matters(int bending,int shear,int deep){if(bending<=0){return FULL;}if(shear<=0){return FULL;}return up(q_min(lg(bending)-lg(shear)+lg(rift_shears(deep))-LN_2-LN_3,LN_FULL));}
+export int winds_one_in(int long_,int radius){if(long_<=0||radius<=0){return FULL;}return up(q_min(lg(long_)-LN_2-LN_PI-lg(radius),LN_FULL));}
+// Steeper than 1 in 5 it is taken to go on falling evenly with the slope, to a tenth: ASSUMED.
+export int winding_leaves(int one_in){if(one_in<=0){return 0;}int s=q_div(Q_ONE,one_in);if(s<=Q_ONE/25){return Q_ONE-s;}if(s<=Q_ONE/20){return slides_to(s,Q_ONE/25,Q_ONE/20,qn(96,100),qn(93,100));}if(s<=Q_ONE/15){return slides_to(s,Q_ONE/20,Q_ONE/15,qn(93,100),qn(89,100));}if(s<=Q_ONE/10){return slides_to(s,Q_ONE/15,Q_ONE/10,qn(89,100),qn(81,100));}
+    return q_max(Q_ONE/10,slides_to(q_min(s,Q_ONE),Q_ONE/10,Q_ONE/5,qn(81,100),qn(55,100)));}
+int slides_to(int x,int a,int b,int va,int vb){return va+q_mul(vb-va,q_div(x-a,b-a));}
