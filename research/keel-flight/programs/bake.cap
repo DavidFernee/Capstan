@@ -1,5 +1,5 @@
-// Makes what the page draws, once, ahead of time: the ground's colours as pictures, and everything solid as triangles.
-//   bake far|field|runway PART   writes far0.png to far8.png, field0.png to field3.png, runway0.png to runway3.png: the parts of each picture, row by row
+// Makes what the page draws, once, ahead of time: the runway as a picture, and everything solid as triangles. The country itself comes from web/land.
+//   bake runway PART             writes runway0.png to runway3.png: the runway in four lengths, each 800 m long and 100 m wide
 //   bake solid -                  prints the shapes, for web/pack.py
 //
 // A shape is a line "shape NAME TRIANGLES", then a line for each triangle: what it is made of, then for each corner x y z in mm, which way it faces
@@ -32,13 +32,9 @@ int shapes(){
     Cockpit back_=trainer_cockpit(1420,90);shape("rear",back_.still,plain());shape("rear_stick",back_.stick.s,plain());
     List<int> p=new List<int>();for(int i=0;i<c.panes.len();i+=1){Pane q=c.panes[i];p.push(q.at_.x);p.push(q.at_.y);p.push(q.at_.z);p.push(q.right.x);p.push(q.right.y);p.push(q.right.z);p.push(q.up.x);p.push(q.up.y);p.push(q.up.z);p.push(q.out.x);p.push(q.out.y);p.push(q.out.z);}list("panes",p);
     List<int> e=new List<int>();e.push(c.eye.x);e.push(c.eye.y);e.push(c.eye.z);list("eye",e);
-    Airfield a=avalon(sea(500,0));List<int> h=heights(a);list("heights",h);shape("hills",ridge(h),plain());shape("paint",paint(),plain());List<Soup> b=buildings(a);for(int i=0;i<b.len();i+=1){shape($"building{i}",b[i],plain());}list("trees",trees(a));list("houses",houses(a));return 0;}
-// One part of a picture of the ground, so many parts to a row: a PNG here may hold no more.
-Pixmap piece(Airfield a,int x0,int z0,int cell,int wide,int tall,int part,int across){return soil_of(a,x0+part%across*wide*cell/1000,z0+part/across*tall*cell/1000,cell,wide,tall);}
-int main(){List<Tainted> w=args(2,10,20);if(w.len()<1){return 2;}if(w[0]=="solid"){return shapes();}if(w.len()<2){return 2;}int part=-1;for(int i=0;i<9;i+=1){if(w[1]==$"{i}"){part=i;}}if(part<0){return 2;}
+    Airfield a=avalon(sea(500,0));shape("paint",paint(),plain());List<Soup> b=buildings(a);for(int i=0;i<b.len();i+=1){shape($"building{i}",b[i],plain());}return 0;}
+int main(){List<Tainted> w=args(2,10,20);if(w.len()<1){return 2;}if(w[0]=="solid"){return shapes();}if(w.len()<2){return 2;}int part=-1;for(int i=0;i<4;i+=1){if(w[1]==$"{i}"){part=i;}}if(part<0){return 2;}
     if(let dir=host_start_directory("write,create")){Airfield a=avalon(sea(500,0));bool ok=false;
-        if(w[0]=="far"){if(let name=validate_name($"far{part}.png")){ok=png_write(dir,name,piece(a,-18000,-16000,11068,1000,964,part,3));}}
-        if(w[0]=="field"){if(let name=validate_name($"field{part}.png")){ok=png_write(dir,name,piece(a,-3000,-2500,3000,1000,850,part,2));}}
         // The runway in four lengths, each 800 m long and 100 m wide.
         if(w[0]=="runway"){if(let name=validate_name($"runway{part}.png")){ok=png_write(dir,name,soil_of(a,-1600+part*800,-50,400,2000,250));}}
         if(ok){return 0;}}

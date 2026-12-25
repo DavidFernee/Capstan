@@ -57,7 +57,7 @@ export struct Flying {
     Feel feel;Three place;Three speed;Three back;Three up;Three left;
     int pitching;int rolling;int yawing;            // radians a second: nose up, right wing down, nose right
     int power;int flaps;int gear;                   // what the engine gives now, and how far flaps and wheels are down: nought to one
-    int air;int alpha;int beta;int load;int felt;int touching;int sank;int ended;int steps;bool stalled;List<Wheel> legs;
+    int air;int alpha;int beta;int load;int felt;int touching;int sank;int ended;int steps;bool stalled;bool bumpy;List<Wheel> legs;
     // load: what the air carries, in weights; felt: that and the wheels, as the pilot feels it
     // sank: how fast she was falling at the last touch, m/s
     int height(Land l){return self.place.y-l.at(self.place.x,self.place.z);}
@@ -66,11 +66,14 @@ export struct Flying {
     int bank(){return angle_of(self.left.y,self.up.y);}
     int heading(){int a=angle_of(self.back.z,self.back.x);if(a<0){a+=qn(6283185307,1000000000);}return a;}      // from true north, clockwise
     int shown_speed(){return q_mul(self.air,q_sqrt(self.thin()));}                                      // what a dial that feels the air would show, m/s
+    // Bumps in the warm air near the ground, INVENTED: always the same at the same place, so that the same hands fly the same flight. One wave, so many metres long each way.
+    int gust_(int along,int across){int part=(q_to(self.place.x,10)*4096/(along*10)+q_to(self.place.z,10)*4096/(across*10)+q_to(self.place.y,1)*9)&4095;return q_sin(qn(6283185307,1000000000)/4096*part);}
     void step(Hands h,Land land){
         if(self.ended!=FLYING){return;}self.steps+=1;Feel f=self.feel;
         int want=limited(h.throttle,0);self.power+=q_mul(want-self.power,qn(12,1000));                  // the engine follows the lever in about a second
         self.flaps+=q_clamp(limited(h.flaps,0)-self.flaps,-qn(3,1000),qn(3,1000));int down=0;if(h.wheels||self.touching>0){down=Q_ONE;}self.gear+=q_clamp(down-self.gear,-qn(2,1000),qn(2,1000));
         int ahead=-dot3(self.speed,self.back);int rising=dot3(self.speed,self.up);int slip=dot3(self.speed,self.left);
+        int tip=0;if(self.bumpy){int near=self.height(land);if(near<q_int(900)){int k=q_min(q_div(q_max(near,0),q_int(60)),Q_ONE)*3/4;k=q_mul(k,Q_ONE-near/900);rising-=q_mul(k,self.gust_(170,230)+self.gust_(61,-83)/2);slip+=q_mul(k,self.gust_(-140,190))/2;tip=q_mul(k,self.gust_(47,71))/9;}}
         self.air=q_sqrt(q_mul(ahead,ahead)+q_mul(rising,rising)+q_mul(slip,slip));int thin=self.thin();
         bool moving=self.air>q_int(3);if(moving){self.alpha=angle_of(-rising,ahead);self.beta=angle_of(slip,q_max(ahead,Q_ONE));}else{self.alpha=0;self.beta=0;}
         // Air: press is dynamic pressure times wing over mass, so that times a coefficient it is an acceleration.
@@ -96,6 +99,7 @@ export struct Flying {
         int twist_p=q_mul(q_mul(quick,quick),asked-self.alpha)-q_mul(q_mul(qn(15,10),quick),self.pitching-bending);
         int most_roll=q_mul(f.roll_rate,q_min(q_div(self.air,f.roll_speed),Q_ONE));if(self.stalled){most_roll=most_roll/4;}
         int twist_r=q_mul(q_mul(qn(8,1),q_min(bite,Q_ONE)),q_mul(limited(h.roll,-1000),most_roll)-self.rolling)-q_mul(q_mul(bite,qn(8,10)),self.beta);
+        if(light){twist_r+=q_mul(tip,q_min(bite,Q_ONE))*4;}
         int round_=0;if(light&&self.air>q_int(20)){round_=q_div(q_mul(G,self.left.y),self.air);}
         int twist_y=q_mul(q_mul(quick,quick)/3,q_mul(limited(h.push,-1000),qn(2,10))-self.beta)-q_mul(quick,self.yawing-round_);
         // Wheels.
@@ -132,7 +136,7 @@ export struct Flying {
 }
 export Flying flying(Feel f,Three place,Three speed){
     List<Wheel> l=new List<Wheel>();l.push(new Wheel{at_:three(-qn(323,100),-qn(145,100),0),stiff:q_int(26),damp:qn(35,10),squash:0,front:true});for(int s=-1;s<=1;s+=2){l.push(new Wheel{at_:three(qn(35,100),-qn(145,100),qn(132,100)*s),stiff:q_int(58),damp:q_int(6),squash:0,front:false});}
-    return new Flying{feel:f,place:place,speed:speed,back:three(Q_ONE,0,0),up:three(0,Q_ONE,0),left:three(0,0,Q_ONE),pitching:0,rolling:0,yawing:0,power:0,flaps:0,gear:Q_ONE,air:0,alpha:0,beta:0,load:Q_ONE,felt:Q_ONE,touching:0,sank:0,ended:FLYING,steps:0,stalled:false,legs:l};
+    return new Flying{feel:f,place:place,speed:speed,back:three(Q_ONE,0,0),up:three(0,Q_ONE,0),left:three(0,0,Q_ONE),pitching:0,rolling:0,yawing:0,power:0,flaps:0,gear:Q_ONE,air:0,alpha:0,beta:0,load:Q_ONE,felt:Q_ONE,touching:0,sank:0,ended:FLYING,steps:0,stalled:false,bumpy:false,legs:l};
 }
 // Standing on the runway facing north, so many metres south of its middle.
 export Flying on_runway(Feel f,int south){return flying(f,three(q_int(south),qn(138,100),0),three(0,0,0));}

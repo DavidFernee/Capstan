@@ -6,13 +6,19 @@ Read on 25 December 2026.
 | What | Figure | Source |
 |---|---|---|
 | Span, length, wing area | 9.11 m, 11.22 m, 15.22 m² | [Pilatus, PC-21 brochure](https://www.pilatus-aircraft.com/data/document/Pilatus-Aircraft-Ltd-PC-21-Brochure.pdf) |
+| Speed level near the sea and at 10,000 ft, climb, stall with wheels and flaps up and down: the game lands within a few in a hundred of the printed 323 and 337 knots, 4,091 ft a minute, 92 and 81 knots | | [Pilatus, PC-21 factsheet](https://oldwww.pilatus-aircraft.com/data/document/Pilatus-Aircraft-Ltd-PC-21-Factsheet.pdf) |
 | Weight, engine power | 3,100 kg, 1,600 shp | the same |
 | Limits a player feels: +8 and −4 g, 200 degrees a second in roll | round figures after the same brochure | the same |
 | Three upright 6 by 8 inch screens, one power lever, a data slot on the left console, no arch ahead of the pilot | | [Flight International, flight test](https://www.flightglobal.com/flight-test-pilatus-pc-21-fast-learner/84147.article) |
 | Flight screen in the middle; two 3 inch spare displays beside the front control panel; 11 degrees of view down over the nose; head-up display | | [Airforce Technology](https://www.airforce-technology.com/projects/pc_21/) |
-| Runway, roads, shore, towns, hills | by eye | the twins' `lib/land`: © OpenStreetMap contributors, [ODbL](https://opendatacommons.org/licenses/odbl/) |
+| Runway and its paint; the checks' rough hills | by eye | the twins' `lib/land`: © OpenStreetMap contributors, [ODbL](https://opendatacommons.org/licenses/odbl/) |
+| The colour of the land | 10 m a pixel, 20 December 2026 | contains modified Copernicus Sentinel data 2026, from the [Sentinel-2 open archive](https://registry.opendata.aws/sentinel-2-l2a-cogs/) |
+| Heights | 30 m a sample | [Copernicus DEM](https://registry.opendata.aws/copernicus-dem/) © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018, provided under COPERNICUS by the European Union and ESA; all rights reserved |
+| Trees: where and how high | 1 m a pixel | [Canopy height](https://registry.opendata.aws/dataforgood-fb-forests/) © Meta and World Resources Institute, CC BY 4.0 |
+| What covers the ground | 10 m a pixel | © ESA WorldCover project 2021, contains modified Copernicus Sentinel data, CC BY 4.0 |
+| Roads, railways, buildings, water, power lines | | © OpenStreetMap contributors, [Overture Maps Foundation](https://overturemaps.org/), ODbL |
 
 **Invented:** everything else. How she answers the controls, what is on every screen and how it looks, where each switch is and what it says, the
-side consoles, the colours, the rings and their names, the help, the score and the sounds. The checks hold the game to its own aims; they are not tests of a real aircraft.
+side consoles, the colours, the bumps in the air, the rings and their names, the help, the score and the sounds. The checks hold the game to its own aims; they are not tests of a real aircraft.
 
 No photograph has been compared with the cockpit yet. It follows written descriptions.

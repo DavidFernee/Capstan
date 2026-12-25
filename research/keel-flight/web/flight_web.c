@@ -5,16 +5,19 @@
 #undef main
 #define API(name) __attribute__((export_name(#name)))
 static cv_St_Sortie *S; static cv_St_Land *L; static cv_St_Hands *H; static uintptr_t start_, mark_;
-static int32_t high_[141 * 121], flat_[400000]; static float pose_[64];
+static int32_t flat_[400000]; static int16_t *high_; static int land_[5]; static float pose_[64];
 static void fresh(void) { cap_top = mark_; if (S) cv_fn_Sortie__wake(S); }
-/* The hills: the page puts their heights here once, decimetres, before the first flight. */
-API(g_hills) int32_t *g_hills(void) { return high_; }
+/* The land: the page says how it lies and puts its heights here once, decimetres, before the first flight. It is kept for good. */
+API(g_hills) int16_t *g_hills(int x0, int z0, int cell, int wide, int deep) {
+    cap_top = ((uintptr_t)&__heap_base + 15) & ~(uintptr_t)15; land_[0] = x0; land_[1] = z0; land_[2] = cell; land_[3] = wide; land_[4] = deep;
+    high_ = cap_alloc((size_t)wide * deep * 2); start_ = 0; return high_;
+}
 API(g_new) void g_new(int mode) {
-    if (!start_) start_ = ((uintptr_t)&__heap_base + 15) & ~(uintptr_t)15;
-    cap_top = start_; S = NULL; cap_init_globals();
-    CapList *h = cap_list_new(); for (int i = 0; i < 141 * 121; i++) cap_ilist_push(h, high_[i]);
-    L = cv_fn_flat_land(); L->cv_f_x0 = -20000; L->cv_f_z0 = 0; L->cv_f_cell = 100; L->cv_f_wide = 141; L->cv_f_deep = 121; L->cv_f_high = h;
-    H = cv_fn_hands_off(); S = cv_fn_sortie(mode); mark_ = cap_top;
+    if (!start_) {
+        cap_init_globals(); L = cv_fn_flat_land(); L->cv_f_x0 = land_[0]; L->cv_f_z0 = land_[1]; L->cv_f_cell = land_[2]; L->cv_f_wide = land_[3]; L->cv_f_deep = land_[4];
+        CapList *h = cap_list_new(); for (int i = 0; i < land_[3] * land_[4]; i++) cap_ilist_push(h, high_[i]); L->cv_f_high = h; start_ = (cap_top + 15) & ~(uintptr_t)15;
+    }
+    cap_top = start_; H = cv_fn_hands_off(); S = NULL; S = cv_fn_sortie(mode); mark_ = cap_top;
 }
 API(g_tick) void g_tick(int steps, int pull, int roll, int push, int throttle, int flaps, int brake, int wheels) {
     for (int i = 0; i < steps; i++) { fresh(); H->cv_f_pull = pull; H->cv_f_roll = roll; H->cv_f_push = push; H->cv_f_throttle = throttle; H->cv_f_flaps = flaps; H->cv_f_brake = brake; H->cv_f_wheels = wheels != 0; cv_fn_Sortie__tick(S, H, L); cv_fn_Sortie__rest(S); }
@@ -33,7 +36,7 @@ API(g_pose) float *g_pose(void) {
 API(g_state) int32_t *g_state(void) {
     fresh(); cv_St_Flying *f = S->cv_f_f; cv_St_Hands *h = S->cv_f_h; int32_t *o = flat_;
     *o++ = (int32_t)S->cv_f_stage; *o++ = (int32_t)f->cv_f_ended; *o++ = (int32_t)S->cv_f_gate; *o++ = (int32_t)cv_fn_Sortie__count(S); *o++ = (int32_t)S->cv_f_clean; *o++ = (int32_t)S->cv_f_close; *o++ = (int32_t)S->cv_f_points; *o++ = (int32_t)cv_fn_Sortie__advice(S); *o++ = (int32_t)(f->cv_f_steps / 120); *o++ = (int32_t)f->cv_f_touching; *o++ = f->cv_f_stalled;
-    *o++ = (int32_t)h->cv_f_pull; *o++ = (int32_t)h->cv_f_roll; *o++ = (int32_t)h->cv_f_push; *o++ = (int32_t)h->cv_f_throttle; *o++ = (int32_t)h->cv_f_flaps; *o++ = h->cv_f_wheels; *o++ = (int32_t)S->cv_f_aside; *o++ = (int32_t)cv_fn_Sortie__landing(S);
+    *o++ = (int32_t)h->cv_f_pull; *o++ = (int32_t)h->cv_f_roll; *o++ = (int32_t)h->cv_f_push; *o++ = (int32_t)h->cv_f_throttle; *o++ = (int32_t)h->cv_f_flaps; *o++ = h->cv_f_wheels; *o++ = (int32_t)S->cv_f_aside; *o++ = (int32_t)cv_fn_Sortie__landing(S); *o++ = (int32_t)cv_fn_Sortie__hoop(S);
     return flat_;
 }
 /* The gates: x, z and height, metres. */

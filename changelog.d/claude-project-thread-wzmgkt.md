@@ -1,3 +1,5 @@
 - **Research, not part of the language: a flight game for a web page.** `research/keel-flight` flies a turboprop trainer from
   Avalon round the You Yangs and back, with a cockpit, working screens, help for beginners and a score. Its rules are Capstan
-  compiled to WebAssembly. It is in-game physics only, from openly published material; what is invented is marked.
+  compiled to WebAssembly. The land is real, cut from open
+  satellite pictures, measured heights and mapped trees, buildings and roads by `web/land`, which works for other places too. It is
+  in-game physics only, from openly published material; what is invented is marked.

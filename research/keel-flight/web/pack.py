@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Packs what programs/bake.cap made for the page: shapes with their corners shared, lists, and the ground's pictures as JPEG.
-Usage: pack.py BUILD_FOLDER OUTPUT_FOLDER     Writes shapes.bin (gzip: a line of JSON, then the numbers) and far.jpg, field.jpg, runway.jpg.
+"""Packs what programs/bake.cap made for the page: shapes with their corners shared, lists, and the runway's picture as JPEG.
+Usage: pack.py BUILD_FOLDER OUTPUT_FOLDER     Writes shapes.bin (gzip: a line of JSON, then the numbers) and runway.jpg.
 Aircraft shapes are 16-bit mm; the country's are 32-bit metres. Nothing is moved by more than half of that."""
 import gzip, json, sys
 import numpy as np
@@ -35,5 +35,5 @@ def picture(name, w, h, across, down, q):
     o = Image.new('RGB', (w * across, h * down))
     for k in range(across * down): o.paste(Image.open(f'{src}/{name}{k}.png').convert('RGB'), (k % across * w, k // across * h))
     o.save(f'{out}/{name}.jpg', quality=q, subsampling=0)
-picture('far', 1000, 964, 3, 3, 80); picture('field', 1000, 850, 2, 2, 84); picture('runway', 2000, 250, 1, 4, 84)
+picture('runway', 2000, 250, 1, 4, 84)
 print(len(index), 'shapes and lists,', at, 'bytes in', len(z))

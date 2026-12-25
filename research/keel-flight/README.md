@@ -11,8 +11,8 @@ comes from, and what is invented, is in [SOURCES.md](SOURCES.md).
 
 ```sh
 make native
-pip install ziglang==0.13.0 numpy pillow
-research/keel-flight/web/bake.sh      # shapes and the ground's pictures, from the twins
+pip install ziglang==0.13.0 numpy pillow rasterio pyproj pyarrow shapely scipy opencv-python-headless mercantile mgrs
+research/keel-flight/web/bake.sh      # shapes from the twins, and the land from open data: about 400 MB and five minutes the first time
 research/keel-flight/web/build.sh     # the rules, and the page: build/page
 python3 research/keel-flight/web/one_file.py research/keel-flight/build/page first-solo.html      # the same in one file
 ```
@@ -29,14 +29,16 @@ Playwright and is left out, saying so, without them.
 | `lib/sortie.cap` | the rings, the score, the help, and what to do next |
 | `lib/glass.cap`, `lib/dials.cap` | drawing on a screen; the seven screens and the head-up display |
 | `lib/cockpit.cap` | the cockpit, with a stick, levers and pedals that move |
-| `lib/country.cap` | Avalon and what is round it, made light enough to draw quickly |
+| `lib/country.cap` | the runway, its paint and its tower, and rough hills for the checks |
+| `web/land/` | cuts real land for a game out of open satellite pictures, heights, trees, buildings and roads, for any place: see [its README](web/land/README.md) |
 | `programs/` | the checks, a ray-traced picture from the seat, and `bake.cap`, which writes what the page draws |
-| `web/` | the join to WebAssembly, the renderer (`draw.js`), and hands, sound and words (`play.js`) |
+| `web/` | the join to WebAssembly, the renderer (`draw.js`; `land.js` for the country, and `../keel-live/light.js` for sky, light and finish, shared with the outback game), and hands, sound and words (`play.js`) |
 
 `web/capstan_rt.h` is a stand-in for the Capstan runtime, not the runtime, and carries none of its assurance.
 
 ## Limits
 
 - Speed on a real phone or graphics card has not been measured; the page was tried in Chromium with software drawing. A slow machine gets a coarser picture.
-- No wind or weather. Hitting a tree or a building does nothing.
-- The hills are shaped by eye, and the canopy's frame is left out.
+- No wind; the bumps in the air near the ground are invented. Hitting a tree or a building does nothing.
+- The land is what a satellite saw in December 2026, at 10 m to the pixel. Detail finer than that, and how each building looks, is worked out and not seen.
+- The aircraft's shape is the twins' own and simplified, and the cockpit has not been compared with photographs.
