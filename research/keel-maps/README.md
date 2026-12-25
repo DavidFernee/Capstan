@@ -1,5 +1,6 @@
 # Road to Beersheba
 
+![Beersheba from the crest, over the real ground](images/crest.jpg)
 ![Going in on foot](images/on-foot.jpg)
 ![The evening of 31 October 1917](images/evening.jpg)
 ![Good Friday 1915](images/cairo.jpg)
@@ -40,5 +41,16 @@ Positions are reconstructed from published histories. Strengths in the game are 
 **The governor's house.** After the ward a man of his own section shows him through it: he waits at each corner, turns and beckons. The house is `research/keel-twin`'s with its furniture left out and `research/keel-furniture`'s suites (#1248) put in, room by room, by `field/bake_wells.cap`. `field/house_plan.py` marks walls and furniture on one plan, so both stop him. How it was furnished, and that anybody went through it that night, are supposed.
 
 **Weapons.** `research/keel-arms` (#1268) made small by `field/bake_arms.cap`: Lee-Enfield, 1907 bayonet and Mauser in the men's hands, a Maxim on each flank of the first trench, Krupp field guns before the town, 13-pounders and limbers behind the start. How many stood where is supposed. Our battery fires over the riders' heads until they are 900 m from the first trench, its barrels running back as #1268's drill has them; their field guns flash when a shell is on its way. Our fire is there to be seen and heard and changes nothing. Flash, thin haze and dust, since cordite is nearly smokeless. Men going in on foot carry the rifle with the bayonet fixed. Each gun has a crew in the cloth lane's own dress for them, who put their hands up once the line breaks; ours wear British infantry drill, since that lane has no horse artillery. The lip of the trench is `keel-arms`' sewn sandbags. `research/keel-1917` (#1276) is not used: this game decides hits by its own odds, set against the record. Nor is its charge board (#1282): it costs several times what the charge did, as its own notes say.
+
+**The ground at Beersheba is real.** `beersheba_ground.cap` is baked by `field/bake_ground.cap` from NASA's SRTM tile N31E034 (public domain; heights every 30 m, February 2000): 24 km each way coarsely, 3 by 11 km finely. `gzip -dc N31E034.hgt.gz | bake_ground > beersheba_ground.cap`. How well it fits:
+
+| | Recorded | Here |
+|---|---|---|
+| Point 1280, a mile south of where the 4th and 12th formed up (12th Regiment's report) | 1,280 ft | 1,292 ft, the hill at 31.210 N, 34.883 E: **our identification** |
+| Point 1180, whose machine guns fired on the left, 3 miles south of Tel es Saba | 1,180 ft | 1,196 ft, 3.8 miles from it: **our identification** |
+| The town first seen from the top of a ridge | yes | hidden at 8.2 km, in view from the crest at 7.8 km |
+| The sun at half past four | late, before dusk | 3 degrees up, 250 degrees: ahead of the riders and a little left |
+
+Still wrong or supposed: buildings of the modern city are filtered out, not surveyed out; the wadi's steep banks are too narrow for the radar and are missing; a mile from the mosque to the trenches rests on one published distance; small unevenness is made up. Between the crest and the last mile the picture goes dark and about 4 km are passed over. The evening, the depot and Cairo are still flat, and so are attacks in the war game anywhere but Beersheba, on ground that is not claimed.
 
 **Nothing to press.** Paterson's depot works as Cairo does: people speak when he comes up, and stopping does the thing.

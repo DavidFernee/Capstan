@@ -18,11 +18,13 @@ const int PF = 7;              // x y z born size kind drift
 export const int VIEWS = 380;
 export const int V_ = 8;       // model, x, y, z, angle, tip, roll, coat
 
-export const int LINE_1 = 905000;      // where the first trench runs
-export const int LINE_2 = 845000;
+// At Beersheba nought is the mosque and z runs to where the brigade formed up; the trenches are put a mile out, where the redoubt at Point 980 was.
+export const int LINE_1 = 1600000;      // where the first trench runs
+export const int LINE_2 = 1540000;
 const int TOWN_EDGE = 700000;
-const int START = 2620000;
-const int ON_FOOT_FROM = 1290000;
+const int START = 3315000;
+const int FORM = 8250000; const int CUT = 7350000;      // behind the crest, a mile north of Point 1280; and where two miles and more are passed over
+const int ON_FOOT_FROM = 1985000;
 
 // What the trooper can press.
 export const int K_ON = 1; export const int K_BACK = 2; export const int K_LEFT = 4; export const int K_RIGHT = 8;
@@ -34,7 +36,7 @@ const int S_FALL = 7; const int S_STRIKE = 8; const int S_BUGLE = 9; const int S
 
 export const int NO_HORSE = -1;
 
-const int S_OURS = 28; const int GUNS_Z = 800000;
+const int S_OURS = 28; const int GUNS_Z = 1150000;
 int their_gun(int i) { return i % 3 * 47000 - 52000; } int our_gun(int i) { return 62000 + i * 17000; }
 export struct Ride {
     int mode;                  // 0 nowhere, 1 a battle, 2 the depot, 3 a street in Cairo (wazza.cap), 4 Beersheba after dark (evening.cap)
@@ -48,7 +50,7 @@ export struct Ride {
     int seed; int works; int town; int broken; int over_line; int met; int asked; int watered; int offered; int began; int unhorsed; int true_; int fed; int called; int cheek; int act; int act_at; int upstairs; int played;       // the last four, and city, are wazza.cap's
     List<int> city;
     List<int> mate; List<int> foe; List<int> shell; List<int> puff; List<int> heard; List<int> view;      // heard and view begin with how many
-    int puffed;
+    int puffed; int leg; int dark; int gaze;      // leg: 1 behind the crest, 2 over it and in sight of the town, 0 after that; dark: how far the picture is out, and gaze: how hard he is looking at the town, thousandths
     int roll_(int n) { self.seed = (self.seed * 1103515245 + 12345) & 0x7FFFFFFF; return (self.seed >> 8) % n; }
     void hear(int kind, int x, int z) {
         int n = self.heard[0];
@@ -72,7 +74,7 @@ List<int> noughts(int n) { List<int> l = new List<int>(); for (int i = 0; i < n;
 export Ride ride_() {
     return new Ride{ mode: 0, x: 0, z: 0, high: 0, up: 0, angle: 0, look: 0, tip: 0, speed: 0, phase: 0, mounted: 0, horse: NO_HORSE, wind: 1000, sound_: 3, hurt: 3, trust: 0, shod: 0,
         ms: 0, state: 0, since: 0, swing: 0, downed: 0, crossed: 0, end_: 0, word: 0, until: 0, shaken: 0, seed: 1, works: 0, town: 0, broken: 0, over_line: 0, met: 0, asked: 0, watered: 0, offered: 0, began: 0, unhorsed: 0, true_: 0, fed: 0, called: 0, cheek: 0, act: 0, act_at: 0, upstairs: 0, played: 0, city: noughts(32),
-        mate: noughts(MATES * M), foe: noughts(FOES * F_), shell: noughts(SHELLS * 5), puff: noughts(PUFFS * PF), heard: noughts(1 + 24 * 3), view: noughts(1 + VIEWS * V_), puffed: 0 };
+        mate: noughts(MATES * M), foe: noughts(FOES * F_), shell: noughts(SHELLS * 5), puff: noughts(PUFFS * PF), heard: noughts(1 + 24 * 3), view: noughts(1 + VIEWS * V_), puffed: 0, leg: 0, dark: 0, gaze: 0 };
 }
 
 // ---- angles -----------------------------------------------------------------------------------------
@@ -89,10 +91,24 @@ int size_(int v) { if (v < 0) { return -v; } return v; }
 int turned_to(int a) { int k = a & 65535; if (k > 32767) { k -= 65536; } return k; }
 
 // ---- the ground ----------------------------------------------------------------------------------------
-// The plain falls to the town in long low folds. Its real shape is not claimed.
-export int rise(Ride r, int x, int z) {
+// At Beersheba it is the real ground (beersheba_ground.cap), smoothed, with small unevenness of my own. Elsewhere long low folds, whose shape is not claimed.
+int letter_(int c) { if (c == 45) { return 62; } if (c == 95) { return 63; } if (c < 58) { return c - 48; } if (c < 91) { return c - 55; } return c - 61; }
+// Between the points it is a quadratic spline, so that the ground has no edges. Millimetres; step in metres.
+int from_table(string t, int nx, int nz, int x, int z, int step, int low, int unit) {
+    int u = hold(x / step + 500, 1500, nx * 1000 - 1501); int v = hold(z / step + 500, 1500, nz * 1000 - 1501); int i = u / 1000; int k = v / 1000; int a = u % 1000; int b = v % 1000; int h = 0;
+    for (int q = 0; q < 3; q += 1) { int w = bell_(b, q); int o = (k + q - 1) * nx + i - 1; int s = 0; for (int p = 0; p < 3; p += 1) { s += (letter_(t.at((o + p) * 2)) * 64 + letter_(t.at((o + p) * 2 + 1))) * bell_(a, p); } h += s / 100 * w; }
+    return h * unit / 1000000 + low;
+}
+int bell_(int t, int i) { if (i == 0) { return (1000 - t) * (1000 - t) / 200; } if (i == 2) { return t * t / 200; } return 10000 - (1000 - t) * (1000 - t) / 200 - t * t / 200; }
+int real_ground(int x, int z) {
+    int in_ = int_min(int_min(x + 1600000, 1600000 - x), int_min(z + 1000000, 10600000 - z)); int far = 0; int near = 0;
+    if (in_ < 400000) { far = from_table(far_ground(), 121, 111, x + 24000000, z + 20000000, 400, -250000, 250); } if (in_ <= 0) { return far; }
+    near = from_table(near_ground(), 65, 233, x + 1600000, z + 1000000, 50, -60000, 50); if (in_ < 400000) { return (near * (in_ / 100) + far * (4000 - in_ / 100)) / 4000; } return near;
+}
+export int rise(Ride r, int x, int z_) {
     if (r.mode != 1) { return 0; }
-    int k = hold((z - 780000) / 400, 0, 1000);
+    if (r.town == 1) { return real_ground(x, z_) + sine(x / 3 + z_ / 5) / 110 + sine(x / 11 - z_ / 47 + 9000) / 110; }
+    int z = z_ - 695000; int k = hold((z - 780000) / 400, 0, 1000);
     int h = (z - 780000) / 95 + sine(z / 13 + x / 40) * 9 / 32 + sine(x / 11 - z / 47 + 9000) * 7 / 32 + sine(x / 3 + z / 5) / 28;
     return h * k / 1000;
 }
@@ -209,7 +225,7 @@ int horse_model(int pace, int f, bool far) {
 // works: how deep the trenches are, 0 to 4; mounted: 1 to charge, 0 to go in on foot from cover; town: 1 for Beersheba.
 export void set_out(Ride r, int horse, int trust, int shod, int works, int mounted, int town, int seed, int true_) {
     r.mode = 1; r.true_ = true_; r.called = 0; r.horse = horse; r.works = works; r.town = town; r.seed = (seed & 0xFFFFFF) + 11; r.mounted = mounted; r.trust = trust; r.shod = shod;
-    r.x = 0; r.z = START; r.angle = 49152; if (mounted == 0) { r.z = ON_FOOT_FROM; }
+    r.x = 0; r.z = START; r.angle = 49152; if (mounted == 0) { r.z = ON_FOOT_FROM; } r.leg = 0; r.dark = 0; r.gaze = 0; if (mounted == 1 && town == 1) { r.leg = 1; r.z = FORM; }
     r.high = 0; r.up = 0; r.look = 0; r.tip = 0 - 1500 * mounted; r.speed = 0; r.phase = 0; r.wind = 1000; r.hurt = 3; r.sound_ = 2; if (horse_can(horse, 1) > 55) { r.sound_ = 3; }
     r.ms = 0; r.state = 0; r.since = 0; r.swing = 0; r.downed = 0; r.crossed = 0; r.end_ = 0; r.shaken = 0; r.asked = 0; r.met = 0; r.broken = 0; r.over_line = 0; r.unhorsed = 0; r.began = 0; r.puffed = 0; r.heard[0] = 0;
     for (int i = 0; i < PUFFS; i += 1) { r.puff[i * PF + 3] = -100000; }
@@ -228,7 +244,7 @@ export void set_out(Ride r, int horse, int trust, int shod, int works, int mount
         r.foe[o + 2] = 0; r.foe[o + 3] = r.roll_(3200); r.foe[o + 4] = r.roll_(2); r.foe[o + 5] = second; r.foe[o + 6] = 0;
     }
     if (works < 2) { for (int i = works * 10 + 24; i < FOES; i += 1) { r.foe[i * F_ + 2] = 3; } }       // a thin garrison
-    r.tell(1, 9000); if (mounted == 0) { r.tell(2, 8000); }
+    r.tell(1, 9000); if (r.leg == 1) { r.tell(31, 11000); } if (mounted == 0) { r.tell(2, 8000); }
     r.hear(S_BUGLE, 0, r.z);
 }
 export int yards_to_go(Ride r) { return int_max(0, (r.z - LINE_1) * 11 / 10000); }
@@ -237,7 +253,7 @@ int firing(Ride r) { int n = 0; for (int i = 0; i < FOES; i += 1) { if (r.foe[i 
 int riding_(Ride r) { int n = 0; for (int i = 0; i < MATES; i += 1) { if (r.mate[i * M + 5] == 0) { n += 1; } } return n; }
 
 void horse_hit(Ride r) {
-    if (r.state != 0 || (r.true_ == 1 && r.roll_(100) < 45)) { return; }
+    if (r.state != 0 || (r.true_ == 1 && r.roll_(100) < 62)) { return; }
     r.sound_ -= 1; r.shaken = 700; r.hear(S_HIT, r.x, r.z);
     if (r.sound_ > 0) { r.tell(5, 3500); r.speed = r.speed * 8 / 10; return; }
     r.state = 1; r.since = r.ms; r.hear(S_FALL, r.x, r.z); r.tell(6, 7000); r.look = 0;
@@ -286,6 +302,20 @@ void calls_(Ride r) {
 export int company(Ride r, int what) {
     int n = 0; int v = 0; for (int i = 0; i < MATES; i += 1) { int o = i * M; if (r.mode == 1 && r.mate[o + 5] == 0 && r.mate[o + 3] > 300 && size_(r.mate[o + 1] - r.z) + size_(r.mate[o] - r.x) < 130000) { n += 1; v += r.mate[o + 3]; } }
     if (what == 1) { return n * 1000 / MATES; } if (n == 0) { return 0; } return v / n;
+}
+// From where they formed up to where the charge is played is two miles and a half of trot and canter. He rides over the crest, sees the town, and then the
+// picture goes dark for a moment and those miles are behind him: everybody is moved on by the same distance.
+void first_leg(Ride r) {
+    int lead = r.z; for (int i = 0; i < MATES; i += 1) { lead = int_min(lead, r.mate[i * M + 1]); }
+    // Pulled up on the crest, he looks hard at what is ahead of him.
+    if (r.leg == 2 && r.speed < 300) { r.gaze = int_min(1000, r.gaze + 14); int to = turned_to(facing_to(-r.x, -r.z) - r.angle); r.look = r.look + (to - r.look) / 9; r.tip = r.tip + (-60 - r.tip) / 9; } else { r.gaze = int_max(0, r.gaze - 40); }
+    if (r.leg == 0) { if (r.dark > 0) { r.dark = int_max(0, r.dark - 16); } return; }
+    if (r.leg == 1 && r.z < 7760000) { r.leg = 2; r.tell(32, 8000); r.hear(S_FAR, 900000, 1000000); }
+    if (r.leg == 2 && r.roll_(210) == 0) { int x = r.roll_(160000) - 80000; int z = r.z - 90000 - r.roll_(90000); r.hear(S_BURST, x, z); for (int k = 0; k < 9; k += 1) { r.smoke(x + r.roll_(5000) - 2500, 22000 + r.roll_(3800), z + r.roll_(5000) - 2500, 2200 + r.roll_(1800), 5); } }
+    if (r.z < CUT + 9000 || lead < CUT - 40000 || r.dark > 0) { r.dark = r.dark + 22; }
+    if (r.dark < 1000) { return; }
+    int on = CUT - START; r.dark = 1000; r.leg = 0; r.z = int_min(r.z - on, START + 90000); for (int i = 0; i < MATES; i += 1) { r.mate[i * M + 1] = r.mate[i * M + 1] - on; } r.wind = int_max(r.wind, 960); r.asked = r.ms; r.began = r.ms;
+    for (int i = 0; i < PUFFS; i += 1) { r.puff[i * PF + 3] = -100000; } r.tell(1, 8000);
 }
 void their_fire(Ride r) {
     int gone = r.z; for (int i = 0; i < MATES; i += 1) { if (r.mate[i * M + 5] == 0) { gone = int_min(gone, r.mate[i * M + 1]); } }
@@ -405,7 +435,7 @@ export void my_way(Ride r, int keys) {
     if (r.up != 0 || r.high > 0) { r.high += r.up * STEP_MS / 1000; r.up -= 9800 * STEP_MS / 1000; if (r.high <= 0) { r.high = 0; r.up = 0; } }
     if (r.mode == 4) { return; }
     if (r.mode == 2) { kept_out(r, bx, was); return; }
-    r.x = hold(r.x, -260000, 260000); if (r.z < 640000) { r.z = 640000; r.speed = 0; } if (r.z > START + 160000) { r.z = START + 160000; }
+    r.x = hold(r.x, -260000, 260000); if (r.z < 640000) { r.z = 640000; r.speed = 0; } if (r.leg == 0 && r.z > START + 160000) { r.z = START + 160000; } if (r.z > FORM + 160000) { r.z = FORM + 160000; }
     puff_of_me(r);
     for (int l = 0; l < 2; l += 1) {
         int line = LINE_1; if (l == 1) { line = LINE_2; }
@@ -455,16 +485,16 @@ export void tick(Ride r, int keys) {
         if (r.swing > 0) { int was = r.swing; r.swing = int_max(0, r.swing - STEP_MS); if (r.swing > 120 && r.swing < 470 && stroke_lands(r)) { r.swing = 120; } } else if ((keys & K_STRIKE) != 0) { strike(r); }
         if (r.mounted == 1 && r.look != 0 && (keys & (K_LEFT + K_RIGHT)) != 0) { r.look = r.look * 97 / 100; }
     }
-    our_men(r); calls_(r); if (r.state != 2) { their_fire(r); }
+    our_men(r); calls_(r); first_leg(r); if (r.state != 2 && r.leg == 0) { their_fire(r); }
     if (r.mounted == 1 && r.wind == 39 && r.state == 0) { r.tell(3, 3000); }
     if (r.state != 0) { return; }
     int left = firing(r);
     if (r.broken == 1 && r.town == 1 && r.z < TOWN_EDGE) { finish(r, 2); }
     if (left > 0) { r.asked = r.ms; }
-    int wait = 4000; if (r.town == 1 && r.mounted == 1) { wait = 26000; }
+    int wait = 4000; if (r.town == 1 && r.mounted == 1) { wait = 26000; if (r.z < LINE_2 - 30000) { wait = 150000; } }
     if (r.ms - r.asked > wait) { finish(r, 1); }
     if (riding_(r) * 100 < MATES * 22 && r.broken == 0) { finish(r, 4); }
-    if (r.ms > 420000) { if (r.broken == 1) { finish(r, 1); } else { finish(r, 4); } }
+    if (r.ms > 660000) { if (r.broken == 1) { finish(r, 1); } else { finish(r, 4); } }
 }
 
 // What it was worth to the brigade: hundredths added to the weight of its attack.
@@ -625,7 +655,9 @@ export string word_of(Ride r) {
     if (w == 26) { return "“First line, under the tents.” Stand with one for a while and he is yours. Walk on, and he is not."; }
     if (w == 27) { return "The train pulls out before you have sat down."; }
     if (w == 28) { return "The remount depot at Moascar, by the Canal. Major Paterson’s tent is on the far side, past the troughs."; }
-    if (w == 1) { return "The last mile. Walk, then canter, and do not gallop until the ground runs out. He has to have breath left at the trenches."; }
+    if (w == 1) { return "Two miles and more behind you, and the last mile to go. Do not gallop until the ground runs out. He has to have breath left at the trenches."; }
+    if (w == 31) { return "Half past four, and the first half-mile behind you at a walk. There is a rise ahead. Beersheba is five miles off, and from here you would not know it was there."; }
+    if (w == 32) { return "There it is, five miles down the slope, with the sun going down beyond it. Pull up for a moment if you want to look. They can see you too."; }
     if (w == 2) { return "Horses back to the holders. One man in four stays with them. The rest go in on foot, by rushes."; }
     if (w == 3) { return horse_name(r.horse) + " is blown. Ease him."; }
     if (w == 4) { return horse_name(r.horse) + " shies at the burst."; }

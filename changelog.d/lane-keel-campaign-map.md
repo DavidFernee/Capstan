@@ -3,4 +3,4 @@
 - Research: `research/keel-maps`, a game about the Australian Light Horse in 1917: a war game on a
   campaign atlas drawn with Shroud over Keel geometry, and, in the first person, the charge at
   Beersheba, that evening in the town, the remount depot at Moascar and Good Friday 1915 in Cairo.
-  Rules and pictures are Capstan; the browser needs a small C and JavaScript bridge.
+  The ground at Beersheba is NASA's SRTM heights. Rules and pictures are Capstan; the browser needs a small C and JavaScript bridge.
