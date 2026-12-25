@@ -1,0 +1,259 @@
+# Keel physics
+
+**Status:** experimental prototype, stage 2 of 6, stacked on #1227. Not a supported contract. Not for engineering, safety or operational use.
+
+A physics engine for Keel, all of it Capstan, in whole numbers: no C, JavaScript, shader or outside library. The same input gives the same result, bit for bit. **Stage 1** is rigid bodies: mass, inertia, attitude, pushes and twists, a fixed step, sloping ground, and pins. **Stage 2** is touching: balls, blocks, pills (capsules), drums and any solid without hollows, against each other, slopes and hills; friction, bounce and rolling resistance; stacks that stand; heaps that go to sleep.
+
+![A brick wall just after a ball has gone through it](images/wall.jpg)
+
+*81 blocks and a 20 kg ball, half a second after they were let go. Every block is where the engine put it.*
+
+![A ball, a cylinder and two blocks on a 20 degree slope](images/slope.jpg)
+
+*Drawn by #1222's light-following renderer. The bodies are where the engine put them; the ramp and room are scenery.*
+
+## Use it
+
+```
+World w=world(240);                                  // steps a second; 9.80665 m/s2 downwards
+w.slope(turn_of(20,1),si(6,10));                     // 20 degrees, friction 0.6
+Rigid b=solid_ball(si(1,1),si(1,10));                // 1 kg, 0.1 m in radius
+b.put(0,si(2,10),0);  int i=w.add(b);
+w.load();  w.run(720);                               // three seconds; allocates nothing
+println($"{f_to(w.bodies[i].x(),1000)} mm");
+
+b.bounce=si(8,10);  b.grip=si(5,10);  b.roll=si(2,1000);      // bounce and friction, 0 to 1; rolling resistance, metres
+w.land(hills);  w.rest=true;                         // ground from heights on a grid; let still heaps sleep
+```
+
+On a slope or a hill the ground's friction decides. Between two bodies it is the smaller of the two, and so is the bounce.
+
+`turn_of` is in `programs/trials.cap`. Everything is in SI units: `si(3,10)` is 0.3 metres, kilograms, seconds, newtons or radians, whichever the quantity takes.
+
+| File | What it has |
+|---|---|
+| `lib/number` | The engine's number, 1/2^26 of a unit; its range; what may be multiplied by what |
+| `lib/solid` | Flat-faced solids; the tightest one round a cloud of points |
+| `lib/body` | `solid_ball`, `solid_block`, `solid_drum`, `solid_pill`, `solid_hull`; place, speed, spin; how a free body turns |
+| `lib/contact` | Where two bodies touch; hills |
+| `lib/solve` | The blows that hold them apart |
+| `lib/world` | Slopes, hills, pins, who is near whom, bounces, sleep, the step, energy and checksum |
+| `lib/show` | Drawing. The engine does not use it |
+| `programs/` | Checks, timing, scenes, film and stills |
+| `VEHICLES.md` | The interface proposed for stage 4, for comment |
+
+## Checked
+
+After `make native`: `research/keel-physics/check.sh`, about four minutes. 95 checks. For anything with a formula the tolerance, 100 parts in a million (ppm) at 240 steps a second, was fixed before the first run.
+
+### Stage 1
+
+| What | Error against theory |
+|---|---|
+| Free fall for 3 s; range of a 30 m/s shot at 30, 45 and 60 degrees | under 1 ppm |
+| Period of a 1 m pendulum let go at 5, 30, 90 and 150 degrees (exact elliptic formula) | -7, -10, -24, -28 ppm |
+| The same at 60 and 120 steps a second | -388 and -97 ppm: a quarter for half the step, as the method should give |
+| Double pendulum of rods, its slow and quick small swings | -5 and -26 ppm |
+| Steepest slope a block stays on, friction 0.1 to 0.7 | low by 0.00003 to 0.0006 degrees |
+| Block sliding on 30 degrees, friction 0.3 | 4 ppm |
+| Ball and cylinder rolling (5/7 and 2/3 of g sin) | under 1 ppm |
+| Ball too steep to grip: speed, and spin gained | 1 and -2 ppm |
+| Spinning drum's axis after 10 s of free precession | 2 millionths of a radian |
+| Brick tumbling end for end for ten minutes | angular momentum the same to the last bit; energy strays 6 ppm and does not drift |
+| Pendulum swinging for an hour | energy strays 64 ppm of m g l, no more in the last minute than the first |
+| Block that should stay on a slope, one minute | does not move |
+| 4 g marble and 60 tonne roller in one world | -1 and 1 ppm |
+| 10 g pinned to 10 tonnes, spinning a minute | momentum changes by 0.00017 kg m/s |
+| Same scene twice, 5,000 steps | same checksum |
+| Native and C compiler back ends | the same output for every check, tried once by hand |
+| 200 steps and 20,000 steps | the same number of bytes allocated |
+| 3,000 m/s, past the engine's range | the program stops with an overflow report; it does not wrap |
+
+### Stage 2
+
+| What | Result |
+|---|---|
+| Two balls head on, bounce 0, 0.5 and 1: speeds after | under 1 ppm; momentum to 2 of its last place |
+| Glancing blow between equal perfect balls | they part at a right angle |
+| Ball dropped 1 m, bounce 0.8: heights of bounces 1, 3 and 6 | under 1 ppm |
+| Perfect ball bouncing for ten minutes, 664 bounces | energy changes by 1 ppm |
+| Newton's cradle, one, two and three let go | the same number swing out, to the height they were lifted, and the rest stay |
+| Block on a tilted block, friction 0.5 | slips 0.0001 degrees early |
+| Pill rolling; ball rolling and block sliding down a hillside of triangles | -1, 1 and 4 ppm |
+| Ball slowed by rolling resistance | -50 ppm |
+| **Ten boxes standing for a minute** | sideways 4 millionths of a metre, down 66; asleep, 0 sideways |
+| Ten boxes set down carelessly, each turned from the last | still standing after a minute |
+| 100 kg on 1 kg for a minute | sinks 0.2 mm |
+| 20 mm ball at 100 m/s against a 10 mm plate | does not pass through |
+| 300 mixed bodies packed close | the grid finds the same meetings as looking at all 44,850 pairs |
+| 60 mixed bodies colliding in space, some 2,100 bounces | momentum unchanged; angular momentum changes by 0.014 kg m2/s |
+| 100 mixed bodies dropped in a heap | rises in energy caused by blows add up to about a hundred-thousandth of the energy lost; the same to the last bit when run again |
+
+Three of these checks were changed after their first run. The cradle's allowance is now 2 mJ for each ball let go, not in all. The struck tower is judged by its fourth box coming down, not by its moving sideways. And "energy never rises" was wrong as first written: the largest rise in one step was 1.1 mJ where 1 was allowed (1.2 mJ now). Most of that was bodies being eased out of others they had sunk into, which gives back height wrongly lost; it is now counted by itself (`eased`), and what blows add is held to a ten-thousandth of the loss.
+
+### Stage 3: joints, springs, motors and stops
+
+    Joint j=w.hinge(a,b,x,y,z,ax,ay,az);  j.limits(lo,hi);  j.motor(speed,force);  j.spring(stiffness,damping,rest);
+    w.slider(...)  w.weld(...)  w.ball(...).cone(angle)  w.strut(a,b,...,stiffness,damping)
+
+`lib/joint.cap` gives the units. `joint_checks.cap` holds the checks; their tolerances were set before the first run.
+
+| | Got | Theory | Out by |
+|---|---|---|---|
+| rod on a hinge, let go from level: period | 1.936024 s | 1.936081 s | 29 millionths |
+| block on a rail at 30 degrees, 2 s | 9.806653 m | 9.806650 m | 0.3 millionths |
+| 2 kg on 200 N/m: period | 0.628273 s | 0.628319 s | 72 millionths |
+| the same, damped at a tenth of critical: logarithmic decrement | 0.631384 | 0.631484 | 158 millionths |
+| damped weight on a strut hangs at | 24.517 mm | 24.517 mm | under 1 millionth |
+| motor of 2 N m on 0.2 kg m2 for 3 s | 29.99993 rad/s | 30 rad/s | 2 millionths |
+| gyroscope going round, 10 s | 19.6134 rad | 19.6133 rad | 62 millionths of a radian |
+| quarter of a car on its springs: period | 0.807537 s | 0.807539 s | 3 millionths |
+
+![A gyroscope, and a quarter of a car with and without a damper](images/joints.jpg)
+
+Also: 9.90 N m holds up a rod that needs 9.81 and 9.72 N m does not; a rod falling on to a stop goes no further than the stop; five blocks welded out from a wall drop nought micrometres in ten seconds; two rods hinged and flung spinning keep their momentum to a millionth for 30 s; the same chain dropped twice agrees to the last bit; and the step allocates nothing.
+
+**What went wrong on the way.** At first each joint was solved by itself, in turn. A row of three or more welded blocks then shook itself to pieces, however many times round. A tree of joints is now solved whole, from its tips to its root. The damper was first applied out of step with gravity, and a damped weight hung 4% too high; it now works after every push in the first half step and before every push in the second. No tolerance was changed.
+
+**Still crude**
+
+- Joints that close a ring are not part of the tree: they are taken in turn with it, and will give a little under load.
+- A motor, a stop or a spring in the middle of a long chain feels only its own two bodies at first, and settles over the ten times round.
+- Bodies joined to each other do not touch each other.
+- Joints have no friction, play or strength: nothing breaks at a joint yet.
+- A spring swinging faster than about a fifth of the steps is not refused.
+- Every size, mass, stiffness and damping in the rig is assumed.
+
+### Stage 4: ground vehicles
+
+    Vehicle v=vehicle(w,hull);  int i=v.wheel(x,y,z,tyre(radius,width,kg),stiffness,damping,up,down,STEERS|DRIVEN|BRAKED);
+    v.engine(watts,newtons);  v.brakes(newton_metres);  v.track(first,last,kg);  v.settle();  w.load();
+    v.drive(share);  v.steer(angle);  v.brake(share);  v.skid(share);  v.act();  w.step();
+
+Each wheel is two bodies on stage 3's joints: a hub on a spring and damper, and a wheel that turns on it. The tyre is the brush model (Fromm; Pacejka, *Tyre and Vehicle Dynamics*, chapter 3), one curve for pulling, braking and cornering together. `VEHICLES.md` has the interface for drawing.
+
+| `vehicle_checks.cap`, a made-up truck of 1,760 kg | Got | By hand | Out by |
+|---|---|---|---|
+| load on the front axle | 9.7535 kN | 9.7506 kN | 0.03% |
+| tyre dragged at a slip of 3 in 100 | 2.16014 kN | 2.16016 kN | 0.001% |
+| coasting from 20 m/s slows by | 0.114374 m/s2 | 0.114385 m/s2 | 0.01% |
+| pulled by 4,000 N gains | 2.0941 m/s2 | 2.0947 m/s2 | 0.03% |
+| and throws on to the back axle | 1.1619 kN | 1.1625 kN | 0.05% |
+| wheels locked from 20 m/s stops in | 25.38 m | 25.35 m | 0.13% |
+| top speed on 40 kW | 37.43 m/s | 37.48 m/s | 0.14% |
+| steered 0.2 at a crawl, turns about a point | 13.823 m away | 13.813 m | 0.07% |
+| steering needed for the turn it made at 20 m/s | 0.01987 | 0.02 given | 0.65% |
+| locked on a hill of 45 degrees slides at | 1.3893 m/s2 | 1.3869 m/s2 | 0.17% |
+| tracked vehicle, 10,140 kg, pulled by 20 kN gains | 1.55505 m/s2 | 1.55547 m/s2 | 0.03% |
+
+Also: braked on a hill of one in five for 20 s it creeps 13 micrometres; one track against the other turns it on the spot, slower than it would without slipping; a tracked vehicle climbs a step 450 mm high by its nose; the same drive over rough country repeats to the last bit; and stepping allocates nothing.
+
+![A tyre pressed on rough ground, and a tracked vehicle over it](images/vehicles.jpg)
+
+**What the first runs found.** In the engine: dampers acted before the next joint had handed on its load, so the truck stood 12 mm low; pull was reckoned at the tyre's unloaded radius, 2.8% too much; and with tracks running opposite ways their mean speed was nought, so power had no limit. In the checks: two sums were too simple, one leaving out the tyre's own curve and one the weight that the leaning hull carries back; and on rough ground the truck had been given too little throttle to climb out of a hollow. The sums were corrected by hand calculation, given in the program, and no tolerance was changed.
+
+David then saw that the tracks were wrong: they sank into the ground, flared at the front and gaped where they bent. The track now has a raised wheel at each end, in the physics as well as the picture, and is drawn as links hinged end to end round the tightest loop the wheels allow, resting on the ground.
+
+He then asked that the tyre change shape and that nothing be drawn under the ground. A tyre is now drawn flattened on to the ground where the physics presses it, its walls bulging by six tenths of the squeeze (assumed), at its true size: 17 mm under 6.5 kN. A track now feels the ground across its whole width and not only along its middle, each end of each hinge is lifted to the ground by itself, and a steel track gives a third as much as it did. `drawn_checks.cap` drives both vehicles over rough country and looks at 18 million places on the picture's triangles: the deepest under the ground is 1.8 mm for the truck and nought for the tracks (2 mm allowed, set before the first run). It also found that the tracks had been drawn four times too wide.
+
+**Still crude**
+
+- **Every tyre, spring and ground figure is assumed.** Nothing has been compared with a real vehicle.
+- Ground is hard: nothing sinks, so sand and mud are only low friction.
+- The tyre's self-centring and its wear are left out, and grip does not fall away once it slides, as real rubber's does.
+- Wheels touch only the ground: they pass through loose bodies. The hull does touch them.
+- The engine is a power and a greatest pull, with no gears; every driven wheel gets the same, as through open differentials.
+- A track is felt only where a wheel presses it: between wheels it bears nothing, so it does not bridge a narrow ditch as a real one does. It cannot be thrown, and its tension and the weight of its links are left out.
+- Run at 480 steps a second or more. The truck takes 0.9 ms a step on one core, so less than half of real time; a dozen at once would not keep up.
+- The two vehicles are invented, and drawn plainly.
+
+### Damage to a planked ship
+
+`lib/timber.cap` holds how a plank bends, scores, dents and breaks. `lib/siding.cap` puts it on one side of #1219's Enterprize and works out the loads as she touches a pile or a rock. `lib/scarred.cap` draws the marks, and only that file knows about drawing.
+
+    Siding s=siding(hull_enterprize(),1);Post p=pile(x,z,radius,seed);      // or boulder(x,y,z,radius,seed)
+    s.bear(ship,p,hz);water_on(ship);w.step();                              // each step
+    s.survey();                                                             // what a surveyor would write, plank by plank
+
+| `timber_checks.cap` | Got | Known | Out by |
+|---|---|---|---|
+| moment under a load on a plank over many frames, of F L | 0.170753 | 0.170753, three-moment equation | 1 millionth |
+| load that breaks a 150 by 45 mm Huon pine plank | 51.692 kN | 51.692 kN, by hand | 1 millionth |
+| its stiffness between frames | 19.706 MN/m | 19.704 MN/m, by hand | 123 millionths |
+| groove from 100 N on a point, wet jarrah | 0.52841 mm | 0.52842 mm, by hand | 9 millionths |
+| greatest load, 72 t on to a pile at 0.2 m/s | 20.279 kN | 20.310 kN, v root (k m) | 0.15% |
+| energy the ship loses on a rock at 1 m/s | 7.729 kJ | 7.741 kJ, work done on her side | 0.15% |
+| the same with half the step | 7.721 kJ | 7.729 kJ | 0.10% |
+
+Also: a tenth the speed gives a tenth the load, a pile she misses leaves no mark, the same accident repeats to the last bit, and stepping her along a pile allocates nothing. These show that the sums are right, not that the ship is: **no damage here has been compared with a real accident.**
+
+On the first run four checks failed. Three were real: numbers as small as a plank's second moment of area were losing three digits, and are now carried more finely. The fourth was a mistake in the check, which stopped before the slow ship had reached the pile. No tolerance was changed.
+
+**The two accidents.** Coming in to a pier pile at 0.6 m/s ahead and 0.15 m/s sideways, she rubs on her wale, the timber that stands out from the side to take it: 2.0 tonnes, a band of dulled paint 1.3 m long, and a few scores, the deepest 3.1 mm, from a bolt head. The rubbing strake is nicked, the planking is untouched and nothing breaks. My first version cut the pile off below the rubbing strake because these timbers were not modelled, and so put the scratch on the planking; David saw that it was in the wrong place. He also saw that a round timber pile does not cut clean gouges: hard points had been let sink as far as their load would take them, and now stop at the height they stand out. A steel fitting that stands 10 mm proud still gouges, because `stands` says so. Along a rock at 1 m/s she takes a blow of 46 tonnes, and two strakes under the bilge break between frames in six places.
+
+![Grooves along the wale](images/scraped.jpg)
+
+![Broken planks](images/broken.jpg)
+
+**Known:** 72 tonnes, frames 14 inches apart, jarrah below and Huon pine above ([onlymelbourne.com.au](https://www.onlymelbourne.com.au/enterprize)); jarrah's strength when wet, 68 MPa, 10,000 MPa and 5.7 kN Janka (Western Australian Department of Conservation and Land Management).
+
+**Assumed:** planks 45 mm thick; the wale, rubbing strake and rail cap being Huon pine, of the sizes #1219 draws; every strength figure for Huon pine; strength across the grain; friction of 0.3; that 0.6 of the load rests on hard points, how many and how sharp they are and how far they stand out; the wear of smooth wood on painted wood (K = 0.005), and paint 0.2 mm thick; a broken plank keeping a tenth of its stiffness; the pile's size, length and stiffness; and how the ship resists turning.
+
+**Still crude**
+
+- The keel and frames take no damage, and she cannot yet settle on her keel on a shoal.
+- The water only holds her up, rights her and resists her. It does not come in through a broken plank. Stage 5 does water properly.
+- The wale bends as if by itself between frames, with no help from the planking behind it. It has no fenders hung over it, as a ship alongside would.
+- Each bay of a plank breaks by itself: a crack does not run along the grain, fastenings do not draw, and butts do not spring.
+- Where the crack runs and how the splinters lie is drawn by dice. Only the place, the load and the depth come from the physics.
+- Where a rock bounces along her side is sensitive: small changes move the breaks from bay to bay, though the energy hardly changes.
+- These two pictures are from the quick renderer and are not mistakable for photographs: marks step in 4 mm cells, bare timber shows no grain, and jarrah comes out too orange in the low light.
+- The pile is drawn upright although it is worked out as bending.
+
+### Where it is bad
+
+- **A double pendulum let go high** turns at about 20 radians a second, and at 240 steps a second its energy strays by **2,798 ppm**. The first tolerance written for it was 1,000 ppm at 240 steps; it failed. It is under 1,000 at 480 (759). The check now asks for that, for no drift in ten minutes, and for the error to fall as the square of the step. Its error at 240 is reported, not hidden.
+- **A big heap falling is slow.** One core of a 2.3 GHz Xeon, a step:
+
+| Bodies | Free flight | On a slope | Boxes heaping up | The same heap asleep |
+|---|---|---|---|---|
+| 100 | 0.09 ms | 1.0 ms (was 1.5) | 6.5 ms | 0.08 ms |
+| 1,000 | 0.87 ms | 7.5 ms (was 16.7) | **79 ms** | 2.6 ms |
+| 5,000 | 6.0 ms | 26.9 ms (was 86.8) | **455 ms** | not timed |
+
+  At 240 steps a second a step has 4.2 ms. So only some 70 boxes can crash together in real time, though thousands may lie still.
+- **A cradle loses 0.2% of its energy at each passage.** Each bounce is worked out as if the balls were free, and the pins then take back what does not suit them.
+- **In a tight heap a body can sink 1 to 2 mm into another**, and wedged ones shuffle by hundredths of a millimetre until they sleep.
+- **A scene that cannot be**, such as a rod pinned inside the ground, winds itself up until the program stops.
+
+Mistakes the checks found, stage 1. The value of g typed into the tests was wrong by 5 ppm, which showed as an error in free fall that the method cannot have. And masses were first counted in units of the heaviest body, which overflowed with a marble beside a roller; each blow is now counted in units of the lighter body.
+
+Stage 2. Towers fell for four reasons, one behind another: blows were handed from step to step by the names of corners, which change when two outlines coincide; a corner outside an outline by a hundred-millionth of a metre was cut off, and its support with it; the choice of four places out of eight wavered; and easing out overlaps in haste shook the stack.
+
+## How it works
+
+- **The step** is RATTLE (Andersen 1983): half the push, move, half the push, with the pins and the ground satisfied at both ends. It is exact for a constant force and treats past and future alike, which is why energy does not drift.
+- **Turning** keeps angular momentum, which nothing changes in free flight, and works out the rate of turn from it (Touma and Wisdom 1994; Dullweber, Leimkuhler and McLachlan 1997). Balls and anything with an axis of symmetry turn exactly, but for rounding.
+- **Touching.** Flat solids are compared by separating axes, and the nearest faces clipped to each other; round ones by nearest points. The four places of one face are solved together, then faces in turn, there and back, up to ten times or until nothing changes. Small scenes get more turns.
+- **Bounces** are taken one at a time in the order they happen within the step, each at its own moment. That is why a cradle works, and why a perfect ball keeps its energy.
+- **Friction** is Coulomb's: one coefficient, the same moving and still.
+- **Range.** `lib/number.cap` states it: speeds to 512 m/s, spin to 512 radians a second, bodies from 5 mm in radius, within 512 m of a slope's own point. The checks try the edges.
+
+## Still crude
+
+- **Hills are felt by corners.** A ridge can come up through the middle of a flat face.
+- A drum is truly round on a slope but has sixteen sides against anything else.
+- Two bodies that share a pin do not touch, nor does the ground touch what is pinned to it.
+- Friction at a bounce is worked out for one instant; real rubber grips and springs back.
+- Pins have no friction, limits or motors: use a ball joint or a hinge for those.
+- No air.
+- A drum standing on its end rests on eight points, not a circle.
+- Friction belongs to a body or a slope, not to a pair of materials.
+- Every size, mass and friction here is **assumed**, chosen for the test; none was measured.
+- The film uses the quick renderer: shadows are stepped and the walls show faint smudges. The still is cleaner but is not mistakable for a photograph: no texture in the timber, no wear.
+- In the film the double pendulum's "theory" is its energy at the start, since its path has no formula, and it is worked at 960 steps a second.
+- Native x86-64 only. Nothing is proved in HOL, none of this is in CI, and the repository's full suite was not run.
+
+## Pictures
+
+`research/keel-physics/pictures.sh` draws 1,798 numbered PNG frames and five stills, in about two hours on two cores. ffmpeg, outside the product, can join them. [Keel's Acceptable Use Policy](../keel-k7/ACCEPTABLE-USE.md) applies. No weapons, ballistics against targets, blast or injury belong here. On 24 December David made one exception, for later: a historical scene of the Light Horse at Beersheba in 1917. It will be a stage of its own, from published histories, and may become a game. For that game he also allowed the flight of bullets and shells of 1917 to be worked out, in a library apart from this engine; what a hit does is decided by game rules. There is no model of wounding, of what a blast does to a body, or of aiming tables, no gore, and nothing of weapons now in service.
