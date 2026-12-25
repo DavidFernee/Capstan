@@ -31,6 +31,9 @@ Use the takes with the photographic people: those and the physics together are m
 
 - The front tackle hits too hard: 5.6 kN over 10 ms, where men in a rugby shoulder tackle measure 2.9. The parts do not give as flesh does.
 - Who wins the tap is given, not fought for. The ball in a tackle rides in the carrier's hands: it is not spilled or handballed away yet.
+- Nothing goes through anything: `check.sh` holds that no two parts are left in each other and that the ball is in nobody. A tap goes to the nearest side with room for it.
+  Hips stop where a hip's ligament stops them, and the ground's push goes up through her middle, so she lands on her feet. Knees, elbows and necks have no such stop yet.
+- Hands and heads are drawn a little differently from the solid parts that touch, so fingers can still overlap another player by a finger's breadth or so.
 - Feet slide a little while two rucks wrestle.
 
 ## Limits

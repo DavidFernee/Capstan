@@ -41,6 +41,8 @@ export struct World {
     List<int> head;List<int> next;List<int> big;int cell;List<int> peaks;                               // the grid; the highest ground
     List<int> act;int acting;List<int> hot;int count_;int bounced;int eased;Finder f;                             // meetings to be solved; that may bounce; a clock of blows; bounces so far; joules spent lifting bodies out of what they had sunk into, science/real's numbers
     int ticks;bool loaded;
+    List<int> pose;List<int> goal;List<int> last;List<int> thin;List<int> way;int ox;int oy;int oz;List<bool> going;List<bool> stir_;List<bool> back;List<bool> moves;Meeting probe;   // see NOTHING GOES THROUGH ANYTHING, below
+    int deep;int parted;int stopped;int tangled;                                                                   // pushed apart so far; put back so far; pairs that stand in each other and never were clear
 
     int add(Rigid b){self.bodies.push(b);self.loaded=false;return self.bodies.len()-1;}
     void gravity(int x,int y,int z){self.gx=x;self.gy=y;self.gz=z;}
@@ -97,7 +99,7 @@ export struct World {
             if(!a.fixed()){int m=light;for(int k=0;k<40&&m<=a.mass/2&&m<(1<<60);k+=1){m=m*2;p.down_a+=1;}p.share_a=part_of(m,a.mass);p.part_a=part_of(light,a.mass);}
             if(!b.fixed()){int m=light;for(int k=0;k<40&&m<=b.mass/2&&m<(1<<60);k+=1){m=m*2;p.down_b+=1;}p.share_b=part_of(m,b.mass);p.part_b=part_of(light,b.mass);}}
         int nb=self.bodies.len();int room=nb*(8+self.slabs.len()+self.lands.len())+64;int size=256;while(size<room*2){size=size*2;}
-        // As many meetings as eight for each body (some 20 kB) and all the ground. A denser heap would lose some: `lost` counts them.
+        // As many meetings as eight for each body (some 20 kB) and all the ground. A denser heap makes more when it needs them: none is ever left out.
         if(self.pool.len()<room||self.table.len()!=size){self.pool=new List<Meeting>();self.free_=new List<int>(room,0);for(int i=0;i<room;i+=1){self.pool.push(meeting_());self.free_[i]=room-1-i;}self.spare=room;self.now_=new List<int>(room,0);self.act=new List<int>(room,0);self.hot=new List<int>(room,0);self.met=0;self.table=new List<int>(size,-1);}
         int cells=256;while(cells<nb*2){cells=cells*2;}self.head=new List<int>(cells,-1);self.next=new List<int>(nb,-1);self.big=new List<int>(nb,0);
         // Cells as wide as the common bodies: those over four times the usual size are looked after separately.
@@ -106,12 +108,14 @@ export struct World {
         self.grow();
         self.peaks=new List<int>();for(int i=0;i<self.lands.len();i+=1){int m=-(1<<50);Land l=self.lands[i];for(int k=0;k<l.high.len();k+=1){m=f_most(m,l.high[k]);}self.peaks.push(m);}
         for(int k=0;k<self.met;k+=1){self.dress(self.pool[self.now_[k]]);}
+        // Where everything was last known to be clear of everything else. What is new has only just come to be where it is.
+        for(int i=self.going.len();i<nb;i+=1){self.going.push(false);self.stir_.push(true);self.back.push(false);self.moves.push(!self.bodies[i].held);self.thin.push(thinnest(self.bodies[i]));for(int k=0;k<3;k+=1){self.goal.push(0);self.way.push(0);}self.last.push(self.bodies[i].px);self.last.push(self.bodies[i].py);self.last.push(self.bodies[i].pz);for(int k=0;k<7;k+=1){self.pose.push(0);}self.mark(i);}
         self.loaded=true;
     }
     void run(int steps){for(int i=0;i<steps;i+=1){self.step();}}
     void step(){
         if(!self.loaded){self.load();}
-        int nb=self.bodies.len();int ns=self.pins.len();int np=ns+self.joints.len();
+        int nb=self.bodies.len();int ns=self.pins.len();int np=ns+self.joints.len();self.placed();
         self.meet_all();if(self.rest){self.heaps();}
         self.acting=0;for(int k=0;k<self.met;k+=1){Meeting m=self.pool[self.now_[k]];Rigid a=self.bodies[m.a];Rigid b=self.bodies[m.b];if(m.count==0||(a.asleep&&(b.held||b.asleep))){continue;}self.act[self.acting]=self.now_[k];self.acting+=1;ready_(m,a,b);}
         self.bounces();for(int i=1;i<nb;i+=1){Rigid b=self.bodies[i];b.stirred=0;if(!b.asleep){b.half_kick(self.gx,self.gy,self.gz,self.hz);}}self.count_=1;
@@ -128,7 +132,7 @@ export struct World {
         self.press_all(true,np);self.joints_end(true);if(np==0){for(int k=0;k<self.acting;k+=1){Meeting m=self.pool[self.act[k]];settle(m,self.bodies[m.a],self.bodies[m.b],true);}}
         // The rate of turn was kept up to date blow by blow; take it afresh so that rounding does not gather.
         for(int i=1;i<nb;i+=1){Rigid b=self.bodies[i];if(b.held||b.asleep){continue;}b.whirl();self.watch(b);}
-        self.ticks+=1;
+        self.ticks+=1;self.came();self.part_all();
     }
 
     // ---- pins
@@ -171,17 +175,19 @@ export struct World {
     void enter(int m){int i=self.slot(self.pool[m].key);for(int k=0;k<self.table.len()&&self.table[i]>=0;k+=1){i=(i+1)&(self.table.len()-1);}self.table[i]=m;}
     // The meeting of two bodies, or of a body and a piece of ground: last step's if there was one.
     void meets(int i,int j,int land){
-        int key=self.key_of(i,j,land);int k=self.find(key);if(k<0){if(self.spare==0){self.lost+=1;return;}self.spare-=1;k=self.free_[self.spare];Meeting n=self.pool[k];n.a=i;n.b=j;n.land=land;n.key=key;n.count=0;n.live=true;n.r1=0;n.r2=0;n.r3=0;n.q1=0;n.q2=0;n.q3=0;self.enter(k);self.now_[self.met]=k;self.met+=1;self.dress(n);}
+        int key=self.key_of(i,j,land);int k=self.find(key);if(k<0){if(self.spare==0){self.more();}self.spare-=1;k=self.free_[self.spare];Meeting n=self.pool[k];n.a=i;n.b=j;n.land=land;n.key=key;n.count=0;n.live=true;n.r1=0;n.r2=0;n.r3=0;n.q1=0;n.q2=0;n.q3=0;self.enter(k);self.now_[self.met]=k;self.met+=1;self.dress(n);}
         Meeting m=self.pool[k];m.seen=self.ticks;Rigid a=self.bodies[i];if(j>0){self.f.meet(a,self.bodies[j],m);}else if(land<self.slabs.len()){self.f.meet_slab(a,self.slabs[land],m);}else{self.f.meet_land(a,self.lands[land-self.slabs.len()],m);}
     }
     // What two surfaces do together: the ground's own friction decides on the ground; between bodies, the smaller friction and bounce.
     void dress(Meeting m){Rigid a=self.bodies[m.a];Rigid b=self.bodies[m.b];if(m.b==0){if(m.land<self.slabs.len()){m.friction=self.slabs[m.land].friction;}else{m.friction=self.lands[m.land-self.slabs.len()].friction;}m.bounce=a.bounce;m.roll=a.roll;}else{m.friction=f_least(a.grip,b.grip);m.bounce=f_least(a.bounce,b.bounce);m.roll=a.roll+b.roll;}shares(m,a,b);}
+    // Room for as many meetings again.
+    void more(){int n=self.pool.len();for(int i=0;i<n;i+=1){self.pool.push(meeting_());self.free_.push(0);self.now_.push(0);self.act.push(0);self.hot.push(0);self.free_[i]=2*n-1-i;}self.spare=n;self.table=new List<int>(self.table.len()*2,-1);for(int k=0;k<self.met;k+=1){self.enter(self.now_[k]);}}
     bool apart(int a,int b){for(int i=0;i<self.pins.len();i+=1){Pin p=self.pins[i];if((p.a==a&&p.b==b)||(p.a==b&&p.b==a)){return true;}}for(int i=0;i<self.joints.len();i+=1){Joint j=self.joints[i];if((j.a==a&&j.b==b)||(j.a==b&&j.b==a)){return true;}}return false;}
     // Bodies are put in a grid of cells as wide as the common ones; each looks in its own cell and the twenty-six round it. The few that
     // are much larger, or going too fast for a cell, look at everything.
     void meet_all(){
         int nb=self.bodies.len();int ground=self.slabs.len()+self.lands.len();int mask=self.head.len()-1;for(int i=0;i<self.head.len();i+=1){self.head[i]=-1;}int large=0;self.f.tick=self.ticks;
-        for(int i=nb-1;i>0;i-=1){Rigid b=self.bodies[i];if(b.held){b.near=0;}else if(b.asleep){b.near=SKIN_;}else{b.near=f_over(f_abs(b.vx)+f_abs(b.vy)+f_abs(b.vz)+f_mul(f_abs(b.wx)+f_abs(b.wy)+f_abs(b.wz),b.reach),self.hz)+SKIN_;}
+        for(int i=nb-1;i>0;i-=1){Rigid b=self.bodies[i];if(b.ghost){b.cx=NOWHERE;continue;}if(b.held&&b.vx==0&&b.vy==0&&b.vz==0){b.near=0;}else if(b.asleep){b.near=SKIN_;}else{b.near=f_over(f_abs(b.vx)+f_abs(b.vy)+f_abs(b.vz)+f_mul(f_abs(b.wx)+f_abs(b.wy)+f_abs(b.wz),b.reach),self.hz)+SKIN_;}
             if((b.reach+b.near)*2>self.cell){self.big[large]=i;large+=1;b.cx=NOWHERE;continue;}
             b.cx=f_down(b.px,self.cell*FINE_PER_F);b.cy=f_down(b.py,self.cell*FINE_PER_F);b.cz=f_down(b.pz,self.cell*FINE_PER_F);int h=cell_of(b.cx,b.cy,b.cz)&mask;self.next[i]=self.head[h];self.head[h]=i;}
         for(int i=1;i<nb;i+=1){Rigid a=self.bodies[i];if(!a.held&&!a.asleep){bool stuck=a.pinned&&self.apart(i,0);if(!stuck){for(int g=0;g<ground;g+=1){if(self.over(a,g)){self.meets(i,0,g);}}}}
@@ -248,6 +254,95 @@ export struct World {
     // Pins look ahead by the spin, so with pins about it must be kept up to date: take off what this meeting had given, then put on what it gives now.
     void unspin(Meeting m,Rigid a,Rigid b,bool second,bool off){if(off){int x=a.sx;int y=a.sy;int z=a.sz;int p=b.sx;int q=b.sy;int r=b.sz;settle(m,a,b,second);a.sx=2*x-a.sx;a.sy=2*y-a.sy;a.sz=2*z-a.sz;b.sx=2*p-b.sx;b.sy=2*q-b.sy;b.sz=2*r-b.sz;}else{settle(m,a,b,second);}}
 
+    // ---- NOTHING GOES THROUGH ANYTHING
+    // Every step ends with no two things further into each other than `may_sink` allows, which is how much a thing under load sinks in: 2 mm, or a tenth
+    // of a thin thing's half thickness. It is not asked for and cannot be turned off. How: the blows above stop nearly everything. What is still too far in is moved
+    // apart. If there is no room, whatever is in the way goes back to where it was at the end of the last step, and stops: all of those places were clear of
+    // each other, so in the end that always works. What is moved by hand (held bodies: a door, a person's limb) is under the same rule. It pushes loose
+    // things before it, and where it cannot it is not let through:
+    //   w.carry(i,x,y,z);  w.step();         move a held body there, however far, pushing what it meets
+    //   w.carry_pill(i,x,y,z,x2,y2,z2);      a held pill, by the middles of its two round ends
+    //   w.held_back(i);                      then bodies[i].h1 h2 h3 is how far it is from where it was asked to go, m
+    //   w.appear(i);                         after put(): it did not come that way, it was not there before
+    //   w.settle_now();                      if something was put somewhere and is to be drawn before the next step
+    // Not looked at: two bodies that share a pin; parts of one crew; and held bodies that have never moved, such as a wall built of blocks, among themselves and with the ground.
+    void carry(int i,int x,int y,int z){if(!self.loaded){self.load();}self.goal[i*3]=x*FINE_PER_F;self.goal[i*3+1]=y*FINE_PER_F;self.goal[i*3+2]=z*FINE_PER_F;self.going[i]=true;self.moves[i]=true;}
+    void carry_pill(int i,int x,int y,int z,int x2,int y2,int z2){Rigid b=self.bodies[i];b.along_z(x2-x,y2-y,z2-z);self.carry(i,(x+x2)/2,(y+y2)/2,(z+z2)/2);}
+    void held_back(int i){Rigid b=self.bodies[i];b.h1=(b.px-self.goal[i*3])/FINE_PER_F;b.h2=(b.py-self.goal[i*3+1])/FINE_PER_F;b.h3=(b.pz-self.goal[i*3+2])/FINE_PER_F;}
+    void appear(int i){if(!self.loaded){self.load();}self.mark(i);self.stir_[i]=true;}
+    void settle_now(){if(!self.loaded){self.load();}self.placed();self.came();self.part_all();}
+    void mark(int i){Rigid b=self.bodies[i];List<int> p=self.pose;int o=i*7;p[o]=b.px;p[o+1]=b.py;p[o+2]=b.pz;p[o+3]=b.qw;p[o+4]=b.qx;p[o+5]=b.qy;p[o+6]=b.qz;}
+    int gone_from(int i){Rigid b=self.bodies[i];int o=i*7;int d=f_abs(b.px-self.pose[o])+f_abs(b.py-self.pose[o+1])+f_abs(b.pz-self.pose[o+2]);return d/FINE_PER_F;}
+    // What was moved by hand since the last step, and what is about to be: whatever sleeps near it wakes.
+    void placed(){for(int i=1;i<self.bodies.len();i+=1){Rigid b=self.bodies[i];int o=i*7;bool turned=b.qw!=self.pose[o+3]||b.qx!=self.pose[o+4]||b.qy!=self.pose[o+5]||b.qz!=self.pose[o+6];
+            if(turned||b.px!=self.pose[o]||b.py!=self.pose[o+1]||b.pz!=self.pose[o+2]){self.stir_[i]=true;self.moves[i]=true;if(!self.going[i]){self.goal[i*3]=b.px;self.goal[i*3+1]=b.py;self.goal[i*3+2]=b.pz;}}
+            if(!self.going[i]){if(self.stir_[i]){self.rouse(i,0);}continue;}
+            self.stir_[i]=true;int x=self.goal[i*3]-b.px;int y=self.goal[i*3+1]-b.py;int z=self.goal[i*3+2]-b.pz;int most=FASTEST/self.hz/2*FINE_PER_F;
+            // It strikes at the speed it was asked to go. What it fell behind by when something stopped it is made up at a walk, or a thing caught between it and a wall would be struck harder and harder.
+            if(b.held&&f_abs(x)<most&&f_abs(y)<most&&f_abs(z)<most){int far=f_length(x,y,z)/FINE_PER_F*self.hz;int asked=f_length(self.goal[i*3]-self.last[i*3],self.goal[i*3+1]-self.last[i*3+1],self.goal[i*3+2]-self.last[i*3+2])/FINE_PER_F*self.hz+CATCH_UP;int c=F_ONE;if(far>asked){c=f_div(asked,far);}b.vx=f_mul(x/FINE_PER_F*self.hz,c);b.vy=f_mul(y/FINE_PER_F*self.hz,c);b.vz=f_mul(z/FINE_PER_F*self.hz,c);}
+            for(int k=0;k<3;k+=1){self.last[i*3+k]=self.goal[i*3+k];}self.rouse(i,(f_abs(x)+f_abs(y)+f_abs(z))/FINE_PER_F);}}
+    void rouse(int i,int more_){Rigid a=self.bodies[i];for(int j=1;j<self.bodies.len();j+=1){Rigid b=self.bodies[j];if(b.asleep&&self.close_by(a,b,more_+SKIN_)){self.wake(j);}}}
+    bool close_by(Rigid a,Rigid b,int more_){int r=(a.reach+b.reach+more_)*FINE_PER_F;return f_abs(a.px-b.px)<r&&f_abs(a.py-b.py)<r&&f_abs(a.pz-b.pz)<r;}
+    // What was being carried has come.
+    void came(){for(int i=1;i<self.bodies.len();i+=1){if(self.going[i]){Rigid b=self.bodies[i];b.px=self.goal[i*3];b.py=self.goal[i*3+1];b.pz=self.goal[i*3+2];if(b.held){b.vx=0;b.vy=0;b.vz=0;}self.going[i]=false;}}}
+
+    // The thinner of the two, from its middle to its side; the ground is as thick as you like.
+    int wall_(int i,int j){if(j>0){return f_least(self.thin[i],self.thin[j]);}return self.thin[i];}
+    int may_sink(int i,int j){return f_least(SKIN_,self.wall_(i,j)/10);}
+    // Whether these two are looked at; j is 0 for the ground.
+    bool minds(int i,int j){Rigid a=self.bodies[i];if(a.ghost||self.bodies[j].ghost){return false;}if(j==0){return self.moves[i]&&!(a.pinned&&self.apart(i,0));}Rigid b=self.bodies[j];if(a.crew!=0&&a.crew==b.crew){return false;}if(!self.moves[i]&&!self.moves[j]){return false;}return !(a.pinned&&b.pinned&&self.apart(i,j));}
+    // How far in, m, and nought if not at all. The way out of j is then in probe's touch number `deep`.
+    int inside(int i,int j,int land){
+        Rigid a=self.bodies[i];Rigid b=self.bodies[j];Meeting m=self.probe;m.count=0;if(j>0){if(!self.close_by(a,b,0)){return 0;}self.f.meet(a,b,m);}else if(land<self.slabs.len()){self.f.meet_slab(a,self.slabs[land],m);}else{if(a.y()-a.reach>self.peaks[land-self.slabs.len()]){return 0;}self.f.meet_land(a,self.lands[land-self.slabs.len()],m);}
+        int in_=0;for(int k=0;k<m.count;k+=1){if(-m.t[k].gap>in_){in_=-m.t[k].gap;self.deep=k;}}return in_;}
+    // One pair: moved apart if need be. Answers whether they were too far in.
+    bool part(int i,int j,int land,int round){
+        if(!self.minds(i,j)){return false;}int in_=self.inside(i,j,land);int may=self.may_sink(i,j);if(in_<=may){return false;}
+        Rigid a=self.bodies[i];Rigid b=self.bodies[j];Touch t=self.probe.t[self.deep];int go=f_least(in_-may/2,f_most(self.wall_(i,j)/2,may))*FINE_PER_F;int wa=0;int wb=0;
+        // What is loose gives way to what is carried, unless for half the rounds it could not. What stands still for good never does.
+        if(j==0||b.held){if(!a.held){wa=F_ONE;}}else if(a.held){wb=F_ONE;}else{wa=q_to_f(q_div(b.mass,a.mass+b.mass));wb=F_ONE-wa;}
+        bool ca=a.held&&self.moves[i];bool cb=j>0&&b.held&&self.moves[j];if(round>=ROUNDS/2||(a.held&&(j==0||b.held))){if(ca&&cb){wa=F_HALF;wb=F_HALF;}else if(ca){wa=F_ONE;wb=0;}else if(cb){wb=F_ONE;wa=0;}}
+        if(wa>0){int d=f_mul(go,wa);a.px+=f_mul(d,t.nx);a.py+=f_mul(d,t.ny);a.pz+=f_mul(d,t.nz);self.stir_[i]=true;self.wake(i);}
+        if(wb>0){int d=f_mul(go,wb);b.px-=f_mul(d,t.nx);b.py-=f_mul(d,t.ny);b.pz-=f_mul(d,t.nz);self.stir_[j]=true;self.wake(j);}
+        self.parted+=1;return true;}
+    // Everything that might be too far in: who was near when the step began, and all round whatever has been moved in some other way.
+    int all_pairs(int round){
+        int bad=0;int nb=self.bodies.len();int ground=self.slabs.len()+self.lands.len();
+        for(int k=0;k<self.met;k+=1){Meeting m=self.pool[self.now_[k]];if((self.bodies[m.a].asleep&&!self.stir_[m.a]&&(m.b==0||self.bodies[m.b].asleep))||self.stir_[m.a]||self.stir_[m.b]){continue;}if(self.either(m.a,m.b,m.land,round)){bad+=1;}}
+        for(int i=1;i<nb;i+=1){if(!self.stir_[i]){continue;}for(int g=0;g<ground;g+=1){if(self.either(i,0,g,round)){bad+=1;}}for(int j=1;j<nb;j+=1){if(j==i||(self.stir_[j]&&j<i)){continue;}if(self.either(i,j,-1,round)){bad+=1;}}}
+        return bad;}
+    bool either(int i,int j,int land,int round){if(round<ROUNDS){return self.part(i,j,land,round);}
+        // No room: back to where they were.
+        if(!self.minds(i,j)||self.inside(i,j,land)<=self.may_sink(i,j)){return false;}bool one=self.put_back(i);bool two=false;if(j>0){two=self.put_back(j);}if(one||two){return true;}self.tangled+=1;return false;}
+    bool put_back(int i){Rigid b=self.bodies[i];if(self.back[i]||(b.held&&!self.moves[i])){return false;}self.back[i]=true;self.stir_[i]=true;List<int> p=self.pose;int o=i*7;b.px=p[o];b.py=p[o+1];b.pz=p[o+2];b.tw=p[o+3];b.tx=p[o+4];b.ty=p[o+5];b.tz=p[o+6];b.halt();b.adopt();self.wake(i);self.stopped+=1;return true;}
+    // Along the way they came, both at once, in steps no longer than the thinner is thick: where they first are too far in each other, and then, by halves,
+    // the last place before it. There they stop, for this step.
+    void between(Rigid b,int o,int x,int y,int z,int part_){b.px=self.way[o]+part_of_way(x,part_);b.py=self.way[o+1]+part_of_way(y,part_);b.pz=self.way[o+2]+part_of_way(z,part_);}
+    bool swept(int i,int j){
+        if(!self.minds(i,j)){return false;}Rigid a=self.bodies[i];Rigid b=self.bodies[j];List<int> p=self.way;int o=i*3;int q=j*3;int ax=a.px-p[o];int ay=a.py-p[o+1];int az=a.pz-p[o+2];int bx=b.px-p[q];int by_=b.py-p[q+1];int bz=b.pz-p[q+2];
+        int far=(f_abs(ax-bx)+f_abs(ay-by_)+f_abs(az-bz))/FINE_PER_F;int n=far/f_most(self.wall_(i,j),F_ONE/2000)+1;int l1=(a.reach+b.reach)*FINE_PER_F;
+        int gx=p[o]-p[q];int gy=p[o+1]-p[q+1];int gz=p[o+2]-p[q+2];if((gx>l1&&gx+ax-bx>l1)||(gx< -l1&&gx+ax-bx< -l1)||(gy>l1&&gy+ay-by_>l1)||(gy< -l1&&gy+ay-by_< -l1)||(gz>l1&&gz+az-bz>l1)||(gz< -l1&&gz+az-bz< -l1)){return false;}
+        int may=self.may_sink(i,j);int k=0;int x1=a.px;int y1=a.py;int z1=a.pz;int x2=b.px;int y2=b.py;int z2=b.pz;
+        for(k=0;k<=n;k+=1){int u=F_ONE/n*k;self.between(a,o,ax,ay,az,u);self.between(b,q,bx,by_,bz,u);if(self.inside(i,j,-1)>may){break;}}
+        if(k>n||k==0){a.px=x1;a.py=y1;a.pz=z1;b.px=x2;b.py=y2;b.pz=z2;return false;}
+        Touch t=self.probe.t[self.deep];self.ox=t.nx;self.oy=t.ny;self.oz=t.nz;int lo=F_ONE/n*(k-1);int hi=F_ONE/n*k;for(int h=0;h<10;h+=1){int u=(lo+hi)/2;self.between(a,o,ax,ay,az,u);self.between(b,q,bx,by_,bz,u);if(self.inside(i,j,-1)>may){hi=u;}else{lo=u;}}
+        self.between(a,o,ax,ay,az,lo);self.between(b,q,bx,by_,bz,lo);self.stopped+=1;self.stir_[i]=true;self.stir_[j]=true;self.slow(a,self.ox,self.oy,self.oz);self.slow(b,-self.ox,-self.oy,-self.oz);return true;}
+    // What is carried and is stopped by a thing goes on along it with what is left of its way, round three things at most.
+    void sweep(int i){Rigid b=self.bodies[i];int o=i*3;
+        for(int go=0;go<4;go+=1){int x=b.px;int y=b.py;int z=b.pz;int nx=0;int ny=0;int nz=0;bool hit=false;for(int j=1;j<self.bodies.len();j+=1){if(j!=i&&self.swept(i,j)){hit=true;nx=self.ox;ny=self.oy;nz=self.oz;}}
+            if(!hit||!b.held||go==3){return;}self.way[o]=b.px;self.way[o+1]=b.py;self.way[o+2]=b.pz;x=(x-b.px)/FINE_PER_F;y=(y-b.py)/FINE_PER_F;z=(z-b.pz)/FINE_PER_F;if(f_most(f_abs(x),f_most(f_abs(y),f_abs(z)))>F_ONE*600){return;}
+            int s=f_dot(x,y,z,nx,ny,nz);if(s<0){x-=f_mul(s,nx);y-=f_mul(s,ny);z-=f_mul(s,nz);}b.px+=x*FINE_PER_F;b.py+=y*FINE_PER_F;b.pz+=z*FINE_PER_F;}}
+    void slow(Rigid b,int x,int y,int z){int s=f_dot(b.vx,b.vy,b.vz,x,y,z);if(!b.held&&s<0){b.vx-=f_mul(s,x);b.vy-=f_mul(s,y);b.vz-=f_mul(s,z);}}
+    void part_all(){
+        int nb=self.bodies.len();self.f.tick=self.ticks;self.tangled=0;
+        for(int i=1;i<nb;i+=1){Rigid b=self.bodies[i];if(b.asleep&&!self.stir_[i]){continue;}int gone=self.gone_from(i);if(gone>b.near+F_ONE/10000&&!b.held){self.stir_[i]=true;}self.back[i]=false;b.quick=gone>self.thin[i];}
+        for(int i=1;i<nb;i+=1){for(int k=0;k<3;k+=1){self.way[i*3+k]=self.pose[i*7+k];}}
+        for(int i=1;i<nb;i+=1){Rigid b=self.bodies[i];b.near=0;if(b.quick){b.quick=false;self.sweep(i);}}
+        int round=0;while(round<ROUNDS+nb+1&&self.all_pairs(round)>0){round+=1;}
+        for(int i=1;i<nb;i+=1){Rigid b=self.bodies[i];if(!b.asleep||self.stir_[i]){self.mark(i);self.stir_[i]=false;self.back[i]=false;}}}
+    // For checks: the furthest that any two bodies are into each other, or into the ground, that are looked at at all; every pair, whether they were near or not. m
+    int furthest_in(){int most=0;int nb=self.bodies.len();self.f.tick=-2;for(int i=1;i<nb;i+=1){Rigid b=self.bodies[i];b.near=0;b.fresh=-1;}for(int i=1;i<nb;i+=1){for(int j=i+1;j<nb;j+=1){if(self.minds(i,j)){most=f_most(most,self.inside(i,j,-1));}}for(int g=0;g<self.slabs.len()+self.lands.len();g+=1){if(self.minds(i,0)){most=f_most(most,self.inside(i,0,g));}}}for(int i=1;i<nb;i+=1){self.bodies[i].fresh=-1;}return most;}
+
     // ---- measuring; joules, in science/real's numbers
     int moving(){int e=0;for(int i=1;i<self.bodies.len();i+=1){e+=self.bodies[i].of_moving()+self.bodies[i].of_turning();}return e;}
     int height(){int e=0;for(int i=1;i<self.bodies.len();i+=1){Rigid b=self.bodies[i];e-=q_mul(f_to_q(b.mass),q_mul(f_to_q(self.gx),(b.px+8)>>4)+q_mul(f_to_q(self.gy),(b.py+8)>>4)+q_mul(f_to_q(self.gz),(b.pz+8)>>4));}return e;}
@@ -258,9 +353,14 @@ export struct World {
     int checksum(){int h=1469598103934665603;for(int i=1;i<self.bodies.len();i+=1){Rigid b=self.bodies[i];h=stir(stir(stir(stir(stir(stir(h,b.px),b.py),b.pz),b.vx),b.vy),b.vz);h=stir(stir(stir(stir(stir(stir(stir(h,b.qw),b.qx),b.qy),b.qz),b.sx),b.sy),b.sz);}return h;}
 }
 const int SKIN_=134218;                            // 0.002 m: bodies this near are looked at
-const int NOWHERE=1<<40;
+const int NOWHERE=1<<40;const int CATCH_UP=134217728;     // 2 m/s
+// A share of a distance in 1/2^32 m; a may be hundreds of metres.
+int part_of_way(int a,int part_){return (a/256*(part_>>4))>>14;}
+const int ROUNDS=24;                              // times things are moved apart before they are put back
+// From the middle to the nearest side.
+int thinnest(Rigid b){if(b.kind<3){return b.radius;}int m=b.reach;for(int i=0;i<b.solid.nf;i+=1){m=f_least(m,f_abs(b.solid.fd[i]));}return m;}
 int f_down(int a,int b){int q=a/b;if(a<0&&q*b!=a){q-=1;}return q;}
 int cell_of(int x,int y,int z){int h=((x&0xFFFFF)*73856093)^((y&0xFFFFF)*19349663)^((z&0xFFFFF)*83492791);return h^(h>>17);}
 int part_of(int a,int b){return q_to_f(q_div(a,b));}                            // a over b, where a may be thousands
 int stir(int h,int a){int x=wrapping_mul(h^a,1099511628211);return x^(x>>>29);}
-export World world(int hz){List<Rigid> b=new List<Rigid>();b.push(ground_());return new World{hz:hz,passes:10,gx:0,gy:-si(980665,100000),gz:0,bodies:b,slabs:new List<Slab>(),lands:new List<Land>(),pins:new List<Pin>(),joints:new List<Joint>(),struts:new List<Strut>(),limbs:new List<Limb>(),rings:new List<int>(),rest:false,pool:new List<Meeting>(),free_:new List<int>(),spare:0,now_:new List<int>(),met:0,table:new List<int>(),lost:0,head:new List<int>(),next:new List<int>(),big:new List<int>(),cell:F_ONE,peaks:new List<int>(),act:new List<int>(),acting:0,hot:new List<int>(),count_:0,bounced:0,eased:0,f:finder(),ticks:0,loaded:false};}
+export World world(int hz){List<Rigid> b=new List<Rigid>();b.push(ground_());return new World{hz:hz,passes:10,gx:0,gy:-si(980665,100000),gz:0,bodies:b,slabs:new List<Slab>(),lands:new List<Land>(),pins:new List<Pin>(),joints:new List<Joint>(),struts:new List<Strut>(),limbs:new List<Limb>(),rings:new List<int>(),rest:false,pool:new List<Meeting>(),free_:new List<int>(),spare:0,now_:new List<int>(),met:0,table:new List<int>(),lost:0,head:new List<int>(),next:new List<int>(),big:new List<int>(),cell:F_ONE,peaks:new List<int>(),act:new List<int>(),acting:0,hot:new List<int>(),count_:0,bounced:0,eased:0,f:finder(),ticks:0,loaded:false,pose:new List<int>(7,0),goal:new List<int>(3,0),last:new List<int>(3,0),thin:new List<int>(1,F_ONE*500),way:new List<int>(3,0),ox:0,oy:0,oz:0,going:new List<bool>(1,false),stir_:new List<bool>(1,false),back:new List<bool>(1,false),moves:new List<bool>(1,false),probe:meeting_(),deep:0,parted:0,stopped:0,tangled:0};}
