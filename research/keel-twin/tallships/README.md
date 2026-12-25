@@ -35,9 +35,9 @@ a photograph by following light.
 
 ![Duyfken](../images/duyfken.jpg)
 
-All four, by following light (16 samples): Duyfken, Endeavour, Lady Nelson and Notorious.
+All twenty-four, by following light, in the order of the table above. None has yet been held against a photograph of the real ship.
 
-![The first four](../images/tall-ships.jpg)
+![All twenty-four](../images/tall-ships.jpg)
 
 ## Sailing them live
 
