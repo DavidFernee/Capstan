@@ -204,7 +204,9 @@ The Hawkei's bonnet also opens (`land_photo ... bonnet`): it lifts from the fron
 
 ![The PC-21 opened up](images/pc-21-open.jpg)
 
-Eight people of different builds, 158 to 186 cm booted, do each of the four. The checks hold them to: a palm that stays within 25 mm of what it holds; no leg stretched; a standing foot that does not slide; always a foot down; a head that clears the door frame; and no hand moving faster than 2.5 m/s past the head. Nobody may walk through anything (`land/touching`): seven lines along every limb, the trunk and the head are tested against every surface of the machine and its moving door, twenty times a second. The same test must notice them when the door is kept shut. Left out of it are hands beyond the wrist, feet below the ankle, soft seats under whoever sits on them, and dangling hair. Fingers do not close.
+Eight people of different builds, 158 to 186 cm booted, do each of the four. The checks hold them to: a palm that stays within 25 mm of what it holds; no leg stretched; a standing foot that does not slide; always a foot down; a head that clears the door frame; and no hand moving faster than 2.5 m/s past the head. Nobody may walk through anything (`land/touching`): lines along every limb, the trunk and the head, and round the boots and hands, are tested against every surface of the machine and its moving door, twenty times a second. The same test must notice them when the door is kept shut.
+
+Boots and hands were left out of that test at first, and a boot went through the foot of the Hawkei's door. They are in it now. `programs/touching_report.cap` also makes a separate, slower test of the body as it is drawn, every edge of it, ten times a second, and is run by hand. Both leave out soft seats under whoever sits on them, dangling hair, and a hand on what it holds; the second also leaves out the soles, which rest on things. Feet tilt to a slope, such as a ramp or a wing. Fingers do not close.
 
 ## Wear and dust
 
