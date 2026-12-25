@@ -70,7 +70,7 @@ A `Stance` is written as one would describe it: how pelvis, chest and head are t
 |---|---|
 | Six bodies, 1610 to 1980 mm and 55 to 104 kg | Each takes up the room its weight should, to within 3 percent, allowing for muscle being denser than water, and stands within 3.5 percent of its height (within 1 percent in these six) |
 | A man of 1860 mm and 87 kg and a woman of 1690 mm and 62 kg, taped as players are | Thirteen girths, each within two standard deviations of a published mean: neck, chest, waist, hip, flexed arm, thigh and calf |
-| A man's and a woman's neck, the head level and in six positions | From the root of the neck to the ear is 55 and 56 degrees up (published 50.0, spread 5.2). The shoulders move by less than 2 mm, the neck keeps its girth to within 8 percent, and head, neck and shoulders stay one piece |
+| A man's and a woman's neck, the head level and in six positions | From the root of the neck to the ear is 58 and 60 degrees up (published 50.0, spread 5.2), on the upright side. The shoulders move by less than 2 mm, the neck keeps its girth to within 8 percent, and head, neck and shoulders stay one piece |
 | Heads asked to go too far | Stop within a degree of the published range |
 | One body in ten poses | Keeps 98 to 101 percent of its volume and the length of its bones; 8 to 24 open edges in some 87,000 triangles, so the skin is very nearly but not quite closed |
 | Shorts and a singlet carried into a drop punt | No point more than 2 mm inside the body; under 2 percent of threads stretched by more than a quarter |
@@ -81,7 +81,6 @@ A `Stance` is written as one would describe it: how pelvis, chest and head are t
 ## Known limits
 
 - **Not yet indistinguishable from photographs.** At the size of a whole figure they can pass at a glance. Close to, hair gives it away first: its shine lies in patches, and loose hair is too thick. Then skin with too little shine, and cloth without seams.
-- **Pinholes.** A few black dots a pixel or two across show on the neck of the bearded man in his close-up. The cause is not found.
 - **The face and the ponytail are copies.** `lib/tail`, the ponytail equation of Goldstein, Warren and Ball (2012), is Keel's hair library's own file (#1279). `lib/putty` and `lib/visage` were taken from Keel's face library (#1289) and renamed; `putty` has since had a fault in its distances put right here (a thin plate, such as an ear, seemed far too near along its own plane). That library is built on the medical one, which is never built together with the game's files used here. An advance in either has to be carried across by hand.
 - **Slow.** On one processor core, through the C back end, with two running at once, a person takes three to four minutes to make and one to six to photograph at 880 by 1100 with 32 samples. That is slower than before the new face and hair. The native compiler's code is slower. Not for live display.
 - **Stills.** The clothes are moved into the pose, but there are no films yet, and nothing here is animated from one moment to the next.
