@@ -1522,7 +1522,7 @@ A band holds only while the spar is as fat as when the band went on. A `Banded` 
 **Damp in a spar:** 2.9 x 10^-10 m2/s, [measured in spruce](https://www.researchgate.net/publication/311440239_Moisture_diffusion_in_wood_-_Experimental_and_numerical_investigations) between 12 and 20%; [bridge engineers use 3.0](https://www.bfh.ch/dam/jcr:efff71e4-f44f-47cf-bee3-2c99907a285c/19-ictb2021-franke.pdf). Sixteen rings come within 0.1 of a point of four hundred, worked separately.
 
 - **It does not explain every bridge.** [One in Switzerland](https://www.bfh.ch/dam/jcr:253a1dc5-d393-41fb-8c16-77cf95ebc010/2017%20M%C3%BCller,%20Franke,%20Schiere,%20Franke%20-%20ICTB%20-%20moisture%20content%20monitoring%20in%20timber%20bridges_paper%20V4.pdf) was seen to vary by about 2.5 points a year 200 mm in, where this would have hardly any. Why is not known.
-- **ASSUMED:** the spar is free to split, so its width follows its shrinkage along the rays; a band closes no split; it rubs as steel on timber does; a painted face is as damp as the air calls for, and a bare one soaked on any day with 2 mm of rain; the 3 MPa.
+- **ASSUMED:** the spar is free to split, so its width follows its shrinkage along the rays; a band closes no split (stage 4zv has what splits do); it rubs as steel on timber does; a painted face is as damp as the air calls for, and a bare one soaked on any day with 2 mm of rain; the 3 MPa.
 - **Left out:** wood charred by a hot band; spikes and bolts through it; shoulders or cleats that stop it sliding; the spar's own swelling with heat; rust; end grain.
 - **Never compared with a real band.** None was found measured.
 - **The *Enterprize*'s own bands and spars are not known here:** sizes and timbers are stand-ins.
@@ -1637,6 +1637,42 @@ The face of a drying plank wants to shrink before its middle does, and is pulled
 - **Never compared with measured splits.**
 - **Read in summaries and search extracts,** not in the papers.
 - **Not for deciding how to season timber for, or haul out, a real ship.**
+
+## Stage 4zv: spars that split, and their bands (`lib/rent.cap`)
+
+Every ring of a trunk is tied to its own radius, and timber shrinks more round its rings than along its rays. So a round spar must stretch or split however slowly it is dried, where a plank need not. `rent_deep` says how far in, `rent_opens` how wide, and `rent_stiff` how much softer that leaves the spar under an iron band.
+
+**Spars put up green,** the air holding their faces at 14%. The deepest they have split, as a share of the way to the heart, if the wood parts when stretched 1%; and in brackets if it takes 2%:
+
+| | A week | A month | Three months | A year | After four years, all in one split, it gapes |
+|---|---|---|---|---|---|
+| Oregon, 150 mm | 0.25 (0.13) | 0.56 (0.19) | to the heart (0.19) | the same | 9 mm |
+| Oregon, 300 mm | 0.13 (0.06) | 0.31 (0.13) | 0.50 (0.19) | to the heart (0.19) | 18 mm |
+| Redwood, 300 mm | 0.06 (0) | 0.19 (0) | 0.31 (0) | 0.31 (0) | 9 mm, if it split |
+
+- **What the wood bears decides nearly everything, and was not found for softwoods.** The 2% of stage 4zu is a rule for eucalypts. At 1% an Oregon spar splits to the heart within the year, at 2% a fifth of the way.
+- **The split follows the drying in,** so a thick spar's goes on deepening for months after it is put up.
+- **Redwood splits least,** for its two shrinkages are nearest each other: a point in favour of the redwood masts that these stages assume.
+
+**An iron band on a split Oregon spar,** 150 mm, seasoned; the band of stage 4zr, 60 mm by 8. Slack days a year, in years six to ten, and the least grip, kN:
+
+| Split | Spar's stiffness, MPa | Shrunk on hot, left | Drawn up to 3 MPa each midsummer | Each July | A band shuts the split at, MPa |
+|---|---|---|---|---|---|
+| Not at all | 1,253 | 197 | 0; 1.0 | 188; 0 | |
+| Half way in | 922 | 198 | 0; 7.0 | 88; 0 | 17 |
+| Seven eighths | 423 | 199 | 0; 13.3 | 0; 7.6 | 5.3 |
+| To the heart | 301 | 200 | 0; 13.3 | 0; 9.9 | 3.6 |
+
+- **A split spar holds a band better, if the band is drawn up,** because the split lets it spring like a clip and follow the band. It does nothing for a band shrunk on once and left.
+- **A tight band can shut a deep split:** about 3.6 MPa on one that reaches the heart. Past that the spar is as hard as if whole, which is left out, so the last two rows are not to be trusted much beyond the 3 MPa they were drawn up to.
+
+**Checks.** The softening comes from a disc with one straight split, worked by finite elements in Python on three meshes, the unsplit one agreeing with the exact answer; Oregon's own mesh is met within 1% and 7%. The gaping is plain geometry, and an [article on tropical timbers](https://www.atibt.org/files/upload/technical-publications/publications-bois-tropical/3-SHRINKAGE-DEFORMATION-AND-DRYING-CRACKS.pdf) has a crack of 9 mm for a log dried from 28% to 12; by this it is 8.7, if that log is 120 mm through as its other sums are.
+
+- **ASSUMED:** one split takes it all, and is straight; the wood has not given by the time it parts, though it does (stage 4zu), so splits may be shallower than this; the speed of damp in spruce, for all.
+- **Left out:** many small splits, which is how it starts; the split's own strength at its tip; a saw cut made on purpose; what splits do to the spar's strength in bending.
+- **Never compared with a measured spar.** Korean tests of saw cuts that opened in drying [round timbers](https://www.woodj.org/archive/view_article?pid=wood-48-3-345) were found, but some opened and some shut, with no rule to them, the drying being hot and quick.
+- **Read in summaries and search extracts,** not in the papers.
+- **Not for deciding whether a real spar or fitting is safe aloft.**
 
 ## Stage 5: marks to be drawn (`lib/marks.cap`), and a demonstration
 
