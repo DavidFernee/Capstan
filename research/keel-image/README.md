@@ -24,8 +24,9 @@ A library takes it up by implementing `FromImage<T>` for its own type: one funct
 writes its notes, and returns a reason if it cannot.
 
 **People are separate.** `FromImage` is for things. A likeness of a person goes through `FromLikeness`, which cannot be called
-without saying whose agreement there is. That is a statement and nothing here can check it. Nothing implements it yet: the game's
-people have no way in for a photograph, and whether they should is David's decision.
+without a statement that the person is an adult and agrees: `MyselfAnAdult` or `AnAdultWhoAgreed`. David decided on 25 December 2026
+that adults who agree may be made from a photograph. The statement is only that: nothing here can check it. Never a child, and never a
+sexual likeness. Nothing implements it yet; the first will be the face of the game's people, once there is one shared face.
 
 ## What one picture cannot say
 
