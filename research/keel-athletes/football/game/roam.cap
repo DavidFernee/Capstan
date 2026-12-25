@@ -3,42 +3,62 @@
 //   Roam r=roam_of(able,body,who);
 //   List<Stance> l=r.goes_by(path,ball,doing,40);          path, ball: where her hips and the ball are, mm, every 40 ms;  doing: her moves, each with the moment the ball is met
 //
-// Her stride comes from her own run (training/doing.cap): at a speed between two that are worked out she does something between, and below a jog a smaller stride. Its length follows how fast she is really going, so the
-// foot that is down is nearly still, and football/match/footing does the rest. ASSUMED, by eye: how quickly she can turn, how far a head goes round before the shoulders do, how much she leans into a turn.
+// Her legs are gait.cap's. The rest of her comes from her own run (training/doing.cap): at a speed between two that are worked out she does something between, and below a jog less of it. ASSUMED, by eye: how quickly she can turn, how far a head goes round before the shoulders do.
 export struct Doing_ { int at_;int move;P3 to; }                        // at_: which moment, counted from the first; to: what she faces while she does it, mm
-export struct Pace_ { Strides_ s;int fast;int far; }                           // how fast it goes, mm a second, and how far each two steps take her, mm
+export struct Pace_ { Strides_ s;int fast;int lands; }                           // how fast it goes, mm a second, and at which part of it, of 1024, the left foot is furthest forward
 export struct Roam { Able p;Physique b;int who;Pace_ jog;Pace_ run;Stance still;Stance holding;List<int> faced; }
-Pace_ pace_(Able p,Physique b,int hard){Strides_ s=strides_(p,b,false,hard);int far=whole_root_(s.gone.x*s.gone.x+s.gone.z*s.gone.z)/PER_MM;return new Pace_{s:s,fast:far*1000/s.long_,far:far};}
+Pace_ pace_(Able p,Physique b,int hard){Strides_ s=strides_(p,b,false,hard);int far=whole_root_(s.gone.x*s.gone.x+s.gone.z*s.gone.z)/PER_MM;int most=-(1<<40);int lands=0;for(int k=0;k<64;k+=1){Rig r=rigged(b,s.g.at(b,k*s.long_/64));int on=r.foot[0].o.z-r.pelvis.o.z;if(on>most){most=on;lands=k*16;}}return new Pace_{s:s,fast:far*1000/s.long_,lands:lands};}
 export Roam roam_of(Able p,Physique b,int who){Strides_ c=strides_(p,b,true,850);return new Roam{p:p,b:b,who:who,jog:pace_(p,b,450),run:pace_(p,b,850),still:waiting(who),holding:footy_at(b,c.f,c.g,0),faced:new List<int>()};}
 int heading_(int x,int z){return angle_of_(x*1024,z*1024)*3600/WHOLE_TURN;}             // tenths of a degree to the left of +z
 int within_half_(int a){a=a%3600;if(a>1800){a-=3600;}if(a<-1800){a+=3600;}return a;}
 P3 middle_about_(List<P3> l,int i,int wide){int x=0;int y=0;int z=0;int n=0;for(int j=-wide;j<=wide;j+=1){int w=wide+1-m_abs(j);P3 q=l[m_clamp(i+j,0,l.len()-1)];x+=q.x*w;y+=q.y*w;z+=q.z*w;n+=w;}return p3(x/n,y/n,z/n);}
 export List<P3> smoothed(List<P3> l,int wide){List<P3> o=new List<P3>();for(int i=0;i<l.len();i+=1){o.push(middle_about_(l,i,wide));}return o;}
-// Her legs at one part of a stride, 0 to 1023, going at v. back: she goes backwards, and the stride is run the other way.
-Stance legs_at_(Roam r,int part,int v){Strides_ j=r.jog.s;Strides_ k=r.run.s;Stance a=j.g.at(r.b,part*j.long_/1024);Stance c=k.g.at(r.b,part*k.long_/1024);Stance p=stance_between(a,c,m_clamp((v-r.jog.fast)*1024/m_max(r.run.fast-r.jog.fast,1),0,1100),1024);
-    int small=small_(r,v);if(small<1024){p=stance_between(r.still,p,small,1024);}return p;}
-int small_(Roam r,int v){if(v>=r.jog.fast){return 1024;}return whole_root_(v*1024/r.jog.fast*1024);}
-int stride_far_(Roam r,int v){int w=m_clamp(v-r.jog.fast,0,(r.run.fast-r.jog.fast)*11/10);return m_max((r.jog.far+(r.run.far-r.jog.far)*w/m_max(r.run.fast-r.jog.fast,1))*small_(r,v)/1024,250);}
+// Everything but her legs at one part of a stride, 0 to 1023, going at v; gait.cap puts the legs in.
+Stance above_at_(Roam r,int part,int v){Strides_ j=r.jog.s;Strides_ k=r.run.s;Stance a=j.g.at(r.b,((part+r.jog.lands)&1023)*j.long_/1024);Stance c=k.g.at(r.b,((part+r.run.lands)&1023)*k.long_/1024);Stance p=stance_between(a,c,m_clamp((v-r.jog.fast)*1024/m_max(r.run.fast-r.jog.fast,1),0,1100),1024);
+    int full=m_clamp(v*1024/2600,0,1024);if(full<1024){p=stance_between(r.still,p,full,1024);}return p;}
 // Arms that hold a ball, whatever the legs are doing.
 void arms_hold_(Stance p,Stance q){for(int s=0;s<2;s+=1){int o=12+s*27;for(int k=0;k<12;k+=1){p.n[o+k]=q.n[o+k];}for(int k=21;k<24;k+=1){p.n[o+k]=q.n[o+k];}}}
-const int IN_BY=260;const int OUT_BY=320;const int LEADS=900;const int TRAILS=800;                // ms, over which a move takes over and lets go; and the most of it that is used before the ball is met and after
+const int BLENDS=240;const int LEADS=1000;const int TRAILS=900;                // ms: how long a move takes to take over or let go; and the most of it that is used before the ball is met and after
+// Where, from `from_` to `to`, two lists of stances have their feet most alike: under the hips, and going the same way. u starts at a-1.
+P3 under_(Rig r,int s){return less(r.foot[s].o,r.pelvis.o);}
+int most_alike_(Physique b,List<Stance> l,List<Stance> u,int a,int from_,int to,int lean){int best=from_;int least=1<<40;for(int i=from_;i<=to;i+=1){int far=0;for(int k=-1;k<=1;k+=2){int j=m_clamp(i+k,1,l.len()-2);int c=m_clamp(j-a+1,0,u.len()-1);Rig x=rigged(b,l[j]);Rig y=rigged(b,u[c]);for(int s=0;s<2;s+=1){far+=long_(less(under_(x,s),under_(y,s)))/PER_MM;}}
+    // Of two as good, the one that leaves more of the move.
+    int late=i-from_;if(lean<0){late=to-i;}far+=late*6;if(far<least){least=far;best=i;}}return best;}
 struct Part_ { Doing_ d;Go go; }
+int turns_to_(int move){if(move==FOOTY_GROUND_BALL){return 350;}if(move==FOOTY_CHEST_MARK||move==FOOTY_OVERHEAD_MARK){return 900;}if(move==FOOTY_CONTESTED_MARK||move==FOOTY_SPOIL){return 1000;}return 1800;}
 // has: at which moments she has the ball and no move of hers says how.
 export List<Stance> goes_by(Roam r,List<P3> path,List<P3> ball,List<Doing_> doing,List<bool> has,int step){int n=path.len();List<P3> q=smoothed(path,240/step);List<P3> look=smoothed(ball,120/step);List<Stance> l=new List<Stance>();List<Part_> parts=new List<Part_>();for(int i=0;i<doing.len();i+=1){Go g=goes(r.p,doing[i].move,flat_out(),r.who+1);parts.push(new Part_{d:doing[i],go:g});}
     // Which way she faces: along her way when she is quick, to the ball when she is slow, and what she is doing before either.
     List<int> want=new List<int>();List<int> fast=new List<int>();for(int i=0;i<n;i+=1){P3 a=q[m_max(i-2,0)];P3 c=q[m_min(i+2,n-1)];int t=(m_min(i+2,n-1)-m_max(i-2,0))*step;int vx=(c.x-a.x)*1000/t;int vz=(c.z-a.z)*1000/t;int v=whole_root_(vx*vx+vz*vz);fast.push(v);P3 b=look[i];int to=heading_(b.x-q[i].x,b.z-q[i].z);if(m_abs(b.x-q[i].x)+m_abs(b.z-q[i].z)<1500&&i>0){to=want[i-1];}int h=to;
             if(v>1200){int w=heading_(vx,vz);int off=within_half_(to-w);int keep=m_clamp((3600-v)*1024/2400,0,1024);h=w+off*keep/1024;}
-            for(int k=0;k<parts.len();k+=1){int ms=(i-parts[k].d.at_)*step;if(ms>-LEADS&&ms<200){P3 e=parts[k].d.to;h=heading_(e.x-q[i].x,e.z-q[i].z);}}want.push(h);}
+            for(int k=0;k<parts.len();k+=1){int ms=(i-parts[k].d.at_)*step;if(ms>-LEADS&&ms<200){P3 e=parts[k].d.to;h=heading_(e.x-q[i].x,e.z-q[i].z);
+                // On the run she takes the ball as she goes, half turned to it at most.
+                int most=turns_to_(parts[k].d.move);if(v>1200&&most<1800){int w=heading_(vx,vz);h=w+m_clamp(within_half_(h-w),-most,most);}}}want.push(h);}
     List<int> face=new List<int>();int now=want[0];int rate=0;for(int i=0;i<n;i+=1){int off=within_half_(want[m_min(i+4,n-1)]-now);int most=3600*step/1000;int go=m_clamp(off*step/160,-most,most);rate=(rate*2+go)/3;now=now+rate;face.push(now);}
-    int part=(r.who*389)&1023;int phase=part*1024;
-    for(int i=0;i<n;i+=1){int v=fast[i];P3 a=q[m_max(i-2,0)];P3 c=q[m_min(i+2,n-1)];int goes_to=heading_(c.x-a.x,c.z-a.z);int off=within_half_(goes_to-face[i]);int along=1;if(m_abs(off)>1000){along=-1;}
-        phase+=along*v*step/1000*1024*1024/stride_far_(r,v);Stance p=legs_at_(r,((phase>>10)%1024+1024)%1024,v);p.n[0]=0;p.n[2]=0;
+    Tread t=treads(q,face,step,r.b,r.who);List<int> most=new List<int>();
+    for(int i=0;i<n;i+=1){int v=t.fast[i];Stance p=above_at_(r,t.phase[i],v);p.n[0]=0;p.n[2]=0;
         if(has[i]){arms_hold_(p,r.holding);}
-        // She leans into a turn, forwards as she sets off and back as she stops.
-        int turn_=0;if(i>1&&i<n-2){turn_=within_half_(face[i+2]-face[i-2])*1000/(4*step);}int lean=m_clamp(v*turn_/98100,-18,18);p.n[5]=p.n[5]-lean;p.n[8]=p.n[8]-lean;int more=0;if(i>3&&i<n-4){more=(fast[i+4]-fast[i-4])*1000/(8*step);}more=m_clamp(more/700,-7,9)*along;p.n[4]=p.n[4]+more;p.n[7]=p.n[7]+more;
+        // She leans the way she is pushed: into a turn, forwards as she sets off and back as she stops.
+        P3 a=t.push[i];int si=tenths_sine_(face[i]);int co=tenths_cosine_(face[i]);int on=(a.x*si+a.z*co)>>20;int left=(a.x*co-a.z*si)>>20;int more=m_clamp(on*4/1000,-14,16);int over=m_clamp(left*5/1000,-24,24);p.n[4]=p.n[4]+more;p.n[7]=p.n[7]+more;p.n[5]=p.n[5]-over;p.n[8]=p.n[8]-over;
         // Her eyes are on the ball.
         P3 b=look[i];int gx=b.x-q[i].x;int gz=b.z-q[i].z;int flat=whole_root_(gx*gx+gz*gz);if(flat>1200&&!has[i]){int side=m_clamp(within_half_(heading_(gx,gz)-face[i])/10,-105,105);int chest=side*35/100;p.n[6]=p.n[6]+chest;p.n[9]=m_clamp(side,-95,95);int up=angle_of_((b.y-r.b.tall*92/100)*1024,flat*1024)*360/WHOLE_TURN;p.n[10]=-m_clamp(up,-30,50)*8/10;}
-        // What she is doing.
-        for(int k=0;k<parts.len();k+=1){Part_ d=parts[k];int ms=(i-d.d.at_)*step;Movement m=d.go.f.m;int from_=m_max(-LEADS,-m.strikes);int to=m_min(TRAILS,m.lasts()-m.strikes);if(ms<=from_||ms>=to){continue;}int w=m_min(1024,m_min((ms-from_)*1024/IN_BY,(to-ms)*1024/OUT_BY));w=(w*w/1024*(3072-2*w))/1024;Stance u=footy_at(r.b,d.go.f,d.go.g,m.strikes+ms);u.n[0]=0;u.n[2]=0;p=stance_between(p,u,w,1024);}
-        p=turned_round(p,((face[i]+36000000)%3600)/10);p.n[0]=q[i].x;p.n[2]=q[i].z;l.push(p);}
-    r.faced=face;stands_firm(r.b,l,step);return l;}
+        p=turned_round(p,((face[i]+36000000)%3600)/10);p.n[0]=q[i].x;p.n[2]=q[i].z;P3 o=look[i];int away=whole_root_((o.x-q[i].x)*(o.x-q[i].x)+(o.z-q[i].z)*(o.z-q[i].z));steps_in(r.b,t,i,p,m_clamp((22000-away)*1024/14000,0,1024));
+        most.push(0);l.push(p);}
+    // What she is doing. Each move takes over, and lets go, where its feet are most nearly where hers are already.
+    for(int k=0;k<parts.len();k+=1){Part_ d=parts[k];Movement m=d.go.f.m;int o=d.d.at_;int a=m_max(o-m_min(LEADS,m.strikes)/step,1);int z=m_min(o+m_min(TRAILS,m.lasts()-m.strikes)/step,n-2);if(z-a<6){continue;}List<Stance> u=new List<Stance>();for(int i=a-1;i<=z+1;i+=1){Stance v=turned_round(footy_at(r.b,d.go.f,d.go.g,m_clamp(m.strikes+(i-o)*step,0,m.lasts())),((face[i]+36000000)%3600)/10);v.n[0]=q[i].x;v.n[2]=q[i].z;u.push(v);}
+        int in_=most_alike_(r.b,l,u,a,a,m_max(m_min(o-360/step,z),a),BLENDS/step/2);int out=most_alike_(r.b,l,u,a,m_min(o+280/step,z),z,-BLENDS/step/2);int half=BLENDS/step/2;
+        for(int i=m_max(in_-half,a-1);i<=m_min(out+half,z+1);i+=1){int w=1024;if(i<in_+half){w=(i-in_+half)*1024/(2*half);}if(i>out-half){w=m_min(w,(out+half-i)*1024/(2*half));}w=(w*w/1024*(3072-2*w))/1024;if(w<=0){continue;}Stance v=u[i-a+1];int y0=rigged(r.b,l[i]).pelvis.o.y;int y1=rigged(r.b,v).pelvis.o.y;Stance p=stance_between(l[i],v,w,1024);hips_to_(r.b,p,y0+(y1-y0)*w/1024);l[i]=p;most[i]=m_max(most[i],w);}}
+    r.faced=face;feet_hold_(r.b,t,l,most,step);return l;}
+// While she does something of her own her feet are that move's. One that is down is still held to one place, and one in the air goes from place to place; where the stride takes over again its own places do.
+const int MOVED_=420;
+void feet_hold_(Physique b,Tread t,List<Stance> l,List<int> most,int step){int n=l.len();for(int s=0;s<2;s+=1){List<Footfall_> f=new List<Footfall_>();for(int i=0;i<n;i+=1){Footfall_ g=new Footfall_{at_:p3(0,0,0),low:0,by_:p3(0,0,0),down:false};if(most[i]>0||(i>0&&most[i-1]>0)||(i+1<n&&most[i+1]>0)){g=footfall_(b,rigged(b,l[i]),s);}f.push(g);}
+        int i=0;while(i<n){if(most[i]==0){i+=1;continue;}int e=i;while(e+1<n&&most[e+1]>0){e+=1;}
+            for(int j=i;j<=e;j+=1){if(most[j]<400){f[j].down=foot_at_(b,t,s,j*step).down;}else{f[j].down=f[j].low<18*PER_MM;}}
+            int was=i-1;P3 had=p3(0,0,0);int j=i;while(j<=e+1){if(j<=e&&!f[j].down){j+=1;continue;}int z=j;P3 by_=p3(0,0,0);if(j<=e){while(z+1<=e&&f[z+1].down){z+=1;}bool first=j==i&&i>0&&foot_at_(b,t,s,(i-1)*step).down;bool last=z==e&&e+1<n&&foot_at_(b,t,s,(e+1)*step).down;
+                    // Down all through, from one of the stride's places to another: she steps across.
+                    if(first&&last&&z-j>6&&flat_long_(less(f[e+1].at_,f[i-1].at_))>50*PER_MM){int mid=(j+z)/2;for(int k=mid-2;k<=mid+2;k+=1){f[k].down=false;}continue;}
+                    P3 stay=f[(j+z)/2].at_;if(j==i&&i>0&&foot_at_(b,t,s,(i-1)*step).down){stay=f[i-1].at_;}else if(z==e&&e+1<n&&foot_at_(b,t,s,(e+1)*step).down){stay=f[e+1].at_;}
+                    for(int k=j;k<=z;k+=1){P3 d=p3(stay.x-f[k].at_.x,0,stay.z-f[k].at_.z);int far=flat_long_(d);if(far>MOVED_*PER_MM){d=p3(d.x*MOVED_*PER_MM/far,0,d.z*MOVED_*PER_MM/far);}f[k].by_=d;}by_=f[j].by_;}
+                for(int k=was+1;k<j;k+=1){int w=(k-was)*1024/(j-was);P3 c=partly_to(had,by_,(w*w*(3072-2*w))>>20);int across=flat_long_(less(by_,had));if(across>60*PER_MM){c.y=c.y+((across/5*w)>>10)*(1024-w)/256;}f[k].by_=c;}if(j>e){break;}was=z;had=f[z].by_;j=z+1;}
+            for(int k=i;k<=e;k+=1){P3 d=f[k].by_;Rig r=rigged(b,l[k]);if(r.pelvis.o.y<UPRIGHT_*PER_MM){d.x=0;d.z=0;}if(f[k].low<0){d.y=-f[k].low;}if(m_abs(d.x)+m_abs(d.y)+m_abs(d.z)>PER_MM){P3 a=r.foot[s].o;P3 knee=less(r.shin[s].o,partly_to(r.thigh[s].o,a,512));P3 pole=one_long(p3(knee.x+(r.pelvis.z.x>>14),knee.y+(r.pelvis.z.y>>14),knee.z+(r.pelvis.z.z>>14)));leg_to_(b,l[k],s,p3(a.x+d.x,a.y+d.y,a.z+d.z),pole);}}
+            i=e+1;}}}
