@@ -14,7 +14,7 @@ export const int PAGE_BONES=25;
 const int IS_CLOTH=12;const int IS_SKIN=13;const int IS_CAMO=19;const int IS_HAIR=20;const int IS_EYE=21;const int IS_BOOT=17;
 export struct Role_ { int who;bool she;int tall;int kg;int age;int fit;int melanin;int place;int cut;int hair;int eyes;int shirt;int trousers;int boot;int web;int seed; }
 export Role_ role_(int i){
-    Role_ p=new Role_{who:i,she:false,tall:1810,kg:86,age:35,fit:760,melanin:215,place:EUROPE_NORTH,cut:SHORT,hair:0x3A2A20,eyes:0x5E7A82,shirt:0x59604A,trousers:0x5E5C46,boot:0x4A3826,web:0x3E3D2E,seed:41};
+    Role_ p=new Role_{who:i,she:false,tall:1810,kg:86,age:35,fit:760,melanin:215,place:EUROPE_NORTH,cut:CROP,hair:0x3A2A20,eyes:0x5E7A82,shirt:0x59604A,trousers:0x5E5C46,boot:0x4A3826,web:0x3E3D2E,seed:41};
     if(i==1){p.she=true;p.tall=1690;p.kg=64;p.age=33;p.fit=720;p.melanin=390;p.place=NORTH_AFRICA;p.cut=BUN;p.hair=0x1A1310;p.eyes=0x4A3020;p.seed=118;p.shirt=0x5C6350;p.trousers=0x5A5945;}
     if(i==2){p.tall=1830;p.kg=90;p.age=29;p.melanin=700;p.place=POLYNESIA;p.cut=CROP;p.hair=0x15100E;p.eyes=0x33211A;p.seed=77;}
     if(i==3){p.she=true;p.tall=1665;p.kg=60;p.age=26;p.fit=700;p.melanin=140;p.place=EUROPE_NORTH;p.cut=BUN;p.hair=0x6A4326;p.eyes=0x66805C;p.seed=203;}
@@ -61,7 +61,7 @@ void shared_out_(List<int> l,int o,int b,int w){
 void fitted_(Physique b,Rig r,Borne_ e){List<int> p=e.f.pos;Sharer s=sharer(b,r);int per=PER_MM*(b.tall*1000/1750)/1000;
     for(int i=0;i<p.len();i+=3){P3 v=p3(p[i],p[i+1],p[i+2]);
         // The cap of a sleeve sits on the shoulder and does not puff.
-        for(int side=0;side<2;side+=1){P3 a=r.upper[side].o;P3 h=r.chest.back(v);P3 j=r.chest.back(a);int out_=h.x-j.x;if(side==1){out_=-out_;}int d=far_apart(v,a);int most=61*per;if(d<most||d>220*per||h.y<j.y-110*per){continue;}int by=m_clamp((out_+45*per)*1000/(60*per),0,1000)*m_clamp((h.y-j.y+110*per)*1000/(60*per),0,1000)/1000;int now=d-(d-most)*by*84/100000;v=partly_to(a,v,now*1024/d);p[i]=v.x;p[i+1]=v.y;p[i+2]=v.z;}
+        for(int side=0;side<2;side+=1){P3 a=r.upper[side].o;P3 h=r.chest.back(v);P3 j=r.chest.back(a);int out_=h.x-j.x;if(side==1){out_=-out_;}int d=far_apart(v,a);int most=(60-m_clamp((h.y-j.y)*24/m_max(d,1),0,24))*per;if(d<most||d>220*per||h.y<j.y-110*per){continue;}int by=m_clamp((out_+45*per)*1000/(60*per),0,1000)*m_clamp((h.y-j.y+110*per)*1000/(60*per),0,1000)/1000;int now=d-(d-most)*by*84/100000;v=partly_to(a,v,now*1024/d);p[i]=v.x;p[i+1]=v.y;p[i+2]=v.z;}
         P3 as_=v;P3 best=v;int near=1<<40;int want=0;bool on=false;
         for(int side=0;side<2;side+=1){for(int k=0;k<4;k+=1){P3 a=r.upper[side].o;P3 c=r.fore[side].o;int wide=72;int end_=64;if(k==1){a=c;c=r.hand[side].o;wide=64;end_=45;}if(k==2){a=r.thigh[side].o;c=r.shin[side].o;wide=100;end_=80;}if(k==3){a=r.shin[side].o;c=r.foot[side].o;wide=80;end_=62;}
             int l=far_apart(a,c);int t=dot_(less(v,a),one_long(less(c,a)));if(k%2==0&&t<l*36/100){continue;}int u=m_clamp(t,0,l);P3 at_=partly_to(a,c,u*1024/l);int d=far_apart(v,at_);if(d<near){near=d;best=at_;want=(wide+(end_-wide)*u/l)*per;on=d<230*per;if(k%2==0){int soft_=m_clamp((t-l*36/100)*1000/(l*24/100),0,1000);want=want+(m_max(d,want)-want)*(1000-soft_)/1000;}}}}
@@ -106,7 +106,9 @@ export Pack bodied(Laid_ q,int how){Drawn_ d=drawn_together_();Look_ k=new Look_
         List<int> to=new List<int>(n,-1);List<int> kind=new List<int>(n,0);for(int t=0;t<f.of_.len();t+=1){for(int j=0;j<3;j+=1){kind[f.tri[t*3+j]]=f.of_[t];}}
         for(int v=0;v<n;v+=1){int o=v*3;if(how==2&&(piece_is_head_(i,face)||!on_arm_(w,v*PAGE_BONES))){continue;}P3 p=q.settle(turned_(p3(c.pos[o],c.pos[o+1],c.pos[o+2])),w,v*PAGE_BONES);if((matter==OF_SKIN&&i!=face&&hidden_(p))||(matter==OF_CLOTH&&p.y>1458*PER_MM&&m_abs(p.z)<82*PER_MM)){continue;}P3 m=turned_(p3(c.nor[o],c.nor[o+1],c.nor[o+2]));Stock_ s=f.parts[kind[v]];
             seen_as(q.paints,k,s,f.grain[o],f.grain[o+1],f.grain[o+2],f.pos[o],f.pos[o+1],f.pos[o+2],f.pos[o],f.pos[o+1],f.pos[o+2],40,true);int stuff=IS_CLOTH;if(matter==OF_CLOTH&&camo){stuff=IS_CAMO;}if(matter==OF_SKIN){stuff=IS_SKIN;}if(matter==OF_EYEBALL||matter==OF_TOOTH){stuff=IS_EYE;}if(matter==OF_RUBBER||matter==OF_PLAIN){stuff=IS_BOOT;}
-            int g=grid_(how,matter,i,p,face);int x=d.corner(i,square_(p.x,g),square_(p.y,g),square_(p.z,g),stuff);to[v]=x;d.add(x,p,m,q.light(k.r),q.light(k.g),q.light(k.b),w,v*PAGE_BONES);}
+            // A shirt under the shirt, as high as the root of the neck and lower in front; and no pale laces.
+            int own=i;int red=q.light(k.r);int green=q.light(k.g);int blue=q.light(k.b);if(matter==OF_SKIN&&i!=face&&p.y>1200*PER_MM&&p.y<1446*PER_MM+p.x/4){own=i+50;stuff=IS_CLOTH;red=46;green=48;blue=40;}if(stuff==IS_BOOT&&red>150){red=62;green=54;blue=44;}
+            int g=grid_(how,matter,i,p,face);int x=d.corner(own,square_(p.x,g),square_(p.y,g),square_(p.z,g),stuff);to[v]=x;d.add(x,p,m,red,green,blue,w,v*PAGE_BONES);}
         for(int t=0;t<f.tri.len();t+=3){int a=to[f.tri[t]];int b=to[f.tri[t+1]];int c2=to[f.tri[t+2]];if(a>=0&&b>=0&&c2>=0){d.face(a,b,c2);}}
         if(i==face&&how!=2){worn_on_head_(q,d,f,c,w,how);}}
     Pack p=pack(1);p.unit=4;d.into(p);return p;}

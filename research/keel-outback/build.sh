@@ -18,7 +18,7 @@ python3 -m ziglang cc -target wasm32-wasi -mexec-model=reactor -O2 -w -I $L -I b
 now=$(cksum < build/outback-people.c)
 if [ "$(cat build/outback-people.sum 2>/dev/null)" != "$now" ]; then
   cc -O2 -w -std=gnu11 -Iruntime build/outback-people.c -o build/outback-people -lm
-  one() { python3 -I -S bin/capstan-launch build/outback-people "$1" 1800 > "build/outback-people-$1.txt"; }
+  one() { python3 -I -S bin/capstan-launch build/outback-people "$1" 2200 > "build/outback-people-$1.txt"; }
   for four in "0 1 2 3" "4 5 6 7" "8"; do jobs_=; for i in $four; do one "$i" & jobs_="$jobs_ $!"; done; for j in $jobs_; do wait "$j"; done; done
   echo "$now" > build/outback-people.sum
 fi
