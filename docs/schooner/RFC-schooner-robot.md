@@ -1,6 +1,6 @@
 # RFC: Schooner for Robots, and Schooner's Editions
 
-**Status:** draft for David's review. The processor schedule (§4) and the motion gate (§5) are written
+**Status:** draft for David's review; of the decisions in §9, he has approved the restart rule in RB-D3. The processor schedule (§4) and the motion gate (§5) are written
 and tested, and run in kernel mode in QEMU on a simulated clock and arm (§7). Nothing here is proved,
 isolated by hardware or run on a robot.
 **Date:** 2026-12-25
@@ -163,7 +163,7 @@ support, and whether to run it in a sandbox (SF1), is left open.
 |---|---|
 | RB-D1 | One Helm kernel with three editions (devices, television, robot), each a signed configuration and none a fork. |
 | RB-D2 | Only the motion gate can reach a motor. Planning, AI and network programs never can. |
-| RB-D3 | Anyone may stop the robot; only a person may start it again. |
+| RB-D3 | Any program may be given the right to stop the robot; only a person may start it again. **The restart rule was approved by David on 25 December 2026**, as the rule to start with. |
 | RB-D4 | A robot that must balance may hold or lower itself with a small stop controller inside the safety domain before power goes, for at most a fixed time (10 s in the code). Without one, such a robot falls when it stops. The gate can only halt joints today. |
 
 [menlo]: https://developer.arm.com/community/arm-community-blogs/b/internet-of-things-blog/posts/rethinking-humanoid-control-how-menlo-research-built-asimov-s-real-time-motion-stack-on-arm
