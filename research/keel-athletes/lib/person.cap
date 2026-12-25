@@ -33,7 +33,8 @@ export struct Athlete { Physique b;Countenance l;Stance pose;int cut;int hair;in
     }
 }
 // The part of a cast that is a head (0) or a hand (1 left, 2 right), or everything but that part.
-export Cast trimmed_by(Cast s,Rig r,int which,bool rest,int per){List<int> g=new List<int>();At_ a=r.neck;P3 mid=r.head.o;int at_=34*per;int far=172*per;if(which>0){a=r.hand[which-1];mid=a.put(0,-80*per,0);at_=12*per;far=150*per;}
+export Cast trimmed_by(Cast s,Rig r,int which,bool rest,int per){List<int> g=new List<int>();At_ a=r.neck;P3 mid=r.head.o;int at_=34*per;int far=172*per;if(rest){at_+=5*per;}       // the two meet with a little to spare, or their edges leave pinholes
+    if(which>0){a=r.hand[which-1];mid=a.put(0,-80*per,0);at_=12*per;far=150*per;}
     for(int i=0;i<s.near.len();i+=1){P3 p=p3(s.f.pos[i*3],s.f.pos[i*3+1],s.f.pos[i*3+2]);P3 q=a.back(p);int v=0;if(which==0){v=at_-q.y;}else{v=q.y-at_;}v=m_max(v,far_apart(p,mid)-far);if(rest){v=-v-1;}g.push(v);}return cut_along(s,g);}
 // What is worn under a shirt is taken away where the shirt lies over it, a little above the shirt's hem.
 export Carved beneath_(Carved f,Felt q,Glade over,P3 up){int n=f.pos.len()/3;List<bool> hid=new List<bool>(n,false);for(int i=0;i<n;i+=1){int x=f.pos[i*3];int y=f.pos[i*3+1];int z=f.pos[i*3+2];hid[i]=covers_(q,over,x,y,z)&&covers_(q,over,x-up.x/1500,y-up.y/1500,z-up.z/1500);}
