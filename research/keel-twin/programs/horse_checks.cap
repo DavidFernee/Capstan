@@ -53,8 +53,12 @@ void pulls_(Vet t,Horse h,Gait g){int d=g.duty(LH)*1000/65536;int first=0;int la
 void still_(Vet t,Horse h){List<int> o=seen_(soft_of(h.posed(h.gaits(millimetres_a_second(0)),0)));t.that(o[0]==0&&o[1]==0&&o[6]==0,"standing, nothing pulls and the gut hangs where it rests");}
 // Standing: a hoof that moves has been picked up first.
 List<int> soles_(Bones b,int leg){List<int> l=new List<int>();for(int f=0;f<4;f+=1){P3 p=sole(b.legs[f],leg);l.push(p.x);l.push(p.y);l.push(p.z);}return l;}
-void stood_still_(Vet t,Horse h,Gait g,int secs){List<int> was=soles_(h.carried(g,0,h.nature.now(0,0)),h.leg);int slid=0;int steps=0;for(int k=1;k<secs*25;k+=1){List<int> l=soles_(h.carried(g,0,h.nature.now(0,k*40)),h.leg);for(int f=0;f<4;f+=1){if(l[f*3+1]<5&&was[f*3+1]<5){slid+=m_abs(l[f*3]-was[f*3])+m_abs(l[f*3+2]-was[f*3+2]);}if(l[f*3+1]>=12&&was[f*3+1]<12){steps+=1;}}for(int i=0;i<12;i+=1){was[i]=was[i]*0+l[i];}}
-    t.that(slid<=4&&steps<=8,h.nature.name+$", standing {secs} seconds: moves a foot {steps} times, and its hooves slide {slid} mm in all");}
+void stood_still_(Vet t,Horse h,Gait g,int secs){List<int> was=soles_(h.carried(g,0,h.nature.now(0,0)),h.leg);List<int> set=new List<int>();for(int i=0;i<12;i+=1){set.push(was[i]);}int slid=0;int steps=0;int grazing=0;
+    for(int k=1;k<secs*25;k+=1){List<int> l=soles_(h.carried(g,0,h.nature.now(0,k*40)),h.leg);for(int f=0;f<4;f+=1){
+            if(l[f*3+1]<5&&was[f*3+1]<5){slid=m_max(slid,m_abs(l[f*3]-set[f*3])+m_abs(l[f*3+2]-set[f*3+2]));}else{set[f*3]=set[f*3]*0+l[f*3];set[f*3+2]=set[f*3+2]*0+l[f*3+2];}
+            if(l[f*3+1]>=12&&was[f*3+1]<12){if(h.nature.cropping_(k*40)>=0){grazing+=1;}else{steps+=1;}}}
+        for(int i=0;i<12;i+=1){was[i]=was[i]*0+l[i];}}
+    t.that(slid<=2&&steps<=8,h.nature.name+$", standing {secs} seconds: moves a foot {steps} times, and {grazing} more to graze, and no hoof is ever {slid+1} mm from where it was set down");}
 // No leg goes into the body it hangs from: how much of the forearm and gaskin the barrel hides, without the legs' own flesh, thousandths.
 int buried_(Flesh f,List<int> barrel,P3 a,P3 b){List<int> none_=new List<int>();int n=0;for(int i=0;i<=40;i+=1){P3 p=p_mix(a,b,i,40);if(f.far(barrel,none_,p.x*F,p.y*F,p.z*F)<0){n+=1;}}return n*1000/41;}
 int bury_(Horse h,Bones b,Roots r){Flesh f=fleshed(h,b,r);List<int> all=f.every_of(1);List<int> l=new List<int>();for(int i=0;i<all.len();i+=1){int t=f.l[all[i]+13];if(t==1||t==2){l.push(all[i]);}}int most=0;for(int k=0;k<4;k+=1){Leg q=b.legs[k];most=m_max(most,buried_(f,l,q.b,q.c));}return most;}
