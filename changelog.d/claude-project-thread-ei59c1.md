@@ -10,3 +10,5 @@
 - Research prototype: seventeen more ships in Australia join the tall ships, twenty-four in all: One and All, Windeward Bound, Young Endeavour, Southern Swan,
   Julie Burgess, Rhona H, Yukon, Derwent Hunter, South Passage, Coral Trekker, Norfolk, Amity,
   Polly Woodside, City of Adelaide, Falie, May Queen and Solway Lass. Lengths follow published figures; spars, decks and colours are by eye.
+- Research prototype: ten of Britain's ships join the tall ships, thirty-four in all: Cutty Sark (every mast and yard at its published length), Glenlee, Discovery,
+  HMS Gannet, Tenacious, Pelican of London, Golden Hinde, Matthew, HMS Trincomalee and HMS Warrior. British ships fly their own ensigns, and steamers have funnels.
