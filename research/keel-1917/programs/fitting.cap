@@ -1,8 +1,11 @@
-// fitting WHO        fits figure-WHO.csv (programs/sitters.cap) to his own horse, bent forward for the gallop, and writes man-WHO.csv for programs/ground.cap. Both where it is started; WHO as 00 to 11
+// fitting WHO MMS FROM MANY        fits going-00.csv and so on (programs/gallopers.cap) to the horse at the same moments of its stride, and writes man-00-0.csv, -1 and -2, each with
+// fewer corners than the last, for programs/ground.cap. All where it is started.
+int number_(Tainted a,int most){if(let v=validate_int(a)){if(v>=0&&v<=most){return v;}}return -1;}
 int main(){
-    List<Tainted> a=args(1,2,2);if(a.len()!=1){return 2;}int who=-1;if(let v=validate_int(a[0])){who=v;}if(who<0||who>=TROOP){return 2;}
-    if(let dir=host_start_directory("read,write,create")){if(let from=validate_path($"figure-{who/10}{who%10}.csv")){if(let to=validate_path($"man-{who/10}{who%10}.csv")){Roots root=roots();
-        match(figure_in(dir,from)){case NoFigure(why){println(why);return 3;}case Seated(f){return said_(dir,to,man_for(trooper(who,root),root,f),who);}}}}}
-    return 1;
-}
-int said_(Directory dir,RelPath to,Figure f,int who){println($"{who}: {f.corners} corners, brought out of his horse by {f.moved} mm at most");if(dir_write_csv(dir,to,written(f))==0){return 0;}return 4;}
+    List<Tainted> a=args(4,5,12);if(a.len()!=4){return 2;}int who=number_(a[0],TROOP-1);int mms=number_(a[1],16000);int from=number_(a[2],MOMENTS-1);int many=number_(a[3],MOMENTS);if(who<0||mms<1000||from<0||many<1){return 2;}
+    if(let dir=host_start_directory("read,write,create")){Roots root=roots();return all_of(dir,trooper(who,root),root,mms,from,many);}return 1;}
+int all_of(Directory dir,Horse h,Roots root,int mms,int from,int many){int worst=0;for(int i=from;i<m_min(from+many,MOMENTS);i+=1){
+        if(let p=validate_path($"going-{i/10}{i%10}.csv")){match(figure_in(dir,p)){case NoFigure(why){println(why);return 3;}case Seated(f){int by=kept(dir,man_for(h,at_moment(h,gait_at(h,mms),i),root,f),i);if(by<0){return 4;}worst=m_max(worst,by);}}}}
+    println(h.nature.name+$": brought out of the horse by {worst} mm at most");return 0;}
+Bones at_moment(Horse h,Gait g,int i){return h.posed(g,i*65536/MOMENTS);}
+int kept(Directory dir,Figure f,int i){int bad=0;for(int less=0;less<3;less+=1){Figure now=f;if(less==1){now=fewer(f,11);}if(less==2){now=fewer(f,30);}if(let to=validate_path($"man-{i/10}{i%10}-{less}.csv")){if(dir_write_csv(dir,to,written(now))!=0){bad=1;}}}if(bad>0){return -1;}return f.moved;}
