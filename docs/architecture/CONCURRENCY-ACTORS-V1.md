@@ -1,0 +1,237 @@
+# Actors v1: surface and semantics
+
+**Status:** design, step S1 of the
+[concurrency plan](../proposals/CONCURRENCY-IMPLEMENTATION-PLAN.md). Capstan has no actors yet. This
+document makes David's decisions D1 to D29 (plan §5.1 and §5.4) exact enough to implement and test.
+Where it goes beyond them, §10 says so. Two points in §11 are for David.
+
+The rules in §§4 to 7 and 9 are run by a bounded reference machine,
+[`verification/actor_machine.cap`](../../verification/actor_machine.cap) (step S2). §12 says what that
+does and does not show.
+
+## 1. Terms
+
+- **Actor:** a record with its own fields, its own heap and one mailbox. Only its own constructor and
+  behaviours can name its fields.
+- **Handler:** one run of a constructor or a behaviour, for one message. A handler runs to its end
+  before the same actor starts another.
+- **Message:** the arguments of a send, an answer, a notice, a timer event or an I/O completion.
+- **Hops:** a number each message carries. It bounds how long a chain of messages can grow.
+- **Steps:** a count each handler starts with. It bounds how long one handler runs.
+- **Quiet:** no handler is running and no message is queued.
+
+## 2. Declarations
+
+```capstan
+actor struct Counter {
+    int total;
+    Link<Printer> out;
+
+    new(int start, Link<Printer> printer) { total = start; out = printer; }
+
+    behaviour add(int n) { total += n; }
+    behaviour report(Reply<int> r) { r.answer(total); }
+}
+```
+
+1. `actor` is a struct modifier, beside `linear` and `lockable`; `behaviour` declares a method that
+   runs only as a handler. An actor has exactly one `new`. A behaviour returns nothing.
+2. A field is named only inside the actor's own constructor, behaviours and ordinary methods.
+   Ordinary methods are called only from inside the actor.
+3. `this` may be used to reach a field or an ordinary method. It cannot be stored, captured in a value
+   that outlives the handler, passed, returned or sent.
+4. A behaviour cannot be called. It is reached by a send, an answer, a notice, a timer or a completion.
+5. Every constructor and behaviour parameter is Static, Copy or Move in the sendable classification
+   (`docs/SPEC.md`). A NotSendable parameter is an error.
+6. Nothing that may block is reachable from a constructor or behaviour, and none reads a constant that
+   is not Static (`docs/SPEC.md`, "the blocks effect" and "constants confined"). Actor Main's
+   constructor has the exceptions stated there.
+7. A program has either `int main()` or `actor struct Main`, never both. Stage 0 refuses actors.
+
+## 3. Linear runtime values
+
+Each is used exactly once on every path. None can be copied, and none is a user type.
+
+| Type | Stands for | Ways to use it up |
+|---|---|---|
+| `Link<A>` | a pool of credits for one actor | move it, `release()` |
+| `Credit<A>` | the right to put one message in A's mailbox | a send, `give_back()` |
+| `Reply<T>` | the duty to answer one request | `answer(value)`, `refuse()` |
+| `Budget` | the right to create actors, with their heap and slots | a spawn, `give_back()`, move it |
+
+`link.credit()`, `link.split(k)` and `link.notify()` borrow the link. `budget.take(...)` borrows the
+budget and returns a smaller one, or none if it holds too little.
+
+## 4. Links and credits
+
+1. A spawn returns the only `Link` for the new actor, holding one credit for each mailbox slot.
+2. `link.credit()` takes a credit out of the pool, or gives `none` when the pool is empty.
+   `link.split(k)` moves `k` credits into a new link for the same actor, or gives `none`.
+3. **A credit always goes back to the link it came from,** wherever that link now is: when the handler
+   of its message ends, on `give_back()`, or when its message is dropped by a stopping actor. If that
+   link has been released, the credit retires: it stops existing.
+4. A link cannot be released or moved while its holder has credits from it in hand.
+5. `link.notify()` is allowed when the pool is empty. It asks for one `credit_returned` message when
+   the next credit comes back. The slot for that message belongs to the link, so it is always free.
+   Moving or releasing the link cancels the request.
+
+## 5. Messages
+
+### 5.1 Sending
+
+`c.add(5)` consumes the credit `c` and has one linear outcome that must be matched:
+
+- `Sent`: the message is queued.
+- `Refused(credit, kept, why)`: nothing was queued. The credit comes back, and `kept` holds the
+  message's Move arguments. The sender still has everything it would have copied.
+
+`why` is the first of these that applies, so the same state always gives the same answer:
+
+| Reason | When |
+|---|---|
+| `NoReplySlot` | the message makes a request and the sender has no reply slot left (§5.3) |
+| `Stopped` | the receiver has stopped |
+| `HopsSpent` | the sending handler has no hops left |
+| `MessageTooLarge` | the copy would not fit in the receiver's whole heap quota |
+| `ReceiverHeapFull` | the copy does not fit in what is left of it now |
+
+The copy's size is reserved against the receiver's quota before anything is queued. The queued message
+carries one hop fewer than the handler that sent it. A send is one atomic step: no other actor sees
+part of it.
+
+### 5.2 Order
+
+Messages from one sender to one receiver start in the order they were sent. Nothing is promised about
+the order between different senders.
+
+### 5.3 Requests
+
+1. `reply_to(got_total)` may be written only as an argument of a send. It names one of the sender's own
+   behaviours, which takes an `Answer<T>`: `Value(v)` or `Refused(why)`.
+2. It takes one of the sender's reply slots. With none left, the send is refused with `NoReplySlot`. If
+   the send is refused for another reason, the runtime gives the slot back.
+3. `answer` and `refuse` queue one message in that slot, so they always have room in the mailbox. An
+   answer that does not fit in the requester's heap arrives as `Refused(ReceiverHeapFull)`.
+4. A handler with no hops left can still answer or refuse, and the message then also has none. The
+   request paid for it. This cannot run on for ever, because a handler with no hops cannot make
+   another request.
+5. An answer to an actor that has stopped is dropped and its slot given back.
+
+## 6. An actor's life
+
+### 6.1 Spawning
+
+`spawn Counter(0, link) with b` consumes the budget `b` and gives `Spawned(Link<Counter>)` or
+`Refused(Budget, kept, why)`. A refusal creates nothing. **A spawn needs a hop, like a send.** The
+constructor runs as the new actor's first message, with one hop fewer than the handler that spawned
+it. Anything sent to the new actor queues behind it.
+
+### 6.2 Stopping
+
+`stop()` ends the handler and the actor. On every path to it, the checker requires that the actor's
+linear fields and locals are used up. The runtime then empties the mailbox, using up each linear value
+in it: credits go back to their links, a `Reply` is refused with `Stopped`, a `Link` is released, a
+`Budget` is given back, a host authority is closed and a `Secret` is wiped. Its timers are cancelled.
+
+### 6.3 Actors nothing can reach
+
+An actor other than Main is **unreachable** when it is idle and has no message, no timer, no pending
+I/O and no answer to come, and no link to it exists. Nothing can ever run it again. The runtime stops
+it, using up its linear fields as §6.2 does for a mailbox. *This is proposed and is David's to decide
+(§11).*
+
+### 6.4 Giving back the budget
+
+A stopped actor's heap is freed at once. Its record, and its place in the spawn budget, are given back
+only when no link to it is left and no answer to it is still to come. They go to the actor that spawned
+it, or to that actor's own spawner if it has gone.
+
+## 7. Bounds
+
+1. **Steps.** Every loop back-edge, function entry and runtime operation costs a step. Running out is a
+   trap.
+2. **Hops.** Input, network events, I/O completions and timer events start with the full budget. A
+   send, a spawn and a notice carry one fewer than the handler that caused them, and are refused at
+   zero. So without outside input, all work ends.
+3. **Scheduling.** At most one worker runs an actor at a time. A worker handles at most one batch of
+   messages from an actor before it moves on.
+4. **Timers.** A timer takes one of the actor's I/O slots. It has a minimum period, so timers cannot
+   renew hops faster than time passes (D28).
+5. **Heap.** An actor that allocates past its own quota, after a collection, traps. A sender can only
+   ever cause a refusal.
+
+The starting values are those of D21, to be measured when P4 exists. The minimum timer period is
+proposed as 1 millisecond, on the same terms.
+
+## 8. Starting and ending
+
+1. Actor Main's constructor takes one parameter, the program's `Budget`. It gets host authorities from
+   the issuers that `main` uses today. It runs with a full hop budget.
+2. **A trap in any actor stops the whole program** (D3).
+3. The program ends when it is quiet and no timer or I/O is pending. Its status is the one Main set
+   with `set_exit_status(n)`, or 0.
+4. If the program would end while a request is still unanswered, it stops with an error (CWE-833) that
+   names the requester and the holder of the `Reply`. *This is proposed (§11).*
+5. With `CAPSTAN_SCHED_SEED` set, one worker runs, and the seed chooses the next actor and the order of
+   completions. The same program, inputs and seed give the same run.
+
+## 9. Laws
+
+These hold after every step. They are what the runtime is tested against.
+
+1. **Credits.** For each actor, credits in links, in hand, on queued messages, on the message being
+   handled and retired add up to its mailbox slots. So a mailbox never overflows.
+2. **Replies.** Each reply slot in use is matched by exactly one `Reply` or one queued answer.
+3. **Heap.** Memory used and reserved never exceeds an actor's quota.
+4. **Budget.** Unused budget and existing actor records add up to what Main was given.
+5. **Work.** Every step that is not outside input lowers a finite measure of the work left.
+6. **Isolation.** No pointer leads from one actor's heap into another's. *The machine has no pointers,
+   so this law is for G1 and P3.*
+
+## 10. What this adds to the plan
+
+Writing the rules out showed places where the plan was silent or where following it literally would
+break one of its own promises. Each is filled here in the way the governing rule requires.
+
+| Gap in the plan | What would go wrong | Rule |
+|---|---|---|
+| Hops are charged for sends only | two actors that spawn each other and stop would run for ever | a spawn costs a hop (§6.1) |
+| A `credit_returned` notice has no stated hops | with full hops, two actors could wake each other for ever | it carries one fewer than the handler that asked (§7) |
+| "Hops strictly decrease" is false for refusals at zero hops | the termination argument (G4) has a hole | the request pays for its answer (§5.3) |
+| Messages left in a stopped actor's mailbox | their replies, credits and budgets would be lost | stopping uses each one up (§6.2) |
+| The budget returns at `stop()` | records kept alive by old links would no longer be counted | it returns when nothing names the actor (§6.4) |
+| Credit conservation (G2) has no term for released links | the law is false as written | credits can retire (§4) |
+| No way to give up an unused `Credit`, `Link` or `Budget` | a linear value with no way to use it up | `give_back()` and `release()` (§3) |
+| Main's parameter, and how it sets the exit status | not stated | §8 |
+
+## 11. Open points
+
+1. **Unreachable actors (§6.3).** D22 says an actor ends only by `stop()`. Then one whose last link is
+   released keeps its heap and its place in the budget until the program ends, and a long-running
+   server can leak until every spawn is refused. The proposal stops such an actor. It needs no search,
+   only counts the runtime already keeps. It does not find a group of actors that only link to one
+   another; that still needs the collector D22 rejected.
+2. **Requests never answered (§8.4).** Linearity forces a `Reply` to be used up, but an actor may keep
+   it in a field for ever. The reference machine reaches such states, so the class can be expressed.
+   The proposal makes it a safe stop at the end of the program. A server that never becomes quiet would
+   not notice.
+
+A refusal also tells a sender whether a receiver is full or stopped. That is a channel between actors,
+and noninterference is not claimed (plan §4.7).
+
+## 12. What the reference machine shows
+
+It explores every reachable state of small systems and checks laws 1 to 5 on each. A handler may take
+any allowed action in any order, so each scenario covers every handler that uses that scenario's
+actions. It also removes seven rules one at a time and checks that a law then fails, and removes the
+rule of §6.3 and checks that unreachable actors appear.
+
+- **Bounds:** three actors, three links, one or two mailbox slots, one reply slot, up to three hops, up
+  to five steps and two outside events. Every scenario finishes; one that hit its limit would fail.
+- **Left out:** heap quotas drawn from the budget, refused spawns, `kept` values, I/O slots, batches,
+  `Budget` values in messages, and memory itself.
+- **Not a proof:** it is a check of these rules within those bounds. It says nothing about a compiler
+  or a runtime until P4 is tested against it.
+
+The November task and channel models stay in the test run for now. The plan retires them in a separate
+change.

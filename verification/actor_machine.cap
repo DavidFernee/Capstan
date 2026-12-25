@@ -1,0 +1,898 @@
+// Bounded reference machine for actors (step S2 of the concurrency plan).
+//
+// The rules it runs are docs/architecture/CONCURRENCY-ACTORS-V1.md, whose section numbers are
+// cited below. This is an executable model, not the runtime, and Capstan has no actors yet: a
+// passing run is a bounded check of the rules, not a proof and not a claim about any program.
+//
+// A handler's program is not fixed. A running actor may take any action its hops, steps and
+// linear values allow, in any order, so exploring the machine explores every handler that uses
+// the scenario's actions within its bounds. Exploration is breadth first over complete states;
+// it fails closed when it reaches its state limit.
+//
+// On every state the explorer checks am_fault (conservation and bounds). On every transition that
+// is not an external event it checks that am_work strictly falls, which is why the machine
+// cannot run for ever without outside input. The am_break_* scenarios each remove one rule and
+// must be caught, so the checks are known to bite.
+
+const int AM_ABSENT = 0;
+const int AM_IDLE = 1;
+const int AM_RUNNING = 2;
+const int AM_STOPPED = 3;
+
+const int AM_NEW = 0;       // the constructor's arguments
+const int AM_CALL = 1;      // a send; holds the credit it was sent with
+const int AM_ANSWER = 2;    // an answer or a refusal, in the requester's reply slot
+const int AM_NOTICE = 3;    // credit_returned, in the link's own slot
+const int AM_EVENT = 4;     // a timer firing, in the timer's own slot
+
+const int AM_LINK_NONE = 0;
+const int AM_LINK_HELD = 1;
+const int AM_LINK_SENT = 2;     // inside a queued message
+const int AM_LINK_RELEASED = 3; // given up; its outstanding credits retire as they come back
+
+// Actions a scenario may allow.
+const int AM_DO_SEND = 1;
+const int AM_DO_REQUEST = 2;
+const int AM_DO_SPLIT = 4;
+const int AM_DO_RELEASE = 8;
+const int AM_DO_NOTIFY = 16;
+const int AM_DO_SPAWN = 32;
+const int AM_DO_STOP = 64;
+const int AM_DO_MOVE_LINK = 128;
+const int AM_DO_TIMER = 256;
+
+// Rules a scenario may break.
+const int AM_RULES_KEPT = 0;
+const int AM_BREAK_NOTICE_HOPS = 1;
+const int AM_BREAK_SPAWN_HOPS = 2;
+const int AM_BREAK_STOP_DRAIN = 3;
+const int AM_BREAK_EARLY_RECLAIM = 4;
+const int AM_BREAK_EARLY_CREDIT = 5;
+const int AM_BREAK_NO_RESERVATION = 6;
+const int AM_BREAK_REFUSAL_EATS_CREDIT = 7;
+const int AM_BREAK_ORPHANS_STAY = 8;
+
+struct AmConfig {
+    int actors;       // actor records, actor Main included
+    int links;        // link records
+    int slots;        // mailbox slots of each spawned actor
+    int reply_slots;
+    int quota;        // heap units of each actor
+    int hops;         // the full hop budget
+    int steps;        // the step budget of one handler
+    int budget;       // actors Main may cause to exist
+    int workers;
+    int events;       // external events the environment may produce
+    int actions;
+    int broken;
+}
+
+struct AmMessage {
+    int kind;
+    int credit;       // the link the credit came from, or -1
+    int hops;
+    int size;
+    int reply_to;     // the actor whose Reply it carries, or -1
+    int carries;      // the Link it carries, or -1
+}
+
+struct AmActor {
+    int status;
+    int parent;
+    int budget;
+    int retired;      // credits for this actor that no longer exist
+    int used;
+    int reserved;
+    int waiting;      // reply slots in use
+    bool timer;
+    int hops;         // of the message being handled
+    int steps;
+    int size;
+    int credit;
+    List<int> owes;   // Reply values held, by requester
+    List<AmMessage> queue;
+}
+
+struct AmLink {
+    int state;
+    int target;
+    int owner;
+    int free;
+    int hand;
+    int notice;       // hops of the registered credit_returned message, or -1
+}
+
+struct AmState {
+    int events;
+    List<AmActor> actors;
+    List<AmLink> links;
+}
+
+struct AmReport {
+    bool complete;
+    string fault;
+    int states;
+    int quiet;        // states with nothing left to run
+    int unanswered;   // quiet states in which a request can never be answered
+    int orphans;      // quiet states holding an actor nothing can ever reach
+    int refused;      // sends refused
+    int reclaimed;    // actor records returned to a budget
+}
+
+// ---- States ---------------------------------------------------------------------------------
+
+AmActor am_no_actor(AmConfig cfg) {
+    return new AmActor{
+        status: AM_ABSENT, parent: 0, budget: 0, retired: 0, used: 0, reserved: 0, waiting: 0,
+        timer: false, hops: 0, steps: 0, size: 0, credit: -1,
+        owes: new List<int>(cfg.actors, 0), queue: new List<AmMessage>()
+    };
+}
+
+AmLink am_no_link() {
+    return new AmLink{state: AM_LINK_NONE, target: 0, owner: 0, free: 0, hand: 0, notice: -1};
+}
+
+// Actor Main is running its constructor with a full hop budget (section 8).
+AmState am_start(AmConfig cfg) {
+    AmState s = new AmState{
+        events: cfg.events, actors: new List<AmActor>(), links: new List<AmLink>()
+    };
+    for (int i = 0; i < cfg.actors; i += 1) { s.actors.push(am_no_actor(cfg)); }
+    for (int i = 0; i < cfg.links; i += 1) { s.links.push(am_no_link()); }
+    AmActor root = s.actors[0];
+    root.status = AM_RUNNING;
+    root.budget = cfg.budget;
+    root.hops = cfg.hops;
+    root.steps = cfg.steps;
+    return s;
+}
+
+AmState am_copy(AmState s) {
+    AmState n = new AmState{
+        events: s.events, actors: new List<AmActor>(), links: new List<AmLink>()
+    };
+    for (int i = 0; i < s.actors.len(); i += 1) {
+        AmActor a = s.actors[i];
+        List<int> owes = new List<int>();
+        for (int j = 0; j < a.owes.len(); j += 1) { owes.push(a.owes[j]); }
+        // Messages are never changed after they are queued, so the copy may share them.
+        List<AmMessage> queue = new List<AmMessage>();
+        for (int j = 0; j < a.queue.len(); j += 1) { queue.push(a.queue[j]); }
+        n.actors.push(new AmActor{
+            status: a.status, parent: a.parent, budget: a.budget, retired: a.retired,
+            used: a.used, reserved: a.reserved, waiting: a.waiting, timer: a.timer,
+            hops: a.hops, steps: a.steps, size: a.size, credit: a.credit,
+            owes: owes, queue: queue
+            });
+    }
+    for (int i = 0; i < s.links.len(); i += 1) {
+        AmLink l = s.links[i];
+        n.links.push(new AmLink{
+            state: l.state, target: l.target, owner: l.owner, free: l.free, hand: l.hand,
+            notice: l.notice
+            });
+    }
+    return n;
+}
+
+// Every field of the state, each behind a separator, so two states share a key only if equal.
+string am_key(AmState s) {
+    List<string> k = new List<string>();
+    k.push($"{s.events}");
+    for (int i = 0; i < s.actors.len(); i += 1) {
+        AmActor a = s.actors[i];
+        k.push($"a{a.status},{a.parent},{a.budget},{a.retired},{a.used},{a.reserved}");
+        k.push($"{a.waiting},{a.timer},{a.hops},{a.steps},{a.size},{a.credit}");
+        for (int j = 0; j < a.owes.len(); j += 1) { k.push($"{a.owes[j]}"); }
+        for (int j = 0; j < a.queue.len(); j += 1) {
+            AmMessage m = a.queue[j];
+            k.push($"m{m.kind},{m.credit},{m.hops},{m.size},{m.reply_to},{m.carries}");
+        }
+    }
+    for (int i = 0; i < s.links.len(); i += 1) {
+        AmLink l = s.links[i];
+        k.push($"l{l.state},{l.target},{l.owner},{l.free},{l.hand},{l.notice}");
+    }
+    return join(k, ";");
+}
+
+int am_less_one(int hops) {
+    if (hops > 0) { return hops - 1; }
+    return 0;
+}
+
+// ---- Runtime steps shared by several actions ------------------------------------------------
+
+// Section 5.3: an answer or a refusal goes into the reply slot reserved by the request. If the
+// requester has stopped, the slot is simply given back.
+void am_answer(AmState s, int requester, int hops) {
+    AmActor r = s.actors[requester];
+    if (r.status == AM_STOPPED) {
+        r.waiting -= 1;
+        return;
+    }
+    r.queue.push(new AmMessage{
+        kind: AM_ANSWER, credit: -1, hops: hops, size: 0, reply_to: -1, carries: -1
+        });
+}
+
+int am_outstanding(AmState s, int link) {
+    int n = s.links[link].hand;
+    for (int i = 0; i < s.actors.len(); i += 1) {
+        AmActor a = s.actors[i];
+        if (a.credit == link) { n += 1; }
+        for (int j = 0; j < a.queue.len(); j += 1) {
+            if (a.queue[j].credit == link) { n += 1; }
+        }
+    }
+    return n;
+}
+
+// Section 4.3: a credit goes back to the link it came from, or retires if that link was released.
+void am_return_credit(AmConfig cfg, AmState s, int link) {
+    AmLink l = s.links[link];
+    if (l.state == AM_LINK_RELEASED) {
+        s.actors[l.target].retired += 1;
+        return;
+    }
+    l.free += 1;
+    if (l.notice >= 0 && l.state == AM_LINK_HELD) {
+        s.actors[l.owner].queue.push(new AmMessage{
+            kind: AM_NOTICE, credit: -1, hops: l.notice, size: 0, reply_to: -1, carries: -1
+            });
+        l.notice = -1;
+    }
+}
+
+void am_release(AmState s, int link) {
+    AmLink l = s.links[link];
+    s.actors[l.target].retired += l.free;
+    l.free = 0;
+    l.notice = -1;
+    l.state = AM_LINK_RELEASED;
+}
+
+// Section 6.2: stopping discharges every linear value the actor or its queue still holds.
+void am_stop(AmConfig cfg, AmState s, int me) {
+    AmActor a = s.actors[me];
+    List<AmMessage> left = a.queue;
+    a.queue = new List<AmMessage>();
+    a.status = AM_STOPPED;
+    a.timer = false;
+    a.hops = 0;
+    a.steps = 0;
+    a.used = 0;
+    a.reserved = 0;
+    a.size = 0;
+    for (int i = 0; i < left.len(); i += 1) {
+        AmMessage m = left[i];
+        if (m.kind == AM_ANSWER) { a.waiting -= 1; }
+        if (m.credit >= 0) { am_return_credit(cfg, s, m.credit); }
+        if (m.carries >= 0) { am_release(s, m.carries); }
+        if (m.reply_to >= 0 && cfg.broken != AM_BREAK_STOP_DRAIN) { am_answer(s, m.reply_to, 0); }
+    }
+    for (int r = 0; r < a.owes.len(); r += 1) {
+        while (a.owes[r] > 0) {
+            a.owes[r] -= 1;
+            am_answer(s, r, 0);
+        }
+    }
+    for (int i = 0; i < s.links.len(); i += 1) {
+        AmLink l = s.links[i];
+        if (l.state == AM_LINK_HELD && l.owner == me) {
+            // Credits in hand retire with the link they came from.
+            s.actors[l.target].retired += l.hand;
+            l.hand = 0;
+            am_release(s, i);
+        }
+    }
+    if (cfg.broken == AM_BREAK_EARLY_RECLAIM && me != 0) {
+        s.actors[a.parent].budget += a.budget + 1;
+        a.budget = 0;
+    }
+}
+
+bool am_linked(AmState s, int target) {
+    for (int i = 0; i < s.links.len(); i += 1) {
+        AmLink l = s.links[i];
+        if (l.state != AM_LINK_NONE && l.target == target) { return true; }
+    }
+    return false;
+}
+
+// Section 6.3: nothing can ever give this actor another message.
+bool am_orphan(AmState s, int i) {
+    AmActor a = s.actors[i];
+    return i != 0 && a.status == AM_IDLE && a.queue.len() == 0 && a.waiting == 0 &&
+        !a.timer && !am_linked(s, i);
+}
+
+// The runtime's own bookkeeping after a transition, to a fixed point: free the records of
+// released links, stop orphans (6.3), and return the record and budget of a stopped actor once
+// nothing names it (6.4).
+int am_settle(AmConfig cfg, AmState s) {
+    int reclaimed = 0;
+    bool again = true;
+    while (again) {
+        again = false;
+        for (int i = 0; i < s.links.len(); i += 1) {
+            if (s.links[i].state == AM_LINK_RELEASED && am_outstanding(s, i) == 0) {
+                s.links[i] = am_no_link();
+                again = true;
+            }
+        }
+        for (int i = 1; i < s.actors.len(); i += 1) {
+            if (cfg.broken != AM_BREAK_ORPHANS_STAY && am_orphan(s, i)) {
+                am_stop(cfg, s, i);
+                again = true;
+            }
+            AmActor a = s.actors[i];
+            if (a.status == AM_STOPPED && a.waiting == 0 && !am_linked(s, i)) {
+                if (cfg.broken != AM_BREAK_EARLY_RECLAIM) {
+                    s.actors[a.parent].budget += a.budget + 1;
+                }
+                for (int j = 1; j < s.actors.len(); j += 1) {
+                    if (s.actors[j].parent == i) { s.actors[j].parent = a.parent; }
+                }
+                s.actors[i] = am_no_actor(cfg);
+                reclaimed += 1;
+                again = true;
+            }
+        }
+    }
+    return reclaimed;
+}
+
+// ---- Checks ---------------------------------------------------------------------------------
+
+// Every conservation law and bound of section 9; "" when all hold.
+string am_fault(AmConfig cfg, AmState s) {
+    int actors = 0;
+    int budget = 0;
+    int running = 0;
+    for (int i = 0; i < s.actors.len(); i += 1) {
+        AmActor a = s.actors[i];
+        budget += a.budget;
+        if (i > 0 && a.status != AM_ABSENT) { actors += 1; }
+        if (a.status == AM_RUNNING) { running += 1; }
+        if (a.status == AM_ABSENT) { continue; }
+
+        int credits = a.retired;
+        int reserved = 0;
+        int calls = 0;
+        int answers = 0;
+        int others = 0;
+        for (int j = 0; j < a.queue.len(); j += 1) {
+            AmMessage m = a.queue[j];
+            reserved += m.size;
+            if (m.hops < 0 || m.hops > cfg.hops) { return "a message's hops are out of range"; }
+            if (m.kind == AM_CALL) { calls += 1; }
+            else if (m.kind == AM_ANSWER) { answers += 1; }
+            else { others += 1; }
+        }
+        for (int j = 0; j < s.links.len(); j += 1) {
+            AmLink l = s.links[j];
+            if (l.state != AM_LINK_NONE && l.target == i) {
+                credits += l.free + am_outstanding(s, j);
+            }
+        }
+        if (i > 0 && credits != cfg.slots) { return "credits are not conserved"; }
+        if (calls > cfg.slots) { return "a mailbox holds more messages than it has slots"; }
+        if (answers > a.waiting || a.waiting > cfg.reply_slots) {
+            return "answers exceed the reply slots reserved for them";
+        }
+        if (others > 2 + cfg.links) { return "a reserved slot was used twice"; }
+        if (a.status != AM_STOPPED) {
+            if (reserved != a.reserved) { return "reserved heap does not match the queue"; }
+            if (a.used + a.reserved > cfg.quota) { return "a message overran the receiver's heap"; }
+        } else if (a.queue.len() > 0) {
+            return "a stopped actor holds messages";
+        }
+
+        // Each reply slot in use is matched by exactly one Reply or answer.
+        int replies = answers;
+        for (int j = 0; j < s.actors.len(); j += 1) {
+            AmActor b = s.actors[j];
+            if (b.status == AM_ABSENT) { continue; }
+            replies += b.owes[i];
+            for (int q = 0; q < b.queue.len(); q += 1) {
+                if (b.queue[q].reply_to == i) { replies += 1; }
+            }
+        }
+        if (replies != a.waiting) { return "a reply was lost or duplicated"; }
+    }
+    if (running > cfg.workers) { return "more actors run than there are workers"; }
+    if (budget + actors != cfg.budget) { return "the spawn budget is not conserved"; }
+    return "";
+}
+
+// The work still possible without outside input (section 7.2). am_message_work(h) covers a
+// message with h hops and everything it can cause; each action pays for what it creates.
+int am_action_work(AmConfig cfg, int hops) {
+    if (hops <= 0) { return 1; }
+    return 3 + am_message_work(cfg, hops - 1) + am_message_work(cfg, 0);
+}
+
+int am_message_work(AmConfig cfg, int hops) {
+    return 2 + cfg.steps * am_action_work(cfg, hops);
+}
+
+int am_work(AmConfig cfg, AmState s) {
+    int reply = am_message_work(cfg, 0) + 1;
+    int work = 0;
+    for (int i = 0; i < s.actors.len(); i += 1) {
+        AmActor a = s.actors[i];
+        if (a.status == AM_RUNNING) { work += 1 + a.steps * am_action_work(cfg, a.hops); }
+        for (int j = 0; j < a.owes.len(); j += 1) { work += a.owes[j] * reply; }
+        for (int j = 0; j < a.queue.len(); j += 1) {
+            AmMessage m = a.queue[j];
+            work += am_message_work(cfg, m.hops);
+            if (m.reply_to >= 0) { work += reply; }
+        }
+    }
+    for (int i = 0; i < s.links.len(); i += 1) {
+        if (s.links[i].notice >= 0) { work += am_message_work(cfg, s.links[i].notice) + 1; }
+    }
+    return work;
+}
+
+// ---- Transitions ----------------------------------------------------------------------------
+
+struct AmMoves {
+    List<AmState> next;
+    List<bool> external;
+    int refused;
+}
+
+// A handler's action: a copy of the state with one step charged (section 7.1).
+AmState am_act(AmState s, int me) {
+    AmState n = am_copy(s);
+    n.actors[me].steps -= 1;
+    return n;
+}
+
+void am_add(AmMoves out, AmState n) {
+    out.next.push(n);
+    out.external.push(false);
+}
+
+bool am_allows(AmConfig cfg, int action) { return (cfg.actions & action) != 0; }
+
+int am_free_link(AmState s) {
+    for (int i = 0; i < s.links.len(); i += 1) {
+        if (s.links[i].state == AM_LINK_NONE) { return i; }
+    }
+    return -1;
+}
+
+int am_free_actor(AmState s) {
+    for (int i = 1; i < s.actors.len(); i += 1) {
+        if (s.actors[i].status == AM_ABSENT) { return i; }
+    }
+    return -1;
+}
+
+// Section 5.1: a send either publishes everything or changes nothing but the step count.
+void am_send(AmConfig cfg, AmMoves out, AmState s, int me, int link, bool request, int carries) {
+    AmState n = am_act(s, me);
+    AmLink l = n.links[link];
+    AmActor to = n.actors[l.target];
+    bool fits = to.used + to.reserved + 1 <= cfg.quota ||
+        cfg.broken == AM_BREAK_NO_RESERVATION;
+    if (n.actors[me].hops == 0 || to.status == AM_STOPPED || !fits) {
+        out.refused += 1;
+        if (cfg.broken == AM_BREAK_REFUSAL_EATS_CREDIT) { l.hand -= 1; }
+        am_add(out, n);
+        return;
+    }
+    int reply_to = -1;
+    if (request) {
+        reply_to = me;
+        n.actors[me].waiting += 1;
+    }
+    if (carries >= 0) {
+        n.links[carries].state = AM_LINK_SENT;
+        n.links[carries].notice = -1;
+    }
+    l.hand -= 1;
+    to.reserved += 1;
+    int credit = link;
+    if (cfg.broken == AM_BREAK_EARLY_CREDIT) {
+        credit = -1;
+        l.free += 1;
+    }
+    to.queue.push(new AmMessage{
+        kind: AM_CALL, credit: credit, hops: n.actors[me].hops - 1, size: 1,
+        reply_to: reply_to, carries: carries
+        });
+    am_add(out, n);
+}
+
+void am_link_actions(AmConfig cfg, AmMoves out, AmState s, int me, int i) {
+    AmLink l = s.links[i];
+    AmActor a = s.actors[me];
+    if (l.free > 0) {
+        AmState n = am_act(s, me);       // link.credit()
+        n.links[i].free -= 1;
+        n.links[i].hand += 1;
+        am_add(out, n);
+    }
+    if (l.hand > 0) {
+        AmState n = am_act(s, me);       // credit.give_back()
+        n.links[i].hand -= 1;
+        am_return_credit(cfg, n, i);
+        am_add(out, n);
+        if (am_allows(cfg, AM_DO_SEND)) { am_send(cfg, out, s, me, i, false, -1); }
+        if (am_allows(cfg, AM_DO_REQUEST) && a.waiting < cfg.reply_slots) {
+            am_send(cfg, out, s, me, i, true, -1);
+        }
+        if (am_allows(cfg, AM_DO_MOVE_LINK)) {
+            for (int j = 0; j < s.links.len(); j += 1) {
+                AmLink c = s.links[j];
+                // A link's credits in hand stay with this actor, so it moves without any.
+                if (c.state == AM_LINK_HELD && c.owner == me && j != i && c.hand == 0) {
+                    am_send(cfg, out, s, me, i, false, j);
+                }
+            }
+        }
+    }
+    int spare = am_free_link(s);
+    if (am_allows(cfg, AM_DO_SPLIT) && l.free > 0 && spare >= 0) {
+        AmState n = am_act(s, me);
+        n.links[i].free -= 1;
+        n.links[spare] = new AmLink{
+            state: AM_LINK_HELD, target: l.target, owner: me, free: 1, hand: 0, notice: -1
+        };
+        am_add(out, n);
+    }
+    if (am_allows(cfg, AM_DO_RELEASE) && l.hand == 0) {
+        AmState n = am_act(s, me);
+        am_release(n, i);
+        am_add(out, n);
+    }
+    if (am_allows(cfg, AM_DO_NOTIFY) && l.free == 0 && l.notice < 0 && a.hops > 0) {
+        AmState n = am_act(s, me);
+        n.links[i].notice = a.hops - 1;
+        if (cfg.broken == AM_BREAK_NOTICE_HOPS) { n.links[i].notice = cfg.hops; }
+        am_add(out, n);
+    }
+}
+
+void am_actor_actions(AmConfig cfg, AmMoves out, AmState s, int me) {
+    AmActor a = s.actors[me];
+    for (int r = 0; r < a.owes.len(); r += 1) {
+        if (a.owes[r] > 0) {
+            AmState n = am_act(s, me);
+            n.actors[me].owes[r] -= 1;
+            am_answer(n, r, am_less_one(a.hops));
+            am_add(out, n);
+        }
+    }
+    int child = am_free_actor(s);
+    int link = am_free_link(s);
+    bool may_spawn = a.hops > 0 || cfg.broken == AM_BREAK_SPAWN_HOPS;
+    if (am_allows(cfg, AM_DO_SPAWN) && may_spawn && a.budget > 0 && child >= 0 && link >= 0) {
+        // The child gets none of what is left of the budget, or all of it.
+        for (int all = 0; all < 2; all += 1) {
+            if (all == 1 && a.budget == 1) { continue; }
+            AmState n = am_act(s, me);
+            AmActor c = am_no_actor(cfg);
+            c.status = AM_IDLE;
+            c.parent = me;
+            if (all == 1) { c.budget = a.budget - 1; }
+            n.actors[me].budget = a.budget - 1 - c.budget;
+            int hops = am_less_one(a.hops);
+            if (cfg.broken == AM_BREAK_SPAWN_HOPS) { hops = a.hops; }
+            c.queue.push(new AmMessage{
+                kind: AM_NEW, credit: -1, hops: hops, size: 0, reply_to: -1, carries: -1
+                });
+            n.actors[child] = c;
+            n.links[link] = new AmLink{
+                state: AM_LINK_HELD, target: child, owner: me, free: cfg.slots, hand: 0,
+                notice: -1
+            };
+            am_add(out, n);
+        }
+    }
+    if (am_allows(cfg, AM_DO_TIMER) && !a.timer) {
+        AmState n = am_act(s, me);
+        n.actors[me].timer = true;
+        am_add(out, n);
+    }
+}
+
+bool am_holds_linear(AmState s, int me) {
+    for (int r = 0; r < s.actors[me].owes.len(); r += 1) {
+        if (s.actors[me].owes[r] > 0) { return true; }
+    }
+    for (int i = 0; i < s.links.len(); i += 1) {
+        if (s.links[i].state == AM_LINK_HELD && s.links[i].owner == me) { return true; }
+    }
+    return false;
+}
+
+void am_finish(AmConfig cfg, AmState n, int me) {
+    AmActor a = n.actors[me];
+    int credit = a.credit;
+    a.used -= a.size;
+    a.size = 0;
+    a.credit = -1;
+    a.hops = 0;
+    a.steps = 0;
+    a.status = AM_IDLE;
+    if (credit >= 0) { am_return_credit(cfg, n, credit); }
+}
+
+// Section 7.3: an idle actor starts the message at the head of its queue.
+AmState am_begin(AmConfig cfg, AmState s, int me) {
+    AmState n = am_copy(s);
+    AmActor a = n.actors[me];
+    AmMessage m = a.queue[0];
+    List<AmMessage> rest = new List<AmMessage>();
+    for (int i = 1; i < a.queue.len(); i += 1) { rest.push(a.queue[i]); }
+    a.queue = rest;
+    a.status = AM_RUNNING;
+    a.hops = m.hops;
+    a.steps = cfg.steps;
+    a.credit = m.credit;
+    a.size = m.size;
+    a.used += m.size;
+    a.reserved -= m.size;
+    if (m.kind == AM_ANSWER) { a.waiting -= 1; }
+    int asker = m.reply_to;
+    if (asker >= 0) { a.owes[asker] += 1; }
+    if (m.carries >= 0) {
+        n.links[m.carries].state = AM_LINK_HELD;
+        n.links[m.carries].owner = me;
+    }
+    return n;
+}
+
+AmMoves am_moves(AmConfig cfg, AmState s) {
+    AmMoves out = new AmMoves{next: new List<AmState>(), external: new List<bool>(), refused: 0};
+    int running = 0;
+    for (int i = 0; i < s.actors.len(); i += 1) {
+        if (s.actors[i].status == AM_RUNNING) { running += 1; }
+    }
+    for (int i = 0; i < s.actors.len(); i += 1) {
+        AmActor a = s.actors[i];
+        if (a.status == AM_RUNNING) {
+            AmState done = am_copy(s);
+            am_finish(cfg, done, i);
+            am_add(out, done);
+            if (am_allows(cfg, AM_DO_STOP) && !am_holds_linear(s, i)) {
+                AmState n = am_copy(s);
+                am_finish(cfg, n, i);
+                am_stop(cfg, n, i);
+                am_add(out, n);
+            }
+            if (a.steps > 0) {
+                for (int l = 0; l < s.links.len(); l += 1) {
+                    if (s.links[l].state == AM_LINK_HELD && s.links[l].owner == i) {
+                        am_link_actions(cfg, out, s, i, l);
+                    }
+                }
+                am_actor_actions(cfg, out, s, i);
+            }
+        }
+        if (a.status == AM_IDLE && a.queue.len() > 0 && running < cfg.workers) {
+            am_add(out, am_begin(cfg, s, i));
+        }
+        if (a.timer && s.events > 0) {
+            AmState n = am_copy(s);
+            n.events -= 1;
+            n.actors[i].timer = false;
+            n.actors[i].queue.push(new AmMessage{
+                kind: AM_EVENT, credit: -1, hops: cfg.hops, size: 0, reply_to: -1, carries: -1
+                });
+            out.next.push(n);
+            out.external.push(true);
+        }
+    }
+    return out;
+}
+
+// ---- Exploration ----------------------------------------------------------------------------
+
+AmReport am_explore(AmConfig cfg, int limit) {
+    AmReport r = new AmReport{
+        complete: false, fault: "", states: 1, quiet: 0, unanswered: 0, orphans: 0,
+        refused: 0, reclaimed: 0
+    };
+    Map<bool> seen = new Map<bool>();
+    List<AmState> frontier = new List<AmState>();
+    frontier.push(am_start(cfg));
+    seen.set(am_key(frontier[0]), true);
+    while (frontier.len() > 0) {
+        List<AmState> found = new List<AmState>();
+        for (int f = 0; f < frontier.len(); f += 1) {
+            AmState s = frontier[f];
+            int work = am_work(cfg, s);
+            AmMoves moves = am_moves(cfg, s);
+            r.refused += moves.refused;
+            int internal = 0;
+            for (int i = 0; i < moves.next.len(); i += 1) {
+                AmState n = moves.next[i];
+                r.reclaimed += am_settle(cfg, n);
+                r.fault = am_fault(cfg, n);
+                if (r.fault != "") { return r; }
+                if (!moves.external[i]) {
+                    internal += 1;
+                    if (am_work(cfg, n) >= work) {
+                        r.fault = "work did not fall without outside input";
+                        return r;
+                    }
+                }
+                string key = am_key(n);
+                if (!seen.has(key)) {
+                    if (r.states >= limit) { return r; }
+                    seen.set(key, true);
+                    r.states += 1;
+                    found.push(n);
+                }
+            }
+            if (internal == 0) {
+                r.quiet += 1;
+                bool waits = false;
+                bool orphan = false;
+                for (int i = 0; i < s.actors.len(); i += 1) {
+                    AmActor a = s.actors[i];
+                    if (a.status == AM_RUNNING || a.queue.len() > 0) {
+                        r.fault = "the machine is stuck with work queued";
+                        return r;
+                    }
+                    if (a.waiting > 0) { waits = true; }
+                    if (am_orphan(s, i)) { orphan = true; }
+                }
+                if (waits) { r.unanswered += 1; }
+                if (orphan) { r.orphans += 1; }
+            }
+        }
+        frontier = found;
+    }
+    r.complete = true;
+    return r;
+}
+
+AmConfig am_config(int actions, int broken) {
+    return new AmConfig{
+        actors: 3, links: 3, slots: 1, reply_slots: 1, quota: 1, hops: 2, steps: 3,
+        budget: 2, workers: 2, events: 0, actions: actions, broken: broken
+    };
+}
+
+// The scenario that uses every rule a request, a refusal, a notice and an ending touch.
+AmConfig am_lifetimes(int broken) {
+    return am_config(AM_DO_SPAWN | AM_DO_SEND | AM_DO_REQUEST | AM_DO_RELEASE | AM_DO_STOP |
+        AM_DO_NOTIFY, broken);
+}
+
+bool am_sound(AmReport r) {
+    return r.fault == "" && r.complete && r.orphans == 0;
+}
+
+test "actors: sends keep credits, heap reservations and hops, and refuse in a typed way" {
+    AmConfig cfg = am_config(AM_DO_SPAWN | AM_DO_SEND | AM_DO_NOTIFY, AM_RULES_KEPT);
+    cfg.slots = 2;
+    cfg.hops = 3;
+    cfg.steps = 4;
+    AmReport r = am_explore(cfg, 20000);
+    assert(am_sound(r));
+    assert(r.refused > 0);
+    assert(r.unanswered == 0);
+}
+
+test "actors: requests, stopping, release and reclaiming conserve replies and budgets" {
+    AmConfig cfg = am_config(AM_DO_SPAWN | AM_DO_REQUEST | AM_DO_RELEASE | AM_DO_STOP,
+        AM_RULES_KEPT);
+    cfg.slots = 2;
+    cfg.steps = 4;
+    AmReport r = am_explore(cfg, 40000);
+    assert(am_sound(r));
+    assert(r.reclaimed > 0);
+    assert(r.refused > 0);
+}
+
+test "actors: links split, move inside messages and are released without losing a credit" {
+    AmConfig cfg = am_config(AM_DO_SPAWN | AM_DO_MOVE_LINK | AM_DO_SPLIT | AM_DO_RELEASE |
+        AM_DO_STOP, AM_RULES_KEPT);
+    cfg.steps = 5;
+    AmReport r = am_explore(cfg, 40000);
+    assert(am_sound(r));
+    assert(r.reclaimed > 0);
+}
+
+test "actors: a timer starts full hops, and work still ends between external events" {
+    AmConfig cfg = am_config(AM_DO_SPAWN | AM_DO_SEND | AM_DO_TIMER, AM_RULES_KEPT);
+    cfg.events = 2;
+    cfg.hops = 1;
+    AmReport r = am_explore(cfg, 60000);
+    assert(am_sound(r));
+}
+
+test "actors: every rule of an actor's life together" {
+    AmReport r = am_explore(am_lifetimes(AM_RULES_KEPT), 40000);
+    assert(am_sound(r));
+    assert(r.reclaimed > 0);
+}
+
+// Section 8.2 is an open point: a request whose Reply is kept for ever is reachable, so the
+// language cannot call it inexpressible, and program end must deal with it.
+test "actors: a program can go quiet with a request that will never be answered" {
+    AmReport r = am_explore(am_config(AM_DO_SPAWN | AM_DO_REQUEST, AM_RULES_KEPT), 20000);
+    assert(am_sound(r));
+    assert(r.unanswered > 0);
+}
+
+test "actors: the checks catch each rule when it is removed" {
+    assert(am_explore(am_lifetimes(AM_BREAK_NOTICE_HOPS), 40000).fault ==
+        "work did not fall without outside input");
+    assert(am_explore(am_lifetimes(AM_BREAK_SPAWN_HOPS), 40000).fault ==
+        "work did not fall without outside input");
+    assert(am_explore(am_lifetimes(AM_BREAK_STOP_DRAIN), 40000).fault ==
+        "a reply was lost or duplicated");
+    assert(am_explore(am_lifetimes(AM_BREAK_EARLY_RECLAIM), 40000).fault ==
+        "the spawn budget is not conserved");
+    assert(am_explore(am_lifetimes(AM_BREAK_REFUSAL_EATS_CREDIT), 40000).fault ==
+        "credits are not conserved");
+    // With room for three messages in the heap, only credits bound the mailbox.
+    AmConfig early = am_lifetimes(AM_BREAK_EARLY_CREDIT);
+    early.quota = 3;
+    assert(am_explore(early, 40000).fault == "a mailbox holds more messages than it has slots");
+    // With two slots and room for one message, only the reservation bounds the heap.
+    AmConfig heap = am_lifetimes(AM_BREAK_NO_RESERVATION);
+    heap.slots = 2;
+    heap.steps = 4;
+    assert(am_explore(heap, 40000).fault == "a message overran the receiver's heap");
+}
+
+test "actors: without the orphan rule, an unreachable actor keeps its budget for ever" {
+    AmReport r = am_explore(am_lifetimes(AM_BREAK_ORPHANS_STAY), 40000);
+    assert(r.fault == "" && r.complete);
+    assert(r.orphans > 0);
+}
+
+test "actors: exploration fails closed at its state limit" {
+    AmReport r = am_explore(am_lifetimes(AM_RULES_KEPT), 50);
+    assert(!r.complete);
+    assert(r.fault == "");
+    assert(r.states == 50);
+}
+
+test "actors: messages from one sender start in the order they were sent" {
+    AmConfig cfg = am_config(AM_DO_SEND, AM_RULES_KEPT);
+    AmState s = am_start(cfg);
+    for (int hops = 1; hops <= 2; hops += 1) {
+        s.actors[1].queue.push(new AmMessage{
+            kind: AM_CALL, credit: -1, hops: hops, size: 0, reply_to: -1, carries: -1
+            });
+    }
+    s.actors[1].status = AM_IDLE;
+    AmState first = am_begin(cfg, s, 1);
+    assert(first.actors[1].hops == 1);
+    am_finish(cfg, first, 1);
+    assert(am_begin(cfg, first, 1).actors[1].hops == 2);
+    // The state it began from is unchanged.
+    assert(s.actors[1].status == AM_IDLE && s.actors[1].queue.len() == 2);
+}
+
+test "actors: a copied state has the same key, and a change to any part of it does not" {
+    AmConfig cfg = am_config(AM_DO_SEND, AM_RULES_KEPT);
+    AmState s = am_start(cfg);
+    string key = am_key(s);
+    assert(am_key(am_copy(s)) == key);
+    AmState a = am_copy(s);
+    a.actors[0].steps -= 1;
+    assert(am_key(a) != key);
+    AmState b = am_copy(s);
+    b.links[0].free += 1;
+    assert(am_key(b) != key);
+    AmState c = am_copy(s);
+    c.actors[1].owes[0] = 1;
+    assert(am_key(c) != key);
+    AmState d = am_copy(s);
+    am_answer(d, 1, 0);
+    assert(am_key(d) != key);
+    assert(am_key(s) == key);
+}

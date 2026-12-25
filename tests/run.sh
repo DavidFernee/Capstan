@@ -951,6 +951,13 @@ else
   bad "bounded concurrency reference machine" "$out"
 fi
 
+section "Capstan-native verification: actor reference machine (concurrency S2)"
+if out="$( "$ROOT/bin/capstan" test "$ROOT/verification/actor_machine.cap" 2>&1)"; then
+  ok "credits, replies, budgets and heap reservations conserved, internal work ends, and each removed rule is caught"
+else
+  bad "actor reference machine" "$out"
+fi
+
 section "Capstan-native verification: Halyard single-owner resource admission"
 if out="$( "$ROOT/bin/capstan" test "$ROOT/verification/halyard_resource_actor.cap" 2>&1)"; then
   ok "bounded FIFO admission, serial resource accounting, failure atomicity and one-shot release"
