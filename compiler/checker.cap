@@ -8376,6 +8376,57 @@ struct ResFlow {
     List<string> al_a;
     List<string> al_b;
     bool param_drops;       // a parameter's type can hold an obligation (drops are checked)
+    List<LoopMemo> loops;   // what is known of each loop of the body (loop_memo)
+    int question;           // which backward question is being answered (ask)
+    int questions;          // how many have been asked
+    Map<RSet> conts;        // the answers of cont_at to this question, by frame
+}
+
+// What the analyses of one loop have already worked out. Both analyses go round a loop until
+// nothing changes, so a loop inside others would be analysed again for every round of each of
+// them: twice as often for every level, which is exponential in the depth (CWE-407). An answer
+// depends only on what the analysis was given, so each is kept and looked up.
+struct LoopMemo {
+    List<Map<int>> fw_in;       // forward: what was pending before the loop,
+    List<Map<int>> fw_head;     // then at its head, at the fixed point,
+    List<Map<int>> fw_out;      // and after it
+    int question;               // backward: the question bw_after and bw_head answer
+    List<RSet> bw_after;        // what holds after the loop,
+    List<RSet> bw_head;         // and then at its head
+    int elem;                   // elements_read: 0 not asked yet, 1 yes, 2 no
+}
+
+// Gives every loop in n a number, in binding_id (which only declarations use otherwise), and a
+// LoopMemo at that number less one.
+void number_loops(ResFlow f, Node n) {
+    if (n.k == N_WHILE || n.k == N_FOR) {
+        f.loops.push(new LoopMemo{fw_in: new List<Map<int>>(), fw_head: new List<Map<int>>(), fw_out: new List<Map<int>>(), question: 0, bw_after: new List<RSet>(), bw_head: new List<RSet>(), elem: 0});
+        n.binding_id = f.loops.len();
+    }
+    for (int i = 0; i < n.kids.len(); i += 1) { number_loops(f, n.kids[i]); }
+}
+
+LoopMemo loop_memo(ResFlow f, Node s) { return f.loops[s.binding_id - 1]; }
+
+// A backward answer depends on the names followed (f.track) and on the element pattern
+// (f.elem_kind) as well: asking about others is a new question, and answers to another question
+// are not used. The caller puts the old question back when it is done.
+struct Asked {
+    int question;
+    Map<RSet> conts;
+}
+
+Asked ask(ResFlow f) {
+    Asked old = new Asked{question: f.question, conts: f.conts};
+    f.questions += 1;
+    f.question = f.questions;
+    f.conts = new Map<RSet>();
+    return old;
+}
+
+void ask_again(ResFlow f, Asked old) {
+    f.question = old.question;
+    f.conts = old.conts;
 }
 
 // Backward, for each name: on every path from here, is it read before its value is lost? A
@@ -8474,7 +8525,7 @@ string canonical_container(ResFlow f, Node s) {
         if (c.k == N_BIN && c.s == ">" && c.kids[1].k == N_INT && c.kids[1].n == 0 && is_len_of(c.kids[0])) {
             string q = c.kids[0].kids[0].s;
             if (!rs_tracked(f, q)) { return ""; }
-            if (!changes(s.kids[1], q, "pop") && every_path_reads(s.kids[1].kids, 0, 3, q, "") && elements_read(f, s.kids[1], 3, q, "")) { return q; }
+            if (!changes(s.kids[1], q, "pop") && every_path_reads(s.kids[1].kids, 0, 3, q, "") && elements_read(f, s, s.kids[1], 3, q, "")) { return q; }
         }
         return "";
     }
@@ -8496,7 +8547,7 @@ string canonical_container(ResFlow f, Node s) {
         if (read == "") { read = w; }
         if (!rs_tracked(f, read)) { return ""; }
         if (assigns_name(body, i) || changes_path(body, w, store_path_text(lst))) { return ""; }
-        if (every_path_reads(body.kids, 0, 4, store_path_text(lst), i) && elements_read(f, body, 4, store_path_text(lst), i)) { return read; }
+        if (every_path_reads(body.kids, 0, 4, store_path_text(lst), i) && elements_read(f, s, body, 4, store_path_text(lst), i)) { return read; }
         return "";
     }
     if (!is_len_of(cond.kids[1])) { return ""; }
@@ -8508,11 +8559,11 @@ string canonical_container(ResFlow f, Node s) {
     string m = map_of_keys(f, xs);
     if (m != "") {
         if (!rs_tracked(f, m)) { return ""; }
-        if (!changes(body, m, "") && every_path_reads(body.kids, 0, 2, m, xs + "\n" + i) && elements_read(f, body, 2, m, xs + "\n" + i)) { return m; }
+        if (!changes(body, m, "") && every_path_reads(body.kids, 0, 2, m, xs + "\n" + i) && elements_read(f, s, body, 2, m, xs + "\n" + i)) { return m; }
         return "";
     }
     if (!rs_tracked(f, xs)) { return ""; }
-    if (every_path_reads(body.kids, 0, 1, xs, i) && elements_read(f, body, 1, xs, i)) { return xs; }
+    if (every_path_reads(body.kids, 0, 1, xs, i) && elements_read(f, s, body, 1, xs, i)) { return xs; }
     return "";
 }
 
@@ -8522,7 +8573,16 @@ string canonical_container(ResFlow f, Node s) {
 // (`bs[i].s` and `bs[i].t`), a list or map element when it is used whole, an enum element
 // wherever it is evaluated. Taking it into a name (`Box b = bs[i]`) reads it, and the name then
 // holds it. Done by the backward analysis with the pattern as a name of its own, "$elem".
-bool elements_read(ResFlow f, Node body, int kind, string a, string b) {
+bool elements_read(ResFlow f, Node s, Node body, int kind, string a, string b) {
+    LoopMemo memo = loop_memo(f, s);
+    if (memo.elem == 0) {
+        memo.elem = 2;
+        if (elements_read_in(f, body, kind, a, b)) { memo.elem = 1; }
+    }
+    return memo.elem == 1;
+}
+
+bool elements_read_in(ResFlow f, Node body, int kind, string a, string b) {
     Node? pn = pattern_node(body, kind, a, b);
     if (let en = pn) {
         Type t = ty_of(en);
@@ -8538,7 +8598,9 @@ bool elements_read(ResFlow f, Node body, int kind, string a, string b) {
         f.elem_b = b;
         f.keys.remove("$elem");
         note_keys(f, "$elem", t);
+        Asked asked = ask(f);
         RSet r0 = bw_seq(f, body, 0, rs_none(), rs_none(), rs_none());
+        ask_again(f, asked);
         List<string> need = pend_names(f, "$elem");
         bool ok = true;
         for (int i = 0; i < need.len(); i += 1) {
@@ -8712,6 +8774,25 @@ bool every_path_reads(List<Node> ks, int from, int kind, string a, string b) {
 // What holds at the head of loop s (before its condition), to its fixed point, from every name
 // ("on every path": the greatest fixed point).
 RSet loop_head(ResFlow f, Node s, RSet after) {
+    LoopMemo memo = loop_memo(f, s);
+    if (memo.question == f.question) {
+        for (int i = 0; i < memo.bw_after.len(); i += 1) {
+            if (rs_eq(memo.bw_after[i], after)) { return memo.bw_head[i]; }
+        }
+    }
+    int question = f.question;
+    RSet head = loop_head_from(f, s, after);
+    if (memo.question != question) {
+        memo.question = question;
+        memo.bw_after = new List<RSet>();
+        memo.bw_head = new List<RSet>();
+    }
+    memo.bw_after.push(after);
+    memo.bw_head.push(head);
+    return head;
+}
+
+RSet loop_head_from(ResFlow f, Node s, RSet after) {
     RSet h = rs_every();
     Node cond = s.kids[0];
     Node body = s.kids[1];
@@ -8741,6 +8822,14 @@ RSet loop_head(ResFlow f, Node s, RSet after) {
 // What holds after the point frame k describes.
 RSet cont_at(ResFlow f, int k) {
     if (k < 0) { return rs_none(); }
+    string key = int_to_str(k);
+    if (let known = f.conts.get(key)) { return known; }
+    RSet r = cont_from(f, k);
+    f.conts.set(key, r);
+    return r;
+}
+
+RSet cont_from(ResFlow f, int k) {
     int kind = f.fkind[k];
     Node n = f.fnode[k];
     if (kind == FR_SEQ) {
@@ -8925,7 +9014,9 @@ void check_store_names(ResFlow f, Node at, string name, List<string> names, Node
     for (int t = 0; t < names.len(); t += 1) { tr.set(names[t], 1); }
     f.tracking = true;
     f.track = tr;
+    Asked asked = ask(f);
     RSet after = cont_at(f, f.fkind.len() - 1);
+    ask_again(f, asked);
     f.tracking = stracking;
     f.track = strack;
     string missing = "";
@@ -9521,21 +9612,39 @@ Map<int> fw_loop(ResFlow f, Node s, Map<int> p) {
         q = fw_stmt(f, s.kids[0], p);
         pop_frame(f);
     }
-    Map<int> head = q;
-    bool settled = false;
-    for (int round = 0; round < 64 && !settled; round += 1) {
-        LoopPass lp = fw_loop_pass(f, s, q, head);
-        if (pf_eq(lp.head, head)) { settled = true; } else { head = lp.head; }
+    // A pass that does not report depends only on what is pending before the loop.
+    LoopMemo memo = loop_memo(f, s);
+    int known = -1;
+    for (int i = 0; i < memo.fw_in.len() && known < 0; i += 1) {
+        if (pf_eq(memo.fw_in[i], q)) { known = i; }
     }
-    if (!settled) { f.diverged = true; }
+    if (known < 0) {
+        Map<int> to = q;
+        bool settled = false;
+        Map<int> out = q;
+        for (int round = 0; round < 64 && !settled; round += 1) {
+            LoopPass lp = fw_loop_pass(f, s, q, to);
+            out = lp.out;
+            if (pf_eq(lp.head, to)) { settled = true; } else { to = lp.head; }
+        }
+        if (!settled) {
+            f.diverged = true;
+            out = fw_loop_pass(f, s, q, to).out;
+        }
+        known = memo.fw_in.len();
+        memo.fw_in.push(q);
+        memo.fw_head.push(to);
+        memo.fw_out.push(out);
+    }
     f.report = report;
-    if (report && s.k == N_FOR) {
+    if (!report) { return memo.fw_out[known]; }
+    if (s.k == N_FOR) {
         // The initialiser's stores, reported now that the loop's continuation is known.
         push_frame(f, FR_HEAD, s, 0);
         Map<int> _again = fw_stmt(f, s.kids[0], p);
         pop_frame(f);
     }
-    return fw_loop_pass(f, s, q, head).out;
+    return fw_loop_pass(f, s, q, memo.fw_head[known]).out;
 }
 
 // One pass over a loop's body (and step), from what may be pending at its head: what is
@@ -9647,7 +9756,8 @@ bool has_call(Node n) {
 // Runs both analyses over a checked body (a function's, a policy's or a test's), with its
 // parameters' names (a parameter holds no obligation until it is given one).
 void check_results_flow(Checker c, Node body, Map<int> params, Node? decl) {
-    ResFlow f = new ResFlow{c: c, fkind: new List<int>(), fnode: new List<Node>(), fnext: new List<int>(), fkill: new List<List<string>>(), report: true, params: params, body: body, keys: new Map<List<string>>(), guards: new List<Node>(), elem_kind: 0, elem_a: "", elem_b: "", diverged: false, brk: new List<Map<int>>(), cont: new List<Map<int>>(), tracking: false, track: new Map<int>(), gdepth: new List<int>(), al_at: new List<Node>(), al_a: new List<string>(), al_b: new List<string>(), param_drops: false};
+    ResFlow f = new ResFlow{c: c, fkind: new List<int>(), fnode: new List<Node>(), fnext: new List<int>(), fkill: new List<List<string>>(), report: true, params: params, body: body, keys: new Map<List<string>>(), guards: new List<Node>(), elem_kind: 0, elem_a: "", elem_b: "", diverged: false, brk: new List<Map<int>>(), cont: new List<Map<int>>(), tracking: false, track: new Map<int>(), gdepth: new List<int>(), al_at: new List<Node>(), al_a: new List<string>(), al_b: new List<string>(), param_drops: false, loops: new List<LoopMemo>(), question: 0, questions: 0, conts: new Map<RSet>()};
+    number_loops(f, body);
     collect_keys(f, body);
     collect_aliases(f, body);
     if (let d = decl) {

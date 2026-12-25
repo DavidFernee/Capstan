@@ -8,7 +8,9 @@ Clang refuses C nested more than 256 brackets deep by default and can exhaust an
 deeper C; tools/capstan-cc raises both limits. Without that, the nightly's mutation fuzzer found
 accepted programs that Clang refused.
 
-Nested loops are left out: the time the compiler takes to check them doubles with each level.
+Nested loops must also be checked in reasonable time: the check that results are not ignored used
+to take twice as long for each level (CWE-407). Nested `for` loops are checked for that but not built
+at the limit, because Clang's own optimiser takes half a minute over 900 of them.
 
 usage: deep_nesting.py ROOT CAPSTANC WORKDIR
 """
@@ -35,6 +37,8 @@ SHAPES = {
                 + " else { println(\"z\"); }", lambda n: "z"),
     "if let": (lambda n: "int? x = id(1); " + "".join(f"if (let _y{i} = x) {{ " for i in range(n))
                + "println(\"in\");" + " }" * n, lambda n: "in"),
+    "while": (lambda n: "int x = id(1); " + around("while (x > 0) { ", "x = 0;", " }", n) + " println(int_to_str(x));",
+              lambda n: "0"),
     "||": (lambda n: "int x = id(1); if (" + around("x == 2 || (", "x == 1", ")", n) + ") { println(\"yes\"); }",
            lambda n: "yes"),
     "|| after a call": (lambda n: "int x = id(1); if (" + around("two(x, 1) == 3 || (", "x == 1", ")", n)
@@ -58,6 +62,50 @@ SHAPES = {
 
 class Failed(Exception):
     pass
+
+
+RESULTS = """enum Saved { Yes, No(int code) }
+Saved save(int a) { if (a > 0) { return Saved.Yes; } return Saved.No(a); }
+int look(Saved s) { match (s) { case Yes { return 1; } case No(c) { return c; } } }
+"""
+LOOP_LEVELS = 60        # enough that a check whose time doubles with each level would never end
+
+
+def loops(head):
+    """LOOP_LEVELS nested loops, each opened by head(level)."""
+    return "".join(head(i) for i in range(LOOP_LEVELS)), " }" * LOOP_LEVELS
+
+
+def loop_programs():
+    """Nested loops with nothing to follow, and with results that are held, moved and left by a break."""
+    plain, end = loops(lambda i: f"while (x > {i}) {{ ")
+    counted, _ = loops(lambda i: f"for (int i{i} = 0; i{i} < x; i{i} += 1) {{ ")
+    carried, _ = loops(lambda i: f"while (x > {i}) {{ x += look(t); t = save(x); ")
+    left, _ = loops(lambda i: f"while (x > {i}) {{ if (x == {i + 5}) {{ break; }} if (x == 3) {{ continue; }} ")
+    lists, _ = loops(lambda i: f"for (int i{i} = 0; i{i} < xs.len(); i{i} += 1) {{ x += look(xs[i{i}]); ")
+    return {
+        "while": plain + "x -= 1;" + end,
+        "for": counted + "x -= 1;" + end,
+        "a result in the innermost loop": plain + "Saved s = save(x); x += look(s);" + end,
+        "a result carried round": "Saved t = save(1); " + carried + "x -= 1;" + end + " x += look(t);",
+        "a result across break and continue": "Saved t = save(1); " + left + "x -= look(t); t = save(x);" + end
+                                              + " x += look(t);",
+        "a list of results": "List<Saved> xs = new List<Saved>(); xs.push(save(1)); " + lists + end,
+    }
+
+
+def check_loops():
+    for k, (name, body) in enumerate(loop_programs().items()):
+        path = os.path.join(WORK, f"loops{k}.cap")
+        with open(path, "w") as f:
+            f.write(RESULTS + "int main() { int x = 3; " + body + " return 0; }\n")
+        try:
+            p = subprocess.run([CAPSTANC, "check", path], capture_output=True, text=True, timeout=60)
+        except subprocess.TimeoutExpired:
+            fail(f"nested loops, {name}: {LOOP_LEVELS} levels are not checked within a minute")
+        if p.returncode != 0:
+            fail(f"nested loops, {name}: refused: {(p.stderr + p.stdout)[:400]}")
+    return k + 1
 
 
 def fail(why):
@@ -140,13 +188,15 @@ def main():
     jobs = min(4, os.cpu_count() or 1)
     with concurrent.futures.ThreadPoolExecutor(jobs) as pool:
         try:
+            nests = check_loops()
             depths = list(pool.map(check, enumerate(SHAPES.items())))
         except Failed as e:
             pool.shutdown(cancel_futures=True)
             print(e)
             sys.exit(1)
     print(f"{len(SHAPES)} kinds of nesting at the parser's limit (C up to {max(depths)} brackets deep) build and run "
-          f"with {' and '.join(label for label, _ in compilers())}")
+          f"with {' and '.join(label for label, _ in compilers())}; "
+          f"{nests} kinds of loops nested {LOOP_LEVELS} deep are checked without delay")
 
 
 if __name__ == "__main__":
