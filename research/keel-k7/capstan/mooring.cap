@@ -52,14 +52,14 @@ export void let_go(Voyage v,bool first,Hand f1,Hand f2,Hand w1,Hand w2,Hand a1){
 // ---- ashore: along the berth towards her bow, and back from its edge ----
 int bollard_along(int i){if(i==0){return 17000;}if(i==3){return -16000;}return -500;}
 int catch_along(int i){if(i==1){return -14000;}return -mooring_x(i);}
-export void catches(Hand l,int b,int i){task(l,b+thrown_at(i)-60,catch_along(i),4350,900,STAND,0);task(l,b+thrown_at(i)+6,catch_along(i),4350,900,LINE,0);task(l,b+in_hand(i),bollard_along(i),BY_POST+720,to_her(i),BOLLARD,0);int by=m_abs(catch_along(i)-bollard_along(i))/140-1;if(i==1){by-=4;}task(l,b+in_hand(i)+by,behind(i),BY_POST,to_her(i),BOLLARD,0);   // round the bollard, not through it
-    task(l,b+eye_on(i)+14,behind(i)-runs(i)*500,5000,900,STAND,0);}
-export void casts_off(Hand l,int from,int off,int i){task(l,from,behind(i),BY_POST,to_her(i),STAND,0);task(l,off-26,behind(i),BY_POST,to_her(i),BOLLARD,0);task(l,off+5,behind(i)-runs(i)*400,4900,900,STAND,0);}
+export void catches(Hand l,int b,int i){task(l,b+thrown_at(i)-60,catch_along(i),4350,900,STAND,0);task(l,b+thrown_at(i)+6,catch_along(i),4350,900,LINE,0);task(l,b+in_hand(i),bollard_along(i),BY_POST+720,to_her(i),BOLLARD,0);int by=m_abs(catch_along(i)-bollard_along(i))/140-1;if(i==1){by-=4;}task(l,b+in_hand(i)+by,behind_post(i),BY_POST,to_her(i),BOLLARD,0);   // round the bollard, not through it
+    task(l,b+eye_on(i)+14,behind_post(i)-runs(i)*500,5000,900,STAND,0);}
+export void casts_off(Hand l,int from,int off,int i){task(l,from,behind_post(i),BY_POST,to_her(i),STAND,0);task(l,off-26,behind_post(i),BY_POST,to_her(i),BOLLARD,0);task(l,off+5,behind_post(i)-runs(i)*400,4900,900,STAND,0);}
 // An eye goes over a bollard from behind it, its throat towards the ship: whoever has it stands where the line, run on, would go. runs: whether
 // the line leads forward from its bollard (1) or aft; behind: how far along the berth that is; to_her: which way they face, tenths of a degree.
 const int BY_POST=4180;
 int runs(int i){if(-mooring_x(i)>bollard_along(i)){return 1;}return -1;}
-int behind(int i){return bollard_along(i)-runs(i)*690;}
+int behind_post(int i){return bollard_along(i)-runs(i)*690;}
 int to_her(int i){if(runs(i)>0){return 1600;}return 200;}
 // ---- a line at one moment ----
 // eye: its eye, and chock: where it leaves her rail, both in the scene; out_: how much of it is out, mm; sag: in its middle.
@@ -141,7 +141,7 @@ export InHand on_a_line(Voyage v,int who,int T,P3 at_,int face){
             P3 ahead=p3(-16384,0,0);n.left=on_level(p3(-h.left.x,h.left.y,h.left.z),ahead,1,34,h.shut_l);n.right=on_level(p3(-h.right.x,h.right.y,h.right.z),ahead,-1,30,h.shut_r);n.hold=h.how;return n;}}
         if(what==2){ // the eye itself, a side of it in each hand
             int from=0;int to=0;if(e==0||e==2){int off=let_go_at(v,i,e==0)*10;from=off-170;to=off+90;}else{int b=base_(v,e);from=(b+in_hand(i))*10-20;if(i!=1){from=release(b,i)+FLIES_NEAR-30;}to=(b+eye_on(i))*10+90;}
-            if(T<=from||T>=to){continue;}Spread h=two_hands(v,i,e,m_clamp(T,from+30,to-91));P3 l=own_(p_add(h.mid,h.way.x*h.half/16384,h.way.y*h.half/16384,h.way.z*h.half/16384),at_,c,s);P3 r=own_(p_add(h.mid,-h.way.x*h.half/16384,-h.way.y*h.half/16384,-h.way.z*h.half/16384),at_,c,s);
+            if(T<=from||T>=to){continue;}Opening h=two_hands(v,i,e,m_clamp(T,from+30,to-91));P3 l=own_(p_add(h.mid,h.way.x*h.half/16384,h.way.y*h.half/16384,h.way.z*h.half/16384),at_,c,s);P3 r=own_(p_add(h.mid,-h.way.x*h.half/16384,-h.way.y*h.half/16384,-h.way.z*h.half/16384),at_,c,s);
             int over=1024;if(e==1||e==3){over=part_of(T,to-90-190,to-90-110);}   // from beside it as it is caught, to over the top of it, thumbs towards each other, as it is put down
             n.left=grasp_between(on_level(l,p3(-16384,0,0),1,16,1024),over_top(l,1),over);n.right=grasp_between(on_level(r,p3(-16384,0,0),-1,16,1024),over_top(r,-1),over);n.hold=m_min(part_of(T,from,from+30),1024-part_of(T,to-90,to));return n;}
     }}

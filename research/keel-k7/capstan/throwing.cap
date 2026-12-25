@@ -21,10 +21,10 @@ int ground_under(int which,P3 p){int top=berth_read(which,3);if(p.y>top-160&&bey
 void off_the_face(Bight b,int which){int top=berth_read(which,3);P3 a=berth_point(which,0,3150,0);P3 o=berth_point(which,0,4150,0);for(int i=0;i<b.n;i+=1){P3 p=b.at_(i);int in_=beyond_edge(which,p)+ROPE_AT;if(p.y<top-160&&in_>0&&in_<900){b.moved(i,-(o.x-a.x)*in_/1000,-(o.z-a.z)*in_/1000);}}}
 // ---- whose hands ----
 // Two hands on an eye: the middle between them, half as far as they are apart, and which way that is, 16384 to one.
-export struct Spread { P3 mid;int half;P3 way;bool on; }
+export struct Opening { P3 mid;int half;P3 way;bool on; }
 int caught_at(Voyage v,int i,int e){int go=release(base_(v,e),i);if(i==1){return (base_(v,e)+in_hand(i))*10;}return go+FLIES_NEAR;}
-export Spread two_hands(Voyage v,int i,int e,int T){
-    int l=who_has(i,e,2);P3 z=zone(v,l,T);P3 w=p_unit(p_sub(before(v,l,T,ZONE,ZONE_UP,1000),before(v,l,T,ZONE,ZONE_UP,-1000)));P3 back=p_unit(p_sub(before(v,l,T,0,ZONE_UP,0),z));Spread s=new Spread{mid:z,half:150,way:w,on:false};
+export Opening two_hands(Voyage v,int i,int e,int T){
+    int l=who_has(i,e,2);P3 z=zone(v,l,T);P3 w=p_unit(p_sub(before(v,l,T,ZONE,ZONE_UP,1000),before(v,l,T,ZONE,ZONE_UP,-1000)));P3 back=p_unit(p_sub(before(v,l,T,0,ZONE_UP,0),z));Opening s=new Opening{mid:z,half:150,way:w,on:false};
     Post b=bollard_of(v,i,e);P3 over=p_add(b.foot,back.x*170/16384,b.high+440,back.z*170/16384);P3 low=p_add(b.foot,back.x*190/16384,250,back.z*190/16384);
     if(e==0||e==2){
         int off=let_go_at(v,i,e==0)*10;s.on=T>off-140&&T<off;int k=part_of(T,off-112,off-55);P3 up=before(v,l,m_min(T,off),ZONE,700,0);up=p3((up.x+b.foot.x)/2,b.foot.y+b.high+190,(up.z+b.foot.z)/2);
@@ -79,7 +79,7 @@ void eye_moves(Voyage v,Cast q,int i,int e,int T,Warped w){
     else if(w.stage<=2){now=3;one=0;two=6;at_one.y+=30;at_two=p_add(at_one,0,-30,0);}
     else if(w.stage==3){now=4;one=6;}
     else if(w.stage==6){now=5;one=0;int which=quay_of(e);int out_=-beyond_edge(which,at_one);at_one.y=m_max(at_one.y,berth_read(which,3)+ROPE_AT-m_max(out_-1150,0)*2);}   // drawn off over the edge before it can drop
-    else{Spread h=two_hands(v,i,e,T);if(h.on){now=7;one=4;two=8;at_one=p_add(h.mid,h.way.x*h.half/16384,h.way.y*h.half/16384,h.way.z*h.half/16384);at_two=p_sub(p3(h.mid.x*2,h.mid.y*2,h.mid.z*2),at_one);
+    else{Opening h=two_hands(v,i,e,T);if(h.on){now=7;one=4;two=8;at_one=p_add(h.mid,h.way.x*h.half/16384,h.way.y*h.half/16384,h.way.z*h.half/16384);at_two=p_sub(p3(h.mid.x*2,h.mid.y*2,h.mid.z*2),at_one);
         // Whichever side of it is nearer to a hand as it is taken.
         if(q.k[1]!=7){q.k[15]=0;P3 a=b.at_(4);P3 c=b.at_(8);if(m_len(p_sub(a,at_one))+m_len(p_sub(c,at_two))>m_len(p_sub(c,at_one))+m_len(p_sub(a,at_two))){q.k[15]=1;}}if(q.k[15]==1){one=8;two=4;}}}
     if(now!=q.k[1]){q.k[1]=now;q.k[2]=T;for(int h=0;h<2;h+=1){int j=one;if(h==1){j=two;}if(j>=0){P3 a=b.at_(j);q.k[3+h*3]=a.x;q.k[4+h*3]=a.y;q.k[5+h*3]=a.z;}}}

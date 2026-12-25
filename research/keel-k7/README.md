@@ -337,6 +337,9 @@ To play, run `cd research/keel-k7/build/web && python3 -m http.server`, then ope
 |---|---|
 | Scene packs from the native and C compiler back ends | 88 of 88 byte-identical |
 | Game and voyage traces in the native, C and WebAssembly builds | 717 checkpoints identical |
+| Sails and spars against her rigging (`tests/test_clips.py`) | None of *Enterprize*'s goes through a shroud, stay or line: three trims, ten ways set, and at every height as each sail goes up and comes down. Cloth that flutters in the shader is not followed |
+| Hands on deck (`tests/test_aloft.py`) | Nobody moves more than 200 mm in a tenth of a second, and no two come within 300 mm; aloft, a hand and a foot are fast at every moment |
+| The eye of a mooring line (`tests/test_throwing.py`) | Real rope: it opens and shuts in the air, goes round its bollard at every one of 9,066 moments, and stretches 6% at most |
 | Physics against closed-form answers (`tests/test_physics.py`) | Rope sag within 4%, line sag within 1%, drift within 5%, turning within 10%; native and C builds identical |
 | People (`tests/test_people.py`) | 64 made from numbers, all different, 1.51 to 1.94 m; arm bones keep their length within 4 mm in twelve tasks; planted feet slip 3 mm at most; two calls of `random_person()` make two people |
 | Bodies (`tests/test_anatomy.py`) | Three hundred measured as a survey measures, heads included: every mean from 4.5% under to 5.5% over ANSUR II's (and NIOSH's for the neck) |

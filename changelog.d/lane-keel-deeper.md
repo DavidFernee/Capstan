@@ -4,3 +4,6 @@
   aft around the shrouds hand to hand, and go aloft one each side, always clipped on.
 - Research prototype (`research/keel-k7/`): *Enterprize*'s mooring lines are always in somebody's hands off their posts, aboard and ashore; when she
   is too far off to throw one, a heaving line goes first.
+- Research prototype (`research/keel-k7/`): *Enterprize*'s crew hold the rope they haul, coil a line before they throw it, open their hands as they let go,
+  and neither hop nor walk through one another; the eye of a mooring line moves as rope does; none of her sails or spars goes through her rigging, set or
+  half way up (`tests/test_clips.py`). A page for telephones begins with a light copy of each model, and zooms with two fingers.
