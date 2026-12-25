@@ -159,7 +159,7 @@ Eighteen kinds, covering the main classes that the national register counts: sma
 
 ![Hydrogen bus, her tanks on the roof](images/road-hydrogen-bus.jpg)
 
-![From the driver's seat](images/road-seat.jpg)
+![Each kind on the road](images/road-kinds.jpg)
 
 **The glass is glass.** Every window and lamp cover is a clear pane in a hole. Light goes in and out through it, so the cabin, and the country on the far side, are seen by following light and are not painted on. Windows behind the front doors are darkened where such cars usually have it.
 
@@ -178,9 +178,9 @@ Eighteen kinds, covering the main classes that the national register counts: sma
 | Electric SUV | 1921, 2432 kg | 2.7 m2 | 149 Wh/km (another cycle) | 143 Wh/km | 5.9 s | 6.7 s | 282 km/h | 235 km/h | 29, 39 | 126786 |
 | Four-wheel drive wagon | 2535, 3150 kg | 3.2 m2 | 7.6 L/100 km | 8.9 L/100 km | none | 10.6 s | 189 km/h | 145 km/h | 29, 39 | 135832 |
 | Dual-cab ute | 2155, 3050 kg | 2.9 m2 | 7.1 L/100 km | 8.2 L/100 km | none | 9.1 s | 194 km/h | 149 km/h | 30, 39 | 131733 |
-| People mover | 2245, 2970 kg | 3.0 m2 | 6.5 L/100 km | 7.0 L/100 km | none | 9.3 s | 209 km/h | 158 km/h | 33, 45 | 140081 |
-| Delivery van | 2225, 3300 kg | 3.4 m2 | 8.0 L/100 km | 8.2 L/100 km | none | 10.6 s | 183 km/h | 133 km/h | 36, 50 | 123184 |
-| Tray ute | 2020, 3050 kg | 3.0 m2 | 7.4 L/100 km | 8.1 L/100 km | none | 8.6 s | 188 km/h | 146 km/h | 30, 39 | 95953 |
+| People mover | 2245, 2970 kg | 3.0 m2 | 6.5 L/100 km | 7.1 L/100 km | none | 9.3 s | 209 km/h | 158 km/h | 33, 45 | 140081 |
+| Delivery van | 2225, 3300 kg | 3.4 m2 | 8.0 L/100 km | 8.3 L/100 km | none | 10.6 s | 183 km/h | 133 km/h | 36, 50 | 123184 |
+| Tray ute | 2020, 3050 kg | 3.0 m2 | 7.4 L/100 km | 8.2 L/100 km | none | 8.6 s | 188 km/h | 146 km/h | 30, 39 | 95953 |
 | Light truck | 2925, 4500 kg | 4.0 m2 | none | not foretold | none | not foretold | 139 km/h | 95 km/h | 33, 48 | 107085 |
 | Tipper | 9200, 22500 kg | 6.7 m2 | none | not foretold | none | not foretold | 138 km/h | 51 km/h | 35, 45 | 141925 |
 | Semi-trailer | 16500, 42500 kg | 10.3 m2 | none | not foretold | none | not foretold | 150 km/h | 50 km/h | 33, 42 | 260491 |
@@ -188,7 +188,7 @@ Eighteen kinds, covering the main classes that the national register counts: sma
 | City bus | 11500, 19500 kg | 7.5 m2 | none | not foretold | none | not foretold | 143 km/h | 63 km/h | 41, 50 | 158147 |
 | Motorcycle | 183, 355 kg | 0.3 m2 | none | not foretold | none | not foretold | not foretold | not foretold | does not apply | 22248 |
 | Battery-electric bus | 12000, 19500 kg | 7.8 m2 | 1180 Wh/km (measured, Victoria) | 854 Wh/km | none | not foretold | 134 km/h | 55 km/h | 41, 50 | 160623 |
-| Hydrogen bus | 12000, 19500 kg | 7.8 m2 | 6.2 kg/100 km (measured, Victoria) | 5.3 kg/100 km | none | not foretold | 134 km/h | 55 km/h | 41, 50 | 168175 |
+| Hydrogen bus | 12000, 19500 kg | 7.8 m2 | 6.2 kg/100 km (measured, Victoria) | 5.4 kg/100 km | none | not foretold | 134 km/h | 55 km/h | 41, 50 | 168175 |
 
 Size, weight, tyres and power are as printed, or marked in `road/fleet` as supposed: mostly the tipper's and articulated trucks'. Drag, rolling resistance and weight on each axle are supposed for each vehicle, and efficiency for each kind of engine. All were fixed before any answer was compared. One thing was put right afterwards: the open-road part of the test cycle was 41 m short, which moved the answers by less than 1%. The area seen from ahead is measured from what is drawn.
 
