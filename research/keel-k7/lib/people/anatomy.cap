@@ -140,7 +140,7 @@ void breast(Body b,Build f,int s,int years){
 // The body as a shirt finds it. Cloth does not go into a hollow: it hangs from what stands furthest out. So between the breasts it goes straight across from the
 // fullest part of one to the fullest part of the other, in one shallow curve and never round each; and below them it falls towards the hem instead of following
 // the skin back in.
-export Body hung(Build f){
+export Body body_hung(Build f){
     Body b=flesh(f,TRUNK);b.hangs=true;if(let _m=b.made){return b;}if(f.bust==0){return b;}int c=f.bust;int low=bust_high(f);int out_=bust_out(f);int r=(446+c*41/100)*91/100;
     add_muscle(b,out_+c*2/100,low+20,-700,out_+c*2/100,low+20,700,r,r,100);add_muscle(b,out_+c*14/100,low+520,-540,out_+c*14/100,low+520,540,r*86/100,r*86/100,100);add_muscle(b,-470-c/6,13620,-520,-470-c/6,13620,520,330,330,100);
     add_muscle(b,out_*92/100,low-260,-560,out_*92/100,low-260,560,r*88/100,r*88/100,100);
@@ -183,8 +183,9 @@ export void drape(Soup s,Body b,int mat,int rgb,List<int> r,int m,int fine,int f
         if(fold>0&&i>0&&i<n-1){int bend=m_max(1024-m_abs(q[o+7]-500)*2,0);if(q[o+6]%256==q[o+6]/256){bend=0;}int y=q[o+1];
             // Cloth hangs from where it is held and gathers where a joint bends.
             int one=m_sin(y*9/2+a*2+seed*977+m_sin(y*2+seed*311)/24);int two=m_sin(y*11-a*3+seed*541+m_sin(a*2+seed*77)/16);more=(one*(380+bend)/1400+two*(260+bend*8/10)/1900)*fold/16384-fold*bend/3000;}
+        bool hangs=mat==CLOTH&&q[o+1]<1700&&q[o+6]%256==q[o+6]/256;             // round an ankle, cloth hangs from the leg above and does not go with the foot
         int reach=q[o+3];int z=q[o+2];if((z>0&&c<0)||(z<0&&c>0)){reach=q[o+3]+(q[o+4]-q[o+3])*m_abs(c)/16384;}
-        int e=skin_along(b,q[o],q[o+1],z,d,c*ts/16384,c*tc/16384,m_max(reach,60))+q[o+5]+more;P3 at_=p3(q[o]+e*d/16384,q[o+1]+e*c/16384*ts/16384,z+e*c/16384*tc/16384);p.push(at_);if(let who=b.made){held.push(who.bound_at(p3(q[o],q[o+1],z),p3(d,c*ts/16384,c*tc/16384)));under.push(0);}else{held.push(-1);under.push(muscle_under(b,at_.x,at_.y,at_.z,m_max(q[o+5],0)+90));}}}
+        int e=skin_along(b,q[o],q[o+1],z,d,c*ts/16384,c*tc/16384,m_max(reach,60))+q[o+5]+more;P3 at_=p3(q[o]+e*d/16384,q[o+1]+e*c/16384*ts/16384,z+e*c/16384*tc/16384);p.push(at_);if(hangs){held.push(-1);under.push(0);}else if(let who=b.made){held.push(who.bound_at(p3(q[o],q[o+1],z),p3(d,c*ts/16384,c*tc/16384)));under.push(0);}else{held.push(-1);under.push(muscle_under(b,at_.x,at_.y,at_.z,m_max(q[o+5],0)+90));}}}
     for(int i=0;i<n-1;i+=1){int u0=q[i*9+6];int v0=q[i*9+7]*65535/1000;int u1=q[i*9+15];int v1=q[i*9+16]*65535/1000;for(int k=0;k<m;k+=1){int j=(k+1)%m;
         P3 a=p[i*m+k];P3 c=p[i*m+j];P3 d=p[(i+1)*m+j];P3 e=p[(i+1)*m+k];int ma=u0+under[i*m+k];int mc=u0+under[i*m+j];int md=u1+under[(i+1)*m+j];int me=u1+under[(i+1)*m+k];int wa=v0;int wc=v0;int wd=v1;int we=v1;
         // Over somebody's own skin, cloth is held as that is.

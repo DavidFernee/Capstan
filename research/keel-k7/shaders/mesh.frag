@@ -1,4 +1,4 @@
-centroid in vec3 vP,vN;centroid in vec2 vT;flat in vec3 vC;flat in int vM;in float vCov;centroid in vec3 vL;centroid in vec3 vK;
+centroid in vec3 vP,vN;centroid in vec2 vT;flat in vec3 vC;flat in int vM;in float vCov;centroid in vec3 vL;centroid in float vArm;centroid in vec3 vK;
 uniform int uPass;out vec4 o;
 uniform sampler2D uSky;uniform sampler2DShadow uShadow,uShadow2;uniform sampler2D uAO,uDepth;
 vec3 lin(vec3 c){return pow(c,vec3(2.2));}
@@ -381,7 +381,7 @@ void main(){
         rough=.42+.30*scuff+.08*grainy;spec=1.;trans=0.;cavity=.85;}
     }
     if(uSkin&&vL.y<1.52&&vL.y>.115){ // what the crew wear. vL is the rest pose, so each garment can be laid out on the body
-      float y=vL.y,sd=vL.z<0.?-1.:1.;bool leg=y<.975&&abs(vL.z)<.235,arm=!leg&&abs(vL.z)>.205&&y>.90&&y<1.38;
+      float y=vL.y,sd=vL.z<0.?-1.:1.;bool leg=y<.975&&abs(vL.z)<.235,arm=!leg&&abs(vL.z)>.205&&y>.90&&y<1.38&&vArm>.5; // broad ribs reach as far out as a sleeve, but no arm holds them
       float cz=leg?sd*.106:arm?sd*(.185+(1.43-y)*.38):0.,R=leg?.062:arm?.051:.150,an=atan(vL.z-cz,-vL.x);vec2 g=vec2(an*R,y);float px=length(fwidth(vP));
       float nr=1.-smoothstep(.0007,.0030,px),md=1.-smoothstep(.0025,.011,px);
       // Creases gather where a limb bends and where cloth is tucked in.

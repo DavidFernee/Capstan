@@ -81,14 +81,14 @@ export void take_hold(List<int> m,List<int> j,int o,Grasp left,Grasp right){
     for(int i=0;i<2;i+=1){Grasp g=left;int side=1;if(i==1){g=right;side=-1;}int at_=185+i*12;if(g.hold<=0){continue;}
         P3 rd=p3(0,-15605,4993*side);P3 ra=p3(-16145,850,2657*side);P3 rm=p3(-2789,-4921,-15377*side);int bone=(4+i*2)*12;
         // Where the forearm alone would carry it, and from there towards the hold.
-        P3 d0=turned_(m,bone,rd);P3 a0=turned_(m,bone,ra);P3 d=fine_unit(p_mix(d0,g.into,g.hold,1024));P3 a=across_of(fine_unit(p_mix(a0,g.along,g.hold,1024)),d);P3 n=p_cross_unit(d,a);n=p3(n.x*side,n.y*side,n.z*side);
+        P3 d0=bone_turned(m,bone,rd);P3 a0=bone_turned(m,bone,ra);P3 d=fine_unit(p_mix(d0,g.into,g.hold,1024));P3 a=across_of(fine_unit(p_mix(a0,g.along,g.hold,1024)),d);P3 n=p_cross_unit(d,a);n=p3(n.x*side,n.y*side,n.z*side);
         P3 w=joint_of(j,o,5+i*3);P3 rest=p3(0,920,370*side);
         for(int k=0;k<3;k+=1){int x=d.x;int y=n.x;int z=a.x;int to=w.x;if(k==1){x=d.y;y=n.y;z=a.y;to=w.y;}if(k==2){x=d.z;y=n.z;z=a.z;to=w.z;}
             int c0=(x*rd.x+y*rm.x+z*ra.x)/16384;int c1=(x*rd.y+y*rm.y+z*ra.y)/16384;int c2=(x*rd.z+y*rm.z+z*ra.z)/16384;m[at_+k*4]=c0;m[at_+k*4+1]=c1;m[at_+k*4+2]=c2;m[at_+k*4+3]=to-(c0*rest.x+c1*rest.y+c2*rest.z)/16384;}
         int shut=m_clamp(g.closed*g.hold/1024,-1024,1024);if(shut==0){shut=1;}m[209+i]=shut;
     }
 }
-P3 turned_(List<int> m,int b,P3 v){return fine_unit(p3((m[b]*v.x+m[b+1]*v.y+m[b+2]*v.z)/16384,(m[b+4]*v.x+m[b+5]*v.y+m[b+6]*v.z)/16384,(m[b+8]*v.x+m[b+9]*v.y+m[b+10]*v.z)/16384));}
+P3 bone_turned(List<int> m,int b,P3 v){return fine_unit(p3((m[b]*v.x+m[b+1]*v.y+m[b+2]*v.z)/16384,(m[b+4]*v.x+m[b+5]*v.y+m[b+6]*v.z)/16384,(m[b+8]*v.x+m[b+9]*v.y+m[b+10]*v.z)/16384));}
 
 int row_of(int a,int b,int c,int ra,int rb,int rc,int s){return (a*ra+b*s/1024*rb+c*rc)/16384;}
 // Twelve numbers a bone: three rows of a 3x3 in 16384ths, each followed by its shift in millimetres.

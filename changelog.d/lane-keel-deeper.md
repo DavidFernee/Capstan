@@ -15,3 +15,5 @@
   sound is worked out reed by reed and heard on the page from wherever the camera is; the shed by the Workshops Pier bears the Seaworks name.
 - Research prototype (`research/keel-k7/`): in *Victory*'s film the echo of the guns off both ships and the quiet sea under them are worked out
   from physics (`capstan/victory_air.cap`), so none of its sound need come from a recording.
+- Research prototype (`research/keel-k7/`): *Enterprize*'s crew wear the finer hands of the hands library, fingernails and all, and their trousers
+  hang from the leg over the shoe instead of following the foot.

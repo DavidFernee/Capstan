@@ -3,7 +3,7 @@ layout(location=1) in vec2 aOct;
 layout(location=2) in vec2 aUV;
 layout(location=3) in vec4 aCol;
 uniform mat4 uModel;uniform float uLuff,uSpan;uniform vec4 uDrop;uniform vec3 uGaff;uniform bool uSkin;uniform vec3 uApp;uniform mat4 uBone[15];uniform float uPull[16];uniform int uPass; // 0 colour, 1 mirrored colour, 2 shadow, 3 depth, 4 wide shadow
-centroid out vec3 vP,vN;centroid out vec2 vT;flat out vec3 vC;flat out int vM;centroid out vec3 vK;out float vCov;centroid out vec3 vL;
+centroid out vec3 vP,vN;centroid out vec2 vT;flat out vec3 vC;flat out int vM;centroid out vec3 vK;out float vCov;centroid out vec3 vL;centroid out float vArm;
 invariant gl_Position; // the colour pass must land exactly on the depth laid down before it
 uniform float uFace[15]; // the last two: how far each hand has closed. Before them, corners of the mouth, jaw, brows lifted, brows knit, eyes narrowed, lips gathered, jaw clenched, sneer on either side, lids wide, lips pressed, inner brows lifted
 float near(vec3 p,vec2 c,float r){vec2 d=(vec2(abs(p.z),p.y)-c)/r;return exp(-dot(d,d));}
@@ -62,6 +62,7 @@ void main(){
   if(n.y<0.)n.xz=(1.-abs(n.zx))*vec2(n.x>=0.?1.:-1.,n.z>=0.?1.:-1.);
   n=normalize(n);vec3 p=aPos*(uSkin?.000025:.001);int m=int(aCol.a*255.+.5);vCov=1.;vL=p;vK=aCol.rgb;if(uSkin&&(m==20||m==21)&&p.y>1.588)vL.y=at_rest(p.y);
   float t=uEye.w;
+  vArm=0.;if(uSkin){int k=int(aUV.x*65535.+.5),i=k&15,j=(k>>8)&15;vArm=(i>2&&i<7?1.-aUV.y:0.)+(j>2&&j<7?aUV.y:0.);} // how much of it an arm holds: fragment, clothes
   if(uSkin&&m==32&&(int(aUV.x*65535.+.5)&3855)==514){ // the head of somebody that Keel's athletes made: lib/people/made
     int k=int(aUV.x*65535.+.5),what=(k>>4)&15;if(what==0){float y=1.45+aUV.y*.4,s_=float(k>>12);p=lids(p,s_,.37,false,y);p=expression(p,false,y,1.);}
     p=(uBone[2]*vec4(p,1.)).xyz;n=normalize(mat3(uBone[2])*n);}

@@ -5,8 +5,8 @@
 // They were written down standing as the ship has them. Here each corner is carried back to the pose that this library models everybody in, by undoing
 // what people/skin will do to it: so on deck they come out as they were made. Tenths of a millimetre for what clothes are cut on, fortieths for the head.
 export const int IS_SKIN=1;export const int IS_EYE=2;export const int IS_CLOTH=4;export const int IS_SOCK=11;export const int IS_TOOTH=12;
-export const int HB=160;export const int HX=60;export const int HY=124;export const int HZ=80;export const int HX0=-4000;export const int HY0=0;export const int HZ0=-6400;
-const int ROUND=96;const int LEVELS=66;const int LEVEL0=8600;             // the outline that a shirt hangs from: directions, heights a centimetre apart, tenths
+export const int HB=160;export const int HAIR_NX=60;export const int HAIR_NY=124;export const int HAIR_NZ=80;export const int HX0=-4000;export const int HY0=0;export const int HZ0=-6400;
+const int ROUND=96;const int HANG_LEVELS=66;const int LEVEL0=8600;             // the outline that a shirt hangs from: directions, heights a centimetre apart, tenths
 export struct Made {
     List<int> at_;List<int> nor;List<int> rgb;List<int> what;List<int> code;List<int> along_;List<int> tri;   // corners at rest, 1/40 mm; normals, 1/16384; how each is bound
     List<int> hair;List<int> strand;                                      // for each hair where it starts in `strand`, how many places, its colour, and how many it stands for
@@ -15,13 +15,13 @@ export struct Made {
     List<int> out_;                                                       // the outline of the trunk, hung over; empty until somebody asks
     int hit;                                                              // the triangle that was met last
     P3 corner(int i){return p3(self.at_[i*3],self.at_[i*3+1],self.at_[i*3+2]);}
-    int bin(int x,int y,int z){if(x<HX0||y<HY0||z<HZ0){return -1;}int a=(x-HX0)/HB;int b=(y-HY0)/HB;int c=(z-HZ0)/HB;if(a>=HX||b>=HY||c>=HZ){return -1;}return (a*HY+b)*HZ+c;}
+    int bin(int x,int y,int z){if(x<HX0||y<HY0||z<HZ0){return -1;}int a=(x-HX0)/HB;int b=(y-HY0)/HB;int c=(z-HZ0)/HB;if(a>=HAIR_NX||b>=HAIR_NY||c>=HAIR_NZ){return -1;}return (a*HAIR_NY+b)*HAIR_NZ+c;}
     void lay(int i){P3 a=self.corner(self.tri[i]);P3 b=self.corner(self.tri[i+1]);P3 c=self.corner(self.tri[i+2]);
-        int x0=m_max((m_min(a.x,m_min(b.x,c.x))/4-HX0)/HB,0);int x1=m_min((m_max(a.x,m_max(b.x,c.x))/4-HX0)/HB,HX-1);int y0=m_max((m_min(a.y,m_min(b.y,c.y))/4-HY0)/HB,0);int y1=m_min((m_max(a.y,m_max(b.y,c.y))/4-HY0)/HB,HY-1);int z0=m_max((m_min(a.z,m_min(b.z,c.z))/4-HZ0)/HB,0);int z1=m_min((m_max(a.z,m_max(b.z,c.z))/4-HZ0)/HB,HZ-1);
-        for(int x=x0;x<=x1;x+=1){for(int y=y0;y<=y1;y+=1){for(int z=z0;z<=z1;z+=1){int k=(x*HY+y)*HZ+z;self.of_.push(i);self.next.push(self.head[k]);self.head[k]=self.of_.len()-1;}}}}
+        int x0=m_max((m_min(a.x,m_min(b.x,c.x))/4-HX0)/HB,0);int x1=m_min((m_max(a.x,m_max(b.x,c.x))/4-HX0)/HB,HAIR_NX-1);int y0=m_max((m_min(a.y,m_min(b.y,c.y))/4-HY0)/HB,0);int y1=m_min((m_max(a.y,m_max(b.y,c.y))/4-HY0)/HB,HAIR_NY-1);int z0=m_max((m_min(a.z,m_min(b.z,c.z))/4-HZ0)/HB,0);int z1=m_min((m_max(a.z,m_max(b.z,c.z))/4-HZ0)/HB,HAIR_NZ-1);
+        for(int x=x0;x<=x1;x+=1){for(int y=y0;y<=y1;y+=1){for(int z=z0;z<=z1;z+=1){int k=(x*HAIR_NY+y)*HAIR_NZ+z;self.of_.push(i);self.next.push(self.head[k]);self.head[k]=self.of_.len()-1;}}}}
     // From a place inside, how far it is out through the skin, or through what is close over it; below nothing if it is further than reach. Tenths; d a unit of 16384.
     int out_through(P3 q,P3 d,int reach){
-        int best=-1;int last=-1;for(int t=0;t<=reach+60;t+=50){if(best>=0&&t>best+130){break;}int k=self.bin(q.x+d.x*t/16384,q.y+d.y*t/16384,q.z+d.z*t/16384);if(k<0||k==last){continue;}last=k;
+        int best=-1;int last=-1;for(int t=0;t<=reach+60;t+=10){if(best>=0&&t>best+130){break;}int k=self.bin(q.x+d.x*t/16384,q.y+d.y*t/16384,q.z+d.z*t/16384);if(k<0||k==last){continue;}last=k;
             int e=self.head[k];while(e>=0){int i=self.of_[e];e=self.next[e];int h=self.meets(i,q,d);if(h<0||h>reach){continue;}if(best<0||(h>best&&h<=best+60)||h<best-60){best=h;self.hit=i;}}}
         return best;}
     // How the skin is bound where a line from q comes out: cloth over it goes the same way, or a shoulder would come up through a sleeve. Second bone * 256 + first, and
@@ -37,13 +37,13 @@ export struct Made {
     // The outline of what a shirt hangs from. Cloth does not go into a hollow: round the body it goes straight from what stands out to what stands out next, and
     // in front, below the chest, it falls towards the hem and does not follow the skin back in.
     void outline(){
-        List<int> r=new List<int>();for(int l=0;l<LEVELS;l+=1){for(int k=0;k<ROUND;k+=1){int a=k*4096/ROUND;int h=self.out_through(p3(0,LEVEL0+l*100,0),p3(m_sin(a),0,m_cos(a)),3200);if(h<0){h=0;}r.push(h);}
+        List<int> r=new List<int>();for(int l=0;l<HANG_LEVELS;l+=1){for(int k=0;k<ROUND;k+=1){int a=k*4096/ROUND;int h=self.out_through(p3(0,LEVEL0+l*100,0),p3(m_sin(a),0,m_cos(a)),3200);if(h<0){h=0;}r.push(h);}
             for(int k=0;k<ROUND;k+=1){int at_=l*ROUND+k;if(r[at_]==0){r[at_]=m_max(r[l*ROUND+(k+1)%ROUND],r[l*ROUND+(k+ROUND-1)%ROUND]);}if(r[at_]==0&&l>0){r[at_]=r[at_-ROUND];}}}
-        for(int l=0;l<LEVELS;l+=1){List<int> was=new List<int>();for(int k=0;k<ROUND;k+=1){was.push(r[l*ROUND+k]);}
+        for(int l=0;l<HANG_LEVELS;l+=1){List<int> was=new List<int>();for(int k=0;k<ROUND;k+=1){was.push(r[l*ROUND+k]);}
             for(int k=0;k<ROUND;k+=1){int most=was[k];for(int s=1;s<=20;s+=1){int a=was[(k+s)%ROUND];int b=was[(k+ROUND-s)%ROUND];if(a+b>0){most=m_max(most,2*a*b/(a+b)*m_cos(s*4096/ROUND)/16384);}}r[l*ROUND+k]=most;}}
-        for(int l=LEVELS-2;l>=0;l-=1){if(LEVEL0+l*100>13000){continue;}for(int k=0;k<ROUND;k+=1){int ahead=-m_sin(k*4096/ROUND);if(ahead<=0){continue;}r[l*ROUND+k]=m_max(r[l*ROUND+k],r[(l+1)*ROUND+k]-38-(16384-ahead)*150/16384);}}
+        for(int l=HANG_LEVELS-2;l>=0;l-=1){if(LEVEL0+l*100>13000){continue;}for(int k=0;k<ROUND;k+=1){int ahead=-m_sin(k*4096/ROUND);if(ahead<=0){continue;}r[l*ROUND+k]=m_max(r[l*ROUND+k],r[(l+1)*ROUND+k]-38-(16384-ahead)*150/16384);}}
         for(int i=0;i<r.len();i+=1){self.out_.push(r[i]);}}
-    int hung_at(int y,int turn){int l=m_clamp((y-LEVEL0)*1024/100,0,(LEVELS-1)*1024-1);int k=(turn&4095)*ROUND;int a=k/4096;int f=k%4096;int i=l/1024;int g=l%1024;int b=(a+1)%ROUND;
+    int hung_at(int y,int turn){int l=m_clamp((y-LEVEL0)*1024/100,0,(HANG_LEVELS-1)*1024-1);int k=(turn&4095)*ROUND;int a=k/4096;int f=k%4096;int i=l/1024;int g=l%1024;int b=(a+1)%ROUND;
         int lo=self.out_[i*ROUND+a]+(self.out_[i*ROUND+b]-self.out_[i*ROUND+a])*f/4096;int hi=self.out_[(i+1)*ROUND+a]+(self.out_[(i+1)*ROUND+b]-self.out_[(i+1)*ROUND+a])*f/4096;return lo+(hi-lo)*g/1024;}
     // From a place inside, along the level, to where cloth hangs.
     int to_hung(P3 q,P3 d,int reach){if(self.out_.len()==0){self.outline();}int lo=0;int hi=reach;for(int i=0;i<10;i+=1){int m=(lo+hi)/2;int x=q.x+d.x*m/16384;int z=q.z+d.z*m/16384;if(m_isqrt(x*x+z*z)<=self.hung_at(q.y+d.y*m/16384,turn_to(x,z))){lo=m;}else{hi=m;}}return (lo+hi)/2;}
@@ -148,8 +148,8 @@ export void made_shirt(Soup s,Made m,int rgb,int loose,int sleeve,int fold,int s
     for(int j=0;j<which.len();j+=1){List<Cut_> p=new List<Cut_>();for(int k=0;k<3;k+=1){int c=m.tri[which[j]+k];int e=use[c];int code=m.code[c]&0x0F0F;int v=m.along_[c];if((m.code[c]>>12)>0){v=0;}
             p.push(new Cut_{a:p3(at_[e*3],at_[e*3+1],at_[e*3+2]),in_:m.corner(c),u:code,v:v,f:cloth_ends(m,c)});}
         List<Cut_> o=new List<Cut_>();for(int k=0;k<3;k+=1){Cut_ a=p[k];Cut_ b=p[(k+1)%3];if(a.f>=0){o.push(a);}if((a.f>=0)!=(b.f>=0)){o.push(cut_between(a,b));}}
-        for(int k=1;k+1<o.len();k+=1){tri(s,g,CLOTH,rgb,tenths(o[0].a),o[0].u,o[0].v,tenths(o[k].a),o[k].u,o[k].v,tenths(o[k+1].a),o[k+1].u,o[k+1].v);}
+        for(int k=1;k+1<o.len();k+=1){tri(s,g,CLOTH,rgb,off_grid_(o[0].a),o[0].u,o[0].v,off_grid_(o[k].a),o[k].u,o[k].v,off_grid_(o[k+1].a),o[k+1].u,o[k+1].v);}
         // Where it was cut the edge is turned in, towards the skin.
-        for(int k=0;k<o.len();k+=1){Cut_ a=o[k];Cut_ b=o[(k+1)%o.len()];if(a.f!=0||b.f!=0){continue;}P3 c=p_add(p_mix(a.in_,a.a,150,1024),0,120,0);P3 d=p_add(p_mix(b.in_,b.a,150,1024),0,120,0);tri(s,hem_,CLOTH,rgb,tenths(b.a),b.u,b.v,tenths(a.a),a.u,a.v,tenths(c),a.u,a.v);tri(s,hem_,CLOTH,rgb,tenths(b.a),b.u,b.v,tenths(c),a.u,a.v,tenths(d),b.u,b.v);}}
+        for(int k=0;k<o.len();k+=1){Cut_ a=o[k];Cut_ b=o[(k+1)%o.len()];if(a.f!=0||b.f!=0){continue;}P3 c=p_add(p_mix(a.in_,a.a,150,1024),0,120,0);P3 d=p_add(p_mix(b.in_,b.a,150,1024),0,120,0);tri(s,hem_,CLOTH,rgb,off_grid_(b.a),b.u,b.v,off_grid_(a.a),a.u,a.v,off_grid_(c),a.u,a.v);tri(s,hem_,CLOTH,rgb,off_grid_(b.a),b.u,b.v,off_grid_(c),a.u,a.v,off_grid_(d),b.u,b.v);}}
 }
-P3 tenths(P3 a){return p3(a.x/4,a.y/4,a.z/4);}
+P3 off_grid_(P3 a){return p3(a.x/4,a.y/4,a.z/4);}
