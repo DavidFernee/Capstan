@@ -1,0 +1,66 @@
+# What is invented in these buildings, and why
+
+David asked on 25 December 2026 that wherever something has been invented it be said, with the reason. This is that record. If a model and this page disagree, believe neither until the source is read.
+
+**In every building here something is invented.** A drawing may leave a line out; a model that can be walked through cannot. If nobody has published how thick a wall is, it must still have a thickness, or there is no room behind it.
+
+## The reasons
+
+| | Why it was invented | What would put it right |
+|---|---|---|
+| **A. Not published** | The Register or another source describes the place but gives no figure, or none was found. By far the commonest | A measured drawing, a conservation plan, or a tape measure |
+| **B. To complete it** | David asked that every building be entered and have rooms. Something must stand where the sources stop: floors, stairs, doors, the far side | A plan of the inside |
+| **C. People's homes** | Someone may live there. The rooms are invented **on purpose**, and a true plan would not be used if one were offered | Nothing: it should stay invented |
+| **D. Not our business** | How a bank was guarded, how prisoners were held, where strong rooms are. These are **left out**, not invented, so that nobody mistakes a guess for a fact | Nothing |
+| **E. The type cannot do it** | A builder that makes a church in twelve lines has one way of doing some things. Where the source says otherwise, the model is **known to be wrong**, and it is said below | More work on the type |
+
+Two habits keep invention honest. Sizes are guessed from what builders of the time usually did, not from the look of the picture. And no experiment rests on an invented size without saying so beside its answer: **no answer here is about the safety of a real building.**
+
+What was invented was chosen by Claude. No historian or architect has checked it.
+
+## Known to be wrong
+
+These differ from what is published, and are not merely guessed.
+
+- **Mac's Hotel:** the passage upstairs runs along the street; here it runs from front to back (E).
+- **Steampacket Hotel:** five main rooms upstairs; here there are six (E). It has an attic; here there are dormers and no attic behind them, because how one climbs to it was not found (A).
+- **Tanswell's Hotel:** flat arches are published for the ground floor only; the upper windows have them here too (E).
+- **Faraday school:** the blackboard hung on the long wall, by the fire; here it is on the end wall (E).
+- **St Peter's, Carapooee:** the floor is now concrete; boards are drawn, as it first had.
+- **Lorne school:** drawn as built in 1879. Most of it has since been built on or replaced.
+- **Black Lead church:** its fine Corinthian pulpit is replaced by a plain one (B). Its inside walls are pressed metal; plaster is drawn, for want of that surface (E).
+- **Paterson Street:** the parapets vary a little; here all ten are alike (E).
+- **Cape Otway lighthouse:** the last steps are really a metal ladder; all are stone here (E).
+- **Steampacket Hotel's roof** is of split shingles; slates of a wood's colour stand for them (E).
+
+## Place by place
+
+Every size in the "published" column of [victoria/REGISTER.md](victoria/REGISTER.md) is met. What follows is the rest.
+
+| Place | Invented | Why |
+|---|---|---|
+| Royal Exhibition Building | How far the transepts reach; porches, towers, bays, windows; thicknesses; colours but the gold. The painted decoration of 1901 is left out | A |
+| Shot tower, Clifton Hill | Thickness of the walls below the foot, the stair, the top room, how many stages and windows, colours. Sources disagree about its height; the Register's is used | A, B |
+| Cape Otway lighthouse | Every breadth and thickness, windows, gallery, lantern, lens | A |
+| La Trobe's Cottage | Where the dining room joins, pitch of the roof, which panels are windows, furniture, colours. No verandah or chimney, for none was found described | A, B |
+| Scots' Church | Every height but the spire's; how the width divides; windows, buttresses, timbers, pews, pulpit, organ | A |
+| Royal Terrace | Every size (A); every room, stair and back (C) | A, C |
+| Commercial Bank, banking chamber | The dome's curve, which arches cross, heights, columns, colours, the floor's pattern (A). Counters and strong room left out (D) | A, D |
+| Maryborough station | The size of the building, its plan, every height, where each gable stands, the verandah's posts and roof, furniture | A, B |
+| The Stick Shed | Thickness and spacing of the poles across, the walls' height, roof timbers, doors, vent | A |
+| Anderson's Mill | Length, breadth, heights, windows, beams, stairs, where the wheel hangs, the flume, stones and hoppers | A, B |
+| Beechworth court house | **Every size**; how the wings are divided and used; bench, dock, jury box and seats; roof timbers; the back (A, B). How prisoners were held is left out (D) | A, B, D |
+| Port Melbourne town hall | The plan that joins the published rooms, though its sums come out exactly; heights but the tower's; stair, windows, ceiling, stage, furniture (A, B). Strong room left out (D) | A, B, D |
+| St Andrew's, Beechworth | Every height, the number of bays, thicknesses, pews and fittings; that 65 by 37 feet is measured outside the walls and without the tower | A, B |
+| St Peter's, Carapooee | **Every size**, the bays, where the door is, fittings but the font, table, rail and pews | A |
+| Black Lead church | Heights, bays, how much the floor slopes, colours | A |
+| Paterson Street | **Every size**, the pattern in the bricks, windows, doors, roof, chimneys, fence (A); every room (C) | A, C |
+| Deloraine Terrace | **Every size**, the pattern, windows, doors, backs (A); every room (C) | A, C |
+| Lorne school | Height, windows, door, the bell tower's shape, forms and desks. The room's 24 by 16 feet are published | A, B |
+| Faraday school | **Every size**, furniture, the porch's shape | A |
+| Mac's, Steampacket and Tanswell's hotels | **Every size**; how many windows; which room was the bar, the dining room or the kitchen; furniture, stairs, colours | A, B |
+| Beersheba, 1917 | All sizes but those in [SOURCES.md](SOURCES.md); that houses are of eight kinds; which stood where; every house's plan; how rooms were set out; which way the streets run; the ground beyond the town | A, B |
+
+## In the experiments
+
+Strengths and weights come from [the materials library](../keel-materials), which marks its own assumptions, and each answer prints what it rests on. Invented for the experiments themselves (A): thicknesses of walls, arch rings and beams; the wind's grip on a tower (0.7) and the air's weight; the weight of church roofs.

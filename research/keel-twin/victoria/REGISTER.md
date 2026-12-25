@@ -1,6 +1,6 @@
 # The Victorian Heritage Register
 
-**2,431 places and objects**, counted on 25 December 2026. The models touch **25 of its entries**. Ten are drawn whole or nearly, two are represented by one building of several, and thirteen are outlines: their shape and stuff are as published, but no size was found (ten of those thirteen are one row, Paterson Street). David asked on 24 December 2026 for all the buildings on it.
+**2,431 places and objects**, counted on 25 December 2026. The models touch **30 of its entries**. Ten are drawn whole or nearly, three in part (one building of several, or as first built), and seventeen are outlines: their shape and stuff are as published, but no size was found (ten of those seventeen are one row, Paterson Street). **What was invented, and why, is in [INVENTED.md](../INVENTED.md)**. David asked on 24 December 2026 for all the buildings on it.
 
 | Done | Register | Checked against | Supposed |
 |---|---|---|---|
@@ -18,7 +18,7 @@
 
 ### From the types
 
-Each of these is a few lines in [churches.cap](churches.cap) or [terraces.cap](terraces.cap): what is unlike the others, and no more.
+Each of these is a few lines in [churches.cap](churches.cap), [terraces.cap](terraces.cap), [schools.cap](schools.cap) or [hotels.cap](hotels.cap): what is unlike the others, and no more.
 
 | Done | Register | Checked against | Supposed |
 |---|---|---|---|
@@ -27,6 +27,11 @@ Each of these is a few lines in [churches.cap](churches.cap) or [terraces.cap](t
 | St Peter's, Carapooee, H2176, **outline** | [places/1716](https://vhd.heritagecouncil.vic.gov.au/places/1716) | Quartzite cobbles, brick dressings and corner buttresses, plain brick far wall, iron roof with no ceiling | Every size, the bays, where the door is. The floor is drawn as boards; it is now concrete |
 | 100 to 118 Paterson Street, Princes Hill, H0076 to H0085, **outline** | [places/230](https://vhd.heritagecouncil.vic.gov.au/places/230) to 239 | Ten houses, one storey, patterned brick, iron gallery and railing, rendered parapet, name plates | Every size, the pattern, windows, roof, chimneys, and all the rooms, which are invented on purpose |
 | Deloraine Terrace, Parkville, H0098, **outline** | [places/902](https://vhd.heritagecouncil.vic.gov.au/places/902) | Five houses, two storeys, brown brick with cream and red, slate, iron verandahs, middle house wider and forward with its pediment | Every size, the pattern, windows, backs, and all the rooms, which are invented on purpose |
+| Lorne, Primary School No. 2162, H1716, **as first built in 1879** | [places/662](https://vhd.heritagecouncil.vic.gov.au/places/662) | One room 24 by 16 ft; freestone, hipped slate roof, bell tower | Height, windows, door, the tower's shape, desks. All built since 1908 is left out |
+| Faraday, Primary School No. 797, H1704, **outline** | [places/443](https://vhd.heritagecouncil.vic.gov.au/places/443) | One room and porch, granite, gabled iron roof, windows on one long side, fire opposite, boarded inside | Every size. The blackboard is on the wrong wall |
+| Mac's Hotel, Melbourne, H0051, **outline** | [places/759](https://vhd.heritagecouncil.vic.gov.au/places/759) | Two storeys, bluestone, keystones, dressed corners, plain parapet, four rooms about a passage | Every size, windows, uses of rooms. The passage upstairs runs the wrong way |
+| Steampacket Hotel, Portland, H0239, **outline** | [places/936](https://vhd.heritagecouncil.vic.gov.au/places/936) | Timber, two storeys, clipped gables, three dormers a side, two chimneys, six rooms about a passage, front verandah | Every size, windows, uses of rooms. Six rooms upstairs, not five; no attic |
+| Tanswell's Commercial Hotel, Beechworth, H0351, **outline** | [places/105](https://vhd.heritagecouncil.vic.gov.au/places/105) | Brick and stone, two storeys, door in the middle, flat arches, iron verandah of two storeys | Every size, windows, plan, uses of rooms. The stables are left out |
 
 ### Drawn, but not on the Register
 
@@ -38,7 +43,7 @@ Each of these is a few lines in [churches.cap](churches.cap) or [terraces.cap](t
 
 1. Every size the Register gives is met, by measuring the finished model.
 2. Every room can be walked to from the street, and no roof leaks.
-3. What was supposed is written down beside it.
+3. What was invented is written down beside it and in [INVENTED.md](../INVENTED.md), with the reason.
 4. One reference picture outside and one in.
 
 A shape that only resembles the place is not done. Most entries give few sizes or none, so for many the honest result will be an *outline*, marked as such.
@@ -49,7 +54,7 @@ One at a time will not do it. The Exhibition Building took about 20,000 characte
 
 1. **The list.** The Heritage Council's interface, `api.heritagecouncil.vic.gov.au/v1/places`, answers. It holds 104,448 records from all authorities, of which 2,431 are the Register's (`heritage_authorities` 1086). They have not been downloaded: only pages of it were read. Check the licence of the text and of the pictures separately.
 2. **Sort** into buildings and everything else: ships, trees, gardens, bridges, objects, archaeological sites.
-3. **By kinds, as for houses at Beersheba:** terrace, villa, church, bank, town hall, court house, post office, railway station, school, woolstore, lighthouse, hotel. Each needs a builder that takes a dozen figures. The first, for public buildings, is `lib/buildings/civic.cap`: the court house takes about 6,000 characters with it and the town hall 16,000, much of that furniture, so it does not yet take a dozen figures. The second and third do: **churches of one room**, `lib/buildings/church.cap`, about 500 characters each, and **terraces**, `lib/buildings/row_house.cap`, under 200. A search of the Register for "church" finds 457 entries and for "terrace" 224, on 25 December 2026; not all of those are churches or terraces, and not all the churches are of one room. The kinds cover most of the list.
+3. **By kinds, as for houses at Beersheba:** terrace, villa, church, bank, town hall, court house, post office, railway station, school, woolstore, lighthouse, hotel. Each needs a builder that takes a dozen figures. The first, for public buildings, is `lib/buildings/civic.cap`: the court house takes about 6,000 characters with it and the town hall 16,000, much of that furniture, so it does not yet take a dozen figures. The second and third do: **churches of one room**, `lib/buildings/church.cap`, about 500 characters each, and **terraces**, `lib/buildings/row_house.cap`, under 200. A search of the Register for "church" finds 457 entries and for "terrace" 224, on 25 December 2026; not all of those are churches or terraces, and not all the churches are of one room. The fourth and fifth are **houses about a passage**, `lib/buildings/passage_house.cap`, for hotels, homesteads, manses and villas (the Register finds 327 entries for "hotel" and 178 for "homestead"), and **one-room schools**, `lib/buildings/schoolroom.cap`. The kinds cover most of the list.
 4. **Single buildings** by hand, only where nothing else is like them: Parliament House, Flinders Street Station, the State Library.
 5. **Drawings.** Real plans are the limit, not computing. Conservation management plans, where they are published, are the first place to look; how many hold measured drawings is not known.
 
