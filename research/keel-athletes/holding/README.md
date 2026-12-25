@@ -36,3 +36,5 @@ Tennis and cricket put their own grips in their own folders, through the same `H
 | Hockey, at the ball: right wrist at 0.38 of height | [Brétigny and others 2008](https://doi.org/10.1123/jab.24.3.215) (not read in full), found through PubMed |
 
 The wrist limits in the checks (70° back or forward, 40° to the little finger, 30° to the thumb) are round figures for a healthy wrist, chosen here and not taken from one paper. The ranges without a spread in their source were given one by us; the text beside each in `three.cap` says so.
+
+**What is not right yet.** The three strokes meet the ball at 11 to 17 m/s as they are written, which is slow. Played through `does`, a trained batter reaches about 26 (a woman) and 30 m/s (a man) with a baseball bat, near the 31 m/s measured in professionals, but gets there by swinging down in about half the time a real player takes, because the wrists here do not yet hold back and let go late as theirs do. The drawn fingers do not close round the handle yet: that waits for Keel's hands.
