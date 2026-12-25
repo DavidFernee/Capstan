@@ -92,12 +92,17 @@ export bool press(Meeting m,Rigid a,Rigid b,bool second,int hz,bool back){
         if(f_abs(px-x)+f_abs(py-y)+f_abs(pz-z)>CALM_){moved=true;}twist_by(m,a,b,px-x,py-y,pz-z);if(second){m.q1=px;m.q2=py;m.q3=pz;}else{m.r1=px;m.r2=py;m.r3=pz;}}
     return moved;
 }
+// The greatest push that turns neither body more than half a radian in the step. Something as small as a finger's end is spun by hundreds of
+// radians a second for each metre a second, and pushed from several sides at once it would pass what the engine's numbers hold.
+int gently_turned(Meeting m,Touch t,Rigid a,Rigid b,int hz){int k=0;if(!a.held){k=f_mul(f_most(f_abs(t.wan1),f_most(f_abs(t.wan2),f_abs(t.wan3))),m.part_a);}if(!b.held){k=f_most(k,f_mul(f_most(f_abs(t.wbn1),f_most(f_abs(t.wbn2),f_abs(t.wbn3))),m.part_b));}
+    if(k*8<=F_ONE*hz){return F_ONE*4096;}return q_to_f(q_div(F_ONE/2*hz,k));}
 // What will still be sunk in when the step ends is eased out: anything under two millimetres over half a second or so, for a heap
 // lifted in haste is shaken, and a tall stack shaken falls; what is deeper, a fifth of the way each step.
 export bool push_out(Meeting m,Rigid a,Rigid b,int hz){
     int least=a.reach;if(!b.held){least=f_least(least,b.reach);}int left_=f_most(SUNK,f_least(LEFT,least/200));bool moved=false;for(int i=0;i<m.count;i+=1){Touch t=m.t[i];int sunk=t.gap+f_over(opens(t,a,b),hz)+left_;if(sunk>=0){continue;}
         int s=f_dot(t.nx,t.ny,t.nz,a.bvx-b.bvx,a.bvy-b.bvy,a.bvz-b.bvz)+f_dot(t.an1,t.an2,t.an3,a.bwx,a.bwy,a.bwz)-f_dot(t.bn1,t.bn2,t.bn3,b.bwx,b.bwy,b.bwz);
-        int want=-sunk*GENTLY;if(-sunk>DEEP_){want+=(-sunk-DEEP_)*hz/5;}want=f_least(want,4*F_ONE);int now=f_most(t.push+f_mul(want-s,t.mn),0);int e=now-t.push;t.push=now;if(e==0){continue;}moved=true;
+        int want=-sunk*GENTLY;if(-sunk>DEEP_){want+=(-sunk-DEEP_)*hz/5;}want=f_least(want,4*F_ONE);int now=f_most(t.push+f_mul(want-s,t.mn),0);
+        now=f_least(now,gently_turned(m,t,a,b,hz));int e=now-t.push;t.push=now;if(e==0){continue;}moved=true;
         if(!a.held){int d=gives(e,m.share_a,m.down_a);a.bvx+=f_mul(t.nx,d);a.bvy+=f_mul(t.ny,d);a.bvz+=f_mul(t.nz,d);a.bwx+=f_mul(t.wan1,d);a.bwy+=f_mul(t.wan2,d);a.bwz+=f_mul(t.wan3,d);}
         if(!b.held){int d=gives(e,m.share_b,m.down_b);b.bvx-=f_mul(t.nx,d);b.bvy-=f_mul(t.ny,d);b.bvz-=f_mul(t.nz,d);b.bwx-=f_mul(t.wbn1,d);b.bwy-=f_mul(t.wbn2,d);b.bwz-=f_mul(t.wbn3,d);}}
     return moved;
