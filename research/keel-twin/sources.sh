@@ -50,4 +50,4 @@ VICTORIA="$PARTS_ $STUFFS_ $N/lib/buildings/strength.cap $N/victoria/exhibition.
 GREAT="$PARTS_ $STUFFS_ $N/lib/buildings/aisled.cap $N/victoria/st_patricks.cap $N/victoria/reading_room.cap $N/victoria/shrine.cap"
 OLD="$VICTORIA $AGES_"
 # Melbourne's theatres, inside and out.
-THEATRES="$PARTS_ $STUFFS_ $N/lib/buildings/aisled.cap $N/lib/buildings/theatre.cap $N/theatres/regent.cap"
+THEATRES="$PARTS_ $STUFFS_ research/keel-k7/lib/core/letters.cap $N/lib/buildings/civic.cap $N/lib/buildings/aisled.cap $N/lib/buildings/theatre.cap $N/lib/buildings/theatre_front.cap $N/theatres/regent.cap $N/theatres/regent_front.cap"

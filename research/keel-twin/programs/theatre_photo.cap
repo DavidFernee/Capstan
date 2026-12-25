@@ -2,14 +2,18 @@
 int count_(Tainted a,int most){for(int i=0;i<=most;i+=1){if(a==$"{i}"){return i;}}return -1;}
 struct View { int place;P3 eye;P3 to;int fov;bool indoors;int minute; }       // minute: from midnight, Universal Time, 24 December 2026
 View view_(int place,P3 eye,P3 to,int fov,bool indoors,int minute){return new View{place:place,eye:eye,to:to,fov:fov,indoors:indoors,minute:minute};}
+// Which way a front looks, 4096 to a turn from north through east. Collins Street climbs about 20 degrees north of east, and the Regent is on its south side.
+int facing_(int place){if(place==2){return 3868;}return 0;}
 int main(){
     List<View> v=new List<View>();
     // The Regent: from the stalls to the stage; from the stage to the house; up at the dome from the circle; from the circle to the stage; under the circle.
     v.push(view_(0,p3(-8400,1350,23000),p3(1200,6300,1000),1050,true,0));v.push(view_(1,p3(0,1700,-600),p3(0,6600,30000),1150,true,0));v.push(view_(0,p3(8200,10100,31500),p3(-3500,12800,8000),1150,true,0));v.push(view_(0,p3(0,10600,33500),p3(0,7300,0),1000,true,0));v.push(view_(0,p3(13200,1300,28000),p3(-9000,1700,42000),1050,true,0));
+    // The Regent's front: from across Collins Street, and from the corner.
+    v.push(view_(2,p3(1500,1750,96500),p3(0,10800,72000),900,false,-480));v.push(view_(2,p3(17500,2100,95000),p3(-600,10000,71000),850,false,-480));
     List<Tainted> a=args(6,8,40);if(a.len()<5){return 2;}int which=count_(a[0],v.len()-1);int n=count_(a[1],1024);int strip=count_(a[2],7);int of_=count_(a[3],8);int wide=count_(a[4],1360);if(which<0||n<1||strip<0||of_<1||wide<340){return 2;}View w=v[which];
     if(let c=host_clock()){if(let dir=host_start_directory("write,create")){
-        int t0=clock_now_ms(c);Country g=loess(sea(300,300),0,160000,160000,75000);g.lawn=false;g.apron=12000;Playhouse h=regent(w.place==0);int up=REGENT_STREET;theatre_raise(h.stage,up);theatre_raise(h.frame,up);theatre_raise(h.house,up);theatre_raise(h.seats,up);w.eye.y+=up;w.to.y+=up;
-        Sunlight u=sun_over(-37814,144972,days_to(2026,12,24)*1440+w.minute);P3 sun=p_unit(p3(u.north/64,u.up/64,u.east/64));
+        int t0=clock_now_ms(c);Country g=loess(sea(300,300),0,160000,160000,75000);g.lawn=false;g.apron=12000;Playhouse h=playhouse();if(w.place==2){regent_front(h.front);regent_street(h.front);}else{h=regent(w.place==0);int up=REGENT_STREET;theatre_raise(h.stage,up);theatre_raise(h.frame,up);theatre_raise(h.house,up);theatre_raise(h.seats,up);w.eye.y+=up;w.to.y+=up;}
+        Sunlight u=sun_over(-37814,144972,days_to(2026,12,24)*1440+w.minute);int f=facing_(w.place);int n0=u.north/64;int e0=u.east/64;P3 sun=p_unit(p3((n0*m_sin(f)-e0*m_cos(f))/16384,u.up/64,(n0*m_cos(f)+e0*m_sin(f))/16384));      // +z is the way the front looks
         List<Soup> l=new List<Soup>();l.push(h.stage);l.push(h.frame);l.push(h.house);l.push(h.seats);l.push(h.front);if(let s=scene(l)){Eye y=ashore(s,heaven(sun,330,330),g);y.indoors=w.indoors;int t1=clock_now_ms(c);int tall=wide*768/1360/8*8;Lens q=lens(w.eye,w.to,w.fov,wide,tall);int from=tall*strip/of_;int until=tall*(strip+1)/of_;int ex=y.meter(q);
             int a0=m_max(from-REACH,0);int a1=m_min(until+REACH,tall);List<int> light=y.gather(q,n,a0,a1);if(y.indoors){light=clean_indoors(light,y.guide,wide);}else{light=clean(light,y.guide,wide);}List<int> kept=new List<int>();for(int i=(from-a0)*wide*3;i<(until-a0)*wide*3;i+=1){kept.push(light[i]);}Pixmap p=y.develop(q,kept,ex,from);
             println($"{h.people} seats, {s.tri.len()/3} triangles, ready in {t1-t0} ms, exposure {ex}, {y.reach_.len()} lamps, rows {from} to {until} at {n} samples in {clock_now_ms(c)-t1} ms");

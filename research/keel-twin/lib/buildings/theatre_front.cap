@@ -1,0 +1,37 @@
+// Keel library: buildings/theatre_front. What a theatre shows the street: awnings, letters, urns, the street itself and plain neighbours.
+//
+//   Side f=side(p3(-9000,0,60000),p3(9000,0,60000),7500);  f.wall(s,ASHLAR,rgb,4000,gaps);      a storey, from buildings/builder
+//   Leaf l=leaf_side(f,0);  theatre_scrolls(s,l,PLASTER,rgb,-900,500,900,2100,700,120);          and any ornament from buildings/theatre on it
+//   theatre_letters(s,l,0,1200,600,GILT,rgb,"REGENT");    theatre_street(s,-40000,40000,60000,4500,18000,true);
+//
+// Millimetres. Nought is the pavement. u is from the middle of a side, v up from its foot.
+export Leaf leaf_side(Side f,int d){Leaf l=leaf_flat(f.at_(0,0,d),f.t,p3(0,16384,0));l.n=f.n;return l;}
+// The letters core/letters has no strokes for, on the same grid; the rest are its own. Returns the letter's width.
+int theatre_glyph_(List<Stroke> l,string ch){int T=158;int t=62;
+    if(ch=="G"){bowl(l,440,500,340,470,520,3576,t,T);st_(l,715,800,700,640,70);st_(l,690,60,690,430,T);serif(l,690,430,140,-1);return 830;}
+    if(ch=="H"){st_(l,160,0,160,1000,T);st_(l,660,0,660,1000,T);for(int i=0;i<2;i+=1){serif(l,160+i*500,0,150,1);serif(l,160+i*500,1000,150,-1);}st_(l,160,510,660,510,t);return 820;}
+    if(ch=="S"){bowl(l,340,735,220,235,400,3072,t,T);bowl(l,330,265,240,235,-1024,1024,t,T);bowl(l,330,265,240,235,-1024,-1700,t,t);return 640;}
+    if(ch=="V"){st_(l,60,1000,370,0,T);st_(l,360,0,670,1000,t);serif(l,60,1000,140,-1);serif(l,670,1000,120,-1);return 730;}
+    if(ch=="W"){st_(l,60,1000,290,0,T);st_(l,280,0,490,860,t);st_(l,480,860,710,0,T);st_(l,700,0,920,1000,t);serif(l,60,1000,130,-1);serif(l,920,1000,120,-1);return 980;}
+    if(ch=="K"){st_(l,160,0,160,1000,T);serif(l,160,0,150,1);serif(l,160,1000,150,-1);st_(l,200,430,640,980,t);st_(l,320,590,690,0,T);serif(l,640,1000,120,-1);serif(l,690,0,130,1);return 780;}
+    if(ch=="X"){st_(l,90,1000,650,0,T);st_(l,630,1000,90,0,t);serif(l,90,1000,120,-1);serif(l,630,1000,120,-1);serif(l,90,0,120,1);serif(l,650,0,120,1);return 730;}
+    if(ch=="'"){st_(l,120,1000,100,720,120);return 240;}
+    return letter(l,ch);}
+int theatre_wide_(string w,int track){int x=-track;for(int i=0;i<w.len();i+=1){List<Stroke> l=new List<Stroke>();x+=theatre_glyph_(l,w.slice(i,i+1))+track;}return x;}
+// Capitals, their middle at o, right and up along the lines given (16384 long), high mm tall.
+export void theatre_write(Soup s,P3 o,P3 right,P3 up,int high,int mat,int rgb,string w){int track=110;int x=-theatre_wide_(w,track)/2;for(int i=0;i<w.len();i+=1){List<Stroke> l=new List<Stroke>();int wide=theatre_glyph_(l,w.slice(i,i+1));for(int k=0;k<l.len();k+=1){Stroke q=l[k];int dx=q.c-q.a;int dy=q.d-q.b;int n=m_max(m_isqrt(dx*dx+dy*dy),1);int nx=-dy*q.w/2/n;int ny=dx*q.w/2/n;
+        quad(s,0,mat,rgb,theatre_ink_(o,right,up,high,x+q.a-nx,q.b-ny),theatre_ink_(o,right,up,high,x+q.c-nx,q.d-ny),theatre_ink_(o,right,up,high,x+q.c+nx,q.d+ny),theatre_ink_(o,right,up,high,x+q.a+nx,q.b+ny),0,0,9,9);}x+=wide+track;}}
+P3 theatre_ink_(P3 o,P3 a,P3 b,int high,int x,int y){int u=x*high/1000;int v=y*high/1000;return p3(o.x+(a.x*u+b.x*v)/16384,o.y+(a.y*u+b.y*v)/16384,o.z+(a.z*u+b.z*v)/16384);}
+export void theatre_letters(Soup s,Leaf f,int u,int v,int high,int mat,int rgb,string w){theatre_write(s,f.at_(u,v,12),f.a,f.b,high,mat,rgb,w);}
+// Letters one under another, for an upright sign.
+export void theatre_upright(Soup s,Leaf f,int u,int top,int high,int step,int mat,int rgb,string w){for(int i=0;i<w.len();i+=1){theatre_write(s,f.at_(u,top-step*(i+1),12),f.a,f.b,high,mat,rgb,w.slice(i,i+1));}}
+export void theatre_urn(Soup s,int mat,int rgb,P3 o,int r,int high){int w=r*70/100;block_of(s,mat,rgb,o.x-w,o.y,o.z-w,o.x+w,o.y+high*14/100,o.z+w);List<int> l=new List<int>();List<int> k=nums("60 14 42 18 30 26 44 34 78 46 98 60 100 72 86 78 80 84 100 90 104 94 88 97 0 100 ");for(int i=0;i<k.len();i+=2){l.push(r*k[i]/100);l.push(high*k[i+1]/100);}turned(s,mat,rgb,o,l,24,true);}
+// A row of bulbs along a line.
+export void theatre_bulbs(Soup s,P3 a,P3 b,int apart,int r,int warm){int n=m_max(m_len(p_sub(b,a))/apart,1);for(int i=0;i<=n;i+=1){theatre_bulb(s,p_mix(a,b,i,n),r,warm);}}
+// The footpath before a front at z, and the road beyond it; rails: a pair of tram tracks up the middle.
+export void theatre_street(Soup s,int x0,int x1,int z,int path_,int road,bool rails){block_of(s,FLOATED,0x7E7C78,x0,20,z-3000,x1,150,z+path_-300);block_of(s,MASONRY,0x4E5054,x0,20,z+path_-300,x1,152,z+path_);quad(s,0,FLOATED,0x3E3E40,p3(x0,40,z+path_),p3(x1,40,z+path_),p3(x1,40,z+path_+road),p3(x0,40,z+path_+road),0,0,9,9);block_of(s,MASONRY,0x4E5054,x0,20,z+path_+road,x1,152,z+path_+road+300);block_of(s,FLOATED,0x7E7C78,x0,20,z+path_+road+300,x1,150,z+path_*2+road+3000);
+    if(rails){int m=z+path_+road/2;for(int e=-1;e<=1;e+=2){for(int k=-1;k<=1;k+=2){int c=m+e*1650+k*718;block_of(s,METAL,0x8A8A8C,x0,38,c-32,x1,46,c+32);}}}}
+// A plain neighbour, so that the front stands in a street and not in a field: walls, rows of windows and a cornice, nobody's building. front: the z its face is at.
+export void theatre_neighbour(Soup s,int x0,int x1,int front,int deep,int floors,int rgb){int m=(x0+x1)/2;int w=x1-x0;int n=m_max(w/3200,1);block_of(s,MASONRY,shade_by(rgb,80),x0,0,front-deep,x1,floors*3700+1500,front-420);Side f=side(p3(x0,0,front),p3(x1,0,front),0);List<Gap> g=row(n,w/n,w/n-900,500,3000,LINTEL,BIG_PANES);f.wall(s,MASONRY,shade_by(rgb,72),3900,g);
+    for(int i=1;i<floors;i+=1){Side q=side(p3(x0,0,front),p3(x1,0,front),200+i*3700);q.wall(s,MASONRY,rgb,3700,row(n,w/n,1250,900,2900,LINTEL,SASH));}Side t=side(p3(x0,0,front),p3(x1,0,front),200+floors*3700);t.sheet(s,MASONRY,rgb,-w/2,w/2,0,1300,0);t.slab(s,MASONRY,shade_by(rgb,106),-w/2,w/2,-100,250,0,350);t.slab(s,MASONRY,shade_by(rgb,106),-w/2,w/2,-3300*(floors-1)-500,-3300*(floors-1)-300,0,1);
+    for(int e=0;e<2;e+=1){int x=x0;if(e==1){x=x1;}quad(s,0,MASONRY,shade_by(rgb,90),p3(x,0,front),p3(x,0,front-430),p3(x,floors*3700+1500,front-430),p3(x,floors*3700+1500,front),0,0,9,9);}quad(s,0,SLATE,0x6A6A6C,p3(m-w/2,floors*3700+1499,front),p3(m+w/2,floors*3700+1499,front),p3(m+w/2,floors*3700+1499,front-430),p3(m-w/2,floors*3700+1499,front-430),0,0,9,9);}
