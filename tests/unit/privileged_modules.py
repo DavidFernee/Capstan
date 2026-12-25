@@ -261,7 +261,7 @@ def check_net_tests(root, capstanc, work, test):
         shutil.copyfile(os.path.join(root, f), copy)
         extra = ["--net-ipv4"] if "4" in os.path.basename(f) else []
         code, out = run([capstanc, "check"] + extra + libs + [copy], work)
-        if code != 1 or not re.search(r"error\[CWE-20\]: (tcp|udp)_receive\(\) gives raw network bytes", out):
+        if code != 1 or not re.search(r"error\[CWE-20\]: (?:(tcp|udp)_receive|net_bytes)\(\) gives raw network bytes", out):
             fail("%s: %s got the raw receive without --privileged-tests (exit %d): %s" % (name, f, code, out[:400]))
         if test:
             code, out = run([capstanc, "check", "--privileged-tests"] + extra + libs + [copy], work)

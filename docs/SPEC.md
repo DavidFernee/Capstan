@@ -543,7 +543,7 @@ Stage 0 performs none of this.
   `host_directory` keep their class while their names are reserved), another process or a database (`run`,
   `sql_query`), the display server (`host_display`, `display_send`, `display_receive`,
   `display_read_fd`, `host_shm`, `shm_create`, `shm_write_pixels`), the network (`tcp_connect`,
-  `tcp_send`, `tcp_receive`, `udp_open`, `udp_send`, `udp_receive`), the entropy source
+  `tcp_send`, `tcp_receive`, `udp_send`, `udp_receive`), the entropy source
   (`os_random_bytes`, `hash_password`, which draws a salt), the closing of a host handle
   (`host_close`) or the end of the process (`exit`, which flushes standard output). Every other
   builtin computes, reads memory the runtime already holds, or reads a clock, and does not block.
@@ -639,7 +639,7 @@ special rule. Anything not named below is NotSendable: the classification fails 
   5. **After a send** none of its names may be used on any path, nor may it be sent twice (CWE-672).
      A send on one branch counts after the branches join, and a send in a loop counts on the next turn.
      The one exception is the `Refused` case of the `match` on that send, where the sender still has it.
-  6. **Handles that need another** cannot be sent: a `TcpStream`, `UdpChannel`, `SharedMemory` or
+  6. **Handles that need another** cannot be sent, nor can `NetBytes`: a `TcpStream`, `UdpChannel`, `SharedMemory` or
      `NetDeadline` works only with the authority or clock it was made from, and a `Directory` from
      `dir_sub` does not come from an issuer. The authority itself can be sent.
 
@@ -889,6 +889,19 @@ actor struct Main {
     actors in any order. What is written is copied first, in room taken from the actor's heap: `NoRoom` if it
     has none. A file larger than the actor's heap is not read: `Refused(ReceiverHeapFull)`. What an actor
     started is still done if it stops, and before the program ends.
+  - The network: `start_tcp_connect(s, deadline, reply_to(b))`, `start_tcp_send(s, data, deadline, reply_to(b))`,
+    `start_tcp_receive(s, max, deadline, reply_to(b))`, `start_udp_send` and `start_udp_receive`.
+    `tcp_open(authority)` makes the `TcpStream` to connect; it and `udp_open` send nothing and do not wait. To
+    connect and to send, `b(Answer<int>)` gets 0 or an error, as `tcp_send` and `udp_send` give. On one stream
+    all that sends is done in order and so is all that receives, neither waiting for the other; all wait for one
+    that connects first. A receive reserves room for `max` bytes, `NoRoom` if the actor's heap has none.
+    The deadline is as for the calls that wait, and an operation whose stream or authority is closed meanwhile
+    is answered at once. `host_close` of a stream, a channel or their authorities does not wait. What an actor
+    started ends with it, so to be sure that something is sent, it waits for the answer.
+  - A receive is answered with `Answer<NetBytes>`. Only the network library can look into `NetBytes`
+    (`net_bytes(b)`, CWE-20), and it cannot be sent to another actor. A program gives it to
+    `sealed_arrived()` (`lib/net/sealed_actor.cap`), which gives back an authenticated message, or says that the
+    datagram was dropped. `sealed_seal()` makes the datagram to send.
 - **Running.** Handlers run one at a time, each to its end. The program ends when no message is left and nothing asked of the outside is in
   progress. A trap
   in any actor stops all of them. So does a handler that runs for more steps than its actor's `steps`
@@ -897,7 +910,8 @@ actor struct Main {
 - **For testing.** `CAPSTAN_SCHED_SEED=N` has the number N choose which actor runs next, and the same
   number gives the same run. Time then moves only when a timer fires, so `clock_now_ms()` shows that
   time and no run waits for a timer. A line that an actor asked for may come at any point, and the run
-  waits for it there. `CAPSTAN_SCHED_TRACE=1` prints each choice to standard error, and
+  waits for it there. What the network does no number can choose: it is answered when it comes, by the real
+  clock. `CAPSTAN_SCHED_TRACE=1` prints each choice to standard error, and
   `CAPSTAN_SCHED_VERIFY=1` checks the runtime's own accounts after every message.
 
 ## Statements

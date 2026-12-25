@@ -211,7 +211,7 @@ static void cap_walk_ref(CapWalk *w, const void *p, int shape) {
     case CAP_SHAPE_HANDLE:
         /* One that depends on another handle would refer into the sender's heap. The checker sends
            only handles straight from an issuer, which do not. */
-        if (((const CapHost *)p)->kind == CAP_HK_NET_ADDRESS || ((const CapHost *)p)->auth)
+        if (((const CapHost *)p)->kind == CAP_HK_NET_ADDRESS || ((const CapHost *)p)->kind == CAP_HK_NET_BYTES || ((const CapHost *)p)->auth)
             cap_panic("a message holds a handle that depends on another", "CWE-567", 0);
         size = sizeof(CapHost);
         break;
@@ -517,6 +517,33 @@ typedef struct CapFileJob {
 #define CAP_FILE_TOO_LARGE 1
 #define CAP_FILE_THREADS 4
 
+/* A handle that the runtime uses for an actor: a root of its heap, kept for the next such handle. */
+typedef struct CapInUse {
+    CapHost *host;                   /* NULL when it is free */
+    struct CapInUse *next;            /* of the same actor */
+} CapInUse;
+
+/* A network operation that has been started (7.4). The stream stays the actor's. */
+typedef struct CapNetJob {
+    struct CapNetJob *next;          /* on the same stream, in the order they were started */
+    CapReply *to;
+    enum { CAP_NET_JOB_CONNECT, CAP_NET_JOB_SEND, CAP_NET_JOB_RECEIVE } kind;
+    int begun, ready;                /* ready: it has not been tried yet, or poll() says it can go on */
+    int64_t due;                     /* its deadline, in the milliseconds of cap_host_mono_ms */
+    size_t room;                     /* promised in the actor's heap for `data`, or for what arrives */
+    CapStr *data; int64_t off;       /* what to send, and how much of it is sent */
+    int64_t max;                     /* the most bytes to receive */
+    struct pollfd *polled;           /* what poll() was asked about it, or NULL */
+} CapNetJob;
+
+/* A stream or channel with operations in progress. */
+typedef struct CapNetStream {
+    struct CapNetStream *next;
+    CapInUse *held;
+    CapNetJob *first, *last;
+} CapNetStream;
+#define CAP_NET_DROPS 64             /* datagrams that are dropped before anything else gets its turn */
+
 typedef struct {
     const char *name;
     void (*run)(void *self, void *record);
@@ -559,6 +586,7 @@ typedef struct CapActor {
     CapMessage *head, *tail;
     CapReply *slots; int64_t waiting;   /* reply slots; how many are in use */
     int64_t pending;                 /* I/O slots in use: what it has started that has no answer yet */
+    CapInUse *held;                  /* the handles that what it has started uses */
     int64_t links;                   /* CapLink records whose target it is */
     int64_t notices;                 /* notices it has asked for that are not queued yet */
     int64_t retired;                 /* credits for it that no longer exist (law 1) */
@@ -571,6 +599,7 @@ typedef struct CapActor {
 
 #define CAP_HOPS 64                  /* D21 */
 #define CAP_BATCH 100
+#define CAP_IO_ROUNDS 16             /* how often the scheduler looks again for more input before actors run */
 #define CAP_MAIN_ACTORS 1024
 #define CAP_MAIN_SLOTS 65536
 #define CAP_TIMER_MIN_MS 1           /* D28: a timer cannot renew hops faster than time passes */
@@ -595,6 +624,8 @@ static uint64_t cap_sched_state = 0;
 static CapTimer *cap_timers = NULL;      /* a binary heap: the next to fire is the first */
 static size_t cap_ntimers = 0, cap_timers_cap = 0;
 static uint64_t cap_timer_order = 0;
+static CapNetStream *cap_nets = NULL;    /* every stream with operations in progress */
+static size_t cap_nnets = 0;             /* and how many operations they have */
 static CapLineRead *cap_line_first = NULL, *cap_line_last = NULL;   /* who waits for a line, in order */
 static char *cap_line = NULL;            /* the part of a line that has arrived, for the first of them */
 static size_t cap_line_len = 0, cap_line_cap = 0;
@@ -703,6 +734,12 @@ static void cap_settle(void) {
         if (a->next) a->next->prev = a->prev;
         if (a->prev) a->prev->next = a->next; else cap_actors = a->next;
         free(a->slots);
+        /* Main's heap stays, and with it the roots it was given. */
+        while (a->held && a != cap_actor_main) {
+            CapInUse *next = a->held->next;
+            free(a->held);
+            a->held = next;
+        }
         free(a);
     }
     cap_settling = 0;
@@ -1458,27 +1495,297 @@ static void cap_files_end(void) {
     cap_filework.started = 0;
 }
 
+/* ---- the network (7.4) ---- */
+/* The scheduler does all of it, with sockets that never wait. On one stream the operations that send are done
+   in order and so are those that receive, each kind without waiting for the other; both wait for one that
+   connects. */
+
+static CapInUse *cap_hold(CapActor *a, CapHost *h) {
+    CapInUse *k = a->held;
+    while (k && k->host) k = k->next;
+    if (!k) {
+        k = (CapInUse *)cap_gc_meta(sizeof(CapInUse));
+        k->next = a->held;
+        a->held = k;
+        cap_heap_root(a->heap, (void **)&k->host);
+    }
+    k->host = h;
+    return k;
+}
+
+/* What the start_tcp_ and start_udp_ functions have in common. */
+static int64_t cap_net_start(CapHost *s, int kind, CapHost *d, CapNetJob what, CapStr *data, size_t room, int in_range, void *reply) {
+    cap_host_kind(s, kind);
+    int64_t clock = cap_deadline_now(d), now = cap_host_mono_ms();
+    int64_t why = cap_start((CapReply *)reply, in_range && d->status != CAP_HE_INVALID_ARGUMENT, clock < 0 ? clock : now, "a network operation");
+    if (why != CAP_STARTED) return why;
+    CapActor *me = cap_acting();
+    if (room && cap_heap_promise(me->heap, room) != CAP_FITS) {
+        me->pending--;               /* its heap is collected after this handler */
+        cap_slot_free((CapReply *)reply);
+        return CAP_START_NO_ROOM;
+    }
+    CapNetStream *n = cap_nets;
+    while (n && n->held->host != s) n = n->next;
+    if (!n) {
+        n = (CapNetStream *)cap_gc_meta(sizeof(CapNetStream));
+        n->held = cap_hold(me, s);
+        n->next = cap_nets;
+        cap_nets = n;
+    }
+    CapNetJob *j = (CapNetJob *)cap_gc_meta(sizeof(CapNetJob));
+    *j = what;
+    j->to = (CapReply *)reply;
+    j->ready = 1;
+    j->due = now + (d->last_ms - clock);
+    j->room = room;
+    j->data = data ? cap_file_text(data) : NULL;
+    if (n->last) n->last->next = j; else n->first = j;
+    n->last = j;
+    cap_nnets++;
+    return CAP_STARTED;
+}
+
+static int64_t cap_net_start_send(CapHost *s, int kind, CapStr *data, int64_t most, CapHost *d, void *reply) {
+    int fits = data->len > 0 && data->len <= most;
+    size_t room = fits ? cap_rt_checked_string_bytes(data->len, 1, 1, 0) : 0;
+    return cap_net_start(s, kind, d, (CapNetJob){.kind = CAP_NET_JOB_SEND}, data, room, fits, reply);
+}
+
+/* What arrives, as NetBytes and its text. */
+static size_t cap_net_room(int64_t len) {
+    return ((sizeof(CapHost) + 15) & ~(size_t)15) + ((cap_rt_checked_string_bytes(len, 1, 1, 0) + 15) & ~(size_t)15);
+}
+
+static int64_t cap_net_start_receive(CapHost *s, int kind, int64_t max, int64_t most, CapHost *d, void *reply) {
+    int fits = max > 0 && max <= most;
+    return cap_net_start(s, kind, d, (CapNetJob){.kind = CAP_NET_JOB_RECEIVE, .max = max}, NULL, fits ? cap_net_room(max) : 0, fits, reply);
+}
+
+static int64_t cap_start_tcp_connect(CapHost *s, CapHost *d, void *reply) {
+    return cap_net_start(s, CAP_HK_TCP, d, (CapNetJob){.kind = CAP_NET_JOB_CONNECT}, NULL, 0, 1, reply);
+}
+static int64_t cap_start_tcp_send(CapHost *s, CapStr *data, CapHost *d, void *reply) {
+    return cap_net_start_send(s, CAP_HK_TCP, data, CAP_NET_MAX_IO, d, reply);
+}
+static int64_t cap_start_tcp_receive(CapHost *s, int64_t max, CapHost *d, void *reply) {
+    return cap_net_start_receive(s, CAP_HK_TCP, max, CAP_NET_MAX_IO, d, reply);
+}
+static int64_t cap_start_udp_send(CapHost *s, CapStr *data, CapHost *d, void *reply) {
+    return cap_net_start_send(s, CAP_HK_UDP, data, CAP_NET_MAX_DATAGRAM, d, reply);
+}
+static int64_t cap_start_udp_receive(CapHost *s, int64_t max, CapHost *d, void *reply) {
+    return cap_net_start_receive(s, CAP_HK_UDP, max, CAP_NET_MAX_DATAGRAM, d, reply);
+}
+
+/* Queues Value(NetBytes): len bytes, none before the deadline (0), or a closed stream (-1). */
+static void cap_net_answer(CapReply *r, const char *bytes, int64_t len) {
+    CapActor *a = r->asker;
+    size_t all = len < 0 ? (sizeof(CapHost) + 15) & ~(size_t)15 : cap_net_room(len), own = (sizeof(CapHost) + 15) & ~(size_t)15;
+    if (cap_heap_promise(a->heap, all) != CAP_FITS) cap_panic("the room promised for what arrives is gone", "CWE-682", 0);
+    CapHost *h = (CapHost *)cap_gc_meta(own);
+    cap_host_init(h, CAP_HK_NET_BYTES);
+    CapStr *text = NULL;
+    if (len >= 0) {
+        text = (CapStr *)cap_gc_meta(all - own);
+        text->len = len;
+        if (len) memcpy(text->data, bytes, (size_t)len);
+        h->env_names = text;
+    }
+    cap_answer_small(r, 0, (int64_t)(uintptr_t)h, CAP_HOPS);
+    cap_answer_add(a, h, own, 0);
+    if (text) cap_answer_add(a, text, all - own, 1);
+}
+
+/* Goes on with j as far as it can without waiting. True when it is done: then *n is its result, or how many
+   bytes arrived in *got, as cap_net_answer takes it. */
+static bool cap_net_step(CapHost *s, CapNetJob *j, int64_t now, int64_t *n, char **got) {
+    static char *arrived = NULL;     /* one buffer for all, as large as the largest needed so far */
+    static size_t size = 0;
+    int64_t st = cap_net_check(s, s->kind);
+    bool late = now >= j->due;
+    if (j->kind == CAP_NET_JOB_RECEIVE) {
+        *n = -1;
+        if (st) return true;
+        if (size < (size_t)j->max) {
+            free(arrived);
+            size = (size_t)j->max;
+            arrived = (char *)cap_gc_meta(size);
+        }
+        *got = arrived;
+        for (int drops = 0; j->ready; drops++) {
+            *n = s->kind == CAP_HK_TCP ? cap_tcp_receive_step(s, arrived, j->max) : cap_udp_receive_step(s, arrived, j->max);
+            if (*n == -1 || *n > 0) return true;
+            j->ready = *n == CAP_NET_DROPPED;
+            if (drops == CAP_NET_DROPS) break;
+        }
+        *n = 0;
+        return late;
+    }
+    *n = st;
+    if (st) return true;
+    if (j->kind == CAP_NET_JOB_CONNECT) {
+        if (late && !(j->begun && j->ready)) cap_host_poison(s, CAP_HE_TIMED_OUT);
+        else if (!j->ready) return false;
+        else if (!j->begun) *n = cap_net_connect_begin(s);
+        else *n = cap_net_connect_end(s);
+        j->begun = 1;
+    } else {
+        if (!j->begun && j->data->len > s->auth->size - s->auth->used) { *n = CAP_HE_LIMIT_EXCEEDED; return true; }
+        if (!j->begun && s->kind == CAP_HK_TCP) s->auth->used += j->data->len;
+        j->begun = 1;
+        *n = CAP_NET_WOULD_WAIT;
+        if (j->ready) *n = s->kind == CAP_HK_TCP ? cap_tcp_send_step(s, j->data, &j->off) : cap_udp_send_step(s, j->data);
+        if (*n == CAP_NET_WOULD_WAIT && late) {
+            *n = CAP_HE_TIMED_OUT;
+            /* Part of what a TCP stream was to send may be gone; a datagram is sent whole or not at all. */
+            if (s->kind == CAP_HK_TCP) cap_host_poison(s, *n);
+            return true;
+        }
+    }
+    j->ready = 0;
+    if (s->status) *n = s->status;
+    return *n != CAP_NET_WOULD_WAIT;
+}
+
+/* Takes j, which follows `before`, off its stream, with its I/O slot and its room. */
+static CapReply *cap_net_remove(CapNetStream *n, CapNetJob *before, CapNetJob *j) {
+    if (before) before->next = j->next; else n->first = j->next;
+    if (n->last == j) n->last = before;
+    CapReply *to = j->to;
+    to->asker->pending--;
+    if (j->room) cap_heap_unpromise(to->asker->heap, j->room);
+    free(j->data);
+    free(j);
+    cap_nnets--;
+    return to;
+}
+
+/* Every operation that can go on does. True if one was answered; *left is the time until the next deadline,
+   if that is less. */
+static bool cap_net_due(int64_t *left) {
+    if (!cap_nets) return false;
+    bool some = false;
+    int64_t now = cap_host_mono_ms();
+    if (now < 0) cap_panic("the clock failed while a network operation was running", "CWE-754", 0);
+    for (CapNetStream **at = &cap_nets; *at;) {
+        CapNetStream *n = *at;
+        CapHost *s = n->held->host;
+        bool sends = false, receives = false;       /* one of these is in progress already */
+        for (CapNetJob *j = n->first, *before = NULL; j && !(sends && receives);) {
+            CapNetJob *next = j->next;
+            bool *busy = j->kind == CAP_NET_JOB_RECEIVE ? &receives : &sends;
+            int64_t result = 0;
+            char *got = NULL;
+            if (*busy || (j->kind == CAP_NET_JOB_CONNECT && before)) {
+                /* One that connects waits for all before it, and all after it wait for it. */
+                if (j->kind == CAP_NET_JOB_CONNECT) break;
+            } else if (cap_net_step(s, j, now, &result, &got)) {
+                bool receive = j->kind == CAP_NET_JOB_RECEIVE;
+                CapReply *to = cap_net_remove(n, before, j);
+                CAP_TRACE("sched: a network operation answers %s#%llu\n", to->asker->type->name, (unsigned long long)to->asker->id);
+                if (receive) cap_net_answer(to, got, result);
+                else cap_answer_small(to, 0, result, CAP_HOPS);
+                some = true;
+                j = next;
+                continue;
+            } else {
+                *busy = true;
+                if (j->due - now < *left) *left = j->due - now;
+                if (j->ready) *left = 0;
+                if (j->kind == CAP_NET_JOB_CONNECT) break;
+            }
+            before = j;
+            j = next;
+        }
+        if (n->first) { at = &n->next; continue; }
+        n->held->host = NULL;
+        *at = n->next;
+        free(n);
+    }
+    return some;
+}
+
+/* What poll() is to wait for: for each stream, the first operation of each kind. */
+static size_t cap_net_polls(struct pollfd *to) {
+    size_t k = 0;
+    for (CapNetStream *n = cap_nets; n; n = n->next) {
+        int asked = 0;
+        for (CapNetJob *j = n->first; j; j = j->next) {
+            short events = j->kind == CAP_NET_JOB_RECEIVE ? POLLIN : POLLOUT;
+            j->polled = NULL;
+            if ((asked & events) || (j->kind == CAP_NET_JOB_CONNECT && asked)) {
+                if (j->kind == CAP_NET_JOB_CONNECT) break;
+                continue;
+            }
+            asked |= events;
+            j->polled = &to[k];
+            to[k++] = (struct pollfd){n->held->host->fd, events, 0};
+            if (j->kind == CAP_NET_JOB_CONNECT) break;
+        }
+    }
+    return k;
+}
+
+static void cap_net_polled(void) {
+    for (CapNetStream *n = cap_nets; n; n = n->next) {
+        for (CapNetJob *j = n->first; j; j = j->next) {
+            if (j->polled && j->polled->revents) j->ready = 1;
+            j->polled = NULL;
+        }
+    }
+}
+
+/* An actor that stops waits for nothing. What has not been sent yet is not sent: its streams are closed. */
+static void cap_net_cancel(CapActor *a) {
+    for (CapNetStream **at = &cap_nets; *at;) {
+        CapNetStream *n = *at;
+        if (n->first->to->asker != a) { at = &n->next; continue; }
+        while (n->first) cap_slot_free(cap_net_remove(n, NULL, n->first));
+        n->held->host = NULL;
+        *at = n->next;
+        free(n);
+    }
+}
+
 /* ---- waiting for the outside ---- */
 
-/* Answers what is due and what has arrived. With `wait`, and nothing yet, waits until there is something. */
+/* Answers what is due and what has arrived. With `wait`, and nothing yet, waits until there is something.
+   In a seeded run this is for the network alone: the seed chooses when the rest is answered. */
 static void cap_io_due(int wait) {
+    static struct pollfd *from = NULL;
+    static size_t room = 0;
+    const bool rest = !cap_sched_seeded;
     bool some = false;
-    for (;;) {
-        some = cap_files_take() || some;
-        if (!cap_ntimers && !cap_line_first && !cap_filework.all) return;
-        while (cap_line_first && (cap_in.at < cap_in.len || cap_in.ended)) some = cap_line_take() || some;
-        int64_t now = cap_ntimers ? cap_io_now() : 0;
+    for (int rounds = 0;; rounds++) {
+        some = (rest && cap_files_take()) || some;
+        if (!(rest && (cap_ntimers || cap_line_first || cap_filework.all)) && !cap_nets) return;
+        while (rest && cap_line_first && (cap_in.at < cap_in.len || cap_in.ended)) some = cap_line_take() || some;
+        int64_t now = rest && cap_ntimers ? cap_io_now() : 0;
         if (now < 0) cap_panic("the clock failed while a timer was running", "CWE-754", 0);
-        while (cap_ntimers && cap_timers[0].due <= now) { cap_timer_fire(now); some = true; }
-        int64_t left = !wait || some ? 0 : 60000;
-        if (cap_ntimers && cap_timers[0].due - now < left) left = cap_timers[0].due - now;
+        while (rest && cap_ntimers && cap_timers[0].due <= now) { cap_timer_fire(now); some = true; }
+        int64_t left = 60000;
+        some = cap_net_due(&left) || some;
+        if (!wait || some) left = 0;
+        if (rest && cap_ntimers && cap_timers[0].due - now < left) left = cap_timers[0].due - now;
         if (left) cap_out_drain();   /* what was printed is seen before the wait */
-        else if (!cap_line_first) return;
+        else if (!(rest && cap_line_first) && !cap_nets) return;
+        /* Something else must have its turn, however much arrives. */
+        if ((!wait || some) && rounds == CAP_IO_ROUNDS) return;
+        if (room < cap_nnets + 2) {
+            free(from);
+            room = 2 * cap_nnets + 2;
+            from = (struct pollfd *)cap_gc_meta_array(room, sizeof(struct pollfd));
+        }
         /* poll() passes over a descriptor of -1. */
-        struct pollfd from[2] = {{cap_line_first ? STDIN_FILENO : -1, POLLIN, 0}, {cap_filework.all ? cap_filework.wake[0] : -1, POLLIN, 0}};
-        int r = poll(from, 2, (int)left);
-        if (r < 0 && errno != EINTR) cap_panic("cannot wait for a timer, input or a file", "CWE-754", 0);
-        if (r > 0 && from[0].revents) (void)cap_in_fill();
+        from[0] = (struct pollfd){rest && cap_line_first ? STDIN_FILENO : -1, POLLIN, 0};
+        from[1] = (struct pollfd){rest && cap_filework.all ? cap_filework.wake[0] : -1, POLLIN, 0};
+        int r = poll(from, (nfds_t)(2 + cap_net_polls(from + 2)), (int)left);
+        if (r < 0 && errno != EINTR) cap_panic("cannot wait for a timer, input, a file or the network", "CWE-754", 0);
+        if (r > 0) {
+            if (from[0].revents) (void)cap_in_fill();
+            cap_net_polled();
+        }
         if (r <= 0 && (!wait || some)) return;
     }
 }
@@ -1760,6 +2067,7 @@ static void cap_actor_stop(CapActor *a, int holds) {
     cap_timers_cancel(a);
     cap_lines_cancel(a);
     cap_files_cancel(a);
+    cap_net_cancel(a);
     if (a->pending) cap_panic("a stopped actor still waits for the outside", "CWE-416", 0);
     while (m) {
         CapMessage *next = m->next;
@@ -1875,6 +2183,13 @@ static void cap_laws_check(void) {
             asked++;
             promised += f->room;
         }
+        for (CapNetStream *n = cap_nets; n; n = n->next) {
+            for (CapNetJob *j = n->first; j; j = j->next) {
+                if (j->to->asker != a) continue;
+                asked++;
+                promised += j->room;
+            }
+        }
         if (asked != a->pending || asked > a->type->io) cap_panic("an I/O slot was lost or used twice", "CWE-682", 0);
         if (calls > a->mailbox) cap_panic("a mailbox holds more messages than it has slots", "CWE-770", 0);
         if (a->status == CAP_ACTOR_STOPPED ? (a->head || a->heap) : (promised != a->heap->reserved || a->heap->heap + a->heap->reserved > a->heap->max_heap))
@@ -1893,19 +2208,23 @@ static void cap_laws_check(void) {
 }
 
 /* Whether an actor is ready to run, after answering what is due. With nothing ready it waits for the
-   next timer, line or file, and when none is asked for the program is over. */
+   next timer, line, file or network operation, and when none is asked for the program is over. */
 static int cap_schedule_more(void) {
-    while (cap_ntimers || cap_line_first || cap_filework.all) {
+    while (cap_ntimers || cap_line_first || cap_filework.all || cap_nets) {
         if (!cap_sched_seeded) {
             cap_io_due(!cap_ready_first);
             if (cap_ready_first) return 1;
             continue;                /* an operation of an actor that has stopped is done */
         }
+        /* What the network does no seed can decide: it is answered when it comes. */
+        cap_io_due(0);
         /* The next timer can fire, the next line arrive or a file operation be done before any of the actors
            that are ready runs, so the seed chooses. */
         uint64_t n = 0, timer = cap_ntimers != 0, line = cap_line_first != NULL;
         for (CapActor *r = cap_ready_first; r; r = r->ready) n++;
-        uint64_t k = cap_sched_next() % (n + timer + line + cap_files_next(0, NULL));
+        uint64_t all = n + timer + line + cap_files_next(0, NULL);
+        if (!all) { cap_io_due(1); continue; }
+        uint64_t k = cap_sched_next() % all;
         if (k < n) return 1;
         k -= n;
         if (k < timer) cap_timer_seeded();

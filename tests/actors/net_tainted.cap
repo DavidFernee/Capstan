@@ -1,0 +1,25 @@
+// expect: error[CWE-20]: untrusted input (Tainted) used as a trusted string in argument 2 of start_tcp_send()
+actor struct A {
+    UdpChannel u;
+    TcpStream s;
+    NetDeadline d;
+    int n;
+    new (UdpAuthority a, TcpAuthority t, MonotonicClock clock) {
+        self.u = udp_open(a);
+        self.s = tcp_open(t);
+        self.d = net_deadline_after(clock, 1000);
+        self.n = 0;
+    }
+    behaviour ask() {
+        if (start_udp_receive(self.u, 1200, self.d, reply_to(got)) != StartOutcome.Started) { self.n = 1; }
+    }
+    behaviour done(Answer<int> _a) {}
+    behaviour got(Answer<NetBytes> a) {
+        match (a) {
+            case Value(b) {
+                if (start_tcp_send(self.s, taint("x"), self.d, reply_to(done)) != StartOutcome.Started) { self.n = 2; }
+            }
+            case Refused(_why) {}
+        }
+    }
+}

@@ -1097,6 +1097,11 @@ List<string> c_vocab_rows() {
     v.push("cap_refuse");                    // runtime function (capstan_actors.h): refuses a request
     v.push("cap_reply_to");                  // runtime function (capstan_actors.h): takes a reply slot
     v.push("cap_start_timer");               // runtime function (capstan_actors.h): starts a timer, or says why not
+    v.push("cap_start_tcp_connect");         // runtime function (capstan_actors.h): starts a network operation, or says why not
+    v.push("cap_start_tcp_receive");         // runtime function (capstan_actors.h): starts a network operation, or says why not
+    v.push("cap_start_tcp_send");            // runtime function (capstan_actors.h): starts a network operation, or says why not
+    v.push("cap_start_udp_receive");         // runtime function (capstan_actors.h): starts a network operation, or says why not
+    v.push("cap_start_udp_send");            // runtime function (capstan_actors.h): starts a network operation, or says why not
     v.push("cap_start_read_line");           // runtime function (capstan_actors.h): asks for a line of standard input, or says why not
     v.push("CapFileAnswer");                 // runtime type (capstan_actors.h): how FileRead or FileNames is laid out
     v.push("cap_start_dir_read");            // runtime function (capstan_actors.h): starts dir_read() on a thread for files, or says why not
@@ -1308,6 +1313,8 @@ List<string> c_vocab_rows() {
     v.push("cap_sub_proved");                // runtime function (capstan_rt.h): UNCHECKED; the emitter uses it only where the range prover has discharged the check
     v.push("cap_taint_char");                // runtime function (capstan_rt.h): string operation
     v.push("cap_tcp_connect");               // runtime function (capstan_rt.h): host capability operation; takes a handle and values
+    v.push("cap_net_bytes");                 // runtime function (capstan_rt.h): host capability operation; takes a handle
+    v.push("cap_tcp_open");                  // runtime function (capstan_rt.h): host capability operation; takes a handle
     v.push("cap_tcp_receive");               // runtime function (capstan_rt.h): host capability operation; takes a handle and values
     v.push("cap_tcp_send");                  // runtime function (capstan_rt.h): host capability operation; takes a handle and values
     v.push("cap_test_summary");              // runtime function (capstan_rt.h): test-mode driver
@@ -4977,6 +4984,7 @@ List<string> builtin_names() {
     b.push("net_deadline_after"); b.push("net_deadline_left_ms");
     b.push("host_tcp"); b.push("host_tcp4"); b.push("tcp_connect"); b.push("tcp_send"); b.push("tcp_receive"); b.push("net_status");
     b.push("host_udp"); b.push("host_udp4"); b.push("udp_open"); b.push("udp_send"); b.push("udp_receive");
+    b.push("tcp_open"); b.push("net_bytes");
     b.push("net_address"); b.push("host_arg_address");
     return b;
 }
@@ -5287,6 +5295,26 @@ Type check_start_dir(Checker c, Node e, Node start) {
     return ty_of(start);
 }
 
+// Raw network bytes reach only the network library (NS4 of #896): programs receive
+// authenticated, parsed messages from lib/net/sealed.cap.
+// The library is identified by its pinned text (PRIV_NET_RECEIVE: the Makefile's
+// PRIV_NET_RECEIVE list, with the closure rule), never by a path: proj/lib/net/x.cap is
+// an ordinary program (review rv37, B2).
+void check_raw_receive(Checker c, Node e, string gives) {
+    if (file_privileged(c, e.file, PRIV_NET_RECEIVE)) { return; }
+    string why = "";
+    if (e.file >= 0 && e.file < c.priv_why.len() && c.priv_why[e.file] != "") { why = " (" + c.priv_why[e.file] + ")"; }
+    error_at(c.ctx, e, "CWE-20", gives + " raw network bytes and is reserved for the network library, identified by its pinned text (lib/net/)" + why + "; receive authenticated messages through lib/net/sealed.cap");
+}
+
+// A remote peer chooses what it sends: the bound must be fixed in review (CWE-789).
+void check_receive_bound(Checker c, string f, Node mx) {
+    bool constant = mx.k == N_INT || (mx.k == N_VAR && c.const_types.has(mx.s));
+    if (!constant) {
+        error_at(c.ctx, mx, "CWE-789", f + "() byte limit must be an integer literal or a named constant, so the bound is fixed and visible in review");
+    }
+}
+
 Type check_call(Checker c, Node e) {
     string f = e.s;
     if (f == "html\"") { return check_html_literal(c, e); }
@@ -5306,6 +5334,9 @@ Type check_call(Checker c, Node e) {
         }
         if (fnode.s3 == "runtime" && starts_with(f, "start_dir_")) { return check_start_dir(c, e, fnode); }
         check_args(c, e, fnode, 0, f + "()");
+        if (fnode.s3 == "runtime" && (f == "start_tcp_receive" || f == "start_udp_receive") && e.kids.len() == fnode.n) {
+            check_receive_bound(c, f, e.kids[1]);
+        }
         return ty_of(fnode);
     }
     if (c.policies.has(f)) {
@@ -5700,23 +5731,20 @@ Type check_call(Checker c, Node e) {
             }
             expect_type(c, e, ty_of(e.kids[1]), mk_type(TY_INT), f + "() byte limit");
             expect_type(c, e, ty_of(e.kids[2]), mk_named(TY_HOST, "NetDeadline"), f + "() deadline");
-            // A remote peer chooses what it sends: the bound must be fixed in review (CWE-789).
-            // Raw network bytes reach only the network library (NS4 of #896): programs receive
-            // authenticated, parsed messages from lib/net/sealed.cap.
-            // The library is identified by its pinned text (PRIV_NET_RECEIVE: the Makefile's
-            // PRIV_NET_RECEIVE list, with the closure rule), never by a path: proj/lib/net/x.cap is
-            // an ordinary program (review rv37, B2).
-            if (!file_privileged(c, e.file, PRIV_NET_RECEIVE)) {
-                string why = "";
-                if (e.file >= 0 && e.file < c.priv_why.len() && c.priv_why[e.file] != "") { why = " (" + c.priv_why[e.file] + ")"; }
-                error_at(c.ctx, e, "CWE-20", f + "() gives raw network bytes and is reserved for the network library, identified by its pinned text (lib/net/)" + why + "; receive authenticated messages through lib/net/sealed.cap");
-            }
-            Node mx = e.kids[1];
-            bool constant = mx.k == N_INT || (mx.k == N_VAR && c.const_types.has(mx.s));
-            if (!constant) {
-                error_at(c.ctx, mx, "CWE-789", f + "() byte limit must be an integer literal or a named constant, so the bound is fixed and visible in review");
-            }
+            check_raw_receive(c, e, f + "() gives");
+            check_receive_bound(c, f, e.kids[1]);
         }
+        return mk_wrap(TY_OPT, mk_type(TY_TAINT));
+    }
+    if (f == "tcp_open") {
+        want_args(c, e, 0, 1, f);
+        if (n == 1) { expect_type(c, e, ty_of(e.kids[0]), mk_named(TY_HOST, "TcpAuthority"), "tcp_open() authority"); }
+        return mk_named(TY_HOST, "TcpStream");
+    }
+    if (f == "net_bytes") {
+        want_args(c, e, 0, 1, f);
+        if (n == 1) { expect_type(c, e, ty_of(e.kids[0]), mk_named(TY_HOST, "NetBytes"), "net_bytes()"); }
+        check_raw_receive(c, e, "net_bytes() gives");
         return mk_wrap(TY_OPT, mk_type(TY_TAINT));
     }
     if (f == "net_status") {
@@ -14039,7 +14067,7 @@ bool host_moves(string name) {
     return name == "Directory" || name == "TcpAuthority" || name == "UdpAuthority" || name == "TcpStream"
         || name == "UdpChannel" || name == "NetDeadline" || name == "ShmAuthority" || name == "SharedMemory"
         || name == "DisplayConnection" || name == "StandardOutput" || name == "MonotonicClock"
-        || name == "BootClock" || name == "WallClock" || name == "Environment";
+        || name == "BootClock" || name == "WallClock" || name == "Environment" || name == "NetBytes";
 }
 
 struct SendWalk {
@@ -14725,6 +14753,8 @@ export string blocks_builtin(string f) {
     if (f == "host_clock" || f == "host_boot_clock" || f == "host_wall_clock" || f == "clock_now_ms" || f == "boot_clock_now_ms" || f == "wall_clock_read") { return ""; }
     if (f == "net_deadline_after" || f == "net_deadline_left_ms" || f == "host_tcp" || f == "host_tcp4" || f == "host_udp" || f == "host_udp4") { return ""; }
     if (f == "host_stdout" || f == "net_status" || f == "dir_error" || f == "display_status" || f == "display_expect_fd") { return ""; }
+    // A socket is made without a packet being sent, and what arrived is in memory already.
+    if (f == "tcp_open" || f == "udp_open" || f == "net_bytes") { return ""; }
     // Waiting: the terminal and standard streams (a full pipe makes a write wait), files and
     // directories, processes, databases, the display server, the network, the entropy source,
     // and ending the process (exit flushes standard output).
@@ -14741,7 +14771,7 @@ export string blocks_builtin(string f) {
     if (f == "run" || f == "sql_query" || f == "os_random_bytes" || f == "hash_password" || f == "host_close") { return "blocks"; }
     if (f == "host_display" || f == "display_send" || f == "display_receive" || f == "display_read_fd") { return "blocks"; }
     if (f == "host_shm" || f == "shm_create" || f == "shm_write_pixels") { return "blocks"; }
-    if (f == "tcp_connect" || f == "tcp_send" || f == "tcp_receive" || f == "udp_open" || f == "udp_send" || f == "udp_receive") { return "blocks"; }
+    if (f == "tcp_connect" || f == "tcp_send" || f == "tcp_receive" || f == "udp_send" || f == "udp_receive") { return "blocks"; }
     return "unclassified";
 }
 
@@ -14756,11 +14786,18 @@ export struct Blocks {
     Map<List<string>> callees;  // function -> what its body may run (the forward edges)
 }
 
+bool is_network(Type t) {
+    return t.k == TY_HOST && (t.name == "TcpStream" || t.name == "UdpChannel" || t.name == "TcpAuthority" || t.name == "UdpAuthority");
+}
+
 // The builtin a call node names, if it is one this pass classifies itself: not one of the
 // program's functions, and not a hash builtin whose Seachest function is in the program
 // (co_target follows that instead).
 string blocks_call_builtin(Checker c, Node n) {
     if (n.k != N_CALL || c.fns.has(n.s) || c.policies.has(n.s)) { return ""; }
+    // The kernel closes a socket without waiting for the peer, so an actor may end a connection, or revoke
+    // the authority it came from.
+    if (n.s == "host_close" && n.kids.len() == 1 && is_network(ty_of(n.kids[0]))) { return ""; }
     if (n.s.len() > 6 && n.s.slice(0, 6) == "$apply") { return ""; }
     string sb = seachest_builtin_fn(n.s);
     if (sb != "" && c.fns.has(sb)) { return ""; }
@@ -15403,11 +15440,21 @@ string start_parameters(string fn) {
     if (fn == "start_read_line") { return "int max, Reply<Tainted?> to"; }
     if (!starts_with(fn, START)) { return ""; }
     string op = fn.slice(START.len(), fn.len());
+    if (op == "tcp_connect") { return "TcpStream s, NetDeadline d, Reply<int> to"; }
+    if (op == "tcp_send") { return "TcpStream s, string data, NetDeadline d, Reply<int> to"; }
+    if (op == "tcp_receive") { return "TcpStream s, int max, NetDeadline d, Reply<NetBytes> to"; }
+    if (op == "udp_send") { return "UdpChannel s, string data, NetDeadline d, Reply<int> to"; }
+    if (op == "udp_receive") { return "UdpChannel s, int max, NetDeadline d, Reply<NetBytes> to"; }
     if (op == "dir_read") { return "Directory d, RelPath path, int max, Reply<FileRead> to"; }
     if (op == "dir_list") { return "Directory d, RelPath path, int max, Reply<FileNames> to"; }
     if (op == "dir_make" || op == "dir_remove" || op == "dir_remove_dir") { return "Directory d, RelPath path, Reply<int> to"; }
     if (op == "dir_write" || op == "dir_create" || fmt_extensions(op) != "") { return "Directory d, RelPath path, string data, Reply<int> to"; }
     return "";
+}
+
+// Is `name` the runtime's FileRead or FileNames? A program that calls neither function may have its own.
+export bool is_file_answer(Checker c, string name) {
+    return (name == "FileRead" && c.fns.has("start_dir_read")) || (name == "FileNames" && c.fns.has("start_dir_list"));
 }
 
 // A function that starts something and is answered later, by way of its last parameter.
@@ -15966,6 +16013,8 @@ void giving_give(Giving g, Node e, Type t) {
     string root = int_to_str(-1 - e.line);
     if (!is_giving_type(t)) {
         why = "the compiler does not follow one inside " + type_str(t) + "; send it as an argument of its own";
+    } else if (t.k == TY_HOST && t.name == "NetBytes") {
+        why = "what has arrived is opened by the actor that asked for it; send what the network library makes of it";
     } else if (giving_needs(t) != "") {
         why = "it also works only beside the " + giving_needs(t) + " it was made with; send that, and make this one there";
     } else if (!giving_name(e)) {

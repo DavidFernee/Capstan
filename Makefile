@@ -121,9 +121,10 @@ PRIV_DEPENDENCIES = lib/shroud/color.cap \
 # content with the same closure rule, never by a lib/net/ path. The network client tests that
 # exercise the raw receive are pinned in the test table only, gated on --privileged-tests
 # (PRIV_NET_RECEIVE_TESTS, option B), so no production program can use one as a back door.
-PRIV_NET_RECEIVE = lib/net/address.cap lib/net/net_errors.cap lib/net/sealed.cap
+PRIV_NET_RECEIVE = lib/net/address.cap lib/net/net_errors.cap lib/net/sealed.cap lib/net/sealed_actor.cap
 PRIV_NET_RECEIVE_TESTS = tests/net/tcp4_client.cap tests/net/tcp_client.cap tests/net/udp_client.cap \
-                  tests/net/tcp_client_ipv4.cap tests/net/udp_client_ipv4.cap
+                  tests/net/tcp_client_ipv4.cap tests/net/udp_client_ipv4.cap tests/net/actor_client.cap \
+                  tests/net/actor_client_ipv4.cap
 # The files that may reach Seachest's internals, pinned by content (compiler/checker.cap,
 # seachest_internals_granted): the compiler modules that call sc_sha256 (a production privilege),
 # and Seachest's own tests that need its internals, its test services or its clock and jitter

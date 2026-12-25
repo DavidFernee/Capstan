@@ -32,7 +32,8 @@ class Relay:
         self.ports = (self.sa.getsockname()[1], self.sb.getsockname()[1])
         self.stop = threading.Event()
         self.error = None
-        threading.Thread(target=self.loop, daemon=True).start()
+        self.thread = threading.Thread(target=self.loop, daemon=True)
+        self.thread.start()
 
     def loop(self):
         addr_a = addr_b = None
@@ -68,6 +69,7 @@ class Relay:
 
     def close(self):
         self.stop.set()
+        self.thread.join()
         self.sa.close()
         self.sb.close()
 
@@ -132,4 +134,5 @@ def main():
           + ("" if have6 else "; this kernel has no IPv6, so it ran over IPv4 only"))
 
 
-main()
+if __name__ == "__main__":
+    main()

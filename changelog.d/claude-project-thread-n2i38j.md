@@ -44,3 +44,7 @@
   actor's file operations are done in the order it started them, also if it stops.
 - An `Answer` of an unknown or refused type is reported where it is written. The compiler stopped with an
   internal error.
+- Concurrency P5, fourth part: the network. `start_tcp_connect`, `start_tcp_send`, `start_tcp_receive`,
+  `start_udp_send` and `start_udp_receive` never wait. `tcp_open()` makes a stream to connect. What arrives is
+  `NetBytes`, which only the network library can look into: `sealed_arrived()` (`lib/net/sealed_actor.cap`)
+  gives the authenticated message. `udp_open()` and closing a stream no longer count as waiting.

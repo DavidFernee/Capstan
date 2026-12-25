@@ -2554,11 +2554,13 @@ section "net: capability-scoped TCP and UDP clients and authenticated datagrams 
 if out="$($PY "$ROOT/tests/net/tcp_client.py" "$CT" "$CC" $WFLAGS 2>&1)"; then ok "$out"; else bad "net TCP client" "$out"; fi
 if out="$($PY "$ROOT/tests/net/udp_client.py" "$CT" "$CC" $WFLAGS 2>&1)"; then ok "$out"; else bad "net UDP" "$out"; fi
 if out="$($PY "$ROOT/tests/net/sealed.py" "$C" "$CC" $WFLAGS 2>&1)"; then ok "$out"; else bad "net sealed datagrams" "$out"; fi
+if out="$($PY "$ROOT/tests/net/actors.py" "$C" "$CT" "$CC" $WFLAGS 2>&1)"; then ok "$out"; else bad "net actors" "$out"; fi
 if out="$($PY "$ROOT/tests/net/address.py" "$C" "$CC" $WFLAGS 2>&1)"; then ok "$out"; else bad "net addresses" "$out"; fi
 if "$CC" $PSAN "$tmp/san.c" -o "$tmp/san" 2>/dev/null; then
   if out="$($PY "$ROOT/tests/net/tcp_client.py" "$CT" "$CC" $PSAN 2>&1)"; then ok "net TCP client under UBSan (trap mode): no traps"; else bad "net TCP client (sanitizers)" "$out"; fi
   if out="$($PY "$ROOT/tests/net/udp_client.py" "$CT" "$CC" $PSAN 2>&1)"; then ok "net UDP under UBSan (trap mode): no traps"; else bad "net UDP (sanitizers)" "$out"; fi
   if out="$($PY "$ROOT/tests/net/sealed.py" "$C" "$CC" $PSAN 2>&1)"; then ok "net sealed datagrams under UBSan (trap mode): no traps"; else bad "net sealed datagrams (sanitizers)" "$out"; fi
+  if out="$($PY "$ROOT/tests/net/actors.py" "$C" "$CT" "$CC" $PSAN 2>&1)"; then ok "net actors under UBSan (trap mode): no traps"; else bad "net actors (sanitizers)" "$out"; fi
   if out="$($PY "$ROOT/tests/net/address.py" "$C" "$CC" $PSAN 2>&1)"; then ok "net addresses under UBSan (trap mode): no traps"; else bad "net addresses (sanitizers)" "$out"; fi
 fi
 

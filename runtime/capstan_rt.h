@@ -2639,7 +2639,7 @@ static bool cap_secret_eq(CapStr *a, CapStr *b) { return cap_ct_eq(a->data, a->l
 
 enum { CAP_HK_DISPLAY = 1, CAP_HK_SHM_AUTH, CAP_HK_SHM, CAP_HK_CLOCK, CAP_HK_BOOT_CLOCK, CAP_HK_WALL_CLOCK, CAP_HK_DIR,
        CAP_HK_DEADLINE, CAP_HK_TCP_AUTH, CAP_HK_TCP, CAP_HK_UDP_AUTH, CAP_HK_UDP, CAP_HK_STDOUT,
-       CAP_HK_NET_ADDRESS, CAP_HK_ENV };
+       CAP_HK_NET_ADDRESS, CAP_HK_ENV, CAP_HK_NET_BYTES };
 typedef struct CapHost {
     int kind;
     int fd;              /* -1 once closed; never exposed */
@@ -2657,15 +2657,19 @@ typedef struct CapHost {
     int64_t max_live;    /* network authority: live-connection ceiling */
     int tmp_parent;      /* Directory from host_temp_directory(): its parent, or -1 */
     char tmp_name[40];   /* and its name there, removed at host_close if empty */
-    CapStr *env_names;   /* Environment: the names it grants, as host_env() was given them */
+    CapStr *env_names;   /* Environment: the names it grants, as host_env() was given them; NetBytes: what arrived, or NULL */
 } CapHost;
 
-static CapHost *cap_host_new(int kind) {
-    CapHost *h = (CapHost *)cap_alloc(sizeof(CapHost));
+static void cap_host_init(CapHost *h, int kind) {
     h->kind = kind; h->fd = -1; h->status = 0; h->auth = NULL; h->held_fd = -1; h->expect_fd = false;
     h->size = 0; h->live = 0; h->last_ms = 0; memset(h->sa, 0, sizeof h->sa); h->salen = 0; h->domain = 0; h->used = 0; h->max_live = 0;
     h->tmp_parent = -1; h->tmp_name[0] = 0;
     h->env_names = NULL;
+}
+
+static CapHost *cap_host_new(int kind) {
+    CapHost *h = (CapHost *)cap_alloc(sizeof(CapHost));
+    cap_host_init(h, kind);
     return h;
 }
 
@@ -4798,27 +4802,48 @@ static CapHost *cap_net_open(CapHost *a, int auth_kind, int kind, int type) {
     return s;
 }
 
+/* The steps below never wait. The blocking operations take them with cap_net_wait() in between, and actors
+   (capstan_actors.h) with the scheduler's poll(). Each poisons s when it fails. */
+#define CAP_NET_WOULD_WAIT 1
+
+/* Begin to connect s to its authority's address: 0 when connected, CAP_NET_WOULD_WAIT until s can be
+   written to and cap_net_connect_end() says how it went, or a HostError. */
+static int64_t cap_net_connect_begin(CapHost *s) {
+#if defined(__linux__)
+    struct sockaddr_storage ss;
+    memset(&ss, 0, sizeof ss);
+    memcpy(&ss, s->auth->sa, (size_t)s->auth->salen);
+    if (connect(s->fd, (struct sockaddr *)&ss, (socklen_t)s->auth->salen) == 0) return 0;
+    if (errno == EINPROGRESS || errno == EINTR) return CAP_NET_WOULD_WAIT;
+    cap_host_poison(s, cap_net_errno(errno));
+#else
+    cap_host_poison(s, CAP_HE_UNSUPPORTED);
+#endif
+    return s->status;
+}
+
+static int64_t cap_net_connect_end(CapHost *s) {
+#if defined(__linux__)
+    int err = 0;
+    socklen_t len = sizeof err;
+    if (getsockopt(s->fd, SOL_SOCKET, SO_ERROR, &err, &len) != 0) err = errno;
+    if (err != 0) cap_host_poison(s, cap_net_errno(err));
+#else
+    cap_host_poison(s, CAP_HE_UNSUPPORTED);
+#endif
+    return s->status;
+}
+
 /* Connect s to its authority's address before the deadline; s is poisoned on failure. */
 static void cap_net_connect(CapHost *s, CapHost *d) {
     if (s->status) return;
     int64_t now = cap_deadline_now(d);
     if (now < 0) { cap_host_poison(s, now); return; }
     if (now >= d->last_ms) { cap_host_poison(s, CAP_HE_TIMED_OUT); return; }
-#if defined(__linux__)
-    struct sockaddr_storage ss;
-    memset(&ss, 0, sizeof ss);
-    memcpy(&ss, s->auth->sa, (size_t)s->auth->salen);
-    if (connect(s->fd, (struct sockaddr *)&ss, (socklen_t)s->auth->salen) == 0) return;
-    if (errno != EINPROGRESS && errno != EINTR) { cap_host_poison(s, cap_net_errno(errno)); return; }
+    if (cap_net_connect_begin(s) != CAP_NET_WOULD_WAIT) return;
     int64_t w = cap_net_wait(s->fd, POLLOUT, d);
     if (w < 0) { cap_host_poison(s, w); return; }
-    int err = 0;
-    socklen_t len = sizeof err;
-    if (getsockopt(s->fd, SOL_SOCKET, SO_ERROR, &err, &len) != 0) { cap_host_poison(s, cap_net_errno(errno)); return; }
-    if (err != 0) cap_host_poison(s, cap_net_errno(err));
-#else
-    cap_host_poison(s, CAP_HE_UNSUPPORTED);
-#endif
+    (void)cap_net_connect_end(s);
 }
 
 static CapHost *cap_tcp_connect(CapHost *a, CapHost *d) {
@@ -4826,6 +4851,28 @@ static CapHost *cap_tcp_connect(CapHost *a, CapHost *d) {
     CapHost *s = cap_net_open(a, CAP_HK_TCP_AUTH, CAP_HK_TCP, SOCK_STREAM);
     cap_net_connect(s, d);
     return s;
+}
+
+/* A stream that is not connected yet, for an actor to connect with start_tcp_connect(). */
+static CapHost *cap_tcp_open(CapHost *a) { return cap_net_open(a, CAP_HK_TCP_AUTH, CAP_HK_TCP, SOCK_STREAM); }
+
+/* Send data from *off on, as far as it goes: 0 when all is sent, CAP_NET_WOULD_WAIT or a HostError. */
+static int64_t cap_tcp_send_step(CapHost *s, CapStr *data, int64_t *off) {
+#if defined(__linux__)
+    while (*off < data->len) {
+        ssize_t r = send(s->fd, data->data + *off, (size_t)(data->len - *off), MSG_NOSIGNAL | MSG_DONTWAIT);
+        if (r > 0) { *off += r; continue; }
+        if (r < 0 && errno == EINTR) continue;
+        if (r < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) return CAP_NET_WOULD_WAIT;
+        cap_host_poison(s, r == 0 ? CAP_HE_PLATFORM_FAILURE : cap_net_errno(errno));
+        return s->status;
+    }
+    return 0;
+#else
+    (void)data; (void)off;
+    cap_host_poison(s, CAP_HE_UNSUPPORTED);
+    return s->status;
+#endif
 }
 
 /* Send all of data (1..2^20 bytes) before the deadline: 0, or a HostError.
@@ -4838,25 +4885,32 @@ static int64_t cap_tcp_send(CapHost *s, CapStr *data, CapHost *d) {
     if (now < 0) return now;
     if (data->len <= 0 || data->len > CAP_NET_MAX_IO || data->len > s->auth->size - s->auth->used) return CAP_HE_LIMIT_EXCEEDED;
     s->auth->used += data->len;
-#if defined(__linux__)
     int64_t off = 0;
-    while (off < data->len) {
-        ssize_t r = send(s->fd, data->data + off, (size_t)(data->len - off), MSG_NOSIGNAL | MSG_DONTWAIT);
-        if (r > 0) { off += r; continue; }
-        if (r == 0) { cap_host_poison(s, CAP_HE_PLATFORM_FAILURE); return s->status; }
-        if (errno == EINTR) continue;
-        if (errno == EAGAIN || errno == EWOULDBLOCK) {
-            int64_t w = cap_net_wait(s->fd, POLLOUT, d);
-            if (w < 0) { cap_host_poison(s, w); return s->status; }
-            continue;
-        }
-        cap_host_poison(s, cap_net_errno(errno));
-        return s->status;
+    for (;;) {
+        st = cap_tcp_send_step(s, data, &off);
+        if (st != CAP_NET_WOULD_WAIT) return st;
+        int64_t w = cap_net_wait(s->fd, POLLOUT, d);
+        if (w < 0) { cap_host_poison(s, w); return s->status; }
     }
-    return 0;
+}
+
+/* Receive what there is, at most max bytes and one more than the budget has left: how many bytes, 0 if there
+   are none yet, or -1 with s poisoned. */
+static int64_t cap_tcp_receive_step(CapHost *s, char *to, int64_t max) {
+    int64_t left = s->auth->size - s->auth->used;
+#if defined(__linux__)
+    ssize_t r;
+    do { r = recv(s->fd, to, (size_t)(max < left + 1 ? max : left + 1), MSG_DONTWAIT); } while (r < 0 && errno == EINTR);
+    if (r < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) return 0;
+    if (r < 0) { cap_host_poison(s, cap_net_errno(errno)); return -1; }
+    if (r == 0) { cap_host_poison(s, CAP_HE_PEER_CLOSED); return -1; }
+    if (r > left) { cap_host_poison(s, CAP_HE_LIMIT_EXCEEDED); return -1; }
+    s->auth->used += r;
+    return r;
 #else
+    (void)to; (void)max; (void)left;
     cap_host_poison(s, CAP_HE_UNSUPPORTED);
-    return s->status;
+    return -1;
 #endif
 }
 
@@ -4871,30 +4925,15 @@ static CapStr *cap_tcp_receive(CapHost *s, int64_t max, CapHost *d) {
     if (now < 0) { cap_host_poison(s, now); return NULL; }
     int64_t left = s->auth->size - s->auth->used;
     int64_t want = max < left + 1 ? max : left + 1;
-#if defined(__linux__)
     CapStr *out = (CapStr *)cap_alloc_atomic(cap_rt_checked_string_bytes(want, 1, 1, 0));
     for (;;) {
-        ssize_t r = recv(s->fd, out->data, (size_t)want, MSG_DONTWAIT);
-        if (r < 0 && errno == EINTR) continue;
-        if (r < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) {
-            int64_t w = cap_net_wait(s->fd, POLLIN, d);
-            if (w == CAP_HE_TIMED_OUT) { out->len = 0; out->data[0] = 0; return out; }
-            if (w < 0) { cap_host_poison(s, w); return NULL; }
-            continue;
-        }
-        if (r < 0) { cap_host_poison(s, cap_net_errno(errno)); return NULL; }
-        if (r == 0) { cap_host_poison(s, CAP_HE_PEER_CLOSED); return NULL; }
-        if (r > left) { cap_host_poison(s, CAP_HE_LIMIT_EXCEEDED); return NULL; }
-        s->auth->used += r;
-        out->len = r;
-        out->data[r] = 0;
-        return out;
+        int64_t r = cap_tcp_receive_step(s, out->data, want);
+        if (r < 0) return NULL;
+        if (r > 0) { out->len = r; out->data[r] = 0; return out; }
+        int64_t w = cap_net_wait(s->fd, POLLIN, d);
+        if (w == CAP_HE_TIMED_OUT) { out->len = 0; out->data[0] = 0; return out; }
+        if (w < 0) { cap_host_poison(s, w); return NULL; }
     }
-#else
-    (void)want;
-    cap_host_poison(s, CAP_HE_UNSUPPORTED);
-    return NULL;
-#endif
 }
 
 /* Connected UDP: the kernel delivers only datagrams from the granted address and
@@ -4927,6 +4966,21 @@ static CapHost *cap_udp_open(CapHost *a) {
     return s;
 }
 
+/* Send one datagram: 0, CAP_NET_WOULD_WAIT or a HostError. */
+static int64_t cap_udp_send_step(CapHost *s, CapStr *data) {
+#if defined(__linux__)
+    ssize_t r;
+    do { r = send(s->fd, data->data, (size_t)data->len, MSG_NOSIGNAL | MSG_DONTWAIT); } while (r < 0 && errno == EINTR);
+    if (r == data->len) { s->auth->used += r; return 0; }
+    if (r < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) return CAP_NET_WOULD_WAIT;
+    cap_host_poison(s, r >= 0 ? CAP_HE_PLATFORM_FAILURE : cap_net_errno(errno));
+#else
+    (void)data;
+    cap_host_poison(s, CAP_HE_UNSUPPORTED);
+#endif
+    return s->status;
+}
+
 /* One datagram of 1..65,507 bytes: 0; or, with nothing sent and the channel
    intact, HOST_LIMIT_EXCEEDED (size or budget), HOST_TIMED_OUT or an invalid
    deadline's error; or any other failure, which poisons the channel. */
@@ -4936,24 +4990,36 @@ static int64_t cap_udp_send(CapHost *s, CapStr *data, CapHost *d) {
     int64_t now = cap_deadline_now(d);
     if (now < 0) return now;
     if (data->len <= 0 || data->len > CAP_NET_MAX_DATAGRAM || data->len > s->auth->size - s->auth->used) return CAP_HE_LIMIT_EXCEEDED;
-#if defined(__linux__)
     for (;;) {
-        ssize_t r = send(s->fd, data->data, (size_t)data->len, MSG_NOSIGNAL | MSG_DONTWAIT);
-        if (r == data->len) { s->auth->used += r; return 0; }
-        if (r >= 0) { cap_host_poison(s, CAP_HE_PLATFORM_FAILURE); return s->status; }
-        if (errno == EINTR) continue;
-        if (errno == EAGAIN || errno == EWOULDBLOCK) {
-            int64_t w = cap_net_wait(s->fd, POLLOUT, d);
-            if (w == CAP_HE_TIMED_OUT) return w;
-            if (w < 0) { cap_host_poison(s, w); return s->status; }
-            continue;
-        }
-        cap_host_poison(s, cap_net_errno(errno));
-        return s->status;
+        st = cap_udp_send_step(s, data);
+        if (st != CAP_NET_WOULD_WAIT) return st;
+        int64_t w = cap_net_wait(s->fd, POLLOUT, d);
+        if (w == CAP_HE_TIMED_OUT) return w;
+        if (w < 0) { cap_host_poison(s, w); return s->status; }
     }
+}
+
+/* Receive one datagram of at most max bytes: its length, 0 if there is none yet, -1 with s poisoned, or
+   CAP_NET_DROPPED for one that was empty or longer. */
+#define CAP_NET_DROPPED (-2)
+static int64_t cap_udp_receive_step(CapHost *s, char *to, int64_t max) {
+#if defined(__linux__)
+    struct iovec iov = { to, (size_t)max };
+    struct msghdr m;
+    memset(&m, 0, sizeof m);
+    m.msg_iov = &iov; m.msg_iovlen = 1;
+    ssize_t r;
+    do { r = recvmsg(s->fd, &m, MSG_DONTWAIT); } while (r < 0 && errno == EINTR);
+    if (r < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) return 0;
+    if (r < 0) { cap_host_poison(s, cap_net_errno(errno)); return -1; }
+    if (r == 0 || (m.msg_flags & MSG_TRUNC)) return CAP_NET_DROPPED;
+    if (r > s->auth->size - s->auth->used) { cap_host_poison(s, CAP_HE_LIMIT_EXCEEDED); return -1; }
+    s->auth->used += r;
+    return r;
 #else
+    (void)to; (void)max;
     cap_host_poison(s, CAP_HE_UNSUPPORTED);
-    return s->status;
+    return -1;
 #endif
 }
 
@@ -4964,38 +5030,28 @@ static CapStr *cap_udp_receive(CapHost *s, int64_t max, CapHost *d) {
     if (max <= 0 || max > CAP_NET_MAX_DATAGRAM) { cap_host_poison(s, CAP_HE_LIMIT_EXCEEDED); return NULL; }
     int64_t now = cap_deadline_now(d);
     if (now < 0) { cap_host_poison(s, now); return NULL; }
-#if defined(__linux__)
     CapStr *out = (CapStr *)cap_alloc_atomic(cap_rt_checked_string_bytes(max, 1, 1, 0));
     for (;;) {
-        struct iovec iov = { out->data, (size_t)max };
-        struct msghdr m;
-        memset(&m, 0, sizeof m);
-        m.msg_iov = &iov; m.msg_iovlen = 1;
-        ssize_t r = recvmsg(s->fd, &m, MSG_DONTWAIT);
-        if (r < 0 && errno == EINTR) continue;
-        if (r < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) {
-            int64_t w = cap_net_wait(s->fd, POLLIN, d);
-            if (w == CAP_HE_TIMED_OUT) { out->len = 0; out->data[0] = 0; return out; }
-            if (w < 0) { cap_host_poison(s, w); return NULL; }
-            continue;
+        int64_t r = cap_udp_receive_step(s, out->data, max);
+        if (r == -1) return NULL;
+        if (r > 0) { out->len = r; out->data[r] = 0; return out; }
+        int64_t w = 0;
+        if (r == CAP_NET_DROPPED) {              /* a flood still ends at the deadline */
+            w = cap_deadline_now(d);
+            if (w >= d->last_ms) w = CAP_HE_TIMED_OUT;
+        } else {
+            w = cap_net_wait(s->fd, POLLIN, d);
         }
-        if (r < 0) { cap_host_poison(s, cap_net_errno(errno)); return NULL; }
-        if (r == 0 || (m.msg_flags & MSG_TRUNC)) {               /* dropped whole; a flood still ends at the deadline */
-            int64_t t = cap_deadline_now(d);
-            if (t < 0) { cap_host_poison(s, t); return NULL; }
-            if (t >= d->last_ms) { out->len = 0; out->data[0] = 0; return out; }
-            continue;
-        }
-        if (r > s->auth->size - s->auth->used) { cap_host_poison(s, CAP_HE_LIMIT_EXCEEDED); return NULL; }
-        s->auth->used += r;
-        out->len = r;
-        out->data[r] = 0;
-        return out;
+        if (w == CAP_HE_TIMED_OUT) { out->len = 0; out->data[0] = 0; return out; }
+        if (w < 0) { cap_host_poison(s, w); return NULL; }
     }
-#else
-    cap_host_poison(s, CAP_HE_UNSUPPORTED);
-    return NULL;
-#endif
+}
+
+/* net_bytes(b): what arrived for an actor; "" if nothing did before the deadline; NULL if the stream is
+   closed. */
+static CapStr *cap_net_bytes(CapHost *b) {
+    cap_host_kind(b, CAP_HK_NET_BYTES);
+    return b->env_names;
 }
 
 /* ------------------------------------------------------------------ */

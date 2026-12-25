@@ -1,0 +1,177 @@
+// spec: concurrency.actors
+// Concurrency P5: TCP from an actor, which never waits. tests/net/actors.py runs each scenario against
+// a local peer. Usage: actor_client SCENARIO ADDRESS. An actor cannot print, so it keeps a log of what
+// it is answered, in order, and the program ends with 0 only if that is what it expects at the end.
+// It may look into NetBytes because its text is pinned (the Makefile's PRIV_NET_RECEIVE_TESTS).
+
+// What an issuer may refuse, or the program ends here.
+T given<T>(T? it) {
+    if (let found = it) { return found; }
+    return given(it);
+}
+
+string scenario_named(Tainted name) {
+    string all = "echo refused silent noread oversized close order revoke stop alone big";
+    int from = 0;
+    for (int i = 0; i <= all.len(); i += 1) {
+        if (i < all.len() && all.at(i) != 32) { continue; }
+        string one = all.slice(from, i);
+        if (name == one) { return one; }
+        from = i + 1;
+    }
+    return "";
+}
+
+string expected(string scenario) {
+    // All three are started at once: each kind waits for the connection. A closed stream answers what is
+    // in progress, and what is started after.
+    if (scenario == "echo") { return "c0 s0 pong r-2 s-2 "; }
+    if (scenario == "refused") { return "c-18 s-18 r-18 "; }
+    if (scenario == "silent") { return "c0 t s0 r. t "; }
+    if (scenario == "noread") { return "c0 t s-11 "; }
+    if (scenario == "oversized") { return "c0 s0 r-8 "; }
+    if (scenario == "close") { return "c0 bye r-13 "; }
+    if (scenario == "order") { return "c0 s0 s0 s0 pong r. "; }
+    if (scenario == "revoke") { return "c0 r-2 "; }
+    if (scenario == "alone") { return "c0 s0 pong "; }
+    if (scenario == "big") { return "c0 s0 s0 s0 s0 s0 s0 s0 pong "; }
+    if (scenario == "stop") { return ""; }
+    return "no such scenario";
+}
+
+actor struct Main limits { io: 9, replies: 9, heap: 64 << 20 } {
+    MonotonicClock clock;
+    TcpAuthority auth;
+    TcpStream s;
+    string scenario;
+    string want;
+    string log;
+    string chunk;
+    bool flooded;
+
+    new () {
+        set_exit_status(9);
+        List<Tainted> a = args(4, 64, 256);
+        self.scenario = scenario_named(a[0]);
+        self.want = expected(self.scenario);
+        self.log = "";
+        self.chunk = "x";
+        self.flooded = false;
+        self.clock = given<MonotonicClock>(host_clock());
+        int budget = 1 << 40;
+        if (a[0] == "oversized") { budget = 100; }
+        self.auth = given<TcpAuthority>(host_tcp(given<NetAddress>(host_arg_address(1)), budget, 1, "loopback"));
+        TcpStream s = tcp_open(self.auth);
+        self.s = s;
+        // Then only the operations know the stream they are for.
+        if (a[0] == "alone") { self.s = tcp_open(self.auth); }
+        NetDeadline d = net_deadline_after(self.clock, 5000);
+        self.started(start_tcp_connect(s, d, reply_to(connected)));
+        if (self.scenario == "echo" || self.scenario == "refused" || self.scenario == "alone") {
+            self.started(start_tcp_send(s, "ping", d, reply_to(sent)));
+            self.started(start_tcp_receive(s, 4, d, reply_to(got)));
+        }
+        if (self.scenario == "big") {
+            // More than goes at once: the peer answers only if it got every number once, in order.
+            List<string> numbers = new List<string>();
+            for (int i = 0; i < 150000; i += 1) { numbers.push(int_to_str(i)); }
+            string all = join(numbers, ",");
+            for (int i = 0; i < 7; i += 1) { self.started(start_tcp_send(s, all, d, reply_to(sent))); }
+            self.started(start_tcp_receive(s, 4, d, reply_to(got)));
+        }
+        if (self.scenario == "order") {
+            // What sends goes in order, and does not wait for what receives.
+            self.started(start_tcp_receive(s, 4, d, reply_to(got)));
+            self.started(start_tcp_receive(s, 64, net_deadline_after(self.clock, 1000), reply_to(got)));
+            self.started(start_tcp_send(s, "p", d, reply_to(sent)));
+            self.started(start_tcp_send(s, "in", d, reply_to(sent)));
+            self.started(start_tcp_send(s, "g", d, reply_to(sent)));
+        }
+        if (self.scenario == "noread") { while (self.chunk.len() < 1048576) { self.chunk = self.chunk + self.chunk; } }
+    }
+    void started(StartOutcome o) { if (o != StartOutcome.Started) { self.note("not started"); } }
+    void note(string what) {
+        self.log = self.log + what + " ";
+        if (self.log == self.want) { set_exit_status(0); } else { set_exit_status(1); }
+    }
+    behaviour connected(Answer<int> a) {
+        match (a) {
+            case Value(n) { self.note("c" + int_to_str(n)); }
+            case Refused(_why) { self.note("refused"); }
+        }
+        if (self.scenario == "silent") {
+            // The actor goes on while it waits for the peer: the timers are answered around the receive.
+            NetDeadline soon = net_deadline_after(self.clock, 300);
+            self.started(start_tcp_receive(self.s, 64, soon, reply_to(got)));
+            self.started(start_timer(self.clock, 100, reply_to(tick)));
+            self.started(start_timer(self.clock, 600, reply_to(tick)));
+        }
+        if (self.scenario == "noread") {
+            NetDeadline soon = net_deadline_after(self.clock, 500);
+            // More than the kernel holds: the first times out in the middle, and no other is sent.
+            self.started(start_timer(self.clock, 100, reply_to(tick)));
+            for (int i = 0; i < 7; i += 1) { self.started(start_tcp_send(self.s, self.chunk, soon, reply_to(flood))); }
+        }
+        if (self.scenario == "oversized") {
+            self.started(start_tcp_send(self.s, "x", net_deadline_after(self.clock, 2000), reply_to(sent)));
+            self.started(start_tcp_receive(self.s, 4096, net_deadline_after(self.clock, 2000), reply_to(got)));
+        }
+        if (self.scenario == "close") { self.started(start_tcp_receive(self.s, 4096, net_deadline_after(self.clock, 2000), reply_to(got))); }
+        if (self.scenario == "revoke") {
+            self.started(start_tcp_receive(self.s, 4096, net_deadline_after(self.clock, 5000), reply_to(got)));
+            self.started(start_timer(self.clock, 50, reply_to(end_it)));
+        }
+        if (self.scenario == "stop") {
+            // What it asked for ends with it: the program does not wait a minute for the peer.
+            self.started(start_tcp_receive(self.s, 4096, net_deadline_after(self.clock, 60000), reply_to(got)));
+            self.started(start_tcp_send(self.s, "x", net_deadline_after(self.clock, 60000), reply_to(sent)));
+            set_exit_status(0);
+            stop();
+        }
+    }
+    behaviour tick(Answer<int> _a) {
+        self.note("t");
+        if (self.scenario == "silent" && self.log == "c0 t ") {
+            self.started(start_tcp_send(self.s, "x", net_deadline_after(self.clock, 2000), reply_to(sent)));
+        }
+    }
+    behaviour end_it(Answer<int> _a) { host_close(self.auth); }
+    behaviour flood(Answer<int> a) {
+        match (a) {
+            case Value(n) {
+                if (n != 0 && !self.flooded) {
+                    self.flooded = true;
+                    self.note("s" + int_to_str(n));
+                }
+            }
+            case Refused(_why) { self.note("refused"); }
+        }
+    }
+    behaviour sent(Answer<int> a) {
+        match (a) {
+            case Value(n) { self.note("s" + int_to_str(n)); }
+            case Refused(_why) { self.note("refused"); }
+        }
+    }
+    behaviour got(Answer<NetBytes> a) {
+        match (a) {
+            case Value(b) {
+                if (let text = net_bytes(b)) {
+                    if (text.len() == 0) { self.note("r."); }
+                    else if (text == "pong") { self.note("pong"); }
+                    else if (text == "bye") { self.note("bye"); }
+                    else { self.note("r" + int_to_str(text.len())); }
+                } else {
+                    self.note("r" + int_to_str(net_status(self.s)));
+                }
+            }
+            case Refused(_why) { self.note("refused"); }
+        }
+        if (self.log == "c0 bye ") { self.started(start_tcp_receive(self.s, 4096, net_deadline_after(self.clock, 2000), reply_to(got))); }
+        if (self.scenario == "echo" && self.log == "c0 s0 pong ") {
+            self.started(start_tcp_receive(self.s, 4, net_deadline_after(self.clock, 5000), reply_to(got)));
+            host_close(self.s);
+            self.started(start_tcp_send(self.s, "late", net_deadline_after(self.clock, 5000), reply_to(sent)));
+        }
+    }
+}

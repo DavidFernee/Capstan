@@ -200,7 +200,7 @@ If that one has itself been used up, it goes to the one before it, and so on up 
 4. **Timers.** `start_timer(clock, ms, reply_to(b))` never waits. The timer takes one of the actor's I/O
    slots, and a reply slot for its answer. It runs for at least 1 millisecond and at most 366 days, so
    timers cannot renew hops faster than time passes (D28). If nothing was started, the outcome says why:
-   the first that applies of `NoReplySlot`, `NoIoSlot`, `OutOfRange`, `ClockFailed` and `NoRoom` (only for files). Timers fire in the
+   the first that applies of `NoReplySlot`, `NoIoSlot`, `OutOfRange`, `ClockFailed` and `NoRoom` (for files and the network). Timers fire in the
    order they are due, then in the order they were started.
 5. **Standard input.** `start_read_line(max, reply_to(b))` takes the same two slots. Lines go to those who
    asked, in the order they asked. Each gets a whole line. If one stops while
@@ -209,7 +209,14 @@ If that one has itself been used up, it goes to the one before it, and so on up 
    the actor's heap for what they write. A few threads do the work, on copies: they share nothing with an
    actor. One actor's operations are done in the order it started them. If it stops, they are still done,
    and nobody is answered. The program ends when none is left.
-7. **Heap.** An actor that allocates past its own quota, after a collection, traps. A sender can only
+7. **Network.** `start_tcp_connect()`, `start_tcp_send()`, `start_tcp_receive()`, `start_udp_send()` and
+   `start_udp_receive()` take the same two slots, and room in the actor's heap for what they send or may
+   receive. The scheduler does them, with sockets that never wait. On one stream those that send are done
+   in order, and so are those that receive; all wait for one that connects first. Each ends by its deadline once
+   those before it have, and at once when its stream or authority is closed. If the actor stops, they end and
+   nobody is answered. The answer to a receive is `NetBytes`, which only the network library opens. What the
+   network does is not replayed by a seed.
+8. **Heap.** An actor that allocates past its own quota, after a collection, traps. A sender can only
    ever cause a refusal.
 
 The starting values are those of D21, still to be measured on Aldis and Seachest. The minimum timer

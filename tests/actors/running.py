@@ -53,15 +53,15 @@ OUTSIDE_MUTANTS = (
     ("run_timers", "a timer needs no I/O slot", "me->pending >= me->type->io", "0"),
     ("run_timers", "a stopped actor's timers go on", "    cap_timers_cancel(a);\n", ""),
     ("run_timers", "a timer fires at once", "CapTimer t = {now + ms,", "CapTimer t = {now,"),
-    ("run_timers", "a program ends with a timer running", "    while (cap_ntimers || cap_line_first || cap_filework.all) {\n", "    while (cap_ready_first && (cap_ntimers || cap_line_first || cap_filework.all)) {\n"),
+    ("run_timers", "a program ends with a timer running", "    while (cap_ntimers || cap_line_first || cap_filework.all || cap_nets) {\n", "    while (cap_ready_first && (cap_ntimers || cap_line_first || cap_filework.all)) {\n"),
     ("run_input", "part of a line is given as a line", "    if (!end && !cap_in.ended) return false;\n", ""),
     ("run_input", "the last to ask gets the first line", "if (cap_line_last) cap_line_last->next = l; else cap_line_first = l;", "l->next = cap_line_first; cap_line_first = l;"),
     ("run_input_late", "a stopped actor still waits for lines", "    cap_lines_cancel(a);\n", ""),
     ("run_files", "an actor's file operations are done in any order", "waits = e->who == f->who;", "waits = 0;"),
     ("run_files", "a stopped actor's file operations are answered", "    cap_files_cancel(a);\n", ""),
-    ("run_files", "a program ends with a file operation left", "while (cap_ntimers || cap_line_first || cap_filework.all) {", "while (cap_ntimers || cap_line_first) {"),
+    ("run_files", "a program ends with a file operation left", "while (cap_ntimers || cap_line_first || cap_filework.all || cap_nets) {", "while (cap_ntimers || cap_line_first) {"),
     ("run_files", "the room of written text is never given back", "        if (f->room) cap_heap_unpromise(a->heap, f->room);\n        CAP_TRACE", "        CAP_TRACE"),
-    ("run_input_late", "a wait for input ignores the timers", "        if (cap_ntimers && cap_timers[0].due - now < left) left = cap_timers[0].due - now;\n", ""),
+    ("run_input_late", "a wait for input ignores the timers", "        if (rest && cap_ntimers && cap_timers[0].due - now < left) left = cap_timers[0].due - now;\n", ""),
 )
 # How the runtime is built to look at its threads for files: what to change, and whether ThreadSanitizer looks.
 # It must find the last one's race.
