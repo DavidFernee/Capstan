@@ -1971,10 +1971,10 @@ The schooner's mast of stage 4zz4 (**thicknesses, rigging and yard weight ASSUME
 | 0.5 | 19% | 15% | 13 kN | 10 kN | 33% | 30 kN |
 | 1 | 33% | 21% | 21 kN | 6 kN | 39% | 27 kN |
 | 1.5 | 35% | 26% | 12 kN | 3 kN | 45% | 25 kN |
-| 2.5 | 40% | 30% | nothing | nothing | 61% | 22 kN |
+| 2.5 | 40% | 30% | nothing | nothing | 60% | 21 kN |
 
 - **The jerk is worst rolling in no wind,** when the mast falls from side to side: with 10 cm of slack a shroud pulls more than three times what it would if the mast went gently.
-- **With wind to hold it to one side** the mast does not fall about, the weather shroud stays taut, and the jerk adds only a tenth, until the shrouds are let out by more than 1.5 in a hundred: at 2.5 it adds a half.
+- **With wind to hold it to one side** the mast does not fall about, the weather shroud stays taut, and the jerk adds only a tenth, until the shrouds are let out by more than 1.5 in a hundred: at 2.5 it adds nearly a half.
 - **Slack costs the mast more than it costs the shrouds.** The mast bears what they do not: 10 cm more than triples what it uses in no wind.
 - **Even so these shrouds are far from breaking,** at some 147 kN as `rigging.cap` has new hemp; old hemp, and what the shrouds are made fast to, may be another matter.
 
@@ -1982,13 +1982,13 @@ The schooner's mast of stage 4zz4 (**thicknesses, rigging and yard weight ASSUME
 
 | | A shroud's greatest pull | Strength used, at the most |
 |---|---|---|
-| Let out by 1 in a hundred, no wind | 4% over on one side, 3% under on the other | 16% over |
-| By 2, no wind | 4% over | 8% over |
+| Let out by 1 in a hundred, no wind | 5% over on one side, 1% over on the other | 17% over |
+| By 2, no wind | 4% over | 7% over |
 | By 1, in 12 kN of wind | 2% over | 5% over |
 
-So it is a rougher tool than the stages before, and errs towards using too much. Left to hang, it stays where it should; let go, it sways in its own time to 0.6%.
+So it is a rougher tool than the stages before, and errs towards using too much. Left to hang, it stays where it should; let go, it sways in its own time to 1.1%. These, and the last row of the table above, are as they came out once stage 4zz7 had mended how the mast is followed.
 
-- **ASSUMED:** the whole mast sways in one shape, as one weight; a damping of 0.05 of what would just stop it swaying. [About 0.10 was measured](https://journals.lib.unb.ca/index.php/IJFE/article/view/30144) for a logging spar on wire guys with its cableway, and never twice alike; a ship's mast by itself may have less.
+- **ASSUMED:** the mast takes only the shapes that a steady sideways pull would give it; a damping of 0.05 of what would just stop it swaying. [About 0.10 was measured](https://journals.lib.unb.ca/index.php/IJFE/article/view/30144) for a logging spar on wire guys with its cableway, and never twice alike; a ship's mast by itself may have less.
 - **Left out:** the shrouds' own weight, which whips when they come taut; the mast's quicker shaking; how rope gives back less than it takes, which stage 4zz6 adds; the ship's heaving and pitching; blocks and lanyards.
 - **Not for deciding whether a real mast is safe.**
 
@@ -2022,12 +2022,12 @@ Two things that stage 4zz5 left out. **Hemp goes on stretching under load for ho
 | Let out by, in a hundred | No wind: strength used | With 40% kept | A lower shroud's greatest pull | With 40% kept | 12 kN of wind: strength used | With 40% kept |
 |---|---|---|---|---|---|---|
 | 0 | 10% | 11% | 13.4 kN | 13.7 kN | 27% | 26% |
-| 0.5 | 19% | 21% | 12.6 | 16.7 | 33% | 31% |
-| 1 | 33% | 32% | 20.8 | 19.6 | 39% | 38% |
-| 1.5 | 35% | 34% | 12.1 | 12.0 | 45% | 45% |
-| 2.5 | 40% | 40% | 0 | 0 | 61% | 58% |
+| 0.5 | 19% | 21% | 12.5 | 16.8 | 33% | 31% |
+| 1 | 33% | 32% | 21.1 | 19.6 | 39% | 38% |
+| 1.5 | 35% | 34% | 11.9 | 11.9 | 45% | 45% |
+| 2.5 | 40% | 40% | 0 | 0 | 60% | 58% |
 
-A rope keeps back work only as it is let go, after the jerk; it makes the next swing smaller, not this one. With a little slack it even makes matters worse, by changing how the swing falls in with the ship's roll. Stage 4zz5 said that it would soften the jerk: where it does so at all, it is by some 3 to 6 in a hundred.
+A rope keeps back work only as it is let go, after the jerk; it makes the next swing smaller, not this one. With a little slack it even makes matters worse, by changing how the swing falls in with the ship's roll. Stage 4zz5 said that it would soften the jerk: where it does so at all, it is by some 3 to 7 in a hundred.
 
 **Sources**
 
@@ -2040,6 +2040,53 @@ A rope keeps back work only as it is let go, after the jerk; it makes the next s
 - **ASSUMED:** a rope gives slowly in the same share of its own quick stretch as its fibres do of theirs, and at pulls far lighter than those tested; it goes on by the logarithm of time for years, though the tests lasted hours; laid, tarred hemp keeps back as much work as a braid of manila.
 - **Left out: what never comes back.** New rope beds down for good when first stretched; no figure was found. So stretching first and setting up again do more good than this says, and new rope that was not stretched lets itself out by more. Also working to and fro, which made one fibre give faster, and lanyards and seizings that slip.
 - **Not for deciding how often a real ship's rigging needs setting up.** Her riggers know; what they have measured would be the best thing to put here.
+
+## Stage 4zz7: a ship that pitches and heaves (`lib/seaway.cap`, `lib/tossed.cap`, `lib/snatch.cap`)
+
+Until now the ship only rolled. Now her bow may go down and up as well, throwing the mast forward and aft, and she may be lifted and dropped, so that everything on her weighs more and less. `tossed.cap` takes all of these at once, for a ship caught at one moment; `snatch.cap` follows the mast from moment to moment, fore and aft as it did from side to side. `seaway.cap` says how far a regular swell from ahead heaves and pitches her.
+
+**Pitching into a swell.** A box as long as *Enterprize* is on deck, [16.1 m](https://www.southernwoodenboatsailing.com/news/a-reinactment-25-years-on), meets waves 1 m high at 3 m/s, about 6 knots, with no wind. The mast is that of the stages before (**thicknesses, rigging and yard weight ASSUMED**); strength used, at the most:
+
+| Waves, crest to crest | Met every | She pitches each way | Rises and falls each way | Shrouds straight out from the mast | Shrouds led 20 degrees aft |
+|---|---|---|---|---|---|
+| 24 m | 2.6 s | 4.7 degrees | 0.20 m | 13% | 7% |
+| 32 m | 3.2 s | 4.3 | 0.32 | 8% | 4% |
+| 45 m | 4.0 s | 3.5 | 0.40 | 4% | 3% |
+| 60 m | 4.7 s | 2.8 | 0.44 | 3% | 3% |
+| 100 m | 6.5 s | 1.8 | 0.48 | 3% | 3% |
+
+**Pitching harder,** once every 3 seconds:
+
+| Each way | Shrouds straight out, set up | The forestay's greatest pull | Shrouds led 20 degrees aft | Straight out, all let out by 1 in a hundred |
+|---|---|---|---|---|
+| 3 degrees | 6% | 3 kN | 3% | 13% |
+| 6 | 13% | 7 kN | 8% | 26% |
+| 9 | 21% | 10 kN | 14% | 36% |
+| 12 | 28% | 13 kN | 19% | 49% |
+
+- **Short steep waves are the hard ones,** though the ship rises less in them: they come oftener, and it is the quickness that throws the mast.
+- **What holds a mast from pitching forward is that its shrouds lead aft.** Straight out they hardly help, and the wood does the work; 20 degrees aft nearly halves it. Once they hang slack by 10 cm in 9.9 m that help is gone: led aft or not, the mast uses the same.
+- **Heaving matters little** by itself: half a metre each way in 3 seconds changes what the mast uses by less than a hundredth part.
+
+**A mistake mended on the way.** `snatch.cap` had let the whole mast sway in one shape. Against finite elements that did for rolling, but it put the forestay's pull in pitching a quarter too low, because a mast brought up short by a stay whips in another shape. It now follows the mast through the shapes it takes, each with its own share of the push. Rolling hardly changes, and the tables above have been brought up to date.
+
+**Checks,** against finite elements in Python with the whole rig turned round to suit:
+
+| | This library | Finite elements |
+|---|---|---|
+| Still, bow down by 10 degrees in 4 kN of wind | 5.3% | 5.3% |
+| Still, bow down by 8, leaning 12, thrown both ways and dropping | 9.2%, a shroud 10.96 kN | 9.2%, 10.96 kN |
+| Pitching 8 degrees each way in 3 s: the forestay | 12.7 kN | 12.7 kN |
+| the strength used | 20% | 18% |
+| Let out by 1 in a hundred: the forestay | 8.1 kN | 8.6 kN |
+| the strength used | 27.5% | 27.0% |
+
+Still, all agree to 0.3%. Followed, the pulls are within 6% and the strength used is up to 12% too high.
+
+- **ASSUMED:** a swell all alike, from dead ahead, in deep water; the ship a box that floats at each moment as if the water stood still. Her own weight, by which she would pitch further when waves come as often as she would pitch by herself, and much less when they come oftener, is left out: so the first two rows of the first table are the least sure, and may be out either way. The mast is taken to stand over the line she pitches about; `afore` moves it.
+- **Left out:** rolling and pitching followed together: each is followed by itself, and adding the two commonly says too much; being thrown ahead and back by the waves; slamming; sails; the masts tied to each other by a stay, as a schooner's may be.
+- **No measured motions of a ship this size were found** to set beside it.
+- **Not for deciding whether a real mast is safe.**
 
 ## Stage 5: marks to be drawn (`lib/marks.cap`), and a demonstration
 
