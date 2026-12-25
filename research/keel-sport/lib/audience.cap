@@ -84,7 +84,7 @@ Husk coarser_(Husk s,int cell){
         // Two pieces that have become the same are kept once.
         int lo=m_min(a,m_min(b,c));int hi=m_max(a,m_max(b,c));int k=((lo*1048576)+(a+b+c-lo-hi))*1048576+hi+1;int h=mix_hash(k&0x3FFFFFFF,k>>30)&mask;while(seen[h]!=0&&seen[h]!=k){h=(h+1)&mask;}if(seen[h]==k){continue;}seen[h]=k;o.tri.push(a);o.tri.push(b);o.tri.push(c);}
     return o;}
-// Somebody in the act of whatever it is, in triangles, sixteenths of a millimetre. level: 0 for all their detail, up to FINEST-1 for the least.
+// Somebody in the act of whatever it is, in triangles, sixteenths of a millimetre. level: 0 for all their detail, up to DETAILS-1 for the least.
 export Scene likeness(Sitter who,Posture how,int level){
     while(who.husks.len()<=level){who.husks.push(coarser_(who.husks[who.husks.len()-1],coarse_at_(who.husks.len())*40));}Husk h=who.husks[level];Wearer w=who.w;List<int> j=new List<int>(54,0);how.solve(j,0,who.p.build);w.stand(j);
     int n=h.hold.len();Scene s=no_scene_();s.pos=new List<int>(n*3,0);s.nor=new List<int>(n*3,0);s.tex=new List<int>(n,0);s.col=h.col;s.tri=h.tri;List<int> p=s.pos;for(int i=0;i<n;i+=1){int b=h.hold[i];w.carry_fine(p3(h.place[i*3],h.place[i*3+1],h.place[i*3+2]),b>>16,b&65535,p,i*3);}for(int i=0;i<n*3;i+=1){p[i]=p[i]/4096;}
@@ -97,7 +97,7 @@ void smoothed_(Scene s){List<int> p=s.pos;List<int> m=s.nor;List<int> f=s.tri;fo
     for(int i=0;i+2<m.len();i+=3){P3 q=p_unit(p3(m[i],m[i+1],m[i+2]));m[i]=q.x;m[i+1]=q.y;m[i+2]=q.z;}box_of(s);}
 // ---- all of them ----
 const int KEEN=4;                                 // sorts beyond SORTS, for those carried away: arms up, on their feet, clapping
-export const int FINEST=5;                               // how many degrees of detail
+export const int DETAILS=5;                               // how many degrees of detail
 export struct Audience { P3 ball;P3 eye;int focal;Tree over;P3 sun;bool open;int mood;List<int> made;List<Sitter> cast;int bodies;int sitting;int hats;int sunny;
     void watches(P3 at_){self.ball=at_;}
     // Where they are looked at from, and with what lens: focal length in pixels. Each is given the detail that can be seen from there.
@@ -116,14 +116,14 @@ export struct Audience { P3 ball;P3 eye;int focal;Tree over;P3 sun;bool open;int
     // seed: the seat. feet: somebody on the stairs. Gives a kind of the estate's, made the first time it is asked for.
     int kind(Estate e,P3 at_,int facing,int seed,bool feet){
         int sort=dice(seed,41)*10/1024;bool sun=self.in_sun(at_);int hat=130;if(sun){hat=470;self.sunny+=1;}if(dice(seed,42)<hat){sort=10+dice(seed,43)*(SORTS-10)/1024;self.hats+=1;}if(dice(seed,44)*1000/1024<self.mood){sort=SORTS+dice(seed,45)*KEEN/1024;}if(feet){sort=SORTS+1;}self.sitting+=1;
-        int g=self.gaze_(at_,facing,seed);int who=sort*GAZES+g;int level=self.level_(at_);int o=level*(SORTS+KEEN)*GAZES+who;if(feet){o=FINEST*(SORTS+KEEN)*GAZES+level*GAZES+g;}if(self.made[o]>=0){return self.made[o];}
+        int g=self.gaze_(at_,facing,seed);int who=sort*GAZES+g;int level=self.level_(at_);int o=level*(SORTS+KEEN)*GAZES+who;if(feet){o=DETAILS*(SORTS+KEEN)*GAZES+level*GAZES+g;}if(self.made[o]>=0){return self.made[o];}
         Sitter b=self.body_(who,sort>=10&&sort<SORTS);Scene s=likeness(b,seated(b.p.build,manner_(sort),(g-GAZES/2)*284,who),level);if(!feet){s=with_chair_(s);}self.made[o]=e.kind(s);return self.made[o];}
 }
 // Somebody and the seat they are in, as one: half as many things to look through.
 Scene with_chair_(Scene s){Scene o=no_scene_();List<Soup> l=new List<Soup>();l.push(tip_up());if(let c=scene(l)){int n=s.pos.len()/3;for(int i=0;i<s.pos.len();i+=1){o.pos.push(s.pos[i]);o.nor.push(s.nor[i]);}for(int i=0;i<n;i+=1){o.col.push(s.col[i]);o.tex.push(s.tex[i]);}for(int i=0;i<s.tri.len();i+=1){o.tri.push(s.tri[i]);}
         for(int i=0;i<c.pos.len();i+=1){o.pos.push(c.pos[i]*TO_A_MM);o.nor.push(c.nor[i]);}for(int i=0;i<c.col.len();i+=1){o.col.push(c.col[i]);o.tex.push(c.tex[i]);}for(int i=0;i<c.tri.len();i+=1){o.tri.push(c.tri[i]+n);}box_of(o);}return o;}
 int manner_(int sort){if(sort<4||sort==10||sort==11){return LEANING;}if(sort<6||sort==12||sort==13){return UPRIGHT;}if(sort==6||sort==14){return FOLDED;}if(sort==7){return CHIN_IN_HAND;}if(sort==8){return ON_PHONE;}if(sort==9){return CROSSED;}if(sort==15){return HOLDING_CUP;}if(sort==SORTS){return ARMS_UP;}if((sort-SORTS)%2==1){return ON_FEET;}return CLAPPING;}
-export Audience audience(){return new Audience{ball:p3(0,0,0),eye:p3(0,20000,0),focal:600,over:tree(no_scene_()),sun:p3(0,16384,0),open:false,mood:60,made:new List<int>(FINEST*(SORTS+KEEN+1)*GAZES,-1),cast:new List<Sitter>(),bodies:20,sitting:0,hats:0,sunny:0};}
+export Audience audience(){return new Audience{ball:p3(0,0,0),eye:p3(0,20000,0),focal:600,over:tree(no_scene_()),sun:p3(0,16384,0),open:false,mood:60,made:new List<int>(DETAILS*(SORTS+KEEN+1)*GAZES,-1),cast:new List<Sitter>(),bodies:20,sitting:0,hats:0,sunny:0};}
 // Men and women counted, their heights and waists added up in millimetres, how many have a waist past what the ABS calls increased risk (940 mm, 800 mm), and how many are under 55 and over 64.
 // Heights are barefoot. The waist is taken half way between the lowest rib and the hip, as a tape would lie.
 export List<int> measured_crowd(int many){List<int> t=new List<int>(10,0);for(int i=0;i<many;i+=1){Person p=fan(5000+i,false);int w=0;if(p.build.bust>0){w=1;}int round=waist_mm(p.build);t[w]=t[w]+1;t[2+w]=t[2+w]+p.build.tall-48;t[4+w]=t[4+w]+round;if((w==0&&round>=940)||(w==1&&round>=800)){t[6+w]=t[6+w]+1;}int age=p.build.age.years();if(age<55){t[8]=t[8]+1;}if(age>=65){t[9]=t[9]+1;}}return t;}
