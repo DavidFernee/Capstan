@@ -27,28 +27,50 @@ export Spine spine(int bend,int side_,int turn_){return new Spine{bend:bend,side
 // alone, and leaving the pelvis out was what kept the arabesque shallow.
 // tilt is anterior, the top of the pelvis going forward. stand_ says which leg is holding the body up, since the
 // pelvis tips on the standing hip: 1 the left, -1 the right, 0 both.
-export struct Back { Spine low;Spine mid;Spine neck;int tilt;int hitch;int stand_; }
+export struct Back { Spine low;Spine mid;Spine neck;int tilt;int hitch;int twist;int stand_;bool trained; }
 export Back tall_(){return back_(straight_(),straight_(),straight_());}
-export Back back_(Spine low,Spine mid,Spine neck){return new Back{low:low,mid:mid,neck:neck,tilt:0,hitch:0,stand_:0};}
-export Back tilted(Back b,int tilt,int stand_){return new Back{low:b.low,mid:b.mid,neck:b.neck,tilt:tilt,hitch:b.hitch,stand_:stand_};}
+export Back back_(Spine low,Spine mid,Spine neck){
+    return new Back{low:low,mid:mid,neck:neck,tilt:0,hitch:0,twist:0,stand_:0,trained:false};
+}
+export Back tilted(Back b,int tilt,int stand_){
+    return new Back{low:b.low,mid:b.mid,neck:b.neck,tilt:tilt,hitch:b.hitch,twist:b.twist,stand_:stand_,trained:b.trained};
+}
 // The pelvis hitched up on the side away from the standing leg, which is what lifts a leg carried out to the side
 // above what its hip alone will give.
-export Back hitched(Back b,int hitch,int stand_){return new Back{low:b.low,mid:b.mid,neck:b.neck,tilt:b.tilt,hitch:hitch,stand_:stand_};}
-// Opaque, and its limbs readable only through limbs_at(), which works the pelvis's tilt in. Four times now a reader
-// has fetched a pose's limbs or joints straight and missed something the poser knew - the joints' own z, the hip
-// carrying the hand, the ribs carried by the chest, and the tilt taken up at the standing hip. Each was found by
-// measurement and each could have been prevented the same way, by there being one door. limbs_at() also works out
-// the tilt for itself rather than being handed it, because a caller that can pass the tilt can pass nought.
+export Back hitched(Back b,int hitch,int stand_){
+    return new Back{low:b.low,mid:b.mid,neck:b.neck,tilt:b.tilt,hitch:hitch,twist:b.twist,stand_:stand_,trained:b.trained};
+}
+// The pelvis turned about the body's long axis, away from the standing leg. This is the largest of the three pelvic
+// movements in a dancer and it was the last one missing: Bronner and Ojofeitimi measured 71 degrees of it at the peak
+// of a battement derriere, against 26 of tilt and 64 of obliquity. Nobody has measured it in an untrained population,
+// so an untrained pelvis does not turn at all here rather than turning by a figure nobody has published.
+export Back twisted(Back b,int twist,int stand_){
+    return new Back{low:b.low,mid:b.mid,neck:b.neck,tilt:b.tilt,hitch:b.hitch,twist:twist,stand_:stand_,trained:b.trained};
+}
+// Whether this is a trained body, which decides which column of the range table every joint in it is held to. Until
+// this existed the poser always used the untrained ranges while the verdict beside it used the trained ones, so a
+// dancer could be told a position was within reach and then be drawn failing to reach it.
+export Back schooled(Back b,bool trained){
+    return new Back{low:b.low,mid:b.mid,neck:b.neck,tilt:b.tilt,hitch:b.hitch,twist:b.twist,stand_:b.stand_,trained:trained};
+}
+// Opaque, and its limbs readable only through limbs_at(). Four times a reader has fetched a pose's limbs or joints
+// straight and missed something the poser knew - the joints' own z, the hip carrying the hand, the ribs carried by
+// the chest, and the tilt taken up at the standing hip. Each was found by measurement and each could have been
+// prevented the same way, by there being one door, so the door stays even now that it adds nothing to what it is
+// handed: the next thing the poser learns about a limb goes in here and every reader gets it at once.
+//
+// It used to add the pelvis's tilt to the standing hip as flexion, so that the leg stayed under the body while the
+// pelvis turned on it and the two cancelled. That works for one rotation and for no more than one. With the tilt,
+// the obliquity and the long-axis turn all asked for at a dancer's figures, the three did not cancel and the
+// standing foot came out 86 centimetres off the floor. A composition of three rotations about three axes is not the
+// sum of three joint angles, and no amount of adding at the hip will make it one. The pelvis now simply does not
+// turn the standing leg - it turns about that leg's hip, which is the one point the rotation leaves fixed, so the
+// femoral head stays in its socket and the foot stays on the floor exactly, for any three angles whatever.
 export opaque struct Pose {
     Limbs left;Limbs right;Back back;
     Limbs limbs_at(int side,bool woman,GrownUp age){
         Limbs l=self.left;if(side<0){l=self.right;}
-        int tilt=lean_of(self.back,woman,age);int hitch=hitch_of(self.back,woman,age);
-        if(self.back.stand_!=side){return l;}
-        if(tilt==0&&hitch==0){return l;}
-        // The standing leg takes up both: the tilt as flexion at the hip and the hitch as the hip opening, so that
-        // the leg stays under the body while the pelvis turns on it.
-        return out_(limbs(l.hip+tilt,l.knee,l.ankle,l.arm,l.elbow),l.open_+hitch,l.turn_,l.wing);
+        return l;
     }
     Back back_(){return self.back;}
     Limbs asked(int side){Limbs l=self.left;if(side<0){l=self.right;}return l;}
@@ -107,11 +129,11 @@ export List<int> spine_turns(Back b,int region,bool woman,GrownUp age){
     // Negated, both of them. A limb swings the part below its joint; a bend of the spine carries everything above it,
     // so the same turn reads the opposite way round. Measured: a forward bend of 40 degrees sent the breastbone to
     // x +463, which is behind the body, and a lean of 18 to the left sent it to z -320, which is to the right.
-    t[1]=-out_range(spine_move(region,1,true),spine_move(region,1,false),woman,age,sp.bend);
-    t[2]=-out_range(spine_move(region,2,true),spine_move(region,2,true),woman,age,sp.side_);
+    t[1]=-out_range(spine_move(region,1,true),spine_move(region,1,false),woman,age,b.trained,sp.bend);
+    t[2]=-out_range(spine_move(region,2,true),spine_move(region,2,true),woman,age,b.trained,sp.side_);
     // And the turn with them: measured, a positive yaw brought the left shoulder blade forward to x -48 and sent the
     // right back to x +101, which is the chest turning to the right, while turn_ is named for turning to the left.
-    t[0]=-out_range(spine_move(region,0,true),spine_move(region,0,true),woman,age,sp.turn_);
+    t[0]=-out_range(spine_move(region,0,true),spine_move(region,0,true),woman,age,b.trained,sp.turn_);
     return t;
 }
 // Which parts a bend of the spine carries: everything above where it bends, and, for the lower back and the chest,
@@ -154,13 +176,13 @@ int leg_out(int tall){return tall*50/1000;}
 // An angle may be signed: forward, bent or lifted is positive and is held to that movement's range, and the other way
 // is negative and held to the opposite movement's, which is a different number. A hip goes forward about 130 degrees
 // and back about 18, and walking needs both.
-int allowed(Movement m,bool woman,GrownUp age,int asked){
-    if(let most=usual_range(m,woman,age)){return fx_clamp(asked,0,most);}
-    return 0;
+int allowed(Movement m,bool woman,GrownUp age,bool trained,int asked){
+    if(let most=range_for(m,woman,age,trained)){return fx_clamp(asked,0,most);}
+    return 0;                                                                  // no published range either way
 }
-export int allowed_both(int i,bool woman,GrownUp age,int asked){
-    if(asked>=0){return allowed(which_(i),woman,age,asked);}
-    if(let back=the_other_way(i)){return -allowed(back,woman,age,-asked);}
+export int allowed_both(int i,bool woman,GrownUp age,bool trained,int asked){
+    if(asked>=0){return allowed(which_(i),woman,age,trained,asked);}
+    if(let back=the_other_way(i)){return -allowed(back,woman,age,trained,-asked);}
     return 0;                                                                  // no published range for going that way
 }
 // The movement that undoes each of the five, where the range table has one. There is no shoulder extension in it, so
@@ -176,23 +198,23 @@ export Movement? the_other_way(int i){
 // swings it in the walking plane, roll swings it out to the side. Each is clamped on its own against its own published
 // range before anything moves. Out of the plane, left and right are mirror images, so side flips those two; a hip
 // flexes the same way on both sides and the walking plane does not.
-export List<int> turns_of(Limbs l,int j,bool woman,GrownUp age,int side){
+export List<int> turns_of(Limbs l,int j,bool woman,GrownUp age,bool trained,int side){
     List<int> t=new List<int>();t.push(0);t.push(0);t.push(0);
-    t[1]=allowed_both(j,woman,age,held(l,j))*side_turn(j);
+    t[1]=allowed_both(j,woman,age,trained,held(l,j))*side_turn(j);
     if(j==0){
         // Negative: a yaw of +1 carries the front of the foot towards the midline, which is turning in, and turn_ is
         // named for turning out. Measured, not assumed: at +45 the left great toe crossed to z -57 instead of z +700.
-        t[0]=-out_range(Movement.HipTurnOut,Movement.HipTurnIn,woman,age,l.turn_)*side;
-        t[2]=out_range(Movement.HipOut,Movement.HipIn,woman,age,l.open_)*side;
+        t[0]=-out_range(Movement.HipTurnOut,Movement.HipTurnIn,woman,age,trained,l.turn_)*side;
+        t[2]=out_range(Movement.HipOut,Movement.HipIn,woman,age,trained,l.open_)*side;
     }
-    if(j==3){t[2]=out_range(Movement.ArmOut,Movement.ArmOut,woman,age,l.wing)*side;}
+    if(j==3){t[2]=out_range(Movement.ArmOut,Movement.ArmOut,woman,age,trained,l.wing)*side;}
     return t;
 }
 // A signed angle held to one range going one way and another coming back, like allowed_both but for the movements the
 // walking plane has no index for.
-export int out_range(Movement up,Movement down,bool woman,GrownUp age,int asked){
-    if(asked>=0){return allowed(up,woman,age,asked);}
-    return -allowed(down,woman,age,-asked);
+export int out_range(Movement up,Movement down,bool woman,GrownUp age,bool trained,int asked){
+    if(asked>=0){return allowed(up,woman,age,trained,asked);}
+    return -allowed(down,woman,age,trained,-asked);
 }
 export int held(Limbs l,int i){if(i==0){return l.hip;}if(i==1){return l.knee;}if(i==2){return l.ankle;}if(i==3){return l.arm;}return l.elbow;}
 export Movement which_(int i){if(i==0){return Movement.HipForward;}if(i==1){return Movement.KneeBend;}if(i==2){return Movement.FootUp;}if(i==3){return Movement.ArmForward;}return Movement.ElbowBend;}
@@ -254,7 +276,7 @@ export List<Solid> stood(Atlas a,Pose p,bool woman,GrownUp age){
         Limbs l=p.limbs_at(side,woman,age);
         for(int n=0;n<5;n+=1){
             int j=2-n;if(n>=3){j=7-n;}                                        // ankle, knee, hip, then elbow, shoulder
-            List<int> t=turns_of(l,j,woman,age,side);
+            List<int> t=turns_of(l,j,woman,age,p.back_().trained,side);
             if(t[0]==0&&t[1]==0&&t[2]==0){continue;}
             Spot at_=joint_side(a,j,tall,side);
             for(int k=0;k<out_.len();k+=1){if(moved_by(where_[k],j,tall,side,at_.y/10)){out_[k]=turned_about(out_[k],at_,t[0],t[1],t[2]);}}
@@ -284,9 +306,14 @@ export List<Solid> stood(Atlas a,Pose p,bool woman,GrownUp age){
     // And the pelvis last of all, which turns the whole body about the standing hip. Everything moves, the standing
     // leg included: it was given the same angle at its hip just now, so the two cancel and it comes out upright.
     int hitch=hitch_of(p.back_(),woman,age);
-    if(tilt!=0||hitch!=0){
-        Spot on_=joint_side(a,0,tall,p.back_().stand_);
-        for(int k=0;k<out_.len();k+=1){out_[k]=turned_about(out_[k],on_,0,-tilt,-hitch*p.back_().stand_);}
+    int twist=twist_of(p.back_(),woman,age);
+    if(tilt!=0||hitch!=0||twist!=0){
+        int stand_=p.back_().stand_;
+        Spot on_=joint_side(a,0,tall,stand_);
+        for(int k=0;k<out_.len();k+=1){
+            if(moved_by(where_[k],0,tall,stand_,on_.y/10)){continue;}          // the standing leg stays on the floor
+            out_[k]=turned_about(out_[k],on_,twist*stand_,-tilt,-hitch*stand_);
+        }
     }
     return out_;
 }
@@ -294,11 +321,15 @@ export List<Solid> stood(Atlas a,Pose p,bool woman,GrownUp age){
 // other. With no standing leg named there is nothing for the pelvis to tip on, so it does not tip.
 export int lean_of(Back b,bool woman,GrownUp age){
     if(b.stand_==0){return 0;}
-    return out_range(Movement.PelvisTilt,Movement.PelvisTuck,woman,age,b.tilt);
+    return out_range(Movement.PelvisTilt,Movement.PelvisTuck,woman,age,b.trained,b.tilt);
+}
+export int twist_of(Back b,bool woman,GrownUp age){
+    if(b.stand_==0){return 0;}
+    return out_range(Movement.PelvisTurnOut,Movement.PelvisTurnIn,woman,age,b.trained,b.twist);
 }
 export int hitch_of(Back b,bool woman,GrownUp age){
     if(b.stand_==0){return 0;}
-    return out_range(Movement.PelvisHitch,Movement.PelvisDrop,woman,age,b.hitch);
+    return out_range(Movement.PelvisHitch,Movement.PelvisDrop,woman,age,b.trained,b.hitch);
 }
 // Which way round each joint goes. A knee bends backwards, carrying the heel towards the buttock. An elbow bends the
 // other way: the forearm comes forward and up, towards the shoulder, which is why the olecranon leaves its fossa as
@@ -324,7 +355,7 @@ export Spot moved_on(Atlas a,Pose p,bool woman,GrownUp age,Spot at_,List<int> bo
         Limbs l=p.limbs_at(side,woman,age);
         for(int n=0;n<5;n+=1){
             int j=2-n;if(n>=3){j=7-n;}                                        // ankle, knee, hip, then elbow, shoulder
-            List<int> t=turns_of(l,j,woman,age,side);
+            List<int> t=turns_of(l,j,woman,age,p.back_().trained,side);
             if(t[0]==0&&t[1]==0&&t[2]==0){continue;}
             Spot where=joint_side(a,j,tall,side);
             if(moved_by(bone,j,tall,side,where.y/10)){
@@ -355,10 +386,13 @@ export Spot moved_on(Atlas a,Pose p,bool woman,GrownUp age,Spot at_,List<int> bo
     // limbs above need it, and then not applied to the point. Every bone in a tilted pose turns about the standing
     // hip and every attachment on them must turn with it.
     int hitch=hitch_of(p.back_(),woman,age);
-    if(tilt!=0||hitch!=0){
-        Spot on_=joint_side(a,0,tall,p.back_().stand_);
+    int twist=twist_of(p.back_(),woman,age);
+    int stand_=p.back_().stand_;
+    Spot hip_=joint_side(a,0,tall,stand_);
+    if((tilt!=0||hitch!=0||twist!=0)&&!moved_by(bone,0,tall,stand_,hip_.y/10)){
+        Spot on_=hip_;
         Solid one=solid(1,MUSCLE);one.egg(spot(x,y,z),spot(1,1,1),0);one.build();
-        Solid got=turned_about(one,on_,0,-tilt,-hitch*p.back_().stand_);
+        Solid got=turned_about(one,on_,twist*stand_,-tilt,-hitch*stand_);
         List<int> w=got.lumps;x=w[3]*10/MM;y=w[4]*10/MM;z=w[5]*10/MM;
     }
     return spot(x,y,z);

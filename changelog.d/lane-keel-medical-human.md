@@ -16,3 +16,11 @@
   adults washing, eating and drinking. The shoulder figures in that study are thoracohumeral elevation, which is not
   the plane the range table's shoulder norms are about, so each task records whether its figure is plane-matched and
   the report carries that caveat to wherever the number is read rather than leaving it in a source comment.
+- The pelvis can now turn about the body's long axis, which was the last of its three movements, and a pose records
+  whether it is a trained body so that every joint in it is held to the right column of the range table - the poser
+  had always used the untrained column while the verdict beside it used the trained one. The pelvis no longer turns
+  the standing leg at all, which keeps the standing foot exactly on the floor for any combination of its three
+  movements; the previous arrangement cancelled one rotation at the standing hip and left that foot 86 cm in the air
+  once all three were asked for. The reader every posed-joint measurement goes through did not apply the pelvic
+  rotation at all, so the figure this library reported for an arabesque was partly the standing leg swinging forward;
+  corrected, and the spine-load finding that rested on the old pelvis corrected with it.

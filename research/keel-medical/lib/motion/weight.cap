@@ -30,11 +30,30 @@ export Spot joint_posed(Atlas a,Pose p,bool woman,GrownUp age,int j,int side){
     for(int n=0;n<5;n+=1){
         int k=2-n;if(n>=3){k=7-n;}                                            // ankle, knee, hip, then elbow, shoulder
         if(!carries(k,j)){continue;}
-        List<int> t=turns_of(l,k,woman,age,side);
+        List<int> t=turns_of(l,k,woman,age,p.back_().trained,side);
         if(t[0]==0&&t[1]==0&&t[2]==0){continue;}
         Spot where=joint_side(a,k,tall,side);
         Solid one=solid(1,MUSCLE);one.egg(spot(x,y,z),spot(1,1,1),0);one.build();
         Solid got=turned_about(one,where,t[0],t[1],t[2]);
+        List<int> w=got.lumps;x=w[3]*10/MM;y=w[4]*10/MM;z=w[5]*10/MM;
+    }
+    // And the pelvis, about the standing hip, exactly as stood() and moved_on() do it. This reader did not, and that
+    // is the fifth time a reader of a pose has missed something the poser knew. It was the worst of the five, because
+    // it did not merely misplace a part: it decided the figure this library reports for an arabesque. While limbs_at()
+    // still added the pelvis's tilt to the standing hip, the tilt reached this function by that back door, and the
+    // reported twenty-seven degrees between the thighs was seventeen of working-leg extension plus ten degrees of the
+    // standing leg being swung forward - which is not what anybody means by the angle between the thighs, and not what
+    // a dancer is measured on. Taking the back door away made the figure stop responding to the pelvis at all, which
+    // is how it was found. The standing leg is exempt, as it is in stood(): the pelvis turns about its hip.
+    int stand_=p.back_().stand_;
+    if(j<=2&&side==stand_){return spot(x,y,z);}
+    int tilt=lean_of(p.back_(),woman,age);
+    int hitch=hitch_of(p.back_(),woman,age);
+    int twist=twist_of(p.back_(),woman,age);
+    if(tilt!=0||hitch!=0||twist!=0){
+        Spot on_=joint_side(a,0,tall,stand_);
+        Solid one=solid(1,MUSCLE);one.egg(spot(x,y,z),spot(1,1,1),0);one.build();
+        Solid got=turned_about(one,on_,twist*stand_,-tilt,-hitch*stand_);
         List<int> w=got.lumps;x=w[3]*10/MM;y=w[4]*10/MM;z=w[5]*10/MM;
     }
     return spot(x,y,z);

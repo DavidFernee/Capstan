@@ -1480,7 +1480,7 @@ test "the standard repertoire is there, and the back is what makes most of it" {
     assert(e.back.mid.turn_!=0&&e.back.low.turn_==0);
 }
 bool named_hold(List<Hold> b,string n){for(int i=0;i<b.len();i+=1){if(b[i].name==n){return true;}}return false;}
-Hold held_hold(List<Hold> b,string n){
+export Hold held_hold(List<Hold> b,string n){
     for(int i=0;i<b.len();i+=1){if(b[i].name==n){return b[i];}}
     assert(false);return b[0];
 }
@@ -1548,7 +1548,7 @@ bool ran_out(Atlas a,Hold h,GrownUp g,int kg,string joint){
     }
     return false;
 }
-List<int> part_mid(Atlas a,Pose p,string n,GrownUp g){
+export List<int> part_mid(Atlas a,Pose p,string n,GrownUp g){
     List<Solid> ss=stood(a,p,false,g);
     for(int i=0;i<a.many();i+=1){
         if(a.parts[i].name!=n){continue;}
@@ -1587,21 +1587,72 @@ test "the pelvis tips on the standing hip, and an arabesque is hip and pelvis an
     assert(lean_of(tilted(tall_(),3000,-1),false,g)==lean_of(tilted(tall_(),100,-1),false,g));
 
     // Now the thing the whole of this is for. A dancer's arabesque is reported at ninety degrees between the thighs,
-    // and no one joint makes it. This body reaches twenty-seven: seventeen from the hip, which is all the extension
-    // a hip has, and ten from the pelvis, which is all the forward tip an ordinary one has. The remaining sixty-odd
-    // degrees are beyond both, and the library says so rather than drawing a leg where no joint could put it.
+    // and no one joint makes it. With the hip alone this body reaches seventeen, which is all the extension a hip
+    // has. With a dancer's pelvis - 26.4 degrees of anterior tilt and 64 of obliquity, as Bronner and Ojofeitimi
+    // measured at the peak of a battement derriere - it reaches fifty-two. The remaining thirty-eight degrees are
+    // beyond both, and the library says so rather than drawing a leg where no joint could put it.
+    //
+    // This figure used to read twenty-seven, and ten of those twenty-seven were not real. The pelvis reached this
+    // measurement only through a back door: limbs_at() added the pelvis's tilt to the standing hip as flexion, so
+    // what was being counted was the standing leg swinging forward, not the working leg rising. That is not what
+    // anybody means by the angle between the thighs and not what a dancer is measured on. The honest figure for the
+    // old body was seventeen, the same as the hip alone.
     List<Hold> b=ballet_forms();
     Hold ar=held_hold(b,"first arabesque");
     int between=between_thighs(a,ar,false,g);
-    assert(between>250&&between<300);
-    assert(between<900);                                                       // a long way short of a dancer's
-    // And it really is the two together: without the pelvis it is seventeen degrees, with it twenty-seven.
+    assert(between>500&&between<560);
+    assert(between<900);                                                       // still short of a dancer's
+    // And it really is the pelvis that does it: without the pelvis the same hold is the hip's seventeen degrees.
     Hold flat_=hold_(ar.name,ar.art,ar.left,ar.right,back_(ar.back.low,ar.back.mid,ar.back.neck),ar.standing,ar.turnout,ar.facing);
     int alone=between_thighs(a,flat_,false,g);
     assert(alone>150&&alone<200);
-    assert(between>alone+80);
-    // In first position the thighs are together, so the measure reads nothing, which is what it should read.
+    assert(between>alone*2);
+    // Asked of an untrained body, the same hold gives twenty-nine degrees, because an untrained pelvis is held to ten
+    // degrees of tilt and no long-axis turn at all. The pose is not what makes a dancer; the ranges are.
+    Hold plain=hold_(ar.name,ar.art,ar.left,ar.right,schooled(ar.back,false),ar.standing,ar.turnout,ar.facing);
+    int ordinary=between_thighs(a,plain,false,g);
+    assert(ordinary>270&&ordinary<320);
+    assert(ordinary<between);
+    // The pelvis's long-axis turn is the third of its three movements, and on its own it adds nothing to this
+    // measure at all - correctly, and this was checked rather than assumed. The turn is about the body's long axis,
+    // the standing femur points along that axis and is not turned by the pelvis in any case, and a rotation about an
+    // axis cannot change the angle a vector makes with that axis. What the turn does on its own is carry the working
+    // leg round behind the body: the toe goes 169 mm further back, which is what takes a leg from out to the side to
+    // behind. Height and direction are different questions and the pelvis answers them with different movements.
+    Back bare=back_(ar.back.low,ar.back.mid,ar.back.neck);
+    Back spun=twisted(schooled(bare,true),710,ar.back.stand_);
+    Hold turn_only=hold_(ar.name,ar.art,ar.left,ar.right,spun,ar.standing,ar.turnout,ar.facing);
+    assert(between_thighs(a,turn_only,false,g)==alone);                        // no height from the turn alone
+    List<int> spun_toe=part_mid(a,posed(ar.left,ar.right,spun),"left great toe, last bone",g);
+    List<int> flat_toe=part_mid(a,posed(ar.left,ar.right,bare),"left great toe, last bone",g);
+    assert(spun_toe[0]>flat_toe[0]+150);                                       // but 169 mm further behind
+    // Composed with the tilt and the obliquity it is a different matter, and that is not a contradiction: rotations
+    // about different axes do not commute, so once the pelvis has tipped, the long axis is no longer the body's
+    // vertical and the turn is no longer turning about the standing femur. Taking the turn out of the full arabesque
+    // therefore does change the angle. This is the same arithmetic that broke the old cancelling trick at the
+    // standing hip, and it is worth stating twice: three rotations are not three numbers that can be added up.
+    Hold noturn=hold_(ar.name,ar.art,ar.left,ar.right,twisted(ar.back,0,ar.back.stand_),ar.standing,ar.turnout,ar.facing);
+    assert(between_thighs(a,noturn,false,g)!=between);
+    // And whatever the pelvis does, the standing foot stays on the floor where it started. Three rotations about
+    // three axes do not add up to three joint angles, so the old trick of giving the standing hip a cancelling angle
+    // left that foot 86 centimetres in the air once all three were asked for at a dancer's figures. The pelvis now
+    // turns about the standing hip and leaves the standing leg alone, which is exact for any angles whatever.
+    List<int> planted=part_mid(a,posed(ar.left,ar.right,ar.back),"right great toe, last bone",g);
+    List<int> unposed=part_mid(a,posed(ar.left,ar.right,schooled(bare,true)),"right great toe, last bone",g);
+    assert(fx_abs(planted[0]-unposed[0])<5);
+    assert(fx_abs(planted[1]-unposed[1])<5);
+    assert(fx_abs(planted[2]-unposed[2])<5);
     assert(between_thighs(a,held_hold(b,"first position of the feet"),false,g)<30);
+    // The pelvic figures were measured at the peak of a grand battement, so the repertoire now holds that movement
+    // too, in all three directions, and each gets the pelvis measured for its own direction. A battement devant tips
+    // the pelvis backwards where a derriere tips it forwards, and turns it toward the standing leg where a derriere
+    // turns it away, so the two must come out with opposite signs. Asserting that is what stops the three sets of
+    // figures being transcribed into the wrong directions, which would be invisible in any single pose.
+    Hold der=held_hold(b,"grand battement derriere");
+    Hold dev=held_hold(b,"grand battement devant");
+    assert(lean_of(der.back,false,g)>0&&lean_of(dev.back,false,g)<0);
+    assert(twist_of(der.back,false,g)*twist_of(dev.back,false,g)<0);
+    assert(between_thighs(a,der,false,g)>400);
 }
 List<int> toe_of(Atlas a,Pose p,GrownUp g,string which){return part_mid(a,p,which,g);}
 test "the spine is loaded by what it holds up, and the sign says which muscles hold it" {
@@ -1628,16 +1679,23 @@ test "the spine is loaded by what it holds up, and the sign says which muscles h
     int pen=load_(a,b,"arabesque penchee",g,kg,5);
     assert(pen>fold);
     for(int i=0;i<b.len();i+=1){assert(load_(a,b,b[i].name,g,kg,5)<=pen);}
-    // An arabesque is the subtle one. Two things pull against each other in it: the arch carries the trunk's weight
-    // back over the spine, and the pelvis tipping on the standing hip carries it forward again. At the lower back
-    // they very nearly cancel, so that a position which looks like hard work for the back asks it for a few
-    // newton-metres - less than standing with the arms out. Higher up, where the arch has less of the trunk above it
-    // to carry back, the forward tip wins and the chest is held by the back in the ordinary way.
+    // An arabesque. Two things pull against each other in it: the arch carries the trunk's weight back over the
+    // spine, and the pelvis tipping on the standing hip carries it forward again. Which wins depends entirely on how
+    // far the pelvis tips, and that is a figure this library had wrong until the dancer's pelvis went in.
+    //
+    // This test used to assert that the two nearly cancelled at the lower back, so that a position which looks like
+    // hard work asks for a few newton-metres - less than standing with the arms out. That was true of the body it was
+    // measuring, which was an arabesque attempted on a pelvis clamped to the ten degrees of tilt an untrained one
+    // has. It was never true of a dancer. With the twenty-six degrees of tilt and sixty-four of obliquity that
+    // Bronner and Ojofeitimi measured, the forward tip wins outright and the lower back carries sixty-one
+    // newton-metres - several times what standing with the arms out costs, and the heaviest honest figure this
+    // position has been given. The lesson is the one the whole file keeps teaching: a number is only as good as the
+    // body it was measured on, and a clamped joint silently changes the body.
     int ar5=load_(a,b,"first arabesque",g,kg,5);
     int ar6=load_(a,b,"first arabesque",g,kg,6);
-    assert(fx_abs(ar5)<8000);                                                  // nearly balanced at the lower back
-    assert(ar6>ar5+5000);                                                      // and plainly forward at the chest
-    assert(ar5<second);                                                        // less than standing with arms out
+    assert(ar5>55000&&ar5<70000);                                              // the forward tip wins at the lower back
+    assert(ar6>30000&&ar6<ar5);                                                // and less of it reaches the chest
+    assert(ar5>second*3);                                                      // several times standing with arms out                                                        // less than standing with arms out
     // And here is the finding. Every one of them is well inside what a trunk can make, so what makes these positions
     // hard is reaching them and not holding them: the difficulty of a cambre is its range, not its load. That is the
     // opposite of the first form of Wing Chun, where every position is within reach and the work is all in the

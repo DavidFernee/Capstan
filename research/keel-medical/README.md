@@ -1063,6 +1063,84 @@ the wrong way round until the numbers said so, which is the fourth claim in this
 corrected rather than confirmed.
 
 
+## The pelvis, and the fifth reader that missed it
+
+I said three times in this file that the transverse plane of the pelvis was the gap I could not close, because the
+only figure I had was a hip-to-pelvis *ratio* and deriving a range from it would be guessing dressed as arithmetic.
+That was the wrong place to look. Bronner and Ojofeitimi put a five-camera system on seventeen advanced dancers
+doing a grand battement to the front, the side and the back, and reported the peak angular displacement of the
+pelvis itself, in all three planes, in degrees. The ratio was never needed.
+
+At the peak of a battement derrière: anterior tilt 26.4°, obliquity 64° toward the standing leg, and a turn of 71°
+away from it — the largest of the three. At the peak of a battement devant the pelvis goes the other way in two
+planes of the three: tilt 30.5° backwards, turn 23.9° *toward* the standing leg. Those opposite signs are now a
+test, because three sets of figures transcribed into the wrong directions would be invisible in any single pose.
+
+### The poser had never used the trained table
+
+Finding a place to put the figures turned up something worse. The range table has had a trained column since the
+ballet work began, but the clamp the poser uses consulted only the untrained one. So the verdict beside a pose could
+say a dancer reaches a position while the poser drew an ordinary body failing to reach it, and nothing compared the
+two. Every pose now carries whether it is a trained body, and the same flag decides every joint in it.
+
+### Three rotations are not three numbers
+
+The pelvis turns on the standing hip, and the standing leg has to stay under the body. The old way of arranging that
+was to give the standing hip the same angle back, so that the two cancelled. That works for one rotation and for no
+more than one. With a dancer's tilt, obliquity and long-axis turn all asked for at once, the three did not cancel
+and **the standing foot came out 86 centimetres off the floor**.
+
+The fix was to stop compensating. The pelvis rotates about the standing hip, which is the one point any rotation
+about it leaves fixed, so the standing leg can simply be left out of the rotation: the femoral head stays in its
+socket and the foot stays exactly where it was, for any three angles whatever. That is now a test, on all three
+coordinates of the standing toe.
+
+The same arithmetic shows up again in the result. The pelvic turn on its own adds nothing at all to the angle
+between the thighs — correctly, since it turns about the body's long axis and the standing femur lies along that
+axis, and a rotation about an axis cannot change the angle a vector makes with it. What it does instead is carry the
+working leg 169 mm further behind the body, which is what takes a leg from out to the side to behind: height and
+direction are different questions and the pelvis answers them with different movements. But *composed* with the tilt
+and the obliquity it does change the angle, because once the pelvis has tipped, the long axis is no longer the
+body's vertical. Both are in the tests, because either alone reads as a contradiction.
+
+### The arabesque figure was partly an artefact
+
+Taking the cancelling trick away made the angle between the thighs stop responding to the pelvis at all. That is how
+the fifth instance of this project's recurring fault came out: `joint_posed`, which every measurement of a posed
+joint goes through, applies the limb joints and **never applied the pelvic rotation at all**. `stood` applies it;
+`moved_on` applies it; this one did not.
+
+It was the worst of the five, because it did not merely misplace a part — it decided the number this file reports.
+The pelvis reached the measurement only through the back door of the cancelling angle at the standing hip, so the
+**27° I reported for an arabesque was 17° of working-leg extension plus 10° of the standing leg being swung
+forward**. That is not what anybody means by the angle between the thighs and not what a dancer is measured on. The
+honest figure for that body was 17°.
+
+With the reader fixed and a dancer's pelvis in place, the arabesque reaches **52°**, against the 90° dancers are
+measured at. The hip gives 17 of it and the pelvis the other 35.
+
+### What the spine load claim cost
+
+This also killed a finding. This file used to say that in an arabesque the arch carrying the trunk back and the
+pelvis tipping it forward very nearly cancel at the lower back, so that a position which looks like hard work asks
+for a few newton-metres — less than standing with the arms out. That was true of the body it was measured on, which
+was an arabesque attempted on a pelvis clamped to the ten degrees an untrained one has. It was never true of a
+dancer. With the measured pelvis the forward tip wins outright and the lower back carries **61.7 N·m**, several
+times what standing with the arms out costs.
+
+A number is only as good as the body it was measured on, and a silently clamped joint changes the body without
+changing anything you can see.
+
+### The one assumption, stated
+
+These figures are the peak of a grand battement derrière, which is a kick, and nobody has published the pelvis of a
+*sustained* arabesque. Using the one for the other assumes an arabesque is the end of a battement derrière held
+still. That is what it looks like and is not what anybody measured. The repertoire now also holds the grand
+battement itself, in all three directions, so the numbers sit where they were taken; the arabesque borrows them and
+this paragraph is the loan note. They are not quietly scaled down to make the drawing look more like the arabesques
+in photographs, because a number fitted to a picture has stopped being a measurement of anything.
+
+
 ## Sources
 
 - Breathing: the alveolar ventilation equation and round textbook stores and drives. Sugar: R. Bergman and others' minimal model (1979). Warmth: the two-node model of A. P. Gagge and others (1971), with 5.28 W/K through the flesh and 1.163 W/K for each litre an hour of skin blood.
@@ -1084,4 +1162,13 @@ corrected rather than confirmed.
   dermoscopic monitoring*, *Br J Dermatol* 166 (2012) 1213 (doi:10.1111/j.1365-2133.2012.10846.x); G. Babino and
   others, *Melanoma diagnosed on digital dermoscopy monitoring*, *J Am Acad Dermatol* 84 (2021) 1568
   (doi:10.1016/j.jaad.2020.07.013). Both read as abstracts only.
+- The pelvis in dancers: S. Bronner and S. Ojofeitimi, *Pelvis and hip three-dimensional kinematics in grand
+  battement movements*, *J Dance Med Sci* 15 (2011) 23 (doi:10.1177/1089313X1101500103). Read as the abstract and
+  the reported peak angular displacements, not in full.
+- The upper limb's daily tasks: Kawai and others, *Functional range of motion for basic seated activities of daily
+  living tasks*, *Front Sports Act Living* (2025) (doi:10.3389/fspor.2025.1646326). Read as the abstract and results
+  tables, not in full.
+- The lower limb's daily tasks: W. Laubenthal, G. Smidt and D. Kettelkamp, *A quantitative analysis of knee motion
+  during activities of daily living*, *Phys Ther* 52 (1972) 34; P. Rowe and others, *Knee joint kinematics in gait
+  and other functional activities*, *Gait Posture* 12 (2000) 143. Both read as abstracts only.
 - Methods are credited at the head of each file that uses them.
