@@ -49,9 +49,11 @@ export struct Horse { Breed breed;Stamp kind;Age age;Length size;Growth growth;C
     // The same, undone: where on the pattern horse a place on this one is.
     P3 on_pattern(P3 q){int t=m_max(self.trunk,1);return p3(q.x*1000/t*1000/self.kind.long_*1000/950,ELBOW+(q.y-ELBOW*self.leg/1000)*1000/t,q.z*1000/t);}
     List<int> bones_of_height(){return self.posed(self.gaits(millimetres_a_second(0)),0).long_bones();}
-    Bones posed(Gait g,int phase){return posed_(self,g,phase,calm());}
+    Bones posed(Gait g,int phase){return posed_(self,g,phase,calm(),no_tread());}
     // The same, holding itself as its nature has it at the moment (animal/nature).
-    Bones carried(Gait g,int phase,Manner m){return posed_(self,g,phase,m);}
+    Bones carried(Gait g,int phase,Manner m){return posed_(self,g,phase,m,no_tread());}
+    // The same, with its feet where they have been put.
+    Bones treading(Gait g,int phase,Manner m,Tread way){return posed_(self,g,phase,m,way);}
 }
 // ---- angles ----
 // Angles are 65536ths of a turn, from straight down, more when it points further forward.
@@ -79,21 +81,35 @@ export struct Bones { Horse h;List<Leg> legs;int rise;int pitch;int tuck;int nec
     P3 tipped(P3 p){int mid=self.pin.y;int c=cos_fine(self.pitch);int s=sin_fine(self.pitch);int dy=p.y-mid;return p3((p.x*c+dy*s)/16384+self.how.sway_x,mid+(dy*c-p.x*s)/16384+self.rise+self.h.settle,p.z+self.how.sway_z);}
 }
 Curve wave_(string s){return curve(nums(s));}
-Bones posed_(Horse h,Gait g,int phase,Manner m){
-    Bones b=new Bones{h:h,legs:new List<Leg>(),rise:0,pitch:0,tuck:0,neck:deg(52),nose:deg(48),wind:0,pin:h.on_trunk(0,1200,0),saddle:p3(0,0,0),near_iron:p3(0,0,0),off_iron:p3(0,0,0),bit:p3(0,0,0),poll:p3(0,0,0),g:g,phase:phase,how:m};
-    int turn_1=phase;int long_=g.stride().as_mm();int high=0;int fold=0;int bend=0;
-    match(g.pace){
+// How the trunk and neck are carried at each pace, and how high and how folded a leg swings.
+struct Carriage { int rise;int pitch;int tuck;int neck;int nose;int high;int fold;int bend;int wind;
+    List<int> listed(){List<int> l=new List<int>();l.push(self.rise);l.push(self.pitch);l.push(self.tuck);l.push(self.neck);l.push(self.nose);l.push(self.high);l.push(self.fold);l.push(self.bend);l.push(self.wind);return l;} }
+Pace pace_(int k){if(k==1){return Pace.Walk;}if(k==2){return Pace.Trot;}if(k==3){return Pace.Canter;}if(k==4){return Pace.Gallop;}return Pace.Halt;}
+Carriage carriage_(Pace p,int turn_1,int leg){Carriage b=new Carriage{rise:0,pitch:0,tuck:0,neck:deg(52),nose:deg(48),high:0,fold:0,bend:0,wind:0};
+    match(p){
         case Halt{}
-        case Walk{b.rise=-(24+9*cos_fine(turn_1*2+deg(60))/16384)*h.leg/1000;b.neck=deg(38)+deg(5)*sin_fine(turn_1*2)/16384;b.nose=deg(52);high=95;fold=deg(48);bend=deg(35);}
-        case Trot{b.rise=-(34+26*cos_fine(turn_1*2-deg(70))/16384)*h.leg/1000;b.neck=deg(44);b.nose=deg(50);high=210;fold=deg(82);bend=deg(55);b.wind=12000;}
-        case Canter{b.rise=-(46-34*cos_fine(turn_1-deg(300))/16384)*h.leg/1000;b.pitch=deg(4)*cos_fine(turn_1-deg(20))/16384;b.tuck=deg(5)*cos_fine(turn_1-deg(5))/16384;b.neck=deg(38)-deg(6)*sin_fine(turn_1)/16384;b.nose=deg(46);high=290;fold=deg(95);bend=deg(62);b.wind=30000;}
-        case Gallop{b.rise=-(68-30*cos_fine(turn_1-deg(305))/16384)*h.leg/1000;b.pitch=deg(3)*cos_fine(turn_1-deg(25))/16384;b.tuck=deg(8)*cos_fine(turn_1-deg(350))/16384;b.neck=deg(27)-deg(5)*sin_fine(turn_1)/16384;b.nose=deg(33);high=390;fold=deg(112);bend=deg(78);b.wind=56000;}
+        case Walk{b.rise=-(24+9*cos_fine(turn_1*2+deg(60))/16384)*leg/1000;b.neck=deg(38)+deg(5)*sin_fine(turn_1*2)/16384;b.nose=deg(52);b.high=95;b.fold=deg(48);b.bend=deg(35);}
+        case Trot{b.rise=-(34+26*cos_fine(turn_1*2-deg(70))/16384)*leg/1000;b.neck=deg(44);b.nose=deg(50);b.high=210;b.fold=deg(82);b.bend=deg(55);b.wind=12000;}
+        case Canter{b.rise=-(46-34*cos_fine(turn_1-deg(300))/16384)*leg/1000;b.pitch=deg(4)*cos_fine(turn_1-deg(20))/16384;b.tuck=deg(5)*cos_fine(turn_1-deg(5))/16384;b.neck=deg(38)-deg(6)*sin_fine(turn_1)/16384;b.nose=deg(46);b.high=290;b.fold=deg(95);b.bend=deg(62);b.wind=30000;}
+        case Gallop{b.rise=-(68-30*cos_fine(turn_1-deg(305))/16384)*leg/1000;b.pitch=deg(3)*cos_fine(turn_1-deg(25))/16384;b.tuck=deg(8)*cos_fine(turn_1-deg(350))/16384;b.neck=deg(27)-deg(5)*sin_fine(turn_1)/16384;b.nose=deg(33);b.high=390;b.fold=deg(112);b.bend=deg(78);b.wind=56000;}
     }
+    return b;}
+// Where the feet of a horse are that is setting off, turning or pulling up (animal/bolt). part: as Gait.part; a: where the hoof is, or where it left; b: where it
+// will come down; mm from the horse; go: 0 standing to 1000 going; share: of each pace in how it carries itself.
+export struct Tread { bool on;int go;List<int> part;List<int> ax;List<int> az;List<int> bx;List<int> bz;List<int> share; }
+export Tread no_tread(){return new Tread{on:false,go:1000,part:new List<int>(),ax:new List<int>(),az:new List<int>(),bx:new List<int>(),bz:new List<int>(),share:new List<int>()};}
+Bones posed_(Horse h,Gait g,int phase,Manner m,Tread way){
+    Bones b=new Bones{h:h,legs:new List<Leg>(),rise:0,pitch:0,tuck:0,neck:deg(52),nose:deg(48),wind:0,pin:h.on_trunk(0,1200,0),saddle:p3(0,0,0),near_iron:p3(0,0,0),off_iron:p3(0,0,0),bit:p3(0,0,0),poll:p3(0,0,0),g:g,phase:phase,how:m};
+    int long_=g.stride().as_mm();Carriage q=carriage_(g.pace,phase,h.leg);
+    if(way.on){ // changing pace: something of each
+        long_=1;List<int> all=new List<int>(9,0);for(int k=0;k<5;k+=1){int w=way.share[k];if(w>0){List<int> c=carriage_(pace_(k),phase,h.leg).listed();for(int i=0;i<9;i+=1){all[i]=all[i]+c[i]*w;}}}q=new Carriage{rise:all[0]/1000,pitch:all[1]/1000,tuck:all[2]/1000,neck:all[3]/1000,nose:all[4]/1000,high:all[5]/1000,fold:all[6]/1000,bend:all[7]/1000,wind:all[8]/1000};
+        int fm=m_max(m.low_fore,0);int hm=m_max(m.low_hind,0);q.rise-=(fm*fm+hm*hm)/3000*way.share[0]/1000;q.pitch-=(fm*fm-hm*hm)/1500*9*way.share[0]/1000;}
+    b.rise=q.rise;b.pitch=q.pitch;b.tuck=q.tuck;b.neck=q.neck;b.nose=q.nose;b.wind=q.wind;int high=q.high;int fold=q.fold;int bend=q.bend;
     b.neck+=m.neck;b.nose+=m.nose;if(m.graze>0){b.neck+=(GRAZING-b.neck)*m.graze/1000;b.nose+=(deg(78)-b.nose)*m.graze/1000;}
     if(long_==0){int fm=m_min(m_max(m_abs(m.step[LF]),m_abs(m.step[RF])),270);int hm=m_min(m_max(m_abs(m.step[LH]),m_abs(m.step[RH])),270);if(m.low_fore>=0){fm=m.low_fore;hm=m.low_hind;}b.rise-=(fm*fm+hm*hm)/3000;b.pitch-=(fm*fm-hm*hm)/1500*9;}      // feet apart, it stands lower at that end
     b.wind+=m.carry*14;b.rise-=m.dip*h.leg/1000;b.tuck+=deg(5)*m.squat/1000;
-    for(int f=0;f<4;f+=1){b.legs.push(leg_(b,f,long_,high,fold,bend));}
-    b.saddle=b.body(-190,1500,0);int out_=290*h.trunk/1000*h.kind.wide/1000+30;P3 q=b.body(-250,1010,0);b.near_iron=p3(q.x,q.y,out_);b.off_iron=p3(q.x,q.y,-out_);
+    for(int f=0;f<4;f+=1){b.legs.push(leg_(b,f,long_,high,fold,bend,way));}
+    b.saddle=b.body(-190,1500,0);int out_=290*h.trunk/1000*h.kind.wide/1000+30;P3 iron=b.body(-250,1010,0);b.near_iron=p3(iron.x,iron.y,out_);b.off_iron=p3(iron.x,iron.y,-out_);
     P3 n=neck_at(b,65536);b.poll=n;b.bit=turned(b,in_head(b,470,118,0));return b;
 }
 // The neck's middle line: from the chest (0) to the poll (65536), with the bend a horse's neck has.
@@ -124,22 +140,22 @@ struct Arm { P3 elbow;int turn;int short_; }
 // A foreleg from the point of the shoulder to the fetlock with the knee folded so far: where that puts the elbow.
 Arm arm_(P3 from,P3 fet,int hum,int rad,int cannon,int flex){int want=gap_(from,fet);int lo=deg(4);int hi=deg(140);P3 o=p3(0,0,0);for(int i=0;i<13;i+=1){int m=(lo+hi)/2;P3 e=swung_(swung_(swung_(o,-m,hum),0,rad),-flex,cannon);if(gap_(o,e)>want){lo=m;}else{hi=m;}}
     int m=(lo+hi)/2;P3 e=swung_(swung_(swung_(o,-m,hum),0,rad),-flex,cannon);int turn=between_(from,fet)-between_(o,e);return new Arm{elbow:swung_(from,-m+turn,hum),turn:turn,short_:want-gap_(o,e)};}
-Leg leg_(Bones b,int foot,int stride,int high,int fold,int bend){
-    Horse h=b.h;bool hind=foot>=LH;int side=1;if(foot==RF||foot==RH){side=-1;}int L=h.leg;Gait g=b.g;int part=g.part(foot,b.phase);bool down=part<65536;
-    int pastern=h.by(121*L/1000,FIT_PASTERN);int coffin=76*L/1000;int cannon=h.by(290*L/1000,FIT_CANNON);int slope=deg(34);P3 root=b.body(-492,1500,82*side);int rest=-570;if(hind){root=b.rump(527,1364+h.fit[FIT_HIP],118*side);rest=708;cannon=h.by(354*L/1000,FIT_SHANK);pastern=h.by(121*L/1000,FIT_HIND_PASTERN);slope=deg(28);if(stride>0){rest=622;}}
+Leg leg_(Bones b,int foot,int stride,int high,int fold,int bend,Tread way){
+    Horse h=b.h;bool hind=foot>=LH;int side=1;if(foot==RF||foot==RH){side=-1;}int L=h.leg;Gait g=b.g;int part=g.part(foot,b.phase);int go=0;if(stride>0){go=1000;}if(way.on){part=way.part[foot];go=way.go;}bool down=part<65536;
+    int pastern=h.by(121*L/1000,FIT_PASTERN);int coffin=76*L/1000;int cannon=h.by(290*L/1000,FIT_CANNON);int slope=deg(34);P3 root=b.body(-492,1500,82*side);int rest=-570;if(hind){root=b.rump(527,1364+h.fit[FIT_HIP],118*side);rest=708;cannon=h.by(354*L/1000,FIT_SHANK);pastern=h.by(121*L/1000,FIT_HIND_PASTERN);slope=deg(28);if(stride>0){rest=622;}if(way.on){rest=708-86*go/1000;}}
     int cx=h.on_trunk(rest,0,0).x;int zf=122*side*h.trunk/1000*h.kind.wide/1000;if(hind){zf=112*side*h.trunk/1000*h.kind.wide/1000;}
-    if(stride>0){if(!hind){cx-=20*L/1000;}}                                   // moving, the feet work a little further forward
+    if(stride>0){if(!hind){cx-=20*L/1000*go/1000;}}                                   // moving, the feet work a little further forward
     if(stride==0){cx+=b.how.step[foot]*L/1000;zf+=b.how.apart[foot]*side*L/1000;}
-    int run_=stride*g.duty(foot)/65536;Foot on=planted_(cx,run_,part,pastern,coffin,L,stride>0,slope);P3 fet=on.fetlock;P3 cof=on.coffin;int tip=on.tip;int flex=0;int load=0;
-    bool easy=stride==0&&hind&&h.rests(b.how,foot);if(easy){Foot q=planted_(cx-95*L/1000,0,60500,pastern,coffin,L,true,slope);int o=b.how.eased;int e=m_clamp((o-220)*1000/560,0,1000)*65536/1000;int up=m_clamp(m_min(o,1000-o)*1000/200,0,1000);up=up*up/1000*(3000-2*up)/1000*26/1000;       // off the ground first, then across, then down on the toe
+    int run_=stride*g.duty(foot)/65536;int from_x=cx;int to_x=cx;if(way.on){run_=0;from_x=way.ax[foot]-heel_(h,foot);to_x=way.bx[foot]-heel_(h,foot);zf=way.az[foot];}Foot on=planted_(from_x,run_,part,pastern,coffin,L,go,slope);P3 fet=on.fetlock;P3 cof=on.coffin;int tip=on.tip;int flex=0;int load=0;
+    bool easy=stride==0&&hind&&h.rests(b.how,foot);if(easy){Foot q=planted_(cx-95*L/1000,0,60500,pastern,coffin,L,1000,slope);int o=b.how.eased;int e=m_clamp((o-220)*1000/560,0,1000)*65536/1000;int up=m_clamp(m_min(o,1000-o)*1000/200,0,1000);up=up*up/1000*(3000-2*up)/1000*26/1000;       // off the ground first, then across, then down on the toe
         fet=p3(blend(fet.x,q.fetlock.x,e),blend(fet.y,q.fetlock.y,e)+up*L/1000,0);cof=p3(blend(cof.x,q.coffin.x,e),blend(cof.y,q.coffin.y,e)+up*L/1000,0);tip=blend(tip,q.tip,e);}
     if(stride==0&&b.how.pick[foot]>0){fet.y+=b.how.pick[foot];cof.y+=b.how.pick[foot];tip+=b.how.pick[foot]*60;}
     if(down){int t=part-32768;load=65536-t/256*(t/256)*4;if(stride==0){load=24000;}if(easy){load=6000;}}
     else{ // Swinging: from where it left the ground to where it will land, lifted, folded, reaching past and drawn back.
-        int f=part-65536;Foot from=planted_(cx,run_,65535,pastern,coffin,L,true,slope);Foot to_=planted_(cx,run_,0,pastern,coffin,L,true,slope);
-        Curve go=wave_("0 0 8000 1500 24000 21000 42000 54000 55000 68500 65536 65536 ");Curve up=wave_("0 0 7000 330 20000 950 27000 1000 41000 640 56000 150 65536 0 ");Curve knee=wave_("0 0 6000 220 22000 960 28000 1000 42000 560 55000 60 65536 0 ");
-        if(hind){up=wave_("0 0 9000 420 24000 1000 36000 860 50000 330 60000 60 65536 0 ");go=wave_("0 0 8000 900 24000 19000 42000 52000 55000 67000 65536 65536 ");high=high*88/100;}
-        int s=go.at(f);int lift=up.at(f)*high/1000*L/1000;fet=p3(blend(from.fetlock.x,to_.fetlock.x,s),blend(from.fetlock.y,to_.fetlock.y,m_min(s,65536))+lift,0);
+        int f=part-65536;Foot from=planted_(from_x,run_,65535,pastern,coffin,L,go,slope);Foot to_=planted_(to_x,run_,0,pastern,coffin,L,go,slope);
+        Curve along=wave_("0 0 8000 1500 24000 21000 42000 54000 55000 68500 65536 65536 ");Curve up=wave_("0 0 7000 330 20000 950 27000 1000 41000 640 56000 150 65536 0 ");Curve knee=wave_("0 0 6000 220 22000 960 28000 1000 42000 560 55000 60 65536 0 ");
+        if(hind){up=wave_("0 0 9000 420 24000 1000 36000 860 50000 330 60000 60 65536 0 ");along=wave_("0 0 8000 900 24000 19000 42000 52000 55000 67000 65536 65536 ");high=high*88/100;}
+        int s=along.at(f);if(way.on){zf+=(way.bz[foot]-zf)*m_clamp(s,0,65536)/65536;}int lift=up.at(f)*high/1000*L/1000;fet=p3(blend(from.fetlock.x,to_.fetlock.x,s),blend(from.fetlock.y,to_.fetlock.y,m_min(s,65536))+lift,0);
         flex=fold*knee.at(f)/1000;int k=knee.at(f);int an=blend(from.angle,to_.angle,ease_(f))-bend*k/1000;if(hind){an=blend(from.angle,to_.angle,ease_(f))-bend*k/1300;}
         cof=swung_(fet,an,pastern);tip=blend(from.tip,0,m_min(ease_(f)*2,65536))+(bend*k/1000)*9/10;}
     fet.z=zf;cof.z=zf;Leg l=new Leg{root:root,a:root,b:root,c:root,d:fet,e:cof,tip:tip,cannon:0,down:down,load:load,short_:0};
@@ -162,14 +178,16 @@ Leg leg_(Bones b,int foot,int stride,int high,int fold,int bend){
     if(l.short_>2){l.e=p3(l.d.x+cof.x-fet.x,l.d.y+cof.y-fet.y,zf);}
     return l;
 }
+// How far the middle of a hoof stands from below its fetlock, mm along the horse.
+export int heel_(Horse h,int foot){if(foot>=LH){return swung_(p3(0,0,0),deg(28),h.by(121*h.leg/1000,FIT_HIND_PASTERN)).x;}return swung_(p3(0,0,0),deg(34),h.by(121*h.leg/1000,FIT_PASTERN)).x;}
 int hock_(int stifle){return m_max(stifle-deg(21),0);}
 P3 hind_(P3 o,int m,int fem,int tib,int can){return swung_(swung_(swung_(o,0,fem),-m,tib),-m+hock_(m),can);}
 // A foot on the ground: the hoof stays where it was put while the body goes over it. The fetlock sinks as weight comes on; last of all
 // the heel comes up and the hoof rolls over its toe.
 struct Foot { P3 fetlock;P3 coffin;int angle;int tip; }
-Foot planted_(int cx,int run_,int part,int pastern,int coffin,int L,bool moving,int rest){
+Foot planted_(int cx,int run_,int part,int pastern,int coffin,int L,int go,int rest){
     int x=cx-run_/2+run_*(part/16)/4096;P3 c=p3(x+swung_(p3(0,0,0),rest,pastern).x,coffin,0);int an=rest;int tip=0;
-    if(moving){an=curve(nums("0 5900 9000 8300 30000 11300 45000 9000 56000 4200 65536 -2600 ")).at(part);int late=m_max(part-46000,0);tip=deg(56)*(late/16)/1221*(late/16)/1221;
+    if(go>0){an=rest+(curve(nums("0 5900 9000 8300 30000 11300 45000 9000 56000 4200 65536 -2600 ")).at(part)-rest)*go/1000;int late=m_max(part-46000,0);tip=deg(56)*(late/16)/1221*(late/16)/1221*go/1000;
         int toe=78*L/1000;int co=cos_fine(tip);int s=sin_fine(tip);c=p3(c.x-toe+(toe*co-coffin*s)/16384,(coffin*co+toe*s)/16384,0);}
     P3 f=swung_(p3(0,0,0),an,pastern);return new Foot{fetlock:p3(c.x-f.x,c.y-f.y,0),coffin:c,angle:an,tip:tip};
 }

@@ -1,0 +1,24 @@
+// The checks on animal/bolt and on fright that spreads (animal/mob): hooves, reach, how hard it pushes and turns, and who runs. Status 1 if any fails.
+struct Judge { int ok;int bad;void that(bool b,string what){if(b){self.ok+=1;println("PASS: "+what);}else{self.bad+=1;println("FAIL: "+what);}} }
+Climate mild(){return new Climate{air:220,sun:300,flies:0};}
+// Loose at grass, as many of the troop as are named, a bang after five seconds.
+Mob at_grass_(string who,Roots r,int loud){List<int> w=nums(who);Mob m=mob();List<int> px=nums("-500 3300 -1600 3850 1200 -4800 ");List<int> pz=nums("1700 300 -3250 -3400 4300 300 ");List<int> way=nums("8 -20 24 -34 15 -6 ");
+    for(int i=0;i<w.len();i+=1){Horse h=trooper(w[i],r);m.add(h,px[i],pz[i],0);m.facing(i,way[i]*182);Life l=life(500);l.full=250;l.begins(D_GRAZE);l.passes(7+i,0,0,mild(),true,false,h.nature);m.lives_as(l);}
+    for(int k=0;k<5;k+=1){m.passes(mild(),true,false);}m.bangs(p3(-30000,0,90000),loud);return m;}
+// One horse, from before it runs until long after it has stopped.
+void run_(Judge t,Mob m,int i){Horse h=m.h[i];Run r=m.runs[m.ran[i]];int offset=m.lived-m.lives[i].clock;int from=r.began+offset;int to_=r.stopped+offset;int slid=0;int at_=0;int short_=0;int fast=0;int fast_at=0;int low=0;List<int> set=new List<int>(8,0);List<int> air=new List<int>(4,1);P3 was=p3(0,0,0);int top=0;int across=0;int push=0;int slow=0;
+    int first=m.lived;
+    for(int ms=first;ms<to_+9000;ms+=20){while(m.lived+1000<=ms){m.passes(mild(),true,false);}Bones b=m.bones(i,millimetres_a_second(0),ms);Spot o=m.where(i,ms);P3 e=turned(b,in_head(b,400,60,0));if(ms>first&&ms>from-200){int v=(m_abs(e.x-was.x)+m_abs(e.y-was.y)+m_abs(e.z-was.z))*50;if(v>fast){fast=v;fast_at=ms-from;}}was=e;
+        for(int f=0;f<4;f+=1){Leg l=b.limb(f);if(l.short_>short_){short_=l.short_;}P3 q=m.set_at(i,o,sole(l,h.leg));low=m_min(low,q.y);bool flat=l.down&&l.tip<400&&l.tip> -400&&q.y<5;if(flat&&air[f]==0){int d=m_abs(q.x-set[f*2])+m_abs(q.z-set[f*2+1]);if(d>slid){slid=d;at_=(ms-from)*10+f;}}if(air[f]==1){set[f*2]=set[f*2]*0+q.x;set[f*2+1]=set[f*2+1]*0+q.z;}int up=1;if(flat){up=0;}air[f]=air[f]*0+up;}}
+    for(int k=0;k+20<r.v.len();k+=10){int v=r.v[k];top=m_max(top,v);int a=(r.v[k+20]-v)*5;push=m_max(push,a);slow=m_max(slow,-a);across=m_max(across,m_abs(r.th[k+20]-r.th[k])*5*v/10430);}
+    string n=h.nature.name;Spot end=r.pose(r.stopped);t.that(slid<=12,n+$" bolts: no hoof slides more than {slid} mm (at {at_/10} ms, foot {at_%10}), from grazing to standing again");t.that(short_<=25&&low> -12,$"  every leg reaches its hoof, to {short_} mm");t.that(fast<=9000,$"  its head never jumps: {fast} mm a second at most over its body (at {fast_at} ms)");
+    t.that(push<=6000&&slow<=6000,$"  it gains {push} mm/s a second at most and loses {slow}; 6000 was the most measured");t.that(across<=6900,$"  it turns with {across} mm/s a second across it; grip allowed 5900 to 6900");println($"        fastest {top} mm/s; {(r.stopped-r.began)/1000}.{(r.stopped-r.began)/100%10} s; ends {m_len(p3(end.x,0,end.z))/1000} m off");}
+void apart_checks_(Judge t,Mob m){int least=FOREVER;for(int ms=m.lived;ms<m.lived+16000;ms+=100){for(int i=0;i<m.h.len();i+=1){for(int k=0;k<i;k+=1){Spot a=m.where(i,ms);Spot b=m.where(k,ms);least=m_min(least,m_len(p_sub(m.set_(i,p3(a.x,0,a.z)),m.set_(k,p3(b.x,0,b.z)))));}}}t.that(least>1500,$"running, no two come nearer than {least} mm, middle to middle");}
+string ran_(Mob m){string s="";for(int i=0;i<m.h.len();i+=1){if(m.ran[i]>=0){Run r=m.runs[m.ran[i]];s=s+" "+m.h[i].nature.name+$" ({r.began-m.lives[i].clock} ms)";}else{s=s+" "+m.h[i].nature.name+" (stands)";}}return s;}
+int how_many(Mob m){int c=0;for(int i=0;i<m.h.len();i+=1){if(m.ran[i]>=0){c+=1;}}return c;}
+bool runs(Mob m,int i){return m.ran[i]>=0;}
+int main(){Judge t=new Judge{ok:0,bad:0};Roots r=roots();
+    Mob a=at_grass_("0 7 6 4 5 1 ",r,1000);println("a shell a long way off:"+ran_(a));t.that(runs(a,1)&&!runs(a,0),"Flinch bolts, and Major, who is steady, does not");int others=0;for(int i=0;i<6;i+=1){if(i!=1&&runs(a,i)){others+=1;t.that(a.runs[a.ran[i]].began-a.lives[i].clock>a.runs[a.ran[1]].began-a.lives[1].clock,a.h[i].nature.name+" runs after her, not before");}}t.that(others>0,$"{others} more run because she has");apart_checks_(t,a);
+    Mob b=at_grass_("0 6 2 9 ",r,1000);println("without her:"+ran_(b));int go=0;for(int i=0;i<4;i+=1){if(runs(b,i)){go+=1;}}t.that(go==0,"four steady ones hear the same shell, and none runs");
+    int soft=how_many(at_grass_("0 7 6 4 5 1 ",r,300));t.that(soft==0,"none runs from a faint one");
+    for(int i=0;i<6;i+=1){if(runs(a,i)){Mob q=at_grass_("0 7 6 4 5 1 ",r,1000);run_(t,q,i);}}println($"{t.ok} passed, {t.bad} failed");if(t.bad>0){return 1;}return 0;}

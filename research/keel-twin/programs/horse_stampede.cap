@@ -1,0 +1,15 @@
+// Four at grass, and a shell bursts ahead of them. Flinch whirls and bolts; the nervous go with her, past the camera, pull up and turn to look; Major stands.
+//   horse_stampede FRAME WIDE FINE       writes run.png, twenty-five frames to the second; the shell is at four seconds
+int number_(Tainted a,int most){for(int i=0;i<=most;i+=1){if(a==$"{i}"){return i;}}return -1;}
+const int BANG=4;
+P3 stands_at(Mob m,int i,int ms){Spot o=m.where(i,ms);return m.set_(i,p3(o.x,0,o.z));}
+int main(){List<Tainted> a=args(3,8,40);if(a.len()!=3){return 2;}int frame=number_(a[0],6000);int wide=number_(a[1],1920);int fine=number_(a[2],60);if(frame<0||wide<64||fine<5){return 2;}
+    if(let dir=host_start_directory("write,create")){Roots root=roots();List<int> who=nums("7 1 4 0 ");List<int> px=nums("-1200 -3300 -900 -5600 ");List<int> pz=nums("2300 -600 -3300 -4600 ");List<int> way=nums("6 -14 10 -5 ");Climate c=new Climate{air:220,sun:300,flies:40};
+        Mob m=mob();for(int i=0;i<4;i+=1){Horse h=trooper(who[i],root);m.add(h,px[i],pz[i],0);m.facing(i,way[i]*182);Life l=life(500);l.full=250+i*40;l.passes(3+i*2,0,0,c,false,false,h.nature);l.begins(D_GRAZE);l.passes(7,0,0,c,true,false,h.nature);m.lives_as(l);}
+        int ms=frame*40;for(int k=0;k*1000<=ms;k+=1){if(k==BANG){m.bangs(p3(-90000,0,36000),1000);}if((k+1)*1000<=ms){m.passes(c,true,false);}}
+        P3 eye=p3(7500,1650,13500);
+        // The camera follows Flinch, a little late and smoothly, as a hand would.
+        int x=0;int z=0;for(int k=0;k<12;k+=1){P3 q=stands_at(m,0,m_max(ms-k*60,0));P3 e=stands_at(m,2,m_max(ms-k*60,0));x+=(q.x*7+e.x*3)/120;z+=(q.z*7+e.z*3)/120;}P3 at_=p3(x+300,1020,z);int far=m_len(p3(x-eye.x,0,z-eye.z));
+        m.shutter=8000;Scene s=m.at_(millimetres_a_second(0),ms,eye,root,fine);m.fouls(s,ms);sown(s,x,z,8500,0,3);bound(s);Field f=field(s,morning());f.frames=m.frames;f.flow=m.flow;m.kicked(f.dust,ms);f.shot=new Shot{focus:far,open:14,grain:4};
+        Pixmap pm=f.take(lens(eye,at_,m_clamp(430*13500/m_max(far,1),300,470),wide,wide*9/16));println($"{s.tri.len()/3} triangles");if(!png_write(dir,"run.png",pm)){return 4;}}
+    return 0;}

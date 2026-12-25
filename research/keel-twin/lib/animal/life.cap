@@ -17,8 +17,8 @@ export struct Dropped { Heap heap;int when;int went;int aside; }                
 export struct Life { int mass;int clock;int dry;int full;int heat;int wet;int foam;int waste;int tired;int fear;int lungs;int flies;int deed;int since;int until;int rise;int level;int drinks;int heaps;int drunk;int sweated;int spare;int rest_;int bout;int quenched;int green;int calms;
     // a spell of grazing or drinking: when it began to bend down, whether it goes to the ground, when it thought to stop, and when its feet begin to come square again (0: not yet known)
     int bent;bool ground;int stops;int square;int went;int aside;List<Dropped> drops;
-    // the last thing that made it start: when, how badly, from which side (near +), how afraid it was already, and how often it has happened; tied: it can go nowhere
-    int scare;int shock;int from;int before;int starts;int paces;bool tied;
+    // the last thing that made it start: when, how badly, from which side (near +), how afraid it was already, and how often it has happened; tied: it can go nowhere; fled, halted: when it ran (animal/bolt), and when it had pulled up
+    int scare;int shock;int from;int before;int starts;int paces;bool tied;int fled;int halted;
     // mass kg; clock ms; dry: ml short of water; full: 1000 when it will eat no more; heat: thousandths of a degree; wet: sweat on the coat; waste: grams; lungs: how far into the breath; level: how low the head goes to drink, 1000 the ground
     // ---- the stores ----
     // Heat made, watts: 1.2 a kilogram standing, and 2.4 joules for every kilogram carried a metre.
@@ -63,7 +63,7 @@ export struct Life { int mass;int clock;int dry;int full;int heat;int wet;int fo
         if(self.fear>450){if(self.deed!=D_STAND&&self.deed!=D_DUNG){self.leaves(900);}if(self.deed==D_STAND&&self.waste>900&&t>2000){self.begins(D_DUNG);}return;}                 // a frightened horse stops eating and drinking, and empties itself
         if(self.deed==D_DRINK&&self.until==0){if(self.dry<300||!water||self.drunk-self.bout>BELLYFUL){self.quenched=self.clock;self.leaves(UP);}return;}
         if(self.deed==D_GRAZE&&self.until==0){if(!grass||self.full>=1000||self.waste>1800||(water&&self.thirst()>150)||t>40000+dice(self.clock/1000,n.seed)*200){self.leaves(UP);}return;}
-        if(self.deed!=D_STAND||t<3000||self.straddled()){return;}
+        if(self.deed!=D_STAND||t<3000||self.straddled()||(self.fled>0&&self.clock<self.halted+7000)){return;}
         if(self.waste>1800){self.turns_to(D_DUNG,n);return;}
         if(water&&self.dry>3000&&(self.quenched==0||self.clock-self.quenched>900000)){self.turns_to(D_DRINK,n);return;}
         if(grass&&self.hunger()>120&&self.distress()<700&&self.thirst()<800&&dice(self.clock/1000,n.seed+3)<120+self.hunger()/4){self.turns_to(D_GRAZE,n);}}
@@ -79,16 +79,20 @@ export struct Life { int mass;int clock;int dry;int full;int heat;int wet;int fo
     // ---- where its feet are ----
     // When the k-th step of this spell of grazing begins: sometimes straight on from the last, mostly after a few more mouthfuls.
     int steps_at(Nature n,int k){int t=self.bent+DOWN+1200+dice(n.seed+self.bent/1000,300)*4;for(int i=0;i<k;i+=1){t+=STEP;if(dice(n.seed+self.bent/1000,i+310)>330){t+=2200+dice(n.seed+self.bent/1000,i+410)*7;}}return t;}
+    // It is going to run, at such a moment, and will have pulled up at another.
+    void bolts(int when,int until){self.fled=when;self.halted=until;self.shock=m_max(self.shock,521);self.fear=m_max(self.fear,850);}
+    // Whether, by then, a run has put an end to what it was doing with its feet.
+    bool ran_(int ms){return self.fled>0&&ms>=self.fled&&self.bent>=0&&self.bent<self.fled;}
     int stopped_(){if(self.stops==0){return 1<<40;}return self.stops;}
     int taken(Nature n,int ms){if(!self.ground||self.tied){return 0;}int k=0;while(k<60&&self.steps_at(n,k)<=ms&&self.steps_at(n,k)<self.stopped_()){k+=1;}return k;}      // steps begun by then
     // Its feet begin to come square when its last step is done and its head is well on the way up.
-    void settles_(Nature n){if(self.stops==0||self.square>0){return;}int k=self.taken(n,self.stops);int t=m_max(self.stops+self.rise/2,self.bent+3000);if(k>0){t=m_max(t,self.steps_at(n,k-1)+STEP+200);}if(self.shock>450&&m_abs(self.stops-self.scare)<400){t=m_max(t,self.scare+2600);}self.square=t;self.went+=k*REACH;self.trodden_(n,k);}
+    void settles_(Nature n){if(self.ran_(self.clock)){self.went=self.walked(n,self.fled);self.bent=-1;self.stops=0;self.square=0;self.deed=D_STAND;self.since=self.clock;return;}if(self.stops==0||self.square>0){return;}int k=self.taken(n,self.stops);int t=m_max(self.stops+self.rise/2,self.bent+3000);if(k>0){t=m_max(t,self.steps_at(n,k-1)+STEP+200);}if(self.shock>450&&m_abs(self.stops-self.scare)<400){t=m_max(t,self.scare+2600);}self.square=t;self.went+=k*REACH;self.trodden_(n,k);}
     void trodden_(Nature n,int k){self.paces=k;}
     bool straddled(){return self.bent>=0&&(self.square==0||self.clock<self.square+4*900+300);}
     // How far it has walked, on the pattern horse, mm.
-    int walked(Nature n,int ms){if(self.bent<0){return self.went;}int k=self.taken(n,ms);int base=self.went;if(self.square>0){base-=self.paces*REACH;}if(k==0){return base;}return base+(k-1)*REACH+REACH*eased_(m_clamp((ms-self.steps_at(n,k-1))*1000/STEP,0,1000))/1000;}
+    int walked(Nature n,int at_){int ms=at_;if(self.ran_(ms)){ms=self.fled;}if(self.bent<0){return self.went;}int k=self.taken(n,ms);int base=self.went;if(self.square>0){base-=self.paces*REACH;}if(k==0){return base;}return base+(k-1)*REACH+REACH*eased_(m_clamp((ms-self.steps_at(n,k-1))*1000/STEP,0,1000))/1000;}
     // Each foot stays where it was set down while the body goes on over it, and is then picked up and carried past the other of its pair.
-    void treads_(Manner m,Nature n,int ms){if(self.bent<0){return;}int x=ms-self.bent;if(x<0||(self.square>0&&ms>self.square+4*900+1400)){return;}
+    void treads_(Manner m,Nature n,int ms){if(self.bent<0||self.ran_(ms)){return;}int x=ms-self.bent;if(x<0||(self.square>0&&ms>self.square+4*900+1400)){return;}
         int lead=dice(n.seed+77,self.bent/1200)%2;int much=1000;if(!self.ground){much=450;}int k=self.taken(n,ms);int part=0;int into=0;if(k>0){into=ms-self.steps_at(n,k-1);part=REACH-REACH*eased_(m_clamp(into*1000/STEP,0,1000))/1000;}
         // its back keeps its height as its feet pass under it
         int set_=eased_(m_clamp((x-500)*10/22,0,1000));int hset=0;if(k>1){hset=1000;}if(k==1){hset=eased_(m_clamp(into*10/24,0,1000));}if(self.square>0){int home=1000-eased_(m_clamp((ms-self.square)*10/36,0,1000));set_=set_*home/1000;hset=hset*home/1000;}
@@ -104,12 +108,15 @@ export struct Life { int mass;int clock;int dry;int full;int heat;int wet;int fo
             m.step[f]=m.step[f]+at_;m.pick[f]=m_max(m.pick[f],up);}
         int free_=1000;if(self.square>0){free_=m_clamp(ms-self.square-4*900-300,0,1000);}else{free_=m_clamp(1000-x,0,1000);}m.eased=m.eased*free_/1000;}
     // How far it has shied to its near side (+), pattern mm.
-    int shies(Nature n){if(self.shock<520||self.tied){return 0;}return -self.from*(self.shock-300)*36/100;}
+    int shies(Nature n){if(self.shock<520||self.tied||self.fled>self.scare){return 0;}return -self.from*(self.shock-300)*36/100;}
     int sidled(Nature n,int ms){int t=ms-self.scare-self.late(n);return self.aside+self.shies(n)*eased_(m_clamp((t-90)*1000/520,0,1000))/1000;}
+    // Pulled up, it stands high-headed with its tail over its back, looks at where it has come from, blows, and by and by lets go.
+    void halts_(Manner m,Nature n,int ms){if(self.fled==0||ms<self.halted-900){return;}int t=ms-self.halted+900;int up=eased_(m_clamp(t*10/9,0,1000))*m_clamp(1000-(t-7000)*1000/8000,0,1000)/1000;if(up<=0){return;}m.neck+=up*8*182/1000;m.nose-=up*3*182/1000;m.near_ear+=(25-m.near_ear)*up/1000;m.off_ear+=(25-m.off_ear)*up/1000;m.carry=m_max(m.carry,up);m.lid=m.lid*(1000-up)/1000;m.turn=m.turn*(1000-up*8/10)/1000;m.tail=m.tail*(1000-up*6/10)/1000;
+        for(int k=0;k<2;k+=1){int b=t-2600-k*3100-n.nerve;if(b>0&&b<1100){int h=n.hump(b,0,1100);m.flare=m_max(m.flare,h);m.nose+=n.hump(b,120,700)*7*182/1000;m.lip=m_max(m.lip,n.beat(b,110)*h/2000+h/3);}}}
     // ---- a start ----
     // It drops on its legs, throws its head up and swings away from the thing; then stands like a stone, looking at it with both ears; then blows, and
     // when nothing more comes of it, licks its lips and lets its head down. The order is from ethograms and handbooks; the times are supposed.
-    void starts_(Manner m,Nature n,int ms){int p=self.shock;int t=ms-self.scare-self.late(n);int still_=2200+n.nerve*4+n.wonder*2;if(p==0||t<0||t>still_+15000){return;}
+    void starts_(Manner m,Nature n,int ms){int p=self.shock;int t=ms-self.scare-self.late(n);int still_=2200+n.nerve*4+n.wonder*2;if(p==0||t<0||t>still_+15000){return;}if(self.fled>self.scare&&ms>self.fled+300){return;}
         m.dip+=n.hump(t,0,460)*p/1000*62/1000;int stare=eased_(m_clamp(m_min((t-120)*1000/600,(still_+1500-t)*1000/1300),0,1000));stare=stare*m_min(p*13/10,1000)/1000;int up=eased_(m_clamp(t*1000/380,0,1000))*m_clamp(1000-(t-still_)*1000/6000,0,1000)/1000*p/1000;
         m.neck+=up*9*182/1000;m.nose-=up*4*182/1000;m.near_ear+=(20-m.near_ear)*stare/1000;m.off_ear+=(20-m.off_ear)*stare/1000;m.cross=m.cross*(1000-stare)/1000;
         int toward=eased_(m_clamp((t-240)*1000/620,0,1000))*stare/1000;m.turn+=(self.from*30*182-m.turn)*toward/1000;m.tilt=m.tilt*(1000-stare)/1000;m.lid=m.lid*(1000-stare)/1000;m.white=m_max(m.white,stare*p/1000);m.carry=m_max(m.carry,up*95/100);m.tail=m.tail*(1000-stare*8/10)/1000;m.breath=m.breath*(1000-stare*85/100)/1000;m.flare=m_max(m.flare,stare*75/100);
@@ -141,7 +148,7 @@ export struct Life { int mass;int clock;int dry;int full;int heat;int wet;int fo
             int s=(into-DOWN)%GULP;m.gulp=1+s*999/GULP;int back=n.hump(s,0,420);m.near_ear+=(620-m.near_ear)*back/1000*7/10;m.off_ear+=(620-m.off_ear)*back/1000*7/10;m.nose+=back*182/1000;m.lid=m_max(m.lid,250);}
         if(self.deed==D_DRINK&&self.until>0&&self.until-ms<3000){m.jaw=m_max(n.beat(ms,620),0)*400/1000;m.lip=m_max(m.lip,500);}                           // and mouths the last of it
         if(self.deed==D_DUNG){int left=self.until-ms;int up=eased_(m_clamp(m_min(into*1000/1500,left*1000/1700),0,1000));m.lift=up;m.near_ear+=(480-m.near_ear)*up/1000;m.off_ear+=(480-m.off_ear)*up/1000;m.squat=up;m.tail=m.tail*(1000-up)/1000;}
-        if(still&&self.flies>0&&self.fear<500){self.worried(m,n,ms,down);}if(still){self.starts_(m,n,ms);}
+        if(still&&self.flies>0&&self.fear<500){self.worried(m,n,ms,down);}if(still){self.starts_(m,n,ms);self.halts_(m,n,ms);}
         return m;}
     // Among flies. How often each thing happens is from the two studies; which comes when is chance.
     void worried(Manner m,Nature n,int ms,int down){int f=self.flies;int often=f*(700+n.temper*6/10)/1000;
@@ -155,7 +162,7 @@ export struct Life { int mass;int clock;int dry;int full;int heat;int wet;int fo
 }
 // Where a foot of a pair stands while it grazes: one in front and one behind.
 int foot_(bool front,bool hind){if(hind){if(front){return -230;}return 230;}if(front){return -255;}return 205;}
-int eased_(int u){int c=u*u/1000*u/1000;return m_clamp(c*(u*(u*6-15000)/1000+10000)/1000,0,1000);}
+export int eased_(int u){int c=u*u/1000*u/1000;return m_clamp(c*(u*(u*6-15000)/1000+10000)/1000,0,1000);}
 // Whether one of a kind of small quick movement is going on: ms into it, or -1. Time is cut into turns; in each it comes or not.
 int stroke_(Nature n,int which,int ms,int every,int lasts,int often){int t=ms+n.seed*331+which*1777;int k=t/every;if(dice(n.seed*17+which,k)>=often*1023/1000){return -1;}int from=dice(n.seed+which*5,k+301)*m_max(every-lasts,1)/1023;int x=t%every-from;if(x<0||x>=lasts){return -1;}return x;}
 // A horse of the 4th Light Horse Brigade at half past four on 31 October 1917: 46 hours without water, a night's march and a day's wait behind it. The
@@ -163,4 +170,4 @@ int stroke_(Nature n,int which,int ms,int every,int lasts,int often){int t=ms+n.
 export Life at_beersheba(Nature n){Life l=life(500);l.dry=58000+dice(n.seed,91)*5000/1023;l.full=0;l.heat=38130;l.waste=300+dice(n.seed,92);l.quenched=1;return l;}
 // The same, so many seconds into the charge: ten minutes at the trot, two hundred seconds at the canter, and then the gallop. Fire comes with the gallop.
 export Life charging(Nature n,int secs){Life l=at_beersheba(n);Climate c=new Climate{air:270,sun:200,flies:0};l.passes(600,3500,130,c,false,false,n);l.passes(200,6500,130,c,false,false,n);if(secs>0){l.frightened(420,n);for(int k=0;k<secs;k+=1){l.passes(1,11000,130,c,false,false,n);l.fear=m_max(l.fear,m_clamp((1000-n.heart)*6/10,0,600));}}return l;}
-export Life life(int mass){return new Life{mass:mass,clock:0,dry:0,full:600,heat:37500,wet:0,foam:0,waste:600,tired:0,fear:0,lungs:0,flies:0,deed:D_STAND,since:0,until:0,rise:UP,level:1000,drinks:0,heaps:0,drunk:0,sweated:0,spare:0,rest_:0,bout:0,quenched:0,green:300,calms:2,bent:-1,ground:false,stops:0,square:0,went:0,aside:0,drops:new List<Dropped>(),scare:0,shock:0,from:1,before:0,starts:0,paces:0,tied:false};}
+export Life life(int mass){return new Life{mass:mass,clock:0,dry:0,full:600,heat:37500,wet:0,foam:0,waste:600,tired:0,fear:0,lungs:0,flies:0,deed:D_STAND,since:0,until:0,rise:UP,level:1000,drinks:0,heaps:0,drunk:0,sweated:0,spare:0,rest_:0,bout:0,quenched:0,green:300,calms:2,bent:-1,ground:false,stops:0,square:0,went:0,aside:0,drops:new List<Dropped>(),scare:0,shock:0,from:1,before:0,starts:0,paces:0,tied:false,fled:0,halted:0};}
