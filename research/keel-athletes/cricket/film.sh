@@ -32,7 +32,7 @@ elif [ "$what" = drive ]; then                                 # ball 102 of lib
     posed A2 2 980 1052 40000 1000 0; posed C2 2 1048 1100 8000 1000 0
     posed A0 0 980 1052 40000 2300 200 & posed C0 0 1048 1100 8000 1500 100 & posed A4 14 980 1052 40000 3500 400 & wait
     posed A1 1 980 1052 40000 3000 350 & posed A3 3 980 980 40000 2300 128 & posed A5 15 980 980 40000 2300 128 & wait
-    f=981; while [ "$f" -le 1052 ]; do for s in A3 A5; do ln -f ${s}_980.kfg ${s}_$f.kfg; done; f=$((f+1)); done            # these two only wait
+    f=981; while [ "$f" -le 1052 ]; do for s in A3 A5; do cp ${s}_980.kfg ${s}_$f.kfg; done; f=$((f+1)); done            # these two only wait
     export CAPSTAN_MAX_HEAP=7000000000
     printf '%s\n' 'C 1048 27' 'C 1075 26' 'A 980 37' 'A 1017 36' | xargs -P 2 -L 1 sh -c '
         if [ $0 = A ]; then view="19058 2200 6000 2158 900 -4700 18700"; who="A0 A1 A2 A3 A4 A5"; else view="3058 1300 -6000 8858 950 -100 4300"; who="C0 C2"; fi
