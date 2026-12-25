@@ -42,7 +42,10 @@ export struct Stadium { string name;Ground g;Turf t;Bowl b;List<Part> parts;List
     // Words along the front of a tier.
     void banded(int q){Tier t=self.b.tiers[q];self.part(BAND,piece_of(t.from),piece_of(t.to),t.back-390,0,t.up-600,t.up+350,18,0);}
     void words(string w,int rgb){self.say.push(w);self.ink.push(rgb);}
-    List<Station> cameras(){if(self.cams.len()==0){if(self.g.square){self.cams=pitch_stations(self.g,self.b);}else{self.cams=stations(self.g,self.b);}}return self.cams;}
+    List<Station> cameras(){if(self.cams.len()==0){if(self.g.square){self.cams=pitch_stations(self.g,self.b);}else{self.cams=stations(self.g,self.b);}for(int i=0;i<self.cams.len();i+=1){self.fit_(self.cams[i]);}}return self.cams;}
+    // A deck as high and as far back as the book has it may come out inside the roof or the back wall of a low stand: then it is brought forward to the last rows and hung under the roof.
+    void fit_(Station q){if(q.kind!=ON_DECK){return;}Bowl b=self.b;int i=q.round_;int least=1<<40;int out_=0;for(int o=0;o<45000;o+=250){P3 p=b.at_(i,o,q.eye.y);int d=m_len(p_sub(p,q.eye));if(d<least){least=d;out_=o;}}
+        for(int k=0;k<self.parts.len();k+=1){Part p=self.parts[k];if(p.kind>SLUNG||!round_from(i,p.from,p.to)||out_<p.in_||out_>p.back+4000){continue;}int last=-1;for(int t=0;t<b.tiers.len();t+=1){Tier u=b.tiers[t];if(b.has(u,i)){last=m_max(last,u.back+(u.rows-3)*u.run);}}int o=m_min(out_,last);int under=p.y0+(p.y1-p.y0)*(o-p.in_)/m_max(p.back-p.in_,1)-3000;if(q.eye.y>under&&q.eye.y<under+7000){q.eye=b.at_(i,o,m_max(under,self.high_at_(i,o)+1700));b.leave_bare(b.at_(i,o,self.high_at_(i,o)),2500);}}}
     int high_at_(int i,int out_){int y=-1;for(int q=0;q<self.b.tiers.len();q+=1){Tier t=self.b.tiers[q];if(self.b.has(t,i)&&out_>=t.back&&out_<t.back+t.rows*t.run){y=m_max(y,t.level[(out_-t.back)/t.run]);}}return y;}
     // What is wrong with it, in words: nothing, if it could stand and be sat in.
     List<string> faults(){List<string> l=new List<string>();for(int q=0;q<self.b.tiers.len();q+=1){Tier t=self.b.tiers[q];if(t.least_c<30){l.push($"tier {q}: somebody sees over the head in front by only {t.least_c} mm");}
