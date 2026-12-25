@@ -597,7 +597,7 @@ David's decisions D1, D18, D24 and D25 of 10 December 2026, and decision 1 of 11
 (`docs/architecture/DECISIONS-2026-12-11.md`), which makes `Secret` Move). The checker
 computes the classification (`sendable_type`, `sendable_expr` in `compiler/checker.cap`), and
 `capstanc check --sendable` reports it. Every parameter of an actor's constructor and behaviours must
-be sendable (A9). Nothing changes at run time. Stage 0
+be sendable (A9). Stage 0
 (`bootstrap/capstan0.py`) performs none of these checks.
 
 Every type is in exactly one class. The class of a type is the join, in the order
@@ -610,7 +610,7 @@ special rule. Anything not named below is NotSendable: the classification fails 
 |---|---|---|
 | Static | the receiver may be given the same value: it is immutable and has no identity | `int`, `bool`, an enum none of whose variants has a payload, an optional of these; a string literal as an expression |
 | Copy | deep-copied into the receiver's heap; aliasing and cycles inside the value preserved | every plain or `public` struct, an enum with payloads, `List<T>`, `Map<T>`, `string`, `Tainted` (label kept), `Html`, `LogText`, `CsvText`, `NetAddress` (an address and port, holding no resource; the authority is the `TcpAuthority` or `UdpAuthority` made from it), provided every reachable part is Static or Copy |
-| Move | handed over by identity, never copied; the sender must give it up. The linear runtime objects below do so already, being linear; sending any other Move value is refused until the rules below are checked | the host authorities and owned host handles (`Directory`, `Environment`, `TcpAuthority`, `UdpAuthority`, `TcpStream`, `UdpChannel`, `NetDeadline`, `ShmAuthority`, `SharedMemory`, `DisplayConnection`, `StandardOutput`, `MonotonicClock`, `BootClock`, `WallClock`); `Secret`; and an optional or enum value carrying one directly (`Directory?`, `Result<TcpStream, E>`, `Secret?`); the linear runtime objects `Credit`, `Link` and `Reply` ("actor links and messages", below), and `Budget` when it exists |
+| Move | handed over by identity, never copied; the sender must give it up. The linear runtime objects below do so by being linear; a host handle or a `Secret` by the rules below | the host authorities and owned host handles (`Directory`, `Environment`, `TcpAuthority`, `UdpAuthority`, `TcpStream`, `UdpChannel`, `NetDeadline`, `ShmAuthority`, `SharedMemory`, `DisplayConnection`, `StandardOutput`, `MonotonicClock`, `BootClock`, `WallClock`); `Secret`; and an optional or enum value carrying one directly (`Directory?`, `Result<TcpStream, E>`, `Secret?`); the linear runtime objects `Credit`, `Link` and `Reply` ("actor links and messages", below), and `Budget` when it exists |
 | NotSendable | refused | `Grant<P>`; function values (a closure can capture references); lockable and linear structs; `opaque` structs (their module may rely on there being one value: a DRBG state, a key's use count, a key it zeroises); `sensitive` structs (their access rules do not yet extend to another actor); structs with a `private` field (an invariant of their module); every struct declared in Seachest; a struct or enum with a modifier this table does not name; a Move type reached through a struct, `List` or `Map` (another name for the container would keep the authority or the secret: a struct with a `Secret` field is NotSendable); any type containing one of these; any type this table does not name |
 
 - **Strings (D24).** The type `string` is Copy: a string computed at run time lives in the heap of
@@ -622,34 +622,35 @@ special rule. Anything not named below is NotSendable: the classification fails 
 - **Static values are never pointers into a sender's heap.** Today `int?` and every enum value are
   allocated on the heap; P3 rebuilds such a value in the receiver (its tag or its integer) unless
   it lives in static data, and P2 moves string literals' storage out of every actor heap.
-- **Moving a host handle or a `Secret` is not yet checked, so sending one is refused.** They are not
-  linear in the checker, so a sender could keep another name for one. They can be sent only once
-  the compiler enforces the rules below, which make host handles, `Secret` values and every enum or optional carrying one affine
-  (used at most once), so that no second name for a value survives to become a cross-heap alias
-  once it is sent. That step implements exactly this list:
-  1. **Consuming operations.** Each of these consumes a Move value held in a local: sending it;
-     assigning it to another variable; binding it in a `match` or `if (let ...)`; passing it as an
-     argument to a function, a method or an enum constructor (after `Sealed s = Sealed.Key(k);`
-     the name `k` is dead); using it as a field value of a struct literal; wrapping it in an
-     optional; returning it.
-  2. **Only locals are consumed.** A Move value is read only from a local binding that is still
-     live, and only by a consuming operation. Reading one out of any other place (a field
-     `x.f` or `self.f`, a `List` or `Map` element, a parameter that is still used afterwards) is
-     refused, except by an operation that moves it out and leaves the place without it.
-  3. **Dead after use.** After a consuming operation the local is dead: any later use is refused.
-  4. **Branches.** At the join of `if`, `match` and `&&`/`||`, a value consumed on any path is dead
-     afterwards.
-  5. **Loops.** A Move local declared outside a loop may not be consumed inside the loop unless it
-     is assigned a fresh value on every iteration before the next consumption.
-  6. **Closures.** Capturing a Move value consumes it. The value may not be consumed inside the
-     closure's body (a closure may run many times), and the closure that captured it is itself not
-     sendable (A4: function values are NotSendable).
-  7. **Ownership.** Close and ownership tracking move to the receiver with the value.
+- **Sending a host handle or a `Secret` (CWE-567, CWE-672).** They are not linear: a program may keep
+  one as long as it likes and under several names. So a message, a spawn or an answer may carry one
+  only where the compiler can see every name it has, within one function (`check_giving` in
+  `compiler/checker.cap`):
+  1. **Where it comes from.** It came straight from the built-in that issues it (`secret_env`,
+     `host_temp_directory`, `host_tcp` and the other `host_` functions), or in the message being
+     handled. One read from a field, a collection or a function's own parameter cannot be sent.
+  2. **Its names.** `T b = a;` and `if (let b = a)` give it another name. All its names are one value.
+  3. **Lending.** Passing it to a built-in function, or to a function that itself only lends it,
+     keeps no name for it.
+  4. **Keeping.** Storing it in a field, a struct, an enum other than an optional, or a collection,
+     capturing it in a closure, returning it, assigning it to an existing variable, or passing it to a
+     function that may do one of these may leave a name that the compiler cannot follow. Then it
+     cannot be sent (CWE-567).
+  5. **After a send** none of its names may be used on any path, nor may it be sent twice (CWE-672).
+     A send on one branch counts after the branches join, and a send in a loop counts on the next turn.
+     The one exception is the `Refused` case of the `match` on that send, where the sender still has it.
+  6. **Handles that need another** cannot be sent: a `TcpStream`, `UdpChannel`, `SharedMemory` or
+     `NetDeadline` works only with the authority or clock it was made from, and a `Directory` from
+     `dir_sub` does not come from an issuer. The authority itself can be sent.
+
+  At run time the receiver gets the value, and what the sender had is wiped (a `Secret`, whose length
+  becomes 0) or becomes a closed handle, so a second name would find nothing to use. A secret on its
+  way lies in pages of its own, which are wiped before they are given back.
 
   A user's `linear struct` is not Move: it stands for a resource of the actor that holds it.
 - **Secret.** A `Secret` is Move (decision 1 of 11 December 2026, revising D25, which had it
   copied into the receiver's secret pages). The sender gives it up, so only one copy of the key
-  material exists; the move is to be enforced as for every Move type. Like a host authority, a `Secret`
+  material exists. Like a host authority, a `Secret`
   reached through a struct, `List` or `Map` is NotSendable, because another name for the container
   would keep it; an optional or enum value carrying one directly (`Secret?`,
   `Result<Secret, E>`) is Move.
@@ -818,8 +819,10 @@ actor struct Asker {
   or `ReceiverHeapFull`.
 - **`stop()`** ends the behaviour and the actor. It is written only in a behaviour, where no linear
   value may still be in the actor's fields or in hand (CWE-772).
-- **Host handles and secrets (CWE-567).** A message or a spawn cannot carry one yet: see "sendable
-  classification".
+- **Host handles and secrets (CWE-567, CWE-672).** A message, a spawn or an answer may carry one when
+  the compiler can see every name the sender has for it, and none is used afterwards: see "sendable
+  classification". An actor that ends closes the handles and wipes the secrets that its fields hold
+  directly or in an optional.
 - **Untrusted data.** The checks that follow data between functions follow it through a message to
   the behaviour that handles it, through an answer, and through a spawn to the constructor.
 

@@ -1072,6 +1072,8 @@ List<string> c_vocab_rows() {
     v.push("CAP_SHAPE_MAP");                 // runtime constant (capstan_actors.h): a kind of shape
     v.push("CAP_SHAPE_RECORD");              // runtime constant (capstan_actors.h): a kind of shape
     v.push("CAP_SHAPE_ADDRESS");             // runtime constant (capstan_actors.h): a kind of shape
+    v.push("CAP_SHAPE_SECRET");              // runtime constant (capstan_actors.h): a kind of shape
+    v.push("CAP_SHAPE_HANDLE");              // runtime constant (capstan_actors.h): a kind of shape
     v.push("CAP_MOVE_LINK");                 // runtime constant (capstan_actors.h): the shape of a value that moves
     v.push("CAP_MOVE_CREDIT");               // runtime constant (capstan_actors.h): the shape of a value that moves
     v.push("CAP_MOVE_REPLY");                // runtime constant (capstan_actors.h): the shape of a value that moves
@@ -12885,6 +12887,7 @@ Wit check_concrete(Checker c, List<Node> decls, bool need_main) {
     if (error_count(c.ctx) == 0) { check_linear(c, decls); }
     if (error_count(c.ctx) == 0) { check_actors(c, decls); }
     if (error_count(c.ctx) == 0) { check_links(c, decls); }
+    if (error_count(c.ctx) == 0) { check_giving(c, decls); }
     check_lock_order(c, decls);
     show_messages(c, decls, true);
     check_policy_effects(c, decls);
@@ -13942,8 +13945,8 @@ void check_locking(Checker c, Node s) {
 //   Move         handed over by identity, never copied, so the sender must give it up: the linear
 //                runtime objects (Link, Credit, Reply, Budget), and the host
 //                authorities and owned host handles (D25), Secret (decision 1 of 11 December
-//                2026, revising D25), and an optional or an enum value carrying one directly. The checker cannot yet
-//                show that a sender gives up a host handle or a Secret, so A10 refuses to send one.
+//                2026, revising D25), and an optional or an enum value carrying one directly. check_giving
+//                decides which host handles and secrets a sender can be seen to give up.
 //   NotSendable  Grant (D25), function values (closures capture references), lockable, linear,
 //                opaque and sensitive structs, structs with private fields, Seachest's structs,
 //                a Move part reachable through a struct, List or Map (an alias of
@@ -15685,10 +15688,315 @@ void check_link_call(Checker c, Node fn, string actor, Node n, Node f) {
             error_at(c.ctx, n, "", "notify() asks for a credit_returned message, so actor " + actor + " must declare behaviour credit_returned()");
         }
     }
-    for (int p = 0; p < f.n; p += 1) {
-        string part = unlinear_move(c, ty_of(f.kids[p]), new Map<int>());
-        if (part != "") {
-            error_at(c.ctx, n, "CWE-567", "this message would hand over " + part + " while the sender could keep another name for it; the compiler cannot yet show that a sender gives one up, so it cannot be sent");
+}
+
+// ---- giving up a Secret or a host handle (concurrency, before P5) ----------------
+//
+// These two move when they are sent, and they are not linear: a program may keep one as long as it
+// likes, under as many names as it likes. So a send is accepted only when the compiler can see every
+// name the value has. It follows one through the names of a single function:
+//   - it must have come straight from an issuer (secret_env, host_...) or in the message being handled;
+//   - `T b = a;` and `if (let b = a)` give it another name, and the names together are one value;
+//   - passing it to a built-in function, or to a function that only does the same with it, lends it;
+//   - anything else (a field, a collection, a closure, a return, an assignment) may keep it, and then
+//     it cannot be sent.
+// Once it is sent, on any path, none of its names may be used again, except where the send was
+// refused: `match (c.take(key)) { case Refused(...) { ... } }` still has the key. The runtime wipes
+// or closes what the sender had, so a name missed here would find nothing it could use.
+
+struct Giving {
+    Checker c;
+    Map<int> keeps;         // "function#parameter" -> 1: the function may keep that argument
+    Map<int> parent;        // binding -> another name of the same value, nearer its first
+    Map<int> origin;        // first name -> 1 when the value came from where it can be followed
+    Map<Node> kept;         // name -> where it may be kept
+    Map<int> given;         // first name -> 1 once the value may have been sent
+    Map<int> reported;
+    List<string> last;      // what the latest send gave up
+    List<Map<int>> left;    // the states at the innermost loop's breaks and continues so far
+    bool ended;             // this path has returned, or left the loop
+}
+
+bool is_giving_type(Type t) {
+    if (t.k == TY_OPT) { return is_giving_type(t.args[0]); }
+    return t.k == TY_SECRET || (t.k == TY_HOST && t.name != "NetAddress");
+}
+
+// A handle that works only with another one: the authority it was opened with, or its clock.
+string giving_needs(Type t) {
+    if (t.k == TY_OPT) { return giving_needs(t.args[0]); }
+    if (t.k != TY_HOST) { return ""; }
+    if (t.name == "TcpStream") { return "TcpAuthority"; }
+    if (t.name == "UdpChannel") { return "UdpAuthority"; }
+    if (t.name == "SharedMemory") { return "ShmAuthority"; }
+    if (t.name == "NetDeadline") { return "MonotonicClock"; }
+    return "";
+}
+
+bool giving_issuer(Checker c, Node e) {
+    if (e.k != N_CALL || c.fns.has(e.s) || !is_giving_type(ty_of(e)) || giving_needs(ty_of(e)) != "") { return false; }
+    return e.s == "secret_env" || starts_with(e.s, "host_");
+}
+
+// The runtime function that n calls to send its arguments, if it does.
+Node? giving_send(Checker c, Node n) {
+    if (n.k != N_CALL) { return none; }
+    if (let f = c.fns.get(n.s)) {
+        if (f.s3 == "runtime") { return f; }
+    }
+    return none;
+}
+
+bool giving_name(Node e) { return e.k == N_VAR && e.binding_id > 0 && is_giving_type(ty_of(e)); }
+
+string giving_root(Giving g, int id) {
+    string at = int_to_str(id);
+    bool more = true;
+    while (more) {
+        more = false;
+        if (let up = g.parent.get(at)) {
+            at = int_to_str(up);
+            more = true;
+        }
+    }
+    return at;
+}
+
+void giving_keep(Giving g, Node name) {
+    string root = giving_root(g, name.binding_id);
+    if (!g.kept.has(root)) { g.kept.set(root, name); }
+}
+
+// `binding` is a new name for the value of `value`.
+void giving_bind(Giving g, int binding, Node value) {
+    if (binding <= 0) { return; }
+    if (giving_name(value)) {
+        if (giving_root(g, value.binding_id) != int_to_str(binding)) { g.parent.set(int_to_str(binding), value.binding_id); }
+    } else if (giving_issuer(g.c, value)) {
+        g.origin.set(int_to_str(binding), 1);
+    }
+}
+
+// Every name in the tree under n: which value it is, and whether it may be kept there. `lent`: n
+// is somewhere that only looks at it.
+void giving_scan(Giving g, Node n, bool lent) {
+    if (giving_name(n)) {
+        if (!lent) { giving_keep(g, n); }
+        return;
+    }
+    bool named = (n.k == N_DECL && n.kids.len() > 0) || (n.k == N_IF && n.n == 1);
+    if (named && is_giving_type(ty_of(n.kids[0]))) { giving_bind(g, n.binding_id, n.kids[0]); }
+    if (n.k == N_ASSIGN && giving_name(n.kids[0])) { giving_keep(g, n.kids[0]); }
+    for (int i = 0; i < n.kids.len(); i += 1) {
+        bool looks = n.k == N_EXPR || (n.k == N_BIN && (n.s == "==" || n.s == "!=")) || (named && i == 0);
+        if (n.k == N_CALL && !starts_with(n.s, "$apply")) {
+            looks = true;
+            if (let f = g.c.fns.get(n.s)) {
+                looks = f.s3 == "runtime" || (i < f.n && !g.keeps.has(n.s + "#" + int_to_str(i)));
+            }
+        }
+        giving_scan(g, n.kids[i], looks);
+    }
+}
+
+Giving giving_of(Checker c, Node fn, Map<int> keeps) {
+    Giving g = new Giving{c: c, keeps: keeps, parent: new Map<int>(), origin: new Map<int>(), kept: new Map<Node>(), given: new Map<int>(), reported: new Map<int>(), last: new List<string>(), left: new List<Map<int>>(), ended: false};
+    bool handler = actor_of_fn(c, fn) != "" && fn.s3 != "method";
+    for (int p = 0; fn.k == N_FN && p < fn.n; p += 1) {
+        if (handler && is_giving_type(ty_of(fn.kids[p]))) { g.origin.set(int_to_str(fn.kids[p].binding_id), 1); }
+    }
+    // The names first, and then where they are kept, since a name can be kept before it is given another.
+    for (int i = 0; i < 2; i += 1) {
+        g.kept = new Map<Node>();
+        giving_scan(g, fn, false);
+    }
+    return g;
+}
+
+// Which functions may keep an argument, to a fixpoint: a call of one that is not known to is a loan.
+Map<int> giving_keeps(Checker c, List<Node> decls) {
+    Map<int> keeps = new Map<int>();
+    bool more = true;
+    while (more) {
+        more = false;
+        for (int i = 0; i < decls.len(); i += 1) {
+            Node d = decls[i];
+            if (d.k != N_FN || d.s3 == "runtime") { continue; }
+            bool any = false;
+            for (int p = 0; p < d.n; p += 1) { any = any || is_giving_type(ty_of(d.kids[p])); }
+            if (!any) { continue; }
+            Giving g = giving_of(c, d, keeps);
+            for (int q = 0; q < d.n; q += 1) {
+                string key = d.s + "#" + int_to_str(q);
+                if (is_giving_type(ty_of(d.kids[q])) && !keeps.has(key) && g.kept.has(giving_root(g, d.kids[q].binding_id))) {
+                    keeps.set(key, 1);
+                    more = true;
+                }
+            }
+        }
+    }
+    return keeps;
+}
+
+void giving_error(Giving g, Node at, string root, string code, string what) {
+    if (g.reported.has(root)) { return; }
+    g.reported.set(root, 1);
+    error_at(g.c.ctx, at, code, what);
+}
+
+// Argument e of a send, whose parameter has type t, is given up.
+void giving_give(Giving g, Node e, Type t) {
+    string part = unlinear_move(g.c, t, new Map<int>());
+    if (part == "" || e.k == N_NONE || giving_issuer(g.c, e)) { return; }
+    string why = "";
+    string root = int_to_str(-1 - e.line);
+    if (!is_giving_type(t)) {
+        why = "the compiler does not follow one inside " + type_str(t) + "; send it as an argument of its own";
+    } else if (giving_needs(t) != "") {
+        why = "it also works only beside the " + giving_needs(t) + " it was made with; send that, and make this one there";
+    } else if (!giving_name(e)) {
+        why = "give it a name of its own first, straight from the call that issues it";
+    } else {
+        root = giving_root(g, e.binding_id);
+        if (let at = g.kept.get(root)) {
+            why = "it may be kept at line " + int_to_str(at.line);
+        } else if (!g.origin.has(root)) {
+            why = "it did not come straight from the call that issues it, or from the message being handled";
+        }
+    }
+    if (why != "") {
+        giving_error(g, e, root, "CWE-567", "this message would hand over " + part + " while the sender could keep another name for it: " + why);
+        return;
+    }
+    if (g.given.has(root)) {
+        giving_error(g, e, root, "CWE-672", "'" + e.s + "' may already have been sent: only one actor can have it");
+        return;
+    }
+    g.given.set(root, 1);
+    g.last.push(root);
+}
+
+Map<int> giving_copy(Map<int> m) {
+    Map<int> out = new Map<int>();
+    giving_join(out, m);
+    return out;
+}
+
+void giving_join(Map<int> into, Map<int> from) {
+    List<string> ks = from.keys();
+    for (int i = 0; i < ks.len(); i += 1) { into.set(ks[i], 1); }
+}
+
+// Follows the paths through n in the order it runs. g.given is what may have been sent so far.
+void giving_walk(Giving g, Node n) {
+    if (g.ended) { return; }
+    if (giving_name(n)) {
+        string root = giving_root(g, n.binding_id);
+        if (g.given.has(root)) { giving_error(g, n, root, "CWE-672", "'" + n.s + "' may have been sent to another actor before this, so it cannot be used here"); }
+        return;
+    }
+    if (n.k == N_BREAK || n.k == N_CONTINUE) {
+        if (g.left.len() > 0) { giving_join(g.left[g.left.len() - 1], g.given); }
+        g.ended = true;
+        return;
+    }
+    if (n.k == N_IF || n.k == N_MATCH) {
+        giving_branch(g, n);
+        return;
+    }
+    if (n.k == N_WHILE) {
+        giving_loop(g, n.kids[0], n.kids[1], none);
+        return;
+    }
+    if (n.k == N_FOR) {
+        giving_walk(g, n.kids[0]);
+        giving_loop(g, n.kids[1], n.kids[3], n.kids[2]);
+        return;
+    }
+    for (int i = 0; i < n.kids.len(); i += 1) { giving_walk(g, n.kids[i]); }
+    if (n.k == N_RETURN) { g.ended = true; }
+    if (n.k == N_DECL && n.kids.len() > 0) { giving_fresh(g, n); }
+    if (let f = giving_send(g.c, n)) {
+        g.last = new List<string>();
+        for (int p = 0; p < f.n && p < n.kids.len(); p += 1) { giving_give(g, n.kids[p], ty_of(f.kids[p])); }
+    }
+}
+
+// The name that n declares has a value nobody has sent, if it comes from an issuer: in a loop, a new one
+// each time.
+void giving_fresh(Giving g, Node n) {
+    if (n.binding_id > 0 && giving_issuer(g.c, n.kids[0])) { g.given.remove(int_to_str(n.binding_id)); }
+}
+
+void giving_branch(Giving g, Node n) {
+    g.last = new List<string>();
+    giving_walk(g, n.kids[0]);
+    List<string> sent = new List<string>();
+    if (let _f = giving_send(g.c, n.kids[0])) { sent = g.last; }
+    if (n.k == N_IF && n.n == 1) { giving_fresh(g, n); }
+    Map<int> before = g.given;
+    Map<int> after = new Map<int>();
+    bool through = false;
+    for (int i = 1; i < n.kids.len(); i += 1) {
+        Node part = n.kids[i];
+        g.given = giving_copy(before);
+        g.ended = false;
+        if (n.k == N_MATCH) {
+            // A refused send gave nothing up.
+            if (part.n != 1 && part.s == "Refused") {
+                for (int k = 0; k < sent.len(); k += 1) { g.given.remove(sent[k]); }
+            }
+            part = part.kids[part.kids.len() - 1];
+        }
+        giving_walk(g, part);
+        if (!g.ended) {
+            giving_join(after, g.given);
+            through = true;
+        }
+    }
+    if (n.k == N_IF && n.kids.len() == 2) {
+        giving_join(after, before);
+        through = true;
+    }
+    g.given = after;
+    g.ended = !through;
+}
+
+// The body runs again after itself, so it is walked again from what the first round may have sent.
+// A third round could add nothing: what is sent in the second was sent in the first.
+void giving_loop(Giving g, Node cond, Node body, Node? step) {
+    Map<int> out = giving_copy(g.given);
+    for (int round = 0; round < 2; round += 1) {
+        g.left.push(new Map<int>());
+        giving_walk(g, cond);
+        giving_join(out, g.given);
+        giving_walk(g, body);
+        if (g.ended) { g.given = new Map<int>(); }
+        giving_join(g.given, g.left[g.left.len() - 1]);
+        g.left.pop();
+        g.ended = false;
+        if (let s = step) { giving_walk(g, s); }
+        giving_join(g.given, out);
+        out = giving_copy(g.given);
+    }
+    g.given = out;
+}
+
+// Every send in the program that gives up a Secret or a host handle.
+void check_giving(Checker c, List<Node> decls) {
+    bool any = false;
+    for (int i = 0; i < decls.len(); i += 1) {
+        Node d = decls[i];
+        if (d.k != N_FN || d.s3 != "runtime") { continue; }
+        for (int p = 0; p < d.n; p += 1) { any = any || unlinear_move(c, ty_of(d.kids[p]), new Map<int>()) != ""; }
+    }
+    if (!any) { return; }
+    Map<int> keeps = giving_keeps(c, decls);
+    for (int k = 0; k < decls.len(); k += 1) {
+        Node f = decls[k];
+        if ((f.k == N_FN && f.s3 != "runtime") || f.k == N_TEST) {
+            Giving g = giving_of(c, f, keeps);
+            giving_walk(g, f.kids[f.kids.len() - 1]);
         }
     }
 }

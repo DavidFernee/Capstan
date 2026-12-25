@@ -105,7 +105,8 @@ put one back before the handler or method ends, on every path, unless the actor 
 - `Refused(credit, kept, why)`: nothing was queued. The credit comes back, and `kept` holds the
   message's linear arguments, each in a field with its parameter's name. The sender still has
   everything it would have copied. A `Reply<T>` is kept as `Reply<T>?`, which is `none` when
-  `reply_to` made it in this send (§5.3).
+  `reply_to` made it in this send (§5.3). A `Secret` or host handle is not in `kept`: the sender may use
+  its own name for it in the `Refused` case, and nowhere else after the send.
 
 `why` is the first of these that applies, so the same state always gives the same answer:
 
@@ -169,6 +170,7 @@ constructor. On every path to it, the checker requires that the actor's
 linear fields and locals are used up. The runtime then empties the mailbox, using up each linear value
 in it: credits go back to their links, a `Reply` is refused with `Stopped`, a `Link` is released, a
 `Budget` is given back, a host authority is closed and a `Secret` is wiped. Its timers are cancelled.
+Host handles and secrets that the actor's fields hold, directly or in an optional, are closed and wiped too.
 A refusal made here for a request that was still queued carries one hop fewer than that request did, as
 if a handler had refused it. So a requester can start again elsewhere, and the chain still ends.
 

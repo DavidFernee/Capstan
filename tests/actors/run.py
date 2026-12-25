@@ -78,6 +78,8 @@ def main():
                 status, text = run(compiler, [command, path, "-o", out_c])
                 if status != 1 or os.path.exists(out_c):
                     failures.append(f"{name}: {command} did not refuse it\n{text}")
+                    if os.path.exists(out_c):
+                        os.remove(out_c)
     if failures:
         print("\n".join(failures))
         return 1

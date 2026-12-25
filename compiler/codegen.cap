@@ -1776,8 +1776,14 @@ CSource? move_shape(Gen g, Type t) {
     return none;
 }
 
-// Does a value of type t hold a link, credit, reply or budget anywhere?
+// A Secret or a host handle, which moves although it lies in its owner's heap.
+bool is_owned_shape(Type t) { return t.k == TY_SECRET || (t.k == TY_HOST && t.name != "NetAddress"); }
+
+// Does a value of type t hold a link, credit, reply, budget, Secret or host handle that the
+// runtime can reach by following values that are never shared? It does not look inside a plain
+// struct, which can be part of a cycle; the checker lets no message hold one with such a value.
 bool holds_move(Gen g, Type t, Map<int> seen) {
+    if (is_owned_shape(t)) { return true; }
     if (let _m = move_shape(g, t)) { return true; }
     if (t.k == TY_OPT) { return holds_move(g, t.args[0], seen); }
     if (t.k != TY_ENUM && t.k != TY_STRUCT) { return false; }
@@ -1790,6 +1796,7 @@ bool holds_move(Gen g, Type t, Map<int> seen) {
             }
         }
     } else if (let st = g.c.structs.get(t.name)) {
+        if (st.n == 0) { return false; }
         for (int i = 0; i < st.kids.len(); i += 1) {
             if (holds_move(g, ty_of(st.kids[i]), seen)) { return true; }
         }
@@ -1815,7 +1822,7 @@ CSource shape_ref(Gen g, ShapeTable t, Type ty, bool whole) {
     if (ty.k == TY_OPT) { return shape_ref(g, t, ty.args[0], whole); }
     if (let m = move_shape(g, ty)) { return m; }
     if (is_text_shape(ty)) { return "CAP_SHAPE_OF_TEXT"; }
-    bool known = ty.k == TY_LIST || ty.k == TY_MAP || ty.k == TY_ENUM || ty.k == TY_STRUCT || (ty.k == TY_HOST && ty.name == "NetAddress");
+    bool known = ty.k == TY_LIST || ty.k == TY_MAP || ty.k == TY_ENUM || ty.k == TY_STRUCT || ty.k == TY_HOST || ty.k == TY_SECRET;
     if (!known) { return "CAP_SHAPE_NONE"; }
     string key = type_str(ty);
     if (!whole) { key = held_key(key); }
@@ -1862,6 +1869,12 @@ void shape_row(Gen g, ShapeTable t, ShapeTodo s) {
         return;
     } else if (is_text_shape(s.ty)) {
         t.rows.push("{CAP_SHAPE_TEXT, -1, 0, 0, 0, 0}");
+        return;
+    } else if (s.ty.k == TY_SECRET) {
+        t.rows.push("{CAP_SHAPE_SECRET, -1, 0, 0, 0, 1}");
+        return;
+    } else if (is_owned_shape(s.ty)) {
+        t.rows.push("{CAP_SHAPE_HANDLE, -1, 0, 0, 0, 1}");
         return;
     } else if (s.ty.k == TY_HOST) {
         t.rows.push("{CAP_SHAPE_ADDRESS, -1, 0, 0, 0, 0}");

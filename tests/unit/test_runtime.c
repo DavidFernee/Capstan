@@ -2826,6 +2826,9 @@ static void test_gc_quarantine(void) {
    is still stopped (CWE-416): by the program's normal exit if no collection follows (mode 0), and
    by a later forced collection once the quarantine has doubled (mode 1). */
 static void quarantine_stress_child(int mode) {
+    /* What earlier tests left is freed first: a large block of theirs in the quarantine would put off
+       the check this test waits for until as much again had been freed. */
+    cap_gc_collect();
     cap_gc.quarantine = 1;
     for (size_t i = 0; i < cap_gc.npages; i++) {
         CapPage *pg = cap_gc.pages[i];
@@ -3824,6 +3827,90 @@ static void test_many_messages(void) {
     msg_close();
 }
 
+/* A Secret and a host handle move: what the sender had is wiped or closed once the message is made, and
+   only then. */
+typedef struct { CapStr *key; CapHost *handle; } Moved;
+static const CapShapeField moved_fields[] = {{offsetof(Moved, key), -1, 1}, {offsetof(Moved, handle), -1, 2}};
+static const CapShape moved_shapes[] = {
+    {CAP_SHAPE_TEXT, -1, 0, 0, 0, 0}, {CAP_SHAPE_SECRET, -1, 0, 0, 0, 1}, {CAP_SHAPE_HANDLE, -1, 0, 0, 0, 1},
+    {CAP_SHAPE_RECORD, -1, sizeof(Moved), 0, 2, 1},
+};
+static const CapShapes moved_table = {moved_shapes, moved_fields, 4, 2};
+static Moved moving;
+static void msg_make_moved(void *arg) {
+    (void)arg;
+    moving.key = (CapStr *)cap_alloc_secret(sizeof(CapStr) + 6);
+    moving.key->len = 5;
+    memcpy(moving.key->data, "sesam", 5);
+    moving.handle = cap_host_new(CAP_HK_ENV);
+    moving.handle->fd = dup(1);
+    moving.handle->env_names = cap_str_new("HOME,PATH", 9);
+}
+static void msg_send_moved(void *arg) {
+    (void)arg;
+    mt.fits = cap_parcel_make(&moved_table, 3, &moving, mt.from, mt.to, &mt.parcel);
+}
+static void trigger_msg_dependent(void) { cap_heap_run(mt.from, msg_send_moved, NULL); }
+static void moved_end(int kind, void *v, void *arg) { (*(int *)arg) += kind == CAP_MOVE_SECRET ? 1 : 100; cap_close_one(kind, v, NULL); }
+
+static int moved_wipes;
+static void moved_wiped(const void *p, size_t n) {
+    moved_wipes++;
+    for (size_t i = 0; i < n; i++) if (((const volatile char *)p)[i]) moved_wipes = 100;
+}
+
+static void test_moved_values(void) {
+    msg_heaps((size_t)1 << 20, (size_t)1 << 20);
+    cap_heap_root(mt.from, (void **)&moving.key);
+    cap_heap_root(mt.from, (void **)&moving.handle);
+    cap_heap_run(mt.from, msg_make_moved, NULL);
+    int fd = moving.handle->fd;
+    /* Refused: nothing has moved. */
+    size_t quota = mt.to->max_heap;
+    mt.to->max_heap = 4096;
+    cap_heap_run(mt.from, msg_send_moved, NULL);
+    CHECK(mt.fits == CAP_TOO_LARGE && moving.key->len == 5 && memcmp(moving.key->data, "sesam", 5) == 0);
+    CHECK(moving.handle->fd == fd && moving.handle->status == 0);
+    mt.to->max_heap = quota;
+    cap_heap_run(mt.from, msg_send_moved, NULL);
+    CHECK(mt.fits == CAP_FITS && moving.key->len == 0 && memcmp(moving.key->data, "\0\0\0\0\0", 5) == 0);
+    CHECK(moving.handle->fd == -1 && moving.handle->status == CAP_HE_INVALID_CAPABILITY && fcntl(fd, F_GETFD) >= 0);
+    msg_take();
+    Moved *got = (Moved *)mt.got;
+    CHECK(got->key != moving.key && got->key->len == 5 && memcmp(got->key->data, "sesam", 5) == 0);
+    CHECK(got->handle != moving.handle && got->handle->fd == fd && got->handle->status == 0);
+    CHECK(cap_heap_holds(mt.to, (uintptr_t)got->handle->env_names) && memcmp(got->handle->env_names->data, "HOME,PATH", 9) == 0);
+    cap_heap_collect_at_rest(mt.to, 1);
+    CHECK(got->key->len == 5 && got->key->data[4] == 'm');
+    /* Closing the sender's old handle leaves the descriptor alone; ending the message closes it. */
+    cap_host_close(moving.handle);
+    CHECK(fcntl(fd, F_GETFD) >= 0);
+    int ended = 0;
+    cap_each_move(&moved_table, 3, got, moved_end, &ended);
+    CHECK(ended == 101 && got->key->len == 0 && fcntl(fd, F_GETFD) < 0);
+    /* The secret's own pages are wiped when the receiver drops it. */
+    cap_gc_test_secret_wipe_hook = moved_wiped;
+    moved_wipes = 0;
+    mt.got = NULL;
+    cap_heap_collect_at_rest(mt.to, 1);
+    CHECK(moved_wipes == 1 && mt.to->nlarge == 0);
+    cap_gc_test_secret_wipe_hook = NULL;
+    /* A message that is never handled. */
+    cap_heap_run(mt.from, msg_make_moved, NULL);
+    cap_heap_run(mt.from, msg_send_moved, NULL);
+    cap_each_move(&moved_table, 3, mt.parcel.root, cap_close_one, NULL);
+    cap_parcel_drop(&mt.parcel, mt.to);
+    CHECK(mt.to->reserved == 0 && mt.to->heap == 0);
+    /* A handle that refers to another is never copied. */
+    cap_heap_run(mt.from, msg_make_moved, NULL);
+    moving.handle->auth = moving.handle;
+    CHECK(expect_runtime_panic(trigger_msg_dependent));
+    close(moving.handle->fd);
+    moving.key = NULL;
+    moving.handle = NULL;
+    msg_close();
+}
+
 static void test_messages(void) {
     size_t limit = cap_gc.max_heap;
     CHECK(cap_heap_reserve((size_t)1 << 30));
@@ -3859,6 +3946,7 @@ static void test_messages(void) {
         msg_close();
     }
     test_many_messages();
+    test_moved_values();
     /* Long chains, and the three answers a sender can get. */
     msg_heaps((size_t)256 << 20, (size_t)128 << 20);
     int64_t n = 1000000;

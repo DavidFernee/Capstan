@@ -463,9 +463,18 @@ cap_walk_copy | m->index | nonheap | - | a message block: in no heap until cap_p
 cap_walk_copy | *field | nonheap | - | a message block: in no heap until cap_parcel_take, and young there, so it needs no card
 cap_walk_copy | h->auth | nonheap | - | a message block: in no heap until cap_parcel_take, and young there, so it needs no card
 cap_walk_copy | h->env_names | nonheap | - | a message block: in no heap until cap_parcel_take, and young there, so it needs no card
+cap_walk_copy | h->env_names | nonheap | - | a message block: in no heap until cap_parcel_take, and young there, so it needs no card
 cap_walk_copy | memcpy:to | nonheap | - | a message block: in no heap until cap_parcel_take, and young there, so it needs no card
 cap_walk_copy | memset:m | nonheap | - | a message block: in no heap until cap_parcel_take, and young there, so it needs no card
 cap_walk_copy | *field | nonheap | - | a message block: in no heap until cap_parcel_take, and young there, so it needs no card
+cap_secret_end | s->len | atomic | - | a secret's storage is never scanned
+cap_secret_end | cap_gc_wipe:s->data | atomic | - | a secret's storage is never scanned
+cap_walk_give_up | h->fd | scalar | - | a descriptor number of a handle being closed
+cap_walk_give_up | h->held_fd | scalar | - | a descriptor number of a handle being closed
+cap_walk_give_up | h->tmp_parent | scalar | - | a descriptor number of a handle being closed
+cap_walk_give_up | h->expect_fd | scalar | - | a flag of a handle being closed
+cap_walk_give_up | h->status | scalar | - | an error number of a handle being closed
+cap_parcel_make | w.blocks[].base | nonheap | - | the walk's table of blocks: calloc storage
 cap_parcel_make | w.blocks[].base | nonheap | - | the walk's table of blocks: calloc storage
 cap_parcel_make | w.blocks[].alloc_size | nonheap | - | the walk's table of blocks: calloc storage
 cap_parcel_make | out->root | nonheap | - | the parcel record, in the mailbox: not the collected heap
@@ -475,6 +484,7 @@ cap_parcel_make | out->nblocks | nonheap | - | the parcel record, in the mailbox
 cap_parcel_make | memset:&w | stack | - | the walk's own record
 cap_parcel_make | memset:out | nonheap | - | the parcel record, in the mailbox: not the collected heap
 cap_parcel_take | memset:p | nonheap | - | the parcel record, in the mailbox: not the collected heap
+cap_parcel_drop | cap_gc_wipe:p->blocks[].base | nonheap | - | wipes a message's secret pages, which joined no heap
 cap_parcel_drop | cap_gc_clear:p->blocks[].base | nonheap | - | clears a message block that joined no heap
 cap_parcel_drop | memset:p | nonheap | - | the parcel record, in the mailbox: not the collected heap
 cap_ready_add | a->status | nonheap | - | an actor's record: the runtime's own storage, in no heap

@@ -20,14 +20,21 @@
  *
  * A Link, Credit, Reply or Budget refers to a record of the runtime, which is in no heap. It moves:
  * the copy has the same word, and the sender has given up its own. Its shape is one of CAP_MOVE_*,
- * and `moves` says that a record holds one, itself or in a payload. */
+ * and `moves` says that a record holds one, itself or in a payload.
+ *
+ * A Secret or a host handle moves too, but it lies in its owner's heap, so it has a shape of its own.
+ * The receiver gets a copy, and what the sender had is wiped or made a closed handle. So there is
+ * never a second copy of a key, and never two handles on one descriptor. */
 
 enum {
     CAP_SHAPE_NONE = -1,
     CAP_MOVE_LINK = -2,
     CAP_MOVE_CREDIT = -3,
     CAP_MOVE_REPLY = -4,
-    CAP_MOVE_BUDGET = -5
+    CAP_MOVE_BUDGET = -5,
+    /* Not shapes of fields: what cap_each_move calls a value of the last two shapes below. */
+    CAP_MOVE_SECRET = -6,
+    CAP_MOVE_HANDLE = -7
 };
 
 enum {
@@ -37,7 +44,9 @@ enum {
     CAP_SHAPE_LIST,          /* any other list; elem is its elements' shape */
     CAP_SHAPE_MAP,           /* elem is the values' shape, or -1 for int and bool */
     CAP_SHAPE_RECORD,        /* a struct, an enum or a message: size bytes, and count fields from first */
-    CAP_SHAPE_ADDRESS        /* NetAddress */
+    CAP_SHAPE_ADDRESS,       /* NetAddress */
+    CAP_SHAPE_SECRET,        /* Secret: CapStr in secret storage */
+    CAP_SHAPE_HANDLE         /* any other host handle: CapHost */
 };
 
 typedef struct { int kind, elem; size_t size; int first, count, moves; } CapShape;
@@ -147,10 +156,11 @@ static size_t cap_walk_block(CapWalk *w, int plain) {
 static void cap_walk_add(CapWalk *w, const void *p, size_t size, int what, int shape, int plain) {
     if (w->too_large) return;
     if (size == 0 || size > CAP_MAX_LEN) cap_panic("invalid size in a message", "CWE-682", 0);
-    size_t room = (size + 15) & ~(size_t)15;             /* every copy is aligned as calloc aligns */
+    size_t unit = plain == 2 ? (size_t)CAP_PAGE_SIZE : 16;
+    size_t room = (size + unit - 1) & ~(unit - 1);       /* every copy is aligned as calloc aligns */
     if (room > w->limit || w->bytes > w->limit - room) { w->too_large = 1; return; }
     size_t block;
-    if (room > CAP_PARCEL_SMALL) {
+    if (room > CAP_PARCEL_SMALL || plain == 2) {         /* a secret has pages of its own, as in a heap */
         block = cap_walk_block(w, plain);
     } else {
         block = w->open[plain];
@@ -193,6 +203,16 @@ static void cap_walk_ref(CapWalk *w, const void *p, int shape) {
     case CAP_SHAPE_RECORD: size = s->size; break;
     case CAP_SHAPE_ADDRESS:
         cap_host_kind((CapHost *)p, CAP_HK_NET_ADDRESS);
+        size = sizeof(CapHost);
+        break;
+    case CAP_SHAPE_SECRET:
+        cap_walk_add(w, p, cap_rt_checked_string_bytes(((const CapStr *)p)->len, 1, 1, 0), CAP_COPY_OBJECT, shape, 2);
+        return;
+    case CAP_SHAPE_HANDLE:
+        /* One that depends on another handle would refer into the sender's heap. The checker sends
+           only handles straight from an issuer, which do not. */
+        if (((const CapHost *)p)->kind == CAP_HK_NET_ADDRESS || ((const CapHost *)p)->auth)
+            cap_panic("a message holds a handle that depends on another", "CWE-567", 0);
         size = sizeof(CapHost);
         break;
     default: cap_panic("unknown message shape", "CWE-682", 0);
@@ -243,6 +263,8 @@ static void cap_walk_children(CapWalk *w, size_t i) {
                      s->elem < 0 ? CAP_COPY_RAW : CAP_COPY_REFS, s->elem, s->elem < 0);
         cap_walk_add(w, m->hashes, cap_rt_checked_bytes(used, sizeof(uint64_t), 0, 0), CAP_COPY_RAW, -1, 1);
         cap_walk_add(w, m->index, cap_rt_checked_bytes((size_t)m->index_cap, sizeof(int64_t), 0, 0), CAP_COPY_RAW, -1, 1);
+    } else if (s->kind == CAP_SHAPE_HANDLE) {
+        cap_walk_ref(w, ((const CapHost *)c.from)->env_names, CAP_SHAPE_OF_TEXT);
     } else if (s->kind == CAP_SHAPE_RECORD) {
         for (int k = 0; k < s->count; k++) {
             const CapShapeField *f = cap_shape_field(w->table, s, k);
@@ -309,13 +331,38 @@ static void cap_walk_copy(const CapWalk *w, const CapCopy *c) {
         h->env_names = NULL;
         break;
     }
-    default: break;                  /* text refers to nothing */
+    case CAP_SHAPE_HANDLE: {
+        CapHost *h = (CapHost *)to;
+        h->env_names = (CapStr *)cap_walk_to(w, h->env_names);
+        break;
     }
+    default: break;                  /* text and a secret refer to nothing */
+    }
+}
+
+/* Nothing of a secret is left where it was; its length says so. */
+static void cap_secret_end(CapStr *s) {
+    cap_gc_wipe(s->data, (size_t)s->len);
+    s->len = 0;
+}
+
+/* The message has its own copy, so the sender's is given up: a secret is wiped, and a handle no longer
+   has the descriptors, which are the copy's. It reads as closed. */
+static void cap_walk_give_up(const CapWalk *w, const CapCopy *c) {
+    if (c->what != CAP_COPY_OBJECT) return;
+    int kind = cap_shape(w->table, c->shape)->kind;
+    if (kind == CAP_SHAPE_SECRET) cap_secret_end((CapStr *)(uintptr_t)c->from);
+    if (kind != CAP_SHAPE_HANDLE) return;
+    CapHost *h = (CapHost *)(uintptr_t)c->from;
+    h->fd = h->held_fd = h->tmp_parent = -1;
+    h->expect_fd = false;
+    h->status = CAP_HE_INVALID_CAPABILITY;
 }
 
 /* Copies the message whose record is at `record` (of the given shape; the record itself need not be
    in a heap) out of `from`, for the actor whose heap is `to`. CAP_FITS, with the room promised in
-   `to`; or why there is none, with nothing promised and nothing left behind. */
+   `to` and what moves given up in `from`; or why there is none, with nothing promised, changed or
+   left behind. */
 static int cap_parcel_make(const CapShapes *table, int shape, const void *record, CapHeap *from, CapHeap *to, CapParcel *out) {
     CapWalk w;
     memset(&w, 0, sizeof w);
@@ -331,10 +378,16 @@ static int cap_parcel_make(const CapShapes *table, int shape, const void *record
     memset(out, 0, sizeof *out);
     if (fits == CAP_FITS) {
         for (size_t b = 0; b < w.nblocks; b++) {
-            w.blocks[b].base = (char *)cap_gc_meta(w.blocks[b].size);
+            if (w.blocks[b].atomic == 2) {
+                w.blocks[b].base = (char *)mmap(NULL, w.blocks[b].size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+                if (w.blocks[b].base == MAP_FAILED) cap_gc_oom();
+            } else {
+                w.blocks[b].base = (char *)cap_gc_meta(w.blocks[b].size);
+            }
             w.blocks[b].alloc_size = w.blocks[b].size;
         }
         for (size_t i = 0; i < w.n; i++) cap_walk_copy(&w, &w.copies[i]);
+        for (size_t i = 0; i < w.n; i++) cap_walk_give_up(&w, &w.copies[i]);
         out->root = w.blocks[w.copies[0].block].base + w.copies[0].at;
         out->bytes = w.bytes;
         out->blocks = w.blocks;
@@ -361,6 +414,11 @@ static void *cap_parcel_take(CapParcel *p, CapHeap *to) {
 static void cap_parcel_drop(CapParcel *p, CapHeap *to) {
     cap_heap_unpromise(to, p->bytes);
     for (size_t b = 0; b < p->nblocks; b++) {
+        if (p->blocks[b].atomic == 2) {
+            cap_gc_wipe(p->blocks[b].base, p->blocks[b].size);
+            if (munmap(p->blocks[b].base, p->blocks[b].size) != 0) cap_panic("unable to release wiped secret mapping", "CWE-244", 0);
+            continue;
+        }
         cap_gc_clear(p->blocks[b].base, p->blocks[b].size);
         free(p->blocks[b].base);
     }
@@ -806,7 +864,7 @@ static void cap_reply_refuse(CapReply *r, int64_t why, int64_t hops) {
 
 typedef struct { const void *p; int shape; } CapHeld;
 
-/* Calls `each` on every Link, Credit, Reply and Budget in the record. The payload of an enum can
+/* Calls `each` on every Link, Credit, Reply, Budget, Secret and host handle in the record. The payload of an enum can
    nest without limit, so this keeps a list (CWE-674). */
 static void cap_each_move(const CapShapes *t, int shape, const void *record,
                           void (*each)(int kind, void *value, void *arg), void *arg) {
@@ -824,7 +882,10 @@ static void cap_each_move(const CapShapes *t, int shape, const void *record,
             void *v = *(void *const *)((const char *)h.p + f->at);
             if (!v || f->shape == CAP_SHAPE_NONE) continue;
             if (f->shape < 0) { each(f->shape, v, arg); continue; }
-            if (!cap_shape(t, f->shape)->moves) continue;
+            const CapShape *in = cap_shape(t, f->shape);
+            if (in->kind == CAP_SHAPE_SECRET) { each(CAP_MOVE_SECRET, v, arg); continue; }
+            if (in->kind == CAP_SHAPE_HANDLE) { each(CAP_MOVE_HANDLE, v, arg); continue; }
+            if (!in->moves) continue;
             if (n == cap) {
                 size_t nc = cap_gc_checked_mul(cap, 2);
                 CapHeld *nh = (CapHeld *)cap_gc_meta_array(nc, sizeof(CapHeld));
@@ -855,6 +916,13 @@ static void cap_moved_one(int kind, void *v, void *arg) {
 
 typedef struct { int64_t why, hops; } CapUseUp;
 
+/* Ends a Secret or a host handle, which its holder may keep to the end. */
+static void cap_close_one(int kind, void *v, void *arg) {
+    (void)arg;
+    if (kind == CAP_MOVE_SECRET) cap_secret_end((CapStr *)v);
+    if (kind == CAP_MOVE_HANDLE) cap_host_close((CapHost *)v);
+}
+
 /* Uses a value up as its holder would have had to (6.2). */
 static void cap_use_up_one(int kind, void *v, void *arg) {
     const CapUseUp *u = (const CapUseUp *)arg;
@@ -862,6 +930,7 @@ static void cap_use_up_one(int kind, void *v, void *arg) {
     else if (kind == CAP_MOVE_CREDIT) cap_credit_return((CapLink *)v);
     else if (kind == CAP_MOVE_REPLY) cap_reply_refuse((CapReply *)v, u->why, u->hops);
     else if (kind == CAP_MOVE_BUDGET) cap_budget_give_back((CapBudget *)v);
+    else cap_close_one(kind, v, NULL);
 }
 
 static void cap_use_up(const CapShapes *t, int shape, const void *record, int64_t why, int64_t hops) {
@@ -1044,7 +1113,8 @@ static void cap_set_exit_status(int64_t status, int64_t loc) {
 /* ---- the scheduler ---- */
 
 /* 6.2. `holds`: the actor did not call stop(), so its fields still hold what they held. One that did
-   has used them up, and what is left in them must not be used again. */
+   has used up its linear values, and what is left of those must not be used again; its secrets and
+   handles are ended here either way. */
 static void cap_actor_stop(CapActor *a, int holds) {
     CAP_TRACE("sched: %s#%llu %s\n", a->type->name, (unsigned long long)a->id, holds ? "is out of reach and stops" : "stops");
     CapMessage *m = a->head;
@@ -1064,6 +1134,7 @@ static void cap_actor_stop(CapActor *a, int holds) {
         m = next;
     }
     if (holds) cap_use_up(a->type->table, a->type->shape, a->self, CAP_ANSWER_STOPPED, 0);
+    else cap_each_move(a->type->table, a->type->shape, a->self, cap_close_one, NULL);
     if (a->notices) cap_panic("a stopped actor still waits for a credit", "CWE-416", 0);
     for (int64_t i = 0; a->waiting && i < a->type->replies; i++) {
         if (a->slots[i].room) cap_heap_unpromise(a->heap, a->slots[i].room);

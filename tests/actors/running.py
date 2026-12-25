@@ -43,7 +43,7 @@ MUTANTS = (
 
 def run(args, env=None, stdin=None):
     p = subprocess.run(args, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, check=False,
-                       timeout=300, env={**os.environ, **(env or {})}, stdin=stdin)
+                       timeout=300, env={**os.environ, "CAPSTAN_TEST_TOKEN": "open sesame", **(env or {})}, stdin=stdin)
     return p.returncode, p.stdout
 
 

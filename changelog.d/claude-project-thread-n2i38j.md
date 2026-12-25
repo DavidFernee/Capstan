@@ -7,8 +7,7 @@
 - Concurrency A10: links, credits and replies. In a program with actors, a message is sent only by
   using up a linear `Credit<A>` taken from a `Link<A>`, and its outcome must be matched, so an
   overfull mailbox and an ignored refusal cannot be written. `Reply<T>` is answered or refused exactly
-  once. Actors may hold linear values in fields, and `stop()` requires that none are left. A message
-  cannot carry a host handle or a `Secret` yet. `notify()` says whether it could ask, and that may not
+  once. Actors may hold linear values in fields, and `stop()` requires that none are left. `notify()` says whether it could ask, and that may not
   be ignored.
 - Concurrency A11 and A8: budgets, spawns and what only actor Main may do. `spawn A(args) with budget`
   uses up a linear `Budget`, which only the program makes, and its outcome must be matched, so a program
@@ -30,3 +29,6 @@
   a report. An actor that nothing can reach any more is stopped and its memory reused.
   `CAPSTAN_SCHED_SEED` tries other orders of messages, and repeats them exactly. The runtime is tested
   against the reference machine. The native backend refuses actors for now.
+- Concurrency: a message, a spawn or an answer may carry a `Secret` or a host handle when the compiler
+  can see every name the sender has for it, and refuses any use of one after the send. The sender's
+  copy of a secret is wiped, and its handle is left closed.
