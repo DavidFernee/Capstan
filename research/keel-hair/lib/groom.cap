@@ -6,7 +6,7 @@
 //
 // A few hundred locks are elastic rods (lib/rod). Each hair follows the three nearest on its own side of a parting, is drawn towards
 // its neighbours as far as wet, wax or salt draw it, and turns round its lock as its curl does under the pull there (lib/curl).
-export struct Strands_ { List<int> mixed;List<int> lies;int ended;List<int> from;List<int> p;List<int> tint;List<int> kind; int many(){return self.from.len()-1;} }   // p: x y z, 1/256 mm; tint: a number for each hair; kind: 0 hair, 1 a tie, STRAY_HAIR one that is not in the tie, and lib/beard's; lies: how far out in its lock a hair is, 0 to 1024, where that is known, or -1; mixed: percent grey of the braid or loc that a hair is worked into, or -1; ended: how many were cut short, having no way round the body
+export struct Strands_ { int greyed;List<int> mixed;List<int> lies;int ended;List<int> from;List<int> p;List<int> tint;List<int> kind; int many(){return self.from.len()-1;} }   // p: x y z, 1/256 mm; tint: a number for each hair; kind: 0 hair, 1 a tie, STRAY_HAIR one that is not in the tie, and lib/beard's; lies: how far out in its lock a hair is, 0 to 1024, where that is known, or -1; greyed: percent of all of them that are; mixed: percent grey of the braid or loc that a hair is worked into, or -1; ended: how many were cut short, having no way round the body
 export const int STRAY_HAIR=-1;            // a kind of hair: of a tied head, but too short for the tie or worked loose from it
 export struct Tie { P3 at_;P3 way;Rod? rope;List<P3> line;int wide;int hairs;int round_;int along; }                   // line: a rope's middle, 1/16 mm, from where it is joined
 export opaque struct Hairdo {
@@ -199,7 +199,7 @@ List<Rod> blended(Hairdo d){
 const int JOINT_PLACES=6;
 struct Turning { List<int> nx;List<int> ny;List<int> nz;List<int> bx;List<int> by;List<int> bz;List<int> phase;List<int> wide; }      // by lock and joint
 Strands_ grow_out(Hairdo d,int apart,int seed){
-    Skull k=d.on;Haircut s=d.as_;Head_ h=d.is_;Fibre f=d.f;Curl curl=d.curl;Strands_ o=new Strands_{mixed:new List<int>(),lies:new List<int>(),ended:0,from:new List<int>(),p:new List<int>(),tint:new List<int>(),kind:new List<int>()};o.from.push(0);
+    Skull k=d.on;Haircut s=d.as_;Head_ h=d.is_;Fibre f=d.f;Curl curl=d.curl;Strands_ o=new Strands_{greyed:h.of.greyed,mixed:new List<int>(),lies:new List<int>(),ended:0,from:new List<int>(),p:new List<int>(),tint:new List<int>(),kind:new List<int>()};o.from.push(0);
     List<Root> l=roots(k,apart,seed);int dt=d.k.step;int k2=f.spring();int frizz=h.frizzed();int charge=h.charged();int wax=h.clumped();int type_=h.of.curl;
     // Frames that do not twist, and the turning of the curl, down every lock.
     int M=MOST_JOINTS;int nl=d.lock_.len();Turning t=new Turning{nx:zeros(nl*M),ny:zeros(nl*M),nz:zeros(nl*M),bx:zeros(nl*M),by:zeros(nl*M),bz:zeros(nl*M),phase:zeros(nl*M),wide:zeros(nl*M)};

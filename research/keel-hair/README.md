@@ -62,7 +62,7 @@ Nothing in those is changed. This library draws the hair in place of #1219's whe
 
 *`onto/heads.cap`, by the light tracer of `research/keel-athletes`: twelve people from their numbers alone, aged 20 to 65. Nobody chose their styles.*
 
-A drawn ribbon stands for several hairs, so a white one is not all white, and a braid or loc has one tone all through. That needs a camera that mixes grey into a hair's colour by its share. The one at `05c7d479` picks white or not afresh along each hair, which makes braids sparkle; `hair_look` in its `lib/paints.cap` has to mix instead, and did for this picture.
+A drawn ribbon stands for several hairs, so a white one is not all white, and a braid or loc has one tone all through. That needs a camera that mixes grey into a hair's colour by its share. `hair_look` in their `lib/paints.cap` does so from after `05c7d479`; before that it picked white or not afresh along each hair, and braids sparkled.
 
 The hair does not need #1219's people. `onto/any_head` takes any head and body as triangles, with the heights of its chin, mouth, nose and crown, and where its hairline runs. `onto/athlete` does that for the people of `research/keel-athletes`, whose head is Keel's shared one (`research/keel-visage`, #1367):
 
@@ -79,6 +79,8 @@ camera.stand(hair_on(k,sculptor,h.cut_,h.is_,h.rgb,seed,p3(0,0,0)));
 ```
 
 `onto/picker.cap` gives a style, one of the eight types of hair, a colour, and how much of it is grey. How often each comes up is judged, not taken from a survey. Skin leans the odds and settles nothing: over 4,000 people (`onto/picks.cap`) every type of hair turns up on the fairest and the darkest skin, there are 89 cuts and 2,300 different heads of hair, the commonest cut is on 142 people, and nobody is grey before 27.
+
+For a film, keep one `Hairdo`, step it with `moved` and `live`, and stand `ribbons_of(d.grown(130,seed),sculptor,rgb,seed)` for each picture, with the same seed. The fashion library (#1361) swings its runners' ponytails so.
 
 It keeps the hairline that their own face has, and hangs as it should from a head that is turned, bowed or leaned. All 187 named styles can be asked for; brows, lashes and beards are still theirs. `sources.sh` lists the files as `ONTO`, to go after their `PHOTO`; `MORE` has what only `fits` and the catalogue's numbers need.
 
