@@ -257,6 +257,12 @@ They also found a fault in `render/light.cap` from #1222: `Roots.of` gave sixtee
 
 In the checks no two come nearer than 2.8 metres, side to side, and the line is never more than 6.4 metres deep. The trot, canter and gallop are at 3.7, 6.6 and 11 m/s and follow one another within ten seconds, so that all can be seen; at Beersheba they took far longer. Those speeds, where the shells fall, how the bursts look and how far each horse swerves are supposed.
 
+### Three lines
+
+![Three lines at the gallop, 300 yards apart](images/waler-lines.jpg)
+
+`programs/horse_lines.cap` puts three lines one behind another at the distance they rode, through a long lens from 22 metres up (`in_lines` in `animal/charge`). Lines two and three come on at the paces of the first. The troop has twelve horses, so the same twelve come round again, each at another moment of its stride. The air is clearer than in the other pictures, or the third line could not be seen; how clear it was is supposed. What happens to one line does not reach the next.
+
 ### The trench
 
 ![The line jumps a trench](images/waler-trench.jpg)
@@ -270,17 +276,17 @@ The front and main trenches at Beersheba were jumped, and were not wired (Austra
 
 The ground has a real hole in it: walls, a broken edge, its own shadow, and the earth thrown up along both sides (`Cut` in `render/land`). In the checks every hoof is held against that ground as it is drawn and clears it by at least 10 centimetres. `programs/horse_jump.cap` lists the jumps in figures.
 
-That the forefeet land one after the other and the hind feet after them, and that over water a horse's arc is flat, are published (Wikipedia, *Jumping (horse)*; St George and others 2021). The trench's size is supposed, 1.5 metres wide and 1.45 deep, since none was found; so are the banks, how high the body rises, how much it tips, and how the legs fold.
+That the forefeet land one after the other and the hind feet after them, and that over water a horse's arc is flat, are published (Wikipedia, *Jumping (horse)*; St George and others 2021). The trench is one of the main ones: 4 feet wide and 8 deep, which is Allenby's despatch; the Wikipedia article that quotes it also gives 10 deep. (Until 25 December it was guessed, 1.5 metres wide and 1.45 deep.) Those in front of it were shallow, and no size for them was found. Supposed are the banks, how high the body rises, how much it tips, and how the legs fold.
 
 | | |
 |---|---|
 | Five yards from horse to horse | historynet.com; City of Parramatta says 5 metres |
-| Three lines, 300 yards apart; about 800 men | historynet.com. Not drawn yet: one line only |
+| Three lines, 300 yards apart; about 800 men | historynet.com. Wikipedia says 300 to 500 yards. `programs/horse_lines.cap` draws all three, 300 apart, as many to a line as it is told up to 40 |
 | 4.30 pm, 31 October 1917 | 12th Light Horse Regiment's report, Australian War Memorial |
 | Sun 4 degrees up, bearing 251 | Worked out for 31.24 N 34.79 E, taking clocks as two hours ahead of Greenwich |
 | Riding north-west | The attack came from the south-east (Australian War Memorial) |
 | 11 m/s | Supposed. No recorded speed was found |
-| Bare level ground, thin cloud | Supposed |
+| Level ground, thin cloud | Supposed. The real course was "a long, slight slope which was bare of cover" (lighthorse.org.au) |
 
 ## Known faults
 
@@ -289,13 +295,14 @@ That the forefeet land one after the other and the hind feet after them, and tha
 - Horses do not stumble, fall, get hit or refuse. A bolting horse and the line in the charge change gait and steer; others keep one pace on a straight line. The ground is level but for the trench, and nobody is in it.
 - To graze, a horse sets one forefoot forward and the other back, which lets its shoulders down, and bends its neck to the ground: four seconds down and nearly five up, which is supposed and not timed from a horse. A horse finishes grazing before it does its trick. No grass is pulled, and the horse does not step on as it goes.
 - Manes and tails settle to a shape at each moment, under weight and the wind of going. They are not simulated through time, so they do not swing on after a stop. The dust is made to look right and is not calculated.
-- A portrait takes about 14 seconds on one core, and a frame of eight horses in line about 21. Far too slow for 800.
-- Native x86-64 only. The C back end and the repository's full suite were not run.
+- A portrait takes about 14 seconds on one core. Horses far off are now built of pieces no finer than the picture can show, so 108 in three lines take about a minute. Still far too slow for 800 moving.
+- Shroud saves no picture of more than four megabytes before packing, so none here can be wider than 1364 at 16 to 9.
+- The repository's full suite was not run.
 
 ## Sources
 
 - Needs, read on 25 December as extracts and not in full: water a day, load, and hours without it, awm.gov.au/encyclopedia/horses; swallows, Colin, as given in *Stable Management and Exercise*; chews, *Animals* 15 (2025) 2273 and the EquiWatch study; dung, horseandhound.co.uk and ranvet.com.au; flies, Christensen and others, *Appl. Anim. Behav. Sci.* (2022), and the University of Minnesota's trial of fly protectants (2018); heat, New Mexico State University B-711, thehorse.com, and *Fluid and electrolyte balance in endurance horses*, PubMed 9561693.
-- Jumping, read on 25 December as extracts and not in full: a 4.5 metre water jump at 7.6 m/s, Clayton, Colborne and Burns (1996); arcs over three kinds of fence, St George and others (2021), clok.uclan.ac.uk/38333; the trenches, awmlondon.gov.au/battles/beersheba and awm.gov.au/articles/encyclopedia/beersheba.
+- Jumping, read on 25 December as extracts and not in full: a 4.5 metre water jump at 7.6 m/s, Clayton, Colborne and Burns (1996); arcs over three kinds of fence, St George and others (2021), clok.uclan.ac.uk/38333; the trenches, awmlondon.gov.au/battles/beersheba and awm.gov.au/articles/encyclopedia/beersheba; their size and how far apart the lines were, en.wikipedia.org/wiki/Battle_of_Beersheba_(1917), and the slope, lighthorse.org.au, as page summaries.
 Read on 24 December 2026, some through search extracts and page summaries.
 
 - Strides a second: Minetti and others, *J. Exp. Biol.* 202 (1999) 2329. Feet at the gallop: Witte and others, *J. Exp. Biol.* 209 (2006) 4389.

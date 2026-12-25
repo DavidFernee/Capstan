@@ -7,6 +7,9 @@
 // away from it, the nervous further; a horse pushed over pushes the next, so that no two come together.
 export struct Burst { int ms;int x;int z;int loud; }                               // when it bursts; how far ahead of the line's front then, mm; how far along the line; and how loud, 0 to 1000
 export const int LEAD=4000;const int ABREAST=4572;const int LASTS=1700;const int ROOM=2050;      // LEAD: ms the horses go before the first moment that is shown; ROOM: the least from horse to horse, mm
+// Lines one behind another: 300 to 500 yards from one to the next, five yards from horse to horse (Wikipedia, "Battle of Beersheba"). The main trenches were four
+// feet wide, and eight deep by Allenby's despatch or ten by the same article; those in front of them were shallow, and no size for them was found.
+export const int BEHIND=274320;export const int TRENCH_WIDE=1219;export const int TRENCH_DEEP=2438;
 export struct Charge { Mob m;List<Burst> shells;List<Ditch> cross;
     // How far the front of the line has come by a moment, mm.
     int front(int ms){return front_at(ms);}
@@ -40,3 +43,10 @@ export Charge crossing(List<int> who,List<Burst> shells,List<Ditch> cross,Roots 
     for(int i=0;i<n;i+=1){joins_(c,i,plans[i]);}return c;}
 void joins_(Charge c,int i,Plan p){Horse h=c.m.h[i];Nature q=h.nature;Life l=charging(q,24);c.m.lives_as(l);int began=l.clock-LEAD;c.m.goes(i,jolted_(c,i,q,follows(h,l.shown(q,0,began),began,p,5000)));}
 Run jolted_(Charge c,int i,Nature q,Run r){for(int k=0;k<c.shells.len();k+=1){Burst s=c.shells[k];int dz=s.z-c.m.z[i];int side=1;if(dz<0){side=-1;}int by=m_clamp((1000-m_max(m_abs(dz)-2000,0)/26)*(1300-q.heart)/650*s.loud/1000,0,1000);if(by>80){r.jolts.push(new Jolt{at_:s.ms+LEAD+240-q.nerve*11/100,by:by,side:side});}}return r;}
+// Several lines, the first with its shells and its trenches and the rest coming on behind at the same paces, so far from each to the next, mm. One mob holds them all, the
+// first line's horses first. who: the horses of each line, one line after another; many: how many to a line. What happens to one line does not reach the next.
+export Charge in_lines(List<int> who,int many,int apart,List<Burst> shells,List<Ditch> cross,Roots root){Charge all=new Charge{m:mob(),shells:shells,cross:cross};int lines=who.len()/m_max(many,1);
+    for(int k=0;k<lines;k+=1){List<int> own=new List<int>();for(int i=0;i<many;i+=1){own.push(who[k*many+i]);}
+        List<Burst> near_=new List<Burst>();List<Ditch> way=new List<Ditch>();if(k==0){near_=shells;way=cross;}falls_in_(all.m,crossing(own,near_,way,root).m,k*many,k*apart);}
+    return all;}
+void falls_in_(Mob all,Mob line,int first,int back){for(int i=0;i<line.h.len();i+=1){all.add(line.h[i],back,line.z[i]+some(first+i,9,700)*m_min(first,1),0);all.lives_as(line.lives[i]);all.goes(first+i,line.runs[line.ran[i]]);}}

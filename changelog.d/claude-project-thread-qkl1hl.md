@@ -3,3 +3,5 @@
   four years, is refused. Experimental; sizes are by eye.
 - Road to Beersheba (`research/keel-maps`): the Imperial Camel Corps' camels lie in rows at Magdhaba and Rafa, and the brigade is on the
   map of Beersheba, where the histories place it. Nobody rides one yet.
+- Keel's Walers (`research/keel-twin/HORSES.md`): the charge can be drawn in its three lines, 300 yards apart, and the trench they jump has
+  the size Allenby's despatch gives. Distant horses are built more coarsely, so a picture of a hundred takes about a minute.

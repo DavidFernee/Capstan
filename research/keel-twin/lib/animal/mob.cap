@@ -58,8 +58,10 @@ export struct Mob { List<Horse> h;List<int> x;List<int> z;List<int> start;List<R
             int shy=near*m_max(n.nerve-550,0)/450*n.spell(22,ms,4300,2300,700)/1000;m.turn-=side*shy*7*182/1000;m.neck+=shy*4*182/1000;m.white=m_max(m.white,shy);
             int see=near*m_max(n.wonder-450,0)/550*n.spell(23,ms,4700,2100,700)/1000;m.turn+=side*see*13*182/1000;if(side>0){m.near_ear=m.near_ear*(1000-see)/1000+330*see/1000;}else{m.off_ear=m.off_ear*(1000-see)/1000+330*see/1000;}}
         m.turn=m_clamp(m.turn,-42*182,42*182);return m;}
+    // fine: how large the pieces of skin are nine metres off, mm. They stop growing at 26 mm, and go on only when they are a seventh of
+    // that rate, which is 37 metres off for a fine of 40; never past 90. A long lens wants a smaller fine.
     Scene at_(Speed v,int ms,P3 eye,Roots root,int fine){Scene all=empty_scene();self.seats=new List<Rider>();self.frames=new List<int>();self.flow=new List<int>();
-        for(int i=0;i<self.h.len();i+=1){Horse h=self.h[i];Speed u=self.at_speed(i,v);Spot o=self.where(i,ms);Bones b=self.bones(i,u,ms);P3 me=self.set_(i,p3(o.x,0,o.z));int far=m_len(p3(me.x-eye.x,0,me.z-eye.z));int cell=m_clamp(far*fine/9000,11,26);int locks=m_clamp(1500000/m_max(far,1),45,420);
+        for(int i=0;i<self.h.len();i+=1){Horse h=self.h[i];Speed u=self.at_speed(i,v);Spot o=self.where(i,ms);Bones b=self.bones(i,u,ms);P3 me=self.set_(i,p3(o.x,0,o.z));int far=m_len(p3(me.x-eye.x,0,me.z-eye.z));int cell=m_clamp(far*fine/9000,11,m_max(26,m_min(far*fine/57000,90)));int locks=m_clamp(1500000/m_max(far,1),45,420);
             Bones after=self.bones(i,u,ms+self.shutter/1000);P3 go=p3(0,0,0);if(self.shutter>0&&self.away_(i,ms)){Spot e=self.where(i,ms+self.shutter/1000);go=p_sub(p_sub(self.set_(i,p3(e.x,0,e.z)),me),self.pan);}
             Portrait p=bodied_moving(h,b,after,cell,locks,root);int first=all.pos.len()/3;Scene s=p.s;int c=cos_fine(self.face[i]+o.face);int n=sin_fine(self.face[i]+o.face);self.frames.push(all.tri.len()/3);for(int k=0;k<6;k+=1){self.frames.push(p.frame[k]);}self.frames.push(c);self.frames.push(n);for(int k=6;k<6+WORKED;k+=1){self.frames.push(p.frame[k]);}
             for(int k=0;k<s.pos.len();k+=3){P3 q=self.set_at(i,o,p3(s.pos[k],s.pos[k+1],s.pos[k+2]));all.pos.push(q.x);all.pos.push(q.y);all.pos.push(q.z);
