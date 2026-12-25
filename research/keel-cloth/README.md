@@ -158,9 +158,15 @@ Gider measured weight, bending, shear and drape of 185 commercial fabrics. Every
 | | Correlation with the laboratory | Mean miss, points of 100 |
 |---|---|---|
 | Before | 0.71 | 24 |
-| Now | 0.88 | 7 |
+| Now | 0.87 | 10 |
 
-(Run by hand with the C back end before the last small changes to stretch and step length; `programs/checks.cap` repeats ten of them.) What was wrong before: solved once a millisecond, a light cloth could be no stiffer out of square than about 16 N/m, whatever its figures said, where real cloth is 13 to 400. Now each cloth takes two or three steps to the millisecond, and the part that is left is known and taken off beforehand.
+(Run by hand with the C back end; `programs/checks.cap` repeats ten of them.) What was wrong before: solved once a millisecond, a light cloth could be no stiffer out of square than about 16 N/m, whatever its figures said, where real cloth is 13 to 400. Now each cloth takes two or three steps to the millisecond, and the part that is left is known and taken off beforehand.
+
+Clothes are smoothed down as they are put on, so nothing sticks until they are straight; tunics, coats and bodices are pressed to the shape they were cut in, and hems are stiffened.
+
+![Fourteen cloths in one colour](images/cloths.jpg)
+
+`programs/swatches.cap` shows every cloth in one colour over one stand, so that only the cloth tells one from another. An edge has the cloth's real thickness, twice over at a hem, and stitches sink deeper into thicker cloth. Linen, duck and denim have thick and thin places along their threads, felted wool is cloudy, velvet is dark looked straight into and bright along its sides, and light comes through thin cloth.
 
 Sources:
 
@@ -179,8 +185,8 @@ After `make native`: `research/keel-cloth/check.sh`.
 | Fall through air in a quarter of a second | 255 mm; theory 264 |
 | Lean in a steady stream, denim and duck, 3 to 4.5 m/s | Within 1.3 degrees of theory |
 | Panels held by both sides, sagging only by going out of square, three cloths | Within an eighth of theory. It had been up to nineteen times too much |
-| Drape of ten commercial fabrics on Cusick's drapemeter, from their measured weight, bending and shear alone | 5 points of 100 from the laboratory in the mean |
-| Bent double and let hang | Cotton poplin keeps a crease of about 6 mm, wool serge 0.6 mm |
+| Drape of ten commercial fabrics on Cusick's drapemeter, from their measured weight, bending and shear alone | 6 points of 100 from the laboratory in the mean, 20 at most |
+| Bent double and let hang | Cotton poplin keeps a crease of 6.6 mm, wool serge 0.5 mm |
 | Water: caught against held, dripped and dried | Equal to the microgram |
 | Eleven garments, walking in a gale and then drenched, seen from eight sides | No covered part of the body shows, in 497,212 places |
 | Four outfits of two and three garments, walking in a gale | Nothing shows in front of a garment worn over it, in 556,860 places. The drawing had to correct about 1% of them |
@@ -194,7 +200,7 @@ After `make native`: `research/keel-cloth/check.sh`.
 
 | Buttons: a jacket on a walker, done up, three undone, done up again | Edges 4 mm apart; 89 at the throat; 4 |
 | Headcloth on four heads | Held about 6 mm off the scalp |
-| Two robes in a gale: threads passing through another fold | 972; 6,637 when folds may pass. It was 645 before cloth had its real stiffness out of square |
+| Two robes in a gale: threads passing through another fold | 1,115; 6,182 when folds may pass. It was 645 before cloth had its real stiffness out of square |
 | Sweat: taken up against held, dried and dripped | Equal within a thousandth |
 | A week unwashed; then washed | More dust and grease, at collar most; salt falls to a fiftieth |
 | Twelve riders mounting | The ball of each foot within 12 mm of its iron; their legs go round the horse, with at most 45 mm of soft thigh against it for a moment, and never through themselves; no joint moves more than 49 mm in a hundredth of a second |
@@ -205,8 +211,10 @@ After `make native`: `research/keel-cloth/check.sh`.
 
 - **Only some of the fabric figures are measured.** Shear and inner friction of the cotton, linen, silk and wool cloths follow the published means below. Jersey, viscose, velvet, knitted wool, oilskin and wool coating, and every figure for stretch, wind, water and thickness, are still typical values from general knowledge.
 - **The drape figures were read through a tool that summarises a page,** not copied from the thesis by hand. Check a number against the thesis before relying on it.
-- **Stiff fabrics come out a little too stiff:** of 59 fabrics the worst misses are 15 to 30 points, nearly all of them too high.
+- **Stiff fabrics come out a little too stiff:** of 59 fabrics fourteen miss by 15 to 38 points, every one of them too stiff.
 - **Creases do not fall out with time, damp or ironing.** Published work says they do, sooner in wool and silk than in cotton.
+- **Plain light cloths are alike from a distance:** poplin, viscose and serge in one colour differ in how they fall and shine, and little else, until their threads can be seen. How uneven, cloudy or shiny each cloth is was set by eye.
+- **A headcloth worn over a thick cloak** bunches at the sides of the head; the fronts of one or two tunics still swing open below the belt; and a small dark speck shows at the knee of some breeches.
 - **A loose jumper tucked into a skirt makes the skirt stand out at the waist.**
 - **Slow.** On one processor core, through the C back end, a uniform is cut, hung and drawn in 3 to 5 seconds; it was about 14 before the wearer was measured once instead of at every stitch. The native compiler's code takes about twice as long. This is not for live display.
 - **The show-through check looks for an inner garment in front of an outer one.** It cannot see a gap where the outer garment is missing altogether; the sheets were looked over by eye for those.
