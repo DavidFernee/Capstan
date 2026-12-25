@@ -1,4 +1,4 @@
-// What can be measured of the instruments and of the hands on them, measured.     instrument_checks PART          0 the shanty, 1 the reeds, 2 the piano's strings
+// What can be measured of the instruments, of a line, and of the hands on them, measured.     instrument_checks PART          0 the shanty, 1 the reeds, 2 the piano's strings, 3 a line in the hands
 struct Tally_ { int good;int bad;
     void that(bool ok,string what){if(ok){self.good+=1;println("PASS: "+what);}else{self.bad+=1;println("FAIL: "+what);}}
 }
@@ -17,8 +17,8 @@ void playing(Tally_ t){
 void reeds(Tally_ t){
     // Every note of the shanty, tried at the pressure it is tuned for.
     Piece_ m=shanty(100);List<int> had=new List<int>();int worst=0;int slow=0;for(int i=0;i<m.l.len();i+=1){int n=button_note(m.l[i].button,m.l[i].drawn);bool have=false;for(int j=0;j<had.len();j+=1){if(had[j]==n){have=true;}}if(have){continue;}had.push(n);
-        Heard_ h=tried(reed(n),qn(5,10),400);worst=m_max(worst,m_abs(cents_(h.hertz_,hertz(n))));slow=m_max(slow,h.speaks);}
-    t.that(worst<=5,$"each of the shanty's {had.len()} reeds sounds within {worst} cents of its note at 500 pascals; the slowest takes {slow} ms to speak");
+        Heard_ h=tried(reed(n),qn(6,10),400);worst=m_max(worst,m_abs(cents_(h.hertz_,hertz(n))));slow=m_max(slow,h.speaks);}
+    t.that(worst<=5,$"each of the shanty's {had.len()} reeds sounds within {worst} cents of its note at 600 pascals; the slowest takes {slow} ms to speak");
     Reed_ a=reed(69);int soft=tried(a,qn(3,10),400).hertz_;int hard=tried(reed(69),qn(8,10),400).hertz_;int fall=cents_(soft,hard);t.that(fall>0&&fall<=35,$"the A at 440 goes {fall} cents flat from 300 to 800 pascals, as real reeds go flat when they are blown harder");
     Heard_ none_=tried(reed(69),qn(1,100),400);t.that(none_.hertz_==0,"and at 10 pascals it does not sound: nobody tells it to swing");
 }
@@ -31,5 +31,18 @@ void strings(Tally_ t){
     t.that(bright_(loud)>bright_(soft),$"  and it is brighter: {bright_(soft)} thousandths of the push on the bridge above the fourth partial when soft, {bright_(loud)} when loud");
     Struck_ low=struck_(36,qn(25,10));t.that(low.lasts>mid.lasts,$"  a low C's hammer, heavier and softer, stays longer: {q_to(low.lasts,10)}");
 }
-int main(){List<Tainted> a=args(1,4,8);if(a.len()!=1){return 2;}Tally_ t=new Tally_{good:0,bad:0};if(a[0]=="0"){playing(t);}else if(a[0]=="1"){reeds(t);}else if(a[0]=="2"){strings(t);}else{return 2;}
+// Pulls harder and harder on a line held as hard as can be, and says the most that was held, in newtons.
+int most_held(int thick,int strength){LineHand h=on_line(thick,strength);h.expects(300*Q_ONE);int most=0;for(int t=0;t<2000;t+=1){h.wants(between_way(t,100,250));if(t>600){h.pulls(Q_ONE*(t-600)/3);}h.tick();if(t>700){most=q_max(most,q_min(h.load,h.could()));}}return q_to(most,1);}
+void lines(Tally_ t){
+    int bar=most_held(38,1000)*8/5;t.that(bar>=212&&bar<=416,$"a 38 mm bar pulled lengthways: held to {bar} N if skin rubs on it as on aluminium, 0.8; people pulled 274 N on average (Seo, Armstrong and Young 2010)");
+    int limp=most_held(20,0);t.that(limp<=1,$"  and with no strength in the muscles, {limp} N");
+    println($"      one hand, by squeezing alone, holds {most_held(9,1000)} N on a 9 mm line, {most_held(20,1000)} on 20 mm and {most_held(32,1000)} on 32 mm, with rubbing taken as 0.5. Not a check: no measurement on rope was found");
+    LineWork w=line_work(HAUL_,20,100);t.that(w.ran<=5&&q_to(w.snag,1)<=5,$"hauling a 20 mm line, 100 N a hand: it slips {w.ran} tenths of a millimetre, and an opened hand comes away with {q_to(w.snag,1)} N of catching");
+    Heave v=heave(600,12);t.that(v.left_at>0&&m_abs(v.up-40)<=2,$"heaving a coil of 600 g underarm: after {v.tries} tries it goes at {v.speed/100} tenths of a metre a second, {v.up} degrees up, having pulled at the fingers with {q_to(v.most,1)} N; the hand opens {v.left_at-v.open_at} ms before");
+    Heave drop=thrown(600,12,HEAVE_BACK-500);t.that(drop.left_at>0&&drop.left_at<HEAVE_BACK,"  and opened too soon, it is dropped on the back swing");
+    LineWork f=line_work(HAUL_,20,250);t.that(f.ran>100,$"  at 250 N a hand it runs through the fingers, {f.ran/10} mm in a round: nobody holds more than they can");
+    int turn=0;int off=0;for(int i=0;i<TABLE_ROWS;i+=1){for(int hand=0;hand<2;hand+=1){LineHold a=w.at_(i*512,hand);LineGrip b=line_grip(LINE_HAUL,20,i*512,hand);for(int j=0;j<BENDS;j+=1){turn=m_max(turn,m_abs(a.bends[j]-b.bends[j]));}off=m_max(off,m_max(m_abs(a.wrist.x-b.wrist.x),m_max(m_abs(a.wrist.y-b.wrist.y),m_abs(a.wrist.z-b.wrist.z))));}}
+    t.that(turn<=46&&off<=10,$"  the table that others read (lib/line_table) agrees with the muscles to {turn*360/16384+1} degree and {off} tenths of a millimetre");
+}
+int main(){List<Tainted> a=args(1,4,8);if(a.len()!=1){return 2;}Tally_ t=new Tally_{good:0,bad:0};if(a[0]=="0"){playing(t);}else if(a[0]=="1"){reeds(t);}else if(a[0]=="2"){strings(t);}else if(a[0]=="3"){lines(t);}else{return 2;}
     println($"{t.good} passed, {t.bad} failed");if(t.bad>0){return 1;}return 0;}

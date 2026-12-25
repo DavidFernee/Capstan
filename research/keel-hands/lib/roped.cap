@@ -1,0 +1,15 @@
+// Keel hands: roped. Two hands at work on a line, as a picture.     Camera_ c=on_the_line(line_work(HAUL_,20,100),phase,24,view);
+//
+// The load is to the right (x), and the hands are a sailor's who faces it, so the left hand comes from the back of the picture. Thumbs go
+// towards the load and palms are up, as in a tug of war. How far a hand is rolled about the rope is the arm's affair; here the elbows hang a little.
+const int ROLLED_=-5;                               // degrees; with the wrist bent back 25, the elbows then hang about 20 below the hands
+export Camera_ on_the_line(LineWork w,int phase,int cell,int view){
+    Camera_ c=hand_camera(p3(0,HIGH_-20*PER_MM,0),14,34,1250,58,0x5C6B75,0x3A342C);if(view==1){c=hand_camera(p3(w.at_(phase,0).along*PER_MM/10,HIGH_,0),20,35,560,72,0x5C6B75,0x3A342C);}
+    int s=fine_sin(ROLLED_*WHOLE_TURN/360);int k=fine_cos(ROLLED_*WHOLE_TURN/360);
+    for(int side=0;side<2;side+=1){LineHold g=w.at_(phase,side);int out=1-2*side;P3 up=p3(0,-k,out*s);P3 over=p3(0,-s,-out*k);         // the rope frame's y and, for the left hand, its z
+        P3 back=in_rope(g.back,up,over,out);P3 fingers=in_rope(g.fingers,up,over,out);P3 thumb=in_rope(g.thumb,up,over,out);P3 o=p3((g.along+g.wrist.x)*PER_MM/10,HIGH_+((up.y*g.wrist.y+over.y*g.wrist.z*out)>>20)*PER_MM/10,((up.z*g.wrist.y+over.z*g.wrist.z*out)>>20)*PER_MM/10);
+        At_ base=new At_{o:o,x:p3(back.x*out,back.y*out,back.z*out),y:less_(fingers),z:thumb};List<int> pose=new List<int>();for(int j=0;j<BENDS;j+=1){pose.push(g.bends[j]*360/PHASES);}
+        Fleshed f=fleshed(living_hand(bones(1000,1000),1000,pose),base,side,person_of(300,640,200,years_old(36),83),cell,new List<Solid_>());f.stand(c);c.stand(long_sleeve(base,60,34,0x2A3A4C,14+side));}
+    int by=w.rope_gone(phase)*PER_MM/10;c.stand(twisted_rope(p3(-900*PER_MM+by,HIGH_,0),p3(900*PER_MM+by,HIGH_,0),w.thick*PER_MM/2,0xA8926A));return c;}
+// A way in the rope's frame, in the world. A right hand's z was given with its sign changed, and so is changed back.
+P3 in_rope(P3 v,P3 up,P3 over,int out){int z=v.z*out;return one_long(p3(v.x,(up.y*v.y+over.y*z)>>20,(up.z*v.y+over.z*z)>>20));}

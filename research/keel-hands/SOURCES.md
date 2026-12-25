@@ -21,6 +21,8 @@ Each source was opened for the figure it is cited for; where that was a later pa
 | Piano strings: length, speed of a bend, stiffness and losses for C2, C4 and C7 | Bensa et al. 2003, table I, [core.ac.uk copy](https://core.ac.uk/download/28975049.pdf) |
 | Piano hammers: mass, stiffness and exponent for C2, C4 and the top note given | Bank et al. 2003, table 1, [paper](https://home.mit.bme.hu/~bank/publist/jasp03.pdf), which calls the top note C6; [Euphonics 12.2](https://euphonics.org/11-2-hitting-strings-the-piano-and-its-relatives/), giving the same stiffnesses from Chaigne and Askenfelt 1994, calls it C7, as here. Euphonics also gives 650 N in a plain string and about 3 ms of contact at 2.5 m/s |
 | The soundboard's size, mass, loss and number of pitches | Boutillon and Ege, [arXiv:1210.5688](https://arxiv.org/pdf/1210.5688) |
+| Pull on a 38 mm bar, and how much hands rub on aluminium and in cotton gloves | Seo, Armstrong and Young, *Ergonomics* 53(1), 2010, [PMC8855308](https://pmc.ncbi.nlm.nih.gov/articles/PMC8855308) |
+| Five-fold black leather bellows with gold star papers | Horniman Museum's catalogue entries for Lachenal Anglos, in words: [M119a-1996](https://www.horniman.ac.uk/object/M119a-1996), [M126a-1996](https://horniman.ac.uk/object/M126a-1996). No photograph was used |
 | How a free reed swings, and the shape of its opening | A study of a harmonica's reed, [arXiv:2401.01606](https://arxiv.org/abs/2401.01606) |
 
 `lib/sinews` marks each muscle's size with `sure`: 2 read from a table (31 muscles), 1 only its group's total agrees (5), 0 unchecked (5: the index and ring parts of extensor digitorum, extensor indicis, extensor digiti minimi, flexor digiti minimi).
@@ -35,7 +37,8 @@ The shape of the force-length and force-velocity curves, 15 ms to wake and 50 ms
 
 ## Assumed
 
-- The concertina: 15.5 mm between buttons and 13.5 between rows, 3 mm of travel, 0.45 N to start a button and 0.09 N a millimetre, 0.018 square metres of bellows, 520 Pa when played, and the length, width, thickness and loss of its reeds. No maker's figures were found.
+- The concertina: 15.5 mm between buttons and 13.5 between rows, 3 mm of travel, 0.45 N to start a button and 0.09 N a millimetre, 0.018 square metres of bellows, 620 Pa when played, the length, width, thickness and loss of its reeds, and its wooden ends as one resonance at 1100 Hz. No maker's figures were found.
+- The line: how much skin rubs on rope, taken as 0.5; that a slipping line is felt a tenth of a second late; a round of two seconds. The heaving line: a coil of 600 g, a straight arm, 12 m/s, 40 degrees and the arm's timing.
 - The piano: a hammer goes five times as fast as the front of its key; a damper stops a string in about a thirtieth of a second; strings of one note are up to 2.4 cents apart; the string is struck an eighth of the way along.
 
 - Arms of the finger tendons at the wrist, and small straightening arms at the thumb's end joint for two muscles.

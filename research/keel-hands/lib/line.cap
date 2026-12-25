@@ -1,0 +1,87 @@
+// Keel hands: line. A hand on a rope: how it opens round one, how hard it can hold it, and when the rope runs through it.
+//
+//   LineHand h=on_line(20,1000);   h.wants(SHUT_,Q_ONE);  h.pulls(150*Q_ONE);  h.tick();        h.ran: how far the rope has slipped, metres
+//
+// The rope crosses the palm from the root of the index finger to the heel, the load on the thumb's side, as sailors and climbers hold one.
+// The hand closes on it by its muscles. What drags along the rope is held by rubbing alone: the sum of every touch, times RUB_.
+// A rope pulled harder than that runs, and the hand feels it and grips harder, a tenth of a second late, as people do.
+export const int RUB_=134217728;                    // a half. Bare hands on aluminium, 0.8, and cotton gloves, 0.4 (Seo, Armstrong and Young 2010); rope by itself was not found
+export struct LineHand { LivingHand h;Will k;Solid_ rope;Bones b;Wish open_;Wish shut;int t;int closed;int firm;int keeps;int braced;int load;int ran;int runs;int thick;List<int> felt;
+    void wants(int closed){self.closed=q_clamp(closed,0,Q_ONE);}                      // nought: open and clear of the rope; one: shut on it
+    void pulls(int newtons){self.load=newtons;}
+    // A hand that knows what is coming squeezes for it before it comes.
+    void expects(int newtons){self.braced=m_min(1000+q_to(newtons,1)*45,8000);}
+    int could(){return self.rope.hold;}
+    void tick(){
+        LivingHand h=self.h;self.felt.push(self.could());int late=self.felt[m_max(self.t-100,0)];
+        if(self.t%4==0){int need=q_mul(self.load,qn(13,10))+10*Q_ONE;if(self.closed>Q_ONE*9/10){if(late<need){self.firm=m_min(self.firm+100,8000);}else if(late>need*13/10){self.firm=m_max(self.firm-8,700);}}else{self.firm=1000;if(self.closed>Q_ONE/3){self.firm=self.braced;}}
+            if(self.keeps>0){self.firm=self.keeps;}Wish w=between_(self.open_,self.shut,q_to(self.closed,4096),4096);w.firm=self.firm;self.k.order(h,w,4);}
+        // Only what the hand can hold drags on it; the rest is the rope running.
+        int can=self.could();int drag=q_min(self.load,can);P3 z=v_unit(v_sub(self.rope.a,self.rope.b));P3 at_=self.rope.now(v_by(v_add(self.rope.a,self.rope.b),Q_ONE/2));Seat_ s=h.laid_().at_[0];P3 on=back_in(s,at_);
+        if(drag>0){h.shoved_on(0,on,p3(q_mul(z.x,drag),q_mul(z.y,drag),q_mul(z.z,drag)));}else{h.shoved(-1,p3(0,0,0));}
+        if(self.load>can){self.runs=q_min(self.runs+q_mul(self.load-can,TICK)/5,3*Q_ONE);}else{self.runs=0;}self.ran+=q_mul(self.runs,TICK);
+        List<Solid_> l=new List<Solid_>();l.push(self.rope);h.live(l);self.t+=1;}
+}
+// A place that goes with the palm when the wrist is bent back 25 degrees, as people bend it to grip.
+P3 bent_back(int x,int y,int z){return v_((x*906-y*423)/1000,(x*423+y*906)/1000,z);}
+export LineHand on_line(int thick,int strength){
+    Bones b=bones(1000,1000);int r=thick*5;Wish open_=flat_open().wrist(-25,-26).thumb(-14,46,4,8).finger(0,24,4,12,8).finger(1,26,1,12,8).finger(2,28,-3,12,8).finger(3,30,-8,12,8);
+    Wish shut=fist().wrist(-25,-28).thumb(36,34,50,66).finger(0,82,1,96,50).finger(1,84,0,96,50).finger(2,86,0,96,50).finger(3,88,0,96,50);
+    Solid_ rope=held_bar(bent_back(-325-r,-1355,1010),bent_back(-325-r,-359,-1132),mm_(r));rope.rub=RUB_;rope.way=v_unit(bent_back(1000,0,0));rope.far=mm_(400);rope.mass=Q_ONE*3/10;rope.drag=40*Q_ONE;rope.weight=-Q_ONE;
+    LivingHand h=living_hand(b,strength,open_.degrees());h.upright(p3(0,0,-Q_ONE));
+    return new LineHand{h:h,k:will_(),rope:rope,b:b,open_:open_,shut:shut,t:0,closed:0,firm:1000,keeps:0,braced:1000,load:0,ran:0,runs:0,thick:thick,felt:new List<int>()};}
+// ROPE WORK. One hand's part of a job on a line, worked once by the muscles and kept as a table, so that a crew of sailors, or a robot, can
+// read it as often as it likes.
+//
+//   LineWork w=line_work(HAUL_,20,120);   LineHold g=w.at_(phase,1);        20 mm rope pulling 120 newtons on this hand; phase 0 to 16383
+//
+// Hand 0 is the left, 1 the right.
+// THE ROPE'S FRAME. x runs along the rope towards the load; the hand's back is up y; z is across. Lengths are tenths of a millimetre, turns
+// are 16384ths. A left hand's z is a right hand's with its sign changed. The two hands do the same work half a turn of the phase apart.
+export const int HAUL_=0;export const int EASE_=1;
+export const int WORK_STEPS=64;export const int PHASES=16384;
+// Where the wrist is on its round, tenths of a millimetre along the rope and off it, and how far shut: at thousandths of the round.
+struct Stage_ { int at_;int along;int off;int shut; }
+export struct LineHold { int along;P3 wrist;P3 back;P3 fingers;P3 thumb;List<int> bends;bool holds;int could; }          // wrist: from the rope's middle at the palm; back, fingers, thumb: which way each faces, 1/2^20; could: newtons
+export struct LineWork { int task;int thick;int load;int round_;int stroke;int per;List<LineHold> l;int least;int ran;int snag;
+    // How far the rope itself has gone, tenths of a millimetre towards the load, after so many 16384ths of a round.
+    int rope_gone(int phase){return self.per*phase/PHASES;}
+    LineHold at_(int phase,int hand){if(hand==1){phase+=PHASES/2;}phase=((phase%PHASES)+PHASES)%PHASES;int i=phase*WORK_STEPS/PHASES;int f=phase*WORK_STEPS%PHASES;LineHold a=self.l[i];LineHold b=self.l[(i+1)%WORK_STEPS];
+        List<int> q=new List<int>();for(int j=0;j<BENDS;j+=1){q.push(blend_(a.bends[j],b.bends[j],f));}int s=1;if(hand==1){s=-1;}
+        return new LineHold{along:blend_(a.along,b.along,f),wrist:p3(blend_(a.wrist.x,b.wrist.x,f),blend_(a.wrist.y,b.wrist.y,f),s*blend_(a.wrist.z,b.wrist.z,f)),back:p3(a.back.x,a.back.y,s*a.back.z),fingers:p3(a.fingers.x,a.fingers.y,s*a.fingers.z),thumb:p3(a.thumb.x,a.thumb.y,s*a.thumb.z),bends:q,holds:a.holds,could:blend_(a.could,b.could,f)};}
+}
+int blend_(int a,int b,int f){return a+(b-a)*f/PHASES;}
+const int REACH_=4200;                              // how far a hand carries the rope in one hold: 420 mm, and three fifths of the round, as the ships' crew does it (people/linework)
+// The round of each job. Hauling: take hold at arm's length, carry the rope in, and only then let go, for the other hand has it by now; come off
+// it, reach over the other hand, and shut while going with the rope, so that it is not snatched. Easing is the same round run towards the load.
+List<Stage_> way_of(int task){List<Stage_> l=new List<Stage_>();int s=1;if(task==EASE_){s=-1;}int h=REACH_/2*s;
+    l.push(new Stage_{at_:0,along:h,off:0,shut:1000});l.push(new Stage_{at_:600,along:-h,off:0,shut:1000});l.push(new Stage_{at_:655,along:-h-400*s,off:0,shut:0});
+    l.push(new Stage_{at_:725,along:-h-600*s,off:0,shut:0});l.push(new Stage_{at_:810,along:-h-100*s,off:1050,shut:0});l.push(new Stage_{at_:870,along:h+300*s,off:1050,shut:0});l.push(new Stage_{at_:925,along:h+750*s,off:0,shut:0});l.push(new Stage_{at_:1000,along:h,off:0,shut:1000});return l;}
+// A smooth line through the places: Catmull and Rom's, but held level where they are level.
+int along_way(List<Stage_> l,int t,int what){int n=l.len();int i=0;while(i+2<n&&l[i+1].at_*1000<=t){i+=1;}Stage_ a=l[i];Stage_ b=l[i+1];int w=(b.at_-a.at_)*1000;int f=m_clamp((t-a.at_*1000)*4096/w,0,4096);int e=f*f/4096*(12288-2*f)/4096;if(what==1){return a.off+(b.off-a.off)*e/4096;}if(what==2){return a.shut+(b.shut-a.shut)*e/4096;}
+    int va=slope_(l,i)*w/1000;int vb=slope_(l,i+1)*w/1000;int ff=f*f/4096;int fff=ff*f/4096;return ((2*fff-3*ff+4096)*a.along+(fff-2*ff+f)*va/1000+(3*ff-2*fff)*b.along+(fff-ff)*vb/1000)/4096;}
+// How fast the place changes at the i-th place, thousandths of a tenth of a millimetre to a thousandth of the round.
+int slope_(List<Stage_> l,int i){int n=l.len();int hold=(l[1].along-l[0].along)*1000/l[1].at_;if(i<2||i==n-1){return hold;}return (l[i+1].along-l[i-1].along)*1000/(l[i+1].at_-l[i-1].at_);}
+export LineWork line_work(int task,int thick,int load){
+    int round_=2000;LineHand h=on_line(m_clamp(thick,8,40),1000);List<Stage_> way=way_of(task);LineWork w=new LineWork{task:task,thick:thick,load:load,round_:round_,stroke:REACH_,per:0,l:new List<LineHold>(),least:1<<40,ran:0,snag:0};
+    int first=way[0].along-way[1].along;w.per=-first*1000/way[1].at_;P3 a0=h.rope.a;P3 b0=h.rope.b;int before=0;h.expects(Q_ONE*load);
+    // Three rounds: the first to take hold, the next to settle, and the last is kept.
+    for(int t=0;t<round_*3;t+=1){int u=t%round_*1000000/round_;int off=along_way(way,u,1);int shut=along_way(way,u,2);h.wants(Q_ONE*shut/1000);
+        // Its own share of the load: all of it while it holds alone, handed over as the other takes hold.
+        int share=0;if(shut>900&&u<560000){share=1000;if(u>500000){share=m_max((560000-u)/60,0);}if(u<60000){share=u/60;}}if(t<round_){share=share*t/round_;}h.pulls(Q_ONE*load/1000*share);
+        P3 by=v_by(h.rope.way,-mm_(off));h.rope.a=v_add(a0,by);h.rope.b=v_add(b0,by);if(off>150){h.rope.slid=0;h.rope.going=0;}
+        if(t==round_*2){before=h.ran;}h.tick();if(t<round_*2){continue;}if(off>150){w.snag=q_max(w.snag,h.rope.touch);}if(share>=1000){w.least=q_min(w.least,h.could());}
+        if((t-round_*2)*WORK_STEPS/round_>=w.l.len()){w.l.push(held_now(h,along_way(way,u,0),shut>=900));}}
+    w.ran=q_to(h.ran-before,10000);return w;}
+// The wrist and the bends as they are, seen from the rope.
+LineHold held_now(LineHand h,int along,bool holds){P3 x=v_unit(v_sub(h.rope.a,h.rope.b));P3 mid=h.rope.now(v_by(v_add(h.rope.a,h.rope.b),Q_ONE/2));P3 u=h.rope.way;P3 y=v_unit(v_sub(u,v_by(x,v_dot(x,u))));P3 z=v_cross(x,y);P3 d=v_neg(mid);List<int> q=new List<int>();for(int j=0;j<BENDS;j+=1){q.push(q_to(q_div(h.h.bend(j),deg_(360)),PHASES));}
+    return new LineHold{along:along,wrist:p3(q_to(v_dot(d,x),10000),q_to(v_dot(d,y),10000),q_to(v_dot(d,z),10000)),back:p3(x.x>>8,y.x>>8,z.x>>8),fingers:p3(-x.y>>8,-y.y>>8,-z.y>>8),thumb:p3(x.z>>8,y.z>>8,z.z>>8),bends:q,holds:holds,could:q_to(h.could(),1)};}
+// ANY HANDLE: a racquet's, a bat's, a spade's.     LineHold g=round_a_handle(32,20,1000);        32 mm thick, crossing the palm 20 degrees from square, held as firmly as a fist is
+//
+// Square is straight across the fingers; more than nought runs from the root of the index finger towards the heel of the palm, as most handles
+// lie. The answer is as for a line, x along the handle towards the thumb's side, its nought where the handle crosses the middle of the palm.
+export LineHold round_a_handle(int thick,int across,int firm){LineHand h=on_handle(thick,across,1000);h.firm=firm;for(int t=0;t<900;t+=1){h.wants(between_way(t,60,250));h.keeps=m_clamp(firm,200,8000);h.tick();}return held_now(h,0,true);}
+export LineHand on_handle(int thick,int across,int strength){
+    LineHand h=on_line(thick,strength);int r=thick*5;int a=m_clamp(across,-30,50);int rise=q_to(q_div(q_sin(deg_(a)),q_cos(deg_(a))),1000);
+    h.open_=h.open_.again_().wrist(-25,0);h.shut=h.shut.again_().wrist(-25,0);h.rope.a=bent_back(-325-r,-820-rise,1000);h.rope.b=bent_back(-325-r,-820+rise,-1000);
+    h.h=living_hand(h.b,strength,h.open_.degrees());h.h.upright(p3(0,0,-Q_ONE));return h;}
