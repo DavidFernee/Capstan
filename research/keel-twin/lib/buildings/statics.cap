@@ -1,0 +1,56 @@
+// Keel library: buildings/statics. Experiments on masonry: will it stand, and by how much?
+//
+//   Ring a=stone_ring(gap,thick,wall);   Span s=a.stand();      s.ok  s.least  s.most        the push at its feet, smallest and largest it can stand with
+//   int t=thinnest_ring(gap,wall);                             how thin the ring could be before it fell
+//   int k=pier_margin(...);  Lean l=tower(...).weakest()
+//
+// Masonry is taken as Heyman takes it (The Stone Skeleton, 1995): blocks that do not crush or slide and joints that cannot pull. An arch then
+// stands if, and only if, some line of thrust can be drawn inside it. Nothing here needs the strength or weight of the stone, because
+// every part is of the same stone and its weight cancels: what is found depends on shape alone. Crushing, sliding, mortar, timber, and
+// ground that gives way are left out, and wait for the materials library.
+// Lengths in mm; weights as mm2 of wall face, one thickness throughout; pushes in the same.
+export struct Span { bool ok;int least;int most; }
+// Half an arch from the crown to the springing. Each joint runs from (xi,yi) on the inside to (xe,ye) on the outside; w is the weight from the crown to it, m that weight's moment about the middle.
+export struct Ring { List<int> xi;List<int> yi;List<int> xe;List<int> ye;List<int> w;List<int> m;
+    void joint(int a,int b,int c,int d,int w,int m){self.xi.push(a);self.yi.push(b);self.xe.push(c);self.ye.push(d);self.w.push(w);self.m.push(m);}
+    // With a push h at the crown, how much room is left for where it may act: below nought, none. The push's height times h must keep the line of thrust under the outside and over the inside of every joint.
+    int room(int h){int up=1<<62;int down=-(1<<62);for(int i=0;i<self.w.len();i+=1){int w=self.w[i];int m=self.m[i];int most=h*self.ye[i]+w*self.xe[i]-m;int least=h*self.yi[i]+w*self.xi[i]-m;up=m_min(up,most);down=m_max(down,least);}return up-down;}
+    Span stand(){int n=self.w.len();int lo=1;int hi=self.w[n-1]*8+8;for(int i=0;i<90&&hi-lo>2;i+=1){int a=lo+(hi-lo)/3;int b=hi-(hi-lo)/3;if(self.room(a)<self.room(b)){lo=a;}else{hi=b;}}int best=(lo+hi)/2;if(self.room(best)<0){return new Span{ok:false,least:0,most:0};}
+        int a=0;int b=best;while(b-a>1){int c=(a+b)/2;if(self.room(c)>=0){b=c;}else{a=c;}}int d=best;int e=self.w[n-1]*8+8;while(e-d>1){int c=(d+e)/2;if(self.room(c)>=0){d=c;}else{e=c;}}return new Span{ok:true,least:b,most:d};}
+}
+Ring arch_(){return new Ring{xi:new List<int>(),yi:new List<int>(),xe:new List<int>(),ye:new List<int>(),w:new List<int>(),m:new List<int>()};}
+// A plain half circle of stones, radius to the middle of the ring, carrying nothing but itself. For the check.
+export Ring half_circle(int r,int thick,int joints){Ring a=arch_();int ri=r-thick/2;int re=ri+thick;int w=0;int m=0;a.joint(0,ri,0,re,0,0);
+    for(int i=1;i<=joints;i+=1){int s1=q_sin_(i,joints);int c1=q_sin_(joints-i,joints);
+        // The stone between two joints: its area, and its moment about the middle, both exact for a ring.
+        w=q_to(q_mul(qn(i,joints),843314857),1000000)*((re*re-ri*ri)/1000)/1000;m=q_to(Q_ONE-c1,1000000)*((re*re*re-ri*ri*ri)/1000000)/3;a.joint(ri*(s1>>8)/1048576,ri*(c1>>8)/1048576,re*(s1>>8)/1048576,re*(c1>>8)/1048576,w/4,m);}return a;}
+// Sine of i/n of a right angle, 1/2^28, by its series.
+export int q_sin_(int i,int n){int x=q_mul(qn(i,n),421657428);int xx=q_mul(x,x);int t=x;int s=x;for(int k=1;k<8;k+=1){t=-q_mul(t,xx)/((2*k)*(2*k+1));s+=t;}return s;}
+// The ring of an opening, thick all round, with the wall over it up to high above its springing. What the wall weighs, the ring carries straight down.
+export Ring stone_ring(Gap g,int thick,int high){
+    List<int> o=outline(g);int n=o.len()/2;Ring a=arch_();int w=0;int m=0;int px=0;int py=0;int qx=0;int qy=0;
+    for(int k=n-1;k>=1;k-=1){int x=o[k*2+1];int y=o[k*2]-g.spring;int x0=o[m_min(k+1,n-1)*2+1];int y0=o[m_min(k+1,n-1)*2]-g.spring;int x1=x;int y1=y;if(k>1){x1=o[k*2-1];y1=o[k*2-2]-g.spring;}int tx=x1-x0;int ty=y1-y0;int l=m_max(m_isqrt(tx*tx+ty*ty),1);int ex=x-ty*thick/l;int ey=y+tx*thick/l;if(k==1){ex=x+thick;ey=y;}if(k==n-1){ex=0;ey=y+thick*l/m_max(tx,1);}
+        if(k<n-1){int over=m_max(ex-px,0);int top=high;int face=over*(top-(ey+py)/2);if(face<0){face=0;}int stone=m_abs((x-qx)*(ey-qy)-(ex-qx)*(y-qy))/2+m_abs((qx-px)*(ey-py)-(ex-px)*(qy-py))/2;w+=face+stone;m+=face*((ex+px)/2)+stone*((x+ex+px+qx)/4);}
+        a.joint(x,y,ex,ey,w,m);px=ex;py=ey;qx=x;qy=y;}
+    return a;}
+// A dome cut into slices like an orange, each standing against the one opposite, with nothing asked of the hoops round it: the safest way to count one (Heyman). inner: radius and
+// height by turns from the foot up, as turned() takes them; thick all over. Weights are of a slice one part in a thousand of a turn, in thousands of mm3.
+export Ring dome_slice(List<int> inner,int thick){Ring a=arch_();int n=inner.len()/2;int w=0;int m=0;int px=0;int py=0;int qx=0;int qy=0;
+    for(int k=n-1;k>=0;k-=1){int x=inner[k*2];int y=inner[k*2+1]-inner[1];int u=m_min(k+1,n-1);int d=m_max(k-1,0);int tx=inner[d*2]-inner[u*2];int ty=inner[u*2+1]-inner[d*2+1];int l=m_max(m_isqrt(tx*tx+ty*ty),1);int ex=x+ty*thick/l;int ey=y+tx*thick/l;if(k==0){ex=x+thick;ey=y;}if(k==n-1&&x==0){ex=0;ey=y+thick*l/m_max(tx,1);}
+        if(k<n-1){int face=m_abs((x-qx)*(ey-qy)-(ex-qx)*(y-qy))/2+m_abs((qx-px)*(ey-py)-(ex-px)*(qy-py))/2;int c=(x+ex+px+qx)/4;int part=face/100*c/1592;w+=part;m+=part*c;}a.joint(x,y,ex,ey,w,m);px=ex;py=ey;qx=x;qy=y;}return a;}
+export int thinnest_dome(List<int> inner){int lo=1;int hi=inner[0];while(hi-lo>1){int c=(lo+hi)/2;if(dome_slice(inner,c).stand().ok){hi=c;}else{lo=c;}}return hi;}
+// The thinnest ring of its shape that would still stand under that wall, mm; or -1 if even a very thick one would not.
+export int thinnest_ring(Gap g,int high){int lo=1;int hi=g.wide;if(!stone_ring(g,hi,high).stand().ok){return -1;}while(hi-lo>1){int c=(lo+hi)/2;if(stone_ring(g,c,high).stand().ok){hi=c;}else{lo=c;}}return hi;}
+// The last pier of a row, which takes the push of one arch with nothing to push back: the turning it can resist over the turning it is given, thousandths.
+// wide, tall: of the pier, up to the springing; over: how much wall stands on it, mm2; push, down: what the arch brings, at the pier's inner edge.
+export int pier_margin(int wide,int tall,int over,int push,int down){int hold=(wide*tall+over)*wide/2+down*wide;return hold/1000*1000/m_max(push*tall/1000,1);}
+// A tower as rings one on another: each stage eight-sided or round, or any shape whose weight is given. edge: from the middle to the nearest face.
+export struct Lean { int at_;int thousandths; }
+export struct Tower { List<int> foot;List<int> top;List<int> edge;List<int> area;
+    void stage(int foot,int top,int edge,int area){self.foot.push(foot);self.top.push(top);self.edge.push(edge);self.area.push(area);}
+    // Lean it, or shake it sideways steadily: the first level at which it starts to turn about its edge, and the sideways push that does it, in thousandths of its own weight. The same number is the slope at which it would fall if tilted slowly.
+    Lean weakest(){Lean l=new Lean{at_:0,thousandths:1000000};for(int i=0;i<self.foot.len();i+=1){int w=0;int m=0;for(int k=i;k<self.foot.len();k+=1){int a=self.area[k]/1000*(self.top[k]-self.foot[k]);w+=a;m+=a*((self.top[k]+self.foot[k])/2-self.foot[i]);}int t=self.edge[i]*1000/m_max(m/m_max(w,1),1);if(t<l.thousandths){l=new Lean{at_:self.foot[i],thousandths:t};}}return l;}
+}
+export Tower tower(){return new Tower{foot:new List<int>(),top:new List<int>(),edge:new List<int>(),area:new List<int>()};}
+// The section of an eight-sided ring, mm2.
+export int eight_ring(int edge,int thick){int e=edge-thick;return (edge*edge-e*e)*33137/10000;}

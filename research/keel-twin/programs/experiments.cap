@@ -1,0 +1,88 @@
+// Experiments on Beersheba's buildings, and the checks of the method that makes them worth reading. Status 1 if a check fails.
+int bad_(bool ok,string what){if(ok){println("PASS: "+what);return 0;}println("FAIL: "+what);return 1;}
+void try_arch(string name,Gap g,int thick,int high){Span s=stone_ring(g,thick,high).stand();int least=thinnest_ring(g,high);if(!s.ok){println("  "+name+$": would FALL with a ring {thick} mm deep; it needs {least}");return;}List<int> w=stone_ring(g,thick,high).w;int all=w[w.len()-1];println("  "+name+$": {g.wide} mm wide, ring {thick} mm; stands down to {least} mm. Pushes outwards with {s.least*1000/all} to {s.most*1000/all} thousandths of the weight on each foot");}
+string share_(int part,int whole){return $"{q_to(q_div(part,whole),1000)/10}.{q_to(q_div(part,whole),1000)%10}%";}
+string at_height(int mm){if(mm<100){return "at its foot";}return $"{mm/1000} m up";}
+int kmh(int v){return q_to(v,36)/10;}
+bool close_to(int a,int b,int parts){return q_abs(a-b)<=b/1000*parts;}
+// A tower under its own weight and the wind. bond: what its joints hold.
+void try_tower(string name,Shaft t,Stuff wall,Stuff units,bool bonded){
+    Basis b=basis();int d=b.or_from(wall,units,DRY,DENSITY);int c=b.of(wall,DRY,CRUSH);int pull=0;if(bonded){pull=b.of(wall,DRY,PULL);}println("  "+name+", as "+wall.name()+": "+b.say());if(!b.ready()){return;}
+    Windy w=t.wind(d,pull);println($"    weighs {q_to(w.weight,1)*1000/9807} tonnes; presses {q_to(w.foot_kpa,1)} kPa at its foot, "+share_(w.foot_kpa/1000,c)+" of what crushes it");
+    print($"    a steady wind first lifts its edge at {kmh(w.lifts)} km/h, "+at_height(w.lifts_at));if(bonded){print($"; cracks its bond at {kmh(w.cracks)}, "+at_height(w.cracks_at));}println($"; with no bond turns it over at {kmh(w.turns)}, "+at_height(w.turns_at));}
+// The push of an arch, in the stone it is built of: what presses the ring, and whether the last pier slides.
+void try_push(string name,Gap g,int thick,int high,int deep,Stuff m,int pier,int tall){
+    Basis b=basis();int d=b.of(m,DRY,DENSITY);int c=b.of(m,DRY,CRUSH);int mu=b.grip(pair_of(m,m),DRY);println("  "+name+", as "+m.name()+": "+b.say());if(!b.ready()){return;}
+    Ring a=stone_ring(g,thick,high);Span s=a.stand();if(!s.ok){println("    falls");return;}int unit=q_mul(q_mul(d/1000,GEE_),mm_(deep));int down=a.w[a.w.len()-1]*2684/10;int kn=q_mul(unit,down);int push=q_mul(unit,s.least*2684/10);
+    int press=q_div(q_sqrt(q_mul(kn,kn)+q_mul(push,push)),q_mul(mm_(thick),mm_(deep)));println($"    each foot carries {q_to(kn,1)} kN down and pushes outwards {q_to(push,1)} kN; the ring is pressed {q_to(press,1)} kPa, "+share_(press/1000,c)+" of what crushes the stone");
+    int own=q_mul(unit,(pier*tall+m_max(pier-thick,0)*high)*2684/10);println($"    the last pier, {pier} mm wide, would slide only if stone gripped stone less than {q_to(q_div(push,kn+own),100)} in 100; it grips {q_to(mu,100)}");}
+// A pair of rafters with no tie, pinned at the ridge: each foot pushes out by half its rafter's weight times run over rise. The wall, and the buttress behind it, turn about their outer edge.
+// roof: hundredths of a kPa on the slope. Answers in thousandths of the push that would just turn the wall over, for one bay.
+int spread_margin(Parish p,int density,int roof,int props){int bay=mm_((p.long_-p.thick*2)/p.bays);int run=mm_(p.wide/2);int rise=mm_(p.wide*p.pitch/200);int slope=q_sqrt(q_mul(run,run)+q_mul(rise,rise));int w=q_mul(q_mul(qn(roof,100),slope),bay);int push=q_div(q_mul(w,run),rise*2);int t=mm_(p.thick);int h=mm_(p.eave);int unit=q_mul(density/1000,GEE_);
+    int wall=q_mul(q_mul(q_mul(unit,t),h),bay)*4/5;int out_=mm_(props);int hold=q_mul(wall,t/2+out_)+q_mul(w,t/2+out_);if(props>0){int low=q_mul(q_mul(q_mul(unit,out_),qn(48,100)),q_mul(h,qn(451,1000)));int high=q_mul(q_mul(q_mul(unit,out_*55/100),qn(48,100)),q_mul(h,qn(369,1000)));hold+=q_mul(low,out_/2)+q_mul(high,out_-out_*55/200);}
+    return q_to(q_div(hold,q_mul(push,h)),1000);}
+void spread_(string name,Parish p,Stuff m,int roof){Basis b=basis();int d=b.of(m,DRY,DENSITY);if(!b.ready()){println("  "+name+": "+b.say());return;}int bare=spread_margin(p,d,roof,0);string v="stand";if(bare<1000){v="FALL";}string w="";if(p.side_props){int k=spread_margin(p,d,roof,p.props);string u="stand";if(k<1000){u="FALL";}w=$"; with buttresses {p.props} mm deep, if wall and buttress hold together, {k/10}%: they "+u;}println($"  {name}: walls {p.thick} mm thick and {p.eave} high could resist {bare/10}% of the push: they "+v+w+". "+b.say());}
+int main(){
+    int bad=0;
+    // Milankovitch (1907): a half circle carrying only itself stands down to a thickness of 0.1075 of its radius, and no thinner.
+    int lo=5000;int hi=20000;while(hi-lo>10){int c=(lo+hi)/2;if(half_circle(100000,c,360).stand().ok){hi=c;}else{lo=c;}}bad+=bad_(m_abs(hi-10750)<=40,$"thinnest half circle: {hi} parts in 100,000 of its radius; Milankovitch found 10,750");
+    // A solid square block, twice as tall as wide, turns over at half its weight, which is its width over its height.
+    Tower b=tower();b.stage(0,2000,500,1000000);bad+=bad_(b.weakest().thousandths==500,$"a block twice as tall as wide turns over at {b.weakest().thousandths} thousandths of its weight; 500 by hand");
+    // Two blocks, each a metre tall. If the upper is slender it goes first, by itself: 250 over 500. If it is stout both go together, about the foot of the lower.
+    Tower c=tower();c.stage(0,1000,500,1000000);c.stage(1000,2000,250,250000);Lean u=c.weakest();bad+=bad_(u.thousandths==500&&u.at_==1000,$"a slender block on a stout one: turns at {u.thousandths}, {u.at_} mm up; by hand 500, at 1,000");
+    Tower d=tower();d.stage(0,1000,500,1000000);d.stage(1000,2000,400,640000);u=d.weakest();bad+=bad_(m_abs(u.thousandths-561)<=1&&u.at_==0,$"a stout one on a stouter: turns at {u.thousandths}, {u.at_} mm up; by hand 561, at the foot");
+    // Heyman (1967) gives 0.042 of the radius for the thinnest half round dome counted so. The radius is to the middle of its thickness.
+    List<int> bowl=new List<int>();for(int i=0;i<=360;i+=1){int j=q_sin_(360-i,360);int k=q_sin_(i,360);bowl.push(200000*(j>>8)/1048576);bowl.push(200000*(k>>8)/1048576);}int bt=thinnest_dome(bowl);int bp=bt*100000/(200000+bt/2);bad+=bad_(m_abs(bp-4200)<=100,$"thinnest half round dome: {bp} parts in 100,000 of its radius; Heyman gives 4,200");
+    println("");println("Domes, cut into slices, with no hoop counted on:");
+    int md=thinnest_dome(pointed_dome(4300,4900,40));println($"  a pointed dome of the mosque's kind, 8.6 m across and 4.9 high, of stone: stands down to {md} mm");List<int> bank=new List<int>();for(int i=0;i<=60;i+=1){int y=18000*i/60;int k=y*1000/18750;bank.push(10000*m_isqrt(1000000-k*k)/1000);bank.push(y);}int bk=thinnest_dome(bank);println($"  the curve drawn for the bank's dome, 20 m across, were it of stone, which it is not, and closed at the top: {bk} mm");
+    println("");println("Arches, each with the wall that stands on it:");
+    try_arch("shopfront, main street",gap(0,2700,330,2450,ROUND,EMPTY),310,2250);
+    try_arch("governor's porch",gap(0,3000,200,2350,POINTED,EMPTY),310,7100);
+    try_arch("mosque, under the dome",gap(0,6800,330,4000,ROUND,EMPTY),620,3700);
+    try_arch("mosque, side arch",gap(0,3600,330,3500,POINTED,EMPTY),450,4200);
+    try_arch("upper window of a house",gap(0,900,250,2300,POINTED,EMPTY),310,1700);
+    println("");println("The governor's porch, corner pier: nothing stands beyond it to push back.");
+    Gap g=gap(0,3000,200,2350,POINTED,EMPTY);Ring a=stone_ring(g,310,7100);Span s=a.stand();int down=a.w[a.w.len()-1];for(int w=300;w<=1500;w+=200){int k=pier_margin(w,2350,m_max(w-310,0)*7100,s.least,down);string v="stands";if(k<1000){v="FALLS";}println($"  {w} mm wide: resists {k/10}% of the push it is given: "+v);}println("  As built, by eye from photographs, it is about 1,000 to 1,500 mm wide.");
+    println("");println("The minaret, 27.5 m to the top of its cap:");Tower m=tower();m.stage(0,9300,1900,eight_ring(1900,680)+1200000);m.stage(9300,20600,1600,eight_ring(1600,380)+1200000);m.stage(20600,21760,1500,eight_ring(2000,700));m.stage(21760,24780,1320,eight_ring(1320,200));m.stage(24780,27600,1000,1800000);Lean l=m.weakest();println($"  first turns about its edge {l.at_/1000} m up, under a steady sideways push of {l.thousandths} thousandths of its weight;");println($"  or if the ground tilted by {l.thousandths/10} in 100. Shaking is not steady: a short jolt may be stronger and do no harm, and a long one weaker and do some.");
+    // The method, by hand first. A solid round column 1 m across and 10 m high, of 2,000 kg/m3: presses 196.133 kPa. Bent by 1 kPa of wind on 0.7 of its face: 35 kNm at the foot; Z is pi/32.
+    println("");Shaft q=shaft();q.stage(0,10000,500,500,500,500);Windy h=q.wind(q_int(2000),0);bad+=bad_(close_to(h.foot_kpa,qn(196133,1000),1),$"a 10 m column presses {q_to(h.foot_kpa,10)} tenths of a kPa at its foot; 1,961 by hand");
+    // lifts at 196.133 * 0.0981748 / 35 = 0.550158 kPa, or 29.970 m/s. Turns at four times the pressure, so twice the speed: its edge is four times as far out as its middle eighth.
+    bad+=bad_(close_to(h.lifts,qn(29970,1000),2),$"wind lifts its edge at {q_to(h.lifts,100)} hundredths of a m/s; 2,997 by hand");bad+=bad_(close_to(h.turns,h.lifts*2,2),$"and turns it over at {q_to(h.turns,100)}; twice that by hand");
+    // A tapering cone of a wall, foot and top radii 3 and 2 m, 0.5 m thick, 30 m high: volume pi/3 h (3^2+3*2+2^2 - 2.5^2-2.5*1.5-1.5^2) = 212.058 m3.
+    Shaft o=shaft();o.stage(0,30000,3000,2000,500,500);Windy u2=o.wind(q_int(1000),0);bad+=bad_(close_to(u2.weight,q_mul(qn(212058,1000),GEE_),3),$"a tapering tower weighs {q_to(u2.weight,1)} kN; 2,080 by hand");
+    // A beam 100 by 200 on 4 m carrying 1 m of floor, 50 MPa and 10,000 MPa: breaks at 8 * 50e6 * 6.66667e-4 / 16 = 16.667 kPa; sags 5 * 1000 * 256 / (384 * 1e10 * 6.66667e-5) = 5 mm under 1 kPa.
+    Beam y=beam(100,200,4000,1000);bad+=bad_(close_to(floor_breaks(y,q_int(50)),qn(50,3),1),$"a beam breaks at {q_to(floor_breaks(y,q_int(50)),100)} hundredths of a kPa; 1,667 by hand");bad+=bad_(close_to(floor_sags(y,q_int(10000),Q_ONE),qn(5,1000),1),$"and sags {q_to(floor_sags(y,q_int(10000),Q_ONE),10000)} tenths of a mm under 1 kPa; 50 by hand");
+    // St Andrew's walls by hand, for each metre, of 2,650 kg/m3: wall 62.37 kN, half its roof 2.552 kN on a slope of 7.293 m, push 1.556 kN at 5 m; 64.92 * 0.3 / 7.782 = 2.503.
+    int sm=spread_margin(st_andrews_figures(),q_int(2650),35,0);bad+=bad_(m_abs(sm-2503)<=4,$"a wall holds {sm} thousandths of its roof's push; 2,503 by hand");
+    Basis none_=basis();none_.of(stuff("something unknown",BRITTLE,""),DRY,CRUSH);bad+=bad_(!none_.ready(),"a missing figure gives no answer: "+none_.say());
+    println("");println("In stone, from the materials library. One quarry's stone is not another's, and a wall is weaker than its stone. The dome's own weight is left out:");
+    try_push("governor's porch",gap(0,3000,200,2350,POINTED,EMPTY),310,7100,700,limestone_stuff(),1300,2350);
+    try_push("mosque, under the dome",gap(0,6800,330,4000,ROUND,EMPTY),620,3700,620,limestone_stuff(),1500,4000);
+    println("");println("Towers in the wind. Their walls' thicknesses are supposed, and so are the air's weight, 1.225 kg/m3, and a round tower's share of the wind, 0.7. One with corners catches more:");
+    Shaft mi=shaft();mi.stage(0,9300,1900,1900,680,680);mi.stage(9300,20600,1600,1600,380,380);mi.stage(20600,21760,2000,2000,700,700);mi.stage(21760,24780,1320,1320,200,200);mi.stage(24780,27600,1200,300,300,299);try_tower("The minaret, Beersheba",mi,limestone_stuff(),limestone_stuff(),false);
+    try_tower("Cape Otway lighthouse",otway_shaft(),sandstone_stuff(),sandstone_stuff(),false);
+    try_tower("Clifton Hill shot tower",shot_shaft(),lime_brickwork_stuff(),brick_stuff(),true);
+    try_tower("The same",shot_shaft(),hydraulic_brickwork_stuff(),brick_stuff(),true);
+    try_tower("The Scots' Church, tower and spire (square, taken as round)",scots_shaft(),sandstone_stuff(),sandstone_stuff(),false);
+    try_tower("Maryborough's clock tower, without its spire (square, taken as round)",clock_shaft(),cement_lime_brickwork_stuff(),brick_stuff(),true);
+    try_tower("Port Melbourne town hall's clock tower (square, taken as round; walls supposed 600 to 350 mm)",port_shaft(),cement_lime_brickwork_stuff(),brick_stuff(),true);
+    println("");println("Port Melbourne's loggia: three arches in a row lean on each other. If one were taken down, does the pier beside it hold the next? Rings supposed 340 mm deep, wall 457 through, terrace left out:");
+    Gap pg=gap(0,1650,300,2750,ROUND,EMPTY);Ring pa=stone_ring(pg,340,1100);Span ps=pa.stand();if(ps.ok){int pd=pa.w[pa.w.len()-1];for(int w=400;w<=1000;w+=100){int k=pier_margin(w,2450,m_max(w-340,0)*1100,ps.least,pd);string v="stands";if(k<1000){v="FALLS";}println($"  a pier {w} mm wide resists {k/10}% of the push: "+v);}println("  They are drawn 783 mm wide. The push is the least the arch can give, so a pier that only just stands here is not safe.");}
+    println("");println("A church roof pushes its walls apart, unless something ties its feet together. If the collars were cut, would the walls stand by themselves, and what do buttresses add? Walls taken as solid but for a fifth lost to windows; a wind is left out:");
+    spread_("St Andrew's, Beechworth, as granite",st_andrews_figures(),granite_stuff(),35);spread_("St Peter's, Carapooee, as quartzite",st_peters_figures(),quartzite_stuff(),30);
+    println("  Roofs reckoned at 0.35 and 0.30 kPa of slope for iron and timber. Were St Andrew's slated, at 0.8:");spread_("St Andrew's, slated",st_andrews_figures(),granite_stuff(),80);
+    println("");println("A post of Maryborough's verandah: cast iron, hollow, 140 mm outside and 100 within, 3.8 m from foot to head, holding 4.17 by 4.6 m of roof. All supposed:");
+    Basis pb=basis();int pe=pb.of(cast_iron_stuff(),DRY,STIFFNESS);int pc=pb.of(cast_iron_stuff(),DRY,CRUSH);int ph=column_breaks(pe,pc,verandah_post(),qn(38,10),PINNED);int roof=q_mul(qn(417,100),qn(46,10));println($"  breaks under {q_to(ph/1000,1)} kN, which is {q_to(q_div(ph/1000,roof),1)} kPa of roof; an ordinary roof is reckoned here to carry about 1. "+pb.say());
+    try_tower("Anderson's Mill, its chimney above the base",mill_chimney(),lime_brickwork_stuff(),brick_stuff(),true);
+    println("");println($"The Stick Shed at Murtoa. A pole of mountain ash, supposed 340 mm thick, the tallest standing 18 m clear of its floor and holding {pole_spacing()} by {pole_apart()} mm of roof:");
+    Basis sb=basis();int se=sb.of(mountain_ash_stuff(),DRY,STIFFNESS);int sc=sb.of(mountain_ash_stuff(),DRY,CRUSH);int patch=q_mul(mm_(pole_spacing()),mm_(pole_apart()));int free=column_breaks(se,sc,shed_pole(),q_int(18),PINNED);int fast=column_breaks(se,sc,shed_pole(),q_int(18),ONE_PINNED);println($"  held at both ends and free to turn, it breaks under {q_to(free/1000,1)} kN, or {q_to(q_div(free/1000,patch),10)} tenths of a kPa of roof; its foot fast in the ground and concrete, {q_to(fast/1000,1)} kN. "+sb.say());
+    int short_=column_breaks(se,sc,shed_pole(),q_int(5),PINNED);println($"  one by the wall, 5 m long, would bear {q_to(short_/1000,1)} kN: it is length that weakens a pole, not the wood.");
+    println("");println("Bluestone, as at Royal Terrace. A lintel 450 mm through the wall and 300 deep, over an opening of 1.05 m, resting 75 mm each side of that:");
+    Beam li=beam(450,300,1200,1000);Basis lb=basis();int lr=lb.of(bluestone_stuff(),WET,BENDING);int ld=lb.of(bluestone_stuff(),DRY,DENSITY);if(lb.ready()){int holds=floor_breaks(li,lr);int metre=q_mul(pressed_by(ld,1000),qn(450,1000));println($"  breaks under {q_to(holds,1)} kN a metre, which is a wall {q_to(q_div(holds,metre),1)} m high standing on it; the three storeys are 12.7 m. "+lb.say());}
+    Basis lf=basis();int lc=lf.of(bluestone_stuff(),DRY,CRUSH);println($"  its foot: a plain wall 12.7 m high presses {q_to(pressed_by(ld,12700),1)} kPa, "+share_(pressed_by(ld,12700)/1000,lc)+" of what crushes it. "+lf.say());
+    println("");println("A crowd on the galleries of the Royal Exhibition Building: beams drawn 240 by 380 mm, 5.08 m from post to post, one to each bay of 7.62 m. Neither size nor timber is known.");
+    Beam gb=beam(240,380,5083,7620);List<Stuff> woods=new List<Stuff>();woods.push(baltic_pine_stuff());woods.push(oregon_stuff());woods.push(red_gum_stuff());for(int i=0;i<woods.len();i+=1){Basis on=basis();int r=on.of(woods[i],DRY,BENDING);int e=on.of(woods[i],DRY,STIFFNESS);println($"  {woods[i].name()}: breaks under {q_to(floor_breaks(gb,r),10)/10} kPa, floor and all; a packed crowd, 5 kPa, sags it {q_to(floor_sags(gb,e,q_int(5)),1000)} mm. "+on.say());}
+    println("  These strengths are of small clear pieces. A real beam 380 mm deep, with a 40 mm knot at the edge it stretches along and grain sloping 1 in 12, bears less, and less still for being loaded long:");
+    Basis tb=basis();int pine=tb.of(baltic_pine_stuff(),DRY,BENDING);int keeps=real_timber(size_leaves(mm_(380)),knot_in_timber(mm_(40),mm_(240),true),slope_leaves(q_int(12)));int ten=held_share(q_int(315576000));int whole=floor_breaks(gb,pine);println($"  it keeps {q_to(keeps,100)}% (ASTM D 245), and of that {q_to(ten,100)}% after ten years (Wood Handbook): Baltic pine then breaks under {q_to(q_mul(whole,keeps),10)/10} kPa at first and {q_to(q_mul(q_mul(whole,keeps),ten),10)/10} in the end. A packed crowd is 5.");
+    if(bad>0){return 1;}return 0;
+}

@@ -1,0 +1,31 @@
+// Aloft: lib/aloft.cap against the same sums done another way, its edges, and a mast and square sail like the Enterprize's.
+bool in_range(int v){return v>=0&&v<=FULL;}
+int far_out(int i){if(i==0){return 0;}if(i==1){return 1;}if(i==2){return Q_ONE/1000;}if(i==3){return Q_ONE;}if(i==4){return q_int(80);}return q_int(1000000);}
+int all_aloft(Aloft r,int wind){int bad=0;for(int i=0;i<=PART_MAST;i+=1){if(!in_range(r.used(i,wind))){bad+=1;}}int g=gust_lifts(wind,r.wide);if(g<Q_ONE||g>2*Q_ONE){bad+=1;}int p=r.nearest(wind);if(p<0||p>PART_MAST){bad+=1;}return bad;}
+int in_knots(int v){return q_to(q_mul(v,qn(3600,1852)),1);}
+// ASSUMED: everything here but the kinds of stuff, half her beam of 5.4 m (https://www.enterprize.org.au/the-replica-enterprize/) and half her 190 m2 of sail.
+Aloft rig_like_hers(int cloth,int shroud,int set_up,int sheet,int yard_bears,int mast_stiff,int mast_bears,int mast_crush,int hollow){Shape m=pipe_shape(qn(3,10),hollow);
+    return new Aloft{bears:cloth,wide:q_int(5),deep:q_int(4),belly:Q_ONE/2,ring:qn(5,100),layers:q_int(4),sheet:sheet,yard:rod_shape(qn(13,100)),yard_bears:yard_bears,held:new Stayed{strength:shroud,most:HEMP_MOST,bend:HEMP_BEND,set_up:set_up,high:q_int(12),out_:qn(27,10),each_side:q_int(3),mast:bend_stiffness(mast_stiff,m,q_int(12),CANTILEVER)},
+        area:q_int(95),share:Q_ONE/2,lift:Q_ONE,mast:m,mast_stiff:mast_stiff,mast_bears:mast_bears,mast_crush:mast_crush};}
+int first_known(Stuff m,int state,int property){if(let v=m.known(state,property)){return v;}return 0;}
+void told(string what,Aloft r){string s="NOTE: "+what;for(int i=0;i<=PART_MAST;i+=1){s+=$" | {in_knots(r.breaks_in(i))}";}println(s+" | "+part_called(r.goes_first()));}
+int main(){List<Tainted> words_=args(1,8,16);if(words_.len()==1){int n=100;if(words_[0]=="long"){n=10000;}Aloft r=rig_like_hers(q_int(50),q_int(70000),q_int(7000),q_int(20000),q_int(60),q_int(9200),q_int(45),q_int(42),0);int x=0;for(int i=0;i<n;i+=1){x+=all_aloft(r,qn(1+i%300,10));}if(x!=0){return 1;}return 0;}
+    Proof t=proof();Aloft r=rig_like_hers(qn(54575000,1000000),q_int(70000),q_int(7000),q_int(20000),q_int(60),q_int(9200),q_int(45),qn(424,10),0);r.held.mast=q_int(6000);r.held.most=36238787;r.held.bend=MANILA_BEND;int v=q_int(15);
+    t.close_to(r.used(PART_CLOTH,v),qn(12878,1000000),400,"in 15 m/s the cloth uses of its strength");t.close_to(r.used(PART_CORNER,v),qn(125238,1000000),400,"its corners");t.close_to(r.used(PART_SHEET,v),qn(87855,1000000),400,"each sheet");t.close_to(r.used(PART_YARD,v),qn(169718,1000000),400,"the yard");
+    t.close_to(r.used(PART_SHROUD,v),qn(154510,1000000),600,"a weather shroud");t.close_to(r.used(PART_MAST,v),qn(446570,1000000),800,"the mast, bent and squeezed");
+    t.close_to(gust_lifts(Q_ONE,Q_ONE),qn(1318310,1000000),50,"a gust that takes one swing to come on");t.that(gust_lifts(0,Q_ONE)==2*Q_ONE&&gust_lifts(q_int(1000),Q_ONE)<qn(1001,1000),"one that comes at once does twice as much, and a slow one no more");
+    bool grows=true;for(int p=0;p<=PART_MAST;p+=1){int was=-1;for(int i=0;i<60;i+=1){int u=r.used(p,q_int(i));if(u<was-Q_ONE/100000){grows=false;}was=u;}}t.that(grows,"more wind never spares any part");
+    int off=0;for(int p=0;p<=PART_MAST;p+=1){int b=r.breaks_in(p);if(b<q_int(1000)&&(r.used(p,b)<Q_ONE||r.used(p,b-b/100000)>Q_ONE)){off+=1;}}t.that(off==0,"each part breaks in the wind that breaks_in gives and not in a little less");
+    int bad=0;for(int i=0;i<6;i+=1){for(int j=0;j<6;j+=1){for(int k=0;k<6;k+=1){int a=far_out(i);int b=far_out(j);int c=far_out(k);Aloft e=rig_like_hers(a,b,c,a,b,c,a,b,0);bad+=all_aloft(e,c);e.wide=a;e.deep=b;e.belly=c;e.ring=a;e.layers=b;e.area=c;e.held.high=a;e.held.out_=b;e.held.mast=c;bad+=all_aloft(e,a);bad+=all_aloft(e,q_int(1000000));}}}t.that(bad==0,"every formula at 648 sets of extreme arguments stays within its limits");
+    // One like hers. Timber keeps what its size leaves, and of that 0.7 for knots and grain, ASSUMED.
+    Stuff wood=redwood_stuff();Stuff oregon=oregon_stuff();int hemp=first_known(hemp_rope_stuff(),DRY,PULL);int left_=qn(7,10);int mast_b=q_mul(q_mul(first_known(wood,DRY,BENDING),size_leaves(qn(3,10))),left_);int yard_b=q_mul(q_mul(first_known(oregon,DRY,BENDING),size_leaves(qn(13,100))),left_);
+    int e_=first_known(wood,DRY,STIFFNESS);int crush=first_known(wood,DRY,CRUSH);int linen=cloth_bears(q_int(590),Q_ONE/2,LINEN_THREAD);int one=q_mul(rope_bears(hemp,qn(1143,10000)),TAR_LEAVES);int sheet=rope_bears(hemp,qn(635,10000));
+    println("NOTE: steady wind, knots, that breaks the | cloth | corner | sheet | yard | shroud | mast | first");
+    told("as new",rig_like_hers(linen,one,one/10,sheet,yard_b,e_,mast_b,crush,0));
+    Aloft bare=rig_like_hers(linen,one,one/10,sheet,yard_b,e_,mast_b,crush,0);bare.layers=Q_ONE;told("no patches at the corners",bare);
+    told("sail after 12 months of weather",rig_like_hers(q_mul(linen,weather_leaves(q_int(12))),one,one/10,sheet,yard_b,e_,mast_b,crush,0));
+    told("shrouds set up to 5%",rig_like_hers(linen,one,one/20,sheet,yard_b,e_,mast_b,crush,0));told("shrouds set up to 20%",rig_like_hers(linen,one,one/5,sheet,yard_b,e_,mast_b,crush,0));
+    told("mast rotted hollow to 200 of its 300 mm",rig_like_hers(linen,one,one/10,sheet,yard_b,e_,mast_b,crush,qn(2,10)));told("to 260 mm",rig_like_hers(linen,one,one/10,sheet,yard_b,e_,mast_b,crush,qn(26,100)));Aloft last=rig_like_hers(linen,one,one/10,sheet,yard_b,e_,mast_b,crush,qn(28,100));told("to 280 mm",last);
+    println($"NOTE: with no wind at all the mast bears {q_to(rig_like_hers(linen,one,one/10,sheet,yard_b,e_,mast_b,crush,0).used(PART_MAST,0),100)} hundredths of what would break it from its shrouds, and rotted to 280 mm {q_to(last.used(PART_MAST,0),100)}");
+    Aloft gusty=rig_like_hers(linen,one,one/10,sheet,yard_b,e_,mast_b,crush,0);int push=gusty.push(q_int(15));int swing=2*struck_lasts(q_int(400),q_div(push,gusty.held.leans(push)));gusty.lift=gust_lifts(Q_ONE,swing);println($"NOTE: 400 kg at the hounds, ASSUMED, swings in {q_to(swing,10)} tenths of a second; a gust that comes in one second does {q_to(gusty.lift,100)} hundredths of the same wind steady");told("as new, such a gust",gusty);
+    return t.close();}

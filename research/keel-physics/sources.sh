@@ -8,5 +8,5 @@ drawing() { P=$N; N=research/keel-twin; . research/keel-twin/sources.sh; PICTURE
 DEMOS="$N/lib/number.cap $N/lib/solid.cap $N/lib/body.cap $N/lib/contact.cap $N/lib/solve.cap $N/lib/joint.cap $N/lib/world.cap $N/programs/trials.cap $N/lib/show.cap $N/programs/scenes.cap"
 # Damage to a planked ship. SHIP is the shape of #1219's hull, which the damage is worked out on; ABOARD is what draws it.
 K=research/keel-k7
-SHIP="$K/lib/materials/materials.cap $K/lib/core/noise.cap $K/lib/core/mesh.cap $K/lib/ships/hull.cap $K/capstan/ships.cap $N/lib/timber.cap research/keel-materials/lib/load.cap research/keel-materials/lib/force.cap $N/lib/siding.cap"
-ABOARD="$K/lib/ships/hull.cap $K/capstan/ships.cap $K/lib/ships/planking.cap $K/lib/core/letters.cap $N/lib/timber.cap research/keel-materials/lib/load.cap research/keel-materials/lib/force.cap $N/lib/siding.cap $N/lib/scarred.cap $N/programs/aground.cap"
+SHIP="$K/lib/materials/materials.cap $K/lib/core/noise.cap $K/lib/core/mesh.cap $K/lib/ships/hull.cap $K/capstan/ships.cap $N/lib/timber.cap research/keel-materials/lib/load.cap research/keel-materials/lib/force.cap research/keel-materials/lib/fasten.cap $N/lib/sprung.cap $N/lib/siding.cap"
+ABOARD="$K/lib/ships/hull.cap $K/capstan/ships.cap $K/lib/ships/planking.cap $K/lib/core/letters.cap $N/lib/timber.cap research/keel-materials/lib/load.cap research/keel-materials/lib/force.cap research/keel-materials/lib/fasten.cap $N/lib/sprung.cap $N/lib/siding.cap $N/lib/scarred.cap $N/programs/aground.cap"

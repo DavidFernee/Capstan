@@ -14,14 +14,6 @@ const int SKIES=14;const int SKY_MAP=640;const int SUN_MAP=2600;
 export struct Wake { Form f;int speed; }          // speed in mm/s: how much white water she makes
 export struct Lamp { P3 way;Sight map;int size; }
 export struct Hue { int r;int g;int b; }                 // light, 4096 is a white surface in full sun
-// Square root in a table and two divisions, where core/mesh's takes thirty-one steps. Within one part in 60,000.
-export struct Roots { List<int> t;
-    int of(int n){if(n<256){return self.t[m_max(n,0)*256]/256;}int k=0;int m=n;if(m>=(1<<32)){m=m>>32;k+=16;}if(m>=(1<<16)){m=m>>16;k+=8;}if(m>=(1<<8)){m=m>>8;k+=4;}if(m>=(1<<4)){m=m>>4;k+=2;}if(m>=(1<<2)){k+=1;}
-        // n is in [4^k, 4^(k+1)): look up its top sixteen bits, then one step of Newton's.
-        int top=0;if(k>=7){top=n>>(2*k-14);}else{top=n<<(14-2*k);}int r=self.t[top];if(k>=7){r=r<<(k-7);}else{r=r>>(7-k);}r=r/256;if(r<1){return 1;}return (r+n/r)/2;}
-    P3 unit(int x,int y,int z){int l=m_max(self.of(x*x+y*y+z*z),1);return p3(x*16384/l,y*16384/l,z*16384/l);}
-}
-export Roots roots(){List<int> t=new List<int>();for(int i=0;i<65536;i+=1){t.push(m_isqrt(i*65536));}return new Roots{t:t};}
 const int DOME_W=1024;const int DOME_H=256;       // the sky, painted once and looked up for every reflection and for haze
 export struct Studio {
     Scene s;Weather sky;Lamp sun;List<Lamp> skies;Hue high;Hue low;Hue sunlight;Roots root;Sea sea;List<int> mirrored;List<int> tone;List<int> dome;Hue h1;Hue h2;Hue h3;P3 was;P3 was_n;int was_open;int run_;

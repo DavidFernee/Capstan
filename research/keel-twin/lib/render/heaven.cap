@@ -5,7 +5,7 @@
 // Light is counted in 1/1024 of #1219's unit, in which the sun at sea level is about 18. Directions 1/16384. haze, cloud: thousandths.
 const int KM=1000;const int CELLS=48;const int DW=512;const int DH=128;     // the painted dome serves reflection and haze; the sky one looks at is worked out afresh
 export struct Heaven {
-    P3 sun;int m;int cover;List<int> e;List<int> toward;List<int> soft;List<int> frayed;List<int> pic;Roots root;
+    int dim_r;int dim_g;int dim_b;P3 sun;int m;int cover;List<int> e;List<int> toward;List<int> soft;List<int> frayed;List<int> pic;Roots root;
     int sun_r;int sun_g;int sun_b;int r;int g;int b;int zr;int zg;int zb;int hr;int hg;int hb;int mean_r;int mean_g;int mean_b;
     int ex(int x){if(x>=4096){return 0;}return self.e[m_max(x,0)];}                         // e to the minus x/256, 1/65536
     int thin(int q0,int q1,int q2,int br,int bo){return self.ex((br*(q0/64)+self.m*11/10*(q1/64)+bo*(q2/64))/6103);}      // e^-(sum/1e8)
@@ -43,6 +43,11 @@ export struct Heaven {
         int low=ramp_(98,688,dy);if(wt>0){far=far/wt*16;}int haze_=65536-self.ex(far*self.m/300*28/10000);int t0=65536-(65536-clear)*low/1000;int cr=self.r;int cg=self.g;int cb=self.b;sr=sr*low/1000;sg=sg*low/1000;sb=sb*low/1000;
         sr+=(cr*(65536-t0)/65536-sr)*haze_/65536;sg+=(cg*(65536-t0)/65536-sg)*haze_/65536;sb+=(cb*(65536-t0)/65536-sb)*haze_/65536;self.r=cr*t0/65536+sr;self.g=cg*t0/65536+sg;self.b=cb*t0/65536+sb;
     }
+    // The same sky with the sun out of it, giving so many hundredths of a lux on the level in the units of render/floods. How it lies is the clear air's for a sun on the horizon. How bright it is has been set, and
+    // how blue: once the sun has gone, ozone takes the yellow out of what light is left overhead (the blueness of the hour is well measured: Spitschan and others, 2016; the shares here are supposed). dim: by how
+    // much a look straight at it must be multiplied too, 1/65536.
+    Heaven after_dark(int hundredths){int want=hundredths*FIELD_LIGHT/FIELD_LUX*326/102400;int kr=want*65536/m_max(self.mean_r,1)*820/1000;int kg=want*65536/m_max(self.mean_g,1)*985/1000;int kb=want*65536/m_max(self.mean_b,1)*1680/1000;List<int> p=new List<int>();for(int i=0;i<self.pic.len();i+=1){int c=self.pic[i];p.push((m_min((c>>40)*kr/65536,1048575)<<40)|(m_min(((c>>20)&1048575)*kg/65536,1048575)<<20)|m_min((c&1048575)*kb/65536,1048575));}
+        return new Heaven{dim_r:kr,dim_g:kg,dim_b:kb,sun:self.sun,m:self.m,cover:self.cover,e:self.e,toward:self.toward,soft:self.soft,frayed:self.frayed,pic:p,root:self.root,sun_r:0,sun_g:0,sun_b:0,r:0,g:0,b:0,zr:self.zr,zg:self.zg,zb:self.zb,hr:self.hr,hg:self.hg,hb:self.hb,mean_r:self.mean_r*kr/65536,mean_g:self.mean_g*kg/65536,mean_b:self.mean_b*kb/65536};}
     // The finished sky from the painted dome, for every ray but the ones that look at it.
     void dome(int dx,int dy,int dz){int ax=m_abs(dx);int az=m_abs(dz);int u=0;if(ax>=az){u=dz*32768/m_max(ax,1)+32768;if(dx<0){u=196608-u;}}else{u=dx*32768/m_max(az,1)+32768;if(dz>0){u=131072-u;}else{u=196608+u;}}u=u*DW/1024-128;int part=u&255;u=u>>8;int v=self.root.of(m_clamp(dy,0,16383)*16384)*DH/16385;int c=self.pic[v*DW+(u&(DW-1))];int e=self.pic[v*DW+((u+1)&(DW-1))];self.r=((c>>40)*(256-part)+(e>>40)*part)/256;self.g=(((c>>20)&1048575)*(256-part)+((e>>20)&1048575)*part)/256;self.b=((c&1048575)*(256-part)+(e&1048575)*part)/256;}
 }
@@ -55,7 +60,7 @@ int mix_(int a,int b,int f){return a+(b-a)*f/1024;}
 int cell_(int x,int y,int z,int p,int s){int i=x>>10;int j=y>>10;int k=z>>10;int m=1<<30;for(int c=-1;c<=1;c+=1){for(int b=-1;b<=1;b+=1){for(int a=-1;a<=1;a+=1){int u=(i+a)*1024+lattice_(i+a,j+b,k+c,p,s)-x;int v=(j+b)*1024+lattice_(i+a,j+b,k+c,p,s+1)-y;int w=(k+c)*1024+lattice_(i+a,j+b,k+c,p,s+2)-z;m=m_min(m,u*u+v*v+w*w);}}}return 1024-m_min(m_isqrt(m),1024);}
 export Heaven heaven(P3 sun,int haze,int cloud){
     List<int> e=new List<int>();for(int i=0;i<4096;i+=1){e.push(q_to(q_exp(qn(-i,256)),65536));}
-    Heaven h=new Heaven{sun:sun,m:300+2900*haze/1000*haze/1000,cover:(720-420*cloud/1000)*1024/1000,e:e,toward:new List<int>(),soft:new List<int>(),frayed:new List<int>(),pic:new List<int>(),root:roots(),sun_r:0,sun_g:0,sun_b:0,r:0,g:0,b:0,zr:0,zg:0,zb:0,hr:0,hg:0,hb:0,mean_r:0,mean_g:0,mean_b:0};
+    Heaven h=new Heaven{dim_r:65536,dim_g:65536,dim_b:65536,sun:sun,m:300+2900*haze/1000*haze/1000,cover:(720-420*cloud/1000)*1024/1000,e:e,toward:new List<int>(),soft:new List<int>(),frayed:new List<int>(),pic:new List<int>(),root:roots(),sun_r:0,sun_g:0,sun_b:0,r:0,g:0,b:0,zr:0,zg:0,zb:0,hr:0,hg:0,hb:0,mean_r:0,mean_g:0,mean_b:0};
     int y=m_max(sun.y,60);int flat_=16384-y*y/16384;
     for(int k=0;k<512;k+=1){int h0=k*k/4;int left=m_max(60000-h0,100);int span=(m_isqrt(y*y+left*844/10)-y)*388;int a=0;int b=0;int c=0;for(int i=0;i<24;i+=1){int t=span*(2*i+1)/48;int dt=span/24;int z=h0+y*t/16384+t/1000*(t/16)/16384*flat_/795;a+=h.ex(z*32/1000)*dt/65536;b+=h.ex(z*256/1200)*dt/65536;c+=m_max(0,65536-m_abs(z-25000)*65536/15000)*dt/65536;}h.toward.push(a);h.toward.push(b);h.toward.push(c);}
     h.sun_r=22*h.thin(h.toward[0],h.toward[1],h.toward[2],580,65)/64;h.sun_g=22*h.thin(h.toward[0],h.toward[1],h.toward[2],1350,188)/64;h.sun_b=22*h.thin(h.toward[0],h.toward[1],h.toward[2],3310,8)/64;
@@ -68,3 +73,5 @@ export Heaven heaven(P3 sun,int haze,int cloud){
         h.air(dx,dy,dz);h.cloud(dx,dy,dz,28,512);h.pic.push((m_min(h.r,1048575)<<40)|(m_min(h.g,1048575)<<20)|m_min(h.b,1048575));int w=(2*j+1)*dy/64;tr+=h.r*w;tg+=h.g*w;tb+=h.b*w;tw+=w;}}
     h.mean_r=tr/tw;h.mean_g=tg/tw;h.mean_b=tb/tw;return h;
 }
+// One light from every side, to measure things by.
+export Heaven even_sky(Heaven a){int v=4000;List<int> p=new List<int>(DW*DH,(v<<40)|(v<<20)|v);return new Heaven{dim_r:65536,dim_g:65536,dim_b:65536,sun:a.sun,m:a.m,cover:a.cover,e:a.e,toward:a.toward,soft:a.soft,frayed:a.frayed,pic:p,root:a.root,sun_r:0,sun_g:0,sun_b:0,r:0,g:0,b:0,zr:a.zr,zg:a.zg,zb:a.zb,hr:a.hr,hg:a.hg,hb:a.hb,mean_r:v,mean_g:v,mean_b:v};}

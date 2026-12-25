@@ -1,0 +1,48 @@
+// Keel sport: oval. A ground for Australian football: its markings and its posts, from the Laws of Australian Football 2026, Law 3.
+//
+//   Ground g=ground(160000,141000);  g.runoff(174000,149000);  Turf t=laid_out(g);  posts(soup,g);
+//
+// x runs from goal to goal and z across, mm, from the middle. From the Laws: goal posts 6.4 m apart, behind posts 6.4 m beyond them; goal square 9 m
+// deep; centre square 50 m; circles 3 m and 10 m across, parted by a line parallel to the goal lines; arcs 50 m from the middle of each goal line; an
+// interchange gate 15 m wide; ground 135 to 185 m long and 110 to 155 m wide. The width of a line is not given there: 100 mm is ASSUMED.
+export const int GOAL_GAP=6400;export const int SQUARE_DEEP=9000;export const int CENTRE_SQUARE=50000;export const int FIFTY=50000;const int CHALK_HALF=50;
+export struct Ground { bool square;int long_;int wide;int out_long;int out_wide;int bound_x;
+    void runoff(int long_,int wide){self.out_long=long_;self.out_wide=wide;}
+    int goal(){return self.long_/2;}
+    // The boundary leaves the behind posts and is widest at the wings: this is the oval that does both.
+    bool lawful(){return self.long_>=135000&&self.long_<=185000&&self.wide>=110000&&self.wide<=155000;}
+    int inside(int x,int z){if(self.square){return m_min(self.long_/2-m_abs(x),self.wide/2-m_abs(z));}if(m_abs(x)>self.goal()){return self.goal()-m_abs(x);}return m_min(inside_oval(self.bound_x,self.wide/2,x,z),self.goal()-m_abs(x));}
+    // How far from the middle of the goal line at the end where x is greatest, or least.
+    int from_goal(int x,int z,int end){int d=x-end*self.goal();return m_isqrt(d*d+z*z);}
+}
+export Ground ground(int long_,int wide){int z=GOAL_GAP*3/2;int k=m_isqrt(1048576-(z*1024/(wide/2))*(z*1024/(wide/2)));return new Ground{square:false,long_:long_,wide:wide,out_long:long_+10000,out_wide:wide+10000,bound_x:long_/2*1024/k};}
+export Turf laid_out(Ground g){
+    Turf t=turf(g.out_long/2,g.out_wide/2);int w=CHALK_HALF;int x=g.goal();t.oval(g.bound_x,g.wide/2,x,w);t.box(-CENTRE_SQUARE/2,-CENTRE_SQUARE/2,CENTRE_SQUARE/2,CENTRE_SQUARE/2,w);t.ring(0,0,1500,w);t.ring(0,0,5000,w);t.line(0,-5000,0,5000,w);
+    for(int e=-1;e<=1;e+=2){int h=GOAL_GAP/2;t.line(e*x,-h*3,e*x,h*3,w);t.line(e*x,-h,e*(x-SQUARE_DEEP),-h,w);t.line(e*x,h,e*(x-SQUARE_DEEP),h,w);t.line(e*(x-SQUARE_DEEP),-h,e*(x-SQUARE_DEEP),h,w);t.arc(e*x,0,FIFTY,g.bound_x,g.wide/2,w);}
+    // The interchange gate, on the side of least z: a mark across the boundary at each end of it.
+    for(int e=-1;e<=1;e+=2){t.line(e*7500,-g.wide/2-500,e*7500,-g.wide/2+500,w);}
+    return t;}
+// goal_high, behind_high: mm. Padding 2.5 m high and 35 mm thick, the least the Laws allow.
+export void posts(Soup s,Ground g,int goal_high,int behind_high,int pad){
+    for(int e=-1;e<=1;e+=2){for(int i=0;i<4;i+=1){int z=(i*2-3)*GOAL_GAP/2;int high=goal_high;int r=75;if(i==0||i==3){high=behind_high;r=60;}int side=1;if(i<2){side=-1;}z+=side*r;P3 o=p3(e*(g.goal()+r),0,z);tube(s,PAINT,0xF4F4F0,o,p_add(o,0,high,0),r,r*8/10,20,true);tube(s,CLOTH,pad,p_add(o,0,10,0),p_add(o,0,2500,0),r+120,r+120,24,true);}}}
+// ---- where everybody stands ----
+export const int BACK=0;export const int MIDFIELD=1;export const int FORWARD=2;
+export struct Spot { string name;int line;int x;int z; }
+// Sixteen a side at a centre ball-up, five, six and five, for the side that kicks towards greatest x. Whoever plays the other way stands at the
+// same places turned about. The places inside the lines are ours; what has to be true of them is in lawful_start().
+export List<Spot> sixteen(Ground g){
+    List<Spot> l=new List<Spot>();int e=g.goal();
+    l.push(spot("Full back",BACK,-e+6200,-900));l.push(spot("Back pocket",BACK,-e+15500,-17500));l.push(spot("Back pocket",BACK,-e+17000,16000));l.push(spot("Half back",BACK,-e+36500,-15000));l.push(spot("Half back",BACK,-e+35000,17500));
+    l.push(spot("Wing",MIDFIELD,-1600,-52000));l.push(spot("Wing",MIDFIELD,-1600,51000));l.push(spot("Ruck",MIDFIELD,-900,0));l.push(spot("Centre",MIDFIELD,-7600,-3400));l.push(spot("Rover",MIDFIELD,-6100,5200));l.push(spot("Ruck rover",MIDFIELD,-10500,900));
+    l.push(spot("Half forward",FORWARD,e-36500,16500));l.push(spot("Half forward",FORWARD,e-35000,-16000));l.push(spot("Forward pocket",FORWARD,e-15500,19000));l.push(spot("Forward pocket",FORWARD,e-17000,-14500));l.push(spot("Full forward",FORWARD,e-4700,900));return l;}
+export Spot spot(string n,int line,int x,int z){return new Spot{name:n,line:line,x:x,z:z};}
+export Spot turned_about(Spot s){return spot(s.name,s.line,-s.x,-s.z);}
+bool in_square(Ground g,Spot s){return m_abs(s.x)>g.goal()-SQUARE_DEEP&&m_abs(s.z)<GOAL_GAP/2;}
+// Nothing if a side may start like this, or what is wrong with it: sixteen inside the boundary; five inside each arc; four in the centre square, one of them
+// in the ten metre circle in the half it defends; a wing either side of the square; somebody in each goal square. end: 1 if it kicks towards greatest x.
+export string lawful_start(Ground g,List<Spot> l,int end){
+    if(l.len()!=16){return "a side has sixteen players on the ground";}int back=0;int fore=0;int mid=0;int ruck=0;int left=0;int right=0;int hb=0;int hf=0;
+    for(int i=0;i<16;i+=1){Spot s=l[i];if(g.inside(s.x,s.z)<0){return $"{s.name} is over the boundary";}if(g.from_goal(s.x,s.z,-end)<FIFTY){back+=1;if(in_square(g,s)){hb+=1;}}else if(g.from_goal(s.x,s.z,end)<FIFTY){fore+=1;if(in_square(g,s)){hf+=1;}}
+        else if(m_abs(s.x)<CENTRE_SQUARE/2&&m_abs(s.z)<CENTRE_SQUARE/2){mid+=1;if(s.x*s.x+s.z*s.z<25000000&&s.x*end<0){ruck+=1;}}else if(s.z<0){left+=1;}else{right+=1;}}
+    if(back!=5){return $"{back} are inside the arc they defend, and five should be";}if(fore!=5){return $"{fore} are inside the arc they attack, and five should be";}if(mid!=4){return $"{mid} are in the centre square, and four should be";}if(ruck!=1){return $"{ruck} are in the circle in the half they defend, and one ruck should be";}if(left!=1||right!=1){return "one wing should be on each side of the square";}if(hb<1||hf<1){return "somebody should be in each goal square";}
+    return "";}

@@ -1,0 +1,13 @@
+// One ground of venues/ from one of its cameras:   venue_photo VENUE CAMERA W H SAMPLES [THRIFT [FROM TO [GOAL WHOSE [MINUTES]]]]      raw bytes, red green blue
+// At half past two by the sun, 24 October 2026, wherever the ground is. THRIFT: leave a pixel once its light is known to so many thousandths; 60 is a good one. FROM TO: those rows only.
+// MINUTES: after midnight by the sun, instead of half past two: once it has set the floodlights are on.
+// GOAL: hundredths of a second since one was kicked at the right-hand end, or -1; WHOSE: 0 the home side's, 1 the visitors'.
+struct Sent { StandardOutput to;string part;List<string> code;int bad; }
+void send(Sent o,Pixmap p){for(int i=0;i<p.px.len();i+=1){int c=p.px[i];o.part+=o.code[(c>>16)&255]+o.code[(c>>8)&255]+o.code[c&255];if(o.part.len()>3000){if(stdout_write(o.to,o.part)!=0){o.bad=1;}o.part="";}}if(o.part.len()>0){if(stdout_write(o.to,o.part)!=0){o.bad=1;}o.part="";}}
+int main(){
+    List<Tainted> a=args(11,6,50);if(a.len()<5){return 2;}List<int> n=new List<int>();for(int i=0;i<a.len();i+=1){if(let v=validate_int(a[i])){n.push(v);}}if(n.len()!=a.len()||n[0]<0||n[0]>=VENUES){return 2;}int w=m_clamp(n[2],64,3840);int h=m_clamp(n[3],64,2160);int many=m_clamp(n[4],1,4096);int from=0;int to=h;if(n.len()>7){from=m_clamp(n[6],0,h-1);to=m_clamp(n[7],from+1,h);}int since=-1;int whose=HOME;if(n.len()>9){since=n[8];whose=m_clamp(n[9],HOME,AWAY);}
+    int minutes=870;if(n.len()>10){minutes=m_clamp(n[10],0,1439);}Stadium v=venue(n[0]);List<Station> l=v.cameras();if(n[1]<0||n[1]>=l.len()){return 2;}
+    if(let out_=host_stdout()){Sent sent=new Sent{to:out_,part:"",code:new List<string>(),bad:0};for(int i=0;i<256;i+=1){sent.code.push(char_str(i));}
+        if(let still=scene(v.raise())){Shoot s=shoot(v,still,minutes);Lens c=s.set(n[1],w,h,since,whose);if(n.len()>5){s.y.thrift=n[5];}send(sent,strip(s.y,c,many,s.y.meter(c),from,to));return sent.bad*3;}}
+    return 5;
+}
