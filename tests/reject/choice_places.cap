@@ -1,0 +1,38 @@
+// expect: under a choice that input makes again and again
+// IMPLICIT-FLOW-V0.1 R4 and R5. Where the text, or the number that chooses it, was kept on the way: in
+// another field, in a counter, or in a counter two calls away.
+struct Line { LogText text; LogText end; }
+
+// What is stored starts with another field of the same object.
+LogText other_field() {
+    Line l = new Line{text: "", end: "\n"};
+    while (true) {
+        if (let p = read_line(8)) { if (p == "a") { l.text = l.end + "a"; } } else { break; }
+    }
+    return l.text;
+}
+
+// The loop runs once, for one line, and how far it got is a number that input chose.
+void how_far() {
+    if (let p = read_line(8)) {
+        int n = 0;
+        while (n < p.len()) { n += 1; }
+        for (int i = 0; i < 9; i += 1) { if (i == n) { print("far\n"); } else { print("a"); } }
+    }
+}
+
+struct Count { int n; }
+void add(Count c) { c.n += 1; }
+void add_one(Count c) { add(c); }
+void counted() {
+    Count c = new Count{n: 0};
+    while (true) { if (let _p = read_line(8)) { add_one(c); } else { break; } }
+    for (int i = 0; i < 9; i += 1) { if (i == c.n) { print("count\n"); } else { print("a"); } }
+}
+
+int main() {
+    println(other_field());
+    how_far();
+    counted();
+    return 0;
+}

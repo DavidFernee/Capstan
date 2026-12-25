@@ -17063,7 +17063,7 @@ void ch_write_as(ChState s, string slot, ChVal v, Type t, bool pick) {
     // they ran, even if all they write is one constant. A variable
     // does not outlive the function, and ch_stmt() says when it changes; a result is computed again by
     // each call, from what has marks of its own.
-    if (slot.len() > 0 && ((slot.at(0) != 'v' && slot.at(0) != 'r') || slot.at(slot.len() - 1) == ']')) { ch_changes(s, slot); }
+    if ((slot.at(0) != 'v' && slot.at(0) != 'r') || slot.at(slot.len() - 1) == ']') { ch_changes(s, slot); }
     if (v.ref != "" && v.ref != slot) { ch_alias(s, slot, v.ref, t); }
 }
 
@@ -17092,21 +17092,26 @@ int ch_literal(string t) {
     return bits;
 }
 
-// How many bytes the character at t[i] has, for a character beyond ASCII that escape_log() is certain
-// to write as it stands; or 0. The blocks that hold its exceptions (C1 controls, bidirectional
-// controls, separators, the byte-order mark, surrogates) are all left out.
+// How many bytes the character at t[i] has, for a character beyond ASCII that escape_log() writes as it
+// stands; or 0. What it does not is cap_log_hostile() in the runtime: C1 controls, bidirectional
+// controls, separators and the byte-order mark. tests/implicit_flow/letters.py compares them all.
 int ch_letter(string t, int i) {
     int a = t.at(i);
     int n = 0;
-    if (a >= 0xC2 && a <= 0xDF) { n = 2; }
-    if (a >= 0xE1 && a <= 0xEE && a != 0xED) { n = 3; }
-    if (a >= 0xF1 && a <= 0xF3) { n = 4; }
+    int cp = 0;
+    int least = 0;     // less than this, and the bytes are more than the character needs: not UTF-8
+    if (a >= 0xC2 && a <= 0xDF) { n = 2; cp = a - 0xC0; least = 0x80; }
+    if (a >= 0xE0 && a <= 0xEF) { n = 3; cp = a - 0xE0; least = 0x800; }
+    if (a >= 0xF0 && a <= 0xF4) { n = 4; cp = a - 0xF0; least = 0x10000; }
     if (n == 0 || i + n > t.len()) { return 0; }
-    for (int k = 1; k < n; k += 1) { if ((t.at(i + k) & 0xC0) != 0x80) { return 0; } }
-    int b = t.at(i + 1);
-    if (a == 0xC2 && b < 0xA0) { return 0; }
-    if (a == 0xD8 || (a == 0xE1 && b == 0xA0)) { return 0; }
-    if (a == 0xE2 && (b == 0x80 || b == 0x81)) { return 0; }
+    for (int k = 1; k < n; k += 1) {
+        int b = t.at(i + k);
+        if (b < 0x80 || b > 0xBF) { return 0; }
+        cp = cp * 64 + (b - 0x80);
+    }
+    if (cp < least || (cp >= 0xD800 && cp <= 0xDFFF) || cp > 0x10FFFF) { return 0; }
+    if (cp <= 0x9F || cp == 0x061C || cp == 0x200E || cp == 0x200F || cp == 0xFEFF) { return 0; }
+    if ((cp >= 0x2028 && cp <= 0x202E) || (cp >= 0x2066 && cp <= 0x2069)) { return 0; }
     return n;
 }
 
@@ -17350,7 +17355,7 @@ ChVal ch_expr_inner(ChState s, Node e) {
         if (recv.ref == "") { return ch_val((recv.bits | by) & CH_IN, ""); }
         string in = ch_contents(s, recv.ref);
         Type el = ch_element(rt);
-        if ((e.s == "push" || e.s == "insert" || e.s == "set") && args.len() > 0) {
+        if (e.s == "push" || e.s == "insert" || e.s == "set") {
             Node last = e.kids[e.kids.len() - 1];
             if (ch_text(el) && ch_chosen(s)) { ch_effect(s, last, el, "fixed text added to a list of " + type_str(el), 0); }
             // A position or a key that input made is part of the contents, and a key of their number;
@@ -17486,7 +17491,8 @@ int ch_user_call(ChState s, Node e, Node g) {
         if (g.kids[i].s3 == "const" && !s.fixed.has(slot)) { s.fixed.set(slot, 1); s.changed = true; }
     }
     // A function called from two places runs twice, and what it calls four times if it does the
-    // same: a chain of such calls repeats as a loop does.
+    // same: a chain of such calls repeats as a loop does. So does a function that calls itself, directly
+    // or through others: one call of it is in that circle, and another comes from outside.
     string site = s.fname + " " + ch_place(e);
     bool again = ch_repeats(s);
     string origin = ch_origin(e.s);
@@ -17712,12 +17718,6 @@ void ch_stmt(ChState s, Node n) {
         ch_loop(s, n, n.kids[1], n.kids[3], n.kids[2]);
         return;
     }
-    if (n.k == N_EXPR || n.k == N_BLOCK || n.k == N_LOCKING) {
-        for (int i = 0; i < n.kids.len(); i += 1) {
-            if (ch_statement(n.kids[i])) { ch_stmt(s, n.kids[i]); } else { ch_expr(s, n.kids[i]); }
-        }
-        return;
-    }
     for (int i = 0; i < n.kids.len(); i += 1) {
         if (ch_statement(n.kids[i])) { ch_stmt(s, n.kids[i]); } else { ch_expr(s, n.kids[i]); }
     }
@@ -17810,46 +17810,6 @@ void ch_loop(ChState s, Node n, Node cond, Node body, Node? step) {
     if (let _gone = s.loops.pop()) {}
 }
 
-// The functions that may call themselves, directly or through others: what is left when functions
-// that call nothing left, and then those nothing left calls, are taken away.
-void ch_recursive(ChState s, List<Node> decls) {
-    Map<Map<int>> calls = new Map<Map<int>>();
-    for (int i = 0; i < decls.len(); i += 1) {
-        if (decls[i].k == N_FN) {
-            Map<int> into = new Map<int>();
-            ch_calls(s, decls[i], into);
-            calls.set(decls[i].s, into);
-        }
-    }
-    bool more = true;
-    while (more) {
-        more = false;
-        Map<int> called = new Map<int>();
-        List<string> left = calls.keys();
-        for (int i = 0; i < left.len(); i += 1) {
-            if (let to = calls.get(left[i])) {
-                List<string> ks = to.keys();
-                for (int j = 0; j < ks.len(); j += 1) { if (calls.has(ks[j])) { called.set(ks[j], 1); } }
-            }
-        }
-        for (int i = 0; i < left.len(); i += 1) {
-            bool calls_left = false;
-            if (let to = calls.get(left[i])) {
-                List<string> ks = to.keys();
-                for (int j = 0; j < ks.len(); j += 1) { if (calls.has(ks[j])) { calls_left = true; } }
-            }
-            if (!calls_left || !called.has(left[i])) { calls.remove(left[i]); more = true; }
-        }
-    }
-    List<string> loops = calls.keys();
-    for (int i = 0; i < loops.len(); i += 1) { s.repeated.set(ch_origin(loops[i]), 1); }
-}
-
-void ch_calls(ChState s, Node n, Map<int> into) {
-    if (n.k == N_CALL && s.c.fns.has(n.s)) { into.set(n.s, 1); }
-    for (int i = 0; i < n.kids.len(); i += 1) { ch_calls(s, n.kids[i], into); }
-}
-
 // One pass over the program. Passes go forward and back in turn, so that a chain of calls is followed
 // quickly whichever end of it is declared first.
 void ch_round(ChState s, List<Node> decls, bool back) {
@@ -17878,7 +17838,7 @@ void check_choices(Checker c, List<Node> decls) {
     ChState s = new ChState{c: c, bits: new Map<int>(), rep: new Map<string>(), late: new Map<Map<int>>(),
         born: new Map<int>(), counted: new Map<int>(), cut: new Map<int>(), sites: new Map<string>(), repeated: new Map<int>(), under: new Map<int>(), fixed: new Map<int>(), constant: new Map<int>(), fname: "",
         loops: new List<string>(), over: 0, chosen: false, rest: false, changed: true, report: false, told: new Map<int>()};
-    ch_recursive(s, decls);
+    s.sites.set("main", "");     // the call that starts the program
     int rounds = 0;
     while (s.changed && rounds < CH_MAX_ROUNDS) {
         s.changed = false;

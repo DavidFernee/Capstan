@@ -491,7 +491,8 @@ one" holds in the analysis and not in the types.
 **What is not refused.** R4 above forbids every literal and every unlabelled number written under a
 labelled choice. The code is narrower, on purpose: only a literal that the encoder would change, because
 one it leaves alone reads the same whoever chose it (letters, digits, `_` and spaces, for
-`stdout_write()` too, which has no encoder); and numbers are followed by the origin mark, not refused.
+`stdout_write()` too, which has no encoder; for a log line also punctuation and every letter of every
+script that `escape_log()` keeps, which `tests/implicit_flow/letters.py` compares over all of Unicode); and numbers are followed by the origin mark, not refused.
 Input may also choose, again and again, which **whole outputs** are made: lines of `println()`, files,
 commands, the exit status, complete `Html` elements. A program that prints a line for some inputs and
 none for others does this, and nothing in it can be told apart from a program that means to.
