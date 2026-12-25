@@ -1740,7 +1740,7 @@ if out="$("$C" check --blocks --sendable "$ROOT/tests/blocks/table.cap" 2>&1)"; 
 elif grep -qF "only one query flag at a time" <<<"$out"; then ok "blocks: only one query flag at a time"
 else bad "blocks effect" "$out"; fi
 # Concurrency A9 and A10: actors, one program for each rule, and no program with an actor built.
-section "actors: what an actor may declare, hold, run, read and send (concurrency A9, A10)"
+section "actors: what an actor may declare, hold, run, read, send and spawn (concurrency A8 to A11)"
 if out="$($PY "$ROOT/tests/actors/run.py" "$C" 2>&1)"; then ok "$out"; else bad "actor declarations" "$out"; fi
 if out="$($PY "$ROOT/bootstrap/capstan0.py" "$tmp/x.py" "$ROOT/tests/actors/accept.cap" 2>&1)"; then bad "actor declarations" "stage 0 accepted an actor"
 elif grep -qF "stage 0 does not support actors" <<<"$out"; then ok "stage 0 refuses actors"

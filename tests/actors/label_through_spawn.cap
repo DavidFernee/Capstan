@@ -1,0 +1,15 @@
+// expect: this puts data from outside the program into it
+public struct Page { string text; }
+actor struct Cache {
+    Page page;
+    new (string s) { self.page = new Page{text: s}; }
+}
+void feed(Budget b, Tainted t) {
+    string s = "none";
+    if (let v = validate_ident(t)) { s = v; }
+    match (spawn Cache(s) with b) {
+        case Spawned(l) { l.release(); }
+        case Refused(back, _kept, _why) { back.give_back(); }
+    }
+}
+int main() { return 0; }

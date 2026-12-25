@@ -4346,6 +4346,10 @@ Type check_method(Checker c, Node e) {
             e.s = mangled;
             return check_call(c, e);
         }
+        if (rt.name == "Budget" && e.s == "take_for") {
+            error_at(c.ctx, e, "", "take_for() takes the name of an actor, as in budget.take_for(Counter)");
+            return mk_type(TY_ERR);
+        }
         error_at(c.ctx, e, "", "struct " + rt.name + " has no method '" + e.s + "'" + suggest(e.s, method_names(c, rt.name)));
         return mk_type(TY_ERR);
     }
@@ -4434,7 +4438,9 @@ void check_args(Checker c, Node e, Node callee, int first, string what) {
     for (int i = first; i < e.kids.len(); i += 1) { check_expr(c, e.kids[i]); }
     int np = callee.n;
     if (e.kids.len() - first != np) {
-        error_at(c.ctx, e, "", what + " expects " + int_to_str(np) + " argument(s), found " + int_to_str(e.kids.len() - first));
+        int besides = 0;
+        if (starts_with(e.s, "$spawn$")) { besides = 1; }   // the budget is not one of the arguments
+        error_at(c.ctx, e, "", what + " expects " + int_to_str(np - besides) + " argument(s), found " + int_to_str(e.kids.len() - first - besides));
         return;
     }
     for (int j = 0; j < np; j += 1) {
@@ -4588,6 +4594,15 @@ void wrap_call(Node e, string f, Type t) {
 // `+` of constant texts, or the calling function's own constant parameter (which its callers
 // had to satisfy in turn, and which cannot be assigned to). Names are unambiguous because
 // shadowing a parameter or a constant is an error (CAP-SHADOW).
+
+// Whether the code being checked is where a program begins: main(), actor Main's constructor or a
+// test. Only there may host authority be issued (concurrency A8). Actor Main runs once and no
+// other actor can be it, so no authority is issued twice behind the program's back.
+bool in_program_start(Checker c) {
+    if (c.fn_name == "main" || c.in_test) { return true; }
+    if (let f = c.fns.get(c.fn_name)) { return c.fn_name == "Main__new" && f.s3 == "new"; }
+    return false;
+}
 
 bool is_const_param(Checker c, string name) {
     if (c.fn_name == "") { return false; }
@@ -4994,7 +5009,7 @@ void check_env_names(Checker c, List<Node> decls) {
     bool has_main = false;
     for (int i = 0; i < decls.len(); i += 1) {
         Node d = decls[i];
-        if (d.k == N_FN && d.s == "main") { has_main = true; }
+        if (d.k == N_FN && (d.s == "main" || (d.s == "Main__new" && d.s3 == "new"))) { has_main = true; }
         List<Node> issues = new List<Node>();
         if (d.k == N_TEST) {
             env_names_walk(d, issues, test_reads, secrets);
@@ -5217,7 +5232,7 @@ Type check_call(Checker c, Node e) {
     if (f == "host_display" || f == "host_shm" || f == "host_clock" || f == "host_boot_clock" || f == "host_wall_clock" || f == "host_stdout") {
         // Issuers: host authority is handed out only by main (or a test), never
         // fetched by library code (docs/SHROUD-LINUX-HOST.md).
-        if (c.fn_name != "main" && !c.in_test) {
+        if (!in_program_start(c)) {
             error_at(c.ctx, e, "CWE-250", f + "() issues host authority and may only be called in main or a test; pass the handle to the code that needs it");
         }
         if (f == "host_shm") {
@@ -5237,7 +5252,7 @@ Type check_call(Checker c, Node e) {
     // code reads only the variables it was handed, and the names a program reads are all in its
     // source. Every read gives Tainted text (CWE-20). Nothing sets or unsets a variable.
     if (f == "host_env") {
-        if (c.fn_name != "main" && !c.in_test) {
+        if (!in_program_start(c)) {
             error_at(c.ctx, e, "CWE-250", "host_env() issues host authority and may only be called in main or a test; pass the Environment to the code that needs it");
         }
         want_args(c, e, 0, 1, f);
@@ -5265,7 +5280,7 @@ Type check_call(Checker c, Node e) {
     // A root is the start directory, a new private temporary directory, or a command-line
     // argument named by its position, which the runtime reads itself; rights are a literal.
     if (f == "host_start_directory" || f == "host_temp_directory" || f == "host_arg_directory" || f == "host_arg_parent") {
-        if (c.fn_name != "main" && !c.in_test) {
+        if (!in_program_start(c)) {
             error_at(c.ctx, e, "CWE-250", f + "() issues host authority and may only be called in main or a test; pass the Directory to the code that needs it");
         }
         if (f == "host_temp_directory") {
@@ -5290,7 +5305,7 @@ Type check_call(Checker c, Node e) {
     // .c or .h (the operator chose the rest of the name: capstanc -o out.gen.c).
     if (f == "arg_write" || f == "arg_write_c") {
         if (f == "arg_write_c" && !file_privileged(c, e.file, PRIV_CSOURCE)) { refuse_unprivileged(c, e, "CWE-94", "writing C source (arg_write_c())"); }
-        if (c.fn_name != "main" && !c.in_test) {
+        if (!in_program_start(c)) {
             error_at(c.ctx, e, "CWE-250", f + "() writes the file the operator named and may only be called in main or a test");
         }
         want_args(c, e, 0, 2, f);
@@ -5480,7 +5495,7 @@ Type check_call(Checker c, Node e) {
         return mk_named(TY_HOST, "NetAddress");
     }
     if (f == "host_arg_address") {
-        if (c.fn_name != "main" && !c.in_test) {
+        if (!in_program_start(c)) {
             error_at(c.ctx, e, "CWE-250", "host_arg_address() carries the operator's choice of peer and may only be called in main or a test; pass the NetAddress to the code that needs it");
         }
         want_args(c, e, 0, 1, f);
@@ -5502,7 +5517,7 @@ Type check_call(Checker c, Node e) {
         if (four && !c.net_ipv4) {
             error_at(c.ctx, e, "", f + "() needs the IPv4 network family, which is not in this build: Capstan's network library is IPv6 only unless compiled with --net-ipv4 (Schooner allows no IPv4)");
         }
-        if (c.fn_name != "main" && !c.in_test) {
+        if (!in_program_start(c)) {
             error_at(c.ctx, e, "CWE-250", f + "() issues network authority and may only be called in main or a test; pass the authority to the code that needs it");
         }
         want_args(c, e, 0, 4, f);
@@ -6037,7 +6052,7 @@ Type check_call(Checker c, Node e) {
     if (f == "secret_env") {
         // A secret is read from the environment only where authority is issued (CWE-250,
         // CWE-526): main or a test reads it and hands the Secret to the code that needs it.
-        if (c.fn_name != "main" && !c.in_test) {
+        if (!in_program_start(c)) {
             error_at(c.ctx, e, "CWE-250", "secret_env() reads the process environment and may only be called in main or a test; pass the Secret to the code that needs it");
         }
         want_args(c, e, 0, 2, f);
@@ -6204,7 +6219,10 @@ Type check_call(Checker c, Node e) {
         return mk_type(TY_BOOL);
     }
     string hint = banned_hint(f);
-    if (hint != "") {
+    if (starts_with(f, "$spawn$")) {
+        string actor = f.slice(7, f.len());
+        error_at(c.ctx, e, "", "only an actor with a constructor can be spawned, and " + actor + " is not one");
+    } else if (hint != "") {
         int bar = 0;
         while (hint.at(bar) != '|') { bar += 1; }
         error_at(c.ctx, e, hint.slice(0, bar), hint.slice(bar + 1, hint.len()));
@@ -12012,6 +12030,7 @@ Type? mono_expr(Mono m, MonoEnv env, Node e, Type? expected, int depth) {
         return mk_named(TY_STRUCT, e.kids[0].s);
     }
     if (k == N_CALL) {
+        if (starts_with(e.s, "$spawn$")) { add_spawn(m, e, e.s.slice(7, e.s.len())); }
         List<Type> targs = take_type_args(m, e);
         Node? callee = none;
         if (resolve_dispatch(m, e, targs)) {
@@ -13341,7 +13360,7 @@ void lin_borrow(Lin l, Node e) {
 
 bool lin_is_method(Checker c, string name) {
     if (let r = c.fns.get(name)) {
-        if (is_runtime(r)) { return r.n > 0 && r.kids[0].s3 != "take"; }
+        if (is_runtime(r)) { return r.n > 0 && r.kids[0].s == "self" && r.kids[0].s3 != "take"; }
     }
     // An interface method borrows its receiver unless the interface marks it `take`.
     if (name.len() > 6 && name.slice(0, 6) == "$impl$") {
@@ -13885,7 +13904,7 @@ void check_locking(Checker c, Node s) {
 //                Html, LogText, CsvText, NetAddress (an address, not an authority), whose
 //                every reachable part is Static or Copy.
 //   Move         handed over by identity, never copied, so the sender must give it up: the linear
-//                runtime objects (Link, Credit, Reply; Budget joins them in A11), and the host
+//                runtime objects (Link, Credit, Reply, Budget), and the host
 //                authorities and owned host handles (D25), Secret (decision 1 of 11 December
 //                2026, revising D25), and an optional or an enum value carrying one directly. The checker cannot yet
 //                show that a sender gives up a host handle or a Secret, so A10 refuses to send one.
@@ -14566,8 +14585,8 @@ void check_lock_order(Checker c, List<Node> decls) {
 // other actor exists to deadlock or starve, and A8 lets it call exit() and the host-authority
 // issuers, several of which block. Two limits keep the exemption from leaking: every closure it
 // creates, directly or through anything it runs, must not block (a closure can be kept in Main's
-// state and run by a behaviour), and no wait may be reachable after its first spawn (a static rule
-// A11 checks when spawn exists). Actor Main's behaviours are checked like every other actor's.
+// state and run by a behaviour), and no wait may be reachable after its first spawn (a static rule,
+// check_waits_before_spawn). Actor Main's behaviours are checked like every other actor's.
 //
 // No actor, actor Main included, may read a constant that can hold a function value: constants
 // are objects, so code other than the initialiser can store a closure into one, and no summary
@@ -14863,7 +14882,7 @@ export void check_no_blocking(Checker c, Blocks b, Node at, string fn, string wh
         }
         return;
     }
-    // Actor Main's constructor may itself wait (before its first spawn, which A11 checks), but a
+    // Actor Main's constructor may itself wait, before its first spawn (check_waits_before_spawn), but a
     // closure it creates may be kept in its state and run later by one of its behaviours, so every
     // closure it creates, directly or through anything it runs, must not block.
     List<string> made = blocks_closures_made(b, fn);
@@ -14876,6 +14895,146 @@ export void check_no_blocking(Checker c, Blocks b, Node at, string fn, string wh
             error_at(c.ctx, at, "CWE-833", what + " creates a closure" + where + " that may block: " + blocks_chain(c, b, made[i]) + "; the constructor may wait itself, but a closure it makes can be kept and run later by a behaviour, where nothing may wait");
         }
     }
+}
+
+// ---- actor Main's constructor waits only before its first spawn (concurrency A11) ----
+//
+// Once another actor exists, a wait in the constructor would hold a worker that actor may need, as
+// a wait in any handler would. So on every path through the constructor, and through everything it
+// calls, no call that may wait comes after one that may spawn. Each function that may spawn is
+// walked once, in the order it runs, on its own: a caller's walk treats a call of it as one spawn,
+// and, after a spawn, as a wait if it may wait anywhere.
+
+struct SpawnOrder {
+    Checker c;
+    Blocks b;
+    ConstOrder o;
+    Map<int> spawns;   // the functions that may spawn an actor
+    int left;          // the state at the innermost loop's breaks and continues so far
+    bool reported;     // one error for each function
+}
+
+// States: an actor may exist, none can, or the path has ended. The larger is the join.
+const int SO_ENDED = -1;
+const int SO_NONE = 0;
+const int SO_SPAWNED = 1;
+
+int so_join(int a, int b) { if (a > b) { return a; } return b; }
+
+void check_waits_before_spawn(Checker c, Blocks b, string constructor) {
+    // What the constructor may run, and which of it may spawn.
+    List<string> reached = new List<string>();
+    reached.push(constructor);
+    Map<int> seen = new Map<int>();
+    seen.set(constructor, 1);
+    Map<List<string>> callers = new Map<List<string>>();
+    Map<int> spawns = new Map<int>();
+    List<string> work = new List<string>();
+    for (int i = 0; i < reached.len(); i += 1) {
+        if (starts_with(reached[i], "$spawn$")) {
+            spawns.set(reached[i], 1);
+            work.push(reached[i]);
+        }
+        if (let callees = b.callees.get(reached[i])) {
+            for (int k = 0; k < callees.len(); k += 1) {
+                if (!seen.has(callees[k])) {
+                    seen.set(callees[k], 1);
+                    reached.push(callees[k]);
+                }
+                if (!callers.has(callees[k])) { callers.set(callees[k], new List<string>()); }
+                if (let from = callers.get(callees[k])) { from.push(reached[i]); }
+            }
+        }
+    }
+    while (work.len() > 0) {
+        string callee = work[work.len() - 1];
+        work.pop();
+        if (let from2 = callers.get(callee)) {
+            for (int j = 0; j < from2.len(); j += 1) {
+                if (!spawns.has(from2[j])) {
+                    spawns.set(from2[j], 1);
+                    work.push(from2[j]);
+                }
+            }
+        }
+    }
+    ConstOrder o = new ConstOrder{c: c, rank: new Map<int>(), late: new Map<int>(), late_const: new Map<string>(), late_via: new Map<string>()};
+    for (int r = 0; r < reached.len(); r += 1) {
+        if (!spawns.has(reached[r])) { continue; }
+        if (let fn = c.fns.get(reached[r])) {
+            SpawnOrder w = new SpawnOrder{c: c, b: b, o: o, spawns: spawns, left: SO_ENDED, reported: false};
+            so_walk(w, fn.kids[fn.n], SO_NONE);
+        }
+    }
+}
+
+int so_walk(SpawnOrder w, Node n, int before) {
+    int st = before;
+    if (n.k == N_BREAK || n.k == N_CONTINUE) {
+        w.left = so_join(w.left, st);
+        return SO_ENDED;
+    }
+    if (n.k == N_IF || n.k == N_MATCH) {
+        st = so_walk(w, n.kids[0], st);
+        int out = SO_ENDED;
+        for (int i = 1; i < n.kids.len(); i += 1) {
+            Node part = n.kids[i];
+            if (n.k == N_MATCH) { part = part.kids[part.kids.len() - 1]; }   // after its bindings
+            out = so_join(out, so_walk(w, part, st));
+        }
+        if (n.k == N_IF && n.kids.len() == 2) { out = so_join(out, st); }
+        return out;
+    }
+    if (n.k == N_WHILE) { return so_loop(w, n.kids[0], n.kids[1], none, st); }
+    if (n.k == N_FOR) { return so_loop(w, n.kids[1], n.kids[3], n.kids[2], so_walk(w, n.kids[0], st)); }
+    if (n.k == N_BIN && (n.s == "&&" || n.s == "||")) {
+        st = so_walk(w, n.kids[0], st);
+        return so_join(st, so_walk(w, n.kids[1], st));
+    }
+    for (int k = 0; k < n.kids.len(); k += 1) {
+        if (st == SO_ENDED) { return st; }
+        st = so_walk(w, n.kids[k], st);
+    }
+    // The two sides of an assignment count in either order.
+    if (n.k == N_ASSIGN && st == SO_SPAWNED && before == SO_NONE) { so_walk(w, n.kids[0], st); }
+    if (n.k == N_RETURN) { return SO_ENDED; }
+    string runs = co_target(w.o, n);
+    if (st == SO_SPAWNED) { so_wait(w, n, runs); }
+    if (runs != "" && w.spawns.has(runs)) { return SO_SPAWNED; }
+    return st;
+}
+
+// A loop's body runs again after itself, so it is walked again if an actor may exist by its end.
+// The state changes at most once, which bounds the walks of nested loops.
+int so_loop(SpawnOrder w, Node cond, Node body, Node? step, int before) {
+    int outer = w.left;
+    int entry = before;
+    int out = before;
+    bool again = true;
+    while (again) {
+        w.left = SO_ENDED;
+        int tested = so_walk(w, cond, entry);
+        int end = so_join(so_walk(w, body, tested), w.left);
+        out = so_join(tested, w.left);
+        if (end != SO_ENDED) {
+            if (let s = step) { end = so_walk(w, s, end); }
+        }
+        again = end > entry;
+        entry = so_join(entry, end);
+    }
+    w.left = outer;
+    return out;
+}
+
+void so_wait(SpawnOrder w, Node n, string runs) {
+    if (w.reported) { return; }
+    string how = "";
+    string builtin = blocks_call_builtin(w.c, n);
+    if (builtin != "" && builtin_waits(builtin)) { how = builtin + "() may wait"; }
+    if (runs != "" && fn_blocks(w.b, runs)) { how = blocks_chain(w.c, w.b, runs); }
+    if (how == "") { return; }
+    w.reported = true;
+    error_at(w.c.ctx, n, "CWE-833", "this may wait after actor Main's constructor has spawned an actor: " + how + "; it would hold a worker that actor may need, so do all the waiting before the first spawn");
 }
 
 // capstanc check --blocks-as-actor FUNCTION / --blocks-as-main-new FUNCTION: A9's rule applied to
@@ -14907,10 +15066,9 @@ export void blocks_as_actor(Checker c, List<Node> decls, string fn, bool main_ne
 // (A6) nor, outside actor Main, read a constant that is not Static (A5). The constructor sets
 // every field before anything reads one, since a field has no value until then.
 //
-// There is no way to spawn an actor yet (A11), and no runtime for one: `capstanc check` accepts a
-// program with actors, and refuse_actors stops every command that would generate code.
+// There is no runtime for an actor yet: `capstanc check` accepts a program with actors, and refuse_actors stops every command that would generate code.
 
-bool is_actor(Node d) { return d.k == N_STRUCT && d.n == 3; }
+export bool is_actor(Node d) { return d.k == N_STRUCT && d.n == 3; }
 
 // The actor a type names, directly or as an argument (List<A>, A?); "" if none.
 string actor_in_type(Checker c, Type t) {
@@ -15093,10 +15251,11 @@ void check_actors(Checker c, List<Node> decls) {
             }
         }
         bool main_new = owner == "Main" && d3.s3 == "new";
-        if (main_new && d3.n > 1) {
-            error_at(c.ctx, d3.kids[1], "", "the constructor of actor Main takes no parameters");
+        if (main_new && (d3.n > 2 || (d3.n == 2 && ty_of(d3.kids[1]).name != "Budget"))) {
+            error_at(c.ctx, d3.kids[1], "", "the constructor of actor Main takes nothing but the program's Budget: new(Budget budget)");
         }
         check_no_blocking(c, blocks, d3, d3.s, what, main_new);
+        if (main_new) { check_waits_before_spawn(c, blocks, d3.s); }
         if (owner != "Main") { check_confined_constants(c, reads, d3, d3.s, what); }
         if (d3.s3 == "new") {
             if (let st = c.structs.get(owner)) { check_actor_fields_set(c, st, d3); }
@@ -15113,20 +15272,24 @@ void check_actors(Checker c, List<Node> decls) {
 //     makes one with new or ends one with destroy();
 //   - Credit<A> has one method for each behaviour of A, which uses the credit up and returns a
 //     linear outcome: a send with no credit, or whose refusal is ignored, cannot be written;
-//   - each send keeps its own record of the linear arguments a refusal hands back.
+//   - each send keeps its own record of the linear arguments a refusal hands back;
+//   - `spawn A(args) with b` is a call of $spawn$A, which uses the budget b up and returns a linear
+//     outcome of the same shape (A11): an actor made with no budget cannot be written.
 // A method in LINK_TAKES uses its receiver up. The bodies are never checked or run: s3 is
 // "runtime", no command that generates code accepts an actor, and step P4 supplies the code.
 
 const string LINK_TYPES = "linear struct Link<A> { Credit<A>? credit() { } Link<A>? split(int credits) { } void notify() { } void release() { } } " +
     "linear struct Credit<A> { void give_back() { } } " +
     "linear struct Reply<T> { void answer(T value) { } void refuse() { } } " +
+    "linear struct Budget { Budget? take(int actors, int heap, int slots) { } void give_back() { } } " +
     "enum Answer<T> { Value(T value), Refused(AnswerRefusal why) } " +
     "enum AnswerRefusal { Declined, Stopped, ReceiverHeapFull } " +
     "enum SendRefusal { NoReplySlot, Stopped, HopsSpent, MessageTooLarge, ReceiverHeapFull } " +
-    "void stop() { }";
+    "enum SpawnRefusal { HopsSpent, BudgetTooSmall, ArgumentsTooLarge } " +
+    "void stop() { } void set_exit_status(int status) { }";
 
 bool link_takes(string fn) {
-    return fn == "Link__release" || fn == "Credit__give_back" || fn == "Reply__answer" || fn == "Reply__refuse";
+    return fn == "Link__release" || fn == "Credit__give_back" || fn == "Budget__give_back" || fn == "Reply__answer" || fn == "Reply__refuse";
 }
 
 // The record of what a refused send hands back: whoever sent it takes it apart.
@@ -15150,7 +15313,9 @@ void add_link_types(Ctx ctx, List<Node> decls) {
         if (added[a].k == N_FN && link_takes(added[a].s)) { added[a].kids[0].s3 = "take"; }
     }
     Map<Node> behaviours = new Map<Node>();
+    Map<Node> actors = new Map<Node>();
     for (int d = 0; d < decls.len(); d += 1) {
+        if (is_actor(decls[d])) { actors.set(decls[d].s, decls[d]); }
         if (names.has(decls[d].s) && decls[d].k != N_TEST) {
             error_at(ctx, decls[d], "CWE-694", "'" + decls[d].s + "' names part of the actor runtime in a program that declares an actor; choose another name");
         }
@@ -15164,6 +15329,7 @@ void add_link_types(Ctx ctx, List<Node> decls) {
             actor = ty_of(decls[f].kids[0]).name;
         }
         name_replies(ctx, decls[f], actor, behaviours, made, added);
+        name_budgets(ctx, decls[f], actors);
     }
     for (int k = 0; k < added.len(); k += 1) { decls.push(added[k]); }
 }
@@ -15201,6 +15367,39 @@ void name_replies(Ctx ctx, Node root, string actor, Map<Node> behaviours, Map<in
     }
 }
 
+// One of the limits parse_limits wrote for an actor.
+int actor_limit(Ctx ctx, Node actor, string name) {
+    List<Token> words = lex(ctx, taint(actor.s2), -1);
+    for (int i = 0; i + 1 < words.len(); i += 2) {
+        if (words[i].s == name) { return words[i + 1].n; }
+    }
+    return 0;
+}
+
+// `budget.take_for(A)` is budget.take() of what one A asks for: its declared heap and mailbox (D21).
+void name_budgets(Ctx ctx, Node root, Map<Node> actors) {
+    List<Node> pending = new List<Node>();
+    pending.push(root);
+    while (pending.len() > 0) {
+        Node n = pending[pending.len() - 1];
+        pending.pop();
+        for (int k = 0; k < n.kids.len(); k += 1) { pending.push(n.kids[k]); }
+        if (n.k != N_METHOD || n.s != "take_for" || n.kids.len() != 2 || n.kids[1].k != N_VAR) { continue; }
+        if (let a = actors.get(n.kids[1].s)) {
+            Node one = mk_node(N_INT, n.file, n.line);
+            one.n = 1;
+            Node heap = mk_node(N_INT, n.file, n.line);
+            heap.n = actor_limit(ctx, a, "heap");
+            Node slots = mk_node(N_INT, n.file, n.line);
+            slots.n = actor_limit(ctx, a, "mailbox");
+            n.s = "take";
+            n.kids[1] = one;
+            n.kids.push(heap);
+            n.kids.push(slots);
+        }
+    }
+}
+
 Node runtime_fn(string name, Type result) {
     Node f = mk_node_s(N_FN, name, -1, 0);
     f.s3 = "runtime";
@@ -15215,17 +15414,18 @@ Node typed_part(int kind, string name, Type t) {
     return p;
 }
 
-// The name of the generic runtime type t is an instance of ("" if none).
+// The runtime type t is, or is an instance of ("" if none).
 string runtime_generic(Mono m, Type t) {
     if (let d = m.decl_of.get(t.name)) {
         if (d.k == N_STRUCT && is_runtime(d)) {
             if (let g = m.inst_generic.get(t.name)) { return g; }
+            if (t.name == "Budget") { return t.name; }
         }
     }
     return "";
 }
 
-// Does t hold a link, credit or reply: directly, as an optional, or in an enum's payload?
+// Does t hold a link, credit, reply or budget: directly, as an optional, or in an enum's payload?
 bool holds_runtime(Mono m, Type t, Map<int> seen) {
     if (runtime_generic(m, t) != "") { return true; }
     if (t.k == TY_OPT && t.args.len() == 1) { return holds_runtime(m, t.args[0], seen); }
@@ -15251,13 +15451,57 @@ void add_runtime(Mono m, Node at, Node d, string display) {
     m.display.set(d.s, display);
 }
 
+// Gives `call` the parameters of `target`, a behaviour or a constructor, and returns the record of
+// the linear ones among them, which a refusal hands back. `reply_slot`: the call may make a Reply.
+Node add_message(Mono m, Node at, Node target, Node call, string shown, bool reply_slot) {
+    Node kept = mk_node_s(N_STRUCT, "$kept$" + target.s, -1, 0);
+    kept.s3 = "runtime";
+    for (int p = 1; p < target.n; p += 1) {
+        Type t = copy_type(ty_of(target.kids[p]));
+        mono_type(m, target.kids[p], t);
+        Node arg = typed_part(N_PARAM, target.kids[p].s, t);
+        arg.s3 = target.kids[p].s3;   // `const string`: the sender must give fixed text
+        call.kids.push(arg);
+        if (!holds_runtime(m, t, new Map<int>())) { continue; }
+        kept.n = 1;
+        Type back = copy_type(t);
+        // A Reply made by reply_to() in the call goes with its slot instead, and then there is none
+        // to hand back.
+        if (reply_slot && runtime_generic(m, t) == "Reply") { back = mk_wrap(TY_OPT, back); }
+        kept.kids.push(typed_part(N_FIELD, target.kids[p].s, back));
+    }
+    add_runtime(m, at, kept, "Kept<" + shown + ">");
+    if (kept.n == 1) {
+        Node release = runtime_fn(kept.s + "__release", mk_type(TY_VOID));
+        Node all = typed_part(N_PARAM, "self", mk_named(TY_STRUCT, kept.s));
+        all.s3 = "take";
+        release.kids.insert(0, all);
+        release.n = 1;
+        add_runtime(m, at, release, "Kept<" + shown + ">.release");
+    }
+    return kept;
+}
+
+// The linear outcome of a send or a spawn: `done`, or Refused(what, kept, why), where `what` is
+// the credit or budget it would have used.
+void add_outcome(Mono m, Node at, string name, string shown, Node done, Node what, Node kept, string why) {
+    Node refused = mk_node_s(N_VARIANT, "Refused", -1, 0);
+    refused.kids.push(what);
+    refused.kids.push(typed_part(N_FIELD, "kept", mk_named(TY_STRUCT, kept.s)));
+    refused.kids.push(typed_part(N_FIELD, "why", mk_named(TY_STRUCT, why)));
+    Node outcome = mk_node_s(N_ENUM, name, -1, 0);
+    outcome.kids.push(done);
+    outcome.kids.push(refused);
+    add_runtime(m, at, outcome, "Outcome<" + shown + ">");
+}
+
 // Credit<A> was instantiated: give it a method for each behaviour b of A. c.b(args) uses c up and
 // returns Sent or Refused(credit, kept, why).
 void add_sends(Mono m, Node at, string actor, string credit) {
     List<string> names = m.decl_of.keys();
     string prefix = actor + "__";
     for (int i = 0; i < names.len(); i += 1) {
-        if (names[i].len() <= prefix.len() || names[i].slice(0, prefix.len()) != prefix) { continue; }
+        if (!starts_with(names[i], prefix)) { continue; }
         if (let b = m.decl_of.get(names[i])) {
             if (b.k != N_FN || b.s3 != "behaviour") { continue; }
             string short = names[i].slice(prefix.len(), names[i].len());
@@ -15266,49 +15510,51 @@ void add_sends(Mono m, Node at, string actor, string credit) {
                 continue;
             }
             string shown = actor + "." + short;
-            Node kept = mk_node_s(N_STRUCT, "$kept$" + names[i], -1, 0);
-            kept.s3 = "runtime";
-            Node send = runtime_fn(credit + "__" + short, mk_named(TY_STRUCT, "$sent$" + names[i]));
+            string outcome = "$sent$" + names[i];
+            Node send = runtime_fn(credit + "__" + short, mk_named(TY_STRUCT, outcome));
             Node body = send.kids[0];
             send.kids.pop();
             Node self = typed_part(N_PARAM, "self", mk_named(TY_STRUCT, credit));
             self.s3 = "take";
             send.kids.push(self);
-            for (int p = 1; p < b.n; p += 1) {
-                Type t = copy_type(ty_of(b.kids[p]));
-                mono_type(m, b.kids[p], t);
-                Node arg = typed_part(N_PARAM, b.kids[p].s, t);
-                arg.s3 = b.kids[p].s3;   // `const string`: the sender must give fixed text
-                send.kids.push(arg);
-                if (!holds_runtime(m, t, new Map<int>())) { continue; }
-                // Linear, so the refusal hands it back. A Reply made by reply_to() in the send goes
-                // with its slot instead, and then there is none to hand back.
-                kept.n = 1;
-                Type back = copy_type(t);
-                if (runtime_generic(m, t) == "Reply") { back = mk_wrap(TY_OPT, back); }
-                kept.kids.push(typed_part(N_FIELD, b.kids[p].s, back));
-            }
-            send.n = b.n;
+            Node kept = add_message(m, at, b, send, shown, true);
+            send.n = send.kids.len();
             send.kids.push(body);
-            Node sent = mk_node_s(N_ENUM, "$sent$" + names[i], -1, 0);
-            sent.kids.push(mk_node_s(N_VARIANT, "Sent", -1, 0));
-            Node refused = mk_node_s(N_VARIANT, "Refused", -1, 0);
-            refused.kids.push(typed_part(N_FIELD, "credit", mk_named(TY_STRUCT, credit)));
-            refused.kids.push(typed_part(N_FIELD, "kept", mk_named(TY_STRUCT, kept.s)));
-            refused.kids.push(typed_part(N_FIELD, "why", mk_named(TY_STRUCT, "SendRefusal")));
-            sent.kids.push(refused);
-            add_runtime(m, at, kept, "Kept<" + shown + ">");
-            add_runtime(m, at, sent, "Outcome<" + shown + ">");
+            add_outcome(m, at, outcome, shown, mk_node_s(N_VARIANT, "Sent", -1, 0),
+                typed_part(N_FIELD, "credit", mk_named(TY_STRUCT, credit)), kept, "SendRefusal");
             add_runtime(m, at, send, "Credit<" + actor + ">." + short);
-            if (kept.n == 1) {
-                Node release = runtime_fn(kept.s + "__release", mk_type(TY_VOID));
-                Node all = typed_part(N_PARAM, "self", mk_named(TY_STRUCT, kept.s));
-                all.s3 = "take";
-                release.kids.insert(0, all);
-                release.n = 1;
-                add_runtime(m, at, release, "Kept<" + shown + ">.release");
-            }
         }
+    }
+}
+
+// `spawn A(args) with b` was written: give the program $spawn$A(args, b), which uses b up and
+// returns Spawned(link) or Refused(budget, kept, why). Actor Main has none: the program starts it.
+void add_spawn(Mono m, Node at, string actor) {
+    string name = "$spawn$" + actor;
+    if (m.decl_of.has(name)) { return; }
+    if (actor == "Main") {
+        error_at(m.ctx, at, "CWE-250", "actor Main cannot be spawned: the program starts it, once, and only its constructor may issue host authority");
+        return;
+    }
+    if (let made = m.decl_of.get(actor + "__new")) {
+        if (made.k != N_FN || made.s3 != "new") { return; }
+        string shown = "new " + actor;
+        string outcome = "$spawned$" + actor;
+        Type link = mk_named(TY_STRUCT, "Link");
+        link.args.push(mk_named(TY_STRUCT, actor));
+        mono_type(m, at, link);
+        Node spawned = mk_node_s(N_VARIANT, "Spawned", -1, 0);
+        spawned.kids.push(typed_part(N_FIELD, "link", link));
+        Node spawn = runtime_fn(name, mk_named(TY_STRUCT, outcome));
+        Node body = spawn.kids[0];
+        spawn.kids.pop();
+        Node kept = add_message(m, at, made, spawn, shown, false);
+        spawn.kids.push(typed_part(N_PARAM, "$with", mk_named(TY_STRUCT, "Budget")));
+        spawn.n = spawn.kids.len();
+        spawn.kids.push(body);
+        add_outcome(m, at, outcome, shown, spawned,
+            typed_part(N_FIELD, "budget", mk_named(TY_STRUCT, "Budget")), kept, "SpawnRefusal");
+        add_runtime(m, at, spawn, "spawn " + actor);
     }
 }
 
@@ -15378,6 +15624,18 @@ void check_link_call(Checker c, Node fn, string actor, Node n, Node f) {
     if (n.s == "stop" && (actor == "" || fn.s3 != "behaviour")) {
         error_at(c.ctx, n, "", "stop() ends the actor that is handling a message, so it can be written only in a behaviour");
     }
+    if (n.s == "set_exit_status" && n.kids.len() == 1) {
+        Node status = n.kids[0];
+        if (actor != "Main") {
+            error_at(c.ctx, n, "", "set_exit_status() sets what the whole program returns, so only the code of actor Main may call it");
+        }
+        if (bad_literal_status(status)) {
+            error_at(c.ctx, status, "CWE-681", "exit status " + literal_text(status) + " is outside 0..255: the environment would see only its low 8 bits");
+        }
+        if (is_byteint(ty_of(status))) {
+            error_at(c.ctx, status, "CWE-20", "the exit status leaves the program, so it cannot be a ByteInt: " + BYTEINT_RULE);
+        }
+    }
     if (n.kids.len() == 0) { return; }
     if (starts_with(n.s, "Link$") && f.s.slice(f.s.len() - 8, f.s.len()) == "__notify") {
         bool told = false;
@@ -15388,7 +15646,7 @@ void check_link_call(Checker c, Node fn, string actor, Node n, Node f) {
             error_at(c.ctx, n, "", "notify() asks for a credit_returned message, so actor " + actor + " must declare behaviour credit_returned()");
         }
     }
-    for (int p = 1; p < f.n; p += 1) {
+    for (int p = 0; p < f.n; p += 1) {
         string part = unlinear_move(c, ty_of(f.kids[p]), new Map<int>());
         if (part != "") {
             error_at(c.ctx, n, "CWE-567", "this message would hand over " + part + " while the sender could keep another name for it; the compiler cannot yet show that a sender gives one up, so it cannot be sent");
@@ -15415,7 +15673,7 @@ void check_links(Checker c, List<Node> decls) {
 }
 
 // The analyses that follow data from call to call must follow a message too, so while they run a
-// send is given the body `A__b(self, args)` and an answer calls every behaviour that could
+// send is given the body `A__b(self, args)`, a spawn `A__new(self, args)`, and an answer calls every behaviour that could
 // receive it. Those that ask what runs inside a handler (waits, locks, constants) must not see it:
 // the receiver runs later, in a turn of its own.
 void show_messages(Checker c, List<Node> decls, bool shown) {
@@ -15430,6 +15688,15 @@ void show_messages(Checker c, List<Node> decls, bool shown) {
         }
         string outcome = ty_of(d).name;
         if (starts_with(outcome, "$sent$")) { body.kids.push(handled_by(d, outcome.slice(6, outcome.len()), none)); }
+        if (starts_with(d.s, "$spawn$")) {
+            // The budget, last, takes the place of self.
+            Node made = handled_by(d, d.s.slice(7, d.s.len()) + "__new", none);
+            Node call = made.kids[0];
+            Node self = call.kids[call.kids.len() - 1];
+            call.kids.pop();
+            call.kids.insert(0, self);
+            body.kids.push(made);
+        }
         if (starts_with(d.s, "Reply$") && d.n == 2) {
             for (int r = 0; r < decls.len(); r += 1) {
                 Node q = decls[r];

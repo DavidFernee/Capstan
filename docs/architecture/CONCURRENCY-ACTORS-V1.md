@@ -2,7 +2,8 @@
 
 **Status:** design, step S1 of the
 [concurrency plan](../proposals/CONCURRENCY-IMPLEMENTATION-PLAN.md). The compiler checks
-actor declarations (step A9) and links, credits and replies (step A10); nothing runs actors yet. This
+actor declarations (step A9), links, credits and replies (A10), and budgets, spawns and what only
+actor Main may do (A11, A8); nothing runs actors yet. This
 document makes David's decisions D1 to D29 (plan §5.1 and §5.4) exact enough to implement and test.
 Where it goes beyond them, §10 says so. §11 records what David has decided since and what is still open.
 
@@ -50,6 +51,9 @@ actor struct Counter {
    is not Static (`docs/SPEC.md`, "the blocks effect" and "constants confined"). Actor Main's
    constructor has the exceptions stated there.
 7. A program has either `int main()` or `actor struct Main`, never both. Stage 0 refuses actors.
+8. `actor struct Counter limits { mailbox: 8, heap: 1 << 20 } { ... }` sets what one such actor may use:
+   `mailbox`, `replies` and `io` slots, `heap` bytes, and `steps` in one handler. A limit not named has
+   the default of D21. Hops and batches belong to the whole program, so they are not limits of an actor.
 
 ## 3. Linear runtime values
 
@@ -63,8 +67,10 @@ Each is used exactly once on every path. None can be copied, and none is a user 
 | `Kept` | the linear arguments of a refused send (§5.1) | move each field out, then `destroy(kept)`; or `release()` |
 | `Budget` | the right to create actors, with their heap and slots | a spawn, `give_back()`, move it |
 
-`link.credit()`, `link.split(k)` and `link.notify()` borrow the link. `budget.take(...)` borrows the
-budget and returns a smaller one, or none if it holds too little.
+`link.credit()`, `link.split(k)` and `link.notify()` borrow the link. `budget.take(actors, heap, slots)`
+borrows the budget and returns a smaller one, or none if it holds too little or is asked for less than
+one actor or a negative amount. `budget.take_for(A)` takes one actor with the heap and mailbox that `A`
+declares.
 
 An actor may hold linear values in its fields between messages. Its code may move one out, and must
 put one back before the handler or method ends, on every path, unless the actor stops (§6.2).
@@ -139,6 +145,17 @@ the order between different senders.
 constructor runs as the new actor's first message, with one hop fewer than the handler that spawned
 it. Anything sent to the new actor queues behind it.
 
+The new actor gets everything in `b`: its heap quota and its mailbox slots are those of `b`, which is how a
+spawn overrides the declared ones. Its reply slots, I/O slots and steps are always the declared ones.
+If `b` holds more than one actor, the others stay with it until §6.4 gives them back. `why` is the first
+of these that applies:
+
+| Reason | When |
+|---|---|
+| `HopsSpent` | the handler that spawns has no hops left |
+| `BudgetTooSmall` | `b` holds no actor, no mailbox slot, or less heap than an empty actor needs |
+| `ArgumentsTooLarge` | the copy of the arguments does not fit in the heap of `b` |
+
 ### 6.2 Stopping
 
 `stop()` ends the handler and the actor. It is written only in a behaviour, not in a method or the
@@ -156,8 +173,10 @@ it, using up its linear fields as §6.2 does for a mailbox. (Decided by David, 2
 ### 6.4 Giving back the budget
 
 A stopped actor's heap is freed at once. Its record, and its place in the spawn budget, are given back
-only when no link to it and no credit for it is left and no answer to it is still to come. They go to the actor that spawned
-it, or to that actor's own spawner if it has gone.
+only when no link to it and no credit for it is left and no answer to it is still to come.
+
+A budget goes back, then or on `give_back()`, to the budget it was taken from, wherever that one now is.
+If that one has itself been used up, it goes to the one before it, and so on up to the program's own.
 
 ## 7. Bounds
 
@@ -178,11 +197,13 @@ proposed as 1 millisecond, on the same terms.
 
 ## 8. Starting and ending
 
-1. Actor Main's constructor takes one parameter, the program's `Budget`. It gets host authorities from
-   the issuers that `main` uses today. It runs with a full hop budget.
+1. Actor Main's constructor takes the program's `Budget`, or nothing. It gets host authorities from
+   the issuers that `main` uses today, which it must call itself. It runs with a full hop budget, and
+   may wait only before its first spawn. The program's `Budget` is 1,024 actors, 65,536 mailbox slots
+   and the whole `CAPSTAN_HEAP_LIMIT`.
 2. **A trap in any actor stops the whole program** (D3).
 3. The program ends when it is quiet and no timer or I/O is pending. Its status is the one Main set
-   with `set_exit_status(n)`, or 0.
+   with `set_exit_status(n)`, or 0. Only actor Main's code may call it.
 4. If the program would end while a request is still unanswered, it stops with an error (CWE-833) that
    names the requester and the holder of the `Reply`. *This is proposed (§11).*
 5. With `CAPSTAN_SCHED_SEED` set, one worker runs, and the seed chooses the next actor and the order of
@@ -217,6 +238,9 @@ break one of its own promises. Each is filled here in the way the governing rule
 | No way to give up an unused `Credit`, `Link` or `Budget` | a linear value with no way to use it up | `give_back()` and `release()` (§3) |
 | No name for the behaviour a notice runs | `notify()` could ask for a message nobody handles | `credit_returned()` (§4) |
 | Main's parameter, and how it sets the exit status | not stated | §8 |
+| Who gets a budget back when its spawner holds several, or none | "the spawner's `Budget`" could name two or nothing | the one it was taken from (§6.4) |
+| How a declared default and a spawn's budget fit together | two sources for one quota | `take_for(A)` reads the declaration; the spawn uses what it is given (§6.1) |
+| Mailbox slots in Main's `Budget` | D21 gives actors and heap only | 1,024 mailboxes of the default size (§8) |
 
 ## 11. Decided and open points
 

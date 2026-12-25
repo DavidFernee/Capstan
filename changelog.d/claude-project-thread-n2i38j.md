@@ -12,3 +12,8 @@
   once. Actors may hold linear values in fields, and `stop()` requires that none are left. A message
   cannot carry a host handle or a `Secret` yet. As before, `capstanc check` accepts such programs and
   nothing builds them.
+- Concurrency A11 and A8: budgets, spawns and what only actor Main may do. `spawn A(args) with budget`
+  uses up a linear `Budget`, which only the program makes, and its outcome must be matched, so a program
+  cannot create an actor it has no budget for. An actor declares its limits (`limits { mailbox: 8 }`).
+  Actor Main's constructor may wait and issue host authority as `main` does, but may not wait after its
+  first spawn. An imported module cannot declare actor Main. Checked, and still not built.

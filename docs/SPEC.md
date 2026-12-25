@@ -570,8 +570,8 @@ Stage 0 performs none of this.
   `exit()` and the host-authority issuers, several of which block. So the waiting calls it makes
   itself are allowed, but: (1) every closure it creates, directly or through anything it runs,
   must not block, since a closure can be kept in Main's state and run later by a behaviour; and
-  (2) no waiting call may be reachable after its first spawn. Rule (2) is static, and A11 checks
-  it when `spawn` exists; the runtime therefore need not hold spawned actors back until the
+  (2) no waiting call may be reachable after its first spawn. Rule (2) is static and checked (A11,
+  "budgets, spawning and actor Main", below); the runtime therefore need not hold spawned actors back until the
   constructor returns. Main's behaviours are checked like every other actor's. (David's decision 17
   of 13 December 2026, #1094.)
 - **Waiting loops.** A loop that waits (an event loop around `display_receive`, as programs on
@@ -719,8 +719,7 @@ accepted at a time.
 **Status:** not yet stable. Part A9 of the concurrency plan; the rules are those of section 2 of
 [CONCURRENCY-ACTORS-V1.md](architecture/CONCURRENCY-ACTORS-V1.md). The compiler checks actors but
 cannot build a program that declares one, because no runtime runs them yet: `capstanc check` accepts
-it, and `build`, `test` and `native` refuse it. There is no way to spawn an actor yet (A11). Stage 0
-refuses actors (D11).
+it, and `build`, `test` and `native` refuse it. Stage 0 refuses actors (D11).
 
 ```capstan
 actor struct Counter {
@@ -754,8 +753,20 @@ actor struct Counter {
 - **Linear fields (CWE-772).** A field may hold a linear value, for example a `Link`. The actor's own
   code may move it out, and must put a value back before the behaviour or method ends and before it
   calls another method of the actor, on every path, unless the actor stops.
-- **Actor Main.** `actor struct Main` is where an actor program starts. Its constructor takes no
-  parameters until budgets exist (A11). A program cannot have both actor Main and `main()`.
+- **Limits.** `actor struct Counter limits { mailbox: 8, heap: 1 << 20 } { ... }` says what one such
+  actor may use. A limit not named has its default, and `limits` is not a reserved word. A value is
+  written with digits, `*` and `<<`.
+
+  | Limit | Meaning | Default | Range |
+  |---|---|---|---|
+  | `mailbox` | messages that can wait for it | 64 | 1 to 65,536 |
+  | `replies` | requests it may have unanswered | 16 | 0 to 65,536 |
+  | `io` | I/O requests and timers it may have pending | 16 | 0 to 65,536 |
+  | `heap` | bytes of memory | 16 MiB | 64 KiB to 1 TiB |
+  | `steps` | work one handler may do | 100,000,000 | 1 to 2^62 |
+- **Actor Main.** `actor struct Main` is where an actor program starts, and the program starts it once.
+  Its constructor takes the program's `Budget`, or nothing. A program cannot have both actor Main and
+  `main()`, and an imported module can declare neither (CWE-250).
 
 `tests/actors/` holds one program for each rule.
 
@@ -806,10 +817,51 @@ actor struct Asker {
   or `ReceiverHeapFull`.
 - **`stop()`** ends the behaviour and the actor. It is written only in a behaviour, where no linear
   value may still be in the actor's fields or in hand (CWE-772).
-- **Host handles and secrets (CWE-567).** A message cannot carry one yet: see "sendable
+- **Host handles and secrets (CWE-567).** A message or a spawn cannot carry one yet: see "sendable
   classification".
 - **Untrusted data.** The checks that follow data between functions follow it through a message to
-  the behaviour that handles it, and through an answer.
+  the behaviour that handles it, through an answer, and through a spawn to the constructor.
+
+## Concurrency: budgets, spawning and actor Main
+
+**Status:** not yet stable, and checked but not built, as above. Parts A8 and A11 of the concurrency plan;
+the rules are those of sections 6 to 8 of
+[CONCURRENCY-ACTORS-V1.md](architecture/CONCURRENCY-ACTORS-V1.md).
+
+```capstan
+actor struct Main {
+    new(Budget budget) {
+        println("starting");
+        if (let one = budget.take_for(Counter)) {
+            match (spawn Counter(0) with one) {
+                case Spawned(link) { link.release(); }
+                case Refused(back, _kept, _why) { back.give_back(); set_exit_status(1); }
+            }
+        }
+        budget.give_back();
+    }
+}
+```
+
+- **`Budget`** is a linear value (CWE-772, CWE-1341), the right to create so many actors with so much
+  heap and so many mailbox slots. Only the program makes one, for actor Main.
+  `take(int actors, int heap, int slots)` gives `Budget?`, a part of it, or `none` when it holds too
+  little. `take_for(A)` takes what one actor `A` asks for in its limits. `give_back()` uses it up. A
+  budget may be kept in a field, passed to a function or sent to another actor.
+- **`spawn A(args) with budget`** is the only way to create an actor (CWE-770). It uses the budget up
+  and gives an outcome that must be matched: `Spawned(link)` with the actor's only `Link<A>`, or
+  `Refused(budget, kept, why)`, where nothing was created, `kept` is as for a send and `why` is a
+  `SpawnRefusal`: `HopsSpent`, `BudgetTooSmall` or `ArgumentsTooLarge`. The new actor has all the heap
+  and mailbox slots of that budget, whatever its declared limits. `spawn` and `with` are not
+  reserved words. Actor Main cannot be spawned (CWE-250).
+- **Waiting (CWE-833).** Actor Main's constructor may wait until its first spawn. After a call that may
+  spawn, on any path, and in the functions it calls, no call may wait.
+- **Only at the start (CWE-250).** The calls that issue host authority, listed under "Built-in functions" as
+  callable only in `main` or a test, may also be made in actor Main's constructor, written there and not
+  in a function it calls. No other actor code may make them. `exit()` counts as waiting, so no
+  behaviour and no other constructor can reach it, nor can actor Main's constructor after its first spawn.
+- **`set_exit_status(int)`** sets the status, 0 to 255, that the program ends with (CWE-681). Only actor
+  Main's code may call it.
 
 ## Statements
 

@@ -1,0 +1,30 @@
+// spec: concurrency.actors
+// Concurrency A11: actor Main's constructor may wait on every path where no actor exists yet.
+actor struct Worker { new () {} }
+
+void start(Budget b) {
+    match (spawn Worker() with b) {
+        case Spawned(link) { link.release(); }
+        case Refused(back, _kept, _why) { back.give_back(); }
+    }
+}
+
+int rounds() { return 3; }
+
+actor struct Main {
+    new (Budget budget) {
+        if (rounds() > 3) {
+            start(budget);
+            return;
+        }
+        for (int i = 0; i < rounds(); i += 1) {
+            if (i == 1) { continue; }
+            println("round");
+        }
+        while (true) {
+            println("once");
+            break;
+        }
+        start(budget);
+    }
+}
