@@ -8,3 +8,7 @@
   the toes; four ballet jumps that follow the curve gravity allows; a jaw that opens as it was measured to, with the
   muscles of the face fixed to named places; and an arabesque of 73.7 degrees between the thighs, up from 47.7, after the
   pelvis's three turns were put in the order they were measured in.
+- Keel's medical library: ballet positions are now stood in. The lower back in an arabesque leaned and turned the opposite
+  way to its own published source, which laid the trunk out flat; put right, the neck comes 25 cm forward against 23 ± 4
+  measured in 25 dancers. Every position is settled for the body that takes it, with its balance over its feet to 3 mm
+  and its soles flat, where some had been 19 cm off or more. The foot can now tip in and out.

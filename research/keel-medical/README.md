@@ -100,7 +100,7 @@ The last two numbers are a band and how many bands, so that a picture can be sha
 
 ## Checked
 
-- A hundred and twenty-seven tests in Capstan (`tests/library.cap`): arithmetic, absorption and scattering against the published figures, shapes, hairs, the age rule, the shirt covering everything below its neck, the skin record, the circulation, finding a made-up head again from marks, the skeleton's bones and symmetry, the joints' ranges, the body map's placing of every site on both sides, the mark that never shrinks out of sight, the width and pigment of a patch, and the heart's volumes and arteries, and the whole body at rest, holding its breath, in thin air, after a meal, after losing blood, after drinking, in heat, cold and work; and that every part has its own name and lies where it belongs.
+- A hundred and thirty tests in Capstan (`tests/library.cap`): arithmetic, absorption and scattering against the published figures, shapes, hairs, the age rule, the shirt covering everything below its neck, the skin record, the circulation, finding a made-up head again from marks, the skeleton's bones and symmetry, the joints' ranges, the body map's placing of every site on both sides, the mark that never shrinks out of sight, the width and pigment of a patch, and the heart's volumes and arteries, and the whole body at rest, holding its breath, in thin air, after a meal, after losing blood, after drinking, in heat, cold and work; and that every part has its own name and lies where it belongs.
 - At rest the body settles at 93 mmHg of oxygen and 39 of carbon dioxide, 13 breaths a minute of 480 ml, glucose at 5.0 mmol/l, a core of 36.8 °C and a skin of 31.9 °C; 75 g of sugar peaks at 9.3 mmol/l after half an hour and is back under 5 by two hours; at 500 W of work the core reaches 37.5 °C with the skin at 36.5 and 260 g of sweat an hour. The circulation settles at 111/74 mmHg, 68 beats and 5.3 litres a minute, inside the ordinary ranges the test sets. After losing 900 ml it settles at 86/71 and 109 beats. Its strengths were chosen to give a normal rest, so that is not evidence that it is right about anything else.
 - Blood is neither made nor lost, to the last bit.
 - The C-free native build and the C build draw the same picture to the byte.
@@ -433,7 +433,7 @@ follows it down into the recess there. That is why the test asks what is inside 
 - **The skin record keeps a count, not a picture.** A visit may now record how many colours and how many dermoscopic structures are in a spot, and `standing()` answers `Different` when that total moves even though the ruler has not, which is the measure Terushkin's slow-growing melanomas moved on. What it still cannot do is the thing that found most of them: of the melanomas excised after digital dermoscopy monitoring, 59 % developed no melanoma-specific feature and were caught only by putting the two images side by side. Two numbers are not two images, and nothing here keeps a picture to hold against another.
 - `Alike` is reserved for a spot whose colours and structures were counted at every visit and did not move. Where nobody counted them the answer is `AlikeInSize`, which says only that the ruler agrees — a record measured with a ruler alone cannot report that a spot looks as it did, and this one no longer pretends to.
 - The growth threshold is still by eye, but it is now bounded on one side: three quarters of slow-growing melanomas followed for a year grew less than 2 mm, so a threshold near 2 mm would miss most of them and 0.5 mm is kept well under. The other side — how far two careful measurements of one spot really differ, which decides how often a steady spot is called grown — wants a clinic's repeat measurements and is the one number that would most improve the record.
-- **The positions of the repertoire are not all balanced.** The bends of the knees in the repertoire put the feet some 26 to 32 cm before the balance point, where a dancer would fall back. The jumps have bends of their own, which are balanced. The ankle comes up by 13 degrees, the population's figure, so heels leave the floor in a bend where a dancer's would stay down.
+- The ankle comes up by 13 degrees, the population's figure, so heels leave the floor a little in a demi-plie where a dancer's would stay down. The arabesque penchee is wrong: the pelvis tips no further than it did in the battement it was measured in, so the leg behind stays low and the back folds instead.
 - The skin record has no storage, pictures or privacy controls. Only made-up data belongs in it.
 
 ## Next
@@ -888,10 +888,10 @@ where no joint could put it.
 
 The arabesque's back was rebuilt on the measurements too, and the measurements disagreed with what had been guessed.
 It had been written as a forward fold with an arch on top. In dancers it is lumbar extension of twenty to twenty-five
-degrees, leaning about twenty degrees towards the standing side and turned about ten away from it - the forward line
-of the body is not the back bending at all, it is the pelvis. The guess had the sign of its largest angle wrong. A
-leg carried out to the side has its own shape and it is not the arabesque's: about thirty degrees of lumbar flexion,
-ten to fifteen of lean and twenty of turn.
+degrees, leaning about twenty degrees towards the raised leg and turned about ten away from it (this file had
+the lean the wrong way at first: see "Standing up in it") - the forward line of the body is not the back bending at
+all, it is the pelvis. The guess had the sign of its largest angle wrong. A leg carried out to the side has its own shape and it is not the arabesque's: about twelve degrees of lumbar flexion,
+sixteen of lean and fifteen of turn.
 
 **Three places in turn had to be corrected for fetching the limbs themselves instead of asking for them.** The tilt is
 taken up at the standing hip, so anything that reads a pose has to read it through the one function that knows that -
@@ -1301,7 +1301,28 @@ angles and nothing else changed, the arabesque reaches **73.7°** between the th
 which no dancer in the study was asked about, would bring it to 91; Feipel and others measured 91 ± 9. The opening is
 not added, because nobody measured it. The lower back now carries 95.8 N·m rather than 61.7.
 
-The trunk in this arabesque is too low. The pelvis's figures are the peak of a kick, and the chest rides on it.
+### Standing up in it
+
+The trunk in that arabesque lay flat out in front, with the bottom of the neck 50 cm before where it is in standing. The
+reason was a sign. Feipel and others say the lower back leans to the *same side as the raised leg* and turns *away* from
+it; this library had both the other way round. The pelvis goes down on the standing side and round with the leg, and
+the back undoes some of each, which is what brings the chest up.
+
+| | here | measured, 25 dancers |
+|---|---|---|
+| lower back arched, leaning, turned | 21°, 22°, 11° | 21 ± 10°, 22 ± 7°, 11 ± 6° (given to the pose) |
+| bottom of the neck, forward of standing | 25 cm | 23 ± 4 cm (not given to it) |
+
+The chest is asked for all its range the same three ways, since Hagins and others (2021) found its joints at or near their
+end in 59 dancers. The neck is a choice: it turns the face to the front. The lower back now carries about 55 N·m rather
+than 96. A leg carried out to the side had the same two signs wrong and is put right with it. The abstract does not say
+whether the 23 cm is the neck or the ear, or how it lies to the camera, so it is a check on the whole and not a close one.
+
+Nor did the body stand up. Its balance point was 19 cm behind the feet in a demi-plie, 14 to the side in a tendu, and in
+fourth position both feet had been put in front. A slanting leg stood on the edge of its foot. `motion/balance` now settles a position for the body that takes it: the standing hip carries the foot under the
+balance, the ankle lays the sole flat, and a foot pointed along the floor is lifted until it only touches. In all 54
+positions, for a man and a woman, the balance is over the feet to 3 mm. What it takes is small, mostly under ten
+degrees at the hip, which is why nobody notices doing it. It is a balance held still, with no sway in it.
 
 ## In the air
 
@@ -1398,7 +1419,7 @@ name the repertoire actually holds — "yee jee kim yeung ma (the stance)", at 3
 - The walk: L. Lau and others (2020), doi 10.2147/CIA.S270407; R. Bohannon and A. Andrews (2011),
   doi 10.1016/j.physio.2010.12.004; M. Orendurff and others (2004), doi 10.1682/jrrd.2003.10.0150.
 - The pelvis's order of turns: R. Baker (2001), doi 10.1016/s0966-6362(00)00083-7. The arabesque: V. Feipel and others (2003),
-  an abstract of the International Society of Biomechanics.
+  an abstract of the International Society of Biomechanics; M. Hagins and others (2021), doi 10.1016/j.gaitpost.2021.05.032.
 - Jumps: S. Vieiro Perez and S. Romero-Arenas (2023), doi 10.12800/ccd.v18i56.1811; M. Perry and others (2019),
   doi 10.2147/OAJSM.S234289.
 - Circulation: the ventricle's stiffening is from the model of Simaan and others as given in arXiv:2403.00177, equation 15; oxygen on haemoglobin from J. Severinghaus (1979).

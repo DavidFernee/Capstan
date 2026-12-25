@@ -1,0 +1,126 @@
+// Keel medical library: motion/balance. Standing up in a position.
+//
+// A position in motion/ballet or motion/form is a set of angles, the same for everybody. Whether a body in it would stay
+// up is another question, and it depends on the body: the balance point has to be over the foot, or between the feet,
+// that hold it up, or it falls. A dancer who lifts a leg behind takes the hip of the standing leg back and over without being
+// told to. Until this was written the bodies here did not. They were drawn with their balance as much as nineteen centimetres
+// away from the foot they stood on, and more, which nobody can do.
+//
+// So settled() gives back the same position as one body stands in it. Only the legs that stand are touched, at the hip and
+// the ankle: the hip carries the foot to where the balance is, and the ankle lays the sole flat on the floor again. The
+// knee, the back, the arms and the working leg are left as they were asked.
+//
+// And a leg that is not standing on the floor does not go through it. One pointed behind along the floor is longer than the
+// leg that stands, so it has to be lifted until its toes only touch. Where the hip has no more to give, the pelvis tips and
+// the lower back arches by as much.
+//
+// What it leaves out: it is balance held still, with no sway and nothing said about whether the ankle is strong enough.
+const int FLAT=-200;                                                           // an ankle asked for less than this wants the heel up
+export const int BASE=20;                                                      // tenths of a mm: near enough to being over the foot
+// The foot of one side as it stands: its heel, the ball of it, the tips of its toes, and how the sole slopes.
+export struct Stood { Spot heel;Spot ball;Spot tip;int up;int edge; }          // up: the heel above the ball. edge: the inner side above the outer
+export Stood foot_stood(Atlas a,Pose p,int side,bool woman,GrownUp age){
+    List<Sole> s=soles(a);List<Spot> at_=new List<Spot>();
+    for(int i=0;i<3;i+=1){
+        string bone=s[i].bone;if(side<0){bone=$"right {bone.slice(5,bone.len())}";}
+        at_.push(moved_with(a,p,woman,age,spot(s[i].rest.x,s[i].rest.y,side*s[i].rest.z),bone));
+    }
+    // Two places a decimetre from the heel, carried as the heel bone is: one before it and one to the inside.
+    string heel="left heel bone";if(side<0){heel="right heel bone";}
+    Spot r=spot(s[0].rest.x,s[0].rest.y,side*s[0].rest.z);
+    Spot fore=moved_with(a,p,woman,age,spot(r.x-1000,r.y,r.z),heel);Spot in_=moved_with(a,p,woman,age,spot(r.x,r.y,r.z-1000*side),heel);
+    return new Stood{heel:at_[0],ball:at_[1],tip:at_[2],up:at_[0].y-fore.y,edge:in_.y-at_[0].y};
+}
+// Whether the legs of a position hold the body up: both of them, or the one the pelvis turns on, which is the right one where
+// a position does not say.
+export bool stands_with(Hold h,int side){if(h.standing){return true;}if(h.back.stand_==0){return side<0;}return side==h.back.stand_;}
+// Where a foot takes the weight: half way from the heel to the ball when it is flat, on the ball when the heel is up, and on
+// the tips of the toes on pointe.
+Spot takes_weight(Stood f,Limbs l){
+    if(f.up<200){return spot((f.heel.x+f.ball.x)/2,0,(f.heel.z+f.ball.z)/2);}
+    if(l.toes>0||l.ankle>FLAT){return f.ball;}
+    return f.tip;
+}
+Pose hold_pose(Hold h){return posed(h.left,h.right,h.back);}
+Limbs leg_of(Hold h,int side){if(side<0){return h.right;}return h.left;}
+Hold with_leg(Hold h,int side,Limbs l){
+    if(side<0){return hold_(h.name,h.art,h.left,l,h.back,h.standing,h.turnout,h.facing);}
+    return hold_(h.name,h.art,l,h.right,h.back,h.standing,h.turnout,h.facing);
+}
+// Where the weight comes down between the feet that stand.
+export Spot stood_on(Atlas a,Hold h,bool woman,GrownUp age){
+    int x=0;int z=0;int n=0;Pose p=hold_pose(h);
+    for(int side=1;side>=-1;side-=2){
+        if(!stands_with(h,side)){continue;}
+        Spot w=takes_weight(foot_stood(a,p,side,woman,age),leg_of(h,side));x+=w.x;z+=w.z;n+=1;
+    }
+    return spot(x/fx_max(n,1),0,z/fx_max(n,1));
+}
+// How far the balance point is from being over the feet, along the floor.
+export Spot off_balance(Atlas a,Hold h,bool woman,GrownUp age){
+    Spot c=balance_of(a,hold_pose(h),woman,age);Spot w=stood_on(a,h,woman,age);return spot(c.x-w.x,0,c.z-w.z);
+}
+// The position as this body stands in it. Moving the legs moves the balance point a little too, so it is done over until
+// nothing changes. Along the floor a millimetre at the end of a leg is about 0.6 tenths of a degree at the hip, as in motion/jump.
+export Hold settled(Atlas a,Hold h,bool woman,GrownUp age){
+    Hold got=h;
+    // How the heel is to be: down, or up as far as the position has it.
+    List<int> up=new List<int>();
+    for(int side=1;side>=-1;side-=2){
+        int want=0;if(leg_of(h,side).ankle<=FLAT){want=foot_stood(a,hold_pose(h),side,woman,age).up;}
+        up.push(want);
+    }
+    for(int i=0;i<60;i+=1){
+        Spot off=off_balance(a,got,woman,age);int left=fx_max(fx_abs(off.x),fx_abs(off.z));
+        for(int k=0;k<2;k+=1){
+            int side=1-2*k;if(!stands_with(h,side)){continue;}
+            Limbs l=leg_of(got,side);Stood f=foot_stood(a,hold_pose(got),side,woman,age);
+            int heel=f.up-up[k];
+            // A tenth of a degree is 1.75 tenths of a mm in a decimetre.
+            int ankle=l.ankle+heel*10/20;int sole=l.sole-f.edge*10/20;int toes=l.toes;
+            left=fx_max(left,fx_max(fx_abs(heel)/3,fx_abs(f.edge)/3));
+            if(let most=range_for(Movement.FootUp,woman,age,got.back.trained)){ankle=fx_min(ankle,most);}
+            if(let most=range_for(Movement.FootDown,woman,age,got.back.trained)){ankle=fx_max(ankle,-most);}
+            if(let most=range_for(Movement.SoleIn,woman,age,got.back.trained)){sole=fx_min(sole,most);}
+            if(let most=range_for(Movement.SoleOut,woman,age,got.back.trained)){sole=fx_max(sole,-most);}
+            // An ankle that will not fold far enough to keep the heel down lets it up, and the toes stay on the floor.
+            if(leg_of(h,side).ankle>FLAT){toes=fx_max(f.up*10/17,0);if(toes<20){toes=0;}}
+            l=out_(limbs(l.hip-off.x*50/1000,l.knee,ankle,l.arm,l.elbow),l.open_+off.z*side*50/1000,l.turn_,l.wing);
+            got=with_leg(got,side,on_edge(on_toes(l,toes),sole));
+        }
+        if(!h.standing){
+            int side=1;if(stands_with(h,1)){side=-1;}
+            int under=foot_stood(a,hold_pose(got),-side,woman,age).ball.y-foot_stood(a,hold_pose(got),side,woman,age).tip.y;
+            if(under>BASE){left=fx_max(left,under);got=lifted(got,side,fx_max(under/12,2),woman,age);}
+        }
+        else{
+            // On two feet, one before the other, the legs do not reach equally far down. The pelvis drops a little on one side.
+            int drop=foot_stood(a,hold_pose(got),1,woman,age).ball.y-foot_stood(a,hold_pose(got),-1,woman,age).ball.y;
+            if(fx_abs(drop)>BASE/2){
+                left=fx_max(left,fx_abs(drop));
+                got=hold_(got.name,got.art,got.left,got.right,hitched(got.back,got.back.hitch-drop/4,-1),got.standing,got.turnout,got.facing);
+            }
+        }
+        if(left<=BASE/2){break;}
+    }
+    return got;
+}
+// The working leg taken a little further the way it was going.
+Hold lifted(Hold h,int side,int by,bool woman,GrownUp age){
+    Limbs l=leg_of(h,side);int hip=l.hip;int open_=l.open_;
+    if(fx_abs(hip)<open_){return with_leg(h,side,leg_at(l,hip,open_+by));}
+    if(hip>=0){return with_leg(h,side,leg_at(l,hip+by,open_));}
+    if(let most=range_for(Movement.HipBack,woman,age,h.back.trained)){if(-hip<most){return with_leg(h,side,leg_at(l,hip-by,open_));}}
+    int most=0;if(let r=range_for(Movement.PelvisTilt,woman,age,h.back.trained)){most=r;}
+    if(h.back.tilt>=most){return h;}
+    Back b=h.back;Spine low=spine(b.low.bend-by,b.low.side_,b.low.turn_);
+    Back tipped_=schooled(back_(low,b.mid,b.neck),b.trained);
+    tipped_=twisted(hitched(tilted(tipped_,b.tilt+by,-side),b.hitch,-side),b.twist,-side);
+    return hold_(h.name,h.art,h.left,h.right,tipped_,h.standing,h.turnout,h.facing);
+}
+Limbs leg_at(Limbs l,int hip,int open_){return on_edge(on_toes(out_(limbs(hip,l.knee,l.ankle,l.arm,l.elbow),open_,l.turn_,l.wing),l.toes),l.sole);}
+// A phrase as this body dances it: every position in it settled first, and moved between as before.
+export List<Step_> settled_phrase(Atlas a,List<Step_> s,bool woman,GrownUp age){
+    List<Step_> out_=new List<Step_>();for(int i=0;i<s.len();i+=1){out_.push(step_(settled(a,s[i].where,woman,age),s[i].at_));}
+    return out_;
+}

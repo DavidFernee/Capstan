@@ -1473,7 +1473,8 @@ test "the standard repertoire is there, and the back is what makes most of it" {
         string n="second arabesque";if(i==2){n="third arabesque";}if(i==3){n="fourth arabesque";}
         Limbs l=held_hold(b,n).left;
         assert(l.hip==first_.hip&&l.knee==first_.knee&&l.open_==first_.open_&&l.turn_==first_.turn_);
-        assert(held_hold(b,n).right.arm!=held_hold(b,"first arabesque").right.arm
+        // Either arm: in first and fourth the right one is in front, and it is the left that tells them apart.
+        assert(held_hold(b,n).right.arm!=held_hold(b,"first arabesque").right.arm||l.arm!=first_.arm
              ||held_hold(b,n).back.mid.turn_!=held_hold(b,"first arabesque").back.mid.turn_);
     }
     // Croise and efface are the same shape turned to a different corner. Nothing in the body tells them apart, so
@@ -1483,14 +1484,15 @@ test "the standard repertoire is there, and the back is what makes most of it" {
     // And the back really is doing the work: an arabesque is arched, a penchee is folded forward, a cambre is the
     // back alone with the legs at rest.
     // An arabesque's back is what has been measured in dancers and not what it looks like: the lower back extends
-    // twenty to twenty-five degrees, leans about twenty towards the standing side and turns about ten away from it.
+    // about twenty degrees, leans about twenty towards the leg that is up and turns about ten away from it.
     // The forward line of the body is not the back bending at all - it is the pelvis tipping on the standing hip,
     // which is where the degrees come from that the hip has not got. Guessed as a forward fold with an arch on top,
     // it was wrong in the sign of its largest angle.
     Hold ar=held_hold(b,"first arabesque");
     assert(ar.back.low.bend<-150&&ar.back.low.bend>-280);                      // extension, twenty-odd degrees
     assert(fx_abs(ar.back.low.side_)>120&&fx_abs(ar.back.low.turn_)>50);       // leaning and turned
-    assert(ar.back.low.side_*ar.back.low.turn_<0);                             // leaning one way, turned the other
+    assert(ar.back.low.side_*ar.back.stand_<0);                                // leaning away from the standing leg
+    assert(ar.back.low.side_*ar.back.low.turn_<0);                             // and turned the other way
     assert(ar.back.tilt>200&&ar.back.stand_!=0);                               // and the pelvis tipped on a leg
     // A penchee folds the trunk forward over the same leg, which is the one position that really is a fold.
     Hold pe=held_hold(b,"arabesque penchee");
@@ -1733,6 +1735,7 @@ test "the spine is loaded by what it holds up, and the sign says which muscles h
     // A penchee is heavier again than the fold, being the furthest the trunk goes over on its own hip.
     int pen=load_(a,b,"arabesque penchee",g,kg,5);
     assert(pen>fold);
+    for(int i=0;i<b.len();i+=1){assert(load_(a,b,b[i].name,g,kg,5)<=pen);}
     // An arabesque. Two things pull against each other in it: the arch carries the trunk's weight back over the
     // spine, and the pelvis tipping on the standing hip carries it forward again. Which wins depends entirely on how
     // far the pelvis tips, and that is a figure this library had wrong until the dancer's pelvis went in.
@@ -1740,15 +1743,15 @@ test "the spine is loaded by what it holds up, and the sign says which muscles h
     // This test used to assert that the two nearly cancelled at the lower back, so that a position which looks like
     // hard work asks for a few newton-metres - less than standing with the arms out. That was true of the body it was
     // measuring, which was an arabesque attempted on a pelvis clamped to the ten degrees of tilt an untrained one
-    // has. With the tilt and the obliquity Bronner and Ojofeitimi measured the lower back came to 61 newton-metres. Those
-    // angles are now composed in the order that keeps their meaning, the trunk goes over further with the pelvis, and it
-    // comes to 96. The pose gives the back only the pelvis's own lean to work against: a dancer arches more to bring the
-    // chest up again, which would take some of this off, and no figure was found for how much.
+    // has. With the dancer's pelvis the lower back came to 96 newton-metres, and this test then said that a dancer arches
+    // more to bring the chest up again, which would take some of it off, and that no figure had been found for how much.
+    // The figure was there: the lean and the turn of the back had been written the wrong way round. With both as V. Feipel
+    // and others measured them the chest comes back up over the hip, and the lower back is left with about 55.
     int ar5=load_(a,b,"first arabesque",g,kg,5);
     int ar6=load_(a,b,"first arabesque",g,kg,6);
-    assert(ar5>90000&&ar5<102000);                                             // the forward tip wins at the lower back
-    assert(ar6>30000&&ar6<ar5);                                                // and less of it reaches the chest
-    assert(ar5>second*3);                                                      // several times standing with arms out                                                        // less than standing with arms out
+    assert(ar5>50000&&ar5<60000);                                              // the forward tip still wins at the lower back
+    assert(ar6>20000&&ar6<ar5);                                                // and less of it reaches the chest
+    assert(ar5>second*3);                                                      // several times standing with arms out
     // And here is the finding. Every one of them is well inside what a trunk can make, so what makes these positions
     // hard is reaching them and not holding them: the difficulty of a cambre is its range, not its load. That is the
     // opposite of the first form of Wing Chun, where every position is within reach and the work is all in the
@@ -2484,12 +2487,12 @@ List<Pose> every_way(Atlas a,bool woman,GrownUp g){
             Back b=schooled(tall_(),true);
             l.push(posed(still_(),still_(),tilted(b,far,leg)));l.push(posed(still_(),still_(),hitched(b,far,leg)));l.push(posed(still_(),still_(),twisted(b,far,leg)));
             // And everything at once, as far as it goes.
-            Limbs all=on_toes(out_(limbs(far,3000,far,3000,3000),3000,far,far),3000);
+            Limbs all=on_edge(on_toes(out_(limbs(far,3000,far,3000,3000),3000,far,far),3000),far);
             l.push(posed(all,still_(),schooled(twisted(hitched(tilted(back_(spine(far,far,far),spine(far,far,far),spine(far,far,far)),far,leg),far,leg),far,leg),true)));
         }
     }
-    l.push(pose_(on_toes(still_(),3000),still_()));l.push(mouth_open(upright(),3000));
-    List<Hold> h=every_hold();for(int i=0;i<h.len();i+=1){l.push(posed(h[i].left,h[i].right,h[i].back));}
+    l.push(pose_(on_toes(still_(),3000),still_()));l.push(pose_(on_edge(still_(),3000),on_edge(still_(),-3000)));l.push(mouth_open(upright(),3000));
+    List<Hold> h=every_hold();for(int i=0;i<h.len();i+=1){l.push(posed(h[i].left,h[i].right,h[i].back));Hold u=settled(a,h[i],woman,g);l.push(posed(u.left,u.right,u.back));}
     for(int k=0;k<STEP_ONE;k+=100){l.push(walking_at(k));}
     List<Step_> ph=developpe_phrase();for(int k=50;k<PHRASE;k+=100){Hold d=danced_at(ph,k);l.push(posed(d.left,d.right,d.back));}
     List<Leap> j=leaps();for(int i=0;i<j.len();i+=1){Flight f=flown(a,j[i],woman,g);assert(f.a.many()>10);for(int k=0;k<=4;k+=1){Moment_ m=f.at_(f.lasts()*k/4);l.push(m.pose);}}
@@ -2552,4 +2555,60 @@ test "no muscle runs through a bone" {
     Atlas a=grown_man(1750).atlas_();List<Pull> l=every_pull(a);int seen=0;
     for(int i=0;i<l.len();i+=1){if(l[i].q<0){continue;}seen+=1;assert(deepest(a,l[i])<=80);}
     assert(seen>60);
+}
+test "the chest is held up over an arabesque, as far forward as it was measured" {
+    // V. Feipel and others (2003), 25 dancers holding an arabesque: the bottom of the neck, or the ear, 232 mm from where it is
+    // in first position, give or take 42; the lower back arched 21 degrees, leaning 22 towards the leg that is up and turned
+    // 11 away from it. The angles are what the position is given, and the distance is what comes of them and of the pelvis.
+    Patient p=grown_man(1750);Atlas a=p.atlas_();assert(a.many()>10);GrownUp g=grown_up(39);
+    Hold h=held_hold(ballet_forms(),"first arabesque");Pose q=posed(h.left,h.right,h.back);
+    List<int> low=spine_turns(h.back,0,false,g);assert(low[0]==110&&low[1]==210&&low[2]== -220);
+    Spot was=spine_posed(a,upright(),false,g,2);Spot is=spine_posed(a,q,false,g,2);
+    assert(was.x-is.x>1900&&was.x-is.x<2740);
+    // The chest is nearer upright than flat, and the head is level and looks to the front.
+    Spot base=spine_posed(a,q,false,g,1);assert(is.y-base.y>3*(base.x-is.x));
+    Spot c=moved_with(a,q,false,g,spot(0,16500,0),"cranium");Spot nose=moved_with(a,q,false,g,spot(-1000,16500,0),"cranium");Spot ear=moved_with(a,q,false,g,spot(0,16500,1000),"cranium");
+    assert(c.x-nose.x>950&&fx_abs(nose.y-c.y)<150&&fx_abs(ear.y-c.y)<150);
+    // The same back leaning and turning the other way, which is how it was first written down, does not reach the measurement.
+    Back o=h.back;Back wrong=back_(spine(o.low.bend,-o.low.side_,-o.low.turn_),spine(o.mid.bend,-o.mid.side_,-o.mid.turn_),o.neck);
+    wrong=twisted(tilted(hitched(schooled(wrong,true),640,-1),264,-1),710,-1);
+    assert(was.x-spine_posed(a,posed(h.left,h.right,wrong),false,g,2).x>3500);
+}
+test "a body stands in every position with its balance over its feet, and its feet flat" {
+    Patient p=grown_man(1750);assert(all_balanced(p.atlas_(),false)>1000);     // before, some were off by more than ten centimetres
+    Patient q=grown_woman(1620);assert(all_balanced(q.atlas_(),true)>1000);
+}
+// Checks every position a body can be asked for, and gives how far the furthest was from its balance as it was asked.
+int all_balanced(Atlas a,bool woman){
+    GrownUp g=grown_up(39);int far=0;
+    List<Hold> b=every_hold();
+    for(int i=0;i<b.len();i+=1){
+        Hold h=settled(a,b[i],woman,g);Pose q=posed(h.left,h.right,h.back);int up=floor_lift(a,q,woman,g);
+        Spot was=off_balance(a,b[i],woman,g);far=fx_max(far,fx_max(fx_abs(was.x),fx_abs(was.z)));
+        Spot off=off_balance(a,h,woman,g);assert(fx_abs(off.x)<=30&&fx_abs(off.z)<=30);    // three millimetres
+        for(int side=1;side>=-1;side-=2){
+            if(!stands_with(h,side)){continue;}
+            // Every foot that stands is on the floor somewhere, is level from side to side, and is flat unless its heel is meant to
+            // be up or the ankle has no more to give.
+            Stood f=foot_stood(a,q,side,woman,g);Limbs l=h.left;Limbs asked=b[i].left;if(side<0){l=h.right;asked=b[i].right;}
+            assert(fx_min(f.heel.y,fx_min(f.ball.y,f.tip.y))+up<=60);
+            assert(fx_abs(f.edge)<=20);
+            if(asked.ankle> -200){
+                int most=0;if(let r=range_for(Movement.FootUp,woman,g,h.back.trained)){most=r;}
+                assert(fx_abs(f.up)<=20||l.ankle==most);
+            }
+            assert(l.knee==asked.knee);                                    // only the hip and the ankle are touched
+        }
+        assert(h.left.arm==b[i].left.arm&&h.right.wing==b[i].right.wing);
+    }
+    return far;
+}
+test "the sole of the foot tips the way it is named, and no further than it goes" {
+    Patient p=grown_man(1750);Atlas a=p.atlas_();assert(a.many()>10);GrownUp g=grown_up(39);
+    for(int side=1;side>=-1;side-=2){
+        Pose in_=pose_(on_edge(still_(),200),on_edge(still_(),200));Pose over=pose_(on_edge(still_(),-900),on_edge(still_(),-900));
+        assert(foot_stood(a,upright(),side,false,g).edge==0);
+        int e=foot_stood(a,in_,side,false,g).edge;assert(e>330&&e<350);        // a decimetre across, at twenty degrees
+        int o=foot_stood(a,over,side,false,g).edge;assert(o> -265&&o< -250);   // and held to fifteen
+    }
 }
