@@ -4,6 +4,7 @@ import sys
 s=open(sys.argv[1]).read()
 if sys.argv[1].endswith('outfit.cap'):  # and of outfit.cap, one that says where a place on the head has gone, so that a carved head can be put there
     open(sys.argv[2],'w').write(s+'''
+export P3 with_bone(Outfit o,P3 p,int bone){List<int> t=new List<int>(3,0);o.who.carry(p,bone*257,0,t,0);return p3(t[0]*100/65536,t[1]*100/65536,t[2]*100/65536);}
 export P3 with_the_trunk(Outfit o,P3 p){List<int> t=new List<int>(3,0);o.who.carry(p,257,0,t,0);return p3(t[0]*100/65536,t[1]*100/65536,t[2]*100/65536);}
 export P3 with_the_head(Outfit o,P3 p){List<int> t=new List<int>(3,0);o.who.carry(p,514,0,t,0);return p3(t[0]*100/65536,t[1]*100/65536,t[2]*100/65536);}      // p: tenths of a millimetre, at rest; hundredths, now
 '''); sys.exit()
