@@ -25,16 +25,10 @@ void feet(Tally t,Physique b,string who){for(int i=0;i<STROKES;i+=1){Played g=at
         for(int s=0;s<2;s+=1){sunk=m_max(sunk,-m_min(heel_(b,r,s,0).y,heel_(b,r,s,1).y)/PER_MM);if(m_abs(far_apart(r.upper[s].o,r.fore[s].o)-r.arm)>40||m_abs(far_apart(r.thigh[s].o,r.shin[s].o)-r.leg)>40){broken+=1;}}
         if(on<2){int e=0;if(heel_(b,r,on,1).y<heel_(b,r,on,0).y){e=1;}P3 q=heel_(b,r,on,e);if(was==on*2+e){slid=m_max(slid,whole_root_((q.x-last.x)*(q.x-last.x)+(q.z-last.z)*(q.z-last.z))*10/PER_MM);}was=on*2+e;last=q;}else{was=-1;}}
     string n=$"{who}, {stroke_name(i)}";t.that(slid<=20,$"{n}: a foot that is down slips by {slid/10}.{slid%10} mm in a hundredth of a second at most");t.that(over<=30,$"{n}: a foot said to be down is never more than {over} mm off the ground, at {when} ms");t.that(sunk<=15,$"{n}: no foot goes more than {sunk} mm into the ground");t.that(broken==0,$"{n}: every bone keeps its length");}}
-// Nothing may go through anything: the racquet's shaft and the whole of its frame against the head, the trunk, the legs and the arm that is not holding it, each a round bar as thick as a limb is there.
-struct Bar { string name;P3 a;P3 b;int thick; }
-int from_bar(P3 q,Bar b){int least=1<<40;for(int j=0;j<=16;j+=1){least=m_min(least,far_apart(q,partly_to(b.a,b.b,j*1024/16)));}return least/PER_MM-b.thick;}
-void clear_of_body(Tally t,Physique b,string who){for(int i=2;i<STROKES;i+=1){Played g=at_stroke_(b,i,false);Movement m=g.m;int least=9999;string what="";int when=0;
-        for(int ms=0;ms<=m.lasts();ms+=20){Stance p=g.at(b,ms);Rig r=boned(b,p);Lead l=seated(RACQUET,g.gear_in(b,r,m.led_at(ms)),m);P3 w=one_long(across_both(l.face,l.along));P3 mid=along_by(l.grip,l.along,430*PER_MM);List<P3> on=new List<P3>();for(int k=0;k<=4;k+=1){on.push(along_by(l.grip,l.along,(120+k*36)*PER_MM));}
-            for(int k=0;k<16;k+=1){int c=turn_cosine_(k*WHOLE_TURN/16)>>10;int d=turn_sine_(k*WHOLE_TURN/16)>>10;on.push(along_by(along_by(mid,l.along,(166*PER_MM*c)>>10),w,(131*PER_MM*d)>>10));}
-            List<Bar> body=new List<Bar>();body.push(new Bar{name:"head",a:along_by(r.head.o,r.head.y,20*PER_MM),b:along_by(r.head.o,r.head.y,120*PER_MM),thick:85});body.push(new Bar{name:"trunk",a:r.pelvis.o,b:r.chest.o,thick:120});
-            for(int s=0;s<2;s+=1){body.push(new Bar{name:"thigh",a:r.thigh[s].o,b:r.shin[s].o,thick:75});body.push(new Bar{name:"shin",a:r.shin[s].o,b:r.foot[s].o,thick:50});body.push(new Bar{name:"upper arm",a:r.upper[s].o,b:r.fore[s].o,thick:48});if(s!=RIGHT_SIDE&&m.hands==1){body.push(new Bar{name:"other forearm",a:r.fore[s].o,b:r.hand[s].o,thick:36});}}
-            for(int k=0;k<body.len();k+=1){for(int q=0;q<on.len();q+=1){int c=from_bar(on[q],body[k])-10;if(c<least){least=c;what=body[k].name;when=ms;}}}}
-        t.that(least>=0,$"{who}, {stroke_name(i)}: the racquet comes no nearer than {least} mm to the body, at {when} ms, by the {what}");}}
+// Nothing may go through anything (lib/clear).
+void clear_of_body(Tally t,Physique b,string who){for(int i=2;i<STROKES;i+=1){Played g=at_stroke_(b,i,false);Movement m=g.m;Near least=near_none();int when=0;
+        for(int ms=0;ms<=m.lasts();ms+=20){Rig r=boned(b,g.at(b,ms));Near c=racquet_near(r,seated(RACQUET,g.gear_in(b,r,m.led_at(ms)),m),RIGHT_SIDE,m.hands);if(c.mm<least.mm){least=c;when=ms;}}
+        t.that(least.mm>=0,$"{who}, {stroke_name(i)}: the racquet comes no nearer than {least.mm} mm to the body, at {when} ms, by the {least.what}");}}
 int main(){List<Tainted> a=args(1,1,4);int part=-1;if(a.len()>0){if(let v=validate_int(a[0])){part=v;}}Tally t=new Tally{good:0,bad:0};Physique w=adult_of(Grown.Woman,1750,66,25).trained(800);Physique q=adult_of(Grown.Man,1880,84,26).trained(800);
     if(part<0||part==0){
         t.that(gripped_for_(FOREHAND_DRIVE)[1].turn==SEMI_WESTERN,"a forehand is held semi-western, the most used");

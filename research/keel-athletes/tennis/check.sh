@@ -8,6 +8,8 @@ make_() { out=$1; shift; rm -f "$T/build/$out"; build/capstanc-native native --s
 bad=0
 make_ ball_checks $PLAYED "$T/programs/ball_checks.cap"; "$T/build/ball_checks" || bad=1
 make_ stroke_checks $PLAYED "$T/programs/stroke_checks.cap"; "$T/build/stroke_checks" || bad=1
+make_ run_checks $PLAYED "$T/programs/run_checks.cap"; "$T/build/run_checks" || bad=1
+make_ run_photo $PLAYED "$T/programs/run_photo.cap"
 make_ settle $PLAYED "$T/programs/settle.cap"
 make_ player_photo $PLAYED "$T/programs/player_photo.cap"
 make_ arena_checks $ARENA "$T/programs/arena_checks.cap"; "$T/build/arena_checks" || bad=1

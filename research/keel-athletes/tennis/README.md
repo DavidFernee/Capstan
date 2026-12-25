@@ -22,22 +22,30 @@ A handle has eight sides, 45 degrees each. `gripped_for_(stroke)` gives the grip
 
 Both knees are bent between 41 and 56 degrees as the racquet starts forward, whatever the stroke. On the serve the front knee bends 53 degrees at most and the back knee 66 then; the published means are 64.5 and 67.4, with spreads of 9.7 and 16.4.
 
+## How a player gets there
+
+Feet first. Each is put down at a place on the court and stays there until it is lifted, and the hips, knees and ankles are worked out over it, so no foot slides. Somebody with more than a stride to go turns towards the ball, runs, and squares up again. In the rally they go between 1.2 and 5.8 m, at 4.5 m/s at most.
+
+![Running to a wide ball](images/running.jpg)
+
 ## Use it
 
 ```java
 Rally r=first_point();                      // seven strokes: r.shots, and r.wrong if a rule was broken
 Movement m=stroke(FOREHAND_DRIVE);          // or left_handed(m), raised(m,mm), through_ball_
+Moment w=r.stance(0,ms);                   // a player at any moment of the point, at a stroke or running
 Act x=player_at(FOREHAND_DRIVE,paints());   // a player on a blue court, for the athletes' camera
 ```
 
 - `programs/player_photo STROKE LATER SAMPLES WIDE [TURN]` photographs a player, or the hand on the racquet from close by. It takes minutes and up to 2 GB.
+- `programs/run_photo STROKE PART SAMPLES WIDE` photographs a player on the way to a stroke of the rally.
 - `programs/arena_photo CAMERA W H SAMPLES THRIFT [FROM TO [MINUTES]]` takes the arena from one of six places. MINUTES 1140 and later is a night session under lamps. It takes 3 to 6 GB, so share a picture out between two at most on a 16 GB computer.
 - `programs/settle STROKE ROUNDS` moves a racquet's path until the wrist and elbow are easy with its grip.
 - `check.sh` builds everything natively, needs no pictures, and runs the checks.
 
 ## What it does not do
 
-- **Nobody runs.** A rally gives how far and how long each player has between strokes, but not the steps. The players are not yet seen covering the ground.
+- **One foot is always down.** Players run in quick steps, so nobody sprints flat out, slides or splits, and there is no split step in a rally. How quick the steps are and how the arms swing is supposed, not measured.
 - **No players in the arena.** The arena is drawn by Keel sport's renderer and the players by the athletes'. They share names, so they cannot be one program yet.
 - **The wrist on the forehand volley** is bent 63° from straight as the ball is met; published volleys have 16 to 23. It is no check, because it would fail.
 - The racquet's shaft and whole frame are checked against the head, trunk, legs and the arms, each taken as a round bar. They are not in Keel's physics engine yet, which now holds that nothing goes through anything; clothes are not checked.
