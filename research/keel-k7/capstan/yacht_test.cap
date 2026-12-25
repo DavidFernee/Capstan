@@ -1,0 +1,15 @@
+// Measures every kind in lib/ships/yacht as it is drawn, for tests/test_yachts.py: a line each.
+void extent(string name,Soup s,Yacht y){
+    // The hull is what is painted and floats: its ends, its breadth, and how deep she goes in all.
+    List<int> lo=new List<int>(3,MAX_POS);List<int> hi=new List<int>(3,-MAX_POS);for(int i=0;i<s.t.len()/18;i+=1){for(int c=0;c<9;c+=1){int v=s.t[i*18+3+c/3*5+c%3];lo[c%3]=m_min(lo[c%3],v);hi[c%3]=m_max(hi[c%3],v);}}
+    Soup b=soup();y.body(b,22);int x0=MAX_POS;int x1=-MAX_POS;int z1=0;for(int i=0;i<b.t.len()/18;i+=1){for(int c=0;c<3;c+=1){int q=i*18+3+c*5;x0=m_min(x0,b.t[q]);x1=m_max(x1,b.t[q]);z1=m_max(z1,m_abs(b.t[q+2]));}}
+    int h=17;for(int i=0;i<s.t.len();i+=1){h=mix_hash(h,s.t[i]);}bool bad=s.bad;int ok=1;if(bad){ok=0;}println($"{name}|{x1-x0}|{z1*2}|{-lo[1]}|{hi[1]}|{s.t.len()/18}|{ok}|{lo[2]}|{hi[2]}|{h}");
+}
+int main(){
+    for(int i=0;i<YACHTS;i+=1){Yacht y=keelboat(i);Soup s=soup();y.draw(s,p3(0,0,0),0);extent(yacht_kind(i),s,y);}
+    for(int side=-1;side<=1;side+=2){Yacht y=keelboat(SYDNEY_38).sailing(side,12).heeled(15);Soup s=soup();y.draw(s,p3(0,0,0),0);extent("sailing",s,y);Yacht z=keelboat(CUP_FOILER).flying(side,13);Soup t=soup();z.draw(t,p3(0,0,0),0);extent("flying",t,z);}
+    // Boats of any length and beam: none may come apart. And one club's worth, seen three ways.
+    int most=0;for(int loa=4000;loa<=30000;loa+=2000){for(int b=18;b<=42;b+=8){Yacht y=yacht_new(loa,loa*b/100);Soup s=soup();y.draw(s,p3(0,0,0),700);if(s.bad){println("BAD");}most=m_max(most,s.t.len()/18);Yacht z=yacht_new(loa,loa*b/100).on_the_hard();s=soup();z.draw(s,p3(0,0,0),0);int low=MAX_POS;for(int i=0;i<s.t.len()/18;i+=1){for(int c=0;c<3;c+=1){low=m_min(low,s.t[i*18+4+c*5]);}}if(low< -60||low>60){println($"BAD cradle {loa} {b} {low}");}}}
+    int full_=0;int near_=0;int far_=0;for(int i=0;i<60;i+=1){Soup s=soup();club_boat(i).draw(s,p3(0,0,0),0);full_+=s.t.len()/18;s=soup();club_boat(i).draw_berthed(s,p3(0,0,0),0);near_+=s.t.len()/18;s=soup();club_boat(i).draw_far(s,p3(0,0,0),0);far_+=s.t.len()/18;}
+    println($"club|{full_/60}|{near_/60}|{far_/60}|{most}");return 0;
+}

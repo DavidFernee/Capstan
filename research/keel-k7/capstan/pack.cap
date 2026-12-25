@@ -73,7 +73,7 @@ int bared(Tainted name){for(int i=0;i<64;i+=1){if(name==$"bare{i}"){return i;}if
 const int MOST_MESHES=256;
 // Places are kept to so many millimetres (for people, fortieths of one): a town across the bay needs no single ones, and pays for them in the sending.
 int grain_of(Tainted n){if(n=="bay"){return 16;}if(n=="westgate"||n=="port"||n=="boxship"||n=="stones0"||n=="stones1"||n=="stones2"){return 8;}if(n=="docks"||n=="gem"||n=="almarest"||bends_(n)){return 4;}return 1;}
-void rounded_to(Soup s,int g){if(g<2){return;}for(int i=0;i<s.t.len()/18;i+=1){for(int k=0;k<3;k+=1){for(int c=0;c<3;c+=1){int q=i*18+3+k*5+c;s.t[q]=down_to(s.t[q]+g/2,g)*g;}}}}
+void rounded_to(Soup s,int g){if(g<2){return;}for(int i=0;i<s.t.len()/18;i+=1){for(int k=0;k<3;k+=1){for(int c=0;c<3;c+=1){int q=i*18+3+k*5+c;s.t[q]=thinned_to(s.t[q]+g/2,g)*g;}}}}
 // The same, quarter by quarter; leaves are let go later, since a tree is known by them.
 Coarse by_parts(Coarse c,int q){return new Coarse{cell:m_max(c.cell*q/4,2),slender:m_max(c.slender*q/4,2),hair:m_max(c.hair*q/4,1),leaves:m_max(c.leaves*q/10,1)};}
 // Whether it has bones, and so may not be cut up by where its parts lie at rest.
@@ -121,6 +121,11 @@ int main(){
     }else if(a[0]=="boxship"){box_ship_parts(parts);game_view(views);
     }else if(a[0]=="ladycutler"){lady_cutler_parts(parts);game_view(views);views.push(view(-14000,5200,46000,1500,5200,0,640,180000,38000,340,230,200,295000,1000,30,66,52,0,0,38660,9300,24000,0,0));
         views.push(view(-33000,4600,15000,-9000,4600,0,700,180000,38000,340,230,200,295000,1000,30,66,52,0,0,38660,9300,24000,0,0));views.push(view(-24500,6200,7500,-14000,4600,0,800,180000,38000,340,230,200,295000,1000,30,66,52,0,0,38660,9300,24000,0,0));
+    }else if(a[0]=="cup0"){parts.push(cup_boat(1));game_view(views);
+    }else if(a[0]=="cup1"){parts.push(cup_boat(-1));game_view(views);
+    }else if(a[0]=="mini0"){parts.push(small_boat(1));game_view(views);
+    }else if(a[0]=="mini1"){parts.push(small_boat(-1));game_view(views);
+    }else if(a[0]=="yachts"){Soup s=soup();for(int i=0;i<YACHTS;i+=1){keelboat(i).draw(s,p3(0,0,i*9000),0);keelboat(i).sailing(1,12).heeled(12).draw(s,p3(30000,0,i*9000),0);}keelboat(CUP_FOILER).flying(1,12).draw(s,p3(60000,0,30000),0);parts.push(s);game_view(views);
     }else if(a[0]=="tug"){tug_parts(parts);game_view(views);
     }else if(a[0]=="strand"){parts.push(strand());game_view(views);
     }else if(a[0]=="mark"){
@@ -136,11 +141,11 @@ int main(){
         int cut=0;if(a[0]=="port1"||a[0]=="star1"){cut=1;}if(a[0]=="port2"||a[0]=="star2"){cut=2;}
         Ship v=enterprize(lee,cut);parts.push(v.canvas);parts.push(v.flags);game_view(views);
     }else if(a[0]=="crew0"||a[0]=="crew1"||a[0]=="crew2"||a[0]=="crew3"||a[0]=="crew4"||a[0]=="crew5"||a[0]=="crew6"||a[0]=="crew7"){
-        for(int i=0;i<crew_size();i+=1){if(a[0]==$"crew{i}"){parts.push(body_of(crew_member(i)));}}
+        for(int i=0;i<crew_size();i+=1){if(a[0]==$"crew{i}"){parts.push(crew_body(i));}}
         views.push(view(-2600,1700,1500,0,950,0,700,159600,40000,340,230,200,295000,1000,17,80,76,0,0,0,0,4000,0,0));
         views.push(view(-900,1650,420,0,1560,0,600,159600,40000,340,230,200,295000,1000,17,80,76,0,0,0,0,4000,0,0));
     }else if(a[0]==$"someone0"||a[0]==$"someoneskirt0"){ // the example in lib/people/someone, for tests/someone.py
-        Someone who=new Someone{name:name_from("Grace"),sex:Sex.Female,skin:Complexion.Fair,hair:HairColour.Brown,wears:Outfit.SummerDress,mood:Mood.Happy,who:7};match(to_measure(who,measures(168,62,97,90))){case Cast(g){if(a[0]==$"someone0"){parts.push(evening_body(g));}else{parts.push(evening_skirt(g));}}else {return 1;}}
+        Someone who=new Someone{name:name_from("Grace"),sex:Sex.Female,skin:Complexion.Fair,hair:HairColour.Brown,wears:Attire.SummerDress,mood:Mood.Happy,who:7};match(to_measure(who,measures(168,62,97,90))){case Cast(g){if(a[0]==$"someone0"){parts.push(evening_body(g));}else{parts.push(evening_skirt(g));}}else {return 1;}}
         views.push(view(-2600,1700,1500,0,950,0,700,159600,40000,340,230,200,295000,1000,17,80,76,0,0,0,0,4000,0,0));
     }else if(guest_of(a[0])>=0){ // somebody at the party aboard Lady Cutler, or the skirt of her dress
         int i=guest_of(a[0]);if(i<GUESTS){parts.push(evening_body(guest(i)));}else{parts.push(evening_skirt(guest(i-GUESTS)));}views.push(view(-2600,1700,1500,0,950,0,700,159600,40000,340,230,200,295000,1000,17,80,76,0,0,0,0,4000,0,0));
@@ -160,15 +165,15 @@ int main(){
         views.push(view(-330000,16000,-300000,20000,56000,0,700,250000,24000,420,300,520,300000,850,18,74,74,0,0,0,0,330000,1,0));
         views.push(view(-60000,75000,-52000,60000,60000,8000,820,230000,32000,420,300,520,300000,850,18,74,74,0,0,0,0,130000,1,0));
     }else if(a[0]=="docks"||a[0]=="docksopen"){ // docksopen: without Bolte Bridge, for a ship too tall to go under it
-        scene=2;Port d=docklands_with(a[0]=="docks");parts.push(d.quay);parts.push(d.deck);parts.push(d.build);parts.push(d.glass);parts.push(d.steel);parts.push(d.green);parts.push(d.craft);
+        scene=2;Port d=docklands_with(a[0]=="docks");parts.push(d.quay);parts.push(d.deck);parts.push(d.build);parts.push(d.glass);parts.push(d.steel);parts.push(d.green);parts.push(d.craft);if(d.fleet.t.len()>0){parts.push(d.fleet);}
         views.push(view(2150000,9000,-4930000,2500000,16000,-5080000,900,215000,38000,300,230,200,150000,900,26,74,66,0,0,0,0,170000,0,0));
         views.push(view(1900000,6000,-4960000,1225000,30000,-4700000,900,215000,38000,300,230,200,150000,900,26,74,66,0,0,0,0,170000,0,0));
         views.push(view(1500000,220000,-4300000,2300000,10000,-5050000,900,215000,38000,300,230,200,150000,900,26,74,66,0,0,0,0,400000,0,0));
     }else if(a[0]=="port"){
-        scene=2;Port d=river_port();parts.push(d.build);parts.push(d.glass);parts.push(d.steel);parts.push(d.green);parts.push(d.craft);
+        scene=2;Port d=river_port();parts.push(d.build);parts.push(d.glass);parts.push(d.steel);parts.push(d.green);parts.push(d.craft);if(d.fleet.t.len()>0){parts.push(d.fleet);}
         views.push(view(-900000,60000,-4100000,-300000,8000,-4900000,900,160000,36000,300,230,200,150000,900,24,76,70,0,0,0,0,200000,0,0));
     }else if(a[0]=="gem"){
-        scene=2;Port d=williamstown();parts.push(d.quay);parts.push(d.deck);parts.push(d.build);parts.push(d.glass);parts.push(d.steel);parts.push(d.green);parts.push(d.craft);
+        scene=2;Port d=williamstown();parts.push(d.quay);parts.push(d.deck);parts.push(d.build);parts.push(d.glass);parts.push(d.steel);parts.push(d.green);parts.push(d.craft);if(d.fleet.t.len()>0){parts.push(d.fleet);}
         views.push(view(-990000,5000,-190000,-1100000,5000,-30000,900,160000,36000,300,230,200,150000,900,24,76,70,0,0,0,0,90000,0,0));
         views.push(view(-1160000,6000,-150000,-1085000,5000,-50000,900,160000,36000,300,230,200,150000,900,24,76,70,0,0,0,0,90000,0,0));
         views.push(view(-900000,90000,-330000,-1060000,5000,-20000,900,160000,36000,300,230,200,150000,900,24,76,70,0,0,0,0,200000,0,0));
