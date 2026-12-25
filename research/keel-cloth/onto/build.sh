@@ -10,7 +10,7 @@ N=research/keel-athletes; . $N/sources.sh; people=$PHOTO      # the hair is amon
 # Sports and matches that nobody here plays are left out, to stay under the compiler's limit on the size of one program.
 unused='athletes/lib/(matches|sports|outline|easel)\.cap'
 files=; for f in $people; do printf '%s' "$f" | grep -qE "$unused" || files="$files $f"; done
-for p in runners shown running_film sized_up uniformed handed_over; do
+for p in runners shown running_film sized_up uniformed handed_over gowned; do
     B=research/keel-cloth/build/$p
     build/capstanc build --release -o $B.c $files $O/knit.cap $O/athlete.cap $O/drawn.cap $O/women.cap $O/swinging.cap $O/people.cap $O/sizing.cap $O/worn_by.cap $O/$p.cap
     ${CC:-gcc} -O2 -std=gnu11 -w -Iruntime $B.c -o $B -lm

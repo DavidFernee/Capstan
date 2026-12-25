@@ -11,5 +11,5 @@
   published measurements of women (`programs/support.cap`).
 - Research prototype (`research/keel-cloth/`): garments can be written down as numbers and put on the people of
   `research/keel-athletes` (`onto/`), standing or running, with ponytails that swing from how the head moves; fabrics are
-  set against scans of real cloth. Uniforms are cut to one of those people's own measure and hung on them
-  (`programs/dressmaker.cap`).
+  set against scans of real cloth. Uniforms and the eight period gowns are cut to one of those people's
+  own measure and hung on them (`programs/dressmaker.cap`).
