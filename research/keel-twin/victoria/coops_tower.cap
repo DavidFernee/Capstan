@@ -1,0 +1,47 @@
+// Coop's Shot Tower, Knox Place, Melbourne, 1889 to 1890. Victorian Heritage Register H0067, places/768. As it stood when new, in the open; it is now within Melbourne Central, under a glass cone, which is not drawn.
+//
+// Published: 50 m high, brick, castellated, rising like a campanile from the middle of a factory of two storeys and three bays with arched openings; 327 steps to the top; nine storeys; walls 3 ft thick. Molten lead was let
+// fall from the top through a sieve, and was round and set by the time it reached the water at the bottom.
+// SUPPOSED: the tower's breadth, that it does not taper, how the stairs lie, its windows, the crown's shape, every size of the factory, colours, the furnace and the tub.
+// MISSING: the foundations, given as 40 ft deep; the lift; the shot's grading and polishing machines. One account counts twelve landings where another counts nine storeys; the storeys are used.
+// Axes: the front looks to -z, which here is south. mm.
+export const int COOP_HIGH=50000;export const int COOP_STEPS=327;export const int COOP_STOREYS=9;export const int COOP_WALL=914;                 // 3 ft
+const int CT_RISE=138;export const int COOP_TOP=COOP_STEPS*CT_RISE+150;const int CT_HALF=3250;const int CT_IN=CT_HALF-COOP_WALL;const int CT_STAIR=850;const int CT_CROWN=44000;
+const int CT_BRICK=0x96543C;const int CT_PALE=0xCDB48C;const int CT_BLUE=0x5E6468;const int CT_X=9200;const int CT_DEEP=17000;const int CT_UP=4700;const int CT_ROOF=9000;
+// One flight against wall k, climbing from corner to corner with the shaft on the left hand: n rises, the last on to the landing.
+void ct_flight_(Soup s,int k,int y,int n){int run=CT_IN*2-CT_STAIR*2;Side f=of_box((3+k)%4,-CT_IN,-CT_IN,CT_IN,CT_IN,y);
+    for(int i=0;i<n-1;i+=1){int a=-run/2+run*i/(n-1);int b=-run/2+run*(i+1)/(n-1);f.slab(s,JOINERY,0xA07C52,a-20,b,(i+1)*CT_RISE-45,(i+1)*CT_RISE,-CT_STAIR,0);f.slab(s,JOINERY,0x8A6844,a-20,a+5,i*CT_RISE,(i+1)*CT_RISE-45,-CT_STAIR,0);}
+    for(int e=0;e<2;e+=1){int d=-CT_STAIR+e*(CT_STAIR-50);P3 a=f.at_(-run/2-60,-60,d+25);P3 b=f.at_(run/2+60,n*CT_RISE-110,d+25);tube(s,JOINERY,0x7A5836,a,b,130,130,4,true);}
+    // The landing at the far corner, and the rail beside the shaft.
+    f.slab(s,JOINERY,0xA07C52,run/2-5,run/2+CT_STAIR,n*CT_RISE-70,n*CT_RISE,-CT_STAIR,0);P3 u=f.at_(-run/2,CT_RISE+900,-CT_STAIR);P3 v=f.at_(run/2,n*CT_RISE+900,-CT_STAIR);tube(s,JOINERY,0x7A5836,u,v,40,40,6,true);for(int i=0;i<=4;i+=1){P3 p=p_mix(u,v,i,4);tube(s,JOINERY,0x7A5836,p,p_add(p,0,-980,0),28,28,4,false);}}
+// Brick teeth along a wall top.
+void ct_teeth_(Soup s,Side f,int y,int tall,int n,int thick){int l=f.long_;int w=l/(n*2-1);for(int i=0;i<n;i+=1){int a=-l/2+i*2*w;int b=a+w;if(i==n-1){b=l-l/2;}f.slab(s,BRICK,CT_BRICK,a,b,y,y+tall,-thick,0);f.sheet(s,BRICK,CT_BRICK,a,b,y,y+tall,-thick);f.slab(s,MASONRY,CT_PALE,a-50,b+50,y+tall,y+tall+110,-thick-50,50);}}
+export Made coops_tower(){
+    Made m=new_made();Soup s=m.s;int h=CT_HALF;
+    // The shaft, a storey at a time: long round-headed windows, two courses of cement at every third floor, brick piers up its corners.
+    int each=CT_CROWN/COOP_STOREYS;for(int k=0;k<COOP_STOREYS;k+=1){int y=k*each;for(int i=0;i<4;i+=1){Side f=of_box(i,-h,-h,h,h,y);List<Gap> g=no_gaps();if(k==0){Gap d=gap(0,1700,150,2700,ROUND,DOOR);d.paint=0x3E4A42;d.trim=220;d.deep=420;if(i==1){d=gap(1400,1100,150,2300,LINTEL,EMPTY);}if(i>1){d=gap(0,1000,900,2900,ROUND,BLIND);}g.push(d);}else{Gap w=gap(0,760,1300,3300,ROUND,SASH);if(k==1&&i>0){w.fill=BLIND;}w.trim=170;w.deep=420;w.paint=0xE4DAC4;g.push(w);}
+        f.lined(s,BRICK,CT_BRICK,each,g,COOP_WALL,LIMEWASH,0xD9CDB8,0);for(int e=-1;e<=1;e+=2){int c=e*(h-550);f.slab(s,BRICK,CT_BRICK,c-550,c+550,0,each,0,170);}if(k%3==2||k==0){f.slab(s,MASONRY,CT_PALE,-h-190,h+190,each-520,each-180,0,230);f.slab(s,MASONRY,CT_PALE,-h-150,h+150,each-760,each-640,0,200);}}}
+    // The crown: brick stepping out over a row of small arches, the melting room behind three windows a side, and battlements with a turret at each corner.
+    int o=h+420;for(int i=0;i<4;i+=1){Side f=of_box(i,-h,-h,h,h,CT_CROWN);f.lined(s,BRICK,CT_BRICK,1200,no_gaps(),COOP_WALL,LIMEWASH,0xD9CDB8,0);for(int k=0;k<9;k+=1){int c=(k-4)*760;for(int j=0;j<3;j+=1){f.slab(s,MASONRY,CT_PALE,c-130,c+130,300+j*260,560+j*260,0,150+j*135);}}f.slab(s,BRICK,CT_BRICK,-o,o,1080,1250,0,420);
+        Side u=of_box(i,-o,-o,o,o,CT_CROWN+1200);List<Gap> g=row(3,1750,800,1050,1900,ROUND,SASH);for(int k=0;k<3;k+=1){g[k].trim=130;g[k].paint=0xE4DAC4;}u.lined(s,BRICK,CT_BRICK,3300,g,560,LIMEWASH,0xD9CDB8,0);u.slab(s,MASONRY,CT_PALE,-o-120,o+120,3000,3300,0,150);u.slab(s,MASONRY,CT_PALE,-o-60,o+60,650,800,0,90);ct_teeth_(s,of_box(i,-o,-o,o,o,CT_CROWN+4500),0,1390,6,400);}
+    for(int k=0;k<4;k+=1){int x=o-250;int z=o-250;if(k%2==1){x=-x;}if(k>1){z=-z;}block_of(s,BRICK,CT_BRICK,x-420,CT_CROWN+4500,z-420,x+420,COOP_HIGH-160,z+420);block_of(s,MASONRY,CT_PALE,x-480,COOP_HIGH-160,z-480,x+480,COOP_HIGH,z+480);}
+    block_of(s,SHEET_IRON,0x868B8E,-o+100,CT_CROWN+4350,-o+100,o-100,CT_CROWN+4600,o-100);
+    block_of(s,JOINERY,0xB89A70,-CT_HALF+130,CT_CROWN+4280,-CT_HALF+130,CT_HALF-130,CT_CROWN+4350,CT_HALF-130);
+    // The stairs: twenty-five flights, the first two a step longer, round an open shaft.
+    int y=150;for(int k=0;k<25;k+=1){int n=13;if(k<2){n=14;}ct_flight_(s,k,y,n);y+=n*CT_RISE;}
+    // The top floor, with a hole for the shaft's drop and one over the last flights.
+    int a=CT_HALF-140;int w=CT_IN-CT_STAIR;block_of(s,JOINERY,0x9A7A54,-a,COOP_TOP-120,-a,w,COOP_TOP,-300);block_of(s,JOINERY,0x9A7A54,-a,COOP_TOP-120,300,w,COOP_TOP,a);block_of(s,JOINERY,0x9A7A54,-a,COOP_TOP-120,-300,-300,COOP_TOP,300);block_of(s,JOINERY,0x9A7A54,300,COOP_TOP-120,-300,w,COOP_TOP,300);for(int i=1;i<3;i+=1){tube(s,JOINERY,0x7A5836,p3(w,COOP_TOP+i*460,-w),p3(w,COOP_TOP+i*460,a),40,40,6,true);}
+    // The furnace, the pot over it and the sieve on its bracket; and, forty-five metres under them, the tub of water.
+    block_of(s,BRICK,0x7A4A38,-1250,COOP_TOP,-900,-500,COOP_TOP+800,900);turned(s,METAL,0x2E2C2A,p3(-880,COOP_TOP+800,0),nums("230 -40 380 60 400 330 370 330 340 160 0 100"),18,true);tube(s,METAL,0x5A5854,p3(-500,COOP_TOP+700,0),p3(-120,COOP_TOP+520,0),26,26,8,true);turned(s,METAL,0x8A8A8C,p3(0,COOP_TOP+420,0),nums("30 0 170 20 190 110 165 110 150 40 0 30"),16,true);
+    turned(s,JOINERY,0x7A5836,p3(0,150,0),nums("620 0 700 850 620 850 590 700 0 701"),20,false);
+    // The factory: a wing each side of the tower and a long room behind it, two storeys, arches to the street.
+    int white=0xE4DAC4;for(int e=-1;e<=1;e+=2){int x0=m_min(e*h,e*CT_X);int x1=m_max(e*h,e*CT_X);int mid=(x0+x1)/2;
+        for(int k=0;k<2;k+=1){int b=k*CT_UP;int t=CT_UP;if(k==1){t=CT_ROOF;}Bulk q=bulk(x0,500,x1,CT_DEEP,b,t,460,BRICK,CT_BRICK);int out_=TO_LEFT;int in_=TO_RIGHT;if(e>0){out_=TO_RIGHT;in_=TO_LEFT;}
+            for(int j=-1;j<=1;j+=2){Gap g=window(1500,b+1100,b+2700,ROUND,white,200);if(k==0){g=window(1500,b+1000,b+2900,ROUND,white,200);if(e>0&&j<0){g=doors(1500,150,2900,ROUND,0x3E4A42,200);}}q.cut(TO_FRONT,mid+j*1350,g);}for(int j=0;j<5;j+=1){q.cut(out_,2600+j*3200,window(1300,b+1100,b+2800,SHALLOW,white,0));}
+            if(k==0){if(e<0){q.cut(in_,1400,gap(0,1100,150,2300,LINTEL,EMPTY));}}q.build(s);block_of(s,JOINERY,0x8E7250,x0+40,b-200,540,x1-40,b+150*(1-k),CT_DEEP-40);
+            Side f=side(p3(x1,0,500),p3(x0,0,500),b);f.slab(s,MASONRY,CT_PALE,-f.long_/2-60,f.long_/2+60,t-b-420,t-b-160,0,150);if(k==1){ct_teeth_(s,side(p3(x1,0,500),p3(x0,0,500),CT_ROOF),0,900,4,360);Side r=side(p3(x0,0,500),p3(x0,0,CT_DEEP),CT_ROOF);if(e>0){r=side(p3(x1,0,CT_DEEP),p3(x1,0,500),CT_ROOF);}r.slab(s,BRICK,CT_BRICK,-r.long_/2,r.long_/2,0,650,-360,0);}}
+        quad(s,0,SHEET_IRON,0x9AA0A0,p3(e*CT_X-e*300,CT_ROOF-150,600),p3(e*(h-50),CT_ROOF+1100,600),p3(e*(h-50),CT_ROOF+1100,CT_DEEP-100),p3(e*CT_X-e*300,CT_ROOF-150,CT_DEEP-100),0,0,99,9);}
+    Side bk=side(p3(-h,0,CT_DEEP),p3(h,0,CT_DEEP),0);bk.wall(s,BRICK,CT_BRICK,CT_ROOF+1100,no_gaps());quad(s,0,SHEET_IRON,0x9AA0A0,p3(-h,CT_ROOF+1100,h),p3(h,CT_ROOF+1100,h),p3(h,CT_ROOF+1100,CT_DEEP),p3(-h,CT_ROOF+1100,CT_DEEP),0,0,99,9);
+    // The floor of the tower, and the lane.
+    block_of(s,ASHLAR,0x7C8186,-h+10,-200,-h+10,h-10,150,h-10);block_of(s,SAWN_GRANITE,CT_BLUE,-CT_X-6000,-300,-6500,CT_X+6000,60,CT_DEEP+4000);block_of(s,COBBLES,0x6E7072,-CT_X-6000,-300,-14000,CT_X+6000,45,-6500);
+    m.rooms.push(p3(1500,150,0));m.rooms.push(p3(-6200,150,6000));m.rooms.push(p3(6200,150,6000));m.rooms.push(p3(-1000,COOP_TOP,-1200));return m;}
