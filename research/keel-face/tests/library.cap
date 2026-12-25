@@ -1,0 +1,150 @@
+// Tests of the face library, written in Capstan. Everybody here is invented.
+bool close(int a,int b,int by){return fx_abs(a-b)<=by;}
+Face_ made(int who,int what){return new Face_{who:somebody(who),p:feeling(what,100),skin:clay(SKIN_)};}
+List<int> every(Clay c){List<int> l=new List<int>();for(int o=0;o<c.l.len();o+=REC){l.push(o);}return l;}
+int far_of(Clay c,List<int> who,int x,int y,int z){return clay_far(c.l,who,0,who.len(),x,y,z);}
+test "everybody is grown" {for(int i=-3;i<CAST+3;i+=1){assert(somebody(i).age.years()>=18);}for(int i=-50;i<200;i+=1){assert(grown_up(i).years()>=18);}}
+test "a lump is where it should be" {
+    Clay c=clay(SKIN_);c.egg(spot(0,0,0),spot(100,100,100),0,0,0,1);List<int> w=every(c);assert(close(far_of(c,w,20*MM,0,0),10*MM,20));assert(far_of(c,w,0,0,0)<-9*MM);
+    c.hollow();c.egg(spot(100,0,0),spot(50,50,50),0,0,0,1);w=every(c);assert(far_of(c,w,8*MM,0,0)>0);assert(far_of(c,w,-8*MM,0,0)<0);}
+test "a stroke lies on the skin and fades at its ends" {
+    Clay c=clay(SKIN_);c.egg(spot(-500,0,0),spot(300,300,300),0,0,0,1);List<Spot> w=new List<Spot>();List<int> r=new List<int>();for(int z=-120;z<=120;z+=20){w.push(spot(-900,0,z));r.push(20);}
+    c.stroke(w,r,-100);List<int> all=every(c);Spot mid=laid(c,spot(-900,0,0));assert(close(mid.x,-790,3));Spot end=laid(c,spot(-900,0,120));int plain=fx_sqrt((end.x+500)*(end.x+500)+end.y*end.y+end.z*end.z);assert(close(plain,300,3));assert(all.len()>10);}
+test "bricks keep every lump that matters, whatever is felt" { // the sorted clay against the whole of it, close to the surface
+    for(int f=0;f<FEELINGS;f+=4){
+        Clay h=sculpted(made(0,f));List<int> all=every(h);List<Clay> l=new List<Clay>();l.push(h);Bricks b=bricks_of(l,spot(-125,-110,-60),spot(-50,30,60),10);Chance c=chance(5+f);int asked=0;
+        for(int i=0;i<9000;i+=1){int x=-118*MM+c.ratio()*60*MM/ONE;int y=-100*MM+c.ratio()*120*MM/ONE;int z=-50*MM+c.ratio()*100*MM/ONE;int d=far_of(h,all,x,y,z);if(fx_abs(d)<MM){assert(close(b.exactly(x,y,z),d,90));asked+=1;}}
+        assert(asked>100);}}
+test "far from any surface the safe distance is safe" {
+    Clay h=sculpted(made(0,0));List<int> all=every(h);List<Clay> l=new List<Clay>();l.push(h);Bricks b=bricks_of(l,spot(-130,-110,-90),spot(130,130,90),10);Chance c=chance(9);
+    for(int i=0;i<4000;i+=1){int x=-128*MM+c.ratio()*250*MM/ONE;int y=-108*MM+c.ratio()*230*MM/ONE;int z=-88*MM+c.ratio()*170*MM/ONE;int d=far_of(h,all,x,y,z);int s=b.far_from(x,y,z);if(fx_abs(d)>8*MM){assert((s>0)==(d>0));if(d>0){assert(s<=d*13/10+600);}}}}
+test "each muscle pulls the right way" {
+    Pulls p=at_rest_();Spot corner_=spot(-894,-705,254);Spot still=carried(p,corner_,0);assert(still.x==corner_.x&&still.y==corner_.y&&still.z==corner_.z);
+    p.set(AU_SMILE,100);Spot up=carried(p,corner_,0);assert(up.y>corner_.y+60&&up.z>corner_.z+40);
+    p=at_rest_();p.set(AU_FROWN,100);assert(carried(p,corner_,0).y<corner_.y-40);Spot brow=spot(-930,170,110);p=at_rest_();p.set(AU_INNER,100);assert(carried(p,brow,0).y>brow.y+60);
+    p=at_rest_();p.set(AU_KNIT,100);Spot in_=carried(p,brow,0);assert(in_.y<brow.y-30&&in_.z<brow.z-20);p=at_rest_();p.set(AU_JAW,100);Spot chin=spot(-900,-1050,0);assert(carried(p,chin,100).y<chin.y-150);assert(carried(p,chin,0).y==chin.y);}
+test "both sides of a face feel alike, except in contempt" {
+    for(int f=0;f<FEELINGS;f+=1){Pulls p=feeling(f,100);bool same=true;for(int u=0;u<UNITS;u+=1){if(p.left[u]!=p.right[u]){same=false;}}assert(same==(f!=SCORNFUL));}}
+test "a face changes by degrees" {
+    Pulls a=feeling(ANGRY,100);Pulls b=feeling(HAPPY,100);Pulls m=between(a,b,50);for(int u=0;u<UNITS;u+=1){assert(between(a,b,0).left[u]==a.left[u]&&between(a,b,100).left[u]==b.left[u]);assert(m.left[u]>=fx_min(a.left[u],b.left[u])&&m.left[u]<=fx_max(a.left[u],b.left[u]));}}
+test "the lips meet at rest and part in laughter" {
+    assert(mouth_of(made(0,CALM_)).part<=3);assert(mouth_of(made(0,ANGRY)).part<=3);assert(mouth_of(made(0,HAPPY)).part>20);assert(mouth_of(made(0,LAUGHING_)).part>90);assert(mouth_of(made(0,SURPRISED_)).part>120);}
+test "the eyes widen in fear and narrow in laughter" {
+    Lids a=lids_of(made(0,CALM_),1);Lids b=lids_of(made(0,AFRAID),1);Lids c=lids_of(made(0,LAUGHING_),1);assert(b.up>a.up+10);assert(c.up+c.down<a.up+a.down-20);}
+test "the muscles of the face do not move the teeth" {
+    List<Clay> a=inside_mouth(made(0,CALM_));List<Clay> b=inside_mouth(made(0,HAPPY));List<int> x=a[0].l;List<int> y=b[0].l;assert(x.len()==y.len()&&x.len()>0);for(int i=0;i<x.len();i+=1){assert(x[i]==y[i]);}}
+test "an open mouth does not come through the cheek" { // beyond its corners there is flesh, two millimetres of it at the least
+    for(int w=0;w<CAST;w+=1){for(int f=w%2;f<FEELINGS;f+=2){Face_ h=made(w,f);Clay s=sculpted(h);List<int> all=every(s);Mouth m=mouth_of(h);
+        for(int i=1;i>=-1;i-=2){Spot c=m.left;if(i<0){c=m.right;}for(int out_=90;out_<=210;out_+=40){for(int up=-160;up<=80;up+=40){
+            Spot q=laid(s,spot(c.x,c.y+up,c.z+out_*i));int ix=-300-q.x;int iz=-q.z;int n=fx_max(fx_sqrt(ix*ix+iz*iz),1);assert(far_of(s,all,tenths(q.x+ix*20/n),tenths(q.y),tenths(q.z+iz*20/n))<0);}}}}}}
+test "no skin shows below the neck of the shirt" { // outside a collar's width of the neck, wherever there is skin there is shirt over it
+    int asked=0;
+    for(int who=0;who<CAST+12;who+=1){Face_ m=made(who,0);if(who>=CAST){m=made(1000+who*37,0);if(who<CAST+5){m=new Face_{who:person(who).man().neck(who-CAST+1).done(),p:at_rest_(),skin:clay(SKIN_)};}}Clay h=sculpted(m);Clay t=plain_shirt(m);List<int> a=every(h);List<int> b=every(t);int wide=660+fx_max(m.who.shape.neck/2+m.who.shape.flesh*3/10,-60);wide+=fx_max(m.who.shape.neck_long,0)/4;   // on a long neck the collar sits lower, and more of the nape is bare above it
+    
+    for(int y=-214;y<=-138;y+=7){for(int z=-198;z<=198;z+=7){for(int x=-118;x<=130;x+=7){int d=far_of(h,a,x*MM,y*MM,z*MM);if(fx_abs(d)>2*MM){continue;}
+        int cx=x*10-150-(180*(-420-y*10))/1480;if(y*10> -1680-m.who.shape.neck_long*7/10&&fx_sqrt(cx*cx+z*z*100)<wide){continue;}asked+=1;assert(far_of(t,b,x*MM,y*MM,z*MM)<-MM);}}}}
+    assert(asked>150);}
+test "a hair is hit where it is" {
+    Tress h=tress();h.add(0,0,0,0,10*MM,0,40,40);h.settle();assert(h.meets(-1000*MM,5*MM,0,ONE,0,0,1<<22,0));assert(close(h.t,1000*MM,60));assert(!h.meets(-1000*MM,5*MM,200,ONE,0,0,1<<22,0));assert(!h.meets(-1000*MM,5*MM,0,-ONE,0,0,1<<22,0));}
+test "the nearest of many hairs is found" { // against asking every one of them. A bar that clips only the corner of a cell may be missed: allow one in a hundred
+    Tress h=tress();Chance c=chance(4);for(int i=0;i<600;i+=1){h.add(c.ratio()*20*MM/ONE,c.ratio()*20*MM/ONE,c.ratio()*20*MM/ONE,(c.ratio()-32768)/8,(c.ratio()-32768)/8,(c.ratio()-32768)/8,60,30);}h.settle();int met=0;int missed=0;
+    for(int i=0;i<900;i+=1){int y=c.ratio()*20*MM/ONE;int z=c.ratio()*20*MM/ONE;int a=(c.ratio()-32768)/3;int e=(c.ratio()-32768)/3;int g=fx_root(ONE-((a*a+e*e)>>16));bool hit=h.meets(-30*MM,y,z,g,a,e,1<<20,0);int t=h.t;int who=h.hit;
+        h.hit=-1;h.t=1<<20;for(int k=0;k<600;k+=1){h.ask_(k,-30*MM,y,z,g,a,e,0);}if(hit!=(h.hit>=0)){missed+=1;}else if(hit){met+=1;if(!close(h.t,t,3)&&who!=h.hit){missed+=1;}}}
+    assert(met>60&&missed<=9);}
+test "a shape moves what it names and little else" {
+    Looks_ a=plain_looks(30);Looks_ b=plain_looks(30);b.shape.nose_out=40;Face_ fa=new Face_{who:a,p:at_rest_(),skin:clay(SKIN_)};Face_ fb=new Face_{who:b,p:at_rest_(),skin:clay(SKIN_)};Clay x=sculpted(fa);Clay y=sculpted(fb);List<int> i=every(x);List<int> j=every(y);
+    int tip=0;for(int f=100;f<130;f+=1){if(far_of(x,i,-f*MM,-38*MM,0)<0){tip=f;}}int longer=0;for(int f=100;f<135;f+=1){if(far_of(y,j,-f*MM,-38*MM,0)<0){longer=f;}}assert(close(longer-tip,4,1));
+    assert(close(far_of(x,i,-90*MM,60*MM,10*MM),far_of(y,j,-90*MM,60*MM,10*MM),40));assert(close(far_of(x,i,-85*MM,-105*MM,0),far_of(y,j,-85*MM,-105*MM,0),40));}
+test "ears grow with their number and with the years" {
+    Looks_ a=plain_looks(25);Looks_ b=plain_looks(25);b.shape.ear_size=20;Looks_ c=plain_looks(80);assert(grown_on(c)>grown_on(a));Clay x=clay(SKIN_);x.egg(spot(0,0,0),spot(10,10,10),0,0,0,1);Clay y=clay(SKIN_);y.egg(spot(0,0,0),spot(10,10,10),0,0,0,1);
+    ears(x,new Face_{who:a,p:at_rest_(),skin:x});ears(y,new Face_{who:b,p:at_rest_(),skin:y});assert(x.l.len()==y.l.len());assert(fx_abs(y.l[REC+7])>fx_abs(x.l[REC+7])*115/100);}
+test "years, sun and smoke wear a face, and pigment spares it" {
+    Looks_ young=plain_looks(25);Looks_ old=plain_looks(70);assert(worn(young)<12&&worn(old)>50&&slack(young)==0&&slack(old)>30);Looks_ out_=plain_looks(50);out_.life.sun=95;Looks_ in_=plain_looks(50);in_.life.sun=0;assert(worn(out_)>worn(in_)+10);
+    Looks_ smoker=plain_looks(50);smoker.life.smoke=90;assert(worn(smoker)>worn(plain_looks(50)));Looks_ dark=plain_looks(50);dark.life.sun=95;dark.hide.melanin=300;assert(worn(dark)<worn(out_));assert(kept(old,90)>kept(old,10));}
+test "some show a feeling more than others, and some hold it in" {
+    Pulls p=feeling(HAPPY,100);Manner m=plain_looks(30).manner;m.shows=25;assert(in_manner(p,m).left[AU_SMILE]==p.left[AU_SMILE]/4);m.shows=125;assert(in_manner(p,m).left[AU_SMILE]>p.left[AU_SMILE]);m.shows=400;for(int u=0;u<UNITS;u+=1){assert(in_manner(p,m).left[u]<=125);}
+    m.shows=100;m.guarded=80;Pulls g=in_manner(p,m);assert(g.left[AU_PART]<p.left[AU_PART]/2&&g.left[AU_TIGHT]>30);m.guarded=0;m.lopsided=50;g=in_manner(p,m);assert(g.right[AU_SMILE]*2<=g.left[AU_SMILE]+1);
+    m=plain_looks(30).manner;m.guarded=100;g=in_manner(feeling(CALM_,100),m);for(int u=0;u<UNITS;u+=1){assert(g.left[u]==0);}}
+test "the red of the upper lip has two peaks and a dip" {
+    Lipline k=lipline(100);assert(k.up[0]<k.up[2]&&k.up[2]>k.up[4]&&k.up[10]==0&&k.low[10]==0);for(int i=2;i<10;i+=1){assert(k.up[i+1]<k.up[i]&&k.low[i+1]<k.low[i]);}
+    for(int f=0;f<FEELINGS;f+=1){Mouth m=mouth_of(made(8,f));for(int t=-1000;t<=1000;t+=50){assert(margin(m,t,1).y>=margin(m,t,-1).y-tenths(4));}OnLip o=new OnLip{red:0,wet:0,upper:false};Spot a=margin(m,300,1);on_lip(m,lipline(m.bow),o,a.x,a.y+lip_high(m,lipline(m.bow),300,1)/2,a.z,0);assert(o.red>60000&&o.upper);on_lip(m,lipline(m.bow),o,a.x,a.y+9*MM+lip_high(m,lipline(m.bow),300,1),a.z,0);assert(o.red==0);}}
+test "long hair keeps clear of the face" { // no lock of any falling style comes between the eyes and the camera
+    for(int w=8;w<CAST;w+=1){if(w==10){continue;}Face_ h=made(w,0);Bricks b=bricks_of(whole_head(h),spot(-130,-235,-215),spot(130,135,215),10);Tress t=tress();head_of_hair(t,h,b,chance(3));int over=0;int n=t.bar.len()/8;assert(n>200000);
+        for(int i=0;i<n;i+=1){int x=t.bar[i*8];int y=t.bar[i*8+1];int z=fx_abs(t.bar[i*8+2]);if(x< -70*MM&&y<30*MM&&y>-90*MM&&z<42*MM){over+=1;}}assert(over*2000<n);}}
+test "no hair goes through a head, or a shirt" { // every piece of every hair of everybody, at eleven places along it, against the clay itself; only the first millimetre, where a root is, is let be, and no hair may start under the skin
+    for(int w=0;w<CAST;w+=1){Face_ h=made(w,(w*5+1)%FEELINGS);Bricks b=bricks_of(whole_head(h),spot(-130,-235,-215),spot(130,135,215),9);Tress t=hairs_of(h,b,complexion_of(h));List<int> l=t.bar;int n=l.len()/8;assert(n>20000);int in_=0;
+        for(int i=0;i<n;i+=1){int o=i*8;int long_=fx_sqrt(l[o+3]*l[o+3]+l[o+4]*l[o+4]+l[o+5]*l[o+5]);if(buried(b,l[o],l[o+1],l[o+2],700)){in_+=1;}for(int k=1;k<=11;k+=1){if(long_*k/11>MM&&buried(b,l[o]+l[o+3]*k/11,l[o+1]+l[o+4]*k/11,l[o+2]+l[o+5]*k/11,102)){in_+=1;}}}
+        println("        person " + int_to_str(w) + ": " + int_to_str(n) + " pieces of hair, " + int_to_str(in_) + " in the head");assert(in_==0);}}
+test "the crease at a parting is even" { // how high the hair stands off the scalp, and how near the line it begins, the same distance to either side
+    for(int w=8;w<CAST;w+=1){if(w==10){continue;}Face_ h=made(w,0);Bricks b=bricks_of(whole_head(h),spot(-130,-235,-215),spot(130,135,215),9);Tress t=tress();head_of_hair(t,h,b,chance(3));assert(swept(t,b)*10<t.bar.len()/8);List<int> l=t.bar;int line=tenths(h.who.mane.part);
+        List<int> sum=new List<int>(8,0);List<int> many=new List<int>(8,0);List<int> near=new List<int>(2,1<<30);
+        for(int i=0;i<l.len()/8;i+=1){int o=i*8;int x=l[o]+l[o+3]/2;int y=l[o+1]+l[o+4]/2;int z=l[o+2]+l[o+5]/2;if(y<70*MM||x>40*MM){continue;}int off=z-line;int side=0;if(off<0){side=4;off=-off;}near[side/4]=fx_min(near[side/4],fx_abs(l[o+2]-line));if(off>=16*MM){continue;}int k=side+off/(4*MM);sum[k]=sum[k]+b.far_from(x,y,z);many[k]=many[k]+1;}
+        bool even_=true;for(int k=0;k<4;k+=1){assert(many[k]>200&&many[k+4]>200);int left=sum[k]/many[k];int right=sum[k+4]/many[k+4];println("        person " + int_to_str(w) + ", " + int_to_str(k*4) + " mm out: " + int_to_str(left*100/MM) + " and " + int_to_str(right*100/MM) + " hundredths of a millimetre up");even_=even_&&close(left,right,MM*35/100+fx_max(left,right)/6);}
+        assert(even_&&near[0]<MM&&near[1]<MM);}}
+test "heads have the measures of real ones" { // round the head above the ears, and from between the brows up over the skin to the hair. Real grown people: 52 to 62 cm round; 58 mm (6.6 either way) to the hair in women and 61 (9.7) in men in one study, 62 and 67 in another; 42 to 44 mm from the outer corner of the eye to the hair
+    for(int w=0;w<CAST;w+=1){Face_ h=made(w,0);Bricks b=bricks_of(whole_head(h),spot(-130,-235,-215),spot(130,135,215),9);int round=0;Spot first=spot(0,0,0);Spot last=first;
+        for(int i=0;i<=64;i+=1){int a=i*1024;int dx=fx_cos(a);int dz=fx_sin(a);int cx=8*MM;int y=42*MM;int t=reach_to(b,cx+((dx*170)>>6),y,(dz*170)>>6,-dx,0,-dz,170*MM);assert(t>=0);int far=170*MM-t;Spot p=spot(cx+((dx*far)>>16),y,(dz*far)>>16);if(i==0){first=p;}else{int x=p.x-last.x;int z=p.z-last.z;round+=fx_sqrt(x*x+z*z);}last=p;}
+        int up=0;Spot at_=spot(0,0,0);bool on=false;bool found=false;
+        for(int y=20;y<110&&!found;y+=1){int t=reach_to(b,-170*MM,y*MM,4*MM,ONE,0,0,170*MM);if(t<0){break;}Spot p=spot(t-170*MM,y*MM,4*MM);if(on){int x=p.x-at_.x;int d=p.y-at_.y;up+=fx_sqrt(x*x+d*d);}on=true;at_=p;if(within_hair(h.who.mane,h.who.seed,p,-p.x*10/MM,p.y*10/MM,40)>=0){found=true;}}
+        int back=0;bool side=false;int corner=tenths(h.eye_z()-12+135+h.who.shape.eye_wide/2);int c=reach_to(b,-170*MM,3*MM,corner,ONE,0,0,170*MM);assert(c>=0);at_=spot(c-170*MM,3*MM,corner);for(int f=-at_.x/MM-1;f>0&&!side;f-=1){int t=reach_to(b,-f*MM,8*MM,125*MM,0,0,-ONE,110*MM);if(t<0){continue;}Spot p=spot(-f*MM,8*MM,125*MM-t);if(p.z<at_.z){continue;}int x=p.x-at_.x;int z=p.z-at_.z;back+=fx_sqrt(x*x+z*z);at_=p;if(within_hair(h.who.mane,h.who.seed,p,f*10,80,p.z*1000/MM/(100+h.who.shape.face_wide))>=0){side=true;}}
+        println("        person " + int_to_str(w) + ": " + int_to_str(round/MM) + " mm round, " + int_to_str(up/MM) + " mm of forehead, " + int_to_str(back/MM) + " mm from the eye to the temple");assert(round>520*MM&&round<620*MM);assert(found&&side&&back>32*MM&&back<56*MM);if(h.who.mane.recede<20){assert(up>44*MM&&up<78*MM);}}}
+test "a face at rest does not look cross, and lines deepen with age" { // neither end of the closed lips is lower than their middle, and no face is more than a millimetre uneven there
+    for(int w=0;w<CAST;w+=1){Mouth m=mouth_of(made(w,CALM_));int mid=(m.upper.y+m.lower.y)/2;assert(m.left.y>=mid&&m.left.y<=mid+34);assert(m.right.y>=mid&&m.right.y<=mid+34);assert(fx_abs(m.left.y-m.right.y)<=10);}
+    Looks_ a=plain_looks(50);Looks_ b=plain_looks(76);assert(aged(a)==0&&aged(b)>90);assert(kept(b,50)>kept(a,50)*2);}
+test "a number is always the same somebody, and thousands are all unlike" {
+    List<int> was=new List<int>();int women=0;int old=0;List<int> styles=new List<int>(7,0);List<int> seen=new List<int>(PLACES,0);
+    for(int n=0;n<5000;n+=1){
+        Looks_ w=anybody(n);Shape s=w.shape;assert(w.age.years()>=18&&w.age.years()<=95);if(w.she){women+=1;}if(w.age.years()>60){old+=1;}styles[w.mane.style]=styles[w.mane.style]+1;
+        int hash_=fx_hash(s.nose_wide*1000+s.jaw_wide,s.bone*1000+s.chin_long,s.face_long*1000+w.hide.melanin);was.push(hash_);if(n%50==0){Looks_ z=anybody(n);assert(z.shape.jaw_wide==s.jaw_wide&&z.hide.melanin==w.hide.melanin&&z.mane.style==w.mane.style&&z.seed==w.seed);for(int k=0;k<was.len()-1;k+=1){assert(was[k]!=hash_);}}
+        // However chance falls, a face keeps the proportions of somebody grown.
+        assert(s.face_long>=-14&&s.crown<=60&&(s.face_long>=-6||(s.crown<=20&&s.eye_open<=20&&s.chin_long>=-40)));}
+    assert(women>2300&&women<2700);assert(old>400&&old<1500);for(int k=0;k<7;k+=1){assert(styles[k]>60);}for(int p=0;p<PLACES;p+=1){assert(place_name(p).len()>3);seen[p]=anybody_from(p,7).hide.melanin;}assert(seen[WEST_AFRICA]>seen[EUROPE_NORTH]);}
+test "asking for one thing changes that and little else" {
+    for(int n=0;n<200;n+=1){Looks_ a=anybody_from(SOUTH_ASIA,n);Looks_ b=person(n).from(SOUTH_ASIA).cheeks(HIGH_CHEEKS).done();assert(b.shape.bone_high>25);assert(a.shape.nose_wide==b.shape.nose_wide&&a.shape.jaw_wide==b.shape.jaw_wide&&a.hide.melanin==b.hide.melanin&&a.mane.style==b.mane.style);
+        Looks_ q=person(n).jaw(SQUARE_JAW).woman().done();Looks_ r=person(n).jaw(POINTED_JAW).woman().done();assert(q.she&&q.shape.jaw_wide>r.shape.jaw_wide+200&&q.shape.jaw_square>r.shape.jaw_square+40);
+        assert(person(n).aged(5).done().age.years()==18);assert(person(n).aged(77).done().age.years()==77);assert(person(n).nose(BROAD_NOSE).done().shape.nose_wide>person(n).nose(NARROW_NOSE).done().shape.nose_wide+60);assert(person(n).hair(BRAIDED,200).done().mane.style==BRAIDED);}}
+test "people of one place differ more than places do, skin apart" { // the breadth of the nose, where places differ most of all their bones: spread within against the gap between neighbours
+    List<int> mean=new List<int>();int within=0;for(int p=0;p<PLACES;p+=1){int s=0;int q=0;for(int n=0;n<300;n+=1){int v=anybody_from(p,n*2).shape.jaw_wide+anybody_from(p,n*2).shape.bone*3;s+=v;q+=v*v;}int m=s/300;mean.push(m);within+=fx_sqrt(q/300-m*m)/PLACES;}
+    int low=1<<30;int high=-(1<<30);for(int p=0;p<PLACES;p+=1){low=fx_min(low,mean[p]);high=fx_max(high,mean[p]);}assert(within>(high-low)/2);}
+test "a crowd measures as real people do" { // twenty women and twenty men of any place, against the averages of a survey of 3,997 people: see lib/folk
+    int faces=0;int jaws=0;int heads=0;int noses=0;int mouths=0;int many=0;
+    for(int n=300;n<340;n+=1){Looks_ w=anybody(n);Face_ h=new Face_{who:w,p:at_rest_(),skin:clay(SKIN_)};Bricks b=bricks_of(whole_head(h),spot(-130,-160,-110),spot(130,135,110),10);Sizes s=sizes_of(h,b);int f=1435;int j=1204;int l=1973;int o=366;int m=511;if(w.she){f=1351;j=1101;l=1875;o=332;m=480;}faces+=s.face_wide-f;jaws+=s.jaw_wide-j;heads+=s.head_long-l;noses+=s.nose_wide-o;mouths+=s.mouth_wide-m;many+=1;
+        assert(s.face_wide>1150&&s.face_wide<1720);assert(s.jaw_wide<s.face_wide+40);}
+    println("        off by, in tenths of a millimetre: face " + int_to_str(faces/many) + ", jaw " + int_to_str(jaws/many) + ", head " + int_to_str(heads/many) + ", nose " + int_to_str(noses/many) + ", mouth " + int_to_str(mouths/many));
+    assert(close(faces/many,0,45)&&close(jaws/many,0,60)&&close(heads/many,0,50)&&close(noses/many,0,25)&&close(mouths/many,0,25));}
+test "no hair goes through anybody else either" { // of each new kind of hair, and some of chance's own
+    for(int k=0;k<9;k+=1){Looks_ w=anybody(900+k);if(k<3){w=person(900+k).hair(BRAIDED,220).done();w.mane.rope=k;}if(k==3||k==4){w=person(900+k).hair(ROWS,120).done();w.mane.rope=k-3;}if(k==5){w=person(905).hair(FALLING,260).done();w.mane.wave=170;}
+        Face_ h=new Face_{who:w,p:at_rest_(),skin:clay(SKIN_)};Bricks b=bricks_of(whole_head(h),spot(-130,-235,-215),spot(130,135,215),9);Tress t=tress();head_of_hair(t,h,b,chance(k+5));int gone=swept(t,b);List<int> l=t.bar;int in_=0;int face=0;int down=34;if(w.mane.fringe>0){down=14;}   // a fringe comes to the brows and no lower
+        for(int i=0;i<l.len()/8;i+=1){int o=i*8;int m=fx_sqrt(l[o+3]*l[o+3]+l[o+4]*l[o+4]+l[o+5]*l[o+5]);if(buried(b,l[o],l[o+1],l[o+2],700)){in_+=1;}for(int e=1;e<=6;e+=1){int x=l[o]+l[o+3]*e/6;int y=l[o+1]+l[o+4]*e/6;int z=l[o+2]+l[o+5]*e/6;if(m*e/6>MM&&buried(b,x,y,z,60)){in_+=1;}if(x< -76*MM&&y<down*MM&&y>-90*MM&&fx_abs(z)<36*MM){face+=1;}}}
+        println("        " + int_to_str(k) + ": " + int_to_str(l.len()/8) + " pieces, " + int_to_str(gone) + " taken out, " + int_to_str(in_) + " in the head, " + int_to_str(face) + " over the face");assert(in_==0&&face<l.len()/800);}}
+test "everybody has their own two ears, and no two are alike" { // among 3,000 people, 6,000 ears, each against every other
+    List<Ear> l=new List<Ear>();int own=0;for(int n=0;n<3000;n+=1){Looks_ w=anybody(n);l.push(w.left);l.push(w.right);own+=unlike(w.left,w.right);}
+    Looks_ again=anybody(17);assert(unlike(again.left,l[34])==0&&unlike(again.right,l[35])==0);assert(unlike(person(17).aged(70).woman().done().left,l[34])==0);
+    int least=1<<30;int all=0;int many=0;for(int a=0;a<l.len();a+=1){for(int b=a+1;b<l.len();b+=1){if(a/2==b/2){continue;}int d=unlike(l[a],l[b]);least=fx_min(least,d);all+=d;many+=1;}}
+    println("        most alike of any two people's: " + int_to_str(least) + "; usual between people: " + int_to_str(all/many) + "; between one person's two: " + int_to_str(own/3000));
+    assert(least>250);assert(own/3000<all/many/2&&own/3000>200);
+    Looks_ j=person(17).ears(JOINED_LOBES).done();assert(j.left.joined==100&&j.left.peak==l[34].peak&&j.left.fold==l[34].fold);}
+test "there is skin wherever there is ear" { // looked at from the side, between the bowl and the rim the head behind can nowhere be seen
+    for(int k=0;k<14;k+=1){Looks_ w=anybody(k*31);if(k==0){w=somebody(3);}if(k==1){w=person(5).ears(STANDING_EARS).done();}w.mane.style=SHAVEN;Face_ h=new Face_{who:w,p:at_rest_(),skin:clay(SKIN_)};Bricks b=bricks_of(whole_head(h),spot(-50,-60,30),spot(60,60,140),9);
+        List<bool> ear=new List<bool>(54*54,false);int found=0;
+        for(int j=0;j<54;j+=1){for(int i=0;i<54;i+=1){int x=(i*2-48)*MM;int y=(j*2-54)*MM;int t=reach_to(b,x,y,138*MM,0,0,-ONE,100*MM);if(t<0){continue;}int z=138*MM-t;
+            int root_=(735+w.shape.skull_wide)*MM/10;bool on=z>root_+MM;ear[j*54+i]=on;if(on){found+=1;}}}
+        assert(found>150);int bad=0;
+        for(int j=1;j<53;j+=1){for(int i=1;i<53;i+=1){if(ear[j*54+i]){continue;}int x=i*2-48;int y=j*2-54;if(x< -8){continue;}int u=(x-4)*100/15;int v=(y+2)*100/20;if(u*u+v*v<10000){continue;}   // the bowl, whose floor lies close to the head
+            
+            int sides=0;for(int e=i-1;e>=0;e-=1){if(ear[j*54+e]){sides+=1;break;}}for(int e=i+1;e<54;e+=1){if(ear[j*54+e]){sides+=1;break;}}for(int e=j-1;e>=0;e-=1){if(ear[e*54+i]){sides+=1;break;}}for(int e=j+1;e<54;e+=1){if(ear[e*54+i]){sides+=1;break;}}
+            if(sides==4){bad+=1;}}}
+        println("        " + int_to_str(k) + ": " + int_to_str(found) + " of ear, " + int_to_str(bad) + " gaps");assert(bad==0);}}
+test "nothing can be seen through an ear from in front" { // as a camera sees it, the way beyond may show round an ear and never within one
+    for(int k=0;k<48;k+=1){Looks_ w=anybody(k);if(k==0){w=somebody(3);}w.mane.style=SHAVEN;Face_ h=new Face_{who:w,p:at_rest_(),skin:clay(SKIN_)};Bricks b=bricks_of(whole_head(h),spot(-50,-60,30),spot(60,60,140),9);
+        int n=72;List<int> seen=new List<int>(n*n,0);
+        for(int j=0;j<n;j+=1){for(int i=0;i<n;i+=1){int u=(i-n/2)*MM*5/4;int v=(j-n/2)*MM*5/4;   // 1: something is there; 2: the way beyond, reached from the edge
+            if(reach_to(b,8*MM+u*2715/10000-63100*120/64,-4*MM+v,76*MM+u*9625/10000+17800*120/64,63100,0,-17800,240*MM)>=0){seen[j*n+i]=1;}}}
+        for(int i=0;i<n;i+=1){for(int e=0;e<4;e+=1){int at=i;if(e==1){at=(n-1)*n+i;}if(e==2){at=i*n;}if(e==3){at=i*n+n-1;}if(seen[at]==0){seen[at]=2;}}}
+        bool more=true;while(more){more=false;for(int j=1;j<n-1;j+=1){for(int i=1;i<n-1;i+=1){int at=j*n+i;if(seen[at]==0&&(seen[at-1]==2||seen[at+1]==2||seen[at-n]==2||seen[at+n]==2)){seen[at]=2;more=true;}}}}
+        int inside=0;int there=0;for(int at=0;at<n*n;at+=1){int u=(at%n-n/2)*5/4;int v=(at/n-n/2)*5/4;if(seen[at]==0&&u> -8&&v> -20&&v<24){inside+=1;}if(seen[at]==1){there+=1;}}
+        if(inside>0){println("        " + int_to_str(k) + ": " + int_to_str(inside) + " of " + int_to_str(there));}assert(there>400&&there<n*n);assert(inside==0);}}
+test "anybody at all can be made" { // each lump measured from the far corners, where the numbers are at their largest
+    for(int k=0;k<600;k+=1){int n=k;if(k>=400){n=(k-400)*4999999;}Looks_ w=anybody(n);Face_ h=new Face_{who:w,p:feeling(k%8+1,100),skin:clay(SKIN_)};List<Clay> cs=whole_head(h);
+        for(int c=0;c<cs.len();c+=1){List<int> who=new List<int>();for(int o=0;o<cs[c].l.len();o+=REC){who.push(o);}
+            for(int e=0;e<8;e+=1){int x=(e%2*2-1)*260*MM;int y=(e/2%2*2-1)*300*MM;int z=(e/4*2-1)*260*MM;assert(clay_far(cs[c].l,who,0,who.len(),x,y,z)>-100*MM);}}}}

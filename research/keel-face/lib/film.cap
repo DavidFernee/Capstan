@@ -1,0 +1,72 @@
+// Keel face library: film. Collects the paths, clears the grain they leave, and turns light into the bytes of a picture.
+// Light from under the skin varies slowly and may be smoothed boldly; light off the skin shows every pore and may not. So
+// each has a sheet of its own, and each point is averaged only with neighbours that are the same thing, face the same way
+// and are as dark in pigment.
+//
+// Written for Keel. Known methods used: smoothing through widening holes (H. Dammertz and others, 2010), held back by how
+// uncertain each point is (C. Schied and others, 2017); a film curve fitted by K. Narkowicz (2015).
+const int SHEET=17;                                                            // numbers to a point: under rgb, off rgb, normal, depth, tone, kind, the spread of each light, and how much of each colour the skin's own pigment lets by
+export List<int> film_curve(){
+    List<int> t=new List<int>();for(int i=0;i<=16384;i+=1){int x=i*ONE/4096;int a=(x*((((164495*x)>>16))+1966))>>16;int b=((x*(((159252*x)>>16)+38666))>>16)+9175;int c=fx_clamp((a<<16)/b,0,ONE);int s=0;if(c<205){s=c*1292/100;}else{s=(fx_pow(c,27307)*1055)/1000-3604;}t.push(fx_clamp(s*255,0,255*ONE));}return t;
+}
+// Rows from, up to and not including to_, of a picture w by h, three bytes a point. lens: half the width of the opening, in
+// tenths of a millimetre. clean: 0 to leave the grain.
+export void take(Scene on,Camera c,int w,int h,int from,int to_,int samples,int exposure,int lens,int clean,fn(int) -> int put){
+    int pad=0;if(clean>0){pad=16;}int y0=fx_max(from-pad,0);int y1=fx_min(to_+pad,h);int rows=y1-y0;List<int> s=new List<int>(w*rows*SHEET,0);
+    
+    // A hair is never drawn thinner than an eighth of a point, or it would come and go as it lay between them.
+    on.fine=fx_clamp(c.tall*2*MM/h/8,40,130);Spot side_=aim(c,ONE,0);Spot mid=aim(c,0,0);int sx=side_.x-mid.x;int sz=side_.z-mid.z;int sl=fx_max(fx_sqrt(sx*sx+sz*sz),1);sx=sx*ONE/sl;sz=sz*ONE/sl;int focus=c.focus*MM;
+    for(int j=y0;j<y1;j+=1){for(int i=0;i<w;i+=1){
+        int o=((j-y0)*w+i)*SHEET;Chance luck=chance(j*w+i+1);int n0=0;int n1=0;int n2=0;int n3=0;int n4=0;int n5=0;int n6=0;int n7=0;int n8=0;int depth=0;int tone=0;int kind=0;int v0=0;int v1=0;int n=0;int p0=0;int p1=0;int p2=0;int within=0;
+        int first=0;bool mixed=false;bool strands=false;
+        for(int k=0;k<samples*3;k+=1){
+            // Where one thing meets another, as at the edge of a collar or a face, take more care: the grain cannot be cleared across an edge.
+            if(k>=samples&&(!mixed||strands)){break;}
+            // Enough is enough: a point that is already sure of itself gives its turn up.
+            if(k>=8&&k%4==0&&!mixed&&settled_(n0+n3,n1+n4,n2+n5,v0+v1,k,kind)){break;}n+=1;
+            Spot d=aim(c,((i*ONE+luck.ratio())*2-w*ONE)/h,(h*ONE-(j*ONE+luck.ratio())*2)/h);
+            // The lens: rays from all over it meet at the distance that is sharp.
+            int a=luck.ratio();int r=(fx_root(luck.ratio())*tenths(lens))>>16;int lx=(((fx_cos(a)*r)>>16)*sx)>>16;int ly=(fx_sin(a)*r)>>16;int lz=(((fx_cos(a)*r)>>16)*sz)>>16;
+            int px=((d.x*focus)>>16)-lx;int py=((d.y*focus)>>16)-ly;int pz=((d.z*focus)>>16)-lz;int l=fx_sqrt(px*px+py*py+pz*pz);
+            Ray p=new Ray{on:on,luck:luck,x:c.x*MM+lx,y:c.y*MM+ly,z:c.z*MM+lz,dx:px*ONE/l,dy:py*ONE/l,dz:pz*ONE/l,nx:0,ny:0,nz:0,who:-1,tr:ONE,tg:ONE,tb:ONE,r:0,g:0,b:0,u:0,v:0,w:0,within:0,tone:0,kind:0,gone:0,ax:0,ay:0,az:0,far0:0,pr:0,pg:0,pb:0};
+            p.follow();if(k==0){first=p.kind;}if(p.kind!=first){mixed=true;}if(p.kind==1){strands=true;}int cr=fx_clamp(p.r,0,9*ONE);int cg=fx_clamp(p.g,0,9*ONE);int cb=fx_clamp(p.b,0,9*ONE);if(p.pr==0||p.within==0){cr=fx_min(cr,6*ONE);cg=fx_min(cg,6*ONE);cb=fx_min(cb,6*ONE);}
+            if(p.kind==1){cr=fx_min(cr,ONE*3/2);cg=fx_min(cg,ONE*3/2);cb=fx_min(cb,ONE*3/2);}if(p.kind==0){int f=backdrop(on.room.back,i,j,w,h);cr=f;cg=f*101/100;cb=f*106/100;}
+            int y=(cr+2*cg+cb)>>2;if(p.within>0){if(p.pr>0){p0+=p.pr;p1+=p.pg;p2+=p.pb;within+=1;}n0+=cr;n1+=cg;n2+=cb;v0+=(y>>4)*(y>>4);}else{n3+=cr;n4+=cg;n5+=cb;v1+=(y>>4)*(y>>4);}
+            n6+=p.ax;n7+=p.ay;n8+=p.az;depth+=p.far0;tone+=p.tone;kind+=p.kind<<8;
+        }
+        s[o]=n0/n;s[o+1]=n1/n;s[o+2]=n2/n;s[o+3]=n3/n;s[o+4]=n4/n;s[o+5]=n5/n;s[o+6]=n6/n;s[o+7]=n7/n;s[o+8]=n8/n;s[o+9]=depth/n;s[o+10]=tone/n;s[o+11]=kind/n;s[o+14]=ONE;s[o+15]=ONE;s[o+16]=ONE;if(within>0){int m=fx_fade(BLUSH*2);s[o+14]=p0*ONE/m/within;s[o+15]=p1*ONE/m/within;s[o+16]=p2*ONE/m/within;}
+        int m0=(s[o]+2*s[o+1]+s[o+2])>>6;int m1=(s[o+3]+2*s[o+4]+s[o+5])>>6;s[o+12]=fx_max(v0/n-m0*m0,0)/n;s[o+13]=fx_max(v1/n-m1*m1,0)/n;
+    }}
+    if(clean>0){smooth_spread(s,w,rows);for(int k=0;k<4;k+=1){s=cleaned(s,w,rows,1<<k,k,clean);}}
+    List<int> curve_=film_curve();Chance grain=chance(from*77+5);
+    for(int j=from-y0;j<to_-y0;j+=1){for(int i=0;i<w;i+=1){int o=(j*w+i)*SHEET;int bad=0;for(int k=0;k<3;k+=1){
+        // Half a step of chance, so that slow shadings do not fall into bands.
+        int v=curve_[fx_clamp(((((s[o+k]*s[o+14+k])>>16)+s[o+3+k])*exposure/100)>>4,0,16384)]+grain.ratio();bad+=put(fx_clamp(v>>16,0,255));}if(bad>0){return;}}}
+}
+// Whether the light at a point is known to within about a fiftieth part, or it has met nothing but the backdrop.
+bool settled_(int r,int g,int b,int v,int n,int kind){if(kind==0){return true;}int m=((r+2*g+b)/n)>>6;if(kind<=300*n||(m<60&&n<32)){return false;}int spread=fx_max(v/n-m*m,0)/n;int far=m/32+16;return spread<far*far;}
+int backdrop(int back,int i,int j,int w,int h){int x=(2*i-w)*1000/h-150;int y=(2*j-h)*1000/h+100;int q=(x*x+y*y)/1000;return back*fx_max(1700-q*7/10,300)/1000;}
+void smooth_spread(List<int> s,int w,int rows){ // a point's own spread is itself uncertain: take its neighbours' with it
+    List<int> t=new List<int>(w*rows*2,0);for(int j=0;j<rows;j+=1){for(int i=0;i<w;i+=1){for(int e=0;e<2;e+=1){int a=0;int n=0;for(int b=-1;b<=1;b+=1){for(int c=-1;c<=1;c+=1){int x=i+c;int y=j+b;if(x>=0&&y>=0&&x<w&&y<rows){a+=s[(y*w+x)*SHEET+12+e];n+=1;}}}t[(j*w+i)*2+e]=a/n;}}}
+    for(int k=0;k<w*rows;k+=1){s[k*SHEET+12]=t[k*2];s[k*SHEET+13]=t[k*2+1];}
+}
+List<int> cleaned(List<int> s,int w,int rows,int step,int pass,int clean){
+    List<int> t=new List<int>(s.len(),0);
+    for(int j=0;j<rows;j+=1){for(int i=0;i<w;i+=1){
+        int o=(j*w+i)*SHEET;for(int k=6;k<12;k+=1){t[o+k]=s[o+k];}for(int k=14;k<17;k+=1){t[o+k]=s[o+k];}int kind=s[o+11];
+        int l0=(s[o]+2*s[o+1]+s[o+2])>>6;int l1=(s[o+3]+2*s[o+4]+s[o+5])>>6;int d0=(fx_sqrt(s[o+12])*clean*5/100)+2;int d1=(fx_sqrt(s[o+13])*clean*(3-fx_min(pass,2))/100)+1;
+        int a0=0;int a1=0;int a2=0;int a3=0;int a4=0;int a5=0;int wa=0;int wb=0;int va=0;int vb=0;
+        for(int b=-2;b<=2;b+=1){int y=j+b*step;if(y<0||y>=rows){continue;}for(int c=-2;c<=2;c+=1){
+            int x=i+c*step;if(x<0||x>=w){continue;}int q=(y*w+x)*SHEET;int dk=fx_abs(s[q+11]-kind);if(dk>200){continue;}
+            int near=kernel(b)*kernel(c);int nn=(s[q+6]-s[o+6])*(s[q+6]-s[o+6])+(s[q+7]-s[o+7])*(s[q+7]-s[o+7])+(s[q+8]-s[o+8])*(s[q+8]-s[o+8]);nn=nn>>16;
+            int dt=fx_abs(s[q+10]-s[o+10]);int dd=fx_abs(s[q+9]-s[o+9]);
+            int cost=dk*400+dt*40+fx_max(dd-900*step,0)*30/step;
+            int m0=(s[q]+2*s[q+1]+s[q+2])>>6;int e0=fx_fade(cost+nn*2+fx_abs(m0-l0)*ONE/d0);int wt=near*(e0>>4);a0+=s[q]*wt;a1+=s[q+1]*wt;a2+=s[q+2]*wt;wa+=wt;va+=s[q+12]*(wt>>4)/256*(wt>>4);
+            if(pass<2&&(kind>300||pass==0)){int m1=(s[q+3]+2*s[q+4]+s[q+5])>>6;int e1=fx_fade(cost+nn*110+fx_abs(m1-l1)*ONE/d1);wt=near*(e1>>4);a3+=s[q+3]*wt;a4+=s[q+4]*wt;a5+=s[q+5]*wt;wb+=wt;vb+=s[q+13]*(wt>>4)/256*(wt>>4);}
+        }}
+        wa=fx_max(wa,1);t[o]=a0/wa;t[o+1]=a1/wa;t[o+2]=a2/wa;t[o+12]=va/fx_max(((wa>>4)*(wa>>4))>>8,1);
+        if(pass<2&&(kind>300||pass==0)){wb=fx_max(wb,1);t[o+3]=a3/wb;t[o+4]=a4/wb;t[o+5]=a5/wb;t[o+13]=vb/fx_max(((wb>>4)*(wb>>4))>>8,1);}else{t[o+3]=s[o+3];t[o+4]=s[o+4];t[o+5]=s[o+5];t[o+13]=s[o+13];}
+    }}
+    return t;
+}
+int kernel(int a){int b=fx_abs(a);if(b==0){return 6;}if(b==1){return 4;}return 1;}

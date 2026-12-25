@@ -1,0 +1,84 @@
+// Keel face library: muscle. The muscles that move a face, and the pattern each feeling makes with them.
+// A muscle is a pull on the flesh near where it is fastened: every point of the clay, every hair's root and every patch of
+// colour is carried by the same pulls, so a lifted brow takes its hairs and its creases with it.
+//   Pulls p=feeling(HAPPY,100);p.set(AU_JAW,20);      strengths are in hundredths of the most a muscle can do
+// The units, and which of them each feeling uses, are those of the Facial Action Coding System (P. Ekman and W. Friesen;
+// J. Hager). How far each unit carries the flesh is judged by eye, not measured.
+export const int AU_INNER=0;                                                  // 1   frontalis, inner: lifts the brows where they meet
+export const int AU_OUTER=1;                                                  // 2   frontalis, outer: lifts their outer ends
+export const int AU_KNIT=2;                                                   // 4   corrugator: draws the brows down and together
+export const int AU_WIDE=3;                                                   // 5   levator palpebrae: lifts the upper lids
+export const int AU_CHEEK=4;                                                  // 6   orbicularis oculi, outer: lifts the cheeks, crow's feet
+export const int AU_LIDS=5;                                                   // 7   orbicularis oculi, inner: tightens the lids
+export const int AU_NOSE=6;                                                   // 9   levator labii alaeque nasi: wrinkles the nose
+export const int AU_LIFT=7;                                                   // 10  levator labii: lifts the upper lip
+export const int AU_SMILE=8;                                                  // 12  zygomaticus major: draws the corners up and back
+export const int AU_DIMPLE=9;                                                 // 14  buccinator: tucks the corners in
+export const int AU_FROWN=10;                                                 // 15  depressor anguli oris: draws the corners down
+export const int AU_LOWER=11;                                                 // 16  depressor labii: draws the lower lip down
+export const int AU_CHIN=12;                                                  // 17  mentalis: pushes the chin and lower lip up
+export const int AU_PURSE=13;                                                 // 18  orbicularis oris: gathers the lips
+export const int AU_STRETCH=14;                                               // 20  risorius: stretches the mouth sideways
+export const int AU_TIGHT=15;                                                 // 23  orbicularis oris, margin: thins and presses the lips
+export const int AU_PART=16;                                                  // 25  the lips part
+export const int AU_JAW=17;                                                   // 26 and 27  the jaw drops
+export const int AU_DROOP=18;                                                 // 43  the upper lids fall
+export const int AU_DOWN=19;                                                  // 64  the eyes look down (below nothing: up)
+export const int AU_ASIDE=20;                                                 // 61  the eyes look to the face's own left
+export const int UNITS=21;
+export struct Pulls {
+    List<int> left;List<int> right;
+    void set(int unit,int how){self.left[unit]=how;self.right[unit]=how;}
+    void one_side(int side,int unit,int how){if(side>0){self.left[unit]=how;}else{self.right[unit]=how;}}
+    int on(int side,int unit){if(side>=0){return self.left[unit];}return self.right[unit];}
+    int mean(int unit){return (self.left[unit]+self.right[unit])/2;}
+}
+export Pulls at_rest_(){return new Pulls{left:new List<int>(UNITS,0),right:new List<int>(UNITS,0)};}
+export const int CALM_=0;export const int HAPPY=1;export const int SAD=2;export const int ANGRY=3;export const int AFRAID=4;export const int SURPRISED_=5;export const int DISGUSTED=6;export const int SCORNFUL=7;export const int LAUGHING_=8;export const int FEELINGS=9;
+export string feeling_name(int f){if(f==1){return "happiness";}if(f==2){return "sadness";}if(f==3){return "anger";}if(f==4){return "fear";}if(f==5){return "surprise";}if(f==6){return "disgust";}if(f==7){return "contempt";}if(f==8){return "laughter";}return "at rest";}
+// how: strength, in hundredths.
+export Pulls feeling(int which,int how){
+    Pulls p=at_rest_();
+    if(which==HAPPY){p.set(AU_CHEEK,75);p.set(AU_SMILE,85);p.set(AU_LIDS,25);p.set(AU_PART,52);p.set(AU_LIFT,12);}                  // 6 12 25
+    if(which==LAUGHING_){p.set(AU_CHEEK,100);p.set(AU_SMILE,100);p.set(AU_LIDS,45);p.set(AU_PART,45);p.set(AU_JAW,52);p.set(AU_LIFT,25);p.set(AU_NOSE,12);p.set(AU_OUTER,12);p.set(AU_INNER,10);} // 6 12 25 26
+    if(which==SAD){p.set(AU_INNER,100);p.set(AU_KNIT,38);p.set(AU_FROWN,85);p.set(AU_CHIN,55);p.set(AU_DROOP,30);p.set(AU_DOWN,16);p.set(AU_LIDS,12);} // 1 4 15 17
+    if(which==ANGRY){p.set(AU_KNIT,100);p.set(AU_WIDE,55);p.set(AU_LIDS,75);p.set(AU_TIGHT,85);p.set(AU_CHIN,30);p.set(AU_FROWN,20);p.set(AU_NOSE,16);}  // 4 5 7 23
+    if(which==AFRAID){p.set(AU_INNER,90);p.set(AU_OUTER,55);p.set(AU_KNIT,65);p.set(AU_WIDE,95);p.set(AU_LIDS,25);p.set(AU_STRETCH,85);p.set(AU_PART,55);p.set(AU_JAW,22);p.set(AU_LOWER,35);p.set(AU_FROWN,20);} // 1 2 4 5 7 20 26
+    if(which==SURPRISED_){p.set(AU_INNER,95);p.set(AU_OUTER,100);p.set(AU_WIDE,80);p.set(AU_PART,30);p.set(AU_JAW,72);p.set(AU_PURSE,12);}          // 1 2 5 26
+    if(which==DISGUSTED){p.set(AU_NOSE,100);p.set(AU_LIFT,80);p.set(AU_KNIT,50);p.set(AU_FROWN,45);p.set(AU_CHIN,45);p.set(AU_CHEEK,45);p.set(AU_LIDS,55);p.set(AU_LOWER,10);}      // 9 10 15 17
+    if(which==SCORNFUL){p.one_side(1,AU_SMILE,62);p.one_side(1,AU_DIMPLE,100);p.one_side(1,AU_LIFT,30);p.one_side(1,AU_CHEEK,22);p.set(AU_TIGHT,28);p.set(AU_DROOP,12);p.one_side(-1,AU_OUTER,28);p.set(AU_DOWN,-3);}     // 12 14, on one side
+    for(int i=0;i<UNITS;i+=1){p.left[i]=p.left[i]*how/100;p.right[i]=p.right[i]*how/100;}
+    return p;
+}
+// Part of the way from one pattern to another, in hundredths: how a face changes.
+export Pulls between(Pulls a,Pulls b,int way){Pulls p=at_rest_();for(int i=0;i<UNITS;i+=1){p.left[i]=a.left[i]+(b.left[i]-a.left[i])*way/100;p.right[i]=a.right[i]+(b.right[i]-a.right[i])*way/100;}return p;}
+// What somebody lets show of a feeling, or cannot help showing. A guarded face presses its lips and holds its smile in.
+export Pulls in_manner(Pulls a,Manner m){
+    Pulls p=at_rest_();for(int i=0;i<UNITS;i+=1){int k=m.shows*m.mouth/100;if(i<=AU_LIDS){k=m.shows*m.brow/100;}if(i==AU_DOWN||i==AU_ASIDE){k=100;}p.left[i]=fx_min(a.left[i]*k/100,125);p.right[i]=fx_min(a.right[i]*k*(100-m.lopsided)/10000,125);}
+    if(m.guarded>0){int any=0;for(int i=0;i<UNITS;i+=1){any=fx_max(any,a.mean(i));}int g=m.guarded*any/100;for(int i=1;i>=-1;i-=2){p.one_side(i,AU_TIGHT,fx_max(p.on(i,AU_TIGHT),g*55/100));p.one_side(i,AU_PART,p.on(i,AU_PART)*(100-g)/100);p.one_side(i,AU_JAW,p.on(i,AU_JAW)*(100-g)/100);p.one_side(i,AU_DIMPLE,p.on(i,AU_DIMPLE)+g*22/100);}}
+    return p;
+}
+// Where a point of flesh goes. Tenths of a millimetre. jaw: how much of the jaw's own movement it shares, in hundredths.
+export Spot carried(Pulls p,Spot a,int jaw){
+    int side=1;if(a.z<0){side=-1;}int f=-a.x;int y=a.y;int z=fx_abs(a.z);int df=0;int dy=0;int dz=0;int zz=z;
+    int w=near_(f,y,z,930,230,110,260);int u=p.on(side,AU_INNER);dy+=(w*u*92)/6553600;dz-=(w*u*8)/6553600;
+    w=near_(f,y,z,830,240,440,290);u=p.on(side,AU_OUTER);dy+=(w*u*88)/6553600;
+    w=near_(f,y,z,930,180,130,230);u=p.on(side,AU_KNIT);dy-=(w*u*50)/6553600;dz-=(w*u*46)/6553600;df+=(w*u*16)/6553600;
+    w=near_(f,y,z,850,190,380,220);dy-=(w*u*20)/6553600;dz-=(w*u*18)/6553600;
+    w=near_(f,y,z,800,-300,400,330);u=p.on(side,AU_CHEEK);dy+=(w*u*62)/6553600;df+=(w*u*26)/6553600;dz+=(w*u*8)/6553600;
+    w=near_(f,y,z,990,-380,140,200);u=p.on(side,AU_NOSE);dy+=(w*u*46)/6553600;
+    w=near_(f,y,z,940,120,110,190);dy-=(w*u*26)/6553600;dz-=(w*u*10)/6553600;
+    w=near_(f,y,z,900,-470,250,230);u=p.on(side,AU_LIFT)+p.on(side,AU_NOSE)*4/10;dy+=(w*u*42)/6553600;df+=(w*u*8)/6553600;
+    w=near_(f,y,z,890,-690,280,330);u=p.on(side,AU_SMILE);dy+=(w*u*78)/6553600;dz+=(w*u*80)/6553600;df-=(w*u*66)/6553600;
+    w=near_(f,y,z,740,-440,430,300);dy+=(w*u*32)/6553600;df+=(w*u*34)/6553600;dz+=(w*u*22)/6553600;
+    w=near_(f,y,z,1010,-430,150,130);dz+=(w*u*16)/6553600;dy+=(w*u*8)/6553600;
+    w=near_(f,y,z,885,-705,270,210);u=p.on(side,AU_DIMPLE);dz+=(w*u*30)/6553600;df-=(w*u*36)/6553600;dy+=(w*u*12)/6553600;
+    w=near_(f,y,z,880,-740,270,250);u=p.on(side,AU_FROWN);dy-=(w*u*66)/6553600;dz+=(w*u*10)/6553600;
+    w=near_(f,y,z,940,-960,80,260);u=p.on(side,AU_CHIN);dy+=(w*u*44)/6553600;df+=(w*u*8)/6553600;
+    w=near_(f,y,z,880,-720,270,300);u=p.on(side,AU_STRETCH);dz+=(w*u*84)/6553600;df-=(w*u*50)/6553600;dy-=(w*u*16)/6553600;
+    w=near_(f,y,z,900,-700,260,260);u=p.on(side,AU_PURSE);dz-=(w*u*100)/6553600;df+=(w*u*50)/6553600;
+    // The jaw turns about the joint in front of the ear, and slides forwards a little.
+    if(jaw>0){int j=p.mean(AU_JAW)*jaw/100;int a_=j*21/2;int c=fx_cos(-a_*ONE/36000*2);int s=fx_sin(-a_*ONE/36000*2);int rf=f-110;int ry=y+90;df+=((rf*c-ry*s)>>16)-rf+j*20/100;dy+=((rf*s+ry*c)>>16)-ry;dz-=zz*j/1400;}
+    return spot(-(f+df),y+dy,(z+dz)*side);
+}
+int near_(int f,int y,int z,int cf,int cy,int cz,int r){int d=(f-cf)*(f-cf)+(y-cy)*(y-cy)+(z-cz)*(z-cz);int rr=r*r*3;if(d>=rr){return 0;}int w=ONE-(d<<16)/rr;return (((w*w)>>16)*w)>>16;}

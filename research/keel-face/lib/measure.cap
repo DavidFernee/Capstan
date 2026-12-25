@@ -1,0 +1,17 @@
+// Keel face library: measure. A head measured as a surveyor would, from the skin, in tenths of a millimetre.
+export struct Sizes { int face_wide;int jaw_wide;int head_wide;int head_long;int face_long;int nose_wide;int nose_out;int mouth_wide;int pupils; }
+int skin_at(Bricks b,int f,int y,int side){int t=reach_to(b,-tenths(f),tenths(y),tenths(1100*side),0,0,-ONE*side,130*MM);if(t<0){return 0;}return 1100-t*10/MM;}
+int front_at(Bricks b,int y,int z){int t=reach_to(b,-tenths(1250),tenths(y),tenths(z),ONE,0,0,160*MM);if(t<0){return -9999;}return 1250-t*10/MM;}
+int across(Bricks b,int f,int y){return skin_at(b,f,y,1)+skin_at(b,f,y,-1);}
+export Sizes sizes_of(Face_ h,Bricks b){
+    Sizes s=new Sizes{face_wide:0,jaw_wide:0,head_wide:0,head_long:0,face_long:0,nose_wide:0,nose_out:0,mouth_wide:0,pupils:h.eye_z()*2};Shape q=h.who.shape;
+    for(int f=200;f<=560;f+=40){for(int y=-280;y<=-80;y+=40){s.face_wide=fx_max(s.face_wide,across(b,f,y));}}
+    s.jaw_wide=across(b,250-q.jaw_back,h.low(-640-q.jaw_low));
+    for(int f=-560;f<=40;f+=60){for(int y=360;y<=600;y+=60){s.head_wide=fx_max(s.head_wide,across(b,f,y));}}
+    int brow=0;for(int y=130;y<=260;y+=20){brow=fx_max(brow,front_at(b,y,0));}int t=reach_to(b,tenths(1290),tenths(300),0,-ONE,0,0,160*MM);s.head_long=brow+1290-t*10/MM;
+    // From the dip between the eyes to under the chin.
+    int dip=9999;int at_=0;for(int y=-40;y<=140;y+=10){int f=front_at(b,y,0);if(f<dip){dip=f;at_=y;}}int up=reach_to(b,-tenths(fx_max(front_at(b,h.low(-1000)-q.chin_long,0)-90,700)),tenths(-1500),0,0,ONE,0,120*MM);s.face_long=at_+1500-up*10/MM;
+    int down=q.nose_long;int tip=0;for(int y=-460-down;y<=-300;y+=16){tip=fx_max(tip,front_at(b,y,0));}s.nose_out=tip-front_at(b,h.low(-500-down)-14,0);
+    for(int f=978;f<=1018;f+=10){for(int y=-470-down;y<=-350-down;y+=16){int w=across(b,fx_max(f+q.nose_out*6/10,962),y);if(w<560){s.nose_wide=fx_max(s.nose_wide,w);}}}
+    Mouth m=mouth_of(h);s.mouth_wide=m.left.z-m.right.z;return s;
+}

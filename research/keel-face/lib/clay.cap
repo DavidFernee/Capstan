@@ -1,0 +1,144 @@
+// Keel face library: clay. A face is worked as a sculptor works: lumps pressed together, hollows cut out, and then strokes
+// of a brush that raise or lower the skin a little without adding anything.
+//   Clay c=clay(SKIN_);c.lump(egg...);c.hollow();...;c.brush(place,size,height);
+// Every lump is placed by points of flesh, so when a muscle moves the points the clay moves with them: see lib/muscle.
+//
+// Written for Keel. Known methods used: distance fields melted together by a polynomial and the approximate distance to an
+// ellipsoid (I. Quilez); curves by Catmull and Rom (1974).
+// Places are given in tenths of a millimetre and kept in 1024ths. -X is in front, +Y up, +Z the face's own left.
+export const int REC=24;                                                      // whole numbers to a lump
+const int EGG_=0;export const int LIMB_=1;const int SLIT_=2;const int BLOCK_=3;
+const int ADDS=0;const int CUTS=1;const int LIFTS=2;
+// 0 what it does, 1 its shape, 2 melt or height, 3 whether the next lump is part of the same one, 4.. its shape's numbers
+export struct Clay {
+    int tissue;List<int> l;int mode;
+    void add(){self.mode=ADDS;}
+    void hollow(){self.mode=CUTS;}
+    void push_(List<int> a){for(int i=0;i<REC;i+=1){if(i<a.len()){self.l.push(a[i]);}else{self.l.push(0);}}}
+    // An egg, half its length along each of its own axes, turned by yaw, pitch and roll in tenths of a degree.
+    void egg(Spot at_,Spot r,int yaw,int pitch,int roll,int melt){self.egg_(self.mode,tenths(melt),at_,r,yaw,pitch,roll);}
+    void egg_(int op,int by,Spot at_,Spot r,int yaw,int pitch,int roll){
+        List<int> a=new List<int>();a.push(op);a.push(EGG_);a.push(by);a.push(0);a.push(tenths(at_.x));a.push(tenths(at_.y));a.push(tenths(at_.z));
+        a.push(fx_max(tenths(r.x),64));a.push(fx_max(tenths(r.y),64));a.push(fx_max(tenths(r.z),64));
+        int cy=fx_cos(yaw*ONE/3600)>>2;int sy=fx_sin(yaw*ONE/3600)>>2;int cp=fx_cos(pitch*ONE/3600)>>2;int sp=fx_sin(pitch*ONE/3600)>>2;int cr=fx_cos(roll*ONE/3600)>>2;int sr=fx_sin(roll*ONE/3600)>>2;
+        a.push((cy*cp)>>14);a.push(sp);a.push((-sy*cp)>>14);
+        a.push((sy*sr-((cy*sp)>>14)*cr)>>14);a.push((cp*cr)>>14);a.push((cy*sr+((sy*sp)>>14)*cr)>>14);
+        a.push((sy*cr+((cy*sp)>>14)*sr)>>14);a.push((-cp*sr)>>14);a.push((cy*cr-((sy*sp)>>14)*sr)>>14);self.push_(a);
+    }
+    // A block with every edge rounded by round, its width changed by taper hundredths from its bottom to its top.
+    void block(Spot at_,Spot r,int yaw,int pitch,int roll,int round,int taper,int melt){
+        self.egg_(self.mode,tenths(melt),at_,r,yaw,pitch,roll);int o=self.l.len()-REC;self.l[o+1]=BLOCK_;self.l[o+19]=tenths(round);self.l[o+20]=taper*4096/100;
+    }
+    // A stroke of the brush over an egg-shaped patch: the skin rises by so many hundredths of a millimetre, or sinks.
+    void brush(Spot at_,Spot r,int height){if(height!=0){self.egg_(LIFTS,height*1024/100,laid(self,at_),r,0,0,0);}}
+    // One bar through a run of places, its thickness given at each. It is one lump, however many bends it has.
+    void tube(List<Spot> w,List<int> r,int melt){self.run_(self.mode,tenths(melt),w,r);}
+    // A stroke along a line: a fold, a groove or a ridge, so wide at each place, by so many hundredths of a millimetre.
+    void stroke(List<Spot> w,List<int> r,int height){if(height!=0){self.run_(LIFTS,height*1024/100,all_laid(self,w),r);}}
+    void run_(int op,int by,List<Spot> w,List<int> r){
+        int n=w.len();
+        for(int i=0;i<n-1;i+=1){
+            List<int> a=new List<int>();int x=tenths(w[i].x);int y=tenths(w[i].y);int z=tenths(w[i].z);int dx=tenths(w[i+1].x)-x;int dy=tenths(w[i+1].y)-y;int dz=tenths(w[i+1].z)-z;
+            a.push(op);a.push(LIMB_);a.push(by);if(i<n-2){a.push(1);}else{a.push(0);}a.push(x);a.push(y);a.push(z);a.push(dx);a.push(dy);a.push(dz);
+            a.push(tenths(r[i]));a.push(tenths(r[i+1])-tenths(r[i]));a.push(fx_max(dx*dx+dy*dy+dz*dz,1));if(op==LIFTS){a.push(fade_(i,n-1));a.push(fade_(i+1,n-1));}self.push_(a);
+        }
+    }
+    // Give the last opening the bend of a mouth, so much in its upper margin and so much in its lower.
+    void bowed(int up_,int down){int o=self.l.len()-REC;self.l[o+14]=tenths(up_);self.l[o+15]=tenths(down);}
+    // An opening between two lids or two lips, cut straight in from the front as far as x=back. It runs from z=mid-half to
+    // mid+half. Its middle line passes heights a, m and b; it opens up from that line by up_ and down by down, and skew,
+    // in hundredths, moves the widest place towards the far end. full: 0 for a pointed almond, 100 for a rounder one.
+    void slit(int back,int mid,int half,int a,int m,int b,int up_,int down,int skew,int full,int melt){
+        List<int> o=new List<int>();o.push(self.mode);o.push(SLIT_);o.push(tenths(melt));o.push(0);o.push(tenths(back));o.push(tenths(mid));o.push(tenths(half));
+        o.push(tenths(a));o.push(tenths(m));o.push(tenths(b));o.push(tenths(up_));o.push(tenths(down));o.push(skew*4096/100);o.push(full*4096/100);self.push_(o);
+    }
+}
+// A stroke comes up out of nothing over its first quarter, and goes back over its last.
+int fade_(int i,int n){if(n<3){return 0;}int e=fx_min(i,n-i)*4*4096/n;return fx_max(4096-e,0)*9/10;}
+// The shallow M of the line between two lips, from the middle, 0, to a corner, 4096: down, up, and level again.
+export int bend_(int a){
+    if(a>=4096){return 0;}if(a<1434){int f=(a<<12)/1434;return -4096+((((((f*f)>>12)*(12288-2*f))>>12)*7373)>>12);}
+    int f=((a-1434)<<12)/2662;return 3277-((((((f*f)>>12)*(12288-2*f))>>12)*3277)>>12);
+}
+export Clay clay(int tissue){return new Clay{tissue:tissue,l:new List<int>(),mode:ADDS};}
+// The square root of a number under two to the forty-second, right to a part in a million: a straight line that is never
+// more than a twentieth out, then two of Newton's steps. fixed's own is exact, and takes twice as long.
+int root_(int n){if(n<=0){return 0;}int h=fx_top(n)/2;int r=((46<<h)>>6)+(((n*21)>>6)>>h)+1;r=(r+n/r)>>1;return (r+n/r)>>1;}
+// How far a place is from one lump.
+int off_(List<int> l,int o,int x,int y,int z){
+    int kind=l[o+1];
+    if(kind==LIMB_){
+        int px=x-l[o+4];int py=y-l[o+5];int pz=z-l[o+6];int bx=l[o+7];int by=l[o+8];int bz=l[o+9];int h=fx_clamp(((px*bx+py*by+pz*bz)<<16)/l[o+12],0,ONE);
+        px-=(bx*h)>>16;py-=(by*h)>>16;pz-=(bz*h)>>16;int r=l[o+10]+((l[o+11]*h)>>16);int d=root_(px*px+py*py+pz*pz);
+        if(l[o]==LIFTS){return (d<<12)/fx_max(r,64)+l[o+13]+(((l[o+14]-l[o+13])*h)>>16);}return d-r;
+    }
+    if(kind==BLOCK_){
+        int px=x-l[o+4];int py=y-l[o+5];int pz=z-l[o+6];int u=(px*l[o+10]+py*l[o+11]+pz*l[o+12])>>14;int v=(px*l[o+13]+py*l[o+14]+pz*l[o+15])>>14;int w=(px*l[o+16]+py*l[o+17]+pz*l[o+18])>>14;
+        int e=l[o+19];int k=4096+((l[o+20]*fx_clamp((v<<12)/l[o+8],-4096,4096))>>13);
+        int a=fx_abs(u)-l[o+7]+e;int b=fx_abs(v)-l[o+8]+e;int c=fx_abs(w)-((l[o+9]*k)>>12)+e;int in_=fx_min(fx_max(a,fx_max(b,c)),0);a=fx_max(a,0);b=fx_max(b,0);c=fx_max(c,0);return root_(a*a+b*b+c*c)+in_-e;
+    }
+    if(kind==EGG_){
+        int px=x-l[o+4];int py=y-l[o+5];int pz=z-l[o+6];int rx=fx_max(l[o+7],200);int ry=fx_max(l[o+8],200);int rz=fx_max(l[o+9],200);
+        int a=((px*l[o+10]+py*l[o+11]+pz*l[o+12])<<2)/rx;int b=((px*l[o+13]+py*l[o+14]+pz*l[o+15])<<2)/ry;int c=((px*l[o+16]+py*l[o+17]+pz*l[o+18])<<2)/rz;
+        int k0=root_(a*a+b*b+c*c);if(l[o]==LIFTS){return k0>>4;}
+        if(k0>(1<<24)){return ((k0-ONE)*fx_min(rx,fx_min(ry,rz)))>>16;}   // hundreds of its own breadths away: no nearer than this, and what follows would not fit
+        a=(a<<12)/rx;b=(b<<12)/ry;c=(c<<12)/rz;int k1=root_(a*a+b*b+c*c);
+        if(k1<1){return -fx_min(rx,fx_min(ry,rz));}
+        return (k0*(k0-ONE)/k1)>>4;
+    }
+    int half=l[o+6];int t=((z-l[o+5])<<12)/half;int tt=fx_min((t*t)>>12,16384);t=fx_clamp(t,-8192,8192);
+    int m=l[o+8]+((((l[o+9]-l[o+7])/2)*t)>>12)+((((l[o+7]+l[o+9])/2-l[o+8])*tt)>>12);
+    int e=4096-tt;if(e>0){e+=(((e*tt)>>12)*l[o+13])>>12;e=(e*(4096+((l[o+12]*t)>>12)))>>12;}
+    int up=y-m-((l[o+10]*e)>>12);int down=m-y-((l[o+11]*e)>>12);if(l[o+14]!=0){int g=bend_(fx_abs(t));up-=(l[o+14]*g)>>12;down+=(l[o+15]*g)>>12;}
+    // The margins slope towards the corners, so a height is more than a distance there.
+    int s=((fx_max(l[o+10],l[o+11])*2)<<12)/half*fx_abs(t)/4096;int k=root_(16777216+s*s);
+    return fx_max(fx_max((fx_max(up,down)<<12)/k,x-l[o+4]),fx_abs(z-l[o+5])-half);
+}
+int soft_(int a,int b,int k){int d=fx_abs(a-b);int m=fx_min(a,b);if(d>=k){return m;}int h=k-d;return m-h*h/(4*k);}
+const int FAR_=1<<40;
+// How far a place is from the clay, going by the lumps named in who from one place in that list to another.
+export int clay_far(List<int> l,List<int> who,int from,int to_,int x,int y,int z){
+    int best=FAR_;int g=FAR_;
+    for(int i=from;i<to_;i+=1){
+        int o=who[i];g=fx_min(g,off_(l,o,x,y,z));if(l[o+3]!=0){continue;}
+        int op=l[o];int k=fx_max(l[o+2],1);
+        if(op==ADDS){if(best>=FAR_/2){best=g;}else{best=soft_(best,g,k);}}
+        else if(op==CUTS){best=-soft_(-best,g,k);}
+        else if(g<4096){int w=4096-((g*g)>>12);w=(w*w)>>12;best-=(l[o+2]*w)>>12;}
+        g=FAR_;
+    }
+    return best;
+}
+// Which of those lumps can matter within reach of a place, added to the list. False if none adds anything.
+export bool clay_near(List<int> l,List<int> who,int from,int to_,List<int> into,int x,int y,int z,int reach){
+    int start=-1;bool any=false;bool adds=false;
+    // Two lumps melt by the width of the later, so a lump is kept if anything after it could still melt into it.
+    List<int> melt=new List<int>(fx_max(to_-from,1),0);int widest=0;for(int i=to_-1;i>=from;i-=1){int o=who[i];if(l[o]==ADDS){widest=fx_max(widest,l[o+2]);}melt[i-from]=widest;}
+    for(int i=from;i<to_;i+=1){
+        int o=who[i];if(start<0){start=i;any=false;}
+        int d=off_(l,o,x,y,z);int k=l[o+2];bool in_=false;
+        if(l[o]==LIFTS){int r=0;if(l[o+1]==LIMB_){r=fx_min(l[o+10],l[o+10]+l[o+11]);}else{r=fx_min(l[o+7],fx_min(l[o+8],l[o+9]));}in_=d<4200+((reach<<12)/fx_max(r,64))*3/2;}
+        else if(l[o]==ADDS){in_=d<reach*2+melt[i-from]*14/10;}else{in_=d<reach*2+k*11/10;}
+        if(in_){any=true;}
+        if(l[o+3]==0){if(any){for(int e=start;e<=i;e+=1){into.push(who[e]);}if(l[o]==ADDS){adds=true;}}start=-1;}
+    }
+    return adds;
+}
+export List<int> radii2(int a,int b){List<int> l=new List<int>();l.push(a);l.push(b);return l;}
+export List<int> radii3(int a,int b,int c){List<int> l=radii2(a,b);l.push(c);return l;}
+export List<int> radii4(int a,int b,int c,int d){List<int> l=radii3(a,b,c);l.push(d);return l;}
+export List<int> radii5(int a,int b,int c,int d,int e){List<int> l=radii4(a,b,c,d);l.push(e);return l;}
+export List<int> radii6(int a,int b,int c,int d,int e,int f){List<int> l=radii5(a,b,c,d,e);l.push(f);return l;}
+export List<Spot> way2(Spot a,Spot b){List<Spot> l=new List<Spot>();l.push(a);l.push(b);return l;}
+// The thicknesses that go with curve(way,pieces): even from each place to the next.
+export List<int> even(List<int> r,int pieces){List<int> o=new List<int>();for(int i=0;i<r.len()-1;i+=1){for(int k=0;k<pieces;k+=1){o.push(r[i]+(r[i+1]-r[i])*k/pieces);}}o.push(r[r.len()-1]);return o;}
+export List<int> radii7(int a,int b,int c,int d,int e,int f,int g){List<int> l=radii6(a,b,c,d,e,f);l.push(g);return l;}
+// The place on the clay's own skin that lies straight in, or out, from the one given. A stroke has to run along the skin.
+export Spot laid(Clay c,Spot a){
+    List<int> who=new List<int>();for(int o=0;o<c.l.len();o+=REC){who.push(o);}
+    int x=tenths(a.x);int y=tenths(a.y);int z=tenths(a.z);int ix=tenths(-300);int iy=y*7/10-tenths(60);int dx=x-ix;int dy=y-iy;int dz=z;int n=fx_max(fx_sqrt(dx*dx+dy*dy+dz*dz),1);dx=(dx<<14)/n;dy=(dy<<14)/n;dz=(dz<<14)/n;
+    x+=(dx*18)>>4;y+=(dy*18)>>4;z+=(dz*18)>>4;                                      // from eighteen millimetres outside, inwards
+    for(int i=0;i<60;i+=1){int d=clay_far(c.l,who,0,who.len(),x,y,z);if(fx_abs(d)<12){break;}d=fx_clamp(d*4/5,-4096,4096);x-=(dx*d)>>14;y-=(dy*d)>>14;z-=(dz*d)>>14;}
+    return spot(x*10/MM,y*10/MM,z*10/MM);
+}
+export List<Spot> all_laid(Clay c,List<Spot> w){List<Spot> o=new List<Spot>();for(int i=0;i<w.len();i+=1){o.push(laid(c,w[i]));}return o;}

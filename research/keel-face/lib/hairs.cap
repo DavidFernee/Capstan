@@ -1,0 +1,43 @@
+// Keel face library: hairs. Brows, lashes and stubble, each hair with its own root in the skin. The hair of the head is in
+// lib/locks.
+// How many there are, how thick, and which way they lie are by eye; hairs are 45 to 90 micrometres across.
+Spot? root_at(Bricks b,Spot a){ // tenths of a millimetre in, 1024ths out
+    int ix=tenths(-300);int iy=tenths(a.y)*7/10-tenths(60);int dx=tenths(a.x)-ix;int dy=tenths(a.y)-iy;int dz=tenths(a.z);int n=fx_max(fx_sqrt(dx*dx+dy*dy+dz*dz),1);dx=dx*ONE/n;dy=dy*ONE/n;dz=dz*ONE/n;
+    int x=tenths(a.x)+((dx*20)>>6);int y=tenths(a.y)+((dy*20)>>6);int z=tenths(a.z)+((dz*20)>>6);int t=reach_to(b,x,y,z,-dx,-dy,-dz,60*MM);if(t<0){return none;}return spot(x-((dx*t)>>16),y-((dy*t)>>16),z-((dz*t)>>16));
+}
+export Tress hairs_of(Face_ h,Bricks b,Complexion k){
+    Tress s=tress();Chance c=chance(h.who.seed*31+7);Shape sh=h.who.shape;Mane mn=h.who.mane;int gray=mn.grey*655;int old=grown_on(h.who);int bh=sh.brow_high/2-slack(h.who)*14/100;
+    for(int i=1;i>=-1;i-=2){
+        // Brows: short, sparse and upright at the inner end, then lying outwards, thinning to a point.
+        List<Spot> line=curve(way4(h.at(930+sh.ridge,150+bh,(98+sh.brow_gap)*i,0),h.at(915+sh.ridge,176+bh+sh.brow_tilt/6,(250+sh.brow_gap/2)*i,0),h.at(868+sh.ridge,192+bh+sh.brow_arch+sh.brow_tilt/2,390*i,0),h.at(775+sh.ridge/2,138+bh+sh.brow_arch/3+sh.brow_tilt,520*i,0)),24);int last=line.len()-1;
+        for(int e=0;e<470*(100+sh.brow_thick)/100;e+=1){
+            int f=c.ratio();if(f>40000&&c.ratio()<(f-40000)*2){f=c.ratio()*6/10;}if(f<11000&&c.ratio()>15000+f*9/2){continue;}int q=(f*last)>>16;Spot a=line[q];int deep=38-f*27/ONE;if(f<14000){deep=20+f*18/14000;}int off=((c.ratio()+c.ratio()-ONE)*deep*(140+sh.brow_thick)/140)>>16;s.grey=100;if(c.ratio()<gray*7/10){s.grey=1000;}
+            if(let r=root_at(b,spot(a.x,a.y+off,a.z+(about_(c,17)-off/3)*i))){
+                int up=56000-f*82/100-off*500;Spot flow=spot(12000+about_(c,8000),up+about_(c,9000),(14000+f*8/10+about_(c,9000))*i);if(q<last){flow=spot(flow.x+(line[q+1].x-a.x)*600,flow.y+(line[q+1].y-a.y)*1400*f/ONE,flow.z);}
+                grow(s,b,r,flow,(6200+c.ratio()/18+fx_max(old-20,0)*70)*(130-f*50/ONE)/100*(60+fx_step(f,0,12000)*40/ONE)/100*(200+sh.brow_thick)/200,500+c.ratio()/100,16000,26+c.ratio()/7000,4,spot(0,0,0));
+            }
+        }
+        s.grey=100;
+        // Lashes, longest towards the outer corner; fewer and shorter below.
+        Lids l=lids_of(h,i);
+        for(int e=0;e<165;e+=1){
+            bool upper=e<112;int t=about_(c,95);int tt=t*t/100;int m=l.m+(l.out_-l.in_)*t/200+((l.in_+l.out_)/2-l.m)*tt/100;int open=(100-tt)*(100+tt*45/100)/100;int y=m+l.up*open/100;if(!upper){y=m-l.down*open/100;}
+            int z=(l.mid*i)+l.half*t/100;int off=z-h.eye_z();int f=h.eye_f()+fx_sqrt(fx_max(134*134-off*off-y*y,0));Spot root=spot(tenths(-f),tenths(y),tenths(z*i));int out_=(t+12)*260*i+about_(c,5000);
+            int long_=(5300+t*13)*(100+mn.lash)/100+about_(c,1500);Spot a1=spot(-60000,-4000+about_(c,6000),out_);Spot a2=spot(-20000,58000,out_*5/4);if(!upper){if(t< -70){continue;}long_=3300+t*7+about_(c,900);a1=spot(-56000,-24000,out_);a2=spot(-50000,-30000+about_(c,8000),out_*5/4);}
+            s.hair(root,a1,a2,long_,28+c.ratio()/7000,6);
+        }
+    }
+    // Stubble, where a beard grows.
+    for(int e=0;e<mn.beard*(300+fx_min(mn.beard_long,60)*8);e+=1){
+        int u=about_(c,65535);int a=c.ratio()/2;int r=fx_root(ONE-((u*u)>>16));int dx=(fx_sin(a)*r)>>16;int dz=(fx_cos(a)*r)>>16;
+        int x=-200*MM/10;int y=-760*MM/10;int t=reach_to(b,x-((dx*180)>>6),y+((u*180)>>6),((dz*180)>>6),dx,-u,-dz,170*MM);if(t<0){continue;}
+        Spot p=spot(x-((dx*180)>>6)+((dx*t)>>16),y+((u*180)>>6)-((u*t)>>16),((dz*180)>>6)-((dz*t)>>16));int f=-p.x*10/MM;int py=p.y*1000/MM/(100+sh.face_long);int pz=fx_abs(p.z)*10/MM;
+        if(b.exactly(p.x,p.y,p.z)>300||b.owner!=0){continue;}
+        int line=-190-(f-60)*62/100;if(f>560){line=-560+(f-560)*30/100;}if(f>860){line=-470;}int in_=line-py;int keep=fx_step(in_,-20,110);keep=(keep*fx_step(py,-1500,-1180))>>16;if(f<100){keep=(keep*fx_step(f,-10,100))>>16;}
+        if(f>850&&py>-900&&py<-560&&pz>70&&pz<130){keep=keep*8/10;}if(f>880&&py<-800&&py>-930&&pz>60&&pz<190){keep=keep/3;}
+        if(k.red_of(p.x,p.y,p.z)>4000||c.ratio()>keep){continue;}Spot n=way_out(b,p);s.grey=100;if(c.ratio()<gray*12/10+fx_min(gray,9000)){s.grey=1000;}
+        if(mn.beard_long>30){int l_=mn.beard_long*102;grow(s,b,p,spot(-9000+about_(c,9000),-56000,p.z/7+about_(c,12000)),l_*(60+c.ratio()*50/ONE)/100,l_/4+c.ratio()*l_/150000,30000,40+c.ratio()/5000,4,spot(about_(c,6000),about_(c,6000),about_(c,6000)));continue;}
+        s.hair(p,sum_(n,30000,spot(6000,-52000,p.z/9),ONE),sum_(n,24000,spot(8000,-58000,p.z/9),ONE),mn.beard_long*82+c.ratio()/90,32+c.ratio()/5500,1);
+    }
+    head_of_hair(s,h,b,c);swept(s,b);s.settle();return s;
+}
