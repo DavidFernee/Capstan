@@ -12,8 +12,9 @@ python3 land.py cut avalon.json FOLDER PAGE         # make the pictures and land
 
 `avalon.json` describes a place. `lat` and `lon` are the game's middle, `ahead` the true bearing of the game's forward direction, and `level`
 the height that counts as nought. Boxes are metres, x behind and z to the left, as least x, least z, most x, most z: `wide` for the horizon,
-`far` for the country with heights, and `level_ground` for an airfield to be made flat. Close pictures, 2 m to a pixel, are cut within
-`reach` of `route`.
+`far` for the country with heights, `field` for the closest picture, and `level_ground`, if there is one, for an airfield to be made flat. Close pictures, 2 m to a pixel, are cut within
+`reach` of `route`. `crowns: false` leaves the trees out of the pictures, for a game played on the ground among its own trees; they are still
+listed in `land.bin`. `kimberley.json` is such a place: a plain beside a river gorge, with no buildings.
 
 | Made | What it is |
 |---|---|

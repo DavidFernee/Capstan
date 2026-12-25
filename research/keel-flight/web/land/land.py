@@ -67,7 +67,7 @@ class Place:
 
 def scenes(lat, lon, month):
     import mgrs, urllib.request, re
-    q = mgrs.MGRS().toMGRS(lat, lon, MGRSPrecision=0); q = q if len(q) == 5 else '0' + q; way = f'{int(q[:2])}/{q[2]}/{q[3:]}/{month}/'
+    q = mgrs.MGRS().toMGRS(lat, lon, MGRSPrecision=0); q = q if len(q) == 5 else '0' + q; year, month = month.split('/'); way = f'{int(q[:2])}/{q[2]}/{q[3:]}/{year}/{int(month)}/'
     get = lambda u: urllib.request.urlopen(u, timeout=60).read().decode()
     names = sorted(set(re.findall(r'(S2[A-Z]_\w+)/</Prefix>', get(S2.split('sentinel-s2')[0] + '?list-type=2&delimiter=/&prefix=sentinel-s2-l2a-cogs/' + way))))
     def one(n): p = json.loads(get(f'{S2}{way}{n}/{n}.json'))['properties']; return p['eo:cloud_cover'], p.get('s2:nodata_pixel_percentage', 0), way + n

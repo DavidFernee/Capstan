@@ -76,6 +76,7 @@ def fine(p, d, maps, base, box, cell, seed=5):
     ground = np.clip(pick(base), .002, 1); ground = np.clip(ground + (ground - blur(ground, 11, cell)) * .8, .002, 1); seen = ground.copy(); wet = blur((pick(np.load(d / 'cover.npy'), cv2.INTER_NEAREST) == WATER).astype('f4'), 6, cell)
     nx, nz = near_box(p)[:2]; whole = np.load(d / 'tall.npy', mmap_mode='r'); tall = np.zeros((int(z1 - z0), int(x1 - x0)), 'u1'); a, b, c_, e_ = max(int(z0 - nz), 0), max(int(x0 - nx), 0), min(int(z1 - nz), whole.shape[0]), min(int(x1 - nx), whole.shape[1]); tall[a - int(z0 - nz):c_ - int(z0 - nz), b - int(x0 - nx):e_ - int(x0 - nx)] = whole[a:c_, b:e_]; tall[tall > 60] = 0; tall = tall.astype('f4')
     crown = clear((blur(tall, .8, 1) - 1.8) / 1.6); high = cv2.resize(tall, (w, h), interpolation=cv2.INTER_AREA); crown = cv2.resize(crown, (w, h), interpolation=cv2.INTER_AREA)
+    if not getattr(p, 'crowns', True): crown, high = crown * 0, high * 0      # a game seen from the ground stands its own trees there
     rough = noise((h, w), cell, [(2, .5), (4, .6), (9, .5)], seed, x0, z0); lumps = noise((h, w), cell, [(2, .035), (5, .035), (14, .04), (40, .035)], seed + 1, x0, z0)
     # The ground between trees, without the trees that the satellite could not part from it.
     bare = (1 - crown)[..., None] * .98 + .02; under = blur(ground * bare, 14, cell) / blur(np.repeat(bare, 3, 2), 14, cell); near_tree = clear(blur(crown, 7, cell) * 2.2)[..., None]; ground = ground * (1 - near_tree) + np.maximum(under, ground) * near_tree; ground *= (1 + lumps)[..., None]
@@ -135,7 +136,7 @@ def away_from(p):
     return off
 
 
-SIZE = 2048; FIELD = [-2048, -1536, 2048, 512]
+SIZE = 2048
 def tiles_of(p, cover, off_route):
     near, k, tiles = near_box(p), (p.far[2] - p.far[0]) / cover.shape[1], []
     for tz in range(near[1], near[3], SIZE):
@@ -148,7 +149,7 @@ def tiles_of(p, cover, off_route):
 def ground(p, d, out, part, of):
     """The close pictures: every of-th tile from part on, two metres to a pixel; the airport, one."""
     cv2.setNumThreads(1); out.mkdir(parents=True, exist_ok=True); base = light(p, d, 'far'); maps = Maps(p, d); pad = 128; total = 0
-    if part == 0: save(fine(p, d, maps, base, FIELD, 1), out / 'field.jpg', 80)
+    if part == 0: save(fine(p, d, maps, base, p.field, 1), out / 'field.jpg', 80)
     for tx, tz in tiles_of(p, np.load(d / 'cover.npy'), away_from(p))[part::of]:
         a = fine(p, d, maps, base, [tx - pad, tz - pad, tx + SIZE + pad, tz + SIZE + pad], 2)[pad // 2:-pad // 2, pad // 2:-pad // 2]; f = out / f'g_{tx // SIZE}_{tz // SIZE}.jpg'; save(a, f, 72); total += f.stat().st_size
     print('ground', part, total // 1024, 'KB')
@@ -164,12 +165,16 @@ def cut(p, d, out):
     wet = cover == WATER; Image.fromarray((cv2.resize(wet.astype('f4'), (2048, 2048), interpolation=cv2.INTER_AREA) * 255).astype('u1')).save(out / 'water.png', optimize=True)
     # Heights, from nought; the sea is level and so is the field.
     high = np.load(d / 'high.npy'); n = high.shape[0]; cell = 40; x0, z0 = p.far[:2]; xs = x0 + np.arange(n) * cell; zs = z0 + np.arange(n) * cell; g = nd.median_filter(high, 3); g = nd.gaussian_filter(g, .8)
-    some = cv2.resize(wet.astype('f4'), (n, n), interpolation=cv2.INTER_AREA); lab, _ = nd.label((some > .5) & (g < 3)); sizes = np.bincount(lab.ravel()); sizes[0] = 0; sea = lab == sizes.argmax(); edge = nd.distance_transform_edt(~sea)
-    f = p.level_ground; X, Z = np.meshgrid(xs, zs); away = np.hypot(np.maximum(np.maximum(f[0] - X, X - f[2]), 0), np.maximum(np.maximum(f[1] - Z, Z - f[3]), 0)); on = (np.abs(X) < 1500) & (np.abs(Z) < 60); level = float(np.median(g[on])); print('runway is', level, 'm over the sea; it runs', np.round(g[on].min(), 1), np.round(g[on].max(), 1))
-    y = np.where(sea, 0, np.maximum(g, .5 * np.minimum(edge, 3))) - level; k = np.clip(away / 900, 0, 1); k = k * k * (3 - 2 * k); y = y * k; print('sea at', -level, 'highest', y.max()); y10 = np.round(y * 10).astype('i2'); put('heights', np.diff(y10, axis=1, prepend=0).astype('<i2'), int(x0), int(z0), cell, n, n, round(-level * 10))
+    some = cv2.resize(wet.astype('f4'), (n, n), interpolation=cv2.INTER_AREA); lab, many = nd.label((some > .5) & (g < 3)); sea = np.zeros(g.shape, bool)
+    if many: sizes = np.bincount(lab.ravel()); sizes[0] = 0; sea = lab == sizes.argmax()
+    edge = nd.distance_transform_edt(~sea) if many else np.full(g.shape, 1e9); f = getattr(p, 'level_ground', None); level = p.level; X, Z = np.meshgrid(xs, zs)
+    if f: on = (np.abs(X) < 1500) & (np.abs(Z) < 60); level = float(np.median(g[on])); print('runway is', level, 'm over the sea; it runs', np.round(g[on].min(), 1), np.round(g[on].max(), 1))
+    y = np.where(sea, 0, np.maximum(g, .5 * np.minimum(edge, 3))) - level
+    if f: away = np.hypot(np.maximum(np.maximum(f[0] - X, X - f[2]), 0), np.maximum(np.maximum(f[1] - Z, Z - f[3]), 0)); k = np.clip(away / 900, 0, 1); y = y * (k * k * (3 - 2 * k))
+    print('sea at', -level, 'lowest', y.min(), 'highest', y.max()); y10 = np.round(y * 10).astype('i2'); put('heights', np.diff(y10, axis=1, prepend=0).astype('<i2'), int(x0), int(z0), cell, n, n, round(-level * 10))
     # Trees: every top within reach of the way flown.
     near = near_box(p); tall = np.load(d / 'tall.npy'); tall[tall > 45] = 0; off_route = away_from(p)
-    s = cv2.GaussianBlur(tall.astype('f4'), (0, 0), 1.3); wide = cv2.dilate(s, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (7, 7))); j, i = np.nonzero((s >= wide) & (s > 2.7)); x, z, h = near[0] + i + .5, near[1] + j + .5, s[j, i]; q = off_route(x, z); r = np.random.default_rng(3); dense = blur((s > 2.7).astype('f4'), 25, 1)[j, i]; keep = (q < p.reach) & (r.random(len(x)) < np.clip(1.15 - q / p.reach * .75, 0, 1) * np.where(dense > .45, .55, 1)) & ~((np.abs(z) < 90) & (np.abs(x) < 1900)); print(len(x), 'trees seen,', keep.sum(), 'kept')
+    s = cv2.GaussianBlur(tall.astype('f4'), (0, 0), 1.3); wide = cv2.dilate(s, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (7, 7))); j, i = np.nonzero((s >= wide) & (s > 2.7)); x, z, h = near[0] + i + .5, near[1] + j + .5, s[j, i]; q = off_route(x, z); r = np.random.default_rng(3); dense = blur((s > 2.7).astype('f4'), 25, 1)[j, i]; keep = (q < p.reach) & (r.random(len(x)) < np.clip(1.15 - q / p.reach * .75, 0, 1) * np.where(dense > .45, .55, 1)) & ~((np.abs(z) < 90) & (np.abs(x) < 1900) & bool(f)); print(len(x), 'trees seen,', keep.sum(), 'kept')
     x, z, h = x[keep], z[keep], h[keep]; order = np.lexsort((x, np.floor(z / 512), np.floor(x / 512))); put('trees', np.column_stack([x[order] * 2, z[order] * 2]).astype('<i2')); put('tree_high', np.clip(h[order] * 1.18 * 8, 16, 255).astype('u1'))
     rows = []
     k = (p.far[2] - p.far[0]) / base.shape[1]
@@ -178,8 +183,8 @@ def cut(p, d, out):
         if area < 25 or q > (p.reach if area < 400 else 4500): continue
         for ring in rings(g):
             X_, Z_, w, dp, a = boxed(ring); i, j = int((Z_ - p.far[1]) / k), int((X_ - p.far[0]) / k); tone = roof_of(base[min(max(i, 0), 4095), min(max(j, 0), 4095)], area, ring.mean(0)); v = (np.sqrt(np.clip(tone, 0, 1)) * 255).astype(int); fill = area / max(w * dp, 1); tall_ = b['height'] or (3 * b['num_floors'] if b['num_floors'] else 0) or (4.6 if area < 450 else 7.5 if area < 3000 else 10); rows.append([X_ * 2, Z_ * 2, w * 10 * min(1, fill ** .5 * 1.05), dp * 10 * min(1, fill ** .5 * 1.05), a * 100, tall_ * 10, v[0] | v[1] << 8, v[2] | (1 if area < 450 else 0) << 8])
-    rows = np.array(rows); rows = rows[np.lexsort((rows[:, 0], np.floor(rows[:, 1] / 1024), np.floor(rows[:, 0] / 1024)))]; put('buildings', rows.astype('i8').astype('<u2')); print(len(rows), 'buildings')
-    pyl = [(g.centroid.x, g.centroid.y) for q, g in maps.things if q['class'] == 'power_tower']; pyl = np.array([v for v in pyl if off_route(np.array([v[0]]), np.array([v[1]]))[0] < 6000]); put('pylons', (pyl * 2).astype('<i2'))
+    rows = np.array(rows).reshape(-1, 8); rows = rows[np.lexsort((rows[:, 0], np.floor(rows[:, 1] / 1024), np.floor(rows[:, 0] / 1024)))]; put('buildings', rows.astype('i8').astype('<u2')); print(len(rows), 'buildings')
+    pyl = [(g.centroid.x, g.centroid.y) for q, g in maps.things if q['class'] == 'power_tower']; pyl = np.array([v for v in pyl if off_route(np.array([v[0]]), np.array([v[1]]))[0] < 6000]).reshape(-1, 2); put('pylons', (pyl * 2).astype('<i2'))
     tiles = tiles_of(p, cover, off_route)
-    index['tiles'] = [[tx // SIZE, tz // SIZE] for tx, tz in tiles]; index['far'] = p.far; index['wide'] = p.wide; index['field'] = FIELD
+    index['tiles'] = [[tx // SIZE, tz // SIZE] for tx, tz in tiles]; index['far'] = p.far; index['wide'] = p.wide; index['field'] = p.field
     head = json.dumps(index, separators=(',', ':')).encode(); head += b' ' * (-(len(head) + 1) % 4) + b'\n'; z_ = gzip.compress(head + b''.join(blobs), 9, mtime=0); (out / 'land.bin').write_bytes(z_); print('land.bin', len(z_))
