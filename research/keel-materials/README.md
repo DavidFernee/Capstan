@@ -1806,46 +1806,82 @@ Stage 4zy's mast, now with up to eight shrouds and stays that pull as springs an
 
 **Shrouds move the weak place from the deck to about two thirds of the way up.** The 12 m Oregon mast of stage 4zy, 200 mm at the deck and 100 mm at the head, wind from the side spread from 2 to 11 m; two shrouds, a forestay and two backstays from 10 m, 50 mm2 of steel in each:
 
+*Corrected in stage 4zz2: these tables first took each stay to lie always the same way and the mast to stay as tall as it was, and gave 25.8 kN for the first stayed mast. Both matter, and the figures here have them.*
+
 | Height | Of its strength used when it breaks |
 |---|---|
-| 1.5 m, the deck | 76% |
-| 3 m | 48% |
-| 5 m | 21% |
-| 7 m | 84% |
+| 1.5 m, the deck | 88% |
+| 3 m | 59% |
+| 5 m | 15% |
+| 7 m | 81% |
 | 8.1 m | 100%: it breaks here |
-| 9 m | 79% |
-| 10 m, the hounds | 19% |
+| 9 m | 80% |
+| 10 m, the hounds | 21% |
 
 | The mast | Wind force that breaks it | Of the first stayed one's | Breaks at |
 |---|---|---|---|
 | No stays (its head has gone 3 m by then, past what this can say well) | 14.1 kN | | the deck |
-| Shrouds and stays, set up to 3 kN each | 25.8 kN | all | 8.1 m |
-| Hung almost slack, 0.1 kN | 26.5 kN | 103% | 8.1 m |
-| Set up hard, 10 kN | 24.2 kN | 94% | 8.1 m |
-| Pressed down at the hounds as hard as the wind pushes | 20.4 kN | 79% | 8.1 m |
-| A 20 mm bolt hole at 8 m, facing the bend | 22.2 kN | 86% | the hole |
-| The same at the hounds, or at the deck | 25.8 kN | all | 8.1 m |
-| Heart rotten from 7 to 9 m, half way out | 24.6 kN | 95% | the rot |
-| The same, three quarters out | 20.0 kN | 78% | the rot |
-| The same, nine tenths out | 12.0 kN | 47% | the rot |
-| Grain winding 1 in 10 | 23.1 kN | 90% | 8.1 m |
+| Shrouds and stays, set up to 3 kN each | 30.4 kN | all | 8.1 m |
+| Hung almost slack, 0.1 kN | 31.0 kN | 102% | 8.1 m |
+| Set up hard, 10 kN | 28.9 kN | 95% | 8.1 m |
+| Pressed down at the hounds as hard as the wind pushes | 23.2 kN | 76% | 8.1 m |
+| A 20 mm bolt hole at 8 m, facing the bend | 24.9 kN | 82% | the hole |
+| The same at the deck | 29.1 kN | 96% | the hole |
+| The same at the hounds | 30.4 kN | all | 8.1 m |
+| Heart rotten from 7 to 9 m, half way out | 28.5 kN | 94% | the rot |
+| The same, three quarters out | 22.0 kN | 72% | the rot |
+| The same, nine tenths out | 12.6 kN | 41% | the rot |
+| Grain winding 1 in 10 | 26.2 kN | 86% | 8.1 m |
 
-**Rot aloft that cost the bare mast nothing costs the stayed one a fifth, or half.** The forces are for perfect dry timber broken in a few minutes: go by the shares.
+**Rot aloft that cost the bare mast nothing costs the stayed one a quarter, or more than half.** The forces are for perfect dry timber broken in a few minutes: go by the shares.
 
 **Checks,** against finite elements worked separately in Python, with stays that go slack, and exact answers:
 
-- pulls in the stays, bending and how far the mast goes: within about 0.05%;
-- the strength used at nearly four times the load: 0.04%;
-- when it bows out: 0.05% with stays, 0.07% without, and 0.08% from Euler for a plain rod, always a little early;
+- now against a better reference: see stage 4zz2;
 - with no stays and nothing pressing it is stage 4zy's spar.
 
 The checks found two mistakes while this was written: the squeeze was dropped when the strength used was added up, and a hole at one height was missed for the rounding of that height. Both are mended, and tested.
 
 - **ASSUMED:** the stays' stiffness, 5,000 kN for 50 mm2 of steel at 100,000 MPa, as wire rope is less stiff than a bar; a sound deck that does not give.
-- **Left out:** that the mast shortens, which slackens its stays; hemp, which does not pull evenly; spreaders, tops, crosstrees and a topmast; give in the deck, step and chainplates; twisting; gusts and the ship's rolling; whether a stay or its fastening breaks first (`pulls` gives its pull).
+- **Left out:** spreaders, tops, crosstrees and a topmast; give in the deck, step and chainplates; twisting; gusts and the ship's rolling; whether a stay's fastening breaks first (`pulls` gives its pull).
 - **Small bends only:** a mast gone further than a tenth of its height is past what this can say.
 - **Never compared with a real mast.** This is not *Enterprize*'s mast: her sizes are not known here.
-- **How long it takes:** about 5 thousandths of a second to settle a mast with five stays under one load, and about a tenth of a second to find what it stands; about 69,000 bytes made once, nothing after. For looking a mast over, not for every step of a moving ship.
+- **How long it takes:** see stage 4zz2.
+- **Not for deciding whether a real mast is safe.**
+
+## Stage 4zz2: shrouds of rope, stays that snap, and rain (`lib/guyed.cap`)
+
+**Shrouds may now be of rope** (`rope`), pulling by rope's own curve; any stay may snap before the mast breaks (`bears`); and rain may shrink them (`shrinks`). Every stay is now followed as it lies when the mast has moved, and the mast comes down as it bows and is squeezed, which slackens its stays.
+
+**That last corrects stage 4zz.** It had taken both as too small to matter. They were not: under an ordinary load the forestay's pull was a quarter too great, and the force that breaks the stayed mast is 30.4 kN, not 25.8. Its first check could not show this, for the finite elements it was set against had been given the same mistake.
+
+The mast of stage 4zz, wind from the side, five stays set up to 3 kN each:
+
+| Stays | Wind force that breaks it | The hounds have gone by then | What goes first |
+|---|---|---|---|
+| Wire, 50 mm2 | 30.4 kN | 0.46 m | the mast, 8.1 m up |
+| Hemp, 200 mm round | 30.5 kN | 0.52 m | the mast, 8.1 m up |
+| Hemp, 150 mm round | 32.3 kN | 0.78 m | the mast, 8.1 m up |
+| Hemp, 100 mm round | about 32 kN | about 2 m, past what this can say well | the mast swings away |
+| Hemp, 150 mm, wet and shrunk by one in two hundred | 27.9 kN | 0.45 m | the mast, 8.1 m up |
+| Hemp, 150 mm, shrunk by one in a hundred | does not stand even in still air | | the mast bows out |
+| Wire, but the weather shroud bears only 15 kN | 11.1 kN | 0.11 m | the shroud |
+
+- **Rope is no weaker a stay, but lets the mast go much further:** under one ordinary load the hounds went 4.6 cm on wire, 19 cm on hemp of 100 mm and 46 cm on manila.
+- **Rain can do more harm than wind.** Hemp that shrinks by one in a hundred, made fast and not eased, pulls so hard on this slender mast that it bows out by itself. That is why shrouds and halyards of hemp are eased in the wet. How much tarred hemp truly shrinks was not found: the two figures are chosen to show it, ASSUMED.
+
+**Checks,** against finite elements in Python that see each stay as it lies and let the mast come down, and settle by Newton's rule:
+
+- pulls, bending and how far the mast goes, on wire, hemp, wet hemp and manila, at once and at two and three times the load: within 0.02% for most, 0.07% at the worst;
+- at the forces above that break the mast on wire (set up to 3 and to 10 kN, and pressed down) and on 150 mm hemp, the reference has 1.0004, 1.0009, 1.0002 and 1.0011 of its strength used;
+- the mast that does not stand in still air is unsteady there too;
+- on 100 mm hemp the reference breaks at 32.6 kN and this stops at 31.4, where the mast begins to swing away: so "about 32".
+
+Tests of stage 4zz whose figures came of its mistake have been given the better reference's; none has been loosened, and the one of the strength used at nearly four times the load has given way to three of the load that breaks the mast.
+
+- **ASSUMED:** hemp as `HEMP_MOST` and `HEMP_BEND` of `rigging.cap` have it, from thin plaited rope that pulled evenly; laid rope, new, gives more at first. Rope that has been worked, and creep, which slackens it for weeks, are left out.
+- **How long it takes:** thousandths of a second to settle one load, and up to about half a second to find what a mast stands. For looking a mast over, not for every step of a moving ship.
+- **Never compared with a real mast,** and not *Enterprize*'s.
 - **Not for deciding whether a real mast is safe.**
 
 ## Stage 5: marks to be drawn (`lib/marks.cap`), and a demonstration
