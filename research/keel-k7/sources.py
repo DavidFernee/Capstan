@@ -9,7 +9,9 @@ STAND = PEOPLE + ["capstan/stand.cap"]
 PARTY = PEOPLE + ["capstan/party_test.cap"]
 FEELING = GAME[:-1] + ["capstan/feeling_test.cap"]
 ALOFT = GAME[:-1] + ["capstan/aloft_test.cap"]
-YACHT_TEST = [f for f in PACK if f != "capstan/pack.cap"] + ["capstan/yacht_test.cap"]
+# Victory's and Redoutable's files, which the yachts do not need: with them the test is over the compiler's 250,000 nodes.
+HERS = {f"lib/{n}.cap" for n in ("ships/first_rate", "ships/first_rate_ends", "ships/breach", "physics/oak", "physics/founder", "physics/rowing", "physics/splinters", "physics/planks", "physics/magazine", "physics/afloat", "physics/canvas", "physics/spars", "physics/portlid")} | {f"capstan/{n}.cap" for n in ("victory_form", "broadside", "redoutable_form", "engagement", "foundering", "redoutable", "boats", "victory")}
+YACHT_TEST = [f for f in PACK if f != "capstan/pack.cap" and f not in HERS] + ["capstan/yacht_test.cap"]
 ANATOMY = PEOPLE + ["capstan/anatomy_test.cap"]
 # HMS Victory: her passage on Enterprize's track, her broadside, and the film of both.
 VICTORY = GAME[:-1] + ["lib/ships/first_rate.cap", "lib/physics/oak.cap", "lib/physics/founder.cap", "lib/ships/breach.cap", "lib/physics/rowing.cap", "lib/physics/splinters.cap", "lib/physics/planks.cap", "lib/physics/magazine.cap", "lib/physics/afloat.cap", "lib/physics/canvas.cap", "lib/physics/spars.cap"] + [f"capstan/{n}.cap" for n in ("victory_form", "broadside", "redoutable_form", "engagement", "foundering", "passage", "victory_stage", "victory_film")]
