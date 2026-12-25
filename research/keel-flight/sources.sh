@@ -6,3 +6,5 @@ DIALS="$FLYING $MESH $F/lib/glass.cap $F/lib/dials.cap"
 COCKPIT="$DIALS research/keel-k7/lib/core/letters.cap $F/lib/cockpit.cap"
 # With the twins' picture-maker, for judging what has been built.
 flight_drawing() { . $N/sources.sh; DRAWN="$AIRCRAFT"; for f in $COCKPIT; do case " $DRAWN " in *" $f "*) ;; *) DRAWN="$DRAWN $f";; esac; done; }
+# What makes the page's pictures and shapes.
+baking() { flight_drawing; BAKING="$DRAWN $F/lib/country.cap"; }

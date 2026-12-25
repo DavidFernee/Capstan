@@ -1,0 +1,54 @@
+// Keel flight: country. Avalon, the You Yangs and the bay, made light enough for a page to draw sixty times a second.
+//
+//   Pixmap p=soil_of(a,x0,z0,cell,wide,deep);   List<int> h=heights(a);   Soup s=ridge(h);   Soup s=paint();   List<int> t=trees(a);
+//
+// All of it is taken from the twins' airfield (research/keel-twin, lib/land): the same runway, roads, shore and hills. Places are by eye off
+// OpenStreetMap (c OpenStreetMap contributors, ODbL). It is a game's country: not a survey, and nothing here is for navigation.
+export const int HILL_X0=-20000;export const int HILL_Z0=0;export const int HILL_CELL=100;export const int HILL_WIDE=141;export const int HILL_DEEP=121;      // metres; where there are hills at all
+// The colour of the ground from straight above, a picture whose rows run west and whose columns run south. cell: mm to a pixel. Colours are the root of the light they give back, so that dark ground keeps its steps.
+export Pixmap soil_of(Airfield a,int x0,int z0,int cell,int wide,int deep){
+    Pixmap p=new Pixmap{w:wide,h:deep,px:new List<int>(wide*deep,0)};for(int j=0;j<deep;j+=1){for(int i=0;i<wide;i+=1){int x=x0*1000+i*cell+cell/2;int z=z0*1000+j*cell+cell/2;int high=a.hills(x,z);a.soil(x,z,cell,high);p.px[j*wide+i]=0xFF000000|(rooted_(a.r)<<16)|(rooted_(a.g)<<8)|rooted_(a.b);}}return p;}
+int rooted_(int v){return m_min(m_isqrt(m_max(v,0)*16),255);}
+// How high the hills stand, decimetres, row by row westward, each row running south.
+export List<int> heights(Airfield a){List<int> l=new List<int>();for(int j=0;j<HILL_DEEP;j+=1){for(int i=0;i<HILL_WIDE;i+=1){l.push(a.hills((HILL_X0+i*HILL_CELL)*1000,(HILL_Z0+j*HILL_CELL)*1000)/100);}}return l;}
+export Soup ridge(List<int> h){Soup s=soup();int g=group(s);for(int j=0;j+1<HILL_DEEP;j+=1){for(int i=0;i+1<HILL_WIDE;i+=1){int k=j*HILL_WIDE+i;if(h[k]+h[k+1]+h[k+HILL_WIDE]+h[k+HILL_WIDE+1]==0){continue;}
+        P3 a=hill_at_(h,i,j);P3 b=hill_at_(h,i+1,j);P3 c=hill_at_(h,i+1,j+1);P3 d=hill_at_(h,i,j+1);quad(s,g,ROCK,0x8A8060,a,d,c,b,0,0,9,9);}}return s;}
+P3 hill_at_(List<int> h,int i,int j){return p3((HILL_X0+i*HILL_CELL)*1000,h[j*HILL_WIDE+i]*100,(HILL_Z0+j*HILL_CELL)*1000);}
+// The runway's white paint, as flat pieces a finger above it, so that it stays sharp when a wheel is beside it. Places and sizes are those of the twins' runway.
+void stripe_(Soup s,int x0,int z0,int x1,int z1){quad(s,0,PAINT,0xE8E8E2,p3(x0,20,z0),p3(x0,20,z1),p3(x1,20,z1),p3(x1,20,z0),0,0,9,9);}
+export Soup paint(){
+    Soup s=soup();int half=RUNWAY/2;int rim=RUNWAY_WIDE/2;for(int q=-1;q<=1;q+=2){stripe_(s,-half,q*(rim-1200),half,q*(rim-300));}
+    for(int e=half-90000;e> -half+75000;e-=60000){stripe_(s,e-30000,-450,e,450);}
+    for(int d=-1;d<=1;d+=2){
+        for(int q=-1;q<=1;q+=2){
+            for(int k=0;k<6;k+=1){int z=1700+k*3300;stripe_(s,d*(half-36000),q*z,d*(half-6000),q*(z+1800));}
+            stripe_(s,d*(half-460000),q*9000,d*(half-400000),q*17000);stripe_(s,d*(half-322500),q*9000,d*(half-300000),q*12000);stripe_(s,d*(half-172500),q*9000,d*(half-150000),q*12000);}
+        string name="36";if(d<0){name="18";}Glass g=glass(12000,14000);g.words(name,6000,1000,12000,0,MIDDLE);
+        // read by whoever lands there: up is along the runway away from the end, right is right
+        for(int i=0;i<g.t.len();i+=7){List<P3> c=new List<P3>();for(int k=0;k<3;k+=1){c.push(p3(d*(half-41000-g.t[i+k*2+1]),20,-d*(g.t[i+k*2]-6000)));}tri(s,0,PAINT,0xE8E8E2,c[0],0,0,c[1],0,0,c[2],0,0);}}
+    return s;}
+// A long shed with a low gable: walls, a roof, doors towards the field and a row of windows. Metres, then mm high.
+void barn(Soup s,int x0,int z0,int x1,int z1,int high,int rgb){
+    int a=x0*1000;int b=x1*1000;int c=z0*1000;int d=z1*1000;int m=(c+d)/2;int up=high*118/100;
+    for(int k=0;k<2;k+=1){int z=c;int x=a;if(k==1){z=d;x=b;}quad(s,0,PAINT,rgb,p3(a,0,z),p3(b,0,z),p3(b,high,z),p3(a,high,z),0,0,9,9);quad(s,0,PAINT,shade_by(rgb,92),p3(x,0,c),p3(x,0,d),p3(x,high,d),p3(x,high,c),0,0,9,9);
+        tri(s,0,PAINT,shade_by(rgb,92),p3(x,high,c),0,0,p3(x,high,d),0,0,p3(x,up,m),0,0);quad(s,0,PAINT,shade_by(rgb,104),p3(a,high,z),p3(b,high,z),p3(b,up,m),p3(a,up,m),0,0,9,9);}
+    int face=b+60;int n=m_max((d-c)/14000,1);for(int i=0;i<n;i+=1){int u=c+(d-c)*(2*i+1)/(2*n);int w=(d-c)*36/(100*n);quad(s,0,PAINT,shade_by(rgb,58),p3(face,0,u-w),p3(face,0,u+w),p3(face,high*70/100,u+w),p3(face,high*70/100,u-w),0,0,9,9);}
+    int wall=d+60;int t=m_max((b-a)/6000,2);for(int i=0;i<t;i+=1){int u=a+(b-a)*(2*i+1)/(2*t);int w=(b-a)*30/(100*t);quad(s,0,GLASS,0x36444D,p3(u-w,high*42/100,wall),p3(u+w,high*42/100,wall),p3(u+w,high*62/100,wall),p3(u-w,high*62/100,wall),0,0,9,9);}}
+// Lamps, boards and windsocks, and sheds, a terminal and a tower about where they stand; how each looks is INVENTED.
+export List<Soup> buildings(Airfield a){
+    Soup s=soup();List<int> p=nums("-1650 -266 -1614 -196 7 -1654 -376 -1612 -268 9 -1666 -436 -1616 -378 8 -1664 -578 -1622 -440 9 -2150 -985 -2078 -888 21 -2016 -992 -1934 -892 21 -1745 -1292 -1658 -1190 24 -2154 -1295 -2016 -1105 12 -2262 -1270 -2234 -1118 12 -1842 -1430 -1792 -1338 9 -1862 -966 -1838 -930 6 -2150 -840 -2110 -790 7 -2060 -850 -2020 -800 7 -1380 -690 -1350 -650 6 -1340 -720 -1310 -690 5");
+    for(int i=0;i+4<p.len();i+=5){int tone=0xC4CACB;if(i%3==1){tone=0xDDE1E2;}if(i%3==2){tone=0xB9BDB4;}barn(s,p[i],p[i+1],p[i+2],p[i+3],p[i+4]*1000,tone);}
+    P3 o=p3(-1330000,0,-600000);tube(s,CLOTH,0xB9B7AF,o,p_add(o,0,25000,0),3000,2700,16,false);tube(s,CLOTH,0xD8D8D2,p_add(o,0,25000,0),p_add(o,0,26800,0),2800,5000,16,false);tube(s,GLASS,0x1F2B31,p_add(o,0,26800,0),p_add(o,0,30200,0),4700,5400,16,false);tube(s,CLOTH,0xE2E2DC,p_add(o,0,30200,0),p_add(o,0,31200,0),5800,5500,16,true);tube(s,METAL,0x8B8F92,p_add(o,0,31200,0),p_add(o,0,38000,0),90,40,6,false);
+    List<Soup> l=new List<Soup>();l.push(s);l.push(a.furniture());return l;}
+// Trees and houses to be stood about, four numbers each: x and z in decimetres, y the ground there, and how high.
+void planted_at(List<int> l,Airfield a,int x,int z,int high){l.push(x/100);l.push(z/100);l.push(a.hills(x,z)/100);l.push(high);}
+export List<int> trees(Airfield a){
+    List<int> l=new List<int>();List<string> rows=new List<string>();rows.push(TREES_W1);rows.push(TREES_W2);rows.push(TREES_E);rows.push(TREES_S);rows.push(TREES_M);rows.push(TREES_E2);int id=0;
+    for(int k=0;k<rows.len();k+=1){List<int> p=nums(rows[k]);for(int i=0;i+3<p.len();i+=2){int dx=(p[i+2]-p[i])*1000;int dz=(p[i+3]-p[i+1])*1000;int long_=m_max(m_isqrt(dx*dx+dz*dz),1);
+            for(int t=0;t<long_;t+=8200){for(int r=0;r<2;r+=1){id+=1;if(dice(id,20)<90){continue;}int off=(r*2-1)*4100+(dice(id,21)-512)*4;int u=t+(dice(id,22)-512)*6;planted_at(l,a,p[i]*1000+dx/1000*(u/1000)*1000/long_*1000-dz/1000*off/long_*1000,p[i+1]*1000+dz/1000*(u/1000)*1000/long_*1000+dx/1000*off/long_*1000,80+dice(id,23)*70/1023);}}}}
+    // About the farms, never on water, a road or the field
+    for(int i=0;i<16000&&l.len()<4*6500;i+=1){int x=(dice(i,24)*1024+dice(i,25))*24-16000000;int z=(dice(i,26)*1024+dice(i,27))*26-13000000;if(a.near.at(x,z)>=0||a.far.at(x,z)!=WILD||a.w.lumps(x,z,700000)<520){continue;}planted_at(l,a,x,z,60+dice(i,28)*80/1023);}
+    // The scrub of the hills, and the plantations round them
+    for(int i=0;i<30000&&l.len()<4*11000;i+=1){int x=(dice(i,34)*1024+dice(i,35))*14-19000000;int z=(dice(i,36)*1024+dice(i,37))*9+1000000;int h=a.hills(x,z);if(h<4000&&a.far.at(x,z)!=FOREST){continue;}if(h>4000&&a.w.lumps(x,z,210000)>640){continue;}planted_at(l,a,x,z,55+dice(i,38)*70/1023);}
+    return l;}
+export List<int> houses(Airfield a){List<int> l=new List<int>();for(int i=0;i<60000&&l.len()<4*3500;i+=1){int x=(dice(i,44)*1024+dice(i,45))*32-17000000;int z=(dice(i,46)*1024+dice(i,47))*28-13000000;x=x/34000*34000;z=z/24000*24000;if(a.far.at(x,z)!=TOWN){continue;}planted_at(l,a,x,z,42+dice(i,48)*30/1023);}return l;}
