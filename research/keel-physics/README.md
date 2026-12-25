@@ -46,7 +46,7 @@ On a slope or a hill the ground's friction decides. Between two bodies it is the
 
 ## Checked
 
-After `make native`: `research/keel-physics/check.sh`, about four minutes. 170 checks. For anything with a formula the tolerance, 100 parts in a million (ppm) at 240 steps a second, was fixed before the first run.
+After `make native`: `research/keel-physics/check.sh`, about four minutes. 171 checks. For anything with a formula the tolerance, 100 parts in a million (ppm) at 240 steps a second, was fixed before the first run.
 
 ### Stage 1
 
@@ -233,9 +233,12 @@ int bad=s.clear_of(b);                                   // 0: nothing goes thro
 - **It remembers sides.** A rope that jumps right across a sail between two frames takes the sail with it.
 - **Say which side a thing is on where you know**, as for shrouds: 1 or -1, by the way (next row) x (next column) points. With 0 the longer part of it decides, and that can be wrong for a sail braced hard round.
 - `clear_of` gives how many places it could not put right. What is held does not yield, so a corner made fast on the wrong side of a shroud cannot be put right: move the corner.
-- `goes_through(s,b)` counts places cut, worked out another way, for any program's checks.
+- **For cloth in folds round a body**, a skirt or a coat, call `clear_of_limbs(b)` instead of `clear_of(b)`. It works out which part of a limb is outside from where it goes through, and carries the folds over it together. It does not notice a thing that jumps right through between two frames; a cloth solver does that. `clear_of` is for sails, sheets and thin tubes: it spoils cloth in folds.
+- `cuts_through(s,b)` counts places cut, worked out another way, for any program's checks.
 
-`spread_checks`: a sail braced round fifteen ways among eight shrouds and a stay was cut in six of them and is in none; a rope jumping 1.5 m through a sail; an arm out through its sleeve; a vest through a shirt in 153 places; and two sails through each other in 171. A sail of 425 points among nine ropes takes about 5 ms on one core of this cloud machine. Afterwards a second frame makes nothing new in memory.
+`spread_checks`: a sail braced round fifteen ways among eight shrouds and a stay was cut in six of them and is in none; a rope jumping 1.5 m through a sail; an arm out through its sleeve; a vest through a shirt in 153 places; two sails through each other in 171; and a hand and a knee through a folded skirt. A sail of 425 points among nine ropes takes about 5 ms on one core of this cloud machine. Afterwards a second frame makes nothing new in memory.
+
+On clothes from `keel-cloth`, on a figure walking in a gale (seven outfits, 40 frames each, measured once and not part of the checks), the middles of forearms and legs went through the cloth in 389 places before and 10 after. The ten are beside a waistband, which is held. Where a hand swings through a skirt the cloth is moved by up to 0.2 m, so a solver that pushes the skirt with the arm would look better.
 
 It is not a cloth solver: a dent takes no account of stretch, and the cloth's speed is not changed.
 

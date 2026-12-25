@@ -1,6 +1,6 @@
-// Checks that cloth is kept clear: spread.cap. goes_through() finds a bar in a cloth another way than clear_of() does.
+// Checks that cloth is kept clear: spread.cap. cuts_through() finds a bar in a cloth another way than clear_of() does.
 //   spread_checks            the checks          spread_checks short|long     only runs, for check.sh to weigh its memory
-int mm(int a){return a*MM_;}
+int mm(int a){return a*MM_SP;}
 int bend(int u,int most){return most*u*(1000-u)/250000;}                       // 0 to 1000 across, deepest in the middle
 // A square sail 8 m wide and 6 deep, laced along its head and held at its two lower corners. It bellies towards +z. The spar it hangs from is not one of its bars.
 Spread sail(int belly,int turn){Spread s=open_spread(25,17,false);set_sail(s,belly,turn);for(int j=0;j<25;j+=1){s.hold(j);}s.hold(16*25);s.hold(16*25+24);return s;}
@@ -21,21 +21,25 @@ int main(){
     List<Tainted> words_=args(1,8,16);if(words_.len()==1){int n=5;if(words_[0]=="long"){n=40;}Spread s=sail(900,500);Bars b=bars_();for(int i=0;i<n;i+=1){set_sail(s,900,500);b.again();rigging(b,300,2600);int _b=s.clear_of(b);}return 0;}
     Tester t=new Tester{passed:0,failed:0};
     int cut=0;int left=0;int bad=0;int worst=0;int near_=1<<40;
-    for(int turn=-700;turn<=700;turn+=100){Spread s=sail(900,turn);Bars b=bars_();rigging(b,300,2600);int was=goes_through(s,b);if(was>0){cut+=1;}int k=s.clear_of(b);int now=goes_through(s,b);bad+=k;left+=now;worst=f_most(worst,dent(s));near_=f_least(near_,nearest_mm100(s,b));
+    for(int turn=-700;turn<=700;turn+=100){Spread s=sail(900,turn);Bars b=bars_();rigging(b,300,2600);int was=cuts_through(s,b);if(was>0){cut+=1;}int k=s.clear_of(b);int now=cuts_through(s,b);bad+=k;left+=now;worst=f_most(worst,dent(s));near_=f_least(near_,nearest_mm100(s,b));
         println($"   braced {turn}: {was} places cut before, {now} after; {k} not put right; moved by up to {dent(s)} mm; nearest {nearest_mm100(s,b)} hundredths");}
     t.that(cut>=3&&left==0&&bad==0,$"a sail braced round fifteen ways cut the rigging in {cut} of them, and in none after; moved by up to {worst} mm");
     // A rope that crosses the whole sail between one frame and the next: it is on the side it was on, and carries the sail with it.
     Spread q=sail(600,0);Bars r=bars_();int one=r.thing(0);r.bar(one,mm(-6000),mm(-3500),mm(-400),mm(6000),mm(-3300),mm(-400),mm(12));int k1=q.clear_of(r);set_sail(q,600,0);r.again();one=r.thing(0);r.bar(one,mm(-6000),mm(-3500),mm(1100),mm(6000),mm(-3300),mm(1100),mm(12));int k2=q.clear_of(r);
-    int mid=q.x[(9*25+12)*3+2]/64;t.that(k1==0&&k2==0&&goes_through(q,r)==0&&mid>1100,$"a rope that jumps 1,500 mm through a sail in one frame takes the sail with it: its middle is at {mid} mm, before the rope at 1,100");
+    int mid=q.x[(9*25+12)*3+2]/64;t.that(k1==0&&k2==0&&cuts_through(q,r)==0&&mid>1100,$"a rope that jumps 1,500 mm through a sail in one frame takes the sail with it: its middle is at {mid} mm, before the rope at 1,100");
     // A sleeve, a tube of cloth 12 mm between points, with an arm in it that has come through one side; and the same arm bent.
     Spread e=open_spread(24,30,true);sleeve(e);Bars a=bars_();int arm=a.thing(0);a.bar(arm,0,mm(100),0,0,mm(-40),0,mm(38));a.bar(arm,0,mm(-40),0,mm(60),mm(-160),0,mm(38));a.bar(arm,mm(60),mm(-160),0,mm(-20),mm(-450),0,mm(34));int in_=nearest_mm100(e,a);int k3=e.clear_of(a);int now=nearest_mm100(e,a);
-    t.that(in_<-2000&&k3==0&&goes_through(e,a)==0&&now>=30,$"an arm {-in_} hundredths of a mm out through its sleeve is inside it again, {now} hundredths clear; {k3} not put right");
+    t.that(in_<-2000&&k3==0&&cuts_through(e,a)==0&&now>=30,$"an arm {-in_} hundredths of a mm out through its sleeve is inside it again, {now} hundredths clear; {k3} not put right");
     // A shirt over a vest that has come through it.
-    Spread vest=open_spread(24,30,true);sleeve(vest);for(int i=0;i<720;i+=1){int o=i*3;vest.x[o]=vest.x[o]*90/100+mm(f_least(i/24,10));vest.x[o+2]=vest.x[o+2]*90/100;}Spread shirt=open_spread(24,30,true);sleeve(shirt);Bars under=bars_();int _u=under.cloth(vest,0,64);int cuts=goes_through(shirt,under);int k4=shirt.clear_of(under);Bars over=bars_();int _o=over.cloth(shirt,0,64);
-    t.that(cuts>20&&k4==0&&goes_through(shirt,under)==0&&goes_through(vest,over)==0,$"a vest through a shirt in {cuts} places is under it everywhere, {k4} not put right");
+    Spread vest=open_spread(24,30,true);sleeve(vest);for(int i=0;i<720;i+=1){int o=i*3;vest.x[o]=vest.x[o]*90/100+mm(f_least(i/24,10));vest.x[o+2]=vest.x[o+2]*90/100;}Spread shirt=open_spread(24,30,true);sleeve(shirt);Bars under=bars_();int _u=under.cloth(vest,0,64);int cuts=cuts_through(shirt,under);int k4=shirt.clear_of(under);Bars over=bars_();int _o=over.cloth(shirt,0,64);
+    t.that(cuts>20&&k4==0&&cuts_through(shirt,under)==0&&cuts_through(vest,over)==0,$"a vest through a shirt in {cuts} places is under it everywhere, {k4} not put right");
     // Two sails that hang through one another.
-    Spread fore=sail(900,0);Spread main_=sail(1500,0);Bars f=bars_();int _f=f.cloth(fore,1,mm(3));int c1=0;for(int i=0;i<17;i+=1){for(int j=0;j<25;j+=1){int o=(i*25+j)*3+2;main_.x[o]=main_.x[o]-mm(250);}}c1=goes_through(main_,f);int k5=main_.clear_of(f);
-    t.that(c1>10&&k5==0&&goes_through(main_,f)==0,$"a sail through another in {c1} places is all on one side of it; {k5} not put right; moved by up to {dent(main_)} mm");
+    Spread fore=sail(900,0);Spread main_=sail(1500,0);Bars f=bars_();int _f=f.cloth(fore,1,mm(3));int c1=0;for(int i=0;i<17;i+=1){for(int j=0;j<25;j+=1){int o=(i*25+j)*3+2;main_.x[o]=main_.x[o]-mm(250);}}c1=cuts_through(main_,f);int k5=main_.clear_of(f);
+    t.that(c1>10&&k5==0&&cuts_through(main_,f)==0,$"a sail through another in {c1} places is all on one side of it; {k5} not put right; moved by up to {dent(main_)} mm");
+    // A skirt in twelve deep folds, with an arm through it from outside and a knee through it from inside. The hand and the leg are longer on their own sides.
+    Spread y=open_spread(96,30,true);for(int i=0;i<30;i+=1){for(int j=0;j<96;j+=1){int wide=mm(150+i*8)+mm(5+i)*turn_sin(16777216/8*(j%8),true)/1000;y.put(i*96+j,wide*turn_sin(16777216/96*j,true)/1000,mm(-i*25),wide*turn_sin(16777216/96*j,false)/1000);}}for(int j=0;j<96;j+=1){y.hold(j);}
+    Bars z=bars_();int hand=z.thing(0);z.bar(hand,mm(420),mm(150),mm(20),mm(380),mm(-150),mm(20),mm(40));z.bar(hand,mm(380),mm(-150),mm(20),mm(200),mm(-330),mm(60),mm(32));int leg=z.thing(0);z.bar(leg,mm(-60),mm(-20),mm(-60),mm(-330),mm(-360),mm(-60),mm(60));z.bar(leg,mm(-330),mm(-360),mm(-60),mm(-90),mm(-800),mm(-60),mm(45));
+    int c2=cuts_through(y,z);int k7=y.clear_of_limbs(z);t.that(c2>=3&&k7==0&&cuts_through(y,z)==0,$"a hand and a knee through a folded skirt in {c2} places go through it nowhere after, {k7} not put right; moved by up to {dent(y)} mm");
     // Nothing near it, nothing done.
     Spread w=sail(900,0);List<int> was_=new List<int>();for(int i=0;i<w.x.len();i+=1){was_.push(w.x[i]);}Bars far=bars_();int ff=far.thing(0);far.bar(ff,mm(-5000),mm(-3000),mm(-800),mm(5000),mm(-3000),mm(-800),mm(20));int k6=w.clear_of(far);bool same=true;for(int i=0;i<w.x.len();i+=1){if(w.x[i]!=was_[i]){same=false;}}t.that(same&&k6==0,"cloth that is already clear is not touched, to the last bit");
     println($"{t.passed} passed, {t.failed} failed");if(t.failed>0){return 1;}return 0;}
