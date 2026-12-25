@@ -31,15 +31,19 @@ Wish closed_on_(int size,int stout,Wish asked,Held t,At_ wrist,int side){Bones b
             if(on[f]<1&&w.n[knuckle(f)]<90*16){w.n[knuckle(f)]=w.n[knuckle(f)]+15;more=true;}if(on[f]<2&&w.n[middle(f)]<104*16){w.n[middle(f)]=w.n[middle(f)]+17;more=true;}if(on[f]<3&&w.n[end_(f)]<70*16){w.n[end_(f)]=w.n[end_(f)]+11;more=true;}}
         if(!more){break;}}
     bool any=false;for(int f=0;f<4;f+=1){if(on[f]>0){any=true;continue;}for(int j=knuckle(f);j<=end_(f);j+=1){w.n[j]=asked.n[j];}}if(!any){return asked;}
-    Wish best=w;int score=-1000;for(int lift=20;lift<=52;lift+=8){Wish u=w.again_();u.thumb(-10,lift,4,4);bool near=false;bool far=false;bool met=false;
-        for(int step=0;step<120;step+=1){Laid l=lies_(b,u);if(off_held_(b,l,1,t,wrist,side)<0||off_held_(b,l,2,t,wrist,side)<0){near=true;met=true;}bool end=off_held_(b,l,3,t,wrist,side)<0;if(end){met=true;}if(end||thumb_on_finger_(b,l)){near=true;far=true;}
-            if(!near&&u.n[THUMB_SWING]<46*16){u.n[THUMB_SWING]=u.n[THUMB_SWING]+8;}if(!near&&u.n[THUMB_MID]<46*16){u.n[THUMB_MID]=u.n[THUMB_MID]+7;}if(!far&&u.n[THUMB_END]<66*16){u.n[THUMB_END]=u.n[THUMB_END]+9;}else{break;}}
-        int m=u.n[THUMB_SWING]/16*2+u.n[THUMB_MID]/16-lift/4;if(met&&m>score){score=m;best=u;}}
-    if(score== -1000){for(int j=THUMB_SWING;j<=THUMB_END;j+=1){best.n[j]=asked.n[j];}}return best;}
+    // The thumb comes round from the other side. Of all the ways it can lie, the best has its tip on what is held, by the tips of the first two fingers, and little bend.
+    List<int> at_=new List<int>();at_.push(18);at_.push(24);at_.push(23);at_.push(32);int score=1<<30;
+    for(int fine=0;fine<3;fine+=1){List<int> mid=new List<int>();for(int k=0;k<4;k+=1){mid.push(at_[k]);}int most=81;if(fine==0){most=9*8*5*5;}
+        for(int n=0;n<most;n+=1){int swing=0;int lift=0;int bend=0;int end=0;if(fine==0){swing=n%9*7-10;lift=n/9%8*8-4;bend=n/72%5*11;end=n/360*16;}else{int by=5-fine*2;swing=mid[0]+(n%3-1)*by;lift=mid[1]+(n/3%3-1)*by;bend=mid[2]+(n/9%3-1)*by;end=mid[3]+(n/27-1)*by*2;}
+            Wish u=w.again_();u.thumb(m_clamp(swing,-10,46),m_clamp(lift,-4,52),m_clamp(bend,0,46),m_clamp(end,0,66));int bad=thumb_lies_(b,lies_(b,u),t,wrist,side)+m_max(bend,0)*2/3+m_max(end,0)/3;if(bad<score){score=bad;at_.clear();at_.push(swing);at_.push(lift);at_.push(bend);at_.push(end);}}}
+    return w.thumb(m_clamp(at_[0],-10,46),m_clamp(at_[1],-4,52),m_clamp(at_[2],0,46),m_clamp(at_[3],0,66));}
+// How badly a thumb lies, about in millimetres: what it is inside of, how far its tip is from what is held, and how far from the tips of the first two fingers.
+int thumb_lies_(Bones b,Laid l,Held t,At_ wrist,int side){int in_=0;int off=0;for(int p=1;p<=3;p+=1){off=off_held_(b,l,p,t,wrist,side);in_+=m_max(-off-PER_MM/2,0);}
+    int bad=(in_*6+m_max(off,0)*8)/PER_MM;P3 e=b.tip(l,0);bad+=m_min(q_to(v_len(v_sub(e,b.tip(l,1))),1000),q_to(v_len(v_sub(e,b.tip(l,2))),1000));
+    P3 a=l.at_[3].o;for(int f=0;f<4;f+=1){for(int k=1;k<3;k+=1){int p=piece(f,k);P3 o=l.at_[p].o;Near_ n=nearest_(a,v_on(a,l.at_[3].y,-b.long_[3]),o,v_on(o,l.at_[p].y,-b.long_[p]));bad+=q_to(m_max(b.thick[3]+b.thick[p]-v_len(v_sub(n.p,n.q)),0),1000)*6;}}return bad;}
 Laid lies_(Bones b,Wish w){Laid l=laid_out();List<int> q=new List<int>();for(int j=0;j<BENDS;j+=1){q.push(deg_(1)*w.n[j]/16);}b.lay(l,q);return l;}
 // How far a bone's skin is from what is held, 1/32 mm; below nought they overlap.
 int off_held_(Bones b,Laid l,int p,Held t,At_ wrist,int side){Seat_ s=l.at_[p];int best=1<<30;for(int i=0;i<=6;i+=1){best=m_min(best,t.off(place_in(v_on(s.o,s.y,-b.long_[p]*i/6),wrist,side)));}return best-kept_(b.thick[p]);}
-bool thumb_on_finger_(Bones b,Laid l){P3 a=l.at_[3].o;P3 e=v_on(a,l.at_[3].y,-b.long_[3]);for(int f=0;f<2;f+=1){for(int k=0;k<3;k+=1){int p=piece(f,k);P3 o=l.at_[p].o;Near_ n=nearest_(a,e,o,v_on(o,l.at_[p].y,-b.long_[p]));if(v_len(v_sub(n.p,n.q))<b.thick[3]+b.thick[p]){return true;}}}return false;}
 // Creases, wrinkles and the fine net of furrows, pressed into skin moulded `finely`. The three numbers given back for every corner are how
 // red, how far round to the palm and how dark the hands' own library has it, and the skin's tags are then the plain ones.
 export List<int> creases_in(Cast m,Rig r,int i,int seed){Fleshed s=r.wears[i];s.p.seed=seed;P3 on=wrist_way_(r,i);List<int> plain=new List<int>();for(int v=0;v<m.near.len();v+=1){int n=m.near[v];int was=n%HAND_BONE;int own=0;if(was==40+i&&dot_(less(p3(m.f.pos[v*3],m.f.pos[v*3+1],m.f.pos[v*3+2]),r.hand[i].o),on)>0){was=46+i;}if(was==46+i){own=300+m_max(n/HAND_BONE-1,0);}plain.push(was);m.near[v]=own;}      // what the arm lends the hand below the wrist is hand
