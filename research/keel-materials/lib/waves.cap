@@ -4,6 +4,7 @@
 //   bolt_snaps(qn(12,10))                                       and before the bolt breaks: the whole swing, one way to the other, over what the joint bears
 //   Working w=new_working();w.sea(4400000,qn(3,10));            a year of waves, the worst of them 0.3 of what the joint bears each way
 //   w.used()                                                    how much of its life is gone, 1 when it fails
+//   w.rust=f.rusted();w.salt=true;                              the bolt has rusted so deep, thousandths of a millimetre, and is wet with sea water: it tires sooner. Neither unless told
 //
 // Loads are shares of what the joint bears once, from bears in ageing.cap: as it weakens the same waves are a greater share. Any argument from -1,000,000 to 1,000,000 is safe; nothing is allocated once made. Needs real.cap and load.cap.
 //
@@ -12,16 +13,21 @@
 const int LN_TEN=618095479;
 export int wood_gives(int greatest,int least){int f=q_clamp(greatest,0,Q_ONE);int l=q_clamp(least,-f,f);if(f>=Q_ONE){return Q_ONE;}if(f<=0||f-l<qn(4,10)){return FULL;}int r=q_div(l,f);int slope=q_div(Q_ONE-r,6*(2*Q_ONE-r));if(slope<=0){return FULL;}return up(q_min(q_mul(q_min(q_div(Q_ONE-f,slope),q_int(12)),LN_TEN),LN_FULL));}
 // THE BOLT. Steel tires sooner than that under light loads. Dowels of 16 mm between pine and concrete (https://www.redalyc.org/journal/485/48564116007/html/), let down to a tenth each time: at 0.6 of their strength they lasted 0.143 as long as at 0.4, and at 0.8 only 0.026. That is as the fourth power of the swing, as steel goes. How long in all
-// is only bounded there: under 100,000 at 0.6, and that bound is used, so this is THE LONGEST IT IS LIKELY TO BE. One at 0.2 was still whole after 7 million. ASSUMED for a ship's iron bolt, bright: rust makes it far worse. No swing is so small that it does nothing.
+// is only bounded there: under 100,000 at 0.6, and that bound is used, so this is THE LONGEST IT IS LIKELY TO BE. One at 0.2 was still whole after 7 million. ASSUMED for a ship's iron bolt, bright: for rust see bolt_rusty. No swing is so small that it does nothing.
 export int bolt_snaps(int swing){int s=q_max(swing,0);if(s<=0){return FULL;}return q_max(up(q_min(2319804419-4*lg(s),LN_FULL)),Q_ONE);}
+// RUST makes it tire sooner, for cracks start in the pits. Of old bridges, steel and wrought iron (https://core.ac.uk/download/401581495.pdf): tests of steel rusted beforehand and worked in water, or only worked in it, bore 0.61 as much at 10 million times as bright steel in air, from 0.53 to 0.70. The rule made from them has nothing lost at 10,000 times,
+// and the share go as the power -0.072 of the times from there to 10 million; from there on it keeps to 0.61 of the line used here. In life: some 3 times sooner at a million, and 7.3 at the most. SALT WATER: 3 times sooner at the least, however few the times (rules for ships and rigs, the link under THE SEA).
+// It comes on early. Thin steel in the open air had lost 30% at 10 million times in 2 years, and 36% in 5, with next to no weight gone (https://komunikacie.uniza.sk/pdfs/csl/2006/04/08.pdf). How deep the rust was is not said there: that all the harm is done by a twentieth of a millimetre, and comes on evenly till then, is ASSUMED.
+export const int ROUGHENED=13421772800;                                         // 50 thousandths of a millimetre
+export int bolt_rusty(int swing,int rust,bool salt){int s=q_max(swing,0);if(s<=0){return FULL;}int l=q_max(2319804419-4*lg(s),0);int lost=q_mul(q_clamp(q_mul(l-2472381918,60022835),0,534034494),q_div(q_clamp(rust,0,ROUGHENED),ROUGHENED));if(salt){lost=q_max(lost,294906491);}return q_max(up(q_min(l-lost,LN_FULL)),Q_ONE);}
 // THE SEA. Ships of today meet some 100 million waves in 20 to 25 years (https://safety4sea.com/wp-content/uploads/2016/06/Fatigue_Guide_e-Mar18.pdf): so many in a year always at sea. A ship under sail is at sea far less, and meets shorter ones.
 export const int SEA_YEAR=4400000;
-export struct Working { int wood;int bolt;                                       // the share of its life gone in each way, in millionths, for one wave uses very little
+export struct Working { int rust;bool salt;int wood;int bolt;                                       // the share of its life gone in each way, in millionths, for one wave uses very little
     // So many waves alike, a count and not a real.
-    void waves(int many,int greatest,int least){if(many<=0){return;}int n=lg(q_int(q_min(many,1000000000)))+MILLION;int a=wood_gives(greatest,least);if(a<FULL){self.wood=q_min(self.wood+q_min(up(n-lg(a)),FULL/4),FULL/4);}int b=bolt_snaps(greatest-least);if(b<FULL){self.bolt=q_min(self.bolt+q_min(up(n-lg(b)),FULL/4),FULL/4);}}
+    void waves(int many,int greatest,int least){if(many<=0){return;}int n=lg(q_int(q_min(many,1000000000)))+MILLION;int a=wood_gives(greatest,least);if(a<FULL){self.wood=q_min(self.wood+q_min(up(n-lg(a)),FULL/4),FULL/4);}int b=bolt_rusty(greatest-least,self.rust,self.salt);if(b<FULL){self.bolt=q_min(self.bolt+q_min(up(n-lg(b)),FULL/4),FULL/4);}}
     // So many waves of every size, each way alike: few great and many small, falling away evenly on a logarithm, as rules for ships take them; worst is the one met once in 100 million. In forty steps.
     void sea(int many,int worst){int m=q_min(many,1000000000);int w=q_clamp(worst,0,q_int(1000));if(m<=0||w<=0){return;}int gone=Q_ONE;int n=lg(q_int(m))+MILLION;for(int i=1;i<=40;i+=1){int next=up(-4944763835/40*i);int share=gone-next;gone=next;int top=w/80*(2*i-1);
-        if(share>0){int l=n+lg(share);int a=wood_gives(top,-top);if(a<FULL){self.wood=q_min(self.wood+q_min(up(l-lg(a)),FULL/4),FULL/4);}int b=bolt_snaps(2*top);if(b<FULL){self.bolt=q_min(self.bolt+q_min(up(l-lg(b)),FULL/4),FULL/4);}}}}
+        if(share>0){int l=n+lg(share);int a=wood_gives(top,-top);if(a<FULL){self.wood=q_min(self.wood+q_min(up(l-lg(a)),FULL/4),FULL/4);}int b=bolt_rusty(2*top,self.rust,self.salt);if(b<FULL){self.bolt=q_min(self.bolt+q_min(up(l-lg(b)),FULL/4),FULL/4);}}}}
     int used(){return (self.wood+self.bolt)/1000000;}                          // Miner's rule: shares add up. It fails at 1
 }
-export Working new_working(){return new Working{wood:0,bolt:0};}
+export Working new_working(){return new Working{rust:0,salt:false,wood:0,bolt:0};}

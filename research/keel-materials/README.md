@@ -826,8 +826,44 @@ It is nearly always the bolt that breaks, not the wood. How hard she is driven c
 - **How loose the joint works was not found measured,** so this says when it fails and not how much play it has before. What there is: joints at 0.6 of their strength were [two fifths softer](https://www.redalyc.org/journal/485/48564116007/html/) just before they failed, and at 0.4 no softer than new; a 12 mm dowel keeps some [0.2 mm of play](https://api.repository.cam.ac.uk/server/api/core/bitstreams/9d0980e6-156c-4102-8292-088529c6b044/content) after one load of 0.4. Play can be given to a `Row` of stage 4v by hand.
 - **The bolt's life is the longest it is likely to be.** The tests as read give only that all at 0.6 failed before 100,000 times; that bound is used as if it were the life.
 - **ASSUMED:** a ship's iron bolt tires as those steel dowels did, and pushed both ways as when pushed one, by its whole swing; damage adds up in any order (Miner); 4.4 million waves in a year always at sea, which is for [ships of today](https://safety4sea.com/wp-content/uploads/2016/06/Fatigue_Guide_e-Mar18.pdf), and far more than a sailing ship on day trips would meet.
-- **Left out, and it matters:** rust. Pits in a bolt start cracks, and wet salt makes steel tire far faster. Rust here only thins it. Also bolts loose in their holes, which are struck and not pushed.
+- **The years above are for a bolt that tires as if it were bright,** and rust only thins it. Stage 4x puts that right, and they come out much shorter. Left out still: bolts loose in their holes, which are struck and not pushed.
 - **What load a real ship's waves put on one bolt is not here.** That is for the ship physics to say.
+- **Not for deciding whether a real ship is fit for sea.**
+
+## Stage 4x: a rusty bolt worked by the waves (`bolt_rusty` in `lib/waves.cap`)
+
+Cracks start in the pits that rust leaves, so a rusty bolt breaks sooner than one that is only thinner. Give a `Working` the depth of the rust (`w.rust=f.rusted()`) and whether the bolt is wet with sea water (`w.salt=true`). Without them it works as in stage 4w.
+
+**The rule** is one made for [old bridges of steel and wrought iron](https://core.ac.uk/download/401581495.pdf), from tests of steel in water, some of it rusted beforehand. Nothing is lost at 10,000 loads, and two fifths of the strength at 10 million. In life that is some 3 times sooner at a million loads, and 7 times at the most. In salt water it is 3 times sooner at the least, as [rules for ships and rigs](https://ww2.eagle.org/content/dam/eagle/rules-and-guides/archives/offshore/115_fatigueassessmentofoffshorestructures/Fatigue_Guide_e-Mar18.pdf) have it.
+
+What rusted steel bears, over bright. None of these was used to set the rule:
+
+| | Loads | Measured | This says |
+|---|---|---|---|
+| [Plain steel, 10 to 20 years in the open air](https://publica.fraunhofer.de/handle/publica/289724) | not given | 0.60 to 0.70 | 0.61 to 0.68 |
+| [Thin steel, 5 years in the open air](https://komunikacie.uniza.sk/pdfs/csl/2006/04/08.pdf) | 10 million | 0.64 | 0.61 |
+| [Plain bars out of old concrete](https://www.sciencedirect.com/science/article/abs/pii/S0950061817313144), lightly rusted | 2 million | 0.82 | 0.68 |
+| The same, middling | 2 million | 0.72 | 0.68 |
+| [Bolted plates, a month of salt baths](https://gruppofrattura.it/pdf/fig/numero43/103) | 2 million | 0.82 | 0.68 |
+| [Smooth plate, a year of salt spray](https://elib.dlr.de/215898/1/s40194-025-02043-0.pdf) | 2 million | **0.43** | 0.68 |
+
+The last is a miss, and on the unsafe side: smooth steel eaten by salt for a year lost far more than this says.
+
+**The jarrah joint of stage 4w,** years until it fails: bolt as if bright, then rusty, then rusty and wet with sea water.
+
+| Worst wave | Kept dry: at sea a tenth of the year | a third | always | Under a leaking seam: a tenth | a third | always |
+|---|---|---|---|---|---|---|
+| 0.2 | over 100, whichever | over 100, whichever | over 100, 51, 48 | 56, 49, 48 | 49, 39, 39 | 43, 26, 26 |
+| 0.3 | over 100, over 100, 98 | over 100, 41, 37 | 46, 22, 16 | 46, 38, 37 | 39, 22, 22 | 28, 10, 10 |
+| 0.4 | over 100, 48, 41 | 44, 23, 15 | 15, 12, 5 | 39, 26, 25 | 27, 11, 11 | 13, 5, 4 |
+| 0.5 | 59, 29, 20 | 19, 14, 7 | 7, 6, 3 | 31, 17, 15 | 15, 7, 6 | 6, 3, 2 |
+
+"Dry" is free of leaks and not bone dry: damp air alone rusts the bolt slowly, for jarrah is sour.
+
+- **ASSUMED: rust a twentieth of a millimetre deep does all the harm,** coming on evenly till then. That thin steel lost 30% in its first 2 years and only 36% in 5, with next to no weight gone, so it comes early; how deep the rust was is not said. Under a leak that depth is reached in 1.3 years, and three times as deep or a third moves the years by one at most. In the dry it takes 24 years, and matters: for a worst wave of 0.4 and a third of the year at sea, 16, 23 or 33 years.
+- **ASSUMED:** the harm is the same share for a bolt in timber as for plain bars and plates; it is added to the bright bolt's life of stage 4w, which is the longest it is likely to be.
+- **Sea water here only makes the bolt tire sooner.** It would rust it faster too, and slow the rot; both can be given to a `Fastened` (stage 4u), and are not in the table.
+- **Left out:** zinc on the bolt, which would put all this off; one deep pit worse than the rest; bolts loose in their holes.
 - **Not for deciding whether a real ship is fit for sea.**
 
 ## Stage 5: marks to be drawn (`lib/marks.cap`), and a demonstration
