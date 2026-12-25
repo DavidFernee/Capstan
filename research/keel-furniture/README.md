@@ -64,7 +64,7 @@ These are the [materials library's](../keel-materials/README.md) figures. Walnut
 
 ## Egypt and Palestine, about 1917
 
-Fifty pieces for the houses, cafes, offices, wards, schools, shops and camps of the Middle Eastern campaign, asked for in the same way, two kinds of room to put them in, and open country.
+Fifty-six pieces for the houses, cafes, offices, wards, schools, shops, camps and horse lines of the Middle Eastern campaign, asked for in the same way, two kinds of room to put them in, and open country.
 
 ```java
 Room r = stone_room(dimensions(5200, 3300, 4600), FLOOR_FLAGS, 0xE6DECD);      // limewash, barred windows; or FLOOR_EARTH
@@ -81,17 +81,20 @@ println(roorkhee_chair().piece().rests);                                        
 | Cafes and hotels | `bentwood_chair` `terrace_table` `coffee_house_bench` `coffee_house_shelves` `wicker_armchair` `upright_piano` |
 | Offices and camps | `ottoman_desk` `pigeonholes` `bentwood_armchair` `hurricane_lamp` `roorkhee_chair` `camp_table` `trestle_table` `camp_bed` `ammunition_box` |
 | In the field | `campaign_chair` `packing_case` `covered_box` `dug_table` `bivouac_sheet` `camel_tank` `canvas_bucket` `dixie`, and a `mug(rgb)` |
+| Horse lines and signals | `field_forge` `anvil` `horse_trough` `troopers_saddle` `heliograph` `field_telephone` |
 | Wards | `iron_bedstead` `stretcher` `stretcher_trestle` `washstand` `bedside_box` `ward_screen` |
 | Schools and shops | `school_form` `schoolmasters_table` `school_desk` `blackboard` `shop_counter` `grain_sack` |
 | Of palm rib | `palm_crate` `palm_bed` |
 
 ![A Light Horse camp](images/light-horse-camp.jpg)
 
+![Horse lines: a forge, an anvil, a trough, a saddle, a heliograph and a telephone](images/horse-lines.jpg)
+
 **The round table is dug, not built.** At Shellal in May 1917, five months before the charge at Beersheba, a trooper of the 3rd Light Horse Regiment wrote "Note round table" on a photograph of four men at their evening meal. They sit on the ground with their legs in a ring dug round it, and the table is the earth left standing in the middle. `dug_table()` is that. Stand it at minus its height and its rim is flush with the floor; ask for it broader than three metres and it is the ground of a whole scene.
 
 ![A hotel terrace in Cairo](images/hotel-terrace.jpg)
 
-**Every piece says how far to trust it.** Thirteen take their size from a recorded object, three more in part; sixteen are drawn from photographs, most of them taken in Egypt and Palestine between 1903 and 1918; eleven follow a description of the kind; seven are supposed outright. [PERIOD.md](PERIOD.md) lists each with its source. The rooms are supposed throughout.
+**Every piece says how far to trust it.** Fourteen take their size from a recorded object, four more in part; twenty are drawn from photographs, most of them taken in Egypt and Palestine between 1903 and 1918; eleven follow a description of the kind; seven are supposed outright. [PERIOD.md](PERIOD.md) lists each with its source. The rooms are supposed throughout.
 
 `.in_style()` does nothing to these, and `.of_wood()` changes only what is plain timber. Pieces of shell, metal, clay or palm give no weight and no strength, and nor does `upright_piano()`. `open_piano()` shows the works of the same piano, and [it can be dropped from a third floor](PERIOD.md#dropping-it).
 
@@ -151,7 +154,7 @@ The C back end draws the same pictures, bit for bit, about three times faster. T
 ## What is not true of it
 
 - **Colours, ring widths, pores and flecks are by eye.** No board was measured.
-- **Only the sixteen pieces marked PHOTOGRAPHED, and the bedstead, have been compared with a photograph,** and by eye. The rooms are plain, and the window looks out on plain brightness.
+- **Only the twenty-one pieces drawn from photographs, and the bedstead, have been compared with a photograph,** and by eye. The rooms are plain, and the window looks out on plain brightness.
 - Joints are not cut: parts run into each other. `weight()` counts the timber in a joint twice, and leaves out coverings and metal.
 - Cloth is drawn, not simulated: cushions do not dent, and nothing opens.
 - Light through a clear window, glass and caustics are left out. Smoothing takes out some true detail in shadows and leaves patches where few samples agree, plainly in the floor's glare in the sitting and dining rooms. More samples lessen both.

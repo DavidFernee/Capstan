@@ -1,6 +1,6 @@
 # Egypt and Palestine, about 1917: what each piece rests on
 
-`lib/levant.cap`, `lib/stations.cap` and `lib/camp.cap` make fifty pieces for the houses, cafes, offices and camps of the campaign. Each carries its own account in `piece().rests`, which begins with one of four words:
+`lib/levant.cap`, `lib/stations.cap`, `lib/camp.cap` and `lib/horselines.cap` make fifty-six pieces for the houses, cafes, offices, camps and horse lines of the campaign. Each carries its own account in `piece().rests`, which begins with one of four words:
 
 - **MEASURED**: the size is that recorded for a real object, of the time or earlier.
 - **PHOTOGRAPHED**: drawn from a photograph of the place and time, looked at closely. Its size is judged by eye from the people beside it.
@@ -68,6 +68,22 @@ A piece made to another size says `NOT AS RECORDED` first.
 | `campaign_chair()` | In part measured: a canvas back 34.5 x 41.5 cm on uprights 58.4 cm long. The seat and legs do not survive and are supposed | C. B. B. White's folding chair, Gallipoli: [AWM C974493](https://www.awm.gov.au/collection/C974493) |
 | `canvas_bucket()` | Described: green canvas, a tarred rope through brass eyelets. Size supposed | Australian Light Horse, 1917: [AWM REL22201.009](https://www.awm.gov.au/collection/C268417) |
 | `dixie()` | Described: three gallons, a pan and a lid that serves as a dish; oval. It is drawn to hold three gallons, and a check measures it. Proportions supposed | [Australian Army Museum of WA](https://collectionswa.net.au/items/41558445-96f6-42aa-8f2d-4a23d2e03e80); the oval, [AWM C1221259](https://awm.gov.au/collection/C1221259) |
+
+### The horse lines and the signallers
+
+![Horse lines](images/horse-lines.jpg)
+
+![The field telephone and the saddle](images/telephone-and-saddle.jpg)
+
+| Piece | Standing | Source |
+|---|---|---|
+| `field_forge()` `anvil()` | Photographed: blacksmiths of the 9th Light Horse in the Jordan Valley. A round hearth on pipe legs, a wind shield, a blower worked by a long handle; an anvil on a tree trunk. Sizes judged by eye. The anvil's shape is the common London one, and the shoe on it is supposed | [AWM P00812.012](https://www.awm.gov.au/collection/C50433). Its caption says 1916, which is earlier than the regiment is likely to have been there |
+| `horse_trough()` | Photographed: Palestine, about 1916, from a distance. Long, dark, raised on many feet. The painted boards and canvas lining are supposed | [AWM J01217](https://www.awm.gov.au/collection/C283040), captioned as portable horse troughs |
+| `heliograph()` | Photographed: a signaller of the 1st Light Horse Regiment at Beersheba. Mirrors 125 mm and a stand about 1.2 m high are measured, but on a Mark V of 1940. Its mahogany is drawn as teak; small parts supposed | [AWM P00228.060](https://www.awm.gov.au/collection/C45287); [Victorian Collections](https://victoriancollections.net.au/items/67e3ac52fc309446c57e860b) |
+| `field_telephone()` | Measured: 340 x 200 x 155 mm, a German set of 1915. One of about that year was taken at Beersheba on 31 October 1917; that record gives no size. The two sets may not be the same model | [Radio Museum, Moscow](https://rkk-museum.ru/vitr_all/exhibits/711_e.shtml); [AWM RELAWM00435A](https://www.awm.gov.au/collection/C166049) |
+| `troopers_saddle()` | Photographed: the 1912 Universal Pattern saddle with its wallets. No size is recorded: judged by eye. The stand is supposed. For a saddle fitted to a horse, see `research/keel-tack` (#1233) | [AWM REL30045.004](https://www.awm.gov.au/collection/C991152) |
+
+The picture is supposed as a whole: no photograph shows these things together. The coals do not glow: they are only painted red.
 
 **The camp picture is supposed as a whole.** The pit, the sheets, the case and the tank are each from a photograph, but not all from one; and White served at Gallipoli and in France, so his table and chair stand in for some other officer's.
 
