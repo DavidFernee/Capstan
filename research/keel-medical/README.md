@@ -1006,6 +1006,38 @@ reached.
 on one branch, which CWE-252 counts as ignoring part of a result. The branch that drops a field is exactly where a
 shortfall goes missing from a report, so the comparison is a named helper taking both, which reads both.
 
+### The upper limb, and a caveat that has to travel with the number
+
+The clinic began with the lower limb, where the task figures and the norms are about the same axis and the
+comparison is an equality. Kawai and colleagues (2025) measured healthy adults doing six seated tasks, which brings
+in washing, eating and drinking: elbow flexion peaked at 122.3° washing the face and 127.9° washing the back of the
+head, and forearm pronation reached 68.9° washing the top of the head. Those go straight against the elbow and
+forearm norms the table already holds.
+
+The shoulder does not. What that study reports is *thoracohumeral elevation* — the arm raised in whatever plane the
+task happens to use — and the range table holds flexion and abduction, which are two particular planes. Setting
+105° of elevation against a shoulder's abduction figure says roughly the right thing and does not say it exactly.
+
+The choice was to leave the shoulder out of the clinic or to let it in with a caveat, and a report that cannot
+speak about shoulders is worse than one that speaks about them with a caveat attached — **provided the caveat
+travels with the number**. So it is a field, not a comment in the source: every task carries whether its figure is
+plane-matched, the report carries it through, and a shoulder line says so where it is read. A caveat written only
+in a comment protects the author and not the reader.
+
+That field also fixed a test that had been passing vacuously. `Task` already carried a flag saying the task was a
+lower-limb one, and the test asserted it of every task — which was true of all twelve and therefore checked
+nothing, for as long as there was nothing else in the list. The moment the upper limb arrived that assertion
+failed, which is the only reason anybody looked at it. The test now counts both kinds of each flag, so neither can
+go back to being true of everything unnoticed.
+
+### What the task list is for
+
+An elbow stiff at 125° is 19.6° below the norm for a man of forty, which sounds like very little. What it costs is
+specific: he can wash his face and eat with a spoon, and he cannot reach the back of his own head. That last is the
+complaint people actually bring to a clinic, and the 19.6° figure does not contain it. This is the whole argument
+for the task list — a shortfall reads as nothing until it is set against the one task that wants the part of the
+range that is missing.
+
 ### Nothing measured and nothing published is not a finding
 
 The range table stops at sixty-nine, because the population Soucie and colleagues measured stopped there, and past

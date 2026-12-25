@@ -15,28 +15,49 @@
 // These are small studies of people without complaints, and the same task done another way wants a different angle:
 // somebody who sits down with the leg swung out to the side needs less knee than somebody who sits square. So a
 // figure here is what the task took in those studies, not a threshold anybody has to clear.
-export struct Task { string name;Movement wants;int needs;bool lower_; }
-export Task task_(string name,Movement wants,int needs,bool lower_){
-    return new Task{name:name,wants:wants,needs:needs,lower_:lower_};
+export struct Task { string name;Movement wants;int needs;bool lower_;bool plane_; }
+export Task task_(string name,Movement wants,int needs,bool lower_,bool plane_){
+    return new Task{name:name,wants:wants,needs:needs,lower_:lower_,plane_:plane_};
 }
+// plane_ false says the published figure was measured about a different axis from the norm it is set against here,
+// so the comparison is indicative and not an equality. It is set on the shoulder tasks below and the reason is given
+// with them. A flag like this earns its keep only if something reads it, so the report carries it through and the
+// tests check that both kinds exist; a field that is true of every row checks nothing, which is what lower_ was
+// until the upper limb arrived.
 export List<Task> daily_tasks(){
     List<Task> t=new List<Task>();
-    t.push(task_("walk on the level",Movement.KneeBend,670,true));
-    t.push(task_("walk on the level",Movement.HipForward,490,true));
-    t.push(task_("climb stairs",Movement.KneeBend,830,true));
-    t.push(task_("climb stairs",Movement.HipForward,680,true));
-    t.push(task_("go down stairs",Movement.KneeBend,900,true));
-    t.push(task_("sit down in a chair",Movement.KneeBend,930,true));
-    t.push(task_("rise from a chair",Movement.KneeBend,950,true));
-    t.push(task_("rise from a chair",Movement.HipForward,1030,true));
-    t.push(task_("tie a shoelace",Movement.KneeBend,1060,true));
-    t.push(task_("tie a shoelace",Movement.HipForward,1260,true));
-    t.push(task_("squat down",Movement.HipForward,1200,true));
-    t.push(task_("get into a bath",Movement.KneeBend,1350,true));
+    t.push(task_("walk on the level",Movement.KneeBend,670,true,true));
+    t.push(task_("walk on the level",Movement.HipForward,490,true,true));
+    t.push(task_("climb stairs",Movement.KneeBend,830,true,true));
+    t.push(task_("climb stairs",Movement.HipForward,680,true,true));
+    t.push(task_("go down stairs",Movement.KneeBend,900,true,true));
+    t.push(task_("sit down in a chair",Movement.KneeBend,930,true,true));
+    t.push(task_("rise from a chair",Movement.KneeBend,950,true,true));
+    t.push(task_("rise from a chair",Movement.HipForward,1030,true,true));
+    t.push(task_("tie a shoelace",Movement.KneeBend,1060,true,true));
+    t.push(task_("tie a shoelace",Movement.HipForward,1260,true,true));
+    t.push(task_("squat down",Movement.HipForward,1200,true,true));
+    t.push(task_("get into a bath",Movement.KneeBend,1350,true,true));
+    // The upper limb, from Kawai and colleagues (2025), who measured twenty-odd healthy adults doing six seated
+    // tasks. The elbow and forearm figures are set against norms about the same axis, so those comparisons are
+    // exact. The shoulder figures are not: what that study reports is thoracohumeral elevation, which is the arm
+    // raised in whatever plane the task happens to use, and it is neither the flexion nor the abduction the range
+    // table holds. Setting 105 degrees of elevation against a shoulder's abduction figure says roughly the right
+    // thing and does not say it exactly, so it is marked and the report says so. The alternative was to leave the
+    // shoulder out of the clinic altogether, and a report that cannot speak about shoulders is worse than one that
+    // speaks about them with a caveat attached - provided the caveat travels with the number, which is why it is a
+    // field and not a comment.
+    t.push(task_("wash your face",Movement.ElbowBend,1223,false,true));
+    t.push(task_("wash the top of your head",Movement.ElbowBend,1223,false,true));
+    t.push(task_("wash the top of your head",Movement.ArmOut,994,false,false));
+    t.push(task_("wash the top of your head",Movement.PalmDown,689,false,true));
+    t.push(task_("wash the back of your head",Movement.ElbowBend,1279,false,true));
+    t.push(task_("wash the back of your head",Movement.ArmOut,1050,false,false));
+    t.push(task_("wash the back of your head",Movement.PalmDown,569,false,true));
+    t.push(task_("eat with a spoon",Movement.ElbowBend,1214,false,true));
+    t.push(task_("eat with a spoon",Movement.ArmOut,497,false,false));
     return t;
 }
-// What this person has of a movement: what they were measured at, where a measurement was taken, and otherwise the
-// published norm for their age and sex. A clinic measures a few joints and not thirty-two.
 export struct Reading { Movement what;int got; }
 export Reading reading(Movement what,int got){return new Reading{what:what,got:got};}
 export int? holds_(List<Reading> ms,Movement m,bool woman,GrownUp age){
@@ -66,7 +87,7 @@ export Against against_norm(List<Reading> ms,Movement m,bool woman,GrownUp age){
 // over sixty-nine - for whom the range table rightly gives no norm - came back short of every task by the whole of
 // what the task wanted, which read as a person who could not walk. A test printed that and it was plainly absurd,
 // which is the only reason it was caught. Nothing measured and nothing published is not a finding.
-export struct Allowed { string task;Movement wants;int needs;int got;bool can;bool known; }
+export struct Allowed { string task;Movement wants;int needs;int got;bool can;bool known;bool plane_; }
 export List<Allowed> what_they_can_do(List<Reading> ms,bool woman,GrownUp age){
     List<Task> ts=daily_tasks();
     List<Allowed> out_=new List<Allowed>();
@@ -74,7 +95,8 @@ export List<Allowed> what_they_can_do(List<Reading> ms,bool woman,GrownUp age){
         Task t=ts[i];
         int got=0;bool known=false;
         if(let r=holds_(ms,t.wants,woman,age)){got=r;known=true;}
-        out_.push(new Allowed{task:t.name,wants:t.wants,needs:t.needs,got:got,can:known&&got>=t.needs,known:known});
+        out_.push(new Allowed{task:t.name,wants:t.wants,needs:t.needs,got:got,can:known&&got>=t.needs,known:known,
+                              plane_:t.plane_});
     }
     return out_;
 }
@@ -90,7 +112,7 @@ export List<Allowed> what_they_can_do(List<Reading> ms,bool woman,GrownUp age){
 // record for every task and threw away the ones within reach, and it objected again, to the throwing away. It was
 // right a second time: within reach by half a degree is worth seeing, and a list of only the failures hides how
 // close the rest came. So nothing is discarded and nought means reached.
-export struct Beyond { string task;string limits;int short_;bool known; }
+export struct Beyond { string task;string limits;int short_;bool known;bool plane_; }
 // Whichever of two joints falls further short. A helper rather than a comparison written in place, because taking
 // the larger of two records by an if-statement leaves the other record unread on one branch, and CWE-252 counts
 // that as ignoring part of a result; passing a value as an argument reads it.
@@ -112,6 +134,7 @@ export List<Beyond> how_far_short(List<Reading> ms,bool woman,GrownUp age){
         string name=a.task;
         string limits=movement_called(a.wants);
         bool known=a.known;
+        bool plane_=a.plane_;
         bool seen=false;
         for(int k=0;k<out_.len();k+=1){
             if(out_[k].task==name){
@@ -119,10 +142,11 @@ export List<Beyond> how_far_short(List<Reading> ms,bool woman,GrownUp age){
                 out_[k]=new Beyond{task:name,
                                    limits:worse_of(limits,short_,out_[k].limits,out_[k].short_),
                                    short_:more_of(short_,out_[k].short_),
-                                   known:on_record_(known,out_[k].known)};
+                                   known:on_record_(known,out_[k].known),
+                                   plane_:on_record_(plane_,out_[k].plane_)};
             }
         }
-        if(!seen){out_.push(new Beyond{task:name,limits:limits,short_:short_,known:known});}
+        if(!seen){out_.push(new Beyond{task:name,limits:limits,short_:short_,known:known,plane_:plane_});}
     }
     return out_;
 }

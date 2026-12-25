@@ -1993,7 +1993,6 @@ test "what a range of movement allows" {
     for(int i=0;i<ts.len();i+=1){
         Task t=ts[i];
         assert(t.needs>0);
-        assert(t.lower_);
         bool known=false;
         if(let r=usual_range(t.wants,false,g)){known=r>0;}
         assert(known);
@@ -2009,4 +2008,57 @@ test "what a range of movement allows" {
         if(short_[i].task=="tie a shoelace"){lace_knee=short_[i].limits=="bend the knee";}
     }
     assert(lace_knee);            // the knee at 95, not the hip, which is at its norm
+    // Both limbs are in the list, and both kinds of task figure. A flag that is true of every row checks nothing:
+    // lower_ was true of all twelve tasks until the upper limb arrived, and the assertion on it passed vacuously
+    // the whole time. These two counts are what stop that happening again to either flag.
+    int lower=0;int upper=0;int exact=0;int rough=0;
+    for(int i=0;i<ts.len();i+=1){
+        if(ts[i].lower_){lower+=1;}else{upper+=1;}
+        if(ts[i].plane_){exact+=1;}else{rough+=1;}
+    }
+    assert(lower>=12&&upper>=6);
+    assert(exact>=15&&rough>=3);
+    // Every task whose figure is not plane-matched is a shoulder one, and no elbow or forearm figure is marked
+    // rough: those were measured about the axis the norm is about.
+    for(int i=0;i<ts.len();i+=1){
+        Task t2=ts[i];
+        bool shoulder=movement_called(t2.wants)=="lift the arm out to the side";
+        assert(t2.plane_||shoulder);
+        assert(t2.needs>0);
+    }
+    // The caveat travels with the number. A report on a shoulder task says its figure is not plane-matched, which is
+    // the whole reason the flag is a field and not a comment in the source.
+    List<Beyond> up=how_far_short(none_,false,g);
+    bool said=false;bool face=false;
+    for(int i=0;i<up.len();i+=1){
+        if(up[i].task=="wash the back of your head"){said=!up[i].plane_;}
+        if(up[i].task=="wash your face"){face=up[i].plane_;}
+    }
+    assert(said);                 // carries the shoulder's caveat
+    assert(face);                 // the elbow alone, so no caveat to carry
+    // An elbow that bends to 125 degrees, which is where a stiff elbow commonly settles. It is 19.6 degrees short of
+    // the norm for a man of forty, which on its own sounds like very little. What it costs is specific: he can wash
+    // his face and eat with a spoon, and he cannot reach the back of his own head. That is the complaint people
+    // actually bring, and the reason the task list exists at all - a shortfall of twelve degrees reads as nothing
+    // until it is set against the one task in the list that wants all but three of them.
+    List<Reading> stiff=new List<Reading>();
+    stiff.push(reading(Movement.ElbowBend,1250));
+    List<Beyond> arm=how_far_short(stiff,false,g);
+    bool washed_face=false;bool spooned=false;bool reached_back=true;int back_short=0;
+    for(int i=0;i<arm.len();i+=1){
+        Beyond w=arm[i];
+        bool fine=w.short_==0&&w.known;
+        string at_=w.limits;
+        bool rough_=!w.plane_;
+        if(w.task=="wash your face"){washed_face=fine;assert(!rough_);}
+        if(w.task=="eat with a spoon"){spooned=fine;}
+        if(w.task=="wash the back of your head"){reached_back=fine;back_short=w.short_;assert(at_=="bend the elbow");}
+    }
+    assert(washed_face);
+    assert(spooned);
+    assert(!reached_back);
+    assert(back_short==29);       // 127.9 wanted, 125.0 held
+    Against el=against_norm(stiff,Movement.ElbowBend,false,g);
+    assert(movement_called(el.what)=="bend the elbow");
+    assert(el.short_==196);        // and the clinic's own figure, which says none of the above
 }

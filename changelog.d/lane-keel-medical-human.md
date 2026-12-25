@@ -12,3 +12,7 @@
   Where neither a measurement nor a published norm exists - past sixty-nine, where the measured population stops - the
   report says that the question cannot be answered rather than reporting a shortfall, which previously read as a person
   unable to walk. Every movement in the range table now has a plain-words name.
+- The clinical range-of-movement report now covers the upper limb as well, from published measurements of healthy
+  adults washing, eating and drinking. The shoulder figures in that study are thoracohumeral elevation, which is not
+  the plane the range table's shoulder norms are about, so each task records whether its figure is plane-matched and
+  the report carries that caveat to wherever the number is read rather than leaving it in a source comment.
