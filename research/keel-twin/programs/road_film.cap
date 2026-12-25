@@ -1,0 +1,24 @@
+// A road vehicle driven for the camera, a frame at a time: away hard, a swerve left and right, a full stop, off again until the petrol runs out.
+//   road_film TYPE FIRST LAST SAMPLES ACROSS        writes r0000.png ..., 24 a second at real speed; run in the repository root
+// The physics is run from the start each time, so any part of the film can be made by itself. The figures in the corner are read from the vehicle.
+export const int MAX_FRAME_LINES=131072;          // Shroud's text wants this from its layout; the value is Shroud's own
+void put_ink_(Canvas cv,Font f,int size,int x,int y,int rgb,string s){List<int> c=text_codepoints(s);int _end=draw_glyphs(cv,f,size*256,c,0,c.len(),x*256,y*256,hex_rgb(rgb));}
+int frame_no_(Tainted a,int most){for(int i=0;i<=most;i+=1){if(a==$"{i}"){return i;}}return -1;}
+// What the driver does, by hundredths of a second.
+string driver_does_(Moving m,int t){m.wheel(0);
+    if(t<80){m.pedals(0,300);return "idling";}if(t<480){m.pedals(1000,0);return "accelerator to the floor";}
+    if(t<535){m.pedals(300,0);m.wheel(250);return "steering left";}if(t<640){m.pedals(300,0);m.wheel(-250);return "steering right";}if(t<690){m.pedals(300,0);m.wheel(200);return "and straight again";}
+    if(t<1010){m.pedals(0,1000);return "braking as hard as the tyres allow";}if(t<1060){m.pedals(0,300);return "stopped";}m.pedals(600,0);if(!m.k.running){m.pedals(0,0);return "out of petrol";}return "off again";}
+int main(){List<Tainted> a=args(5,8,40);if(a.len()!=5){return 2;}int which=frame_no_(a[0],10);int from=frame_no_(a[1],480);int last=frame_no_(a[2],480);int n=frame_no_(a[3],256);int wide=frame_no_(a[4],1360);if(which<0||from<0||last<from||n<1||wide<340){return 2;}
+    if(let here=host_start_directory("read,write,create")){if(let r=dir_read(here,"lib/shroud/fonts/DejaVuSans-Latin.ttf",16777216)){if(let b_=dir_read(here,"lib/shroud/fonts/DejaVuSans-Bold-Latin.ttf",16777216)){if(let f=font_load(r)){if(let fb=font_load(b_)){
+        World w=road_world(DRY);Moving m=on_the_road(w,which,0,0,100);rolls_on(m,240);m.k.key=true;int put=m.k.fill(95);if(which==4){put=m.k.charge(120);}if(m.k.start()!=STARTED||put==0){return 3;}m.k.way=1;m.k.turning=m.k.idle;
+        Country g=land(sea(700,900),900,330);g.paved=90000;P3 sun=p3(-6200,7600,-10500);
+        List<Soup> parts=new List<Soup>();for(int k=0;k<4;k+=1){parts.push(scrub(g,k*18,k*18+18));parts.push(scrub(g,1000+k*60,1060+k*60));}for(int k=0;k<7;k+=1){int x=-24000+k*8000;Soup cone=soup();turned_cone_(cone,p3(x,0,-3300));turned_cone_(cone,p3(x,0,4200));parts.push(cone);}
+            if(let s=scene(parts)){if(let q=seen(m,vehicle_of(which,0))){q.at_x=-46000;q.pose(0);Eye y=ashore(s,heaven(p_unit(sun),330,330),g);int tall=wide*768/1360/8*8;Lens l=lens(p3(-13000,2900,-20500),p3(500,300,0),470,wide,tall);Film film_=film(y,l,m_max(n*3,32),sun);int step=0;string does="";
+                for(int i=0;i<=last;i+=1){while(step<i*20){does=driver_does_(m,step*100/480);rolls_on(m,1);step+=1;}if(i<from){continue;}q.pose(12);Pixmap p=film_.frame(q.parts,q.places(),new List<Puff>(),n);
+                    int u=tall/36;for(int j=u;j<u*10;j+=1){for(int e=u;e<u*24;e+=1){int c=p.px[j*p.w+e];p.px[j*p.w+e]=(255<<24)|((((c>>16)&255)/4+14)<<16)|((((c>>8)&255)/4+18)<<8)|((c&255)/4+22);}}Canvas cv=new_canvas(p);Rigid h=w.bodies[m.v.hull];
+                    put_ink_(cv,fb,u,u*2,u*5/2,0xFFFFFF,roadster(which).name);put_ink_(cv,f,u*8/10,u*2,u*4,0xF2C14E,does);put_ink_(cv,f,u*8/10,u*2,u*11/2,0xDCE3E8,$"{f_abs(m.kmh())/10} km/h    gear {m.k.gear+1}    {m.k.turning*100/10472/10*10} rpm");
+                    string store=$"petrol left: {m.k.litres_left()} ml";if(which==4){store=$"charge left: {m.k.store/3600000} Wh";}if(m.k.drive==DIESEL){store=$"diesel left: {m.k.litres_left()} ml";}put_ink_(cv,f,u*8/10,u*2,u*7,0xDCE3E8,store);put_ink_(cv,f,u*8/10,u*2,u*17/2,0xDCE3E8,$"leaning {f_to(f_abs(h.m23),573)/10}.{f_to(f_abs(h.m23),573)%10} degrees, nose {f_to(h.m21,573)/10}.{f_to(f_abs(h.m21),573)%10}");
+                    if(let name=validate_name($"r{i/1000}{i/100%10}{i/10%10}{i%10}.png")){if(!png_write(here,path_join("research","keel-twin","build","film",name),p)){return 4;}}}}}}}}}}
+    return 0;}
+void turned_cone_(Soup s,P3 o){tube(s,LAMP_PLASTIC,0xD8501A,p_add(o,0,25,0),p_add(o,0,480,0),120,24,20,true);tube(s,PAINT,0xF2F2EE,p_add(o,0,230,0),p_add(o,0,340,0),80,56,20,false);box(s,TRIM,0x1A1B1D,p_add(o,0,14,0),180,14,180);}

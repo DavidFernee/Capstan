@@ -7,7 +7,7 @@ export struct Built { Motor m;List<Motor> more;List<Soup> wheels;List<P3> hubs;L
 }
 Coach coach_of(Shape s,int length){Coach c=coach(0,length);c.top=fine_curve(s.top);c.belt=fine_curve(s.belt);c.half=fine_curve(s.half);c.sill=fine_curve(s.sill);c.flank=fine_curve(s.flank);c.nose=fine_curve(s.nose);c.tail=fine_curve(s.tail);c.lean=s.lean;c.corner=80;c.crown=38;return c;}
 export Built motorcar_of(int i,int turned){
-    Shape s=shape_of(i);Measure z=measure_of(i);Tyre t=tyre(z.tyre);int r=t.radius();bool tray=i==9;bool ute=i==6||tray;bool van=i==8;int long_=z.length;if(ute){long_=3560;}if(tray){long_=2760;}
+    Shape s=shape_of(i);Measure z=measure_of(i);RoadTyre t=tyre_of(z.tyre);int r=t.radius();bool tray=i==9;bool ute=i==6||tray;bool van=i==8;int long_=z.length;if(ute){long_=3560;}if(tray){long_=2760;}
     Coach c=coach_of(s,long_);if(van||ute||i==5){c.plan_x=200;c.plan_z=130;c.back_x=120;c.back_z=70;c.back_lip=45;c.corner=95;}if(ute){c.back_x=60;c.back_z=30;c.bow=26;}
     Motor m=motor(c,s.rgb,s.finish_,46);if(s.privacy==1){m.behind=s.door1-40;m.tone=PRIVACY;}int rear=s.front+z.base;int trim=0x1B1C1E;Told<Length> ring_=roadster(i).circle;int full=lock_inner(z.base,told(ring_).as_mm(),t.wide,z.track0);int tuck=z.track0/2-r*m_sin(full)/16384-t.wide*m_cos(full)/32768-25;int tuck1=z.track1/2-t.wide/2-70;
     m.floor=c.sill_at((s.door0+s.door1)/2)+60;m.cab0=s.cowl-40;m.cab1=long_-60;
@@ -26,7 +26,8 @@ export Built motorcar_of(int i,int turned){
     if(s.gate.len()>0){m.lid(ALONG,rounded_off(outline(s.gate),40),long_-560,WIDE,4);}
     // lamps before the bonnet, so that its gap stops at them
     m.headlamp(rounded_off(outline(s.lamp),16),560,s.eyes,15);if(s.grille.len()>0){m.grille(rounded_off(outline(s.grille),30),26,9,PIANO,0x17181A);}m.grille(rounded_off(outline(s.intake),30),30,8,TRIM,0x17181A);
-    int lip=130;if(van){lip=150;}m.lid(ABOVE,rounded_off(outline($"{lip} -{c.flat_at(lip+80)-70} {lip} {c.flat_at(lip+80)-70} {s.cowl-112} {c.flat_at(s.cowl-112)+2} {s.cowl-112} -{c.flat_at(s.cowl-112)+2}"),60),c.belt_at(lip)-20,WIDE,5);
+    int lip=130;if(van){lip=150;}int hood=s.cowl-112;m.bonnet(rounded_off(outline($"{lip} -{c.flat_at(lip+80)-70} {lip} {c.flat_at(lip+80)-70} {s.cowl-112} {c.flat_at(s.cowl-112)+2} {s.cowl-112} -{c.flat_at(s.cowl-112)+2}"),60),c.belt_at(lip)-20,hood,640);
+    int kind=PETROL_ACROSS;if(i==0||i==1||i==3){kind=HYBRID_ACROSS;}if(i==7){kind=DIESEL_ACROSS;}if(i==5||ute){kind=DIESEL_ALONG;}if(i==4){kind=FRONT_BOOT;}if(van){kind=SERVICE_ONLY;}enginebay(m.plain,new Bay{c:c,x0:lip+10,x1:s.cowl-118,front:s.front,floor:c.sill_at(s.front)+40,wide:tuck-14,kind:kind,rgb:s.rgb,finish_:s.finish_});
     if(s.stop.len()>0){m.taillamp(rounded_off(outline(s.stop),14),620,24,0);m.piece(ALONG,rounded_off(outline("-560 330 560 330 520 470 -520 470"),30),long_-300,WIDE,-3,TRIM,trim);for(int k=-1;k<=1;k+=2){m.plain.next+=1;box(m.plain,LAMP_PLASTIC,0x7E0C10,p3(long_-6,410,640*k),5,16,60);}}
     int py=520;if(s.grille.len()>0){List<P3> up=outline(s.grille);List<P3> down=outline(s.intake);int a=WIDE;int b=-WIDE;for(int q=0;q<up.len();q+=1){a=m_min(a,up[q].y);}for(int q=0;q<down.len();q+=1){b=m_max(b,down[q].y);}py=(a+b)/2;}m.plate(m.front_at(0,py)-6,py,-1);if(!ute){m.plate(long_-2,(c.sill_at(long_-200)+640)/2+30,1);}
     // under the floor, lying_in the wheels and down the middle

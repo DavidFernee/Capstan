@@ -19,4 +19,8 @@ UNIFORMS="$O/fabric.cap $O/weather.cap $O/shape.cap $O/cloth.cap $O/wearer.cap $
 CREWS="$AIRCRAFT $N/lib/land/dust.cap $N/lib/land/ride.cap $N/lib/land/running.cap $N/lib/land/plates.cap $N/army/vehicles.cap $N/lib/land/boarding.cap $N/lib/land/touching.cap $N/army/boarding.cap $N/airforce/boarding.cap"
 DRESSED="$CREWS $UNIFORMS $N/lib/land/dressed.cap $N/army/dress.cap"
 # Road vehicles.
-ROAD="$DRAWING $N/lib/land/ride.cap $N/lib/land/running.cap $N/lib/land/coachwork.cap $N/lib/land/wheels.cap $N/lib/land/cabin.cap $N/lib/land/motorcar.cap $N/lib/land/duty.cap $N/road/fleet.cap $N/road/shapes.cap $N/road/cars.cap $N/road/working.cap $N/road/twin.cap"
+ROAD="$DRAWING $N/lib/land/ride.cap $N/lib/land/running.cap $N/lib/land/coachwork.cap $N/lib/land/wheels.cap $N/lib/land/cabin.cap $N/lib/land/motorcar.cap $N/lib/land/enginebay.cap $N/lib/land/duty.cap $N/lib/land/works.cap $N/road/fleet.cap $N/road/shapes.cap $N/road/cars.cap $N/road/working.cap $N/road/engines.cap $N/road/twin.cap"
+# The same on the physics engine of research/keel-physics.
+PHYSICS=research/keel-physics/lib
+MOVING="$ROAD $PHYSICS/number.cap $PHYSICS/solid.cap $PHYSICS/body.cap $PHYSICS/contact.cap $PHYSICS/solve.cap $PHYSICS/joint.cap $PHYSICS/world.cap $PHYSICS/vehicle.cap $N/road/driving.cap $N/road/seen.cap"
+FILMED="$MOVING $TEXT"
