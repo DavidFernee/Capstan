@@ -1,0 +1,52 @@
+// The shore north and east of the reserve: walls and paved yards where the real one has them, instead of a bank of stone. The water's edge is the
+// surveyed one; the corners of the yards, and what stands on them, were read by eye off aerial pictures. Heights are guesses, and there are no signs.
+const int RAW_EARTH=0x9A7F60;
+int along_piers(){return angle_of(967,-254);}                    // local x runs out along the piers of the west shore, local z to the south of it
+// A stretch of wharf: a paved floor and a wall to below the water, from corners in metres east and north.
+void wharf_floor(Port p,List<int> c,int rgb,int up){int mat=MASONRY;if(rgb==RAW_EARTH){mat=GROUND;}List<int> m=new List<int>();for(int i=0;i<c.len();i+=2){m.push(c[i]*1000);m.push(-c[i+1]*1000);}apron(p.quay,p.build,mat,rgb,0x77736A,m,up,-3000);
+    // Along each edge a squared capping, and ladders and tyres are left to the eye.
+    int n=c.len()/2;for(int i=0;i<n;i+=1){int j=(i+1)%n;if(inland(p.sh,(c[i*2]+c[j*2])/2,(c[i*2+1]+c[j*2+1])/2)>14){continue;}tube(p.deck,TIMBER,0x4A4238,p3(m[i*2],up+60,m[i*2+1]),p3(m[j*2],up+60,m[j*2+1]),170,170,4,true);}}
+List<int> six(int a,int b,int c,int d,int e,int f){List<int> l=new List<int>();l.push(a);l.push(b);l.push(c);l.push(d);l.push(e);l.push(f);return l;}
+List<int> join_(List<int> a,List<int> b){for(int i=0;i<b.len();i+=1){a.push(b[i]);}return a;}
+// A building square to the piers: half lengths along them and across; a low ridge along its longer side, or a flat roof if there is no pitch.
+void yard_house(Port p,int e,int n,int along,int across,int high,int wall,int roof,int pitch,int floors,int up){
+    P3 c=p3(e*1000,up,-n*1000);int t=along_piers();int hx=along;int hz=across;if(across>along){hx=across;hz=along;t+=1024;}int cs=m_cos(t);int sn=m_sin(t);Soup s=p.build;block(s,wall,roof,MASONRY,c,hx,high,hz,cs,sn);
+    if(pitch>0){P3 a=turn(c,-hx-300,high-60,-hz-300,cs,sn);P3 b=turn(c,hx+300,high-60,-hz-300,cs,sn);P3 d=turn(c,hx+300,high-60,hz+300,cs,sn);P3 f=turn(c,-hx-300,high-60,hz+300,cs,sn);P3 r0=turn(c,-hx-300,high+pitch,0,cs,sn);P3 r1=turn(c,hx+300,high+pitch,0,cs,sn);quad(s,0,ROAD,roof,b,a,r0,r1,0,0,9,9);quad(s,0,ROAD,roof,f,d,r1,r0,0,0,9,9);for(int k=-1;k<=1;k+=2){tri(s,0,ROAD,wall,turn(c,k*hx,high-60,hz*k,cs,sn),0,0,turn(c,k*hx,high-60,-hz*k,cs,sn),0,0,turn(c,k*hx,high+pitch-100,0,cs,sn),0,0);}}
+    else{block(s,shade_by(wall,90),roof,MASONRY,p_add(c,0,high,0),hx,380,hz,cs,sn);block(s,0xB4B6B2,0xA4A6A2,METAL,turn(c,hx/3,high+380,0,cs,sn),1300,900,900,cs,sn);}
+    for(int f=0;f<floors;f+=1){for(int k=-1;k<=1;k+=2){int m=m_max(hx/2300,1);for(int i=0;i<m;i+=1){block(p.glass,0x202B31,0x202B31,GLASS,turn(c,(2*i-m+1)*hx/m,900+f*3300,k*(hz+8),cs,sn),hx*68/100/m,1700,45,cs,sn);}}for(int k=-1;k<=1;k+=2){block(p.glass,0x202B31,0x202B31,GLASS,turn(c,k*(hx+8),900+f*3300,0,cs,sn),45,1700,hz*74/100,cs,sn);}}
+    if(floors==0){int m=m_max(hx/8000,1);for(int i=0;i<m;i+=1){block(s,shade_by(wall,72),shade_by(wall,72),ROAD,turn(c,(2*i-m+1)*hx/m,100,hz+20,cs,sn),2100,m_min(high-700,4200),60,cs,sn);}}
+}
+List<P3> strand_line(Shore sh){List<P3> l=new List<P3>();l.push(spot(-1328,-49,0));l.push(spot(-1343,11,0));l.push(spot(-1356,64,0));l.push(spot(-1367,113,0));l.push(spot(-1380,162,0));l.push(spot(-1392,238,0));return laid_out(sh,l);}
+List<P3> strand_north(Shore sh){List<P3> l=new List<P3>();l.push(spot(-1399,325,0));l.push(spot(-1405,399,0));l.push(spot(-1380,464,0));l.push(spot(-1366,510,0));l.push(spot(-1377,571,0));l.push(spot(-1405,654,0));l.push(spot(-1421,696,0));l.push(spot(-1428,760,0));return laid_out(sh,l);}
+void roundabout(Port p,P3 c){
+    int g=group(p.quay);int up=150;for(int i=0;i<44;i+=1){int a=i*4096/44;int b=(i+1)*4096/44;List<int> r=six(0,17000,17400,26500,26800,29500);List<int> h=six(up+500,up+150,up+140,up,up+130,up+130);for(int k=0;k<5;k+=1){int mat=GRASS;int rgb=0x5B6B33;if(k==1){mat=MASONRY;rgb=0xA49E93;}if(k==2){mat=ROAD;rgb=0x3E4041;}if(k>2){mat=MASONRY;rgb=0xA49E93;if((a>680&&a<1230)||a>3480||a<150||(a>1880&&a<2200)||(a>2800&&a<3250)){mat=ROAD;rgb=0x3E4041;}}
+        quad(p.quay,g,mat,rgb,p_add(c,r[k]*m_cos(a)/16384,h[k],r[k]*m_sin(a)/16384),p_add(c,r[k]*m_cos(b)/16384,h[k],r[k]*m_sin(b)/16384),p_add(c,r[k+1]*m_cos(b)/16384,h[k+1],r[k+1]*m_sin(b)/16384),p_add(c,r[k+1]*m_cos(a)/16384,h[k+1],r[k+1]*m_sin(a)/16384),0,0,9,9);}}
+    // The war memorial in the middle: a tapering shaft of pale granite on steps.
+    for(int i=0;i<3;i+=1){block(p.build,0xB8B2A4,0xB8B2A4,MASONRY,p_add(c,0,600+i*250,0),2600-i*650,250,2600-i*650,16384,0);}P3 t=p_add(c,0,1350,0);block(p.build,0xC4BEB0,0xC4BEB0,MASONRY,t,850,1500,850,16384,0);tube(p.build,MASONRY,0xC4BEB0,p_add(t,0,1500,0),p_add(t,0,7600,0),720,430,4,true);
+}
+void west_shore(Port p){
+    int up=2900;
+    // The motor yacht club's wharf, the boat dealers' yards beside it, the filled basin with its raw earth, and the yacht club's yard by the pier.
+    wharf_floor(p,join_(six(-1249,190,-1243,165,-1238,147),six(-1226,108,-1280,93,-1330,85)),0x9C968A,up);wharf_floor(p,join_(six(-1249,190,-1330,85,-1341,127),six(-1352,168,-1340,196,-1256,212)),0x8B887F,up-10);
+    wharf_floor(p,join_(six(-1255,216,-1262,247,-1300,240),six(-1344,229,-1349,191,-1282,204)),RAW_EARTH,up-20);wharf_floor(p,join_(join_(six(-1278,293,-1272,289,-1267,257),six(-1297,240,-1355,230,-1353,268)),four(-1346,290,-1312,293)),0xA39E92,up);
+    wharf_floor(p,six(-1330,85,-1271,80,-1262,45),0x8B887F,up-30);wharf_floor(p,six(-1330,85,-1262,45,-1329,40),0x8B887F,up-30);
+    yard_house(p,-1278,123,26000,12000,6800,0xCFC6B2,0xD6CDB9,2300,0,up);yard_house(p,-1266,171,11500,16500,7200,0xD9D8D0,0xDEDDD6,0,2,up);yard_house(p,-1327,120,10500,11000,4600,0x8C8A84,0x74746F,1500,0,up);yard_house(p,-1322,100,10500,5000,3800,0xB9B8B0,0xC2C4BE,900,0,up);
+    yard_house(p,-1315,68,13000,7500,4300,0xB9A08E,0x94443C,1900,1,up);yard_house(p,-1284,62,10000,5000,4200,0xB9C4B4,0x94B29A,1400,0,up);yard_house(p,-1307,47,14000,5500,4200,0xB9C4B4,0x94B29A,1500,1,up);yard_house(p,-1273,41,5000,3600,3200,0xD6D3C8,0xDAD8CE,500,0,up);
+    yard_house(p,-1371,244,6000,11000,4600,0xCBC4B2,0x8FAE96,1500,1,up);yard_house(p,-1359,246,4600,16000,6400,0xDAD8CE,0xE6E6E0,0,2,up);yard_house(p,-1288,280,9000,5000,4000,0xCFCBC0,0xC2C4BE,900,1,up);
+    int t=along_piers()+240;block(p.build,0x5E9CB8,0x6FAAC2,ROAD,p3(-1312300,up,-288500),33500,2600,1900,16384,0);for(int i=0;i<9;i+=1){block(p.build,0x3E7690,0x3E7690,ROAD,p3(-1342000+i*7400,up+100,-286560),1500,2200,40,16384,0);}
+    for(int i=0;i<7;i+=1){put_ashore(p,-1300000+i*5600,-267000-(i%2)*700,60,97,i+80,up,i%2==0);}for(int i=0;i<6;i+=1){put_ashore(p,-1301000+i*4600,-253500-i*900,40,97,i+90,up,false);}for(int i=0;i<4;i+=1){put_ashore(p,-1327000+i*4000,-262000+i%3*8200,97,-20,i+100,up,false);}
+    for(int i=0;i<4;i+=1){put_ashore(p,-1300000+i*3000,-155000-i*5200,97,-20,i+110,up,false);}for(int i=0;i<16;i+=1){int r=dice(i,1301);if(r<250){continue;}car(p.craft,p3(-1342000+i*2700,up+10,-283500),-300,16381,car_rgb(r));}
+    for(int i=0;i<14;i+=1){int r=dice(i,1303);if(r<250){continue;}P3 c=turn(p3(-1322000,up,-176000),i*2800,0,i%2*16000,m_cos(along_piers()),m_sin(along_piers()));car(p.craft,c,m_sin(t),-m_cos(t),car_rgb(r));}
+    // The bank that carries the road out to Ferguson Street Pier; the short jetty; the old slip's pier.
+    wharf_floor(p,join_(six(-1356,299,-1271,300,-1271,294),four(-1312,293,-1356,292)),0x55565A,up+40);timber_pier(p,spot(-1190,27,2200),spot(-1181,39,2200),1000,2200);timber_pier(p,spot(-1252,42,1700),spot(-1178,85,1700),900,1700);
+    // The Strand, its roundabout, and the sailing club standing out over the water beyond.
+    List<P3> l=strand_line(p.sh);street_(p,l,6600,3000,0,0);street_(p,strand_north(p.sh),6300,2600,0,0);roundabout(p,p_add(stand(p.sh,-1392,282),0,20,0));
+    wharf_floor(p,six(-1352,497,-1290,488,-1296,452),0x9C968A,up);wharf_floor(p,six(-1352,497,-1296,452,-1346,455),0x9C968A,up);yard_house(p,-1329,472,17000,9000,5200,0xD9DDDC,0xE2E6E4,900,1,up);
+    Town w=new Town{edge:soup(),boats:soup(),tall:soup(),low:soup(),green:p.green,port:soup(),sh:p.sh};for(int i=0;i<9;i+=1){P3 q=street_at(l,24000+i*30000,-12000);elm(w,q.x/1000,-q.z/1000,-200+dice(i,1307)*5/10,0);}for(int i=0;i<5;i+=1){elm(w,-1392+m_cos(i*819)*9/16384,282+m_sin(i*819)*9/16384,-500+dice(i,1311)*6/10,0);}
+    for(int i=0;i<44;i+=1){int r=dice(i,1319);if(r<380){continue;}int d=12000+i*6000;if(d>length_of(l)-20000){break;}int b=bearing_at(l,d);int k=1;if(i%3==0){k=-1;}car(p.craft,p_add(grounded(p.sh,street_at(l,d,k*4700)),0,110,0),m_cos(b),m_sin(b),car_rgb(r));}
+}
+// The old dockyard east of the point: walls all round it.
+void dockyard(Port p){
+    wharf_floor(p,join_(join_(six(-790,22,-769,29,-739,15),six(-728,52,-709,45,-623,8)),join_(four(-586,-3,-612,-76),four(-745,-62,-826,-54))),0x86837B,2860);wharf_floor(p,join_(six(-586,-3,-570,-8,-508,-66),four(-530,-104,-612,-76)),0x8E867A,2860);
+}
+export void other_shores(Port p){west_shore(p);dockyard(p);}

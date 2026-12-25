@@ -145,6 +145,8 @@ export Line fine_line(Shore s,int first,int last,int step){
 }
 // The bank's surface: rows of points across it, one for every step along the line.
 struct Bank { List<P3> p;int w; }
+// Where the shore is a wall, built in capstan/waterside and capstan/strand, there is no bank of stone before it.
+bool walled(P3 q){int e=q.x/1000;int n=-q.z/1000;return (e> -1082&&e< -971&&n> -28&&n<22)||(e> -1277&&e< -1220&&n>97&&n<294)||(e> -788&&e< -512&&n> -70&&n<60);}
 Bank bank_points(Shore sh,Line l,bool rock){
     // Columns: distance inland (dm), height (cm), material.
     List<int> d=new List<int>();List<int> h=new List<int>();
@@ -172,8 +174,8 @@ export void edge(Soup s,Shore sh,Line l,bool rock){
         for(int k=0;k<w-1;k+=1){
             P3 a=p[i*w+k];P3 b=p[(i+1)*w+k];P3 c=p[(i+1)*w+k+1];P3 e=p[i*w+k+1];
             if(rock){
-                if(k<6){quad(s,g,ROCK,0x57534A,a,b,c,e,0,0,0,0);}
-                else if(k==8&&(b.x-a.x)*(p[(i+1)*w+2].x-p[i*w+2].x)+(b.z-a.z)*(p[(i+1)*w+2].z-p[i*w+2].z)>0){quad(s,g2,MASONRY,0x8D8A80,a,b,c,e,0,0,0,0);} // where the shore turns in on itself the path would double back
+                if(k<6){if(!walled(p[i*w+2])){quad(s,g,ROCK,0x57534A,a,b,c,e,0,0,0,0);}}
+                else if(k==8&&!(a.x> -1345000&&a.x< -960000&&a.z> -60000&&a.z<120000)&&(b.x-a.x)*(p[(i+1)*w+2].x-p[i*w+2].x)+(b.z-a.z)*(p[(i+1)*w+2].z-p[i*w+2].z)>0){quad(s,g2,MASONRY,0x8D8A80,a,b,c,e,0,0,0,0);} // where the shore turns in on itself the path would double back
                 else{quad(s,g2,GRASS,0x5B6B33,a,b,c,e,0,0,0,0);}
             }else{
                 if(k<5){quad(s,g,GROUND,0xC2AE86,a,b,c,e,0,0,0,0);}
@@ -188,7 +190,7 @@ export void edge(Soup s,Shore sh,Line l,bool rock){
 export void armour(Soup s,Shore sh,int which){
     Line l=fine_line(sh,ROCK_FROM,ROCK_TO,30);if(which>0){l=fine_line(sh,ROCK_TO,coast_part(2)+26,34);}
     Bank b_=bank_points(sh,l,true);List<P3> p=b_.p;int w=b_.w;int n=l.e.len();int from=0;int to=n-1;if(which==1){to=n/2;}if(which==2){from=n/2;}
-    for(int i=from;i<to;i+=1){if(m_abs(l.e[i+1]-l.e[i])+m_abs(l.n[i+1]-l.n[i])>200){continue;}
+    for(int i=from;i<to;i+=1){if(m_abs(l.e[i+1]-l.e[i])+m_abs(l.n[i+1]-l.n[i])>200||walled(p[i*w+2])){continue;}
         for(int k=0;k<10;k+=1){int seed=i*17+k;int along=(k%4)*256+dice(seed,71)/4;if(k>=4){along=(k-4)%3*341+dice(seed,71)/3;}int c=1;int f=dice(seed,72);if(k>=4){c=2;}if(k>=7){c=3;}if(k>=9){c=4;}
             P3 a=p_mix(p[i*w+c],p[(i+1)*w+c],along,1024);P3 b=p_mix(p[i*w+c+1],p[(i+1)*w+c+1],along,1024);P3 q=p_mix(a,b,f,1024);int size=430+dice(seed,73)*560/1024;if(c>3){size=size*8/10;}
             boulder(s,shade_by(0x6A6458,72+dice(seed,74)*62/1024),p3(q.x,q.y-60,q.z),size,size*(400+dice(seed,75)*380/1024)/1024,seed);}}
@@ -198,7 +200,7 @@ export void verge(Town t,Line l,int every){
     for(int i=8;i<n-8;i+=every){
         int k=dice(i,77);int wave=soft(l.e[i]/10,l.n[i]/10,240);if(wave<430){continue;}
         int dx=l.e[i+4]-l.e[i-4];int dy=l.n[i+4]-l.n[i-4];int len=m_max(m_isqrt(dx*dx+dy*dy),1);int o=300+dice(i,5)*330/1024;
-        int e=(l.e[i]-dy*o/len)/10;int m=(l.n[i]+dx*o/len)/10;if(e> -968&&e< -868&&m> -90&&m<30){continue;} // the yacht club's yard is kept clear
+        int e=(l.e[i]-dy*o/len)/10;int m=(l.n[i]+dx*o/len)/10;if((e> -1130&&e< -868&&m> -110&&m<30)||(e> -1420&&e< -1200&&m>30&&m<330)||(e> -830&&e< -500&&m> -110&&m<60)){continue;} // the yacht club's yard is kept clear
         gum(t,e,m,k,2450);
     }
 }
@@ -285,7 +287,7 @@ export void suburbs(Town t){
     List<int> taken=lots();for(int j=0;j<310;j+=1){for(int i=0;i<310;i+=1){
         int e=-7600+i*46+dice(i,j)/36;int n=-7600+j*46+dice(j+900,i)/36;
         // Only cells near the shoreline are visited in full.
-        if((e>1250&&e<3150&&n>3980&&n<5650)||(e> -1130&&e< -400&&n> -200&&n<60)||(e> -1345&&e<= -1130&&n> -140&&n<60)){continue;}  // built by hand
+        if((e>1250&&e<3150&&n>3980&&n<5650)||(e> -1130&&e< -400&&n> -200&&n<60)||(e> -1345&&e<= -1130&&n> -140&&n<60)||(e> -1412&&e< -1200&&n>=60&&n<330)){continue;}  // built by hand
         if(e> -1520&&e< -400&&n> -440&&n<800&&(on_a_lot_(taken,e,n)||(e> -960&&n<60))){continue;}   // the real lots, and the dockyard
         int d=inland_fast(t.sh,e,n);if(d<60||d>1500){continue;}
         int keep=1024;if(d>260){keep=820;}if(d>700){keep=520;}
