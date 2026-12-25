@@ -44,6 +44,27 @@ What it does **not** do: find a garment, an object or a person in a picture. A p
 
 *Square neck, halter with a slit, one shoulder, and three tiers. General styles, not anybody's designs.*
 
+## Finery
+
+![Eight evening dresses on dress forms](images/evening.jpg)
+
+*Gilded velvet, velvet scrolls on satin, butterflies in satin, peacock embroidery; cloth of gold, spangles, shot taffeta, watered silk. The dresses are a plain general cut; proper period cuts are still to come.*
+
+```
+o.wear(longer(sundress(peacock_embroidery()),140));
+Fabric f=spangled(silk_satin().dyed(0x101820),6,0xE8D9A8,700);     // 6 mm spangles over seven tenths of any cloth
+Fabric g=figured(silk_satin(),velvet(),SCROLLS,230);               // one cloth woven into another, in a pattern
+photo_of(o,gallery(),here,"picture.png");                          // a photographer's lamps instead of a sky
+```
+
+`lib/finery.cap` has twelve stuffs, and what they are made with goes on any fabric: `of_metal`, `shot_with`, `watered`, `figured`, `fading`, `spangled`, `beaded`, `jewelled`, `sewn_with`. Metal shows its surroundings in its own colour; pile stands above its ground and shades it; a shot cloth changes colour as it turns; a net is open and what is behind it is seen through it.
+
+![Eight of them close to](images/finery.jpg)
+
+**What prompted them.** Celebrated pieces of about 1898 to 1925. `lib/finery.cap` says beside each what it was, who made it, where, when and the source. Every pattern is drawn here by rule and none is copied from a picture. No house's name or mark is on anything, and none has approved this. A piece is used only if it was shown or published before 1931 and its known designer died before 1955, which is a careful reading of the rules of the United States, Australia and the European Union, not legal advice. Left out for that reason: the Delphos gown (Henriette Negrin, its credited designer, died in 1965).
+
+**Limits.** Weight and stiffness of these stuffs are usual or estimated, not measured, and how they shine was set by eye: nothing here has been compared with a photograph of the real thing. Embroidery and beads are shaded, not solid, so they do not stand out at the edge of a fold. Cut stones do not bend light through themselves. Patterns run straight on over a seam. `programs/finery.cap` and `programs/gowns.cap` draw the pictures; `programs/finery_checks.cap` has five checks. The sheets above come from one run of each program for every stuff.
+
 ## Uniforms
 
 ```
@@ -176,6 +197,7 @@ The under layer is opaque and has no way to be taken off. It goes from neck to w
 | File | What it has |
 |---|---|
 | `lib/fabric` | Weight, bending length, stretch, openness, water held and shed, friction on and inside, weave and shine of each cloth |
+| `lib/finery` | Cloth of gold, figured, gilded, shot and watered silks, net, spangles, beads, stones and embroidery |
 | `lib/weather` | Wind with gusts that travel, rain, spray, sun, drying (Penman 1948) and frost |
 | `lib/cloth` | A sheet of cloth: extended position-based dynamics in steps of a millisecond, in whole numbers |
 | `lib/shape`, `lib/wearer` | What cloth lies on: the skin of #1219's people, carried by their joints |

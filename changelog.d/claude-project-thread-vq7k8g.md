@@ -1,0 +1,4 @@
+- Research prototype (`research/keel-cloth/`): twelve fine stuffs for Keel's clothes, among them cloth of gold, gilded
+  velvet, velvet woven on satin, shot and watered silk, silk net and peacock embroidery, with spangles, beads and cut
+  stones that go on any fabric, and a photographer's light to show them in. Prompted by celebrated dresses of about 1898
+  to 1925 whose copyright has run out, credited in the source; every pattern is drawn by rule and none is copied.

@@ -12,10 +12,12 @@ make_ portrait $DRAWING "$N/programs/portrait.cap"
 make_ undone $DRAWING "$N/programs/undone.cap"
 make_ bras $DRAWING "$N/programs/bras.cap"; make_ swim $DRAWING "$N/programs/swim.cap"; make_ sizes $DRAWING "$N/programs/sizes.cap"
 make_ swatches $DRAWING "$N/programs/swatches.cap"
+make_ finery $DRAWING "$N/programs/finery.cap"; make_ gowns $DRAWING "$N/programs/gowns.cap"; make_ finery_checks $DRAWING "$N/programs/finery_checks.cap"
 make_ worn $DRAWING "$N/programs/worn.cap"
 make_ mounts $DRAWING "$N/programs/mounts.cap"
 make_ uniforms $DRAWING $WORDS "$N/programs/uniforms.cap"
 "$N/build/checks"
+"$N/build/finery_checks"
 bad=0
 for f in "$N"/refused/*.cap; do
     want=$(sed -n '1s|^// REFUSED: ||p' "$f")

@@ -148,6 +148,7 @@ Seen see_only(Stage_ s,View_ l,int which_){
         int a=s.tri[t*3];int b=s.tri[t*3+1];int c=s.tri[t*3+2];int za=sz[a];int zb=sz[b];int zc=sz[c];if(za==0||zb==0||zc==0){continue;}int ax=sx[a];int ay=sy[a];int bx=sx[b];int by=sy[b];int cx=sx[c];int cy=sy[c];
         int area=(bx-ax)*(cy-ay)-(by-ay)*(cx-ax);if(area==0){continue;}bool hairy=s.kinds[s.what[t]].kind==HAIR;int ua=0;int ub=0;int uc=0;int va=0;int vb=0;int vc=0;int tint=0;bool coarse=false;
         if(hairy){tint=s.kinds[s.what[t]].rgb;int wa=s.wet[a];int wb=s.wet[b];int wc=s.wet[c];ua=((wa>>20)&1)*4096;ub=((wb>>20)&1)*4096;uc=((wc>>20)&1)*4096;va=(wa&65535)/16;vb=(wb&65535)/16;vc=(wc&65535)/16;coarse=((wa>>24)&15)==3;if(area<0){int k=ub;ub=uc;uc=k;k=vb;vb=vc;vc=k;}}
+        int net=0;int nua=0;int nub=0;int nuc=0;int nva=0;int nvb=0;int nvc=0;if(let fb=s.kinds[s.what[t]].of){if(let fin=fb.finish){if(fin.net>0){nua=s.uv[a*2];nva=s.uv[a*2+1];nub=s.uv[b*2];nvb=s.uv[b*2+1];nuc=s.uv[c*2];nvc=s.uv[c*2+1];if(area<0){int k=nub;nub=nuc;nuc=k;k=nvb;nvb=nvc;nvc=k;}int cloth_=m_abs((nub-nua)*(nvc-nva)-(nuc-nua)*(nvb-nva));net=m_max(m_isqrt(cloth_*256/m_max(m_abs(area),1)),1);}}}
         if(area<0){int k=bx;bx=cx;cx=k;k=by;by=cy;cy=k;k=zb;zb=zc;zc=k;area=-area;}
         int x0=m_min(ax,m_min(bx,cx));int x1=m_max(ax,m_max(bx,cx));int y0=m_min(ay,m_min(by,cy));int y1=m_max(ay,m_max(by,cy));if(x1<0||y1<0||x0>=w*16||y0>=l.h*16||x0< -most||x1>most||y0< -most||y1>most){continue;}
         int r0=m_max((y0+7)>>4,0);int r1=m_min((y1-8)>>4,l.h-1);int c0=m_max((x0+7)>>4,0);int c1=m_min((x1-8)>>4,w-1);if(r0>r1||c0>c1){continue;}
@@ -157,6 +158,8 @@ Seen see_only(Stage_ s,View_ l,int which_){
             if(i0>0){if(e0<0){from=(-e0+i0-1)/i0;}}else if(e0<0){to=-1;}else if(i0<0){to=m_min(to,e0/(-i0));}
             if(i1>0){if(e1<0){from=m_max(from,(-e1+i1-1)/i1);}}else if(e1<0){to=-1;}else if(i1<0){to=m_min(to,e1/(-i1));}
             if(i2>0){if(e2<0){from=m_max(from,(-e2+i2-1)/i2);}}else if(e2<0){to=-1;}else if(i2<0){to=m_min(to,e2/(-i2));}
+            if(net>0){int at2=y*w+c0+from;int z2=z0+dzx*from;if(let fb=s.kinds[s.what[t]].of){if(let fin=fb.finish){for(int k=from;k<=to;k+=1){if(z2>deep[at2]){int wa=e0+i0*k;int wb=e1+i1*k;int wc=m_max(area-wa-wb,0);int all=m_max(wa+wb+wc,1);if(net_there(fin,(nua*wa+nub*wb+nuc*wc)/all,(nva*wa+nvb*wb+nvc*wc)/all,net,c0+k,y)){deep[at2]=z2;which[at2]=t;}}at2+=1;z2+=dzx;}}}
+                e0+=(cx-bx)*16;e1+=(ax-cx)*16;e2+=(bx-ax)*16;z0+=dzy;continue;}
             if(hairy){int at2=y*w+c0+from;int z2=z0+dzx*from;for(int k=from;k<=to;k+=1){if(z2>deep[at2]){int wa=e0+i0*k;int wb=e1+i1*k;int wc=m_max(area-wa-wb,0);int all=m_max(wa+wb+wc,1);if(hair_there(tint,(ua*wa+ub*wb+uc*wc)/all,(va*wa+vb*wb+vc*wc)/all,coarse)){deep[at2]=z2;which[at2]=t;}}at2+=1;z2+=dzx;}
                 e0+=(cx-bx)*16;e1+=(ax-cx)*16;e2+=(bx-ax)*16;z0+=dzy;continue;}
             int at_=y*w+c0+from;int z=z0+dzx*from;for(int k=from;k<=to;k+=1){if(z>deep[at_]){deep[at_]=z;which[at_]=t;}at_+=1;z+=dzx;}
@@ -169,6 +172,7 @@ struct Shade { int r;int g;int b;int wide; }
 struct Thread { int mix;int dark;int tu;int tv; }                // which threads show, 0 warp to 1024 weft; shade between them; how the surface tilts
 const int WAYS=12;
 struct Light_ {
+    Face_ face2;                                     // what lib/finery says of the place on a cloth being looked at
     bool unlit;Painted face_;List<Tone> tones;List<int> tone_rgb;Shade lit;Shade own;bool soft;         // of the last place looked at, if it is skin: the light on it and its colour, kept apart so that the light can be spread
     Tone tone_for(int rgb){for(int i=0;i<self.tone_rgb.len();i+=1){if(self.tone_rgb[i]==rgb){return self.tones[i];}}Tone t=tone_of(rgb);self.tones.push(t);self.tone_rgb.push(rgb);return t;}
     Stage_ s;Weather w;Beam sun;List<Beam> sky;int bright;Shade high;Shade low;Shade direct;Thread th;Shade out_;Shade c1;int floor_wet;
@@ -225,8 +229,10 @@ struct Light_ {
         P3 flat_=p_unit(p_cross(e1,e2));bool behind=dot3(flat_,d)>0;Surface k=s.kinds[s.what[t]];if(dot3(n,flat_)<0){n=p3(-n.x,-n.y,-n.z);}
         if(behind){n=p3(-n.x,-n.y,-n.z);}self.over=0;if(s.covers_[t]>0){self.over=s.covers_[t]&(THE_TRUNK+THE_LEGS+UPPER+AN_ARM_L+AN_ARM_R);}int nv=-dot3(n,d)/16384;if(nv<300){n=p_unit(p3(n.x-d.x*(300-nv)/16384,n.y-d.y*(300-nv)/16384,n.z-d.z*(300-nv)/16384));nv=300;}
         int r=0;int g=0;int bl=0;int gloss=60;int nap=0;int hole=1024;self.soft=false;int rough=9000;int wet=0;int thin=0;bool pile=false;int way=0;bool satin=false;P3 tu=p3(0,0,0);
-        if(let f=k.of){
+        int metal=0;int own_rough=0;Face_ fc=self.face2;fc.sewn=false;
+        if(let f0=k.of){
             int u=(s.uv[a*2]*wa+s.uv[b*2]*wb+s.uv[c*2]*wc)/4096;int v=(s.uv[a*2+1]*wa+s.uv[b*2+1]*wb+s.uv[c*2+1]*wc)/4096;int sa=s.wet[a];int sb=s.wet[b];int sc=s.wet[c];wet=((sa&2047)*wa+(sb&2047)*wb+(sc&2047)*wc)/4096;
+            Fabric f=f0;if(let fin=f0.finish){face_at(f0,fin,u,v,k.vs,foot,fc);f=fc.of;metal=fc.metal;own_rough=fc.rough;}
             // The way the cloth runs across and down, from how its marks lie on this triangle.
             int bu=s.uv[b*2]-s.uv[a*2];int bv=s.uv[b*2+1]-s.uv[a*2+1];int cu=s.uv[c*2]-s.uv[a*2];int cv=s.uv[c*2+1]-s.uv[a*2+1];int turn_=bu*cv-bv*cu;int sg=1;if(turn_<0){sg=-1;}
             tu=p_unit(p3((e1.x*cv-e2.x*bv)*sg,(e1.y*cv-e2.y*bv)*sg,(e1.z*cv-e2.z*bv)*sg));P3 tv=p_unit(p3((e2.x*bu-e1.x*cu)*sg,(e2.y*bu-e1.y*cu)*sg,(e2.z*bu-e1.z*cu)*sg));
@@ -236,6 +242,7 @@ struct Light_ {
                 if(f.apart>0){int row=v*2/(f.apart*16);int su=(u+(row%2)*f.apart*8)%(f.apart*16)-f.apart*8;int sv=v%(f.apart*8)-f.apart*4;int rr=f.apart*16/5;if(su*su+sv*sv<rr*rr){c0=f.spot;c2=f.spot;}}
                 if(f.camo>0){c0=camo_at(f.camo,u,v);c2=c0;}if(f.print>0){c0=print_at(f,u,v);c2=c0;}if(f.weave==MARL&&show<700){int e=smooth_lump(u*5,v*26,900)*7/10+smooth_lump(u*9,v*40,700)*3/10;w.mix=w.mix*show/700+m_clamp(e-330,0,700)*(700-show)/700;}
                 r=mixed(c0>>16,c2>>16,w.mix);g=mixed(c0>>8,c2>>8,w.mix);bl=mixed(c0,c2,w.mix);int slub=self.unevenness(f,u,v,foot);r=r*w.dark/1024*slub/1000;g=g*w.dark/1024*slub/1000;bl=bl*w.dark/1024*slub/1000;}
+            if(let fin=f0.finish){self.fine_face(f,fin,u,v,foot,tu,tv,d,w,nv);if(fc.sewn||fin.shot>0||fin.moire>0){r=self.c1.r;g=self.c1.g;bl=self.c1.b;}else{r=r*fc.dark/1024;g=g*fc.dark/1024;bl=bl*fc.dark/1024;}}
             if(k.marks.len()>0){self.marked_with(k,u,v);if(self.c1.r>=0){int d2=w.dark;if(d2<700){d2=700;}r=self.c1.r*d2/1024;g=self.c1.g*d2/1024;bl=self.c1.b*d2/1024;}if(self.c1.wide!=1024){r=r*self.c1.wide/1024;g=g*self.c1.wide/1024;bl=bl*self.c1.wide/1024;}}
             n=p_unit(p3(n.x+(tu.x*w.tu+tv.x*w.tv)/16384,n.y+(tu.y*w.tu+tv.y*w.tv)/16384,n.z+(tu.z*w.tu+tv.z*w.tv)/16384));
             // A hem turned up and stitched, fifteen millimetres from the edge.
@@ -265,6 +272,7 @@ struct Light_ {
                 // Each lock is a rounded ribbon, and what shines on it runs round the hairs and not over them.
                 int cb=(ub-ua)/64;int cc2=(uc-ua)/64;tu=p_unit(p3(e1.x*cb+e2.x*cc2,e1.y*cb+e2.y*cc2,e1.z*cb+e2.z*cc2));P3 grain=p_unit(p_cross(n,tu));int turn_=(across-2048)*30/10;n=p_unit(p3(n.x+tu.x*turn_/16384,n.y+tu.y*turn_/16384,n.z+tu.z*turn_/16384));tu=grain;
                 int m=hair_shade(k.rgb,across,along);r=r*m/1000;g=g*m/1000;bl=bl*m/1000;gloss=70;rough=6000;hole=600+m_min(along,2000)*424/2000;nap=0;}}
+        if(metal>0){int wet2=m_min(wet,1024);metal=metal*(1400-wet2/4)/1400;}
         if(self.unlit){self.out_.r=r;self.out_.g=g;self.out_.b=bl;self.soft=false;return;}
         nv=m_max(-dot3(n,d)/16384,200);
         // The sun, softened at its edge in skin; through thin cloth from behind; and the sky from every side it can be seen.
@@ -277,20 +285,45 @@ struct Light_ {
         // Pile stands up from the cloth: looked straight into it is dark, along its sides it is bright, and it lies a little one way, so it is lighter stroked up than down.
         if(pile){int k4=260+(16384-nv)*1250/16384;int lean=m_clamp(way/1200,-14,14)*14;k4=m_clamp(k4+lean,180,1500);or_=or_*k4/1000;og=og*k4/1000;ob=ob*k4/1000;}
         if(nap>0){int e=16384-nv;e=e*e/16384;e=e*e/16384;int z=e*nap/1000;int li=(self.direct.g*m_max(sun,seen*8)/16384+hg*open/16384);or_+=(r+500)*li/4096*z/16384;og+=(g+500)*li/4096*z/16384;ob+=(bl+500)*li/4096*z/16384;}
+        if(metal>0){self.as_metal(metal,own_rough,rough,r,g,bl,n,d,open,seen,nl,nv,or_,og,ob);return;}
         // What shines: the sun off the threads, and the sky, more at a glance.
         int graze=16384-nv;graze=graze*graze/16384;graze=graze*graze/16384;int part=gloss*8+(16384-gloss*8)*graze/16384*gloss/1600;int sky=m_max(up*2-10000,0);if(k.kind!=HAIR){or_+=hr*sky/16384*open/16384*part/16384;og+=hg*sky/16384*open/16384*part/16384;ob+=hb*sky/16384*open/16384*part/16384;}
-        if(seen>0){P3 h=p_unit(p_sub(l,d));int nh=m_max(dot3(n,h)/16384,0);int nh2=nh*nh/16384;if(satin){int th=dot3(tu,h)/16384;int nn=16384-th*th/16384;nh2=(nh2+nn*2)/3;}if(k.kind==HAIR){int th=dot3(tu,h)/16384;int away_=m_max(16384-th*th/16384,0);int wq=away_;for(int i=0;i<3;i+=1){wq=wq*wq/16384;}int w2=wq;for(int i=0;i<3;i+=1){w2=w2*w2/16384;}int face2=m_max(nl+5000,0)*seen/256;or_+=(w2*620/1000+wq*r/4096*9/10)*face2/16384*self.direct.r/16384/3;og+=(w2*620/1000+wq*g/4096*9/10)*face2/16384*self.direct.g/16384/3;ob+=(w2*620/1000+wq*bl/4096*9/10)*face2/16384*self.direct.b/16384/3;}
+        if(seen>0){P3 h=p_unit(p_sub(l,d));int nh=m_max(dot3(n,h)/16384,0);int nh2=nh*nh/16384;if(self.w.indoors){gloss=gloss*4/10;}if(satin){int th=dot3(tu,h)/16384;int nn=16384-th*th/16384;nh2=(nh2+nn*2)/3;}if(k.kind==HAIR){int th=dot3(tu,h)/16384;int away_=m_max(16384-th*th/16384,0);int wq=away_;for(int i=0;i<3;i+=1){wq=wq*wq/16384;}int w2=wq;for(int i=0;i<3;i+=1){w2=w2*w2/16384;}int face2=m_max(nl+5000,0)*seen/256;or_+=(w2*620/1000+wq*r/4096*9/10)*face2/16384*self.direct.r/16384/3;og+=(w2*620/1000+wq*g/4096*9/10)*face2/16384*self.direct.g/16384/3;ob+=(w2*620/1000+wq*bl/4096*9/10)*face2/16384*self.direct.b/16384/3;}
             int a2=m_max(rough*rough/16384,60);a2=a2*a2/16384+24;int den=m_max(16384-nh2+nh2*a2/16384,20);int dd=m_min(a2*16384/den*16384/den,400000);if(k.kind==HAIR){dd=0;}int z=dd*(gloss*8+graze/6)/16384*seen/256*m_max(nl,0)/m_max(nv+nl,3000)/2;or_+=z*self.direct.r/16384;og+=z*self.direct.g/16384;ob+=z*self.direct.b/16384;}
         self.out_.r=or_;self.out_.g=og;self.out_.b=ob;
+    }
+    // What finery adds to the threads: beads and spangles in place of them, colour that changes with the way they are looked along, and watering.
+    void fine_face(Fabric f,Finish k,int u,int v,int foot,P3 tu,P3 tv,P3 d,Thread w,int nv){
+        Face_ o=self.face2;Shade c=self.c1;
+        if(o.sewn){int e=16384-nv;int c0=blend_rgb(o.rgb,o.rgb2,m_clamp(e*130/16384,0,100));c.r=lit_of(c0>>16)*o.dark/1024;c.g=lit_of(c0>>8)*o.dark/1024;c.b=lit_of(c0)*o.dark/1024;if(o.of.weave==PILE){w.tu+=o.tu;w.tv+=o.tv;}else{w.tu=o.tu;w.tv=o.tv;}return;}
+        w.tu+=o.tu;w.tv+=o.tv;
+        // Each metal thread lies a little differently, so a cloth of them glitters: seen as single threads near to, and as sparks further off.
+        if(o.metal>0){int p=m_max(m_max(f.pitch*16/100,foot*3/4),1);int i=u/p;int j=(v+jumble(i,17)*p/40)/(p*12);w.tu+=(jumble(i,j)-500)*6;w.tv+=(jumble(i+500,j)-500)*8;}
+        if(k.shot>0||k.moire>0){int mix=w.mix;if(k.shot>0){int a=m_abs(dot3(tu,d)/16384);int b=m_abs(dot3(tv,d)/16384);mix=m_clamp(mix+(b-a)*k.shot/1000*75/1000,40,984);}
+            int by=1000;if(k.moire>0){int bend=smooth_lump(u,v/5,1500)*5+smooth_lump(u+7000,v/4,420)*2;int e=m_sin(((v*3+bend*2)*4096/900)&4095);int e2=m_sin(((v*3+bend*2+smooth_lump(u*2,v,160)/3)*4096/300)&4095);int all=e*6/10+e2*4/10;by=1000+all*k.moire/16384*34/100;w.tv+=all*k.moire/1000*14/100;}
+            c.r=mixed(f.rgb>>16,f.weft>>16,mix)*w.dark/1024*by/1000;c.g=mixed(f.rgb>>8,f.weft>>8,mix)*w.dark/1024*by/1000;c.b=mixed(f.rgb,f.weft,mix)*w.dark/1024*by/1000;}
+    }
+    // Metal has no colour of its own but what it does to the light it sends back: what is seen in it is the room or the sky, in its colour. The rest of the face is lit as cloth is.
+    void as_metal(int metal,int own_rough,int cloth_rough,int r,int g,int b,P3 n,P3 d,int open,int seen,int nl,int nv,int or_,int og,int ob){
+        int rough=own_rough;if(rough==0){rough=m_min(cloth_rough,6400);}int k=dot3(d,n)/16384;P3 m=p_unit(p3(d.x-n.x*k/8192,d.y-n.y*k/8192,d.z-n.z*k/8192));self.around(m,rough);Shade e=self.c1;int graze=16384-nv;graze=graze*graze/16384;graze=graze*graze/16384;
+        int fr=r+(4096-r)*graze/16384*8/10;int fg=g+(4096-g)*graze/16384*8/10;int fb=b+(4096-b)*graze/16384*8/10;int shade=3000+open*13384/16384;int sr=fr*e.r/4096*shade/16384;int sg=fg*e.g/4096*shade/16384;int sb=fb*e.b/4096*shade/16384;
+        if(seen>0&&nl>0){P3 h=p_unit(p_sub(self.sun.way,d));int nh=m_max(dot3(n,h)/16384,0);int nh2=nh*nh/16384;int a2=m_max(rough*rough/16384,60);a2=a2*a2/16384+40;int den=m_max(16384-nh2+nh2*a2/16384,20);int dd=m_min(a2*16384/den*16384/den,300000);int z=dd*seen/256*nl/m_max(nv+nl,3000)/2;sr+=z*fr/4096*self.direct.r/16384;sg+=z*fg/4096*self.direct.g/16384;sb+=z*fb/4096*self.direct.b/16384;}
+        self.out_.r=(or_*(1000-metal)+sr*metal)/1000;self.out_.g=(og*(1000-metal)+sg*metal)/1000;self.out_.b=(ob*(1000-metal)+sb*metal)/1000;
+    }
+    // What is to be seen along d, as sharp as the surface that shows it is smooth. Out of doors, the sky and the ground. In a gallery, lamps with soft edges in a dark room.
+    void around(P3 d,int rough){
+        Shade c=self.c1;if(!self.w.indoors){int up=m_clamp(d.y*8192/m_max(rough,1200)+8192,0,16384);int t=m_clamp(d.y,0,16384);int gr=1100+self.bright*9/10;int hr=self.low.r*13/10+(self.high.r-self.low.r*13/10)*t/16384;int hg=self.low.g*13/10+(self.high.g-self.low.g*13/10)*t/16384;int hb=self.low.b*13/10+(self.high.b-self.low.b*13/10)*t/16384;c.r=gr+(hr-gr)*up/16384;c.g=gr*96/100+(hg-gr*96/100)*up/16384;c.b=gr*88/100+(hb-gr*88/100)*up/16384;return;}
+        int soft_=m_max(rough,1500);int dark=420+m_clamp(d.y+4000,0,16384)*420/16384;c.r=dark;c.g=dark;c.b=dark*104/100;
+        for(int i=0;i<4;i+=1){P3 l=self.sun.way;int size=14300;int by=8200;if(i==1){l=p3(-9500,5200,-12300);size=15000;by=4200;}if(i==2){l=p3(9800,6500,-11400);size=14800;by=5200;}if(i==3){l=p3(0,16384,0);size=14600;by=3600;}int a=dot3(d,l)/16384;int e=m_clamp((a-size+soft_/3)*16384/m_max(soft_*2/3,1),0,16384);by=by*16384/(16384+soft_*m_max(soft_-2000,0)/7000);c.r+=by*e/16384;c.g+=by*98/100*e/16384;c.b+=by*94/100*e/16384;}
     }
     // Ground to stand on, and the air behind.
     void ground(P3 p,P3 d,int far){self.over=0;
         int m=smooth_lump(p.x/16,p.z/16,700)*5/10+smooth_lump(p.x/4,p.z/4,60)*3/10+smooth_lump(p.x,p.z,30)*2/10;int c=820+(m-500)*28/100;P3 n=p3(0,16384,0);int all=1;int got=0;for(int i=0;i<WAYS;i+=1){Beam q=self.sky[i];all+=q.way.y;got+=q.way.y*self.reaches(q,p,n,true)/256;}int open=got*16384/all;
-        int sun=0;if(self.w.sun>0){sun=self.sun.way.y*self.reaches(self.sun,p,n,true)/256;}Shade o=self.out_;int z=self.floor_wet;c=c*(1000-z*45/100)/1000;o.r=c*(self.direct.r*sun/16384+self.high.r*open/16384)/4096;o.g=c*98/100*(self.direct.g*sun/16384+self.high.g*open/16384)/4096;o.b=c*94/100*(self.direct.b*sun/16384+self.high.b*open/16384)/4096;
+        int sun=0;if(self.w.sun>0){if(self.w.indoors){int got2=0;for(int i=0;i<16;i+=1){int a=i*1583;int rr=250+i*85;got2+=self.reaches(self.sun,p3(p.x+m_cos(a)*rr/16384,p.y,p.z+m_sin(a)*rr/16384),n,true);}sun=self.sun.way.y*got2/16/256;}else{sun=self.sun.way.y*self.reaches(self.sun,p,n,true)/256;}}Shade o=self.out_;int z=self.floor_wet;if(self.w.indoors){c=900+(m-500)*4/100;}c=c*(1000-z*45/100)/1000;o.r=c*(self.direct.r*sun/16384+self.high.r*open/16384)/4096;o.g=c*98/100*(self.direct.g*sun/16384+self.high.g*open/16384)/4096;o.b=c*94/100*(self.direct.b*sun/16384+self.high.b*open/16384)/4096;
         if(z>0){int gr=16384+d.y;gr=gr*gr/16384;gr=gr*gr/16384;int k=m_min((700+gr*z/1000)*(500+m)/1000,14000)*open/16384;o.r+=(self.low.r-o.r)*k/16384;o.g+=(self.low.g-o.g)*k/16384;o.b+=(self.low.b-o.b)*k/16384;}
         int fade=m_clamp((far-60000)*1000/220000,0,1000);Shade b=self.c1;self.behind(p3(d.x,0,d.z));o.r+=(b.r-o.r)*fade/1000;o.g+=(b.g-o.g)*fade/1000;o.b+=(b.b-o.b)*fade/1000;
     }
-    void behind(P3 d){int e=m_clamp(d.y*3+3000,0,16384);Shade c=self.c1;c.r=(self.low.r+(self.high.r-self.low.r)*e/16384)*8/10;c.g=(self.low.g+(self.high.g-self.low.g)*e/16384)*8/10;c.b=(self.low.b+(self.high.b-self.low.b)*e/16384)*8/10;}
+    void behind(P3 d){if(self.w.indoors){Shade c=self.c1;int e=m_clamp(d.y*2+9000,0,16384);c.r=330+e*330/16384;c.g=325+e*330/16384;c.b=325+e*350/16384;return;}int e=m_clamp(d.y*3+3000,0,16384);Shade c=self.c1;c.r=(self.low.r+(self.high.r-self.low.r)*e/16384)*8/10;c.g=(self.low.g+(self.high.g-self.low.g)*e/16384)*8/10;c.b=(self.low.b+(self.high.b-self.low.b)*e/16384)*8/10;}
 }
 export int dot3(P3 a,P3 b){return a.x*b.x+a.y*b.y+a.z*b.z;}
 int lit_of(int c){int v=c&255;return v*v/16;}                                  // a colour's number to light, 4096 to white
@@ -308,7 +341,8 @@ Light_ light(Stage_ s,Weather w){
     int c=m_cos(w.height);P3 sun=p_unit(p3(c*m_cos(w.bearing)/16384,m_sin(w.height),c*m_sin(w.bearing)/16384));int k=w.sun*10/6;Shade d=new Shade{r:9200*k/1000,g:8500*k/1000,b:7300*k/1000,wide:1024};
     // A clear sky is blue above and pale below; a covered one is grey and brighter overhead.
     int clear_=m_clamp(w.sun*1000/500,0,1000);Shade high=new Shade{r:3000+(1150-3000)*clear_/1000,g:3180+(1900-3180)*clear_/1000,b:3450+(3300-3450)*clear_/1000,wide:1024};Shade low=new Shade{r:2300+(2500-2300)*clear_/1000,g:2440+(2850-2440)*clear_/1000,b:2650+(3250-2650)*clear_/1000,wide:1024};
-    return new Light_{unlit:false,over:0,face_:nothing_painted(),tones:new List<Tone>(),tone_rgb:new List<int>(),lit:new Shade{r:0,g:0,b:0,wide:0},own:new Shade{r:0,g:0,b:0,wide:0},soft:false,s:s,w:w,sun:beam(s,sun,mid,wide,1500),sky:l,bright:clear_,high:high,low:low,direct:d,th:new Thread{mix:0,dark:0,tu:0,tv:0},out_:new Shade{r:0,g:0,b:0,wide:1024},c1:new Shade{r:0,g:0,b:0,wide:1024},floor_wet:m_clamp(w.rain*60+w.spray*4,0,900)};
+    if(w.indoors){high=new Shade{r:1750,g:1750,b:1800,wide:1024};low=new Shade{r:900,g:890,b:890,wide:1024};d=new Shade{r:6700*k/1000,g:6500*k/1000,b:6150*k/1000,wide:1024};}
+    return new Light_{face2:no_face(),unlit:false,over:0,face_:nothing_painted(),tones:new List<Tone>(),tone_rgb:new List<int>(),lit:new Shade{r:0,g:0,b:0,wide:0},own:new Shade{r:0,g:0,b:0,wide:0},soft:false,s:s,w:w,sun:beam(s,sun,mid,wide,1500),sky:l,bright:clear_,high:high,low:low,direct:d,th:new Thread{mix:0,dark:0,tu:0,tv:0},out_:new Shade{r:0,g:0,b:0,wide:1024},c1:new Shade{r:0,g:0,b:0,wide:1024},floor_wet:m_clamp(w.rain*60+w.spray*4,0,900)};
 }
 int shown_as(int c){int x=m_max(c,0);x=x*(4096+x/8)/(4096+x*55/100);return m_min(m_isqrt(m_min(x,4096)*4096)*255/4096,255);}
 // Light that falls on skin does not come out where it went in: it wanders, red furthest, about a millimetre and a half, green and blue half that. So
