@@ -1,0 +1,52 @@
+// spec: concurrency.actors
+// Concurrency A9: actors the checker accepts. `actor` and `behaviour` are still ordinary names.
+struct Note { string text; }
+
+enum Level { Low, High }
+
+actor struct Counter {
+    int total;
+    int? last;
+    List<string> names;
+    fn(int) -> int twice;
+
+    new (int start, Note first) {
+        self.total = start;
+        self.last = none;
+        self.names = new List<string>();
+        self.names.push(first.text);
+        self.twice = |int x| -> int { return x * 2; };
+        if (start < 0) { self.total = 0; }
+        self.bump(1);
+    }
+
+    behaviour add(int n) { self.bump(n); }
+
+    behaviour note(Note n, Level level) {
+        if (n.text == "" || level == Level.Low) { return; }
+        self.names.push(n.text);
+    }
+
+    behaviour keep(Secret _key) { self.last = self.total; }
+
+    int bump(int n) {
+        self.total += n;
+        return self.total;
+    }
+}
+
+actor struct Quiet { new () {} }
+
+const List<int> TABLE = new List<int>(3, 7);
+
+// Actor Main may read a constant that is not Static, and its constructor may wait.
+actor struct Main {
+    int first;
+    new () {
+        println("starting");
+        self.first = TABLE[0];
+    }
+    behaviour again() { self.first = TABLE[1]; }
+}
+
+int behaviour(int actor) { return actor + 1; }

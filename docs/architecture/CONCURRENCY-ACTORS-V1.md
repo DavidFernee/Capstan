@@ -27,19 +27,21 @@ actor struct Counter {
     int total;
     Link<Printer> out;
 
-    new(int start, Link<Printer> printer) { total = start; out = printer; }
+    new(int start, Link<Printer> printer) { self.total = start; self.out = printer; }
 
-    behaviour add(int n) { total += n; }
-    behaviour report(Reply<int> r) { r.answer(total); }
+    behaviour add(int n) { self.total += n; }
+    behaviour report(Reply<int> r) { r.answer(self.total); }
 }
 ```
 
 1. `actor` is a struct modifier, beside `linear` and `lockable`; `behaviour` declares a method that
-   runs only as a handler. An actor has exactly one `new`. A behaviour returns nothing.
+   runs only as a handler. An actor has exactly one `new`, which sets every field before anything reads
+   one. A behaviour returns nothing. An actor has no type parameters.
 2. A field is named only inside the actor's own constructor, behaviours and ordinary methods.
    Ordinary methods are called only from inside the actor.
-3. `this` may be used to reach a field or an ordinary method. It cannot be stored, captured in a value
-   that outlives the handler, passed, returned or sent.
+3. `self` may be used only to reach a field or an ordinary method. It cannot be stored, captured by a
+   closure, passed, returned or sent. No type may name an actor, except as the `A` in the runtime types
+   of §3, so no variable, field or parameter can hold one.
 4. A behaviour cannot be called. It is reached by a send, an answer, a notice, a timer or a completion.
 5. Every constructor and behaviour parameter is Static, Copy or Move in the sendable classification
    (`docs/SPEC.md`). A NotSendable parameter is an error.

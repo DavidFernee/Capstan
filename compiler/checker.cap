@@ -12749,6 +12749,8 @@ Wit check_concrete(Checker c, List<Node> decls, bool need_main) {
                 // a linear value is itself linear and is released exactly once.
                 if (linear_misplaced(c, ft)) {
                     error_at(c.ctx, fd, "CWE-772", "linear values cannot be kept in " + type_str(ft) + "; hold each one in its own field");
+                } else if (holds_linear(c, ft) && d.n == 3) {
+                    error_at(c.ctx, fd, "CWE-772", "field '" + fd.s + "' of actor " + d.s + " holds a linear value (" + type_str(ft) + "): an actor cannot hold one until it can stop and release it");
                 } else if (holds_linear(c, ft) && d.n != 1) {
                     error_at(c.ctx, fd, "CWE-772", "field '" + fd.s + "' holds a linear value (" + type_str(ft) + "), so struct " + d.s + " must be declared linear struct: a value that contains a linear value must itself be released exactly once");
                 }
@@ -12816,6 +12818,7 @@ Wit check_concrete(Checker c, List<Node> decls, bool need_main) {
     if (error_count(c.ctx) == 0) { check_laundering(c, decls); }
     if (error_count(c.ctx) == 0) { check_password_flow(c, decls); }
     if (error_count(c.ctx) == 0) { check_linear(c, decls); }
+    if (error_count(c.ctx) == 0) { check_actors(c, decls); }
     check_lock_order(c, decls);
     check_policy_effects(c, decls);
     check_routes(c, decls);
@@ -14089,9 +14092,9 @@ export List<string> sendable_report(Checker c, List<Node> decls) {
 // and cannot be held by a Static constant, so every closure an actor calls was created by code
 // the actor itself runs.
 //
-// Nothing is refused yet: actors do not exist. Actor declarations (A9) call
-// check_confined_constants once for the constructor and once for each behaviour of every actor
-// other than `actor Main`, with the summaries from const_read_summaries. Until then
+// Actor declarations (check_actors, A9) call check_confined_constants once for the constructor and
+// once for each behaviour of every actor other than `actor Main`, with the summaries from
+// const_read_summaries.
 // `capstanc check --const-reads` reports the classification of every constant and each
 // function's summary (tests/confined/). Stage 0 performs none of this.
 
@@ -14484,10 +14487,9 @@ void check_lock_order(Checker c, List<Node> decls) {
 // later) counts as blocking until it is classified, so the rule fails closed. tests/blocks/
 // pins the class of every builtin builtin_names() lists.
 //
-// Nothing is refused yet: actors do not exist, and sequential programs keep their blocking
-// builtins (D23). Actor declarations (A9) call check_no_blocking for the constructor and each
-// behaviour of every actor, with the summaries from blocks_summaries, saying which one is actor
-// Main's constructor. Until then
+// Sequential programs keep their blocking builtins (D23). Actor declarations (check_actors, A9)
+// call check_no_blocking for the constructor and each behaviour of every actor, with the summaries
+// from blocks_summaries, saying which one is actor Main's constructor.
 // `capstanc check --blocks` reports the classification and the summaries. Stage 0 performs
 // none of this.
 
@@ -14797,6 +14799,226 @@ export void blocks_as_actor(Checker c, List<Node> decls, string fn, bool main_ne
         string flag = "--blocks-as-actor";
         if (main_new) { flag = "--blocks-as-main-new"; }
         report(c.ctx, 0, 0, true, "", flag + ": the program has no function '" + fn + "'");
+    }
+}
+
+// ---- actor declarations (concurrency A9) ---------------------------------------
+//
+// An `actor struct` is a struct whose one value is reached only by its own constructor,
+// behaviours and methods, one message at a time (docs/architecture/CONCURRENCY-ACTORS-V1.md
+// section 2). Two rules make that so, and everything else about isolation follows from them:
+//   - no type in the program names an actor, except the type of `self` in its own functions, so
+//     no variable, field, parameter, result, collection or closure can hold one;
+//   - `self` is used only to reach a field or call one of the actor's own methods, so it is
+//     never a value that could be kept, returned, passed or captured.
+// A behaviour cannot be called: it runs when its message is handled, never inside another.
+// What a constructor or behaviour is given must be sendable (A4), and what it runs may not wait
+// (A6) nor, outside actor Main, read a constant that is not Static (A5). The constructor sets
+// every field before anything reads one, since a field has no value until then.
+//
+// There is no way to spawn an actor yet, and no runtime for one: `capstanc check` accepts a
+// program with actors, and refuse_actors stops every command that would generate code.
+
+bool is_actor(Node d) { return d.k == N_STRUCT && d.n == 3; }
+
+// The actor a type names, directly or as an argument (List<A>, A?); "" if none.
+string actor_in_type(Checker c, Type t) {
+    if (t.k == TY_STRUCT) {
+        if (let st = c.structs.get(t.name)) {
+            if (is_actor(st)) { return t.name; }
+        }
+    }
+    for (int i = 0; i < t.args.len(); i += 1) {
+        string inner = actor_in_type(c, t.args[i]);
+        if (inner != "") { return inner; }
+    }
+    return "";
+}
+
+// The actor whose constructor, behaviour or method fn is; "" if none.
+string actor_of_fn(Checker c, Node fn) {
+    // s3 is set by parse_actor alone, so a function written outside the actor is never one.
+    if (fn.k != N_FN || (fn.s3 != "new" && fn.s3 != "behaviour" && fn.s3 != "method")) { return ""; }
+    return actor_in_type(c, ty_of(fn.kids[0]));
+}
+
+string actor_part(Node fn, string actor) {
+    string name = fn.s.slice(actor.len() + 2, fn.s.len());
+    if (fn.s3 == "new") { return "the constructor of actor " + actor; }
+    if (fn.s3 == "behaviour") { return "behaviour " + name + " of actor " + actor; }
+    return "method " + name + " of actor " + actor;
+}
+
+// The function of the actor that n calls on self, if it is such a call. A checked method call is
+// a call of the function A__method whose first argument is self.
+Node? actor_self_call(Checker c, Node n, string actor) {
+    if (n.k != N_CALL || n.kids.len() == 0 || n.kids[0].k != N_VAR || n.kids[0].s != "self") { return none; }
+    if (let callee = c.fns.get(n.s)) {
+        if (actor != "" && actor_of_fn(c, callee) == actor) { return callee; }
+    }
+    return none;
+}
+
+// The first use, in the tree under root, of an actor as a value or of a behaviour as a method.
+// `actor` is the actor whose function this is, or "". Reports at most one error.
+bool actor_misused(Checker c, Node root, string actor) {
+    List<Node> pending = new List<Node>();
+    pending.push(root);
+    while (pending.len() > 0) {
+        Node n = pending[pending.len() - 1];
+        pending.pop();
+        bool on_self = n.k == N_GETF && n.kids[0].k == N_VAR && n.kids[0].s == "self" && actor != "";
+        if (let callee = actor_self_call(c, n, actor)) {
+            on_self = true;
+            if (callee.s3 != "method") {
+                error_at(c.ctx, n, "CWE-567", actor_part(callee, actor) + " cannot be called: it runs only as the handler of a message, after the current one ends; put the shared work in a method and call that");
+                return true;
+            }
+        }
+        if (let t = n.ty) {
+            string named = actor_in_type(c, t);
+            if (named != "") {
+                if (n.k == N_VAR && n.s == "self" && named == actor) {
+                    error_at(c.ctx, n, "CWE-567", "self can only be used to reach a field or a method of actor " + actor + ": any other use would let a reference to the actor's state leave it");
+                } else if (n.k == N_NEW) {
+                    error_at(c.ctx, n, "CWE-567", "an actor cannot be made with new: actor " + named + " exists only once it is spawned, in a heap of its own");
+                } else {
+                    error_at(c.ctx, n, "CWE-567", "actor " + named + " cannot be the type of a value: a reference to an actor would reach its state from outside it");
+                }
+                return true;
+            }
+        }
+        for (int k = n.kids.len() - 1; k >= 0; k -= 1) {
+            if (on_self && k == 0) { continue; }
+            pending.push(n.kids[k]);
+        }
+    }
+    return false;
+}
+
+// Reports the first thing under root that needs a field not yet in `ready`.
+bool actor_reads_unset(Checker c, Node root, Node st, Map<int> ready) {
+    string missing = "";
+    for (int i = st.kids.len() - 1; i >= 0; i -= 1) {
+        if (!ready.has(st.kids[i].s)) { missing = st.kids[i].s; }
+    }
+    if (missing == "") { return false; }
+    string rule = "; set every field with a statement of its own, directly in the constructor's body, before that";
+    List<Node> pending = new List<Node>();
+    pending.push(root);
+    while (pending.len() > 0) {
+        Node n = pending[pending.len() - 1];
+        pending.pop();
+        if (n.k == N_RETURN) {
+            error_at(c.ctx, n, "CWE-457", "the constructor of actor " + st.s + " returns here before field '" + missing + "' is set" + rule);
+            return true;
+        }
+        if (n.kids.len() > 0 && n.kids[0].k == N_VAR && n.kids[0].s == "self") {
+            if (let callee = actor_self_call(c, n, st.s)) {
+                error_at(c.ctx, n, "CWE-457", "the constructor of actor " + st.s + " calls " + callee.s.slice(st.s.len() + 2, callee.s.len()) + "() here before field '" + missing + "' is set" + rule);
+                return true;
+            }
+            if (n.k == N_GETF && !ready.has(n.s)) {
+                error_at(c.ctx, n, "CWE-457", "the constructor of actor " + st.s + " uses field '" + n.s + "' here before it is set" + rule);
+                return true;
+            }
+        }
+        for (int k = n.kids.len() - 1; k >= 0; k -= 1) { pending.push(n.kids[k]); }
+    }
+    return false;
+}
+
+void check_actor_fields_set(Checker c, Node st, Node fn) {
+    Map<int> ready = new Map<int>();
+    Node body = fn.kids[fn.n];
+    for (int i = 0; i < body.kids.len(); i += 1) {
+        Node s = body.kids[i];
+        bool sets = s.k == N_ASSIGN && s.s == "=" && s.kids[0].k == N_GETF &&
+            s.kids[0].kids[0].k == N_VAR && s.kids[0].kids[0].s == "self";
+        if (sets) {
+            if (actor_reads_unset(c, s.kids[1], st, ready)) { return; }
+            ready.set(s.kids[0].s, 1);
+        } else if (actor_reads_unset(c, s, st, ready)) {
+            return;
+        }
+    }
+    for (int f = 0; f < st.kids.len(); f += 1) {
+        if (!ready.has(st.kids[f].s)) {
+            error_at(c.ctx, st.kids[f], "CWE-457", "the constructor of actor " + st.s + " does not set field '" + st.kids[f].s + "'; set every field with a statement of its own, directly in the constructor's body");
+        }
+    }
+}
+
+void check_actors(Checker c, List<Node> decls) {
+    bool any = false;
+    Map<int> made = new Map<int>();
+    for (int i = 0; i < decls.len(); i += 1) {
+        Node d = decls[i];
+        if (is_actor(d)) {
+            any = true;
+            if (d.s == "Main" && c.fns.has("main")) {
+                error_at(c.ctx, d, "", "a program starts from main() or from actor Main, not both");
+            }
+        }
+        if (d.k == N_FN && d.s3 == "new") { made.set(d.s, 1); }
+    }
+    if (!any) { return; }
+    bool misused = false;
+    // The program's own declarations first: a generated one (a closure or its dispatcher) repeats
+    // a use already reported where it was written.
+    for (int pass = 0; pass < 2; pass += 1) {
+        for (int j = 0; j < decls.len(); j += 1) {
+            Node d2 = decls[j];
+            bool generated = d2.s.len() > 0 && d2.s.at(0) == '$';
+            if (generated != (pass == 1) || (generated && misused)) { continue; }
+            string actor = actor_of_fn(c, d2);
+            if (actor == "") {
+                if (actor_misused(c, d2, "")) { misused = true; }
+                continue;
+            }
+            for (int k = 1; k < d2.kids.len(); k += 1) {
+                if (actor_misused(c, d2.kids[k], actor)) {
+                    misused = true;
+                    break;
+                }
+            }
+        }
+    }
+    ConstReads reads = const_read_summaries(c, decls);
+    Blocks blocks = blocks_summaries(c, decls);
+    for (int a = 0; a < decls.len(); a += 1) {
+        Node d3 = decls[a];
+        if (is_actor(d3) && !made.has(d3.s + "__new")) {
+            error_at(c.ctx, d3, "", "actor " + d3.s + " has no constructor; declare new(...) { ... }");
+        }
+        string owner = actor_of_fn(c, d3);
+        if (owner == "" || (d3.s3 != "new" && d3.s3 != "behaviour")) { continue; }
+        string what = actor_part(d3, owner);
+        for (int p = 1; p < d3.n; p += 1) {
+            Sendable s = sendable_type(c, ty_of(d3.kids[p]));
+            if (s.cls == SEND_NOT) {
+                error_at(c.ctx, d3.kids[p], "CWE-567", "parameter '" + d3.kids[p].s + "' of " + what + " cannot be sent to an actor: " + type_str(ty_of(d3.kids[p])) + " is " + sendable_text(s));
+            }
+        }
+        bool main_new = owner == "Main" && d3.s3 == "new";
+        if (main_new && d3.n > 1) {
+            error_at(c.ctx, d3.kids[1], "", "the constructor of actor Main takes no parameters");
+        }
+        check_no_blocking(c, blocks, d3, d3.s, what, main_new);
+        if (owner != "Main") { check_confined_constants(c, reads, d3, d3.s, what); }
+        if (d3.s3 == "new") {
+            if (let st = c.structs.get(owner)) { check_actor_fields_set(c, st, d3); }
+        }
+    }
+}
+
+// Every command that generates code refuses a program with actors: nothing can run one yet.
+export void refuse_actors(Ctx ctx, List<Node> decls) {
+    for (int i = 0; i < decls.len(); i += 1) {
+        if (is_actor(decls[i])) {
+            error_at(ctx, decls[i], "", "actor " + decls[i].s + " can be checked but not built: Capstan has no actor runtime yet (concurrency plan, step P4)");
+            return;
+        }
     }
 }
 

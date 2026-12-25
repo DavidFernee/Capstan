@@ -527,11 +527,10 @@ These are language-level semantics. They do not prescribe a particular collector
 10 December 2026). An actor never waits: a behaviour runs to completion on a worker thread, and a
 call that waits for the outside world would hold the worker, starve the scheduler and, with
 request-reply, could deadlock the program (CWE-833). The rule: **nothing reachable from an
-actor's constructor or behaviours may block.** Capstan has no actors yet, so nothing is refused,
-and sequential programs keep their blocking builtins (D23): the checker computes what the rule
-needs (`blocks_summaries` in `compiler/checker.cap`), and actor declarations (A9) will apply it by
-calling `check_no_blocking` for the constructor and every behaviour of every actor (actor Main's
-constructor within the limits below), which will be
+actor's constructor or behaviours may block.** Sequential programs keep their
+blocking builtins (D23). The checker computes what the rule needs (`blocks_summaries` in
+`compiler/checker.cap`) and applies it to the constructor and every behaviour of every actor (actor
+Main's constructor within the limits below); a breach is
 `error[CWE-833]` naming the chain of calls to the waiting builtin. Nothing changes at run time.
 Stage 0 performs none of this.
 
@@ -595,10 +594,10 @@ exist. Only one query flag is accepted at a time.
 **Status:** not yet stable. Part A4 of the concurrency plan
 (`docs/proposals/CONCURRENCY-IMPLEMENTATION-PLAN.md` on `lane/runtime/concurrency-plan`, with
 David's decisions D1, D18, D24 and D25 of 10 December 2026, and decision 1 of 11 December 2026
-(`docs/architecture/DECISIONS-2026-12-11.md`), which makes `Secret` Move). Capstan has no actors yet, so no
-value is ever sent: the checker computes the classification (`sendable_type`, `sendable_expr` in
-`compiler/checker.cap`) and `capstanc check --sendable` reports it, and nothing else uses it until
-actor declarations and sends (A9, A10) make it a rule. Nothing changes at run time. Stage 0
+(`docs/architecture/DECISIONS-2026-12-11.md`), which makes `Secret` Move). The checker
+computes the classification (`sendable_type`, `sendable_expr` in `compiler/checker.cap`), and
+`capstanc check --sendable` reports it. Every parameter of an actor's constructor and behaviours must
+be sendable (A9); nothing can be sent until A10. Nothing changes at run time. Stage 0
 (`bootstrap/capstan0.py`) performs none of these checks.
 
 Every type is in exactly one class. The class of a type is the join, in the order
@@ -674,10 +673,9 @@ per instance. `tests/sendable/table.cap` lists every type kind with its expected
 10 December 2026). A constant is set once, before `main` runs, and any function may read it by
 name, so under the actor model a constant whose value has identity is state shared by every
 actor that reads it. The rule: **a constant that is not Static may be read only by sequential code
-and by `actor Main`.** Capstan has no actors yet, so nothing is refused: the checker computes what
-the rule needs (`const_read_summaries` in `compiler/checker.cap`), and actor declarations (A9)
-will apply it by calling `check_confined_constants` for the constructor and every behaviour of
-every actor other than `actor Main`, which will be `error[CWE-567]`. Nothing changes at run time.
+and by `actor Main`.** The checker computes what
+the rule needs (`const_read_summaries` in `compiler/checker.cap`) and applies it to the constructor
+and every behaviour of every actor other than `actor Main`; a breach is `error[CWE-567]`. Nothing changes at run time.
 Stage 0 performs none of this.
 
 - **Static constants.** A constant is Static when its type is Static in the sendable
@@ -715,6 +713,49 @@ constant (a closure is shown as `a closure`, an instance with its type arguments
 `check_confined_constants`, to one function as if it were the behaviour of an actor other than
 `actor Main`, so the rule and its message are tested before actors exist. Only one query flag is
 accepted at a time.
+
+## Concurrency: actor declarations
+
+**Status:** not yet stable. Part A9 of the concurrency plan; the rules are those of section 2 of
+[CONCURRENCY-ACTORS-V1.md](architecture/CONCURRENCY-ACTORS-V1.md). The compiler checks actors but
+cannot build a program that declares one, because no runtime runs them yet: `capstanc check` accepts
+it, and `build`, `test` and `native` refuse it. There is no way to spawn an actor or to send to one
+(A10 and A11). Stage 0 refuses actors (D11).
+
+```capstan
+actor struct Counter {
+    int total;
+    new(int start) { self.total = start; }
+    behaviour add(int n) { self.bump(n); }
+    int bump(int n) { self.total += n; return self.total; }
+}
+```
+
+- **Form.** `actor struct Name { ... }` holds fields, one constructor `new(...)`, behaviours
+  `behaviour name(...)` and methods. A constructor and a behaviour have no result. An actor has no
+  type parameters, and no part of it is marked `private`, because all of it is. `actor` and
+  `behaviour` are not reserved words.
+- **No reference to an actor (CWE-567).** No type in the program may name an actor: not a variable,
+  field, payload, parameter, result, type argument or function type. `new Counter{...}` is refused.
+  Inside the actor, `self` may be used only to reach a field or call a method; it cannot be
+  returned, passed, compared, stored or captured by a closure. So an actor's fields are reached only
+  by its own code.
+- **Behaviours are not called (CWE-567).** Neither a behaviour nor the constructor can be called,
+  from inside the actor either. A behaviour never runs inside another.
+- **Parameters are sendable (CWE-567).** Every parameter of a constructor or behaviour is Static,
+  Copy or Move ("sendable classification", above).
+- **Nothing waits (CWE-833), and constants are confined (CWE-567).** The rules of "the blocks effect"
+  and "constants confined", above, apply to every constructor and behaviour, with their exceptions
+  for actor Main.
+- **Fields are set first (CWE-457).** The constructor sets every field with an assignment that is a
+  statement directly in its body. Before that assignment nothing may read the field, and before the
+  last of them the constructor may not call a method or return. An assignment inside an `if` or a
+  loop does not count.
+- **Linear values (CWE-772).** A field cannot hold a linear value yet.
+- **Actor Main.** `actor struct Main` is where an actor program starts. Its constructor takes no
+  parameters until budgets exist (A11). A program cannot have both actor Main and `main()`.
+
+`tests/actors/` holds one program for each rule.
 
 ## Statements
 
@@ -1658,6 +1699,7 @@ When the language gains a feature, add its area here and its tests together.
 | `concurrency.blocks` | the blocks effect (not yet stable): which builtins and functions may wait |
 | `concurrency.sendable` | the sendable classification (not yet stable): Static, Copy, Move, NotSendable |
 | `concurrency.confined` | constants confined (not yet stable): which constants are not Static, and which functions may read them |
+| `concurrency.actors` | actor declarations (not yet stable): what `capstanc check` accepts and refuses |
 | `stmt.control` | `if`, `while`, `for`, `break`, `continue` |
 | `stmt.assign` | assignment and compound assignment, `++`, `--` |
 | `stmt.match` | `match`, exhaustiveness, bindings |

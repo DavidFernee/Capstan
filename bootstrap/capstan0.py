@@ -628,6 +628,10 @@ class Parser:
                 raise SystemExit(f"{tk.file}:{tk.line}: an enum has at least one variant, and {name} has none")
             self.eat("}")
             return ("enum", name, variants)
+        # Actors (concurrency A9, D11): stage 0 has no actor runtime and none of the checks.
+        if self.peek().text == "actor" and self.at("struct", 1):
+            tk = self.peek()
+            raise SystemExit(f"{tk.file}:{tk.line}: stage 0 does not support actors; check this program with capstanc check")
         # `public struct` (R3): skip `public` only when a struct declaration follows (`public policy` is below)
         if self.at("public") and any(self.at(m, 1) for m in ("struct", "sensitive", "linear", "lockable", "opaque")):
             self.p += 1

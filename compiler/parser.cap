@@ -966,6 +966,73 @@ Node parse_route(Parser p) {
     return r;
 }
 
+// actor struct A { fields; new(...) { } behaviour b(...) { } R method(...) { } }: a struct whose
+// value lives in its own heap and is reached only by its own code (concurrency A9,
+// docs/architecture/CONCURRENCY-ACTORS-V1.md section 2). `actor` and `behaviour` are read as
+// names, so they stay usable as identifiers elsewhere. The struct has n == 3. Its constructor,
+// behaviours and methods are functions A__new, A__b and A__method taking self, as a struct's
+// methods are, and s3 says which: "new", "behaviour" or "method".
+Node parse_actor(Parser p) {
+    Node st = node_here(p, N_STRUCT);
+    st.n = 3;
+    advance(p);
+    expect(p, "struct");
+    st.s = expect_ident(p);
+    if (at(p, "<")) {
+        parse_fail(p, "an actor cannot have type parameters");
+        return st;
+    }
+    expect(p, "{");
+    bool has_new = false;
+    while (!at(p, "}") && !is_eof(p) && !p.failed) {
+        if (at(p, "private")) {
+            parse_fail(p, "everything in an actor is already private to it; remove 'private'");
+            return st;
+        }
+        Node fd = node_here(p, N_FIELD);
+        string role = "method";
+        if (at(p, "new") && at_k(p, 1, "(")) {
+            if (has_new) {
+                parse_fail(p, "an actor has one constructor, and " + st.s + " already has one");
+                return st;
+            }
+            has_new = true;
+            role = "new";
+            fd.ty = mk_type(TY_VOID);
+            fd.s = "new";
+            advance(p);
+        } else if (at_word(p, 0, "behaviour") && ahead(p, 1).k == T_ID && at_k(p, 2, "(")) {
+            role = "behaviour";
+            fd.ty = mk_type(TY_VOID);
+            advance(p);
+            fd.s = expect_ident(p);
+        } else {
+            fd.ty = parse_type(p);
+            fd.s = expect_ident(p);
+        }
+        if (role == "method" && !at(p, "(")) {
+            expect(p, ";");
+            st.kids.push(fd);
+            continue;
+        }
+        Node fn = mk_node(N_FN, fd.file, fd.line);
+        fn.col = fd.col;
+        fn.ty = fd.ty;
+        fn.s = st.s + "__" + fd.s;
+        fn.s3 = role;
+        Node self = mk_node(N_PARAM, fd.file, fd.line);
+        self.s = "self";
+        self.ty = mk_named(TY_STRUCT, st.s);
+        fn.kids.push(self);
+        fn.n = 1;
+        parse_params(p, fn);
+        fn.kids.push(parse_block(p));
+        p.extra.push(fn);
+    }
+    expect(p, "}");
+    return st;
+}
+
 Node parse_decl(Parser p) {
     // `export`: the declaration may be used from other files (V0.5-DESIGN.md section 6); every
     // other top-level declaration is private to its file. Read as a name.
@@ -1125,6 +1192,7 @@ Node parse_decl(Parser p) {
         expect(p, "}");
         return en;
     }
+    if (at_word(p, 0, "actor") && at_k(p, 1, "struct")) { return parse_actor(p); }
     // `public struct`: the recorded decision that a type's contents may be served without
     // authorisation (R3, docs/architecture/PROTECTED-BY-DEFAULT.md). `public policy` is below.
     bool public_struct = at(p, "public") && (at_k(p, 1, "struct") || at_k(p, 1, "opaque") || at_k(p, 1, "linear") || at_k(p, 1, "lockable") || at_k(p, 1, "sensitive"));
