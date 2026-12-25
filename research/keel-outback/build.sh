@@ -14,6 +14,7 @@ python3 -I -S bin/capstan-launch build/outback-sounds > build/outback-sounds.txt
 ./build/capstanc build -o build/outback.c $GAME $G/page.cap
 python3 -m ziglang cc -target wasm32-wasi -mexec-model=reactor -O2 -w -I $L -I build -DGAME='"outback.c"' -o build/outback.wasm $L/live.c -Wl,--strip-all
 wait $baking
+for m in cell map; do sh examples/shroud/menus/build.sh $m; done
 python3 -I $L/page.py $G/page.html $L/live.js build/outback-models.txt build/outback.wasm build/outback.html \
-  PLAYER=examples/shroud/menus/web/sound.js SOUNDS=build/outback-sounds.txt NOISE=$G/noise.js
+  SOUNDS=build/outback-sounds.txt NOISE=$G/noise.js examples/shroud/menus/web build cell map
 ls -l build/outback.html

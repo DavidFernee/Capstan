@@ -12,7 +12,7 @@ sh research/keel-outback/build.sh    # build/outback.html, one file; open it
 sh research/keel-outback/check.sh    # play it with no page, then again in WebAssembly, and compare
 ```
 
-The menu lists the keys. A gamepad or a touch screen will do. Two can play on one screen.
+The game opens on the wall of a cell and pauses on a wet map: both are `examples/shroud/menus`. The menu lists the keys; M turns the sound off. A gamepad or a touch screen will do. Two can play on one screen.
 
 | File | What it is |
 |---|---|
