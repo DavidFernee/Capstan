@@ -21,7 +21,7 @@ The moves are technique only. There is no luck, skill or tiredness in them.
 ## Tackles, bumps and rucks
 
 Two players in contact are not a drawn move. Each is fifteen parts with a woman's weights, moved only by muscles of limited strength, with grips that can slip.
-`tackled(kind, carrier, tackler)` and `ruck(kind, a, b, first_wins)` and `bumped(a, b)` work one out in `keel-physics`, and `takes/` holds ten worked out already:
+`tackled(kind, carrier, tackler)` and `ruck(kind, a, b, first_wins)` and `bumped(a, b)` work one out in `keel-physics`, and `takes/` holds thirteen worked out already:
 
 ```
 if (let p = pair_read(text)) { p.a.at(b, ms);  p.b.at(b, ms);  p.ball_at(ms); }      // p.met_at, p.hit_at in ms; p.first and p.second are the two players
@@ -29,8 +29,10 @@ if (let p = pair_read(text)) { p.a.at(b, ms);  p.b.at(b, ms);  p.ball_at(ms); } 
 
 Use the takes with the photographic people: those and the physics together are more than the compiler takes in one program. `check.sh keep` works them out afresh.
 
-- The front tackle hits too hard: 5.6 kN over 10 ms, where men in a rugby shoulder tackle measure 2.9. The parts do not give as flesh does.
-- Who wins the tap is given, not fought for. The ball in a tackle rides in the carrier's hands: it is not spilled or handballed away yet.
+- The front tackle still hits too hard: about 4.6 kN over 10 ms, and 5.4 between a tall and a small player, where men in a rugby shoulder tackle measure 2.9. A layer of flesh and a ball that squashes take some of it.
+- The ball in a tackle has its own weight and stays only as long as her hands can hold it. `tackled_with(kind, a, b, GRASP_LOOSE)` spills it; `tackled_out(kind, a, b)` gets a handball away, from the front or the side. From behind her arms are pinned and she cannot.
+  A handball's speed and heading are given, not made by the fist. How hard hands hold a ball is assumed.
+- Who wins the tap in a ruck is given, not fought for.
 - Nothing goes through anything: `check.sh` holds that no two parts are left in each other and that the ball is in nobody. A tap goes to the nearest side with room for it.
   Hips stop where a hip's ligament stops them, and the ground's push goes up through her middle, so she lands on her feet. Knees, elbows and necks have no such stop yet.
 - Hands and heads are drawn a little differently from the solid parts that touch, so fingers can still overlap another player by a finger's breadth or so.

@@ -31,7 +31,8 @@ Done means drawn, and passing `check.sh`.
 | Umpires' signals, fifteen | `UMPIRE_…`, listed below | done |
 | Signals for a mark, play on, advantage, fifty metres | | to do: the handbooks only picture them |
 | Spoil and contested mark, two players with weight | | to do |
-| Ball spilled or handballed out of a tackle | | to do |
+| Ball spilled out of a tackle | `tackled_with`, recorded in `takes/` | done |
+| Handball got away in a tackle, from the front or the side | `tackled_out`, recorded in `takes/` | done |
 
 Umpires' signals, in `moves/signals.cap`. Hands are open, because the four fingers curl together. Flags are for the match to draw.
 
