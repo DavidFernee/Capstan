@@ -8,3 +8,4 @@
   the size Allenby's despatch gives. Distant horses are built more coarsely, so a picture of a hundred takes about a minute.
 - Keel's Walers: the thud of every hoof in the charge, worked out from the horse's weight, measured landings and the ground at
   Beersheba, with nothing recorded (`research/keel-twin/programs/hoofbeats.cap`). No real hoofbeat has been compared with it.
+  By the same sum a walking camel's padded feet cannot be heard.

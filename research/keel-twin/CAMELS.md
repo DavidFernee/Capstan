@@ -118,6 +118,15 @@ A camel does not trot. It walks with each forefoot close behind the hind foot of
 
 From 0.8 to 14 m/s a planted foot moves no more than 1 mm, every leg reaches its foot, and no bone changes its length by more than 3 mm.
 
+## The sound of their feet
+
+There is hardly any, by this sum (`lib/camel/tread.cap`). Eight dromedaries, walking over a pressure plate, came down with no blow at all, which is put down to the fat pad in the foot;
+the push came on late. For a camel at the Corps' walk on dust, two metres off, that moves the air by 5 thousandths of a pascal, nearly all of it far too slowly to hear. What is left is
+0.2 thousandths, at pitches where an ear needs hundreds of times more. A galloping hoof from as far gives 142.
+
+So no sound file is made of it. **Supposed:** that the push grows and dies smoothly, and the figures of the dust. **Not here:** the rub of the pad on sand, harness, load and voice, which are
+what would be heard. No real camel has been compared.
+
 ## Lying down
 
 ![Going down: knees, then hocks, then the breast](images/camel-down.jpg)
@@ -169,6 +178,7 @@ Of these, 44 are of the saddle: on three kinds of dromedary with the hump nearly
 
 ## Sources
 
+- Feet: *Biomechanical insights into the role of foot pads during locomotion in camelid species*, doi 10.1038/s41598-020-60795-9, read on 25 December as a page summary.
 Read on 25 December 2026, most as extracts or page summaries and not in full.
 
 - Bactrians: 477 measured in Kazakhstan, Faye and others, *Animals* 15 (2025) 3157. Weight: Nurseitova and others (2015). Humps, ears, pads: *Emirates J. Food Agric.*, ejfa.me article 995 (Ladakh), 88 males and 12 females. Hair: vin.com 9979237.

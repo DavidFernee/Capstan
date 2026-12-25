@@ -1,0 +1,15 @@
+// Keel library: animal/thud. What the ground does to the air when a foot pushes on it. Nothing recorded.
+//
+//   List<int> s=moves_air(push);       newtons, 48,000 to the second, in science/real's numbers. Gives pascals a metre off, for each millionth of gives(ground,sideways)
+//
+// Lamb's answer (1904) for deep, even, springy ground, taken in the direction of whoever listens. Right while the foot is small beside the length of the sound in air.
+export const int RATE=48000;const int HOOF_G=1100;const int BRINGS_UP=961;
+// T: how much air the ground moves for each newton a second by which the push changes, m3/s2, for sound that leaves so much sideways (0 straight up, 1 along the ground), x 1,000,000.
+// Only for ground whose own waves run slower than sound in air; 0 for any other.
+export int gives(Footing g,int sideways){int s=g.shear/343;if(s>=Q_ONE){return 0;}int p=q_mul(s,sideways);int pp=q_mul(p,p);int flat=Q_ONE-2*pp;int b=q_sqrt(Q_ONE-pp);
+    int aa=q_div(Q_ONE-2*g.poisson,2*Q_ONE-2*g.poisson)-pp;int a=q_sqrt(q_abs(aa));int one=q_mul(flat,flat);int two=4*q_mul(pp,q_mul(a,b));int under=one+two;
+    if(aa<0){under=q_sqrt(q_mul(one,one)+q_mul(two,two));}return q_div(q_div(a,under)*1000,q_mul(g.density/1000,g.shear));}
+// The sound of a push, a metre off, where T is 1 millionth: pascals. 1.2 kg/m3 of air over 2 pi.
+export List<int> moves_air(List<int> push){List<int> l=new List<int>();for(int i=0;i<push.len();i+=1){int a=0;int b=0;if(i>0){a=push[i-1];}if(i+1<push.len()){b=push[i+1];}l.push(q_mul((b-a)/1000*(RATE/2)/1000,51266871));}return l;}
+// The blow of a shod hoof that lands at so many mm/s (hoofbeat.cap says where 1100 grams and 961 m/s2 are from): newtons, sample by sample. It takes up all the hoof's speed, so the slower the hoof lands the gentler it is, for the same time.
+export List<int> blow_of(int lands){int n=RATE*2*3700/(BRINGS_UP*1000);int most=HOOF_G*BRINGS_UP/1000*lands/3700;List<int> l=new List<int>();for(int i=0;i<n;i+=1){l.push(q_mul(q_int(most),Q_ONE/2-q_cos(1686629713/n*i)/2));}return l;}

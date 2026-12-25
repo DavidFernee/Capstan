@@ -6,7 +6,7 @@
 // is heard. And it carries: over its whole time on the ground the legs between them hold up the horse's weight, no more and no less, which fixes how hard each presses.
 // The push shakes not only the ground under the hoof but the ground all round it, and all of that moves the air. For a deep, even, springy ground the whole of it has an exact answer
 // (Lamb 1904), for each direction the sound leaves in: pressure = air x how fast the push changes x T / (2 pi distance), where straight up T = 1 / (density of the ground x speed of its
-// pressure waves). See gives(). A sound is weaker the further it has come, and later by one second in 343 metres.
+// pressure waves). See gives() in thud.cap. A sound is weaker the further it has come, and later by one second in 343 metres.
 //
 // PUBLISHED (read as summaries): a hoof lands at 3.7 m/s at the gallop (10.1 m/s) and 1.9 at the trot (4.4 m/s), 22 horses: Reiser, Peterson, Kawcak and McIlwraith 2005. Hoof 0.99 kg,
 // 91 hooves: Arabian, Lanovaz and Clayton 2001; 1.1 with its shoe: CDC 199205. Brought up at 98 times gravity at the most, upright, mean of racehorses galloping on turf
@@ -15,24 +15,15 @@
 // worked out from how long racehorses' forefeet are down (16.8 at 9 m/s, 24.7 at 17).
 // SUPPOSED: that dry loess brings a hoof up as turf and track do, and the shape of that blow; that at the trot and canter the forelegs carry 57 parts; that the ends of each push are
 // eased; the figures of dust; how far loess gives sideways (Poisson's ratio). A part of the sound that lags by a quarter of a wave is added as if it did not, which an ear cannot tell. NOT HERE: the ring of a shoe, stones, the slap of the hoof, harness, breath, and any echo.
-const int RATE=48000;const int HOOF_G=1100;const int BRINGS_UP=961;const int AIR_MMS=343000;const int EARS=180;      // HOOF_G: grams; BRINGS_UP: m/s2; EARS: mm from one to the other, supposed
+const int AIR_MMS=343000;const int EARS=180;      // EARS: mm from one to the other, supposed
 export struct Heard { List<int> left;List<int> right;int beats;int loudest;int pushed; }      // loudest: millionths of a pascal; pushed: the greatest push of a leg that carries, tenths of a newton for each kilogram of horse
 // How fast a hoof comes down, mm/s, for a horse going at mm/s: a straight line through the two measured speeds, and in proportion below them.
 export int comes_down(int mms){if(mms<=4400){return 1900*m_max(mms,0)/4400;}return 1900+(m_min(mms,14000)-4400)*1800/5700;}
-// The blow: newtons, sample by sample. It takes up all the hoof's speed, so the slower the hoof lands the gentler it is, for the same time.
-export List<int> blow_of(int lands){int n=RATE*2*3700/(BRINGS_UP*1000);int most=HOOF_G*BRINGS_UP/1000*lands/3700;List<int> l=new List<int>();for(int i=0;i<n;i+=1){l.push(q_mul(q_int(most),Q_ONE/2-q_cos(1686629713/n*i)/2));}return l;}
 // The greatest push of a leg that carries so many parts in 1000 of a horse's weight, over a stride and the part of it the foot is down, ms.
 export int carries(int kg,int part,int stride,int down){return kg*981/100*part/1000*stride/m_max(down,1)*1637/1000;}
 // 1637: half of pi, over the 96 parts in 100 that easing the ends leaves. The two together, for a foot that is down for so many ms.
 export List<int> pushes(int kg,int part,int stride,int down,int lands){List<int> l=new List<int>();List<int> b=blow_of(lands);int n=RATE*down/1000;int most=carries(kg,part,stride,down);int ease=m_max(n/6,1);
     for(int i=0;i<n;i+=1){int f=q_mul(q_int(most),q_sin(1686629713/2/n*i));int k=m_min(i,n-i);if(k<ease){f=q_mul(f,Q_ONE/2-q_cos(1686629713/2/ease*k)/2);}if(i<b.len()){f+=b[i];}l.push(f);}return l;}
-// T: how much air the ground moves for each newton a second by which the push changes, m3/s2, for sound that leaves so much sideways (0 straight up, 1 along the ground), x 1,000,000.
-// Only for ground whose own waves run slower than sound in air; 0 for any other.
-export int gives(Footing g,int sideways){int s=g.shear/343;if(s>=Q_ONE){return 0;}int p=q_mul(s,sideways);int pp=q_mul(p,p);int flat=Q_ONE-2*pp;int b=q_sqrt(Q_ONE-pp);
-    int aa=q_div(Q_ONE-2*g.poisson,2*Q_ONE-2*g.poisson)-pp;int a=q_sqrt(q_abs(aa));int one=q_mul(flat,flat);int two=4*q_mul(pp,q_mul(a,b));int under=one+two;
-    if(aa<0){under=q_sqrt(q_mul(one,one)+q_mul(two,two));}return q_div(q_div(a,under)*1000,q_mul(g.density/1000,g.shear));}
-// The sound of a push, a metre off, where T is 1 millionth: pascals. 1.2 kg/m3 of air over 2 pi.
-export List<int> moves_air(List<int> push){List<int> l=new List<int>();for(int i=0;i<push.len();i+=1){int a=0;int b=0;if(i>0){a=push[i-1];}if(i+1<push.len()){b=push[i+1];}l.push(q_mul((b-a)/1000*(RATE/2)/1000,51266871));}return l;}
 // What somebody hears who stands at a place in the scene, facing the horses, from a moment, for so long, ms.
 export Heard hears(Charge c,Footing g,P3 place,int from_,int lasts){int n=RATE/1000*lasts;Heard e=new Heard{left:new List<int>(n,0),right:new List<int>(n,0),beats:0,loudest:0,pushed:0};
     for(int i=0;i<c.m.h.len();i+=1){Run r=c.m.runs[c.m.ran[i]];int kg=c.m.h[i].expected().as_kg();
