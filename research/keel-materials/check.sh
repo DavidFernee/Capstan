@@ -154,6 +154,10 @@ make_ caulked_checks $MORE $PROOF "$N/programs/caulked_checks.cap"
 "$N/build/caulked_checks" || bad=1
 short=$(bytes caulked_checks short); long=$(bytes caulked_checks long)
 if [ -n "$short" ] && [ "$short" = "$long" ]; then echo "PASS: a seam followed for 1,000 days and 50,000: the same $short bytes allocated"; else echo "FAIL: 1,000 days allocate '$short' bytes and 50,000 '$long'"; bad=1; fi
+make_ swollen_checks $MORE $PROOF "$N/programs/swollen_checks.cap"
+"$N/build/swollen_checks" || bad=1
+short=$(bytes swollen_checks short); long=$(bytes swollen_checks long)
+if [ -n "$short" ] && [ "$short" = "$long" ]; then echo "PASS: a hull's seams pressed 1,000 times and 100,000: the same $short bytes allocated"; else echo "FAIL: 1,000 presses allocate '$short' bytes and 100,000 '$long'"; bad=1; fi
 make_ marks_checks $MARKS $PROOF "$N/programs/marks_checks.cap"
 "$N/build/marks_checks" || bad=1
 short=$(bytes marks_checks short); long=$(bytes marks_checks long)

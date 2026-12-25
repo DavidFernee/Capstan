@@ -1132,7 +1132,7 @@ A bolt's ring, a wedge and a swollen plank all hold by squeezing timber across i
 | 6 points | 98 |
 | 8 points | 121 |
 
-- **So drying slackens a bolt far more than time does.** Two points of drying undo a bolt clenched as hard as it can be. An iron bolt is so stiff that it follows the timber by only a hundredth of what the timber gives.
+- **So drying slackens a bolt far more than time does.** Two points of drying undo a bolt clenched as hard as it can be; one, by the stiffness of stage 4zl. An iron bolt is so stiff that it follows the timber by only a hundredth of what the timber gives.
 - **Drawing up once the timber has dried is what lasts.** Drawn up while still green, it only goes slack again.
 - **A wedged peg goes slack too, but keeps its shape,** and holds again after sliding a millimetre or two.
 - **How much rests on guesses.** With jarrah half or twice as stiff across the grain, or no first drying at all, it takes 2 or 3 points of drying instead of 2, and the days in the 4-point row run from none to 113.
@@ -1169,7 +1169,7 @@ A clenched bolt clamps plank and frame together, and the rub between them takes 
 | 18.3 | 2 | 2 | 5 | 2 | 9 | 22 |
 
 - **A bolt clenched into damp timber gains nothing.** The clamp is gone within three weeks, and the bolt lasts no longer than one never clenched.
-- **Drawn up every year it lasts 3 times as long or more.** From the second year on the rub in dry timber is then about 2 kN at the end of summer and 2.7 at the end of winter. A small part of each wave counts for much, because steel tires as the fourth power of its load.
+- **Drawn up every year it lasts 3 times as long or more,** or 2 to 2.7 times in dry timber if jarrah is as stiff across the grain as stage 4zl finds likely. From the second year on the rub in dry timber is then about 2 kN at the end of summer and 2.7 at the end of winter. A small part of each wave counts for much, because steel tires as the fourth power of its load.
 - **One drawing up, once the timbers have dried, at least doubles its life.** The exception is a leaking joint in the heaviest sea, where the bolt has failed before then.
 - **How much rests on guesses.** With the friction halved, as if worn, a bolt drawn up yearly lasts 6 to over 90 years dry against 12 to over 100. With jarrah half or twice as stiff across the grain, drawn up in July and not December, or only half as hard, it still lasts at least twice as long as one never clenched.
 - **Drying does not make the bolt loose from side to side.** A hole in timber shrinks with the timber round it. The play that `loose` stands for in stage 4zc must come from the hole's being worn or bored large, or the bolt rusting (stage 4zh).
@@ -1295,8 +1295,46 @@ Oakum driven into the seams presses the planks apart, and the rub stops them sli
 - **ASSUMED:** the oakum is a spring that gives slowly as wood does; tarred oakum rubs as damp timber does; and above all that the planks on either side stay still. Where they are pulled along with this one the seams do nothing.
 - **"Under water"** has the outer face wet and the inner in the air of the hold, so the plank settles at 21 to 22%, a little drier than the 24% it was built at.
 - **Checked** against the same squeeze worked separately in Python. Never compared with a real seam.
-- **Left out:** oakum rotting or working out; pitch; the seams pushing the planks off their frames, or bursting the fastenings when planks swell; two lines of caulking.
+- **Left out:** oakum rotting or working out; pitch; the seams pushing the planks off their frames, or bursting the fastenings when planks swell (stage 4zl); two lines of caulking.
 - **Not for deciding how to caulk a real ship.**
+
+## Stage 4zl: seams too tight (`lib/swollen.cap`)
+
+Planks that swell against each other do harm three ways: round the turn of a hull they push themselves off the frames (`lifts_plank`), they push the keel and the rail apart with only the frames to hold them (`pulls_frame`, `frame_strained`), and they crush their own edges. `swell_most` is the most that a timber can press, and `across_stiff` how stiff it is across the grain.
+
+**A jarrah hull launched,** its planks, 200 mm by 50, coming to 22% moisture over two months; frames 100 mm by 150, half a metre apart. At the worst in a year:
+
+| Its planks were | The seams press, MPa | Lifts each plank off each frame, on a curve of 2 m, kN | Pulls each frame, kN | Strains it, MPa |
+|---|---|---|---|---|
+| Fitted edge to edge at 20%, no caulking | 4.8 | 12 | 120 | 40 |
+| At 16% | 7.2 | 18 | 180 | 60 |
+| Caulked at 20% to 0.2 MPa | 0.4 | 0.4 | 4 | 1 |
+| At 16% | 0.8 | 0.8 | 8 | 3 |
+| At 12% | 1.3 | 1.3 | 13 | 4 |
+| At 12%, gently, to 0.1 | 0.6 | 0.6 | 6 | 2 |
+| At 12%, hard, to 0.5 | 3.1 | 3.1 | 31 | 10 |
+
+What holds: a 32 mm peg is drawn by 0.4 to 1.6 kN, one wedged by about 8, a clenched bolt by 36. Pushed sideways a 20 mm bolt bears 23 and a peg 16. Green jarrah parts in bending at 68 MPa.
+
+- **Planks fitted edge to edge while dry can all but tear the frames.** At 16% the strain is 60 MPa of the 68 that jarrah bears, before the sea adds anything, and all the fastenings of the last plank are far overborne. [Boat builders say](https://skills.woodenboat.com/article/ten-things-that-can-hurt-your-wooden-boat/) that swelling tears frames apart like a rope.
+- **A caulked seam is a cushion.** The oakum gives, so the same swelling presses a fifth to a twelfth as hard.
+- **But not if it is driven hard into dry planks.** To 0.5 MPa at 12%, the pull on the last plank is more than its bolts bear sideways, and pegs that are not wedged are drawn off the turn of the hull. That author warns against caulking a hull that has dried out, for this reason.
+- **So stage 4zk needs a limit:** caulk when the planks are narrow, but gently. At 0.1 MPa it already did much good there, and here it reaches 0.6 when they swell.
+- **How much rests on the oakum's spring,** which is not known. If it springs back 0.3 mm and not 1, caulked at 12% to 0.2 MPa it presses 3.6; if 3 mm, 0.6.
+
+**Checked against seven timbers** [measured in 2026](https://pmc.ncbi.nlm.nih.gov/articles/PMC13805932/), read in a summary. Their line on density has a timber as heavy as jarrah pressing 8.1 MPa at the most round the rings; the ceiling this library has used, what jarrah bears green, is 7.2.
+
+**A correction.** Those timbers were 560 to 2,250 MPa stiff across the grain at 12% moisture, and all but paulownia are lighter than jarrah. Their trend gives jarrah some 1,700 to 2,600, where the stages before this ASSUMED 400, which looks low even for soaked wood. With 1,675 instead:
+
+- Stage 4zf: one point of drying frees a clenched bolt, not two.
+- Stage 4zg: clenching every year makes a dry bolt last 2 to 2.7 times as long, not over 3: 59 years for 22, 20 for 8, 6 for 3.
+- Stage 4zk: no change worth the name, for there the oakum gives and not the wood.
+
+Those stages' tables still have 400, and say so. Soaked jarrah lies somewhere between.
+
+- **ASSUMED:** heavier timbers go on along the seven's line; the frames alone hold keel and rail together, with no help from decks, wales or ceiling, so this is the worst it could be; a joint in a frame is as strong as the frame; the planks wet evenly to 22%. A soaked hull may be wetter, and press harder.
+- **Left out:** crushed edges leaking when the planks dry; planks cupping or buckling; oakum squeezed out; frames that are curved, jointed or steamed.
+- **Not for deciding how to plank, caulk or launch a real ship.**
 
 ## Stage 5: marks to be drawn (`lib/marks.cap`), and a demonstration
 
