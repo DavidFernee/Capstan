@@ -293,6 +293,29 @@ That the forefeet land one after the other and the hind feet after them, and tha
 | Ground that falls 9 in 1,000 | NASA's radar heights; "a long, slight slope which was bare of cover" (lighthorse.org.au). The other pictures of the charge are on level ground |
 | Thin cloud, and the small unevenness | Supposed |
 
+### The sound of their hooves
+
+`programs/hoofbeats.cap` works out what somebody hears who stands in the way of eight riderless horses, from the first hoof to the last, in two ears
+(`lib/animal/hoofbeat.cap`). Nothing is recorded, and nothing is shaped by ear.
+
+    . research/keel-twin/sources.sh          # after make native; or build everything with check.sh
+    research/keel-twin/programs/hoofbeats.sh research/keel-twin/build/hoofbeats 0 12500 charge.wav       # 0 firm loess, 1 loess trodden to dust
+
+1. **The hoof stops.** 1.1 kg comes down at the measured speed for the horse's pace and is brought up as hard as was measured. Nearly all that is heard is this.
+2. **The leg carries.** Between them the four legs hold up the horse's weight over each stride, for as long as the picture's own feet are down.
+3. **The ground moves the air.** The push shakes the ground round about as well as under the hoof. For deep, even, springy ground the answer is exact (Lamb, 1904). Counting only
+   the patch under the hoof, as `keel-physics` does, came out 12 to 23 decibels too quiet.
+4. **It travels.** Each hoof is heard from where it falls, later and fainter the further off, and at each ear apart.
+
+| | Measured | Supposed |
+|---|---|---|
+| Hoof | speed it lands at, how hard it stops (on turf and artificial track), weight | the shape of the blow, and that dry loess stops it as those do |
+| Leg | how much of the weight is on the forelegs at the gallop | the same at the trot and canter |
+| Ground | firm loess at Beersheba: density, speed of its waves | how far it gives sideways; everything about the dust |
+
+At the loudest second it comes to 61 decibels on firm ground and 67 on dust. **No real hoofbeat has been compared with it**, and it is only the thud: no ring of a shoe, crunch,
+harness, breath or echo. Most of it is below 200 vibrations a second, which a phone's speaker hardly plays: use headphones. It is probably quieter and duller than the real thing for what is missing.
+
 ## Known faults
 
 - It is not a photograph. Close to, the coat is smoother than hair, the ears and eyelids are simple, and there is no sweat, foam or tack.
@@ -308,6 +331,7 @@ That the forefeet land one after the other and the hind feet after them, and tha
 
 - Needs, read on 25 December as extracts and not in full: water a day, load, and hours without it, awm.gov.au/encyclopedia/horses; swallows, Colin, as given in *Stable Management and Exercise*; chews, *Animals* 15 (2025) 2273 and the EquiWatch study; dung, horseandhound.co.uk and ranvet.com.au; flies, Christensen and others, *Appl. Anim. Behav. Sci.* (2022), and the University of Minnesota's trial of fly protectants (2018); heat, New Mexico State University B-711, thehorse.com, and *Fluid and electrolyte balance in endurance horses*, PubMed 9561693.
 - Jumping, read on 25 December as extracts and not in full: a 4.5 metre water jump at 7.6 m/s, Clayton, Colborne and Burns (1996); arcs over three kinds of fence, St George and others (2021), clok.uclan.ac.uk/38333; the trenches, awmlondon.gov.au/battles/beersheba and awm.gov.au/articles/encyclopedia/beersheba; their size and how far apart the lines were, en.wikipedia.org/wiki/Battle_of_Beersheba_(1917), and the slope, lighthorse.org.au, as page summaries.
+- Hooves, read on 25 December as page summaries: landing speed, Reiser, Peterson, Kawcak and McIlwraith (2005), scholars.uky.edu; weight, Arabian, Lanovaz and Clayton (2001), madbarn.com; how hard they stop, Horan and others, rvc-repository.worktribe.com/OutputFile/1633820; shod weight, stacks.cdc.gov/view/cdc/199205; pushes, *J. Exp. Biol.* 222 (2019) jeb204107 and 209 (2006) 4389; the ground at Beersheba, *Solid Earth* 10 (2019) 379, supplement, page 14.
 Read on 24 December 2026, some through search extracts and page summaries.
 
 - Strides a second: Minetti and others, *J. Exp. Biol.* 202 (1999) 2329. Feet at the gallop: Witte and others, *J. Exp. Biol.* 209 (2006) 4389.

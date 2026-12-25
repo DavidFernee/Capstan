@@ -6,3 +6,5 @@
 - Keel's Walers (`research/keel-twin/HORSES.md`): the charge can be drawn in its three lines, 300 yards apart, on
   the slope that NASA's heights give for Beersheba, with every hoof on the ground, and the trench they jump has
   the size Allenby's despatch gives. Distant horses are built more coarsely, so a picture of a hundred takes about a minute.
+- Keel's Walers: the thud of every hoof in the charge, worked out from the horse's weight, measured landings and the ground at
+  Beersheba, with nothing recorded (`research/keel-twin/programs/hoofbeats.cap`). No real hoofbeat has been compared with it.

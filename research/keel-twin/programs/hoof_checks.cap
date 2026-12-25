@@ -1,0 +1,27 @@
+// Checks of lib/animal/hoofbeat.cap against sums done apart from it. No real hoofbeat has been compared.
+struct Hoofs { int passed;int failed;
+    void that(bool ok,string what){if(ok){self.passed+=1;println("PASS: "+what);}else{self.failed+=1;println("FAIL: "+what);}}
+}
+int sums_(List<int> l){int s=0;for(int i=0;i<l.len();i+=1){s+=l[i]/48;}return s/1000;}     // newton seconds, of 48,000 samples a second
+int most_(List<int> l){int m=0;for(int i=0;i<l.len();i+=1){m=m_max(m,q_abs(l[i]));}return m;}
+int main(){Hoofs t=new Hoofs{passed:0,failed:0};
+    // 1 / (density x speed of pressure waves), and the whole of Lamb's answer along the ground, worked out by a separate program in ordinary complex numbers.
+    int up=q_to(gives(loess_(),0),10000);t.that(m_abs(up-10405)<=2,$"straight up, firm loess moves {up} ten-thousandths of a millionth; 1 / (1,900 x 505.84) is 10,405");
+    int out=q_to(gives(loess_(),Q_ONE),10000);t.that(m_abs(out-15286)<=2,$"along the ground, {out}; worked out apart, 15,286");
+    int dust=q_to(gives(loess_dust(),Q_ONE),10000);t.that(m_abs(dust-34528)<=4,$"and dust, along the ground, {dust}; worked out apart, 34,528");
+    t.that(gives(new Footing{name:"rock",density:q_int(2600),shear:q_int(2000),poisson:qn(35,100),supposed:true,from_:"a check"},Q_ONE)==0,"ground whose waves outrun sound is refused, not guessed");
+    List<int> blow=blow_of(comes_down(10100));int stops=q_to(sums_(blow),1000);t.that(m_abs(stops-4070)<=20,$"the blow stops 1.1 kg from 3.7 m/s: {stops} thousandths of a newton second; by hand 4,070");
+    int hard=q_to(most_(blow),1)*10/11;t.that(m_abs(hard-961)<=5,$"and brings it up at {hard} m/s2; measured, 98 times gravity, 961");
+    // Over a stride of 450 ms, four feet that are each down 100 ms hold up 450 kg.
+    int held=2*q_to(sums_(pushes(450,245,450,100,0))+sums_(pushes(450,255,450,100,0)),1);t.that(m_abs(held-1987)<=20,$"over a stride of 450 ms the four legs give {held} newton seconds to a horse of 450 kg; its weight takes 1,987");
+    List<int> silent=moves_air(blow_of(0));t.that(most_(silent)==0,"a hoof that is set down with no speed makes no blow");
+    Charge c=charge(nums("3 5 0 7 1 6 4 9 "),new List<Burst>(),roots());P3 place=p3(-c.front(9800),1700,(c.m.z[3]+c.m.z[4])/2);
+    Heard near=hears(c,loess_dust(),place,9000,1000);Heard far=hears(c,loess_dust(),p3(place.x,place.y,place.z+200000),9000,1000);
+    println($"   {near.beats} hooves; loudest, on dust: {near.loudest} millionths of a pascal; from 200 m to one side, {far.loudest}");
+    // Witte, Hirst and Wilson 2006, forefeet: 16.8 N/kg (give or take 2.1) at 9 m/s, 24.7 (1.4) at 17. At the 11.2 m/s these reach, 19.0. The horses' feet are timed by the same paper,
+    // so this shows that the sum is done as they did it, and is not a second opinion. Plates in the ground measured less: 12.3 to 14.0 (jeb204107).
+    t.that(near.pushed>=169&&near.pushed<=211,$"the greatest push of a leg is {near.pushed} tenths of a newton a kilogram; from racehorses at that speed, 190, give or take 21");
+    t.that(far.loudest>0&&far.loudest*8<near.loudest,"and far off it is fainter");
+    int same=0;for(int i=0;i<near.left.len();i+=1){if(near.left[i]!=near.right[i]){same+=1;}}t.that(same>40000,"the two ears do not hear the same");
+    println($"{t.passed} passed, {t.failed} failed");if(t.failed>0){return 1;}return 0;
+}
