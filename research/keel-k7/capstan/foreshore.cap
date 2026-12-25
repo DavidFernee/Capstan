@@ -77,21 +77,25 @@ void path_line(Port p,List<P3> l,int wide){strip(p.quay,MASONRY,0xB5A98F,laid_ou
 List<P3> places(List<int> c){List<P3> l=new List<P3>();for(int i=0;i<c.len();i+=2){l.push(spot(c[i],c[i+1],0));}return l;}
 export List<int> four(int a,int b,int c,int d){List<int> l=new List<int>();l.push(a);l.push(b);l.push(c);l.push(d);return l;}
 List<int> more(List<int> l,int a,int b){l.push(a);l.push(b);return l;}
-// The turning circle: bitumen, a domed middle of bluestone setts, a ring of the same let into the road, bollards with a chain before the pier.
+// The turning circle: a domed middle of bluestone setts, bitumen with a ring of the same let into it, and a concrete footpath all the way round but
+// for where Syme Street comes in. Before the pier the footpath opens into a forecourt, also of concrete, with bollards and a chain.
+const int CONCRETE=0x9C9D98;
 void turning_circle(Port p,P3 c){
     int g=group(p.quay);int up=125;for(int i=0;i<40;i+=1){int a=i*4096/40;int b=(i+1)*4096/40;int ca=m_cos(a);int sa=m_sin(a);int cb=m_cos(b);int sb=m_sin(b);List<int> r=new List<int>();r.push(0);r.push(3300);r.push(3650);r.push(8100);r.push(8350);r.push(12200);r.push(12500);r.push(14700);List<int> h=new List<int>();h.push(up+230);h.push(up+60);h.push(up);h.push(up);h.push(up);h.push(up);h.push(up+120);h.push(up+120);
-        for(int k=0;k<7;k+=1){int rgb=0x3E4041;int mat=ROAD;if(k==0){mat=MASONRY;rgb=0x5E6163;}if(k==1||k==3){mat=MASONRY;rgb=0x6C6E6E;}if(k>=5){mat=MASONRY;rgb=0xA49E93;}if(k>=5&&((a>2950&&a<3640)||(a>950&&a<1550))){mat=ROAD;rgb=0x3E4041;}
+        for(int k=0;k<7;k+=1){int rgb=0x3E4041;int mat=ROAD;if(k==0){mat=MASONRY;rgb=0x5E6163;}if(k==1||k==3){mat=MASONRY;rgb=0x6C6E6E;}if(k>=5){mat=MASONRY;rgb=CONCRETE;}if(k>=5&&a>950&&a<1550){mat=ROAD;rgb=0x3E4041;}
             quad(p.quay,g,mat,rgb,p_add(c,r[k]*ca/16384,h[k],r[k]*sa/16384),p_add(c,r[k]*cb/16384,h[k],r[k]*sb/16384),p_add(c,r[k+1]*cb/16384,h[k+1],r[k+1]*sb/16384),p_add(c,r[k+1]*ca/16384,h[k+1],r[k+1]*sa/16384),0,0,9,9);}}
 }
 void reserve(Port p){
     List<P3> along=nelson_line(p.sh);int corner=0;for(int d=0;d<length_of(along);d+=500){if(street_at(along,d,0).x< -1150500){corner=d;}}
-    street_(p,along,6600,3300,corner,5000);List<P3> down=syme_line(p.sh);street_(p,stretch_of(down,7000,length_of(down)),5600,2300,0,0);
+    street_(p,along,6600,3300,corner,5000);List<P3> down=syme_line(p.sh);street_(p,stretch_of(down,7000,length_of(down)-4300),5600,2300,0,0);
     P3 ring=spot(-1122,-34,2770);turning_circle(p,ring);
-    // From the circle down to the pier's deck, on a bank of stone.
-    int t=angle_of(329,-944);int cs=m_cos(t);int sn=m_sin(t);P3 a0=turn(ring,10500,120,-8600,cs,sn);P3 a1=turn(ring,10500,120,9600,cs,sn);P3 b0=p3(-1123300,2300,9800);P3 b1=p3(-1108800,2300,4700);List<P3> e0=new List<P3>();List<P3> e1=new List<P3>();
-    for(int i=0;i<=8;i+=1){P3 u=p_mix(a0,b0,i,8);P3 v=p_mix(a1,b1,i,8);if(i<8){u.y=m_max(u.y,lie_of(p.sh,u.x/1000,-u.z/1000)+190);v.y=m_max(v.y,lie_of(p.sh,v.x/1000,-v.z/1000)+190);u.y=m_max(u.y,v.y);v.y=u.y;}e0.push(u);e1.push(v);if(i>0){quad(p.quay,0,ROAD,0x3E4041,e0[i-1],e0[i],e1[i],e1[i-1],0,0,9,9);quad(p.quay,0,ROAD,0x3E4041,e1[i-1],e1[i],e0[i],e0[i-1],0,0,9,9);}}
-    block(p.build,0x6B675E,0x6B675E,MASONRY,turn(p3(-1118500,600,15500),0,0,0,cs,sn),5800,1450,7600,cs,sn);
-    P3 post0=p3(0,0,0);for(int i=0;i<6;i+=1){P3 q=p_mix(p3(-1123000,2240,15300),p3(-1109000,2240,10400),i,5);tube(p.steel,PAINT,0x1F3B30,q,p_add(q,0,900,0),75,60,9,false);ball(p.steel,PAINT,0x1F3B30,p_add(q,0,960,0),85,85,85);if(i>0&&i!=3){for(int k=0;k<6;k+=1){int s0=k*(6-k)*45;int s1=(k+1)*(5-k)*45;tube(p.steel,METAL,0x24282A,p_add(p_mix(post0,q,k,6),0,820-s0,0),p_add(p_mix(post0,q,k+1,6),0,820-s1,0),16,16,4,false);}}post0=q;}
+    // The forecourt: from the footpath to where the decking starts, as a sheet of 10 by 5 laid over the ground, with bands of bluestone out across it.
+    int t=angle_of(329,-944);P3 b0=p3(-1123000,2900,17200);P3 b1=p3(-1107500,2900,22300);int n=10;List<P3> g=new List<P3>();
+    for(int i=0;i<=5;i+=1){for(int k=0;k<=n;k+=1){int a=t-470+k*980/n;P3 u=p_mix(p_add(ring,14000*m_cos(a)/16384,237,14000*m_sin(a)/16384),p_mix(b0,b1,k,n),i,5);u.y=m_max(u.y,lie_of(p.sh,u.x/1000,-u.z/1000)+90);if(i==5){u.y=2920;}g.push(u);}}
+    for(int i=0;i<5;i+=1){for(int k=0;k<n;k+=1){int o=i*(n+1)+k;quad(p.quay,0,MASONRY,CONCRETE,g[o],g[o+1],g[o+n+2],g[o+n+1],0,0,9,9);quad(p.quay,0,MASONRY,CONCRETE,g[o+n+1],g[o+n+2],g[o+1],g[o],0,0,9,9);if(k==2||k==5||k==8){strip(p.quay,MASONRY,0x6C6E6E,two_ends(p_add(g[o],0,12,0),p_add(g[o+n+1],0,12,0)),-110,110,0);}}}
+    // Decking from there down to the pier.
+    P3 d0=p3(-1120600,2920,18000);P3 d1=p3(-1110700,2920,21250);P3 d2=p3(-1111450,2262,8250);P3 d3=p3(-1118550,2262,5800);quad(p.deck,0,DECKING,0x8C7B62,d0,d1,d2,d3,0,0,9,9);quad(p.deck,0,DECKING,0x8C7B62,d3,d2,d1,d0,0,0,9,9);for(int k=0;k<2;k+=1){P3 u=d0;P3 v=d3;if(k==1){u=d1;v=d2;}tube(p.deck,TIMBER,0x6A6152,p_add(u,0,120,0),p_add(v,0,120,0),160,160,4,true);quad(p.deck,0,TIMBER,0x4A4238,u,v,p_add(v,0,-900,0),p_add(u,0,-900,0),0,0,9,9);quad(p.deck,0,TIMBER,0x4A4238,v,u,p_add(u,0,-900,0),p_add(v,0,-900,0),0,0,9,9);}
+    P3 post0=p3(0,0,0);for(int i=0;i<6;i+=1){P3 q=p_mix(p_add(b0,300,20,800),p_add(b1,-300,20,800),i,5);tube(p.steel,PAINT,0x1F3B30,q,p_add(q,0,900,0),75,60,9,false);ball(p.steel,PAINT,0x1F3B30,p_add(q,0,960,0),85,85,85);if(i>0&&i!=3){for(int k=0;k<6;k+=1){int s0=k*(6-k)*45;int s1=(k+1)*(5-k)*45;tube(p.steel,METAL,0x24282A,p_add(p_mix(post0,q,k,6),0,820-s0,0),p_add(p_mix(post0,q,k+1,6),0,820-s1,0),16,16,4,false);}}post0=q;}
     // Paths, all of pale gravel: along the water from the point to the pier, the trail across the reserve, and those that meet it.
     path_line(p,places(more(more(more(more(more(four(-1290,-3,-1259,20),-1240,20),-1212,40),-1198,26),-1160,-7),-1132,-27)),5200);path_line(p,places(more(four(-1259,14,-1238,-16),-1222,-42)),3000);path_line(p,places(more(four(-1220,-45,-1200,-19),-1175,6)),3000);path_line(p,places(more(four(-1220,-45,-1190,-76),-1166,-112)),3000);path_line(p,places(more(more(four(-1134,-37,-1170,-39),-1190,-44),-1219,-46)),2600);path_line(p,places(four(-1220,-45,-1262,-47)),2400);path_line(p,places(four(-1195,-72,-1166,-80)),2200);
     shaft(p.quay,MASONRY,0xB5A98F,0xB5A98F,p_add(stand(p.sh,-1220,-45),0,-300,0),5200,5200,900,0,385,16384,0);
