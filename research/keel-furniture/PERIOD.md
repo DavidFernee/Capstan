@@ -1,6 +1,6 @@
 # Egypt and Palestine, about 1917: what each piece rests on
 
-`lib/levant.cap`, `lib/stations.cap` and `lib/camp.cap` make fifty pieces for the houses, cafes, offices and camps of the campaign. Each carries its own account in `piece().rests`, which begins with one of four words:
+`lib/levant.cap`, `lib/stations.cap`, `lib/camp.cap`, `lib/horselines.cap`, `lib/railway.cap`, `lib/wells.cap`, `lib/dressing.cap` and `lib/workshops.cap` make eighty-six pieces for the houses, cafes, offices, camps, horse lines, a railway station, the wells, a field dressing station and the workshops at Beersheba of the campaign. Each carries its own account in `piece().rests`, which begins with one of four words:
 
 - **MEASURED**: the size is that recorded for a real object, of the time or earlier.
 - **PHOTOGRAPHED**: drawn from a photograph of the place and time, looked at closely. Its size is judged by eye from the people beside it.
@@ -9,7 +9,7 @@
 
 A piece made to another size says `NOT AS RECORDED` first.
 
-**What these are not.** They are types, not copies: turnings, joints, inlay and colours are this library's own, and the photographs are black and white. Only the pieces marked PHOTOGRAPHED, and the bedstead, were compared with a photograph; the rest come from sources read as text. No inventory or photograph of any furnished room in Beersheba was found, so "a Beersheba room" here means a room furnished from what is recorded for Egypt, Syria and Palestine.
+**What these are not.** They are types, not copies: turnings, joints, inlay and colours are this library's own, and the photographs are black and white. Only the pieces marked PHOTOGRAPHED, and the bedstead, were compared with a photograph; the rest come from sources read as text. Three furnished rooms in Beersheba itself are photographed, all of them [army workshops of 1914 to 1917](#workshops-at-beersheba). No inventory or photograph of a house or an office there was found, so "a Beersheba room" elsewhere on this page means a room furnished from what is recorded for Egypt, Syria and Palestine.
 
 | Piece | Standing | Source |
 |---|---|---|
@@ -90,6 +90,100 @@ After [AWM P00812.015](https://www.awm.gov.au/collection/C50439), captioned as a
 
 `put_outdoors()` in `lib/outdoors.cap` sets any piece of furniture down in the horses' renderer, its grain worked into the mesh as colour.
 
+### The horse lines and the signallers
+
+![Horse lines](images/horse-lines.jpg)
+
+![The field telephone and the saddle](images/telephone-and-saddle.jpg)
+
+| Piece | Standing | Source |
+|---|---|---|
+| `field_forge()` `anvil()` | Photographed: blacksmiths of the 9th Light Horse in the Jordan Valley. A round hearth on pipe legs, a wind shield, a blower worked by a long handle; an anvil on a tree trunk. Sizes judged by eye. The anvil's shape is the common London one, and the shoe on it is supposed | [AWM P00812.012](https://www.awm.gov.au/collection/C50433). Its caption says 1916, which is earlier than the regiment is likely to have been there |
+| `horse_trough()` | Photographed: Palestine, about 1916, from a distance. Long, dark, raised on many feet. The painted boards and canvas lining are supposed | [AWM J01217](https://www.awm.gov.au/collection/C283040), captioned as portable horse troughs |
+| `heliograph()` | Photographed: a signaller of the 1st Light Horse Regiment at Beersheba. Mirrors 125 mm and a stand about 1.2 m high are measured, but on a Mark V of 1940. Its mahogany is drawn as teak; small parts supposed | [AWM P00228.060](https://www.awm.gov.au/collection/C45287); [Victorian Collections](https://victoriancollections.net.au/items/67e3ac52fc309446c57e860b) |
+| `field_telephone()` | Measured: 340 x 200 x 155 mm, a German set of 1915. One of about that year was taken at Beersheba on 31 October 1917; that record gives no size. The two sets may not be the same model | [Radio Museum, Moscow](https://rkk-museum.ru/vitr_all/exhibits/711_e.shtml); [AWM RELAWM00435A](https://www.awm.gov.au/collection/C166049) |
+| `troopers_saddle()` | Photographed: the 1912 Universal Pattern saddle with its wallets. No size is recorded: judged by eye. The stand is supposed. For a saddle fitted to a horse, see `research/keel-tack` (#1233) | [AWM REL30045.004](https://www.awm.gov.au/collection/C991152) |
+
+The picture is supposed as a whole: no photograph shows these things together. The coals do not glow: they are only painted red.
+
+### Workshops at Beersheba
+
+![The press of the Desert newspaper](images/press-room.jpg)
+
+![The military tailors](images/tailors.jpg)
+
+![The army boot makers](images/boot-makers.jpg)
+
+These three follow photographs of the rooms themselves, taken for the Ottoman side by the American Colony in Jerusalem: "Printing Press of the 'Showl' (desert) Newspaper", "Military Tailors" and "Army Boot-Makers", all captioned Beersheba, in the album *World War I in Palestine and the Sinai* at the Library of Congress, which dates it only between 1914 and 1917. Each picture is taken from about where the photographer stood. Every size is judged by eye from the men in it unless a museum is named.
+
+| Piece | Standing | Source |
+|---|---|---|
+| `type_cabinet()` | Photographed: cases of type lying on a slope and sliding under it, an open rack below | [LC-DIG-ppmsca-13709-00147](https://www.loc.gov/item/2007675298/) |
+| `wire_stitcher()` | Photographed: it stitched pages with wire, from a spool held up on a rod. What drove it below the table is left out | The same |
+| `press_room_table()` | Photographed: plain, with square legs, under the stitcher | The same |
+| `board_counter()` | Photographed: upright boards, a dark top, newspapers lying open and a sheet pinned to the front. The print on them is only lines, not words | The same |
+| `glazed_cupboard()` | Photographed: four doors, each with four panes. What is below the counter's height is hidden, and supposed | The same |
+| `process_camera()` | Photographed: a large camera with a square front, a lens and long pleated bellows. Its stand is hidden, and supposed. That it copied pictures for the paper is a guess | The same |
+| `cylinder_press()` | Photographed: OPTIMA cast in its side, a sliding bed with toothed racks, an ink trough and its hand wheel, a geared cylinder under a sloping board. The end out of the picture, the far side and the flywheel are supposed, and so is how its parts would drive one another. No maker's drawing or measured example was found | The same |
+| `tailors_sewing_machine()` | Photographed: rows of treadle machines on scrolled iron stands. The size is measured, from a Singer tailor's machine of about 1900: 96.5 x 102 x 48 cm. The make of those at Beersheba cannot be read, and the scrolls are this library's own | [LC-DIG-ppmsca-13709-00148](https://www.loc.gov/item/2007675298/); [Museum Wales F80.246.2](https://museum.wales/collections/online/object/f7a9be57-ed0a-316d-8b4d-b0297bc635f2) |
+| `coat_rail()` | Photographed: uniform coats side by side on pegs. Their colours are supposed | The same photograph, and the next |
+| `cobblers_table()` | Photographed: low tables with a raised edge, hammers and leather on them, men on box seats round each. The last is supposed | [LC-DIG-ppmsca-13709-00149](https://www.loc.gov/item/2007675298/) |
+| `pair_of_boots()` | Photographed: long boots hung on the wall. It stands for the short ones too | The same |
+
+**The rooms.** `press_room()` has the limewashed walls and the light trusses under a board roof; `lean_to(true)` the tailors' rough stone wall, open bays and falling rafters; `lean_to(false)` the boot makers', the other way about, plastered. Their proportions are judged by eye, and the ends behind the camera are supposed.
+
+**What is left out.** The men. In the press room, a second press with a large flywheel behind the first, only part of which can be seen, and most of the bottles; the portrait on the wall is a blank sheet in its frame. At the tailors', the cloth on the machines and the rags in the roof; at the boot makers', the long boots, straps and leather nailed to the wall.
+
+### A field dressing station
+
+![A field dressing station](images/dressing-station.jpg)
+
+| Piece | Standing | Source |
+|---|---|---|
+| `operating_table()` | Measured, laid flat: 1897 x 816 x 523 mm, iron, made to fold, and drawn from its photograph. By C. Stiefenhofer, Munich; the museum thinks the British took it into use. That one like it was in Palestine is supposed | [Science Museum A635085](https://collection.sciencemuseumgroup.org.uk/objects/co177152/operating-table) |
+| `instrument_case()` | Measured, open: 222 x 452 x 250 mm, a Royal Army Medical Corps set by Weiss, London, 1917, and drawn from its photograph. The instruments are only like the real ones, and mahogany is drawn as jarrah | [Science Museum 1981-705](https://collection.sciencemuseumgroup.org.uk/objects/co178559/surgical-instrument-set-royal-army-medical-corps) |
+| `medical_pannier()` | Measured: 750 x 370 x 345 mm, a No. 1 Field Medical Pannier: wicker, a wooden lid, canvas, leather, iron, rope handles. No picture of it is published, so its look, and the red cross on it, are supposed | [Science Museum A656241](https://collection.sciencemuseumgroup.org.uk/objects/co143286) |
+| `thomas_splint()` | Measured: 875 x 260 x 230 mm, 1901 to 1920, and drawn from its photograph | [Science Museum A603123](https://collection.sciencemuseumgroup.org.uk/objects/co127306) |
+| `sand_cart()` | Photographed, about 1917: two wheels, a flat awning on thin posts, curtains tied back. The red cross on the cover, the wide iron tyres and the water tank in a wooden case under the tail are from a painting of 1919. Sizes judged by eye from the camels | [AWM B02518](https://www.awm.gov.au/collection/B02518); [G. Lambert, AWM ART02812](https://www.awm.gov.au/collection/C172153) |
+| `camel_litters()` | Photographed in Palestine, 1917: two long shallow boxes, one on each side of a camel. Sizes judged by eye from the man beside them. The frame that joins them is supposed | [AWM B02482](https://www.awm.gov.au/collection/B02482) |
+
+The picture is supposed as a whole. The washstand, stretcher, lamp, box, bucket and jar in it are described elsewhere on this page.
+
+### The wells of Beersheba
+
+![At the wells](images/wells.jpg)
+
+| Piece | Standing | Source |
+|---|---|---|
+| `sakiya()` | Photographed at Beersheba, undated: two rough stone piers, a beam between them, a flat wheel under it with pegs round its rim, a smaller upright wheel geared into it behind, and a curved bar that a camel pulls. Sizes judged by eye from the camel. The rope ladder with earthen pots is described, for Egypt. How the upright wheel is carried, the pot wheel, the kerb and where the well lies cannot be made out in the photograph and are supposed: see below | [Keystone-Mast KU24871](https://calisphere.org/item/ark:/13030/kt8779r5cm/), UCR/California Museum of Photography; [Fowler's lecture on Egypt, 1880, p. 48](https://digi.ub.uni-heidelberg.de/diglit/fowler1880/0076) |
+| `water_cart()` | Photographed: a captured Turkish one near Beersheba, about 1917: a barrel lying along a two-wheeled cart, straight shafts. Sizes judged by eye from the horse. Its seat, straps, tap and prop are supposed | [AWM P05109.003](https://www.awm.gov.au/collection/C1137960) |
+| `well_bucket()` | Photographed at a deep well near Beersheba: a dark bucket with a high round handle, and rope in coils. That it is leather is supposed | [AWM J03165](https://www.awm.gov.au/collection/C3453) |
+| `round_jar()` | Photographed at the same well: a big belly and a narrow neck. The handles are supposed | The same |
+
+**How the wheel must have worked.** In the photograph the gear stands some three metres up, higher than a camel. That makes sense if the camel walks under the axle that joins the gear to the pots, so here one end of the axle rests on the great beam and the well lies outside the camel's path. The wheels have 32 pegs and 18 cogs, by choice: at one spacing they pass one another with 5 cm to spare. For each round of the camel 26 pots come up. The rope goes down 18 m, which is supposed.
+
+The picture is supposed as a whole, and it has no camel. The Turks blew up the town's pumping plant before the charge reached it ([AWM P02268.008](https://www.awm.gov.au/collection/C304008)); that is not built. No water is drawn.
+
+### The railway station
+
+![A small station](images/station.jpg)
+
+![The nine pieces](images/station-pieces.jpg)
+
+| Piece | Standing | Source |
+|---|---|---|
+| `ticket_window()` | Supposed. Its panelling follows two photographs of the hall of the Hejaz terminus at Damascus, of 1913: very dark wood, small square panels above tall narrow ones, round-headed openings. That is a far grander station, so here it is of stained deal | Dosseman, Wikimedia Commons: [7623](https://commons.wikimedia.org/wiki/File:Damascus_Hejaz_railway_station_7623.jpg), [7624](https://commons.wikimedia.org/wiki/File:Damascus_Hejaz_railway_station_7624.jpg) |
+| `ticket_rack()` | Supposed: tubes for card tickets of the common pattern. No ticket of this line was found | |
+| `ticket_dater()` | Measured: 205 x 145 x 150 mm, iron and brass, worked by a treadle, and drawn from its photographs. From Lord Street station, Southport | [Science Museum 1978-7273](https://collection.sciencemuseumgroup.org.uk/objects/co209901) |
+| `morse_receiver()` | Measured: an ink-writer by Siemens and Halske, 1901 to 1925, 22 x 27.5 x 25.5 cm, and drawn from its photograph. That Beersheba had one is supposed | [Deutsches Historisches Museum HI 75/26.1](https://www.deutsche-digitale-bibliothek.de/item/3D2KAH7RKLA3CSNVZXM2N7MWUWT2K7ZO) |
+| `telegraph_table()` | Supposed: a deal table with a drawer, and the cells that worked the line in jars beneath | |
+| `station_clock()` | Measured: 60 x 40 x 10 cm, about 1900. Drawn from the museum's words, not to a picture: an eight-sided top, a lower part ending in a pointed arch, Ottoman numerals, spear hands, two winding holes, a pendulum behind glass. The glass itself is left out | [Clock no. 9, Turkish State Railways' museum, Izmir](https://dergipark.org.tr/tr/download/article-file/581972) |
+| `station_bench()` | Supposed: slats on cast-iron ends. No picture of a bench on this line was found | |
+| `luggage_trolley()` | Measured: 755 x 780 x 1230 mm, a wooden-bodied barrow on four wheels, once red, of the North British Railway. No picture of it is published, so its make is supposed | [Science Museum 1981-7031](https://collection.sciencemuseumgroup.org.uk/objects/co210041) |
+| `platform_scales()` | Described: Avery scales in black cast iron, with a fluted column, two wheels in front, a graduated bar and a pear-shaped poise. Size supposed | [Victorian Collections](https://victoriancollections.net.au/items/521606c119403a17c4ba1056) |
+
+The picture is supposed as a whole: no photograph of the inside of Beersheba's station was found, and a real one would hardly keep its scales, its bench and its clerk in one room.
+
 **The camp picture is supposed as a whole.** The pit, the sheets, the case and the tank are each from a photograph, but not all from one; and White served at Gallipoli and in France, so his table and chair stand in for some other officer's.
 
 ## The piano in the Wazza
@@ -130,12 +224,14 @@ The piano is 206 pieces, 224 kg, held by 343 pins. Keel's own physics engine, un
 
 **Lane wrote some eighty years before the campaign.** He is used where nothing nearer was found.
 
-**The rooms** (`lib/settings.cap`) are supposed throughout. They follow no one building: stone walls with barred windows, or cement tiles with a painted dado.
+**The other rooms** (`lib/settings.cap`) are supposed throughout. They follow no one building: stone walls with barred windows, or cement tiles with a painted dado.
 
 ## Wanted, to do better
 
 Still wanted:
 
-- any photograph of an Ottoman office, or of any furnished room in Beersheba, before or after October 1917: none was found;
+- any photograph of the inside of a small station on the Hejaz line or its branch to Beersheba, and any of its tickets;
+- any photograph of an Ottoman office, or of the inside of a house in Beersheba, before or after October 1917: none was found;
+- any measured or drawn "Optima" cylinder press, or one that still exists;
 - the Army & Navy Stores catalogue of about 1914 with its sizes, and any measured bucket, dixie or fantassie;
 - S. Amiry and V. Tamari, *The Palestinian Village Home*, for stools, chests and storage;

@@ -45,6 +45,10 @@ export struct Maker { Carved f;Wood wood;int fine;int next;List<Bearer_> beams;i
         k.push(rib_at(a,r,u,w0*TENTH,h0*TENTH,round_*TENTH,0));for(int i=1;i<4;i+=1){k.push(rib_at(way_between(a,b,i,4),r,u,(w0*(4-i)+w1*i)*TENTH/4,(h0*(4-i)+h1*i)*TENTH/4,round_*TENTH,l*i/4));}k.push(rib_at(b,r,u,w1*TENTH,h1*TENTH,round_*TENTH,l));
         int s=self.corner();if(round_>=m_min(w0,h0)){s=self.around();}self.f.loft(self.timber(),closed(k,m_clamp(m_min(w1,h1)*TENTH/5,TENTH*6,TENTH*25),self.ends()),s);}
     // On the lathe. shape: how far along in thousandths, and the radius there in tenths of a millimetre, by turns.
+    // The same three, their two ends given as plain numbers and the shape as text.
+    void lathe(int x,int y,int z,int x1,int y1,int z1,string shape){self.turned(tenths_(x,y,z),tenths_(x1,y1,z1),nums_(shape));}
+    void lathed(int part,int x,int y,int z,int x1,int y1,int z1,string shape,int steps){self.spun(part,tenths_(x,y,z),tenths_(x1,y1,z1),nums_(shape),steps);}
+    void rod(int part,int x,int y,int z,int x1,int y1,int z1,int r){self.stick_in_(part,tenths_(x,y,z),tenths_(x1,y1,z1),r);}
     void turned(P3 a,P3 b,List<int> shape){self.spun(self.timber(),a,b,shape,1+self.fine*2);}
     // A plain rod of a stuff already chosen.
     void stick_in_(int part,P3 a,P3 b,int r){int l=far_apart(a,b);P3 d=one_long(less(b,a));P3 up=p3(0,0,WHOLE);if(m_abs(d.z)>WHOLE*9/10){up=p3(WHOLE,0,0);}P3 rr=one_long(across_both(d,up));P3 u=across_both(rr,d);List<Cut> k=new List<Cut>();k.push(rib_at(a,rr,u,r*TENTH,r*TENTH,r*TENTH,0));k.push(rib_at(b,rr,u,r*TENTH,r*TENTH,r*TENTH,l));self.f.loft(part,k,m_max(1+self.fine,1));}
@@ -100,9 +104,12 @@ export struct Maker { Carved f;Wood wood;int fine;int next;List<Bearer_> beams;i
     // A ring of rod standing upright and facing the front. Millimetres.
     void hoop_up_(int part,int x,int y,int z,int r){int n=m_max(10+self.fine*6,8);List<Cut> k=new List<Cut>();for(int i=0;i<=n;i+=1){int a=(i%n)*WHOLE_TURN/n;int c=turn_cosine_(a);int s=turn_sine_(a);k.push(rib_at(p3(x*SHAPING+((c*r*SHAPING)>>20),y*SHAPING+((s*r*SHAPING)>>20),z*SHAPING),p3(c,s,0),p3(0,0,WHOLE),50*TENTH,50*TENTH,50*TENTH,i*r*SHAPING*6/n));}self.f.loft(part,k,1);}
     // An eight-sided slab: r, to the middle of a side. edge: how much is taken off the arris.
-    void octagon(int part,int x,int y,int z,int r,int thick,int edge){Skin_ s=new Skin_{p:new List<P3>(),g:new List<P3>(),loop:24};P3 c=tenths_(x,y,z);
+    void octagon(int part,int x,int y,int z,int r,int thick,int edge){self.eight_(part,tenths_(x,y,z),r,thick,edge,false);}
+    // The same stood up, its face to the front.
+    void octagon_up(int part,int y,int z,int r,int thick,int edge){self.eight_(part,tenths_(0,y,z),r,thick,edge,true);}
+    void eight_(int part,P3 c,int r,int thick,int edge,bool upright){Skin_ s=new Skin_{p:new List<P3>(),g:new List<P3>(),loop:24};
         for(int row=0;row<8;row+=1){int in_=0;int yy=0;if(row==0||row==7){in_=r;}if(row==1||row==6){in_=edge;}if(row==2||row==5){in_=edge*3/10;}if(row<2){yy=-thick;}if(row==2){yy=-thick+edge*3/10;}if(row==3){yy=-thick+edge;}if(row==4){yy=-edge;}if(row==5){yy=-edge*3/10;}int q=r-in_;int cr=m_min(30,q/8);
-            for(int i=0;i<8;i+=1){int a=i*8192+4096;int far=(q-cr)*WHOLE/m_max(turn_cosine_(4096),1);for(int k=-1;k<2;k+=1){int t=a+k*4096;P3 p=p3(((turn_cosine_(a)*far+turn_cosine_(t)*cr)*TENTH)>>20,yy*TENTH,((turn_sine_(a)*far+turn_sine_(t)*cr)*TENTH)>>20);s.p.push(plus(c,p));s.g.push(p3(p.x,p.z,p.y));}}}
+            for(int i=0;i<8;i+=1){int a=i*8192+4096;int far=(q-cr)*WHOLE/m_max(turn_cosine_(4096),1);for(int k=-1;k<2;k+=1){int t=a+k*4096;int across=((turn_cosine_(a)*far+turn_cosine_(t)*cr)*TENTH)>>20;int on=((turn_sine_(a)*far+turn_sine_(t)*cr)*TENTH)>>20;P3 p=p3(across,yy*TENTH,on);P3 g=p3(across,on,p.y);if(upright){p=p3(across,on,-yy*TENTH);g=p;}s.p.push(plus(c,p));s.g.push(g);}}}
         self.f.lay(part,s);}
     // Cloth, canvas or hide hung along a line: half its breadth, and how thick it is in hundredths of a millimetre.
     void sling(int part,List<P3> line,int wide,P3 up){int steps=m_max(4+self.fine*4,1);List<P3> l=eased_line(line,steps);int n=l.len();List<Cut> k=new List<Cut>();int far=0;P3 un=one_long(up);P3 last=p3(WHOLE,0,0);for(int i=n-2;i>0;i-=1){P3 q=across_both(one_long(less(l[i+1],l[i-1])),un);if(m_abs(q.x)+m_abs(q.y)+m_abs(q.z)>=WHOLE/40){last=one_long(q);}}for(int i=0;i<n;i+=1){P3 d=one_long(less(l[m_min(i+1,n-1)],l[m_max(i-1,0)]));P3 r=across_both(d,un);if(m_abs(r.x)+m_abs(r.y)+m_abs(r.z)<WHOLE/40){r=last;}r=one_long(r);last=r;P3 u=across_both(r,d);if(i>0){far+=far_apart(l[i],l[i-1]);}k.push(rib_at(l[i],r,u,wide*TENTH,10*TENTH,9*TENTH,far));}self.f.loft(part,closed(k,8*TENTH,1),2);}
