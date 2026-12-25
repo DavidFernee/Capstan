@@ -414,10 +414,11 @@ once the labels hold. It is the validator's own form of the source rules R3 to R
 flow graph and not on statements:
 
 - **The mark.** A register, field, element, global or result is marked when it holds what is computed
-  from a `tainted` value, or what is written where a marked value decides. What a loop changes is
+  from a `tainted` value, what an effect answers (but for output and `random_bytes`), or what is
+  written where a marked value decides. What a loop changes is
   marked once the loop is over if a marked value decides how often the loop runs.
 - **What a branch decides.** In repeated code (a loop, a function called from one, a recursive
-  function), a branch on a marked value decides the instructions between it and its immediate
+  function, a function that two places call), a branch on a marked value decides the instructions between it and its immediate
   post-dominator, within one pass of the outermost loop, or within the whole function if that may run
   again; and all that is called from there. An arm that leaves the loop or ends the program runs once,
   and decides nothing more (R5).

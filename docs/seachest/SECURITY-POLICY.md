@@ -306,11 +306,13 @@ No claim is made. For information:
 - **Key binding.** A key is bound to the handle that made it (a random 16-byte handle
   identity) and is refused on any other handle. A secret is bound to its session in the same way,
   and so to the session's handle.
-- **Secrets are bounded, and one session cannot exhaust another.** A session holds at most 8,192
+- **Secrets are bounded, and every session has a share no other can take.** A session holds at most 8,192
   live secrets and a handle at most 65,536 over all its sessions, of which every open session has 32
   set aside. A service that would pass a limit returns `Error` before it computes anything, and
-  leaves every session as it was: it does not enter the error state. A peer that makes one
-  conversation use many secrets therefore stops that conversation at most.
+  leaves every session as it was: it does not enter the error state. Sessions that hold many secrets
+  can use up all that is not set aside; a session is then sure of its 32 and no more. A caller keeps
+  what it cannot do without within them, and limits how many sessions a stranger can open (at most
+  2,048 on a handle).
 
 ## 10. Self-tests
 
@@ -431,6 +433,12 @@ These are known gaps, stated so a laboratory and NIST see them up front.
    - **Withdrawn services (8 December 2026).** PBKDF2, HKDF and standalone HMAC are withdrawn
      (CRYPTOGRAPHIC-ADMISSIBILITY §1.2). The tables in §2 still list them because the code still
      has them; they leave the tables when they leave the code.
+   - **Derivation from secrets.** `seachest_hkdf_secrets`, `seachest_hmac_secret` and
+     `seachest_aead_key_derive` are HKDF and HMAC again, inside the module and on secrets only
+     (decision 21 of 20 December 2026). What the first two give is never reported approved, and the
+     third is not either, since its secret comes from them: HKDF's input may be a key already derived and not the shared secret of a key establishment (SP 800-56C), and one HMAC is
+     not a key derivation of SP 800-108. To settle with the laboratory: whether any use of them can
+     be approved, or whether they should be replaced by an SP 800-108 KDF.
    - **No degraded mode** (David, 3 December 2026): if the noise source refuses to start, for
      example on a timer too coarse to calibrate, the module fails closed. It never falls back to an
      uncredited source.

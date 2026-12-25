@@ -57,6 +57,9 @@ export struct AldisPrekeyStore {
     // SHA-384(EK_A || ct) of every initial message accepted under PQLR, kept until PQLR is
     // rotated, so such a message is accepted at most once.
     List<List<Tainted int>> pqlr_seen;
+    // A newer store has replaced this one (aldis_p4_accept). It answers nothing more: it does not
+    // list the message that was accepted, and would accept it again.
+    bool spent;
 }
 
 // What the server hands Alice: Bob's identity, SPK, one OPK if any remain, and one PQOPK or,
@@ -272,7 +275,7 @@ export AldisStoreResult aldis_prekeys_new(SeachestModule m, AldisIdentity owner,
     match (aldis_prekey_new(m, owner.sig, SEACHEST_MLKEM_1024, ALDIS_TAG_PQLR, id, expiry)) {
         case Ok(pqlr) {
             if (let s = spk) {
-                return AldisStoreResult.Ok(new AldisPrekeyStore{owner: owner, spk: s, opks: opks, pqopks: pqopks, pqlr: pqlr, pqlr_seen: new List<List<Tainted int>>()});
+                return AldisStoreResult.Ok(new AldisPrekeyStore{owner: owner, spk: s, opks: opks, pqopks: pqopks, pqlr: pqlr, pqlr_seen: new List<List<Tainted int>>(), spent: false});
             }
             return AldisStoreResult.Error("P4: no signed prekey");
         }

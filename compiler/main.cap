@@ -467,8 +467,8 @@ export int compile(Ctx ctx, string cmd, List<Source> paths, string rt_path, Sour
     // Which loaded files are Seachest (seachest_member), and the files Seachest runs, which
     // must be Seachest too (seachest_refuse_unpinned).
     List<bool> members = new List<bool>();
-    // The SHA-256 of each of the program's own files, for the whole-program pins (pins_joined).
-    List<string> own_hashes = new List<string>();
+    // The SHA-256 of each file read, for the decoder and whole-program pins (source_pins).
+    List<string> hashes = new List<string>();
     // The privileges of each loaded file (option A): by its content (privileged_member), or all of
     // them for a file named on the command line of a --privileged-tests build.
     List<int> privileges = new List<int>();
@@ -522,6 +522,7 @@ export int compile(Ctx ctx, string cmd, List<Source> paths, string rt_path, Sour
         // program's entry point, which only a file named on the command line declares.
         imported.push(ofile >= 0 || qi - 1 >= paths.len());
         members.push(false);
+        hashes.push("");
         privileges.push(0);
         named_privileges.push(0);
         if (budget.files >= MAX_IMPORT_FILES) {
@@ -537,7 +538,7 @@ export int compile(Ctx ctx, string cmd, List<Source> paths, string rt_path, Sour
         if (let src = read_source(here, file_limit)) {
             budget.source_bytes += src.len();
             ctx.sources.push(src);
-            if (rt_path == "" || path != rt_path) { own_hashes.push(text_sha256(src)); }
+            hashes[index] = text_sha256(src);
             members[index] = seachest_member(path, src);
             privileges[index] = privileged_member(src);
             // The test table's gated rows count only under --privileged-tests (option B).
@@ -609,10 +610,14 @@ export int compile(Ctx ctx, string cmd, List<Source> paths, string rt_path, Sour
 
     Checker c = new_checker(ctx);
     c.seachest_files = members;
-    c.decoder_files = decoder_members(ctx.sources);
+    c.decoder_files = decoder_members(hashes);
     // The native runtime given with --rt is linked into every native program, so it is not one
     // of the program's own files: the pins compare the program's sources without it.
-    c.build_pins = pins_joined(own_hashes);
+    List<string> own = new List<string>();
+    for (int si = 0; si < hashes.len(); si += 1) {
+        if (rt_path == "" || ctx.files[si] != rt_path) { own.push(hashes[si]); }
+    }
+    c.build_pins = source_pins(own);
     c.whole_pinned = c.build_pins == build_source_pins();
     c.privileged_files = privileges;
     c.privileged_named = named_privileges;

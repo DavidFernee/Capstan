@@ -159,7 +159,8 @@ This needs native-backend work (a region, an entry table, a build-time digest). 
   are removed as services. Planned replacements: the one-step KDF of SP 800-56C with SHA-384 (also
   for the hybrid KEM combiner), AES-CMAC and AES-GMAC; and the DRBG moves from HMAC_DRBG to
   CTR_DRBG with AES-256. HKDF and HMAC-SHA-2 remain only inside the
-  TLS 1.3 key schedule, never as module services.
+  TLS 1.3 key schedule, never as module services. (Since 20 December 2026 they also derive one *secret*
+  from another, below; that is never reported approved.)
 - **RSA signature verification only (planned, stage L8; David, 4 December 2026, ID-D7).** Entra ID, Google, Apple and Okta sign ID tokens with RS256 by default, and Schooner's federated recovery factor must be able to check them. Scope:
   - verification only: no RSA signing, key generation, encryption or key transport;
   - PKCS#1 v1.5 and PSS with SHA-2 (FIPS 186-5);
@@ -233,7 +234,7 @@ This needs native-backend work (a region, an entry table, a build-time digest). 
 - **CSPs** include secret and private keys, DRBG state, entropy input, PBKDF2 intermediate values and shared secrets.
   - They live only inside `opaque` structs defined in Seachest. Callers can pass them but cannot read them, print them, compare them with `==` or serialise them.
   - Export is a deliberate service (wrapping under another key) and is not offered in the first version.
-- **Secrets and sessions.** What a key establishment gives, and what HKDF and HMAC derive from it, may stay in the module as a *secret*: an opaque value with one usage, which no service gives out as bytes. A secret belongs to a session (`seachest_session_open`), which bounds how many are live: 8,192 for a session, 65,536 for a handle, and 32 set aside for each open session. A full session refuses the next secret and changes nothing else, so one conversation cannot stop another (decision 21 of 20 December 2026). Closing a session wipes its secrets.
+- **Secrets and sessions.** What a key establishment gives, and what HKDF and HMAC derive from it, may stay in the module as a *secret*: an opaque value with one usage, which no service gives out as bytes. A secret belongs to a session (`seachest_session_open`), which bounds how many are live: 8,192 for a session, 65,536 for a handle, and 32 set aside for each open session. A full session refuses the next secret and changes nothing else. A conversation that needs no more than its 32 cannot be stopped by another (decision 21 of 20 December 2026); one that holds more can lose what is above them, which for Aldis is only the keys of late messages. Closing a session wipes its secrets.
 - **Memory.**
   - CSP storage is a dedicated allocation kind: pointer-free, never moved, and wiped on free. The collector already wipes every freed block in the native runtime, and the C runtime has `cap_alloc_secret`.
   - Seachest also zeroises explicitly: every CSP has a `zeroise` service, and the module zeroises its internal state on error.

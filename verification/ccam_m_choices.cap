@@ -7,8 +7,8 @@
 // (compiler/checker.cap, check_choices) and shares nothing with it: it works on the control-flow
 // graph of the lowered program, not on statements.
 //
-//   Where control repeats (in a loop, in a function called from one, in a recursive function), a
-//   literal that the sink's encoder would have changed is not written, returned, stored or joined
+//   Where control repeats (in a loop, in a function called from one, in a recursive function, in one
+//   that two places call), a literal that the sink's encoder would have changed is not written, returned, stored or joined
 //   into a text under a choice that input made (`label_choice`).
 //
 // CCAM has one rule more than the source needs. `bytes trusted` is one label for fixed and computed
@@ -644,6 +644,8 @@ void ccam_m_ch_instruction(CCAMMChoices s, int fi, int pc, bool report) {
             ccam_m_ch_text(s, report, fi, pc, ins.args[0], by);
             if (ins.name == "write" && (by & CCAM_M_CH_IN) != 0) { ccam_m_ch_refuse(s, report, "label_origin", fi, pc); }
         }
+        // Any other effect looks at the world outside, where the program may have left itself a note.
+        if (ins.name != "print" && ins.name != "write" && ins.name != "flush" && ins.name != "random_bytes") { by = CCAM_M_CH_IN; }
         if (ins.has_dst) { ccam_m_ch_set(s, fi, pc, g[0], by & CCAM_M_CH_IN); }
         return;
     }
@@ -856,7 +858,9 @@ void ccam_m_ch_recursive(CCAMMChoices s) {
             if (!called) { left[i] = false; more = true; }
         }
     }
-    for (int i = 0; i < n; i += 1) { s.fns[i].repeated = left[i]; }
+    // And a function called from two places runs twice, what it calls four times if it does the same:
+    // a chain of such calls repeats as a loop does.
+    for (int i = 0; i < n; i += 1) { s.fns[i].repeated = left[i] || callers[i].len() > 1; }
 }
 
 void ccam_m_ch_round(CCAMMChoices s, bool report) {

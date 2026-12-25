@@ -977,17 +977,27 @@ out again as fixed text. This is refused (CWE-20; [IMPLICIT-FLOW-V0.1.md](propos
 R3 to R6 and decision 15): **where control repeats, a literal that the sink's encoder would have changed
 is not written, returned, stored or joined into a text type under a choice that input made.**
 
-- Control repeats in a loop, in a function called from one, and in a recursive function.
+- Control repeats in a loop, in a function called from one, in a recursive function, and in a function
+  that more than one place calls (each of which may be called from two places in turn).
 - Input made a choice when the condition was computed from input, at any distance: through validators,
-  escapers, fields, collections, results and variables written under an earlier such choice.
+  escapers, fields, collections, results and variables written under an earlier such choice. Which
+  object is written, and which element is taken away, are choices too; and the answer of an operation on
+  files, directories, the environment or the network counts as input.
 - A literal the encoder leaves alone is allowed (`"unknown command"` in `LogText`): it reads the same
   either way. So is any literal outside repetition, where input can choose only what the program's text
   spells out, once.
 - A plain `string` may be rebuilt this way. It gains nothing: no builtin that reaches outside takes a
   computed `string` as anything but data to encode.
 
-The analysis covers the whole program and may refuse more than it must, never less. What to write
-instead: keep the text `Tainted` and escape it where it is used (`escape_log(part)`).
+- Input may choose **which whole outputs** are made, again and again: which lines `println()` writes
+  (the line break it adds is not counted), which files are written, which commands run, and which status
+  the program ends with. `Html` joins only complete markup, so input may choose which of the program's own
+  elements appear, never a piece of one.
+
+The analysis covers the whole program. It is built to refuse more than it must rather than less; it is
+tested, not proved. What to write instead: keep the text `Tainted` and escape it where it is used
+(`escape_log(part)`), print whole lines with `println()`, one for each line of a longer message, and make
+CSV records with `csv_row()` of `lib/std/csv.cap`.
 
 ## Built-in functions
 

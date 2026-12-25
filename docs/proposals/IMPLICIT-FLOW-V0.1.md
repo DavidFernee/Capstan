@@ -467,20 +467,39 @@ named. Where this section and section 6 differ, this section describes the code.
   not created with a labelled size. A write at a labelled position needs a collection of labelled
   values, and a labelled position selects only numbers, truth values and untrusted text (decision 19).
 - An exported result may be the labelled form of an interface's `int` or `bool`. `main` returns a plain
-  `int`, so input never chooses the exit status without a decision in the program's text.
+  `int`. (Input can still choose a status, by a decision or by how far a loop got; a status is a whole
+  output, see below.)
 - `at()` and `slice()` on `Tainted` need a pinned decoder (R1). Other programs use `text_byte()` and
   `text_part()` of `lib/std/text.cap`, which give a `Tainted int` and `Tainted`.
 
 **Regions and repetition (R3 to R6, decision 15).** `check_choices()` in `compiler/checker.cap`
 replaces `check_laundering()`. Where control repeats (in a loop, in a function called from one, in a
-recursive function), a literal that the sink's encoder would have changed is not written, returned,
+recursive function, in a function that two places call), a literal that the sink's encoder would have changed is not written, returned,
 stored or joined into a text type under a choice that input made. "Input made the choice" is the
 origin mark of decision 15: it is on every value of an input type and on everything computed from one,
 through validators, escapers, fields, collections and results, and on what is written under such a
 choice. The analysis covers the whole program and keeps one mark for each variable, field, result and
-collection, so it may refuse more than it must and never less. It is not a second type: a marked
+collection. It is built to refuse more than it must rather than less, and an independent review on
+25 December found eight ways it did not ("What the review found", below). It is not a second type: a marked
 `string` still has type `string`, so decision 15's note "a marked value never converts to an unmarked
 one" holds in the analysis and not in the types.
+
+**What is not refused.** R4 above forbids every literal and every unlabelled number written under a
+labelled choice. The code is narrower, on purpose: only a literal that the encoder would change, because
+one it leaves alone reads the same whoever chose it (letters, digits, `_` and spaces, for
+`stdout_write()` too, which has no encoder); and numbers are followed by the origin mark, not refused.
+Input may also choose, again and again, which **whole outputs** are made: lines of `println()`, files,
+commands, the exit status, complete `Html` elements. A program that prints a line for some inputs and
+none for others does this, and nothing in it can be told apart from a program that means to.
+
+**What the review found.** Eight ways past the first form of `check_choices()`, each now a test: an arm
+that may `continue` counted as one that ends the loop; writing through a reference that input chose;
+taking out an element that input chose; the values bound by a `match`; a chain of functions that each
+call the next twice; fixed text handed on by a generic container of an audited file; and a file or
+directory used as a note to self. (`tests/reject/choice_arm_continue.cap`, `choice_which_*.cap`,
+`choice_removed_*.cap`, `choice_payload_*.cap`, `choice_call_tree.cap`, `choice_file_note.cap`,
+`tests/implicit_flow/library.py`.) The eighth, files with numbered names whose content input chose, is
+the case of whole outputs above.
 
 **A rebuilt plain `string` gains nothing (S6).** `if (part == "<") { s = s + "<"; }` is accepted, because
 no builtin that reaches outside takes a computed `string` as anything but data to encode.

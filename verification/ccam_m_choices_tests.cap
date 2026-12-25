@@ -282,6 +282,31 @@ test "v0.2-M choices: a function that calls itself repeats" {
     assert(accepted(g));
 }
 
+test "v0.2-M choices: a function that two places call repeats" {
+    // void one(cap out, bytes tainted u) { if (u.at(0) == 60) print("\n"); }
+    Prog g = blank("log");
+    emit(g, ccam_m_bytes_lit(U, 0));
+    emit(g, ccam_m_call(0, false, "one", ccam_m_ints2(0, U)));
+    emit(g, ccam_m_call(0, false, "one", ccam_m_ints2(0, U)));
+    finish(g);
+    List<string> types = names("cap stdout", "bytes tainted", "int", "int tainted");
+    types.push("bool tainted");
+    types.push("bytes log");
+    CCAMMFunction f = t_function("one", types, 2, "void");
+    f.instructions.push(ccam_m_const_i(2, 0));
+    f.instructions.push(ccam_m_op3("bytes_at", 3, 1, 2));
+    f.instructions.push(ccam_m_const_i(2, 60));
+    f.instructions.push(ccam_m_op3("eq_i", 4, 3, 2));
+    f.instructions.push(ccam_m_branch(4, 5, 7));
+    f.instructions.push(ccam_m_bytes_lit(5, NL));
+    f.instructions.push(ccam_m_effect(0, false, 0, "print", ccam_m_ints1(5)));
+    f.instructions.push(ccam_m_instr("ret_void"));
+    g.p.functions.push(f);
+    assert(refused(g, "label_choice", 1, 6));
+    g.p.functions[0].instructions[2] = ccam_m_const_i(K, 0);
+    assert(accepted(g));
+}
+
 test "v0.2-M choices: input does not pick one of several literals (R4)" {
     // Two log texts in an array, one picked for each byte by a number that input chose.
     Prog g = bytewise("log", just(ccam_m_const_i(J, 0)), just(ccam_m_const_i(J, 1)), nothing());

@@ -255,7 +255,7 @@ void csource_privilege(Checker c, Node at, Type t) {
 // no other program's file is one. A checker no loader told has none.
 bool compiler_module(Checker c, int file) { return file_privileged(c, file, PRIV_CSOURCE); }
 
-// True when file is an audited decoder (compiler/seachest_pin.cap, decoder_text_pinned: its text
+// True when file is an audited decoder (compiler/seachest_pin.cap, decoder_pinned: its text
 // is pinned), the only place unmark() is allowed. A checker no loader told has none.
 export bool file_is_decoder(Checker c, int file) {
     return file >= 0 && file < c.decoder_files.len() && c.decoder_files[file];
@@ -6794,6 +6794,7 @@ void check_match(Checker c, Node s) {
                     for (int b = 0; b < nb && b < vn.kids.len(); b += 1) {
                         Type bt = ty_of(vn.kids[b]);
                         declare(c, cs.kids[b], cs.kids[b].s, bt);
+                        cs.kids[b].ty = bt;
                         if (cs.kids[b].s3 == "$try_dropped" && discards_enum(c, bt)) {
                             // `e?;` propagates an Err, and drops the Ok value: refused when that
                             // value is itself a Result or another enum (decision 5, CWE-252).
@@ -16878,9 +16879,9 @@ void check_access(Checker c, List<Node> decls, Wit wit) {
 // computed `string` as anything but data to encode (S6), so text rebuilt in a string gains nothing;
 // what is left is a literal that a sink or a text type takes as it stands. This check refuses that:
 //
-//   Where control repeats (in a loop, in a function called from one, in a recursive function), a
-//   literal that the sink's encoder would have changed is not written, returned, stored or joined
-//   into a text type under a choice that input made.
+//   Where control repeats (in a loop, in a function called from one, in a recursive function, in a
+//   function that two places call), a literal that the sink's encoder would have changed is not
+//   written, returned, stored or joined into a text type under a choice that input made.
 //
 // Outside repetition a program makes one choice for each decision in its text, so it can write only
 // what its text spells out. A literal the encoder leaves alone ("unknown command", in LogText) is
@@ -16899,6 +16900,9 @@ const int CH_TEXT = 4;       // may be fixed text with a byte other than a lette
 const int CH_LITERAL = 6;    // CH_LOG | CH_TEXT
 const int CH_MAX_ROUNDS = 200;
 
+// The builtins ch_own_answer() names one by one.
+const string CH_OWN_ANSWER = " int_to_str char_str join exit url unmark build_source_pins taint secret_eq hash hash_verify hash_password verify_password needs_rehash os_random_bytes c_ident c_digits c_string bytes bytes_of_text bytes_of_list byte_buffer Bytes ByteBuffer ByteInt text_of_bytes path_join path_text path_name path_parent to_text flush print println stdout_write taint_char destroy host_close host_display host_shm host_clock host_boot_clock host_wall_clock host_stdout clock_now_ms boot_clock_now_ms wall_clock_read net_deadline_after net_deadline_left_ms net_address dir_error json_text file_bytes sql_query assert ";
+
 struct ChVal {
     int bits;
     string ref;              // the slot whose "[]" is the contents, for a collection; or ""
@@ -16911,7 +16915,8 @@ struct ChState {
     Map<string> rep;         // a contents slot that was joined with another -> that one
     Map<Map<int>> late;      // slot -> the input-counted loops that change it
     Map<int> counted;        // loop, or "fn:" and a function -> 1 if input decides how often it runs
-    Map<int> repeated;       // function -> 1 if it may be called again and again
+    Map<string> sites;       // function -> the first call of it that was met
+    Map<int> repeated;       // function -> 1 if more than one call may run it
     Map<int> under;          // function -> 1 if input chose, in a repetition, to call it
     Map<int> fixed;          // binding of a constant parameter -> 1
     string fname;
@@ -17081,11 +17086,27 @@ bool ch_fixed(ChState s, Node e, int depth) {
     return false;
 }
 
+// Does a type hold text that literals reach as they stand, or an object that may?
+bool ch_holds_text(Type t) {
+    if (ch_text(t) || t.k == TY_STRUCT || t.k == TY_ENUM) { return true; }
+    for (int i = 0; i < t.args.len(); i += 1) { if (ch_holds_text(t.args[i])) { return true; } }
+    return false;
+}
+
+// Is g a function of an audited file that makes its text whole (lib/std/csv.cap: a record) from what
+// it encodes? One that is given text, or is an instance of a generic, only hands on a caller's.
+bool ch_makes_whole(ChState s, Node g) {
+    if (!file_is_decoder(s.c, g.file) || contains(g.s, "$")) { return false; }
+    for (int i = 0; i < g.n && i < g.kids.len(); i += 1) { if (ch_holds_text(ty_of(g.kids[i]))) { return false; } }
+    return true;
+}
+
 void ch_error(ChState s, Node at, string what) {
     // The audited decoders, and the compiler's pinned modules, which alone may build C: choosing C
     // by its input is what a compiler does (decision 16).
-    if (!s.report || file_is_decoder(s.c, at.file) || compiler_module(s.c, at.file)) { return; }
-    error_at(s.c.ctx, at, "CWE-20", what + " under a choice that input makes again and again, so input would choose this output piece by piece, as the program's own text (IMPLICIT-FLOW-V0.1 R4); say that input chose it: encode it as input is encoded, for example escape_log(taint(\"...\"))");
+    if (!s.report || compiler_module(s.c, at.file)) { return; }
+    if (let g = s.c.fns.get(s.fname)) { if (ch_makes_whole(s, g)) { return; } }
+    error_at(s.c.ctx, at, "CWE-20", what + " under a choice that input makes again and again, so input would choose this output piece by piece, as the program's own text (IMPLICIT-FLOW-V0.1 R4); say that input chose it: encode it as input is encoded, for example escape_log(taint(\"...\")), or write whole lines with println() and whole CSV records with csv_row()");
 }
 
 // Refuse e if it holds fixed text that the encoder for type t would change. In `x = x + e`, x
@@ -17216,9 +17237,10 @@ ChVal ch_expr_inner(ChState s, Node e) {
         if ((e.s == "push" || e.s == "insert" || e.s == "set") && args.len() > 0) {
             Node last = e.kids[e.kids.len() - 1];
             if (ch_text(el) && ch_chosen(s)) { ch_effect(s, last, el, "fixed text added to a list of " + type_str(el), 0); }
-            // A position or a key that input made is part of the contents, and a key of their number.
-            int key = 0;
-            if (args.len() > 1) { key = args[0].bits & CH_IN; }
+            // A position or a key that input made is part of the contents, and a key of their number;
+            // so is which of several collections this one is.
+            int key = recv.bits & CH_IN;
+            if (args.len() > 1) { key = key | (args[0].bits & CH_IN); }
             ch_add(s, in, key);
             ch_write(s, in, args[args.len() - 1], el);
             ch_grow(s, e.kids[0], key != 0);
@@ -17227,7 +17249,7 @@ ChVal ch_expr_inner(ChState s, Node e) {
         int b = ch_held(s, in);
         if (e.s == "pop" || e.s == "remove_at" || e.s == "get") {
             ch_pick(s, e, recv.bits | by, b);
-            if (e.s != "get") { ch_grow(s, e.kids[0], false); }
+            if (e.s != "get") { ch_taken(s, e, (recv.bits | by) & CH_IN, in); }
             return ch_val(b | ((recv.bits | by) & CH_IN), in);
         }
         if (e.s == "keys" || e.s == "slice") {
@@ -17236,7 +17258,7 @@ ChVal ch_expr_inner(ChState s, Node e) {
             return ch_val((recv.bits | by | ch_held(s, ch_size(s, recv.ref))) & CH_IN, ref);
         }
         if (e.s == "len") { return ch_val((recv.bits | ch_held(s, ch_size(s, recv.ref))) & CH_IN, ""); }
-        if (e.s != "has") { ch_grow(s, e.kids[0], false); }
+        if (e.s != "has") { ch_taken(s, e, (recv.bits | by) & CH_IN, in); }
         return ch_val((recv.bits | b | by) & CH_IN, "");
     }
     if (e.k == N_CALL) { return ch_call(s, e); }
@@ -17303,6 +17325,27 @@ void ch_grow(ChState s, Node e, bool chosen) {
     }
 }
 
+// Method call e takes elements out of a collection, or moves them: `by` is what chose which, and what
+// is left in its contents (the slot `in`) says so.
+void ch_taken(ChState s, Node e, int by, string in) {
+    if (by != 0 || ch_chosen(s)) { ch_add(s, in, CH_IN); }
+    ch_changes(s, in);
+    ch_grow(s, e.kids[0], by != 0);
+}
+
+// Does the answer of builtin f depend on nothing but what it is given, or on what no input decides (a
+// clock, the random generator, whether standard output or a display is there)? Any other builtin
+// observes the world outside the program, where the program may have left a note for itself: a file.
+bool ch_own_answer(string f) {
+    List<string> families = new List<string>();
+    families.push("seachest_"); families.push("wrapping_"); families.push("validate_"); families.push("escape_");
+    for (int i = 0; i < families.len(); i += 1) {
+        int n = families[i].len();
+        if (f.len() > n && f.slice(0, n) == families[i]) { return true; }
+    }
+    return contains(CH_OWN_ANSWER, " " + f + " ");
+}
+
 // Does input decide how often this statement runs?
 bool ch_counted(ChState s) {
     if (s.counted.has("fn:" + s.fname)) { return true; }
@@ -17321,12 +17364,16 @@ ChVal ch_call(ChState s, Node e) {
                 if (g.kids[i].s3 == "const" && !s.fixed.has(slot)) { s.fixed.set(slot, 1); s.changed = true; }
             }
         }
-        if (ch_repeats(s) && !s.repeated.has(e.s)) { s.repeated.set(e.s, 1); s.changed = true; }
+        // A function called from two places runs twice, and what it calls four times if it does the
+        // same: a chain of such calls repeats as a loop does.
+        string site = s.fname + " " + ch_place(e);
+        bool again = ch_repeats(s);
+        if (let first = s.sites.get(e.s)) { again = again || first != site; } else { s.sites.set(e.s, site); }
+        if (again && !s.repeated.has(e.s)) { s.repeated.set(e.s, 1); s.changed = true; }
         if (ch_counted(s) && !s.counted.has("fn:" + e.s)) { s.counted.set("fn:" + e.s, 1); s.changed = true; }
         if (ch_chosen(s) && !s.under.has(e.s)) { s.under.set(e.s, 1); s.changed = true; }
         int got = ch_get(s, "r:" + e.s);
-        // An audited file returns text it made whole (lib/std/csv.cap: a record), not a piece of it.
-        if (file_is_decoder(c, g.file) && ch_text(ty_of(e))) { got = got & CH_IN; }
+        if (ch_makes_whole(s, g)) { got = got & CH_IN; }
         return ch_val(got, "r:" + e.s);
     }
     int by = 0;
@@ -17343,6 +17390,7 @@ ChVal ch_call(ChState s, Node e) {
         if ((e.s == "print" || e.s == "println") && e.kids.len() == 1) { ch_effect(s, e.kids[0], mk_type(TY_LOG), "fixed text with a control byte or a backslash is printed", 0); }
         if (e.s == "stdout_write" && e.kids.len() == 2) { ch_effect(s, e.kids[1], ty_of(e.kids[1]), "fixed text is written to standard output", 0); }
     }
+    if (!ch_own_answer(e.s)) { by = CH_IN; }
     // to_text() of a text type is that text.
     if (e.s == "to_text" && args.len() == 1) { return args[0]; }
     // A list read or built by a builtin is new; what it holds may be what it was given.
@@ -17391,6 +17439,14 @@ bool ch_ends(Node n, bool last_loop) {
 // Can what runs here run only once, if it then ends the outermost loop?
 bool ch_once(ChState s) { return !s.repeated.has(s.fname); }
 
+// Does arm n, wherever control goes in it, end the outermost repetition? A statement that ends it does
+// not make up for a way out before it that only ends a pass, or an inner loop.
+bool ch_final(ChState s, Node n) {
+    if (!ch_once(s) || !ch_ends(n, s.loops.len() == 1)) { return false; }
+    int leaves = ch_leaves(n, false);
+    return (leaves & 1) == 0 && ((leaves & 4) == 0 || s.loops.len() == 1);
+}
+
 // Do the ways out in `leaves` skip only the rest of this pass, so that what follows is chosen? A way
 // out that ends the outermost repetition does not: what follows it never runs again.
 bool ch_skips(ChState s, int leaves) {
@@ -17429,6 +17485,9 @@ void ch_stmt(ChState s, Node n) {
         ChVal at = ch_expr(s, t);
         if (n.s != "=" && n.s != "") { v.bits = v.bits | at.bits; }
         if (t.k == N_INDEX) { v.bits = v.bits | (ch_expr(s, t.kids[1]).bits & CH_IN); }
+        // Which object is written is part of what is written.
+        if (t.k == N_INDEX || t.k == N_GETF) { v.bits = v.bits | (ch_expr(s, t.kids[0]).bits & CH_IN); }
+        if ((v.bits & CH_IN) != 0) { v.same = false; }
         if (n.s != "=" && n.s != "") { v.same = false; }
         ch_store(s, t, n.kids[1], ty_of(t), "fixed text is joined into " + type_str(ty_of(t)));
         if (at.ref == "" || !ch_collection(ty_of(t))) { ch_write(s, ch_slot(s, t), v, ty_of(t)); } else { ch_write(s, at.ref, v, ty_of(t)); }
@@ -17512,7 +17571,7 @@ void ch_branch(ChState s, int bits, List<Node> arms, bool falls) {
     if ((bits & CH_IN) != 0 && ch_repeats(s)) {
         int leaves = 0;
         for (int i = 0; i < arms.len(); i += 1) {
-            if (!ch_once(s) || !ch_ends(arms[i], s.loops.len() == 1)) {
+            if (!ch_final(s, arms[i])) {
                 stay += 1;
                 leaves = leaves | ch_leaves(arms[i], false);
             }
@@ -17523,7 +17582,7 @@ void ch_branch(ChState s, int bits, List<Node> arms, bool falls) {
     }
     bool saved = s.chosen;
     for (int i = 0; i < arms.len(); i += 1) {
-        bool last = ch_once(s) && !s.under.has(s.fname) && s.loops.len() > 0 && ch_ends(arms[i], s.loops.len() == 1);
+        bool last = !s.under.has(s.fname) && s.loops.len() > 0 && ch_final(s, arms[i]);
         bool rest = s.rest;
         if (last) { s.chosen = false; s.rest = false; } else if (chosen) { s.chosen = true; }
         ch_stmt(s, arms[i]);
@@ -17595,9 +17654,12 @@ void ch_calls(ChState s, Node n, Map<int> into) {
     for (int i = 0; i < n.kids.len(); i += 1) { ch_calls(s, n.kids[i], into); }
 }
 
-void ch_round(ChState s, List<Node> decls) {
+// One pass over the program. Passes go forward and back in turn, so that a chain of calls is followed
+// quickly whichever end of it is declared first.
+void ch_round(ChState s, List<Node> decls, bool back) {
     for (int i = 0; i < decls.len(); i += 1) {
         Node d = decls[i];
+        if (back) { d = decls[decls.len() - 1 - i]; }
         s.chosen = false;
         s.rest = false;
         s.fname = "";
@@ -17618,13 +17680,13 @@ void check_choices(Checker c, List<Node> decls) {
     // The compiler's own whole pinned program is one audited decoder (decision 16).
     if (c.whole_pinned) { return; }
     ChState s = new ChState{c: c, bits: new Map<int>(), rep: new Map<string>(), late: new Map<Map<int>>(),
-        counted: new Map<int>(), repeated: new Map<int>(), under: new Map<int>(), fixed: new Map<int>(), fname: "",
+        counted: new Map<int>(), sites: new Map<string>(), repeated: new Map<int>(), under: new Map<int>(), fixed: new Map<int>(), fname: "",
         loops: new List<string>(), chosen: false, rest: false, changed: true, report: false};
     ch_recursive(s, decls);
     int rounds = 0;
     while (s.changed && rounds < CH_MAX_ROUNDS) {
         s.changed = false;
-        ch_round(s, decls);
+        ch_round(s, decls, rounds % 2 == 1);
         rounds += 1;
     }
     if (s.changed) {
@@ -17632,5 +17694,5 @@ void check_choices(Checker c, List<Node> decls) {
         return;
     }
     s.report = true;
-    ch_round(s, decls);
+    ch_round(s, decls, false);
 }

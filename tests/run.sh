@@ -275,6 +275,7 @@ if out="$($PY "$ROOT/tests/implicit_flow/sinks.py" "$C" "$CT" "$ROOT" 2>&1)"; th
 # The nine reproducers of #991 and later routes: a byte of input keeps its label to every sink.
 if out="$($PY "$ROOT/tests/implicit_flow/routes.py" "$C" "$ROOT" 2>&1)"; then ok "$out"; else bad "routes for a byte of input" "$out"; fi
 if out="$($PY "$ROOT/tests/implicit_flow/ordinary.py" "$C" "$ROOT" "$CC" $WFLAGS 2>&1)"; then ok "$out"; else bad "ordinary programs that choose text" "$out"; fi
+if out="$($PY "$ROOT/tests/implicit_flow/library.py" "$C" "$ROOT" 2>&1)"; then ok "$out"; else bad "the choice rule and the libraries" "$out"; fi
 # An audited decoder gives what it reads with its label (I6).
 if out="$($PY "$ROOT/tests/implicit_flow/decoders.py" "$ROOT" 2>&1)"; then ok "$out"; else bad "decoders keep labels" "$out"; fi
 # Whole-program pins (decisions 10 and 16): the compiler carries the pins of its own sources and

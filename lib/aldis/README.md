@@ -41,7 +41,7 @@ bin/capstan test --strict lib/seachest/api.cap lib/aldis/*.cap your_program.cap
 | 4 | `aldis_p4_init_message(pub, first)`, where `first` is the first P5 message | |
 | 5 | | `aldis_p4_receive(m, store, msg, now)` → SK, th, pending. The store is unchanged |
 | 6 | | The caller checks Alice's IKsig (`pending.pub.alice`) against key transparency, then decrypts `pending.first` |
-| 7 | | Only if that succeeds: `aldis_p4_accept(store, pending)` → the new store. Otherwise `aldis_p4_reject(pending)`, which wipes what the message made |
+| 7 | | Only if that succeeds: `aldis_p4_accept(store, pending)` → the new store; the old one is spent. Otherwise `aldis_p4_reject(pending)`, which wipes what the message made |
 
 Bob's side is split in two so that **a session exists only once its first message
 authenticates**. A forged initial message changes nothing and cannot use up a one-time prekey.
@@ -63,7 +63,8 @@ supplies both.
 
 On `Error` the session passed in is unchanged (P5.8). On `Ok` the returned session replaces it: the
 one passed in is marked spent, and any later use of it is refused by name ("P5: this session has
-been replaced by a newer one"). The same holds for the prekey store in `aldis_session_respond`.
+been replaced by a newer one"). The same holds for the prekey store in `aldis_session_respond` and `aldis_p4_accept`: a store that was
+replaced does not list the message that was accepted, and would accept it again.
 When a conversation ends, `aldis_session_close(session)` wipes every key it holds.
 
 ### Where the keys are
@@ -74,11 +75,17 @@ Seachest, with one usage each (`docs/seachest/GUIDE.md`, "Key schedules"). Every
 or leaves (messages, public keys, plaintexts) is `List<Tainted int>`: input stays labelled as input.
 
 Each conversation has its own Seachest session (`aldis_p4_initiate` and `aldis_p4_receive` open it),
-so it has its own allowance of 8,192 live secrets. A conversation whose peer makes it hold too many
-is refused by name and stays as it was; no other conversation is affected. The most a session keeps
-is 2,000 late-message keys and the few it is using, so an honest conversation never reaches the
-allowance. A handshake that is refused, or rejected by the caller, closes its session again, so a
-flood of forged initial messages leaves nothing behind.
+so it has its own allowance of 8,192 live secrets. The most a session keeps is 2,000 late-message
+keys, a header key for each chain they come from, and the few it is using, so it never reaches that
+allowance itself. All the conversations of a module handle share 65,536, of which Seachest sets 32 aside
+for each. A step needs fewer than those 32, so when the others have used all the rest a conversation
+still goes on: it gives up its keys for late messages, oldest first, and those messages cannot be read
+(`aldis_make_room`). It never stops.
+
+A handshake that is refused, or rejected by the caller, closes its session again, so a flood of forged
+initial messages leaves nothing behind. Accepted conversations are different: a handle has at most 2,048
+sessions, and anyone can make an identity, so the caller must limit how many it accepts from people it
+does not know.
 
 | Step | Derivation |
 | --- | --- |

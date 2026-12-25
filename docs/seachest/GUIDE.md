@@ -442,10 +442,12 @@ Secrets belong to a **session**, opened with `seachest_session_open(m)`. Open on
 conversation or connection and give it to every service that makes a secret; a secret is
 refused in any other session. A session holds at most 8,192 live secrets, and a session that
 is full refuses the next one by name and changes nothing else, so a peer that makes one
-conversation use many secrets cannot stop another. All the sessions of a module handle hold at
+conversation use many secrets cannot take what is set aside for another. All the sessions of a module handle hold at
 most 65,536 between them, and each open session has 32 of those set aside for it whether or
-not it uses them, so an open session can always make its first 32 secrets, and one handle has
-at most 2,048 sessions open. `seachest_session_live(session)` says how many a session holds.
+not it uses them, so an open session can always make its first 32 secrets, and only those are sure:
+beyond them it shares what is left. Keep what a conversation cannot do without under 32, and ask
+`seachest_session_has_room(session, n)` before a step, to give up what it can (as Aldis does with the
+keys of late messages). One handle has at most 2,048 sessions open, so limit how many a stranger can open. `seachest_session_live(session)` says how many a session holds.
 Zeroise the secrets you no longer need, and call `seachest_session_close(session)` when the
 conversation ends: it wipes every secret the session still holds.
 
