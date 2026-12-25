@@ -21,6 +21,22 @@ Done means drawn, and passing `check.sh`.
 | Kick off the ground | `FOOTY_OFF_GROUND` | done |
 | Tackle: from the front, the side and behind, both players with weight | `tackled`, recorded in `takes/` | done |
 | Ruck: running leap at a throw-up, body on body, boundary throw-in, tap | `ruck`, recorded in `takes/` | done |
-| Spoil, smother, shepherd, bump, fend off | | to do |
-| Side step, balk, spin | | to do |
-| Umpires: throw-up, boundary throw-in, signals | | to do |
+| Bump, hip and shoulder, both players with weight | `bumped`, recorded in `takes/` | done |
+| Spoil | `FOOTY_SPOIL` | done, one player |
+| Smother | `FOOTY_SMOTHER` | done, one player |
+| Shepherd | `FOOTY_SHEPHERD` | done, one player |
+| Fend off | `FOOTY_FEND` | done, one player |
+| Side step, balk, blind turn | `FOOTY_SIDE_STEP`, `FOOTY_BALK`, `FOOTY_BLIND_TURN` | done |
+| Umpire's throw-up, boundary throw-in | `FOOTY_THROW_UP`, `FOOTY_THROW_IN` | done |
+| Umpires' signals, fifteen | `UMPIRE_…`, listed below | done |
+| Signals for a mark, play on, advantage, fifty metres | | to do: the handbooks only picture them |
+| Spoil and contested mark, two players with weight | | to do |
+| Ball spilled or handballed out of a tackle | | to do |
+
+Umpires' signals, in `moves/signals.cap`. Hands are open, because the four fingers curl together. Flags are for the match to draw.
+
+| Umpire | Constants |
+|---|---|
+| Field | `UMPIRE_CLEAR_GOAL`, `UMPIRE_CLEAR_BEHIND`, `UMPIRE_NO_SCORE`, `UMPIRE_HIGH`, `UMPIRE_IN_THE_BACK`, `UMPIRE_HOLDING_HER`, `UMPIRE_HOLDING_THE_BALL`, `UMPIRE_TRIP`, `UMPIRE_END_OF_QUARTER` |
+| Boundary | `UMPIRE_OUT_OF_BOUNDS`, `UMPIRE_ON_THE_FULL`, `UMPIRE_TOUCHED`, `UMPIRE_LAST_DISPOSAL` |
+| Goal | `UMPIRE_TWO_FLAGS`, `UMPIRE_ONE_FLAG` |

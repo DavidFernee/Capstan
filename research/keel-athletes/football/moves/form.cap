@@ -83,7 +83,7 @@ P3 ball_place_(Physique b,Footy f,Played g,Spell s,int ms){int e=f.until_(ms);P3
     if(s.how==BALL_COMING||s.how==BALL_LOOSE){int t=e-ms;Spell n=f.spell(e);P3 a=held_at_(b,g,n.how,e);if(n.how>BALL_RIGHT){a=left_at_(b,f,g,e);}int fall=EARTH;if(s.how==BALL_LOOSE){fall=0;}c=p3(a.x-s.going.x*t/1000*PER_MM,a.y-s.going.y*t/1000*PER_MM-fall*PER_MM/2000*t/1000*t,a.z-s.going.z*t/1000*PER_MM);}
     // Let fall on to the boot, or struck to the ground and back: between two places that are known, as the earth pulls.
     if(s.how==BALL_DROPPED){c=thrown_(left_at_(b,f,g,s.at),met_by_boot(b,g,e),ms-s.at,e-s.at);}
-    if(s.how==BALL_BOUNCED){int t=ms-s.at;int all_=e-s.at;P3 a=left_at_(b,f,g,s.at);P3 h=held_at_(b,g,f.spell(e).how,e);int hit=all_*36/100;P3 d=p3(a.x+(h.x-a.x)*36/100,OVAL_RAD*PER_MM+8*PER_MM,g.hip_at(s.at+hit).z+640*b.tall/1750*PER_MM);if(t<hit){c=thrown_(a,d,t,hit);}else{c=thrown_(d,h,t-hit,all_-hit);}}
+    if(s.how==BALL_BOUNCED){int t=ms-s.at;int all_=e-s.at;P3 a=left_at_(b,f,g,s.at);P3 h=held_at_(b,g,f.spell(e).how,e);int hit=all_*36/100;P3 d=p3(a.x+(h.x-a.x)*36/100,OVAL_RAD*PER_MM+8*PER_MM,g.hip_at(s.at+hit).z+720*b.tall/1750*PER_MM);if(t<hit){c=thrown_(a,d,t,hit);}else{c=thrown_(d,h,t-hit,all_-hit);}}
     return p3(c.x,m_max(c.y,OVAL_RAD*PER_MM),c.z);}
 const int HANDED_OVER=80;                                                       // ms
 // Her, at a moment, with her hands really on the ball: a move is drawn for one body, and on a longer or a shorter arm, or between two beats, the palms would come
@@ -98,3 +98,10 @@ P3 left_at_(Physique b,Footy f,Played g,int ms){int before=m_max(ms-1,0);Spell s
 // Off the laces of the boot, a hand's breadth up from the toes.
 export P3 met_by_boot(Physique b,Played g,int ms){int per=PER_MM*(b.tall*1000/1750)/1000;Rig r=boned(b,g.at(b,ms));int s=g.m.limb;return r.foot[s].put(0,30*per+OVAL_RAD*PER_MM,95*per);}
 P3 met_by_fist(Physique b,Played g,int ms){int per=PER_MM*(b.tall*1000/1750)/1000;Rig r=boned(b,g.at(b,ms));int s=g.m.limb;return along_by(r.hand[s].put(0,-95*per,0),p3(0,0,WHOLE),OVAL_RAD*PER_MM);}
+// ---- nothing goes through anything
+export int long_(P3 a){return whole_root_(a.x*a.x+a.y*a.y+a.z*a.z);}
+// How far a place is from the straight line between two others.
+export int off_bar_(P3 o,P3 a,P3 b){P3 v=less(b,a);P3 w=less(o,a);int vv=(v.x*v.x+v.y*v.y+v.z*v.z)>>10;int t=m_clamp((w.x*v.x+w.y*v.y+w.z*v.z)/m_max(vv,1),0,1024);return long_(p3(w.x-v.x*t/1024,w.y-v.y*t/1024,w.z-v.z*t/1024));}
+// How far the ball is from a player, 1/32 mm: less than nought if it is in her. `bar`: an arm not to count, since it is the one that hits it, or -1; 2 for neither arm, when she is holding it.
+export int clear_of(Physique b,Stance p,P3 hips,P3 ball,int bar){Rig r=boned(b,p);P3 d=less(hips,r.pelvis.o);P3 o=less(ball,d);int k=b.tall*PER_MM/1750;int l=long_(less(o,r.head.o))-100*k;l=m_min(l,off_bar_(o,r.pelvis.o,r.chest.o)-125*k);l=m_min(l,off_bar_(o,r.chest.o,r.chest.put(0,250*k,0))-115*k);
+    for(int s=0;s<2;s+=1){l=m_min(l,off_bar_(o,r.thigh[s].o,r.shin[s].o)-75*k);l=m_min(l,off_bar_(o,r.shin[s].o,r.foot[s].o)-50*k);l=m_min(l,off_bar_(o,r.foot[s].o,r.foot[s].put(0,-50*k,150*k))-40*k);if(s!=bar&&bar!=2){l=m_min(l,off_bar_(o,r.upper[s].o,r.fore[s].o)-45*k);l=m_min(l,off_bar_(o,r.fore[s].o,r.hand[s].put(0,-150*k,0))-38*k);}}return l-OVAL_RAD*PER_MM;}
