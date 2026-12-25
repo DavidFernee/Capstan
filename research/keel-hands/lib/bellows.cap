@@ -1,0 +1,40 @@
+// Keel hands: bellows. A concertina that is moved by whatever pushes it: twenty buttons, two ends, the air between them, and where it goes.
+//
+//   Squeezebox q=squeezebox();   q.breathe(pull);           one millisecond; `pull`: how hard the arms draw the ends apart, newtons
+//
+// The Anglo concertina in C and G with twenty buttons. Ten to a hand in two rows, the C row further from the palm. Every button has two
+// reeds, one for each way the bellows go, so the same button is one note pressed and another drawn. The buttons are numbered as players
+// number them: 1 to 5 the C row and 11 to 15 the G row under the left hand, 6 to 10 and 16 to 20 under the right, low notes first.
+//
+// Nothing sounds because it is told to. Air is a spring; the arms push on it; it leaves by the holes that fingers have opened, and by
+// the reeds under them, and as it leaves the ends move. What the reeds then do is in lib/reed.
+export const int BUTTONS=20;
+const List<int> PRESSED_=numbers_("48 55 60 64 67 72 76 79 84 88 59 62 67 71 74 79 83 86 91 95");
+const List<int> DRAWN_=numbers_("55 59 62 65 69 71 74 77 81 83 57 66 69 72 76 78 81 84 88 90");
+// What button n, from 1, plays: a midi number.
+export int button_note(int n,bool drawn){if(drawn){return DRAWN_[n-1];}return PRESSED_[n-1];}
+export int hand_of(int n){if((n-1)%10<5){return LEFT_HAND_;}return RIGHT_HAND_;} export const int LEFT_HAND_=0;export const int RIGHT_HAND_=1;
+export bool inner_row(int n){return n>10;}
+// How far along its row a button is, from the little finger's end, 0 to 4, whichever hand it is under.
+export int along_row(int n){int c=(n-1)%5;if(hand_of(n)==RIGHT_HAND_){return 4-c;}return c;}
+export const int TRAVEL=mm_(30);                    // how far a button goes down. Assumed, as are the weight and spring below
+export const int BELLOWS_AREA=4831838;              // 0.018 square metres: a hexagon 155 mm across the flats, less the depth of the folds
+export const int WIDEST=qn(260,1000);const int SHUT=qn(12,1000);
+const int LUMP=2*Q_ONE;const int ARM_DRAG=30*Q_ONE;const int AIR_HOLE=qn(110,1000000);                    // the moving end and the forearm behind it, kg; what steadies them, newtons a metre a second; the air button's hole, square metres
+export struct Squeezebox { List<int> down;int air;       // how far each button, and the air button, is pressed, metres
+    int out;int going;int push;                          // how far the ends are apart beyond shut, metres; how fast they part; how much the air inside is pressed above the room's, thousands of pascals
+    int left_;                                           // how much air has gone out, litres; below nought, come in
+    // Litres a second through the holes at a pressure: Bernoulli's rule, with what a sounding reed lets by on the average (lib/reed measures it).
+    int leak(){int a=0;for(int i=0;i<BUTTONS;i+=1){int o=opened(self.down[i]);if(o>0){a+=q_mul(o,reed_lets(button_note(i+1,self.push<0)));}}a+=q_mul(opened(self.air),AIR_HOLE);int v=q_sqrt(q_mul(q_abs(self.push),qn(1000000,600)));int u=q_mul3(a*1000,v,Q_ONE);if(self.push<0){return -u;}return u;}
+    void breathe(int pull){
+        int u=self.leak();self.left_+=u/1000;int room=q_mul(BELLOWS_AREA*1000,self.out+qn(30,1000));                                   // litres inside
+        // The air's spring: 141 kilopascals for the whole of its volume. Both ends of the step are met by taking the new speed.
+        self.push-=q_div(q_mul(141*Q_ONE,(q_mul(BELLOWS_AREA*1000,self.going)+u)/1000),room);self.push=q_clamp(self.push,-4*Q_ONE,4*Q_ONE);
+        int f=pull+q_mul(self.push*1000,BELLOWS_AREA)-q_mul(ARM_DRAG,self.going);self.going+=q_div(f,LUMP)/1000;self.out+=self.going/1000;
+        if(self.out<SHUT){self.out=SHUT;self.going=q_max(self.going,0);}if(self.out>WIDEST){self.out=WIDEST;self.going=q_min(self.going,0);}}
+}
+// How far a pad has lifted off its hole, nought to one: the first tenth of the way is slack.
+export int opened(int down){return q_clamp(q_div(down-TRAVEL/10,TRAVEL*7/10),0,Q_ONE);}
+// What a reed lets by while it sounds, square metres: about four square millimetres at middle C, less for a higher one, as lib/reed finds.
+export int reed_lets(int midi){return qn(1,1000000)*m_clamp(407-(midi-60)*23/2,110,460)/100;}
+export Squeezebox squeezebox(int out){return new Squeezebox{down:new List<int>(BUTTONS,0),air:0,out:out,going:0,push:0,left_:0};}

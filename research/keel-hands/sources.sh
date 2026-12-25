@@ -3,9 +3,15 @@ K=research/keel-k7/lib
 SENSE="$K/materials/materials.cap $K/core/noise.cap $K/core/mesh.cap research/keel-twin/lib/science/real.cap"
 MOVING="$SENSE $N/lib/bones.cap $N/lib/sinews.cap $N/lib/living.cap $N/lib/will.cap"
 MOVING="$MOVING $N/lib/deeds.cap $N/lib/etude.cap $N/lib/practice.cap"
+SQUEEZED="$N/lib/bellows.cap $N/lib/player.cap"
 LIGHT="research/keel-furniture/lib/carved.cap research/keel-furniture/lib/glade.cap research/keel-athletes/lib/build.cap research/keel-athletes/lib/rig.cap research/keel-athletes/lib/putty.cap research/keel-athletes/lib/clay.cap research/keel-furniture/lib/polish.cap"
 PIXELS="lib/shroud/geom.cap lib/shroud/color.cap lib/shroud/path.cap lib/shroud/raster.cap lib/shroud/png.cap"
 SEEN="$MOVING $LIGHT $PIXELS research/keel-athletes/lib/camera.cap $N/lib/studio.cap $N/lib/skin.cap $N/lib/props.cap $N/lib/under.cap $N/lib/scenes.cap"
+RECORDED="$MOVING $SQUEEZED $N/lib/recording.cap"
+ASKED="$RECORDED research/keel-movement/lib/movement.cap $N/lib/asked.cap"          # the movement is in #1366
+HELD="$SEEN $SQUEEZED $N/lib/squeezed.cap"
+REEDS="$MOVING $SQUEEZED research/keel-furniture/lib/carved.cap $N/lib/strings.cap $N/lib/reed.cap lib/halyard/wave_write.cap"          # as SOUND below
 HERE_=$N; N=research/keel-furniture; . "$N/sources.sh"; N=$HERE_                # the piano, and what it is made of
 PIANO="$FURNITURE research/keel-furniture/lib/glade.cap research/keel-furniture/lib/polish.cap research/keel-athletes/lib/build.cap research/keel-athletes/lib/rig.cap research/keel-athletes/lib/putty.cap research/keel-athletes/lib/clay.cap $PIXELS $N/lib/bones.cap $N/lib/sinews.cap $N/lib/living.cap $N/lib/will.cap $N/lib/deeds.cap $N/lib/etude.cap $N/lib/practice.cap research/keel-athletes/lib/camera.cap $N/lib/studio.cap $N/lib/skin.cap $N/lib/props.cap $N/lib/under.cap $N/lib/scenes.cap $N/lib/recital.cap"
-SOUND="$MOVING research/keel-furniture/lib/carved.cap $N/lib/strings.cap lib/halyard/wave_write.cap"          # the last is in #1247, whose compiler this needs
+PLAYED="$MOVING $SQUEEZED research/keel-furniture/lib/carved.cap $N/lib/strings.cap $N/lib/reed.cap $N/lib/wire.cap"
+SOUND="$MOVING research/keel-furniture/lib/carved.cap $N/lib/strings.cap $N/lib/wire.cap lib/halyard/wave_write.cap"          # the last is in #1247, whose compiler this needs

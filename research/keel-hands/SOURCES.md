@@ -17,7 +17,11 @@ Each source was opened for the figure it is cited for; where that was a later pa
 | The Chopin | First French edition (Paris: M. Schlesinger, 1833), encoded by the Fryderyk Chopin Institute, [humdrum-chopin-first-editions](https://github.com/pl-wnifc/humdrum-chopin-first-editions), CC BY 4.0. Where it prints no finger, its own pattern is carried on |
 | How the hands play it | C.P.E. Bach, *Versuch über die wahre Art das Clavier zu spielen* (1753, second edition 1759): part 1, chapter 1, § 12 to 14, in the [Packard Humanities Institute's edition](https://versuch.cpebach.org/), and chapter 3, § 18, at [Wikisource](https://de.wikisource.org/wiki/Versuch_%C3%BCber_die_wahre_Art_das_Clavier_zu_spielen/T1H3_Vortrag). Read in summary, not in full |
 | How a pianist's hands look playing it | [1211piano's slow performance](https://www.youtube.com/watch?v=UmsDPmpsQbA), watched for posture: low wrist, raised knuckles, lift from the knuckle. Judged by eye; nothing was measured or copied from it |
-| The piano, and the way its strings are voiced | #1248 `keel-furniture`; #1285 `field/bake_piano` |
+| The piano | #1248 `keel-furniture` |
+| Piano strings: length, speed of a bend, stiffness and losses for C2, C4 and C7 | Bensa et al. 2003, table I, [core.ac.uk copy](https://core.ac.uk/download/28975049.pdf) |
+| Piano hammers: mass, stiffness and exponent for C2, C4 and the top note given | Bank et al. 2003, table 1, [paper](https://home.mit.bme.hu/~bank/publist/jasp03.pdf), which calls the top note C6; [Euphonics 12.2](https://euphonics.org/11-2-hitting-strings-the-piano-and-its-relatives/), giving the same stiffnesses from Chaigne and Askenfelt 1994, calls it C7, as here. Euphonics also gives 650 N in a plain string and about 3 ms of contact at 2.5 m/s |
+| The soundboard's size, mass, loss and number of pitches | Boutillon and Ege, [arXiv:1210.5688](https://arxiv.org/pdf/1210.5688) |
+| How a free reed swings, and the shape of its opening | A study of a harmonica's reed, [arXiv:2401.01606](https://arxiv.org/abs/2401.01606) |
 
 `lib/sinews` marks each muscle's size with `sure`: 2 read from a table (31 muscles), 1 only its group's total agrees (5), 0 unchecked (5: the index and ring parts of extensor digitorum, extensor indicis, extensor digiti minimi, flexor digiti minimi).
 
@@ -25,7 +29,14 @@ Each source was opened for the figure it is cited for; where that was a later pa
 
 The shape of the force-length and force-velocity curves, 15 ms to wake and 50 ms to rest, and sharing work among muscles for least effort (after Crowninshield and Brand, 1981).
 
+## Not checked against a chart
+
+- Which note each button of the Anglo plays, pressed and drawn, is from general knowledge.
+
 ## Assumed
+
+- The concertina: 15.5 mm between buttons and 13.5 between rows, 3 mm of travel, 0.45 N to start a button and 0.09 N a millimetre, 0.018 square metres of bellows, 520 Pa when played, and the length, width, thickness and loss of its reeds. No maker's figures were found.
+- The piano: a hammer goes five times as fast as the front of its key; a damper stops a string in about a thirtieth of a second; strings of one note are up to 2.4 cents apart; the string is struck an eighth of the way along.
 
 - Arms of the finger tendons at the wrist, and small straightening arms at the thumb's end joint for two muscles.
 - How stiff and how damped joints and flesh are, and how hard a joint's stop is.

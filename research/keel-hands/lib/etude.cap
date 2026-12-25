@@ -29,7 +29,7 @@ export struct Note_ { int at_;int long_;int written;int aim;int deep;int hover;i
         int up=self.lie[k].n[j]*(1024-u)+self.lie[k+1].n[j]*u;int low=self.lie[k+3].n[j]*(1024-u)+self.lie[k+4].n[j]*u;return (up*(1024-press)+low*press)/1048576+side_;}
 }
 // How far through something eased, 0 to 1024.
-int eased_to(int i,int n){return q_to(between_way(i,0,m_max(n,1)),1024);}
+export int eased_to(int i,int n){return q_to(between_way(i,0,m_max(n,1)),1024);}
 // Where the arm is. The right travels all the time, never waiting on a note and never leaping to the next; the left waits until its keys have been held.
 int track_(List<Note_> notes,int way,List<int> when,List<int> l,int t){int n=when.len();int i=0;while(i+1<n&&when[i+1]<=t){i+=1;}if(i+1>=n||t<=when[0]){if(t<=when[0]){return l[0];}return l[n-1];}int a=when[i];int long_=m_max(when[i+1]-a,1);
         if(way==CHORDS){int late_=m_min(long_*62/100,LEAP);return l[i]+(l[i+1]-l[i])*q_to(between_way(t,a+long_-late_,m_max(late_-SETTLED,1)),4096)/4096;}          // from chord to chord
@@ -49,7 +49,7 @@ export struct Part_ { List<Solid_> touch_;int side;int way;List<Note_> n;LivingH
             int from=2;int to=6;if(f>0){from=knuckle(f-1);to=from+4;}if(last<0&&next<0){continue;}
             int press=0;int go=1024;if(last<0){last=next;}
             else{Note_ o=l[last];int soon=46;if(o.quiet){soon=QUIETLY;}int up=o.at_+o.long_;if(next>=0){int clear_=90;if(self.way==CHORDS){clear_=AGAIN;if(f==0){clear_+=50;}}up=m_min(up,l[next].at_-l[next].ahead-clear_);}
-                int hold=1024;if(self.way==OCTAVES){hold-=(1024-HOLD)*eased_to(t-o.at_-30,120)/1024;}if(t<up){press=hold*eased_to(t-o.at_+o.ahead,soon)/1024;}else{press=hold*(1024-eased_to(t-up,45))/1024;}         // once the key is down it is only kept down
+                int hold=1024;if(self.way==OCTAVES){hold-=(1024-HELD_FOR)*eased_to(t-o.at_-30,120)/1024;}if(t<up){press=hold*eased_to(t-o.at_+o.ahead,soon)/1024;}else{press=hold*(1024-eased_to(t-up,45))/1024;}         // once the key is down it is only kept down
                 go=0;if(next>=0&&t>=up+45){go=eased_to(t-up-45,m_clamp(l[next].at_-l[next].ahead-up-45,40,190));}else if(next<0){next=last;}}      // and at once towards its next key: this is what takes the thumb under
             if(next<0){next=last;}
             // It feels where on the key it is, and creeps back to the middle: spreading for a finger, swinging for a thumb.
@@ -60,7 +60,7 @@ export struct Part_ { List<Solid_> touch_;int side;int way;List<Note_> n;LivingH
         if(self.way>0){int busy=0;for(int i=0;i<l.len();i+=1){if(l[i].finger!=3){continue;}int before=l[i].at_-l[i].ahead-t;int after=t-l[i].at_-l[i].long_;busy=m_max(busy,1024-eased_to(m_max(before,after)-250,250));}
             for(int j=0;j<4;j+=1){int one=w.n[knuckle(INDEX)+j];int two=w.n[knuckle(RING)+j];int with_=(one+two)/2;if(j==0){with_=m_min(one,two)-ALOFT*16;}if(j==1){with_=0;}if(j==2){with_+=TUCKED*16;}int k=knuckle(MIDDLE)+j;int go=(1024-busy)*BESIDE/1024;w.n[k]=(w.n[k]*(1024-go)+with_*go)/1024;}}
         return w;} Wish idle;List<int> creep; }
-const int HOLD=900;const int HIGHER=260;const int LANDED=60;const int THERE=78;const int FIRMER=0;const int CREEP=9;const int LEAP=360;const int SETTLED=110;const int LOOK=20;const int ON_BLACK=50;const int AGAIN=140;const int INTO=520;const int DROPPED=50;const int LIFTED=0;const int EASY=20;const int EASY_MID=38;const int BIG=1120;const int SHIFT=80;                                 // how far ahead of the arm a finger is asked to look, ms, to make up for the time a muscle takes
+const int HELD_FOR=900;const int HIGHER=260;const int LANDED=60;const int THERE=78;const int FIRMER=0;const int CREEP=9;const int LEAP=360;const int SETTLED=110;const int LOOK=20;const int ON_BLACK=50;const int AGAIN=140;const int INTO=520;const int DROPPED=50;const int LIFTED=0;const int EASY=20;const int EASY_MID=38;const int BIG=1120;const int SHIFT=80;                                 // how far ahead of the arm a finger is asked to look, ms, to make up for the time a muscle takes
 export struct Blow { int at_;int midi;int hard;int side;bool meant;int late;int finger; }          // a key struck: hard in millimetres a second
 export struct Press_ { int midi;int from;int to; }          // a key kept down, sounding or not, from when to when; to is -1 while it still is
 export struct Pianist { List<Press_> presses; List<Solid_> keys;List<Part_> parts;int t;int beat;int bars;List<Blow> blows;int struck;int wrong;int due;Bones b;List<Solid_> close_;
