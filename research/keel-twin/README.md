@@ -204,7 +204,7 @@ This is a model of each kind. It is not yet a twin in the full sense, which foll
 
 ![The dual-cab ute hard round a bend](images/road-cornering.jpg)
 
-![Six engine bays and a front boot](images/road-bonnets.jpg)
+![Five engine bays and an electric car's front boot](images/road-bonnets.jpg)
 
 Every kind but the motorcycle can be driven, on the physics engine of `research/keel-physics`. Nothing moves a vehicle but the ground pushing its tyres.
 
@@ -234,7 +234,20 @@ m.pedals(700,0);   m.wheel(-250);   rolls_on(m,480);                 // thousand
 
 **The fuel test, driven.** `drive_day` drives a vehicle round the ADR 81/02 cycle on the pedals and reads the tank. It is a second road to the same figure, and a harder one than the sums above:
 
-(Table to come: the drives are still running.)
+| | Driven | Known | |
+|---|---|---|---|
+| Small hatch | 3.5 L/100 km | 4.0 printed | -12% |
+| Medium sedan | 3.6 L/100 km | 4.0 printed | -9% |
+| Small SUV | 7.9 L/100 km | 7.3 printed | +7% |
+| Medium SUV | 4.1 L/100 km | 4.5 printed | -8% |
+| Electric SUV | 143 Wh/km | 149 printed, on another cycle | -4% |
+| Four-wheel drive wagon | 9.5 L/100 km | 7.6 printed | +25% |
+| Dual-cab ute | 8.5 L/100 km | 7.1 printed | +20% |
+| People mover | 7.4 L/100 km | 6.5 printed | +13% |
+| Delivery van | 8.7 L/100 km | 8.0 printed | +9% |
+| Tray ute | 8.5 L/100 km | 7.4 printed | +14% |
+| Battery-electric bus | 862 Wh/km | 1180 measured in Victoria | -26% |
+| Hydrogen bus | 5.4 kg hydrogen/100 km | 6.2 measured in Victoria | -12% |
 
 - **The diesels with automatic gearboxes are too thirsty.** The first drive was 35% over. Two unreal habits were put right: holding low gears on a light pedal, and churning the converter while held at a red light. What is left is not explained and has not been tuned away. At a steady speed the power at the wagon's wheels agrees with a sum by hand within 3%.
 - **Supposed, for want of figures:** most gear ratios, every height of the centre of gravity, springs, dampers and tyre stiffness, tyre friction (1.0 for cars, 0.9 for utes and vans, 0.7 for heavy vehicles, on dry bitumen), the hybrids' pull from rest, and the hydrogen bus's cell and battery.
