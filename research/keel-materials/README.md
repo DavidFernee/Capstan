@@ -1202,7 +1202,7 @@ A `Play` says how far a plank slides each way before its bolt takes hold, for th
 - **As the bolt loosens the peg takes over, and goes first.** In that leaking joint the bolt takes 11.3 kN of the wave in its first year and 5.6 in its tenth.
 - **Boring the hole a millimetre large costs years in nearly every row,** and mends nothing.
 - **Clenching every year still helps most, though it cannot close the hole.** The rub of stage 4zg takes the first of each wave, so neither bolt nor peg feels it. The last column has it done at midsummer; see stage 4zg for July.
-- **How much rests on guesses** (worked before stage 4zp, with jarrah stiffer). With half as much wood crushed, with half the friction, or with a peg a third as stiff, clenching every year still beats leaving the same joint alone in every row but one, where both last over 100 years. Whether crushing alone is better or worse than a bolt always tight is not settled: it goes either way.
+- **How much rests on guesses.** With half as much wood crushed, with half the friction, or with a peg a third as stiff, clenching every year still beats leaving the same joint alone in every row but one, where both last over 100 years. Whether crushing alone is better or worse than a bolt always tight is not settled: it goes either way.
 - **Checks, neither used to set it.** By this, a bolt loaded with all that it bears crushes each hole by 4.2% of its thickness; tests [define that load](https://www.fpl.fs.usda.gov/documnts/fplgtr/fplgtr190/chapter_08.pdf) by 5%. [Another test](https://api.repository.cam.ac.uk/server/api/core/bitstreams/f676e821-6379-4ed9-a3f7-787da4522ee8/content) at the same university found 0.13 mm each way where this has 0.2.
 - **ASSUMED:** the crushing goes in proportion to the load and to the bolt's thickness, and is the same in jarrah as in softwood; both timbers' holes give alike; holes stay steady for the millions of waves of a ship's life, where the tests stopped at 1,000; all the rust is washed out, or none.
 - **Left out:** the peg's own hole crushing, which would send some load back to the bolt; a loose bolt knocking (stage 4zi has it, for a bolt alone); the crushed wood being stiffer when pushed again; wood softened by rot or lye.
@@ -1292,7 +1292,7 @@ Oakum driven into the seams presses the planks apart, and the rub stops them sli
 - **A gentle press is enough, if it is kept up.** At 0.1 MPa, the weight of a kilogram on each square centimetre, the first bolt lasts at least twice as long. A hull has a great length of seam: the eight half-metres here grip 10 kN at 0.2 MPa.
 - **Caulked once into damp planks it does nothing above water,** and little under it. They shrink from it as they dry, by half a millimetre and more for each point.
 - **When it is done matters more than how hard.** Caulked again every 5 years at midsummer, when the planks are at their narrowest, it is gripped harder each winter. Done in July, when they are swollen, it goes slack by summer, and the dry plank's first bolt breaks at 26 to 29 years, hardly better than none.
-- **How much rests on guesses** (worked before stage 4zp, which hardly moves this table), at 0.1 MPa and midsummer, for the first bolt of the dry plank. If the oakum springs back 0.3 mm and not 1, 82 years; if 3 mm, 42. If the seam grips fully only after 3 mm of slip and not 1, 31, for the bolts are then loaded first. In the leaking plank, 29 to 36.
+- **How much rests on guesses,** at 0.1 MPa and midsummer, for the first bolt of the dry plank. If the oakum springs back 0.3 mm and not 1, 81 years; if 3 mm, 42. If the seam grips fully only after 3 mm of slip and not 1, 31, for the bolts are then loaded first. In the leaking plank, 29 to 34.
 - **ASSUMED:** the oakum is a spring that gives slowly as wood does; tarred oakum rubs as damp timber does; and above all that the planks on either side stay still. Where they are pulled along with this one the seams do nothing.
 - **"Under water"** has the outer face wet and the inner in the air of the hold, so the plank settles at 21 to 22%, a little drier than the 24% it was built at.
 - **Checked** against the same squeeze worked separately in Python. Never compared with a real seam.
@@ -1321,7 +1321,7 @@ What holds: a 32 mm peg is drawn by 0.4 to 1.6 kN, one wedged by about 8, a clen
 - **A caulked seam is a cushion.** The oakum gives, so the same swelling presses a twelfth to a nineteenth as hard.
 - **But not if it is driven hard into dry planks.** To 0.5 MPa at 12%, the pull on the last plank is all that a bolt bears sideways, and pegs that are not wedged are drawn off the turn of the hull. That author warns against caulking a hull that has dried out, for this reason.
 - **So stage 4zk needs a limit:** caulk when the planks are narrow, but gently. At 0.1 MPa it already did much good there, and here it reaches 0.5 when they swell.
-- **How much rests on the oakum's spring,** which is not known. If it springs back 0.3 mm and not 1, caulked at 12% to 0.2 MPa it presses 2.7; if 3 mm, 0.4 (worked before stage 4zp).
+- **How much rests on the oakum's spring,** which is not known. If it springs back 0.3 mm and not 1, caulked at 12% to 0.2 MPa it presses 2.6; if 3 mm, 0.4.
 
 **Checked against seven timbers** [measured in 2026](https://pmc.ncbi.nlm.nih.gov/articles/PMC13805932/), read in a summary. Their line on density has a timber as heavy as jarrah pressing 8.1 MPa at the most round the rings; the ceiling that seams had till stage 4zn, what jarrah bears green, was 7.2.
 
@@ -1446,9 +1446,45 @@ Thin washers bend, and bear far less than this says.
 - **The years are not to be relied on.** A quarter more or less stiffness makes 25 years or over 100, and the line is up to 18% too stiff for the three gums themselves along the rays, and 60% round the rings. A test on jarrah would settle more than any further working here.
 - **The two heavier gums' crushing** may be where they failed, and not where they began to crush: the paper's summary does not say.
 - **Larger pieces seem much less stiff.** [Pieces tested whole](https://pure.tue.nl/ws/portalfiles/portal/105168231/A_strength_and_stiffness_model_FINAL_Simon_Aicher.pdf) had 911 MPa for cumaru and 1,082 for azobe, both heavier than jarrah. That would favour the clamp again, and is not used.
-- **Read in summaries,** not in the papers. Softwoods are as they were.
+- **Read in summaries,** not in the papers. Softwoods are in stage 4zq.
 - The checks of the earlier stages pass as they were; none was altered. `across_stiff` is still there for its own seven.
 - **Not for deciding anything about a real ship.**
+
+## Stage 4zq: softwoods across the grain (`soft_stiff` in `lib/crosswise.cap`)
+
+Of the list's ten softwoods only Oregon had a stiffness across the grain. Now all have, and every timber that has one dry has one green as well. MPa at 12% moisture, round the rings to along the rays:
+
+| | Dry | From |
+|---|---|---|
+| Radiata pine | 288 to 515 | [cubes pressed](https://www.academia.edu/67702151/The_Material_Behaviour_of_Radiata_Pine_Under_Compression), 472 and 481 kg/m3 |
+| Baltic pine | 904 to 1,686 | [blocks of Scots pine](https://www.researchgate.net/publication/264426371_Determination_of_the_elastic_constants_of_Scots_pine_Pinus_sylvestris_L_wood_by_means_of_compression_tests), the mean of two shapes |
+| Oregon | 715 to 972 | the Wood Handbook's ratios to its stiffness along the grain |
+| Western red cedar | 502 to 739 | the same |
+| Californian redwood | 880 to 900 | the same, but stiffer round the rings |
+| Hoop, Huon, maritime and white cypress pine; spruce, pine and fir | 566 to 1,178 | their weight, ASSUMED |
+
+**Weight tells little of a softwood's stiffness across the grain.** `soft_stiff` is a line through [nineteen kinds](https://www.online-pdh.com/file.php/60/Mechanical_Properties_of_Wood.pdf). Kinds of one weight differ by about a quarter along the rays and a third round the rings, the worst by 1.46 and 1.64 times, and one figure for them all would do nearly as well. So a tested figure is used wherever one was found.
+
+**Against others that it was not made from,** this over what was measured:
+
+| | kg/m3 | Along the rays | Round the rings |
+|---|---|---|---|
+| Radiata pine | 476 | 2.00 | 2.11 |
+| Scots pine, cubes | 504 | 0.77 | 0.78 |
+| Scots pine, slim blocks | 504 | 0.53 | 0.64 |
+| [Spruce](https://www.woodresearch.sk/wr/201103/03.pdf) | 500 | 1.24 | 1.46 |
+| Yezo spruce | 390 | 1.15 | 1.20 |
+| Scots pine, another | 550 | 0.99 | 1.18 |
+| Japanese red pine | 590 | 0.86 | 0.78 |
+| Douglas fir | 480 | 0.98 | 0.78 |
+
+- **One timber gives two answers.** The same Scots pine boards came out 1.45 times as stiff along the rays in slim blocks as in cubes. How a block is cut and measured matters as much as its kind.
+- **Oregon and white oak were a tenth too low.** The Handbook's ratios go with a stiffness along the grain a tenth above its bending figure, and that tenth had been left out.
+- **Green, 0.56 of dry,** by the fall with damp of stage 4zm, ASSUMED for all; soaked beech kept 0.53 to 0.57.
+- **The figures still marked as worked with jarrah too stiff** have been worked again, in stages 4zh, 4zk and 4zl. None changes what was said there.
+- **Hoop pine is no true pine, and white cypress no true cypress,** and neither has kin among the nineteen: theirs are the weakest guesses here.
+- **Read in summaries,** not in the papers.
+- **Not for deciding anything about a real mast or ship.**
 
 ## Stage 5: marks to be drawn (`lib/marks.cap`), and a demonstration
 

@@ -173,7 +173,11 @@ if [ -n "$short" ] && [ "$short" = "$long" ]; then echo "PASS: a ring pressed 1,
 make_ crosswise_checks $MORE $PROOF "$N/programs/crosswise_checks.cap"
 "$N/build/crosswise_checks" || bad=1
 short=$(bytes crosswise_checks short); long=$(bytes crosswise_checks long)
-if [ -n "$short" ] && [ "$short" = "$long" ]; then echo "PASS: a ring pressed 1,000 times and 100,000: the same $short bytes allocated"; else echo "FAIL: 1,000 presses allocate '$short' bytes and 100,000 '$long'"; bad=1; fi
+if [ -n "$short" ] && [ "$short" = "$long" ]; then echo "PASS: hardwoods across the grain, 1,000 times and 100,000: the same $short bytes allocated"; else echo "FAIL: 1,000 times allocate '$short' bytes and 100,000 '$long'"; bad=1; fi
+make_ softwood_checks $MORE $PROOF "$N/programs/softwood_checks.cap"
+"$N/build/softwood_checks" || bad=1
+short=$(bytes softwood_checks short); long=$(bytes softwood_checks long)
+if [ -n "$short" ] && [ "$short" = "$long" ]; then echo "PASS: softwoods across the grain, 1,000 times and 100,000: the same $short bytes allocated"; else echo "FAIL: 1,000 times allocate '$short' bytes and 100,000 '$long'"; bad=1; fi
 make_ marks_checks $MARKS $PROOF "$N/programs/marks_checks.cap"
 "$N/build/marks_checks" || bad=1
 short=$(bytes marks_checks short); long=$(bytes marks_checks long)
