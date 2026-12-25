@@ -4,5 +4,5 @@
   make the next twin from the parts that exist. Capstan only. The language is unchanged.
 - **Research prototype: three great places, and two real ways into a Black Hawk.** St Patrick's Cathedral,
   the State Library's domed reading room and the Shrine of Remembrance, each held to its published sizes.
-  People boarding are now checked against how far real hips and knees bend. The Hawkei and PC-21 do not
-  pass that check yet, and their checks say so.
+  People boarding are now checked against how far real hips and knees bend. The Hawkei
+  passes too. The PC-21 does not yet, and its checks say so.

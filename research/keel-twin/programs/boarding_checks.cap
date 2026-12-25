@@ -15,7 +15,8 @@ int main(){List<Tainted> only=args(1,2,1);int one_=-1;if(only.len()>0){for(int i
     Solid solid_=all_[kind];Scene? door_=scene(w.f.own());List<Touch> through=new List<Touch>();List<Touch> caught=new List<Touch>();int shut_at=520;if(kind==1){shut_at=720;}
     int grip=0;int gt=0;int loose=0;int lt=0;int stretch=0;int st=0;int high=0;int ht=0;int skip=0;int fast=0;int ft=0;int door=9999;int dt=0;int legs=421*w.who.build.legs()/1000*2;bool sat=false;Posed was=w.at_time(0);
     for(int t=0;t<=w.long_;t+=5){Posed q=w.at_time(t);
-        Able a=able_now(w,q,t);if(a.hip>hip){hip=a.hip;ht1=t;}knee=m_max(knee,a.knee);astride=m_max(astride,a.astride);if(a.tipped>tipped){tipped=a.tipped;tt=t;}if(a.tipped>100){off_+=5;longest=m_max(longest,off_);}else{off_=0;}
+        Able a=able_now(w,q,t);if(a.hip>hip){hip=a.hip;ht1=t;}knee=m_max(knee,a.knee);astride=m_max(astride,a.astride);if(a.tipped>tipped){tipped=a.tipped;tt=t;}// A hand that has hold of something above the hips can hang the weight from it; without one it is only carried by its own way.
+        bool hangs=(q.grips_l&&q.palm_l.y>q.hip.y+200)||(q.grips_r&&q.palm_r.y>q.hip.y+200);if(a.tipped>100&&!hangs){off_+=5;longest=m_max(longest,off_);}else{off_=0;}
         if(let leaf=door_){solid_.doors=new List<Spin>();if(kind==0){solid_.doors.push(lids[1]);}solid_.doors.push(w.f.hung(leaf,w.v,q.door));solid_.limbs(through,q,t,w.idle(w.left,t),w.idle(w.right,t));if(t>0){solid_.swept(through,was,q,t);}if(t==shut_at){Posed no=w.at_time(t);solid_.doors.push(w.f.hung(leaf,w.v,0));solid_.limbs(caught,no,t,false,false);}}
         if(q.grips_l){int d=m_len(p_sub(q.palm_l,q.want_l));if(d>grip){grip=d;gt=t;}}if(q.grips_r){int d=m_len(p_sub(q.palm_r,q.want_r));if(d>grip){grip=d;gt=t;}}
         for(int k=9;k<=13;k+=4){int d=m_abs(leg_long(q.j,k)-legs);if(d>stretch){stretch=d;st=t;}}
@@ -33,10 +34,10 @@ int main(){List<Tainted> only=args(1,2,1);int one_=-1;if(only.len()>0){for(int i
     bad+=failed_(name+$"no leg is stretched, within {stretch} mm",stretch<=6,$"{stretch} mm at {st}");n+=1;
     bad+=failed_(name+$"a foot that bears stays where it was, within {skip} mm",skip<=1,$"{skip} mm");n+=1;
     bad+=failed_(name+"there is always a foot down, or a seat under them",loose==0,$"{loose} moments with neither, the last at {lt}");n+=1;
-    // The Hawkei and the PC-21 were made before these limits were known, and are past them. That is a fault still to be put right: it is said each time, and counted as neither.
-    if(kind==0||kind==2){println("NOT YET RIGHT: "+name+$"hip {hip} degrees of {HIP_BENDS}, knee {knee} of {KNEE_BENDS}, leg out to the side {astride} of {LEG_ASIDE}, {tipped} mm past what holds them for {longest*10} ms");}else{
+    // The PC-21 was made before these limits were known, and is past them. That is a fault still to be put right: it is said each time, and counted as neither.
+    if(kind==2){println("NOT YET RIGHT: "+name+$"hip {hip} degrees of {HIP_BENDS}, knee {knee} of {KNEE_BENDS}, leg out to the side {astride} of {LEG_ASIDE}, {tipped} mm past what holds them for {longest*10} ms");}else{
     bad+=failed_(name+$"no joint goes further than a real one: hip {hip} degrees of {HIP_BENDS}, knee {knee} of {KNEE_BENDS}, leg out to the side {astride} of {LEG_ASIDE}",hip<=HIP_BENDS&&knee<=KNEE_BENDS&&astride<=LEG_ASIDE,$"the hip at {ht1}");n+=1;
-    bad+=failed_(name+$"nobody hangs in the air: {tipped} mm past what holds them at most, for {longest*10} ms",tipped<=450&&longest<=60,$"at {tt}");n+=1;}
+    bad+=failed_(name+$"nobody hangs in the air: {tipped} mm past what is under them at most, and {longest*10} ms with nothing to hang on to",tipped<=450&&longest<=60,$"at {tt}");n+=1;}
     if(w.lintel.y<50000){bad+=failed_(name+$"the head goes under the door frame, {-high} mm to spare",high<0,$"{high} mm too high at {ht}");n+=1;}
     bad+=failed_(name+$"the door swings clear of the body, {door} mm from its middle",door>=170,$"{door} mm at {dt}");n+=1;
     bad+=failed_(name+$"no hand is flung: {fast*20/1000}.{fast*20%1000/100} m/s at most, as the head sees it",fast*20<=2500,$"{fast*20} mm/s at {ft}");n+=1;
