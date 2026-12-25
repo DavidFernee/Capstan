@@ -23,17 +23,22 @@ jarrah.sheet()                                                      // every fig
 
 ## Stage 2: the materials (`lib/stuffs.cap`, `lib/timbers.cap`, `lib/makings.cap`, `lib/origins.cap`)
 
-A hundred and sixteen: forty-two timbers; nineteen metals; stone, brick, mortar, concrete, glass and ice; plastics, fibreglass, cork and rubbers; leather, cloth, seven ropes and six plant fibres; and six kinds of ground. [`FIGURES.md`](FIGURES.md) lists every figure, its source and what is missing: **1083 published, 396 ASSUMED, 1039 missing**.
+A hundred and nineteen: forty-three timbers; twenty metals; stone, brick, mortar, concrete, glass and ice; plastics, fibreglass, cork and rubbers; leather, wool, cotton and flax canvas, seven ropes and six plant fibres; and six kinds of ground. [`FIGURES.md`](FIGURES.md) lists every figure, its source and what is missing: **1222 published, 316 ASSUMED, 1043 missing**.
 
 **What counts as published.** Only a figure whose page was opened for this work, or whose table was seen in a search engine's extract, which its source then says. Many of the metals' are of the second sort, from makers' and property sites. Figures believed to be in a standard or handbook that nobody opened are ASSUMED, name the book, and say "to be checked".
 
-- **Well sourced:** the timbers' density, bending, stiffness, crushing and hardness, green and dry (but Huon pine); the four rocks, measured by the US Bureau of Mines, with one standard deviation either side; glass; lead, and most of mild steel, bronze, copper and aluminium; concrete; friction angle and density of most ground; manila and hemp rope.
-- **Mostly assumed:** cast iron beyond strength and stiffness, brick but for its density and class, rubber's stiffness, leather, canvas and wool. Three papers were opened for leather and none gave a strength that could be read. Canvas now rests on one line of a Bureau of Standards table of 1924.
+- **Well sourced:** the timbers' density, bending, stiffness, crushing and hardness, green and dry (but Huon pine green); the four rocks, measured by the US Bureau of Mines, with one standard deviation either side; glass; lead, and most of mild steel, bronze, copper and aluminium; concrete; friction angle and density of most ground; manila and hemp rope.
+- **Guesses put to the test.** Shear and strength across the grain were guessed from density for most timbers. 54 of those guesses have now been replaced by the Wood Handbook's measured figures, and were out by 13% on average in shear, 18% in crushing and 13% in pulling across the grain, 41% at the worst, and not much more often high than low. That is what to expect of the ones that are left.
+- **Pulled along the grain,** clear timber was guessed to bear what it bears bent. The Wood Handbook has 24 species pulled apart green, and the guess was 43% too low for them on average. The library now takes 1.80 times the bending strength, and a range from the least to the most. Leaving each species out in turn, the rule misses it by 18% on average and 47% at the worst; Baltic pine, measured by others, by 9%. This is for clear straight pieces: for a real board use `real_pulled`, below.
+- **Mostly assumed:** canvas, by its thickness; and brick bent, pulled and cracked. Flax canvas is measured by width, on a thickness that is assumed. For any cloth whose weight is known, use `lib/canvas.cap`.
+- **Brick** is a soft one of 13 MPa. Its stiffness is now measured on solid brick of its strength, 3 to 6 GPa: it had been that of a stronger brick, 11.9, more than twice too stiff. Its bending strength (1.1 MPa) and toughness (0.39 MPa root m) are ASSUMED still: 1.29 times its strength in tension, a measured average, and the energy that cracks brick (`crack_tough` in `lib/force.cap`), measured on stronger brick and taken down in proportion. `old_brick_stuff()` has measured stiffness, 0.9 to 4.1 GPa, and conductivity.
+- **Leather** had been taken three times too stiff: 300 MPa, against 94 to 100 measured on vegetable-tanned cow hide. Other hides, tanned otherwise, will differ.
+- **Slate** pulled apart and crushed are from a property site's table of typical stone, not from the slates whose bending and stiffness are here; that table's own slate is about a quarter as stiff. Taken the same wet as dry, like the other stones, though slate bent wet loses a third.
 - **Mortar and brickwork** have strength only, at six months, from one study. Their density, stiffness and toughness are missing.
 - **One quarry is not another.** The basalt is Dresser basalt at 440 MPa, about as strong as rock gets. Melbourne's bluestone is a separate material here, lighter and weaker. The limestone is Salem, an Indiana building stone.
 - **For the buildings session.** `roofing_steel_stuff()` with `load.cap`'s `corrugated_shape` is corrugated iron as sold now; for old sheets use wrought iron or mild steel in the same shape. `cement_lime_brickwork_stuff()` was tested whole at Delft. Its density, 1,586 to 1,618 kg/m3, now stands in for walls in lime and in hydraulic lime, ASSUMED. `old_brick_stuff()` is the range for hand-made brick anywhere. Bluestone has its density and bending strength from Lara; its strength in compression is ASSUMED.
 - **Not here:** any test of a Hawthorn brick (only of new ones made to look like it), or clay tile. Low strength concrete may stand in for early concrete, but it is a modern figure.
-- **Huon pine** has no published strength here, only its group, S6 green. Hoop pine is S6 too and breaks at 48 MPa, so 48 is used, ASSUMED. `timber.cap` assumes 62.
+- **Huon pine** has published figures dry, from The Wood Database, which does not say where it had them. Its green ones are those times what seven softwoods keep when green, ASSUMED: 45 MPa in bending. `timber.cap` has 62 for the ship's planks above the water, which is what the library gives at 17 to 18% moisture; in air at 75% humidity it gives 69.
 - **The thirty-one timbers in `timbers.cap`** have published bending, stiffness, crushing and nearly all their hardnesses, green and dry, from one set of sheets. The sheet prints dark red meranti softer dry than green; its dry hardness is left out.
 - **Shear, and strength across the grain, come from density** for most timbers: the Wood Handbook's fits to the species it tested, ASSUMED. Against published figures for white oak, jarrah and Baltic pine they are out by between -33% and +29%.
 - **The new metals and plastics** come mostly from two teaching tables of averages. Specific heats come from tables seen in search extracts, for the kind of thing and not this alloy; four are still unchecked. Timber's is the Wood Handbook's own formula. Plastics soften with warmth and time, which is left out.
@@ -51,7 +56,7 @@ p.or_estimate(WET, GRIP_STILL)                             // published if there
 
 Grip still and moving, bounce, rolling resistance, and wear, each dry, wet and greased, and on loose and packed ground.
 
-- **4,179 of the 126,234 figures a full table would hold are published,** nearly all of them grips, and most from one rule in the Wood Handbook for any smooth timber on anything smooth and hard. They come mostly from compilations, not from the experiments behind them. Rolling resistance is published for railway wheels and for car tyres on concrete, sand, gravel and soil; wear for mild steel on itself.
+- **4,408 of the 132,714 figures a full table would hold are published,** nearly all of them grips, and most from one rule in the Wood Handbook for any smooth timber on anything smooth and hard. They come mostly from compilations, not from the experiments behind them. Rolling resistance is published for railway wheels and for car tyres on concrete, sand, gravel and soil; wear for mild steel on itself.
 - **Bounce is still a guess here for all but three pairs.** Glass balls on granite, brass and rubber are published; they showed the guesses for stone on stone and for rubber to be wrong, and both are changed. For metals `load.cap`'s `bounces_back` works it out from the speed.
 - **Wear's K** is a third of what many books print, because they put a 3 under the line of Archard's formula and this library does not.
 - **Where it is bad:** the Wood Handbook gives 0.3 to 0.5 for smooth dry timber moving on something smooth and hard. An experiment on timber on steel ([Villar-García 2022](https://doi.org/10.3390/f13071078), chestnut; not read in full) measured 0.17. The library keeps the Handbook's; 0.4 is 135% over that experiment.
@@ -100,6 +105,7 @@ For Baltic pine it gives a Brinell number of 21 MPa; 19 is published, with a ran
 | Damp, warmth and time on timber | `damp_timber`, `warm_timber`, `held_share` |
 | Fire | `hot_steel_yield`, `hot_steel_stiffness`, `chars_deep`, `burns_deep` |
 | Weather | `first_rust`, `rusts_away` |
+| Timber struck over and over, and quickly | `timber_blows`, `blows_leave`, `quick_strength` |
 | Tiring under repeated load | `steel_tires`, `aluminium_tires`, `timber_tires`: `bears`, `lasts`; `swing_worth`, `life_used`, `shape_rests` |
 | Heat | `grows_by`, `held_stress`, `heat_through`, `warms_by`, `chill_cracks`, `chill_share` |
 | Slant, twist, notch, yielding | `slant_strength`; `twist_stress`, `twist_breaks`, `twist_turns`; `joint_stress`; `notch_stress`; `bent_load`, `bent_stays` |
@@ -125,14 +131,43 @@ For Baltic pine it gives a Brinell number of 21 MPa; 19 is published, with a ran
 | | |
 |---|---|
 | Damp in the air, boards that move | `air_damp`, `board_moves`, `seam_open`, `seam_presses`; `damp_heat` |
+| How long | `settles`, `settles_in`, `seam_shuts_in`; `SOAKING`, `IN_AIR` |
 | Drawn out | `nail_draws`, `drift_draws`, `screw_draws`, `coach_screw_draws`; `WORKED_LOOSE`, `CLENCHED` |
+| Clenched right through | `nail_parts`, `head_pulls` |
 | Pushed sideways | `pin_bears`, `bolt_bears`, `nail_bears`; `bolt_along`, `bolt_across`, `nail_side` |
 
 - **A jarrah plank 150 mm wide,** long in air at 65% humidity and 15 degrees, holds 12% of water. Soaked, it wants to be 12 mm wider if sawn flat, 8 on the quarter. In a hot dry spell, 40% at 28 degrees, it shrinks 2 mm on the quarter. That is why a planked ship is kept wet.
-- **Shrinkage is published for 33 timbers,** round the rings and across them. Not for Huon pine, Baltic pine, hoop pine, red gum or ironbark.
+- **Shrinkage is published for 34 timbers,** round the rings and across them. Not for Baltic pine, hoop pine, red gum or ironbark.
 - **`air_damp` gives the Wood Handbook's own table** to a tenth of a per cent. Its nail, screw and bolt rules are fits to many tests, pulled soon after driving: a smooth nail in timber that has been wet and dried can keep only a quarter.
 - **`pin_bears` was written from memory,** because the copy of it was garbled. It agrees with the European code's form of the same rule in all six ways that a pin can fail.
-- **Left out:** how long a board takes to get wet, cupping, caulking, how wet timber creeps and lets go, and rust in the hole.
+- **How long it takes** goes by Fick's law, with one measured speed for a eucalypt under water and one for oak in air. A 3 mm seam between 150 by 45 mm jarrah planks, sawn flat and wetted on one side, shuts in 1.2 days. The planks are nine tenths swollen in 20 days, and take 110 to dry as far in air. The speed really rises with moisture and warmth and differs from timber to timber, so count on a factor of two or three and no better.
+- **Left out:** cupping, caulking, how wet timber creeps and lets go, and rust in the hole.
+
+## Real timber, pulled (`real_pulled` in `lib/force.cap`)
+
+A tie, a rafter's foot or a chair's rail is pulled, and knots and sloping grain cost it more than they cost a beam.
+
+- **Knots** go by 450 spruce boards pulled apart at Zurich: those that take up a quarter of the section leave 57% of the strength, and half of it 33%. A knot at the edge is worse, by as much as the American grading rule has it for beams.
+- **Sloping grain** goes by the Wood Handbook's formula, at the safer end of its range: one in five leaves 39%.
+- **A whole board without a knot** bears 0.7 of what a small clear piece does: ASSUMED, from spruce alone.
+- **Tested against others:** 796 spruce timbers pulled and 696 bent, also in Switzerland. Over knots from a tenth to a half of the section, `real_pulled` is 6 to 20% under what those tests say, which is the safe side.
+- **Carried to other timbers** without a test: nothing was found for hardwoods with knots. It gives an average, not a figure to build by: half of all boards are weaker.
+
+## Stage 4d: a ruined well (`lib/wells.cap`)
+
+Say how far down a dug well's lining is broken, and it works out the rest.
+
+| | |
+|---|---|
+| Does the ground stand? | `bank_stands`, `ground_slumps`, `lining_squeezed` |
+| What fills the shaft | `rubble_fills`, `stuff_fills`, `shaft_holds` |
+| How much water still comes | `well_gives`, `plug_passes`, `well_choked` |
+| How long it takes to clear | `clears_in` |
+
+- **What broke it is not worked out,** whether flood, age or war. Explosives, blast and traps are outside this library.
+- **Tried on an old well of Beersheba,** 3.8 m across and 13.5 m to the water, as Robinson measured it in 1838; its lining and the depth of water are ASSUMED. With 4 m of lining fallen in, the shaft holds 3.6 m of rubble. Through loose stones nearly all the water still comes; through the same depth of loess, a two-thousandth of it. Four men digging and six hauling, in three shifts, clear it in about a day.
+- **Against the record:** wells at Asluj, filled with earth and great masses of concrete, were clear some five days after work began in October 1917 (Gullett, chapter XXII). Their depth is not given, so this is no test of the rule; and lumps of concrete that must be broken up are left out.
+- **ASSUMED:** what a man digs and hauls in a day, how much more room stone takes when it has fallen, and that all the water comes up from below. Water draining out of the ground behind a broken lining, foul water and falls on the people clearing it are left out.
 
 ### Against real tests
 
@@ -146,6 +181,7 @@ None of these was used to make a rule. `more_checks.cap` prints them.
 | The same, `chars_deep`, Eurocode 5's two rates | 13% on average |
 | Hot glass in a blast of air, stress when it cracked, [Malou 2013](https://www.irsm.cas.cz/materialy/cs_content/2013/Malou_CS_2013_0000.pdf) | -8%, against the authors' own reckoning |
 | Smooth nails drawn from a Brazilian hardwood, [forty of each](https://hrcak.srce.hr/file/499161): `nail_draws` | +43% and +72% by its density in air; +14% and +37% by the specific gravity in the paper's text, which does not agree with it |
+| Bearing under a bolt, along the grain, in a Malaysian hardwood, [137 tests](https://jresm.org/wp-content/uploads/resm2023.864me0821.pdf): `bolt_along` | +30%; it was tested at 19% moisture and the rule is for 12% |
 | 6061 aluminium at 10 million swings | +5% |
 | Twelve steel bars turned until they broke, [Moore and Kommers 1921](https://www.ideals.illinois.edu/items/5148), given only the swing each steel rests at | 7% on average, 25% at worst |
 | Weights dropped to break sisal and nylon rope, [Newman and Wheeler 1945](https://nvlpubs.nist.gov/nistpubs/jres/35/jresv35n5p417_A1b.pdf): `rope_catches` | -16% to -31%: real rope takes more when it is sudden |
@@ -155,6 +191,327 @@ None of these was used to make a rule. `more_checks.cap` prints them.
 | Steel balls at 200 m/s: `bounces_back` | +178%: do not use it at such speeds |
 
 The pillars' figures were read from a scan, and the stiffness of their iron is this library's, not Hodgkinson's. Nothing here has been compared with a test of a whole ship, wall or roof.
+
+## Stage 4e: canvas and sails (`lib/canvas.cap`)
+
+```
+int bears=cloth_bears(q_int(590),Q_ONE/2,LINEN_THREAD);            // kN for each metre of width: 590 g/m2, half its thread each way
+int push=wind_presses(qn(1225,1000),speed,SQUARE_SAIL);            // Pa
+int pull=canvas_pulls(push,belly_curve(deep,belly));               // kN/m; set it against bears
+bears=q_mul(bears,q_mul(weather_leaves(months),slit_leaves(slit,SLIT_OWN)));
+```
+
+Cloth is reckoned by weight and width, as sailmakers and mills do, not by thickness. There is also `corner_pulls` for the pull near a corner ring, `seam_bears` for sewing, and `splits_in`, which goes backwards from a strength to the wind that splits the sail.
+
+**A sail like one of the *Enterprize*'s.** She [carries](https://en.wikipedia.org/wiki/Enterprize_(replica)) 190 m2 in ten sails of hand-sewn flax. This is one square sail of about a tenth of that. The steady wind that would split it, in knots:
+
+| Weather it has had | In the middle | At a corner ring, one layer | Four layers | Middle, with a 300 mm slit |
+|---|---|---|---|---|
+| None | 257 | 41 | 82 | 103 |
+| 4 months | 230 | 37 | 74 | 92 |
+| 9 months | 165 | 26 | 53 | 66 |
+| 12 months | 158 | 25 | 51 | 63 |
+
+So by this reckoning steady wind does not split a sound sail in its middle: it fails first at its corners, which is why they are patched. Sails that blow out are flogging, chafed, badly aged or already torn.
+
+**Flogging.** A slack sail flaps like a flag, and each time it comes taut its edge has to stop its own weight at once. `flap_speed` gives the speed of the edge, `snap_pull` the most that one snap can pull, and `flogs_in` the least wind in which one snap could split it. For the same sail, in knots:
+
+| Weather it has had | Flapping as flags mostly do | As widely as any flag measured | With a 100 mm slit | With a 300 mm slit |
+|---|---|---|---|---|
+| None | 201 | 103 | 54 | 32 |
+| 4 months | 162 | 83 | 44 | 26 |
+| 9 months | 83 | 43 | 22 | 13 |
+| 12 months | 76 | 39 | 20 | 12 |
+
+In 18 knots one snap pulls up to 4.9 kN/m, against 0.27 for the same wind filling the sail: eighteen times as much. The slit columns are for the usual flapping. These are **the worst that one snap could do**, not what a sail usually suffers: all the edge's speed is taken to come along the cloth and to stop at once, and none of the give in the weave is allowed for. No measurement of a flogging sail was found to test it. The speed comes from [48 paper flags in a wind tunnel](https://arxiv.org/pdf/2602.06237), all heavier for their size than a sail. What thousands of snaps do is not here.
+
+- **Tested on four pulls.** [Two linen canvases](https://pmc.ncbi.nlm.nih.gov/articles/PMC12429563/), pulled to breaking along warp and weft, were found after `cloth_bears` was written, and it was not changed for them: it is out by 10% on average and 18% at the worst. They are artists' canvas, less than half as heavy as sailcloth. Their threads were shared out by count.
+- **And on a sail.** From figures seen in extracts, HMS *Victory*'s fore topsail bears [18.4 kN/m](https://www.researchgate.net/publication/242414208) now, at [some 30%](https://www.spectroscopyeurope.com/article/raman-spectroscopy-forensic-conservation-unique-marine-artefact-hms-victory-trafalgar-sail) of new strength, so about 61 when new. `cloth_bears` gives 55 for modern linen, 11% less. The two cloths' weights may differ, so that is agreement and no more.
+- **Measured:** the loss in weather, on untreated cotton duck in New Orleans; flax is taken to be the same. Months count only while the sail is out in it, day and night.
+- **ASSUMED:** the sail's size, 5 m by 4, its belly of 0.5 m, its cloth, the 50 mm at the corner ring, the four layers, and 1.2 for the wind's push. Ask her sailmaker.
+- **Slits** are set by one test of an airship's cloth, which is glued to a film. Loose canvas should do better.
+- **Stiffness** is the average of those same four pulls, which run from 2.4 to 5.7 for each unit of weight. Warp is the slacker.
+- **Left out:** wear from flogging, chafe, wet, rot, ropes sewn to the edges, reef points, and any slant between the pull and the threads. The corner formula is for a stiff sheet, not cloth.
+
+## Stage 4f: rope rigging (`lib/rigging.cap`)
+
+`rope_bears` gives what a rope bears by its size round, `rope_stretches` and `rope_stiffens` how far it gives under a pull and how stiff it is there, `soaked_pull` what rain does to a tight one, `TAR_LEAVES` and `sea_leaves` what tar and sea water cost. A `Stayed` is a mast with its shrouds: `leans(push)` says how far its hounds move, `weather_pull` and `lee_pull` what each side then bears.
+
+**A mast like one of the *Enterprize*'s,** redwood, with hemp shrouds. The wind is square to the ship and steady:
+
+| Shrouds set up to | Wind, knots | Lean at the hounds, m | Weather shroud, share of its strength | Lee shroud |
+|---|---|---|---|---|
+| 5% of their strength | 18 | 0.10 | 8% | 2% |
+| | 40 | 0.67 | 23% | slack |
+| 10% | 18 | 0.10 | 13% | 7% |
+| | 40 | 0.54 | 24% | slack |
+| 20% | 18 | 0.10 | 23% | 17% |
+| | 40 | 0.48 | 33% | 7% |
+
+So long as the lee shrouds stay taut, how hard they are set up makes no difference to how far she gives. What setting up does is keep them taut in more wind: once they go slack she leans half as easily again.
+
+- **ASSUMED:** everything about her but the redwood and the hemp. Hounds 12 m up, shrouds 2.7 m out, three a side, 4 1/2 inches round, new; the mast 300 mm through and held at the deck; half of her 190 m2 of sail on it, half its push at the hounds. No heel, no pull from ahead or astern, no topmast. She would not carry that sail in 40 knots.
+- **Stretch.** Hemp is now measured: [six pulls](https://pure.manchester.ac.uk/ws/portalfiles/portal/199779180/Abdulla_et_al_Eng_Struct_Oct21.pdf) of 6 mm rope stretched 6.3 to 6.9% at breaking, and pulled evenly all the way. This stage first took 9 to 18%, from manila and sisal, and had the mast lean two to three times too far; every table from here on has been worked again. That rope was plaited and thin: thick laid rope, when new, should give more at first. New manila gave 5.5% under 0.3 of its breaking pull and 9% at breaking. Worked rope stretches less, and rope under a steady pull creeps: neither is here.
+- **Tar** takes a fifth of hemp's strength, by a US Army manual; a quarter, by two older books at second hand.
+- **Rain.** A tight untarred rope that would shrink 3% goes from a tenth of its strength to nearly a half, and one that would shrink 6% breaks itself. The manuals do say to slacken off ropes in the wet. How much hemp shrinks when it is held was not found, so give your own figure.
+- **The sea:** Atkins and Purser's trial of 1936 under Plymouth Pier. White hemp was gone in a year; steeped in Stockholm tar it kept 57%. That is for rope left in dirty water, not for rope aloft.
+- **Not tested** against any real mast or rope but the figures above.
+
+## Stage 4g: which gives first (`lib/aloft.cap`)
+
+An `Aloft` joins the three before it: one steady wind on a square sail loads its cloth, its corners, the sheets that hold them, the yard, the shrouds and the mast. `used(part, wind)` is the share of its strength each is using, `breaks_in(part)` the wind that breaks it, `goes_first()` the weakest. `gust_lifts` says how much more a sudden gust does than a steady wind.
+
+**One like the *Enterprize*'s,** redwood mast, Oregon yard, hemp and flax. The steady wind that breaks each part, in knots, with every sail left up:
+
+| | Cloth | Corner | Sheet | Yard | Shroud | Mast | First |
+|---|---|---|---|---|---|---|---|
+| As new | 257 | 82 | 115 | 69 | 86 | 53 | mast |
+| No patches at the corners | 257 | 41 | 115 | 69 | 86 | 53 | corner |
+| Sail a year in the weather | 158 | 51 | 115 | 69 | 86 | 53 | corner |
+| Shrouds set up to 5%, not 10% | 257 | 82 | 115 | 69 | 86 | 51 | mast |
+| Shrouds set up to 20% | 257 | 82 | 115 | 69 | 84 | 56 | mast |
+| Mast rotted hollow to 260 of its 300 mm | 257 | 82 | 115 | 69 | 78 | 43 | mast |
+| Rotted to 280 mm | 257 | 82 | 115 | 69 | 75 | 37 | mast |
+| A gust that comes on in one second | 257 | 82 | 115 | 69 | 77 | 47 | mast |
+
+- **The mast goes first because hemp stretches:** it bends as its shrouds take up, and once the lee ones are slack it carries more of the push itself. Setting them up harder helps a little, and squeezes it more. With a weathered sail the corner goes just before it.
+- **Rot hides.** A mast rotted to a shell 20 mm thick at the wall still stands, and still bears 43 knots. At 10 mm it is using 44% of its strength just to stand in its rigging in a flat calm. Investigators found masts [rotten inside](https://www.pressherald.com/2025/07/31/rockland-schooners-mast-had-rotted-before-fatal-snap-coast-guard-finds/) after two fatal breaks, the schooner *Grace Bailey* in 2023 and the [*Amicitia*](https://onderzoeksraad.nl/en/onderzoek/breakage-of-mast-harlingen/) in 2016. That is the same way round, and not a test: their sizes were not looked up.
+- **ASSUMED:** every size but her half beam, 2.7 m, and half her sail, 95 m2. The timber keeps 0.7 of its strength for knots and grain; half the push comes at the hounds; 400 kg swings there. **Change any of these and the order can change.** Ask her crew for the sizes.
+- **Upright.** The ship is taken not to lean, which is wrong in any wind that matters: the next stage lets her, and the answer changes. She would also have shortened sail long before.
+- **Left out:** flogging, waves, the topmast, stays fore and aft, the bowsprit and the fittings. The *Pride of Baltimore II* lost [both masts in 2005](https://www.yachtingmonthly.com/news/gone-by-the-board-25451) because her bowsprit broke, which this could not show.
+- **Not for deciding whether a real mast is safe.**
+
+## Stage 4h: leaning (`lib/heel.cap`)
+
+An `Afloat` is a ship by her weight, stiffness, sail and the angle at which the sea gets in at her hatches. `heels_to(wind)` is how far she leans, `floods_in()` the wind that puts her hatches under, and `heeled_use` what the parts of an `Aloft` bear when she leans that far: the wind presses less, but the weight aloft hangs to one side.
+
+**One like the *Enterprize*,** all 185 m2 of sail set and the wind from the side:
+
+| Wind, knots | Lean, degrees | Mast, share of its strength if she stayed upright | Leaning | Mast rotted to a shell of 10 mm, leaning |
+|---|---|---|---|---|
+| 10 | 3 | 12% | 13% | 48% |
+| 20 | 13 | 20% | 22% | 59% |
+| 25 | 20 | 27% | 28% | 67% |
+| 30 | 28 | 34% | 35% | 81% |
+| 35 | 38 | 50% | 43% | 101%: breaks |
+| 38 and up | hatches under | 100% at about 46 | | |
+
+- **A sound mast outlasts the ship.** It has used about 44% of its strength when her hatches go under, however much or little sail she carries, because what loads the mast is what it takes to lean her. Reefed to half her sail she stands 53 knots, and to a quarter 77.
+- **A rotten one barely does not.** With 10 mm of sound wood left it breaks in about 35 knots, just before she would be lost, and any less wood or a sudden gust brings that down. (Before hemp's stretch was measured this said 22.)
+- **Held against a real ship.** The [*Pride of Baltimore II*](https://www.academia.edu/9113461/), a topsail schooner of 186 tons, was measured at sea: her wind in knots, squared, over her lean in degrees came to 23 with nearly all sail set and 28 to 29 with less. This gives 32 for the *Enterprize*. Two different ships, so it shows only that the sort of answer is right; the *Concordia*, below, is a proper test. 28 knots was enough to bring the *Pride* to her greatest righting force; here it takes 38.
+- **ASSUMED:** her metacentric height, 0.9 m, the figure that `research/keel-physics` assumes too; the middle of her sail 7.5 m above the middle of her side; hatches under at 45 degrees; a plain half wave for what rights her; 400 kg aloft; and all the sizes of the stage before. At 0.7 m of metacentric height the 38 knots become 33, and at 1.2 m, 44. Her stability book would settle most of this.
+- **Published:** how the push falls as she leans (Wolfson Unit, wind tunnel), and 1.54 for the side push of the wind, used for the *Pride*.
+- **Left out:** gusts, which the [Canadian rules for sail training ships](https://tc.gc.ca/eng/marinesafety/tp-tp13313-section-3-1955.htm) (seen in a search extract) say can tip a ship twice as hard as the steady wind; waves; rolling; water on deck; ballast that shifts.
+- **Not for deciding whether a real ship is safe.**
+
+## Stage 4i: squalls and rolling (`lib/squall.cap`)
+
+A `Swaying` is the ship of the stage before, moving: `step(wind, slope, seconds)` rolls her on a moment, in any wind and on a sea that slopes to one side. It allocates nothing and takes about a microsecond, so a game can call it every frame. `squall_leans` and `drowns_in` run a gust through and give the most she leans, or the seconds until her hatches are under.
+
+**One like the *Enterprize*,** all sail set, sailing in a steady 15 knots at 7 degrees when a gust strikes. Her greatest lean, in degrees:
+
+| Gust, knots | If it were steady | All at once | Over 5 seconds | Over 15 seconds |
+|---|---|---|---|---|
+| 20 | 13 | 15 | 13 | 13 |
+| 25 | 20 | 25 | 21 | 20 |
+| 30 | 28 | 37 | 30 | 29 |
+| 35 | 38 | hatches under | 41 | 40 |
+| 40 | hatches under | hatches under | hatches under | hatches under |
+
+**Seconds from a squall's striking until her hatches are under,** if it takes 5 seconds to rise:
+
+| Sail set | 40 knots | 50 | 60 | 70 | 80 |
+|---|---|---|---|---|---|
+| All, 185 m2 | 5.3 | 3.9 | 3.2 | 2.8 | 2.6 |
+| Half | not | 6.5 | 4.7 | 3.9 | 3.4 |
+| A quarter | not | not | not | not | 5.2 |
+
+- **A gust that builds over ten seconds or more does little more than a steady wind.** She rolls over and back in 4.6 seconds, so she keeps up with it. That is what the [Wolfson Unit found](https://www.researchgate.net/publication/44956021_Stability_Criteria_for_Sailing_Vessels) with models. Only a sudden one throws her further.
+- **The original *Pride of Baltimore*** was lost in 1986 with [all but two sails being secured](https://www.ntsb.gov/safety/safety-recs/RecLetters/M87_7_8.pdf), laid on her side by a sudden gust put at 70 to 80 knots. She was nearly twice as heavy. Her righting curve could not be found in anything that opened, so she is **not** a test of this; but the seconds here are the seconds her crew spoke of.
+- **Swell.** In a swell from the side that slopes 5 degrees, with no wind, she rolls 6 degrees if the crests come 10 seconds apart, and over 30 if they come every 5, near her own time. Setting all sail takes only 4 degrees off that.
+- **Checked** against the same motion worked out by another method in finer steps: within 1 part in 1,000 on leans and on seconds.
+- **Damping.** The water's share, 0.025, was measured on a yacht with her sail stowed. With all sail this ship has 0.039 in a calm, worked out from the sails' own sweep through the air; the yacht had 0.079 with hers up. A long keel should damp more than is allowed here.
+- **ASSUMED:** all that the stage before assumes. The rule for her time to roll is fitted to big ships.
+- **Left out:** the crew letting the sheets fly, the ship turning to or from the wind, water on deck or below, her sails or mast carrying away, and waves that break.
+- **Not for deciding whether a real ship is safe, or how long anyone has.**
+
+## Stage 4j: the crew, and a real loss (`lib/crew.cap`)
+
+**Held against the *Concordia*.** The Canadian sail training ship was knocked down by a squall on 17 February 2010. [The official report](https://barbadosmaritime.org/wp-content/uploads/2020/01/Concordia.pdf) gives her weight, metacentric height, list, sail set and the angle of her greatest righting force. Those went into `heel.cap` as they stood; nothing was changed to suit.
+
+| | `heel.cap` | The report |
+|---|---|---|
+| Wind that holds her at 10 degrees | 14.7 knots | seen in up to 18 to 20; reckoned 12 to 16 |
+| At 23 degrees | 25 | filmed in 22 to 23 |
+| The wind she could not stand | 34.6 | reckoned 27 to 37 |
+
+- **The shape alone** needs no guess. By the report's own table, the wind that holds her at 8, 38 and 43 degrees over the wind at 28: out by 2.6% at the worst. At 63 degrees, where she was already lost, by 8%.
+- **One figure is ASSUMED:** 14 m from the middle of her side to the middle of her sail. At 12 m the 25 knots become 27, and at 16 m, 23.4. The report itself allows a spread of a third in the push of the wind.
+- This tests the leaning, not the timing: she stood at 23 degrees for two or three minutes before the last gust.
+
+**The crew.** A `Crewed` ship lets her sheets fly, turns into the wind, or both, so long after the squall strikes. `can_wait` is the longest they may leave it. For one like the *Enterprize*, all sail set in 15 knots:
+
+| Squall, knots | Rises in 5 seconds: let fly | Turn to the wind | Rises in 20 seconds: let fly | Turn to the wind |
+|---|---|---|---|---|
+| 40 | 3.6 s | too late | 14.9 s | 13.3 s |
+| 50 | 1.8 s | too late | 10.6 s | 7.9 s |
+| 60 | 0.9 s | too late | 8.1 s | 4.9 s |
+| 80 | too late | too late | 5.5 s | 1.5 s |
+
+- **With a sudden squall nobody is quick enough.** With one that takes 20 seconds to build there is time, if someone is standing by the sheets. How fast the sheets run matters as much as when: at 60 knots, 2 seconds instead of 4 doubles the time to act, and 8 leaves none.
+- Doing both is no better than letting fly, because loose sails have already lost nearly all their push.
+- **Checked** against the same case worked out separately in finer steps: the longest wait within 2%, the lean within 1%.
+- **Measured:** the drag of flogging sails, 0.2, in a wind tunnel, head to wind.
+- **ASSUMED:** 4 seconds for the sheets to run; 3 degrees of turn a second, which is brisk, from 60 degrees off the bow; no turning until the crew act; booms in the water at 35 degrees, after which nothing more runs; and all that the stages before assume of her.
+- **Left out:** flogging sails striking people or carrying away, square sails, which cannot be let fly like this, and what the ship does once she is head to wind.
+- **Not for deciding what a real crew should do, or how long they have.**
+
+## Stage 4k: brick walls (`lib/wall.cap`)
+
+`brickwork_least` and `brickwork_most` give what a wall of this brick in this mortar bears pressed; `brickwork_squeezed` how it gives way; `edge_presses` the pressure under a load off its middle. A `Wall` stands free, or is held at its top by a floor: `cracks_at()` is the wind pressure that cracks it, `rocks_at()` what it still stands once cracked, `falls_at()` what brings it down, and the `shove_` three are the same for a push along a line.
+
+**A cracked wall is not a fallen one.** It rocks on its edges and its own weight rights it. With enough floor and roof on top it stands more cracked than it took to crack it.
+
+**Held against real walls.** Doherty pushed over small walls in [Adelaide](https://web4.library.adelaide.edu.au/dspace/bitstream/2440/19728/10/02whole.pdf), 1.5 m high, 50 and 110 mm thick, whole and cracked, with and without a load on top. On his fifteen pushes this is 2% low on average and 24% out at the worst. The 0.83 it uses for a cracked wall came from other people's tests, of [six full-size walls](https://doi.org/10.1016/j.engstruct.2013.10.006). His table was read by machine from a poor scan; the walls' length, 0.95 m, is worked back from his own figures; and the limits of these two checks, a quarter and a twentieth, were set once the answer was known.
+
+**In old buildings it does worse.** Three plastered walls [pushed in New Zealand](https://drmc.library.adelaide.edu.au/dspace/bitstream/2440/91068/2/hdl_91068.pdf), Pa:
+
+| Wall | Cracks, ours | Measured | Stands cracked, ours | Measured |
+|---|---|---|---|---|
+| 150 mm, 3.3 m high | 182 | 500 | 321 | 180 |
+| 270 mm, 2.7 m | 820 | 2500 | 1306 | 900 |
+| 255 mm, 4.0 m | 3494 | 3200 | 921 | 600 |
+
+Once cracked, ours are 45 to 78% too strong. The thickness includes the plaster, which is weak at the edge where the wall rocks: take the brick alone.
+
+**Garden walls,** in lime mortar, as high as [British guidance](https://gov.wales/building-regulations-fences-gates-and-garden-walls) allows where it is least windy. The wind, knots, that brings down the middle of a long one:
+
+| Thick, high | Sound | Cracked along its foot | And 70 mm out of plumb |
+|---|---|---|---|
+| 103 mm, 0.53 m | 114 | 37 | 16 |
+| 215 mm, 1.45 m | 89 | 46 | 36 |
+| 328 mm, 2.40 m | 85 | 55 | 47 |
+
+So a crack along the foot, which hardly shows, halves the wind it stands or worse. Near its ends the wind presses up to 1.75 times as hard.
+
+- **Crushing strength.** The two rules lie as much as twice apart. Three of four real walls fell between them and the fourth 6% above the higher. The wall in lime may be one of those the higher rule was fitted to.
+- **ASSUMED:** 0.83 for a wall standing free; and 1.2 for the push on the middle of one and 2.1 at an end, by [a worked example](https://infoacier.be/images/Steel-Buildings-in-Europe/MSB03/43) of Eurocode 1 for a long parapet, seen in a search extract.
+- **Stiffness** from strength is a poor guide: 250 to 1,100 times in the tests it comes from, and for the Delft brickwork in this library, which was measured, it is nearly twice too stiff.
+- **Left out:** the help a wall gets from its corners and cross walls, which can be great; gusts too short to push it right over; piers; earthquakes; wet, frost and roots.
+- **Not for deciding whether a real wall is safe.**
+
+## Stage 4l: arches (`lib/arch.cap`)
+
+An `Arch` is a ring of brick or stone, part of a circle, with whatever earth or other weight lies on it. `bears()` is the load that brings it down, wherever along it that is put; `opens_at` the four places where it opens as it folds; `thinnest` the least thickness that stands. It is for setting up and not for a physics step: an answer takes some 10 to 100 thousandths of a second.
+
+**How it works.** Stones that only press on each other fall when the arch has opened at four places and folds there. Every likely set of four is tried and the easiest wins. The weaker the stone, the further in from the edge it must bear, which makes the ring thinner than it looks.
+
+**Checked** against a general solver, written separately: within 0.03% for ordinary arches, and 2% for ones so stout that they crush before they fold. Tried on 1,200 arches in a separate copy, the way of searching missed 3, one of them by 8%. Half a circle stands by itself from 0.1075 of its radius, as [is known](https://research.aston.ac.uk/en/publications/the-effect-of-stereotomy-on-the-shape-of-the-thrust-line-and-the-).
+
+**Held against real arches, loaded until they fell:**
+
+| Arch | Ours | Measured |
+|---|---|---|
+| [A plastic model](https://eprints.whiterose.ac.uk/id/eprint/78781/1/Callaway_et_al_2012.pdf), 0.38 m span, bagged sand on it | 80 N | 104 to 107 N |
+| [Brick, Liverpool](https://livrepository.liverpool.ac.uk/3175684/1/DX173949.pdf), 4 m, weights on it | 103 kN | 117 kN |
+| [Prestwood Bridge](https://comptes-rendus.academie-sciences.fr/mecanique/item/10.1016/j.crme.2007.10.014.pdf), Staffordshire, 6.55 m, under earth | 111 kN | 228 kN |
+| [Bolton 3-1](https://arxiv.org/pdf/2202.06288), 3 m, under stone fill, with side walls | 226 kN | 540 kN |
+
+**Every one bore more than this says,** the bridges twice as much and more, because there the earth only weighs on the arch and spreads the load. The check allows up to twice for the first two and three times for the others, limits set once the answers were known.
+
+**Earth that pushes back.** As an arch folds, its far side swings out into the earth, and the earth resists. Set `pushes` from the earth's angle of friction with `earth_pushes`, and it does so wherever a piece of the arch swings into it, and nowhere else:
+
+| Arch, and its earth | Ours, earth only weighing | Ours, pushing back | Measured |
+|---|---|---|---|
+| The model, sand of 43.8 degrees, loaded on the arch | 80 N | 109 N | 141 N |
+| The same, loaded through the sand | 110 N | 152 N | 181 N |
+| Prestwood Bridge, earth taken as 37 degrees | 111 kN | 154 kN | 228 kN |
+| Bolton 3-1, broken stone of 60 degrees | 226 kN | 490 kN | 540 kN |
+
+It is still on the safe side, by 9 to 32%. `earth_pushes` gives **a third** of what the textbook rule (Rankine's) allows. That is what fitted Bolton's own analysis of this same bridge, so Bolton is no test of it; the other three are. The model bore nearer two thirds, and with the whole of the rule would come out 18 to 29% too strong. Prestwood's earth was probably a little sticky, which is left out. Against the general solver, 47 random buried arches agree within 0.3%, and four with stone that crushes within 0.4%.
+
+**Lime brickwork,** a quarter as high as it is wide, loaded a quarter of the way along, kN on each metre of its breadth:
+
+| Span | One brick thick | And half a metre of earth over it | Half a brick thick | Thinnest that stands by itself |
+|---|---|---|---|---|
+| 1 m | 332 | 640 | 4.4 | 9 mm |
+| 2 m | 20 | 132 | 2.0 | 18 mm |
+| 3 m | 11 | 56 | 1.7 | 27 mm |
+| 4 m | 8.7 | 42 | 1.5 | 36 mm |
+| 6 m | 7.3 | 34 | 1.3 | 55 mm |
+
+Weight on an arch makes it stronger. A thin arch that stands easily by itself comes down under two people on each metre of it, off to one side.
+
+- **ASSUMED:** for the Liverpool arch, its 42 kN of weights spread evenly, 2,000 kg/m3 and 10 MPa; for Bolton, both densities, 20 MPa and the breadth of the load. The model has sand all over here, and had it on the far side only. The Liverpool figures were seen only in a search extract. The thrust at a hinge is taken as its sideways part and half the whole weight.
+- **Left out:** feet that spread, which is what brings many old arches down; sticky earth, and the stiffness of side walls; stones that slide; rings that part from each other; the pull of the mortar; pointed and flat arches.
+- **Not for deciding whether a real arch is safe.**
+
+## Stage 4m: chimneys (`lib/chimney.cap`)
+
+A `Chimney`, square or round, is built in parts from the top down, each with its own taper and wall. For the foot of each part it says what wind cracks it, what it still stands cracked and what brings it down; `weakest()` is the joint that goes first. It can lean. `steady_at` is Rankine's rule of about 1860 for one that is safe.
+
+**Checked** against sums worked separately, slice by slice: within 0.01%.
+
+**Against Rankine.** He worked out the greatest wind held safe at the joints of Tennant's chimney at St Rollox in Glasgow, 133 m high, built in 1842:
+
+| Joint, from the top | Ours, pounds a square foot | Rankine |
+|---|---|---|
+| second | 53.7 | 55 |
+| third | 56.7 | 57 |
+| fourth | 61.7 | 63 |
+
+The sizes and his figures are in [Tall Chimney Construction](https://distantreader.org/stacks/trust/uc2/uc2_ark+=13960=t4sj1cb0z.txt), 1885, badly scanned, and again in [a later book](https://upload.wikimedia.org/wikipedia/commons/1/18/Chimney_design_and_theory_-_a_book_for_engineers_and_architects_(IA_gri_33125000622684).pdf) seen in a search extract. The first and last joints could not be read, so they are not claimed. This tests one sum against another, not against a fall.
+
+**Against what happened.** A gale in 1859 bent Townsend's chimney in Glasgow, 138 m high, 2.4 m out at the top, and it stood till it was sawn straight. Here, with an even taper assumed, it stands too, and would not fall by itself until 8.7 m out. In a gale of 1873 two mill chimneys in Sheffield, 116 and 120 feet high, broke about half way up; here too, one broad at the foot is weakest half way, where its wall thins. Neither is a close test. **No chimney of known size that was blown down in a wind of known speed was found.**
+
+**A house's chimney** in lime mortar, half a brick thick round one flue, 560 mm square. The wind, knots, that brings it down:
+
+| Above the roof | Sound | Cracked at the roof | And leaning 100 mm | The shake that rocks it, cracked, as a share of its weight |
+|---|---|---|---|---|
+| 1.0 m | 282 | 104 | 92 | 0.46 |
+| 1.5 m | 192 | 85 | 75 | 0.31 |
+| 2.0 m | 146 | 73 | 65 | 0.23 |
+| 2.5 m | 119 | 66 | 58 | 0.18 |
+
+- **The wind's push:** 0.67 on a round one, [measured on a power station's chimney](https://nvlpubs.nist.gov/nistpubs/jres/5/jresv5n3p653_a2b.pdf). 1.4 on a square one is ASSUMED.
+- **ASSUMED:** that a cracked chimney stands 0.83 of what two stiff blocks would, as walls do; and one wind from foot to top, though it blows harder higher up.
+- **Left out:** swaying in time with the wind, which brings down tall ones; heat, soot and frost, which rot the mortar from inside; the flue's lining; iron bands; feet that sink; and how an earthquake throws one about.
+- **Not for deciding whether a real chimney is safe.**
+
+## Stage 4n: damp and frost in brick (`lib/damp.cap`)
+
+`damp_climbs` says how high damp from wet ground stands in a wall in the end, `damp_moves` where it has got to after so many days, up or down, and `damp_drinks` how much water passes through. `wet_brickwork` is what soaked brick and mortar keep of their strength; `frost_bites`, `frost_rate` and `frost_leaves` what frost does. A `Wall` now has `raked`, how deep its joints have washed out from each side.
+
+**Rising damp** by [Hall and Hoff's rule](https://aecb.net/wp-content/uploads/2024/11/Rising-Damp-Capillary-Rise-Dynamics-in-Walls-Hall-and-Hoff-2007-RSoc-2.pdf): it stops where the water drawn up is all dried off the faces. Their own examples come out within 0.2%, and the rise day by day agrees with a separate working. In the end it stands, mm:
+
+| Wall | Dries as in the open, British average | A quarter as fast | A twentieth, painted on both sides (a guess) |
+|---|---|---|---|
+| 110 mm | 511 | 995 | 2086 |
+| 230 mm | 730 | 1406 | 2865 |
+| 350 mm | 893 | 1704 | 3399 |
+| 600 mm | 1152 | 2168 | 4179 |
+
+So a thicker wall is damp higher, and sealing the faces drives the damp up. A 150 mm wall in the open is nine tenths of the way there in 17 days; the time goes up with the thickness and with slower drying, so a thick or sheltered one takes months.
+
+**Wet and frozen.** Soaked brickwork keeps about 0.81 of its strength by this, where [four walls](https://pmc.ncbi.nlm.nih.gov/articles/PMC12877167) kept 0.64 to 0.94. Frost hurts brick only when its pores are full enough: [0.25 and 0.30](https://web.ornl.gov/sci/buildings/conf-archive/2010%20B11%20papers/203_Mensinga.pdf) for two old Canadian bricks, 0.87 for a modern one. After [55 hard frosts](https://pmc.ncbi.nlm.nih.gov/articles/PMC8911964) a grey Chinese brick had lost 18 to 31% of its strength, by how wet it was; the rule here is fitted to that and is not tested on anything else. In [another test](https://www.mdpi.com/1996-1073/12/8/1464) 25 frosts in water took 14 to 27% from four bricks, and 6 to 11% from the bond with the mortar.
+
+**A garden wall** in lime, 215 mm thick and 1.45 m high. The wind, knots:
+
+| | Cracks it | Brings it down once cracked |
+|---|---|---|
+| As built | 89 | 46 |
+| Its foot soaked | 83 | 46 |
+| And frozen hard 100 times | 71 | 46 |
+| 200 times | 61 | 45 |
+| And its joints washed out 20 mm on each side | 51 | 40 |
+| 40 mm | 41 | 35 |
+
+Damp and frost spoil the glue, not the weight: they make a wall crack sooner, but once cracked it stands as it did. Joints that wash out narrow the foot it rocks on, and that does bring it down.
+
+- **ASSUMED:** each frost takes the same share of what is left, up to 200 from tests of 25 and 55; the bond wet, 0.85, seen in a search extract; ground that is always wet.
+- **Crude:** a laboratory's frost, -12 to -20 degrees and thawed in water, is far harder than a winter night's, so 200 of these is not 200 nights. In one test walls in lime stood 50 frosts with no harm at all (seen in a search extract). Mortar joints hold damp back, which the one figure for the wall hides. San Bernardo in Rome, 4 m thick, was wet to 5.3 m: the rule gives that with the water's weight left out, as its authors worked it, and 4.1 m with it.
+- **Left out:** salts, which do as much harm as frost; rain blown on the face; how fast joints wash out, for which no measured rate was found; the face of a brick flaking off.
+- **Not for deciding what is wrong with a real wall.**
 
 ## Stage 5: marks to be drawn (`lib/marks.cap`), and a demonstration
 
