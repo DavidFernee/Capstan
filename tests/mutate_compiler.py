@@ -387,6 +387,16 @@ def oracles(mc, d):
              os.path.join(ROOT, "tests/blocks/table.cap")], timeout=300)
     if p is None or p.returncode != 0:
         return "the blocks effect table failed"
+    # The sendable class of every type kind (concurrency A4), Seachest's types included, and the
+    # summaries of reads of constants that are not Static (A5), as tests/run.sh checks them.
+    for script, args, what in (
+            ("tests/sendable/run.py", ["tests/sendable/table.cap"], "the sendable table failed"),
+            ("tests/sendable/run.py", ["tests/sendable/seachest/probe.cap"] + sorted(os.path.relpath(x, ROOT) for x in glob.glob(os.path.join(ROOT, "lib/seachest/*.cap"))),
+             "the sendable classification of Seachest's types failed"),
+            ("tests/confined/run.py", ["tests/confined/table.cap"], "the constants-confined table failed")):
+        p = run([sys.executable, "-I", os.path.join(ROOT, script), mc] + [os.path.join(ROOT, a) for a in args], timeout=300)
+        if p is None or p.returncode != 0:
+            return what
     p = run([sys.executable, "-I", os.path.join(ROOT, "tests/fuzz/gen.py"), "30", "11"], env=env, timeout=900)
     if p is None or p.returncode != 0:
         return "differential fuzzing found a disagreement"
