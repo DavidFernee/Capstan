@@ -24,7 +24,10 @@ export struct Valley { int seed;List<int> high;List<int> road;List<int> creek;Li
         int green=ramp(-9000,9000,lump(x,z,34000,s+22)*6/10+lump(x,z,7000,s+23)*4/10);c=blend(c,0x66753A,green*78/100);c=blend(c,0x8E8A4C,ramp(6000,20000,lump(x,z,15000,s+24))*50/100);
         int r=self.off(self.road,x,z);int k=self.off(self.creek,x,z);c=blend(c,0xC58C62,(1000-ramp(1800,4600,r))*85/100);c=blend(c,0xC79A6B,(1000-ramp(15000,24000,k))*85/100);if(h<WATER+350){c=blend(c,0x6B4A33,700);}
         int rock=ramp(420,760,steep);if(rock>0){int band=lump(x/14,h*5,5200,s+25)+lump(x/9,h*17,5200,s+26)/2;int stone=blend(0xB8602F,0xD8945A,ramp(-16000,18000,band));stone=blend(stone,0x5B3A2C,ramp(9000,24000,lump(x+h*2,z-h,11000,s+27))*70/100);c=blend(c,stone,rock);}
-        if(self.camp&&x>-590000&&x< -84000&&z>216000&&z<428000){int bare=ramp(-12000,8000,lump(x,z,16000,s+44)+lump(x,z,5000,s+45)/2);c=blend(c,0x84472E,650+bare*35/100);if(z>268000&&x> -430000){c=blend(c,0x7E452E,800);}if(under_roof(x,z,1000)){return 0x241812;}}
+        if(self.camp&&x>-590000&&x< -84000&&z>216000&&z<428000){int bare=ramp(-12000,8000,lump(x,z,16000,s+44)+lump(x,z,5000,s+45)/2);
+            // Inside the wire most of it is trodden bare; what grows is in patches where nobody walks, and along the foot of the walls, where the roofs shed.
+            int patch=ramp(1000,13000,lump(x,z,19000,s+46)+lump(x,z,5200,s+47)*7/10);if(under_roof(x,z,3400)&&!under_roof(x,z,900)){patch=m_max(patch,ramp(-16000,6000,lump(x,z,4100,s+48)));}
+            int keep=650+bare*35/100;if(z>268000&&x> -430000){keep=940;}c=blend(blend(c,0x84472E,keep),0x6E7A3C,patch*72/100);if(under_roof(x,z,1000)){return 0x241812;}}
         return shade_by(c,92+(lump(x,z,3000,s+28)+32768)*16/65536);}
     bool strip(int x,int z){return m_abs(x-STRIP_X)<STRIP_HALF&&m_abs(z-STRIP_Z)<18000;}
 }

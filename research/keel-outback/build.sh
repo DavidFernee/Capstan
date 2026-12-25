@@ -13,15 +13,12 @@ python3 -I -S bin/capstan-launch build/outback-sounds > build/outback-sounds.txt
 . $G/sources.sh
 ./build/capstanc build -o build/outback.c $GAME $G/page.cap
 python3 -m ziglang cc -target wasm32-wasi -mexec-model=reactor -O2 -w -I $L -I build -DGAME='"outback.c"' -o build/outback.wasm $L/live.c -Wl,--strip-all
-# The nine people take two or three minutes each, so four are made at a time and all are kept until something they are made from changes.
+# The nine people take two or three minutes and up to about five gigabytes each, so two are made at a time, and each is kept until something they are made from changes.
 ./build/capstanc build -o build/outback-people.c $MAKERS
 now=$(cksum < build/outback-people.c)
-if [ "$(cat build/outback-people.sum 2>/dev/null)" != "$now" ]; then
-  cc -O2 -w -std=gnu11 -Iruntime build/outback-people.c -o build/outback-people -lm
-  one() { python3 -I -S bin/capstan-launch build/outback-people "$1" 2200 > "build/outback-people-$1.txt"; }
-  for four in "0 1 2 3" "4 5 6 7" "8"; do jobs_=; for i in $four; do one "$i" & jobs_="$jobs_ $!"; done; for j in $jobs_; do wait "$j"; done; done
-  echo "$now" > build/outback-people.sum
-fi
+cc -O2 -w -std=gnu11 -Iruntime build/outback-people.c -o build/outback-people -lm
+one() { [ "$(cat "build/outback-people-$1.sum" 2>/dev/null)" = "$now" ] && return; python3 -I -S bin/capstan-launch build/outback-people "$1" 2200 > "build/outback-people-$1.new"; mv "build/outback-people-$1.new" "build/outback-people-$1.txt"; echo "$now" > "build/outback-people-$1.sum"; }
+for two in "0 1" "2 3" "4 5" "6 7" "8"; do jobs_=; for i in $two; do one "$i" & jobs_="$jobs_ $!"; done; for j in $jobs_; do wait "$j"; done; done
 wait $baking
 cat build/outback-people-?.txt >> build/outback-models.txt
 for m in cell map; do sh examples/shroud/menus/build.sh $m; done

@@ -81,6 +81,11 @@ struct Drawn_ { List<int> sum;List<int> w;List<int> stuff;List<int> tri;List<int
     int fresh(int stuff){for(int i=0;i<10;i+=1){self.sum.push(0);}for(int i=0;i<PAGE_BONES;i+=1){self.w.push(0);}if(self.key.len()<self.n*2+2){self.key.push(-1);self.key.push(-1);}self.stuff.push(stuff);self.n+=1;return self.n-1;}
     void add(int e,P3 p,P3 n,int r,int g,int b,List<int> w,int o){int q=e*10;List<int> s=self.sum;s[q]=s[q]+p.x;s[q+1]=s[q+1]+p.y;s[q+2]=s[q+2]+p.z;s[q+3]=s[q+3]+n.x;s[q+4]=s[q+4]+n.y;s[q+5]=s[q+5]+n.z;s[q+6]=s[q+6]+r;s[q+7]=s[q+7]+g;s[q+8]=s[q+8]+b;s[q+9]=s[q+9]+1;for(int i=0;i<PAGE_BONES;i+=1){if(w[o+i]>0){self.w[e*PAGE_BONES+i]=self.w[e*PAGE_BONES+i]+w[o+i];}}}
     void face(int a,int b,int c){if(a!=b&&b!=c&&a!=c){self.tri.push(a);self.tri.push(b);self.tri.push(c);}}
+    // What cloth follows, evened out over a hand's breadth: next to each other at an armpit are places that the arm took and places that it did not, and cloth can't tear.
+    void settled(int turns){for(int i=0;i<self.n;i+=1){int all=0;for(int b=0;b<PAGE_BONES;b+=1){all+=self.w[i*PAGE_BONES+b];}all=m_max(all,1);for(int b=0;b<PAGE_BONES;b+=1){self.w[i*PAGE_BONES+b]=self.w[i*PAGE_BONES+b]*65536/all;}}
+        List<int> many=new List<int>(self.n,0);List<int> o=new List<int>(self.n*PAGE_BONES,0);for(int turn=0;turn<turns;turn+=1){for(int i=0;i<o.len();i+=1){o[i]=0;}for(int i=0;i<self.n;i+=1){many[i]=0;}
+            for(int t=0;t<self.tri.len();t+=1){int a=self.tri[t];int c=self.tri[t/3*3+(t+1)%3];if(!cloth_(self.stuff[a])||!cloth_(self.stuff[c])){continue;}many[a]=many[a]+1;many[c]=many[c]+1;for(int b=0;b<PAGE_BONES;b+=1){int u=self.w[a*PAGE_BONES+b];int v=self.w[c*PAGE_BONES+b];if(u!=v){int m=o[c*PAGE_BONES+b];o[c*PAGE_BONES+b]=m+u-v;o[a*PAGE_BONES+b]=o[a*PAGE_BONES+b]+v-u;}}}
+            for(int i=0;i<self.n;i+=1){if(many[i]>0){for(int b=0;b<PAGE_BONES;b+=1){int m=o[i*PAGE_BONES+b];if(m!=0){self.w[i*PAGE_BONES+b]=self.w[i*PAGE_BONES+b]+m/(many[i]*3/2+1);}}}}}}
     // Into a model. Quarters of a millimetre.
     void into(Pack k){List<int> to=new List<int>(self.n,-1);Table_ seen=pairs_(self.tri.len()/3+8);
         for(int t=0;t<self.tri.len();t+=3){int a=self.tri[t];int b=self.tri[t+1];int c=self.tri[t+2];int lo=m_min(a,m_min(b,c));int hi=m_max(a,m_max(b,c));int mid=a+b+c-lo-hi;int two=lo*200000+mid;if(seen.find(two,hi)>=0){continue;}seen.put(two,hi,1);
@@ -90,6 +95,7 @@ struct Drawn_ { List<int> sum;List<int> w;List<int> stuff;List<int> tri;List<int
         List<int> who=new List<int>(4,0);List<int> much=new List<int>(4,0);for(int b=0;b<PAGE_BONES;b+=1){int v=self.w[i*PAGE_BONES+b];int j=3;if(v<=much[3]){continue;}while(j>0&&v>much[j-1]){much[j]=much[j-1];who[j]=who[j-1];j-=1;}much[j]=v;who[j]=b;}
         int all=m_max(much[0]+much[1]+much[2]-much[3]*3,1);int second=(much[1]-much[3])*255/all;int third=(much[2]-much[3])*255/all;k.bone.push(who[0]|((who[2]&7)<<5)|(who[1]<<8)|((who[2]>>3)<<13)|(second<<16)|(third<<24));}
 }
+bool cloth_(int stuff){return stuff==IS_CLOTH||stuff==IS_CAMO;}
 int near_unit_(int v,int n){int h=n/2;if(v<0){return -((h-v)/n);}return (v+h)/n;}
 Drawn_ drawn_together_(){return new Drawn_{sum:new List<int>(),w:new List<int>(),stuff:new List<int>(),tri:new List<int>(),slot:new List<int>(1<<20,-1),key:new List<int>(),n:0};}
 int square_(int v,int g){return near_unit_(v,g*8);}
@@ -110,6 +116,8 @@ void off_the_arms_(Rig r,List<int> pos,List<int> w,int tall){int per=PER_MM*tall
             P3 d=less(p,a);int t=dot_(d,one_long(less(r.fore[s].o,a)));int far=m_isqrt(m_max(dot_3_(d)-t*t,0));int away=m_clamp((far-80*per)*1024/(45*per),0,1024);int near=m_clamp((90*per-t)*1024/(70*per),0,1024)*m_clamp((a.y-p.y-45*per)*1024/(45*per),0,1024)/1024;int by=m_max(away,near);
             for(int k=0;k<4;k+=1){int b=15+s;if(k==1){b=3+2*s;}if(k==2){b=17+s;}if(k==3){b=4+2*s;}int m=w[o+b]*by/1024;w[o+b]=w[o+b]-m;w[o+1]=w[o+1]+m;}}}}
 int dot_3_(P3 d){return d.x*d.x+d.y*d.y+d.z*d.z;}
+// Which limb a corner goes with: 0 the trunk, then the two arms and the two legs.
+int limb_with_(List<int> w,int o){int most=0;int which=0;for(int l=0;l<5;l+=1){int m=0;for(int b=0;b<PAGE_BONES;b+=1){int at_=0;if(b>2&&b<7){at_=1+(b-3)/2;}if(b>6&&b<13){at_=3+(b-7)/3;}if(b>16&&b<19){at_=b-16;}if(b>20){at_=3+(b-21)%2;}if(at_==l){m+=w[o+b];}}if(m>most){most=m;which=l;}}return which;}
 // The whole of somebody but what they carry.
 export Pack bodied(Laid_ q,int how){Drawn_ d=drawn_together_();Look_ k=new Look_{r:0,g:0,b:0,rough:0,shine:0,sheen:0,bump:0,through:0};int face=-1;int hairs=0;bool camo=q.who.who<5;
     for(int i=0;i<q.w.l.len();i+=1){Borne_ e=q.w.l[i];Carved f=e.f;int n=f.pos.len()/3;if(n==0||f.parts.len()==0){continue;}int matter=f.parts[0].matter;Carved c=e.carried(q.moves);if(matter==OF_SKIN&&face<0){face=i;}if(matter==OF_SOCK){continue;}
@@ -121,10 +129,12 @@ export Pack bodied(Laid_ q,int how){Drawn_ d=drawn_together_();Look_ k=new Look_
             seen_as(q.paints,k,s,f.grain[o],f.grain[o+1],f.grain[o+2],f.pos[o],f.pos[o+1],f.pos[o+2],f.pos[o],f.pos[o+1],f.pos[o+2],40,true);int stuff=IS_CLOTH;if(matter==OF_CLOTH&&camo){stuff=IS_CAMO;}if(matter==OF_SKIN){stuff=IS_SKIN;}if(matter==OF_EYEBALL||matter==OF_TOOTH){stuff=IS_EYE;}if(matter==OF_RUBBER||matter==OF_PLAIN){stuff=IS_BOOT;}
             // A shirt under the shirt, as high as the root of the neck and lower in front; and no pale laces.
             int own=i;int red=q.light(k.r);int green=q.light(k.g);int blue=q.light(k.b);if(matter==OF_SKIN&&p.y>1200*PER_MM&&p.y<1455*PER_MM+p.x/3){own=i+50;stuff=IS_CLOTH;red=46;green=48;blue=40;}if(stuff==IS_BOOT&&red>150){red=62;green=54;blue=44;}
+            // A sleeve that hangs against the side, or one thigh against the other, is not the same cloth because it is near.
+            if(matter==OF_CLOTH){own=i+100*limb_with_(w,v*PAGE_BONES);}
             int g=grid_(how,matter,i,p,face);int x=d.corner(own,square_(p.x,g),square_(p.y,g),square_(p.z,g),stuff);to[v]=x;d.add(x,p,m,red,green,blue,w,v*PAGE_BONES);}
         for(int t=0;t<f.tri.len();t+=3){int a=to[f.tri[t]];int b=to[f.tri[t+1]];int c2=to[f.tri[t+2]];if(a>=0&&b>=0&&c2>=0){d.face(a,b,c2);}}
         if(i==face&&how!=2){worn_on_head_(q,d,f,c,w,how);}}
-    Pack p=pack(1);p.unit=4;d.into(p);return p;}
+    if(how==1){d.settled(4);}else{d.settled(14);}Pack p=pack(1);p.unit=4;d.into(p);return p;}
 bool piece_is_head_(int i,int face){return i==face;}
 // Hair by the strand, but fewer and thicker: from the root to the end by way of the middle.
 void strands_(Laid_ q,Drawn_ d,Carved f,Carved c,List<int> w,bool scalp){int n=f.pos.len()/6;int start=0;int count=0;int one_in=2;int wide=210;if(scalp){one_in=34;wide=900;if(q.who.who==2||q.who.who>=5){return;}}Look_ k=new Look_{r:0,g:0,b:0,rough:0,shine:0,sheen:0,bump:0,through:0};P3 mid=turned_(q.now.head.o);int band=0;

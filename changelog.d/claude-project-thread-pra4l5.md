@@ -21,3 +21,5 @@
 - Keel, research: everybody in the outback game is made from Keel's new people (`research/keel-athletes`), with their faces, hands, hair and creased
   clothes, and bends at joints that keep their thickness. Footsteps, stairs, mud, thunder and the tin roof were corrected against real recordings by the
   physics work, none of which are in the game, and rooms answer.
+- Keel, research: in the outback game each corner of a person follows three bones instead of two and cloth is evened out over a hand's breadth, so that a
+  shirt no longer tears under a raised arm. Shirts have collars, the dormitory is furnished, and wet season grass grows in patches through the camp.
