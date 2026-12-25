@@ -1,0 +1,74 @@
+// Keel library: land/boarding. Somebody opens the door, climbs up, sits down and shuts it after them; or the other way about.
+//   Boarding b=hawkei_driver(parked,country,who);   Posed q=b.at_time(t);        t in hundredths of a second, 0 to b.long_
+//   q.door is how far the door stands open; q.lay(soup) draws the person.
+// door_a, door_b: the ends of the shut door, to measure how near it comes; lintel: the top edge that a head has to pass under; shuts: whether it is closed again.
+// Nothing is carried along by hand: a palm is sent to the handle wherever the door has taken it, a foot to a step, and #1219's solver finds the rest.
+export const int FREE=0;export const int DOOR=1;export const int HANGS=2;export const int EARTH=3;                // where a key's place is measured: on the vehicle, on the shut door, from the chest, along the ground
+export const int PALM=88;                                                          // from the wrist to the middle of the palm, mm
+export struct Held { int t;P3 p;int on;int over; }                                          // over: how high the way there arches, for feet
+export struct Track { List<Held> l;
+    void to(int t,int x,int y,int z,int on,int over){self.l.push(new Held{t:t,p:p3(x,y,z),on:on,over:over});}
+}
+export struct Dial { List<int> l;bool lands;                                                           // t and value, t and value
+    // lands: gathers way and keeps it, to stop only when it strikes.
+    int at_(int t){int i=0;while(i+2<self.l.len()&&self.l[i+2]<=t){i+=2;}if(i+2>=self.l.len()||t<=self.l[i]){return self.l[i+1];}if(self.lands){int u=(t-self.l[i])*1024/(self.l[i+2]-self.l[i]);return self.l[i+1]+(self.l[i+3]-self.l[i+1])*(u*u/1024*(2048-u)/1024)/1024;}return self.l[i+1]+(self.l[i+3]-self.l[i+1])*ease((t-self.l[i])*1024/(self.l[i+2]-self.l[i]))/1024;}
+}
+export struct Posed { Posture p;P3 at_;int turned;int door;List<int> j;P3 palm_l;P3 palm_r;P3 want_l;P3 want_r;bool grips_l;bool grips_r;P3 hip;P3 head;P3 foot_l;P3 foot_r;bool down_l;bool down_r;
+    P3 out_(P3 q){int c=m_cos(self.turned&4095);int s=m_sin(self.turned&4095);return p_add(self.at_,(q.x*c-q.z*s)/16384,q.y,(q.x*s+q.z*c)/16384);}
+}
+export struct Boarding { string into;Footing v;Flap f;P3 door_a;P3 door_b;P3 lintel;bool shuts;bool sits;Country g;Person who;Soup flesh;P3 at_;int long_;Track hip;Track chest;Track left;Track right;Track foot_l;Track foot_r;Dial turned;Dial door;Dial look;Dial nod;Dial toe_l;Dial toe_r;          // toe_l, toe_r: how far each toe points down, mm; minus for up, as on a slope
+    P3 local_(P3 w,int turned){int c=m_cos(turned&4095);int s=m_sin(turned&4095);P3 d=p_sub(w,self.at_);return p3((d.x*c+d.z*s)/16384,d.y,(d.z*c-d.x*s)/16384);}
+    P3 place(Held m,int door,P3 chest,int turned){
+        if(m.on==DOOR){return self.v.placed(self.f.swung(m.p,door));}if(m.on==EARTH){int x=m.p.x-self.v.half;return p3(x,self.g.height(x,m.p.z)+m.p.y,m.p.z);}
+        if(m.on==HANGS){int c=m_cos(turned&4095);int s=m_sin(turned&4095);return p_add(chest,(m.p.x*c-m.p.z*s)/16384,m.p.y,(m.p.x*s+m.p.z*c)/16384);}return self.v.placed(m.p);}
+    int leg(Track k,int t){int i=0;while(i+2<k.l.len()&&k.l[i+1].t<=t){i+=1;}return i;}
+    P3 follow(Track k,int t,int door,P3 chest,int turned){int i=self.leg(k,t);Held a=k.l[i];Held b=k.l[i+1];P3 p=self.place(a,door,chest,turned);P3 q=self.place(b,door,chest,turned);int u=m_clamp((t-a.t)*1024/m_max(b.t-a.t,1),0,1024);P3 r=p_mix(p,q,ease(u),1024);r.y=r.y+b.over*m_sin(u*2)/16384;return r;}
+    // Holding still between two marks at one place: the hand has hold, or the foot bears.
+    bool still(Track k,int t){int i=self.leg(k,t);Held a=k.l[i];Held b=k.l[i+1];return t>=b.t||t<=a.t||(a.on==b.on&&a.p.x==b.p.x&&a.p.y==b.p.y&&a.p.z==b.p.z);}
+    bool grips(Track k,int t){int i=self.leg(k,t);Held a=k.l[i];if(t>=k.l[i+1].t){a=k.l[i+1];}return self.still(k,t)&&a.on!=HANGS;}
+    // Has this hand nothing in it, nor will have or had within a quarter of a second?
+    bool idle(Track k,int t){for(int d=-28;d<=28;d+=4){if(self.grips(k,m_clamp(t+d,0,self.long_))){return false;}}return true;}
+    Posed at_time(int t){int d=self.door.at_(t);int r=self.turned.at_(t);P3 no=p3(0,0,0);P3 ch=self.follow(self.chest,t,d,no,r);P3 hi=self.follow(self.hip,t,d,no,r);
+        // The back is as long as this person's is; and nobody stands higher, or strides wider, than their legs will go.
+        Build b=self.who.build;ch=p_mix(hi,ch,b.spine(),1000);int legs=842*b.legs()/1000*996/1000;P3 fl=self.follow(self.foot_l,t,d,ch,r);P3 fr=self.follow(self.foot_r,t,d,ch,r);
+        for(int n=0;n<20;n+=1){int over=0;P3 q=self.local_(hi,r);for(int side=-1;side<=1;side+=2){P3 a=fl;if(side<0){a=fr;}over=m_max(over,m_len(p_sub(self.local_(a,r),p3(q.x,q.y-20,q.z+95*side*b.hips/100)))-legs);}if(over<=0){break;}hi.y=hi.y-over*11/10-1;ch.y=ch.y-over*11/10-1;}
+        P3 pl=self.follow(self.left,t,d,ch,r);P3 pr=self.follow(self.right,t,d,ch,r);P3 wl=self.local_(pl,r);P3 wr=self.local_(pr,r);P3 al=wl;P3 ar=wr;Posture p=posture(self.local_(hi,r),self.local_(ch,r),0,wl,wr,self.local_(fl,r),self.local_(fr,r));p.toe_l=self.toe_l.at_(t);p.toe_r=self.toe_r.at_(t);p.look=self.look.at_(t);p.nod=self.nod.at_(t);List<int> j=new List<int>(54,0);
+        // A wrist lies a palm's length short of what the palm holds, along the forearm; where the forearm lies follows from that, so it is asked for a few times.
+        for(int n=0;n<4;n+=1){p.solve(j,0,self.who.build);al=palm_(j,3);ar=palm_(j,6);if(n<3){p.left=p_add(p.left,wl.x-al.x,wl.y-al.y,wl.z-al.z);p.right=p_add(p.right,wr.x-ar.x,wr.y-ar.y,wr.z-ar.z);}}
+        self.feet_follow_(j,t);
+        Posed q=new Posed{p:p,at_:self.at_,turned:r,door:d,j:j,palm_l:no,palm_r:no,want_l:pl,want_r:pr,grips_l:self.grips(self.left,t),grips_r:self.grips(self.right,t),hip:hi,head:no,foot_l:fl,foot_r:fr,down_l:self.still(self.foot_l,t),down_r:self.still(self.foot_r,t)};
+        q.palm_l=q.out_(al);q.palm_r=q.out_(ar);q.head=q.out_(p3(j[6],j[7],j[8]));return q;}
+    // How far a foot is from standing, 0 to 1024: it takes a seventh of a second to leave the ground's angle and to come back to it.
+    int off_the_ground(Track k,int t){int near_=14;for(int d=0;d<14;d+=1){if(self.still(k,m_clamp(t+d,0,self.long_))||self.still(k,m_clamp(t-d,0,self.long_))){near_=d;break;}}return ease(near_*1024/14);}
+    // A foot in the air goes with its shin: an ankle gives some 25 degrees either way and no more, so past that the foot turns as the shin does.
+    void feet_follow_(List<int> j,int t){for(int side=0;side<2;side+=1){Track k=self.foot_l;int f=9;if(side==1){k=self.foot_r;f=13;}int off=self.off_the_ground(k,t);if(off==0){continue;}
+        P3 a=joint_at(j,f+2);P3 shin=p_unit(p_sub(a,joint_at(j,f+1)));P3 down=p3(0,-16384,0);int co=-shin.y;if(co>14849){continue;}                       // 14849: the cosine of 25 degrees
+        P3 out_=p_unit(p3(shin.x,0,shin.z));int most=m_max(co,-8192);int turn_=0;while(turn_<1400&&m_cos(turn_)>most){turn_+=8;}int by=(turn_-284)*off/1024;P3 aim=p3(out_.x*m_sin(by)/16384,-m_cos(by),out_.z*m_sin(by)/16384);
+        P3 was=p_sub(joint_at(j,f+3),a);P3 toe=turned_as(down,aim,was);int i=self.leg(k,t);int u=m_clamp((t-k.l[i].t)*1024/m_max(k.l[i+1].t-k.l[i].t,1),0,1024);int clear_=k.l[i+1].over*m_sin(u*2)/16384;
+        // Nor may the toe go down further than the foot is lifted, or the heel, behind it.
+        int drop=m_max(was.y-toe.y,(toe.y-was.y)*68/190-10);if(drop>clear_&&(k.l[i].on==EARTH||k.l[i+1].on==EARTH||m_abs(k.l[i+1].p.y-k.l[i].p.y)<120||was.y>toe.y)){toe=p_unit(p_mix(was,toe,m_max(clear_,0),drop));int l=m_len(was);toe=p3(toe.x*l/16384,toe.y*l/16384,toe.z*l/16384);}j[f*3+9]=a.x+toe.x;j[f*3+10]=a.y+toe.y;j[f*3+11]=a.z+toe.z;}}
+    // Dust that a boot has raised in the last few seconds: where a foot came down on soil, and when.
+    void scuffs(List<Puff> l,int t){List<Track> two=new List<Track>();two.push(self.foot_l);two.push(self.foot_r);for(int k=0;k<2;k+=1){Track f=two[k];for(int i=1;i<f.l.len();i+=1){Held a=f.l[i-1];Held b=f.l[i];if(b.t>t||(a.p.x==b.p.x&&a.p.z==b.p.z)){continue;}P3 p=self.place(b,0,p3(0,0,0),0);int soil=self.g.height(p.x,p.z);if(m_abs(p.y-90-soil)<45){scuffed(l,p3(p.x,soil,p.z),t-b.t);}}}}
+    void lay(Soup s,Posed q){if(self.flesh.t.len()==0){self.flesh=scalped(body_of(self.who),self.who);}posed(s,self.flesh,q.j,q.at_,q.turned,1);}
+}
+P3 palm_(List<int> j,int a){P3 e=p3(j[a*3+3],j[a*3+4],j[a*3+5]);P3 w=p3(j[a*3+6],j[a*3+7],j[a*3+8]);P3 u=p_unit(p_sub(w,e));return p_add(w,u.x*PALM/16384,u.y*PALM/16384,u.z*PALM/16384);}
+export Track track_(){return new Track{l:new List<Held>()};}
+export Dial dial_(string l){return new Dial{l:nums(l),lands:false};}
+// Walking: so many steps along x at one z, from t onwards, each foot planted where the surface is. under gives its height at a distance along the way.
+// Arms swing against the legs. Everything is left ready for the next thing at the time returned.
+export struct Way { List<int> x;List<int> y;int at_(int x){int i=0;while(i+2<self.x.len()&&self.x[i+1]>x){i+=1;}int w=self.x[i]-self.x[i+1];return self.y[i]+(self.y[i+1]-self.y[i])*m_clamp(self.x[i]-x,0,w)/m_max(w,1);}
+    // For a foot whose ankle is over x: how far its toe must point down, and how high its sole must be, to lie on the surface and not in it.
+    int tilt(int x){return self.at_(x+60)-self.at_(x-200)-(self.at_(x+60)-self.at_(x-200))/4;}
+    int sole(int x){int a=self.at_(x+60);int b=self.at_(x-200);int up=0;for(int d=-200;d<=60;d+=26){up=m_max(up,self.at_(x+d)-b-(a-b)*(d+200)/260);}if(up>2){up+=9;}return b+(a-b)*200/260+up;} }
+export int walked(Track hip,Track chest,Track l,Track r,Track fl,Track fr,Dial dl,Dial dr,Way way,int from_x,int to_x,int z,int t0,int pace,int step){
+    int n=m_max((from_x-to_x+step/2)/step,1);int each=(from_x-to_x)/n;fl.to(t0,from_x,way.sole(from_x)+95,z+85,FREE,0);fr.to(t0,from_x,way.sole(from_x)+95,z-85,FREE,0);int t=t0;dl.l.push(t0);dl.l.push(way.tilt(from_x));dr.l.push(t0);dr.l.push(way.tilt(from_x));
+    for(int k=0;k<n;k+=1){int x=from_x-each*(k+1);if(k==n-1){x=to_x;}int stand=from_x-each*k;int side=1;Track f=fl;Track o=fr;if(k%2==1){f=fr;o=fl;side=-1;}int was=f.l[f.l.len()-1].p.x;int bump=0;for(int q=1;q<8;q+=1){bump=m_max(bump,way.at_(was+(x-was)*q/8)-way.at_(was)-(way.at_(x)-way.at_(was))*q/8);}Dial d=dl;Dial od=dr;if(k%2==1){d=dr;od=dl;}d.l.push(t+pace*20/100);d.l.push(way.tilt(was));d.l.push(t+pace);d.l.push(way.tilt(x));od.l.push(t+pace);od.l.push(way.tilt(stand));
+        f.to(t+pace/10,was,way.sole(was)+95,z+85*side,FREE,0);f.to(t+pace,x,way.sole(x)+95,z+85*side,FREE,70+bump*2);o.to(t+pace,stand,way.sole(stand)+95,z-85*side,FREE,0);
+        // hips pass over the standing foot half way through, a little higher there, and go on at an even speed
+        int mid=(stand+x)/2+each/4;for(int h=1;h<=4;h+=1){int hx=stand+each/2-each*h/4-each/2+each/2;int at_=t+pace*h/4;int up=way.at_(hx-60);int bob=0;if(h==2){bob=18;}hip.to(at_,hx,up+925+bob,z-10*side,FREE,0);chest.to(at_,hx-45,up+1375+bob,z-6*side,FREE,0);}int _mid=mid;
+        l.to(t+pace,-60+150*side,-485-12*side,245,HANGS,0);r.to(t+pace,-60-150*side,-485+12*side,-245,HANGS,0);t+=pace;}
+    // bring the other foot up
+    Track last=fr;int s2=-1;if(n%2==0){last=fl;s2=1;}int was=last.l[last.l.len()-1].p.x;Dial ld=dr;if(n%2==0){ld=dl;}ld.l.push(t+pace/10);ld.l.push(way.tilt(was));ld.l.push(t+pace);ld.l.push(way.tilt(to_x));last.to(t+pace/10,was,way.sole(was)+95,z+85*s2,FREE,0);last.to(t+pace,to_x,way.sole(to_x)+95,z+85*s2,FREE,50);hip.to(t+pace,to_x+4,way.at_(to_x)+945,z,FREE,0);chest.to(t+pace,to_x-10,way.at_(to_x)+1395,z,FREE,0);l.to(t+pace,-10,-470,240,HANGS,0);r.to(t+pace,-10,-470,-240,HANGS,0);return t+pace;}
+P3 joint_at(List<int> j,int i){return p3(j[i*3],j[i*3+1],j[i*3+2]);}
+// v turned by whatever turns one direction into another the shortest way.
+export P3 turned_as(P3 from,P3 to,P3 v){int c=m_max(16384+(from.x*to.x+from.y*to.y+from.z*to.z)/16384,900);P3 w=p3((from.y*to.z-from.z*to.y)/16384,(from.z*to.x-from.x*to.z)/16384,(from.x*to.y-from.y*to.x)/16384);P3 u=p3((w.y*v.z-w.z*v.y)/16384,(w.z*v.x-w.x*v.z)/16384,(w.x*v.y-w.y*v.x)/16384);P3 q=p3((w.y*u.z-w.z*u.y)/16384,(w.z*u.x-w.x*u.z)/16384,(w.x*u.y-w.y*u.x)/16384);return p3(v.x+u.x+q.x*16384/c,v.y+u.y+q.y*16384/c,v.z+u.z+q.z*16384/c);}

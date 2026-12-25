@@ -26,6 +26,9 @@ Read on 24 December 2026, through search extracts and page summaries, not each p
 | Boxer | 7.93 x 2.99 m: UK Ministry of Defence. Height over the turret 3.24 m: thinkdefence.co.uk. 38.5 t, 530 kW, 103 km/h: australiandefence.com.au, thinkdefence.co.uk |
 | Abrams | 9.7 x 3.7 x 3.09 m, 67 t, 1,500 shp: army.gov.au. 67 km/h: armyrecognition.com |
 | Vehicle shapes | Compared by eye with photographs on Wikimedia Commons: *Bushmaster ADFA front view*, *Bushmaster at the 2016 ADFA Open Day*, *Hawkei four door variant at the 2016 ADFA Open Day*, *Hawkei-mounted NASAMS launcher at the 2026 Adelaide Grand Final* (for the vehicle only), *First of the Rheinmetall 211 Boxer on order in Q3 2020*, *M1A2 SEPv3*. No photograph, or part of one, is in the repository. The makers' own pages could not be opened |
+| Hawkei's bonnet and engine bay | One photograph on Wikimedia Commons from the 2016 ADFA Open Day, compared by eye. No photograph of the Bushmaster's was found, so hers does not open |
+| Doors, cabins, cockpits, ramp, undercarriage of the PC-21, and how people get in | Supposed from general knowledge, no source read |
+| Wind that lifts dry soil, 5 m/s; the shape of the outwash; places and amounts of wear | Supposed from general knowledge, no source read |
 | UH-60M | Rotor, body and overall length: lockheedmartin.com UH-60M brochure and migflug.com. Weight, engine power, wider chord: armyrecognition.com. Hover ceiling 1,890 m: Sikorsky S-70 brochure (2019) |
 | CH-47F | boeing.com (Block II figures); power and 22,680 kg: armyrecognition.com, mindef.gov.sg |
 | AH-64E | army.mod.uk and des.mod.uk, for the British AH-64E; height sps-aviation. Numbers on order: army.gov.au, defence.gov.au |

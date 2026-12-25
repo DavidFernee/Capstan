@@ -38,6 +38,15 @@ Two things are being built here: **libraries** that make each new twin quicker t
 | `land/running` | Tyres with their lugs, wheels, and tracks laid link by link round their rollers |
 | `land/plates` | Bodies of flat welded plate, with windows, doors, bolts, lamps, stowage and tools |
 | `render/spin` | Things that turn while the shutter is open, each set to where it was at the instant of each sample. The blur and its shadow are recorded, not painted |
+| `render/opening` | Doors, lids, canopies and ramps. Cuts a real panel out of any skin, flat or curved, and hangs it on a hinge or a rail. Its paint goes with it |
+| `render/film` | A moving picture from a camera that stands still. The scene is traced once and well; after that, only where something moves or its shadow can fall |
+| `render/patina` | Chips, scratches, scuffs, polish, soot and oil, at the places that earn them; and dust in the air |
+| `land/dust` | Dust as something raises it: a rotor's wind, a ramp falling flat, a boot |
+| `land/boarding` | Somebody getting in. A palm is sent to the handle wherever the door has taken it, a foot to a step, and #1219's people do the rest |
+| `land/touching` | Whether a body goes through anything solid |
+| `land/dressed` | Puts whoever gets in into one of #1225's uniforms, and moves the cloth with them |
+| `air/undercarriage` | An aircraft's wheels: a ribbed tyre squashed where it bears weight, a two-piece rim, a brake, and a leg that slides in itself |
+| `air/standing` | An aircraft on the ground, opened up |
 | `render/clean` | Takes the grain out of a picture traced with few samples, keeping edges, paint and waves |
 | `render/heaven` | #1219's atmosphere and lit clouds, carried from its shaders into Capstan |
 | `render/scene`, `render/light` | The quick renderer: two to three seconds a picture, for sheets and previews |
@@ -178,6 +187,53 @@ Cleaning takes about 3 to 5 s for a full-size picture, against one to four minut
 
 Light that reaches a surface by way of a chance flash off glass or steel is now held to a limit. It takes out white specks at the cost of losing some of the brightest reflected light. The errors in the table were measured before that change.
 
+## Getting in
+
+One of #1219's people opens the door and gets in, in `programs/boarding_film.cap`. `ffmpeg`, outside the product, joins the frames.
+
+| | What opens | How they get in |
+|---|---|---|
+| Hawkei | Driver's door, on a hinge | Up on the step, under the roof, onto the seat, and pull the door shut |
+| UH-60M | Cabin door, sliding | Walk the door back, one long step up, duck, and sit |
+| PC-21 | Canopy, hinged along the far side | Fold-out step, wing, lift the canopy, toe step, sill, stand on the seat, and down |
+| CH-47F | Tail ramp | Walk over the grass, up the ramp and along the cabin |
+
+Their windows are real openings with clear glass in them, so light comes in and you can see through: the Hawkei's, Black Hawk's, Chinook's and PC-21's. The other vehicles and aircraft still have dark painted panes.
+
+The Hawkei's bonnet also opens (`land_photo ... bonnet`): it lifts from the front on two struts, wings and lamps with it, over the engine.
+
+![The Hawkei with her bonnet up](images/hawkei-bonnet.jpg)
+
+![The PC-21 opened up](images/pc-21-open.jpg)
+
+Eight people of different builds, 158 to 186 cm booted, do each of the four. The checks hold them to: a palm that stays within 25 mm of what it holds; no leg stretched; a standing foot that does not slide; always a foot down; a head that clears the door frame; and no hand moving faster than 2.5 m/s past the head. Nobody may walk through anything (`land/touching`): lines along every limb, the trunk and the head, and round the boots and hands, are tested against every surface of the machine and its moving door, twenty times a second. The same test must notice them when the door is kept shut.
+
+Boots and hands were left out of that test at first, and a boot went through the foot of the Hawkei's door. They are in it now. `programs/touching_report.cap` also makes a separate, slower test of the body as it is drawn, every edge of it, ten times a second, and is run by hand. Both leave out soft seats under whoever sits on them, dangling hair, and a hand on what it holds; the second also leaves out the soles, which rest on things. Feet tilt to a slope, such as a ramp or a wing. Fingers do not close.
+
+### Uniforms
+
+![Getting in, in uniform](images/crew-in-uniform.jpg)
+
+They wear #1225's uniforms, which are cut to each person, hung on them, and worked out as cloth every hundredth of a second (`land/dressed`, `army/dress`): Army field dress for the Hawkei, the same with a helmet for the Black Hawk, working dress for the Chinook, and Air Force flying dress for the PC-21. Which order goes with which machine is our choice. There are no badges, the camouflage is that library's own and not the issued pattern, and the pilot's helmet is a plain round one. `programs/worn_report.cap` tests the clothes as drawn against the machine, by hand.
+
+An ankle gives about 25 degrees either way; past that the foot turns with the shin, and a boot's shaft always follows it. At first feet stayed level whatever the leg did, and a boot could be seen standing by itself.
+
+Bare cloth simulation did not survive a deep climb. Trousers are pinned to the body down to mid-thigh, a flying suit to below the knee, and any point that flies off faster than 9 m/s is laid back where it belongs.
+
+### Wheels
+
+![The Black Hawk's left main wheel](images/black-hawk-wheel.jpg)
+
+Tyres on the three helicopters are the published sizes: 26x10.0-11 on the Black Hawk with a 17.5 by 6.3 inch tail wheel, and 8.50-10 on the Chinook and Apache with 5.00-4 at the Apache's tail. Goodyear's data gives 10.85 inches from axle to ground under load for the first; the others are squashed in the same proportion. Rims, brakes and legs are of the right kind and drawn by eye. The PC-21's are supposed.
+
+## Wear and dust
+
+![A Black Hawk settling onto dry ground](images/black-hawk-landing.jpg)
+
+Paint wears where it is used (`render/patina`). Edges chip to primer and then to steel; boots scrape steps, sills and floors; hands darken handles; exhaust stains the skin behind it; oil creeps down from gearboxes; rain leaves streaks. A list for each machine says where, by hand. How much is chosen by eye.
+
+Dust follows from what raises it (`land/dust`). A rotor's wind comes from momentum theory: the Black Hawk at 9,979 kg pushes air down at 13.7 m/s, and it runs out along the ground at up to about 23 m/s, well over the 5 m/s supposed to lift dry soil. The Chinook's ramp squeezes out the air beneath it as it lands; boots scuff. The clouds dim what is behind them, catch the sun and throw shadows. Where the dust goes after that is a drawing and not a flow calculation, and the grass does not bend.
+
 ## The quick renderer
 
 One processor core, 1360 x 768, four samples where an edge passes. An Anzac, 46,034 triangles with her fittings: 0.12 s to build and weld, 0.53 s for the tables of light, sky and sea, 2.3 s for the picture. The tables are made once for a ship and a wind, then serve every picture.
@@ -193,6 +249,7 @@ One processor core, 1360 x 768, four samples where an edge passes. An Anzac, 46,
 | Visibility, sea, yard, rays and air (`programs/draw_checks.cap`) | 29 pass. The ray tree and the rasteriser, which share no code, differ on 129 of about 53,000 samples. The bow wave has no step above 60 mm in 50; before it was corrected this check found 620. Mean square slope of the sea is 5 to 22% above Cox and Munk's measurements at 5, 7.5 and 10 m/s |
 | Vehicles: springs, tracks, size, standing on rough ground (`programs/land_checks.cap`) | 19 pass |
 | Aircraft and helicopters: standard atmosphere, curves, measuring, the shapes as drawn, rotors (`programs/air_checks.cap`) | 52 pass, including the length, span and height of all fifteen types, three helicopters, and NASA's hovering rotor (Caradonna and Tung, 1981). A spheroid's surface is measured to 1.5% and its volume to 0.7%. This check found the surface 19% too large before it was corrected |
+| Getting in: eight people into a vehicle, two helicopters and a trainer; doors cut and hung; a loaded tyre (`programs/boarding_checks.cap`) | 295 pass |
 | Programs the compiler must refuse (`refused/`) | 8 of 8, each for the reason given |
 
 Only the native x86-64 route was used. The C back end was not run against it, nothing is proved in HOL, and the repository's full suite was not run. None of this is connected to CI.
@@ -204,7 +261,8 @@ Only the native x86-64 route was used. The C back end was not run against it, no
 - In the quick renderer the sea is flat and bow waves are plain strips. In the reference renderer the ship's pitch and heel are set by hand, not by the waves.
 - The tracer has no test that it conserves light.
 - Aircraft: engines, propellers, cockpits and windows are of the right kind and roughly the right size, not copies. Control surfaces are drawn as lines and do not move. The wing area used is the published one; the extra chord near the body of the larger jets is drawn outside it.
-- Vehicles: their shapes between published dimensions follow a few public photographs by eye, and are simpler than the real ones. Edges are sharp but for a weld. Crew are left out, because the people do not yet stand being seen so close.
+- Vehicles: their shapes between published dimensions follow a few public photographs by eye, and are simpler than the real ones. Edges are sharp but for a weld. Only the Hawkei opens, and only on the driver's side and at the bonnet.
+- Cabins, cockpits and the engine bay are generic: the right kind of thing in about the right place. The PC-21's undercarriage and step are supposed. The people wear no seat belts, gloves or headsets.
 - Helicopters: windscreens are the right place and not the right shape; engine intakes are plain discs; the crew of the Black Hawk and Chinook are hidden by dark glass.
 - Only the F-35A and F/A-18F have been through the flight model.
 - The F-35A is drawn by eye between published dimensions. She has no undercarriage, lights or control movement, her panel lines are few and only indicative, and her pilot is a helmet and shoulders.
