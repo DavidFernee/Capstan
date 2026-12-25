@@ -1,0 +1,22 @@
+// Keel medical library: twin/kidneys. Water and salt: what the kidneys filter, what they give back, what goes to the
+// bladder, and how fluid passes between the blood and the tissues round it. A simulation, not fitted or validated.
+// Filtering holds steady at 125 ml a minute for mean pressures from 80 to 160 mmHg and falls to nothing at 45, as
+// textbooks describe. How strongly urine answers pressure and a lack of blood, and how fast the tissues give fluid back, are by eye.
+// Volumes are 65536ths of a millilitre. One step is a second.
+export struct Kidneys {
+    int tissue;int bladder;int made;int filters;int stomach;                  // fluid in the tissues; urine waiting; urine and filtrate, thousandths of a ml a minute; water drunk and not yet taken up
+    // Gives how much fluid the blood gains (or loses, below nothing) in this second. short_: how much less blood there is than usual.
+    int second(int mean,int short_){
+        int f=fx_clamp((mean-45*ONE)/35,0,ONE);if(mean>160*ONE){f=ONE+(mean-160*ONE)/80;}self.filters=(125000*f)/ONE;
+        int lack=short_/ONE;int u=1000+(mean/ONE-94)*45-lack*3;u=fx_clamp(u,150,16000);u=fx_min(u,self.filters/6);if(self.filters<4000){u=0;}self.made+=(u-self.made)/60;
+        int lost=self.made*ONE/1000/60;self.bladder+=lost;
+        int back=fx_clamp(short_/7200,-self.tissue/1000,self.tissue/1000);self.tissue-=back; // the tissues refill the blood, half in an hour and a half or so
+        int up=fx_min(self.stomach,14*ONE/60);self.stomach-=up;self.tissue+=up/2;return back-lost+up-up/2;
+    }
+    bool drink(int ml){if(ml<0||ml>2000){return false;}self.stomach+=ml*ONE;return true;}
+    int empty(){int b=self.bladder;self.bladder=0;return b/ONE;}
+}
+export Kidneys kidneys(){return kidneys_of(11000,125000);}
+// Kidneys for a body holding so many millilitres of water outside its blood, filtering so many thousandths of a
+// millilitre a minute.
+export Kidneys kidneys_of(int water,int filters){return new Kidneys{tissue:fx_clamp(water,3000,40000)*ONE,bladder:0,made:1000,filters:fx_clamp(filters,20000,260000),stomach:0};}

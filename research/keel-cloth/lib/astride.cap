@@ -122,6 +122,10 @@ export Drill mount_and_dismount(Horseback h,Build b){
 // How far each iron is turned to the foot in it, 0 as it hangs to 1024 across the horse; and whether the left hand has the reins, and where.
 export int near_turned(int t){return ease(m_clamp((t-505)*1024/83,0,1024))-ease(m_clamp((t-958)*1024/52,0,1024));}
 export int off_turned(int t){return ease(m_clamp((t-588)*1024/42,0,1024))-ease(m_clamp((t-900)*1024/40,0,1024));}
+// How far each hand is closed: it opens to reach for a thing, and shuts on it. Reins and mane in the left; in the right the reins, the stirrup, the rear arch, the front arch and the reins again, and so back.
+int held_between(int t,int from,int to){return m_min(ease(m_clamp((t-from+10)*1024/12,0,1024)),ease(m_clamp((to-t)*1024/12,0,1024)));}
+export int left_hand(int t){return held_between(t,175,1180);}
+export int right_hand(int t){int k=m_max(held_between(t,-60,72),held_between(t,214,312));k=m_max(k,m_max(held_between(t,436,498),held_between(t,532,640)));k=m_max(k,m_max(held_between(t,664,868),held_between(t,900,966)));return m_max(k,m_max(held_between(t,1010,1090),held_between(t,1300,2000)));}
 export bool has_reins(int t){return t>=170&&t<=1175;}
 // ---- handing a figure to another program ----
 struct Lines { List<CsvText> l;CsvText now_;int n; void add(CsvText t){self.now_+=t;self.n+=1;if(self.n==64){self.l.push(self.now_);self.now_="";self.n=0;}}

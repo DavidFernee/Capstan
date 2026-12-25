@@ -1,0 +1,49 @@
+// Keel face library: mouth. What an open mouth shows: two rows of teeth in their gums, and the tongue.
+// Widths and heights are round figures for grown teeth, from the middle outwards.
+int along_arch(int z,int front,int bend){return front-z*z/bend;}
+export List<Clay> inside_mouth(Face_ h){
+    // Teeth are fastened to bone: they go where the jaw goes and nowhere the muscles of the face pull.
+    int dy=h.low(-700)+700;Pulls bone=at_rest_();bone.set(AU_JAW,h.p.mean(AU_JAW));List<Clay> o=new List<Clay>();Clay teeth=clay(TOOTH_);Clay gum=clay(LIP);Clay tongue=clay(LIP);
+    List<int> wu=radii7(85,66,77,70,68,98,96);List<int> hu=radii7(102,88,100,84,78,74,70);List<int> wl=radii7(53,60,68,70,70,108,104);List<int> hl=radii7(88,88,100,86,80,76,72);
+    for(int row=0;row<2;row+=1){
+        int z=0;List<Spot> bed=new List<Spot>();List<int> thick=new List<int>();List<Spot> left_=new List<Spot>();List<Spot> right_=new List<Spot>();
+        int front=912;int bend=235;int edge=-724;int up=1;if(row==1){front=878;bend=222;edge=-722;up=-1;}edge+=dy;
+        for(int k=0;k<7;k+=1){
+            int w=wu[k];int t=hu[k];if(row==1){w=wl[k];t=hl[k];}
+            // Go round the arch: a tooth takes less room across the further back it stands.
+            int slope=2*z*1000/bend;int c=1000000/fx_sqrt(1000000+slope*slope);int mid=z+w*c/2000;slope=2*mid*1000/bend;c=1000000/fx_sqrt(1000000+slope*slope);int f=along_arch(mid,front,bend);
+            int yaw=0;for(int a=0;a<900;a+=5){if((fx_sin(a*ONE/3600)*1000)/fx_max(fx_cos(a*ONE/3600),1)<slope){yaw=a;}}
+            int e=edge;if(row==0&&k==1){e+=9;}if(k==2){e-=4*up;}if(k>2){e+=(k-2)*3*up;}
+            for(int i=1;i>=-1;i-=2){
+                int wander=(fx_hash(k,i,row+h.who.seed)&7)-3;Spot at_=spot(-f+34,e+t/2*up,mid*i);if(row==1){at_=carried(bone,at_,100);}
+                int pitch=-60*up;teeth.block(at_,spot(36,t/2+14,w/2+1),yaw*i+wander*4,pitch,wander*3,20,-26*up,2);
+                if(k>2){teeth.block(spot(at_.x+30,at_.y+4*up,at_.z),spot(44,t/2,w/2-1),yaw*i,0,0,26,0,8);}
+            }
+            Spot g=spot(-f+62,e+(t+36)*up,mid);if(row==1){g=carried(bone,g,100);}left_.push(g);right_.push(spot(g.x,g.y,-g.z));z+=w*c/1000;
+        }
+        for(int k=6;k>=0;k-=1){bed.push(right_[k]);thick.push(44);}for(int k=0;k<7;k+=1){bed.push(left_[k]);thick.push(44);}
+        gum.tube(bed,thick,12);
+    }
+    // The roof of the mouth and its floor, so that no light comes from behind.
+    gum.egg(spot(-560,-560+dy,0),spot(300,60,230),0,0,0,30);gum.egg(carried(bone,spot(-560,-890+dy,0),100),spot(290,60,220),0,0,0,30);
+    Spot a=carried(bone,spot(-560,-780+dy,0),90);Spot b=carried(bone,spot(-690,-790+dy,0),96);
+    tongue.egg(a,spot(230,70,170),0,-40,0,10);tongue.egg(b,spot(96,44,130),0,0,0,60);tongue.stroke(way2(spot(a.x,a.y+60,0),spot(b.x-70,b.y+44,0)),radii2(30,18),-90);
+    o.push(teeth);o.push(gum);o.push(tongue);return o;
+}
+// A plain round-necked shirt, clear of the skin all round. The opening is round the neck and nowhere else.
+export Clay plain_shirt(Face_ h){
+    Shape q=h.who.shape;int nk=q.neck/2+q.flesh*3/10+fx_max(slack(h.who)-30,0)/4;int wide=fx_max(nk,-60);Clay s=clay(COTTON);s.tube(way2(spot(230,-2600,0),spot(200,-1800,0)),radii2(1050,655+wide),120);
+    for(int i=1;i>=-1;i-=2){
+        s.tube(way2(spot(400,-1440,500*i),spot(475,-2030,830*i)),radii2(335+fx_max(nk,0)/2,320),220);
+        s.tube(way3(spot(475,-2030,830*i),spot(420,-2190,1300*i),spot(400,-2450,1850*i)),radii3(320,400,470),240);
+    }
+    s.hollow();s.tube(way2(spot(80,-400,0),spot(160,-1330,0)),radii2(585+wide,590+wide),36);s.add();
+    // The ribbed band of the collar, and how the cloth falls from it.
+    List<Spot> ring=new List<Spot>();List<int> r=new List<int>();for(int k=0;k<=32;k+=1){int a=k*2048;ring.push(spot(150+((fx_cos(a)*(560+wide))>>16),-1700+((fx_cos(a)*330)>>16),(fx_sin(a)*(590+wide))>>16));r.push(62);}
+    s.stroke(ring,r,60);return s;
+}
+// The pink corner of the eye, and the white that runs in to it.
+Clay corner(Face_ h,int side){int f=h.eye_f()-EYE_F;int z=h.lids_in()-171;Clay s=clay(LIP);s.egg(spot(-784-f,-21-h.who.shape.eye_tilt/4,(181+z)*side),spot(14,14,13),0,0,0,4);s.egg(spot(-772-f,-18-h.who.shape.eye_tilt/4,(192+z)*side),spot(12,18,10),0,0,0,10);return s;}
+export List<Clay> whole_head(Face_ h){
+    List<Clay> l=new List<Clay>();l.push(sculpted(h));l.push(ball_of(h,1));l.push(ball_of(h,-1));List<Clay> m=inside_mouth(h);for(int i=0;i<m.len();i+=1){l.push(m[i]);}l.push(corner(h,1));l.push(corner(h,-1));l.push(plain_shirt(h));return l;
+}

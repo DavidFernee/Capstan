@@ -1,0 +1,71 @@
+// gallopers WHO FROM MANY        a trooper of the Light Horse at the gallop, through one stride: reads stride.csv (programs/backs.cap), bayonet.csv (programs/blade.cap) and head.csv (programs/heads.cap) where it is
+// started, and writes going-00.csv to going-23.csv there, for programs/fitting.cap. FROM and MANY: which of those to write.
+//
+// He is out of the saddle with his weight in his irons, leaning forward from the hips, and his knees take up most of what the horse's back does. His jacket and shirt lie on him in the wind of
+// their going. Two strides pass before the one that is kept, so that the cloth is moving as it goes on moving.
+// HOW HE RIDES IS BY EYE. Nobody who rides has looked at it. That they carried their bayonets in their hands, as swords, is in every account of the charge.
+const int PLACES=21;const int WIND=950;                  // cm/s: the gallop of lib/battle, in still air
+const int BAYS=64;const int BLADE=2;                     // most bars; mat of steel in a figure file
+struct Strides { List<int> n;int ms;int many;int bars;
+    // A number of a moment, in between two of those that are given; t in hundredths of a second.
+    int at_(int t,int i){int wide=PLACES+self.bars*8;int p=((t*10%self.ms+self.ms)%self.ms)*self.many*1024/self.ms;int k=p/1024;int f=p%1024;int a=self.n[3+(k%self.many)*wide+i];int b=self.n[3+((k+1)%self.many)*wide+i];return a+(b-a)*f/1024;}
+    P3 place(int t,int i){return p3(self.at_(t,i*3),self.at_(t,i*3+1),self.at_(t,i*3+2));}
+    int mean(int i){int s=0;for(int k=0;k<self.many;k+=1){s+=self.n[3+k*(PLACES+self.bars*8)+i];}return s/self.many;}
+    List<int> bars_at(int t){List<int> l=new List<int>();for(int i=0;i<self.bars*8;i+=1){l.push(self.at_(t,PLACES+i));}return l;}
+    Horseback back_at(int t){return new Horseback{seat:self.place(t,0),near_iron:self.place(t,1),off_iron:self.place(t,2),neck:self.place(t,3),front:self.place(t,4),rear:self.place(t,5),loin:self.place(t,6),bars:self.bars_at(t)};}
+}
+bool whole_table(List<int> n){return n.len()>3&&n[0]>200&&n[0]<3000&&n[1]>1&&n[1]<=64&&n[2]>0&&n[2]<=BAYS&&n.len()==3+n[1]*(PLACES+n[2]*8);}
+int number_(Tainted a,int most){if(let v=validate_int(a)){if(v>=0&&v<=most){return v;}}return -1;}
+const int SITTING=760;                                   // hundredths of a second into the mounting drill (#1225), where the irons are turned to his feet and the reins are in his hand
+const int GIVES=350;                                     // thousandths of the back's rise and fall that his own hips still make: supposed
+const int UP_OUT=48;                                     // mm he stands out of the saddle, on the average: supposed
+Stance rides(Strides g,int t,Build b,int lift){
+    Horseback h=g.back_at(t);int mean=g.mean(1);P3 n=p_add(h.near_iron,0,lift,0);P3 f=p_add(h.off_iron,0,lift,0);int w=PUSHED_OUT;
+    int high=mean+118+UP_OUT+(h.seat.y-mean)*GIVES/1000;high=m_max(high,h.seat.y+116);int nod_=(h.seat.y-mean)/4;
+    P3 hip=p3((g.mean(0)*2+h.seat.x)/3+62,high,0);P3 rein=p3(h.neck.x+70,h.neck.y+125,34);
+    return new Stance{yaw:0,hip:hip,lean_x:-305-nod_,lean_z:0,left:rein,right:p3(hip.x-655,hip.y+262+nod_/2,-300),foot_l:p3(n.x+122,n.y+78,n.z+4+w),foot_r:p3(f.x+122,f.y+78,f.z-4-w),way_l:0,way_r:0,toe_l:-34,toe_r:-34,out_l:13000,out_r:13000,look:0,nod:150};}
+void posed_at(Strides g,int t,List<int> j,Build b,int lift){
+    // His knees go round the horse as programs/mounts.cap's do: what each needs at moments round about, taken together.
+    List<int> all=new List<int>(2,0);List<int> one=new List<int>(2,0);for(int i=-3;i<=3;i+=1){take_stance(rides(g,t+i*3,b,lift),j,b,g.bars_at(t+i*3),one,true);int w=4-m_abs(i);all[0]=all[0]+one[0]*w;all[1]=all[1]+one[1]*w;}
+    all[0]=all[0]/16;all[1]=all[1]/16;take_stance(rides(g,t,b,lift),j,b,g.bars_at(t),all,false);}
+// The bars that stand in for the horse go with it.
+void horse_goes(Shape s,List<int> bars){int i=0;for(int k=0;k<s.rods();k+=1){if(s.arm[k]!=3){continue;}List<int> to=new List<int>();for(int e=0;e<6;e+=1){to.push(bars[i+e]*256);}s.bring(k,to,0);i+=8;}}
+// ---- a face of #1289's in place of his own ----
+const int BETWEEN_EYES=16510;const int BAND=17080;       // tenths of a millimetre up, in #1219's rest pose: the middle of the eyes, and where a hat takes hold
+P3 on_head(Wearer w,int x,int y,int z){return on_neck(w,x,y,z,0);}
+P3 on_neck(Wearer w,int x,int y,int z,int chest){List<int> t=new List<int>(3,0);w.carry_fine(p3(x*4,y*4,z*4),258,chest,t,0);return p3(t[0]/256,t[1]/256,t[2]/256);}      // a place on the head, tenths of a millimetre, to where it is now, 256ths of a mm
+P3 far_way(P3 a,P3 b){return p_unit(p3((b.x-a.x)/8,(b.y-a.y)/8,(b.z-a.z)/8));}
+Mesh_ faced_as(Mesh_ m,Wearer w,List<int> head){
+    P3 o=on_head(w,0,BETWEEN_EYES,0);P3 ax=far_way(o,on_head(w,2000,BETWEEN_EYES,0));P3 ay=far_way(o,on_head(w,0,BETWEEN_EYES+2000,0));P3 az=far_way(o,on_head(w,0,BETWEEN_EYES,2000));
+    // Whatever of his own skin and hair is on his head, above the collar and out as far as his ears, goes.
+    int n=m.corner.len()/7;List<bool> his=new List<bool>(n,false);for(int i=0;i<n;i+=1){int e=i*7;int mat=(m.corner[e+6]>>24)&3;if(mat!=1&&mat!=3){continue;}int x=m.corner[e]-o.x/256;int y=m.corner[e+1]-o.y/256;int z=m.corner[e+2]-o.z/256;int up=(x*ay.x+y*ay.y+z*ay.z)/16384;his[i]=up> -116&&x*x+y*y+z*z<190*190;}
+    Mesh_ r=new Mesh_{corner:new List<int>(),tri:new List<int>()};List<int> now=new List<int>(n,-1);for(int t=0;t<m.tri.len();t+=3){if(his[m.tri[t]]&&his[m.tri[t+1]]&&his[m.tri[t+2]]){continue;}for(int k=0;k<3;k+=1){int i=m.tri[t+k];if(now[i]<0){now[i]=r.corner.len()/7;for(int e=0;e<7;e+=1){r.corner.push(m.corner[i*7+e]);}}r.tri.push(now[i]);}}
+    int base=r.corner.len()/7;int many=head[0];for(int i=0;i<many;i+=1){int e=3+i*7;int x=head[e];int y=BETWEEN_EYES+head[e+1];int z=head[e+2];
+        // A head stays inside its hat, as #1225 has it: above the band it is drawn in and down.
+        int up=y-BAND;if(up>0){int by=1000-m_min(up,420);x=x*by/1000;z=z*by/1000;y=BAND+up/2;}
+        // The jaw goes with the skull; the throat and the nape bend, and at the collar go with the chest.
+        int from=-560-m_clamp(-x,0,450)*620/450;int chest=m_clamp((from-head[e+1])*65535/700,0,64000);// #1289's neck widens into shoulders; his shirt has its own, so what is under the collar is drawn in to it.
+        if(chest>0){int dx=x-170;int far=m_max(m_isqrt(dx*dx+z*z),1);int most=690-m_clamp(-700-head[e+1],0,600)*190/600;if(far>most){x=170+dx*most/far;z=z*most/far;}}
+        P3 p=on_neck(w,x,y,z,chest);r.corner.push((p.x+128)/256);r.corner.push((p.y+128)/256);r.corner.push((p.z+128)/256);int a=head[e+3];int b=head[e+4];int c=head[e+5];P3 q=p_unit(p3((ax.x*a+ay.x*b+az.x*c)/16384,(ax.y*a+ay.y*b+az.y*c)/16384,(ax.z*a+ay.z*b+az.z*c)/16384));r.corner.push(q.x);r.corner.push(q.y);r.corner.push(q.z);r.corner.push(head[e+6]);}
+    for(int i=0;i<head[1]*3;i+=1){r.tri.push(base+head[3+many*7+i]);}return r;}
+bool whole_head_(List<int> h){if(h.len()<4||h[0]<3||h[1]<1||h.len()!=3+h[0]*7+h[1]*3){return false;}for(int i=3+h[0]*7;i<h.len();i+=1){if(h[i]<0||h[i]>=h[0]){return false;}}return true;}
+// The bayonet, its grip across the palm: forward and up, edge down and forward.
+void takes_blade(Mesh_ m,List<int> blade,P3 palm,P3 point,P3 edge){P3 x=p_unit(point);P3 z=p_unit(p_cross(x,edge));P3 y=p_cross(z,x);y=p_unit(p3(y.x/4,y.y/4,y.z/4));
+    for(int i=1;i+9<blade.len();i+=10){List<P3> c=new List<P3>();for(int k=0;k<3;k+=1){int a=-blade[i+1+k*3];int u=-blade[i+2+k*3];int v=blade[i+3+k*3];c.push(p3(palm.x+(x.x*a+y.x*u+z.x*v)/163840,palm.y+(x.y*a+y.y*u+z.y*v)/163840,palm.z+(x.z*a+y.z*u+z.z*v)/163840));}
+        P3 n=p_unit(p_cross(p_sub(c[1],c[0]),p_sub(c[2],c[0])));if(n.x==0&&n.y==0&&n.z==0){continue;}for(int k=0;k<3;k+=1){m.corner.push(c[k].x);m.corner.push(c[k].y);m.corner.push(c[k].z);m.corner.push(n.x);m.corner.push(n.y);m.corner.push(n.z);m.corner.push((BLADE<<24)|((blade[i]&0xFEFEFE)>>1));m.tri.push(m.corner.len()/7-1);}}}
+// The who-th different man, going through #1225's people in order, who is of an age and build to ride all day.
+Person trooper_(Order o,int who){string last="";int found=0;for(int i=0;i<4000;i+=1){Person p=stand_in(o,i);if(p.name==last){continue;}last=p.name;int age=p.build.age.years();if(age<19||age>40||p.build.trunk()>96){continue;}if(found==who){return p;}found+=1;}return stand_in(o,who);}
+int rides_on(Directory here,Strides g,List<int> blade,List<int> head,int who,int from,int many){
+    int which=0;if(who%3==1){which=1;}if(who==9){which=2;}Order o=campaign_1917()[which];Person p=trooper_(o,who);p.face.skin=head[2];Build b=p.build;int lift=irons_up(g.back_at(0),b);
+    List<int> j=new List<int>(54,0);int stride=g.ms/10;int start=-2*stride;Outfit x=in_uniform(p,o);x.beside(g.bars_at(start));posed_at(g,start,j,b,lift);x.stand(j);Weather w=fine().windy(WIND,0).gusting(350).degrees(26).sunny(250);int next=0;
+    for(int t=start;next<g.many&&next<from+many;t+=1){posed_at(g,t,j,b,lift);horse_goes(x.wearer_().on(),g.bars_at(t));x.live(w,j);x.takes_hold(1024,1024);if(t<next*g.ms/g.many/10){continue;}
+        if(next>=from){List<Outfit> l=new List<Outfit>();l.push(x);P3 u=p_unit(p_sub(joint_in(j,5),joint_in(j,4)));P3 v=p_unit(p_sub(joint_in(j,8),joint_in(j,7)));P3 wrist=joint_in(j,5);P3 off=joint_in(j,8);
+            Mesh_ m=seen_mesh(stage_of(l),fine().gusting(0),look(p3(-4300,1650,-4700),p3(-150,1250,0),470,1100,825));m=faced_as(m,x.wearer_(),head);takes_blade(m,blade,p_add(off,v.x*85/16384,v.y*85/16384,v.z*85/16384),p3(-14600,7300,-1200),p3(-7300,-14600,0));
+            if(let name=validate_path($"going-{next/10}{next%10}.csv")){if(dir_write_csv(here,name,handed_over(m,SITTING,p_add(wrist,u.x*85/16384,u.y*85/16384,u.z*85/16384),lift,p3(WIND*10,0,0)))!=0){return 4;}}}next+=1;}
+    println($"{who}: "+p.name+$", {b.age.years()} years, {b.tall} mm; a stride of {g.ms} ms");return 0;}
+int main(){
+    List<Tainted> a=args(3,2,8);if(a.len()!=3){return 2;}int who=number_(a[0],63);int from=number_(a[1],63);int many=number_(a[2],64);if(who<0||from<0||many<1){return 2;}
+    if(let here=host_start_directory("read,write,create")){if(let t=dir_read(here,"stride.csv",1<<20)){if(let u=dir_read(here,"bayonet.csv",1<<22)){List<int> n=numbers_in(t,1<<16);List<int> blade=numbers_in(u,1<<20);if(!whole_table(n)||blade.len()<11||blade.len()!=1+blade[0]*10){println("stride.csv or bayonet.csv is cut short");return 3;}
+        if(let v=dir_read(here,"head.csv",1<<23)){List<int> head=numbers_in(v,1<<20);if(!whole_head_(head)){println("head.csv is cut short");return 3;}return rides_on(here,new Strides{n:n,ms:n[0],many:n[1],bars:n[2]},blade,head,who,from,many);}}}}
+    println("stride.csv, bayonet.csv and head.csv are wanted here");return 1;
+}

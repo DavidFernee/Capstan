@@ -1,0 +1,13 @@
+// backs WHO MMS        the back of a horse of the troop through one stride: writes stride.csv where it is started, for programs/gallopers.cap
+//
+// First: the stride's length in thousandths of a second, moments, bars. Then for each moment, evenly through the stride, as programs/perch.cap of keel-tack has them, whole mm:
+// the seat, near iron, off iron, neck before the withers, front arch, rear arch and loin; then the round bars that stand in for horse and saddle where clothes lie on them.
+int number_(Tainted a,int most){if(let v=validate_int(a)){if(v>=0&&v<=most){return v;}}return -1;}
+struct Said { CsvText t;int bars; void say(P3 p){self.t+=$"{p.x},{p.y},{p.z}\n";} void bar(P3 a,P3 b,int r){self.t+=$"{a.x},{a.y},{a.z},{b.x},{b.y},{b.z},{r},{r}\n";self.bars+=1;}
+    void back_(Back k){Perch p=perch(k);self.say(p.seat);self.say(p.near_iron);self.say(p.off_iron);self.say(whole_place(laid(k,-190,15,0,1).at_));self.say(whole_place(laid(k,seat_back(0,0),0,seat_high(0,0),1).at_));self.say(whole_place(laid(k,seat_back(1000,0),0,seat_high(1000,0),1).at_));self.say(whole_place(laid(k,600,0,0,1).at_));
+        for(int side=-1;side<=1;side+=2){for(int d=0;d<=840;d+=105){if(d==0&&side<0){continue;}for(int e=0;e<2;e+=1){int off=-30;if(e==0&&d>=105){off=8;if(d>315){off=-12;}}self.bar(whole_place(laid(k,-40+e*300,d,off*FINE,side).at_),whole_place(laid(k,260+e*320,d,off*FINE,side).at_),45);}}}
+        for(int u=0;u<=1000;u+=200){self.bar(whole_place(laid(k,seat_back(u,500),seat_wide(u)/2,seat_high(u,500)-18*FINE,1).at_),whole_place(laid(k,seat_back(u,500),seat_wide(u)/2,seat_high(u,500)-18*FINE,-1).at_),18);}} }
+void moment(Said s,Horse h,Bones b,Roots root){s.back_(felt_back(h,b,fleshed(h,b,root)));}
+int written_(Directory d,Horse h,Gait g,Roots root){Said s=new Said{t:"",bars:0};for(int i=0;i<MOMENTS;i+=1){moment(s,h,h.posed(g,i*65536/MOMENTS),root);}if(dir_write_csv(d,"stride.csv",$"{1000000/m_max(g.milli,1)},{MOMENTS},{s.bars/MOMENTS}\n"+s.t)==0){return 0;}return 4;}
+int main(){List<Tainted> a=args(2,5,8);if(a.len()!=2){return 2;}int who=number_(a[0],TROOP-1);int mms=number_(a[1],16000);if(who<0||mms<1000){return 2;}if(let d=host_start_directory("write,create")){return made(d,trooper(who,roots()),mms);}return 1;}
+int made(Directory d,Horse h,int mms){return written_(d,h,h.gaits(millimetres_a_second(mms)),roots());}

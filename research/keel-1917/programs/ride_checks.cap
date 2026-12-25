@@ -1,8 +1,7 @@
 // The front line on horses, checked against the battle's own table. Reads ride.csv (programs/muster.cap) where it is started; needs no men.
 struct Marks { int passed;int failed; void that(bool ok,string what){if(ok){self.passed+=1;println("PASS: "+what);}else{self.failed+=1;println("FAIL: "+what);}} }
 bool refused(string s){match(roll_from(taint(s))){case Called(_r){return false;}case NoRoll(_why){return true;}}}
-Troop riderless(Roots root){return new Troop{l:lone(root)};}
-List<Trooper> lone(Roots root){List<Trooper> l=new List<Trooper>();for(int i=0;i<TROOP;i+=1){l.push(alone(trooper(i,root),root));}return l;}
+Troop riderless(Directory d,Roots root){return troop_of(d,root);}
 // How far the sole of a hoof slides over the earth from when it comes down until the heel lifts and it rolls over its toe, measured as #1230 measures it: the most, and how many footfalls.
 struct Slide { int most;int many;int quickest;int slowest;int tall; }
 void slides(Slide s,Ranks k,int f){List<int> from=new List<int>(4,0);List<int> on=new List<int>(4,0);
@@ -25,8 +24,5 @@ int checks(Marks t,Ranks k,Roots root){Roll r=k.r;
 }
 int main(){Marks t=new Marks{passed:0,failed:0};
     t.that(refused("2,1,30,0\n0,0,9000,0\n"),"a table that is cut short is refused");t.that(refused("2,1,30,0\n0,0,9000,0\n1,x,9000,0\n"),"and one with a letter in it");t.that(refused("2,1,30,0\n0,0,9000,0\n1,0,9000,7\n"),"and one with a rider in no known state");t.that(!refused("2,1,30,0\n0,0,9000,0\n300,0,9000,0\n"),"and a whole one is not");
-    // The line up a man's back keeps its length when he is bent.
-    Bent b=bent(p3(0,1500,0),4000);int long_=0;P3 was=b.bend(p3(0,1500,0));for(int y=1510;y<=2300;y+=10){P3 now=b.bend(p3(0,y,0));long_+=m_isqrt(((now.x-was.x)*(now.x-was.x)+(now.y-was.y)*(now.y-was.y))*256);was=now;}
-    t.that(m_abs(long_/16-800)<=8,$"800 mm of back is {long_/16} mm when he leans forward");t.that(b.bend(p3(100,1400,50)).x==100,"and below the seat nothing moves");
-    if(let d=host_start_directory("read")){Roots root=roots();match(roll_in(d)){case NoRoll(why){println(why);return 3;}case Called(r){return checks(t,ranks(r,riderless(root)),root);}}}
+    if(let d=host_start_directory("read")){Roots root=roots();match(roll_in(d)){case NoRoll(why){println(why);return 3;}case Called(r){return checks(t,ranks(r,riderless(d,root)),root);}}}
     return 1;}
