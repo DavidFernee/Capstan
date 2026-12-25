@@ -54,7 +54,7 @@ The skirt's stiffness, how much she feels and when, how long she looks at anythi
 ## What is not right yet
 
 - The skin about the tops of her shoulders is brought back to the clay in each pose, but only for an arm held out to the side; straight up, or in front, her
-  bones alone carry it. A small tab of the close top shows below one arm, and skin is a little grainy in half shadow.
+  bones alone carry it, and with both arms overhead there is a gap beside the neck. A small tab of the close top shows below one arm, and skin is a little grainy in half shadow.
 - Her hair meets her forehead too abruptly, and her lashes are thin.
 - The house shows a grain of bright dots, for its lamps are taken in groups.
 - What her eyes do is a rule of ours and nobody's study of a dancer. The hands are not kept off her face or each other.

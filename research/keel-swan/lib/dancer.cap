@@ -103,7 +103,11 @@ Carved bodice(Clay q,Physique b,Rig r,int per,int coarse){int sy=b.tall*(1000-b.
     Cast t=largest_(cut_along(s,g));t.f.parts[0]=stock_of(OF_BODICE,0,1,0);
     // Ten panels, seamed from the edge down to the waist: how far round her a place is, 4096 to a panel, from the closing at the middle of the back.
     for(int k=0;k<t.near.len();k+=1){P3 v=r.waist.back(corner_(t.f,k));int d=m_max(m_abs(v.x)+m_abs(v.z),1);int round_=v.x*10240/d;if(v.z>=0){if(v.x>=0){round_=20480-round_;}else{round_=-20480-round_;}}t.f.grain[k*3]=round_+40960;t.f.grain[k*3+1]=v.y+90000;t.f.grain[k*3+2]=0;}
-    size_up(t.f);return t.f;}
+    bridged(t.f,r.pelvis,142*per,24*per);size_up(t.f);return t.f;}
+// Satin lies across a navel, not in it: what is within a distance of the middle of her front, at a height on the hips, is drawn level with what is round it.
+void bridged(Carved f,At_ hips,int up,int wide){int n=f.pos.len()/3;List<bool> in_=new List<bool>();for(int i=0;i<n;i+=1){P3 v=hips.back(corner_(f,i));in_.push(v.z>0&&m_abs(v.x)<wide&&m_abs(v.y-up)<wide);}
+    for(int again=0;again<80;again+=1){List<int> sum=new List<int>(n*6,0);List<int> many=new List<int>(n,0);for(int t=0;t<f.tri.len();t+=1){int a=f.tri[t];int b=f.tri[t/3*3+(t+1)%3];if(!in_[a]&&!in_[b]){continue;}many[a]=many[a]+1;many[b]=many[b]+1;for(int k=0;k<3;k+=1){sum[a*6+k]=sum[a*6+k]+f.pos[b*3+k];sum[b*6+k]=sum[b*6+k]+f.pos[a*3+k];sum[a*6+3+k]=sum[a*6+3+k]+f.nor[b*3+k];sum[b*6+3+k]=sum[b*6+3+k]+f.nor[a*3+k];}}
+        for(int i=0;i<n;i+=1){if(in_[i]&&many[i]>0){for(int k=0;k<3;k+=1){f.pos[i*3+k]=sum[i*6+k]/many[i];f.nor[i*3+k]=sum[i*6+3+k]/many[i];}}}}}
 // Everything of f but what is below a height on the hips.
 Carved above(Carved f,At_ hips,int y){Carved o=carved();o.parts=f.parts;o.pos=f.pos;o.nor=f.nor;o.grain=f.grain;for(int t=0;t<f.of_.len();t+=1){bool all_=true;for(int e=0;e<3;e+=1){if(hips.back(corner_(f,f.tri[t*3+e])).y>y){all_=false;}}if(all_){continue;}for(int e=0;e<3;e+=1){o.tri.push(f.tri[t*3+e]);}o.of_.push(f.of_[t]);}size_up(o);return o;}
 // Hair is some six million triangles, more than the rest of her together. From the house one ribbon in four, broader, looks the same; at the hairline, where one can be told from the next, all are kept. A broad
