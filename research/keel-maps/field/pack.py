@@ -8,6 +8,9 @@ for name in sys.argv[2:]:
     for line in open(name):
         if line.startswith('//') or not line.strip(): continue
         n, nv, nt, unit, data = json.loads(line.rstrip().rstrip(','))
+        if n == '@fall':  # Places and turns, one thing after another through the whole fall, as differences.
+            a = np.frombuffer(base64.b64decode(data), '<i2')[:nv * nt * 6].reshape(nv, nt * 6); d = np.diff(a, axis=0, prepend=np.zeros((1, nt * 6), '<i2')).astype('<i2').astype(np.int32)
+            z = ((d << 1) ^ (d >> 31)).astype(np.uint16).T; c = (z & 255).astype(np.uint8).tobytes() + (z >> 8).astype(np.uint8).tobytes(); blob.append(c); index.append([n, nv, nt, unit, at]); at += len(c); continue
         if n.startswith('@'): index.append([n, 0, 0, 0, data]); continue
         b = np.frombuffer(base64.b64decode(data), np.uint8); v = b[:nv * 12].reshape(nv, 12)
         w = v[:, :6].copy().view('<i2'); d = np.diff(w, axis=0, prepend=np.zeros((1, 3), w.dtype)).astype('<i2')

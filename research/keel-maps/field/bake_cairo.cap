@@ -1,4 +1,4 @@
-// A street in Cairo on Good Friday, 1915, for the page: two rows of houses, the room on the third floor, its piano whole and in pieces,
+// A street in Cairo on Good Friday, 1915, for the page: two rows of houses, the room on the third floor, its piano (which bake_fall.cap lets fall),
 // and what was thrown out before it. The furniture is research/keel-furniture's (#1248), at its own sizes. No photograph or plan of the
 // street was measured: its width, the fronts, the room and which house it was are all SUPPOSED.
 //
@@ -116,16 +116,6 @@ Soup stairs(){Soup s=soup();int top=14700;
 
 // ---- the piano ----
 Soup moved(Soup s,int y){Soup o=soup();put_in(o,s,p3(0,y,0),0,0,0,100);return o;}
-// In pieces: every board, key and pedal it was made of, each let fall where it would, with the iron frame and the strings that no maker draws.
-Soup wreck(Furnishing p){Soup o=soup();Carved f=p.f;Soup s=p.soup();int n=f.parts.len();List<int> lo=new List<int>();for(int i=0;i<n*6;i+=1){if(i%6<3){lo.push(1<<30);}else{lo.push(-(1<<30));}}
-    for(int t=0;t<f.of_.len();t+=1){int q=f.of_[t]*6;for(int k=0;k<9;k+=1){int v=s.t[t*18+3+k/3*5+k%3];int a=q+k%3;if(v<lo[a]){lo[a]=v;}if(v>lo[a+3]){lo[a+3]=v;}}}
-    List<int> way=new List<int>();for(int i=0;i<n;i+=1){int big=m_max(lo[i*6+3]-lo[i*6],m_max(lo[i*6+4]-lo[i*6+1],lo[i*6+5]-lo[i*6+2]));int flat_=0;if(lo[i*6+5]-lo[i*6+2]<lo[i*6+4]-lo[i*6+1]){flat_=1024;}int roll=0;if(lo[i*6+3]-lo[i*6]<lo[i*6+4]-lo[i*6+1]&&lo[i*6+3]-lo[i*6]<lo[i*6+5]-lo[i*6+2]){flat_=0;roll=1024;}
-        way.push(rnd(i,40)*4);way.push(flat_+off_(i,41,110));way.push(roll+off_(i,42,110));int far=420+rnd(i,43)*700/1023;if(big<260){far=500+rnd(i,43)*1900/1023;}int a=rnd(i,44)*4;way.push(m_cos(a)*far/16384);way.push(m_sin(a)*far*8/10/16384);int up=60+rnd(i,45)*330/1023;if(big<260){up=25;}way.push(up);}
-    for(int t=0;t<f.of_.len();t+=1){int i=f.of_[t];int q=i*6;P3 c=p3((lo[q]+lo[q+3])/2,(lo[q+1]+lo[q+4])/2,(lo[q+2]+lo[q+5])/2);List<P3> l=new List<P3>();for(int k=0;k<3;k+=1){int e=t*18+3+k*5;P3 a=turned_by(p3(s.t[e]-c.x,s.t[e+1]-c.y,s.t[e+2]-c.z),way[q],way[q+1],way[q+2]);l.push(p_add(a,way[q+3]+c.x/3,way[q+5],way[q+4]));}tri(o,0,s.t[t*18+1],s.t[t*18+2],l[0],0,0,l[1],9,0,l[2],0,9);}
-    // The frame, broken across and leaning on what is left of the back.
-    Soup g=soup();int iron=0x5E4A2A;slab(g,METAL,iron,-600,0,-30,600,110,30);slab(g,METAL,iron,-600,900,-30,600,1010,30);for(int i=0;i<5;i+=1){int x=-570+i*285;slab(g,METAL,iron,x-28,100,-24,x+28,900,24);}for(int i=0;i<44;i+=1){int x=-520+i*24;tube(g,METAL,0xB8A880,p3(x,110,40),p3(x+70+off_(i,46,30),600+rnd(i,47)*300/1023,60+off_(i,48,40)),4,4,4,false);}put_in(o,g,p3(80,120,120),380,700,60,100);
-    for(int i=0;i<34;i+=1){List<P3> l=new List<P3>();int a=rnd(i,50)*4;int x=off_(i,51,500);int z=off_(i,52,380);int r=0;for(int k=0;k<9;k+=1){int b=a+k*(260+rnd(i,53)/3);r=120+k*(30+rnd(i,54)/18);l.push(p3(x+m_cos(b)*r/16384,200+m_sin(k*512)*(150+rnd(i,55)/2)/16384+k*rnd(i,56)/14,z+m_sin(b)*r/16384));}for(int k=0;k+1<9;k+=1){tube(o,METAL,0xC2B48C,l[k],l[k+1],5,5,4,false);}}
-    return o;}
 // ---- what went before it ----
 Soup heap(){Soup o=soup();List<Soup> k=new List<Soup>();k.push(game(bentwood_chair()));k.push(game(chest_of_drawers()));k.push(game(bed()));k.push(game(coffee_house_bench()));k.push(game(cafe_table()));k.push(game(wardrobe()));k.push(game(palm_crate()));k.push(game(chair()));
     List<int> l=nums_("5 200 120 0 1 700 300 500 2 500 200 900 3 900 380 1500 0 1100 500 2000 7 600 700 2600 4 800 300 3100 6 1200 120 3600 0 400 1050 300 7 1300 150 1200 6 1000 260 2300 0 1250 250 3000 3 300 900 3300 1 1000 160 2700");
@@ -142,7 +132,7 @@ Soup litter(){Soup o=soup();Soup c=game(bentwood_chair());Soup j=game(chair());S
 void out_(string name,Soup s,int cell){Lump l=lump();l.soup_(s);l.write(name,cell,2,true);println($"// {name}: {s.t.len()/18} before");}
 int main(){
     Soup t=street();for(int k=0;k<4;k+=1){out_($"cairo street {k}",within_(t,k),12);}out_("cairo room",room_(),6);out_("cairo stairs",stairs(),10);Lump l=lump();l.soup_(skyline());l.write("cairo skyline",40,4,true);out_("cairo heap",heap(),16);out_("cairo litter",litter(),12);
-    Furnishing p=upright_piano().cut(FOR_ROOMS).piece();out_("cairo piano",moved(p.soup(),-645),7);out_("cairo wreck",wreck(upright_piano().cut(FOR_GAMES).piece()),7);
+    Furnishing p=upright_piano().cut(FOR_ROOMS).piece();out_("cairo piano",moved(p.soup(),-645),7);
     out_("cairo chair",moved(game(bentwood_chair()),-440),7);return 0;}
 // A quarter of the street: which side, and which end.
 Soup within_(Soup s,int which){Soup o=soup();for(int i=0;i+17<s.t.len();i+=18){int q=0;if(s.t[i+5]+s.t[i+10]+s.t[i+15]>0){q=1;}if(s.t[i+3]+s.t[i+8]+s.t[i+13]>0){q+=2;}if(q==which){for(int k=0;k<18;k+=1){o.t.push(s.t[i+k]);}}}return o;}

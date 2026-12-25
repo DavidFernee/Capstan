@@ -26,13 +26,13 @@ const int HYMN_MS = 14500;
 
 // r.act: 0 just come, 1 told what to do, 2 the chair is falling, 3 a man is down, 4 he is out of it, 5 the piano is going, 6 it has gone.
 // r.upstairs: 1 in the room. r.played: when the hymn began, or 0. The rest is in r.city, by these numbers.
-const int LEVEL = 0; const int SAID = 1; const int LX = 2; const int LY = 3; const int LZ = 4; const int WAY = 5; const int LSPEED = 6; const int LPHASE = 7; const int LANGLE = 8; const int CALLS = 9; const int CARRY = 10; const int LAY_X = 11; const int STILL = 12; const int ROOM_AT = 13; const int BACK = 14; const int ENDS = 15;
+const int LEVEL = 0; const int SAID = 1; export const int LX = 2; const int LY = 3; export const int LZ = 4; const int WAY = 5; const int LSPEED = 6; const int LPHASE = 7; const int LANGLE = 8; const int CALLS = 9; const int CARRY = 10; const int LAY_X = 11; const int STILL = 12; const int ROOM_AT = 13; const int BACK = 14; const int ENDS = 15;
 export void to_cairo(Ride r, int seed) {
     to_camp(r, NO_HORSE, 0, seed);
     r.mode = 3; r.x = 25500; r.z = 300; r.angle = 0; r.act = 0; r.act_at = 0; r.upstairs = 0; r.played = 0; r.tell(41, 7000);
     for (int i = 0; i < 16; i += 1) { r.city[i] = 0; } r.city[LX] = 19800; r.city[LZ] = -250; r.city[LANGLE] = 32768; r.city[LAY_X] = -600;
 }
-void go_to(Ride r, int act) { r.act = act; r.act_at = r.ms; }
+export void go_to(Ride r, int act) { r.act = act; r.act_at = r.ms; }
 int since_(Ride r) { return r.ms - r.act_at; }
 int within(int v, int lo, int hi) { if (v < lo) { return lo; } if (v > hi) { return hi; } return v; }
 int abs_(int v) { if (v < 0) { return -v; } return v; }
@@ -153,7 +153,7 @@ void turn_him(Ride r, int to) { int d = ((to - r.city[LANGLE] + 98304) & 65535) 
 void hail(Ride r, int w) { if (r.ms > r.until) { r.tell(w, 3500); } }
 
 // ---- the piano ----
-const int SHOVE = 3600; const int LIFT = 6900; const int TIP = 8600; const int FALL = 1557;
+const int SHOVE = 3600; const int LIFT = 6900; const int TIP = 8600; const int FALL = 1525;
 const int PIANO_Z = -5500;
 int piano_z(Ride r) {
     if (r.act < 5) { return PIANO_Z; } int t = since_(r);
@@ -318,7 +318,8 @@ export void city_scene(Ride r) {
     else if (r.city[CALLS] == 1) { int k = r.ms / 130 % 12; int f = numbers("0 1 2 2 1 0 1 2 2 1 0 0")[k]; r.show(LEAD_CALL + f, r.city[LX], r.city[LY], r.city[LZ], r.city[LANGLE], 0, 0, 0); }
     else { r.show(LEAD_HALT, r.city[LX], r.city[LY], r.city[LZ], r.city[LANGLE], 0, 0, 0); }
     // The room: four men and a piano.
-    if (r.act < 6) { r.show(PIANO, WINDOW_X, piano_y(r), piano_z(r), 0, piano_tip(r), 0, 0); } else { r.show(WRECK, WINDOW_X, 0, -1700, 0, 0, 0, 0); }
+    // Once it goes, every piece of it is where Keel's physics put it (field/bake_fall.cap), and there it lies.
+    if (r.act < 5 || (r.act == 5 && t < TIP)) { r.show(PIANO, WINDOW_X, piano_y(r), piano_z(r), 0, 0, piano_tip(r), 0); } else { int gone = t - TIP; if (r.act == 6) { gone = t + FALL; } r.show(WRECK, WINDOW_X, 0, 0, 0, 0, 0, int_min(gone / STEP_MS, 9999)); }
     if (r.act == 5 && t < TIP) {
         int z = piano_z(r) - 330; if (t > SHOVE) { z = int_min(z, -4400); } int push = size__(sine(r.ms * 40)) / 500;
         r.show(GANG_, WINDOW_X - 420, THIRD, z - 700 + push, 16384, 0, 0, 0); r.show(GANG_ + 1, WINDOW_X + 420, THIRD, z - 690 - push, 16384, 0, 0, 0); r.show(GANG_ + 2, WINDOW_X - 1230, THIRD, z - 60, 16384 - 11000, 0, 0, 0); r.show(GANG_ + 1, WINDOW_X + 1230, THIRD, z - 40, 16384 + 11000, 0, 0, 0);
