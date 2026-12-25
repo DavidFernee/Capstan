@@ -6,7 +6,7 @@ Replicas, and restored ships, drawn, weighed and sailed from their published fig
 |---|---|---|---|---|
 | Duyfken, 1999 | Sydney | 25.2 m, 6.01 m, 2.45 m, 110 t | 33 t | 8.0 kn |
 | Endeavour, 1993 | Sydney | 33.3 m, 8.89 m, 3.60 m, 550 t | 119 t | 7.9 kn |
-| Lady Nelson, 1988 | Hobart | 16.7 m, 5.4 m, none, 60 t | 16 t | 7.6 kn |
+| Lady Nelson, 1988 | Hobart | 16.7 m, 5.4 m, none, 60 t | 16 t | 7.8 kn |
 | Notorious, 2011 | Victoria | 17.5 m, 5.5 m, 2.1 m, 58 t | 12 t | 6.3 kn |
 | James Craig, 1874 | Sydney | 54.7 m, 9.54 m, 3.7 m, 1,500 t loaded | 229 t of iron and timber | 9.1 kn |
 | Søren Larsen, 1949 | Sydney | 32 m on deck, 7.8 m, 3.4 m, 290 t | 76 t | 8.8 kn |
@@ -17,7 +17,7 @@ Replicas, and restored ships, drawn, weighed and sailed from their published fig
 | Southern Swan, 1922 | Sydney | 39.6 m, 6.7 m, 3.0 m, none (205 t supposed) | 46 t | 8.4 kn |
 | Julie Burgess, 1936 | Devonport | 19.51 m, 5.06 m, 2.44 m, none (66 t supposed) | 17 t | 7.0 kn |
 | Rhona H, 1942 | Hobart | 15.85 m, 4.42 m, 2.21 m, none (42 t supposed) | 10 t | 6.6 kn |
-| Yukon, 1930 | Franklin | 19.1 m, 4.72 m, 2.29 m, 58 t | 13 t | 6.1 kn |
+| Yukon, 1930 | Franklin | 19.1 m, 4.72 m, 2.29 m, 58 t | 13 t | 6.2 kn |
 | Derwent Hunter, 1946 | Airlie Beach | 27.4 m, 5.63 m, 2.70 m, none (90 t supposed) | 20 t | 7.7 kn |
 | South Passage, 1993 | Brisbane | 29.98 m, none, none (5.4 m and 2.15 m supposed), about 60 t light | 16 t of aluminium and timber | 8.2 kn |
 | Coral Trekker, 1949 | Sydney | 16.62 m, none, none (4.9 m and 2.2 m supposed), 50 t | 11 t | 7.2 kn |
@@ -45,7 +45,7 @@ a photograph by following light.
 
 ![Duyfken](../images/duyfken.jpg)
 
-Australia's twenty-four, by following light, in the order of the table above. None has yet been held against a photograph of the real ship.
+Australia's twenty-four, by following light, in the order of the table above. Thirty of the thirty-four have been held against photographs of the real ship (see Limits).
 
 ![Australia's twenty-four](../images/tall-ships.jpg)
 
@@ -68,6 +68,7 @@ Two programs hold every ship to it, in all six sets, and `check.sh` runs both: `
 1. **Find the figures.** Length between stem and sternpost, length of keel, beam, draught, displacement, and whatever is given of masts, yards, sail area and
    timbers. Each goes in as `Published`, with the page it came from.
 2. **Say what is supposed.** Rails, decks, colours and most spars are printed nowhere. They go in by eye, and `supposed` says so.
+   Hold her against a photograph early: `livery` takes painted bands, ports and patterns, and colours for masts, yards and topsails (`../lib/sail/livery.cap`).
 3. **Fit the hull.** `lines_for` mixes a lean hull and a full one until the drawn surface displaces her printed weight. It refuses a weight no such hull can have.
 4. **Name the timbers.** Weight comes from the `Stuff` records in `research/keel-materials`. No weight or strength of a material is written here.
 5. **Rig her.** Masts are sticks with a height and a rake; sails are square, lateen, gaff, stay or sprit. Shrouds, ratlines, stays, braces, sheets, blocks, footropes and reef points follow.
@@ -117,9 +118,13 @@ Two programs hold every ship to it, in all six sets, and `check.sh` runs both: `
 - **Of Britain's ten, only Cutty Sark's spars are printed.** Trincomalee has two spars printed, Gannet two, Golden Hinde, Matthew and Pelican of London a height; the rest are by eye, and so are decks and
   most colours. Glenlee is put afloat without cargo, since 2,990 t is printed without a draught. Warrior's armour is spread over all her topsides, her gun decks are not drawn, and 4,497 m2 of sail is printed against 3,637 drawn.
   HMS Unicorn is not here: she was never rigged. Tenacious's Siberian larch and Cutty Sark's rock elm have no record in the library; pine and white oak stand in.
-- **No photograph has been compared.** Wikimedia Commons and Flickr have many of these ships, but refused the downloads.
-- **Colours are only partly sourced.** Duyfken's follow the painting guide of a kit of the replica. Notorious is finished in oil and tar, as printed. Endeavour's varnish,
-  blue and gold follow a [kit of the original ship](https://www.astramodel.cz/manualy/K/kr-800774_endeavour_man.pdf); her bottom and red inside, and all of Lady Nelson's, are from memory.
+- **Thirty ships have been held against photographs, four have not.** No photograph of Rhona H, Amity, Polly Woodside or May Queen could be opened. Of City of Adelaide
+  there is only her bare hull, and of Falie only her fore part. The photographs are on the sites of [Tall Ships Australia](https://tallships.org.au), the
+  [National Historic Ships register](https://www.nationalhistoricships.org.uk), Sydney Tall Ships and the ships' own owners; each ship's file says which. They were
+  looked at and are not kept here.
+- **What was put right after them**: hull paint of most ships, colours of masts, yards and sails, Lady Nelson's topgallants, Yukon's cream topsail, Julie Burgess's missing
+  mizzen topsail, Matthew's bare foremast, South Passage's boat at the stern. Shades are by eye. Carved and gilded work is not drawn, and patterns are plainer than the real ones.
+  Matthew is seen under sail without a topsail, but keeps hers: the printed area cannot be reached without it.
 - **Deck layouts are by eye.** What each ship carries is partly printed; where it stands is not.
 - **How hard the sails pull at each angle to the wind is by eye**, and so is how fast each ship turns. Weight, drag and stiffness are worked out. The wind on the bay is made up.
 - **The live page has been tried only in Chromium, without a graphics card.** Speed on a real computer or telephone is not known.

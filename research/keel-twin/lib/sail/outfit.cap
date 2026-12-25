@@ -7,7 +7,7 @@ export enum Gear {
     Wheel(int x), Tiller(int x,int long_), Binnacle(int x), Bitts(int x,int half), Pump(int x,int z), Cask(int x,int z), Stair(int x,int z,int from,int to),
     Boat(int x,int z,int long_,int up,int rgb), Gun(int x,int long_), Port(int x), Swivel(int x), Anchor(int x,int size), Lights(int n,int y,int half,int high), Lantern(int y), Ensign(int y,int high), Lion(int rgb), Dove(int y), Prince(int mast_,int long_,int high),
     Pins(int mid,int n), Hand(int who,int x,int z,int turned,int kind),
-    Rails(int from,int to,int high), Lady(int rgb), Fife(int mast_), Gallows(int x,int high), Funnel(int x,int half,int high,int rgb), Staff(int y,int high,British flag)
+    Rails(int from,int to,int high), Lady(int rgb), Fife(int mast_), Gallows(int x,int high), Funnel(int x,int half,int high,int rgb), Staff(int y,int high,British flag), Davits(int y,int rgb)
 }
 export const int FENDER_GAP=550;                 // keel-k7's fender boards ask their scene for this: K7's own scenes have it in capstan/ships.cap
 const int IRON=0x17181A;const int DARK=0x0C0908;const int ELM=0x5A3B22;const int RED_=0x7E2018;
@@ -91,6 +91,9 @@ void lights(Soup s,Tallship q,Hull h,int n,int y,int half,int high){int room=cou
     for(int i=0;i<=n;i+=1){int z=-room+2*room*i/m_max(n,1);if(n>1){int step=(room-half)*2/(n-1);z=-room+half-step/2+i*step;}P3 a=counter(q,h,y-high-110);P3 b=counter(q,h,y+high+110);if(m_abs(z)>a.z-20||m_abs(z)<260){continue;}      // the rudder's head comes up through the middle
         tube(s,PAINT,q.dress.band,p3(a.x+44,a.y,z),p3((a.x+b.x)/2+52,y,z),30,48,10,false);tube(s,PAINT,q.dress.band,p3((a.x+b.x)/2+52,y,z),p3(b.x+44,b.y,z),48,30,10,false);}}
 void lantern(Soup s,P3 o){tube(s,METAL,IRON,p_add(o,-60,-520,0),p_add(o,260,-60,0),26,20,8,true);P3 c=p_add(o,260,-60,0);tube(s,BRASS,0xB08A3A,c,p_add(c,0,60,0),60,170,8,true);tube(s,GLASS,0xC8A860,p_add(c,0,60,0),p_add(c,0,470,0),150,190,8,false);for(int i=0;i<8;i+=1){int a=i*512;tube(s,BRASS,0xB08A3A,p_add(c,155*m_cos(a)/16384,60,155*m_sin(a)/16384),p_add(c,195*m_cos(a)/16384,470,195*m_sin(a)/16384),13,13,6,false);}tube(s,BRASS,0xB08A3A,p_add(c,0,470,0),p_add(c,0,640,0),220,60,8,true);ball(s,BRASS,0xB08A3A,p_add(c,0,680,0),50,60,50);}
+// A rubber boat slung athwart the stern: two fat tubes that meet in a raised bow, a transom and a floor.
+void inflatable(Soup s,P3 o,int rgb){for(int k=-1;k<=1;k+=2){P3 a=p_add(o,k*560,0,1550);P3 b=p_add(o,k*560,0,-900);P3 c=p_add(o,k*380,130,-1420);P3 d=p_add(o,0,260,-1680);tube(s,PAINT,rgb,a,b,210,210,16,true);ball(s,PAINT,rgb,b,210,210,210);tube(s,PAINT,rgb,b,c,210,200,16,true);ball(s,PAINT,rgb,c,200,200,200);tube(s,PAINT,rgb,c,d,200,190,16,true);}ball(s,PAINT,rgb,p_add(o,0,260,-1680),190,190,190);box(s,PAINT,0x2A2C2E,p_add(o,0,0,1250),560,190,40);box(s,PAINT,0x55585A,p_add(o,0,-120,100),560,30,1300);}
+void davits(Soup s,Hull h,int y,int rgb){int x=h.stern+past(h,0);for(int k=-1;k<=1;k+=2){P3 a=p3(x-160,rail_y(h,10240)-80,k*900);P3 b=p_add(a,120,y-a.y,0);P3 c=p_add(b,900,150,0);tube(s,PAINT,0xE4E0D4,a,b,55,50,10,true);tube(s,PAINT,0xE4E0D4,b,c,50,40,10,true);rope(s,c,p_add(c,0,-520,0),12,0,RUNNING);}inflatable(s,p3(x+860,y-700,0),rgb);}
 // A crouching lion at the end of the beak, in the broad manner of Dutch ships of 1600. It copies no carving.
 void lion(Soup s,P3 o,int rgb){ball(s,PAINT,rgb,p_add(o,360,60,0),400,190,150);ball(s,PAINT,rgb,p_add(o,80,210,0),210,250,170);ball(s,PAINT,0xC9A24A,p_add(o,-30,400,0),200,220,190);ball(s,PAINT,rgb,p_add(o,-150,420,0),130,130,115);ball(s,PAINT,rgb,p_add(o,-270,380,0),80,65,72);for(int k=-1;k<=1;k+=2){tube(s,PAINT,rgb,p_add(o,20,130,k*110),p_add(o,-230,-60,k*90),75,50,8,true);ball(s,PAINT,rgb,p_add(o,-270,-70,k*90),80,45,50);ball(s,PAINT,rgb,p_add(o,-70,560,k*110),35,45,30);tube(s,PAINT,rgb,p_add(o,560,20,k*110),p_add(o,430,-110,k*120),100,60,8,true);}
     P3 last=p_add(o,720,80,0);for(int i=1;i<=6;i+=1){P3 c=p_add(o,720+100*m_sin(i*340)/16384,80+i*75,0);tube(s,PAINT,rgb,last,c,32,30,6,true);last=c;}ball(s,PAINT,0xC9A24A,last,65,75,50);}
@@ -121,6 +124,7 @@ export void fit_out(Vessel v,Tallship q,Hull h,bool crewed){Soup s=v.gear;Ship k
     case Swivel(x){for(int e=-1;e<=1;e+=2){P3 r=foot_at(q,h,x,e,0);box(s,TIMBER,q.dress.wale,p_add(r,0,150,-e*60),95,190,95);tube(s,METAL,IRON,p_add(r,0,330,-e*60),p_add(r,0,450,-e*60),24,18,8,true);P3 a=p_add(r,0,480,-e*480);P3 b=p_add(r,0,530,e*380);tube(s,METAL,0x1C1D1F,a,b,58,42,14,true);tube(s,METAL,0x1C1D1F,p_mix(a,b,94,100),b,54,56,14,true);tube(s,METAL,0x1C1D1F,p_add(a,0,0,-e*300),a,14,20,8,true);ball(s,METAL,0x1C1D1F,a,62,62,50);}}
     case Anchor(x,size){bower(s,q,h,x,-1,size);bower(s,q,h,x,1,size);}
     case Lights(n,y,half,high){lights(s,q,h,n,y,half,high);}
+    case Davits(y,rgb){davits(s,h,y,rgb);}
     case Lantern(y){lantern(s,p3(counter(q,h,y).x,y,0));}
     case Ensign(y,high){red_ensign(v.flags,staff(s,q,h,y,high),high*95/100,high*48/100);}
     case Staff(y,high,flag){british_flag(v.flags,staff(s,q,h,y,high),high*95/100,high*48/100,flag);}

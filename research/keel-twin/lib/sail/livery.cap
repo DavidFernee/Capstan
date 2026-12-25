@@ -1,0 +1,30 @@
+// Digital twins: sail/livery. How a ship is painted: bands along her sides, painted ports, patterned castles, and masts, yards and sails
+// of different colours. A Tallship without any of it, one_coat(), is painted by its Dress alone.
+//
+//   q.livery.white();                                  yards, lower and upper masts and bowsprit in one white
+//   q.livery.band(1000,1500,0xE8E6DE);                 a painted band between two levels of the side: 0 is the rail, 4096 the water
+//   q.livery.dashes(1100,1400,0x17181A,600,2600,0);    painted ports: 600 mm long, one every 2.6 m
+//   q.livery.frieze(0,200,800,0xC9A24A,300,600,300);     the same on her first castle: 0 is the foot of the wall, 1000 its top; slanting 300 mm
+export struct Band { int from;int to;int rgb;int dash;int pitch;int slant;int on; }      // dash, pitch: mm painted out of every so many; 0, 0: the whole length. slant: how far aft the top lies of the foot. on: which castle, or -1 for all
+export struct ShipPaint { int lower;int upper;int yards;int sprit;int tops;int topsail;bool flush;List<Band> sides;List<Band> walls;      // colours; nought: as the ship's Dress has it. flush: her side is smooth, without wales standing proud
+    void masts(int low_,int high_){self.lower=low_;self.upper=high_;}
+    void white(){self.lower=0xE9E6DC;self.upper=0xE9E6DC;self.yards=0xE9E6DC;self.sprit=0xE9E6DC;self.tops=0xE9E6DC;}
+    void band(int from,int to,int rgb){self.sides.push(new Band{from:from,to:to,rgb:rgb,dash:0,pitch:0,slant:0,on:-1});}
+    void dashes(int from,int to,int rgb,int dash,int pitch,int slant){self.sides.push(new Band{from:from,to:to,rgb:rgb,dash:dash,pitch:pitch,slant:slant,on:-1});}
+    void frieze(int on,int from,int to,int rgb,int dash,int pitch,int slant){self.walls.push(new Band{from:from,to:to,rgb:rgb,dash:dash,pitch:pitch,slant:slant,on:on});}
+}
+export ShipPaint one_coat(){return new ShipPaint{lower:0,upper:0,yards:0,sprit:0,tops:0,topsail:0,flush:false,sides:new List<Band>(),walls:new List<Band>()};}
+export int either(int rgb,int otherwise){if(rgb==0){return otherwise;}return rgb;}
+// A thin band or a broken one lies on the side as its own skin of paint; a broad one is the paint of the planks or plates themselves.
+const int THIN=300;
+const int PROUD=40;
+bool laid_on(Band b,bool plated){return b.pitch>0||(!plated&&b.to-b.from<THIN);}
+export int painted(ShipPaint v,int l,bool plated,int otherwise){int rgb=otherwise;for(int i=0;i<v.sides.len();i+=1){Band b=v.sides[i];if(!laid_on(b,plated)&&l>=b.from&&l<b.to){rgb=b.rgb;}}return rgb;}
+// Where the paint changes between two levels: a plate is cut there, so that the edge of the paint is sharp.
+export List<int> cuts(ShipPaint v,int l0,int l1){List<int> c=new List<int>();c.push(l0);int at_=l0;while(at_<l1){int next=l1;for(int i=0;i<v.sides.len();i+=1){Band b=v.sides[i];if(b.pitch>0){continue;}if(b.from>at_&&b.from<next){next=b.from;}if(b.to>at_&&b.to<next){next=b.to;}}c.push(next);at_=next;}return c;}
+int along(int mm,int long_){return mm/10*10240/(long_/10);}
+export void paint_on(Soup s,ShipPaint v,Hull h,bool plated,int side){for(int i=0;i<v.sides.len();i+=1){Band b=v.sides[i];if(!laid_on(b,plated)){continue;}int long_=h.stern-h.bow;int pitch=b.pitch;int dash=b.dash;if(pitch==0){pitch=500;dash=500;}
+    for(int x=pitch/2;x+dash<long_;x+=pitch){int g=group(s);int parts=m_max(dash/500,1);for(int k=0;k<parts;k+=1){int a=along(x+dash*k/parts,long_);int e=along(x+dash*(k+1)/parts,long_);if(b.pitch==0&&x+2*pitch>=long_){e=10240;}int lean=along(b.slant,long_);
+        quad(s,g,PAINT,b.rgb,shell_at(h,b.from,m_min(a+lean,10240),side,-PROUD),shell_at(h,b.from,m_min(e+lean,10240),side,-PROUD),shell_at(h,b.to,e,side,-PROUD),shell_at(h,b.to,a,side,-PROUD),0,0,9,9);}}}}
+export void paint_walls(Soup s,ShipPaint v,Hull h,Castle c,int which,int side){for(int i=0;i<v.walls.len();i+=1){Band b=v.walls[i];if(b.on>=0&&b.on!=which){continue;}int pitch=b.pitch;int dash=b.dash;if(pitch==0){pitch=400;dash=400;}
+    for(int x=c.from+(pitch-dash)/2;x+dash+b.slant<=c.to+10;x+=pitch){quad(s,0,PAINT,b.rgb,wall_(h,c,x+b.slant,b.to,1000,side,-PROUD),wall_(h,c,x+dash+b.slant,b.to,1000,side,-PROUD),wall_(h,c,x+dash,b.from,1000,side,-PROUD),wall_(h,c,x,b.from,1000,side,-PROUD),0,0,9,9);}}}

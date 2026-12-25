@@ -12,3 +12,5 @@
   Polly Woodside, City of Adelaide, Falie, May Queen and Solway Lass. Lengths follow published figures; spars, decks and colours are by eye.
 - Research prototype: ten of Britain's ships join the tall ships, thirty-four in all: Cutty Sark (every mast and yard at its published length), Glenlee, Discovery,
   HMS Gannet, Tenacious, Pelican of London, Golden Hinde, Matthew, HMS Trincomalee and HMS Warrior. British ships fly their own ensigns, and steamers have funnels.
+- Research prototype: thirty of the thirty-four tall ships have been held against photographs and repainted to match (`research/keel-twin/lib/sail/livery.cap`):
+  painted bands and ports, coloured masts, yards and sails. Lady Nelson gains topgallants, Yukon a topsail and South Passage her boat at the stern.

@@ -1,14 +1,15 @@
 // Digital twins: sail/iron. What an iron merchant ship of the 1870s has that a wooden one has not: lapped plates with riveted seams, a round
 // counter stern, open rails round her raised decks, and more backstays. A Tallship asks for them with `plated`.
 const int SEAMS=15;
-int paint_of(Tallship q,int l){if(l>4650){return q.dress.low;}if(l>3900){return q.dress.band;}return q.dress.side;}
+int paint_of(Tallship q,int l){int rgb=q.dress.side;if(l>4650){rgb=q.dress.low;}else{if(l>3900){rgb=q.dress.band;}}return painted(q.livery,l,true,rgb);}
 // In and out strakes: every other row of plates lies over the edges of its neighbours.
 export void plates(Soup s,Tallship q,Hull h,int side){
-    for(int j=0;j<SEAMS;j+=1){int l0=j*7168/SEAMS;int l1=(j+1)*7168/SEAMS;int over=0;int out_=0;if(j%2==0){over=26;out_=-15;}l0=m_max(l0-over,0);l1=m_min(l1+over,7168);int n=19;
-        for(int k=0;k<n;k+=1){int shift=j%2*10240/n/2;int a=m_max(k*10240/n-shift,0);int b=(k+1)*10240/n-shift;if(k==n-1){b=10240;}int tint=shade_by(paint_of(q,(l0+l1)/2),96+dice(j*17+k,side+9)*8/1023);int g=group(s);
-            for(int i=0;i<4;i+=1){int t0=a+(b-a)*i/4;int t1=a+(b-a)*(i+1)/4;quad(s,g,PAINT,tint,shell_at(h,l0,t0,side,out_),shell_at(h,l0,t1,side,out_),shell_at(h,l1,t1,side,out_),shell_at(h,l1,t0,side,out_),0,0,9,9);
+    for(int j=0;j<SEAMS;j+=1){int l0=j*7168/SEAMS;int l1=(j+1)*7168/SEAMS;int over=0;int out_=0;if(j%2==0){over=26;out_=-15;}l0=m_max(l0-over,0);l1=m_min(l1+over,7168);int n=19;List<int> cut=cuts(q.livery,l0,l1);
+        for(int k=0;k<n;k+=1){int shift=j%2*10240/n/2;int a=m_max(k*10240/n-shift,0);int b=(k+1)*10240/n-shift;if(k==n-1){b=10240;}int worn=96+dice(j*17+k,side+9)*8/1023;int tint=shade_by(paint_of(q,(l0+l1)/2),worn);int g=group(s);
+            for(int i=0;i<4;i+=1){int t0=a+(b-a)*i/4;int t1=a+(b-a)*(i+1)/4;for(int c=0;c+1<cut.len();c+=1){int u=cut[c];int w=cut[c+1];quad(s,g,PAINT,shade_by(paint_of(q,(u+w)/2),worn),shell_at(h,u,t0,side,out_),shell_at(h,u,t1,side,out_),shell_at(h,w,t1,side,out_),shell_at(h,w,t0,side,out_),0,0,9,9);}
                 if(out_<0){quad(s,0,PAINT,shade_by(tint,80),shell_at(h,l1,t0,side,out_),shell_at(h,l1,t1,side,out_),shell_at(h,l1,t1,side,0),shell_at(h,l1,t0,side,0),0,0,9,9);quad(s,0,PAINT,shade_by(tint,110),shell_at(h,l0,t0,side,0),shell_at(h,l0,t1,side,0),shell_at(h,l0,t1,side,out_),shell_at(h,l0,t0,side,out_),0,0,9,9);}}
             if(b<10240&&j<11){tube(s,PAINT,shade_by(tint,84),shell_at(h,l0,b,side,out_-2),shell_at(h,l1,b,side,out_-2),7,7,4,false);}}}
+    paint_on(s,q.livery,h,true,side);
     int gi=group(s);for(int i=0;i<60;i+=1){int t0=60+i*10170/60;int t1=60+(i+1)*10170/60;quad(s,gi,PAINT,q.dress.inside_,shell_at(h,1100,t0,side,90),shell_at(h,1100,t1,side,90),shell_at(h,0,t1,side,90),shell_at(h,0,t0,side,90),0,0,9,9);}
     // Bulwark stays, a rail of timber, and a half round moulding at the deck.
     for(int i=2;i<44;i+=1){int t=i*10240/45;tube(s,PAINT,q.dress.inside_,shell_at(h,1060,t,side,430),shell_at(h,120,t,side,120),26,26,6,false);}
@@ -18,7 +19,7 @@ export void plates(Soup s,Tallship q,Hull h,int side){
 export int past(Hull h,int l){return shell_at(h,l,10240,1,0).z*78/100;}
 export P3 round_at(Hull h,int l,int a,int out_){P3 e=shell_at(h,l,10240,1,0);return p3(e.x+(past(h,l)+out_)*m_cos(a)/16384,e.y,(e.z+out_)*m_sin(a)/16384);}      // a: 0 right aft, 1024 port side, -1024 starboard
 export void round_stern(Soup s,Tallship q,Hull h){int rows=16;int n=20;int g=group(s);
-    for(int j=0;j<rows;j+=1){int l0=j*4080/rows;int l1=(j+1)*4080/rows;int rgb=paint_of(q,l0);for(int i=0;i<n;i+=1){int a=-1024+i*2048/n;int b=a+2048/n;quad(s,g,PAINT,rgb,round_at(h,l0,b,0),round_at(h,l0,a,0),round_at(h,l1,a,0),round_at(h,l1,b,0),0,0,9,9);if(l1<=1100){quad(s,g+0,PAINT,q.dress.inside_,round_at(h,l0,a,-90),round_at(h,l0,b,-90),round_at(h,l1,b,-90),round_at(h,l1,a,-90),0,0,9,9);}}}
+    for(int j=0;j<rows;j+=1){int l0=j*4080/rows;int l1=(j+1)*4080/rows;List<int> cut=cuts(q.livery,l0,l1);for(int i=0;i<n;i+=1){int a=-1024+i*2048/n;int b=a+2048/n;for(int c=0;c+1<cut.len();c+=1){int u=cut[c];int w=cut[c+1];quad(s,g,PAINT,paint_of(q,(u+w)/2),round_at(h,u,b,0),round_at(h,u,a,0),round_at(h,w,a,0),round_at(h,w,b,0),0,0,9,9);}if(l1<=1100){quad(s,g+0,PAINT,q.dress.inside_,round_at(h,l0,a,-90),round_at(h,l0,b,-90),round_at(h,l1,b,-90),round_at(h,l1,a,-90),0,0,9,9);}}}
     List<P3> r=new List<P3>();List<P3> m=new List<P3>();for(int i=0;i<=n;i+=1){int a=-1024+i*2048/n;r.push(p_add(round_at(h,0,a,-40),0,25,0));m.push(round_at(h,1000,a,20));}sweep(s,TIMBER,q.dress.rail,r,170,50);sweep(s,PAINT,q.dress.upper,m,45,55);
     // The deck carried out to it, in short planks fore and aft.
     for(int i=0;i<q.floors.len();i+=1){Floor f=q.floors[i];if(f.to<h.stern-400){continue;}int wide=shell_at(h,0,10240,1,0).z-140;int long_=past(h,0)-140;int k0=group(s);for(int k=-12;k<12;k+=1){int z0=wide*k/12;int z1=wide*(k+1)/12;int x0=long_*m_isqrt(1000000-(z0*1000/wide)*(z0*1000/wide))/1000;int x1=long_*m_isqrt(1000000-(z1*1000/wide)*(z1*1000/wide))/1000;int y=f.up_to;
