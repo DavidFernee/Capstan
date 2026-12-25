@@ -24,7 +24,7 @@ export Bubbles bubbles(int rate_){
 export struct Dicer { int s; int toss(){self.s=wrapping_add(wrapping_mul(self.s,6364136223846793005),1442695040888963407);return (self.s^(self.s>>>31))>>>34;} }   // 0 to 1<<30
 // Two ears' worth of resonators, worked a block at a time.
 export const int AT_ONCE=48;
-export struct Water { Bubbles kind;List<int> hit;List<int> now;List<int> was;List<int> left;List<int> right;List<int> live;int ears;      // ears: 2, or 1 for the left alone
+export struct Water { Bubbles kind;List<int> hit;List<int> now;List<int> was;List<int> left;List<int> right;List<int> live;int shut;int ears;      // ears: 2, or 1 for the left alone
     void bubble(Dicer d,int most_um_,int to_left,int to_right){ // one is shut in; to_left, to_right: 65536ths of its loudness
         int most_um=most_um_*(400+(d.toss()>>20))/1024;int q=d.toss();int lo=0;int hi=SIZES-1;while(lo<hi){int m=(lo+hi)/2;if(self.kind.upto[m]<q){lo=m+1;}else{hi=m;}}
         if(self.kind.radius[lo]>most_um){return;}
@@ -39,4 +39,4 @@ export struct Water { Bubbles kind;List<int> hit;List<int> now;List<int> was;Lis
                 for(int i=0;i<AT_ONCE;i+=1){int o=h+i*2+ear_;int y=((c*a-g*b+(1<<29))>>30)+self.hit[o];self.hit[o]=0;b=a;a=y;if(ear_==0){self.left[i]+=y;}else{self.right[i]+=y;}}
                 self.now[k*2+ear_]=a;self.was[k*2+ear_]=b;}self.live[k]=0;}}
 }
-export Water still_water(int rate_){return new Water{kind:bubbles(rate_),hit:new List<int>(SIZES*AT_ONCE*2,0),now:new List<int>(SIZES*2,0),was:new List<int>(SIZES*2,0),left:new List<int>(AT_ONCE,0),right:new List<int>(AT_ONCE,0),live:new List<int>(SIZES,0),ears:2};}
+export Water still_water(int rate_){return new Water{kind:bubbles(rate_),hit:new List<int>(SIZES*AT_ONCE*2,0),now:new List<int>(SIZES*2,0),was:new List<int>(SIZES*2,0),left:new List<int>(AT_ONCE,0),right:new List<int>(AT_ONCE,0),live:new List<int>(SIZES,0),shut:0,ears:2};}

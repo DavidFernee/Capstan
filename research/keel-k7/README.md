@@ -244,9 +244,12 @@ build/capstanc build --strict --release --root . -o /tmp/gunports.c $S && cc -O2
 - **Groans, lids and gun trucks** (`lib/physics/ringing.cap`): timbers under strain hold and slip many times a second, and the harder she is strained the higher they groan; a lid strikes with its weight and speed; a truck knocks at every seam of the deck.
 - **Air driven out of her** (`lib/physics/plunge.cap`): a wind's own eddies at the edges of a hatch, with spray in it. It is higher and more like spray than the recorded wind it was compared with.
 - **Splashes, oars, the sea going past or coming in, and what comes up** (`lib/physics/plunge.cap`): the air each shuts in, by its weight and speed, as bubbles.
+- **Clouds of bubbles** (the same file): a cloud also swells and shrinks as one body, at a note set by its depth and by how slowly sound goes through water a tenth full of air (Wood's equation, about 40 m/s). A cloud 0.4 m deep rings at 25 Hz and at three, five and seven times that. How strong this is was chosen, until the share below 250 Hz was near that of recorded beaches and stones. The tenth is assumed.
+- **The magazine** (`lib/physics/blast.cap`): its push, then sixteen kegs lit late, each scaled by the cube root of its powder, then the fire, whose eddies darken as the ball grows. The number of kegs, the fire's strength and how fast it fades are assumed. Up to 2 kHz it is within about 5 dB, octave by octave, of the roar made earlier from recordings; above that it is brighter. No recording of a magazine exists to compare it with.
+- **What is heard at once** (`tools/mix.py`): at most four of the water's sounds at a time, two of a kind, the loudest first; they are held down while a blow lasts; and a sound from a stretch of sea reaches the two ears differently.
 - **Against the real thing:** the three guns measured fall 20 dB in 0.34 to 0.44 s, and the Fort McHenry gun in 0.44. From 500 Hz to 8 kHz most guns are duller than that recording, by up to 10 dB; it overloaded at the shot, which brightens it. Splashes and pouring water lie among the recorded ones. Oak lies between two recordings of cracking wood.
 - **Assumed:** how loud each kind is played against the others, the share of the powder that goes into the blast, the strength of the muzzle's roar, the number of cracks, and how much air a splash takes.
-- **Still from recordings:** the magazine's long roar, the guns' echo, and the quiet sea under everything.
+- **Still from recordings:** the guns' echo and the quiet sea under everything.
 
 ### Building it
 

@@ -95,25 +95,40 @@ def pieces(path):
     for b in open(path).read().split("piece ")[1:]: head, _, body = b.partition("\n"); out[int(head.split()[0])] = np.array(body.split(), float)
     return out
 def level(y, kind): k = RATE // 20; c = np.cumsum(np.concatenate([[0.], np.pad(y, (0, k)) ** 2])); return y / (np.sqrt((c[k:] - c[:-k]).max() / k) + 1e-9) * LEVEL[kind]
+WATERY = ("splash", "gush", "boil", "rush", "blow")
+def crowd(here):
+    """Which of the water's sounds are heard: at any moment the loudest few, for more than that is only a hiss. What falls with tonnes behind it is always heard."""
+    kept = []; out_ = []
+    for m in sorted(here, key=lambda m: -int(m[2])):
+        if m[0] not in WATERY or (m[0] == "splash" and len(m) > 6 and int(m[6]) >= 500000): out_.append(m); continue
+        near = [k for k in kept if abs(int(k[1]) - int(m[1])) < RATE * 1.3]
+        if len(near) < 4 and sum(k[0] == m[0] for k in near) < 2: kept.append(m); out_.append(m)
+    return sorted(out_, key=lambda m: int(m[1]))
+def wide(y, how, seed):
+    """A sound from a stretch of sea and not a point: the same to each ear in what it is, and different in how it comes. The first of it, the blow, stays where it is."""
+    r = np.random.default_rng(seed); n = int(.018 * RATE); t = np.arange(n) / RATE; a, b = (r.standard_normal(n) * np.exp(-t / .006) for _ in (0, 1)); w = np.clip(np.arange(len(y)) / (.04 * RATE) - .3, 0, 1) * how
+    return [y * np.sqrt(1 - w ** 2) + fftconvolve(y, h / np.sqrt(np.sum(h * h)))[:len(y)] * w for h in (a, b)]
 def lead(seed): return (1., .42, .24, .5, .2)[seed // 7 % 5]                                             # as in gun()
 def mix(lines, wake=None, made=None):
-    total = max(int(l[1]) for l in lines if l[0] == "end"); out = np.zeros((total, 2)); wet = np.zeros((total, 2)); takes = [l for l in lines if l[0] == "take"]
-    def put(y, at, g, pan, send=0.):
+    total = max(int(l[1]) for l in lines if l[0] == "end"); out = np.zeros((total, 2)); under = np.zeros((total, 2)); wet = np.zeros((total, 2)); takes = [l for l in lines if l[0] == "take"]
+    def put(y, at, g, pan, send=0., low=False, how=0.):
+        two = wide(y, how, int(at)) if how else (y, y)
         p = (int(pan) / 1024 + 1) * np.pi / 4
         for c, k in ((0, np.cos(p)), (1, np.sin(p))):
-            add(out[:, c], y, at, g * k * 1.41)
-            if send: add(wet[:, c], y, at, g * k * send)
+            add((under if low else out)[:, c], two[c], at, g * k * 1.41)
+            if send: add(wet[:, c], two[c], at, g * k * send)
     order = {id(m): i for i, m in enumerate([m for m in lines if m[0] not in ("take", "end")])}
     for q, l in enumerate(takes):
-        a, water, n = int(l[1]), int(l[2]), int(l[4]); mine = wake is not None and a + n <= len(wake); water *= .35 if mine else 1.; end = a + n; keep = out[end:].copy(), wet[end:].copy()
+        a, water, n = int(l[1]), int(l[2]), int(l[4]); mine = wake is not None and a + n <= len(wake); water *= .35 if mine else 1.; end = a + n; keep = out[end:].copy(), wet[end:].copy(), under[end:].copy()
         here = [m for m in lines if m[0] not in ("take", "end") and a <= int(m[1]) < end]
+        if made is not None: here = crowd(here)
         for m in here:
             at, g, pan = int(m[1]), int(m[2]) / 1024, int(m[3]); k = [int(v) for v in m[4:]]
             if made is not None and order[id(m)] in made:
-                y = level(made[order[id(m)]], m[0]); far = k[0]; send = SEND[m[0]]
+                y = made[order[id(m)]]; y = level(filt(y, "high", 28) if m[0] == "powder" else y, m[0]); far = k[0]; send = SEND[m[0]]
                 if m[0] == "gun": y = y * lead(k[2])
-                if m[0] == "powder": roar = powder(*k); y = np.pad(y, (0, max(len(roar) - len(y), 0))); add(y, roar, 0, .8); far *= .6     # the front is worked out; the roar that follows it is not
-                put(air(y, far), at - (RATE * .36 if m[0] == "mast" else 0), g * GAIN[m[0]], pan * (1.3 if m[0] in ("gun", "oak") else 1.), send)
+                if m[0] == "powder": far *= .6
+                put(air(y, far), at - (RATE * .36 if m[0] == "mast" else 0), g * GAIN[m[0]], pan * (1.3 if m[0] in ("gun", "oak") else 1.), send, m[0] in WATERY and not (m[0] == "splash" and k[2] >= 500000), {"splash": .4, "gush": .55, "boil": .55, "rush": .6, "blow": .5}.get(m[0], 0.))
             elif m[0] == "gun": put(gun(*k[:3]), at, g * .50, pan * 1.3, .17)
             elif m[0] == "oak": put(oak(*k[:3]), at, g * .55, pan * 1.3, .10)
             elif m[0] == "splash": put(splash(*k[:2], at), at, g * .55, pan, .04)
@@ -125,10 +140,14 @@ def mix(lines, wake=None, made=None):
             else: raise SystemExit("no such sound: " + m[0])
         if water:
             swell = 1 + .35 * np.sin(2 * np.pi * np.arange(n) / RATE / 7.3 + q)
-            for c in (0, 1): out[a:end, c] += (bed("5-208810-A", n, q * 2 + c, 5200) * .7 + bed("2-133863-A", n, q * 2 + c + 99, 2600) * .7) * swell * water / 100 * .012
+            for c in (0, 1): under[a:end, c] += (bed("5-208810-A", n, q * 2 + c, 5200) * .7 + bed("2-133863-A", n, q * 2 + c + 99, 2600) * .7) * swell * water / 100 * .012
         if mine: out[a:end] += wake[a:end] * PASCAL
+        # The ear makes way for a great sound: while one lasts, and a little after, the water under it is held down.
+        e = np.abs(out[a:end]).max(1); q2 = RATE // 200; e = np.pad(e, (0, -n % q2)).reshape(-1, q2).max(1); held = 0.; way = np.empty(len(e))
+        for i, v in enumerate(e): held = max(v, held * .987); way[i] = 1 / (1 + held / .16)
+        out[a:end] += under[a:end] * np.interp(np.arange(n) / q2, np.arange(len(way)), way)[:, None]
         for c in (0, 1): out[a:end, c] += fftconvolve(wet[a:end, c], ROOM[c])[:n] * .8
-        e = np.ones(n); f = RATE // 40; e[:f] = np.linspace(0, 1, f); e[-f:] = np.linspace(1, 0, f); out[a:end] *= e[:, None]; out[end:], wet[end:] = keep    # a cut in the picture is a cut in the sound
+        e = np.ones(n); f = RATE // 40; e[:f] = np.linspace(0, 1, f); e[-f:] = np.linspace(1, 0, f); out[a:end] *= e[:, None]; out[end:], wet[end:], under[end:] = keep    # a cut in the picture is a cut in the sound
     b = np.abs(out); return np.sign(out) * np.where(b > .6, .6 + .38 * np.tanh((b - .6) / .38), b)
 CREAKS = [("5-191497-A", .1, .7), ("5-191497-A", 1.7, .55), ("5-191497-A", 3.05, 1.0), ("2-91912-B", 2.35, 1.1), ("3-103401-A", 2.0, .5), ("3-103401-A", 3.6, .55)]
 def mast(far, seed):

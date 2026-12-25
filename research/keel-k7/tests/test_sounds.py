@@ -19,4 +19,7 @@ w = (4.84 * .32) ** (1 / 3)
 for m, us in N("push"): z = m / w; want = w * 980 * (1 + (z / .54) ** 10) / ((1 + (z / .02) ** 3) * (1 + (z / .74) ** 6) * math.sqrt(1 + (z / 6.9) ** 2)) * 1000; assert abs(us / want - 1) < .03, (m, us, want)
 ok(True, "the push of a gun lasts as long as Kinney and Graham say: " + ", ".join(f"{us / 1000:.1f} ms at {m} m" for m, us in N("push")))
 (top, down, least), = N("front"); t = min((1 - x / 1000) * math.exp(-x / 1000) for x in range(8000)); ok(abs(down - 2400) <= 1 and abs(least / top - t) < .01, "it goes up at once, is spent when it should be, and pulls after it a seventh as hard as it pushed")
-S = N("splash"); ok(all(a[1] < b[1] for a, b in zip(S, S[1:])), "the faster a thing falls in, the louder it is"); print("ALL PASS")
+S = N("splash"); ok(all(a[1] < b[1] for a, b in zip(S, S[1:])), "the faster a thing falls in, the louder it is")
+C = N("cloud"); pace = math.sqrt(1.4 * 101325 / (1025 * .1 * .9)); assert all(abs(hz / (pace * 1e6 / (4 * mm)) - 1) < .03 for mm, hz in C), C      # Wood: how fast sound goes through water a tenth full of air
+ok(len(C) == 5, "a cloud of bubbles rings as one body, four times as long as it is deep: " + ", ".join(f"{hz / 1000:.0f} Hz at {mm / 1000} m" for mm, hz in C))
+print("ALL PASS")
