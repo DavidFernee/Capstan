@@ -16,14 +16,14 @@ export const int WHOLE=1048576;                   // a direction's length while 
 export const int WHOLE_TURN=65536;                      // a whole turn
 
 // Sine, 1/2^20, of an angle in 1/65536 of a turn: true to the last place or two.
-export int fine_sin(int a){
+export int turn_sine_(int a){
     a=a&65535;int sign=1;if(a>=32768){a-=32768;sign=-1;}if(a>16384){a=32768-a;}
     int x=(a*1686629713)>>14;x=x>>2;                                                    // a quarter turn is 1.5708 x 2^30 / 2^2: kept at 2^28
     int q=(x*x)>>28;int t=x;int s=x;t=-((t*q)>>28)/6;s+=t;t=-((t*q)>>28)/20;s+=t;t=-((t*q)>>28)/42;s+=t;t=-((t*q)>>28)/72;s+=t;t=-((t*q)>>28)/110;s+=t;
     return sign*((s+128)>>8);
 }
-export int fine_cos(int a){return fine_sin(a+16384);}
-export int root_of(int n){                                                              // whole square root by Newton's rule from a good first guess
+export int turn_cosine_(int a){return turn_sine_(a+16384);}
+export int whole_root_(int n){                                                              // whole square root by Newton's rule from a good first guess
     if(n<=0){return 0;}int k=0;int m=n;if(m>=(1<<32)){m=m>>32;k+=16;}if(m>=65536){m=m>>16;k+=8;}if(m>=256){m=m>>8;k+=4;}if(m>=16){m=m>>4;k+=2;}if(m>=4){k+=1;}
     int r=(1<<k)+(1<<k)/2;r=(r+n/r)>>1;r=(r+n/r)>>1;r=(r+n/r)>>1;r=(r+n/r)>>1;if(r*r>n){r-=1;}return r;}
 export P3 tenths_(int x,int y,int z){return p3(x*TENTH,y*TENTH,z*TENTH);}
@@ -31,9 +31,9 @@ export P3 plus(P3 a,P3 b){return p3(a.x+b.x,a.y+b.y,a.z+b.z);}
 export P3 less(P3 a,P3 b){return p3(a.x-b.x,a.y-b.y,a.z-b.z);}
 export P3 along_by(P3 a,P3 dir,int far){return p3(a.x+((dir.x*far)>>20),a.y+((dir.y*far)>>20),a.z+((dir.z*far)>>20));}
 export P3 way_between(P3 a,P3 b,int i,int n){return p3(a.x+(b.x-a.x)*i/n,a.y+(b.y-a.y)*i/n,a.z+(b.z-a.z)*i/n);}
-export int far_apart(P3 a,P3 b){P3 d=less(a,b);return root_of(d.x*d.x+d.y*d.y+d.z*d.z);}
+export int far_apart(P3 a,P3 b){P3 d=less(a,b);return whole_root_(d.x*d.x+d.y*d.y+d.z*d.z);}
 // Length one, in 1/2^20. Nothing stays nothing.
-export P3 one_long(P3 a){int m=m_max(m_abs(a.x),m_max(m_abs(a.y),m_abs(a.z)));if(m==0){return p3(0,0,0);}int up=0;while(m>1073741824){m=m>>1;up+=1;}int x=a.x>>up;int y=a.y>>up;int z=a.z>>up;while(m<268435456){m=m*2;x=x*2;y=y*2;z=z*2;}int l=m_max(root_of(x*x+y*y+z*z),1);return p3(x*WHOLE/l,y*WHOLE/l,z*WHOLE/l);}
+export P3 one_long(P3 a){int m=m_max(m_abs(a.x),m_max(m_abs(a.y),m_abs(a.z)));if(m==0){return p3(0,0,0);}int up=0;while(m>1073741824){m=m>>1;up+=1;}int x=a.x>>up;int y=a.y>>up;int z=a.z>>up;while(m<268435456){m=m*2;x=x*2;y=y*2;z=z*2;}int l=m_max(whole_root_(x*x+y*y+z*z),1);return p3(x*WHOLE/l,y*WHOLE/l,z*WHOLE/l);}
 export P3 across_both(P3 a,P3 b){return p3((a.y*b.z-a.z*b.y)>>20,(a.z*b.x-a.x*b.z)>>20,(a.x*b.y-a.y*b.x)>>20);}
 
 // A section through a piece: a rectangle with rounded corners, which with corners round enough is a circle or an oval.
@@ -87,7 +87,7 @@ int six_volumes(P3 a,P3 b,P3 c){a=p3(a.x>>7,a.y>>7,a.z>>7);b=p3(b.x>>7,b.y>>7,b.
 // sides: flats to each rounded corner. Rows run from the first rib to the last; a rib of no breadth closes an end.
 export Skin_ skin_over(List<Cut> ribs,int sides){
     int m=4*(sides+1);Skin_ s=new Skin_{p:new List<P3>(),g:new List<P3>(),loop:m};
-    List<int> co=new List<int>();List<int> si=new List<int>();for(int c=0;c<4;c+=1){for(int k=0;k<=sides;k+=1){int a=c*16384+k*16384/m_max(sides,1);co.push(fine_cos(a));si.push(fine_sin(a));}}
+    List<int> co=new List<int>();List<int> si=new List<int>();for(int c=0;c<4;c+=1){for(int k=0;k<=sides;k+=1){int a=c*16384+k*16384/m_max(sides,1);co.push(turn_cosine_(a));si.push(turn_sine_(a));}}
     for(int i=0;i<ribs.len();i+=1){Cut b=ribs[i];for(int j=0;j<m;j+=1){int c=j/(sides+1);int cx=b.wide-b.round_;int cy=b.high-b.round_;if(sides==0){cx=b.wide;cy=b.high;}if(c==1||c==2){cx=-cx;}if(c>1){cy=-cy;}int x=cx;int y=cy;if(sides>0){x+=(b.round_*co[j])>>20;y+=(b.round_*si[j])>>20;}
         s.p.push(p3(b.at_.x+((b.right.x*x+b.up.x*y)>>20),b.at_.y+((b.right.y*x+b.up.y*y)>>20),b.at_.z+((b.right.z*x+b.up.z*y)>>20)));s.g.push(p3(b.along,x,y));}}
     return s;
@@ -97,7 +97,7 @@ export List<Cut> closed(List<Cut> r,int ease,int steps){
     List<Cut> o=new List<Cut>();int n=r.len();for(int e=0;e<2;e+=1){Cut a=r[0];Cut b=r[1];if(e==1){a=r[n-1];b=r[n-2];}P3 d=one_long(less(b.at_,a.at_));int away=1;if(b.along<a.along){away=-1;}int k=m_min(ease,m_min(a.wide,a.high)*9/10);k=m_min(k,far_apart(a.at_,b.at_)*2/5);List<Cut> l=new List<Cut>();
         l.push(rib_at(a.at_,a.right,a.up,0,0,0,a.along));
         if(steps==0){l.push(a);}
-        for(int i=0;steps>0&&i<=steps;i+=1){int t=i*16384/steps;int in_=k-((k*fine_sin(t))>>20);int on=k-((k*fine_cos(t))>>20);l.push(rib_at(along_by(a.at_,d,on),a.right,a.up,a.wide-in_,a.high-in_,m_max(a.round_-in_,m_min(a.round_,k)/3),a.along+away*on));}
+        for(int i=0;steps>0&&i<=steps;i+=1){int t=i*16384/steps;int in_=k-((k*turn_sine_(t))>>20);int on=k-((k*turn_cosine_(t))>>20);l.push(rib_at(along_by(a.at_,d,on),a.right,a.up,a.wide-in_,a.high-in_,m_max(a.round_-in_,m_min(a.round_,k)/3),a.along+away*on));}
         if(e==0){for(int i=0;i<l.len();i+=1){o.push(l[i]);}for(int i=1;i+1<n;i+=1){o.push(r[i]);}}else{for(int i=l.len()-1;i>=0;i-=1){o.push(l[i]);}}}
     return o;
 }
