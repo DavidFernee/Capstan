@@ -5,6 +5,7 @@
   a reader that turns a PNG or JPEG photograph of a cloth into a fabric, and a renderer, all in Capstan. Faces have
   eyes, lips and strands of hair, and skin coloured by its melanin and blood. Neither skin
   nor an inner garment shows through what is worn over it. Fronts unbutton, headcloths are
-  cloth, and clothes take up sweat, salt, dust and grease over days and can be washed; a trooper mounts and dismounts. Threads rub on one another, so cloth creases
+  cloth, and clothes take up sweat, salt, dust and grease over days and can be washed; a trooper mounts and dismounts, and
+  his legs cannot enter the horse. Women's clothes hang over a bra, of which there are twelve kinds, and never round each breast. Threads rub on one another, so cloth creases
   and drapes as its measured figures say: 59 commercial fabrics come within 10 points of 100 of their laboratory drape in
   the mean. Experimental; many other fabric figures are typical values, not measurements.
